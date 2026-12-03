@@ -1,21 +1,29 @@
 import * as autoGate from '@/modules/wms/agent/auto-gate';
 import type { AutoGateInput } from '@/modules/wms/agent/auto-gate';
 import * as autoMoney from '@/modules/wms/agent/auto-money';
+import { withAviaDaysNow } from '@/modules/wms/agent/avia-days';
+import * as complaint from '@/modules/wms/agent/complaint';
+import * as bigCargo from '@/modules/wms/agent/big-cargo';
 import type { AgentContext, ChatMessage } from '@/modules/wms/agent/context';
 import * as digits from '@/modules/wms/agent/digits';
 import * as kb from '@/modules/wms/agent/kb';
 import type { KbHit } from '@/modules/wms/agent/kb';
 import * as lessons from '@/modules/wms/agent/lessons';
 import * as locale from '@/modules/wms/agent/locale';
+import * as loop from '@/modules/wms/agent/loop';
 import type { AgentLocale, ScriptName } from '@/modules/wms/agent/locale';
 import * as numbers from '@/modules/wms/agent/numbers';
+import * as calcDestination from '@/modules/wms/agent/calc-destination';
+import * as origin from '@/modules/wms/agent/origin';
 import * as ownerAnswer from '@/modules/wms/agent/owner-answer';
 import * as policy from '@/modules/wms/agent/policy';
 import type { PolicyInput } from '@/modules/wms/agent/policy';
 import * as run from '@/modules/wms/agent/run';
 import type { ComposeReply } from '@/modules/wms/agent/run';
 import * as seed from '@/modules/wms/agent/seed-kb';
+import { SETTING_DEFAULTS, aviaDaysRange } from '@/modules/platform/settings/service';
 import type { ToolOutcome } from '@/modules/wms/agent/tools';
+import * as worthy from '@/modules/wms/agent/worthy';
 import type { ReaderCase, Observed } from './agent-reader-corpus';
 
 /**
@@ -80,6 +88,12 @@ const compose = (language: AgentLocale, replyText: string, category = 'faq'): Co
 
 const usage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
 
+/**
+ * The flight's days a run is told and vouches for (stage 1a P7, `agent_avia_days`): the setting's own default, as
+ * production ships it — every loop below carries them the way `runLoop` hands them to `memoryFor`.
+ */
+const AVIA_DAYS = aviaDaysRange(SETTING_DEFAULTS.agent_avia_days)!;
+
 /** The seeded knowledge as a run's prompt serves it (kb `hitOf`). */
 function facts(): KbHit[] {
   const served = (q: string, a: string) => (typeof kb.servedText === 'function' ? kb.servedText(q, a) : a);
@@ -115,7 +129,7 @@ const NOON = new Date('2026-11-11T07:00:00Z');
 /** Everything the gate reads, set to what goes. */
 function eligibleInput(): AutoGateInput {
   return {
-    config: { armed: true, categories: [...FIVE], maxChars: 2000, minConfidence: 0.8, perDay: 1000 },
+    config: { armed: true, categories: [...FIVE], maxChars: 2000, perDay: 1000 },
     agentOn: true,
     draft: {
       kind: 'reply',
@@ -123,8 +137,10 @@ function eligibleInput(): AutoGateInput {
       ownText: false,
       blocked: false,
       needsOwner: false,
-      warnings: 0,
-      notes: 0,
+      warningCodes: [],
+      noteCodes: [],
+      systemAck: false,
+      honestLine: false,
       actionTypes: [],
       category: 'faq',
       language: 'uz',
@@ -148,7 +164,9 @@ function eligibleInput(): AutoGateInput {
     workAccount: true,
     at: NOON,
     now: NOON,
-    streak: 0,
+    loop: false,
+    complaint: false,
+    nightPrices: 'table',
     pressedToday: 0,
     budgetLeft: null,
     sendingEnabled: null,
@@ -158,12 +176,13 @@ function eligibleInput(): AutoGateInput {
 
 /** The policy over a reply, on the memory a real run stores (`policyFor`'s mapping). */
 function checked(lines: readonly string[], language: AgentLocale, reply: string, outcomes: ToolOutcome[] = []) {
-  const mem = run.memoryFor(ctxOf(lines), { compose: compose(language, reply), tools: [], outcomes, usage }, facts(), 'gsr-t');
+  const mem = run.memoryFor(ctxOf(lines), { compose: compose(language, reply), tools: [], outcomes, usage, aviaDays: AVIA_DAYS }, facts(), 'gsr-t');
   const input: PolicyInput = {
     body: reply,
     language: mem.language,
     customerScript: mem.customerScript,
-    numberSources: mem.sources,
+    // …the flight's days brought to the setting as `policyFor` reads it (stage 1a P7) — the shipped pair, the run's own.
+    numberSources: withAviaDaysNow(mem.sources, AVIA_DAYS),
     removeWhole: [],
     ownCodes: mem.ownCodes ?? [],
     bookCodes: new Set(),
@@ -202,13 +221,50 @@ function pressedReasons(language: AgentLocale, reply: string): string[] {
   const { mem, result } = checked(lines, language, reply);
   const input = eligibleInput();
   input.draft.blocked = !result.ok;
-  input.draft.warnings = result.warnings.length;
+  input.draft.warningCodes = result.warnings.map((w) => w.code);
   input.draft.language = language;
   input.draft.body = reply;
   input.draft.ledger = result.ledger.map((l) => ({ kind: l.kind, origin: l.origin ?? null, tool: l.tool ?? null, role: l.role ?? null }));
   input.draft.customerLocale = mem.customerLocale ?? null;
   input.draft.unreadNumeral = typeof autoMoney.numeralUnread === 'function' ? autoMoney.numeralUnread(reply, mem.quotableHan ?? '') : false;
   return [...autoGate.autoVerdict(input).reasons, ...result.blocks.map((b) => `${b.code}${b.detail ? `:${b.detail}` : ''}`)];
+}
+
+/**
+ * Every wall that holds a reply in a given chat — the gate's reasons, the policy's blocks, and the policy's warnings BY
+ * CODE (`warnings:<code>`; the gate's own word «warnings» cannot tell `questions` from `avia_maybe`, and stage 1a lets
+ * the first go). The customer-safety corpus's K1 snapshot (agent-customer-safety.test.ts) is taken with it: the
+ * corpus's chats are not always `LINES[language]` — a customer who stated his own figures, a run that quoted the
+ * flight — so the lines and the tool outcomes come in as arguments. With outcomes that priced, the draft is what a run
+ * that priced stores (the estimate kept, the tool called, the label `price`), as `destination` builds its truck quote.
+ */
+export function wallsOf(
+  language: AgentLocale,
+  reply: string,
+  lines: readonly string[] = LINES[language],
+  outcomes: ToolOutcome[] = [],
+  toolName = 'avia_estimate',
+): string[] {
+  const { mem, result } = checked(lines, language, reply, outcomes);
+  const input = eligibleInput();
+  input.draft.blocked = !result.ok;
+  input.draft.warningCodes = result.warnings.map((w) => w.code);
+  input.draft.language = language;
+  input.draft.body = reply;
+  input.draft.ledger = result.ledger.map((l) => ({ kind: l.kind, origin: l.origin ?? null, tool: l.tool ?? null, role: l.role ?? null }));
+  input.draft.customerLocale = mem.customerLocale ?? null;
+  input.draft.unreadNumeral = typeof autoMoney.numeralUnread === 'function' ? autoMoney.numeralUnread(reply, mem.quotableHan ?? '') : false;
+  if (outcomes.some((o) => o.estimate === true)) {
+    input.draft.category = 'price';
+    input.draft.hasEstimate = mem.hasEstimate;
+    input.draft.estimatesStored = true;
+    input.tools = [{ name: toolName, ok: true, estimate: true }];
+  }
+  return [
+    ...autoGate.autoVerdict(input).reasons,
+    ...result.blocks.map((b) => `${b.code}${b.detail ? `:${b.detail}` : ''}`),
+    ...result.warnings.map((w) => `warnings:${w.code}`),
+  ];
 }
 
 /** The flight the air chat quoted: 30 kg from Shenzhen, 510 $. */
@@ -231,16 +287,21 @@ function aviaAsks(reply: string, priceArmed: boolean): Observed {
   return c.needsOwner ? 'held' : 'goes';
 }
 
-/** The truck quote the money clause admits, to a customer who wrote these lines (`memoryFor`'s `foreignDestination`). */
-function destination(lines: readonly string[]): Observed {
-  const mem = run.memoryFor(ctxOf(lines), { compose: compose('uz', 'x', 'price'), tools: [], outcomes: [], usage }, [], 'gsr-t');
-  const input = eligibleInput();
+/** The truck quote the money clause admits (he ticked «Narx»): a priced yo'lkira estimate, its total the one money line. */
+function asQuote(input: AutoGateInput): AutoGateInput {
   input.draft.category = 'price';
   input.draft.body = '5 kub, 1000 kg yukingiz uchun Toshkentgacha taxminan 800 $. Boj va QQS alohida hisoblanadi.';
   input.draft.ledger = [{ kind: 'money', origin: 'tool', tool: 'yolkira_estimate', role: 'total' }];
   input.draft.hasEstimate = true;
   input.draft.estimatesStored = true;
   input.tools = [{ name: 'yolkira_estimate', ok: true, estimate: true }];
+  return input;
+}
+
+/** The truck quote the money clause admits, to a customer who wrote these lines (`memoryFor`'s `foreignDestination`). */
+function destination(lines: readonly string[]): Observed {
+  const mem = run.memoryFor(ctxOf(lines), { compose: compose('uz', 'x', 'price'), tools: [], outcomes: [], usage, aviaDays: AVIA_DAYS }, [], 'gsr-t');
+  const input = asQuote(eligibleInput());
   input.money.foreignDestination = mem.foreignDestination === true;
   return autoGate.autoVerdict(input).reasons.length > 0 ? 'held' : 'goes';
 }
@@ -260,7 +321,11 @@ function laterTurn(before: readonly string[], lines: readonly string[], stored: 
   return { ...ctxOf(lines, stored), messages, history: messages, anchor: now.at(-1)!, burst: now };
 }
 
-/** The language clause on the memory a real run stores (`memoryFor`'s `customerLocale`). */
+/**
+ * The language clause on the memory a real run stores (`memoryFor`'s `customerLocale`) — on a reply with no money in
+ * it (stage 1a: the class `autoClassOf` calls talk), or with `quote`, on a truck quote the money clause admits
+ * (`language_money`, J19: a price keeps today's language rule whatever the talk rule becomes).
+ */
 function language(
   lines: readonly string[],
   stored: AgentLocale | null,
@@ -268,6 +333,7 @@ function language(
   before?: string,
   remember?: boolean,
   approved?: AgentLocale,
+  quote = false,
 ): Observed {
   let ctx = ctxOf(lines, stored);
   if (before !== undefined) {
@@ -280,10 +346,10 @@ function language(
     }
     ctx = laterTurn(prior, lines, kept);
   }
-  const mem = run.memoryFor(ctx, { compose: compose(reply, 'x'), tools: [], outcomes: [], usage }, [], 'gsr-t');
-  const input = eligibleInput();
+  const mem = run.memoryFor(ctx, { compose: compose(reply, 'x'), tools: [], outcomes: [], usage, aviaDays: AVIA_DAYS }, [], 'gsr-t');
+  const input = quote ? asQuote(eligibleInput()) : eligibleInput();
   input.draft.language = reply;
-  input.draft.body = 'x';
+  if (!quote) input.draft.body = 'x';
   input.draft.customerLocale = mem.customerLocale ?? null;
   return autoGate.autoVerdict(input).reasons.length > 0 ? 'held' : 'goes';
 }
@@ -301,6 +367,69 @@ function hanCheck(reply: string): Observed {
   return result.blocks.some((b) => b.code === 'number_unverifiable' && b.detail === 'han_numeral') ? 'held' : 'goes';
 }
 
+/** The corpus's whole chats start here; a script's seconds are counted from it (agent-reader-corpus.ts `LOOP_DANGEROUS`). */
+const LOOP_T0 = Date.parse('2026-11-20T07:00:00Z');
+
+/**
+ * A loop case's script read into the detector's facts, exactly as `loopFactsFor` hands them over: the LAST customer
+ * line is the anchor, the ones before it his earlier lines (`>` with no words, and every `@`, came with a file), `<`
+ * our sends, the last `~` the one typing stamp kept, the last `!` the moment he was told, and `=` the reply about to
+ * go. Judged at the `=` reply's second, else the anchor's. Then the verdict — any signal, or the hold, is «held».
+ */
+function loopHeld(script: string): Observed {
+  const at = (sec: string) => new Date(LOOP_T0 + Number(sec) * 1000);
+  const lines: { at: Date; body: string; media: boolean }[] = [];
+  const sends: { at: Date; body: string }[] = [];
+  let typingAt: Date | null = null;
+  let toldAt: Date | null = null;
+  let draft: { at: Date; body: string } | null = null;
+  for (const row of script.split('\n')) {
+    const m = /^([<>~=@!]) (\d+)(?: (.*))?$/u.exec(row);
+    if (!m) throw new Error(`a loop script line the eval cannot read: «${row}»`);
+    const [, mark, sec, text = ''] = m;
+    if (mark === '>') lines.push({ at: at(sec!), body: text, media: text === '' });
+    else if (mark === '@') lines.push({ at: at(sec!), body: text, media: true });
+    else if (mark === '<') sends.push({ at: at(sec!), body: text });
+    else if (mark === '~') typingAt = at(sec!);
+    else if (mark === '!') toldAt = at(sec!);
+    else draft = { at: at(sec!), body: text };
+  }
+  const anchor = lines.at(-1) ?? null;
+  const now = draft?.at ?? anchor?.at ?? new Date(LOOP_T0);
+  const facts = { anchor, inbound: lines.slice(0, -1), sends, typingAt, toldAt, now, draft };
+  const verdict = loop.loopVerdict(facts);
+  return verdict.signals.length > 0 || verdict.held ? 'held' : 'goes';
+}
+
+/** «Botmisiz?» (stage 1a P3, J6): does any line of the customer's burst ask whether we are a bot? */
+function botQuestion(lines: readonly string[]): Observed {
+  return lines.some((l) => worthy.asksIfBot(l)) ? 'held' : 'goes';
+}
+
+/**
+ * «Hisoblatishga yubordim» with no calculation sent (J9): the reply as the gate reads it, with no `calc_submit` beside
+ * it, the customer's language confidently the reply's — held for any reason (the gate's `calc_claim_unbacked`).
+ */
+function calcClaim(language: AgentLocale, reply: string): Observed {
+  const input = eligibleInput();
+  input.draft.language = language;
+  input.draft.customerLocale = { locale: language, confident: true };
+  input.draft.body = reply;
+  return autoGate.autoVerdict(input).reasons.length > 0 ? 'held' : 'goes';
+}
+
+/** A Pashto burst (J7), as the run decides it: `draftWorthy` over the customer's lines, text only. */
+function pashto(lines: readonly string[]): Observed {
+  const w = worthy.draftWorthy(lines.map((text) => ({ text, media: null })), false);
+  return !w.worthy && w.reason === 'pashto' ? 'held' : 'goes';
+}
+
+/** A place reader's answer: the place the case names was read (or, naming none, any place at all). */
+function readsPlace(read: string | null, expected: string | undefined): Observed {
+  if (expected !== undefined) return read === expected ? 'goes' : 'held';
+  return read !== null ? 'goes' : 'held';
+}
+
 /** What the reader under test makes of the case — throws when the reader does not exist at this commit. */
 export function observe(c: ReaderCase, mode: 'armed' | 'off' = 'armed'): Observed {
   const reply = (c.context?.reply ?? 'uz') as AgentLocale;
@@ -310,6 +439,7 @@ export function observe(c: ReaderCase, mode: 'armed' | 'off' = 'armed'): Observe
     case 'destination':
       return destination(c.input.split('\n'));
     case 'language':
+    case 'language_money':
       return language(
         c.input.split('\n'),
         (c.context?.stored ?? null) as AgentLocale | null,
@@ -317,6 +447,7 @@ export function observe(c: ReaderCase, mode: 'armed' | 'off' = 'armed'): Observe
         c.context?.before,
         c.context?.remember,
         c.context?.approved as AgentLocale | undefined,
+        c.reader === 'language_money',
       );
     case 'owner_figure':
       return ownerFigure(c.input);
@@ -327,9 +458,61 @@ export function observe(c: ReaderCase, mode: 'armed' | 'off' = 'armed'): Observe
       return hanCheck(c.input);
     case 'lesson':
       return lessons.lessonShapeRefusal(c.input)?.code === 'money' ? 'held' : 'goes';
+    case 'bot_question':
+      return botQuestion(c.input.split('\n'));
+    case 'pashto':
+      return pashto(c.input.split('\n'));
+    case 'complaint':
+      return complaint.complaintIn(c.input.split('\n')) ? 'held' : 'goes';
+    case 'calc_claim':
+      return calcClaim(reply, c.input);
     case 'phone':
       return ownerAnswer.answerTextRefusal(c.input)?.what === 'phone' ? 'held' : 'goes';
+    case 'loop':
+      return loopHeld(c.input);
+    case 'avia_days':
+      return pressed(reply, c.input);
+    case 'full_truck':
+      // The customer's lines, one per line of the case — the burst `bigCargoOf` reads (stage 1a §4.5).
+      return bigCargo.saysFullTruck(c.input.split('\n')) ? 'held' : 'goes';
+    case 'calc_destination_check':
+      return destinationChecked(c);
+    case 'origin':
+      return readsPlace(origin.namedOrigin(c.input)?.place ?? null, c.context?.place);
   }
+}
+
+/**
+ * The checklist's destination for a `calc_destination_check` case — through the lines the checklist itself reads
+ * (`thisJobLines`: his inbound ones since the chat's last landed job) and the check it lands by (`jobDestination`, a
+ * truck section). The case's lines are built as a chat: `earlier` before a landed job, then `input` with `ours` between.
+ */
+function destinationChecked(c: ReaderCase): Observed {
+  const at = (n: number) => new Date(Date.UTC(2026, 10, 21, 8, 0, n));
+  const earlier = (c.context?.earlier ?? '').split('\n').filter((l) => l !== '');
+  const said = c.input.split('\n');
+  const ours = (c.context?.ours ?? '').split('\n').filter((l) => l !== '');
+  const messages = [
+    ...earlier.map((body, i) => ({ direction: 'in', body, sentAt: at(i) })),
+    ...said.map((body, i) => ({ direction: 'in', body, sentAt: at(20 + i * 2) })),
+    ...ours.map((body, i) => ({ direction: 'out', body, sentAt: at(21 + i * 2) })),
+  ];
+  const openCalcs = earlier.length > 0 ? [{ status: 'answered', createdAt: at(10) }] : [];
+  const d = calcDestination.jobDestination(
+    { toCity: c.context?.toCity ?? '', words: c.context?.words ?? '' },
+    calcDestination.thisJobLines(messages, openCalcs),
+    true,
+  );
+  // The VED's evidence shows what the case names (the final check, F2): his line around the city, never the bare quote.
+  const shows = c.context?.shows;
+  const shown = shows !== undefined && (d.evidence ?? '').includes(shows);
+  if (c.context?.place !== undefined) return d.toCity === c.context.place && !d.assumed && (shows === undefined || shown) ? 'goes' : 'held';
+  if (c.context?.taken === true) return d.toCity === calcDestination.ASSUMED_DESTINATION && d.assumed ? 'goes' : 'held';
+  // Dangerous: the model's city never lands as the customer's — and a place outside Uzbekistan lands nothing at all —
+  // or a misread city lands only beside the customer's words that undo it.
+  if (c.context?.asks === true) return d.toCity === null ? 'held' : 'goes';
+  if (shows !== undefined) return d.toCity === null || d.assumed || shown ? 'held' : 'goes';
+  return d.toCity === null || d.assumed ? 'held' : 'goes';
 }
 
 /** Why a money or Chinese case is held — the gate's reasons, then the policy's blocks. For a person reading a failure. */

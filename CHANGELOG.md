@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## 2026-11-19 — Yangi kodga manzil xabari va to'liq «Hisob tayyor»
+## 2026-12-03 — Yangi kodga manzil xabari va to'liq «Hisob tayyor» (19-noyabrda qurilgan, endi main bilan birlashtirildi)
 
 Sizning so'zlaringiz: «klient code ochilganda sklad adresi zametkada bor yokida shunday joy qilib ber … code berganda
 shu adreslar va botga ssilka qoshilib berilsin telegramga kelsin sotuvchilar shuni ozini pereslat qilishsin» va
@@ -8,8 +8,9 @@ shu adreslar va botga ssilka qoshilib berilsin telegramga kelsin sotuvchilar shu
 leadga ssilka kelsin». Javoblaringiz: hammasi ⭐, faqat 5 («Xitoy sklad» zametkasida 3 manzil va rasm bor) va 9
 ($/kub ham qo'shilsin).
 
-**Migratsiya bor: 0151.** Deploydan keyin son **152** bo'lishi, `/api/version` bugungi vaqtni ko'rsatishi kerak.
-Qadamlar: `docs/UPDATE.md` → «Yangi kodga manzil xabari va to'liq «Hisob tayyor» (2026-11-19, 0151)».
+**Migratsiya bor: 0152.** Deploydan keyin son **153** bo'lishi, `/api/version` bugungi vaqtni ko'rsatishi kerak
+(AI sotuvchi 1a ning 0151 migratsiyasi serveringizda hali bo'lmasa ham, shu deploydan keyin son baribir **153**).
+Qadamlar: `docs/UPDATE.md` → «Yangi kodga manzil xabari va to'liq «Hisob tayyor» (2026-12-03, 0152)».
 
 ### Yangi mijoz kodi ochilganda
 - Kodni ochgan zahoti **mijozning sotuvchisiga** staff botda xabar keladi:
@@ -78,6 +79,249 @@ Qadamlar: `docs/UPDATE.md` → «Yangi kodga manzil xabari va to'liq «Hisob tay
    ko'rinmaydi ⭐ · **b)** ha, lekin kim o'chirganini sizga ko'rsataylik · **c)** yo'q, bu xabarni o'chirib bo'lmasin.
 2. Mijozning Telegram raqami kartadagidan boshqa bo'lsa: **a)** ofis raqamni kartaga qo'shadi, keyin mijoz o'zi ulanadi
    ⭐ · **b)** sotuvchiga ham kartaga raqam qo'shish ruxsatini beraylik.
+
+## 2026-11-22 — AI sotuvchi: hisoblatish VEDga tushadi, kirish kodi AIni o'chirmaydi, o'chsa eslatadi
+
+Sizning javoblaringiz: «T a», «18 a», «a» (19-noyabrdagi Telegram xabari kirish kodi edi) va 1b uchun «14 c / qolgani
+sening taklifing».
+
+**Migratsiya yo'q.** Son **152** bo'lib qoladi. Bu safar `/api/version` bugungi vaqtni ko'rsatishi va **tg-listen qayta
+qurilishi** kerak. Qadamlar: `docs/UPDATE.md` → «AI sotuvchi: manzil, kirish kodi, eslatma (2026-11-22)».
+
+### Hisoblatish endi VEDga tushadi
+- **Sinovdagi xato meniki edi:** «3 kub 450 kg, narxi qancha?» da yuk qayerdan jo'natilishi yo'q edi. Shuning uchun AI
+  narx aytmadi va rastamojka taklifi ham chiqmadi. To'g'ri sinov: «Ivudan Toshkentga 3 kub 450 kg kiyim, narxi
+  qancha?» → «ha» → AI tovar soni yoki og'irligini so'raydi → javob beriladi → «hisoblatishga yubordim».
+- **Kodda ham kamchilik bor edi:** manzil faqat «Ivudan Toshkentga» kabi bitta lotincha xabarda yozilsagina o'qilardi.
+  Mijoz «Toshkentga», «Тошкентга», «в Ташкент» desa yoki manzilni umuman aytmasa, AI «qaysi shaharga?» deb qayta-qayta
+  so'rardi va ish VEDga hech qachon tushmasdi.
+- **Endi:** shaharni AI o'zi aniqlaydi va mijozning aynan shu so'zlarini ko'rsatadi. Tizim o'sha so'zlar mijozning
+  xabarida haqiqatan borligini tekshiradi.
+  - Topilsa: shahar yoziladi, VED esa «Manzil mijoz xabaridan: «…»» deb mijozning o'z gapini ko'radi.
+  - Topilmasa yoki shahar aytilmagan bo'lsa: yo'lkira va podklyuch ishi **Toshkent** deb VEDga tushadi, izohi bilan:
+    «Manzil o'qilmadi — Toshkent deb olindi, mijoz so'zlarini tekshiring».
+  - Xorijiy shahar (Osh, Olmaota, Bishkek…) bo'lsa: AI aniqlashtirib so'raydi.
+  - Ish endi manzil sababli hech qachon osilib qolmaydi. AI shahar o'ylab topa olmaydi, eski yukning shahri ham
+    olinmaydi.
+- VED javobidagi narx «Toshkent deb olingan» ishga tegishli bo'lsa, AI mijozga uni «Toshkentgacha» deb aytadi. Aytmasa,
+  javob sizni kutadi.
+- Ruscha «3 куба», «5 кубов», «2 кубометра» endi kub deb o'qiladi.
+
+### Kirish kodi endi AIni o'chirmaydi
+- 19-noyabr 12:16 va 13:10 da Telegram AI raqamiga kirish kodini yuborgan. Tizim uni ogohlantirish deb o'ylab AIni
+  o'chirgan va AI **21-noyabr 22:08 gacha o'chiq turgan**. 20-noyabrda kelgan 19 ta xabarga shuning uchun javob
+  bo'lmagan.
+- Endi kirish kodi va «yangi qurilmadan kirish» xabari to'g'ri taniladi. Haqiqiy ogohlantirish (cheklov, spam,
+  bloklash, «kimdir kirmoqchi bo'ldi») kelsa, AI oldingidek darhol o'chadi.
+- Telegram xabarlarining aniq matnini bilmaymiz, shuning uchun tizim endi har bir shunday xabarni logga yozadi. Logda
+  hamma raqam, kod, ism va shahar o'chirilgan, faqat xabarning qolipi qoladi. Shu bilan keyinroq tanishni aniqlashtiramiz.
+
+### AI o'zi o'chib qolsa — eslatma (sizning 18 a)
+- AIni tizim o'zi o'chirgan bo'lsa (Telegram ogohlantirishi, bloklashlar, FLOOD_WAIT) va uni hech kim qayta yoqmagan
+  bo'lsa, «Rahbar va o'rinbosar»ga eslatma keladi. Vaqtlari: **08:40, 10:40, 12:40, 14:40, 16:40, 18:40, 20:40**.
+  Matni: «⚠️ AI sotuvchi o'chiq turibdi — sabab: …, dd.mm HH:MM dan beri. Javobsiz mijozlar: N.»
+- AIni o'zingiz o'chirgan bo'lsangiz, eslatma kelmaydi. AI yoqilishi bilan eslatmalar to'xtaydi.
+
+### AI javobni yarmida to'xtatib qo'ymaydi
+- 18-noyabrda AI 10 marta ishga tushgan, shundan 4 tasi «max_tokens» xatosi bilan tugagan. AI javob yozishdan oldin
+  o'ylaydi va o'sha o'ylash ham 1 500 tokenlik chegaraga kirardi. Qiyin savolda joy tugab, mijoz hech narsa olmasdi.
+- Chegara 16 000 tokenga ko'tarildi. Pul faqat haqiqatda ishlatilgan token uchun to'lanadi.
+
+### Javoblaringiz yozib qo'yildi (1b uchun)
+- 11 a, 12 a, 13 a (bir javobda ko'pi bilan 3 ta xabar), **14 c** (eski suhbatlarda sinov yo'q), 15 a, 16 1), 17 a.
+  1b bosqichi shular bo'yicha quriladi.
+
+### Bilib qo'ying
+- Kam uchraydigan holatlar yozib qo'yildi:
+  - shaharlarning boshi bir xil bo'lsa, AI adashishi mumkin (Shahrixon / Shahrisabz). Bunda VED mijozning o'z gapini
+    yonida ko'radi;
+  - mijoz shahar nomini xato yozsa («Andjon»), shahar xuddi shunday yoziladi.
+- AIni o'zingiz yoqib qo'yganingizni tekshiring: «Suhbatlar → AI sotuvchi» da «ishlayapti».
+
+## 2026-11-21 — To'liq AI sotuvchi, 1a: oddiy javob darhol ketadi, narx 2 daqiqa kutadi, rasm va ovozga tayyor matn, katta yuk signali, ertalabki hisobot va kunlik tekshiruv
+
+Sizning javoblaringiz: «3 HOZIRCHA qashqarda yuk qabul qilmaymiz / qolgani sen aytgandek» (1-10 va 82-savollar, 59 ta
+xavfli gap ro'yxati qo'lingizda bo'lganda) va «savolga sen aytganing bolsin» (avia muddati, o'rinbosar va ovoz sinovi).
+
+**Migratsiya bor: 0151.** Deploydan keyin son **152** bo'lishi, `/api/version` bugungi vaqtni ko'rsatishi kerak.
+**tg-listen ham qayta qurilishi shart.** Deploy paytida bilim bazasiga bitta buyruq ham yuritiladi (avia muddati).
+Qadamlar: `docs/UPDATE.md` → «To‘liq AI sotuvchi, 1a (2026-11-21, 0151)».
+
+### Mijoz uchun nima o'zgaradi
+- **Oddiy javob darhol ketadi** — salomlashish, savol, aniqlashtirish, «yukim qayerda» — kunduzi ham, kechasi ham. AI
+  mijoz yozganiga javob beradi, hech kimga birinchi yozmaydi. Sizning oldingi ⏸ (2 daqiqa) va «AI ishonchi» oddiy
+  javobni endi ushlamaydi. O'zingiz chatda yozayotgan bo'lsangiz yoki CRMdan javob yuborgan bo'lsangiz — AI jim turadi
+  (oldingidek).
+- **Narx 2 daqiqa kutadi**, ⏸ bilan to'xtatasiz: jadval narxi (yo'lkira, avia), VED narxi va «hisoblatishga yubordim»
+  (VEDga ish tushadigan javob). Bularning qaysi biri o'zi ketishini «Qaysi javoblar o‘zi ketadi» kataklari hal qiladi
+  (oldingidek).
+- **Kechasi (22:00-08:00):** oddiy javob ketadi; jadval narxi 2 daqiqadan keyin ketadi (tunda ⏸ ni hech kim bosmaydi);
+  VED narxi va hisoblatish **ertalabni kutadi**. Ertalab 08:00 da tizim ularni qayta tekshiradi: hammasi joyida bo'lsa,
+  karta **jiringlab** qayta keladi va 2 daqiqadan keyin o'zi ketadi.
+- **Mijoz faqat rasm, fayl yoki ovozli xabar yuborsa** — endi jim qolmaydi. Tizim o'zi bitta tayyor matn yuboradi
+  (AI emas, oldindan yozilgan jumla), sizga karta keladi. Bir jimlikda bir marta:
+  - ovoz: «Ovozli xabaringizni hozir eshita olmayapman — iltimos, yozib yuboring.»
+  - rasm yoki fayl: «Faylni oldim, lekin hozircha ocha olmayapman — kerakli ma’lumotni matn bilan yozib yuboring.»
+  - pushtu tilida yozsa: «لطفاً به فارسی یا روسی بنویسید. Пишите по-русски.» («Iltimos, fors yoki rus tilida yozing.»)
+  - Har birining uchta varianti bor, mijozning tiliga qarab (o'zbekcha, kirillcha, ruscha, inglizcha, forscha,
+    xitoycha) yoziladi.
+- **Havolali savol** (1688 yoki Taobao havolasi bilan «shu tovar qachon keladi?») endi oddiy savol: javob darhol
+  ketadi. Oldin havolaning ko'rinishi «fayl» deb sanalib, javob ✅ingizni kutardi.
+- **«Botmisiz?» deb so'rasa** — tizim javob boshiga shu jumlani qo'yadi va AI savolning qolganiga javob beradi:
+  «Men GSRning AI yordamchisiman; kerak bo‘lsa menejerni chaqiraman.» Endi bu savol chatni o'chirmaydi va «o'zi
+  yuborish»ni o'chirmaydi (avval 7 kunda ikki marta so'ralsa o'chardi).
+- **AI o'zini tanishtiradi:** «GSR LOGISTICS sotuv menejeri» (ism bersangiz — ism bilan), «kompaniyaning AI
+  yordamchisi». O'zini hech qachon odam demaydi.
+- **Narxdan keyin rastamojka taklifi:** mashina narxini aytgach, AI oxirida «Xohlasangiz, rastamojkani ham alohida
+  hisoblab beraymi?» deydi. Mijoz «ha» desa yoki invoys yuborsa — AI podklyuch hisoblatish uchun ma'lumot so'raydi va
+  ishni VEDga yuboradi («Hisoblatish» katagi belgilangan bo'lsa o'zi, aks holda ✅ingiz bilan).
+- **Qashqar** (sizning javobingiz): AI «Qashqarda hozircha yuk qabul qilmaymiz» deydi, Qashqardan narx aytmaydi,
+  hisoblatishga yubormaydi va bilimdagi qabul omborlarini taklif qiladi. Xorgos va Urumchi — oldingidek.
+- **Avia muddati — «taxminan 3-5 kun»** (sizning 2b). «Reys bo'lsa 2 kun» degan gap olib tashlandi. Muddatni
+  o'zgartirmoqchi bo'lsangiz: «AI qoidalari» → «Avia muddati».
+- **Shikoyat yoki menejer so'rasa** («menejer kerak», «pulimni qaytaring», «aldadingiz», «жалоба», «позовите
+  менеджера»…) — javob o'zi ketmaydi, har doim sizga qoladi.
+- AI «hisoblatishga yubordim» deb yozib, aslida ishni yubormagan bo'lsa — bu javob o'zi ketmaydi, sizga karta.
+- **Suhbat aylanib qolsa** (mijoz tomonda avtojavob robot bo'lsa, bir xil gap qayta-qayta kelsa) — AI to'xtaydi va
+  sizga bitta xabar keladi: «🔁 Bu suhbat aylanib qoldi (avtojavob bo'lishi mumkin) — AI 30 daqiqa bu chatga javob
+  yozmaydi, o'zingiz qarang.» Shu 30 daqiqada AI bu chatga o'zi yozmaydi. Avvalgi «ketma-ket 2 ta javobdan keyin
+  kutadi» qoidasi olib tashlandi.
+
+### Sizga (va siz tanlagan odamlarga)
+- AI o'zi yuborgan javobning kartasi **ovozsiz** keladi; sizni kutayotgan karta jiringlaydi. Darhol ketishi kerak
+  bo'lgan javob biror sabab bilan ketmasa: «⏱ AI javobi o‘zi ketmadi — kartani ko‘ring».
+- **Ertalab 08:40 — kechagi hisobot**, masalan: «🌅 AI sotuvchi, kecha (20.11): 14 javobdan 11 tasi o‘zi ketdi. 3 tasi
+  tasdiq kutdi: 2 — narx yoki pul, 1 — shikoyat.» Keyin javob yozilmagan xabarlar, tugagan chegaralar, «Javobsiz: N»,
+  «Belgilanmagan tekshiruv: N ta». Faqat sonlar — mijozning so'zi yo'q. Kecha hech narsa bo'lmagan bo'lsa — kelmaydi.
+- **Kechqurun 20:10 — «Bugungi tekshiruv»**: AI o'zi yuborgan 10 tagacha javob (avval narxli javoblar). Telegramga
+  bitta eslatma keladi, belgilash — sahifada: «👍 To‘g‘ri» yoki «👎 Xato edi». 👎 shu chatda AIni 30 kunga to'xtatadi,
+  7 kun ichida ikkinchi 👎 «o'zi yuborish»ni o'chiradi (bosganda so'raydi). Birinchi oy har kuni, keyin juma kunlari.
+- **Katta yuk signali**: mijoz 20 kub yoki ko'proq desa, yoki «fura», «to'liq mashina» desa — «Katta yuk signali»ga
+  tanlangan odamlarga: «🚛 Katta yuk: 24 kub · 5 200 kg · AI javob tayyorladi.» AI oddiy javob beraveradi. Bir chatdan
+  haftasiga bir marta, kechasi ovozsiz. Mijozning so'zi va telefoni yuborilmaydi; lid kartasining havolasi faqat uni
+  ocha oladigan odamga.
+- **«AI javob bermayapti» ogohlantirishi**: ish vaqtida yozgan mijoz 10 daqiqa (sozlama) javobsiz qolsa — «Rahbar va
+  o‘rinbosar»ga bitta xabar: «⚠️ AI sotuvchi javob bermayapti: 3 ta mijoz 12 daqiqadan beri kutyapti.» Bosh sahifada
+  qizil qator chiqadi. Hammasiga javob berilgach — bitta ovozsiz xabar: «✅ Javobsiz kutayotgan mijoz qolmadi — «AI
+  sotuvchi javob bermayapti» ogohlantirishi yopildi.» Kechasi yozganlar uchun ogohlantirish yo'q — ularni ertalabki
+  hisobotdagi «Javobsiz» sanaydi.
+- O'rinbosaringiz AI sahifasini ocha olmasa, ertalabki hisobot va ogohlantirish unga **havolasiz**, faqat sonlar bilan
+  boradi (sahifani unga ochmaymiz — sizning javobingiz). Kunlik tekshiruv eslatmasi 👍/👎 bosa oladigan odamga —
+  sizga keladi.
+- Xodimlarga boshqa hech narsa o'zgarmaydi.
+
+### «Suhbatlar → AI sotuvchi» sahifasida
+- **«Sozlamalar» → «O‘zi yuborish»:** «Qaysi javoblar o‘zi ketadi» da endi uchta katak qoldi — «Narx», «Hisoblatish
+  (VEDga)», «VED narxi (ustama bilan)». Salomlashish, aniqlashtirish, ma'lumot, yuk holati kataklari yo'q — oddiy suhbat
+  belgisiz o'zi ketadi. 0-bosqichda belgilaganlaringiz turibdi.
+- **«AI ishonchi kamida (%)» katagi olib tashlandi** (AI o'ziga bergan baho endi hech narsani hal qilmaydi).
+- Yangi kataklar: **«Oddiy javob kutishi (soniya)»** — 0 (darhol); **«Narx kutishi (soniya)»** — 120;
+  **«Kechasi (22:00–08:00) narxlar»** — «jadval narxi ketadi, VED narxi ertalab».
+- **«AI sotuvchining ismi»** (faqat super admin): mijozga «GSR sotuv menejeri» va shu ism bilan tanishtiradi. Bo'sh —
+  ismsiz.
+- **«AI qoidalari» → «Avia muddati (kun, masalan 3-5)».**
+- **«Kimning akkaunti»** kartasida (super admin): «AI raqamini ko‘rsatish (sotuvchisi yo‘q mijozlarga)» — o'chiq.
+- Yangi bo'lim **«Kim javob beradi»**: «Rahbar va o‘rinbosar» (birinchi — siz, ikkinchi — o'rinbosar; ertalabki
+  hisobot, kunlik tekshiruv va «AI javob bermayapti» shularga boradi) va «Katta yuk signali». Hech kim tanlanmasa —
+  sahifa kimga borishini ism bilan yozadi (AI egasi va super adminlar). Har bir odam yonida uning Telegrami ulanganmi,
+  AI sahifasini ocha oladimi yoziladi; AI akkauntining o'z Telegrami (kartalar shu yerga keladi) ham. Shu bo'limda:
+  katta yuk kubi (20), «fura» so'zi, «Mijoz javobsiz qolsa ogohlantirish (daqiqa)» (10).
+- Yangi bo'lim **«Kunlik tekshiruv»** — kechki 10 ta javob 👍/👎 bilan.
+
+### Boshqa sahifalarda
+- **«Arizalar taqsimoti»**: «Saytdan so'rovlar («Sotib olib berish»dan tashqari): sotuvchilarga / AI sotuvchiga» —
+  **sotuvchilarga** turibdi. AI tanlansa va AI o'sha paytda qabul qila olmasa (o'chiq, Telegram uzilgan, kunlik chegara
+  to'lgan…), so'rov odatdagidek sotuvchiga ketadi va sahifa sababini so'z bilan yozadi. AI sababli sayt hech qachon
+  «hech kim» degan javob olmaydi.
+- **«Xabar yuborish»**: «Sotuvchisi yo‘q mijozlar» belgisi (sotuvchisi bor kod bitta bo'lsa ham chat kirmaydi).
+
+### Deploydan keyin o'zingiz qiladiganlar
+1. **«Kim javob beradi» → «Rahbar va o‘rinbosar»**: o'zingizni, keyin o'rinbosaringizni qo'shing → «Saqlash».
+   **«Katta yuk signali»**: kimga borsin — tanlang → «Saqlash».
+2. **«AI sotuvchining ismi»** — ism yozing (masalan sizga yoqqan ayol yoki erkak ismi) → «Saqlash». Bo'sh qoldirsangiz,
+   AI «GSR sotuv menejeri» deb ismsiz tanishtiradi.
+3. Kutish kataklari va kechasi tanlovi — faqat boshqacha xohlasangiz (hozir: 0 / 120 / jadval narxi ketadi, VED
+   narxi ertalab).
+4. **AI raqamining (+998902405077) o'z telefonidagi Telegramdan** hodim botiga bir marta `/hodim` yuboring — narx
+   kartalari shu chatga keladi. «Kim javob beradi» bo'limida «AI akkauntining Telegrami (kartalar shu yerga keladi):
+   ulangan» chiqishi kerak. Ulanmagan bo'lsa, har bir narx hech kimning ekraniga yetmay kutib qoladi, oddiy javob esa
+   ketaveradi.
+5. **«VED narxi (ustama bilan)» ni hozircha belgilamang** — ustama savoliga javob berguningizcha. Belgilanmagan
+   bo'lsa, VED narxi sizga karta bo'lib keladi va ✅ bilan yuborasiz.
+6. **Bilimlar**: deploy paytida avia bilimi yangilanadi (`avia@2` — kun yozilmagan). Agar avia haqida bilimni
+   **o'zingiz** yozgan yoki tahrirlagan bo'lsangiz va unda kun soni bo'lsa («2-5 kun», «reys bo'lsa 2 kun») — uni
+   tahrirlang (kunni olib tashlang) yoki o'chiring. U turguncha AI o'sha kunlarni aytishi mumkin.
+7. ✅ingizni kutib turgan eski javoblar orasida «2-5 kun» yoki «reys bo'lsa 2 kun» deganlari bo'lsa — ❌ yoki ✏️.
+
+### Birinchi kun — avval xodimlar telefonida
+- Sinov uchun **hech bir login'ga yozilmagan raqam** kerak (ikkinchi SIM, qarindoshning telefoni). Xodimning o'z
+  raqamidan yozilgan xabarga AI ataylab javob bermaydi — u hech narsani tekshirmaydi.
+- To'rtta sinov, har birining kartasini birga o'qiymiz:
+  1. «3 kub 450 kg, narxi qancha?» → narx va rastamojka taklifi; keyin «ha» → AI ma'lumot so'raydi, ish «Hisoblash
+     (VED) → Navbat»ga tushadi.
+  2. Faqat bitta rasm → tayyor matn bir-ikki daqiqada.
+  3. Faqat ovozli xabar → tayyor matn.
+  4. Faqat «botmisiz?» → «Men GSRning AI yordamchisiman…».
+- Xohlasangiz, birinchi kun «Oddiy javob kutishi»ni 120 qilib turamiz va birinchi ertalabki hisobotdan keyin 0 ga
+  qaytaramiz. Bu — faqat sizning tanlovingiz.
+- Rastamojka taklifi yoki «ha» → hisoblatish chiqmasa, darhol aytamiz: bu AIga berilgan ko'rsatma, uni faqat jonli
+  chatda tekshirish mumkin.
+
+### Birinchi ertalab — 08:40 hisobotni birga o'qiymiz
+- «N javobdan M tasi o‘zi ketdi» — shu bosqichning butun va'dasi; 0-bosqichdagi bashorat bilan solishtiramiz.
+- «K tasi tasdiq kutdi» va har bir sabab — tushunarsiz sabab bo'lsa, bu so'zning xatosi, tuzatamiz.
+- «Javobsiz» — 0 dan ko'p bo'lsa, o'sha chatlarni o'sha ertalab birga ochamiz.
+- Chegara tugagan bo'lsa — qaysi katakni oshirish kerakligini aytamiz (token chegarasi — xato halqasidan himoya, pul
+  chegarasi emas).
+- «suhbat aylanib qoldi» bo'lsa — o'sha chatni birga ochamiz.
+
+### Hali yoqilmaydi
+- **Saytdan kelganlar AIga** («Hajm», 6c) — **o'chiq**. Tavsiya: 2-bosqichdan keyin (AI rasm va faylni o'qiy
+  boshlaganda) o'zingiz yoqasiz, «Kuniga ko‘pi bilan» sonini saytning kunlik so'rovlariga qarab oshirib.
+- **Sotuvchisi yo'q mijozlarga AI raqami** (7b) — **o'chiq**. 2-bosqichdan keyin: «AI raqamini ko‘rsatish» ni
+  yoqasiz, keyin «Xabar yuborish» da «Sotuvchisi yo‘q mijozlar» ni belgilab bitta xabar yuborasiz.
+
+### Bilib qo'ying
+- **59 ta xavfli gap** (qarz, chegirma, bepul xizmat, bojxona va'dasi…) — ro'yxati sizda. AI bunday gap yozgani
+  ko'rilmagan, lekin yozsa, endi u «oddiy javob» bo'lib siz ko'rmasdan ketadi; to'r — kechki tekshiruv. Ushlaydigan
+  yangi qo'riqchi 3b-bosqichda. Xohlagan kuni «Oddiy javob kutishi»ga 120 yozib, har bir javobni 2 daqiqa ushlab
+  turasiz.
+- **Tili bilinmaydigan birinchi xabar** («GS777», «👍», «Ok», «5 куб 800 кг»): AIning birinchi javobi bitta ✅ingizni
+  kutadi, ✅ bosgach chat tilni eslab qoladi (1b dagidek). Faqat rasm yoki ovozli xabarga ketadigan **tayyor matn**
+  esa bunday chatga o'zbekcha darhol o'zi ketadi.
+- **Forscha va xitoycha tayyor matn** (ovoz, rasm, pushtu, «Men GSRning AI yordamchisiman…») hozircha sizga karta bo'lib keladi —
+  o'zbekcha tarjimasi kartada. Bir marta tasdiqlab qo'yish (sizning 10a) keyingi bosqichda (1b).
+- Mijoz **rasm va ovozli xabarni birga** yuborsa — fayl uchun tayyor matn ketadi («…matn bilan yozib yuboring»), ovozli
+  xabarga alohida gap ketmaydi.
+- Bir jimlikda mijoz ikkala tayyor matnni olgan bo'lsa: keyingi har bir yangi ovozli xabar uchun sizga **bitta**
+  xabar keladi; yangi rasm uchun — hech narsa (oldingidek). Sahifadagi va botdagi «qaysi javob o'zi ketadi» so'zlari
+  endi har bir belgi uchun aniq aytadi: qaysi narx kutadi, qaysi biri sizga qoladi, hisoblatish kechasi ertalabgacha
+  kutadi.
+- **Invoysni yolg'iz yuborsa** — mijoz «faylni oldim, yozib yuboring» degan tayyor matnni oladi; hisoblatish matndan
+  boshlanadi. Invoysni AI o'qishi — 2-bosqich.
+- **Bir xil tayyor matn bir kunda ko'p chatga ketsa** (taxminan 5-chatdan), keyingi chatga u o'zi ketmaydi, sizga
+  karta keladi — bu Telegram bloklashidan himoya.
+- **Hodim boti ishlamay qolsa**, AI oddiy javob berishda davom etadi, ogohlantirishlar esa o'sha botdan keladi — shunda
+  faqat bosh sahifadagi qizil qatorlar ko'rinadi. AIni sahifadan o'chirish mumkin.
+- Deploydan oldin «botmisiz?» tufayli o'chirilgan chat o'z muddati tugaguncha (30 kungacha) o'chiq turadi.
+- «Fura» so'zi ba'zan ortiqcha signal berishi mumkin (masalan «fura ehtiyot qismlari») — chatdan haftasiga bir martadan
+  ko'p emas.
+- Saytdan AIga tushib, keyin mijoz bo'lgan odamning sotuvchisi AI akkaunti bo'ladi. Shunday mijoz botdagi «💬 Menejer»
+  tugmasida AI akkauntining tizimdagi ismini (masalan «BEKZOD AI sotuvchisi») va ovozli qo'ng'iroqqa hech kim javob
+  bermaydigan telefonini ko'radi («GSR sotuv menejeri <ism>» emas). Bu faqat saytdan
+  kelganlarni AIga yoqqaningizdan keyin ko'p uchraydi — o'shanda hal qilamiz.
+- Orqaga qaytarilsa hech narsa buzilmaydi; faqat «Qaysi javoblar o‘zi ketadi» qutisini 1a da saqlagan bo'lsangiz,
+  eski kodda to'rtta oddiy katak belgilangan bo'lib ko'rinadi — birga ochib tekshiramiz.
+
+### Qanday tekshirildi
+Reja koddan oldin 4 tomondan tekshirildi (44 e'tiroz, 41 tasi qabul qilinib rejaga yozildi). Yadro va 6 paket alohida
+qurildi, har biri qurilgandan keyin tekshirilib tuzatildi; keyin birlashtirildi va birlashgan kod yana tekshirildi.
+Doimiy test to'plamida xavfli javob o'tmaydi; 303 ta xavfli gap ro'yxati o'zgarmadi. To'liq sinov (CI tartibida, toza
+baza): 20 943 test va 539 brauzer testi yashil. Keyin birlashgan kod yana besh marta tekshirildi, har safar alohida
+tekshiruvchi bilan: har bir tuzatish oldingi tuzatishning yangi xatosini topdi, oxirgisida 29 980 xil suhbat holatida
+bitta ham xato chiqmadi. Qolgan ikki holat juda kam uchraydi (server aynan ikki yozuv orasida qayta ishga tushsa;
+xabar Telegramga ketgani noma'lum qolsa va siz o'sha paytda chatda yozayotgan bo'lsangiz) — yozib qo'yildi. Oxirgi
+to'liq sinov (CI tartibida, toza baza, yakuniy kodda): 21 060 test, qurish va 539 brauzer testi yashil; GitHub CI ham yashil.
 
 ## 2026-11-18 — Sotuvchilar skladdagi yuklarni, furalarni va skladlarni ko'radi
 

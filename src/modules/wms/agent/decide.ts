@@ -37,7 +37,9 @@ import {
 import { cardAsks, cardDigest, digestBody } from './card';
 import { LANDED_UNSENT, LANDING_CLAIM, renderDraftCardFull, type SupersededStale } from './card-io';
 import { agentAutoReady, agentFullP1Ready, agentRunning, readAgentConfig } from './config';
+import { ASSUMED_DESTINATION_NOTE, saidDestinationNote } from './calc-destination';
 import { bindMoved, chatCalcChains, chatIdentity } from './context';
+import { stopsMachine } from './auto-gate';
 import { approvedLocale } from './locale';
 import { zoneForOrigin } from './origin';
 import { ownerPolicyFor, policyFor } from './policy-input';
@@ -611,6 +613,14 @@ async function landCalc(
       // His third set «3»: cargo from China or a place we have no warehouse in is priced from ours —
       // the VED reads what the customer was told. `=== true`: an action stored before it carries none.
       ...(action.fromOurWarehouse === true ? ['Narx Xitoydagi omborimizdan; zavoddan omborgacha olib kelish alohida.'] : []),
+      // His «T a»: a truck job whose destination was not read took Tashkent — the VED reads that it was taken and is
+      // sent to the customer's words; one that was read shows the words it was read from (the lead's ruling on the T
+      // check: a wrong reading must be visible where the VED works).
+      ...(action.toCityAssumed === true
+        ? [`${ASSUMED_DESTINATION_NOTE}.`]
+        : typeof action.toCitySaid === 'string' && action.toCitySaid !== ''
+          ? [saidDestinationNote(action.toCitySaid)]
+          : []),
     ],
     fileCount: 0,
     material,
@@ -1082,9 +1092,12 @@ export async function decideDraft(
     await refreshDraftCard(draftId);
     return { ok: false, code: 'policy_block', detail: blocks.map((b) => b.code).join(',') };
   }
-  // A person presses past a warning he has read on the card; the machine never does — and writes nothing.
-  if (opts.auto && policy.warnings.length > 0) {
-    return { ok: false, code: 'auto_warning', detail: policy.warnings.map((w) => w.code).join(',') };
+  // A person presses past a warning he has read on the card; the machine never does — and writes nothing. Except a
+  // warning that only informs him (stage 1a: `questions`): the gate's own predicate decides which, so the scheduling
+  // and the press can never disagree about a reply.
+  const stopping = opts.auto ? policy.warnings.filter((w) => stopsMachine('warning', w.code)) : [];
+  if (stopping.length > 0) {
+    return { ok: false, code: 'auto_warning', detail: stopping.map((w) => w.code).join(',') };
   }
 
   const moved = await chatMoved(d);
