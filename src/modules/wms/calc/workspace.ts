@@ -24,7 +24,8 @@ import { getSetting } from '@/modules/platform/settings/service';
 import { isUniqueViolation } from '@/modules/platform/db/errors';
 import { logger } from '@/modules/platform/logger';
 import { recordAiPass } from './ai-cost';
-import { stampCalcLinksTx } from './link';
+import { stampCalcLinksTx, stampSentFromTx } from './link';
+import { sentFromOn } from '../receipts/taxrefund-ready';
 import { itemNameNorm, memoryProvenanceFor, sealedMemoryFor } from './memory';
 import { aiConfigured } from '@/modules/platform/ai/model';
 import { notifyStaffTelegram, userName } from '@/modules/platform/notifications/staff';
@@ -2073,6 +2074,12 @@ export async function sealCalc(
     })),
   );
 
+  // «🧮 Hisoblatishga yuborish»'s link back (0153, §J1/§J10): may the seal
+  // name `calc_request_receipts`? Pooled, so asked HERE, before the
+  // transaction (#714), and carried in as the branded ticket — one migration
+  // behind it reads «off» and the seal is today's seal.
+  const sentFrom = await sentFromOn();
+
   const result = await db.transaction(async (tx) => {
     // The clock CAS (phase 3): the compute above ran on the pool —
     // loadWorkspace cannot move inside a tx (#714) — so this is where the
@@ -2193,6 +2200,12 @@ export async function sealCalc(
     // so the two can never wait on each other in opposite directions. The
     // receipt-count doors meet a «band» for these milliseconds, stated.
     if (row.entityType === 'deal') {
+      // The prixods a person SENT this job from — first, and whatever the
+      // window guess below answers (a deal already holding another standing
+      // seal is the repeat client's normal case, and there it says nothing).
+      // Its own statement; a sent prixod it stamps is then no longer
+      // «unlinked» to the guess.
+      await stampSentFromTx(tx, requestId, sentFrom);
       await stampCalcLinksTx(tx, row.entityId);
     }
 

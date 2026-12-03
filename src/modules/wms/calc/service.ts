@@ -4,6 +4,7 @@ import {
   calcGroups,
   calcOffers,
   calcRequestItems,
+  calcRequestReceipts,
   calcRequests,
   calcReturnTasks,
   crmActivities,
@@ -53,6 +54,7 @@ import { parseTypedMoney } from './money-input';
 import { childStateSql, type ChildState } from './chain';
 import { creditsSql, isAnswer, isAnswerSql } from './credit';
 import type { InternalNoteSight } from './control-scope';
+import { sentFromReady } from '../receipts/taxrefund-ready';
 
 /**
  * The VED queue (docs/VED.md, phase A).
@@ -307,6 +309,17 @@ export interface CalcRequestInput {
    * the VED's chip asks, as the summary and the lenta note already did.
    */
   volumeAmbiguous?: boolean;
+  /**
+   * The prixod this job was SENT FROM («🧮 Hisoblatishga yuborish», 0153,
+   * docs/TAX-REFUND-BITIMSIZ.md §J9): a person said which cargo this price is
+   * about, so the seal links it back with no date window (`stampSentFromTx`).
+   * Written as a `calc_request_receipts` row INSIDE this function's
+   * transaction — the probe (`sentFromReady`) asked before it, on the pool
+   * (#714) — and on a twin's `existing` path too (ON CONFLICT DO NOTHING).
+   * Optional: every other door sends from no prixod. One migration behind, the
+   * row is not written and the answer says so (`sentFromWritten: false`).
+   */
+  sentFromReceiptId?: string | null;
 }
 
 const num = (value: number | null | undefined): string | null =>
@@ -406,7 +419,7 @@ export function rootOfNoteSql(noteId: string): SQL {
 export async function openCalcRequest(
   input: CalcRequestInput,
   ctx: AuditContext,
-): Promise<{ id: string; assigneeId: string | null; existing: boolean }> {
+): Promise<{ id: string; assigneeId: string | null; existing: boolean; sentFromWritten: boolean }> {
   if (!ctx.actorId) throw new CalcError('unauthenticated');
   const refused = await calcOpenRefusal(ctx.actorId, input.items.length);
   if (refused) throw new CalcError(refused);
@@ -531,6 +544,10 @@ export async function openCalcRequest(
   // the INSERT leaves it out and every reader reads NULL — never a refused
   // landing. The probe is pooled, so it is asked here, before the transaction.
   const door = await writableIntakeDoor(input.intakeDoor);
+  // The prixod it was sent from (0153, §J1): the table's probe is pooled too,
+  // so it is asked HERE and the row is written inside the transaction below.
+  // «Behind» = nothing is written and the caller is told.
+  const sentFrom = input.sentFromReceiptId ? await sentFromReady() : false;
   const hasMaterials = Boolean(noteId) || Boolean(input.hasMaterials);
   const dueAt = new Date(Date.now() + calcDueMinutes(items.length, hasMaterials) * 60_000);
 
@@ -541,7 +558,13 @@ export async function openCalcRequest(
         SELECT id::text AS id, assignee_id::text AS assignee_id FROM calc_requests
          WHERE ${rootOfNoteSql(noteId)}
       `)) as unknown as { id: string; assignee_id: string | null }[];
-      if (root) return { requestId: root.id, assigneeId: root.assignee_id, existing: true };
+      if (root) {
+        // A twin of the same send: the root names the prixod too (the first
+        // press wrote it; a retry after a behind-the-migration first press
+        // writes it now).
+        if (sentFrom && input.sentFromReceiptId) await insertSentFromTx(tx, root.id, input.sentFromReceiptId, ctx.actorId!);
+        return { requestId: root.id, assigneeId: root.assignee_id, existing: true };
+      }
     }
     // A request lands on a lead only while it is OPEN, decided under the
     // lead's row lock: a win takes the same row FOR UPDATE while it moves the
@@ -597,6 +620,7 @@ export async function openCalcRequest(
     if (items.length > 0) {
       await tx.insert(calcRequestItems).values(items.map((item) => ({ ...item, requestId: id })));
     }
+    if (sentFrom && input.sentFromReceiptId) await insertSentFromTx(tx, id, input.sentFromReceiptId, ctx.actorId!);
     await writeAudit(tx, ctx, {
       entityType: input.entityType,
       entityId: input.entityId,
@@ -619,7 +643,8 @@ export async function openCalcRequest(
     throw err;
   });
   const { requestId, assigneeId } = opened;
-  if (opened.existing) return { id: requestId, assigneeId, existing: true };
+  const sentFromWritten = sentFrom && Boolean(input.sentFromReceiptId);
+  if (opened.existing) return { id: requestId, assigneeId, existing: true, sentFromWritten };
 
   // The task is what puts the job on somebody's /bugun and their phone; it
   // carries the request's own deadline, so the two clocks cannot drift.
@@ -666,7 +691,19 @@ export async function openCalcRequest(
     }).catch((err) => logger.error({ err, requestId }, '[calc] unassigned notify failed'));
   }
 
-  return { id: requestId, assigneeId, existing: false };
+  return { id: requestId, assigneeId, existing: false, sentFromWritten };
+}
+
+/**
+ * «This request was sent from this prixod» (0153) — inside the opener's own
+ * transaction, idempotent (a twin of one send writes nothing twice). Only
+ * reached once `sentFromReady()` said yes, before the transaction.
+ */
+async function insertSentFromTx(tx: Tx, requestId: string, receiptId: string, sentBy: string): Promise<void> {
+  await tx
+    .insert(calcRequestReceipts)
+    .values({ requestId, receiptId, sentBy })
+    .onConflictDoNothing();
 }
 
 /**

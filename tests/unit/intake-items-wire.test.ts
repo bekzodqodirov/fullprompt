@@ -53,6 +53,8 @@ describe('every door lands its items through the one home', () => {
     expect(paths).toContain('src/modules/wms/calc/intake-land.ts');
     expect(paths).toContain('src/modules/wms/calc/from-thread.ts');
     expect(paths).toContain('src/app/(protected)/hisoblash/actions.ts');
+    // «🧮 Hisoblatishga yuborish» from a prixod (0153 §J9).
+    expect(paths).toContain('src/app/(protected)/receipts/[id]/hisob/actions.ts');
   });
 
   it('the one home is itemFacts, and the card form derives no weight', () => {

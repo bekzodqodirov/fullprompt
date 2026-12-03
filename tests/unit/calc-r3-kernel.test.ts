@@ -247,6 +247,9 @@ describe('a twin of one note runs nothing after the transaction (K2, K’s revie
     ['src/modules/wms/calc/intake-land.ts', ['attachIntakePasses(', 'queueCalcPrefill(']],
     ['src/modules/wms/calc/from-thread.ts', ['queueCalcPrefill(']],
     ['src/app/(protected)/hisoblash/actions.ts', ['queueCalcPrefill(', 'requestAsks(']],
+    // «🧮 Hisoblatishga yuborish» from a prixod (0153 §J9 (3)): a twin of the press answers «yuborildi» and queues
+    // no second pass, writes no second History line.
+    ['src/app/(protected)/receipts/[id]/hisob/actions.ts', ['queueCalcPrefill(', 'calcSent:', 'requestAsks(']],
   ];
   for (const [file, after] of callers) {
     it(`${file}: \`if (opened.existing) return\` comes before ${after.join(' and ')}`, () => {
