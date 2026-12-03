@@ -242,6 +242,14 @@ describe('the press, in the judge’s order (§J9)', () => {
     expect(call).not.toContain('freightZone');
   });
 
+  it('a success revalidates nothing — a revalidation would re-render this very page into «already_in_calc» and lose the answer', () => {
+    // The round's own e2e, red here and in CI: the press's revalidation swapped
+    // the form (and its «✅ VEDga yuborildi») for the refusal the press made true.
+    const code = action.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    expect(code).not.toMatch(/revalidate(Path|Tag)\s*\(/);
+    expect(code).not.toMatch(/\bredirect\s*\(/);
+  });
+
   it('a new deal is the client’s seller’s when the office presses (hisobDealOwner), born with its note', () => {
     expect(send).toMatch(
       /hisobDealOwner\(\{\s*presserId: actor\.id,\s*viaOwn: isHisPrixod\(actor\.id, facts\),\s*clientSeller: await clientSellerFor\(clientId\),\s*\}\)/,

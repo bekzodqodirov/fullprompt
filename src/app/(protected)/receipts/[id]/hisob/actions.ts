@@ -1,6 +1,5 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
 import { getActor } from '@/modules/platform/rbac/authorize';
 import { requestMeta } from '@/modules/platform/auth/session';
 import { isServerBehind } from '@/modules/platform/db/errors';
@@ -251,7 +250,7 @@ export async function sendToCalcAction(input: HisobSendInput): Promise<HisobSend
       // «🔗 Faqat biriktirish»: the deal already carries its calculation — the
       // prixod goes onto it and no second job is opened.
       await linkReceipt(receiptId, pick.id, ctx, ftlDoorFor(actor));
-      revalidatePath(`/receipts/${receiptId}`);
+      // No `revalidatePath` on a success, here or below (see the end of this function).
       return { ok: true, linked: true, back, dealCode: deals.find((d) => d.id === pick.id)?.code ?? '' };
     }
 
@@ -368,8 +367,16 @@ export async function sendToCalcAction(input: HisobSendInput): Promise<HisobSend
     } catch (err) {
       logger.warn({ err, requestId: opened.id }, '[hisob] what-is-missing read failed');
     }
-    revalidatePath(`/receipts/${receiptId}`);
-    revalidatePath('/hisoblash');
+    // NO `revalidatePath` on a success. A revalidation inside a server action
+    // re-renders the CURRENT route in the same answer, and this page's own
+    // server half then reads the state the press has just made true (the prixod
+    // is in an open calculation → «already_in_calc»), swaps the form for that
+    // refusal and unmounts the form together with the answer it was about to
+    // draw — the seller saw «Bu yuk VEDda hisoblanmoqda» instead of «✅ VEDga
+    // yuborildi» and never read what the VED will ask (found by the round's
+    // own e2e, red here and in CI). Nothing is lost by not revalidating: every
+    // screen this press changes is dynamic and read fresh on the next
+    // navigation to it, the way back included.
     return { ok: true, dealCode, back, asks };
   } catch (err) {
     if (err instanceof CalcError) return { error: err.code };
