@@ -1,7 +1,7 @@
 # Tax refund belgisi + bitimsiz/hisobsiz yuk ogohlantirishi
 
-Agreed 2026-12-03. Status: **v1 — DESIGN, before the judge.** §J (after the judge) and every «As built» block
-override the sections they sit in.
+Agreed 2026-12-03. Status: **v2 — judged** (§J, BINDING: 126 agents, 71 objections, none refuted by both
+verifiers; every one absorbed or answered below). §J and every «As built» block override §2-§5 where they disagree.
 
 ## 0. His words and his answers
 
@@ -240,3 +240,320 @@ view, loading screen, Ichidagilar), **P1b** the TR documents (agent Excel, invoi
 reminder (sweep, todo, depart confirm), **P2** bitimsiz (sentence, list, home row, svodka line, morning sweep,
 «Prixod keldi» button, the send page + action, the link-back on seal). Judged before code, reviewed as built, gates
 in CI's order.
+
+## J. As judged (2026-12-03) — BINDING, overrides §2-§5
+
+Six lenses (regression, doors, scope/sentence, tax refund, owner, link) → 71 objections → two verifiers each
+(upheld / partial / refuted): **11 blockers, 49 defects, 11 nits; 0 refuted by both.** Where two verifiers'
+fixes pulled apart, the choice and its reason are written here. Finding ids in brackets.
+
+### J0. What changes for him — the ⚠ items told in the result message
+
+1. The TR rows on the papers are **light GREEN, not yellow**: yellow (FFF2CC) already means «Расчётно / Estimate» on
+   all four papers, and the agent would read a TR row as an estimate (REG-7, TR-R4, OWN-6).
+2. The truck card line is the house's **amber warning**, not red (red = refused/broken) (OWN-10).
+3. «Hisobga yuborish» is called **«🧮 Hisoblatishga yuborish»** (Telegram button: «🧮 Hisoblatish») — the bot's own
+   word; «Hisobdan chiqarish» (write-off) sits on the same card (OWN-9).
+4. **The VED does not get the 🧮 button** — it OPENS A DEAL, and his 17a gave a deal's birth and terms to the seller.
+   The VED ticks Tax refund and RECEIVES the job (DOOR-1, OWN-1, DOOR-4).
+5. When the logist/admin sends a SELLER's prixod, **the new deal is the seller's**, not the presser's — so the
+   seller hears «Hisob tayyor» and the board stays his (DOOR-2, DOOR-5).
+6. A deal-less prixod whose client ALREADY has a calculation on another open deal (or lead) reads «🔗 hisob
+   bor — biriktiring», not «🧮» — a second VED job for one cargo is the duplicate his rota pays for (SENT-1, SENT-10).
+7. The office line on the 09:00 svodka **never sends the svodka by itself** (it is practically never zero) (SENT-7).
+8. A TR change on a truck whose papers already went to the agent **is allowed** (no refusal) — the card says so
+   before the press and the VED + logists get a Telegram (TR-R10, DOOR-4).
+9. Tax refund messages get **their own box on /profile** («Tax refund»), quiet at night; the morning «bitimsiz» list
+   sits in the existing «morning calls» box (TR-R1, REG-10, OWN-7).
+
+### J1. Probes — where each new-table reader asks, and what «behind» does (REG-1, DOOR-9)
+
+ONE probe module `wms/receipts/taxrefund-ready.ts` (the lotChecksReady shape — one catalog statement, each answer
+remembered once true, «no» asked again every call): `taxRefundReady()` (receipt_tax_refund + tax_refund_alerts) and
+`sentFromReady()` (calc_request_receipts + cargo_calc_alerts). Both are POOLED; **neither is ever called inside a
+transaction** (tx-pool fence).
+- `sealCalc` mints a branded `SentFromOn` on the pool in its pre-transaction section (the `planRoadReady`/`RoadOn`
+  shape) and hands it to `stampSentFromTx` as a REQUIRED argument; «absent» = the clause is skipped and the seal is
+  today's seal. Pinned by a source-shape test (probe < `db.transaction(` < the statement naming the table) and an
+  integration test that pretends «behind» and seals.
+- `openCalcRequest` gets an OPTIONAL `sentFromReceiptId` (J8); when present it asks `sentFromReady()` BEFORE its
+  transaction (the `intakeDoor` probe's place) and writes the row INSIDE it; «behind» = the row is not written and
+  the caller is told (`sentFromWritten: false`).
+- `setTaxRefund` asks `taxRefundReady()` before its transaction → `server_behind` in words; the action keeps
+  `isServerBehind` in its catch (#472).
+- The send action asks `sentFromReady()` FIRST, before anything is minted → `server_behind`.
+- Every surface that would DRAW a new door (the card cell, the 🧮 link, the list, the «Prixod keldi» flag, the home
+  rows) asks the probe; `calcStateSql` (old tables only, J4) does not need one, but the 🧮 it would offer does.
+
+### J2. Tax refund — the fact and its sentence (TR-R2, TR-R12a)
+
+- `taxRefundSql(receiptIdExpr)` = EXISTS over `receipt_tax_refund` JOINed to `receipts` with **`voided_at IS NULL`**
+  (a voided prixod draws no chip; its row may stand, harmless).
+- In a statement grouped per LOT, pass **`receipt_lots.receipt_id`** (functionally dependent on the grouped PK) —
+  never `receipts.id` (42803 in every grouped reader: the Ostatka XLSX, `plannableStock`, `roadStock`, crates,
+  packing-with-photos). Crates: an aggregate `count(DISTINCT lot) FILTER (WHERE tr) AS lots_tax_refund`. One
+  integration test RUNS the XLSX route, `plannableStock` (with a crate) and `roadStock` with a TR prixod present.
+- `taxRefundOnTruckSql(batchesExpr)` — ONE fragment for «TR prixods on these trucks»: DISTINCT (batch_id,
+  receipt_id) over `riderRowsSql({ batches })` → boxes → receipt_lots → receipts, with `taxRefundSql`. Before
+  departure the riders ARE the live pointer minus void (planned included); after, the rides. Named «OnTruck», never
+  «Aboard»: `aboardFilter` leaves reserved cartons out and would read 0 on an approved, unscanned truck (TR-R7). The
+  sweep, the truck card and the depart confirm read it; a fence refuses `aboardFilter` in those files.
+
+### J3. Tax refund — the door, the writer, the card (DOOR-5, UI-1, OWN-8, AUDIT-1, REG-13a, OWN-11c)
+
+- `isHisPrixod(actorId, facts: RefileFacts)` is EXPORTED from `deals/door.ts` (the three-clause «his» that
+  `mayRefileReceipt` holds) and `mayRefileReceipt` calls it — one «his».
+- `mayMarkTaxRefund(actor, facts)` = `!warehouseScoped && (mayOpenBatchVed(perms) || (perms.has('crm.leads') &&
+  isHisPrixod(...)))` AND a confirmed, non-voided prixod. Not `mayRefileReceipt` itself: it lets every
+  `crm.leads.view_all` holder in. A unit test walks every SEEDED role (the FTL door's test). Stated: a
+  warehouse-scoped logist hears the Telegram (logistsForTruck) and cannot tick — his 2b.
+- The writer stores `before/after: { taxRefund: null | '🧾' }` (History prints «— → 🧾»); `AUDIT_FIELD_LABELS.taxRefund`
+  ×4 («Tax refund»).
+- Card: `showTaxRefundRow = mayMarkTaxRefund`; the cell goes LAST in the right stack (after «Zavod reysi»),
+  `tiesRight ||= showTaxRefundRow` — the VED's «Bitim | Zavod reysi» row stays aligned. Everybody else gets a
+  HEADER chip `receipt-tr-chip` beside `receipt-ftl-chip` when `!showTaxRefundRow && ticked` (a warehouse operator
+  has no ties card at all). Untick: `window.confirm` naming the truck when the prixod has cartons on a forming/loading
+  CN-origin truck. A source-shape check pins the cell as the right stack's last slot and the chip's condition.
+- **Papers already sent (TR-R10 better, DOOR-4 refused):** TR stays LIVE — like names, TNVED and the customs scope;
+  NOT frozen, NOT in `paperStamp` (the stamp hashes what the tick freezes; TR is not frozen). While the prixod's
+  cartons ride a truck with `sent_to_agent_at` set, the cell says before AND after the press «KA-045 hujjatlari
+  agentga yuborilgan (dd.mm) — belgi qayta yuklab olinadigan invoys/packing listni o‘zgartiradi, agentga qayta
+  yuboring», and after commit one `TaxRefundTruck` message (kind «after papers», both directions) goes to that
+  truck's logists + VED (J6 recipients).
+
+### J4. Tax refund — screens (REG-13b/c, TR-R8, TR-R12b, OWN-11b)
+
+- /stock: `readTaxRefundFilter` in `stock-filter.ts` (anything but '1' dropped; dropped when not ready) read by the
+  page AND the XLSX route; carried by `sortParams`, a hidden input in 🔍 (#171), `exportQuery`, the rows WHERE and
+  the totals statement; recorded in the export audit's `after`; `stock-filter-wire` extended. The XLSX column is
+  optional on the line type and sits inside `SHEET_COLUMNS` before the 📷 block.
+- Plan editor: ONE `shown(row) = tek ∧ tr` over lots and crates; `hiddenPicked` computed whenever ANY filter is on
+  and its sentence drawn outside the checks block (a filter must never hide a ticked row silently).
+- Loading snapshot: ONE top-level optional `taxRefundLots?: string[]` (lot ids) — never a per-carton field (round
+  110's bytes); the chip on its own line (the first row line is full at 360 px).
+- Board cards, the staff bot's GS777 lookup: **not built**, stated.
+
+### J5. Tax refund — the papers (REG-7, REG-8, TR-R3, TR-R4, TR-R5, OWN-6)
+
+- Colour: `TAX_REFUND_FILL` = light green FFE2EFDA, one constant beside `ESTIMATE_FILL`, on the TR cell and the
+  code/marking cell ONLY — **never the product cell** (its fill stays the estimate's alone). A test: an exact TR
+  row's product cell has no solid fill; an estimated TR row keeps `ESTIMATE_FILL`.
+- Header in DOC (the one home of the papers' bilingual words): agent file «退税 / Tax refund»; customs papers
+  «Возврат НДС (退税) / Tax refund».
+- Positions: **agent file** after arrivedAt, before the photos; **packing with photos** BEFORE «Партия прихода» (the
+  owner's 08-07 rule: the date sits right before the photos); **invoice** appended as column L after «Сумма» (A-K,
+  `J*F`, the four SUMs unchanged); **plain packing list** appended at the end. `PHOTO_START_COL` DERIVED from the
+  columns list in both photo builders; header-index tests pin «photo column = 1 + the TR column» and «date next to
+  the photos».
+- Invoice merge: `taxRefund: boolean` REQUIRED on `InvoiceSourceRow` (the test builder gains one line; typecheck
+  names every literal), set on both push sites; in the automatic key, in `groupOf`, and in `groupSig` **only when
+  true** (`\u0001\u0003tr` appended) — every non-TR signature and every remembered `?merge=` answer is
+  byte-identical. On `InvoicePosition` and `InvoiceMergeGroup`; the dialog draws «🧾 Tax refund» beside the code
+  (×4). Never folded into `scope` (the customs note keys on that). Unit tests: TR + plain same code/name → two
+  positions, no group; two TR names → a TR group with a different key, `merge=all` never mixes; a non-TR model's
+  keys and fp identical before/after. Red-proven by taking TR out of `groupOf`, then out of the sig.
+- `readInvoiceSheet` (the tests' header reader) gains `taxRefund`.
+
+### J6. Tax refund — the reminder (TR-R1, TR-R6, TR-R7, TR-R9, TR-R11, OWN-7, OWN-10, REG-10, REG-11, REG-12)
+
+- Window: trucks with ORIGIN country CN and status `forming`/`loading`, **or `in_transit` with
+  `sent_to_agent_at IS NULL`** (the papers' real window — Yiwu→Kashgar is inside China for days; a quick truck can
+  load and leave between two sweeps), membership = `taxRefundOnTruckSql`.
+- `tax_refund_alerts (batch_id, receipt_id, stage)`, stage `'loading' | 'departed'`, PK all three; claim before send
+  (#599). Stage `loading` = the sweep's heads-up (one message per truck per sweep); stage `departed` = **post-commit
+  in `departBatch`** (beside `notifyFtlSuspected`, its own catch, never delaying or refusing the departure — 4a):
+  «🧾 KA-045 jo‘nadi — ichida N ta tax refund prixod: GS777, … Agentga hujjatlar yuborildimi?» to the logists + VED,
+  whoever pressed.
+- Recipients: `logistsForTruck(origin, dest)` ∪ `vedRotaPool()` (the VED by role + any owner-invented `ved.docs`
+  role, WITHOUT plain admins — `usersWithPermission('ved.docs')` would wake every admin for every truck); plus each
+  prixod's CLIENT SELLER with HIS prixods only (a seller already in the office set gets the full message once); no
+  admin fallback.
+- Type `TaxRefundTruck` in **its own mute group `taxRefund`**, born whole (`FOUNDERS.taxRefund =
+  ['TaxRefundTruck']`), a /profile box for everyone (`mute_taxRefund`), label ×4; every `Record<MuteGroup, boolean>`
+  literal in the tests grows. Pinned: a list muting every OTHER group (alerts, calls…) leaves it heard; its own box
+  and «all» mute it; it is in no FOUNDERS of another group; the sweep file carries the sender literal. And in
+  `NIGHT_SILENT_TYPES` — the sweep runs round the clock (a truck loaded before 08:00 must still be told), the ring
+  waits for the morning.
+- `sweepTaxRefundTrucks({ now: Date; batchIds?: string[] })` — the test seam (#713/#730); a named entry in
+  `WORKER_REGISTRATIONS`, `*/10 * * * *`.
+- Truck card (forming/loading, origin CN), both reading `taxRefundOnTruck(batchId) → { count, codes }`:
+  (a) a TODO chip in the strip's own shape `{ tab, label: '🧾 Tax refund', count, testid: 'batch-todo-tax-refund' }`
+  whose gate is exactly the door of the tab it links to (truck-card.test's rule — the Bojxona tab); (b) a warn panel
+  `batch-tax-refund` above BatchActions in the `batch-road-owed` style, door `mayOpenBatchVed ∨ canDepart`:
+  «🧾 Bu mashinada {n} ta tax refund prixod: {codes} — hujjatlari tayyormi?», codes cut at five + «+N» by one pure
+  formatter. The depart `window.confirm` appends that sentence from a BatchActions prop; `departBatchAction` takes
+  `taxRefundSeen` and, when the server's count is higher, answers once with the fresh sentence so the client asks
+  again — a second confirm, never a refusal (4a). A short-load that takes the cartons off reads 0 and the claim stays
+  (a Telegram already sent is not taken back — stated).
+
+### J7. Bitimsiz — the sentence (REG-4, SENT-1, SENT-2, SENT-3, SENT-4, SENT-5, SENT-7, SENT-10)
+
+`calcStateSql(opts: { sentFrom: boolean; leadAbout: boolean })` in `wms/receipts/calc-state.ts` — one grouped
+statement, every reference on an alias (`r` receipt, `d` deal, `cr` calc_requests), the receipt as a ROW reference
+(ved-work.ts style, #128); both options REQUIRED (each a probe the caller asked before).
+
+- Which prixods: confirmed, `voided_at IS NULL`, `client_id IS NOT NULL`, ≥1 carton in `CLIENT_ACTIVE_STATUSES`
+  (imported, never a literal list). **`no_client` is gone** — unclaimed cargo already has its home
+  (`unclaimedReport`, «❓ Egasiz yuk» on the same svodka); the office list links /reports/unclaimed instead (14a).
+- The own deal: `d.id = r.deal_id AND d.client_id = r.client_id` (the `ownDealOf` twin), named in ONE exported
+  function in `receipts/deal-state.ts` with a test pinning it against `ownDealOf`.
+- States, in order: `no_deal` · `in_calc` (an open request on the own deal — `openRequestSql('cr')`, a NEW
+  alias-taking helper beside `openRequests` in calc/service.ts, built from the schema's column name, with a unit test
+  rendering both through `PgDialect` and asserting they differ only by the qualifier; an open correction shows ⏳) ·
+  `ok` · `no_calc`.
+- `ok` = **the deal's CURRENT price came from a VED calculation** (said to him in those words):
+  (i) the card's number IS its writer's — `cardWrittenByCalcSql(dealAlias)`, the SQL twin of `quoteWriterFor` +
+  `writerWroteCard` (the newer of the deal's newest seal by `sealed_at` — standing or not — and its newest released
+  offer; compared with `quoted_amount` to the half-cent), placed beside `writerWroteCard` with an integration test
+  pinning the two on literal fixtures; OR (ii) an answer on the deal nobody superseded — `isAnswerSql('cr') AND
+  NOT EXISTS (… supersedes_request_id = cr.id)` (an answer never writes the card; a $0/NaN pre-0093 «Готово» is NOT a
+  price: `isAnswerSql`, imported — `calc-credit-fence` stays unchanged); OR (iii) (`sentFrom` only) a request this
+  prixod was SENT to is sealed or answered. Literal fixtures: sealed + untouched → ok; correction handed back,
+  untouched → ok; then hand-typed → ⚠️; answer only, typed price → ok; $0 answer → ⚠️; open correction → ⏳; offer
+  released → ok; sent and answered 40 days later → ok.
+- `no_calc` carries `typed: boolean` (`quoted_amount IS NOT NULL`) for its line: «narx qo‘lda yozilgan» / «narx yo‘q».
+- Context column `elsewhere` (same statement, LATERAL, never a per-row call): the client's newest calc request
+  standing on ANOTHER open deal of the client, or on an OPEN lead (`leads.client_id`, and `lead_about_client` only
+  when `leadAbout`), with its state (⏳ open / ✔ sealed-or-answered), card kind/id/code and owner name — **never a
+  figure** (law 4). A `no_deal` row with `elsewhere` reads «⏳/✔ Hisob B-… bitimida — 🔗 shu bitimga ulang» (or the
+  lead's words, the lead a link only where `mayOpenLeadSql` admits); counted under «biriktiring», never nagged as
+  «yuboring». An own deal in `no_calc` with a sibling's calc stays ⚠️ (a different deal is a different sale) and may
+  print the sibling as an informational line.
+
+### J8. Bitimsiz — whose, and the surfaces (SCOPE-1, SCOPE-2, SENT-6, SENT-7, SENT-8, SENT-9, SENT-11, SENT-12, REG-9, OWN-3, OWN-4, OWN-9)
+
+- **Whose = `uncollectedScope(actor)` verbatim** (seesAllClients = `clients.manage ∨ crm.leads.view_all`, own
+  clients otherwise, inside `warehouseScope`) for the list, the counts and the filter; page gate `mayOpenMyClients`;
+  `?sotuvchi=` honoured only when seesAll (#514). «Sotuvchisiz» = `sales_manager_id IS NULL` OR the seller fails
+  `canLogInSql()` (the house's «nobody there to hear it»).
+- Title everywhere: **«Bitimsiz / hisobsiz yuk»**, count «❌ N · ⚠️ M» (⏳ listed, not counted). Row link «🔗 Bitim
+  biriktirish» (attachDealButton's own words), shown only when `receiptDealInTx`'s attachable sentence (exported)
+  holds — never «has an open deal» (every round-111 client has an empty shell). Goods: `lotGoodsKindsSql` («first
+  +N»), the field named `goods`.
+- Workspace tab in rbac/workspaces.ts beside «uncollected» (`need: [['crm.leads','clients.manage']]`), GATES entry.
+- Seller home row `sales-flow-bitimsiz`: the viewer's OWN clients only, linked like `myUncollectedHref`
+  (`?sotuvchi=<self>` for a seesAll viewer). Logist home row `logist-flow-bitimsiz`: the «Sotuvchisiz» bucket.
+- 09:00 svodka: «Bitimsiz / hisobsiz yuk: ❌ N · ⚠️ M (sotuvchisiz K)», placed BEFORE the waiting section (whose link
+  must stay last), no link of its own, and it does NOT count toward the svodka's empty check.
+- Morning Telegram: `sweepCargoNoCalc({ asOf: Date; clientIds?: string[] })`, `asOf` REQUIRED (claim day =
+  `tashkentDay(asOf)`, `sent_at` bound from it), cron `'5 4 * * *'` («09:05 Asia/Tashkent = 04:05 UTC») named in
+  `WORKER_REGISTRATIONS`; one message per seller (❌/⚠️ only; `SELLER_LINES` imported), each seller in his own
+  try/catch rethrowing `isServerBehind`; the probe first. Type `CargoNoCalc` in `calls` beside CargoWaiting (a
+  newcomer — the box label grows ×4 to name it), pinned beside CargoWaiting's block. Every integration file mints its
+  own sellers or sweeps a private day.
+- Office/svodka reads go through `withoutJit` with a budget (a miss = no number, plain link); seller reads start
+  from `clients.sales_manager_id`. Not measured on his data here (no copy) — stated.
+- «Prixod keldi»: `receiptDealInTx` computes the §J7 state on its tx (`sentFrom: false` — a just-confirmed prixod
+  was sent nowhere; `leadAbout` asked before the confirm's tx) and BOTH doors (confirm and the claim door) write
+  payload `calcState` (+ `calcDealCode` for `elsewhere`). A row WITHOUT the field keeps today's keyboard exactly
+  (#688 — queued pre-deploy rows too). The 🧮 row — Uzbek constant «🧮 Hisoblatish», its own row after 📎, a URL
+  to `/receipts/<id>/hisob` — only for `no_deal` without `elsewhere` and `no_calc`, and only when
+  `httpsOrigin(APP_URL)` is set (exported from staff-html.ts, reused by `dayButtons`). One `dealLine` sentence per
+  state. The send path's BUTTON_REFUSAL retry resends the CALLBACK rows only and appends every dropped URL to the
+  text — so a refused keyboard keeps 📎 and loses no link (closes the same hole for `dayButtons`). Tests per state +
+  http/https + old row + the refusal path.
+- Card deal cell, G.H order amended: value line → [void] → select/save → foreign sentence → **the state line**
+  (no_calc / in_calc / elsewhere) → «+ Yangi bitim ochish» → **«🧮 Hisoblatishga yuborish»** + one muted line
+  («bitim o‘zi ochiladi va VEDga ketadi» / «bitimni tanlaysiz, so‘rov VEDga ketadi») → compensation → error;
+  `receipt-files-wire`'s order fence extended. The state words carry no figure, so they draw for the VED too.
+- `/hisoblash/[id]` head: «📦 Prixod R-… →» from `calc_request_receipts` (behind its probe) (OWN-12).
+
+### J9. «🧮 Hisoblatishga yuborish» — door, order, owner, deal, items (REG-3, REG-5, REG-6, DOOR-1…11, LAW4-1, OWN-1, OWN-2, OWN-5, OWN-11a)
+
+- **Door** `mayHisoblatish` in deals/door.ts = `mayEditDealTerms(perms) && !warehouseScoped && refileOk` where
+  refileOk = `mayRefileReceipt(perms, actor, facts, target)` (target undefined for a new deal, the deal for a chosen
+  one) — the two existing rules composed, no new office set (#513). The VED and the warehouse see the list and get no
+  🧮. The page, the list, the card link and the action ask the SAME function; `refile-door-wire` derives every
+  `src/app` caller of `createDeal(` / `linkReceipt(` and demands ask-and-obey (a fourth door cannot arrive unfenced).
+- **Owner** `hisobDealOwner(viaOwn, presserId, clientSeller)` (pure): the presser passed as the prixod's OWN seller →
+  he owns it; through the office branch → the client's seller if he can log in, else the presser (he holds terms),
+  else null; `createDeal(…, { ownerAsGiven: true })`. `requested_by` stays the presser (hand-back task → him, «Hisob
+  tayyor» → both; the office's 20-cap is shared — stated). Differs from UCH-BAND Q3 b on purpose (no inquiry reached
+  the office; a lead cannot carry a prixod) — said to him (J0.5).
+- **Deal choice**, one pure ranking `hisobDealChoices(deals, ownDeal)`: a deal whose state is ok/in_calc is NEVER
+  offered for a new job — it is offered as «🔗 Faqat biriktirish» (`linkReceipt` only, no request); an empty SHELL
+  (open, no quote, no lines, no other prixod, no request) is THE deal to use — only shells → the newest is taken
+  without asking (13a), shells beside real deals → preselected; «Yangi bitim» never mints a second deal beside an
+  untouched shell; the prixod's own deal when closed → `deal_not_open` in words. The `dealsSeen` digest carries each
+  deal's id AND state (a deal sealed meanwhile → `deal_changed`).
+- **Law 4**: every deal the page draws is projected to `{ id, code, title, cargo }` after `withCargo`, before any
+  client component (the own deal included); no `/api/deals/open` from the browser; the fence extended to the page.
+- **The press**, everything re-derived, in this order:
+  (0) `sentFromReady()`; then on the pool, BEFORE anything is written: `calcOpenRefusal(actor, items)`,
+  `bornWithRefusal` (new deal), `refileRefusal(actor, id, target)`, the chosen deal is the client's own and open,
+  `deal_has_calc`, **`already_in_calc`** (the own deal holds an open request, or an open request names this prixod
+  in `calc_request_receipts`), `section_not_for_uz`; (0b) `rootRequestOfNote(noteId)` / `cardOfNote(noteId)` — a
+  hit answers «✅ yuborildi» (a retry or a twin);
+  (1) a NEW deal is born WITH its note in ONE transaction (the `landCodedCard` deal branch / `createDealInTx` with an
+  id derived from the note id), so the note id is the retry key and a twin cannot mint two deals;
+  (2) `linkReceipt(…, ftlDoorFor(actor), { bornWith: true })` for the new deal; `linkReceipt(…, ftlDoorFor(actor))`
+  for a chosen one (`ftlDoor` REQUIRED — DOOR-11);
+  (3) `const opened = await openCalcRequest(` with the note's id, `sentFromReceiptId` (the row written in ITS
+  transaction — J1), and `items: landingItems({ goods, weightKg: Σkg, volumeM3: Σm³, lineWeightsStated: true })`
+  INLINE; `if (opened.existing) return` before `queueCalcPrefill`; the file joins calc-r3-kernel's callers list and
+  intake-items-wire's named list;
+  (4) a receipt-entity audit row `calcSent` (`AUDIT_FIELD_LABELS.calcSent` ×4);
+  (5) back to `/receipts/<id>?bitim=1` (a server action's redirect drops `#fragment`), or to the list through a
+  validated `?qayt=bitimsiz`; the success line and `requestAsks(opened.id)` (own catch) in the deal cell.
+  An `openCalcRequest` refusal after (1)-(2) is a race that remains (stated, as landCodedRequest states it).
+- **Items** (one composition reader `wms/receipts/calc-send.ts` — `compositionsFor` + `isStale`; added to
+  lot-composition-fence's ALLOWED/MUST with its reason; page and action stay off the list): per LOT — a STANDING
+  tarkib gives its lines (name, quantity = pieces when stated, `tnvedCode` = the line's code; never its kg/m³, they
+  are brutto shares); any other lot gives one row named by its STORED identity name (`product_name_ru` || zh — the key
+  the Bojxona tab's codes are found by), the file classified `own` in lot-name-fence with that reason; a stale tarkib
+  is named stale on the page. Display lines use the SHOWN name (`lotGoodsShownSql`).
+- For rastamojka/podklyuch, each line card has «dona» (prefilled from pieces) and «sof og‘irlik (netto) kg» (never
+  prefilled — nothing stored is netto), 16 px; the page computes the queue's own checklist live (pure
+  `lineNeeds`/`missingFields` with `bookLawsFor` over the rows' codes, on the pool) and prints «VED so‘raydi: …»;
+  a gap NEVER refuses the send (the card form's convention).
+- From/zone (DOOR-8): `fromCity` = the receiving warehouse's NAME (the VED's `guessedZoneFor` hints from it);
+  `freightZone` NOT passed (#770(b) — the VED chooses); yo'lkira/podklyuch offered only when the receiving warehouse's
+  country is CN, else rastamojka alone (server refuses `section_not_for_uz`); «Qayerga» a visible «Toshkent» default.
+- Title: `dealTitleFor(section, goodsNames, { clientCode, at })` (DOOR-11).
+
+### J10. The link back (REG-2, DOOR-2b, LINK-1, DOOR-10)
+
+`stampSentFromTx(tx, sealedRequestId, on: SentFromOn)` in calc/link.ts — its OWN statement, called by `sealCalc` on
+`tx` after the version INSERT and the parent's cargo adoption, BEFORE the deals UPDATE (receipts → deals lock order),
+**whatever `standingLinkTarget` answers** (a repeat client's deal already holding a sealed request is the normal case).
+- Prixods: those named for the sealed request, plus those of each ancestor up the `supersedes_request_id` chain while
+  the ancestor has NO version (stop at the first sealed ancestor — its prixods were offered at its own seal; walking
+  past re-asks a ❌).
+- WHERE: `deal_id` = the request's deal (entity_type deal), `client_id` = that deal's client, confirmed, not voided,
+  `calc_link_confirmed_at IS NULL`, and (`calc_request_id IS NULL` OR an unconfirmed `auto` guess — the send is a
+  person's word and replaces a window guess; a confirmed or person link is never touched); NO date window.
+- SET `calc_request_id = sealedRequestId, calc_link_source = 'auto', calc_link_notified_at = NULL` → the existing
+  link-ask asks the sealer; E1 scores nobody on it.
+- A «Готово» answer stamps nothing (no version); the §J7 `ok` (iii) clears the warning.
+- Integration tests: (a) a deal already holding another standing seal → P links to R; (b) answered parent → recalc →
+  seal the child → P links to the child; (c) a client correction between send and seal → not stamped; (d) sealed
+  parent, P ❌'d, recalc + seal → not re-stamped; (e) a person link elsewhere stays.
+
+### J11. Migration 0153 as judged
+
+```
+receipt_tax_refund    (receipt_id PK → receipts CASCADE, set_by → users SET NULL, set_at timestamptz DEFAULT now())
+tax_refund_alerts     (batch_id → batches CASCADE, receipt_id → receipts CASCADE,
+                       stage text CHECK IN ('loading','departed'), sent_at, PK (batch_id, receipt_id, stage))
+calc_request_receipts (request_id → calc_requests CASCADE, receipt_id → receipts CASCADE, sent_by → users SET NULL,
+                       sent_at, PK (request_id, receipt_id)), index on receipt_id
+cargo_calc_alerts     (user_id → users CASCADE, day date, sent_at, count int, PK (user_id, day))
+```
+No backfill; `gsr_ai_reader` granted nothing; the mark never reaches the cabinet, the client bot, customer pushes or
+the AI sotuvchi's tools (a source fence names where `taxRefundSql`/`receipt_tax_refund` may appear).
+
+### J12. Tests and e2e (REG-11)
+
+The TR spec and the «Hisoblatishga yuborish» spec each mint their OWN client and prixod (never GS777, never a seeded
+deal); the TR spec unticks in a final TEST (not `afterAll`), the send spec closes its request in a final TEST. Sweeps
+are tested through their seams (`batchIds`, `clientIds`, a pinned clock). No env off-switch is needed (neither sweep
+is folded into a job every e2e minute calls).
+
+### J13. Build as judged
+
+Kernel (the lead): 0153 + schema + the probe module + `taxRefundSql` / `taxRefundOnTruckSql` + `openRequestSql` +
+`isHisPrixod` / `mayMarkTaxRefund` / `mayHisoblatish` / `hisobDealOwner` + the full `calcStateSql` with
+`cardWrittenByCalcSql` and their tests + the mute group `taxRefund` + night-silent + i18n/audit label keys.
+Packages in worktrees on the kernel commit: **P1a** the TR mark on screens (J3, J4); **P1b** the papers and the
+reminder (J5, J6); **P2a** bitimsiz surfaces (J8 list, home rows, svodka, morning sweep, «Prixod keldi», card cell
+state); **P2b** the send page + action + link back (J9, J10, `/hisoblash/[id]` head).
