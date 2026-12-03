@@ -147,3 +147,19 @@ export const ESTIMATE_FILL = {
   pattern: 'solid' as const,
   fgColor: { argb: 'FFFFF2CC' },
 };
+
+/**
+ * The light GREEN a «🧾 Tax refund» row wears (0153, §J5) — on the ✔ cell and
+ * the code / marking cell ONLY, never the product cell: yellow (above) already
+ * means «Расчётно / Estimate» on all four papers, and an estimated TR row must
+ * still read as an estimate there. Green so the agent never takes a TR row
+ * for an estimate (his J0.1).
+ */
+/** What a «🧾 Tax refund» row's own cell holds (ordinary rows leave it blank) — a mark, not a word, so not in `DOC`. */
+export const TAX_REFUND_MARK = '✔';
+
+export const TAX_REFUND_FILL = {
+  type: 'pattern' as const,
+  pattern: 'solid' as const,
+  fgColor: { argb: 'FFE2EFDA' },
+};

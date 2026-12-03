@@ -79,6 +79,8 @@ export const WORKER_REGISTRATIONS: [string, (boss: PgBoss) => Promise<void>][] =
   ['silent-trucks', async (b) => (await import('../../wms/tracking/silent-jobs')).registerSilentTrucksWorker(b)],
   // A truck held past its typed border queue (docs/XORGOS-NAVBAT.md §3).
   ['late-queues', async (b) => (await import('../../wms/tracking/silent-jobs')).registerLateQueueWorker(b)],
+  // «🧾 Tax refund» — the China-leaving truck's reminder (0153, docs/TAX-REFUND-BITIMSIZ.md §J6).
+  ['tax-refund', async (b) => (await import('../../wms/receipts/tax-refund-jobs')).registerTaxRefundSweepWorker(b)],
   ['partner-terms', async (b) => (await import('../../wms/partners/terms-jobs')).registerPartnerTermsWorker(b)],
   ['owner-summary', async (b) => (await import('../../wms/reports/owner-summary-jobs')).registerOwnerSummaryWorker(b)],
   ['broadcast', async (b) => (await import('../broadcast/jobs')).registerBroadcastWorker(b)],

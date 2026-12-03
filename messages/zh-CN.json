@@ -7068,5 +7068,11 @@
       "forbidden": "无权限。",
       "busy": "当前繁忙 — 请稍后再按。"
     }
+  },
+  "taxRefundTruck": {
+    "invoiceChip": "🧾 退税",
+    "todo": "🧾 退税",
+    "line": "🧾 本车有 {n} 张退税收货单：{codes}。单据准备好了吗？",
+    "moved": "刚刚有变化 —"
   }
 }

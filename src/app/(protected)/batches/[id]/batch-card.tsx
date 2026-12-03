@@ -54,6 +54,9 @@ import { compactUsd, num } from '@/components/charts/format';
 import { truckRoadWords } from '@/components/truck-road';
 import { BatchActions } from './batch-actions';
 import { planRoadReady, roadOwedForTruck } from '@/modules/wms/planning/road';
+import { countryKey } from '@/modules/wms/batches/country-key';
+import { taxRefundOnTruck } from '@/modules/wms/receipts/tax-refund-sweep';
+import { taxRefundCodesText } from '@/modules/wms/receipts/tax-refund-words';
 import { BatchCodeForm } from './batch-code-form';
 import { ProfitTracked } from './profit-tracked';
 
@@ -394,6 +397,28 @@ export async function BatchCard({
   const canDepart = actor.permissions.has('batches.depart_close') || (actor.permissions.has('scan.load') && inOrigin);
   const canCancel = actor.permissions.has('batches.depart_close');
 
+  // «🧾 Tax refund» (0153, his 3a / 4a; docs/TAX-REFUND-BITIMSIZ.md §J6): a
+  // truck still forming or loading at a CHINESE warehouse (the origin's
+  // country — never `batches.type`) names its tax-refund prixods. ONE read,
+  // `taxRefundOnTruck` — the sweep's and the depart confirm's own membership
+  // (the riders, reserved cartons included) — for the todo, the warning and
+  // the confirm's sentence, read only for somebody one of them is drawn for.
+  const vedDoor = mayOpenBatchVed(actor.permissions);
+  const taxRefund =
+    loadingNow && countryKey(head.originCountry) === 'CN' && (vedDoor || canDepart)
+      ? await soft('tax refund', () => taxRefundOnTruck(id))
+      : null;
+  const ttr = await getTranslations('taxRefundTruck');
+  const taxRefundLine =
+    taxRefund && taxRefund.count > 0
+      ? ttr('line', { n: taxRefund.count, codes: taxRefundCodesText(taxRefund.codes) })
+      : null;
+  // The todo links the Bojxona tab, where the papers are — so it asks that
+  // tab's door and nothing else (truck-card.test's rule).
+  if (mayOpenBatchVed(actor.permissions) && taxRefund && taxRefund.count > 0) {
+    todos.push({ tab: 'bojxona', hash: 'hujjatlar', label: ttr('todo'), count: taxRefund.count, testid: 'batch-todo-tax-refund' });
+  }
+
   // The ladder: the status chip's own words, dated where a column is.
   const now = LADDER.indexOf(batch.status as (typeof LADDER)[number]);
   const stepDate: Partial<Record<(typeof LADDER)[number], Date | null>> = {
@@ -640,8 +665,25 @@ export async function BatchCard({
             ))}
           </div>
         )}
+        {/* «🧾 Tax refund» (0153, §J6): the house's amber warning — a question
+            about the papers, never «refused» — directly above the button that
+            sends the truck, which asks the same sentence again (his 4a). */}
+        {taxRefundLine && (vedDoor || canDepart) && (
+          <div
+            className="rounded-lg border border-warn/40 bg-warn/10 p-2 text-sm [overflow-wrap:anywhere]"
+            data-testid="batch-tax-refund"
+          >
+            <p>{taxRefundLine}</p>
+          </div>
+        )}
         {loadingNow && (canFinish || canDepart || canCancel) && (
-          <BatchActions batchId={batch.id} canFinish={canFinish} canDepart={canDepart} canCancel={canCancel} />
+          <BatchActions
+            batchId={batch.id}
+            canFinish={canFinish}
+            canDepart={canDepart}
+            canCancel={canCancel}
+            taxRefund={canDepart && taxRefund ? { count: taxRefund.count, line: taxRefundLine } : null}
+          />
         )}
       </div>
 

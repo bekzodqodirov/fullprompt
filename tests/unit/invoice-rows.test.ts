@@ -32,6 +32,7 @@ const kg = (l: InvoiceLot, name: string, code: string, kilos: number, places: nu
   kgTenths: Math.round(kilos * 10),
   estimate: null,
   scope: '',
+  taxRefund: false,
 });
 const pcs = (l: InvoiceLot, name: string, code: string, pieces: number, kilos: number, places: number | 'part' = 1): InvoiceSourceRow => ({
   ...kg(l, name, code, kilos, places),

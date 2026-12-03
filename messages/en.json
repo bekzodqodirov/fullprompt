@@ -7068,5 +7068,11 @@
       "forbidden": "Not allowed.",
       "busy": "Busy right now — press again in a moment."
     }
+  },
+  "taxRefundTruck": {
+    "invoiceChip": "🧾 Tax refund",
+    "todo": "🧾 Tax refund",
+    "line": "🧾 Tax refund prixods on this truck: {n} — {codes}. Are their papers ready?",
+    "moved": "Changed just now —"
   }
 }

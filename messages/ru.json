@@ -7068,5 +7068,11 @@
       "forbidden": "Нет доступа.",
       "busy": "Сейчас занято — нажмите чуть позже."
     }
+  },
+  "taxRefundTruck": {
+    "invoiceChip": "🧾 Tax refund",
+    "todo": "🧾 Tax refund",
+    "line": "🧾 На этой машине приходов tax refund: {n} — {codes}. Документы готовы?",
+    "moved": "Только что изменилось —"
   }
 }

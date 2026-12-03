@@ -827,12 +827,14 @@ describe('the agent sheet groups a plan by the truck that brought the cargo', ()
     await parsed.xlsx.load(buffer! as unknown as ArrayBuffer);
     const sheet = parsed.getWorksheet(`План v${outbound.version.versionNo}`)!;
 
-    // The two new columns sit between the density and the photographs.
+    // The two new columns sit between the density and the photographs —
+    // and «退税 / Tax refund» (0153, §J5) after them, still before the photos.
     const headers = (sheet.getRow(2).values as (string | undefined)[]).map((v) => v ?? '');
     const batchAt = headers.indexOf('Партия прихода / Arrival batch');
     expect(batchAt).toBeGreaterThan(0);
     expect(headers[batchAt + 1]).toBe('Дата прихода / Arrival date');
-    expect(headers[batchAt + 2]).toBe('Фото / Photo');
+    expect(headers[batchAt + 2]).toBe('退税 / Tax refund');
+    expect(headers[batchAt + 3]).toBe('Фото / Photo');
 
     const text = (rowNo: number, col: number) => String(sheet.getRow(rowNo).getCell(col).value ?? '');
 

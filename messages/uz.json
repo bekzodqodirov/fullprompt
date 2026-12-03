@@ -7068,5 +7068,11 @@
       "forbidden": "Ruxsat yo‘q.",
       "busy": "Hozir band — bir ozdan keyin qayta bosing."
     }
+  },
+  "taxRefundTruck": {
+    "invoiceChip": "🧾 Tax refund",
+    "todo": "🧾 Tax refund",
+    "line": "🧾 Bu mashinada {n} ta tax refund prixod: {codes} — hujjatlari tayyormi?",
+    "moved": "Hozirgina o‘zgardi —"
   }
 }

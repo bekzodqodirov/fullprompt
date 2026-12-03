@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs';
+import { TAX_REFUND_MARK } from '@/modules/wms/documents/composition-cells';
 import { DOC } from '@/modules/wms/documents/labels';
 
 /**
@@ -33,6 +34,10 @@ export interface InvoiceSheetRow {
   filled: boolean;
   /** The amount cell's formula, with the columns it names. */
   amount: string | null;
+  /** Column «Возврат НДС (退税) / Tax refund» says ✔ (0153). False when the sheet has no such column. */
+  taxRefund: boolean;
+  /** The «Маркировка» cell's solid fill (argb), or null — the tax-refund green lands there. */
+  marksFill: string | null;
 }
 
 export interface InvoiceSheet {
@@ -42,6 +47,8 @@ export interface InvoiceSheet {
   /** Column letters, for asserting formulas. */
   letters: Record<keyof InvoiceSheet['cols'], string>;
   headRow: number;
+  /** 1-based column of «Возврат НДС (退税) / Tax refund», or null when the sheet has none (a server one migration behind). */
+  taxRefundCol: number | null;
   /** The totals row's formulas by column. */
   totals: Partial<Record<keyof InvoiceSheet['cols'], string>>;
   sheet: ExcelJS.Worksheet;
@@ -60,6 +67,9 @@ const HEADERS: Record<keyof InvoiceSheet['cols'], string> = {
   price: DOC.price,
   amount: DOC.totalAmount,
 };
+
+const solidFill = (fill: ExcelJS.Fill | undefined): string | null =>
+  fill?.type === 'pattern' && fill.pattern === 'solid' ? (fill.fgColor?.argb ?? null) : null;
 
 const noteText = (note: unknown): string | null => {
   if (!note) return null;
@@ -90,6 +100,10 @@ export async function readInvoiceSheet(buffer: Buffer | Uint8Array | ArrayBuffer
     cols[key] = at;
     letters[key] = sheet.getColumn(at).letter;
   }
+  // Read by its header too, never by its letter: the column is appended after
+  // «Сумма» and absent altogether one migration behind.
+  const trAt = head.indexOf(DOC.taxRefundCustoms);
+  const taxRefundCol = trAt >= 1 ? trAt : null;
   const rows: InvoiceSheetRow[] = [];
   let r = headRow + 1;
   for (; r < headRow + 2000; r += 1) {
@@ -114,6 +128,8 @@ export async function readInvoiceSheet(buffer: Buffer | Uint8Array | ArrayBuffer
       quantityNote: noteText(row.getCell(cols.quantity).note),
       filled: name.fill?.type === 'pattern' && name.fill.pattern === 'solid',
       amount: formulaOf(row.getCell(cols.amount).value),
+      taxRefund: taxRefundCol !== null && row.getCell(taxRefundCol).value === TAX_REFUND_MARK,
+      marksFill: solidFill(marks.fill),
     });
   }
   const totals: InvoiceSheet['totals'] = {};
@@ -121,5 +137,5 @@ export async function readInvoiceSheet(buffer: Buffer | Uint8Array | ArrayBuffer
     const formula = formulaOf(sheet.getRow(r).getCell(cols[key]).value);
     if (formula) totals[key] = formula;
   }
-  return { rows, cols, letters, headRow, totals, sheet };
+  return { rows, cols, letters, headRow, taxRefundCol, totals, sheet };
 }
