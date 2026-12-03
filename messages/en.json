@@ -7050,5 +7050,23 @@
     "listFailed": "The list could not be read (the connection or the server). Nothing was downloaded and this page is as it was — press again in a moment.",
     "close": "Close",
     "moved": "The list changed while this window was open (a code, a name or a tarkib was saved). Look at the new list and press again."
+  },
+  "taxRefund": {
+    "label": "Tax refund",
+    "chip": "Tax refund",
+    "no": "no",
+    "tick": "Mark as tax refund",
+    "untick": "Remove the mark",
+    "untickConfirm": "{trucks} is getting ready to leave China with this receipt on it. Remove the tax refund mark?",
+    "papersSent": "{code} papers already went to the agent ({day}) — the mark changes the invoice/packing list you download again; send them to the agent again",
+    "filter": "Tax refund",
+    "errors": {
+      "not_allowed": "Tax refund is set by the logist, the VED or this receipt’s own seller (never the warehouse), and only on a confirmed receipt that is not voided.",
+      "not_found": "Receipt not found.",
+      "server_behind": "The server is behind — an administrator must run the migrations.",
+      "validation": "Invalid value.",
+      "forbidden": "Not allowed.",
+      "busy": "Busy right now — press again in a moment."
+    }
   }
 }

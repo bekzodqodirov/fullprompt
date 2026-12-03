@@ -7050,5 +7050,23 @@
     "listFailed": "Ro'yxatni o'qib bo'lmadi (internet yoki server). Invoys yuklanmadi, sahifa joyida — birozdan keyin qayta bosing.",
     "close": "Yopish",
     "moved": "Oyna ochiq turganda ro'yxat o'zgardi (kod, nom yoki tarkib saqlangan). Yangi ro'yxatni ko'rib chiqing va qayta bosing."
+  },
+  "taxRefund": {
+    "label": "Tax refund",
+    "chip": "Tax refund",
+    "no": "yo‘q",
+    "tick": "Tax refund deb belgilash",
+    "untick": "Belgini olib tashlash",
+    "untickConfirm": "{trucks} Xitoydan chiqishga tayyorlanmoqda va bu prixod uning ichida. Tax refund belgisini olib tashlaysizmi?",
+    "papersSent": "{code} hujjatlari agentga yuborilgan ({day}) — belgi qayta yuklab olinadigan invoys/packing listni o‘zgartiradi, agentga qayta yuboring",
+    "filter": "Tax refund",
+    "errors": {
+      "not_allowed": "Tax refund belgisini logist, VED yoki shu prixodning o‘z sotuvchisi qo‘yadi (sklad qo‘ymaydi), va faqat tasdiqlangan, bekor qilinmagan prixodga.",
+      "not_found": "Prixod topilmadi.",
+      "server_behind": "Server yangilanmagan — administrator migratsiyani ishga tushirsin.",
+      "validation": "Noto‘g‘ri qiymat.",
+      "forbidden": "Ruxsat yo‘q.",
+      "busy": "Hozir band — bir ozdan keyin qayta bosing."
+    }
   }
 }

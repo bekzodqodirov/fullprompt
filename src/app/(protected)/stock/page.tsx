@@ -36,7 +36,7 @@ import { isUuidShaped } from '@/modules/platform/audit/fields';
 import { qrlessBoxSql, qrlessJoinedSql } from '@/modules/wms/labels/qrless-sql';
 import { qrlessCountsAt } from '@/modules/wms/labels/qrless';
 import { QrlessChip } from '@/components/qrless-chip';
-import { stockTextWhere } from '@/modules/wms/inventory/stock-filter';
+import { readTaxRefundFilter, stockTaxRefundSql, stockTextWhere } from '@/modules/wms/inventory/stock-filter';
 import { palletDoorsFor } from '@/modules/wms/crates/service';
 import {
   askableSql,
@@ -51,6 +51,8 @@ import { lotChecksReady } from '@/modules/wms/receipts/lot-check-ready';
 import { lotRuShownFor, lotRuShownSql } from '@/modules/wms/receipts/lot-name';
 import { LotCheckChip } from '@/components/lot-check-chip';
 import { LotGoodsName } from '@/components/lot-goods-name';
+import { taxRefundReady } from '@/modules/wms/receipts/taxrefund-ready';
+import { TaxRefundChip } from '@/components/tax-refund-chip';
 
 /** Owner's request: order the stock table by any column, filters kept. */
 const SORTABLE = STOCK_COLUMNS.map((column) => column.key);
@@ -81,6 +83,7 @@ export default async function StockPage({
     cols?: string;
     page?: string;
     tek?: string;
+    tr?: string;
   }>;
 }) {
   const actor = await getActor();
@@ -116,6 +119,11 @@ export default async function StockPage({
   // anything else is dropped rather than bound (#514).
   const tek = readCheckFilter(params.tek);
   if (!tek) params.tek = undefined;
+  // «🧾 Tax refund» (0153, §J4): `?tr=1` and nothing else, and only once the
+  // mark's tables are there — read by the one rule the XLSX reads too.
+  const trOn = await taxRefundReady();
+  const trFilter = readTaxRefundFilter(params.tr, trOn);
+  if (!trFilter) params.tr = undefined;
   const scopeFilter: SQL[] = [inArray(boxes.status, [...SHELF_STATUSES])];
   const boxScope = warehouseScope(actor, boxes.currentWarehouseId);
   if (boxScope) scopeFilter.push(boxScope);
@@ -249,6 +257,9 @@ export default async function StockPage({
   // density, pieces, WH, date.
   // One predicate with the XLSX (#513).
   if (params.q) scopeFilter.push(stockTextWhere(params.q));
+  // Tax refund is the PRIXOD's fact, so it is a WHERE like the search: the
+  // table, the Σ and both chips' counts all narrow by it (#513).
+  if (trFilter) scopeFilter.push(stockTaxRefundSql());
   // The check's ONE sentence (lot-check-sql.ts), over the two joins every
   // reader makes. The table's rows take the filter AFTER grouping (HAVING —
   // the planner misjudged it as a WHERE and walked every lot ever received);
@@ -299,6 +310,9 @@ export default async function StockPage({
       // answers the same, and an aggregate keeps the GROUP BY as it was.
       check: sql<LotCheckState>`min(${checkState})`,
       askable: sql<boolean>`bool_and(${askable})`,
+      // «🧾 Tax refund» (0153): the prixod's mark, over `receipt_lots.receipt_id`
+      // (functionally dependent on the grouped lot — §J2's 42803 trap).
+      taxRefund: trOn ? sql<boolean>`${stockTaxRefundSql()}` : sql<boolean>`false`,
       // «🏷 QR-siz» on the row (0112): its cartons at this warehouse no scan finds.
       qrless: sql<number>`count(*) FILTER (WHERE ${qrlessJoinedSql()})`,
       photoId: sql<string | null>`(
@@ -359,6 +373,9 @@ export default async function StockPage({
       // other filters match — the chip says how many each press would show.
       checkedPrixod: sql<number>`count(DISTINCT g.receipt_id) FILTER (WHERE ${checkFilterSql('ha', sql`g.state`, sql`g.askable`)})`,
       askedPrixod: sql<number>`count(DISTINCT g.receipt_id) FILTER (WHERE ${checkFilterSql('yoq', sql`g.state`, sql`g.askable`)})`,
+      // The «🧾 Tax refund» door's number: the tax-refund prixods the press
+      // would show, the check filter kept.
+      trPrixod: sql<number>`count(DISTINCT g.receipt_id) FILTER (WHERE g.tr AND ${groupFilter})`,
     })
     .from(
       withLotCheckJoins(
@@ -368,6 +385,7 @@ export default async function StockPage({
           receiptId: sql<string>`${receipts.id}`.as('receipt_id'),
             state: sql<LotCheckState>`min(${checkState})`.as('state'),
             askable: sql<boolean>`bool_and(${askable})`.as('askable'),
+            tr: (trOn ? sql<boolean>`${stockTaxRefundSql()}` : sql<boolean>`false`).as('tr'),
             weightPerBox: sql<number>`${receiptLots.totalWeightKg} / ${receiptLots.boxCount}`.as(
               'weight_per_box',
             ),
@@ -451,7 +469,7 @@ export default async function StockPage({
   const columns = visibleColumns(STOCK_COLUMNS, chosen, (permission) =>
     actor.permissions.has(permission),
   );
-  const sortParams = { wh: params.wh, q: params.q, cols: params.cols, tek: params.tek };
+  const sortParams = { wh: params.wh, q: params.q, cols: params.cols, tek: params.tek, tr: params.tr };
   const currentQuery = normalizeQuery(params as Record<string, string | undefined>);
   const views = await listViewsFor('stock', actor.id);
   const label = (column: (typeof STOCK_COLUMNS)[number]) => column.label ?? tAny(column.labelKey!);
@@ -462,6 +480,7 @@ export default async function StockPage({
   if (params.sort) exportQuery.set('sort', params.sort);
   if (params.dir) exportQuery.set('dir', params.dir);
   if (params.tek) exportQuery.set('tek', params.tek);
+  if (params.tr) exportQuery.set('tr', params.tr);
   // The check filter's three doors, built like the pager's: every other
   // filter kept, the page dropped (a new filter starts on page one).
   const tekHref = (value: 'ha' | 'yoq' | null) => {
@@ -476,6 +495,18 @@ export default async function StockPage({
     // «Hammasi» unreachable. `tek=` reads as «all» (readCheckFilter('')).
     return qs ? `/stock?${qs}` : '/stock?tek=';
   };
+  // The «🧾 Tax refund» door: a toggle, every other filter kept and the page
+  // dropped — and never a bare /stock (the saved default view's redirect).
+  const trHref = (on: boolean) => {
+    const search = new URLSearchParams();
+    for (const [key, v] of Object.entries(params)) {
+      if (v !== undefined && v !== '' && key !== 'page' && key !== 'tr') search.set(key, v);
+    }
+    if (on) search.set('tr', '1');
+    const qs = search.toString();
+    return qs ? `/stock?${qs}` : '/stock?tek=';
+  };
+  const ttr = await getTranslations('taxRefund');
   const tlc = await getTranslations('lotCheck');
   const chipLabels = { checked: tlc('chipChecked'), stale: tlc('chipStale'), none: tlc('chipNone') };
   // The way back from the lot's card to exactly this list (his worklist).
@@ -505,6 +536,8 @@ export default async function StockPage({
         {params.cols && <input type="hidden" name="cols" value={params.cols} />}
         {/* The 🔍 press must not drop the check filter (#171). */}
         {params.tek && <input type="hidden" name="tek" value={params.tek} />}
+        {/* …nor the tax-refund filter (#171). */}
+        {params.tr && <input type="hidden" name="tr" value={params.tr} />}
         {/* The warehouse and the search share a line of their OWN. Wrapping
             them into the same row as the buttons left the search box about
             50 px wide on a phone — the `.input` cascade again (#419): a
@@ -553,9 +586,9 @@ export default async function StockPage({
           prixods it would show. A row of its own that WRAPS — the search
           row above is full at 360 px (#419), and a row that cannot wrap
           rescales the whole page (#400). */}
-      {checksOn && (
+      {(checksOn || trOn) && (
         <div className="flex flex-wrap gap-2 text-sm" data-testid="stock-check-filter">
-          {(
+          {checksOn && (
             [
               { value: null, testid: 'stock-check-all', text: tlc('filterAll') },
               {
@@ -584,6 +617,22 @@ export default async function StockPage({
               {door.text}
             </Link>
           ))}
+          {/* «🧾 Tax refund» (0153, §J4): a toggle on the same wrapping row —
+              a row of its own would cost a phone another line of height. */}
+          {trOn && (
+            <Link
+              href={trHref(!trFilter)}
+              data-testid="stock-tr-filter"
+              aria-current={trFilter ? 'true' : undefined}
+              className={`rounded-lg border px-3 py-1.5 ${
+                trFilter
+                  ? 'border-brand-500 bg-brand-50 font-semibold text-brand-700'
+                  : 'border-line text-ink-700 hover:bg-surface-sunken'
+              }`}
+            >
+              🧾 {ttr('filter')} · {tlc('prixodCount', { n: Number(totals?.trPrixod ?? 0) })}
+            </Link>
+          )}
         </div>
       )}
 
@@ -753,6 +802,13 @@ export default async function StockPage({
                               labels={chipLabels}
                               href={`/receipts/${row.line.receiptId}?qaytish=${backHere}#lot-${row.line.lot.id}`}
                             />
+                          </span>
+                        )}
+                        {/* «🧾 Tax refund» (0153): a SIBLING of the code's
+                            link too, never inside it. */}
+                        {row.line.taxRefund && (
+                          <span className="block">
+                            <TaxRefundChip label={ttr('chip')} testId="stock-tr-chip" />
                           </span>
                         )}
                       </>

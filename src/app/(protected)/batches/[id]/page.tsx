@@ -11,6 +11,8 @@ import { CrateRows } from '@/components/crate-rows';
 import { CustomFieldsPanel } from '@/components/custom-fields-panel';
 import { LightboxImg } from '@/components/lightbox-img';
 import { LotGoodsName } from '@/components/lot-goods-name';
+import { TaxRefundChip } from '@/components/tax-refund-chip';
+import { taxRefundReceiptsAmong } from '@/modules/wms/receipts/tax-refund';
 import { QrlessChip } from '@/components/qrless-chip';
 import { TasksPanel } from '@/components/tasks-panel';
 import { CargoThread } from '@/components/cargo-thread';
@@ -72,6 +74,10 @@ export default async function BatchDetailPage({ params }: { params: Promise<{ id
       qrless: p?.qrless ?? 0,
     };
   });
+  // «🧾 Tax refund» (0153, §2.4): the marked prixods among the truck's, in one
+  // statement and behind the mark's probe (none drawn one migration behind).
+  const taxRefunded = await taxRefundReceiptsAmong(lots.map((lot) => lot.receiptId));
+  const ttr = await getTranslations('taxRefund');
   const totalKg = contents.reduce((acc, row) => acc + row.kg, 0);
   const totalM3 = contents.reduce((acc, row) => acc + row.m3, 0);
   const totalBoxes = contents.reduce((acc, row) => acc + row.onBatch, 0);
@@ -172,6 +178,11 @@ export default async function BatchDetailPage({ params }: { params: Promise<{ id
                         {lot.qrless > 0 && (
                           <span className="block">
                             <QrlessChip n={lot.qrless} total={lot.onBatch} label={tqrsiz('chip')} />
+                          </span>
+                        )}
+                        {taxRefunded.has(lot.receiptId) && (
+                          <span className="block">
+                            <TaxRefundChip label={ttr('chip')} testId="batch-lot-tax-refund" />
                           </span>
                         )}
                       </td>

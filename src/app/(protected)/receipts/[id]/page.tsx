@@ -87,6 +87,12 @@ import { LoadModeBlock } from './load-mode-block';
 import { calcWorkspaceHref } from '@/modules/wms/calc/card-door';
 import { Panel } from '@/components/panel';
 import { receiptTotals, trimMeasure } from '@/modules/wms/receipts/card-totals';
+import { taxRefundReady } from '@/modules/wms/receipts/taxrefund-ready';
+import { mayMarkTaxRefund } from '@/modules/wms/receipts/tax-refund-door';
+import { chinaTrucksLoadingReceipt, taxRefundReceiptsAmong } from '@/modules/wms/receipts/tax-refund';
+import { trucksWithPapersSent } from '@/modules/wms/receipts/tax-refund-recipients';
+import { TaxRefundChip } from '@/components/tax-refund-chip';
+import { TaxRefundBlock } from './tax-refund-block';
 
 export default async function ReceiptDetailPage({
   params,
@@ -531,11 +537,35 @@ export default async function ReceiptDetailPage({
   // over from another deal could never be cleared from the card.
   const showCalcRow = mayLinkCalc && (calcOptions.length > 0 || receipt.calcRequestId !== null);
   const showPickupRow = Boolean(pickupInfo || canLinkPickup);
+  // «🧾 Tax refund» (0153, his 1b 2b; docs/TAX-REFUND-BITIMSIZ.md §J3): the
+  // cell for whoever the door lets tick — the office or the prixod's own
+  // seller, never the warehouse — over the facts the deal cell already asks
+  // (`refileFacts`, the OWN deal); everybody else reads a header chip when it
+  // is ticked. Behind its probe: one migration behind, nothing is drawn (§J1).
+  const trOn = await taxRefundReady();
+  const showTaxRefundRow =
+    trOn &&
+    mayMarkTaxRefund(actor, { ...refileFacts, status: receipt.status, voided: receipt.voidedAt !== null });
+  const taxRefunded = trOn && (await taxRefundReceiptsAmong([id])).has(id);
+  const tr = await getTranslations('taxRefund');
+  // The cell's two sentences: the trucks whose papers already went to the
+  // agent (said before AND after the press), and the China-leaving trucks an
+  // untick names in its confirmation.
+  const trPapers = showTaxRefundRow
+    ? (await trucksWithPapersSent(id)).map((truck) => ({
+        code: truck.code,
+        day: `${truck.sentToAgentAt.slice(8, 10)}.${truck.sentToAgentAt.slice(5, 7)}`,
+      }))
+    : [];
+  const trLeaving = showTaxRefundRow ? await chinaTrucksLoadingReceipt(id) : [];
   // Two independent stacks, never a 2×2 grid: «Hisob» hangs under the
   // «Bitim» whose calculations it lists, and a tall «Yuk turi» cannot open a
   // hole beside a short neighbour.
   const tiesLeft = canLinkDeal || showCalcRow;
-  const tiesRight = showLoadRow || showPickupRow;
+  // The tax-refund cell goes LAST on the right: the VED's «Bitim | Zavod
+  // reysi» row stays aligned, and a reader with nothing else on the right
+  // gets a right stack of its own (§J3).
+  const tiesRight = showLoadRow || showPickupRow || showTaxRefundRow;
   // Who may ADD a file here: of the readers of a confirmed, live prixod, the
   // people who work prixods (warehouse, logist, VED, sellers, admins) — the
   // bot's «📎 Fayl qo‘shish» rule, ONE pair of predicates for both doors (the
@@ -603,6 +633,10 @@ export default async function ReceiptDetailPage({
             🚛 {tf('ftlLong')}
           </span>
         )}
+        {/* «🧾 Tax refund» (0153): the cell in the ties for whoever may tick;
+            a chip here for everybody else when it is ticked — a warehouse
+            operator has no ties card at all (§J3). */}
+        {!showTaxRefundRow && taxRefunded && <TaxRefundChip label={tr('chip')} testId="receipt-tr-chip" />}
         {canPrint && receipt.status === 'confirmed' && anyPrintable && (
           <div className="ml-auto w-44">
             <PrintLabels href={`/print/receipts/${id}`} label={t('reprint')} />
@@ -854,6 +888,14 @@ export default async function ReceiptDetailPage({
                     />
                   )}
                 </div>
+              )}
+              {showTaxRefundRow && (
+                <TaxRefundBlock
+                  receiptId={id}
+                  on={taxRefunded}
+                  papers={trPapers}
+                  leaving={trLeaving}
+                />
               )}
             </div>
           )}

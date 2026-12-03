@@ -17,6 +17,8 @@ import { batchMemberFilter } from '@/modules/wms/scanning/unload';
 import { countOnlyLotsOnTruck } from '@/modules/wms/scanning/count-rules';
 import { codeIdentity } from '@/modules/wms/labels/code-identity';
 import { planRoadReady, roadOwedForTruck } from '@/modules/wms/planning/road';
+import { taxRefundReady } from '@/modules/wms/receipts/taxrefund-ready';
+import { taxRefundSql } from '@/modules/wms/receipts/tax-refund-sql';
 
 /** Siblings shipped for count-only lots, over the whole snapshot (said when it bites). */
 const COUNT_ONLY_SIBLING_CAP = 2000;
@@ -250,6 +252,27 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     side === 'load' && hasPlan
       ? await roadOwedForTruck(db, await planRoadReady(), id, batch.originWarehouseId)
       : { lots: [], shelf: [], inbound: [], capped: false };
+  // «🧾 Tax refund» (0153, docs/TAX-REFUND-BITIMSIZ.md §J4): the lots of the
+  // snapshot whose prixod is marked — ONE top-level list of lot ids, never a
+  // field on every carton (round 110's bytes: this is re-read every 15 s).
+  // Absent on a server one migration behind; the screen reads it `?? []`.
+  const snapshotLotIds = [...new Set([...memberBoxes, ...available].map((b) => b.lotId))];
+  const taxRefundLots =
+    snapshotLotIds.length > 0 && (await taxRefundReady())
+      ? (
+          // Raw, on an alias: in a single-table select drizzle names the column
+          // bare, and a bare `receipt_id` inside the sentence's subquery binds
+          // to the subquery's own table — every lot would read «marked» (#128).
+          (await db.execute(sql`
+            SELECT tl.id::text AS id FROM receipt_lots tl
+             WHERE tl.id IN (${sql.join(
+               snapshotLotIds.map((lotId) => sql`${lotId}::uuid`),
+               sql`, `,
+             )})
+               AND ${taxRefundSql(sql`tl.receipt_id`)}
+          `)) as unknown as { id: string }[]
+        ).map((row) => row.id)
+      : null;
   return json(request, {
     batch: {
       id: batch.id,
@@ -267,5 +290,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     roadOwed: road.lots,
     roadShelf: road.shelf,
     roadInbound: road.inbound,
+    ...(taxRefundLots ? { taxRefundLots } : {}),
   });
 }

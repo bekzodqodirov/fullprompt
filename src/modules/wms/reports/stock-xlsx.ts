@@ -81,6 +81,12 @@ export interface StockSheetLine {
   check?: LotCheckState;
   /** The row stands in a Chinese warehouse (his 4a). */
   askable?: boolean;
+  /**
+   * «🧾 Tax refund» (0153, docs/TAX-REFUND-BITIMSIZ.md §J4) — the prixod's
+   * mark, from `taxRefundSql`. Optional like `check`: a sheet built without it
+   * (and the fixtures that predate it) still types; absent prints an empty cell.
+   */
+  taxRefund?: boolean;
 }
 
 export async function buildStockXlsx(input: {
@@ -137,6 +143,13 @@ export async function buildStockXlsx(input: {
      * where the screen draws nothing.
      */
     { key: 'lotCheck', column: { header: L.lotCheck, key: 'lotCheck', width: 16 }, always: true },
+    /**
+     * EXPORT-ALWAYS for the same reason (0153, §J4): the screen draws the mark
+     * as a chip in its always-on code cell, so no saved view hides it there,
+     * and the sheet must not lose it. Before the 📷 block like every column a
+     * person reads; ✔ or empty.
+     */
+    { key: 'taxRefund', column: { header: L.taxRefund, key: 'taxRefund', width: 12 }, always: true },
     { key: 'density', column: { header: L.density, key: 'density', width: 10 } },
     { key: 'note', column: { header: L.note, key: 'note', width: 30 } },
     // Wide enough for a factory trip's «ZR-… · factory · plate» (`arrivalLabel`).
@@ -490,6 +503,7 @@ export async function buildStockXlsx(input: {
               ? L.lotCheckNone
               : '';
       })(),
+      taxRefund: line.taxRefund ? '✔' : '',
       date: dayIn(line.receivedAt, OFFICE_TZ),
     });
 

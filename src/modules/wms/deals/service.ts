@@ -50,7 +50,7 @@ import {
   type Deviation,
 } from './deviation';
 import { tashkentDay } from '@/modules/platform/time/tashkent';
-import { mayRefileReceipt } from './door';
+import { mayRefileReceipt, type RefileFacts } from './door';
 import { ownDealOf } from '../finance/truck-deal';
 import { isUuidShaped } from '@/modules/platform/audit/fields';
 
@@ -622,9 +622,40 @@ export async function refileRefusal(
 ): Promise<'not_your_cargo' | null> {
   // A posted id that is no uuid would be a 22P02 here; the link refuses it.
   if (!isUuidShaped(receiptId)) return null;
+  const read = await receiptRefileFacts(receiptId);
+  // An unknown prixod is the link's own refusal to say (`receipt_not_found`).
+  if (!read) return null;
+  const { facts } = read;
+  let targetOwner: { ownerId: string | null } | null | undefined = target === null ? null : undefined;
+  if (typeof target === 'string' && !isUuidShaped(target)) targetOwner = { ownerId: null };
+  else if (typeof target === 'string') {
+    const [deal] = await db.select({ ownerId: deals.ownerId }).from(deals).where(eq(deals.id, target)).limit(1);
+    // An unknown deal is the link's own refusal too; asked as «no owner».
+    targetOwner = { ownerId: deal?.ownerId ?? null };
+  }
+  return mayRefileReceipt(actor.permissions, actor.id, facts, targetOwner) ? null : 'not_your_cargo';
+}
+
+/**
+ * The facts the deal door's «his» is asked over (`RefileFacts`), read from
+ * the prixod as it stands — ONE reader for every door that asks it on the
+ * server: `refileRefusal` above, and the «🧾 Tax refund» writer
+ * (receipts/tax-refund.ts, docs/TAX-REFUND-BITIMSIZ.md §J3), which also
+ * needs the prixod's status and void. Pooled, read outside any transaction
+ * (the reason `refileRefusal` states). Null for an unknown prixod.
+ */
+export async function receiptRefileFacts(receiptId: string): Promise<{
+  clientId: string | null;
+  status: string;
+  voided: boolean;
+  facts: RefileFacts;
+} | null> {
+  if (!isUuidShaped(receiptId)) return null;
   const [row] = await db
     .select({
       clientId: receipts.clientId,
+      status: receipts.status,
+      voidedAt: receipts.voidedAt,
       clientManagerId: clients.salesManagerId,
       stampedSellerId: receipts.salesManagerId,
       dealId: receipts.dealId,
@@ -636,26 +667,22 @@ export async function refileRefusal(
     .leftJoin(deals, eq(deals.id, receipts.dealId))
     .where(eq(receipts.id, receiptId))
     .limit(1);
-  // An unknown prixod is the link's own refusal to say (`receipt_not_found`).
   if (!row) return null;
   // The deal it stands on is the client's OWN or none (`ownDealOf`, the card's
   // rule): a client correction leaves `deal_id` on the old client's job, and
   // that job's owner is no owner of this prixod (the as-built review, SEL-1).
   const own = row.clientId ? ownDealOf(row, row.clientId) : null;
-  const facts = {
-    clientManagerId: row.clientManagerId,
-    stampedSellerId: row.stampedSellerId,
-    standingDealId: own,
-    standingDealOwnerId: own ? row.dealOwnerId : null,
+  return {
+    clientId: row.clientId,
+    status: row.status,
+    voided: row.voidedAt !== null,
+    facts: {
+      clientManagerId: row.clientManagerId,
+      stampedSellerId: row.stampedSellerId,
+      standingDealId: own,
+      standingDealOwnerId: own ? row.dealOwnerId : null,
+    },
   };
-  let targetOwner: { ownerId: string | null } | null | undefined = target === null ? null : undefined;
-  if (typeof target === 'string' && !isUuidShaped(target)) targetOwner = { ownerId: null };
-  else if (typeof target === 'string') {
-    const [deal] = await db.select({ ownerId: deals.ownerId }).from(deals).where(eq(deals.id, target)).limit(1);
-    // An unknown deal is the link's own refusal too; asked as «no owner».
-    targetOwner = { ownerId: deal?.ownerId ?? null };
-  }
-  return mayRefileReceipt(actor.permissions, actor.id, facts, targetOwner) ? null : 'not_your_cargo';
 }
 
 /**

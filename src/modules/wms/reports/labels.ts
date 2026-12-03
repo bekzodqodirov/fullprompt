@@ -85,6 +85,8 @@ const DICT = {
   lotCheckChecked: { ru: '✅ проверено', uz: '✅ tekshirilgan', 'zh-CN': '✅ 已核对', en: '✅ checked' },
   lotCheckStale: { ru: '⚠️ изменено', uz: '⚠️ o‘zgargan', 'zh-CN': '⚠️ 已变更', en: '⚠️ changed' },
   lotCheckNone: { ru: '❓ не проверено', uz: '❓ tekshirilmagan', 'zh-CN': '❓ 未核对', en: '❓ not checked' },
+  // «🧾 Tax refund» (0153) — the Ostatka sheet's export-always column, ✔ or empty.
+  taxRefund: { ru: 'Tax refund', uz: 'Tax refund', 'zh-CN': '退税', en: 'Tax refund' },
   /**
    * The note on a capped 📷 header. Said only when the cap bites, so it
    * carries the count and not a standing warning. It counts PHOTOGRAPHS now
