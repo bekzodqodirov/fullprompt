@@ -491,7 +491,7 @@ export default async function ReceiptDetailPage({
 
   // «Bitimsiz / hisobsiz yuk» (0153, docs/TAX-REFUND-BITIMSIZ.md §J8): the cell names the
   // prixod's state and offers «🧮 Hisoblatishga yuborish». The LIST's own read, narrowed to
-  // this client (`bitimsizCargo` — the sentence's prixods only: confirmed, not voided, a
+  // this prixod (`bitimsizCargo` — the sentence's prixods only: confirmed, not voided, a
   // live carton), so the card and the list cannot disagree (#513). The probes on the pool
   // first (§J1): the state names no new table, the 🧮 needs 0153. A server a release behind
   // keeps the rest of the card.
@@ -506,6 +506,7 @@ export default async function ReceiptDetailPage({
           ownerId: undefined,
           warehouseIds: undefined,
           clientIds: [receipt.clientId],
+          receiptIds: [id],
           opts: calcOpts,
         })
       ).find((one) => one.receiptId === id);

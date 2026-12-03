@@ -97,6 +97,8 @@ export interface BitimsizQuery {
   sellerId?: string | 'none';
   /** The sweep's and the tests' seam (#713): only these clients. */
   clientIds?: string[];
+  /** The prixod card's seam: only these prixods (the card asks about ONE). */
+  receiptIds?: string[];
   /** Both probes, asked by the caller BEFORE the statement (and before any transaction). */
   opts: CalcStateOpts;
 }
@@ -141,6 +143,9 @@ export async function bitimsizCargo(exec: Exec, q: BitimsizQuery): Promise<Bitim
   }
   if (q.clientIds !== undefined) {
     filters.push(q.clientIds.length ? sql`AND r.client_id IN (${idList(q.clientIds)})` : sql`AND false`);
+  }
+  if (q.receiptIds !== undefined) {
+    filters.push(q.receiptIds.length ? sql`AND r.id IN (${idList(q.receiptIds)})` : sql`AND false`);
   }
 
   const rows = (await exec.execute(sql`

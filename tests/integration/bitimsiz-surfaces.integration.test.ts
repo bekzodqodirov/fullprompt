@@ -350,6 +350,13 @@ describe('the list — whose, which, and in what words', () => {
     expect(worthDeal).not.toBe(typed.dealId);
   });
 
+  it('the card’s seam: one prixod, and nothing for one the sentence is not about (ok, voided, handed over)', async () => {
+    const one = await listOf({ clientIds: [cA], receiptIds: [rx.noCalc] });
+    expect(one.map((row) => row.receiptId)).toEqual([rx.noCalc]);
+    for (const id of [rx.ok, rx.voided, rx.issued]) expect(await listOf({ clientIds: [cA], receiptIds: [id] })).toEqual([]);
+    expect(await listOf({ clientIds: [cA], receiptIds: [] })).toEqual([]);
+  });
+
   it('a lead elsewhere carries its owner, for the lead’s own door', async () => {
     const c = await mintClient(sellerA);
     const r = await mintReceipt(c, null);

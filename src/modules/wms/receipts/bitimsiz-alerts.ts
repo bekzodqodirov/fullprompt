@@ -1,7 +1,7 @@
 import type PgBoss from 'pg-boss';
 import { sql } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
-import { withoutJit } from '../../platform/db/no-jit';
+import { isBudgetMiss, withoutJit } from '../../platform/db/no-jit';
 import { isServerBehind } from '../../platform/db/errors';
 import { logger } from '../../platform/logger';
 import { notifyStaffTelegram } from '../../platform/notifications/staff';
@@ -169,17 +169,25 @@ export async function sweepCargoNoCalc(opts: { asOf: Date; clientIds?: string[] 
 export async function noCalcDigestLine(opts: { asOf: Date; clientIds?: string[] }): Promise<string | null> {
   const calcOpts = await calcStateOptions();
   if (!calcOpts.sentFrom) return null;
-  const rows = await withoutJit(
-    (exec) =>
-      bitimsizCargo(exec, {
-        asOf: opts.asOf,
-        ownerId: undefined,
-        warehouseIds: undefined,
-        clientIds: opts.clientIds,
-        opts: calcOpts,
-      }),
-    { timeoutMs: NO_CALC_DIGEST_BUDGET_MS },
-  );
+  let rows: BitimsizRow[];
+  try {
+    rows = await withoutJit(
+      (exec) =>
+        bitimsizCargo(exec, {
+          asOf: opts.asOf,
+          ownerId: undefined,
+          warehouseIds: undefined,
+          clientIds: opts.clientIds,
+          opts: calcOpts,
+        }),
+      { timeoutMs: NO_CALC_DIGEST_BUDGET_MS },
+    );
+  } catch (err) {
+    // A missed budget is «no number» (§J8), never a failed svodka; anything else stays loud.
+    if (!isBudgetMiss(err)) throw err;
+    logger.warn({ err }, 'cargo no calc: the svodka line missed its budget');
+    return null;
+  }
   const counts = bitimsizCounts(rows);
   if (counts.noDeal + counts.noCalc === 0) return null;
   return `📦 Bitimsiz / hisobsiz yuk: ❌ ${counts.noDeal} · ⚠️ ${counts.noCalc} (sotuvchisiz ${counts.sellerless})`;
