@@ -13,6 +13,22 @@ vi.mock('@/modules/wms/receipts/taxrefund-ready', async (original) => {
   return { ...real, taxRefundReady: async () => (probe.behind ? false : real.taxRefundReady()) };
 });
 
+/**
+ * The door's facts, read STALE on demand: a void that lands between the pool
+ * read and the writer's lock — the race the lock's own re-ask is for.
+ */
+const stale = vi.hoisted(() => ({ asConfirmed: '' }));
+vi.mock('@/modules/wms/deals/service', async (original) => {
+  const real = await original<typeof import('@/modules/wms/deals/service')>();
+  return {
+    ...real,
+    receiptRefileFacts: async (receiptId: string) => {
+      const read = await real.receiptRefileFacts(receiptId);
+      return read && receiptId === stale.asConfirmed ? { ...read, status: 'confirmed', voided: false } : read;
+    },
+  };
+});
+
 /** The two routes' doors, answered by the fixture's office person. */
 const gate = vi.hoisted(() => ({ actorId: '' }));
 vi.mock('@/modules/platform/rbac/authorize', async (original) => {
@@ -46,6 +62,9 @@ import {
   boxes,
   clients,
   crates,
+  loadPlanLines,
+  loadPlans,
+  loadPlanVersions,
   receiptLots,
   receipts,
   receiptTaxRefund,
@@ -57,6 +76,7 @@ import { visibleChanges } from '@/modules/platform/audit/history';
 import { TaxRefundError } from '@/modules/wms/receipts/tax-refund-door';
 import { chinaTrucksLoadingReceipt, setTaxRefund, taxRefundReceiptsAmong } from '@/modules/wms/receipts/tax-refund';
 import { plannableStock, roadStock } from '@/modules/wms/planning/stock';
+import { planLinesView } from '@/modules/wms/planning/plan-lines';
 import { GET as stockXlsx } from '@/app/api/reports/stock/route';
 import { GET as snapshot } from '@/app/api/batches/[id]/planned/route';
 
@@ -91,10 +111,12 @@ let W2 = '';
 const P = { id: '', l1: '', l2: '', l3: '', l4: '' };
 const Q = { id: '', m1: '' };
 let voidedId = '';
+let raceId = '';
 let crateId = '';
 const T = { road: '', forming: '', formingCode: '' };
 const madeReceipts: string[] = [];
 const madeBatches: string[] = [];
+const plan = { id: '', versionId: '' };
 
 const actor = (id: string, codes: string[], warehouseScoped = false) => ({
   id,
@@ -244,6 +266,25 @@ beforeAll(async () => {
   await mkBox(Q.m1, 1, { status: 'in_stock', currentWarehouseId: W });
   await mkBox(Q.m1, 2, { status: 'planned', currentWarehouseId: W, currentBatchId: T.forming });
 
+  // A plan waiting for the agent, one line of each prixod — the plan VIEW's reader.
+  const [made] = await db
+    .insert(loadPlans)
+    .values({ originWarehouseId: W, destWarehouseId: W2, createdBy: U.office, status: 'pending_agent', currentVersionNo: 1 })
+    .returning({ id: loadPlans.id });
+  plan.id = made!.id;
+  const [version] = await db
+    .insert(loadPlanVersions)
+    .values({ planId: plan.id, versionNo: 1, submittedBy: U.office, totalBoxes: 2, totalKg: '20', totalM3: '0.2' })
+    .returning({ id: loadPlanVersions.id });
+  plan.versionId = version!.id;
+  await db.insert(loadPlanLines).values([
+    { versionId: plan.versionId, lotId: P.l1, crateId: null, plannedBoxCount: 1, plannedKg: '10.000', plannedM3: '0.1000' },
+    { versionId: plan.versionId, lotId: Q.m1, crateId: null, plannedBoxCount: 1, plannedKg: '10.000', plannedM3: '0.1000' },
+  ]);
+
+  raceId = await mkReceipt();
+  await db.update(receipts).set({ status: 'voided', voidedAt: new Date(), voidReason: 'race' }).where(eq(receipts.id, raceId));
+
   voidedId = await mkReceipt();
   // Its own letter: the sheet's code cell is «client-letter», and this client's.
   const vLot = await mkLot(voidedId, 'V', 1);
@@ -252,6 +293,12 @@ beforeAll(async () => {
 
 afterAll(async () => {
   probe.behind = false;
+  // The plan first — lines, version, plan: none of its foreign keys cascades.
+  if (plan.versionId) await db.delete(loadPlanLines).where(eq(loadPlanLines.versionId, plan.versionId));
+  if (plan.id) {
+    await db.delete(loadPlanVersions).where(eq(loadPlanVersions.planId, plan.id));
+    await db.delete(loadPlans).where(eq(loadPlans.id, plan.id));
+  }
   if (madeReceipts.length) {
     await db.delete(receiptTaxRefund).where(inArray(receiptTaxRefund.receiptId, madeReceipts));
     const lots = await db.select({ id: receiptLots.id }).from(receiptLots).where(inArray(receiptLots.receiptId, madeReceipts));
@@ -362,6 +409,12 @@ describe('the readers that group per lot, RUN with a tax-refund prixod present (
     expect(crate?.lotsTaxRefund).toBe(1);
   });
 
+  it('the plan view — a chip per line of the marked prixod', async () => {
+    const rows = await planLinesView(plan.versionId);
+    expect(rows.find((row) => row.line.lotId === P.l1)?.taxRefund).toBe(true);
+    expect(rows.find((row) => row.line.lotId === Q.m1)?.taxRefund).toBe(false);
+  });
+
   it('roadStock — the lot still on the truck bound for W2', async () => {
     const road = await roadStock(W2);
     expect(road.lots.find((lot) => lot.lotId === P.l3)?.taxRefund).toBe(true);
@@ -382,6 +435,21 @@ describe('the readers that group per lot, RUN with a tax-refund prixod present (
     expect(body.taxRefundLots).toContain(P.l1);
     expect(body.taxRefundLots).not.toContain(Q.m1);
     for (const box of [...body.boxes, ...body.available]) expect(box).not.toHaveProperty('taxRefund');
+  });
+});
+
+describe('a void that lands between the door and the lock (§J3)', () => {
+  it('is refused under the lock: the row the lock holds is asked again, never the pool’s read', async () => {
+    stale.asConfirmed = raceId;
+    try {
+      expect(await refused(() => setTaxRefund(raceId, true, { actor: actor(U.office, ['plans.manage']) }))).toBe(
+        'not_allowed',
+      );
+    } finally {
+      stale.asConfirmed = '';
+    }
+    expect(await db.select().from(receiptTaxRefund).where(eq(receiptTaxRefund.receiptId, raceId))).toHaveLength(0);
+    expect(await auditRows(raceId)).toHaveLength(0);
   });
 });
 

@@ -152,7 +152,7 @@ export default async function PlanDetailPage({ params }: { params: Promise<{ id:
               {/* «🧾 Tax refund» (0153): under the code, on its own line. */}
               {taxRefund && (
                 <span className="block">
-                  <TaxRefundChip label={ttr('chip')} testId="plan-line-tax-refund" />
+                  <TaxRefundChip label={ttr('chip')} testId="plan-tax-refund" />
                 </span>
               )}
             </span>
