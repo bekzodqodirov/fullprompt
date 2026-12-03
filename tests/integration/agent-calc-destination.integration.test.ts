@@ -80,9 +80,15 @@ function newPeer(): bigint {
   return p;
 }
 
-/** A daytime instant in the past — the clock the runs draft on (night rules stay out of this file's subject). */
+/**
+ * A daytime instant in the past — the clock the runs draft on (night rules stay out of this file's subject). Four
+ * hours back, not forty minutes: `stampAgentPump` stamps the database's `now()`, and a run whose clock is more than
+ * `pumpFreshMs` (two minutes) PAST that stamp reads `listener_behind`. The file's steps reach `at(150)` and beyond, so
+ * with a 40-minute lag every test from `at(60)` on was refused while Tashkent was in office hours — red by day, green
+ * by night, which is when the file was first run (found on 2026-12-03 at 13:40 Tashkent, red on main as well).
+ */
 function machineClock(): Date {
-  const now = new Date(Date.now() - 40 * 60_000);
+  const now = new Date(Date.now() - 4 * 3_600_000);
   const hour = (now.getUTCHours() + 5) % 24;
   if (hour >= 9 && hour < 19) return now;
   const t = new Date(now);

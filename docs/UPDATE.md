@@ -369,6 +369,56 @@ Bu raundda migratsiya bor: **0136** — deploydan keyin son **137** bo‘ladi
 5. Sinov: CRM’da bitta lidni mavjud mijoz kodiga «Yutildi» qiling — «bu kodda lid
    bor» demasligi va yangi bitim ochishi kerak.
 
+## Yangi kodga manzil xabari va to‘liq «Hisob tayyor» (2026-12-03, 0152) — tekshiruv tartibi
+
+Bitta migratsiya bor: **0152** — deploydan keyin son **153** bo‘ladi (AI sotuvchi 1a ning **0151** migratsiyasi hali
+serveringizda bo‘lmasa, shu deploy ikkalasini birga qo‘yadi — son baribir **153**). Zametkalar jadvaliga bitta ustun
+qo‘shiladi («🆕 Yangi mijozga yuborilsin» belgisi). Bu PR o‘zi tg-listen ni o‘zgartirmaydi; lekin pastdagi 11-22 va 1a
+bo‘limlari hali bajarilmagan bo‘lsa, ulardagi **tg-listen ni qayta qurish** qadamini ham shu deployda qiling.
+
+1. **Zaxira (§1)**, hajmi 0 bo‘lmasin:
+
+   ```bash
+   cd ~/gsr && docker compose exec -T backup /backup.sh
+   cd ~/gsr && docker compose run --rm -T backup sh -c 'ls -lh /backups | tail -3'
+   ```
+
+2. **PR merge qilinganidan KEYIN**:
+
+   ```bash
+   cd ~/gsr && git pull
+   cd ~/gsr && ls src/modules/platform/db/migrations/*.sql | wc -l     # ==> 153
+   ```
+
+3. **Yangilash**:
+
+   ```bash
+   cd ~/gsr && docker compose build migrate
+   cd ~/gsr && docker compose --profile https up -d --build
+   cd ~/gsr && docker compose --profile telegram up -d --build tg-listen   # 11-22 / 1a hali qilinmagan bo‘lsa
+   ```
+
+4. **Tekshirish**:
+
+   ```bash
+   cd ~/gsr && docker compose exec -T postgres psql -U gsr -d gsr -tAc "select count(*) from drizzle.__drizzle_migrations"   # ==> 153
+   cd ~/gsr && docker compose ps -a                 # migrate = Exited (0)
+   curl -s https://gsrwms.uz/api/version; echo      # BUGUNGI vaqt
+   ```
+
+5. **Belgini qo‘ying:** Zametkalar → «Xitoy sklad» → «🆕 Yangi mijozga yuborilsin». Belgi qo‘yilmaguncha yangi kodga
+   xabar manzilsiz ketadi va sotuvchiga «⚠ Manzil zametkasi belgilanmagan» deb aytiladi. Belgi qo‘yganingizda AI
+   sotuvchining bilimi haqida eslatma chiqadi — u yerdagi manzillar alohida nusxa.
+6. Sinov: «+» bilan sinov mijoz oching (telefon bilan). Staff botda avval ko‘rsatma, keyin manzil xabari kelishi kerak.
+   Xabar ostidagi botga ssilkani boshqa telefondan bosib ko‘ring: bot salomlashib raqam so‘raydi. Sinov mijozni keyin
+   o‘chirib qo‘ying.
+7. Sinov: VED bitta hisobni muhrlasin yoki «Готово» bossin — sotuvchiga mijoz, bitim yoki lid, tovarlar va $/kub bilan
+   xabar kelishi kerak; tugma «↗️ Bitimni ochish» yoki «↗️ Lidni ochish» deb yoziladi.
+
+**Orqaga qaytarish kerak bo‘lsa:** eski kod yangi ustunni o‘qimaydi va hech narsa buzilmaydi — ustunni qoldiring.
+Eski kodda «🆕» belgisi ham, manzil xabari ham bo‘lmaydi; navbatda qolgan manzil xabaridan faqat sotuvchiga
+ko‘rsatma qatori ketadi (manzil qismi ketmaydi) — kerak bo‘lsa, yangi kodga qaytgach kartadagi «📨» bilan qayta oling.
+
 ## AI sotuvchi: manzil, kirish kodi, eslatma (2026-11-22) — tekshiruv tartibi
 
 Migratsiya **yo'q**, son **152** bo'lib qoladi. Shuning uchun kod yangilanganini `/api/version` dagi vaqt ko'rsatadi.

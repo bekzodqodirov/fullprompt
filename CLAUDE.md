@@ -3913,6 +3913,43 @@ names (a seller can now open that truck); the untick works only from an admin ac
 (#1805) and the fixes reviewed (#1806 — the owner outranking the client's seller TAKEN BACK); 44 + 8 red proofs.
 **19,528 unit/integration (953 files) + 535 e2e** (1 skipped) green on a fresh database in CI's order at 2e24381d.
 
+**Round — yangi kodga manzil xabari + to'liq «Hisob tayyor» (2026-11-19, merged with main 2026-12-03 as PR #156;
+DECISIONS #1807-#1815; migration 0152 `new_client_card`, `when` …131 — minted as 0151 / …130 and renumbered on the
+merge, the FORTY-FIRST collision: main's stage 1a took 0151 and that `when` first and numbered past #1815 — ledger
+must reach 153).** His «klient code ochilganda sklad adresi … botga ssilka
+qoshilib berilsin telegramga kelsin sotuvchilar shuni ozini pereslat qilishsin» + «hisob tayyor … qaysi klient qaysi
+bitim … qaysi lid qanday tovar … ssilka», answered «hammasi ⭐, 5: «Xitoy sklad» zametkasi (3 manzil + rasm), 9: $/kub
+ham». PR #155 (the seller cargo view, 0150) was merged and he said «ishladi yaxshi» (count not quoted). PART 1: the
+addresses are a ticked COMPANY zametka — `staff_notes.for_new_client` (SQL-only; CHECK company-only), one writer
+`setNewClientFlag` (`admin.settings.manage`), one reader `newClientNotes` through `visibleNotes`; NOT
+`warehouses.address` (the arrival's DESTINATION) and NOT the AI's `kb_facts` (two copies now — the save says so). The
+bot link is ONE generic `t.me/<bot>?start=mijoz` (`mijoz-start.ts`: clears the advert visit and the «Hodim» wait,
+greets once, the cabinet's own phone check) — a personal link with a seller ✅ is #111's incident one tap away. The
+footer is the system's: «Markirovka / 唛头: CODE», his `GS_REMINDER` verbatim (unless the notes carry «唛头»), the bot
+line. `NewClientCard` is a pre-rendered notification with its plan FROZEN in `payload.card.steps`; the drain's
+`deliverNoteCard` sends the staff line first, then `sendPlan` (extracted from note-send.ts), stamping a per-step
+cursor with `claimed_at = now()` (heartbeat; `CARD_RECLAIM_MINUTES` 5); a card part-way holds its seller's other rows
+in the run AND in the claim (`NOT EXISTS` a 'sending' card with `done > 0`); `redactToken` keeps the bot token out of
+`notifications.error`; an unreadable source is `source_unreadable` (retried, then stepped over with ONE closing line
+from the saved cursor, `skippedWhy`); an album has the single photo's repairs. Doors: «+», the full form, `winLead`'s
+mint block — never `createClient` (fenced). `cardRecipient`: seller ok → seller; seller muted → nobody
+(`muted`/`muted_unlinked`); seller unlinked → the presser; outcomes a closed set (`ADDRESS_FLASHES`, `addressWordOf`,
+second person when the presser IS the seller). «📨 Manzil xabarini menga yuborish» on the client card; mute group
+«Yangi mijoz xabari». PART 2: `calcRequestFacts` + `calcPingText` (wms/calc/request-head.ts, cannot throw) give every
+calc ping the client/deal/lead/goods/kg/m³ head, gated per recipient (`canWriteDeal`, `mayOpenLead`), the link the
+reader's own (`calcJobDoorFor` → «↗️ Lidni/Bitimni/Hisobni ochish»), the chain's V (`quoteNoFor`), told to the
+requester AND the card's owner unless the AI speaks for it; $/kub = the seal's `perM3Usd` or the answer ÷ the volume,
+USD only, `perM3Of` + `roundCents` (one arithmetic with the channel), spelled by `usd()`; every post-commit audit in
+seal/take/return/recalc is caught so nothing loses the ping. Reviewed FOUR times after the build (10, 8, 3, 2 upheld,
+all fixed); 15 + 16 + 31 + 7 + 19 + 6 + 6 + 4 red proofs. TRAPS: a builder's database stands at the builder's
+migration level (six correct tests read «column for_new_client does not exist»); a fence I did not run (the 0124
+backfill's title literal) went red only in the full run.
+**19,658 unit/integration (959 files) + 535 e2e** (1 skipped) green on a fresh database in CI's order at 3f899dab.
+Merged with main's stage 1a on 2026-12-03 (#1854): main's `agent-calc-destination` file was red by DAY (its runs drafted
+on a clock 40 min back while the pump is stamped by the database's `now()` — `listener_behind` past two minutes) and
+green by night; its clock is four hours back now. A test that injects a clock and also reads a `now()` stamp must keep
+every injected instant BEFORE the stamp.
+
 **Design round — To'liq AI sotuvchi, answered and handed over (2026-11-19 → 11-20; NO code, NO migration, NO
 DECISIONS entry; `docs/AI-SOTUVCHI-TOLIQ.md`, `docs/AI-SOTUVCHI-TOLIQ-QURISH.md`, `docs/ai-toliq/`).** His «hozir AI
 sotuvchi emas salomlashadgan bot yasab qoyibsanku» and «hozirdan toliq ai sotuvchi qurishni strukturasini qur …
@@ -4019,7 +4056,8 @@ line's REDACTED shape is logged (`redactNotice`: digits, codes, names, places ou
 thinking counts inside it); a per-round wall budget was built and taken back (#1852). His 1b answers 11-17 recorded
 (14 c: no replay trial). DEPLOY: no migration — `/api/version` today and **tg-listen rebuilt**.
 
-**Latest migration: 0151** (`agent_toliq_1a`, `when` …130; ledger must reach **152**). Before
+**Latest migration: 0152** (`new_client_card`, `when` …131; ledger must reach **153**). Before
+it: 0151 (`agent_toliq_1a`, `when` …130). Before
 it: 0150 (`batches_view`, `when` …129). Before
 it: 0149 (`agent_full_p2`, `when` …128). Before
 it: 0148 (`agent_full_p1`, `when` …127). Before
@@ -4175,7 +4213,7 @@ subscribed, app published, permanent token (`expires_at: 0`) in the server
 are `docs/ADS.md` §3 and DECISIONS #659.
 
 **Deploy note, still true for the next one:** migrations must reach the journal
-length — **152** since 0151 (151 since 0150, 150 since 0149, 149 since 0148, 148 since 0147, 147 since 0146, 146 since 0145, 145 since 0144, 144 since 0143, 143 since 0142, 142 since 0141, 141 since 0140, 140 since 0139, 139 since 0138, 138 since 0137, 137 since 0136, 136 since 0135, 135 since 0134, 134 since 0133, 133 since 0132, 132 since 0131, 131 since 0130, 130 since 0129, 129 since 0128, 128 since 0127, 127 since 0126, 126 since 0125, 125 since 0124, 124 since 0123, 123 since 0122, 122 since 0121, 121 since 0120, 117 since 0116). His server CONFIRMED **113** («deploy qildim
+length — **153** since 0152 (152 since 0151, 151 since 0150, 150 since 0149, 149 since 0148, 148 since 0147, 147 since 0146, 146 since 0145, 145 since 0144, 144 since 0143, 143 since 0142, 142 since 0141, 141 since 0140, 140 since 0139, 139 since 0138, 138 since 0137, 137 since 0136, 136 since 0135, 135 since 0134, 134 since 0133, 133 since 0132, 132 since 0131, 131 since 0130, 130 since 0129, 129 since 0128, 128 since 0127, 127 since 0126, 126 since 0125, 125 since 0124, 124 since 0123, 123 since 0122, 122 since 0121, 121 since 0120, 117 since 0116). His server CONFIRMED **113** («deploy qildim
 113 chiqdi», 2026-09-28, after PR #98 — the truck card and «Pul»), then took
 0113-0119 on 2026-09-29 («Ishladi yahwi hammasi» — working, count not quoted),
 and PRs #103-#105 on 2026-09-30 («deploy qildim ishladi»; `/api/version` read
@@ -4202,6 +4240,8 @@ prixod-javoblari round (0147) **148**; with the full seller's part 1 (0148) **14
 LIVE; part 1b (no migration) is checked by `/api/version` alone.
 **Then he read 151** (2026-11-20, his paste at stage 1a's start gate: build 2026-11-18 14:36 UTC, after PR #155), so
 everything through #1806 is LIVE; stage 1a (0151) must read **152** — 153 if PR #156 rides in the same deploy.
+PR #156 (the address card, 0152) was merged into main on 2026-12-03 after stage 1a and the 11-22 round: its deploy
+must read **153** (0151 and 0152 together if 1a's deploy had not run) and `/api/version` today.
 Never carry this number over from a previous session: read it
 (`ls src/modules/platform/db/migrations/*.sql | wc -l`) before writing the
 owner a step list, because the count is the only check that separates «the
