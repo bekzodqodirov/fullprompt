@@ -307,7 +307,7 @@ export default async function ProfilePage() {
               />
               💬 {tth('notifMuteChat')}
             </label>
-            {/* 0151: the new code's address card, for everybody — whoever
+            {/* 0152: the new code's address card, for everybody — whoever
                 mints a code, or is a client's seller, is the one it goes to. */}
             <label className="flex min-h-10 items-center gap-3">
               <input

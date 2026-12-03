@@ -37,9 +37,9 @@ export type NoteErrorCode =
   | 'note_empty'
   | 'title_taken'
   | 'too_many_parts'
-  /** The «🆕 Yangi mijozga» tick on a note that is somebody's own (0151's CHECK, said in words). */
+  /** The «🆕 Yangi mijozga» tick on a note that is somebody's own (0152's CHECK, said in words). */
   | 'not_company'
-  /** 0151 has not landed: the tick's column is not there yet (#472's morning). */
+  /** 0152 has not landed: the tick's column is not there yet (#472's morning). */
   | 'server_behind';
 
 /** Publishing to the company. No new permission code (#170). */
@@ -396,7 +396,7 @@ export async function setNoteShared(id: string, shared: boolean, ctx: NoteCtx): 
   if ((existing.userId === null) === shared) return;
   const owner = shared ? null : (existing.userId ?? ctx.actorId);
   // Taking a note out of the company's list takes its «🆕 Yangi mijozga» tick
-  // with it, in the SAME statement (0151): a personal note cannot be one the
+  // with it, in the SAME statement (0152): a personal note cannot be one the
   // new-client card sends, and a second statement — or a CHECK refusal caught
   // afterwards — would be a white page or a half-move under a race.
   const wasFlagged = !shared && ((await newClientFlags(ctx.actorId))?.has(id) ?? false);
@@ -421,7 +421,7 @@ export async function setNoteShared(id: string, shared: boolean, ctx: NoteCtx): 
 }
 
 /**
- * The unshare's one statement. One migration behind (0151 not run) the column
+ * The unshare's one statement. One migration behind (0152 not run) the column
  * is absent and no tick can exist, so the plain move is the whole truth.
  */
 async function unshareClearingFlag(id: string, owner: string): Promise<void> {
@@ -436,7 +436,7 @@ async function unshareClearingFlag(id: string, owner: string): Promise<void> {
 }
 
 /**
- * «🆕 Yangi mijozga yuborilsin» — the tick on a COMPANY note (0151, the
+ * «🆕 Yangi mijozga yuborilsin» — the tick on a COMPANY note (0152, the
  * owner's answer: his «Xitoy sklad» zametka with the three addresses and the
  * picture is the one he ticks himself; nothing is ever ticked by its title).
  *
@@ -481,7 +481,7 @@ export async function setNewClientFlag(id: string, on: boolean, ctx: NoteCtx): P
 }
 
 /**
- * The ticked notes this reader may see, by id — or null when 0151 has not
+ * The ticked notes this reader may see, by id — or null when 0152 has not
  * landed (the screen then draws no tick at all rather than a white page).
  */
 export async function newClientFlags(actorId: string): Promise<Set<string> | null> {
@@ -504,7 +504,7 @@ export async function newClientFlags(actorId: string): Promise<Set<string> | nul
  * in the library's own order, each with its files in the note's order.
  *
  * Through `visibleNotes` like every other reader (the fence), with the person
- * the card goes to — a tick can only sit on a company note (0151's CHECK), so
+ * the card goes to — a tick can only sit on a company note (0152's CHECK), so
  * in practice that is the company's ticked notes; the predicate is what makes
  * «in practice» a rule. One migration behind it answers «nothing is ticked»,
  * which is true: the card then goes as its footer alone, and says so.

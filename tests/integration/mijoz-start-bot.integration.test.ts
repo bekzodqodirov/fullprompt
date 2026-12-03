@@ -9,7 +9,7 @@ import { noteStaffEntry } from '@/modules/platform/telegram/staff-bot';
 import { botHarness, tg, type BotHarness } from '../fixtures/bot-harness';
 
 /**
- * `t.me/<bot>?start=mijoz` — the link the new-client card carries (0151),
+ * `t.me/<bot>?start=mijoz` — the link the new-client card carries (0152),
  * through the bot the server runs (the harness: the real handler chain, the
  * Bot API a recorder).
  *

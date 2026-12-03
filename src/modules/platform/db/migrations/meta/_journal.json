@@ -1060,10 +1060,10 @@
       "breakpoints": true
     },
     {
-      "idx": 151,
+      "idx": 152,
       "version": "7",
-      "when": 1785190000130,
-      "tag": "0151_new_client_card",
+      "when": 1785190000131,
+      "tag": "0152_new_client_card",
       "breakpoints": true
     }
   ]

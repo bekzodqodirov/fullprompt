@@ -269,7 +269,7 @@ export function WonDialog({
               {t('won.deal')}: {result.dealCode}
             </p>
           </div>
-          {/* 0151: the new code's address card, when it did not go to its
+          {/* 0152: the new code's address card, when it did not go to its
               seller — said TO the presser, the full form's words, one
               vocabulary (`addressWordOf`): to HIM when he is the code's
               seller (a seller winning his own lead, review W-1), about the

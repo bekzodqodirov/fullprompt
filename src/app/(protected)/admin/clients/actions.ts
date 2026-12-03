@@ -118,7 +118,7 @@ export interface QuickClientResult {
    */
   dealId?: string | null;
   /**
-   * Where the address card went (0151, `AddressCardOutcome`) — said under the
+   * Where the address card went (0152, `AddressCardOutcome`) — said under the
    * code whenever it was not the seller, because a card that went nowhere is
    * otherwise silent. On this door the presser IS the seller, so the screen
    * words it to him («Telegramingiz…», review CUST-8).
@@ -236,7 +236,7 @@ export async function quickCreateClientAction(input: {
     // 0134: the person who opened the code is praised in the staff group —
     // after the commit, never throwing (celebrateNewClient catches its own).
     await celebrateNewClient(row.id, actor.id);
-    // 0151: the address card to the code's seller — after the commit, never
+    // 0152: the address card to the code's seller — after the commit, never
     // throwing (sendNewClientCard catches its own), INSIDE this try: a throw
     // here would answer «failed» and the next press would mint a second code.
     const addressCard = await sendNewClientCard(row.id, actor.id);
@@ -299,7 +299,7 @@ export async function createClientAction(
     ...meta,
   });
   await celebrateNewClient(row.id, actor.id);
-  // 0151, before the redirect like the two above; the outcome rides the
+  // 0152, before the redirect like the two above; the outcome rides the
   // address so the card can say where the address card went when it did not
   // go to the seller (the action's own state dies with the redirect).
   const addressCard = await sendNewClientCard(row.id, actor.id);

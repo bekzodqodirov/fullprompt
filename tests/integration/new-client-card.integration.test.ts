@@ -5,7 +5,7 @@ import { Api } from 'grammy';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
- * The new-client address card (0151) against a database: the tick's one
+ * The new-client address card (0152) against a database: the tick's one
  * writer and its reader, the three doors that queue the card — exactly one
  * row, for the right person — and the drain's per-step cursor.
  *
@@ -214,7 +214,7 @@ describe('the tick — one writer, a company note only', () => {
     const company = await companyNote('Ruxsat', 'x');
     await expect(setNewClientFlag(company, true, noteCtx(false))).rejects.toMatchObject({ code: 'forbidden' });
     await expect(setNewClientFlag(randomUUID(), true, noteCtx())).rejects.toBeInstanceOf(NoteError);
-    // 0151's CHECK: a tick on somebody's own note cannot exist at all.
+    // 0152's CHECK: a tick on somebody's own note cannot exist at all.
     await expect(db.execute(sql`UPDATE staff_notes SET for_new_client = true WHERE id = ${own}::uuid`)).rejects.toMatchObject({
       code: '23514',
     });

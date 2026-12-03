@@ -6,7 +6,7 @@ import { isUuidShaped } from '@/modules/platform/audit/fields';
 import { resendNewClientCard, type ResendOutcome } from '@/modules/wms/client-card/address-card';
 
 /**
- * «📨 Manzil xabarini menga yuborish» (0151, judge 1.7) — the address card of
+ * «📨 Manzil xabarini menga yuborish» (0152, judge 1.7) — the address card of
  * this client to the person who pressed, for whoever may open the card: an
  * old code that predates the card, a message lost in a long chat.
  *

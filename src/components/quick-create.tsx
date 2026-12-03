@@ -298,7 +298,7 @@ export function QuickCreate({
               </p>
               <p className="mt-1 truncate text-sm text-ink-500">{madeClient.name}</p>
             </div>
-            {/* 0151: where the address card went, when it did not go to the
+            {/* 0152: where the address card went, when it did not go to the
                 seller the usual way — a card that reached nobody is otherwise
                 silent, and the code is about to go on cartons. On this door
                 the presser IS the seller, so the sentence is said TO him, in

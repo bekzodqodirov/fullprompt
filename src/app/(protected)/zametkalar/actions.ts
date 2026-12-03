@@ -80,7 +80,7 @@ export async function setNoteSharedAction(id: string, shared: boolean): Promise<
 }
 
 /**
- * «🆕 Yangi mijozga yuborilsin» (0151) — the tick on a company note the
+ * «🆕 Yangi mijozga yuborilsin» (0152) — the tick on a company note the
  * new-client card carries. The publisher's power, asked again in the service.
  */
 export async function setNewClientFlagAction(id: string, on: boolean): Promise<NoteFormState> {

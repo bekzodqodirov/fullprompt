@@ -1340,7 +1340,7 @@ async function deliverWithSheet(
 }
 
 /**
- * The new-client card (0151): the staff instruction FIRST — the drain's own
+ * The new-client card (0152): the staff instruction FIRST — the drain's own
  * dressing and sender, the client card's link lifted into «↗️ Ochish» — then
  * the forwardable part, step by step, through the zametka sender itself
  * (`sendPlan`: streaming, the file-id cache, the photo downgrade, the stale-id

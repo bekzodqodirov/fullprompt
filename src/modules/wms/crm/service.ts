@@ -1054,7 +1054,7 @@ export interface WinLeadResult {
   minted: boolean;
   /** The deals the lead's OTHER sales opened, beside the main one. */
   otherDeals: { id: string; code: string }[];
-  /** Who got the new code's address card (0151) — only on the press that MINTED it. */
+  /** Who got the new code's address card (0152) — only on the press that MINTED it. */
   addressCard?: AddressCardOutcome;
   /**
    * The presser IS the new code's seller (review W-1) — a seller winning his
@@ -1166,7 +1166,7 @@ export async function winLead(
       if (isUniqueViolation(err)) throw new CrmError('server_behind');
       throw err;
     }
-    // 0151: the new code's address card, HERE and nowhere later (judge R7).
+    // 0152: the new code's address card, HERE and nowhere later (judge R7).
     // Before this write a throw would leave the lead clientless and the retry
     // would mint a second code; after the deal transaction a `changed` or any
     // later throw would retry with the client already on the lead — `minted`

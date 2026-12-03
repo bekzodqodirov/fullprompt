@@ -13,7 +13,7 @@ import { GS_REMINDER } from '../agent/seed-kb';
 
 /**
  * «Yangi mijozga manzil xabari» — the address card a new client code sends
- * (0151, the owner, 2026-11-19: «klient code ochilganda sklad adresi
+ * (0152, the owner, 2026-11-19: «klient code ochilganda sklad adresi
  * zametkada bor … code berganda shu adreslar va botga ssilka qoshilib
  * berilsin telegramga kelsin sotuvchilar shuni ozini pereslat qilishsin»).
  *

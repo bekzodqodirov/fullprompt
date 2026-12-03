@@ -375,7 +375,7 @@ export function registerBotHandlers(bot: Bot): void {
       await bareStart();
       return;
     }
-    // The new-client card's link (0151, mijoz-start.ts): no code in it, so
+    // The new-client card's link (0152, mijoz-start.ts): no code in it, so
     // it is answered BEFORE the link lookup and never reaches the «Havola
     // eskirgan» branch. A chat that is already somebody's — a customer back
     // from a forwarded card, a seller testing the link he is about to send —

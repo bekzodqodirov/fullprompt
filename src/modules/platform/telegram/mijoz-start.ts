@@ -1,5 +1,5 @@
 /**
- * `t.me/<bot>?start=mijoz` — the bot link the new-client card carries (0151).
+ * `t.me/<bot>?start=mijoz` — the bot link the new-client card carries (0152).
  *
  * GENERIC on purpose, the design judge's first two blockers: the card is the
  * message a customer forwards ON — to the factory, to a supplier — so a

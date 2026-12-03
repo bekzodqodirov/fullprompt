@@ -65,7 +65,7 @@ test('admin creates warehouse + client, sees them in audit', async ({ page }) =>
   await page.locator('main form button[type="submit"]').first().click();
   // Saving lands on the new client CARD so the assigned code is visible
   // (owner: the list hid what code the system gave).
-  // The address card (0151): when it did not go to the seller, the outcome
+  // The address card (0152): when it did not go to the seller, the outcome
   // rides the address — and here it never can, because no demo person has a
   // linked Telegram (the presser is the owner and the seller is Dilnoza, both
   // unlinked: `unlinked`), so the card's sentence is on the page. The whole

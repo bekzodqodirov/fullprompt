@@ -255,7 +255,7 @@ describe('«navbatda kechikdi» (docs/XORGOS-NAVBAT.md §3) rides with the truck
   });
 });
 
-describe('0151 — the new-client address card has its own switch', () => {
+describe('0152 — the new-client address card has its own switch', () => {
   const none = {
     digest: false,
     calls: false,

@@ -254,7 +254,7 @@ const DICT = {
     en: 'GSR LOGISTICS. To connect your cabinet, ask your manager for a link.',
   },
   /**
-   * The new-client card's bot line (0151) — what the customer reads under the
+   * The new-client card's bot line (0152) — what the customer reads under the
    * addresses the seller forwards, with the generic `?start=mijoz` link: a
    * link that carries NO code, so it may travel on to a supplier and opens
    * nothing but «send your number».
@@ -265,7 +265,7 @@ const DICT = {
     en: 'Track your cargo in our Telegram bot: {url}',
   },
   /**
-   * `?start=mijoz` — the customer who tapped that line (0151): ONE message
+   * `?start=mijoz` — the customer who tapped that line (0152): ONE message
    * that greets once, says what the bot is for, and ends in the phone request
    * `askPhone` makes elsewhere (the self-service door connects every code on a
    * number we hold). Not `askPhone` glued after it: that one opens with its

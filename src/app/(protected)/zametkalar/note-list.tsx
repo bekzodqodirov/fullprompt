@@ -28,7 +28,7 @@ export interface NoteRowView {
   title: string;
   body: string;
   shared: boolean;
-  /** Ticked «🆕 Yangi mijozga» — the new-client card carries it (0151). */
+  /** Ticked «🆕 Yangi mijozga» — the new-client card carries it (0152). */
   forNewClient: boolean;
   /** The row's revision (`updated_at`, ISO) — what a 🆕 press is tied to (review W-2). */
   updatedAt: string;
@@ -47,7 +47,7 @@ export function NoteList({
   canShare: boolean;
   /** May open the AI sotuvchi's page — where its own copy of the addresses lives. */
   canRunAgent: boolean;
-  /** 0151 has landed; otherwise no tick is drawn at all. */
+  /** 0152 has landed; otherwise no tick is drawn at all. */
   flagsReady: boolean;
   maxParts: number;
 }) {
@@ -141,7 +141,7 @@ export function NoteList({
                   className="btn-secondary !min-h-9 px-2 text-sm disabled:opacity-60"
                   onClick={() => {
                     // A ticked note leaves the new-client card with the company
-                    // list (0151) — the confirm says that too.
+                    // list (0152) — the confirm says that too.
                     const question = note.forNewClient ? t('confirmUnshareFlagged') : t('confirmUnshare');
                     if (note.shared && !window.confirm(question)) return;
                     start(async () => {
@@ -179,7 +179,7 @@ export function NoteList({
             </span>
           </div>
 
-          {/* 0151: the publisher ticks which company notes every new code's
+          {/* 0152: the publisher ticks which company notes every new code's
               seller is sent; everybody else reads that a note is one. */}
           {flagsReady && note.shared && canShare && (
             <label className="flex min-h-10 items-center gap-2 text-sm">

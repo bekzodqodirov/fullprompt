@@ -6,7 +6,7 @@ import { resendAddressCardAction } from './address-card-actions';
 import { addressWordOf, type AddressFlash, type AddressWord } from './address-flash';
 
 /**
- * The client card's «📨 Manzil xabarini menga yuborish» (0151). The answer is
+ * The client card's «📨 Manzil xabarini menga yuborish» (0152). The answer is
  * a sentence under the button in every case — the person pressed to get a
  * message in Telegram, and «it went nowhere» must not look like «it went».
  *

@@ -40,7 +40,7 @@ export default async function ClientDetailPage({
 }) {
   const { id } = await params;
   const { hodim, chodim, manzil } = await searchParams;
-  // Where the full form's mint sent the address card (0151) — a sentence and
+  // Where the full form's mint sent the address card (0152) — a sentence and
   // nothing else, so the param is read as one of the closed set or not at all.
   const addressFlash = addressFlashOf(manzil);
   const actor = await getActor();
@@ -196,7 +196,7 @@ export default async function ClientDetailPage({
           other phone-matching path in this system uses. */}
       <TelegramLookback phone={(client.phones as string[])[0]} clientId={client.id} />
 
-      {/* 0151: the address card again, to whoever is reading the card — for
+      {/* 0152: the address card again, to whoever is reading the card — for
           a code older than the card, or a message lost in a long chat. Never
           on a deactivated code (review P1-DOORS-4): it would send a supplier
           a retired marking, and the service refuses it too. */}

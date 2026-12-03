@@ -26,7 +26,7 @@ import { MAX_CAPTION_CHARS } from '@/modules/platform/telegram/limits';
 import { bodyOf, read, srcFiles } from '../fixtures/source-shape';
 
 /**
- * The new-client address card (0151, the owner, 2026-11-19): what the seller
+ * The new-client address card (0152, the owner, 2026-11-19): what the seller
  * of a new code is sent to forward to the customer — the ticked company
  * zametkalar merged into ONE message, the marking line, his reminder, the
  * generic bot link — and the wires that put it on exactly three doors.

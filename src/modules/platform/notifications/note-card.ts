@@ -2,7 +2,7 @@ import type { NoteSend } from '../notes/plan';
 import { CONNECT_PHASE } from '../telegram/staff-group-rules';
 
 /**
- * The new-client card as the drain carries it (0151, the owner, 2026-11-19:
+ * The new-client card as the drain carries it (0152, the owner, 2026-11-19:
  * «code berganda shu adreslar va botga ssilka qoshilib berilsin telegramga
  * kelsin sotuvchilar shuni ozini pereslat qilishsin») — the shapes and the
  * two pure rules, kept apart from the drain so they are provable without one.

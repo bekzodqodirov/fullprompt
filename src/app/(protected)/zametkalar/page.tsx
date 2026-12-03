@@ -42,7 +42,7 @@ export default async function NotesPage() {
     .from(telegramLinks)
     .where(and(eq(telegramLinks.userId, actor.id), eq(telegramLinks.status, 'linked')))
     .limit(1);
-  // 0151: which company notes the new-client card carries. Null = the
+  // 0152: which company notes the new-client card carries. Null = the
   // column is not there yet (one migration behind) — no tick is drawn.
   const flags = await newClientFlags(actor.id);
   const canShare = canShareNotes(actor.permissions);
