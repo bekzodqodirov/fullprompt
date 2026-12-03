@@ -23,7 +23,8 @@ import { receiptHasCompensation } from '../finance/compensation-follow';
 import { claimReceivedNotice } from '../notices/client-claims';
 import { qrlessBoxSql } from '../labels/qrless-sql';
 import { computeLotTotals } from './math';
-import { receiptDealInTx } from './deal-state';
+import { receiptCalcPayload, receiptDealInTx } from './deal-state';
+import { calcStateOptions } from './calc-state';
 import { arrivalTotals } from '../../platform/notifications/receipt-arrival';
 import { receivedAtFor, receivedDayRefusal, type ReceivedDayRefusal } from './received-day';
 import { checkReceiver, ReceiptError, receivedBySchema } from './service';
@@ -791,6 +792,9 @@ export async function assignReceiptClient(
   // nothing to take back.
   const clientMoves = !!receipt.clientId && receipt.clientId !== clientId;
   const ftlOn = clientMoves ? await ftlReady() : false;
+  // «Bitimsiz / hisobsiz yuk» (0153, §J8): the probes on the POOL, before the
+  // transaction (#714); the state itself is read on the transaction's handle.
+  const calcProbe = await calcStateOptions();
 
   await db.transaction(async (tx) => {
     // Both stamps' KPI locks before the receipt row (the round's order, kpi →
@@ -898,7 +902,11 @@ export async function assignReceiptClient(
       totalVolumeM3: Number(lot.totalVolumeM3),
     }));
     const totals = arrivalTotals(lotSummaries);
-    const deal = await receiptDealInTx(tx, { clientId, dealId: receipt.dealId });
+    const deal = await receiptDealInTx(tx, {
+      clientId,
+      dealId: receipt.dealId,
+      calc: calcProbe.sentFrom ? { receiptId, leadAbout: calcProbe.leadAbout } : null,
+    });
     await emitEvent(tx, {
       type: 'ReceiptConfirmed',
       payload: {
@@ -921,6 +929,7 @@ export async function assignReceiptClient(
         dealCode: deal.dealCode,
         dealLinked: deal.dealId !== null,
         openDealCodes: deal.openDealCodes,
+        ...receiptCalcPayload(deal),
         boxCount: totals.boxCount,
         weightKg: totals.weightKg,
         volumeM3: totals.volumeM3,

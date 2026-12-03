@@ -135,6 +135,14 @@ describe('the deal cell inside the card’s «ties» (after the merge with docs/
     expect(at('receipt-deal-foreign')).toBeGreaterThan(pick);
     expect(at('receipt-deal-foreign')).toBeLessThan(at('receipt-deal-new'));
     expect(at('receipt-deal-new')).toBeLessThan(at('receipt-deal-compensation'));
+    // 0153 (docs/TAX-REFUND-BITIMSIZ.md §J8, the G.H order amended): the bitimsiz state
+    // line under the control row and its foreign sentence, before the doors that answer
+    // it; «🧮 Hisoblatishga yuborish» after «+ Yangi bitim», before the compensation.
+    expect(at('receipt-deal-state')).toBeGreaterThan(pick);
+    expect(at('receipt-deal-state')).toBeGreaterThan(at('receipt-deal-foreign'));
+    expect(at('receipt-deal-state')).toBeLessThan(at('receipt-deal-new'));
+    expect(at('receipt-deal-hisoblat')).toBeGreaterThan(at('receipt-deal-new'));
+    expect(at('receipt-deal-hisoblat')).toBeLessThan(at('receipt-deal-compensation'));
   });
 
   it('the foreign sentence offers only what this reader is offered', () => {

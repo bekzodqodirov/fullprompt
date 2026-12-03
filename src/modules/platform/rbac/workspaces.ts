@@ -202,6 +202,14 @@ export const WORKSPACES: WorkspaceSpec[] = [
         need: [['crm.leads', 'clients.manage']],
         via: ['/my-clients', '/admin/clients'],
       },
+      // «Bitimsiz / hisobsiz yuk» (0153) — the same door and the same book as the list
+      // above it (`mayOpenMyClients`, `uncollectedScope`), hung off the same entries.
+      {
+        href: '/my-clients/bitimsiz',
+        key: 'bitimsiz',
+        need: [['crm.leads', 'clients.manage']],
+        via: ['/my-clients', '/admin/clients'],
+      },
       { href: '/crm/dormant', key: 'dormant', need: [['crm.leads']], via: ['/crm'] },
       { href: '/crm/kelganlar', key: 'kelganlar', need: [['crm.leads'], ['crm.manage']], via: ['/crm'] },
       { href: '/crm/people', key: 'people', need: [['crm.leads'], ['crm.manage']], via: ['/crm'] },

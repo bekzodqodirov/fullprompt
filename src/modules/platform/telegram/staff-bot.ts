@@ -33,11 +33,17 @@ import type { DraftFile } from './task-draft';
 import { DAY_BUTTONS } from '../tasks/digest';
 import { logger } from '../logger';
 import { approvalVerdictLine, notificationLabels, textLocaleOf } from '../notifications/labels';
-import { isReceiptArrival } from '../notifications/receipt-arrival';
+import {
+  arrivalWantsHisob,
+  isReceiptArrival,
+  RECEIPT_HISOB_BUTTON,
+  receiptHisobPath,
+} from '../notifications/receipt-arrival';
 import { RECEIPT_FILES_BUTTON } from './receipt-files';
 import {
   appendLine,
   capStaffText,
+  httpsOrigin,
   keyboardOf,
   staffTextHtml,
   urlRowsOf,
@@ -915,8 +921,17 @@ export function buttonsFor(type: string, payload: Record<string, unknown>): BotB
   // Keyed on the row being the NEW message (`dealState`), so a prixod message
   // written before the fold keeps the keyboard it never had; lowercased,
   // because that is the only shape the parser takes.
+  // 0153: a row that carries the bitimsiz state gets «🧮 Hisoblatish» on its OWN
+  // row after 📎 — a URL to the send page (never a callback, #939), only where a
+  // calculation is the answer (`arrivalWantsHisob`) and only to an https origin.
   if (isReceiptArrival(type, payload) && typeof payload.receiptId === 'string' && UUID.test(payload.receiptId)) {
-    return [[{ text: RECEIPT_FILES_BUTTON, callback_data: `pf:${payload.receiptId.toLowerCase()}` }]];
+    const id = payload.receiptId.toLowerCase();
+    const rows: BotButton[][] = [[{ text: RECEIPT_FILES_BUTTON, callback_data: `pf:${id}` }]];
+    const origin = httpsOrigin(process.env.APP_URL);
+    if (origin && arrivalWantsHisob(type, payload)) {
+      rows.push([{ text: RECEIPT_HISOB_BUTTON, url: `${origin}${receiptHisobPath(id)}` }]);
+    }
+    return rows;
   }
   return null;
 }
@@ -1146,8 +1161,9 @@ export function dayButtons(
   appUrl: string | null | undefined = process.env.APP_URL,
 ): BotButton[][] | null {
   // A URL button only to an https origin: Telegram refuses anything else, and
-  // a refused keyboard takes the whole message with it (staff-html's rule).
-  const base = /^https:\/\//.test((appUrl ?? '').trim()) ? appUrl!.trim().replace(/\/$/, '') : null;
+  // a refused keyboard takes the whole message with it (staff-html's rule, and
+  // its one test — `httpsOrigin`).
+  const base = httpsOrigin(appUrl);
   const rows: BotButton[][] = [];
   for (const task of tasks) {
     if (rows.length >= DAY_BUTTONS) break;

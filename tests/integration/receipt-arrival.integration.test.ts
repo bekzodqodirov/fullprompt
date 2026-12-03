@@ -262,7 +262,13 @@ describe('one message, where there were two', () => {
     const text = renderTelegramText(row.type, payload, 'uz');
     expect(text.split('\n')[0]).toMatch(/^📥 Prixod keldi — /);
     expect(text).toContain(`Mijoz: PX1${SUFFIX.slice(-5)} (Prixod mijoz ${SUFFIX}-1)`);
-    expect(text).toContain('⚠️ Narxlangan bitimi yo‘q — narxlatib qo‘ying');
+    // DELIBERATE EDIT (0153, docs/TAX-REFUND-BITIMSIZ.md §J8): the row now carries the
+    // bitimsiz state the confirm's transaction read, and its deal line is that state's
+    // ONE sentence — «narxlatib qo‘ying» became «biriktiring yoki hisoblatishga yuboring».
+    // The keyboard is still the one button: «🧮 Hisoblatish» is drawn only to an https
+    // APP_URL, and the suite runs on http (its own file pins the https half).
+    expect(payload.calcState).toBe('no_deal');
+    expect(text).toContain('❌ Bitim yo‘q — biriktiring yoki 🧮 hisoblatishga yuboring');
     expect(text).toContain('10 kor., 100 kg, 1 m³');
     expect(buttonsFor(row.type, payload)).toEqual([[{ text: '📎 Fayl qo‘shish', callback_data: `pf:${receiptId}` }]]);
 
@@ -505,7 +511,11 @@ describe('what the fold must not touch', () => {
     const payload = back[0]!.payload as Record<string, unknown>;
     expect(payload.dealState).toBe('priced');
     expect(payload.dealCode).toBe(own.code);
-    expect(renderTelegramText(back[0]!.type, payload, 'uz')).toContain(`🔗 Bitim: ${own.code}`);
+    // DELIBERATE EDIT (0153, §J8): the claim door writes the bitimsiz state too, and a
+    // deal priced by a hand-typed number (this fixture's) is `no_calc` — the deal is still
+    // NAMED (the point of this test), in that state's sentence instead of «🔗 Bitim: …».
+    expect(payload.calcState).toBe('no_calc');
+    expect(renderTelegramText(back[0]!.type, payload, 'uz')).toContain(`⚠️ ${own.code} bitimida narx qo‘lda yozilgan`);
   });
 
   it('…and the claim is no «first cargo»: the staff group is not told a seller brought in cargo that came weeks ago', async () => {

@@ -123,6 +123,8 @@ const GATES: Record<string, (a: Actor) => boolean> = {
   '/suhbatlar': (a) => canReadTg(a),
   '/my-clients': (a) => has(a, 'crm.leads', 'clients.manage'),
   '/my-clients/olib-ketilmagan': (a) => mayOpenMyClients(a),
+  // my-clients/bitimsiz/page.tsx asks the same door (0153, §J8).
+  '/my-clients/bitimsiz': (a) => mayOpenMyClients(a),
   '/crm/dormant': crm,
   '/crm/kelganlar': (a) => crm(a) && has(a, 'crm.manage'),
   '/crm/people': (a) => crm(a) && has(a, 'crm.manage'),

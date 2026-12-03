@@ -47,7 +47,11 @@ import { calcControlScopeFor } from '@/modules/wms/calc/control-scope';
 import { MoveReceipt } from './move-receipt';
 import { ReturnToSender } from './return-to-sender';
 import { canWriteDeal, openDealsForClient, withCargo } from '@/modules/wms/deals/service';
-import { mayEditDealTerms, mayRefileReceipt } from '@/modules/wms/deals/door';
+import { mayEditDealTerms, mayHisoblatish, mayRefileReceipt } from '@/modules/wms/deals/door';
+import { calcStateOptions } from '@/modules/wms/receipts/calc-state';
+import { bitimsizCargo, wantsHisob, worthAttachingClients } from '@/modules/wms/receipts/bitimsiz';
+import { receiptHisobPath } from '@/modules/platform/notifications/receipt-arrival';
+import { mayOpenLead } from '@/modules/wms/crm/lead-door';
 import { BackLink } from '@/components/back-link';
 import { CustomFieldsPanel } from '@/components/custom-fields-panel';
 import { PrintLabels } from '@/components/print-labels';
@@ -485,6 +489,61 @@ export default async function ReceiptDetailPage({
   // `refile-door-wire.test.ts` pins it).
   const dealChoices = dealRows.map((d) => ({ id: d.id, code: d.code, title: d.title, cargo: d.cargo }));
 
+  // «Bitimsiz / hisobsiz yuk» (0153, docs/TAX-REFUND-BITIMSIZ.md §J8): the cell names the
+  // prixod's state and offers «🧮 Hisoblatishga yuborish». The LIST's own read, narrowed to
+  // this client (`bitimsizCargo` — the sentence's prixods only: confirmed, not voided, a
+  // live carton), so the card and the list cannot disagree (#513). The probes on the pool
+  // first (§J1): the state names no new table, the 🧮 needs 0153. A server a release behind
+  // keeps the rest of the card.
+  let dealCalcLine: Parameters<typeof DealLink>[0]['calcLine'] = null;
+  let dealHisob: Parameters<typeof DealLink>[0]['hisob'] = null;
+  if (canLinkDeal && receipt.clientId) {
+    try {
+      const calcOpts = await calcStateOptions();
+      const row = (
+        await bitimsizCargo(db, {
+          asOf: new Date(),
+          ownerId: undefined,
+          warehouseIds: undefined,
+          clientIds: [receipt.clientId],
+          opts: calcOpts,
+        })
+      ).find((one) => one.receiptId === id);
+      if (row) {
+        const ew = row.elsewhere;
+        const leadReader = { id: actor.id, permissions: actor.permissions };
+        dealCalcLine = {
+          state: row.state,
+          typed: row.typed,
+          elsewhere: ew
+            ? {
+                kind: ew.kind,
+                label: ew.label,
+                done: ew.state === 'done',
+                href:
+                  ew.kind === 'deal'
+                    ? `/bitimlar/${ew.id}`
+                    : mayOpenLead(leadReader, { ownerId: ew.leadOwnerId })
+                      ? `/crm/leads/${ew.id}`
+                      : null,
+              }
+            : null,
+        };
+        // The send page's own door over the same four facts (§J9): the VED and the
+        // warehouse see the state and are offered no 🧮.
+        if (calcOpts.sentFrom && wantsHisob(row) && mayHisoblatish(actor, refileFacts)) {
+          const worth = row.state === 'no_deal' ? (await worthAttachingClients(db, [receipt.clientId])).size > 0 : false;
+          dealHisob = {
+            href: receiptHisobPath(id),
+            hint: row.state === 'no_calc' ? 'own' : worth ? 'pick' : 'new',
+          };
+        }
+      }
+    } catch (err) {
+      if (!isServerBehind(err)) throw err;
+    }
+  }
+
   // The office receipt (0112, Q9 b): who physically received it, who typed
   // it, and the real day — printed when any of them differs from «the person
   // who pressed, on the day they pressed», which is what every older row means.
@@ -791,6 +850,8 @@ export default async function ReceiptDetailPage({
                   // A seller drawn the cell only for the deals HE owns (a loose
                   // prixod that is not his) may file it there and nothing more.
                   detachable={mayRefile}
+                  calcLine={dealCalcLine}
+                  hisob={dealHisob}
                   newDealHref={
                     // Only for a CONFIRMED prixod — the form refuses any other
                     // (`bornWithVerdict`), and a link to a refusal is a dead end;

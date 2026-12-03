@@ -30,7 +30,8 @@ import {
 } from '../arrivals/service';
 import { priceControlOnReceipt } from '../deals/service';
 import { arrivalTotals } from '../../platform/notifications/receipt-arrival';
-import { receiptDealInTx } from './deal-state';
+import { receiptCalcPayload, receiptDealInTx } from './deal-state';
+import { calcStateOptions } from './calc-state';
 import { stampCalcLink } from '../calc/link';
 import { computeLotTotals } from './math';
 import { costOrphanedByVoid, lockCostsTouchingLots } from '../costing/void-guard';
@@ -285,6 +286,11 @@ export async function confirmReceipt(
   const ftlDoor = opts.ftlDoor ?? null;
   const ftlOn = input.clientId && input.dealId && ftlDoor ? await ftlReady() : false;
 
+  // «Bitimsiz / hisobsiz yuk» (0153, §J8): both probes on the POOL, before the
+  // transaction (#714) — the state is read on the transaction's own handle
+  // below, and one migration behind the seller's message is today's.
+  const calcProbe = input.clientId ? await calcStateOptions() : null;
+
   let pickupId: string | null = null;
   const result = await db.transaction(async (tx) => {
     // The deal row FOR SHARE first — linkReceipt's order (deal → kpi → receipt
@@ -520,7 +526,11 @@ export async function confirmReceipt(
     // its four states. Read on the TRANSACTION's own handle — the pool is
     // off-limits here (#714).
     const deal = input.clientId
-      ? await receiptDealInTx(tx, { clientId: input.clientId, dealId: input.dealId ?? null })
+      ? await receiptDealInTx(tx, {
+          clientId: input.clientId,
+          dealId: input.dealId ?? null,
+          calc: calcProbe?.sentFrom ? { receiptId: receipt!.id, leadAbout: calcProbe.leadAbout } : null,
+        })
       : null;
     const dealLinked = deal !== null && deal.dealId !== null;
     const openDealCodes = deal?.openDealCodes ?? [];
@@ -541,6 +551,8 @@ export async function confirmReceipt(
         // «Prixod keldi» (receipt-arrival.ts): the state makes this the ONE
         // message its seller gets, and the totals are the lines' own sums.
         ...(deal ? { dealState: deal.state, dealCode: deal.dealCode } : {}),
+        // …and the bitimsiz state (0153): its own deal line and the 🧮 button.
+        ...(deal ? receiptCalcPayload(deal) : {}),
         boxCount: totals.boxCount,
         weightKg: totals.weightKg,
         volumeM3: totals.volumeM3,

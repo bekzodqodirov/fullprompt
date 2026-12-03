@@ -81,6 +81,49 @@ export function arrivalOpensDealPicker(type: string, payload: Record<string, unk
 /** The anchor of the prixod card's deal block. */
 export const RECEIPT_DEAL_ANCHOR = 'bitim';
 
+/**
+ * «Bitimsiz / hisobsiz yuk» (0153, docs/TAX-REFUND-BITIMSIZ.md §J8): the state the
+ * confirm's transaction read (`receiptDealInTx`, wms/receipts/deal-state.ts) rides
+ * on the row as `payload.calcState`. Spelled out here because platform never
+ * imports wms; a unit test pins this list to the sentence's own `CALC_STATES`.
+ * A row WITHOUT the field — every row written before 0153, and every row a
+ * server one migration behind writes — keeps today's words and keyboard (#688).
+ */
+export const ARRIVAL_CALC_STATES = ['no_deal', 'in_calc', 'ok', 'no_calc'] as const;
+export type ArrivalCalcState = (typeof ARRIVAL_CALC_STATES)[number];
+
+export function arrivalCalcStateOf(payload: Record<string, unknown>): ArrivalCalcState | null {
+  const value = payload.calcState;
+  return typeof value === 'string' && (ARRIVAL_CALC_STATES as readonly string[]).includes(value)
+    ? (value as ArrivalCalcState)
+    : null;
+}
+
+/**
+ * The «🧮 Hisoblatish» button's words — the bot's own word (the staff bot's
+ * «🧮 Hisoblatish» door), a constant like «📎 Fayl qo‘shish»: Telegram buttons
+ * are the bot's vocabulary, not the reader's (§J0.3).
+ */
+export const RECEIPT_HISOB_BUTTON = '🧮 Hisoblatish';
+
+/** Where the button goes — the send page (§J9), never a callback (#939). */
+export function receiptHisobPath(receiptId: string): string {
+  return `/receipts/${receiptId}/hisob`;
+}
+
+/**
+ * Does this «Prixod keldi» offer «🧮 Hisoblatish»? Only a new-shape row that
+ * carries the state, and only where a calculation is the answer: a deal-less
+ * prixod whose client has no calculation on another card (one that has is told
+ * «shu bitimga biriktiring» — a second VED job for one cargo is the duplicate
+ * his rota pays for, §J7), or an own deal priced by nothing a calculation wrote.
+ */
+export function arrivalWantsHisob(type: string, payload: Record<string, unknown>): boolean {
+  if (!isReceiptArrival(type, payload)) return false;
+  const state = arrivalCalcStateOf(payload);
+  return (state === 'no_deal' && typeof payload.calcElsewhere !== 'string') || state === 'no_calc';
+}
+
 interface ArrivalLot {
   letter?: unknown;
   productNameZh?: unknown;
@@ -113,7 +156,37 @@ export function arrivalTotals(lots: readonly ArrivalLot[]): { boxCount: number; 
 /** Lot lines drawn before «… yana N ta» — a prixod of forty goods must not be refused whole by Telegram. */
 export const ARRIVAL_LOTS_SHOWN = 12;
 
+/**
+ * The deal line of a row that carries the 0153 state — ONE sentence per state, in
+ * the reader's language. The words name the deal and never a figure (law 4).
+ */
+function calcDealLine(state: ArrivalCalcState, payload: Record<string, unknown>, L: NotificationLabels): string | null {
+  const code = typeof payload.dealCode === 'string' ? payload.dealCode : '';
+  switch (state) {
+    case 'no_deal': {
+      const where = typeof payload.calcDealCode === 'string' ? payload.calcDealCode : '';
+      if (payload.calcElsewhere === 'deal' || payload.calcElsewhere === 'lead') {
+        const mark = payload.calcElsewhereDone === true ? '✔' : '⏳';
+        const words = payload.calcElsewhere === 'deal' ? L.arrivalCalcElsewhereDeal : L.arrivalCalcElsewhereLead;
+        return `${mark} ${words.replace('{code}', where)}`;
+      }
+      const open = Array.isArray(payload.openDealCodes) ? (payload.openDealCodes as unknown[]).map(String).join(', ') : '';
+      return `❌ ${L.arrivalCalcNoDeal}` + (open ? `\n${L.openDealsWord}: ${open}` : '');
+    }
+    case 'in_calc':
+      return `⏳ ${L.arrivalCalcInCalc.replace('{code}', code)}`;
+    case 'ok':
+      return code ? `🔗 ${L.arrivalDeal.replace('{code}', code)}` : null;
+    case 'no_calc':
+      // `dealState` already says which: a number on the card (priced) is one
+      // somebody TYPED — a calculation's number would have made the state `ok`.
+      return `⚠️ ${(payload.dealState === 'priced' ? L.arrivalCalcTyped : L.arrivalCalcNoPrice).replace('{code}', code)}`;
+  }
+}
+
 function dealLine(payload: Record<string, unknown>, L: NotificationLabels): string | null {
+  const calc = arrivalCalcStateOf(payload);
+  if (calc) return calcDealLine(calc, payload, L);
   const code = typeof payload.dealCode === 'string' ? payload.dealCode : '';
   switch (payload.dealState as ReceiptDealState) {
     case 'none':
