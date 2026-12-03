@@ -10872,3 +10872,16 @@ independent checker after every fix pass, and merged without conflict (fd83fc70)
 T stopped when the check came back with no COMMON finding, U when the redaction simulation came back clean. Red proofs
 by paired string edit throughout, every file restored by hash; the corpus and the 303 before and after every pass
 (dangerous let through 0, `walls.ts` unchanged).
+
+## The merge of PR #156 into main's stage 1a (2026-12-03; NO migration of its own beyond 0152, ledger 153; numbered #1854)
+
+1854. **A test clock that was green only at night.** Merging main into the address-card round, the CI-order run on a
+fresh database came back with six red tests, all in main's `agent-calc-destination.integration.test.ts`, and the
+same six were red on main itself (a worktree of `origin/main` on its own fresh database). The cause is the file's
+`machineClock`: the runs draft on `T0 = now − 40 min` (clamped to Tashkent office hours) and the steps reach
+`at(150)` and beyond, while `stampAgentPump` stamps the DATABASE's `now()` — so every run from `at(60)` on sat more
+than `pumpFreshMs` (two minutes) past the pump stamp and was refused `listener_behind`. Outside office hours the clamp
+moves `T0` to 13:00 Tashkent hours back, every step lands before the stamp, and the file passes — which is when it was
+first run. `T0` is now four hours back (the file's last step is ~3 h 5 min after it), the same regime the night runs
+proved; 21/21 green at 13:50 Tashkent. Test-only. The seven other agent files with a `machineClock` lag 20 minutes and
+step at most `at(8)`, so they are inside the two-minute window by construction and were left alone.

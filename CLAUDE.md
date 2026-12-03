@@ -3945,6 +3945,10 @@ all fixed); 15 + 16 + 31 + 7 + 19 + 6 + 6 + 4 red proofs. TRAPS: a builder's dat
 migration level (six correct tests read «column for_new_client does not exist»); a fence I did not run (the 0124
 backfill's title literal) went red only in the full run.
 **19,658 unit/integration (959 files) + 535 e2e** (1 skipped) green on a fresh database in CI's order at 3f899dab.
+Merged with main's stage 1a on 2026-12-03 (#1854): main's `agent-calc-destination` file was red by DAY (its runs drafted
+on a clock 40 min back while the pump is stamped by the database's `now()` — `listener_behind` past two minutes) and
+green by night; its clock is four hours back now. A test that injects a clock and also reads a `now()` stamp must keep
+every injected instant BEFORE the stamp.
 
 **Design round — To'liq AI sotuvchi, answered and handed over (2026-11-19 → 11-20; NO code, NO migration, NO
 DECISIONS entry; `docs/AI-SOTUVCHI-TOLIQ.md`, `docs/AI-SOTUVCHI-TOLIQ-QURISH.md`, `docs/ai-toliq/`).** His «hozir AI
