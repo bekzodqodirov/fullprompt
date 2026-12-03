@@ -151,10 +151,68 @@ export function mayRefileReceipt(
     return true;
   }
   if (!permissions.has('crm.leads')) return false;
-  const his =
+  if (isHisPrixod(actorId, facts)) return true;
+  return facts.standingDealId === null && target != null && target.ownerId === actorId;
+}
+
+/**
+ * «This prixod is HIS» — the seller's half of `mayRefileReceipt`, the one
+ * spelling: he is the client's sales manager, or the seller the prixod was
+ * stamped with, or the owner of the client's OWN deal it stands on. Exported
+ * so the tax-refund door (his 2b: «sotuvchi o‘z prixodiga») asks the SAME
+ * «his» without the office clause that lets every `crm.leads.view_all` holder
+ * in (docs/TAX-REFUND-BITIMSIZ.md §J3, DOOR-5) — two copies of three clauses
+ * drift (#1805 already showed it once).
+ */
+export function isHisPrixod(actorId: string, facts: RefileFacts): boolean {
+  return (
     facts.clientManagerId === actorId ||
     facts.stampedSellerId === actorId ||
-    (facts.standingDealId !== null && facts.standingDealOwnerId === actorId);
-  if (his) return true;
-  return facts.standingDealId === null && target != null && target.ownerId === actorId;
+    (facts.standingDealId !== null && facts.standingDealOwnerId === actorId)
+  );
+}
+
+/**
+ * Who may press «🧮 Hisoblatishga yuborish» on a prixod (0153, §J9): the two
+ * existing rules COMPOSED, no new office set (#513). The press may open a deal
+ * — a deal's birth and terms are the seller's (17a), so `mayEditDealTerms` —
+ * and it files the prixod onto that deal, so `mayRefileReceipt` with the
+ * target the press will use (`undefined` for a new deal, the chosen deal for
+ * an existing one). The VED passes the second and not the first: he RECEIVES
+ * this job, and ticks tax refund instead. A warehouse-scoped person never.
+ */
+export function mayHisoblatish(
+  actor: { id: string; permissions: { has(code: string): boolean }; warehouseScoped: boolean },
+  facts: RefileFacts,
+  target?: { ownerId: string | null } | null,
+): boolean {
+  return (
+    !actor.warehouseScoped &&
+    mayEditDealTerms(actor.permissions) &&
+    mayRefileReceipt(actor.permissions, actor.id, facts, target)
+  );
+}
+
+/**
+ * Whose a deal born from «🧮 Hisoblatishga yuborish» is (§J9, DOOR-2/DOOR-5).
+ * The press is the SELLER's work on HIS cargo: when he presses (he passed as
+ * the prixod's own seller) the deal is his. When the OFFICE presses on a
+ * seller's prixod — the logist clearing the morning list — the deal is the
+ * client's seller's, so the board, «Hisob tayyor» and the hand-back reach the
+ * man whose client it is; only a client nobody can hear (no seller, or one
+ * who cannot sign in) gives it to the presser. Deliberately NOT
+ * `calcDealOwnerFor` (the bot's rule — the presser whenever he holds terms) and
+ * not UCH-BAND Q3 b (a colleague's request becomes a lead): no inquiry reached
+ * the office here, and a lead cannot carry a prixod.
+ *
+ * `clientSeller` = the client's sales manager when he can sign in, else null.
+ */
+export function hisobDealOwner(input: {
+  presserId: string;
+  /** The presser passed the door as the prixod's own seller (`isHisPrixod`). */
+  viaOwn: boolean;
+  clientSeller: string | null;
+}): string {
+  if (input.viaOwn) return input.presserId;
+  return input.clientSeller ?? input.presserId;
 }

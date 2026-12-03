@@ -936,6 +936,8 @@
       "number": "Number",
       "destBeforeDeparture": "Receiving warehouse (before departure)",
       "fileAdded": "File added",
+      "taxRefund": "Tax refund",
+      "calcSent": "Sent for calculation",
       "fileName": "File removed",
       "via": "Via",
       "holder": "AI account"
@@ -971,7 +973,7 @@
     "callRecApp": "Download the app (Android)",
     "telegramReconnect": "Reconnect",
     "telegramReconnectHint": "Changed phone or Telegram account? Open the bot from the new one — notifications go there. The old chat keeps working until the new one takes over.",
-    "notifMuteCalls": "Morning call list and uncollected cargo",
+    "notifMuteCalls": "Morning call list, uncollected cargo and cargo without a deal",
     "rasxodHint": "Spent money for work? Tell finance, and attach a photo of the receipt.",
     "staffAccountTitle": "My account with the company",
     "staffOwes": "The company owes you: {amount}",
@@ -1012,7 +1014,8 @@
       "salaryNotDue": "not due this month yet",
       "ftlLine": "FTL: {m3} m³ · {n} receipts — not in the KPI"
     },
-    "notifMuteNewClient": "Address message for a new client"
+    "notifMuteNewClient": "Address message for a new client",
+    "notifMuteTaxRefund": "🧾 Tax refund (before leaving China)"
   },
   "receive": {
     "title": "Receiving",

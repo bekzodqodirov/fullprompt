@@ -936,6 +936,8 @@
       "number": "编号",
       "destBeforeDeparture": "收货仓库（出发前）",
       "fileAdded": "已添加文件",
+      "taxRefund": "退税",
+      "calcSent": "已提交核算",
       "fileName": "文件已删除",
       "via": "途径",
       "holder": "AI 账号"
@@ -971,7 +973,7 @@
     "callRecApp": "下载应用（安卓）",
     "telegramReconnect": "重新连接",
     "telegramReconnectHint": "更换了手机或 Telegram 账号？用新账号打开机器人，通知将发送到那里。在新账号连接之前，旧会话仍然有效。",
-    "notifMuteCalls": "早间来电清单与未提货物",
+    "notifMuteCalls": "早间来电清单、未提货物与无交易货物",
     "rasxodHint": "为工作花了钱——告知财务，并附上小票照片。",
     "staffAccountTitle": "我与公司的往来",
     "staffOwes": "公司欠您：{amount}",
@@ -1012,7 +1014,8 @@
       "salaryNotDue": "本月尚未到付款期",
       "ftlLine": "FTL：{m3} 立方 · {n} 张收货单 — 不计入 KPI"
     },
-    "notifMuteNewClient": "新客户地址消息"
+    "notifMuteNewClient": "新客户地址消息",
+    "notifMuteTaxRefund": "🧾 退税（离开中国前）"
   },
   "receive": {
     "title": "收货",

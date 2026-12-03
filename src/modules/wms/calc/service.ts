@@ -127,6 +127,19 @@ export function calcDueMinutes(itemCount: number, hasMaterials = false): number 
 export const openRequests = isNull(calcRequests.completedAt);
 
 /**
+ * `openRequests` on an ALIAS, for a raw correlated subquery (0153's bitimsiz
+ * sentence). The drizzle export renders `"calc_requests"."completed_at"`,
+ * which postgres refuses once the table is aliased — so a raw reader needs its
+ * own spelling, and this is it: the column NAME comes from the schema, never
+ * typed by hand, and a unit test renders both and asserts they differ only by
+ * the qualifier, so «open» keeps one home (§J7, SENT-4).
+ */
+export function openRequestSql(alias: string): SQL {
+  if (!/^[a-z_][a-z0-9_]*$/i.test(alias)) throw new Error(`openRequestSql: bad alias ${alias}`);
+  return sql.raw(`${alias}.${calcRequests.completedAt.name} is null`);
+}
+
+/**
  * Who may be HANDED a calculation by the machine — the queue's rota and the
  * correction's «back to whoever priced it» (review ved-correctness-1) ask
  * this ONE predicate: holds `ved.docs`, can still sign in, and is not an

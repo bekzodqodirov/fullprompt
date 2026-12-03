@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, ne, or, sql, type SQL } from 'drizzle-orm';
 import { leadWonUsdSql } from './won-money';
 import { ledgerAlias, signedUsdSql } from '../finance/ledger-sql';
 import { randomUUID } from 'node:crypto';
@@ -452,6 +452,41 @@ const sameMoney = (a: number | null, b: string | null) =>
  */
 export function writerWroteCard(writer: QuoteWriter | null, quotedAmount: string | null): writer is QuoteWriter {
   return writer !== null && quotedAmount !== null && sameMoney(writer.amount, quotedAmount);
+}
+
+/**
+ * `quoteWriterFor` + `writerWroteCard` as ONE SQL predicate over a DEAL (0153,
+ * docs/TAX-REFUND-BITIMSIZ.md §J7 (i)): the number on the card was written by a
+ * calculation — the LATER of the deal's newest seal (by `sealed_at`, standing
+ * or not: a superseded seal whose figure is still on the card was never typed
+ * by hand) and its newest RELEASED offer (by the moment it reached the card,
+ * `coalesce(approved_at, offered_at)`; an offer wins a tie, exactly as
+ * `quoteWriterFor`'s `>=`), compared with `quotedExpr` to the half-cent
+ * (`sameMoney`). No writer, or no number on the card → false.
+ *
+ * The bitimsiz sentence asks this to tell «narx hisob-kitobdan» from «qo‘lda
+ * yozilgan»; an integration test pins it against the JS pair on literal
+ * fixtures (bitimsiz-state.integration.test.ts). Raw table names with private
+ * aliases, so it embeds in any correlated subquery (#128).
+ */
+export function cardWrittenByCalcSql(dealIdExpr: SQL, quotedExpr: SQL): SQL {
+  return sql`coalesce((
+    SELECT abs(cww.amount - (${quotedExpr})) < 0.005
+      FROM (
+        (SELECT cwv.total_usd AS amount, cwv.sealed_at AS at, 0 AS pri
+           FROM calc_versions cwv JOIN calc_requests cwr ON cwr.id = cwv.request_id
+          WHERE cwr.entity_type = 'deal' AND cwr.entity_id = ${dealIdExpr}
+          ORDER BY cwv.sealed_at DESC LIMIT 1)
+        UNION ALL
+        (SELECT cwo.client_price_usd, coalesce(cwo.approved_at, cwo.offered_at), 1
+           FROM calc_offers cwo
+          WHERE cwo.entity_type = 'deal' AND cwo.entity_id = ${dealIdExpr}
+            AND (NOT cwo.below_floor OR cwo.approved_at IS NOT NULL)
+          ORDER BY coalesce(cwo.approved_at, cwo.offered_at) DESC LIMIT 1)
+      ) cww
+     ORDER BY cww.at DESC, cww.pri DESC
+     LIMIT 1
+  ), false)`;
 }
 
 function quoteValues(input: LeadInput) {

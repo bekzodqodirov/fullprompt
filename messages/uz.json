@@ -936,6 +936,8 @@
       "number": "Raqam",
       "destBeforeDeparture": "Qabul skladi (jo‘nashdan oldin)",
       "fileAdded": "Fayl qo'shildi",
+      "taxRefund": "Tax refund",
+      "calcSent": "Hisoblatishga yuborildi",
       "fileName": "Fayl o'chirildi",
       "via": "Kim orqali",
       "holder": "AI akkaunti"
@@ -971,7 +973,7 @@
     "callRecApp": "Ilovani yuklab olish (Android)",
     "telegramReconnect": "Qayta ulash",
     "telegramReconnectHint": "Telefon yoki Telegram akkaunt o‘zgardimi? Botni yangisidan oching — xabarnomalar o‘sha yerga keladi. Yangisi ulanmaguncha eski chat ishlab turaveradi.",
-    "notifMuteCalls": "Ertalabki qo‘ng‘iroqlar va olib ketilmagan yuk",
+    "notifMuteCalls": "Ertalabki qo‘ng‘iroqlar, olib ketilmagan va bitimsiz yuk",
     "rasxodHint": "Ish uchun pul sarfladingizmi — moliyaga xabar bering, chekni rasmga olib qo‘shing.",
     "staffAccountTitle": "Kompaniya bilan hisob-kitobim",
     "staffOwes": "Kompaniya sizga qarz: {amount}",
@@ -1012,7 +1014,8 @@
       "salaryNotDue": "bu oy hali to‘lanmaydi",
       "ftlLine": "FTL: {m3} kub · {n} prixod — KPI’ga kirmaydi"
     },
-    "notifMuteNewClient": "Yangi mijozga manzil xabari"
+    "notifMuteNewClient": "Yangi mijozga manzil xabari",
+    "notifMuteTaxRefund": "🧾 Tax refund (Xitoydan chiqishdan oldin)"
   },
   "receive": {
     "title": "Qabul",

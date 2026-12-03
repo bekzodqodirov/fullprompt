@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, or, sql } from 'drizzle-orm';
+import { and, eq, sql, type SQL } from 'drizzle-orm';
 import type { Tx } from '../../platform/db/client';
 import { deals, dealStages } from '../../platform/db/schema';
 import type { ReceiptDealState } from '../../platform/notifications/receipt-arrival';
@@ -69,19 +69,45 @@ export async function receiptDealInTx(
         // «narx qo'ying», and the seller who attached it would then have
         // silenced the alarm for good. A deal carries weight once somebody
         // has put a price or a goods list on it.
-        or(
-          isNotNull(deals.quotedAmount),
-          // `${deals}.id`, not `${deals.id}` — inside a correlated subquery
-          // drizzle would render the bare column against deal_lines and the
-          // EXISTS would be true for every deal that has any line at all
-          // (#128).
-          sql`EXISTS (SELECT 1 FROM deal_lines WHERE deal_lines.deal_id = ${deals}.id)`,
-        ),
+        // The table's own name as the alias — inside a correlated subquery
+        // drizzle would render a bare `${deals.id}` against deal_lines and the
+        // EXISTS would be true for every deal that has any line at all (#128).
+        worthAttachingSql('deals'),
       ),
     )
     .limit(4);
   const openDealCodes = open.map((row) => row.code);
   return { state: openDealCodes.length > 0 ? 'attachable' : 'none', dealId: null, dealCode: null, openDealCodes };
+}
+
+/**
+ * An open deal is «something a person could ATTACH cargo to» — it carries a
+ * price or a goods list (the round-111 shell and round 107's won-lead deal do
+ * not). The ONE spelling (0153): the confirm's `attachable` answer above, the
+ * bitimsiz list's «🔗 Bitim biriktirish» and the send page's shell ranking all
+ * ask it — never «has an open deal», which every client minted since round
+ * 111 has (§J8).
+ */
+export function worthAttachingSql(dealAlias: string): SQL {
+  if (!/^[a-z_][a-z0-9_]*$/i.test(dealAlias)) throw new Error(`worthAttachingSql: bad alias ${dealAlias}`);
+  return sql.raw(
+    `(${dealAlias}.quoted_amount IS NOT NULL OR EXISTS (SELECT 1 FROM deal_lines WHERE deal_lines.deal_id = ${dealAlias}.id))`,
+  );
+}
+
+/**
+ * `ownDealOf`'s SQL twin (0153, docs/TAX-REFUND-BITIMSIZ.md §J7): the deal row
+ * `d` IS the prixod `r`'s own deal — the deal on its row AND a deal of the
+ * prixod's own client. A deal a client correction left on the row is another
+ * client's job and is no deal of this prixod's (`ownDealOf`'s sentence). ONE
+ * spelling for the raw readers that take aliases; an integration test pins it
+ * against `ownDealOf` (bitimsiz-state.integration.test.ts).
+ */
+export function ownDealSql(receiptAlias: string, dealAlias: string): SQL {
+  for (const alias of [receiptAlias, dealAlias]) {
+    if (!/^[a-z_][a-z0-9_]*$/i.test(alias)) throw new Error(`ownDealSql: bad alias ${alias}`);
+  }
+  return sql.raw(`(${dealAlias}.id = ${receiptAlias}.deal_id AND ${dealAlias}.client_id = ${receiptAlias}.client_id)`);
 }
 
 /**

@@ -319,6 +319,19 @@ export default async function ProfilePage() {
               />
               🆕 {t('notifMuteNewClient')}
             </label>
+            {/* 0153: «🧾 Tax refund» — its own group, born whole, drawn for
+                everybody like the address card (the logist, the VED and the
+                client's seller each get it; §J6). */}
+            <label className="flex min-h-10 items-center gap-3">
+              <input
+                type="checkbox"
+                name="mute_taxRefund"
+                defaultChecked={mutes.groups.taxRefund}
+                className="h-5 w-5"
+                data-testid="profile-mute-tax-refund"
+              />
+              {t('notifMuteTaxRefund')}
+            </label>
             <label className="flex min-h-10 items-center gap-3">
               <input type="checkbox" name="mute_system" defaultChecked={mutes.groups.system} className="h-5 w-5" />
               🛠 {tk('muteSystem')}

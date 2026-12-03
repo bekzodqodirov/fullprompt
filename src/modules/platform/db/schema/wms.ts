@@ -4446,3 +4446,82 @@ export const kpiPayouts = pgTable(
     index('kpi_payouts_seller_idx').on(t.sellerId),
   ],
 );
+
+/**
+ * «Tax refund» (0153, the owner's 1b — the whole PRIXOD): a row = this prixod's
+ * export goes back for its tax; no row = it does not. A SIDE table (#1381) —
+ * named only by its own readers, every one behind `taxRefundReady()`
+ * (wms/receipts/taxrefund-ready.ts). One writer: wms/receipts/tax-refund.ts.
+ */
+export const receiptTaxRefund = pgTable('receipt_tax_refund', {
+  receiptId: uuid('receipt_id')
+    .primaryKey()
+    .references(() => receipts.id, { onDelete: 'cascade' }),
+  setBy: uuid('set_by').references(() => users.id, { onDelete: 'set null' }),
+  setAt: timestamp('set_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * What a China-leaving truck has already ANNOUNCED about a tax-refund prixod on
+ * it (0153, docs/TAX-REFUND-BITIMSIZ.md §J6): 'loading' = the sweep's heads-up,
+ * 'departed' = the one message at «Jo‘natish». Claimed before the message
+ * leaves (#599); nothing prunes it — deleting a row re-arms it.
+ */
+export const taxRefundAlerts = pgTable(
+  'tax_refund_alerts',
+  {
+    batchId: uuid('batch_id')
+      .notNull()
+      .references(() => batches.id, { onDelete: 'cascade' }),
+    receiptId: uuid('receipt_id')
+      .notNull()
+      .references(() => receipts.id, { onDelete: 'cascade' }),
+    stage: text('stage').notNull(),
+    sentAt: timestamp('sent_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ name: 'tax_refund_alerts_pk', columns: [t.batchId, t.receiptId, t.stage] }),
+    check('tax_refund_alerts_stage_check', sql`${t.stage} IN ('loading', 'departed')`),
+  ],
+);
+
+/**
+ * The prixod a calculation request was SENT FROM («🧮 Hisoblatishga yuborish»,
+ * 0153 §J9) — written inside `openCalcRequest`'s own transaction. Read by the
+ * seal's link back (`stampSentFromTx`, §J10), the bitimsiz sentence's `ok`
+ * (iii) and the VED's job head.
+ */
+export const calcRequestReceipts = pgTable(
+  'calc_request_receipts',
+  {
+    requestId: uuid('request_id')
+      .notNull()
+      .references(() => calcRequests.id, { onDelete: 'cascade' }),
+    receiptId: uuid('receipt_id')
+      .notNull()
+      .references(() => receipts.id, { onDelete: 'cascade' }),
+    sentBy: uuid('sent_by').references(() => users.id, { onDelete: 'set null' }),
+    sentAt: timestamp('sent_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ name: 'calc_request_receipts_pk', columns: [t.requestId, t.receiptId] }),
+    index('calc_request_receipts_receipt_idx').on(t.receiptId),
+  ],
+);
+
+/** The morning «Bitimsiz / hisobsiz yuk» message (0153, his 12a): one per seller per Tashkent day. */
+export const cargoCalcAlerts = pgTable(
+  'cargo_calc_alerts',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    day: date('day').notNull(),
+    sentAt: timestamp('sent_at', { withTimezone: true }).notNull(),
+    count: integer('count').notNull(),
+  },
+  (t) => [
+    primaryKey({ name: 'cargo_calc_alerts_pk', columns: [t.userId, t.day] }),
+    check('cargo_calc_alerts_count_check', sql`${t.count} >= 0`),
+  ],
+);
