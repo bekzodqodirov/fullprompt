@@ -3886,7 +3886,8 @@
       "recalc_returned": "The correction was handed back (closed with no price) — send a new request from the card",
       "changed_under": "Not done — someone else changed this row just now. Look at the change and press again.",
       "basis_shown_changed": "The price was typed for a unit this code does not take — pick the unit",
-      "refresh_timeout": "Not saved — the screen did not refresh. Open the row and save again."
+      "refresh_timeout": "Not saved — the screen did not refresh. Open the row and save again.",
+      "already_in_calc": "This cargo is already being calculated — wait for the answer."
     },
     "openCard": "Card",
     "freight": "Freight",

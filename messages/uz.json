@@ -3886,7 +3886,8 @@
       "recalc_returned": "Tuzatish qaytarilgan (narxsiz yopilgan) — kartadan yangi hisoblatish yuboring",
       "changed_under": "Bajarilmadi — shu paytda bu qatorni boshqa kishi o‘zgartirdi. O‘zgarishni ko‘rib, qayta bosing.",
       "basis_shown_changed": "Narx boshqa birlik uchun yozilgan: kod bu birlikni qabul qilmaydi — birlikni tanlang",
-      "refresh_timeout": "Saqlanmadi — ekran yangilanmadi. Qatorni ochib, qayta saqlang."
+      "refresh_timeout": "Saqlanmadi — ekran yangilanmadi. Qatorni ochib, qayta saqlang.",
+      "already_in_calc": "Bu yuk VEDda hisoblanmoqda — javobni kuting."
     },
     "openCard": "Karta",
     "freight": "Yo‘lkira",
