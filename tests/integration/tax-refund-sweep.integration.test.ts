@@ -485,6 +485,16 @@ describe('«Jo‘natish» (§J6, his 4a)', () => {
     expect(sweep.trucks).toBe(1);
     expect(sweep.claimed).toEqual([]);
     expect(await told('T5', 'loading')).toEqual([]);
+
+    // A prixod marked AFTER the departure (rH rode T5 unmarked): the next sweep announces
+    // IT — and never again the pair the departure told (the claim's own «departed first»
+    // clause, the one guard a truck with something new left to claim meets).
+    await tick('rH');
+    const late = await sweepTaxRefundTrucks({ now: NOW, batchIds: [truck.T5!] });
+    expect(late.claimed).toEqual([{ batchId: truck.T5!, receiptId: receipt.rH! }]);
+    const loading = await told('T5', 'loading');
+    expect(loading.filter((row) => row.userId === person.logist)).toHaveLength(1);
+    expect(loading[0]!.text).not.toContain(code.B);
   });
 
   it('counts the PRIXODS, not the client codes: two tax-refund prixods of one client are «2 ta», the code named once', async () => {
