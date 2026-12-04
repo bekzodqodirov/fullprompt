@@ -191,7 +191,7 @@ describe('the reminder’s words (§J6)', () => {
         total: 2,
         link,
       }),
-      taxRefundDepartedText({ truckCode: 'KA-045', codes: ['GS777', 'GS801'], link }),
+      taxRefundDepartedText({ truckCode: 'KA-045', count: 2, codes: ['GS777', 'GS801'], link }),
       taxRefundAfterPapersText({ code: 'GS777', number: 'R-1', on: true, truckCode: 'KA-045', sentToAgentAt: '2026-11-30', link }),
     ];
     for (const text of texts) expect(takeOwnLink(text, 'https://gsrwms.uz').url).toBe(link);
@@ -205,6 +205,11 @@ describe('the reminder’s words (§J6)', () => {
     expect(
       taxRefundAfterPapersText({ code: 'GS777', number: null, on: false, truckCode: 'KA-045', sentToAgentAt: '2026-11-30', link }),
     ).toContain('🧾 GS777 tax refund belgisi olib tashlandi');
+  });
+
+  it('«jo‘nadi» counts the PRIXODS it is given and lists the codes once each', () => {
+    const text = taxRefundDepartedText({ truckCode: 'KA-045', count: 3, codes: ['GS777', 'GS801'], link: 'https://x/y' });
+    expect(text.split('\n')[0]).toBe('🧾 KA-045 jo‘nadi — ichida 3 ta tax refund prixod: GS777, GS801');
   });
 
   it('a long list is named up to twenty lines and the rest counted', () => {
@@ -248,11 +253,19 @@ describe('the reminder’s wiring (§J6)', () => {
     }
   });
 
-  it('the claim is written before any message leaves (#599)', () => {
+  it('the recipients are read, then the claim is written, before any message leaves (#599)', () => {
     const body = sweep.slice(sweep.indexOf('export async function sweepTaxRefundTrucks'));
-    expect(body.indexOf("claimTaxRefundAlerts(onTruck, 'loading'")).toBeLessThan(body.indexOf('notifyStaffTelegram('));
     const dep = sweep.slice(sweep.indexOf('export async function notifyTaxRefundDeparted'));
-    expect(dep.indexOf("claimTaxRefundAlerts(onTruck, 'departed'")).toBeLessThan(dep.indexOf('notifyStaffTelegram('));
+    for (const [src, stage] of [
+      [body, 'loading'],
+      [dep, 'departed'],
+    ] as const) {
+      const office = src.indexOf('await taxRefundOfficeFor(');
+      const claim = src.indexOf(`claimTaxRefundAlerts(onTruck, '${stage}'`);
+      expect(office, stage).toBeGreaterThan(0);
+      expect(claim, stage).toBeGreaterThan(office);
+      expect(src.indexOf('notifyStaffTelegram('), stage).toBeGreaterThan(claim);
+    }
   });
 
   it('the departure message runs after departBatch commits, in its own catch, after the FTL hint', () => {

@@ -74,10 +74,21 @@ export function taxRefundTruckText(input: {
   return lines.join('\n');
 }
 
-/** «🧾 KA-045 jo‘nadi — ichida 3 ta tax refund prixod: GS777, … Agentga hujjatlar yuborildimi?» (his 4a). */
-export function taxRefundDepartedText(input: { truckCode: string; codes: readonly string[]; link: string }): string {
+/**
+ * «🧾 KA-045 jo‘nadi — ichida 3 ta tax refund prixod: GS777, … Agentga hujjatlar yuborildimi?» (his 4a).
+ * `count` is the PRIXODS and `codes` the distinct client codes they carry: two
+ * tax-refund prixods of one client are «2 ta» naming one code — the number the
+ * truck card's warning and the depart confirm print (`taxRefundOnTruck`'s
+ * `count`), never the length of the code list.
+ */
+export function taxRefundDepartedText(input: {
+  truckCode: string;
+  count: number;
+  codes: readonly string[];
+  link: string;
+}): string {
   return [
-    `🧾 ${input.truckCode} jo‘nadi — ichida ${input.codes.length} ta tax refund prixod: ${taxRefundCodesText(input.codes)}`,
+    `🧾 ${input.truckCode} jo‘nadi — ichida ${input.count} ta tax refund prixod: ${taxRefundCodesText(input.codes)}`,
     'Agentga hujjatlar yuborildimi?',
     linkLine(input.link),
   ].join('\n');
