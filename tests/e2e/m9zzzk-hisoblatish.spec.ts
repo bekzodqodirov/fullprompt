@@ -43,9 +43,14 @@ test('mint the seller’s client and a deal-less prixod at YW', async () => {
       INSERT INTO receipts (id, number, warehouse_id, client_id, sales_manager_id, status, confirmed_at, confirmed_by, created_by)
       VALUES (gen_random_uuid(), ${`${MARKER}R`}, ${yw.id}, ${client!.id}, ${seller.id}, 'confirmed', now(), ${seller.id}, ${seller.id})
       RETURNING id`;
-    await sql`
+    const [lot] = await sql<{ id: string }[]>`
       INSERT INTO receipt_lots (id, receipt_id, seq, letter, product_name_zh, product_name_ru, box_count, dims_mode, total_weight_kg, total_volume_m3)
-      VALUES (gen_random_uuid(), ${receipt!.id}, 1, 'A', ${`夹克 ${MARKER}`}, ${`Kurtka ${MARKER}`}, 6, 'mixed', 180, 1.5)`;
+      VALUES (gen_random_uuid(), ${receipt!.id}, 1, 'A', ${`夹克 ${MARKER}`}, ${`Kurtka ${MARKER}`}, 6, 'mixed', 180, 1.5)
+      RETURNING id`;
+    // A live carton on the shelf: the card offers «🧮» only for cargo still ours to answer for.
+    await sql`
+      INSERT INTO boxes (id, lot_id, short_code, seq_in_lot, status, current_warehouse_id)
+      VALUES (gen_random_uuid(), ${lot!.id}, ${`${MARKER}-1`}, 1, 'in_stock', ${yw.id})`;
     receiptId = receipt!.id;
   } finally {
     await sql.end();
@@ -61,7 +66,10 @@ test('the VED gets no form — he receives this job', async ({ page }) => {
 
 test('the seller sends his prixod from the phone: a new deal, the prixod on it, the job in the queue', async ({ page }) => {
   await login(page, SELLER_PHONE);
-  await page.goto(`/receipts/${receiptId}/hisob`);
+  // From the card, by its own «🧮» — the way he arrives, so the phone's Back has a card to go back to.
+  await page.goto(`/receipts/${receiptId}`);
+  await page.getByTestId('receipt-deal-hisoblat').click();
+  await expect(page).toHaveURL(new RegExp(`/receipts/${receiptId}/hisob`));
   await expect(page.getByTestId('hisob-goods')).toContainText(`Kurtka ${MARKER}`);
   await expect(page.getByTestId('hisob-state')).toHaveAttribute('data-state', 'no_deal');
   // No open deal: a new one opens by itself (13a) — nothing to choose.
@@ -84,8 +92,20 @@ test('the seller sends his prixod from the phone: a new deal, the prixod on it, 
   expect(widths.input).toBe('16px');
   await page.getByTestId('hisob-send').click();
   await expect(page.getByTestId('hisob-sent')).toBeVisible();
+  // The press revalidates, which re-renders THIS page into «already_in_calc»: the form is
+  // kept mounted, so the answer stays and no refusal replaces it (#1865, #1867).
+  await page.waitForLoadState('networkidle');
+  await expect(page.getByTestId('hisob-sent')).toBeVisible();
+  await expect(page.getByTestId('hisob-refused')).toHaveCount(0);
   await page.getByTestId('hisob-back').click();
   await expect(page).toHaveURL(new RegExp(`/receipts/${receiptId}\\?bitim=1$`));
+  // The phone's Back, twice — to the card he pressed «🧮» on: drawn fresh, never the
+  // router cache's «🧮» from before the send (the review of the fixes, in a browser).
+  await page.goBack();
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`/receipts/${receiptId}$`));
+  await expect(page.getByTestId('receipt-deal-block')).toBeVisible();
+  await expect(page.getByTestId('receipt-deal-hisoblat')).toHaveCount(0);
 
   const sql = database();
   try {
@@ -135,6 +155,7 @@ test('cleanup: the request closed, then every row this spec made deleted', async
       }
     }
     await sql`UPDATE receipts SET deal_id = NULL WHERE client_id = ${client!.id}`;
+    await sql`DELETE FROM boxes WHERE lot_id IN (SELECT l.id FROM receipt_lots l JOIN receipts r ON r.id = l.receipt_id WHERE r.client_id = ${client!.id})`;
     await sql`DELETE FROM receipt_lots WHERE receipt_id IN (SELECT id FROM receipts WHERE client_id = ${client!.id})`;
     await sql`DELETE FROM events WHERE entity_id IN (SELECT id FROM receipts WHERE client_id = ${client!.id})`;
     await sql`DELETE FROM receipts WHERE client_id = ${client!.id}`;
