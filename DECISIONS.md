@@ -10885,3 +10885,130 @@ moves `T0` to 13:00 Tashkent hours back, every step lands before the stamp, and 
 first run. `T0` is now four hours back (the file's last step is ~3 h 5 min after it), the same regime the night runs
 proved; 21/21 green at 13:50 Tashkent. Test-only. The seven other agent files with a `machineClock` lag 20 minutes and
 step at most `at(8)`, so they are inside the two-minute window by construction and were left alone.
+
+## Tax refund belgisi + bitimsiz / hisobsiz yuk (2026-12-03 → 12-04; migration 0153 `taxrefund_bitimsiz`, `when` …132 — ledger must reach 154; numbered #1855-#1866; spec `docs/TAX-REFUND-BITIMSIZ.md`, §J binding)
+
+1855. **His two asks, his answers, and how the round was run.** «deploy qildim 153 chiqdi / … tax refund boladgan bolsa
+check qoyib ketish xtoydan chiqish oldi eslatada planda belgi bilan korinadi agentga ham … / … bitim biriktirmagan va
+bitim hsob kitob orqali hsoblanganini ogohlantirib turadgan … usha yerdan hisobga jonatish imkoni», then «1 b / 2 b /
+5 b / 6 b / Qolganlari sen aytgandek» — every other answer the ⭐ (3a 4a 7a 8a 9a 10a 11a 12a 13a 14a). The spec was
+judged by six lenses before code (71 objections, 0 refuted by both verifiers) and §J («As judged») binds; the J0 list
+is what was told to him. Built as a kernel (0153, the probes, the doors, the sentence) and four packages in worktrees
+on the kernel commit (P1a the mark on screens, P1b the papers and the reminder, P2a the bitimsiz surfaces, P2b the send
+page and the link back), cherry-picked with conflicts only in the four bundles (each package appended its own
+namespace — merged by a three-way JSON merge, never by hand). Reviewed as built by seven lenses with a reproducing
+skeptic per finding (30 kept, 0 refuted — #1863-#1865), the fixes reviewed again (#1866). Two container restarts
+during the reviews were resumed from the workflow journal. Not measured on his data (no copy here).
+
+1856. **The mark is a fact of the PRIXOD, and it stays LIVE.** His 1b: one tick for the whole prixod —
+`receipt_tax_refund` (a side table, #1381; no column on `receipts`), read through ONE fragment `taxRefundSql` that
+excludes a voided prixod. The door (his 2b) is `mayMarkTaxRefund`: the office (`mayOpenBatchVed`) or the prixod's
+own seller (`isHisPrixod`, now exported from `deals/door.ts` so «his» has one spelling), never a warehouse-scoped
+person (whatever the matrix gives him), and NOT `mayRefileReceipt` itself — that admits every `crm.leads.view_all`
+holder as office. The writer `setTaxRefund` asks the probe before its transaction, re-reads the door's facts on the
+server (`receiptRefileFacts`, the facts query `refileRefusal` used to hold, extracted so there is one reader), locks
+the prixod FOR SHARE alone and asks status/void again under it, and writes an audit row only when a row moved. TR is
+NOT frozen with the papers (it is not in `paperStamp`): a change after the papers went to the agent is allowed, the
+cell says so before and after the press, and the logists + VED of that truck get one Telegram («qayta yuklab, agentga
+qayta yuboring») — both directions, so a tick then an untick sends two (stated: the second may be the needed one, if
+the papers were re-sent in between; a debounce would lose it).
+
+1857. **Where the mark is read.** Every grouped reader passes `receipt_lots.receipt_id` (a statement grouped by lot
+refuses `receipts.id` — 42803 — and a bare drizzle column binds to the wrong table, #128): /stock (chip, `?tr=1`
+filter carried by the sort, the 🔍 form, the export and the totals), the Ostatka XLSX (export-always column), the plan
+editor (one `editorRowShown` rule for check ∧ tr; a filter never hides a ticked row silently), the plan view, the
+loading snapshot (ONE top-level `taxRefundLots` list, never a per-carton field — round 110's bytes), the truck's
+«Ichidagilar». «On the truck» is `taxRefundOnTruckSql` over the RIDERS, never `aboardFilter` (an approved, unscanned
+truck would read 0). A deny fence: no cabinet, client bot, customer notice or AI-seller file names the mark.
+
+1858. **The papers.** His 6b: the agent file, the invoice and both packing lists carry a «Tax refund» column (✔) and a
+light GREEN fill (FFE2EFDA) — never yellow, which already means «Расчётно / Estimate» on all four — on the mark and
+the code/marking cell only, never the product cell. The invoice never merges a TR row with a plain one: `taxRefund` is
+REQUIRED on `InvoiceSourceRow`, in the automatic key and `groupOf`, and in `groupSig` ONLY when true, so every non-TR
+signature and every `?merge=` answer remembered in an address before the deploy is byte-identical (pinned by literals
+taken before the change). `PHOTO_START_COL` is derived from the columns list in both photo builders. The column is
+drawn whenever the probe says yes, even on a truck with no TR prixod, so the agent's layout is stable.
+
+1859. **The reminder.** His 3a/4a/5b: every truck leaving a China warehouse — origin country CN and forming/loading, or
+in_transit with `sent_to_agent_at IS NULL` (the papers' real window) — is swept every 10 minutes; one claim per
+(truck, prixod, stage) in `tax_refund_alerts`, taken before the send (#599); the office (`logistsForTruck ∪
+vedRotaPool` — the VED by role, never every admin) hears the whole truck, each client's seller hears his own prixods
+only; the departure tells the office once, post-commit, in its own catch, never delaying it. The depart confirm
+carries the sentence and `departBatchAction` re-asks when the count moved (`taxRefundSeen`) — a second confirm, never
+a refusal (4a). `TaxRefundTruck` is a mute group of its own, born whole, quiet at night.
+
+1860. **«Bitimsiz / hisobsiz yuk» is ONE sentence** (`wms/receipts/calc-state.ts`), read by the list, both home rows,
+the svodka line, the morning message, «Prixod keldi», the card's deal cell and the send page. States: `no_deal` (no
+deal of its OWN — `ownDealSql`, `ownDealOf`'s twin), `closed` (#1863), `in_calc`, `ok`, `no_calc` (with `typed`).
+`ok` is his 9a in its words — the deal's CURRENT price came from a VED calculation: (i) the card's number is its
+writer's (`cardWrittenByCalcSql`, the SQL twin of `quoteWriterFor` + `writerWroteCard`, pinned against them on every
+fixture deal), or (ii) a standing «Готово» answer (`isAnswerSql` — never a $0 — not superseded and not outranked by a
+later seal, #1863). The context `elsewhere` (the client's calculation on another open deal or an open lead — never a
+figure, law 4) turns a deal-less prixod's «🧮» into «🔗 shu bitimga ulang» (J0.6). Unclaimed cargo is not in it (14a —
+it has its home, «❓ Egasiz yuk», linked from the office list).
+
+1861. **Whose, and the surfaces.** Whose = `uncollectedScope` verbatim (seller's own book, the office everything,
+`?sotuvchi=` honoured only for an all-clients reader; «Sotuvchisiz» = no seller or one who cannot log in). The svodka
+line never sends the svodka by itself (J0.7). One morning message per seller per Tashkent day, only with ❌/⚠️ rows
+(12a), a newcomer in the existing «morning calls» box. «Prixod keldi» carries the state and a «🧮 Hisoblatish» URL row
+(an old row without the state keeps yesterday's words and keyboard, #688). Found on the way: a refused keyboard used to
+lose every button but the lifted link — `keyboardAfterButtonRefusal` now resends the callback rows and appends every
+dropped URL to the text, which closes the same hole for `dayButtons`.
+
+1862. **«🧮 Hisoblatishga yuborish» and the link back.** The door `mayHisoblatish` = `mayEditDealTerms ∧
+!warehouseScoped ∧ mayRefileReceipt(target)` — the VED receives the job and gets no button (J0.4, his 17a). A logist's
+press makes the new deal the SELLER's (`hisobDealOwner`, J0.5). The deal choice is one pure ranking
+(`hisobDealChoices`: a shell is THE deal, a deal with a calculation is attach-only, never a second empty deal beside a
+shell, 13a). The press re-derives everything in the judge's order, mints a new deal with its note in one transaction
+(the note id is the retry key), and lands the job through `openCalcRequest` with `sentFromReceiptId` (the row written
+in ITS transaction behind a probe asked before it). The goods are the tarkib's lines when one stands, else the lot's
+stored identity name. The seal links the prixod back (`stampSentFromTx`, a branded `SentFromOn` ticket minted on the
+pool before the transaction, never over a person's link, never a voided or another client's prixod).
+
+1863. **The as-built review, the sentence and its doors (30 kept, 0 refuted).** (a) The «elsewhere» lead arm was
+`client_id = r.client_id OR EXISTS (lead_about_client …)` — no index can serve the OR, so per listed prixod it walked
+every live lead calculation in the company (they only grow: sealed jobs stay «live»). Driven from the client now
+(`leads.client_id UNION lead_about_client.client_id`). Measured on one fixture (4.5k prixods, 5k lead jobs, JIT off):
+the office list 17.5 s → 0.19 s, a seller's book 630 ms → 15 ms, «Sotuvchisiz» 16.7 s → 0.17 s; the seller's home row
+and his own list are now read JIT off within a budget too (the whole home waits on that row). (b) A WON or LOST own
+deal is `closed` — not warned, listed, nagged or offered «🧮»: the press always refused it `deal_not_open`, so the
+first build nagged every morning about a door that only opened onto a refusal. (c) Clause (ii) no longer counts an
+answer a later seal outranked (`answerFloorStandsSql`'s clause: a correction handed back kills the seal, the card
+unlocks, a hand-typed price read `ok` through the older answer — #1470 again). (d) §J7's clause (iii), «a request this
+prixod was SENT to is sealed or answered», is WITHDRAWN: it read `ok` on a deal the prixod had been re-filed onto, and
+once tied to the own deal and a standing answer it is (i) or (ii). (e) «Prixod keldi» on `ok`/`closed` with no price
+on the card keeps «💰 narx qo‘ying» (a standing answer never writes the card; the price control's alarm is folded into
+this row and the first build silenced it).
+
+1864. **The review, the send page.** (a) The page and the press now ask `elsewhere`: a calculation on another open
+deal offers attach-only, on a lead refuses `calc_elsewhere` — a «Prixod keldi» button drawn before that calculation
+existed could open a second VED job. (b) Two DIFFERENT forms pressed in the same instant (the seller from the morning
+message, the logist from the list) both passed the pool reads: `openCalcRequest` with a sent-from prixod now takes the
+prixod's advisory lock and asks again under it (READ COMMITTED: the next statement sees the winner's commit) — one job,
+the other `already_in_calc`. STATED, not fixed: on the new-deal path the loser's deal (minted and committed before the
+link) is left with its note and no prixod — the race `createDealAction` and `landCodedRequest` already state; it is a
+shell the next press of that client takes. (c) An open job naming the prixod answers `already_in_calc` first, except
+for «Faqat biriktirish», which opens no job and may put a detached prixod back on its job's deal. (d) The card's muted
+line under «🧮» is the send page's own choice (a client whose only deal is the round-111 shell is told the job goes
+onto it). (e) History stores the deal code alone (the section was the bot's word in every locale).
+
+1865. **The success that unmounted itself.** Found by the round's own e2e, red here AND in CI on the first push: the
+press's `revalidatePath` re-rendered the CURRENT route in the same answer, and the page's server half then read the
+state the press had just made true (the prixod in an open calculation), swapped the form for the «already_in_calc»
+refusal and unmounted the form together with «✅ VEDga yuborildi» and what the VED will ask. Both success paths return
+without revalidating (every screen the press changes is dynamic and read fresh on its next navigation); fenced in
+`hisob-send.test.ts` (no revalidate or redirect call in the action), red-proven by putting the call back. RULE: an
+action whose own page decides by the state the action makes true must not revalidate that page — or the page must draw
+the success itself.
+
+1866. **The tax refund half of the review, and the fixes reviewed.** (a) «Papers already sent» read every truck the
+cartons EVER rode, closed ones included — a permanent amber warning on most crossed prixods and a «re-send» Telegram
+about trucks long through customs; now only trucks whose papers can still change (forming / loading / in_transit) and,
+on the road, only while a carton of the prixod is still aboard (`awaitingUnloadWhere`, the house's «still on the
+truck»; a carton found at the destination stays a rider for money). An ARRIVED truck is out, deliberately: the papers
+that matter for a Chinese export tax refund are made before the border. (b) The «jo‘nadi» message counted distinct
+client codes, not prixods (two TR prixods of one client read «1 ta» where the card said 2). (c) The office is read
+before the claim, so a pool blip in the recipient reads spends no claim. (d) The sweep's window read runs JIT off. The
+red-proof helper's regex matched «startTests» inside logged stack traces and could print a log line instead of the
+summary on an integration run — anchored now, and it lists the failing tests by name. The packages' earlier proofs were
+read through the old one and were NOT re-run (stated); every proof of the review fixes was read through the new one.
