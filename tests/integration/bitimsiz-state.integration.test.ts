@@ -336,7 +336,24 @@ describe('the sentence, state by state (§J7)', () => {
     expect(s.typed).toBe(true);
   });
 
-  it('an answer a NEWER answer outranked stands no more — but the newer one is a price of its own → ok', async () => {
+  it('an answer a NEWER answer outranked stands no more, even when the newer one was handed back → ⚠️', async () => {
+    // The clause's own case (the review of the fixes): the newer answer is superseded by a
+    // correction handed back with no price, so no answer on the card stands at all.
+    const d = await mkDeal(clientA);
+    await mkRequest(d, { completedVia: 'task', answer: 450, completedAt: at(1) });
+    const newer = await mkRequest(d, { completedVia: 'task', answer: 610, completedAt: at(2) });
+    await mkRequest(d, { completedVia: 'returned', supersedes: newer, completedAt: at(3) });
+    const r = await mkReceipt(clientA, d);
+    const s = await stateOf(r);
+    expect(s.state).toBe('no_calc');
+    expect(s.typed).toBe(false);
+    await db.update(deals).set({ quotedAmount: '333.00', quotedCurrency: 'USD' }).where(eq(deals.id, d));
+    const typed = await stateOf(r);
+    expect(typed.state).toBe('no_calc');
+    expect(typed.typed).toBe(true);
+  });
+
+  it('…and does not over-warn: a newer answer that stands is a price of its own → ok', async () => {
     const d = await mkDeal(clientA, 610);
     await mkRequest(d, { completedVia: 'task', answer: 450, completedAt: at(1) });
     await mkRequest(d, { completedVia: 'task', answer: 610, completedAt: at(2) });

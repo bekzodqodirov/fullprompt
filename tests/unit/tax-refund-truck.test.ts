@@ -241,7 +241,8 @@ describe('the reminder’s wiring (§J6)', () => {
   });
 
   it('the sender literal is the type the mute group holds (the mute-coverage fence reads it)', () => {
-    expect(sweep.match(/type: 'TaxRefundTruck'/g)?.length).toBe(3);
+    // The office's message and each seller's — one body for the sweep and the departure.
+    expect(sweep.match(/type: 'TaxRefundTruck'/g)?.length).toBe(2);
     expect(notify).toContain("type: 'TaxRefundTruck'");
   });
 
@@ -253,19 +254,21 @@ describe('the reminder’s wiring (§J6)', () => {
     }
   });
 
-  it('the recipients are read, then the claim is written, before any message leaves (#599)', () => {
-    const body = sweep.slice(sweep.indexOf('export async function sweepTaxRefundTrucks'));
+  it('the recipients are read, then the claim is written, before any message leaves (#599) — ONE body for the sweep and the departure', () => {
+    const body = sweep.slice(sweep.indexOf('async function announceTruck('));
+    const office = body.indexOf('await taxRefundOfficeFor(');
+    const claim = body.indexOf('await claimTaxRefundAlerts(onTruck, stage, at)');
+    expect(office).toBeGreaterThan(0);
+    expect(claim).toBeGreaterThan(office);
+    expect(body.indexOf('notifyStaffTelegram(')).toBeGreaterThan(claim);
+    // The sweep says what the truck's state asks — on the road it is the departure's net.
+    const sw = sweep.slice(sweep.indexOf('export async function sweepTaxRefundTrucks'), sweep.indexOf('async function announceTruck('));
+    expect(sw).toContain("truck.status === 'in_transit' ? 'departed' : 'loading'");
+    expect(sw).toContain('announceTruck(truck, onTruck, stage, claimed, opts.now)');
     const dep = sweep.slice(sweep.indexOf('export async function notifyTaxRefundDeparted'));
-    for (const [src, stage] of [
-      [body, 'loading'],
-      [dep, 'departed'],
-    ] as const) {
-      const office = src.indexOf('await taxRefundOfficeFor(');
-      const claim = src.indexOf(`claimTaxRefundAlerts(onTruck, '${stage}'`);
-      expect(office, stage).toBeGreaterThan(0);
-      expect(claim, stage).toBeGreaterThan(office);
-      expect(src.indexOf('notifyStaffTelegram('), stage).toBeGreaterThan(claim);
-    }
+    expect(dep.indexOf('claimedStages(db, [batchId])')).toBeGreaterThan(0);
+    expect(dep.indexOf('claimedStages(db, [batchId])')).toBeLessThan(dep.indexOf('announceTruck('));
+    expect(dep).toMatch(/announceTruck\([\s\S]*?'departed',\s*claimed,\s*at,\s*\)/);
   });
 
   it('the departure message runs after departBatch commits, in its own catch, after the FTL hint', () => {

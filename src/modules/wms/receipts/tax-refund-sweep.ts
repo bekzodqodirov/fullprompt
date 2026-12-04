@@ -30,23 +30,34 @@ import { taxRefundDepartedText, taxRefundTruckText, type TaxRefundPrixod } from 
  * papers' real window: Yiwu → Kashgar is inside China for days, and a quick
  * truck can load and leave between two sweeps).
  *
- * CLAIM BEFORE SEND (#599): `tax_refund_alerts (batch, receipt, 'loading')`,
+ * WHICH MESSAGE follows the truck: forming / loading → the heads-up
+ * (`'loading'`); on the road → «jo‘nadi … Agentga hujjatlar yuborildimi?»
+ * (`'departed'`, his 4a). `departBatch` says the second at once, after its
+ * commit; the sweep is its NET — a departure whose message failed, or a prixod
+ * marked after the truck left, is announced at `'departed'` by the next sweep
+ * (the review of the fixes: no later call ever made the departure's retry its
+ * doc promised).
+ *
+ * CLAIM BEFORE SEND (#599): `tax_refund_alerts (batch, receipt, stage)`,
  * INSERT … ON CONFLICT DO NOTHING RETURNING, on the pool, never inside a
  * transaction (#714). A crash between the claim and the message loses one
  * message; the other order sends it twice on every retry — the stated trade.
- * So every RECIPIENT is read before the claim: a pool error while the office
- * is resolved costs that truck this sweep and leaves its pairs unclaimed for
- * the next one, where after the claim it would cost the message for ever.
- * Only the notification INSERTs come after it.
- * A pair the departure already announced (`'departed'`) is not announced
- * again by the road half of the window. Nothing un-claims: a short-load that
- * takes the cartons off leaves the claim, and a Telegram already sent is not
- * taken back (stated).
+ * So WHO is told (the office, each prixod's seller) is resolved before the
+ * claim: a pool error there costs that truck this sweep and leaves its pairs
+ * unclaimed for the next one. Only the sending comes after it —
+ * `notifyStaffTelegram`'s own read of who can sign in and who muted the type,
+ * then its rows: a pool error THERE loses that message (#599's trade, stated).
+ * A pair announced at `'departed'` is never announced at `'loading'`. Nothing
+ * un-claims: a short-load that takes the cartons off leaves the claim, and a
+ * Telegram already sent is not taken back (stated).
  *
  * WHO: `taxRefundOfficeFor` (the truck's logists ∪ the VED rota — never a
  * plain admin) hears the whole message; each prixod's CLIENT SELLER (the
  * client's current `sales_manager_id`) hears a message naming only HIS
  * prixods — unless he is already in the office set, which got the full one.
+ * At `'departed'` the seller hears only of a prixod nobody told him of at
+ * loading (a quick truck that loaded and left between two sweeps, a prixod
+ * marked after the departure) — «jo‘nadi» itself is the office's question.
  * A seller who cannot log in gets nothing (`notifyStaffTelegram` skips him).
  */
 
@@ -187,21 +198,33 @@ export async function taxRefundRowsOnTrucks(exec: Exec, batchIds: readonly strin
 
 const pairKey = (batchId: string, receiptId: string) => `${batchId}:${receiptId}`;
 
+type Stage = 'loading' | 'departed';
+
 /**
- * The (truck, prixod) pairs a `'loading'` claim would no longer win — claimed
- * at either stage (the departure's announcement bars the heads-up). Read with
- * the window, so a quiet sweep resolves no recipient at all: the recipients
- * are read before the claim, and only for a truck with something left to
- * claim. The claim stays the arbiter (two sweeps racing meet its ON CONFLICT).
+ * The stages each (truck, prixod) pair was already claimed at. Read with the
+ * window, so a quiet sweep resolves no recipient at all: the recipients are
+ * read before the claim, and only for a truck with something left to claim.
+ * The claim stays the arbiter (two sweeps racing meet its ON CONFLICT).
  */
-async function claimedForLoading(exec: Exec, batchIds: readonly string[]): Promise<Set<string>> {
-  if (batchIds.length === 0) return new Set();
+async function claimedStages(exec: Exec, batchIds: readonly string[]): Promise<Map<string, Set<Stage>>> {
+  const out = new Map<string, Set<Stage>>();
+  if (batchIds.length === 0) return out;
   const rows = (await exec.execute(sql`
-    SELECT DISTINCT batch_id::text AS batch_id, receipt_id::text AS receipt_id
+    SELECT batch_id::text AS batch_id, receipt_id::text AS receipt_id, stage
       FROM tax_refund_alerts
-     WHERE batch_id IN (${uuidList(batchIds)}) AND stage IN ('loading', 'departed')
-  `)) as unknown as { batch_id: string; receipt_id: string }[];
-  return new Set(rows.map((row) => pairKey(row.batch_id, row.receipt_id)));
+     WHERE batch_id IN (${uuidList(batchIds)})
+  `)) as unknown as { batch_id: string; receipt_id: string; stage: Stage }[];
+  for (const row of rows) {
+    const key = pairKey(row.batch_id, row.receipt_id);
+    out.set(key, new Set([...(out.get(key) ?? []), row.stage]));
+  }
+  return out;
+}
+
+/** Was this pair already announced at `stage`? A departure announced bars the heads-up. */
+function heard(claimed: Map<string, Set<Stage>>, row: TaxRefundTruckRow, stage: Stage): boolean {
+  const at = claimed.get(pairKey(row.batchId, row.receiptId));
+  return Boolean(at?.has('departed') || (stage === 'loading' && at?.has('loading')));
 }
 
 /**
@@ -256,7 +279,7 @@ export async function sweepTaxRefundTrucks(opts: { now: Date; batchIds?: string[
     return {
       trucks: inWindow,
       rows: await taxRefundRowsOnTrucks(exec, ids),
-      claimed: await claimedForLoading(exec, ids),
+      claimed: await claimedStages(exec, ids),
     };
   });
   out.trucks = trucks.length;
@@ -266,54 +289,14 @@ export async function sweepTaxRefundTrucks(opts: { now: Date; batchIds?: string[
 
   for (const truck of trucks) {
     const onTruck = byTruck.get(truck.batchId) ?? [];
+    // On the road, «jo‘nadi» (the departure's net); before it, the heads-up.
+    const stage: Stage = truck.status === 'in_transit' ? 'departed' : 'loading';
     // Nothing on it, or every pair already announced: no recipient is read.
-    if (onTruck.every((row) => claimed.has(pairKey(row.batchId, row.receiptId)))) continue;
+    if (onTruck.every((row) => heard(claimed, row, stage))) continue;
     try {
-      // Every recipient BEFORE the claim (#599, above): the office here, each
-      // prixod's seller already in its row. Only the notifications follow it.
-      const office = new Set(await taxRefundOfficeFor(truck.originWarehouseId, truck.destWarehouseId));
-      const won = await claimTaxRefundAlerts(onTruck, 'loading', opts.now);
-      if (won.length === 0) continue;
-      out.claimed.push(...won);
-      const wonIds = new Set(won.map((w) => w.receiptId));
-      const fresh = onTruck.filter((row) => wonIds.has(row.receiptId));
-      const link = truckLink(truck.batchId);
-      const queued = await notifyStaffTelegram({
-        userIds: [...office],
-        type: 'TaxRefundTruck',
-        text: taxRefundTruckText({
-          truckCode: truck.code,
-          originName: truck.originName,
-          destName: truck.destName,
-          prixods: fresh,
-          total: onTruck.length,
-          link,
-        }),
-        extra: { batchId: truck.batchId, receiptIds: fresh.map((row) => row.receiptId), stage: 'loading' },
-      });
-      out.messages += queued;
-      // Each client's seller, his own prixods only (5b) — unless the office
-      // message already reached him whole.
-      const bySeller = new Map<string, TaxRefundTruckRow[]>();
-      for (const row of fresh) {
-        if (!row.sellerId || office.has(row.sellerId)) continue;
-        bySeller.set(row.sellerId, [...(bySeller.get(row.sellerId) ?? []), row]);
-      }
-      for (const [sellerId, own] of bySeller) {
-        out.messages += await notifyStaffTelegram({
-          userIds: [sellerId],
-          type: 'TaxRefundTruck',
-          text: taxRefundTruckText({
-            truckCode: truck.code,
-            originName: truck.originName,
-            destName: truck.destName,
-            prixods: own,
-            total: own.length,
-            link,
-          }),
-          extra: { batchId: truck.batchId, receiptIds: own.map((row) => row.receiptId), stage: 'loading' },
-        });
-      }
+      const told = await announceTruck(truck, onTruck, stage, claimed, opts.now);
+      out.claimed.push(...told.won);
+      out.messages += told.messages;
     } catch (err) {
       if (isServerBehind(err)) throw err;
       logger.error({ err, batchId: truck.batchId }, '[tax-refund] one truck failed');
@@ -323,42 +306,127 @@ export async function sweepTaxRefundTrucks(opts: { now: Date; batchIds?: string[
 }
 
 /**
+ * One truck's announcement at one stage — the sweep's and the departure's ONE
+ * body. WHO first (the office here, each prixod's seller already in its row),
+ * then the claim, then the sending (#599, above). The office hears the
+ * heads-up or «jo‘nadi»; each seller his own prixods — at `'departed'` only
+ * those nobody told him of at loading (`claimed`, read before the claim).
+ */
+async function announceTruck(
+  truck: Pick<TaxRefundTruck, 'batchId' | 'code' | 'originWarehouseId' | 'destWarehouseId' | 'originName' | 'destName'>,
+  onTruck: readonly TaxRefundTruckRow[],
+  stage: Stage,
+  claimed: Map<string, Set<Stage>>,
+  at: Date,
+): Promise<{ won: { batchId: string; receiptId: string }[]; messages: number }> {
+  const office = new Set(await taxRefundOfficeFor(truck.originWarehouseId, truck.destWarehouseId));
+  const won = await claimTaxRefundAlerts(onTruck, stage, at);
+  if (won.length === 0) return { won, messages: 0 };
+  const wonIds = new Set(won.map((w) => w.receiptId));
+  const fresh = onTruck.filter((row) => wonIds.has(row.receiptId));
+  const link = truckLink(truck.batchId);
+  const receiptIds = fresh.map((row) => row.receiptId);
+  let messages = await notifyStaffTelegram({
+    userIds: [...office],
+    type: 'TaxRefundTruck',
+    exceptUserId: null,
+    text:
+      stage === 'loading'
+        ? taxRefundTruckText({
+            truckCode: truck.code,
+            originName: truck.originName,
+            destName: truck.destName,
+            prixods: fresh,
+            total: onTruck.length,
+            link,
+          })
+        : // The PRIXODS are counted; their client codes are listed once each.
+          taxRefundDepartedText({
+            truckCode: truck.code,
+            count: fresh.length,
+            codes: [...new Set(fresh.map((row) => row.code))],
+            link,
+          }),
+    extra: { batchId: truck.batchId, receiptIds, stage },
+  });
+  // Each client's seller, his own prixods only (5b) — unless the office
+  // message already reached him whole; at the departure, only what he was
+  // never told of.
+  const bySeller = new Map<string, TaxRefundTruckRow[]>();
+  for (const row of fresh) {
+    if (!row.sellerId || office.has(row.sellerId)) continue;
+    if (stage === 'departed' && claimed.get(pairKey(row.batchId, row.receiptId))?.has('loading')) continue;
+    bySeller.set(row.sellerId, [...(bySeller.get(row.sellerId) ?? []), row]);
+  }
+  for (const [sellerId, own] of bySeller) {
+    messages += await notifyStaffTelegram({
+      userIds: [sellerId],
+      type: 'TaxRefundTruck',
+      exceptUserId: null,
+      text: taxRefundTruckText({
+        truckCode: truck.code,
+        originName: truck.originName,
+        destName: truck.destName,
+        prixods: own,
+        total: own.length,
+        link,
+      }),
+      extra: { batchId: truck.batchId, receiptIds: own.map((row) => row.receiptId), stage },
+    });
+  }
+  return { won, messages };
+}
+
+/**
  * «🧾 KA-045 jo‘nadi — ichida N ta tax refund prixod: … Agentga hujjatlar
  * yuborildimi?» (his 4a) — called by `departBatch` AFTER its commit, beside
  * the FTL hint: departure is one press, once, final. Only a truck leaving a
- * CN warehouse, only when it carries a tax-refund prixod; claimed per
- * (truck, prixod) at stage `'departed'` before the message — and the
- * recipients read BEFORE the claim, so a failed read leaves the pairs
- * unclaimed for a later call to announce, never spent on a message nobody
- * got; told to the truck's logists + VED (`taxRefundOfficeFor`), whoever
- * pressed. It logs and NEVER fails, delays or refuses the departure.
+ * CN warehouse, only when it carries a tax-refund prixod; the sweep's own
+ * body (`announceTruck`) at stage `'departed'`, told to the truck's logists +
+ * VED (`taxRefundOfficeFor`), whoever pressed. It logs and NEVER fails, delays
+ * or refuses the departure: a failed read leaves the pairs unclaimed, and the
+ * next sweep — the truck now on the road with its papers unsent — announces
+ * them at `'departed'` itself (the departure's retry; papers already sent
+ * before the truck left leave nothing to ask).
  */
 export async function notifyTaxRefundDeparted(batchId: string, at: Date = new Date()): Promise<number> {
   try {
     if (!(await taxRefundReady())) return 0;
     const [truck] = (await db.execute(sql`
       SELECT b.code, b.origin_warehouse_id::text AS origin, b.dest_warehouse_id::text AS dest,
+             ow.name AS origin_name, dw.name AS dest_name,
              upper(btrim(ow.country)) = 'CN' AS from_china
-        FROM batches b JOIN warehouses ow ON ow.id = b.origin_warehouse_id
+        FROM batches b
+        JOIN warehouses ow ON ow.id = b.origin_warehouse_id
+        JOIN warehouses dw ON dw.id = b.dest_warehouse_id
        WHERE b.id = ${batchId}::uuid
-    `)) as unknown as { code: string; origin: string; dest: string; from_china: boolean }[];
+    `)) as unknown as {
+      code: string;
+      origin: string;
+      dest: string;
+      origin_name: string;
+      dest_name: string;
+      from_china: boolean;
+    }[];
     if (!truck?.from_china) return 0;
     const onTruck = await taxRefundRowsOnTrucks(db, [batchId]);
     if (onTruck.length === 0) return 0;
-    const userIds = await taxRefundOfficeFor(truck.origin, truck.dest);
-    const won = await claimTaxRefundAlerts(onTruck, 'departed', at);
-    if (won.length === 0) return 0;
-    const wonIds = new Set(won.map((w) => w.receiptId));
-    const fresh = onTruck.filter((row) => wonIds.has(row.receiptId));
-    // The PRIXODS are counted; their client codes are listed once each.
-    const codes = [...new Set(fresh.map((row) => row.code))];
-    return await notifyStaffTelegram({
-      userIds,
-      type: 'TaxRefundTruck',
-      exceptUserId: null,
-      text: taxRefundDepartedText({ truckCode: truck.code, count: fresh.length, codes, link: truckLink(batchId) }),
-      extra: { batchId, receiptIds: fresh.map((row) => row.receiptId), stage: 'departed' },
-    });
+    const claimed = await claimedStages(db, [batchId]);
+    const told = await announceTruck(
+      {
+        batchId,
+        code: truck.code,
+        originWarehouseId: truck.origin,
+        destWarehouseId: truck.dest,
+        originName: truck.origin_name,
+        destName: truck.dest_name,
+      },
+      onTruck,
+      'departed',
+      claimed,
+      at,
+    );
+    return told.messages;
   } catch (err) {
     logger.error({ err, batchId }, '[tax-refund] departure message failed');
     return 0;

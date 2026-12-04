@@ -6,12 +6,13 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 // A pool error while the recipients are read, on demand (§J6, #599): the
 // office answers what `office.fail` says, and otherwise asks the real roles.
-const office = vi.hoisted(() => ({ fail: false }));
+const office = vi.hoisted(() => ({ fail: false, calls: 0 }));
 vi.mock('@/modules/wms/receipts/tax-refund-recipients', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/modules/wms/receipts/tax-refund-recipients')>();
   return {
     ...real,
     taxRefundOfficeFor: async (origin: string, dest: string) => {
+      office.calls += 1;
       if (office.fail) throw new Error('pool blip while reading the office');
       return real.taxRefundOfficeFor(origin, dest);
     },
@@ -258,6 +259,9 @@ beforeAll(async () => {
   await mintTruck('T9', wh.cn, wh.uz, 'loading');
   await mintTruck('T10', wh.cn, wh.uz, 'loading');
   await mintTruck('T11', wh.cn, wh.uz, 'loading');
+  // Papers may go to the agent before the truck leaves (the tick is offered on any open truck).
+  await mintTruck('T12', wh.cn, wh.uz, 'loading', { sentToAgentAt: '2026-12-01' });
+  await mintTruck('T13', wh.cn, wh.uz, 'in_transit', { departedAt: new Date('2026-12-01T08:00:00Z'), sentToAgentAt: '2026-12-01' });
 
   await mintCargo('rA', 'A', 'T1', 3, 'planned', wh.cn);
   await mintCargo('rA2', 'A', 'T1', 2, 'planned', wh.cn);
@@ -305,7 +309,21 @@ beforeAll(async () => {
   await mintCargo('rM', 'A', 'T9', 1, 'loading', wh.cn);
   await mintCargo('rN', 'B', 'T10', 1, 'loading', wh.cn);
   await mintCargo('rO', 'A', 'T11', 1, 'loading', wh.cn);
-  await tick('rA', 'rB', 'rC', 'rD', 'rE', 'rF', 'rG', 'rI', 'rJ', 'rK', 'rL', 'rM', 'rN', 'rO');
+  await mintCargo('rP', 'B', 'T12', 2, 'planned', wh.cn);
+  // rQ left on T13; one of its two cartons was found at the destination by a stocktake.
+  await mintCargo('rQ', 'B', 'T13', 2, 'in_transit', wh.cn);
+  const [foundQ] = await db.select({ id: boxes.id }).from(boxes).where(and(eq(boxes.lotId, lot.rQ!), eq(boxes.seqInLot, 1)));
+  await db.update(boxes).set({ status: 'in_stock', currentBatchId: null, currentWarehouseId: wh.uz }).where(eq(boxes.id, foundQ!.id));
+  await db.insert(boxMovements).values({
+    boxId: foundQ!.id,
+    toWarehouseId: wh.uz,
+    fromStatus: 'in_transit',
+    toStatus: 'in_stock',
+    cause: 'inventory_found',
+    refType: 'manual',
+    actorId: person.logist,
+  });
+  await tick('rA', 'rB', 'rC', 'rD', 'rE', 'rF', 'rG', 'rI', 'rJ', 'rK', 'rL', 'rM', 'rN', 'rO', 'rP', 'rQ');
 });
 
 afterAll(async () => {
@@ -408,12 +426,15 @@ describe('the 10-minute sweep (§J6)', () => {
     expect(ran.some((text) => text.includes('FROM tax_refund_alerts')), 'what is already claimed').toBe(true);
   });
 
-  it('a second sweep claims nothing and tells nobody', async () => {
+  it('a second sweep claims nothing, tells nobody — and reads no recipient for a truck with nothing left to announce', async () => {
     const before = (await told('T1')).length;
-    const again = await sweepTaxRefundTrucks({ now: NOW, batchIds: [truck.T1!, truck.T2!] });
+    office.calls = 0;
+    // T4 is in no window (UZ origin); T1 and T2 are announced already.
+    const again = await sweepTaxRefundTrucks({ now: NOW, batchIds: [truck.T1!, truck.T2!, truck.T4!] });
     expect(again.claimed).toEqual([]);
     expect(again.messages).toBe(0);
     expect((await told('T1')).length).toBe(before);
+    expect(office.calls).toBe(0);
   });
 
   it('a short-load takes the cartons off the count — and leaves the claim', async () => {
@@ -452,16 +473,35 @@ describe('the recipients are read BEFORE the claim (#599, §J6)', () => {
     expect(rows.filter((row) => row.userId === person.ved)).toHaveLength(1);
   });
 
-  it('at the departure too: a failed read spends no claim, and a later call still tells the office', async () => {
+  it('at the departure too: a failed read spends no claim, and the next SWEEP asks «jo‘nadi» — no second call by hand', async () => {
+    // Told at loading first — the common case.
+    const loading = await sweepTaxRefundTrucks({ now: NOW, batchIds: [truck.T11!] });
+    expect(loading.claimed).toEqual([{ batchId: truck.T11!, receiptId: receipt.rO! }]);
     office.fail = true;
     try {
-      expect(await notifyTaxRefundDeparted(truck.T11!, NOW)).toBe(0);
+      await departBatch(truck.T11!, { actorId: person.logist });
     } finally {
       office.fail = false;
     }
-    expect(await db.select().from(taxRefundAlerts).where(eq(taxRefundAlerts.batchId, truck.T11!))).toEqual([]);
-    expect(await notifyTaxRefundDeparted(truck.T11!, NOW)).toBeGreaterThan(0);
-    expect((await told('T11', 'departed')).filter((row) => row.userId === person.logist)).toHaveLength(1);
+    expect(await told('T11', 'departed')).toEqual([]);
+    const departedClaims = await db
+      .select()
+      .from(taxRefundAlerts)
+      .where(and(eq(taxRefundAlerts.batchId, truck.T11!), eq(taxRefundAlerts.stage, 'departed')));
+    expect(departedClaims).toEqual([]);
+
+    // The truck is on the road with its papers unsent: the sweep is the departure's net.
+    const next = await sweepTaxRefundTrucks({ now: NOW, batchIds: [truck.T11!] });
+    expect(next.claimed).toEqual([{ batchId: truck.T11!, receiptId: receipt.rO! }]);
+    const rows = await told('T11', 'departed');
+    const logist = rows.filter((row) => row.userId === person.logist);
+    expect(logist).toHaveLength(1);
+    expect(logist[0]!.text).toContain(`🧾 ${truckCode.T11} jo‘nadi — ichida 1 ta tax refund prixod: ${code.A}`);
+    expect(logist[0]!.text).toContain('Agentga hujjatlar yuborildimi?');
+    // The seller heard of rO at loading; «jo‘nadi» is the office's question.
+    expect(rows.filter((row) => row.userId === person.sellerA)).toEqual([]);
+    // Once.
+    expect((await sweepTaxRefundTrucks({ now: NOW, batchIds: [truck.T11!] })).claimed).toEqual([]);
   });
 });
 
@@ -486,15 +526,20 @@ describe('«Jo‘natish» (§J6, his 4a)', () => {
     expect(sweep.claimed).toEqual([]);
     expect(await told('T5', 'loading')).toEqual([]);
 
-    // A prixod marked AFTER the departure (rH rode T5 unmarked): the next sweep announces
-    // IT — and never again the pair the departure told (the claim's own «departed first»
-    // clause, the one guard a truck with something new left to claim meets).
+    // A prixod marked AFTER the departure (rH rode T5 unmarked): the next sweep asks
+    // «jo‘nadi» about IT alone — never again the pair the departure told — and its seller,
+    // whom nobody told of it at loading, hears his own prixod.
     await tick('rH');
     const late = await sweepTaxRefundTrucks({ now: NOW, batchIds: [truck.T5!] });
     expect(late.claimed).toEqual([{ batchId: truck.T5!, receiptId: receipt.rH! }]);
-    const loading = await told('T5', 'loading');
-    expect(loading.filter((row) => row.userId === person.logist)).toHaveLength(1);
-    expect(loading[0]!.text).not.toContain(code.B);
+    expect(await told('T5', 'loading')).toEqual([]);
+    const departed = await told('T5', 'departed');
+    const aboutH = departed.filter((row) => row.userId === person.logist && !row.text.includes(code.B!));
+    expect(aboutH).toHaveLength(1);
+    expect(aboutH[0]!.text).toContain(`🧾 ${truckCode.T5} jo‘nadi — ichida 1 ta tax refund prixod: ${code.A}`);
+    const sellerA = departed.filter((row) => row.userId === person.sellerA);
+    expect(sellerA).toHaveLength(1);
+    expect(sellerA[0]!.text).toContain(`• ${code.A} (TR-${SFX}-rH)`);
   });
 
   it('counts the PRIXODS, not the client codes: two tax-refund prixods of one client are «2 ta», the code named once', async () => {
@@ -521,6 +566,13 @@ describe('the after-papers message (§J3)', () => {
     expect(await trucksWithPapersSent(receipt.rI!)).toEqual([]);
     expect(await trucksWithPapersSent(receipt.rJ!)).toEqual([]);
     expect(await trucksWithPapersSent(receipt.rK!)).toEqual([]);
+  });
+
+  it('papers sent before the truck left count too, and one carton still aboard is enough', async () => {
+    // A loading truck whose papers went to the agent early: its reserved cartons ride it.
+    expect((await trucksWithPapersSent(receipt.rP!)).map((t) => t.code)).toEqual([truckCode.T12]);
+    // On the road with one of two cartons found at the destination: still aboard, still warned.
+    expect((await trucksWithPapersSent(receipt.rQ!)).map((t) => t.code)).toEqual([truckCode.T13]);
   });
 
   it('a tick on a prixod riding a truck whose papers went to the agent tells that truck’s office — never the presser', async () => {
