@@ -557,3 +557,23 @@ Kernel (the lead): 0153 + schema + the probe module + `taxRefundSql` / `taxRefun
 Packages in worktrees on the kernel commit: **P1a** the TR mark on screens (J3, J4); **P1b** the papers and the
 reminder (J5, J6); **P2a** bitimsiz surfaces (J8 list, home rows, svodka, morning sweep, «Prixod keldi», card cell
 state); **P2b** the send page + action + link back (J9, J10, `/hisoblash/[id]` head).
+
+## K. As built and reviewed (2026-12-04) — overrides §J where it says so
+
+Built as the kernel + P1a/P1b/P2a/P2b of §J13, then reviewed as built by seven lenses with a reproducing skeptic per
+finding (30 kept, 0 refuted) and the fixes reviewed again. Where the build differs from §J (DECISIONS #1863-#1866):
+
+- **J7 states:** a fifth state **`closed`** — the prixod's own deal is won or lost: not warned, listed, nagged or offered
+  «🧮» (the press refuses `deal_not_open`, so the first build nagged about a door that only opened onto a refusal).
+- **J7 `ok` (ii):** an answer a LATER seal on the same card outranked no longer counts (`answerFloorStandsSql`'s clause).
+- **J7 `ok` (iii)** («a request this prixod was SENT to is sealed or answered») is **withdrawn**: it read `ok` on a deal
+  the prixod had been re-filed onto, and tied to the own deal it is (i) or (ii).
+- **J7 `elsewhere`:** the lead arm is driven from the client (`leads.client_id UNION lead_about_client.client_id`) —
+  the OR spelling walked every live lead calculation per prixod (17.5 s → 0.19 s on one fixture).
+- **J8 «Prixod keldi»:** `ok` / `closed` on a card with no price keeps «💰 narx qo‘ying».
+- **J9:** the page and the press ask `elsewhere` (attach-only, or `calc_elsewhere` for a lead); `openCalcRequest` takes
+  the prixod's lock when a prixod is sent from; an open job naming the prixod answers `already_in_calc` first (attach
+  exempt); the card's muted line is the page's own choice; the success revalidates nothing (#1865).
+- **J3 papers sent:** only trucks whose papers can still change (forming / loading / in_transit) and, on the road, only
+  while a carton of the prixod is still aboard.
+- **J6:** the «jo‘nadi» count is prixods, not codes; the office is read before the claim; the window read runs JIT off.
