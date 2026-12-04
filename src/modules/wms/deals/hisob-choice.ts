@@ -44,7 +44,38 @@ export interface HisobOwnDeal {
   state: 'no_calc' | 'in_calc' | 'ok';
 }
 
-export type HisobChoiceRefusal = 'deal_not_open' | 'deal_has_calc' | 'already_in_calc' | 'not_your_cargo';
+export type HisobChoiceRefusal =
+  | 'deal_not_open'
+  | 'deal_has_calc'
+  | 'already_in_calc'
+  | 'not_your_cargo'
+  | 'calc_elsewhere';
+
+/**
+ * The prixod's own deal as the ranking reads it, from the sentence's state
+ * (`calcStatesFor`) — ONE mapping for the page, the press and the tests: a
+ * `closed` own deal is refused by `open` before its state is read, and
+ * `no_deal` cannot reach here with an own deal.
+ */
+export function hisobOwnIn(
+  own: { id: string; open: boolean } | null,
+  state: 'no_deal' | 'closed' | 'in_calc' | 'ok' | 'no_calc' | null | undefined,
+): HisobOwnDeal | null {
+  if (!own) return null;
+  const read = state === 'in_calc' || state === 'ok' ? state : 'no_calc';
+  return { id: own.id, open: own.open, state: read };
+}
+
+/**
+ * The client's calculation standing on ANOTHER card (the sentence's
+ * `elsewhere`) — a deal-less prixod is then told «🔗 shu bitimga ulang», and
+ * the press opens no second job for one cargo (J0.6, §J7; the as-built review
+ * found the page and the press ignoring it).
+ */
+export interface HisobElsewhere {
+  kind: 'deal' | 'lead';
+  id: string;
+}
 
 export type HisobChoice =
   | { kind: 'refused'; reason: HisobChoiceRefusal }
@@ -72,13 +103,23 @@ const newestFirst = (a: HisobDealIn, b: HisobDealIn) =>
 export function hisobDealChoices(
   deals: readonly HisobDealIn[],
   own: HisobOwnDeal | null,
-  opts: { mayNew: boolean },
+  opts: { mayNew: boolean; elsewhere: HisobElsewhere | null },
 ): HisobChoice {
   if (own) {
     if (!own.open) return { kind: 'refused', reason: 'deal_not_open' };
     if (own.state === 'in_calc') return { kind: 'refused', reason: 'already_in_calc' };
     if (own.state === 'ok') return { kind: 'refused', reason: 'deal_has_calc' };
     return { kind: 'own', dealId: own.id };
+  }
+  if (opts.elsewhere) {
+    // A calculation already stands for this client on another card: no new
+    // job — only «🔗 Faqat biriktirish» onto the deal that holds it. A lead
+    // holds no prixod (wait until it is a deal), and a deal this presser may
+    // not use is not his to attach to: both are no holder in `deals`.
+    const elsewhereId = opts.elsewhere.id;
+    const holder = deals.find((d) => d.id === elsewhereId);
+    if (!holder) return { kind: 'refused', reason: 'calc_elsewhere' };
+    return { kind: 'choose', send: [], linkOnly: [holder.id], preselect: null, allowNew: false };
   }
   const sorted = [...deals].sort(newestFirst);
   const shells = sorted.filter((d) => d.state === 'shell');

@@ -95,6 +95,14 @@ describe('«Prixod keldi» with the bitimsiz state — one sentence per state', 
     );
   });
 
+  it('`ok` on a card with NO price (a standing «Готово» answer never writes the card) keeps «💰 narx qo‘ying»; a won/lost deal too', () => {
+    // The as-built review: the price control's alarm is folded into this one row, and the
+    // first spelling printed «🔗 Bitim» here — the only sentence that said «no price» was gone.
+    expect(dealLineOf({ dealState: 'unpriced', dealCode: 'B-1', calcState: 'ok' })).toBe('💰 B-1 bitimida narx yo‘q — narx qo‘ying');
+    expect(dealLineOf({ dealState: 'unpriced', dealCode: 'B-1', calcState: 'closed' })).toBe('💰 B-1 bitimida narx yo‘q — narx qo‘ying');
+    expect(dealLineOf({ dealState: 'priced', dealCode: 'B-1', calcState: 'closed' })).toBe('🔗 Bitim: B-1');
+  });
+
   it('a row WITHOUT the state — written before 0153, or one migration behind — reads exactly as before (#688)', () => {
     expect(dealLineOf({ dealState: 'none' })).toBe('⚠️ Narxlangan bitimi yo‘q — narxlatib qo‘ying');
     expect(dealLineOf({ dealState: 'unpriced', dealCode: 'B-1' })).toBe('💰 B-1 bitimida narx yo‘q — narx qo‘ying');
@@ -364,9 +372,14 @@ describe('the wiring no behaviour can see', () => {
     expect(page).not.toMatch(/productNameRu|product_name_ru/);
   });
 
-  it('the home rows: the seller’s OWN clients on the pool; the logist’s «Sotuvchisiz» JIT off within the budget; both behind the probe', () => {
+  it('the home rows: the seller’s OWN clients and the logist’s «Sotuvchisiz», both JIT off within a budget; both behind the probe', () => {
     const flows = read('src/modules/wms/home/role-flows.ts');
-    expect(flows).toMatch(/bitimsizCargo\(db, \{ asOf: opts\.asOf \?\? new Date\(\), ownerId: actorId, warehouseIds: undefined, opts: calcOpts \}\)/);
+    // The seller's row is budgeted too: the whole home waits on it (the as-built review
+    // measured the first spelling of the sentence at 5.5 s here).
+    expect(flows).toMatch(
+      /withoutJit\(\s*\(exec\) =>\s*bitimsizCargo\(exec, \{ asOf: opts\.asOf \?\? new Date\(\), ownerId: actorId, warehouseIds: undefined, opts: calcOpts \}\),\s*\{ timeoutMs: SELLER_BITIMSIZ_BUDGET_MS \},?\s*\)/,
+    );
+    expect(flows).not.toMatch(/bitimsizCargo\(db\b/);
     expect(flows).toMatch(/withoutJit\(\s*\(exec\) =>\s*bitimsizCargo\(exec, \{[\s\S]{0,200}sellerId: 'none',[\s\S]{0,80}\{ timeoutMs: UNBILLED_BUDGET_MS \}/);
     expect(flows.match(/calcOpts\.sentFrom\s*\?/g)).toHaveLength(2);
     const home = read('src/app/(protected)/page.tsx');

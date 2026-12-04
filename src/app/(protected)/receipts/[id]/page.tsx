@@ -49,7 +49,9 @@ import { ReturnToSender } from './return-to-sender';
 import { canWriteDeal, openDealsForClient, withCargo } from '@/modules/wms/deals/service';
 import { mayEditDealTerms, mayHisoblatish, mayRefileReceipt } from '@/modules/wms/deals/door';
 import { calcStateOptions } from '@/modules/wms/receipts/calc-state';
-import { bitimsizCargo, wantsHisob, worthAttachingClients } from '@/modules/wms/receipts/bitimsiz';
+import { bitimsizCargo, wantsHisob } from '@/modules/wms/receipts/bitimsiz';
+import { hisobDealsFor } from '@/modules/wms/receipts/calc-send';
+import { hisobDealChoices } from '@/modules/wms/deals/hisob-choice';
 import { receiptHisobPath } from '@/modules/platform/notifications/receipt-arrival';
 import { mayOpenLead } from '@/modules/wms/crm/lead-door';
 import { BackLink } from '@/components/back-link';
@@ -532,12 +534,26 @@ export default async function ReceiptDetailPage({
         };
         // The send page's own door over the same four facts (§J9): the VED and the
         // warehouse see the state and are offered no 🧮.
-        if (calcOpts.sentFrom && wantsHisob(row) && mayHisoblatish(actor, refileFacts)) {
-          const worth = row.state === 'no_deal' ? (await worthAttachingClients(db, [receipt.clientId])).size > 0 : false;
-          dealHisob = {
-            href: receiptHisobPath(id),
-            hint: row.state === 'no_calc' ? 'own' : worth ? 'pick' : 'new',
-          };
+        // The muted line under it is the send page's OWN choice (`hisobDealChoices`
+        // over the same readers), never a second guess: a client whose only open
+        // deal is the round-111 shell is told the job goes onto that shell, not
+        // that a deal opens (the as-built review).
+        if (calcOpts.sentFrom && wantsHisob(row)) {
+          if (row.state === 'no_calc') {
+            if (mayHisoblatish(actor, refileFacts)) dealHisob = { href: receiptHisobPath(id), hint: 'own' };
+          } else {
+            const usable = (await hisobDealsFor(id, receipt.clientId)).filter((d) =>
+              mayHisoblatish(actor, refileFacts, { ownerId: d.ownerId }),
+            );
+            const choice = hisobDealChoices(
+              usable.map((d) => ({ id: d.id, state: d.state, createdAt: d.createdAt })),
+              null,
+              { mayNew: mayHisoblatish(actor, refileFacts), elsewhere: null },
+            );
+            const hint =
+              choice.kind === 'new' ? 'new' : choice.kind === 'auto' ? 'shell' : choice.kind === 'choose' ? 'pick' : null;
+            if (hint) dealHisob = { href: receiptHisobPath(id), hint };
+          }
         }
       }
     } catch (err) {

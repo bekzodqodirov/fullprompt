@@ -17,6 +17,7 @@ import { hisobDealOwner, isHisPrixod, mayEditDealTerms, mayHisoblatish } from '@
 import {
   hisobDealChoices,
   hisobDealsSeen,
+  hisobOwnIn,
   hisobPickRefusal,
   type HisobDealIn,
   type HisobDealPick,
@@ -168,10 +169,9 @@ export async function sendToCalcAction(input: HisobSendInput): Promise<HisobSend
     ]);
     const usable = deals.filter((d) => mayHisoblatish(actor, facts, { ownerId: d.ownerId }));
     const mayNew = mayHisoblatish(actor, facts);
-    const state = states.get(receiptId)?.state ?? 'no_deal';
-    const ownIn: HisobOwnDeal | null = own
-      ? { id: own.id, open: own.open, state: state === 'no_deal' ? 'no_calc' : state }
-      : null;
+    const facts0 = states.get(receiptId);
+    const ownIn: HisobOwnDeal | null = hisobOwnIn(own, facts0?.state);
+    const elsewhere = facts0?.elsewhere ? { kind: facts0.elsewhere.kind, id: facts0.elsewhere.id } : null;
     const dealIns: HisobDealIn[] = usable.map((d) => ({ id: d.id, state: d.state, createdAt: d.createdAt }));
 
     // The door, over the target THIS press uses (§J9): the VED and the
@@ -229,11 +229,16 @@ export async function sendToCalcAction(input: HisobSendInput): Promise<HisobSend
     const notHis = await refileRefusal(actor, receiptId, refileTarget);
     if (notHis) return { error: notHis };
     if (!resumed && !refusal) {
-      const choice = hisobDealChoices(dealIns, ownIn, { mayNew });
-      if (choice.kind === 'refused') refusal = choice.reason;
-      else if (hisobDealsSeen(dealIns, ownIn) !== input.dealsSeen) refusal = 'deal_changed';
-      else refusal = hisobPickRefusal(choice, pick);
-      if (!refusal && (await prixodInOpenCalc(receiptId))) refusal = 'already_in_calc';
+      // The most specific truth first: an open job already NAMES this prixod — a new job
+      // is refused in those words, whatever else the list says. Attaching (link only)
+      // opens no job, so it may still put a detached prixod back on its job's deal.
+      if (pick.kind !== 'link' && (await prixodInOpenCalc(receiptId))) refusal = 'already_in_calc';
+      else {
+        const choice = hisobDealChoices(dealIns, ownIn, { mayNew, elsewhere });
+        if (choice.kind === 'refused') refusal = choice.reason;
+        else if (hisobDealsSeen(dealIns, ownIn) !== input.dealsSeen) refusal = 'deal_changed';
+        else refusal = hisobPickRefusal(choice, pick);
+      }
     }
     if (refusal) {
       // A TWIN of this very press (a retry crossing a slow first answer) may
@@ -347,7 +352,9 @@ export async function sendToCalcAction(input: HisobSendInput): Promise<HisobSend
       entityType: 'receipt',
       entityId: receiptId,
       action: 'update',
-      after: { calcSent: `${dealCode} · ${section}` },
+      // The deal's code alone: History prints the value verbatim in every locale, and the
+      // section is the bot's word («podklyuch»), not a reader's (the as-built review).
+      after: { calcSent: dealCode },
     }).catch((err) => logger.error({ err, receiptId }, '[hisob] calcSent audit not written'));
 
     // (5) What the VED will ask — its own catch: a failed read must not turn

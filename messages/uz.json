@@ -7114,6 +7114,7 @@
     "cardInCalc": "⏳ VEDda hisoblanmoqda",
     "hisobHintNew": "bitim o‘zi ochiladi va VEDga ketadi",
     "hisobHintPick": "bitimni tanlaysiz, so‘rov VEDga ketadi",
+    "hisobHintShell": "so‘rov mijozning bo‘sh bitimiga ketadi",
     "hisobHintOwn": "so‘rov shu bitimdan VEDga ketadi"
   },
   "hisoblatish": {
@@ -7128,6 +7129,7 @@
     "total": "Jami: {boxes} kor. · {kg} kg · {m3} m³",
     "state": {
       "no_deal": "❌ Bitim biriktirilmagan",
+      "closed": "Prixod turgan bitim yopilgan (yutilgan yoki yo‘qotilgan) — hisob so‘ralmaydi.",
       "no_calc": "⚠️ Bitimda narx yo‘q — hisob-kitob qilinmagan",
       "no_calc_typed": "⚠️ Narx qo‘lda yozilgan — hisob-kitobdan emas",
       "in_calc": "⏳ VEDda hisoblanmoqda",
@@ -7186,6 +7188,7 @@
       "too_many_open": "Sizda javob kutayotgan so‘rovlar juda ko‘p — avvalgilari javob olsin.",
       "too_many_items": "Tovar qatorlari juda ko‘p.",
       "deal_not_open": "Prixod turgan bitim yopilgan — yangi so‘rov ochib bo‘lmaydi.",
+      "calc_elsewhere": "Bu mijozning hisobi boshqa kartada bor — yangi so‘rov ochilmaydi. Prixodni o‘sha bitimga biriktiring (hisob lidda bo‘lsa — lid bitimga aylanganda).",
       "deal_has_calc": "Bu bitimning narxi allaqachon hisob-kitobdan — yangi so‘rov kerak emas.",
       "already_in_calc": "Bu yuk VEDda hisoblanmoqda — javobni kuting.",
       "deal_changed": "Bitimlar shu orada o‘zgardi — sahifani yangilang.",

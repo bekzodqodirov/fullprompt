@@ -89,7 +89,7 @@ export const RECEIPT_DEAL_ANCHOR = 'bitim';
  * A row WITHOUT the field — every row written before 0153, and every row a
  * server one migration behind writes — keeps today's words and keyboard (#688).
  */
-export const ARRIVAL_CALC_STATES = ['no_deal', 'in_calc', 'ok', 'no_calc'] as const;
+export const ARRIVAL_CALC_STATES = ['no_deal', 'closed', 'in_calc', 'ok', 'no_calc'] as const;
 export type ArrivalCalcState = (typeof ARRIVAL_CALC_STATES)[number];
 
 export function arrivalCalcStateOf(payload: Record<string, unknown>): ArrivalCalcState | null {
@@ -176,6 +176,13 @@ function calcDealLine(state: ArrivalCalcState, payload: Record<string, unknown>,
     case 'in_calc':
       return `⏳ ${L.arrivalCalcInCalc.replace('{code}', code)}`;
     case 'ok':
+    case 'closed':
+      // A standing «Готово» answer makes the state `ok` and never writes the
+      // card, so `ok` on a quote-less card is ordinary — and that card still
+      // needs its number: yesterday's «💰 narx qo‘ying» stays (the price
+      // control's alarm is folded into this one row; the as-built review
+      // found it silenced). A won or lost deal the same.
+      if (payload.dealState === 'unpriced') return `💰 ${L.arrivalUnpriced.replace('{code}', code)}`;
       return code ? `🔗 ${L.arrivalDeal.replace('{code}', code)}` : null;
     case 'no_calc':
       // `dealState` already says which: a number on the card (priced) is one

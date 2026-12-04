@@ -376,7 +376,10 @@ export function HisobSendForm({
                       .join(' · ')}
                   </p>
                   {customs ? (
-                    <div className="grid grid-cols-2 gap-2">
+                    // One column (§3.3): two boxes side by side sat at different heights
+                    // under labels of unequal length at 360 px in uz once the phone's text
+                    // is enlarged (about 1.15× and up — measured by the as-built review).
+                    <div className="space-y-2">
                       <label className="block min-w-0">
                         <span className="text-xs text-ink-600">{t('pieces')}</span>
                         <input

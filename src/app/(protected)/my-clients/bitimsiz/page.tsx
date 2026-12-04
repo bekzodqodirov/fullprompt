@@ -4,7 +4,6 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { getActor } from '@/modules/platform/rbac/authorize';
 import { mayOpenMyClients } from '@/modules/platform/clients/card-door';
 import { salesManagerOptions } from '@/modules/platform/rbac/queries';
-import { db } from '@/modules/platform/db/client';
 import { isBudgetMiss, withoutJit } from '@/modules/platform/db/no-jit';
 import { notificationLabels } from '@/modules/platform/notifications/labels';
 import { EmptyState, PageHeader } from '@/components/ui/page';
@@ -82,11 +81,10 @@ export default async function BitimsizPage({
   };
   let list: BitimsizRow[] | null = null;
   try {
-    // The whole company is a read over every live prixod — JIT off with a budget; a
-    // seller's own book starts from `clients.sales_manager_id` and is a handful of rows.
-    list = scope.seesAll
-      ? await withoutJit((exec) => bitimsizCargo(exec, query), { timeoutMs: OFFICE_BUDGET_MS })
-      : await bitimsizCargo(db, query);
+    // The whole company is a read over every live prixod; a seller's own book starts from
+    // `clients.sales_manager_id` and is a handful of rows — both JIT off and budgeted, so a
+    // slow day is a sentence and never a page held open on a pool connection.
+    list = await withoutJit((exec) => bitimsizCargo(exec, query), { timeoutMs: OFFICE_BUDGET_MS });
   } catch (err) {
     if (!isBudgetMiss(err)) throw err;
     console.warn('[bitimsiz] the list missed its budget', err instanceof Error ? err.message : err);

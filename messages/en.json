@@ -7114,6 +7114,7 @@
     "cardInCalc": "⏳ Being calculated by the VED",
     "hisobHintNew": "a deal opens by itself and goes to the VED",
     "hisobHintPick": "you choose the deal, the request goes to the VED",
+    "hisobHintShell": "the request goes onto the client’s empty deal",
     "hisobHintOwn": "the request goes to the VED on this deal"
   },
   "hisoblatish": {
@@ -7128,6 +7129,7 @@
     "total": "Total: {boxes} ctn · {kg} kg · {m3} m³",
     "state": {
       "no_deal": "❌ No deal attached",
+      "closed": "The deal the receipt stands on is closed (won or lost) — no calculation is asked for.",
       "no_calc": "⚠️ The deal has no price — nothing was calculated",
       "no_calc_typed": "⚠️ The price was typed by hand — not from a calculation",
       "in_calc": "⏳ Being calculated by the VED",
@@ -7186,6 +7188,7 @@
       "too_many_open": "You have too many requests waiting for an answer — let the earlier ones be answered first.",
       "too_many_items": "Too many goods lines.",
       "deal_not_open": "The deal the receipt stands on is closed — no new request can be opened.",
+      "calc_elsewhere": "This client already has a calculation on another card — no new request is opened. Attach the receipt to that deal (if the calculation is on a lead — once the lead becomes a deal).",
       "deal_has_calc": "This deal's price already came from a calculation — no new request is needed.",
       "already_in_calc": "This cargo is already being calculated — wait for the answer.",
       "deal_changed": "The deals changed meanwhile — reload the page.",

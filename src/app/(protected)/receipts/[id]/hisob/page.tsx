@@ -7,7 +7,7 @@ import { isUuidShaped } from '@/modules/platform/audit/fields';
 import { PageHeader } from '@/components/ui/page';
 import { mayEditDealTerms, mayHisoblatish } from '@/modules/wms/deals/door';
 import { withCargo } from '@/modules/wms/deals/service';
-import { hisobDealChoices, hisobDealsSeen, type HisobDealIn, type HisobOwnDeal } from '@/modules/wms/deals/hisob-choice';
+import { hisobDealChoices, hisobDealsSeen, hisobOwnIn, type HisobDealIn, type HisobOwnDeal } from '@/modules/wms/deals/hisob-choice';
 import { bookLawsFor } from '@/modules/wms/calc/book-laws';
 import type { CalcSection } from '@/modules/wms/calc/intake';
 import { mayReadReceipt } from '@/modules/wms/receipts/read-door';
@@ -111,11 +111,12 @@ export default async function HisobSendPage({
     prixodInOpenCalc(id),
   ]);
   const state = states.get(id) ?? null;
-  const ownIn: HisobOwnDeal | null = own
-    ? { id: own.id, open: own.open, state: !state || state.state === 'no_deal' ? 'no_calc' : state.state }
-    : null;
+  const ownIn: HisobOwnDeal | null = hisobOwnIn(own, state?.state);
   const dealIns: HisobDealIn[] = usable.map((d) => ({ id: d.id, state: d.state, createdAt: d.createdAt }));
-  const choice = hisobDealChoices(dealIns, ownIn, { mayNew });
+  const choice = hisobDealChoices(dealIns, ownIn, {
+    mayNew,
+    elsewhere: state?.elsewhere ? { kind: state.elsewhere.kind, id: state.elsewhere.id } : null,
+  });
   const allLines = goods.lots.flatMap((lot) =>
     lot.lines.map((line) => ({ ...line, lot: lot.letter ?? '' })),
   );
@@ -141,6 +142,7 @@ export default async function HisobSendPage({
   const stateLine = (() => {
     if (!state) return null;
     if (state.state === 'no_deal') return t('state.no_deal');
+    if (state.state === 'closed') return t('state.closed');
     if (state.state === 'in_calc') return t('state.in_calc');
     if (state.state === 'ok') return t('state.ok');
     return state.typed ? t('state.no_calc_typed') : t('state.no_calc');

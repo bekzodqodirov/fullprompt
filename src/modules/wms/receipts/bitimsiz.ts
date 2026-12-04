@@ -40,8 +40,8 @@ import { ownDealSql, worthAttachingSql } from './deal-state';
  * would be #714 with the fence blind to it.
  */
 
-/** The states the list draws — `ok` is not listed. */
-export type BitimsizState = Exclude<CalcState, 'ok'>;
+/** The states the list draws — `ok` and `closed` (a won or lost own deal) are not listed. */
+export type BitimsizState = Exclude<CalcState, 'ok' | 'closed'>;
 
 export interface BitimsizRow {
   receiptId: string;
@@ -157,7 +157,7 @@ export async function bitimsizCargo(exec: Exec, q: BitimsizQuery): Promise<Bitim
              r.sales_manager_id::text AS stamped_seller_id,
              r.warehouse_id::text AS warehouse_id, w.code AS warehouse_code,
              r.received_at AS received_ord, r.received_at::text AS received_at,
-             ${calcStateCaseSql('r', q.opts)} AS state,
+             ${calcStateCaseSql('r')} AS state,
              ${calcTypedSql('r')} AS typed,
              od.id::text AS deal_id, od.code AS deal_code, od.owner_id::text AS deal_owner_id,
              ew.kind AS ew_kind, ew.id::text AS ew_id, ew.label AS ew_label,
@@ -184,7 +184,7 @@ export async function bitimsizCargo(exec: Exec, q: BitimsizQuery): Promise<Bitim
        WHERE ${bitimsizCargoSql('r')}
          ${sql.join(filters, sql` `)}
     ) x
-    WHERE x.state <> 'ok'
+    WHERE x.state NOT IN ('ok', 'closed')
     ORDER BY CASE x.state WHEN 'no_deal' THEN 0 WHEN 'no_calc' THEN 1 ELSE 2 END,
              x.received_ord, x.number
   `)) as unknown as {
@@ -218,7 +218,7 @@ export async function bitimsizCargo(exec: Exec, q: BitimsizQuery): Promise<Bitim
 
   const today = tashkentDay(q.asOf);
   return rows
-    .filter((row): row is typeof row & { state: BitimsizState } => row.state !== 'ok')
+    .filter((row): row is typeof row & { state: BitimsizState } => row.state !== 'ok' && row.state !== 'closed')
     .map((row) => {
       const receivedAt = new Date(row.received_at);
       return {
@@ -345,19 +345,4 @@ export function readBitimsizFilters(
   const raw = params.sotuvchi ?? '';
   const sellerId = !opts.seesAll ? null : raw === 'none' ? 'none' : UUID.test(raw) ? raw : null;
   return { tab, sellerId };
-}
-
-/**
- * The clients (of these) that have an OPEN deal worth attaching cargo to — the card's
- * muted line under «🧮» («bitim o‘zi ochiladi» vs «bitimni tanlaysiz»). The same
- * `worthAttachingSql` the list's `attachable` reads.
- */
-export async function worthAttachingClients(exec: Exec, clientIds: readonly string[]): Promise<Set<string>> {
-  if (clientIds.length === 0) return new Set();
-  const rows = (await exec.execute(sql`
-    SELECT DISTINCT wd.client_id::text AS client_id
-      FROM deals wd JOIN deal_stages wds ON wds.id = wd.stage_id AND wds.kind = 'open'
-     WHERE wd.client_id IN (${idList(clientIds)}) AND ${worthAttachingSql('wd')}
-  `)) as unknown as { client_id: string }[];
-  return new Set(rows.map((row) => row.client_id));
 }

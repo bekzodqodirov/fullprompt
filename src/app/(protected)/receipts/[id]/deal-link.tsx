@@ -54,7 +54,7 @@ export function DealLink({
    * door (`mayHisoblatish`) admits this reader, a calculation is the answer and 0153
    * landed; with one muted line saying what the press will do with the deal.
    */
-  hisob?: { href: string; hint: 'new' | 'pick' | 'own' } | null;
+  hisob?: { href: string; hint: 'new' | 'pick' | 'own' | 'shell' } | null;
   /**
    * May this reader take the prixod off a deal (`mayRefileReceipt` with a
    * `null` target)? False for a seller drawn the cell only to file a prixod
@@ -220,7 +220,15 @@ export function DealLink({
             {tb('hisob')}
           </Link>
           <p className="text-xs text-ink-500">
-            {tb(hisob.hint === 'new' ? 'hisobHintNew' : hisob.hint === 'pick' ? 'hisobHintPick' : 'hisobHintOwn')}
+            {tb(
+              hisob.hint === 'new'
+                ? 'hisobHintNew'
+                : hisob.hint === 'pick'
+                  ? 'hisobHintPick'
+                  : hisob.hint === 'shell'
+                    ? 'hisobHintShell'
+                    : 'hisobHintOwn',
+            )}
           </p>
         </div>
       )}
@@ -270,7 +278,13 @@ function CalcStateLine({
       <p className="text-sm text-ink-700">
         {words}{' '}
         {ew.href ? (
-          <Link href={ew.href} className="font-mono font-bold text-brand-700 underline">
+          <Link
+            href={ew.href}
+            className={
+              // A deal's CODE is drawn as a code; a lead's NAME is a person's or a company's.
+              ew.kind === 'deal' ? 'font-mono font-bold text-brand-700 underline' : 'font-semibold text-brand-700 underline'
+            }
+          >
             {ew.label}
           </Link>
         ) : (

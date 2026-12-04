@@ -7114,6 +7114,7 @@
     "cardInCalc": "⏳ 报关核算中",
     "hisobHintNew": "交易将自动创建并发送给报关",
     "hisobHintPick": "您选择交易，请求发送给报关",
+    "hisobHintShell": "请求将挂到客户的空交易上",
     "hisobHintOwn": "请求按此交易发送给报关"
   },
   "hisoblatish": {
@@ -7128,6 +7129,7 @@
     "total": "合计：{boxes} 箱 · {kg} 公斤 · {m3} 立方米",
     "state": {
       "no_deal": "❌ 未关联交易",
+      "closed": "入库单所在的交易已关闭（成交或失败）— 无需核算。",
       "no_calc": "⚠️ 交易没有价格 — 未经核算",
       "no_calc_typed": "⚠️ 价格为手动填写 — 并非来自核算",
       "in_calc": "⏳ 报关员正在核算",
@@ -7186,6 +7188,7 @@
       "too_many_open": "您等待答复的请求太多 — 请先等之前的请求答复。",
       "too_many_items": "货物行太多。",
       "deal_not_open": "入库单所在的交易已关闭 — 无法新建请求。",
+      "calc_elsewhere": "该客户在另一张卡片上已有核算 — 不再新建请求。请把入库单关联到那笔交易（若核算在线索上 — 待线索转为交易后）。",
       "deal_has_calc": "该交易的价格已来自核算 — 不需要新请求。",
       "already_in_calc": "该货物正在核算 — 请等待答复。",
       "deal_changed": "交易已发生变化 — 请刷新页面。",

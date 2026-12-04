@@ -71,7 +71,7 @@ export function sellerNoCalcText(input: { rows: readonly BitimsizRow[]; link: st
   const lines = [`📦 Bitimsiz / hisobsiz yuk: ❌ ${counts.noDeal} · ⚠️ ${counts.noCalc}`];
   const blocks: [string, BitimsizRow[]][] = [
     ['❌ Bitim yo‘q — biriktiring yoki 🧮 hisoblatishga yuboring:', input.rows.filter((r) => r.state === 'no_deal' && !r.elsewhere)],
-    ['🔗 Hisob boshqa joyda bor — shu bitimga biriktiring:', input.rows.filter((r) => r.state === 'no_deal' && r.elsewhere)],
+    ['🔗 Hisob boshqa kartada bor — o‘shanga biriktiring:', input.rows.filter((r) => r.state === 'no_deal' && r.elsewhere)],
     ['⚠️ Narx hisob-kitobdan emas — 🧮 hisoblatishga yuboring:', input.rows.filter((r) => r.state === 'no_calc')],
   ];
   let shown = 0;

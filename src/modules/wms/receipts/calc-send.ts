@@ -260,7 +260,7 @@ export async function hisobDealsFor(receiptId: string, clientId: string): Promis
                 SELECT 1 FROM receipts hr
                  WHERE hr.deal_id = d.id AND hr.id <> ${receiptId}::uuid AND hr.voided_at IS NULL)
              THEN 'shell'
-             ELSE ${calcStateCaseSql('hy', { sentFrom: false })}
+             ELSE ${calcStateCaseSql('hy')}
            END AS state
       FROM deals d
       JOIN deal_stages ds ON ds.id = d.stage_id AND ds.kind = 'open'

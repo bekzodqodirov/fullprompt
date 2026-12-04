@@ -54,6 +54,12 @@ import { bitimsizCargo, bitimsizCounts, myBitimsizHref } from '../receipts/bitim
 /** The accountant home's budget for the all-history unpriced count (design §5.1). */
 export const UNBILLED_BUDGET_MS = 500;
 
+/**
+ * The seller home's «Bitimsiz / hisobsiz yuk» row — his own book, tens of milliseconds
+ * when the sentence is index-driven; the budget is the cliff stop, not the plan.
+ */
+export const SELLER_BITIMSIZ_BUDGET_MS = 1500;
+
 export interface SalesFlowCounts {
   /** Follow-ups due today or overdue — the morning screen's list. */
   callsDue: number;
@@ -136,10 +142,16 @@ export async function salesFlowCounts(
     // Own clients only — a seller's book is a handful of rows, so the plain
     // pool is enough here; the company-wide count below is the heavy one.
     uncollectedCount(db, { asOf: opts.asOf ?? new Date(), minDays: warn, ownerId: actorId, warehouseIds: undefined }),
-    // His own clients, from `clients.sales_manager_id` — a handful of prixods, the pool is
-    // enough. Caught: a home screen must not go down with a list (#472).
+    // His own clients, from `clients.sales_manager_id` — a handful of prixods — and still
+    // BUDGETED, JIT off: the whole home waits on this row, and the as-built review measured
+    // the first spelling of the sentence at 5.5 s here. A budget miss is a row without its
+    // number, never a slow home. Caught: a home screen must not go down with a list (#472).
     calcOpts.sentFrom
-      ? bitimsizCargo(db, { asOf: opts.asOf ?? new Date(), ownerId: actorId, warehouseIds: undefined, opts: calcOpts })
+      ? withoutJit(
+          (exec) =>
+            bitimsizCargo(exec, { asOf: opts.asOf ?? new Date(), ownerId: actorId, warehouseIds: undefined, opts: calcOpts }),
+          { timeoutMs: SELLER_BITIMSIZ_BUDGET_MS },
+        )
           .then((rows) => {
             const counts = bitimsizCounts(rows);
             return { noDeal: counts.noDeal, noCalc: counts.noCalc };

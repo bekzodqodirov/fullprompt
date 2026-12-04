@@ -23,7 +23,7 @@ import { db, pgClient } from '@/modules/platform/db/client';
 import { sendToCalcAction, type HisobSendInput } from '@/app/(protected)/receipts/[id]/hisob/actions';
 import { calcStateOptions, calcStatesFor } from '@/modules/wms/receipts/calc-state';
 import { calcSendGoodsFor, hisobDealsFor, hisobPrixodFor } from '@/modules/wms/receipts/calc-send';
-import { hisobDealsSeen, type HisobOwnDeal } from '@/modules/wms/deals/hisob-choice';
+import { hisobDealsSeen, hisobOwnIn, type HisobOwnDeal } from '@/modules/wms/deals/hisob-choice';
 
 /**
  * «🧮 Hisoblatishga yuborish» — the PRESS, through the real action
@@ -41,7 +41,7 @@ let cnWarehouse = '';
 let uzWarehouse = '';
 let stage = '';
 let closedStage = '';
-const made = { clients: [] as string[], receipts: [] as string[], deals: [] as string[] };
+const made = { clients: [] as string[], receipts: [] as string[], deals: [] as string[], leads: [] as string[] };
 
 async function person(name: string, role: string): Promise<string> {
   const [row] = (await db.execute(sql`
@@ -119,10 +119,7 @@ async function prixodOf(
 async function seenFor(receiptId: string): Promise<string> {
   const prixod = (await hisobPrixodFor(receiptId))!;
   const states = await calcStatesFor(db, [receiptId], await calcStateOptions());
-  const state = states.get(receiptId)!.state;
-  const own: HisobOwnDeal | null = prixod.ownDeal
-    ? { id: prixod.ownDeal.id, open: prixod.ownDeal.open, state: state === 'no_deal' ? 'no_calc' : state }
-    : null;
+  const own: HisobOwnDeal | null = hisobOwnIn(prixod.ownDeal, states.get(receiptId)!.state);
   const deals = own ? [] : await hisobDealsFor(receiptId, prixod.clientId!);
   return hisobDealsSeen(
     deals.map((d) => ({ id: d.id, state: d.state, createdAt: d.createdAt })),
@@ -204,6 +201,11 @@ afterAll(async () => {
       }
     }
   }
+  if (made.leads.length) {
+    await db.execute(sql`DELETE FROM calc_requests WHERE entity_type = 'lead' AND entity_id IN (${ids(made.leads)})`);
+    await db.execute(sql`DELETE FROM events WHERE entity_id IN (${ids(made.leads)})`);
+    await db.execute(sql`DELETE FROM leads WHERE id IN (${ids(made.leads)})`);
+  }
   if (made.receipts.length) {
     await db.execute(sql`UPDATE receipts SET deal_id = NULL, calc_request_id = NULL WHERE id IN (${ids(made.receipts)})`);
     await db.execute(sql`DELETE FROM receipt_lots WHERE receipt_id IN (${ids(made.receipts)})`);
@@ -273,6 +275,23 @@ describe('who the deal is born for (§J9, DOOR-2)', () => {
     expect(await requestsOn(deals[0]!.id)).toHaveLength(1);
   });
 
+  it('two DIFFERENT forms pressed in the same instant on one prixod: ONE job, the other refused already_in_calc', async () => {
+    // The seller from the morning message and the logist from the office list: two note ids,
+    // so the note-keyed retry cannot join them — the prixod's own lock must (the as-built review).
+    await signIn(people.seller);
+    const client = await clientOf(people.seller);
+    const own = await dealOf(client, people.seller, { quoted: '900' });
+    const prixod = await prixodOf(client, { deal: own });
+    const seen = await seenFor(prixod);
+    const [a, b] = await Promise.all([
+      press(prixod, { pick: { kind: 'own' }, dealsSeen: seen }),
+      press(prixod, { pick: { kind: 'own' }, dealsSeen: seen }),
+    ]);
+    const outcomes = [a, b].map((r) => (r.ok ? 'ok' : r.error)).sort();
+    expect(outcomes, JSON.stringify([a, b])).toEqual(['already_in_calc', 'ok']);
+    expect(await requestsOn(own)).toHaveLength(1);
+  });
+
   it('two concurrent presses of one form: one deal, one request, the prixod on that deal', async () => {
     await signIn(people.seller);
     const client = await clientOf(people.seller);
@@ -322,6 +341,47 @@ describe('the deal a new job may and may not go on (§J9)', () => {
     expect(await press(prixod, { pick: { kind: 'deal', id: done } })).toEqual({ error: 'deal_has_calc' });
     expect(await dealOfReceipt(prixod)).toBeNull();
     expect(await requestsOn(done)).toHaveLength(1);
+  });
+
+  it('a calculation already on an open LEAD about the client: no second job — calc_elsewhere, nothing minted (J0.6)', async () => {
+    await signIn(people.seller);
+    const client = await clientOf(people.seller);
+    const leadStage = (await one<{ id: string }>(sql`SELECT id::text FROM lead_stages WHERE kind = 'open' ORDER BY sort_order LIMIT 1`)).id;
+    const lead = (
+      await one<{ id: string }>(sql`
+        INSERT INTO leads (id, name, stage_id, owner_id, client_id, created_by)
+        VALUES (gen_random_uuid(), ${`Hisob lead ${tag()}`}, ${leadStage}::uuid, ${people.seller}::uuid, ${client}::uuid, ${people.seller}::uuid)
+        RETURNING id::text AS id`)
+    ).id;
+    made.leads.push(lead);
+    await db.execute(sql`
+      INSERT INTO calc_requests (id, entity_type, entity_id, requested_by, item_count, section, source, due_at)
+      VALUES (gen_random_uuid(), 'lead', ${lead}::uuid, ${people.seller}::uuid, 0, 'rastamojka', 'card', now() + interval '1 hour')`);
+    const prixod = await prixodOf(client);
+    expect(await press(prixod)).toEqual({ error: 'calc_elsewhere' });
+    expect(await dealsOfClient(client)).toHaveLength(0);
+    expect(await dealOfReceipt(prixod)).toBeNull();
+  });
+
+  it('a calculation already on ANOTHER open deal of the client: «Yangi bitim» is no longer offered — only attach to it', async () => {
+    await signIn(people.seller);
+    const client = await clientOf(people.seller);
+    const shell = await dealOf(client, people.seller, { title: 'Shell' });
+    const holder = await dealOf(client, people.seller);
+    await db.execute(sql`
+      INSERT INTO calc_requests (id, entity_type, entity_id, requested_by, item_count, section, source, due_at,
+                                 completed_at, completed_by, completed_via, answer_amount)
+      VALUES (gen_random_uuid(), 'deal', ${holder}::uuid, ${people.seller}::uuid, 0, 'rastamojka', 'card', now(),
+              now(), ${people.seller}::uuid, 'task', 640)`);
+    const prixod = await prixodOf(client);
+    // Neither a new deal nor the untouched shell: the page drew attach-only.
+    expect(await press(prixod, { pick: { kind: 'new' } })).toEqual({ error: 'deal_changed' });
+    expect(await press(prixod, { pick: { kind: 'deal', id: shell } })).toEqual({ error: 'deal_changed' });
+    expect(await requestsOn(shell)).toHaveLength(0);
+    const linked = await press(prixod, { pick: { kind: 'link', id: holder } });
+    expect(linked).toMatchObject({ ok: true, linked: true });
+    expect(await dealOfReceipt(prixod)).toBe(holder);
+    expect(await requestsOn(holder)).toHaveLength(1);
   });
 
   it('already_in_calc: the prixod’s own deal is being calculated', async () => {

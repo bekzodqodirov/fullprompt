@@ -566,6 +566,25 @@ export async function openCalcRequest(
         return { requestId: root.id, assigneeId: root.assignee_id, existing: true };
       }
     }
+    // «🧮 Hisoblatishga yuborish» (0153): ONE job per prixod at a time. The
+    // press's refusals (`already_in_calc`, the deal's own open job) are pool
+    // reads before anything is written, and two DIFFERENT forms carry two
+    // note ids — so the seller from the morning message and the logist from the
+    // office list pressing in the same instant both passed them and the rota
+    // handed two VEDs one cargo (the as-built review, reproduced). Under the
+    // prixod's own lock the same question is asked again of committed rows.
+    if (sentFrom && input.sentFromReceiptId) {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('calc-sent-prixod:' || ${input.sentFromReceiptId}::text))`);
+      const busy = (await tx.execute(sql`
+        SELECT 1 AS busy FROM calc_request_receipts x JOIN calc_requests q ON q.id = x.request_id
+         WHERE x.receipt_id = ${input.sentFromReceiptId}::uuid AND ${openRequestSql('q')}
+        UNION ALL
+        SELECT 1 FROM calc_requests q
+         WHERE q.entity_type = ${input.entityType} AND q.entity_id = ${input.entityId}::uuid AND ${openRequestSql('q')}
+        LIMIT 1
+      `)) as unknown as { busy: number }[];
+      if (busy.length > 0) throw new CalcError('already_in_calc');
+    }
     // A request lands on a lead only while it is OPEN, decided under the
     // lead's row lock: a win takes the same row FOR UPDATE while it moves the
     // lead's jobs onto their deals, so a job can no longer slip in between

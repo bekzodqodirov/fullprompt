@@ -117,9 +117,10 @@ async function mkRequest(
     supersedes?: string;
     seal?: { total: number; at: Date };
     requestedAt?: Date;
+    completedAt?: Date;
   } = {},
 ): Promise<string> {
-  const completed = opts.completedVia ? new Date() : null;
+  const completed = opts.completedVia ? (opts.completedAt ?? new Date()) : null;
   const [row] = await db
     .insert(calcRequests)
     .values({
@@ -308,13 +309,51 @@ describe('the sentence, state by state (§J7)', () => {
     expect((await stateOf(r)).state).toBe('no_calc');
   });
 
-  it('a request this prixod was SENT to and that was answered → ok, whatever the card says', async () => {
-    const d = await mkDeal(clientA, 50);
-    const elsewhereDeal = await mkDeal(clientA);
-    const r = await mkReceipt(clientA, d);
-    const req = await mkRequest(elsewhereDeal, { completedVia: 'task', answer: 999 });
+  it('a request this prixod was SENT to, answered, but left behind on ANOTHER deal by a re-file: no word about this deal → ⚠️', async () => {
+    // §J7's sent-from clause, withdrawn by the as-built review: it read `ok` on a deal the
+    // prixod had been re-filed onto, with no price or a hand-typed one (his 9a warns those).
+    const d2 = await mkDeal(clientA);
+    const d1 = await mkDeal(clientA);
+    const r = await mkReceipt(clientA, d2);
+    const req = await mkRequest(d1, { completedVia: 'task', answer: 999 });
     await db.insert(calcRequestReceipts).values({ requestId: req, receiptId: r, sentBy: userId });
+    const s = await stateOf(r);
+    expect(s.state).toBe('no_calc');
+    expect(s.typed).toBe(false);
+    await db.update(deals).set({ quotedAmount: '50.00', quotedCurrency: 'USD' }).where(eq(deals.id, d2));
+    expect((await stateOf(r)).state).toBe('no_calc');
+  });
+
+  it('an answer a LATER seal on the same card outranked: the sealed figure overwritten by hand → ⚠️ «qo‘lda» (his 9a)', async () => {
+    const d = await mkDeal(clientA, 1200);
+    await mkRequest(d, { completedVia: 'task', answer: 450, completedAt: at(1) });
+    await mkRequest(d, { completedVia: 'sealed', seal: { total: 1200, at: at(5) }, completedAt: at(5) });
+    const r = await mkReceipt(clientA, d);
     expect((await stateOf(r)).state).toBe('ok');
+    await db.update(deals).set({ quotedAmount: '900.00' }).where(eq(deals.id, d));
+    const s = await stateOf(r);
+    expect(s.state).toBe('no_calc');
+    expect(s.typed).toBe(true);
+  });
+
+  it('an answer a NEWER answer outranked stands no more — but the newer one is a price of its own → ok', async () => {
+    const d = await mkDeal(clientA, 610);
+    await mkRequest(d, { completedVia: 'task', answer: 450, completedAt: at(1) });
+    await mkRequest(d, { completedVia: 'task', answer: 610, completedAt: at(2) });
+    expect((await stateOf(await mkReceipt(clientA, d))).state).toBe('ok');
+  });
+
+  it('a won or lost own deal → `closed`: the price question is closed — never warned, listed or offered «🧮»', async () => {
+    const [won] = await db.select({ id: dealStages.id }).from(dealStages).where(eq(dealStages.kind, 'won')).limit(1);
+    const d = await mkDeal(clientA, 777);
+    await db.update(deals).set({ stageId: won!.id }).where(eq(deals.id, d));
+    const r = await mkReceipt(clientA, d);
+    const s = await stateOf(r);
+    expect(s.state).toBe('closed');
+    expect(s.dealId).toBe(d);
+    // …even with an OPEN request on it: closed is asked before ⏳.
+    await mkRequest(d);
+    expect((await stateOf(r)).state).toBe('closed');
   });
 });
 

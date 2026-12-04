@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   hisobDealChoices,
   hisobDealsSeen,
+  hisobOwnIn,
   hisobPickRefusal,
   type HisobChoiceRefusal,
   type HisobDealIn,
@@ -21,34 +22,34 @@ const deal = (id: string, state: HisobDealIn['state'], createdAt: string): Hisob
 
 describe('hisobDealChoices — which deal a NEW job goes on (§J9, his 13a)', () => {
   it('the prixod’s own deal is fixed: closed → deal_not_open, running → already_in_calc, priced by a calculation → deal_has_calc', () => {
-    expect(hisobDealChoices([], { id: 'o', open: false, state: 'no_calc' }, { mayNew: true })).toEqual({
+    expect(hisobDealChoices([], { id: 'o', open: false, state: 'no_calc' }, { mayNew: true, elsewhere: null })).toEqual({
       kind: 'refused',
       reason: 'deal_not_open',
     });
-    expect(hisobDealChoices([], { id: 'o', open: true, state: 'in_calc' }, { mayNew: true })).toEqual({
+    expect(hisobDealChoices([], { id: 'o', open: true, state: 'in_calc' }, { mayNew: true, elsewhere: null })).toEqual({
       kind: 'refused',
       reason: 'already_in_calc',
     });
-    expect(hisobDealChoices([], { id: 'o', open: true, state: 'ok' }, { mayNew: true })).toEqual({
+    expect(hisobDealChoices([], { id: 'o', open: true, state: 'ok' }, { mayNew: true, elsewhere: null })).toEqual({
       kind: 'refused',
       reason: 'deal_has_calc',
     });
-    expect(hisobDealChoices([deal('x', 'shell', '2026-01-01')], { id: 'o', open: true, state: 'no_calc' }, { mayNew: true })).toEqual({
+    expect(hisobDealChoices([deal('x', 'shell', '2026-01-01')], { id: 'o', open: true, state: 'no_calc' }, { mayNew: true, elsewhere: null })).toEqual({
       kind: 'own',
       dealId: 'o',
     });
   });
 
   it('no open deal → a new one opens by itself; a presser who may not open one is refused', () => {
-    expect(hisobDealChoices([], null, { mayNew: true })).toEqual({ kind: 'new' });
-    expect(hisobDealChoices([], null, { mayNew: false })).toEqual({ kind: 'refused', reason: 'not_your_cargo' });
+    expect(hisobDealChoices([], null, { mayNew: true, elsewhere: null })).toEqual({ kind: 'new' });
+    expect(hisobDealChoices([], null, { mayNew: false, elsewhere: null })).toEqual({ kind: 'refused', reason: 'not_your_cargo' });
   });
 
   it('only shells → the NEWEST is taken without asking (13a), never a second deal', () => {
     const choice = hisobDealChoices(
       [deal('old', 'shell', '2026-01-01T00:00:00Z'), deal('new', 'shell', '2026-02-01T00:00:00Z')],
       null,
-      { mayNew: true },
+      { mayNew: true, elsewhere: null },
     );
     expect(choice).toEqual({ kind: 'auto', dealId: 'new' });
   });
@@ -57,7 +58,7 @@ describe('hisobDealChoices — which deal a NEW job goes on (§J9, his 13a)', ()
     const choice = hisobDealChoices(
       [deal('real', 'no_calc', '2026-03-01'), deal('shell', 'shell', '2026-01-01'), deal('done', 'ok', '2026-02-01')],
       null,
-      { mayNew: true },
+      { mayNew: true, elsewhere: null },
     );
     expect(choice).toEqual({ kind: 'choose', send: ['shell', 'real'], linkOnly: ['done'], preselect: 'shell', allowNew: false });
   });
@@ -66,11 +67,11 @@ describe('hisobDealChoices — which deal a NEW job goes on (§J9, his 13a)', ()
     const choice = hisobDealChoices(
       [deal('done', 'ok', '2026-02-01'), deal('busy', 'in_calc', '2026-03-01')],
       null,
-      { mayNew: true },
+      { mayNew: true, elsewhere: null },
     );
     expect(choice).toEqual({ kind: 'choose', send: [], linkOnly: ['busy', 'done'], preselect: null, allowNew: true });
     // …and a presser who may not open a deal is offered the attach alone.
-    expect(hisobDealChoices([deal('done', 'ok', '2026-02-01')], null, { mayNew: false })).toEqual({
+    expect(hisobDealChoices([deal('done', 'ok', '2026-02-01')], null, { mayNew: false, elsewhere: null })).toEqual({
       kind: 'choose',
       send: [],
       linkOnly: ['done'],
@@ -82,8 +83,44 @@ describe('hisobDealChoices — which deal a NEW job goes on (§J9, his 13a)', ()
   it('real deals only: newest first, nothing preselected, «Yangi bitim» offered', () => {
     const choice = hisobDealChoices([deal('a', 'no_calc', '2026-01-01'), deal('b', 'no_calc', '2026-02-01')], null, {
       mayNew: true,
+      elsewhere: null,
     });
     expect(choice).toEqual({ kind: 'choose', send: ['b', 'a'], linkOnly: [], preselect: null, allowNew: true });
+  });
+
+  it('a calculation already standing ELSEWHERE for the client opens no second job (J0.6): a deal → attach only; a lead → refused', () => {
+    const deals = [deal('shell', 'shell', '2026-01-01'), deal('holder', 'in_calc', '2026-02-01'), deal('real', 'no_calc', '2026-03-01')];
+    expect(hisobDealChoices(deals, null, { mayNew: true, elsewhere: { kind: 'deal', id: 'holder' } })).toEqual({
+      kind: 'choose',
+      send: [],
+      linkOnly: ['holder'],
+      preselect: null,
+      allowNew: false,
+    });
+    // The holder is not one this presser may use → nothing he can do but ask its owner.
+    expect(hisobDealChoices([deal('shell', 'shell', '2026-01-01')], null, { mayNew: true, elsewhere: { kind: 'deal', id: 'holder' } })).toEqual({
+      kind: 'refused',
+      reason: 'calc_elsewhere',
+    });
+    expect(hisobDealChoices([], null, { mayNew: true, elsewhere: { kind: 'lead', id: 'L' } })).toEqual({
+      kind: 'refused',
+      reason: 'calc_elsewhere',
+    });
+    // The prixod's OWN deal is not «elsewhere»'s business (a different deal is a different sale, §J7).
+    expect(
+      hisobDealChoices([], { id: 'o', open: true, state: 'no_calc' }, { mayNew: true, elsewhere: { kind: 'deal', id: 'x' } }),
+    ).toEqual({ kind: 'own', dealId: 'o' });
+  });
+
+  it('the own deal as the ranking reads it — one mapping for the page, the press and the tests', () => {
+    const own = { id: 'o', open: true };
+    expect(hisobOwnIn(null, 'ok')).toBeNull();
+    expect(hisobOwnIn(own, 'in_calc')).toEqual({ id: 'o', open: true, state: 'in_calc' });
+    expect(hisobOwnIn(own, 'ok')).toEqual({ id: 'o', open: true, state: 'ok' });
+    expect(hisobOwnIn(own, 'no_calc')).toEqual({ id: 'o', open: true, state: 'no_calc' });
+    // A won/lost own deal reads `closed` and is refused by `open` before its state is read.
+    const closed = hisobOwnIn({ id: 'o', open: false }, 'closed');
+    expect(hisobDealChoices([], closed, { mayNew: true, elsewhere: null })).toEqual({ kind: 'refused', reason: 'deal_not_open' });
   });
 });
 
@@ -91,7 +128,7 @@ describe('hisobPickRefusal — the posted pick against the choice derived NOW', 
   const choose = hisobDealChoices(
     [deal('real', 'no_calc', '2026-03-01'), deal('done', 'ok', '2026-02-01')],
     null,
-    { mayNew: true },
+    { mayNew: true, elsewhere: null },
   );
   it('takes what the choice offers', () => {
     expect(hisobPickRefusal(choose, { kind: 'deal', id: 'real' })).toBeNull();
@@ -216,9 +253,9 @@ describe('the press, in the judge’s order (§J9)', () => {
       'await calcOpenRefusal(actor.id, goodsFacts.length)',
       'await bornWithRefusal(receiptId, clientId)',
       'await refileRefusal(actor, receiptId, refileTarget)',
-      'hisobDealChoices(dealIns, ownIn, { mayNew })',
-      "!== input.dealsSeen) refusal = 'deal_changed'",
       "(await prixodInOpenCalc(receiptId))) refusal = 'already_in_calc'",
+      'hisobDealChoices(dealIns, ownIn, { mayNew, elsewhere })',
+      "!== input.dealsSeen) refusal = 'deal_changed'",
       "return { error: 'section_not_for_uz' }",
       'await mintHisobDeal(',
       'await linkReceipt(receiptId, dealId, ctx, ftlDoorFor(actor), bornWith',
