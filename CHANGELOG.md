@@ -1,5 +1,90 @@
 # CHANGELOG
 
+## 2026-12-04 — Tax refund belgisi va bitimsiz / hisobsiz yuk
+
+Sizning so'zlaringiz: «kelgan yuk tax refund boladgan bolsa check qoyib ketish xtoydan chiqish oldi eslatada planda
+belgi bilan korinadi agentga ham korinib turadi tax refund znachok» va «sotuvchilarning skladga kelgan qaysi yuklariga
+bitim biriktirmagan va bitim hsob kitob orqali hsoblanganini ogohlantirib turadgan … usha yerdan hisobga jonatish
+imkoni». Javoblaringiz: **1 b, 2 b, 5 b, 6 b**, qolganlari ⭐.
+
+**Migratsiya bor: 0153.** Deploydan keyin son **154**, `/api/version` bugungi vaqt bo'lishi kerak, **tg-listen ham
+qayta qurilsin**. Qadamlar: `docs/UPDATE.md` → «Tax refund belgisi va bitimsiz yuk (2026-12-04, 0153)».
+
+### 🧾 Tax refund
+- Belgi **butun prixodga** qo'yiladi (1b): prixod kartasidagi «Bog'lanishlar» kartasida, o'ngda, «Zavod reysi» dan
+  keyin «🧾 Tax refund».
+- **Kim qo'yadi (2b):** logist, VED va admin — istalgan prixodga; sotuvchi — faqat o'z prixodiga (o'z mijozi, o'zi
+  muhrlangan yoki o'z bitimidagi). **Sklad qo'ymaydi**; skladchi kartaning tepasida yashil «🧾 Tax refund» belgisini
+  ko'radi.
+- **Qayerda ko'rinadi:** prixodlar ro'yxati; Ostatka (`/stock`) — belgi, «🧾» filtri va Excel'da «Tax refund» ustuni;
+  plan tuzishda (belgi va filtr); plan sahifasi; yuklash ekrani (telefonda, qator ostida); mashina kartasidagi
+  «Ichidagilar».
+- **Hujjatlar (6b):** agent Excel'i, invoys va ikkala packing list'da «Tax refund» ustuni (✔) va **och yashil** rang.
+  Sariq emas: sariq allaqachon «Расчётно» degani. Invoysda tax refund qator oddiy qator bilan bitta pozitsiyaga
+  **qo'shilmaydi**; birlashtirish oynasida «🧾 Tax refund» belgisi turadi.
+- **Eslatma (3a, 4a, 5b):** Xitoy skladidan chiqayotgan har bir mashina tekshiriladi: shakllanayotgan va
+  yuklanayotganlar, hamda yo'lda bo'lsa-yu hujjatlari hali agentga yuborilmaganlar. Ichida tax refund prixod bo'lsa,
+  logistlar va VED'ga butun mashina haqida, sotuvchiga esa **faqat o'z prixodlari** haqida Telegram keladi (bir marta).
+  Mashina jo'naganda yana bitta xabar: «🧾 KA-045 jo‘nadi — ichida N ta tax refund prixod … Agentga hujjatlar
+  yuborildimi?».
+- Mashina kartasida **sariq** ogohlantirish, «Bojxona» yorlig'ida esa «🧾 Tax refund» vazifasi bor. «Jo'natish»
+  tugmasining tasdiq oynasida ham eslatiladi, lekin **to'xtatmaydi** (4a).
+- **Hujjatlar agentga yuborilgandan keyin** belgi o'zgartirilsa, ruxsat beriladi. Karta buni oldindan aytadi, VED va
+  logistlarga «invoys/packing listni qayta yuklab, agentga qayta yuboring» xabari ketadi. Belgi qo'yilib darhol olib
+  tashlansa, ikkita xabar ketadi. Bu ataylab shunday: oradagi xabardan keyin hujjat qayta yuborilgan bo'lishi mumkin.
+  Bu ogohlantirish faqat hali yo'lda bo'lgan, ichida shu prixodning yuki turgan mashina uchun chiqadi; yetib kelgan va
+  yopilgan mashinalar uchun chiqmaydi.
+- **Profilda yangi katak — «Tax refund»:** xabarlarni o'chirish mumkin, tunda ovozsiz keladi.
+
+### Bitimsiz / hisobsiz yuk
+- Skladdagi har bir mijoz yuki (topshirilmaguncha, eski yuklar ham — 10a, 11a) quyidagi holatlardan birida bo'ladi:
+  - ❌ **bitim yo'q**;
+  - ⚠️ **narx VED hisobidan emas** — qo'lda yozilgan yoki narx yo'q (9a);
+  - ⏳ **VED hisoblayapti**;
+  - ✅ **joyida** — narx VED muhrlagan hisobdan yoki VED'ning «Готово» javobidan chiqqan.
+- **Ro'yxat:** «Mijozlarim» → «Bitimsiz» yorlig'i. Sotuvchi o'z yukini ko'radi, ofis hammasini — sotuvchi bo'yicha
+  filtr va «Sotuvchisiz» bilan (14a). Egasiz (kodsiz) yuk bu yerda emas — u «❓ Egasiz yuk» hisobotida.
+- **Bosh sahifa:** sotuvchida o'z ❌/⚠️ soni, logistda «sotuvchisiz yuk» soni.
+- **09:00 svodka:** bitta qator «📦 Bitimsiz / hisobsiz yuk: ❌ N · ⚠️ M». Faqat shu qator uchun svodka yuborilmaydi.
+- **Ertalab 09:05:** sotuvchiga bitta xabar — faqat ❌/⚠️ yuki bo'lsa (12a). Profildagi «ertalabki qo'ng'iroqlar»
+  katagi bilan o'chiriladi.
+- **«Prixod keldi» xabari** endi holatni ham yozadi va «🧮 Hisoblatish» tugmasi bilan keladi.
+- **Prixod kartasi:** «Bitim» katagida holat qatori va «🧮 Hisoblatishga yuborish» tugmasi.
+- **Mijozning hisobi boshqa bitimida yoki lidida bo'lsa** — yangi hisob ochilmaydi, «🔗 shu bitimga ulang» deyiladi.
+  Bitta yuk uchun VED ikki marta hisoblamasin.
+- **Yutilgan yoki yo'qotilgan bitimdagi yuk** — ro'yxatda ko'rinmaydi, ertalab ham aytilmaydi: u yerda yangi hisob
+  ochib bo'lmaydi (pastdagi 1-savol).
+
+### 🧮 Hisoblatishga yuborish
+- **Sahifa:** mijoz, tovarlar (tarkib bo'lsa — tarkib qatorlari), kub/kg va sklad ko'rinadi. Bo'lim tanlanadi:
+  rastamojka / yo'lkira / podklyuch (yo'lkira va podklyuch faqat Xitoy skladidan). «Qayerga» (Toshkent) yoziladi, har
+  qatorga dona va sof kg kiritiladi (ixtiyoriy). Pastda «VED so'raydi: …» chiqadi.
+- **Bitim (13a):**
+  - ochiq bitim yo'q → yangi bitim o'zi ochiladi;
+  - mijozning bo'sh bitimi bo'lsa → o'sha ishlatiladi (ikkinchi bo'sh bitim ochilmaydi);
+  - boshqa bitimlar bo'lsa → sotuvchi tanlaydi yoki «yangi bitim»ni bosadi;
+  - hisobi bor bitim → faqat «🔗 biriktirish».
+- **Kim bosadi:** sotuvchi o'z prixodida, logist va admin esa istalganida. **VED bosmaydi** — u ishni qabul qiladi.
+- Logist bosganda **yangi bitim sotuvchiniki** bo'ladi va «Hisob tayyor» xabarini sotuvchi oladi.
+- So'rov VED navbatiga tushadi, boshida «📦 Prixod R-… →» turadi. VED muhrlaganda prixod o'sha hisobga o'zi bog'lanadi
+  (sotuvchidan ✅/❌ so'raladi, oldingidek).
+- Ikki kishi bir vaqtda bossa ham, faqat bitta so'rov ochiladi.
+
+### Bilib qo'ying
+- Bu o'zgarishlar sizning ma'lumotingizda sinab ko'rilmadi (bu yerda nusxa yo'q). Katta sinov ma'lumotida (4 500
+  prixod, 5 000 lid hisobi) o'lchandi: ofis ro'yxati 0,2 soniyada, sotuvchining qatori 0,015 soniyada ochiladi.
+- Tax refund belgisi mijozga, mijoz botiga va AI sotuvchiga hech qachon ko'rinmaydi.
+- Ikki kishi bir vaqtda yangi bitim bilan yuborsa, ulardan biriga «bu prixodning bitimi bor» deyiladi va uning bo'sh
+  bitimi qoladi. Mijozning keyingi yuborishida o'sha bitim ishlatiladi.
+
+### Sizga uchta savol (⭐ = hozir shunday qurilgan)
+1. Yutilgan yoki yo'qotilgan bitimdagi yuk: **a)** «Bitimsiz» ro'yxatda ko'rinmasin, ertalab aytilmasin ⭐ · **b)**
+   ro'yxatda tursin, lekin «🧮» tugmasisiz · **c)** yo'qotilgan bitimdagi yuk «bitim yo'q» (❌) deb ko'rinsin.
+2. «Hujjatlar agentga yuborilgan» ogohlantirishi qaysi mashinalar uchun chiqsin: **a)** Xitoyda va hali yo'lda
+   bo'lganlar ⭐ · **b)** O'zbekistonga yetib kelib, hali tushirilmaganlar ham.
+3. Hujjatlarda «Tax refund» ustuni: **a)** har doim tursin (agent bir xil ko'rinishga o'rganadi) ⭐ · **b)** faqat
+   mashinada tax refund prixod bo'lsa.
+
 ## 2026-12-03 — Yangi kodga manzil xabari va to'liq «Hisob tayyor» (19-noyabrda qurilgan, endi main bilan birlashtirildi)
 
 Sizning so'zlaringiz: «klient code ochilganda sklad adresi zametkada bor yokida shunday joy qilib ber … code berganda
