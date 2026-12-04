@@ -46,6 +46,8 @@ export interface HisobFormLine {
  * never refuses the send — the card form's convention: the VED asks.
  */
 export function HisobSendForm({
+  refused,
+  back,
   receiptId,
   qayt,
   sections,
@@ -58,6 +60,10 @@ export function HisobSendForm({
   ownDeal,
   dealsSeen,
 }: {
+  /** The page's refusal NOW — drawn only while nothing was sent from this form. */
+  refused: string | null;
+  /** Where «← qaytish» goes on a refusal (the card, or the list). */
+  back: string;
   receiptId: string;
   qayt: 'bitimsiz' | null;
   sections: CalcSection[];
@@ -238,6 +244,19 @@ export function HisobSendForm({
         >
           ← {qayt === 'bitimsiz' ? t('backList') : t('back')}
         </Link>
+      </div>
+    );
+  }
+
+  if (refused) {
+    return (
+      <div className="card text-sm text-ink-700" data-testid="hisob-refused" data-code={refused}>
+        <p>{t(hisobErrorKey(refused))}</p>
+        <p className="mt-2">
+          <Link href={back} className="font-semibold text-brand-700">
+            ← {qayt === 'bitimsiz' ? t('backList') : t('back')}
+          </Link>
+        </p>
       </div>
     );
   }

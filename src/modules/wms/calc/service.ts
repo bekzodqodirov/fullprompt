@@ -55,6 +55,7 @@ import { childStateSql, type ChildState } from './chain';
 import { creditsSql, isAnswer, isAnswerSql } from './credit';
 import type { InternalNoteSight } from './control-scope';
 import { sentFromReady } from '../receipts/taxrefund-ready';
+import { hisobClientLockSql } from './sent-lock';
 
 /**
  * The VED queue (docs/VED.md, phase A).
@@ -320,6 +321,14 @@ export interface CalcRequestInput {
    * row is not written and the answer says so (`sentFromWritten: false`).
    */
   sentFromReceiptId?: string | null;
+  /**
+   * With `sentFromReceiptId`: the press's own sentence, asked again INSIDE
+   * this transaction under the client's lock (`calc/sent-lock.ts`) — the
+   * state it read on the pool may have been changed by a colleague's press a
+   * moment ago. `null` = still true; a code = refused with `CalcError(code)`,
+   * nothing written. Runs on `tx` only — never a pooled read (#714).
+   */
+  sentFromRecheck?: (tx: Tx) => Promise<string | null>;
 }
 
 const num = (value: number | null | undefined): string | null =>
@@ -566,24 +575,35 @@ export async function openCalcRequest(
         return { requestId: root.id, assigneeId: root.assignee_id, existing: true };
       }
     }
-    // «🧮 Hisoblatishga yuborish» (0153): ONE job per prixod at a time. The
-    // press's refusals (`already_in_calc`, the deal's own open job) are pool
-    // reads before anything is written, and two DIFFERENT forms carry two
-    // note ids — so the seller from the morning message and the logist from the
-    // office list pressing in the same instant both passed them and the rota
-    // handed two VEDs one cargo (the as-built review, reproduced). Under the
-    // prixod's own lock the same question is asked again of committed rows.
+    // «🧮 Hisoblatishga yuborish» (0153): ONE job per prixod, and per client
+    // what the page would allow. The press's refusals are pool reads before
+    // anything is written, and two DIFFERENT forms carry two note ids — so two
+    // presses in the same instant both passed them and the rota handed two VEDs
+    // one cargo (the as-built review). A lock keyed on the PRIXOD then left two
+    // of the client's prixods sent onto one deal, and his second job opened
+    // beside the first (the review of the fixes) — so the client's lock, the
+    // one the press's move takes too, and under it the same questions asked of
+    // committed rows: no open job names the prixod, the prixod still stands
+    // on THIS deal, the deal has no open job, and the press's own sentence.
     if (sentFrom && input.sentFromReceiptId) {
-      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('calc-sent-prixod:' || ${input.sentFromReceiptId}::text))`);
-      const busy = (await tx.execute(sql`
-        SELECT 1 AS busy FROM calc_request_receipts x JOIN calc_requests q ON q.id = x.request_id
-         WHERE x.receipt_id = ${input.sentFromReceiptId}::uuid AND ${openRequestSql('q')}
-        UNION ALL
-        SELECT 1 FROM calc_requests q
-         WHERE q.entity_type = ${input.entityType} AND q.entity_id = ${input.entityId}::uuid AND ${openRequestSql('q')}
-        LIMIT 1
-      `)) as unknown as { busy: number }[];
-      if (busy.length > 0) throw new CalcError('already_in_calc');
+      const [standing] = (await tx.execute(sql`
+        SELECT client_id::text AS client_id FROM receipts WHERE id = ${input.sentFromReceiptId}::uuid
+      `)) as unknown as { client_id: string | null }[];
+      if (!standing?.client_id) throw new CalcError('deal_changed');
+      await tx.execute(hisobClientLockSql(standing.client_id));
+      const [now] = (await tx.execute(sql`
+        SELECT r.deal_id::text AS deal_id,
+               EXISTS (SELECT 1 FROM calc_request_receipts x JOIN calc_requests q ON q.id = x.request_id
+                        WHERE x.receipt_id = r.id AND ${openRequestSql('q')}) AS named,
+               EXISTS (SELECT 1 FROM calc_requests q
+                        WHERE q.entity_type = ${input.entityType} AND q.entity_id = ${input.entityId}::uuid
+                          AND ${openRequestSql('q')}) AS card_busy
+          FROM receipts r WHERE r.id = ${input.sentFromReceiptId}::uuid
+      `)) as unknown as { deal_id: string | null; named: boolean; card_busy: boolean }[];
+      if (!now || now.named || now.card_busy) throw new CalcError('already_in_calc');
+      if (input.entityType !== 'deal' || now.deal_id !== input.entityId) throw new CalcError('deal_changed');
+      const refused = input.sentFromRecheck ? await input.sentFromRecheck(tx) : null;
+      if (refused) throw new CalcError(refused);
     }
     // A request lands on a lead only while it is OPEN, decided under the
     // lead's row lock: a win takes the same row FOR UPDATE while it moves the

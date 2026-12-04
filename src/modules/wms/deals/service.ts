@@ -26,6 +26,8 @@ import { likeNeedle } from '../search/query';
 import { dealCargoLabel, type DealCargo } from './cargo-label';
 import { dealCarriesCalcSql, dealMissingTnvedSql, vedWorkSql } from './ved-work';
 import { stampCalcLink } from '../calc/link';
+import { hisobClientLockSql } from '../calc/sent-lock';
+import { openRequestSql } from '../calc/service';
 import { carryLeadFtlTx, dealIsFtl, ftlReady, inheritFromDealTx, notifyFtlMarked, setDealFtlTx, type CascadeResult } from '../ftl/service';
 import { leadDealMoveRefusal, type FtlDoor } from '../ftl/door';
 import type { LoadMode } from '../ftl/sql';
@@ -721,6 +723,17 @@ export async function linkReceipt(
      * under its row lock. Every other caller CHOSE the move and passes nothing.
      */
     bornWith?: boolean;
+    /**
+     * «🧮 Hisoblatishga yuborish» (0153): the press CHOSE this move from what
+     * it read, and two presses on one client's cargo may run side by side.
+     * Under the client's own lock (`calc/sent-lock.ts`, the one the job's
+     * opening takes too) and the row's lock, the move holds only while the
+     * prixod still stands where the press read it (`expectDealId`) and no
+     * open job names it on another deal — or the loser would move the cargo
+     * off the winner's job and strand it there (the review of the fixes,
+     * reproduced). Both refusals are said in the press's own words.
+     */
+    hisob?: { clientId: string; expectDealId: string | null };
   } = {},
 ): Promise<void> {
   const receipt = await db.query.receipts.findFirst({ where: eq(receipts.id, receiptId) });
@@ -747,6 +760,9 @@ export async function linkReceipt(
   const ftlOn = dealId && ftlDoor ? await ftlReady() : false;
   let ftlInherited = false;
   await db.transaction(async (tx) => {
+    // The press's client lock FIRST: an advisory lock takes no row, so it
+    // sits ahead of the function's row order below without crossing it.
+    if (opts.hisob) await tx.execute(hisobClientLockSql(opts.hisob.clientId));
     // The deal row FOR SHARE before anything else (a cascade on that deal
     // holds it FOR NO KEY UPDATE, so the two cannot interleave and lose the
     // upgrade), then the stamp's KPI lock — the round's one order: deal →
@@ -776,6 +792,23 @@ export async function linkReceipt(
         dealClientId,
       );
       if (refused) throw new DealError(refused);
+      standingDealId = now.deal_id;
+    }
+    if (opts.hisob) {
+      const [now] = (await tx.execute(sql`
+        SELECT deal_id::text AS deal_id FROM receipts WHERE id = ${receiptId}::uuid FOR NO KEY UPDATE
+      `)) as unknown as { deal_id: string | null }[];
+      if (!now) throw new DealError('receipt_not_found');
+      // Moved since the press read it — a twin of this press included (its
+      // caller re-reads and finishes when the row already stands on `dealId`).
+      if (now.deal_id !== opts.hisob.expectDealId) throw new DealError('deal_changed');
+      const named = (await tx.execute(sql`
+        SELECT 1 AS named FROM calc_request_receipts x JOIN calc_requests q ON q.id = x.request_id
+         WHERE x.receipt_id = ${receiptId}::uuid AND ${openRequestSql('q')}
+           AND NOT (q.entity_type = 'deal' AND q.entity_id IS NOT DISTINCT FROM ${dealId}::uuid)
+         LIMIT 1
+      `)) as unknown as { named: number }[];
+      if (named.length > 0) throw new DealError('already_in_calc');
       standingDealId = now.deal_id;
     }
     // Cargo that has PAID a seller's upsale stays on the deal that paid it

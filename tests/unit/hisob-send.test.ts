@@ -5,6 +5,7 @@ import {
   hisobDealsSeen,
   hisobOwnIn,
   hisobPickRefusal,
+  hisobRecheckRefusal,
   type HisobChoiceRefusal,
   type HisobDealIn,
 } from '@/modules/wms/deals/hisob-choice';
@@ -234,6 +235,28 @@ describe('the probes before the transactions (§J1)', () => {
   });
 });
 
+describe('hisobRecheckRefusal — the press’s sentence again, under the client lock', () => {
+  const now = (state: 'no_deal' | 'closed' | 'in_calc' | 'ok' | 'no_calc', dealId: string | null, elsewhere = false) => ({
+    state,
+    dealId,
+    elsewhere,
+  });
+  it('the job opens only on the deal the prixod stands on, and only while that deal is free and unpriced', () => {
+    expect(hisobRecheckRefusal(now('no_calc', 'd'), 'd', false)).toBeNull();
+    expect(hisobRecheckRefusal(now('no_calc', 'other'), 'd', false)).toBe('deal_changed');
+    expect(hisobRecheckRefusal(null, 'd', false)).toBe('deal_changed');
+    expect(hisobRecheckRefusal(now('no_deal', null), 'd', true)).toBe('deal_changed');
+    expect(hisobRecheckRefusal(now('closed', 'd'), 'd', false)).toBe('deal_not_open');
+    expect(hisobRecheckRefusal(now('in_calc', 'd'), 'd', false)).toBe('already_in_calc');
+    expect(hisobRecheckRefusal(now('ok', 'd'), 'd', false)).toBe('deal_has_calc');
+  });
+  it('a press that started with no own deal stops when the client’s calculation now stands on another card; one on its own deal does not (the ranking’s own rule)', () => {
+    expect(hisobRecheckRefusal(now('no_calc', 'd', true), 'd', true)).toBe('calc_elsewhere');
+    expect(hisobRecheckRefusal(now('no_calc', 'd', true), 'd', false)).toBeNull();
+    expect(hisobRecheckRefusal(now('no_calc', 'd', false), 'd', true)).toBeNull();
+  });
+});
+
 describe('the press, in the judge’s order (§J9)', () => {
   const action = read('src/app/(protected)/receipts/[id]/hisob/actions.ts');
   const send = bodyOf(action, 'export async function sendToCalcAction(');
@@ -253,12 +276,12 @@ describe('the press, in the judge’s order (§J9)', () => {
       'await calcOpenRefusal(actor.id, goodsFacts.length)',
       'await bornWithRefusal(receiptId, clientId)',
       'await refileRefusal(actor, receiptId, refileTarget)',
-      "(await prixodInOpenCalc(receiptId))) refusal = 'already_in_calc'",
+      "if (await prixodInOpenCalc(receiptId)) refusal = 'already_in_calc'",
       'hisobDealChoices(dealIns, ownIn, { mayNew, elsewhere })',
       "!== input.dealsSeen) refusal = 'deal_changed'",
       "return { error: 'section_not_for_uz' }",
       'await mintHisobDeal(',
-      'await linkReceipt(receiptId, dealId, ctx, ftlDoorFor(actor), bornWith',
+      'await linkOnce(dealId, bornWith',
       'const opened = await openCalcRequest(',
       'if (opened.existing) return',
       'await queueCalcPrefill(',
@@ -279,12 +302,40 @@ describe('the press, in the judge’s order (§J9)', () => {
     expect(call).not.toContain('freightZone');
   });
 
-  it('a success revalidates nothing — a revalidation would re-render this very page into «already_in_calc» and lose the answer', () => {
-    // The round's own e2e, red here and in CI: the press's revalidation swapped
-    // the form (and its «✅ VEDga yuborildi») for the refusal the press made true.
+  it('a success revalidates the card and the list — and the page keeps the form mounted through the re-render', () => {
+    // The round's own e2e: a revalidation re-renders THIS page into
+    // «already_in_calc», and the page that drew the refusal INSTEAD of the form
+    // unmounted «✅ VEDga yuborildi». Without one, the phone's Back drew the card
+    // and the list from the router cache with «❌» and «🧮» (the review of the
+    // fixes, in a browser). So: both success paths revalidate, and the press's
+    // refusal reaches the form as a prop, which draws «✅» first.
     const code = action.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
-    expect(code).not.toMatch(/revalidate(Path|Tag)\s*\(/);
     expect(code).not.toMatch(/\bredirect\s*\(/);
+    expect(code).toMatch(/await linkOnce\(pick\.id, \{\}\);\s*revalidateSent\(receiptId\);\s*return \{ ok: true, linked: true/);
+    expect(code).toMatch(/revalidateSent\(receiptId\);\s*return \{ ok: true, dealCode, back, asks \};/);
+    const revalidate = bodyOf(code, 'function revalidateSent(');
+    expect(revalidate).toContain('revalidatePath(`/receipts/${receiptId}`)');
+    expect(revalidate).toContain("revalidatePath('/my-clients/bitimsiz')");
+    const page = read('src/app/(protected)/receipts/[id]/hisob/page.tsx').replace(/\{\/\*[\s\S]*?\*\/\}/g, '');
+    const tail = page.slice(page.indexOf('const refusal = '));
+    expect(tail).toContain('<HisobSendForm');
+    expect(tail).toContain('refused={refusal}');
+    expect(tail).not.toContain('hisob-refused');
+    expect(tail).not.toMatch(/refusal \?/);
+    const form = read('src/app/(protected)/receipts/[id]/hisob/send-form.tsx');
+    expect(form.indexOf('if (done) {')).toBeGreaterThan(-1);
+    expect(form.indexOf('if (done) {')).toBeLessThan(form.indexOf('if (refused) {'));
+  });
+
+  it('every move is the guarded one, from where THIS press read the prixod; the job re-asks the sentence under the client lock', () => {
+    const link = send.slice(at('const linkOnce = async'), at('const linkOnce = async') + 800);
+    expect(link).toContain('hisob: { clientId, expectDealId: own?.id ?? null }');
+    expect(send.match(/await linkReceipt\(/g)).toHaveLength(1);
+    expect(send).toContain('await linkOnce(pick.id, {})');
+    const open = send.slice(at('const opened = await openCalcRequest('));
+    const recheck = open.slice(open.indexOf('sentFromRecheck:'), open.indexOf('ctx,\n    );'));
+    expect(recheck).toContain('calcStatesFor(tx, [receiptId], stateOpts)');
+    expect(recheck).toMatch(/hisobRecheckRefusal\([\s\S]*dealId,\s*own === null,\s*\)/);
   });
 
   it('a new deal is the client’s seller’s when the office presses (hisobDealOwner), born with its note', () => {

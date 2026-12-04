@@ -24,6 +24,8 @@ import { sendToCalcAction, type HisobSendInput } from '@/app/(protected)/receipt
 import { calcStateOptions, calcStatesFor } from '@/modules/wms/receipts/calc-state';
 import { calcSendGoodsFor, hisobDealsFor, hisobPrixodFor } from '@/modules/wms/receipts/calc-send';
 import { hisobDealsSeen, hisobOwnIn, type HisobOwnDeal } from '@/modules/wms/deals/hisob-choice';
+import { DealError, linkReceipt } from '@/modules/wms/deals/service';
+import { CalcError, openCalcRequest } from '@/modules/wms/calc/service';
 
 /**
  * «🧮 Hisoblatishga yuborish» — the PRESS, through the real action
@@ -306,6 +308,150 @@ describe('who the deal is born for (§J9, DOOR-2)', () => {
     expect(deals).toHaveLength(1);
     expect(await requestsOn(deals[0]!.id)).toHaveLength(1);
     expect(await dealOfReceipt(prixod)).toBe(deals[0]!.id);
+  });
+
+  // The review of the fixes: a lock keyed on the PRIXOD, taken only inside the
+  // job's transaction, left three races open. Each is pressed for real, three
+  // rounds, and what must hold is asserted every round whichever press wins.
+  const openJobsOfClient = async (client: string) =>
+    (await db.execute(sql`
+      SELECT q.entity_id::text AS deal_id FROM calc_requests q JOIN deals d ON d.id = q.entity_id
+       WHERE q.entity_type = 'deal' AND d.client_id = ${client}::uuid AND q.completed_at IS NULL`)) as unknown as { deal_id: string }[];
+  const namedBy = async (receiptId: string) =>
+    (await db.execute(sql`
+      SELECT q.entity_id::text AS deal_id FROM calc_request_receipts x JOIN calc_requests q ON q.id = x.request_id
+       WHERE x.receipt_id = ${receiptId}::uuid AND q.completed_at IS NULL`)) as unknown as { deal_id: string }[];
+
+  it('one prixod, two forms picking two DIFFERENT deals at once: one job, on the deal the prixod stands on', async () => {
+    await signIn(people.logist);
+    for (let round = 0; round < 3; round += 1) {
+      const client = await clientOf(people.seller);
+      const x = await dealOf(client, people.seller, { quoted: '700' });
+      const y = await dealOf(client, people.seller, { quoted: '800' });
+      const prixod = await prixodOf(client, { stamped: people.seller });
+      const seen = await seenFor(prixod);
+      const [a, b] = await Promise.all([
+        press(prixod, { pick: { kind: 'deal', id: x }, dealsSeen: seen }),
+        press(prixod, { pick: { kind: 'deal', id: y }, dealsSeen: seen }),
+      ]);
+      const said = JSON.stringify([a, b]);
+      expect([a, b].filter((r) => r.ok), said).toHaveLength(1);
+      const jobs = await openJobsOfClient(client);
+      expect(jobs, said).toHaveLength(1);
+      // The cargo stands on the job's deal, and the job names it.
+      expect(await dealOfReceipt(prixod), said).toBe(jobs[0]!.deal_id);
+      expect(await namedBy(prixod), said).toEqual([{ deal_id: jobs[0]!.deal_id }]);
+    }
+  });
+
+  it('two prixods of one client sent onto ONE deal at once: one job on it, never two', async () => {
+    await signIn(people.logist);
+    for (let round = 0; round < 3; round += 1) {
+      const client = await clientOf(people.seller);
+      const shell = await dealOf(client, people.seller);
+      const first = await prixodOf(client, { stamped: people.seller });
+      const second = await prixodOf(client, { stamped: people.seller });
+      const [seenFirst, seenSecond] = await Promise.all([seenFor(first), seenFor(second)]);
+      const [a, b] = await Promise.all([
+        press(first, { pick: { kind: 'deal', id: shell }, dealsSeen: seenFirst }),
+        press(second, { pick: { kind: 'deal', id: shell }, dealsSeen: seenSecond }),
+      ]);
+      const said = JSON.stringify([a, b]);
+      expect([a, b].filter((r) => r.ok), said).toHaveLength(1);
+      expect(await requestsOn(shell), said).toHaveLength(1);
+    }
+  });
+
+  it('two deal-less prixods of one client, both «new» at once: one job for the client (J0.6), the other told calc_elsewhere', async () => {
+    await signIn(people.logist);
+    for (let round = 0; round < 3; round += 1) {
+      const client = await clientOf(people.seller);
+      const first = await prixodOf(client, { stamped: people.seller });
+      const second = await prixodOf(client, { stamped: people.seller });
+      const [seenFirst, seenSecond] = await Promise.all([seenFor(first), seenFor(second)]);
+      const [a, b] = await Promise.all([
+        press(first, { pick: { kind: 'new' }, dealsSeen: seenFirst }),
+        press(second, { pick: { kind: 'new' }, dealsSeen: seenSecond }),
+      ]);
+      const said = JSON.stringify([a, b]);
+      expect([a, b].map((r) => (r.ok ? 'ok' : r.error)).sort(), said).toEqual(['calc_elsewhere', 'ok']);
+      expect(await openJobsOfClient(client), said).toHaveLength(1);
+    }
+  });
+});
+
+describe('the press’s two writes, each under the client lock (the review of the fixes)', () => {
+  const ctx = () => ({ actorId: people.logist, ip: null, userAgent: 'hisob-send.integration' });
+  const openJobOn = async (dealId: string, naming?: string) => {
+    const [row] = (await db.execute(sql`
+      INSERT INTO calc_requests (id, entity_type, entity_id, requested_by, item_count, section, source, due_at)
+      VALUES (gen_random_uuid(), 'deal', ${dealId}::uuid, ${people.logist}::uuid, 0, 'rastamojka', 'card', now() + interval '1 hour')
+      RETURNING id::text`)) as unknown as { id: string }[];
+    if (naming) {
+      await db.execute(sql`
+        INSERT INTO calc_request_receipts (request_id, receipt_id, sent_by) VALUES (${row!.id}::uuid, ${naming}::uuid, ${people.logist}::uuid)`);
+    }
+    return row!.id;
+  };
+  const refusalOf = async (work: Promise<unknown>) => {
+    try {
+      await work;
+      return 'ok';
+    } catch (err) {
+      if (err instanceof DealError || err instanceof CalcError) return err.code;
+      throw err;
+    }
+  };
+
+  it('the move holds only from where the press read the prixod, and never takes it off another deal’s job that names it', async () => {
+    const client = await clientOf(people.seller);
+    const x = await dealOf(client, people.seller, { quoted: '700' });
+    const y = await dealOf(client, people.seller, { quoted: '800' });
+    const prixod = await prixodOf(client);
+    // A colleague's press put it on X after this press read it deal-less.
+    await db.execute(sql`UPDATE receipts SET deal_id = ${x}::uuid WHERE id = ${prixod}::uuid`);
+    expect(await refusalOf(linkReceipt(prixod, y, ctx(), null, { hisob: { clientId: client, expectDealId: null } }))).toBe(
+      'deal_changed',
+    );
+    expect(await dealOfReceipt(prixod)).toBe(x);
+    // ...and opened its job there, naming the prixod: read fresh, the move is still refused.
+    await openJobOn(x, prixod);
+    expect(await refusalOf(linkReceipt(prixod, y, ctx(), null, { hisob: { clientId: client, expectDealId: x } }))).toBe(
+      'already_in_calc',
+    );
+    expect(await dealOfReceipt(prixod)).toBe(x);
+    // Back onto the job's OWN deal is no move off it.
+    await db.execute(sql`UPDATE receipts SET deal_id = NULL WHERE id = ${prixod}::uuid`);
+    expect(await refusalOf(linkReceipt(prixod, x, ctx(), null, { hisob: { clientId: client, expectDealId: null } }))).toBe('ok');
+    expect(await dealOfReceipt(prixod)).toBe(x);
+  });
+
+  it('the job opens only where the prixod stands, on a deal with no open job, and only if the press’s sentence still holds', async () => {
+    const client = await clientOf(people.seller);
+    const x = await dealOf(client, people.seller, { quoted: '700' });
+    const y = await dealOf(client, people.seller, { quoted: '800' });
+    const prixod = await prixodOf(client, { deal: x });
+    const open = (entityId: string, recheck?: () => Promise<string | null>) =>
+      openCalcRequest(
+        {
+          entityType: 'deal',
+          entityId,
+          section: 'rastamojka',
+          items: [],
+          source: 'card',
+          intakeDoor: null,
+          sentFromReceiptId: prixod,
+          ...(recheck ? { sentFromRecheck: recheck } : {}),
+        },
+        ctx(),
+      );
+    expect(await refusalOf(open(y))).toBe('deal_changed');
+    expect(await refusalOf(open(x, async () => 'calc_elsewhere'))).toBe('calc_elsewhere');
+    expect(await requestsOn(x)).toEqual([]);
+    expect(await requestsOn(y)).toEqual([]);
+    await openJobOn(x);
+    expect(await refusalOf(open(x))).toBe('already_in_calc');
+    expect(await requestsOn(x)).toHaveLength(1);
   });
 });
 

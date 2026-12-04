@@ -213,30 +213,28 @@ export default async function HisobSendPage({
         ) : null}
       </section>
 
-      {refusal ? (
-        <div className="card text-sm text-ink-700" data-testid="hisob-refused" data-code={refusal}>
-          <p>{t(hisobErrorKey(refusal))}</p>
-          <p className="mt-2">
-            <Link href={back} className="font-semibold text-brand-700">
-              ← {fromList ? t('backList') : t('back')}
-            </Link>
-          </p>
-        </div>
-      ) : (
-        <HisobSendForm
-          receiptId={id}
-          qayt={fromList ? 'bitimsiz' : null}
-          sections={sections}
-          fromCity={prixod.warehouseName}
-          totals={{ boxes: goods.boxes, kg: goods.kg, m3: goods.m3 }}
-          lines={allLines.map((l) => ({ key: l.key, name: l.name, pieces: l.pieces, tnvedCode: l.tnvedCode, lot: l.lot }))}
-          laws={[...laws.entries()]}
-          choice={choice}
-          deals={formDeals}
-          ownDeal={formOwn}
-          dealsSeen={hisobDealsSeen(dealIns, ownIn)}
-        />
-      )}
+      {/* ALWAYS the form, at this one place, with the refusal as a prop: the
+          press revalidates the card and the list on a success (so the phone's
+          Back draws them fresh), and that revalidation re-renders THIS page
+          too — into «already_in_calc». A refusal drawn instead of the form
+          would unmount it with the answer it was showing (the round's own
+          e2e); kept mounted, the form keeps «✅ VEDga yuborildi» and draws the
+          refusal only while nothing was sent from it. */}
+      <HisobSendForm
+        refused={refusal}
+        back={back}
+        receiptId={id}
+        qayt={fromList ? 'bitimsiz' : null}
+        sections={sections}
+        fromCity={prixod.warehouseName}
+        totals={{ boxes: goods.boxes, kg: goods.kg, m3: goods.m3 }}
+        lines={allLines.map((l) => ({ key: l.key, name: l.name, pieces: l.pieces, tnvedCode: l.tnvedCode, lot: l.lot }))}
+        laws={[...laws.entries()]}
+        choice={choice}
+        deals={formDeals}
+        ownDeal={formOwn}
+        dealsSeen={hisobDealsSeen(dealIns, ownIn)}
+      />
     </div>
   );
 }

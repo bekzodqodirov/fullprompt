@@ -1,5 +1,6 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
 import { getActor } from '@/modules/platform/rbac/authorize';
 import { requestMeta } from '@/modules/platform/auth/session';
 import { isServerBehind } from '@/modules/platform/db/errors';
@@ -19,6 +20,7 @@ import {
   hisobDealsSeen,
   hisobOwnIn,
   hisobPickRefusal,
+  hisobRecheckRefusal,
   type HisobDealIn,
   type HisobDealPick,
   type HisobOwnDeal,
@@ -120,6 +122,21 @@ function sendNoteText(prixod: HisobPrixod, goods: CalcSendGoods, typed: string):
   return own ? `${line}\n${own}` : line;
 }
 
+/**
+ * A success revalidates the card and the bitimsiz list — or the phone's Back
+ * draws them from the router cache with «❌» and «🧮» still on (the review of
+ * the fixes, measured in a browser: an action that revalidates nothing leaves
+ * the client cache as it was). The revalidation re-renders the send page too,
+ * into «already_in_calc»; the page keeps the form mounted for exactly that
+ * (it draws a refusal only while nothing was sent from it), so the answer and
+ * what the VED will ask stay on screen — the round's own e2e lost them when
+ * the page swapped the form out.
+ */
+function revalidateSent(receiptId: string) {
+  revalidatePath(`/receipts/${receiptId}`);
+  revalidatePath('/my-clients/bitimsiz');
+}
+
 const backOf = (receiptId: string, qayt: string | null) =>
   qayt === 'bitimsiz' ? '/my-clients/bitimsiz' : `/receipts/${receiptId}?bitim=1`;
 
@@ -163,8 +180,9 @@ export async function sendToCalcAction(input: HisobSendInput): Promise<HisobSend
 
     // The choice the page drew, derived again from the same readers.
     const own = prixod.ownDeal;
+    const stateOpts = await calcStateOptions();
     const [states, deals] = await Promise.all([
-      calcStatesFor(db, [receiptId], await calcStateOptions()),
+      calcStatesFor(db, [receiptId], stateOpts),
       own ? Promise.resolve([]) : hisobDealsFor(receiptId, clientId),
     ]);
     const usable = deals.filter((d) => mayHisoblatish(actor, facts, { ownerId: d.ownerId }));
@@ -229,10 +247,12 @@ export async function sendToCalcAction(input: HisobSendInput): Promise<HisobSend
     const notHis = await refileRefusal(actor, receiptId, refileTarget);
     if (notHis) return { error: notHis };
     if (!resumed && !refusal) {
-      // The most specific truth first: an open job already NAMES this prixod — a new job
-      // is refused in those words, whatever else the list says. Attaching (link only)
-      // opens no job, so it may still put a detached prixod back on its job's deal.
-      if (pick.kind !== 'link' && (await prixodInOpenCalc(receiptId))) refusal = 'already_in_calc';
+      // The most specific truth first: an open job already NAMES this prixod —
+      // refused in those words, whatever else the list says and whatever the
+      // pick, as the page refuses it (a detached prixod goes back onto its
+      // job's deal from the card's deal cell; the review of the fixes found a
+      // link exception here that no page could reach).
+      if (await prixodInOpenCalc(receiptId)) refusal = 'already_in_calc';
       else {
         const choice = hisobDealChoices(dealIns, ownIn, { mayNew, elsewhere });
         if (choice.kind === 'refused') refusal = choice.reason;
@@ -251,11 +271,30 @@ export async function sendToCalcAction(input: HisobSendInput): Promise<HisobSend
     }
     if (section !== 'rastamojka' && !hisobRoadFromChina(prixod)) return { error: 'section_not_for_uz' };
 
+    // The move, under the client's lock and only from where THIS press read
+    // the prixod (`hisob` — the review of the fixes: two presses picking two
+    // deals each moved the cargo, and the job opened on the deal the cargo had
+    // just left). A twin of this press linked it a moment ago: the row now
+    // stands on THIS deal, which is what was asked. Anything else is the
+    // link's own refusal, said in words.
+    const linkOnce = async (target: string, opts: { bornWith?: boolean }) => {
+      try {
+        await linkReceipt(receiptId, target, ctx, ftlDoorFor(actor), {
+          ...opts,
+          hisob: { clientId, expectDealId: own?.id ?? null },
+        });
+      } catch (err) {
+        const now = await hisobPrixodFor(receiptId);
+        if (!(err instanceof DealError) || now?.ownDeal?.id !== target) throw err;
+      }
+    };
+
     if (!resumed && pick.kind === 'link') {
       // «🔗 Faqat biriktirish»: the deal already carries its calculation — the
-      // prixod goes onto it and no second job is opened.
-      await linkReceipt(receiptId, pick.id, ctx, ftlDoorFor(actor));
-      // No `revalidatePath` on a success, here or below (see the end of this function).
+      // prixod goes onto it and no second job is opened. Guarded like the
+      // move below: only from where this press read it.
+      await linkOnce(pick.id, {});
+      revalidateSent(receiptId);
       return { ok: true, linked: true, back, dealCode: deals.find((d) => d.id === pick.id)?.code ?? '' };
     }
 
@@ -308,17 +347,7 @@ export async function sendToCalcAction(input: HisobSendInput): Promise<HisobSend
 
     // (2) The prixod onto the deal — the one link door. Its own deal: nothing
     // to move (`linkReceipt` writes nothing for the deal it is on).
-    if (dealId !== own?.id) {
-      try {
-        await linkReceipt(receiptId, dealId, ctx, ftlDoorFor(actor), bornWith ? { bornWith: true } : {});
-      } catch (err) {
-        // A twin of this press linked it a moment ago: the row now stands on
-        // THIS deal, which is what was asked. Anything else is the link's own
-        // refusal, said in words.
-        const now = await hisobPrixodFor(receiptId);
-        if (!(err instanceof DealError) || now?.ownDeal?.id !== dealId) throw err;
-      }
-    }
+    if (dealId !== own?.id) await linkOnce(dealId, bornWith ? { bornWith: true } : {});
 
     // (3) The job, with the prixod it was sent from — the seal's link back.
     const opened = await openCalcRequest(
@@ -340,6 +369,17 @@ export async function sendToCalcAction(input: HisobSendInput): Promise<HisobSend
         // Not a bot door (docs/IKKI-ESHIK.md §0.1).
         intakeDoor: null,
         sentFromReceiptId: receiptId,
+        // The press's sentence again, under the client's lock and on the
+        // job's own transaction: a colleague's press a moment ago may have
+        // opened a job on this deal or on another card of the client.
+        sentFromRecheck: async (tx) => {
+          const now = (await calcStatesFor(tx, [receiptId], stateOpts)).get(receiptId);
+          return hisobRecheckRefusal(
+            now ? { state: now.state, dealId: now.dealId, elsewhere: now.elsewhere !== null } : null,
+            dealId,
+            own === null,
+          );
+        },
       },
       ctx,
     );
@@ -374,16 +414,7 @@ export async function sendToCalcAction(input: HisobSendInput): Promise<HisobSend
     } catch (err) {
       logger.warn({ err, requestId: opened.id }, '[hisob] what-is-missing read failed');
     }
-    // NO `revalidatePath` on a success. A revalidation inside a server action
-    // re-renders the CURRENT route in the same answer, and this page's own
-    // server half then reads the state the press has just made true (the prixod
-    // is in an open calculation → «already_in_calc»), swaps the form for that
-    // refusal and unmounts the form together with the answer it was about to
-    // draw — the seller saw «Bu yuk VEDda hisoblanmoqda» instead of «✅ VEDga
-    // yuborildi» and never read what the VED will ask (found by the round's
-    // own e2e, red here and in CI). Nothing is lost by not revalidating: every
-    // screen this press changes is dynamic and read fresh on the next
-    // navigation to it, the way back included.
+    revalidateSent(receiptId);
     return { ok: true, dealCode, back, asks };
   } catch (err) {
     if (err instanceof CalcError) return { error: err.code };

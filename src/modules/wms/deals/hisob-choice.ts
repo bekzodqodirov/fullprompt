@@ -133,6 +133,45 @@ export function hisobDealChoices(
   return { kind: 'choose', send, linkOnly, preselect: shells[0]?.id ?? null, allowNew };
 }
 
+/**
+ * The press's own sentence asked AGAIN under the client's lock, inside the
+ * job's transaction (`openCalcRequest`'s `sentFromRecheck`, the as-built
+ * review's fixes reviewed): the prixod as it stands NOW, after this press put
+ * it on `target`. `null` = the job may open. The same refusals the ranking
+ * gives a fresh page, in its words:
+ *  - its own deal is no longer `target` → `deal_changed`;
+ *  - `target` is closed / running / priced → `deal_not_open` /
+ *    `already_in_calc` / `deal_has_calc`;
+ *  - a press that started with NO own deal, while the client's calculation
+ *    now stands on another card → `calc_elsewhere` (the page would have
+ *    offered only «🔗 Faqat biriktirish» — a colleague's job on his other
+ *    prixod opened a moment ago). A prixod that stood on its own deal is
+ *    ranked by that deal alone, as `hisobDealChoices` does.
+ */
+export function hisobRecheckRefusal(
+  now: {
+    state: 'no_deal' | 'closed' | 'in_calc' | 'ok' | 'no_calc';
+    dealId: string | null;
+    elsewhere: boolean;
+  } | null,
+  target: string,
+  startedOwnless: boolean,
+): string | null {
+  if (!now || now.dealId !== target) return 'deal_changed';
+  switch (now.state) {
+    case 'no_deal':
+      return 'deal_changed';
+    case 'closed':
+      return 'deal_not_open';
+    case 'in_calc':
+      return 'already_in_calc';
+    case 'ok':
+      return 'deal_has_calc';
+    case 'no_calc':
+      return startedOwnless && now.elsewhere ? 'calc_elsewhere' : null;
+  }
+}
+
 /** What the press posts as its deal. */
 export type HisobDealPick =
   | { kind: 'own' }
