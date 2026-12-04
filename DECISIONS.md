@@ -11010,5 +11010,8 @@ that matter for a Chinese export tax refund are made before the border. (b) The 
 client codes, not prixods (two TR prixods of one client read «1 ta» where the card said 2). (c) The office is read
 before the claim, so a pool blip in the recipient reads spends no claim. (d) The sweep's window read runs JIT off. The
 red-proof helper's regex matched «startTests» inside logged stack traces and could print a log line instead of the
-summary on an integration run — anchored now, and it lists the failing tests by name. The packages' earlier proofs were
-read through the old one and were NOT re-run (stated); every proof of the review fixes was read through the new one.
+summary on an integration run — anchored now, and it lists the failing tests by name. All 73 package proofs were then
+re-run through it in a separate worktree: 69 still red, one stale (its line moved by a review fix — re-proven), two
+green by design (P2b's derived deal id, which it stated; `real` widened, now caught by the unit test because
+`elsewhere` makes an in_calc deal attach-only first), and ONE weak — no test reached the claim's own «departed first»
+clause once the sweep read the claimed pairs first; a prixod marked after the departure now pins it (red-proven).
