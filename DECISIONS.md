@@ -11030,7 +11030,10 @@ EVERY pick, as the page always did — #1864(c)'s link exception was reachable f
 cure had a cost the review measured in a browser: an action that revalidates nothing leaves the client router cache as
 it was, so the phone's Back drew the card and the bitimsiz list with «❌» and «🧮» after a send. The page now keeps the
 form mounted at ONE place and hands it the refusal as a prop (it draws «✅» first), and both success paths revalidate
-the card and the list again — the second branch of #1865's own rule. (d) The departure's «retry» was a doc: nothing
+the card and the list again — the second branch of #1865's own rule. Pinned in a browser by `m9zzzk-hisoblatish`
+(arrive by the card's «🧮», send, the answer survives the re-render, Back twice → the card offers no «🧮»), red-proven
+by a build with the revalidation stripped (the fixture needed a live carton: the card offers «🧮» only for cargo still
+ours to answer for). (d) The departure's «retry» was a doc: nothing
 asked again after `departBatch`'s one call, and the test called the function twice by hand. The stage now follows the
 truck (forming/loading → the heads-up, on the road → «jo‘nadi»), the sweep and the departure share one body
 (`announceTruck`), so the next sweep is the departure's net; a prixod marked after the truck left gets «jo‘nadi» about
