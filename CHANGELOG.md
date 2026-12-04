@@ -26,7 +26,9 @@ qayta qurilsin**. Qadamlar: `docs/UPDATE.md` → «Tax refund belgisi va bitimsi
   yuklanayotganlar, hamda yo'lda bo'lsa-yu hujjatlari hali agentga yuborilmaganlar. Ichida tax refund prixod bo'lsa,
   logistlar va VED'ga butun mashina haqida, sotuvchiga esa **faqat o'z prixodlari** haqida Telegram keladi (bir marta).
   Mashina jo'naganda yana bitta xabar: «🧾 KA-045 jo‘nadi — ichida N ta tax refund prixod … Agentga hujjatlar
-  yuborildimi?».
+  yuborildimi?». Bu xabar jo'nash paytida chiqmay qolsa (masalan, baza bir zum javob bermasa), 10 daqiqalik tekshiruv
+  uni o'zi yuboradi. Mashina jo'nagandan keyin belgilangan prixod haqida ham shu xabar keladi — faqat o'sha prixod
+  haqida; uning sotuvchisi ham xabar oladi.
 - Mashina kartasida **sariq** ogohlantirish, «Bojxona» yorlig'ida esa «🧾 Tax refund» vazifasi bor. «Jo'natish»
   tugmasining tasdiq oynasida ham eslatiladi, lekin **to'xtatmaydi** (4a).
 - **Hujjatlar agentga yuborilgandan keyin** belgi o'zgartirilsa, ruxsat beriladi. Karta buni oldindan aytadi, VED va
@@ -68,14 +70,17 @@ qayta qurilsin**. Qadamlar: `docs/UPDATE.md` → «Tax refund belgisi va bitimsi
 - Logist bosganda **yangi bitim sotuvchiniki** bo'ladi va «Hisob tayyor» xabarini sotuvchi oladi.
 - So'rov VED navbatiga tushadi, boshida «📦 Prixod R-… →» turadi. VED muhrlaganda prixod o'sha hisobga o'zi bog'lanadi
   (sotuvchidan ✅/❌ so'raladi, oldingidek).
-- Ikki kishi bir vaqtda bossa ham, faqat bitta so'rov ochiladi.
+- Ikki kishi bir vaqtda bossa ham, faqat bitta so'rov ochiladi. Ikkinchisiga sababi aytiladi. Bu bitta yuk uchun ham,
+  bitta mijozning ikki yuki uchun ham shunday ishlaydi. Yuk har doim VED hisoblayotgan bitimda turadi.
+- «✅ VEDga yuborildi»dan keyin telefonning «orqaga» tugmasi kartani va ro'yxatni yangilangan holda ochadi.
 
 ### Bilib qo'ying
 - Bu o'zgarishlar sizning ma'lumotingizda sinab ko'rilmadi (bu yerda nusxa yo'q). Katta sinov ma'lumotida (4 500
   prixod, 5 000 lid hisobi) o'lchandi: ofis ro'yxati 0,2 soniyada, sotuvchining qatori 0,015 soniyada ochiladi.
 - Tax refund belgisi mijozga, mijoz botiga va AI sotuvchiga hech qachon ko'rinmaydi.
-- Ikki kishi bir vaqtda yangi bitim bilan yuborsa, ulardan biriga «bu prixodning bitimi bor» deyiladi va uning bo'sh
-  bitimi qoladi. Mijozning keyingi yuborishida o'sha bitim ishlatiladi.
+- Ikki kishi bir vaqtda «yangi bitim» bilan yuborsa, ikkinchisiga «bu prixodning bitimi bor» yoki «hisob boshqa kartada
+  bor» deyiladi. Uning ochgan bitimi hisobsiz qoladi. Yuki o'sha bitimga ulangan bo'lsa, kartada «🔗 hisob boshqa
+  kartada» deb ko'rsatiladi.
 
 ### Sizga uchta savol (⭐ = hozir shunday qurilgan)
 1. Yutilgan yoki yo'qotilgan bitimdagi yuk: **a)** «Bitimsiz» ro'yxatda ko'rinmasin, ertalab aytilmasin ⭐ · **b)**

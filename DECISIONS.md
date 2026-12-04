@@ -10886,7 +10886,7 @@ first run. `T0` is now four hours back (the file's last step is ~3 h 5 min after
 proved; 21/21 green at 13:50 Tashkent. Test-only. The seven other agent files with a `machineClock` lag 20 minutes and
 step at most `at(8)`, so they are inside the two-minute window by construction and were left alone.
 
-## Tax refund belgisi + bitimsiz / hisobsiz yuk (2026-12-03 → 12-04; migration 0153 `taxrefund_bitimsiz`, `when` …132 — ledger must reach 154; numbered #1855-#1866; spec `docs/TAX-REFUND-BITIMSIZ.md`, §J binding)
+## Tax refund belgisi + bitimsiz / hisobsiz yuk (2026-12-03 → 12-04; migration 0153 `taxrefund_bitimsiz`, `when` …132 — ledger must reach 154; numbered #1855-#1867; spec `docs/TAX-REFUND-BITIMSIZ.md`, §J binding)
 
 1855. **His two asks, his answers, and how the round was run.** «deploy qildim 153 chiqdi / … tax refund boladgan bolsa
 check qoyib ketish xtoydan chiqish oldi eslatada planda belgi bilan korinadi agentga ham … / … bitim biriktirmagan va
@@ -10897,7 +10897,7 @@ is what was told to him. Built as a kernel (0153, the probes, the doors, the sen
 on the kernel commit (P1a the mark on screens, P1b the papers and the reminder, P2a the bitimsiz surfaces, P2b the send
 page and the link back), cherry-picked with conflicts only in the four bundles (each package appended its own
 namespace — merged by a three-way JSON merge, never by hand). Reviewed as built by seven lenses with a reproducing
-skeptic per finding (30 kept, 0 refuted — #1863-#1865), the fixes reviewed again (#1866). Two container restarts
+skeptic per finding (30 kept, 0 refuted — #1863-#1865), the fixes reviewed again (#1866), and that review's own fixes (#1867). Two container restarts
 during the reviews were resumed from the workflow journal. Not measured on his data (no copy here).
 
 1856. **The mark is a fact of the PRIXOD, and it stays LIVE.** His 1b: one tick for the whole prixod —
@@ -11015,3 +11015,32 @@ re-run through it in a separate worktree: 69 still red, one stale (its line move
 green by design (P2b's derived deal id, which it stated; `real` widened, now caught by the unit test because
 `elsewhere` makes an in_calc deal attach-only first), and ONE weak — no test reached the claim's own «departed first»
 clause once the sweep read the claimed pairs first; a prixod marked after the departure now pins it (red-proven).
+
+1867. **The fixes, reviewed (three lenses, 10 kept, 4 refuted), and one CI fence.** (a) A lock keyed on the PRIXOD and
+taken only inside the job's transaction left three races, each reproduced through the real action: two forms picking
+two deals for one prixod (the loser's committed link moved the cargo off the winner's job — the job stood on a deal the
+prixod had left, its seal never linking it back); two of a client's prixods sent onto one deal (two jobs); two
+deal-less prixods, both «new» (two deals, two jobs — J0.6's duplicate). Both writes of the press now take ONE
+client-keyed advisory lock (`calc/sent-lock.ts`): `linkReceipt`'s `hisob` guard moves the prixod only from where the
+press read it and never off another deal's open job that names it; `openCalcRequest` asks under the lock, of committed
+rows, that no open job names the prixod, that it stands on THIS deal, that the deal has no open job, and the press's own
+sentence (`sentFromRecheck` → pure `hisobRecheckRefusal`; `elsewhere` only for a press that started with no own deal,
+as the ranking reads it). Overrides #1864(b)'s prixod lock. (b) The press refuses a prixod named by an open job for
+EVERY pick, as the page always did — #1864(c)'s link exception was reachable from no page (overridden). (c) #1865's
+cure had a cost the review measured in a browser: an action that revalidates nothing leaves the client router cache as
+it was, so the phone's Back drew the card and the bitimsiz list with «❌» and «🧮» after a send. The page now keeps the
+form mounted at ONE place and hands it the refusal as a prop (it draws «✅» first), and both success paths revalidate
+the card and the list again — the second branch of #1865's own rule. (d) The departure's «retry» was a doc: nothing
+asked again after `departBatch`'s one call, and the test called the function twice by hand. The stage now follows the
+truck (forming/loading → the heads-up, on the road → «jo‘nadi»), the sweep and the departure share one body
+(`announceTruck`), so the next sweep is the departure's net; a prixod marked after the truck left gets «jo‘nadi» about
+it alone, and its seller — never told at loading — hears of it. (e) The sweep's doc no longer says every read precedes
+the claim: `notifyStaffTelegram` reads who can sign in and who muted the type after it (#599's trade, stated). (f)
+Pins the review asked for: papers sent before the truck left, one carton of two still aboard, the quiet sweep reading
+no recipient, and calc-state's «a newer answer outranks» clause with a case only it decides. (g) CI, before the review
+landed: `calc-error-words` derives every `new CalcError('…')` and demands a `calc.errors` sentence — the per-prixod
+re-check's `already_in_calc` (and now `deal_changed`) had only `hisoblatish.errors`; my pre-push run named files
+instead of running every fence, so the whole unit suite runs before every push. Red proofs ×14 by string edit, all red.
+Refuted and kept as designed: `closed` taking WON and LOST deals off every surface (#1863(b)), `elsewhere` reading the
+newest card only, the papers window leaving `arrived` out (#1866(a)), and «aboard now» as the after-papers measure.
+

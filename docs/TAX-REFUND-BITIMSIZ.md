@@ -561,7 +561,8 @@ state); **P2b** the send page + action + link back (J9, J10, `/hisoblash/[id]` h
 ## K. As built and reviewed (2026-12-04) — overrides §J where it says so
 
 Built as the kernel + P1a/P1b/P2a/P2b of §J13, then reviewed as built by seven lenses with a reproducing skeptic per
-finding (30 kept, 0 refuted) and the fixes reviewed again. Where the build differs from §J (DECISIONS #1863-#1866):
+finding (30 kept, 0 refuted), the fixes reviewed again, and that review's fixes reviewed by three lenses (10 kept, 4
+refuted). Where the build differs from §J (DECISIONS #1863-#1867):
 
 - **J7 states:** a fifth state **`closed`** — the prixod's own deal is won or lost: not warned, listed, nagged or offered
   «🧮» (the press refuses `deal_not_open`, so the first build nagged about a door that only opened onto a refusal).
@@ -571,9 +572,16 @@ finding (30 kept, 0 refuted) and the fixes reviewed again. Where the build diffe
 - **J7 `elsewhere`:** the lead arm is driven from the client (`leads.client_id UNION lead_about_client.client_id`) —
   the OR spelling walked every live lead calculation per prixod (17.5 s → 0.19 s on one fixture).
 - **J8 «Prixod keldi»:** `ok` / `closed` on a card with no price keeps «💰 narx qo‘ying».
-- **J9:** the page and the press ask `elsewhere` (attach-only, or `calc_elsewhere` for a lead); `openCalcRequest` takes
-  the prixod's lock when a prixod is sent from; an open job naming the prixod answers `already_in_calc` first (attach
-  exempt); the card's muted line is the page's own choice; the success revalidates nothing (#1865).
+- **J9:** the page and the press ask `elsewhere` (attach-only, or `calc_elsewhere` for a lead); an open job naming the
+  prixod answers `already_in_calc` first, for every pick; the card's muted line is the page's own choice. Both writes
+  of the press take ONE client-keyed lock (`calc/sent-lock.ts`): the move holds only from where the press read the
+  prixod and never off another deal's open job naming it (`linkReceipt`'s `hisob` guard), and the job asks again under
+  the lock — no job names the prixod, it stands on THIS deal, the deal is free, the press's sentence still holds
+  (`hisobRecheckRefusal`) (#1867 — a prixod-keyed lock left three races). The page keeps the form mounted at one place
+  with the refusal as a prop, so a success may — and does — revalidate the card and the bitimsiz list (#1865, #1867).
 - **J3 papers sent:** only trucks whose papers can still change (forming / loading / in_transit) and, on the road, only
   while a carton of the prixod is still aboard.
-- **J6:** the «jo‘nadi» count is prixods, not codes; the office is read before the claim; the window read runs JIT off.
+- **J6:** the «jo‘nadi» count is prixods, not codes; WHO is read before the claim (the sender's own login/mute read
+  comes after it, stated); the window read runs JIT off. The stage follows the truck — forming/loading → the heads-up,
+  on the road → «jo‘nadi» — and the sweep and the departure share one body, so the sweep is the departure's retry and
+  a prixod marked after the truck left is asked about alone (#1867).

@@ -4057,7 +4057,7 @@ line's REDACTED shape is logged (`redactNotice`: digits, codes, names, places ou
 thinking counts inside it); a per-round wall budget was built and taken back (#1852). His 1b answers 11-17 recorded
 (14 c: no replay trial). DEPLOY: no migration — `/api/version` today and **tg-listen rebuilt**.
 
-**Round — Tax refund + bitimsiz / hisobsiz yuk (2026-12-03 → 12-04; DECISIONS #1855-#1866; migration 0153
+**Round — Tax refund + bitimsiz / hisobsiz yuk (2026-12-03 → 12-04; DECISIONS #1855-#1867; migration 0153
 `taxrefund_bitimsiz`, `when` …132 — ledger must reach 154; spec `docs/TAX-REFUND-BITIMSIZ.md`, §J binding).** His
 «deploy qildim 153 chiqdi» (2026-12-03 — everything through #1854 is LIVE) and two asks, answered «1 b / 2 b / 5 b / 6 b
 / Qolganlari sen aytgandek». Four side tables (#1381), each read behind ONE probe module `receipts/taxrefund-ready.ts`
@@ -4082,11 +4082,14 @@ svodka alone), one morning message per seller (`CargoNoCalc`, in `calls`), «Pri
 URL row (a refused keyboard now keeps its callbacks and appends every dropped URL). SEND: `/receipts/[id]/hisob`, door
 `mayHisoblatish` (terms ∧ !scoped ∧ refile — the VED gets none), owner `hisobDealOwner` (an office press → the
 seller's deal), `hisobDealChoices` (shell is THE deal; attach-only beside a calc; `elsewhere` → attach-only or
-`calc_elsewhere`), `openCalcRequest({sentFromReceiptId})` under the prixod's advisory lock, the seal links back
-(`stampSentFromTx`). TRAP (#1865): a server action's `revalidatePath` re-renders the CURRENT route in the same answer —
-a page whose server half decides by the state the action makes true swaps itself into a refusal and unmounts the
-success; the send action revalidates nothing (fenced). Reviewed as built by seven lenses (30 kept, 0 refuted), the
-fixes reviewed again. DEPLOY: ledger 154, `/api/version` today, tg-listen rebuilt (its closure holds the notification
+`calc_elsewhere`), both writes (the move, the job) under ONE client-keyed lock (`calc/sent-lock.ts`; `linkReceipt`'s
+`hisob` guard, `openCalcRequest`'s `sentFromRecheck` — a prixod-keyed lock left three races, #1867), the seal links
+back (`stampSentFromTx`). TRAP (#1865): a server action's `revalidatePath` re-renders the CURRENT route in the same
+answer — a page whose server half decides by the state the action makes true swaps itself into a refusal and unmounts
+the success; so the page keeps the form mounted at one place with the refusal as a prop, and the press DOES revalidate
+(without it the phone's Back draws stale cards from the router cache). Tax refund: the sweep's stage follows the
+truck, and the sweep and the departure share one body, so the sweep is «jo‘nadi»'s retry. Reviewed as built by seven
+lenses (30 kept, 0 refuted), the fixes reviewed twice more (#1866, #1867). DEPLOY: ledger 154, `/api/version` today, tg-listen rebuilt (its closure holds the notification
 files).
 
 **Latest migration: 0153** (`taxrefund_bitimsiz`, `when` …132; ledger must reach **154**). Before
