@@ -68,6 +68,11 @@ const MUST = [
   'src/app/(protected)/batches/[id]/tnved/page.tsx',
   'src/app/(protected)/batches/[id]/tnved/actions.ts',
   'src/app/(protected)/batches/batch-actions-server.ts',
+  // «🧮 Hisoblatishga yuborish» (0153, docs/TAX-REFUND-BITIMSIZ.md §J9): the goods the VED prices ARE the tarkib —
+  // a lot whose paper says mice and keyboards is two goods to a customs calculation. The ONE composition reader of
+  // the send: a STANDING tarkib's lines (name, pieces, the line's code — never its kg/m³, shares of the brutto), a
+  // stale one named stale. The page and the action read it and name no composition token themselves.
+  'src/modules/wms/receipts/calc-send.ts',
 ];
 const ALLOWED = new Set([
   ...MUST,

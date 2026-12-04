@@ -23,6 +23,7 @@ import { calcRequests, calcVersions, deals, receipts } from '@/modules/platform/
 import { ownDealOf } from '@/modules/wms/finance/truck-deal';
 import { writeAudit, type AuditContext } from '@/modules/platform/audit/service';
 import { currentVersionSql } from './version-set';
+import type { SentFromOn } from '../receipts/taxrefund-ready';
 
 export class CalcLinkError extends Error {
   constructor(
@@ -153,6 +154,72 @@ export async function stampCalcLinksTx(tx: Tx, dealId: string): Promise<string[]
     target,
     sql`${receipts.dealId} = ${dealId} AND ${receipts.clientId} = (SELECT d.client_id FROM deals d WHERE d.id = ${dealId})`,
   );
+}
+
+/**
+ * The link back «🧮 Hisoblatishga yuborish» promised (0153,
+ * docs/TAX-REFUND-BITIMSIZ.md §J10, his «prixod shu hisobga o'zi bog'lanadi»):
+ * when a request is SEALED, the prixods a person SENT it from
+ * (`calc_request_receipts`) are suggested onto it — with no date window. The
+ * window exists to GUESS which arrival a quote priced; here a person said it.
+ *
+ * Its OWN statement, on the seal's `tx` (#714), after the version INSERT and
+ * the parent's cargo adoption and BEFORE the deals UPDATE (receipts → deals,
+ * `linkReceipt`'s lock order), and whatever `standingLinkTarget` answers: a
+ * repeat client's deal already holding a sealed request is the normal case,
+ * and there the window guess says nothing at all.
+ *
+ * Which prixods: those named for the sealed request, plus those of each
+ * ancestor up `supersedes_request_id` while the ancestor has NO version — an
+ * answered («Готово») or handed-back parent sealed nothing, so its sender's
+ * word carries to the correction that did. The walk STOPS at the first sealed
+ * ancestor: its prixods were offered at its own seal, and walking past it
+ * would ask again about a guess somebody ❌'d.
+ *
+ * Which links it may write: the prixod stands on the request's deal, is that
+ * deal client's (a client correction since the send makes it another
+ * customer's cargo), confirmed, not voided, unconfirmed, and either unlinked
+ * or holding an unconfirmed `auto` guess (the send is a person's word and
+ * replaces a window guess). A confirmed or person link is never touched.
+ *
+ * `auto` with `calc_link_notified_at = NULL`: the existing link-ask asks the
+ * sealer to ✅ it, and E1 scores nobody on it until somebody does.
+ *
+ * `on` is REQUIRED and minted only by `sentFromOn()` on the pool before the
+ * seal's transaction (§J1): one migration behind it is `off`, the statement
+ * that names the new table is never sent, and the seal is today's seal.
+ */
+export async function stampSentFromTx(tx: Tx, sealedRequestId: string, on: SentFromOn): Promise<string[]> {
+  if (!on.on) return [];
+  const stamped = (await tx.execute(sql`
+    WITH RECURSIVE chain AS (
+      SELECT sq.id, sq.supersedes_request_id FROM calc_requests sq WHERE sq.id = ${sealedRequestId}::uuid
+      UNION
+      SELECT sp.id, sp.supersedes_request_id
+        FROM calc_requests sp JOIN chain sc ON sp.id = sc.supersedes_request_id
+       WHERE NOT EXISTS (SELECT 1 FROM calc_versions sv WHERE sv.request_id = sp.id)
+    )
+    UPDATE receipts sr
+       SET calc_request_id = ${sealedRequestId}::uuid,
+           calc_link_source = 'auto',
+           calc_link_notified_at = NULL
+      FROM calc_requests sx
+      JOIN deals sd ON sd.id = sx.entity_id
+     WHERE sx.id = ${sealedRequestId}::uuid
+       AND sx.entity_type = 'deal'
+       AND sr.id IN (
+         SELECT sf.receipt_id FROM calc_request_receipts sf WHERE sf.request_id IN (SELECT c.id FROM chain c)
+       )
+       AND sr.deal_id = sd.id
+       AND sr.client_id = sd.client_id
+       AND sr.status = 'confirmed'
+       AND sr.voided_at IS NULL
+       AND sr.calc_link_confirmed_at IS NULL
+       AND (sr.calc_request_id IS NULL OR sr.calc_link_source = 'auto')
+       AND sr.calc_request_id IS DISTINCT FROM ${sealedRequestId}::uuid
+    RETURNING sr.id::text AS id
+  `)) as unknown as { id: string }[];
+  return stamped.map((row) => row.id);
 }
 
 /**

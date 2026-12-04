@@ -48,3 +48,41 @@ describe('an address that is not an id reads as the whole list, never a white pa
     expect(source).toMatch(/const wh = isUuidShaped\(rawWh\) \? rawWh : '';/);
   });
 });
+
+describe('«🧾 Tax refund» (0153, docs/TAX-REFUND-BITIMSIZ.md §J4): the filter by one rule, carried everywhere (#171, #513)', () => {
+  const page = strip(readFileSync('src/app/(protected)/stock/page.tsx', 'utf8'));
+  const route = strip(readFileSync('src/app/api/reports/stock/route.ts', 'utf8'));
+  const code = (file: string) => strip(readFileSync(file, 'utf8'));
+
+  it('both read `?tr` through readTaxRefundFilter behind the probe, and narrow by the one fragment', () => {
+    expect(page).toContain('const trFilter = readTaxRefundFilter(params.tr, trOn);');
+    expect(page).toContain('if (trFilter) scopeFilter.push(stockTaxRefundSql());');
+    expect(route).toContain("const tr = readTaxRefundFilter(url.searchParams.get('tr'), trOn);");
+    expect(route).toContain('if (tr) filters.push(stockTaxRefundSql());');
+  });
+
+  it('the screen keeps it in the sort links, the 🔍 form, the export and the Σ', () => {
+    expect(page).toContain('tr: params.tr };');
+    expect(page).toContain('{params.tr && <input type="hidden" name="tr" value={params.tr} />}');
+    expect(page).toContain("if (params.tr) exportQuery.set('tr', params.tr);");
+    expect(page).toMatch(/trPrixod: sql<number>`count\(DISTINCT g\.receipt_id\) FILTER \(WHERE g\.tr AND \$\{groupFilter\}\)`/);
+    expect(page).toMatch(/tr: \(trOn \? sql<boolean>`\$\{stockTaxRefundSql\(\)\}` : sql<boolean>`false`\)\.as\('tr'\)/);
+  });
+
+  it('the export records it in its audit row', () => {
+    expect(route).toMatch(/tek: checkTek,\s*tr: tr \|\| null,/);
+  });
+
+  it('the chip is a SIBLING of the code’s link, never inside it', () => {
+    const cell = page.slice(page.indexOf("column.key === 'code' ? ("), page.indexOf("column.key === 'product' ? ("));
+    const link = cell.indexOf('</Link>');
+    expect(cell.indexOf('testId="stock-tr-chip"')).toBeGreaterThan(link);
+  });
+
+  it('the Ostatka sheet: an export-always column, before the 📷 block', () => {
+    const sheet = code('src/modules/wms/reports/stock-xlsx.ts');
+    const columns = sheet.slice(sheet.indexOf('const SHEET_COLUMNS'), sheet.indexOf('];', sheet.indexOf('const SHEET_COLUMNS')));
+    expect(columns).toMatch(/\{ key: 'taxRefund', column: \{ header: L\.taxRefund, key: 'taxRefund', width: 12 \}, always: true \}/);
+    expect(sheet).toContain("taxRefund: line.taxRefund ? '✔' : '',");
+  });
+});

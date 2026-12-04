@@ -28,7 +28,12 @@ import { nameKey } from '../receipts/composition-math';
  *  · cross a customs choice — inside one truck some prixods are cleared by
  *    the client's own firm or by another firm (`effectiveCustoms`), and their
  *    places and kilos must stay removable from OUR invoice. Every row carries
- *    its prixod's `scope`; rows merge only inside one.
+ *    its prixod's `scope`; rows merge only inside one;
+ *  · mix a «🧾 Tax refund» prixod with an ordinary one (0153, his 6b —
+ *    docs/TAX-REFUND-BITIMSIZ.md §J5): the agent claims the export VAT back
+ *    position by position, so a TR row and a plain one never share a
+ *    position, automatically or by answer. Its own flag and NOT folded into
+ *    `scope`: the dialog's customs note keys on the scope.
  *
  * Figures are INTEGERS here — kilos in tenths (every source row is already a
  * tenth), pieces and places whole — so a merged position is a sum and the
@@ -69,6 +74,12 @@ export interface InvoiceSourceRow {
    * position, automatically or by answer.
    */
   scope: string;
+  /**
+   * The row's prixod is «🧾 Tax refund» (0153). REQUIRED, so every place that
+   * builds a row says it (typecheck names each one): rows that differ here are
+   * never one position.
+   */
+  taxRefund: boolean;
 }
 
 export interface InvoicePosition {
@@ -86,6 +97,8 @@ export interface InvoicePosition {
   piecesDropped: { label: string; pieces: number }[];
   /** Indexes into the source rows. */
   members: number[];
+  /** Every member is a «🧾 Tax refund» prixod's (members never differ here). */
+  taxRefund: boolean;
 }
 
 export interface InvoiceMergeGroup {
@@ -94,6 +107,8 @@ export interface InvoiceMergeGroup {
   code: string;
   /** The customs scope the group stands in (a code may hold one group per scope). */
   scope: string;
+  /** A group of «🧾 Tax refund» rows — the dialog says so beside the code. */
+  taxRefund: boolean;
   /** The names (and units) this answer is about — a change in them asks again. */
   sig: string;
   /** One entry per position the code holds when nothing asked is merged. */
@@ -162,14 +177,21 @@ export function fnv1a(text: string): string {
  * A group's signature: its scope, its code and its (name, unit) pairs,
  * SORTED — the order rows arrive in must not change it, and a row that turns
  * from «кг» to «шт» (a count typed since the list was shown) must.
+ *
+ * A «🧾 Tax refund» group appends its mark (0153, §J5) — ONLY when true, so
+ * every ordinary group's signature, and every `?merge=` answer remembered on a
+ * device or carried in an address from before the round, is byte-identical;
+ * and a prixod ticked or unticked under an open dialog changes the key its
+ * group was shown with, so the answer about the old list is asked again.
  */
 export function groupSig(
   scope: string,
   code: string,
   members: readonly { name: string; unit: 'шт' | 'кг' }[],
+  taxRefund = false,
 ): string {
   const pairs = [...new Set(members.map((m) => `${nameKey(m.name)}\u0002${m.unit}`))].sort();
-  return fnv1a(`${scope}\u0001${code}\u0001${pairs.join('\u0001')}`);
+  return fnv1a(`${scope}\u0001${code}\u0001${pairs.join('\u0001')}${taxRefund ? '\u0001\u0003tr' : ''}`);
 }
 
 /** The names of a merged group: each distinct name ONCE (one name in two units is still one name), in slot order. */
@@ -221,6 +243,7 @@ function fold(source: readonly InvoiceSourceRow[], members: readonly number[], n
       ? []
       : rows.filter((r) => r.unit === 'шт' && r.pieces !== null).map((r) => ({ label: r.lot.label, pieces: r.pieces! })),
     members: [...members],
+    taxRefund: first.taxRefund,
   };
 }
 
@@ -228,11 +251,11 @@ function fold(source: readonly InvoiceSourceRow[], members: readonly number[], n
  * Source rows → positions.
  *
  * (1) AUTOMATIC: rows of one customs scope with the same non-empty code, the
- * same name (`nameKey`) AND the same unit are one position, whoever's cargo
- * they are; the first member keeps the slot and the spelling. No code → its
- * own position, always.
+ * same name (`nameKey`), the same unit AND the same «🧾 Tax refund» answer are
+ * one position, whoever's cargo they are; the first member keeps the slot and
+ * the spelling. No code → its own position, always.
  * (2) ASKED: a code that still holds two or more positions inside one scope
- * is a group — other names, or one name in «шт» and in «кг»; it collapses
+ * (and one tax-refund answer) is a group — other names, or one name in «шт» and in «кг»; it collapses
  * into its first position's slot only when the answer names it with the
  * signature it has NOW (or says «all» with the whole list's fingerprint) —
  * names that changed since the list was shown are never merged blind. A
@@ -243,22 +266,41 @@ export function invoiceModel(
   answer: InvoiceMergeAnswer = NO_MERGE,
 ): InvoiceModel {
   // (1) the automatic step.
-  const slots: { scope: string; code: string; name: string; unit: 'шт' | 'кг'; members: number[] }[] = [];
+  const slots: {
+    scope: string;
+    code: string;
+    name: string;
+    unit: 'шт' | 'кг';
+    taxRefund: boolean;
+    members: number[];
+  }[] = [];
   const slotOf = new Map<string, number>();
   source.forEach((row, i) => {
     const key =
-      row.code === '' ? null : `${row.scope}\u0000${row.code}\u0000${nameKey(row.name)}\u0000${row.unit}`;
+      row.code === ''
+        ? null
+        : `${row.scope}\u0000${row.code}\u0000${nameKey(row.name)}\u0000${row.unit}${row.taxRefund ? '\u0000tr' : ''}`;
     const at = key === null ? undefined : slotOf.get(key);
     if (at !== undefined) {
       slots[at]!.members.push(i);
       return;
     }
     if (key !== null) slotOf.set(key, slots.length);
-    slots.push({ scope: row.scope, code: row.code, name: row.name, unit: row.unit, members: [i] });
+    slots.push({
+      scope: row.scope,
+      code: row.code,
+      name: row.name,
+      unit: row.unit,
+      taxRefund: row.taxRefund,
+      members: [i],
+    });
   });
 
-  // (2) the groups, in the order their first position stands — a code inside ONE scope.
-  const groupOf = (slot: { scope: string; code: string }) => `${slot.scope}\u0000${slot.code}`;
+  // (2) the groups, in the order their first position stands — a code inside
+  // ONE scope and one tax-refund answer (a TR row and a plain one are never
+  // asked to become one position).
+  const groupOf = (slot: { scope: string; code: string; taxRefund: boolean }) =>
+    `${slot.scope}\u0000${slot.code}${slot.taxRefund ? '\u0000tr' : ''}`;
   const byGroup = new Map<string, number[]>();
   slots.forEach((slot, at) => {
     if (slot.code === '') return;
@@ -279,6 +321,7 @@ export function invoiceModel(
       first.scope,
       first.code,
       at.map((i) => slots[i]!),
+      first.taxRefund,
     );
     const key = `${first.code}.${sig}`;
     keyOfGroup.set(id, key);
@@ -286,6 +329,7 @@ export function invoiceModel(
       key,
       code: first.code,
       scope: first.scope,
+      taxRefund: first.taxRefund,
       sig,
       names: parts.map((p) => ({
         name: p.name,

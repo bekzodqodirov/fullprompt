@@ -46,6 +46,8 @@ import { ThreadSeen } from '@/components/thread-seen';
 import { ThreadPulse } from '@/components/thread-pulse';
 import { asOfOfToken, calcThreadSummary, threadToken } from '@/modules/wms/crm/thread';
 import { mayWriteThread } from '@/modules/wms/crm/thread-door';
+import { sentFromReady } from '@/modules/wms/receipts/taxrefund-ready';
+import { sentFromReceiptsOf } from '@/modules/wms/receipts/calc-send';
 
 /**
  * One calculation request — the VED person's whole screen.
@@ -81,7 +83,18 @@ export default async function CalcRequestPage({ params }: { params: Promise<{ id
   const reading = (await destinationReadings([row.id])).get(row.id) ?? null;
 
   const t = await getTranslations('calc');
+  const th = await getTranslations('hisoblatish');
   const format = await getFormatter();
+  // The prixod this job was SENT FROM («🧮 Hisoblatishga yuborish», 0153,
+  // OWN-12) — behind its probe and on its own catch: one migration behind,
+  // the head simply has no link (#472).
+  let sentFrom: { id: string; number: string | null }[] = [];
+  try {
+    if (await sentFromReady()) sentFrom = await sentFromReceiptsOf(row.id);
+  } catch (err) {
+    if (!isServerBehind(err)) throw err;
+    logger.error({ err, id }, '[calc] sent-from prixods: server behind');
+  }
 
   // The materials: the note's own text and its files. Read here rather than
   // through the lenta, because the lenta is the CARD's story and a `ved.docs`
@@ -264,6 +277,11 @@ export default async function CalcRequestPage({ params }: { params: Promise<{ id
           ) : (
             <span className="chip chip-warn">{t('unassigned')}</span>
           )}
+          {sentFrom.map((r) => (
+            <Link key={r.id} href={`/receipts/${r.id}`} className="chip chip-neutral" data-testid="calc-sent-from">
+              {th('headPrixod', { number: r.number ?? '—' })}
+            </Link>
+          ))}
           {threadSummary ? (
             <a
               href="#savol"

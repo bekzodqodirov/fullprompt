@@ -101,8 +101,9 @@ describe('/stock carries `tek` through every door (#514, #171)', () => {
   });
 
   it('no link this page builds is a bare /stock (a bare visit redirects to a saved default view)', () => {
-    // «Hammasi», the pager and the card's «← Ostatka» (built from pageHref).
-    expect(page.match(/return qs \? `\/stock\?\$\{qs\}` : '\/stock\?tek=';/g) ?? []).toHaveLength(2);
+    // «Hammasi», the pager and the card's «← Ostatka» (built from pageHref),
+    // and the «🧾 Tax refund» door (0153) — three builders, none bare.
+    expect(page.match(/return qs \? `\/stock\?\$\{qs\}` : '\/stock\?tek=';/g) ?? []).toHaveLength(3);
     expect(page).not.toMatch(/: '\/stock';/);
     expect(page).toContain('const backHere = encodeURIComponent(pageHref(page));');
   });

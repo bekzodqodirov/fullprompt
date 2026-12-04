@@ -8,7 +8,8 @@ import { warehouseScope } from '@/modules/platform/rbac/scope';
 import { arrivalLabelsForPairs } from '@/modules/wms/documents/arrivals';
 import { buildStockXlsx } from '@/modules/wms/reports/stock-xlsx';
 import { tashkentDay } from '@/modules/platform/time/tashkent';
-import { stockTextWhere } from '@/modules/wms/inventory/stock-filter';
+import { readTaxRefundFilter, stockTaxRefundSql, stockTextWhere } from '@/modules/wms/inventory/stock-filter';
+import { taxRefundReady } from '@/modules/wms/receipts/taxrefund-ready';
 import { isUuidShaped } from '@/modules/platform/audit/fields';
 import {
   askableSql,
@@ -61,6 +62,9 @@ export async function GET(request: Request) {
   const q = url.searchParams.get('q') ?? '';
   // The screen's check filter, read by the same rule (#514): anything else is dropped.
   const tek = readCheckFilter(url.searchParams.get('tek'));
+  // «🧾 Tax refund» (0153, §J4): the screen's `?tr=1`, read by the same rule.
+  const trOn = await taxRefundReady();
+  const tr = readTaxRefundFilter(url.searchParams.get('tr'), trOn);
 
   // Match the stock browser: everything physically in the warehouse,
   // including planned/loading reservations and ready_for_pickup boxes.
@@ -72,6 +76,7 @@ export async function GET(request: Request) {
   if (wh) filters.push(eq(boxes.currentWarehouseId, wh));
   // The screen's own predicate (#513).
   if (q) filters.push(stockTextWhere(q));
+  if (tr) filters.push(stockTaxRefundSql());
   // …and the check's one sentence (lot-check-sql.ts), so the file is the
   // screen: the same joins, the same filter after grouping, and the same
   // pre-0123 shape when the migration has not landed (#472).
@@ -103,6 +108,9 @@ export async function GET(request: Request) {
       // one warehouse per group answer one state.
       check: sql<LotCheckState>`min(${checkState})`,
       askable: sql<boolean>`bool_and(${askable})`,
+      // The sheet's export-always «Tax refund» column (§J4) — over
+      // `receipt_lots.receipt_id`, the grouped lot's own column (§J2).
+      taxRefund: trOn ? sql<boolean>`${stockTaxRefundSql()}` : sql<boolean>`false`,
     })
     .from(boxes)
     .innerJoin(receiptLots, eq(boxes.lotId, receiptLots.id))
@@ -150,6 +158,7 @@ export async function GET(request: Request) {
       wh: wh || null,
       q: q || null,
       tek: checkTek,
+      tr: tr || null,
       rows: lines.length,
       cols: [...visible].join(','),
       // How big the file actually was. `cols` says «photo» whether the sheet

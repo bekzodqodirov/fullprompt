@@ -33,7 +33,28 @@ export function DealLink({
   foreign = null,
   voided = false,
   detachable = true,
+  calcLine = null,
+  hisob = null,
 }: {
+  /**
+   * «Bitimsiz / hisobsiz yuk» (0153, docs/TAX-REFUND-BITIMSIZ.md §J8): the prixod's
+   * state in words — an own deal priced by nothing a calculation wrote (⚠️), one the
+   * VED is on (⏳), or a deal-less prixod whose client has a calculation on another
+   * card (🔗 attach it there). No figure, so it is drawn for the VED too (law 4).
+   * Null = nothing to say (`ok`, a plain deal-less prixod — its value line already
+   * says «no deal» — or a server one migration behind).
+   */
+  calcLine?: {
+    state: 'no_deal' | 'no_calc' | 'in_calc';
+    typed: boolean;
+    elsewhere: { kind: 'deal' | 'lead'; label: string; done: boolean; href: string | null } | null;
+  } | null;
+  /**
+   * «🧮 Hisoblatishga yuborish» — the send page (§J9), drawn only where the page's own
+   * door (`mayHisoblatish`) admits this reader, a calculation is the answer and 0153
+   * landed; with one muted line saying what the press will do with the deal.
+   */
+  hisob?: { href: string; hint: 'new' | 'pick' | 'own' | 'shell' } | null;
   /**
    * May this reader take the prixod off a deal (`mayRefileReceipt` with a
    * `null` target)? False for a seller drawn the cell only to file a prixod
@@ -70,6 +91,7 @@ export function DealLink({
   const t = useTranslations('receipts');
   const td = useTranslations('deals');
   const tc = useTranslations('common');
+  const tb = useTranslations('bitimsiz');
   const router = useRouter();
   const [dealId, setDealId] = useState(current?.id ?? '');
   const [error, setError] = useState<string | null>(null);
@@ -178,10 +200,37 @@ export function DealLink({
           {t(!detachable ? 'dealForeignOwnOnly' : newDealHref ? 'dealForeign' : 'dealForeignPick', { code: foreign.code })}
         </p>
       )}
+      {/* The state line (0153) — under the control row and its foreign sentence,
+          before the doors that answer it («+ Yangi bitim», «🧮»). A deal-less
+          prixod with no calculation anywhere has nothing to add: its value line
+          already says «no deal», and «🧮» follows. */}
+      {calcLine && (calcLine.state !== 'no_deal' || calcLine.elsewhere) && (
+        <div className="space-y-0.5 [overflow-wrap:anywhere]" data-testid="receipt-deal-state">
+          <CalcStateLine line={calcLine} tb={tb} />
+        </div>
+      )}
       {newDealHref && (
         <Link href={newDealHref} className="inline-block text-sm font-semibold text-brand-700 underline" data-testid="receipt-deal-new">
           + {t('dealNew')}
         </Link>
+      )}
+      {hisob && (
+        <div className="space-y-0.5">
+          <Link href={hisob.href} className="btn-secondary btn-sm" data-testid="receipt-deal-hisoblat">
+            {tb('hisob')}
+          </Link>
+          <p className="text-xs text-ink-500">
+            {tb(
+              hisob.hint === 'new'
+                ? 'hisobHintNew'
+                : hisob.hint === 'pick'
+                  ? 'hisobHintPick'
+                  : hisob.hint === 'shell'
+                    ? 'hisobHintShell'
+                    : 'hisobHintOwn',
+            )}
+          </p>
+        </div>
       )}
       {/* Said BEFORE the press (0105): re-filing the cargo re-files the money
           paid back for its lost cartons with it (`followCompensationDealTx`). */}
@@ -200,5 +249,59 @@ export function DealLink({
         </p>
       )}
     </div>
+  );
+}
+
+/**
+ * The state line's words (0153): the sentence, then the card it is about as a link
+ * where the reader may open it.
+ */
+function CalcStateLine({
+  line,
+  tb,
+}: {
+  line: NonNullable<Parameters<typeof DealLink>[0]['calcLine']>;
+  tb: ReturnType<typeof useTranslations<'bitimsiz'>>;
+}) {
+  const ew = line.elsewhere;
+  if (line.state === 'no_deal') {
+    if (!ew) return null;
+    const words =
+      ew.kind === 'deal'
+        ? ew.done
+          ? tb('elsewhereDealDone')
+          : tb('elsewhereDealOpen')
+        : ew.done
+          ? tb('elsewhereLeadDone')
+          : tb('elsewhereLeadOpen');
+    return (
+      <p className="text-sm text-ink-700">
+        {words}{' '}
+        {ew.href ? (
+          <Link
+            href={ew.href}
+            className={
+              // A deal's CODE is drawn as a code; a lead's NAME is a person's or a company's.
+              ew.kind === 'deal' ? 'font-mono font-bold text-brand-700 underline' : 'font-semibold text-brand-700 underline'
+            }
+          >
+            {ew.label}
+          </Link>
+        ) : (
+          <span className="font-semibold">{ew.label}</span>
+        )}
+      </p>
+    );
+  }
+  return (
+    <>
+      <p className={`text-sm font-semibold ${line.state === 'no_calc' ? 'text-warn' : 'text-ink-500'}`}>
+        {line.state === 'in_calc' ? tb('cardInCalc') : line.typed ? tb('cardNoCalcTyped') : tb('cardNoCalcNone')}
+      </p>
+      {line.state === 'no_calc' && ew?.kind === 'deal' && (
+        // A sibling deal's calculation is a different sale (§J7): said, never counted as ok.
+        <p className="text-xs text-ink-500">{tb('elsewhereSibling', { code: ew.label })}</p>
+      )}
+    </>
   );
 }

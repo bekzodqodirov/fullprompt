@@ -8,6 +8,7 @@ import { isTelegramMuted } from '../../platform/notifications/mutes';
 import { usersWithRoles } from '../../platform/notifications/service';
 import { unclaimedReport, warehouseFill, type WarehouseFillRow } from './queries';
 import { waitingDigestSection } from '../issue/waiting-alerts';
+import { noCalcDigestLine } from '../receipts/bitimsiz-alerts';
 
 export const JOB_DAILY_DIGEST = 'notify.digest';
 
@@ -33,10 +34,12 @@ export const JOB_DAILY_DIGEST = 'notify.digest';
  * `waitingClientIds` is the tests' seam for the waiting section, whose sweep
  * CLAIMS and MESSAGES — on CI's one shared database an unbounded sweep would
  * act on every other file's fixtures (#713). Production passes nothing.
+ * `bitimsizClientIds` bounds the «Bitimsiz / hisobsiz yuk» line the same way
+ * (a read, no claim — but a count over strangers is an assertion about them).
  */
 export async function sendDailyDigest(
   now = new Date(),
-  opts: { waitingClientIds?: string[] } = {},
+  opts: { waitingClientIds?: string[]; bitimsizClientIds?: string[] } = {},
 ): Promise<boolean> {
   const agingDays = Number(await getSetting('unclaimed_aging_days')) || 7;
   const staleDays = Number(await getSetting('stale_stock_days')) || 30;
@@ -54,8 +57,18 @@ export async function sendDailyDigest(
     logger.error({ err }, 'daily digest: the waiting-cargo section failed');
   }
 
+  // «Bitimsiz / hisobsiz yuk» (0153, §J8): ONE line, read like the list (JIT off, a
+  // budget). It is NOT counted below: practically never zero, it would send the svodka
+  // every morning by itself (SENT-7). A miss or a half-applied deploy costs the line only.
+  let bitimsiz: string | null = null;
+  try {
+    bitimsiz = await noCalcDigestLine({ asOf: now, clientIds: opts.bitimsizClientIds });
+  } catch (err) {
+    logger.error({ err }, 'daily digest: the bitimsiz line failed');
+  }
+
   if (unclaimed.length === 0 && stale.length === 0 && waiting.length === 0) return false;
-  const text = dailyDigestText({ agingDays, staleDays, unclaimed, stale, waiting });
+  const text = dailyDigestText({ agingDays, staleDays, unclaimed, stale, waiting, bitimsiz });
 
   // Active people only (`usersWithRoles`): the raw role query this replaced
   // kept writing a deactivated logist's svodka.
@@ -101,7 +114,8 @@ export const DIGEST_UNCLAIMED_SHOWN = 20;
  * exactly when it had the most to say. Twenty lines and then the count.
  *
  * The waiting section goes LAST: it ends with the list's link, and the drain
- * turns an own-origin link on the last line into «↗️ Ochish».
+ * turns an own-origin link on the last line into «↗️ Ochish». The bitimsiz line
+ * (0153) sits just BEFORE it and carries no link of its own.
  */
 export function dailyDigestText(input: {
   agingDays: number;
@@ -115,6 +129,8 @@ export function dailyDigestText(input: {
     days: number;
   }[];
   stale: Pick<WarehouseFillRow, 'code' | 'staleCount' | 'oldestDays'>[];
+  /** «📦 Bitimsiz / hisobsiz yuk: …» — one line, or nothing (0153). */
+  bitimsiz?: string | null;
   waiting?: string[];
 }): string {
   const lines: string[] = ['📊 GSR — kunlik hisobot'];
@@ -136,6 +152,9 @@ export function dailyDigestText(input: {
     for (const s of input.stale) {
       lines.push(`• ${s.code}: ${s.staleCount} kor., eng eskisi — ${s.oldestDays ?? '?'} kun`);
     }
+  }
+  if (input.bitimsiz) {
+    lines.push('', input.bitimsiz);
   }
   if (input.waiting && input.waiting.length > 0) {
     lines.push('', ...input.waiting);

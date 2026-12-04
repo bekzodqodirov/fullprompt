@@ -81,7 +81,13 @@ export function takeOwnLink(
   return { text: rest, url };
 }
 
-function httpsOrigin(value: string | null | undefined): string | null {
+/**
+ * The https ORIGIN of a URL, or null — the one test of «may this be a URL button»
+ * (Telegram refuses anything that is not https, and a refused keyboard takes the
+ * message with it). Exported for every place that builds a URL button: the lifted
+ * card link here, the day list's calc rows and «Prixod keldi»'s 🧮 (0153).
+ */
+export function httpsOrigin(value: string | null | undefined): string | null {
   try {
     const url = new URL((value ?? '').trim());
     return url.protocol === 'https:' ? url.origin : null;

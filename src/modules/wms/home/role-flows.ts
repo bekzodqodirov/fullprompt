@@ -34,6 +34,8 @@ import {
   waitThresholds,
   type UncollectedScope,
 } from '../issue/waiting';
+import { calcStateOptions } from '../receipts/calc-state';
+import { bitimsizCargo, bitimsizCounts, myBitimsizHref } from '../receipts/bitimsiz';
 
 /**
  * The other three workflow homes (owner: "har bir hodim qiladigan ishiga
@@ -52,6 +54,12 @@ import {
 /** The accountant home's budget for the all-history unpriced count (design §5.1). */
 export const UNBILLED_BUDGET_MS = 500;
 
+/**
+ * The seller home's «Bitimsiz / hisobsiz yuk» row — his own book, tens of milliseconds
+ * when the sentence is index-driven; the budget is the cliff stop, not the plan.
+ */
+export const SELLER_BITIMSIZ_BUDGET_MS = 1500;
+
 export interface SalesFlowCounts {
   /** Follow-ups due today or overdue — the morning screen's list. */
   callsDue: number;
@@ -69,6 +77,14 @@ export interface SalesFlowCounts {
   uncollected: number;
   /** Where that row opens: exactly the rows it counted (`myUncollectedHref`). */
   uncollectedHref: string;
+  /**
+   * «Bitimsiz / hisobsiz yuk» (0153, §J8): the viewer's OWN clients' prixods with no
+   * deal (❌) or no calculation price (⚠️) — the list's own read and count. Null = no
+   * row: the server is one migration behind (§J1), or the read failed.
+   */
+  bitimsiz: { noDeal: number; noCalc: number } | null;
+  /** Where that row opens (`myBitimsizHref` — the uncollected row's rule). */
+  bitimsizHref: string;
 }
 
 export async function salesFlowCounts(
@@ -91,9 +107,10 @@ export async function salesFlowCounts(
     asOf?: Date;
   } = {},
 ): Promise<SalesFlowCounts> {
-  // Settings on the pool, before anything reads (the list takes no pool of its own).
+  // Settings and probes on the pool, before anything reads (the lists take no pool of their own).
   const { warn } = await waitThresholds();
-  const [calls, openLeads, waiting, book, openDealRows, uncollected] = await Promise.all([
+  const calcOpts = await calcStateOptions();
+  const [calls, openLeads, waiting, book, openDealRows, uncollected, bitimsiz] = await Promise.all([
     followUps(today, actorId),
     openLeadCount(actorId),
     /**
@@ -125,6 +142,25 @@ export async function salesFlowCounts(
     // Own clients only — a seller's book is a handful of rows, so the plain
     // pool is enough here; the company-wide count below is the heavy one.
     uncollectedCount(db, { asOf: opts.asOf ?? new Date(), minDays: warn, ownerId: actorId, warehouseIds: undefined }),
+    // His own clients, from `clients.sales_manager_id` — a handful of prixods — and still
+    // BUDGETED, JIT off: the whole home waits on this row, and the as-built review measured
+    // the first spelling of the sentence at 5.5 s here. A budget miss is a row without its
+    // number, never a slow home. Caught: a home screen must not go down with a list (#472).
+    calcOpts.sentFrom
+      ? withoutJit(
+          (exec) =>
+            bitimsizCargo(exec, { asOf: opts.asOf ?? new Date(), ownerId: actorId, warehouseIds: undefined, opts: calcOpts }),
+          { timeoutMs: SELLER_BITIMSIZ_BUDGET_MS },
+        )
+          .then((rows) => {
+            const counts = bitimsizCounts(rows);
+            return { noDeal: counts.noDeal, noCalc: counts.noCalc };
+          })
+          .catch((err) => {
+            console.warn('[home] bitimsiz count failed', err instanceof Error ? err.message : err);
+            return null;
+          })
+      : Promise.resolve(null),
   ]);
   return {
     callsDue: calls.length,
@@ -140,6 +176,8 @@ export async function salesFlowCounts(
     openDeals: Number(openDealRows[0]?.n ?? 0),
     uncollected,
     uncollectedHref: myUncollectedHref({ id: actorId, seesAll: opts.seesAllClients ?? false }),
+    bitimsiz,
+    bitimsizHref: myBitimsizHref({ id: actorId, seesAll: opts.seesAllClients ?? false }),
   };
 }
 
@@ -167,6 +205,14 @@ export interface LogistFlowCounts {
    * deploy, #472): the row is then a plain link.
    */
   unchecked: number | null;
+  /**
+   * «Bitimsiz / hisobsiz yuk» (0153, §J8): the «Sotuvchisiz» bucket — ❌ + ⚠️ prixods whose
+   * client has nobody to hear it (no seller, or one who cannot sign in). Null when the
+   * company-wide read missed its budget — the row is then a plain link.
+   */
+  bitimsiz: number | null;
+  /** 0153 landed (§J1) — without it the row is not drawn at all. */
+  bitimsizOn: boolean;
 }
 
 export async function logistFlowCounts(
@@ -181,8 +227,9 @@ export async function logistFlowCounts(
   opts: { uncollected?: UncollectedScope } = {},
 ): Promise<LogistFlowCounts> {
   const { warn } = await waitThresholds();
+  const calcOpts = await calcStateOptions();
   const book = opts.uncollected ?? { seesAll: true, ownerId: undefined, warehouseIds: undefined };
-  const [plans, warehouse, costMissing, pickups, uncollected, unchecked] = await Promise.all([
+  const [plans, warehouse, costMissing, pickups, uncollected, unchecked, bitimsiz] = await Promise.all([
     db
       .select({ n: sql<number>`count(*)` })
       .from(loadPlans)
@@ -211,6 +258,26 @@ export async function logistFlowCounts(
       console.warn('[home] unchecked count failed', err instanceof Error ? err.message : err);
       return null;
     }),
+    // «Sotuvchisiz» over the page's own book, company-wide: JIT off and the home's
+    // budget, like the waiting count beside it — a miss leaves a plain link.
+    calcOpts.sentFrom
+      ? withoutJit(
+          (exec) =>
+            bitimsizCargo(exec, {
+              asOf: new Date(),
+              ownerId: book.ownerId,
+              warehouseIds: book.warehouseIds,
+              sellerId: 'none',
+              opts: calcOpts,
+            }),
+          { timeoutMs: UNBILLED_BUDGET_MS },
+        )
+          .then((rows) => bitimsizCounts(rows).sellerless)
+          .catch((err) => {
+            console.warn('[home] bitimsiz count missed its budget', err instanceof Error ? err.message : err);
+            return null;
+          })
+      : Promise.resolve(null),
   ]);
   return {
     plansPending: Number(plans[0]?.n ?? 0),
@@ -219,6 +286,8 @@ export async function logistFlowCounts(
     pickups,
     uncollected,
     unchecked,
+    bitimsiz,
+    bitimsizOn: calcOpts.sentFrom,
   };
 }
 

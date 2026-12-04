@@ -42,6 +42,11 @@ export const NIGHT_SILENT_TYPES: ReadonlySet<string> = new Set([
   // one alarm of 1a whose silence costs a customer), and `AgentMorning` is scheduled at 08:40 and never sent at night.
   'AgentSignal',
   'AgentSample',
+  // «🧾 Tax refund» (0153, §J6): the sweep runs round the clock — a truck
+  // loaded and gone before 08:00 must still be told — but a Kashgar scan at
+  // 07:00 China time is 04:00 in Tashkent; the message waits there without
+  // the ring.
+  'TaxRefundTruck',
 ]);
 
 export function sendsSilently(

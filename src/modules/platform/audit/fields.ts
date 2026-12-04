@@ -139,6 +139,13 @@ export const AUDIT_FIELD_LABELS: Record<string, string> = {
   // A removed file's own line on its parent's History (`removedFile`, history.ts).
   fileName: 'fileName',
   clientAsk: 'clientAsk',
+  // «🧾 Tax refund» on the prixod (0153, his 1b) — before/after `null` / '🧾',
+  // so the line reads «— → 🧾», never «false → true» (formatAuditValue has no
+  // words for a boolean).
+  taxRefund: 'taxRefund',
+  // «🧮 Hisoblatishga yuborish» (0153): the prixod's own line — the deal's
+  // code and the section it was sent to the VED with.
+  calcSent: 'calcSent',
   // The VED queue's lines on the CARD (lead or deal): a request opened, taken,
   // released, handed back, answered with a price, re-opened for a correction
   // (docs/VED-TARIX.md). Each value is the request's id — printed raw, which

@@ -22,6 +22,7 @@ export function BatchActions({
   canFinish,
   canDepart,
   canCancel,
+  taxRefund = null,
 }: {
   batchId: string;
   /**
@@ -33,8 +34,16 @@ export function BatchActions({
   canFinish: boolean;
   canDepart: boolean;
   canCancel: boolean;
+  /**
+   * «🧾 Tax refund» (0153, his 4a): the tax-refund prixods the card counted on
+   * a truck leaving China, and their sentence — appended to the depart
+   * confirm and posted back as `taxRefundSeen`. Null where the truck does not
+   * leave China.
+   */
+  taxRefund?: { count: number; line: string | null } | null;
 }) {
   const t = useTranslations('batches');
+  const ttr = useTranslations('taxRefundTruck');
   const tc = useTranslations('common');
   const router = useRouter();
   const [pending, setPending] = useState(false);
@@ -75,15 +84,33 @@ export function BatchActions({
 
   async function depart() {
     // Everyone confirms — a truck departure locks the load (owner's rule).
-    if (!window.confirm(t('departConfirm'))) return;
-    setPending(true);
-    setError(null);
-    try {
-      const res = await departBatchAction(batchId);
-      if (res.ok) router.refresh();
-      else setError(res.error ?? 'error');
-    } finally {
-      setPending(false);
+    // On a truck leaving China the confirm also names its «🧾 Tax refund»
+    // prixods (his 4a); when the server counts more than this screen showed,
+    // it answers with the fresh sentence and the question is asked AGAIN —
+    // a second confirm, never a refusal.
+    let asked: { count: number; line: string | null } | null = taxRefund;
+    let moved = false;
+    for (let round = 0; round < 5; round += 1) {
+      const sentence = asked?.line ? `\n\n${moved ? `${ttr('moved')} ` : ''}${asked.line}` : '';
+      if (!window.confirm(`${t('departConfirm')}${sentence}`)) return;
+      setPending(true);
+      setError(null);
+      try {
+        const res = await departBatchAction(batchId, { taxRefundSeen: asked?.count ?? 0 });
+        if (res.ok) {
+          router.refresh();
+          return;
+        }
+        if (res.error === 'tax_refund_moved' && res.taxRefund) {
+          asked = res.taxRefund;
+          moved = true;
+          continue;
+        }
+        setError(res.error ?? 'error');
+        return;
+      } finally {
+        setPending(false);
+      }
     }
   }
 

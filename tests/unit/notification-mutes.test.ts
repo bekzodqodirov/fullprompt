@@ -41,6 +41,7 @@ describe('notification mutes (spec §11 per-user mute)', () => {
       debt: false,
       chat: false,
       yangiMijoz: false,
+      taxRefund: false,
     });
     expect(list).toEqual([...MUTE_GROUPS.digest, ...MUTE_GROUPS.operations]);
     const back = groupsFromList(list);
@@ -57,6 +58,7 @@ describe('notification mutes (spec §11 per-user mute)', () => {
       debt: false,
       chat: false,
       yangiMijoz: false,
+      taxRefund: false,
     });
   });
 
@@ -76,6 +78,7 @@ describe('notification mutes (spec §11 per-user mute)', () => {
       debt: false,
       chat: false,
       yangiMijoz: false,
+      taxRefund: false,
     });
     expect(isTelegramMuted(everythingElse, 'OwnerSummary')).toBe(false);
     const own = listFromGroups(false, {
@@ -90,6 +93,7 @@ describe('notification mutes (spec §11 per-user mute)', () => {
       debt: false,
       chat: false,
       yangiMijoz: false,
+      taxRefund: false,
     });
     expect(own).toEqual(['OwnerSummary']);
     expect(isTelegramMuted(own, 'OwnerSummary')).toBe(true);
@@ -110,6 +114,7 @@ describe('notification mutes (spec §11 per-user mute)', () => {
       debt: false,
       chat: false,
       yangiMijoz: false,
+      taxRefund: false,
     });
     expect(list).toEqual(['all']);
     const back = groupsFromList(list);
@@ -126,6 +131,7 @@ describe('notification mutes (spec §11 per-user mute)', () => {
       debt: true,
       chat: true,
       yangiMijoz: true,
+      taxRefund: true,
     });
   });
 
@@ -171,6 +177,7 @@ describe('0126 — «qarzga yuk berildi» has its own switch (the owner’s D6a)
     debt: false,
     chat: false,
     yangiMijoz: false,
+    taxRefund: false,
   };
 
   it('a list muting every OTHER group does not mute it — the control he asked for is never born silent', () => {
@@ -192,6 +199,7 @@ describe('0126 — «qarzga yuk berildi» has its own switch (the owner’s D6a)
       debt: false,
       chat: false,
       yangiMijoz: false,
+      taxRefund: false,
     });
     expect(isTelegramMuted(everythingElse, 'DebtReleased')).toBe(false);
     expect(groupsFromList(everythingElse).groups.debt).toBe(false);
@@ -247,6 +255,7 @@ describe('«navbatda kechikdi» (docs/XORGOS-NAVBAT.md §3) rides with the truck
       debt: false,
       chat: false,
       yangiMijoz: false,
+      taxRefund: false,
     });
     expect(isTelegramMuted(ticked, 'TruckQueueLate')).toBe(true);
     expect(isTelegramMuted(['TruckSilent'], 'TruckQueueLate')).toBe(false);
@@ -268,6 +277,7 @@ describe('0152 — the new-client address card has its own switch', () => {
     debt: false,
     chat: false,
     yangiMijoz: false,
+    taxRefund: false,
   };
 
   it('is born whole, and no OTHER box silences it — a seller who muted the routine still gets the card', () => {
@@ -288,6 +298,7 @@ describe('0152 — the new-client address card has its own switch', () => {
       debt: true,
       chat: true,
       yangiMijoz: false,
+      taxRefund: true,
     });
     expect(isTelegramMuted(everythingElse, 'NewClientCard')).toBe(false);
     expect(groupsFromList(everythingElse).groups.yangiMijoz).toBe(false);

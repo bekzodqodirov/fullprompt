@@ -2,8 +2,9 @@
 
 import { eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
+import { getTranslations } from 'next-intl/server';
 import { db } from '@/modules/platform/db/client';
-import { batches, loadPlans, loadPlanVersions } from '@/modules/platform/db/schema';
+import { batches, loadPlans, loadPlanVersions, warehouses } from '@/modules/platform/db/schema';
 import { AuthError, authorize } from '@/modules/platform/rbac/authorize';
 import { requestMeta } from '@/modules/platform/auth/session';
 import { enqueue, JOB_PROCESS_EVENTS, JOB_RECOMPUTE_COSTS } from '@/modules/platform/jobs/boss';
@@ -23,6 +24,9 @@ import { BATCH_TABS, batchTabHref } from '@/modules/wms/batches/card-door';
 import { RenameError, renameBatch, type CancelNumber } from '@/modules/wms/batches/rename';
 import { renameDoorFor } from '@/modules/wms/batches/rename-door';
 import { isBusyError } from '@/modules/platform/db/errors';
+import { countryKey } from '@/modules/wms/batches/country-key';
+import { taxRefundOnTruck } from '@/modules/wms/receipts/tax-refund-sweep';
+import { taxRefundCodesText } from '@/modules/wms/receipts/tax-refund-words';
 import { z } from 'zod';
 
 export async function submitPlanAction(
@@ -155,9 +159,40 @@ export async function finishLoadingAction(
   }
 }
 
+/**
+ * «🧾 Tax refund» at «Jo‘natish» (0153, his 4a — docs/TAX-REFUND-BITIMSIZ.md
+ * §J6): the confirm the presser answered named the tax-refund prixods the
+ * card counted (`taxRefundSeen`). When the server now counts MORE — a prixod
+ * ticked, or cargo planned on, since the card was drawn — the press is
+ * answered ONCE with the fresh sentence and the screen asks again: a second
+ * confirm, never a refusal. Only for a truck leaving a CHINESE warehouse;
+ * a failure to count never stands in the departure's way.
+ */
+async function taxRefundAskedAgain(
+  batch: { id: string; status: string; originWarehouseId: string },
+  seen: number,
+): Promise<{ count: number; line: string } | null> {
+  if (!['forming', 'loading'].includes(batch.status)) return null;
+  try {
+    const origin = await db.query.warehouses.findFirst({
+      where: eq(warehouses.id, batch.originWarehouseId),
+      columns: { country: true },
+    });
+    if (countryKey(origin?.country) !== 'CN') return null;
+    const now = await taxRefundOnTruck(batch.id);
+    if (now.count <= seen) return null;
+    const ttr = await getTranslations('taxRefundTruck');
+    return { count: now.count, line: ttr('line', { n: now.count, codes: taxRefundCodesText(now.codes) }) };
+  } catch (err) {
+    console.error('[tax-refund] depart re-count failed', err);
+    return null;
+  }
+}
+
 export async function departBatchAction(
   batchId: string,
-): Promise<{ ok: boolean; boxCount?: number; error?: string }> {
+  opts: { taxRefundSeen?: number } = {},
+): Promise<{ ok: boolean; boxCount?: number; error?: string; taxRefund?: { count: number; line: string } }> {
   const batch = await db.query.batches.findFirst({ where: eq(batches.id, batchId) });
   if (!batch) return { ok: false, error: 'batch_not_found' };
   // Owner's rule: the origin-warehouse loader may send the truck off too
@@ -169,6 +204,10 @@ export async function departBatchAction(
     if (!(err instanceof AuthError)) throw err;
     actor = await authorize('scan.load', { warehouseId: batch.originWarehouseId });
   }
+  // A page from before this round posts nothing: it saw no tax-refund prixod.
+  const seen = Number.isInteger(opts.taxRefundSeen) && opts.taxRefundSeen! >= 0 ? opts.taxRefundSeen! : 0;
+  const askAgain = await taxRefundAskedAgain(batch, seen);
+  if (askAgain) return { ok: false, error: 'tax_refund_moved', taxRefund: askAgain };
   const meta = await requestMeta();
   try {
     const result = await departBatch(batchId, { actorId: actor.id, ...meta });

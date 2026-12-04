@@ -17,6 +17,7 @@ import { codeIdentity } from '@/modules/wms/labels/code-identity';
 import { planRoadReady, roadOfVersion } from '@/modules/wms/planning/road';
 import { planLinesView } from '@/modules/wms/planning/plan-lines';
 import { LotGoodsName } from '@/components/lot-goods-name';
+import { TaxRefundChip } from '@/components/tax-refund-chip';
 
 export default async function PlanDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -24,6 +25,7 @@ export default async function PlanDetailPage({ params }: { params: Promise<{ id:
   if (!actor) redirect('/login');
   if (!actor.permissions.has('plans.manage')) redirect('/');
   const t = await getTranslations('plans');
+  const ttr = await getTranslations('taxRefund');
   const format = await getFormatter();
 
   const dest = aliasedTable(warehouses, 'dest');
@@ -130,7 +132,7 @@ export default async function PlanDetailPage({ params }: { params: Promise<{ id:
 
       <div className="card space-y-1">
         <h2 className="text-lg font-bold">{t('lines')}</h2>
-        {lines.map(({ line, lot, shownNameRu, clientCode, marking, crateCode }) => {
+        {lines.map(({ line, lot, shownNameRu, clientCode, marking, crateCode, taxRefund }) => {
           const id = codeIdentity(marking, clientCode);
           return (
           <div key={line.id} className="flex items-baseline gap-2 border-b border-line py-1.5 text-sm last:border-0">
@@ -145,6 +147,12 @@ export default async function PlanDetailPage({ params }: { params: Promise<{ id:
                   data-testid="plan-lot-arrival"
                 >
                   🚚 {arrivals.get(line.lotId)!.labels.join(', ')}
+                </span>
+              )}
+              {/* «🧾 Tax refund» (0153): under the code, on its own line. */}
+              {taxRefund && (
+                <span className="block">
+                  <TaxRefundChip label={ttr('chip')} testId="plan-tax-refund" />
                 </span>
               )}
             </span>

@@ -24,6 +24,7 @@ import { rerouteVerdict } from '@/offline/reroute-acks';
 import { roadScanVerdict } from '@/offline/road-scan';
 import { removeLoadedAction } from '../../batch-actions-server';
 import { isOwnCodeShape, looksLikeRetailBarcode } from '@/offline/code-shape';
+import { TaxRefundChip } from '@/components/tax-refund-chip';
 
 interface PlannedBox {
   shortCode: string;
@@ -61,6 +62,13 @@ interface Snapshot {
   roadOwed?: { lotId: string; label: string; owed: number; trucks: string[] }[];
   roadShelf?: { code: string; lotId: string }[];
   roadInbound?: { code: string; truck: string }[];
+  /**
+   * «🧾 Tax refund» (0153, docs/TAX-REFUND-BITIMSIZ.md §J4): the snapshot's
+   * lots whose prixod is marked — ONE top-level list, never a per-carton
+   * field. Absent from an older snapshot and on a server one migration
+   * behind — `?? []`.
+   */
+  taxRefundLots?: string[];
 }
 
 /**
@@ -94,6 +102,7 @@ export function LoadingScreen({
   const tr = useTranslations('scanRefusal');
   const tcount = useTranslations('countLoad');
   const tu = useTranslations('unloading');
+  const ttr = useTranslations('taxRefund');
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   /** Rows of trucks this person may not touch, still on the phone — a line, not a toast. */
   const [withheldN, setWithheldN] = useState(0);
@@ -648,6 +657,7 @@ export function LoadingScreen({
   // stay on the list with the office's chip, and out of the scan counter,
   // the «sticker lost» picker and the remove list.
   const officeLots = new Map((snapshot.countOnly ?? []).map((lot) => [lot.lotId, lot.mode]));
+  const trLots = new Set(snapshot.taxRefundLots ?? []);
   const isOffice = (b: PlannedBox) => !b.crateCode && officeLots.has(b.lotId);
   const scanBoxes = snapshot.boxes.filter((b) => !isOffice(b));
   const officeCodes = new Set(
@@ -673,6 +683,8 @@ export function LoadingScreen({
       weighed: number;
       /** The office counts this lot here (0112) — the row wears its chip. */
       office: 'counted' | 'qrless' | null;
+      /** A tax-refund prixod's lot rides in this row (0153) — a crate's, any of its lots. */
+      taxRefund: boolean;
     }
   >();
   for (const box of snapshot.boxes) {
@@ -693,6 +705,7 @@ export function LoadingScreen({
             m3: 0,
             weighed: 0,
             office: null,
+            taxRefund: false,
           }
         : {
             label: codeLabel,
@@ -705,7 +718,9 @@ export function LoadingScreen({
             m3: 0,
             weighed: 0,
             office: officeLots.get(box.lotId) ?? null,
+            taxRefund: false,
           });
+    if (trLots.has(box.lotId)) entry.taxRefund = true;
     const boxKg = Number(box.perBoxKg ?? 0);
     entry.kg += boxKg;
     entry.m3 += Number(box.perBoxM3 ?? 0);
@@ -924,6 +939,13 @@ export function LoadingScreen({
               <p className="font-mono text-xs text-ink-500" data-testid="lot-weights">
                 {Math.round(lot.kg)} kg · {Math.round(lot.m3 * 100) / 100} m³ ·{' '}
                 {Math.round(lot.kg / lot.weighed)} {t('kgPerBox')}
+              </p>
+            )}
+            {/* «🧾 Tax refund» (0153, §J4): on a line of its own — the row's
+                first line is full at 360 px (code, name, count). */}
+            {lot.taxRefund && (
+              <p>
+                <TaxRefundChip label={ttr('chip')} testId="lot-tax-refund" />
               </p>
             )}
             {/* A SECOND line, not a wider first one. Measured at 360: the row is

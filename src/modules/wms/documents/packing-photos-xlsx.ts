@@ -18,7 +18,17 @@ import { SHEET_PHOTO_PX, fitInBox, sheetPhoto, sheetPhotoKey, type SheetPhoto } 
 import { aboardFilter } from '../scanning/unload';
 import { compositionMode, paperLines, truckSegments } from '../receipts/composition-math';
 import { lotTrucksFor, paperCompositionsFor } from '../receipts/lot-composition';
-import { ESTIMATE_FILL, estimateNote, packingBoxesCell, packingPiecesCell, packingProductCell } from './composition-cells';
+import {
+  ESTIMATE_FILL,
+  estimateNote,
+  packingBoxesCell,
+  packingPiecesCell,
+  packingProductCell,
+  TAX_REFUND_FILL,
+  TAX_REFUND_MARK,
+} from './composition-cells';
+import { taxRefundReady } from '../receipts/taxrefund-ready';
+import { papersTaxRefundSql } from './tax-refund-papers';
 
 /**
  * Packing list WITH photos (owner's request, feedback round 8): after loading,
@@ -42,6 +52,10 @@ export async function buildPackingPhotosXlsx(batchId: string): Promise<Buffer | 
     db.query.warehouses.findFirst({ where: eq(warehouses.id, batch.destWarehouseId) }),
   ]);
 
+  // «🧾 Tax refund» (0153, his 6b), asked of the probe first (§J1). Grouped
+  // per LOT, so the prixod is `receipt_lots.receipt_id` — functionally
+  // dependent on the grouped key — never `receipts.id` (42803, §J2).
+  const taxRefundOn = await taxRefundReady();
   const rows = await db
     .select({
       lot: receiptLots,
@@ -49,6 +63,7 @@ export async function buildPackingPhotosXlsx(batchId: string): Promise<Buffer | 
       marking: receipts.unclaimedMarking,
       receivedAt: receipts.receivedAt,
       loaded: sql<number>`count(DISTINCT ${boxes.id})`,
+      taxRefund: papersTaxRefundSql(taxRefundOn, sql`${receiptLots.receiptId}`),
     })
     .from(boxes)
     .innerJoin(receiptLots, eq(boxes.lotId, receiptLots.id))
@@ -83,7 +98,7 @@ export async function buildPackingPhotosXlsx(batchId: string): Promise<Buffer | 
 
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet('PACKING LIST');
-  sheet.columns = [
+  const dataColumns = [
     { header: DOC.code, key: 'code', width: 14 },
     { header: DOC.product, key: 'product', width: 40 },
     // His 8.5: the pieces BEFORE the carton count, blank when unknown.
@@ -91,11 +106,20 @@ export async function buildPackingPhotosXlsx(batchId: string): Promise<Buffer | 
     { header: DOC.boxes, key: 'boxCount', width: 10 },
     { header: DOC.kg, key: 'kg', width: 10 },
     { header: DOC.m3, key: 'm3', width: 10 },
+    // «Возврат НДС (退税) / Tax refund» (0153, §J5) BEFORE the arrival: the
+    // owner's 2026-08-07 rule keeps the receipt date right before the photos.
+    ...(taxRefundOn ? [{ header: DOC.taxRefundCustoms, key: 'taxRefund', width: 14 }] : []),
     // BEFORE the date: the owner's 2026-08-07 rule keeps the receipt date
     // immediately before the photos.
     { header: DOC.arrivalBatch, key: 'arrival', width: 34 },
     // Owner (2026-08-07): the receipt date, right before the photos.
     { header: DOC.date, key: 'date', width: 12 },
+  ];
+  // The photographs anchor right after the data — DERIVED from the list
+  // above, so a column added to it never leaves a picture over a data cell.
+  const PHOTO_START_COL = dataColumns.length; // zero-based
+  sheet.columns = [
+    ...dataColumns,
     ...Array.from({ length: maxPhotos }, (_, i) => ({
       header: i === 0 ? DOC.photo : '',
       key: `photo${i}`,
@@ -136,9 +160,8 @@ export async function buildPackingPhotosXlsx(batchId: string): Promise<Buffer | 
     lotTrucksFor(db, lotIds),
   ]);
 
-  const PHOTO_START_COL = 8; // zero-based: right after the date column (pinned by a test reading the anchors)
   let rowNo = 3;
-  for (const { lot, clientCode, marking, receivedAt, loaded } of rows) {
+  for (const { lot, clientCode, marking, receivedAt, loaded, taxRefund } of rows) {
     const kg = (Number(lot.totalWeightKg) / lot.boxCount) * Number(loaded);
     const m3 = (Number(lot.totalVolumeM3) / lot.boxCount) * Number(loaded);
     const d = receivedAt;
@@ -148,6 +171,14 @@ export async function buildPackingPhotosXlsx(batchId: string): Promise<Buffer | 
     // of the sheet still says which truck brought it.
     const arrival = arrivals.get(lot.id)?.labels.join(', ') || '—';
     const photoRow = rowNo;
+    const trCell = taxRefundOn ? { taxRefund: taxRefund ? TAX_REFUND_MARK : '' } : {};
+    // The TR row's green: its ✔ and its code — never the product cell, whose
+    // yellow is the estimate's alone (§J5).
+    const markTaxRefund = (atRow: number) => {
+      if (!taxRefund) return;
+      sheet.getRow(atRow).getCell('code').fill = TAX_REFUND_FILL;
+      sheet.getRow(atRow).getCell('taxRefund').fill = TAX_REFUND_FILL;
+    };
     if (comp) {
       // The values the uncomposed row prints today, passed on — never
       // recomputed — so the lines sum to exactly that figure.
@@ -171,10 +202,12 @@ export async function buildPackingPhotosXlsx(batchId: string): Promise<Buffer | 
           boxCount: packingBoxesCell(line, mode, i === 0, Number(loaded)),
           kg: line.kg,
           m3: line.m3 ?? '',
+          ...trCell,
           arrival,
           date: docDate(d),
         };
         row.height = 60;
+        markTaxRefund(rowNo);
         if (view.estimate) {
           row.getCell(2).note = estimateNote(view, Number(loaded), lot.boxCount);
           row.getCell(2).fill = ESTIMATE_FILL;
@@ -190,12 +223,14 @@ export async function buildPackingPhotosXlsx(batchId: string): Promise<Buffer | 
         boxCount: Number(loaded),
         kg: Number(kg.toFixed(1)),
         m3: Number(m3.toFixed(3)),
+        ...trCell,
         arrival,
         // The document leaves the company (DOC's rule) — dd.mm.yyyy reads the
         // same at the border and in the office, no locale to guess.
         date: docDate(d),
       };
       sheet.getRow(rowNo).height = 60;
+      markTaxRefund(rowNo);
       rowNo += 1;
     }
     // The lot's photographs on its FIRST row only — the photo is a carton of

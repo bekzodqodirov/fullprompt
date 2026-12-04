@@ -95,6 +95,16 @@ export const DOC = {
   quantity: 'Количество / Quantity',
   receivedBy: 'Принял / Received by: ____________________',
   /**
+   * «🧾 Tax refund» (0153, his 6b — docs/TAX-REFUND-BITIMSIZ.md §J5): the
+   * prixod's export VAT is claimed back, so its papers must be right. The
+   * AGENT reads Chinese first («退税» is his word for it); the customs papers
+   * are read at the border, so Russian leads and the Chinese word follows.
+   * The row's cell holds `TAX_REFUND_MARK` (composition-cells.ts); ordinary
+   * rows leave it blank.
+   */
+  taxRefundAgent: '退税 / Tax refund',
+  taxRefundCustoms: 'Возврат НДС (退税) / Tax refund',
+  /**
    * Sheet TAB names, not column headers: Excel rejects \ / ? * [ ] : in a
    * worksheet name, so these use a middle dot. (Slipping "Сводка / Summary"
    * in here made every manifest download fail with a 500.)

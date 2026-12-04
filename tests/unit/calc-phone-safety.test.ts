@@ -339,6 +339,11 @@ describe('his 3b (2026-10-07): «1,125 — qaysi biri?» is asked by the goods c
         'src/app/(protected)/hisoblash/[id]/phone-blocks.tsx',
         'src/app/(protected)/hisoblash/[id]/row-sheet.tsx',
         'src/app/(protected)/hisoblash/lugatlar/dict-forms.tsx',
+        // 2026-12-03 (0153 §J9): «🧮 Hisoblatishga yuborish» from a prixod —
+        // each goods line's «dona» and «sof og'irlik (netto) kg» are goods
+        // cells like the seller's table's, so they ask «1,125 — qaysi biri?»
+        // through the same reader.
+        'src/app/(protected)/receipts/[id]/hisob/send-form.tsx',
         // 2026-10-09 (P1.1, judge UX3): the seller's goods TABLE asks the
         // same «1,125 — qaysi biri?» on its cells and its two shipment
         // totals — a goods cell like the VED's, so the same reader. The form

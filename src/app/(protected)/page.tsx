@@ -259,6 +259,7 @@ async function LogistFlow({ flow }: { flow: LogistFlowCounts }) {
   const tz = await getTranslations('pickups');
   const tlc = await getTranslations('lotCheck');
   const tu = await getTranslations('uncollected');
+  const tbz = await getTranslations('bitimsiz');
 
   const wh = flow.warehouse;
   const incoming = wh.trucksIncoming + wh.expectedWaiting;
@@ -374,6 +375,20 @@ async function LogistFlow({ flow }: { flow: LogistFlowCounts }) {
           warn={(flow.unchecked ?? 0) > 0}
           sub={flow.unchecked ? tlc('prixodCount', { n: flow.unchecked }) : null}
         />
+        {/* «Bitimsiz / hisobsiz yuk» (0153): the «Sotuvchisiz» bucket — cargo no seller
+            will hear about, so the office is the one who must. Not drawn one migration
+            behind; a missed budget (null) leaves a plain link. */}
+        {flow.bitimsizOn && (
+          <FlowRow
+            href="/my-clients/bitimsiz?sotuvchi=none"
+            icon="handshake"
+            testid="logist-flow-bitimsiz"
+            label={tbz('homeRow')}
+            count={flow.bitimsiz ?? 0}
+            warn={(flow.bitimsiz ?? 0) > 0}
+            sub={flow.bitimsiz ? tbz('homeSellerless', { n: flow.bitimsiz }) : null}
+          />
+        )}
       </div>
     </Section>
   );
@@ -390,6 +405,7 @@ async function SalesFlow({ flow }: { flow: SalesFlowCounts }) {
   const tdl = await getTranslations('deals');
   const tt = await getTranslations('tasks');
   const tu = await getTranslations('uncollected');
+  const tbz = await getTranslations('bitimsiz');
 
   return (
     <Section title={t('flowTitle')}>
@@ -452,6 +468,23 @@ async function SalesFlow({ flow }: { flow: SalesFlowCounts }) {
           warn={flow.uncollected > 0}
           sub={flow.uncollected > 0 ? tu('homeSub', { n: flow.uncollected }) : null}
         />
+        {/* «Bitimsiz / hisobsiz yuk» (0153): my clients' prixods with no deal (❌) or no
+            calculation price (⚠️) — the list's own count, opening on exactly those rows. */}
+        {flow.bitimsiz && (
+          <FlowRow
+            href={flow.bitimsizHref}
+            icon="handshake"
+            testid="sales-flow-bitimsiz"
+            label={tbz('homeRow')}
+            count={flow.bitimsiz.noDeal + flow.bitimsiz.noCalc}
+            warn={flow.bitimsiz.noDeal + flow.bitimsiz.noCalc > 0}
+            sub={
+              flow.bitimsiz.noDeal + flow.bitimsiz.noCalc > 0
+                ? tbz('homeSub', { noDeal: flow.bitimsiz.noDeal, noCalc: flow.bitimsiz.noCalc })
+                : null
+            }
+          />
+        )}
       </div>
     </Section>
   );

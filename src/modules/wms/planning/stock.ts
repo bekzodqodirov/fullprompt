@@ -12,6 +12,8 @@ import {
 } from '../receipts/lot-check-sql';
 import { lotChecksReady } from '../receipts/lot-check-ready';
 import { lotRuShownSql } from '../receipts/lot-name';
+import { taxRefundSql } from '../receipts/tax-refund-sql';
+import { taxRefundReady } from '../receipts/taxrefund-ready';
 import { lotSplitAt, roadCartonSql } from './road';
 import { trucksOnRoadRows } from '../tracking/on-road';
 import { incomingForWarehouses } from '../pickups/service';
@@ -48,6 +50,13 @@ export async function plannableStock(warehouseId: string) {
     .from(warehouses)
     .where(eq(warehouses.id, warehouseId));
   const askable = checksOn && Boolean(origin?.askable);
+  // «🧾 Tax refund» (0153, docs/TAX-REFUND-BITIMSIZ.md §J4): the prixod's mark
+  // on each lot row, and on a crate as the count of its marked lots. Over
+  // `receipt_lots.receipt_id` — the grouped lot's own column; `receipts.id`
+  // in these grouped statements is a 42803 (§J2). Behind its probe: one
+  // migration behind, the editor draws no chip and no filter.
+  const trOn = await taxRefundReady();
+  const trSql = trOn ? taxRefundSql(sql`receipt_lots.receipt_id`) : sql`false`;
 
   const loose = db
     .select({
@@ -75,6 +84,7 @@ export async function plannableStock(warehouseId: string) {
       // An aggregate, so the GROUP BY stays as it was (one lot per group).
       check: sql<LotCheckState>`min(${checkState})`,
       receiptId: sql<string>`min(${receipts.id}::text)`,
+      taxRefund: sql<boolean>`${trSql}`,
       photoId: sql<string | null>`(
         SELECT a.id FROM attachments a
         WHERE a.entity_type = 'receipt_lot' AND a.entity_id = ${receiptLots.id} AND a.kind = 'photo'
@@ -113,6 +123,9 @@ export async function plannableStock(warehouseId: string) {
       // a checked one vouches for nothing about the first).
       lotsChecked: sql<number>`count(DISTINCT ${receiptLots.id}) FILTER (WHERE ${checkState} = 'checked')`,
       lotsAsked: sql<number>`count(DISTINCT ${receiptLots.id}) FILTER (WHERE ${checkState} IN ('none', 'stale'))`,
+      // A crate carries the 🧾 when any lot inside is a tax-refund prixod's —
+      // the aggregate beside the check's, so the GROUP BY stays as it was.
+      lotsTaxRefund: sql<number>`count(DISTINCT ${receiptLots.id}) FILTER (WHERE ${trSql})`,
     })
     .from(boxes)
     .innerJoin(crates, eq(boxes.crateId, crates.id))
@@ -149,8 +162,11 @@ export async function plannableStock(warehouseId: string) {
     checks: checksOn,
     /** The ❓ is asked here (a Chinese origin); ✅ shows wherever. */
     askable,
+    /** The tax-refund mark is on this server (0153 landed) — the editor draws its filter only then. */
+    taxRefund: trOn,
     lots: rows.map((r) => ({
       ...r,
+      taxRefund: r.taxRefund === true,
       available: Number(r.available),
       qrless: Number(r.qrless),
       perBoxKg: Number(r.totalWeightKg) / r.boxCount,
@@ -172,6 +188,7 @@ export async function plannableStock(warehouseId: string) {
       ...(checksOn
         ? { lotsTotal: c.lotIds.length, lotsChecked: Number(c.lotsChecked), lotsAsked: Number(c.lotsAsked) }
         : {}),
+      lotsTaxRefund: Number(c.lotsTaxRefund),
     })),
   };
 }
@@ -203,6 +220,8 @@ export interface RoadFactoryTrip {
  */
 export async function roadStock(warehouseId: string) {
   const checksOn = await lotChecksReady();
+  // The shelf list's own mark (0153, §J2) — the same column, the same probe.
+  const trOn = await taxRefundReady();
   const checkState = lotCheckStateOrNullSql(checksOn, {
     lot: sql`${receiptLots}`,
     receipt: sql`${receipts}`,
@@ -230,6 +249,7 @@ export async function roadStock(warehouseId: string) {
       check: sql<LotCheckState>`min(${checkState})`,
       receiptId: sql<string>`min(${receipts.id}::text)`,
       trucks: sql<string[]>`array_agg(DISTINCT ${boxes.currentBatchId}::text)`,
+      taxRefund: trOn ? sql<boolean>`${taxRefundSql(sql`receipt_lots.receipt_id`)}` : sql<boolean>`false`,
       photoId: sql<string | null>`(
         SELECT a.id FROM attachments a
         WHERE a.entity_type = 'receipt_lot' AND a.entity_id = ${receiptLots.id} AND a.kind = 'photo'
@@ -305,6 +325,7 @@ export async function roadStock(warehouseId: string) {
       receiptId: r.receiptId,
       photoId: r.photoId,
       check: r.check,
+      taxRefund: r.taxRefund === true,
       available: 0,
       qrless: Number(r.qrless),
       perBoxKg: Number(r.totalWeightKg) / r.boxCount,

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { globSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { mayRefileReceipt, type RefileFacts } from '@/modules/wms/deals/door';
 import { mayReadCostAmounts } from '@/modules/wms/costing/cost-sight';
@@ -170,6 +170,64 @@ describe('the two doors that move a prixod ask the rule — and the card draws b
     );
     expect(card).toContain('options={dealChoices}');
     expect(card).not.toMatch(/options=\{dealRows\}/);
+  });
+
+  it('«🧮 Hisoblatishga yuborish» asks the door with its target, obeys it, then the refile rule, before any deal or link (0153 §J9)', () => {
+    const send = body(readFileSync('src/app/(protected)/receipts/[id]/hisob/actions.ts', 'utf8'), 'sendToCalcAction');
+    const door = send.search(/if \(!mayHisoblatish\(actor, facts, targetOwner\)\) \{\s*return \{ error:/);
+    const ask = send.search(
+      /const notHis = await refileRefusal\(actor, receiptId, refileTarget\);\s*if \(notHis\) return \{ error: notHis \};/,
+    );
+    const mint = send.indexOf('mintHisobDeal(');
+    const firstLink = send.indexOf('linkReceipt(');
+    expect(door).toBeGreaterThan(-1);
+    expect(ask).toBeGreaterThan(door);
+    expect(mint).toBeGreaterThan(ask);
+    expect(firstLink).toBeGreaterThan(ask);
+  });
+
+  it('every src/app door that moves a prixod (`linkReceipt(`) asks the refile rule and obeys it before each call — derived', () => {
+    const callers = globSync('src/app/**/*.{ts,tsx}').filter((path) =>
+      readFileSync(path, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').includes('linkReceipt('),
+    );
+    // A fence over nothing proves nothing (#494): the three doors that exist must be found.
+    expect(callers.map((p) => p.replaceAll('\\', '/')).sort()).toEqual(
+      ['src/app/(protected)/bitimlar/actions.ts', 'src/app/(protected)/receipts/[id]/hisob/actions.ts'].sort(),
+    );
+    for (const path of callers) {
+      const source = readFileSync(path, 'utf8');
+      let at = source.indexOf('linkReceipt(');
+      while (at !== -1) {
+        // The enclosing exported function, from its start to the call.
+        const start = source.lastIndexOf('\nexport async function ', at);
+        const before = source.slice(start, at);
+        expect(before, `${path} @${at}`).toMatch(
+          /const notHis = await refileRefusal\([^)]*\);\s*if \(notHis\) (throw new DealError\(notHis\)|return \{ error: notHis \});/,
+        );
+        at = source.indexOf('linkReceipt(', at + 1);
+      }
+    }
+  });
+
+  it('the send page hands its form deals projected to code, title, cargo and state — never a deal row (law 4)', () => {
+    const page = readFileSync('src/app/(protected)/receipts/[id]/hisob/page.tsx', 'utf8');
+    expect(page).toMatch(
+      /const formDeals: HisobFormDeal\[\] = usable\.map\(\(d\) => \(\{\s*id: d\.id,\s*code: d\.code,\s*title: d\.title,\s*cargo: cargoOf\.get\(d\.id\) \?\? '',\s*state: d\.state,\s*\}\)\);/,
+    );
+    expect(page).toMatch(
+      /const formOwn = own \? \{ id: own\.id, code: own\.code, title: own\.title, cargo: cargoOf\.get\(own\.id\) \?\? '' \} : null;/,
+    );
+    expect(page).toContain('deals={formDeals}');
+    expect(page).toContain('ownDeal={formOwn}');
+    for (const path of [
+      'src/app/(protected)/receipts/[id]/hisob/page.tsx',
+      'src/app/(protected)/receipts/[id]/hisob/send-form.tsx',
+      'src/modules/wms/receipts/calc-send.ts',
+    ]) {
+      const src = readFileSync(path, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+      expect(src, path).not.toMatch(/quotedAmount|quoted_amount|discount|answerAmount|answer_amount/);
+      expect(src, path).not.toContain('/api/deals/open');
+    }
   });
 
   it('the card lists a prixod’s bills only to whoever reads cost amounts', () => {

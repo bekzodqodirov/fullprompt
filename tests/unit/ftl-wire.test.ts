@@ -70,11 +70,14 @@ describe('a prixod that gets a deal carries the deal’s FTL (1a)', () => {
     const signature = deals.slice(deals.indexOf('export async function linkReceipt('), deals.indexOf('): Promise<void> {', deals.indexOf('export async function linkReceipt(')));
     expect(signature).toMatch(/\n  ftlDoor: FtlDoor \| null,\n/);
     expect(signature).not.toMatch(/ftlDoor\?:|ftlDoor: FtlDoor \| null =/);
-    // The ONE parameter after it is the new-deal form's option (0146,
-    // `bornWith`) — optional by design: its absence means «a person chose
-    // this move», which is every caller but that form. Nothing else may
-    // follow the door, and the door itself stays required.
-    expect(signature).toMatch(/\n  ftlDoor: FtlDoor \| null,\n  opts: \{[\s\S]*?\n    bornWith\?: boolean;\n  \} = \{\},\s*$/);
+    // The ONE parameter after it is an options bag: the new-deal form's
+    // `bornWith` (0146) and the «🧮» press's guard `hisob` (0153) — optional by
+    // design: their absence means «a person chose this move», which is every
+    // caller but those two. Nothing else may follow the door, and the door
+    // itself stays required.
+    expect(signature).toMatch(
+      /\n  ftlDoor: FtlDoor \| null,\n  opts: \{[\s\S]*?\n    bornWith\?: boolean;[\s\S]*?\n    hisob\?: \{ clientId: string; expectDealId: string \| null \};\n  \} = \{\},\s*$/,
+    );
     expect(link).toContain('inheritFromDealTx(tx, receiptId, ftlDoor, ftlLocked, ctx)');
     // A seller's own re-file that carried the mark is told to the office like his own mark.
     expect(link).toMatch(/if \(ftlInherited && ftlDoor && !ftlDoor\.office\) \{\s*await notifyFtlMarked\(/);

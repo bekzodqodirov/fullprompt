@@ -94,8 +94,14 @@ describe('export labels', () => {
     const { DOC } = await import('@/modules/wms/documents/labels');
     // A customs officer reads Russian, a forwarding agent reads English —
     // these documents leave the company, so every label carries both.
-    const oneSided = Object.entries(DOC).filter(
-      ([, value]) => !/\p{Script=Cyrillic}/u.test(value) || !/[A-Za-z]/.test(value),
+    // ONE exception, by name: the agent's OWN file's «退税 / Tax refund»
+    // (0153, docs/TAX-REFUND-BITIMSIZ.md §J5) — read by the Chinese export
+    // agent and by no customs officer, so Chinese leads and English follows.
+    const CHINESE_FIRST = new Set(['taxRefundAgent']);
+    const oneSided = Object.entries(DOC).filter(([key, value]) =>
+      CHINESE_FIRST.has(key)
+        ? !/\p{Script=Han}/u.test(value) || !/[A-Za-z]/.test(value)
+        : !/\p{Script=Cyrillic}/u.test(value) || !/[A-Za-z]/.test(value),
     );
     expect(oneSided).toEqual([]);
   });

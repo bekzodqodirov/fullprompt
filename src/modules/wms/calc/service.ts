@@ -4,6 +4,7 @@ import {
   calcGroups,
   calcOffers,
   calcRequestItems,
+  calcRequestReceipts,
   calcRequests,
   calcReturnTasks,
   crmActivities,
@@ -53,6 +54,8 @@ import { parseTypedMoney } from './money-input';
 import { childStateSql, type ChildState } from './chain';
 import { creditsSql, isAnswer, isAnswerSql } from './credit';
 import type { InternalNoteSight } from './control-scope';
+import { sentFromReady } from '../receipts/taxrefund-ready';
+import { hisobClientLockSql } from './sent-lock';
 
 /**
  * The VED queue (docs/VED.md, phase A).
@@ -125,6 +128,19 @@ export function calcDueMinutes(itemCount: number, hasMaterials = false): number 
  * cannot disagree (#513).
  */
 export const openRequests = isNull(calcRequests.completedAt);
+
+/**
+ * `openRequests` on an ALIAS, for a raw correlated subquery (0153's bitimsiz
+ * sentence). The drizzle export renders `"calc_requests"."completed_at"`,
+ * which postgres refuses once the table is aliased — so a raw reader needs its
+ * own spelling, and this is it: the column NAME comes from the schema, never
+ * typed by hand, and a unit test renders both and asserts they differ only by
+ * the qualifier, so «open» keeps one home (§J7, SENT-4).
+ */
+export function openRequestSql(alias: string): SQL {
+  if (!/^[a-z_][a-z0-9_]*$/i.test(alias)) throw new Error(`openRequestSql: bad alias ${alias}`);
+  return sql.raw(`${alias}.${calcRequests.completedAt.name} is null`);
+}
 
 /**
  * Who may be HANDED a calculation by the machine — the queue's rota and the
@@ -294,6 +310,25 @@ export interface CalcRequestInput {
    * the VED's chip asks, as the summary and the lenta note already did.
    */
   volumeAmbiguous?: boolean;
+  /**
+   * The prixod this job was SENT FROM («🧮 Hisoblatishga yuborish», 0153,
+   * docs/TAX-REFUND-BITIMSIZ.md §J9): a person said which cargo this price is
+   * about, so the seal links it back with no date window (`stampSentFromTx`).
+   * Written as a `calc_request_receipts` row INSIDE this function's
+   * transaction — the probe (`sentFromReady`) asked before it, on the pool
+   * (#714) — and on a twin's `existing` path too (ON CONFLICT DO NOTHING).
+   * Optional: every other door sends from no prixod. One migration behind, the
+   * row is not written and the answer says so (`sentFromWritten: false`).
+   */
+  sentFromReceiptId?: string | null;
+  /**
+   * With `sentFromReceiptId`: the press's own sentence, asked again INSIDE
+   * this transaction under the client's lock (`calc/sent-lock.ts`) — the
+   * state it read on the pool may have been changed by a colleague's press a
+   * moment ago. `null` = still true; a code = refused with `CalcError(code)`,
+   * nothing written. Runs on `tx` only — never a pooled read (#714).
+   */
+  sentFromRecheck?: (tx: Tx) => Promise<string | null>;
 }
 
 const num = (value: number | null | undefined): string | null =>
@@ -393,7 +428,7 @@ export function rootOfNoteSql(noteId: string): SQL {
 export async function openCalcRequest(
   input: CalcRequestInput,
   ctx: AuditContext,
-): Promise<{ id: string; assigneeId: string | null; existing: boolean }> {
+): Promise<{ id: string; assigneeId: string | null; existing: boolean; sentFromWritten: boolean }> {
   if (!ctx.actorId) throw new CalcError('unauthenticated');
   const refused = await calcOpenRefusal(ctx.actorId, input.items.length);
   if (refused) throw new CalcError(refused);
@@ -518,6 +553,10 @@ export async function openCalcRequest(
   // the INSERT leaves it out and every reader reads NULL — never a refused
   // landing. The probe is pooled, so it is asked here, before the transaction.
   const door = await writableIntakeDoor(input.intakeDoor);
+  // The prixod it was sent from (0153, §J1): the table's probe is pooled too,
+  // so it is asked HERE and the row is written inside the transaction below.
+  // «Behind» = nothing is written and the caller is told.
+  const sentFrom = input.sentFromReceiptId ? await sentFromReady() : false;
   const hasMaterials = Boolean(noteId) || Boolean(input.hasMaterials);
   const dueAt = new Date(Date.now() + calcDueMinutes(items.length, hasMaterials) * 60_000);
 
@@ -528,7 +567,43 @@ export async function openCalcRequest(
         SELECT id::text AS id, assignee_id::text AS assignee_id FROM calc_requests
          WHERE ${rootOfNoteSql(noteId)}
       `)) as unknown as { id: string; assignee_id: string | null }[];
-      if (root) return { requestId: root.id, assigneeId: root.assignee_id, existing: true };
+      if (root) {
+        // A twin of the same send: the root names the prixod too (the first
+        // press wrote it; a retry after a behind-the-migration first press
+        // writes it now).
+        if (sentFrom && input.sentFromReceiptId) await insertSentFromTx(tx, root.id, input.sentFromReceiptId, ctx.actorId!);
+        return { requestId: root.id, assigneeId: root.assignee_id, existing: true };
+      }
+    }
+    // «🧮 Hisoblatishga yuborish» (0153): ONE job per prixod, and per client
+    // what the page would allow. The press's refusals are pool reads before
+    // anything is written, and two DIFFERENT forms carry two note ids — so two
+    // presses in the same instant both passed them and the rota handed two VEDs
+    // one cargo (the as-built review). A lock keyed on the PRIXOD then left two
+    // of the client's prixods sent onto one deal, and his second job opened
+    // beside the first (the review of the fixes) — so the client's lock, the
+    // one the press's move takes too, and under it the same questions asked of
+    // committed rows: no open job names the prixod, the prixod still stands
+    // on THIS deal, the deal has no open job, and the press's own sentence.
+    if (sentFrom && input.sentFromReceiptId) {
+      const [standing] = (await tx.execute(sql`
+        SELECT client_id::text AS client_id FROM receipts WHERE id = ${input.sentFromReceiptId}::uuid
+      `)) as unknown as { client_id: string | null }[];
+      if (!standing?.client_id) throw new CalcError('deal_changed');
+      await tx.execute(hisobClientLockSql(standing.client_id));
+      const [now] = (await tx.execute(sql`
+        SELECT r.deal_id::text AS deal_id,
+               EXISTS (SELECT 1 FROM calc_request_receipts x JOIN calc_requests q ON q.id = x.request_id
+                        WHERE x.receipt_id = r.id AND ${openRequestSql('q')}) AS named,
+               EXISTS (SELECT 1 FROM calc_requests q
+                        WHERE q.entity_type = ${input.entityType} AND q.entity_id = ${input.entityId}::uuid
+                          AND ${openRequestSql('q')}) AS card_busy
+          FROM receipts r WHERE r.id = ${input.sentFromReceiptId}::uuid
+      `)) as unknown as { deal_id: string | null; named: boolean; card_busy: boolean }[];
+      if (!now || now.named || now.card_busy) throw new CalcError('already_in_calc');
+      if (input.entityType !== 'deal' || now.deal_id !== input.entityId) throw new CalcError('deal_changed');
+      const refused = input.sentFromRecheck ? await input.sentFromRecheck(tx) : null;
+      if (refused) throw new CalcError(refused);
     }
     // A request lands on a lead only while it is OPEN, decided under the
     // lead's row lock: a win takes the same row FOR UPDATE while it moves the
@@ -584,6 +659,7 @@ export async function openCalcRequest(
     if (items.length > 0) {
       await tx.insert(calcRequestItems).values(items.map((item) => ({ ...item, requestId: id })));
     }
+    if (sentFrom && input.sentFromReceiptId) await insertSentFromTx(tx, id, input.sentFromReceiptId, ctx.actorId!);
     await writeAudit(tx, ctx, {
       entityType: input.entityType,
       entityId: input.entityId,
@@ -606,7 +682,8 @@ export async function openCalcRequest(
     throw err;
   });
   const { requestId, assigneeId } = opened;
-  if (opened.existing) return { id: requestId, assigneeId, existing: true };
+  const sentFromWritten = sentFrom && Boolean(input.sentFromReceiptId);
+  if (opened.existing) return { id: requestId, assigneeId, existing: true, sentFromWritten };
 
   // The task is what puts the job on somebody's /bugun and their phone; it
   // carries the request's own deadline, so the two clocks cannot drift.
@@ -653,7 +730,19 @@ export async function openCalcRequest(
     }).catch((err) => logger.error({ err, requestId }, '[calc] unassigned notify failed'));
   }
 
-  return { id: requestId, assigneeId, existing: false };
+  return { id: requestId, assigneeId, existing: false, sentFromWritten };
+}
+
+/**
+ * «This request was sent from this prixod» (0153) — inside the opener's own
+ * transaction, idempotent (a twin of one send writes nothing twice). Only
+ * reached once `sentFromReady()` said yes, before the transaction.
+ */
+async function insertSentFromTx(tx: Tx, requestId: string, receiptId: string, sentBy: string): Promise<void> {
+  await tx
+    .insert(calcRequestReceipts)
+    .values({ requestId, receiptId, sentBy })
+    .onConflictDoNothing();
 }
 
 /**

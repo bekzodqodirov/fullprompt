@@ -1235,14 +1235,41 @@ function answerAsResult(answer: Awaited<ReturnType<typeof botCall>>): SendResult
 const BUTTON_REFUSAL = /button|keyboard|reply.?markup/i;
 
 /**
+ * What a keyboard keeps when Telegram refuses a BUTTON: the CALLBACK rows only
+ * (a press like «📎 Fayl qo‘shish» or «✅ Bajarildi» is not what was refused —
+ * every URL is a suspect), and the text says every link the keyboard dropped,
+ * so the message loses no door (0153: «Prixod keldi» grew a second URL button,
+ * «🧮 Hisoblatish», and the day list carries one per calc job). The lifted card
+ * link goes back as it always did — bare, the line it was lifted from; any
+ * other URL button with its own words before it.
+ */
+export function keyboardAfterButtonRefusal(
+  html: string,
+  rows: readonly (readonly BotButton[])[],
+  liftedUrl: string | null,
+): { html: string; rows: BotButton[][] } {
+  const kept = rows
+    .map((row) => row.filter((button) => !('url' in button)))
+    .filter((row) => row.length > 0);
+  const lines: string[] = [];
+  for (const button of rows.flat()) {
+    if (!('url' in button)) continue;
+    lines.push(button.url === liftedUrl ? h(button.url) : `${h(button.text)}: ${h(button.url)}`);
+  }
+  return { html: lines.length > 0 ? `${html}\n${lines.join('\n')}` : html, rows: kept };
+}
+
+/**
  * Send one staff message.
  *
  * The ordinary path is the one sender and its fallbacks. The exception is a
- * message whose card link was lifted into a button: the sender's own answer to
- * a refused keyboard is to send the text WITHOUT it — which here would deliver
- * a message that lost its link altogether. So that one attempt is made by
- * hand, and a refused button puts the link back into the text (REL: the
- * sentence must never depend on the button, map-link.ts's rule).
+ * message that carries a URL BUTTON — its card link lifted into one, or a
+ * button row that is a link (🧮): the sender's own answer to a refused
+ * keyboard is to send the text WITHOUT it — which here would deliver a message
+ * that lost its link altogether, and with it every callback beside the link.
+ * So that one attempt is made by hand, and a refused button keeps the callback
+ * rows and puts every link back into the text (REL: the sentence must never
+ * depend on the button, map-link.ts's rule; `keyboardAfterButtonRefusal`).
  */
 async function deliverStaffMessage(
   chatId: bigint,
@@ -1254,7 +1281,7 @@ async function deliverStaffMessage(
   silent = false,
 ): Promise<SendResult> {
   const rows = [...(buttons ?? []), ...(message.urlRow ? [message.urlRow] : [])];
-  if (!message.url) {
+  if (!rows.some((row) => row.some((button) => 'url' in button))) {
     return sendText({ chatId, html: message.html, replyMarkup: keyboardOf(rows), silent });
   }
   const first = await botCall('sendMessage', {
@@ -1267,13 +1294,9 @@ async function deliverStaffMessage(
   });
   if (first.ok || first.status !== 400) return answerAsResult(first);
   if (BUTTON_REFUSAL.test(first.description)) {
-    logger.warn({ description: first.description }, 'telegram refused the link button — the link goes back in the text');
-    return sendText({
-      chatId,
-      html: `${message.html}\n${h(message.url)}`,
-      replyMarkup: keyboardOf(buttons),
-      silent,
-    });
+    logger.warn({ description: first.description }, 'telegram refused a link button — the links go back in the text');
+    const after = keyboardAfterButtonRefusal(message.html, rows, message.url);
+    return sendText({ chatId, html: after.html, replyMarkup: keyboardOf(after.rows), silent });
   }
   // Anything else Telegram refused (our HTML, most likely): the sender's own
   // fallbacks know what to do with it.

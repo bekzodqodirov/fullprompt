@@ -19,7 +19,11 @@ export const MUTE_GROUPS = {
   // seller who ticked «Kunlik svodka» to stop the monthly dormant list would
   // silently lose the feature's only message. A newcomer, so not a founder:
   // an old «calls» tick mutes it too.
-  calls: ['CrmFollowUps', 'CargoWaiting'],
+  // «Bitimsiz / hisobsiz yuk» (0153, his 12a) rides here too, beside
+  // CargoWaiting, for the same reason: the seller's morning «put these
+  // right», about cargo. A newcomer, never a founder — an old «calls» tick
+  // mutes it, and the box's words name it (docs/TAX-REFUND-BITIMSIZ.md §J8).
+  calls: ['CrmFollowUps', 'CargoWaiting', 'CargoNoCalc'],
   // The advert lead (0113, the owner's 5a): the push a seller gets the moment
   // a lead is theirs, and the owner's «15 minutes and nobody has called».
   // A group of its OWN, not `calls`: whoever muted the morning call list holds
@@ -274,6 +278,15 @@ export const MUTE_GROUPS = {
   // nothing else (its fences say so). Muting it is a deliberate tick of its
   // own box on /profile; «all» still mutes.
   yangiMijoz: ['NewClientCard'],
+  // «🧾 Tax refund» (0153, his 5b — the logist, the VED AND the client's
+  // seller, by name): the truck leaving a China warehouse carries tax-refund
+  // cargo, its papers must be ready. A group of its OWN, born whole: a work
+  // instruction about specific cargo, and for the VED and the seller the only
+  // push of the feature — so never `alerts`, whose founders (the scan noise)
+  // a logist who silenced them in August already holds, and the reminder
+  // would be born muted for exactly him (§J6, TR-R1). Its own /profile box,
+  // drawn for everyone; «all» still mutes. Night-silent (night.ts).
+  taxRefund: ['TaxRefundTruck'],
 } as const;
 
 export type MuteGroup = keyof typeof MUTE_GROUPS;
@@ -328,6 +341,8 @@ export const FOUNDERS: Readonly<Record<MuteGroup, readonly string[]>> = {
   chat: ['InternalNote', 'MentionedInNote', 'CalcThread'],
   // Born whole on 2026-11-19 (0152) with its one member.
   yangiMijoz: ['NewClientCard'],
+  // Born whole on 2026-12-03 (0153) with its one member.
+  taxRefund: ['TaxRefundTruck'],
 };
 
 /**

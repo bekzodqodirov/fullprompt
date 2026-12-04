@@ -47,7 +47,8 @@ describe('the agent’s cards at night (K28, his first-set 6 ⭐a)', () => {
     // (0113), and a client's own ✅ / ❌ under their cargo (0144 — customers press it whenever the push
     // reaches them, and nothing about a lot can be corrected at midnight). A type that is neither on this
     // list nor one of the agent's cards learned a quiet night by accident.
-    const others = new Set(['InboundLeadArrived', 'ClientLotDisputed', 'ClientLotConfirmed']);
+    // And «🧾 Tax refund» (0153, §J6): its sweep runs round the clock, the ring waits for the morning.
+    const others = new Set(['InboundLeadArrived', 'ClientLotDisputed', 'ClientLotConfirmed', 'TaxRefundTruck']);
     for (const type of NIGHT_SILENT_TYPES) {
       if (others.has(type)) continue;
       expect(agentTypes.has(type), type).toBe(true);

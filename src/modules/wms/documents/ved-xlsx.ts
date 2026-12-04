@@ -1,5 +1,5 @@
 import { DOC } from './labels';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import ExcelJS from 'exceljs';
 import { db } from '../../platform/db/client';
 import {
@@ -25,7 +25,11 @@ import {
   packingBoxesCell,
   packingPiecesCell,
   packingProductCell,
+  TAX_REFUND_FILL,
+  TAX_REFUND_MARK,
 } from './composition-cells';
+import { taxRefundReady } from '../receipts/taxrefund-ready';
+import { papersTaxRefundSql } from './tax-refund-papers';
 import { tashkentDay } from '@/modules/platform/time/tashkent';
 import { effectiveCustoms } from '../partners/customs';
 import {
@@ -38,7 +42,12 @@ import {
   type InvoiceSourceRow,
 } from './invoice-rows';
 
-async function batchLines(batchId: string) {
+/**
+ * The truck's cartons as the customs papers read them. `taxRefundOn` is
+ * `taxRefundReady()`, asked by the caller (§J1): each carton then says whether
+ * its prixod is «🧾 Tax refund» (0153, his 6b).
+ */
+async function batchLines(batchId: string, taxRefundOn: boolean) {
   const rows = await db
     .select({
       boxId: boxes.id,
@@ -50,6 +59,7 @@ async function batchLines(batchId: string) {
       clientId: receipts.clientId,
       customsPartnerId: receipts.customsPartnerId,
       customsByClient: receipts.customsByClient,
+      taxRefund: papersTaxRefundSql(taxRefundOn, sql`${receipts.id}`),
     })
     .from(boxes)
     .innerJoin(receiptLots, eq(boxes.lotId, receiptLots.id))
@@ -97,6 +107,7 @@ async function batchLines(batchId: string) {
       clientId: row.clientId,
       customsPartnerId: row.customsPartnerId,
       customsByClient: row.customsByClient,
+      taxRefund: row.taxRefund === true,
       crateCode: crate ? (crateById.get(crate)?.code ?? null) : null,
       crateId: crate,
       crateKind: crate ? (crateById.get(crate)?.kind ?? null) : null,
@@ -238,6 +249,8 @@ export interface InvoiceSource {
   rows: InvoiceSourceRow[];
   /** scope token → who clears it, only for the scopes that are NOT the truck's own. */
   scopes: Map<string, InvoiceScopeNote>;
+  /** 0153 is there: the invoice prints its «Возврат НДС (退税) / Tax refund» column. */
+  taxRefundOn: boolean;
 }
 
 /**
@@ -256,7 +269,8 @@ export interface InvoiceSource {
 export async function invoiceSourceRows(batchId: string): Promise<InvoiceSource | null> {
   const batch = await db.query.batches.findFirst({ where: eq(batches.id, batchId) });
   if (!batch) return null;
-  const rows = await batchLines(batchId);
+  const taxRefundOn = await taxRefundReady();
+  const rows = await batchLines(batchId, taxRefundOn);
   const placeRows = rows.map(({ lot, crateId, crateKind }) => ({ lotId: lot.id, letter: lot.letter, crateId, crateKind }));
   const places = invoicePlaces(placeRows);
   const placeParts = invoicePlaceParts(placeRows);
@@ -354,6 +368,7 @@ export async function invoiceSourceRows(batchId: string): Promise<InvoiceSource 
           kgTenths: Math.round(cells.kg * 10),
           estimate,
           scope,
+          taxRefund: agg.first.taxRefund,
         });
       }
       continue;
@@ -371,10 +386,14 @@ export async function invoiceSourceRows(batchId: string): Promise<InvoiceSource 
       kgTenths: Math.round(kg * 10),
       estimate: null,
       scope,
+      taxRefund: agg.first.taxRefund,
     });
   }
-  return { batch, rows: out, scopes };
+  return { batch, rows: out, scopes, taxRefundOn };
 }
+
+/** The invoice's «Tax refund» column, L — after «Сумма» (§J5). */
+const TAX_REFUND_COL = 12;
 
 /** The red of a sticker that may hold another good — bold too, so it survives a black-and-white print. */
 const RED_MARK = { name: 'Arial', size: 11, bold: true, color: { argb: 'FFC00000' } } as const;
@@ -405,6 +424,9 @@ export async function buildInvoiceXlsx(batchId: string, answer: InvoiceMergeAnsw
   sheet.columns = [
     { width: 4 }, { width: 22 }, { width: 46 }, { width: 13 }, { width: 8 }, { width: 11 },
     { width: 11 }, { width: 13 }, { width: 14 }, { width: 12 }, { width: 15 },
+    // L: «Возврат НДС (退税) / Tax refund» (0153, §J5) — APPENDED after
+    // «Сумма», so A-K, the `J*F` amount and the four SUMs are untouched.
+    ...(source.taxRefundOn ? [{ width: 14 }] : []),
   ];
 
   const [sender, seller, consignee, transport, delivery, customsPost] = await Promise.all([
@@ -461,6 +483,7 @@ export async function buildInvoiceXlsx(batchId: string, answer: InvoiceMergeAnsw
   head.values = [
     '№', DOC.lotMarks, DOC.productName, DOC.hsCode, DOC.unit, DOC.quantity, DOC.places,
     DOC.netWeight, DOC.grossWeight, DOC.price, DOC.totalAmount,
+    ...(source.taxRefundOn ? [DOC.taxRefundCustoms] : []),
   ];
   head.font = { bold: true };
   head.alignment = { wrapText: true, vertical: 'middle' };
@@ -519,6 +542,14 @@ export async function buildInvoiceXlsx(batchId: string, answer: InvoiceMergeAnsw
     }
     const pieces = positionPiecesNote(position);
     if (pieces) row.getCell(6).note = pieces;
+    // «🧾 Tax refund»: a TR position never holds a plain row (the merge key),
+    // so its ✔ is the whole position's; the green is on the ✔ and the
+    // stickers — never the name, whose yellow is the estimate's (§J5).
+    if (source.taxRefundOn && position.taxRefund) {
+      row.getCell(TAX_REFUND_COL).value = TAX_REFUND_MARK;
+      row.getCell(TAX_REFUND_COL).fill = TAX_REFUND_FILL;
+      cell.fill = TAX_REFUND_FILL;
+    }
   }
   const total = sheet.getRow(rowNo + 1);
   total.font = { bold: true };
@@ -543,18 +574,43 @@ export async function buildPackingXlsx(batchId: string): Promise<Buffer | null> 
   const sheet = workbook.addWorksheet('Packing list');
   await header(sheet, batchId, 'PACKING LIST (draft)');
 
+  // «🧾 Tax refund» (0153, his 6b): APPENDED at the end (§J5), so every
+  // column a reader knows by position stays where it was; absent on a server
+  // one migration behind (§J1).
+  const taxRefundOn = await taxRefundReady();
   // His 8.5: «Кол-во, шт» right BEFORE the carton count, blank when unknown.
-  const head = sheet.addRow(['№', DOC.code, DOC.product, DOC.packaging, DOC.pieces, DOC.boxes, DOC.weightKg, DOC.m3]);
+  const head = sheet.addRow([
+    '№', DOC.code, DOC.product, DOC.packaging, DOC.pieces, DOC.boxes, DOC.weightKg, DOC.m3,
+    ...(taxRefundOn ? [DOC.taxRefundCustoms] : []),
+  ]);
   head.font = { bold: true };
   sheet.columns = [
     { width: 5 }, { width: 14 }, { width: 40 }, { width: 16 }, { width: 10 }, { width: 10 }, { width: 12 }, { width: 10 },
+    ...(taxRefundOn ? [{ width: 14 }] : []),
   ];
+  const PACKING_TR_COL = 9;
+  // The TR row's green: its ✔ and its code — never the product (§J5).
+  const markTaxRefund = (row: ExcelJS.Row, taxRefund: boolean) => {
+    if (!taxRefundOn || !taxRefund) return;
+    row.getCell(PACKING_TR_COL).value = TAX_REFUND_MARK;
+    row.getCell(PACKING_TR_COL).fill = TAX_REFUND_FILL;
+    row.getCell(2).fill = TAX_REFUND_FILL;
+  };
 
-  const rows = await batchLines(batchId);
-  type Group = { lotId: string; code: string; product: string; pack: string; boxCount: number; kg: number; m3: number };
+  const rows = await batchLines(batchId, taxRefundOn);
+  type Group = {
+    lotId: string;
+    code: string;
+    product: string;
+    pack: string;
+    boxCount: number;
+    kg: number;
+    m3: number;
+    taxRefund: boolean;
+  };
   const byKey = new Map<string, Group>();
   const lotsById = new Map<string, typeof receiptLots.$inferSelect>();
-  for (const { lot, clientCode, marking, crateCode } of rows) {
+  for (const { lot, clientCode, marking, crateCode, taxRefund } of rows) {
     lotsById.set(lot.id, lot);
     const key = `${lot.id}:${crateCode ?? ''}`;
     const agg = byKey.get(key) ?? {
@@ -565,6 +621,7 @@ export async function buildPackingXlsx(batchId: string): Promise<Buffer | null> 
       boxCount: 0,
       kg: 0,
       m3: 0,
+      taxRefund,
     };
     agg.boxCount += 1;
     agg.kg += Number(lot.totalWeightKg) / lot.boxCount;
@@ -615,14 +672,18 @@ export async function buildPackingXlsx(batchId: string): Promise<Buffer | null> 
           row.getCell(3).note = estimateNote(view, cartons, lot.boxCount);
           row.getCell(3).fill = ESTIMATE_FILL;
         }
+        markTaxRefund(row, agg.taxRefund);
       });
       continue;
     }
     n += 1;
-    sheet.addRow([
-      n, agg.code, agg.product, agg.pack, '', agg.boxCount,
-      Math.round(agg.kg * 10) / 10, Math.round(agg.m3 * 1000) / 1000,
-    ]);
+    markTaxRefund(
+      sheet.addRow([
+        n, agg.code, agg.product, agg.pack, '', agg.boxCount,
+        Math.round(agg.kg * 10) / 10, Math.round(agg.m3 * 1000) / 1000,
+      ]),
+      agg.taxRefund,
+    );
   }
   const total = sheet.addRow([
     // No pieces total: pieces of different goods do not add.

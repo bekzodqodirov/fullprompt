@@ -2,6 +2,8 @@ import { asc, eq, sql } from 'drizzle-orm';
 import { db } from '@/modules/platform/db/client';
 import { clients, crates, loadPlanLines, receiptLots, receipts } from '@/modules/platform/db/schema';
 import { lotRuShownSql } from '../receipts/lot-name';
+import { taxRefundSql } from '../receipts/tax-refund-sql';
+import { taxRefundReady } from '../receipts/taxrefund-ready';
 
 /**
  * What the plan's own screen (/plans/<id>) lists: ONE row per plan line — a
@@ -19,6 +21,9 @@ import { lotRuShownSql } from '../receipts/lot-name';
  * lines — tests/unit/lot-composition-fence.test.ts — and has no reason to.
  */
 export async function planLinesView(versionId: string) {
+  // «🧾 Tax refund» (0153, docs/TAX-REFUND-BITIMSIZ.md §2.4): the line's prixod
+  // is marked — behind the mark's probe, one migration behind it reads «no».
+  const trOn = await taxRefundReady();
   return db
     .select({
       line: loadPlanLines,
@@ -29,6 +34,7 @@ export async function planLinesView(versionId: string) {
       clientCode: clients.clientCode,
       marking: receipts.unclaimedMarking,
       crateCode: crates.code,
+      taxRefund: trOn ? sql<boolean>`${taxRefundSql(sql`receipt_lots.receipt_id`)}` : sql<boolean>`false`,
     })
     .from(loadPlanLines)
     .innerJoin(receiptLots, eq(loadPlanLines.lotId, receiptLots.id))

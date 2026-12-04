@@ -47,7 +47,13 @@ import { calcControlScopeFor } from '@/modules/wms/calc/control-scope';
 import { MoveReceipt } from './move-receipt';
 import { ReturnToSender } from './return-to-sender';
 import { canWriteDeal, openDealsForClient, withCargo } from '@/modules/wms/deals/service';
-import { mayEditDealTerms, mayRefileReceipt } from '@/modules/wms/deals/door';
+import { mayEditDealTerms, mayHisoblatish, mayRefileReceipt } from '@/modules/wms/deals/door';
+import { calcStateOptions } from '@/modules/wms/receipts/calc-state';
+import { bitimsizCargo, wantsHisob } from '@/modules/wms/receipts/bitimsiz';
+import { hisobDealsFor } from '@/modules/wms/receipts/calc-send';
+import { hisobDealChoices } from '@/modules/wms/deals/hisob-choice';
+import { receiptHisobPath } from '@/modules/platform/notifications/receipt-arrival';
+import { mayOpenLead } from '@/modules/wms/crm/lead-door';
 import { BackLink } from '@/components/back-link';
 import { CustomFieldsPanel } from '@/components/custom-fields-panel';
 import { PrintLabels } from '@/components/print-labels';
@@ -87,6 +93,12 @@ import { LoadModeBlock } from './load-mode-block';
 import { calcWorkspaceHref } from '@/modules/wms/calc/card-door';
 import { Panel } from '@/components/panel';
 import { receiptTotals, trimMeasure } from '@/modules/wms/receipts/card-totals';
+import { taxRefundReady } from '@/modules/wms/receipts/taxrefund-ready';
+import { mayMarkTaxRefund } from '@/modules/wms/receipts/tax-refund-door';
+import { chinaTrucksLoadingReceipt, taxRefundReceiptsAmong } from '@/modules/wms/receipts/tax-refund';
+import { trucksWithPapersSent } from '@/modules/wms/receipts/tax-refund-recipients';
+import { TaxRefundChip } from '@/components/tax-refund-chip';
+import { TaxRefundBlock } from './tax-refund-block';
 
 export default async function ReceiptDetailPage({
   params,
@@ -479,6 +491,76 @@ export default async function ReceiptDetailPage({
   // `refile-door-wire.test.ts` pins it).
   const dealChoices = dealRows.map((d) => ({ id: d.id, code: d.code, title: d.title, cargo: d.cargo }));
 
+  // «Bitimsiz / hisobsiz yuk» (0153, docs/TAX-REFUND-BITIMSIZ.md §J8): the cell names the
+  // prixod's state and offers «🧮 Hisoblatishga yuborish». The LIST's own read, narrowed to
+  // this prixod (`bitimsizCargo` — the sentence's prixods only: confirmed, not voided, a
+  // live carton), so the card and the list cannot disagree (#513). The probes on the pool
+  // first (§J1): the state names no new table, the 🧮 needs 0153. A server a release behind
+  // keeps the rest of the card.
+  let dealCalcLine: Parameters<typeof DealLink>[0]['calcLine'] = null;
+  let dealHisob: Parameters<typeof DealLink>[0]['hisob'] = null;
+  if (canLinkDeal && receipt.clientId) {
+    try {
+      const calcOpts = await calcStateOptions();
+      const row = (
+        await bitimsizCargo(db, {
+          asOf: new Date(),
+          ownerId: undefined,
+          warehouseIds: undefined,
+          clientIds: [receipt.clientId],
+          receiptIds: [id],
+          opts: calcOpts,
+        })
+      ).find((one) => one.receiptId === id);
+      if (row) {
+        const ew = row.elsewhere;
+        const leadReader = { id: actor.id, permissions: actor.permissions };
+        dealCalcLine = {
+          state: row.state,
+          typed: row.typed,
+          elsewhere: ew
+            ? {
+                kind: ew.kind,
+                label: ew.label,
+                done: ew.state === 'done',
+                href:
+                  ew.kind === 'deal'
+                    ? `/bitimlar/${ew.id}`
+                    : mayOpenLead(leadReader, { ownerId: ew.leadOwnerId })
+                      ? `/crm/leads/${ew.id}`
+                      : null,
+              }
+            : null,
+        };
+        // The send page's own door over the same four facts (§J9): the VED and the
+        // warehouse see the state and are offered no 🧮.
+        // The muted line under it is the send page's OWN choice (`hisobDealChoices`
+        // over the same readers), never a second guess: a client whose only open
+        // deal is the round-111 shell is told the job goes onto that shell, not
+        // that a deal opens (the as-built review).
+        if (calcOpts.sentFrom && wantsHisob(row)) {
+          if (row.state === 'no_calc') {
+            if (mayHisoblatish(actor, refileFacts)) dealHisob = { href: receiptHisobPath(id), hint: 'own' };
+          } else {
+            const usable = (await hisobDealsFor(id, receipt.clientId)).filter((d) =>
+              mayHisoblatish(actor, refileFacts, { ownerId: d.ownerId }),
+            );
+            const choice = hisobDealChoices(
+              usable.map((d) => ({ id: d.id, state: d.state, createdAt: d.createdAt })),
+              null,
+              { mayNew: mayHisoblatish(actor, refileFacts), elsewhere: null },
+            );
+            const hint =
+              choice.kind === 'new' ? 'new' : choice.kind === 'auto' ? 'shell' : choice.kind === 'choose' ? 'pick' : null;
+            if (hint) dealHisob = { href: receiptHisobPath(id), hint };
+          }
+        }
+      }
+    } catch (err) {
+      if (!isServerBehind(err)) throw err;
+    }
+  }
+
   // The office receipt (0112, Q9 b): who physically received it, who typed
   // it, and the real day — printed when any of them differs from «the person
   // who pressed, on the day they pressed», which is what every older row means.
@@ -531,11 +613,35 @@ export default async function ReceiptDetailPage({
   // over from another deal could never be cleared from the card.
   const showCalcRow = mayLinkCalc && (calcOptions.length > 0 || receipt.calcRequestId !== null);
   const showPickupRow = Boolean(pickupInfo || canLinkPickup);
+  // «🧾 Tax refund» (0153, his 1b 2b; docs/TAX-REFUND-BITIMSIZ.md §J3): the
+  // cell for whoever the door lets tick — the office or the prixod's own
+  // seller, never the warehouse — over the facts the deal cell already asks
+  // (`refileFacts`, the OWN deal); everybody else reads a header chip when it
+  // is ticked. Behind its probe: one migration behind, nothing is drawn (§J1).
+  const trOn = await taxRefundReady();
+  const showTaxRefundRow =
+    trOn &&
+    mayMarkTaxRefund(actor, { ...refileFacts, status: receipt.status, voided: receipt.voidedAt !== null });
+  const taxRefunded = trOn && (await taxRefundReceiptsAmong([id])).has(id);
+  const tr = await getTranslations('taxRefund');
+  // The cell's two sentences: the trucks whose papers already went to the
+  // agent (said before AND after the press), and the China-leaving trucks an
+  // untick names in its confirmation.
+  const trPapers = showTaxRefundRow
+    ? (await trucksWithPapersSent(id)).map((truck) => ({
+        code: truck.code,
+        day: `${truck.sentToAgentAt.slice(8, 10)}.${truck.sentToAgentAt.slice(5, 7)}`,
+      }))
+    : [];
+  const trLeaving = showTaxRefundRow ? await chinaTrucksLoadingReceipt(id) : [];
   // Two independent stacks, never a 2×2 grid: «Hisob» hangs under the
   // «Bitim» whose calculations it lists, and a tall «Yuk turi» cannot open a
   // hole beside a short neighbour.
   const tiesLeft = canLinkDeal || showCalcRow;
-  const tiesRight = showLoadRow || showPickupRow;
+  // The tax-refund cell goes LAST on the right: the VED's «Bitim | Zavod
+  // reysi» row stays aligned, and a reader with nothing else on the right
+  // gets a right stack of its own (§J3).
+  const tiesRight = showLoadRow || showPickupRow || showTaxRefundRow;
   // Who may ADD a file here: of the readers of a confirmed, live prixod, the
   // people who work prixods (warehouse, logist, VED, sellers, admins) — the
   // bot's «📎 Fayl qo‘shish» rule, ONE pair of predicates for both doors (the
@@ -603,6 +709,10 @@ export default async function ReceiptDetailPage({
             🚛 {tf('ftlLong')}
           </span>
         )}
+        {/* «🧾 Tax refund» (0153): the cell in the ties for whoever may tick;
+            a chip here for everybody else when it is ticked — a warehouse
+            operator has no ties card at all (§J3). */}
+        {!showTaxRefundRow && taxRefunded && <TaxRefundChip label={tr('chip')} testId="receipt-tr-chip" />}
         {canPrint && receipt.status === 'confirmed' && anyPrintable && (
           <div className="ml-auto w-44">
             <PrintLabels href={`/print/receipts/${id}`} label={t('reprint')} />
@@ -757,6 +867,8 @@ export default async function ReceiptDetailPage({
                   // A seller drawn the cell only for the deals HE owns (a loose
                   // prixod that is not his) may file it there and nothing more.
                   detachable={mayRefile}
+                  calcLine={dealCalcLine}
+                  hisob={dealHisob}
                   newDealHref={
                     // Only for a CONFIRMED prixod — the form refuses any other
                     // (`bornWithVerdict`), and a link to a refusal is a dead end;
@@ -854,6 +966,14 @@ export default async function ReceiptDetailPage({
                     />
                   )}
                 </div>
+              )}
+              {showTaxRefundRow && (
+                <TaxRefundBlock
+                  receiptId={id}
+                  on={taxRefunded}
+                  papers={trPapers}
+                  leaving={trLeaving}
+                />
               )}
             </div>
           )}

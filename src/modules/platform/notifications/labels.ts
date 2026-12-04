@@ -296,6 +296,45 @@ const DICT = {
     en: 'Deal {code} has no price — set one',
   },
   arrivalDeal: { ru: 'Сделка: {code}', uz: 'Bitim: {code}', 'zh-CN': '交易：{code}', en: 'Deal: {code}' },
+  // «Bitimsiz / hisobsiz yuk» (0153, receipt-arrival.ts `calcDealLine`): one
+  // sentence per state of a row that carries `calcState`. `{code}` is the deal's
+  // code — or, for a lead, its name. Never a figure (law 4).
+  arrivalCalcNoDeal: {
+    ru: 'Сделки нет — привяжите или 🧮 отправьте на расчёт',
+    uz: 'Bitim yo‘q — biriktiring yoki 🧮 hisoblatishga yuboring',
+    'zh-CN': '没有交易——请关联或 🧮 发送核算',
+    en: 'No deal — attach one or 🧮 send it for calculation',
+  },
+  arrivalCalcElsewhereDeal: {
+    ru: 'Расчёт этого клиента — в сделке {code}: привяжите к ней',
+    uz: 'Mijozning hisobi {code} bitimida — shu bitimga biriktiring',
+    'zh-CN': '该客户的核算在交易 {code} 中——请关联到该交易',
+    en: 'The client’s calculation is on deal {code} — attach it there',
+  },
+  arrivalCalcElsewhereLead: {
+    ru: 'Расчёт этого клиента — в лиде «{code}»: привяжите, когда лид станет сделкой',
+    uz: 'Mijozning hisobi «{code}» lidida — lid bitimga aylanganda shunga biriktiring',
+    'zh-CN': '该客户的核算在线索「{code}」中——线索转为交易后请关联',
+    en: 'The client’s calculation is on lead «{code}» — attach it once the lead becomes a deal',
+  },
+  arrivalCalcInCalc: {
+    ru: 'Сделка {code} — в расчёте у ВЭД',
+    uz: '{code} bitimi VEDda hisoblanmoqda',
+    'zh-CN': '交易 {code} 正在报关核算',
+    en: 'Deal {code} is being calculated by the VED',
+  },
+  arrivalCalcTyped: {
+    ru: 'В сделке {code} цена вписана вручную — 🧮 отправьте на расчёт',
+    uz: '{code} bitimida narx qo‘lda yozilgan — 🧮 hisoblatishga yuboring',
+    'zh-CN': '交易 {code} 的价格为手工填写——🧮 请发送核算',
+    en: 'Deal {code} has a hand-typed price — 🧮 send it for calculation',
+  },
+  arrivalCalcNoPrice: {
+    ru: 'В сделке {code} нет цены — 🧮 отправьте на расчёт',
+    uz: '{code} bitimida narx yo‘q — 🧮 hisoblatishga yuboring',
+    'zh-CN': '交易 {code} 没有价格——🧮 请发送核算',
+    en: 'Deal {code} has no price — 🧮 send it for calculation',
+  },
   totalWord: { ru: 'Итого', uz: 'Jami', 'zh-CN': '合计', en: 'Total' },
   // On an ADMIN's copy only: why the seller's message came to them instead.
   arrivalNoSeller: {

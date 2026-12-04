@@ -10,7 +10,9 @@ import { codeIdentity } from '@/modules/wms/labels/code-identity';
 import { QrlessChip } from '@/components/qrless-chip';
 import { LotCheckChip } from '@/components/lot-check-chip';
 import { LotGoodsName } from '@/components/lot-goods-name';
-import { chipFace, inCheckFilter, type CheckFilter, type LotCheckState } from '@/modules/wms/receipts/lot-check-face';
+import { chipFace, type CheckFilter, type LotCheckState } from '@/modules/wms/receipts/lot-check-face';
+import { TaxRefundChip } from '@/components/tax-refund-chip';
+import { editorRowShown, filterActive, type EditorFilterRow } from '@/modules/wms/planning/editor-filter';
 
 interface WarehouseOption {
   id: string;
@@ -47,6 +49,11 @@ interface StockLot {
   check?: LotCheckState;
   receiptId?: string;
   /**
+   * «🧾 Tax refund» (0153): the lot's prixod is marked. Optional: a snapshot
+   * cached before it lacks it, and absent draws no chip.
+   */
+  taxRefund?: boolean;
+  /**
    * Yo'ldagi yuk (docs/YOLDAGI-YUK.md §4): cartons of this lot on a truck bound
    * here, less what approved plans already owe — present only when the box is
    * ticked and the lot has any. A lot ONLY on the road has `available: 0`.
@@ -82,6 +89,8 @@ interface StockCrate {
   lotsTotal?: number;
   lotsChecked?: number;
   lotsAsked?: number;
+  /** Of its member lots, the ones a tax-refund prixod's (0153); absent = no chip. */
+  lotsTaxRefund?: number;
 }
 
 /** A crate is ✅ only when every lot inside is; ❓ when one is asked here. */
@@ -129,6 +138,7 @@ export function PlanEditor({
   const tc = useTranslations('common');
   const tq = useTranslations('qrsiz');
   const tlc = useTranslations('lotCheck');
+  const ttr = useTranslations('taxRefund');
   const chipLabels = { checked: tlc('chipChecked'), stale: tlc('chipStale'), none: tlc('chipNone') };
   const router = useRouter();
   const [originId, setOriginId] = useState(resubmit?.originWarehouseId ?? warehouses[0]?.id ?? '');
@@ -149,6 +159,13 @@ export function PlanEditor({
    * sent.
    */
   const [tek, setTek] = useState<CheckFilter | 'all'>('all');
+  /**
+   * «🧾 Tax refund» only (0153, docs/TAX-REFUND-BITIMSIZ.md §J4) — render-only
+   * like the check filter, and ANDed with it in one `shown` rule. `trOn` =
+   * the mark is on this server; its toggle is drawn only then.
+   */
+  const [trOnly, setTrOnly] = useState(false);
+  const [trOn, setTrOn] = useState(false);
   /** The list did not load — said, never drawn as an empty warehouse. */
   const [stockFailed, setStockFailed] = useState(false);
   /** The first answer for this origin has arrived (ok or failed) — before it, «loading», never «empty». */
@@ -243,6 +260,7 @@ export function PlanEditor({
             crates?: StockCrate[];
             askable?: boolean;
             checks?: boolean;
+            taxRefund?: boolean;
             roadOn?: boolean;
             roadFailed?: boolean;
             factoryTrips?: FactoryTripView[];
@@ -251,6 +269,7 @@ export function PlanEditor({
           setStockCrates(data.crates ?? []);
           setAskable(Boolean(data.askable));
           setChecksOn(Boolean(data.checks));
+          setTrOn(Boolean(data.taxRefund));
           setRoadOn(Boolean(data.roadOn));
           setRoadFailed(Boolean(data.roadFailed));
           setFactoryTrips(data.factoryTrips ?? []);
@@ -343,18 +362,35 @@ export function PlanEditor({
   }
 
   const preset = presets.find((p) => p.id === presetId);
-  const shownLots = tek === 'all' ? lots : lots.filter((lot) => inCheckFilter(tek, lot.check, askable));
-  const shownCrates =
-    tek === 'all' ? stockCrates : stockCrates.filter((crate) => inCheckFilter(tek, crateCheck(crate, askable), askable));
-  const checkCount = (value: CheckFilter) =>
-    lots.filter((lot) => inCheckFilter(value, lot.check, askable)).length +
-    stockCrates.filter((crate) => inCheckFilter(value, crateCheck(crate, askable), askable)).length;
-  /** Ticked rows the filter is hiding — said, so nobody plans them twice. */
-  const hiddenPicked =
-    tek === 'all'
-      ? 0
-      : lots.filter((lot) => (selection.get(lot.lotId) ?? 0) > 0 && !shownLots.includes(lot)).length +
-        stockCrates.filter((crate) => selectedCrates.has(crate.crateId) && !shownCrates.includes(crate)).length;
+  /**
+   * ONE «is this row drawn» for lots and crates alike (§J4,
+   * `editorRowShown`): the check filter AND the tax-refund filter. Every
+   * door's number asks it with that door pressed, so each says how many rows
+   * it would show.
+   */
+  const lotRow = (lot: StockLot): EditorFilterRow => ({ check: lot.check, tr: lot.taxRefund === true });
+  const crateRow = (crate: StockCrate): EditorFilterRow => ({
+    check: crateCheck(crate, askable),
+    tr: (crate.lotsTaxRefund ?? 0) > 0,
+  });
+  const shownLots = lots.filter((lot) => editorRowShown(lotRow(lot), { check: tek, trOnly }, askable));
+  const shownCrates = stockCrates.filter((crate) => editorRowShown(crateRow(crate), { check: tek, trOnly }, askable));
+  const countShown = (check: CheckFilter | 'all', trFilter: boolean) =>
+    lots.filter((lot) => editorRowShown(lotRow(lot), { check, trOnly: trFilter }, askable)).length +
+    stockCrates.filter((crate) => editorRowShown(crateRow(crate), { check, trOnly: trFilter }, askable)).length;
+  const checkCount = (value: CheckFilter) => countShown(value, trOnly);
+  /** The tax-refund toggle: drawn while there is a marked row to show — or while it is on. */
+  const trDoor =
+    trOn && (trOnly || lots.some((lot) => lot.taxRefund === true) || stockCrates.some((c) => (c.lotsTaxRefund ?? 0) > 0));
+  /**
+   * Ticked rows a filter is hiding — said, so nobody plans them twice; asked
+   * whenever ANY filter is on (a ticked row the tax-refund filter hides is
+   * as invisible as one the check hides).
+   */
+  const hiddenPicked = !filterActive({ check: tek, trOnly })
+    ? 0
+    : lots.filter((lot) => (selection.get(lot.lotId) ?? 0) > 0 && !shownLots.includes(lot)).length +
+      stockCrates.filter((crate) => selectedCrates.has(crate.crateId) && !shownCrates.includes(crate)).length;
   /**
    * Picks the list on screen does not hold — a road pick whose half of the
    * answer failed, a lot that left the shelf before a resubmit opened. They
@@ -556,12 +592,12 @@ export function PlanEditor({
         </div>
       )}
 
-      {checksOn && lots.length + stockCrates.length > 0 && (
+      {((checksOn && lots.length + stockCrates.length > 0) || trDoor) && (
         <div className="space-y-1" data-testid="plan-check-filter">
           <div className="flex flex-wrap gap-2 text-sm">
-            {(
+            {checksOn && (
               [
-                { value: 'all' as const, testid: 'plan-check-filter-all', text: `${tlc('filterAll')} · ${lots.length + stockCrates.length}` },
+                { value: 'all' as const, testid: 'plan-check-filter-all', text: `${tlc('filterAll')} · ${countShown('all', trOnly)}` },
                 { value: 'ha' as const, testid: 'plan-check-filter-yes', text: `✅ ${tlc('filterChecked')} · ${checkCount('ha')}` },
                 { value: 'yoq' as const, testid: 'plan-check-filter-no', text: `❓ ${tlc('filterUnchecked')} · ${checkCount('yoq')}` },
               ] as const
@@ -581,13 +617,29 @@ export function PlanEditor({
                 {door.text}
               </button>
             ))}
+            {/* «🧾 Tax refund» (0153, §J4): a toggle on the same wrapping row. */}
+            {trDoor && (
+              <button
+                type="button"
+                data-testid="plan-tr-filter"
+                aria-pressed={trOnly}
+                onClick={() => setTrOnly((on) => !on)}
+                className={`rounded-lg border px-3 py-1.5 ${
+                  trOnly ? 'border-brand-500 bg-brand-50 font-semibold text-brand-700' : 'border-line text-ink-700'
+                }`}
+              >
+                🧾 {ttr('filter')} · {countShown(tek, true)}
+              </button>
+            )}
           </div>
-          {hiddenPicked > 0 && (
-            <p className="text-xs font-semibold text-warn" data-testid="plan-check-hidden">
-              ⚠ {tlc('hiddenPicked', { n: hiddenPicked })}
-            </p>
-          )}
         </div>
+      )}
+      {/* Outside the filters' block: it speaks for EITHER filter, and a
+          filter must never hide a ticked row silently (§J4). */}
+      {hiddenPicked > 0 && (
+        <p className="text-xs font-semibold text-warn" data-testid="plan-check-hidden">
+          ⚠ {tlc('hiddenPicked', { n: hiddenPicked })}
+        </p>
       )}
 
       {shownCrates.length > 0 && (
@@ -637,6 +689,8 @@ export function PlanEditor({
                     ❓ {crate.lotsAsked}/{crate.lotsTotal}
                   </span>
                 )}
+                {/* A crate carrying a tax-refund prixod's lot (0153) — plain text, the row is a button. */}
+                {(crate.lotsTaxRefund ?? 0) > 0 && <TaxRefundChip label={ttr('chip')} testId="crate-tax-refund" />}
                 <span className="ml-auto whitespace-nowrap font-mono text-xs">
                   {crate.kg}kg {crate.m3}m³
                 </span>
@@ -754,6 +808,12 @@ export function PlanEditor({
                             }
                             newTab
                           />
+                        </span>
+                      )}
+                      {/* «🧾 Tax refund» (0153): the prixod's mark, after the check. */}
+                      {lot.taxRefund && (
+                        <span className="block">
+                          <TaxRefundChip label={ttr('chip')} testId="lot-tax-refund" />
                         </span>
                       )}
                     </td>

@@ -26,6 +26,8 @@ import { likeNeedle } from '../search/query';
 import { dealCargoLabel, type DealCargo } from './cargo-label';
 import { dealCarriesCalcSql, dealMissingTnvedSql, vedWorkSql } from './ved-work';
 import { stampCalcLink } from '../calc/link';
+import { hisobClientLockSql } from '../calc/sent-lock';
+import { openRequestSql } from '../calc/service';
 import { carryLeadFtlTx, dealIsFtl, ftlReady, inheritFromDealTx, notifyFtlMarked, setDealFtlTx, type CascadeResult } from '../ftl/service';
 import { leadDealMoveRefusal, type FtlDoor } from '../ftl/door';
 import type { LoadMode } from '../ftl/sql';
@@ -50,7 +52,7 @@ import {
   type Deviation,
 } from './deviation';
 import { tashkentDay } from '@/modules/platform/time/tashkent';
-import { mayRefileReceipt } from './door';
+import { mayRefileReceipt, type RefileFacts } from './door';
 import { ownDealOf } from '../finance/truck-deal';
 import { isUuidShaped } from '@/modules/platform/audit/fields';
 
@@ -622,9 +624,40 @@ export async function refileRefusal(
 ): Promise<'not_your_cargo' | null> {
   // A posted id that is no uuid would be a 22P02 here; the link refuses it.
   if (!isUuidShaped(receiptId)) return null;
+  const read = await receiptRefileFacts(receiptId);
+  // An unknown prixod is the link's own refusal to say (`receipt_not_found`).
+  if (!read) return null;
+  const { facts } = read;
+  let targetOwner: { ownerId: string | null } | null | undefined = target === null ? null : undefined;
+  if (typeof target === 'string' && !isUuidShaped(target)) targetOwner = { ownerId: null };
+  else if (typeof target === 'string') {
+    const [deal] = await db.select({ ownerId: deals.ownerId }).from(deals).where(eq(deals.id, target)).limit(1);
+    // An unknown deal is the link's own refusal too; asked as «no owner».
+    targetOwner = { ownerId: deal?.ownerId ?? null };
+  }
+  return mayRefileReceipt(actor.permissions, actor.id, facts, targetOwner) ? null : 'not_your_cargo';
+}
+
+/**
+ * The facts the deal door's «his» is asked over (`RefileFacts`), read from
+ * the prixod as it stands — ONE reader for every door that asks it on the
+ * server: `refileRefusal` above, and the «🧾 Tax refund» writer
+ * (receipts/tax-refund.ts, docs/TAX-REFUND-BITIMSIZ.md §J3), which also
+ * needs the prixod's status and void. Pooled, read outside any transaction
+ * (the reason `refileRefusal` states). Null for an unknown prixod.
+ */
+export async function receiptRefileFacts(receiptId: string): Promise<{
+  clientId: string | null;
+  status: string;
+  voided: boolean;
+  facts: RefileFacts;
+} | null> {
+  if (!isUuidShaped(receiptId)) return null;
   const [row] = await db
     .select({
       clientId: receipts.clientId,
+      status: receipts.status,
+      voidedAt: receipts.voidedAt,
       clientManagerId: clients.salesManagerId,
       stampedSellerId: receipts.salesManagerId,
       dealId: receipts.dealId,
@@ -636,26 +669,22 @@ export async function refileRefusal(
     .leftJoin(deals, eq(deals.id, receipts.dealId))
     .where(eq(receipts.id, receiptId))
     .limit(1);
-  // An unknown prixod is the link's own refusal to say (`receipt_not_found`).
   if (!row) return null;
   // The deal it stands on is the client's OWN or none (`ownDealOf`, the card's
   // rule): a client correction leaves `deal_id` on the old client's job, and
   // that job's owner is no owner of this prixod (the as-built review, SEL-1).
   const own = row.clientId ? ownDealOf(row, row.clientId) : null;
-  const facts = {
-    clientManagerId: row.clientManagerId,
-    stampedSellerId: row.stampedSellerId,
-    standingDealId: own,
-    standingDealOwnerId: own ? row.dealOwnerId : null,
+  return {
+    clientId: row.clientId,
+    status: row.status,
+    voided: row.voidedAt !== null,
+    facts: {
+      clientManagerId: row.clientManagerId,
+      stampedSellerId: row.stampedSellerId,
+      standingDealId: own,
+      standingDealOwnerId: own ? row.dealOwnerId : null,
+    },
   };
-  let targetOwner: { ownerId: string | null } | null | undefined = target === null ? null : undefined;
-  if (typeof target === 'string' && !isUuidShaped(target)) targetOwner = { ownerId: null };
-  else if (typeof target === 'string') {
-    const [deal] = await db.select({ ownerId: deals.ownerId }).from(deals).where(eq(deals.id, target)).limit(1);
-    // An unknown deal is the link's own refusal too; asked as «no owner».
-    targetOwner = { ownerId: deal?.ownerId ?? null };
-  }
-  return mayRefileReceipt(actor.permissions, actor.id, facts, targetOwner) ? null : 'not_your_cargo';
 }
 
 /**
@@ -694,6 +723,17 @@ export async function linkReceipt(
      * under its row lock. Every other caller CHOSE the move and passes nothing.
      */
     bornWith?: boolean;
+    /**
+     * «🧮 Hisoblatishga yuborish» (0153): the press CHOSE this move from what
+     * it read, and two presses on one client's cargo may run side by side.
+     * Under the client's own lock (`calc/sent-lock.ts`, the one the job's
+     * opening takes too) and the row's lock, the move holds only while the
+     * prixod still stands where the press read it (`expectDealId`) and no
+     * open job names it on another deal — or the loser would move the cargo
+     * off the winner's job and strand it there (the review of the fixes,
+     * reproduced). Both refusals are said in the press's own words.
+     */
+    hisob?: { clientId: string; expectDealId: string | null };
   } = {},
 ): Promise<void> {
   const receipt = await db.query.receipts.findFirst({ where: eq(receipts.id, receiptId) });
@@ -720,6 +760,9 @@ export async function linkReceipt(
   const ftlOn = dealId && ftlDoor ? await ftlReady() : false;
   let ftlInherited = false;
   await db.transaction(async (tx) => {
+    // The press's client lock FIRST: an advisory lock takes no row, so it
+    // sits ahead of the function's row order below without crossing it.
+    if (opts.hisob) await tx.execute(hisobClientLockSql(opts.hisob.clientId));
     // The deal row FOR SHARE before anything else (a cascade on that deal
     // holds it FOR NO KEY UPDATE, so the two cannot interleave and lose the
     // upgrade), then the stamp's KPI lock — the round's one order: deal →
@@ -749,6 +792,23 @@ export async function linkReceipt(
         dealClientId,
       );
       if (refused) throw new DealError(refused);
+      standingDealId = now.deal_id;
+    }
+    if (opts.hisob) {
+      const [now] = (await tx.execute(sql`
+        SELECT deal_id::text AS deal_id FROM receipts WHERE id = ${receiptId}::uuid FOR NO KEY UPDATE
+      `)) as unknown as { deal_id: string | null }[];
+      if (!now) throw new DealError('receipt_not_found');
+      // Moved since the press read it — a twin of this press included (its
+      // caller re-reads and finishes when the row already stands on `dealId`).
+      if (now.deal_id !== opts.hisob.expectDealId) throw new DealError('deal_changed');
+      const named = (await tx.execute(sql`
+        SELECT 1 AS named FROM calc_request_receipts x JOIN calc_requests q ON q.id = x.request_id
+         WHERE x.receipt_id = ${receiptId}::uuid AND ${openRequestSql('q')}
+           AND NOT (q.entity_type = 'deal' AND q.entity_id IS NOT DISTINCT FROM ${dealId}::uuid)
+         LIMIT 1
+      `)) as unknown as { named: number }[];
+      if (named.length > 0) throw new DealError('already_in_calc');
       standingDealId = now.deal_id;
     }
     // Cargo that has PAID a seller's upsale stays on the deal that paid it

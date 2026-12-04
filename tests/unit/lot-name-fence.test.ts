@@ -75,6 +75,10 @@ const STORED: Record<string, [number, number, string]> = {
   'src/modules/wms/labels/qrless.ts': [1, 0, 'the sticker — what the warehouse wrote on the carton'],
   'src/modules/wms/issue/service.ts': [2, 0, 'the STORED «berildi» payload — a label is never stored as a name'],
   'src/modules/wms/tnved/service.ts': [0, 1, 'tnved_assignments.product_name_ru — the memory’s own column'],
+  // «🧮 Hisoblatishga yuborish» (0153 §J9): a lot with no standing tarkib is sent to the VED as ONE row named by its
+  // STORED identity name — the key the Bojxona tab and the TNVED memory find its code by. The page's display line
+  // beside it reads lotGoodsShownSql.
+  'src/modules/wms/receipts/calc-send.ts': [0, 3, 'the calculation’s ITEM name — the lot’s identity, ru || zh'],
 };
 
 /** (2) Every file that names the property, and what it does with it. */
@@ -108,6 +112,8 @@ const NAMES: Record<string, Kind> = {
   'src/modules/wms/labels/qrless.ts': 'own',
   'src/modules/wms/labels/sheet.ts': 'own',
   'src/modules/wms/receipts/lot-composition.ts': 'own',
+  // The send page's reader: a lot is sent to the VED under its stored identity name (0153 §J9).
+  'src/modules/wms/receipts/calc-send.ts': 'own',
   'src/modules/wms/tnved/batch-lots.ts': 'own',
   'src/modules/wms/tnved/service.ts': 'own',
   // A row that carries both, or a file that prints one and keys on the other.

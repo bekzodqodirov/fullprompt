@@ -369,6 +369,56 @@ Bu raundda migratsiya bor: **0136** — deploydan keyin son **137** bo‘ladi
 5. Sinov: CRM’da bitta lidni mavjud mijoz kodiga «Yutildi» qiling — «bu kodda lid
    bor» demasligi va yangi bitim ochishi kerak.
 
+## Tax refund belgisi va bitimsiz yuk (2026-12-04, 0153) — tekshiruv tartibi
+
+Bitta migratsiya bor: **0153** — deploydan keyin son **154** bo‘ladi (serveringizda hozir 153). To‘rtta yangi jadval
+qo‘shiladi (tax refund belgisi, uning eslatmalari, «hisoblatishga yuborilgan» prixodlar, ertalabki xabar hisobi);
+mavjud jadvallarning birontasiga ham ustun qo‘shilmaydi. **tg-listen ham qayta qurilsin** — u yangilangan xabar
+kodini o‘z ichiga oladi.
+
+1. **Zaxira (§1)**, hajmi 0 bo‘lmasin:
+
+   ```bash
+   cd ~/gsr && docker compose exec -T backup /backup.sh
+   cd ~/gsr && docker compose run --rm -T backup sh -c 'ls -lh /backups | tail -3'
+   ```
+
+2. **PR merge qilinganidan KEYIN**:
+
+   ```bash
+   cd ~/gsr && git pull
+   cd ~/gsr && ls src/modules/platform/db/migrations/*.sql | wc -l     # ==> 154
+   ```
+
+3. **Yangilash**:
+
+   ```bash
+   cd ~/gsr && docker compose build migrate
+   cd ~/gsr && docker compose --profile https up -d --build
+   cd ~/gsr && docker compose --profile telegram up -d --build tg-listen
+   ```
+
+4. **Tekshirish**:
+
+   ```bash
+   cd ~/gsr && docker compose exec -T postgres psql -U gsr -d gsr -tAc "select count(*) from drizzle.__drizzle_migrations"   # ==> 154
+   cd ~/gsr && docker compose ps -a                 # migrate = Exited (0)
+   curl -s https://gsrwms.uz/api/version; echo      # BUGUNGI vaqt
+   ```
+
+5. **Sinov — tax refund:** bitta Xitoydagi prixodni oching → «Bog‘lanishlar» kartasida o‘ngda «🧾 Tax refund» → belgini
+   qo‘ying. Ostatka (`/stock`) da shu yuk yonida yashil «Tax refund» belgisi, «🧾» filtri ishlashi kerak. Shu yuk
+   yuklanayotgan Xitoy mashinasining kartasida sariq ogohlantirish chiqadi; 10 daqiqa ichida logist va VED’ga Telegram
+   keladi. Agent Excel’i va invoysda «Tax refund» ustuni och yashil. Sinovdan keyin belgini olib tashlang.
+6. **Sinov — bitimsiz yuk:** «Mijozlarim» → «Bitimsiz» yorlig‘i ochilsin. Sotuvchi o‘z yukini, ofis hammasini ko‘radi.
+   Ertalab 09:05 da sotuvchiga bitta xabar keladi (faqat ❌/⚠️ yuki bo‘lsa).
+7. **Sinov — «🧮 Hisoblatishga yuborish»:** bitimsiz prixod kartasidagi tugma → sahifa → «Yuborish» → «✅ VEDga
+   yuborildi». VED navbatida (`/hisoblash`) ish paydo bo‘ladi va boshida «📦 Prixod R-… →» yozuvi turadi.
+
+**Orqaga qaytarish kerak bo‘lsa:** eski kod yangi jadvallarni o‘qimaydi va hech narsa buzilmaydi — jadvallarni
+qoldiring; **`drizzle.__drizzle_migrations` dagi 0153 qatorini O‘CHIRMANG**. Eski kodda tax refund belgisi, bitimsiz
+ro‘yxat va «🧮» tugmasi ko‘rinmaydi; qo‘yilgan belgilar bazada saqlanib turadi va yangi kodga qaytganda yana chiqadi.
+
 ## Yangi kodga manzil xabari va to‘liq «Hisob tayyor» (2026-12-03, 0152) — tekshiruv tartibi
 
 Bitta migratsiya bor: **0152** — deploydan keyin son **153** bo‘ladi (AI sotuvchi 1a ning **0151** migratsiyasi hali

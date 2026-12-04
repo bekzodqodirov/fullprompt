@@ -70,6 +70,7 @@ function unsavedCodes(): number {
 
 export function InvoiceDownload({ batchId, label }: { batchId: string; label: string }) {
   const t = useTranslations('invoys');
+  const ttr = useTranslations('taxRefundTruck');
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<InvoiceGroupsView | null>(null);
@@ -236,7 +237,17 @@ export function InvoiceDownload({ batchId, label }: { batchId: string; label: st
                 data-merge={merge ? 'yes' : 'no'}
               >
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                  <p className="font-mono text-sm font-semibold">{group.code}</p>
+                  <p className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-sm font-semibold">{group.code}</span>
+                    {/* A group of «🧾 Tax refund» rows (0153, §J5): such rows are
+                        never merged with ordinary ones, so the person sees which
+                        of two same-code groups is the refund one. */}
+                    {group.taxRefund && (
+                      <span className="chip chip-good" data-testid="invoice-group-tax-refund">
+                        {ttr('invoiceChip')}
+                      </span>
+                    )}
+                  </p>
                   {group.customs && (
                     <p className="text-xs text-ink-500">
                       {group.customs.kind === 'client'

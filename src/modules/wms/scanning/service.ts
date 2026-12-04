@@ -16,6 +16,7 @@ import { writeAudit, type AuditContext } from '../../platform/audit/service';
 import { emitEvent } from '../../platform/events/service';
 import { notifyStaffTelegram } from '../../platform/notifications/staff';
 import { usersWithPermission } from '../../platform/notifications/service';
+import { logger } from '../../platform/logger';
 import { notifyPricedCargoLeft } from '../finance/off-truck';
 import { byShelf, PLANNABLE_STATUSES, shelfBefore } from '../boxes/shelf';
 import {
@@ -958,6 +959,16 @@ export async function departBatch(batchId: string, ctx: AuditContext) {
     // (departure is one press, once, final). It logs and never fails the press.
     const { notifyFtlSuspected } = await import('../ftl/hint');
     await notifyFtlSuspected(batchId);
+    // «🧾 Tax refund» (0153, his 4a): a truck leaving a Chinese warehouse with
+    // tax-refund prixods aboard asks the logists and the VED, once, whether
+    // the agent has the papers. After the commit, in its own catch — it never
+    // delays or refuses the departure (it logs and answers 0 on any failure).
+    try {
+      const { notifyTaxRefundDeparted } = await import('../receipts/tax-refund-sweep');
+      await notifyTaxRefundDeparted(batchId);
+    } catch (err) {
+      logger.error({ err, batchId }, '[tax-refund] departure message failed');
+    }
     return result;
   });
 }

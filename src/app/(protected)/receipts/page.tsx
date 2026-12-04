@@ -7,6 +7,8 @@ import { boxes, clients, receiptLots, receipts, warehouses } from '@/modules/pla
 import { getActor } from '@/modules/platform/rbac/authorize';
 import { warehouseScope } from '@/modules/platform/rbac/scope';
 import { isBackdated } from '@/modules/wms/receipts/received-day';
+import { taxRefundReceiptsAmong } from '@/modules/wms/receipts/tax-refund';
+import { TaxRefundChip } from '@/components/tax-refund-chip';
 
 export default async function ReceiptsPage() {
   const actor = await getActor();
@@ -30,6 +32,10 @@ export default async function ReceiptsPage() {
     )
     .orderBy(desc(receipts.receivedAt))
     .limit(100);
+  // «🧾 Tax refund» (0153): the page's own hundred, in one statement — and
+  // behind the mark's probe, so a server one migration behind draws no chip.
+  const taxRefunded = await taxRefundReceiptsAmong(rows.map((row) => row.receipt.id));
+  const tr = await getTranslations('taxRefund');
 
   return (
     <div className="space-y-4">
@@ -67,6 +73,13 @@ export default async function ReceiptsPage() {
                   the section title lower-cased, «3 tovarlar». */}
               {warehouseCode} · {t('lotsCount', { n: Number(lotCount) })} · {boxCount} 📦 ·{' '}
               {t(`statuses.${receipt.status}`)}
+              {/* On the second line, which wraps: the first is full at 360 px. */}
+              {taxRefunded.has(receipt.id) && (
+                <>
+                  {' '}
+                  <TaxRefundChip label={tr('chip')} testId="receipts-tr-chip" />
+                </>
+              )}
             </div>
           </Link>
         ))}
