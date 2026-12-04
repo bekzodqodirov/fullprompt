@@ -186,6 +186,7 @@ pnpm build && pnpm e2e  # 44 e2e
 | The prixod CARD in one order — summary with «Jami», one «ties» card, one anatomy and one row of actions per lot, files \| costs, thread \| folds, «Boshqa amallar», the phone's order | `docs/PRIXOD-KARTA.md` — his sentence of 2026-11-11, BUILT; a layout round (no door, action, read or URL changed); **§7 is binding** (as judged by the two lenses that came back) |
 | The seller's ONE «Prixod keldi» message and its two buttons («📎 Fayl qo'shish» — the file collection in the staff bot, «🔗 Bitim biriktirish» — the card at its deal block), the client's ✅/❌ covering kilos and cubic metres, the AI's bill on the evening summary | `docs/PRIXOD-XABARI.md` — his message of 2026-11-11 («4 ha … 8 ha … prixod keldi desin sotuvchiga … ikta button»), BUILT; **§G is binding** (as judged and as built; **§G.G = after the as-built review, overrides G.C-G.E**; **§G.H = after the merge with the card round**), §F stated-not-built and the seven questions out |
 | His answers to those seven — the client asked AGAIN by itself after a re-weigh (1b), the staff tick remembering kg/m³ (2b), a seller adding files on the card (4b); 3a 5a 6a pinned, 7 asked again as 7.1/7.2 | `docs/PRIXOD-JAVOBLAR.md` — his «1 b / 2 b / 4 b / 7 …» of 2026-11-12, BUILT; **§8 is binding** (the four lenses as judged and as built; §8.1 the as-built review, §8.2 the fixes reviewed) |
+| «🧾 Tax refund» on a prixod (screens, papers, the China-leaving reminder) and «Bitimsiz / hisobsiz yuk» (the one sentence, the list, the morning message, «🧮 Hisoblatishga yuborish») | `docs/TAX-REFUND-BITIMSIZ.md` — his «1 b / 2 b / 5 b / 6 b / Qolganlari sen aytgandek» of 2026-12-03, BUILT; **§J is binding** (as judged), and DECISIONS #1863-#1866 override it where the as-built review changed it (`closed`, clause (iii) withdrawn, the papers-sent window) |
 
 ## State — 2026-08-23
 
@@ -4056,7 +4057,40 @@ line's REDACTED shape is logged (`redactNotice`: digits, codes, names, places ou
 thinking counts inside it); a per-round wall budget was built and taken back (#1852). His 1b answers 11-17 recorded
 (14 c: no replay trial). DEPLOY: no migration — `/api/version` today and **tg-listen rebuilt**.
 
-**Latest migration: 0152** (`new_client_card`, `when` …131; ledger must reach **153**). Before
+**Round — Tax refund + bitimsiz / hisobsiz yuk (2026-12-03 → 12-04; DECISIONS #1855-#1866; migration 0153
+`taxrefund_bitimsiz`, `when` …132 — ledger must reach 154; spec `docs/TAX-REFUND-BITIMSIZ.md`, §J binding).** His
+«deploy qildim 153 chiqdi» (2026-12-03 — everything through #1854 is LIVE) and two asks, answered «1 b / 2 b / 5 b / 6 b
+/ Qolganlari sen aytgandek». Four side tables (#1381), each read behind ONE probe module `receipts/taxrefund-ready.ts`
+with TWO answers (`taxRefundReady`, `sentFromReady`; pooled, never inside a transaction; the seal carries a branded
+`SentFromOn`). TAX REFUND: a fact of the PRIXOD (`receipt_tax_refund`, `taxRefundSql` excludes a voided one), door
+`mayMarkTaxRefund` (office via `mayOpenBatchVed`, or the prixod's own seller via the now-exported `isHisPrixod`; never
+warehouse-scoped, never a view_all seller as office), writer `setTaxRefund` (probe → facts re-read through
+`receiptRefileFacts` → row FOR SHARE alone → audit only on change); LIVE, not frozen with the papers — a change after
+the papers went out is warned on the card and messaged to the truck's office (`trucksWithPapersSent`: only trucks
+forming/loading/in_transit with a carton still aboard). Grouped readers pass `receipt_lots.receipt_id` (42803);
+«on the truck» = `taxRefundOnTruckSql` over the RIDERS, never `aboardFilter`. Papers: a green FFE2EFDA column on all
+four (never the estimate's yellow), TR never merged with plain on the invoice, `groupSig` grows only when true so every
+remembered `?merge=` is byte-identical. Reminder: a 10-minute sweep over CN-origin trucks (forming/loading, or
+in_transit with papers unsent), claims per (truck, prixod, stage), office = `logistsForTruck ∪ vedRotaPool`, each
+seller his own prixods, recipients read BEFORE the claim, its own mute group (born whole) and night-silent; the depart
+confirm re-asks (`taxRefundSeen`), never refuses. BITIMSIZ: ONE sentence `receipts/calc-state.ts` — `no_deal` /
+`closed` (won or lost own deal: quiet) / `in_calc` / `ok` (the card's number is its calc writer's —
+`cardWrittenByCalcSql`, the SQL twin of `quoteWriterFor`+`writerWroteCard` — or a standing answer not outranked by a
+later seal) / `no_calc`; context `elsewhere` driven FROM THE CLIENT (the OR spelling cost 17.5 s per office read).
+Whose = `uncollectedScope`. Surfaces: `/my-clients/bitimsiz`, home rows (budgeted), the svodka line (never sends the
+svodka alone), one morning message per seller (`CargoNoCalc`, in `calls`), «Prixod keldi» state + «🧮 Hisoblatish»
+URL row (a refused keyboard now keeps its callbacks and appends every dropped URL). SEND: `/receipts/[id]/hisob`, door
+`mayHisoblatish` (terms ∧ !scoped ∧ refile — the VED gets none), owner `hisobDealOwner` (an office press → the
+seller's deal), `hisobDealChoices` (shell is THE deal; attach-only beside a calc; `elsewhere` → attach-only or
+`calc_elsewhere`), `openCalcRequest({sentFromReceiptId})` under the prixod's advisory lock, the seal links back
+(`stampSentFromTx`). TRAP (#1865): a server action's `revalidatePath` re-renders the CURRENT route in the same answer —
+a page whose server half decides by the state the action makes true swaps itself into a refusal and unmounts the
+success; the send action revalidates nothing (fenced). Reviewed as built by seven lenses (30 kept, 0 refuted), the
+fixes reviewed again. DEPLOY: ledger 154, `/api/version` today, tg-listen rebuilt (its closure holds the notification
+files).
+
+**Latest migration: 0153** (`taxrefund_bitimsiz`, `when` …132; ledger must reach **154**). Before
+it: 0152 (`new_client_card`, `when` …131). Before
 it: 0151 (`agent_toliq_1a`, `when` …130). Before
 it: 0150 (`batches_view`, `when` …129). Before
 it: 0149 (`agent_full_p2`, `when` …128). Before
@@ -4213,7 +4247,7 @@ subscribed, app published, permanent token (`expires_at: 0`) in the server
 are `docs/ADS.md` §3 and DECISIONS #659.
 
 **Deploy note, still true for the next one:** migrations must reach the journal
-length — **153** since 0152 (152 since 0151, 151 since 0150, 150 since 0149, 149 since 0148, 148 since 0147, 147 since 0146, 146 since 0145, 145 since 0144, 144 since 0143, 143 since 0142, 142 since 0141, 141 since 0140, 140 since 0139, 139 since 0138, 138 since 0137, 137 since 0136, 136 since 0135, 135 since 0134, 134 since 0133, 133 since 0132, 132 since 0131, 131 since 0130, 130 since 0129, 129 since 0128, 128 since 0127, 127 since 0126, 126 since 0125, 125 since 0124, 124 since 0123, 123 since 0122, 122 since 0121, 121 since 0120, 117 since 0116). His server CONFIRMED **113** («deploy qildim
+length — **154** since 0153 (153 since 0152, 152 since 0151, 151 since 0150, 150 since 0149, 149 since 0148, 148 since 0147, 147 since 0146, 146 since 0145, 145 since 0144, 144 since 0143, 143 since 0142, 142 since 0141, 141 since 0140, 140 since 0139, 139 since 0138, 138 since 0137, 137 since 0136, 136 since 0135, 135 since 0134, 134 since 0133, 133 since 0132, 132 since 0131, 131 since 0130, 130 since 0129, 129 since 0128, 128 since 0127, 127 since 0126, 126 since 0125, 125 since 0124, 124 since 0123, 123 since 0122, 122 since 0121, 121 since 0120, 117 since 0116). His server CONFIRMED **113** («deploy qildim
 113 chiqdi», 2026-09-28, after PR #98 — the truck card and «Pul»), then took
 0113-0119 on 2026-09-29 («Ishladi yahwi hammasi» — working, count not quoted),
 and PRs #103-#105 on 2026-09-30 («deploy qildim ishladi»; `/api/version` read
@@ -4242,6 +4276,8 @@ LIVE; part 1b (no migration) is checked by `/api/version` alone.
 everything through #1806 is LIVE; stage 1a (0151) must read **152** — 153 if PR #156 rides in the same deploy.
 PR #156 (the address card, 0152) was merged into main on 2026-12-03 after stage 1a and the 11-22 round: its deploy
 must read **153** (0151 and 0152 together if 1a's deploy had not run) and `/api/version` today.
+**Then he CONFIRMED 153** («deploy qildim 153 chiqdi», 2026-12-03), so everything through #1854 is LIVE; the tax
+refund + bitimsiz round (0153) must read **154** and `/api/version` today.
 Never carry this number over from a previous session: read it
 (`ls src/modules/platform/db/migrations/*.sql | wc -l`) before writing the
 owner a step list, because the count is the only check that separates «the
