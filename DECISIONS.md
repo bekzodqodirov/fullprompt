@@ -11040,7 +11040,10 @@ Pins the review asked for: papers sent before the truck left, one carton of two 
 no recipient, and calc-state's «a newer answer outranks» clause with a case only it decides. (g) CI, before the review
 landed: `calc-error-words` derives every `new CalcError('…')` and demands a `calc.errors` sentence — the per-prixod
 re-check's `already_in_calc` (and now `deal_changed`) had only `hisoblatish.errors`; my pre-push run named files
-instead of running every fence, so the whole unit suite runs before every push. Red proofs ×14 by string edit, all red.
+instead of running every fence. And I did it AGAIN on the push of this entry: `ftl-wire.test.ts` pins `linkReceipt`'s
+options bag to `bornWith` alone, and the new `hisob` guard turned it red in CI and in the local CI-order run at the
+same time — the fence now names both options. RULE, kept this time: the whole `tests/unit` runs before every push (it
+is minutes; a named-file run cannot see a fence that reads a file by its text). Red proofs ×14 by string edit, all red.
 Refuted and kept as designed: `closed` taking WON and LOST deals off every surface (#1863(b)), `elsewhere` reading the
 newest card only, the papers window leaving `arrived` out (#1866(a)), and «aboard now» as the after-papers measure.
 
