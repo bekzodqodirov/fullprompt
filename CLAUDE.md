@@ -4281,6 +4281,8 @@ PR #156 (the address card, 0152) was merged into main on 2026-12-03 after stage 
 must read **153** (0151 and 0152 together if 1a's deploy had not run) and `/api/version` today.
 **Then he CONFIRMED 153** («deploy qildim 153 chiqdi», 2026-12-03), so everything through #1854 is LIVE; the tax
 refund + bitimsiz round (0153) must read **154** and `/api/version` today.
+**Then he CONFIRMED 154** («deploy qildim 154 chiqdi», 2026-12-04, after PR #160 — merged by me at his «ozing merge
+qil»), so everything through #1867 is LIVE.
 Never carry this number over from a previous session: read it
 (`ls src/modules/platform/db/migrations/*.sql | wc -l`) before writing the
 owner a step list, because the count is the only check that separates «the
