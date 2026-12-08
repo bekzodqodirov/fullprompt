@@ -243,3 +243,28 @@ export function siteEstimate(input: SiteEstimateInput, t: SiteTariff = SITE_TARI
   if (!(m3 > 0)) return { ok: false, reason: 'volume_required' };
   return { ok: true, estimate: truck(kg, m3, t) };
 }
+
+/** The website's truck price at a whole density: per kg from `perKgFromDensityKgM3`, else its band's per-m³ rate. */
+export function siteTruckRateAt(density: number, t: SiteTariff = SITE_TARIFF): { price: number; perKg: boolean } {
+  return density >= t.truck.perKgFromDensityKgM3
+    ? { price: t.truck.perKgAboveDensity, perKg: true }
+    : { price: densityBandRate(t.truck.lclPerM3ByDensity, density), perKg: false };
+}
+
+/**
+ * The first whole density of a tariff band where the website prices it differently — where the AI's cross-check
+ * (`truckEstimate`'s `tariff_mismatch`) stops it quoting while the website is still the price. The tariff editor
+ * marks such a row of the China column (judge OWN-7). Scanned to 1 100 kg/m³ — past the per-kg step nothing changes.
+ */
+export function siteDiffersIn(
+  band: { min: number; max: number | null; price: number; perKg: boolean },
+  t: SiteTariff = SITE_TARIFF,
+): { at: number; price: number; perKg: boolean } | null {
+  const from = Math.max(1, Math.ceil(band.min));
+  const to = Math.min(band.max === null ? 1100 : Math.floor(band.max), 1100);
+  for (let d = from; d <= to; d += 1) {
+    const site = siteTruckRateAt(d, t);
+    if (Math.abs(site.price - band.price) >= 0.005 || site.perKg !== band.perKg) return { at: d, ...site };
+  }
+  return null;
+}

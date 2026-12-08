@@ -3263,6 +3263,24 @@ export const calcFreightTariffs = pgTable(
 );
 
 /**
+ * One row per freight tariff LIST (0154, docs/TARIF-ROYXAT.md): a zone's column from a date is every
+ * `calc_freight_tariffs` row of that zone and date. Who saved it and when — the page prints it. Read only after
+ * `tariffListsReady()` says the table exists; written only by `wms/calc/tariff-list.ts`.
+ */
+export const calcTariffLists = pgTable(
+  'calc_tariff_lists',
+  {
+    zone: text('zone').notNull(),
+    effectiveDate: date('effective_date').notNull(),
+    savedBy: uuid('saved_by').references(() => users.id, { onDelete: 'set null' }),
+    savedAt: timestamp('saved_at', { withTimezone: true }).notNull().defaultNow(),
+    /** A record 0154 wrote for a list typed row by row before it — never «saved by» one person. */
+    backfilled: boolean('backfilled').notNull().default(false),
+  },
+  (t) => [primaryKey({ columns: [t.zone, t.effectiveDate] })],
+);
+
+/**
  * The groups a calculation is made of.
  *
  * A group carries what is genuinely per-CODE: the code, its rates, and the

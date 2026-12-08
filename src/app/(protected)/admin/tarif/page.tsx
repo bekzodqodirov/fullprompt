@@ -1,117 +1,302 @@
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { getActor } from '@/modules/platform/rbac/authorize';
-import { listTariff } from '@/modules/wms/calc/dictionaries';
 import { tariffHistory } from '@/modules/wms/calc/tariff-read';
+import { tariffLists, type TariffListView, type TariffZoneView } from '@/modules/wms/calc/tariff-list';
+import { listDateLabel } from '@/modules/wms/calc/tariff-rule';
 import { FREIGHT_LIGHT_BELOW, columnWatch } from '@/modules/wms/costing/freight-split';
 import { freightSplitZone } from '@/modules/wms/costing/freight-zone';
+import type { ColumnProblem } from '@/modules/wms/costing/freight-types';
+import { SITE_TARIFF } from '@/modules/wms/agent/site-estimate';
+import { TRUCK_ZONE } from '@/modules/wms/agent/estimate';
 import { tashkentDay } from '@/modules/platform/time/tashkent';
-import { KNOWN_TARIFF_ZONES } from '@/modules/wms/calc/tariff-seed';
 import { isServerBehind } from '@/modules/platform/db/errors';
 import { logger } from '@/modules/platform/logger';
-import { TariffForm } from './tariff-form';
+import { TariffEditor } from './tariff-editor';
+import { TariffDelete, TariffZoneMove } from './tariff-delete';
+import { TariffTable } from './tariff-table';
 
 /**
- * The freight tariff — the owner's own table, editable and versioned.
+ * The freight tariff — the owner's own table, as dated LISTS (docs/TARIF-ROYXAT.md, his 2.2 a / 2.3 a / 2.4 a /
+ * 2.5 b / 2.6 a).
  *
- * It sits under `/admin` on purpose. The VED person gives the discount, and a
- * discount is only meaningful against a list price he does not control; the
- * same table is on his own screen, read-only.
+ * It sits under `/admin` on purpose. The VED person gives the discount, and a discount is only meaningful against a
+ * list price he does not control; the same lists are on his own screen, read-only.
  *
- * Editing keeps history rather than overwriting: a row is (zone, floor, date)
- * and a calculation reads the newest row on or before its own day, so an old
- * sealed quote goes on reading the tariff that made it.
+ * Per zone: the list in force today, the lists written ahead («01.01.2027 dan»), and the older ones in a closed
+ * «Tarix». A new price is a whole new list from a date (today or later) — the past days keep what they priced.
  */
 export default async function TariffPage() {
   const actor = await getActor();
   if (!actor) redirect('/login');
   if (!actor.permissions.has('admin.dictionaries.manage')) redirect('/');
   const t = await getTranslations('calc');
-  const tcost = await getTranslations('costing');
+  const today = tashkentDay();
 
-  let rows: Awaited<ReturnType<typeof listTariff>> = [];
+  let zones: TariffZoneView[] = [];
+  let ready = true;
   let watch: ReturnType<typeof columnWatch> = [];
   // His 1a: ONE column splits every truck's yo'lkira bill — this page is
   // where it is typed, so this page says when it would not (judge J31).
   const zone = freightSplitZone();
   try {
-    [rows, watch] = await Promise.all([
-      listTariff(),
-      tariffHistory().then((history) => columnWatch(zone, history, tashkentDay(), FREIGHT_LIGHT_BELOW)),
-    ]);
+    const [lists, history] = await Promise.all([tariffLists(today), tariffHistory()]);
+    zones = lists.zones;
+    ready = lists.ready;
+    watch = columnWatch(zone, history, today, FREIGHT_LIGHT_BELOW);
   } catch (err) {
     if (!isServerBehind(err)) throw err;
     logger.error({ err }, '[calc] tariff: server behind');
   }
-  const column = t.has(`zones.${zone}`) ? t(`zones.${zone}` as 'zones.cn') : zone;
-  const problemWords = (p: (typeof watch)[number]['problem'], from: string) =>
+  const zoneLabel = (z: string) => (t.has(`zones.${z}`) ? t(`zones.${z}` as 'zones.cn') : z);
+  // On HIS page a column's problem is said with its cure — the editor is one press away (judge OWN-3); the truck
+  // panel and the VED's copy keep the «rahbariyat» words, because there the reader cannot fix it.
+  const problemWords = (p: ColumnProblem | { kind: 'not_finite' }) =>
     p.kind === 'unpriced'
-      ? tcost('errFreightUnpriced', { column, date: from })
+      ? t('tariffCheckEmpty')
       : p.kind === 'gap' && p.to === null
-        ? tcost('errFreightTop', { column, from: p.from })
+        ? t('tariffCheckTop', { from: p.from })
         : p.kind === 'gap'
-          ? tcost('errFreightGap', { column, from: p.from, to: p.to ?? '' })
+          ? t('tariffCheckGap', { from: p.from, to: p.to ?? '' })
           : p.kind === 'overlap'
-            ? tcost('errFreightOverlap', { column, at: p.at })
-            : tcost('errFreightInvalid', { column });
+            ? t('tariffCheckOverlap', { at: p.at })
+            : t('errors.bad_number');
+  const markAt = (p: TariffListView['problem']) => (p?.kind === 'overlap' ? p.at : null);
+  const labels = { from: t('minDensity'), to: t('maxDensity'), price: t('price') };
+  const savedLine = (list: TariffListView) => (
+    <span className="text-2xs text-ink-500">
+      {list.backfilled
+        ? t('tariffBackfilled')
+        : list.savedByName
+          ? [list.savedByName, list.savedAt ? listDateLabel(list.savedAt.slice(0, 10)) : null].filter(Boolean).join(' · ')
+          : t('tariffSeeded')}
+    </span>
+  );
+  const known = zones.filter((z) => z.known);
+  const stray = zones.filter((z) => !z.known);
+  // A known name with no list at all — where a mistyped zone's lists may be moved (never merged into a column).
+  const free = known.filter((z) => !z.current && z.future.length === 0 && z.past.length === 0);
+  const kashgar = known.find((z) => z.zone === 'kashgar')?.current ?? null;
 
   return (
     <div className="mx-auto max-w-3xl space-y-3">
       <h1 className="text-xl font-bold">🚚 {t('dictTariff')}</h1>
+      {!ready ? (
+        <p role="status" className="rounded-lg bg-warn/10 p-3 text-sm text-warn" data-testid="tariff-behind">
+          {t('tariffBehind')}
+        </p>
+      ) : null}
       {watch.length > 0 && (
         <div role="status" className="rounded-lg bg-warn/10 p-3 text-sm text-warn" data-testid="tariff-watch">
-          <p className="font-semibold">⚠ {t('freightWatchTitle', { column })}</p>
+          <p className="font-semibold">⚠ {t('freightWatchTitle', { column: zoneLabel(zone) })}</p>
           <ul className="mt-1 space-y-0.5">
             {watch.map((w) => (
               <li key={w.from} className="min-w-0 break-words">
-                {t('freightWatchFrom', { date: w.from })} {problemWords(w.problem, w.from)}
+                {t('freightWatchFrom', { date: w.from })} {problemWords(w.problem)}
               </li>
             ))}
           </ul>
+          <p className="mt-1">{t('tariffCure')}</p>
         </div>
       )}
-      <div className="card !p-3" data-testid="tariff-admin">
-        {/* The zones already priced, plus every zone the app can name — so
-            he picks «horgos» from the list instead of typing «Xorgos» into
-            a second zone nothing else reads. */}
-        <TariffForm zones={[...new Set([...rows.map((r) => r.zone), ...KNOWN_TARIFF_ZONES])]} />
-        <div className="table-wrap mt-3 overflow-x-auto">
-          <table className="w-full min-w-[30rem] text-sm">
-            <thead>
-              <tr className="border-b border-line text-left text-2xs uppercase text-ink-500">
-                <th className="p-2">{t('zone')}</th>
-                <th className="p-2 text-right">{t('minDensity')}</th>
-                <th className="p-2 text-right">{t('maxDensity')}</th>
-                <th className="p-2 text-right">{t('price')}</th>
-                <th className="p-2">{t('effectiveDate')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.id} className="border-b border-line/60" data-testid="tariff-row">
-                  <td className="p-2">
-                    {t.has(`zones.${row.zone}`) ? t(`zones.${row.zone}` as 'zones.cn') : row.zone}
-                    {row.future ? <span className="ml-1 chip chip-neutral">{t('future')}</span> : null}
-                  </td>
-                  <td className="p-2 text-right font-mono tabular-nums">{row.minDensity}</td>
-                  <td className="p-2 text-right font-mono tabular-nums">{row.maxDensity ?? '∞'}</td>
-                  <td className="p-2 text-right font-mono tabular-nums">
-                    ${row.priceUsd} / {row.perKg ? 'kg' : 'm³'}
-                  </td>
-                  <td className="p-2 font-mono tabular-nums">{row.effectiveDate}</td>
-                </tr>
-              ))}
-              {rows.length === 0 ? (
-                <tr>
-                  <td className="p-2 text-ink-500" colSpan={5}>
-                    —
-                  </td>
-                </tr>
+
+      {known.map((z) => {
+        // The lists that can still matter to a save — today's column and every later one (a past date is never
+        // offered, 2.5 b): the editor builds on the one in force on its chosen date and names the later ones.
+        const lists = [...(z.current ? [z.current] : []), ...z.future].map((l) => ({ date: l.date, bands: l.bands }));
+        const site = z.zone === TRUCK_ZONE ? { until: SITE_TARIFF.validThrough } : null;
+        // The list a deleted future list leaves in force on its date (judge OWN-8).
+        const before = (date: string) => lists.filter((l) => l.date < date).at(-1)?.date ?? null;
+        return (
+          <section key={z.zone} className="card space-y-3 !p-3" data-testid={`tariff-zone-${z.zone}`}>
+            <h2 className="font-semibold">{zoneLabel(z.zone)}</h2>
+
+            {z.current ? (
+              <div className="space-y-1" data-testid={`tariff-current-${z.zone}`}>
+                <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
+                  <span className="chip chip-good">{t('tariffInForce', { date: listDateLabel(z.current.date) })}</span>
+                  {savedLine(z.current)}
+                </p>
+                {z.current.problem ? (
+                  <p className="text-xs text-warn" data-testid={`tariff-current-problem-${z.zone}`}>
+                    ⚠ {problemWords(z.current.problem)} {t('tariffCure')}
+                  </p>
+                ) : null}
+                <TariffTable
+                  bands={z.current.bands}
+                  labels={labels}
+                  markAt={markAt(z.current.problem)}
+                  testid={`tariff-current-table-${z.zone}`}
+                />
+              </div>
+            ) : (
+              <p className="text-sm text-ink-500" data-testid={`tariff-none-${z.zone}`}>
+                {t('tariffNone')}
+              </p>
+            )}
+
+            {ready ? (
+              <div className="flex flex-wrap items-start gap-2">
+                <TariffEditor
+                  zone={z.zone}
+                  stamp={z.stamp}
+                  today={today}
+                  lists={lists}
+                  startDate={today}
+                  site={site}
+                  copyFrom={
+                    !z.current && kashgar && z.zone !== 'kashgar'
+                      ? { label: zoneLabel('kashgar'), bands: kashgar.bands }
+                      : null
+                  }
+                  openLabel={t('tariffNewList')}
+                  testid={`tariff-new-${z.zone}`}
+                />
+                {/* Today's list has no 🗑 (2.5 b) — its undo is the list before it, saved again from today. */}
+                {z.current && z.current.date === today && z.past[0] ? (
+                  <TariffEditor
+                    zone={z.zone}
+                    stamp={z.stamp}
+                    today={today}
+                    lists={lists}
+                    startDate={today}
+                    site={site}
+                    prefill={z.past[0].bands}
+                    copyFrom={null}
+                    openLabel={t('tariffUndo', { date: listDateLabel(z.past[0].date) })}
+                    testid={`tariff-undo-${z.zone}`}
+                  />
+                ) : null}
+              </div>
+            ) : null}
+
+            {z.future.map((f) => (
+              <div key={f.date} className="space-y-1 border-t border-line pt-2" data-testid={`tariff-future-${z.zone}`}>
+                <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
+                  <span className="chip chip-neutral">{t('tariffFrom', { date: listDateLabel(f.date) })}</span>
+                  {savedLine(f)}
+                </p>
+                {f.problem ? (
+                  <p className="text-xs text-warn">
+                    ⚠ {problemWords(f.problem)} {t('tariffCure')}
+                  </p>
+                ) : null}
+                <TariffTable
+                  bands={f.bands}
+                  labels={labels}
+                  markAt={markAt(f.problem)}
+                  testid={`tariff-future-table-${z.zone}`}
+                />
+                {ready ? (
+                  <div className="flex flex-wrap items-start gap-2">
+                    <TariffEditor
+                      zone={z.zone}
+                      stamp={z.stamp}
+                      today={today}
+                      lists={lists}
+                      startDate={f.date}
+                      site={site}
+                      copyFrom={null}
+                      openLabel={t('tariffEditList')}
+                      testid={`tariff-edit-${z.zone}-${f.date}`}
+                    />
+                    <TariffDelete
+                      kind="list"
+                      zone={z.zone}
+                      date={f.date}
+                      dateLabel={listDateLabel(f.date)}
+                      thenLabel={before(f.date) ? listDateLabel(before(f.date)!) : null}
+                      stamp={z.stamp}
+                      testid={`tariff-delete-${z.zone}-${f.date}`}
+                    />
+                  </div>
+                ) : null}
+              </div>
+            ))}
+
+            {z.past.length > 0 ? (
+              <details className="border-t border-line pt-2" data-testid={`tariff-history-${z.zone}`}>
+                <summary className="cursor-pointer text-sm text-ink-700">
+                  {t('tariffHistory', { n: z.past.length })}
+                  {/* A past list that cannot split a bill stays wrong for the days it covered (2.5 b) — a bill typed
+                      today for one of those days is still refused, so the closed fold says so (judge MR-9). */}
+                  {z.past.some((p) => p.problem) ? (
+                    <span className="ml-2 text-xs text-warn" data-testid={`tariff-history-problem-${z.zone}`}>
+                      {t('tariffHistoryProblem')}
+                    </span>
+                  ) : null}
+                </summary>
+                <div className="mt-2 space-y-3">
+                  {z.past.map((p) => (
+                    <div key={p.date} className="space-y-1">
+                      <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
+                        <span className="chip chip-neutral">{t('tariffFrom', { date: listDateLabel(p.date) })}</span>
+                        {savedLine(p)}
+                      </p>
+                      {p.problem ? (
+                        <p className="text-xs text-warn">
+                          ⚠ {problemWords(p.problem)} {t('tariffPastProblem')}
+                        </p>
+                      ) : null}
+                      <TariffTable
+                        bands={p.bands}
+                        labels={labels}
+                        markAt={markAt(p.problem)}
+                        testid={`tariff-past-table-${z.zone}`}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </details>
+            ) : null}
+          </section>
+        );
+      })}
+
+      {stray.length > 0 ? (
+        <section className="card space-y-2 !p-3" data-testid="tariff-stray">
+          <h2 className="font-semibold">{t('tariffStrayTitle')}</h2>
+          <p className="text-xs text-ink-500">{t('tariffStrayHint')}</p>
+          {stray.map((z) => (
+            <div key={z.zone} className="space-y-1 border-t border-line pt-2" data-testid={`tariff-stray-${z.zone}`}>
+              <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
+                <span className="min-w-0 break-all font-mono">{z.zone}</span>
+                <span className="text-2xs text-ink-500">
+                  {t('tariffStrayLists', { n: (z.current ? 1 : 0) + z.future.length + z.past.length })}
+                </span>
+              </p>
+              {z.current ? (
+                <TariffTable
+                  bands={z.current.bands}
+                  labels={labels}
+                  markAt={markAt(z.current.problem)}
+                  testid={`tariff-stray-table-${z.zone}`}
+                />
               ) : null}
-            </tbody>
-          </table>
-        </div>
-      </div>
+              {z.openJobs.length > 0 ? (
+                <p className="flex flex-wrap gap-x-2 text-xs text-warn" data-testid={`tariff-stray-jobs-${z.zone}`}>
+                  <span>{t('tariffStrayJobs', { n: z.openJobs.length })}</span>
+                  {z.openJobs.map((id, i) => (
+                    <Link key={id} href={`/hisoblash/${id}`} className="underline">
+                      #{i + 1}
+                    </Link>
+                  ))}
+                </p>
+              ) : null}
+              <div className="flex flex-wrap items-center gap-2">
+                <TariffZoneMove
+                  zone={z.zone}
+                  stamp={z.stamp}
+                  targets={free.map((k) => ({ zone: k.zone, label: zoneLabel(k.zone) }))}
+                  testid={`tariff-stray-move-${z.zone}`}
+                />
+                <TariffDelete kind="zone" zone={z.zone} stamp={z.stamp} testid={`tariff-stray-delete-${z.zone}`} />
+              </div>
+            </div>
+          ))}
+        </section>
+      ) : null}
     </div>
   );
 }

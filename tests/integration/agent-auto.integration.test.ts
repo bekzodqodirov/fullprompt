@@ -87,7 +87,8 @@ import {
   tariffNoticeOn,
   tariffUnconfirmed,
 } from '@/modules/wms/agent/tariff-watch';
-import { saveTariffBand } from '@/modules/wms/calc/dictionaries';
+import { saveTariffList, tariffLists } from '@/modules/wms/calc/tariff-list';
+import { tariffFor } from '@/modules/wms/calc/tariff-read';
 import { SITE_TARIFF } from '@/modules/wms/agent/site-estimate';
 import { tashkentDay } from '@/modules/platform/time/tashkent';
 import { EXCLUSION_SENTENCE } from '@/modules/wms/agent/policy';
@@ -2471,22 +2472,29 @@ describe('the price that goes by itself — the figure still stands (0148, spec 
   const vouch = (at: Date | null) => db.update(agentSendCaps).set({ tariffConfirmedAt: at }).where(eq(agentSendCaps.id, 1));
 
   /**
-   * An /admin/tarif edit on the machine's day — a row of the China column dated that day, which `tariffFor` takes over
-   * the seeded one. CONFIGURATION on the shared database (#183): every row is deleted after its test, pass or fail.
+   * An /admin/tarif edit on the machine's day — the China column as it stands that day with ONE band changed (or
+   * added), written as that day's whole LIST (0154, docs/TARIF-ROYXAT.md D1): the rest of the column is exactly what
+   * it was, so the edit means what a one-row write meant before lists. CONFIGURATION on the shared database (#183):
+   * every row is deleted after its test, pass or fail.
    */
   async function editTariff(row: { minDensity: number; maxDensity: number | null; priceUsd: number }) {
-    const [r] = await db
+    const day = tashkentDay(T0);
+    const column = (await tariffFor(day)).filter((b) => b.zone === 'cn' && b.minDensity !== row.minDensity);
+    if (madeTariffs.length) await db.delete(calcFreightTariffs).where(inArray(calcFreightTariffs.id, madeTariffs.splice(0)));
+    const made = await db
       .insert(calcFreightTariffs)
-      .values({
-        zone: 'cn',
-        minDensity: row.minDensity.toFixed(2),
-        maxDensity: row.maxDensity === null ? null : row.maxDensity.toFixed(2),
-        priceUsd: row.priceUsd.toFixed(4),
-        perKg: false,
-        effectiveDate: tashkentDay(T0),
-      })
+      .values(
+        [...column, { ...row, perKg: false }].map((b) => ({
+          zone: 'cn',
+          minDensity: b.minDensity.toFixed(2),
+          maxDensity: b.maxDensity === null ? null : b.maxDensity.toFixed(2),
+          priceUsd: b.priceUsd.toFixed(4),
+          perKg: b.perKg,
+          effectiveDate: day,
+        })),
+      )
       .returning({ id: calcFreightTariffs.id });
-    madeTariffs.push(r!.id);
+    madeTariffs.push(...made.map((r) => r.id));
   }
 
   /** The customer's question, the tool's truck figure, the reply that quotes it — its card shown on the machine's clock. */
@@ -2638,7 +2646,7 @@ describe('the price that goes by itself — the figure still stands (0148, spec 
   /**
    * The review of 0148 as built (tests lens): §1.6's vouch had two fail-OPEN fences and two of its three «the column
    * changed» sources that nothing tested — each could be taken out with the whole suite green. Through the real
-   * doors: the run, his ✅, the dictionary's own writer (`saveTariffBand`), the press.
+   * doors: the run, his ✅, the dictionary's own writer (`saveTariffList`), the press.
    */
   describe('the vouch for the China column — what does NOT vouch, and every way the column changes (§1.6)', () => {
     const pause = (ms = 30) => new Promise((r) => setTimeout(r, ms));
@@ -2691,42 +2699,67 @@ describe('the price that goes by itself — the figure still stands (0148, spec 
       expect((await verdictOf(next.id))!.reasons).toEqual(['tariff_unconfirmed']);
     });
 
-    it('the dictionary’s UPSERT on an existing dated row — `created_at` kept, only its audit row tells — un-vouches the column', async () => {
+    /** The China column on `day` as /admin/tarif's editor posts it, with the 151-200 band at `price`. */
+    async function cnList(day: string, price: number) {
+      return (await tariffFor(day))
+        .filter((b) => b.zone === 'cn')
+        .map((b) => ({ min: b.minDensity, max: b.maxDensity, price: b.minDensity === 151 ? price : b.priceUsd, perKg: b.perKg }));
+    }
+    const cnStamp = async (day: string) => (await tariffLists(day)).zones.find((z) => z.zone === 'cn')!.stamp;
+    /** The list in force on `day` — what the editor builds a list at `day` on (judge MR-3). */
+    const cnBase = async (day: string) => (await tariffLists(day)).zones.find((z) => z.zone === 'cn')!.current?.date ?? '';
+    /** This file writes the only list dated `day` (a fresh database's column is dated 2026-01-01): taken back after. */
+    async function dropList(day: string) {
+      await db.execute(sql`DELETE FROM calc_freight_tariffs WHERE zone = 'cn' AND effective_date = ${day}::date`);
+      await db.execute(sql`DELETE FROM calc_tariff_lists WHERE zone = 'cn' AND effective_date = ${day}::date`);
+    }
+
+    it('the dictionary’s own writer, re-saving TODAY’s list in place, un-vouches the column — and an identical list is refused, never a silent version', async () => {
       const day = tashkentDay(T0);
-      const id = await saveTariffBand({ zone: 'cn', minDensity: 151, maxDensity: 200, priceUsd: 160, perKg: false, effectiveDate: day }, { actorId: ownerId });
-      madeTariffs.push(id);
-      await pause();
-      await vouch(new Date());
-      expect(await tariffUnconfirmed(new Date())).toBe(false);
-      const [before] = await db.select({ at: calcFreightTariffs.createdAt }).from(calcFreightTariffs).where(eq(calcFreightTariffs.id, id));
-      await pause();
-      // 16 for 160 — the spec's own example — typed over the SAME (zone, band, date) row.
-      expect(await saveTariffBand({ zone: 'cn', minDensity: 151, maxDensity: 200, priceUsd: 16, perKg: false, effectiveDate: day }, { actorId: ownerId })).toBe(id);
-      const [row] = await db.select({ at: calcFreightTariffs.createdAt, price: calcFreightTariffs.priceUsd }).from(calcFreightTariffs).where(eq(calcFreightTariffs.id, id));
-      expect(Number(row!.price)).toBe(16);
-      expect(row!.at.getTime()).toBe(before!.at.getTime());
-      expect((await tariffChangedAt(day))!.getTime()).toBeGreaterThan(row!.at.getTime());
-      expect(await tariffUnconfirmed(new Date())).toBe(true);
-      // …and at the gate. (While the website table is valid the tool itself refuses a 16 $ band — its cross-check —
-      // so the row is typed back to 160: an upsert again, a write after his vouch all the same.)
-      await pause();
-      await saveTariffBand({ zone: 'cn', minDensity: 151, maxDensity: 200, priceUsd: 160, perKg: false, effectiveDate: day }, { actorId: ownerId });
-      const d = await quoted();
-      expect((await verdictOf(d.id))!.reasons).toEqual(['tariff_unconfirmed']);
-      expect(await pressDueAutos(DUE)).toBe(0);
+      const [taken] = await db.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM calc_freight_tariffs WHERE zone = 'cn' AND effective_date = ${day}::date`);
+      expect(taken!.n, 'a list already dated the machine’s day — this test would replace it').toBe(0);
+      try {
+        // 16 for 160 — the spec's own example — as a whole list from the machine's day.
+        expect(await saveTariffList({ zone: 'cn', date: day, bands: await cnList(day, 16), seenStamp: await cnStamp(day), baseDate: await cnBase(day) }, { actorId: ownerId }, T0)).toEqual({ replaced: false });
+        await pause();
+        await vouch(new Date());
+        expect(await tariffUnconfirmed(new Date())).toBe(false);
+        // The same list again: nothing would change — refused in words, no new version for the AI's watch.
+        await expect(
+          saveTariffList({ zone: 'cn', date: day, bands: await cnList(day, 16), seenStamp: await cnStamp(day), baseDate: await cnBase(day) }, { actorId: ownerId }, T0),
+        ).rejects.toMatchObject({ code: 'tariff_same' });
+        expect(await tariffUnconfirmed(new Date())).toBe(false);
+        await pause();
+        // Typed back to 160 over the SAME date: the list is replaced, written anew — a write after his vouch.
+        expect(await saveTariffList({ zone: 'cn', date: day, bands: await cnList(day, 160), seenStamp: await cnStamp(day), baseDate: await cnBase(day) }, { actorId: ownerId }, T0)).toEqual({ replaced: true });
+        const [row] = await db
+          .select({ at: calcFreightTariffs.createdAt, price: calcFreightTariffs.priceUsd })
+          .from(calcFreightTariffs)
+          .where(and(eq(calcFreightTariffs.zone, 'cn'), eq(calcFreightTariffs.effectiveDate, day), eq(calcFreightTariffs.minDensity, '151.00')));
+        expect(Number(row!.price)).toBe(160);
+        expect((await tariffChangedAt(day))!.getTime()).toBe(row!.at.getTime());
+        expect(await tariffUnconfirmed(new Date())).toBe(true);
+        // …and at the gate.
+        const d = await quoted();
+        expect((await verdictOf(d.id))!.reasons).toEqual(['tariff_unconfirmed']);
+        expect(await pressDueAutos(DUE)).toBe(0);
+      } finally {
+        await dropList(day);
+      }
     });
 
-    it('a row dated TOMORROW un-vouches the column on its day — coming into force is a change — and not today', async () => {
+    it('a list dated TOMORROW un-vouches the column on its day — coming into force is a change — and not today', async () => {
       const tomorrow = new Date(Date.now() + 86_400_000);
-      const id = await saveTariffBand(
-        { zone: 'cn', minDensity: 151, maxDensity: 200, priceUsd: 16, perKg: false, effectiveDate: tashkentDay(tomorrow) },
-        { actorId: ownerId },
-      );
-      madeTariffs.push(id);
-      await pause();
-      await vouch(new Date());
-      expect(await tariffUnconfirmed(new Date())).toBe(false);
-      expect(await tariffUnconfirmed(tomorrow)).toBe(true);
+      const day = tashkentDay(tomorrow);
+      try {
+        await saveTariffList({ zone: 'cn', date: day, bands: await cnList(day, 16), seenStamp: await cnStamp(day), baseDate: await cnBase(day) }, { actorId: ownerId });
+        await pause();
+        await vouch(new Date());
+        expect(await tariffUnconfirmed(new Date())).toBe(false);
+        expect(await tariffUnconfirmed(tomorrow)).toBe(true);
+      } finally {
+        await dropList(day);
+      }
     });
 
     it('a ✅ on a card whose run began BEFORE his last vouch never moves the mark back', async () => {

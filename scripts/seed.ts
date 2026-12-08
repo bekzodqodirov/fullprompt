@@ -363,6 +363,13 @@ async function seedFreightTariff() {
       effectiveDate: OWNER_TARIFF_FROM,
     })),
   );
+  // Each zone's rows from one date are one LIST (0154, docs/TARIF-ROYXAT.md D2): its record says so — and the
+  // page prints «—» for who saved it, because nobody did. The seed runs after `migrate`, so the table exists.
+  const { calcTariffLists } = await import('../src/modules/platform/db/schema');
+  await db
+    .insert(calcTariffLists)
+    .values([...new Set(ownerTariffRows().map((row) => row.zone))].map((zone) => ({ zone, effectiveDate: OWNER_TARIFF_FROM })))
+    .onConflictDoNothing();
   console.log('freight tariff seeded (owner\u2019s table, editable)');
 }
 

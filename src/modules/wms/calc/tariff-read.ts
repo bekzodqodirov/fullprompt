@@ -1,7 +1,8 @@
-import { desc, lte } from 'drizzle-orm';
+import { desc, lte, sql } from 'drizzle-orm';
 import { db } from '@/modules/platform/db/client';
 import { calcFreightTariffs } from '@/modules/platform/db/schema';
-import type { FreightBand } from './pricing';
+import { bandsAsOf, type FreightBand } from './pricing';
+import { asLists, type TariffHistoryRow } from './tariff-rule';
 
 /**
  * The freight tariff's READS, as a leaf (docs/YOLKIRA-TAQSIMOT.md §9.1).
@@ -11,37 +12,55 @@ import type { FreightBand } from './pricing';
  * (costing/freight-copy.ts) and `./dictionaries` imports `CalcError` and the
  * TNVED service, which reach `costing/service` back through calc → crm →
  * clients → client-cabinet → finance → costing. A leaf that imports only the
- * database and the pure engine's types cannot close that loop.
+ * database and the pure engine cannot close that loop.
+ *
+ * Both readers hand the pure rule (`bandsAsOf` — a zone's newest LIST, docs/TARIF-ROYXAT.md D1) rows it can
+ * read as lists. Migration 0154 made the stored rows lists; a process running this code against a database one
+ * migration behind (#472) — tg-listen, which compose starts without waiting for `migrate` and which re-prices every
+ * AI truck quote at its send step, or an app over a stale `migrate` image — reads rows still written one band at a
+ * time, converted on read (`asLists` → `historyAsLists`), so it prices exactly as before 0154 (D3, judge MPC-3).
  */
+
+let listsReady = false;
+
+/**
+ * Has 0154 landed (its `calc_tariff_lists` table, created in the same transaction as the materialisation)?
+ * POOLED, never inside a transaction (#714); remembered once «yes» (a table does not disappear under a running
+ * process), asked again while «no» so the server picks the lists up the moment the migration lands.
+ */
+export async function tariffListsReady(): Promise<boolean> {
+  if (listsReady) return true;
+  const rows = (await db.execute(
+    sql`SELECT to_regclass('public.calc_tariff_lists') IS NOT NULL AS ready`,
+  )) as unknown as { ready: boolean }[];
+  listsReady = rows[0]?.ready === true;
+  return listsReady;
+}
+
+const toHistoryRow = (r: typeof calcFreightTariffs.$inferSelect): TariffHistoryRow => ({
+  zone: r.zone,
+  minDensity: Number(r.minDensity),
+  maxDensity: r.maxDensity === null ? null : Number(r.maxDensity),
+  priceUsd: Number(r.priceUsd),
+  perKg: r.perKg,
+  effectiveDate: r.effectiveDate,
+});
 
 /**
  * The bands in force on a date, for the pure engine to filter by zone.
  *
- * The whole tariff is small (a dozen rows a zone), so it is fetched once and
- * `bandFor` picks inside pure code — which is also what lets a test drive the
- * band edges without a database.
+ * The whole tariff is small (a dozen rows a zone per list), so it is fetched once and `bandFor` picks inside
+ * pure code — which is also what lets a test drive the band edges without a database.
  */
 export async function tariffFor(date: string): Promise<FreightBand[]> {
+  const ready = await tariffListsReady();
   const rows = await db
     .select()
     .from(calcFreightTariffs)
     .where(lte(calcFreightTariffs.effectiveDate, date))
     .orderBy(desc(calcFreightTariffs.effectiveDate));
-  const seen = new Set<string>();
-  const out: FreightBand[] = [];
-  for (const r of rows) {
-    const key = `${r.zone}|${r.minDensity}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push({
-      zone: r.zone,
-      minDensity: Number(r.minDensity),
-      maxDensity: r.maxDensity === null ? null : Number(r.maxDensity),
-      priceUsd: Number(r.priceUsd),
-      perKg: r.perKg,
-    });
-  }
-  return out.sort((a, b) => a.zone.localeCompare(b.zone) || a.minDensity - b.minDensity);
+  const history = rows.map(toHistoryRow);
+  return bandsAsOf(asLists(history, ready), date);
 }
 
 /**
@@ -51,21 +70,15 @@ export async function tariffFor(date: string): Promise<FreightBand[]> {
  * `tariffFor(date)` is one query per date, which is right for a screen
  * pricing one calculation and wrong for a list of a hundred sealed quotes
  * (#432: a per-row query on a list is the business growing). His whole table
- * is 24 rows, so the honest shape is to load it once and pick per row.
+ * is a few dozen rows, so the honest shape is to load it once and pick per row.
+ * Always LISTS (D3): converted here when 0154 has not landed.
  */
-export async function tariffHistory(): Promise<
-  (FreightBand & { effectiveDate: string })[]
-> {
+export async function tariffHistory(): Promise<TariffHistoryRow[]> {
+  const ready = await tariffListsReady();
   const rows = await db
     .select()
     .from(calcFreightTariffs)
     .orderBy(desc(calcFreightTariffs.effectiveDate));
-  return rows.map((r) => ({
-    zone: r.zone,
-    minDensity: Number(r.minDensity),
-    maxDensity: r.maxDensity === null ? null : Number(r.maxDensity),
-    priceUsd: Number(r.priceUsd),
-    perKg: r.perKg,
-    effectiveDate: r.effectiveDate,
-  }));
+  const history = rows.map(toHistoryRow);
+  return asLists(history, ready);
 }

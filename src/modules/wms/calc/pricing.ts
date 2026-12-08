@@ -460,32 +460,52 @@ export function bandFor(rows: FreightBand[], zone: string, density: number): Ban
 }
 
 /**
- * The tariff in force on ONE day, out of the whole history. Pure — the same
- * «newest row on or before the date» rule `tariffFor` runs in SQL, restated
- * once here rather than in every caller (#513). It lives in the pure engine
- * (it moved from `./dictionaries`, which re-exports it) so the cost split can
- * build a frozen copy of a column without importing the dictionaries.
+ * Which freight tariff is in force on ONE day — the ONE rule every reader asks (docs/TARIF-ROYXAT.md D1):
+ * `tariffFor`, `copyDraft` (so the freight split, re-basis, the offer versions and the page's ⚠), the nazorat
+ * check and the AI. It lives in the pure engine (it moved from `./dictionaries`, which re-exports it) so the
+ * cost split can read a column without importing the dictionaries.
+ *
+ * A zone's column on a day is a LIST: every row of that zone at its NEWEST `effective_date` on or before the
+ * day, with no earliest-row fallback (a day before a zone's first list has no column, and the engine refuses
+ * rather than guesses). It replaced «the newest row per FLOOR» (#767), which could never forget a band: a re-cut
+ * that moved an edge left the old band in force beside the new one — an overlap no screen could remove
+ * (2026-12-07, his «eski narx ham tablega yozilib qolyabti»). Migration 0154 turned the old rows into lists that
+ * read exactly as before; a server one migration behind converts on read (`historyAsLists`, calc/tariff-rule.ts).
  */
 export function bandsAsOf(
-  history: (FreightBand & { effectiveDate: string })[],
+  history: readonly (FreightBand & { effectiveDate: string })[],
   date: string,
 ): FreightBand[] {
-  const seen = new Set<string>();
-  const out: FreightBand[] = [];
+  const newest = new Map<string, string>();
   for (const r of history) {
     if (r.effectiveDate > date) continue;
-    const key = `${r.zone}|${r.minDensity}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push({
+    const seen = newest.get(r.zone);
+    if (seen === undefined || r.effectiveDate > seen) newest.set(r.zone, r.effectiveDate);
+  }
+  return history
+    .filter((r) => newest.get(r.zone) === r.effectiveDate)
+    .map((r) => ({
       zone: r.zone,
       minDensity: r.minDensity,
       maxDensity: r.maxDensity,
       priceUsd: r.priceUsd,
       perKg: r.perKg,
-    });
+    }))
+    .sort((a, b) => a.zone.localeCompare(b.zone) || a.minDensity - b.minDensity);
+}
+
+/** The date of `zone`'s list in force on `date` (its newest list on or before it), or null when it has none. */
+export function listDateOf(
+  history: readonly (FreightBand & { effectiveDate: string })[],
+  zone: string,
+  date: string,
+): string | null {
+  let best: string | null = null;
+  for (const r of history) {
+    if (r.zone !== zone || r.effectiveDate > date) continue;
+    if (best === null || r.effectiveDate > best) best = r.effectiveDate;
   }
-  return out.sort((a, b) => a.zone.localeCompare(b.zone) || a.minDensity - b.minDensity);
+  return best;
 }
 
 export type FreightRefusal = 'zone_required' | 'measure_missing' | 'not_a_number' | BandRefusal;

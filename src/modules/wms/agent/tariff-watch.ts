@@ -8,6 +8,7 @@ import { quietHour } from '../../platform/telegram/send';
 import { tashkentDay } from '../../platform/time/tashkent';
 import type { FreightBand } from '../calc/pricing';
 import { tariffFor } from '../calc/tariff-read';
+import { tariffListLockKey } from '../calc/tariff-rule';
 import { agentFullP1Ready, mayRunAgent, readAgentConfig } from './config';
 import { TRUCK_ZONE } from './estimate';
 import { readSendCaps, SEND_CAPS_AUDIT_ID } from './send-caps';
@@ -110,6 +111,12 @@ export async function confirmTariff(
 ): Promise<'confirmed' | 'already'> {
   if (!(await agentFullP1Ready())) throw new TariffConfirmError('not_ready');
   if (!mayRunAgent(actor, await readAgentConfig())) throw new TariffConfirmError('forbidden');
+  // A list save of the China column in flight holds its zone's lock until commit: wait for it (a shared lock taken
+  // and released at once), so the column read below is never older than a write that commits after `readAt` —
+  // that write's rows are stamped when they are inserted, after this wait (judge MR-8, docs/TARIF-ROYXAT.md).
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock_shared(hashtext(${tariffListLockKey(TRUCK_ZONE)}))`);
+  });
   const readAt = new Date();
   if ((await currentTariffFingerprint(readAt)) !== seen) throw new TariffConfirmError('tariff_changed');
   // On the pool, before the transaction (#714): when the column as it stands today last changed.

@@ -208,7 +208,8 @@ function FreightPanel({
             <option value="">— {t('zonePick')} —</option>
             {workspace.zones.map((zone) => (
               <option key={zone} value={zone}>
-                {t.has(`zones.${zone}`) ? t(`zones.${zone}` as 'zones.cn') : zone}
+                {/* A request's own zone no longer on the list (docs/TARIF-ROYXAT.md D6) is drawn, and named so. */}
+                {t.has(`zones.${zone}`) ? t(`zones.${zone}` as 'zones.cn') : `${zone} — ⚠ ${t('zoneStray')}`}
               </option>
             ))}
           </select>

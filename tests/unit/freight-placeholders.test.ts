@@ -18,8 +18,12 @@ const SITES: { file: string; namespace: string; callees: string[] }[] = [
   { file: 'src/components/freight-views.tsx', namespace: 'costing', callees: ['t'] },
   { file: 'src/components/cost-panel.tsx', namespace: 'costing', callees: ['t'] },
   { file: 'src/app/(protected)/batches/[id]/pricing/page.tsx', namespace: 'costing', callees: ['tcost'] },
-  { file: 'src/app/(protected)/admin/tarif/page.tsx', namespace: 'costing', callees: ['tcost'] },
   { file: 'src/app/(protected)/admin/tarif/page.tsx', namespace: 'calc', callees: ['t'] },
+  // The tariff as dated lists (docs/TARIF-ROYXAT.md, judge T4): the editor, its 🗑 and → doors, and the VED's copy.
+  { file: 'src/app/(protected)/admin/tarif/tariff-editor.tsx', namespace: 'calc', callees: ['t'] },
+  { file: 'src/app/(protected)/admin/tarif/tariff-delete.tsx', namespace: 'calc', callees: ['t'] },
+  { file: 'src/app/(protected)/hisoblash/lugatlar/page.tsx', namespace: 'calc', callees: ['t'] },
+  { file: 'src/app/(protected)/hisoblash/lugatlar/page.tsx', namespace: 'costing', callees: ['tcost'] },
 ];
 const LOCALES = ['uz', 'ru', 'en', 'zh-CN'] as const;
 const bundles = Object.fromEntries(LOCALES.map((l) => [l, JSON.parse(readFileSync(`messages/${l}.json`, 'utf8'))]));
@@ -91,6 +95,22 @@ describe('the yo’lkira sentences format with exactly the names their calls pas
       'costing.errFreightGap',
       'calc.freightWatchTitle',
       'calc.freightWatchFrom',
+      'calc.tariffInForce',
+      'calc.tariffCheckGap',
+      'calc.tariffCheckTop',
+      'calc.tariffCheckOverlap',
+      'calc.tariffReplaces',
+      'calc.tariffReplacesToday',
+      'calc.tariffLaterOld',
+      'calc.tariffAiNote',
+      'calc.tariffAiAfter',
+      'calc.tariffSiteDiffers',
+      'calc.tariffUnitChanged',
+      'calc.tariffDeleteConfirm',
+      'calc.tariffMoveConfirm',
+      'calc.tariffBaseMoved',
+      'calc.tariffSaveFrom',
+      'costing.errFreightOverlap',
     ]) {
       expect(keys, k).toContain(k);
     }

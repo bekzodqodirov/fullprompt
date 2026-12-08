@@ -782,7 +782,10 @@ export async function loadWorkspace(
     volumeFromLines: volumeIsLinesSum(volumeM3, items),
     density: weightKg !== null && volumeM3 !== null && volumeM3 > 0 ? weightKg / volumeM3 : null,
     freightZone: request.freightZone,
-    zones,
+    // A request already on a zone no longer offered (a mistyped one, docs/TARIF-ROYXAT.md D6) keeps it as an
+    // option: a select that cannot render the stored value shows «— tanlang —» over a job that still prices and
+    // seals from that zone's rows (judge MR-6, #171's shape). Picking it again is refused by `setFreightZone`.
+    zones: request.freightZone && !zones.includes(request.freightZone) ? [...zones, request.freightZone] : zones,
     guessedZone: guessedZoneFor(request.fromCity, zones),
     fromCity: request.fromCity,
     groups,

@@ -6,8 +6,11 @@ import {
   listBazas,
   listPriceBook,
   listRates,
-  listTariff,
 } from '@/modules/wms/calc/dictionaries';
+import { tariffLists, type TariffZoneView } from '@/modules/wms/calc/tariff-list';
+import { listDateLabel } from '@/modules/wms/calc/tariff-rule';
+import { tashkentDay } from '@/modules/platform/time/tashkent';
+import { TariffTable } from '../../admin/tarif/tariff-table';
 import { isServerBehind } from '@/modules/platform/db/errors';
 import { basisLabel } from '@/modules/wms/calc/basis';
 import { logger } from '@/modules/platform/logger';
@@ -35,6 +38,20 @@ export default async function CalcDictionariesPage(props: {
 
   const t = await getTranslations('calc');
   const tc = await getTranslations('common');
+  const tcost = await getTranslations('costing');
+  // The VED reads a broken column in the truck panel's words — he cannot fix it, the owner can (judge OWN-3).
+  const problemWords = (column: string, p: NonNullable<TariffZoneView['current']>['problem'], from: string) =>
+    !p
+      ? null
+      : p.kind === 'unpriced'
+        ? tcost('errFreightUnpriced', { column, date: from })
+        : p.kind === 'gap' && p.to === null
+          ? tcost('errFreightTop', { column, from: p.from })
+          : p.kind === 'gap'
+            ? tcost('errFreightGap', { column, from: p.from, to: p.to ?? '' })
+            : p.kind === 'overlap'
+              ? tcost('errFreightOverlap', { column, at: p.at })
+              : tcost('errFreightInvalid', { column });
   // A URL param is a forged post (#514): digits only, or it never reaches SQL.
   const params = await props.searchParams;
   const rawKod = params.kod ?? '';
@@ -45,13 +62,15 @@ export default async function CalcDictionariesPage(props: {
 
   let bazas: Awaited<ReturnType<typeof listBazas>> = [];
   let rates: Awaited<ReturnType<typeof listRates>> = [];
-  let tariff: Awaited<ReturnType<typeof listTariff>> = [];
+  let tariff: TariffZoneView[] = [];
   let prices: Awaited<ReturnType<typeof listPriceBook>> = [];
   try {
     [bazas, rates, tariff, prices] = await Promise.all([
       listBazas(bazaQ),
       listRates(kod),
-      listTariff(),
+      // The same lists the admin page draws (D7) — the one in force with its date, the ones written ahead — so
+      // an old and a new price can no longer look identical here.
+      tariffLists(tashkentDay()).then((r) => r.zones.filter((z) => z.known)),
       listPriceBook(),
     ]);
   } catch (err) {
@@ -250,31 +269,54 @@ export default async function CalcDictionariesPage(props: {
       <Section title={t('dictTariff')}>
         <div className="card !p-3" data-testid="dict-tariff">
           <p className="text-2xs text-ink-500">{t('tariffReadOnly')}</p>
-          <div className="table-wrap mt-2 overflow-x-auto">
-            <table className="w-full min-w-[28rem] text-sm">
-              <thead>
-                <tr className="border-b border-line text-left text-2xs uppercase text-ink-500">
-                  <th className="p-2">{t('zone')}</th>
-                  <th className="p-2 text-right">{t('minDensity')}</th>
-                  <th className="p-2 text-right">{t('maxDensity')}</th>
-                  <th className="p-2 text-right">{t('price')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {tariff.map((row) => (
-                  <tr key={row.id} className="border-b border-line/60">
-                    <td className="p-2">
-                      {t.has(`zones.${row.zone}`) ? t(`zones.${row.zone}` as 'zones.cn') : row.zone}
-                    </td>
-                    <td className="p-2 text-right font-mono tabular-nums">{row.minDensity}</td>
-                    <td className="p-2 text-right font-mono tabular-nums">{row.maxDensity ?? '∞'}</td>
-                    <td className="p-2 text-right font-mono tabular-nums">
-                      ${row.priceUsd} / {row.perKg ? 'kg' : 'm³'}
-                    </td>
-                  </tr>
+          <div className="mt-2 space-y-3">
+            {tariff.map((z) => (
+              <div key={z.zone} className="space-y-1" data-testid={`dict-tariff-${z.zone}`}>
+                <p className="text-sm font-semibold">
+                  {t.has(`zones.${z.zone}`) ? t(`zones.${z.zone}` as 'zones.cn') : z.zone}
+                </p>
+                {z.current ? (
+                  <>
+                    <span className="chip chip-good">{t('tariffInForce', { date: listDateLabel(z.current.date) })}</span>
+                    {z.current.problem ? (
+                      <p className="text-xs text-warn">
+                        ⚠{' '}
+                        {problemWords(
+                          t.has(`zones.${z.zone}`) ? t(`zones.${z.zone}` as 'zones.cn') : z.zone,
+                          z.current.problem,
+                          z.current.date,
+                        )}
+                      </p>
+                    ) : null}
+                    <TariffTable
+                      markAt={z.current.problem?.kind === 'overlap' ? z.current.problem.at : null}
+                      bands={z.current.bands}
+                      labels={{ from: t('minDensity'), to: t('maxDensity'), price: t('price') }}
+                      testid={`dict-tariff-current-${z.zone}`}
+                    />
+                  </>
+                ) : (
+                  <p className="text-xs text-ink-500">{t('tariffNone')}</p>
+                )}
+                {z.future.map((f) => (
+                  <div key={f.date} className="space-y-1 pt-1">
+                    <span className="chip chip-neutral">{t('tariffFrom', { date: listDateLabel(f.date) })}</span>
+                    {f.problem ? (
+                      <p className="text-xs text-warn">
+                        ⚠{' '}
+                        {problemWords(t.has(`zones.${z.zone}`) ? t(`zones.${z.zone}` as 'zones.cn') : z.zone, f.problem, f.date)}
+                      </p>
+                    ) : null}
+                    <TariffTable
+                      markAt={f.problem?.kind === 'overlap' ? f.problem.at : null}
+                      bands={f.bands}
+                      labels={{ from: t('minDensity'), to: t('maxDensity'), price: t('price') }}
+                      testid={`dict-tariff-future-${z.zone}`}
+                    />
+                  </div>
                 ))}
-              </tbody>
-            </table>
+              </div>
+            ))}
           </div>
         </div>
       </Section>
