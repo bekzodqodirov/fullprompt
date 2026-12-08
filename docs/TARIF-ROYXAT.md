@@ -12,10 +12,12 @@ tur buni instruktsiyasini toliq beraman hozir 2 ni qil».
   and waits with the rest of item 3.
 - Item 2: **2.5 b** answered («faqat bugundan to'g'ri narx yoziladi; o'tgan kunlar xato bilan qoladi»). 2.1 (the
   screenshot) was not sent. 2.2, 2.3, 2.4 and 2.6 were not answered — built as the ⭐ (a) of each, the house rule for an
-  unnamed answer. **One part of 2.6 a is NOT built**: «Xorgos — Qashqar narxi bilan». It touches two earlier answers that
-  pull opposite ways (his 22 of 2026-09-29, «horgosdan yolkira narxini … men ozim kirita olamanku», and his 18 of
-  2026-11-20, «Qashqar va Xorgos narxlari bir xilda» — the AI sotuvchi's stage-4 P1 «Ustun» question). Horgos stays a
-  column he fills himself; the follow is asked again.
+  unnamed answer. **One part of 2.6 a is NOT built**: «Xorgos — Qashqar narxi bilan». His 22 of 2026-09-29 («horgosdan
+  yolkira narxini … men ozim kirita olamanku») and his 18 of 2026-11-20 («Qashqar va Xorgos narxlari bir xilda») AGREE
+  on the price; what is open is the mechanism — the AI sotuvchi's stage-4 Q2, «follow» (a) against «copy once» (b) —
+  and it is still unasked there (judge OWN-5). Horgos stays a column he fills himself, with a «Qashqar narxlaridan
+  to'ldirish» press in its empty editor (a copy, never a follow); the follow is asked again — and he is told that a
+  Horgos list he saves makes a later «follow» choice need its own rule (STAGE-4-6 P1: own rows win).
 
 ## 1. What was wrong (verified on a fresh database, scout + skeptic, 2026-12-07)
 
@@ -35,60 +37,115 @@ tur buni instruktsiyasini toliq beraman hozir 2 ni qil».
 5. **The zone is free text** — a typo becomes a permanent extra zone button in the staff bot and the VED's select.
 6. An emptied date input reaches postgres as `''` → 22007 → the page breaks (#472's rule).
 
-## 2. The design
+## 2. The design (as judged and as built — binding)
 
 **D1 — a zone's column is ONE dated LIST.** On day *d* a zone's column is *every row of that zone at its newest
-`effective_date` ≤ d*. One pure function (`tariffListAsOf`, in the pure engine beside `bandFor`) is asked by
-`tariffFor`, `bandsAsOf` and `copyDraft` (and so by `columnWatch`, the freight split, re-basis, the offer versions,
-the nazorat check, the VED workspace and the AI) — the three per-floor copies are deleted (#513).
+`effective_date` ≤ d*. One pure function — `bandsAsOf` / `listDateOf` in the import-free engine `calc/pricing.ts` — is
+asked by `tariffFor`, `tariffHistory` (via the readers), `copyDraft` (and so `columnWatch`, the freight split, re-basis,
+the offer versions, the nazorat check, the VED workspace and the AI). The per-floor rule survives only inside
+`historyAsLists` (calc/tariff-rule.ts), to convert a row-by-row history. **A list never reaches past the next one**: a
+correction saved from today does not change a list dated later (judge MR-2 / MPC-1) — the editor names every later
+list, says how many of its bands still hold a value this save replaces (`laterListsHoldingReplaced`) and asks a
+blocking confirm; the cure is that list's own ✏️.
 
-**D2 — migration 0154 `tariff_lists` makes the old data a set of lists, reading exactly as before.** For every
-(zone, date) that has rows, it inserts the floors the OLD rule had in force on that date but that date does not carry,
-copying `max_density`, `price_usd`, `per_kg`, `entered_by` AND `created_at` from the row the old rule chose
-(ON CONFLICT DO NOTHING). So for every day, the new rule over the new data answers exactly what the old rule answered
-over the old data — prices, the copy digest (`tariffFrom` is the newest date either way), the offer versions (no new
-date appears), and the AI's `tariffChangedAt` (no new `created_at`, no new date, no audit row). An overlap that stood
-before still stands after — honestly — and is cured by saving a clean list. It also creates
-`calc_tariff_lists (zone, effective_date) PK, saved_by, saved_at` — one row per list, backfilled from the existing
-rows (the saver of the newest-created row, its time) — which is the record of who saved which list and the PROBE.
+**D2 — migration 0154 `tariff_lists` makes the old data a set of lists, reading exactly as before.** Three statements:
+`calc_tariff_lists (zone, effective_date) PK, saved_by, saved_at, backfilled` (PROVENANCE only — the ROWS say which lists
+exist; every reader LEFT JOINs it and prints «—» without it, judge MR-5 / T8); its backfill from the rows as they stand
+(`backfilled = true`) — BEFORE the next statement, or a copy carrying another date's saver and time would stamp it on
+every later list (judge MPC-7); then the materialisation: every (zone, date) that has rows receives the floors the OLD
+rule had in force on that date and the date does not carry, copied with `max_density`, `price_usd`, `per_kg`,
+`entered_by` AND `created_at` (ON CONFLICT DO NOTHING). For every day the list rule over the result answers exactly
+what the per-floor rule answered over the rows before it — prices, the copy digest (`tariffFrom` is the newest date
+either way), the offer versions (no new date), and the AI's `tariffChangedAt` (on no day does the newest write in force
+move; a copy carries its source's time). An overlap that stood before stands after — cured by a clean list from today
+TOGETHER WITH every list dated after it: a row typed ahead before 0154 is now a whole list on its date. The seed (run
+after `migrate`) writes its two lists' records itself (`saved_by` NULL → the page says «boshlang'ich tarif»).
 
-**D3 — one migration behind.** The app does not wait for `migrate` (compose), so new code can meet old data. Both DB
-readers (`tariffFor`, `tariffHistory`) ask `tariffListsReady()` (pooled, remembers only «yes», #472): without the
-table they hand the pure rule a history converted to lists in JS (`historyAsLists`, the migration's own rule restated
-— and the oracle its test compares the SQL against), so a half-applied deploy prices exactly as before.
+**D3 — one migration behind.** The compose `app` WAITS for `migrate`; the process that meets old data is **tg-listen**
+(started without waiting for `migrate`, and it re-prices every AI truck quote at its send step through
+`estimate-check.ts → tariffFor`) or an app over a stale `migrate` image (judge MR-1 / MPC-3). Every reader of the rows
+makes ONE choice, `asLists(history, tariffListsReady())`: lists as stored, or the history converted by
+`historyAsLists` — so such a process prices exactly as before. The probe is pooled and remembers only «yes» (#472).
+**tg-listen must be rebuilt in the same deploy** (an OLD listener runs the per-floor rule: after the first list that
+drops or moves a floor it reads an overlap and cancels approved AI quotes `estimate_moved` — fail-closed, never a wrong
+price).
 
-**D4 — the ONE writer `saveTariffList(zone, date, bands, seen)`** (`calc/tariff-list.ts`, under
-`admin.dictionaries.manage`, never `ved.docs` — #767):
-- zone ∈ `KNOWN_TARIFF_ZONES` (2.6 a); date a real calendar day, **≥ Tashkent today (2.5 b)** and ≤ today + 2 years;
-- every band finite (NaN, #777), price > 0, min ≥ 0, max ≥ min or open; at most 40 bands; the WHOLE column passes
-  `columnProblem` (no hole, no overlap, open top) BEFORE anything is written — refused in words naming the place;
-- one transaction: `pg_advisory_xact_lock('tariff-list:' || zone)`, then the compare-and-set: the editor posts the key
-  of the list it was opened from (`baseDate` + content) and of the list it will replace at the target date (none =
-  ''); either moved → `tariff_changed`; then DELETE that (zone, date)'s rows, INSERT the new list (fresh `created_at`
-  — the AI watch sees it), UPSERT the `calc_tariff_lists` row, ONE audit row (`calc_tariff_list`, before/after);
-- a list identical to the one that would be in force on that date anyway, with no list at that date, is refused
-  `tariff_same` (it would mint an empty version for the truck-bill panel and un-vouch the AI's China column).
-- Re-saving TODAY's or a FUTURE date's list replaces it (the screen says so before the press). A past date is never
-  written — 2.5 b: a mistake is corrected from today, the past days keep what they read.
+**D4 — the ONE writer `saveTariffList({zone, date, bands, seenStamp, baseDate}, ctx, now)`** (`calc/tariff-list.ts`,
+door `admin.dictionaries.manage`, never `ved.docs` — #767):
+- `listRefusal` (pure, calc/tariff-rule.ts — the editor runs the same one live, #513): zone ∈ `KNOWN_TARIFF_ZONES`
+  (2.6 a); a real calendar day **≥ Tashkent today (2.5 b)** and ≤ today + 2 years; 1-40 bands; every number finite;
+  every check on the value as STORED (density 2 places, price 4 — judge MPC-6: 100.996 and 100.999 both store as 101);
+  price < 1 000 000 and density < 100 000 000 (the columns' own ceilings — «narx dollarda yoziladi»); price > 0, max ≥
+  min; the whole column passes `columnProblem` (no hole, no overlap, open top); the unit switches m³ → kg once going up
+  and never back (`tariff_unit_order`, judge MR-4). The refusals are ONE closed list, `TARIFF_LIST_REFUSALS`, which the
+  words fence reads (judge OWN-9 / T3).
+- one transaction under `pg_advisory_xact_lock(hashtext(tariffListLockKey(zone)))`; the compare-and-set is the
+  **zone's STAMP** (a hash of every row of the zone with its `created_at`, so any save or delete in the zone since the
+  page was drawn refuses `tariff_changed` — judge MPC-5) AND the **base date**: the list the editor was built on must be
+  the list in force on the chosen date (`tariff_base`, judge MR-3 — the editor re-prefills when its date crosses a
+  list); then `tariff_same` when the list equals the one in force on (or at) that date, whether or not a list exists
+  there (judge MR-10 / MPC-8); then the record upsert and ONE audit row (`calc_tariff_list`, before/after); then the
+  old rows at that date deleted and the new ones inserted LAST with `created_at = clock_timestamp()` (judge MR-8).
+- «✅ Tarif to'g'ri» (`confirmTariff`) first waits on the China column's same lock (shared, taken and released), then
+  takes its read moment — a vouch never covers a write it could not have seen (judge MR-8).
+- a past date is never written (2.5 b).
 
-**D5 — `deleteTariffList(zone, date)`** only for a date AFTER today (nothing can have priced on it except a bill dated
-tomorrow, whose frozen copy keeps what it froze). **`deleteTariffZone(zone)`** only for a zone NOT in the known list
-(2.6 a's «noto'g'ri yozilgan yo'nalishni o'chirish»), refused while an open calc request names it.
+**D5 — deletes and the move.** `deleteTariffList(zone, date)` only for a date AFTER today. `deleteTariffZone(zone)`
+only for a zone NOT known, refused while an open calculation names it (the page lists them). `renameTariffZone(from,
+to)` moves a mistyped zone's lists under a KNOWN name that has no rows (never a merge), under both locks in name order,
+its open calculations following (judge MR-6 / OWN-6 — his Horgos prices may stand as «xorgos»).
 
-**D6 — the zone lists ask the known list.** `tariffZones(date)` returns only known zones that have a column — so a
-stray zone leaves the bot's buttons and the VED's select at once; its rows stay until deleted.
+**D6 — the zone lists ask the known names.** `tariffZones(date)` filters to `isKnownTariffZone` — a stray zone leaves
+the bot's buttons and the VED's select at once; a request already on one keeps it as an option marked «⚠ ro'yxatda
+yo'q» (never «— tanlang —» over a job still priced from it, judge MR-6).
 
-**D7 — the page** (2.3 a): per known zone a card — «Hozir amalda · dd.mm.yyyy dan» with its table (dan – gacha,
-narx / birlik) and who saved it; every future list as its own block «📅 dd.mm.yyyy dan» with ✏️ and 🗑; a closed
-«Tarix (N)» fold with the older lists newest first; ✏️ «Yangi narxlar» opens the editor prefilled from the list in
-force (2.2 a), every row's unit carried from the list (never re-defaulted), + / ✕ rows, the date (min today), a live
-check with the same `columnProblem`, the replace sentence when the chosen date already has a list, and for the China
-column before 31.12.2026 the AI sentence (the website table ends that day — `site-estimate.ts`). The orange ⚠
-(`columnWatch`) stays. Stray zones listed at the bottom with their 🗑. The VED's `/hisoblash/lugatlar` shows the same
-lists read-only. The old one-band form, `saveTariffAction` and `saveTariffBand` are DELETED.
+**D7 — the page** (2.3 a): per known zone — «Hozir amalda · dd.mm.yyyy dan» with its table and who saved it
+(«0154 dan oldin qator-qator kiritilgan» for a backfilled list, «boshlang'ich tarif» for the seed — judge OWN-8); a
+broken column said with its CURE on his page and both overlapping rows marked (`markAt`), the «rahbariyat» words kept
+for the VED's copy (judge OWN-3); every future list as «📅 dd.mm.yyyy dan» with ✏️ and 🗑 (the 🗑 names the list that
+will be in force after it); a closed «Tarix (N)» with a ⚠ when a past list was broken (those days stay so, 2.5 b —
+judge MR-9); «✏️ Yangi narxlar» — the editor: prefilled from the list in force on the chosen date, every row's unit
+carried, a NEW row's unit taken from the base list at its density (`defaultUnitAt`), a changed unit asked about before
+the save (`unitChanges`, judge OWN-2), + / ✕ rows, the date (min today, max +2 years), «Saqlash — dd.mm.yyyy dan»; on a
+phone each band takes two lines and every input is 16 px (judge OWN-1, #1306); for the China column through 31.12.2026
+each row the website prices otherwise is marked (`siteDiffersIn`, the AI's own `tariff_mismatch` rule) and from
+01.01.2027 the sentence that the AI quotes from this list and the first priced reply that day waits for his ✅ (judge
+OWN-7); «↩ Oldingi narxlarni qaytarish» on a list dated today, the replaced-today sentence naming what does not move
+(judge OWN-4); a zone with no list offers «Qashqar narxlaridan to'ldirish» (a copy, judge OWN-5). Stray zones at the
+bottom with their open calculations, «→ Ko'chirish» and 🗑. The VED's `/hisoblash/lugatlar` shows the same lists
+read-only. The old one-band form, `saveTariffAction`, `saveTariffBand` and `listTariff` are DELETED; the derived fence
+names the one writer and the three readers (judge T7).
+
+**MPC-9 (pre-existing, closed here).** A truck bill's save compares the digest the person saw with the copy it FREEZES
+(`addCostEntry(…, {freightSeen})`), not only with the action's own earlier read.
 
 ## 3. Stated, not built
 
-- Horgos following the Kashgar column (asked again — his 18 vs his 22).
-- Any edit of a past day (his 2.5 b).
+- Horgos following the Kashgar column (stage-4 Q2, asked again).
+- Any edit of a past day (his 2.5 b) — a broken past list stays broken for the days it covered; the page says so.
 - The stage-4 «Sana» package (pre-vouching 2027's China column) — this round gives it the future list it needs.
+- Server refusals carry a code, not the place: the editor's live check names the place before the press; a refusal
+  the screen could not foresee (a stale page) is said in words without it.
+- Rollback is one-way once a list is saved (judge MPC-4): old code reads the per-floor rule over lists (a dropped floor
+  comes back), and a row an old form writes becomes a one-band list after rolling forward. Never re-run 0154; if a
+  rollback is unavoidable, re-save the column through the new editor after rolling forward.
+
+## 4. Deploy
+
+- Backup first; `docker compose build migrate app`, `up -d`; the ledger must read **155**; `/api/version` today.
+- **tg-listen MUST be rebuilt**: `docker compose --profile telegram up -d --build tg-listen` (D3).
+- Then, read-only, read to him before he edits a column:
+  `docker compose run --rm migrate pnpm exec tsx scripts/tarif-royxat.ts` — every zone's lists, which are dated ahead
+  (a correction from today does not reach them), and any zone the app does not know (his Horgos under another spelling
+  → «→ Ko'chirish» on the page).
+
+## 5. Judged before code (four lenses, a refuter per finding — 2026-12-08)
+
+37 findings (money and readers MR-1…10, migration/probe/concurrency MPC-1…9, owner and screen OWN-1…10, tests T1…8);
+the refuters upheld every one against the design TEXT and found most already fixed in the code being built (three were
+«refuted» only because the working tree had fixed them). Every one is absorbed above; where a fix differs from the
+finding's own proposal: MR-2's «return the later lists from the save» is not needed — the zone stamp refuses a save
+whose page is older than any later list; OWN-6's «→ ko'chirish opens the known zone's editor» became a one-transaction
+move (the prices he typed move unchanged); T2's private-zone leaf was not needed — every test writes a known zone only
+far ahead (≥ today + 600) and takes it back, and none writes a date ≤ today except the AI watch tests, which drop their
+own list in `finally`.
