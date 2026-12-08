@@ -131,19 +131,18 @@ export function TariffEditor(props: {
     if (dateBad) return t(`errors.${dateBad}` as 'errors.not_found');
     if ('badRow' in read) return t('tariffCheckRow', { n: read.badRow });
     const refusal = listRefusal({ zone: props.zone, date, bands: read.bands }, props.today);
-    // The save's own «nothing would change» (`tariff_same`), said live (review SCREEN-8).
-    if (refusal === null && base !== null && listContentKey(read.bands) === listContentKey(base.bands)) {
-      return t('errors.tariff_same');
-    }
     if (refusal === null) return null;
     const problem = columnProblem(read.bands);
     if (problem?.kind === 'gap' && problem.to === null) return t('tariffCheckTop', { from: problem.from });
     if (problem?.kind === 'gap') return t('tariffCheckGap', { from: problem.from, to: problem.to ?? '' });
     if (problem?.kind === 'overlap') return t('tariffCheckOverlap', { at: problem.at });
     return t.has(`errors.${refusal}`) ? t(`errors.${refusal}` as 'errors.not_found') : refusal;
-  }, [read, date, dateBad, base, props.zone, props.today, t]);
+  }, [read, date, dateBad, props.zone, props.today, t]);
 
   const bands = 'badRow' in read ? [] : read.bands;
+  // The save's own «nothing would change» (`tariff_same`), known before the press (review SCREEN-8) — a quiet line,
+  // not the warning chip: the editor OPENS on the list in force, so this is its first state, not a mistake.
+  const same = check === null && base !== null && listContentKey(bands) === listContentKey(base.bands);
   // The rows a live overlap falls in are marked, the way the page's table marks a stored one (judge OWN-3).
   const live = 'badRow' in read ? null : columnProblem(read.bands);
   const overlapAt = live?.kind === 'overlap' ? live.at : null;
@@ -426,6 +425,10 @@ export function TariffEditor(props: {
         <p className="chip chip-warn whitespace-normal" data-testid="tariff-edit-check">
           {check}
         </p>
+      ) : same ? (
+        <p className="text-xs text-ink-500" data-testid="tariff-edit-same">
+          {t('tariffSameHint')}
+        </p>
       ) : null}
       {error ? (
         <p className="chip chip-warn whitespace-normal" data-testid="tariff-edit-error">
@@ -437,7 +440,7 @@ export function TariffEditor(props: {
           type="button"
           className="btn-primary btn-sm"
           data-testid="tariff-edit-save"
-          disabled={pending || check !== null || baseMoved || 'badRow' in read}
+          disabled={pending || check !== null || same || baseMoved || 'badRow' in read}
           onClick={() => {
             if ('badRow' in read) return;
             // Each question once, in words, before anything is sent: a later list this save does not reach, and a

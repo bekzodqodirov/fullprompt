@@ -4523,7 +4523,8 @@
     "tariffNoneUntil": "目前没有生效的价格——已录入自 {date} 起的价格表。",
     "tariffDeleteConfirmUntil": "删除自 {date} 起的价格表？该线路在 {next} 之前将没有价格，自 {next} 起沿用那张表。",
     "tariffStrayConfirmClosed": "删除线路「{zone}」的所有价格？该名称下 {n} 个已关闭计算的运费核对（监控）将没有价格——若价格正确，「→ 转移」会把它们一并转过去。",
-    "tariffStrayClosed": "该名称下有 {n} 个已关闭的计算——「→ 转移」会把它们也转到新名称。"
+    "tariffStrayClosed": "该名称下有 {n} 个已关闭的计算——「→ 转移」会把它们也转到新名称。",
+    "tariffSameHint": "表格仍与现行价格表相同——修改价格或边界后再保存。"
   },
   "partners": {
     "title": "合作方",

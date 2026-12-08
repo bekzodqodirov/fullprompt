@@ -4523,7 +4523,8 @@
     "tariffNoneUntil": "Hozircha amalda narx yo‘q — {date} dan ro‘yxat yozilgan.",
     "tariffDeleteConfirmUntil": "{date} dan yozilgan ro‘yxat o‘chirilsinmi? Bu yo‘nalishda {next} gacha narx bo‘lmaydi, {next} dan o‘sha ro‘yxat ishlaydi.",
     "tariffStrayConfirmClosed": "«{zone}» yo‘nalishining hamma narxlari o‘chirilsinmi? Shu nomdagi {n} ta yopilgan hisob-kitobning yo‘lkira tekshiruvi (nazorat) endi narxsiz qoladi — narxlar to‘g‘ri bo‘lsa, «→ Ko‘chirish» ularni ham olib o‘tadi.",
-    "tariffStrayClosed": "Shu nomda {n} ta yopilgan hisob-kitob bor — «→ Ko‘chirish» ularni ham yangi nomga olib o‘tadi."
+    "tariffStrayClosed": "Shu nomda {n} ta yopilgan hisob-kitob bor — «→ Ko‘chirish» ularni ham yangi nomga olib o‘tadi.",
+    "tariffSameHint": "Jadval hali amaldagi ro‘yxat bilan bir xil — narx yoki chegarani o‘zgartiring, keyin saqlang."
   },
   "partners": {
     "title": "Kontragentlar",

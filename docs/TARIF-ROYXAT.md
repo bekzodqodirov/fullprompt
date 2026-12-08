@@ -189,7 +189,8 @@ sections above where they differ:
   labelled.
 - **SCREEN-6…10** — the undo editor's line says the rows are the earlier prices and replace today's list
   (`tariffBaseUndo`), the unit question has no «siz»; the saved day is the Tashkent day; an unchanged list is said live
-  (`tariff_same`) and any edit clears the last refusal; header and rows share fixed unit/✕ widths, the move select is
+  (`tariff_same`) as a quiet line, not the warning chip — the editor OPENS on the list in force, so it is the first
+  state, not a mistake — and Save waits for a change; any edit clears the last refusal; header and rows share fixed unit/✕ widths, the move select is
   16 px on a phone; «Hozircha amalda narx yo'q — dd.mm.yyyy dan ro'yxat yozilgan» when only a later list exists, and the
   🗑 of a list with nothing before it names the next list (`tariffDeleteConfirmUntil`).
 

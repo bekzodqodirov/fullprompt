@@ -168,8 +168,10 @@ test('«✏️ O‘zgartirish» edits that list at its own date, and an unchange
   const when = editor.getByTestId('tariff-edit-date');
   await expect(when).toHaveValue(FAR);
   await expect(when).toBeDisabled();
-  // Opened on that very list: saving it unchanged would only mint an empty version — the editor says so live.
-  await expect(editor.getByTestId('tariff-edit-check')).toBeVisible();
+  // Opened on that very list: saving it unchanged would only mint an empty version — the editor says so live,
+  // quietly (it is the editor's first state, not a mistake), and Save waits for a change.
+  await expect(editor.getByTestId('tariff-edit-same')).toBeVisible();
+  await expect(editor.getByTestId('tariff-edit-check')).toHaveCount(0);
   await expect(editor.getByTestId('tariff-edit-save')).toBeDisabled();
   await fitsThePhone(page);
   await editor.getByTestId('tariff-edit-cancel').click();

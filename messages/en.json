@@ -4523,7 +4523,8 @@
     "tariffNoneUntil": "No prices in force yet — a list is written from {date}.",
     "tariffDeleteConfirmUntil": "Delete the list from {date}? This route will have no prices until {next}; from {next} that list applies.",
     "tariffStrayConfirmClosed": "Delete every price of the route «{zone}»? {n} closed calculations on this name lose the freight check (control) — if the prices are right, «→ Move» takes them along.",
-    "tariffStrayClosed": "{n} closed calculations carry this name — «→ Move» takes them to the new name too."
+    "tariffStrayClosed": "{n} closed calculations carry this name — «→ Move» takes them to the new name too.",
+    "tariffSameHint": "The table still equals the list in force — change a price or an edge, then save."
   },
   "partners": {
     "title": "Counterparties",

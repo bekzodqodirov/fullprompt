@@ -151,5 +151,8 @@ describe('the as-built review’s order and reach fixes (docs/TARIF-ROYXAT.md §
     expect(check.indexOf('if (dateBad)')).toBeLessThan(check.indexOf("'badRow' in read"));
     // The rows' base is compared by content too, not only by date (SCREEN-3).
     expect(editor).toContain('listContentKey(due.bands) !== listContentKey(base.bands)');
+    // An unchanged list (`tariff_same`) is known before the press, and Save waits for a change (SCREEN-8).
+    expect(editor).toContain('const same = check === null && base !== null && listContentKey(bands) === listContentKey(base.bands);');
+    expect(editor).toContain('disabled={pending || check !== null || same || baseMoved');
   });
 });
