@@ -11156,3 +11156,19 @@ deterministic id — assert on rows written after the test began.
 place — the editor's live check names the place first. Rollback is one-way once a list is saved (old code reads a
 dropped floor back from an older date; never re-run 0154). And the deploy's read-only `scripts/tarif-royxat.ts` is read
 to him before he edits a column: it lists the lists dated ahead and any zone the app does not know.
+
+1877. **The tariff lists reviewed AS BUILT (docs/TARIF-ROYXAT.md §6, three lenses, 19 findings, none refuted, all
+fixed).** The two that cost money: the page computed each zone's compare-and-set stamp AFTER reading the rows, so a
+colleague's save between the two reads handed the editor a fresh stamp over stale rows — the stamps are read first now,
+in one statement over the writers' own expression; and «→ Ko'chirish» moved only OPEN calculations, so every sealed
+quote on the mistyped name kept pointing at a column that was about to be gone and the nazorat's band check lost it —
+the move takes every request (the sealed price is in `calc_versions`, nothing re-prices), a 🗑 is held only by an open
+job and says how many closed ones lose their check, and a correction carries a known zone only. The nazorat reads the
+seal's Tashkent day. The screen ones were each a sentence or a control that said more than the code did: the future
+list's ✏️ could save at a new date and leave the edited list standing under «✅ Saqlandi» (the date is locked now); a
+refused date re-filled the rows from a list nobody may save on; the base was compared by date alone; the cure always
+said «bugundan saqlang», which writes today's column and leaves the broken future one to come into force. CHOSEN
+AGAINST the finding's first proposal (SCREEN-3): the editor does not capture the stamp at open — that refuses a save
+after any unrelated re-render with nothing on screen to say why; it compares the base's content and posts the render's
+stamp, which then vouches for exactly the list the rows were built on. Red proofs ×13 by string edit, all red.
+

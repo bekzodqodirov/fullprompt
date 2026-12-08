@@ -5,6 +5,7 @@ import { getActor } from '@/modules/platform/rbac/authorize';
 import { tariffHistory } from '@/modules/wms/calc/tariff-read';
 import { tariffLists, type TariffListView, type TariffZoneView } from '@/modules/wms/calc/tariff-list';
 import { listDateLabel } from '@/modules/wms/calc/tariff-rule';
+import { calcWorkspaceHref } from '@/modules/wms/calc/card-door';
 import { FREIGHT_LIGHT_BELOW, columnWatch } from '@/modules/wms/costing/freight-split';
 import { freightSplitZone } from '@/modules/wms/costing/freight-zone';
 import type { ColumnProblem } from '@/modules/wms/costing/freight-types';
@@ -63,13 +64,21 @@ export default async function TariffPage() {
             ? t('tariffCheckOverlap', { at: p.at })
             : t('errors.bad_number');
   const markAt = (p: TariffListView['problem']) => (p?.kind === 'overlap' ? p.at : null);
+  // The cure names the press that fixes THAT list (review SCREEN-5): today's column from «✏️ Yangi narxlar» saved
+  // from today; a later list from its own «✏️ O‘zgartirish», saved at its own date — never «bugundan», which would
+  // write today's column and leave the broken one to come into force.
+  const cureFor = (date: string) =>
+    date > today ? t('tariffCureFuture', { date: listDateLabel(date) }) : t('tariffCure');
   const labels = { from: t('minDensity'), to: t('maxDensity'), price: t('price') };
   const savedLine = (list: TariffListView) => (
     <span className="text-2xs text-ink-500">
       {list.backfilled
         ? t('tariffBackfilled')
         : list.savedByName
-          ? [list.savedByName, list.savedAt ? listDateLabel(list.savedAt.slice(0, 10)) : null].filter(Boolean).join(' · ')
+          ? // The Tashkent day it was saved — an evening save's UTC day is the day before (review SCREEN-7).
+            [list.savedByName, list.savedAt ? listDateLabel(tashkentDay(new Date(list.savedAt))) : null]
+              .filter(Boolean)
+              .join(' · ')
           : t('tariffSeeded')}
     </span>
   );
@@ -92,12 +101,11 @@ export default async function TariffPage() {
           <p className="font-semibold">⚠ {t('freightWatchTitle', { column: zoneLabel(zone) })}</p>
           <ul className="mt-1 space-y-0.5">
             {watch.map((w) => (
-              <li key={w.from} className="min-w-0 break-words">
-                {t('freightWatchFrom', { date: w.from })} {problemWords(w.problem)}
+              <li key={w.from} className="min-w-0 break-words" data-testid="tariff-watch-entry">
+                {t('freightWatchFrom', { date: listDateLabel(w.from) })} {problemWords(w.problem)} {cureFor(w.from)}
               </li>
             ))}
           </ul>
-          <p className="mt-1">{t('tariffCure')}</p>
         </div>
       )}
 
@@ -108,6 +116,8 @@ export default async function TariffPage() {
         const site = z.zone === TRUCK_ZONE ? { until: SITE_TARIFF.validThrough } : null;
         // The list a deleted future list leaves in force on its date (judge OWN-8).
         const before = (date: string) => lists.filter((l) => l.date < date).at(-1)?.date ?? null;
+        // …and the list after it, which a confirm with nothing before must name (review SCREEN-10).
+        const after = (date: string) => lists.find((l) => l.date > date)?.date ?? null;
         return (
           <section key={z.zone} className="card space-y-3 !p-3" data-testid={`tariff-zone-${z.zone}`}>
             <h2 className="font-semibold">{zoneLabel(z.zone)}</h2>
@@ -120,7 +130,7 @@ export default async function TariffPage() {
                 </p>
                 {z.current.problem ? (
                   <p className="text-xs text-warn" data-testid={`tariff-current-problem-${z.zone}`}>
-                    ⚠ {problemWords(z.current.problem)} {t('tariffCure')}
+                    ⚠ {problemWords(z.current.problem)} {cureFor(z.current.date)}
                   </p>
                 ) : null}
                 <TariffTable
@@ -132,7 +142,8 @@ export default async function TariffPage() {
               </div>
             ) : (
               <p className="text-sm text-ink-500" data-testid={`tariff-none-${z.zone}`}>
-                {t('tariffNone')}
+                {/* Nothing in force today — but a list written ahead is not «no price yet» (review SCREEN-10). */}
+                {z.future[0] ? t('tariffNoneUntil', { date: listDateLabel(z.future[0].date) }) : t('tariffNone')}
               </p>
             )}
 
@@ -163,7 +174,7 @@ export default async function TariffPage() {
                     lists={lists}
                     startDate={today}
                     site={site}
-                    prefill={z.undo.bands}
+                    prefill={z.undo}
                     copyFrom={null}
                     openLabel={
                       z.undo.date === today
@@ -184,7 +195,7 @@ export default async function TariffPage() {
                 </p>
                 {f.problem ? (
                   <p className="text-xs text-warn">
-                    ⚠ {problemWords(f.problem)} {t('tariffCure')}
+                    ⚠ {problemWords(f.problem)} {cureFor(f.date)}
                   </p>
                 ) : null}
                 <TariffTable
@@ -201,6 +212,7 @@ export default async function TariffPage() {
                       today={today}
                       lists={lists}
                       startDate={f.date}
+                      lockDate
                       site={site}
                       copyFrom={null}
                       openLabel={t('tariffEditList')}
@@ -212,6 +224,7 @@ export default async function TariffPage() {
                       date={f.date}
                       dateLabel={listDateLabel(f.date)}
                       thenLabel={before(f.date) ? listDateLabel(before(f.date)!) : null}
+                      nextLabel={after(f.date) ? listDateLabel(after(f.date)!) : null}
                       stamp={z.stamp}
                       testid={`tariff-delete-${z.zone}-${f.date}`}
                     />
@@ -282,11 +295,22 @@ export default async function TariffPage() {
               {z.openJobs.length > 0 ? (
                 <p className="flex flex-wrap gap-x-2 text-xs text-warn" data-testid={`tariff-stray-jobs-${z.zone}`}>
                   <span>{t('tariffStrayJobs', { n: z.openJobs.length })}</span>
-                  {z.openJobs.map((id, i) => (
-                    <Link key={id} href={`/hisoblash/${id}`} className="underline">
-                      #{i + 1}
-                    </Link>
-                  ))}
+                  {z.openJobs.map((id, i) => {
+                    // The workspace's one home (#1469): a link only for a reader the job's screen admits.
+                    const href = calcWorkspaceHref(actor, id);
+                    return href ? (
+                      <Link key={id} href={href} className="underline">
+                        #{i + 1}
+                      </Link>
+                    ) : (
+                      <span key={id}>#{i + 1}</span>
+                    );
+                  })}
+                </p>
+              ) : null}
+              {z.closedJobs > 0 ? (
+                <p className="text-xs text-ink-700" data-testid={`tariff-stray-closed-${z.zone}`}>
+                  {t('tariffStrayClosed', { n: z.closedJobs })}
                 </p>
               ) : null}
               <div className="flex flex-wrap items-center gap-2">
@@ -296,7 +320,13 @@ export default async function TariffPage() {
                   targets={free.map((k) => ({ zone: k.zone, label: zoneLabel(k.zone) }))}
                   testid={`tariff-stray-move-${z.zone}`}
                 />
-                <TariffDelete kind="zone" zone={z.zone} stamp={z.stamp} testid={`tariff-stray-delete-${z.zone}`} />
+                <TariffDelete
+                  kind="zone"
+                  zone={z.zone}
+                  stamp={z.stamp}
+                  closedJobs={z.closedJobs}
+                  testid={`tariff-stray-delete-${z.zone}`}
+                />
               </div>
             </div>
           ))}

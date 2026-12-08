@@ -18,10 +18,19 @@ export function TariffDelete(
         dateLabel: string;
         /** The list in force from that date once this one is gone — null: the zone prices nothing then. */
         thenLabel: string | null;
+        /** The next list after it — with nothing before, the zone is unpriced only UNTIL that date (SCREEN-10). */
+        nextLabel: string | null;
         stamp: string;
         testid: string;
       }
-    | { kind: 'zone'; zone: string; stamp: string; testid: string },
+    | {
+        kind: 'zone';
+        zone: string;
+        stamp: string;
+        /** Closed calculations on the zone — their nazorat band check loses its column (review MONEY-2). */
+        closedJobs: number;
+        testid: string;
+      },
 ) {
   const t = useTranslations('calc');
   const router = useRouter();
@@ -32,8 +41,12 @@ export function TariffDelete(
     props.kind === 'list'
       ? props.thenLabel
         ? t('tariffDeleteConfirm', { date: props.dateLabel, then: props.thenLabel })
-        : t('tariffDeleteConfirmNone', { date: props.dateLabel })
-      : t('tariffStrayConfirm', { zone: props.zone });
+        : props.nextLabel
+          ? t('tariffDeleteConfirmUntil', { date: props.dateLabel, next: props.nextLabel })
+          : t('tariffDeleteConfirmNone', { date: props.dateLabel })
+      : props.closedJobs > 0
+        ? t('tariffStrayConfirmClosed', { zone: props.zone, n: props.closedJobs })
+        : t('tariffStrayConfirm', { zone: props.zone });
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
       <button
@@ -87,7 +100,7 @@ export function TariffZoneMove(props: {
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
       <select
-        className="input input-sm !w-auto"
+        className="input input-sm !w-auto max-md:!text-base"
         aria-label={t('tariffMoveTo')}
         data-testid={`${props.testid}-to`}
         value={to}

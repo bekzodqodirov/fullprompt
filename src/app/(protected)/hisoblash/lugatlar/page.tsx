@@ -70,7 +70,9 @@ export default async function CalcDictionariesPage(props: {
       listRates(kod),
       // The same lists the admin page draws (D7) — the one in force with its date, the ones written ahead — so
       // an old and a new price can no longer look identical here.
-      tariffLists(tashkentDay()).then((r) => r.zones.filter((z) => z.known)),
+      // The known columns, and a mistyped one an open calculation is still priced on (review MONEY-4): the VED
+      // sees that job's freight from it, so the copy shows it too, marked.
+      tariffLists(tashkentDay()).then((r) => r.zones.filter((z) => z.known || z.openJobs.length > 0)),
       listPriceBook(),
     ]);
   } catch (err) {
@@ -274,6 +276,11 @@ export default async function CalcDictionariesPage(props: {
               <div key={z.zone} className="space-y-1" data-testid={`dict-tariff-${z.zone}`}>
                 <p className="text-sm font-semibold">
                   {t.has(`zones.${z.zone}`) ? t(`zones.${z.zone}` as 'zones.cn') : z.zone}
+                  {z.known ? null : (
+                    <span className="ml-2 text-xs font-normal text-warn" data-testid={`dict-tariff-stray-${z.zone}`}>
+                      ⚠ {t('zoneStray')}
+                    </span>
+                  )}
                 </p>
                 {z.current ? (
                   <>
@@ -296,7 +303,9 @@ export default async function CalcDictionariesPage(props: {
                     />
                   </>
                 ) : (
-                  <p className="text-xs text-ink-500">{t('tariffNone')}</p>
+                  <p className="text-xs text-ink-500">
+                    {z.future[0] ? t('tariffNoneUntil', { date: listDateLabel(z.future[0].date) }) : t('tariffNone')}
+                  </p>
                 )}
                 {z.future.map((f) => (
                   <div key={f.date} className="space-y-1 pt-1">

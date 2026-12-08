@@ -110,6 +110,15 @@ describe('the yo’lkira sentences format with exactly the names their calls pas
       'calc.tariffMoveConfirm',
       'calc.tariffBaseMoved',
       'calc.tariffSaveFrom',
+      // The as-built review's sentences (SCREEN-1/-5/-6/-10, MONEY-2).
+      'calc.tariffSavedFrom',
+      'calc.tariffBaseUndo',
+      'calc.tariffFutureNoteAfter',
+      'calc.tariffCureFuture',
+      'calc.tariffNoneUntil',
+      'calc.tariffDeleteConfirmUntil',
+      'calc.tariffStrayConfirmClosed',
+      'calc.tariffStrayClosed',
       'costing.errFreightOverlap',
     ]) {
       expect(keys, k).toContain(k);

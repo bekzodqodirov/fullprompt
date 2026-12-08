@@ -58,6 +58,11 @@ export type TariffZoneView = {
   /** A stray zone only: the open calculations still priced on it — the 🗑 is refused while there are any. */
   openJobs: string[];
   /**
+   * A stray zone only: the CLOSED calculations (sealed or answered) that name it (review MONEY-2). The move takes them
+   * along, so the nazorat's band check keeps its column; a 🗑 says in its confirm that their band check is lost.
+   */
+  closedJobs: number;
+  /**
    * The list today's last save REPLACED — what «↩ Oldingi narxlarni qaytarish» brings back (judge OWN-4: not merely
    * the newest list before today, which is wrong after two saves in one day). null: no list dated today, the save is
    * not on record (0154's backfill), or it equals today's list (the press could only end in `tariff_same`).
@@ -78,15 +83,29 @@ export function tariffListAuditId(zone: string, date: string): string {
  * list prefilled from what is no longer there. Read from the ROWS, not from `calc_tariff_lists`, so a row written
  * any other way (the seed, a test) moves it too.
  */
-async function zoneStamp(runner: typeof db | Tx, zone: string): Promise<string> {
-  const rows = (await runner.execute(sql`
-    SELECT coalesce(string_agg(
+const STAMP_SOURCE = sql`coalesce(string_agg(
              effective_date::text || ':' || min_density::text || ':' || coalesce(max_density::text, '') || ':' ||
              price_usd::text || ':' || per_kg::text || ':' ||
              (extract(epoch FROM created_at) * 1000000)::bigint::text,
-             ',' ORDER BY effective_date, min_density), '') AS s
-      FROM calc_freight_tariffs WHERE zone = ${zone}`)) as unknown as { s: string }[];
-  return createHash('sha256').update(rows[0]?.s ?? '').digest('hex').slice(0, 16);
+             ',' ORDER BY effective_date, min_density), '')`;
+const stampOf = (source: string) => createHash('sha256').update(source).digest('hex').slice(0, 16);
+
+async function zoneStamp(runner: typeof db | Tx, zone: string): Promise<string> {
+  const rows = (await runner.execute(sql`
+    SELECT ${STAMP_SOURCE} AS s FROM calc_freight_tariffs WHERE zone = ${zone}`)) as unknown as { s: string }[];
+  return stampOf(rows[0]?.s ?? '');
+}
+
+/**
+ * Every zone's stamp in ONE statement, read BEFORE the page reads the rows (review MONEY-1): a save landing between
+ * the two reads then leaves the page holding an OLD stamp beside the new rows, and the editor's save is refused
+ * (`tariff_changed`) — the safe direction. Read after the rows, a stamp could vouch for rows the page never drew and
+ * a list prefilled from the old column would overwrite the colleague's new one. A zone with no rows hashes ''.
+ */
+async function allZoneStamps(): Promise<Map<string, string>> {
+  const rows = (await db.execute(sql`
+    SELECT zone, ${STAMP_SOURCE} AS s FROM calc_freight_tariffs GROUP BY zone`)) as unknown as { zone: string; s: string }[];
+  return new Map(rows.map((r) => [r.zone, stampOf(r.s)]));
 }
 
 /** What today's newest save of a zone's list replaced, from its audit row — `before` is the list in force there. */
@@ -106,6 +125,7 @@ async function undoOf(
       ? [{ min: b.min, max: b.max as number | null, price: b.price, perKg: b.perKg }]
       : [],
   );
+  bands.sort((a, b) => a.min - b.min);
   if (bands.length === 0 || listContentKey(bands) === listContentKey(now)) return null;
   return { date: before.date, bands };
 }
@@ -118,11 +138,21 @@ async function openJobsOn(zone: string): Promise<string[]> {
   return rows.map((r) => r.id);
 }
 
+/** The closed calculations (sealed or answered) that name a zone — review MONEY-2. */
+async function closedJobsOn(zone: string): Promise<number> {
+  const rows = (await db.execute(sql`
+    SELECT count(*)::int AS n FROM calc_requests q WHERE q.freight_zone = ${zone} AND NOT ${openRequestSql('q')}`)) as unknown as {
+    n: number;
+  }[];
+  return rows[0]?.n ?? 0;
+}
+
 type RowForView = TariffHistoryRow & { savedByName: string | null; savedAt: string | null; backfilled: boolean };
 
 /** Every list of every zone, for /admin/tarif and the VED's read-only copy. Pooled; never inside a transaction. */
 export async function tariffLists(today: string = tashkentDay()): Promise<{ ready: boolean; zones: TariffZoneView[] }> {
   const ready = await tariffListsReady();
+  const stamps = await allZoneStamps();
   const raw = (await db.execute(
     ready
       ? sql`SELECT t.zone, t.min_density, t.max_density, t.price_usd, t.per_kg, t.effective_date::text AS effective_date,
@@ -201,8 +231,9 @@ export async function tariffLists(today: string = tashkentDay()): Promise<{ read
       current,
       future: views.filter((v) => v.date > today),
       past: upToToday.slice(0, -1).reverse(),
-      stamp: await zoneStamp(db, zone),
+      stamp: stamps.get(zone) ?? stampOf(''),
       openJobs: isKnownTariffZone(zone) ? [] : await openJobsOn(zone),
+      closedJobs: isKnownTariffZone(zone) ? 0 : await closedJobsOn(zone),
       undo: current && current.date === today ? await undoOf(zone, today, current.bands) : null,
     });
   }
@@ -251,7 +282,8 @@ export async function saveTariffList(
         FROM calc_freight_tariffs
        WHERE zone = ${zone} AND effective_date <= ${date}::date
          AND effective_date = (SELECT max(effective_date) FROM calc_freight_tariffs
-                                WHERE zone = ${zone} AND effective_date <= ${date}::date)`)) as unknown as {
+                                WHERE zone = ${zone} AND effective_date <= ${date}::date)
+       ORDER BY min_density`)) as unknown as {
       min_density: string;
       max_density: string | null;
       price_usd: string;
@@ -274,10 +306,13 @@ export async function saveTariffList(
       throw new CalcError('tariff_same');
     }
 
+    // A list saved over one 0154 backfilled is a person's save from now on (review WRITER-1): the page stops saying
+    // «typed row by row before the lists».
     await tx.execute(sql`
-      INSERT INTO calc_tariff_lists (zone, effective_date, saved_by, saved_at)
-      VALUES (${zone}, ${date}::date, ${ctx.actorId ?? null}::uuid, now())
-      ON CONFLICT (zone, effective_date) DO UPDATE SET saved_by = excluded.saved_by, saved_at = excluded.saved_at`);
+      INSERT INTO calc_tariff_lists (zone, effective_date, saved_by, saved_at, backfilled)
+      VALUES (${zone}, ${date}::date, ${ctx.actorId ?? null}::uuid, now(), false)
+      ON CONFLICT (zone, effective_date)
+      DO UPDATE SET saved_by = excluded.saved_by, saved_at = excluded.saved_at, backfilled = false`);
     await writeAudit(tx, ctx, {
       entityType: 'calc_tariff_list',
       entityId: tariffListAuditId(zone, date),
@@ -341,12 +376,14 @@ export async function deleteTariffList(
       before: {
         zone: input.zone,
         date,
-        bands: gone.map((r) => ({
-          min: Number(r.min_density),
-          max: r.max_density === null ? null : Number(r.max_density),
-          price: Number(r.price_usd),
-          perKg: r.per_kg,
-        })),
+        bands: gone
+          .map((r) => ({
+            min: Number(r.min_density),
+            max: r.max_density === null ? null : Number(r.max_density),
+            price: Number(r.price_usd),
+            perKg: r.per_kg,
+          }))
+          .sort((a, b) => a.min - b.min),
       },
       after: null,
     });
@@ -357,6 +394,9 @@ export async function deleteTariffList(
  * Remove a mistyped zone (2.6 a — «noto'g'ri yozilgan yo'nalishni o'chirish», D5): only a zone NOT in the known
  * list, and never while an open calculation names it (its freight would lose its column mid-work). Every date of
  * it goes; the zone already left the bot's buttons and the VED's select (`tariffZones` asks the known list).
+ * A CLOSED calculation on it does not hold the 🗑 (a move may be impossible — the known name already priced — and
+ * the stray must not be stuck for ever): the confirm names how many lose the nazorat's band check (review MONEY-2),
+ * and a correction of one starts with no zone (`recalcFromSealed` carries a known zone only).
  */
 export async function deleteTariffZone(
   input: { zone: string; seenStamp: string },
@@ -373,10 +413,30 @@ export async function deleteTariffZone(
     }[];
     if ((open[0]?.n ?? 0) > 0) throw new CalcError('tariff_zone_in_use');
     const gone = (await tx.execute(sql`
-      DELETE FROM calc_freight_tariffs WHERE zone = ${input.zone} RETURNING effective_date::text AS d`)) as unknown as {
+      DELETE FROM calc_freight_tariffs WHERE zone = ${input.zone}
+      RETURNING effective_date::text AS d, min_density, max_density, price_usd, per_kg`)) as unknown as {
       d: string;
+      min_density: string;
+      max_density: string | null;
+      price_usd: string;
+      per_kg: boolean;
     }[];
     if (gone.length === 0) throw new CalcError('tariff_changed');
+    // Every list it held, by date, with its prices (review WRITER-5): a wrong 🗑 can be typed back from History.
+    const lists = [...new Set(gone.map((r) => r.d))].sort().map((date) => ({
+      date,
+      bands: gone
+        .filter((r) => r.d === date)
+        .map((r) => ({
+          min: Number(r.min_density),
+          max: r.max_density === null ? null : Number(r.max_density),
+          price: Number(r.price_usd),
+          perKg: r.per_kg,
+        }))
+        .sort((a, b) => a.min - b.min),
+    }));
+    const closed = (await tx.execute(sql`
+      SELECT count(*)::int AS n FROM calc_requests q WHERE q.freight_zone = ${input.zone}`)) as unknown as { n: number }[];
     if (await tariffListsReadyInTx(tx)) {
       await tx.execute(sql`DELETE FROM calc_tariff_lists WHERE zone = ${input.zone}`);
     }
@@ -384,7 +444,7 @@ export async function deleteTariffZone(
       entityType: 'calc_tariff_list',
       entityId: tariffListAuditId(input.zone, '*'),
       action: 'delete',
-      before: { zone: input.zone, rows: gone.length, dates: [...new Set(gone.map((r) => r.d))].sort() },
+      before: { zone: input.zone, rows: gone.length, lists, closedJobs: closed[0]?.n ?? 0 },
       after: null,
     });
     return { rows: gone.length };
@@ -403,7 +463,7 @@ async function tariffListsReadyInTx(tx: Tx): Promise<boolean> {
  * A mistyped zone's lists moved under the right name (judge MR-6): his real Horgos column may stand on the server
  * as «xorgos» — deleting it would lose the prices he typed, and leaving it hides them from the bot and the VED.
  * Only onto a KNOWN zone that has no rows of its own (two columns are never merged), in one transaction under both
- * zones' locks (taken in name order, so two moves cannot deadlock); the open calculations on the old name follow.
+ * zones' locks (taken in name order, so two moves cannot deadlock); every calculation on the old name follows.
  */
 export async function renameTariffZone(
   input: { from: string; to: string; seenStamp: string },
@@ -427,16 +487,25 @@ export async function renameTariffZone(
     if (await tariffListsReadyInTx(tx)) {
       await tx.execute(sql`UPDATE calc_tariff_lists SET zone = ${input.to} WHERE zone = ${input.from}`);
     }
+    // EVERY request on the old name follows, closed ones too (review MONEY-2): a sealed price lives in
+    // `calc_versions` with its own snapshot, so moving the request's zone re-prices nothing — it keeps the
+    // nazorat's band check and a later correction («🔁 Qayta hisoblash» copies the zone) on the moved column.
     const jobs = (await tx.execute(sql`
       UPDATE calc_requests q SET freight_zone = ${input.to}
-       WHERE q.freight_zone = ${input.from} AND ${openRequestSql('q')}
-      RETURNING q.id`)) as unknown as { id: string }[];
+       WHERE q.freight_zone = ${input.from}
+      RETURNING ${openRequestSql('q')} AS open`)) as unknown as { open: boolean }[];
     await writeAudit(tx, ctx, {
       entityType: 'calc_tariff_list',
       entityId: tariffListAuditId(input.from, '*'),
       action: 'update',
       before: { zone: input.from },
-      after: { zone: input.to, rows: moved.length, dates: [...new Set(moved.map((r) => r.d))].sort(), openJobs: jobs.length },
+      after: {
+        zone: input.to,
+        rows: moved.length,
+        dates: [...new Set(moved.map((r) => r.d))].sort(),
+        openJobs: jobs.filter((j) => j.open).length,
+        closedJobs: jobs.filter((j) => !j.open).length,
+      },
     });
     return { rows: moved.length };
   });

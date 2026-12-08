@@ -40,8 +40,8 @@ describe('the cost form', () => {
     expect(twins).toBeGreaterThan(payer);
     expect(warn).toBeGreaterThan(twins);
     expect(write).toBeGreaterThan(warn);
-    // The acknowledged twins ride into the create audit.
-    expect(add).toContain('{ twinAck: twins?.ids.length ? twins.ids : undefined }');
+    // The acknowledged twins ride into the create audit — beside the freight copy the person saw (TARIF-ROYXAT MPC-9).
+    expect(add).toContain('{ twinAck: twins?.ids.length ? twins.ids : undefined, freightSeen: seen ?? undefined }');
   });
 });
 

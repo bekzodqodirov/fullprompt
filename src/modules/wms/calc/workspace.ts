@@ -96,6 +96,7 @@ import {
 import { childStateSql } from './chain';
 import { intakeDoorSql, parseIntakeDoor, stampIntakeDoorInTx } from './intake-door';
 import { guessedZoneFor } from './zone-guess';
+import { isKnownTariffZone } from './tariff-rule';
 import { volumeIsLinesSum } from './line-totals';
 import { advanceHandsOffInTx } from './hands-off';
 import { amendedSinceSql, refuseIfAmendedSinceInTx } from './amended-since';
@@ -2691,7 +2692,9 @@ export async function recalcFromSealed(
           volumeM3: old.volumeM3,
           source: old.source,
           noteId: old.noteId,
-          freightZone: old.freightZone,
+          // A known zone only (docs/TARIF-ROYXAT.md, review MONEY-2): a mistyped zone a 🗑 took away has no column
+          // left, and a correction priced on it would carry a refusal the VED never chose — it starts unpicked.
+          freightZone: old.freightZone && isKnownTariffZone(old.freightZone) ? old.freightZone : null,
           // VED 2.0 (J19's rule): a correction inherits the certificate answer
           // and the fee override — the sender did not change, only the numbers.
           hasCertificate: old.hasCertificate,

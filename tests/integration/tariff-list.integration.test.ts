@@ -256,6 +256,31 @@ describe('saveTariffList — the ONE writer (D4)', () => {
     }
   });
 
+  it('a list saved over one 0154 backfilled is a person’s save from then on (review WRITER-1)', async () => {
+    const view = (await zoneView('kashgar'))!;
+    const base = view.current!;
+    // The shape 0154 leaves: rows typed at a date before the lists, and the record it backfilled for them.
+    await rawRows(
+      'kashgar',
+      base.bands.map((b) => ({ min: b.min, max: b.max, price: b.price + 2, perKg: b.perKg, date: FAR })),
+    );
+    await db.insert(calcTariffLists).values({ zone: 'kashgar', effectiveDate: FAR, backfilled: true });
+    try {
+      const mid = (await zoneView('kashgar'))!;
+      expect(mid.future.find((f) => f.date === FAR)!.backfilled).toBe(true);
+      const next = mid.future.find((f) => f.date === FAR)!.bands.map((b) => (b.min === 1 ? { ...b, price: b.price + 1 } : b));
+      await saveTariffList({ zone: 'kashgar', date: FAR, bands: next, seenStamp: mid.stamp, baseDate: FAR }, ctx());
+      const [rec] = await db
+        .select()
+        .from(calcTariffLists)
+        .where(and(eq(calcTariffLists.zone, 'kashgar'), eq(calcTariffLists.effectiveDate, FAR)));
+      expect(rec).toMatchObject({ savedBy: actorId, backfilled: false });
+      expect((await zoneView('kashgar'))!.future.find((f) => f.date === FAR)!.backfilled).toBe(false);
+    } finally {
+      await dropZoneRows('kashgar', FAR);
+    }
+  });
+
   it('a list never reaches past the next one — the page names it (judge MR-2: the rule, as stored)', async () => {
     const view = (await zoneView('cn'))!;
     const base = view.current!;
@@ -347,14 +372,36 @@ describe('a mistyped zone — out of the lists at once, then deleted or moved (D
       await expect(deleteTariffZone({ zone: 'cn', seenStamp: view.stamp }, ctx())).rejects.toMatchObject({ code: 'tariff_zone_known' });
       await expect(deleteTariffZone({ zone: stray, seenStamp: view.stamp }, ctx())).rejects.toMatchObject({ code: 'tariff_zone_in_use' });
       await db.update(calcRequests).set({ completedAt: new Date() }).where(eq(calcRequests.id, job!.id));
-      expect(await deleteTariffZone({ zone: stray, seenStamp: view.stamp }, ctx())).toEqual({ rows: 1 });
+      // A CLOSED job does not hold the 🗑 — the page counts it for the confirm (review MONEY-2).
+      const closed = (await zoneView(stray))!;
+      expect(closed.openJobs).toEqual([]);
+      expect(closed.closedJobs).toBe(1);
+      const before = new Date();
+      expect(await deleteTariffZone({ zone: stray, seenStamp: closed.stamp }, ctx())).toEqual({ rows: 1 });
       expect((await tariffFor(FAR)).some((b) => b.zone === stray)).toBe(false);
+      // Every list it held is in the audit with its prices, so a wrong 🗑 can be typed back (review WRITER-5).
+      const [audit] = await db
+        .select({ before: auditLog.before })
+        .from(auditLog)
+        .where(
+          and(
+            eq(auditLog.entityType, 'calc_tariff_list'),
+            eq(auditLog.entityId, tariffListAuditId(stray, '*')),
+            gte(auditLog.createdAt, before),
+          ),
+        );
+      expect(audit!.before).toMatchObject({
+        zone: stray,
+        rows: 1,
+        closedJobs: 1,
+        lists: [{ date: FAR, bands: [{ min: 1, max: null, price: 90, perKg: false }] }],
+      });
     } finally {
       await dropZoneRows(stray);
     }
   });
 
-  it('«→ Ko‘chirish»: onto a known zone with no rows, its open jobs following — never merged into a column', async () => {
+  it('«→ Ko‘chirish»: onto a known zone with no rows, EVERY job following — never merged into a column', async () => {
     const stray = `khorgos_${SUFFIX}`;
     const horgos = await db.select({ n: sql<number>`count(*)::int` }).from(calcFreightTariffs).where(eq(calcFreightTariffs.zone, 'horgos'));
     expect(horgos[0]!.n, 'horgos already has rows — this test would merge into them').toBe(0);
@@ -365,7 +412,24 @@ describe('a mistyped zone — out of the lists at once, then deleted or moved (D
         .values({ entityType: 'deal', entityId: uuidv4(), requestedBy: actorId, itemCount: 1, section: 'yolkira', dueAt: new Date(Date.now() + 3_600_000), freightZone: stray })
         .returning({ id: calcRequests.id });
       madeRequests.push(job!.id);
+      // A CLOSED job follows too (review MONEY-2): the nazorat's band check reads the request's zone at its seal day,
+      // and left on the old name it would read a column that no longer exists.
+      const [old] = await db
+        .insert(calcRequests)
+        .values({
+          entityType: 'deal',
+          entityId: uuidv4(),
+          requestedBy: actorId,
+          itemCount: 1,
+          section: 'yolkira',
+          dueAt: new Date(Date.now() + 3_600_000),
+          freightZone: stray,
+          completedAt: new Date(),
+        })
+        .returning({ id: calcRequests.id });
+      madeRequests.push(old!.id);
       const view = (await zoneView(stray))!;
+      expect(view.closedJobs).toBe(1);
       await expect(renameTariffZone({ from: stray, to: 'kashgar', seenStamp: view.stamp }, ctx())).rejects.toMatchObject({
         code: 'tariff_zone_taken',
       });
@@ -374,8 +438,11 @@ describe('a mistyped zone — out of the lists at once, then deleted or moved (D
       });
       expect(await renameTariffZone({ from: stray, to: 'horgos', seenStamp: view.stamp }, ctx())).toEqual({ rows: 1 });
       expect((await tariffFor(FAR)).filter((b) => b.zone === 'horgos').map((b) => b.priceUsd)).toEqual([90]);
-      const [moved] = await db.select({ zone: calcRequests.freightZone }).from(calcRequests).where(eq(calcRequests.id, job!.id));
-      expect(moved!.zone).toBe('horgos');
+      const moved = await db
+        .select({ id: calcRequests.id, zone: calcRequests.freightZone })
+        .from(calcRequests)
+        .where(inArray(calcRequests.id, [job!.id, old!.id]));
+      expect(moved.map((m) => m.zone)).toEqual(['horgos', 'horgos']);
     } finally {
       await dropZoneRows(stray);
       await dropZoneRows('horgos', FAR);

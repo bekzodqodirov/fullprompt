@@ -109,3 +109,47 @@ describe('the editor asks the save’s own questions (#513)', () => {
     expect(editor).toContain('max-md:!text-base');
   });
 });
+
+describe('the as-built review’s order and reach fixes (docs/TARIF-ROYXAT.md §5)', () => {
+  it('the page reads every zone’s stamp BEFORE the rows — a save between the two reads is refused, not hidden (MONEY-1)', () => {
+    const reader = body(read('src/modules/wms/calc/tariff-list.ts'), 'export async function tariffLists(');
+    const stamps = reader.indexOf('const stamps = await allZoneStamps();');
+    const rows = reader.indexOf('const raw = (await db.execute(');
+    expect(stamps).toBeGreaterThan(-1);
+    expect(rows).toBeGreaterThan(stamps);
+    expect(reader).not.toContain('await zoneStamp(');
+    // One stamp expression for the page's one read and the writers' per-zone read.
+    const list = read('src/modules/wms/calc/tariff-list.ts');
+    expect(list.match(/string_agg\(/g)).toHaveLength(1);
+  });
+
+  it('a move takes EVERY calculation on the old name, a correction carries a known zone only (MONEY-2)', () => {
+    const rename = body(read('src/modules/wms/calc/tariff-list.ts'), 'export async function renameTariffZone(');
+    const update = rename.slice(rename.indexOf('UPDATE calc_requests'));
+    expect(update.slice(0, update.indexOf('RETURNING'))).not.toContain('openRequestSql');
+    expect(read('src/modules/wms/calc/workspace.ts')).toContain(
+      'freightZone: old.freightZone && isKnownTariffZone(old.freightZone) ? old.freightZone : null,',
+    );
+  });
+
+  it('the nazorat reads the column of the seal’s TASHKENT day (MONEY-3)', () => {
+    const actuals = read('src/modules/wms/calc/actuals.ts');
+    expect(actuals).toContain('tariff: bandsAsOf(tariff, tashkentDay(new Date(String(row.sealed_at)))),');
+    expect(actuals).not.toMatch(/sealed_at\)\.slice\(0, 10\)/);
+  });
+
+  it('«✏️ O‘zgartirish» on a later list edits it at its own date; the editor never re-fills on a refused date (SCREEN-1/-2)', () => {
+    const page = read('src/app/(protected)/admin/tarif/page.tsx');
+    const edit = page.slice(page.indexOf("openLabel={t('tariffEditList')}") - 400, page.indexOf("openLabel={t('tariffEditList')}"));
+    expect(edit).toContain('startDate={f.date}');
+    expect(edit).toContain('lockDate');
+    const editor = read('src/app/(protected)/admin/tarif/tariff-editor.tsx');
+    expect(editor).toContain('readOnly={props.lockDate}');
+    expect(editor).toContain('listDateRefusal(at, props.today) === null &&');
+    // The date's own words lead the live check.
+    const check = editor.slice(editor.indexOf('const check = useMemo('));
+    expect(check.indexOf('if (dateBad)')).toBeLessThan(check.indexOf("'badRow' in read"));
+    // The rows' base is compared by content too, not only by date (SCREEN-3).
+    expect(editor).toContain('listContentKey(due.bands) !== listContentKey(base.bands)');
+  });
+});

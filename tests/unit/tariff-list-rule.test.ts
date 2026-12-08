@@ -7,6 +7,8 @@ import {
   defaultUnitAt,
   historyAsLists,
   laterListsHoldingReplaced,
+  latestListDate,
+  listDateRefusal,
   listRefusal,
   TARIFF_LIST_REFUSALS,
   unitChanges,
@@ -188,6 +190,22 @@ describe('listRefusal — the save’s own check, which the editor runs live (D4
     for (const m of writer.matchAll(/new CalcError\('([a-z_]+)'\)/g)) {
       expect(TARIFF_LIST_REFUSALS as readonly string[], m[1]).toContain(m[1]!);
     }
+  });
+});
+
+describe('listDateRefusal — the date alone, asked first by the save AND the editor (review SCREEN-2)', () => {
+  const today = '2026-12-08';
+  it('today and up to the ceiling pass; a past day, a day past the ceiling and a non-date are refused', () => {
+    expect(listDateRefusal(today, today)).toBeNull();
+    expect(listDateRefusal(latestListDate(today), today)).toBeNull();
+    expect(listDateRefusal('2026-12-07', today)).toBe('tariff_past');
+    expect(listDateRefusal('2029-01-01', today)).toBe('tariff_far');
+    expect(listDateRefusal('2026-02-30', today)).toBe('tariff_date');
+    expect(listDateRefusal('', today)).toBe('tariff_date');
+  });
+  it('listRefusal answers the date’s refusal before anything about the bands', () => {
+    expect(listRefusal({ zone: 'cn', date: '2026-12-07', bands: [] }, today)).toBe('tariff_past');
+    expect(listRefusal({ zone: 'cn', date: today, bands: [] }, today)).toBe('tariff_empty');
   });
 });
 

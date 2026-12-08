@@ -149,3 +149,47 @@ whose page is older than any later list; OWN-6's «→ ko'chirish opens the know
 move (the prices he typed move unchanged); T2's private-zone leaf was not needed — every test writes a known zone only
 far ahead (≥ today + 600) and takes it back, and none writes a date ≤ today except the AI watch tests, which drop their
 own list in `finally`.
+
+## 6. Reviewed as built (three lenses — money, the writer, the screen — a refuter per finding, 2026-12-08)
+
+19 findings, none refuted; every one fixed, each fix red-proven by string edit (13 new red proofs). These OVERRIDE the
+sections above where they differ:
+
+- **MONEY-1 / WRITER-3 — the page's stamp is read BEFORE its rows.** The reader computed each zone's stamp after
+  reading the rows, so a save landing between the two reads gave the page a FRESH stamp beside OLD rows, and a list
+  prefilled from those rows would overwrite the colleague's. `tariffLists` now reads every zone's stamp first, in one
+  statement over the same `STAMP_SOURCE` expression the writers use (`allZoneStamps`); a stale stamp refuses — the safe
+  direction.
+- **MONEY-2 / WRITER-2 — a move takes EVERY calculation on the old name**, closed ones too. The sealed price lives in
+  `calc_versions` with its own snapshot, so moving `calc_requests.freight_zone` re-prices nothing; it keeps the
+  nazorat's band check (`freightBandCheck` reads the request's zone at the seal's day) and a correction on the moved
+  column. A 🗑 of a stray zone stays refused only while an OPEN job names it; a CLOSED one does not hold it (a move may be
+  impossible — the known name already priced — and the stray must not be stuck for ever): the card counts them
+  (`closedJobs`) and the confirm says their band check loses its column. A correction (`recalcFromSealed`) carries a
+  KNOWN zone only, else starts unpicked.
+- **MONEY-3 — the nazorat's band check reads the column of the seal's TASHKENT day** (`tashkentDay(sealed_at)`), the day
+  the seal priced on (`onDate()`); the UTC slice read the evening before for a morning seal.
+- **MONEY-4 — the VED's copy shows a stray zone an open job is still priced on**, marked «⚠ ro'yxatda yo'q».
+- **WRITER-1 — a list saved over one 0154 backfilled is a person's save**: the upsert sets `backfilled = false`.
+- **WRITER-4 / -5** — every band list the audit and the undo carry is sorted by its floor; a zone's 🗑 audits each list
+  it held, by date, with its prices and the closed-job count, so a wrong 🗑 can be typed back from History.
+- **SCREEN-1** — «✏️ O‘zgartirish» on a list dated ahead edits THAT list at its date (`lockDate`; a new date would have
+  written a second list and left the edited one standing under «✅ Saqlandi»); the note for a future date names the list
+  in force until it when that is not today's (`tariffFutureNoteAfter`); «✅ Saqlandi — dd.mm.yyyy dan» names the date.
+- **SCREEN-2** — `listDateRefusal` is the date half of `listRefusal`, asked first by the save and by the editor: a bad
+  date leads the live check, never re-fills the rows, draws no rebase panel and no copy button, and the save's label
+  never names a day it would not write.
+- **SCREEN-3** — the rows' base must still be the list in force on the date by its date AND its content
+  (`listContentKey`); while it holds, the page's current stamp vouches for exactly the list the rows were built on, so
+  that stamp is posted (capturing the stamp at open, the finding's first proposal, would refuse a save after any
+  unrelated re-render with nothing on screen to explain it).
+- **SCREEN-4** — `tariff_unit_order` says it by density in all four languages.
+- **SCREEN-5** — a broken list's cure names the press that fixes THAT list: today's from «✏️ Yangi narxlar», a later
+  one from its own «✏️ O‘zgartirish» at its date (`tariffCureFuture`); the watch box says it per entry, its date
+  labelled.
+- **SCREEN-6…10** — the undo editor's line says the rows are the earlier prices and replace today's list
+  (`tariffBaseUndo`), the unit question has no «siz»; the saved day is the Tashkent day; an unchanged list is said live
+  (`tariff_same`) and any edit clears the last refusal; header and rows share fixed unit/✕ widths, the move select is
+  16 px on a phone; «Hozircha amalda narx yo'q — dd.mm.yyyy dan ro'yxat yozilgan» when only a later list exists, and the
+  🗑 of a list with nothing before it names the next list (`tariffDeleteConfirmUntil`).
+

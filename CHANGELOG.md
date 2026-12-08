@@ -44,6 +44,26 @@ qayta qurilsin**. Qadamlar: `docs/UPDATE.md` → «Yo‘lkira tarifi — ro‘yx
 - Telefonda har qator ikki qatorga bo'linadi — raqamlar to'liq ko'rinadi.
 - VED sahifasidagi (Hisoblash → Lug'atlar) tarif ham shu ko'rinishda: sanasi bilan, faqat o'qish uchun.
 
+### Tayyor bo'lgach yana tekshirildi (3 tomondan, 19 ta topilma — hammasi tuzatildi)
+- **Ikki kishi bir vaqtda saqlasa.** Sahifa endi avval «belgini», keyin narxlarni o'qiydi. Shu orada boshqa odam
+  saqlasa, sizning saqlashingiz rad etiladi («boshqa odam o'zgartirdi») — uning narxi ustidan yozib yuborilmaydi.
+- **«→ Ko'chirish» endi shu nomdagi hamma hisob-kitoblarni olib o'tadi** — yopilganlarini ham. Shunda «Nazorat»dagi
+  yo'lkira tekshiruvi ko'chgan narxlarni o'qishda davom etadi.
+- **Xato yo'nalishni 🗑 qilganda** — shu nomda yopilgan hisob-kitoblar bo'lsa, tasdiq so'rovi buni aytadi: ularning
+  yo'lkira tekshiruvi narxsiz qoladi. O'chirilgan narxlar tarixda (History) sanasi va narxi bilan saqlanadi.
+- **Oldindan yozilgan ro'yxatning «✏️ O'zgartirish»i** — endi faqat o'sha ro'yxatni, o'sha sanada o'zgartiradi (sana
+  qulflangan). O'zgartirmasdan «Saqlash» bosilmaydi va «bu ro'yxat hozirgisi bilan bir xil» deb aytadi.
+- **Xato sana** (o'tgan kun, ikki yildan keyin) yozilsa, avval shu aytiladi; jadval boshqa ro'yxatdan qayta
+  to'ldirilmaydi.
+- Xatoli ro'yxatning «Tuzatish» yo'li endi to'g'ri tugmani aytadi: bugungisi — «✏️ Yangi narxlar», oldindan
+  yozilgani — o'zining «✏️ O'zgartirish»i, o'z sanasidan.
+- Hozir narx yo'q, lekin oldindan ro'yxat yozilgan bo'lsa: «Hozircha amalda narx yo'q — 01.02.2027 dan ro'yxat
+  yozilgan» (ilgari «hali narx kiritilmagan» deyilardi).
+- «Birlik tartibi noto'g'ri» xabari zichlik bo'yicha aniq yozildi. «Saqlandi» yonida qaysi sanadan saqlangani
+  chiqadi. Saqlangan vaqt Toshkent kuni bilan ko'rsatiladi.
+- «Nazorat» (hisob va haqiqat) muhrlangan narxni muhrlangan kunning Toshkent sanasidagi tarif bilan tekshiradi (ertalab
+  muhrlangan hisob oldingi kunning narxi bilan solishtirilardi).
+
 ### Savol
 1. **Horgos va Qashqar narxi.** 18-javobingiz: «Qashqar va Horgos narxlari bir xilda». Qaysi biri kerak?
    - a) ⭐ Horgos doim Qashqar narxida hisoblansin. Qashqar narxini o'zgartirsangiz, Horgos ham o'zi o'zgaradi.

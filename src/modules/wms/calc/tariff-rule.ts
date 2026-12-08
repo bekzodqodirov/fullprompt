@@ -167,6 +167,19 @@ export const TARIFF_LIST_REFUSALS = [
 export type TariffListRefusal = (typeof TARIFF_LIST_REFUSALS)[number];
 
 /**
+ * What a list's DATE alone is refused for (2.5 b: today or later, never past the ceiling) — the first half of
+ * `listRefusal`, asked on its own by the editor so a bad date leads its check and never re-fills the rows from a
+ * list «in force» on a day nobody may save (review SCREEN-2).
+ */
+export function listDateRefusal(raw: string, today: string): 'tariff_date' | 'tariff_past' | 'tariff_far' | null {
+  const date = calendarDay(raw);
+  if (date === null) return 'tariff_date';
+  if (date < today) return 'tariff_past';
+  if (date > latestListDate(today)) return 'tariff_far';
+  return null;
+}
+
+/**
  * What a list is refused for, decided before anything is read or written — the action, the service and the
  * editor's own live check ask the same function. null = may be saved.
  */
@@ -175,10 +188,8 @@ export function listRefusal(
   today: string,
 ): TariffListRefusal | null {
   if (!isKnownTariffZone(input.zone)) return 'tariff_zone_unknown';
-  const date = calendarDay(input.date);
-  if (date === null) return 'tariff_date';
-  if (date < today) return 'tariff_past';
-  if (date > latestListDate(today)) return 'tariff_far';
+  const dateRefusal = listDateRefusal(input.date, today);
+  if (dateRefusal) return dateRefusal;
   if (input.bands.length === 0) return 'tariff_empty';
   if (input.bands.length > MAX_TARIFF_BANDS) return 'tariff_too_many';
   for (const b of input.bands) {

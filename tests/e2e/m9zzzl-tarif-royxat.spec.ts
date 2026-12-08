@@ -10,7 +10,9 @@ import postgres from 'postgres';
  *  3. the 1000+ row removed and added again comes back «/ kg» (judge OWN-2);
  *  4. a whole list saved FAR ahead for Kashgar — never today's column, which every later spec prices from (#183,
  *     judge OWN-10) — appears as «📅 … dan» beside the column in force, unchanged;
- *  5. 🗑 takes it back, and a final TEST proves the database holds nothing of it.
+ *  5. its «✏️ O‘zgartirish» opens on that list at that date, the date not offered (review SCREEN-1), and an unchanged
+ *     list is said live, never saved (SCREEN-8);
+ *  6. 🗑 takes it back, and a final TEST proves the database holds nothing of it.
  *
  * Serial: every step reads the one before.
  */
@@ -157,6 +159,21 @@ test('a whole list saved FAR ahead stands beside the column in force, which does
   // The column in force today is untouched (2.5 b — a list never reaches back).
   await expect(page.getByTestId('tariff-current-kashgar').getByTestId('tariff-band').first()).toContainText(`$${price}`);
   await fitsThePhone(page);
+});
+
+test('«✏️ O‘zgartirish» edits that list at its own date, and an unchanged list is said, not saved (SCREEN-1/-8)', async () => {
+  const card = page.getByTestId(`tariff-edit-kashgar-${FAR}-open`);
+  await card.click();
+  const editor = page.getByTestId(`tariff-edit-kashgar-${FAR}`);
+  const when = editor.getByTestId('tariff-edit-date');
+  await expect(when).toHaveValue(FAR);
+  await expect(when).toBeDisabled();
+  // Opened on that very list: saving it unchanged would only mint an empty version — the editor says so live.
+  await expect(editor.getByTestId('tariff-edit-check')).toBeVisible();
+  await expect(editor.getByTestId('tariff-edit-save')).toBeDisabled();
+  await fitsThePhone(page);
+  await editor.getByTestId('tariff-edit-cancel').click();
+  await expect(editor).toHaveCount(0);
 });
 
 test('🗑 takes the future list back — the column from that date is the one in force again', async () => {

@@ -11,7 +11,9 @@ import {
   defaultUnitAt,
   laterListsHoldingReplaced,
   latestListDate,
+  listContentKey,
   listDateLabel,
+  listDateRefusal,
   listRefusal,
   MAX_TARIFF_BANDS,
   storedBand,
@@ -83,8 +85,17 @@ export function TariffEditor(props: {
   /** The zone's lists that can still matter — the one in force today and every later one, oldest first. */
   lists: readonly EditorList[];
   startDate: string;
-  /** Rows to open on instead of the base list's (the «↩ oldingi narxlar» door) — the base stays the list in force. */
-  prefill?: readonly TariffListBand[];
+  /**
+   * «✏️ O‘zgartirish» on a list dated after today edits THAT list at its own date (review SCREEN-1): the date box is
+   * shown, not offered — a new date would write a second list and leave the edited one standing, under a
+   * «✅ Saqlandi» drawn beside it.
+   */
+  lockDate?: boolean;
+  /**
+   * Rows to open on instead of the base list's (the «↩ oldingi narxlar» door) — the base stays the list in force,
+   * and the line above the rows names where they came from (review SCREEN-6).
+   */
+  prefill?: { date: string; bands: readonly TariffListBand[] };
   /** A zone with no list yet may be filled from another column in one press — never written without his Save. */
   copyFrom: { label: string; bands: readonly TariffListBand[] } | null;
   /** The China column: the website table's last day, for the AI sentences (judge OWN-7). null = another zone. */
@@ -98,7 +109,8 @@ export function TariffEditor(props: {
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  /** The date the last save here wrote — «✅ Saqlandi» names it (review SCREEN-1). */
+  const [saved, setSaved] = useState<string | null>(null);
   const [date, setDate] = useState(props.startDate);
   const [base, setBase] = useState<EditorList | null>(() => baseFor(props.lists, props.startDate));
   const [rows, setRows] = useState<Row[]>(() => toRows(baseFor(props.lists, props.startDate)?.bands ?? [], 0));
@@ -106,18 +118,30 @@ export function TariffEditor(props: {
   const [touched, setTouched] = useState(false);
 
   const read = useMemo(() => readRows(rows), [rows]);
-  const due = baseFor(props.lists, date);
-  const baseMoved = (due?.date ?? '') !== (base?.date ?? '');
+  // A date nobody may save leads the check, and nothing is re-filled from a list «in force» on it (review SCREEN-2).
+  const dateBad = listDateRefusal(date, props.today);
+  const due = dateBad ? base : baseFor(props.lists, date);
+  // The rows' base must still be the list in force on the date — by its date AND its content (review SCREEN-3):
+  // a colleague's save at the same date leaves the date equal and the rows built on a list that is gone. While it
+  // holds, the page's current stamp vouches for exactly the list the rows were built on, so that stamp is posted.
+  const baseMoved =
+    (due?.date ?? '') !== (base?.date ?? '') ||
+    (due !== null && base !== null && listContentKey(due.bands) !== listContentKey(base.bands));
   const check = useMemo(() => {
+    if (dateBad) return t(`errors.${dateBad}` as 'errors.not_found');
     if ('badRow' in read) return t('tariffCheckRow', { n: read.badRow });
     const refusal = listRefusal({ zone: props.zone, date, bands: read.bands }, props.today);
+    // The save's own «nothing would change» (`tariff_same`), said live (review SCREEN-8).
+    if (refusal === null && base !== null && listContentKey(read.bands) === listContentKey(base.bands)) {
+      return t('errors.tariff_same');
+    }
     if (refusal === null) return null;
     const problem = columnProblem(read.bands);
     if (problem?.kind === 'gap' && problem.to === null) return t('tariffCheckTop', { from: problem.from });
     if (problem?.kind === 'gap') return t('tariffCheckGap', { from: problem.from, to: problem.to ?? '' });
     if (problem?.kind === 'overlap') return t('tariffCheckOverlap', { at: problem.at });
     return t.has(`errors.${refusal}`) ? t(`errors.${refusal}` as 'errors.not_found') : refusal;
-  }, [read, date, props.zone, props.today, t]);
+  }, [read, date, dateBad, base, props.zone, props.today, t]);
 
   const bands = 'badRow' in read ? [] : read.bands;
   // The rows a live overlap falls in are marked, the way the page's table marks a stored one (judge OWN-3).
@@ -147,9 +171,9 @@ export function TariffEditor(props: {
           data-testid={`${props.testid}-open`}
           onClick={() => {
             setDate(props.startDate);
-            restart(props.startDate, props.prefill);
+            restart(props.startDate, props.prefill?.bands);
             setError(null);
-            setSaved(false);
+            setSaved(null);
             setOpen(true);
           }}
         >
@@ -157,15 +181,17 @@ export function TariffEditor(props: {
         </button>
         {saved ? (
           <span className="text-xs text-good" data-testid={`${props.testid}-saved`}>
-            {t('tariffSaved')}
+            {t('tariffSavedFrom', { date: listDateLabel(saved) })}
           </span>
         ) : null}
       </div>
     );
   }
 
+  // Any edit takes the last refusal away — it was about rows that are no longer there (review SCREEN-8).
   const set = (key: number, patch: Partial<Row>) => {
     setTouched(true);
+    setError(null);
     setRows((all) => all.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   };
   const replaces = props.lists.some((l) => l.date === date);
@@ -183,20 +209,30 @@ export function TariffEditor(props: {
           min={props.today}
           max={latestListDate(props.today)}
           value={date}
+          readOnly={props.lockDate}
+          disabled={props.lockDate}
           onChange={(e) => {
             const at = e.target.value;
             setDate(at);
+            setError(null);
             // Untouched rows follow the list in force on the new date; typed rows are kept and the screen asks.
-            if (!touched && (baseFor(props.lists, at)?.date ?? '') !== (base?.date ?? '')) restart(at);
+            // Never on a date nobody may save (review SCREEN-2): the rows stay what they were.
+            if (!touched && listDateRefusal(at, props.today) === null && (baseFor(props.lists, at)?.date ?? '') !== (base?.date ?? '')) {
+              restart(at);
+            }
           }}
         />
       </label>
-      {base ? (
+      {props.prefill && !dateBad ? (
+        <p className="text-2xs text-ink-500" data-testid="tariff-edit-base">
+          {t('tariffBaseUndo', { date: listDateLabel(props.prefill.date) })}
+        </p>
+      ) : base && !dateBad ? (
         <p className="text-2xs text-ink-500" data-testid="tariff-edit-base">
           {t('tariffBase', { date: listDateLabel(base.date) })}
         </p>
       ) : null}
-      {baseMoved ? (
+      {baseMoved && !dateBad ? (
         <div className="space-y-1 rounded bg-warn/10 p-2 text-xs text-warn" data-testid="tariff-edit-rebase">
           <p>{due ? t('tariffBaseMoved', { date: listDateLabel(due.date) }) : t('tariffBaseMovedNone')}</p>
           <button type="button" className="btn-secondary btn-sm" onClick={() => restart(date)}>
@@ -204,7 +240,7 @@ export function TariffEditor(props: {
           </button>
         </div>
       ) : null}
-      {props.copyFrom && !base ? (
+      {props.copyFrom && !base && !dateBad ? (
         <div className="space-y-1">
           <button
             type="button"
@@ -225,7 +261,8 @@ export function TariffEditor(props: {
       <p className="text-2xs text-ink-500 sm:hidden" data-testid="tariff-edit-phone-labels">
         {t('tariffPhoneLabels')}
       </p>
-      <div className="hidden grid-cols-[1fr_1fr_1.3fr_auto_auto] items-end gap-1 text-2xs text-ink-500 sm:grid">
+      {/* Fixed widths for the unit and ✕ columns, in the header AND every row, so the two grids line up (SCREEN-9). */}
+      <div className="hidden grid-cols-[1fr_1fr_1.3fr_5.5rem_2.75rem] items-end gap-1 text-2xs text-ink-500 sm:grid">
         <span>{t('minDensity')} kg/m³</span>
         <span>{t('maxDensity')} kg/m³</span>
         <span>{t('price')} $</span>
@@ -241,7 +278,7 @@ export function TariffEditor(props: {
             data-testid="tariff-edit-row"
             data-overlap={overlapAt !== null && bands[i] && bandCovers(bands[i]!, overlapAt) ? 'true' : undefined}
           >
-            <div className="grid grid-cols-2 items-center gap-1 sm:grid-cols-[1fr_1fr_1.3fr_auto_auto]">
+            <div className="grid grid-cols-2 items-center gap-1 sm:grid-cols-[1fr_1fr_1.3fr_5.5rem_2.75rem]">
               <input
                 className={INPUT}
                 inputMode="decimal"
@@ -288,6 +325,7 @@ export function TariffEditor(props: {
                   disabled={rows.length <= 1}
                   onClick={() => {
                     setTouched(true);
+                    setError(null);
                     setRows((all) => all.filter((x) => x.key !== r.key));
                   }}
                 >
@@ -319,6 +357,7 @@ export function TariffEditor(props: {
           const lastMax = last ? parseTypedMoney(last.max) : null;
           const from = lastMax === null ? null : Math.floor(lastMax) + 1;
           setTouched(true);
+          setError(null);
           setRows((all) => [
             ...all,
             {
@@ -342,9 +381,14 @@ export function TariffEditor(props: {
             ? t('tariffReplaces', { date: listDateLabel(date) })
             : date === props.today
               ? t('tariffFromToday', { date: listDateLabel(date) })
-              : date > props.today
-                ? t('tariffFutureNote', { date: listDateLabel(date) })
-                : null}
+              : dateBad
+                ? null
+                : date > props.today
+                  ? base && base.date > props.today
+                    ? // Up to the chosen date it is not «today's prices» but the later list in force there (SCREEN-1).
+                      t('tariffFutureNoteAfter', { date: listDateLabel(date), base: listDateLabel(base.date) })
+                    : t('tariffFutureNote', { date: listDateLabel(date) })
+                  : null}
       </p>
       {later.length > 0 ? (
         <div className="space-y-0.5 rounded bg-warn/10 p-2 text-xs text-warn" data-testid="tariff-edit-later">
@@ -367,11 +411,11 @@ export function TariffEditor(props: {
           ))}
         </div>
       ) : null}
-      {props.site && date <= props.site.until ? (
+      {dateBad ? null : props.site && date <= props.site.until ? (
         <div className="space-y-0.5 rounded bg-warn/10 p-2 text-xs text-warn" data-testid="tariff-edit-ai">
           <p>{t('tariffAiNote', { date: listDateLabel(props.site.until) })}</p>
           {/* Every China list costs one ✅ on the day it comes into force (tariff-watch), whatever its date (OWN-7). */}
-          <p>{t('tariffAiVouch', { date: listDateLabel(date || props.today) })}</p>
+          <p>{t('tariffAiVouch', { date: listDateLabel(date) })}</p>
         </div>
       ) : props.site ? (
         <p className="rounded bg-warn/10 p-2 text-xs text-warn" data-testid="tariff-edit-ai-after">
@@ -413,15 +457,22 @@ export function TariffEditor(props: {
                 return;
               }
               setError(null);
-              setSaved(true);
+              setSaved(date);
               setOpen(false);
               router.refresh();
             });
           }}
         >
-          {t('tariffSaveFrom', { date: listDateLabel(date || props.today) })}
+          {/* The label never names a day the save would not write (review SCREEN-2). */}
+          {dateBad ? tc('save') : t('tariffSaveFrom', { date: listDateLabel(date) })}
         </button>
-        <button type="button" className="btn-ghost btn-sm" onClick={() => setOpen(false)} disabled={pending}>
+        <button
+          type="button"
+          className="btn-ghost btn-sm"
+          data-testid="tariff-edit-cancel"
+          onClick={() => setOpen(false)}
+          disabled={pending}
+        >
           {tc('cancel')}
         </button>
       </div>
