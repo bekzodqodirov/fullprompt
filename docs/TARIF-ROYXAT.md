@@ -242,4 +242,7 @@ Ten findings over 0cef0f5..57d5ad1, all reproduced, all fixed, 9 more red proofs
 - **SAVED-1 (nit)** — «✅ Saqlandi» is drawn only while the very list it saved (date AND content) stands.
 - **MOVE-1 (nit)** — the stray section's hint names «→ Ko'chirish» only where a move is drawn.
 - **WRAP-1 (nit)** — on the VED's copy only the stray NAME breaks anywhere; the warning words break at spaces.
+- **Found by CI after the check** — a saved list's rows each took their own `clock_timestamp()`, so the column's
+  «changed at» (its newest row) and one band's time could differ by a millisecond. One moment per list now
+  (`WITH stamp AS MATERIALIZED (SELECT clock_timestamp())`), still read at the insert, after the lock and the audit.
 

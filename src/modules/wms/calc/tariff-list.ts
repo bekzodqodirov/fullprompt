@@ -349,11 +349,14 @@ export async function saveTariffList(
     }
     // The rows LAST, stamped with the clock at this statement (never the transaction's start): «✅ Tarif to'g'ri»
     // waits for this lock and then marks its own read moment, so a write's `created_at` must not lie before a
-    // vouch that could not have seen it (judge MR-8).
+    // vouch that could not have seen it (judge MR-8). ONE moment for the whole list, read once in a materialised CTE:
+    // `clock_timestamp()` per row gave each band its own microsecond, so «when did the column change» (the newest
+    // row) and any one band's time could straddle a millisecond — found by CI as a 1 ms mismatch.
     await tx.execute(sql`
       INSERT INTO calc_freight_tariffs (zone, min_density, max_density, price_usd, per_kg, effective_date, entered_by, created_at)
-      SELECT ${zone}, b.min_density, b.max_density, b.price_usd, b.per_kg, ${date}::date, ${ctx.actorId ?? null}::uuid, clock_timestamp()
-        FROM jsonb_to_recordset(${JSON.stringify(
+      WITH stamp AS MATERIALIZED (SELECT clock_timestamp() AS at)
+      SELECT ${zone}, b.min_density, b.max_density, b.price_usd, b.per_kg, ${date}::date, ${ctx.actorId ?? null}::uuid, stamp.at
+        FROM stamp, jsonb_to_recordset(${JSON.stringify(
           bands.map((b) => ({
             min_density: b.min.toFixed(2),
             max_density: b.max === null ? null : b.max.toFixed(2),

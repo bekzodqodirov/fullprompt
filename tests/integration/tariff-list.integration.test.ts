@@ -225,8 +225,13 @@ describe('saveTariffList — the ONE writer (D4)', () => {
         .from(calcFreightTariffs)
         .where(and(eq(calcFreightTariffs.zone, 'kashgar'), eq(calcFreightTariffs.effectiveDate, FAR)));
       expect(rows).toHaveLength(next.length);
-      // Stamped when written, never at the transaction's start (judge MR-8).
+      // Stamped when written, never at the transaction's start (judge MR-8) — and ONE moment for the whole list, so
+      // «when did the column change» (its newest row) is every band's own time (CI's 1 ms mismatch, #1879).
       for (const r of rows) expect(r.at.getTime()).toBeGreaterThanOrEqual(before - 1_000);
+      const moments = (await db.execute(sql`
+        SELECT count(DISTINCT created_at)::int AS n FROM calc_freight_tariffs
+         WHERE zone = 'kashgar' AND effective_date = ${FAR}::date`)) as unknown as { n: number }[];
+      expect(moments[0]!.n).toBe(1);
       const [rec] = await db
         .select()
         .from(calcTariffLists)

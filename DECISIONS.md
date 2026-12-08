@@ -11196,7 +11196,11 @@ COMMITTED the next statement sees what the correction committed. A row lock and 
 correction: the move takes advisory-then-row, so a correction taking row-then-advisory would deadlock it. The rest
 made sentences exact: the sealed count dedupes a corrected chain through the nazorat's own `measurableRequestSql`, the
 future-date line names every list on the way, «from today» on a priceless zone, «✅ Saqlandi» by content, the stray
-hint without a move that is not drawn, and `zoneHasRows(runner: Tx)` so a pooled call cannot compile. STOPPING RULE
+hint without a move that is not drawn, and `zoneHasRows(runner: Tx)` so a pooled call cannot compile. CI then found
+one more in the save itself: `clock_timestamp()` per ROW gave each band of one list its own microsecond, so «when did
+the China column change» (the newest row) and a band's own time straddled a millisecond (a 1 ms mismatch in the AI
+file); one moment per list now, from a materialised CTE, pinned by `count(DISTINCT created_at) = 1` and red-proven.
+STOPPING RULE
 (#1619's): the layer's findings were one defect and nine nits, and the defect sat in the previous fix's new reach —
 the next layer is the CI-order run and his first use, not another review.
 
