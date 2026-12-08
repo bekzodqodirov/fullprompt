@@ -4512,7 +4512,11 @@
     "tariffSaveFrom": "Saqlash — {date} dan",
     "tariffDeleteConfirmNone": "{date} dan yozilgan ro‘yxat o‘chirilsinmi? Bu yo‘nalishda o‘sha kundan keyin ham narx bo‘lmaydi.",
     "tariffStrayJobs": "Bu yo‘nalishda {n} ta ochiq hisob-kitob bor:",
-    "zoneStray": "ro‘yxatda yo‘q"
+    "zoneStray": "ro‘yxatda yo‘q",
+    "tariffPhoneLabels": "Har qator: dan – gacha (kg/m³), keyin narx $ · birlik",
+    "tariffCopyNote": "Bu nusxa: saqlasangiz, bu yo‘nalish o‘z narxlari bilan yuradi — keyin {zone} narxi o‘zgarsa, bu o‘zgarmaydi.",
+    "tariffAiVouch": "Bu ro‘yxat {date} dan amalga kirganda AI ning birinchi narxli javobi sizning ✅ ingizni kutadi.",
+    "tariffUndoToday": "↩ Bugungi oldingi narxlarni qaytarish"
   },
   "partners": {
     "title": "Kontragentlar",

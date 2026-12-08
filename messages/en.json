@@ -4512,7 +4512,11 @@
     "tariffSaveFrom": "Save — from {date}",
     "tariffDeleteConfirmNone": "Delete the list from {date}? This route will have no prices after that date either.",
     "tariffStrayJobs": "Open calculations on this route: {n}:",
-    "zoneStray": "not on the list"
+    "zoneStray": "not on the list",
+    "tariffPhoneLabels": "Each row: from – to (kg/m³), then price $ · unit",
+    "tariffCopyNote": "This is a copy: once saved, this route keeps its own prices — a later change to «{zone}» does not change it.",
+    "tariffAiVouch": "When this list comes into force ({date}), the AI's first priced reply waits for your ✅.",
+    "tariffUndoToday": "↩ Bring back today's earlier prices"
   },
   "partners": {
     "title": "Counterparties",

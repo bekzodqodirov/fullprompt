@@ -215,6 +215,9 @@ describe('the editor’s questions — pure, so the screen and this file agree',
     expect(unitChanges(base, retyped)).toEqual([{ min: 1000, max: null, wasPerKg: true }]);
     expect(unitChanges(base, base)).toEqual([]);
     expect(unitChanges(null, retyped)).toEqual([]);
+    // The floor alone missed it: «701-999 / m³» stretched open swallows the per-kg 1000+ band (refuter of OWN-2).
+    const stretched = [...base.slice(0, -2), { min: 701, max: null, price: 320, perKg: false }];
+    expect(unitChanges(base, stretched)).toEqual([{ min: 1000, max: null, wasPerKg: true }]);
   });
 
   it('a NEW row takes the base list’s unit at its density — the 1000+ row re-added comes back «/ kg»', () => {

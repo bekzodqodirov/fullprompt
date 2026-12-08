@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import { parseTypedMoney } from '@/modules/wms/calc/money-input';
 import { siteDiffersIn } from '@/modules/wms/agent/site-estimate';
 import {
+  bandCovers,
   columnProblem,
   defaultUnitAt,
   laterListsHoldingReplaced,
@@ -119,6 +120,9 @@ export function TariffEditor(props: {
   }, [read, date, props.zone, props.today, t]);
 
   const bands = 'badRow' in read ? [] : read.bands;
+  // The rows a live overlap falls in are marked, the way the page's table marks a stored one (judge OWN-3).
+  const live = 'badRow' in read ? null : columnProblem(read.bands);
+  const overlapAt = live?.kind === 'overlap' ? live.at : null;
   const later = props.lists.filter((l) => l.date > date);
   const laterOld = laterListsHoldingReplaced(base?.bands ?? null, bands, props.lists, date);
   const units = unitChanges(base?.bands ?? null, bands);
@@ -201,16 +205,26 @@ export function TariffEditor(props: {
         </div>
       ) : null}
       {props.copyFrom && !base ? (
-        <button
-          type="button"
-          className="btn-secondary btn-sm"
-          data-testid="tariff-edit-copy"
-          onClick={() => restart(date, props.copyFrom!.bands)}
-        >
-          {t('tariffCopyFrom', { zone: props.copyFrom.label })}
-        </button>
+        <div className="space-y-1">
+          <button
+            type="button"
+            className="btn-secondary btn-sm"
+            data-testid="tariff-edit-copy"
+            onClick={() => restart(date, props.copyFrom!.bands)}
+          >
+            {t('tariffCopyFrom', { zone: props.copyFrom.label })}
+          </button>
+          {/* A copy, never a follow — said where it is pressed, not only in the docs (judge OWN-5). */}
+          <p className="text-2xs text-ink-500" data-testid="tariff-edit-copy-note">
+            {t('tariffCopyNote', { zone: props.copyFrom.label })}
+          </p>
+        </div>
       ) : null}
 
+      {/* The header row is a desktop row; a phone's rows open filled, so no placeholder says which box is which. */}
+      <p className="text-2xs text-ink-500 sm:hidden" data-testid="tariff-edit-phone-labels">
+        {t('tariffPhoneLabels')}
+      </p>
       <div className="hidden grid-cols-[1fr_1fr_1.3fr_auto_auto] items-end gap-1 text-2xs text-ink-500 sm:grid">
         <span>{t('minDensity')} kg/m³</span>
         <span>{t('maxDensity')} kg/m³</span>
@@ -221,7 +235,12 @@ export function TariffEditor(props: {
       {rows.map((r, i) => {
         const differs = siteRows?.[i] ?? null;
         return (
-          <div key={r.key} className="space-y-0.5" data-testid="tariff-edit-row">
+          <div
+            key={r.key}
+            className={`space-y-0.5 ${overlapAt !== null && bands[i] && bandCovers(bands[i]!, overlapAt) ? 'rounded bg-warn/10' : ''}`}
+            data-testid="tariff-edit-row"
+            data-overlap={overlapAt !== null && bands[i] && bandCovers(bands[i]!, overlapAt) ? 'true' : undefined}
+          >
             <div className="grid grid-cols-2 items-center gap-1 sm:grid-cols-[1fr_1fr_1.3fr_auto_auto]">
               <input
                 className={INPUT}
@@ -349,9 +368,11 @@ export function TariffEditor(props: {
         </div>
       ) : null}
       {props.site && date <= props.site.until ? (
-        <p className="rounded bg-warn/10 p-2 text-xs text-warn" data-testid="tariff-edit-ai">
-          {t('tariffAiNote', { date: listDateLabel(props.site.until) })}
-        </p>
+        <div className="space-y-0.5 rounded bg-warn/10 p-2 text-xs text-warn" data-testid="tariff-edit-ai">
+          <p>{t('tariffAiNote', { date: listDateLabel(props.site.until) })}</p>
+          {/* Every China list costs one ✅ on the day it comes into force (tariff-watch), whatever its date (OWN-7). */}
+          <p>{t('tariffAiVouch', { date: listDateLabel(date || props.today) })}</p>
+        </div>
       ) : props.site ? (
         <p className="rounded bg-warn/10 p-2 text-xs text-warn" data-testid="tariff-edit-ai-after">
           {t('tariffAiAfter', { date: listDateLabel(date) })}

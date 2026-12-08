@@ -153,8 +153,9 @@ export default async function TariffPage() {
                   openLabel={t('tariffNewList')}
                   testid={`tariff-new-${z.zone}`}
                 />
-                {/* Today's list has no 🗑 (2.5 b) — its undo is the list before it, saved again from today. */}
-                {z.current && z.current.date === today && z.past[0] ? (
+                {/* Today's list has no 🗑 (2.5 b) — its undo is the list today's last save replaced, saved again
+                    from today through the same writer (judge OWN-4). */}
+                {z.undo ? (
                   <TariffEditor
                     zone={z.zone}
                     stamp={z.stamp}
@@ -162,9 +163,13 @@ export default async function TariffPage() {
                     lists={lists}
                     startDate={today}
                     site={site}
-                    prefill={z.past[0].bands}
+                    prefill={z.undo.bands}
                     copyFrom={null}
-                    openLabel={t('tariffUndo', { date: listDateLabel(z.past[0].date) })}
+                    openLabel={
+                      z.undo.date === today
+                        ? t('tariffUndoToday')
+                        : t('tariffUndo', { date: listDateLabel(z.undo.date) })
+                    }
                     testid={`tariff-undo-${z.zone}`}
                   />
                 ) : null}

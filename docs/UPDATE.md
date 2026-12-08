@@ -369,6 +369,66 @@ Bu raundda migratsiya bor: **0136** — deploydan keyin son **137** bo‘ladi
 5. Sinov: CRM’da bitta lidni mavjud mijoz kodiga «Yutildi» qiling — «bu kodda lid
    bor» demasligi va yangi bitim ochishi kerak.
 
+## Yo‘lkira tarifi — ro‘yxat bilan (2026-12-08, 0154) — tekshiruv tartibi
+
+Bitta migratsiya bor: **0154** — deploydan keyin son **155** bo‘ladi (serveringizda hozir 154). Yangi jadval
+`calc_tariff_lists` qo‘shiladi va eski tarif qatorlari **ro‘yxatlarga** aylantiriladi: har bir sanada o‘sha kuni amalda
+bo‘lgan butun ustun yoziladi. Narxlar bir tiyin ham o‘zgarmaydi — o‘tgan har bir kun oldingidek hisoblanadi.
+**tg-listen ham qayta qurilsin**: AI sotuvchining narxni yuborishdan oldingi tekshiruvi tarifni o‘zi o‘qiydi; eski
+tg-listen yangi ro‘yxatni eski qoida bilan o‘qib, AI javoblarini to‘xtatib qo‘yishi mumkin.
+
+1. **Zaxira (§1)**, hajmi 0 bo‘lmasin:
+
+   ```bash
+   cd ~/gsr && docker compose exec -T backup /backup.sh
+   cd ~/gsr && docker compose run --rm -T backup sh -c 'ls -lh /backups | tail -3'
+   ```
+
+2. **PR merge qilinganidan KEYIN**:
+
+   ```bash
+   cd ~/gsr && git pull
+   cd ~/gsr && ls src/modules/platform/db/migrations/*.sql | wc -l     # ==> 155
+   ```
+
+3. **Yangilash**:
+
+   ```bash
+   cd ~/gsr && docker compose build migrate
+   cd ~/gsr && docker compose --profile https up -d --build
+   cd ~/gsr && docker compose --profile telegram up -d --build tg-listen
+   ```
+
+   Deploy ketayotganda tarif sahifasidan narx **saqlamang**: eski kod bilan saqlangan bitta qator yangi kodda butun
+   ro‘yxat bo‘lib qoladi.
+
+4. **Tekshirish**:
+
+   ```bash
+   cd ~/gsr && docker compose exec -T postgres psql -U gsr -d gsr -tAc "select count(*) from drizzle.__drizzle_migrations"   # ==> 155
+   cd ~/gsr && docker compose ps -a                 # migrate = Exited (0)
+   curl -s https://gsrwms.uz/api/version; echo      # BUGUNGI vaqt
+   ```
+
+5. **Tarif qanday turibdi — faqat o‘qish** (narxlarni o‘zgartirishdan OLDIN; chiqishini menga yuboring):
+
+   ```bash
+   cd ~/gsr && docker compose run --rm migrate pnpm exec tsx scripts/tarif-royxat.ts
+   ```
+
+   Har bir yo‘nalish uchun ro‘yxatlar chiqadi: qaysi biri hozir amalda, qaysilari kelajak sanaga yozilgan (bugundan
+   kiritilgan tuzatish o‘sha sanadan ishlamaydi — o‘sha ro‘yxatni ham tuzatish kerak), qaysi ustunda xato bor, va
+   «⚠ RO‘YXATDA YO‘Q» — xato yozilgan yo‘nalishlar (masalan Horgos boshqacha yozilgan bo‘lsa; sahifada «→ Ko‘chirish»
+   bor).
+
+6. **Sinov:** Boshqaruv → Yo‘lkira tarifi. Har yo‘nalishda bitta «Hozir amalda» jadvali chiqishi kerak. «✏️ Yangi
+   narxlar» ni bosing — jadval to‘lib ochiladi; hech narsa saqlamasdan «Bekor qilish».
+
+**Orqaga qaytarish kerak bo‘lsa:** birorta yangi ro‘yxat saqlangandan keyin bu bir tomonlama. Eski kod tarifni eski
+qoida bilan o‘qiydi: yangi ro‘yxatda olib tashlangan qator eski sanadan qaytib keladi. **`drizzle.__drizzle_migrations`
+dagi 0154 qatorini O‘CHIRMANG** va 0154 ni qayta yurgizmang. Eski kodda tarif sahifasidan narx kiritmang. Yangi kodga
+qaytgandan keyin ustunni «✏️ Yangi narxlar» orqali bugundan qayta saqlang.
+
 ## Tax refund belgisi va bitimsiz yuk (2026-12-04, 0153) — tekshiruv tartibi
 
 Bitta migratsiya bor: **0153** — deploydan keyin son **154** bo‘ladi (serveringizda hozir 153). To‘rtta yangi jadval

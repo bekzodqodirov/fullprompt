@@ -1,4 +1,4 @@
-import { bandPriceLabel, type TariffListBand } from '@/modules/wms/calc/tariff-rule';
+import { bandCovers, bandPriceLabel, type TariffListBand } from '@/modules/wms/calc/tariff-rule';
 
 /**
  * One tariff list as a table — the admin page and the VED's read-only copy draw the same one (D7), so «dan – gacha ·
@@ -16,8 +16,7 @@ export function TariffTable({
   /** A density two bands both cover: both rows are marked, so the leftover is found without counting (judge OWN-3). */
   markAt?: number | null;
 }) {
-  const covers = (b: TariffListBand) =>
-    markAt !== null && Math.ceil(b.min) <= markAt && (b.max === null || markAt <= Math.floor(b.max));
+  const covers = (b: TariffListBand) => markAt !== null && bandCovers(b, markAt);
   return (
     <div className="table-wrap overflow-x-auto">
       <table className="w-full text-sm" data-testid={testid}>

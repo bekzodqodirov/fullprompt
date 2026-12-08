@@ -187,6 +187,7 @@ pnpm build && pnpm e2e  # 44 e2e
 | The seller's ONE «Prixod keldi» message and its two buttons («📎 Fayl qo'shish» — the file collection in the staff bot, «🔗 Bitim biriktirish» — the card at its deal block), the client's ✅/❌ covering kilos and cubic metres, the AI's bill on the evening summary | `docs/PRIXOD-XABARI.md` — his message of 2026-11-11 («4 ha … 8 ha … prixod keldi desin sotuvchiga … ikta button»), BUILT; **§G is binding** (as judged and as built; **§G.G = after the as-built review, overrides G.C-G.E**; **§G.H = after the merge with the card round**), §F stated-not-built and the seven questions out |
 | His answers to those seven — the client asked AGAIN by itself after a re-weigh (1b), the staff tick remembering kg/m³ (2b), a seller adding files on the card (4b); 3a 5a 6a pinned, 7 asked again as 7.1/7.2 | `docs/PRIXOD-JAVOBLAR.md` — his «1 b / 2 b / 4 b / 7 …» of 2026-11-12, BUILT; **§8 is binding** (the four lenses as judged and as built; §8.1 the as-built review, §8.2 the fixes reviewed) |
 | «🧾 Tax refund» on a prixod (screens, papers, the China-leaving reminder) and «Bitimsiz / hisobsiz yuk» (the one sentence, the list, the morning message, «🧮 Hisoblatishga yuborish») | `docs/TAX-REFUND-BITIMSIZ.md` — his «1 b / 2 b / 5 b / 6 b / Qolganlari sen aytgandek» of 2026-12-03, BUILT; **§J is binding** (as judged), and DECISIONS #1863-#1866 override it where the as-built review changed it (`closed`, clause (iii) withdrawn, the papers-sent window) |
+| The yo'lkira tariff as dated LISTS — a zone's column from a date, the one writer, the editor, the deletes and the move of a mistyped zone | `docs/TARIF-ROYXAT.md` — his «2.5 b» of 2026-12-08 (the rest ⭐, Horgos's follow withheld and asked), BUILT; **§2 is binding** (as judged by four lenses and as built), §4 the deploy |
 
 ## State — 2026-08-23
 
@@ -4092,7 +4093,29 @@ truck, and the sweep and the departure share one body, so the sweep is «jo‘na
 lenses (30 kept, 0 refuted), the fixes reviewed twice more (#1866, #1867). DEPLOY: ledger 154, `/api/version` today, tg-listen rebuilt (its closure holds the notification
 files).
 
-**Latest migration: 0153** (`taxrefund_bitimsiz`, `when` …132; ledger must reach **154**). Before
+**Round — yo'lkira tarifi ro'yxat bilan (2026-12-08; DECISIONS #1868-#1876; migration 0154 `tariff_lists`, `when`
+…133 — ledger must reach 155; spec `docs/TARIF-ROYXAT.md`, §2 binding).** His three items of 12-07, answered «1 admin
+belgisi kerak emas umuman / 2.5 b / 3 chi bolimni tohtatib tur … hozir 2 ni qil»: item 1 dropped, item 3 PAUSED (its
+scout in the scratchpad), item 2 built with 2.5 b and the ⭐ of 2.2-2.6 except Horgos following Kashgar (his 18 and 22
+agree on the price; stage-4 Q2 follow-vs-copy is asked again — Horgos gets a one-press copy). **A zone's column is a
+dated LIST**: `bandsAsOf` / `listDateOf` (calc/pricing.ts) take every row of the zone at its newest date ≤ d — the
+per-floor rule kept a moved band's ghost in force for ever (an overlap that refused the VED, tariff-basis bills, the
+nazorat check and the AI). A list never reaches past the next one: the editor names every later list and the bands in it
+still holding a replaced value. 0154 creates `calc_tariff_lists` (provenance + the probe; rows are the truth), backfills
+it, THEN materialises every old (zone, date) as the whole column the old rule read there — proven against HEAD's
+per-floor `bandsAsOf` kept verbatim in the test. Every reader asks `asLists(history, tariffListsReady())`. ONE writer
+`calc/tariff-list.ts` `saveTariffList` (pure `listRefusal` in calc/tariff-rule.ts, run live by the editor: known zone,
+≥ Tashkent today, stored-value checks, ceilings, whole column, unit m³→kg once; zone lock, zone STAMP + base-date CAS,
+`tariff_same`, rows inserted LAST with `clock_timestamp()`); `deleteTariffList` future only; `deleteTariffZone` /
+`renameTariffZone` for a mistyped zone; `tariffZones` filtered to the known names. «✅ Tarif to'g'ri» waits on the same
+lock before its read moment; `addCostEntry(…, {freightSeen})` checks the copy it freezes. /admin/tarif per zone: in
+force, ahead (✏️ 🗑), Tarix; the editor (two lines a band on a phone, units carried and asked, the website's differing
+rows, «↩ Oldingi narxlarni qaytarish»). The VED's lugatlar shows the same lists. Judged by four lenses before code (37
+findings, all absorbed); 33 red proofs. DEPLOY: ledger 155, `/api/version` today, **tg-listen rebuilt** (its send step
+re-prices AI quotes through `tariffFor`), then `scripts/tarif-royxat.ts` through `migrate`, read to him.
+
+**Latest migration: 0154** (`tariff_lists`, `when` …133; ledger must reach **155**). Before
+it: 0153 (`taxrefund_bitimsiz`, `when` …132). Before
 it: 0152 (`new_client_card`, `when` …131). Before
 it: 0151 (`agent_toliq_1a`, `when` …130). Before
 it: 0150 (`batches_view`, `when` …129). Before
@@ -4250,7 +4273,7 @@ subscribed, app published, permanent token (`expires_at: 0`) in the server
 are `docs/ADS.md` §3 and DECISIONS #659.
 
 **Deploy note, still true for the next one:** migrations must reach the journal
-length — **154** since 0153 (153 since 0152, 152 since 0151, 151 since 0150, 150 since 0149, 149 since 0148, 148 since 0147, 147 since 0146, 146 since 0145, 145 since 0144, 144 since 0143, 143 since 0142, 142 since 0141, 141 since 0140, 140 since 0139, 139 since 0138, 138 since 0137, 137 since 0136, 136 since 0135, 135 since 0134, 134 since 0133, 133 since 0132, 132 since 0131, 131 since 0130, 130 since 0129, 129 since 0128, 128 since 0127, 127 since 0126, 126 since 0125, 125 since 0124, 124 since 0123, 123 since 0122, 122 since 0121, 121 since 0120, 117 since 0116). His server CONFIRMED **113** («deploy qildim
+length — **155** since 0154 (154 since 0153, 153 since 0152, 152 since 0151, 151 since 0150, 150 since 0149, 149 since 0148, 148 since 0147, 147 since 0146, 146 since 0145, 145 since 0144, 144 since 0143, 143 since 0142, 142 since 0141, 141 since 0140, 140 since 0139, 139 since 0138, 138 since 0137, 137 since 0136, 136 since 0135, 135 since 0134, 134 since 0133, 133 since 0132, 132 since 0131, 131 since 0130, 130 since 0129, 129 since 0128, 128 since 0127, 127 since 0126, 126 since 0125, 125 since 0124, 124 since 0123, 123 since 0122, 122 since 0121, 121 since 0120, 117 since 0116). His server CONFIRMED **113** («deploy qildim
 113 chiqdi», 2026-09-28, after PR #98 — the truck card and «Pul»), then took
 0113-0119 on 2026-09-29 («Ishladi yahwi hammasi» — working, count not quoted),
 and PRs #103-#105 on 2026-09-30 («deploy qildim ishladi»; `/api/version` read
@@ -4282,7 +4305,7 @@ must read **153** (0151 and 0152 together if 1a's deploy had not run) and `/api/
 **Then he CONFIRMED 153** («deploy qildim 153 chiqdi», 2026-12-03), so everything through #1854 is LIVE; the tax
 refund + bitimsiz round (0153) must read **154** and `/api/version` today.
 **Then he CONFIRMED 154** («deploy qildim 154 chiqdi», 2026-12-04, after PR #160 — merged by me at his «ozing merge
-qil»), so everything through #1867 is LIVE.
+qil»), so everything through #1867 is LIVE. The tariff-lists round (0154) must read **155** and `/api/version` today.
 Never carry this number over from a previous session: read it
 (`ls src/modules/platform/db/migrations/*.sql | wc -l`) before writing the
 owner a step list, because the count is the only check that separates «the

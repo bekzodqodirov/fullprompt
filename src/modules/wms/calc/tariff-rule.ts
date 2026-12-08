@@ -241,15 +241,24 @@ export function laterListsHoldingReplaced(
     .filter((x) => x.n > 0);
 }
 
+/**
+ * Does a band cover this whole density? Densities are looked up by the WHOLE kg/m³ (`columnProblem`'s reading) —
+ * the page's table and the editor mark the rows a column's overlap falls in with this ONE rule (judge OWN-3).
+ */
+export function bandCovers(b: TariffListBand, density: number): boolean {
+  return Math.ceil(b.min) <= density && (b.max === null || density <= Math.floor(b.max));
+}
+
 /** The base list's band covering a whole density, or null. */
 function bandAt(base: readonly TariffListBand[], density: number): TariffListBand | null {
-  return base.find((b) => Math.ceil(b.min) <= density && (b.max === null || density <= Math.floor(b.max))) ?? null;
+  return base.find((b) => bandCovers(b, density)) ?? null;
 }
 
 /**
- * Bands of the new list priced in another UNIT than the list it was built on prices their first density in — the
- * 1000+ band re-typed «/ m³» prices 25 t at $11 instead of $13,750 (judge OWN-2). Not a refusal (a unit may truly
- * change), a question the editor asks before the save.
+ * Bands of the new list priced in another UNIT than the list it was built on prices ANY density of their range in
+ * — the 1000+ band re-typed «/ m³» prices 25 t at $11 instead of $13,750, and so does «701-999 m³» stretched open to
+ * swallow it (judge OWN-2, refuted on the floor-only first version). Not a refusal (a unit may truly change), a
+ * question the editor asks before the save, naming the base range whose unit it changes.
  */
 export function unitChanges(
   base: readonly TariffListBand[] | null,
@@ -258,8 +267,14 @@ export function unitChanges(
   if (!base || base.length === 0) return [];
   const out: { min: number; max: number | null; wasPerKg: boolean }[] = [];
   for (const b of next) {
-    const was = bandAt(base, Math.ceil(b.min));
-    if (was && was.perKg !== b.perKg) out.push({ min: b.min, max: b.max, wasPerKg: was.perKg });
+    const from = Math.ceil(b.min);
+    const to = b.max === null ? Number.POSITIVE_INFINITY : Math.floor(b.max);
+    const was = base.find((x) => {
+      const xFrom = Math.ceil(x.min);
+      const xTo = x.max === null ? Number.POSITIVE_INFINITY : Math.floor(x.max);
+      return x.perKg !== b.perKg && xFrom <= to && from <= xTo;
+    });
+    if (was) out.push({ min: Math.max(from, Math.ceil(was.min)), max: was.max === null ? b.max : b.max === null ? was.max : Math.min(b.max, was.max), wasPerKg: was.perKg });
   }
   return out;
 }

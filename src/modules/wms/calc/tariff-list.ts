@@ -57,6 +57,12 @@ export type TariffZoneView = {
   stamp: string;
   /** A stray zone only: the open calculations still priced on it — the 🗑 is refused while there are any. */
   openJobs: string[];
+  /**
+   * The list today's last save REPLACED — what «↩ Oldingi narxlarni qaytarish» brings back (judge OWN-4: not merely
+   * the newest list before today, which is wrong after two saves in one day). null: no list dated today, the save is
+   * not on record (0154's backfill), or it equals today's list (the press could only end in `tariff_same`).
+   */
+  undo: { date: string; bands: TariffListBand[] } | null;
 };
 
 /** The audit row's id for a (zone, date) list — `audit_log.entity_id` is a uuid. */
@@ -81,6 +87,27 @@ async function zoneStamp(runner: typeof db | Tx, zone: string): Promise<string> 
              ',' ORDER BY effective_date, min_density), '') AS s
       FROM calc_freight_tariffs WHERE zone = ${zone}`)) as unknown as { s: string }[];
   return createHash('sha256').update(rows[0]?.s ?? '').digest('hex').slice(0, 16);
+}
+
+/** What today's newest save of a zone's list replaced, from its audit row — `before` is the list in force there. */
+async function undoOf(
+  zone: string,
+  today: string,
+  now: readonly TariffListBand[],
+): Promise<{ date: string; bands: TariffListBand[] } | null> {
+  const rows = (await db.execute(sql`
+    SELECT before FROM audit_log
+     WHERE entity_type = 'calc_tariff_list' AND entity_id = ${tariffListAuditId(zone, today)}::uuid AND before IS NOT NULL
+     ORDER BY created_at DESC LIMIT 1`)) as unknown as { before: { date?: unknown; bands?: unknown } | null }[];
+  const before = rows[0]?.before;
+  if (!before || typeof before.date !== 'string' || !Array.isArray(before.bands)) return null;
+  const bands = (before.bands as Record<string, unknown>[]).flatMap((b) =>
+    typeof b.min === 'number' && typeof b.price === 'number' && typeof b.perKg === 'boolean' && (b.max === null || typeof b.max === 'number')
+      ? [{ min: b.min, max: b.max as number | null, price: b.price, perKg: b.perKg }]
+      : [],
+  );
+  if (bands.length === 0 || listContentKey(bands) === listContentKey(now)) return null;
+  return { date: before.date, bands };
 }
 
 /** The open calculations priced on a zone — a stray zone's card names them (its 🗑 waits for them, judge OWN-6). */
@@ -176,6 +203,7 @@ export async function tariffLists(today: string = tashkentDay()): Promise<{ read
       past: upToToday.slice(0, -1).reverse(),
       stamp: await zoneStamp(db, zone),
       openJobs: isKnownTariffZone(zone) ? [] : await openJobsOn(zone),
+      undo: current && current.date === today ? await undoOf(zone, today, current.bands) : null,
     });
   }
   return { ready, zones: out };

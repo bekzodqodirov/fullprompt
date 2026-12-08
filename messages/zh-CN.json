@@ -4512,7 +4512,11 @@
     "tariffSaveFrom": "保存——自 {date} 起",
     "tariffDeleteConfirmNone": "删除自 {date} 起的价格表？该线路在此日期之后也将没有价格。",
     "tariffStrayJobs": "该线路上有 {n} 个未完成的计算：",
-    "zoneStray": "不在列表中"
+    "zoneStray": "不在列表中",
+    "tariffPhoneLabels": "每行：从 – 至（kg/m³），然后价格 $ · 单位",
+    "tariffCopyNote": "这是副本：保存后此线路按自己的价格执行——之后「{zone}」变化，它不会跟着变。",
+    "tariffAiVouch": "此表生效时（{date}），AI 的第一条带价格回复会等待您的 ✅。",
+    "tariffUndoToday": "↩ 恢复今天之前的价格"
   },
   "partners": {
     "title": "合作方",

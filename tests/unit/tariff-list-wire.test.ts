@@ -55,18 +55,19 @@ describe('the copy a truck bill freezes is the copy the person saw (judge MPC-9)
 });
 
 describe('one writer of the tariff (D4)', () => {
-  it('the retired one-band writer and its form are gone from src/', () => {
+  it('the retired one-band writer, its form and its list reader are gone from src/', () => {
     const files = walk('src');
-    expect(files.filter((f) => /saveTariffBand|saveTariffAction|TariffForm\b/.test(read(f)))).toEqual([]);
+    expect(files.filter((f) => /saveTariffBand|saveTariffAction|TariffForm\b|listTariff\b|tariff-form/.test(read(f)))).toEqual([]);
   });
 
-  it('only the list module writes the tariff tables', () => {
-    const writers = walk('src').filter((f) =>
-      /(insert|update|delete)\(calcFreightTariffs\)|INSERT INTO calc_freight_tariffs|UPDATE calc_freight_tariffs|DELETE FROM calc_freight_tariffs|calc_tariff_lists \(zone/.test(
-        read(f),
-      ),
-    );
+  it('only the list module writes the tariff tables — the rows AND the list records (judge T7)', () => {
+    const writes =
+      /(insert|update|delete)\((calcFreightTariffs|calcTariffLists)\)|(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+calc_(freight_tariffs|tariff_lists)/i;
+    const writers = walk('src').filter((f) => !f.includes('/db/schema/') && writes.test(read(f)));
     expect(writers.sort()).toEqual(['src/modules/wms/calc/tariff-list.ts']);
+    // The record table is read by the probe and the page's reader, nothing else.
+    const records = walk('src').filter((f) => !f.includes('/db/schema/') && /calcTariffLists|calc_tariff_lists/.test(read(f)));
+    expect(records.sort()).toEqual(['src/modules/wms/calc/tariff-list.ts', 'src/modules/wms/calc/tariff-read.ts']);
   });
 });
 

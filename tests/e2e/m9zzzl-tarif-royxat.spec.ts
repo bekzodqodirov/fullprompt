@@ -110,6 +110,16 @@ test('«Yangi narxlar» opens on the list in force, units carried, boxes that ho
   await expect(editor.getByTestId('tariff-edit-save')).toBeDisabled();
   await min.fill('1');
   await expect(editor.getByTestId('tariff-edit-check')).toHaveCount(0);
+  // An overlap typed live: both rows it falls in are marked, the way the stored table marks one (judge OWN-3).
+  const second = rows.nth(1).getByTestId('tariff-edit-min');
+  const was = await second.inputValue();
+  await second.fill('90');
+  await expect(editor.getByTestId('tariff-edit-check')).toBeVisible();
+  await expect(editor.locator('[data-testid="tariff-edit-row"][data-overlap="true"]')).toHaveCount(2);
+  await second.fill(was);
+  await expect(editor.locator('[data-testid="tariff-edit-row"][data-overlap="true"]')).toHaveCount(0);
+  // On a phone the header row is hidden and the rows open filled: one line says which box is which.
+  await expect(editor.getByTestId('tariff-edit-phone-labels')).toBeVisible();
   await fitsThePhone(page);
 });
 

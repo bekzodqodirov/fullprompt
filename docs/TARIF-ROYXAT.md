@@ -110,8 +110,8 @@ the save (`unitChanges`, judge OWN-2), + / ✕ rows, the date (min today, max +2
 phone each band takes two lines and every input is 16 px (judge OWN-1, #1306); for the China column through 31.12.2026
 each row the website prices otherwise is marked (`siteDiffersIn`, the AI's own `tariff_mismatch` rule) and from
 01.01.2027 the sentence that the AI quotes from this list and the first priced reply that day waits for his ✅ (judge
-OWN-7); «↩ Oldingi narxlarni qaytarish» on a list dated today, the replaced-today sentence naming what does not move
-(judge OWN-4); a zone with no list offers «Qashqar narxlaridan to'ldirish» (a copy, judge OWN-5). Stray zones at the
+OWN-7); «↩ Oldingi narxlarni qaytarish» on a list dated today — the list today's LAST save replaced, read off its audit row,
+hidden when it equals today's — and the replaced-today sentence naming what does not move (judge OWN-4); a zone with no list offers «Qashqar narxlaridan to'ldirish» (a copy, judge OWN-5). Stray zones at the
 bottom with their open calculations, «→ Ko'chirish» and 🗑. The VED's `/hisoblash/lugatlar` shows the same lists
 read-only. The old one-band form, `saveTariffAction`, `saveTariffBand` and `listTariff` are DELETED; the derived fence
 names the one writer and the three readers (judge T7).

@@ -276,6 +276,31 @@ describe('saveTariffList — the ONE writer (D4)', () => {
   });
 });
 
+describe('«↩ Oldingi narxlarni qaytarish» brings back what today’s LAST save replaced (judge OWN-4)', () => {
+  it('after one save: the list before it; after a second save the same day: the first one; never a no-op', async () => {
+    // The writer and the reader both take «today» — here the far day, so nothing a reader of the real today sees moves.
+    const asOf = new Date(`${FAR}T07:00:00Z`);
+    const view = (await tariffLists(FAR)).zones.find((z) => z.zone === 'kashgar')!;
+    const seeded = view.current!;
+    const first = seeded.bands.map((b) => (b.min === 1 ? { ...b, price: b.price + 7 } : b));
+    const second = first.map((b) => (b.min === 101 ? { ...b, price: b.price + 7 } : b));
+    try {
+      await saveTariffList({ zone: 'kashgar', date: FAR, bands: first, seenStamp: view.stamp, baseDate: seeded.date }, ctx(), asOf);
+      const once = (await tariffLists(FAR)).zones.find((z) => z.zone === 'kashgar')!;
+      expect(once.undo).toEqual({ date: seeded.date, bands: seeded.bands });
+      await saveTariffList({ zone: 'kashgar', date: FAR, bands: second, seenStamp: once.stamp, baseDate: FAR }, ctx(), asOf);
+      const twice = (await tariffLists(FAR)).zones.find((z) => z.zone === 'kashgar')!;
+      expect(twice.undo).toEqual({ date: FAR, bands: first });
+      // Brought back: the undo now offers the list it replaced, never the same list again.
+      await saveTariffList({ zone: 'kashgar', date: FAR, bands: first, seenStamp: twice.stamp, baseDate: FAR }, ctx(), asOf);
+      const back = (await tariffLists(FAR)).zones.find((z) => z.zone === 'kashgar')!;
+      expect(back.undo).toEqual({ date: FAR, bands: second });
+    } finally {
+      await dropZoneRows('kashgar', FAR);
+    }
+  });
+});
+
 describe('deleteTariffList — only a list dated after today (D5)', () => {
   it('today and the past are refused; a future list goes whole, with its record and an audit row', async () => {
     const view = (await zoneView('kashgar'))!;
