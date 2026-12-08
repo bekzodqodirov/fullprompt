@@ -274,7 +274,7 @@ export default async function CalcDictionariesPage(props: {
           <div className="mt-2 space-y-3">
             {tariff.map((z) => (
               <div key={z.zone} className="space-y-1" data-testid={`dict-tariff-${z.zone}`}>
-                <p className="text-sm font-semibold">
+                <p className="min-w-0 break-all text-sm font-semibold">
                   {t.has(`zones.${z.zone}`) ? t(`zones.${z.zone}` as 'zones.cn') : z.zone}
                   {z.known ? null : (
                     <span className="ml-2 text-xs font-normal text-warn" data-testid={`dict-tariff-stray-${z.zone}`}>

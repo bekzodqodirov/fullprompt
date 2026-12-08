@@ -58,10 +58,12 @@ export type TariffZoneView = {
   /** A stray zone only: the open calculations still priced on it — the 🗑 is refused while there are any. */
   openJobs: string[];
   /**
-   * A stray zone only: the CLOSED calculations (sealed or answered) that name it (review MONEY-2). The move takes them
-   * along, so the nazorat's band check keeps its column; a 🗑 says in its confirm that their band check is lost.
+   * A stray zone only: the SEALED freight calculations that name it — exactly what the nazorat's band check reads
+   * (a sealed version of a section with freight; review MONEY-2, then the fixes' review MW-3: a handed-back or
+   * «Готово»-answered job and a rastamojka-only one have no band check to lose). The move takes them along; a 🗑 says
+   * in its confirm that their band check loses its column.
    */
-  closedJobs: number;
+  sealedJobs: number;
   /**
    * The list today's last save REPLACED — what «↩ Oldingi narxlarni qaytarish» brings back (judge OWN-4: not merely
    * the newest list before today, which is wrong after two saves in one day). null: no list dated today, the save is
@@ -138,12 +140,17 @@ async function openJobsOn(zone: string): Promise<string[]> {
   return rows.map((r) => r.id);
 }
 
-/** The closed calculations (sealed or answered) that name a zone — review MONEY-2. */
-async function closedJobsOn(zone: string): Promise<number> {
-  const rows = (await db.execute(sql`
-    SELECT count(*)::int AS n FROM calc_requests q WHERE q.freight_zone = ${zone} AND NOT ${openRequestSql('q')}`)) as unknown as {
-    n: number;
-  }[];
+/**
+ * The calculations on a zone whose band check the nazorat reads (`calcActuals` → `freightBandCheck`): a sealed version,
+ * of a section that carries freight. One sentence for the page's count and the 🗑's audit (fixes' review MW-3).
+ */
+const sealedFreightJobsSql = (zone: string) => sql`
+  SELECT count(*)::int AS n FROM calc_requests q
+   WHERE q.freight_zone = ${zone} AND q.section <> 'rastamojka'
+     AND EXISTS (SELECT 1 FROM calc_versions v WHERE v.request_id = q.id)`;
+
+async function sealedJobsOn(zone: string): Promise<number> {
+  const rows = (await db.execute(sealedFreightJobsSql(zone))) as unknown as { n: number }[];
   return rows[0]?.n ?? 0;
 }
 
@@ -233,7 +240,7 @@ export async function tariffLists(today: string = tashkentDay()): Promise<{ read
       past: upToToday.slice(0, -1).reverse(),
       stamp: stamps.get(zone) ?? stampOf(''),
       openJobs: isKnownTariffZone(zone) ? [] : await openJobsOn(zone),
-      closedJobs: isKnownTariffZone(zone) ? 0 : await closedJobsOn(zone),
+      sealedJobs: isKnownTariffZone(zone) ? 0 : await sealedJobsOn(zone),
       undo: current && current.date === today ? await undoOf(zone, today, current.bands) : null,
     });
   }
@@ -395,8 +402,9 @@ export async function deleteTariffList(
  * list, and never while an open calculation names it (its freight would lose its column mid-work). Every date of
  * it goes; the zone already left the bot's buttons and the VED's select (`tariffZones` asks the known list).
  * A CLOSED calculation on it does not hold the 🗑 (a move may be impossible — the known name already priced — and
- * the stray must not be stuck for ever): the confirm names how many lose the nazorat's band check (review MONEY-2),
- * and a correction of one starts with no zone (`recalcFromSealed` carries a known zone only).
+ * the stray must not be stuck for ever): the confirm names how many SEALED freight jobs lose the nazorat's band check
+ * (review MONEY-2, MW-3), and a correction of one starts with no zone once the column is gone (`recalcFromSealed`
+ * keeps a stray zone only while it still has rows, MW-1).
  */
 export async function deleteTariffZone(
   input: { zone: string; seenStamp: string },
@@ -422,7 +430,8 @@ export async function deleteTariffZone(
       per_kg: boolean;
     }[];
     if (gone.length === 0) throw new CalcError('tariff_changed');
-    // Every list it held, by date, with its prices (review WRITER-5): a wrong 🗑 can be typed back from History.
+    // Every list it held, by date, with its prices (review WRITER-5) — kept in the audit row, so a wrong 🗑 can be read
+    // back from the database and typed again (no screen draws a deleted list's prices; fixes' review MW-2).
     const lists = [...new Set(gone.map((r) => r.d))].sort().map((date) => ({
       date,
       bands: gone
@@ -435,8 +444,7 @@ export async function deleteTariffZone(
         }))
         .sort((a, b) => a.min - b.min),
     }));
-    const closed = (await tx.execute(sql`
-      SELECT count(*)::int AS n FROM calc_requests q WHERE q.freight_zone = ${input.zone}`)) as unknown as { n: number }[];
+    const sealed = (await tx.execute(sealedFreightJobsSql(input.zone))) as unknown as { n: number }[];
     if (await tariffListsReadyInTx(tx)) {
       await tx.execute(sql`DELETE FROM calc_tariff_lists WHERE zone = ${input.zone}`);
     }
@@ -444,7 +452,7 @@ export async function deleteTariffZone(
       entityType: 'calc_tariff_list',
       entityId: tariffListAuditId(input.zone, '*'),
       action: 'delete',
-      before: { zone: input.zone, rows: gone.length, lists, closedJobs: closed[0]?.n ?? 0 },
+      before: { zone: input.zone, rows: gone.length, lists, sealedJobs: sealed[0]?.n ?? 0 },
       after: null,
     });
     return { rows: gone.length };

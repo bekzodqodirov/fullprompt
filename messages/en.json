@@ -4518,13 +4518,17 @@
     "tariffUndoToday": "↩ Bring back today's earlier prices",
     "tariffSavedFrom": "✅ Saved — from {date}",
     "tariffBaseUndo": "The table is filled with the earlier prices of {date} — saving writes them over today's list.",
-    "tariffFutureNoteAfter": "From {date} the whole column becomes this list. Until then the list from {base} applies.",
+    "tariffFutureNoteAfter": "From {date} the whole column becomes this list. Before that: until {base} the current prices, from {base} the list of {base}.",
     "tariffCureFuture": "To fix: this list's «✏️ Edit» → remove the extra row or correct the edge → save from {date}.",
     "tariffNoneUntil": "No prices in force yet — a list is written from {date}.",
     "tariffDeleteConfirmUntil": "Delete the list from {date}? This route will have no prices until {next}; from {next} that list applies.",
-    "tariffStrayConfirmClosed": "Delete every price of the route «{zone}»? {n} closed calculations on this name lose the freight check (control) — if the prices are right, «→ Move» takes them along.",
-    "tariffStrayClosed": "{n} closed calculations carry this name — «→ Move» takes them to the new name too.",
-    "tariffSameHint": "The table still equals the list in force — change a price or an edge, then save."
+    "tariffStrayConfirmSealed": "Delete every price of the route «{zone}»? {n} sealed calculations on this name lose the freight check (control) — if the prices are right, «→ Move» takes them along.",
+    "tariffStraySealed": "{n} sealed freight calculations carry this name — «→ Move» takes them to the new name too.",
+    "tariffSameHint": "The table equals the list from {date} — change a price or an edge, then save.",
+    "tariffStraySealedNoMove": "{n} sealed freight calculations carry this name. They cannot be moved — every correct route already has prices; after a delete their freight check has no prices.",
+    "tariffStrayConfirmSealedNoMove": "Delete every price of the route «{zone}»? {n} sealed calculations on this name lose the freight check (control).",
+    "tariffFutureNoteNone": "From {date} the whole column becomes this list. Until then this route has no prices.",
+    "tariffFutureNoteAfterNone": "From {date} the whole column becomes this list. Before that: no prices until {base}, from {base} the list of {base}."
   },
   "partners": {
     "title": "Counterparties",

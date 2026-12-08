@@ -173,6 +173,7 @@ export default async function TariffPage() {
                     today={today}
                     lists={lists}
                     startDate={today}
+                    lockDate
                     site={site}
                     prefill={z.undo}
                     copyFrom={null}
@@ -308,9 +309,12 @@ export default async function TariffPage() {
                   })}
                 </p>
               ) : null}
-              {z.closedJobs > 0 ? (
-                <p className="text-xs text-ink-700" data-testid={`tariff-stray-closed-${z.zone}`}>
-                  {t('tariffStrayClosed', { n: z.closedJobs })}
+              {/* The move is named only where it is drawn — with every known name priced there is none (SCR-R2). */}
+              {z.sealedJobs > 0 ? (
+                <p className="text-xs text-ink-700" data-testid={`tariff-stray-sealed-${z.zone}`}>
+                  {free.length > 0
+                    ? t('tariffStraySealed', { n: z.sealedJobs })
+                    : t('tariffStraySealedNoMove', { n: z.sealedJobs })}
                 </p>
               ) : null}
               <div className="flex flex-wrap items-center gap-2">
@@ -324,7 +328,8 @@ export default async function TariffPage() {
                   kind="zone"
                   zone={z.zone}
                   stamp={z.stamp}
-                  closedJobs={z.closedJobs}
+                  sealedJobs={z.sealedJobs}
+                  canMove={free.length > 0}
                   testid={`tariff-stray-delete-${z.zone}`}
                 />
               </div>

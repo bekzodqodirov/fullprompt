@@ -1,5 +1,5 @@
 import { desc, lte, sql } from 'drizzle-orm';
-import { db } from '@/modules/platform/db/client';
+import { db, type Tx } from '@/modules/platform/db/client';
 import { calcFreightTariffs } from '@/modules/platform/db/schema';
 import { bandsAsOf, type FreightBand } from './pricing';
 import { asLists, type TariffHistoryRow } from './tariff-rule';
@@ -82,3 +82,16 @@ export async function tariffHistory(): Promise<TariffHistoryRow[]> {
   const history = rows.map(toHistoryRow);
   return asLists(history, ready);
 }
+
+/**
+ * Does a zone still have a column at all — any row, any date? A correction keeps the zone its parent was sealed on
+ * while this is true (docs/TARIF-ROYXAT.md §6, fixes' review MW-1). Asked on the CALLER's runner: `recalcFromSealed`
+ * asks it inside its transaction, beside the parent row it holds (#714 — never the pool from inside a transaction).
+ */
+export async function zoneHasRows(runner: typeof db | Tx, zone: string): Promise<boolean> {
+  const rows = (await runner.execute(
+    sql`SELECT 1 AS ok FROM calc_freight_tariffs WHERE zone = ${zone} LIMIT 1`,
+  )) as unknown as unknown[];
+  return [...rows].length > 0;
+}
+

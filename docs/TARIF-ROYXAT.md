@@ -165,14 +165,14 @@ sections above where they differ:
   nazorat's band check (`freightBandCheck` reads the request's zone at the seal's day) and a correction on the moved
   column. A 🗑 of a stray zone stays refused only while an OPEN job names it; a CLOSED one does not hold it (a move may be
   impossible — the known name already priced — and the stray must not be stuck for ever): the card counts them
-  (`closedJobs`) and the confirm says their band check loses its column. A correction (`recalcFromSealed`) carries a
-  KNOWN zone only, else starts unpicked.
+  (`sealedJobs`, §7 MW-3) and the confirm says their band check loses its column. A correction (`recalcFromSealed`)
+  keeps the parent's zone while it is known or still has rows (§7 MW-1), else starts unpicked.
 - **MONEY-3 — the nazorat's band check reads the column of the seal's TASHKENT day** (`tashkentDay(sealed_at)`), the day
   the seal priced on (`onDate()`); the UTC slice read the evening before for a morning seal.
 - **MONEY-4 — the VED's copy shows a stray zone an open job is still priced on**, marked «⚠ ro'yxatda yo'q».
 - **WRITER-1 — a list saved over one 0154 backfilled is a person's save**: the upsert sets `backfilled = false`.
 - **WRITER-4 / -5** — every band list the audit and the undo carry is sorted by its floor; a zone's 🗑 audits each list
-  it held, by date, with its prices and the closed-job count, so a wrong 🗑 can be typed back from History.
+  it held, by date, with its prices and the sealed-job count — in the audit row only (no screen draws it, §7 MW-2).
 - **SCREEN-1** — «✏️ O‘zgartirish» on a list dated ahead edits THAT list at its date (`lockDate`; a new date would have
   written a second list and left the edited one standing under «✅ Saqlandi»); the note for a future date names the list
   in force until it when that is not today's (`tariffFutureNoteAfter`); «✅ Saqlandi — dd.mm.yyyy dan» names the date.
@@ -193,4 +193,33 @@ sections above where they differ:
   state, not a mistake — and Save waits for a change; any edit clears the last refusal; header and rows share fixed unit/✕ widths, the move select is
   16 px on a phone; «Hozircha amalda narx yo'q — dd.mm.yyyy dan ro'yxat yozilgan» when only a later list exists, and the
   🗑 of a list with nothing before it names the next list (`tariffDeleteConfirmUntil`).
+
+## 7. The fixes reviewed (three lenses, two refuters per finding — 2026-12-08)
+
+15 findings over 30d3f7e..0cef0f5, none refuted by both refuters; after merging duplicates, ten. All fixed, 14 red
+proofs by string edit; these OVERRIDE §6 where they differ:
+
+- **MW-1 (defect) — a correction keeps a mistyped zone that still prices.** §6 carried a KNOWN zone only, so a job
+  sealed on «xorgos» (his Horgos typed before the lists, not moved yet) lost its column on «🔁 Qayta hisoblash» —
+  stuck until an admin moved it, or priced from the wrong column. `recalcFromSealed` now reads the zone off the LOCKED
+  parent row (a move committed since the pooled read is seen) and keeps it while it is known OR still has rows
+  (`zoneHasRows`, tariff-read.ts, asked on the transaction); only a zone a 🗑 took away starts the correction unpicked.
+- **MW-2 (nit)** — no screen draws a deleted list's prices; the claim «typed back from History» became «kept in the
+  audit row» (the CHANGELOG says he can ask for them).
+- **MW-3 / SCR-R6 (nit) — the count is what the nazorat reads**: `sealedJobs` = a sealed version of a section with
+  freight (`sealedFreightJobsSql`, one sentence for the card and the 🗑's audit), not every closed job.
+- **SCR-R1 / REG-2 (defect)** — the undo's «replaces today's list» line was drawn after the date moved or a rebase
+  re-filled the rows; the undo editor is locked to today and the line is drawn only while the rows are still its
+  prefill (`origin`).
+- **SCR-R2 / REG-4 (defect)** — the stray card's sentence and its 🗑 confirm named «→ Ko'chirish» where none is drawn
+  (every known name priced); each has a variant without it (`…NoMove`).
+- **SCR-R3 (defect)** — «unchanged» compared with the rows' base and named no date; it compares with the list in force
+  ON the date, is never drawn beside the rebase panel, and names that list's date.
+- **SCR-R4 / REG-3 (nit)** — a refused date still drew «later lists» (every list, today's included, with the box
+  cleared), the website rows and «almashtiriladi»; nothing date-derived is drawn on a refused date, and the when-line
+  asks the date first.
+- **SCR-R5 (nit)** — the future-date sentence follows the list in force on the date (`due`): none → «narx yo'q»; a
+  list dated today or earlier → «hozirgi narxlar»; a later list → today's prices (or none) until it, then it.
+- **SCR-R7 (nit)** — «✅ Saqlandi — dd.mm.yyyy dan» is drawn only while that list still stands.
+- **SCR-R8 (nit)** — the VED copy breaks a long stray name instead of widening the page at 360 px.
 

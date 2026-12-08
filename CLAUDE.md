@@ -187,7 +187,7 @@ pnpm build && pnpm e2e  # 44 e2e
 | The seller's ONE «Prixod keldi» message and its two buttons («📎 Fayl qo'shish» — the file collection in the staff bot, «🔗 Bitim biriktirish» — the card at its deal block), the client's ✅/❌ covering kilos and cubic metres, the AI's bill on the evening summary | `docs/PRIXOD-XABARI.md` — his message of 2026-11-11 («4 ha … 8 ha … prixod keldi desin sotuvchiga … ikta button»), BUILT; **§G is binding** (as judged and as built; **§G.G = after the as-built review, overrides G.C-G.E**; **§G.H = after the merge with the card round**), §F stated-not-built and the seven questions out |
 | His answers to those seven — the client asked AGAIN by itself after a re-weigh (1b), the staff tick remembering kg/m³ (2b), a seller adding files on the card (4b); 3a 5a 6a pinned, 7 asked again as 7.1/7.2 | `docs/PRIXOD-JAVOBLAR.md` — his «1 b / 2 b / 4 b / 7 …» of 2026-11-12, BUILT; **§8 is binding** (the four lenses as judged and as built; §8.1 the as-built review, §8.2 the fixes reviewed) |
 | «🧾 Tax refund» on a prixod (screens, papers, the China-leaving reminder) and «Bitimsiz / hisobsiz yuk» (the one sentence, the list, the morning message, «🧮 Hisoblatishga yuborish») | `docs/TAX-REFUND-BITIMSIZ.md` — his «1 b / 2 b / 5 b / 6 b / Qolganlari sen aytgandek» of 2026-12-03, BUILT; **§J is binding** (as judged), and DECISIONS #1863-#1866 override it where the as-built review changed it (`closed`, clause (iii) withdrawn, the papers-sent window) |
-| The yo'lkira tariff as dated LISTS — a zone's column from a date, the one writer, the editor, the deletes and the move of a mistyped zone | `docs/TARIF-ROYXAT.md` — his «2.5 b» of 2026-12-08 (the rest ⭐, Horgos's follow withheld and asked), BUILT; **§2 is binding** (as judged by four lenses and as built), **§6 = reviewed as built, overrides §2 where they differ**, §4 the deploy |
+| The yo'lkira tariff as dated LISTS — a zone's column from a date, the one writer, the editor, the deletes and the move of a mistyped zone | `docs/TARIF-ROYXAT.md` — his «2.5 b» of 2026-12-08 (the rest ⭐, Horgos's follow withheld and asked), BUILT; **§2 is binding** (as judged by four lenses and as built), **§6 = reviewed as built, §7 = the fixes reviewed — both override §2 where they differ**, §4 the deploy |
 
 ## State — 2026-08-23
 
@@ -4093,8 +4093,8 @@ truck, and the sweep and the departure share one body, so the sweep is «jo‘na
 lenses (30 kept, 0 refuted), the fixes reviewed twice more (#1866, #1867). DEPLOY: ledger 154, `/api/version` today, tg-listen rebuilt (its closure holds the notification
 files).
 
-**Round — yo'lkira tarifi ro'yxat bilan (2026-12-08; DECISIONS #1868-#1877; migration 0154 `tariff_lists`, `when`
-…133 — ledger must reach 155; spec `docs/TARIF-ROYXAT.md`, §2 binding, §6 overrides it where they differ).** His three items of 12-07, answered «1 admin
+**Round — yo'lkira tarifi ro'yxat bilan (2026-12-08; DECISIONS #1868-#1878; migration 0154 `tariff_lists`, `when`
+…133 — ledger must reach 155; spec `docs/TARIF-ROYXAT.md`, §2 binding, §6 and §7 override it where they differ).** His three items of 12-07, answered «1 admin
 belgisi kerak emas umuman / 2.5 b / 3 chi bolimni tohtatib tur … hozir 2 ni qil»: item 1 dropped, item 3 PAUSED (its
 scout in the scratchpad), item 2 built with 2.5 b and the ⭐ of 2.2-2.6 except Horgos following Kashgar (his 18 and 22
 agree on the price; stage-4 Q2 follow-vs-copy is asked again — Horgos gets a one-press copy). **A zone's column is a
@@ -4115,8 +4115,9 @@ findings, all absorbed); 33 red proofs. **Reviewed as built** (#1877, §6: three
 fixed, 13 more red proofs): the page reads every zone's STAMP before its rows (`allZoneStamps`, one expression with the
 writers' — after the rows, a save between the reads vouched for rows the page never drew); «→ Ko'chirish» moves EVERY
 request on the old name, closed ones too (the nazorat's band check reads the request's zone), a 🗑 is held only by an
-open job and its confirm counts the closed ones, a correction carries a known zone only; the nazorat reads the seal's
-Tashkent day; a later list's ✏️ edits it at its own date (`lockDate`); `listDateRefusal` leads the editor's check; the
+open job and its confirm counts the sealed freight ones, a correction keeps the parent's zone read off the LOCKED row
+while it is known or still has rows (`zoneHasRows`; the fixes' own review #1878, §7, caught «known only» dropping his
+unmoved «xorgos»); the nazorat reads the seal's Tashkent day; a later list's ✏️ edits it at its own date (`lockDate`); `listDateRefusal` leads the editor's check; the
 base is compared by date AND content. DEPLOY: ledger 155, `/api/version` today, **tg-listen rebuilt** (its send step
 re-prices AI quotes through `tariffFor`), then `scripts/tarif-royxat.ts` through `migrate`, read to him.
 

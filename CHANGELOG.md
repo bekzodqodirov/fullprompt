@@ -49,16 +49,23 @@ qayta qurilsin**. Qadamlar: `docs/UPDATE.md` → «Yo‘lkira tarifi — ro‘yx
   saqlasa, sizning saqlashingiz rad etiladi («boshqa odam o'zgartirdi») — uning narxi ustidan yozib yuborilmaydi.
 - **«→ Ko'chirish» endi shu nomdagi hamma hisob-kitoblarni olib o'tadi** — yopilganlarini ham. Shunda «Nazorat»dagi
   yo'lkira tekshiruvi ko'chgan narxlarni o'qishda davom etadi.
-- **Xato yo'nalishni 🗑 qilganda** — shu nomda yopilgan hisob-kitoblar bo'lsa, tasdiq so'rovi buni aytadi: ularning
-  yo'lkira tekshiruvi narxsiz qoladi. O'chirilgan narxlar tarixda (History) sanasi va narxi bilan saqlanadi.
+- **Xato yo'nalishni 🗑 qilganda** — shu nomda muhrlangan yo'lkira hisob-kitoblari bo'lsa, tasdiq so'rovi nechtasini
+  aytadi: ularning yo'lkira tekshiruvi narxsiz qoladi. «→ Ko'chirish» chizilmagan bo'lsa (to'g'ri yo'nalishlarning
+  hammasida narx bor), so'rov uni tilga olmaydi. O'chirilgan narxlar audit yozuvida sanasi va narxi bilan qoladi
+  (ekranda ko'rinmaydi — kerak bo'lsa, men bazadan o'qib beraman).
+- **«🔁 Qayta hisoblash»** — muhrlangan hisob xato yozilgan yo'nalishda bo'lsa va o'sha yo'nalishning narxi hali turgan
+  bo'lsa, yangi hisob ham o'sha yo'nalishda ochiladi (VED ro'yxatda «⚠ ro'yxatda yo'q» belgisi bilan ko'radi). Narxi
+  o'chirilgan bo'lsa, yo'nalish bo'sh ochiladi va VED tanlaydi.
 - **Oldindan yozilgan ro'yxatning «✏️ O'zgartirish»i** — endi faqat o'sha ro'yxatni, o'sha sanada o'zgartiradi (sana
-  qulflangan). O'zgartirmasdan «Saqlash» bosilmaydi va «bu ro'yxat hozirgisi bilan bir xil» deb aytadi.
+  qulflangan). «↩ Oldingi narxlarni qaytarish» ham faqat bugundan. O'zgartirmasdan «Saqlash» bosilmaydi, ostida
+  kulrang qator: «Jadval … dan yozilgan ro'yxat bilan bir xil».
 - **Xato sana** (o'tgan kun, ikki yildan keyin) yozilsa, avval shu aytiladi; jadval boshqa ro'yxatdan qayta
   to'ldirilmaydi.
 - Xatoli ro'yxatning «Tuzatish» yo'li endi to'g'ri tugmani aytadi: bugungisi — «✏️ Yangi narxlar», oldindan
   yozilgani — o'zining «✏️ O'zgartirish»i, o'z sanasidan.
 - Hozir narx yo'q, lekin oldindan ro'yxat yozilgan bo'lsa: «Hozircha amalda narx yo'q — 01.02.2027 dan ro'yxat
-  yozilgan» (ilgari «hali narx kiritilmagan» deyilardi).
+  yozilgan» (ilgari «hali narx kiritilmagan» deyilardi). Kelajak sanasi tanlanganda «shu kungacha» gapi o'sha kungacha
+  aslida nima ishlashini aytadi: hozirgi narxlar, oldindan yozilgan ro'yxat yoki «narx yo'q».
 - «Birlik tartibi noto'g'ri» xabari zichlik bo'yicha aniq yozildi. «Saqlandi» yonida qaysi sanadan saqlangani
   chiqadi. Saqlangan vaqt Toshkent kuni bilan ko'rsatiladi.
 - «Nazorat» (hisob va haqiqat) muhrlangan narxni muhrlangan kunning Toshkent sanasidagi tarif bilan tekshiradi (ertalab

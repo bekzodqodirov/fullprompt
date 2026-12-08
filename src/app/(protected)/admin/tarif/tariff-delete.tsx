@@ -27,8 +27,10 @@ export function TariffDelete(
         kind: 'zone';
         zone: string;
         stamp: string;
-        /** Closed calculations on the zone — their nazorat band check loses its column (review MONEY-2). */
-        closedJobs: number;
+        /** Sealed freight calculations on the zone — their nazorat band check loses its column (MONEY-2, MW-3). */
+        sealedJobs: number;
+        /** «→ Ko‘chirish» is drawn beside it — the confirm names it only then (fixes' review SCR-R2). */
+        canMove: boolean;
         testid: string;
       },
 ) {
@@ -44,8 +46,10 @@ export function TariffDelete(
         : props.nextLabel
           ? t('tariffDeleteConfirmUntil', { date: props.dateLabel, next: props.nextLabel })
           : t('tariffDeleteConfirmNone', { date: props.dateLabel })
-      : props.closedJobs > 0
-        ? t('tariffStrayConfirmClosed', { zone: props.zone, n: props.closedJobs })
+      : props.sealedJobs > 0
+        ? props.canMove
+          ? t('tariffStrayConfirmSealed', { zone: props.zone, n: props.sealedJobs })
+          : t('tariffStrayConfirmSealedNoMove', { zone: props.zone, n: props.sealedJobs })
         : t('tariffStrayConfirm', { zone: props.zone });
   return (
     <span className="inline-flex flex-wrap items-center gap-2">

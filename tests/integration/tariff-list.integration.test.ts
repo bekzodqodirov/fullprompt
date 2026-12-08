@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq, gte, inArray, sql } from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
 import { db } from '@/modules/platform/db/client';
-import { auditLog, calcFreightTariffs, calcRequests, calcTariffLists, users } from '@/modules/platform/db/schema';
+import { auditLog, calcFreightTariffs, calcRequests, calcTariffLists, calcVersions, users } from '@/modules/platform/db/schema';
 import { addDays, tashkentDay } from '@/modules/platform/time/tashkent';
 import { bandsAsOf, type FreightBand } from '@/modules/wms/calc/pricing';
 import { historyAsLists, type TariffHistoryRow, type TariffListBand } from '@/modules/wms/calc/tariff-rule';
@@ -93,7 +93,10 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  if (madeRequests.length) await db.delete(calcRequests).where(inArray(calcRequests.id, madeRequests));
+  if (madeRequests.length) {
+    await db.delete(calcVersions).where(inArray(calcVersions.requestId, madeRequests));
+    await db.delete(calcRequests).where(inArray(calcRequests.id, madeRequests));
+  }
   for (const zone of ['cn', 'kashgar', 'horgos']) await dropZoneRows(zone, FAR);
 });
 
@@ -371,11 +374,50 @@ describe('a mistyped zone — out of the lists at once, then deleted or moved (D
       expect(view.openJobs).toEqual([job!.id]);
       await expect(deleteTariffZone({ zone: 'cn', seenStamp: view.stamp }, ctx())).rejects.toMatchObject({ code: 'tariff_zone_known' });
       await expect(deleteTariffZone({ zone: stray, seenStamp: view.stamp }, ctx())).rejects.toMatchObject({ code: 'tariff_zone_in_use' });
-      await db.update(calcRequests).set({ completedAt: new Date() }).where(eq(calcRequests.id, job!.id));
-      // A CLOSED job does not hold the 🗑 — the page counts it for the confirm (review MONEY-2).
+      // Sealed: a version of a freight section — what the nazorat's band check reads.
+      await db.update(calcRequests).set({ completedAt: new Date(), completedVia: 'sealed', currentVersionNo: 1 }).where(eq(calcRequests.id, job!.id));
+      await db.insert(calcVersions).values({
+        requestId: job!.id,
+        versionNo: 1,
+        sealedBy: actorId,
+        validUntil: new Date(Date.now() + 86_400_000),
+        section: 'yolkira',
+        totalUsd: '90',
+      });
+      // A yo'lkira job answered «Готово» (no seal) and a SEALED rastamojka one: closed, but neither has a band check to
+      // lose (fixes' review MW-3) — the rastamojka one sealed, so the section clause is what keeps it out.
+      for (const [section, seal] of [['yolkira', false], ['rastamojka', true]] as const) {
+        const [other] = await db
+          .insert(calcRequests)
+          .values({
+            entityType: 'deal',
+            entityId: uuidv4(),
+            requestedBy: actorId,
+            itemCount: 1,
+            section,
+            dueAt: new Date(Date.now() + 3_600_000),
+            freightZone: stray,
+            completedAt: new Date(),
+            completedVia: seal ? 'sealed' : 'task',
+            currentVersionNo: seal ? 1 : 0,
+          })
+          .returning({ id: calcRequests.id });
+        madeRequests.push(other!.id);
+        if (seal) {
+          await db.insert(calcVersions).values({
+            requestId: other!.id,
+            versionNo: 1,
+            sealedBy: actorId,
+            validUntil: new Date(Date.now() + 86_400_000),
+            section,
+            totalUsd: '40',
+          });
+        }
+      }
+      // A CLOSED job does not hold the 🗑 — the page counts the sealed freight ones for the confirm (MONEY-2, MW-3).
       const closed = (await zoneView(stray))!;
       expect(closed.openJobs).toEqual([]);
-      expect(closed.closedJobs).toBe(1);
+      expect(closed.sealedJobs).toBe(1);
       const before = new Date();
       expect(await deleteTariffZone({ zone: stray, seenStamp: closed.stamp }, ctx())).toEqual({ rows: 1 });
       expect((await tariffFor(FAR)).some((b) => b.zone === stray)).toBe(false);
@@ -393,7 +435,7 @@ describe('a mistyped zone — out of the lists at once, then deleted or moved (D
       expect(audit!.before).toMatchObject({
         zone: stray,
         rows: 1,
-        closedJobs: 1,
+        sealedJobs: 1,
         lists: [{ date: FAR, bands: [{ min: 1, max: null, price: 90, perKg: false }] }],
       });
     } finally {
@@ -429,7 +471,8 @@ describe('a mistyped zone — out of the lists at once, then deleted or moved (D
         .returning({ id: calcRequests.id });
       madeRequests.push(old!.id);
       const view = (await zoneView(stray))!;
-      expect(view.closedJobs).toBe(1);
+      // Closed but never sealed: it moves along, and no band check is counted for it (MW-3).
+      expect(view.sealedJobs).toBe(0);
       await expect(renameTariffZone({ from: stray, to: 'kashgar', seenStamp: view.stamp }, ctx())).rejects.toMatchObject({
         code: 'tariff_zone_taken',
       });

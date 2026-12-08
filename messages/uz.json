@@ -4518,13 +4518,17 @@
     "tariffUndoToday": "↩ Bugungi oldingi narxlarni qaytarish",
     "tariffSavedFrom": "✅ Saqlandi — {date} dan",
     "tariffBaseUndo": "Jadval {date} dagi oldingi narxlardan to‘ldirilgan — saqlansa, bugungi ro‘yxat o‘rniga yoziladi.",
-    "tariffFutureNoteAfter": "{date} dan boshlab butun ustun shu ro‘yxat bo‘ladi. Shu kungacha {base} dan yozilgan ro‘yxat ishlaydi.",
+    "tariffFutureNoteAfter": "{date} dan boshlab butun ustun shu ro‘yxat bo‘ladi. Undan oldin: {base} gacha hozirgi narxlar, {base} dan — {base} dagi ro‘yxat.",
     "tariffCureFuture": "Tuzatish: shu ro‘yxatning «✏️ O‘zgartirish» tugmasi → ortiqcha qatorni o‘chiring yoki chegarani to‘g‘rilang → {date} dan saqlang.",
     "tariffNoneUntil": "Hozircha amalda narx yo‘q — {date} dan ro‘yxat yozilgan.",
     "tariffDeleteConfirmUntil": "{date} dan yozilgan ro‘yxat o‘chirilsinmi? Bu yo‘nalishda {next} gacha narx bo‘lmaydi, {next} dan o‘sha ro‘yxat ishlaydi.",
-    "tariffStrayConfirmClosed": "«{zone}» yo‘nalishining hamma narxlari o‘chirilsinmi? Shu nomdagi {n} ta yopilgan hisob-kitobning yo‘lkira tekshiruvi (nazorat) endi narxsiz qoladi — narxlar to‘g‘ri bo‘lsa, «→ Ko‘chirish» ularni ham olib o‘tadi.",
-    "tariffStrayClosed": "Shu nomda {n} ta yopilgan hisob-kitob bor — «→ Ko‘chirish» ularni ham yangi nomga olib o‘tadi.",
-    "tariffSameHint": "Jadval hali amaldagi ro‘yxat bilan bir xil — narx yoki chegarani o‘zgartiring, keyin saqlang."
+    "tariffStrayConfirmSealed": "«{zone}» yo‘nalishining hamma narxlari o‘chirilsinmi? Shu nomdagi {n} ta muhrlangan hisob-kitobning yo‘lkira tekshiruvi (nazorat) endi narxsiz qoladi — narxlar to‘g‘ri bo‘lsa, «→ Ko‘chirish» ularni ham olib o‘tadi.",
+    "tariffStraySealed": "Shu nomda {n} ta muhrlangan yo‘lkira hisob-kitobi bor — «→ Ko‘chirish» ularni ham yangi nomga olib o‘tadi.",
+    "tariffSameHint": "Jadval {date} dan yozilgan ro‘yxat bilan bir xil — narx yoki chegarani o‘zgartiring, keyin saqlang.",
+    "tariffStraySealedNoMove": "Shu nomda {n} ta muhrlangan yo‘lkira hisob-kitobi bor. Ko‘chirib bo‘lmaydi — to‘g‘ri yo‘nalishlarning hammasida narx bor; o‘chirilsa, ularning yo‘lkira tekshiruvi narxsiz qoladi.",
+    "tariffStrayConfirmSealedNoMove": "«{zone}» yo‘nalishining hamma narxlari o‘chirilsinmi? Shu nomdagi {n} ta muhrlangan hisob-kitobning yo‘lkira tekshiruvi (nazorat) endi narxsiz qoladi.",
+    "tariffFutureNoteNone": "{date} dan boshlab butun ustun shu ro‘yxat bo‘ladi. Shu kungacha bu yo‘nalishda narx yo‘q.",
+    "tariffFutureNoteAfterNone": "{date} dan boshlab butun ustun shu ro‘yxat bo‘ladi. Undan oldin: {base} gacha narx yo‘q, {base} dan — {base} dagi ro‘yxat."
   },
   "partners": {
     "title": "Kontragentlar",

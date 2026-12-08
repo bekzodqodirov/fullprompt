@@ -123,13 +123,21 @@ describe('the as-built review’s order and reach fixes (docs/TARIF-ROYXAT.md §
     expect(list.match(/string_agg\(/g)).toHaveLength(1);
   });
 
-  it('a move takes EVERY calculation on the old name, a correction carries a known zone only (MONEY-2)', () => {
+  it('a move takes EVERY calculation on the old name; a correction reads its zone off the LOCKED parent (MONEY-2, MW-1)', () => {
     const rename = body(read('src/modules/wms/calc/tariff-list.ts'), 'export async function renameTariffZone(');
     const update = rename.slice(rename.indexOf('UPDATE calc_requests'));
     expect(update.slice(0, update.indexOf('RETURNING'))).not.toContain('openRequestSql');
-    expect(read('src/modules/wms/calc/workspace.ts')).toContain(
-      'freightZone: old.freightZone && isKnownTariffZone(old.freightZone) ? old.freightZone : null,',
-    );
+    const recalc = body(read('src/modules/wms/calc/workspace.ts'), 'export async function recalcFromSealed(');
+    expect(recalc).toContain('const parentZone = locked.freight_zone;');
+    expect(recalc).toContain('freightZone: keptZone,');
+    expect(recalc).not.toContain('freightZone: old.freightZone');
+  });
+
+  it('the stray card counts what the nazorat reads — sealed freight jobs, one sentence for the page and the 🗑 (MW-3)', () => {
+    const list = read('src/modules/wms/calc/tariff-list.ts');
+    expect(list).toContain("q.section <> 'rastamojka'");
+    expect(list).toContain('EXISTS (SELECT 1 FROM calc_versions v WHERE v.request_id = q.id)');
+    expect(body(list, 'export async function deleteTariffZone(')).toContain('sealedFreightJobsSql(input.zone)');
   });
 
   it('the nazorat reads the column of the seal’s TASHKENT day (MONEY-3)', () => {
@@ -151,8 +159,42 @@ describe('the as-built review’s order and reach fixes (docs/TARIF-ROYXAT.md §
     expect(check.indexOf('if (dateBad)')).toBeLessThan(check.indexOf("'badRow' in read"));
     // The rows' base is compared by content too, not only by date (SCREEN-3).
     expect(editor).toContain('listContentKey(due.bands) !== listContentKey(base.bands)');
-    // An unchanged list (`tariff_same`) is known before the press, and Save waits for a change (SCREEN-8).
-    expect(editor).toContain('const same = check === null && base !== null && listContentKey(bands) === listContentKey(base.bands);');
+    // An unchanged list (`tariff_same`) is known before the press — against the list in force ON THE DATE and never
+    // beside the rebase panel — and Save waits for a change (SCREEN-8, fixes' SCR-R3).
+    expect(editor).toContain('const same = check === null && !baseMoved && due !== null && listContentKey(bands) === listContentKey(due.bands);');
+    // A refused date draws nothing about later lists or the website's rows (SCR-R4); the when-line asks it first.
+    expect(editor).toContain('const later = dateBad ? [] : props.lists.filter((l) => l.date > date);');
+    const when = editor.slice(editor.indexOf('const whenLine = (): string | null => {'));
+    expect(when.indexOf('if (dateBad) return null;')).toBeLessThan(when.indexOf('if (replaces)'));
+    // The undo's line only while the rows are still its prefill, on today (SCR-R1); the undo editor is locked to today.
+    expect(editor).toContain("props.prefill && origin === 'prefill' && date === props.today && !dateBad");
+    const undo = page.slice(page.indexOf('prefill={z.undo}') - 200, page.indexOf('prefill={z.undo}'));
+    expect(undo).toContain('lockDate');
     expect(editor).toContain('disabled={pending || check !== null || same || baseMoved');
   });
 });
+
+describe('the fixes’ own review — sentences that say only what is true (TARIF-ROYXAT §7)', () => {
+  const page = read('src/app/(protected)/admin/tarif/page.tsx');
+  const del = read('src/app/(protected)/admin/tarif/tariff-delete.tsx');
+  const editor = read('src/app/(protected)/admin/tarif/tariff-editor.tsx');
+
+  it('«→ Ko‘chirish» is named only where it is drawn (SCR-R2)', () => {
+    expect(page).toContain("free.length > 0\n                    ? t('tariffStraySealed', { n: z.sealedJobs })\n                    : t('tariffStraySealedNoMove', { n: z.sealedJobs })");
+    expect(page).toContain('canMove={free.length > 0}');
+    expect(del).toContain("props.canMove\n          ? t('tariffStrayConfirmSealed', { zone: props.zone, n: props.sealedJobs })\n          : t('tariffStrayConfirmSealedNoMove'");
+  });
+
+  it('the future-date sentence follows the list in force ON the date (SCR-R5)', () => {
+    const when = editor.slice(editor.indexOf('const whenLine = (): string | null => {'));
+    expect(when).toContain("if (due === null) return t('tariffFutureNoteNone', { date: listDateLabel(date) });");
+    expect(when).toContain("if (due.date <= props.today) return t('tariffFutureNote', { date: listDateLabel(date) });");
+    expect(when).toContain("t('tariffFutureNoteAfterNone', { date: listDateLabel(date), base: listDateLabel(due.date) })");
+  });
+
+  it('«✅ Saqlandi» only while the list it names stands; a long stray name breaks on the VED’s copy (SCR-R7, -R8)', () => {
+    expect(editor).toContain('saved && props.lists.some((l) => l.date === saved)');
+    expect(read('src/app/(protected)/hisoblash/lugatlar/page.tsx')).toContain('<p className="min-w-0 break-all text-sm font-semibold">');
+  });
+});
+

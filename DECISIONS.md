@@ -11172,3 +11172,18 @@ AGAINST the finding's first proposal (SCREEN-3): the editor does not capture the
 after any unrelated re-render with nothing on screen to say why; it compares the base's content and posts the render's
 stamp, which then vouches for exactly the list the rows were built on. Red proofs ×13 by string edit, all red.
 
+1878. **The tariff fixes reviewed in turn (docs/TARIF-ROYXAT.md §7: three lenses, two refuters per finding, 15
+findings, none refuted, ten after duplicates, all fixed).** The one that cost something was #1877's own rule: «a
+correction carries a KNOWN zone only» was justified by a zone a 🗑 had taken away and applied to every stray zone,
+including the case the round was written for — his Horgos column standing as «xorgos», not moved yet — so a sealed
+«xorgos» job's «🔁 Qayta hisoblash» could no longer be priced on its own column. The correction now reads the zone off
+the parent row it LOCKS and keeps it while it is known or still has rows. The derived reader fence caught the first
+version of that fix reading `calc_freight_tariffs` from workspace.ts — the check lives in tariff-read.ts
+(`zoneHasRows`, on the caller's transaction). The rest were sentences that said more than the code: a count of
+«closed» jobs where the nazorat reads sealed freight ones, a button named where none was drawn, «unchanged» against
+the wrong list, the undo's promise after its date moved, a «saved» chip naming a deleted list, «hozirgi narxlar» on a
+zone with none. Red proofs ×14 by string edit, all red — one (the section clause of the sealed count) first stayed
+GREEN because its rastamojka fixture was never sealed, so the other clause already excluded it; the fixture now seals
+it. LESSON, the fifth time in this project: a fix's own justification has to be checked against the case that
+motivated the round — here the review's example was the design's own premise.
+
