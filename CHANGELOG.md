@@ -55,7 +55,8 @@ qayta qurilsin**. Qadamlar: `docs/UPDATE.md` → «Yo‘lkira tarifi — ro‘yx
   (ekranda ko'rinmaydi — kerak bo'lsa, men bazadan o'qib beraman).
 - **«🔁 Qayta hisoblash»** — muhrlangan hisob xato yozilgan yo'nalishda bo'lsa va o'sha yo'nalishning narxi hali turgan
   bo'lsa, yangi hisob ham o'sha yo'nalishda ochiladi (VED ro'yxatda «⚠ ro'yxatda yo'q» belgisi bilan ko'radi). Narxi
-  o'chirilgan bo'lsa, yo'nalish bo'sh ochiladi va VED tanlaydi.
+  o'chirilgan bo'lsa, yo'nalish bo'sh ochiladi va VED tanlaydi. Shu payt kimdir o'sha yo'nalishni 🗑 qilsa yoki
+  ko'chirsa, tizim yangi hisobni ko'radi: 🗑 rad etiladi («ochiq hisob-kitob bor»), ko'chirish uni ham olib o'tadi.
 - **Oldindan yozilgan ro'yxatning «✏️ O'zgartirish»i** — endi faqat o'sha ro'yxatni, o'sha sanada o'zgartiradi (sana
   qulflangan). «↩ Oldingi narxlarni qaytarish» ham faqat bugundan. O'zgartirmasdan «Saqlash» bosilmaydi, ostida
   kulrang qator: «Jadval … dan yozilgan ro'yxat bilan bir xil».

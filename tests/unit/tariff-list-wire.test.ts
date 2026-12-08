@@ -135,8 +135,10 @@ describe('the as-built review’s order and reach fixes (docs/TARIF-ROYXAT.md §
 
   it('the stray card counts what the nazorat reads — sealed freight jobs, one sentence for the page and the 🗑 (MW-3)', () => {
     const list = read('src/modules/wms/calc/tariff-list.ts');
-    expect(list).toContain("q.section <> 'rastamojka'");
-    expect(list).toContain('EXISTS (SELECT 1 FROM calc_versions v WHERE v.request_id = q.id)');
+    expect(list).toContain("r.section <> 'rastamojka'");
+    expect(list).toContain('EXISTS (SELECT 1 FROM calc_versions v WHERE v.request_id = r.id)');
+    // …and the nazorat's own «not superseded by a sealed correction», under the alias that clause reads (MW3-COUNT).
+    expect(list).toContain('AND ${measurableRequestSql()}`;');
     expect(body(list, 'export async function deleteTariffZone(')).toContain('sealedFreightJobsSql(input.zone)');
   });
 
@@ -185,16 +187,38 @@ describe('the fixes’ own review — sentences that say only what is true (TARI
     expect(del).toContain("props.canMove\n          ? t('tariffStrayConfirmSealed', { zone: props.zone, n: props.sealedJobs })\n          : t('tariffStrayConfirmSealedNoMove'");
   });
 
-  it('the future-date sentence follows the list in force ON the date (SCR-R5)', () => {
+  it('the when-line names every list before the date, and «no prices» where none is in force (SCR-R5, WL-1, WL-2)', () => {
     const when = editor.slice(editor.indexOf('const whenLine = (): string | null => {'));
-    expect(when).toContain("if (due === null) return t('tariffFutureNoteNone', { date: listDateLabel(date) });");
-    expect(when).toContain("if (due.date <= props.today) return t('tariffFutureNote', { date: listDateLabel(date) });");
-    expect(when).toContain("t('tariffFutureNoteAfterNone', { date: listDateLabel(date), base: listDateLabel(due.date) })");
+    expect(when).toContain("const between = props.lists.filter((l) => l.date > props.today && l.date < date);");
+    expect(when).toContain("const dates = between.map((l) => listDateLabel(l.date)).join(', ');");
+    expect(when).toContain(": t('tariffFromTodayNone', { date: listDateLabel(date) });");
+    expect(when).toContain(": t('tariffFutureNoteNone', { date: listDateLabel(date) });");
   });
 
-  it('«✅ Saqlandi» only while the list it names stands; a long stray name breaks on the VED’s copy (SCR-R7, -R8)', () => {
-    expect(editor).toContain('saved && props.lists.some((l) => l.date === saved)');
-    expect(read('src/app/(protected)/hisoblash/lugatlar/page.tsx')).toContain('<p className="min-w-0 break-all text-sm font-semibold">');
+  it('«✅ Saqlandi» only while the very list it saved stands; only a stray NAME breaks anywhere (SCR-R7/-R8, SAVED-1, WRAP-1)', () => {
+    expect(editor).toContain('props.lists.some((l) => l.date === saved.date && listContentKey(l.bands) === saved.key)');
+    expect(editor).toContain('setSaved({ date, key: listContentKey(read.bands) });');
+    const ved = read('src/app/(protected)/hisoblash/lugatlar/page.tsx');
+    expect(ved).toContain('<span className="break-all">{z.zone}</span>');
+    expect(ved).not.toContain('break-all text-sm');
+  });
+
+  it('the section hint names the move only where it is drawn (MOVE-1)', () => {
+    expect(page).toContain("{free.length > 0 ? t('tariffStrayHint') : t('tariffStrayHintNoMove')}");
+  });
+
+  it('the 🗑 and the move wait for a correction in flight before they count or move (MW1-RACE)', () => {
+    const list = read('src/modules/wms/calc/tariff-list.ts');
+    expect(list).toContain('SELECT 1 FROM calc_requests WHERE freight_zone = ${zone} FOR UPDATE');
+    const del = body(list, 'export async function deleteTariffZone(');
+    expect(del.indexOf('await holdJobsOn(tx, input.zone);')).toBeGreaterThan(-1);
+    expect(del.indexOf('await holdJobsOn(tx, input.zone);')).toBeLessThan(del.indexOf('const open = '));
+    const mv = body(list, 'export async function renameTariffZone(');
+    expect(mv.indexOf('await holdJobsOn(tx, input.from);')).toBeGreaterThan(-1);
+    expect(mv.indexOf('await holdJobsOn(tx, input.from);')).toBeLessThan(mv.indexOf('UPDATE calc_requests'));
+    // The zone check a correction makes takes a TRANSACTION only — a pooled call there has no fence (MW1-FENCE).
+    expect(read('src/modules/wms/calc/tariff-read.ts')).toContain('export async function zoneHasRows(runner: Tx, zone: string)');
+    expect(read('src/modules/wms/calc/workspace.ts')).toContain('(await zoneHasRows(tx, parentZone))');
   });
 });
 

@@ -109,8 +109,11 @@ export function TariffEditor(props: {
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  /** The date the last save here wrote — «✅ Saqlandi» names it (review SCREEN-1). */
-  const [saved, setSaved] = useState<string | null>(null);
+  /**
+   * What the last save here wrote — its date and its content — so «✅ Saqlandi» is drawn only while THAT list stands
+   * (review SCREEN-1; the independent check SAVED-1: an undo or a later edit at the same date replaced it).
+   */
+  const [saved, setSaved] = useState<{ date: string; key: string } | null>(null);
   const [date, setDate] = useState(props.startDate);
   const [base, setBase] = useState<EditorList | null>(() => baseFor(props.lists, props.startDate));
   const [rows, setRows] = useState<Row[]>(() => toRows(baseFor(props.lists, props.startDate)?.bands ?? [], 0));
@@ -192,9 +195,9 @@ export function TariffEditor(props: {
           {props.openLabel}
         </button>
         {/* Only while the list it names still stands — a 🗑 since takes the sentence away (fixes' review SCR-R7). */}
-        {saved && props.lists.some((l) => l.date === saved) ? (
+        {saved && props.lists.some((l) => l.date === saved.date && listContentKey(l.bands) === saved.key) ? (
           <span className="text-xs text-good" data-testid={`${props.testid}-saved`}>
-            {t('tariffSavedFrom', { date: listDateLabel(saved) })}
+            {t('tariffSavedFrom', { date: listDateLabel(saved.date) })}
           </span>
         ) : null}
       </div>
@@ -220,12 +223,24 @@ export function TariffEditor(props: {
         ? t('tariffReplacesToday', { date: listDateLabel(date) })
         : t('tariffReplaces', { date: listDateLabel(date) });
     }
-    if (date === props.today) return t('tariffFromToday', { date: listDateLabel(date) });
-    if (due === null) return t('tariffFutureNoteNone', { date: listDateLabel(date) });
-    if (due.date <= props.today) return t('tariffFutureNote', { date: listDateLabel(date) });
+    // A zone with no list in force today has no «old prices» to keep (the independent check WL-2).
+    if (date === props.today) {
+      return current
+        ? t('tariffFromToday', { date: listDateLabel(date) })
+        : t('tariffFromTodayNone', { date: listDateLabel(date) });
+    }
+    // Every list dated after today and before the chosen date applies in its turn — all of them are named, not only
+    // the newest (the independent check WL-1).
+    const between = props.lists.filter((l) => l.date > props.today && l.date < date);
+    if (between.length === 0) {
+      return current
+        ? t('tariffFutureNote', { date: listDateLabel(date) })
+        : t('tariffFutureNoteNone', { date: listDateLabel(date) });
+    }
+    const dates = between.map((l) => listDateLabel(l.date)).join(', ');
     return current
-      ? t('tariffFutureNoteAfter', { date: listDateLabel(date), base: listDateLabel(due.date) })
-      : t('tariffFutureNoteAfterNone', { date: listDateLabel(date), base: listDateLabel(due.date) });
+      ? t('tariffFutureNoteAfter', { date: listDateLabel(date), first: listDateLabel(between[0]!.date), dates })
+      : t('tariffFutureNoteAfterNone', { date: listDateLabel(date), first: listDateLabel(between[0]!.date), dates });
   };
   const laterDates = later.map((l) => listDateLabel(l.date)).join(', ');
   const unitWords = (perKg: boolean) => (perKg ? t('tariffUnitKg') : t('tariffUnitM3'));
@@ -480,7 +495,7 @@ export function TariffEditor(props: {
                 return;
               }
               setError(null);
-              setSaved(date);
+              setSaved({ date, key: listContentKey(read.bands) });
               setOpen(false);
               router.refresh();
             });

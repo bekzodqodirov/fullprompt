@@ -5,6 +5,7 @@ import { db, type Tx } from '@/modules/platform/db/client';
 import { writeAudit, type AuditContext } from '@/modules/platform/audit/service';
 import { calendarDay, tashkentDay } from '@/modules/platform/time/tashkent';
 import { CalcError, openRequestSql } from './service';
+import { measurableRequestSql } from './version-set';
 import {
   asLists,
   columnProblem,
@@ -142,12 +143,28 @@ async function openJobsOn(zone: string): Promise<string[]> {
 
 /**
  * The calculations on a zone whose band check the nazorat reads (`calcActuals` → `freightBandCheck`): a sealed version,
- * of a section that carries freight. One sentence for the page's count and the 🗑's audit (fixes' review MW-3).
+ * of a section that carries freight, on a request no SEALED correction superseded — the nazorat's own clause
+ * (`measurableRequestSql`, which reads the request as `r`), so a job sealed and corrected on the zone counts once
+ * (the independent check MW3-COUNT). The nazorat's 90-day window is left out on purpose: an older seal still loses its
+ * column, it is only off today's screen. One sentence for the page's count and the 🗑's audit (fixes' review MW-3).
  */
 const sealedFreightJobsSql = (zone: string) => sql`
-  SELECT count(*)::int AS n FROM calc_requests q
-   WHERE q.freight_zone = ${zone} AND q.section <> 'rastamojka'
-     AND EXISTS (SELECT 1 FROM calc_versions v WHERE v.request_id = q.id)`;
+  SELECT count(*)::int AS n FROM calc_requests r
+   WHERE r.freight_zone = ${zone} AND r.section <> 'rastamojka'
+     AND EXISTS (SELECT 1 FROM calc_versions v WHERE v.request_id = r.id)
+     AND ${measurableRequestSql()}`;
+
+/**
+ * Wait for every transaction holding a calculation on the zone, before the 🗑 counts them or the move moves them (the
+ * independent check MW1-RACE). A correction (`recalcFromSealed`) holds its parent `FOR UPDATE` while it decides to
+ * keep a stray zone and inserts the child on it; the child is invisible until that commits. Locking the zone's rows
+ * waits on the parent, and the NEXT statement (READ COMMITTED: a new snapshot) sees the committed child — so the 🗑
+ * refuses it as an open job and the move takes it along. The other order is safe already: a correction that starts
+ * after this lock waits on its parent and then reads the zone's rows as the 🗑 / move left them.
+ */
+async function holdJobsOn(tx: Tx, zone: string): Promise<void> {
+  await tx.execute(sql`SELECT 1 FROM calc_requests WHERE freight_zone = ${zone} FOR UPDATE`);
+}
 
 async function sealedJobsOn(zone: string): Promise<number> {
   const rows = (await db.execute(sealedFreightJobsSql(zone))) as unknown as { n: number }[];
@@ -414,6 +431,7 @@ export async function deleteTariffZone(
   return db.transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${tariffListLockKey(input.zone)}))`);
     if ((await zoneStamp(tx, input.zone)) !== input.seenStamp) throw new CalcError('tariff_changed');
+    await holdJobsOn(tx, input.zone);
     const open = (await tx.execute(sql`
       SELECT count(*)::int AS n FROM calc_requests q
        WHERE q.freight_zone = ${input.zone} AND ${openRequestSql('q')}`)) as unknown as {
@@ -488,6 +506,7 @@ export async function renameTariffZone(
       sql`SELECT count(*)::int AS n FROM calc_freight_tariffs WHERE zone = ${input.to}`,
     )) as unknown as { n: number }[];
     if ((taken[0]?.n ?? 0) > 0) throw new CalcError('tariff_zone_taken');
+    await holdJobsOn(tx, input.from);
     const moved = (await tx.execute(sql`
       UPDATE calc_freight_tariffs SET zone = ${input.to} WHERE zone = ${input.from}
       RETURNING effective_date::text AS d`)) as unknown as { d: string }[];

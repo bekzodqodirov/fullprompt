@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq, gte, inArray, sql } from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
@@ -414,6 +415,33 @@ describe('a mistyped zone — out of the lists at once, then deleted or moved (D
           });
         }
       }
+      // Its correction, sealed on the same zone: the chain counts ONCE — the nazorat reads only the newest standing
+      // seal (`measurableRequestSql`, the independent check MW3-COUNT).
+      const [fix] = await db
+        .insert(calcRequests)
+        .values({
+          entityType: 'deal',
+          entityId: uuidv4(),
+          requestedBy: actorId,
+          itemCount: 1,
+          section: 'yolkira',
+          dueAt: new Date(Date.now() + 3_600_000),
+          freightZone: stray,
+          supersedesRequestId: job!.id,
+          completedAt: new Date(),
+          completedVia: 'sealed',
+          currentVersionNo: 1,
+        })
+        .returning({ id: calcRequests.id });
+      madeRequests.push(fix!.id);
+      await db.insert(calcVersions).values({
+        requestId: fix!.id,
+        versionNo: 1,
+        sealedBy: actorId,
+        validUntil: new Date(Date.now() + 86_400_000),
+        section: 'yolkira',
+        totalUsd: '95',
+      });
       // A CLOSED job does not hold the 🗑 — the page counts the sealed freight ones for the confirm (MONEY-2, MW-3).
       const closed = (await zoneView(stray))!;
       expect(closed.openJobs).toEqual([]);
@@ -486,6 +514,98 @@ describe('a mistyped zone — out of the lists at once, then deleted or moved (D
         .from(calcRequests)
         .where(inArray(calcRequests.id, [job!.id, old!.id]));
       expect(moved.map((m) => m.zone)).toEqual(['horgos', 'horgos']);
+    } finally {
+      await dropZoneRows(stray);
+      await dropZoneRows('horgos', FAR);
+    }
+  });
+});
+
+describe('the 🗑 and the move wait for a correction in flight (the independent check MW1-RACE)', () => {
+  /** A transaction on its own connection — the correction `recalcFromSealed` keeps open while it copies the job. */
+  async function withHolder(run: (held: postgres.ReservedSql) => Promise<void>) {
+    const helper = postgres(process.env.DATABASE_URL ?? 'postgres://postgres@127.0.0.1:5432/gsr_dev', { max: 1, onnotice: () => {} });
+    const held = await helper.reserve();
+    try {
+      await run(held);
+    } finally {
+      held.release();
+      await helper.end();
+    }
+  }
+  /** Is somebody waiting on a lock? Asked through the POOL — pg_stat_activity freezes inside an open transaction. */
+  async function someoneWaits(): Promise<boolean> {
+    for (let i = 0; i < 250; i += 1) {
+      const rows = (await db.execute(sql`
+        SELECT count(*)::int AS n FROM pg_stat_activity
+         WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()`)) as unknown as { n: number }[];
+      if (Number(rows[0]?.n ?? 0) > 0) return true;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    return false;
+  }
+  async function parentOn(zone: string): Promise<string> {
+    const [p] = await db
+      .insert(calcRequests)
+      .values({ entityType: 'deal', entityId: uuidv4(), requestedBy: actorId, itemCount: 1, section: 'yolkira', dueAt: new Date(Date.now() + 3_600_000), freightZone: zone, completedAt: new Date(), completedVia: 'sealed' })
+      .returning({ id: calcRequests.id });
+    madeRequests.push(p!.id);
+    return p!.id;
+  }
+  /** The correction's own two steps: the parent FOR UPDATE, then the child on the stray zone — not yet committed. */
+  async function openCorrection(held: postgres.ReservedSql, parent: string, zone: string): Promise<string> {
+    const child = uuidv4();
+    madeRequests.push(child);
+    await held`BEGIN`;
+    await held`SELECT 1 FROM calc_requests WHERE id = ${parent} FOR UPDATE`;
+    await held`INSERT INTO calc_requests (id, entity_type, entity_id, requested_by, item_count, section, due_at, freight_zone, supersedes_request_id)
+               VALUES (${child}, 'deal', ${uuidv4()}, ${actorId}, 1, 'yolkira', now() + interval '1 hour', ${zone}, ${parent})`;
+    return child;
+  }
+
+  it('🗑 waits, then sees the correction as an open job and refuses', async () => {
+    const stray = `xr_del_${SUFFIX}`;
+    await rawRows(stray, [{ min: 1, max: null, price: 90, date: FAR }]);
+    try {
+      const parent = await parentOn(stray);
+      const view = (await zoneView(stray))!;
+      await withHolder(async (held) => {
+        await openCorrection(held, parent, stray);
+        const del = deleteTariffZone({ zone: stray, seenStamp: view.stamp }, ctx()).then(
+          () => 'deleted',
+          (e: { code?: string }) => e.code ?? 'error',
+        );
+        expect(await someoneWaits()).toBe(true);
+        await held`COMMIT`;
+        expect(await del).toBe('tariff_zone_in_use');
+      });
+      expect((await tariffFor(FAR)).some((b) => b.zone === stray)).toBe(true);
+    } finally {
+      await dropZoneRows(stray);
+    }
+  });
+
+  it('«→ Ko‘chirish» waits, then takes the correction along with its parent', async () => {
+    const stray = `xr_mv_${SUFFIX}`;
+    const horgos = await db.select({ n: sql<number>`count(*)::int` }).from(calcFreightTariffs).where(eq(calcFreightTariffs.zone, 'horgos'));
+    expect(horgos[0]!.n, 'horgos already has rows — this test would merge into them').toBe(0);
+    await rawRows(stray, [{ min: 1, max: null, price: 90, date: FAR }]);
+    try {
+      const parent = await parentOn(stray);
+      const view = (await zoneView(stray))!;
+      let child = '';
+      await withHolder(async (held) => {
+        child = await openCorrection(held, parent, stray);
+        const move = renameTariffZone({ from: stray, to: 'horgos', seenStamp: view.stamp }, ctx());
+        expect(await someoneWaits()).toBe(true);
+        await held`COMMIT`;
+        expect(await move).toEqual({ rows: 1 });
+      });
+      const zones = await db
+        .select({ id: calcRequests.id, zone: calcRequests.freightZone })
+        .from(calcRequests)
+        .where(inArray(calcRequests.id, [parent, child]));
+      expect(zones.map((z) => z.zone)).toEqual(['horgos', 'horgos']);
     } finally {
       await dropZoneRows(stray);
       await dropZoneRows('horgos', FAR);

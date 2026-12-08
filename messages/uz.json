@@ -4518,7 +4518,7 @@
     "tariffUndoToday": "↩ Bugungi oldingi narxlarni qaytarish",
     "tariffSavedFrom": "✅ Saqlandi — {date} dan",
     "tariffBaseUndo": "Jadval {date} dagi oldingi narxlardan to‘ldirilgan — saqlansa, bugungi ro‘yxat o‘rniga yoziladi.",
-    "tariffFutureNoteAfter": "{date} dan boshlab butun ustun shu ro‘yxat bo‘ladi. Undan oldin: {base} gacha hozirgi narxlar, {base} dan — {base} dagi ro‘yxat.",
+    "tariffFutureNoteAfter": "{date} dan boshlab butun ustun shu ro‘yxat bo‘ladi. Undan oldin: {first} gacha hozirgi narxlar, keyin oldindan yozilgan ro‘yxatlar ({dates} dan).",
     "tariffCureFuture": "Tuzatish: shu ro‘yxatning «✏️ O‘zgartirish» tugmasi → ortiqcha qatorni o‘chiring yoki chegarani to‘g‘rilang → {date} dan saqlang.",
     "tariffNoneUntil": "Hozircha amalda narx yo‘q — {date} dan ro‘yxat yozilgan.",
     "tariffDeleteConfirmUntil": "{date} dan yozilgan ro‘yxat o‘chirilsinmi? Bu yo‘nalishda {next} gacha narx bo‘lmaydi, {next} dan o‘sha ro‘yxat ishlaydi.",
@@ -4528,7 +4528,9 @@
     "tariffStraySealedNoMove": "Shu nomda {n} ta muhrlangan yo‘lkira hisob-kitobi bor. Ko‘chirib bo‘lmaydi — to‘g‘ri yo‘nalishlarning hammasida narx bor; o‘chirilsa, ularning yo‘lkira tekshiruvi narxsiz qoladi.",
     "tariffStrayConfirmSealedNoMove": "«{zone}» yo‘nalishining hamma narxlari o‘chirilsinmi? Shu nomdagi {n} ta muhrlangan hisob-kitobning yo‘lkira tekshiruvi (nazorat) endi narxsiz qoladi.",
     "tariffFutureNoteNone": "{date} dan boshlab butun ustun shu ro‘yxat bo‘ladi. Shu kungacha bu yo‘nalishda narx yo‘q.",
-    "tariffFutureNoteAfterNone": "{date} dan boshlab butun ustun shu ro‘yxat bo‘ladi. Undan oldin: {base} gacha narx yo‘q, {base} dan — {base} dagi ro‘yxat."
+    "tariffFutureNoteAfterNone": "{date} dan boshlab butun ustun shu ro‘yxat bo‘ladi. Undan oldin: {first} gacha narx yo‘q, keyin oldindan yozilgan ro‘yxatlar ({dates} dan).",
+    "tariffFromTodayNone": "Bugundan ({date}) boshlab bu yo‘nalishning narxi shu ro‘yxat bo‘ladi. O‘tgan kunlarda bu yo‘nalishda narx yo‘q edi.",
+    "tariffStrayHintNoMove": "Bu yo‘nalishlar ro‘yxatda yo‘q (xato yozilgan) — botda ham, VED sahifasida ham chiqmaydi. To‘g‘ri yo‘nalishlarning hammasida narx bor, shuning uchun ko‘chirib bo‘lmaydi; keragi bo‘lmasa, o‘chirib yuboring."
   },
   "partners": {
     "title": "Kontragentlar",

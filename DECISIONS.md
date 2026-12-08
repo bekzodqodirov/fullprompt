@@ -11187,3 +11187,16 @@ GREEN because its rastamojka fixture was never sealed, so the other clause alrea
 it. LESSON, the fifth time in this project: a fix's own justification has to be checked against the case that
 motivated the round — here the review's example was the design's own premise.
 
+1879. **An independent check of #1878 (docs/TARIF-ROYXAT.md §8: two checkers, a reproducer per finding — ten found,
+ten reproduced, all fixed, 9 red proofs).** The defect was again the previous layer's own: #1878 let a correction KEEP a
+mistyped zone, decided under its parent's row lock with the child invisible until commit, while the 🗑 and the move
+judged the zone's jobs by plain reads — so a 🗑 in that moment deleted the column under an open job and a move left the
+child on the old name. Both writers now lock the zone's requests before they count or move (`holdJobsOn`); in READ
+COMMITTED the next statement sees what the correction committed. A row lock and not the zone's advisory lock in the
+correction: the move takes advisory-then-row, so a correction taking row-then-advisory would deadlock it. The rest
+made sentences exact: the sealed count dedupes a corrected chain through the nazorat's own `measurableRequestSql`, the
+future-date line names every list on the way, «from today» on a priceless zone, «✅ Saqlandi» by content, the stray
+hint without a move that is not drawn, and `zoneHasRows(runner: Tx)` so a pooled call cannot compile. STOPPING RULE
+(#1619's): the layer's findings were one defect and nine nits, and the defect sat in the previous fix's new reach —
+the next layer is the CI-order run and his first use, not another review.
+

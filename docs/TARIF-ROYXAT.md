@@ -223,3 +223,23 @@ proofs by string edit; these OVERRIDE §6 where they differ:
 - **SCR-R7 (nit)** — «✅ Saqlandi — dd.mm.yyyy dan» is drawn only while that list still stands.
 - **SCR-R8 (nit)** — the VED copy breaks a long stray name instead of widening the page at 360 px.
 
+## 8. An independent check of §7 (two checkers, a reproducer per finding — 2026-12-08)
+
+Ten findings over 0cef0f5..57d5ad1, all reproduced, all fixed, 9 more red proofs. These OVERRIDE §7 where they differ:
+
+- **MW1-RACE (defect) — the 🗑 and the move wait for a correction in flight.** §7's MW-1 let a correction keep a stray
+  zone, and the correction decides that while holding its parent `FOR UPDATE`, inserting a child the 🗑's open-job
+  count and the move's `UPDATE calc_requests` could not see: a 🗑 then deleted the column under an open job, and a
+  move left the child on the old name (both reproduced with the real functions). `deleteTariffZone` and
+  `renameTariffZone` now lock the zone's requests (`holdJobsOn`) before they count or move, and the next statement
+  sees the committed child: the 🗑 refuses it, the move takes it. The other order already waits on the parent.
+- **MW1-FENCE (nit)** — `zoneHasRows` takes a transaction only, so a pooled call inside `recalcFromSealed` cannot
+  compile (the tx-pool fence cannot see a required `typeof db | Tx` handle).
+- **MW3-COUNT / COUNT-1 (nit)** — `sealedJobs` adds the nazorat's own `measurableRequestSql`: a job sealed and corrected
+  on the zone counts once. The 90-day window is left out on purpose (an older seal still loses its column).
+- **WL-1 (nit)** — the future-date sentence names every list between today and the date, not only the newest.
+- **WL-2 (nit)** — «from today» on a zone with nothing in force says there were no prices before (`tariffFromTodayNone`).
+- **SAVED-1 (nit)** — «✅ Saqlandi» is drawn only while the very list it saved (date AND content) stands.
+- **MOVE-1 (nit)** — the stray section's hint names «→ Ko'chirish» only where a move is drawn.
+- **WRAP-1 (nit)** — on the VED's copy only the stray NAME breaks anywhere; the warning words break at spaces.
+

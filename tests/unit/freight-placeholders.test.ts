@@ -124,6 +124,8 @@ describe('the yo’lkira sentences format with exactly the names their calls pas
       'calc.tariffFutureNoteNone',
       'calc.tariffFutureNoteAfterNone',
       'calc.tariffSameHint',
+      'calc.tariffFromTodayNone',
+      'calc.tariffStrayHintNoMove',
       'costing.errFreightOverlap',
     ]) {
       expect(keys, k).toContain(k);

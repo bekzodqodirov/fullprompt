@@ -4518,7 +4518,7 @@
     "tariffUndoToday": "↩ Bring back today's earlier prices",
     "tariffSavedFrom": "✅ Saved — from {date}",
     "tariffBaseUndo": "The table is filled with the earlier prices of {date} — saving writes them over today's list.",
-    "tariffFutureNoteAfter": "From {date} the whole column becomes this list. Before that: until {base} the current prices, from {base} the list of {base}.",
+    "tariffFutureNoteAfter": "From {date} the whole column becomes this list. Before that: the current prices until {first}, then the lists written ahead (from {dates}).",
     "tariffCureFuture": "To fix: this list's «✏️ Edit» → remove the extra row or correct the edge → save from {date}.",
     "tariffNoneUntil": "No prices in force yet — a list is written from {date}.",
     "tariffDeleteConfirmUntil": "Delete the list from {date}? This route will have no prices until {next}; from {next} that list applies.",
@@ -4528,7 +4528,9 @@
     "tariffStraySealedNoMove": "{n} sealed freight calculations carry this name. They cannot be moved — every correct route already has prices; after a delete their freight check has no prices.",
     "tariffStrayConfirmSealedNoMove": "Delete every price of the route «{zone}»? {n} sealed calculations on this name lose the freight check (control).",
     "tariffFutureNoteNone": "From {date} the whole column becomes this list. Until then this route has no prices.",
-    "tariffFutureNoteAfterNone": "From {date} the whole column becomes this list. Before that: no prices until {base}, from {base} the list of {base}."
+    "tariffFutureNoteAfterNone": "From {date} the whole column becomes this list. Before that: no prices until {first}, then the lists written ahead (from {dates}).",
+    "tariffFromTodayNone": "From today ({date}) this route's prices are this list. On past days the route had no prices.",
+    "tariffStrayHintNoMove": "These routes are not in the list (mistyped) — neither the bot nor the VED page shows them. Every correct route already has prices, so they cannot be moved; delete them if not needed."
   },
   "partners": {
     "title": "Counterparties",

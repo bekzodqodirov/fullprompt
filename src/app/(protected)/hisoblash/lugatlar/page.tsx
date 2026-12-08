@@ -274,8 +274,13 @@ export default async function CalcDictionariesPage(props: {
           <div className="mt-2 space-y-3">
             {tariff.map((z) => (
               <div key={z.zone} className="space-y-1" data-testid={`dict-tariff-${z.zone}`}>
-                <p className="min-w-0 break-all text-sm font-semibold">
-                  {t.has(`zones.${z.zone}`) ? t(`zones.${z.zone}` as 'zones.cn') : z.zone}
+                <p className="min-w-0 text-sm font-semibold">
+                  {/* Only a stray NAME breaks anywhere; the words beside it break at spaces (check WRAP-1). */}
+                  {t.has(`zones.${z.zone}`) ? (
+                    t(`zones.${z.zone}` as 'zones.cn')
+                  ) : (
+                    <span className="break-all">{z.zone}</span>
+                  )}
                   {z.known ? null : (
                     <span className="ml-2 text-xs font-normal text-warn" data-testid={`dict-tariff-stray-${z.zone}`}>
                       ⚠ {t('zoneStray')}

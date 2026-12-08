@@ -4518,7 +4518,7 @@
     "tariffUndoToday": "↩ 恢复今天之前的价格",
     "tariffSavedFrom": "✅ 已保存——自 {date} 起",
     "tariffBaseUndo": "表格已按 {date} 的原价格填好——保存后将替换今天的价格表。",
-    "tariffFutureNoteAfter": "自 {date} 起整列以此表为准。在此之前：{base} 之前沿用当前价格，自 {base} 起沿用 {base} 的价格表。",
+    "tariffFutureNoteAfter": "自 {date} 起整列以此表为准。在此之前：{first} 之前沿用当前价格，之后依次沿用预先录入的价格表（自 {dates} 起）。",
     "tariffCureFuture": "修正：点此价格表的「✏️ 修改」→ 删除多余的行或调整边界 → 自 {date} 起保存。",
     "tariffNoneUntil": "目前没有生效的价格——已录入自 {date} 起的价格表。",
     "tariffDeleteConfirmUntil": "删除自 {date} 起的价格表？该线路在 {next} 之前将没有价格，自 {next} 起沿用那张表。",
@@ -4528,7 +4528,9 @@
     "tariffStraySealedNoMove": "该名称下有 {n} 个已盖章的运费计算。无法转移——所有正确线路都已有价格；删除后它们的运费核对将没有价格。",
     "tariffStrayConfirmSealedNoMove": "删除线路「{zone}」的所有价格？该名称下 {n} 个已盖章计算的运费核对（监控）将没有价格。",
     "tariffFutureNoteNone": "自 {date} 起整列以此表为准。在此之前该线路没有价格。",
-    "tariffFutureNoteAfterNone": "自 {date} 起整列以此表为准。在此之前：{base} 之前没有价格，自 {base} 起沿用 {base} 的价格表。"
+    "tariffFutureNoteAfterNone": "自 {date} 起整列以此表为准。在此之前：{first} 之前没有价格，之后依次沿用预先录入的价格表（自 {dates} 起）。",
+    "tariffFromTodayNone": "自今天（{date}）起该线路的价格为此表。过去的日子该线路没有价格。",
+    "tariffStrayHintNoMove": "这些线路不在列表中（录入错误）——机器人和 VED 页面都不显示。所有正确线路都已有价格，因此无法转移；如不需要，请删除。"
   },
   "partners": {
     "title": "合作方",

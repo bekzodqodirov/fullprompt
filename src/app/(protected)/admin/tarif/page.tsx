@@ -276,7 +276,10 @@ export default async function TariffPage() {
       {stray.length > 0 ? (
         <section className="card space-y-2 !p-3" data-testid="tariff-stray">
           <h2 className="font-semibold">{t('tariffStrayTitle')}</h2>
-          <p className="text-xs text-ink-500">{t('tariffStrayHint')}</p>
+          {/* The move is named only where it is drawn (SCR-R2, the independent check MOVE-1). */}
+          <p className="text-xs text-ink-500" data-testid="tariff-stray-hint">
+            {free.length > 0 ? t('tariffStrayHint') : t('tariffStrayHintNoMove')}
+          </p>
           {stray.map((z) => (
             <div key={z.zone} className="space-y-1 border-t border-line pt-2" data-testid={`tariff-stray-${z.zone}`}>
               <p className="flex flex-wrap items-baseline gap-x-2 text-sm">

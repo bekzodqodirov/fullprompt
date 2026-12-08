@@ -85,10 +85,12 @@ export async function tariffHistory(): Promise<TariffHistoryRow[]> {
 
 /**
  * Does a zone still have a column at all — any row, any date? A correction keeps the zone its parent was sealed on
- * while this is true (docs/TARIF-ROYXAT.md §6, fixes' review MW-1). Asked on the CALLER's runner: `recalcFromSealed`
- * asks it inside its transaction, beside the parent row it holds (#714 — never the pool from inside a transaction).
+ * while this is true (docs/TARIF-ROYXAT.md §6, fixes' review MW-1). It takes a TRANSACTION and nothing else: its one
+ * caller, `recalcFromSealed`, asks it beside the parent row it holds, and a pooled call there would be #714's freeze
+ * with no fence to see it (the tx-pool fence finds pooled functions by their `= db` default or their body; the
+ * independent check MW1-FENCE).
  */
-export async function zoneHasRows(runner: typeof db | Tx, zone: string): Promise<boolean> {
+export async function zoneHasRows(runner: Tx, zone: string): Promise<boolean> {
   const rows = (await runner.execute(
     sql`SELECT 1 AS ok FROM calc_freight_tariffs WHERE zone = ${zone} LIMIT 1`,
   )) as unknown as unknown[];
