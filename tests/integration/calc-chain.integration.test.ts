@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { db, pgClient } from '@/modules/platform/db/client';
 import {
   calcExtras,
+  calcFreightTariffs,
   calcGroups,
   calcRequestItems,
   calcRequests,
@@ -361,3 +362,47 @@ describe('the registry', () => {
     expect((await mine({ from: yesterday, to: tomorrow })).some((r) => r.requestId === first)).toBe(true);
   });
 });
+
+describe('a correction keeps the zone its parent was sealed on while that column stands (TARIF-ROYXAT §6, fixes MW-1)', () => {
+  it('a mistyped zone with rows is carried; once its rows are gone the correction starts unpicked', async () => {
+    // A private stray name (never a known zone — no other reader prices from it), dated in the past so today's
+    // column is that row: his Horgos typed «xorgos» before the lists, not moved yet.
+    const stray = `xg_${SUFFIX}`;
+    await db.insert(calcFreightTariffs).values({
+      zone: stray,
+      minDensity: '1.00',
+      maxDensity: null,
+      priceUsd: '150.0000',
+      perKg: false,
+      effectiveDate: '2026-01-01',
+    });
+    try {
+      const parent = await sealed();
+      // The parent was sealed on the stray zone (a job priced before the zone lists were filtered).
+      await db.update(calcRequests).set({ freightZone: stray }).where(eq(calcRequests.id, parent));
+      const kept = (await recalcFromSealed(parent, ctx())).id;
+      madeRequests.push(kept);
+      const keptRow = await db.query.calcRequests.findFirst({ where: eq(calcRequests.id, kept) });
+      expect(keptRow!.freightZone).toBe(stray);
+      // …and the workspace still offers it on the correction's select, priced from its column.
+      const ws = await loadWorkspace(kept);
+      expect(ws!.zones).toContain(stray);
+
+      const gone = await sealed();
+      await db.update(calcRequests).set({ freightZone: `${stray}_gone` }).where(eq(calcRequests.id, gone));
+      const unpicked = (await recalcFromSealed(gone, ctx())).id;
+      madeRequests.push(unpicked);
+      const unpickedRow = await db.query.calcRequests.findFirst({ where: eq(calcRequests.id, unpicked) });
+      expect(unpickedRow!.freightZone).toBeNull();
+
+      // A known zone is carried whatever it holds.
+      const known = await sealed();
+      const plain = (await recalcFromSealed(known, ctx())).id;
+      madeRequests.push(plain);
+      expect((await db.query.calcRequests.findFirst({ where: eq(calcRequests.id, plain) }))!.freightZone).toBe('cn');
+    } finally {
+      await db.delete(calcFreightTariffs).where(eq(calcFreightTariffs.zone, stray));
+    }
+  });
+});
+

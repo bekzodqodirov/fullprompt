@@ -30,7 +30,7 @@ import { latestTxDate } from '../finance/dates';
 import { exceedsRowUsd, nativeAmount } from '../finance/money-bounds';
 import { ALLOCATION_BASES, toUsd, type AllocationBasis } from './engine';
 import { costPool, type PoolFreight } from './pool';
-import { freightCopyFor, prepareFreightCopy, replaceFreightCopyInTx } from './freight-copy';
+import { copyDigest, freightCopyFor, prepareFreightCopy, replaceFreightCopyInTx } from './freight-copy';
 import { bandsSummary } from './freight-split';
 import type { BoxMeasure, RecomputeVerdict } from './freight-types';
 import {
@@ -226,6 +226,12 @@ export interface AddCostOptions {
    * pair somebody already answered.
    */
   twinAck?: string[];
+  /**
+   * The digest of the freight copy the person's preview drew (M6). The action compares it with its own read; THIS
+   * read is the one frozen, so it is compared again here — a tariff list saved or deleted between the two reads
+   * would otherwise freeze a copy nobody saw (judge MPC-9, docs/TARIF-ROYXAT.md).
+   */
+  freightSeen?: string;
 }
 
 export async function addCostEntry(
@@ -306,6 +312,9 @@ export async function addCostEntry(
   // the bill — the two commit together or not at all. Tariff CONFIGURATION
   // refuses here; lot data never does.
   const freightDraft = await prepareFreightCopy(input);
+  if (freightDraft && opts.freightSeen && copyDigest(freightDraft) !== opts.freightSeen) {
+    throw new CostError('freight_changed', { column: freightDraft.zone, from: freightDraft.tariffFrom });
+  }
 
   // Everything above reads on the POOL (#714); the transaction below is the
   // short one the cancelled-truck race needs. Order: the prixod, then the

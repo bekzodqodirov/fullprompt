@@ -1,13 +1,14 @@
 import { and, asc, desc, ilike, inArray, like, lte, or, sql } from 'drizzle-orm';
 import { db } from '@/modules/platform/db/client';
-import { calcBazas, calcFreightTariffs, calcPriceBook, calcRates } from '@/modules/platform/db/schema';
+import { calcBazas, calcPriceBook, calcRates } from '@/modules/platform/db/schema';
 import { writeAudit, type AuditContext } from '@/modules/platform/audit/service';
 import { productKey } from '../tnved/service';
 import { CalcError } from './service';
 import { isBazaBasis, isNumber } from './pricing';
-import type { BazaBasis, DutyMode, DutyUnit, FreightBand } from './pricing';
+import type { BazaBasis, DutyMode, DutyUnit } from './pricing';
 import { tashkentDay } from '@/modules/platform/time/tashkent';
 import { tariffFor } from './tariff-read';
+import { isKnownTariffZone } from './tariff-rule';
 
 /**
  * A typo is refused before it is stored, not after it is priced.
@@ -444,84 +445,13 @@ export async function saveRates(
 export { tariffFor, tariffHistory } from './tariff-read';
 export { bandsAsOf } from './pricing';
 
-/** The zones the tariff itself knows about — a third one needs no code. */
+/**
+ * The zones a calculation may be priced in on `date`: the KNOWN zones that have a column then (2.6 a,
+ * docs/TARIF-ROYXAT.md D6). A mistyped zone's rows stay until /admin/tarif deletes them, but from the moment it is
+ * not a known name it is no button in the staff bot and no option in the VED's select.
+ */
 export async function tariffZones(date: string): Promise<string[]> {
-  return [...new Set((await tariffFor(date)).map((r) => r.zone))].sort();
-}
-
-export async function listTariff(): Promise<
-  (FreightBand & { id: string; effectiveDate: string; future: boolean })[]
-> {
-  const today = onDate();
-  const rows = await db
-    .select()
-    .from(calcFreightTariffs)
-    .orderBy(
-      asc(calcFreightTariffs.zone),
-      asc(calcFreightTariffs.minDensity),
-      desc(calcFreightTariffs.effectiveDate),
-    );
-  return rows.map((r) => ({
-    id: r.id,
-    zone: r.zone,
-    minDensity: Number(r.minDensity),
-    maxDensity: r.maxDensity === null ? null : Number(r.maxDensity),
-    priceUsd: Number(r.priceUsd),
-    perKg: r.perKg,
-    effectiveDate: r.effectiveDate,
-    future: r.effectiveDate > today,
-  }));
-}
-
-export async function saveTariffBand(
-  input: {
-    zone: string;
-    minDensity: number;
-    maxDensity: number | null;
-    priceUsd: number;
-    perKg: boolean;
-    effectiveDate: string;
-  },
-  ctx: AuditContext,
-): Promise<string> {
-  const zone = input.zone.trim().toLowerCase();
-  if (!zone) throw new CalcError('zone_required');
-  mustBeNumber(input.priceUsd, input.minDensity, input.maxDensity);
-  if (!(input.priceUsd > 0)) throw new CalcError('price_positive');
-  if (input.minDensity < 0) throw new CalcError('band_range');
-  if (input.maxDensity !== null && input.maxDensity < input.minDensity) {
-    throw new CalcError('band_range');
-  }
-
-  const [row] = await db
-    .insert(calcFreightTariffs)
-    .values({
-      zone,
-      minDensity: input.minDensity.toFixed(2),
-      maxDensity: input.maxDensity === null ? null : input.maxDensity.toFixed(2),
-      priceUsd: input.priceUsd.toFixed(4),
-      perKg: input.perKg,
-      effectiveDate: input.effectiveDate,
-      enteredBy: ctx.actorId ?? null,
-    })
-    .onConflictDoUpdate({
-      target: [calcFreightTariffs.zone, calcFreightTariffs.minDensity, calcFreightTariffs.effectiveDate],
-      set: {
-        maxDensity: sql`excluded.max_density`,
-        priceUsd: sql`excluded.price_usd`,
-        perKg: sql`excluded.per_kg`,
-        enteredBy: sql`excluded.entered_by`,
-      },
-    })
-    .returning({ id: calcFreightTariffs.id });
-
-  await writeAudit(db, ctx, {
-    entityType: 'calc_tariff',
-    entityId: row!.id,
-    action: 'update',
-    after: { ...input, zone },
-  });
-  return row!.id;
+  return [...new Set((await tariffFor(date)).map((r) => r.zone))].filter(isKnownTariffZone).sort();
 }
 
 const toBaza = (r: typeof calcBazas.$inferSelect): BazaRow => ({

@@ -36,6 +36,7 @@
 import { sql } from 'drizzle-orm';
 import { db } from '@/modules/platform/db/client';
 import { getSetting } from '@/modules/platform/settings/service';
+import { tashkentDay } from '@/modules/platform/time/tashkent';
 import { compareQuote } from '../deals/deviation';
 import { ARRIVED_ON_A_TRUCK } from '../documents/arrivals';
 import { freightFor, sectionParts, type CalcSectionName, type FreightBand } from './pricing';
@@ -674,7 +675,9 @@ export async function calcActuals(
       foundCostTypes: refusal === 'no_actual_cost' ? toNames(row.found_names) : [],
       band: freightBandCheck({
         section,
-        tariff: bandsAsOf(tariff, String(row.sealed_at).slice(0, 10)),
+        // The seal's TASHKENT day (review MONEY-3): it priced on `onDate()`, and an early-morning seal's UTC day is
+        // the evening before — on a list-change day that reads the column the seal never saw.
+        tariff: bandsAsOf(tariff, tashkentDay(new Date(String(row.sealed_at)))),
         zone: row.freight_zone ? String(row.freight_zone) : null,
         quotedMin: num(row.freight_band_min),
         quotedRate: num(row.freight_rate),

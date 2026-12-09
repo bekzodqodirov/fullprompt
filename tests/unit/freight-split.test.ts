@@ -407,19 +407,32 @@ describe('columnProblem — what a column lacks', () => {
 });
 
 describe('copyDraft — the one constructor of a frozen copy', () => {
+  // A zone's column is a dated LIST (docs/TARIF-ROYXAT.md D1): every row of the zone at its newest date on or
+  // before the day — never «the newest row per floor», which kept a dropped band alive beside its replacement.
   const history = [
     { zone: 'cn', minDensity: 1, maxDensity: 100, priceUsd: 110, perKg: false, effectiveDate: '2026-01-01' },
     { zone: 'cn', minDensity: 101, maxDensity: null, priceUsd: 130, perKg: false, effectiveDate: '2026-01-01' },
     { zone: 'cn', minDensity: 1, maxDensity: 100, priceUsd: 120, perKg: false, effectiveDate: '2026-03-01' },
+    { zone: 'cn', minDensity: 101, maxDensity: null, priceUsd: 130, perKg: false, effectiveDate: '2026-03-01' },
     { zone: 'kashgar', minDensity: 1, maxDensity: null, priceUsd: 70, perKg: false, effectiveDate: '2026-01-01' },
   ];
-  it('reads the newest row per floor on or before the date, and names the newest date it used', () => {
+  it('reads the newest LIST on or before the date, and names its date', () => {
     const d = copyDraft('cn', history, '2026-03-15', 10, 'W');
     expect(d.ok && d.draft.bands.map((b) => b.price)).toEqual([120, 130]);
     expect(d.ok && d.draft.tariffFrom).toBe('2026-03-01');
     const before = copyDraft('cn', history, '2026-02-01', 10, 'W');
     expect(before.ok && before.draft.bands.map((b) => b.price)).toEqual([110, 130]);
     expect(before.ok && before.draft.tariffFrom).toBe('2026-01-01');
+  });
+  it('a band the newer list does not carry is GONE from its date — no ghost floor beside its replacement', () => {
+    const merged = [
+      ...history,
+      // From May the whole column is one band: «101+» is not in this list, so it prices nothing from May on.
+      { zone: 'cn', minDensity: 1, maxDensity: null, priceUsd: 140, perKg: false, effectiveDate: '2026-05-01' },
+    ];
+    const d = copyDraft('cn', merged, '2026-05-02', 10, 'W');
+    expect(d.ok && d.draft.bands.map((b) => [b.min, b.max, b.price])).toEqual([[1, null, 140]]);
+    expect(d.ok && d.draft.tariffFrom).toBe('2026-05-01');
   });
   it('a date before the first row has NO earliest-row fallback', () => {
     expect(copyDraft('cn', history, '2025-12-31', 10, 'W')).toEqual({ ok: false, problem: { kind: 'unpriced' } });
@@ -608,14 +621,17 @@ describe('columnWatch — /admin/tarif says when the one column would not split 
     expect(columnWatch('cn', whole, '2026-10-15', FREIGHT_LIGHT_BELOW)).toEqual([]);
   });
 
-  it('a later version that moves a floor is named by ITS date (an overlap stays for good — there is no delete)', () => {
-    // A row typed from 90 kg/m³ on 1 November: 90-100 is now in two rows.
-    const moved = [...whole, row(90, 150, 130, '2026-11-01')];
-    expect(columnWatch('cn', moved, '2026-10-15', FREIGHT_LIGHT_BELOW)).toEqual([
-      { from: '2026-11-01', problem: { kind: 'overlap', at: 90 } },
+  it('a later LIST that leaves a hole is named by ITS date — and a clean list from a later date cures it', () => {
+    // From 1 November the column is his table without the 101-150 band: that density is in no row from that day.
+    const holed = [...whole, ...whole.filter((r) => r.minDensity !== 101).map((r) => ({ ...r, effectiveDate: '2026-11-01' }))];
+    expect(columnWatch('cn', holed, '2026-10-15', FREIGHT_LIGHT_BELOW)).toEqual([
+      { from: '2026-11-01', problem: { kind: 'gap', from: 101, to: 150 } },
     ]);
     // Once that date comes, it is today's problem — still one line.
-    expect(columnWatch('cn', moved, '2026-11-02', FREIGHT_LIGHT_BELOW)).toHaveLength(1);
+    expect(columnWatch('cn', holed, '2026-11-02', FREIGHT_LIGHT_BELOW)).toHaveLength(1);
+    // A whole list saved from 1 December replaces the holed one entirely (docs/TARIF-ROYXAT.md D1) — nothing to say.
+    const cured = [...holed, ...whole.map((r) => ({ ...r, effectiveDate: '2026-12-01' }))];
+    expect(columnWatch('cn', cured, '2026-12-02', FREIGHT_LIGHT_BELOW)).toEqual([]);
   });
 
   it('no row at all is «unpriced» today; another zone’s rows do not count', () => {

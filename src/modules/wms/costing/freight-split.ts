@@ -1,4 +1,5 @@
-import { bandFor, type FreightBand } from '../calc/pricing';
+import { bandFor, listDateOf, type FreightBand } from '../calc/pricing';
+import { columnProblem } from '../calc/tariff-rule';
 import { ALLOCATION_BASES, type AllocationBasis } from './engine';
 import type {
   BoxMeasure,
@@ -347,24 +348,11 @@ export function rollupClients<T extends { key: string; clientKey: string; client
  * is a hole — his rule 6 clamps [lightBelow, floor) and holds what is lighter
  * — but every whole density from the lowest floor up must be covered exactly
  * once, and the top must be open (a steel lot is not refused next month).
- * Interval arithmetic, no scan: a typed floor of 99,999,999 costs nothing.
+ * It moved to the pure `calc/tariff-rule.ts` so the tariff editor runs the
+ * SAME check live in the browser (docs/TARIF-ROYXAT.md D7); re-exported here
+ * so every existing importer is untouched.
  */
-export function columnProblem(bands: FreightBandCopy[]): ColumnProblem | null {
-  const sets = bands
-    .map((b) => ({ from: Math.ceil(b.min), to: b.max === null ? null : Math.floor(b.max) }))
-    .filter((s) => s.to === null || s.to >= s.from)
-    .sort((a, b) => a.from - b.from || (a.to === null ? 1 : b.to === null ? -1 : a.to - b.to));
-  if (sets.length === 0) return { kind: 'unpriced' };
-  let reach = sets[0]!.to; // the last whole density covered so far (null = all)
-  for (let i = 1; i < sets.length; i += 1) {
-    const s = sets[i]!;
-    if (reach === null || s.from <= reach) return { kind: 'overlap', at: s.from };
-    if (s.from > reach + 1) return { kind: 'gap', from: reach + 1, to: s.from - 1 };
-    reach = s.to;
-  }
-  if (reach !== null) return { kind: 'gap', from: reach + 1, to: null };
-  return null;
-}
+export { columnProblem };
 
 const finiteBand = (b: FreightBandCopy) =>
   Number.isFinite(b.min) &&
@@ -382,8 +370,9 @@ export type CopyDraftResult =
  * The ONE constructor of a frozen copy (§9.5, E9) — the save and the panel's
  * preview both call it, so the dedupe, the finite check and the hole check
  * cannot differ between what was shown and what is frozen (#513). `history`
- * is `tariffHistory()`; the column in force on `date` is the newest row per
- * floor on or before it, with NO earliest-row fallback.
+ * is `tariffHistory()`; the column in force on `date` is the zone's newest
+ * LIST on or before it (`listDateOf`, the rule `bandsAsOf` runs), with NO
+ * earliest-row fallback.
  */
 export function copyDraft(
   zone: string,
@@ -392,19 +381,13 @@ export function copyDraft(
   lightBelow: number,
   warehouseId: string,
 ): CopyDraftResult {
-  const seen = new Set<string>();
-  const bands: FreightBandCopy[] = [];
-  let tariffFrom = '';
-  const rows = history
-    .filter((r) => r.zone === zone && r.effectiveDate <= date)
-    .sort((a, b) => (a.effectiveDate < b.effectiveDate ? 1 : a.effectiveDate > b.effectiveDate ? -1 : 0));
-  for (const r of rows) {
-    const key = `${r.minDensity}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    bands.push({ min: r.minDensity, max: r.maxDensity, price: r.priceUsd, perKg: r.perKg });
-    if (r.effectiveDate > tariffFrom) tariffFrom = r.effectiveDate;
-  }
+  // The zone's newest LIST on or before the date — `bandsAsOf`'s own rule (D1),
+  // and its date is the copy's `tariffFrom` (under the retired per-floor rule
+  // it was the newest date among the chosen rows, which is the same date).
+  const tariffFrom = listDateOf(history, zone, date) ?? '';
+  const bands: FreightBandCopy[] = history
+    .filter((r) => r.zone === zone && r.effectiveDate === tariffFrom)
+    .map((r) => ({ min: r.minDensity, max: r.maxDensity, price: r.priceUsd, perKg: r.perKg }));
   bands.sort((a, b) => a.min - b.min);
   if (!bands.every(finiteBand)) return { ok: false, problem: { kind: 'not_finite' } };
   const problem = columnProblem(bands);
@@ -415,11 +398,12 @@ export function copyDraft(
 /**
  * Will the one column split a truck bill — today, and on every later date
  * a version is already typed for (judge J31)? /admin/tarif asks it on its own
- * rows, so a mistyped floor — there is no delete, a moved floor stays an
- * overlap for good, and nothing validates on save — is said where it is
- * made, before the first bill of the day is saved by weight with a ⚠. The
+ * rows, so a broken column is said where it is made, before the first bill
+ * of the day is saved by weight with a ⚠. The
  * same constructor as every save (`copyDraft`), so the page cannot pass a
- * column the save refuses. Empty = every such date is whole.
+ * column the save refuses. Empty = every such date is whole. Since the list
+ * save (D4) refuses a broken column, only a list written before 0154 can
+ * carry a problem — and a clean «Yangi narxlar» list from today cures it.
  */
 export function columnWatch(
   zone: string,

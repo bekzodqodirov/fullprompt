@@ -186,7 +186,7 @@ export async function addCostEntryAction(input: unknown): Promise<CostActionResu
     // not the expense book's: no twin query runs for them at all.
     const twins = await twinsForCost(readerOf(actor), await costCandidateFrom(parsed.data), { warehouseId });
     if (mustWarn(twins, twinAckOf(input))) return { ok: false, twins: twinView(twins!) };
-    const entry = await addCostEntry(parsed.data, { actorId: actor.id, ...meta }, { twinAck: twins?.ids.length ? twins.ids : undefined });
+    const entry = await addCostEntry(parsed.data, { actorId: actor.id, ...meta }, { twinAck: twins?.ids.length ? twins.ids : undefined, freightSeen: seen ?? undefined });
     gap = twinGap(twins);
     if (entry.verdict?.kind === 'held') unsplit = { held: entry.verdict.held };
   } catch (err) {

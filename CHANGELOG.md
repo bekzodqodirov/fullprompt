@@ -1,5 +1,85 @@
 # CHANGELOG
 
+## 2026-12-08 — Yo'lkira tarifi: ro'yxat bilan kiritish
+
+Sizning so'zlaringiz: «yolkira tariflarini kirgazish bardak bolib ketyabti eski narx ham tablega yozilib qolyabti …
+boshqa bir yaxshi taklif ber». Javobingiz: **2.5 b**, qolgan savollar ⭐. 1-band (admin belgisi) — qilinmaydi. 3-band
+(jo'nagan mashinadan yuk qaytarish) — ko'rsatmangizni kutyapti.
+
+**Migratsiya bor: 0154.** Deploydan keyin son **155**, `/api/version` bugungi vaqt bo'lishi kerak, **tg-listen ham
+qayta qurilsin**. Qadamlar: `docs/UPDATE.md` → «Yo‘lkira tarifi — ro‘yxat bilan (2026-12-08, 0154)».
+
+### Nima o'zgardi
+- **Har bir yo'nalishning narxi endi bitta RO'YXAT, sanasi bilan.** Yangi narx — bu shu sanadan boshlab butun ustun.
+  Ro'yxatda yo'q qator o'sha sanadan ishlamaydi. Ilgari chegarani o'zgartirsangiz (masalan «201–250, 251–300» o'rniga
+  «201–260, 261–300»), eski «251–300» qatori ham ishlab qolar edi. Natijada 251–260 kg/kub da ikki narx chiqib, VED
+  hisobi, mashina yo'lkirasini bo'lish va AI narxi to'xtardi. Endi bunday bo'lmaydi.
+- **Eski narxlar o'zgarmaydi.** Migratsiya eski qatorlarni ro'yxatga aylantiradi; o'tgan har bir kun oldingidek
+  hisoblanadi.
+- **Faqat bugundan (2.5 b).** Narx bugungi yoki keyingi sanadan yoziladi. O'tgan kunlar o'zgarmaydi.
+
+### Sahifa (Boshqaruv → Yo'lkira tarifi)
+- Har yo'nalish (Yiwu/Guangzhou, Qashqar, Horgos) uchun:
+  - «**Hozir amalda · 01.01.2026 dan**» — bitta jadval, kim va qachon saqlagani bilan;
+  - oldindan yozilgan ro'yxatlar «📅 01.01.2027 dan» — ✏️ o'zgartirish va 🗑 o'chirish bilan;
+  - eskilari yopiq «**Tarix**» ichida.
+- **«✏️ Yangi narxlar»** — tanlangan sanada amaldagi jadval to'lib ochiladi; faqat o'zgarganini yozasiz:
+  - narx, chegara, «+ Qator», ✕;
+  - **birlik** («/ m³» yoki «/ kg») har qatorda o'zidan keladi. O'chirib qayta qo'shilgan 1000+ qator ham «/ kg» bo'lib
+    qaytadi. Birlikni o'zgartirsangiz, saqlashdan oldin so'raladi;
+  - «Qaysi sanadan» — bugundan ikki yilgacha;
+  - tekshiruv yozib turgan paytingizda ishlaydi: bo'shliq, bitta zichlikka ikki qator yoki oxirgi qatorning «gacha»si
+    to'ldirilgan bo'lsa, so'z bilan aytadi va «Saqlash» bosilmaydi;
+  - keyingi sanada boshqa ro'yxat bo'lsa, ogohlantiradi: bu o'zgarish o'sha kundan ishlamaydi, o'sha ro'yxatni ham ✏️
+    bilan tuzating;
+  - Xitoy ustunida, 31.12.2026 gacha: saytdagi narxdan farq qiladigan qator belgilanadi (u zichlikda AI mashina narxini
+    o'zi aytmaydi). 2027-yil sanasi tanlansa: «shu kundan AI narxni shu ro'yxatdan aytadi, birinchi narxli javob sizning
+    ✅ingizni kutadi».
+- **«↩ Oldingi narxlarni qaytarish»** — bugun saqlangan ro'yxatni xato bo'lsa bekor qilish yo'li.
+- **Horgos** hali narxsiz. Ochganingizda «Qashqar narxlaridan to'ldirish» tugmasi bor — bu nusxa: keyin Qashqar
+  o'zgarsa, Horgos o'zi o'zgarmaydi (pastdagi savol).
+- **Yo'nalish faqat ro'yxatdan** (2.6 a). Xato yozilib qolgan yo'nalish sahifaning pastida chiqadi: «→ Ko'chirish»
+  (narxlari to'g'ri bo'lsa, bo'sh yo'nalishga) yoki 🗑. Bunday yo'nalish botdagi tugmalardan va VED sahifasidan darhol
+  yo'qoladi.
+- Telefonda har qator ikki qatorga bo'linadi — raqamlar to'liq ko'rinadi.
+- VED sahifasidagi (Hisoblash → Lug'atlar) tarif ham shu ko'rinishda: sanasi bilan, faqat o'qish uchun.
+
+### Tayyor bo'lgach yana tekshirildi (3 tomondan, 19 ta topilma — hammasi tuzatildi)
+- **Ikki kishi bir vaqtda saqlasa.** Sahifa endi avval «belgini», keyin narxlarni o'qiydi. Shu orada boshqa odam
+  saqlasa, sizning saqlashingiz rad etiladi («boshqa odam o'zgartirdi») — uning narxi ustidan yozib yuborilmaydi.
+- **«→ Ko'chirish» endi shu nomdagi hamma hisob-kitoblarni olib o'tadi** — yopilganlarini ham. Shunda «Nazorat»dagi
+  yo'lkira tekshiruvi ko'chgan narxlarni o'qishda davom etadi.
+- **Xato yo'nalishni 🗑 qilganda** — shu nomda muhrlangan yo'lkira hisob-kitoblari bo'lsa, tasdiq so'rovi nechtasini
+  aytadi: ularning yo'lkira tekshiruvi narxsiz qoladi. «→ Ko'chirish» chizilmagan bo'lsa (to'g'ri yo'nalishlarning
+  hammasida narx bor), so'rov uni tilga olmaydi. O'chirilgan narxlar audit yozuvida sanasi va narxi bilan qoladi
+  (ekranda ko'rinmaydi — kerak bo'lsa, men bazadan o'qib beraman).
+- **«🔁 Qayta hisoblash»** — muhrlangan hisob xato yozilgan yo'nalishda bo'lsa va o'sha yo'nalishning narxi hali turgan
+  bo'lsa, yangi hisob ham o'sha yo'nalishda ochiladi (VED ro'yxatda «⚠ ro'yxatda yo'q» belgisi bilan ko'radi). Narxi
+  o'chirilgan bo'lsa, yo'nalish bo'sh ochiladi va VED tanlaydi. Shu payt kimdir o'sha yo'nalishni 🗑 qilsa yoki
+  ko'chirsa, tizim yangi hisobni ko'radi: 🗑 rad etiladi («ochiq hisob-kitob bor»), ko'chirish uni ham olib o'tadi.
+- **Oldindan yozilgan ro'yxatning «✏️ O'zgartirish»i** — endi faqat o'sha ro'yxatni, o'sha sanada o'zgartiradi (sana
+  qulflangan). «↩ Oldingi narxlarni qaytarish» ham faqat bugundan. O'zgartirmasdan «Saqlash» bosilmaydi, ostida
+  kulrang qator: «Jadval … dan yozilgan ro'yxat bilan bir xil».
+- **Xato sana** (o'tgan kun, ikki yildan keyin) yozilsa, avval shu aytiladi; jadval boshqa ro'yxatdan qayta
+  to'ldirilmaydi.
+- Xatoli ro'yxatning «Tuzatish» yo'li endi to'g'ri tugmani aytadi: bugungisi — «✏️ Yangi narxlar», oldindan
+  yozilgani — o'zining «✏️ O'zgartirish»i, o'z sanasidan.
+- Hozir narx yo'q, lekin oldindan ro'yxat yozilgan bo'lsa: «Hozircha amalda narx yo'q — 01.02.2027 dan ro'yxat
+  yozilgan» (ilgari «hali narx kiritilmagan» deyilardi). Kelajak sanasi tanlanganda «shu kungacha» gapi o'sha kungacha
+  aslida nima ishlashini aytadi: hozirgi narxlar, oldindan yozilgan ro'yxat yoki «narx yo'q».
+- «Birlik tartibi noto'g'ri» xabari zichlik bo'yicha aniq yozildi. «Saqlandi» yonida qaysi sanadan saqlangani
+  chiqadi. Saqlangan vaqt Toshkent kuni bilan ko'rsatiladi.
+- «Nazorat» (hisob va haqiqat) muhrlangan narxni muhrlangan kunning Toshkent sanasidagi tarif bilan tekshiradi (ertalab
+  muhrlangan hisob oldingi kunning narxi bilan solishtirilardi).
+
+### Savol
+1. **Horgos va Qashqar narxi.** 18-javobingiz: «Qashqar va Horgos narxlari bir xilda». Qaysi biri kerak?
+   - a) ⭐ Horgos doim Qashqar narxida hisoblansin. Qashqar narxini o'zgartirsangiz, Horgos ham o'zi o'zgaradi.
+   - b) Bir marta nusxa olinsin («Qashqar narxlaridan to'ldirish» tugmasi). Keyin Horgos o'z jadvali bo'lib qoladi.
+
+   Hozir b) qurilgan. Agar Horgosga o'z ro'yxatini saqlasangiz va keyin a) ni tanlasangiz, saqlangan ro'yxat o'chirilishi
+   kerak bo'ladi.
+
 ## 2026-12-04 — Tax refund belgisi va bitimsiz / hisobsiz yuk
 
 Sizning so'zlaringiz: «kelgan yuk tax refund boladgan bolsa check qoyib ketish xtoydan chiqish oldi eslatada planda

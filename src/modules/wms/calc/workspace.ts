@@ -96,6 +96,8 @@ import {
 import { childStateSql } from './chain';
 import { intakeDoorSql, parseIntakeDoor, stampIntakeDoorInTx } from './intake-door';
 import { guessedZoneFor } from './zone-guess';
+import { isKnownTariffZone } from './tariff-rule';
+import { zoneHasRows } from './tariff-read';
 import { volumeIsLinesSum } from './line-totals';
 import { advanceHandsOffInTx } from './hands-off';
 import { amendedSinceSql, refuseIfAmendedSinceInTx } from './amended-since';
@@ -782,7 +784,10 @@ export async function loadWorkspace(
     volumeFromLines: volumeIsLinesSum(volumeM3, items),
     density: weightKg !== null && volumeM3 !== null && volumeM3 > 0 ? weightKg / volumeM3 : null,
     freightZone: request.freightZone,
-    zones,
+    // A request already on a zone no longer offered (a mistyped one, docs/TARIF-ROYXAT.md D6) keeps it as an
+    // option: a select that cannot render the stored value shows «— tanlang —» over a job that still prices and
+    // seals from that zone's rows (judge MR-6, #171's shape). Picking it again is refused by `setFreightZone`.
+    zones: request.freightZone && !zones.includes(request.freightZone) ? [...zones, request.freightZone] : zones,
     guessedZone: guessedZoneFor(request.fromCity, zones),
     fromCity: request.fromCity,
     groups,
@@ -2649,13 +2654,27 @@ export async function recalcFromSealed(
       // correction inherits the way it inherits `source`: the VED re-prices,
       // the seller who chose the door did not change.
       const [locked] = (await tx.execute(sql`
-        SELECT entity_type, entity_id::text AS entity_id, ${intakeDoorSql(sql.raw('calc_requests'))} AS door
+        SELECT entity_type, entity_id::text AS entity_id, ${intakeDoorSql(sql.raw('calc_requests'))} AS door,
+               freight_zone
           FROM calc_requests WHERE id = ${requestId}::uuid FOR UPDATE`)) as unknown as {
         entity_type: string;
         entity_id: string;
         door: string | null;
+        freight_zone: string | null;
       }[];
       if (!locked) throw new CalcError('not_found');
+      // The zone the correction carries (docs/TARIF-ROYXAT.md §6 MONEY-2, then the fixes' review MW-1): the parent's,
+      // read off the LOCKED row (a «→ Ko‘chirish» committed since the pooled read moved it), kept while it can still
+      // price — a known name, or a mistyped one whose column still stands (his Horgos typed «xorgos», not moved yet:
+      // the job was sealed on it and its correction must be priced on the same column). Only a zone a 🗑 took away
+      // starts the correction unpicked, rather than carrying a refusal the VED never chose.
+      const parentZone = locked.freight_zone;
+      const keptZone =
+        parentZone === null
+          ? null
+          : isKnownTariffZone(parentZone) || (await zoneHasRows(tx, parentZone))
+            ? parentZone
+            : null;
       if (locked.entity_type === 'lead') {
         const open = (await tx.execute(sql`
           SELECT 1 AS ok FROM leads l JOIN lead_stages s ON s.id = l.stage_id
@@ -2688,7 +2707,7 @@ export async function recalcFromSealed(
           volumeM3: old.volumeM3,
           source: old.source,
           noteId: old.noteId,
-          freightZone: old.freightZone,
+          freightZone: keptZone,
           // VED 2.0 (J19's rule): a correction inherits the certificate answer
           // and the fee override — the sender did not change, only the numbers.
           hasCertificate: old.hasCertificate,

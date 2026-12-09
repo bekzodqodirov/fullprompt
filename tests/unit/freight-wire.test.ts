@@ -113,7 +113,18 @@ describe('the module graph', () => {
   it('freight-split.ts and pool.ts stay pure (no database, no node)', () => {
     for (const rel of ['src/modules/wms/costing/freight-split.ts', 'src/modules/wms/costing/pool.ts', 'src/modules/wms/costing/freight-types.ts']) {
       const imports = [...strip(read(rel)).matchAll(/from ['"]([^'"]+)['"]/g)].map((m) => m[1]!);
-      for (const i of imports) expect(['../calc/pricing', './engine', './freight-split', './freight-types'], `${rel}: ${i}`).toContain(i);
+      for (const i of imports) {
+        expect(['../calc/pricing', '../calc/tariff-rule', './engine', './freight-split', './freight-types'], `${rel}: ${i}`).toContain(i);
+      }
+    }
+    // …and what it reaches: the list rules (docs/TARIF-ROYXAT.md) import only modules with no imports of their own
+    // — the tariff editor, a client component, runs them in the browser.
+    const rule = [...strip(read('src/modules/wms/calc/tariff-rule.ts')).matchAll(/from ['"]([^'"]+)['"]/g)].map((m) => m[1]!);
+    for (const i of rule) {
+      expect(['./pricing', '../../platform/time/tashkent', './tariff-seed', '../costing/freight-types'], `tariff-rule.ts: ${i}`).toContain(i);
+    }
+    for (const leaf of ['src/modules/wms/calc/pricing.ts', 'src/modules/platform/time/tashkent.ts', 'src/modules/wms/calc/tariff-seed.ts']) {
+      expect(strip(read(leaf)), leaf).not.toMatch(/^import /m);
     }
   });
 });
@@ -231,7 +242,9 @@ describe('his 2b (2026-10-15): every reader of a split is keyed by LOT', () => {
   it('/admin/tarif says when the one column would not split a bill, through the save’s own constructor (judge J31)', () => {
     const page = strip(read('src/app/(protected)/admin/tarif/page.tsx'));
     expect(page).toContain('const zone = freightSplitZone();');
-    expect(page).toMatch(/columnWatch\(zone, history, tashkentDay\(\), FREIGHT_LIGHT_BELOW\)/);
+    // Today once, for the watch AND the lists the page draws beside it (docs/TARIF-ROYXAT.md D7) — one day per render.
+    expect(page).toContain('const today = tashkentDay();');
+    expect(page).toMatch(/columnWatch\(zone, history, today, FREIGHT_LIGHT_BELOW\)/);
     const split = strip(read('src/modules/wms/costing/freight-split.ts'));
     expect(body(split, 'export function columnWatch(')).toMatch(/copyDraft\(zone, history, from, lightBelow, ''\)/);
   });

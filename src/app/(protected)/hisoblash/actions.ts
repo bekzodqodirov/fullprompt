@@ -45,7 +45,6 @@ import {
   saveBaza,
   savePriceBook,
   saveRates,
-  saveTariffBand,
 } from '@/modules/wms/calc/dictionaries';
 import { landingItems } from '@/modules/wms/calc/intake';
 import { isCalcSection } from '@/modules/wms/calc/labels';
@@ -813,34 +812,6 @@ export async function lookupRatesAction(code: string): Promise<
  * The VED gives the discount, and a discount only means anything against a
  * list price somebody else owns. His own screen shows the tariff read-only.
  */
-export async function saveTariffAction(input: {
-  zone: string;
-  minDensity: number;
-  maxDensity: number | null;
-  priceUsd: number;
-  perKg: boolean;
-  effectiveDate: string;
-}): Promise<CalcFormState> {
-  let who;
-  try {
-    who = await authorize('admin.dictionaries.manage');
-  } catch (err) {
-    if (err instanceof AuthError) return { error: 'forbidden' };
-    throw err;
-  }
-  const meta = await requestMeta();
-  try {
-    await saveTariffBand(input, { actorId: who.id, ...meta });
-  } catch (err) {
-    if (err instanceof CalcError) return { error: err.code };
-    if (isServerBehind(err)) return { error: 'server_behind' };
-    throw err;
-  }
-  revalidatePath('/admin/tarif');
-  revalidatePath('/hisoblash/lugatlar');
-  return { ok: true };
-}
-
 export async function proposeAction(id: string): Promise<CalcFormState> {
   return run('ved.docs', (ctx) => proposeGroups(id, ctx), `/hisoblash/${id}`);
 }
