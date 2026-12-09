@@ -284,11 +284,17 @@ export const TOOL_SPECS: ModelToolSpec[] = [
       "category — javob nima haqida: greeting — faqat salomlashish, minnatdorchilik yoki xayrlashish; status — mijozning o'z yuki qayerda yoki qachon keladi; " +
       "faq — kompaniya haqida umumiy savol (manzil, ish tartibi, qoidalar, taqiqlangan tovar); qualification — yuk haqida ma'lumot so'rash (nima, necha kub/kg, qayerdan, qayerga); " +
       "price — narx aytilgan yoki so'ralgan har qanday javob; complaint — shikoyat, norozilik, pul yoki zarar talabi; other — boshqasi. " +
-      `confidence — 0 dan 1 gacha son: ${OWNER_WORD} shu matnni HECH O'ZGARTIRMAY yuborish ehtimoli, sening bahoing (0.8 = shunday 10 ta javobdan 8 tasini o'zgartirmay yuboradi). Oshirib yuborma: shubha bo'lsa past qo'y.`,
+      `confidence — 0 dan 1 gacha son: ${OWNER_WORD} shu matnni HECH O'ZGARTIRMAY yuborish ehtimoli, sening bahoing (0.8 = shunday 10 ta javobdan 8 tasini o'zgartirmay yuboradi). Oshirib yuborma: shubha bo'lsa past qo'y. ` +
+      "reply_parts — mijozga ketadigan xabar(lar), har biri alohida Telegram xabari: odatda bitta; nechta bo'lishi mumkinligi 3-qoidada.",
     strict: true,
     input_schema: obj({
       reply_needed: { type: 'boolean' },
-      reply_text: { type: 'string' },
+      // The reply as its MESSAGES (stage 1b P1): one or more, each a Telegram message of its own. The schema carries
+      // the parts ALONE and never a `reply_text` beside them — two fields that must say the same thing are two
+      // answers the model may make disagree, and a strict schema can state neither the count (no maxItems) nor
+      // that equation. The count is the prompt's (rule 3, `agent_turn_max_parts`) and the code's (`composeTurn`
+      // folds anything past it); the joined text every pre-1b reader reads is made from them (`joinParts`).
+      reply_parts: { type: 'array', items: { type: 'string' } },
       language: { type: 'string', enum: [...AGENT_LOCALES] },
       gloss_uz: { type: 'string' },
       category: { type: 'string', enum: [...CATEGORIES] },

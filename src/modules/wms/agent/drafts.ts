@@ -6,7 +6,7 @@ import { kickTelegramDrain, notifyStaffTelegram, queueStaffTelegram } from '../.
 import { offerStandsSql, releasedOfferWhere } from '../calc/workspace';
 import { autoPayload } from './auto-card';
 import { countdownMayRide, recordAutoVerdictInTx, settleSupersededAuto, type AutoPlan } from './auto-send';
-import { cardAsks, cardDrawsSend, cardExtra, cardTeaches } from './card';
+import { cardAsks, cardDrawsSend, cardExtra, cardTeaches, digestBody } from './card';
 import { renderDraftCardFull, type DraftRow } from './card-io';
 import { bindMoved, chatIdentity, type AgentContext } from './context';
 import { estimatesStand } from './estimate-check';
@@ -367,7 +367,10 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
     const extra = {
       ...cardExtra({
         id: row.id,
-        body: row.proposedBody ?? '',
+        // The text the press digest is over (card `digestBody`) — the parts with their separator, exactly what
+        // `decideDraft` recomputes from the stored row: the raw body here would draw a three-part turn's ✅ with
+        // a digest its own press never matches (A12's `stale_card` for ever, stage 1b P1).
+        body: digestBody(row),
         actions: n.actions,
         blocked: !sendable,
         live: true,

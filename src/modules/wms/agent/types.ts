@@ -2,6 +2,7 @@ import type { CalcFacts, CalcSection } from '../calc/intake';
 import type { LessonSetMark } from './lesson-rules';
 import type { PolicyMemory } from './policy-input';
 import type { PolicyResult } from './policy';
+import type { TurnPart } from './turn';
 
 /** The shapes a draft row stores — shared by the writer, the card and the decision. */
 
@@ -173,6 +174,14 @@ export interface DraftPolicyJson {
    * card lines («💳 Kartaga yozildi: 1 359 $» or why not), `stage` = the stage step's outcome code (for the record).
    */
   afterSent?: AfterSentMark;
+  /**
+   * The turn's parts when it is MORE than one plain message (stage 1b P1, turn.ts): two or three prose parts, or a
+   * part the code appended (`block`, `holding`). `proposed_body` is always these JOINED (`joinParts`), so every reader
+   * that knows nothing of parts reads the turn it always read; the card, the press digest and the approval's outbox
+   * rows read them through `partsOf`, which trusts them only while they still make the body. Absent = one prose part
+   * — every draft written before 1b, and every one-message turn after it.
+   */
+  parts?: TurnPart[];
 }
 
 /** The after-sent job's record on its draft (§2.4, §3.2). */

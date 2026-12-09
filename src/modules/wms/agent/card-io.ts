@@ -534,7 +534,9 @@ export function renderDraftCardFull(
     // explains);
     // …and once the reply WENT, what it settled on the card (§2.4): «💳 Kartaga yozildi: 1 359 $», or why not.
     notes: [...(card.calcLine ? [card.calcLine] : []), ...systemLines(p, o), ...afterSentLines(d), ...(p.notes ?? []), ...extraNotes],
-    reply: d.finalBody ?? d.proposedBody ?? '',
+    // The turn as the press approves it (card `digestBody`): its parts with the separator between them — he sees
+    // the split he approves (stage 1b P1); one part draws the body as it always was.
+    reply: digestBody(d),
     gloss: d.finalBody ? null : d.glossUz,
     ledger: d.finalBody ? [] : (p.ledger ?? []),
     actions: actionLines((d.actions ?? []) as ComposedAction[]),

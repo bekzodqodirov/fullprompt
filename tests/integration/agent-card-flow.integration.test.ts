@@ -299,7 +299,7 @@ function composing(text: string): CallModel {
         name: 'compose_reply',
         input: {
           reply_needed: true,
-          reply_text: text,
+          reply_parts: [text],
           language: 'uz',
           gloss_uz: '',
           category: 'qualification',

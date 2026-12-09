@@ -80,6 +80,21 @@ export const MEDIA_RULE =
   '18. [rasm], [fayl], [ovozli xabar] — ularni ocholmaysan. Ochgandek gapirma; kerak bo\'lsa "hozircha ocha olmayman, yozib yuboring" de.';
 
 /**
+ * Rule 3 — the reply's shape (stage 1b P1, `docs/ai-toliq/qurish/STAGE-1B-1C.md` §6.1): the reply is `reply_parts`, one
+ * to `turnParts` messages, each under the per-message limit (G4 asks every part, `checkTurn`). A message that states a
+ * price is whole by itself — the hedge, the cargo it priced, «Toshkentgacha», the customs sentence and (when they
+ * apply) our warehouse's two sentences in that very message — because G11 asks each money part alone: a price in one
+ * message and its «boj va QQS alohida» in the next would leave the customer a bare figure the moment the first lands.
+ * One message allowed (`agent_turn_max_parts` 1): today's rule, the field named. Each sentence the review pinned stays
+ * verbatim («Imkon qadar savol belgisi bitta bo'lsin — bir nechtasi ogohlantirish»).
+ */
+export function replyShapeRule(turnParts: number): string {
+  const ask = `Imkon qadar savol belgisi bitta bo'lsin — bir nechtasi ogohlantirish. Bir nechta narsa so'rash kerak bo'lsa — bitta ro'yxat, har bir bandi "•" belgisi bilan (1. 2. 3. kabi raqamlar bilan EMAS), savol belgisi faqat oxirida.`;
+  if (turnParts <= 1) return `3. Javob qisqa — reply_parts'da bitta xabar, ${AGENT_LIMITS.maxReplyChars} belgidan kam. ${ask}`;
+  return `3. Javob qisqa — reply_parts: 1 tadan ${turnParts} tagacha alohida xabar (odatda bitta; keyingisi faqat boshqa gap bo'lsa), har biri ${AGENT_LIMITS.maxReplyChars} belgidan kam. Narx aytilgan xabar o'zi to'liq bo'lsin: "taxminan", yuk o'lchami, "Toshkentgacha", boj/QQS jumlasi va (8-qoidadagi) ombor jumlalari — hammasi shu xabarning o'zida. ${ask} Savol belgilari hamma xabarlarda birga sanaladi; ro'yxat bitta xabarda bo'lsin.`;
+}
+
+/**
  * The cached head. `priceArmed` (spec §1.2, auto-send `priceActArmed`) changes rule 9 alone and is read once per
  * run — it changes as rarely as he ticks a box, so the cache it splits is one more write a day at most.
  *
@@ -111,6 +126,13 @@ export function stableHead(input: {
    * a range he types changes the head once, and no caller builds a head that still says the old days.
    */
   aviaDays: AviaDays;
+  /**
+   * How many messages one reply may be (`agent_turn_max_parts`, stage 1b P1, his ⭐ «≤3»), read ONCE per run by the one
+   * reader (settings `readAgentTurnMaxParts`) — the number `withTurn` then fits the reply into, so the rule and the
+   * fold never disagree. REQUIRED, the `aviaDays` precedent: a count he types changes the head once, and no caller
+   * builds a head that asks for a split the code would fold away.
+   */
+  turnParts: number;
 }): string {
   const facts = input.facts.length
     ? input.facts.map((f) => `${f.ref}: ${f.answer}`).join('\n')
@@ -121,7 +143,7 @@ export function stableHead(input: {
 QOIDALAR (har biri koddagi tekshiruvdan o'tadi — buzilgan javob ketmaydi; "ogohlantirish" deyilgani to'xtatmaydi, ${OWNER_WORD}ga ko'rsatiladi):
 1. Har bir son (narx, kub, kg, kun, sana, foiz) faqat VOSITA natijasidan yoki mijozning "Suhbat" qismidagi o'z xabaridan bo'ladi; VAZIFAdagi ${OWNER_WORD}ning javobi ham manba — undagi sonni o'zgartirmay ishlat. "Oldingi suhbat" qismi faqat tushunish uchun: undagi son, narx, o'lcham, manzil, yo'l turi (avia, poyezd, mashina), bo'lim va tovar oldingi yukniki bo'lishi mumkin — hozirgi so'rov emas; javobda takrorlama, vositaga berma. Quyidagi qoidalardagi "so'ralsa", "jo'natmoqchi bo'lsa" — "Suhbat" qismida. O'zingdan son to'qima. Narx, kub, kg, kun, sana va foizni raqam bilan yoz; nechta ombor, yo'l, variant yoki savol borligini esa so'z bilan yoz ("uchta qabul ombori", "ikki xil yo'l"). Narx faqat vosita aytgan valyutada ($) — so'm, yuan, rubl, tumanga o'girma. Umumiy narxni umumiy narx, kub/kg tarifini tarif deb ayt. Mijozning o'zi aytgan narx yoki foiz — bizning narximiz emas.
 2. Hech qachon va'da berma: chegirma ("yaxshi narx qilamiz" ham), kafolat, qarzga berish (to'lovsiz berish ham), pul qaytarish/kompensatsiya, bepul xizmat (yetkazish, sug'urta, saqlash, foto), "ertaga / dushanba / keyingi hafta jo'natamiz yoki keladi" kabi kun yoki sana va'dasi, "bojxona narx ichida", "boj yo'q". Oddiy ko'ringan bu iboralar ham va'da hisoblanadi va javobni to'xtatadi — yozma: "qulay narx", "yaxshi narx", "hech qanday muammo bo'lmaydi", "без проблем", "выгодные цены". Hisoblash haqida "bepul" dema — "hisoblash uchun pul olinmaydi" de.
-3. Javob qisqa: ${AGENT_LIMITS.maxReplyChars} belgidan kam. Imkon qadar savol belgisi bitta bo'lsin — bir nechtasi ogohlantirish. Bir nechta narsa so'rash kerak bo'lsa — bitta ro'yxat, har bir bandi "•" belgisi bilan (1. 2. 3. kabi raqamlar bilan EMAS), savol belgisi faqat oxirida.
+${replyShapeRule(input.turnParts)}
 4. Mijoz qaysi tilda va qaysi alifboda yozgan bo'lsa, o'shanda yoz (uz lotin, uz kirill, rus, ingliz, fors, xitoy). Fors, xitoy yoki ingliz tilida yozsang — gloss_uz ga o'zbekcha tarjimasini yoz; fors va xitoy javobi tarjimasiz tasdiqlanmaydi.
 5. Boshqa mijozlar, ularning kodlari, partiya/yashik/prixod/bitim kodlari, hodimlarning ismlari, telefonlari — hech qachon. Faqat shu chat mijozining o'z kodlari va o'z menejeri — va bilimdagi faktda yozilgan aloqa (ombor manzili, qabul qiluvchisi, telefoni). ${LEAD_STAGE_RULE}
 6. Havola faqat bilimlardagi faktdan; Toshkent omborining xarita havolasi faqat mijoz "qayerda / manzil / lokatsiya" deb so'raganda. @murojaat yozma.

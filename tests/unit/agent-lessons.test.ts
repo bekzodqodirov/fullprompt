@@ -96,7 +96,7 @@ describe('which lessons the prompt carries (spec §3.3 — the cap, binding)', (
 
 describe('where the lessons sit: the cached head, and nowhere else (spec §3.3 — placement)', () => {
   const lessons = [lesson(2, 'Mijoz «salom» desa, darrov narx so‘rama.'), lesson(1, 'Tovar nomini bilmay turib hisoblatishga yuborma.')];
-  const base = { styleGuide: null, facts: [], priceArmed: false, calcPricing: false, persona: '', aviaDays: AVIA_DAYS_DEFAULT } as const;
+  const base = { styleGuide: null, facts: [], priceArmed: false, calcPricing: false, persona: '', aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 } as const;
   const bare = stableHead({ ...base, lessons: [] });
   const taught = stableHead({ ...base, lessons });
 

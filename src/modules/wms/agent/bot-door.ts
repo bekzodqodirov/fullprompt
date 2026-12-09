@@ -8,7 +8,7 @@ import { actorGrants } from '../../platform/rbac/authorize';
 import { readAgentNightPrices, readAgentTalkHoldSec, type AgentNightPrices } from '../../platform/settings/service';
 import type { AgentOp as BotAgentOp } from '../../platform/telegram/staff-bot';
 import { phoneSiblingClients } from '../client-cabinet/service';
-import { digestBody, hitWords } from './card';
+import { hitWords, joinedBody } from './card';
 import { actionLines } from './card-io';
 import { agentOwnerConnected, agentRunning, readAgentConfig, setAgentMode, AgentConfigError } from './config';
 import {
@@ -286,7 +286,9 @@ export async function agentPress(staffId: string, op: AgentOp, id: string, diges
       const r = await decideDraft(actor, id, 'edit', {}, ctx);
       if (!r.ok) return { toast: DECIDE_WORDS[r.code].slice(0, 190) };
       const [d] = await db.select({ finalBody: agentDrafts.finalBody, proposedBody: agentDrafts.proposedBody }).from(agentDrafts).where(eq(agentDrafts.id, id));
-      const current = d ? digestBody(d) : '';
+      // His words go as ONE message (turn `partsOf`): the box he copies from is the turn joined, never the card's
+      // separator (stage 1b P1) — a separator pasted back would go to the customer as text.
+      const current = d ? joinedBody(d) : '';
       return {
         toast: '✏️',
         reply: EDIT_PROMPT,

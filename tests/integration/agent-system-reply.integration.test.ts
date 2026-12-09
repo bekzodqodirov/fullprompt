@@ -132,7 +132,7 @@ function replying(): CallModel & { requests: ModelRequest[] } {
           name: 'compose_reply',
           input: {
             reply_needed: true,
-            reply_text: 'Tushunarli. Yuk Guanchjoudanmi?',
+            reply_parts: ['Tushunarli. Yuk Guanchjoudanmi?'],
             language: 'uz',
             gloss_uz: '',
             category: 'qualification',
@@ -501,7 +501,7 @@ describe('the persona\'s name: one writer (the seat\'s door), one reader, the ru
             name: 'compose_reply',
             input: {
               reply_needed: true,
-              reply_text: 'Assalomu alaykum! Yukingiz qayerdan?',
+              reply_parts: ['Assalomu alaykum! Yukingiz qayerdan?'],
               language: 'uz',
               gloss_uz: '',
               category: 'qualification',

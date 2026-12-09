@@ -429,7 +429,7 @@ describe('the redraft’s instruction (§2.2, judge learn)', () => {
   });
 
   it('prompt rule 1 says the task’s answer is a source too — in the cached head, once', () => {
-    const head = stableHead({ styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT });
+    const head = stableHead({ styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 });
     expect(head.split(`VAZIFAdagi ${OWNER_WORD}ning javobi ham manba`)).toHaveLength(2);
   });
 });

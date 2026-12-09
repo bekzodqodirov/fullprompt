@@ -51,7 +51,7 @@ import {
 } from './auto-gate';
 import type { CalcSubmitAction } from './calc-submit';
 import type { CalcPriceGateFacts } from './calc-price';
-import { cardDigest, digestBody } from './card';
+import { cardDigest, digestBody, joinedBody } from './card';
 import { complaintIn } from './complaint';
 import { chatMessages, toldInSilenceOf } from './context';
 import { agentAutoReady, agentFullP1Ready, agentFullP2Ready, agentRunning, disarmAutoInTx, mayRunAgent, readAgentConfig, type AutoDisarmReason } from './config';
@@ -268,7 +268,8 @@ export async function autoLoopFact(
   d: Pick<AutoDraftShape, 'managerUserId' | 'peerId' | 'anchorTgMessageId' | 'policy' | 'finalBody' | 'proposedBody'>,
   at: Date,
 ): Promise<boolean> {
-  const half = await gateLoopFor({ managerUserId: d.managerUserId, peerId: d.peerId, anchorTgMessageId: d.anchorTgMessageId, body: digestBody(d) }, at);
+  // The turn's JOINED text (card `joinedBody`): the detector fingerprints turns, not the card's split (stage 1b P1).
+  const half = await gateLoopFor({ managerUserId: d.managerUserId, peerId: d.peerId, anchorTgMessageId: d.anchorTgMessageId, body: joinedBody(d) }, at);
   if (half.held) return true;
   const system = systemReasonOfPolicy((d.policy ?? {}) as { system?: unknown });
   if (system === null) return half.ownRepeat;
@@ -459,7 +460,9 @@ export async function autoFactsFor(
       actionTypes: actions.map((a) => (typeof a?.type === 'string' ? a.type : '?')),
       category: d.category,
       language: d.language,
-      body: digestBody(d),
+      // The turn as ONE text (card `joinedBody`) — what every whole-text gate fact was measured on; the per-part
+      // facts are their own (`money.partWithoutDestination`, stage 1b P1).
+      body: joinedBody(d),
       confidence: confidenceOf(d.confidence),
       ledger: ledgerLinesOf(policy.ledger),
       hasEstimate: memory?.hasEstimate === true,
@@ -469,11 +472,11 @@ export async function autoFactsFor(
       customerLocale: memory?.customerLocale ?? null,
       // A Chinese numeral the readers cannot tell from a word (0148 fix) — over the reply less its facts' quoted
       // Chinese, as G1 reads it; a memory that cannot be read holds one (fails closed).
-      unreadNumeral: unreadOf(digestBody(d), memory),
+      unreadNumeral: unreadOf(joinedBody(d), memory),
     },
     tools,
     money: {
-      unnamed: memory ? unnamedOf(digestBody(d), memory) : false,
+      unnamed: memory ? unnamedOf(joinedBody(d), memory) : false,
       // The stored figures priced again NOW (§1.3) — at the scheduling and again at the press, with the function the
       // send step asks: a tariff edit or a new avia rate during the hold never lets the old figure out by itself.
       moved: quoted ? (await estimatesStand(estimates, opts.now)) === 'estimate_moved' : false,

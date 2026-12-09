@@ -20,7 +20,7 @@ import { openCalcCapFor } from '../../platform/settings/calc-cap';
 import type { AviaDays } from '../../platform/settings/service';
 import { guardForUser } from '../crm/account-guard';
 import { seesAllTg } from '../crm/conversations';
-import { cardDigest, cardDrawsSend, cardTeaches, digestBody, lessonRewritingNow } from './card';
+import { cardDigest, cardDrawsSend, cardTeaches, digestBody, joinedBody, lessonRewritingNow } from './card';
 import { answeredNow, cardReadsFor, renderDraftCardFull } from './card-io';
 import { autoCountingDown } from './auto-card';
 import { autoCardStatesFor, readAutoConfig, type AutoCardState, type AutoConfig } from './auto-send';
@@ -101,8 +101,8 @@ export interface WebDraft {
 type DraftRow = typeof agentDrafts.$inferSelect;
 type OutboxRow = typeof agentOutbox.$inferSelect;
 
-/** The ✅'s digest, exactly as `decideDraft` recomputes it — `digestBody`, stored actions. */
-export function webDigest(d: Pick<DraftRow, 'finalBody' | 'proposedBody' | 'actions'>): string {
+/** The ✅'s digest, exactly as `decideDraft` recomputes it — `digestBody` (the parts with their separator), stored actions. */
+export function webDigest(d: Pick<DraftRow, 'finalBody' | 'proposedBody' | 'policy' | 'actions'>): string {
   return cardDigest(digestBody(d), (d.actions ?? []) as ComposedAction[]);
 }
 
@@ -147,7 +147,9 @@ function toWeb(
     needsOwner: d.needsOwner,
     blocked: d.blocked || card.tooLong,
     ownText: d.finalBody !== null,
-    body: digestBody(d),
+    // The ✏️ box's prefill: the turn as ONE text (card `joinedBody`) — his words go as one message, and the card's
+    // separator pasted back would reach the customer as text (stage 1b P1).
+    body: joinedBody(d),
     digest: webDigest(d),
     cardText: answered ? `${card.text}\n\n✍️ Javobingiz: «${answered}»` : card.text,
     chatHref: chatHrefOf(d),
@@ -587,7 +589,7 @@ export interface AutoSentRow {
   /** «GS777 · Ali Valiyev» — the card's own label for the customer. */
   customerLabel: string;
   pressedAt: Date;
-  /** The words it approved (`digestBody`). */
+  /** The words it approved, as the card drew them (`digestBody` — a turn's parts with the separator between them). */
   text: string;
   delivery: AutoDelivery;
   /** When Telegram took it — 'sent' only. */

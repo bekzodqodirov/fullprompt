@@ -6,7 +6,7 @@ import { agentConversations, agentRuns, clients, tgChatRules, tgMessageFlags, tg
 import { enqueue } from '../../platform/jobs/boss';
 import { logger } from '../../platform/logger';
 import { tashkentDay, tashkentDayStart } from '../../platform/time/tashkent';
-import { aviaDays, readAgentPersonaName, type AviaDays } from '../../platform/settings/service';
+import { aviaDays, readAgentPersonaName, readAgentTurnMaxParts, type AviaDays } from '../../platform/settings/service';
 import { canLogInSql } from '../../platform/users/login';
 import { pumpIsFresh, readGuard } from '../crm/account-guard';
 import { lateNote } from './card';
@@ -53,6 +53,7 @@ import {
 } from './numbers';
 import { AI_HONEST_LINE, CUSTOMS_OFFER_SENTENCE, hanOnly, nameWordsOf, type PolicyResult } from './policy';
 import { AGENT_LOCALES } from './locale';
+import { composeTurn, joinParts, partsOfReply, proseOf, type TurnPart } from './turn';
 
 /**
  * One run of the AI sotuvchi for one customer message (spec §17.3).
@@ -89,7 +90,13 @@ export type RunResult =
 
 export interface ComposeReply {
   replyNeeded: boolean;
+  /** The reply as ONE text — its parts joined (turn `joinParts`): what every pre-1b reader and the whole-text check read. */
   replyText: string;
+  /**
+   * The reply as its MESSAGES (stage 1b P1, turn.ts), read only through `partsOfReply`, which trusts them while they
+   * still make `replyText`. Absent — a reply composed with a text alone (a test's, a tayyor matn's) — is one prose part.
+   */
+  parts?: TurnPart[];
   language: AgentLocale;
   glossUz: string;
   category: string;
@@ -125,6 +132,12 @@ interface LoopResult {
    * matn (`systemLoop`) states no day, and nothing then vouches for one. REQUIRED, so no loop forgets which days it was.
    */
   aviaDays: AviaDays | null;
+  /**
+   * How many messages this run's turn may be (`agent_turn_max_parts`, stage 1b P1) — the number rule 3 TOLD the model,
+   * so `withTurn` fits the reply into the count the model was asked for. 1 for a tayyor matn (`systemLoop`), which is
+   * one message by construction. REQUIRED, like the days: the prompt and the fold read one number.
+   */
+  turnParts: number;
 }
 
 const CAP_LOCK = 'agent_run_cap';
@@ -220,12 +233,26 @@ export function confidenceOf(v: unknown): number | null {
   return Math.round(v * 100) / 100;
 }
 
+/**
+ * The model's `reply_parts` as prose parts: strings, trimmed, the empty ones dropped — a strict schema can say neither
+ * «non-empty» nor «at most three». The count is not judged here: `withTurn` fits the parts into the turn's messages.
+ */
+export function replyPartsOf(v: unknown): TurnPart[] {
+  if (!Array.isArray(v)) return [];
+  return v
+    .map((x) => asText(x).trim())
+    .filter((t) => t !== '')
+    .map((body): TurnPart => ({ kind: 'prose', body }));
+}
+
 function parseCompose(input: Record<string, unknown>): ComposeReply {
   const lang = AGENT_LOCALES.find((l) => l === input.language) ?? 'uz';
   const actions = Array.isArray(input.actions) ? (input.actions as Record<string, unknown>[]) : [];
+  const parts = replyPartsOf(input.reply_parts);
   return {
     replyNeeded: input.reply_needed !== false,
-    replyText: asText(input.reply_text).trim(),
+    replyText: joinParts(parts),
+    parts,
     language: lang,
     glossUz: asText(input.gloss_uz).trim(),
     category: asText(input.category) || 'other',
@@ -285,6 +312,11 @@ export async function runLoop(input: {
    * offer, its words and its day sources say this pair in every round, and the loop hands it on to `memoryFor`.
    */
   aviaDays: AviaDays;
+  /**
+   * How many messages a reply may be (`agent_turn_max_parts`, stage 1b P1), read ONCE for the run like the days: rule 3
+   * says this number in every round, and the loop hands it on to `withTurn`, which fits the reply into it.
+   */
+  turnParts: number;
 }): Promise<LoopResult> {
   const { ctx } = input;
   const started = input.now().getTime();
@@ -326,6 +358,7 @@ export async function runLoop(input: {
         lessons: input.lessons,
         persona: input.persona,
         aviaDays: input.aviaDays,
+        turnParts: input.turnParts,
       }),
       system: runTail({ day: input.day, canary: input.canary }),
       messages,
@@ -341,7 +374,7 @@ export async function runLoop(input: {
     messages.push({ role: 'assistant', content: res.content });
     const uses = res.content.filter((b): b is Extract<ModelBlock, { type: 'tool_use' }> => b.type === 'tool_use');
     const compose = uses.find((u) => u.name === 'compose_reply');
-    if (compose) return { compose: parseCompose(compose.input), tools, outcomes, usage, aviaDays: input.aviaDays };
+    if (compose) return { compose: parseCompose(compose.input), tools, outcomes, usage, aviaDays: input.aviaDays, turnParts: input.turnParts };
     if (uses.length === 0) throw new Error(res.stopReason === 'max_tokens' ? 'max_tokens' : 'no_compose');
     const results: ModelBlock[] = [];
     for (const u of uses) {
@@ -718,6 +751,7 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
           lessons: taught.lessons,
           persona: await readAgentPersonaName(),
           aviaDays: await aviaDays(),
+          turnParts: await readAgentTurnMaxParts(),
         });
     settle = {
       inputTokens: loop.usage.inputTokens,
@@ -729,8 +763,12 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     await settleToolCalls(runId, settle);
     // «Botmisiz?» answered by code before anything judges the reply (his 1 b): the honest line in front of it — or, when
     // the model wrote nothing (the burst asked only that), as the reply itself. A tayyor matn is the code's whole reply:
-    // no road rule reads it («send it as text» is no hand-over in a flight's chat).
-    const drafted = system ? loop.compose : withBotAnswer(withAviaRule(withRailRule(loop.compose, ctx), loop, ctx, act), ctx);
+    // no road rule reads it («send it as text» is no hand-over in a flight's chat). Then the turn is put together
+    // (stage 1b P1): the parts fitted into the messages rule 3 allowed, the joined text made from them.
+    const drafted = withTurn(
+      system ? loop.compose : withBotAnswer(withAviaRule(withRailRule(loop.compose, ctx), loop, ctx, act), ctx),
+      loop.turnParts,
+    );
     if (!drafted.replyNeeded && !drafted.needsOwner) {
       settle = { ...settle, outcome: 'no_reply', error: null };
       return { outcome: 'no_reply' };
@@ -908,7 +946,11 @@ export function localeToRemember(ctx: Pick<AgentContext, 'burst' | 'anchor' | 'm
  * this draft alone; it adds nothing to the phones, links, names or Han text a reply may carry (an address or a
  * phone is his ✏️ text, verbatim — the bot refuses one in an answer).
  */
-export function memoryFor(ctx: AgentContext, loop: LoopResult, facts: KbHit[], canary: string, ownerAnswer: string | null = null): PolicyMemory {
+/**
+ * `loop` without `turnParts` (stage 1b P1): how many messages a reply may be decides how the reply is CUT, never what a
+ * figure in it vouches for, so the memory neither reads it nor asks its callers (and their fixtures) to carry it.
+ */
+export function memoryFor(ctx: AgentContext, loop: Omit<LoopResult, 'turnParts'>, facts: KbHit[], canary: string, ownerAnswer: string | null = null): PolicyMemory {
   // His «Temir yo'l mendan so'rasin»: in a chat about rail no figure the
   // machine found may carry a price — not the truck's website figure worded
   // as a rail one, not the avia rate. Dropped from the memory the ✅ re-runs
@@ -1805,6 +1847,7 @@ function systemLoop(ctx: AgentContext, reason: SystemReplyReason): LoopResult {
     outcomes: [],
     usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
     aviaDays: null,
+    turnParts: 1,
   };
 }
 
@@ -1817,6 +1860,11 @@ function systemLoop(ctx: AgentContext, reason: SystemReplyReason): LoopResult {
  * so an empty reply BECOMES the line, in the language the chat leans on (system-reply `systemLocaleOf`). Runs on both
  * run paths, before the empty-reply test and before the policy. The mark (`honestLine`) makes the gate read the reply
  * as a tayyor matn: a Persian or Chinese one is his card until he approved it (J27).
+ *
+ * A reply of several messages (stage 1b P1) takes the line at the front of its FIRST message — where the customer
+ * reads it first, and where the card shows it — and the joined text follows; a prepend to the text alone would leave
+ * the parts without the line the card shows. When the line would push that message past `too_long`'s length, the line
+ * is a message of its own in front of it (STAGE-1B-1C §4.1): one long message is still one message.
  */
 export function withBotAnswer(
   c: ComposeReply,
@@ -1827,14 +1875,33 @@ export function withBotAnswer(
   if (empty) {
     const language = systemLocaleOf(customerLocaleOf(ctx).locale, ctx.customerScript);
     const line = AI_HONEST_LINE[language];
-    return { ...c, replyNeeded: true, replyText: line.text, language, glossUz: line.glossUz, honestLine: true };
+    return { ...c, replyNeeded: true, replyText: line.text, parts: undefined, language, glossUz: line.glossUz, honestLine: true };
   }
   const line = AI_HONEST_LINE[c.language];
   if (c.replyText.includes(line.text)) return { ...c, honestLine: true };
   // The translation he reads covers the line too — only where the model wrote one (a Persian reply with none stays
   // `gloss_missing`: its own part is still unread).
   const glossUz = c.glossUz && line.glossUz ? `${line.glossUz}\n${c.glossUz}` : c.glossUz;
-  return { ...c, replyText: `${line.text}\n${c.replyText}`, glossUz, honestLine: true };
+  const [first, ...rest] = partsOfReply(c);
+  if (!first) return { ...c, replyText: line.text, parts: undefined, glossUz, honestLine: true };
+  const merged = `${line.text}\n${first.body}`;
+  const parts: TurnPart[] =
+    [...merged].length <= AGENT_LIMITS.maxReplyChars
+      ? [{ ...first, body: merged }, ...rest]
+      : [{ kind: 'prose', body: line.text }, first, ...rest];
+  return { ...c, replyText: joinParts(parts), parts, glossUz, honestLine: true };
+}
+
+/**
+ * The reply put together as a TURN (stage 1b P1, turn `composeTurn`): the model's prose parts fitted into the messages
+ * rule 3 allowed (`agent_turn_max_parts`) — more parts than that are folded into the last one, never dropped — and the
+ * joined text made from them, so `replyText` and the parts say one thing for every step after. Runs on both run paths
+ * after the rules that rewrite the reply (`withBotAnswer`) and before the empty-reply test and the policy: the policy
+ * judges the turn as it will be sent. P2 adds the holding line here, 1c the blocks — one place a turn is made.
+ */
+export function withTurn(c: ComposeReply, max: number): ComposeReply {
+  const parts = composeTurn({ prose: proseOf(partsOfReply(c)).map((p) => p.body), max });
+  return { ...c, parts, replyText: joinParts(parts) };
 }
 
 /**
@@ -2249,6 +2316,7 @@ export async function runOwnerTriggered(
       lessons: taught.lessons,
       persona,
       aviaDays: await aviaDays(),
+      turnParts: await readAgentTurnMaxParts(),
     });
     settle = {
       inputTokens: loop.usage.inputTokens,
@@ -2258,8 +2326,9 @@ export async function runOwnerTriggered(
       toolCalls: loop.tools.map((x) => ({ name: x.name, ok: x.ok, text: x.text, estimate: x.estimate })),
     };
     await settleToolCalls(runId, settle);
-    // «Botmisiz?» answered by code on this path too (his 1 b) — before the empty-reply test and the policy.
-    const drafted = withBotAnswer(withAviaRule(withRailRule(loop.compose, ctx), loop, ctx, act), ctx);
+    // «Botmisiz?» answered by code on this path too (his 1 b) — before the empty-reply test and the policy — and the
+    // turn put together the same way (stage 1b P1).
+    const drafted = withTurn(withBotAnswer(withAviaRule(withRailRule(loop.compose, ctx), loop, ctx, act), ctx), loop.turnParts);
     if (!drafted.replyNeeded && !drafted.needsOwner) {
       settle = { ...settle, outcome: 'no_reply', error: null };
       return { outcome: 'no_reply' };

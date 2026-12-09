@@ -55,9 +55,9 @@ export const TURN_PARTS_MAX = 3;
 export const OUTBOX_PARTS_MAX = 9;
 
 /**
- * How the parts make the ONE text every pre-1b reader reads (`reply_text`, `proposed_body`): a blank line, which a
- * reply's own paragraphs already use — so a reader that never heard of parts reads the turn as one message with
- * paragraphs, and the whole-text checks judge it exactly as before.
+ * How the parts make the ONE text every pre-1b reader reads (`ComposeReply.replyText`, `proposed_body`): a blank
+ * line, which a reply's own paragraphs already use — so a reader that never heard of parts reads the turn as one
+ * message with paragraphs, and the whole-text checks judge it exactly as before.
  */
 export const PART_JOIN = '\n\n';
 
@@ -128,6 +128,25 @@ export function partsOf(d: { proposedBody: string | null; finalBody: string | nu
   const stored = storedParts(((d.policy ?? {}) as { parts?: unknown }).parts);
   if (stored && joinParts(stored) === body) return stored;
   return [{ kind: 'prose', body }];
+}
+
+/**
+ * The parts a COMPOSED reply carries (`ComposeReply.parts`, run.ts) — the same trust a draft's get (`partsOf`): only
+ * while they still make the reply's text. A step that rewrote `replyText` and left the parts reads as its text, one
+ * part; absent parts are one prose part, which is every reply a test or a tayyor matn composes with a text alone.
+ */
+export function partsOfReply(c: { replyText: string; parts?: readonly TurnPart[] }): TurnPart[] {
+  return partsOf({ proposedBody: c.replyText, finalBody: null, policy: c.parts ? { parts: c.parts } : null });
+}
+
+/**
+ * What a draft's policy stores of its turn (`policy.parts`, drafts `draftFromRun`): the parts when the turn is more
+ * than one message or carries a part the code wrote; nothing for ONE prose part — its body already says it, and such a
+ * draft stores exactly what every draft before 1b stored.
+ */
+export function partsToStore(parts: readonly TurnPart[]): TurnPart[] | undefined {
+  if (parts.length > 1 || parts.some((p) => p.kind !== 'prose')) return parts.map((p) => ({ ...p }));
+  return undefined;
 }
 
 /** The prose parts alone — what the model wrote; the code's parts (`block`, `holding`) are identical by construction. */

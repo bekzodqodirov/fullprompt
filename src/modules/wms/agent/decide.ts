@@ -57,6 +57,7 @@ import { ANSWER_WAIT_MS, answerTextRefusal, type AnswerContact } from './owner-a
 import { isNudge } from './worthy';
 import type { PolicyHit } from './policy';
 import type { ComposedAction, DraftPolicyJson } from './types';
+import { cardTextOf, joinParts, partsOf } from './turn';
 
 /**
  * His decision on a draft (spec §17.7) — ONE function for the bot's buttons
@@ -1047,10 +1048,15 @@ export async function decideDraft(
   // the same policy, the same CAS below on the status read here. His own words, once typed, are
   // the body; a second ✏️ over them means he is changing them, and ✅ waits for the new ones.
   if (d.status === 'editing' && d.finalBody !== null) return { ok: false, code: 'editing' };
-  const body = (d.finalBody ?? d.proposedBody ?? '').trim();
+  // The turn as it goes (stage 1b P1): its parts — one outbox row each, below — and their joined text, which is the
+  // stored body itself and what the policy re-runs on. The press digest is over the CARD's text of them (card
+  // `digestBody`, the separator between parts): a press approves the split he saw.
+  const parts = partsOf(d);
+  const body = joinParts(parts);
   if (!body) return { ok: false, code: 'empty' };
   const actions = (d.actions ?? []) as ComposedAction[];
-  if (opts.digest !== undefined && opts.digest !== cardDigest(body, actions)) return { ok: false, code: 'stale_card' };
+  const cardText = cardTextOf(parts);
+  if (opts.digest !== undefined && opts.digest !== cardDigest(cardText, actions)) return { ok: false, code: 'stale_card' };
 
   // The CRM's own send switch stops the pump too (send-step `sending_disabled`
   // is FINAL), so an approval made while it is off would only be cancelled a
@@ -1238,11 +1244,18 @@ export async function decideDraft(
     // landing between the read and here put the FIRST on the queue while the card, re-drawn from
     // the row, said the second was being sent). The words that go are the words that were pressed.
     const [held] = await tx
-      .select({ status: agentDrafts.status, finalBody: agentDrafts.finalBody, proposedBody: agentDrafts.proposedBody, actions: agentDrafts.actions })
+      .select({
+        status: agentDrafts.status,
+        finalBody: agentDrafts.finalBody,
+        proposedBody: agentDrafts.proposedBody,
+        actions: agentDrafts.actions,
+        // Where the parts live (card `digestBody`): a writer that re-split the turn since the read changed the card.
+        policy: agentDrafts.policy,
+      })
       .from(agentDrafts)
       .where(eq(agentDrafts.id, draftId))
       .for('update');
-    if (!held || held.status !== d.status || held.finalBody !== d.finalBody || cardDigest(digestBody(held), held.actions as ComposedAction[]) !== cardDigest(body, actions)) {
+    if (!held || held.status !== d.status || held.finalBody !== d.finalBody || cardDigest(digestBody(held), held.actions as ComposedAction[]) !== cardDigest(cardText, actions)) {
       return false;
     }
     // The chat still the machine's to answer (the final check): his 🙋, read under the draft's lock — the
