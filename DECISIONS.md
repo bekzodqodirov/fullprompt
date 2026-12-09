@@ -11204,3 +11204,47 @@ STOPPING RULE
 (#1619's): the layer's findings were one defect and nine nits, and the defect sat in the previous fix's new reach —
 the next layer is the CI-order run and his first use, not another review.
 
+
+## Horgos — Qashqar ustunidan (2026-12-09; NO migration, ledger stays 155; numbered #1880-; spec `docs/TARIF-ROYXAT.md` §9, binding)
+
+1880. **His «1 a»: Horgos's column IS Kashgar's from 09.12.2026 — a fixed, dated fact in code, applied in `asLists`.**
+Question 1 of 2026-12-08 asked follow (a ⭐) against the one-press copy #161 shipped (b); he answered «1 a / 2 a ozing
+merge qil» (2 a = merge #161, done as `9a20984`). Designed by a workflow (three scouts mapped every tariff reader; two
+designs — a dated DB fact vs the AI plan's setting adapted to lists; a judge) and attacked by four lenses before code
+(23 findings, all absorbed). The judge chose the CODE constant `TARIFF_ZONE_FOLLOWS` (calc/tariff-seed.ts) over a
+table and a page switch: the house already fixes `OWNER_TARIFF_FROM` in code so two installations read the same column
+on the same day, a migration would stamp the day it RUNS (CI, the dev databases and production each a different follow
+date), and his answer asked for no switch. The rule lives in ONE function every pricing reader already asks —
+`asLists` = `withFollowers(ownLists(…))` — so the VED's price, the seal, `tariffZones` (bot buttons, the select,
+`openCalcRequest`), the AI-VED road reply and the nazorat changed with no edit of their own. The STAGE-4-6 plan's
+«`tariffHistory` stays raw» was rejected: under it every Horgos seal reads `band_missing` on the nazorat for ever.
+`withFollowers` RE-DATES the source's list in force on `from` to `from` (never to its own date — an own Horgos list
+between the two would outrank the follow), drops the follower's own rows dated `from` or later, and keeps the ones
+before — so a day's column is its own or the source's, never a union, and no `band_ambiguous` can come from the follow.
+The map is a null-prototype object read through `Object.hasOwn` (a stray spelt «constructor» follows nothing — MH-3).
+No chain and `cn` never a follower, pinned with the China column's bands, the bill copy's digest and the AI's
+fingerprint identical with and without the follow (U10). A page switch is NOT built: ending or changing a follow is a
+new dated fact when he asks (the question is in the CHANGELOG), and the AI plan's never-built `tariff_zone_follows` /
+`resolveBands` / page select are marked SUPERSEDED in STAGE-4-6 and COVERAGE (OWN-1).
+
+1881. **The page reads each zone's OWN lists; a follower has no editor; the lists the follow outranks may be removed.**
+`tariffLists` builds its views from `ownLists` — the design's `followed` marker on derived rows was dropped because the
+views must never see derived rows at all (they have no record, and the meta fallback would print «0154 dan oldin
+qator-qator» under Kashgar's prices). A follower's view: `current` null, `future` [], `past` = its own lists before
+`from`, `unread` = its own lists from `from`. The writer refuses a follower (`listRefusal` → `tariff_zone_follows`,
+before anything is read). The CHANGELOG of 2026-12-08 had told him a Horgos list saved under (b) would have to be
+DELETED under (a) (OWN-2), so `deleteTariffList` accepts a follower's own list dated `from` or later WHATEVER today is —
+price-neutral by construction, its audit says `unread: true`; a list before `from` stays the past (2.5 b). Horgos is a
+move target for a mistyped zone while it has no row at all (`ownRows`, the move's own `tariff_zone_taken` question);
+the hint, the open-jobs line, the sealed line and the move's confirm say what a move onto a follower really does (kept
+dates, unread dates, the seals from `from` on whose nazorat check will read Kashgar — `sealedDays`, each job's current
+version's Tashkent day — MH-1, W1, OWN-3, T6), and the move's audit names the unread dates. Kashgar's list audits carry
+`followers` (W4): that row is the only record of Horgos's price changing. «✅ Tarif to'g'ri» waits on
+`tariffColumnLockKey(zone)` — the key of the zone whose rows MAKE the column (W2; unchanged for `cn`).
+
+1882. **A red proof stayed GREEN on a row from an earlier run: `audit_log` refuses DELETE.** Stripping `followers` from
+the Kashgar list's audit left the integration test green, because `[audit]` — an unordered read of every row for that
+(zone, date) — found the previous run's row. #67b's trap met #1662's: a table nobody may clean is a table whose every
+read must be bound to the run (`gte(createdAt, since)`, newest last). 19 of 19 red proofs red after that. Also stated:
+the e2e pins the WORDS only (the price follow is proven against postgres — review T1), and its labels come from the ru
+bundle, because the demo users read ru (T3).

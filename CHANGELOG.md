@@ -1,5 +1,45 @@
 # CHANGELOG
 
+## 2026-12-09 — Horgos narxi = Qashqar narxi (javobingiz «1 a»)
+
+Javobingiz: «1 a / 2 a ozing merge qil». Tarif ro'yxati (PR #161) asosiy versiyaga birlashtirildi. Horgos endi o'zi
+Qashqar narxiga ergashadi.
+
+**Migratsiya yo'q.** Agar 0154 serveringizda hali bo'lmasa, bu o'zgarish u bilan birga keladi (son **155**).
+Aks holda faqat `/api/version` bugungi vaqtni ko'rsatishi kerak. **tg-listen ham qayta qurilsin.** Qadamlar:
+`docs/UPDATE.md` → «Horgos — Qashqar narxi bilan».
+
+### Nima o'zgardi
+- **09.12.2026 dan Horgos yo'lkirasi — Qashqar yo'lkirasi, har kuni.** «Yo'lkira tarifi» sahifasida Qashqar narxini
+  o'zgartirsangiz, Horgos ham o'sha sanadan o'zi o'zgaradi. Oldindan yozilgan Qashqar ro'yxatini 🗑 qilsangiz, Horgos
+  ham o'sha ro'yxatdan qaytadi.
+- **O'tgan kunlar o'zgarmaydi.** 09.12.2026 gacha bo'lgan kunlar oldingidek hisoblanadi.
+- **Horgosda o'z jadvali yo'q.** Kartasida: «🔗 Narxi «Qashqar → Toshkent» bilan bir xil — 09.12.2026 dan». Qashqar
+  kartasida va uni tahrirlashda: «Horgos ham shu narx bilan hisoblanadi». «Qashqar narxlaridan to'ldirish» tugmasi olib
+  tashlandi.
+- **Horgosga ilgari o'z narxi yozilgan bo'lsa:**
+  - 09.12.2026 gacha bo'lgan sanadagisi o'sha kunlar uchun «Tarix»da qoladi;
+  - undan keyingi sanadagisi ishlatilmaydi va kartada shunday deb yoziladi. Yonida 🗑 bor: o'chirsangiz, hech qaysi
+    narx o'zgarmaydi.
+- **Botda «📦 Horgos skladidan → O'zbekiston» tugmasi chiqadi.** VED Horgos ishini hisoblab, muhrlay oladi. Bunday ishda
+  «Готово» o'rniga «Muhrlash» bosiladi (tizim «Готово»ni qabul qilmaydi — boshqa narxli ishlardagidek). Bot yoki AI
+  Horgosdan kelgan ishni ochsa, yo'nalish «Horgos» bo'lib saqlanadi.
+- **Xato yozilgan yo'nalishni** (masalan «xorgos») Horgosga «→ Ko'chirish» qilsangiz, sahifa nima bo'lishini aniq
+  aytadi: qaysi sanadagi narxlari 09.12.2026 gacha qoladi, qaysilari ishlatilmaydi, nechta muhrlangan hisobning
+  nazorat tekshiruvi Qashqar narxi bilan o'qiladi.
+- **O'zgarmadi:**
+  - Yiwu/Guangzhou narxi;
+  - mashina yo'lkirasini bo'lish;
+  - AI sotuvchining narxi — u hozircha faqat Xitoy narxini o'zi aytadi; Horgos narxini o'zi aytishi keyingi bosqich.
+- **Faqat o'qish skripti** (deploydan keyin) Horgos qaysi narxni o'qishini va 09.12.2026 dan beri Qashqar narxi bilan
+  muhrlanmagan Horgos hisoblari bor-yo'qligini (odatda 0) yozadi.
+
+### Savol (shoshilinch emas)
+1. Horgos narxini keyinchalik Qashqardan **ajratish** kerak bo'lsa (masalan Horgos yo'li qimmatlasa), sahifada tugma
+   yo'q — menga yozasiz, sanadan boshlab ajratamiz. Shu yetarlimi?
+   - a) ⭐ ha, kerak bo'lganda aytaman;
+   - b) sahifaga «Alohida narx» tugmasi qo'yilsin.
+
 ## 2026-12-08 — Yo'lkira tarifi: ro'yxat bilan kiritish
 
 Sizning so'zlaringiz: «yolkira tariflarini kirgazish bardak bolib ketyabti eski narx ham tablega yozilib qolyabti …
