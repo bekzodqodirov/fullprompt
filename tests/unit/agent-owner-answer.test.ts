@@ -435,11 +435,13 @@ describe('the redraft’s instruction (§2.2, judge learn)', () => {
 });
 
 describe('«✍️ Savolga javob» on the card (§2.2)', () => {
-  it('a question the MODEL raised offers it, first, and its callback parses', () => {
+  it('a question the MODEL raised offers it, first, and its callback parses — `j`, never stage 1b’s `q` (an act’s ✖)', () => {
     const rows = buttonsFor('AgentDraft', { draftId: ID, digest: 'a1b2c3d4', live: true, blocked: false, kind: 'reply', ask: true });
     expect(rows![0]).toEqual([{ text: '✍️ Savolga javob', callback_data: `ag:j:${ID}` }]);
     expect(parseCallback(`ag:j:${ID}`)).toEqual({ kind: 'agent', op: 'j', id: ID });
-    expect(parseCallback(`ag:q:${ID}`)).toBeNull();
+    // `q` is parsed since stage 1b (it refuses an act, 1c); a non-letter is the «unknown op» now.
+    expect(parseCallback(`ag:q:${ID}`)).toEqual({ kind: 'agent', op: 'q', id: ID });
+    expect(parseCallback(`ag:7:${ID}`)).toBeNull();
   });
 
   it('…no question, a dead card, or a forced one: none', () => {

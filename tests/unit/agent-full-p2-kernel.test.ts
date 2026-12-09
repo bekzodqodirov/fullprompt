@@ -145,7 +145,16 @@ describe('settings with a door of their own (K5) and their shapes', () => {
       'client_ai_contact',
       'lead_assign_ai',
     ];
-    expect(KEYS.sort()).toEqual([...P2_KEYS, ...TOLIQ_1A_KEYS].sort());
+    // DELIBERATE EDIT (stage 1b kernel): five more boxes on the AI page — the deputy's minutes, his working hours
+    // and days, the messages a reply may carry, the holding line. Their shapes are pinned where they are read
+    // (`agent-work-clock.test.ts`, `agent-turn-parts.test.ts`, `agent-engine-reserved.test.ts`).
+    const TOLIQ_1B_KEYS = ['agent_escalate_minutes', 'agent_work_hours', 'agent_work_days', 'agent_turn_max_parts', 'agent_holding_on'];
+    expect(KEYS.sort()).toEqual([...P2_KEYS, ...TOLIQ_1A_KEYS, ...TOLIQ_1B_KEYS].sort());
+    expect(SETTING_DEFAULTS.agent_escalate_minutes).toBe(15);
+    expect(SETTING_DEFAULTS.agent_work_hours).toBe('09:00-19:00');
+    expect(SETTING_DEFAULTS.agent_work_days).toBe('1-6');
+    expect(SETTING_DEFAULTS.agent_turn_max_parts).toBe(3);
+    expect(SETTING_DEFAULTS.agent_holding_on).toBe(true);
     expect(SETTING_DEFAULTS.agent_calc_markup_kind).toBe('percent');
     expect(SETTING_DEFAULTS.agent_calc_markup_value).toBe('');
     expect(SETTING_DEFAULTS.agent_calc_open_limit).toBe(OPEN_CALC_CAP_SEAT_DEFAULT);

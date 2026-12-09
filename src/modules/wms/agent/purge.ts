@@ -1,9 +1,12 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
 import {
+  agentActs,
   agentAutoChats,
   agentAutoVerdicts,
   agentCalcLinks,
+  agentCases,
+  agentConversationRecord,
   agentConversations,
   agentDrafts,
   agentOutbox,
@@ -22,7 +25,7 @@ import { keyboardOf } from '../../platform/notifications/staff-html';
 import { h } from '../../platform/telegram/format';
 import { editText } from '../../platform/telegram/send';
 import { buttonsFor } from '../../platform/telegram/staff-bot';
-import { agentAutoReady, agentTablesReady, agentToliq1aReady } from './config';
+import { agentAutoReady, agentEngineReady, agentTablesReady, agentToliq1aReady } from './config';
 
 /**
  * Every agent row of one chat, removed (review leak-9) — called by
@@ -46,6 +49,11 @@ export const PURGED_TABLES = [
   // replies — both keyed by the chat; the marks also follow their drafts by cascade and are deleted here too.
   'agent_signals',
   'agent_samples',
+  // Stage 1b (0155): a question the machine put to a person quotes the customer and the answer is about him; the act
+  // ledger's input carries that question; the record holds what the customer CLAIMED. All three keyed by the chat.
+  'agent_cases',
+  'agent_acts',
+  'agent_conversation_record',
 ] as const;
 
 /** What a purged chat's card says instead of what it quoted. */
@@ -127,8 +135,10 @@ export async function blankQuotedCopies(rows: readonly AgentCopy[]): Promise<num
  * by the chat itself, and a signal (stage 1a's `AgentSignal`, a big cargo) by
  * the chat it names — with NO recipient term (J15): its copies sit on the rows
  * of the colleagues he designated, never on the account holder's alone, so a
- * clause modelled on the notice's would blank none of them. The SQL is the one
- * list — the fence reads it.
+ * clause modelled on the notice's would blank none of them. A question the
+ * machine put to a person (stage 1b's `AgentCase`) is matched the same way and
+ * for the same reason: the deputy's copy sits on the deputy's row. The SQL is
+ * the one list — the fence reads it.
  */
 function chatCardsWhere(input: {
   managerUserId: string;
@@ -150,6 +160,9 @@ function chatCardsWhere(input: {
     OR (${notifications.type} = 'AgentSignal'
         AND ${notifications.payload}->>'managerUserId' = ${input.managerUserId}
         AND ${notifications.payload}->>'peerId' = ${String(input.peerId)})
+    OR (${notifications.type} = 'AgentCase'
+        AND ${notifications.payload}->>'managerUserId' = ${input.managerUserId}
+        AND ${notifications.payload}->>'peerId' = ${String(input.peerId)})
   )`;
 }
 
@@ -160,6 +173,8 @@ export async function purgeAgentChat(managerUserId: string, peerId: bigint): Pro
   // 0151's two chat-keyed tables (J14): one migration behind they do not exist, and a DELETE on them would abort the
   // whole purge — «🚫 Shaxsiy» would then purge nothing at all.
   const toliqReady = await agentToliq1aReady();
+  // 0155's three chat-keyed tables, the same way and for the same reason.
+  const engineReady = await agentEngineReady();
   const out = await db.transaction(async (tx) => {
     const drafts = await tx
       .select({ id: agentDrafts.id })
@@ -231,6 +246,15 @@ export async function purgeAgentChat(managerUserId: string, peerId: bigint): Pro
     if (toliqReady) {
       await tx.delete(agentSignals).where(and(eq(agentSignals.managerUserId, managerUserId), eq(agentSignals.peerId, peerId)));
       await tx.delete(agentSamples).where(and(eq(agentSamples.managerUserId, managerUserId), eq(agentSamples.peerId, peerId)));
+    }
+    if (engineReady) {
+      // The acts first (they point at a case), then the cases, before the drafts and runs they point at go: every one
+      // of those references is SET NULL, so the order only spares the database the work.
+      await tx.delete(agentActs).where(and(eq(agentActs.managerUserId, managerUserId), eq(agentActs.peerId, peerId)));
+      await tx.delete(agentCases).where(and(eq(agentCases.managerUserId, managerUserId), eq(agentCases.peerId, peerId)));
+      await tx
+        .delete(agentConversationRecord)
+        .where(and(eq(agentConversationRecord.managerUserId, managerUserId), eq(agentConversationRecord.peerId, peerId)));
     }
     if (ids.length > 0) await tx.delete(agentDrafts).where(inArray(agentDrafts.id, ids));
     await tx.delete(agentRuns).where(and(eq(agentRuns.managerUserId, managerUserId), eq(agentRuns.peerId, peerId)));

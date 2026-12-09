@@ -553,13 +553,20 @@ export function ourLineAsks(body: string | null | undefined): boolean {
 }
 
 /**
+ * What a run's settle may write onto its ledger row: everything but the TRIGGER, the run's birth fact (written once,
+ * by the reservation). `tests/unit/agent-engine-reserved.test.ts` counts the two `{ ...settle }` writes as writers of
+ * `agent_runs` it cannot read, and leans on this type for why they can never write a reserved trigger (stage 1b).
+ */
+type RunSettle = Partial<Omit<typeof agentRuns.$inferInsert, 'trigger'>>;
+
+/**
  * The run's tool calls and its tokens, written onto its ledger row the moment the model loop returns — before the
  * draft (stage 1a, J3). A reply that goes at once is pressed seconds later, by this run or by the minute sweep, and
  * either reads what the run CALLED: a cargo-status reply judged on a row whose calls were still unwritten (the run's
  * `finally` writes them last) is refused `status_unbacked`. The `finally` writes them again, with the outcome; a
  * failure here only logs — the press of this very run holds the calls in its hand anyway.
  */
-async function settleToolCalls(runId: string, settle: Partial<typeof agentRuns.$inferInsert>): Promise<void> {
+async function settleToolCalls(runId: string, settle: RunSettle): Promise<void> {
   const { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, toolCalls } = settle;
   await db
     .update(agentRuns)
@@ -678,7 +685,7 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
   const runId = reserved.slice(3);
 
   const started = Date.now();
-  let settle: Partial<typeof agentRuns.$inferInsert> = { outcome: 'error', error: 'unknown' };
+  let settle: RunSettle = { outcome: 'error', error: 'unknown' };
   try {
     const facts = await generalFacts();
     // His lessons, read once beside the facts (§3.3): the head is the same bytes in every round of this run.
@@ -2218,7 +2225,7 @@ export async function runOwnerTriggered(
   if (reserved === 'duplicate') return { outcome: 'stood_down', reason: 'duplicate' };
   const runId = reserved;
   const started = Date.now();
-  let settle: Partial<typeof agentRuns.$inferInsert> = { outcome: 'error', error: 'unknown' };
+  let settle: RunSettle = { outcome: 'error', error: 'unknown' };
   try {
     const facts = await generalFacts();
     // Read AFTER the lesson was confirmed: the rewrite's own head already carries it (§3.3, §3.4).

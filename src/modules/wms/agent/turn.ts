@@ -1,0 +1,176 @@
+/**
+ * What a TURN is — the ONE home (stage 1b P1, `docs/ai-toliq/qurish/STAGE-1B-1C.md` §4.0-§4.1).
+ *
+ * A turn is one answer to the customer, sent as one to three Telegram messages, each a PART: the model's `prose`
+ * parts first, then the parts the CODE appends — a `block` (1c's code, address and bot link; stage 2's read-back) and,
+ * always last, the `holding` line (P2, «…javobini shu yerga yozaman»). The order is fixed here for every stage.
+ *
+ * Every reader that existed before parts keeps reading ONE text: the draft's `proposed_body` is the parts JOINED
+ * (`joinParts`), so the policy's whole-text check, the reader corpora, the page's lists and every eval see what they
+ * saw. Three places see the parts: the policy's per-part check (`checkTurn`, policy.ts), the card — which draws
+ * `PART_SEPARATOR` between them, and whose press digest hashes exactly that text, so a press approves the split he
+ * SAW — and the approval's outbox insert (one row per part, decide.ts).
+ *
+ * His ✏️ words are always ONE part: he wrote them as one message, and the machine never splits a person's text.
+ *
+ * Pure, and imports nothing: the listener and the page read it as freely as the run.
+ */
+
+/**
+ * The kinds a turn's part may be — the code's closed list for `agent_outbox.part_kind` (0155). The column's CHECK also
+ * admits `file` (stage 4) and `first` (stage 8): reserved, written by nobody until their stage, and kept out of this
+ * list on purpose — `tests/unit/agent-engine-reserved.test.ts` holds the difference to exactly those two.
+ */
+export const PART_KINDS = ['prose', 'block', 'holding'] as const;
+
+export type PartKind = (typeof PART_KINDS)[number];
+
+/**
+ * What a `block` part quotes (1c, P6): the fact it was copied from and that fact's text as quoted — the send step
+ * re-reads the fact and cancels the part when it no longer stands as quoted. Stored in `agent_outbox.block_ref`.
+ */
+export interface BlockRef {
+  factId: string;
+  md5: string;
+}
+
+export interface TurnPart {
+  kind: PartKind;
+  body: string;
+  blockRef?: BlockRef;
+}
+
+/**
+ * The most parts one turn may carry — `agent_turn_max_parts`' ceiling (`AGENT_1B_BOUNDS.turnPartsMax`, settings): two
+ * prose parts and the holding line, or the closing turn's three blocks. The column's CHECK admits 9 so a later stage
+ * needs no migration; this constant is what 1b's writers obey.
+ */
+export const TURN_PARTS_MAX = 3;
+
+/**
+ * The most parts the outbox can HOLD for one draft — `agent_outbox_part_no_check` (0155, part_no 1…9). What a draft's
+ * stored parts are read back against (`storedParts`): a turn `composeTurn` made longer than `TURN_PARTS_MAX` (blocks
+ * that alone fill it, its documented edge) is read back as written, never collapsed into one unchecked message.
+ */
+export const OUTBOX_PARTS_MAX = 9;
+
+/**
+ * How the parts make the ONE text every pre-1b reader reads (`reply_text`, `proposed_body`): a blank line, which a
+ * reply's own paragraphs already use — so a reader that never heard of parts reads the turn as one message with
+ * paragraphs, and the whole-text checks judge it exactly as before.
+ */
+export const PART_JOIN = '\n\n';
+
+/**
+ * What the CARD draws between two parts, and so what the press digest hashes (card `digestBody`): a line no reply
+ * writes. One part draws no separator at all, so a one-part turn's card text — and its digest — is byte for byte
+ * what it was before parts: a card written by the old code keeps its ✅ across the deploy.
+ */
+export const PART_SEPARATOR = '\n\n┄┄┄┄┄\n\n';
+
+function clean(parts: readonly TurnPart[]): string[] {
+  return parts.map((p) => p.body.trim()).filter((b) => b !== '');
+}
+
+/** The turn as ONE text — what `proposed_body` holds and every whole-text reader judges. */
+export function joinParts(parts: readonly TurnPart[]): string {
+  return clean(parts).join(PART_JOIN);
+}
+
+/** The turn as the card draws it — the parts with `PART_SEPARATOR` between them; the press digest hashes this. */
+export function cardTextOf(parts: readonly TurnPart[]): string {
+  return clean(parts).join(PART_SEPARATOR);
+}
+
+function isBlockRef(v: unknown): v is BlockRef {
+  if (v === null || typeof v !== 'object') return false;
+  const r = v as Record<string, unknown>;
+  return typeof r.factId === 'string' && r.factId !== '' && typeof r.md5 === 'string' && /^[0-9a-f]{32}$/.test(r.md5);
+}
+
+/**
+ * The parts stored on a draft's policy (`policy.parts`), read back from `jsonb` — or null when what is stored is not
+ * a turn this code can send: not an array, empty, longer than the outbox holds, a part of an unknown kind, an empty
+ * body, a `block` without its reference. Null makes the draft ONE prose part (`partsOf`), which is what every draft
+ * written before 1b is.
+ */
+export function storedParts(raw: unknown): TurnPart[] | null {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > OUTBOX_PARTS_MAX) return null;
+  const out: TurnPart[] = [];
+  for (const item of raw) {
+    if (item === null || typeof item !== 'object') return null;
+    const p = item as Record<string, unknown>;
+    const kind = PART_KINDS.find((k) => k === p.kind);
+    if (!kind || typeof p.body !== 'string' || p.body.trim() === '') return null;
+    if (kind === 'block') {
+      if (!isBlockRef(p.blockRef)) return null;
+      out.push({ kind, body: p.body, blockRef: { factId: p.blockRef.factId, md5: p.blockRef.md5 } });
+    } else {
+      out.push({ kind, body: p.body });
+    }
+  }
+  return out;
+}
+
+/**
+ * The parts a draft SENDS — the one reading every door asks (the card, the press digest, the approval's outbox rows):
+ * his ✏️ words → one prose part; else the stored parts, but only while they still MAKE the body (`joinParts` equals
+ * `proposed_body`) — a writer that rewrote the body and left the parts (a pre-1b writer, a lesson's rewrite) sends the
+ * body it wrote, as one part, never parts that say something else; else the body as one prose part.
+ */
+export function partsOf(d: { proposedBody: string | null; finalBody: string | null; policy: unknown }): TurnPart[] {
+  if (d.finalBody !== null) {
+    const own = d.finalBody.trim();
+    return own === '' ? [] : [{ kind: 'prose', body: own }];
+  }
+  const body = (d.proposedBody ?? '').trim();
+  if (body === '') return [];
+  const stored = storedParts(((d.policy ?? {}) as { parts?: unknown }).parts);
+  if (stored && joinParts(stored) === body) return stored;
+  return [{ kind: 'prose', body }];
+}
+
+/** The prose parts alone — what the model wrote; the code's parts (`block`, `holding`) are identical by construction. */
+export function proseOf(parts: readonly TurnPart[]): TurnPart[] {
+  return parts.filter((p) => p.kind === 'prose');
+}
+
+/**
+ * Put a turn together in the order fixed for every stage — the model's prose parts, then `block` parts, then the
+ * `holding` line last — within `max` messages (`agent_turn_max_parts`, 1…3; his answer counts EVERY message of the
+ * turn, the code's included). The code's parts are what was promised (the code, the address, «javobini shu yerga
+ * yozaman») and are never dropped; the model's words are never dropped either: they take the room the code's parts
+ * leave, and more parts than room are folded into the last one that fits (`foldProse`).
+ *
+ * When the code's parts leave NO room, the holding line is the one code part that can carry the model's words — it
+ * quotes no fact, so nothing re-checks its bytes at the send step — and the two go as ONE message: the words, then
+ * the sentence. That part is `prose`: it answers, so it ends the burst like any answer (`last-out.ts`), exactly as a
+ * prose part sent before a holding part would. A `block` is never merged (its text is re-checked against the fact it
+ * quotes): when blocks alone fill `max`, the turn carries every part and is longer than `max` — a shape no stage
+ * builds (1c's closing turn is three blocks and no words), kept total rather than losing a word.
+ */
+export function composeTurn(input: { prose: readonly string[]; blocks?: readonly TurnPart[]; holding?: string | null; max: number }): TurnPart[] {
+  const max = Math.max(1, Math.min(TURN_PARTS_MAX, Math.floor(Number.isFinite(input.max) ? input.max : TURN_PARTS_MAX)));
+  const blocks = (input.blocks ?? []).filter((b) => b.kind === 'block' && b.body.trim() !== '');
+  const holdingText = (input.holding ?? '').trim();
+  const holding: TurnPart[] = holdingText === '' ? [] : [{ kind: 'holding', body: holdingText }];
+  const prose = input.prose.map((t) => t.trim()).filter((t) => t !== '');
+  const room = max - blocks.length - holding.length;
+  if (prose.length > 0 && room <= 0) {
+    const words = prose.join(PART_JOIN);
+    if (holding.length > 0 && blocks.length < max) return [{ kind: 'prose', body: `${words}${PART_JOIN}${holdingText}` }, ...blocks];
+    return [{ kind: 'prose', body: words }, ...blocks, ...holding];
+  }
+  return [...foldProse(prose, room).map((body): TurnPart => ({ kind: 'prose', body })), ...blocks, ...holding];
+}
+
+/**
+ * The model's prose parts fitted into `room` messages: more parts than room → the tail is joined into the last one
+ * that fits (the words stay, the split goes). No room at all → no prose part: the turn is the code's alone, which a
+ * caller asks for only when there is no prose to send.
+ */
+export function foldProse(parts: readonly string[], room: number): string[] {
+  if (room <= 0 || parts.length === 0) return [];
+  if (parts.length <= room) return [...parts];
+  return [...parts.slice(0, room - 1), parts.slice(room - 1).join(PART_JOIN)];
+}

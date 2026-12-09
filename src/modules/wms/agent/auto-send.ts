@@ -858,8 +858,12 @@ async function refreshCard(draftId: string, now?: Date): Promise<void> {
   }
 }
 
-/** The holder as `decideDraft` reads a decider — his roles and grants, read now. */
-async function holderActor(userId: string) {
+/**
+ * The holder as `decideDraft` reads a decider — his roles and grants, read now. Exported for stage 1b (P3): when the
+ * supervisor or the deputy presses on the seat's card, the ACTS still run as the holder (`decideDraft`'s `actActor`,
+ * the sweep's stuck-action step) while the audit names the presser — never restated beside this.
+ */
+export async function holderActor(userId: string) {
   const grants = await actorGrants(userId);
   return { id: userId, roles: grants.roles, permissions: grants.permissions };
 }

@@ -79,6 +79,14 @@ export type WriteDraftResult =
   /** …or a live reply that already states this very anchor's price (fix pass 5): nothing written, nothing to say. */
   | { kind: 'already_priced'; draftId: string };
 
+/**
+ * Every kind a draft may be WRITTEN with (`agent_drafts.kind`) — the code's closed list for that column. 0155 admits
+ * three more a later stage was promised — `followup` and `greeting` (stage 8), `reminder` (no writer planned) —
+ * RESERVED until their stage: `tests/unit/agent-engine-reserved.test.ts` holds this list against the migration's.
+ */
+export const DRAFT_KINDS = ['reply', 'price', 'hand_back'] as const;
+export type DraftKind = (typeof DRAFT_KINDS)[number];
+
 /** Everything a new draft row carries — the machine's reply, a price, a hand-back question. */
 export interface NewDraft {
   runId: string | null;
@@ -89,7 +97,7 @@ export interface NewDraft {
   identityStrength: string | null;
   anchorTgMessageId: bigint;
   anchorEditedAt: Date | null;
-  kind: 'reply' | 'price' | 'hand_back';
+  kind: DraftKind;
   body: string;
   glossUz: string | null;
   language: string | null;

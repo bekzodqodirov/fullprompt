@@ -141,9 +141,11 @@ export const agentRuns = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
+    // 0155 re-made it (stage 1b): + `case_answer`, and the values later stages were promised — reserved, written by no
+    // code before its stage (`tests/unit/agent-engine-reserved.test.ts`). No `replay` (his 14 c, 2026-11-21).
     check(
       'agent_runs_trigger_check',
-      sql`${t.trigger} IN ('inbound', 'owner_edit', 'calc_answer', 'hand_back', 'style')`,
+      sql`${t.trigger} IN ('inbound', 'owner_edit', 'calc_answer', 'hand_back', 'style', 'case_answer', 'channel', 'followup', 'campaign', 'reading', 'act_result', 'staff_event', 'timer')`,
     ),
     check(
       'agent_runs_outcome_check',
@@ -179,6 +181,11 @@ export const agentDrafts = pgTable(
     clientId: uuid('client_id').references(() => clients.id),
     leadId: uuid('lead_id').references(() => leads.id),
     identityStrength: text('identity_strength'),
+    /**
+     * NOT NULL in the DATABASE only for the kinds that answer a customer line (0155 `agent_drafts_anchor_check`): the
+     * reserved `followup` / `reminder` / `greeting` drafts of stage 8 answer none. Declared `.notNull()` until that
+     * stage writes one, so no reader changes now.
+     */
     anchorTgMessageId: bigint('anchor_tg_message_id', { mode: 'bigint' }).notNull(),
     anchorEditedAt: timestamp('anchor_edited_at', { withTimezone: true }),
     kind: text('kind').notNull().default('reply'),
@@ -207,7 +214,15 @@ export const agentDrafts = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    check('agent_drafts_kind_check', sql`${t.kind} IN ('reply', 'price', 'hand_back')`),
+    // 0155: + the reserved `followup`, `reminder`, `greeting` (stage 8 / nobody), and the anchor rule beside them.
+    check(
+      'agent_drafts_kind_check',
+      sql`${t.kind} IN ('reply', 'price', 'hand_back', 'followup', 'reminder', 'greeting')`,
+    ),
+    check(
+      'agent_drafts_anchor_check',
+      sql`${t.anchorTgMessageId} IS NOT NULL OR ${t.kind} IN ('followup', 'reminder', 'greeting')`,
+    ),
     check(
       'agent_drafts_status_check',
       sql`${t.status} IN ('pending', 'editing', 'approved', 'rejected', 'superseded', 'expired', 'taken_over')`,
@@ -241,6 +256,11 @@ export const agentDrafts = pgTable(
  * An approved reply on its way out — never tg_outbox (review regression-1): a
  * listener that predates this table cannot see the row, so it cannot send it.
  * `step` is where the send choreography stands (verify → read → typing → send).
+ *
+ * One row per PART of a turn since 0155 (stage 1b P1): UNIQUE (draft_id, part_no), and a later part is born
+ * `parked` until the one before it is sent. `part_no`, `part_kind` and `block_ref` are SQL-ONLY this release — not
+ * declared here, so a whole-row read by a listener ahead of or behind 0155 names exactly the columns it names
+ * today; their readers go through `to_jsonb(row)` (NULL → part 1, prose) and their writers through raw SQL.
  */
 export const agentOutbox = pgTable(
   'agent_outbox',
@@ -248,9 +268,9 @@ export const agentOutbox = pgTable(
     id: uuid('id')
       .primaryKey()
       .$defaultFn(() => uuidv7()),
+    /** Several rows per draft since 0155 — the UNIQUE is (draft_id, part_no) in SQL, `agent_outbox_draft_part_key`. */
     draftId: uuid('draft_id')
       .notNull()
-      .unique()
       .references(() => agentDrafts.id),
     managerUserId: uuid('manager_user_id')
       .notNull()
@@ -262,6 +282,7 @@ export const agentOutbox = pgTable(
     /** Telegram's own dedup key, minted once: a resend after an unknown answer cannot become a second message. */
     randomId: bigint('random_id', { mode: 'bigint' }).notNull().unique(),
     replyToTgMessageId: bigint('reply_to_tg_message_id', { mode: 'bigint' }),
+    /** NULL in the DATABASE only for the reserved `first` part (stage 8, 0155 `agent_outbox_answers_check`). */
     answersTgMessageId: bigint('answers_tg_message_id', { mode: 'bigint' }).notNull(),
     status: text('status').notNull().default('agent'),
     step: text('step').notNull().default('verify'),
@@ -281,10 +302,18 @@ export const agentOutbox = pgTable(
   },
   (t) => [
     check('agent_outbox_owner_check', sql`${t.clientId} IS NOT NULL OR ${t.leadId} IS NOT NULL`),
-    check('agent_outbox_body_check', sql`length(btrim(${t.body})) > 0 AND length(${t.body}) <= 4000`),
+    // The three part columns are SQL-only (above), so their rules are written with the raw column name.
+    check(
+      'agent_outbox_body_check',
+      sql`(length(btrim(${t.body})) > 0 OR "part_kind" = 'file') AND length(${t.body}) <= 4000`,
+    ),
+    check('agent_outbox_answers_check', sql`${t.answersTgMessageId} IS NOT NULL OR "part_kind" = 'first'`),
+    check('agent_outbox_part_no_check', sql`"part_no" BETWEEN 1 AND 9`),
+    check('agent_outbox_part_kind_check', sql`"part_kind" IN ('prose', 'block', 'holding', 'file', 'first')`),
+    check('agent_outbox_block_ref_check', sql`"block_ref" IS NULL OR jsonb_typeof("block_ref") = 'object'`),
     check(
       'agent_outbox_status_check',
-      sql`${t.status} IN ('agent', 'sending', 'sent', 'failed', 'cancelled', 'unknown', 'expired')`,
+      sql`${t.status} IN ('agent', 'sending', 'sent', 'failed', 'cancelled', 'unknown', 'expired', 'parked')`,
     ),
     check('agent_outbox_step_check', sql`${t.step} IN ('verify', 'read', 'typing', 'send')`),
     check('agent_outbox_sent_check', sql`(${t.status} = 'sent') = (${t.sentAt} IS NOT NULL)`),
@@ -733,5 +762,172 @@ export const agentSamples = pgTable(
     check('agent_samples_mark_check', sql`${t.mark} IS NULL OR ${t.mark} IN ('good', 'bad')`),
     check('agent_samples_marked_check', sql`(${t.mark} IS NULL) = (${t.markedAt} IS NULL)`),
     index('agent_samples_draft_idx').on(t.draftId),
+  ],
+);
+
+/**
+ * A question the machine puts to a PERSON, apart from the reply draft (0155, stage 1b P2): the draft goes on with a
+ * holding line while the case waits for his answer, up to a week. `kind` is born wide — `act` (1c's act ledger may
+ * point at one), `complaint` and `handover` RESERVED for stage 3a. `runId` is nullable and `dedupeKey` is the opener's
+ * own key: a later stage opens a case from code with no run behind it. ONE open case per key per chat
+ * (`agent_cases_open_unique`). `topic` is a designation topic (`agent/designations.ts` `AGENT_TOPICS`); 1b writes the
+ * supervisor pair's. `clientId` / `leadId` carry no FK on purpose (#285's shape, as `agentSignals`). Written ONLY by
+ * `agent/cases.ts`; purged with the chat (`agent/purge.ts`).
+ */
+export const agentCases = pgTable(
+  'agent_cases',
+  {
+    id: uuid('id')
+      .primaryKey()
+      .$defaultFn(() => uuidv7()),
+    managerUserId: uuid('manager_user_id')
+      .notNull()
+      .references(() => users.id),
+    peerId: bigint('peer_id', { mode: 'bigint' }).notNull(),
+    clientId: uuid('client_id'),
+    leadId: uuid('lead_id'),
+    kind: text('kind').notNull().default('question'),
+    topic: text('topic').notNull(),
+    status: text('status').notNull().default('open'),
+    question: text('question').notNull(),
+    anchorTgMessageId: bigint('anchor_tg_message_id', { mode: 'bigint' }).notNull(),
+    /** The newest customer line the asking run READ (the stale-answer rule, as `AnswerMark.burstSeenAt`). */
+    burstSeenAt: timestamp('burst_seen_at', { withTimezone: true }),
+    runId: uuid('run_id').references(() => agentRuns.id, { onDelete: 'set null' }),
+    /** The draft that carried (or IS) this case's holding line — NULL while none was queued. */
+    holdingDraftId: uuid('holding_draft_id').references(() => agentDrafts.id, { onDelete: 'set null' }),
+    askedAt: timestamp('asked_at', { withTimezone: true }).notNull().defaultNow(),
+    /** The once-only claim of the deputy's copy (P3's escalation). */
+    escalatedAt: timestamp('escalated_at', { withTimezone: true }),
+    answeredAt: timestamp('answered_at', { withTimezone: true }),
+    answeredBy: uuid('answered_by').references(() => users.id),
+    answer: text('answer'),
+    answerMessageId: bigint('answer_message_id', { mode: 'bigint' }),
+    /** The draft that took the answer to the customer — set when the case moves `answered` → `relayed`. */
+    relayedDraftId: uuid('relayed_draft_id').references(() => agentDrafts.id, { onDelete: 'set null' }),
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+    dedupeKey: text('dedupe_key').notNull(),
+  },
+  (t) => [
+    check('agent_cases_kind_check', sql`${t.kind} IN ('question', 'act', 'complaint', 'handover')`),
+    check('agent_cases_topic_check', sql`${t.topic} ~ '^[a-z][a-z0-9_]{1,39}$'`),
+    check(
+      'agent_cases_status_check',
+      sql`${t.status} IN ('open', 'answered', 'relayed', 'closed', 'expired', 'cancelled')`,
+    ),
+    check('agent_cases_question_check', sql`length(btrim(${t.question})) > 0 AND length(${t.question}) <= 500`),
+    check(
+      'agent_cases_answer_check',
+      sql`${t.answer} IS NULL OR (length(btrim(${t.answer})) > 0 AND length(${t.answer}) <= 4096)`,
+    ),
+    check('agent_cases_dedupe_check', sql`length(${t.dedupeKey}) BETWEEN 1 AND 200`),
+    check('agent_cases_answered_check', sql`(${t.answeredAt} IS NULL) = (${t.answeredBy} IS NULL)`),
+    check(
+      'agent_cases_answered_status_check',
+      sql`${t.status} NOT IN ('answered', 'relayed') OR ${t.answeredAt} IS NOT NULL`,
+    ),
+    check('agent_cases_closed_check', sql`${t.closedAt} IS NULL OR ${t.status} NOT IN ('open', 'answered')`),
+    uniqueIndex('agent_cases_open_unique')
+      .on(t.managerUserId, t.peerId, t.dedupeKey)
+      .where(sql`${t.status} = 'open'`),
+    index('agent_cases_chat_idx').on(t.managerUserId, t.peerId),
+    index('agent_cases_status_idx').on(t.status, t.askedAt),
+  ],
+);
+
+/**
+ * The conversation's own record (0155, stage 1b P2 — «SUHBAT YOZUVI»): what the customer is after, what was CLAIMED
+ * in the chat (text marked «mijoz aytgan» — never a source, never a tool input) and the next step. A side table keyed
+ * by the chat: `agent_conversations` gains no column. The sale stage and promises are DERIVED from facts, never stored
+ * here. `rev` moves on every write (compare-and-set for two runs of one chat). Written ONLY by `agent/record.ts`.
+ */
+export const agentConversationRecord = pgTable(
+  'agent_conversation_record',
+  {
+    managerUserId: uuid('manager_user_id')
+      .notNull()
+      .references(() => users.id),
+    peerId: bigint('peer_id', { mode: 'bigint' }).notNull(),
+    goal: text('goal'),
+    claims: jsonb('claims').notNull().default([]),
+    nextStep: text('next_step'),
+    nextStepAt: timestamp('next_step_at', { withTimezone: true }),
+    rev: integer('rev').notNull().default(0),
+    updatedRunId: uuid('updated_run_id').references(() => agentRuns.id, { onDelete: 'set null' }),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.managerUserId, t.peerId] }),
+    check('agent_conversation_record_goal_check', sql`${t.goal} IS NULL OR length(${t.goal}) <= 300`),
+    check('agent_conversation_record_next_check', sql`${t.nextStep} IS NULL OR length(${t.nextStep}) <= 300`),
+    check('agent_conversation_record_claims_check', sql`jsonb_typeof(${t.claims}) = 'array'`),
+    check('agent_conversation_record_rev_check', sql`${t.rev} >= 0`),
+  ],
+);
+
+/**
+ * The act ledger (0155, `agent/acts.ts`): every thing the machine DOES — asks a person, opens a code — with the
+ * position it was done under and how it ended. `act` carries NO CHECK on purpose: the closed list is `ACTS` in code
+ * (`tests/unit/agent-acts.test.ts`). `idemKey` makes a double tap one act. Written ONLY by `agent/acts.ts`.
+ */
+export const agentActs = pgTable(
+  'agent_acts',
+  {
+    id: uuid('id')
+      .primaryKey()
+      .$defaultFn(() => uuidv7()),
+    managerUserId: uuid('manager_user_id')
+      .notNull()
+      .references(() => users.id),
+    peerId: bigint('peer_id', { mode: 'bigint' }).notNull(),
+    act: text('act').notNull(),
+    position: text('position').notNull(),
+    status: text('status').notNull().default('asked'),
+    idemKey: text('idem_key').notNull().unique(),
+    input: jsonb('input').notNull().default({}),
+    result: jsonb('result'),
+    runId: uuid('run_id').references(() => agentRuns.id, { onDelete: 'set null' }),
+    caseId: uuid('case_id').references(() => agentCases.id, { onDelete: 'set null' }),
+    decidedBy: uuid('decided_by').references(() => users.id),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    doneAt: timestamp('done_at', { withTimezone: true }),
+    error: text('error'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('agent_acts_position_check', sql`${t.position} IN ('ozi', 'nazoratda', 'sorab', 'odam')`),
+    check(
+      'agent_acts_status_check',
+      sql`${t.status} IN ('asked', 'approved', 'done', 'refused', 'cancelled', 'failed')`,
+    ),
+    check('agent_acts_input_check', sql`jsonb_typeof(${t.input}) = 'object'`),
+    check('agent_acts_result_check', sql`${t.result} IS NULL OR jsonb_typeof(${t.result}) = 'object'`),
+    check('agent_acts_decided_check', sql`(${t.decidedAt} IS NULL) = (${t.decidedBy} IS NULL)`),
+    check('agent_acts_done_check', sql`${t.status} <> 'done' OR ${t.doneAt} IS NOT NULL`),
+    index('agent_acts_chat_idx').on(t.managerUserId, t.peerId),
+    index('agent_acts_status_idx').on(t.status, t.createdAt),
+  ],
+);
+
+/**
+ * THE rights table of every stage (0155): what one act — or, from 3b, one right that is no act — may do alone, in four
+ * positions (`ozi` O'zi · `nazoratda` Nazoratda · `sorab` So'rab · `odam` Faqat odam). Ships EMPTY: a missing row reads
+ * `odam`, today's behaviour. A stored key is never renamed. ONE writer (`agent/acts.ts` `setActionRight`), audited.
+ */
+export const agentActionRights = pgTable(
+  'agent_action_rights',
+  {
+    action: text('action').primaryKey(),
+    position: text('position').notNull(),
+    limits: jsonb('limits').notNull().default({}),
+    updatedBy: uuid('updated_by')
+      .notNull()
+      .references(() => users.id),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('agent_action_rights_action_check', sql`${t.action} ~ '^[a-z][a-z0-9_]{1,59}$'`),
+    check('agent_action_rights_position_check', sql`${t.position} IN ('ozi', 'nazoratda', 'sorab', 'odam')`),
+    check('agent_action_rights_limits_check', sql`jsonb_typeof(${t.limits}) = 'object'`),
   ],
 );

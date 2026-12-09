@@ -369,8 +369,20 @@ export async function agentPress(staffId: string, op: AgentOp, id: string, diges
       if (!r.ok) return { toast: LESSON_WORDS[r.code].slice(0, 190), ...(r.code === 'confirmed' ? { reply: LESSON_WORDS.confirmed, closeButtons: true } : {}) };
       return { toast: LESSON_DROPPED_TOAST, closeButtons: true };
     }
+    case 'i':
+    case 'm':
+    case 'o':
+    case 'q':
+    case 'w':
+    case 'd':
+      // Stage 1b's kernel took the last six letters so no later stage takes one twice; until the card that draws a
+      // letter ships, no card draws it, and a press carrying one is a hand-made callback — refused in words.
+      return { toast: NOT_DRAWN_TOAST };
   }
 }
+
+/** A letter the grammar knows and no card draws yet (stage 1b's kernel). */
+export const NOT_DRAWN_TOAST = '⛔ Bu tugma hozircha ishlamaydi';
 
 /** «✖ Bekor» under a lesson's echo. */
 export const LESSON_DROPPED_TOAST = '✖ Saboq saqlanmadi';

@@ -778,7 +778,12 @@
       "agent_liveness_minutes": "Ish vaqtida yozgan mijoz shuncha daqiqa javobsiz qolsa, rahbar va o‘rinbosarga bitta ogohlantirish boradi; 0 — o‘chiq, aks holda 3 dan 120 gacha. /suhbatlar/ai da o‘zgartiriladi",
       "agent_avia_days": "Avia yuk necha kunda yetib borishi — «3-5» ko‘rinishida; AI mijozga shu muddatni aytadi (va’da emas). 1 dan 60 gacha kun; /suhbatlar/ai da o‘zgartiriladi",
       "client_ai_contact": "Sotuvchisi yo‘q mijozlarga AI sotuvchining Telegramini ko‘rsatish (botdagi menejer tugmasi, Mini App); sotuvchisi bor mijozga hech qachon ko‘rinmaydi. Faqat super admin /suhbatlar/ai da o‘zgartiradi",
-      "lead_assign_ai": "Saytdan so‘rovlar («Sotib olib berish»dan tashqari) kimga boradi: off — sotuvchilarga, all — AI sotuvchiga (AI qabul qila olmasa — sotuvchilarga). Arizalar taqsimoti sahifasida o‘zgartiriladi"
+      "lead_assign_ai": "Saytdan so‘rovlar («Sotib olib berish»dan tashqari) kimga boradi: off — sotuvchilarga, all — AI sotuvchiga (AI qabul qila olmasa — sotuvchilarga). Arizalar taqsimoti sahifasida o‘zgartiriladi",
+      "agent_escalate_minutes": "AI so‘ragan savol yoki odam kutayotgan javob ish vaqtida shuncha daqiqa javobsiz tursa, xuddi shu karta o‘rinbosarga ham boradi. 5 dan 240 gacha; AI egasi yoki super admin /suhbatlar/ai da o‘zgartiradi",
+      "agent_work_hours": "Xodimlarning ish soatlari (Toshkent vaqti), «09:00-19:00» ko‘rinishida — o‘rinbosarga o‘tkazish va eslatmalar shu soatlar bo‘yicha sanaladi; AI mijozlarga har doim javob beradi. /suhbatlar/ai da o‘zgartiriladi",
+      "agent_work_days": "Ish kunlari, «1-6» ko‘rinishida: 1 — dushanba … 7 — yakshanba. Dam olish kuni kelgan kartalar keyingi ish kunini kutadi; AI mijozlarga har kuni javob beradi. /suhbatlar/ai da o‘zgartiriladi",
+      "agent_turn_max_parts": "AI bitta javobda ko‘pi bilan nechta xabar yuboradi (matn, tayyor gap va «aniqlashtiryapman» xabari birga sanaladi). 1 dan 3 gacha; 1 — har doim bitta xabar. /suhbatlar/ai da o‘zgartiriladi",
+      "agent_holding_on": "AI xodimdan so‘raganda mijozga «Savolingizni aniqlashtiryapman — javobini shu yerga yozaman» degan xabar o‘zi borsinmi (faqat «O‘zi yuborish» yoqilgan ish raqamida; vaqt va’da qilinmaydi). /suhbatlar/ai da o‘zgartiriladi"
     },
     "driverApp": "Haydovchi ilovasi",
     "callsApp": "Qo'ng'iroq ilovasi",
@@ -808,7 +813,11 @@
     "badValueYesNo": "Qiymat noto‘g‘ri — true yoki false yozing. Hech narsa saqlanmadi.",
     "badValueLiveness": "Qiymat noto‘g‘ri — 0 (o‘chiq) yoki 3 dan 120 gacha butun son yozing (daqiqa). Hech narsa saqlanmadi.",
     "badValueAviaDays": "Qiymat noto‘g‘ri — «3-5» ko‘rinishida yozing: 1 dan 60 gacha kun, birinchi son kichikroq. Hech narsa saqlanmadi.",
-    "badValueSiteAi": "Qiymat noto‘g‘ri — off yoki all yozing. Hech narsa saqlanmadi."
+    "badValueSiteAi": "Qiymat noto‘g‘ri — off yoki all yozing. Hech narsa saqlanmadi.",
+    "badValueEscalate": "Qiymat noto‘g‘ri — 5 dan 240 gacha butun son yozing (daqiqa). Hech narsa saqlanmadi.",
+    "badValueWorkHours": "Qiymat noto‘g‘ri — «09:00-19:00» ko‘rinishida yozing: boshlanishi tugashidan oldin, bir kun ichida. Hech narsa saqlanmadi.",
+    "badValueWorkDays": "Qiymat noto‘g‘ri — «1-6» ko‘rinishida yozing: 1 (dushanba) dan 7 (yakshanba) gacha, birinchi son ikkinchisidan katta emas. Hech narsa saqlanmadi.",
+    "badValueTurnParts": "Qiymat noto‘g‘ri — 1 dan 3 gacha butun son yozing. Hech narsa saqlanmadi."
   },
   "audit": {
     "title": "Audit jurnali",
@@ -7126,7 +7135,10 @@
     "clientContactLabel": "AI raqamini ko‘rsatish (sotuvchisi yo‘q mijozlarga)",
     "clientContactHint": "Yoqilsa, sotuvchisi yo‘q mijoz AI sotuvchining Telegramini botda (menejer tugmasi) va Mini App’da ko‘radi. Sotuvchisi bor mijozga hech qachon ko‘rinmaydi.",
     "aviaDaysLabel": "Avia muddati (kun, masalan 3-5)",
-    "aviaDaysHint": "AI mijozga avia yuk shu muddatda yetib borishini aytadi (va’da emas). 1 dan {max} gacha kun, birinchi son kichikroq."
+    "aviaDaysHint": "AI mijozga avia yuk shu muddatda yetib borishini aytadi (va’da emas). 1 dan {max} gacha kun, birinchi son kichikroq.",
+    "acts": {
+      "askOwner": "Rahbardan so‘rash"
+    }
   },
   "invoys": {
     "title": "Bir xil TNVED kodli tovarlar",

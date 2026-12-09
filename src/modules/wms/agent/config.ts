@@ -255,6 +255,66 @@ export function __pretendAgentToliq1aBehind(): void {
   toliq1aReady = false;
 }
 
+let engineReady = false;
+let engineBehind = false;
+
+/**
+ * 0155's two marks, as one question: the case table, and the outbox's part number (a SQL-only column — the
+ * listener reads it through `to_jsonb`, so its presence is the one thing that says «a draft may be several rows»).
+ */
+const engineSql = () => sql`
+  SELECT to_regclass('public.agent_cases') IS NOT NULL
+     AND EXISTS (SELECT 1 FROM pg_attribute
+                  WHERE attrelid = to_regclass('public.agent_outbox')
+                    AND attname = 'part_no'
+                    AND NOT attisdropped) AS ok`;
+
+/**
+ * Does 0155 exist — stage 1b «Suhbatni yuritish» (docs/ai-toliq/qurish/STAGE-1B-1C.md §3.3)? Cached TRUE only (the
+ * idiom of the probes above), and chained after 0151's: a server that has the engine has the designations it reads
+ * the pair from. Behind: the `ask_owner` tool is not offered and the prompt keeps the old question rules, a turn is
+ * ONE part, a card goes to the holder alone, no holding line is queued, and every writer of the new tables answers
+ * `server_behind` in words.
+ */
+export async function agentEngineReady(): Promise<boolean> {
+  if (engineBehind) return false;
+  if (engineReady) return true;
+  if (!(await agentToliq1aReady())) return false;
+  try {
+    return await agentEngineReadyOn(db);
+  } catch (err) {
+    logger.warn({ err }, '[agent] 0155 not checked');
+    return false;
+  }
+}
+
+/**
+ * The same answer on the CALLER's handle — for a writer or a door that stands inside a transaction (the card's
+ * recipients inside `createDraft`, the case writer): a pooled probe there is #714's freeze. `to_regclass` and a
+ * `pg_attribute` read never raise, so asking inside a transaction aborts nothing. Chained after 0151's handle form,
+ * and honours the cache and the tests' pretence like the probe does.
+ */
+export async function agentEngineReadyOn(handle: Db | Tx): Promise<boolean> {
+  if (engineBehind) return false;
+  if (engineReady) return true;
+  if (!(await agentToliq1aReadyOn(handle))) return false;
+  const rows = await handle.execute<{ ok: boolean }>(engineSql());
+  engineReady = [...rows][0]?.ok === true;
+  return engineReady;
+}
+
+/** Tests: forget the cached answer (and any pretence below). */
+export function __forgetAgentEngineReady(): void {
+  engineReady = false;
+  engineBehind = false;
+}
+
+/** Tests: a server one migration behind 0155 — the probe answers «no» until forgotten (the P1 idiom). */
+export function __pretendAgentEngineBehind(): void {
+  engineBehind = true;
+  engineReady = false;
+}
+
 /** Why the layer was disarmed — the person's press, the agent's «off», or a step-down (§18.3). */
 export type AutoDisarmReason =
   | 'manual'
