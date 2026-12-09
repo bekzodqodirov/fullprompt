@@ -412,17 +412,16 @@ describe('an agent calculation lands like a seller’s — every action, the com
     // A named city with a warehouse of ours is priced as it always was (his third set «3»).
     expect(actions[0]!.fromOurWarehouse).toBe(false);
     // The action carries the place the customer named, whose zone is Horgos's own (decide `freightZoneOf` →
-    // `zoneForOrigin`) — the zone the request keeps the day the tariff prices that column (fix review N5: the only
-    // priced western column in this database is Kashgar's, which J24 refuses — so the zone's own landing is pinned at
-    // the unit, agent-answers.test `zoneForOrigin('Xorgos')`, and here only what the queue is handed).
+    // `zoneForOrigin`) — the zone the request keeps when the tariff prices it.
     expect(zoneForOrigin(actions[0]!.facts?.fromCity ?? null)).toBe('horgos');
 
     const r = await decideDraft(actor(), d!.id, 'send', { digest: await cardDigestOf(d!.id) }, ctx());
     expect(r).toMatchObject({ ok: true, status: 'approved' });
     const [req] = await db.select().from(calcRequests).where(eq(calcRequests.noteId, noteIdFor(d!.id)));
-    // Horgos is named, and the action carries it — but the request keeps only a zone the tariff prices (calc service
-    // `tariffZones`), and this database's tariff has no Horgos column: the VED chooses, never a guess.
-    expect(req).toMatchObject({ hasCertificate: true, freightZone: null });
+    // Horgos is named, the action carries it, and the request keeps it (flipped 2026-12-09, his «1 a»): the request
+    // keeps only a zone the tariff prices (calc service `tariffZones`), and from that day Horgos reads Kashgar's column
+    // (docs/TARIF-ROYXAT.md §9). It was `null` while Horgos had no column of its own.
+    expect(req).toMatchObject({ hasCertificate: true, freightZone: 'horgos' });
     const [note] = await db.select({ note: crmActivities.note }).from(crmActivities).where(eq(crmActivities.id, noteIdFor(d!.id)));
     expect(note!.note).toContain("Kelib chiqish sertifikati: kompaniya o'zi oladi");
     expect(note!.note).not.toContain('Xitoydagi omborimizdan');

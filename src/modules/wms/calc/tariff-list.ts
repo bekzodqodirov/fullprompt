@@ -5,13 +5,15 @@ import { db, type Tx } from '@/modules/platform/db/client';
 import { writeAudit, type AuditContext } from '@/modules/platform/audit/service';
 import { calendarDay, tashkentDay } from '@/modules/platform/time/tashkent';
 import { CalcError, openRequestSql } from './service';
-import { measurableRequestSql } from './version-set';
+import { currentVersionSql, measurableRequestSql } from './version-set';
 import {
-  asLists,
   columnProblem,
+  followOf,
+  followersOf,
   isKnownTariffZone,
   listContentKey,
   listRefusal,
+  ownLists,
   storedBand,
   tariffListLockKey,
   type TariffHistoryRow,
@@ -48,12 +50,29 @@ export type TariffListView = {
 export type TariffZoneView = {
   zone: string;
   known: boolean;
-  /** The list in force today, or null (no list on or before today — the zone prices nothing yet). */
+  /**
+   * The list in force today, or null (no list on or before today — the zone prices nothing yet). A FOLLOWER's is null:
+   * its column today is its source's (`follows`), drawn on the source's card.
+   */
   current: TariffListView | null;
   /** Lists dated after today, soonest first — each one replaces the column on its date. */
   future: TariffListView[];
-  /** Lists before the current one, newest first. */
+  /** Lists before the current one, newest first — a follower's: its OWN lists dated before `follows.from`. */
   past: TariffListView[];
+  /**
+   * Another zone's column this one reads from a date (docs/TARIF-ROYXAT.md §9, `TARIF_ZONE_FOLLOWS`) — the card says
+   * so instead of drawing an editor (a follower's list is refused, `tariff_zone_follows`).
+   */
+  follows: { zone: string; from: string } | null;
+  /** Zones that read THIS zone's column — its card, its editor and its 🗑 say they move with it. */
+  followedBy: string[];
+  /**
+   * A follower only: its OWN lists dated `follows.from` or later — kept, never read (the follow outranks them), each
+   * with a 🗑 that changes no price (review OWN-2).
+   */
+  unread: TariffListView[];
+  /** The zone has any row at all — exactly what `renameTariffZone`'s `tariff_zone_taken` reads (the move's targets). */
+  ownRows: boolean;
   /** The compare-and-set stamp of the zone's rows as the page read them (see `zoneStamp`). */
   stamp: string;
   /** A stray zone only: the open calculations still priced on it — the 🗑 is refused while there are any. */
@@ -65,6 +84,11 @@ export type TariffZoneView = {
    * in its confirm that their band check loses its column.
    */
   sealedJobs: number;
+  /**
+   * A stray zone only: the Tashkent day each of those sealed jobs' CURRENT version was sealed on (the day the nazorat
+   * reads its column on) — a move onto a follower says how many of them are re-judged against the source (MH-1).
+   */
+  sealedDays: string[];
   /**
    * The list today's last save REPLACED — what «↩ Oldingi narxlarni qaytarish» brings back (judge OWN-4: not merely
    * the newest list before today, which is wrong after two saves in one day). null: no list dated today, the save is
@@ -148,11 +172,11 @@ async function openJobsOn(zone: string): Promise<string[]> {
  * (the independent check MW3-COUNT). The nazorat's 90-day window is left out on purpose: an older seal still loses its
  * column, it is only off today's screen. One sentence for the page's count and the 🗑's audit (fixes' review MW-3).
  */
-const sealedFreightJobsSql = (zone: string) => sql`
-  SELECT count(*)::int AS n FROM calc_requests r
+const sealedFreightWhere = (zone: string) => sql`
    WHERE r.freight_zone = ${zone} AND r.section <> 'rastamojka'
      AND EXISTS (SELECT 1 FROM calc_versions v WHERE v.request_id = r.id)
      AND ${measurableRequestSql()}`;
+const sealedFreightJobsSql = (zone: string) => sql`SELECT count(*)::int AS n FROM calc_requests r ${sealedFreightWhere(zone)}`;
 
 /**
  * Wait for every transaction holding a calculation on the zone, before the 🗑 counts them or the move moves them (the
@@ -166,9 +190,14 @@ async function holdJobsOn(tx: Tx, zone: string): Promise<void> {
   await tx.execute(sql`SELECT 1 FROM calc_requests WHERE freight_zone = ${zone} FOR UPDATE`);
 }
 
-async function sealedJobsOn(zone: string): Promise<number> {
-  const rows = (await db.execute(sealedFreightJobsSql(zone))) as unknown as { n: number }[];
-  return rows[0]?.n ?? 0;
+/** The same jobs, each as the Tashkent day its current version was sealed on (the nazorat's `currentVersion`). */
+async function sealedDaysOn(zone: string): Promise<string[]> {
+  const rows = (await db.execute(sql`
+    SELECT (SELECT ((v.sealed_at AT TIME ZONE 'Asia/Tashkent')::date)::text FROM calc_versions v
+             WHERE v.request_id = r.id AND ${currentVersionSql()}) AS day
+      FROM calc_requests r ${sealedFreightWhere(zone)}
+     ORDER BY 1`)) as unknown as { day: string }[];
+  return rows.map((r) => r.day);
 }
 
 type RowForView = TariffHistoryRow & { savedByName: string | null; savedAt: string | null; backfilled: boolean };
@@ -216,8 +245,9 @@ export async function tariffLists(today: string = tashkentDay()): Promise<{ read
     };
   });
   // One migration behind (D3): the rows are still written band by band, so they are shown as the lists the rule
-  // reads — the same conversion the readers make.
-  const lists: RowForView[] = asLists(history, ready).map((r) => ({
+  // reads — the same conversion the readers make. Each zone's OWN lists (§9): a follower's card never shows its
+  // source's rows under its own name, and they would have no record to print «who saved it» from.
+  const lists: RowForView[] = ownLists(history, ready).map((r) => ({
     ...r,
     ...(meta.get(`${r.zone}|${r.effectiveDate}`) ?? { savedByName: null, savedAt: null, backfilled: true }),
   }));
@@ -247,17 +277,40 @@ export async function tariffLists(today: string = tashkentDay()): Promise<{ read
         };
       })
       .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    const known = isKnownTariffZone(zone);
+    const follows = followOf(zone);
+    const sealedDays = known ? [] : await sealedDaysOn(zone);
+    const common = {
+      zone,
+      known,
+      follows,
+      followedBy: followersOf(zone),
+      ownRows: history.some((r) => r.zone === zone),
+      stamp: stamps.get(zone) ?? stampOf(''),
+      openJobs: known ? [] : await openJobsOn(zone),
+      sealedJobs: sealedDays.length,
+      sealedDays,
+    };
+    if (follows) {
+      // Its column on every day from `follows.from` is its source's (`asLists`); its own lists split at that date.
+      out.push({
+        ...common,
+        current: null,
+        future: [],
+        past: views.filter((v) => v.date < follows.from).reverse(),
+        unread: views.filter((v) => v.date >= follows.from),
+        undo: null,
+      });
+      continue;
+    }
     const upToToday = views.filter((v) => v.date <= today);
     const current = upToToday.at(-1) ?? null;
     out.push({
-      zone,
-      known: isKnownTariffZone(zone),
+      ...common,
       current,
       future: views.filter((v) => v.date > today),
       past: upToToday.slice(0, -1).reverse(),
-      stamp: stamps.get(zone) ?? stampOf(''),
-      openJobs: isKnownTariffZone(zone) ? [] : await openJobsOn(zone),
-      sealedJobs: isKnownTariffZone(zone) ? 0 : await sealedJobsOn(zone),
+      unread: [],
       undo: current && current.date === today ? await undoOf(zone, today, current.bands) : null,
     });
   }
@@ -341,8 +394,9 @@ export async function saveTariffList(
       entityType: 'calc_tariff_list',
       entityId: tariffListAuditId(zone, date),
       action: replaced ? 'update' : 'create',
-      before: beforeDate === null ? null : { zone, date: beforeDate, bands: beforeBands },
-      after: { zone, date, bands },
+      // The zones that read this column move with it (§9, review W4): this row is the only record of THEIR change.
+      before: beforeDate === null ? null : { zone, date: beforeDate, bands: beforeBands, followers: followersOf(zone) },
+      after: { zone, date, bands, followers: followersOf(zone) },
     });
     if (replaced) {
       await tx.execute(sql`DELETE FROM calc_freight_tariffs WHERE zone = ${zone} AND effective_date = ${date}::date`);
@@ -372,6 +426,10 @@ export async function saveTariffList(
  * Remove a list dated AFTER today (D5) — nothing has priced on it yet except a bill dated in the future, whose
  * frozen copy keeps what it froze. Today's list and the past are never removed (2.5 b): today's is corrected by
  * saving a new list for today.
+ *
+ * One exception, whatever its date: a FOLLOWER's own list dated on or after its follow's `from` (§9, review OWN-2) —
+ * no reader ever reads it (`asLists` drops it), so removing it changes no price on any day; it only clears his card
+ * and lets a mistyped zone be moved onto the name again.
  */
 export async function deleteTariffList(
   input: { zone: string; date: string; seenStamp: string },
@@ -381,7 +439,9 @@ export async function deleteTariffList(
   const today = tashkentDay(now);
   const date = calendarDay(input.date);
   if (date === null) throw new CalcError('tariff_date');
-  if (date <= today) throw new CalcError('tariff_past');
+  const follows = followOf(input.zone);
+  const unread = follows !== null && date >= follows.from;
+  if (date <= today && !unread) throw new CalcError('tariff_past');
   if (!(await tariffListsReady())) throw new CalcError('server_behind');
   await db.transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${tariffListLockKey(input.zone)}))`);
@@ -403,6 +463,8 @@ export async function deleteTariffList(
       before: {
         zone: input.zone,
         date,
+        followers: followersOf(input.zone),
+        unread,
         bands: gone
           .map((r) => ({
             min: Number(r.min_density),
@@ -524,6 +586,8 @@ export async function renameTariffZone(
       UPDATE calc_requests q SET freight_zone = ${input.to}
        WHERE q.freight_zone = ${input.from}
       RETURNING ${openRequestSql('q')} AS open`)) as unknown as { open: boolean }[];
+    const dates = [...new Set(moved.map((r) => r.d))].sort();
+    const follows = followOf(input.to);
     await writeAudit(tx, ctx, {
       entityType: 'calc_tariff_list',
       entityId: tariffListAuditId(input.from, '*'),
@@ -532,7 +596,9 @@ export async function renameTariffZone(
       after: {
         zone: input.to,
         rows: moved.length,
-        dates: [...new Set(moved.map((r) => r.d))].sort(),
+        dates,
+        // Onto a follower (§9, review W4): the dates its column will never read — the follow outranks them.
+        ...(follows ? { follows, unread: dates.filter((d) => d >= follows.from) } : {}),
         openJobs: jobs.filter((j) => j.open).length,
         closedJobs: jobs.filter((j) => !j.open).length,
       },

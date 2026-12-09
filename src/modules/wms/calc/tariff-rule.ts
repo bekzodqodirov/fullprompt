@@ -1,6 +1,6 @@
-import { isNumber, type FreightBand } from './pricing';
+import { isNumber, listDateOf, type FreightBand } from './pricing';
 import { addDays, calendarDay } from '../../platform/time/tashkent';
-import { KNOWN_TARIFF_ZONES } from './tariff-seed';
+import { KNOWN_TARIFF_ZONES, TARIFF_ZONE_FOLLOWS } from './tariff-seed';
 import type { ColumnProblem, FreightBandCopy } from '../costing/freight-types';
 
 /**
@@ -53,21 +53,73 @@ export function historyAsLists(history: readonly TariffHistoryRow[]): TariffHist
       for (const b of perFloorAsOf(ofZone, d)) out.push({ ...b, effectiveDate: d });
     }
   }
-  return out.sort(
-    (a, b) =>
-      (a.effectiveDate < b.effectiveDate ? 1 : a.effectiveDate > b.effectiveDate ? -1 : 0) ||
-      a.zone.localeCompare(b.zone) ||
-      a.minDensity - b.minDensity,
-  );
+  return out.sort(byListOrder);
+}
+
+/** The order every list-shaped history is handed out in: newest date first, then zone, then floor. */
+const byListOrder = (a: TariffHistoryRow, b: TariffHistoryRow): number =>
+  (a.effectiveDate < b.effectiveDate ? 1 : a.effectiveDate > b.effectiveDate ? -1 : 0) ||
+  a.zone.localeCompare(b.zone) ||
+  a.minDensity - b.minDensity;
+
+/**
+ * The zones' OWN lists, each from its own rows (D3): already lists once 0154 has landed (`ready`), converted from the
+ * row-by-row history otherwise. The page's views read this (`tariffLists`) — a follower's card shows what HE typed,
+ * never another zone's rows under its name; every PRICING reader reads `asLists`, which adds the follow.
+ */
+export function ownLists(history: readonly TariffHistoryRow[], ready: boolean): TariffHistoryRow[] {
+  return ready ? [...history] : historyAsLists(history);
 }
 
 /**
- * The rows as every reader hands them to the rule (D3): already lists once 0154 has landed (`ready`), converted
- * from the row-by-row history otherwise — the ONE place that choice is made for `tariffFor`, `tariffHistory` and the
- * page's `tariffLists` (judge T6/T7), so a server one migration behind prices exactly as before.
+ * The rows as every pricing reader hands them to the rule — the zones' own lists (`ownLists`) with every follow
+ * applied (`withFollowers`). The ONE place both choices are made for `tariffFor` and `tariffHistory` (judge T6/T7;
+ * docs/TARIF-ROYXAT.md §9), so the VED's price, the seal, the bot's buttons, the AI-VED reply and the nazorat read
+ * the same Horgos column on every day, and a server one migration behind prices exactly as before plus the follow.
  */
 export function asLists(history: readonly TariffHistoryRow[], ready: boolean): TariffHistoryRow[] {
-  return ready ? [...history] : historyAsLists(history);
+  return withFollowers(ownLists(history, ready));
+}
+
+/** The zone whose column `zone` reads, and from when — or null. `hasOwn` on a null-prototype map (review MH-3). */
+export function followOf(zone: string): { zone: string; from: string } | null {
+  return Object.hasOwn(TARIFF_ZONE_FOLLOWS, zone) ? TARIFF_ZONE_FOLLOWS[zone]! : null;
+}
+
+/** The zones that read `zone`'s column (on some day). */
+export function followersOf(zone: string): string[] {
+  return Object.keys(TARIFF_ZONE_FOLLOWS)
+    .filter((k) => TARIFF_ZONE_FOLLOWS[k]!.zone === zone)
+    .sort();
+}
+
+/**
+ * The follow, applied to a list-shaped history (his «1 a», docs/TARIF-ROYXAT.md §9). For a zone Z following F from a
+ * date: Z keeps its OWN lists dated before `from` (the days before his answer keep what they priced — 2.5 b), and from
+ * `from` on Z's lists are F's: F's list in force on `from`, re-dated to `from`, and every later list of F on its own
+ * date — relabelled Z. Z's own rows dated `from` or later are dropped: never read, kept in the database, named on his
+ * card. So on any day Z's column is either its own or F's, never a union (no `band_ambiguous` from the follow), a later
+ * F list moves Z on its date, and a deleted future F list stops doing so.
+ *
+ * Re-dated to `from`, never to the date of F's list: an own Z list dated between that date and `from` would otherwise
+ * outrank the follow. Exact on a history already cut at a day (`tariffFor` reads rows ≤ the day): before `from` the
+ * relabelled list sits after the day; from `from` the F list in force on `from` is among the rows.
+ */
+function withFollowers(rows: readonly TariffHistoryRow[]): TariffHistoryRow[] {
+  const out = rows.filter((r) => {
+    const f = followOf(r.zone);
+    return f === null || r.effectiveDate < f.from;
+  });
+  for (const zone of Object.keys(TARIFF_ZONE_FOLLOWS)) {
+    const { zone: source, from } = TARIFF_ZONE_FOLLOWS[zone]!;
+    const at = listDateOf(rows, source, from);
+    for (const r of rows) {
+      if (r.zone !== source) continue;
+      if (at !== null && r.effectiveDate === at) out.push({ ...r, zone, effectiveDate: from });
+      else if (r.effectiveDate > from) out.push({ ...r, zone });
+    }
+  }
+  return out.sort(byListOrder);
 }
 
 /**
@@ -141,6 +193,7 @@ export function latestListDate(today: string): string {
  */
 export const TARIFF_LIST_REFUSALS = [
   'tariff_zone_unknown',
+  'tariff_zone_follows',
   'tariff_date',
   'tariff_past',
   'tariff_far',
@@ -188,6 +241,9 @@ export function listRefusal(
   today: string,
 ): TariffListRefusal | null {
   if (!isKnownTariffZone(input.zone)) return 'tariff_zone_unknown';
+  // A follower's column IS its source's (§9): nothing typed under its name is ever read from `from` on, so the
+  // writer refuses it rather than store prices nobody will use — change the source instead.
+  if (followOf(input.zone)) return 'tariff_zone_follows';
   const dateRefusal = listDateRefusal(input.date, today);
   if (dateRefusal) return dateRefusal;
   if (input.bands.length === 0) return 'tariff_empty';
@@ -219,6 +275,15 @@ export function listRefusal(
  */
 export function tariffListLockKey(zone: string): string {
   return `tariff-list:${zone}`;
+}
+
+/**
+ * The key a READER of a zone's column waits on before it vouches for it — the key of the zone whose ROWS make that
+ * column: a follower's column is written by its source's saves (§9, review W2). Writers keep `tariffListLockKey` on the
+ * zone they write; «✅ Tarif to'g'ri» (and any later vouch, e.g. on Horgos in stage 4) asks this.
+ */
+export function tariffColumnLockKey(zone: string): string {
+  return tariffListLockKey(followOf(zone)?.zone ?? zone);
 }
 
 /** A list date as the office writes it — `dd.mm.yyyy`. */

@@ -126,6 +126,20 @@ describe('the yo’lkira sentences format with exactly the names their calls pas
       'calc.tariffSameHint',
       'calc.tariffFromTodayNone',
       'calc.tariffStrayHintNoMove',
+      // Horgos reads Kashgar's column (docs/TARIF-ROYXAT.md §9) — every sentence of the follow (review T9).
+      'calc.tariffFollows',
+      'calc.tariffFollowsUnread',
+      'calc.tariffFollowedBy',
+      'calc.tariffFollowersSave',
+      'calc.tariffDeleteFollowers',
+      'calc.tariffDeleteUnreadConfirm',
+      'calc.tariffStrayHintFollows',
+      'calc.tariffStrayJobsFollows',
+      'calc.tariffStraySealedFollows',
+      'calc.tariffMoveFollows',
+      'calc.tariffMoveKept',
+      'calc.tariffMoveUnread',
+      'calc.tariffMoveSealed',
       'costing.errFreightOverlap',
     ]) {
       expect(keys, k).toContain(k);

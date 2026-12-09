@@ -30,14 +30,30 @@ export const OWNER_TARIFF_ZONES = ['cn', 'kashgar'] as const;
 
 /**
  * Every zone the app knows how to NAME — his seeded two plus «horgos»
- * (2026-09-29, answer 22: «horgosdan yolkira narxi senga nega kerak uni
- * sistemadan men ozim kirita olamanku»). Horgos is a PLACE, never a price:
- * the seed writes no row for it, the tariff form offers the name so he types
- * «horgos» and not a second spelling of it, and the bot draws its button only
- * once his own rows exist. A zone means cargo whose road STARTS there (his
- * 15c); Yiwu/Guangzhou cargo stays «cn» whichever border it crosses (21a).
+ * (2026-09-29, answer 22). The seed writes no row for Horgos: from
+ * 09.12.2026 it is priced from Kashgar's column (`TARIFF_ZONE_FOLLOWS`, his
+ * «1 a»), so the bot draws its button and the VED may pick it from that day.
+ * A zone means cargo whose road STARTS there (his 15c); Yiwu/Guangzhou cargo
+ * stays «cn» whichever border it crosses (21a).
  */
 export const KNOWN_TARIFF_ZONES = [...OWNER_TARIFF_ZONES, 'horgos'] as const;
+
+/**
+ * A zone priced from ANOTHER zone's column from a date — his «1 a» of 2026-12-09 («Qashqar narxi o'zgarsa, Horgos
+ * ham o'zi shunga ergashsin»; his 18 of 2026-11-20: «Qashqar va Xorgos narxlari bir xilda»). docs/TARIF-ROYXAT.md §9.
+ *
+ * FIXED like `OWNER_TARIFF_FROM`: every installation reads the same column on the same day. NEVER edit `from` or
+ * remove an entry — every past seal's nazorat band check re-reads its column through this map. Ending or changing a
+ * follow is a NEW dated fact, built when he asks for it.
+ *
+ * Keys are known names the seed never writes; values are seeded zones and never keys (no chain) — so `cn` can never
+ * follow, and the truck-bill split and the AI's China price cannot move. A null prototype: a stray zone spelt like an
+ * Object.prototype key («constructor») must read «follows nothing» (review MH-3).
+ */
+export const TARIFF_ZONE_FOLLOWS: Readonly<Record<string, { readonly zone: string; readonly from: string }>> =
+  Object.freeze(Object.assign(Object.create(null) as Record<string, { zone: string; from: string }>, {
+    horgos: Object.freeze({ zone: 'kashgar', from: '2026-12-09' }),
+  }));
 
 /**
  * The date the seeded tariff takes effect.

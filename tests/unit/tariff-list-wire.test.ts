@@ -30,7 +30,7 @@ function body(src: string, head: string): string {
 describe('«✅ Tarif to‘g‘ri» never vouches for a column it could not have seen (judge MR-8)', () => {
   it('the vouch waits on the China column’s list lock BEFORE it takes its read moment', () => {
     const watch = body(read('src/modules/wms/agent/tariff-watch.ts'), 'export async function confirmTariff(');
-    const wait = watch.indexOf('pg_advisory_xact_lock_shared(hashtext(${tariffListLockKey(TRUCK_ZONE)}))');
+    const wait = watch.indexOf('pg_advisory_xact_lock_shared(hashtext(${tariffColumnLockKey(TRUCK_ZONE)}))');
     const readAt = watch.indexOf('const readAt = new Date();');
     expect(wait).toBeGreaterThan(-1);
     expect(readAt).toBeGreaterThan(wait);
@@ -83,8 +83,12 @@ describe('every reader of the rows makes the one lists-or-convert choice (D3, ju
     ]);
     for (const f of ['src/modules/wms/calc/tariff-read.ts', 'src/modules/wms/calc/tariff-list.ts']) {
       expect(read(f), f).toContain('tariffListsReady()');
-      expect(read(f), f).toMatch(/asLists\(history, ready\)/);
     }
+    // The pricing readers read the follow (§9); the page's views read each zone's OWN lists — a follower's card never
+    // shows another zone's rows under its name.
+    const reader = read('src/modules/wms/calc/tariff-read.ts');
+    expect(reader.match(/asLists\(history, ready\)/g)?.length).toBe(2);
+    expect(body(read('src/modules/wms/calc/tariff-list.ts'), 'export async function tariffLists(')).toMatch(/ownLists\(history, ready\)/);
   });
 });
 
@@ -203,8 +207,10 @@ describe('the fixes’ own review — sentences that say only what is true (TARI
     expect(ved).not.toContain('break-all text-sm');
   });
 
-  it('the section hint names the move only where it is drawn (MOVE-1)', () => {
-    expect(page).toContain("{free.length > 0 ? t('tariffStrayHint') : t('tariffStrayHintNoMove')}");
+  it('the section hint names the move only where it is drawn (MOVE-1) — and, onto a follower, what it really does (§9)', () => {
+    expect(page).toMatch(
+      /\{followWords\s*\? t\('tariffStrayHintFollows', \{[^}]*\}\)\s*: free\.length > 0\s*\? t\('tariffStrayHint'\)\s*: t\('tariffStrayHintNoMove'\)\}/,
+    );
   });
 
   it('the 🗑 and the move wait for a correction in flight before they count or move (MW1-RACE)', () => {
@@ -222,3 +228,44 @@ describe('the fixes’ own review — sentences that say only what is true (TARI
   });
 });
 
+
+describe('Horgos reads Kashgar’s column — the halves only source can show (docs/TARIF-ROYXAT.md §9)', () => {
+  it('the follow is applied in the ONE place every pricing reader goes through, and named nowhere else', () => {
+    const rule = read('src/modules/wms/calc/tariff-rule.ts');
+    expect(body(rule, 'export function asLists(')).toContain('return withFollowers(ownLists(history, ready));');
+    const files = walk('src');
+    expect(files.filter((f) => /\bwithFollowers\(/.test(read(f)))).toEqual(['src/modules/wms/calc/tariff-rule.ts']);
+    expect(files.filter((f) => /\bTARIFF_ZONE_FOLLOWS\b/.test(read(f))).sort()).toEqual([
+      'src/modules/wms/calc/tariff-rule.ts',
+      'src/modules/wms/calc/tariff-seed.ts',
+    ]);
+  });
+
+  it('a move target is a known name with no row at all — the move’s own `tariff_zone_taken` question', () => {
+    expect(read('src/app/(protected)/admin/tarif/page.tsx')).toContain('const free = known.filter((z) => !z.ownRows);');
+  });
+
+  it('the one-press copy (b) is gone: no prop, no origin, no button, no words', () => {
+    for (const f of ['src/app/(protected)/admin/tarif/page.tsx', 'src/app/(protected)/admin/tarif/tariff-editor.tsx']) {
+      expect(read(f), f).not.toContain('copyFrom');
+    }
+    expect(read('src/app/(protected)/admin/tarif/tariff-editor.tsx')).not.toContain("'copy'");
+    expect(walk('src').filter((f) => read(f).includes('tariff-edit-copy'))).toEqual([]);
+    for (const loc of ['ru', 'uz', 'zh-CN', 'en']) {
+      const calc = JSON.parse(readFileSync(`messages/${loc}.json`, 'utf8')).calc as Record<string, unknown>;
+      expect(Object.keys(calc).filter((k) => k.startsWith('tariffCopy')), loc).toEqual([]);
+    }
+  });
+
+  it('the bot’s zone buttons, when the tariff cannot be read, still offer the followers of the seeded columns', () => {
+    const kb = body(read('src/modules/platform/telegram/calc-keyboards.ts'), 'export async function pricedZonesNow(');
+    expect(kb).toContain("await import('../../wms/calc/tariff-rule')");
+    expect(kb).toContain('...OWNER_TARIFF_ZONES.flatMap(followersOf)');
+  });
+
+  it('a follower’s unread list may be removed whatever its date — never any other list of the past', () => {
+    const del = body(read('src/modules/wms/calc/tariff-list.ts'), 'export async function deleteTariffList(');
+    expect(del).toContain('const unread = follows !== null && date >= follows.from;');
+    expect(del).toContain("if (date <= today && !unread) throw new CalcError('tariff_past');");
+  });
+});

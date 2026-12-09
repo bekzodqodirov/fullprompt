@@ -145,9 +145,11 @@ describe('listRefusal — the save’s own check, which the editor runs live (D4
     expect(listRefusal({ ...ok, date: '2062-01-01' }, today)).toBe('tariff_far');
   });
 
-  it('2.6 a: only a zone the app knows', () => {
+  it('2.6 a: only a zone the app knows — and not one that reads another zone’s column (§9, his «1 a»)', () => {
     expect(listRefusal({ ...ok, zone: 'xorgos' }, today)).toBe('tariff_zone_unknown');
-    expect(listRefusal({ ...ok, zone: 'horgos' }, today)).toBeNull();
+    // Flipped on 2026-12-09: Horgos reads Kashgar's column from that day, so a Horgos list would never be read.
+    expect(listRefusal({ ...ok, zone: 'horgos' }, today)).toBe('tariff_zone_follows');
+    expect(listRefusal({ ...ok, zone: 'kashgar' }, today)).toBeNull();
   });
 
   it('every number is a number, inside the column’s own ceilings (judge MPC-6)', () => {
