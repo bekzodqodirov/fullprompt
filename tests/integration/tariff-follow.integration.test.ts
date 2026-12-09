@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, gte, sql } from 'drizzle-orm';
 import { db } from '@/modules/platform/db/client';
 import { auditLog, calcFreightTariffs, users } from '@/modules/platform/db/schema';
 import { addDays, tashkentDay } from '@/modules/platform/time/tashkent';
@@ -29,6 +29,25 @@ const strip = (bands: FreightBand[], zone: string) =>
   bands.filter((b) => b.zone === zone).map(({ zone: _z, ...b }) => b);
 const zoneView = async (zone: string) => (await tariffLists(TODAY)).zones.find((z) => z.zone === zone)!;
 
+/**
+ * The newest audit row of a list written SINCE `since` — `audit_log` refuses DELETE, so an earlier run's row for the
+ * same (zone, date) is always there; an unordered `[row]` read it and stayed green with the fix stripped (RP16).
+ */
+async function newestAudit(zone: string, date: string, since: Date) {
+  const rows = await db
+    .select({ before: auditLog.before, after: auditLog.after })
+    .from(auditLog)
+    .where(
+      and(
+        eq(auditLog.entityType, 'calc_tariff_list'),
+        eq(auditLog.entityId, tariffListAuditId(zone, date)),
+        gte(auditLog.createdAt, since),
+      ),
+    )
+    .orderBy(auditLog.createdAt);
+  return rows.at(-1);
+}
+
 async function sweep() {
   await db.execute(sql`DELETE FROM calc_freight_tariffs WHERE zone = 'kashgar' AND effective_date = ${FAR2}::date`);
   await db.execute(sql`DELETE FROM calc_tariff_lists WHERE zone = 'kashgar' AND effective_date = ${FAR2}::date`);
@@ -49,17 +68,14 @@ describe('a Kashgar list moves Horgos on its date, and its delete stops it (I1)'
     const kashgar = await zoneView('kashgar');
     const base = kashgar.current!;
     const bands = base.bands.map((b, i) => (i === 0 ? { ...b, price: b.price + 11 } : b));
+    const since = new Date(Date.now() - 1000);
     try {
       await saveTariffList({ zone: 'kashgar', date: FAR2, bands, seenStamp: kashgar.stamp, baseDate: base.date }, ctx());
       const far = await tariffFor(FAR2);
       expect(strip(far, 'horgos')).toEqual(strip(far, 'kashgar'));
       expect(strip(far, 'horgos')[0]!.priceUsd).toBe(bands[0]!.price);
       // The audit row of the Kashgar list names the zone that moved with it (review W4).
-      const [audit] = await db
-        .select({ after: auditLog.after })
-        .from(auditLog)
-        .where(and(eq(auditLog.entityType, 'calc_tariff_list'), eq(auditLog.entityId, tariffListAuditId('kashgar', FAR2))));
-      expect(audit?.after).toMatchObject({ zone: 'kashgar', followers: ['horgos'] });
+      expect((await newestAudit('kashgar', FAR2, since))?.after).toMatchObject({ zone: 'kashgar', followers: ['horgos'] });
 
       await deleteTariffList({ zone: 'kashgar', date: FAR2, seenStamp: (await zoneView('kashgar')).stamp }, ctx());
       const back = await tariffFor(FAR2);
@@ -129,6 +145,7 @@ describe('Horgos lists the follow outranks: shown, never read, and removable (re
   }
 
   it('before the follow they price their days; from it they are «unread», each with a 🗑 that moves no price', async () => {
+    const since = new Date(Date.now() - 1000);
     try {
       await horgosRows('2026-11-01', 90);
       await horgosRows(FROM, 91);
@@ -154,11 +171,7 @@ describe('Horgos lists the follow outranks: shown, never read, and removable (re
       const after = await zoneView('horgos');
       expect(after.unread).toEqual([]);
       expect(after.past.map((l) => l.date)).toEqual(['2026-11-01']);
-      const [audit] = await db
-        .select({ before: auditLog.before })
-        .from(auditLog)
-        .where(and(eq(auditLog.entityType, 'calc_tariff_list'), eq(auditLog.entityId, tariffListAuditId('horgos', FROM))));
-      expect(audit?.before).toMatchObject({ zone: 'horgos', date: FROM, unread: true });
+      expect((await newestAudit('horgos', FROM, since))?.before).toMatchObject({ zone: 'horgos', date: FROM, unread: true });
     } finally {
       await sweep();
     }

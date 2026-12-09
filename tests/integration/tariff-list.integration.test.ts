@@ -539,6 +539,7 @@ describe('a mistyped zone — out of the lists at once, then deleted or moved (D
         .from(auditLog)
         .where(and(eq(auditLog.entityType, 'calc_tariff_list'), eq(auditLog.entityId, tariffListAuditId(stray, '*'))))
         .orderBy(auditLog.createdAt);
+      // `stray` carries this run's suffix, so every row read here is this run's.
       expect(audit.at(-1)?.after).toMatchObject({ zone: 'horgos', rows: 2, unread: [FAR], follows: { zone: 'kashgar' } });
       const moved = await db
         .select({ id: calcRequests.id, zone: calcRequests.freightZone })
