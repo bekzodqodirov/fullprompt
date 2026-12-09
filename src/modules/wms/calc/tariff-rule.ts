@@ -1,4 +1,4 @@
-import { isNumber, listDateOf, type FreightBand } from './pricing';
+import { bandsAsOf, isNumber, listDateOf, type FreightBand } from './pricing';
 import { addDays, calendarDay } from '../../platform/time/tashkent';
 import { KNOWN_TARIFF_ZONES, TARIFF_ZONE_FOLLOWS } from './tariff-seed';
 import type { ColumnProblem, FreightBandCopy } from '../costing/freight-types';
@@ -91,6 +91,44 @@ export function followersOf(zone: string): string[] {
   return Object.keys(TARIFF_ZONE_FOLLOWS)
     .filter((k) => TARIFF_ZONE_FOLLOWS[k]!.zone === zone)
     .sort();
+}
+
+/**
+ * What «→ Ko‘chirish» of a mistyped zone onto a FOLLOWER does (§9, review MH-1 / T-1) — one answer for the page's
+ * sealed line, the move's confirm and the read-out: its lists dated before the follow keep their days, the ones dated
+ * on or after it are never read, and its seals from the follow's day on (Tashkent days, `sealedDays`) have their
+ * nazorat check re-read against the source.
+ */
+export function moveOntoFollower(
+  listDates: readonly string[],
+  sealedDays: readonly string[],
+  from: string,
+): { kept: string[]; unread: string[]; sealedFrom: number } {
+  return {
+    kept: listDates.filter((d) => d < from),
+    unread: listDates.filter((d) => d >= from),
+    sealedFrom: sealedDays.filter((d) => d >= from).length,
+  };
+}
+
+/**
+ * Is a seal's stored band a band of the column its zone reads, on its Tashkent seal day, AS THE TARIFF STANDS NOW
+ * (`history` = `tariffHistory()`, the follow applied)? The read-out counts the ones that are not (review MH-2 / W3 /
+ * T-2): a seal the old code made from Horgos's own prices — or one whose day's column was re-saved after it.
+ */
+export function sealOnColumn(
+  seal: { day: string; min: number | null; rate: number | null; perKg: boolean | null },
+  history: readonly TariffHistoryRow[],
+  zone: string,
+): boolean {
+  if (seal.min === null || seal.rate === null) return false;
+  return bandsAsOf(history, seal.day).some(
+    (b) =>
+      b.zone === zone &&
+      Math.abs(b.minDensity - seal.min!) < 0.005 &&
+      Math.abs(b.priceUsd - seal.rate!) < 0.00005 &&
+      b.perKg === seal.perKg,
+  );
 }
 
 /**

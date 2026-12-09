@@ -378,9 +378,9 @@ kerak. **tg-listen ham qayta qurilsin** (`docker compose --profile telegram up -
 
 - **5-qadam (faqat o‘qish skripti)** Horgos uchun shunday yozadi: «horgos — «kashgar» ustunidan o‘qiydi, 09.12.2026
   dan». Agar Horgosga ilgari o‘z narxi yozilgan bo‘lsa — 09.12.2026 gacha bo‘lgan kunlar uchun «tarix» bo‘lib qoladi,
-  undan keyingi sanalisi «O‘QILMAYDI» deb chiqadi (sahifada 🗑 bor, o‘chirsangiz hech qaysi narx o‘zgarmaydi).
-  Oxirgi qatorda 09.12.2026 dan beri muhrlangan Horgos hisob-kitoblaridan nechtasi Qashqar narxi bilan muhrlanmagani
-  yoziladi — odatda 0.
+  09.12.2026 va undan keyingi sanalisi «O‘QILMAYDI» deb chiqadi (sahifada 🗑 bor, o‘chirsangiz hech qaysi narx o‘zgarmaydi).
+  Oxirgi qatorda 09.12.2026 dan boshlab muhrlangan Horgos hisob-kitoblaridan nechtasining bandi hozirgi Qashqar
+  ustunida yo‘qligi yoziladi — deploydan keyin darhol, narx o‘zgartirilmasdan yurgizilsa, odatda 0.
 - **6-qadam (sinov):** Horgos kartasida jadval YO‘Q — o‘rniga «🔗 Narxi «Qashqar → Toshkent» bilan bir xil — 09.12.2026
   dan» yozuvi chiqadi. Qashqar kartasida «Horgos ham shu narx bilan hisoblanadi» yozuvi bor. Botda «📦 Horgos
   skladidan → O‘zbekiston» tugmasi paydo bo‘ladi.

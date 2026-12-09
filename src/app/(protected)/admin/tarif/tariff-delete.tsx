@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { listDateLabel } from '@/modules/wms/calc/tariff-rule';
+import { listDateLabel, moveOntoFollower } from '@/modules/wms/calc/tariff-rule';
 import { deleteTariffListAction, deleteTariffZoneAction, renameTariffZoneAction } from './actions';
 
 /**
@@ -148,13 +148,11 @@ export function TariffZoneMove(props: {
           const f = target?.follows ?? null;
           if (f) {
             const date = listDateLabel(f.from);
-            const kept = props.listDates.filter((d) => d < f.from).map(listDateLabel);
-            const unread = props.listDates.filter((d) => d >= f.from).map(listDateLabel);
-            const sealedAfter = props.sealedDays.filter((d) => d >= f.from).length;
-            if (kept.length > 0) parts.push(t('tariffMoveKept', { dates: kept.join(', '), date }));
+            const move = moveOntoFollower(props.listDates, props.sealedDays, f.from);
+            if (move.kept.length > 0) parts.push(t('tariffMoveKept', { dates: move.kept.map(listDateLabel).join(', '), date }));
             parts.push(t('tariffMoveFollows', { to: label, source: f.source, date }));
-            if (unread.length > 0) parts.push(t('tariffMoveUnread', { dates: unread.join(', ') }));
-            if (sealedAfter > 0) parts.push(t('tariffMoveSealed', { n: sealedAfter, date, source: f.source }));
+            if (move.unread.length > 0) parts.push(t('tariffMoveUnread', { dates: move.unread.map(listDateLabel).join(', ') }));
+            if (move.sealedFrom > 0) parts.push(t('tariffMoveSealed', { n: move.sealedFrom, date, source: f.source }));
           }
           if (!window.confirm(parts.join(' '))) return;
           startTransition(async () => {

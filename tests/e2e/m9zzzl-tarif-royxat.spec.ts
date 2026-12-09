@@ -195,8 +195,14 @@ test('«✏️ O‘zgartirish» edits that list at its own date, and an unchange
 });
 
 test('🗑 takes the future list back — the column from that date is the one in force again', async () => {
-  page.once('dialog', (d) => void d.accept());
+  // The confirm says Horgos moves with it (§9 — review T-4: read before it is accepted).
+  let said = '';
+  page.once('dialog', (d) => {
+    said = d.message();
+    void d.accept();
+  });
   await page.getByTestId(`tariff-delete-kashgar-${FAR}`).click();
+  await expect.poll(() => said).toContain(ZONES.horgos!);
   await expect(page.getByTestId('tariff-future-kashgar')).toHaveCount(0);
 });
 

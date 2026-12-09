@@ -19,8 +19,9 @@ Aks holda faqat `/api/version` bugungi vaqtni ko'rsatishi kerak. **tg-listen ham
   tashlandi.
 - **Horgosga ilgari o'z narxi yozilgan bo'lsa:**
   - 09.12.2026 gacha bo'lgan sanadagisi o'sha kunlar uchun «Tarix»da qoladi;
-  - undan keyingi sanadagisi ishlatilmaydi va kartada shunday deb yoziladi. Yonida 🗑 bor: o'chirsangiz, hech qaysi
-    narx o'zgarmaydi.
+  - 09.12.2026 va undan keyingi sanadagisi ishlatilmaydi va kartada shunday deb yoziladi. Yonida 🗑 bor: o'chirsangiz,
+    hech qaysi narx o'zgarmaydi. Shunday ro'yxat turgan bo'lsa, xato yozilgan yo'nalishni Horgosga ko'chirib
+    bo'lmaydi — sahifa buni aytadi: avval shu 🗑, keyin «→ Ko'chirish».
 - **Botda «📦 Horgos skladidan → O'zbekiston» tugmasi chiqadi.** VED Horgos ishini hisoblab, muhrlay oladi. Bunday ishda
   «Готово» o'rniga «Muhrlash» bosiladi (tizim «Готово»ni qabul qilmaydi — boshqa narxli ishlardagidek). Bot yoki AI
   Horgosdan kelgan ishni ochsa, yo'nalish «Horgos» bo'lib saqlanadi.

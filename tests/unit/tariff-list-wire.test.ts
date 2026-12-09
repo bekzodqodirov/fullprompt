@@ -186,7 +186,10 @@ describe('the fixes’ own review — sentences that say only what is true (TARI
   const editor = read('src/app/(protected)/admin/tarif/tariff-editor.tsx');
 
   it('«→ Ko‘chirish» is named only where it is drawn (SCR-R2)', () => {
-    expect(page).toContain("free.length > 0\n                    ? t('tariffStraySealed', { n: z.sealedJobs })\n                    : t('tariffStraySealedNoMove', { n: z.sealedJobs })");
+    // With the follow's review (§9.7) a third arm sits between: a move blocked only by a follower's unread lists.
+    expect(page).toMatch(
+      /free\.length > 0\s*\? t\('tariffStraySealed', \{ n: z\.sealedJobs \}\)\s*: unblock\s*\? t\('tariffStraySealedUnblock', \{[^}]*\}\)\s*: t\('tariffStraySealedNoMove', \{ n: z\.sealedJobs \}\)/,
+    );
     expect(page).toContain('canMove={free.length > 0}');
     expect(del).toContain("props.canMove\n          ? t('tariffStrayConfirmSealed', { zone: props.zone, n: props.sealedJobs })\n          : t('tariffStrayConfirmSealedNoMove'");
   });
@@ -209,7 +212,7 @@ describe('the fixes’ own review — sentences that say only what is true (TARI
 
   it('the section hint names the move only where it is drawn (MOVE-1) — and, onto a follower, what it really does (§9)', () => {
     expect(page).toMatch(
-      /\{followWords\s*\? t\('tariffStrayHintFollows', \{[^}]*\}\)\s*: free\.length > 0\s*\? t\('tariffStrayHint'\)\s*: t\('tariffStrayHintNoMove'\)\}/,
+      /\{followWords\s*\? t\('tariffStrayHintFollows', \{[^}]*\}\)\s*: free\.length > 0\s*\? t\('tariffStrayHint'\)\s*: unblock\s*\? t\('tariffStrayHintUnblock', \{[^}]*\}\)\s*: t\('tariffStrayHintNoMove'\)\}/,
     );
   });
 
@@ -267,5 +270,42 @@ describe('Horgos reads Kashgar’s column — the halves only source can show (d
     const del = body(read('src/modules/wms/calc/tariff-list.ts'), 'export async function deleteTariffList(');
     expect(del).toContain('const unread = follows !== null && date >= follows.from;');
     expect(del).toContain("if (date <= today && !unread) throw new CalcError('tariff_past');");
+  });
+});
+
+describe('the review of the follow as built (docs/TARIF-ROYXAT.md §9.7)', () => {
+  const page = read('src/app/(protected)/admin/tarif/page.tsx');
+
+  it('the move is blocked by a follower’s unread lists only when they are ALL it holds — said with its cure (MH-R1 / SCR-2)', () => {
+    expect(page).toContain('free.length === 0 ? (known.find((z) => z.follows && z.ownRows && z.past.length === 0) ?? null) : null;');
+    expect(page).toMatch(/unblock\s*\? t\('tariffStraySealedUnblock', \{ n: z\.sealedJobs, to: zoneLabel\(unblock\.zone\) \}\)/);
+  });
+
+  it('«delete them» is said only where the 🗑 is drawn (W-STALE-SERVER-UNREAD-WORDS)', () => {
+    expect(page).toContain("{ready ? <> {t('tariffFollowsUnreadDelete')}</> : null}");
+  });
+
+  it('the follow sentence comes AFTER the job links its colon introduces (SCR-5)', () => {
+    const jobs = page.slice(page.indexOf('data-testid={`tariff-stray-jobs-${z.zone}`}'));
+    expect(jobs.indexOf('z.openJobs.map(')).toBeGreaterThan(-1);
+    expect(jobs.indexOf("t('tariffStrayJobsFollows'")).toBeGreaterThan(jobs.indexOf('z.openJobs.map('));
+  });
+
+  it('the page, the move’s confirm and the read-out ask ONE judgement each (#513, T-1 / T-2)', () => {
+    expect(page).toContain('moveOntoFollower([], z.sealedDays, followTarget.follows.from).sealedFrom');
+    expect(read('src/app/(protected)/admin/tarif/tariff-delete.tsx')).toContain('moveOntoFollower(props.listDates, props.sealedDays, f.from)');
+    const script = readFileSync('scripts/tarif-royxat.ts', 'utf8');
+    expect(script).toContain('sealOnColumn(');
+    expect(script).toContain('moveOntoFollower(');
+    expect(script).not.toContain('bandsAsOf(');
+  });
+
+  it('no comment still says Horgos waits on his own rows (MH-R3)', () => {
+    for (const f of ['src/modules/wms/calc/zone-guess.ts', 'src/modules/platform/telegram/staff-bot.ts']) {
+      const text = readFileSync(f, 'utf8');
+      expect(text, f).not.toContain('priceable only once he types its rows');
+      expect(text, f).not.toContain('which HE prices on /admin/tarif');
+      expect(text, f).not.toContain('drawn only once he has');
+    }
   });
 });

@@ -11248,3 +11248,17 @@ the Kashgar list's audit left the integration test green, because `[audit]` — 
 read must be bound to the run (`gte(createdAt, since)`, newest last). 19 of 19 red proofs red after that. Also stated:
 the e2e pins the WORDS only (the price follow is proven against postgres — review T1), and its labels come from the ru
 bundle, because the demo users read ru (T3).
+
+1883. **The follow reviewed as built (docs/TARIF-ROYXAT.md §9.7: four lenses, a refuter per finding — 17 found, 17
+reproduced, all fixed).** Not one was money; every defect was a sentence true in the state the author pictured and false
+in the one beside it. The one that mattered: Horgos holding ONLY lists the follow outranks — a likely state if the
+0154 copy press was used before this deploys — left a mistyped zone with no move target, and the page gave the old
+«every route is priced» as the cause and pointed at the zone 🗑, which loses the stray seals' nazorat column for good,
+while the real block was one price-neutral 🗑 away. The fix is words (a third state, `unblock`, naming the cure), not a
+writer change: a move still never merges into a zone holding rows. Also: uz «dan keyin» counted the follow's day out
+where the code counts it in; the stray hints' «not on the VED page» was false since §6 kept a stray's open jobs on it;
+«delete them» drawn with no 🗑; a ru pronoun with no antecedent; and the read-out's count described as «sealed by the
+old code» when it measures «not in today's reading of that day» (a same-day Kashgar re-save does it too) — the count
+is now a pure tested function, and so is the move's arithmetic, asked by the page, the confirm and the read-out.
+STOPPING RULE (#1619's): the layer found nits and two sentence defects and no money; the next layer is CI and his
+first use.

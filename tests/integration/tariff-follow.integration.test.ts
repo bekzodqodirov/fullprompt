@@ -1,11 +1,18 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { and, eq, gte, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, sql } from 'drizzle-orm';
+import { v4 as uuidv4 } from 'uuid';
 import { db } from '@/modules/platform/db/client';
-import { auditLog, calcFreightTariffs, users } from '@/modules/platform/db/schema';
+import { auditLog, calcFreightTariffs, calcRequests, calcVersions, users } from '@/modules/platform/db/schema';
 import { addDays, tashkentDay } from '@/modules/platform/time/tashkent';
 import { tariffFor } from '@/modules/wms/calc/tariff-read';
 import { onDate, tariffZones } from '@/modules/wms/calc/dictionaries';
-import { deleteTariffList, saveTariffList, tariffListAuditId, tariffLists } from '@/modules/wms/calc/tariff-list';
+import {
+  deleteTariffList,
+  renameTariffZone,
+  saveTariffList,
+  tariffListAuditId,
+  tariffLists,
+} from '@/modules/wms/calc/tariff-list';
 import type { FreightBand } from '@/modules/wms/calc/pricing';
 
 /**
@@ -22,7 +29,9 @@ const TODAY = tashkentDay();
 /** Further ahead than tariff-list.integration's own FAR (+600), so the two files never share a date. */
 const FAR2 = addDays(TODAY, 650);
 const FROM = '2026-12-09';
+const SUFFIX = String(Date.now()).slice(-7);
 let actorId = '';
+const madeRequests: string[] = [];
 const ctx = () => ({ actorId });
 
 const strip = (bands: FreightBand[], zone: string) =>
@@ -61,7 +70,57 @@ beforeAll(async () => {
   await sweep();
 });
 
-afterAll(sweep);
+afterAll(async () => {
+  if (madeRequests.length) {
+    await db.delete(calcVersions).where(inArray(calcVersions.requestId, madeRequests));
+    await db.delete(calcRequests).where(inArray(calcRequests.id, madeRequests));
+  }
+  await sweep();
+});
+
+async function strayRows(zone: string, date: string, price: number) {
+  await db.insert(calcFreightTariffs).values({
+    zone,
+    minDensity: '1.00',
+    maxDensity: null,
+    priceUsd: price.toFixed(4),
+    perKg: false,
+    effectiveDate: date,
+  });
+}
+async function dropZone(zone: string) {
+  await db.execute(sql`DELETE FROM calc_freight_tariffs WHERE zone = ${zone}`);
+  await db.execute(sql`DELETE FROM calc_tariff_lists WHERE zone = ${zone}`);
+}
+/** A sealed yolkira job on a zone, its version sealed at `at`. */
+async function sealedOn(zone: string, at: Date): Promise<string> {
+  const [r] = await db
+    .insert(calcRequests)
+    .values({
+      entityType: 'deal',
+      entityId: uuidv4(),
+      requestedBy: actorId,
+      itemCount: 1,
+      section: 'yolkira',
+      dueAt: new Date(Date.now() + 3_600_000),
+      freightZone: zone,
+      completedAt: at,
+      completedVia: 'sealed',
+      currentVersionNo: 1,
+    })
+    .returning({ id: calcRequests.id });
+  madeRequests.push(r!.id);
+  await db.insert(calcVersions).values({
+    requestId: r!.id,
+    versionNo: 1,
+    sealedBy: actorId,
+    sealedAt: at,
+    validUntil: new Date(at.getTime() + 86_400_000),
+    section: 'yolkira',
+    totalUsd: '90',
+  });
+  return r!.id;
+}
 
 describe('a Kashgar list moves Horgos on its date, and its delete stops it (I1)', () => {
   it('save → Horgos is that list under its own name; delete → Horgos is Kashgar’s again', async () => {
@@ -173,6 +232,50 @@ describe('Horgos lists the follow outranks: shown, never read, and removable (re
       expect(after.past.map((l) => l.date)).toEqual(['2026-11-01']);
       expect((await newestAudit('horgos', FROM, since))?.before).toMatchObject({ zone: 'horgos', date: FROM, unread: true });
     } finally {
+      await sweep();
+    }
+  });
+});
+
+describe('a mistyped zone moved onto a follower — the seal days and the move the unread lists block (review T-1, MH-R1)', () => {
+  it('a seal’s day is its TASHKENT day — 19:30 UTC on the 8th is the 9th, the follow’s own day', async () => {
+    const stray = `xf_day_${SUFFIX}`;
+    try {
+      await strayRows(stray, '2026-11-01', 90);
+      await sealedOn(stray, new Date('2026-12-08T19:30:00Z'));
+      await sealedOn(stray, new Date('2026-11-20T06:00:00Z'));
+      const view = await zoneView(stray);
+      expect(view.sealedDays).toEqual(['2026-11-20', FROM]);
+      expect(view.sealedJobs).toBe(2);
+    } finally {
+      await dropZone(stray);
+    }
+  });
+
+  it('Horgos holding only lists the follow outranks blocks the move; their price-neutral 🗑 frees it, and the seal day keeps its column', async () => {
+    const stray = `xf_mv_${SUFFIX}`;
+    try {
+      await strayRows(stray, '2026-11-01', 77);
+      await strayRows('horgos', FAR2, 92);
+      const horgos = await zoneView('horgos');
+      // The page's «unblock» state: Horgos has rows, every one unread, none of its own past.
+      expect(horgos.ownRows).toBe(true);
+      expect(horgos.past).toEqual([]);
+      expect(horgos.unread.map((l) => l.date)).toEqual([FAR2]);
+      await expect(renameTariffZone({ from: stray, to: 'horgos', seenStamp: (await zoneView(stray)).stamp }, ctx())).rejects.toMatchObject({
+        code: 'tariff_zone_taken',
+      });
+      const today = await tariffFor(onDate());
+      await deleteTariffList({ zone: 'horgos', date: FAR2, seenStamp: horgos.stamp }, ctx());
+      expect(await tariffFor(onDate())).toEqual(today);
+      expect((await zoneView('horgos')).ownRows).toBe(false);
+      expect(await renameTariffZone({ from: stray, to: 'horgos', seenStamp: (await zoneView(stray)).stamp }, ctx())).toEqual({ rows: 1 });
+      // A seal of 20.11 reads the moved list on its day; from the follow, Kashgar's.
+      expect((await tariffFor('2026-11-20')).filter((b) => b.zone === 'horgos').map((b) => b.priceUsd)).toEqual([77]);
+      const far = await tariffFor(FAR2);
+      expect(strip(far, 'horgos')).toEqual(strip(far, 'kashgar'));
+    } finally {
+      await dropZone(stray);
       await sweep();
     }
   });

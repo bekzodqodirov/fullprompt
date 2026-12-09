@@ -44,9 +44,8 @@ async function main() {
   const { sql } = await import('drizzle-orm');
   const { tashkentDay } = await import('../src/modules/platform/time/tashkent');
   const { tariffLists } = await import('../src/modules/wms/calc/tariff-list');
-  const { listDateLabel } = await import('../src/modules/wms/calc/tariff-rule');
+  const { listDateLabel, moveOntoFollower, sealOnColumn } = await import('../src/modules/wms/calc/tariff-rule');
   const { tariffHistory } = await import('../src/modules/wms/calc/tariff-read');
-  const { bandsAsOf } = await import('../src/modules/wms/calc/pricing');
   const { currentVersionSql, measurableRequestSql } = await import('../src/modules/wms/calc/version-set');
   try {
     const today = tashkentDay();
@@ -71,7 +70,8 @@ async function main() {
               : `⚠ ${p.from}–${p.to} kg/m³ narxsiz`
             : '⚠ narx yo‘q';
     const history = await tariffHistory();
-    // The seals on a zone from a day on whose stored band is not a band of the column that zone reads on its seal day.
+    // The seals on a zone from a day on whose stored band is not a band of the column that zone reads on its seal day,
+    // as the tariff stands NOW (`sealOnColumn` — review MH-R4 / T-2: one pure, tested judgement).
     const sealedOffColumn = async (zone: string, from: string): Promise<{ all: number; off: number }> => {
       const rows = (await db.execute(sql`
         SELECT ((v.sealed_at AT TIME ZONE 'Asia/Tashkent')::date)::text AS day,
@@ -85,22 +85,13 @@ async function main() {
         rate: number | null;
         per_kg: boolean | null;
       }[];
-      const off = rows.filter(
-        (v) =>
-          !bandsAsOf(history, v.day).some(
-            (b) =>
-              b.zone === zone &&
-              v.min !== null &&
-              v.rate !== null &&
-              Math.abs(b.minDensity - v.min) < 0.005 &&
-              Math.abs(b.priceUsd - v.rate) < 0.00005 &&
-              b.perKg === v.per_kg,
-          ),
-      ).length;
+      const off = rows.filter((v) => !sealOnColumn({ day: v.day, min: v.min, rate: v.rate, perKg: v.per_kg }, history, zone)).length;
       return { all: rows.length, off };
     };
     const free = zones.filter((z) => z.known && !z.ownRows);
     const followTarget = free.length === 1 ? free[0]!.follows : null;
+    // The page's own «unblock» state (review MH-R1): no move target, and a follower holds only lists the follow outranks.
+    const unblock = free.length === 0 ? (zones.find((z) => z.known && z.follows && z.ownRows && z.past.length === 0) ?? null) : null;
     for (const z of zones) {
       if (z.follows) {
         const from = listDateLabel(z.follows.from);
@@ -112,9 +103,14 @@ async function main() {
           console.log(`  • ${listDateLabel(l.date)} dan · ${l.bands.length} qator · O‘QILMAYDI (${from} dan «${z.follows.zone}» narxi) — sahifada 🗑`);
         }
         const seals = await sealedOffColumn(z.zone, z.follows.from);
+        // What is measured, said as such (review MH-R4 / W-READOUT-OFF-WORDS): the stored band is not in the column as it
+        // reads that day NOW — a seal the old code made from Horgos's own prices, or one whose day's column was re-saved.
         console.log(
-          `  ${from} dan beri muhrlangan yo‘lkira hisob-kitoblari: ${seals.all} ta; ulardan «${z.follows.zone}» ustunidagi narx bilan muhrlanmaganlari: ${seals.off} ta${seals.off > 0 ? ' — ularning nazorat tekshiruvi endi «' + z.follows.zone + '» narxi bilan o‘qiladi' : ''}`,
+          `  ${from} dan boshlab muhrlangan yo‘lkira hisob-kitoblari: ${seals.all} ta; ulardan bandi hozirgi «${z.follows.zone}» ustunida (o‘sha kun uchun) yo‘qlari: ${seals.off} ta${seals.off > 0 ? ' — eski kod Horgosning o‘z narxi bilan muhrlagan yoki o‘sha kuni narx keyin qayta saqlangan; ularning nazorat tekshiruvi hozirgi ustun bilan o‘qiladi' : ''}`,
         );
+        if (unblock && unblock.zone === z.zone) {
+          console.log(`  Diqqat: shu ishlatilmaydigan ro‘yxatlar xato yozilgan yo‘nalishni «→ Ko‘chirish»ni to‘sib turibdi — sahifada 🗑 bilan o‘chirsangiz (narx o‘zgarmaydi), ko‘chirish chiqadi.`);
+        }
         continue;
       }
       const all = [...z.past.slice().reverse(), ...(z.current ? [z.current] : []), ...z.future];
@@ -122,9 +118,9 @@ async function main() {
       if (!z.known && z.openJobs.length > 0) console.log(`  ochiq hisob-kitoblar shu yo‘nalishda: ${z.openJobs.length} ta`);
       if (z.followedBy.length > 0) console.log(`  shu narx bilan yana hisoblanadi: ${z.followedBy.join(', ')}`);
       if (!z.known && followTarget) {
-        const after = z.sealedDays.filter((d) => d >= followTarget.from).length;
+        const move = moveOntoFollower(all.map((l) => l.date), z.sealedDays, followTarget.from);
         console.log(
-          `  ko‘chirilsa: narxlari faqat ${listDateLabel(followTarget.from)} gacha bo‘lgan kunlar uchun qoladi; ${after} ta muhrlangan hisobning nazorat tekshiruvi «${followTarget.zone}» narxi bilan o‘qiladi`,
+          `  ko‘chirilsa: ${move.kept.length} ta ro‘yxat ${listDateLabel(followTarget.from)} gacha bo‘lgan kunlar uchun qoladi, ${move.unread.length} tasi ishlatilmaydi; ${move.sealedFrom} ta muhrlangan hisobning nazorat tekshiruvi «${followTarget.zone}» narxi bilan o‘qiladi`,
         );
       }
       for (const l of all) {

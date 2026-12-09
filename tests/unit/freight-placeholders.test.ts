@@ -140,6 +140,10 @@ describe('the yo’lkira sentences format with exactly the names their calls pas
       'calc.tariffMoveKept',
       'calc.tariffMoveUnread',
       'calc.tariffMoveSealed',
+      // The review of the follow as built (§9.7).
+      'calc.tariffFollowsUnreadDelete',
+      'calc.tariffStrayHintUnblock',
+      'calc.tariffStraySealedUnblock',
       'costing.errFreightOverlap',
     ]) {
       expect(keys, k).toContain(k);

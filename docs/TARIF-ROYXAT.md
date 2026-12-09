@@ -336,3 +336,27 @@ twice); a follower's unread lists got a 🗑 instead of staying for ever (OWN-2)
 end or change the follow (a question to him, OWN-1), the seal's tariff compare-and-set (a Kashgar save between the
 VED's render and «Muhrlash» seals at the new price — true for every zone already), the AI pricing Horgos (stage 4),
 `calc-sheet.tsx` printing the raw zone code.
+
+### 9.7 Reviewed as built (four lenses, a refuter per finding — 2026-12-09) — overrides §9.1-§9.6 where they differ
+17 findings, none refuted, all reproduced, all fixed; no money or price was wrong in any of them.
+- **MH-R1 / SCR-2 (defect)** — Horgos holding ONLY lists the follow outranks left no move target, and the stray section
+  said «every correct route already has prices» — the wrong cause — and steered him to the zone 🗑, which loses the
+  stray seals' nazorat column, while one price-neutral 🗑 on Horgos frees the move. A third state `unblock` (no free
+  target; a follower with rows, none of them its own past) draws `tariffStrayHintUnblock` and
+  `tariffStraySealedUnblock`, naming the cure; the read-out says the same. The writer is unchanged (a move still never
+  merges into a zone holding rows).
+- **MH-R2 / W-UZ-BOUNDARY / SCR-3** — uz «{date} dan keyin» and zh «之后» said AFTER where the code counts the follow's own
+  day: «{date} dan boshlab» / «{date} va undan keyingi sanaga», «自 {date} 起»; the CHANGELOG and UPDATE bullets too.
+- **SCR-1 (defect)** — the stray hints said a mistyped zone is on neither the bot nor the VED page; the VED sees one on
+  its open jobs («⚠ ro'yxatda yo'q»), which the same card now lists. All three hints ×4 say what is true.
+- **W-STALE-SERVER-UNREAD-WORDS** — «delete them» was printed where no 🗑 can be drawn (0154 absent): the clause is its own
+  key, drawn only when `ready`.
+- **SCR-4** — ru «вместе с ней» had no antecedent → «вместе с ним» (the list). **SCR-5** — the follow sentence moved after
+  the job links the colon introduces.
+- **MH-R4 / W-READOUT-OFF-WORDS / T-2** — the read-out's count measures «the stored band is not in the column as it reads
+  that day NOW», which a same-day re-save of Kashgar also produces; it says exactly that, and its judgement is the pure,
+  tested `sealOnColumn`. **T-1** — the seal days (`sealedDays`, the Tashkent day) and the move's parts
+  (`moveOntoFollower`, now the ONE answer for the page, the confirm and the read-out) are tested. **T-3** — a unit test
+  titled «a deleted future Kashgar list…» modelled no delete (renamed; the delete is I1's) and a dead filter went.
+  **T-4** — the e2e reads the Kashgar 🗑 confirm before accepting it and asserts Horgos is named.
+- **MH-R3** — three comments still said Horgos waits on his own rows (zone-guess.ts, staff-bot.ts ×2).

@@ -7,7 +7,9 @@ import {
   followOf,
   historyAsLists,
   listRefusal,
+  moveOntoFollower,
   ownLists,
+  sealOnColumn,
   tariffColumnLockKey,
   tariffListLockKey,
   type TariffHistoryRow,
@@ -100,7 +102,9 @@ describe('Horgos reads Kashgar’s column on every day from the follow (U1)', ()
     expect(listDateOf(asLists(later, true), 'horgos', '2027-01-01')).toBe('2027-01-01');
   });
 
-  it('a deleted future Kashgar list stops moving it', () => {
+  // Renamed after the review (T-3): a pure rule has no memory, so «a delete» is proven against postgres
+  // (tariff-follow.integration I1); here only that with no later Kashgar list Horgos reads the seed's column.
+  it('with no later Kashgar list Horgos reads the seed’s column', () => {
     expect(strip(column(seed, 'horgos', '2027-01-01'))).toEqual(strip(column(seed, 'kashgar', '2027-01-01')));
     expect(column(seed, 'horgos', '2027-01-01').map((b) => b.priceUsd)).not.toContain(999);
   });
@@ -199,10 +203,8 @@ describe('a seeded random sweep: before the follow its own column, from it Kashg
       const byKey = new Map<string, TariffHistoryRow[]>();
       for (const l of [...own, ...kash]) byKey.set(`${l[0]!.zone}|${l[0]!.effectiveDate}`, l);
       for (const l of byKey.values()) h.push(...l);
-      // A Kashgar list at the seed's own date replaces the seed list there.
-      const clean = h.filter(
-        (r) => !(r.zone === 'kashgar' && r.effectiveDate === OWNER_TARIFF_FROM && byKey.has(`kashgar|${OWNER_TARIFF_FROM}`) && !kash.flat().includes(r)),
-      );
+      // `dates` never holds the seed's own date, so no random list collides with the seed list (review T-3).
+      const clean = h;
       for (const day of ['2026-07-01', '2026-11-20', '2026-12-08', FROM, '2026-12-25', '2027-01-01', '2027-02-15', '2027-04-01']) {
         const horgos = column(clean, 'horgos', day);
         if (day < FROM) {
@@ -260,5 +262,30 @@ describe('a follower’s list is refused — nothing typed under its name would 
     expect(listRefusal({ zone: 'horgos', date: '', bands: [] }, today)).toBe('tariff_zone_follows');
     expect(listRefusal({ zone: 'kashgar', date: today, bands }, today)).toBeNull();
     expect(listRefusal({ zone: 'xorgos', date: today, bands }, today)).toBe('tariff_zone_unknown');
+  });
+});
+
+describe('what a move onto a follower does, and whether a seal is on its column — the read-out’s and the page’s judgements (review T-1 / T-2)', () => {
+  it('lists before the follow keep their days, the follow’s own day and later are never read; seals from its day on count', () => {
+    expect(moveOntoFollower(['2026-11-01', FROM, '2027-01-01'], ['2026-12-08', FROM, '2026-12-20'], FROM)).toEqual({
+      kept: ['2026-11-01'],
+      unread: [FROM, '2027-01-01'],
+      sealedFrom: 2,
+    });
+    expect(moveOntoFollower([], [], FROM)).toEqual({ kept: [], unread: [], sealedFrom: 0 });
+  });
+
+  it('a seal is on the column when its band, rate and unit are a band the zone reads on its seal day — as the tariff stands now', () => {
+    const h = asLists([...seed, ...one('horgos', 99, '2026-10-01')], true);
+    // Kashgar's 1–100 band is $70 in the seed: a Horgos seal from the follow made with it is on the column.
+    expect(sealOnColumn({ day: '2026-12-10', min: 1, rate: 70, perKg: false }, h, 'horgos')).toBe(true);
+    // The old code's seal from Horgos's own $99 list on the follow's day is not — the nazorat re-reads it.
+    expect(sealOnColumn({ day: '2026-12-10', min: 1, rate: 99, perKg: false }, h, 'horgos')).toBe(false);
+    // Before the follow, Horgos's own list IS its column.
+    expect(sealOnColumn({ day: '2026-11-01', min: 1, rate: 99, perKg: false }, h, 'horgos')).toBe(true);
+    // A unit, a floor or no band at all — never «on the column».
+    expect(sealOnColumn({ day: '2026-12-10', min: 1, rate: 70, perKg: true }, h, 'horgos')).toBe(false);
+    expect(sealOnColumn({ day: '2026-12-10', min: 2, rate: 70, perKg: false }, h, 'horgos')).toBe(false);
+    expect(sealOnColumn({ day: '2026-12-10', min: null, rate: null, perKg: null }, h, 'horgos')).toBe(false);
   });
 });

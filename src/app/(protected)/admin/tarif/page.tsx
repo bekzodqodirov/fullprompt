@@ -4,7 +4,7 @@ import { getTranslations } from 'next-intl/server';
 import { getActor } from '@/modules/platform/rbac/authorize';
 import { tariffHistory } from '@/modules/wms/calc/tariff-read';
 import { tariffLists, type TariffListView, type TariffZoneView } from '@/modules/wms/calc/tariff-list';
-import { listDateLabel } from '@/modules/wms/calc/tariff-rule';
+import { listDateLabel, moveOntoFollower } from '@/modules/wms/calc/tariff-rule';
 import { calcWorkspaceHref } from '@/modules/wms/calc/card-door';
 import { FREIGHT_LIGHT_BELOW, columnWatch } from '@/modules/wms/costing/freight-split';
 import { freightSplitZone } from '@/modules/wms/costing/freight-zone';
@@ -93,6 +93,10 @@ export default async function TariffPage() {
   // The one move target, when it follows another column (§9, review MH-1 / OWN-3): the stray's words say what the move
   // really does — its prices count only before the follow's date, its jobs price from the source after it.
   const followTarget = free.length === 1 && free[0]!.follows ? { zone: free[0]!.zone, follows: free[0]!.follows } : null;
+  // No move target, and the one thing in the way is a follower holding ONLY lists the follow outranks (review MH-R1 /
+  // SCR-2): those lists are what blocks the move, not «every name is priced» — and their 🗑 changes no price.
+  const unblock =
+    free.length === 0 ? (known.find((z) => z.follows && z.ownRows && z.past.length === 0) ?? null) : null;
   const followWords = followTarget
     ? {
         to: zoneLabel(followTarget.zone),
@@ -175,6 +179,8 @@ export default async function TariffPage() {
                 <div className="space-y-1 border-t border-line pt-2" data-testid={`tariff-follows-unread-${z.zone}`}>
                   <p className="min-w-0 break-words text-xs text-ink-500">
                     {t('tariffFollowsUnread', { source, date: from })}
+                    {/* The 🗑 is drawn only when the server can delete (0154): never «delete them» with no button. */}
+                    {ready ? <> {t('tariffFollowsUnreadDelete')}</> : null}
                   </p>
                   {z.unread.map((u) => (
                     <p key={u.date} className="flex flex-wrap items-center gap-x-2 text-sm">
@@ -343,7 +349,9 @@ export default async function TariffPage() {
               ? t('tariffStrayHintFollows', { to: followWords.to, source: followWords.source, date: followWords.date })
               : free.length > 0
                 ? t('tariffStrayHint')
-                : t('tariffStrayHintNoMove')}
+                : unblock
+                  ? t('tariffStrayHintUnblock', { to: zoneLabel(unblock.zone) })
+                  : t('tariffStrayHintNoMove')}
           </p>
           {stray.map((z) => (
             <div key={z.zone} className="space-y-1 border-t border-line pt-2" data-testid={`tariff-stray-${z.zone}`}>
@@ -364,8 +372,6 @@ export default async function TariffPage() {
               {z.openJobs.length > 0 ? (
                 <p className="flex flex-wrap gap-x-2 text-xs text-warn" data-testid={`tariff-stray-jobs-${z.zone}`}>
                   <span>{t('tariffStrayJobs', { n: z.openJobs.length })}</span>
-                  {/* Until the move they price from this name's own list — not from the follow (review MH-1). */}
-                  {followWords ? <span>{t('tariffStrayJobsFollows', { source: followWords.source })}</span> : null}
                   {z.openJobs.map((id, i) => {
                     // The workspace's one home (#1469): a link only for a reader the job's screen admits.
                     const href = calcWorkspaceHref(actor, id);
@@ -377,6 +383,9 @@ export default async function TariffPage() {
                       <span key={id}>#{i + 1}</span>
                     );
                   })}
+                  {/* Until the move they price from this name's own list — not from the follow (review MH-1); after the
+                      links the colon introduces (SCR-5). */}
+                  {followWords ? <span className="basis-full">{t('tariffStrayJobsFollows', { source: followWords.source })}</span> : null}
                 </p>
               ) : null}
               {/* The move is named only where it is drawn — with every known name priced there is none (SCR-R2). */}
@@ -384,13 +393,15 @@ export default async function TariffPage() {
                 <p className="text-xs text-ink-700" data-testid={`tariff-stray-sealed-${z.zone}`}>
                   {free.length > 0
                     ? t('tariffStraySealed', { n: z.sealedJobs })
-                    : t('tariffStraySealedNoMove', { n: z.sealedJobs })}
+                    : unblock
+                      ? t('tariffStraySealedUnblock', { n: z.sealedJobs, to: zoneLabel(unblock.zone) })
+                      : t('tariffStraySealedNoMove', { n: z.sealedJobs })}
                   {/* Moved onto a follower, a seal from the follow's date on is re-judged against its source (MH-1). */}
-                  {followTarget && z.sealedDays.some((d) => d >= followTarget.follows.from) ? (
+                  {followTarget && moveOntoFollower([], z.sealedDays, followTarget.follows.from).sealedFrom > 0 ? (
                     <>
                       {' '}
                       {t('tariffStraySealedFollows', {
-                        n: z.sealedDays.filter((d) => d >= followTarget.follows.from).length,
+                        n: moveOntoFollower([], z.sealedDays, followTarget.follows.from).sealedFrom,
                         date: followWords!.date,
                         source: followWords!.source,
                       })}
