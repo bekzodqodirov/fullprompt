@@ -25,26 +25,90 @@ import { SITE_TARIFF } from './site-estimate';
  * Stored on the 0148 side table (`agent_send_caps.tariff_confirmed_at`), never a column of agent_config.
  */
 
+/** When the China column on `day` last changed, and when any of its rows was last WRITTEN (both null: no column). */
+interface TariffStamps {
+  changed: Date | null;
+  written: Date | null;
+}
+
 /**
- * When the China column, as it stands on `day`, last CHANGED: a row written — inserted, or re-priced by the
- * dictionary's upsert, which keeps `created_at` and is read off its audit row — or a dated row coming into
- * force at the start of its day, Tashkent's. Every row in force on or before the day counts (an edit to a
- * superseded row counts too: failing closed costs one ✅). null: no China column at all — no truck figure can
- * be priced then (the tool refuses), so there is nothing to vouch for.
+ * The two moments of the China column on `day`, in ONE read. `changed`: a row written — inserted, or re-priced by
+ * the dictionary's upsert, which keeps `created_at` and is read off its audit row — or a dated row coming into
+ * force at the start of its day, Tashkent's. `written`: the same without the coming into force — what a pre-vouch
+ * (`confirmTariff(…, {forDay})`) is measured against, because the list it vouched for was ALREADY written when he
+ * looked at it and only its date had not come. Every row in force on or before the day counts (an edit to a
+ * superseded row counts too: failing closed costs one ✅).
  */
-export async function tariffChangedAt(day: string): Promise<Date | null> {
-  const rows = await db.execute<{ at_ms: number | null }>(sql`
+async function tariffStamps(day: string): Promise<TariffStamps> {
+  const rows = await db.execute<{ changed_ms: number | null; written_ms: number | null }>(sql`
     SELECT (extract(epoch FROM max(greatest(
               t.created_at,
               coalesce(a.at, t.created_at),
               (t.effective_date::timestamp AT TIME ZONE 'Asia/Tashkent')
-            ))) * 1000)::float8 AS at_ms
+            ))) * 1000)::float8 AS changed_ms,
+           (extract(epoch FROM max(greatest(t.created_at, coalesce(a.at, t.created_at)))) * 1000)::float8 AS written_ms
       FROM calc_freight_tariffs t
       LEFT JOIN LATERAL (SELECT max(l.created_at) AS at FROM audit_log l
                           WHERE l.entity_type = 'calc_tariff' AND l.entity_id = t.id) a ON true
      WHERE t.zone = ${TRUCK_ZONE} AND t.effective_date <= ${day}::date`);
-  const ms = rows[0]?.at_ms;
-  return ms === null || ms === undefined ? null : new Date(Number(ms));
+  const at = (ms: number | null | undefined) => (ms === null || ms === undefined ? null : new Date(Number(ms)));
+  return { changed: at(rows[0]?.changed_ms), written: at(rows[0]?.written_ms) };
+}
+
+/**
+ * When the China column, as it stands on `day`, last CHANGED (`tariffStamps`). null: no China column at all — no
+ * truck figure can be priced then (the tool refuses), so there is nothing to vouch for.
+ */
+export async function tariffChangedAt(day: string): Promise<Date | null> {
+  return (await tariffStamps(day)).changed;
+}
+
+/** The audit verb of a pre-vouch — the row IS the record (stage 4 «Sana», DECISIONS #1880). */
+export const PREVOUCH_VIA = 'tarif_oldindan';
+
+/** How many of his newest pre-vouches are asked: one for each future list he looked at, with room to spare. */
+const PREVOUCH_LOOKBACK = 20;
+
+/** One «✅ … oldindan»: the column as it will stand on `forDay`, its stamp, and the moment it was read. */
+export interface TariffPrevouch {
+  forDay: string;
+  fingerprint: string;
+  readAt: Date;
+}
+
+/**
+ * His newest pre-vouches, newest first. Kept as their AUDIT rows and nowhere else (DECISIONS #1880): a column on
+ * `agent_send_caps` is a migration, and the record of a money vouch is exactly what the audit log is for — a row
+ * that cannot be edited or deleted, read back by its verb. A row a reader cannot make sense of is no vouch.
+ */
+export async function tariffPrevouches(handle: Pick<typeof db, 'execute'> | Tx = db): Promise<TariffPrevouch[]> {
+  const rows = await handle.execute<{ for_day: string | null; fingerprint: string | null; read_at: string | null }>(sql`
+    SELECT after->>'forDay' AS for_day, after->>'fingerprint' AS fingerprint, after->>'readAt' AS read_at
+      FROM audit_log
+     WHERE entity_type = 'agent_send_caps' AND entity_id = ${SEND_CAPS_AUDIT_ID}::uuid AND after->>'via' = ${PREVOUCH_VIA}
+     ORDER BY created_at DESC, id DESC
+     LIMIT ${PREVOUCH_LOOKBACK}`);
+  const out: TariffPrevouch[] = [];
+  for (const r of rows) {
+    const at = r.read_at === null ? NaN : Date.parse(r.read_at);
+    if (!r.for_day || !/^\d{4}-\d{2}-\d{2}$/u.test(r.for_day) || !r.fingerprint || !/^[0-9a-f]{8}$/u.test(r.fingerprint) || !Number.isFinite(at)) continue;
+    out.push({ forDay: r.for_day, fingerprint: r.fingerprint, readAt: new Date(at) });
+  }
+  return out;
+}
+
+/**
+ * Does one of his pre-vouches stand for this column (pure)? It does when the column's content IS the one he was
+ * shown (the stamp) and no row of it was written after he read it. Its date is not asked: a column whose bands
+ * equal what he vouched for, untouched since, is what he vouched for — on 01.01 or on any other day. Every other
+ * change (an edit, a list deleted or added in between) moves the stamp or the write time, and the reply waits.
+ */
+export function prevouchStands(
+  column: { fingerprint: string; written: Date | null },
+  prevouches: readonly TariffPrevouch[],
+): boolean {
+  if (column.written === null) return false;
+  return prevouches.some((p) => p.fingerprint === column.fingerprint && column.written!.getTime() <= p.readAt.getTime());
 }
 
 /**
@@ -54,9 +118,14 @@ export async function tariffChangedAt(day: string): Promise<Date | null> {
 export async function tariffUnconfirmed(now: Date): Promise<boolean> {
   const caps = await readSendCaps();
   if (!caps.ready) return true;
-  const changed = await tariffChangedAt(tashkentDay(now));
+  const day = tashkentDay(now);
+  const { changed, written } = await tariffStamps(day);
   if (changed === null) return false;
-  return caps.tariffConfirmedAt === null || changed.getTime() > caps.tariffConfirmedAt.getTime();
+  if (caps.tariffConfirmedAt !== null && changed.getTime() <= caps.tariffConfirmedAt.getTime()) return false;
+  // A list dated ahead that he looked at before its day (stage 4 «Sana»): its coming into force is no change to him.
+  const prevouches = await tariffPrevouches();
+  if (prevouches.length === 0) return true;
+  return !prevouchStands({ fingerprint: tariffFingerprint(await tariffFor(day)), written }, prevouches);
 }
 
 /**
@@ -86,12 +155,24 @@ export async function currentTariffFingerprint(now: Date = new Date()): Promise<
   return tariffFingerprint(await tariffFor(tashkentDay(now)));
 }
 
-export type TariffConfirmRefusal = 'not_ready' | 'forbidden' | 'tariff_changed';
+/** The stamp of the column as it will stand on `day` (YYYY-MM-DD) — what a pre-vouch is shown and vouches for. */
+export async function tariffFingerprintFor(day: string): Promise<string> {
+  return tariffFingerprint(await tariffFor(day));
+}
+
+export type TariffConfirmRefusal = 'not_ready' | 'forbidden' | 'tariff_changed' | 'tariff_day';
 
 export class TariffConfirmError extends Error {
   constructor(public readonly code: TariffConfirmRefusal) {
     super(code);
   }
+}
+
+/** A real calendar day, YYYY-MM-DD (a «2027-02-30» is no day). */
+function isCalendarDay(day: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/u.test(day)) return false;
+  const d = new Date(`${day}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === day;
 }
 
 /**
@@ -103,14 +184,25 @@ export class TariffConfirmError extends Error {
  *
  * Says it ONCE (fix pass 3): a column already vouched for since its last change is `already` — no second mark, no
  * second audit row — so a press delivered again, or tapped again, answers with a toast and never a second message.
+ *
+ * `forDay` (stage 4 «Sana», DECISIONS #1880): the PRE-vouch — the column as it will stand on a day AHEAD (01.01.2027,
+ * when the website's table ends and a list he typed for the new year comes into force). The same door, the same
+ * lock and the same «only what was shown»; what it writes is an audit row (`PREVOUCH_VIA`) carrying the stamp and
+ * the read moment, and `tariffUnconfirmed` reads it back (`prevouchStands`). Today's mark is not moved: the column
+ * in force today is not what he looked at. A day that is today or past is `tariff_day` — that is the ordinary ✅.
  */
 export async function confirmTariff(
   actor: { id: string; roles: readonly string[] },
   seen: string,
   ctx: AuditContext,
+  opts: { forDay?: string } = {},
 ): Promise<'confirmed' | 'already'> {
   if (!(await agentFullP1Ready())) throw new TariffConfirmError('not_ready');
   if (!mayRunAgent(actor, await readAgentConfig())) throw new TariffConfirmError('forbidden');
+  const forDay = opts.forDay;
+  if (forDay !== undefined && (!isCalendarDay(forDay) || forDay <= tashkentDay(new Date()))) {
+    throw new TariffConfirmError('tariff_day');
+  }
   // A list save of the China column in flight holds its zone's lock until commit: wait for it (a shared lock taken
   // and released at once), so the column read below is never older than a write that commits after `readAt` —
   // that write's rows are stamped when they are inserted, after this wait (judge MR-8, docs/TARIF-ROYXAT.md).
@@ -118,6 +210,7 @@ export async function confirmTariff(
     await tx.execute(sql`SELECT pg_advisory_xact_lock_shared(hashtext(${tariffListLockKey(TRUCK_ZONE)}))`);
   });
   const readAt = new Date();
+  if (forDay !== undefined) return prevouchTariff(actor, seen, forDay, readAt, ctx);
   if ((await currentTariffFingerprint(readAt)) !== seen) throw new TariffConfirmError('tariff_changed');
   // On the pool, before the transaction (#714): when the column as it stands today last changed.
   const changed = await tariffChangedAt(tashkentDay(readAt));
@@ -137,6 +230,51 @@ export async function confirmTariff(
     });
     return 'confirmed';
   });
+}
+
+/**
+ * The pre-vouch's write (after `confirmTariff`'s door, lock and read moment). Said ONCE like the ✅: a pre-vouch
+ * that already stands for this very column is `already`. The singleton row is locked for the check-and-write, so
+ * two presses write one row.
+ */
+async function prevouchTariff(
+  actor: { id: string },
+  seen: string,
+  forDay: string,
+  readAt: Date,
+  ctx: AuditContext,
+): Promise<'confirmed' | 'already'> {
+  if ((await tariffFingerprintFor(forDay)) !== seen) throw new TariffConfirmError('tariff_changed');
+  // On the pool, before the transaction (#714).
+  const { written } = await tariffStamps(forDay);
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT id FROM agent_send_caps WHERE id = 1 FOR UPDATE`);
+    if (prevouchStands({ fingerprint: seen, written }, await tariffPrevouches(tx))) return 'already';
+    await writeAudit(tx, { ...ctx, actorId: ctx.actorId ?? actor.id }, {
+      entityType: 'agent_send_caps',
+      entityId: SEND_CAPS_AUDIT_ID,
+      action: 'update',
+      before: null,
+      after: { via: PREVOUCH_VIA, forDay, fingerprint: seen, readAt: readAt.toISOString() },
+    });
+    return 'confirmed';
+  });
+}
+
+/**
+ * The page's line about a list dated AHEAD of today (stage 4 «Sana»): the NEAREST future day on which the China
+ * column changes, its stamp, and whether a pre-vouch already stands for it. null: no list is dated ahead — on
+ * 01.01 the column in force today goes on, and today's ✅ covers it.
+ */
+export async function nextTariffPrevouch(now: Date = new Date()): Promise<{ day: string; fingerprint: string; vouched: boolean } | null> {
+  const today = tashkentDay(now);
+  const rows = await db.execute<{ day: string | null }>(sql`
+    SELECT min(effective_date)::text AS day FROM calc_freight_tariffs WHERE zone = ${TRUCK_ZONE} AND effective_date > ${today}::date`);
+  const day = rows[0]?.day ?? null;
+  if (day === null) return null;
+  const fingerprint = await tariffFingerprintFor(day);
+  const { written } = await tariffStamps(day);
+  return { day, fingerprint, vouched: prevouchStands({ fingerprint, written }, await tariffPrevouches()) };
 }
 
 /** How many days before the website's `validThrough` the notice goes (spec §1.6). */

@@ -81,7 +81,9 @@ import {
   TariffConfirmError,
   confirmTariff,
   currentTariffFingerprint,
+  nextTariffPrevouch,
   tariffChangedAt,
+  tariffFingerprintFor,
   tariffExpiryNotice,
   tariffNoticeFrom,
   tariffNoticeOn,
@@ -2757,6 +2759,65 @@ describe('the price that goes by itself — the figure still stands (0148, spec 
         await vouch(new Date());
         expect(await tariffUnconfirmed(new Date())).toBe(false);
         expect(await tariffUnconfirmed(tomorrow)).toBe(true);
+      } finally {
+        await dropList(day);
+      }
+    });
+
+    /**
+     * Stage 4 «Sana» (DECISIONS #1880): the PRE-vouch — his ✅ for the column as it will stand on a day ahead (01.01,
+     * when the website's table ends). The list carries a price no other test writes (157.37), so the audit row it
+     * leaves behind (audit_log takes no DELETE) can vouch for no other column — and on a rerun the same column is
+     * written AFTER that row's read moment, which is exactly the clause that refuses it.
+     */
+    it('a PRE-vouch for a list dated ahead lifts the hold on its day only — and a write after it, even back to the same prices, takes it back', async () => {
+      const ahead = new Date(Date.now() + 2 * 86_400_000);
+      const day = tashkentDay(ahead);
+      const today = tashkentDay(new Date());
+      const [taken] = await db.execute<{ n: number }>(
+        sql`SELECT count(*)::int AS n FROM calc_freight_tariffs WHERE zone = 'cn' AND effective_date > ${today}::date AND effective_date <= ${day}::date`,
+      );
+      expect(taken!.n, 'a list already dated ahead — the nearest-day line would name it').toBe(0);
+      try {
+        await saveTariffList({ zone: 'cn', date: day, bands: await cnList(day, 157.37), seenStamp: await cnStamp(day), baseDate: await cnBase(day) }, { actorId: ownerId });
+        await pause();
+        await vouch(new Date());
+        const before = await mark();
+        expect(await tariffUnconfirmed(new Date())).toBe(false);
+        expect(await tariffUnconfirmed(ahead)).toBe(true);
+        const fp = await tariffFingerprintFor(day);
+        expect(fp).not.toBe(await currentTariffFingerprint());
+        expect(await nextTariffPrevouch()).toEqual({ day, fingerprint: fp, vouched: false });
+
+        // Refused in words: a day that is today, a day that is no day, a stamp of another column, somebody else.
+        await expect(confirmTariff(actorOf(ownerId), fp, { actorId: ownerId }, { forDay: today })).rejects.toMatchObject({ code: 'tariff_day' });
+        await expect(confirmTariff(actorOf(ownerId), fp, { actorId: ownerId }, { forDay: '2027-02-30' })).rejects.toMatchObject({ code: 'tariff_day' });
+        await expect(
+          confirmTariff(actorOf(ownerId), await currentTariffFingerprint(), { actorId: ownerId }, { forDay: day }),
+        ).rejects.toMatchObject({ code: 'tariff_changed' });
+        const sellerId = await makeUser(`Auto oldindan ${SUFFIX}`, 'sales_manager', '19');
+        await expect(confirmTariff({ id: sellerId, roles: ['sales_manager'] }, fp, { actorId: sellerId }, { forDay: day })).rejects.toMatchObject({ code: 'forbidden' });
+        expect(await tariffUnconfirmed(ahead)).toBe(true);
+
+        expect(await confirmTariff(actorOf(ownerId), fp, { actorId: ownerId }, { forDay: day })).toBe('confirmed');
+        expect(await tariffUnconfirmed(ahead)).toBe(false);
+        expect(await nextTariffPrevouch()).toEqual({ day, fingerprint: fp, vouched: true });
+        // Said once: the same press again writes nothing.
+        expect(await confirmTariff(actorOf(ownerId), fp, { actorId: ownerId }, { forDay: day })).toBe('already');
+        // Today's mark is not moved — the column in force today is not what he looked at.
+        expect((await mark())!.getTime()).toBe(before!.getTime());
+        expect(await tariffUnconfirmed(new Date())).toBe(false);
+
+        // Corrected after his look: another column — held again.
+        await pause();
+        await saveTariffList({ zone: 'cn', date: day, bands: await cnList(day, 157.38), seenStamp: await cnStamp(day), baseDate: await cnBase(day) }, { actorId: ownerId });
+        expect(await tariffUnconfirmed(ahead)).toBe(true);
+        // …and typed back to the very prices he vouched for: the same stamp, but written AFTER his read — still held.
+        await pause();
+        await saveTariffList({ zone: 'cn', date: day, bands: await cnList(day, 157.37), seenStamp: await cnStamp(day), baseDate: await cnBase(day) }, { actorId: ownerId });
+        expect(await tariffFingerprintFor(day)).toBe(fp);
+        expect(await tariffUnconfirmed(ahead)).toBe(true);
+        expect((await nextTariffPrevouch())!.vouched).toBe(false);
       } finally {
         await dropList(day);
       }

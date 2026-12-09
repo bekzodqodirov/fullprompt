@@ -13,7 +13,7 @@ import { AGENT_LIMITS } from '@/modules/wms/agent/limits';
 import { calcMarkupView, type CalcMarkupView } from '@/modules/wms/agent/calc-price';
 import { readSendCaps, SEND_CAP_BOUNDS } from '@/modules/wms/agent/send-caps';
 import { SITE_TARIFF } from '@/modules/wms/agent/site-estimate';
-import { currentTariffFingerprint, tariffUnconfirmed } from '@/modules/wms/agent/tariff-watch';
+import { currentTariffFingerprint, nextTariffPrevouch, tariffUnconfirmed } from '@/modules/wms/agent/tariff-watch';
 import { AGENT_PAGE } from '@/modules/wms/agent/web-door';
 import { cancellable } from '@/modules/wms/agent/web-thread';
 import {
@@ -67,6 +67,7 @@ import {
   SendCapsForm,
   SessionConfirm,
   TariffConfirmButton,
+  TariffPrevouchButton,
   StyleApprove,
 } from './agent-ui';
 import {
@@ -604,6 +605,9 @@ async function SettingsSection({
   const tariff = caps.ready
     ? { unconfirmed: await tariffUnconfirmed(new Date()), fingerprint: await currentTariffFingerprint() }
     : { unconfirmed: true, fingerprint: '' };
+  // The nearest list dated AHEAD in the China column (stage 4 «Sana»): his ✅ for it now, so its first morning waits for nobody.
+  const ahead = caps.ready ? await nextTariffPrevouch() : null;
+  const aheadDay = ahead ? ahead.day.split('-').reverse().join('.') : '';
   const pct = (rate: number | null) => (rate === null ? '—' : `${Math.round(rate * 100)} %`);
   const holder = actor.id === config.ownerUserId;
   const proposal = config.styleGuideProposed?.trim() ?? '';
@@ -793,6 +797,16 @@ async function SettingsSection({
             </p>
             <p className="text-xs text-ink-500">{t('tariffHint', { date: SITE_TARIFF.validThrough.split('-').reverse().join('.') })}</p>
             {(holder || superAdmin) && <TariffConfirmButton seen={tariff.fingerprint} />}
+            {ahead && (
+              <div className="space-y-1 pt-1" data-testid="agent-tariff-prevouch">
+                <p className="text-sm" data-testid="agent-tariff-prevouch-state">
+                  {ahead.vouched ? t('prevouchDone', { day: aheadDay }) : t('prevouchAhead', { day: aheadDay })}
+                </p>
+                {(holder || superAdmin) && !ahead.vouched && (
+                  <TariffPrevouchButton seen={ahead.fingerprint} day={ahead.day} label={t('prevouchConfirm', { day: aheadDay })} />
+                )}
+              </div>
+            )}
           </div>
         </section>
       )}

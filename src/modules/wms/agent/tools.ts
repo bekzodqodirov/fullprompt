@@ -240,7 +240,7 @@ export const TOOL_SPECS: ModelToolSpec[] = [
   {
     name: 'yolkira_estimate',
     description:
-      `Faqat yo'lkira (Xitoy → O'zbekiston, mashina) uchun saytdagi kalkulyator narxi. Raqam bermaysan: kontekstdagi o'lchov havolalarini (w1, v1, d1) berasan. Bojxona, QQS bu narxga kirmaydi. Mashina eng kamida ${AGENT_LIMITS.minShipment.m3} kub yoki ${AGENT_LIMITS.minShipment.kg} kg yuk oladi. Rad etsa — hisoblatishga yuborish kerak.`,
+      `Faqat yo'lkira (Xitoy → O'zbekiston, mashina) uchun yo'lkira jadvali narxi. Raqam bermaysan: kontekstdagi o'lchov havolalarini (w1, v1, d1) berasan. Bojxona, QQS bu narxga kirmaydi. Mashina eng kamida ${AGENT_LIMITS.minShipment.m3} kub yoki ${AGENT_LIMITS.minShipment.kg} kg yuk oladi. Rad etsa — hisoblatishga yuborish kerak.`,
     input_schema: obj({ weight_ref: { type: 'string' }, volume_ref: { type: 'string' } }),
   },
   aviaToolSpec(AVIA_DAYS_DEFAULT),
@@ -604,7 +604,7 @@ async function yolkira(input: Record<string, unknown>, env: ToolEnv): Promise<To
   const { ctx } = env;
   const refuse = (why: string): ToolOutcome => ({
     ok: false,
-    text: `Saytdagi narxni aytib bo'lmaydi (${why}) — bu yukni hisoblatishga yuborish kerak (calc_checklist, section yolkira).`,
+    text: `Yo'lkira narxini aytib bo'lmaydi (${why}) — bu yukni hisoblatishga yuborish kerak (calc_checklist, section yolkira).`,
     sources: [],
   });
   const find = (ref: unknown, kind: MeasureCandidate['kind']) =>

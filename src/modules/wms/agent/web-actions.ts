@@ -562,6 +562,24 @@ export async function agentConfirmTariffAction(seen: string): Promise<AgentActio
   });
 }
 
+/**
+ * «✅ 01.01 dagi tarif to'g'ri» on the page (stage 4 «Sana», DECISIONS #1880): vouches AHEAD for the China column as
+ * it will stand on `forDay` — the stamp the page SHOWED for that day. Same door and same «only what was shown» as
+ * today's ✅ (`confirmTariff`'s `forDay`).
+ */
+export async function agentPrevouchTariffAction(seen: string, forDay: string): Promise<AgentActionResult> {
+  return run(async ({ actor, ctx }) => {
+    if (typeof seen !== 'string' || !/^[0-9a-f]{8}$/u.test(seen)) return { ok: false, error: 'tariff_changed' };
+    if (typeof forDay !== 'string') return { ok: false, error: 'tariff_day' };
+    try {
+      await confirmTariff(actor, seen, ctx, { forDay });
+    } catch (err) {
+      if (err instanceof TariffConfirmError) return { ok: false, error: err.code };
+      throw err;
+    }
+  });
+}
+
 /** ⏸ on a card counting down — the bot's op `a`. */
 export async function agentAutoStopAction(draftId: string): Promise<AgentActionResult> {
   return run(async ({ actor }) => {

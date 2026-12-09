@@ -157,6 +157,8 @@ export const ERROR_KEYS: Record<AgentErrorCode, string> = {
   markup_changed: 'errors.markup_changed',
   // «✅ Tarif to'g'ri»: the column changed since the page was drawn (tariff-watch `confirmTariff`).
   tariff_changed: 'errors.tariff_changed',
+  // The pre-vouch's day is today, past or not a day (stage 4 «Sana»).
+  tariff_day: 'errors.tariff_day',
   // writeKbFact
   money: 'errors.money',
   money_context: 'errors.money_context',
