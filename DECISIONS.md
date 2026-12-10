@@ -11294,3 +11294,82 @@ old code» when it measures «not in today's reading of that day» (a same-day K
 is now a pure tested function, and so is the move's arithmetic, asked by the page, the confirm and the read-out.
 STOPPING RULE (#1619's): the layer found nits and two sentence defects and no money; the next layer is CI and his
 first use.
+
+## Mashina raqami partiya nomi yonida (2026-12-10; NO migration, ledger stays 155; numbered #1885-)
+
+1885. **One printed form for a truck and its plate: `truckName(code, plate)` → «TAS-012 [01A123BC]» (his «partiya nomi
+yonida mashina nomi ham korinsin … zavod reyslarida ham hudda shunday»).** Home: `platform/text/truck-name.ts`,
+import-free, so platform's notification renderer (platform never imports wms), every wms Excel/Telegram builder and the
+browser (`components/truck-name.tsx` `<TruckName>`, `components/truck-labels.tsx`) share it. SQUARE brackets, measured
+and not taste: a round group already follows a code all over the house — the route («TAS-012 (KA→TAS1)»), the status
+(«Partiya: TAS-012 (yo‘lda)»), a list («R-1234 (YW-013)»), a released name itself («YW-010 (bekor)») — and v1's «(plate)»
+stacked or nested on ten sites the judge named (INTENT-2, DC-5, UI-2); «[…]» collides with none and needs no bundle
+sentence rewritten. The plate is printed as typed (trimmed, spaces collapsed); it is OMITTED when blank and when the
+truck is NAMED by it — compared after `foldPlate` (NFKC, upper, the 12 Cyrillic look-alikes made Latin, every
+non-letter/digit in any script removed) by EQUALITY, never containment (a plate «777» on «YW-777» is a real plate). A
+factory trip moves its plate from the END to beside its code: «ZR-00012 [01A123BC] · Yiwu toys» (ZAVOD-YOPISH's form
+changed; its tests updated as literals). `plate` is a REQUIRED argument and a REQUIRED field on `ArrivalRow`,
+`ArrivalSource`/`LabelSource` and `NowArrivedOn` — a reader that forgot the column does not compile.
+
+1886. **A code stays a KEY; the plate rides in its own field (design v2 R2/R3).** Every `*Code`, refusal `detail`, URL,
+Map/Set key, sort key, lookup argument and audit value is the bare code; `truckName` runs only where text is printed.
+A name printed AS a name stays bare: the rename form's value/confirm/log, former and released names (card, ⌘K, the
+bot), `BatchCodeForm`'s `seenCode` CAS. `LotArrival.codes` stays bare, `.labels` carry plates. Customer surfaces
+(`issuedHandovers`/`IssuedLeg`, the Mini App, the client bot) carry NO plate key — the staff client card's history legs
+read it from the office-side `historyRefs` (his ⭐ question 1). Stored business text (`void_reason` «ko‘chirildi: A → B»)
+keeps bare codes. A door-less @-mention is told the truck by its bare code from `threadLabels`' own `bare` field —
+the first build CUT it out of the printed label at the first « · », which handed him the plate and cut a plate holding
+« · » inside its brackets («🚚 KA-045 [新A»; the review's R2-doorless-label, red-proven by restoring the cut).
+
+1887. **Excel: the plate inside the existing truck cell, never a new column; a cell that names several trucks puts ONE
+PER LINE (`TRUCK_CELL_JOIN` = «,\n», composition-cells.ts).** Readers and tests read these sheets by position, so no
+column moved. Multi-truck cells wrap at the top and their rows grow (`wrappedLines` counts the breaks); the
+one-truck-per-row registers widened their truck column to ~30. Excel wraps a long line at a SPACE, and the space inside
+«KAS-012 [01A123BC]» is one — a «, » join put the second truck's plate at the start of a line beside the THIRD truck's
+code in the agent's own file (the review's COV-3; client-history and «Partiya foydasi» had joined by line from the
+start). The agent file's title names the plan's own truck once the plan has one; the «В пути» block's trucks come from
+`roadTrucksByLot` as LABELS (strings, so the sheet's dedupe/sort/join keep working — objects there print «[object
+Object]» with typecheck green, DC-2). Manifest and the draft packing list's titles go through `truckName` (the plate
+moved from after the route to beside the code). The invoice draft's C3 «Invoice №» (from the code) and C5 «Container»
+(the plate) are untouched.
+
+1888. **Screens: `<TruckName>` = ONE nowrap unit (code, link when the reader may open it, muted « [plate]»), and a list
+of trucks breaks BETWEEN units, never inside one.** The «, » sits OUTSIDE each unit: inside it — #624's flex-row idiom —
+no break is allowed before a comma, so an ordinary line of trucks became ONE unbreakable run. The review predicted it
+(SCR-1) and CI showed it the same hour: /map's «joyi aniq emas» list on a database full of e2e trucks widened the
+phone's document to 1,440 px and mobile Chrome zoomed the whole map out (#400; m9c-dashboard-map and m9zzzj red).
+Every sentence that named several trucks from a joined string draws them as units in its slot (`WithTruckLabels`,
+`TRUCKS_SLOT`): the card's margin tile, the Narx tab's seven lines and its table, the client block, the annul preview
+(COV-2/SCR-2). Width-critical sites render the plate deliberately: a chip SIBLING of the truck card's h1 (the h1 stays
+the bare name — e2e pin it), a muted line under the scan screens' code, the plate FIRST in the dashboard's meter/bar
+sub line, flex-wrap on /transit's missing row (SCR-3). Left bare and stated: the /map lorry LABELS (both renderers —
+crowded markers; the popups carry the plate, the factory-trip popup since COV-1), the History tab's recorded values,
+file names, the driver app, CLI scripts.
+
+1889. **Telegram: a send-time text freezes `batchPlate` beside `batchCode`; an emit-time text prints `truckName` when it
+is built.** The renderer (platform/notifications) prints `truckName(payload.batchCode, payload.batchPlate ?? null)` for
+BoxScannedOnLoad, UndocumentedTransfer, MissingInTransit, the seller's ReadyForPickup head and DebtApprovalRequested
+(trucks frozen as `{code, plate}[]`, an old row's joined string read as it was); a row written before the deploy has no
+field and prints the bare code. Emit-time texts: LoadFinished, UnloadFinished, BoxLost ×2, BoxFoundHere,
+CountShortfall ×2, PricedCargo* ×3, TaxRefundTruck ×3, FtlSuspected, UnpricedIssued. NOT PlanApproved (no plate can
+exist at that moment — the batch is minted in the same transaction), NOT BatchRerouted and the bot's truck answer
+(each prints «🚛 plate» / «Mashina: plate» on a line of its own), NOT the silent/queue alarms («YW-042 (plate ·
+driver)»). A plate typed or corrected later never reaches a message already sent — so `saveVehicleAction` now writes a
+History line (`diffFields` over plate/driver/phone, `audit.fields.plate|driverName|driverPhone`).
+
+1890. **A typed plate finds its truck in the bot and in ⌘K, folded the same way on both doors.** `plateFoldSql`
+(batches/former-codes.ts) is `foldPlate` in SQL, its look-alike `translate` strings BUILT from `PLATE_LOOKALIKES`
+(platform/text) and never typed twice (TG-4 — a test runs both folds on seven tricky plates). The bot's `lookupPlate`
+sits after the client book and before the former/released names, asks the fold by EQUALITY and the person's scope in
+the query, before its limit of three (TG-1: capped first and filtered after, a plate hired fifty times on another
+road answered «not yours» to the person whose older trips the cap dropped), counts the rest, and answers an
+out-of-scope plate with the TYPED plate and «not yours», never a truck code.
+
+1891. **Built as a kernel and five worktree packages; reviewed as built (four lenses, a skeptic per finding: 11 found,
+10 upheld, 1 refuted, none money) and all ten fixed.** The design was judged BEFORE code by four lenses (37
+findings → v2, `docs/MASHINA-RAQAMI.md`), every one absorbed. A parser fence (`tests/unit/truck-name-fence.test.ts`)
+refuses any template, `+` chain or `.join`ed array that puts a code-named and a plate-named part side by side outside
+the formatter, with the two own-line forms counted; red-proven by planting `${batch.code} · ${batch.vehiclePlate}` in
+packing-photos-xlsx.ts. PROCESS: every worktree agent started on an older commit and had to reset to the kernel — name
+the base commit in the brief, always; the merge of the other session's stage 4 took #1880 (the forty-second collision,
+the Horgos round moved to #1881-#1884).

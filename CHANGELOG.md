@@ -1,5 +1,45 @@
 # CHANGELOG
 
+## 2026-12-10 — Partiya nomi yonida mashina raqami (Excelda ham, zavod reyslarida ham)
+
+So'rovingiz: «packing list yokida agentga jonatishdaku excellarda … partiya nomi yonida mashina nomi ham korinsin
+excelda ham … zavod reyslarida ham hudda shunday».
+
+**Migratsiya yo'q.** Deploydan keyin `/api/version` bugungi vaqtni ko'rsatishi kerak. **tg-listen ham qayta
+qurilsin** (Telegram xabarlari o'zgardi). Qadamlar: `docs/UPDATE.md` → «Mashina raqami partiya nomi yonida».
+
+### Nima o'zgardi
+- **Mashina raqami partiya nomi yonida, kvadrat qavsda:** «TAS-012 [01A123BC]». Zavod reysi ham xuddi shunday:
+  «ZR-00012 [01A123BC] · Yiwu toys» (avval raqam oxirida, zavoddan keyin turardi). Raqam yozilmagan bo'lsa, faqat
+  partiya nomi chiqadi. Mashina nomi raqamning o'zi bo'lsa, ikki marta yozilmaydi.
+- **Excel fayllarda:**
+  - agentga jo'natiladigan fayl — har bir partiya bloki sarlavhasida, har qatorning «Партия прихода» katagida, «В пути»
+    blokida, faylning birinchi qatorida esa rejaning o'z mashinasi;
+  - rasmli packing list, manifest, packing list qoralamasi;
+  - Ostatka, partiyalar ro'yxati, yo'ldagi yuklar, mijoz tarixi, «Partiya foydasi», Sarflar fayllari.
+  Bir katakda bir nechta mashina bo'lsa, har biri alohida qatorda yoziladi — raqam boshqa mashina nomi yoniga
+  tushib qolmasligi uchun. Ustunlar soni va tartibi o'zgarmadi.
+- **Ekranlarda:** partiya kartasi sarlavhasida nom yonida raqam belgisi chiqadi; Ostatka, reja, yuklash/tushirish,
+  doska, partiya kartasining «Narx» va boshqa bo'limlari, Sarflar, «Partiya foydasi», hisobotlar, mijoz kartasining
+  «Yuklar» va «Pul» bo'limlari, xarita (bosilganda ochiladigan oynada) — hammasida nom yonida raqam bor.
+- **Telegram:** yuklash/tushirish tugadi, yo'lda yo'qolgan karobka, narx qo'yilgan yuk o'zgardi, tax refund, qarzga
+  ruxsat so'rovi va boshqa xodimlar xabarlarida ham nom yonida raqam. Deploydan oldin yuborilgan xabarlar o'zgarmaydi.
+  Raqam keyinroq yozilsa yoki tuzatilsa, oldin yuborilgan xabarda eskisi qoladi.
+- **Botga raqamni yozsangiz** («01A123BC», «01 a 123 bc», rus harflari bilan ham) — o'sha mashina chiqadi. ⌘K qidiruv ham
+  shunday topadi.
+- **Raqam o'zgartirilsa** — partiya kartasining «Tarix» bo'limida kim, qachon, qaysi raqamdan qaysiga o'zgartirgani
+  yoziladi.
+- **O'zgarmadi:** mijozlarga ko'rinadigan joylar (mijoz boti, Mini App) — u yerda raqam yo'q; xaritadagi mashina
+  belgisi ustidagi qisqa yozuv; fayl nomlari; invoysdagi «Invoice №» (u partiya nomidan olinadi).
+
+### Savollar (shoshilinch emas)
+1. Mijoz o'z botida yoki Mini App'da mashina raqamini ko'rsinmi?
+   - a) ⭐ yo'q, faqat xodimlar ko'radi;
+   - b) ha, mijoz ham ko'rsin.
+2. Xaritada mashina belgisi ustida ham raqam yozilsinmi (hozir faqat bosilganda chiqadi)?
+   - a) ⭐ yo'q — belgilar ko'p bo'lsa bir-birining ustiga chiqib ketadi;
+   - b) ha.
+
 ## 2026-12-09 — Horgos narxi = Qashqar narxi (javobingiz «1 a»)
 
 Javobingiz: «1 a / 2 a ozing merge qil». Tarif ro'yxati (PR #161) asosiy versiyaga birlashtirildi. Horgos endi o'zi

@@ -369,6 +369,18 @@ Bu raundda migratsiya bor: **0136** — deploydan keyin son **137** bo‘ladi
 5. Sinov: CRM’da bitta lidni mavjud mijoz kodiga «Yutildi» qiling — «bu kodda lid
    bor» demasligi va yangi bitim ochishi kerak.
 
+## Mashina raqami partiya nomi yonida (2026-12-10, migratsiyasiz) — tekshiruv tartibi
+
+Migratsiya YO‘Q — son o‘zgarmaydi (0154 serveringizda bo‘lmasa, u bilan birga keladi: pastdagi 0154 bo‘limi, son
+**155**). Kod yangilanishi: `curl -s https://gsrwms.uz/api/version` BUGUNGI vaqtni ko‘rsatishi kerak. **tg-listen ham
+qayta qurilsin** (`docker compose --profile telegram up -d --build tg-listen`) — xodimlarga boradigan xabarlar
+o‘zgardi.
+
+- **Sinov:** mashina raqami yozilgan biror partiyani oching — sarlavhada nom yonida raqam belgisi chiqadi. Shu
+  partiya bilan bog‘liq rejaning «Agent uchun Excel» faylida blok sarlavhasi «Партия прихода: KAS-012 [01A123BC] · …»
+  ko‘rinishida bo‘ladi. Botga mashina raqamini yozing — o‘sha partiya chiqadi.
+- Mashina raqami hali yozilmagan partiyalarda hech narsa o‘zgarmaydi — faqat nom chiqadi.
+
 ## Horgos — Qashqar narxi bilan (2026-12-09, migratsiyasiz) — tekshiruv tartibi
 
 Migratsiya YO‘Q. Agar 0154 hali serveringizda bo‘lmasa, bu o‘zgarish u bilan birga keladi — pastdagi 0154 bo‘limining
