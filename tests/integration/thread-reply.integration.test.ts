@@ -46,7 +46,14 @@ const SFX = randomUUID().replace(/-/g, '').slice(0, 6);
 let seq = 0;
 let chatSeq = 8_800_000_000 + Math.floor(Math.random() * 1_000_000);
 let msgSeq = 10_000;
-const phone = () => `+99898${String(Date.now()).slice(-5)}${(seq += 1).toString().padStart(2, '0')}`;
+// A block of numbers this file owns: +99874 is used by no other file, the run
+// draws one five-digit block and the sequence fills the last two digits. The
+// old `+99898` + the clock's last five digits shared its prefix with eight other
+// files, and machine-cas mints `+99898` + the clock's last SEVEN — the same
+// millisecond tail twice is one phone, and `users_phone_unique` refused this
+// file's whole `beforeAll` in CI (2026-12-10).
+const PHONE_BLOCK = String(Math.floor(Math.random() * 100_000)).padStart(5, '0');
+const phone = () => `+99874${PHONE_BLOCK}${(seq += 1).toString().padStart(2, '0')}`;
 const ctx = (id: string) => ({ actorId: id, ip: null, userAgent: 'thread-reply.integration' });
 
 const madeUsers: string[] = [];
