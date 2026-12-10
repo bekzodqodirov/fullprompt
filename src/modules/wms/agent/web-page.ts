@@ -237,11 +237,14 @@ export async function webDrafts(viewer: WebViewer, now = new Date()): Promise<{
       .innerJoin(users, eq(users.id, agentDrafts.managerUserId));
   // A turn still on its way: some row of it waiting or in Telegram's hands — its head first, a part released after
   // the one before it went included. Ordered by when it moves next: the row on its way (`agent`/`sending`), else the
-  // parked one (a part an older listener left behind, which the sweep's net releases).
+  // parked one (a part an older listener left behind, which the sweep's net releases). The draft is named as
+  // `${agentDrafts}.id`, the house rule (#128): drizzle writes a column bare in a single-table select's FIELDS, and
+  // there `draft_id = id` would bind to the subquery's own row. In this WHERE and ORDER BY it is qualified either way
+  // — the rule is for wherever the fragment moves next.
   const onItsWay = sql`EXISTS (SELECT 1 FROM agent_outbox w
-     WHERE w.draft_id = ${agentDrafts.id} AND w.status IN ('agent', 'sending', 'parked'))`;
+     WHERE w.draft_id = ${agentDrafts}.id AND w.status IN ('agent', 'sending', 'parked'))`;
   const movesAt = sql`(SELECT coalesce(min(w.next_step_at) FILTER (WHERE w.status <> 'parked'), min(w.next_step_at))
-      FROM agent_outbox w WHERE w.draft_id = ${agentDrafts.id} AND w.status IN ('agent', 'sending', 'parked'))`;
+      FROM agent_outbox w WHERE w.draft_id = ${agentDrafts}.id AND w.status IN ('agent', 'sending', 'parked'))`;
   const [liveRows, waitingRows, rememberRows] = await Promise.all([
     drafts()
       .where(and(seen, inArray(agentDrafts.status, ['pending', 'editing'])))

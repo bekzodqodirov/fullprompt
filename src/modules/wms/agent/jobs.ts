@@ -642,7 +642,8 @@ export async function agentSweep(
   // 7c. The parts net (stage 1b P1): the pump releases a turn's next part in the very write that records the part
   //     before it sent, and cancels what is parked in the write that ends it unsent — so this finds only what a
   //     listener built before 0155 left behind (it knows no `parked`), or a write that never ran. A part behind a
-  //     sent one is released at `verify` (read again — nothing says how long it waited); one behind an unsent one
+  //     sent one is released at `verify` (its live head judged afresh — nothing says how long it waited), and as
+  //     READ: part 1 reached the customer, so no take-back «nothing has gone» may stop it; one behind an unsent one
   //     is cancelled `part_cancelled`. Their cards are redrawn. Its own catch: the net is bookkeeping.
   let parts = 0;
   try {

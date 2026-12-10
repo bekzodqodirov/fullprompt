@@ -155,10 +155,11 @@ export async function outboxTurnRowFor(draftId: string, handle: Db | Tx = db): P
  * nothing approved. One home with `turnSend` (#513) — `tests/integration/agent-parts.integration.test.ts` holds the
  * two against each other on every order.
  *
- * `draftId` is SQL and never a drizzle column, on purpose: drizzle renders a single-table select's columns
- * UNQUALIFIED (#128), so `agentDrafts.id` inside this subquery would read `"id"` — agent_outbox's own `id` — and every
- * turn would answer NULL with no error anywhere. Pass the table-qualified form — `${agentDrafts}.id` inside `sql` — or a
- * raw alias's (`sql.raw('d.id')`); a column is a compile error.
+ * `draftId` is SQL and never a drizzle column, on purpose: a column would sit at the top level of this subquery, and
+ * where the subquery is itself a FIELD of a single-table select drizzle writes such a column bare (#128) —
+ * `agentDrafts.id` would read `"id"`, inside this subquery agent_outbox's own `id`, and every turn would answer NULL
+ * with no error anywhere. Pass the table-qualified form — `${agentDrafts}.id` inside `sql` — or, in hand-written SQL
+ * that names the draft by an alias, the alias's (`sql.raw('d.id')`); a column is a compile error.
  */
 export function turnStatusSql(draftId: SQL): SQL<string | null> {
   return sql<string | null>`(SELECT CASE WHEN h.status = 'parked' THEN 'agent' ELSE h.status END
@@ -325,9 +326,13 @@ export async function cancelLaterParts(handle: Db | Tx, draftId: string): Promis
  *
  *   - a part behind one that ended UNSENT (cancelled, failed, expired, unknown) — anywhere earlier in its turn — is
  *     cancelled `part_cancelled`, as `cancelLaterParts` would have;
- *   - a part whose predecessor was SENT is released — but as a new reply, from `verify`: unread, its live head read
- *     afresh, the night rule and the approval's age (floored at that send) asked as of now. Not at `typing`: the
- *     choreography it would «finish» ended with that send, perhaps hours ago.
+ *   - a part whose predecessor was SENT is released — but as a new reply, from `verify`: its live head read afresh,
+ *     the night rule and the approval's age (floored at that send) asked as of now. Not at `typing`: the
+ *     choreography it would «finish» ended with that send, perhaps hours ago. It is released READ all the same, as
+ *     `releaseNextPart` releases one and as the night hold keeps one: part 1 read the customer's lines and reached
+ *     them, so the take-back that is for a reply of which nothing has gone (web-thread `cancellable`, auto-card
+ *     `autoTakeBackable`) does not stop it — released unread, its own row drew a ✖ that ended a turn half-sent
+ *     while the card's ❌ over the same turn said «kech».
  *
  * Returns the drafts it moved, so their cards are redrawn.
  */
@@ -342,7 +347,7 @@ export async function partsNet(now: Date, handle: Db | Tx = db): Promise<{ relea
     RETURNING n.draft_id::text AS draft_id`);
   const released = await handle.execute<{ draft_id: string }>(sql`
     UPDATE agent_outbox n
-       SET status = 'agent', step = 'verify', read_done = false, typing_count = 0,
+       SET status = 'agent', step = 'verify', read_done = true, typing_count = 0,
            next_step_at = ${at}::timestamptz, step_claimed_at = NULL,
            release_at = greatest(n.release_at, p.sent_at)
       FROM agent_outbox p
