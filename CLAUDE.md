@@ -188,7 +188,7 @@ pnpm build && pnpm e2e  # 44 e2e
 | His answers to those seven — the client asked AGAIN by itself after a re-weigh (1b), the staff tick remembering kg/m³ (2b), a seller adding files on the card (4b); 3a 5a 6a pinned, 7 asked again as 7.1/7.2 | `docs/PRIXOD-JAVOBLAR.md` — his «1 b / 2 b / 4 b / 7 …» of 2026-11-12, BUILT; **§8 is binding** (the four lenses as judged and as built; §8.1 the as-built review, §8.2 the fixes reviewed) |
 | «🧾 Tax refund» on a prixod (screens, papers, the China-leaving reminder) and «Bitimsiz / hisobsiz yuk» (the one sentence, the list, the morning message, «🧮 Hisoblatishga yuborish») | `docs/TAX-REFUND-BITIMSIZ.md` — his «1 b / 2 b / 5 b / 6 b / Qolganlari sen aytgandek» of 2026-12-03, BUILT; **§J is binding** (as judged), and DECISIONS #1863-#1866 override it where the as-built review changed it (`closed`, clause (iii) withdrawn, the papers-sent window) |
 | The yo'lkira tariff as dated LISTS — a zone's column from a date, the one writer, the editor, the deletes and the move of a mistyped zone; **Horgos reads Kashgar's column** | `docs/TARIF-ROYXAT.md` — his «2.5 b» of 2026-12-08 (the rest ⭐), BUILT; **§2 is binding** (as judged by four lenses and as built), **§6 = reviewed as built, §7 = the fixes reviewed, §8 = their independent check — all override §2 where they differ**, §4 the deploy; **§9 = Horgos follows Kashgar from 09.12.2026 (his «1 a», 2026-12-09), BUILT, no migration — binding** |
-| A truck's plate beside its name everywhere — Excel, screens, Telegram, the bot's plate lookup, factory trips too | `docs/MASHINA-RAQAMI.md` — his message of 2026-12-10, BUILT with the ⭐ (two questions out); its «As built» section and DECISIONS #1885-#1891 override the design above it |
+| A truck's plate beside its name everywhere — Excel, screens, Telegram, the bot's plate lookup, factory trips too | `docs/MASHINA-RAQAMI.md` — his message of 2026-12-10, BUILT with the ⭐ (two questions out); its «As built» section and DECISIONS #1885-#1892 override the design above it |
 
 ## State — 2026-08-23
 
@@ -4140,7 +4140,7 @@ none money — #1884: a move onto Horgos blocked only by its unread lists now na
 GitHub's check green on that head. DEPLOY: `/api/version` today (155 if 0154 rides with it), tg-listen rebuilt,
 `scripts/tarif-royxat.ts` through `migrate`.
 
-**Round — mashina raqami partiya nomi yonida (2026-12-10; DECISIONS #1885-#1891; NO migration, ledger 155; spec
+**Round — mashina raqami partiya nomi yonida (2026-12-10; DECISIONS #1885-#1892; NO migration, ledger 155; spec
 `docs/MASHINA-RAQAMI.md`).** His «partiya nomi yonida mashina nomi ham korinsin … excelda ham … zavod reyslarida ham
 hudda shunday». ONE printed form, `truckName(code, plate)` → «TAS-012 [01A123BC]» (platform/text/truck-name.ts —
 import-free: platform's renderer, wms and the browser share it; `<TruckName>` / `TruckLabels` on screens). SQUARE
@@ -4155,6 +4155,10 @@ texts print `truckName`; a plate correction writes a History line. The bot and �
 (`plateFoldSql`, built from `PLATE_LOOKALIKES`). Built as a kernel + five worktree packages after a four-lens judge
 (37 findings), reviewed as built (11 found, 10 upheld, all fixed). Fence: `tests/unit/truck-name-fence.test.ts`.
 STATED: the /map lorry labels stay bare (his ⭐ question 2), customers see no plate (⭐ question 1).
+**1019 files / 21,897 unit/integration + 567 e2e** (1 skipped) green in GitHub's CI order at 0a7dc72 (here at 5197eed:
+the same vitest count, Playwright 566 + 1 skipped, m9z-nav-progress red in the full run and green alone on a fresh
+database). One GitHub build before it could not render the client card (manifest fault, NOT reproduced here at two
+paths, #1892) — the deploy opens a client card before it is believed.
 
 **Latest migration: 0154** (`tariff_lists`, `when` …133; ledger must reach **155**). Before
 it: 0153 (`taxrefund_bitimsiz`, `when` …132). Before

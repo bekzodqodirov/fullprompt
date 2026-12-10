@@ -11373,3 +11373,18 @@ the formatter, with the two own-line forms counted; red-proven by planting `${ba
 packing-photos-xlsx.ts. PROCESS: every worktree agent started on an older commit and had to reset to the kernel — name
 the base commit in the brief, always; the merge of the other session's stage 4 took #1880 (the forty-second collision,
 the Horgos round moved to #1881-#1884).
+
+1892. **CI built a site whose client card could not render once, and the next full build did not — so the deploy
+opens a client card before it is believed.** At 5197eed GitHub's build made every `/admin/clients/[id]` render fail
+with «Could not find the module "…/crm/make-person-button.tsx#MakePersonButton" in the React Client Manifest» (13 e2e,
+all the client card). Nothing in this round touches that component's import chain, and the same commit built from an
+EMPTY `.next` here, and again in a copy at GitHub's own path (`/home/runner/work/fullprompt/fullprompt` — the manifest
+holds absolute paths), put the button in that page's manifest both times and passed all 21 of those specs; the next
+GitHub build (0a7dc72, a test-only change) passed all 567. So it is recorded as an intermittent fault of the bundler's
+client manifest, NOT diagnosed. What follows from it for the owner: a production build is the same machinery, and a
+cached Docker build layer would keep a bad output for ever — so `docs/UPDATE.md` asks him to open one client card
+after the deploy, and the cure on a bad one is a rebuild that invalidates only the build stage (a new file in the
+context — `date > .qayta-qurish` — re-runs `COPY . .` and `pnpm build` on top of the cached `deps`, so no npm download,
+#1228), never `--no-cache`. Same day, a fixture flake in `thread-reply.integration.test.ts`: its phones shared
+`+99898` with eight files and machine-cas fills that prefix with the clock's last seven digits, so `users_phone_unique`
+refused the whole `beforeAll` once; the file now owns `+99874` + one random five-digit block per run.

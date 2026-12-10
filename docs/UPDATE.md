@@ -380,6 +380,14 @@ o‘zgardi.
   partiya bilan bog‘liq rejaning «Agent uchun Excel» faylida blok sarlavhasi «Партия прихода: KAS-012 [01A123BC] · …»
   ko‘rinishida bo‘ladi. Botga mashina raqamini yozing — o‘sha partiya chiqadi.
 - Mashina raqami hali yozilmagan partiyalarda hech narsa o‘zgarmaydi — faqat nom chiqadi.
+- **Mijoz kartasini bitta oching** (Mijozlar → istalgan mijoz). GitHub tekshiruvida bir marta qurilgan sayt mijoz
+  kartasida «Произошла ошибка» bergan, keyingi qurilishda bermagan (DECISIONS #1892). Agar shu xato chiqsa — faqat
+  qurish bosqichini qaytadan bajaring (npm'dan hech narsa yuklamaydi):
+
+  ```bash
+  cd ~/gsr && date > .qayta-qurish && docker compose build migrate
+  cd ~/gsr && docker compose --profile https up -d --build
+  ```
 
 ## Horgos — Qashqar narxi bilan (2026-12-09, migratsiyasiz) — tekshiruv tartibi
 

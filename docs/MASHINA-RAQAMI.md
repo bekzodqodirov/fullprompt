@@ -6,7 +6,7 @@ bolsa partiya nomi yonida mashina nomi ham korinsin excelda ham mashina nomerlar
 reyslarida ham hudda shunday».
 
 v1 was judged by four lenses before code (37 findings); v2 absorbs them. A read-only sweep mapped 188 sites that
-print a truck's name (Excel, PDF, screens, Telegram, the bot). DECISIONS #1885-#1891 are the record; where they
+print a truck's name (Excel, PDF, screens, Telegram, the bot). DECISIONS #1885-#1892 are the record; where they
 differ from this text (the «As built» section below), they win.
 
 ## K. The kernel — ALREADY BUILT, commit 2f33dcf (do not rewrite it)
