@@ -8,7 +8,6 @@ import {
   agentConfig,
   agentConversations,
   agentDrafts,
-  agentOutbox,
   agentRuns,
   notifications,
   tgAccounts,
@@ -54,10 +53,21 @@ import type { CalcPriceGateFacts } from './calc-price';
 import { cardDigest, digestBody, joinedBody } from './card';
 import { complaintIn } from './complaint';
 import { chatMessages, toldInSilenceOf } from './context';
-import { agentAutoReady, agentFullP1Ready, agentFullP2Ready, agentRunning, disarmAutoInTx, mayRunAgent, readAgentConfig, type AutoDisarmReason } from './config';
+import {
+  agentAutoReady,
+  agentEngineReady,
+  agentFullP1Ready,
+  agentFullP2Ready,
+  agentRunning,
+  disarmAutoInTx,
+  mayRunAgent,
+  readAgentConfig,
+  type AutoDisarmReason,
+} from './config';
 import type { DecideRefusal } from './decide';
 import type { NewDraft } from './drafts';
-import { gateLoopFor } from './loop';
+import { gateLoopFor, loopTextOf } from './loop';
+import { outboxTurnRowFor, turnMessages } from './outbox-parts';
 import { readSendCaps } from './send-caps';
 import { isTashkentNight } from './send-step';
 import { sendWindowFor } from './send-window';
@@ -269,8 +279,9 @@ export async function autoLoopFact(
   d: Pick<AutoDraftShape, 'managerUserId' | 'peerId' | 'anchorTgMessageId' | 'policy' | 'finalBody' | 'proposedBody'>,
   at: Date,
 ): Promise<boolean> {
-  // The turn's JOINED text (card `joinedBody`): the detector fingerprints turns, not the card's split (stage 1b P1).
-  const half = await gateLoopFor({ managerUserId: d.managerUserId, peerId: d.peerId, anchorTgMessageId: d.anchorTgMessageId, body: joinedBody(d) }, at);
+  // The turn's PROSE (`loopTextOf`): the detector compares turns, the model's words in them (stage 1b P1).
+  const body = loopTextOf(partsOf(d));
+  const half = await gateLoopFor({ managerUserId: d.managerUserId, peerId: d.peerId, anchorTgMessageId: d.anchorTgMessageId, body }, at);
   if (half.held) return true;
   const system = systemReasonOfPolicy((d.policy ?? {}) as { system?: unknown });
   if (system === null) return half.ownRepeat;
@@ -300,10 +311,13 @@ function dayStartOf(now: Date): Date {
  * the day already owes: the scheduling counts them toward the cap and the day's sends (fix pass A, C8). Never the
  * chat being drafted: its live reply is the one the new draft supersedes (one live draft per chat, drafts
  * `createDraft`).
+ *
+ * Counted twice over (stage 1b P1): as TURNS — the per-day cap counts presses — and as MESSAGES — the day's ceiling
+ * counts every outbox row, and a turn of three parts is three (`turnMessages`, the ✅'s own count).
  */
-async function autoQueued(managerUserId: string, exceptPeer: bigint): Promise<number> {
-  const [row] = await db
-    .select({ n: sql<number>`count(*)::int` })
+async function autoQueued(managerUserId: string, exceptPeer: bigint): Promise<{ turns: number; messages: number }> {
+  const rows = await db
+    .select({ proposedBody: agentDrafts.proposedBody, finalBody: agentDrafts.finalBody, policy: agentDrafts.policy })
     .from(agentAutoVerdicts)
     .innerJoin(agentDrafts, eq(agentDrafts.id, agentAutoVerdicts.draftId))
     .where(
@@ -314,7 +328,9 @@ async function autoQueued(managerUserId: string, exceptPeer: bigint): Promise<nu
         ne(agentAutoVerdicts.peerId, exceptPeer),
       ),
     );
-  return Number(row?.n ?? 0);
+  if (rows.length === 0) return { turns: 0, messages: 0 };
+  const engineReady = await agentEngineReady();
+  return { turns: rows.length, messages: rows.reduce((n, d) => n + turnMessages(partsOf(d), engineReady), 0) };
 }
 
 /** Auto presses on this account since the Tashkent day began. */
@@ -408,12 +424,15 @@ export async function autoFactsFor(
     .select({ id: tgAccounts.id, work: tgAccounts.workAccount })
     .from(tgAccounts)
     .where(eq(tgAccounts.managerUserId, d.managerUserId));
-  const queued = opts.scheduling ? await autoQueued(d.managerUserId, d.peerId) : 0;
+  const queued = opts.scheduling ? await autoQueued(d.managerUserId, d.peerId) : { turns: 0, messages: 0 };
   // The ✅'s own refusals that are already facts at the scheduling (decide `decideDraft`): a card must never count
   // down to them. At the press the ✅ asks them itself.
   const sends = opts.scheduling
     ? await sendsToday(d.managerUserId, agent?.startedAt ?? null, opts.now, (await readSendCaps()).dayCap)
     : null;
+  // The messages THIS turn costs (stage 1b P1) — the ✅ refuses a turn the day has fewer sends left for than it has
+  // messages (decide `budget_spent`), so the scheduling does, before the hold.
+  const ownMessages = sends ? turnMessages(partsOf(d), await agentEngineReady()) : 1;
   const guard = opts.scheduling && acc ? await readGuard(acc.id) : null;
   const [off] = await db
     .select({ offUntil: agentAutoChats.offUntil })
@@ -523,8 +542,10 @@ export async function autoFactsFor(
     complaint: complaintIn(await burstTexts(d)),
     // His night setting, on the pool like every fact here — never inside the transaction that records the verdict.
     nightPrices: await readAgentNightPrices(),
-    pressedToday: (await autoPressedToday(d.managerUserId, opts.now)) + queued,
-    budgetLeft: sends ? sends.ceiling - sends.used - queued : null,
+    pressedToday: (await autoPressedToday(d.managerUserId, opts.now)) + queued.turns,
+    // Every message counted (stage 1b P1): the replies counting down in theirs, and this turn's own beyond its first —
+    // so `<= 0` is exactly the ✅'s «fewer sends left than the turn has messages».
+    budgetLeft: sends ? sends.ceiling - sends.used - queued.messages - (ownMessages - 1) : null,
     sendingEnabled: opts.scheduling ? (await getSetting('tg_sending_enabled')) === true : null,
     listenerCurrent: opts.scheduling ? listenerIsCurrent(guard, opts.now) : null,
     // The card's lines a person decides by (a waited duplicate, a file the VED will not get) — the plan writes them.
@@ -1389,18 +1410,19 @@ export async function settleAutoPressInTx(tx: Tx, draftId: string, at: Date): Pr
  * A draft the MACHINE approved, and where its reply is (fix pass A, C3) — or
  * null: no verdict pressed it (a person's own ✅, one migration behind), and
  * every press on it answers as it always did.
+ *
+ * The reply is its TURN read as one row (outbox-parts `outboxTurnRowFor`, stage
+ * 1b P1): `id` is its head — the first part not sent, the one ❌'s
+ * compare-and-set holds — and `readDone`/`partsSent` say whether any of it went.
  */
 export async function machinePressedReply(
   draftId: string,
-): Promise<{ outbox: { id: string; status: string; readDone: boolean } | null } | null> {
+): Promise<{ outbox: { id: string; status: string; readDone: boolean; partsSent: number } | null } | null> {
   if (!(await agentAutoReady())) return null;
   const [v] = await db.select({ state: agentAutoVerdicts.state }).from(agentAutoVerdicts).where(eq(agentAutoVerdicts.draftId, draftId));
   if (v?.state !== 'pressed') return null;
-  const [o] = await db
-    .select({ id: agentOutbox.id, status: agentOutbox.status, readDone: agentOutbox.readDone })
-    .from(agentOutbox)
-    .where(eq(agentOutbox.draftId, draftId));
-  return { outbox: o ?? null };
+  const o = await outboxTurnRowFor(draftId);
+  return { outbox: o ? { id: o.id, status: o.status, readDone: o.readDone, partsSent: o.partsSent } : null };
 }
 
 /** Where a reply the machine approved is, as the «kech» a press after it says — or null: it never left. */
@@ -1412,11 +1434,13 @@ export type AfterPress = 'pressed' | 'sending' | 'sent';
  * null when it never left (taken back, expired, failed): then the press after
  * it answers as it always did.
  */
-export function afterPressOf(o: { status: string; readDone: boolean } | null): AfterPress | null {
+export function afterPressOf(o: { status: string; readDone: boolean; partsSent?: number } | null): AfterPress | null {
   if (!o) return null;
   if (autoTakeBackable(o)) return 'pressed';
   if (o.status === 'agent' || o.status === 'sending') return 'sending';
   if (o.status === 'sent' || o.status === 'unknown') return 'sent';
+  // A turn of several messages of which one went (stage 1b P1) has left, whatever became of the rest.
+  if ((o.partsSent ?? 0) > 0) return 'sent';
   return null;
 }
 

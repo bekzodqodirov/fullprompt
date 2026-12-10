@@ -10,6 +10,7 @@ import { agentAutoReady, agentRunning, agentToliq1aReady, readAgentConfig } from
 import { designated } from './designations';
 import type { Ineligible } from './eligibility';
 import { agentOnSince, unansweredLines } from './liveness';
+import { turnReachedSql, turnStatusSql } from './outbox-parts';
 import { SAMPLE_UNMARKED } from './sample';
 import { agentPageReaders, agentPageUrl } from './signals';
 import { capWordOf } from './today';
@@ -74,9 +75,15 @@ export function noDraftWordOf(code: string): string {
   return NO_DRAFT_EXTRA[code] ?? MORNING_WORDS.unknown!;
 }
 
-/** One reply draft of the day, with its verdict (0145) and its outbox row. */
+/** One reply draft of the day, with its verdict (0145) and where its reply is. */
 export interface MorningDraftRow {
   verdict: { eligible: boolean; reasons: readonly string[]; state: string | null; outcome: string | null } | null;
+  /**
+   * The reply's turn as ONE status — 'sent' when it reached the customer by the panel's rule (outbox-parts
+   * `turnReachedSql`: every part went, or it ended after some part did), else the turn's own (`turnStatusSql`); null
+   * with nothing approved. Since 0155 a reply is an outbox row per part (stage 1b P1), and a join on `draft_id` counted
+   * a turn of three as three replies.
+   */
   outbox: string | null;
 }
 
@@ -163,17 +170,17 @@ export async function morningFacts(day: string, holderId: string, now: Date, wai
   const from = tashkentDayStart(day).toISOString();
   const to = tashkentDayStart(addDays(day, 1)).toISOString();
   const autoReady = await agentAutoReady();
+  // One row per DRAFT: the reply's turn read as one status (`MorningDraftRow.outbox`), never a join on its rows.
+  const outbox = sql`CASE WHEN ${turnReachedSql(sql.raw('d.id'))} THEN 'sent' ELSE ${turnStatusSql(sql.raw('d.id'))} END`;
   const drafts = autoReady
     ? await db.execute<{ eligible: boolean | null; reasons: string[] | null; state: string | null; outcome: string | null; verdict: boolean; outbox: string | null }>(sql`
-        SELECT v.eligible, v.reasons, v.state, v.outcome, (v.draft_id IS NOT NULL) AS verdict, o.status AS outbox
+        SELECT v.eligible, v.reasons, v.state, v.outcome, (v.draft_id IS NOT NULL) AS verdict, ${outbox} AS outbox
           FROM agent_drafts d
           LEFT JOIN agent_auto_verdicts v ON v.draft_id = d.id
-          LEFT JOIN agent_outbox o ON o.draft_id = d.id
          WHERE d.manager_user_id = ${holderId}::uuid AND d.kind = 'reply' AND d.created_at >= ${from}::timestamptz AND d.created_at < ${to}::timestamptz`)
     : await db.execute<{ eligible: boolean | null; reasons: string[] | null; state: string | null; outcome: string | null; verdict: boolean; outbox: string | null }>(sql`
-        SELECT NULL::boolean AS eligible, NULL::text[] AS reasons, NULL::text AS state, NULL::text AS outcome, false AS verdict, o.status AS outbox
+        SELECT NULL::boolean AS eligible, NULL::text[] AS reasons, NULL::text AS state, NULL::text AS outcome, false AS verdict, ${outbox} AS outbox
           FROM agent_drafts d
-          LEFT JOIN agent_outbox o ON o.draft_id = d.id
          WHERE d.manager_user_id = ${holderId}::uuid AND d.kind = 'reply' AND d.created_at >= ${from}::timestamptz AND d.created_at < ${to}::timestamptz`);
   const waited = new Map<string, number>();
   let went = 0;

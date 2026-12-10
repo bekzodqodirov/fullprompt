@@ -5,6 +5,7 @@ import { agentAutoConfig, agentAutoVerdicts, agentConfig, agentDrafts, agentOutb
 import { logger } from '../../platform/logger';
 import { canLogInSql } from '../../platform/users/login';
 import type { ForcedOffReason } from './forced-off';
+import { draftsOf, onePerDraft, OUTBOX_WAITING } from './outbox-parts';
 
 /**
  * Whether the AI sotuvchi runs, from whose account, and who may say so.
@@ -371,17 +372,18 @@ export async function disarmAutoInTx(
   let takenBack: string[] = [];
   if (opts.takeBack) {
     // The send step claims by 'agent' (outbox-store `claimAgentSend`): a row already 'sending' is in flight and goes.
+    // A turn's parts still parked behind it go with their turn (stage 1b P1) — one draft each, however many parts.
     const rows = await tx
       .update(agentOutbox)
       .set({ status: 'cancelled', lastError: `${AUTO_OFF_CANCEL}: ${reason}`.slice(0, 500) })
       .where(
         and(
-          eq(agentOutbox.status, 'agent'),
+          inArray(agentOutbox.status, [...OUTBOX_WAITING]),
           sql`EXISTS (SELECT 1 FROM agent_auto_verdicts v WHERE v.draft_id = ${agentOutbox}.draft_id AND v.state = 'pressed')`,
         ),
       )
       .returning({ draftId: agentOutbox.draftId });
-    takenBack = rows.map((r) => r.draftId);
+    takenBack = draftsOf(rows);
   }
   return { wasArmed: was.length > 0, stoppedDraftIds: stopped.map((r) => r.draftId), takenBackDraftIds: takenBack };
 }
@@ -500,7 +502,10 @@ export interface ModeChange {
   config: AgentConfig;
   /** Pending/editing drafts retired by an «off» — their cards are the caller's to edit. */
   expiredDraftIds: string[];
-  /** Approved replies that had not started sending, cancelled by an «off». */
+  /**
+   * Approved replies that had not started sending, cancelled by an «off» — ONE row id per reply (stage 1b P1: a turn's
+   * parts are one reply), so a caller that counts them or redraws a card per id does so per reply.
+   */
   cancelledOutboxIds: string[];
 }
 
@@ -536,12 +541,14 @@ export async function setAgentMode(actor: AgentActor, mode: string, ctx: AuditCo
     if (mode === 'off') {
       // «Off» disarms «o'zi yuborish» in the same transaction (§18.3); re-arming is always his press.
       if (autoReady) await disarmAutoInTx(tx, 'agent_off', actor.id);
+      // Every waiting row — a turn's head and the parts parked behind it (stage 1b P1); one id per REPLY back, so the
+      // count he is told and the cards redrawn are per reply, never per message.
       const cancelled = await tx
         .update(agentOutbox)
         .set({ status: 'cancelled', lastError: 'agent_off' })
-        .where(eq(agentOutbox.status, 'agent'))
-        .returning({ id: agentOutbox.id });
-      cancelledOutboxIds = cancelled.map((r) => r.id);
+        .where(inArray(agentOutbox.status, [...OUTBOX_WAITING]))
+        .returning({ id: agentOutbox.id, draftId: agentOutbox.draftId });
+      cancelledOutboxIds = onePerDraft(cancelled).map((r) => r.id);
       const expired = await tx
         .update(agentDrafts)
         .set({ status: 'expired', updatedAt: new Date() })
@@ -914,12 +921,13 @@ export async function setCalcMarkup(
       .set({ status: 'superseded', policy: sql`${agentDrafts.policy} || ${JSON.stringify({ stale: 'markup' })}::jsonb`, updatedAt: now })
       .where(and(eq(agentDrafts.status, 'pending'), sql`${agentDrafts.finalBody} IS NULL`, otherRule))
       .returning({ id: agentDrafts.id });
+    // The whole waiting turn (stage 1b P1): a part parked behind its head says the same price.
     const cancelled = await tx
       .update(agentOutbox)
       .set({ status: 'cancelled', lastError: 'calc_price_moved: the markup changed' })
       .where(
         and(
-          eq(agentOutbox.status, 'agent'),
+          inArray(agentOutbox.status, [...OUTBOX_WAITING]),
           inArray(
             agentOutbox.draftId,
             tx
@@ -930,7 +938,7 @@ export async function setCalcMarkup(
         ),
       )
       .returning({ draftId: agentOutbox.draftId });
-    return { stale: stale.map((r) => r.id), cancelled: cancelled.map((r) => r.draftId) };
+    return { stale: stale.map((r) => r.id), cancelled: draftsOf(cancelled) };
   });
   const { settleSupersededAuto } = await import('./auto-send');
   for (const id of out.stale) await settleSupersededAuto(id).catch((err: unknown) => logger.warn({ err, draftId: id }, '[agent] superseded auto not settled'));
@@ -1019,11 +1027,13 @@ export async function forceAgentOff(reason: ForcedOffReason): Promise<ModeChange
     const before = await lockConfig(tx);
     if (before.mode === 'off') return null;
     if (autoReady) await disarmAutoInTx(tx, `forced: ${reason}`, null);
-    const cancelled = await tx
+    // Every waiting row, a turn's parked parts with their head (stage 1b P1); counted and returned per REPLY.
+    const rows = await tx
       .update(agentOutbox)
       .set({ status: 'cancelled', lastError: `agent_off: ${reason}`.slice(0, 500) })
-      .where(eq(agentOutbox.status, 'agent'))
-      .returning({ id: agentOutbox.id });
+      .where(inArray(agentOutbox.status, [...OUTBOX_WAITING]))
+      .returning({ id: agentOutbox.id, draftId: agentOutbox.draftId });
+    const cancelled = onePerDraft(rows);
     const expired = await tx
       .update(agentDrafts)
       .set({ status: 'expired', updatedAt: new Date() })

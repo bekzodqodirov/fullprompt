@@ -285,3 +285,67 @@ export function foldProse(parts: readonly string[], room: number): string[] {
   if (parts.length <= room) return [...parts];
   return [...parts.slice(0, room - 1), parts.slice(room - 1).join(PART_JOIN)];
 }
+
+/** One outbox row as the turn view reads it: its place in the turn (`part_no`, 0155) and its state. */
+export interface OutboxPartLike {
+  partNo: number;
+  status: string;
+}
+
+/**
+ * A turn's outbox rows (one per part, decide.ts's approval) read as ONE send — what every reader that once took «the
+ * draft's outbox row» takes now (stage 1b P1, the card, the page, «o'zi yuborish»'s take-back):
+ *
+ *   head   — the row that says where the turn stands: its first part not yet sent; every part sent → the last part;
+ *   status — the head's, except that a `parked` head (a later part waiting for the one before it) reads `agent`: to
+ *            every reader the turn is still on its way;
+ *   sent / of — how many of its parts went, of how many — the card's «2/3 yuborildi»;
+ *   lastSent — the last of its parts that went (null: none did) — when the customer last got a message of it.
+ *
+ * A turn of ONE row is that row, its status untouched: a one-part turn reads exactly as every draft read before parts.
+ * Null for no rows (nothing approved yet).
+ */
+export interface TurnSend<R extends OutboxPartLike> {
+  head: R;
+  status: string;
+  sent: number;
+  of: number;
+  lastSent: R | null;
+}
+
+export function turnSend<R extends OutboxPartLike>(rows: readonly R[]): TurnSend<R> | null {
+  if (rows.length === 0) return null;
+  const sorted = [...rows].sort((a, b) => a.partNo - b.partNo);
+  const head = sorted.find((r) => r.status !== 'sent') ?? sorted[sorted.length - 1]!;
+  const went = sorted.filter((r) => r.status === 'sent');
+  return {
+    head,
+    status: head.status === 'parked' ? 'agent' : head.status,
+    sent: went.length,
+    of: sorted.length,
+    lastSent: went[went.length - 1] ?? null,
+  };
+}
+
+/**
+ * What a turn adds to the one row every single-row reader keeps drawing (the card, the page, «o'zi yuborish»'s
+ * take-back — outbox-parts `outboxTurnRowsFor`), over its head:
+ *
+ *   status    — the turn's (`turnSend`): a `parked` head reads `agent`;
+ *   readDone  — true once any part went: part 1 read the customer's lines, so a later part is never an UNREAD reply
+ *               (the take-back of a reply nobody has seen yet, auto-card `autoTakeBackable` and the page's ✖, is for a
+ *               turn of which nothing has gone);
+ *   partsSent / partsOf — how many of its parts went, of how many (the card's «1/3 yuborildi»).
+ *
+ * A turn of one row is that row: its status and its `readDone` untouched, «0 of 1» or «1 of 1».
+ */
+export interface TurnRowFields {
+  status: string;
+  readDone: boolean;
+  partsSent: number;
+  partsOf: number;
+}
+
+export function turnRowFields<R extends OutboxPartLike & { readDone: boolean }>(turn: TurnSend<R>): TurnRowFields {
+  return { status: turn.status, readDone: turn.head.readDone || turn.sent > 0, partsSent: turn.sent, partsOf: turn.of };
+}

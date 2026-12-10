@@ -378,9 +378,13 @@ describe('the live head forgives our own send for an OWNER-started reply only (K
     expect(ownerStartedDraft({ kind: null, policy: null })).toBe(false);
   });
 
-  it('the store forgives only for an owner-started row — every other draft’s set is EMPTY (two inbound replies must not both go)', () => {
+  it('the store forgives another reply’s words only for an owner-started row — every other draft forgives its own turn and the holding lines alone (two inbound replies must not both go)', () => {
     const store = strip(readFileSync('src/modules/wms/agent/outbox-store.ts', 'utf8'));
-    expect(store).toMatch(/const forgivenOut: ReadonlySet<bigint> = ownerStartedDraft\(clocked\)\s*\?\s*new Set\(\(chat\.own_sent \?\? \[\]\)\.map\(\(id\) => BigInt\(id\)\)\)\s*:\s*new Set<bigint>\(\);/u);
+    // K1's set under `ownerStartedDraft` only; on every draft (stage 1b P1) the turn's own earlier parts — part 2 sees
+    // part 1 newer than the anchor — and the holding lines, which answered nothing.
+    expect(store).toMatch(/const forgivenOut: ReadonlySet<bigint> = new Set\(\[\s*\.\.\.\(ownerStartedDraft\(clocked\) \? \(chat\.own_sent \?\? \[\]\) : \[\]\),\s*\.\.\.\(chat\.turn_sent \?\? \[\]\),\s*\]\.map\(\(id\) => BigInt\(id\)\)\);/u);
+    expect(store.match(/chat\.own_sent/gu)).toHaveLength(1);
+    expect(store).toMatch(/AND \(x\.draft_id = \$\{row\.draftId\}::uuid OR \$\{partKindSql\(sql\.raw\('x'\)\)\} = 'holding'\)\s*\) AS turn_sent/u);
     const step = strip(readFileSync('src/modules/wms/agent/send-step.ts', 'utf8'));
     expect(step).toMatch(/liveHeadVerdict\(head, row\.answersTgMessageId, deps\.isNudge, AGENT_LIMITS\.headMessages, facts\.forgivenOut\)/u);
   });

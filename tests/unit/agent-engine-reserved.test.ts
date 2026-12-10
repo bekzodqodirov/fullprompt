@@ -115,7 +115,12 @@ const FENCES: ColumnFence[] = [
     reserved: { file: '4', first: '8' },
     typed: {},
     opaque: {},
-    raw: {},
+    raw: {
+      'src/modules/wms/agent/outbox-parts.ts': {
+        n: 1,
+        why: '`insertTurnRows` binds each part’s kind through `parsePartKind` (the code’s list) — never a literal',
+      },
+    },
   },
   {
     table: 'agent_cases',

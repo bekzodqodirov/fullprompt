@@ -27,6 +27,8 @@ import { calcFromOurWarehouse } from './types';
 import { anchorAgeWords, anchorMaxAgeMsForTrigger } from './anchor-clock';
 import { isTashkentNight, nextTashkentMorning } from './send-step';
 import { AGENT_LIMITS } from './limits';
+import { cancelDraftRows, draftsOf, OUTBOX_WAITING, outboxTurnsFor, partNoSql, turnPartSentSql, turnStatusSql } from './outbox-parts';
+import { PART_JOIN } from './turn';
 import { AUTO_REFUSAL_WORDS } from './auto-gate';
 import type { Ineligible } from './eligibility';
 import type { RunDeps, RunResult } from './run';
@@ -89,7 +91,7 @@ async function linkFor(requestId: string) {
 
 /**
  * How the reply that SUBMITTED this request's chain reached the customer (SPEC-P2-v2 §1.2) — calc-price
- * `submitReplyOf`, the ONE rule the tool and every re-price ask too. Read through the link's draft and its outbox row:
+ * `submitReplyOf`, the ONE rule the tool and every re-price ask too. Read through the link's draft and its turn:
  * the link is written by the landing, before the approval, so a press that lost after landing leaves a link whose
  * reply never went; and his ✏️ text in its place promised whatever he wrote, never the machine's price.
  */
@@ -192,13 +194,7 @@ export async function announceAgentCalc(
     returned: `🔁 VED hisobni qaytardi — ${who}\n${detail.reason ?? ''}`,
     recalc:
       `🔄 Qayta hisoblanmoqda — ${who}\n${section}: eski narx endi amal qilmaydi.` +
-      held
-        .map((h) =>
-          h.ai
-            ? `\n⚠️ AI aytgan narx hali ketmagan edi — endi yuborilmaydi: «${h.body}». Yangi javob kelganda narx yana yoziladi.`
-            : `\n⚠️ Siz bergan narx hali ketmagan edi — endi yuborilmaydi: «${h.body}». Yangi javob kelganda narx bering.`,
-        )
-        .join(''),
+      held.map(heldPriceLine).join(''),
   };
   await notifyStaffTelegram({
     userIds: [link.managerUserId],
@@ -264,7 +260,7 @@ export const REPLACED_ANSWER_LINE = '🔄 VED qayta hisoblayapti — bu javobga 
 async function retirePricesOf(
   link: { managerUserId: string; peerId: bigint },
   requestId: string,
-): Promise<{ body: string; ai: boolean }[]> {
+): Promise<HeldPrice[]> {
   const replaced = await chainAncestors(requestId);
   if (replaced.length === 0) return [];
   const ids = sql.join(replaced.map((id) => sql`${id}`), sql`, `);
@@ -280,24 +276,29 @@ async function retirePricesOf(
     .set({ status: 'superseded', policy: sql`${agentDrafts.policy} || ${JSON.stringify({ stale: 'recalc' })}::jsonb`, updatedAt: new Date() })
     .where(and(mine, eq(agentDrafts.status, 'pending')))
     .returning({ id: agentDrafts.id });
+  // The whole waiting turn (stage 1b P1): its head and every part still parked behind it — a part already in Telegram's
+  // hands (`sending`) goes, as the one row in flight always did.
   const withdrawn = await db
     .update(agentOutbox)
     .set({ status: 'cancelled', lastError: 'offer_gone: the priced request was recalculated' })
     .where(
       and(
-        eq(agentOutbox.status, 'agent'),
+        inArray(agentOutbox.status, [...OUTBOX_WAITING]),
         inArray(
           agentOutbox.draftId,
           db.select({ id: agentDrafts.id }).from(agentDrafts).where(and(mine, eq(agentDrafts.status, 'approved'))),
         ),
       ),
     )
-    .returning({ draftId: agentOutbox.draftId, body: agentOutbox.body });
-  const kinds = withdrawn.length
-    ? await db.select({ id: agentDrafts.id, kind: agentDrafts.kind }).from(agentDrafts).where(inArray(agentDrafts.id, withdrawn.map((w) => w.draftId)))
+    .returning({ draftId: agentOutbox.draftId, body: agentOutbox.body, partNo: partNoSql() });
+  const stopped = draftsOf(withdrawn);
+  const kinds = stopped.length
+    ? await db.select({ id: agentDrafts.id, kind: agentDrafts.kind }).from(agentDrafts).where(inArray(agentDrafts.id, stopped))
     : [];
+  // How many parts each stopped turn has — a turn whose earlier parts went is said so (`heldPriceLine`).
+  const turns = await outboxTurnsFor(stopped);
   const { refreshAgentCard } = await import('./card-io');
-  for (const id of [...retired.map((r) => r.id), ...withdrawn.map((w) => w.draftId)]) {
+  for (const id of new Set([...retired.map((r) => r.id), ...stopped])) {
     await refreshAgentCard(id).catch((err: unknown) => logger.warn({ err, draftId: id }, '[agent] card not refreshed'));
   }
   // Only a card still offering the door: one closed by an earlier correction
@@ -322,7 +323,40 @@ async function retirePricesOf(
   await editAgentCopies(closed.map((c) => ({ ...c, payload: c.payload as Record<string, unknown> }))).catch((err: unknown) =>
     logger.warn({ err, requestId }, '[agent] replaced answer cards not edited'),
   );
-  return withdrawn.map((w) => ({ body: w.body, ai: kinds.find((k) => k.id === w.draftId)?.kind !== 'price' }));
+  return stopped.map((id) => {
+    const held = withdrawn.filter((w) => w.draftId === id).sort((a, b) => a.partNo - b.partNo);
+    return {
+      body: held.map((w) => w.body.trim()).filter((b) => b !== '').join(PART_JOIN),
+      ai: kinds.find((k) => k.id === id)?.kind !== 'price',
+      held: held.length,
+      of: Math.max(turns.get(id)?.of ?? held.length, held.length),
+    };
+  });
+}
+
+/**
+ * A price reply the recalculation stopped before the customer had all of it (`retirePricesOf`): the words that will not
+ * go now — the turn's parts still waiting, in order, joined — whose figure it was, and how many of the turn's `of`
+ * messages it stopped. `held < of`: the turn's first messages already went (or are going) — the price may be among them.
+ */
+export interface HeldPrice {
+  body: string;
+  ai: boolean;
+  held: number;
+  of: number;
+}
+
+/** The recalculation message's line for one held price (`announceAgentCalc`) — whose figure, and how much of it went. */
+export function heldPriceLine(h: HeldPrice): string {
+  const next = h.ai ? 'Yangi javob kelganda narx yana yoziladi.' : 'Yangi javob kelganda narx bering.';
+  if (h.held < h.of) {
+    // A turn of parts (stage 1b P1) stopped part-way: the customer already has its first messages.
+    const whose = h.ai ? 'AI aytgan narxli javobning' : 'Siz bergan narxli javobning';
+    return `\n⚠️ ${whose} ${h.of - h.held}/${h.of} xabari ketgan edi — qolgani endi yuborilmaydi: «${h.body}». Narx ketgan xabarda bo'lsa, mijozga aniqlab yozing. ${next}`;
+  }
+  return h.ai
+    ? `\n⚠️ AI aytgan narx hali ketmagan edi — endi yuborilmaydi: «${h.body}». ${next}`
+    : `\n⚠️ Siz bergan narx hali ketmagan edi — endi yuborilmaydi: «${h.body}». ${next}`;
 }
 
 /** The hand-back run's instruction — the VED's reason is for the model, never for the customer word for word. */
@@ -820,25 +854,35 @@ function askedRecently(at: string | null): boolean {
 }
 
 /**
- * The prices already approved for this chain (§2.3) — the machine's VED-price replies and his own 💵 — with where
- * their outbox row stands, the Telegram id it went out under, and the client total each quoted (the AI's figure or
- * his, never the floor). Newest send first.
+ * The prices already approved for this chain (§2.3) — the machine's VED-price replies and his own 💵 — each read as
+ * its TURN (stage 1b P1: one outbox row per part): where the turn stands (`turnStatusSql`), whether any part of it
+ * reached the customer (`partSent`) and whether any still waits to go (`waiting`), the Telegram id its last sent part
+ * went out under, and the client total each quoted (the AI's figure or his, never the floor). Newest send first.
+ * Before parts this was a JOIN on `draft_id`, which on a turn of three answered three times.
  */
 async function aiPricesOnChain(
   managerUserId: string,
   peerId: bigint,
   requestId: string,
-): Promise<{ draftId: string; outbox: string | null; tgId: bigint | null; total: number; asked: string | null; by: 'ai' | 'owner' }[]> {
+): Promise<
+  { draftId: string; outbox: string | null; partSent: boolean; waiting: boolean; tgId: bigint | null; total: number; asked: string | null; by: 'ai' | 'owner' }[]
+> {
   const { chatCalcChains } = await import('./context');
   const members = (await chatCalcChains(managerUserId, peerId)).find((c) => c.memberIds.includes(requestId))?.memberIds ?? [requestId];
   const ids = sql.join(members.map((id) => sql`${id}`), sql`, `);
+  const draft = sql.raw('d.id');
   const rows = (await db.execute(sql`
-    SELECT d.id::text AS draft_id, o.status AS outbox, o.tg_message_id::text AS tg_id, d.policy->>'ownerPriceAsked' AS asked, d.kind,
+    SELECT d.id::text AS draft_id, ${turnStatusSql(draft)} AS outbox, ${turnPartSentSql(draft)} AS part_sent,
+           EXISTS (SELECT 1 FROM agent_outbox w WHERE w.draft_id = d.id AND w.status IN ('agent', 'parked')) AS waiting,
+           (SELECT s.tg_message_id::text FROM agent_outbox s
+             WHERE s.draft_id = d.id AND s.status = 'sent' AND s.tg_message_id IS NOT NULL
+             ORDER BY s.tg_message_id DESC LIMIT 1) AS tg_id,
+           (SELECT max(s.sent_at) FROM agent_outbox s WHERE s.draft_id = d.id AND s.status = 'sent') AS last_sent_at,
+           d.policy->>'ownerPriceAsked' AS asked, d.kind,
            CASE WHEN d.kind = 'price' THEN (d.policy->'memory'->'sources'->0->>'value')::numeric
                 ELSE (SELECT (e->>'total')::numeric FROM jsonb_array_elements(d.policy->'memory'->'calcPrices') e
                        WHERE e->>'requestId' IN (${ids}) LIMIT 1) END AS total
       FROM agent_drafts d
-      LEFT JOIN agent_outbox o ON o.draft_id = d.id
      WHERE d.manager_user_id = ${managerUserId}::uuid AND d.peer_id = ${String(peerId)}::bigint
        AND d.status = 'approved'
        AND (
@@ -846,11 +890,22 @@ async function aiPricesOnChain(
          OR (d.final_body IS NULL AND jsonb_typeof(d.policy->'memory'->'calcPrices') = 'array'
              AND EXISTS (SELECT 1 FROM jsonb_array_elements(d.policy->'memory'->'calcPrices') e WHERE e->>'requestId' IN (${ids})))
        )
-     ORDER BY o.sent_at DESC NULLS LAST
-  `)) as unknown as { draft_id: string; outbox: string | null; tg_id: string | null; asked: string | null; total: string | null; kind: string }[];
+     ORDER BY last_sent_at DESC NULLS LAST
+  `)) as unknown as {
+    draft_id: string;
+    outbox: string | null;
+    part_sent: boolean;
+    waiting: boolean;
+    tg_id: string | null;
+    asked: string | null;
+    total: string | null;
+    kind: string;
+  }[];
   return [...rows].map((r) => ({
     draftId: r.draft_id,
     outbox: r.outbox,
+    partSent: r.part_sent === true,
+    waiting: r.waiting === true,
     tgId: r.tg_id === null ? null : BigInt(r.tg_id),
     total: Number(r.total ?? 0),
     asked: r.asked,
@@ -941,7 +996,8 @@ export async function priceDraftFromText(staffId: string, requestId: string, tex
   //    1, finding 11): a second 💵 then follows on the same line, and the live head forgives our own sends for an
   //    owner-started reply (K1), so both would go. Once the customer answered it — «qimmat ekan» — his next figure is
   //    the ordinary bargaining reply, drafted on the first press.
-  const went = ai.find((x) => x.outbox === 'sending') ?? ai.find((x) => x.outbox === 'sent');
+  // A turn of parts (stage 1b P1) reached the customer once ANY of its parts went — the price may be in the first.
+  const went = ai.find((x) => x.outbox === 'sending') ?? ai.find((x) => x.partSent);
   const askFirst =
     went !== undefined &&
     !askedRecently(went.asked) &&
@@ -989,13 +1045,11 @@ export async function priceDraftFromText(staffId: string, requestId: string, tex
   // the customer then had neither figure. It is taken back when THIS one is approved (decide `decideDraft`, inside the
   // approval), so exactly one of his figures goes (fix pass 1, finding 4: K1 forgives our own sends for an owner-started
   // reply, so his first 💵 no longer cancels his second at the live head).
-  for (const w of ai.filter((x) => x.outbox === 'agent' && x.by === 'ai')) {
-    const [gone] = await db
-      .update(agentOutbox)
-      .set({ status: 'cancelled', lastError: 'owner_price: his 💵 on the request the AI priced' })
-      .where(and(eq(agentOutbox.draftId, w.draftId), eq(agentOutbox.status, 'agent')))
-      .returning({ id: agentOutbox.id });
-    if (gone) {
+  // The whole waiting turn (stage 1b P1): every part of the AI's price still waiting — its head and the parts parked
+  // behind it, also behind a part already in flight; that one goes, as the one row in flight always did.
+  for (const w of ai.filter((x) => x.waiting && x.by === 'ai')) {
+    const gone = await cancelDraftRows(db, [w.draftId], 'owner_price: his 💵 on the request the AI priced');
+    if (gone.length > 0) {
       const { refreshAgentCard } = await import('./card-io');
       await refreshAgentCard(w.draftId).catch((err: unknown) => logger.warn({ err, draftId: w.draftId }, '[agent] card not refreshed'));
     }

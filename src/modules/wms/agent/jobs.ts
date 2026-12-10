@@ -402,9 +402,23 @@ export async function agentSweep(
   afterSent: number;
   /** Customers waiting unanswered (step 3b, the liveness alarm) — 0 when the step is off or did not run. */
   waiting: number;
+  /** A turn's later parts the net moved (step 7c): released behind a sent part, or cancelled behind an unsent one. */
+  parts: number;
 }> {
   if (!(await agentTablesReady())) {
-    return { expired: 0, retired: 0, gap: 0, retried: 0, actions: 0, reminded: 0, interrupted: 0, autoPressed: 0, afterSent: 0, waiting: 0 };
+    return {
+      expired: 0,
+      retired: 0,
+      gap: 0,
+      retried: 0,
+      actions: 0,
+      reminded: 0,
+      interrupted: 0,
+      autoPressed: 0,
+      afterSent: 0,
+      waiting: 0,
+      parts: 0,
+    };
   }
 
   // 1. A draft lives as long as its anchor's reply window (fit-3).
@@ -610,17 +624,34 @@ export async function agentSweep(
     logger.error({ err }, '[agent] auto presses failed');
   }
 
-  // 7b. The after-sent net (SPEC-P2-v2 §2.4, §3.2): a reply sent in the last day whose card-side outcome was never
+  // 7b. The after-sent net (SPEC-P2-v2 §2.4, §3.2): a part sent in the last day whose card-side outcome was never
   //     recorded — the listener's enqueue lost, or a listener built before it — is queued again under its own job
-  //     id (one job, whatever is already queued). Its own catch: bookkeeping must never cost the sweep's answers.
+  //     id (one job, whatever is already queued); a turn that settled with no stage — its last part ended unsent,
+  //     so no job of its own ran after the parts that went (stage 1b) — under its stage job id. Its own catch:
+  //     bookkeeping must never cost the sweep's answers.
   let afterSent = 0;
   try {
     const { queueMissedAfterSent } = await import('./after-sent');
-    afterSent = await queueMissedAfterSent(now, (id) =>
-      enqueue(JOB_AGENT_AFTER_SENT, { outboxId: id } satisfies AgentAfterSentJob, { id, retryLimit: AFTER_SENT_RETRY_LIMIT }),
+    afterSent = await queueMissedAfterSent(now, (outboxId, jobId) =>
+      enqueue(JOB_AGENT_AFTER_SENT, { outboxId } satisfies AgentAfterSentJob, { id: jobId, retryLimit: AFTER_SENT_RETRY_LIMIT }),
     );
   } catch (err) {
     logger.error({ err }, '[agent] after-sent net failed');
+  }
+
+  // 7c. The parts net (stage 1b P1): the pump releases a turn's next part in the very write that records the part
+  //     before it sent, and cancels what is parked in the write that ends it unsent — so this finds only what a
+  //     listener built before 0155 left behind (it knows no `parked`), or a write that never ran. A part behind a
+  //     sent one is released at `verify` (read again — nothing says how long it waited); one behind an unsent one
+  //     is cancelled `part_cancelled`. Their cards are redrawn. Its own catch: the net is bookkeeping.
+  let parts = 0;
+  try {
+    const { partsNet } = await import('./outbox-parts');
+    const moved = await partsNet(now);
+    parts = moved.released.length + moved.cancelled.length;
+    for (const draftId of new Set([...moved.released, ...moved.cancelled])) await refreshCardOf(draftId);
+  } catch (err) {
+    logger.error({ err }, '[agent] parts net failed');
   }
 
   // 8. The website table's 14-day notice (0148, spec SPEC-P1-v2 §1.6): once per `validThrough`, by day, to the
@@ -643,6 +674,7 @@ export async function agentSweep(
     autoPressed,
     afterSent,
     waiting: unanswered,
+    parts,
   };
 }
 

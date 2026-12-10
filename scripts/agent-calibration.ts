@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { sql } from 'drizzle-orm';
 import { db, pgClient } from '../src/modules/platform/db/client';
 import { AUTO_PROOF, calibrationCells, categoryVerdicts, type CalibrationDraftRow } from '../src/modules/wms/agent/calibration';
+import { turnStatusSql } from '../src/modules/wms/agent/outbox-parts';
 
 /**
  * «Would the AI have been right if it had sent by itself?» — read-only, over
@@ -56,7 +57,7 @@ async function main(): Promise<number> {
     auto_sent: boolean;
     owner_triggered: boolean;
   }>(sql`
-    SELECT d.status, d.kind, d.final_body IS NOT NULL AS edited, o.status AS outbox_status, d.category,
+    SELECT d.status, d.kind, d.final_body IS NOT NULL AS edited, ${turnStatusSql(sql`d.id`)} AS outbox_status, d.category,
            d.confidence::float8 AS confidence, d.blocked, d.needs_owner,
            CASE WHEN jsonb_typeof(d.policy->'warnings') = 'array' THEN jsonb_array_length(d.policy->'warnings') ELSE 0 END AS warnings,
            CASE WHEN jsonb_typeof(d.policy->'notes') = 'array' THEN jsonb_array_length(d.policy->'notes') ELSE 0 END AS notes,
@@ -68,8 +69,9 @@ async function main(): Promise<number> {
            -- A draft an owner-started run wrote (his ✍️ answer's reply, his lesson's rewrite, a hand-back) is
            -- approved unchanged almost by construction: counted apart, never graded (spec SPEC-P1-v2 §3.7).
            coalesce(r.trigger, 'inbound') <> 'inbound' AS owner_triggered
+      -- The draft's TURN status (stage 1b P1): one row per draft — a reply sent as several messages is several
+      -- outbox rows, and a join on them would grade it once per message (the panel's own agentStats reads the same).
       FROM agent_drafts d
-      LEFT JOIN agent_outbox o ON o.draft_id = d.id
       LEFT JOIN agent_runs r ON r.id = d.run_id
      WHERE d.created_at >= ${since}::timestamptz`);
   const data: CalibrationDraftRow[] = rows.map((r) => ({

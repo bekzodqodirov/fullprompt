@@ -133,8 +133,8 @@ const rule = (c: ComposeReply, outcomes: ToolOutcome[], ctx: AgentContext, tools
 const ruleArmed = (c: ComposeReply, outcomes: ToolOutcome[], ctx: AgentContext, tools: ToolCall[] = []) =>
   withAviaRule(c, { outcomes, tools }, ctx, { priceArmed: true });
 /** The flight he approved a draft for, as `loadContext` reads it back. */
-const AIR_QUOTE: AgentContext['lastQuote'] = { road: 'air', air: { kg: 30, origin: 'Shenzhen' }, at: new Date(0), text: null, tgMessageId: null, edited: false };
-const ROAD_QUOTE: AgentContext['lastQuote'] = { road: 'road', air: null, at: new Date(0), text: null, tgMessageId: null, edited: false };
+const AIR_QUOTE: AgentContext['lastQuote'] = { road: 'air', air: { kg: 30, origin: 'Shenzhen' }, at: new Date(0), echoes: [], edited: false };
+const ROAD_QUOTE: AgentContext['lastQuote'] = { road: 'road', air: null, at: new Date(0), echoes: [], edited: false };
 
 /** The policy over a reply, on the memory a real run stores — as `policyFor` maps it. */
 function judge(
@@ -618,7 +618,7 @@ describe('which chat is a flight\'s — the review of the follow-up (review R1-R
   });
 
   it('R1: a quote he approved AFTER our older priced line is the road — the newer of the two speaks', () => {
-    const later: AgentContext['lastQuote'] = { road: 'road', air: null, at: new Date(Date.now() + 60_000), text: null, tgMessageId: null, edited: false };
+    const later: AgentContext['lastQuote'] = { road: 'road', air: null, at: new Date(Date.now() + 60_000), echoes: [], edited: false };
     const ctx = ctxOf('Manzilni bering', 'latin', [said('Avia 20 kg qancha?', 1), said('Avia 340 $.', 2, 'out')], [], later);
     expect(blocked(ctx)).toBe(false);
     expect(rule(compose('uz'), [], ctx)).toMatchObject({ needsOwner: false, ownerQuestion: '' });
@@ -648,7 +648,7 @@ describe('which chat is a flight\'s — the review of the follow-up (review R1-R
       [said('Avia bilan 20 kg qancha?', 1), said('Avia 340 $.', 2, 'out'), said('Qimmat ekan', 3), said('3 kub kiyim bor, Ivudan Toshkentga qancha?', 4), said('Taxminan 640 $.', 5, 'out')],
       [],
       // The truck draft he approved, whose text went out as «Taxminan 640 $.» — its echo is that quote's road.
-      { ...ROAD_QUOTE!, text: 'Taxminan 640 $.' },
+      { ...ROAD_QUOTE!, echoes: [{ text: 'Taxminan 640 $.', tgMessageId: null }] },
     );
     expect(blocked(ctx)).toBe(false);
     expect(rule(compose('uz'), [], ctx)).toMatchObject({ needsOwner: false, ownerQuestion: '' });
@@ -782,7 +782,7 @@ describe('the road is what we quoted, whatever the words name — the third revi
   const blocked = (ctx: AgentContext) => judge(ctx, 'latin', 'uz', yiwu()).includes('avia_address');
   const asked = (ctx: AgentContext) => rule(compose('uz'), [], ctx).needsOwner;
   const kg30 = [{ ref: 'w1', kind: 'weight' as const, value: 30, messageRef: '#1' }];
-  const echoOf = (text: string): AgentContext['lastQuote'] => ({ ...AIR_QUOTE!, text });
+  const echoOf = (text: string): AgentContext['lastQuote'] => ({ ...AIR_QUOTE!, echoes: [{ text, tgMessageId: null }] });
 
   it('the approved quote\'s own echo is its stored road, though its words name the goods', () => {
     const sent = "Tikuv mashinasi 30 kg avia orqali taxminan 510 $ bo'ladi.";
@@ -796,7 +796,7 @@ describe('the road is what we quoted, whatever the words name — the third revi
 
   it('an echo whose words price one road while the draft quoted two is the draft\'s — the stored road, not the words', () => {
     const sent = 'Avia: 30 kg — taxminan 510 $, 2–5 kun. Mashina bilan arzonroq, 1 kubdan.';
-    const ctx = ctxOf('Yaxshi, manzilni yuboring', 'latin', [said('30 kg kiyim, avia va mashinada qancha?', 1), said(sent, 2, 'out')], kg30, { road: 'both', air: null, at: new Date(0), text: sent, tgMessageId: null, edited: false });
+    const ctx = ctxOf('Yaxshi, manzilni yuboring', 'latin', [said('30 kg kiyim, avia va mashinada qancha?', 1), said(sent, 2, 'out')], kg30, { road: 'both', air: null, at: new Date(0), echoes: [{ text: sent, tgMessageId: null }], edited: false });
     expect(pricedRoadOf(sent)).toBe('air');
     expect(blocked(ctx)).toBe(false);
     expect(asked(ctx)).toBe(false);
@@ -849,9 +849,9 @@ describe('the road is what we quoted, whatever the words name — the third revi
     const battery = "Avia bilan 30 kg taxminan 510 $ boʻladi, 2–5 kun. Eslatma: power bank faqat avto bilan ketadi.";
     expect(blocked(ctxOf('Tushunarli, batareya yoʻq. Manzil qayerga?', 'latin', [said('Guanchjoudan avia bilan yuk yubormoqchiman', 1), said(battery, 2, 'out')], kg30))).toBe(true);
     const both = 'Avto (mashina) narxi: 3 kub — taxminan 640 $, 15–25 kun. Avia: 300 kg — taxminan 5100 $, 2–5 kun.';
-    expect(blocked(ctxOf('Yaxshi, manzilni yuboring', 'latin', [said('3 kub, 300 kg — avia va mashinada qancha?', 1), said(both, 2, 'out')], [], { road: 'both', air: null, at: new Date(0), text: both, tgMessageId: null, edited: false }))).toBe(false);
+    expect(blocked(ctxOf('Yaxshi, manzilni yuboring', 'latin', [said('3 kub, 300 kg — avia va mashinada qancha?', 1), said(both, 2, 'out')], [], { road: 'both', air: null, at: new Date(0), echoes: [{ text: both, tgMessageId: null }], edited: false }))).toBe(false);
     const truck = "Avto (mashina) bilan 3 kub — taxminan 640 $, 15–25 kun. Tezroq kerak bo'lsa avia ham bor.";
-    expect(blocked(ctxOf('Yaxshi, manzilni yuboring', 'latin', [said('3 kub kiyim, qancha?', 1), said(truck, 2, 'out')], [], { road: 'road', air: null, at: new Date(0), text: truck, tgMessageId: null, edited: false }))).toBe(false);
+    expect(blocked(ctxOf('Yaxshi, manzilni yuboring', 'latin', [said('3 kub kiyim, qancha?', 1), said(truck, 2, 'out')], [], { road: 'road', air: null, at: new Date(0), echoes: [{ text: truck, tgMessageId: null }], edited: false }))).toBe(false);
   });
 
   it('an avia chat with nothing quoted yet is still the flight\'s — the customer chose it', () => {
@@ -1051,23 +1051,47 @@ describe('the fourth review (#1539): the words that pick a road, our quote by it
     // The chat's copy reads as a truck at its price; it IS the flight's quote by its id.
     const echo = said('Mashina: 30 kg — taxminan 510 $.', 2, 'out');
     expect(pricedRoadOf(echo.body)).toBe('road');
-    expect(blocked(ctxOf('Manzil qayerga yuboraman?', 'latin', [said('Tikuv mashinasi 30 kg avia bilan qancha?', 1), echo], kg30, quote({ text: 'boshqa matn', tgMessageId: 2n })))).toBe(true);
+    expect(blocked(ctxOf('Manzil qayerga yuboraman?', 'latin', [said('Tikuv mashinasi 30 kg avia bilan qancha?', 1), echo], kg30, quote({ echoes: [{ text: 'boshqa matn', tgMessageId: 2n }] })))).toBe(true);
     // A long quote in Persian digits: the chat holds it digit-read and clipped.
     const long = `Mashina: 30 kg — taxminan ۵۱۰ $.${' Eslatma: batareyalar alohida.'.repeat(40)}`;
     expect([...long].length).toBeGreaterThan(1000);
     const held = said(chatForm(long), 2, 'out');
-    expect(blocked(ctxOf('Manzil qayerga yuboraman?', 'latin', [said('Tikuv mashinasi 30 kg avia bilan qancha?', 1), held], kg30, quote({ text: long })))).toBe(true);
+    expect(blocked(ctxOf('Manzil qayerga yuboraman?', 'latin', [said('Tikuv mashinasi 30 kg avia bilan qancha?', 1), held], kg30, quote({ echoes: [{ text: long, tgMessageId: null }] })))).toBe(true);
+  });
+
+  it('a quote that went as several messages (1b): EACH is its echo, by its id or by its words', () => {
+    // The flight's quote went out as three messages; the later two read as truck lines at their price. Each line
+    // carries its own minute: the reader orders evidence by time, and four `new Date()`s taken in a row can fall on
+    // two milliseconds in any order the fixture's construction happens to make.
+    const at = (m: ChatMessage, minute: number): ChatMessage => ({ ...m, sentAt: new Date(Date.UTC(2026, 10, 2, 9, minute)) });
+    const asked = at(said('Tikuv mashinasi 30 kg avia bilan qancha?', 1), 0);
+    const one = at(said('Assalomu alaykum!', 2, 'out'), 1);
+    const two = at(said('Mashina: 30 kg — taxminan 510 $.', 3, 'out'), 2);
+    const three = at(said('Mashinada 1 kub — 250 $.', 4, 'out'), 3);
+    expect(pricedRoadOf(two.body)).toBe('road');
+    expect(pricedRoadOf(three.body)).toBe('road');
+    const chat = [asked, one, two, three];
+    const ask = (q: AgentContext['lastQuote']) => ctxOf('Manzil qayerga yuboraman?', 'latin', chat, kg30, q);
+    // Part 2 by its Telegram id (its stored words differ), part 3 by its words: every part is the flight's.
+    const parts = quote({ echoes: [{ text: one.body, tgMessageId: 2n }, { text: 'boshqa matn', tgMessageId: 3n }, { text: three.body, tgMessageId: null }] });
+    expect(chatRoadOf(ask(parts), { tools: [], outcomes: [] })).toBe('air');
+    expect(blocked(ask(parts))).toBe(true);
+    // Read as the turn's first message alone (the reader before parts): the later parts outvote the quote.
+    expect(chatRoadOf(ask(quote({ echoes: [{ text: one.body, tgMessageId: 2n }] })), { tools: [], outcomes: [] })).toBe('road');
+    // An empty text is no echo of a bare media line.
+    const bare = said('', 5, 'out');
+    expect(chatRoadOf(ctxOf('Manzil?', 'latin', [said('Mashinada 3 kub qancha?', 1), said('Mashina 3 kub — 640 $.', 2, 'out'), bare], [], quote({ echoes: [{ text: '', tgMessageId: null }] })), { tools: [], outcomes: [] })).toBe('road');
   });
 
   it('a quote he rewrote with ✏️ is read at its price — his words, not the stored road', () => {
     const his = 'Mashina bilan 3 kub — taxminan 640 $.';
     const chat = [said('30 kg yoki 3 kub, qanday?', 1), said(his, 2, 'out')];
-    expect(blocked(ctxOf('Ivu manzilini bering', 'latin', chat, kg30, quote({ text: his, edited: true })))).toBe(false);
+    expect(blocked(ctxOf('Ivu manzilini bering', 'latin', chat, kg30, quote({ echoes: [{ text: his, tgMessageId: null }], edited: true })))).toBe(false);
     // Not rewritten: the stored road is the quote's, whatever its words.
-    expect(blocked(ctxOf('Ivu manzilini bering', 'latin', chat, kg30, quote({ text: his, edited: false })))).toBe(true);
+    expect(blocked(ctxOf('Ivu manzilini bering', 'latin', chat, kg30, quote({ echoes: [{ text: his, tgMessageId: null }], edited: false })))).toBe(true);
     // Rewritten into words that name no road: the stored road stands.
     const plain = 'Taxminan 640 $ bo‘ladi.';
-    expect(blocked(ctxOf('Ivu manzilini bering', 'latin', [said('30 kg, qancha?', 1), said(plain, 2, 'out')], kg30, quote({ text: plain, edited: true })))).toBe(true);
+    expect(blocked(ctxOf('Ivu manzilini bering', 'latin', [said('30 kg, qancha?', 1), said(plain, 2, 'out')], kg30, quote({ echoes: [{ text: plain, tgMessageId: null }], edited: true })))).toBe(true);
   });
 
   it('the card\'s kilos are the shipment\'s: never one piece\'s, never a what-if asked after the quote', () => {
@@ -1140,7 +1164,7 @@ describe('the fourth review (#1539): the words that pick a road, our quote by it
 
   it('avia spoken of, the road not the flight\'s: a China address WARNS — the ✅ stays, he looks', () => {
     const both = 'Avto (mashina) narxi: 3 kub — taxminan 640 $, 15–25 kun. Avia: 300 kg — taxminan 5100 $, 2–5 kun.';
-    const two = ctxOf('Yaxshi, manzilni yuboring', 'latin', [said('3 kub, 300 kg — avia va mashinada qancha?', 1), said(both, 2, 'out')], [], quote({ road: 'both', air: null, text: both }));
+    const two = ctxOf('Yaxshi, manzilni yuboring', 'latin', [said('3 kub, 300 kg — avia va mashinada qancha?', 1), said(both, 2, 'out')], [], quote({ road: 'both', air: null, echoes: [{ text: both, tgMessageId: null }] }));
     expect(blocked(two)).toBe(false);
     expect(warned(two)).toBe(true);
     // The customer turned the flight down after our avia quote: the truck's, and still a look.

@@ -1,4 +1,5 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
+import { v5 as uuidv5 } from 'uuid';
 import { db } from '../../platform/db/client';
 import { agentDrafts, agentOutbox } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
@@ -8,9 +9,12 @@ import { CalcError } from '../calc/service';
 import { recordOffer } from '../calc/workspace';
 import { dollarsWords } from './calc-markup';
 import { CALC_PRICE_REFUSAL_WORDS, calcPriceFor, newestReleasedOfferOn, statedCalcMarks, storedMarksOf, type CalcPriceMark } from './calc-price';
+import { statesEstimate } from './auto-money';
 import { agentFullP2Ready, agentTablesReady } from './config';
 import { chatCalcChains } from './context';
+import { storedEstimatesOf } from './estimate';
 import { machineMayTouch } from './machine-owner';
+import { OUTBOX_UNSETTLED, outboxPartColumns, partNoOf, parsePartKind, type OutboxPartRow } from './outbox-parts';
 import type { AgentAfterSentJob } from './queues';
 import type { AfterSentMark, DraftPolicyJson } from './types';
 
@@ -32,10 +36,18 @@ import type { AfterSentMark, DraftPolicyJson } from './types';
  *      only, open stages only, the holder's or nobody's lead, the row locked). The holder is the OUTBOX row's
  *      account (crm 1): `setAgentOwner` may have moved the config since the reply went.
  *
+ * Since stage 1b a reply is a TURN of parts, one outbox row each (outbox-parts.ts), and the job still runs once per row
+ * that went — so the two steps split (plan §4.1, STAGE-1B-1C.md): the offer is asked of each PROSE part on its own (it
+ * reads the part's own words, `statedCalcMarks`; a holding line or a block states no price of the machine's), and the
+ * stage ONCE per draft, by the run that finds the turn SETTLED (no part still waiting or in Telegram's hands,
+ * `OUTBOX_UNSETTLED`), over the parts that WENT (`turnWent`): a turn that stopped part-way quoted only what a part the
+ * customer HAS states (`turnQuotedBy`), and a turn none of whose prose parts went answered nothing (`no_answer` — a
+ * holding line is not «AI birinchi javob berdi»). `policy.afterSent` records per step (`AfterSentMark.parts`, `.stage`).
+ *
  * It does NOT ask `agentRunning`: it records a reply that already went, so a forced «off» has nothing to cancel
  * (crm 9). A refusal by either step's own rules completes the job and is never retried; only a database error
- * throws (the queue retries it, `AFTER_SENT_RETRY_LIMIT`). The last write is the draft's `policy.afterSent` — its
- * absence on a sent row is what the sweep's net re-queues.
+ * throws (the queue retries it, `AFTER_SENT_RETRY_LIMIT`). The last write is the draft's `policy.afterSent` — a part
+ * it does not record, or a settled turn with no stage in it, is what the sweep's net re-queues.
  */
 
 /** The kinds whose sent reply moves a lead (§3.2 crm 6) — an ALLOW-list: part 3's greeting moves nothing until named. */
@@ -60,21 +72,107 @@ export function quotedBy(d: { kind: string; offerId: string | null; finalBody: s
   return null;
 }
 
+/** What of a turn WENT (stage 1b): whether every part did, and the words of the PROSE parts that did — the customer HAS those. */
+export interface TurnWent {
+  whole: boolean;
+  prose: string[];
+}
+
+/** Read off a turn's rows, in part order — pure. A holding line and a block are no prose: they answer nothing. */
+export function turnWent(rows: readonly { partNo: number; partKind: string; status: string; body: string }[]): TurnWent {
+  const ordered = [...rows].sort((a, b) => a.partNo - b.partNo);
+  return {
+    whole: ordered.length > 0 && ordered.every((r) => r.status === 'sent'),
+    prose: ordered.filter((r) => r.status === 'sent' && parsePartKind(r.partKind) === 'prose').map((r) => r.body),
+  };
+}
+
+/**
+ * «Quoted» for a TURN (stage 1b): what the draft stored (`quotedBy`) while every part went — the turn as written. When a
+ * part ended unsent, the customer has only the parts that went: the machine's own figure counts only where one of THOSE
+ * states it — a VED price by `statedCalcMarks` (the offer step's own reading), a truck/avia estimate by `statesEstimate`;
+ * his 💵 and a recorded offer stand as stored. A stored figure that cannot be read back states nothing (the lead then
+ * takes «AI birinchi javob berdi», and a later price still moves it on — never the other way round). Pure.
+ */
+export function turnQuotedBy(
+  d: { kind: string; offerId: string | null; finalBody: string | null; policy: unknown },
+  went: TurnWent,
+): QuotedBy | null {
+  const stored = quotedBy(d);
+  if (went.whole || stored === null || stored === 'price' || stored === 'offer') return stored;
+  const memory = ((d.policy ?? {}) as Partial<DraftPolicyJson>).memory as { calcPrices?: unknown; estimates?: unknown } | undefined;
+  const marks = storedMarksOf(memory?.calcPrices);
+  if (marks !== null && went.prose.some((body) => statedCalcMarks(body, marks).length > 0)) return 'calc';
+  const estimates = storedEstimatesOf(memory?.estimates) ?? [];
+  if (went.prose.some((body) => statesEstimate(body, estimates))) return 'estimate';
+  return null;
+}
+
 export type StageAsk =
   | { want: 'ai_quoted' | 'ai_contacted' }
   | {
       want: null;
       /** `kind` — not an allowed kind; `client_chat` — no lead on the row (a won lead's client chat moves nothing);
+       *  `no_answer` — no prose part of the turn went: a holding line or a block alone is no answer (stage 1b);
        *  `open_calc` — a truck estimate while a VED job is open sits on the job in progress (his §7 Q12 ⭐ a). */
-      reason: 'kind' | 'client_chat' | 'open_calc';
+      reason: 'kind' | 'client_chat' | 'no_answer' | 'open_calc';
     };
 
-/** Which stage a sent reply asks for (§3.2) — pure; the mover then decides on the locked row. */
-export function stageAskOf(f: { kind: string; leadId: string | null; quoted: QuotedBy | null; openCalc: boolean }): StageAsk {
+/** Which stage a sent reply asks for (§3.2) — pure; the mover then decides on the locked row. `answered`: a prose part went. */
+export function stageAskOf(f: {
+  kind: string;
+  leadId: string | null;
+  quoted: QuotedBy | null;
+  openCalc: boolean;
+  answered: boolean;
+}): StageAsk {
   if (!(AFTER_SENT_STAGE_KINDS as readonly string[]).includes(f.kind)) return { want: null, reason: 'kind' };
   if (f.leadId === null) return { want: null, reason: 'client_chat' };
+  if (!f.answered) return { want: null, reason: 'no_answer' };
   if (f.quoted === 'estimate' && f.openCalc) return { want: null, reason: 'open_calc' };
   return { want: f.quoted === null ? 'ai_contacted' : 'ai_quoted' };
+}
+
+/**
+ * A stored `policy.afterSent` read back — undefined when there is none. A mark written before stage 1b carries no
+ * `parts`: that reply was ONE row and its mark recorded all of it, and a truthy value of any other shape reads the same
+ * way (complete) — never a second offer off a mark this code cannot read.
+ */
+export function markOf(raw: unknown): AfterSentMark | undefined {
+  if (!raw) return undefined;
+  if (typeof raw !== 'object' || Array.isArray(raw)) return { at: '', offer: [] };
+  const r = raw as Record<string, unknown>;
+  const mark: AfterSentMark = {
+    at: typeof r.at === 'string' ? r.at : '',
+    offer: Array.isArray(r.offer) ? r.offer.filter((line): line is string => typeof line === 'string') : [],
+  };
+  if (typeof r.stage === 'string') mark.stage = r.stage;
+  if (Array.isArray(r.parts)) mark.parts = r.parts.filter((n): n is number => Number.isInteger(n));
+  return mark;
+}
+
+/** What a mark already recorded for part `part`: its own `sent` (the offer step's run), and the turn's stage. Pure. */
+export function markRecords(mark: AfterSentMark | undefined, part: number): { part: boolean; stage: boolean } {
+  if (mark === undefined) return { part: false, stage: false };
+  if (mark.parts === undefined) return { part: true, stage: true };
+  return { part: mark.parts.includes(part), stage: mark.stage !== undefined };
+}
+
+/**
+ * One run merged into the draft's mark — pure: its part added, its offer lines appended (a line already there is not
+ * said twice: a second part stating the same price answers «yozildi» again), the stage written by the first run that
+ * decided it and never rewritten. A mark from before stage 1b is complete and stays as it is.
+ */
+export function mergeMark(
+  before: AfterSentMark | undefined,
+  add: { at: string; part: number; offer: readonly string[]; stage: string | null },
+): AfterSentMark {
+  if (before !== undefined && before.parts === undefined) return before;
+  const parts = [...new Set([...(before?.parts ?? []), add.part])].sort((a, b) => a - b);
+  const offer = [...(before?.offer ?? [])];
+  offer.push(...add.offer.filter((line) => !offer.includes(line)));
+  const stage = before?.stage ?? add.stage ?? undefined;
+  return { at: before?.at || add.at, offer, ...(stage === undefined ? {} : { stage }), parts };
 }
 
 /** recordOffer's own refusals, in his words — each a reason the price stayed off the card. */
@@ -113,7 +211,7 @@ export function offerLocaleOf(language: string | null): 'uz' | 'ru' | 'en' {
   return 'uz';
 }
 
-type OutboxRow = typeof agentOutbox.$inferSelect;
+type OutboxRow = OutboxPartRow;
 type DraftRow = typeof agentDrafts.$inferSelect;
 
 /** The request's card and its owners — what K3 asks of it (no amount is read here: law 4, calc-price alone). */
@@ -201,7 +299,9 @@ async function offerOne(o: OutboxRow, d: DraftRow, m: CalcPriceMark): Promise<st
 
 /**
  * Step (a), the offer (§2.4). The lines its card shows — none when the reply quoted no VED price. A refusal that
- * holds for every price (his own text, the seat, the server one migration behind) is said once.
+ * holds for every price (his own text, the seat, the server one migration behind) is said once. Asked of ONE part —
+ * `o` is the row that went, its body the words that part carried (stage 1b): a price stated in part 2 is written when
+ * part 2 goes, never off part 1's job.
  */
 export async function offerStep(o: OutboxRow, d: DraftRow): Promise<string[]> {
   const memory = ((d.policy ?? {}) as Partial<DraftPolicyJson>).memory as { calcPrices?: unknown } | undefined;
@@ -225,13 +325,16 @@ export async function offerStep(o: OutboxRow, d: DraftRow): Promise<string[]> {
   return lines;
 }
 
-/** Step (b), the stage (§3.2). The outcome's code — for the record and the log, never printed to the customer. */
-export async function stageStep(o: OutboxRow, d: DraftRow): Promise<string> {
-  const quoted = quotedBy(d);
+/**
+ * Step (b), the stage (§3.2), once per TURN — asked by the run that finds it settled, over what of it went (`went`).
+ * The outcome's code — for the record and the log, never printed to the customer.
+ */
+export async function stageStep(o: OutboxRow, d: DraftRow, went: TurnWent): Promise<string> {
+  const quoted = turnQuotedBy(d, went);
   // The chain's own status (§1.7): any member open = a VED job in progress. Read only where it can matter.
   const openCalc =
     quoted === 'estimate' && o.leadId !== null ? (await chatCalcChains(o.managerUserId, o.peerId)).some((c) => c.status === 'open') : false;
-  const ask = stageAskOf({ kind: d.kind, leadId: o.leadId, quoted, openCalc });
+  const ask = stageAskOf({ kind: d.kind, leadId: o.leadId, quoted, openCalc, answered: went.prose.length > 0 });
   if (ask.want === null) return ask.reason;
   let moved: MachineMoveResult = await moveLeadByMachine(o.leadId!, ask.want, { holderId: o.managerUserId });
   // A quote is also a reply: with «AI narx aytdi» left empty, the lead still takes «AI birinchi javob berdi».
@@ -245,25 +348,48 @@ export async function stageStep(o: OutboxRow, d: DraftRow): Promise<string> {
 export type AfterSentOutcome =
   | { outcome: 'not_ready' | 'gone' | 'recorded_before' }
   | { outcome: 'not_sent'; status: string }
-  | { outcome: 'done'; offer: string[]; stage: string };
+  /** `stage` null: this run did not decide it — a later part of the turn is still on its way, or a run before decided it. */
+  | { outcome: 'done'; offer: string[]; stage: string | null };
 
-/** The job (§2.4, §3.2). Re-reads the row: only a reply that is `sent` acts. */
+const policyOf = (d: { policy: unknown }) => (d.policy ?? {}) as Partial<DraftPolicyJson>;
+
+/**
+ * The run's record merged into the draft's mark — the last write, in a short transaction of its own that locks the draft
+ * row, so a mark another run wrote meanwhile is merged with and never written over. A merge into the policy, never a
+ * rewrite of it.
+ */
+async function recordMark(draftId: string, add: { at: string; part: number; offer: readonly string[]; stage: string | null }): Promise<void> {
+  await db.transaction(async (tx) => {
+    const [row] = await tx.select({ policy: agentDrafts.policy }).from(agentDrafts).where(eq(agentDrafts.id, draftId)).for('update');
+    if (!row) return;
+    const mark = mergeMark(markOf(policyOf(row).afterSent), add);
+    await tx
+      .update(agentDrafts)
+      .set({ policy: sql`${agentDrafts.policy} || ${JSON.stringify({ afterSent: mark })}::jsonb` })
+      .where(eq(agentDrafts.id, draftId));
+  });
+}
+
+/**
+ * The job (§2.4, §3.2). Re-reads the row: only a part that is `sent` acts. Its offer step runs once per part (a prose
+ * part only); the turn's stage once, by the first run that finds the turn settled — the last part's own job, or, where
+ * that part ended unsent and so queued none, the sweep's net (`queueMissedAfterSent`).
+ */
 export async function handleAfterSent(job: AgentAfterSentJob, now: () => Date = () => new Date()): Promise<AfterSentOutcome> {
   if (!(await agentTablesReady())) return { outcome: 'not_ready' };
-  const [o] = await db.select().from(agentOutbox).where(eq(agentOutbox.id, job.outboxId));
+  const [o] = await db.select(outboxPartColumns).from(agentOutbox).where(eq(agentOutbox.id, job.outboxId));
   if (!o) return { outcome: 'gone' };
   if (o.status !== 'sent') return { outcome: 'not_sent', status: o.status };
   const [d] = await db.select().from(agentDrafts).where(eq(agentDrafts.id, o.draftId));
   if (!d) return { outcome: 'gone' };
-  if (((d.policy ?? {}) as Partial<DraftPolicyJson>).afterSent) return { outcome: 'recorded_before' };
-  const offer = await offerStep(o, d);
-  const stage = await stageStep(o, d);
-  const mark: AfterSentMark = { at: now().toISOString(), offer, stage };
-  // The last write: its absence is what the sweep's net asks again. A merge, never a rewrite of the policy.
-  await db
-    .update(agentDrafts)
-    .set({ policy: sql`${agentDrafts.policy} || ${JSON.stringify({ afterSent: mark })}::jsonb` })
-    .where(and(eq(agentDrafts.id, d.id), sql`NOT (${agentDrafts.policy} ? 'afterSent')`));
+  const recorded = markRecords(markOf(policyOf(d).afterSent), o.partNo);
+  if (recorded.part && recorded.stage) return { outcome: 'recorded_before' };
+  const rows = await db.select(outboxPartColumns).from(agentOutbox).where(eq(agentOutbox.draftId, d.id));
+  const settled = !rows.some((r) => (OUTBOX_UNSETTLED as readonly string[]).includes(r.status));
+  if (recorded.part && !settled) return { outcome: 'recorded_before' };
+  const offer = recorded.part || parsePartKind(o.partKind) !== 'prose' ? [] : await offerStep(o, d);
+  const stage = recorded.stage || !settled ? null : await stageStep(o, d, turnWent(rows));
+  await recordMark(d.id, { at: now().toISOString(), part: o.partNo, offer, stage });
   if (offer.length > 0) {
     const { refreshAgentCard } = await import('./card-io');
     await refreshAgentCard(d.id).catch((err: unknown) => logger.warn({ err, draftId: d.id }, '[agent] after-sent card not refreshed'));
@@ -274,27 +400,69 @@ export async function handleAfterSent(job: AgentAfterSentJob, now: () => Date = 
 /** How far back the sweep's net looks, and how long it leaves the listener's own enqueue to land first. */
 export const AFTER_SENT_NET = { horizonMs: 24 * 3_600_000, graceMs: 2 * 60_000, perSweep: 50 } as const;
 
+/** The namespace of the stage job's id — `afterSentStageJobId`. Fixed for ever: a new value doubles a queued job. */
+const STAGE_JOB_NS = '7d3a5c2e-0155-4b8e-9f1a-3c6e2d4b8a1f';
+
 /**
- * The sweep's NET (§2.4, the `queueMissedPrices` shape): a reply sent in the last day with no recorded outcome —
- * the listener's enqueue lost (a blip, a listener built before this round) — is queued again under the SAME job id,
- * so a job that exists (waiting, running, failed) is not doubled. Returns how many it queued.
+ * The job id the net queues a turn's STAGE under — one per draft, never a part's own (the part's job, under the row's
+ * id, may exist completed: pg-boss would refuse a second one under it and the stage would wait for its archive).
+ */
+export function afterSentStageJobId(draftId: string): string {
+  return uuidv5(`${draftId}:after-sent-stage`, STAGE_JOB_NS);
+}
+
+/**
+ * The sweep's NET (§2.4, the `queueMissedPrices` shape), two halves (stage 1b):
+ *
+ *  - a PART sent in the last day that the draft's mark does not record — the listener's enqueue lost (a blip, a
+ *    listener built before this round) — is queued again under the SAME job id (its row's), so a job that exists
+ *    (waiting, running, failed) is not doubled. A mark from before 1b records its one row;
+ *  - a turn that SETTLED with no stage recorded — its last part ended unsent, so no job of its own ran after the parts
+ *    that went — is queued under its stage job id (`afterSentStageJobId`) on its newest sent part, once that part is
+ *    past the grace (its own job decides the stage when the turn was whole).
+ *
+ * `enqueue(outboxId, jobId)`. Returns how many it queued.
  */
 export async function queueMissedAfterSent(
   now: Date,
-  enqueue: (id: string) => Promise<string | null>,
+  enqueue: (outboxId: string, jobId: string) => Promise<string | null>,
 ): Promise<number> {
-  const rows = (await db.execute(sql`
+  const horizon = new Date(now.getTime() - AFTER_SENT_NET.horizonMs).toISOString();
+  const grace = new Date(now.getTime() - AFTER_SENT_NET.graceMs).toISOString();
+  const parts = (await db.execute(sql`
     SELECT o.id::text AS id
       FROM agent_outbox o
       JOIN agent_drafts d ON d.id = o.draft_id
      WHERE o.status = 'sent'
-       AND o.sent_at > ${new Date(now.getTime() - AFTER_SENT_NET.horizonMs).toISOString()}::timestamptz
-       AND o.sent_at <= ${new Date(now.getTime() - AFTER_SENT_NET.graceMs).toISOString()}::timestamptz
-       AND NOT (d.policy ? 'afterSent')
+       AND o.sent_at > ${horizon}::timestamptz
+       AND o.sent_at <= ${grace}::timestamptz
+       AND (NOT (d.policy ? 'afterSent')
+            OR (jsonb_typeof(d.policy -> 'afterSent' -> 'parts') = 'array'
+                AND NOT ((d.policy -> 'afterSent' -> 'parts') @> to_jsonb(${partNoOf('o')}))))
      ORDER BY o.sent_at
      LIMIT ${AFTER_SENT_NET.perSweep}
   `)) as unknown as { id: string }[];
+  const unsettled = sql.join(
+    OUTBOX_UNSETTLED.map((status) => sql`${status}`),
+    sql`, `,
+  );
+  const stages = (await db.execute(sql`
+    SELECT t.id, t.draft_id
+      FROM (SELECT DISTINCT ON (o.draft_id) o.id::text AS id, o.draft_id::text AS draft_id, o.sent_at
+              FROM agent_outbox o
+              JOIN agent_drafts d ON d.id = o.draft_id
+             WHERE o.status = 'sent'
+               AND o.sent_at > ${horizon}::timestamptz
+               AND jsonb_typeof(d.policy -> 'afterSent' -> 'parts') = 'array'
+               AND NOT ((d.policy -> 'afterSent') ? 'stage')
+               AND NOT EXISTS (SELECT 1 FROM agent_outbox u WHERE u.draft_id = o.draft_id AND u.status IN (${unsettled}))
+             ORDER BY o.draft_id, o.sent_at DESC) t
+     WHERE t.sent_at <= ${grace}::timestamptz
+     ORDER BY t.sent_at
+     LIMIT ${AFTER_SENT_NET.perSweep}
+  `)) as unknown as { id: string; draft_id: string }[];
   let queued = 0;
-  for (const r of rows) if ((await enqueue(r.id)) !== null) queued += 1;
+  for (const r of parts) if ((await enqueue(r.id, r.id)) !== null) queued += 1;
+  for (const r of stages) if ((await enqueue(r.id, afterSentStageJobId(r.draft_id))) !== null) queued += 1;
   return queued;
 }

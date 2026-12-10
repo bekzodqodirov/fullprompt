@@ -17,6 +17,7 @@ import { systemCardLine, systemGlossUz } from './system-reply';
 import type { ComposedAction, DraftPolicyJson } from './types';
 import { CANCELLED_BY_HOLDER } from './web-thread';
 import { openCalcCapFor } from '../../platform/settings/calc-cap';
+import { outboxTurnRowFor } from './outbox-parts';
 
 /**
  * The card's IO: render a draft's card from its STORED row and put it where
@@ -27,7 +28,12 @@ import { openCalcCapFor } from '../../platform/settings/calc-cap';
  */
 
 export type DraftRow = typeof agentDrafts.$inferSelect;
-type OutboxRow = typeof agentOutbox.$inferSelect;
+/**
+ * The draft's reply as the card reads it: one outbox row — a turn of several parts read as ONE (outbox-parts
+ * `outboxTurnRowFor`: its head, the turn's status, and how many of its parts went, of how many). A plain row (no
+ * counts) is a turn of one.
+ */
+type OutboxRow = typeof agentOutbox.$inferSelect & { partNo?: number; partsSent?: number; partsOf?: number };
 
 const SECTION_WORDS: Record<string, string> = {
   yolkira: "yo'lkira",
@@ -116,6 +122,9 @@ const CANCEL_WORDS: Record<string, string> = {
   [CANCELLED_BY_HOLDER]: 'o‘zingiz qaytarib oldingiz',
   // A disarm took back what the machine approved and had not yet sent (config `disarmAutoInTx`, fix pass A, C5).
   [AUTO_OFF_CANCEL]: 'o‘zi yuborish o‘chirildi',
+  // A later part of a turn whose earlier part ended unsent (outbox-parts `cancelLaterParts`, stage 1b P1): the turn
+  // ends there — the head of a turn is its first unsent part, so the card names this only by accident of a race.
+  part_cancelled: 'oldingi xabar yuborilmadi',
 };
 
 /** The `policy.stale` a ✅ writes when it finds the chat moved (decide `SUPERSEDED_AS`). */
@@ -347,6 +356,9 @@ function statusLine(d: DraftRow, o: OutboxRow | null, opts: CardRenderOptions, s
     }
     case 'approved': {
       if (!o) return d.actionStatus === 'failed' ? `⚠️ Bajarilmadi: ${actionFailWords(d.actionError, opts.openCalcCap ?? null)}.` : '✅ Tasdiqlandi.';
+      // A turn of several messages of which some went (stage 1b P1): the line says how far it got — never «Yuborilmadi»
+      // about a reply the customer has half of, never «Yuborildi» about one he has only half of.
+      if ((o.partsOf ?? 1) > 1 && (o.partsSent ?? 0) > 0) return turnLine(d, o, o.partsSent ?? 0, o.partsOf ?? 1);
       switch (o.status) {
         case 'agent':
         case 'sending':
@@ -358,18 +370,47 @@ function statusLine(d: DraftRow, o: OutboxRow | null, opts: CardRenderOptions, s
         case 'failed':
           return `⚠️ Yuborilmadi: ${sendFailWords(o.lastError)}.`;
         case 'cancelled':
-        case 'expired': {
-          const why = (o.lastError ?? '').split(':')[0]!.trim();
-          // «Too old» in the age THIS draft's clock kept (SPEC-P2-v2 K2): a week for his 💵, never «24 soat» about it.
-          if (why === 'anchor_too_old') return `✖ Yuborilmadi — xabar ${anchorAgeWords(anchorMaxAgeMsFor(d))} eski.`;
-          return `✖ Yuborilmadi — ${CANCEL_WORDS[why] ?? 'bekor qilindi'}.`;
-        }
+        case 'expired':
+          return `✖ Yuborilmadi — ${cancelWords(d, o)}.`;
         case 'unknown':
           return '❓ Yuborildimi — noma’lum. Telegramda tekshiring, qayta yuborilmaydi.';
       }
     }
   }
   return null;
+}
+
+/** Why a reply's row was cancelled or expired, in his words. */
+function cancelWords(d: DraftRow, o: OutboxRow): string {
+  const why = (o.lastError ?? '').split(':')[0]!.trim();
+  // «Too old» in the age THIS draft's clock kept (SPEC-P2-v2 K2): a week for his 💵, never «24 soat» about it.
+  if (why === 'anchor_too_old') return `xabar ${anchorAgeWords(anchorMaxAgeMsFor(d))} eski`;
+  return CANCEL_WORDS[why] ?? 'bekor qilindi';
+}
+
+/**
+ * The approved line of a turn of `of` messages of which `went` went (stage 1b P1) — the head (`o`) is the part that
+ * did not: on its way, the last one sent (every part went), or where the turn ended. «1/3 yuborildi» first, so the
+ * count reads the same whatever came after it; a part that ended the turn is named by its place.
+ */
+function turnLine(d: DraftRow, o: OutboxRow, went: number, of: number): string {
+  const count = `${went}/${of} yuborildi`;
+  const part = o.partNo ?? went + 1;
+  switch (o.status) {
+    case 'sent':
+      return `✅ Yuborildi ${o.sentAt ? hhmm(o.sentAt) : ''} · ${of} ta xabar.`;
+    case 'failed':
+      return `⚠️ ${count} · ${part}-xabar yuborilmadi: ${sendFailWords(o.lastError)}.`;
+    case 'cancelled':
+    case 'expired':
+      return `✖ ${count} · qolgani yuborilmadi — ${cancelWords(d, o)}.`;
+    case 'unknown':
+      return `❓ ${count} · ${part}-xabar yuborildimi — noma’lum. Telegramda tekshiring, qayta yuborilmaydi.`;
+    default:
+      return o.nextStepAt.getTime() > Date.now() + 60_000
+        ? `✅ Tasdiqlandi · ${count}, qolgani ${hhmm(o.nextStepAt)} da ketadi.`
+        : `✅ Tasdiqlandi · ${count}, qolgani yuborilmoqda…`;
+  }
 }
 
 /** What ✅ also does, one line per action — the card's, and the confirmation's after his own text (C9). */
@@ -525,7 +566,7 @@ export function renderDraftCardFull(
     title: d.kind === 'reply' && quotesCalcPrice(d) ? calcPriceTitle(d) : (TITLES[d.kind] ?? TITLES.reply!),
     // «O'zi yuborish» folded in (auto-card `withAutoLine`): the timer while it counts down, the reason it
     // did not go, ⏸, the layer's «off», «🤖 O‘zi yuborildi» on the approved line and his 👎.
-    statusLine: withAutoLine(statusLine(d, o, opts, sendable), opts.auto, d, sendable, o?.status ?? null),
+    statusLine: withAutoLine(statusLine(d, o, opts, sendable), opts.auto, d, sendable, o?.status ?? null, o?.partsSent ?? 0),
     blocks: live ? (p.blocks ?? []) : [],
     warnings: p.warnings ?? [],
     // The VED price's own line (§2.2) — the holder's card only, and never one of the notes the gate counts.
@@ -636,7 +677,8 @@ export async function cardReadsFor(d: Pick<DraftRow, 'id' | 'managerUserId' | 'a
 export async function refreshAgentCard(draftId: string, extraNotes: string[] = [], opts: { now?: Date } = {}): Promise<void> {
   const [d] = await db.select().from(agentDrafts).where(eq(agentDrafts.id, draftId));
   if (!d) return;
-  const [o] = await db.select().from(agentOutbox).where(eq(agentOutbox.draftId, draftId));
+  // The reply as ONE row however many messages it is (stage 1b P1) — the card says «1/3 yuborildi».
+  const o = await outboxTurnRowFor(draftId);
   // His own reply's time and the pause it starts — read only for the one line that names them.
   const ownReply = d.status === 'taken_over' && !d.decidedBy;
   const humanPauseMin = ownReply ? ((await readAgentConfig())?.humanPauseMin ?? null) : null;

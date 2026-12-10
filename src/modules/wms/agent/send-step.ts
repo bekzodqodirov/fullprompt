@@ -29,7 +29,17 @@ export interface AgentOutboxRow {
   randomId: bigint;
   replyToTgMessageId: bigint | null;
   answersTgMessageId: bigint;
-  status: 'agent' | 'sending' | 'sent' | 'failed' | 'cancelled' | 'unknown' | 'expired';
+  /**
+   * `parked` (0155, stage 1b P1): a later part of a turn, waiting for the part before it to be SENT — invisible to the
+   * pump (`dueAgentRow` takes `agent` rows only) until the store releases it (`applyAgentOutcome`'s `sent`).
+   */
+  status: 'agent' | 'sending' | 'sent' | 'failed' | 'cancelled' | 'unknown' | 'expired' | 'parked';
+  /**
+   * Which part of its turn this row is (0155 `part_no`, read through `to_jsonb` — 1 one migration behind): 1 for the
+   * turn's first message and for every one-part turn. A later part is released already READ (the first part read the
+   * chat) and never gives a badge back (`readToGiveBack`).
+   */
+  partNo: number;
   step: AgentStep;
   nextStepAt: Date;
   typingCount: number;
@@ -67,9 +77,13 @@ export interface SendFacts {
    */
   anchorMaxAgeMs: number;
   /**
-   * Our own agent sends in this chat newer than the anchor, by Telegram id (SPEC-P2-v2 K1) — the live head skips
-   * them for an OWNER-started draft only (his 💵, the hand-back's question, the VED-answer reply), whose anchor is
-   * the customer's newest inbound line and whose own «yubordim» came after it. EMPTY for every other draft.
+   * Our own lines the live head skips, by Telegram id — newer than the anchor, and nothing else:
+   *  - for an OWNER-started draft only (his 💵, the hand-back's question, the VED-answer reply), every agent send
+   *    (SPEC-P2-v2 K1): its anchor is the customer's newest inbound line and its own «yubordim» came after it;
+   *  - on EVERY draft (stage 1b P1), this turn's own earlier parts and the chat's holding lines — part 2 sees part 1
+   *    as an out line after the anchor, and a part of the same reply is not a person answering.
+   * Another turn's prose is NOT here for an ordinary draft: it is a reply the customer has had (`human_replied`'s
+   * own rule leaves agent sends out of «a person answered», never out of «the chat moved on»).
    */
   forgivenOut: ReadonlySet<bigint>;
   anchorDeleted: boolean;
@@ -417,6 +431,16 @@ export type StepOutcome =
   | { kind: 'flooded'; seconds: number; method: string };
 
 /**
+ * Does stopping this row give the chat's badge back (regression-12)? Only when it read the chat and is the turn's FIRST
+ * part. A later part is released read because the part before it went: the customer has an answer from us, and a
+ * badge given back over it would mark a question «unanswered» that was answered (stage 1b P1). So a turn's badge is
+ * its first part's alone — `badgesToRestore` asks the same of the rows somebody else ended.
+ */
+export function readToGiveBack(row: Pick<AgentOutboxRow, 'readDone' | 'partNo'>): boolean {
+  return row.readDone && row.partNo <= 1;
+}
+
+/**
  * A verdict as the outcome the store writes: a final refusal cancels (and
  * gives the badge back when the chat was already read), a wait re-schedules,
  * and null lets the row take its step. The listener also asks this alone —
@@ -424,10 +448,10 @@ export type StepOutcome =
  * (review S8): what can no longer be sent is cancelled, and Telegram is not
  * called at all.
  */
-export function verdictOutcome(row: Pick<AgentOutboxRow, 'readDone'>, verdict: SendVerdict): StepOutcome | null {
+export function verdictOutcome(row: Pick<AgentOutboxRow, 'readDone' | 'partNo'>, verdict: SendVerdict): StepOutcome | null {
   if (verdict.ok) return null;
   return verdict.final
-    ? { kind: 'cancel', reason: verdict.reason, markUnread: row.readDone }
+    ? { kind: 'cancel', reason: verdict.reason, markUnread: readToGiveBack(row) }
     : { kind: 'wait', nextStepAt: verdict.until, reason: verdict.reason };
 }
 
@@ -493,7 +517,7 @@ export async function runAgentStep(
       // A read or typing error blocks the send only when it says the account is in trouble (ban-7).
       if (kind.kind === 'flood') return { kind: 'flooded', seconds: kind.seconds, method };
       if (kind.kind === 'restricted' || kind.kind === 'session') {
-        return { kind: 'failed', reason: kind.code, error: kind, markUnread: row.readDone };
+        return { kind: 'failed', reason: kind.code, error: kind, markUnread: readToGiveBack(row) };
       }
       return null;
     }
@@ -507,13 +531,13 @@ export async function runAgentStep(
       const kind = deps.classify(err);
       if (kind.kind === 'flood') return { kind: 'flooded', seconds: kind.seconds, method: 'messages.GetHistory' };
       if (kind.kind === 'restricted' || kind.kind === 'session' || kind.kind === 'recipient_final') {
-        return { kind: 'failed', reason: kind.code, error: kind, markUnread: row.readDone };
+        return { kind: 'failed', reason: kind.code, error: kind, markUnread: readToGiveBack(row) };
       }
       // Unknown live head: try again shortly rather than send blind.
       return { kind: 'wait', nextStepAt: new Date(t.getTime() + 15_000), reason: 'not_caught_up' };
     }
     const v = liveHeadVerdict(head, row.answersTgMessageId, deps.isNudge, AGENT_LIMITS.headMessages, facts.forgivenOut);
-    return v.ok ? null : { kind: 'cancel', reason: v.reason, markUnread: row.readDone };
+    return v.ok ? null : { kind: 'cancel', reason: v.reason, markUnread: readToGiveBack(row) };
   };
 
   switch (row.step) {
@@ -548,7 +572,7 @@ export async function runAgentStep(
       return (deps.sendTurn ?? noSlot)({ peerId: row.peerId, headAt }, async () => {
         // A lost claim means somebody else moved the row first (off, withdrawn, superseded) — its own
         // write already said why; this cancel matches no row and records nothing of its own.
-        if (!(await deps.store.claimSend(row.id))) return { kind: 'cancel', reason: 'claim_lost', markUnread: row.readDone };
+        if (!(await deps.store.claimSend(row.id))) return { kind: 'cancel', reason: 'claim_lost', markUnread: readToGiveBack(row) };
         try {
           const sent = await deps.tg.send({
             peerId: row.peerId,
@@ -568,7 +592,8 @@ export async function runAgentStep(
             case 'session':
             case 'recipient_final':
             case 'message_final':
-              return { kind: 'failed', reason: kind.code, error: kind, markUnread: true };
+              // The read is done by the time a row sends; the badge is the turn's first part's (`readToGiveBack`).
+              return { kind: 'failed', reason: kind.code, error: kind, markUnread: row.partNo <= 1 };
             case 'db':
             case 'transient':
               return { kind: 'unknown', reason: kind.code };

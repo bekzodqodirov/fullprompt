@@ -1240,7 +1240,9 @@ export async function resolveChatStates<T extends ChatStateSeed>(
    * — keyed by the DIALOG, which also covers a lead's chat. Asked only when
    * the table exists, so a database one migration behind answers as today.
    * `agent` (approved, held to its step clock), `sending` and `sent` count,
-   * like the human queue; a cancelled or failed one does not.
+   * like the human queue; a cancelled or failed one does not. A reply's later
+   * parts (`parked`, stage 1b) never stand without its part 1 in one of
+   * these, so the dialog reads the same with them left out.
    */
   const { agentTablesReady } = await import('../agent/config');
   const agentRows = (await agentTablesReady())

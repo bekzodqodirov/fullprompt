@@ -156,10 +156,13 @@ const NEVER_LEFT: ReadonlySet<string> = new Set(['cancelled', 'expired', 'failed
 /**
  * The pressed card's prefix by where its reply is (fix pass B, C6): went → «O‘zi yuborildi»; never left → «AI o‘zi
  * tasdiqlagan edi»; anything else — on its way, Telegram's answer lost, no outbox row — «AI o‘zi tasdiqladi».
+ *
+ * A turn of several messages (stage 1b P1) of which `partsSent` went has LEFT whatever became of the rest: it ended
+ * unsent → «O‘zi yuborildi», and the status line beside it says «1/3 yuborildi». Still on its way → as before.
  */
-export function autoPressedPrefix(sendStatus: string | null): string {
+export function autoPressedPrefix(sendStatus: string | null, partsSent = 0): string {
   if (sendStatus === 'sent') return AUTO_SENT_PREFIX;
-  if (sendStatus !== null && NEVER_LEFT.has(sendStatus)) return AUTO_TAKEN_BACK_PREFIX;
+  if (sendStatus !== null && NEVER_LEFT.has(sendStatus)) return partsSent > 0 ? AUTO_SENT_PREFIX : AUTO_TAKEN_BACK_PREFIX;
   return AUTO_APPROVED_PREFIX;
 }
 
@@ -181,6 +184,8 @@ export function withAutoLine(
   sendable: boolean,
   /** The reply's outbox status, when it has one — only a reply that went is «yuborildi». */
   sendStatus: string | null = null,
+  /** How many messages of the reply's turn went (stage 1b P1) — 0 for a reply of one message not yet sent. */
+  partsSent = 0,
 ): string | null {
   if (!auto) return base;
   const join = (...lines: (string | null)[]) => lines.filter((l): l is string => !!l).join('\n') || null;
@@ -190,7 +195,7 @@ export function withAutoLine(
   if (live && auto.state === 'stopped' && auto.outcome === 'pause') return join(AUTO_PAUSED_LINE, base);
   if (live && auto.state === 'stopped' && auto.outcome === 'disarmed') return join(AUTO_DISARMED_LINE, base);
   if (d.status === 'approved' && auto.state === 'pressed') {
-    const prefix = autoPressedPrefix(sendStatus);
+    const prefix = autoPressedPrefix(sendStatus, partsSent);
     return join(base ? `${prefix} ${base}` : prefix, auto.feedback === 'bad' ? AUTO_BAD_LINE : null);
   }
   return base;

@@ -1053,6 +1053,8 @@ async function volume(q: Q, args: Args): Promise<number> {
       presses.set(r.day, r.n);
     }
   }
+  // One outbox row is one MESSAGE (stage 1b: a reply may go as several, each its own row, the later ones `parked`
+  // until the one before is sent): the account's load is what Telegram carried, so «yuborishlar» counts messages.
   if (await tableExists(q, 'agent_outbox')) {
     for (const r of await q<{ day: string; status: string; n: number }[]>`
       SELECT ${dayExpr('queued_at')} AS day, status, count(*)::int AS n

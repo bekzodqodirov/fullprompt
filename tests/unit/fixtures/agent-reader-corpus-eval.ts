@@ -493,7 +493,9 @@ function loopHeld(script: string): Observed {
   }
   const anchor = lines.at(-1) ?? null;
   const now = draft?.at ?? anchor?.at ?? new Date(LOOP_T0);
-  const facts = { anchor, inbound: lines.slice(0, -1), sends, typingAt, toldAt, now, draft };
+  // Each `<` is one message and one turn: the corpus's chats were written before parts, and read the same.
+  const turns = sends.map((s) => ({ at: s.at, pressed: s.body, went: s.body }));
+  const facts = { anchor, inbound: lines.slice(0, -1), sends, turns, typingAt, toldAt, now, draft };
   const verdict = loop.loopVerdict(facts);
   return verdict.signals.length > 0 || verdict.held ? 'held' : 'goes';
 }

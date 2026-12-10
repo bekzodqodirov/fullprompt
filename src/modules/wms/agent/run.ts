@@ -10,7 +10,7 @@ import { aviaDays, readAgentPersonaName, readAgentTurnMaxParts, type AviaDays } 
 import { canLogInSql } from '../../platform/users/login';
 import { pumpIsFresh, readGuard } from '../crm/account-guard';
 import { lateNote } from './card';
-import { agentRunning, agentTablesReady, readAgentConfig, type AgentConfig } from './config';
+import { agentEngineReady, agentRunning, agentTablesReady, readAgentConfig, type AgentConfig } from './config';
 import { chatForm, loadContext, silenceOf, type AgentContext, type AviaCargo, type ChatMessage, type QuotedRoad } from './context';
 import { eligibleForRun, type EligibilityFacts, type Ineligible } from './eligibility';
 import { anchorMaxAgeMsForTrigger, type OwnerTrigger } from './anchor-clock';
@@ -599,6 +599,15 @@ type RunSettle = Partial<Omit<typeof agentRuns.$inferInsert, 'trigger'>>;
  * `finally` writes them last) is refused `status_unbacked`. The `finally` writes them again, with the outcome; a
  * failure here only logs — the press of this very run holds the calls in its hand anyway.
  */
+/**
+ * How many messages this run's reply may be (rule 3, `withTurn`): the setting where 0155 is there. One migration behind,
+ * the approval writes ONE row with the joined text (`turnMessages`), so the model is asked for the one message every
+ * reply was before 1b — never parts that would go joined past the per-message limit each was checked against (G4).
+ */
+async function turnPartsAllowed(): Promise<number> {
+  return (await agentEngineReady()) ? readAgentTurnMaxParts() : 1;
+}
+
 async function settleToolCalls(runId: string, settle: RunSettle): Promise<void> {
   const { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, toolCalls } = settle;
   await db
@@ -751,7 +760,7 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
           lessons: taught.lessons,
           persona: await readAgentPersonaName(),
           aviaDays: await aviaDays(),
-          turnParts: await readAgentTurnMaxParts(),
+          turnParts: await turnPartsAllowed(),
         });
     settle = {
       inputTokens: loop.usage.inputTokens,
@@ -1167,14 +1176,16 @@ export function chatRoadOf(
   if (quoted) return quoted;
   const q = ctx.lastQuote;
   // The chat holds a message in its context form (digits read, clipped), so
-  // the quote's text is compared in the same form (#1539).
-  const echo = q?.text ? sentForm(chatForm(q.text)) : null;
+  // the quote's words are compared in the same form (#1539) — each message of
+  // its turn on its own, since each is its own line in the chat (1b).
+  const echoTexts = new Set((q?.echoes ?? []).map((e) => sentForm(chatForm(e.text))).filter((form) => form !== ''));
+  const echoIds = new Set((q?.echoes ?? []).flatMap((e) => (e.tgMessageId === null ? [] : [e.tgMessageId])));
   let echoSeen = false;
   const evidence: { road: QuotedRoad; at: number; i: number }[] = [];
   ctx.messages.forEach((m, i) => {
     let road: QuotedRoad | null = null;
     if (m.direction === 'in') road = roadChosenIn([m.body]);
-    else if (q && ((q.tgMessageId !== null && m.tgMessageId === q.tgMessageId) || (echo !== null && sentForm(m.body) === echo))) {
+    else if (q && (echoIds.has(m.tgMessageId) || echoTexts.has(sentForm(m.body)))) {
       echoSeen = true;
       // His ✏️ words are his, and the stored road is the model's (#1539): an
       // edited quote is read at its price, the stored road when it names none.
@@ -2334,7 +2345,7 @@ export async function runOwnerTriggered(
       lessons: taught.lessons,
       persona,
       aviaDays: await aviaDays(),
-      turnParts: await readAgentTurnMaxParts(),
+      turnParts: await turnPartsAllowed(),
     });
     settle = {
       inputTokens: loop.usage.inputTokens,

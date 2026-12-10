@@ -95,6 +95,21 @@ export function estimateUnnamed(
 }
 
 /**
+ * Does this text STATE one of the run's priced estimates — a figure at a stored call's total or its rate, in dollars or
+ * bare (the way `statedCalcMarks` reads a VED price, calc-price.ts)? The run keeps every priced call it made
+ * (`memory.estimates`), said or not; the after-sent stage step asks this of the parts of a turn that WENT (stage 1b P1)
+ * when not all of them did: «AI narx aytdi» only when a message the customer HAS carries the price. Pure.
+ */
+export function statesEstimate(body: string, estimates: readonly StoredEstimate[]): boolean {
+  if (estimates.length === 0) return false;
+  return extractNumbers(body).some(
+    (f) =>
+      ((f.kind === 'money' && f.currency === 'USD') || (f.kind === 'plain' && f.fixed !== true && f.perUnit !== true)) &&
+      estimates.some((e) => near(e.total, f.value) || near(e.rate, f.value)),
+  );
+}
+
+/**
  * «…to Tashkent» — the table is China → Tashkent (§1.8): an estimate reply
  * says where its price takes the cargo, in the customer's language and
  * script. Anywhere in the reply.

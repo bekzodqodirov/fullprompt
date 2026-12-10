@@ -482,6 +482,9 @@ export interface AutoGateInput {
    * The agent's sends it may still make today (today `sendsToday`: ceiling −
    * used), less the replies still counting down — the ✅'s `budget_spent`,
    * known before the hold. Null at the press (the ✅ asks it itself).
+   * Counted in MESSAGES (stage 1b P1): the replies counting down in theirs, and
+   * this turn's own beyond its first (outbox-parts `turnMessages`) — so `<= 0`
+   * is the ✅'s «fewer sends left than the turn has messages».
    */
   budgetLeft: number | null;
   /** The CRM's own send switch (`tg_sending_enabled`) — the ✅'s `sending_disabled`. Null at the press. */

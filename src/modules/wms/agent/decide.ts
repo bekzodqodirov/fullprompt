@@ -36,7 +36,7 @@ import {
 } from './auto-send';
 import { cardAsks, cardDigest, digestBody } from './card';
 import { LANDED_UNSENT, LANDING_CLAIM, renderDraftCardFull, type SupersededStale } from './card-io';
-import { agentAutoReady, agentFullP1Ready, agentRunning, readAgentConfig } from './config';
+import { agentAutoReady, agentEngineReady, agentFullP1Ready, agentRunning, readAgentConfig } from './config';
 import { ASSUMED_DESTINATION_NOTE, saidDestinationNote } from './calc-destination';
 import { bindMoved, chatCalcChains, chatIdentity } from './context';
 import { stopsMachine } from './auto-gate';
@@ -58,6 +58,7 @@ import { isNudge } from './worthy';
 import type { PolicyHit } from './policy';
 import type { ComposedAction, DraftPolicyJson } from './types';
 import { cardTextOf, joinParts, partsOf } from './turn';
+import { cancelDraftRows, draftsOf, insertTurnRows, OUTBOX_WAITING, rowPerPart, turnMessages, turnPartSentSql, turnStatusSql } from './outbox-parts';
 
 /**
  * His decision on a draft (spec §17.7) — ONE function for the bot's buttons
@@ -406,11 +407,19 @@ async function redraftNewest(d: typeof agentDrafts.$inferSelect, how: 'newer' | 
   const answering = edited ? runs.filter((r) => r.createdAt.getTime() >= d.createdAt.getTime()) : runs;
   if (answering.some((r) => r.outcome === 'reserved')) return { line, next: 'coming' };
   const drafted = answering.filter((r) => r.outcome === 'draft').map((r) => r.id);
+  // Each card's reply read as its TURN (stage 1b P1) — one row per draft, never one per part: where the turn stands,
+  // and whether any of its parts reached the customer (a turn stopped after its first message still answered the line).
   const cards = drafted.length
     ? await db
-        .select({ runId: agentDrafts.runId, status: agentDrafts.status, sendStatus: agentOutbox.status })
+        .select({
+          runId: agentDrafts.runId,
+          status: agentDrafts.status,
+          // `${agentDrafts}.id`, never `agentDrafts.id`: this select is single-table and drizzle would render the
+          // column unqualified — inside the subquery that is agent_outbox's own `id` (#128).
+          sendStatus: turnStatusSql(sql`${agentDrafts}.id`),
+          partSent: turnPartSentSql(sql`${agentDrafts}.id`),
+        })
         .from(agentDrafts)
-        .leftJoin(agentOutbox, eq(agentOutbox.draftId, agentDrafts.id))
         .where(inArray(agentDrafts.runId, drafted))
     : [];
   if (cards.some((c) => c.status === 'pending' || c.status === 'editing')) return { line, next: 'coming' };
@@ -427,7 +436,9 @@ async function redraftNewest(d: typeof agentDrafts.$inferSelect, how: 'newer' | 
   const last = [...answering].sort((x, y) => x.createdAt.getTime() - y.createdAt.getTime() || x.attempt - y.attempt).at(-1);
   if (last) {
     const card = last.outcome === 'draft' ? cards.find((c) => c.runId === last.id) : undefined;
-    if (card?.status === 'approved' && (OUTBOX_GOING as readonly (string | null)[]).includes(card.sendStatus)) return { line, next: 'answered' };
+    if (card?.status === 'approved' && ((OUTBOX_GOING as readonly (string | null)[]).includes(card.sendStatus) || card.partSent)) {
+      return { line, next: 'answered' };
+    }
     const askAgain = (last.outcome === 'stood_down' && last.error === 'editing') || card?.status === 'superseded';
     if (!askAgain) return { line, next: 'none' };
   } else if (edited) {
@@ -760,11 +771,13 @@ async function requeueLanded(
  * `agent_off`'s compare-and-set on 'agent' (withdrawTypedBind's): the send step
  * claims by that status, so a row already claimed is the one in flight — and
  * its next step reads the press (`human_until`, approved before it: send-step
- * `approvedBeforePress`) and stands down. A reply he approves AFTER the press
- * is his newer word and goes. His own words go with the machine's — the send
- * step cannot tell them apart and must not — so the press SAYS how many it
- * took (F10). ONE body for 🙋 on a live card and on a card the machine already
- * approved (fix pass A, C3).
+ * `approvedBeforePress`) and stands down. A turn's later parts (`parked`, stage
+ * 1b P1) are withdrawn with it, behind a part in flight too: they would speak
+ * into his chat as much as the first. A reply he approves AFTER the press is
+ * his newer word and goes. His own words go with the machine's — the send step
+ * cannot tell them apart and must not — so the press SAYS how many replies it
+ * took (F10), each turn once. ONE body for 🙋 on a live card and on a card the
+ * machine already approved (fix pass A, C3).
  *
  * The press is about the CHAT, so the chat's live reply is his too (fix pass
  * C, FIX-SEND-1): retired as his 🙋 on its own card would retire it
@@ -810,9 +823,15 @@ async function takeChatInTx(
   const cancelled = await tx
     .update(agentOutbox)
     .set({ status: 'cancelled', lastError: 'taken_over: 🙋 he took the chat over for 24 hours' })
-    .where(and(eq(agentOutbox.managerUserId, d.managerUserId), eq(agentOutbox.peerId, d.peerId), eq(agentOutbox.status, 'agent')))
+    .where(
+      and(
+        eq(agentOutbox.managerUserId, d.managerUserId),
+        eq(agentOutbox.peerId, d.peerId),
+        inArray(agentOutbox.status, [...OUTBOX_WAITING]),
+      ),
+    )
     .returning({ draftId: agentOutbox.draftId });
-  const held = cancelled.map((o) => o.draftId);
+  const held = draftsOf(cancelled);
   let own = 0;
   if (held.length > 0) {
     const mine = await tx
@@ -864,6 +883,8 @@ async function afterMachinePress(
         .where(and(eq(agentOutbox.id, o.id), eq(agentOutbox.status, 'agent'), eq(agentOutbox.readDone, false)))
         .returning({ id: agentOutbox.id });
       if (!hit) return false;
+      // The turn's later parts (stage 1b P1) go with its head: nothing of the reply has left.
+      await cancelDraftRows(tx, [d.id], CANCELLED_BY_HOLDER);
       await writeAudit(tx, ctx, {
         entityType: 'agent_outbox',
         entityId: o.id,
@@ -1190,7 +1211,12 @@ export async function decideDraft(
   // A PERSON's ✅ on a truck figure priced on today's China column vouches for that column (§1.6
   // `tariff_unconfirmed`) — as of the moment its run began, so a tariff write during the run stays unconfirmed.
   const vouchesTariff = !opts.auto && standing === 'stands' ? await tariffVouchOf(d, memory?.estimates) : null;
-  if ((await budgetLeft(d.managerUserId, config!.startedAt, now)) <= 0) return { ok: false, code: 'budget_spent' };
+  // One outbox row per part (stage 1b P1, plan §4.1) — where 0155 is there; one migration behind, the turn goes as ONE
+  // row with the joined text, exactly as every reply went before parts. Read on the pool, before the transaction (#714).
+  const asParts = rowPerPart(parts) && (await agentEngineReady());
+  // The day's ceiling counts every MESSAGE (plan §4.1), so a turn needs a message left for each of its parts — refused
+  // whole at the press, never two of three sent and the third held by a cap the ✅ could have read.
+  if ((await budgetLeft(d.managerUserId, config!.startedAt, now)) < turnMessages(parts, asParts)) return { ok: false, code: 'budget_spent' };
 
   // The calculation first — the reply promises it (regression-4).
   const calc = actions.find((a): a is Extract<ComposedAction, { type: 'calc_submit' }> => a.type === 'calc_submit');
@@ -1277,21 +1303,22 @@ export async function decideDraft(
       .where(and(eq(agentDrafts.id, draftId), eq(agentDrafts.status, d.status)))
       .returning({ id: agentDrafts.id });
     if (!row) return false;
-    await tx.insert(agentOutbox).values({
+    const queued = {
       draftId,
       managerUserId: d.managerUserId,
       peerId: d.peerId,
       clientId: d.clientId,
       leadId: d.clientId ? null : d.leadId,
-      body,
-      randomId: mintRandomId(),
       answersTgMessageId: d.anchorTgMessageId,
       queuedBy: actor.id,
       queuedAt: now,
       nextStepAt: sendAt,
       // The night held it (his Q14 ⭐): the approval's age counts from the morning it was promised for (S2).
       releaseAt: sendAt.getTime() > now.getTime() ? sendAt : null,
-    });
+    };
+    // A turn of parts (stage 1b P1): part 1 goes as every reply went, the parts behind it wait `parked` for it to go.
+    if (asParts) await insertTurnRows(tx, queued, parts, mintRandomId);
+    else await tx.insert(agentOutbox).values({ ...queued, body, randomId: mintRandomId() });
     if (requestId) {
       await tx
         .insert(agentCalcLinks)
@@ -1309,7 +1336,8 @@ export async function decideDraft(
               .set({ status: 'cancelled', lastError: 'owner_price_again: his newer 💵 on the same request' })
               .where(
                 and(
-                  eq(agentOutbox.status, 'agent'),
+                  // The whole waiting turn (stage 1b P1): its head and every part still parked behind it.
+                  inArray(agentOutbox.status, [...OUTBOX_WAITING]),
                   inArray(
                     agentOutbox.draftId,
                     tx
@@ -1330,6 +1358,8 @@ export async function decideDraft(
               )
               .returning({ draftId: agentOutbox.draftId })
           ).map((r) => r.draftId);
+    // One per DRAFT: a turn of three parts is one 💵 taken back (its card redrawn once, the audit's count in replies).
+    replacedPrices = [...new Set(replacedPrices)];
     // HIS ✅ teaches the chat the language he approved, where it stores none (fix pass 8, the check #1 — locale
     // `approvedLocale`): a chat whose lines said no language held its every later «ok», «GS778», «👍» for ever, his
     // press on the first held reply notwithstanding. Never the machine's press, and never over what the chat stores

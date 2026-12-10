@@ -10,6 +10,7 @@ import { cardAsks, cardDrawsSend, cardExtra, cardTeaches, digestBody } from './c
 import { renderDraftCardFull, type DraftRow } from './card-io';
 import { bindMoved, chatIdentity, type AgentContext } from './context';
 import { estimatesStand } from './estimate-check';
+import { draftsOf, OUTBOX_WAITING } from './outbox-parts';
 import type { PolicyMemory } from './policy-input';
 import type { PolicyResult } from './policy';
 import { partsOfReply, partsToStore } from './turn';
@@ -713,9 +714,11 @@ async function calcPricesStandFor(
  * WAITING to go (the night hold, the human delay) is cancelled by
  * `agent_off`'s compare-and-set on 'agent' — the send step claims a row by
  * that same status, so a row already claimed is the one in flight and is let
- * finish (its next step asks the chat again). The cards say so. The bot's ↩
- * names the bind it takes back; the tray's doors ask the chat's identity
- * instead (`withdrawMovedReplies`).
+ * finish (its next step asks the chat again). A turn's later parts (`parked`,
+ * stage 1b P1) are cancelled with it — behind a part in flight too: they are
+ * the same reply to the same old owner. The cards say so, one per reply. The
+ * bot's ↩ names the bind it takes back; the tray's doors ask the chat's
+ * identity instead (`withdrawMovedReplies`).
  *
  * The DRAFTS first, then the waiting rows (ident fix F3): a ✅ committing
  * between the two writes is then caught by the second — its draft was still
@@ -757,9 +760,16 @@ export async function withdrawRepliesFor(input: {
   const cancelled = await db
     .update(agentOutbox)
     .set({ status: 'cancelled', lastError: input.why })
-    .where(and(eq(agentOutbox.managerUserId, input.managerUserId), eq(agentOutbox.peerId, input.peerId), ownedOutbox, eq(agentOutbox.status, 'agent')))
+    .where(
+      and(
+        eq(agentOutbox.managerUserId, input.managerUserId),
+        eq(agentOutbox.peerId, input.peerId),
+        ownedOutbox,
+        inArray(agentOutbox.status, [...OUTBOX_WAITING]),
+      ),
+    )
     .returning({ draftId: agentOutbox.draftId });
-  return withdrawn(expired.map((d) => d.id), cancelled.map((o) => o.draftId), input.note);
+  return withdrawn(expired.map((d) => d.id), draftsOf(cancelled), input.note);
 }
 
 /** The withdrawn replies' cards say so — every one, whichever door took them back. */
@@ -812,7 +822,13 @@ export async function withdrawMovedReplies(input: {
     db
       .select({ id: agentOutbox.id, clientId: agentOutbox.clientId, leadId: agentOutbox.leadId })
       .from(agentOutbox)
-      .where(and(eq(agentOutbox.managerUserId, input.managerUserId), eq(agentOutbox.peerId, input.peerId), eq(agentOutbox.status, 'agent')));
+      .where(
+        and(
+          eq(agentOutbox.managerUserId, input.managerUserId),
+          eq(agentOutbox.peerId, input.peerId),
+          inArray(agentOutbox.status, [...OUTBOX_WAITING]),
+        ),
+      );
   if (live.length === 0 && (await waitingNow()).length === 0) return { expired: [], cancelled: [] };
   const now = await chatIdentity(input.managerUserId, input.peerId);
   const goneDrafts = live.filter((d) => bindMoved(d, now)).map((d) => d.id);
@@ -823,16 +839,17 @@ export async function withdrawMovedReplies(input: {
         .where(and(inArray(agentDrafts.id, goneDrafts), inArray(agentDrafts.status, ['pending', 'editing'])))
         .returning({ id: agentDrafts.id })
     : [];
-  // Read AFTER the expire: an approval that committed meanwhile has its row here (F3).
+  // Read AFTER the expire: an approval that committed meanwhile has its row here (F3). Every part of a turn carries
+  // its approval's client and lead (decide.ts `insertTurnRows`), so a turn's waiting parts are judged alike.
   const goneRows = (await waitingNow()).filter((o) => bindMoved(o, now)).map((o) => o.id);
   const cancelled = goneRows.length
     ? await db
         .update(agentOutbox)
         .set({ status: 'cancelled', lastError: input.why })
-        .where(and(inArray(agentOutbox.id, goneRows), eq(agentOutbox.status, 'agent')))
+        .where(and(inArray(agentOutbox.id, goneRows), inArray(agentOutbox.status, [...OUTBOX_WAITING])))
         .returning({ draftId: agentOutbox.draftId })
     : [];
-  return withdrawn(expired.map((d) => d.id), cancelled.map((o) => o.draftId), input.note);
+  return withdrawn(expired.map((d) => d.id), draftsOf(cancelled), input.note);
 }
 
 /** The card of the draft this outbox row carries is re-rendered with the outcome. */

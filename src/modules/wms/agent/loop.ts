@@ -5,6 +5,8 @@ import { kickTelegramDrain, queueStaffTelegram } from '../../platform/notificati
 import { AUTO_REFUSAL_WORDS } from './auto-gate';
 import { agentToliq1aReady, agentToliq1aReadyOn } from './config';
 import { AGENT_LIMITS } from './limits';
+import { partKindSql, partNoOf } from './outbox-parts';
+import { joinParts, PART_JOIN, proseOf, type TurnPart } from './turn';
 
 /**
  * The CHAT loop detector (stage 1a §4.3 «Halqa», J8, J33) — ONE rule for «this chat is a robot answering our robot»
@@ -26,8 +28,13 @@ import { AGENT_LIMITS } from './limits';
  *  - `fast_peer` (eligibility, J8): an answer within `fastMs` of our machine send, to `fastSends` DISTINCT sends — at
  *    most ONE line per send (the first after it), and never one the peer may have TYPED: the listener keeps only the
  *    newest typing stamp, so a send it came after counts for nothing (see `fastPairs`);
- *  - `own_repeat` (the gate): the reply about to go is, folded, one of our last `ownSends` sends — the machine never
- *    presses the same words twice in a row of the window; his ✅ still can (a card, never a silence).
+ *  - `own_repeat` (the gate): the reply about to go is, folded, one of our last `ownSends` TURNS — the machine never
+ *    presses the same words twice in a row of the window; his ✅ still can (a card, never a silence). A turn and not a
+ *    message (stage 1b P1): a reply goes as one to three messages, so «the same reply again» is the same TURN — as
+ *    pressed, or as far as it went — and only its PROSE is compared: the model's words. The code's parts (1c's block,
+ *    P2's holding line) are the same by construction and are judged by their own rules, so a turn with no prose
+ *    repeats nothing here. The two answer signals stay per MESSAGE: each message the customer got is a send a robot
+ *    can answer.
  *
  * The fold is `loopFold` — never policy's `textFingerprint`, which blanks every run of digits: right for G10's «did two
  * CHATS get one text», wrong here, where «5 kub narxi qancha?» and «7 kub narxi qancha?» are the commonest half hour
@@ -55,6 +62,20 @@ export interface LoopInLine extends LoopLine {
   media: boolean;
 }
 
+/**
+ * One of our machine TURNS as `own_repeat` reads it (stage 1b P1): when its last message that went went, and its prose
+ * twice — as PRESSED (every prose part of the turn, in part order, the ones a door or the customer's next line stopped
+ * included: those are the words the machine wrote and pressed) and as far as it WENT (the prose parts handed to
+ * Telegram: the words the customer has). The two differ only for a turn that ended after some of its parts went; a
+ * reply equal to either is the same words again. A turn of one part — every reply before parts, and every row one
+ * migration behind — has the two equal to its one message.
+ */
+export interface LoopTurn {
+  at: Date;
+  pressed: string;
+  went: string;
+}
+
 export interface LoopFacts {
   /** The customer's line the run answers; null when it is no longer stored (then only `own_repeat` is asked). */
   anchor: LoopInLine | null;
@@ -62,9 +83,12 @@ export interface LoopFacts {
   inbound: readonly LoopInLine[];
   /**
    * Our machine sends to this chat — `agent_outbox` rows handed to Telegram ('sent', and 'unknown': perhaps delivered),
-   * whoever pressed them (a loop with a robot is the same loop under his ✅), timed by the thread's copy.
+   * whoever pressed them (a loop with a robot is the same loop under his ✅), timed by the thread's copy. One per
+   * MESSAGE: a turn of three parts is three sends a robot can answer.
    */
   sends: readonly LoopLine[];
+  /** The same sends read as TURNS — `own_repeat`'s unit (`LoopTurn`): every reply some message of which went. */
+  turns: readonly LoopTurn[];
   /** The newest moment the listener saw the customer typing (`agent_conversations.peer_typing_at`). */
   typingAt: Date | null;
   /**
@@ -95,7 +119,7 @@ export function loopFold(text: string): string {
 const L = AGENT_LIMITS.loop;
 const ms = (d: Date) => d.getTime();
 const within = (at: Date, end: Date) => ms(at) <= ms(end) && ms(at) >= ms(end) - L.windowMs;
-const byTime = (a: LoopLine, b: LoopLine) => ms(a.at) - ms(b.at);
+const byTime = (a: { at: Date }, b: { at: Date }) => ms(a.at) - ms(b.at);
 
 /**
  * Our sends that got a fast answer (J8) — each counted pair's answer delay. Each send owns the lines from its own
@@ -161,11 +185,11 @@ export function loopVerdict(f: LoopFacts): LoopVerdict {
   if (f.draft) {
     const { draft } = f;
     const words = loopFold(draft.body);
-    const last = f.sends
-      .filter((s) => within(s.at, draft.at))
+    const last = f.turns
+      .filter((t) => within(t.at, draft.at))
       .sort((a, b) => byTime(b, a))
       .slice(0, L.ownSends);
-    if (words !== '' && last.some((s) => loopFold(s.body) === words)) signals.push('own_repeat');
+    if (words !== '' && last.some((t) => loopFold(t.pressed) === words || loopFold(t.went) === words)) signals.push('own_repeat');
   }
   // A notice queued later than the line it judges holds that line too: the promise is about when the AI writes.
   const held = f.toldAt !== null && ms(f.now) - ms(f.toldAt) < L.windowMs;
@@ -174,14 +198,18 @@ export function loopVerdict(f: LoopFacts): LoopVerdict {
 
 /**
  * The detector's facts — ONE statement over the chat's window: the anchor, his earlier lines (each with its file
- * flag), our sends, his typing and the newest notice. The window reaches back `windowMs` from the earlier of the
- * anchor and `now`, so the anchor's own window, the gate's (ending at the moment the reply would go) and the hold
- * before `now` are all in it. «Our sends» are every `agent_outbox` row handed to Telegram — 'sent', and 'unknown' (the
- * answer lost: perhaps delivered, and a rule that cannot see it lets the same words be pressed again), timed by the
- * thread's copy, else the moment it left, else its claim before the send (the send step's caps read them the same).
- * The notice is read only under the 0151 probe, asked on the caller's handle BEFORE the statement — one migration
- * behind `agent_signals` does not exist and the whole statement would fail. The caller's handle, so a reader inside a
- * transaction never reaches the pool (#714). Raw timestamps come back as text, so each is read as epoch milliseconds.
+ * flag), our sends and our turns, his typing and the newest notice. The window reaches back `windowMs` from the
+ * earlier of the anchor and `now`, so the anchor's own window, the gate's (ending at the moment the reply would go)
+ * and the hold before `now` are all in it. «Our sends» are every `agent_outbox` row handed to Telegram — 'sent', and
+ * 'unknown' (the answer lost: perhaps delivered, and a rule that cannot see it lets the same words be pressed again),
+ * timed by the thread's copy, else the moment it left, else its claim before the send (the send step's caps read them
+ * the same). «Our turns» are those rows grouped by their draft (`LoopTurn`): timed by the last of them, the prose that
+ * went joined in part order, and the prose as pressed read from ALL the draft's rows — a part the turn never reached
+ * still carries the words he approved. The part columns are read through `to_jsonb` (outbox-parts), so one migration
+ * behind every row is a turn of one prose part. The notice is read only under the 0151 probe, asked on the caller's
+ * handle BEFORE the statement — one migration behind `agent_signals` does not exist and the whole statement would
+ * fail. The caller's handle, so a reader inside a transaction never reaches the pool (#714). Raw timestamps come back
+ * as text, so each is read as epoch milliseconds.
  */
 export async function loopFactsFor(
   handle: Db | Tx,
@@ -197,13 +225,19 @@ export async function loopFactsFor(
   const told = (await agentToliq1aReadyOn(handle))
     ? sql`
     UNION ALL
-    SELECT 'told', (extract(epoch FROM max(s.created_at)) * 1000)::float8, NULL, false
+    SELECT 'told', (extract(epoch FROM max(s.created_at)) * 1000)::float8, NULL, false, NULL
       FROM agent_signals s CROSS JOIN w
      WHERE s.topic = 'loop' AND s.manager_user_id = ${mgr}::uuid AND s.peer_id = ${peer}::bigint
        AND s.created_at >= w.since
     HAVING count(*) > 0`
     : sql``;
-  const rows = await handle.execute<{ kind: string; ms: string | number; body: string | null; media: boolean | null }>(sql`
+  const rows = await handle.execute<{
+    kind: string;
+    ms: string | number;
+    body: string | null;
+    media: boolean | null;
+    went: string | null;
+  }>(sql`
     WITH a AS (
       SELECT m.sent_at, m.body, m.has_media FROM tg_messages m
        WHERE m.manager_user_id = ${mgr}::uuid AND m.peer_id = ${peer}::bigint
@@ -211,29 +245,47 @@ export async function loopFactsFor(
     ), w AS (
       SELECT least(coalesce((SELECT sent_at FROM a), ${now.toISOString()}::timestamptz), ${now.toISOString()}::timestamptz)
              - make_interval(secs => ${L.windowMs / 1000}::float8) AS since
+    ), s AS (
+      SELECT o.draft_id, coalesce(t.sent_at, o.sent_at, o.step_claimed_at) AS at, o.body,
+             ${partNoOf('o')} AS part_no, ${partKindSql(sql.raw('o'))} AS part_kind
+        FROM agent_outbox o
+        LEFT JOIN tg_messages t
+          ON t.manager_user_id = o.manager_user_id AND t.peer_id = o.peer_id AND t.tg_message_id = o.tg_message_id
+        CROSS JOIN w
+       WHERE o.manager_user_id = ${mgr}::uuid AND o.peer_id = ${peer}::bigint AND o.status IN ('sent', 'unknown')
+         AND coalesce(t.sent_at, o.sent_at, o.step_claimed_at) >= w.since
     )
-    SELECT 'anchor' AS kind, (extract(epoch FROM a.sent_at) * 1000)::float8 AS ms, a.body, a.has_media AS media FROM a
+    SELECT 'anchor' AS kind, (extract(epoch FROM a.sent_at) * 1000)::float8 AS ms, a.body, a.has_media AS media,
+           NULL::text AS went FROM a
     UNION ALL
-    SELECT 'in', (extract(epoch FROM m.sent_at) * 1000)::float8, m.body, m.has_media
+    SELECT 'in', (extract(epoch FROM m.sent_at) * 1000)::float8, m.body, m.has_media, NULL
       FROM tg_messages m
       LEFT JOIN tg_message_flags f ON f.message_id = m.id
       CROSS JOIN w
      WHERE m.manager_user_id = ${mgr}::uuid AND m.peer_id = ${peer}::bigint AND m.direction = 'in'
        AND f.deleted_at IS NULL AND m.tg_message_id < ${anchorId}::bigint AND m.sent_at >= w.since
     UNION ALL
-    SELECT 'out', (extract(epoch FROM coalesce(t.sent_at, o.sent_at, o.step_claimed_at)) * 1000)::float8, o.body, false
-      FROM agent_outbox o
-      LEFT JOIN tg_messages t
-        ON t.manager_user_id = o.manager_user_id AND t.peer_id = o.peer_id AND t.tg_message_id = o.tg_message_id
-      CROSS JOIN w
-     WHERE o.manager_user_id = ${mgr}::uuid AND o.peer_id = ${peer}::bigint AND o.status IN ('sent', 'unknown')
-       AND coalesce(t.sent_at, o.sent_at, o.step_claimed_at) >= w.since
+    SELECT 'out', (extract(epoch FROM s.at) * 1000)::float8, s.body, false, NULL FROM s
     UNION ALL
-    SELECT 'typing', (extract(epoch FROM c.peer_typing_at) * 1000)::float8, NULL, false
+    SELECT 'turn', (extract(epoch FROM max(s.at)) * 1000)::float8,
+           (SELECT string_agg(p.body, ${PART_JOIN}::text ORDER BY ${partNoOf('p')})
+              FROM agent_outbox p
+             WHERE p.draft_id = s.draft_id AND ${partKindSql(sql.raw('p'))} = 'prose'),
+           false,
+           string_agg(s.body, ${PART_JOIN}::text ORDER BY s.part_no) FILTER (WHERE s.part_kind = 'prose')
+      FROM s
+     GROUP BY s.draft_id
+    UNION ALL
+    SELECT 'typing', (extract(epoch FROM c.peer_typing_at) * 1000)::float8, NULL, false, NULL
       FROM agent_conversations c
      WHERE c.manager_user_id = ${mgr}::uuid AND c.peer_id = ${peer}::bigint AND c.peer_typing_at IS NOT NULL${told}`);
   const line = (r: { ms: string | number; body: string | null }): LoopLine => ({ at: new Date(Number(r.ms)), body: r.body ?? '' });
   const inLine = (r: { ms: string | number; body: string | null; media: boolean | null }): LoopInLine => ({ ...line(r), media: r.media === true });
+  const turn = (r: { ms: string | number; body: string | null; went: string | null }): LoopTurn => ({
+    at: new Date(Number(r.ms)),
+    pressed: r.body ?? '',
+    went: r.went ?? '',
+  });
   const all = [...rows];
   const anchorRow = all.find((r) => r.kind === 'anchor');
   const typing = all.find((r) => r.kind === 'typing');
@@ -242,6 +294,7 @@ export async function loopFactsFor(
     anchor: anchorRow ? inLine(anchorRow) : null,
     inbound: all.filter((r) => r.kind === 'in').map(inLine),
     sends: all.filter((r) => r.kind === 'out').map(line),
+    turns: all.filter((r) => r.kind === 'turn').map(turn),
     typingAt: typing ? new Date(Number(typing.ms)) : null,
     toldAt: toldRow ? new Date(Number(toldRow.ms)) : null,
     now,
@@ -250,13 +303,22 @@ export async function loopFactsFor(
 }
 
 /**
+ * What `own_repeat` compares of a reply about to go: its PROSE parts joined (`LoopTurn`'s `pressed` of the turn it
+ * will be) — the model's words, never the code's parts. '' for a turn with no prose, which repeats nothing.
+ */
+export function loopTextOf(parts: readonly TurnPart[]): string {
+  return joinParts(proseOf(parts));
+}
+
+/**
  * The gate's two loop halves (`auto-send autoLoopFact` decides which count), judged at `at` — when the reply would
- * go — at the scheduling and again at the press, like every other fact: the reply is one of our last sends, word for
- * word (`ownRepeat`), and he was told this chat loops less than the window before (`held`, J33 — a reply written
- * before the notice, or his ✍️ or a VED answer meanwhile, waits for his ✅). Not the anchor's two signals: those are
- * eligibility's, which an owner-triggered draft never asked and must not meet here. Two halves and not one answer
- * because a tayyor matn's own repeat is not the loop's to judge (its rule is «once per silence», context
- * `toldInSilenceOf`): the same line for a chat is the point of `pick`, and «the same words again» would refuse it.
+ * go — at the scheduling and again at the press, like every other fact: the reply's prose (`loopTextOf`) is one of
+ * our last turns, word for word (`ownRepeat`), and he was told this chat loops less than the window before (`held`,
+ * J33 — a reply written before the notice, or his ✍️ or a VED answer meanwhile, waits for his ✅). Not the anchor's
+ * two signals: those are eligibility's, which an owner-triggered draft never asked and must not meet here. Two halves
+ * and not one answer because a tayyor matn's own repeat is not the loop's to judge (its rule is «once per silence»,
+ * context `toldInSilenceOf`): the same line for a chat is the point of `pick`, and «the same words again» would
+ * refuse it.
  */
 export async function gateLoopFor(
   d: { managerUserId: string; peerId: bigint; anchorTgMessageId: bigint; body: string },
