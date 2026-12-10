@@ -438,10 +438,14 @@ describe('10 — a held bill on the cargo’s OTHER leg is named on the truck wh
     const entry = await bill(t1.id, 100);
     expect(entry.verdict?.kind).toBe('held');
 
+    // The feeding truck's plate rides beside its code for the line that
+    // names it (2026-12-10) — read apart from the differential's statement.
+    await db.update(batches).set({ vehiclePlate: '01A123BC' }).where(eq(batches.id, t1.id));
     expect(await carried(t2.id)).toEqual([
       {
         batchId: t1.id,
         code: t1.code,
+        plate: '01A123BC',
         originWarehouseId: whW,
         destWarehouseId: whK,
         leg: 'prev',
@@ -490,6 +494,7 @@ describe('10 — a held bill on the cargo’s OTHER leg is named on the truck wh
       {
         batchId: t3.id,
         code: t3.code,
+        plate: null,
         originWarehouseId: whD,
         destWarehouseId: whE,
         leg: 'later',
@@ -634,6 +639,7 @@ describe('13 — the fence’s two windows also LEAVE OUT: a held bill outside t
     const later = (t: { id: string; code: string }, from: string, to: string, usd: number) => ({
       batchId: t.id,
       code: t.code,
+      plate: null,
       originWarehouseId: from,
       destWarehouseId: to,
       leg: 'later',
@@ -677,6 +683,7 @@ describe('14 — a feeding truck’s bill with no rate yet is named too: no doll
       {
         batchId: t1.id,
         code: t1.code,
+        plate: null,
         originWarehouseId: whW,
         destWarehouseId: whK,
         leg: 'prev',
@@ -714,6 +721,7 @@ describe('15 — a direct bill on a feeding truck is its OWN client’s money', 
       {
         batchId: t1.id,
         code: t1.code,
+        plate: null,
         originWarehouseId: whW,
         destWarehouseId: whK,
         leg: 'prev',
@@ -747,6 +755,7 @@ describe('15 — a direct bill on a feeding truck is its OWN client’s money', 
       {
         batchId: t1.id,
         code: t1.code,
+        plate: null,
         originWarehouseId: whW,
         destWarehouseId: whK,
         leg: 'prev',
@@ -777,6 +786,7 @@ describe('15 — a direct bill on a feeding truck is its OWN client’s money', 
       {
         batchId: t1.id,
         code: t1.code,
+        plate: null,
         originWarehouseId: whW,
         destWarehouseId: whK,
         leg: 'prev',
@@ -809,7 +819,7 @@ describe('16 — trucks that have not left: the «bo’linmagan» list names the
 
     const mine = [forming.id, departed.id, dropped.id];
     expect((await unsplitOnFormingTrucks()).filter((row) => mine.includes(row.batchId))).toEqual([
-      { batchId: forming.id, code: forming.code, originWarehouseId: whW, destWarehouseId: whD, count: 1, usd: 40 },
+      { batchId: forming.id, code: forming.code, plate: null, originWarehouseId: whW, destWarehouseId: whD, count: 1, usd: 40 },
     ]);
     // The same bill the forming truck's own todo counts.
     expect(await unsplitCountFor(forming.id, ALL_COSTS)).toBe(1);
@@ -870,6 +880,7 @@ describe('17 — the linear statement answers what the shipped one did (old-vs-n
     ) => ({
       batchId: t.id,
       code: t.code,
+      plate: null,
       originWarehouseId: ends[0],
       destWarehouseId: ends[1],
       leg,

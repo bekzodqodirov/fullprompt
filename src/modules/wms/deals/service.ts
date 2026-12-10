@@ -2401,7 +2401,15 @@ export interface DealProfit {
    * never folded into the profit — whose cargo the price was for is the
    * person's statement, not the card's guess.
    */
-  otherDealPrices: { batchId: string; batchCode: string; dealId: string; dealCode: string; usd: number }[];
+  otherDealPrices: {
+    batchId: string;
+    batchCode: string;
+    /** The truck's plate, printed beside its code (`truckName`, 2026-12-10). */
+    batchPlate: string | null;
+    dealId: string;
+    dealCode: string;
+    usd: number;
+  }[];
   /**
    * HELD yo'lkira bills (his rule 6) on the trucks this deal's cartons rode:
    * converted and on no box, so `costUsd` — summed from allocations — holds
@@ -2413,6 +2421,7 @@ export interface DealProfit {
   heldFreight: {
     batchId: string;
     code: string;
+    plate: string | null;
     originWarehouseId: string;
     destWarehouseId: string;
     count: number;
@@ -2518,7 +2527,8 @@ export async function dealProfit(dealId: string): Promise<DealProfit> {
       sql`, `,
     );
     const rows = (await db.execute(sql`
-      SELECT ct.batch_id, b.code AS batch_code, ct.deal_id, d.code AS deal_code, sum(ct.amount_usd) AS usd
+      SELECT ct.batch_id, b.code AS batch_code, b.vehicle_plate AS batch_plate, ct.deal_id, d.code AS deal_code,
+             sum(ct.amount_usd) AS usd
         FROM client_transactions ct
         JOIN batches b ON b.id = ct.batch_id
         JOIN deals d ON d.id = ct.deal_id
@@ -2530,10 +2540,11 @@ export async function dealProfit(dealId: string): Promise<DealProfit> {
             WHERE own.client_id = ct.client_id AND own.batch_id = ct.batch_id AND own.deal_id = ${dealId}::uuid
               AND own.type = 'charge' AND own.voided_at IS NULL
          )
-       GROUP BY ct.batch_id, b.code, ct.deal_id, d.code
+       GROUP BY ct.batch_id, b.code, b.vehicle_plate, ct.deal_id, d.code
        ORDER BY b.code, d.code`)) as unknown as {
       batch_id: string;
       batch_code: string;
+      batch_plate: string | null;
       deal_id: string;
       deal_code: string;
       usd: string | null;
@@ -2541,6 +2552,7 @@ export async function dealProfit(dealId: string): Promise<DealProfit> {
     otherDealPrices = [...rows].map((row) => ({
       batchId: row.batch_id,
       batchCode: row.batch_code,
+      batchPlate: row.batch_plate,
       dealId: row.deal_id,
       dealCode: row.deal_code,
       usd: Math.round(Number(row.usd ?? 0) * 100) / 100,

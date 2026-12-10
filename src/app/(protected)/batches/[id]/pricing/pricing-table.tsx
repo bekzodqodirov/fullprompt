@@ -50,7 +50,7 @@ export interface PricingTableRow {
   zeroed: boolean;
   /** The deal carries a live price of its own off any truck. */
   card: boolean;
-  /** Other trucks where the deal has a live price (codes). */
+  /** Other trucks where the deal has a live price — printed names, plate beside the code (`truckName`). */
   elsewhere: string[];
   /** The 5 % hint's figure for this row (quote sight only). */
   expectedUsd: number | null;
