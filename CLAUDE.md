@@ -4122,7 +4122,7 @@ unmoved «xorgos»), and the 🗑 / move lock the zone's requests first so a cor
 base is compared by date AND content. DEPLOY: ledger 155, `/api/version` today, **tg-listen rebuilt** (its send step
 re-prices AI quotes through `tariffFor`), then `scripts/tarif-royxat.ts` through `migrate`, read to him.
 
-**Round — Horgos Qashqar ustunidan (2026-12-09; DECISIONS #1880-#1883; NO migration, ledger 155; spec
+**Round — Horgos Qashqar ustunidan (2026-12-09; DECISIONS #1881-#1884 — renumbered from #1880-#1883 on the merge, the FORTY-SECOND collision: the other session's stage 4 «Sana» took #1880 first; NO migration, ledger 155; spec
 `docs/TARIF-ROYXAT.md` §9, §9.7 the review as built).** His «1 a / 2 a ozing merge qil»: PR #161 merged (`9a20984`), and Horgos's column IS Kashgar's from 09.12.2026.
 A fixed, dated fact in code — `TARIFF_ZONE_FOLLOWS` (calc/tariff-seed.ts, null-prototype, read via `followOf`), applied
 in ONE place, `asLists` = `withFollowers(ownLists(…))`, so `tariffFor`, `tariffHistory` and every reader of them (the
@@ -4132,9 +4132,9 @@ the source's list in force on `from` is RE-DATED to `from` and its own rows are 
 (`ownLists`): Horgos has no editor, its card says whose column it reads, a list the follow outranks has a price-neutral
 🗑; `listRefusal` → `tariff_zone_follows`; the copy press (b) is deleted. NOT changed: the AI seller prices `cn` only
 (stage 4), the truck split reads `cn` (pinned identical with and without the follow). The AI plan's
-`tariff_zone_follows` / `resolveBands` / page select are SUPERSEDED. TRAP (#1882): `audit_log` refuses DELETE, so an
+`tariff_zone_follows` / `resolveBands` / page select are SUPERSEDED. TRAP (#1883): `audit_log` refuses DELETE, so an
 unordered read of it finds an earlier run's row — bind every audit read to the run. Reviewed as built (four lenses, 17 found,
-none money — #1883: a move onto Horgos blocked only by its unread lists now names its cure). 25 red proofs.
+none money — #1884: a move onto Horgos blocked only by its unread lists now names its cure). 25 red proofs.
 **1011 files / 21,823 unit/integration + 566 e2e** (1 skipped) green on a fresh database in CI's order at 89b9d4a;
 GitHub's check green on that head. DEPLOY: `/api/version` today (155 if 0154 rides with it), tg-listen rebuilt,
 `scripts/tarif-royxat.ts` through `migrate`.

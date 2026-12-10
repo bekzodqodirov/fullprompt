@@ -11205,9 +11205,9 @@ STOPPING RULE
 the next layer is the CI-order run and his first use, not another review.
 
 
-## Horgos — Qashqar ustunidan (2026-12-09; NO migration, ledger stays 155; numbered #1880-; spec `docs/TARIF-ROYXAT.md` §9, binding)
+## Horgos — Qashqar ustunidan (2026-12-09; NO migration, ledger stays 155; numbered #1881-, after the other session's stage 4 «Sana» took #1880 and merged first — the FORTY-SECOND collision; spec `docs/TARIF-ROYXAT.md` §9, binding)
 
-1880. **His «1 a»: Horgos's column IS Kashgar's from 09.12.2026 — a fixed, dated fact in code, applied in `asLists`.**
+1881. **His «1 a»: Horgos's column IS Kashgar's from 09.12.2026 — a fixed, dated fact in code, applied in `asLists`.**
 Question 1 of 2026-12-08 asked follow (a ⭐) against the one-press copy #161 shipped (b); he answered «1 a / 2 a ozing
 merge qil» (2 a = merge #161, done as `9a20984`). Designed by a workflow (three scouts mapped every tariff reader; two
 designs — a dated DB fact vs the AI plan's setting adapted to lists; a judge) and attacked by four lenses before code
@@ -11227,7 +11227,7 @@ fingerprint identical with and without the follow (U10). A page switch is NOT bu
 new dated fact when he asks (the question is in the CHANGELOG), and the AI plan's never-built `tariff_zone_follows` /
 `resolveBands` / page select are marked SUPERSEDED in STAGE-4-6 and COVERAGE (OWN-1).
 
-1881. **The page reads each zone's OWN lists; a follower has no editor; the lists the follow outranks may be removed.**
+1882. **The page reads each zone's OWN lists; a follower has no editor; the lists the follow outranks may be removed.**
 `tariffLists` builds its views from `ownLists` — the design's `followed` marker on derived rows was dropped because the
 views must never see derived rows at all (they have no record, and the meta fallback would print «0154 dan oldin
 qator-qator» under Kashgar's prices). A follower's view: `current` null, `future` [], `past` = its own lists before
@@ -11242,14 +11242,14 @@ version's Tashkent day — MH-1, W1, OWN-3, T6), and the move's audit names the 
 `followers` (W4): that row is the only record of Horgos's price changing. «✅ Tarif to'g'ri» waits on
 `tariffColumnLockKey(zone)` — the key of the zone whose rows MAKE the column (W2; unchanged for `cn`).
 
-1882. **A red proof stayed GREEN on a row from an earlier run: `audit_log` refuses DELETE.** Stripping `followers` from
+1883. **A red proof stayed GREEN on a row from an earlier run: `audit_log` refuses DELETE.** Stripping `followers` from
 the Kashgar list's audit left the integration test green, because `[audit]` — an unordered read of every row for that
 (zone, date) — found the previous run's row. #67b's trap met #1662's: a table nobody may clean is a table whose every
 read must be bound to the run (`gte(createdAt, since)`, newest last). 19 of 19 red proofs red after that. Also stated:
 the e2e pins the WORDS only (the price follow is proven against postgres — review T1), and its labels come from the ru
 bundle, because the demo users read ru (T3).
 
-1883. **The follow reviewed as built (docs/TARIF-ROYXAT.md §9.7: four lenses, a refuter per finding — 17 found, 17
+1884. **The follow reviewed as built (docs/TARIF-ROYXAT.md §9.7: four lenses, a refuter per finding — 17 found, 17
 reproduced, all fixed).** Not one was money; every defect was a sentence true in the state the author pictured and false
 in the one beside it. The one that mattered: Horgos holding ONLY lists the follow outranks — a likely state if the
 0154 copy press was used before this deploys — left a mistyped zone with no move target, and the page gave the old
