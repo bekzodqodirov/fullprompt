@@ -39,6 +39,8 @@ import { tipText } from '@/components/charts/tip-text';
 import { dayLabel, monthLabel, monthNames } from '@/components/charts/month-names';
 import { compactUsd, m3, num, pct, signedUsd, usd } from '@/components/charts/format';
 import { marginPct } from '@/modules/wms/accounting/margin';
+import { truckNameParts } from '@/modules/platform/text/truck-name';
+import { TruckName } from '@/components/truck-name';
 
 /**
  * «Pul» (spec «C»): month by month, are we billing more than we spend and
@@ -174,6 +176,10 @@ export async function MoneySection({
     .slice(0, 12);
   const tripRows = recent.map((row) => {
     const kind = tripKind(row);
+    // The bar's label is 80 px of mono and cut there, so it stays the bare
+    // code; the plate leads the line under it instead (the owner's
+    // 2026-12-10 ask, R9) — omitted by `truckName`'s own rule.
+    const plate = truckNameParts(row.code, row.plate).plate;
     return {
       key: row.batchId,
       code: row.code,
@@ -181,6 +187,14 @@ export async function MoneySection({
       value: kind === 'unpriced' ? null : (row.profitUsd ?? 0),
       sub: (
         <>
+          {plate !== null && (
+            <span>
+              <span className="font-mono" data-testid="truck-plate">
+                {plate}
+              </span>{' '}
+              ·
+            </span>
+          )}
           {row.route}
           {row.marginPct !== null && kind !== 'unpriced' && <span> · {pct(row.marginPct)}</span>}
         </>
@@ -503,7 +517,7 @@ export async function MoneySection({
           testid="dash-trips-table"
           head={['', t('sRevenue'), t('sCost'), t('sPrev'), t('sNet'), t('sMargin'), '$/kg']}
           rows={recent.map((row) => [
-            row.code,
+            <TruckName key={row.batchId} code={row.code} plate={row.plate} />,
             usd(row.revenueUsd),
             usd(row.costUsd),
             usd(row.prevUsd),

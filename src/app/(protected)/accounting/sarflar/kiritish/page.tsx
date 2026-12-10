@@ -18,6 +18,8 @@ import {
 import { batchTabHref, mayOpenBatchCard } from '@/modules/wms/batches/card-door';
 import { addDays, tashkentDay, tashkentMonthStart } from '@/modules/platform/time/tashkent';
 import { PageHeader } from '@/components/ui/page';
+import { truckName } from '@/modules/platform/text/truck-name';
+import { TruckName } from '@/components/truck-name';
 import { CostEntryDesk } from './desk';
 
 /**
@@ -58,14 +60,19 @@ export default async function SarflarEntryPage({
   ]);
 
   let panel = null;
-  let head: { id: string; code: string; card: boolean } | null = null;
+  let head: { id: string; code: string; plate: string | null; card: boolean } | null = null;
   if (chosen.kind === 'ok') {
     const mayEnter = mayEnterBatchCost(actor, chosen.batch);
     const [options, sheet] = await Promise.all([
       costPanelOptions(actor, chosen.batch.id, { mayEnter }),
       batchCostSheet(chosen.batch.id, costSightFor(actor)),
     ]);
-    head = { id: chosen.batch.id, code: chosen.batch.code, card: mayOpenBatchCard(actor, chosen.batch) };
+    head = {
+      id: chosen.batch.id,
+      code: chosen.batch.code,
+      plate: chosen.batch.plate,
+      card: mayOpenBatchCard(actor, chosen.batch),
+    };
     const freightRows = await explainFreightBills(
       sheet.entries.map(({ entry, hasShare }) => ({ ...entry, hasShare })),
       actor,
@@ -120,12 +127,14 @@ export default async function SarflarEntryPage({
       )}
       {chosen.kind === 'cancelled' && (
         <p role="alert" className="card text-sm font-semibold text-bad" data-testid="entry-cancelled">
-          {t('truckCancelled', { code: chosen.code })}
+          {t('truckCancelled', { code: truckName(chosen.code, chosen.plate) })}
         </p>
       )}
       {head && (
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1" data-testid="entry-head">
-          <h2 className="font-mono text-lg font-bold">{head.code}</h2>
+          <h2 className="font-mono text-lg font-bold">
+            <TruckName code={head.code} plate={head.plate} />
+          </h2>
           {head.card && (
             <>
               <Link href={`/batches/${head.id}`} className="text-sm underline">
@@ -151,7 +160,11 @@ export default async function SarflarEntryPage({
           <ul className="divide-y divide-line text-sm">
             {mine.map((row) => (
               <li key={row.id} className="flex flex-wrap items-baseline gap-x-2 py-1.5 [overflow-wrap:anywhere]">
-                <span className="font-mono">{row.batchCode ?? '—'}</span>
+                {row.batchCode ? (
+                  <TruckName code={row.batchCode} plate={row.batchPlate} className="font-mono" />
+                ) : (
+                  <span className="font-mono">—</span>
+                )}
                 <span>{row.typeName}</span>
                 <span className="ml-auto font-mono tabular-nums">
                   {row.amount} {row.currency}

@@ -2,7 +2,8 @@ import ExcelJS from 'exceljs';
 import type { CompanyMoneySight } from '../finance/scope';
 import type { CostSight } from '../costing/cost-sight';
 import { tillView } from '../costing/cost-sight';
-import { payerNameFor, REGISTER_XLSX_CAP, spendRegister, type SpendFilters, type SpendRow } from './sarflar';
+import { payerNameFor, REGISTER_XLSX_CAP, spendRegister, spendTarget, type SpendFilters, type SpendRow } from './sarflar';
+import { truckName } from '@/modules/platform/text/truck-name';
 
 /** The words the file prints, handed in by the route in the reader's language. */
 export interface SpendXlsxLabels {
@@ -63,12 +64,16 @@ export async function buildSpendXlsx(
     { width: 14 },
     { width: 9 },
     { width: 14 },
-    { width: 18 },
+    // «Qayerga» holds «TAS-012 [01A123BC]» — a plate is up to twenty
+    // characters, and at 18 it was the part Excel cut (the next cell is the
+    // warehouse). Widened in place: a reader finds the columns by position.
+    { width: 30 },
     { width: 16 },
     { width: 24 },
     { width: 22 },
   ];
   for (const row of rows) {
+    const target = spendTarget(row);
     const till = row.book === 'cost' ? tillView(reader.permissions, row) : null;
     const kassaName = till?.paidFromTill ? (till.accountName ?? labels.kassa) : row.book === 'expense' ? row.accountName : null;
     sheet.addRow([
@@ -78,7 +83,7 @@ export async function buildSpendXlsx(
       Number(row.amount),
       row.currency,
       row.usd === null ? '' : Number(row.usd),
-      row.batchCode ?? row.receiptNumber ?? row.crateCode ?? row.pickupCode ?? '',
+      target ? truckName(target.code, target.plate) : '',
       row.warehouseName ?? '',
       kassaName ?? payerNameFor(row, reader.seesStaff) ?? labels.payerWord(row),
       row.authorName ?? '',

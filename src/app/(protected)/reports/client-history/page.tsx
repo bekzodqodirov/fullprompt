@@ -8,6 +8,7 @@ import { getActor } from '@/modules/platform/rbac/authorize';
 import { clientHistory } from '@/modules/wms/reports/queries';
 import { BackLink } from '@/components/back-link';
 import { LotGoodsName } from '@/components/lot-goods-name';
+import { TruckName } from '@/components/truck-name';
 
 /** Report §13.6: one client's full cargo journey per lot. */
 export default async function ClientHistoryPage({
@@ -120,7 +121,22 @@ export default async function ClientHistoryPage({
                       {format.dateTime(row.receivedAt, { dateStyle: 'short' })}{' '}
                       <span className="font-mono">{row.whCode}</span>
                     </td>
-                    <td className="max-w-32 truncate p-2 font-mono text-xs">{row.batchCodes ?? '—'}</td>
+                    {/* Each truck one unbreakable «code [plate]» unit, wrapping
+                        only BETWEEN units (flex items) with the separator
+                        leading the next — a line never pairs one truck's
+                        plate with another's code. Never `truncate`: with
+                        plates it cut the second truck's code. */}
+                    <td className="max-w-56 p-2 font-mono text-xs" data-testid="history-trucks">
+                      {row.trucks.length === 0 ? (
+                        '—'
+                      ) : (
+                        <div className="flex flex-wrap">
+                          {row.trucks.map((truck, i) => (
+                            <TruckName key={truck.code} code={truck.code} plate={truck.plate} lead={i > 0 ? ', ' : undefined} />
+                          ))}
+                        </div>
+                      )}
+                    </td>
                     <td className="p-2 text-right font-semibold">{row.boxCount}</td>
                     <td className="p-2 text-right">{row.inStock || '—'}</td>
                     <td className="p-2 text-right">{row.inTransit || '—'}</td>

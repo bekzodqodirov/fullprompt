@@ -5,10 +5,12 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { CostPanel, type CostKept } from '@/components/cost-panel';
+import { TruckName } from '@/components/truck-name';
 
 export interface DeskTruck {
   id: string;
   code: string;
+  plate: string | null;
   status: string;
   origin: string;
   dest: string;
@@ -91,7 +93,8 @@ export function CostEntryDesk({
                 className={`block space-y-0.5 p-2 text-sm [overflow-wrap:anywhere] ${truck.id === chosenId ? 'bg-brand-50' : ''}`}
               >
                 <span className="flex flex-wrap items-baseline gap-x-2">
-                  <span className="font-mono font-semibold">{truck.code}</span>
+                  {/* The plate the search may have found the truck by, beside its code. */}
+                  <TruckName code={truck.code} plate={truck.plate} className="font-mono font-semibold" />
                   {truck.status === 'closed' && <span className="text-xs font-semibold text-warn">⚠ {t('closed')}</span>}
                   {truck.entries === 0 && <span className="chip text-xs">{t('noCosts')}</span>}
                   {/* «xarajatsiz» says it already; money that all waits for a

@@ -84,14 +84,16 @@ export default async function CostKassaPage({
       costDate: row.costDate,
       note: row.note,
       enteredByName: row.enteredByName,
+      // A truck's and a factory trip's plate ride beside the code (the
+      // owner's 2026-12-10 ask); a prixod and a crate have none.
       where: row.batchId
-        ? { href: `/batches/${row.batchId}`, label: row.batchCode ?? '' }
+        ? { href: `/batches/${row.batchId}`, label: row.batchCode ?? '', plate: row.batchPlate }
         : row.receiptId
-          ? { href: `/receipts/${row.receiptId}`, label: row.receiptNumber ?? '' }
+          ? { href: `/receipts/${row.receiptId}`, label: row.receiptNumber ?? '', plate: null }
           : row.crateId
-            ? { href: `/crates/${row.crateId}`, label: row.crateCode ?? '' }
+            ? { href: `/crates/${row.crateId}`, label: row.crateCode ?? '', plate: null }
             : row.pickupId
-              ? { href: `/zavod/${row.pickupId}`, label: row.pickupCode ?? '' }
+              ? { href: `/zavod/${row.pickupId}`, label: row.pickupCode ?? '', plate: row.pickupPlate }
               : null,
       suggestion: twin ? { expenseId: twin.id, label: expenseLabel(twin) } : null,
       merged,

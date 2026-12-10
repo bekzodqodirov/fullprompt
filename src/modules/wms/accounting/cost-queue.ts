@@ -36,12 +36,15 @@ export async function unplacedCostQueue(page = 0) {
         typeName: costTypes.name,
         batchId: costEntries.batchId,
         batchCode: batches.code,
+        /** Printed beside the code (`<TruckName>`), as is `pickupPlate` beside `pickupCode`. */
+        batchPlate: batches.vehiclePlate,
         receiptId: costEntries.receiptId,
         receiptNumber: receipts.number,
         crateId: costEntries.crateId,
         crateCode: crates.code,
         pickupId: costEntries.pickupId,
         pickupCode: pickups.code,
+        pickupPlate: pickups.vehiclePlate,
         enteredByName: enteredBy.fullName,
         createdAt: costEntries.createdAt,
         /** Merged into a kassa-less expense typed since kassas were asked for (U02). */

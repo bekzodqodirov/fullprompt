@@ -246,6 +246,8 @@ export interface RiskRow {
   marking: string | null;
   batchId: string | null;
   batchCode: string | null;
+  /** That truck's plate, printed beside its code (`truckName`); null when none was typed. */
+  batchPlate: string | null;
   m3: number;
   usd: number;
 }
@@ -267,12 +269,14 @@ export async function cargoRiskList(
     marking: string | null;
     batch_id: string | null;
     batch_code: string | null;
+    batch_plate: string | null;
     m3: string;
     usd: string;
   }>(sql`
     WITH ${riskCtes(warehouseIds, sinceIso, customsTypeIds)}
     SELECT r.box_id, b.short_code, c.client_code, rc.unclaimed_marking AS marking,
            coalesce(r.batch_id, b.current_batch_id) AS batch_id, bt.code AS batch_code,
+           bt.vehicle_plate AS batch_plate,
            rl.total_volume_m3 / rl.box_count AS m3, ${riskUsd(kind, customsTypeIds)} AS usd
     FROM ${sql.raw(kind)} r
     JOIN boxes b ON b.id = r.box_id
@@ -290,6 +294,7 @@ export async function cargoRiskList(
     marking: row.marking,
     batchId: row.batch_id,
     batchCode: row.batch_code,
+    batchPlate: row.batch_plate,
     m3: round(row.m3, 3),
     usd: round(row.usd),
   }));

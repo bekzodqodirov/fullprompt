@@ -30,6 +30,11 @@ export const ENTRY_LIMIT = 20;
 export interface EntryTruck {
   id: string;
   code: string;
+  /**
+   * Printed beside the code (`<TruckName>`): the picker already FOUND a truck
+   * by its plate (`batchTextMatchSql`) and never said which row matched.
+   */
+  plate: string | null;
   status: string;
   origin: string;
   dest: string;
@@ -59,7 +64,7 @@ export async function trucksForCostEntry(actor: Actor, q: string): Promise<{ row
           "batches"."created_at" DESC`
     : sql`"batches"."created_at" DESC`;
   const rows = (await db.execute(sql`
-    SELECT "batches"."id", "batches"."code", "batches"."status",
+    SELECT "batches"."id", "batches"."code", "batches"."vehicle_plate" AS plate, "batches"."status",
            ow.name AS origin, dw.name AS dest,
            ${text ? formerCodeHitSql(like) : sql`NULL::text`} AS former_hit,
            count(*) OVER ()::int AS total
@@ -71,6 +76,7 @@ export async function trucksForCostEntry(actor: Actor, q: string): Promise<{ row
      LIMIT ${ENTRY_LIMIT}`)) as unknown as {
     id: string;
     code: string;
+    plate: string | null;
     status: string;
     origin: string;
     dest: string;
@@ -84,6 +90,7 @@ export async function trucksForCostEntry(actor: Actor, q: string): Promise<{ row
     rows: list.map((r) => ({
       id: r.id,
       code: r.code,
+      plate: r.plate,
       status: r.status,
       origin: r.origin,
       dest: r.dest,
@@ -120,14 +127,25 @@ export async function batchForCostEntry(
 ): Promise<
   | { kind: 'none' }
   | { kind: 'not_found' }
-  | { kind: 'cancelled'; code: string }
-  | { kind: 'ok'; batch: { id: string; code: string; status: string; originWarehouseId: string; destWarehouseId: string } }
+  | { kind: 'cancelled'; code: string; plate: string | null }
+  | {
+      kind: 'ok';
+      batch: {
+        id: string;
+        code: string;
+        plate: string | null;
+        status: string;
+        originWarehouseId: string;
+        destWarehouseId: string;
+      };
+    }
 > {
   if (!isUuidShaped(raw)) return { kind: 'none' };
   const [batch] = await db
     .select({
       id: batches.id,
       code: batches.code,
+      plate: batches.vehiclePlate,
       status: batches.status,
       originWarehouseId: batches.originWarehouseId,
       destWarehouseId: batches.destWarehouseId,
@@ -136,7 +154,7 @@ export async function batchForCostEntry(
     .where(eq(batches.id, raw))
     .limit(1);
   if (!batch || !mayAt(actor, 'costs.enter_batch', batch.originWarehouseId)) return { kind: 'not_found' };
-  if (batch.status === 'cancelled') return { kind: 'cancelled', code: batch.code };
+  if (batch.status === 'cancelled') return { kind: 'cancelled', code: batch.code, plate: batch.plate };
   return { kind: 'ok', batch };
 }
 
@@ -194,6 +212,8 @@ export interface TodayEntry {
   typeName: string;
   batchId: string | null;
   batchCode: string | null;
+  /** Printed beside `batchCode` (`<TruckName>`). */
+  batchPlate: string | null;
 }
 
 /**
@@ -204,7 +224,7 @@ export interface TodayEntry {
 export async function myCostsToday(actorId: string, today: string): Promise<TodayEntry[]> {
   const rows = (await db.execute(sql`
     SELECT ce.id, ce.cost_date::text AS cost_date, ce.amount, ce.currency, ct.name AS type_name,
-           ce.batch_id, b.code AS batch_code
+           ce.batch_id, b.code AS batch_code, b.vehicle_plate AS batch_plate
       FROM cost_entries ce
       JOIN cost_types ct ON ct.id = ce.cost_type_id
       LEFT JOIN batches b ON b.id = ce.batch_id
@@ -219,6 +239,7 @@ export async function myCostsToday(actorId: string, today: string): Promise<Toda
     type_name: string;
     batch_id: string | null;
     batch_code: string | null;
+    batch_plate: string | null;
   }[];
   return [...rows].map((r) => ({
     id: r.id,
@@ -228,5 +249,6 @@ export async function myCostsToday(actorId: string, today: string): Promise<Toda
     typeName: r.type_name,
     batchId: r.batch_id,
     batchCode: r.batch_code,
+    batchPlate: r.batch_plate,
   }));
 }

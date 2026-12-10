@@ -238,6 +238,10 @@ export async function inTransitBatches(warehouseIds?: string[], opts: { batchIds
     .select({
       id: batches.id,
       code: batches.code,
+      // Printed beside the code (`truckName`) by the in-transit XLSX; the
+      // dashboard's truck rows read it from here too, so a plate comes from
+      // the same row as the code it names.
+      plate: batches.vehiclePlate,
       originCode: warehouses.code,
       destCode: dest.code,
       departedAt: batches.departedAt,
@@ -580,6 +584,7 @@ export async function batchRegister(warehouseIds?: string[]) {
     .select({
       id: batches.id,
       code: batches.code,
+      plate: batches.vehiclePlate,
       status: batches.status,
       originCode: warehouses.code,
       destCode: dest.code,
@@ -638,7 +643,9 @@ export async function batchRegister(warehouseIds?: string[]) {
     const costUsd = Math.round(Number(r.costUsd) * 100) / 100;
     return {
       id: r.id,
+      /** The sort key and the link's text — bare; the plate rides beside it. */
       code: r.code,
+      plate: r.plate,
       status: r.status,
       route: `${r.originCode} → ${r.destCode}`,
       createdAt: r.createdAt,
@@ -825,13 +832,24 @@ export async function clientHistory(clientId: string) {
       ready: sql<number>`count(*) FILTER (WHERE ${boxes.status} = 'ready_for_pickup')`,
       issued: sql<number>`count(*) FILTER (WHERE ${boxes.status} = 'issued')`,
       lostVoid: sql<number>`count(*) FILTER (WHERE ${boxes.status} IN ('lost', 'void'))`,
-      batchCodes: sql<string | null>`(
-        SELECT string_agg(DISTINCT bt.code, ', ')
-        FROM box_movements bm
-        JOIN ${boxes} b2 ON b2.id = bm.box_id
-        JOIN ${batches} bt ON bt.id = bm.ref_id
-        WHERE b2.lot_id = ${receiptLots.id} AND bm.ref_type = 'batch' AND bm.cause = 'batch_departed'
-      )`,
+      /*
+       * The trucks the lot rode, each with its plate — an array, never a
+       * joined string: the plate is printed by `truckName` (the one form), so
+       * the screen can draw each truck as one unbreakable unit and the XLSX
+       * can join the same names. A SQL `code || ' [' || plate || ']'` would
+       * restate the rule without its omissions (blank, the code IS the
+       * plate). Ordered by code, as the `string_agg(DISTINCT …)` it replaces.
+       */
+      trucks: sql<{ code: string; plate: string | null }[]>`coalesce((
+        SELECT json_agg(json_build_object('code', t.code, 'plate', t.plate) ORDER BY t.code)
+        FROM (
+          SELECT DISTINCT bt.code, bt.vehicle_plate AS plate
+          FROM box_movements bm
+          JOIN ${boxes} b2 ON b2.id = bm.box_id
+          JOIN ${batches} bt ON bt.id = bm.ref_id
+          WHERE b2.lot_id = ${receiptLots.id} AND bm.ref_type = 'batch' AND bm.cause = 'batch_departed'
+        ) t
+      ), '[]'::json)`,
     })
     .from(receiptLots)
     .innerJoin(receipts, eq(receiptLots.receiptId, receipts.id))
@@ -968,6 +986,7 @@ export async function costMissingBatches(warnDays: number, warehouseIds?: string
     .select({
       id: batches.id,
       code: batches.code,
+      plate: batches.vehiclePlate,
       originCode: warehouses.code,
       destCode: dest.code,
       departedAt: batches.departedAt,

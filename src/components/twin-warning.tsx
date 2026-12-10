@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import type { TwinGap, TwinLine, TwinView } from '@/modules/wms/accounting/twins';
+import { TruckName } from '@/components/truck-name';
 
 /**
  * «⚠ Bu pul allaqachon yozilgan bo'lishi mumkin» (docs/SARFLAR.md §3, his
@@ -68,7 +69,14 @@ export function TwinWarning({
                 </span>
               )}
               {line.label && <span>{line.label}</span>}
-              {line.where && <span className="text-ink-700">{line.where}</span>}
+              {/* A truck or factory trip with its plate beside the code, one
+                  unbreakable unit; a prixod, a crate or a category as it was. */}
+              {line.where &&
+                (line.wherePlate ? (
+                  <TruckName code={line.where} plate={line.wherePlate} className="text-ink-700" />
+                ) : (
+                  <span className="text-ink-700">{line.where}</span>
+                ))}
               {line.kassa && <span>🏦 {line.kassa}</span>}
               {line.who && <span className="text-ink-500">✍ {line.who}</span>}
               {line.cell && cellLabel?.(line.cell) && (
