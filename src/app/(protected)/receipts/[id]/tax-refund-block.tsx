@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { TaxRefundChip } from '@/components/tax-refund-chip';
+import { truckName } from '@/modules/platform/text/truck-name';
 import { setTaxRefundAction, type TaxRefundActionError } from './tax-refund-actions';
 
 /**
@@ -31,9 +32,9 @@ export function TaxRefundBlock({
 }: {
   receiptId: string;
   on: boolean;
-  /** «KA-045» + the day «📤 Agentga yuborildi» was ticked, as dd.mm. */
-  papers: { code: string; day: string }[];
-  /** Truck codes, forming/loading out of a Chinese warehouse with this prixod aboard. */
+  /** «KA-045», its plate, and the day «📤 Agentga yuborildi» was ticked, as dd.mm. */
+  papers: { code: string; plate: string | null; day: string }[];
+  /** The trucks AS PRINTED (`truckName`), forming/loading out of a Chinese warehouse with this prixod aboard. */
   leaving: string[];
 }) {
   const t = useTranslations('taxRefund');
@@ -76,7 +77,7 @@ export function TaxRefundBlock({
         <div className="space-y-0.5 text-2xs font-semibold text-warn" data-testid="receipt-tax-refund-papers">
           {papers.map((truck) => (
             <p key={truck.code} className="[overflow-wrap:anywhere]">
-              ⚠️ {t('papersSent', { code: truck.code, day: truck.day })}
+              ⚠️ {t('papersSent', { code: truckName(truck.code, truck.plate), day: truck.day })}
             </p>
           ))}
         </div>

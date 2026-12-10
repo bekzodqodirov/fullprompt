@@ -12,6 +12,8 @@ import { LotCheckChip } from '@/components/lot-check-chip';
 import { LotGoodsName } from '@/components/lot-goods-name';
 import { chipFace, type CheckFilter, type LotCheckState } from '@/modules/wms/receipts/lot-check-face';
 import { TaxRefundChip } from '@/components/tax-refund-chip';
+import { TruckName } from '@/components/truck-name';
+import { labelList, TruckLabels } from '@/components/truck-labels';
 import { editorRowShown, filterActive, type EditorFilterRow } from '@/modules/wms/planning/editor-filter';
 
 interface WarehouseOption {
@@ -38,8 +40,13 @@ interface StockLot {
   /** Null for a lot only on the road: it has stood here no days at all. */
   daysInStock: number | null;
   photoId: string | null;
-  /** Which truck(s) brought it here, as printed (`arrivalLabel`: a batch's code, a factory trip's «ZR-… · factory · plate») — '' for a walk-in. */
-  arrival: string;
+  /**
+   * Which truck(s) brought it here, as printed (`arrivalLabel`: «KAS-012
+   * [01A123BC]», a factory trip's «ZR-… [plate] · factory») — empty for a
+   * walk-in. An array since 2026-12-10 (one nowrap unit per truck); a string
+   * in a snapshot the service worker cached before it (`labelList`).
+   */
+  arrival: string[] | string;
   /** Of `available`, the QR-siz cartons (0112); absent in a snapshot cached before it. */
   qrless?: number;
   /**
@@ -62,11 +69,15 @@ interface StockLot {
 }
 interface RoadTruckView {
   code: string;
+  /** Beside the code (2026-12-10); absent from a snapshot cached before it. */
+  plate?: string | null;
   state: 'gate' | 'road' | 'unknown';
   eta: string | null;
 }
 interface FactoryTripView {
   code: string;
+  /** The trip's truck plate (2026-12-10); absent from a snapshot cached before it. */
+  plate?: string | null;
   status: string;
   lines: { owner: string; goods: string; boxes: number }[];
 }
@@ -84,7 +95,8 @@ interface StockCrate {
   kg: number;
   m3: number;
   daysInStock: number;
-  arrival: string;
+  /** As `StockLot.arrival` — every member lot's trucks, once each. */
+  arrival: string[] | string;
   /** Its member lots and how many are checked / asked (0123); absent = no badge. */
   lotsTotal?: number;
   lotsChecked?: number;
@@ -670,9 +682,9 @@ export function PlanEditor({
                 <span className="font-bold">{on ? '☑' : '☐'}</span>
                 <span className="font-mono font-extrabold text-brand-700">
                   {crate.code}
-                  {crate.arrival && (
+                  {labelList(crate.arrival).length > 0 && (
                     <span className="block font-sans text-2xs font-normal text-ink-500">
-                      🚚 {crate.arrival}
+                      🚚 <TruckLabels labels={labelList(crate.arrival)} />
                     </span>
                   )}
                 </span>
@@ -758,15 +770,16 @@ export function PlanEditor({
                           {id.sub}
                         </span>
                       )}
-                      {/* The cell is nowrap for the code; a factory trip's
-                          «ZR-… · factory · plate» wraps instead of widening
-                          the table past a phone. */}
-                      {lot.arrival && (
+                      {/* The cell is nowrap for the code; the trucks wrap
+                          BETWEEN each other instead of widening the table past
+                          a phone — each «CODE [plate]» one unbreakable unit,
+                          so a plate never wraps onto the next truck's line. */}
+                      {labelList(lot.arrival).length > 0 && (
                         <span
                           className="block whitespace-normal font-sans text-2xs font-normal text-ink-500"
                           data-testid="lot-arrival"
                         >
-                          🚚 {lot.arrival}
+                          🚚 <TruckLabels labels={labelList(lot.arrival)} />
                         </span>
                       )}
                       {/* The road part, worded so it is never read as the
@@ -777,15 +790,19 @@ export function PlanEditor({
                           data-testid="lot-road"
                         >
                           🚚 {t('roadLine', { n: lot.road.free })}{' '}
-                          {lot.road.trucks
-                            .map((truck) =>
-                              truck.state === 'gate'
-                                ? `${truck.code} · ${t('roadAtGate')}`
+                          {/* Each truck one unit with its plate; the «;» rides
+                              at the start of the next one (#624). */}
+                          {lot.road.trucks.map((truck, i) => (
+                            <span key={`${truck.code}-${i}`} className="whitespace-nowrap">
+                              {i > 0 && '; '}
+                              <TruckName code={truck.code} plate={truck.plate ?? null} />
+                              {truck.state === 'gate'
+                                ? ` · ${t('roadAtGate')}`
                                 : truck.eta
-                                  ? `${truck.code} · ${truck.eta}`
-                                  : truck.code,
-                            )
-                            .join('; ')}
+                                  ? ` · ${truck.eta}`
+                                  : ''}
+                            </span>
+                          ))}
                         </span>
                       )}
                       {(lot.qrless ?? 0) > 0 && (
@@ -933,7 +950,9 @@ export function PlanEditor({
           <ul className="mt-2 space-y-2">
             {factoryTrips.map((trip) => (
               <li key={trip.code}>
-                <p className="font-mono font-bold">{trip.code}</p>
+                <p className="font-mono font-bold">
+                  <TruckName code={trip.code} plate={trip.plate ?? null} />
+                </p>
                 {trip.lines.map((line, i) => (
                   <p key={i} className="text-xs text-ink-700">
                     {line.owner} · {line.goods} · {line.boxes} 📦

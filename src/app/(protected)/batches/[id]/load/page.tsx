@@ -8,6 +8,7 @@ import { getActor } from '@/modules/platform/rbac/authorize';
 import { mayCountMove } from '@/modules/wms/scanning/count-door';
 import { batchTabHref, mayOpenBatchCard } from '@/modules/wms/batches/card-door';
 import { LoadingScreen } from './loading-screen';
+import { truckNameParts } from '@/modules/platform/text/truck-name';
 
 export default async function LoadPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -28,13 +29,26 @@ export default async function LoadPage({ params }: { params: Promise<{ id: strin
       ? `${batchTabHref(id, 'yuklash')}#count-load`
       : undefined;
 
+  // The plate the loader reads off the truck in front of him (the owner,
+  // 2026-12-10): its own muted line UNDER the code, never inline — at 360 px
+  // the title and «CODE [plate]» do not fit one row, and the header would
+  // break the plate off the code by accident (design R9).
+  const plate = truckNameParts(batch.code, batch.vehiclePlate).plate;
+
   return (
     <div className="mx-auto max-w-lg">
       <div className="mb-2 flex items-baseline gap-2">
         <h1 className="text-xl font-bold">📱 {t('title')}</h1>
-        <Link href={`/batches/${id}`} className="font-mono font-extrabold text-brand-700">
-          {batch.code}
-        </Link>
+        <span>
+          <Link href={`/batches/${id}`} className="font-mono font-extrabold text-brand-700">
+            {batch.code}
+          </Link>
+          {plate !== null && (
+            <span className="block font-mono text-xs text-ink-500" data-testid="truck-plate">
+              {plate}
+            </span>
+          )}
+        </span>
       </div>
       <LoadingScreen batchId={id} countHref={countHref} />
     </div>

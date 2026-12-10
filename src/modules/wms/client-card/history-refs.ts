@@ -14,7 +14,16 @@ import { batches, handovers } from '../../platform/db/schema';
  */
 export interface HistoryRefs {
   handoverWarehouse: Map<string, string>;
-  truckByCode: Map<string, { id: string; originWarehouseId: string; destWarehouseId: string }>;
+  /**
+   * `plate` (2026-12-10): the truck's plate, printed beside its code on the
+   * staff card's leg — resolved HERE, office-side, because `IssuedLeg` is the
+   * customer's wire shape and carries no plate (design R5, the judge's
+   * INTENT-3: a plate added there would reach every customer's phone).
+   */
+  truckByCode: Map<
+    string,
+    { id: string; plate: string | null; originWarehouseId: string; destWarehouseId: string }
+  >;
 }
 
 export async function historyRefs(handoverIds: string[], legCodes: string[]): Promise<HistoryRefs> {
@@ -32,12 +41,15 @@ export async function historyRefs(handoverIds: string[], legCodes: string[]): Pr
           .select({
             id: batches.id,
             code: batches.code,
+            plate: batches.vehiclePlate,
             originWarehouseId: batches.originWarehouseId,
             destWarehouseId: batches.destWarehouseId,
           })
           .from(batches)
           .where(inArray(batches.code, codes))
-      : Promise.resolve([] as { id: string; code: string; originWarehouseId: string; destWarehouseId: string }[]),
+      : Promise.resolve(
+          [] as { id: string; code: string; plate: string | null; originWarehouseId: string; destWarehouseId: string }[],
+        ),
   ]);
   return {
     handoverWarehouse: new Map(hRows.map((r) => [r.id, r.warehouseId])),

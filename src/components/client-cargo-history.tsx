@@ -3,6 +3,8 @@ import { getFormatter, getTranslations } from 'next-intl/server';
 import { groupDigits } from '@/modules/platform/telegram/format';
 import type { IssuedHandover } from '@/modules/wms/client-cabinet/service';
 import { pushLotName } from '@/modules/wms/notices/client-text';
+import type { LegTruck } from '@/modules/wms/client-card/yuklar-view';
+import { TruckName } from './truck-name';
 
 /**
  * «Topshirilgan» — what this client has already collected, one block per
@@ -31,8 +33,11 @@ export async function ClientCargoHistory({
   hrefs: { short: string; year: string };
   /** Handovers whose act this reader may open. */
   actOpen: ReadonlySet<string>;
-  /** A leg's truck id by its code, only where the truck card admits the reader. */
-  legTruck: ReadonlyMap<string, string>;
+  /**
+   * A leg's truck by its code — the id only where the truck card admits the
+   * reader, the plate wherever the office resolved the truck.
+   */
+  legTruck: ReadonlyMap<string, LegTruck>;
 }) {
   const t = await getTranslations('yuklar');
   const format = await getFormatter();
@@ -113,21 +118,21 @@ export async function ClientCargoHistory({
               {h.legs.length > 0 && (
                 <ul className="space-y-0.5 text-xs text-ink-500" data-testid="yuklar-legs">
                   {h.legs.map((leg) => {
-                    const id = legTruck.get(leg.batchCode);
+                    const truck = legTruck.get(leg.batchCode);
                     return (
                       <li key={leg.batchCode} className="flex flex-wrap gap-x-1">
                         <span>🚚</span>
-                        {id ? (
-                          <Link
-                            href={`/batches/${id}`}
-                            className="font-mono text-brand-700 underline"
-                            data-testid="yuklar-leg-truck"
-                          >
-                            {leg.batchCode}
-                          </Link>
-                        ) : (
-                          <span className="font-mono">{leg.batchCode}</span>
-                        )}
+                        {/* The plate comes from the office's own lookup
+                            (history-refs.ts): the customer's leg carries none,
+                            and the Mini App and the bot «Tarix» stay as they
+                            are (design R5). */}
+                        <TruckName
+                          code={leg.batchCode}
+                          plate={truck?.plate ?? null}
+                          href={truck?.id ? `/batches/${truck.id}` : null}
+                          className="font-mono"
+                          linkTestId="yuklar-leg-truck"
+                        />
                         <span>
                           ({leg.fromPlace} → {leg.toPlace})
                         </span>

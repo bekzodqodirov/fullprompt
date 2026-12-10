@@ -576,8 +576,13 @@ export interface RoadSnapshot {
   lots: RoadOwedLot[];
   /** Free on the origin's shelf and claimable by this truck. */
   shelf: { code: string; lotId: string }[];
-  /** Still on an inbound truck, with that truck's code. */
-  inbound: { code: string; truck: string }[];
+  /**
+   * Still on an inbound truck, with that truck's code — a key the phone's
+   * verdict and the toast's plate lookup match on — and its plate beside it
+   * for the toast that names the truck (2026-12-10, design R2: a code stays
+   * bare, the plate travels in its own field).
+   */
+  inbound: { code: string; truck: string; plate: string | null }[];
   capped: boolean;
 }
 
@@ -586,7 +591,12 @@ export interface RoadOwedLot {
   /** «GS777-A», the label every screen prints. */
   label: string;
   owed: number;
-  /** The inbound trucks its road cartons are on, by code. */
+  /**
+   * The inbound trucks its road cartons are on, AS PRINTED — «KAS-020
+   * [01A123BC]» (`truckName`, the owner's 2026-12-10 ask). Strings, read
+   * only to be printed: the card and the loading screen draw each as one
+   * nowrap unit. Sorted by code.
+   */
   trucks: string[];
 }
 
@@ -635,7 +645,7 @@ export async function roadOwedForTruck(
   );
   const w = sql`${originId}::uuid`;
   const cartons = (await exec.execute(sql`
-    SELECT b.lot_id, b.short_code, rib.code AS truck
+    SELECT b.lot_id, b.short_code, rib.code AS truck, rib.vehicle_plate AS plate
       FROM boxes b
       LEFT JOIN batches rib ON rib.id = b.current_batch_id
      WHERE b.lot_id IN (${lotList})
@@ -643,24 +653,29 @@ export async function roadOwedForTruck(
             OR ${roadCartonSql('b', w)})
      ORDER BY b.lot_id, b.seq_in_lot
      LIMIT ${ROAD_CODES_CAP + 1}
-  `)) as unknown as { lot_id: string; short_code: string; truck: string | null }[];
+  `)) as unknown as { lot_id: string; short_code: string; truck: string | null; plate: string | null }[];
   const shipped = cartons.slice(0, ROAD_CODES_CAP);
-  const trucks = new Map<string, Set<string>>();
+  // Per lot, each truck once: code → plate (one truck, one plate).
+  const trucks = new Map<string, Map<string, string | null>>();
   for (const c of cartons) {
     if (!c.truck) continue;
-    const set = trucks.get(c.lot_id) ?? new Set<string>();
-    set.add(c.truck);
-    trucks.set(c.lot_id, set);
+    const byCode = trucks.get(c.lot_id) ?? new Map<string, string | null>();
+    byCode.set(c.truck, c.plate);
+    trucks.set(c.lot_id, byCode);
   }
   return {
     lots: owed.map((o) => ({
       lotId: o.lot_id,
       label: `${codeIdentity(o.marking, o.client_code).main}-${o.letter ?? '?'}`,
       owed: Number(o.owed),
-      trucks: [...(trucks.get(o.lot_id) ?? [])].sort(),
+      trucks: [...(trucks.get(o.lot_id) ?? new Map<string, string | null>())]
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([code, plate]) => truckName(code, plate)),
     })),
     shelf: shipped.filter((c) => !c.truck).map((c) => ({ code: c.short_code, lotId: c.lot_id })),
-    inbound: shipped.filter((c) => c.truck).map((c) => ({ code: c.short_code, truck: c.truck! })),
+    inbound: shipped
+      .filter((c) => c.truck)
+      .map((c) => ({ code: c.short_code, truck: c.truck!, plate: c.plate })),
     capped: cartons.length > ROAD_CODES_CAP,
   };
 }

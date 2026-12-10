@@ -169,6 +169,7 @@ export interface AnnulState {
   repaired?: boolean;
   boxesVoided?: number;
   costEntriesVoided?: number;
+  /** The retired trucks as printed — «KAS-012 [01A123BC]» (`truckName`). */
   batchesRetired?: string[];
   error?: string;
 }
@@ -203,7 +204,7 @@ export async function annulReceiptAction(
       repaired: res.repaired,
       boxesVoided: res.boxesVoided,
       costEntriesVoided: res.costEntriesVoided,
-      batchesRetired: res.batchesRetired,
+      batchesRetired: res.batchesRetiredNames,
     };
   } catch (err) {
     if (err instanceof AnnulError) return { error: err.code };

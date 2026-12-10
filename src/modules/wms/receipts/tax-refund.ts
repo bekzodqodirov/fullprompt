@@ -133,10 +133,14 @@ export async function taxRefundReceiptsAmong(receiptIds: readonly string[]): Pro
  * naming them (§J3): taking the mark off cargo that is about to be papered
  * for export is the one press worth a second look.
  */
-export async function chinaTrucksLoadingReceipt(receiptId: string): Promise<string[]> {
+export async function chinaTrucksLoadingReceipt(
+  receiptId: string,
+): Promise<{ code: string; plate: string | null }[]> {
   if (!isUuidShaped(receiptId)) return [];
+  // The plate rides beside the code (2026-12-10): the confirmation names each
+  // truck as `truckName` prints it, the code staying the bare name.
   const rows = (await db.execute(sql`
-    SELECT DISTINCT b.code
+    SELECT DISTINCT b.code, b.vehicle_plate AS plate
       FROM (${riderRowsSql({
         boxes: sql`SELECT bx.id FROM boxes bx JOIN receipt_lots bl ON bl.id = bx.lot_id WHERE bl.receipt_id = ${receiptId}::uuid`,
       })}) rr
@@ -145,6 +149,6 @@ export async function chinaTrucksLoadingReceipt(receiptId: string): Promise<stri
      WHERE b.status IN ('forming', 'loading')
        AND upper(trim(coalesce(ow.country, ''))) = 'CN'
      ORDER BY b.code
-  `)) as unknown as { code: string }[];
-  return rows.map((row) => row.code);
+  `)) as unknown as { code: string; plate: string | null }[];
+  return rows.map((row) => ({ code: row.code, plate: row.plate }));
 }

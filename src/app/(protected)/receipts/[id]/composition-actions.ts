@@ -14,6 +14,7 @@ import {
   lotTrucksFor,
   saveComposition,
 } from '@/modules/wms/receipts/lot-composition';
+import { truckName } from '@/modules/platform/text/truck-name';
 
 /**
  * The receipt card's lot tarkibi doors (docs/LOT-TARKIBI.md §8). Called with
@@ -81,7 +82,9 @@ async function afterWrite(lotId: string): Promise<string[]> {
     revalidatePath(`/batches/${truck.batchId}/tnved`);
     revalidatePath(`/batches/${truck.batchId}`);
   }
-  return trucks.filter((truck) => truck.frozen).map((truck) => truck.code);
+  // AS PRINTED — «KAS-012 [01A123BC]» (`truckName`, 2026-12-10): the save's
+  // ✅ line names the sent trucks and nothing looks them up.
+  return trucks.filter((truck) => truck.frozen).map((truck) => truckName(truck.code, truck.plate));
 }
 
 export async function saveLotCompositionAction(payload: unknown): Promise<CompositionActionResult> {

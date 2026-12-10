@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from 'react';
 import { annulReceiptAction, type AnnulState } from './actions';
+import { truckName } from '@/modules/platform/text/truck-name';
 
 export interface AnnulLabels {
   open: string;
@@ -24,7 +25,7 @@ export interface AnnulPreviewProps {
   boxLine: string;
   costLine: string;
   unconvertedCount: number;
-  batchLines: { code: string; status: string; willRetire: boolean }[];
+  batchLines: { code: string; plate: string | null; status: string; willRetire: boolean }[];
   pendingPlanCount: number;
   clientLiveTxCount: number;
   clientLedgerHref: string | null;
@@ -94,7 +95,7 @@ export function AnnulReceiptForm({
           <li data-testid="annul-preview-batches">
             🚚 {labels.batches}:{' '}
             {preview.batchLines
-              .map((b) => `${b.code} (${b.status}${b.willRetire ? ` → ${labels.willRetire}` : ''})`)
+              .map((b) => `${truckName(b.code, b.plate)} (${b.status}${b.willRetire ? ` → ${labels.willRetire}` : ''})`)
               .join(', ')}
           </li>
         )}

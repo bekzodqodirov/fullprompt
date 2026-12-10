@@ -365,6 +365,11 @@ export interface FoundBoxSummary {
   /** Where the record said it was — a warehouse code or a truck code. */
   fromWhCode: string | null;
   fromBatchCode: string | null;
+  /**
+   * That truck's plate, printed beside its code (`truckName`, 2026-12-10).
+   * The code above stays the bare name — tests and the message key on it.
+   */
+  fromBatchPlate: string | null;
   landedStatus: string;
 }
 
@@ -512,6 +517,7 @@ export async function acceptFoundBox(
       product: label?.product ?? '',
       fromWhCode: fromWh?.code ?? null,
       fromBatchCode: fromBatch?.code ?? null,
+      fromBatchPlate: fromBatch?.vehiclePlate ?? null,
       landedStatus,
     } satisfies FoundBoxSummary;
   });
@@ -815,6 +821,9 @@ export async function transitTrucks(
     .select({
       id: batches.id,
       code: batches.code,
+      // Beside the code on the strip (the owner, 2026-12-10): a truck on the
+      // road is known in the yard by its plate.
+      plate: batches.vehiclePlate,
       originCode: warehouses.code,
       destCode: dest.code,
       departedAt: batches.departedAt,

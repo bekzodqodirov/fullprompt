@@ -1,7 +1,7 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { redirect } from 'next/navigation';
-import Link from 'next/link';
+import { TruckName } from '@/components/truck-name';
 import { getTranslations } from 'next-intl/server';
 import { db } from '@/modules/platform/db/client';
 import {
@@ -168,11 +168,14 @@ export default async function MapPage({
   // and no fix (drawn, it would sit on its destination warehouse and read
   // «arrived» — `TruckMarker.placed`), or on a road nobody modelled with no
   // phone (`truckFor` null). Either way «no trucks on the road» would be false.
-  const unplaced: { batchId: string; code: string }[] = [];
+  // Named with the plate beside the code (the owner, 2026-12-10): a truck
+  // the map cannot place is looked for by the plate the driver is reached by.
+  // The lorry LABELS on the canvas stay the bare code (design R5).
+  const unplaced: { batchId: string; code: string; plate: string | null }[] = [];
   for (const { batch, ...ends } of transit) {
     const truck = await truckFor(batch, ends, waits, fixes.get(batch.id));
     if (truck?.placed) trucks.push(truck);
-    else unplaced.push({ batchId: batch.id, code: batch.code });
+    else unplaced.push({ batchId: batch.id, code: batch.code, plate: batch.vehiclePlate });
   }
 
   // Factory trucks (0100) for whoever may open a pickup card — an estimate
@@ -259,12 +262,14 @@ export default async function MapPage({
         <p data-testid="map-unplaced" className="text-sm text-ink-600">
           {t('unplaced')}{' '}
           {unplaced.map((tr, i) => (
-            <span key={tr.batchId}>
-              {i > 0 && ', '}
-              <Link href={`/batches/${tr.batchId}`} className="font-mono font-semibold text-brand-700 underline">
-                {tr.code}
-              </Link>
-            </span>
+            <TruckName
+              key={tr.batchId}
+              code={tr.code}
+              plate={tr.plate}
+              href={`/batches/${tr.batchId}`}
+              lead={i > 0 ? ', ' : undefined}
+              linkClassName="font-mono font-semibold text-brand-700 underline"
+            />
           ))}
         </p>
       )}
