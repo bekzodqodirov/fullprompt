@@ -11205,6 +11205,38 @@ STOPPING RULE
 the next layer is the CI-order run and his first use, not another review.
 
 
+## To'liq AI sotuvchi, stage 4 «Sana» — the night the website's truck table ends (2026-12-09; NO migration, ledger 155; numbered #1880)
+
+1880. **The 01.01.2027 switch is rehearsed, and his ✅ can be given AHEAD (docs/ai-toliq/qurish/STAGE-4-6.md P6).** From
+`SITE_TARIFF.validThrough` + 1 the AI prices the truck from /admin/tarif's China column alone (`truckEstimate`'s
+second branch, built in part 1). Two things stood between that and a quiet morning. (a) Nobody could see, before
+the date, what twenty ordinary customers would be told on the 1st: `scripts/agent-tariff-rehearsal.ts` (through
+`migrate`, READ ONLY, deliberately not a package.json script — #1228) prices `REHEARSAL_LOADS` on both days with the
+tool's own arithmetic (`tariff-rehearsal.ts` `rehearse`, pure; the tool's minimum handed in as
+`belowTruckMinimumFacts`, never restated) and prints figure, unit, days or refusal and a verdict per load (same /
+moved / lost / gained / refused / minimum), then asks the gate itself — `tariffUnconfirmed` at 10:00 Tashkent on the
+1st — whether the first priced reply will wait. Measured on his seeded column: 19 of 20 the same, one below the
+minimum; the website's days (15–25) ARE the tool's, so nothing moves unless he types a list dated 2027. (b) A list
+dated 01.01 coming into force is a CHANGE to `tariffUnconfirmed` (#1866's rule, kept), so every priced reply of the
+morning waited for a ✅ he could only give that morning. **The pre-vouch**: `confirmTariff(actor, seen, ctx, {forDay})`
+— the same door (`mayRunAgent`), the same shared wait on the zone's list lock, the same «only what was shown» (the
+stamp of the column as it will stand that day, `tariffFingerprintFor`) — writes an AUDIT row
+(`after.via = 'tarif_oldindan'`, `forDay`, `fingerprint`, `readAt`) on the send-caps entity, and the gate reads the
+newest twenty back (`tariffPrevouches`). It STANDS for a day's column iff one row carries that column's stamp AND
+nothing in the column as of that day was written after the row's read moment (`prevouchStands`: written ≤ readAt).
+Both halves are load-bearing and red-proven: without the stamp a different column passes; without the write time a
+list corrected after his look and typed BACK to the vouched prices passes — and so does any old row on a rerun,
+because audit_log takes no DELETE (the first red proof went red on exactly that). Today's mark is NOT moved: the
+column in force today is not what he looked at. A day that is today, past or not a calendar day is `tariff_day`
+(words on the page and the bot). WHY AN AUDIT ROW AND NOT A COLUMN: stage 1b is being built in another thread and a
+migration here would race its number (the fortieth collision would be the cheapest to avoid); the audit row is
+also the record of who vouched. The page names the NEAREST list dated ahead (`nextTariffPrevouch`) with its button
+for the holder or a super_admin; the gate's cost is one indexed audit read only when a change stands after his last
+✅. The tool's description stopped saying «saytdagi kalkulyator narxi» — from the 1st it is not the website's — and
+reads «yo'lkira jadvali narxi» (its refusal «Yo'lkira narxini aytib bo'lmaydi»). STATED, not built: the speech trial
+on 01.01 itself (his 14 c — no replay), and a suite-wide run on a faked 2027 clock (no faketime in this container;
+the unit test drives `rehearse` on both days instead).
+
 ## Horgos — Qashqar ustunidan (2026-12-09; NO migration, ledger stays 155; numbered #1881-, after the other session's stage 4 «Sana» took #1880 and merged first — the FORTY-SECOND collision; spec `docs/TARIF-ROYXAT.md` §9, binding)
 
 1881. **His «1 a»: Horgos's column IS Kashgar's from 09.12.2026 — a fixed, dated fact in code, applied in `asLists`.**

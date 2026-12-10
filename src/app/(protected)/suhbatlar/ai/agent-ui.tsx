@@ -36,6 +36,7 @@ import {
   agentRetireFactAction,
   agentSendCapsAction,
   agentConfirmTariffAction,
+  agentPrevouchTariffAction,
   agentSessionAction,
   type AgentActionResult,
 } from '@/modules/wms/agent/web-actions';
@@ -1224,6 +1225,29 @@ export function TariffConfirmButton({ seen }: { seen: string }) {
         onClick={() => run(() => agentConfirmTariffAction(seen))}
       >
         {t('tariffConfirm')}
+      </button>
+      <Feedback error={error} note={null} />
+    </div>
+  );
+}
+
+/**
+ * «✅ 01.01 dagi tarif to'g'ri» (stage 4 «Sana», DECISIONS #1880) — vouches AHEAD for the China column as it will
+ * stand on `day` (`seen`, the stamp the page drew for that day), so the morning a list comes into force does not
+ * hold every priced reply for his ✅.
+ */
+export function TariffPrevouchButton({ seen, day, label }: { seen: string; day: string; label: string }) {
+  const { pending, error, run } = useAction();
+  return (
+    <div className="space-y-1">
+      <button
+        type="button"
+        className="btn-secondary"
+        disabled={pending || seen === ''}
+        data-testid="agent-tariff-prevouch-confirm"
+        onClick={() => run(() => agentPrevouchTariffAction(seen, day))}
+      >
+        {label}
       </button>
       <Feedback error={error} note={null} />
     </div>

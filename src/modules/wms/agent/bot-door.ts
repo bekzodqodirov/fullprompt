@@ -453,6 +453,8 @@ export const TARIFF_CONFIRM_WORDS: Record<TariffConfirmRefusal | 'ok' | 'not_you
   not_ready: 'Server hali yangilanmagan — keyinroq bosing.',
   forbidden: 'Bu tugmani faqat AI sotuvchi akkaunti egasi bosadi.',
   tariff_changed: 'Tarif xabardan keyin o‘zgardi — «/admin/tarif»ni qayta ko‘rib, «Suhbatlar → AI sotuvchi» sahifasida tasdiqlang.',
+  // Only the page offers the pre-vouch (stage 4 «Sana»); a bot press never names a day.
+  tariff_day: 'Bu sana uchun oldindan tasdiqlab bo‘lmaydi — «Suhbatlar → AI sotuvchi» sahifasini qayta oching.',
 };
 
 /**

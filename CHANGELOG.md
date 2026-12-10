@@ -41,6 +41,27 @@ Aks holda faqat `/api/version` bugungi vaqtni ko'rsatishi kerak. **tg-listen ham
    - a) ⭐ ha, kerak bo'lganda aytaman;
    - b) sahifaga «Alohida narx» tugmasi qo'yilsin.
 
+## 2026-12-09 — AI sotuvchi: 01.01.2027 dagi tarif almashinuviga tayyorgarlik («Sana»)
+
+Saytdagi mashina narxlari jadvali **31.12.2026** da tugaydi. 1-yanvardan AI mashina yo'lkirasini faqat «/admin/tarif»
+dagi Xitoy ustunidan aytadi. Shu kunni oldindan tekshirib qo'yish uchun ikki narsa qo'shildi.
+
+**Migratsiya yo'q.** Deploydan keyin son o'zgarmaydi (**155**), `/api/version` bugungi vaqtni ko'rsatishi kerak.
+
+### Nima o'zgardi
+- **Repetitsiya (faqat o'qiydi, hech narsa yozmaydi).** Serverda:
+  `docker compose run --rm migrate pnpm exec tsx scripts/agent-tariff-rehearsal.ts`
+  20 ta odatiy yukni (kichigidan 60 kubgacha) 31.12 va 01.01 uchun AI ning o'z hisobi bilan narxlaydi: narx, kub
+  yoki kg, kun, rad etilsa sababi va «o'zgardimi». Oxirida: 1-yanvar ertalab birinchi narxli javob sizning ✅ ingizni
+  kutadimi yoki yo'q, kutsa — nima qilish kerak. Hozirgi ustunda 20 tadan 19 tasi ikki kunda bir xil narx, bittasi
+  minimaldan kam (narx aytilmaydi).
+- **Oldindan tasdiqlash.** Agar Xitoy ustuniga 01.01.2027 dan yangi ro'yxat yozsangiz, «Suhbatlar → AI sotuvchi»
+  sahifasida «✅ 01.01.2027 dagi tarif to'g'ri» tugmasi chiqadi. Uni hozir bossangiz, 1-yanvar ertalab narxli
+  javoblar to'xtab turmaydi. Agar keyin o'sha ro'yxatni yana o'zgartirsangiz — hatto eski narxga qaytarsangiz ham —
+  tasdiq bekor bo'ladi va qaytadan bosish kerak. Bugungi «✅ Tarif to'g'ri» bunga tegmaydi.
+- AI ga beriladigan vosita nomi «saytdagi kalkulyator narxi» emas, endi «yo'lkira jadvali narxi».
+
+
 ## 2026-12-08 — Yo'lkira tarifi: ro'yxat bilan kiritish
 
 Sizning so'zlaringiz: «yolkira tariflarini kirgazish bardak bolib ketyabti eski narx ham tablega yozilib qolyabti …
