@@ -30,6 +30,7 @@ import {
   type ComposeReply,
 } from '@/modules/wms/agent/run';
 import { chatForm } from '@/modules/wms/agent/context';
+import { joinParts, type TurnPart } from '@/modules/wms/agent/turn';
 import { WAREHOUSE_ADDRESS_SEED } from '@/modules/wms/agent/kb';
 import { GS_REMINDER, SEED_FACTS } from '@/modules/wms/agent/seed-kb';
 import type { ToolOutcome } from '@/modules/wms/agent/tools';
@@ -478,6 +479,21 @@ describe('an avia quote: the address is his (his fourth set «2»)', () => {
 
     it.each(DIRECTS)('off: the same reply in %s asks him too — «%s»', (language, reply) => {
       expect(rule(compose(language, { replyText: reply }), [air], aviaChat)).toMatchObject({ needsOwner: true, ownerQuestion: line });
+    });
+
+    // Stage 1b P1: the machine may cut a reply into messages anywhere, and the customer reads them one after another.
+    // «Yukni olib» and «keling.» are one hand-over — the paragraph reading alone ends a sentence between them and reads
+    // two halves that direct nothing.
+    it('armed: a hand-over cut across two messages asks HIM — read as the customer reads the turn (stage 1b P1)', () => {
+      const parts: TurnPart[] = [
+        { kind: 'prose', body: `${quoted} Yukni olib` },
+        { kind: 'prose', body: 'keling.' },
+      ];
+      const replyText = joinParts(parts);
+      expect(talksDelivery(replyText), 'the paragraph reading alone sees no hand-over').toBe(false);
+      expect(ruleArmed(compose('uz', { replyText, parts }), [air], aviaChat)).toMatchObject({ needsOwner: true, ownerQuestion: line });
+      // The same words as ONE message with a blank line in it are the paragraph reading only — what every pre-1b reply was.
+      expect(ruleArmed(compose('uz', { replyText }), [air], aviaChat)).toMatchObject({ needsOwner: false, ownerQuestion: '' });
     });
 
     // Fix pass 3 — the check of that fix: its lists turned ordinary replies in a flight chat into his «avia manzilini
@@ -966,8 +982,10 @@ describe('written down for the model', () => {
     // His price act is read once per run and given to the rule (spec SPEC-P1-v2 §1.2) — the same `act` on both paths.
     // DELIBERATE EDIT (stage 1a P3): the honest line (`withBotAnswer`) wraps the avia rule's draft on both paths, and the
     // inbound path's tayyor matn (`system`) takes none of the three — its reply is the code's, never a road's.
+    // DELIBERATE EDIT (stage 1b P1): the turn is put together around that draft (`withTurn`, the messages rule 3 allowed),
+    // and the policy judges the turn's parts (`partsOfReply`) — every message, and the whole in every reading.
     const path =
-      /const drafted = (?:system \? loop\.compose : )?withBotAnswer\(withAviaRule\(withRailRule\(loop\.compose, ctx\), loop, ctx, act\), ctx\);[\s\S]*?body: drafted\.replyText,[\s\S]*?const c = withAviaGuard\(drafted, policy, loop, ctx\);\s*const \{ actions, notes \} = validateActions\(c,/gu;
+      /const drafted = withTurn\(\s*(?:system \? loop\.compose : )?withBotAnswer\(withAviaRule\(withRailRule\(loop\.compose, ctx\), loop, ctx, act\), ctx\),\s*loop\.turnParts,?\s*\);[\s\S]*?parts: partsOfReply\(drafted\),[\s\S]*?const c = withAviaGuard\(drafted, policy, loop, ctx\);\s*const \{ actions, notes \} = validateActions\(c,/gu;
     expect(src.match(path)?.length).toBe(2);
   });
 
@@ -977,7 +995,10 @@ describe('written down for the model', () => {
     expect(src).toMatch(/aviaOnly: input\.memory\.aviaOnly === true,/u);
     expect(src).toMatch(/aviaMentioned: input\.memory\.aviaMentioned === true,/u);
     // …and the warehouses are read for the warning as well as the block.
-    expect(src).toMatch(/input\.memory\.aviaOnly === true \|\| input\.memory\.aviaMentioned === true \|\| airMentionIn\(input\.body\)\s*\? warehouseAddressTexts\(\)/u);
+    // DELIBERATE EDIT (stage 1b P1): the reply's own flight is looked for in every reading of the turn, not in its joined
+    // text alone — a split may cut «空运» in two (`readsWarehouses`, pinned by agent-turn-check.test.ts).
+    expect(src).toMatch(/readsWarehouses\(input\.memory, readingsOf\(partTexts\(input\.parts\), body\)\) \? warehouseAddressTexts\(\)/u);
+    expect(src).toMatch(/return memory\.aviaOnly === true \|\| memory\.aviaMentioned === true \|\| readings\.some\(\(r\) => airMentionIn\(r\)\);/u);
     expect(src).toMatch(/quotableHan: input\.memory\.quotableHan \?\? '',/u);
   });
 });
@@ -1223,6 +1244,18 @@ describe('the fifth review (#1540): a question asks for the road, a concession c
     const reply = `Assalomu alaykum! Power bank avia bilan ketmaydi — faqat avto yoki temir yoʻl bilan ketadi. ${answer('china_address_yiwu@1')}`;
     expect(railChat(ctx, compose('uz', { replyText: reply }))).toBe(false);
     expect(verdictOfReply(ctx, reply).blocks.map((b) => b.code)).toContain('avia_address');
+  });
+
+  it('a rail quote cut across two messages is still a rail quote — read as the customer reads the turn (stage 1b P1)', () => {
+    const ctx = ctxOf('Salom, Ivudan 300 kg', 'latin');
+    const parts: TurnPart[] = [
+      { kind: 'prose', body: "Temir yo'l bilan taxminan" },
+      { kind: 'prose', body: "900 $ bo'ladi." },
+    ];
+    const replyText = joinParts(parts);
+    // As one message with a blank line in it, the rail word and the figure sit in two statements: no rail quote.
+    expect(railChat(ctx, compose('uz', { replyText }))).toBe(false);
+    expect(railChat(ctx, compose('uz', { replyText, parts }))).toBe(true);
   });
 
   it('the everyday ways to say «by air» are the flight\'s', () => {

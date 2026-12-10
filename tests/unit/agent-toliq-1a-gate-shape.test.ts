@@ -48,6 +48,7 @@ function eligible(): AutoGateInput {
       category: 'greeting',
       language: 'uz',
       body: 'Assalomu alaykum! Qanday yordam bera olaman?',
+      parts: ['Assalomu alaykum! Qanday yordam bera olaman?'],
       confidence: 0.9,
       ledger: [],
       hasEstimate: false,

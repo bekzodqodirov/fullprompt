@@ -62,6 +62,7 @@ import { readSendCaps } from './send-caps';
 import { isTashkentNight } from './send-step';
 import { sendWindowFor } from './send-window';
 import { sendsToday } from './today';
+import { partsOf, partTexts, readingsOf } from './turn';
 import { CATEGORIES } from './tools';
 import { SYSTEM_REPLY_REASONS, type AnswerMark, type DraftPolicyJson, type NoteCode, type SystemReplyReason } from './types';
 import { answerStale } from './owner-answer';
@@ -437,6 +438,8 @@ export async function autoFactsFor(
   // The machine's words carry the machine's figures; his own (✏️) are never auto-pressed anyway.
   const quoted = estimates.length > 0 && d.finalBody === null;
   const calcQuoted = Array.isArray(memory?.calcPrices) && memory.calcPrices.length > 0 && d.finalBody === null;
+  // The turn in every reading it is judged in — the parts joined, and the messages one after another (turn.ts).
+  const readings = readingsOf(partTexts(partsOf(d)), joinedBody(d));
   return {
     config: {
       armed: auto?.armed === true,
@@ -460,9 +463,10 @@ export async function autoFactsFor(
       actionTypes: actions.map((a) => (typeof a?.type === 'string' ? a.type : '?')),
       category: d.category,
       language: d.language,
-      // The turn as ONE text (card `joinedBody`) — what every whole-text gate fact was measured on; the per-part
-      // facts are their own (`money.partWithoutDestination`, stage 1b P1).
+      // The turn as ONE text (card `joinedBody`) — what every whole-text gate fact was measured on — and as the
+      // messages it goes as, for the facts asked per money part (`destinationUnsaid`, stage 1b §6.2).
       body: joinedBody(d),
+      parts: partTexts(partsOf(d)),
       confidence: confidenceOf(d.confidence),
       ledger: ledgerLinesOf(policy.ledger),
       hasEstimate: memory?.hasEstimate === true,
@@ -471,12 +475,15 @@ export async function autoFactsFor(
       calcPricesStored: Array.isArray(memory?.calcPrices) && memory.calcPrices.length > 0,
       customerLocale: memory?.customerLocale ?? null,
       // A Chinese numeral the readers cannot tell from a word (0148 fix) — over the reply less its facts' quoted
-      // Chinese, as G1 reads it; a memory that cannot be read holds one (fails closed).
-      unreadNumeral: unreadOf(joinedBody(d), memory),
+      // Chinese, as G1 reads it, in every reading of the turn (turn.ts `readingsOf`); a memory that cannot be read
+      // holds one (fails closed).
+      unreadNumeral: readings.some((r) => unreadOf(r, memory)),
     },
     tools,
     money: {
-      unnamed: memory ? unnamedOf(joinedBody(d), memory) : false,
+      // Every reading (stage 1b P1): a figure that reads as a price only across two messages is a price all the same,
+      // and it names its load in the sentence the customer reads it in.
+      unnamed: memory ? readings.some((r) => unnamedOf(r, memory)) : false,
       // The stored figures priced again NOW (§1.3) — at the scheduling and again at the press, with the function the
       // send step asks: a tariff edit or a new avia rate during the hold never lets the old figure out by itself.
       moved: quoted ? (await estimatesStand(estimates, opts.now)) === 'estimate_moved' : false,

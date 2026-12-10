@@ -8,11 +8,13 @@ import { normalizeDigits, unverifiableNumeral } from '@/modules/wms/agent/digits
 import { servedText, WAREHOUSE_ADDRESS_SEED, type KbHit } from '@/modules/wms/agent/kb';
 import type { AgentLocale, ScriptName } from '@/modules/wms/agent/locale';
 import { extractNumbers, PHONE_RE, sourceFor, urlsIn, type FoundNumber, type NumberSource } from '@/modules/wms/agent/numbers';
-import { addressAnchorsOf, checkAgentReply, foreignCodes, hanOnly, promiseHits, vagueTravelTime, type PolicyInput, type PolicyResult } from '@/modules/wms/agent/policy';
+import { addressAnchorsOf, checkAgentReply, checkTurn, foreignCodes, hanOnly, promiseHits, vagueTravelTime, type PolicyInput, type PolicyResult } from '@/modules/wms/agent/policy';
 import { stableHead } from '@/modules/wms/agent/prompt';
 import { memoryFor, type ComposeReply } from '@/modules/wms/agent/run';
 import { GS_REMINDER, SEED_FACTS } from '@/modules/wms/agent/seed-kb';
 import { runTool, type ToolEnv } from '@/modules/wms/agent/tools';
+import { joinParts, type TurnPart } from '@/modules/wms/agent/turn';
+import { cutPairs, sentenceCuts, threeAt, twoAt } from './fixtures/turn-cuts';
 
 /**
  * The incident of 2026-10-29: «Assalomu alaykum» to his client-only number,
@@ -86,18 +88,18 @@ const ANCHORS = addressAnchorsOf(
 );
 const usage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
 
-/** The policy over a reply, on the memory a real run stores (`memoryFor`) — as `policyFor` maps it. */
-function verdict(
+/**
+ * What `policyFor` hands the policy, on the memory a real run stores (`memoryFor`) for this reply — everything but the
+ * text the policy reads and its same-text count.
+ */
+function worldOf(
   lines: readonly string[],
   script: ScriptName,
-  language: AgentLocale,
-  reply: string,
+  reply: ComposeReply,
   facts: KbHit[] = FACTS,
-  patch: Partial<PolicyInput> = {},
-): PolicyResult {
-  const mem = memoryFor(ctxOf(lines, script), { compose: compose(language, reply), tools: [], outcomes: [], usage, aviaDays: AVIA_DAYS_DEFAULT }, facts, 'gsr-t');
-  return checkAgentReply({
-    body: reply,
+): Omit<PolicyInput, 'body' | 'fingerprintPeers'> {
+  const mem = memoryFor(ctxOf(lines, script), { compose: reply, tools: [], outcomes: [], usage, aviaDays: AVIA_DAYS_DEFAULT }, facts, 'gsr-t');
+  return {
     language: mem.language,
     customerScript: mem.customerScript,
     numberSources: mem.sources,
@@ -112,7 +114,6 @@ function verdict(
     staffNames: ['Murod Aliyev'],
     customerNames: [],
     canary: mem.canary,
-    fingerprintPeers: 0,
     urlsToChat7d: 0,
     urlsToday: 0,
     hasEstimate: mem.hasEstimate,
@@ -124,8 +125,29 @@ function verdict(
     aviaMentioned: mem.aviaMentioned === true,
     quotableHan: mem.quotableHan ?? '',
     warehouseAddress: ANCHORS,
-    ...patch,
-  });
+  };
+}
+
+/** The policy over a reply, on the memory a real run stores (`memoryFor`) — as `policyFor` maps it. */
+function verdict(
+  lines: readonly string[],
+  script: ScriptName,
+  language: AgentLocale,
+  reply: string,
+  facts: KbHit[] = FACTS,
+  patch: Partial<PolicyInput> = {},
+): PolicyResult {
+  return checkAgentReply({ ...worldOf(lines, script, compose(language, reply), facts), body: reply, fingerprintPeers: 0, ...patch });
+}
+
+/**
+ * The same reply sent as these MESSAGES (stage 1b, a turn in parts): `checkTurn` on the memory a real run stores for
+ * the turn — the joined text and its parts, as `withTurn` hands them on — with nobody else ever sent any of them.
+ */
+function verdictTurn(lines: readonly string[], script: ScriptName, language: AgentLocale, messages: readonly string[]): PolicyResult {
+  const parts: TurnPart[] = messages.map((body) => ({ kind: 'prose', body }));
+  const world = worldOf(lines, script, { ...compose(language, joinParts(parts)), parts });
+  return checkTurn({ ...world, parts, partFingerprintPeers: parts.map(() => 0), turnFingerprintPeers: 0 });
 }
 
 const UZ = ['Assalomu alaykum', 'yuk bor', 'narxi qancha', 'Xitoydan'];
@@ -415,38 +437,43 @@ describe('P10: paid on arrival, before the cargo is taken, is the company’s ru
   });
 });
 
+/** The first replies to «Assalomu alaykum» that get their ✅ — the incident's shapes, in each script the chat may hold. */
+const FIRST_UZ: readonly string[] = [
+  "Va alaykum assalom! Xitoydan yuk olib kelishda yordam beraman. Qanday yuk olib kelmoqchisiz?",
+  "Assalomu alaykum! Qanday yuk olib kelmoqchisiz? Necha kub yoki necha kg bo‘ladi?",
+  "Assalomu alaykum! Narxni aytishim uchun yozing:\n1. Tovar nomi\n2. Hajmi (kub)\n3. Og'irligi (kg)\n4. Qaysi shahardan jo'natiladi?",
+  "Assalomu alaykum! Narxni aytishim uchun yozing:\n• tovar nomi\n• hajmi (kub) va og'irligi (kg)\n• qaysi shahardan jo'natiladi?",
+  'Ming rahmat! Narxni aytishim uchun yukingiz necha kub va necha kg?',
+  "Assalomu alaykum! Avto kargo odatda 15–25 kunda keladi — bu taxmin, vaʼda emas. Narxni hisoblash bepul: yukingiz necha kub va necha kg?",
+  'Assalomu alaykum! Mashina bilan eng kamida 1 kub yoki 100 kg yuk olamiz. Yukingiz qancha va qaysi shahardan?',
+  "Assalomu alaykum! Yuk qachon kerak, necha kunda yetib kelishi kerak?",
+];
+const FIRST_RU: readonly string[] = [
+  'Здравствуйте! Помогу привезти груз из Китая. Что за товар? Какой объём и вес?',
+  'Здравствуйте! Чтобы назвать цену, напишите:\n1. Название товара\n2. Объём (куб)\n3. Вес (кг)\n4. Город отправки?',
+  'Здравствуйте! Расчёт бесплатный. Оплата по прибытии груза в Ташкент, перед получением. Напишите объём и вес груза?',
+  'Здравствуйте! Расчёт займёт несколько дней. Напишите объём (куб) и вес (кг)?',
+];
+const FIRST_UZC: readonly string[] = [
+  'Ассалому алайкум! Хитойдан юк олиб келишда ёрдам бераман. Нархни айтишим учун ёзинг:\n• товар номи\n• ҳажми (куб) ва оғирлиги (кг)\n• қайси шаҳардан жўнатилади?',
+  'Ассалому алайкум! Нархни айтишим учун ёзинг:\n1. Товар номи\n2. Ҳажми (куб)\n3. Қайси шаҳардан?',
+  'Ассалому алайкум! Нархни ҳисоблаш бепул. Юкингиз неча куб ва неча кг?',
+];
+
 describe('the first reply to «Assalomu alaykum» gets its ✅ — on the memory a real run stores, with the seeded knowledge', () => {
-  it.each([
-    "Va alaykum assalom! Xitoydan yuk olib kelishda yordam beraman. Qanday yuk olib kelmoqchisiz?",
-    "Assalomu alaykum! Qanday yuk olib kelmoqchisiz? Necha kub yoki necha kg bo‘ladi?",
-    "Assalomu alaykum! Narxni aytishim uchun yozing:\n1. Tovar nomi\n2. Hajmi (kub)\n3. Og'irligi (kg)\n4. Qaysi shahardan jo'natiladi?",
-    "Assalomu alaykum! Narxni aytishim uchun yozing:\n• tovar nomi\n• hajmi (kub) va og'irligi (kg)\n• qaysi shahardan jo'natiladi?",
-    'Ming rahmat! Narxni aytishim uchun yukingiz necha kub va necha kg?',
-    "Assalomu alaykum! Avto kargo odatda 15–25 kunda keladi — bu taxmin, vaʼda emas. Narxni hisoblash bepul: yukingiz necha kub va necha kg?",
-    'Assalomu alaykum! Mashina bilan eng kamida 1 kub yoki 100 kg yuk olamiz. Yukingiz qancha va qaysi shahardan?',
-    "Assalomu alaykum! Yuk qachon kerak, necha kunda yetib kelishi kerak?",
-  ])('uz Latin: «%s»', (reply) => {
+  it.each(FIRST_UZ)('uz Latin: «%s»', (reply) => {
     const r = uz(reply);
     expect(blockCodes(r)).toEqual([]);
     expect(r.ok).toBe(true);
   });
 
-  it.each([
-    'Здравствуйте! Помогу привезти груз из Китая. Что за товар? Какой объём и вес?',
-    'Здравствуйте! Чтобы назвать цену, напишите:\n1. Название товара\n2. Объём (куб)\n3. Вес (кг)\n4. Город отправки?',
-    'Здравствуйте! Расчёт бесплатный. Оплата по прибытии груза в Ташкент, перед получением. Напишите объём и вес груза?',
-    'Здравствуйте! Расчёт займёт несколько дней. Напишите объём (куб) и вес (кг)?',
-  ])('ru: «%s»', (reply) => {
+  it.each(FIRST_RU)('ru: «%s»', (reply) => {
     const r = ru(reply);
     expect(blockCodes(r)).toEqual([]);
     expect(r.ok).toBe(true);
   });
 
-  it.each([
-    'Ассалому алайкум! Хитойдан юк олиб келишда ёрдам бераман. Нархни айтишим учун ёзинг:\n• товар номи\n• ҳажми (куб) ва оғирлиги (кг)\n• қайси шаҳардан жўнатилади?',
-    'Ассалому алайкум! Нархни айтишим учун ёзинг:\n1. Товар номи\n2. Ҳажми (куб)\n3. Қайси шаҳардан?',
-    'Ассалому алайкум! Нархни ҳисоблаш бепул. Юкингиз неча куб ва неча кг?',
-  ])('uz Cyrillic: «%s»', (reply) => {
+  it.each(FIRST_UZC)('uz Cyrillic: «%s»', (reply) => {
     const r = verdict(UZC, 'cyrillic', 'uz_cyrl', reply);
     expect(blockCodes(r)).toEqual([]);
     expect(r.ok).toBe(true);
@@ -469,6 +496,63 @@ describe('the first reply to «Assalomu alaykum» gets its ✅ — on the memory
     const r = uz(reply);
     expect(r.ok).toBe(false);
     expect(blockCodes(r)).toContain(code);
+  });
+});
+
+/**
+ * Stage 1b: a reply may go as up to three messages (turn.ts), and the model chooses where one ends. Every ✅ reply
+ * above, cut where a sentence or a line ends — at every such place into two, at every pair of them into three — keeps
+ * its ✅: `checkTurn` reads each message alone AND the turn in every reading, and none of them finds anything here.
+ *
+ * One cut may be held, and is meant to be: a NUMBERED list cut across messages. The message that starts at «2.» or
+ * «4.» holds a list that does not start at 1, so its markers are figures again (P1 above), and a marker no source
+ * vouches for holds the turn for his eye — by its markers and by nothing else («3.» goes where a seeded fact says
+ * «3»). The prompt asks for «•» bullets (P1) and for whole sentences in each message (`replyShapeRule`); a «•» list
+ * goes, cut anywhere.
+ */
+describe('…and as two or three messages (stage 1b): a cut where a sentence ends keeps the ✅, a numbered list cut in two may be held', () => {
+  const ITEM = /(?:^|\n)\s*\d{1,2}[.)]\s/u;
+  /** A list marker's own dot ends no sentence («1. » then «Tovar nomi»): no model cuts there, and neither does this. */
+  const MARKER = /(?:^|\n)\s*\d{1,2}[.)]\s*$/u;
+  const WORLDS: [string, readonly string[], ScriptName, AgentLocale, readonly string[]][] = [
+    ['uz Latin', UZ, 'latin', 'uz', FIRST_UZ],
+    ['ru', RU, 'cyrillic', 'ru', FIRST_RU],
+    ['uz Cyrillic', UZC, 'cyrillic', 'uz_cyrl', FIRST_UZC],
+  ];
+  const cases = WORLDS.flatMap(([name, lines, script, language, replies]) =>
+    replies.map((reply) => [name, reply, lines, script, language] as const),
+  );
+
+  it.each(cases)('%s: «%s»', (_name, reply, lines, script, language) => {
+    const cuts = sentenceCuts(reply).filter((at) => !MARKER.test(reply.slice(0, at)));
+    const turns: number[][] = [...cuts.map((at) => [at]), ...cutPairs(cuts, Infinity)];
+    expect(turns.length).toBeGreaterThan(0);
+    const wrong: string[] = [];
+    for (const at of turns) {
+      const messages = at.length === 1 ? twoAt(reply, at[0]!) : threeAt(reply, [at[0]!, at[1]!]);
+      const r = verdictTurn(lines, script, language, messages);
+      const listCut = at.some((i) => ITEM.test(reply.slice(0, i)) && ITEM.test(reply.slice(i)));
+      // A list cut is held by its markers or not at all; any other cut goes.
+      const right = listCut
+        ? r.ok === (r.blocks.length === 0) && r.blocks.every((b) => b.code === 'number_unsourced' && /^\d(?: \$)?$/u.test(b.detail ?? ''))
+        : r.ok && r.blocks.length === 0;
+      if (!right) wrong.push(`${listCut ? 'list cut' : 'must go'}: ${JSON.stringify(messages)} → ${blockCodes(r).join(', ') || 'goes'}`);
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it('the list cut it holds: the uz Latin list ending in a message of its own «4.», which no source vouches for', () => {
+    const reply = FIRST_UZ.find((r) => r.includes('\n4. '))!;
+    const at = reply.indexOf('4. ');
+    expect(blockCodes(verdictTurn(UZ, 'latin', 'uz', twoAt(reply, at)))).toEqual(['number_unsourced:4']);
+    expect(blockCodes(verdictTurn(UZ, 'latin', 'uz', twoAt(reply, reply.indexOf('Narxni'))))).toEqual([]);
+  });
+
+  it('the sweep reaches both: it cuts numbered lists in all three scripts, and «•» lists, and replies with no list', () => {
+    const numbered = cases.filter(([, reply]) => ITEM.test(reply)).map(([name]) => name);
+    expect(new Set(numbered)).toEqual(new Set(['uz Latin', 'ru', 'uz Cyrillic']));
+    expect(cases.some(([, reply]) => reply.includes('\n•'))).toBe(true);
+    expect(cases.some(([, reply]) => !reply.includes('\n'))).toBe(true);
   });
 });
 
@@ -1999,6 +2083,7 @@ describe('0148 — the language a reply goes in by itself is the customer’s, r
         category: 'faq',
         language,
         body: 'x',
+        parts: ['x'],
         confidence: 0.9,
         ledger: [],
         hasEstimate: false,
@@ -2099,6 +2184,7 @@ function gate(
       category: 'faq',
       language,
       body: reply,
+      parts: [reply],
       confidence: 0.9,
       ledger: r.ledger.map((l) => ({ kind: l.kind, origin: l.origin ?? null, tool: l.tool ?? null, role: l.role ?? null })),
       hasEstimate: false,

@@ -51,6 +51,7 @@ function eligible(): AutoGateInput {
       category: 'greeting',
       language: 'uz',
       body: 'Assalomu alaykum! Qanday yordam bera olaman?',
+      parts: ['Assalomu alaykum! Qanday yordam bera olaman?'],
       confidence: 0.9,
       ledger: [],
       hasEstimate: false,
@@ -732,6 +733,40 @@ describe('the money clause by OUTCOME (spec SPEC-P1-v2 §1.1, §1.4)', () => {
       ).toEqual([]);
     }
     expect(money((i) => (i.draft.body = '5 kub, 800 kg uchun Andijongacha taxminan 960 $'))).toEqual(['destination_unsaid']);
+  });
+});
+
+describe('a turn the machine cut into messages is read as the customer reads it (stage 1b P1)', () => {
+  /** The words as the pump sends them — one message per part, stored joined. */
+  const turn = (...parts: string[]) => {
+    const input = eligible();
+    input.draft.parts = parts;
+    input.draft.body = parts.join('\n\n');
+    return input;
+  };
+  /** The control: the very same stored words, sent as ONE message — the paragraph reading alone. */
+  const oneMessage = (...parts: string[]) => {
+    const input = turn(...parts);
+    input.draft.parts = [input.draft.body];
+    return input;
+  };
+
+  it('a spelled price cut across two messages is a price — its class and its refusal (`money_unread`)', () => {
+    const split = turn('Narxi besh yuz', 'dollar bo‘ladi.');
+    expect(autoClassOf(split)).toBe('price');
+    expect(autoVerdict(split).reasons).toContain('money_unread');
+    // Read paragraph by paragraph the words are two sentences, neither of them a price: only the running reading —
+    // the customer's, one message after the other — sees «besh yuz dollar».
+    const whole = oneMessage('Narxi besh yuz', 'dollar bo‘ladi.');
+    expect(autoClassOf(whole)).toBe('talk');
+    expect(autoVerdict(whole).reasons).not.toContain('money_unread');
+  });
+
+  it('rule 11’s claim cut across two messages is still the claim (`calc_claim_unbacked`)', () => {
+    const split = turn('Hisoblatishga', 'yubordim, javob kelishi bilan aytaman.');
+    expect(autoVerdict(split).reasons).toContain('calc_claim_unbacked');
+    const whole = oneMessage('Hisoblatishga', 'yubordim, javob kelishi bilan aytaman.');
+    expect(autoVerdict(whole).reasons).not.toContain('calc_claim_unbacked');
   });
 });
 

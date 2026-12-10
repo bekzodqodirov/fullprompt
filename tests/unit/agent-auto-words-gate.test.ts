@@ -91,6 +91,8 @@ function input(kind: Kind, cats: string[], night: AgentNightPrices, at: Date, me
       category,
       language: 'uz',
       body,
+      // One message: the turn's only part is its whole text (stage 1b P1 — the gate reads a turn by its parts).
+      parts: [body],
       confidence: systemAck ? null : 0.9,
       ledger,
       hasEstimate: priced,

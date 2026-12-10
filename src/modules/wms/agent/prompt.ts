@@ -87,11 +87,17 @@ export const MEDIA_RULE =
  * message and its «boj va QQS alohida» in the next would leave the customer a bare figure the moment the first lands.
  * One message allowed (`agent_turn_max_parts` 1): today's rule, the field named. Each sentence the review pinned stays
  * verbatim («Imkon qadar savol belgisi bitta bo'lsin — bir nechtasi ogohlantirish»).
+ *
+ * Whole sentences in each message, and a list in one: the check reads a turn whole as well as message by message
+ * (`readingsOf`), so a sentence cut across two messages is still read — but the message that carries half a sentence
+ * reads as a fragment, and measured over the ordinary replies that keep their ✅, a cut inside a sentence held about
+ * one turn in ten for his eye (152 of 1,536) where a cut at a sentence's end held none (0 of 98). A numbered list cut
+ * across messages starts its second half at «2.» or «4.», where a marker is a figure again (P1): held.
  */
 export function replyShapeRule(turnParts: number): string {
   const ask = `Imkon qadar savol belgisi bitta bo'lsin — bir nechtasi ogohlantirish. Bir nechta narsa so'rash kerak bo'lsa — bitta ro'yxat, har bir bandi "•" belgisi bilan (1. 2. 3. kabi raqamlar bilan EMAS), savol belgisi faqat oxirida.`;
   if (turnParts <= 1) return `3. Javob qisqa — reply_parts'da bitta xabar, ${AGENT_LIMITS.maxReplyChars} belgidan kam. ${ask}`;
-  return `3. Javob qisqa — reply_parts: 1 tadan ${turnParts} tagacha alohida xabar (odatda bitta; keyingisi faqat boshqa gap bo'lsa), har biri ${AGENT_LIMITS.maxReplyChars} belgidan kam. Narx aytilgan xabar o'zi to'liq bo'lsin: "taxminan", yuk o'lchami, "Toshkentgacha", boj/QQS jumlasi va (8-qoidadagi) ombor jumlalari — hammasi shu xabarning o'zida. ${ask} Savol belgilari hamma xabarlarda birga sanaladi; ro'yxat bitta xabarda bo'lsin.`;
+  return `3. Javob qisqa — reply_parts: 1 tadan ${turnParts} tagacha alohida xabar (odatda bitta; keyingisi faqat boshqa gap bo'lsa), har biri ${AGENT_LIMITS.maxReplyChars} belgidan kam. Har xabar butun jumlalardan iborat bo'lsin — bitta jumlani ikki xabarga bo'lma. Narx aytilgan xabar o'zi to'liq bo'lsin: "taxminan", yuk o'lchami, "Toshkentgacha", boj/QQS jumlasi va (8-qoidadagi) ombor jumlalari — hammasi shu xabarning o'zida. ${ask} Savol belgilari hamma xabarlarda birga sanaladi; ro'yxat bitta xabarda bo'lsin.`;
 }
 
 /**

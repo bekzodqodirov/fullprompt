@@ -2,8 +2,11 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { AGENT_1B_BOUNDS, SETTING_DEFAULTS } from '@/modules/platform/settings/service';
+import { draftFromRun, type RunDraftInput } from '@/modules/wms/agent/drafts';
+import { replyShapeRule } from '@/modules/wms/agent/prompt';
 import {
   OUTBOX_PARTS_MAX,
+  PART_FLOW,
   PART_JOIN,
   PART_KINDS,
   PART_SEPARATOR,
@@ -12,8 +15,13 @@ import {
   composeTurn,
   foldProse,
   joinParts,
+  messagesOf,
+  partTexts,
   partsOf,
+  partsOfReply,
+  partsToStore,
   proseOf,
+  readingsOf,
   storedParts,
   type TurnPart,
 } from '@/modules/wms/agent/turn';
@@ -22,7 +30,8 @@ import {
  * What a TURN is (stage 1b P1, `docs/ai-toliq/qurish/STAGE-1B-1C.md` §4.0-§4.1; his 13 ⭐ a — at most three messages a
  * reply, counting every message of the turn). The pure half of turn.ts: the order prose → block → holding, the cap,
  * the fold that never loses a word, the joined text every pre-1b reader keeps reading, the card text a press digests,
- * and the stored parts read back off the draft's jsonb. P1's `checkTurn` half lands beside it.
+ * the stored parts read back off the draft's jsonb, and the two READINGS every check reads a turn in. P1's `checkTurn`
+ * half is agent-turn-check.test.ts; the corpora cut into messages are agent-turn-splits-*.test.ts.
  */
 
 const MD5 = '0123456789abcdef0123456789abcdef';
@@ -261,6 +270,167 @@ describe('partsOf — the one reading every door asks (the card, the digest, the
   it('no body, no parts', () => {
     expect(partsOf({ proposedBody: null, finalBody: null, policy: { parts } })).toEqual([]);
     expect(partsOf({ proposedBody: '  ', finalBody: null, policy: { parts } })).toEqual([]);
+  });
+});
+
+describe('the messages and the readings of a turn — what every check reads', () => {
+  /** A turn of these messages, as `joinParts` makes its one text: the two arguments every caller passes. */
+  const turnOf = (...messages: string[]) => [messages, messages.join(PART_JOIN)] as const;
+
+  it('partTexts: the messages as they go — each trimmed, the empty ones dropped — and they join to the one text', () => {
+    const parts: TurnPart[] = [{ kind: 'prose', body: ' Salom! ' }, { kind: 'prose', body: '  ' }, { kind: 'holding', body: HOLD }];
+    expect(partTexts(parts)).toEqual(['Salom!', HOLD]);
+    expect(partTexts(parts).join(PART_JOIN)).toBe(joinParts(parts));
+    expect(partTexts([])).toEqual([]);
+  });
+
+  it('messagesOf trusts the messages only while they MAKE the text — a text rewritten alone is the one message it is', () => {
+    expect(messagesOf(...turnOf('A', 'B'))).toEqual(['A', 'B']);
+    expect(messagesOf(['A', 'B'], 'Boshqa matn')).toEqual(['Boshqa matn']);
+    expect(messagesOf(['A', 'B'], 'A B')).toEqual(['A B']);
+    expect(messagesOf(['A'], '')).toEqual([]);
+    expect(messagesOf([], '')).toEqual([]);
+  });
+
+  it('PART_FLOW is a space — never a line break, at which every sentence reader ends a sentence', () => {
+    expect(PART_FLOW).toBe(' ');
+    expect(PART_FLOW).not.toContain('\n');
+  });
+
+  it('one message, or a text rewritten alone, is ONE reading — the text, exactly as before parts', () => {
+    expect(readingsOf(['Salom! Necha kub?'], 'Salom! Necha kub?')).toEqual(['Salom! Necha kub?']);
+    expect(readingsOf(['Dushanba', 'kuni chiqadi.'], 'Boshqa matn')).toEqual(['Boshqa matn']);
+    expect(readingsOf([], '')).toEqual(['']);
+  });
+
+  it('a sentence the split cut in two is read whole too: the paragraph reading first, then the running one', () => {
+    const [messages, text] = turnOf('Dushanba', "kuni yukingiz yo'lga chiqadi.");
+    expect(readingsOf(messages, text)).toEqual([text, "Dushanba kuni yukingiz yo'lga chiqadi."]);
+    expect(readingsOf(...turnOf('Ваш груз придёт', 'через 15 дней.'))[1]).toBe('Ваш груз придёт через 15 дней.');
+    expect(readingsOf(...turnOf('Narxi', '340 $.'))[1]).toBe('Narxi 340 $.');
+    // A figure, a «:» and a lone emoji end no sentence: the next message reads on.
+    expect(readingsOf(...turnOf('Narxi 340 $', 'taxminan.'))[1]).toBe('Narxi 340 $ taxminan.');
+    expect(readingsOf(...turnOf('Narx:', '340 $.'))[1]).toBe('Narx: 340 $.');
+    expect(readingsOf(...turnOf('👍', 'Yuk chiqdi.'))[1]).toBe('👍 Yuk chiqdi.');
+  });
+
+  it('messages that END their sentences are one reading — the running reading would be the paragraph one', () => {
+    const ends = ['Salom!', 'Necha kub?', 'Rahmat…', 'Yaxshi.»', 'Rahmat!)', '**Tayyor.**', '_Bo‘ldi._', 'Yaxshi. 👍', 'Rahmat! 👍🏻', 'Ok. 👨‍👩‍👧', '好的。', '是吗？', 'شكرا؟'];
+    for (const first of ends) expect(readingsOf(...turnOf(first, 'Keyingisi')), first).toEqual([`${first}${PART_JOIN}Keyingisi`]);
+  });
+
+  it('a message that OPENS a numbered item starts where an item starts — the line’s head — in the running reading too', () => {
+    const items = ['2. Kub', '3) Kg', '(4) Manzil', '5️⃣ Sana', '6 - Telefon', '7 – Shahar', '8 — Ism', '**9.** Kod', '🔹 10. Izoh'];
+    for (const item of items) expect(readingsOf(...turnOf('Yuk ma’lumotlari', item)), item).toEqual([`Yuk ma’lumotlari${PART_JOIN}${item}`]);
+  });
+
+  it('…and what only LOOKS like a number at a head runs on: a decimal, a dash, a bullet, a count, a year', () => {
+    const runs = ['1.5 kg', '— и груз у вас.', '- band', '• band', '15 kunda keladi.', '2026-yil', '100 dona', '3 -kun'];
+    for (const next of runs) expect(readingsOf(...turnOf('Yuk', next)), next).toEqual([`Yuk${PART_JOIN}${next}`, `Yuk${PART_FLOW}${next}`]);
+  });
+
+  it('three messages: each boundary decided on its own, the accumulated words deciding the sentence', () => {
+    expect(readingsOf(...turnOf('Yuk', 'dushanba', 'kuni chiqadi.'))[1]).toBe('Yuk dushanba kuni chiqadi.');
+    expect(readingsOf(...turnOf('Salom!', 'Yuk', 'dushanba kuni chiqadi.'))[1]).toBe(`Salom!${PART_JOIN}Yuk dushanba kuni chiqadi.`);
+    expect(readingsOf(...turnOf('Yuk', 'tayyor.', 'Rahmat!'))[1]).toBe(`Yuk tayyor.${PART_JOIN}Rahmat!`);
+    expect(readingsOf(...turnOf('Ma’lumot', '1. Kub', '2. Kg'))).toEqual([`Ma’lumot${PART_JOIN}1. Kub${PART_JOIN}2. Kg`]);
+  });
+
+  it('at most two readings; the paragraph one — the text itself — always first; the running one made of the messages alone', () => {
+    const shapes = [['A'], ['A', 'B'], ['A.', 'B'], ['A', 'b', 'c'], ['A', '2. b', 'c.'], ['x y', 'z', '— w']];
+    for (const messages of shapes) {
+      const text = messages.join(PART_JOIN);
+      const readings = readingsOf(messages, text);
+      expect(readings.length, messages.join('|')).toBeLessThanOrEqual(2);
+      expect(readings[0]).toBe(text);
+      if (readings.length === 2) {
+        expect(readings[1]).not.toBe(text);
+        expect(readings[1]!.split(/ |\n\n/u).join('')).toBe(messages.join('').replaceAll(' ', ''));
+      }
+    }
+  });
+});
+
+describe('a composed reply’s parts, and what a draft stores of them', () => {
+  it('partsOfReply: a reply with no parts is one prose part — its text, trimmed; no text, no part', () => {
+    expect(partsOfReply({ replyText: ' Salom! ' })).toEqual([{ kind: 'prose', body: 'Salom!' }]);
+    expect(partsOfReply({ replyText: '   ' })).toEqual([]);
+  });
+
+  it('partsOfReply: the parts while they still make the text — a step that rewrote the text alone is one part', () => {
+    const parts: TurnPart[] = [{ kind: 'prose', body: 'Salom!' }, { kind: 'holding', body: HOLD }];
+    expect(partsOfReply({ replyText: joinParts(parts), parts })).toEqual(parts);
+    expect(partsOfReply({ replyText: 'Yangi matn', parts })).toEqual([{ kind: 'prose', body: 'Yangi matn' }]);
+  });
+
+  it('partsToStore: one prose part stores nothing — its body says it, as every draft before parts', () => {
+    expect(partsToStore([{ kind: 'prose', body: 'Salom!' }])).toBeUndefined();
+    expect(partsToStore([])).toBeUndefined();
+  });
+
+  it('partsToStore: several parts, or one the code wrote, are stored — as copies', () => {
+    const two: TurnPart[] = [{ kind: 'prose', body: 'A' }, { kind: 'prose', body: 'B' }];
+    const stored = partsToStore(two);
+    expect(stored).toEqual(two);
+    expect(stored![0]).not.toBe(two[0]);
+    expect(partsToStore([{ kind: 'holding', body: HOLD }])).toEqual([{ kind: 'holding', body: HOLD }]);
+    expect(partsToStore([block('Kod: GS123')])).toEqual([block('Kod: GS123')]);
+    // …and what is stored reads back as the same turn (`partsOf` of the draft that body and those parts make).
+    expect(partsOf({ proposedBody: joinParts(two), finalBody: null, policy: { parts: stored } })).toEqual(two);
+  });
+
+  it('draftFromRun: the row a run writes carries its turn — the joined body, and the parts on its policy', () => {
+    const run = (replyText: string, parts?: TurnPart[]) => {
+      const input = {
+        runId: 'run-1',
+        ctx: {
+          managerUserId: 'user-1',
+          peerId: 7n,
+          identity: { clientId: null, leadId: null, strength: 'none', codes: [], customerName: 'Ali' },
+          anchor: { tgMessageId: 5n, editedAt: null },
+          burst: [],
+          lastOut: null,
+          history: [],
+        },
+        compose: { replyText, parts, glossUz: '', language: 'uz', category: 'other', confidence: null, nextStep: null, needsOwner: false, ownerQuestion: '', citedMessageRefs: [] },
+        policy: { ok: true, blocks: [], warnings: [], ledger: [] },
+        memory: {},
+        actions: [],
+        notes: [],
+        noteCodes: [],
+      } as unknown as RunDraftInput;
+      const d = draftFromRun(input);
+      return { body: d.body, parts: (d.policy as { parts?: unknown }).parts, read: partsOf({ proposedBody: d.body, finalBody: null, policy: d.policy }) };
+    };
+    // Several messages: the body is them joined, the policy keeps them, and the draft reads back as the very turn.
+    const two: TurnPart[] = [{ kind: 'prose', body: 'Assalomu alaykum!' }, { kind: 'prose', body: 'Yukingiz necha kub?' }];
+    expect(run(joinParts(two), two)).toEqual({ body: joinParts(two), parts: two, read: two });
+    const held: TurnPart[] = [{ kind: 'prose', body: 'Narxni aniqlashtiryapman.' }, { kind: 'holding', body: HOLD }];
+    expect(run(joinParts(held), held)).toEqual({ body: joinParts(held), parts: held, read: held });
+    // One message: nothing beside the body — the row every draft before parts was.
+    expect(run('Assalomu alaykum!')).toEqual({ body: 'Assalomu alaykum!', parts: undefined, read: [{ kind: 'prose', body: 'Assalomu alaykum!' }] });
+    // A step that rewrote the text and left the parts: the text is the turn, one message, and no stale parts stored.
+    expect(run('Boshqa matn', two)).toEqual({ body: 'Boshqa matn', parts: undefined, read: [{ kind: 'prose', body: 'Boshqa matn' }] });
+  });
+});
+
+describe('rule 3 — what the head asks of a reply', () => {
+  it('one message allowed: one message, and nothing about splitting it', () => {
+    const one = replyShapeRule(1);
+    expect(one).toMatch(/reply_parts'da bitta xabar/u);
+    expect(one).not.toMatch(/tagacha alohida xabar|ikki xabarga|bitta xabarda bo'lsin/u);
+  });
+
+  it('more allowed: whole sentences in each message, a price message whole by itself, a list in one message', () => {
+    const three = replyShapeRule(3);
+    expect(three).toMatch(/reply_parts: 1 tadan 3 tagacha alohida xabar/u);
+    // agent-policy-first-reply.test.ts measures why: a cut where a sentence ends keeps the ✅, a numbered list cut in
+    // two may hold the turn for his eye.
+    expect(three).toMatch(/Har xabar butun jumlalardan iborat bo'lsin — bitta jumlani ikki xabarga bo'lma\./u);
+    expect(three).toMatch(/ro'yxat bitta xabarda bo'lsin/u);
+    expect(three).toMatch(/Narx aytilgan xabar o'zi to'liq bo'lsin/u);
+    // The sentences the review pinned stay in both.
+    for (const rule of [replyShapeRule(1), three]) expect(rule).toMatch(/Imkon qadar savol belgisi bitta bo'lsin — bir nechtasi ogohlantirish/u);
   });
 });
 

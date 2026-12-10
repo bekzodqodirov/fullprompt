@@ -1,6 +1,7 @@
 import { normalizeDigits, unreadNumeral } from './digits';
 import { extractNumbers, placedLedger, type NumberSource, type TravelMode } from './numbers';
 import { QUOTED_MIN_FIGURE, withoutQuotedHan } from './policy';
+import { PART_JOIN } from './turn';
 
 /**
  * The auto layer's MONEY facts that are read off the reply itself (spec
@@ -110,6 +111,22 @@ const TO_TASHKENT = [
 export function saysTashkent(body: string): boolean {
   const text = normalizeDigits(body);
   return TO_TASHKENT.some((re) => re.test(text));
+}
+
+/**
+ * `destination_unsaid` asked of a TURN (stage 1b §6.2, «per money part»): each message that states money says
+ * «…Toshkentgacha» ITSELF — the customer may meet the price alone (a notification preview, a forward to his partner),
+ * and rule 3 of the head asks the priced message to be whole. A turn whose parts name no money figure at all (a price
+ * no reader read — refused on its own, `money_unread`) asks the old question of the whole text.
+ *
+ * `parts` are the messages that would go, each trimmed. ONE part is exactly the old check, `!saysTashkent(body)`; for
+ * more it is never weaker: a phrase that matches in a part matches in the joined text, so a turn the old check
+ * refused (no «Toshkentgacha» anywhere) is refused here too.
+ */
+export function destinationUnsaid(parts: readonly string[]): boolean {
+  const priced = parts.filter((p) => extractNumbers(p).some((f) => f.kind === 'money'));
+  if (priced.length === 0) return !saysTashkent(parts.join(PART_JOIN));
+  return priced.some((p) => !saysTashkent(p));
 }
 
 /**

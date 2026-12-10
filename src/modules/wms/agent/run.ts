@@ -53,7 +53,7 @@ import {
 } from './numbers';
 import { AI_HONEST_LINE, CUSTOMS_OFFER_SENTENCE, hanOnly, nameWordsOf, type PolicyResult } from './policy';
 import { AGENT_LOCALES } from './locale';
-import { composeTurn, joinParts, partsOfReply, proseOf, type TurnPart } from './turn';
+import { composeTurn, joinParts, partTexts, partsOfReply, proseOf, readingsOf, type TurnPart } from './turn';
 
 /**
  * One run of the AI sotuvchi for one customer message (spec §17.3).
@@ -775,10 +775,11 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     }
 
     const memory = memoryFor(ctx, loop, facts, canary);
+    // Every message of the turn as its own, and the whole as one (`checkTurn`, stage 1b P1).
     const policy = await policyFor({
       managerUserId: ctx.managerUserId,
       peerId: ctx.peerId,
-      body: drafted.replyText,
+      parts: partsOfReply(drafted),
       memory,
       strip: stripFor(ctx),
     });
@@ -788,7 +789,7 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     // A draft the avia guard holds asks him for the address (review R2).
     const c = withAviaGuard(drafted, policy, loop, ctx);
     const { actions, notes } = validateActions(c, ctx, loop.outcomes, t, noteCodes);
-    const many = settleCalcPrices(memory, c.replyText);
+    const many = settleCalcPrices(memory, c);
     if (many) {
       notes.push(many);
       noteCodes.push('calc_price_many');
@@ -1215,8 +1216,10 @@ export function withAviaRule(
   // …and, armed only, a REPLY in a flight's chat that names a place of ours, an address or a hand-over asked of
   // the customer (`talksDelivery`, the reply's own lists): «Ivu omborimizga yuboring» anchors on none of our
   // phones, Han pieces or house numbers (`statesChinaAddress`), and would send a flight's cargo to a truck's
-  // warehouse. The address is his, always (§18.5).
-  if (act.priceArmed && c.replyNeeded && (road === 'air' || road === 'both') && talksDelivery(c.replyText)) {
+  // warehouse. The address is his, always (§18.5). In every reading of a turn (stage 1b P1): «Yukni olib» and
+  // «keling.» as two messages are one hand-over the customer reads, and the paragraph reading alone ends a sentence
+  // between them.
+  if (act.priceArmed && c.replyNeeded && (road === 'air' || road === 'both') && readingsOfReply(c).some((r) => talksDelivery(r))) {
     return withAviaQuestion(c, aviaCargoOf(loop, ctx));
   }
   // A question the model raised itself is never cleared here — its own `needs_owner` stands.
@@ -1645,6 +1648,15 @@ function addressDirects(sentence: string): boolean {
   return REPLY_ADDRESS.test(sentence.replace(YOUR_ADDRESS, ' '));
 }
 
+/**
+ * Every reading of a composed reply (turn.ts `readingsOf`): its text — the paragraph reading — and, for a turn of
+ * several messages, the running reading, the messages one after another as the customer reads them. A rule that
+ * FORBIDS something in our words, or records what they said, reads them all (stage 1b P1); one message is one reading.
+ */
+export function readingsOfReply(c: Pick<ComposeReply, 'replyText' | 'parts'>): readonly string[] {
+  return readingsOf(partTexts(partsOfReply(c)), c.replyText);
+}
+
 /** A reply's sentences, each with its own end — a question is told by its mark. */
 function sentencesOf(text: string): { said: string; question: boolean }[] {
   return (text.match(/[^.!?\n。！？؟]+[.!?\n。！？؟]*/gu) ?? []).map((s) => ({ said: s, question: /[?？؟]/u.test(s) }));
@@ -1955,13 +1967,16 @@ function railQuoted(replyText: string): boolean {
 }
 const RAIL_SENTENCE = /[!?؟。！？\n]+|\.(?=\s|$)/u;
 
-/** His question: the burst asks about rail, or the model is answering one with a figure. */
-function railQuestion(ctx: Pick<AgentContext, 'burst'>, c: Pick<ComposeReply, 'replyText'>): boolean {
-  return railAsked(ctx.burst) || railQuoted(c.replyText);
+/**
+ * His question: the burst asks about rail, or the model is answering one with a figure — in any reading of the turn
+ * (stage 1b P1): «Temir yo'l bilan taxminan» and «900 $ bo'ladi.» as two messages are one rail quote.
+ */
+function railQuestion(ctx: Pick<AgentContext, 'burst'>, c: Pick<ComposeReply, 'replyText' | 'parts'>): boolean {
+  return railAsked(ctx.burst) || readingsOfReply(c).some((r) => railQuoted(r));
 }
 
 /** The chat is about rail: its inbound window's newest road, the burst's, or the reply's rail figure (K18). */
-export function railChat(ctx: Pick<AgentContext, 'burst' | 'messages'>, c: Pick<ComposeReply, 'replyText'>): boolean {
+export function railChat(ctx: Pick<AgentContext, 'burst' | 'messages'>, c: Pick<ComposeReply, 'replyText' | 'parts'>): boolean {
   return railAsked(ctx.messages.filter((m) => m.direction === 'in')) || railQuestion(ctx, c);
 }
 
@@ -1970,7 +1985,7 @@ export function railChat(ctx: Pick<AgentContext, 'burst' | 'messages'>, c: Pick<
  * draft is not his question, but its figures carry no source, and a bare
  * «manbasi yo'q» would not tell him why.
  */
-export function railNote(ctx: Pick<AgentContext, 'burst' | 'messages'>, c: Pick<ComposeReply, 'replyText'>): string | null {
+export function railNote(ctx: Pick<AgentContext, 'burst' | 'messages'>, c: Pick<ComposeReply, 'replyText' | 'parts'>): string | null {
   if (!railChat(ctx, c) || railQuestion(ctx, c)) return null;
   return "Suhbatda avvalroq temir yo'l so'ralgan — AI narx aytmaydi, narxni siz ayting.";
 }
@@ -2163,10 +2178,13 @@ export const CALC_PRICE_MANY = 'Chatda bir nechta VED narxi bor — mijozga har 
  * (`calc_price_many`, null when none): the tool offered more than one job's price and the reply states any. A run
  * offered none keeps its memory as it was, byte for byte.
  */
-export function settleCalcPrices(memory: PolicyMemory, body: string): string | null {
+export function settleCalcPrices(memory: PolicyMemory, c: Pick<ComposeReply, 'replyText' | 'parts'>): string | null {
   const offered = memory.calcPrices ?? [];
   if (offered.length === 0) return null;
-  const stated = statedCalcMarks(body, offered);
+  // A price is stated when ANY reading of the turn states it (stage 1b P1): «1» and «500 $» as two messages are the
+  // «1 500 $» the customer read — kept in the order the tool offered them, each once.
+  const said = new Set(readingsOfReply(c).flatMap((r) => statedCalcMarks(r, offered)));
+  const stated = offered.filter((m) => said.has(m));
   memory.calcPrices = stated;
   return new Set(offered.map((m) => m.requestId)).size > 1 && stated.length > 0 ? CALC_PRICE_MANY : null;
 }
@@ -2335,11 +2353,11 @@ export async function runOwnerTriggered(
     }
     const answer = input.answer ?? null;
     const memory = memoryFor(ctx, loop, facts, canary, answer?.text ?? null);
-    const policy = await policyFor({ managerUserId: ctx.managerUserId, peerId: ctx.peerId, body: drafted.replyText, memory, strip: stripFor(ctx) });
+    const policy = await policyFor({ managerUserId: ctx.managerUserId, peerId: ctx.peerId, parts: partsOfReply(drafted), memory, strip: stripFor(ctx) });
     const noteCodes: NoteCode[] = [];
     const c = withAviaGuard(drafted, policy, loop, ctx);
     const { actions, notes } = validateActions(c, ctx, loop.outcomes, t, noteCodes);
-    const many = settleCalcPrices(memory, c.replyText);
+    const many = settleCalcPrices(memory, c);
     if (many) {
       notes.push(many);
       noteCodes.push('calc_price_many');

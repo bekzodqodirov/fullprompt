@@ -1081,7 +1081,8 @@ export async function decideDraft(
       ? await policyFor({
           managerUserId: d.managerUserId,
           peerId: d.peerId,
-          body,
+          // The parts that go (one outbox row each, below) — every message judged again as its own, and the whole.
+          parts,
           memory: p.memory,
           strip: p.card?.customerLabel ? p.card.customerLabel.split(/[\s,·]+/u) : [],
         })

@@ -12,6 +12,7 @@ import { bindMoved, chatIdentity, type AgentContext } from './context';
 import { estimatesStand } from './estimate-check';
 import type { PolicyMemory } from './policy-input';
 import type { PolicyResult } from './policy';
+import { partsOfReply, partsToStore } from './turn';
 import type { LessonSetMark } from './lesson-rules';
 import type { AnswerMark, CardMemory, ComposedAction, DraftPolicyJson, NoteCode, SystemReplyReason } from './types';
 
@@ -481,6 +482,10 @@ export function burstSeenAt(ctx: Pick<AgentContext, 'burst'>): string | null {
  */
 export function draftFromRun(input: RunDraftInput): NewDraft {
   const { ctx, compose, policy } = input;
+  // The turn's messages (stage 1b P1, turn.ts) — stored only when the turn is more than one plain message: the body
+  // below is always them joined, so a reader that knows nothing of parts reads the turn it always read, and `partsOf`
+  // trusts them only while they still make that body.
+  const parts = partsToStore(partsOfReply(compose));
   return {
     runId: input.runId,
     managerUserId: ctx.managerUserId,
@@ -515,6 +520,7 @@ export function draftFromRun(input: RunDraftInput): NewDraft {
       // A tayyor matn the code wrote (stage 1a P3): the whole reply, or the honest line in front of the model's.
       ...(input.system ? { system: input.system } : {}),
       ...(compose.honestLine ? { honestLine: true as const } : {}),
+      ...(parts ? { parts } : {}),
     },
     blocked: !policy.ok,
     needsOwner: compose.needsOwner,

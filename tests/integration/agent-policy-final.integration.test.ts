@@ -111,7 +111,7 @@ describe('K1 — one sentence to many customers, each greeted by his own name an
     const policy = await policyFor({
       managerUserId: managerId,
       peerId: next(),
-      body: greeting('Bobur', me),
+      parts: [{ kind: 'prose', body: greeting('Bobur', me) }],
       memory: memory([me]),
       strip: [me, 'Bobur', 'Karimov'],
     });
@@ -123,7 +123,7 @@ describe('K1 — one sentence to many customers, each greeted by his own name an
     const policy = await policyFor({
       managerUserId: managerId,
       peerId: next(),
-      body: `Assalomu alaykum, Bobur aka! ${me} bo‘yicha yukingiz omborda.`,
+      parts: [{ kind: 'prose', body: `Assalomu alaykum, Bobur aka! ${me} bo‘yicha yukingiz omborda.` }],
       memory: memory([me]),
       strip: [me, 'Bobur'],
     });
@@ -150,13 +150,14 @@ describe('K29 — the translation rides the memory, so ✅ asks what the write a
   it('a Persian draft stored without its Uzbek gloss is refused by policyFor; with one it passes', async () => {
     const fa = (hasGloss: boolean): PolicyMemory => ({ ...memory([]), language: 'fa', customerScript: 'arabic', hasGloss });
     const body = 'سلام، بار شما در انبار است.';
-    const without = await policyFor({ managerUserId: managerId, peerId: next(), body, memory: fa(false), strip: [] });
+    const parts = [{ kind: 'prose' as const, body }];
+    const without = await policyFor({ managerUserId: managerId, peerId: next(), parts, memory: fa(false), strip: [] });
     expect(without.ok).toBe(false);
     expect(without.blocks).toContainEqual(expect.objectContaining({ rule: 'G5', code: 'gloss_missing' }));
-    expect((await policyFor({ managerUserId: managerId, peerId: next(), body, memory: fa(true), strip: [] })).ok).toBe(true);
+    expect((await policyFor({ managerUserId: managerId, peerId: next(), parts, memory: fa(true), strip: [] })).ok).toBe(true);
     // A memory written before the flag says none — read as none, for these two languages only.
     const old: PolicyMemory = { ...fa(true) };
     delete old.hasGloss;
-    expect((await policyFor({ managerUserId: managerId, peerId: next(), body, memory: old, strip: [] })).ok).toBe(false);
+    expect((await policyFor({ managerUserId: managerId, peerId: next(), parts, memory: old, strip: [] })).ok).toBe(false);
   });
 });

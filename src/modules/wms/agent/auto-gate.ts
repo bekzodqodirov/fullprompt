@@ -1,10 +1,11 @@
 import type { AgentNightPrices } from '../../platform/settings/service';
-import { isEstimateTool, saysTashkent } from './auto-money';
+import { destinationUnsaid, isEstimateTool } from './auto-money';
 import { claimsCalcSent } from './calc-claim';
 import { currencyBesideQuantity } from './digits';
 import type { CalcPriceGateFacts } from './calc-price';
 import type { PolicyCode } from './policy';
 import { isTashkentNight } from './send-step';
+import { messagesOf, readingsOf } from './turn';
 import type { NoteCode } from './types';
 
 export { AUTO_SEND_CATEGORIES, type AutoCategory } from './auto-categories';
@@ -357,8 +358,16 @@ export interface AutoGateInput {
     actionTypes: readonly string[];
     category: string | null;
     language: string | null;
-    /** The words that would go — trimmed. */
+    /** The words that would go — trimmed: the turn as ONE text (its parts joined, `joinParts`). */
     body: string;
+    /**
+     * The same words as the MESSAGES they go as (stage 1b P1) — each part trimmed, the empty ones dropped; one part is
+     * `[body]`. Read through `messagesOf` / `readingsOf`, so only while they still join to `body` — a body rewritten
+     * alone reads as one message: by the per-money-part facts (`destinationUnsaid`), and by the facts that FORBID
+     * something in the words (a currency no reader placed, a calculation claimed sent), which read every reading of
+     * the turn — the messages one after another too, as the customer reads them (turn.ts `readingsOf`).
+     */
+    parts: readonly string[];
     /** The model's own rating, as stored — read by nothing here since stage 1a (the evening sample weighs by it). */
     confidence: number | null;
     /** The policy ledger's lines (`policy.ledger`) — each with who vouched for it. */
@@ -506,7 +515,7 @@ export function autoClassOf(input: AutoGateInput): AutoClass {
   const money = moneyVerdict(input);
   if (money.calcPriced) return 'calc_price';
   // `money_unread` / `numeral_unread` would fire: a price nobody read is a price all the same.
-  const unread = (!money.lines && currencyBesideQuantity(draft.body)) || money.unquoted || draft.unreadNumeral;
+  const unread = (!money.lines && readingsOf(draft.parts, draft.body).some((r) => currencyBesideQuantity(r))) || money.unquoted || draft.unreadNumeral;
   if (money.present || unread) return 'price';
   if (draft.actionTypes.some((a) => a !== 'set_followup')) return 'price';
   return 'talk';
@@ -552,7 +561,9 @@ export function autoVerdict(input: AutoGateInput): AutoVerdict {
   if (draft.actionTypes.some((a) => a !== 'set_followup' && !(calc && a === 'calc_submit'))) hit.add('actions');
   // Rule 11's «hisoblatishga yubordim» with no calculation beside it (J9): the customer would be told his job went to
   // the VED when nothing went. Asked of the words that would go — the machine's — at the scheduling and the press.
-  if (!draft.actionTypes.includes('calc_submit') && claimsCalcSent(draft.body)) hit.add('calc_claim_unbacked');
+  // Every reading (stage 1b P1): «Hisoblatishga» and «yubordim» sent as two messages still claim it.
+  const readings = readingsOf(draft.parts, draft.body);
+  if (!draft.actionTypes.includes('calc_submit') && readings.some((r) => claimsCalcSent(r))) hit.add('calc_claim_unbacked');
   if (calc) {
     const f = input.calc ?? CALC_FACTS_UNREAD;
     if (f.unproven) hit.add('calc_identity');
@@ -567,7 +578,7 @@ export function autoVerdict(input: AutoGateInput): AutoVerdict {
   // reader placed — never the currency word alone, «narx dollarda kelishiladi» states no price — or a priced run
   // whose reply holds no figure of its estimate at all: it states no price, or one no reader could read. A VED price
   // the tool answered and the reply did not quote is the same (SPEC-P2-v2 §2.3, the `unquoted` analog).
-  if ((!money.lines && currencyBesideQuantity(draft.body)) || money.unquoted || money.calcUnquoted) hit.add('money_unread');
+  if ((!money.lines && readings.some((r) => currencyBesideQuantity(r))) || money.unquoted || money.calcUnquoted) hit.add('money_unread');
   // …and a numeral no reader reads reliably, wherever it stands: the machine never presses a guess.
   if (draft.unreadNumeral) hit.add('numeral_unread');
   // The quote's own facts — asked of a priced reply the money clause admitted (a refused one is `money` already).
@@ -576,8 +587,10 @@ export function autoVerdict(input: AutoGateInput): AutoVerdict {
   if (quote && input.money.moved) hit.add('estimate_moved');
   if (quote && input.money.tariffUnconfirmed) hit.add('tariff_unconfirmed');
   if (quote && input.money.foreignDestination) hit.add('foreign_destination');
-  // The table is China → Tashkent (§1.8): a reply with an estimate says so, in addition to the city check.
-  if (quote && !saysTashkent(draft.body)) hit.add('destination_unsaid');
+  // The table is China → Tashkent (§1.8): a reply with an estimate says so, in addition to the city check — in the very
+  // message that carries the price when the turn is several (stage 1b §6.2, `destinationUnsaid`).
+  const messages = messagesOf(draft.parts, draft.body);
+  if (quote && destinationUnsaid(messages)) hit.add('destination_unsaid');
   // A VED answer's price the clause admitted (SPEC-P2-v2 §2.3): its own facts — never the truck's (a customs price is
   // no table figure) — save the destination a job took, not said (below). Facts not read refuse every one.
   const calcQuote = money.calcPriced && !money.refused;
@@ -589,7 +602,7 @@ export function autoVerdict(input: AutoGateInput): AutoVerdict {
   if (cp?.foreign) hit.add('calc_foreign');
   // …save one: a job whose destination was TAKEN as Tashkent (his «T a») was priced to Tashkent, and the customer never
   // said so — the reply says «Toshkentgacha», or the Tashkent figure goes to him as his own city's (review F2, §1.8).
-  if (cp?.destinationTaken === true && !saysTashkent(draft.body)) hit.add('destination_unsaid');
+  if (cp?.destinationTaken === true && destinationUnsaid(messages)) hit.add('destination_unsaid');
   // A figure from HIS answer always comes back to him (§2.2, law 4): the AI never relays his number by itself.
   // Asked of his ANSWER as well as of the ledger: a figure of his that the customer, a tool or a fact also carries
   // is vouched for by them, and a redraft may quote the tool's figure where he gave another.
