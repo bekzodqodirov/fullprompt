@@ -22,7 +22,8 @@ import { counterDebtRelease, mayOverridePrice, type DebtReleaser } from '../fina
 import { deferralCover, deferredTotal } from '../debt/rules';
 import { gatedAt, uncoveredBoxesOn, unpricedGate, unpricedReceiptsOn, type UncoveredBox } from '../finance/unpriced';
 import { claimIssuedNotice } from '../notices/client-claims';
-import { lockLiveApproval, markApprovalConsumed } from './approvals';
+import { truckName } from '../../platform/text/truck-name';
+import { arrivalTruckOf, lockLiveApproval, markApprovalConsumed } from './approvals';
 import { DEBT_RELEASED_GRANT_CODES, debtOpenedBy, debtReleasedText, receivesDebtReleased } from './debt-release';
 
 export class IssueError extends Error {
@@ -518,7 +519,9 @@ async function notifyUnpricedIssued(
   const numberOf = new Map(labels.map((r) => [r.receiptId, r]));
   const lines = receiptIds.slice(0, 8).map((id) => {
     const r = numberOf.get(id);
-    const trucks = r?.arrivalTrucks.map((t) => t.code).join(', ');
+    // Each truck with its plate (`truckName`, 2026-12-10); the text is built
+    // here, when the cargo goes out — a plate typed later is not on it.
+    const trucks = r?.arrivalTrucks.map((t) => truckName(t.code, arrivalTruckOf(t).plate)).join(', ');
     return `${perReceipt.get(id)} karobka · prixod ${r?.number ?? '—'}${trucks ? ` (${trucks})` : ''}`;
   });
   const appUrl = process.env.APP_URL ?? '';

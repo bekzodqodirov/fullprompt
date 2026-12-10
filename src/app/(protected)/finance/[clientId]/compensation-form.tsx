@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import { latestTxDate } from '@/modules/wms/finance/dates';
 import { parseTypedMoney } from '@/modules/wms/calc/money-input';
 import { addCompensationAction } from '../actions';
+import { truckName } from '@/modules/platform/text/truck-name';
 
 export interface LostReceiptOption {
   receiptId: string;
@@ -19,6 +20,7 @@ export interface LostChargeOption {
   id: string;
   receiptId: string;
   batchCode: string | null;
+  batchPlate: string | null;
   dealCode: string | null;
   amount: number;
   currency: string;
@@ -148,8 +150,12 @@ export function CompensationForm({
               <span className="min-w-0 flex-1 font-mono text-xs">
                 {/* Truck AND deal: a truck priced from the table carries one
                     part per deal, and fifteen «YW-010 · …» lines cannot be
-                    told apart (judge P1-correction-doors). */}
-                {[charge.batchCode, charge.dealCode ?? (charge.batchCode ? t('pricedHereNoDeal') : null)]
+                    told apart (judge P1-correction-doors). The truck with its
+                    plate (2026-12-10) — the one printed form. */}
+                {[
+                  charge.batchCode ? truckName(charge.batchCode, charge.batchPlate) : null,
+                  charge.dealCode ?? (charge.batchCode ? t('pricedHereNoDeal') : null),
+                ]
                   .filter(Boolean)
                   .join(' · ') || '—'}{' '}
                 · {charge.amount} {charge.currency} · {charge.txDate}

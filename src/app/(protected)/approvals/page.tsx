@@ -7,6 +7,7 @@ import { debtGrantScope } from '@/modules/wms/finance/scope';
 import { mayOpenPricing } from '@/modules/wms/finance/pricing-door';
 import { decideIssueApprovalAction } from '../issue/actions';
 import { PageHeader } from '@/components/ui/page';
+import { TruckName } from '@/components/truck-name';
 
 /**
  * The deciders' small screen (phase 6): every open "may I issue to this
@@ -81,8 +82,18 @@ export default async function ApprovalsPage() {
                       <span className="text-good">{t('approvalPriced')}</span>
                     ) : (
                       <>
-                        <span className="text-ink-600">
-                          {line.arrivalTrucks.map((truck) => truck.code).join(', ')} · {line.stillBoxes} 📦
+                        {/* Each truck one nowrap unit with its plate (design R9):
+                            a joined string wraps between a code and its plate. */}
+                        <span className="text-ink-600" data-testid="approval-unpriced-trucks">
+                          {line.arrivalTrucks.map((truck, index) => (
+                            <TruckName
+                              key={truck.batchId}
+                              code={truck.code}
+                              plate={truck.plate}
+                              lead={index > 0 ? ', ' : undefined}
+                            />
+                          ))}{' '}
+                          · {line.stillBoxes} 📦
                         </span>
                         {pricingLinks &&
                           line.arrivalTrucks.map((truck) => (

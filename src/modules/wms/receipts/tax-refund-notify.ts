@@ -48,6 +48,7 @@ export async function notifyTaxRefundAfterPapers(input: {
           number: prixod.number,
           on: input.on,
           truckCode: truck.code,
+          truckPlate: truck.plate,
           sentToAgentAt: truck.sentToAgentAt,
           link: `${base}/batches/${truck.batchId}/tnved`,
         }),
@@ -58,3 +59,4 @@ export async function notifyTaxRefundAfterPapers(input: {
     logger.error({ err, receiptId: input.receiptId }, '[tax-refund] after-papers message failed');
   }
 }
+

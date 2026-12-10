@@ -267,6 +267,12 @@ export interface TwinLine {
   label: string | null;
   /** Truck / prixod / crate / pickup code, or the category; null when redacted. */
   where: string | null;
+  /**
+   * The plate of the truck or factory trip `where` names — printed beside
+   * it (`<TruckName>`), never into it; null for a prixod, a crate, an
+   * expense's category, no plate typed, or a redacted line.
+   */
+  wherePlate: string | null;
   kassa: string | null;
   who: string | null;
   /** Whose money the reader may not see: a colleague's cost for an own-only reader. */
@@ -450,6 +456,7 @@ interface CostRowRaw {
   entered_by: string;
   type_name: string;
   target_code: string | null;
+  target_plate: string | null;
   kassa: string | null;
   who: string | null;
   /** The warehouses the cost's target stands for — a truck's two ends, a prixod's, a crate's, a pickup's. */
@@ -476,6 +483,16 @@ function toTwinCost(row: CostRowRaw): TwinCost {
   };
 }
 
+/**
+ * The plate of the truck the target code names — the COALESCE's own arms in
+ * its own order (a truck first, a factory trip only when no prixod or crate
+ * came before it). A COLUMN, never a «code [plate]» built here: `truckName`
+ * prints the pair, with its omissions (blank, the code IS the plate), on the
+ * screen (#513 — one printed form).
+ */
+const targetPlateSql = sql`CASE WHEN b.code IS NOT NULL THEN b.vehicle_plate
+                    WHEN r.number IS NULL AND cr.code IS NULL THEN pk.vehicle_plate END`;
+
 const COST_SELECT = sql`
     SELECT ce.id, ce.amount, ce.currency, ce.amount_usd, ce.cost_date::text AS cost_date,
            ce.account_id, ce.account_amount, ce.partner_id, ce.scope, ce.batch_id, ce.entered_by,
@@ -485,6 +502,7 @@ const COST_SELECT = sql`
            (partners.id IS NOT NULL AND ${staffPartnerSql()}) AS staff,
            ct.name AS type_name,
            COALESCE(b.code, r.number, cr.code, pk.code) AS target_code,
+           ${targetPlateSql} AS target_plate,
            ma.name AS kassa, u.full_name AS who
       FROM cost_entries ce
       JOIN cost_types ct ON ct.id = ce.cost_type_id
@@ -758,6 +776,7 @@ function expenseLines(
       currency: r.row.currency,
       label: r.row.category,
       where: r.row.warehouse,
+      wherePlate: null,
       kassa: seesKassa ? r.row.kassa : null,
       who: r.row.who,
       redacted: false,
@@ -981,6 +1000,7 @@ export async function twinsForExpense(reader: ReaderSight, candidate: ExpenseCan
       currency: redacted ? null : r.row.currency,
       label: redacted ? null : r.row.type_name,
       where: redacted ? null : r.row.target_code,
+      wherePlate: redacted ? null : r.row.target_plate,
       kassa: redacted || !seesKassa ? null : r.row.kassa,
       who: redacted ? null : r.row.who,
       redacted,
@@ -1076,6 +1096,8 @@ export interface TwinSide {
   label: string;
   /** Truck / prixod / crate / pickup code; null on an expense. */
   where: string | null;
+  /** The plate beside a truck's or a factory trip's code (`TwinLine.wherePlate`). */
+  wherePlate: string | null;
 }
 
 export interface TwinPair {
@@ -1127,6 +1149,7 @@ export async function uncheckedTwinRows(
            ce.partner_id AS c_partner, ce.merged_expense_id AS c_merged,
            ${staffOf(sql`ce.partner_id`)} AS c_staff,
            ct.name AS c_type, COALESCE(b.code, r.number, cr.code, pk.code) AS c_where,
+           ${targetPlateSql} AS c_where_plate,
            e.id AS expense_id, e.amount AS e_amount, e.currency AS e_currency, e.amount_usd AS e_usd,
            e.expense_date::text AS expense_date, e.account_id AS e_account, e.partner_id AS e_partner,
            c.cash AS e_cash, c.name AS e_category,
@@ -1162,6 +1185,7 @@ export async function uncheckedTwinRows(
     c_staff: boolean;
     c_type: string;
     c_where: string | null;
+    c_where_plate: string | null;
     expense_id: string;
     e_amount: string;
     e_currency: string;
@@ -1205,7 +1229,15 @@ export async function uncheckedTwinRows(
     pairs.push({
       shape,
       approx: twinIsApprox(cost, expense, shape),
-      cost: { id: r.cost_id, date: cost.costDate, amount: cost.amount, currency: cost.currency, label: r.c_type, where: r.c_where },
+      cost: {
+        id: r.cost_id,
+        date: cost.costDate,
+        amount: cost.amount,
+        currency: cost.currency,
+        label: r.c_type,
+        where: r.c_where,
+        wherePlate: r.c_where_plate,
+      },
       expense: {
         id: r.expense_id,
         date: expense.expenseDate,
@@ -1213,6 +1245,7 @@ export async function uncheckedTwinRows(
         currency: expense.currency,
         label: r.e_category,
         where: null,
+        wherePlate: null,
       },
     });
   }

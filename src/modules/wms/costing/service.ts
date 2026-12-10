@@ -48,6 +48,7 @@ import type { CostSight } from './cost-sight';
 import { CostError } from './errors';
 import { customsCostTypeIds } from './customs-ids';
 import { staffPartnerSql } from '../partners/staff';
+import { truckName } from '../../platform/text/truck-name';
 
 // Leaves, re-exported so no caller changes (docs/YOLKIRA-TAQSIMOT.md §9.7).
 export { CostError } from './errors';
@@ -1640,8 +1641,11 @@ export async function boxLandedCost(boxId: string) {
       currency: costEntries.currency,
       amount: costEntries.amount,
       batchCode: batches.code,
+      // The plates beside the codes, for the box card's share lines (2026-12-10).
+      batchPlate: batches.vehiclePlate,
       crateCode: crates.code,
       pickupCode: pickups.code,
+      pickupPlate: pickups.vehiclePlate,
     })
     .from(costAllocations)
     .innerJoin(costEntries, eq(costAllocations.costEntryId, costEntries.id))
@@ -1916,9 +1920,13 @@ export interface BatchCarriage {
    * over, lost or annulled (answer 2a: «tannarx o'sishi mumkin»).
    */
   open: number;
-  /** The trucks the followers' price sits on, by code. */
-  carriers: { batchId: string; code: string }[];
-  /** The same per lot. */
+  /** The trucks the followers' price sits on, by code; `plate` for the printed name (`truckName`). */
+  carriers: { batchId: string; code: string; plate: string | null }[];
+  /**
+   * The same per lot — `carriers` here are the trucks' PRINTED names
+   * («TAS-012 [01A123BC]», 2026-12-10), read only to be printed in a
+   * «davomi» line, never to look a truck up.
+   */
   byLot: Map<string, { riders: number; follows: number; givenBack: number; carriers: string[] }>;
 }
 
@@ -1946,7 +1954,7 @@ interface CarriageRow {
   follows: string;
   given_back: string;
   open: string;
-  carriers: { id: string; code: string }[];
+  carriers: { id: string; code: string; plate: string | null }[];
 }
 
 /** The per-(truck, lot) counts over `mx` — shared by the two readers. */
@@ -1958,7 +1966,8 @@ function carriageSelectSql(): SQL {
            count(*) FILTER (WHERE m.given) AS given_back,
            count(*) FILTER (WHERE NOT m.follows AND bx.status NOT IN ('issued', 'lost', 'void')) AS open,
            coalesce(
-             json_agg(DISTINCT jsonb_build_object('id', cb.id, 'code', cb.code)) FILTER (WHERE cb.id IS NOT NULL),
+             json_agg(DISTINCT jsonb_build_object('id', cb.id, 'code', cb.code, 'plate', cb.vehicle_plate))
+               FILTER (WHERE cb.id IS NOT NULL),
              '[]'
            ) AS carriers
       FROM mx m
@@ -1978,14 +1987,17 @@ function carriageFrom(rows: CarriageRow[]): Map<string, BatchCarriage> {
     entry.open += Number(row.open);
     for (const carrier of row.carriers) {
       if (!entry.carriers.some((known) => known.batchId === carrier.id)) {
-        entry.carriers.push({ batchId: carrier.id, code: carrier.code });
+        entry.carriers.push({ batchId: carrier.id, code: carrier.code, plate: carrier.plate ?? null });
       }
     }
     entry.byLot.set(row.lot_id, {
       riders: Number(row.riders),
       follows: Number(row.follows),
       givenBack: Number(row.given_back),
-      carriers: row.carriers.map((carrier) => carrier.code).sort(),
+      // Sorted by CODE, then printed — the order a truck's name does not change.
+      carriers: [...row.carriers]
+        .sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0))
+        .map((carrier) => truckName(carrier.code, carrier.plate ?? null)),
     });
     out.set(row.batch_id, entry);
   }
@@ -2254,18 +2266,28 @@ export const unsplitOnTruck = cache(async function unsplitOnTruck(
  * counts) and the same fragment as every other «no share» surface.
  */
 export async function unsplitOnFormingTrucks(): Promise<
-  { batchId: string; code: string; originWarehouseId: string; destWarehouseId: string; count: number; usd: number }[]
+  {
+    batchId: string;
+    code: string;
+    /** The truck's plate, printed beside its code (`truckName`, 2026-12-10). */
+    plate: string | null;
+    originWarehouseId: string;
+    destWarehouseId: string;
+    count: number;
+    usd: number;
+  }[]
 > {
   const rows = (await db.execute(sql`
-    SELECT b.id, b.code, b.origin_warehouse_id, b.dest_warehouse_id,
+    SELECT b.id, b.code, b.vehicle_plate, b.origin_warehouse_id, b.dest_warehouse_id,
            count(*)::int AS n, coalesce(sum(ce.amount_usd), 0) AS usd
       FROM cost_entries ce
       JOIN batches b ON b.id = ce.batch_id
      WHERE b.departed_at IS NULL AND b.status <> 'cancelled' AND ${noShareSql(sql`ce`)}
-     GROUP BY b.id, b.code, b.origin_warehouse_id, b.dest_warehouse_id, b.created_at
+     GROUP BY b.id, b.code, b.vehicle_plate, b.origin_warehouse_id, b.dest_warehouse_id, b.created_at
      ORDER BY b.created_at, b.code`)) as unknown as {
     id: string;
     code: string;
+    vehicle_plate: string | null;
     origin_warehouse_id: string;
     dest_warehouse_id: string;
     n: number;
@@ -2274,6 +2296,7 @@ export async function unsplitOnFormingTrucks(): Promise<
   return [...rows].map((r) => ({
     batchId: r.id,
     code: r.code,
+    plate: r.vehicle_plate,
     originWarehouseId: r.origin_warehouse_id,
     destWarehouseId: r.dest_warehouse_id,
     count: Number(r.n),
@@ -2294,10 +2317,19 @@ export async function unsplitOnFormingTrucks(): Promise<
  * would land on these cartons cannot be known until it splits.
  */
 export async function heldFreightRiddenBy(boxIds: SQL): Promise<
-  { batchId: string; code: string; originWarehouseId: string; destWarehouseId: string; count: number; usd: number }[]
+  {
+    batchId: string;
+    code: string;
+    /** The truck's plate, printed beside its code (`truckName`, 2026-12-10). */
+    plate: string | null;
+    originWarehouseId: string;
+    destWarehouseId: string;
+    count: number;
+    usd: number;
+  }[]
 > {
   const rows = (await db.execute(sql`
-    SELECT b.id, b.code, b.origin_warehouse_id, b.dest_warehouse_id,
+    SELECT b.id, b.code, b.vehicle_plate, b.origin_warehouse_id, b.dest_warehouse_id,
            count(*)::int AS n, coalesce(sum(ce.amount_usd), 0) AS usd
       FROM cost_entries ce
       JOIN batches b ON b.id = ce.batch_id
@@ -2306,10 +2338,11 @@ export async function heldFreightRiddenBy(boxIds: SQL): Promise<
                JOIN boxes rb ON rb.id = rr.box_id AND rb.status <> 'void'
            )
        AND ${heldFreightSql(sql`ce`)}
-     GROUP BY b.id, b.code, b.origin_warehouse_id, b.dest_warehouse_id
+     GROUP BY b.id, b.code, b.vehicle_plate, b.origin_warehouse_id, b.dest_warehouse_id
      ORDER BY b.code`)) as unknown as {
     id: string;
     code: string;
+    vehicle_plate: string | null;
     origin_warehouse_id: string;
     dest_warehouse_id: string;
     n: number;
@@ -2318,6 +2351,7 @@ export async function heldFreightRiddenBy(boxIds: SQL): Promise<
   return [...rows].map((r) => ({
     batchId: r.id,
     code: r.code,
+    plate: r.vehicle_plate,
     originWarehouseId: r.origin_warehouse_id,
     destWarehouseId: r.dest_warehouse_id,
     count: Number(r.n),
@@ -2341,6 +2375,8 @@ export interface CarriedUnsplit {
   /** The feeding truck. */
   batchId: string;
   code: string;
+  /** Its plate, printed beside the code (`truckName`, 2026-12-10). */
+  plate: string | null;
   /** Its two ends — the card door (`mayOpenBatchCard`) a link to its Xarajatlar tab asks. */
   originWarehouseId: string;
   destWarehouseId: string;
@@ -2377,9 +2413,24 @@ export interface CarriedUnsplit {
  */
 export async function carriedUnsplitBills(batchId: string): Promise<CarriedUnsplit[]> {
   const rows = (await db.execute(carriedUnsplitSql(batchId))) as unknown as CarriedUnsplitRow[];
+  // The feeding trucks' plates in a read of their own, by id — never a column
+  // of `carriedUnsplitSql`, whose rows are held to the shipped statement's row
+  // for row by the differential test. Almost always no rows, so no read.
+  const plates =
+    rows.length === 0
+      ? new Map<string, string | null>()
+      : new Map(
+          (
+            await db
+              .select({ id: batches.id, plate: batches.vehiclePlate })
+              .from(batches)
+              .where(inArray(batches.id, [...new Set(rows.map((row) => row.batch_id))]))
+          ).map((row) => [row.id, row.plate]),
+        );
   return rows.map((row) => ({
     batchId: row.batch_id,
     code: row.code,
+    plate: plates.get(row.batch_id) ?? null,
     originWarehouseId: row.origin_warehouse_id,
     destWarehouseId: row.dest_warehouse_id,
     leg: row.leg,
@@ -2858,7 +2909,11 @@ async function addGridCell(
 }
 
 export interface ClientCostPart {
-  /** Where the money was written: a batch code, a prixod number, a crate. */
+  /**
+   * Where the money was written: a truck (its printed name, plate beside the
+   * code — `truckName`), a prixod number, a crate, a factory trip. A label to
+   * print, never a key.
+   */
   source: string;
   typeName: string;
   /** An Uzbek leg AFTER this truck («keyingi yo'l»), carried here. */
@@ -2906,9 +2961,9 @@ export async function batchClientCostBreakdown(
   const landed = landedAllocationsSql(sql`${batchId}::uuid`);
   const rows = (await db.execute(sql`
     WITH ${landed.with}
-    SELECT ca.client_id, ct.name AS type_name, eb.code AS batch_code, eb.id AS batch_id,
+    SELECT ca.client_id, ct.name AS type_name, eb.code AS batch_code, eb.vehicle_plate AS batch_plate, eb.id AS batch_id,
            eb.origin_warehouse_id AS batch_origin, eb.dest_warehouse_id AS batch_dest,
-           er.number AS receipt_number, crt.code AS crate_code, pk.code AS pickup_code,
+           er.number AS receipt_number, crt.code AS crate_code, pk.code AS pickup_code, pk.vehicle_plate AS pickup_plate,
            (m.upto IS NOT NULL AND eb.departed_at > m.at) AS later,
            CASE WHEN ce.allocation_basis = 'freight' THEN ce.id END AS freight_entry_id,
            CASE WHEN ce.allocation_basis = 'freight' THEN bx.lot_id::text END AS freight_lot_id,
@@ -2919,11 +2974,12 @@ export async function batchClientCostBreakdown(
       LEFT JOIN crates crt ON crt.id = ce.crate_id
       LEFT JOIN pickups pk ON pk.id = ce.pickup_id
      WHERE ${landed.where} AND ca.client_id IS NOT NULL
-     GROUP BY ca.client_id, ct.name, eb.code, eb.id, er.number, crt.code, pk.code, later, freight_entry_id, freight_lot_id
+     GROUP BY ca.client_id, ct.name, eb.code, eb.vehicle_plate, eb.id, er.number, crt.code, pk.code, pk.vehicle_plate, later, freight_entry_id, freight_lot_id
   `)) as unknown as {
     client_id: string;
     type_name: string;
     batch_code: string | null;
+    batch_plate: string | null;
     batch_id: string | null;
     batch_origin: string | null;
     batch_dest: string | null;
@@ -2932,6 +2988,7 @@ export async function batchClientCostBreakdown(
     receipt_number: string | null;
     crate_code: string | null;
     pickup_code: string | null;
+    pickup_plate: string | null;
     later: boolean;
     usd: string;
   }[];
@@ -2947,7 +3004,14 @@ export async function batchClientCostBreakdown(
     let part = key ? freightParts.get(key) : undefined;
     if (!part) {
       part = {
-        source: row.batch_code ?? row.receipt_number ?? row.crate_code ?? row.pickup_code ?? '—',
+        // A truck or a factory trip is printed with its plate (2026-12-10);
+        // `source` is a printed label only, never looked up.
+        source:
+          row.batch_code !== null
+            ? truckName(row.batch_code, row.batch_plate)
+            : (row.receipt_number ??
+              row.crate_code ??
+              (row.pickup_code !== null ? truckName(row.pickup_code, row.pickup_plate) : '—')),
         typeName: row.type_name,
         later: Boolean(row.later),
         usd: 0,

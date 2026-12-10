@@ -54,6 +54,8 @@ export type PriceMatch = 'exact' | 'code' | 'name' | 'ai';
 export interface PriceHistoryRow {
   batchId: string;
   batchCode: string;
+  /** The truck's plate, printed beside its code (`truckName`, 2026-12-10). */
+  batchPlate: string | null;
   /** The Tashkent day the truck left — the row's date. */
   departedDay: string;
   clientId: string | null;
@@ -109,6 +111,7 @@ const MATCH_OF = (strength: number): PriceMatch => (strength >= 3 ? 'exact' : st
 export interface PriceCandidate {
   batchId: string;
   batchCode: string;
+  batchPlate: string | null;
   departedDay: string;
   clientId: string | null;
   clientCode: string | null;
@@ -143,6 +146,7 @@ export function rankPriceHistory(rows: PriceCandidate[], cap = PRICE_HISTORY_CAP
     .map((row) => ({
       batchId: row.batchId,
       batchCode: row.batchCode,
+      batchPlate: row.batchPlate,
       departedDay: row.departedDay,
       clientId: row.clientId,
       clientCode: row.clientCode,
@@ -234,6 +238,7 @@ type PairRow = {
   client_code: string | null;
   batch_id: string;
   batch_code: string;
+  batch_plate: string | null;
   departed_at: string;
   past_lot_id: string;
   strength: number;
@@ -375,13 +380,14 @@ export function historyPairsSql(input: {
   return sql`
         WITH needles(needle, nkey, nzh, nru, ncode, nclient) AS (VALUES ${needleValues})
         SELECT n.needle, h.client_id::text AS client_id, h.client_code, h.batch_id::text AS batch_id,
-               h.batch_code, h.departed_at, h.past_lot_id::text AS past_lot_id, h.strength, h.own
+               h.batch_code, h.batch_plate, h.departed_at, h.past_lot_id::text AS past_lot_id, h.strength, h.own
           FROM needles n
           CROSS JOIN LATERAL (
             SELECT w.*
               FROM (
                 SELECT DISTINCT ON (ml.client_id, b.id)
-                       ml.client_id, cl.client_code, b.id AS batch_id, b.code AS batch_code, b.departed_at,
+                       ml.client_id, cl.client_code, b.id AS batch_id, b.code AS batch_code,
+                       b.vehicle_plate AS batch_plate, b.departed_at,
                        ml.past_lot_id, ml.strength, ml.own
                   FROM (
                     SELECT x.past_lot_id, max(x.strength) AS strength, pr.client_id,
@@ -517,6 +523,7 @@ export async function priceHistoryForLots(
       candidates.push({
         batchId: row.batch_id,
         batchCode: row.batch_code,
+        batchPlate: row.batch_plate,
         departedDay: dayOf(row.departed_at),
         clientId: row.client_id,
         clientCode: row.client_code,
@@ -571,6 +578,7 @@ export async function pricedRowsForLots(
     client_code: string | null;
     batch_id: string;
     batch_code: string;
+    batch_plate: string | null;
     departed_at: string;
     past_lot_id: string;
   };
@@ -583,7 +591,7 @@ export async function pricedRowsForLots(
       const found = [
         ...(await tx.execute<Hit>(sql`
           SELECT pr.client_id::text AS client_id, cl.client_code, b.id::text AS batch_id, b.code AS batch_code,
-                 b.departed_at, pl.id::text AS past_lot_id
+                 b.vehicle_plate AS batch_plate, b.departed_at, pl.id::text AS past_lot_id
             FROM receipt_lots pl
             JOIN receipts pr ON pr.id = pl.receipt_id AND pr.client_id IS NOT NULL AND pr.voided_at IS NULL
             JOIN clients cl ON cl.id = pr.client_id
@@ -619,6 +627,7 @@ export async function pricedRowsForLots(
     candidates.set(key, {
       batchId: row.batch_id,
       batchCode: row.batch_code,
+      batchPlate: row.batch_plate,
       departedDay: dayOf(row.departed_at),
       clientId: row.client_id,
       clientCode: row.client_code,

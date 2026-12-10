@@ -1,11 +1,12 @@
 import 'dotenv/config';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ROLE_MATRIX } from '@/modules/platform/rbac/catalog';
 import { db, pgClient } from '@/modules/platform/db/client';
 import {
   attachments,
+  batches,
   boxes,
   clients,
   tgMessages,
@@ -16,6 +17,8 @@ import { confirmReceipt } from '@/modules/wms/receipts/service';
 import { recordVerdict, submitPlan } from '@/modules/wms/planning/service';
 import { departBatch, ingestLoadScans } from '@/modules/wms/scanning/service';
 import { botLookup, botLookupAnswer, type BotActor } from '@/modules/wms/bot/lookup';
+import { plateFoldSql } from '@/modules/wms/batches/former-codes';
+import { foldPlate } from '@/modules/platform/text/truck-name';
 import { placeCargo } from '@/modules/wms/tracking/place-cargo';
 import { unansweredChats, unansweredText } from '@/modules/wms/crm/unanswered';
 
@@ -253,6 +256,68 @@ describe('the bot answers "where is it?"', () => {
     expect(seller?.mapClientCode).toBe(clientCode);
     // A box or a truck answer carries no client map.
     expect((await botLookupAnswer(boss(), batch!.code))?.mapClientCode).toBeUndefined();
+  });
+
+  it('a plated truck: the box and transit lines name its plate, and the plate typed any way finds it (2026-12-10)', async () => {
+    const lot = await makeLot(2);
+    const sub = await submitPlan(
+      { originWarehouseId: originId, destWarehouseId: destId, lines: [{ lotId: lot.lotId, boxCount: 2 }] },
+      ctx(),
+    );
+    const { batch } = await recordVerdict({ versionId: sub.version.id, verdict: 'approved' }, ctx());
+    await ingestLoadScans(
+      lot.shortCodes.map((code) => ({
+        clientEventUuid: uuidv4(),
+        batchId: batch!.id,
+        code,
+        method: 'qr' as const,
+        addedOnSpot: false,
+        scannedAt: new Date().toISOString(),
+      })),
+      ctx(),
+    );
+    await departBatch(batch!.id, ctx());
+    // This file's own truck; the digits are the run's, so another run's truck never answers.
+    const digits = String(Date.now()).slice(-5);
+    await db.update(batches).set({ vehiclePlate: `01 A ${digits} BC` }).where(eq(batches.id, batch!.id));
+
+    expect(await botLookup(boss(), lot.shortCodes[0]!)).toContain(
+      `Partiya: ${batch!.code} [01 A ${digits} BC] (yo‘lda)`,
+    );
+    expect((await botLookupAnswer(boss(), clientCode))?.text).toContain(
+      `🚚 ${batch!.code} [01 A ${digits} BC] (${WH_O} → ${WH_D}) yo‘lda: 2 karobka`,
+    );
+
+    // Typed unspaced, lower case, and on a Russian keyboard (Cyrillic А В С).
+    for (const typed of [`01a${digits}bc`, `01 А ${digits} ВС`]) {
+      const found = await botLookup(boss(), typed);
+      expect(found, typed).toContain(`🚚 ${batch!.code}\n`);
+      expect(found, typed).toContain(`Mashina: 01 A ${digits} BC`);
+    }
+    // A hand whose warehouses the truck never touched: the typed plate and
+    // «not yours» — never the truck's name.
+    const stranger = await botLookup(
+      { id: actorId, permissions: new Set(['scan.unload']), warehouseScoped: true, warehouseIds: [uuidv4()] },
+      `01a${digits}bc`,
+    );
+    expect(stranger).toBe(`🚚 01a${digits}bc\nBu sizning omboringizda emas.`);
+    // A hand of the truck's own origin finds it — the scope is asked in the
+    // query, beside the plate, before the limit (the review's TG-1).
+    const ownHand = await botLookup(
+      { id: actorId, permissions: new Set(['scan.unload']), warehouseScoped: true, warehouseIds: [originId] },
+      `01a${digits}bc`,
+    );
+    expect(ownHand).toContain(`🚚 ${batch!.code}\n`);
+    // Another plate's digits find nothing.
+    expect(await botLookup(boss(), `01a${digits}xx`)).toBeNull();
+  });
+
+  it('the SQL plate fold and the JS one agree — the look-alike table has one home (the review’s TG-4)', async () => {
+    const samples = ['01 a 123-bc', '01А123ВС', '01а123вс', '新A·12345', '０１A１２３BC', 'КА 777 ЕН', 'x-y.z/1'];
+    for (const plate of samples) {
+      const [row] = await db.execute<{ f: string }>(sql`SELECT ${plateFoldSql(sql`${plate}::text`)} AS f`);
+      expect(row!.f, plate).toBe(foldPlate(plate));
+    }
   });
 
   it('a warehouse row wears 🏭, and the phone goes only to whoever may read it (2026-09-26)', async () => {

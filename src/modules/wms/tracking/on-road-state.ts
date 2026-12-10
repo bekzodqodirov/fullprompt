@@ -92,6 +92,12 @@ export const TRUCK_KINDS: readonly TruckKind[] = ['stuck', 'overdue', 'unloading
 export interface TruckInput {
   id: string;
   code: string;
+  /**
+   * The truck's plate (`inTransitBatches` reads it beside the code) — printed
+   * beside the code on the dashboard (2026-12-10). Optional: a reader that does
+   * not carry it draws the bare code, never a wrong one.
+   */
+  plate?: string | null;
   originCode: string;
   originName: string;
   originCountry: string | null;
@@ -123,6 +129,8 @@ export interface TruckInput {
 export interface TruckRow {
   id: string;
   code: string;
+  /** Its plate, for `truckName` where the row is printed; null when none typed or not read. */
+  plate: string | null;
   originCode: string;
   originName: string;
   destCode: string;
@@ -216,6 +224,7 @@ export function truckRow(input: TruckInput, now: Date, today: string, waits: Bor
   const base = {
     id: input.id,
     code: input.code,
+    plate: input.plate ?? null,
     originCode: input.originCode,
     originName: input.originName,
     destCode: input.destCode,

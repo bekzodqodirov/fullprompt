@@ -11236,3 +11236,155 @@ for the holder or a super_admin; the gate's cost is one indexed audit read only 
 reads «yo'lkira jadvali narxi» (its refusal «Yo'lkira narxini aytib bo'lmaydi»). STATED, not built: the speech trial
 on 01.01 itself (his 14 c — no replay), and a suite-wide run on a faked 2027 clock (no faketime in this container;
 the unit test drives `rehearse` on both days instead).
+
+## Horgos — Qashqar ustunidan (2026-12-09; NO migration, ledger stays 155; numbered #1881-, after the other session's stage 4 «Sana» took #1880 and merged first — the FORTY-SECOND collision; spec `docs/TARIF-ROYXAT.md` §9, binding)
+
+1881. **His «1 a»: Horgos's column IS Kashgar's from 09.12.2026 — a fixed, dated fact in code, applied in `asLists`.**
+Question 1 of 2026-12-08 asked follow (a ⭐) against the one-press copy #161 shipped (b); he answered «1 a / 2 a ozing
+merge qil» (2 a = merge #161, done as `9a20984`). Designed by a workflow (three scouts mapped every tariff reader; two
+designs — a dated DB fact vs the AI plan's setting adapted to lists; a judge) and attacked by four lenses before code
+(23 findings, all absorbed). The judge chose the CODE constant `TARIFF_ZONE_FOLLOWS` (calc/tariff-seed.ts) over a
+table and a page switch: the house already fixes `OWNER_TARIFF_FROM` in code so two installations read the same column
+on the same day, a migration would stamp the day it RUNS (CI, the dev databases and production each a different follow
+date), and his answer asked for no switch. The rule lives in ONE function every pricing reader already asks —
+`asLists` = `withFollowers(ownLists(…))` — so the VED's price, the seal, `tariffZones` (bot buttons, the select,
+`openCalcRequest`), the AI-VED road reply and the nazorat changed with no edit of their own. The STAGE-4-6 plan's
+«`tariffHistory` stays raw» was rejected: under it every Horgos seal reads `band_missing` on the nazorat for ever.
+`withFollowers` RE-DATES the source's list in force on `from` to `from` (never to its own date — an own Horgos list
+between the two would outrank the follow), drops the follower's own rows dated `from` or later, and keeps the ones
+before — so a day's column is its own or the source's, never a union, and no `band_ambiguous` can come from the follow.
+The map is a null-prototype object read through `Object.hasOwn` (a stray spelt «constructor» follows nothing — MH-3).
+No chain and `cn` never a follower, pinned with the China column's bands, the bill copy's digest and the AI's
+fingerprint identical with and without the follow (U10). A page switch is NOT built: ending or changing a follow is a
+new dated fact when he asks (the question is in the CHANGELOG), and the AI plan's never-built `tariff_zone_follows` /
+`resolveBands` / page select are marked SUPERSEDED in STAGE-4-6 and COVERAGE (OWN-1).
+
+1882. **The page reads each zone's OWN lists; a follower has no editor; the lists the follow outranks may be removed.**
+`tariffLists` builds its views from `ownLists` — the design's `followed` marker on derived rows was dropped because the
+views must never see derived rows at all (they have no record, and the meta fallback would print «0154 dan oldin
+qator-qator» under Kashgar's prices). A follower's view: `current` null, `future` [], `past` = its own lists before
+`from`, `unread` = its own lists from `from`. The writer refuses a follower (`listRefusal` → `tariff_zone_follows`,
+before anything is read). The CHANGELOG of 2026-12-08 had told him a Horgos list saved under (b) would have to be
+DELETED under (a) (OWN-2), so `deleteTariffList` accepts a follower's own list dated `from` or later WHATEVER today is —
+price-neutral by construction, its audit says `unread: true`; a list before `from` stays the past (2.5 b). Horgos is a
+move target for a mistyped zone while it has no row at all (`ownRows`, the move's own `tariff_zone_taken` question);
+the hint, the open-jobs line, the sealed line and the move's confirm say what a move onto a follower really does (kept
+dates, unread dates, the seals from `from` on whose nazorat check will read Kashgar — `sealedDays`, each job's current
+version's Tashkent day — MH-1, W1, OWN-3, T6), and the move's audit names the unread dates. Kashgar's list audits carry
+`followers` (W4): that row is the only record of Horgos's price changing. «✅ Tarif to'g'ri» waits on
+`tariffColumnLockKey(zone)` — the key of the zone whose rows MAKE the column (W2; unchanged for `cn`).
+
+1883. **A red proof stayed GREEN on a row from an earlier run: `audit_log` refuses DELETE.** Stripping `followers` from
+the Kashgar list's audit left the integration test green, because `[audit]` — an unordered read of every row for that
+(zone, date) — found the previous run's row. #67b's trap met #1662's: a table nobody may clean is a table whose every
+read must be bound to the run (`gte(createdAt, since)`, newest last). 19 of 19 red proofs red after that. Also stated:
+the e2e pins the WORDS only (the price follow is proven against postgres — review T1), and its labels come from the ru
+bundle, because the demo users read ru (T3).
+
+1884. **The follow reviewed as built (docs/TARIF-ROYXAT.md §9.7: four lenses, a refuter per finding — 17 found, 17
+reproduced, all fixed).** Not one was money; every defect was a sentence true in the state the author pictured and false
+in the one beside it. The one that mattered: Horgos holding ONLY lists the follow outranks — a likely state if the
+0154 copy press was used before this deploys — left a mistyped zone with no move target, and the page gave the old
+«every route is priced» as the cause and pointed at the zone 🗑, which loses the stray seals' nazorat column for good,
+while the real block was one price-neutral 🗑 away. The fix is words (a third state, `unblock`, naming the cure), not a
+writer change: a move still never merges into a zone holding rows. Also: uz «dan keyin» counted the follow's day out
+where the code counts it in; the stray hints' «not on the VED page» was false since §6 kept a stray's open jobs on it;
+«delete them» drawn with no 🗑; a ru pronoun with no antecedent; and the read-out's count described as «sealed by the
+old code» when it measures «not in today's reading of that day» (a same-day Kashgar re-save does it too) — the count
+is now a pure tested function, and so is the move's arithmetic, asked by the page, the confirm and the read-out.
+STOPPING RULE (#1619's): the layer found nits and two sentence defects and no money; the next layer is CI and his
+first use.
+
+## Mashina raqami partiya nomi yonida (2026-12-10; NO migration, ledger stays 155; numbered #1885-)
+
+1885. **One printed form for a truck and its plate: `truckName(code, plate)` → «TAS-012 [01A123BC]» (his «partiya nomi
+yonida mashina nomi ham korinsin … zavod reyslarida ham hudda shunday»).** Home: `platform/text/truck-name.ts`,
+import-free, so platform's notification renderer (platform never imports wms), every wms Excel/Telegram builder and the
+browser (`components/truck-name.tsx` `<TruckName>`, `components/truck-labels.tsx`) share it. SQUARE brackets, measured
+and not taste: a round group already follows a code all over the house — the route («TAS-012 (KA→TAS1)»), the status
+(«Partiya: TAS-012 (yo‘lda)»), a list («R-1234 (YW-013)»), a released name itself («YW-010 (bekor)») — and v1's «(plate)»
+stacked or nested on ten sites the judge named (INTENT-2, DC-5, UI-2); «[…]» collides with none and needs no bundle
+sentence rewritten. The plate is printed as typed (trimmed, spaces collapsed); it is OMITTED when blank and when the
+truck is NAMED by it — compared after `foldPlate` (NFKC, upper, the 12 Cyrillic look-alikes made Latin, every
+non-letter/digit in any script removed) by EQUALITY, never containment (a plate «777» on «YW-777» is a real plate). A
+factory trip moves its plate from the END to beside its code: «ZR-00012 [01A123BC] · Yiwu toys» (ZAVOD-YOPISH's form
+changed; its tests updated as literals). `plate` is a REQUIRED argument and a REQUIRED field on `ArrivalRow`,
+`ArrivalSource`/`LabelSource` and `NowArrivedOn` — a reader that forgot the column does not compile.
+
+1886. **A code stays a KEY; the plate rides in its own field (design v2 R2/R3).** Every `*Code`, refusal `detail`, URL,
+Map/Set key, sort key, lookup argument and audit value is the bare code; `truckName` runs only where text is printed.
+A name printed AS a name stays bare: the rename form's value/confirm/log, former and released names (card, ⌘K, the
+bot), `BatchCodeForm`'s `seenCode` CAS. `LotArrival.codes` stays bare, `.labels` carry plates. Customer surfaces
+(`issuedHandovers`/`IssuedLeg`, the Mini App, the client bot) carry NO plate key — the staff client card's history legs
+read it from the office-side `historyRefs` (his ⭐ question 1). Stored business text (`void_reason` «ko‘chirildi: A → B»)
+keeps bare codes. A door-less @-mention is told the truck by its bare code from `threadLabels`' own `bare` field —
+the first build CUT it out of the printed label at the first « · », which handed him the plate and cut a plate holding
+« · » inside its brackets («🚚 KA-045 [新A»; the review's R2-doorless-label, red-proven by restoring the cut).
+
+1887. **Excel: the plate inside the existing truck cell, never a new column; a cell that names several trucks puts ONE
+PER LINE (`TRUCK_CELL_JOIN` = «,\n», composition-cells.ts).** Readers and tests read these sheets by position, so no
+column moved. Multi-truck cells wrap at the top and their rows grow (`wrappedLines` counts the breaks); the
+one-truck-per-row registers widened their truck column to ~30. Excel wraps a long line at a SPACE, and the space inside
+«KAS-012 [01A123BC]» is one — a «, » join put the second truck's plate at the start of a line beside the THIRD truck's
+code in the agent's own file (the review's COV-3; client-history and «Partiya foydasi» had joined by line from the
+start). The agent file's title names the plan's own truck once the plan has one; the «В пути» block's trucks come from
+`roadTrucksByLot` as LABELS (strings, so the sheet's dedupe/sort/join keep working — objects there print «[object
+Object]» with typecheck green, DC-2). Manifest and the draft packing list's titles go through `truckName` (the plate
+moved from after the route to beside the code). The invoice draft's C3 «Invoice №» (from the code) and C5 «Container»
+(the plate) are untouched.
+
+1888. **Screens: `<TruckName>` = ONE nowrap unit (code, link when the reader may open it, muted « [plate]»), and a list
+of trucks breaks BETWEEN units, never inside one.** The «, » sits OUTSIDE each unit: inside it — #624's flex-row idiom —
+no break is allowed before a comma, so an ordinary line of trucks became ONE unbreakable run. The review predicted it
+(SCR-1) and CI showed it the same hour: /map's «joyi aniq emas» list on a database full of e2e trucks widened the
+phone's document to 1,440 px and mobile Chrome zoomed the whole map out (#400; m9c-dashboard-map and m9zzzj red).
+Every sentence that named several trucks from a joined string draws them as units in its slot (`WithTruckLabels`,
+`TRUCKS_SLOT`): the card's margin tile, the Narx tab's seven lines and its table, the client block, the annul preview
+(COV-2/SCR-2). Width-critical sites render the plate deliberately: a chip SIBLING of the truck card's h1 (the h1 stays
+the bare name — e2e pin it), a muted line under the scan screens' code, the plate FIRST in the dashboard's meter/bar
+sub line, flex-wrap on /transit's missing row (SCR-3). Left bare and stated: the /map lorry LABELS (both renderers —
+crowded markers; the popups carry the plate, the factory-trip popup since COV-1), the History tab's recorded values,
+file names, the driver app, CLI scripts.
+
+1889. **Telegram: a send-time text freezes `batchPlate` beside `batchCode`; an emit-time text prints `truckName` when it
+is built.** The renderer (platform/notifications) prints `truckName(payload.batchCode, payload.batchPlate ?? null)` for
+BoxScannedOnLoad, UndocumentedTransfer, MissingInTransit, the seller's ReadyForPickup head and DebtApprovalRequested
+(trucks frozen as `{code, plate}[]`, an old row's joined string read as it was); a row written before the deploy has no
+field and prints the bare code. Emit-time texts: LoadFinished, UnloadFinished, BoxLost ×2, BoxFoundHere,
+CountShortfall ×2, PricedCargo* ×3, TaxRefundTruck ×3, FtlSuspected, UnpricedIssued. NOT PlanApproved (no plate can
+exist at that moment — the batch is minted in the same transaction), NOT BatchRerouted and the bot's truck answer
+(each prints «🚛 plate» / «Mashina: plate» on a line of its own), NOT the silent/queue alarms («YW-042 (plate ·
+driver)»). A plate typed or corrected later never reaches a message already sent — so `saveVehicleAction` now writes a
+History line (`diffFields` over plate/driver/phone, `audit.fields.plate|driverName|driverPhone`).
+
+1890. **A typed plate finds its truck in the bot and in ⌘K, folded the same way on both doors.** `plateFoldSql`
+(batches/former-codes.ts) is `foldPlate` in SQL, its look-alike `translate` strings BUILT from `PLATE_LOOKALIKES`
+(platform/text) and never typed twice (TG-4 — a test runs both folds on seven tricky plates). The bot's `lookupPlate`
+sits after the client book and before the former/released names, asks the fold by EQUALITY and the person's scope in
+the query, before its limit of three (TG-1: capped first and filtered after, a plate hired fifty times on another
+road answered «not yours» to the person whose older trips the cap dropped), counts the rest, and answers an
+out-of-scope plate with the TYPED plate and «not yours», never a truck code.
+
+1891. **Built as a kernel and five worktree packages; reviewed as built (four lenses, a skeptic per finding: 11 found,
+10 upheld, 1 refuted, none money) and all ten fixed.** The design was judged BEFORE code by four lenses (37
+findings → v2, `docs/MASHINA-RAQAMI.md`), every one absorbed. A parser fence (`tests/unit/truck-name-fence.test.ts`)
+refuses any template, `+` chain or `.join`ed array that puts a code-named and a plate-named part side by side outside
+the formatter, with the two own-line forms counted; red-proven by planting `${batch.code} · ${batch.vehiclePlate}` in
+packing-photos-xlsx.ts. PROCESS: every worktree agent started on an older commit and had to reset to the kernel — name
+the base commit in the brief, always; the merge of the other session's stage 4 took #1880 (the forty-second collision,
+the Horgos round moved to #1881-#1884).
+
+1892. **CI built a site whose client card could not render once, and the next full build did not — so the deploy
+opens a client card before it is believed.** At 5197eed GitHub's build made every `/admin/clients/[id]` render fail
+with «Could not find the module "…/crm/make-person-button.tsx#MakePersonButton" in the React Client Manifest» (13 e2e,
+all the client card). Nothing in this round touches that component's import chain, and the same commit built from an
+EMPTY `.next` here, and again in a copy at GitHub's own path (`/home/runner/work/fullprompt/fullprompt` — the manifest
+holds absolute paths), put the button in that page's manifest both times and passed all 21 of those specs; the next
+GitHub build (0a7dc72, a test-only change) passed all 567. So it is recorded as an intermittent fault of the bundler's
+client manifest, NOT diagnosed. What follows from it for the owner: a production build is the same machinery, and a
+cached Docker build layer would keep a bad output for ever — so `docs/UPDATE.md` asks him to open one client card
+after the deploy, and the cure on a bad one is a rebuild that invalidates only the build stage (a new file in the
+context — `date > .qayta-qurish` — re-runs `COPY . .` and `pnpm build` on top of the cached `deps`, so no npm download,
+#1228), never `--no-cache`. Same day, a fixture flake in `thread-reply.integration.test.ts`: its phones shared
+`+99898` with eight files and machine-cas fills that prefix with the clock's last seven digits, so `users_phone_unique`
+refused the whole `beforeAll` once; the file now owns `+99874` + one random five-digit block per run.

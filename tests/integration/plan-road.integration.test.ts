@@ -511,7 +511,9 @@ describe('the readers say the road part', () => {
     // (review numbers#5), none offered as shelf cargo.
     expect(snap.shelf).toEqual([]);
     expect([...snap.inbound].sort((a, b) => a.code.localeCompare(b.code))).toEqual(
-      lot.boxes.map((b) => ({ code: b.code, truck: inbound.code })).sort((a, b) => a.code.localeCompare(b.code)),
+      lot.boxes
+        .map((b) => ({ code: b.code, truck: inbound.code, plate: null }))
+        .sort((a, b) => a.code.localeCompare(b.code)),
     );
     // One stands free here by a door the hook never saw: it moves to the shelf kind.
     await db
@@ -521,6 +523,38 @@ describe('the readers say the road part', () => {
     const after = await roadOwedForTruck(db, await planRoadReady(), truck.id, W.hor);
     expect(after.shelf).toEqual([{ code: lot.boxes[0]!.code, lotId: lot.lotId }]);
     expect(after.inbound.map((c) => c.code).sort()).toEqual(lot.boxes.slice(1).map((b) => b.code).sort());
+  });
+
+  it('names the inbound truck WITH its plate (the owner, 2026-12-10) — the code stays the key', async () => {
+    const lot = await mkLot(W.yw, 2);
+    const inbound = await roadTruck(W.yw, W.hor, lot);
+    // A plate typed with spaces, printed as typed: the bracket form is the
+    // one a person reads on the card, the loading screen and the editor.
+    await db.update(batches).set({ vehiclePlate: '01 A 777 RD' }).where(eq(batches.id, inbound.id));
+    const sub = await submit(W.hor, W.ka, [{ lot, take: 2 }], true);
+    const truck = await approve(sub.version.id);
+    const snap = await roadOwedForTruck(db, await planRoadReady(), truck.id, W.hor);
+    expect(snap.lots).toEqual([
+      expect.objectContaining({ lotId: lot.lotId, owed: 2, trucks: [`${inbound.code} [01 A 777 RD]`] }),
+    ]);
+    // The phone's list keeps the bare code (its verdict and the toast match
+    // on it) and carries the plate beside it.
+    expect(snap.inbound.map((c) => ({ truck: c.truck, plate: c.plate }))).toEqual([
+      { truck: inbound.code, plate: '01 A 777 RD' },
+      { truck: inbound.code, plate: '01 A 777 RD' },
+    ]);
+    // The editor's road lot: code and plate, each in its own field.
+    const road = (await roadStock(W.hor)).lots.find((l) => l.lotId === lot.lotId)!;
+    expect(road.road.trucks).toEqual([expect.objectContaining({ code: inbound.code, plate: '01 A 777 RD' })]);
+  });
+
+  it('the editor names the truck a lot LANDED off with its plate — an array, one label per truck', async () => {
+    const lot = await mkLot(W.yw, 2);
+    const inbound = await roadTruck(W.yw, W.hor, lot);
+    await db.update(batches).set({ vehiclePlate: '01A555LD' }).where(eq(batches.id, inbound.id));
+    await unloadRemaining(inbound.id, ctx());
+    const shelf = (await plannableStock(W.hor)).lots.find((l) => l.lotId === lot.lotId)!;
+    expect(shelf.arrival).toEqual([`${inbound.code} [01A555LD]`]);
   });
 
   it('the agent sheet files the road part under «В пути» and the landed part under its truck', async () => {
@@ -585,6 +619,49 @@ describe('the readers say the road part', () => {
     for (const r of under(hereAt)) expect(r[7]).toContain(first.code);
     for (const r of under(roadAt)) expect(r[7]).toBe(`🚚 ${second.code}`);
     await db.delete(lotCompositions).where(eq(lotCompositions.lotId, lot.lotId));
+  });
+});
+
+describe('the agent sheet names the road’s truck with its plate (the owner, 2026-12-10)', () => {
+  it('two lots owed from ONE plated truck: «В пути» names it once, each row names it, the title the plan’s own truck', async () => {
+    // Strings, not {code, plate} objects, come back from `roadTrucksByLot`:
+    // an object here dedupes nothing and prints «[object Object]» with
+    // typecheck green (the design judge's DC-2). Typed out, never computed.
+    const a = await mkLot(W.yw, 2);
+    const b = await mkLot(W.yw, 2);
+    const carry = await submit(W.yw, W.hor, [{ lot: a, take: 2 }, { lot: b, take: 2 }], false);
+    const inbound = await approve(carry.version.id);
+    const acks = await ingestLoadScans([...a.boxes, ...b.boxes].map((x) => qr(inbound.id, x.code)), ctx());
+    expect(acks.every((x) => x.result === 'ok')).toBe(true);
+    await finishLoading(inbound.id, ctx());
+    await departBatch(inbound.id, ctx());
+    await db.update(batches).set({ vehiclePlate: '01A123BC' }).where(eq(batches.id, inbound.id));
+
+    const sub = await submit(W.hor, W.ka, [{ lot: a, take: 2 }, { lot: b, take: 2 }], true);
+    const { buildAgentXlsx } = await import('@/modules/wms/documents/agent-xlsx');
+    const ExcelJS = (await import('exceljs')).default;
+    const cellsOf = async () => {
+      const book = new ExcelJS.Workbook();
+      await book.xlsx.load((await buildAgentXlsx(sub.plan.id, sub.version.versionNo))! as unknown as ArrayBuffer);
+      const rows: string[][] = [];
+      book.worksheets[0]!.eachRow((row) => rows.push((row.values as unknown[]).slice(1).map((v) => String(v ?? ''))));
+      return rows;
+    };
+    const before = await cellsOf();
+    // A pending plan has no truck of its own yet: the title names none.
+    expect(before[0]![0]).toBe(`План RHO${S} → RKA${S} · v1 · 4 кор. · 40.000 кг · 0.2400 м³`);
+    const roadAt = before.findIndex((r) => r[0]!.startsWith('В пути / On the road'));
+    expect(before[roadAt]![0]).toBe(`В пути / On the road: ${inbound.code} [01A123BC] · 4 Коробок / Boxes · 40.0 кг · 0.240 м³`);
+    expect([before[roadAt + 1]![7], before[roadAt + 2]![7]]).toEqual([
+      `🚚 ${inbound.code} [01A123BC]`,
+      `🚚 ${inbound.code} [01A123BC]`,
+    ]);
+
+    // Approved, the plan HAS a truck — and the file says which one.
+    const outbound = await approve(sub.version.id);
+    await db.update(batches).set({ vehiclePlate: '77Z999ZZ' }).where(eq(batches.id, outbound.id));
+    const after = await cellsOf();
+    expect(after[0]![0]).toBe(`План RHO${S} → RKA${S} · v1 · ${outbound.code} [77Z999ZZ] · 4 кор. · 40.000 кг · 0.2400 м³`);
   });
 });
 

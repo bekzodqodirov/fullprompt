@@ -26,9 +26,20 @@ import {
   packingProductCell,
   TAX_REFUND_FILL,
   TAX_REFUND_MARK,
+  TRUCK_CELL_JOIN,
+  wrappedLines,
 } from './composition-cells';
 import { taxRefundReady } from '../receipts/taxrefund-ready';
 import { papersTaxRefundSql } from './tax-refund-papers';
+import { truckName } from '../../platform/text/truck-name';
+
+/**
+ * The «Партия прихода» column: every truck in it carries its plate since
+ * 2026-12-10 («KAS-012 [01A123BC], KAS-020 [40B777AA]» is 38 characters) and
+ * the date beside it is always filled, so the cell WRAPS and its row grows —
+ * unwrapped, the second truck's plate was the part Excel cut off.
+ */
+const ARRIVAL_WIDTH = 34;
 
 /**
  * Packing list WITH photos (owner's request, feedback round 8): after loading,
@@ -92,8 +103,9 @@ export async function buildPackingPhotosXlsx(batchId: string): Promise<Buffer | 
   }
   const maxPhotos = Math.max(1, ...[...photosByLot.values()].map((ids) => ids.length));
 
-  // Which truck — a batch, or a factory trip «ZR-… · factory · plate» — brought
-  // each lot to the warehouse this truck loads from. One query for the sheet.
+  // Which truck — a batch «KAS-012 [plate]», or a factory trip «ZR-… [plate] ·
+  // factory» — brought each lot to the warehouse this truck loads from. One
+  // query for the sheet.
   const arrivals = await arrivalsForLots(lotIds, batch.originWarehouseId);
 
   const workbook = new ExcelJS.Workbook();
@@ -111,7 +123,7 @@ export async function buildPackingPhotosXlsx(batchId: string): Promise<Buffer | 
     ...(taxRefundOn ? [{ header: DOC.taxRefundCustoms, key: 'taxRefund', width: 14 }] : []),
     // BEFORE the date: the owner's 2026-08-07 rule keeps the receipt date
     // immediately before the photos.
-    { header: DOC.arrivalBatch, key: 'arrival', width: 34 },
+    { header: DOC.arrivalBatch, key: 'arrival', width: ARRIVAL_WIDTH },
     // Owner (2026-08-07): the receipt date, right before the photos.
     { header: DOC.date, key: 'date', width: 12 },
   ];
@@ -136,8 +148,10 @@ export async function buildPackingPhotosXlsx(batchId: string): Promise<Buffer | 
     totalKg += (Number(row.lot.totalWeightKg) / row.lot.boxCount) * Number(row.loaded);
     totalM3 += (Number(row.lot.totalVolumeM3) / row.lot.boxCount) * Number(row.loaded);
   }
+  // The truck the list is OF, with its plate — the one form every paper of a
+  // truck prints (`truckName`; the manifest and the draft packing list too).
   sheet.insertRow(1, [
-    `PACKING LIST · ${batch.code} · ${origin?.code} → ${dest?.code} · ${totalBoxes} кор. · ${totalKg.toFixed(1)} кг · ${totalM3.toFixed(2)} м³`,
+    `PACKING LIST · ${truckName(batch.code, batch.vehiclePlate)} · ${origin?.code} → ${dest?.code} · ${totalBoxes} кор. · ${totalKg.toFixed(1)} кг · ${totalM3.toFixed(2)} м³`,
   ]);
   sheet.getRow(1).font = { bold: true, size: 13 };
 
@@ -169,7 +183,18 @@ export async function buildPackingPhotosXlsx(batchId: string): Promise<Buffer | 
     const comp = compositions.get(lot.id);
     // Every row of the lot, a composed lot's every line too: a row copied out
     // of the sheet still says which truck brought it.
-    const arrival = arrivals.get(lot.id)?.labels.join(', ') || '—';
+    const arrival = arrivals.get(lot.id)?.labels.join(TRUCK_CELL_JOIN) || '—';
+    // A photograph tall, taller when the trucks need more than four lines; the
+    // row reads from the top, where its photograph hangs and where the wrapped
+    // trucks begin.
+    const rowHeight = Math.max(60, 15 * wrappedLines(arrival, ARRIVAL_WIDTH));
+    const fitRow = (row: ExcelJS.Row) => {
+      row.height = rowHeight;
+      row.eachCell((each) => {
+        each.alignment = { ...each.alignment, vertical: 'top' };
+      });
+      row.getCell('arrival').alignment = { wrapText: true, vertical: 'top' };
+    };
     const photoRow = rowNo;
     const trCell = taxRefundOn ? { taxRefund: taxRefund ? TAX_REFUND_MARK : '' } : {};
     // The TR row's green: its ✔ and its code — never the product cell, whose
@@ -206,7 +231,7 @@ export async function buildPackingPhotosXlsx(batchId: string): Promise<Buffer | 
           arrival,
           date: docDate(d),
         };
-        row.height = 60;
+        fitRow(row);
         markTaxRefund(rowNo);
         if (view.estimate) {
           row.getCell(2).note = estimateNote(view, Number(loaded), lot.boxCount);
@@ -229,7 +254,7 @@ export async function buildPackingPhotosXlsx(batchId: string): Promise<Buffer | 
         // same at the border and in the office, no locale to guess.
         date: docDate(d),
       };
-      sheet.getRow(rowNo).height = 60;
+      fitRow(sheet.getRow(rowNo));
       markTaxRefund(rowNo);
       rowNo += 1;
     }

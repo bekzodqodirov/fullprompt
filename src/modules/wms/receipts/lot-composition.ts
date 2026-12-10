@@ -748,6 +748,12 @@ export async function paperCompositionsFor(
 export interface LotTruckRow {
   batchId: string;
   code: string;
+  /**
+   * The truck's plate (`vehicle_plate`), for the receipt card's sentences that
+   * name the truck (`truckName`, the owner's 2026-12-10 ask). `code` stays the
+   * bare name — the papers' and the positions' key. Null when none typed.
+   */
+  plate: string | null;
   departedAt: string | null;
   createdAt: string;
   crosses: boolean;
@@ -799,6 +805,7 @@ export async function lotTrucksFor(exec: Db | Tx, lotIds: string[]): Promise<Map
     lot_id: string;
     batch_id: string;
     code: string;
+    plate: string | null;
     departed_at: string | null;
     created_at: string;
     crosses: boolean;
@@ -818,7 +825,7 @@ export async function lotTrucksFor(exec: Db | Tx, lotIds: string[]): Promise<Map
           JOIN boxes b ON b.id = m.box_id
          WHERE b.lot_id IN (${list}) AND m.ref_type = 'batch' AND m.cause = 'batch_departed'
       )
-      SELECT mb.lot_id, t.id AS batch_id, t.code,
+      SELECT mb.lot_id, t.id AS batch_id, t.code, t.vehicle_plate AS plate,
              to_char(t.departed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS departed_at,
              to_char(t.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at,
              ${crossesBorderSql('o', 'd')} AS crosses,
@@ -843,6 +850,7 @@ export async function lotTrucksFor(exec: Db | Tx, lotIds: string[]): Promise<Map
     list2.push({
       batchId: r.batch_id,
       code: r.code,
+      plate: r.plate,
       departedAt: r.departed_at,
       createdAt: r.created_at,
       crosses: r.crosses === true,

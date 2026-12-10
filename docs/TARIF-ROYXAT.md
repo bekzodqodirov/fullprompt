@@ -18,6 +18,7 @@ tur buni instruktsiyasini toliq beraman hozir 2 ni qil».
   and it is still unasked there (judge OWN-5). Horgos stays a column he fills himself, with a «Qashqar narxlaridan
   to'ldirish» press in its empty editor (a copy, never a follow); the follow is asked again — and he is told that a
   Horgos list he saves makes a later «follow» choice need its own rule (STAGE-4-6 P1: own rows win).
+  **Superseded 2026-12-09 by his «1 a» — §9: Horgos reads Kashgar's column from that day; the copy press is gone.**
 
 ## 1. What was wrong (verified on a fresh database, scout + skeptic, 2026-12-07)
 
@@ -121,7 +122,7 @@ names the one writer and the three readers (judge T7).
 
 ## 3. Stated, not built
 
-- Horgos following the Kashgar column (stage-4 Q2, asked again).
+- ~~Horgos following the Kashgar column (stage-4 Q2, asked again).~~ Answered «1 a» on 2026-12-09 and BUILT — §9.
 - Any edit of a past day (his 2.5 b) — a broken past list stays broken for the days it covered; the page says so.
 - The stage-4 «Sana» package (pre-vouching 2027's China column) — this round gives it the future list it needs.
 - Server refusals carry a code, not the place: the editor's live check names the place before the press; a refusal
@@ -246,3 +247,116 @@ Ten findings over 0cef0f5..57d5ad1, all reproduced, all fixed, 9 more red proofs
   «changed at» (its newest row) and one band's time could differ by a millisecond. One moment per list now
   (`WITH stamp AS MATERIALIZED (SELECT clock_timestamp())`), still read at the insert, after the lock and the audit.
 
+
+## 9. Horgos — Qashqar ustunidan (his «1 a», 2026-12-09) — binding, overrides the header's «a copy, never a follow»,
+## §3's first bullet and the copy press of D7
+
+His answer of 2026-12-09: «1 a / 2 a ozing merge qil». Question 1 as sent: «Horgos tarifi: Qashqar narxi o'zgarsa,
+Horgos ham o'zi shunga ergashsinmi (a ⭐), yoki hozirgidek bir tugma bilan nusxa olinsinmi (b)?». His 22 (2026-09-29)
+and 18 (2026-11-20) already agreed on the price; «1 a» settles the mechanism. Designed by a workflow (three scouts →
+two designs → a judge) and attacked by four lenses before code (23 findings, all absorbed — §9.6).
+
+### 9.1 The rule
+- **From 09.12.2026 Horgos's yo'lkira column IS Kashgar's, on every day.** A Kashgar list moves Horgos on its date, a
+  deleted future Kashgar list stops doing so. The days before keep what they priced (2.5 b).
+- **The follow is a fixed, dated fact in code** — `TARIFF_ZONE_FOLLOWS` in `calc/tariff-seed.ts` (the zones' one home),
+  FIXED like `OWNER_TARIFF_FROM` so every installation reads the same column on the same day; a null-prototype map,
+  read only through `followOf` (`Object.hasOwn`) — a stray spelt «constructor» follows nothing (MH-3). NEVER edit its
+  `from`: every past seal's nazorat band check re-reads its column through it. Ending or changing a follow is a NEW
+  dated fact, built when he asks. Keys are known names the seed never writes; values are seeded zones and never keys
+  (no chain) — `cn` cannot follow, so the truck-bill split and the AI's China price cannot move (pinned, U10).
+- **ONE place applies it: `asLists` = `withFollowers(ownLists(…))`** (calc/tariff-rule.ts), which `tariffFor` and
+  `tariffHistory` already ask — so the VED's price, the seal, `tariffZones` (the bot's buttons, the VED's select,
+  `setFreightZone`, `openCalcRequest`'s zone filter), the AI-VED road reply and the nazorat agree with no edit of their
+  own. `withFollowers`: the follower keeps its OWN lists dated before `from`; from `from` its lists are the source's —
+  the source list in force on `from`, RE-DATED to `from` (never to its own date, or an own list between the two would
+  outrank the follow), and every later source list on its date — relabelled. The follower's own rows dated `from` or
+  later are dropped (never read). So on any day the column is its own or the source's, never a union.
+- **The page reads each zone's OWN lists** (`ownLists`, `tariffLists`): a follower's card never shows its source's rows
+  under its name (they have no record to print «who saved it» from).
+- **The writer refuses a follower** — `listRefusal` → `tariff_zone_follows`, before the date, the bands, the probe or
+  the lock: nothing typed under its name would ever be read.
+
+### 9.2 Readers deliberately NOT changed
+The AI seller prices `cn` only (`TRUCK_ZONE`; Kashgar and western origins refused before the tariff is read) — telling a
+Horgos price is stage 4. The truck-bill split reads the `cn` column (`freightSplitZone`). Raw readers of a zone's OWN
+rows (`zoneHasRows`, the stamps, the save's base read, the move's `tariff_zone_taken`, the deletes) guard writers that
+never write a follower. `calc_versions` gains no provenance column: which column priced a seal is a pure function of
+(zone, day) through the fixed map; the seal stores `freight_zone 'horgos'` with Kashgar's band, rate and list price.
+«✅ Tarif to'g'ri» waits on `tariffColumnLockKey(zone)` — the key of the zone whose rows MAKE the column (W2; the same key
+for `cn`), so a later vouch on Horgos waits on Kashgar's saves.
+
+### 9.3 The page and the words (all four bundles, ru the default)
+- **Horgos's card** (`tariff-zone-horgos`): «🔗 Narxi «Qashqar → Toshkent» bilan bir xil — 09.12.2026 dan. «…» narxi
+  o‘zgarsa, bu ham o‘zgaradi.» (`tariffFollows`, impersonal — the VED's copy draws the same sentence, OWN-4); no
+  editor, no undo, no future lists. Its own lists before the date stay in «Tarix»; any dated on or after it are listed
+  as «ishlatilmaydi» (`tariffFollowsUnread`), each with a 🗑 that changes no price (`deleteTariffList` accepts a
+  follower's list dated ≥ `from` whatever today is; its audit says `unread: true`) — OWN-2: the CHANGELOG had told him
+  a saved Horgos list would have to be deleted under a).
+- **Kashgar's card** names its follower (`tariffFollowedBy`); its editor says «Horgos ham dd.mm.yyyy dan shu narxlar
+  bilan hisoblanadi» where the save is pressed (`tariffFollowersSave`); its future-list 🗑 confirm adds that Horgos
+  changes with it (`tariffDeleteFollowers`). The Kashgar list's audit rows carry `followers` (W4).
+- **A mistyped zone** («xorgos»): Horgos is a move target while it has NO row at all (`ownRows` — the move's own
+  question). When the one target follows, the hint (`tariffStrayHintFollows`), the open jobs' line
+  (`tariffStrayJobsFollows` — until the move they price from the stray's own list) and the sealed line
+  (`tariffStraySealedFollows` — how many seals from the follow's date on will be re-read against Kashgar, from
+  `sealedDays`, each job's current version's Tashkent seal day) say what the move really does; the move's confirm adds
+  which dates keep their days, which are never read, and that count (MH-1, W1, OWN-3, T6); its audit names the unread
+  dates and the follow.
+- **The copy press (b) is deleted** — the editor's `copyFrom`, its `'copy'` origin, `tariffCopyFrom`/`tariffCopyNote`
+  ×4 (fenced: no `tariff-edit-copy` anywhere in src).
+- The bot's zone buttons offer Horgos (it is priced); the read failure's fallback offers the seeded zones AND their
+  followers (`followersOf`, dynamic import — platform never imports wms statically).
+
+### 9.4 Behaviour he and the VED meet
+A Horgos freight job is now priceable, so it can be sealed — and `finishCalcRequest` refuses a typed «Готово» on it
+with `seal_instead` (the house rule: «Muhrlash»). A job the AI or the bot lands from Horgos keeps the zone `horgos`
+(it was dropped to NULL while Horgos had no column). A seal the OLD code made between 09.12.2026 and the deploy from
+Horgos's OWN rows (only if such rows exist on his server) is re-judged against Kashgar's band edges — the read-out
+counts it (`scripts/tarif-royxat.ts`: per follower, its own lists, the unread ones, and the seals since `from` whose
+stored band is NOT a band of the column it reads now — current versions of measurable jobs, never a bare row count,
+MH-2/W3; per stray, what a move would re-judge).
+
+### 9.5 Tests (red proofs by string edit, 19 of 19 red)
+`tests/unit/tariff-follow.test.ts` (U1-U10: the map, every day, own lists before/after, the re-date, a 60-history
+sweep, the conversion path, cn invariance — bands, the bill copy digest and the AI fingerprint), wire fences in
+`tariff-list-wire.test.ts`, `tests/integration/tariff-follow.integration.test.ts` (a Kashgar save/delete moves Horgos,
+a Horgos list refused with nothing written, the view, the unread 🗑), the move test flipped in
+`tariff-list.integration.test.ts` (two lists: one kept, one unread), the density walk in `calc-seal` (Horgos = Kashgar on
+1..1500), the REAL seal + nazorat for a Horgos job in `calc-actuals`, the AI landing keeping `horgos` in
+`agent-answers.integration`, and `m9zzzl` (words only, review T1). One proof first stayed GREEN — an unordered read of
+`audit_log` (which refuses DELETE) found an earlier run's row; the reads are bound to the run now.
+
+### 9.6 Judged before code
+Four lenses (money/history MH-1…3, writer/concurrency W1…4, owner/screen OWN-1…5, tests T1…11): all absorbed. Where
+the build differs from the design text: the design's `followed` marker on derived rows became `ownLists` (the views
+never see derived rows at all); the idempotence filter and its red proof were dropped (T2 — nothing applies `asLists`
+twice); a follower's unread lists got a 🗑 instead of staying for ever (OWN-2); the stray words got follow variants
+(OWN-3/T6); the read-out counts what changes, with bound parameters (MH-2/W3/T10). STATED, not built: a page switch to
+end or change the follow (a question to him, OWN-1), the seal's tariff compare-and-set (a Kashgar save between the
+VED's render and «Muhrlash» seals at the new price — true for every zone already), the AI pricing Horgos (stage 4),
+`calc-sheet.tsx` printing the raw zone code.
+
+### 9.7 Reviewed as built (four lenses, a refuter per finding — 2026-12-09) — overrides §9.1-§9.6 where they differ
+17 findings, none refuted, all reproduced, all fixed; no money or price was wrong in any of them.
+- **MH-R1 / SCR-2 (defect)** — Horgos holding ONLY lists the follow outranks left no move target, and the stray section
+  said «every correct route already has prices» — the wrong cause — and steered him to the zone 🗑, which loses the
+  stray seals' nazorat column, while one price-neutral 🗑 on Horgos frees the move. A third state `unblock` (no free
+  target; a follower with rows, none of them its own past) draws `tariffStrayHintUnblock` and
+  `tariffStraySealedUnblock`, naming the cure; the read-out says the same. The writer is unchanged (a move still never
+  merges into a zone holding rows).
+- **MH-R2 / W-UZ-BOUNDARY / SCR-3** — uz «{date} dan keyin» and zh «之后» said AFTER where the code counts the follow's own
+  day: «{date} dan boshlab» / «{date} va undan keyingi sanaga», «自 {date} 起»; the CHANGELOG and UPDATE bullets too.
+- **SCR-1 (defect)** — the stray hints said a mistyped zone is on neither the bot nor the VED page; the VED sees one on
+  its open jobs («⚠ ro'yxatda yo'q»), which the same card now lists. All three hints ×4 say what is true.
+- **W-STALE-SERVER-UNREAD-WORDS** — «delete them» was printed where no 🗑 can be drawn (0154 absent): the clause is its own
+  key, drawn only when `ready`.
+- **SCR-4** — ru «вместе с ней» had no antecedent → «вместе с ним» (the list). **SCR-5** — the follow sentence moved after
+  the job links the colon introduces.
+- **MH-R4 / W-READOUT-OFF-WORDS / T-2** — the read-out's count measures «the stored band is not in the column as it reads
+  that day NOW», which a same-day re-save of Kashgar also produces; it says exactly that, and its judgement is the pure,
+  tested `sealOnColumn`. **T-1** — the seal days (`sealedDays`, the Tashkent day) and the move's parts
+  (`moveOntoFollower`, now the ONE answer for the page, the confirm and the read-out) are tested. **T-3** — a unit test
+  titled «a deleted future Kashgar list…» modelled no delete (renamed; the delete is I1's) and a dead filter went.
+  **T-4** — the e2e reads the Kashgar 🗑 confirm before accepting it and asserts Horgos is named.
+- **MH-R3** — three comments still said Horgos waits on his own rows (zone-guess.ts, staff-bot.ts ×2).

@@ -90,7 +90,9 @@ beforeAll(async () => {
   const [u] = await db.select({ id: users.id }).from(users).where(eq(users.active, true)).limit(1);
   actorId = u!.id;
   // This file is the only writer of what it checks: a leftover far-ahead list from a killed run is taken back first.
-  for (const zone of ['cn', 'kashgar', 'horgos']) await dropZoneRows(zone, FAR);
+  // Horgos wholesale (review T4/T7): no writer may write it any more (§9), so any row of it is a test's leftover.
+  for (const zone of ['cn', 'kashgar']) await dropZoneRows(zone, FAR);
+  await dropZoneRows('horgos');
 });
 
 afterAll(async () => {
@@ -98,7 +100,8 @@ afterAll(async () => {
     await db.delete(calcVersions).where(inArray(calcVersions.requestId, madeRequests));
     await db.delete(calcRequests).where(inArray(calcRequests.id, madeRequests));
   }
-  for (const zone of ['cn', 'kashgar', 'horgos']) await dropZoneRows(zone, FAR);
+  for (const zone of ['cn', 'kashgar']) await dropZoneRows(zone, FAR);
+  await dropZoneRows('horgos');
 });
 
 describe('0154 — the materialisation reads exactly as the per-floor rule did (D2)', () => {
@@ -480,7 +483,12 @@ describe('a mistyped zone — out of the lists at once, then deleted or moved (D
     const stray = `khorgos_${SUFFIX}`;
     const horgos = await db.select({ n: sql<number>`count(*)::int` }).from(calcFreightTariffs).where(eq(calcFreightTariffs.zone, 'horgos'));
     expect(horgos[0]!.n, 'horgos already has rows — this test would merge into them').toBe(0);
-    await rawRows(stray, [{ min: 1, max: null, price: 90, date: FAR }]);
+    // Two lists (flipped 2026-12-09, his «1 a» — §9): Horgos FOLLOWS Kashgar from that day, so the list dated before
+    // it keeps its days and the one after it is moved but never read.
+    await rawRows(stray, [
+      { min: 1, max: null, price: 90, date: '2026-11-01' },
+      { min: 1, max: null, price: 95, date: FAR },
+    ]);
     try {
       const [job] = await db
         .insert(calcRequests)
@@ -512,8 +520,27 @@ describe('a mistyped zone — out of the lists at once, then deleted or moved (D
       await expect(renameTariffZone({ from: 'cn', to: 'horgos', seenStamp: view.stamp }, ctx())).rejects.toMatchObject({
         code: 'tariff_zone_known',
       });
-      expect(await renameTariffZone({ from: stray, to: 'horgos', seenStamp: view.stamp }, ctx())).toEqual({ rows: 1 });
-      expect((await tariffFor(FAR)).filter((b) => b.zone === 'horgos').map((b) => b.priceUsd)).toEqual([90]);
+      expect(await renameTariffZone({ from: stray, to: 'horgos', seenStamp: view.stamp }, ctx())).toEqual({ rows: 2 });
+      // Its own past, kept for the days before the follow…
+      expect((await tariffFor('2026-11-15')).filter((b) => b.zone === 'horgos').map((b) => b.priceUsd)).toEqual([90]);
+      // …and from the follow Kashgar's column under the name — never the moved 95.
+      const far = await tariffFor(FAR);
+      const strip = (z: string) => far.filter((b) => b.zone === z).map(({ zone: _z, ...b }) => b);
+      expect(strip('horgos')).toEqual(strip('kashgar'));
+      expect(strip('horgos').map((b) => b.priceUsd)).not.toContain(95);
+      const after = (await zoneView('horgos'))!;
+      expect(after.ownRows).toBe(true);
+      expect(after.past.map((l) => l.date)).toEqual(['2026-11-01']);
+      expect(after.unread.map((l) => l.date)).toEqual([FAR]);
+      expect(after.current).toBeNull();
+      // The move's audit names the dates the follow will never read (review W4).
+      const audit = await db
+        .select({ after: auditLog.after })
+        .from(auditLog)
+        .where(and(eq(auditLog.entityType, 'calc_tariff_list'), eq(auditLog.entityId, tariffListAuditId(stray, '*'))))
+        .orderBy(auditLog.createdAt);
+      // `stray` carries this run's suffix, so every row read here is this run's.
+      expect(audit.at(-1)?.after).toMatchObject({ zone: 'horgos', rows: 2, unread: [FAR], follows: { zone: 'kashgar' } });
       const moved = await db
         .select({ id: calcRequests.id, zone: calcRequests.freightZone })
         .from(calcRequests)
@@ -521,7 +548,7 @@ describe('a mistyped zone — out of the lists at once, then deleted or moved (D
       expect(moved.map((m) => m.zone)).toEqual(['horgos', 'horgos']);
     } finally {
       await dropZoneRows(stray);
-      await dropZoneRows('horgos', FAR);
+      await dropZoneRows('horgos');
     }
   });
 });
@@ -613,7 +640,7 @@ describe('the 🗑 and the move wait for a correction in flight (the independent
       expect(zones.map((z) => z.zone)).toEqual(['horgos', 'horgos']);
     } finally {
       await dropZoneRows(stray);
-      await dropZoneRows('horgos', FAR);
+      await dropZoneRows('horgos');
     }
   });
 });
@@ -631,6 +658,13 @@ describe('the page’s reader (D7)', () => {
     }
     const horgos = zones.find((x) => x.zone === 'horgos')!;
     expect(horgos.known).toBe(true);
+    // His «1 a» (§9): Horgos reads Kashgar's column — no list of its own, nothing unread, Kashgar names it.
+    expect(horgos.follows).toEqual({ zone: 'kashgar', from: '2026-12-09' });
+    expect(horgos.current).toBeNull();
+    expect(horgos.past).toEqual([]);
+    expect(horgos.unread).toEqual([]);
+    expect(horgos.ownRows).toBe(false);
+    expect(zones.find((x) => x.zone === 'kashgar')!.followedBy).toEqual(['horgos']);
     // The seed writes each seeded list's record (nobody saved it — «boshlang‘ich tarif»), after `migrate` made the
     // table: on a fresh database 0154's backfill has nothing to read (judge T8).
     const recs = await db.select().from(calcTariffLists).where(eq(calcTariffLists.effectiveDate, '2026-01-01'));

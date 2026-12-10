@@ -8,6 +8,7 @@ import type { TruckRow } from '@/modules/wms/tracking/on-road-state';
 import { LightboxImg } from './lightbox-img';
 import { truckRoadWords } from './truck-road';
 import { LotCheckChip } from './lot-check-chip';
+import { TruckName } from './truck-name';
 import { chipFace, type LotCheckState } from '@/modules/wms/receipts/lot-check-face';
 
 /** In-page anchors — the Uzbek words, so a shared link reads as what it opens. */
@@ -87,16 +88,21 @@ export async function ClientCargoNow({
     </span>
   );
 
+  // The truck as `<TruckName>` draws it — the code (a link where the card
+  // admits the reader) and its plate beside it, one nowrap unit (the owner,
+  // 2026-12-10).
   const truckLink = (id: string | null) => {
     const truck = id ? trucks.get(id) : undefined;
     if (!id || !truck) return <span className="text-ink-500">{t('unknownTruck')}</span>;
-    const code = <span className="font-mono font-semibold">{truck.code}</span>;
-    return truck.open ? (
-      <Link href={`/batches/${id}`} className="text-brand-700 underline" data-testid="yuklar-truck-link">
-        {code}
-      </Link>
-    ) : (
-      code
+    return (
+      <TruckName
+        code={truck.code}
+        plate={truck.plate}
+        href={truck.open ? `/batches/${id}` : null}
+        linkClassName="font-mono font-semibold text-brand-700 underline"
+        className={truck.open ? undefined : 'font-mono font-semibold'}
+        linkTestId="yuklar-truck-link"
+      />
     );
   };
 
@@ -209,17 +215,14 @@ export async function ClientCargoNow({
               {truck && (
                 <>
                   {' · '}
-                  {truck.open ? (
-                    <Link
-                      href={`/batches/${m.truckId}/yuklash#missing`}
-                      className="font-mono underline"
-                      data-testid="yuklar-missing-link"
-                    >
-                      {truck.code}
-                    </Link>
-                  ) : (
-                    <span className="font-mono">{truck.code}</span>
-                  )}
+                  <TruckName
+                    code={truck.code}
+                    plate={truck.plate}
+                    href={truck.open ? `/batches/${m.truckId}/yuklash#missing` : null}
+                    linkClassName="font-mono underline"
+                    className={truck.open ? undefined : 'font-mono'}
+                    linkTestId="yuklar-missing-link"
+                  />
                 </>
               )}
             </p>

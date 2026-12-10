@@ -352,6 +352,37 @@ describe('where the cargo is now, section by section', () => {
   });
 });
 
+describe('the plate beside the truck (the owner, 2026-12-10)', () => {
+  /**
+   * The office's card names every truck with its plate — the truck a carton
+   * rides, the one that brought what stands, and the history's legs — while
+   * the customer's own history (`issuedHandovers`, the Mini App's and the
+   * bot's wire shape) carries none: design R5, the judge's INTENT-3. The
+   * plate is typed on this file's own trucks and taken off again.
+   */
+  it('the tab names the truck with its plate; the customer\'s history JSON does not carry it', async () => {
+    await db.update(batches).set({ vehiclePlate: '01 A 777 YK' }).where(eq(batches.id, truckIds.T2!));
+    await db.update(batches).set({ vehiclePlate: '40B555HS' }).where(eq(batches.id, truckIds.T3!));
+    try {
+      const view = await loadYuklarView(OWNER, clientA, { days: 90, today: today() });
+      expect(view.trucks.get(truckIds.T2!)).toMatchObject({ code: truckCodes.T2, plate: '01 A 777 YK' });
+      // The truck that brought what stands in Tashkent, through the arrival rule.
+      expect(rowOf(view.now.sections.uz.rows, 'C').arrivedOn).toEqual([
+        expect.objectContaining({ kind: 'batch', code: truckCodes.T3, plate: '40B555HS', label: `${truckCodes.T3} [40B555HS]` }),
+      ]);
+      expect(view.legTruck.get(truckCodes.T3!)).toEqual({ id: truckIds.T3, plate: '40B555HS' });
+      // The customer's own wire shape: the leg still names the bare code and
+      // nothing in the whole page carries the plate.
+      const page = await issuedHandoversPage(clientA, 90);
+      expect(page.rows[0]!.legs.map((leg) => leg.batchCode)).toContain(truckCodes.T3);
+      expect(JSON.stringify(page)).not.toContain('40B555HS');
+      expect(JSON.stringify(page)).not.toMatch(/"(vehicle)?[Pp]late"/);
+    } finally {
+      await db.update(batches).set({ vehiclePlate: null }).where(inArray(batches.id, [truckIds.T2!, truckIds.T3!]));
+    }
+  });
+});
+
 describe('what was handed over', () => {
   it('lists the handover with both trucks its cartons rode, and whose act may be opened', async () => {
     const view = await loadYuklarView(OWNER, clientA, { days: 90, today: today() });
@@ -359,7 +390,9 @@ describe('what was handed over', () => {
     const [h] = view.history.rows;
     expect(h!.id).toBe(handoverIds[0]);
     expect(h!.legs.map((leg) => leg.batchCode).sort()).toEqual([truckCodes.T0, truckCodes.T3].sort());
-    expect(view.legTruck.get(truckCodes.T3!)).toBe(truckIds.T3);
+    // The id only where the truck card admits the reader; the plate wherever
+    // the office resolved the truck (none typed on T3 here).
+    expect(view.legTruck.get(truckCodes.T3!)).toEqual({ id: truckIds.T3, plate: null });
     expect(view.actOpen.has(h!.id)).toBe(true);
     // A seller works the card and may not print the act (the act's door).
     const seller = await loadYuklarView(SELLER, clientA, { days: 90, today: today() });

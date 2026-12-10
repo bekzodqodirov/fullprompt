@@ -137,6 +137,8 @@ export interface LostCargoCharge {
   id: string;
   receiptId: string;
   batchCode: string | null;
+  /** The price's truck plate, for the printed name (`truckName`, 2026-12-10). */
+  batchPlate: string | null;
   dealCode: string | null;
   amount: number;
   currency: string;
@@ -205,7 +207,7 @@ export async function lostCargoChargesOn(
           OR EXISTS (SELECT 1 FROM rode WHERE rode.receipt_id = r.id AND rode.batch_id = ct.batch_id)
     )
     SELECT c.receipt_id, c.id, c.amount, c.currency, c.amount_usd, c.rate_to_usd, c.tx_date::text AS tx_date,
-           cb.code AS batch_code, d.code AS deal_code
+           cb.code AS batch_code, cb.vehicle_plate AS batch_plate, d.code AS deal_code
       FROM cand c
       LEFT JOIN batches cb ON cb.id = c.batch_id
       LEFT JOIN warehouses co ON co.id = cb.origin_warehouse_id
@@ -221,12 +223,14 @@ export async function lostCargoChargesOn(
     rate_to_usd: string;
     tx_date: string;
     batch_code: string | null;
+    batch_plate: string | null;
     deal_code: string | null;
   }[];
   return [...rows].map((row) => ({
     id: row.id,
     receiptId: row.receipt_id,
     batchCode: row.batch_code,
+    batchPlate: row.batch_plate,
     dealCode: row.deal_code,
     amount: Number(row.amount),
     currency: row.currency,

@@ -58,7 +58,9 @@ describe('the prixod card (§J3)', () => {
 
   it('the papers warning and the untick’s trucks are read only for a cell that is drawn', () => {
     expect(page).toMatch(/const trPapers = showTaxRefundRow\s*\?\s*\(await trucksWithPapersSent\(id\)\)/);
-    expect(page).toMatch(/const trLeaving = showTaxRefundRow \? await chinaTrucksLoadingReceipt\(id\) : \[\];/);
+    // Since 2026-12-10 the trucks come back with their plates and are printed
+    // through `truckName` — still read only for a drawn cell.
+    expect(page).toMatch(/const trLeaving = showTaxRefundRow\s*\?\s*\(await chinaTrucksLoadingReceipt\(id\)\)/);
   });
 });
 

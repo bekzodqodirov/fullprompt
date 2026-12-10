@@ -283,9 +283,13 @@ describe('Q21 — a price whose cargo was left at loading', () => {
   it('5: the next truck — A’s cargo rides T2, the row names T2, and T2’s page keeps it by `droppedTo`', async () => {
     const t2 = await truck([{ lotId: q21.la.lotId, take: 4 }], q21.la.codes, W.yw, W.tas);
     q21.t2 = t2;
+    // T2 has a plate (2026-12-10: the truck is named with it beside the
+    // code): it rides beside the code, never inside it — T has none.
+    await db.update(batches).set({ vehiclePlate: '01A123BC' }).where(eq(batches.id, t2.id));
     const rows = await offTruckPrices(db, { clientIds: [q21.a.id] });
     const onT = rows.find((row) => row.batchId === q21.t.id)!;
-    expect(onT.droppedTo).toEqual([{ batchId: t2.id, code: t2.code, boxes: 4 }]);
+    expect(onT.droppedTo).toEqual([{ batchId: t2.id, code: t2.code, plate: '01A123BC', boxes: 4 }]);
+    expect(onT).toMatchObject({ batchCode: q21.t.code, batchPlate: null });
     expect(pricedElsewhereFor(rows, t2.id).map((row) => row.batchId)).toEqual([q21.t.id]);
     // T's own page is not the next truck's.
     expect(pricedElsewhereFor(rows, q21.t.id)).toEqual([]);
@@ -338,7 +342,15 @@ describe('Q21 — a price whose cargo was left at loading', () => {
     );
     const cargo = await clientCargo(q21.a.id);
     expect(cargo.offTrip).toEqual([
-      expect.objectContaining({ batchId: q21.t.id, reason: 'no_cargo', chargedUsd: 600, owedUsd: 550, droppedTo: [q21.t2.code] }),
+      // The truck the dropped cartons ride now, PRINTED with its plate.
+      expect.objectContaining({
+        batchId: q21.t.id,
+        batchPlate: null,
+        reason: 'no_cargo',
+        chargedUsd: 600,
+        owedUsd: 550,
+        droppedTo: [`${q21.t2.code} [01A123BC]`],
+      }),
     ]);
     const owed =
       cargo.trips.reduce((a, trip) => a + trip.owedUsd, 0) +
@@ -426,7 +438,7 @@ describe('the timing and the shape of a drop', () => {
     const b = await truck([{ lotId: lg.lotId, take: 1 }], [lg.codes[4]!], W.yw, W.tas);
     await unload(b.id, [lg.codes[4]!]);
     rows = await offTruckPrices(db, { clientIds: [g.id] });
-    expect(rows.find((row) => row.batchId === a.id)!.droppedTo).toEqual([{ batchId: b.id, code: b.code, boxes: 1 }]);
+    expect(rows.find((row) => row.batchId === a.id)!.droppedTo).toEqual([{ batchId: b.id, code: b.code, plate: null, boxes: 1 }]);
     expect(pricedElsewhereFor(rows, b.id).map((row) => row.batchId)).toEqual([a.id]);
 
     // 9 (found-back half): A priced, the found carton rides B unpriced → B's
@@ -569,7 +581,7 @@ describe('the door (U31) and «🚚 Ko‘chirish»', () => {
     // Before the split A warns: its price was typed before the find.
     const warned = (await offTruckPrices(db, { batchIds: [a.id] })).find((row) => row.clientId === o.id)!;
     expect(warned).toMatchObject({ kind: 'partial', dropCause: 'found_back', chargedUsd: 600 });
-    expect(warned.droppedTo).toEqual([{ batchId: b.id, code: b.code, boxes: 1 }]);
+    expect(warned.droppedTo).toEqual([{ batchId: b.id, code: b.code, plate: null, boxes: 1 }]);
     await sleep(5);
 
     const { ids } = await moveCharge(

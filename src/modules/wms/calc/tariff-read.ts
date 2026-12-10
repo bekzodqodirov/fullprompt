@@ -19,6 +19,9 @@ import { asLists, type TariffHistoryRow } from './tariff-rule';
  * migration behind (#472) — tg-listen, which compose starts without waiting for `migrate` and which re-prices every
  * AI truck quote at its send step, or an app over a stale `migrate` image — reads rows still written one band at a
  * time, converted on read (`asLists` → `historyAsLists`), so it prices exactly as before 0154 (D3, judge MPC-3).
+ *
+ * `asLists` also applies the follow (docs/TARIF-ROYXAT.md §9 — Horgos reads Kashgar's column from 09.12.2026), so
+ * both readers answer a follower's price on every day; pure code, nothing new is read here.
  */
 
 let listsReady = false;

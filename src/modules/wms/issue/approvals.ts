@@ -192,9 +192,13 @@ export async function requestIssueApproval(
   ]);
   const perReceipt = new Map<string, number>();
   for (const box of gated) perReceipt.set(box.receiptId, (perReceipt.get(box.receiptId) ?? 0) + 1);
+  // The trucks are frozen as {code, plate} and NAMED by the renderer
+  // (`truckName`, 2026-12-10), never pre-joined here: the code stays a key in
+  // the payload, and an event written before this froze a joined string of
+  // bare codes, which the renderer still prints as it was.
   const unpriced = labels.slice(0, 5).map((r) => ({
     number: r.number ?? '—',
-    trucks: r.arrivalTrucks.map((t) => t.code).join(', '),
+    trucks: r.arrivalTrucks.map((t) => ({ code: t.code, plate: arrivalTruckOf(t).plate })),
     boxes: perReceipt.get(r.receiptId) ?? r.boxes,
   }));
   await emitEvent(db, {
@@ -502,11 +506,28 @@ export async function pendingApprovals(viewer: MoneyActor) {
     .orderBy(desc(issueApprovals.requestedAt));
 }
 
+/**
+ * One truck an unpriced prixod arrived on: the code is the key and the
+ * pricing door's link, the plate is printed beside it (`truckName`,
+ * 2026-12-10). The plate is read beside the code by `unpricedReceiptsOn`
+ * (finance/unpriced.ts) — required there, so a reader that forgot the column
+ * does not compile.
+ */
+export interface ApprovalTruck {
+  batchId: string;
+  code: string;
+  plate: string | null;
+}
+
+export function arrivalTruckOf(t: { batchId: string; code: string; plate: string | null }): ApprovalTruck {
+  return { batchId: t.batchId, code: t.code, plate: t.plate };
+}
+
 export interface ApprovalUnpricedLine {
   receiptId: string;
   number: string | null;
   /** The trucks whose landing brought the still-uncovered cartons in — the pricing door. */
-  arrivalTrucks: { batchId: string; code: string }[];
+  arrivalTrucks: ApprovalTruck[];
   /** Cartons of the snapshot that still have no price. 0 = priced meanwhile. */
   stillBoxes: number;
   snapshotBoxes: number;
@@ -544,7 +565,7 @@ export async function approvalUnpricedDetail(
     (openReceipts.length
       ? await unpricedReceiptsOn(db, { kind: 'receipts', receiptIds: openReceipts }, { state: 'off' })
       : []
-    ).map((row) => [row.receiptId, row.arrivalTrucks]),
+    ).map((row) => [row.receiptId, row.arrivalTrucks.map(arrivalTruckOf)]),
   );
   for (const row of rows) {
     const lines = new Map<string, ApprovalUnpricedLine>();

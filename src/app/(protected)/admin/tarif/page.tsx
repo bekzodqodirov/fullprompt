@@ -4,7 +4,7 @@ import { getTranslations } from 'next-intl/server';
 import { getActor } from '@/modules/platform/rbac/authorize';
 import { tariffHistory } from '@/modules/wms/calc/tariff-read';
 import { tariffLists, type TariffListView, type TariffZoneView } from '@/modules/wms/calc/tariff-list';
-import { listDateLabel } from '@/modules/wms/calc/tariff-rule';
+import { listDateLabel, moveOntoFollower } from '@/modules/wms/calc/tariff-rule';
 import { calcWorkspaceHref } from '@/modules/wms/calc/card-door';
 import { FREIGHT_LIGHT_BELOW, columnWatch } from '@/modules/wms/costing/freight-split';
 import { freightSplitZone } from '@/modules/wms/costing/freight-zone';
@@ -27,6 +27,9 @@ import { TariffTable } from './tariff-table';
  *
  * Per zone: the list in force today, the lists written ahead («01.01.2027 dan»), and the older ones in a closed
  * «Tarix». A new price is a whole new list from a date (today or later) — the past days keep what they priced.
+ *
+ * A zone that FOLLOWS another (§9 — Horgos reads Kashgar's column from 09.12.2026, his «1 a») has no editor: its card
+ * says whose column it reads, its source's card says who moves with it.
  */
 export default async function TariffPage() {
   const actor = await getActor();
@@ -84,9 +87,59 @@ export default async function TariffPage() {
   );
   const known = zones.filter((z) => z.known);
   const stray = zones.filter((z) => !z.known);
-  // A known name with no list at all — where a mistyped zone's lists may be moved (never merged into a column).
-  const free = known.filter((z) => !z.current && z.future.length === 0 && z.past.length === 0);
-  const kashgar = known.find((z) => z.zone === 'kashgar')?.current ?? null;
+  // A known name with no row at all — where a mistyped zone's lists may be moved (never merged into a column): the
+  // move's own `tariff_zone_taken` question, asked of the same rows (§9: a follower has no lists of its own to show).
+  const free = known.filter((z) => !z.ownRows);
+  // The one move target, when it follows another column (§9, review MH-1 / OWN-3): the stray's words say what the move
+  // really does — its prices count only before the follow's date, its jobs price from the source after it.
+  const followTarget = free.length === 1 && free[0]!.follows ? { zone: free[0]!.zone, follows: free[0]!.follows } : null;
+  // No move target, and the one thing in the way is a follower holding ONLY lists the follow outranks (review MH-R1 /
+  // SCR-2): those lists are what blocks the move, not «every name is priced» — and their 🗑 changes no price.
+  const unblock =
+    free.length === 0 ? (known.find((z) => z.follows && z.ownRows && z.past.length === 0) ?? null) : null;
+  const followWords = followTarget
+    ? {
+        to: zoneLabel(followTarget.zone),
+        source: zoneLabel(followTarget.follows.zone),
+        date: listDateLabel(followTarget.follows.from),
+      }
+    : null;
+  const historyFold = (z: TariffZoneView) =>
+    z.past.length > 0 ? (
+      <details className="border-t border-line pt-2" data-testid={`tariff-history-${z.zone}`}>
+        <summary className="cursor-pointer text-sm text-ink-700">
+          {t('tariffHistory', { n: z.past.length })}
+          {/* A past list that cannot split a bill stays wrong for the days it covered (2.5 b) — a bill typed
+              today for one of those days is still refused, so the closed fold says so (judge MR-9). */}
+          {z.past.some((p) => p.problem) ? (
+            <span className="ml-2 text-xs text-warn" data-testid={`tariff-history-problem-${z.zone}`}>
+              {t('tariffHistoryProblem')}
+            </span>
+          ) : null}
+        </summary>
+        <div className="mt-2 space-y-3">
+          {z.past.map((p) => (
+            <div key={p.date} className="space-y-1">
+              <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
+                <span className="chip chip-neutral">{t('tariffFrom', { date: listDateLabel(p.date) })}</span>
+                {savedLine(p)}
+              </p>
+              {p.problem ? (
+                <p className="text-xs text-warn">
+                  ⚠ {problemWords(p.problem)} {t('tariffPastProblem')}
+                </p>
+              ) : null}
+              <TariffTable
+                bands={p.bands}
+                labels={labels}
+                markAt={markAt(p.problem)}
+                testid={`tariff-past-table-${z.zone}`}
+              />
+            </div>
+          ))}
+        </div>
+      </details>
+    ) : null;
 
   return (
     <div className="mx-auto max-w-3xl space-y-3">
@@ -110,6 +163,52 @@ export default async function TariffPage() {
       )}
 
       {known.map((z) => {
+        if (z.follows) {
+          // A follower (§9): no editor, no undo, no future lists — its column IS its source's. Its own lists dated
+          // before the follow stay its history; any dated on or after it are never read, each with a 🗑 that changes
+          // no price (review OWN-2).
+          const source = zoneLabel(z.follows.zone);
+          const from = listDateLabel(z.follows.from);
+          return (
+            <section key={z.zone} className="card space-y-3 !p-3" data-testid={`tariff-zone-${z.zone}`}>
+              <h2 className="font-semibold">{zoneLabel(z.zone)}</h2>
+              <p className="min-w-0 break-words text-sm" data-testid={`tariff-follows-${z.zone}`}>
+                {t('tariffFollows', { source, date: from })}
+              </p>
+              {z.unread.length > 0 ? (
+                <div className="space-y-1 border-t border-line pt-2" data-testid={`tariff-follows-unread-${z.zone}`}>
+                  <p className="min-w-0 break-words text-xs text-ink-500">
+                    {t('tariffFollowsUnread', { source, date: from })}
+                    {/* The 🗑 is drawn only when the server can delete (0154): never «delete them» with no button. */}
+                    {ready ? <> {t('tariffFollowsUnreadDelete')}</> : null}
+                  </p>
+                  {z.unread.map((u) => (
+                    <p key={u.date} className="flex flex-wrap items-center gap-x-2 text-sm">
+                      <span className="chip chip-neutral">{t('tariffFrom', { date: listDateLabel(u.date) })}</span>
+                      {savedLine(u)}
+                      {ready ? (
+                        <TariffDelete
+                          kind="list"
+                          zone={z.zone}
+                          date={u.date}
+                          dateLabel={listDateLabel(u.date)}
+                          thenLabel={null}
+                          nextLabel={null}
+                          unreadOf={{ zone: zoneLabel(z.zone), source }}
+                          stamp={z.stamp}
+                          testid={`tariff-delete-${z.zone}-${u.date}`}
+                        />
+                      ) : null}
+                    </p>
+                  ))}
+                </div>
+              ) : null}
+              {historyFold(z)}
+            </section>
+          );
+        }
+        // The zones that read this column move with it — said on its card, in its editor and in its 🗑 (§9).
+        const followers = z.followedBy.length > 0 ? z.followedBy.map(zoneLabel).join(', ') : null;
         // The lists that can still matter to a save — today's column and every later one (a past date is never
         // offered, 2.5 b): the editor builds on the one in force on its chosen date and names the later ones.
         const lists = [...(z.current ? [z.current] : []), ...z.future].map((l) => ({ date: l.date, bands: l.bands }));
@@ -121,6 +220,11 @@ export default async function TariffPage() {
         return (
           <section key={z.zone} className="card space-y-3 !p-3" data-testid={`tariff-zone-${z.zone}`}>
             <h2 className="font-semibold">{zoneLabel(z.zone)}</h2>
+            {followers ? (
+              <p className="min-w-0 break-words text-xs text-ink-500" data-testid={`tariff-followed-by-${z.zone}`}>
+                {t('tariffFollowedBy', { zones: followers })}
+              </p>
+            ) : null}
 
             {z.current ? (
               <div className="space-y-1" data-testid={`tariff-current-${z.zone}`}>
@@ -156,11 +260,7 @@ export default async function TariffPage() {
                   lists={lists}
                   startDate={today}
                   site={site}
-                  copyFrom={
-                    !z.current && kashgar && z.zone !== 'kashgar'
-                      ? { label: zoneLabel('kashgar'), bands: kashgar.bands }
-                      : null
-                  }
+                  followers={followers}
                   openLabel={t('tariffNewList')}
                   testid={`tariff-new-${z.zone}`}
                 />
@@ -176,7 +276,7 @@ export default async function TariffPage() {
                     lockDate
                     site={site}
                     prefill={z.undo}
-                    copyFrom={null}
+                    followers={followers}
                     openLabel={
                       z.undo.date === today
                         ? t('tariffUndoToday')
@@ -215,7 +315,7 @@ export default async function TariffPage() {
                       startDate={f.date}
                       lockDate
                       site={site}
-                      copyFrom={null}
+                      followers={followers}
                       openLabel={t('tariffEditList')}
                       testid={`tariff-edit-${z.zone}-${f.date}`}
                     />
@@ -226,6 +326,7 @@ export default async function TariffPage() {
                       dateLabel={listDateLabel(f.date)}
                       thenLabel={before(f.date) ? listDateLabel(before(f.date)!) : null}
                       nextLabel={after(f.date) ? listDateLabel(after(f.date)!) : null}
+                      followers={followers}
                       stamp={z.stamp}
                       testid={`tariff-delete-${z.zone}-${f.date}`}
                     />
@@ -234,41 +335,7 @@ export default async function TariffPage() {
               </div>
             ))}
 
-            {z.past.length > 0 ? (
-              <details className="border-t border-line pt-2" data-testid={`tariff-history-${z.zone}`}>
-                <summary className="cursor-pointer text-sm text-ink-700">
-                  {t('tariffHistory', { n: z.past.length })}
-                  {/* A past list that cannot split a bill stays wrong for the days it covered (2.5 b) — a bill typed
-                      today for one of those days is still refused, so the closed fold says so (judge MR-9). */}
-                  {z.past.some((p) => p.problem) ? (
-                    <span className="ml-2 text-xs text-warn" data-testid={`tariff-history-problem-${z.zone}`}>
-                      {t('tariffHistoryProblem')}
-                    </span>
-                  ) : null}
-                </summary>
-                <div className="mt-2 space-y-3">
-                  {z.past.map((p) => (
-                    <div key={p.date} className="space-y-1">
-                      <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
-                        <span className="chip chip-neutral">{t('tariffFrom', { date: listDateLabel(p.date) })}</span>
-                        {savedLine(p)}
-                      </p>
-                      {p.problem ? (
-                        <p className="text-xs text-warn">
-                          ⚠ {problemWords(p.problem)} {t('tariffPastProblem')}
-                        </p>
-                      ) : null}
-                      <TariffTable
-                        bands={p.bands}
-                        labels={labels}
-                        markAt={markAt(p.problem)}
-                        testid={`tariff-past-table-${z.zone}`}
-                      />
-                    </div>
-                  ))}
-                </div>
-              </details>
-            ) : null}
+            {historyFold(z)}
           </section>
         );
       })}
@@ -278,7 +345,13 @@ export default async function TariffPage() {
           <h2 className="font-semibold">{t('tariffStrayTitle')}</h2>
           {/* The move is named only where it is drawn (SCR-R2, the independent check MOVE-1). */}
           <p className="text-xs text-ink-500" data-testid="tariff-stray-hint">
-            {free.length > 0 ? t('tariffStrayHint') : t('tariffStrayHintNoMove')}
+            {followWords
+              ? t('tariffStrayHintFollows', { to: followWords.to, source: followWords.source, date: followWords.date })
+              : free.length > 0
+                ? t('tariffStrayHint')
+                : unblock
+                  ? t('tariffStrayHintUnblock', { to: zoneLabel(unblock.zone) })
+                  : t('tariffStrayHintNoMove')}
           </p>
           {stray.map((z) => (
             <div key={z.zone} className="space-y-1 border-t border-line pt-2" data-testid={`tariff-stray-${z.zone}`}>
@@ -310,6 +383,9 @@ export default async function TariffPage() {
                       <span key={id}>#{i + 1}</span>
                     );
                   })}
+                  {/* Until the move they price from this name's own list — not from the follow (review MH-1); after the
+                      links the colon introduces (SCR-5). */}
+                  {followWords ? <span className="basis-full">{t('tariffStrayJobsFollows', { source: followWords.source })}</span> : null}
                 </p>
               ) : null}
               {/* The move is named only where it is drawn — with every known name priced there is none (SCR-R2). */}
@@ -317,14 +393,33 @@ export default async function TariffPage() {
                 <p className="text-xs text-ink-700" data-testid={`tariff-stray-sealed-${z.zone}`}>
                   {free.length > 0
                     ? t('tariffStraySealed', { n: z.sealedJobs })
-                    : t('tariffStraySealedNoMove', { n: z.sealedJobs })}
+                    : unblock
+                      ? t('tariffStraySealedUnblock', { n: z.sealedJobs, to: zoneLabel(unblock.zone) })
+                      : t('tariffStraySealedNoMove', { n: z.sealedJobs })}
+                  {/* Moved onto a follower, a seal from the follow's date on is re-judged against its source (MH-1). */}
+                  {followTarget && moveOntoFollower([], z.sealedDays, followTarget.follows.from).sealedFrom > 0 ? (
+                    <>
+                      {' '}
+                      {t('tariffStraySealedFollows', {
+                        n: moveOntoFollower([], z.sealedDays, followTarget.follows.from).sealedFrom,
+                        date: followWords!.date,
+                        source: followWords!.source,
+                      })}
+                    </>
+                  ) : null}
                 </p>
               ) : null}
               <div className="flex flex-wrap items-center gap-2">
                 <TariffZoneMove
                   zone={z.zone}
                   stamp={z.stamp}
-                  targets={free.map((k) => ({ zone: k.zone, label: zoneLabel(k.zone) }))}
+                  targets={free.map((k) => ({
+                    zone: k.zone,
+                    label: zoneLabel(k.zone),
+                    follows: k.follows ? { source: zoneLabel(k.follows.zone), from: k.follows.from } : null,
+                  }))}
+                  listDates={[...z.past.map((l) => l.date), ...(z.current ? [z.current.date] : []), ...z.future.map((l) => l.date)].sort()}
+                  sealedDays={z.sealedDays}
                   testid={`tariff-stray-move-${z.zone}`}
                 />
                 <TariffDelete

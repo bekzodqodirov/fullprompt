@@ -226,7 +226,10 @@ describe('the confirmation is the question that is posted — on both «Narx» b
     expect(table).not.toContain('else if (row.hereUsd !== null) {');
     expect(table).not.toContain("if (whole.length > 0) asks.push({ kind: 'whole', code });");
     expect(table).toContain("if (row.card) asks.push({ kind: 'card', code });");
-    expect(table).toContain("if (row.elsewhere.length > 0) asks.push({ kind: 'elsewhere', code, codes: row.elsewhere.join(', ') });");
+    // The trucks travel as printed names, drawn as nowrap units in the ask's
+    // slot — never one joined string a wrap could split between a code and
+    // its plate (2026-12-10, the review's SCR-2).
+    expect(table).toContain("if (row.elsewhere.length > 0) asks.push({ kind: 'elsewhere', code, labels: row.elsewhere });");
     expect(table).toContain("if (currency === 'USD' && needsConfirmation(amount, row.expectedUsd)) {");
     expect(table).toContain("if (row.deferred) asks.push({ kind: 'deferred', code });");
     expect(table).toContain('if (!secondBill && asks.length === 0) return;');

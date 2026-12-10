@@ -34,6 +34,7 @@ import {
 import { reachOf } from './staff';
 import { groupDigits, h, visibleLength } from '../telegram/format';
 import { splitLabelCount } from '../text/label-count';
+import { truckName } from '../text/truck-name';
 import {
   botCall,
   editText,
@@ -705,14 +706,14 @@ export function renderTelegramText(
       );
     case 'BoxScannedOnLoad':
       return (
-        `🚨 ${L.offPlanLoaded} ${payload.batchCode}\n` +
+        `🚨 ${L.offPlanLoaded} ${payloadTruck(payload)}\n` +
         `${countLotLine(payload.lot) ?? `${L.boxesLine}: ${codes}`}\n` +
         (payload.reason ? `${L.reason}: ${payload.reason}\n` : '') +
         `${appUrl}/batches/${payload.batchId}`
       );
     case 'UndocumentedTransfer':
       return (
-        `📦❗ ${L.undocumented} ${payload.batchCode}\n` +
+        `📦❗ ${L.undocumented} ${payloadTruck(payload)}\n` +
         `${countLotLine(payload.lot) ?? `${L.boxesLine}: ${codes}`}\n` +
         (payload.reason ? `${L.reason}: ${payload.reason}\n` : '') +
         `${appUrl}/batches/${payload.batchId}`
@@ -731,7 +732,7 @@ export function renderTelegramText(
             (missingLots.length > 12 ? `\n${fillCount(L.andMore, missingLots.length - 12)}` : '')
           : `${L.boxesLine}: ${codes}`;
       return (
-        `🔍 ${L.missingInTransit} ${payload.batchCode}\n` +
+        `🔍 ${L.missingInTransit} ${payloadTruck(payload)}\n` +
         `${body}\n` +
         `${appUrl}/batches/${payload.batchId}`
       );
@@ -752,7 +753,7 @@ export function renderTelegramText(
       // The second half is the ready client-message draft (uz + ru) the
       // manager forwards as-is (owner's Q5 wording: arrived, being cleared).
       return (
-        `📦 ${L.cargoArrived} ${payload.clientCode} (${payload.clientName}) ${L.arrivedWord}: ${payload.boxCount} ${L.boxesShort} · ${L.warehouse} ${payload.warehouseCode} · ${L.batchWord} ${payload.batchCode}\n\n` +
+        `📦 ${L.cargoArrived} ${payload.clientCode} (${payload.clientName}) ${L.arrivedWord}: ${payload.boxCount} ${L.boxesShort} · ${L.warehouse} ${payload.warehouseCode} · ${L.batchWord} ${payloadTruck(payload)}\n\n` +
         `— ${L.forTheClient} (uz):\nAssalomu alaykum! ${payload.clientCode} kodli yukingiz (${payload.boxCount} karobka) ${payload.warehouseCode} omboriga yetib keldi. Rasmiylashtiruv tugagach olib ketish vaqtini kelishamiz.\n\n` +
         `— ${L.forTheClient} (ru):\nЗдравствуйте! Ваш груз с кодом ${payload.clientCode} (${payload.boxCount} кор.) прибыл на склад ${payload.warehouseCode}. Согласуем выдачу после оформления.`
       );
@@ -780,8 +781,9 @@ export function renderTelegramText(
             ? L.issueApprovalRequested
             : L.debtApprovalRequested;
       const showDebt = reasons === undefined || (reasons !== 'price' && Number(payload.blockingDebtUsd) > 0.009);
-      const unpriced =
-        (payload.unpriced as { number: string; trucks: string; boxes: number }[] | undefined) ?? [];
+      const unpriced = (
+        (payload.unpriced as { number: string; trucks: unknown; boxes: number }[] | undefined) ?? []
+      ).map((r) => ({ ...r, trucks: approvalTrucks(r.trucks) }));
       const more = Number(payload.unpricedMore ?? 0);
       return (
         `🔐 ${title}\n` +
@@ -917,6 +919,35 @@ function capCodes(codes: string[], andMore: string): string {
 /** Two decimals, without a trailing `.00` on a whole number. */
 function round(value: number): string {
   return String(Math.round(value * 100) / 100);
+}
+
+/**
+ * The truck a frozen payload names, with its plate beside it — «TAS-012
+ * [01A123BC]» (the owner, 2026-12-10). The plate rides in its OWN field,
+ * `batchPlate`, written by every emit site; `batchCode` stays the bare code
+ * the rules, the links and the tests read. A row written before the field
+ * existed has none and prints the bare code exactly as it always did — and,
+ * because the payload is frozen when the event happens, a plate typed on the
+ * Mashina tab afterwards does not reach a message about that event.
+ */
+function payloadTruck(payload: Record<string, unknown>): string {
+  const plate = typeof payload.batchPlate === 'string' ? payload.batchPlate : null;
+  return truckName(String(payload.batchCode), plate);
+}
+
+/**
+ * The trucks of one unpriced prixod in a debt approval. Since 2026-12-10 the
+ * request freezes them as `{code, plate}[]` and the plate is printed here; an
+ * event written before that froze them as one joined string of codes, which
+ * prints as it always did.
+ */
+function approvalTrucks(trucks: unknown): string {
+  if (typeof trucks === 'string') return trucks;
+  if (!Array.isArray(trucks)) return '';
+  return trucks
+    .filter((t): t is { code: unknown; plate?: unknown } => !!t && typeof t === 'object' && 'code' in t)
+    .map((t) => truckName(String(t.code), typeof t.plate === 'string' ? t.plate : null))
+    .join(', ');
 }
 
 /**

@@ -77,14 +77,14 @@ export interface FoldArrival {
  * factory trip (`/zavod/<id>`), with the words `arrivalLabel` prints for it.
  */
 export type NowArrivedOn =
-  | { kind: 'batch'; id: string; code: string; label: string }
-  | { kind: 'pickup'; id: string; code: string; label: string };
+  | { kind: 'batch'; id: string; code: string; plate: string | null; label: string }
+  | { kind: 'pickup'; id: string; code: string; plate: string | null; label: string };
 
 /** A fold's arrival source as the tab draws it. */
 export function arrivedOnOf(source: ArrivalSource): NowArrivedOn {
   return source.kind === 'batch'
-    ? { kind: 'batch', id: source.id ?? '', code: source.code, label: arrivalLabel(source) }
-    : { kind: 'pickup', id: source.id, code: source.code, label: arrivalLabel(source) };
+    ? { kind: 'batch', id: source.id ?? '', code: source.code, plate: source.plate, label: arrivalLabel(source) }
+    : { kind: 'pickup', id: source.id, code: source.code, plate: source.plate, label: arrivalLabel(source) };
 }
 
 /** One part of a mixed row: «omborda 3 · rejada 2 → B-00125». */

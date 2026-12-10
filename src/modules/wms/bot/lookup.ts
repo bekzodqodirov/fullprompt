@@ -23,7 +23,8 @@ import { mayReadBatches } from '../batches/read-door';
 import { latestPositions } from '../tracking/devices';
 import { truckFor } from '../tracking/truck';
 import { loadBorderHours } from '../tracking/border-queue';
-import { batchByFormerCode, batchByReleasedName, formerCodesFor, formerNames } from '../batches/former-codes';
+import { batchByFormerCode, batchByReleasedName, formerCodesFor, formerNames, plateFoldSql } from '../batches/former-codes';
+import { foldPlate, truckName } from '../../platform/text/truck-name';
 
 /**
  * "Where is it?" — answered in the bot (owner's item 2).
@@ -118,6 +119,11 @@ export async function botLookupAnswer(actor: BotActor, raw: string): Promise<Bot
 
   const client = await lookupClient(actor, upper);
   if (!client) {
+    // A truck's PLATE (the owner, 2026-12-10: the yard knows a truck by its
+    // number) — after the client book, so a plate can never shadow a live
+    // client code, and before the names trucks USED to wear.
+    const plated = await lookupPlate(actor, query);
+    if (plated) return { text: plated };
     // LAST, after the client book: a name a truck USED to wear (renamed on
     // the road, the owner's 1a) must never shadow a live client code.
     const former = await lookupFormerBatch(actor, upper);
@@ -207,7 +213,9 @@ async function lookupBox(actor: BotActor, code: string): Promise<string | null> 
     `${row.letter ? ` · ${row.letter}` : ''} · ${product}\n` +
     `Holati: ${STATUS_UZ[row.box.status] ?? row.box.status}` +
     (wh ? ` · ${wh.code}` : '') +
-    (batch ? `\nPartiya: ${batch.code} (${BATCH_STATUS_UZ[batch.status] ?? batch.status})` : '') +
+    (batch
+      ? `\nPartiya: ${truckName(batch.code, batch.vehiclePlate)} (${BATCH_STATUS_UZ[batch.status] ?? batch.status})`
+      : '') +
     (row.receiptNumber ? `\nPrixod: ${row.receiptNumber}` : '')
   );
 }
@@ -292,6 +300,60 @@ async function lookupReleasedBatch(actor: BotActor, code: string): Promise<strin
   if (!row) return null;
   if (!batchInScope(actor, row)) return `🚚 ${code}\n${outOfScope()}`;
   return `↩️ ${code} — bekor qilingan, raqami qaytarildi. Hozirgi nomi: ${row.batch.code}\n` + (await batchAnswer(row));
+}
+
+/** How many trucks one typed plate answers — a truck hired again and again wears the same plate on many trips. */
+const PLATE_TRUCKS = 3;
+
+/**
+ * A typed PLATE (the owner, 2026-12-10): «01 A 123 BC» finds the truck stored
+ * as «01A123BC» — both sides through `foldPlate`, so spaces, dashes, case and
+ * a Russian keyboard's look-alike letters meet. The trucks still on the road
+ * or being loaded come first, then the finished ones, newest first in each,
+ * at most `PLATE_TRUCKS`.
+ *
+ * The stored plate is folded in SQL by ⌘K's own expression (`plateFoldSql`,
+ * built from `foldPlate`'s table) and compared with the typed one EQUAL, so
+ * «the same plate» has one definition on both doors; the scope and the
+ * count are asked in the same statement, before the limit.
+ *
+ * Scoped like a truck code: only trucks whose two ends the person works. One
+ * they may not open answers the TYPED plate and «not yours» — never its code,
+ * which would hand a stranger the name of a truck their warehouse never saw.
+ */
+async function lookupPlate(actor: BotActor, typed: string): Promise<string | null> {
+  const folded = foldPlate(typed);
+  const digits = typed.normalize('NFKC').replace(/[^0-9]/g, '');
+  // A plate carries a number and a letter; anything else here is a word.
+  if (folded.length < 4 || digits.length < 2 || digits === folded) return null;
+  // The WHOLE fold and the scope are asked in SQL, before any limit (the
+  // review's TG-1): capped first and filtered after, a plate hired fifty
+  // times on another warehouse's road said «not yours» to the person whose
+  // older trips with it the cap had dropped, and «+N» counted fifty at most.
+  const same = sql`${plateFoldSql(sql`${batches.vehiclePlate}`)} = ${folded}`;
+  const scope = actor.warehouseScoped
+    ? actor.warehouseIds.length > 0
+      ? sql`(${inArray(batches.originWarehouseId, actor.warehouseIds)} OR ${inArray(batches.destWarehouseId, actor.warehouseIds)})`
+      : sql`false`
+    : sql`true`;
+  const [rows, [counted]] = await Promise.all([
+    db
+      .select({ batch: batches, originCode: warehouses.code })
+      .from(batches)
+      .innerJoin(warehouses, eq(batches.originWarehouseId, warehouses.id))
+      .where(and(same, scope))
+      .orderBy(sql`${batches.status} IN ('closed', 'cancelled')`, desc(batches.createdAt))
+      .limit(PLATE_TRUCKS),
+    db
+      .select({ mine: sql<number>`count(*) FILTER (WHERE ${scope})::int`, all: sql<number>`count(*)::int` })
+      .from(batches)
+      .where(same),
+  ]);
+  if (Number(counted?.all ?? 0) === 0) return null;
+  if (rows.length === 0) return `🚚 ${typed}\n${outOfScope()}`;
+  const mine = Number(counted?.mine ?? rows.length);
+  const answers = await Promise.all(rows.map((row) => batchAnswer(row)));
+  return answers.join('\n\n') + (mine > PLATE_TRUCKS ? `\n\n… +${mine - PLATE_TRUCKS} reys shu raqam bilan` : '');
 }
 
 /** The in-scope answer about one truck, by whichever name it was asked. */
@@ -399,7 +461,7 @@ async function lookupClient(
   >();
   const transit = new Map<
     string,
-    { batchId: string | null; code: string; route: string; n: number; kg: number; m3: number }
+    { batchId: string | null; code: string; plate: string | null; route: string; n: number; kg: number; m3: number }
   >();
   for (const r of rows) {
     const n = Number(r.n);
@@ -417,6 +479,7 @@ async function lookupClient(
       const entry = transit.get(key) ?? {
         batchId: b?.id ?? null,
         code: b?.code ?? 'yo‘lda',
+        plate: b?.vehiclePlate ?? null,
         route: ends ? `${ends.originCode} → ${ends.destCode}` : '',
         n: 0,
         kg: 0,
@@ -451,7 +514,8 @@ async function lookupClient(
   }
 
   // The partiya each shelf-standing lot arrived on (#853's rule, verbatim) —
-  // a batch's code, or a factory trip's «ZR-… · factory · plate».
+  // a batch's «KAS-012 [01A123BC]», or a factory trip's «ZR-00012 [01A123BC]
+  // · factory» (`arrivalLabel` prints the plate, 2026-12-10).
   const arrivalLabels = await arrivalLabelsForPairs(
     [...standing.values()].map((s) => ({ lotId: s.lotId, warehouseId: s.warehouseId })),
   );
@@ -528,7 +592,7 @@ async function lookupClient(
           ? ` · ⏱ ~${marker.remainingDays[0]}–${marker.remainingDays[1]} kun`
           : '';
     transitLines.push(
-      `· 🚚 ${tr.code}${tr.route ? ` (${tr.route})` : ''} ${marker?.atGate ? 'manzilda, tushirilmagan' : 'yo‘lda'}: ${tr.n} karobka` +
+      `· 🚚 ${truckName(tr.code, tr.plate)}${tr.route ? ` (${tr.route})` : ''} ${marker?.atGate ? 'manzilda, tushirilmagan' : 'yo‘lda'}: ${tr.n} karobka` +
         (tr.kg > 0 ? ` · ${tr.kg.toFixed(1)} kg` : '') +
         (tr.m3 > 0 ? ` · ${tr.m3.toFixed(3)} m³` : '') +
         days +

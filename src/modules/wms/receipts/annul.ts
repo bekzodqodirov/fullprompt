@@ -21,6 +21,7 @@ import { CostError, recomputeAll, recomputeEntry, scopeBoxIds, voidCostEntryInTx
 import { voidBoxRows } from './void-box';
 import { receiptHasCompensation } from '../finance/compensation-follow';
 import { anyRoadOwedFor, planRoadReady } from '../planning/road';
+import { truckName } from '../../platform/text/truck-name';
 
 /**
  * Anulirovka — the super-admin cascade void of a receipt (owner, 2026-08-26:
@@ -60,7 +61,10 @@ export interface AnnulResult {
   repaired: boolean;
   boxesVoided: number;
   costEntriesVoided: number;
+  /** The retired trucks' bare codes — what the audit row records. */
   batchesRetired: string[];
+  /** The same trucks as printed, plate beside the code (`truckName`). */
+  batchesRetiredNames: string[];
   cratesDissolved: number;
   aftermath: AftermathResult;
 }
@@ -160,6 +164,7 @@ export async function annulReceipt(
       boxesVoided: 0,
       costEntriesVoided: 0,
       batchesRetired: [],
+      batchesRetiredNames: [],
       cratesDissolved: 0,
       aftermath,
     };
@@ -305,6 +310,10 @@ export async function annulReceipt(
     // Retiring it here is the annul finishing its own sentence. A box that
     // came off it without a load scan is live cargo of it too (U25).
     const batchesRetired: string[] = [];
+    // The same trucks AS PRINTED for the done line — «KAS-012 [01A123BC]»
+    // (2026-12-10). The audit keeps the bare codes above: a recorded value is
+    // a name, never a label (design R2).
+    const batchesRetiredNames: string[] = [];
     for (const batchId of batchIds) {
       const batch = await tx.query.batches.findFirst({ where: eq(batches.id, batchId) });
       if (!batch || !['in_transit', 'arrived'].includes(batch.status)) continue;
@@ -339,6 +348,7 @@ export async function annulReceipt(
         after: { status: 'cancelled', reason: `annul: ${why}`, receiptId },
       });
       batchesRetired.push(batch.code);
+      batchesRetiredNames.push(truckName(batch.code, batch.vehiclePlate));
     }
 
     await tx
@@ -360,7 +370,13 @@ export async function annulReceipt(
         recomputePending: batchIds.length + crateIds.length,
       },
     });
-    return { boxesVoided: toFlip.length, costEntriesVoided: liveEntries.length, batchesRetired, cratesDissolved };
+    return {
+      boxesVoided: toFlip.length,
+      costEntriesVoided: liveEntries.length,
+      batchesRetired,
+      batchesRetiredNames,
+      cratesDissolved,
+    };
   });
 
   retireTaskCopiesSoon({ taskIds: cancelledTasks, outcome: 'cancelled' });
@@ -371,6 +387,7 @@ export async function annulReceipt(
     boxesVoided: outcome?.boxesVoided ?? 0,
     costEntriesVoided: outcome?.costEntriesVoided ?? 0,
     batchesRetired: outcome?.batchesRetired ?? [],
+    batchesRetiredNames: outcome?.batchesRetiredNames ?? [],
     cratesDissolved: outcome?.cratesDissolved ?? 0,
     aftermath,
   };
@@ -506,7 +523,8 @@ export interface AnnulPreview {
   /** Costs paid out of a kassa — the annul refuses while any is live (0101). */
   tillCostCount: number;
   unconvertedCostCount: number;
-  affectedBatches: { code: string; status: string; willRetire: boolean }[];
+  /** `plate` (2026-12-10): printed beside the code in the preview (`truckName`). */
+  affectedBatches: { code: string; plate: string | null; status: string; willRetire: boolean }[];
   crateCount: number;
   pendingPlanCount: number;
   clientLiveTxCount: number;
@@ -556,7 +574,7 @@ export async function annulPreview(receiptId: string): Promise<AnnulPreview | nu
         );
       willRetire = Number(live!.n) === 0;
     }
-    affectedBatches.push({ code: batch.code, status: batch.status, willRetire });
+    affectedBatches.push({ code: batch.code, plate: batch.vehiclePlate, status: batch.status, willRetire });
   }
 
   const crateCount = (await packedCrateIds(db, boxIds)).length;

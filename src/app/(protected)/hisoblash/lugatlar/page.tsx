@@ -287,7 +287,15 @@ export default async function CalcDictionariesPage(props: {
                     </span>
                   )}
                 </p>
-                {z.current ? (
+                {z.follows ? (
+                  // A follower (§9): its column is its source's, drawn just above — the one sentence, no table.
+                  <p className="min-w-0 break-words text-xs text-ink-700" data-testid={`dict-tariff-follows-${z.zone}`}>
+                    {t('tariffFollows', {
+                      source: t.has(`zones.${z.follows.zone}`) ? t(`zones.${z.follows.zone}` as 'zones.cn') : z.follows.zone,
+                      date: listDateLabel(z.follows.from),
+                    })}
+                  </p>
+                ) : z.current ? (
                   <>
                     <span className="chip chip-good">{t('tariffInForce', { date: listDateLabel(z.current.date) })}</span>
                     {z.current.problem ? (

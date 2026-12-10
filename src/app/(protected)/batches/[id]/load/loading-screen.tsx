@@ -25,6 +25,8 @@ import { roadScanVerdict } from '@/offline/road-scan';
 import { removeLoadedAction } from '../../batch-actions-server';
 import { isOwnCodeShape, looksLikeRetailBarcode } from '@/offline/code-shape';
 import { TaxRefundChip } from '@/components/tax-refund-chip';
+import { TRUCKS_SLOT, WithTruckLabels } from '@/components/truck-labels';
+import { truckName } from '@/modules/platform/text/truck-name';
 
 interface PlannedBox {
   shortCode: string;
@@ -61,7 +63,8 @@ interface Snapshot {
    */
   roadOwed?: { lotId: string; label: string; owed: number; trucks: string[] }[];
   roadShelf?: { code: string; lotId: string }[];
-  roadInbound?: { code: string; truck: string }[];
+  /** `plate` (2026-12-10) is absent from a snapshot cached before it. */
+  roadInbound?: { code: string; truck: string; plate?: string | null }[];
   /**
    * «🧾 Tax refund» (0153, docs/TAX-REFUND-BITIMSIZ.md §J4): the snapshot's
    * lots whose prixod is marked — ONE top-level list, never a per-carton
@@ -78,6 +81,15 @@ interface Snapshot {
  */
 function isQuick(snapshot: Snapshot): boolean {
   return snapshot.quick ?? snapshot.boxes.length === 0;
+}
+
+/**
+ * The plate of an inbound truck named by its code, off the snapshot's own
+ * road list (each carton there carries its truck's code and plate) — null
+ * when the snapshot does not list it or predates the plate.
+ */
+function plateOfInbound(snap: Pick<Snapshot, 'roadInbound'> | null, truck: string): string | null {
+  return snap?.roadInbound?.find((c) => c.truck === truck)?.plate ?? null;
 }
 
 /**
@@ -295,7 +307,13 @@ export function LoadingScreen({
         continue;
       } else if (ack.detail === 'road_not_landed') {
         // Still on the inbound truck: the landing is what makes it the plan's.
-        setToast(`🚚 ${t('roadNotLanded', { truck: ack.inboundCode ?? '—' })}`);
+        // The ack names the truck by its CODE (a key); the plate it is known
+        // by in the yard comes from the snapshot's own list of that truck.
+        setToast(
+          `🚚 ${t('roadNotLanded', {
+            truck: ack.inboundCode ? truckName(ack.inboundCode, plateOfInbound(snapRef.current, ack.inboundCode)) : '—',
+          })}`,
+        );
       } else if (ack.detail === 'batch_not_found') {
         setToast(`❌ ${tu('errors.not_found')}`);
       } else {
@@ -578,7 +596,7 @@ export function LoadingScreen({
     }
     if (roadScan?.kind === 'inbound') {
       feedback('bad');
-      setToast(`🚚 ${t('roadNotLanded', { truck: roadScan.truck })}`);
+      setToast(`🚚 ${t('roadNotLanded', { truck: truckName(roadScan.truck, plateOfInbound(snapshot, roadScan.truck)) })}`);
       return;
     }
     // Nothing on this batch's plan — red confirm flow.
@@ -836,7 +854,14 @@ export function LoadingScreen({
         <div className="rounded-lg border border-warn/40 bg-warn/10 p-2 text-sm" data-testid="road-owed">
           {(snapshot.roadOwed ?? []).map((lot) => (
             <p key={lot.lotId}>
-              🚚 {t('roadOwedLine', { lot: lot.label, n: lot.owed, trucks: lot.trucks.join(', ') || '—' })}
+              {/* The trucks as nowrap units (truck-labels.tsx): a wrap between
+                  a code and its plate would hand the plate to the next truck. */}
+              🚚{' '}
+              <WithTruckLabels
+                text={t('roadOwedLine', { lot: lot.label, n: lot.owed, trucks: TRUCKS_SLOT })}
+                labels={lot.trucks}
+                empty="—"
+              />
             </p>
           ))}
         </div>

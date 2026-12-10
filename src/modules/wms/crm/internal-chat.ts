@@ -353,50 +353,73 @@ export async function noteRecipients(
   return [...audience.heard, ...audience.standingOnly];
 }
 
-/** What to call the card in a one-line Telegram message. */
-export async function cardLabel(entityType: CardKind, entityId: string): Promise<string> {
+/**
+ * What to call the card in a one-line Telegram message: `label` for a reader
+ * the card admits, `bare` — its identity alone — for one it does not
+ * (`doorlessLabel`). Two fields, never one string cut in two (R2).
+ */
+export interface CardNames {
+  label: string;
+  bare: string;
+}
+
+const named = (label: string): CardNames => ({ label, bare: label });
+
+export async function cardNames(entityType: CardKind, entityId: string): Promise<CardNames> {
   switch (entityType) {
     case 'client': {
       const row = await db.query.clients.findFirst({ where: eq(clients.id, entityId) });
-      return row ? `${row.clientCode} ${row.name}` : 'mijoz';
+      return named(row ? `${row.clientCode} ${row.name}` : 'mijoz');
     }
     case 'deal': {
       const row = await db.query.deals.findFirst({ where: eq(deals.id, entityId) });
-      return row ? `${row.code}${row.title ? ` ${row.title}` : ''}` : 'bitim';
+      return named(row ? `${row.code}${row.title ? ` ${row.title}` : ''}` : 'bitim');
     }
     case 'lead': {
       const row = await db.query.leads.findFirst({ where: eq(leads.id, entityId) });
-      return row?.name ?? 'lid';
+      return named(row?.name ?? 'lid');
     }
     // One label rule for the cargo cards — the dock's (`threadLabels`).
     case 'receipt': {
       const ref = { kind: entityType, id: entityId };
-      return (await threadLabels([ref])).get(threadKey(ref))?.label ?? 'prixod';
+      const got = (await threadLabels([ref])).get(threadKey(ref));
+      return got ? { label: got.label, bare: got.bare } : named('prixod');
     }
     case 'batch': {
       const ref = { kind: entityType, id: entityId };
-      return (await threadLabels([ref])).get(threadKey(ref))?.label ?? 'mashina';
+      const got = (await threadLabels([ref])).get(threadKey(ref));
+      return got ? { label: got.label, bare: got.bare } : named('mashina');
     }
     default: {
       const never: never = entityType;
       void never;
-      return '—';
+      return named('—');
     }
   }
+}
+
+/** The card's name for a reader it admits (`cardNames`' `label`). */
+export async function cardLabel(entityType: CardKind, entityId: string): Promise<string> {
+  return (await cardNames(entityType, entityId)).label;
 }
 
 /**
  * What a door-LESS reader — a @-named colleague the card does not admit — is
  * told the card is called: its identity, never its facts. A truck's label is
- * the dock's «🚚 code · origin → dest», and the route is exactly what the
- * dropped «📍» line withholds from him (§3.8), so the truck goes by its code
- * alone. Every other card's label already IS its identity (a prixod's number
- * and the box's marking or code — what round 1 tells a door-less mention too).
+ * the dock's «🚚 code [plate] · origin → dest», and the route and the plate
+ * are what the dropped «📍» line and the truck's door withhold from him
+ * (§3.8), so the truck goes by its code alone — `bare`, carried beside the
+ * label by `threadLabels`. It used to be cut out of the printed label at the
+ * first « · », which since 2026-12-10 handed him the plate too, and a plate
+ * holding « · » cut inside its own brackets (the review's R2-doorless-label).
+ * Every other card's label already IS its identity (a prixod's number and the
+ * box's marking or code — what round 1 tells a door-less mention too).
  */
-export function doorlessLabel(entityType: CardKind, label: string): string {
+export function doorlessLabel(entityType: CardKind, names: CardNames): string {
+  const label = names.label;
   switch (entityType) {
     case 'batch':
-      return label.split(' · ')[0] ?? label;
+      return names.bare;
     case 'receipt':
     case 'lead':
     case 'deal':
@@ -480,15 +503,15 @@ export function threadPingText(input: {
 }
 
 /** What the calc thread is called in a ping: «🧮 <card> · <section>». */
-async function threadLabel(input: NoteInput): Promise<string> {
-  const card = await cardLabel(input.entityType, input.entityId);
+async function threadNames(input: NoteInput): Promise<CardNames> {
+  const card = await cardNames(input.entityType, input.entityId);
   if (!input.calcRequestId) return card;
   const roles = await calcRoles(input.calcRequestId);
   const section =
     roles?.section && Object.hasOwn(SECTION_LABEL, roles.section)
       ? ` · ${SECTION_LABEL[roles.section as CalcSection]}`
       : '';
-  return `🧮 ${card}${section}`;
+  return { label: `🧮 ${card.label}${section}`, bare: `🧮 ${card.bare}${section}` };
 }
 
 /**
@@ -654,11 +677,12 @@ export async function announceMentions(
   );
   // Door-less mentions get the text without a link — the same as a standing-only recipient.
   const doorless = mentioned.filter((id) => !doors.has(id));
-  const [label, author] = await Promise.all([threadLabel(input), userName(input.authorId)]);
+  const [names, author] = await Promise.all([threadNames(input), userName(input.authorId)]);
+  const label = names.label;
   // A null link is a door-less group here — `notifyByLink`'s own rule for
   // dropping the «📍» line (a cargo card has no standing) — and the head line
   // must not hand him back the route that line withheld.
-  const bare = doorlessLabel(input.entityType, label);
+  const bare = doorlessLabel(input.entityType, names);
   await notifyByLink(
     input,
     mentioned,
@@ -705,7 +729,7 @@ export async function announceNote(input: NoteInput): Promise<{
   const mentioned = await announceMentions(input, { facts, framing });
   const [audience, label, author] = await Promise.all([
     threadAudience(input.entityType, input.entityId, input.calcRequestId, input.authorId, { facts }),
-    threadLabel(input),
+    threadNames(input).then((names) => names.label),
     userName(input.authorId),
   ]);
   // The two types written as literals: the derived mute fence

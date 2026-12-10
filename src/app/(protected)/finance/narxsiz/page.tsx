@@ -16,6 +16,8 @@ import {
 } from '@/modules/wms/finance/unpriced';
 import { daysSince } from '@/modules/wms/reports/dashboard-math';
 import { mayReadUnpricedList } from '@/modules/wms/finance/unpriced-door';
+import { TruckName } from '@/components/truck-name';
+import { truckName } from '@/modules/platform/text/truck-name';
 
 /** The render is paged; the fetch covers everything (round 68's rule). */
 const PAGE = 150;
@@ -153,23 +155,21 @@ export default async function UnpricedCargoPage({
                   <p className="num text-xs text-ink-600">
                     📦 {row.boxes} · {row.kg} kg · {row.m3} m³
                     {row.arrivalTrucks.length > 0 && ' · '}
+                    {/* Each arrival truck with its plate, one unbreakable unit
+                        (2026-12-10); the «, » rides at the start of the next
+                        one so a wrap never strands it. */}
                     {row.arrivalTrucks.map((truck, index) => (
-                      <span key={truck.batchId}>
-                        {index > 0 && ', '}
-                        {pricingLinks ? (
-                          <Link
-                            href={`/batches/${truck.batchId}/pricing`}
-                            className="font-mono text-brand-700 underline"
-                            data-testid="unpriced-truck"
-                          >
-                            {truck.code}
-                          </Link>
-                        ) : (
-                          <span className="font-mono" data-testid="unpriced-truck">
-                            {truck.code}
-                          </span>
-                        )}
-                      </span>
+                      <TruckName
+                        key={truck.batchId}
+                        code={truck.code}
+                        plate={truck.plate}
+                        lead={index > 0 ? ', ' : undefined}
+                        href={pricingLinks ? `/batches/${truck.batchId}/pricing` : null}
+                        className="font-mono"
+                        linkClassName="font-mono text-brand-700 underline"
+                        testId={pricingLinks ? undefined : 'unpriced-truck'}
+                        linkTestId="unpriced-truck"
+                      />
                     ))}
                     {row.dealCode && <span className="font-mono"> · {row.dealCode}</span>}
                   </p>
@@ -186,7 +186,7 @@ export default async function UnpricedCargoPage({
                     )}
                     {row.elsewhere.map((e) => (
                       <span key={e.batchId} className="chip text-xs text-warn" data-testid="unpriced-elsewhere">
-                        {t('elsewhere', { code: e.code, usd: money(e.usd) })}
+                        {t('elsewhere', { code: truckName(e.code, e.plate), usd: money(e.usd) })}
                       </span>
                     ))}
                     {row.walkIn && (

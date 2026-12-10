@@ -45,6 +45,7 @@ import { tillOptionsFor } from '@/modules/wms/costing/till-props';
 import { costSightFor, tillView } from '@/modules/wms/costing/cost-sight';
 import { mayPickTill } from '@/modules/wms/accounting/till-door';
 import { costEntriesFor } from '@/modules/wms/costing/service';
+import { TruckName } from '@/components/truck-name';
 
 export const dynamic = 'force-dynamic';
 
@@ -131,7 +132,10 @@ export default async function PickupCardPage({ params }: { params: Promise<{ id:
     <div className="mx-auto max-w-3xl space-y-3">
       <PageHeader
         icon="truck"
-        title={<span className="font-mono">{pickup.code}</span>}
+        // The trip with its truck plate beside the code (the owner, 2026-12-10:
+        // «zavod reyslarida ham hudda shunday») — the facts below still name
+        // the driver's line in full.
+        title={<TruckName code={pickup.code} plate={pickup.vehiclePlate} className="font-mono" />}
         subtitle={`${t(`status.${pickup.status}`)} · → ${dest.code}`}
         back={{ href: '/zavod', label: t('title') }}
       />

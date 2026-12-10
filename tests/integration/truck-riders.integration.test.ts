@@ -464,6 +464,13 @@ describe('«keyingi yo‘l» — a carton’s whole road on the truck that bears
     expect(rows.get(t2.id)!.carriers.map((row) => row.code)).toEqual([t1.code]);
     const sum = cents([t1, t2, t3, t4].reduce((acc, t) => acc + rows.get(t.id)!.costUsd, 0));
     expect(sum).toBe(await directTotal('1662-01-20', '1662-01-23'));
+
+    // The carrier's plate rides beside its code (2026-12-10): the truck list
+    // keeps the code as the key, the per-lot «davomi» list is the PRINTED name.
+    await db.update(batches).set({ vehiclePlate: '01A123BC' }).where(eq(batches.id, t3.id));
+    const onT4 = (await batchCarriage([t4.id])).get(t4.id)!;
+    expect(onT4.carriers).toEqual([{ batchId: t3.id, code: t3.code, plate: '01A123BC' }]);
+    expect(onT4.byLot.get(lot.lotId)!.carriers).toEqual([`${t3.code} [01A123BC]`]);
   });
 });
 

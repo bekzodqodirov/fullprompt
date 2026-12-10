@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getFormatter, getTranslations } from 'next-intl/server';
 import { getActor } from '@/modules/platform/rbac/authorize';
@@ -7,6 +6,7 @@ import { SortTh, sortRows } from '@/components/sort-th';
 import { batchRegister } from '@/modules/wms/reports/queries';
 import { BackLink } from '@/components/back-link';
 import { PageHeader } from '@/components/ui/page';
+import { TruckName } from '@/components/truck-name';
 
 const SORTABLE = ['code', 'status', 'departedAt', 'loaded', 'kg', 'costUsd'] as const;
 /** Without the cost column a typed `?sort=costUsd` must not order rows by it. */
@@ -69,9 +69,12 @@ export default async function BatchRegisterReportPage({
               {rows.map((row) => (
                 <tr key={row.id} className="border-b border-line last:border-0 hover:bg-surface-sunken">
                   <td className="p-2">
-                    <Link href={`/batches/${row.id}`} className="font-mono font-extrabold text-brand-700">
-                      {row.code}
-                    </Link>{' '}
+                    <TruckName
+                      code={row.code}
+                      plate={row.plate}
+                      href={`/batches/${row.id}`}
+                      linkClassName="font-mono font-extrabold text-brand-700"
+                    />{' '}
                     <span className="font-mono text-xs text-ink-500">{row.route}</span>
                   </td>
                   <td className="p-2">

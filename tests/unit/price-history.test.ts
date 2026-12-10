@@ -19,6 +19,7 @@ const cand = (patch: Partial<PriceCandidate>): PriceCandidate => {
   return {
     batchId: `b${String(seq).padStart(3, '0')}`,
     batchCode: `YW-${seq}`,
+    batchPlate: null,
     departedDay: '2026-05-01',
     clientId: 'c-other',
     clientCode: 'GS1',

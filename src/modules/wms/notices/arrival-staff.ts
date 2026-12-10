@@ -94,6 +94,7 @@ export async function emitArrivalStaffEvent(noticeId: string): Promise<StaffNoti
         warehouseId: batch.destWarehouseId,
         warehouseCode: wh?.code ?? '',
         batchCode: batch.code,
+        batchPlate: batch.vehiclePlate ?? null,
         boxCount: summary.boxCount,
         // The client's own copy is the notice this row IS — never this event
         // (since round C the event drain says nothing to any customer).

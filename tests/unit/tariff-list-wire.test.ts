@@ -30,7 +30,7 @@ function body(src: string, head: string): string {
 describe('«✅ Tarif to‘g‘ri» never vouches for a column it could not have seen (judge MR-8)', () => {
   it('the vouch waits on the China column’s list lock BEFORE it takes its read moment', () => {
     const watch = body(read('src/modules/wms/agent/tariff-watch.ts'), 'export async function confirmTariff(');
-    const wait = watch.indexOf('pg_advisory_xact_lock_shared(hashtext(${tariffListLockKey(TRUCK_ZONE)}))');
+    const wait = watch.indexOf('pg_advisory_xact_lock_shared(hashtext(${tariffColumnLockKey(TRUCK_ZONE)}))');
     const readAt = watch.indexOf('const readAt = new Date();');
     expect(wait).toBeGreaterThan(-1);
     expect(readAt).toBeGreaterThan(wait);
@@ -83,8 +83,12 @@ describe('every reader of the rows makes the one lists-or-convert choice (D3, ju
     ]);
     for (const f of ['src/modules/wms/calc/tariff-read.ts', 'src/modules/wms/calc/tariff-list.ts']) {
       expect(read(f), f).toContain('tariffListsReady()');
-      expect(read(f), f).toMatch(/asLists\(history, ready\)/);
     }
+    // The pricing readers read the follow (§9); the page's views read each zone's OWN lists — a follower's card never
+    // shows another zone's rows under its name.
+    const reader = read('src/modules/wms/calc/tariff-read.ts');
+    expect(reader.match(/asLists\(history, ready\)/g)?.length).toBe(2);
+    expect(body(read('src/modules/wms/calc/tariff-list.ts'), 'export async function tariffLists(')).toMatch(/ownLists\(history, ready\)/);
   });
 });
 
@@ -182,7 +186,10 @@ describe('the fixes’ own review — sentences that say only what is true (TARI
   const editor = read('src/app/(protected)/admin/tarif/tariff-editor.tsx');
 
   it('«→ Ko‘chirish» is named only where it is drawn (SCR-R2)', () => {
-    expect(page).toContain("free.length > 0\n                    ? t('tariffStraySealed', { n: z.sealedJobs })\n                    : t('tariffStraySealedNoMove', { n: z.sealedJobs })");
+    // With the follow's review (§9.7) a third arm sits between: a move blocked only by a follower's unread lists.
+    expect(page).toMatch(
+      /free\.length > 0\s*\? t\('tariffStraySealed', \{ n: z\.sealedJobs \}\)\s*: unblock\s*\? t\('tariffStraySealedUnblock', \{[^}]*\}\)\s*: t\('tariffStraySealedNoMove', \{ n: z\.sealedJobs \}\)/,
+    );
     expect(page).toContain('canMove={free.length > 0}');
     expect(del).toContain("props.canMove\n          ? t('tariffStrayConfirmSealed', { zone: props.zone, n: props.sealedJobs })\n          : t('tariffStrayConfirmSealedNoMove'");
   });
@@ -203,8 +210,10 @@ describe('the fixes’ own review — sentences that say only what is true (TARI
     expect(ved).not.toContain('break-all text-sm');
   });
 
-  it('the section hint names the move only where it is drawn (MOVE-1)', () => {
-    expect(page).toContain("{free.length > 0 ? t('tariffStrayHint') : t('tariffStrayHintNoMove')}");
+  it('the section hint names the move only where it is drawn (MOVE-1) — and, onto a follower, what it really does (§9)', () => {
+    expect(page).toMatch(
+      /\{followWords\s*\? t\('tariffStrayHintFollows', \{[^}]*\}\)\s*: free\.length > 0\s*\? t\('tariffStrayHint'\)\s*: unblock\s*\? t\('tariffStrayHintUnblock', \{[^}]*\}\)\s*: t\('tariffStrayHintNoMove'\)\}/,
+    );
   });
 
   it('the 🗑 and the move wait for a correction in flight before they count or move (MW1-RACE)', () => {
@@ -222,3 +231,81 @@ describe('the fixes’ own review — sentences that say only what is true (TARI
   });
 });
 
+
+describe('Horgos reads Kashgar’s column — the halves only source can show (docs/TARIF-ROYXAT.md §9)', () => {
+  it('the follow is applied in the ONE place every pricing reader goes through, and named nowhere else', () => {
+    const rule = read('src/modules/wms/calc/tariff-rule.ts');
+    expect(body(rule, 'export function asLists(')).toContain('return withFollowers(ownLists(history, ready));');
+    const files = walk('src');
+    expect(files.filter((f) => /\bwithFollowers\(/.test(read(f)))).toEqual(['src/modules/wms/calc/tariff-rule.ts']);
+    expect(files.filter((f) => /\bTARIFF_ZONE_FOLLOWS\b/.test(read(f))).sort()).toEqual([
+      'src/modules/wms/calc/tariff-rule.ts',
+      'src/modules/wms/calc/tariff-seed.ts',
+    ]);
+  });
+
+  it('a move target is a known name with no row at all — the move’s own `tariff_zone_taken` question', () => {
+    expect(read('src/app/(protected)/admin/tarif/page.tsx')).toContain('const free = known.filter((z) => !z.ownRows);');
+  });
+
+  it('the one-press copy (b) is gone: no prop, no origin, no button, no words', () => {
+    for (const f of ['src/app/(protected)/admin/tarif/page.tsx', 'src/app/(protected)/admin/tarif/tariff-editor.tsx']) {
+      expect(read(f), f).not.toContain('copyFrom');
+    }
+    expect(read('src/app/(protected)/admin/tarif/tariff-editor.tsx')).not.toContain("'copy'");
+    expect(walk('src').filter((f) => read(f).includes('tariff-edit-copy'))).toEqual([]);
+    for (const loc of ['ru', 'uz', 'zh-CN', 'en']) {
+      const calc = JSON.parse(readFileSync(`messages/${loc}.json`, 'utf8')).calc as Record<string, unknown>;
+      expect(Object.keys(calc).filter((k) => k.startsWith('tariffCopy')), loc).toEqual([]);
+    }
+  });
+
+  it('the bot’s zone buttons, when the tariff cannot be read, still offer the followers of the seeded columns', () => {
+    const kb = body(read('src/modules/platform/telegram/calc-keyboards.ts'), 'export async function pricedZonesNow(');
+    expect(kb).toContain("await import('../../wms/calc/tariff-rule')");
+    expect(kb).toContain('...OWNER_TARIFF_ZONES.flatMap(followersOf)');
+  });
+
+  it('a follower’s unread list may be removed whatever its date — never any other list of the past', () => {
+    const del = body(read('src/modules/wms/calc/tariff-list.ts'), 'export async function deleteTariffList(');
+    expect(del).toContain('const unread = follows !== null && date >= follows.from;');
+    expect(del).toContain("if (date <= today && !unread) throw new CalcError('tariff_past');");
+  });
+});
+
+describe('the review of the follow as built (docs/TARIF-ROYXAT.md §9.7)', () => {
+  const page = read('src/app/(protected)/admin/tarif/page.tsx');
+
+  it('the move is blocked by a follower’s unread lists only when they are ALL it holds — said with its cure (MH-R1 / SCR-2)', () => {
+    expect(page).toContain('free.length === 0 ? (known.find((z) => z.follows && z.ownRows && z.past.length === 0) ?? null) : null;');
+    expect(page).toMatch(/unblock\s*\? t\('tariffStraySealedUnblock', \{ n: z\.sealedJobs, to: zoneLabel\(unblock\.zone\) \}\)/);
+  });
+
+  it('«delete them» is said only where the 🗑 is drawn (W-STALE-SERVER-UNREAD-WORDS)', () => {
+    expect(page).toContain("{ready ? <> {t('tariffFollowsUnreadDelete')}</> : null}");
+  });
+
+  it('the follow sentence comes AFTER the job links its colon introduces (SCR-5)', () => {
+    const jobs = page.slice(page.indexOf('data-testid={`tariff-stray-jobs-${z.zone}`}'));
+    expect(jobs.indexOf('z.openJobs.map(')).toBeGreaterThan(-1);
+    expect(jobs.indexOf("t('tariffStrayJobsFollows'")).toBeGreaterThan(jobs.indexOf('z.openJobs.map('));
+  });
+
+  it('the page, the move’s confirm and the read-out ask ONE judgement each (#513, T-1 / T-2)', () => {
+    expect(page).toContain('moveOntoFollower([], z.sealedDays, followTarget.follows.from).sealedFrom');
+    expect(read('src/app/(protected)/admin/tarif/tariff-delete.tsx')).toContain('moveOntoFollower(props.listDates, props.sealedDays, f.from)');
+    const script = readFileSync('scripts/tarif-royxat.ts', 'utf8');
+    expect(script).toContain('sealOnColumn(');
+    expect(script).toContain('moveOntoFollower(');
+    expect(script).not.toContain('bandsAsOf(');
+  });
+
+  it('no comment still says Horgos waits on his own rows (MH-R3)', () => {
+    for (const f of ['src/modules/wms/calc/zone-guess.ts', 'src/modules/platform/telegram/staff-bot.ts']) {
+      const text = readFileSync(f, 'utf8');
+      expect(text, f).not.toContain('priceable only once he types its rows');
+      expect(text, f).not.toContain('which HE prices on /admin/tarif');
+      expect(text, f).not.toContain('drawn only once he has');
+    }
+  });
+});
