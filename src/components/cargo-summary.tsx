@@ -6,6 +6,7 @@ import { foldCargoNow, NOW_SECTIONS, sectionCounts, type NowSection } from '@/mo
 import { groupDigits } from '@/modules/platform/telegram/format';
 import { tashkentDay } from '@/modules/platform/time/tashkent';
 import { Icon } from '@/components/ui/icon';
+import { TruckName } from './truck-name';
 
 /**
  * One client's cargo and the money on it.
@@ -99,7 +100,7 @@ export async function CargoSummary({
               className="card-tap block !p-2.5 text-sm"
             >
               <div className="flex flex-wrap items-baseline gap-2">
-                <span className="font-mono font-extrabold text-brand-700">{trip.batchCode}</span>
+                <TruckName code={trip.batchCode} plate={trip.batchPlate} className="font-mono font-extrabold text-brand-700" />
                 <span className="font-mono text-xs text-ink-500">
                   {trip.originCode} → {trip.destCode}
                 </span>
@@ -170,7 +171,7 @@ export async function CargoSummary({
               className="card-tap flex flex-wrap items-baseline gap-2 !p-2.5 text-sm"
               data-testid="trip-off"
             >
-              <span className="font-mono font-extrabold text-brand-700">{off.batchCode}</span>
+              <TruckName code={off.batchCode} plate={off.batchPlate} className="font-mono font-extrabold text-brand-700" />
               <span className={`text-xs font-semibold ${off.reason === 'no_cargo' ? 'text-warn' : 'text-ink-500'}`}>
                 {off.reason === 'no_cargo' ? t('offTripNoCargo') : t('offTripLoading')}
                 {off.droppedTo.length > 0 && ` → ${off.droppedTo.join(', ')}`}

@@ -48,7 +48,7 @@ export async function notifyTaxRefundAfterPapers(input: {
           number: prixod.number,
           on: input.on,
           truckCode: truck.code,
-          truckPlate: plateOf(truck),
+          truckPlate: truck.plate,
           sentToAgentAt: truck.sentToAgentAt,
           link: `${base}/batches/${truck.batchId}/tnved`,
         }),
@@ -60,11 +60,3 @@ export async function notifyTaxRefundAfterPapers(input: {
   }
 }
 
-/**
- * The plate `trucksWithPapersSent` reads beside the truck's code, for the
- * message's «KA-045 [01A123BC]» (`truckName`, 2026-12-10); null when none
- * was typed.
- */
-function plateOf(truck: { code: string; plate?: string | null }): string | null {
-  return truck.plate ?? null;
-}

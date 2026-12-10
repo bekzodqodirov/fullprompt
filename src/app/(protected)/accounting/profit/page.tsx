@@ -4,7 +4,6 @@ import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { getActor } from '@/modules/platform/rbac/authorize';
 import {
-  batchPlates,
   clientProfitGaps,
   pnlGaps,
   profitByBatch,
@@ -83,9 +82,6 @@ export default async function ProfitPage({
     view === 'client' ? clientProfitGaps(from, to) : Promise.resolve(null),
     unsplitOnly ? unsplitOnFormingTrucks() : Promise.resolve([]),
   ]);
-  // The forming trucks' reader names them by code; their plates are read by
-  // id, once (no query when the list is empty).
-  const formingPlates = await batchPlates(forming.map((row) => row.batchId));
   // «narx {codes} da» with each truck one unbreakable <TruckName> unit: the
   // bundle's own sentence is rendered with a marker in its {codes} slot and
   // cut there, so no locale's word order is restated here.
@@ -183,7 +179,7 @@ export default async function ProfitPage({
                   <li key={row.batchId} className="min-w-0 break-words">
                     <TruckName
                       code={row.code}
-                      plate={formingPlates.get(row.batchId) ?? null}
+                      plate={row.plate}
                       href={
                         mayOpenBatchCosts(actor.permissions) && mayOpenBatchCard(actor, row)
                           ? batchTabHref(row.batchId, 'xarajat')

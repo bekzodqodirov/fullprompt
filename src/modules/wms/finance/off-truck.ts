@@ -507,6 +507,6 @@ export async function notifyPricedCargoTakenBack(
  * key the pricing page looks the truck up by. The text is stored as it is
  * sent, so a plate typed afterwards is not on a notice already written.
  */
-function noticeTruck(row: { batchCode: string; batchPlate?: string | null }): string {
-  return truckName(row.batchCode, row.batchPlate ?? null);
+function noticeTruck(row: { batchCode: string; batchPlate: string | null }): string {
+  return truckName(row.batchCode, row.batchPlate);
 }

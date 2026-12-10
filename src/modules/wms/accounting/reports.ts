@@ -1387,10 +1387,6 @@ export async function profitByBatch(from: string, to: string) {
     if (loads.get(charge.batch_id)?.clientIds.includes(charge.client_id)) continue;
     noCargo.set(charge.batch_id, (noCargo.get(charge.batch_id) ?? 0) + Number(charge.usd));
   }
-  // A «davomi» row names the trucks its cargo is priced on — usually earlier
-  // legs outside this period's rows — so their plates are read by id, once
-  // for the page; no query at all when no row is a davomi.
-  const carrierPlates = await batchPlates([...carriage.values()].flatMap((entry) => entry.carriers.map((c) => c.batchId)));
 
   return rows.map((row) => {
     const revenue = money(row.revenueUsd);
@@ -1452,10 +1448,7 @@ export async function profitByBatch(from: string, to: string) {
        */
       continuation,
       /** Those trucks, by code and plate — where this truck's cargo is priced. */
-      carriers: (carried?.carriers ?? []).map((carrier) => ({
-        ...carrier,
-        plate: carrierPlates.get(carrier.batchId) ?? null,
-      })),
+      carriers: carried?.carriers ?? [],
       unallocatedUsd: money(row.unallocatedUsd),
       profitUsd: profit,
       marginPct: noResult ? null : marginPct(profit, revenue),
@@ -1784,22 +1777,6 @@ export function untrackedTrips(rows: Awaited<ReturnType<typeof profitByBatch>>) 
     costUsd: money(left.reduce((sum, row) => sum + (row.internal ? 0 : row.costUsd), 0)),
     rows: left.map((row) => ({ batchId: row.batchId, code: row.code, plate: row.plate, route: row.route })),
   };
-}
-
-/**
- * Trucks' plates by id — ONE read for a list (#432) whose rows name trucks
- * their own query did not read the plate of (a «davomi» row's carriers, the
- * «bo'linmagan» forming trucks), so each prints «KAS-012 [01A123BC]»
- * (`truckName`) like every other truck name. No query for an empty list.
- */
-export async function batchPlates(ids: string[]): Promise<Map<string, string | null>> {
-  const unique = [...new Set(ids)];
-  if (unique.length === 0) return new Map();
-  const rows = await db
-    .select({ id: batches.id, plate: batches.vehiclePlate })
-    .from(batches)
-    .where(inArray(batches.id, unique));
-  return new Map(rows.map((row) => [row.id, row.plate]));
 }
 
 /**

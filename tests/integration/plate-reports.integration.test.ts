@@ -23,7 +23,7 @@ import { addCostEntry } from '@/modules/wms/costing/service';
 import { ALL_COSTS } from '@/modules/wms/costing/cost-sight';
 import { batchForCostEntry, myCostsToday, trucksForCostEntry } from '@/modules/wms/costing/cost-entry';
 import { addExpense } from '@/modules/wms/accounting/service';
-import { batchPlates, profitByBatch, untrackedTrips } from '@/modules/wms/accounting/reports';
+import { profitByBatch, untrackedTrips } from '@/modules/wms/accounting/reports';
 import { readSpendFilters, spendRegister, spendTarget, spendTrucks } from '@/modules/wms/accounting/sarflar';
 import { buildSpendXlsx } from '@/modules/wms/accounting/sarflar-xlsx';
 import { twinsForExpense, uncheckedTwinRows } from '@/modules/wms/accounting/twins';
@@ -264,16 +264,6 @@ describe('«Partiya foydasi»', () => {
     expect(first).toContain(`PL${S}-002`);
     expect(sheet.getColumn(1).width).toBe(30);
     expect(first).toContain(`${reportLabels('uz').untrackedNote}: 1 · $0.00 / $0.00 · PL${S}-003 [30C555CC]`);
-  });
-
-  it('a list of trucks reads their plates in one go', async () => {
-    expect(await batchPlates([T.a, T.b, T.a])).toEqual(
-      new Map([
-        [T.a, '01A123BC'],
-        [T.b, null],
-      ]),
-    );
-    expect(await batchPlates([])).toEqual(new Map());
   });
 });
 

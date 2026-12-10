@@ -510,8 +510,8 @@ export async function pendingApprovals(viewer: MoneyActor) {
  * One truck an unpriced prixod arrived on: the code is the key and the
  * pricing door's link, the plate is printed beside it (`truckName`,
  * 2026-12-10). The plate is read beside the code by `unpricedReceiptsOn`
- * (finance/unpriced.ts); a reader that does not carry it yet reads as «no
- * plate typed» rather than failing the request.
+ * (finance/unpriced.ts) — required there, so a reader that forgot the column
+ * does not compile.
  */
 export interface ApprovalTruck {
   batchId: string;
@@ -519,8 +519,8 @@ export interface ApprovalTruck {
   plate: string | null;
 }
 
-export function arrivalTruckOf(t: { batchId: string; code: string; plate?: string | null }): ApprovalTruck {
-  return { batchId: t.batchId, code: t.code, plate: t.plate ?? null };
+export function arrivalTruckOf(t: { batchId: string; code: string; plate: string | null }): ApprovalTruck {
+  return { batchId: t.batchId, code: t.code, plate: t.plate };
 }
 
 export interface ApprovalUnpricedLine {

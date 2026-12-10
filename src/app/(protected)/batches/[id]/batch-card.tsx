@@ -280,7 +280,7 @@ export async function BatchCard({
             priced: tripPricedCount(view.clients, coverage),
             // «Davomi» — the pricing page's own word (2026-09-30).
             continuation: isContinuationTrip(carriage),
-            carriers: carriage.carriers.map((row) => row.code).join(', '),
+            carriers: carriage.carriers.map((row) => truckName(row.code, row.plate)).join(', '),
           };
         })
       : null;
