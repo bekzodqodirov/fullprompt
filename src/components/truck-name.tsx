@@ -10,9 +10,11 @@ import { truckNameParts } from '@/modules/platform/text/truck-name';
  *
  * ONE `whitespace-nowrap` unit: a line that breaks between «TAS-012» and
  * «[01A123BC], YW-013 …» pairs the first truck's plate with the NEXT truck's
- * code — the misreading the brackets exist to prevent. In a list, the
- * separator rides at the START of the following unit (`lead`), so a wrap
- * never leaves a «,» orphaned at a line's end (#624's idiom).
+ * code — the misreading the brackets exist to prevent. In a list, `lead`
+ * («, ») is printed just BEFORE the unit and outside it: the space after the
+ * comma is where a line may break, so the comma closes the line and the next
+ * truck starts the next one whole (inside the unit, no break is allowed
+ * before a comma, and the whole list became one unbreakable run — SCR-1).
  *
  * Plain markup with no hook, so server and client screens both draw it.
  */
@@ -29,7 +31,7 @@ export function TruckName({
   code: string;
   plate: string | null | undefined;
   href?: string | null;
-  /** Text before the code inside the same unbreakable unit — «, » in a list. */
+  /** Text printed just before the unit, outside it — «, » in a list (the break falls after it). */
   lead?: string;
   className?: string;
   /** The code's own look where the screen styles it (a mono code, a bold one); a plain underlined link otherwise. */
@@ -39,21 +41,27 @@ export function TruckName({
 }) {
   const parts = truckNameParts(code, plate);
   return (
-    <span className={`whitespace-nowrap ${className ?? ''}`} data-testid={testId}>
+    <>
       {lead}
-      {href ? (
-        <Link href={href} className={linkClassName ?? 'text-brand-700 underline'} data-testid={linkTestId}>
-          {parts.code}
-        </Link>
-      ) : (
-        parts.code
-      )}
-      {parts.plate !== null && (
-        <span className="font-mono text-ink-500" data-testid="truck-plate">
-          {' '}
-          [{parts.plate}]
-        </span>
-      )}
-    </span>
+      <span className={`whitespace-nowrap ${className ?? ''}`} data-testid={testId}>
+        {href ? (
+          <Link
+            href={href}
+            className={linkClassName ?? 'text-brand-700 underline'}
+            data-testid={linkTestId}
+          >
+            {parts.code}
+          </Link>
+        ) : (
+          parts.code
+        )}
+        {parts.plate !== null && (
+          <span className="font-mono text-ink-500" data-testid="truck-plate">
+            {' '}
+            [{parts.plate}]
+          </span>
+        )}
+      </span>
+    </>
   );
 }

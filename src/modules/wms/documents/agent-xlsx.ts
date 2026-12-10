@@ -35,6 +35,7 @@ import {
   packingPiecesCell,
   TAX_REFUND_FILL,
   TAX_REFUND_MARK,
+  TRUCK_CELL_JOIN,
   wrappedLines,
 } from './composition-cells';
 import { planRoadReady, roadOfVersion, roadTrucksByLot } from '../planning/road';
@@ -344,10 +345,10 @@ export async function buildAgentXlsx(planId: string, versionNo: number): Promise
       // row's own stop — the heading lists every factory of the block.
       const arrivalCells = {
         arrivalBatch: block.onRoad
-          ? `🚚 ${(roadTrucks.get(lot.id) ?? []).join(', ') || '—'}`
+          ? `🚚 ${(roadTrucks.get(lot.id) ?? []).join(TRUCK_CELL_JOIN) || '—'}`
           : 'notCame' in block
             ? '—'
-            : arrival?.labels.join(', ') || '—',
+            : arrival?.labels.join(TRUCK_CELL_JOIN) || '—',
         arrivedAt: !block.onRoad && !('notCame' in block) && arrival ? docDate(arrival.arrivedAt, zone) : '',
         ...(taxRefundOn ? { taxRefund: taxRefund ? TAX_REFUND_MARK : '' } : {}),
       };

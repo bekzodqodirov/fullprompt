@@ -47,8 +47,12 @@ const CODE_1 = `P1-${S}`;
 const CODE_2 = `P2-${S}`;
 const CODE_OUT = `P3-${S}`;
 const CLIENT = `PL${S}`;
-/** What a cell naming both inbound trucks must say, word for word. */
-const BOTH = `P1-${S} [01A123BC], P2-${S} [40B777AA]`;
+/**
+ * What a cell naming both inbound trucks must say, word for word: one truck
+ * per line, so Excel's wrap at a space never puts one truck's plate beside
+ * the next truck's code (the review's COV-3).
+ */
+const BOTH = `P1-${S} [01A123BC],\nP2-${S} [40B777AA]`;
 
 let actorId = '';
 const wh = { a: '', h: '', u: '' };

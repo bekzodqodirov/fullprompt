@@ -34,7 +34,7 @@
  * typed on a Russian layout («01А123ВС») is the same plate as «01A123BC» and
  * must compare equal (batch-code.ts warns about the same look-alikes).
  */
-const LOOKALIKES: Readonly<Record<string, string>> = {
+export const PLATE_LOOKALIKES: Readonly<Record<string, string>> = {
   А: 'A',
   В: 'B',
   Е: 'E',
@@ -60,7 +60,7 @@ export function foldPlate(text: string): string {
   return text
     .normalize('NFKC')
     .toUpperCase()
-    .replace(/[АВЕКМНОРСТУХ]/gu, (c) => LOOKALIKES[c] ?? c)
+    .replace(/[АВЕКМНОРСТУХ]/gu, (c) => PLATE_LOOKALIKES[c] ?? c)
     .replace(/[^\p{L}\p{N}]/gu, '');
 }
 

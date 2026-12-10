@@ -1128,6 +1128,26 @@ describe('16. the mention path judges the scope', () => {
     expect(held.type).toBe('MentionedInNote');
     expect(textOf(held.payload).split('\n')[0]).toBe(`📣 ${P.logist.fullName} · ${route}`);
   }, 60_000);
+
+  it('a PLATED truck: the door-holder reads «code [plate]», the door-less mention the bare code — never a piece of the plate', async () => {
+    // The bare name is carried beside the label, never cut out of it at the
+    // first « · » — which handed him the plate, and cut a plate holding « · »
+    // inside its own brackets (the review's R2-doorless-label, 2026-12-10).
+    const lot = await makeReceipt(W.w0.id, 1);
+    const truck = await planTruck(W.w0.id, W.w1.id, lot.lotId, 1);
+    await loadAndDepart(truck.id, lot.codes);
+    await db.update(batches).set({ vehiclePlate: '新A · 12345' }).where(eq(batches.id, truck.id));
+    const ref = { kind: 'batch' as const, id: truck.id };
+    await post(P.logist, ref, `@${P.opW2.fullName} @${P.opW1.fullName} qachon keladi?`);
+    const pings = await pingsOf(await lastNote(truck.id));
+    const doorless = pings.find((p) => p.userId === P.opW2.id)!;
+    expect(textOf(doorless.payload).split('\n')[0]).toBe(`📣 ${P.logist.fullName} · 🚚 ${truck.code}`);
+    expect(textOf(doorless.payload)).not.toContain('12345');
+    const holder = pings.find((p) => p.userId === P.opW1.id)!;
+    expect(textOf(holder.payload).split('\n')[0]).toBe(
+      `📣 ${P.logist.fullName} · 🚚 ${truck.code} [新A · 12345] · ${W.w0.code} → ${W.w1.code}`,
+    );
+  }, 60_000);
 });
 
 describe('17. what the box is told — each line one fact', () => {

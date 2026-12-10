@@ -2,7 +2,7 @@ import { cache } from 'react';
 import { and, asc, eq, sql, type SQL } from 'drizzle-orm';
 import { db, type Db, type Tx } from '../../platform/db/client';
 import { auditLog, users } from '../../platform/db/schema';
-import { foldPlate } from '../../platform/text/truck-name';
+import { foldPlate, PLATE_LOOKALIKES } from '../../platform/text/truck-name';
 
 /**
  * The names a truck WORE ON THE ROAD — the only home of `before->>'code'` in
@@ -525,11 +525,31 @@ export function batchTextMatchSql(like: string): SQL {
 
 /**
  * `foldPlate`'s look-alike letters in both cases, for SQL's `translate` —
- * BEFORE `upper()`, which under a C ctype raises ASCII only. Kept beside the
- * arm that reads them; the JS fold is the definition (platform/text).
+ * BEFORE `upper()`, which under a C ctype raises ASCII only. BUILT from the
+ * JS fold's own table (`PLATE_LOOKALIKES`, platform/text), never typed out a
+ * second time: a letter added there and missing here would leave the bot
+ * finding a plate ⌘K cannot (the review's TG-4, #513).
  */
-const PLATE_LOOKALIKES_FROM = 'АВЕКМНОРСТУХавекмнорстух';
-const PLATE_LOOKALIKES_TO = 'ABEKMHOPCTYXABEKMHOPCTYX';
+const PLATE_LOOKALIKES_FROM = (() => {
+  const keys = Object.keys(PLATE_LOOKALIKES).join('');
+  return keys + keys.toLowerCase();
+})();
+const PLATE_LOOKALIKES_TO = (() => {
+  const values = Object.values(PLATE_LOOKALIKES).join('');
+  return values + values;
+})();
+
+/**
+ * A stored plate folded in SQL the way `foldPlate` folds a typed one: NFKC,
+ * the look-alikes made Latin, upper case, every space and punctuation mark
+ * (and «·», a Chinese plate's own dot) removed. ONE expression for ⌘K's arm
+ * and the bot's plate lookup. A character class wider than ASCII would
+ * answer by the database's ctype (C.UTF-8 in this container, a locale on his
+ * server), so it is not used.
+ */
+export function plateFoldSql(plate: SQL): SQL {
+  return sql`upper(regexp_replace(translate(normalize(coalesce(${plate}, ''), NFKC), ${PLATE_LOOKALIKES_FROM}, ${PLATE_LOOKALIKES_TO}), '[[:space:][:punct:]·]', '', 'g'))`;
+}
 
 /**
  * The plate as the YARD types it (the owner, 2026-12-10): «01 A 123 BC»
@@ -552,7 +572,7 @@ function plateArmSql(like: string): SQL {
   const typed = /^%([\s\S]*)%$/.exec(like)?.[1]?.replace(/\\([\\%_])/g, '$1') ?? '';
   const folded = foldPlate(typed);
   if (folded.length < 3 || !/\d/.test(folded)) return sql``;
-  return sql` OR strpos(upper(regexp_replace(translate(normalize(coalesce("batches"."vehicle_plate", ''), NFKC), ${PLATE_LOOKALIKES_FROM}, ${PLATE_LOOKALIKES_TO}), '[[:space:][:punct:]·]', '', 'g')), ${folded}) > 0`;
+  return sql` OR strpos(${plateFoldSql(sql`"batches"."vehicle_plate"`)}, ${folded}) > 0`;
 }
 
 /**

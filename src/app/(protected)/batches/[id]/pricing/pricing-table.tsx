@@ -1,8 +1,9 @@
 'use client';
 
-import { useActionState, useRef, useState } from 'react';
+import { Fragment, useActionState, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
+import { TRUCKS_SLOT, WithTruckLabels } from '@/components/truck-labels';
 import { addTruckPricesAction, type TruckPricesState } from '@/app/(protected)/finance/actions';
 import { latestTxDate } from '@/modules/wms/finance/dates';
 import { parseTypedMoney } from '@/modules/wms/calc/money-input';
@@ -64,7 +65,8 @@ type Ask =
   | { kind: 'whole'; code: string }
   | { kind: 'card'; code: string }
   | { kind: 'zeroed'; code: string }
-  | { kind: 'elsewhere'; code: string; codes: string }
+  /** The trucks as printed — drawn as nowrap units in the sentence's slot (SCR-2). */
+  | { kind: 'elsewhere'; code: string; labels: string[] }
   | { kind: 'above' | 'below'; code: string; pct: number; usd: number }
   | { kind: 'deferred'; code: string };
 
@@ -220,7 +222,7 @@ export function PricingTable({
     }
   };
 
-  const askWords = (ask: Ask): string => {
+  const askWords = (ask: Ask): ReactNode => {
     switch (ask.kind) {
       case 'extra':
         return t('truckTableAskExtra', { code: ask.code, usd: `$${ask.usd.toFixed(2)}` });
@@ -236,7 +238,7 @@ export function PricingTable({
       case 'zeroed':
         return t('truckTableAskZeroed', { code: ask.code });
       case 'elsewhere':
-        return t('truckTableAskElsewhere', { code: ask.code, codes: ask.codes });
+        return <WithTruckLabels text={t('truckTableAskElsewhere', { code: ask.code, codes: TRUCKS_SLOT })} labels={ask.labels} />;
       case 'above':
       case 'below':
         return t(ask.kind === 'above' ? 'truckTableAskAbove' : 'truckTableAskBelow', {
@@ -295,7 +297,7 @@ export function PricingTable({
           // as `whole` (A1-zeroed-words).
           if (row.zeroed) asks.push({ kind: 'zeroed', code });
           if (row.card) asks.push({ kind: 'card', code });
-          if (row.elsewhere.length > 0) asks.push({ kind: 'elsewhere', code, codes: row.elsewhere.join(', ') });
+          if (row.elsewhere.length > 0) asks.push({ kind: 'elsewhere', code, labels: row.elsewhere });
           if (currency === 'USD' && needsConfirmation(amount, row.expectedUsd)) {
             const pct = Math.round((deviationOf(amount, row.expectedUsd!) ?? 0) * 100);
             asks.push({ kind: pct > 0 ? 'above' : 'below', code, pct: Math.abs(pct), usd: row.expectedUsd! });
@@ -365,8 +367,10 @@ export function PricingTable({
             row.zeroed ? t('truckTableStandsZeroed') : null,
             row.card ? t('pricedHereCardPrice') : null,
             whole.length > 0 ? t('truckTableStandsWhole') : null,
-            row.elsewhere.length > 0 ? t('truckTableStandsElsewhere', { codes: row.elsewhere.join(', ') }) : null,
-          ].filter(Boolean);
+            row.elsewhere.length > 0 ? (
+              <WithTruckLabels text={t('truckTableStandsElsewhere', { codes: TRUCKS_SLOT })} labels={row.elsewhere} />
+            ) : null,
+          ].filter((part): part is NonNullable<typeof part> => part !== null);
           return (
             <li
               key={row.key}
@@ -386,7 +390,12 @@ export function PricingTable({
                 </p>
                 {stands.length > 0 && (
                   <p className="text-xs text-ink-500" data-testid="pricing-table-stands">
-                    {stands.join(' · ')}
+                    {stands.map((part, i) => (
+                      <Fragment key={i}>
+                        {i > 0 && ' · '}
+                        {part}
+                      </Fragment>
+                    ))}
                   </p>
                 )}
                 {why && (

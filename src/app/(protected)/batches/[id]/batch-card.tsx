@@ -263,7 +263,7 @@ export async function BatchCard({
   const unsplitCount = costDoor ? await soft('unsplit count', () => unsplitCountFor(id, costSightFor(actor))) : null;
   const sight = pricingSight(actor.permissions, head.internal);
   const full = sight === 'full';
-  const pricing: { view: PricingView; priced: number; continuation: boolean; carriers: string } | null =
+  const pricing: { view: PricingView; priced: number; continuation: boolean; carriers: string[] } | null =
     sight !== 'none' && !head.internal
       ? await soft('pricing', async () => {
           const [charges, lotCost, coverage, carriage] = await Promise.all([
@@ -280,7 +280,9 @@ export async function BatchCard({
             priced: tripPricedCount(view.clients, coverage),
             // «Davomi» — the pricing page's own word (2026-09-30).
             continuation: isContinuationTrip(carriage),
-            carriers: carriage.carriers.map((row) => truckName(row.code, row.plate)).join(', '),
+            // As printed, one per truck — drawn as nowrap units, never one joined
+            // string a wrap could split between a code and its plate (SCR-2).
+            carriers: carriage.carriers.map((row) => truckName(row.code, row.plate)),
           };
         })
       : null;
@@ -753,7 +755,13 @@ export async function BatchCard({
             tone={marginKind === 'unpriced' || marginKind === 'continuation' ? 'muted' : marginKind === 'loss' ? 'bad' : 'good'}
             lines={
               marginKind === 'continuation'
-                ? [tc('tileContinuationLine', { codes: pricing?.carriers ?? '' })]
+                ? [
+                    <WithTruckLabels
+                      key="carriers"
+                      text={tc('tileContinuationLine', { codes: TRUCKS_SLOT })}
+                      labels={pricing?.carriers ?? []}
+                    />,
+                  ]
                 : [
                     `${tf('priceLabel')} ${compactUsd(margin.chargedUsd)} · ${tf('costLabel')} ${compactUsd(margin.costUsd)}`,
                     margin.prevUsd > 0.009 ? `${tf('prevLegs')}: ${compactUsd(margin.prevUsd)}` : null,
@@ -842,7 +850,8 @@ function Tile({
   href: string | null;
   label: string;
   value: ReactNode;
-  lines?: (string | null)[];
+  /** Text lines, or a line drawn as nodes (a sentence with its trucks as nowrap units) — keyed by position. */
+  lines?: (ReactNode | null)[];
   exact?: string;
   tone?: keyof typeof TILE_TONE;
   testid: string;
@@ -857,9 +866,9 @@ function Tile({
         {value}
       </p>
       {lines
-        .filter((line): line is string => line !== null)
-        .map((line) => (
-          <p key={line} className="break-words text-2xs leading-snug text-ink-500">
+        .filter((line) => line !== null)
+        .map((line, i) => (
+          <p key={i} className="break-words text-2xs leading-snug text-ink-500">
             {line}
           </p>
         ))}

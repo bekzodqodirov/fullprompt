@@ -196,6 +196,9 @@ export default async function MapPage({
             return {
               id: pickup.id,
               code: pickup.code,
+              // Beside the trip's code in its popup (2026-12-10, «zavod
+              // reyslarida ham hudda shunday»); the lorry's label stays bare.
+              plate: pickup.vehiclePlate,
               destCode,
               factories: stops
                 .filter((s) => s.factory.lat !== null && s.factory.lon !== null)

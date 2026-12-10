@@ -5,7 +5,7 @@ import { attachments } from '../../platform/db/schema';
 import { getStorage } from '../../platform/files/storage';
 import { runPooled } from '../../../components/pooled';
 import { SHEET_PHOTO_PX, fitInBox, sheetPhoto, sheetPhotoKey, type SheetPhoto } from '../documents/sheet-photo';
-import { wrappedLines } from '../documents/composition-cells';
+import { TRUCK_CELL_JOIN, wrappedLines } from '../documents/composition-cells';
 import { parseCols, visibleColumns } from '../../platform/lists/columns';
 import { STOCK_COLUMNS } from '../inventory/columns';
 import { reportLabels } from './labels';
@@ -491,7 +491,7 @@ export async function buildStockXlsx(input: {
     // carries one, else the lot's own. Plain text and no clip — a sheet's
     // cell holds the whole name, «+N» and all.
     const nameRu = line.shownNameRu ?? line.lot.productNameRu;
-    const batch = (arrivalLabels.get(`${line.lot.id}|${line.whId}`) ?? []).join(', ');
+    const batch = (arrivalLabels.get(`${line.lot.id}|${line.whId}`) ?? []).join(TRUCK_CELL_JOIN);
     const row = sheet.addRow({
       xyz,
       wh: line.whCode,

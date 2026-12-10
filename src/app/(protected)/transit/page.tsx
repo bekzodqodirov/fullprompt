@@ -90,10 +90,14 @@ export default async function TransitPage() {
             <Link
               key={row.box.id}
               href={`/batches/${row.batchId}`}
-              className="flex items-baseline gap-2 rounded-lg bg-surface-raised p-2 text-sm hover:bg-surface-sunken"
+              className="flex flex-wrap items-baseline gap-x-2 rounded-lg bg-surface-raised p-2 text-sm hover:bg-surface-sunken"
             >
-              <span className="font-mono font-bold">{row.box.shortCode}</span>
-              <span className="font-mono font-extrabold text-brand-700">
+              {/* flex-wrap and whole codes: on a phone the truck with its plate
+                  drops to its own line instead of squeezing the carton's code —
+                  the thing searched for in the yard — until it breaks at its
+                  hyphen (the review's SCR-3, measured at 360 px). */}
+              <span className="whitespace-nowrap font-mono font-bold">{row.box.shortCode}</span>
+              <span className="whitespace-nowrap font-mono font-extrabold text-brand-700">
                 {row.clientCode ?? row.marking ?? '?'}-{row.letter}
               </span>
               {/* The whole row is the link, so the truck is plain text — its

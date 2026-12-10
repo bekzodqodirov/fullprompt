@@ -7,6 +7,7 @@ import { groupDigits } from '@/modules/platform/telegram/format';
 import { tashkentDay } from '@/modules/platform/time/tashkent';
 import { Icon } from '@/components/ui/icon';
 import { TruckName } from './truck-name';
+import { TruckLabels } from './truck-labels';
 
 /**
  * One client's cargo and the money on it.
@@ -142,7 +143,12 @@ export async function CargoSummary({
                 {money && trip.dropped && (
                   <span className="w-full text-xs text-warn" data-testid="trip-dropped">
                     {t('tripDropped', { n: trip.dropped.boxes })}
-                    {trip.dropped.to.length > 0 && ` → ${trip.dropped.to.join(', ')}`}
+                    {trip.dropped.to.length > 0 && (
+                      <>
+                        {' → '}
+                        <TruckLabels labels={trip.dropped.to} />
+                      </>
+                    )}
                   </span>
                 )}
                 {money && trip.chargedUsd === 0 && trip.internal && (
@@ -174,7 +180,12 @@ export async function CargoSummary({
               <TruckName code={off.batchCode} plate={off.batchPlate} className="font-mono font-extrabold text-brand-700" />
               <span className={`text-xs font-semibold ${off.reason === 'no_cargo' ? 'text-warn' : 'text-ink-500'}`}>
                 {off.reason === 'no_cargo' ? t('offTripNoCargo') : t('offTripLoading')}
-                {off.droppedTo.length > 0 && ` → ${off.droppedTo.join(', ')}`}
+                {off.droppedTo.length > 0 && (
+                  <>
+                    {' → '}
+                    <TruckLabels labels={off.droppedTo} />
+                  </>
+                )}
               </span>
               <span className="num ml-auto whitespace-nowrap">
                 {t('charged')}: <b>${off.chargedUsd.toFixed(2)}</b>

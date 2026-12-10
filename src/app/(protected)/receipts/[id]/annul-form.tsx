@@ -1,8 +1,8 @@
 'use client';
 
-import { useActionState, useState } from 'react';
+import { Fragment, useActionState, useState } from 'react';
 import { annulReceiptAction, type AnnulState } from './actions';
-import { truckName } from '@/modules/platform/text/truck-name';
+import { TruckName } from '@/components/truck-name';
 
 export interface AnnulLabels {
   open: string;
@@ -94,9 +94,14 @@ export function AnnulReceiptForm({
         {preview.batchLines.length > 0 && (
           <li data-testid="annul-preview-batches">
             🚚 {labels.batches}:{' '}
-            {preview.batchLines
-              .map((b) => `${truckName(b.code, b.plate)} (${b.status}${b.willRetire ? ` → ${labels.willRetire}` : ''})`)
-              .join(', ')}
+            {preview.batchLines.map((b, i) => (
+              <Fragment key={b.code}>
+                {i > 0 && ', '}
+                {/* The truck one nowrap unit, its status free to wrap after it. */}
+                <TruckName code={b.code} plate={b.plate} /> ({b.status}
+                {b.willRetire ? ` → ${labels.willRetire}` : ''})
+              </Fragment>
+            ))}
           </li>
         )}
         {preview.pendingPlanCount > 0 && (

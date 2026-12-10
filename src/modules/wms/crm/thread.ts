@@ -860,11 +860,18 @@ async function stillInvolved(
   };
 }
 
-/** What to call each thread on a list — one query per kind present. */
+/**
+ * What to call each thread on a list — one query per kind present. `bare` is
+ * the card's IDENTITY alone, for a reader its door does not admit: a truck by
+ * its code («🚚 TAS-012» — no plate, no route, both facts behind its door);
+ * every other card's label already is its identity. Carried as its own field
+ * and never cut back out of `label` — a printed name is not parsed (R2: a
+ * plate may itself hold « · », the review's R2-doorless-label).
+ */
 export async function threadLabels(
   refs: readonly ThreadRef[],
-): Promise<Map<string, { label: string; section: string | null }>> {
-  const out = new Map<string, { label: string; section: string | null }>();
+): Promise<Map<string, { label: string; section: string | null; bare: string }>> {
+  const out = new Map<string, { label: string; section: string | null; bare: string }>();
   const list = (ids: string[]) => sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `);
   const {
     lead: leadIds,
@@ -915,10 +922,12 @@ export async function threadLabels(
         `)
       : Promise.resolve([] as { id: string; code: string; plate: string | null; origin: string; dest: string }[]),
   ]);
-  for (const row of leadRows) out.set(`lead:${row.id}`, { label: row.label, section: null });
-  for (const row of dealRows) out.set(`deal:${row.id}`, { label: row.label, section: null });
-  for (const row of clientRows) out.set(`client:${row.id}`, { label: row.label, section: null });
-  for (const row of calcRows) out.set(`calc:${row.id}`, { label: `🧮 ${row.label}`, section: row.section });
+  for (const row of leadRows) out.set(`lead:${row.id}`, { label: row.label, section: null, bare: row.label });
+  for (const row of dealRows) out.set(`deal:${row.id}`, { label: row.label, section: null, bare: row.label });
+  for (const row of clientRows) out.set(`client:${row.id}`, { label: row.label, section: null, bare: row.label });
+  for (const row of calcRows) {
+    out.set(`calc:${row.id}`, { label: `🧮 ${row.label}`, section: row.section, bare: `🧮 ${row.label}` });
+  }
   // Emoji prefixes, so the dock's label needs no translation. The prixod is
   // named the way the BOX says it: the marking big, the client code small
   // (`codeIdentity`, round 100 #687) — here only the big one fits.
@@ -926,7 +935,8 @@ export async function threadLabels(
     const marking = row.unclaimed_marking?.trim() || null;
     const code = row.client_code?.trim() || null;
     const who = marking || code ? ` · ${codeIdentity(marking, code).main}` : '';
-    out.set(`receipt:${row.id}`, { label: `📦 ${row.number ?? '—'}${who}`, section: null });
+    const label = `📦 ${row.number ?? '—'}${who}`;
+    out.set(`receipt:${row.id}`, { label, section: null, bare: label });
   }
   // The truck with its plate (`truckName`, the owner's 2026-12-10). On the
   // dock's 360 px row the route is what gets cut when a plate is long —
@@ -935,6 +945,7 @@ export async function threadLabels(
     out.set(`batch:${row.id}`, {
       label: `🚚 ${truckName(row.code, row.plate)} · ${row.origin} → ${row.dest}`,
       section: null,
+      bare: `🚚 ${row.code}`,
     });
   }
   return out;

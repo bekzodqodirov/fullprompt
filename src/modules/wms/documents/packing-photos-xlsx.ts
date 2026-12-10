@@ -26,6 +26,7 @@ import {
   packingProductCell,
   TAX_REFUND_FILL,
   TAX_REFUND_MARK,
+  TRUCK_CELL_JOIN,
   wrappedLines,
 } from './composition-cells';
 import { taxRefundReady } from '../receipts/taxrefund-ready';
@@ -182,7 +183,7 @@ export async function buildPackingPhotosXlsx(batchId: string): Promise<Buffer | 
     const comp = compositions.get(lot.id);
     // Every row of the lot, a composed lot's every line too: a row copied out
     // of the sheet still says which truck brought it.
-    const arrival = arrivals.get(lot.id)?.labels.join(', ') || '—';
+    const arrival = arrivals.get(lot.id)?.labels.join(TRUCK_CELL_JOIN) || '—';
     // A photograph tall, taller when the trucks need more than four lines; the
     // row reads from the top, where its photograph hangs and where the wrapped
     // trucks begin.

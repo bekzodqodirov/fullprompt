@@ -5,6 +5,7 @@ import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { labelList, TRUCKS_SLOT, TruckLabels, WithTruckLabels } from '@/components/truck-labels';
+import { TruckName } from '@/components/truck-name';
 
 /**
  * The owner, 2026-12-10: «partiya nomi yonida mashina nomi ham korinsin».
@@ -17,11 +18,21 @@ const read = (path: string) => strip(readFileSync(path, 'utf8'));
 const text = (html: string) => html.replace(/<[^>]+>/g, '');
 
 describe('a list of trucks is drawn as nowrap units (design R9)', () => {
-  it('each «CODE [plate]» is one unbreakable unit, the comma inside the NEXT one', () => {
+  it('each «CODE [plate]» is one unbreakable unit, the «, » BETWEEN them where a line may break', () => {
+    // Inside the next unit the comma made the whole list one unbreakable run
+    // (no break is allowed before a comma) and a long list widened the page
+    // past 360 px — the review's SCR-1.
     const html = renderToStaticMarkup(h(TruckLabels, { labels: ['KAS-012 [01A123BC]', 'YW-013 [40B777AA]'] }));
     expect(html).toBe(
       '<span class="whitespace-nowrap">KAS-012 [01A123BC]</span>' +
-        '<span class="whitespace-nowrap">, YW-013 [40B777AA]</span>',
+        ', <span class="whitespace-nowrap">YW-013 [40B777AA]</span>',
+    );
+  });
+
+  it('<TruckName lead> prints its «, » outside the unit too', () => {
+    const html = renderToStaticMarkup(h(TruckName, { code: 'YW-013', plate: '40B777AA', lead: ', ' }));
+    expect(html).toBe(
+      ', <span class="whitespace-nowrap ">YW-013<span class="font-mono text-ink-500" data-testid="truck-plate"> [40B777AA]</span></span>',
     );
   });
 

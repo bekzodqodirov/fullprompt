@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ROLE_MATRIX } from '@/modules/platform/rbac/catalog';
@@ -17,6 +17,8 @@ import { confirmReceipt } from '@/modules/wms/receipts/service';
 import { recordVerdict, submitPlan } from '@/modules/wms/planning/service';
 import { departBatch, ingestLoadScans } from '@/modules/wms/scanning/service';
 import { botLookup, botLookupAnswer, type BotActor } from '@/modules/wms/bot/lookup';
+import { plateFoldSql } from '@/modules/wms/batches/former-codes';
+import { foldPlate } from '@/modules/platform/text/truck-name';
 import { placeCargo } from '@/modules/wms/tracking/place-cargo';
 import { unansweredChats, unansweredText } from '@/modules/wms/crm/unanswered';
 
@@ -299,8 +301,23 @@ describe('the bot answers "where is it?"', () => {
       `01a${digits}bc`,
     );
     expect(stranger).toBe(`🚚 01a${digits}bc\nBu sizning omboringizda emas.`);
+    // A hand of the truck's own origin finds it — the scope is asked in the
+    // query, beside the plate, before the limit (the review's TG-1).
+    const ownHand = await botLookup(
+      { id: actorId, permissions: new Set(['scan.unload']), warehouseScoped: true, warehouseIds: [originId] },
+      `01a${digits}bc`,
+    );
+    expect(ownHand).toContain(`🚚 ${batch!.code}\n`);
     // Another plate's digits find nothing.
     expect(await botLookup(boss(), `01a${digits}xx`)).toBeNull();
+  });
+
+  it('the SQL plate fold and the JS one agree — the look-alike table has one home (the review’s TG-4)', async () => {
+    const samples = ['01 a 123-bc', '01А123ВС', '01а123вс', '新A·12345', '０１A１２３BC', 'КА 777 ЕН', 'x-y.z/1'];
+    for (const plate of samples) {
+      const [row] = await db.execute<{ f: string }>(sql`SELECT ${plateFoldSql(sql`${plate}::text`)} AS f`);
+      expect(row!.f, plate).toBe(foldPlate(plate));
+    }
   });
 
   it('a warehouse row wears 🏭, and the phone goes only to whoever may read it (2026-09-26)', async () => {

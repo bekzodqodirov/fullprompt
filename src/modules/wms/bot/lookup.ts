@@ -23,7 +23,7 @@ import { mayReadBatches } from '../batches/read-door';
 import { latestPositions } from '../tracking/devices';
 import { truckFor } from '../tracking/truck';
 import { loadBorderHours } from '../tracking/border-queue';
-import { batchByFormerCode, batchByReleasedName, formerCodesFor, formerNames } from '../batches/former-codes';
+import { batchByFormerCode, batchByReleasedName, formerCodesFor, formerNames, plateFoldSql } from '../batches/former-codes';
 import { foldPlate, truckName } from '../../platform/text/truck-name';
 
 /**
@@ -312,10 +312,10 @@ const PLATE_TRUCKS = 3;
  * or being loaded come first, then the finished ones, newest first in each,
  * at most `PLATE_TRUCKS`.
  *
- * SQL narrows by the plate's DIGITS (ASCII after NFKC — the same under any
- * ctype, where an `[[:alnum:]]` class answers by the database's locale and
- * may drop a Chinese province letter) and `foldPlate` is the arbiter on the
- * few rows that share them, so «the same plate» has one definition.
+ * The stored plate is folded in SQL by ⌘K's own expression (`plateFoldSql`,
+ * built from `foldPlate`'s table) and compared with the typed one EQUAL, so
+ * «the same plate» has one definition on both doors; the scope and the
+ * count are asked in the same statement, before the limit.
  *
  * Scoped like a truck code: only trucks whose two ends the person works. One
  * they may not open answers the TYPED plate and «not yours» — never its code,
@@ -326,21 +326,34 @@ async function lookupPlate(actor: BotActor, typed: string): Promise<string | nul
   const digits = typed.normalize('NFKC').replace(/[^0-9]/g, '');
   // A plate carries a number and a letter; anything else here is a word.
   if (folded.length < 4 || digits.length < 2 || digits === folded) return null;
-  const candidates = await db
-    .select({ batch: batches, originCode: warehouses.code })
-    .from(batches)
-    .innerJoin(warehouses, eq(batches.originWarehouseId, warehouses.id))
-    .where(sql`regexp_replace(normalize(coalesce(${batches.vehiclePlate}, ''), NFKC), '[^0-9]', '', 'g') = ${digits}`)
-    .orderBy(sql`${batches.status} IN ('closed', 'cancelled')`, desc(batches.createdAt))
-    .limit(50);
-  const same = candidates.filter((row) => row.batch.vehiclePlate && foldPlate(row.batch.vehiclePlate) === folded);
-  if (same.length === 0) return null;
-  const mine = same.filter((row) => batchInScope(actor, row));
-  if (mine.length === 0) return `🚚 ${typed}\n${outOfScope()}`;
-  const answers = await Promise.all(mine.slice(0, PLATE_TRUCKS).map((row) => batchAnswer(row)));
-  return (
-    answers.join('\n\n') + (mine.length > PLATE_TRUCKS ? `\n\n… +${mine.length - PLATE_TRUCKS} reys shu raqam bilan` : '')
-  );
+  // The WHOLE fold and the scope are asked in SQL, before any limit (the
+  // review's TG-1): capped first and filtered after, a plate hired fifty
+  // times on another warehouse's road said «not yours» to the person whose
+  // older trips with it the cap had dropped, and «+N» counted fifty at most.
+  const same = sql`${plateFoldSql(sql`${batches.vehiclePlate}`)} = ${folded}`;
+  const scope = actor.warehouseScoped
+    ? actor.warehouseIds.length > 0
+      ? sql`(${inArray(batches.originWarehouseId, actor.warehouseIds)} OR ${inArray(batches.destWarehouseId, actor.warehouseIds)})`
+      : sql`false`
+    : sql`true`;
+  const [rows, [counted]] = await Promise.all([
+    db
+      .select({ batch: batches, originCode: warehouses.code })
+      .from(batches)
+      .innerJoin(warehouses, eq(batches.originWarehouseId, warehouses.id))
+      .where(and(same, scope))
+      .orderBy(sql`${batches.status} IN ('closed', 'cancelled')`, desc(batches.createdAt))
+      .limit(PLATE_TRUCKS),
+    db
+      .select({ mine: sql<number>`count(*) FILTER (WHERE ${scope})::int`, all: sql<number>`count(*)::int` })
+      .from(batches)
+      .where(same),
+  ]);
+  if (Number(counted?.all ?? 0) === 0) return null;
+  if (rows.length === 0) return `🚚 ${typed}\n${outOfScope()}`;
+  const mine = Number(counted?.mine ?? rows.length);
+  const answers = await Promise.all(rows.map((row) => batchAnswer(row)));
+  return answers.join('\n\n') + (mine > PLATE_TRUCKS ? `\n\n… +${mine - PLATE_TRUCKS} reys shu raqam bilan` : '');
 }
 
 /** The in-scope answer about one truck, by whichever name it was asked. */

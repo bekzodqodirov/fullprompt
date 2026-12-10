@@ -1,10 +1,14 @@
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 
 /**
  * Several trucks already PRINTED — `truckName` / `arrivalLabel` strings,
  * «KAS-012 [01A123BC]», «ZR-00012 [02B456CC] · Yiwu toys» — drawn as a list of
- * `whitespace-nowrap` units, the comma riding at the START of the unit that
- * follows it (#624's idiom). A list joined into one string and dropped into a
+ * `whitespace-nowrap` units with «, » BETWEEN them, outside every unit: the
+ * space after the comma is the one place a line may break, so the comma ends
+ * the line and the next truck starts the next one whole. (Inside the unit, as
+ * #624's flex-row idiom has it, the list became ONE unbreakable run in an
+ * ordinary line — no break is allowed before a comma — and a six-truck line
+ * widened the page past 360 px, the review's SCR-1.) A list joined into one string and dropped into a
  * wrapping line breaks between «KAS-012» and «[01A123BC], YW-013 …» and pairs
  * the first truck's plate with the NEXT truck's code — the misreading the
  * brackets exist to prevent (the owner's 2026-12-10 ask, design R9).
@@ -19,10 +23,10 @@ export function TruckLabels({ labels, empty = null }: { labels: readonly string[
   return (
     <>
       {labels.map((label, i) => (
-        <span key={`${i}-${label}`} className="whitespace-nowrap">
+        <Fragment key={`${i}-${label}`}>
           {i > 0 && ', '}
-          {label}
-        </span>
+          <span className="whitespace-nowrap">{label}</span>
+        </Fragment>
       ))}
     </>
   );
