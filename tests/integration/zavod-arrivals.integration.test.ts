@@ -131,7 +131,11 @@ async function receive(key: keyof typeof lot, opts: { clientId: string; stopId?:
   receipt[key] = receiptId;
 }
 
-// The trip's plate beside its code, then the factory (2026-12-10: «zavod reyslarida ham hudda shunday»).
+/**
+ * The trip as every surface prints it: its plate beside its code, then the
+ * factory — «ZR-00012 [01A…] · Jinhua» (the owner's 2026-12-10 ask, one form
+ * for a batch and a trip alike). Typed out here, never built by `truckName`.
+ */
 const label = (factory: string) => `${tripCode} [${PLATE}] · ${factory}`;
 
 beforeAll(async () => {
@@ -223,7 +227,7 @@ afterAll(async () => {
 });
 
 describe('the arrival rule names the factory trip', () => {
-  it('a prixod off the trip names it — code, plate, its OWN stop’s factory; the walk-in names nothing', async () => {
+  it('a prixod off the trip names it — code, its OWN stop’s factory, plate; the walk-in names nothing', async () => {
     const arrivals = await arrivalsForLots([lot.A, lot.B, lot.C], whId);
     expect(arrivals.get(lot.A)).toMatchObject({ codes: [tripCode], labels: [label(F1)] });
     expect(arrivals.get(lot.A)!.sources[0]).toMatchObject({ kind: 'pickup', id: tripId, factory: F1, plate: PLATE });
@@ -277,6 +281,8 @@ describe('the client card «Yuklar» names the trip, and opens it only through i
 
   it('prints «ZR-… [plate] · factory» as a trip, never as a batch', async () => {
     const { arrivedOn } = await arrivedOnA(reader('logist', null));
+    // `plate` travels in its own key (the kernel's `NowArrivedOn`), for a
+    // screen that draws it apart from the code; `code` stays the bare key.
     expect(arrivedOn).toEqual([{ kind: 'pickup', id: tripId, code: tripCode, plate: PLATE, label: label(F1) }]);
   });
 
@@ -332,7 +338,7 @@ describe('the papers say «shu zavoddan, shu mashinada»', () => {
     const headings = cells.filter((c) => c.product === '').map((c) => c.first);
     const tripHeading = headings.find((h) => h.startsWith(`${DOC.factoryPickup}: `));
     expect(tripHeading, headings.join(' | ')).toBeTruthy();
-    expect(tripHeading!.startsWith(`${DOC.factoryPickup}: ${tripCode} [${PLATE}] · ${F1}, ${F2} · `)).toBe(true);
+    expect(tripHeading!.startsWith(`${DOC.factoryPickup}: ${tripCode} [${PLATE}] · ${F1}, ${F2} · `), tripHeading).toBe(true);
     expect(tripHeading).toMatch(/· \d{2}\.\d{2}\.\d{4} ·/);
     // The walk-in keeps its own words, and comes last.
     expect(headings.at(-1)!.startsWith(DOC.receivedHere)).toBe(true);
@@ -376,12 +382,18 @@ describe('the papers say «shu zavoddan, shu mashinada»', () => {
     expect(headers[arrivalAt + 1]).toBe(DOC.date);
     expect(headers[arrivalAt + 2]).toBe(DOC.photo);
     const byProduct = new Map<string, string>();
+    const wraps = new Map<string, boolean>();
     sheet.eachRow((row, n) => {
       if (n <= 2) return;
-      byProduct.set(String(row.getCell(2).value ?? '').slice(0, NAME.A.length), String(row.getCell(arrivalAt).value ?? ''));
+      const key = String(row.getCell(2).value ?? '').slice(0, NAME.A.length);
+      byProduct.set(key, String(row.getCell(arrivalAt).value ?? ''));
+      wraps.set(key, row.getCell(arrivalAt).alignment?.wrapText === true);
     });
     expect(byProduct.get(NAME.A)).toBe(label(F1));
     expect(byProduct.get(NAME.C)).toBe('—');
+    // The trip's label is long — code, plate, factory — and the date beside
+    // it is filled: the cell wraps rather than lose its end under the date.
+    expect(wraps.get(NAME.A)).toBe(true);
   });
 });
 

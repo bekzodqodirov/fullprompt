@@ -5,6 +5,7 @@ import ExcelJS from 'exceljs';
 import { db } from '../../platform/db/client';
 import {
   attachments,
+  batches,
   clients,
   loadPlanLines,
   loadPlans,
@@ -39,10 +40,20 @@ import {
 import { planRoadReady, roadOfVersion, roadTrucksByLot } from '../planning/road';
 import { taxRefundReady } from '../receipts/taxrefund-ready';
 import { papersTaxRefundSql } from './tax-refund-papers';
+import { truckName } from '../../platform/text/truck-name';
 
 /** The «Товар» and «Коробок» columns' widths — also what a wrapped row's height is estimated from. */
 const PRODUCT_WIDTH = 40;
 const BOXES_WIDTH = 10;
+/**
+ * The «Партия прихода» column — wide, and WRAPPED, because since 2026-12-10
+ * every truck in it carries its plate («KAS-012 [01A123BC]», the owner's
+ * «excelda ham mashina nomerlari korinsin»): a lot that came in two halves
+ * is «KAS-012 [01A123BC], KAS-020 [40B777AA]», 38 characters, and the date
+ * cell beside it is always filled, so an unwrapped cell cut the second
+ * truck's plate off — the very half he asked to see.
+ */
+const ARRIVAL_WIDTH = 34;
 
 /**
  * Agent approval Excel (W3, spec 6.3): one row per planned line with an
@@ -72,9 +83,17 @@ export async function buildAgentXlsx(planId: string, versionNo: number): Promise
   });
   if (!version) return null;
 
-  const [origin, dest] = await Promise.all([
+  const [origin, dest, truck] = await Promise.all([
     db.query.warehouses.findFirst({ where: eq(warehouses.id, plan.originWarehouseId) }),
     db.query.warehouses.findFirst({ where: eq(warehouses.id, plan.destWarehouseId) }),
+    // The plan's OWN truck, once the approval minted it — the file the agent
+    // gets after the approval names the truck it is about, plate and all.
+    plan.batchId
+      ? db.query.batches.findFirst({
+          where: eq(batches.id, plan.batchId),
+          columns: { code: true, vehiclePlate: true },
+        })
+      : undefined,
   ]);
 
   // «🧾 Tax refund» (0153, his 6b): the prixod's mark rides every row of the
@@ -155,9 +174,13 @@ export async function buildAgentXlsx(planId: string, versionNo: number): Promise
     if (onRoad > 0) roadRows.push(share(row, onRoad));
     if (missed > 0) missedRows.push(share(row, missed));
   }
+  // LABELS, not codes («KAS-020 [01A123BC]», `roadTrucksByLot`): printed as
+  // they are, deduped and sorted as strings — a label starts with its code,
+  // so the order is still the codes' order.
   const roadTrucks = await roadTrucksByLot(db, road, plan.originWarehouseId, [
     ...new Set(roadRows.map((r) => r.lot.id)),
   ]);
+  const roadHeadingTrucks = [...new Set(roadRows.flatMap((r) => roadTrucks.get(r.lot.id) ?? []))].sort().join(', ');
 
   // Which truck brought each lot to the warehouse this plan loads FROM.
   const arrivals = await arrivalsForLots(lotIds, plan.originWarehouseId);
@@ -170,7 +193,9 @@ export async function buildAgentXlsx(planId: string, versionNo: number): Promise
       ? [
           {
             key: 'road',
-            code: [...new Set(roadRows.flatMap((r) => roadTrucks.get(r.lot.id) ?? []))].sort().join(', '),
+            // A block's `code` is a code (or nothing); the road block names
+            // several trucks with their plates — `roadHeadingTrucks`.
+            code: '',
             source: null,
             factories: [] as string[],
             arrivedAt: null,
@@ -206,10 +231,11 @@ export async function buildAgentXlsx(planId: string, versionNo: number): Promise
     { header: DOC.kg, key: 'kg', width: 10 },
     { header: DOC.m3, key: 'm3', width: 10 },
     { header: DOC.density, key: 'density', width: 10 },
-    // Wide enough for a factory trip's «ZR-00012 · factory · plate»: the
-    // photographs anchor on their own columns (PHOTO_START_COL), so widening
-    // this one moves no picture off its goods.
-    { header: DOC.arrivalBatch, key: 'arrivalBatch', width: 34 },
+    // Wide enough for a factory trip's «ZR-00012 [plate] · factory», and
+    // wrapped beyond that (`ARRIVAL_WIDTH`): the photographs anchor on their
+    // own columns (PHOTO_START_COL), so widening this one moves no picture
+    // off its goods.
+    { header: DOC.arrivalBatch, key: 'arrivalBatch', width: ARRIVAL_WIDTH },
     { header: DOC.arrivalDate, key: 'arrivedAt', width: 13 },
     // «退税 / Tax refund» after the arrival and BEFORE the photographs (§J5),
     // so the columns every reader of this file knows by position — code to
@@ -229,8 +255,12 @@ export async function buildAgentXlsx(planId: string, versionNo: number): Promise
     })),
   ];
   sheet.getRow(1).font = { bold: true };
+  // The plan's own truck between the version and the totals, once there is
+  // one: until the approval a plan has no truck, and the title says nothing
+  // rather than «—».
+  const ownTruck = truck ? ` · ${truckName(truck.code, truck.vehiclePlate)}` : '';
   sheet.insertRow(1, [
-    `План ${origin?.code} → ${dest?.code} · v${versionNo} · ${version.totalBoxes} кор. · ${version.totalKg} кг · ${version.totalM3} м³`,
+    `План ${origin?.code} → ${dest?.code} · v${versionNo}${ownTruck} · ${version.totalBoxes} кор. · ${version.totalKg} кг · ${version.totalM3} м³`,
   ]);
   sheet.getRow(1).font = { bold: true, size: 13 };
   // A long plan scrolls the column names away, and reaching the third
@@ -292,7 +322,7 @@ export async function buildAgentXlsx(planId: string, versionNo: number): Promise
     // from) and plate. «Received here» stays for what came on no truck.
     const dated = block.arrivedAt ? ` · ${docDate(block.arrivedAt, zone)}` : '';
     heading.value = block.onRoad
-      ? `${DOC.onRoad}: ${block.code || '—'} · ${totalsText}`
+      ? `${DOC.onRoad}: ${roadHeadingTrucks || '—'} · ${totalsText}`
       : 'notCame' in block
         ? `${DOC.notCame} · ${totalsText}`
         : !block.source
@@ -320,6 +350,14 @@ export async function buildAgentXlsx(planId: string, versionNo: number): Promise
             : arrival?.labels.join(', ') || '—',
         arrivedAt: !block.onRoad && !('notCame' in block) && arrival ? docDate(arrival.arrivedAt, zone) : '',
         ...(taxRefundOn ? { taxRefund: taxRefund ? TAX_REFUND_MARK : '' } : {}),
+      };
+      // Every truck in the cell with its plate (`arrivalLabel`, `roadTrucksByLot`):
+      // the cell wraps and the row is as tall as its lines, or a lot that came
+      // in two halves shows the first plate and loses the second one under the
+      // date beside it.
+      const arrivalLines = wrappedLines(arrivalCells.arrivalBatch, ARRIVAL_WIDTH);
+      const wrapArrival = (row: ExcelJS.Row) => {
+        row.getCell('arrivalBatch').alignment = { wrapText: true, vertical: 'top' };
       };
       // The TR row's green: its ✔ and its code — never the product cell,
       // whose yellow is the estimate's alone (§J5).
@@ -383,9 +421,13 @@ export async function buildAgentXlsx(planId: string, versionNo: number): Promise
           });
           cell.alignment = { wrapText: true, vertical: 'top' };
           if (boxesText) boxes.alignment = { wrapText: true, vertical: 'top' };
+          wrapArrival(row);
+          // The arrival cell counts too: a good's row after the first is 20 pt,
+          // one line, and a two-truck cell is two.
           const textLines = Math.max(
             wrappedLines(product, PRODUCT_WIDTH),
             boxesText ? wrappedLines(boxesText, BOXES_WIDTH) : 1,
+            arrivalLines,
           );
           if (view.estimate) {
             cell.note = estimateNote(view, cartons, lot.boxCount, 'block');
@@ -405,7 +447,8 @@ export async function buildAgentXlsx(planId: string, versionNo: number): Promise
         Number(line.plannedM3) > 0
           ? Math.round(Number(line.plannedKg) / Number(line.plannedM3))
           : '';
-      sheet.getRow(rowNo).values = {
+      const row = sheet.getRow(rowNo);
+      row.values = {
         code,
         product: `${lot.productNameZh}${lot.productNameRu ? ` (${lot.productNameRu})` : ''}`,
         pieces: '',
@@ -415,7 +458,16 @@ export async function buildAgentXlsx(planId: string, versionNo: number): Promise
         density,
         ...arrivalCells,
       };
-      sheet.getRow(rowNo).height = 60;
+      // The wrapped arrival reads from the top, so the row's other facts do
+      // too — beside the photograph, which hangs from the top of the row, as
+      // a composed lot's rows already read. A lone top cell among bottom
+      // ones would read as a different row's.
+      row.eachCell((each) => {
+        each.alignment = { ...each.alignment, vertical: 'top' };
+      });
+      wrapArrival(row);
+      // A photograph tall, and taller when the trucks need more than four lines.
+      row.height = Math.max(60, 15 * arrivalLines);
       markTaxRefund(rowNo);
       photos(rowNo);
       rowNo += 1;
