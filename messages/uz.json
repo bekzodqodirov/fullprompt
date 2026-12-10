@@ -940,7 +940,10 @@
       "calcSent": "Hisoblatishga yuborildi",
       "fileName": "Fayl o'chirildi",
       "via": "Kim orqali",
-      "holder": "AI akkaunti"
+      "holder": "AI akkaunti",
+      "plate": "Mashina raqami",
+      "driverName": "Haydovchi",
+      "driverPhone": "Haydovchi telefoni"
     },
     "aiSeller": "AI sotuvchi"
   },

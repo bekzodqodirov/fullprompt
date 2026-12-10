@@ -13,11 +13,18 @@
  * Pure and free of the database on purpose: the client card's fold
  * (`inventory/client-cargo-fold.ts`) is decided with no database, and the
  * lenta prints a trip from its own row's META — each reads the label from
- * here, so no surface spells «ZR-00012 · factory · plate» by hand.
+ * here, so no surface spells «ZR-00012 [plate] · factory» by hand.
  */
+import { truckName } from '../../platform/text/truck-name';
+
 export type ArrivalSource =
-  /** `id` null only where a caller read the code alone (old fixtures, the pure tests). */
-  | { kind: 'batch'; id: string | null; code: string }
+  /**
+   * `id` null only where a caller read the code alone (old fixtures, the
+   * pure tests). `plate` is REQUIRED — the truck's own `vehicle_plate`, null
+   * when nobody typed one — so a reader that forgot the column is a compile
+   * error, never a quietly bare code (the owner's 2026-12-10 ask).
+   */
+  | { kind: 'batch'; id: string | null; code: string; plate: string | null }
   | {
       kind: 'pickup';
       /** The TRIP (`pickups.id`) — a block and a link are per truck, never per stop. */
@@ -32,23 +39,25 @@ export type ArrivalSource =
 
 /** What a label needs — a full source is one, and so is a lenta row's META. */
 export type LabelSource =
-  | { kind: 'batch'; code: string }
+  | { kind: 'batch'; code: string; plate: string | null }
   | { kind: 'pickup'; code: string; factory: string | null; plate: string | null };
 
 /**
- * The ONE printed form. A batch prints its code, as every surface always
- * has; a factory trip prints its code, the factory and the truck's plate —
- * «ZR-00012 · Yiwu toys · 01A123BC» — because «ZR-00012» alone tells the
- * agent and the office nothing a batch code does not, and the factory is
- * the half of the answer the owner asked for. A plate nobody typed is
- * omitted rather than printed as a dash.
+ * The ONE printed form. A truck — a batch or a factory trip alike — prints as
+ * `truckName`: its code with the plate beside it, «TAS-012 [01A123BC]» (the
+ * owner, 2026-12-10: «partiya nomi yonida mashina nomi … zavod reyslarida
+ * ham hudda shunday»). A factory trip then names its factory, because
+ * «ZR-00012» alone tells the agent and the office nothing a batch code does
+ * not, and the factory is the half of the answer he asked for in
+ * ZAVOD-YOPISH: «ZR-00012 [01A123BC] · Yiwu toys». Until 2026-12-10 the
+ * trip's plate came LAST («ZR-00012 · Yiwu toys · 01A123BC») and a batch
+ * printed no plate at all. A plate nobody typed is omitted, never a dash.
  */
 export function arrivalLabel(source: LabelSource): string {
-  if (source.kind === 'batch') return source.code;
-  return [source.code, source.factory, source.plate]
-    .map((part) => part?.trim() ?? '')
-    .filter(Boolean)
-    .join(' · ');
+  const truck = truckName(source.code, source.plate);
+  if (source.kind === 'batch') return truck;
+  const factory = source.factory?.trim() ?? '';
+  return factory ? `${truck} · ${factory}` : truck;
 }
 
 /**

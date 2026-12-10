@@ -940,7 +940,10 @@
       "calcSent": "已提交核算",
       "fileName": "文件已删除",
       "via": "途径",
-      "holder": "AI 账号"
+      "holder": "AI 账号",
+      "plate": "车牌号",
+      "driverName": "司机",
+      "driverPhone": "司机电话"
     },
     "aiSeller": "AI 销售"
   },

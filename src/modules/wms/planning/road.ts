@@ -3,6 +3,7 @@ import { db, type Db, type Tx } from '../../platform/db/client';
 import { logger } from '../../platform/logger';
 import { PLANNABLE_STATUSES } from '../boxes/shelf';
 import { codeIdentity } from '../labels/code-identity';
+import { truckName } from '../../platform/text/truck-name';
 
 /**
  * Yo'ldagi yuk — a plan line may promise cartons still on a truck bound for the
@@ -696,7 +697,14 @@ export async function roadOfVersion(exec: Db | Tx, road: RoadOn, versionId: stri
   );
 }
 
-/** The inbound trucks (by code) carrying each lot's road cartons for `warehouseId` — the agent sheet's «on the road» block. */
+/**
+ * The inbound trucks carrying each lot's road cartons for `warehouseId` —
+ * the agent sheet's «on the road» block — AS PRINTED: «KAS-020 [01A123BC]»
+ * (`truckName`, the owner's 2026-12-10 ask). Strings and not {code, plate}
+ * objects on purpose: the sheet dedupes, sorts and joins these values, and an
+ * object there dedupes nothing and prints «[object Object]» with typecheck
+ * green. Ordered by code, so the label order is the code order.
+ */
 export async function roadTrucksByLot(
   exec: Db | Tx,
   road: RoadOn,
@@ -705,7 +713,7 @@ export async function roadTrucksByLot(
 ): Promise<Map<string, string[]>> {
   if (!road.on || lotIds.length === 0) return new Map();
   const rows = (await exec.execute(sql`
-    SELECT DISTINCT b.lot_id, rib.code FROM boxes b
+    SELECT DISTINCT b.lot_id, rib.code, rib.vehicle_plate FROM boxes b
       JOIN batches rib ON rib.id = b.current_batch_id
      WHERE b.lot_id IN (${sql.join(
        lotIds.map((id) => sql`${id}::uuid`),
@@ -713,9 +721,9 @@ export async function roadTrucksByLot(
      )})
        AND ${roadCartonSql('b', sql`${warehouseId}::uuid`)}
      ORDER BY rib.code
-  `)) as unknown as { lot_id: string; code: string }[];
+  `)) as unknown as { lot_id: string; code: string; vehicle_plate: string | null }[];
   const out = new Map<string, string[]>();
-  for (const r of rows) out.set(r.lot_id, [...(out.get(r.lot_id) ?? []), r.code]);
+  for (const r of rows) out.set(r.lot_id, [...(out.get(r.lot_id) ?? []), truckName(r.code, r.vehicle_plate)]);
   return out;
 }
 

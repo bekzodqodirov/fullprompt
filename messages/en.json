@@ -940,7 +940,10 @@
       "calcSent": "Sent for calculation",
       "fileName": "File removed",
       "via": "Via",
-      "holder": "AI account"
+      "holder": "AI account",
+      "plate": "Plate number",
+      "driverName": "Driver",
+      "driverPhone": "Driver's phone"
     },
     "aiSeller": "AI seller"
   },

@@ -164,6 +164,12 @@ export interface ArrivalRow {
   batchCode: string | null;
   /** The same truck's id — absent where a caller only ever needed the code. */
   batchId?: string | null;
+  /**
+   * The same truck's plate (`batches.vehicle_plate`), printed beside its code
+   * (`arrivalLabel`). REQUIRED, unlike the id: a producer that forgot the
+   * column must not compile, or every label it feeds is quietly bare.
+   */
+  batchPlate: string | null;
   /** The factory trip the prixod came off (0100), when it heads HERE — absent/null otherwise. */
   pickup?: ArrivalPickup | null;
   arrivedAt: Date;
@@ -172,7 +178,7 @@ export interface ArrivalRow {
 
 /** What a row says it came on — a batch, a factory trip, or nothing nameable. */
 function sourceOf(row: ArrivalRow): ArrivalSource | null {
-  if (row.batchCode) return { kind: 'batch', id: row.batchId ?? null, code: row.batchCode };
+  if (row.batchCode) return { kind: 'batch', id: row.batchId ?? null, code: row.batchCode, plate: row.batchPlate };
   if (row.pickup) return { kind: 'pickup', ...row.pickup };
   return null;
 }
@@ -251,10 +257,10 @@ export interface ArrivalGroup<T> {
 }
 
 /**
- * The words over a block: a batch's code, or a trip's code · its factories
- * («A, B») · its plate — `arrivalLabel` with the block's factories in the
- * factory's place, so the heading and the row cells cannot spell a trip two
- * ways.
+ * The words over a block: a batch's «code [plate]», or a trip's «code
+ * [plate] · its factories («A, B»)» — `arrivalLabel` with the block's
+ * factories in the factory's place, so the heading and the row cells cannot
+ * spell a truck two ways.
  */
 export function arrivalBlockLabel(group: Pick<ArrivalGroup<unknown>, 'source' | 'factories'>): string {
   const source = group.source;
@@ -422,7 +428,8 @@ export async function arrivalsForPairs(
 
 /**
  * The LABELS of `arrivalsForPairs` — what the stock table, its XLSX and the
- * bot print: a batch's code, a factory trip's «ZR-… · factory · plate». It
+ * bot print: a batch's «KAS-012 [plate]», a factory trip's «ZR-… [plate] ·
+ * factory». It
  * was `arrivalCodesForPairs` while only a batch could be named, and was
  * renamed when what it returns changed, so no reader takes a label for a
  * code (a code is a lookup key; a label is not).
@@ -509,6 +516,9 @@ export async function arrivalRowsForLots(
       // the cause test, so one query answers both halves of the rule.
       batchCode: batches.code,
       batchId: batches.id,
+      // Beside the code on every label (the owner, 2026-12-10). An old
+      // column, so the read stays safe one migration behind.
+      batchPlate: batches.vehiclePlate,
       // The factory trip: NULL unless the landing is the prixod's own and the
       // prixod came off a trip heading HERE (the nested join below). Only
       // columns that predate 0133 — this read has callers that do not catch,
@@ -556,6 +566,7 @@ export async function arrivalRowsForLots(
       newestPerBox.lotId,
       batches.code,
       batches.id,
+      batches.vehiclePlate,
       sql`p.id`,
       sql`p.code`,
       sql`p.vehicle_plate`,
@@ -568,6 +579,7 @@ export async function arrivalRowsForLots(
     lotId: r.lotId,
     batchCode: r.batchCode,
     batchId: r.batchId,
+    batchPlate: r.batchPlate,
     pickup:
       r.pickupId && r.pickupCode && r.stopId
         ? {
