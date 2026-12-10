@@ -131,7 +131,8 @@ async function receive(key: keyof typeof lot, opts: { clientId: string; stopId?:
   receipt[key] = receiptId;
 }
 
-const label = (factory: string) => `${tripCode} · ${factory} · ${PLATE}`;
+// The trip's plate beside its code, then the factory (2026-12-10: «zavod reyslarida ham hudda shunday»).
+const label = (factory: string) => `${tripCode} [${PLATE}] · ${factory}`;
 
 beforeAll(async () => {
   actorId = (await db.select({ id: users.id }).from(users).where(eq(users.active, true)).limit(1))[0]!.id;
@@ -222,7 +223,7 @@ afterAll(async () => {
 });
 
 describe('the arrival rule names the factory trip', () => {
-  it('a prixod off the trip names it — code, its OWN stop’s factory, plate; the walk-in names nothing', async () => {
+  it('a prixod off the trip names it — code, plate, its OWN stop’s factory; the walk-in names nothing', async () => {
     const arrivals = await arrivalsForLots([lot.A, lot.B, lot.C], whId);
     expect(arrivals.get(lot.A)).toMatchObject({ codes: [tripCode], labels: [label(F1)] });
     expect(arrivals.get(lot.A)!.sources[0]).toMatchObject({ kind: 'pickup', id: tripId, factory: F1, plate: PLATE });
@@ -274,9 +275,9 @@ describe('the client card «Yuklar» names the trip, and opens it only through i
     return { arrivedOn: row.arrivedOn, open: view.pickupsOpen.has(tripId) };
   };
 
-  it('prints «ZR-… · factory · plate» as a trip, never as a batch', async () => {
+  it('prints «ZR-… [plate] · factory» as a trip, never as a batch', async () => {
     const { arrivedOn } = await arrivedOnA(reader('logist', null));
-    expect(arrivedOn).toEqual([{ kind: 'pickup', id: tripId, code: tripCode, label: label(F1) }]);
+    expect(arrivedOn).toEqual([{ kind: 'pickup', id: tripId, code: tripCode, plate: PLATE, label: label(F1) }]);
   });
 
   it('links /zavod/<trip> for the list door and for a receiver at its destination — and for nobody else', async () => {
@@ -331,7 +332,7 @@ describe('the papers say «shu zavoddan, shu mashinada»', () => {
     const headings = cells.filter((c) => c.product === '').map((c) => c.first);
     const tripHeading = headings.find((h) => h.startsWith(`${DOC.factoryPickup}: `));
     expect(tripHeading, headings.join(' | ')).toBeTruthy();
-    expect(tripHeading!.startsWith(`${DOC.factoryPickup}: ${tripCode} · ${F1}, ${F2} · ${PLATE} · `)).toBe(true);
+    expect(tripHeading!.startsWith(`${DOC.factoryPickup}: ${tripCode} [${PLATE}] · ${F1}, ${F2} · `)).toBe(true);
     expect(tripHeading).toMatch(/· \d{2}\.\d{2}\.\d{4} ·/);
     // The walk-in keeps its own words, and comes last.
     expect(headings.at(-1)!.startsWith(DOC.receivedHere)).toBe(true);
