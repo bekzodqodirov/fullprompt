@@ -87,6 +87,7 @@ vi.mock('@/modules/platform/notifications/service', async (original) => {
 import { db, pgClient } from '@/modules/platform/db/client';
 import {
   attachments,
+  batches,
   boxes,
   clients,
   crmActivities,
@@ -958,6 +959,12 @@ describe('12. the dock', () => {
     const truckRow = (await myThreads(P.logist)).find((x) => x.kind === 'batch' && x.id === truck.id);
     expect(truckRow?.label).toBe(`🚚 ${truck.code} · ${W.w0.code} → ${W.w1.code}`);
     expect(truckRow?.href).toBe(`/batches/${truck.id}#ichki`);
+    // A plate typed on the Mashina tab names the truck beside its code — the
+    // dock row and the Telegram ping head read this one label (2026-12-10).
+    await db.update(batches).set({ vehiclePlate: '01A123BC' }).where(eq(batches.id, truck.id));
+    expect((await threadLabels([{ kind: 'batch', id: truck.id }])).get(`batch:${truck.id}`)?.label).toBe(
+      `🚚 ${truck.code} [01A123BC] · ${W.w0.code} → ${W.w1.code}`,
+    );
   }, 60_000);
 
   it('a prixod is named the way its box says it: the marking big, else the client code — an empty marking is no marking', async () => {

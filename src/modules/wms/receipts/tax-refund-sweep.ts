@@ -64,6 +64,8 @@ import { taxRefundDepartedText, taxRefundTruckText, type TaxRefundPrixod } from 
 export interface TaxRefundTruck {
   batchId: string;
   code: string;
+  /** Printed beside the code in every message (`truckName`); null when none typed. */
+  plate: string | null;
   status: string;
   originWarehouseId: string;
   destWarehouseId: string;
@@ -110,7 +112,7 @@ export async function taxRefundTrucksInWindow(exec: Exec, batchIds?: readonly st
   if (batchIds !== undefined && batchIds.length === 0) return [];
   const only = batchIds === undefined ? sql`` : sql`AND b.id IN (${uuidList(batchIds)})`;
   const rows = (await exec.execute(sql`
-    SELECT b.id::text AS batch_id, b.code, b.status,
+    SELECT b.id::text AS batch_id, b.code, b.vehicle_plate AS plate, b.status,
            b.origin_warehouse_id::text AS origin, b.dest_warehouse_id::text AS dest,
            ow.name AS origin_name, dw.name AS dest_name
       FROM batches b
@@ -123,6 +125,7 @@ export async function taxRefundTrucksInWindow(exec: Exec, batchIds?: readonly st
   `)) as unknown as {
     batch_id: string;
     code: string;
+    plate: string | null;
     status: string;
     origin: string;
     dest: string;
@@ -132,6 +135,7 @@ export async function taxRefundTrucksInWindow(exec: Exec, batchIds?: readonly st
   return rows.map((row) => ({
     batchId: row.batch_id,
     code: row.code,
+    plate: row.plate,
     status: row.status,
     originWarehouseId: row.origin,
     destWarehouseId: row.dest,
@@ -313,7 +317,10 @@ export async function sweepTaxRefundTrucks(opts: { now: Date; batchIds?: string[
  * those nobody told him of at loading (`claimed`, read before the claim).
  */
 async function announceTruck(
-  truck: Pick<TaxRefundTruck, 'batchId' | 'code' | 'originWarehouseId' | 'destWarehouseId' | 'originName' | 'destName'>,
+  truck: Pick<
+    TaxRefundTruck,
+    'batchId' | 'code' | 'plate' | 'originWarehouseId' | 'destWarehouseId' | 'originName' | 'destName'
+  >,
   onTruck: readonly TaxRefundTruckRow[],
   stage: Stage,
   claimed: Map<string, Set<Stage>>,
@@ -334,6 +341,7 @@ async function announceTruck(
       stage === 'loading'
         ? taxRefundTruckText({
             truckCode: truck.code,
+            truckPlate: truck.plate,
             originName: truck.originName,
             destName: truck.destName,
             prixods: fresh,
@@ -343,6 +351,7 @@ async function announceTruck(
         : // The PRIXODS are counted; their client codes are listed once each.
           taxRefundDepartedText({
             truckCode: truck.code,
+            truckPlate: truck.plate,
             count: fresh.length,
             codes: [...new Set(fresh.map((row) => row.code))],
             link,
@@ -365,6 +374,7 @@ async function announceTruck(
       exceptUserId: null,
       text: taxRefundTruckText({
         truckCode: truck.code,
+        truckPlate: truck.plate,
         originName: truck.originName,
         destName: truck.destName,
         prixods: own,
@@ -393,7 +403,7 @@ export async function notifyTaxRefundDeparted(batchId: string, at: Date = new Da
   try {
     if (!(await taxRefundReady())) return 0;
     const [truck] = (await db.execute(sql`
-      SELECT b.code, b.origin_warehouse_id::text AS origin, b.dest_warehouse_id::text AS dest,
+      SELECT b.code, b.vehicle_plate AS plate, b.origin_warehouse_id::text AS origin, b.dest_warehouse_id::text AS dest,
              ow.name AS origin_name, dw.name AS dest_name,
              upper(btrim(ow.country)) = 'CN' AS from_china
         FROM batches b
@@ -402,6 +412,7 @@ export async function notifyTaxRefundDeparted(batchId: string, at: Date = new Da
        WHERE b.id = ${batchId}::uuid
     `)) as unknown as {
       code: string;
+      plate: string | null;
       origin: string;
       dest: string;
       origin_name: string;
@@ -416,6 +427,7 @@ export async function notifyTaxRefundDeparted(batchId: string, at: Date = new Da
       {
         batchId,
         code: truck.code,
+        plate: truck.plate,
         originWarehouseId: truck.origin,
         destWarehouseId: truck.dest,
         originName: truck.origin_name,

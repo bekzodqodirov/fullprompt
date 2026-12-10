@@ -20,6 +20,7 @@ import {
 import { calcWorkspaceHref, kartaHref, newestRequestOn } from '../calc/card-door';
 import { canWriteDeal } from '../deals/door';
 import { codeIdentity } from '../labels/code-identity';
+import { truckName } from '../../platform/text/truck-name';
 import { mayOpenLead } from './lead-door';
 import { threadDoorsFor, type ThreadReader } from './thread-door';
 import { involvedInDeal, involvementOf, plainSeller } from './thread-involvement';
@@ -905,14 +906,14 @@ export async function threadLabels(
         `)
       : Promise.resolve([] as { id: string; number: string | null; unclaimed_marking: string | null; client_code: string | null }[]),
     batchIds.length
-      ? db.execute<{ id: string; code: string; origin: string; dest: string }>(sql`
-          SELECT t.id::text AS id, t.code, o.code AS origin, d.code AS dest
+      ? db.execute<{ id: string; code: string; plate: string | null; origin: string; dest: string }>(sql`
+          SELECT t.id::text AS id, t.code, t.vehicle_plate AS plate, o.code AS origin, d.code AS dest
             FROM batches t
             JOIN warehouses o ON o.id = t.origin_warehouse_id
             JOIN warehouses d ON d.id = t.dest_warehouse_id
            WHERE t.id IN (${list(batchIds)})
         `)
-      : Promise.resolve([] as { id: string; code: string; origin: string; dest: string }[]),
+      : Promise.resolve([] as { id: string; code: string; plate: string | null; origin: string; dest: string }[]),
   ]);
   for (const row of leadRows) out.set(`lead:${row.id}`, { label: row.label, section: null });
   for (const row of dealRows) out.set(`deal:${row.id}`, { label: row.label, section: null });
@@ -927,8 +928,14 @@ export async function threadLabels(
     const who = marking || code ? ` · ${codeIdentity(marking, code).main}` : '';
     out.set(`receipt:${row.id}`, { label: `📦 ${row.number ?? '—'}${who}`, section: null });
   }
+  // The truck with its plate (`truckName`, the owner's 2026-12-10). On the
+  // dock's 360 px row the route is what gets cut when a plate is long —
+  // accepted: the plate names the truck, the route is one tap away.
   for (const row of batchRows) {
-    out.set(`batch:${row.id}`, { label: `🚚 ${row.code} · ${row.origin} → ${row.dest}`, section: null });
+    out.set(`batch:${row.id}`, {
+      label: `🚚 ${truckName(row.code, row.plate)} · ${row.origin} → ${row.dest}`,
+      section: null,
+    });
   }
   return out;
 }

@@ -4,12 +4,19 @@
  * at «Jo‘natish», and the three staff Telegram messages (the 10-minute
  * heads-up, «jo‘nadi», and «the papers already went to the agent»).
  *
- * Pure and import-free on purpose: the card's client component (BatchActions)
- * and the server's sweep read the SAME formatter, so the codes a person
- * confirmed on the screen and the codes the server re-counted are cut the
- * same way. Staff Telegram texts are pre-rendered Uzbek (the CargoWaiting
- * precedent, DECISIONS #164); the card's sentence goes through the bundles.
+ * Pure on purpose, its one import (`truckName`) itself import-free: the
+ * card's client component (BatchActions) and the server's sweep read the SAME
+ * formatter, so the codes a person confirmed on the screen and the codes the
+ * server re-counted are cut the same way. Staff Telegram texts are
+ * pre-rendered Uzbek (the CargoWaiting precedent, DECISIONS #164); the card's
+ * sentence goes through the bundles.
+ *
+ * The truck is NAMED with its plate — «KA-045 [01A123BC]» (`truckName`, the
+ * owner's 2026-12-10) — from `truckCode` + `truckPlate`; the code alone stays
+ * the key the rest of the sweep compares. A message is stored as it is sent,
+ * so a plate typed afterwards is not on one already written.
  */
+import { truckName } from '../../platform/text/truck-name';
 
 /** How many prixod codes a sentence names before it only counts the rest. */
 export const TAX_REFUND_CODES_SHOWN = 5;
@@ -59,13 +66,14 @@ function linkLine(link: string): string {
  */
 export function taxRefundTruckText(input: {
   truckCode: string;
+  truckPlate: string | null;
   originName: string;
   destName: string;
   prixods: readonly TaxRefundPrixod[];
   total: number;
   link: string;
 }): string {
-  const lines = [`🧾 Tax refund — ${input.truckCode} (${input.originName} → ${input.destName}):`];
+  const lines = [`🧾 Tax refund — ${truckName(input.truckCode, input.truckPlate)} (${input.originName} → ${input.destName}):`];
   for (const p of input.prixods.slice(0, TAX_REFUND_LINES)) lines.push(`• ${taxRefundPrixodLine(p)}`);
   if (input.prixods.length > TAX_REFUND_LINES) lines.push(`… yana ${input.prixods.length - TAX_REFUND_LINES} ta`);
   if (input.total > input.prixods.length) lines.push(`(bu mashinada jami ${input.total} ta tax refund prixod)`);
@@ -83,12 +91,13 @@ export function taxRefundTruckText(input: {
  */
 export function taxRefundDepartedText(input: {
   truckCode: string;
+  truckPlate: string | null;
   count: number;
   codes: readonly string[];
   link: string;
 }): string {
   return [
-    `🧾 ${input.truckCode} jo‘nadi — ichida ${input.count} ta tax refund prixod: ${taxRefundCodesText(input.codes)}`,
+    `🧾 ${truckName(input.truckCode, input.truckPlate)} jo‘nadi — ichida ${input.count} ta tax refund prixod: ${taxRefundCodesText(input.codes)}`,
     'Agentga hujjatlar yuborildimi?',
     linkLine(input.link),
   ].join('\n');
@@ -109,12 +118,13 @@ export function taxRefundAfterPapersText(input: {
   number: string | null;
   on: boolean;
   truckCode: string;
+  truckPlate: string | null;
   sentToAgentAt: string;
   link: string;
 }): string {
   const head = input.number ? `${input.code} (${input.number})` : input.code;
   return [
-    `🧾 ${head} tax refund belgisi ${input.on ? 'qo‘yildi' : 'olib tashlandi'} — ${input.truckCode} hujjatlari agentga ${taxRefundDayMonth(input.sentToAgentAt)} yuborilgan, invoys/packing listni qayta yuklab, agentga qayta yuboring`,
+    `🧾 ${head} tax refund belgisi ${input.on ? 'qo‘yildi' : 'olib tashlandi'} — ${truckName(input.truckCode, input.truckPlate)} hujjatlari agentga ${taxRefundDayMonth(input.sentToAgentAt)} yuborilgan, invoys/packing listni qayta yuklab, agentga qayta yuboring`,
     linkLine(input.link),
   ].join('\n');
 }

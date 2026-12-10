@@ -6,6 +6,7 @@ import { ROLE_MATRIX } from '@/modules/platform/rbac/catalog';
 import { db, pgClient } from '@/modules/platform/db/client';
 import {
   attachments,
+  batches,
   boxes,
   clients,
   tgMessages,
@@ -253,6 +254,53 @@ describe('the bot answers "where is it?"', () => {
     expect(seller?.mapClientCode).toBe(clientCode);
     // A box or a truck answer carries no client map.
     expect((await botLookupAnswer(boss(), batch!.code))?.mapClientCode).toBeUndefined();
+  });
+
+  it('a plated truck: the box and transit lines name its plate, and the plate typed any way finds it (2026-12-10)', async () => {
+    const lot = await makeLot(2);
+    const sub = await submitPlan(
+      { originWarehouseId: originId, destWarehouseId: destId, lines: [{ lotId: lot.lotId, boxCount: 2 }] },
+      ctx(),
+    );
+    const { batch } = await recordVerdict({ versionId: sub.version.id, verdict: 'approved' }, ctx());
+    await ingestLoadScans(
+      lot.shortCodes.map((code) => ({
+        clientEventUuid: uuidv4(),
+        batchId: batch!.id,
+        code,
+        method: 'qr' as const,
+        addedOnSpot: false,
+        scannedAt: new Date().toISOString(),
+      })),
+      ctx(),
+    );
+    await departBatch(batch!.id, ctx());
+    // This file's own truck; the digits are the run's, so another run's truck never answers.
+    const digits = String(Date.now()).slice(-5);
+    await db.update(batches).set({ vehiclePlate: `01 A ${digits} BC` }).where(eq(batches.id, batch!.id));
+
+    expect(await botLookup(boss(), lot.shortCodes[0]!)).toContain(
+      `Partiya: ${batch!.code} [01 A ${digits} BC] (yo‘lda)`,
+    );
+    expect((await botLookupAnswer(boss(), clientCode))?.text).toContain(
+      `🚚 ${batch!.code} [01 A ${digits} BC] (${WH_O} → ${WH_D}) yo‘lda: 2 karobka`,
+    );
+
+    // Typed unspaced, lower case, and on a Russian keyboard (Cyrillic А В С).
+    for (const typed of [`01a${digits}bc`, `01 А ${digits} ВС`]) {
+      const found = await botLookup(boss(), typed);
+      expect(found, typed).toContain(`🚚 ${batch!.code}\n`);
+      expect(found, typed).toContain(`Mashina: 01 A ${digits} BC`);
+    }
+    // A hand whose warehouses the truck never touched: the typed plate and
+    // «not yours» — never the truck's name.
+    const stranger = await botLookup(
+      { id: actorId, permissions: new Set(['scan.unload']), warehouseScoped: true, warehouseIds: [uuidv4()] },
+      `01a${digits}bc`,
+    );
+    expect(stranger).toBe(`🚚 01a${digits}bc\nBu sizning omboringizda emas.`);
+    // Another plate's digits find nothing.
+    expect(await botLookup(boss(), `01a${digits}xx`)).toBeNull();
   });
 
   it('a warehouse row wears 🏭, and the phone goes only to whoever may read it (2026-09-26)', async () => {

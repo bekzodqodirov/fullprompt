@@ -2,6 +2,7 @@ import { cache } from 'react';
 import { and, asc, eq, sql, type SQL } from 'drizzle-orm';
 import { db, type Db, type Tx } from '../../platform/db/client';
 import { auditLog, users } from '../../platform/db/schema';
+import { foldPlate } from '../../platform/text/truck-name';
 
 /**
  * The names a truck WORE ON THE ROAD — the only home of `before->>'code'` in
@@ -519,7 +520,39 @@ export function formerNames(rows: readonly Pick<FormerCodeRow, 'from'>[], curren
  * index, never a probe per row (#152).
  */
 export function batchTextMatchSql(like: string): SQL {
-  return sql`("batches"."code" ILIKE ${like} OR "batches"."vehicle_plate" ILIKE ${like} OR "batches"."driver_name" ILIKE ${like} OR "batches"."id" IN (SELECT a.entity_id FROM audit_log a WHERE ${PRED_A} AND (a.before->>'code') ILIKE ${like}))`;
+  return sql`("batches"."code" ILIKE ${like} OR "batches"."vehicle_plate" ILIKE ${like} OR "batches"."driver_name" ILIKE ${like}${plateArmSql(like)} OR "batches"."id" IN (SELECT a.entity_id FROM audit_log a WHERE ${PRED_A} AND (a.before->>'code') ILIKE ${like}))`;
+}
+
+/**
+ * `foldPlate`'s look-alike letters in both cases, for SQL's `translate` —
+ * BEFORE `upper()`, which under a C ctype raises ASCII only. Kept beside the
+ * arm that reads them; the JS fold is the definition (platform/text).
+ */
+const PLATE_LOOKALIKES_FROM = 'АВЕКМНОРСТУХавекмнорстух';
+const PLATE_LOOKALIKES_TO = 'ABEKMHOPCTYXABEKMHOPCTYX';
+
+/**
+ * The plate as the YARD types it (the owner, 2026-12-10): «01 A 123 BC»
+ * finds «01A123BC» and the reverse — spaces, dashes, case and a Russian
+ * keyboard's look-alike letters set aside on both sides. The needle is
+ * `foldPlate` of what was typed; the stored plate is folded here in SQL the
+ * same way for every separator a plate is written with (ASCII space and
+ * punctuation, and «·» — a Chinese plate's own dot). A character class wider
+ * than ASCII would answer by the database's ctype (C.UTF-8 in this
+ * container, a locale on his server), so it is not used. Only for a needle
+ * with a digit in it — every plate carries one, a driver's name does not,
+ * and the name searches pay nothing for this arm.
+ *
+ * `like` is the caller's `likeNeedle(text)` (`%text%`, wildcards escaped):
+ * the typed text is read back out of it, so the ONE match keeps its one
+ * argument and ⌘K, the /batches archive and the cost picker all find a plate
+ * the same way.
+ */
+function plateArmSql(like: string): SQL {
+  const typed = /^%([\s\S]*)%$/.exec(like)?.[1]?.replace(/\\([\\%_])/g, '$1') ?? '';
+  const folded = foldPlate(typed);
+  if (folded.length < 3 || !/\d/.test(folded)) return sql``;
+  return sql` OR strpos(upper(regexp_replace(translate(normalize(coalesce("batches"."vehicle_plate", ''), NFKC), ${PLATE_LOOKALIKES_FROM}, ${PLATE_LOOKALIKES_TO}), '[[:space:][:punct:]·]', '', 'g')), ${folded}) > 0`;
 }
 
 /**

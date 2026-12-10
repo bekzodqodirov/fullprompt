@@ -24,6 +24,7 @@ import { isUuidShaped } from '../../platform/audit/fields';
 import { PRESENT_STATUSES } from './present';
 import { qrlessBoxSql, qrlessJoinedSql } from '../labels/qrless-sql';
 import { lastScanIsCountSql } from '../scanning/count-rules';
+import { truckName } from '../../platform/text/truck-name';
 
 export class InventoryError extends Error {
   constructor(public readonly code: string) {
@@ -540,7 +541,7 @@ export async function acceptFoundBox(
         exceptUserId: actorId,
         text:
           `↩️ ${summary.shortCode} (${summary.clientCode ?? summary.marking ?? '?'}) ` +
-          `${summary.fromBatchCode} reysida deb yozilgan edi — ${warehouse.code} skladida topilib, qabul qilindi.`,
+          `${truckName(summary.fromBatchCode, summary.fromBatchPlate)} reysida deb yozilgan edi — ${warehouse.code} skladida topilib, qabul qilindi.`,
       }).catch(() => {});
     }
   }

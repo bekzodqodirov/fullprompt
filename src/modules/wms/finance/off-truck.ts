@@ -5,6 +5,7 @@ import { usersWithPermission } from '../../platform/notifications/service';
 import { internalLegSql } from '../batches/internal';
 import { FOUND_BACK_CAUSES, FOUND_BACK_SQL, clientAboardSql, riderRowsSql, rideMovementSql } from '../batches/riders';
 import type { Exec } from './unpriced';
+import { truckName } from '../../platform/text/truck-name';
 
 /**
  * A price whose cargo left the truck (owner, 2026-09-25, Q21a: «ogohlantirish
@@ -401,7 +402,7 @@ export async function notifyPricedCargoLeft(
     type: 'PricedCargoLeft',
     exceptUserId: actorId ?? null,
     text:
-      `💰 ${rows[0]!.batchCode} — narx qo‘yilgan, yuki qoldi\n` +
+      `💰 ${noticeTruck(rows[0]!)} — narx qo‘yilgan, yuki qoldi\n` +
       lines.join('\n') +
       (rows.length > lines.length ? `\n… +${rows.length - lines.length}` : '') +
       `\nNarxni yuk ketgan mashinaga buxgalter ko‘chiradi (🚚 Ko‘chirish).` +
@@ -446,7 +447,7 @@ export async function notifyPricedCargoGrew(
     type: 'PricedCargoGrew',
     exceptUserId: actorId ?? null,
     text:
-      `💰 ${told[0]!.batchCode} — narx qo‘yilgandan keyin yuk ko‘paydi\n` +
+      `💰 ${noticeTruck(told[0]!)} — narx qo‘yilgandan keyin yuk ko‘paydi\n` +
       told.map((row) => `${row.clientCode} $${row.chargedUsd.toFixed(2)} — +${row.grewBoxIds.length} karobka narxsiz`).join('\n') +
       `\nQo‘shilgan karobkalarga narx qo‘ying yoki narxni qayta kiriting.` +
       `\n${appUrl}/batches/${batchId}/pricing`,
@@ -490,11 +491,22 @@ export async function notifyPricedCargoTakenBack(
     type: 'PricedCargoLeft',
     exceptUserId: actorId ?? null,
     text:
-      `💰 ${told[0]!.batchCode} — narx qo‘yilgandan keyin yuk kamaydi\n` +
+      `💰 ${noticeTruck(told[0]!)} — narx qo‘yilgandan keyin yuk kamaydi\n` +
       told
         .map((row) => `${row.clientCode} $${row.chargedUsd.toFixed(2)} — ${row.droppedBoxIds.length} karobka mashinadan chiqdi`)
         .join('\n') +
       `\nNarxni kamaytiring yoki qayta kiriting.` +
       `\n${appUrl}/batches/${batchId}/pricing`,
   });
+}
+
+/**
+ * The truck the three price notices above name — «TAS-012 [01A123BC]»
+ * (`truckName`, the owner's 2026-12-10). The plate is the one
+ * `offTruckPrices` reads beside the code (`batchPlate`); `batchCode` stays the
+ * key the pricing page looks the truck up by. The text is stored as it is
+ * sent, so a plate typed afterwards is not on a notice already written.
+ */
+function noticeTruck(row: { batchCode: string; batchPlate?: string | null }): string {
+  return truckName(row.batchCode, row.batchPlate ?? null);
 }
