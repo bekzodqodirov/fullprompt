@@ -403,7 +403,7 @@ describe('the two warehouse sentences, said in natural words and in every langua
   });
 
   it('the model is told both sentences in all six languages in the prompt (the tool: agent-answers.integration)', () => {
-    const head = stableHead({ styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT });
+    const head = stableHead({ styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 });
     for (const l of AGENT_LOCALES) {
       expect(head, l).toContain(WAREHOUSE_SENTENCES[l].condition);
       expect(head, l).toContain(WAREHOUSE_SENTENCES[l].factory);

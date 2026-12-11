@@ -70,27 +70,36 @@ describe('«quoted» — one predicate over what the draft STORED (§3.2 crm 6)'
 describe('which stage a sent reply asks for (§3.2)', () => {
   it('the kinds are an ALLOW-list: reply, his 💵 and the hand-back — part 3’s greeting moves nothing until named', () => {
     expect([...AFTER_SENT_STAGE_KINDS]).toEqual(['reply', 'price', 'hand_back']);
-    for (const kind of AFTER_SENT_STAGE_KINDS) expect(stageAskOf({ kind, leadId: 'l', quoted: null, openCalc: false }).want).toBe('ai_contacted');
+    for (const kind of AFTER_SENT_STAGE_KINDS) expect(stageAskOf({ kind, leadId: 'l', quoted: null, openCalc: false, answered: true }).want).toBe('ai_contacted');
     for (const kind of ['greeting', 'followup', 'broadcast', '']) {
-      expect(stageAskOf({ kind, leadId: 'l', quoted: 'calc', openCalc: false })).toEqual({ want: null, reason: 'kind' });
+      expect(stageAskOf({ kind, leadId: 'l', quoted: 'calc', openCalc: false, answered: true })).toEqual({ want: null, reason: 'kind' });
     }
   });
 
   it('a client chat (no lead on the row) moves nothing — a won lead’s client chat stays where the sale is', () => {
-    expect(stageAskOf({ kind: 'reply', leadId: null, quoted: 'calc', openCalc: false })).toEqual({ want: null, reason: 'client_chat' });
+    expect(stageAskOf({ kind: 'reply', leadId: null, quoted: 'calc', openCalc: false, answered: true })).toEqual({ want: null, reason: 'client_chat' });
   });
 
   it('a quote asks «AI narx aytdi»; anything else «AI birinchi javob berdi»', () => {
     for (const q of ['price', 'offer', 'calc', 'estimate'] as const) {
-      expect(stageAskOf({ kind: 'reply', leadId: 'l', quoted: q, openCalc: false })).toEqual({ want: 'ai_quoted' });
+      expect(stageAskOf({ kind: 'reply', leadId: 'l', quoted: q, openCalc: false, answered: true })).toEqual({ want: 'ai_quoted' });
     }
-    expect(stageAskOf({ kind: 'hand_back', leadId: 'l', quoted: null, openCalc: true })).toEqual({ want: 'ai_contacted' });
+    expect(stageAskOf({ kind: 'hand_back', leadId: 'l', quoted: null, openCalc: true, answered: true })).toEqual({ want: 'ai_contacted' });
+  });
+
+  it('stage 1b: a turn whose prose never went — a holding line or a block alone — answered nothing and moves nothing', () => {
+    for (const quoted of [null, 'calc', 'estimate'] as const) {
+      expect(stageAskOf({ kind: 'reply', leadId: 'l', quoted, openCalc: false, answered: false })).toEqual({ want: null, reason: 'no_answer' });
+    }
+    // The kind and the client chat are judged first: their reasons stay what they were.
+    expect(stageAskOf({ kind: 'greeting', leadId: 'l', quoted: null, openCalc: false, answered: false })).toEqual({ want: null, reason: 'kind' });
+    expect(stageAskOf({ kind: 'reply', leadId: null, quoted: null, openCalc: false, answered: false })).toEqual({ want: null, reason: 'client_chat' });
   });
 
   it('his §7 Q12 ⭐ a: a truck estimate while a VED job is open sits on the job — a VED price, his 💵, an offer still move', () => {
-    expect(stageAskOf({ kind: 'reply', leadId: 'l', quoted: 'estimate', openCalc: true })).toEqual({ want: null, reason: 'open_calc' });
+    expect(stageAskOf({ kind: 'reply', leadId: 'l', quoted: 'estimate', openCalc: true, answered: true })).toEqual({ want: null, reason: 'open_calc' });
     for (const q of ['price', 'offer', 'calc'] as const) {
-      expect(stageAskOf({ kind: 'reply', leadId: 'l', quoted: q, openCalc: true })).toEqual({ want: 'ai_quoted' });
+      expect(stageAskOf({ kind: 'reply', leadId: 'l', quoted: q, openCalc: true, answered: true })).toEqual({ want: 'ai_quoted' });
     }
   });
 });
@@ -168,7 +177,7 @@ describe('the model learns the lead’s stage — on the chat block’s lead lin
   });
 
   it('the cached head and the run’s tail never carry it: the head is the same bytes whatever stage a lead is on', () => {
-    const head = stableHead({ styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT });
+    const head = stableHead({ styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 });
     expect(head).not.toMatch(/bosqich: /u);
     // One STATIC sentence tells the model what the line is (cache-safe: the same bytes for every chat).
     expect(head).toContain(LEAD_STAGE_RULE);
@@ -230,12 +239,17 @@ describe('the listener’s seam — the job is queued from the `sent` branch alo
     expect(settledBody).not.toContain('onAgentReplySent');
   });
 
-  it('the worker retries a database error only: no catch around the job, and the sweep re-queues under the same id', () => {
+  it('the worker retries a database error only: no catch around the job, and the sweep re-queues a part under the live hook’s own id', () => {
     const jobs = read('src/modules/wms/agent/jobs.ts');
     const worker = jobs.slice(jobs.indexOf('boss.work<AgentAfterSentJob>(JOB_AGENT_AFTER_SENT'), jobs.indexOf('await boss.createQueue(JOB_AGENT_OWNER_ANSWER)'));
     expect(worker).toContain('await handleAfterSent(job.data)');
     expect(worker).not.toMatch(/catch/u);
-    expect(jobs).toContain("enqueue(JOB_AGENT_AFTER_SENT, { outboxId: id } satisfies AgentAfterSentJob, { id, retryLimit: AFTER_SENT_RETRY_LIMIT })");
+    expect(jobs).toContain('enqueue(JOB_AGENT_AFTER_SENT, { outboxId } satisfies AgentAfterSentJob, { id: jobId, retryLimit: AFTER_SENT_RETRY_LIMIT })');
+    // Stage 1b: a part the mark lacks goes again under its ROW's id — the hook's (settle-hooks), so the two never run
+    // it twice — and a settled turn with no stage under its DRAFT's, since the last part's own job id is spent.
+    const net = read('src/modules/wms/agent/after-sent.ts');
+    expect(net).toContain('for (const r of parts) if ((await enqueue(r.id, r.id)) !== null) queued += 1;');
+    expect(net).toContain('for (const r of stages) if ((await enqueue(r.id, afterSentStageJobId(r.draft_id))) !== null) queued += 1;');
   });
 
   it('the job never asks agentRunning — it records a reply that already went (crm 9)', () => {

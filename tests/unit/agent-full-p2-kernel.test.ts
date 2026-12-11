@@ -145,7 +145,16 @@ describe('settings with a door of their own (K5) and their shapes', () => {
       'client_ai_contact',
       'lead_assign_ai',
     ];
-    expect(KEYS.sort()).toEqual([...P2_KEYS, ...TOLIQ_1A_KEYS].sort());
+    // DELIBERATE EDIT (stage 1b kernel): five more boxes on the AI page — the deputy's minutes, his working hours
+    // and days, the messages a reply may carry, the holding line. Their shapes are pinned where they are read
+    // (`agent-work-clock.test.ts`, `agent-turn-parts.test.ts`, `agent-engine-reserved.test.ts`).
+    const TOLIQ_1B_KEYS = ['agent_escalate_minutes', 'agent_work_hours', 'agent_work_days', 'agent_turn_max_parts', 'agent_holding_on'];
+    expect(KEYS.sort()).toEqual([...P2_KEYS, ...TOLIQ_1A_KEYS, ...TOLIQ_1B_KEYS].sort());
+    expect(SETTING_DEFAULTS.agent_escalate_minutes).toBe(15);
+    expect(SETTING_DEFAULTS.agent_work_hours).toBe('09:00-19:00');
+    expect(SETTING_DEFAULTS.agent_work_days).toBe('1-6');
+    expect(SETTING_DEFAULTS.agent_turn_max_parts).toBe(3);
+    expect(SETTING_DEFAULTS.agent_holding_on).toBe(true);
     expect(SETTING_DEFAULTS.agent_calc_markup_kind).toBe('percent');
     expect(SETTING_DEFAULTS.agent_calc_markup_value).toBe('');
     expect(SETTING_DEFAULTS.agent_calc_open_limit).toBe(OPEN_CALC_CAP_SEAT_DEFAULT);
@@ -369,9 +378,13 @@ describe('the live head forgives our own send for an OWNER-started reply only (K
     expect(ownerStartedDraft({ kind: null, policy: null })).toBe(false);
   });
 
-  it('the store forgives only for an owner-started row — every other draft’s set is EMPTY (two inbound replies must not both go)', () => {
+  it('the store forgives another reply’s words only for an owner-started row — every other draft forgives its own turn and the holding lines alone (two inbound replies must not both go)', () => {
     const store = strip(readFileSync('src/modules/wms/agent/outbox-store.ts', 'utf8'));
-    expect(store).toMatch(/const forgivenOut: ReadonlySet<bigint> = ownerStartedDraft\(clocked\)\s*\?\s*new Set\(\(chat\.own_sent \?\? \[\]\)\.map\(\(id\) => BigInt\(id\)\)\)\s*:\s*new Set<bigint>\(\);/u);
+    // K1's set under `ownerStartedDraft` only; on every draft (stage 1b P1) the turn's own earlier parts — part 2 sees
+    // part 1 newer than the anchor — and the holding lines, which answered nothing.
+    expect(store).toMatch(/const forgivenOut: ReadonlySet<bigint> = new Set\(\[\s*\.\.\.\(ownerStartedDraft\(clocked\) \? \(chat\.own_sent \?\? \[\]\) : \[\]\),\s*\.\.\.\(chat\.turn_sent \?\? \[\]\),\s*\]\.map\(\(id\) => BigInt\(id\)\)\);/u);
+    expect(store.match(/chat\.own_sent/gu)).toHaveLength(1);
+    expect(store).toMatch(/AND \(x\.draft_id = \$\{row\.draftId\}::uuid OR \$\{partKindSql\(sql\.raw\('x'\)\)\} = 'holding'\)\s*\) AS turn_sent/u);
     const step = strip(readFileSync('src/modules/wms/agent/send-step.ts', 'utf8'));
     expect(step).toMatch(/liveHeadVerdict\(head, row\.answersTgMessageId, deps\.isNudge, AGENT_LIMITS\.headMessages, facts\.forgivenOut\)/u);
   });

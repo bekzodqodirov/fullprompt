@@ -2,6 +2,7 @@ import type { CalcFacts, CalcSection } from '../calc/intake';
 import type { LessonSetMark } from './lesson-rules';
 import type { PolicyMemory } from './policy-input';
 import type { PolicyResult } from './policy';
+import type { TurnPart } from './turn';
 
 /** The shapes a draft row stores — shared by the writer, the card and the decision. */
 
@@ -168,19 +169,38 @@ export interface DraftPolicyJson {
    */
   calcAnswer?: { requestId: string };
   /**
-   * What the reply settled on the card once it was SENT (SPEC-P2-v2 §2.4, §3.2; after-sent.ts) — written once, by the
-   * after-sent job's last step: its absence on a sent row is what the sweep's net re-queues. `offer` = the holder's
-   * card lines («💳 Kartaga yozildi: 1 359 $» or why not), `stage` = the stage step's outcome code (for the record).
+   * What the reply settled on the card once it was SENT (SPEC-P2-v2 §2.4, §3.2; after-sent.ts) — the after-sent job's
+   * last step writes it: its absence on a sent row is what the sweep's net re-queues. `offer` = the holder's card lines
+   * («💳 Kartaga yozildi: 1 359 $» or why not), `stage` = the stage step's outcome code (for the record). Since stage 1b
+   * one job runs per PART that went, so the mark grows part by part (`AfterSentMark.parts`).
    */
   afterSent?: AfterSentMark;
+  /**
+   * The turn's parts when it is MORE than one plain message (stage 1b P1, turn.ts): two or three prose parts, or a
+   * part the code appended (`block`, `holding`). `proposed_body` is always these JOINED (`joinParts`), so every reader
+   * that knows nothing of parts reads the turn it always read; the card, the press digest and the approval's outbox
+   * rows read them through `partsOf`, which trusts them only while they still make the body. Absent = one prose part
+   * — every draft written before 1b, and every one-message turn after it.
+   */
+  parts?: TurnPart[];
 }
 
-/** The after-sent job's record on its draft (§2.4, §3.2). */
+/**
+ * The after-sent job's record on its draft (§2.4, §3.2). Since stage 1b the job runs once per outbox row — per PART of a
+ * turn — and each run merges into this one mark (after-sent.ts `mergeMark`): the offer lines of every part, in order, each
+ * once; the stage ONCE, by the run that finds the turn settled.
+ */
 export interface AfterSentMark {
-  /** ISO — when the job finished. */
+  /** ISO — when the job first wrote this mark. */
   at: string;
   offer: string[];
-  stage: string;
+  /** The stage step's outcome code — absent while the turn has not settled (a later part still on its way). */
+  stage?: string;
+  /**
+   * The parts (`agent_outbox.part_no`) whose `sent` the job has recorded. Absent on a mark written before 1b: that reply
+   * was ONE row and its mark recorded everything — the part and the stage.
+   */
+  parts?: number[];
 }
 
 export type ForcedQuestion = 'rail' | 'avia';

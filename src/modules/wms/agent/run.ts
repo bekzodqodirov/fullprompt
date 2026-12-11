@@ -6,11 +6,11 @@ import { agentConversations, agentRuns, clients, tgChatRules, tgMessageFlags, tg
 import { enqueue } from '../../platform/jobs/boss';
 import { logger } from '../../platform/logger';
 import { tashkentDay, tashkentDayStart } from '../../platform/time/tashkent';
-import { aviaDays, readAgentPersonaName, type AviaDays } from '../../platform/settings/service';
+import { aviaDays, readAgentPersonaName, readAgentTurnMaxParts, type AviaDays } from '../../platform/settings/service';
 import { canLogInSql } from '../../platform/users/login';
 import { pumpIsFresh, readGuard } from '../crm/account-guard';
 import { lateNote } from './card';
-import { agentRunning, agentTablesReady, readAgentConfig, type AgentConfig } from './config';
+import { agentEngineReady, agentRunning, agentTablesReady, readAgentConfig, type AgentConfig } from './config';
 import { chatForm, loadContext, silenceOf, type AgentContext, type AviaCargo, type ChatMessage, type QuotedRoad } from './context';
 import { eligibleForRun, type EligibilityFacts, type Ineligible } from './eligibility';
 import { anchorMaxAgeMsForTrigger, type OwnerTrigger } from './anchor-clock';
@@ -53,6 +53,7 @@ import {
 } from './numbers';
 import { AI_HONEST_LINE, CUSTOMS_OFFER_SENTENCE, hanOnly, nameWordsOf, type PolicyResult } from './policy';
 import { AGENT_LOCALES } from './locale';
+import { composeTurn, joinParts, partTexts, partsOfReply, proseOf, readingsOf, type TurnPart } from './turn';
 
 /**
  * One run of the AI sotuvchi for one customer message (spec §17.3).
@@ -89,7 +90,13 @@ export type RunResult =
 
 export interface ComposeReply {
   replyNeeded: boolean;
+  /** The reply as ONE text — its parts joined (turn `joinParts`): what every pre-1b reader and the whole-text check read. */
   replyText: string;
+  /**
+   * The reply as its MESSAGES (stage 1b P1, turn.ts), read only through `partsOfReply`, which trusts them while they
+   * still make `replyText`. Absent — a reply composed with a text alone (a test's, a tayyor matn's) — is one prose part.
+   */
+  parts?: TurnPart[];
   language: AgentLocale;
   glossUz: string;
   category: string;
@@ -125,6 +132,12 @@ interface LoopResult {
    * matn (`systemLoop`) states no day, and nothing then vouches for one. REQUIRED, so no loop forgets which days it was.
    */
   aviaDays: AviaDays | null;
+  /**
+   * How many messages this run's turn may be (`agent_turn_max_parts`, stage 1b P1) — the number rule 3 TOLD the model,
+   * so `withTurn` fits the reply into the count the model was asked for. 1 for a tayyor matn (`systemLoop`), which is
+   * one message by construction. REQUIRED, like the days: the prompt and the fold read one number.
+   */
+  turnParts: number;
 }
 
 const CAP_LOCK = 'agent_run_cap';
@@ -220,12 +233,26 @@ export function confidenceOf(v: unknown): number | null {
   return Math.round(v * 100) / 100;
 }
 
+/**
+ * The model's `reply_parts` as prose parts: strings, trimmed, the empty ones dropped — a strict schema can say neither
+ * «non-empty» nor «at most three». The count is not judged here: `withTurn` fits the parts into the turn's messages.
+ */
+export function replyPartsOf(v: unknown): TurnPart[] {
+  if (!Array.isArray(v)) return [];
+  return v
+    .map((x) => asText(x).trim())
+    .filter((t) => t !== '')
+    .map((body): TurnPart => ({ kind: 'prose', body }));
+}
+
 function parseCompose(input: Record<string, unknown>): ComposeReply {
   const lang = AGENT_LOCALES.find((l) => l === input.language) ?? 'uz';
   const actions = Array.isArray(input.actions) ? (input.actions as Record<string, unknown>[]) : [];
+  const parts = replyPartsOf(input.reply_parts);
   return {
     replyNeeded: input.reply_needed !== false,
-    replyText: asText(input.reply_text).trim(),
+    replyText: joinParts(parts),
+    parts,
     language: lang,
     glossUz: asText(input.gloss_uz).trim(),
     category: asText(input.category) || 'other',
@@ -285,6 +312,11 @@ export async function runLoop(input: {
    * offer, its words and its day sources say this pair in every round, and the loop hands it on to `memoryFor`.
    */
   aviaDays: AviaDays;
+  /**
+   * How many messages a reply may be (`agent_turn_max_parts`, stage 1b P1), read ONCE for the run like the days: rule 3
+   * says this number in every round, and the loop hands it on to `withTurn`, which fits the reply into it.
+   */
+  turnParts: number;
 }): Promise<LoopResult> {
   const { ctx } = input;
   const started = input.now().getTime();
@@ -326,6 +358,7 @@ export async function runLoop(input: {
         lessons: input.lessons,
         persona: input.persona,
         aviaDays: input.aviaDays,
+        turnParts: input.turnParts,
       }),
       system: runTail({ day: input.day, canary: input.canary }),
       messages,
@@ -341,7 +374,7 @@ export async function runLoop(input: {
     messages.push({ role: 'assistant', content: res.content });
     const uses = res.content.filter((b): b is Extract<ModelBlock, { type: 'tool_use' }> => b.type === 'tool_use');
     const compose = uses.find((u) => u.name === 'compose_reply');
-    if (compose) return { compose: parseCompose(compose.input), tools, outcomes, usage, aviaDays: input.aviaDays };
+    if (compose) return { compose: parseCompose(compose.input), tools, outcomes, usage, aviaDays: input.aviaDays, turnParts: input.turnParts };
     if (uses.length === 0) throw new Error(res.stopReason === 'max_tokens' ? 'max_tokens' : 'no_compose');
     const results: ModelBlock[] = [];
     for (const u of uses) {
@@ -553,13 +586,29 @@ export function ourLineAsks(body: string | null | undefined): boolean {
 }
 
 /**
+ * What a run's settle may write onto its ledger row: everything but the TRIGGER, the run's birth fact (written once,
+ * by the reservation). `tests/unit/agent-engine-reserved.test.ts` counts the two `{ ...settle }` writes as writers of
+ * `agent_runs` it cannot read, and leans on this type for why they can never write a reserved trigger (stage 1b).
+ */
+type RunSettle = Partial<Omit<typeof agentRuns.$inferInsert, 'trigger'>>;
+
+/**
  * The run's tool calls and its tokens, written onto its ledger row the moment the model loop returns — before the
  * draft (stage 1a, J3). A reply that goes at once is pressed seconds later, by this run or by the minute sweep, and
  * either reads what the run CALLED: a cargo-status reply judged on a row whose calls were still unwritten (the run's
  * `finally` writes them last) is refused `status_unbacked`. The `finally` writes them again, with the outcome; a
  * failure here only logs — the press of this very run holds the calls in its hand anyway.
  */
-async function settleToolCalls(runId: string, settle: Partial<typeof agentRuns.$inferInsert>): Promise<void> {
+/**
+ * How many messages this run's reply may be (rule 3, `withTurn`): the setting where 0155 is there. One migration behind,
+ * the approval writes ONE row with the joined text (`turnMessages`), so the model is asked for the one message every
+ * reply was before 1b — never parts that would go joined past the per-message limit each was checked against (G4).
+ */
+async function turnPartsAllowed(): Promise<number> {
+  return (await agentEngineReady()) ? readAgentTurnMaxParts() : 1;
+}
+
+async function settleToolCalls(runId: string, settle: RunSettle): Promise<void> {
   const { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, toolCalls } = settle;
   await db
     .update(agentRuns)
@@ -678,7 +727,7 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
   const runId = reserved.slice(3);
 
   const started = Date.now();
-  let settle: Partial<typeof agentRuns.$inferInsert> = { outcome: 'error', error: 'unknown' };
+  let settle: RunSettle = { outcome: 'error', error: 'unknown' };
   try {
     const facts = await generalFacts();
     // His lessons, read once beside the facts (§3.3): the head is the same bytes in every round of this run.
@@ -711,6 +760,7 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
           lessons: taught.lessons,
           persona: await readAgentPersonaName(),
           aviaDays: await aviaDays(),
+          turnParts: await turnPartsAllowed(),
         });
     settle = {
       inputTokens: loop.usage.inputTokens,
@@ -722,18 +772,23 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     await settleToolCalls(runId, settle);
     // «Botmisiz?» answered by code before anything judges the reply (his 1 b): the honest line in front of it — or, when
     // the model wrote nothing (the burst asked only that), as the reply itself. A tayyor matn is the code's whole reply:
-    // no road rule reads it («send it as text» is no hand-over in a flight's chat).
-    const drafted = system ? loop.compose : withBotAnswer(withAviaRule(withRailRule(loop.compose, ctx), loop, ctx, act), ctx);
+    // no road rule reads it («send it as text» is no hand-over in a flight's chat). Then the turn is put together
+    // (stage 1b P1): the parts fitted into the messages rule 3 allowed, the joined text made from them.
+    const drafted = withTurn(
+      system ? loop.compose : withBotAnswer(withAviaRule(withRailRule(loop.compose, ctx), loop, ctx, act), ctx),
+      loop.turnParts,
+    );
     if (!drafted.replyNeeded && !drafted.needsOwner) {
       settle = { ...settle, outcome: 'no_reply', error: null };
       return { outcome: 'no_reply' };
     }
 
     const memory = memoryFor(ctx, loop, facts, canary);
+    // Every message of the turn as its own, and the whole as one (`checkTurn`, stage 1b P1).
     const policy = await policyFor({
       managerUserId: ctx.managerUserId,
       peerId: ctx.peerId,
-      body: drafted.replyText,
+      parts: partsOfReply(drafted),
       memory,
       strip: stripFor(ctx),
     });
@@ -743,7 +798,7 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     // A draft the avia guard holds asks him for the address (review R2).
     const c = withAviaGuard(drafted, policy, loop, ctx);
     const { actions, notes } = validateActions(c, ctx, loop.outcomes, t, noteCodes);
-    const many = settleCalcPrices(memory, c.replyText);
+    const many = settleCalcPrices(memory, c);
     if (many) {
       notes.push(many);
       noteCodes.push('calc_price_many');
@@ -901,7 +956,11 @@ export function localeToRemember(ctx: Pick<AgentContext, 'burst' | 'anchor' | 'm
  * this draft alone; it adds nothing to the phones, links, names or Han text a reply may carry (an address or a
  * phone is his ✏️ text, verbatim — the bot refuses one in an answer).
  */
-export function memoryFor(ctx: AgentContext, loop: LoopResult, facts: KbHit[], canary: string, ownerAnswer: string | null = null): PolicyMemory {
+/**
+ * `loop` without `turnParts` (stage 1b P1): how many messages a reply may be decides how the reply is CUT, never what a
+ * figure in it vouches for, so the memory neither reads it nor asks its callers (and their fixtures) to carry it.
+ */
+export function memoryFor(ctx: AgentContext, loop: Omit<LoopResult, 'turnParts'>, facts: KbHit[], canary: string, ownerAnswer: string | null = null): PolicyMemory {
   // His «Temir yo'l mendan so'rasin»: in a chat about rail no figure the
   // machine found may carry a price — not the truck's website figure worded
   // as a rail one, not the avia rate. Dropped from the memory the ✅ re-runs
@@ -1117,14 +1176,16 @@ export function chatRoadOf(
   if (quoted) return quoted;
   const q = ctx.lastQuote;
   // The chat holds a message in its context form (digits read, clipped), so
-  // the quote's text is compared in the same form (#1539).
-  const echo = q?.text ? sentForm(chatForm(q.text)) : null;
+  // the quote's words are compared in the same form (#1539) — each message of
+  // its turn on its own, since each is its own line in the chat (1b).
+  const echoTexts = new Set((q?.echoes ?? []).map((e) => sentForm(chatForm(e.text))).filter((form) => form !== ''));
+  const echoIds = new Set((q?.echoes ?? []).flatMap((e) => (e.tgMessageId === null ? [] : [e.tgMessageId])));
   let echoSeen = false;
   const evidence: { road: QuotedRoad; at: number; i: number }[] = [];
   ctx.messages.forEach((m, i) => {
     let road: QuotedRoad | null = null;
     if (m.direction === 'in') road = roadChosenIn([m.body]);
-    else if (q && ((q.tgMessageId !== null && m.tgMessageId === q.tgMessageId) || (echo !== null && sentForm(m.body) === echo))) {
+    else if (q && (echoIds.has(m.tgMessageId) || echoTexts.has(sentForm(m.body)))) {
       echoSeen = true;
       // His ✏️ words are his, and the stored road is the model's (#1539): an
       // edited quote is read at its price, the stored road when it names none.
@@ -1166,8 +1227,10 @@ export function withAviaRule(
   // …and, armed only, a REPLY in a flight's chat that names a place of ours, an address or a hand-over asked of
   // the customer (`talksDelivery`, the reply's own lists): «Ivu omborimizga yuboring» anchors on none of our
   // phones, Han pieces or house numbers (`statesChinaAddress`), and would send a flight's cargo to a truck's
-  // warehouse. The address is his, always (§18.5).
-  if (act.priceArmed && c.replyNeeded && (road === 'air' || road === 'both') && talksDelivery(c.replyText)) {
+  // warehouse. The address is his, always (§18.5). In every reading of a turn (stage 1b P1): «Yukni olib» and
+  // «keling.» as two messages are one hand-over the customer reads, and the paragraph reading alone ends a sentence
+  // between them.
+  if (act.priceArmed && c.replyNeeded && (road === 'air' || road === 'both') && readingsOfReply(c).some((r) => talksDelivery(r))) {
     return withAviaQuestion(c, aviaCargoOf(loop, ctx));
   }
   // A question the model raised itself is never cleared here — its own `needs_owner` stands.
@@ -1596,6 +1659,15 @@ function addressDirects(sentence: string): boolean {
   return REPLY_ADDRESS.test(sentence.replace(YOUR_ADDRESS, ' '));
 }
 
+/**
+ * Every reading of a composed reply (turn.ts `readingsOf`): its text — the paragraph reading — and, for a turn of
+ * several messages, the running reading, the messages one after another as the customer reads them. A rule that
+ * FORBIDS something in our words, or records what they said, reads them all (stage 1b P1); one message is one reading.
+ */
+export function readingsOfReply(c: Pick<ComposeReply, 'replyText' | 'parts'>): readonly string[] {
+  return readingsOf(partTexts(partsOfReply(c)), c.replyText);
+}
+
 /** A reply's sentences, each with its own end — a question is told by its mark. */
 function sentencesOf(text: string): { said: string; question: boolean }[] {
   return (text.match(/[^.!?\n。！？؟]+[.!?\n。！？؟]*/gu) ?? []).map((s) => ({ said: s, question: /[?？؟]/u.test(s) }));
@@ -1798,6 +1870,7 @@ function systemLoop(ctx: AgentContext, reason: SystemReplyReason): LoopResult {
     outcomes: [],
     usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
     aviaDays: null,
+    turnParts: 1,
   };
 }
 
@@ -1810,6 +1883,11 @@ function systemLoop(ctx: AgentContext, reason: SystemReplyReason): LoopResult {
  * so an empty reply BECOMES the line, in the language the chat leans on (system-reply `systemLocaleOf`). Runs on both
  * run paths, before the empty-reply test and before the policy. The mark (`honestLine`) makes the gate read the reply
  * as a tayyor matn: a Persian or Chinese one is his card until he approved it (J27).
+ *
+ * A reply of several messages (stage 1b P1) takes the line at the front of its FIRST message — where the customer
+ * reads it first, and where the card shows it — and the joined text follows; a prepend to the text alone would leave
+ * the parts without the line the card shows. When the line would push that message past `too_long`'s length, the line
+ * is a message of its own in front of it (STAGE-1B-1C §4.1): one long message is still one message.
  */
 export function withBotAnswer(
   c: ComposeReply,
@@ -1820,14 +1898,33 @@ export function withBotAnswer(
   if (empty) {
     const language = systemLocaleOf(customerLocaleOf(ctx).locale, ctx.customerScript);
     const line = AI_HONEST_LINE[language];
-    return { ...c, replyNeeded: true, replyText: line.text, language, glossUz: line.glossUz, honestLine: true };
+    return { ...c, replyNeeded: true, replyText: line.text, parts: undefined, language, glossUz: line.glossUz, honestLine: true };
   }
   const line = AI_HONEST_LINE[c.language];
   if (c.replyText.includes(line.text)) return { ...c, honestLine: true };
   // The translation he reads covers the line too — only where the model wrote one (a Persian reply with none stays
   // `gloss_missing`: its own part is still unread).
   const glossUz = c.glossUz && line.glossUz ? `${line.glossUz}\n${c.glossUz}` : c.glossUz;
-  return { ...c, replyText: `${line.text}\n${c.replyText}`, glossUz, honestLine: true };
+  const [first, ...rest] = partsOfReply(c);
+  if (!first) return { ...c, replyText: line.text, parts: undefined, glossUz, honestLine: true };
+  const merged = `${line.text}\n${first.body}`;
+  const parts: TurnPart[] =
+    [...merged].length <= AGENT_LIMITS.maxReplyChars
+      ? [{ ...first, body: merged }, ...rest]
+      : [{ kind: 'prose', body: line.text }, first, ...rest];
+  return { ...c, replyText: joinParts(parts), parts, glossUz, honestLine: true };
+}
+
+/**
+ * The reply put together as a TURN (stage 1b P1, turn `composeTurn`): the model's prose parts fitted into the messages
+ * rule 3 allowed (`agent_turn_max_parts`) — more parts than that are folded into the last one, never dropped — and the
+ * joined text made from them, so `replyText` and the parts say one thing for every step after. Runs on both run paths
+ * after the rules that rewrite the reply (`withBotAnswer`) and before the empty-reply test and the policy: the policy
+ * judges the turn as it will be sent. P2 adds the holding line here, 1c the blocks — one place a turn is made.
+ */
+export function withTurn(c: ComposeReply, max: number): ComposeReply {
+  const parts = composeTurn({ prose: proseOf(partsOfReply(c)).map((p) => p.body), max });
+  return { ...c, parts, replyText: joinParts(parts) };
 }
 
 /**
@@ -1881,13 +1978,16 @@ function railQuoted(replyText: string): boolean {
 }
 const RAIL_SENTENCE = /[!?؟。！？\n]+|\.(?=\s|$)/u;
 
-/** His question: the burst asks about rail, or the model is answering one with a figure. */
-function railQuestion(ctx: Pick<AgentContext, 'burst'>, c: Pick<ComposeReply, 'replyText'>): boolean {
-  return railAsked(ctx.burst) || railQuoted(c.replyText);
+/**
+ * His question: the burst asks about rail, or the model is answering one with a figure — in any reading of the turn
+ * (stage 1b P1): «Temir yo'l bilan taxminan» and «900 $ bo'ladi.» as two messages are one rail quote.
+ */
+function railQuestion(ctx: Pick<AgentContext, 'burst'>, c: Pick<ComposeReply, 'replyText' | 'parts'>): boolean {
+  return railAsked(ctx.burst) || readingsOfReply(c).some((r) => railQuoted(r));
 }
 
 /** The chat is about rail: its inbound window's newest road, the burst's, or the reply's rail figure (K18). */
-export function railChat(ctx: Pick<AgentContext, 'burst' | 'messages'>, c: Pick<ComposeReply, 'replyText'>): boolean {
+export function railChat(ctx: Pick<AgentContext, 'burst' | 'messages'>, c: Pick<ComposeReply, 'replyText' | 'parts'>): boolean {
   return railAsked(ctx.messages.filter((m) => m.direction === 'in')) || railQuestion(ctx, c);
 }
 
@@ -1896,7 +1996,7 @@ export function railChat(ctx: Pick<AgentContext, 'burst' | 'messages'>, c: Pick<
  * draft is not his question, but its figures carry no source, and a bare
  * «manbasi yo'q» would not tell him why.
  */
-export function railNote(ctx: Pick<AgentContext, 'burst' | 'messages'>, c: Pick<ComposeReply, 'replyText'>): string | null {
+export function railNote(ctx: Pick<AgentContext, 'burst' | 'messages'>, c: Pick<ComposeReply, 'replyText' | 'parts'>): string | null {
   if (!railChat(ctx, c) || railQuestion(ctx, c)) return null;
   return "Suhbatda avvalroq temir yo'l so'ralgan — AI narx aytmaydi, narxni siz ayting.";
 }
@@ -2089,10 +2189,13 @@ export const CALC_PRICE_MANY = 'Chatda bir nechta VED narxi bor — mijozga har 
  * (`calc_price_many`, null when none): the tool offered more than one job's price and the reply states any. A run
  * offered none keeps its memory as it was, byte for byte.
  */
-export function settleCalcPrices(memory: PolicyMemory, body: string): string | null {
+export function settleCalcPrices(memory: PolicyMemory, c: Pick<ComposeReply, 'replyText' | 'parts'>): string | null {
   const offered = memory.calcPrices ?? [];
   if (offered.length === 0) return null;
-  const stated = statedCalcMarks(body, offered);
+  // A price is stated when ANY reading of the turn states it (stage 1b P1): «1» and «500 $» as two messages are the
+  // «1 500 $» the customer read — kept in the order the tool offered them, each once.
+  const said = new Set(readingsOfReply(c).flatMap((r) => statedCalcMarks(r, offered)));
+  const stated = offered.filter((m) => said.has(m));
   memory.calcPrices = stated;
   return new Set(offered.map((m) => m.requestId)).size > 1 && stated.length > 0 ? CALC_PRICE_MANY : null;
 }
@@ -2218,7 +2321,7 @@ export async function runOwnerTriggered(
   if (reserved === 'duplicate') return { outcome: 'stood_down', reason: 'duplicate' };
   const runId = reserved;
   const started = Date.now();
-  let settle: Partial<typeof agentRuns.$inferInsert> = { outcome: 'error', error: 'unknown' };
+  let settle: RunSettle = { outcome: 'error', error: 'unknown' };
   try {
     const facts = await generalFacts();
     // Read AFTER the lesson was confirmed: the rewrite's own head already carries it (§3.3, §3.4).
@@ -2242,6 +2345,7 @@ export async function runOwnerTriggered(
       lessons: taught.lessons,
       persona,
       aviaDays: await aviaDays(),
+      turnParts: await turnPartsAllowed(),
     });
     settle = {
       inputTokens: loop.usage.inputTokens,
@@ -2251,19 +2355,20 @@ export async function runOwnerTriggered(
       toolCalls: loop.tools.map((x) => ({ name: x.name, ok: x.ok, text: x.text, estimate: x.estimate })),
     };
     await settleToolCalls(runId, settle);
-    // «Botmisiz?» answered by code on this path too (his 1 b) — before the empty-reply test and the policy.
-    const drafted = withBotAnswer(withAviaRule(withRailRule(loop.compose, ctx), loop, ctx, act), ctx);
+    // «Botmisiz?» answered by code on this path too (his 1 b) — before the empty-reply test and the policy — and the
+    // turn put together the same way (stage 1b P1).
+    const drafted = withTurn(withBotAnswer(withAviaRule(withRailRule(loop.compose, ctx), loop, ctx, act), ctx), loop.turnParts);
     if (!drafted.replyNeeded && !drafted.needsOwner) {
       settle = { ...settle, outcome: 'no_reply', error: null };
       return { outcome: 'no_reply' };
     }
     const answer = input.answer ?? null;
     const memory = memoryFor(ctx, loop, facts, canary, answer?.text ?? null);
-    const policy = await policyFor({ managerUserId: ctx.managerUserId, peerId: ctx.peerId, body: drafted.replyText, memory, strip: stripFor(ctx) });
+    const policy = await policyFor({ managerUserId: ctx.managerUserId, peerId: ctx.peerId, parts: partsOfReply(drafted), memory, strip: stripFor(ctx) });
     const noteCodes: NoteCode[] = [];
     const c = withAviaGuard(drafted, policy, loop, ctx);
     const { actions, notes } = validateActions(c, ctx, loop.outcomes, t, noteCodes);
-    const many = settleCalcPrices(memory, c.replyText);
+    const many = settleCalcPrices(memory, c);
     if (many) {
       notes.push(many);
       noteCodes.push('calc_price_many');

@@ -304,12 +304,15 @@ describe('the agent’s cards cannot be muted (his Q16 ⭐)', () => {
 });
 
 describe('the ag: grammar', () => {
-  it('parses every op with a uuid, the digest only as eight hex', () => {
+  it('parses every op with a uuid, the digest only as eight hex — and refuses a non-letter (stage 1b took the last six letters, `q` among them)', () => {
     const id = '0f1e2d3c-4b5a-4968-8776-655443322110';
     for (const op of AGENT_OPS) expect(parseCallback(`ag:${op}:${id}`)).toEqual({ kind: 'agent', op, id });
     expect(parseCallback(`ag:s:${id}:a1b2c3d4`)).toEqual({ kind: 'agent', op: 's', id, digest: 'a1b2c3d4' });
     expect(parseCallback(`ag:s:${id}:zzzz`)).toBeNull();
-    expect(parseCallback(`ag:q:${id}`)).toBeNull();
+    // Every letter a-z is taken now (STAGE-1B-1C.md §4.0), so the «unknown op» example is a digit and a capital.
+    expect([...'abcdefghijklmnopqrstuvwxyz'].every((l) => (AGENT_OPS as readonly string[]).includes(l))).toBe(true);
+    expect(parseCallback(`ag:7:${id}`)).toBeNull();
+    expect(parseCallback(`ag:Q:${id}`)).toBeNull();
     // The old approval grammar is untouched.
     expect(parseCallback(`a:1:${id}`)).toMatchObject({ kind: 'approval' });
   });

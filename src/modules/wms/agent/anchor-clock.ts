@@ -50,8 +50,18 @@ export function anchorMaxAgeMsFor(d: ClockedDraft): number {
   return isCalcAnswerDraft(d) || isPriceRequestDraft(d) ? AGENT_LIMITS.calcAnswerMaxAgeMs : AGENT_LIMITS.anchorMaxAgeMs;
 }
 
+/**
+ * Every trigger a run may be WRITTEN with (`agent_runs.trigger`) — the code's closed list for that column. 0155 admits
+ * more: the triggers a later stage was promised (`channel`, `followup`, `campaign`, and `reading`, `act_result`,
+ * `staff_event`, `timer` with no writer planned), RESERVED until their stage — `tests/unit/agent-engine-reserved.test.ts`
+ * holds this list against the migration's, and the difference must be exactly the reserved ones. `style` is 0138's
+ * own word, with no writer today; `case_answer` is 1b's relay of his answer to a case.
+ */
+export const RUN_TRIGGERS = ['inbound', 'owner_edit', 'calc_answer', 'hand_back', 'style', 'case_answer'] as const;
+export type RunTrigger = (typeof RUN_TRIGGERS)[number];
+
 /** The owner-triggered runs (run.ts `runOwnerTriggered`). */
-export type OwnerTrigger = 'hand_back' | 'calc_answer' | 'owner_edit';
+export type OwnerTrigger = Extract<RunTrigger, 'hand_back' | 'calc_answer' | 'owner_edit'>;
 
 /** The anchor's maximum age for a run that has no draft yet — by what started it. */
 export function anchorMaxAgeMsForTrigger(trigger: OwnerTrigger | 'inbound'): number {

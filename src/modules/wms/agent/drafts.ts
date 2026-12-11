@@ -2,16 +2,20 @@ import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db, type Tx } from '../../platform/db/client';
 import { agentDrafts, agentOutbox, calcOffers, calcRequests, notifications } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
-import { kickTelegramDrain, notifyStaffTelegram, queueStaffTelegram } from '../../platform/notifications/staff';
+import { kickTelegramDrain, queueStaffTelegram } from '../../platform/notifications/staff';
 import { offerStandsSql, releasedOfferWhere } from '../calc/workspace';
 import { autoPayload } from './auto-card';
 import { countdownMayRide, recordAutoVerdictInTx, settleSupersededAuto, type AutoPlan } from './auto-send';
-import { cardAsks, cardDrawsSend, cardExtra, cardTeaches } from './card';
+import { cardAsks, cardDrawsSend, cardExtra, cardTeaches, digestBody } from './card';
 import { renderDraftCardFull, type DraftRow } from './card-io';
 import { bindMoved, chatIdentity, type AgentContext } from './context';
+import { cardSightFor, recipientsOf, seatSpeakers, type CardSight } from './speakers';
 import { estimatesStand } from './estimate-check';
+import { notifySeatCard, priceWordsFor } from './seat-cards';
+import { draftsOf, OUTBOX_WAITING } from './outbox-parts';
 import type { PolicyMemory } from './policy-input';
 import type { PolicyResult } from './policy';
+import { partsOfReply, partsToStore } from './turn';
 import type { LessonSetMark } from './lesson-rules';
 import type { AnswerMark, CardMemory, ComposedAction, DraftPolicyJson, NoteCode, SystemReplyReason } from './types';
 
@@ -52,14 +56,26 @@ function cardMemory(ctx: AgentContext): CardMemory {
   };
 }
 
-async function cardRowFor(tx: Tx, draftId: string) {
-  const [row] = await tx
-    .select({ id: notifications.id, payload: notifications.payload, status: notifications.status, sentAt: notifications.sentAt })
+/**
+ * The copies of one draft's card, ONE per person — each person's NEWEST row naming the draft (stage 1b P3: a card may
+ * stand in two bot chats, the supervisor's and, once escalated, the deputy's; and a draft can stand on two copies in
+ * ONE chat since stage 1a — the morning re-judge rings a fresh copy, auto-send `ringCardAgain` — of which only the
+ * newest is re-pointed, `refreshAgentCard` closing the older after the commit). Keyed by the lower-cased user id, the
+ * form `recipientsOf` answers in.
+ */
+async function cardRowsFor(tx: Tx, draftId: string) {
+  const rows = await tx
+    .selectDistinctOn([notifications.userId], {
+      id: notifications.id,
+      userId: notifications.userId,
+      payload: notifications.payload,
+      status: notifications.status,
+      sentAt: notifications.sentAt,
+    })
     .from(notifications)
     .where(and(eq(notifications.type, 'AgentDraft'), sql`${notifications.payload}->>'draftId' = ${draftId}`))
-    .orderBy(sql`${notifications.createdAt} DESC`)
-    .limit(1);
-  return row ?? null;
+    .orderBy(notifications.userId, sql`${notifications.createdAt} DESC`);
+  return new Map(rows.map((r) => [r.userId.toLowerCase(), r]));
 }
 
 export type WriteDraftResult =
@@ -79,6 +95,14 @@ export type WriteDraftResult =
   /** …or a live reply that already states this very anchor's price (fix pass 5): nothing written, nothing to say. */
   | { kind: 'already_priced'; draftId: string };
 
+/**
+ * Every kind a draft may be WRITTEN with (`agent_drafts.kind`) — the code's closed list for that column. 0155 admits
+ * three more a later stage was promised — `followup` and `greeting` (stage 8), `reminder` (no writer planned) —
+ * RESERVED until their stage: `tests/unit/agent-engine-reserved.test.ts` holds this list against the migration's.
+ */
+export const DRAFT_KINDS = ['reply', 'price', 'hand_back'] as const;
+export type DraftKind = (typeof DRAFT_KINDS)[number];
+
 /** Everything a new draft row carries — the machine's reply, a price, a hand-back question. */
 export interface NewDraft {
   runId: string | null;
@@ -89,7 +113,7 @@ export interface NewDraft {
   identityStrength: string | null;
   anchorTgMessageId: bigint;
   anchorEditedAt: Date | null;
-  kind: 'reply' | 'price' | 'hand_back';
+  kind: DraftKind;
   body: string;
   glossUz: string | null;
   language: string | null;
@@ -229,6 +253,7 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
         needsOwner: agentDrafts.needsOwner,
         offerId: agentDrafts.offerId,
         createdAt: agentDrafts.createdAt,
+        ownerRemindedAt: agentDrafts.ownerRemindedAt,
       })
       .from(agentDrafts)
       .where(
@@ -323,6 +348,14 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
         .where(eq(agentDrafts.id, live.id));
       superseded = live.id;
     }
+    // Who is shown the card (stage 1b P3, §4.3), read on THIS transaction (#714). The deputy keeps a chat he was
+    // brought into: a draft that takes the place of an escalated one inherits its escalation (`owner_reminded_at`, the
+    // claim `agent/escalate.ts` writes) — else the customer's next line would close the deputy's copy with nothing in
+    // its place, and only the supervisor who left the first one unanswered would be shown the next. Only on an account
+    // WITH a deputy: elsewhere that column is the one-off reminder's claim, and a newer draft is a new thing to remind
+    // about, as before 1b.
+    const speakers = await seatSpeakers(n.managerUserId, tx);
+    const inherited = live?.ownerRemindedAt && speakers.deputy !== null ? live.ownerRemindedAt : null;
     const [draft] = await tx
       .insert(agentDrafts)
       .values({
@@ -348,56 +381,83 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
         actions: n.actions,
         citedMessageIds: n.citedMessageIds,
         offerId: n.offerId,
+        ownerRemindedAt: inherited,
       })
       .returning();
     const row = draft as DraftRow;
     // The auto verdict beside its draft, in a savepoint: a refused insert costs the plan, never the draft.
     const auto = n.autoPlan ? await recordAutoVerdictInTx(tx, row, n.autoPlan) : null;
-    // A card too long to show what ✅ approves draws no ✅ — the text says so, and the keyboard agrees (card-io).
-    const { text, tooLong } = renderDraftCardFull(row, null, [], { auto });
-    const sendable = cardDrawsSend({ blocked: row.blocked || tooLong, status: row.status, ownText: false });
-    const extra = {
-      ...cardExtra({
-        id: row.id,
-        body: row.proposedBody ?? '',
-        actions: n.actions,
-        blocked: !sendable,
-        live: true,
-        kind: row.kind,
-        // The first card already carries the timer (⏸ and «✅ Hozir yubor»).
-        auto: autoPayload(auto, row, sendable),
-        // A question the model raised (spec §2.2) offers «✍️ Savolga javob».
-        ask: cardAsks(row),
-        // The machine's words offer «📝 Tuzatish» (§3.1) — never a 💵 price, which is his own figure.
-        teach: cardTeaches(row),
-      }),
-      // A reply that goes at once arrives without a sound (stage 1a §4.2) — only what waits for him rings. Asked of the
-      // verdict as RECORDED (J4): a plan whose row the savepoint refused has no press coming, and its card must ring.
-      // Written on EVERY card, true or false: a re-pointed row merges this payload into the old one (below), and a key
-      // written only when true would silence the next draft's card — the one that waits for him. A press that does not
-      // go after all takes the silence back (auto-send `ringSilentCard`).
-      silent: auto?.state === 'waiting' && n.autoPlan?.holdSec === 0,
+    // ONE card per person it is shown to (§4.3: the holder on a personal account; on the AI seat the supervisor and,
+    // once escalated, the deputy), each drawn at THAT person's sight (law 4, §5: a VED never reads a price on it, a
+    // seller never the VED's figure) — drawn once per sight, not once per person.
+    const drawn = new Map<CardSight, { text: string; extra: Record<string, unknown> }>();
+    const drawnCard = (sight: CardSight): { text: string; extra: Record<string, unknown> } => {
+      const have = drawn.get(sight);
+      if (have) return have;
+      // A card too long to show what ✅ approves draws no ✅ — the text says so, and the keyboard agrees (card-io). The
+      // length is the recipient's own: a figure masked for the VED is a longer text than the figure.
+      const { text, tooLong } = renderDraftCardFull(row, null, [], { auto, sight });
+      const sendable = cardDrawsSend({ blocked: row.blocked || tooLong, status: row.status, ownText: false });
+      const extra = {
+        ...cardExtra({
+          id: row.id,
+          // The text the press digest is over (card `digestBody`) — the parts with their separator, exactly what
+          // `decideDraft` recomputes from the stored row: the raw body here would draw a three-part turn's ✅ with
+          // a digest its own press never matches (A12's `stale_card` for ever, stage 1b P1). The STORED words at
+          // every sight, never a masked text: a press approves what goes.
+          body: digestBody(row),
+          actions: n.actions,
+          blocked: !sendable,
+          live: true,
+          kind: row.kind,
+          // The first card already carries the timer (⏸ and «✅ Hozir yubor»).
+          auto: autoPayload(auto, row, sendable),
+          // A question the model raised (spec §2.2) offers «✍️ Savolga javob».
+          ask: cardAsks(row),
+          // The machine's words offer «📝 Tuzatish» (§3.1) — never a 💵 price, which is his own figure.
+          teach: cardTeaches(row),
+        }),
+        // A reply that goes at once arrives without a sound (stage 1a §4.2) — only what waits for him rings. Asked of
+        // the verdict as RECORDED (J4): a plan whose row the savepoint refused has no press coming, and its card must
+        // ring. Written on EVERY card, true or false: a re-pointed row merges this payload into the old one (below), and
+        // a key written only when true would silence the next draft's card — the one that waits for him. A press that
+        // does not go after all takes the silence back (auto-send `ringSilentCard`).
+        silent: auto?.state === 'waiting' && n.autoPlan?.holdSec === 0,
+      };
+      const card = { text, extra };
+      drawn.set(sight, card);
+      return card;
     };
     // His answer's redraft never rides the question's card (§2.2), nor his lesson's rewrite the card it replaces
-    // (§3.4): a push of its own, the old card closed after.
-    const old = live && !n.answers && !n.redrafts ? await cardRowFor(tx, live.id) : null;
-    // A reply that counts down rides only a copy that rang within one hold (the final check, auto-send
-    // `countdownMayRide`; a copy sent silently in the night never rang — the second check): an edit rings
-    // nothing, so on an older copy it gets a card of its own — a push — and the old copy is closed after the
-    // commit, naming the draft it showed.
-    const ride = !old || auto?.state !== 'waiting' || !n.autoPlan || countdownMayRide(old, n.autoPlan);
-    if (old && !ride) closeOld = true;
-    if (old && ride) {
-      // The old card becomes the new one: its row now names the new draft,
-      // and a copy already in Telegram is edited after the commit.
-      await tx
-        .update(notifications)
-        .set({ payload: sql`${notifications.payload} || ${JSON.stringify({ ...extra, text })}::jsonb` })
-        .where(eq(notifications.id, old.id));
-      return { kind: 'written', draftId: row.id, retargeted: true };
+    // (§3.4): a push of its own, the old copies closed after.
+    const olds = live && !n.answers && !n.redrafts ? await cardRowsFor(tx, live.id) : null;
+    let retargeted = false;
+    for (const userId of recipientsOf(speakers, inherited !== null)) {
+      const { text, extra } = drawnCard(await cardSightFor(userId, tx));
+      const old = olds?.get(userId) ?? null;
+      olds?.delete(userId);
+      // A reply that counts down rides only a copy that rang within one hold (the final check, auto-send
+      // `countdownMayRide`; a copy sent silently in the night never rang — the second check): an edit rings
+      // nothing, so on an older copy it gets a card of its own — a push — and the old copy is closed after the
+      // commit, naming the draft it showed. Asked of each person's own copy.
+      const ride = !old || auto?.state !== 'waiting' || !n.autoPlan || countdownMayRide(old, n.autoPlan);
+      if (old && !ride) closeOld = true;
+      if (old && ride) {
+        // The old card becomes the new one: its row now names the new draft,
+        // and a copy already in Telegram is edited after the commit.
+        await tx
+          .update(notifications)
+          .set({ payload: sql`${notifications.payload} || ${JSON.stringify({ ...extra, text })}::jsonb` })
+          .where(eq(notifications.id, old.id));
+        retargeted = true;
+        continue;
+      }
+      await queueStaffTelegram(tx, { userIds: [userId], type: 'AgentDraft', text, extra });
     }
-    await queueStaffTelegram(tx, { userIds: [n.managerUserId], type: 'AgentDraft', text, extra });
-    return { kind: 'written', draftId: row.id, retargeted: false };
+    // A copy in the chat of somebody the new card is NOT shown to (the pair changed; an escalation not inherited) is
+    // left naming the superseded draft — closed after the commit, like a copy that could not ride.
+    if (olds && olds.size > 0) closeOld = true;
+    return { kind: 'written', draftId: row.id, retargeted };
   });
   if (out.kind === 'written') {
     // The superseded draft's «o'zi yuborish» row leaves the layer (fix pass A, C4) — after the commit: inside,
@@ -470,6 +530,10 @@ export function burstSeenAt(ctx: Pick<AgentContext, 'burst'>): string | null {
  */
 export function draftFromRun(input: RunDraftInput): NewDraft {
   const { ctx, compose, policy } = input;
+  // The turn's messages (stage 1b P1, turn.ts) — stored only when the turn is more than one plain message: the body
+  // below is always them joined, so a reader that knows nothing of parts reads the turn it always read, and `partsOf`
+  // trusts them only while they still make that body.
+  const parts = partsToStore(partsOfReply(compose));
   return {
     runId: input.runId,
     managerUserId: ctx.managerUserId,
@@ -504,6 +568,7 @@ export function draftFromRun(input: RunDraftInput): NewDraft {
       // A tayyor matn the code wrote (stage 1a P3): the whole reply, or the honest line in front of the model's.
       ...(input.system ? { system: input.system } : {}),
       ...(compose.honestLine ? { honestLine: true as const } : {}),
+      ...(parts ? { parts } : {}),
     },
     blocked: !policy.ok,
     needsOwner: compose.needsOwner,
@@ -561,11 +626,14 @@ const NOTICE_WORDS: Record<string, string> = {
  */
 export async function writeNotice(ctx: AgentContext, reason: string): Promise<void> {
   const head = NOTICE_WORDS[reason] ?? `AI javob yozmadi: ${reason}`;
-  const lines = ctx.burst.slice(-3).map((m) => `│ ${m.body || (m.media ? `[${m.media}]` : '—')}`);
-  await notifyStaffTelegram({
-    userIds: [ctx.managerUserId],
+  const quoted = ctx.burst.slice(-3).map((m) => m.body || (m.media ? `[${m.media}]` : '—'));
+  // The pair's card (stage 1b P3, `seat-cards.ts`), at each reader's sight: a customer quoting our price back is our
+  // price, so a reader with sight `none` reads his lines masked, as on the draft's own card (card-io `sightedInput`).
+  await notifySeatCard({
+    managerUserId: ctx.managerUserId,
     type: 'AgentNotice',
-    text: [`${head}`, customerLabel(ctx), ...lines].join('\n'),
+    text: (sight) =>
+      [head, customerLabel(ctx), ...quoted.map((l) => `│ ${priceWordsFor(sight, l)}`)].join('\n'),
     extra: { peerId: String(ctx.peerId) },
   });
 }
@@ -575,10 +643,11 @@ export async function writeNotice(ctx: AgentContext, reason: string): Promise<vo
  * cap is a loop guard he may raise, never «the AI budget» (stage 1a §4.6 — nothing stops on dollars, his 10 c).
  */
 export async function notifyCapReached(ownerUserId: string, reason: string): Promise<void> {
+  // No figure on it: one text for every reader of the pair (`seat-cards.ts`).
   // Dynamic: the cap's words live beside the caps (today.ts), a module this one has no other edge to.
   const { capWordOf } = await import('./today');
-  await notifyStaffTelegram({
-    userIds: [ownerUserId],
+  await notifySeatCard({
+    managerUserId: ownerUserId,
     type: 'AgentCapReached',
     text: `⛔ AI sotuvchi: ${capWordOf(reason)} tugadi — qolgan xabarlarga bugun o'zingiz javob bering. Chegarani «Suhbatlar → AI sotuvchi» sahifasida o'zgartirish mumkin (xohlasangiz oshiring).`,
   });
@@ -696,9 +765,11 @@ async function calcPricesStandFor(
  * WAITING to go (the night hold, the human delay) is cancelled by
  * `agent_off`'s compare-and-set on 'agent' — the send step claims a row by
  * that same status, so a row already claimed is the one in flight and is let
- * finish (its next step asks the chat again). The cards say so. The bot's ↩
- * names the bind it takes back; the tray's doors ask the chat's identity
- * instead (`withdrawMovedReplies`).
+ * finish (its next step asks the chat again). A turn's later parts (`parked`,
+ * stage 1b P1) are cancelled with it — behind a part in flight too: they are
+ * the same reply to the same old owner. The cards say so, one per reply. The
+ * bot's ↩ names the bind it takes back; the tray's doors ask the chat's
+ * identity instead (`withdrawMovedReplies`).
  *
  * The DRAFTS first, then the waiting rows (ident fix F3): a ✅ committing
  * between the two writes is then caught by the second — its draft was still
@@ -740,9 +811,16 @@ export async function withdrawRepliesFor(input: {
   const cancelled = await db
     .update(agentOutbox)
     .set({ status: 'cancelled', lastError: input.why })
-    .where(and(eq(agentOutbox.managerUserId, input.managerUserId), eq(agentOutbox.peerId, input.peerId), ownedOutbox, eq(agentOutbox.status, 'agent')))
+    .where(
+      and(
+        eq(agentOutbox.managerUserId, input.managerUserId),
+        eq(agentOutbox.peerId, input.peerId),
+        ownedOutbox,
+        inArray(agentOutbox.status, [...OUTBOX_WAITING]),
+      ),
+    )
     .returning({ draftId: agentOutbox.draftId });
-  return withdrawn(expired.map((d) => d.id), cancelled.map((o) => o.draftId), input.note);
+  return withdrawn(expired.map((d) => d.id), draftsOf(cancelled), input.note);
 }
 
 /** The withdrawn replies' cards say so — every one, whichever door took them back. */
@@ -795,7 +873,13 @@ export async function withdrawMovedReplies(input: {
     db
       .select({ id: agentOutbox.id, clientId: agentOutbox.clientId, leadId: agentOutbox.leadId })
       .from(agentOutbox)
-      .where(and(eq(agentOutbox.managerUserId, input.managerUserId), eq(agentOutbox.peerId, input.peerId), eq(agentOutbox.status, 'agent')));
+      .where(
+        and(
+          eq(agentOutbox.managerUserId, input.managerUserId),
+          eq(agentOutbox.peerId, input.peerId),
+          inArray(agentOutbox.status, [...OUTBOX_WAITING]),
+        ),
+      );
   if (live.length === 0 && (await waitingNow()).length === 0) return { expired: [], cancelled: [] };
   const now = await chatIdentity(input.managerUserId, input.peerId);
   const goneDrafts = live.filter((d) => bindMoved(d, now)).map((d) => d.id);
@@ -806,16 +890,17 @@ export async function withdrawMovedReplies(input: {
         .where(and(inArray(agentDrafts.id, goneDrafts), inArray(agentDrafts.status, ['pending', 'editing'])))
         .returning({ id: agentDrafts.id })
     : [];
-  // Read AFTER the expire: an approval that committed meanwhile has its row here (F3).
+  // Read AFTER the expire: an approval that committed meanwhile has its row here (F3). Every part of a turn carries
+  // its approval's client and lead (decide.ts `insertTurnRows`), so a turn's waiting parts are judged alike.
   const goneRows = (await waitingNow()).filter((o) => bindMoved(o, now)).map((o) => o.id);
   const cancelled = goneRows.length
     ? await db
         .update(agentOutbox)
         .set({ status: 'cancelled', lastError: input.why })
-        .where(and(inArray(agentOutbox.id, goneRows), eq(agentOutbox.status, 'agent')))
+        .where(and(inArray(agentOutbox.id, goneRows), inArray(agentOutbox.status, [...OUTBOX_WAITING])))
         .returning({ draftId: agentOutbox.draftId })
     : [];
-  return withdrawn(expired.map((d) => d.id), cancelled.map((o) => o.draftId), input.note);
+  return withdrawn(expired.map((d) => d.id), draftsOf(cancelled), input.note);
 }
 
 /** The card of the draft this outbox row carries is re-rendered with the outcome. */

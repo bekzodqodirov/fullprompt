@@ -248,7 +248,7 @@ describe('rail is his question', () => {
   });
 
   it('the prompt says it too — the AI never quotes rail', () => {
-    expect(stableHead({ styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT })).toContain(RAIL_OWNER_QUESTION);
+    expect(stableHead({ styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 })).toContain(RAIL_OWNER_QUESTION);
   });
 });
 
@@ -271,7 +271,7 @@ describe('the certificate is the company’s (his 9)', () => {
     expect(actions).toHaveLength(1);
     // Nothing reads it since his «9» — and a stored «certificate: null» would only say the AI asked.
     expect(actions[0]).not.toHaveProperty('certificate');
-    expect(stableHead({ styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT })).toMatch(/sertifikatini HECH QACHON so'rama/u);
+    expect(stableHead({ styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 })).toMatch(/sertifikatini HECH QACHON so'rama/u);
   });
 });
 
@@ -298,8 +298,8 @@ describe('the origin’s zone — the bot’s buttons, never a guess (review A11
 describe('the card’s digest is over what ✅ sends (A12)', () => {
   it('a body stored with whitespace at its ends draws the digest the decision recomputes', () => {
     const extra = cardExtra({ id: 'd', body: 'Salom!\n', actions: [], blocked: false, live: true, kind: 'reply' });
-    expect(extra.digest).toBe(cardDigest(digestBody({ finalBody: null, proposedBody: 'Salom!\n' }), []));
-    expect(digestBody({ finalBody: '  Mening matnim ', proposedBody: 'x' })).toBe('Mening matnim');
+    expect(extra.digest).toBe(cardDigest(digestBody({ finalBody: null, proposedBody: 'Salom!\n', policy: null }), []));
+    expect(digestBody({ finalBody: '  Mening matnim ', proposedBody: 'x', policy: null })).toBe('Mening matnim');
   });
 
   it('the actions digest the same written and read back from jsonb (key order is not meaning)', () => {

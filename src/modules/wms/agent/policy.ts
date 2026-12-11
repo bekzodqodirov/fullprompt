@@ -27,6 +27,7 @@ import {
   type TravelMode,
 } from './numbers';
 import { OWNER_WORD, personaWordsOf } from './persona';
+import { joinParts, readingsOf, type TurnPart } from './turn';
 import { mentionsRail } from './worthy';
 
 /**
@@ -2945,6 +2946,111 @@ export function checkAgentReply(input: PolicyInput): PolicyResult {
   }
 
   return { ok: blocks.length === 0, blocks: dedupe(blocks), warnings: dedupe(warnings), ledger };
+}
+
+/**
+ * The world `checkTurn` judges a TURN in (stage 1b P1, plan §4.1, §6.2): everything `checkAgentReply` reads, with the
+ * turn's PARTS in place of one body and the G10 counts per message.
+ */
+export interface TurnPolicyInput extends Omit<PolicyInput, 'body' | 'fingerprintPeers'> {
+  /** The turn as it would go, in order (turn.ts): each part is one Telegram message. */
+  parts: readonly TurnPart[];
+  /**
+   * Per part, index-aligned with `parts`: distinct OTHER peers that got THAT message's fingerprint from the agent in
+   * 24 h. Read for a prose part only — a holding line and a block are the same text by construction and bounded by
+   * their own fuses (plan §6.2), so their counts are never read.
+   */
+  partFingerprintPeers: readonly number[];
+  /**
+   * The same count for the turn's JOINED text — the one message every reply before parts was sent as, so a turn whose
+   * whole repeats such a reply is still counted (a split never launders a repeat). Read for an all-prose turn only;
+   * for one part it is that part's own count.
+   */
+  turnFingerprintPeers: number;
+}
+
+/**
+ * The check of a whole TURN (stage 1b P1): every part as its own message, AND the whole turn in every reading
+ * (`readingsOf`) — the union.
+ *
+ * Each part is the message the customer reads alone, so each passes `checkAgentReply` on its own: 700 characters
+ * each (G4), and a part that states a price states its «taxminan», its load and its «boj va QQS alohida» itself
+ * (G11 — «each money part is self-sufficient», rule 3). The whole turn is then checked exactly as the one body it
+ * was before parts — `too_long` excepted, which belongs to the message — in the PARAGRAPH reading (the parts joined,
+ * the one text every pre-1b reader reads) and, for several parts, in the RUNNING reading (the messages one after
+ * another, a sentence the machine's split cut in two read whole): a figure, a promise, a code or a phrase that only
+ * reads across two parts still blocks. A split can only ADD blocks: the paragraph check is the floor, and if a test
+ * is ever «fixed» by loosening it, stop (plan §7).
+ *
+ * Two rules are the turn's, not the message's: `questions` (⟨1a⟩ typed it per turn) is the whole turn's alone when
+ * there are several parts, and G5 (the script, the gloss) is not asked of a `block` — its wording is a template in
+ * the chat's language and the address is the fact's own script — nor of a whole turn that holds one. G10's same-text
+ * count is per prose part, plus the joined text's for an all-prose turn; a holding line and a block are exempt. The
+ * running reading is never sent as such, so it has no same-text count of its own.
+ *
+ * The ledger is every reading's: a figure the running reading reads as money (its currency in the next message) is a
+ * money line the gate judges, beside what the paragraph reading read (`ledgerUnion`).
+ *
+ * One part is byte for byte `checkAgentReply` of its trimmed body — the same hits in the same order, the same ledger:
+ * every corpus and every eval measured before parts measures the same thing (`agent-turn-check.test.ts`).
+ */
+export function checkTurn(input: TurnPolicyInput): PolicyResult {
+  const { parts, partFingerprintPeers, turnFingerprintPeers, ...world } = input;
+  // The messages that would go, as `joinParts` reads them — trimmed, an empty one dropped — each with its own count.
+  const going = parts
+    .map((p, i) => ({ kind: p.kind, body: p.body.trim(), peers: partFingerprintPeers[i] ?? 0 }))
+    .filter((p) => p.body !== '');
+  const many = going.length > 1;
+  const blocks: PolicyHit[] = [];
+  const warnings: PolicyHit[] = [];
+  for (const p of going) {
+    const one = checkAgentReply({ ...world, body: p.body, fingerprintPeers: p.kind === 'prose' ? p.peers : 0 });
+    const kept = (h: PolicyHit) => !(p.kind === 'block' && h.rule === 'G5') && !(many && h.code === 'questions');
+    blocks.push(...one.blocks.filter(kept));
+    warnings.push(...one.warnings.filter(kept));
+  }
+  const allProse = going.every((p) => p.kind === 'prose');
+  const hasBlock = going.some((p) => p.kind === 'block');
+  const keptWhole = (h: PolicyHit) => h.code !== 'too_long' && !(hasBlock && h.rule === 'G5');
+  const ledgers: LedgerEntry[][] = [];
+  readingsOf(
+    going.map((p) => p.body),
+    joinParts(parts),
+  ).forEach((body, i) => {
+    // The paragraph reading (first) carries the joined text's same-text count; the running one is never sent as such.
+    const whole = checkAgentReply({ ...world, body, fingerprintPeers: i === 0 && allProse ? turnFingerprintPeers : 0 });
+    blocks.push(...whole.blocks.filter(keptWhole));
+    warnings.push(...whole.warnings.filter(keptWhole));
+    ledgers.push(whole.ledger);
+  });
+  const all = dedupe(blocks);
+  return { ok: all.length === 0, blocks: all, warnings: dedupe(warnings), ledger: ledgerUnion(ledgers) };
+}
+
+/**
+ * The ledgers of several readings of ONE turn as one (`checkTurn`): the first reading's lines in its order, then each
+ * line a later reading read that the earlier ones did not — counted, so a figure written twice is two lines however
+ * many readings saw it. Equal readings give the first ledger exactly: a one-reading turn's ledger is
+ * `checkAgentReply`'s.
+ */
+function ledgerUnion(ledgers: readonly LedgerEntry[][]): LedgerEntry[] {
+  const key = (e: LedgerEntry) =>
+    JSON.stringify([e.raw, e.kind, e.source, e.currency ?? null, e.origin ?? null, e.tool ?? null, e.role ?? null]);
+  const out: LedgerEntry[] = [];
+  const held = new Map<string, number>();
+  for (const ledger of ledgers) {
+    const seen = new Map<string, number>();
+    for (const e of ledger) {
+      const k = key(e);
+      const n = (seen.get(k) ?? 0) + 1;
+      seen.set(k, n);
+      if (n > (held.get(k) ?? 0)) {
+        held.set(k, n);
+        out.push(e);
+      }
+    }
+  }
+  return out;
 }
 
 /**

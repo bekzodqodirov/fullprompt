@@ -74,7 +74,9 @@ export interface AgentStats extends StatsCounts {
   byCategory: Record<string, StatsCounts>;
 }
 
-const ON_THE_WAY = new Set(['agent', 'sending']);
+// `parked`: a later part of a turn waiting for the one before it (stage 1b P1) — the page reads the turn's status
+// (`turnStatusSql`, which reads it `agent`), so this is the belt for a reader that hands a part's own status.
+const ON_THE_WAY = new Set(['agent', 'sending', 'parked']);
 
 function emptyCounts(): StatsCounts {
   return { sentUnchanged: 0, sentEdited: 0, rejected: 0, answeredHimself: 0, decided: 0, rate: null };

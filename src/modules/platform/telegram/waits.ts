@@ -41,7 +41,10 @@ export type WaitKind =
   // The AI sotuvchi's two one-text waits of 0148 (spec §2.2, §3.1): his answer to the AI's question
   // («✍️ Savolga javob»), and a lesson he gives the AI («📝 Tuzatish»).
   | 'agent_answer'
-  | 'agent_lesson';
+  | 'agent_lesson'
+  // «✍️ Javob yozish» under a case card (0155, stage 1b P2): the person's answer to the AI's question, keyed by the
+  // CASE — the question no longer lives on the reply draft.
+  | 'agent_case';
 
 /** Unix SECONDS, Telegram's unit. */
 export interface WaitEntry<P> {

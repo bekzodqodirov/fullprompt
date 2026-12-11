@@ -133,7 +133,7 @@ const env = (ctx: AgentContext, aviaDays: AviaDays): ToolEnv => ({
 });
 
 const head = (aviaDays: AviaDays) =>
-  stableHead({ styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona: '', aviaDays });
+  stableHead({ styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona: '', aviaDays, turnParts: 3 });
 
 describe('the shipped days are his 2 b — «3-5» (J2)', () => {
   it('the setting’s default, read by the one shape', () => {

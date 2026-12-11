@@ -116,7 +116,9 @@ describe('the avia rule reads the receiving warehouses as the knowledge states t
       canary: 'gsr-probe',
     };
     const judge = async (body: string, aviaOnly = true) =>
-      (await policyFor({ managerUserId: who!.id, peerId: 990_000_001n, body, memory: { ...memory, aviaOnly }, strip: [] })).blocks.map((b) => b.code);
+      (await policyFor({ managerUserId: who!.id, peerId: 990_000_001n, parts: [{ kind: 'prose', body }], memory: { ...memory, aviaOnly }, strip: [] })).blocks.map(
+        (b) => b.code,
+      );
     // Through policyFor — the write's door AND the ✅'s — the edited warehouse is refused on an avia draft…
     expect(await judge('Manzil: 新城市上海路66号，李先生 13700008888.')).toContain('avia_address');
     expect(await judge('Telefon: 13700008888')).toContain('avia_address');

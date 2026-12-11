@@ -12,9 +12,10 @@ import type { AgentLocale, ScriptName } from './locale';
 import { airMentionIn, customerSources, urlsIn, type NumberSource, type TravelMode } from './numbers';
 import { warehouseAddressTexts } from './kb';
 import { GS_REMINDER } from './seed-kb';
-import { addressAnchorsOf, checkAgentReply, checkOwnerReply, codeCandidatesIn, textFingerprint, type PolicyHit, type PolicyResult } from './policy';
+import { addressAnchorsOf, checkOwnerReply, checkTurn, codeCandidatesIn, textFingerprint, type PolicyHit, type PolicyResult } from './policy';
 import { AGENT_LIMITS } from './limits';
 import { OUTBOX_GOING } from './today';
+import { joinParts, partTexts, readingsOf, type TurnPart } from './turn';
 
 /**
  * The policy's inputs that are FACTS ABOUT THE WORLD (who else got this text,
@@ -159,8 +160,12 @@ export function stripOfDraftPolicy(policy: unknown): string[] {
   return [...new Set([...codes, ...words])];
 }
 
-/** Distinct OTHER peers that got the same fingerprint from the agent in 24 h, and the link counts (G10). */
-async function sendCounts(managerUserId: string, peerId: bigint, body: string, strip: string[]) {
+/**
+ * Per text in `bodies`, index-aligned: distinct OTHER peers that got its fingerprint from the agent in 24 h — and the
+ * link counts (G10). Several texts in one pass over the rows (stage 1b P1): a turn's messages and its joined text. A
+ * row is one MESSAGE as it went — one part of a turn since parts, the whole reply before them.
+ */
+async function sendCounts(managerUserId: string, peerId: bigint, bodies: readonly string[], strip: string[]) {
   const since = new Date(Date.now() - 24 * 3_600_000);
   const rows = await db
     .select({ peerId: agentOutbox.peerId, body: agentOutbox.body, sentAt: agentOutbox.sentAt, policy: agentDrafts.policy })
@@ -173,8 +178,8 @@ async function sendCounts(managerUserId: string, peerId: bigint, body: string, s
         gte(agentOutbox.queuedAt, new Date(Date.now() - 7 * 86_400_000)),
       ),
     );
-  const fp = textFingerprint(body, strip);
-  const peers = new Set<string>();
+  const fps = bodies.map((b) => textFingerprint(b, strip));
+  const peers = fps.map(() => new Set<string>());
   let urlsToChat7d = 0;
   let urlsToday = 0;
   const dayStart = tashkentDayStart(tashkentDay());
@@ -183,41 +188,67 @@ async function sendCounts(managerUserId: string, peerId: bigint, body: string, s
     if (hasUrl && r.peerId === peerId) urlsToChat7d += 1;
     if (hasUrl && (r.sentAt ?? new Date()) >= dayStart) urlsToday += 1;
     // Each stored row folded with ITS OWN customer's names and codes (K1).
-    if (r.peerId !== peerId && (r.sentAt ?? new Date()) >= since && textFingerprint(r.body, stripOfDraftPolicy(r.policy)) === fp) {
-      peers.add(String(r.peerId));
+    if (r.peerId !== peerId && (r.sentAt ?? new Date()) >= since) {
+      const fp = textFingerprint(r.body, stripOfDraftPolicy(r.policy));
+      fps.forEach((own, i) => {
+        if (own === fp) peers[i]!.add(String(r.peerId));
+      });
     }
   }
-  return { fingerprintPeers: peers.size, urlsToChat7d, urlsToday };
+  return { fingerprintPeers: peers.map((p) => p.size), urlsToChat7d, urlsToday };
 }
 
-/** The full policy over a MACHINE reply, with the world read now. */
+/**
+ * Whether a turn's check needs our China warehouses' addresses — the anchors the avia block and its warning look for:
+ * the chat's road is the flight or the flight was spoken of (the run's memory), or THIS reply speaks of it in any
+ * reading the check reads (#1540). Every reading, not the joined text alone (stage 1b P1): a split may cut the word —
+ * «空» then «运» is 空运, air freight, to the customer — and the paragraph reading's blank line keeps the halves apart,
+ * so asking the joined text alone would leave the check reading that turn with no addresses to find.
+ */
+export function readsWarehouses(
+  memory: Pick<PolicyMemory, 'aviaOnly' | 'aviaMentioned'>,
+  readings: readonly string[],
+): boolean {
+  return memory.aviaOnly === true || memory.aviaMentioned === true || readings.some((r) => airMentionIn(r));
+}
+
+/**
+ * The full policy over a MACHINE turn, with the world read now — every part as its own message and the joined text as
+ * one (`checkTurn`, stage 1b P1). The parts are REQUIRED: a caller that passed the joined text alone would check three
+ * messages as one and let a price whose «boj va QQS alohida» sits in another message go.
+ */
 export async function policyFor(input: {
   managerUserId: string;
   peerId: bigint;
-  body: string;
+  /** The turn as it would go (turn.ts) — `partsOfReply` of a fresh compose, `partsOf` of a stored draft. */
+  parts: readonly TurnPart[];
   memory: PolicyMemory;
   /** Names and codes of THIS customer — stripped from the fingerprint. */
   strip: string[];
 }): Promise<PolicyResult> {
+  // The joined text — what `proposed_body` holds: the book's codes are read over the whole turn.
+  const body = joinParts(input.parts);
+  // Every message's count, then the joined text's (one pass over the rows): G10 per message, and the whole as before.
+  const texts = [...input.parts.map((p) => p.body.trim()), body];
   const [bookCodes, staffNames, counts, codePrefix, personaName, addresses, days] = await Promise.all([
-    bookCodesIn(input.body),
+    bookCodesIn(body),
     staffNamesExcept(input.memory.managerName, input.managerUserId),
-    sendCounts(input.managerUserId, input.peerId, input.body, input.strip),
+    sendCounts(input.managerUserId, input.peerId, texts, input.strip),
     getSetting('client_code_prefix'),
     // The AI's own name, read now like the colleagues it is told apart from (stage 1a P3): its introduction is no
     // colleague named, even when the AI's seat makes the owner a colleague who shares that first name.
     readAgentPersonaName(),
     // Read now, not remembered: the address he corrects this morning is the one an older draft's ✅ refuses.
     // …and whenever the reply itself speaks of the flight (#1540): the warning reads the reply too.
-    input.memory.aviaOnly === true || input.memory.aviaMentioned === true || airMentionIn(input.body)
-      ? warehouseAddressTexts()
-      : Promise.resolve([]),
+    readsWarehouses(input.memory, readingsOf(partTexts(input.parts), body)) ? warehouseAddressTexts() : Promise.resolve([]),
     // The flight's days as he says them NOW (stage 1a P7): a draft written before he changed them — or before the
     // deploy, on «2-5, reys bo‘lsa 2» — is judged at ✅ and at the machine's press by today's pair, not its run's.
     aviaDays(),
   ]);
-  return checkAgentReply({
-    body: input.body,
+  return checkTurn({
+    parts: input.parts,
+    partFingerprintPeers: counts.fingerprintPeers.slice(0, input.parts.length),
+    turnFingerprintPeers: counts.fingerprintPeers[input.parts.length] ?? 0,
     language: input.memory.language,
     customerScript: input.memory.customerScript,
     numberSources: withAviaDaysNow(input.memory.sources, days),
@@ -234,7 +265,8 @@ export async function policyFor(input: {
     customerNames: input.strip.filter((s) => /\p{L}/u.test(s) && !/\d/u.test(s)),
     personaName,
     canary: input.memory.canary,
-    ...counts,
+    urlsToChat7d: counts.urlsToChat7d,
+    urlsToday: counts.urlsToday,
     hasEstimate: input.memory.hasEstimate,
     fromOurWarehouse: input.memory.fromOurWarehouse === true,
     factNameWords: input.memory.factNameWords ?? [],
@@ -267,10 +299,11 @@ export async function ownerPolicyFor(
   const [bookCodes, codePrefix, counts] = await Promise.all([
     bookCodesIn(body),
     getSetting('client_code_prefix'),
-    sameText ? sendCounts(sameText.managerUserId, sameText.peerId, body, sameText.strip) : null,
+    sameText ? sendCounts(sameText.managerUserId, sameText.peerId, [body], sameText.strip) : null,
   ]);
   const result = checkOwnerReply({ body, ownCodes, bookCodes, codePrefix: String(codePrefix ?? '') });
-  const warning = sameTextWarning(counts?.fingerprintPeers ?? 0);
+  // His words are ONE message (turn.ts): the one count is that message's.
+  const warning = sameTextWarning(counts?.fingerprintPeers[0] ?? 0);
   return warning ? { ...result, warnings: [...result.warnings, warning] } : result;
 }
 

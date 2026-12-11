@@ -1,6 +1,6 @@
 import { cache } from 'react';
 import { eq } from 'drizzle-orm';
-import { db } from '../db/client';
+import { db, type Db, type Tx } from '../db/client';
 import { permissions, rolePermissions, roles, userRoles, userWarehouses } from '../db/schema';
 import { getSessionUser, type SessionUser } from '../auth/session';
 import type { PermissionCode, RoleCode } from './catalog';
@@ -67,10 +67,15 @@ export async function loadUserRoles(
  * person to what each of their roles was given. ONE query: the role's code
  * rides the same rows as its permission codes, so the per-role answer costs
  * no second round trip. `userPermissions` (the union) and `actorGrants` (the
- * union AND the per-role map) both read it.
+ * union AND the per-role map) both read it. `handle` is for a caller already
+ * inside a transaction (the AI card's sight is decided while the draft is
+ * written, #714): never the pool from inside one.
  */
-export async function userRoleGrants(userId: string): Promise<ReadonlyMap<string, ReadonlySet<string>>> {
-  const rows = await db
+export async function userRoleGrants(
+  userId: string,
+  handle: Db | Tx = db,
+): Promise<ReadonlyMap<string, ReadonlySet<string>>> {
+  const rows = await handle
     .select({ role: roles.code, code: permissions.code })
     .from(userRoles)
     .innerJoin(roles, eq(userRoles.roleId, roles.id))
@@ -95,8 +100,8 @@ export function grantsUnion(byRole: ReadonlyMap<string, ReadonlySet<string>>): S
  * («Bajarildi», the debtor «Ruxsat») read it: they need the grants and none
  * of the scope.
  */
-export async function userPermissions(userId: string): Promise<Set<string>> {
-  return grantsUnion(await userRoleGrants(userId));
+export async function userPermissions(userId: string, handle: Db | Tx = db): Promise<Set<string>> {
+  return grantsUnion(await userRoleGrants(userId, handle));
 }
 
 /** Everything an actor is besides who they are: the grants and the scope. */

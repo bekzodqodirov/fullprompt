@@ -2,13 +2,13 @@ import { eq } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
 import { agentDrafts } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
-import { notifyStaffTelegram } from '../../platform/notifications/staff';
 import { calcAnswerMarkOf } from './anchor-clock';
 import { HAND_BACK_RETRY_S, NO_DRAFT_WORDS } from './calc-loop';
 import { releaseAnswering } from './decide';
 import { ownerAnswerInstruction } from './owner-answer';
 import { JOB_AGENT_OWNER_ANSWER, type AgentOwnerAnswerJob } from './queues';
 import { passesByItself, runOwnerTriggered, type RunDeps, type RunResult } from './run';
+import { notifySeatCard, priceWordsFor } from './seat-cards';
 import type { DraftPolicyJson, OwnerAnswer } from './types';
 
 /**
@@ -79,10 +79,13 @@ export async function tellNoAnswerDraft(
   why: string,
 ): Promise<void> {
   const label = ((q.policy ?? {}) as Partial<DraftPolicyJson>).card?.customerLabel ?? '—';
-  await notifyStaffTelegram({
-    userIds: [q.managerUserId],
+  // The pair's card (stage 1b P3, `seat-cards.ts`). His answer may carry a figure, so a reader with sight `none` reads
+  // it masked, as every money figure on the draft's own card (law 4, card-io `sightedInput`).
+  await notifySeatCard({
+    managerUserId: q.managerUserId,
     type: 'AgentNotice',
-    text: `✍️ AI mijozga javob yozmadi — ${label}\nSabab: ${why}.\nJavobingiz: «${answer.text}»\nKartadagi «✏️ O‘zgartirish» bilan mijozga o‘zingiz yozing.`,
+    text: (sight) =>
+      `✍️ AI mijozga javob yozmadi — ${label}\nSabab: ${why}.\nJavobingiz: «${priceWordsFor(sight, answer.text)}»\nKartadagi «✏️ O‘zgartirish» bilan mijozga o‘zingiz yozing.`,
     // The chat the purge finds a notice by — this one quotes his answer about it.
     extra: { peerId: String(q.peerId) },
   });

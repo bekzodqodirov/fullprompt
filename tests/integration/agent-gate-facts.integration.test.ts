@@ -36,7 +36,7 @@ const night = async (value: unknown) => {
 };
 
 /** A reply draft as `autoFactsFor` reads one — a chat nobody else has, so every chat fact reads empty. */
-const shape = (policy: Record<string, unknown>): AutoDraftShape => ({
+const shape = (policy: Record<string, unknown>, proposedBody = 'Assalomu alaykum! Qanday yordam bera olaman?'): AutoDraftShape => ({
   managerUserId: randomUUID(),
   peerId: BigInt(900_000_000 + Math.floor(Math.random() * 1_000_000)),
   runId: null,
@@ -46,7 +46,7 @@ const shape = (policy: Record<string, unknown>): AutoDraftShape => ({
   kind: 'reply',
   status: 'pending',
   finalBody: null,
-  proposedBody: 'Assalomu alaykum! Qanday yordam bera olaman?',
+  proposedBody,
   blocked: false,
   needsOwner: false,
   category: 'greeting',
@@ -56,7 +56,8 @@ const shape = (policy: Record<string, unknown>): AutoDraftShape => ({
   actions: [],
 });
 
-const facts = (policy: Record<string, unknown>) => autoFactsFor(shape(policy), { at: NOON, now: NOON, config: null });
+const facts = (policy: Record<string, unknown>, proposedBody?: string) =>
+  autoFactsFor(shape(policy, proposedBody), { at: NOON, now: NOON, config: null });
 
 describe('the gate’s stage-1a facts, read off the stored draft', () => {
   it('codes from the stored policy, the tayyor matn mark from `policy.system`, the packages’ two facts false', async () => {
@@ -91,5 +92,37 @@ describe('the gate’s stage-1a facts, read off the stored draft', () => {
     expect((await facts({})).nightPrices).toBe('all');
     await night('hammasi');
     expect((await facts({})).nightPrices).toBe('table');
+  });
+});
+
+describe('the turn’s money facts, read off the stored draft in every reading (stage 1b P1)', () => {
+  /** A flight priced at 17 $/kg for 100 kg — 1 700 $ — as the run stores it (`memoryFor`). */
+  const AVIA = { tool: 'avia_estimate', kg: 100, m3: null, zone: null, day: '2026-11-11', total: 1700, rate: 17, unit: 'kg' };
+  const SOURCES = [
+    { value: 100, kind: 'measure', label: 'mijoz #1', origin: 'customer' },
+    { value: 1700, kind: 'money', label: 'avia (tarif × kg)', origin: 'tool', tool: 'avia_estimate', currency: 'USD', role: 'total' },
+    { value: 17, kind: 'money', label: 'avia tarifi', origin: 'tool', tool: 'avia_estimate', currency: 'USD', role: 'rate' },
+  ];
+  const memory = { sources: SOURCES, estimates: [AVIA], hasEstimate: true, quotableHan: '' };
+  const prose = (...bodies: string[]) => bodies.map((body) => ({ kind: 'prose', body }));
+
+  it('a price the machine cut across two messages names its load in the sentence the customer reads it in — or it is unnamed', async () => {
+    // To the customer the two messages read «Toshkentgacha taxminan 1 700 $ bo'ladi.» — the tool's price, its kilos
+    // only in the NEXT sentence. The paragraph reading alone sees «1» and «700 $», neither a figure the tool vouched for.
+    const parts = prose('Toshkentgacha taxminan 1', "700 $ bo'ladi. Bu 100 kg uchun.");
+    const body = parts.map((p) => p.body).join('\n\n');
+    const split = await facts({ warnings: [], notes: [], noteCodes: [], parts, memory }, body);
+    expect(split.draft.parts).toEqual(parts.map((p) => p.body));
+    expect(split.money.unnamed).toBe(true);
+    // The same words as ONE message (no stored parts): one reading, and the paragraph's answer stands.
+    const whole = await facts({ warnings: [], notes: [], noteCodes: [], memory }, body);
+    expect(whole.draft.parts).toEqual([body]);
+    expect(whole.money.unnamed).toBe(false);
+  });
+
+  it('the load said beside the price, across the cut, names it', async () => {
+    const parts = prose('100 kg yukingiz uchun Toshkentgacha taxminan 1', "700 $ bo'ladi.");
+    const body = parts.map((p) => p.body).join('\n\n');
+    expect((await facts({ warnings: [], notes: [], noteCodes: [], parts, memory }, body)).money.unnamed).toBe(false);
   });
 });

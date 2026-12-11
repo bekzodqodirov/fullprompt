@@ -15,7 +15,7 @@ import { withBotAnswer, type ComposeReply } from '@/modules/wms/agent/run';
  * paths, even when the model wrote nothing; and the persona's own name is no colleague named.
  */
 
-const head = (persona: string) => stableHead({ styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona, aviaDays: AVIA_DAYS_DEFAULT });
+const head = (persona: string) => stableHead({ styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona, aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 });
 
 /** A file's source with comments taken out (#725: a fence must never match the sentence explaining itself). */
 function code(path: string): ts.SourceFile {

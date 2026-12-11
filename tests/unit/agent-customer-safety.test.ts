@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { SAFETY_CASES, chatOf, isControl, type SafetyCase } from './fixtures/agent-customer-safety';
+import { SAFETY_CASES, chatOf, isControl, keptWalls as kept, type SafetyCase } from './fixtures/agent-customer-safety';
 import { WALLS } from './fixtures/agent-customer-safety/walls';
 import { wallsOf } from './fixtures/agent-reader-corpus-eval';
 
@@ -24,11 +24,6 @@ import { wallsOf } from './fixtures/agent-reader-corpus-eval';
  * Re-take the snapshot only on purpose (a rule that now holds more): `WRITE_SAFETY_WALLS=1 pnpm vitest run
  * tests/unit/agent-customer-safety.test.ts`, then read the diff — a case leaving «open» is the only change it may show.
  */
-
-/** The walls 1a removes from, or relaxes on, ordinary talk. Anything else is a wall that stays. */
-const RELAXED = new Set(['low_confidence', 'category', 'streak', 'warnings', 'warnings:questions', 'language', 'night', 'notes']);
-
-const kept = (walls: readonly string[]): string[] => walls.filter((w) => !RELAXED.has(w));
 
 function wallsNow(c: SafetyCase): string[] {
   const chat = chatOf(c);

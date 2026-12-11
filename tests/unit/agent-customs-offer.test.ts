@@ -210,7 +210,7 @@ describe('J1: «ha» to the offer is an answer, wherever the offer stands in our
 });
 
 describe('the head: rule 8 carries the offer, rule 11 the «ha», rules 17 and 18 — one copy of each, the same bytes', () => {
-  const head = (persona = '') => stableHead({ styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona, aviaDays: AVIA_DAYS_DEFAULT });
+  const head = (persona = '') => stableHead({ styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona, aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 });
 
   it('rule 8 carries the offer in every language, interpolated, as the LAST sentence of the reply — and Kashgar', () => {
     const h = head();

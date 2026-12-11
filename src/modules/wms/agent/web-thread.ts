@@ -4,6 +4,8 @@ import { db } from '../../platform/db/client';
 import { agentOutbox } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
 import { agentTablesReady } from './config';
+import { cancelDraftRows, partNoSql } from './outbox-parts';
+import { OUTBOX_PARTS_MAX, turnSend } from './turn';
 
 /**
  * The AI sotuvchi on the conversation screens (spec §17.12): a 🤖 on every
@@ -57,25 +59,36 @@ export async function agentSentIds(messages: readonly MarkableMessage[]): Promis
   }
 }
 
-/** An approved AI reply that has not left yet. */
+/**
+ * One message of an approved AI reply that has not left yet — since stage 1b P1 a reply is a turn of up to three
+ * messages, and the thread draws each the customer will get as its own bubble, in the order they will go.
+ */
 export interface WaitingAgentReply {
   id: string;
   draftId: string;
   managerUserId: string;
   body: string;
-  status: 'agent' | 'sending';
-  /** When its next step is due — the night rule's 08:30, or a gap. */
+  /**
+   * `agent`/`sending`: the turn's head, the message on its way. `parked`: a later part of the same turn, waiting for
+   * the one before it to be sent — never cancellable by itself (`cancellable`): the head's ✖ stops the whole turn.
+   */
+  status: 'agent' | 'sending' | 'parked';
+  /** When the turn's next step is due — the night rule's 08:30, or a gap. A parked part shows its head's. */
   nextStepAt: Date;
   /** The read step is done: past it, a cancel would leave his phone's unread badge cleared (regression-12). */
   readDone: boolean;
   step: string;
 }
 
+/** Turns drawn at most — each up to `OUTBOX_PARTS_MAX` messages. */
+const WAITING_TURNS = 10;
+
 /**
  * The waiting AI replies of one conversation — keyed by the client (and its
  * thread's sibling, the caller resolves that) or by the lead, scoped like the
  * thread itself: the viewer's own account, or every account for the
- * supervision view.
+ * supervision view. One entry per MESSAGE still to go: the turn's head and the
+ * parts parked behind it, soonest turn first, each turn in part order.
  */
 export async function waitingAgentReplies(
   key: { clientId?: string | null; leadId?: string | null },
@@ -98,25 +111,53 @@ export async function waitingAgentReplies(
         nextStepAt: agentOutbox.nextStepAt,
         readDone: agentOutbox.readDone,
         step: agentOutbox.step,
+        partNo: partNoSql(),
       })
       .from(agentOutbox)
       .where(
         and(
           owner,
-          inArray(agentOutbox.status, ['agent', 'sending']),
+          inArray(agentOutbox.status, ['agent', 'sending', 'parked']),
           viewer.all ? undefined : eq(agentOutbox.managerUserId, viewer.id),
         ),
       )
       .orderBy(asc(agentOutbox.nextStepAt))
-      .limit(10);
-    return rows.map((r) => ({ ...r, status: r.status === 'sending' ? 'sending' : 'agent' }));
+      .limit(WAITING_TURNS * OUTBOX_PARTS_MAX);
+    // Each turn read as ONE send (`turnSend`): its head is the message on its way, and the parts parked behind it
+    // follow it — drawn with the head's time, because they go right after it.
+    const byDraft = new Map<string, typeof rows>();
+    for (const r of rows) {
+      const list = byDraft.get(r.draftId);
+      if (list) list.push(r);
+      else byDraft.set(r.draftId, [r]);
+    }
+    const turns = [...byDraft.values()]
+      .map((list) => ({ list: [...list].sort((a, b) => a.partNo - b.partNo), head: turnSend(list)!.head }))
+      .sort((a, b) => a.head.nextStepAt.getTime() - b.head.nextStepAt.getTime())
+      .slice(0, WAITING_TURNS);
+    return turns.flatMap(({ list, head }) =>
+      list.map((r): WaitingAgentReply => ({
+        id: r.id,
+        draftId: r.draftId,
+        managerUserId: r.managerUserId,
+        body: r.body,
+        status: r.status === 'sending' ? 'sending' : r.status === 'parked' ? 'parked' : 'agent',
+        nextStepAt: r.status === 'parked' ? head.nextStepAt : r.nextStepAt,
+        readDone: r.readDone,
+        step: r.step,
+      })),
+    );
   } catch (err) {
     logger.warn({ err }, '[agent] waiting replies not read');
     return [];
   }
 }
 
-/** A waiting reply its holder may still take back: not sending, and the dialog not yet marked read. */
+/**
+ * A waiting reply its holder may still take back: not sending, and the dialog not yet marked read. Asked of a turn's
+ * HEAD (or the turn read as one row — outbox-parts `outboxTurnRowFor`, whose `readDone` is true once a part went): a
+ * `parked` part is never taken back by itself — the head's ✖ stops the whole turn (`cancelAgentReply`).
+ */
 export function cancellable(row: { status: string; readDone: boolean }): boolean {
   return row.status === 'agent' && !row.readDone;
 }
@@ -138,7 +179,9 @@ export const CANCELLED_BY_HOLDER = 'o‘zingiz bekor qildingiz';
  * decision, leak-5). A compare-and-set: the row must still be 'agent' AND not
  * past the read step, so a reply the listener has started typing is never
  * half-stopped from the web, and a press that loses the race says so. The
- * card is re-rendered after the commit.
+ * turn's later parts (stage 1b P1) go with its head in the same transaction
+ * (`cancelDraftRows`): nothing of the reply has left. The card is re-rendered
+ * after the commit.
  */
 export async function cancelAgentReply(
   actor: { id: string },
@@ -156,6 +199,7 @@ export async function cancelAgentReply(
       .where(and(eq(agentOutbox.id, outboxId), eq(agentOutbox.status, 'agent'), eq(agentOutbox.readDone, false)))
       .returning({ id: agentOutbox.id });
     if (!hit) return false;
+    await cancelDraftRows(tx, [row.draftId], CANCELLED_BY_HOLDER);
     await writeAudit(tx, ctx, {
       entityType: 'agent_outbox',
       entityId: outboxId,

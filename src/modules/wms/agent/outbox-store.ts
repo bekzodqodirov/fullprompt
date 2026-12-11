@@ -9,7 +9,16 @@ import { recordSent } from '../crm/outbox';
 import { floodEnds } from '../crm/telegram-guard';
 import { anchorMaxAgeMsFor, ownerStartedDraft } from './anchor-clock';
 import { agentRunning, readAgentConfig } from './config';
-import { AGENT_LIMITS, dailySendCeiling, sendJitterMs } from './limits';
+import { AGENT_LIMITS, dailySendCeiling, partReleaseDelayMs, sendJitterMs } from './limits';
+import {
+  cancelLaterParts,
+  draftsOf,
+  outboxPartColumns,
+  partKindSql,
+  partNoSql,
+  releaseNextPart,
+  type OutboxPartRow,
+} from './outbox-parts';
 import { readSendCaps } from './send-caps';
 import { asksAnew, type AgentOutboxRow, type AgentStepStore, type SendFacts, type StepOutcome } from './send-step';
 import { sendWindowFor } from './send-window';
@@ -28,12 +37,11 @@ import { isNudge } from './worthy';
  * the report for the listener to do.
  */
 
-type OutboxSelect = typeof agentOutbox.$inferSelect;
-
-function toRow(r: OutboxSelect): AgentOutboxRow {
+function toRow(r: OutboxPartRow): AgentOutboxRow {
   return {
     id: r.id,
     draftId: r.draftId,
+    partNo: r.partNo,
     managerUserId: r.managerUserId,
     peerId: r.peerId,
     clientId: r.clientId,
@@ -55,7 +63,7 @@ function toRow(r: OutboxSelect): AgentOutboxRow {
 
 /** One row by id, in the step machine's shape (the tests, and anything that re-reads a held row). */
 export async function agentRowById(id: string): Promise<AgentOutboxRow | null> {
-  const [row] = await db.select().from(agentOutbox).where(eq(agentOutbox.id, id));
+  const [row] = await db.select(outboxPartColumns).from(agentOutbox).where(eq(agentOutbox.id, id));
   return row ? toRow(row) : null;
 }
 
@@ -69,10 +77,15 @@ export async function agentRowById(id: string): Promise<AgentOutboxRow | null> {
  * call of its own on Telegram's side. Otherwise the row whose clock came due
  * first. The steps are due by `next_step_at`, never by how often the pump is
  * knocked (regression-9).
+ *
+ * A turn's later part is released at `typing` (outbox-parts `releaseNextPart`),
+ * so it is the row in flight: the turn's messages follow one another and no
+ * other reply starts between them (stage 1b P1). A `parked` part is never due —
+ * only the send of the part before it moves it.
  */
 export async function dueAgentRow(managerUserId: string, now: Date): Promise<AgentOutboxRow | null> {
   const [inFlight] = await db
-    .select()
+    .select(outboxPartColumns)
     .from(agentOutbox)
     .where(
       and(
@@ -85,7 +98,7 @@ export async function dueAgentRow(managerUserId: string, now: Date): Promise<Age
     .limit(1);
   if (inFlight) return inFlight.nextStepAt.getTime() <= now.getTime() ? toRow(inFlight) : null;
   const [due] = await db
-    .select()
+    .select(outboxPartColumns)
     .from(agentOutbox)
     .where(
       and(
@@ -138,6 +151,8 @@ type ChatFactsRow = {
   price_request: string | null;
   /** Our own agent sends in this chat newer than the anchor, as text ids (bigint in JSON is not a number). */
   own_sent: string[] | null;
+  /** This turn's own parts already sent, and the chat's holding lines, newer than the anchor (stage 1b P1). */
+  turn_sent: string[] | null;
   peer_has_written: boolean;
   last_inbound_ms: number | null;
   human_until_ms: number | null;
@@ -180,6 +195,13 @@ type ChatFactsRow = {
  *                   that press, and a ✅ of his after it was refused as if
  *                   he had answered himself), so a reply he approves AFTER
  *                   the press is not withdrawn by it (K2's follow-up);
+ *   turn_sent     — what the live head forgives on EVERY draft (stage 1b P1):
+ *                   this turn's own earlier parts — part 2 sees part 1 as an
+ *                   out line newer than the anchor, and part 1 is not a person
+ *                   answering — and the chat's holding lines («so'rab
+ *                   beraman», a system part of whichever turn carried it).
+ *                   Nothing else: another turn's prose is still a reply the
+ *                   customer has had, and the rule for it is K1's own_sent;
  *   caps          — the Tashkent day and the last hour. The AI's rows are
  *                   every one handed to Telegram: 'sent', and 'unknown'
  *                   (S5: perhaps delivered, and a fuse that cannot see it
@@ -201,6 +223,14 @@ type ChatFactsRow = {
  *                   and a person's reply there after the anchor already
  *                   cancels the row (`human_replied`). The human queue
  *                   counts only its own rows, as it always has (`limits.ts`).
+ *                   Since parts (stage 1b P1) the hour, the day and the
+ *                   account's gap count every MESSAGE — each part is one
+ *                   more to Telegram — while the chat's two count TURNS and
+ *                   leave this row's own turn out: the chat's day cap is
+ *                   `perChatPerDay` replies, and a turn its first part was
+ *                   admitted under finishes (a part held to the morning by
+ *                   its own turn would be a reply cut in half); the chat's
+ *                   gap is between replies, never between the parts of one.
  */
 async function chatFacts(row: AgentOutboxRow, now: Date): Promise<ChatFactsRow> {
   const m = sql`${row.managerUserId}::uuid`;
@@ -245,6 +275,12 @@ async function chatFacts(row: AgentOutboxRow, now: Date): Promise<ChatFactsRow> 
          WHERE x.manager_user_id = ${m} AND x.peer_id = ${p}
            AND x.tg_message_id IS NOT NULL AND x.tg_message_id > ${anchor}
       ) AS own_sent,
+      ARRAY(
+        SELECT x.tg_message_id::text FROM agent_outbox x
+         WHERE x.manager_user_id = ${m} AND x.peer_id = ${p}
+           AND x.tg_message_id IS NOT NULL AND x.tg_message_id > ${anchor}
+           AND (x.draft_id = ${row.draftId}::uuid OR ${partKindSql(sql.raw('x'))} = 'holding')
+      ) AS turn_sent,
       EXISTS (
         SELECT 1 FROM tg_messages i
          WHERE i.manager_user_id = ${m} AND i.peer_id = ${p} AND i.direction = 'in'
@@ -284,17 +320,22 @@ async function chatFacts(row: AgentOutboxRow, now: Date): Promise<ChatFactsRow> 
     LEFT JOIN tg_message_flags f ON f.message_id = a.id
     LEFT JOIN agent_drafts d ON d.id = ${row.draftId}::uuid
     CROSS JOIN LATERAL (
-      SELECT count(*) FILTER (WHERE s.peer_id = ${p} AND s.at >= ${dayStart})::int AS chat_today,
+      -- The chat's two count TURNS and leave this row's own turn out; the hour, the day and the account's gap
+      -- count every message (stage 1b P1).
+      SELECT count(DISTINCT s.draft) FILTER (
+               WHERE s.peer_id = ${p} AND s.at >= ${dayStart} AND s.draft IS DISTINCT FROM ${row.draftId}::uuid
+             )::int AS chat_today,
              count(*) FILTER (WHERE s.at >= ${hourAgo})::int AS last_hour,
              count(*) FILTER (WHERE s.ai AND s.at >= ${dayStart})::int AS today,
-             max(s.at) FILTER (WHERE s.peer_id = ${p}) AS last_chat,
+             max(s.at) FILTER (WHERE s.peer_id = ${p} AND s.draft IS DISTINCT FROM ${row.draftId}::uuid) AS last_chat,
              max(s.at) AS last_account
         FROM (
-          SELECT x.peer_id, coalesce(x.sent_at, x.step_claimed_at) AS at, true AS ai FROM agent_outbox x
+          SELECT x.peer_id, coalesce(x.sent_at, x.step_claimed_at) AS at, true AS ai, x.draft_id AS draft
+            FROM agent_outbox x
            WHERE x.manager_user_id = ${m} AND x.status IN ('sent', 'unknown')
           UNION ALL
           -- A person's CRM reply: the account's hour and gap only — no chat (a NULL peer matches none), no day.
-          SELECT NULL::bigint, t.sent_at, false FROM tg_outbox t
+          SELECT NULL::bigint, t.sent_at, false, NULL::uuid FROM tg_outbox t
            WHERE t.manager_user_id = ${m} AND t.status = 'sent' AND t.sent_at IS NOT NULL
         ) s
        WHERE s.at >= least(${dayStart}, ${hourAgo})
@@ -403,9 +444,12 @@ export async function sendFactsFor(row: AgentOutboxRow, now: Date, ctx: StoreCon
       ...(chat.price_request !== null ? { priceRequestId: chat.price_request } : {}),
     },
   };
-  const forgivenOut: ReadonlySet<bigint> = ownerStartedDraft(clocked)
-    ? new Set((chat.own_sent ?? []).map((id) => BigInt(id)))
-    : new Set<bigint>();
+  // K1's set for an owner-started draft, and on every draft this turn's own earlier parts and the chat's holding
+  // lines (stage 1b P1) — the live head's whole forgiveness, nothing else.
+  const forgivenOut: ReadonlySet<bigint> = new Set([
+    ...(ownerStartedDraft(clocked) ? (chat.own_sent ?? []) : []),
+    ...(chat.turn_sent ?? []),
+  ].map((id) => BigInt(id)));
 
   return {
     now,
@@ -570,18 +614,31 @@ export async function applyAgentOutcome(
       return quiet;
     }
     case 'cancel': {
-      await db
-        .update(agentOutbox)
-        .set({ status: 'cancelled', lastError: outcome.reason })
-        .where(and(eq(agentOutbox.id, row.id), eq(agentOutbox.status, 'agent')));
+      // The turn ends with the part (stage 1b P1): what is parked behind it is cancelled in the same write — but
+      // only when THIS write moved the row. A lost claim moved nothing: a door that stopped the turn cancelled its
+      // parts itself, and a part another process is sending must keep the ones behind it.
+      await db.transaction(async (tx) => {
+        const moved = await tx
+          .update(agentOutbox)
+          .set({ status: 'cancelled', lastError: outcome.reason })
+          .where(and(eq(agentOutbox.id, row.id), eq(agentOutbox.status, 'agent')))
+          .returning({ id: agentOutbox.id });
+        if (moved.length > 0) await cancelLaterParts(tx, row.draftId);
+      });
       await settled(row);
       return { final: true, markUnread: outcome.markUnread, sessionDead: null };
     }
     case 'sent': {
-      await db
-        .update(agentOutbox)
-        .set({ status: 'sent', sentAt: now, tgMessageId: outcome.tgMessageId, lastError: null })
-        .where(and(eq(agentOutbox.id, row.id), inArray(agentOutbox.status, [...LIVE])));
+      // The part went, and the next one is released in the SAME write (stage 1b P1): read already, at «typing»,
+      // a second or two from now. A replay matches nothing twice — the row is `sent`, the next one no longer
+      // `parked` — and a door that stopped the turn meanwhile left nothing parked to release.
+      await db.transaction(async (tx) => {
+        await tx
+          .update(agentOutbox)
+          .set({ status: 'sent', sentAt: now, tgMessageId: outcome.tgMessageId, lastError: null })
+          .where(and(eq(agentOutbox.id, row.id), inArray(agentOutbox.status, [...LIVE])));
+        await releaseNextPart(tx, row.id, now, partReleaseDelayMs());
+      });
       // The thread's copy — Telegram does not echo a message sent on this
       // connection (round 53), so this row is the only record the CRM will
       // have. A RANDOM_ID_DUPLICATE gives no id: the message went, its echo
@@ -608,11 +665,16 @@ export async function applyAgentOutcome(
     case 'unknown': {
       // Handed to Telegram, answer lost: NEVER re-sent (ban-5). The card
       // asks him to look at the chat; a second message is the one outcome
-      // worse than none.
-      await db
-        .update(agentOutbox)
-        .set({ status: 'unknown', lastError: outcome.reason.slice(0, 500) })
-        .where(and(eq(agentOutbox.id, row.id), inArray(agentOutbox.status, [...LIVE])));
+      // worse than none. The turn ends here (stage 1b P1): a later part over
+      // a message nobody knows arrived could follow nothing.
+      await db.transaction(async (tx) => {
+        const moved = await tx
+          .update(agentOutbox)
+          .set({ status: 'unknown', lastError: outcome.reason.slice(0, 500) })
+          .where(and(eq(agentOutbox.id, row.id), inArray(agentOutbox.status, [...LIVE])))
+          .returning({ id: agentOutbox.id });
+        if (moved.length > 0) await cancelLaterParts(tx, row.draftId);
+      });
       await settled(row);
       return { final: true, markUnread: false, sessionDead: null };
     }
@@ -630,10 +692,14 @@ export async function applyAgentOutcome(
       return quiet;
     }
     case 'failed': {
-      await db
-        .update(agentOutbox)
-        .set({ status: 'failed', lastError: outcome.reason.slice(0, 500) })
-        .where(and(eq(agentOutbox.id, row.id), inArray(agentOutbox.status, [...LIVE])));
+      await db.transaction(async (tx) => {
+        const moved = await tx
+          .update(agentOutbox)
+          .set({ status: 'failed', lastError: outcome.reason.slice(0, 500) })
+          .where(and(eq(agentOutbox.id, row.id), inArray(agentOutbox.status, [...LIVE])))
+          .returning({ id: agentOutbox.id });
+        if (moved.length > 0) await cancelLaterParts(tx, row.draftId);
+      });
       const error = outcome.error;
       let sessionDead: string | null = null;
       switch (error.kind) {
@@ -680,6 +746,8 @@ export async function applyAgentOutcome(
  * without a word, leaving the customer's question read on his phone with
  * nothing sent. So the day counts from the latest of the approval, the
  * morning it was held to, and the account's last pause clear.
+ *
+ * A turn's FIRST part only (stage 1b P1, `readToGiveBack`).
  */
 export async function badgesToRestore(
   managerUserId: string,
@@ -693,6 +761,9 @@ export async function badgesToRestore(
         eq(agentOutbox.managerUserId, managerUserId),
         eq(agentOutbox.readDone, true),
         inArray(agentOutbox.status, ['cancelled', 'failed', 'expired']),
+        // A turn's badge is its first part's alone (`readToGiveBack`): a later part was released read because the
+        // part before it WENT — the customer has an answer, and no question of theirs is left unanswered.
+        sql`${partNoSql()} <= 1`,
         // `${agentOutbox}.manager_user_id`, never `${agentOutbox.managerUserId}`: inside the subquery an
         // unqualified column binds to ITS table — tg_accounts has one of that name (#128).
         sql`greatest(
@@ -727,10 +798,14 @@ export async function badgeRestored(id: string): Promise<void> {
  * stricter answer: a person may press «send again», the machine may not.
  */
 export async function recoverAgentInFlight(managerUserId: string): Promise<string[]> {
-  const rows = await db
-    .update(agentOutbox)
-    .set({ status: 'unknown', lastError: 'listener restarted while sending — check Telegram' })
-    .where(and(eq(agentOutbox.managerUserId, managerUserId), eq(agentOutbox.status, 'sending')))
-    .returning({ id: agentOutbox.id });
-  return rows.map((r) => r.id);
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .update(agentOutbox)
+      .set({ status: 'unknown', lastError: 'listener restarted while sending — check Telegram' })
+      .where(and(eq(agentOutbox.managerUserId, managerUserId), eq(agentOutbox.status, 'sending')))
+      .returning({ id: agentOutbox.id, draftId: agentOutbox.draftId });
+    // An unknown part ends its turn (stage 1b P1), as it does when the pump writes one.
+    for (const draftId of draftsOf(rows)) await cancelLaterParts(tx, draftId);
+    return rows.map((r) => r.id);
+  });
 }

@@ -1,0 +1,361 @@
+import { and, getTableColumns, inArray, sql, type SQL } from 'drizzle-orm';
+import type { PgTable } from 'drizzle-orm/pg-core';
+import { v7 as uuidv7 } from 'uuid';
+import { db, type Db, type Tx } from '../../platform/db/client';
+import { agentOutbox } from '../../platform/db/schema';
+import { PART_JOIN, PART_KINDS, turnRowFields, turnSend, type PartKind, type TurnPart, type TurnRowFields, type TurnSend } from './turn';
+
+/**
+ * A turn's outbox rows — one per PART since 0155 (stage 1b P1, `docs/ai-toliq/qurish/STAGE-1B-1C.md` §4.1) — the ONE
+ * home of every statement that reads or moves them as a turn.
+ *
+ * The life of a turn in the outbox: the approval writes part 1 `agent` and every later part `parked` (decide.ts); the
+ * send step takes part 1 through its whole choreography; its `sent` releases part 2 (`releaseNextPart`) — read already,
+ * so the next step is «typing…» — and so on to the last. A part that ends UNSENT ends the turn: the parts behind it are
+ * cancelled `part_cancelled` (`cancelLaterParts`) in the same write, and they are never sent later — the next run reads
+ * the parts that went as our last lines. A door that stops a waiting reply stops its turn: it cancels the rows that are
+ * still WAITING (`OUTBOX_WAITING`, `cancelDraftRows`), a part already in Telegram's hands (`sending`) excepted.
+ *
+ * `part_no` and `part_kind` are SQL-only this release (schema/agent.ts says why), so they are read here through
+ * `to_jsonb(row)`: one migration behind they answer NULL, read as part 1, prose — and every turn there is one row.
+ */
+
+/** The part a row is — `part_no` (0155) through `to_jsonb`, 1 when the column is not there. `row` = the drizzle table or a raw alias. */
+export function partNoSql(row: PgTable | SQL = agentOutbox): SQL<number> {
+  return sql<number>`coalesce((to_jsonb(${row}) ->> 'part_no')::int, 1)`.mapWith(Number);
+}
+
+/** The part's kind — `part_kind` (0155) through `to_jsonb`, 'prose' when the column is not there. */
+export function partKindSql(row: PgTable | SQL = agentOutbox): SQL<string> {
+  return sql<string>`coalesce(to_jsonb(${row}) ->> 'part_kind', 'prose')`;
+}
+
+/** A stored kind as the code's closed list — anything else (the reserved `file`/`first`, nobody's yet) reads as prose. */
+export function parsePartKind(value: unknown): PartKind {
+  return (PART_KINDS as readonly unknown[]).includes(value) ? (value as PartKind) : 'prose';
+}
+
+/**
+ * The statuses of a row that is still WAITING to go — the turn's head (`agent`) and the parts behind it (`parked`).
+ * What every door that stops a reply cancels. Never `sending`: that part is in Telegram's hands, and only its outcome
+ * may settle it (its `sent` then finds nothing parked to release, or its failure nothing left to cancel).
+ */
+export const OUTBOX_WAITING = ['agent', 'parked'] as const;
+
+/**
+ * The statuses of a row whose turn has NOT settled — waiting, or in Telegram's hands. A turn with none of its rows in one
+ * of these has ended: every part went, or the turn stopped at a part that did not. What the after-sent job asks before it
+ * moves a lead for the turn (after-sent.ts), so the stage is decided once, over the parts that WENT.
+ */
+export const OUTBOX_UNSETTLED = [...OUTBOX_WAITING, 'sending'] as const;
+
+/** Every outbox column the drizzle table declares, plus the part's place and kind — the select a turn is read with. */
+export const outboxPartColumns = {
+  ...getTableColumns(agentOutbox),
+  partNo: partNoSql(),
+  partKind: partKindSql(),
+};
+
+export type OutboxPartRow = typeof agentOutbox.$inferSelect & { partNo: number; partKind: string };
+
+/** The drafts some rows belong to, each once, in the order first met. */
+export function draftsOf(rows: readonly { draftId: string }[]): string[] {
+  return [...new Set(rows.map((r) => r.draftId))];
+}
+
+/**
+ * One row per draft — the first met. For the doors that answer «how many replies did this stop» or redraw a card per
+ * reply: a turn of three parts is ONE reply to the person reading the count.
+ */
+export function onePerDraft<R extends { draftId: string }>(rows: readonly R[]): R[] {
+  const seen = new Set<string>();
+  const out: R[] = [];
+  for (const r of rows) {
+    if (seen.has(r.draftId)) continue;
+    seen.add(r.draftId);
+    out.push(r);
+  }
+  return out;
+}
+
+/**
+ * Stop these drafts' turns: every row of theirs still WAITING (`OUTBOX_WAITING`) is cancelled with `reason`. The ONE
+ * helper the doors that cancel a reply by its id call after their own compare-and-set on the head (the web thread's
+ * ✖, his ❌ on a machine press), in the same transaction. Returns the drafts whose rows it moved.
+ */
+export async function cancelDraftRows(handle: Db | Tx, draftIds: readonly string[], reason: string): Promise<string[]> {
+  const ids = [...new Set(draftIds)];
+  if (ids.length === 0) return [];
+  const rows = await handle
+    .update(agentOutbox)
+    .set({ status: 'cancelled', lastError: reason.slice(0, 500) })
+    .where(and(inArray(agentOutbox.draftId, ids), inArray(agentOutbox.status, [...OUTBOX_WAITING])))
+    .returning({ draftId: agentOutbox.draftId });
+  return draftsOf(rows);
+}
+
+/** Each draft's outbox rows read as ONE send (`turnSend`): where the turn stands, and how many of its parts went. */
+export async function outboxTurnsFor(
+  draftIds: readonly string[],
+  handle: Db | Tx = db,
+): Promise<Map<string, TurnSend<OutboxPartRow>>> {
+  const ids = [...new Set(draftIds)];
+  const out = new Map<string, TurnSend<OutboxPartRow>>();
+  if (ids.length === 0) return out;
+  const rows: OutboxPartRow[] = await handle.select(outboxPartColumns).from(agentOutbox).where(inArray(agentOutbox.draftId, ids));
+  const byDraft = new Map<string, OutboxPartRow[]>();
+  for (const r of rows) {
+    const list = byDraft.get(r.draftId);
+    if (list) list.push(r);
+    else byDraft.set(r.draftId, [r]);
+  }
+  for (const [id, list] of byDraft) {
+    const turn = turnSend(list);
+    if (turn) out.set(id, turn);
+  }
+  return out;
+}
+
+/** The one draft's turn, or null when nothing of it was approved. */
+export async function outboxTurnFor(draftId: string, handle: Db | Tx = db): Promise<TurnSend<OutboxPartRow> | null> {
+  return (await outboxTurnsFor([draftId], handle)).get(draftId) ?? null;
+}
+
+/**
+ * A turn as the ONE row its single-row readers keep drawing — the head's row with the turn's status, «read» and
+ * counts (`turnRowFields`): the card's status line («1/3 yuborildi»), the page's waiting reply and its ✖, «o'zi
+ * yuborish»'s ❌ and its prefix. Before parts each of them read `[o] = … where draft_id = …`, which on a turn of three
+ * is whichever row postgres hands back first.
+ */
+export type OutboxTurnRow = OutboxPartRow &
+  Pick<TurnRowFields, 'partsSent' | 'partsOf'> & {
+    /** When Telegram took the last part that went (null: none did) — the head's own `sentAt` is null mid-turn. */
+    lastSentAt: Date | null;
+  };
+
+export function turnRowOf(turn: TurnSend<OutboxPartRow>): OutboxTurnRow {
+  return { ...turn.head, ...turnRowFields(turn), lastSentAt: turn.lastSent?.sentAt ?? null };
+}
+
+/** Each draft's turn as one row (`turnRowOf`) — drafts with nothing approved are absent. */
+export async function outboxTurnRowsFor(draftIds: readonly string[], handle: Db | Tx = db): Promise<Map<string, OutboxTurnRow>> {
+  const turns = await outboxTurnsFor(draftIds, handle);
+  return new Map([...turns].map(([id, turn]) => [id, turnRowOf(turn)] as const));
+}
+
+/** The one draft's turn as one row, or null when nothing of it was approved. */
+export async function outboxTurnRowFor(draftId: string, handle: Db | Tx = db): Promise<OutboxTurnRow | null> {
+  return (await outboxTurnRowsFor([draftId], handle)).get(draftId) ?? null;
+}
+
+/**
+ * `turnSend`'s status in SQL — for the readers that take a draft's reply in the statement that reads the draft (a
+ * stats row, a panel count), where a JOIN on `draft_id` would now count a turn of three three times: the status of
+ * the turn's head (its first part not sent; every part sent → the last), a `parked` head read as `agent`, NULL with
+ * nothing approved. One home with `turnSend` (#513) — `tests/integration/agent-parts.integration.test.ts` holds the
+ * two against each other on every order.
+ *
+ * `draftId` is SQL and never a drizzle column, on purpose: a column would sit at the top level of this subquery, and
+ * where the subquery is itself a FIELD of a single-table select drizzle writes such a column bare (#128) —
+ * `agentDrafts.id` would read `"id"`, inside this subquery agent_outbox's own `id`, and every turn would answer NULL
+ * with no error anywhere. Pass the table-qualified form — `${agentDrafts}.id` inside `sql` — or, in hand-written SQL
+ * that names the draft by an alias, the alias's (`sql.raw('d.id')`); a column is a compile error.
+ */
+export function turnStatusSql(draftId: SQL): SQL<string | null> {
+  return sql<string | null>`(SELECT CASE WHEN h.status = 'parked' THEN 'agent' ELSE h.status END
+      FROM agent_outbox h
+     WHERE h.draft_id = ${draftId}
+     ORDER BY (h.status = 'sent'), CASE WHEN h.status = 'sent' THEN -${partNoOf('h')} ELSE ${partNoOf('h')} END
+     LIMIT 1)`;
+}
+
+/** Some part of the draft's turn went (`TurnSend.sent > 0`) — `turnStatusSql`'s companion, `draftId` as there (#128). */
+export function turnPartSentSql(draftId: SQL): SQL<boolean> {
+  return sql<boolean>`EXISTS (SELECT 1 FROM agent_outbox s WHERE s.draft_id = ${draftId} AND s.status = 'sent')`;
+}
+
+/**
+ * The turn REACHED the customer — the panel's `deliveryOf` 'sent' (web-page.ts) in SQL: every part `sent`, or the turn
+ * ended unsent (a door, a newer line of the customer's) after some part went — the customer has the machine's words,
+ * and its card says «🤖 O‘zi yuborildi» (auto-card `autoPressedPrefix`). A turn still on its way, one Telegram's answer
+ * was lost for (`unknown`), or one with nothing approved did not: false, never NULL. The panel's «O‘zi yubordi» count
+ * and the morning line's «went» both ask it (#513). `draftId` as `turnStatusSql`'s (#128).
+ */
+export function turnReachedSql(draftId: SQL): SQL<boolean> {
+  const turn = turnStatusSql(draftId);
+  return sql<boolean>`coalesce(${turn} = 'sent' OR (${turn} NOT IN ('unknown', 'agent', 'sending') AND ${turnPartSentSql(draftId)}), false)`;
+}
+
+/**
+ * The words of a draft's turn as ONE text — its parts in order, joined as the reply was written (`PART_JOIN`): with
+ * `sentOnly`, only the parts that WENT (the text the customer has), else every part. NULL when there is none. For the
+ * readers that show «what we said» in the statement that reads the draft — the evening sample's reply — where the
+ * single row they read before parts is now one part. A reader that finds our words IN THE CHAT reads each part on its
+ * own instead (each is its own line there): our last quote's echoes (`lastQuoteFor`). `draftId` as `turnStatusSql`'s (#128).
+ */
+export function turnTextSql(draftId: SQL, opts: { sentOnly: boolean }): SQL<string | null> {
+  return sql<string | null>`(SELECT string_agg(t.body, ${PART_JOIN} ORDER BY ${partNoOf('t')})
+      FROM agent_outbox t
+     WHERE t.draft_id = ${draftId}${opts.sentOnly ? sql` AND t.status = 'sent'` : sql``})`;
+}
+
+/**
+ * A turn the approval writes as one outbox row PER PART (`insertTurnRows`) where 0155 is there: more than one message,
+ * or a part the code wrote (its `part_kind` is what the send step and the readers ask). One prose part is ONE row,
+ * written exactly as every reply before 1b.
+ */
+export function rowPerPart(parts: readonly TurnPart[]): boolean {
+  return parts.length > 1 || parts.some((part) => part.kind !== 'prose');
+}
+
+/**
+ * The messages a turn costs the day's ceiling — the outbox rows its approval writes: one per part where 0155 is there
+ * (`engineReady`), one row with the joined text one migration behind or for a single prose part. The ✅'s
+ * `budget_spent` (decide.ts) and the gate's, counted before the hold (auto-send `autoFactsFor`), both ask it (#513): a
+ * turn of three needs three sends left — refused whole, never two sent and the third held by a cap the ✅ could read.
+ */
+export function turnMessages(parts: readonly TurnPart[], engineReady: boolean): number {
+  return engineReady && rowPerPart(parts) ? parts.length : 1;
+}
+
+/** What every row of one approved turn shares — the approval's own fields (decide.ts). */
+export interface TurnRowsBase {
+  draftId: string;
+  managerUserId: string;
+  peerId: bigint;
+  clientId: string | null;
+  leadId: string | null;
+  answersTgMessageId: bigint;
+  queuedBy: string;
+  queuedAt: Date;
+  nextStepAt: Date;
+  /** The night hold's morning (his Q14 ⭐) — NULL when the turn goes at once. */
+  releaseAt: Date | null;
+}
+
+/**
+ * One outbox row per part of an approved turn (plan §4.1), written inside the approval's own transaction: part 1
+ * exactly as every reply was queued before parts — `agent`, at `verify`, due at the send clock — and parts 2… born
+ * `parked`, which no claim takes (`dueAgentRow` asks for `agent`): each waits for the part before it to be SENT
+ * (`releaseNextPart`). Never `agent` with a far clock — a clock is a guess about when part 1 will have gone, and a
+ * guess that runs out sends part 2 first.
+ *
+ * Raw SQL, because the three part columns are SQL-only (0155). `part_kind` is BOUND from the code's closed list, never
+ * a literal in the statement (`tests/unit/agent-engine-reserved.test.ts` counts this writer); a `block` carries its
+ * reference (`block_ref`, re-checked at its send — 1c), every other part none. Every row its own Telegram dedup key
+ * (`random_id` UNIQUE): `mint` is the approval's own `mintRandomId`. An empty part is no message and is not written;
+ * the rest are numbered from 1 with no hole. Returns the rows' ids in part order.
+ */
+export async function insertTurnRows(
+  tx: Tx,
+  base: TurnRowsBase,
+  parts: readonly TurnPart[],
+  mint: () => bigint,
+): Promise<string[]> {
+  const going = parts.map((part) => ({ ...part, body: part.body.trim() })).filter((part) => part.body !== '');
+  const ids: string[] = [];
+  for (const [i, part] of going.entries()) {
+    const id = uuidv7();
+    const kind: PartKind = parsePartKind(part.kind);
+    const blockRef = kind === 'block' && part.blockRef ? JSON.stringify(part.blockRef) : null;
+    await tx.execute(sql`
+      INSERT INTO agent_outbox
+        (id, draft_id, manager_user_id, peer_id, client_id, lead_id, body, random_id, answers_tg_message_id,
+         status, step, next_step_at, queued_by, queued_at, release_at, part_no, part_kind, block_ref)
+      VALUES
+        (${id}::uuid, ${base.draftId}::uuid, ${base.managerUserId}::uuid, ${String(base.peerId)}::bigint,
+         ${base.clientId}::uuid, ${base.leadId}::uuid, ${part.body}, ${String(mint())}::bigint,
+         ${String(base.answersTgMessageId)}::bigint, ${i === 0 ? 'agent' : 'parked'}, 'verify',
+         ${base.nextStepAt.toISOString()}::timestamptz, ${base.queuedBy}::uuid, ${base.queuedAt.toISOString()}::timestamptz,
+         ${base.releaseAt ? base.releaseAt.toISOString() : null}::timestamptz, ${i + 1}, ${kind}, ${blockRef}::jsonb)`);
+    ids.push(id);
+  }
+  return ids;
+}
+
+/** The raw fragment for an alias in hand-written SQL — `partNoOf('o')` → the part `o` is. */
+export function partNoOf(alias: string): SQL<number> {
+  return partNoSql(sql.raw(alias));
+}
+
+/**
+ * Part k went: release part k+1 — `parked` → `agent`, at `typing` and already read (the customer's lines were read by
+ * part 1; a second read is a second «read» tick on nothing), due `delayMs` after the send. Compare-and-set on BOTH rows:
+ * the sent row must be `sent` and the next one still `parked`, so a door that stopped the turn meanwhile wins.
+ *
+ * `step_claimed_at` is the release instant: the choreography is still running — the customer saw part 1 a second
+ * ago — so the night rule lets it finish (`finishingChoreography`, send-step.ts), exactly as it lets part 1's own
+ * «typing…» finish. `release_at` is floored at the send of the part before: the approval's age («approval_too_old»)
+ * counts from the latest of the press, the night hold and the moment the turn last moved. Called inside the write that
+ * marks part k sent (outbox-store `applyAgentOutcome`); returns the released row's id, or null when there is none.
+ */
+export async function releaseNextPart(handle: Db | Tx, sentRowId: string, now: Date, delayMs: number): Promise<string | null> {
+  const at = now.toISOString();
+  const rows = await handle.execute<{ id: string }>(sql`
+    UPDATE agent_outbox n
+       SET status = 'agent', step = 'typing', read_done = true, typing_count = 0,
+           next_step_at = ${at}::timestamptz + ${Math.max(0, Math.round(delayMs))} * interval '1 millisecond',
+           step_claimed_at = ${at}::timestamptz,
+           release_at = greatest(n.release_at, p.sent_at)
+      FROM agent_outbox p
+     WHERE p.id = ${sentRowId}::uuid AND p.status = 'sent'
+       AND n.draft_id = p.draft_id AND n.status = 'parked'
+       AND ${partNoOf('n')} = ${partNoOf('p')} + 1
+    RETURNING n.id::text AS id`);
+  return rows[0]?.id ?? null;
+}
+
+/**
+ * A part ended UNSENT (cancelled, failed, unknown): the turn ends with it — every part still behind it (`parked`) is
+ * cancelled `part_cancelled`. Every parked row of the draft is behind the one that just ended: a turn has one row on
+ * its way at a time. Called inside the outcome's own write; returns how many parts it stopped.
+ */
+export async function cancelLaterParts(handle: Db | Tx, draftId: string): Promise<number> {
+  const rows = await handle
+    .update(agentOutbox)
+    .set({ status: 'cancelled', lastError: 'part_cancelled' })
+    .where(and(sql`${agentOutbox.draftId} = ${draftId}::uuid`, inArray(agentOutbox.status, ['parked'])))
+    .returning({ id: agentOutbox.id });
+  return rows.length;
+}
+
+/**
+ * The sweep's net for turns a listener left half-moved (jobs.ts step 7c). The listener moves a turn inside the write
+ * that settles each part, so with today's listener neither case below exists; they are what a listener built BEFORE
+ * parts leaves behind it — it sends part 1 of a turn the new approval wrote and knows nothing of part 2:
+ *
+ *   - a part behind one that ended UNSENT (cancelled, failed, expired, unknown) — anywhere earlier in its turn — is
+ *     cancelled `part_cancelled`, as `cancelLaterParts` would have;
+ *   - a part whose predecessor was SENT is released — but as a new reply, from `verify`: its live head read afresh,
+ *     the night rule and the approval's age (floored at that send) asked as of now. Not at `typing`: the
+ *     choreography it would «finish» ended with that send, perhaps hours ago. It is released READ all the same, as
+ *     `releaseNextPart` releases one and as the night hold keeps one: part 1 read the customer's lines and reached
+ *     them, so the take-back that is for a reply of which nothing has gone (web-thread `cancellable`, auto-card
+ *     `autoTakeBackable`) does not stop it — released unread, its own row drew a ✖ that ended a turn half-sent
+ *     while the card's ❌ over the same turn said «kech».
+ *
+ * Returns the drafts it moved, so their cards are redrawn.
+ */
+export async function partsNet(now: Date, handle: Db | Tx = db): Promise<{ released: string[]; cancelled: string[] }> {
+  const at = now.toISOString();
+  const cancelled = await handle.execute<{ draft_id: string }>(sql`
+    UPDATE agent_outbox n SET status = 'cancelled', last_error = 'part_cancelled'
+     WHERE n.status = 'parked'
+       AND EXISTS (SELECT 1 FROM agent_outbox p
+                    WHERE p.draft_id = n.draft_id AND ${partNoOf('p')} < ${partNoOf('n')}
+                      AND p.status IN ('cancelled', 'failed', 'expired', 'unknown'))
+    RETURNING n.draft_id::text AS draft_id`);
+  const released = await handle.execute<{ draft_id: string }>(sql`
+    UPDATE agent_outbox n
+       SET status = 'agent', step = 'verify', read_done = true, typing_count = 0,
+           next_step_at = ${at}::timestamptz, step_claimed_at = NULL,
+           release_at = greatest(n.release_at, p.sent_at)
+      FROM agent_outbox p
+     WHERE n.status = 'parked' AND p.draft_id = n.draft_id AND p.status = 'sent'
+       AND ${partNoOf('n')} = ${partNoOf('p')} + 1
+    RETURNING n.draft_id::text AS draft_id`);
+  return {
+    released: [...new Set(released.map((r) => r.draft_id))],
+    cancelled: [...new Set(cancelled.map((r) => r.draft_id))],
+  };
+}

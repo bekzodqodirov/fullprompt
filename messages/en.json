@@ -778,7 +778,12 @@
       "agent_liveness_minutes": "When a customer who wrote in working hours stays unanswered this many minutes, one alarm goes to the head and the deputy; 0 — off, otherwise 3 to 120. Changed on /suhbatlar/ai",
       "agent_avia_days": "How many days an air shipment takes — as «3-5»; the AI tells customers this range (not a promise). 1 to 60 days; changed on /suhbatlar/ai",
       "client_ai_contact": "Show the AI seller’s Telegram to customers with no seller of their own (the bot’s manager button, the Mini App); a customer with a seller never sees it. Changed by a super admin only, on /suhbatlar/ai",
-      "lead_assign_ai": "Where website requests go (except «Purchasing»): off — to the sellers, all — to the AI seller (to the sellers whenever the AI cannot take one). Changed on the lead distribution page"
+      "lead_assign_ai": "Where website requests go (except «Purchasing»): off — to the sellers, all — to the AI seller (to the sellers whenever the AI cannot take one). Changed on the lead distribution page",
+      "agent_escalate_minutes": "When a question the AI asked, or a reply waiting for a person, stays unanswered this many minutes of working time, the same card goes to the deputy too. 5 to 240; changed by the AI’s holder or a super admin on /suhbatlar/ai",
+      "agent_work_hours": "Staff working hours (Tashkent time) as «09:00-19:00» — the hand-over to the deputy and the reminders are counted by them; the AI answers customers at any time. Changed on /suhbatlar/ai",
+      "agent_work_days": "Working days as «1-6»: 1 — Monday … 7 — Sunday. Cards of a day off wait for the next working day; the AI answers customers every day. Changed on /suhbatlar/ai",
+      "agent_turn_max_parts": "At most how many messages the AI sends in one reply (the text, a ready-made sentence and the «checking» message count together). 1 to 3; 1 — always one message. Changed on /suhbatlar/ai",
+      "agent_holding_on": "When the AI asks a colleague, the customer is sent «I'm checking this for you — I'll write the answer here» (only on a work number with auto-send armed; no time is promised). Changed on /suhbatlar/ai"
     },
     "driverApp": "Driver app",
     "callsApp": "Calls app",
@@ -808,7 +813,11 @@
     "badValueYesNo": "Invalid value — write true or false. Nothing was saved.",
     "badValueLiveness": "Invalid value — 0 (off) or a whole number 3 to 120 (minutes). Nothing was saved.",
     "badValueAviaDays": "Invalid value — write it as «3-5»: 1 to 60 days, the first number the smaller. Nothing was saved.",
-    "badValueSiteAi": "Invalid value — write off or all. Nothing was saved."
+    "badValueSiteAi": "Invalid value — write off or all. Nothing was saved.",
+    "badValueEscalate": "Invalid value — a whole number 5 to 240 (minutes). Nothing was saved.",
+    "badValueWorkHours": "Invalid value — write it as «09:00-19:00»: the start before the end, within one day. Nothing was saved.",
+    "badValueWorkDays": "Invalid value — write it as «1-6»: from 1 (Monday) to 7 (Sunday), the first number not above the second. Nothing was saved.",
+    "badValueTurnParts": "Invalid value — a whole number 1 to 3. Nothing was saved."
   },
   "audit": {
     "title": "Audit log",
@@ -7130,7 +7139,10 @@
     "clientContactLabel": "Show the AI’s number (to customers with no seller)",
     "clientContactHint": "When on, a customer with no seller of their own sees the AI seller’s Telegram in the bot (the manager button) and in the Mini App. A customer with a seller never sees it.",
     "aviaDaysLabel": "Air transit time (days, e.g. 3-5)",
-    "aviaDaysHint": "The AI tells customers an air shipment takes this long (not a promise). 1 to {max} days, the first number the smaller."
+    "aviaDaysHint": "The AI tells customers an air shipment takes this long (not a promise). 1 to {max} days, the first number the smaller.",
+    "acts": {
+      "askOwner": "Ask the head"
+    }
   },
   "invoys": {
     "title": "Goods under one HS code",

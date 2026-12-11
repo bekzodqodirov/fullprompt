@@ -20,7 +20,7 @@ import { openCalcCapFor } from '../../platform/settings/calc-cap';
 import type { AviaDays } from '../../platform/settings/service';
 import { guardForUser } from '../crm/account-guard';
 import { seesAllTg } from '../crm/conversations';
-import { cardDigest, cardDrawsSend, cardTeaches, digestBody, lessonRewritingNow } from './card';
+import { cardDigest, cardDrawsSend, cardTeaches, digestBody, joinedBody, lessonRewritingNow } from './card';
 import { answeredNow, cardReadsFor, renderDraftCardFull } from './card-io';
 import { autoCountingDown } from './auto-card';
 import { autoCardStatesFor, readAutoConfig, type AutoCardState, type AutoConfig } from './auto-send';
@@ -28,6 +28,7 @@ import { agentAutoReady, agentFullP1Ready, agentFullP2Ready, agentOwnerConnected
 import { AGENT_LIMITS } from './limits';
 import { agentStats, type AgentStats } from './stats';
 import { readSendCaps } from './send-caps';
+import { OUTBOX_WAITING, outboxTurnRowsFor, turnReachedSql, turnStatusSql, type OutboxTurnRow } from './outbox-parts';
 import { dayRunCounts, sendsToday } from './today';
 import type { ComposedAction } from './types';
 
@@ -99,10 +100,9 @@ export interface WebDraft {
 }
 
 type DraftRow = typeof agentDrafts.$inferSelect;
-type OutboxRow = typeof agentOutbox.$inferSelect;
 
-/** The ✅'s digest, exactly as `decideDraft` recomputes it — `digestBody`, stored actions. */
-export function webDigest(d: Pick<DraftRow, 'finalBody' | 'proposedBody' | 'actions'>): string {
+/** The ✅'s digest, exactly as `decideDraft` recomputes it — `digestBody` (the parts with their separator), stored actions. */
+export function webDigest(d: Pick<DraftRow, 'finalBody' | 'proposedBody' | 'policy' | 'actions'>): string {
   return cardDigest(digestBody(d), (d.actions ?? []) as ComposedAction[]);
 }
 
@@ -125,7 +125,8 @@ export function chatHrefOf(d: Pick<DraftRow, 'clientId' | 'leadId'>): string | n
 
 function toWeb(
   d: DraftRow,
-  o: OutboxRow | null,
+  /** The draft's turn as one row (outbox-parts `outboxTurnRowFor`) — its head, with the turn's status and counts. */
+  o: OutboxTurnRow | null,
   holderName: string,
   waitingInChat = 0,
   auto: AutoCardState | null = null,
@@ -147,7 +148,9 @@ function toWeb(
     needsOwner: d.needsOwner,
     blocked: d.blocked || card.tooLong,
     ownText: d.finalBody !== null,
-    body: digestBody(d),
+    // The ✏️ box's prefill: the turn as ONE text (card `joinedBody`) — his words go as one message, and the card's
+    // separator pasted back would reach the customer as text (stage 1b P1).
+    body: joinedBody(d),
     digest: webDigest(d),
     cardText: answered ? `${card.text}\n\n✍️ Javobingiz: «${answered}»` : card.text,
     chatHref: chatHrefOf(d),
@@ -225,22 +228,33 @@ export async function webDrafts(viewer: WebViewer, now = new Date()): Promise<{
   waiting: WebDraft[];
 }> {
   const seen = draftsSeenBy(viewer);
-  const draftsWithOutbox = () =>
+  // The drafts alone, and each one's reply as ONE row read after (outbox-parts `outboxTurnRowsFor`): since 0155 a
+  // reply is a row per PART, so a join on `draft_id` would list a turn of three three times (stage 1b P1).
+  const drafts = () =>
     db
-      .select({ d: agentDrafts, o: agentOutbox, holder: users.fullName })
+      .select({ d: agentDrafts, holder: users.fullName })
       .from(agentDrafts)
-      .innerJoin(users, eq(users.id, agentDrafts.managerUserId))
-      .leftJoin(agentOutbox, eq(agentOutbox.draftId, agentDrafts.id));
+      .innerJoin(users, eq(users.id, agentDrafts.managerUserId));
+  // A turn still on its way: some row of it waiting or in Telegram's hands — its head first, a part released after
+  // the one before it went included. Ordered by when it moves next: the row on its way (`agent`/`sending`), else the
+  // parked one (a part an older listener left behind, which the sweep's net releases). The draft is named as
+  // `${agentDrafts}.id`, the house rule (#128): drizzle writes a column bare in a single-table select's FIELDS, and
+  // there `draft_id = id` would bind to the subquery's own row. In this WHERE and ORDER BY it is qualified either way
+  // — the rule is for wherever the fragment moves next.
+  const onItsWay = sql`EXISTS (SELECT 1 FROM agent_outbox w
+     WHERE w.draft_id = ${agentDrafts}.id AND w.status IN ('agent', 'sending', 'parked'))`;
+  const movesAt = sql`(SELECT coalesce(min(w.next_step_at) FILTER (WHERE w.status <> 'parked'), min(w.next_step_at))
+      FROM agent_outbox w WHERE w.draft_id = ${agentDrafts}.id AND w.status IN ('agent', 'sending', 'parked'))`;
   const [liveRows, waitingRows, rememberRows] = await Promise.all([
-    draftsWithOutbox()
+    drafts()
       .where(and(seen, inArray(agentDrafts.status, ['pending', 'editing'])))
       .orderBy(desc(agentDrafts.createdAt))
       .limit(LIST_CAP),
-    draftsWithOutbox()
-      .where(and(seen, eq(agentDrafts.status, 'approved'), inArray(agentOutbox.status, ['agent', 'sending'])))
-      .orderBy(asc(agentOutbox.nextStepAt))
+    drafts()
+      .where(and(seen, eq(agentDrafts.status, 'approved'), onItsWay))
+      .orderBy(asc(movesAt))
       .limit(LIST_CAP),
-    draftsWithOutbox()
+    drafts()
       .where(
         and(
           seen,
@@ -257,13 +271,20 @@ export async function webDrafts(viewer: WebViewer, now = new Date()): Promise<{
       .orderBy(desc(agentDrafts.updatedAt))
       .limit(20),
   ]);
-  // What each live draft's 🙋 would take back with it: the chat's approved replies still waiting (F10).
+  const turns = await outboxTurnRowsFor([...liveRows, ...waitingRows, ...rememberRows].map((r) => r.d.id));
+  const o = (id: string) => turns.get(id) ?? null;
+  // What each live draft's 🙋 would take back with it: the chat's approved replies still waiting (F10) — counted by
+  // REPLY, the rows `takeChatInTx` cancels (every part still waiting, `OUTBOX_WAITING`) one per draft.
   const peers = [...new Set(liveRows.map((r) => r.d.peerId))];
   const waitingCounts = peers.length
     ? await db
-        .select({ managerUserId: agentOutbox.managerUserId, peerId: agentOutbox.peerId, n: sql<number>`count(*)::int` })
+        .select({
+          managerUserId: agentOutbox.managerUserId,
+          peerId: agentOutbox.peerId,
+          n: sql<number>`count(DISTINCT ${agentOutbox.draftId})::int`,
+        })
         .from(agentOutbox)
-        .where(and(eq(agentOutbox.status, 'agent'), inArray(agentOutbox.peerId, peers)))
+        .where(and(inArray(agentOutbox.status, [...OUTBOX_WAITING]), inArray(agentOutbox.peerId, peers)))
         .groupBy(agentOutbox.managerUserId, agentOutbox.peerId)
     : [];
   const waitingIn = new Map(waitingCounts.map((w) => [`${w.managerUserId}:${String(w.peerId)}`, Number(w.n)]));
@@ -278,13 +299,20 @@ export async function webDrafts(viewer: WebViewer, now = new Date()): Promise<{
     ),
   );
   const live = liveRows.map((r) =>
-    toWeb(r.d, r.o, r.holder, waitingIn.get(`${r.d.managerUserId}:${String(r.d.peerId)}`) ?? 0, autos.get(r.d.id) ?? null, reads.get(r.d.id)),
+    toWeb(
+      r.d,
+      o(r.d.id),
+      r.holder,
+      waitingIn.get(`${r.d.managerUserId}:${String(r.d.peerId)}`) ?? 0,
+      autos.get(r.d.id) ?? null,
+      reads.get(r.d.id),
+    ),
   );
   return {
     pending: live.filter((d) => !d.needsOwner),
     questions: live.filter((d) => d.needsOwner),
-    remember: rememberRows.map((r) => toWeb(r.d, r.o, r.holder, 0, null, reads.get(r.d.id))),
-    waiting: waitingRows.map((r) => toWeb(r.d, r.o, r.holder, 0, autos.get(r.d.id) ?? null, reads.get(r.d.id))),
+    remember: rememberRows.map((r) => toWeb(r.d, o(r.d.id), r.holder, 0, null, reads.get(r.d.id))),
+    waiting: waitingRows.map((r) => toWeb(r.d, o(r.d.id), r.holder, 0, autos.get(r.d.id) ?? null, reads.get(r.d.id))),
   };
 }
 
@@ -481,7 +509,9 @@ export async function webStats(now = new Date()): Promise<AgentStats> {
       status: agentDrafts.status,
       kind: agentDrafts.kind,
       edited: sql<boolean>`${agentDrafts.finalBody} IS NOT NULL`,
-      outboxStatus: agentOutbox.status,
+      // The reply's status as ONE turn (outbox-parts `turnStatusSql`) — a join on `draft_id` counts a turn of three
+      // parts three times since 0155 (stage 1b P1).
+      outboxStatus: turnStatusSql(sql`${agentDrafts}.id`),
       category: agentDrafts.category,
       autoSent,
       // A draft an owner-started run wrote — his ✍️ answer's reply, his lesson's rewrite, a hand-back's question —
@@ -489,7 +519,6 @@ export async function webStats(now = new Date()): Promise<AgentStats> {
       ownerTriggered: sql<boolean>`coalesce(${agentRuns.trigger}, 'inbound') <> 'inbound'`,
     })
     .from(agentDrafts)
-    .leftJoin(agentOutbox, eq(agentOutbox.draftId, agentDrafts.id))
     .leftJoin(agentRuns, eq(agentRuns.id, agentDrafts.runId))
     .where(gte(agentDrafts.createdAt, since));
   return agentStats(rows.map((r) => ({ ...r, edited: r.edited === true, autoSent: r.autoSent === true, ownerTriggered: r.ownerTriggered === true })));
@@ -587,7 +616,7 @@ export interface AutoSentRow {
   /** «GS777 · Ali Valiyev» — the card's own label for the customer. */
   customerLabel: string;
   pressedAt: Date;
-  /** The words it approved (`digestBody`). */
+  /** The words it approved, as the card drew them (`digestBody` — a turn's parts with the separator between them). */
   text: string;
   delivery: AutoDelivery;
   /** When Telegram took it — 'sent' only. */
@@ -624,12 +653,19 @@ export interface AutoPanel {
   p2Ready: boolean;
 }
 
-/** An outbox status as the panel's delivery — null: the reply never left (or, one migration behind, nothing). */
-function deliveryOf(status: string | null): AutoDelivery | null {
+/**
+ * A turn's status as the panel's delivery — null: the reply never left (or, one migration behind, nothing). `partsSent`:
+ * a turn that ended unsent after some of its parts went (stage 1b P1 — a newer line of the customer's, a door) reached
+ * the customer with the machine's words, and is 'sent', as its card's «🤖 O‘zi yuborildi» says (auto-card
+ * `autoPressedPrefix`). Its 'sent' in SQL is outbox-parts `turnReachedSql` — the counts below and the morning line ask
+ * that one, and `tests/integration/agent-parts.integration.test.ts` holds the two against each other.
+ */
+export function deliveryOf(status: string | null, partsSent = 0): AutoDelivery | null {
   if (status === 'sent') return 'sent';
   if (status === 'unknown') return 'unclear';
   // No outbox row under a machine approval is a reply the ✅ queued and nobody has read since: on its way.
   if (status === null || status === 'agent' || status === 'sending') return 'going';
+  if (partsSent > 0) return 'sent';
   return null;
 }
 
@@ -645,13 +681,15 @@ export async function autoPanel(viewer: WebViewer, ownerUserId: string | null, n
   const config = await readAutoConfig();
   if (!config) return null;
   const dayStart = tashkentDayStart(tashkentDay(now));
-  // The machine's approvals by where their reply is (fix pass B, C6) — the outbox row is one per draft (its
-  // `draft_id` is unique), so the LEFT JOIN multiplies nothing. A reply that never left (❌ «Bekor qilish», 🙋, a
-  // disarm, Telegram's refusal — fix pass A) is his decision: counted with what was left to him, never listed.
+  // The machine's approvals by where their reply is (fix pass B, C6) — read as ONE turn per draft (`turnStatusSql`):
+  // since 0155 a reply is an outbox row per PART, and a join on `draft_id` would count a turn of three three times
+  // (stage 1b P1). `deliveryOf`'s rule in SQL. A reply that never left (❌ «Bekor qilish», 🙋, a disarm, Telegram's
+  // refusal — fix pass A) is his decision: counted with what was left to him, never listed.
   const pressed = eq(agentAutoVerdicts.state, 'pressed');
-  const sent = sql`${pressed} AND ${agentOutbox.status} = 'sent'`;
-  const going = sql`${pressed} AND (${agentOutbox.status} IS NULL OR ${agentOutbox.status} IN ('agent', 'sending'))`;
-  const unclear = sql`${pressed} AND ${agentOutbox.status} = 'unknown'`;
+  const turn = turnStatusSql(sql`${agentAutoVerdicts}.draft_id`);
+  const sent = sql`${pressed} AND ${turnReachedSql(sql`${agentAutoVerdicts}.draft_id`)}`;
+  const going = sql`${pressed} AND (${turn} IS NULL OR ${turn} IN ('agent', 'sending'))`;
+  const unclear = sql`${pressed} AND ${turn} = 'unknown'`;
   const [counts, rows, armedByName, account] = await Promise.all([
     ownerUserId
       ? db
@@ -667,14 +705,12 @@ export async function autoPanel(viewer: WebViewer, ownerUserId: string | null, n
           })
           .from(agentAutoVerdicts)
           .innerJoin(agentDrafts, eq(agentDrafts.id, agentAutoVerdicts.draftId))
-          .leftJoin(agentOutbox, eq(agentOutbox.draftId, agentAutoVerdicts.draftId))
           .where(and(eq(agentAutoVerdicts.managerUserId, ownerUserId), gte(agentAutoVerdicts.createdAt, dayStart)))
       : Promise.resolve([]),
     db
-      .select({ v: agentAutoVerdicts, d: agentDrafts, status: agentOutbox.status, sentAt: agentOutbox.sentAt })
+      .select({ v: agentAutoVerdicts, d: agentDrafts })
       .from(agentAutoVerdicts)
       .innerJoin(agentDrafts, eq(agentDrafts.id, agentAutoVerdicts.draftId))
-      .leftJoin(agentOutbox, eq(agentOutbox.draftId, agentAutoVerdicts.draftId))
       .where(and(sql`(${sent} OR ${going} OR ${unclear})`, draftsSeenBy(viewer)))
       .orderBy(desc(agentAutoVerdicts.pressedAt))
       .limit(AUTO_SENT_SHOWN),
@@ -684,6 +720,8 @@ export async function autoPanel(viewer: WebViewer, ownerUserId: string | null, n
       : Promise.resolve([]),
   ]);
   const c = counts[0];
+  // Each listed reply's turn as one row — its delivery and the moment Telegram took the turn's last part.
+  const turns = await outboxTurnRowsFor(rows.map((r) => r.d.id));
   const fullReady = await agentFullP1Ready();
   const p2Ready = fullReady && (await agentFullP2Ready());
   const n = (x: number | undefined) => Number(x ?? 0);
@@ -698,8 +736,9 @@ export async function autoPanel(viewer: WebViewer, ownerUserId: string | null, n
       ...today,
       left: Math.max(0, n(c?.total) - today.sent - today.going - today.unclear - today.paused - today.waiting),
     },
-    sent: rows.flatMap(({ v, d, status, sentAt }) => {
-      const delivery = deliveryOf(status);
+    sent: rows.flatMap(({ v, d }) => {
+      const t = turns.get(d.id) ?? null;
+      const delivery = deliveryOf(t?.status ?? null, t?.partsSent ?? 0);
       if (!delivery) return [];
       return [
         {
@@ -709,7 +748,7 @@ export async function autoPanel(viewer: WebViewer, ownerUserId: string | null, n
           pressedAt: v.pressedAt ?? v.createdAt,
           text: digestBody(d),
           delivery,
-          sentAt: delivery === 'sent' ? sentAt : null,
+          sentAt: delivery === 'sent' ? (t?.lastSentAt ?? null) : null,
           bad: v.feedback === 'bad',
           chatHref: chatHrefOf(d),
         },

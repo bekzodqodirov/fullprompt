@@ -271,7 +271,7 @@ function submitSteps(section: string, goods: Record<string, unknown>[], category
       name: 'compose_reply',
       input: {
         reply_needed: true,
-        reply_text: submitReply(),
+        reply_parts: [submitReply()],
         language: 'uz',
         gloss_uz: '',
         // The model's label for a submit reply — the gate judges the draft by its ACTION (among the labels that go).

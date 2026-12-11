@@ -224,7 +224,7 @@ describe('which listener a ✅ may be handed to (S11)', () => {
           name: 'compose_reply',
           input: {
             reply_needed: true,
-            reply_text: 'Tekshirib aytaman.',
+            reply_parts: ['Tekshirib aytaman.'],
             language: 'uz',
             gloss_uz: '',
             category: 'status',
