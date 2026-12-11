@@ -109,6 +109,16 @@ export function cardLineOf(baseCents: bigint, rule: MarkupRule, sectionWord: str
   return `🧮 ${section}VED ${centsWords(baseCents)} $ · ${ruleWords(rule)} → mijozga ${dollarsWords(clientDollars)} $`;
 }
 
+/**
+ * The line a SELLER reads in `cardLineOf`'s place (stage 1b P3, law 4 — his answer 17 «VED narxi va mijoz narxi birga —
+ * faqat sizda»): the client price alone, «🧮 rastamojka: mijozga 1 359 $». Never the VED figure and never the rule — a
+ * rule printed beside the client price leaves the floor one subtraction away.
+ */
+export function clientCardLineOf(clientDollars: bigint, sectionWord: string | null): string {
+  const section = sectionWord ? `${sectionWord}: ` : '';
+  return `🧮 ${section}mijozga ${dollarsWords(clientDollars)} $`;
+}
+
 /** The page's worked example (§2.1) on a non-round VED figure, so the rounding shows: «VED 1 234,56 $ → ustama 10 % → 1 358,02 $ → mijozga 1 359 $». */
 export const EXAMPLE_BASE_CENTS = 123_456n;
 

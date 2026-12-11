@@ -1,9 +1,8 @@
 import { randomBytes } from 'node:crypto';
-import { and, desc, eq, getTableColumns, sql } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns, inArray, sql } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
 import { agentConversations, agentDrafts, clients, notifications, tgChatRules, tgPeerPulls } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
-import { notifyStaffTelegram } from '../../platform/notifications/staff';
 import { actorGrants } from '../../platform/rbac/authorize';
 import { readAgentNightPrices, readAgentTalkHoldSec, type AgentNightPrices } from '../../platform/settings/service';
 import type { AgentOp as BotAgentOp } from '../../platform/telegram/staff-bot';
@@ -50,6 +49,8 @@ import { knownNamesForMask } from './style';
 import { knownNamesFor } from './chat-names';
 import { priceDraftFromText, type PriceDraftResult } from './calc-loop';
 import { withdrawRepliesFor } from './drafts';
+import { notifySeatCard } from './seat-cards';
+import { cardReaders, maySpeakForSeat } from './speakers';
 import { editAgentCopies, type AgentCopy } from './purge';
 import { confirmTariff, TariffConfirmError, type TariffConfirmRefusal } from './tariff-watch';
 import type { PolicyHit } from './policy';
@@ -465,13 +466,15 @@ export const TARIFF_CONFIRM_WORDS: Record<TariffConfirmRefusal | 'ok' | 'not_you
   ok: '✅ Xitoy tarifi tasdiqlandi — narxli javoblar yana o‘zi ketishi mumkin',
   not_yours: 'Bu xabar sizga emas.',
   not_ready: 'Server hali yangilanmagan — keyinroq bosing.',
-  forbidden: 'Bu tugmani faqat AI sotuvchi akkaunti egasi bosadi.',
+  // Stage 1b P3: the notice reaches the rahbar while the holder is the AI seat — the door did not widen with it.
+  forbidden: 'Tarifni faqat AI sotuvchi akkaunti egasi yoki super admin tasdiqlaydi.',
   tariff_changed: 'Tarif xabardan keyin o‘zgardi — «/admin/tarif»ni qayta ko‘rib, «Suhbatlar → AI sotuvchi» sahifasida tasdiqlang.',
 };
 
 /**
- * «✅ Tarif to'g'ri» on the 14-day notice: the id is the holder the notice went to, the digest the stamp of the
- * China column it was sent with — a press from another chat, or on a column written since, confirms nothing.
+ * «✅ Tarif to'g'ri» on the 14-day notice: the id is the person the copy went to (the holder, or the rahbar while the
+ * holder is the AI seat — `tariff-watch.ts`), the digest the stamp of the China column it was sent with — a press from
+ * another chat, or on a column written since, confirms nothing. Who may vouch is `confirmTariff`'s own door.
  */
 async function tariffPress(actor: { id: string; roles: readonly string[] }, holderId: string, stamp: string | undefined): Promise<PressAnswer> {
   if (actor.id !== holderId || !stamp) return { toast: TARIFF_CONFIRM_WORDS.not_yours };
@@ -821,11 +824,12 @@ async function ruleFor(ruleId: string): Promise<RuleRow | undefined> {
   return rule;
 }
 
-async function convIdentity(staffId: string, peerId: bigint): Promise<ConvIdentity> {
+/** The conversation's identity on the ACCOUNT the chat is on (`rule.managerUserId`) — never the presser's id. */
+async function convIdentity(managerUserId: string, peerId: bigint): Promise<ConvIdentity> {
   const [conv] = await db
     .select({ clientId: agentConversations.identityClientId, strength: agentConversations.identityStrength, updatedAt: agentConversations.updatedAt })
     .from(agentConversations)
-    .where(and(eq(agentConversations.managerUserId, staffId), eq(agentConversations.peerId, peerId)));
+    .where(and(eq(agentConversations.managerUserId, managerUserId), eq(agentConversations.peerId, peerId)));
   return conv;
 }
 
@@ -836,17 +840,20 @@ async function convIdentity(staffId: string, peerId: bigint): Promise<ConvIdenti
  * the web tray's «Bu mijoz» naming the very same client included — moves
  * `decided_at`, and the include is then somebody's deliberate answer that ↩
  * must not undo. The conversation's own `updated_at` cannot tell: every agent
- * write to the conversation moves that clock.
+ * write to the conversation moves that clock. The echo card is looked for on
+ * every reader's copy (stage 1b P3, `cardReaders`): the ✅ stamps `boundAt` on
+ * each live copy, and the copy may be the rahbar's.
  */
-async function typedBindStands(staffId: string, rule: RuleRow, conv: ConvIdentity): Promise<boolean> {
+async function typedBindStands(managerUserId: string, rule: RuleRow, conv: ConvIdentity): Promise<boolean> {
   if (conv?.strength !== 'typed_code' || !conv.clientId) return false;
   if (rule.decision !== 'include' || rule.clientId !== conv.clientId || !rule.decidedAt) return false;
+  const readers = await cardReaders(managerUserId);
   const [echo] = await db
     .select({ id: notifications.id })
     .from(notifications)
     .where(
       and(
-        eq(notifications.userId, staffId),
+        inArray(notifications.userId, readers),
         eq(notifications.type, 'AgentCodeEcho'),
         sql`${notifications.payload}->>'ruleId' = ${rule.id}`,
         sql`${notifications.payload}->>'boundAt' = ${rule.decidedAt.toISOString()}`,
@@ -868,12 +875,13 @@ async function typedBindStands(staffId: string, rule: RuleRow, conv: ConvIdentit
  * one in flight and is let finish. One home for both doors since the final
  * review's K7 (`withdrawRepliesFor`): the web tray's own undo (`decideChat`)
  * takes back the same — and a ✅ pressed between the two writes here is
- * cancelled by that hook once the rule is written.
+ * cancelled by that hook once the rule is written. Keyed on the ACCOUNT; the
+ * rule's `decided_by` names who pressed (`actorId` — the rahbar on the AI seat).
  */
-async function withdrawTypedBind(staffId: string, rule: RuleRow, conv: ConvIdentity): Promise<boolean> {
-  if (!(await typedBindStands(staffId, rule, conv))) return false;
+async function withdrawTypedBind(managerUserId: string, rule: RuleRow, conv: ConvIdentity, actorId: string): Promise<boolean> {
+  if (!(await typedBindStands(managerUserId, rule, conv))) return false;
   await withdrawRepliesFor({
-    managerUserId: staffId,
+    managerUserId,
     peerId: rule.peerId,
     clientId: conv!.clientId!,
     leadId: null,
@@ -881,7 +889,7 @@ async function withdrawTypedBind(staffId: string, rule: RuleRow, conv: ConvIdent
     note: "↩ Chat bu mijozga bog'lanmadi — javob ketmaydi.",
   });
   const { decideChat } = await import('../crm/chat-rules');
-  await decideChat({ id: rule.id, decision: 'pending' }, { actorId: staffId });
+  await decideChat({ id: rule.id, decision: 'pending' }, { actorId });
   return true;
 }
 
@@ -900,21 +908,24 @@ async function withdrawTypedBind(staffId: string, rule: RuleRow, conv: ConvIdent
  * writes nothing, a stranger button on a decided chat writes nothing, and a ↩
  * takes back only the flow's own bind — and hands the chat its stranger card
  * back. `lineFor` may return null to leave a card; `extraFor` adds to the
- * closed card's payload.
+ * closed card's payload. EVERY reader's copy (stage 1b P3, `cardReaders`):
+ * the account's own and the pair's — one decision closes them all, whoever
+ * pressed.
  */
 async function closeRuleCards(
-  staffId: string,
+  managerUserId: string,
   type: 'AgentStranger' | 'AgentCodeEcho',
   ruleId: string,
   lineFor: (clientId: string | undefined) => string | null,
   extraFor: (clientId: string | undefined) => Record<string, string> = () => ({}),
 ): Promise<void> {
+  const readers = await cardReaders(managerUserId);
   const rows = await db
     .select({ id: notifications.id, payload: notifications.payload, userId: notifications.userId })
     .from(notifications)
     .where(
       and(
-        eq(notifications.userId, staffId),
+        inArray(notifications.userId, readers),
         eq(notifications.type, type),
         sql`${notifications.payload}->>'ruleId' = ${ruleId}`,
         sql`(${notifications.payload}->>'live') IS DISTINCT FROM 'false'`,
@@ -955,8 +966,8 @@ async function closeRuleCards(
  * a personal number posted stayed live after the switch to «Ish raqami», and
  * offered «🆕 Yangi lid» about a chat that already was one).
  */
-export async function closeStrangerCards(staffId: string, ruleId: string, line: string): Promise<void> {
-  await closeRuleCards(staffId, 'AgentStranger', ruleId, () => line);
+export async function closeStrangerCards(managerUserId: string, ruleId: string, line: string): Promise<void> {
+  await closeRuleCards(managerUserId, 'AgentStranger', ruleId, () => line);
 }
 
 /** A Telegram account of Telegram's own (`officialChat`) — no answer but «Shaxsiy». */
@@ -967,21 +978,23 @@ const OFFICIAL_CHAT_WORDS =
  * A chat ↩ leaves in question again gets a stranger card back when it has no
  * live one (review I1): the ✅ closed the first, the one-card-per-peer claim
  * is spent, and the listener stores nothing for a pending chat — without a
- * fresh card nothing in the bot could decide this chat again.
+ * fresh card nothing in the bot could decide this chat again. It goes where
+ * the first one went (stage 1b P3, `notifySeatCard`): the account, or its pair.
  */
-async function reopenStrangerCard(staffId: string, ruleId: string): Promise<void> {
+async function reopenStrangerCard(ruleId: string): Promise<void> {
   const [rule] = await db.select().from(tgChatRules).where(eq(tgChatRules.id, ruleId));
   if (!rule || rule.decision !== 'pending') return;
   // One of Telegram's own accounts is no stranger to ask about (the sweep's
   // `officialPeerSql`): an old echo card's ↩ takes its bind back and posts nothing.
   const { officialChat } = await import('../crm/chat-rules');
   if (officialChat(rule.peerId)) return;
+  const readers = await cardReaders(rule.managerUserId);
   const [live] = await db
     .select({ id: notifications.id })
     .from(notifications)
     .where(
       and(
-        eq(notifications.userId, staffId),
+        inArray(notifications.userId, readers),
         eq(notifications.type, 'AgentStranger'),
         sql`${notifications.payload}->>'ruleId' = ${ruleId}`,
         sql`(${notifications.payload}->>'live') IS DISTINCT FROM 'false'`,
@@ -990,8 +1003,8 @@ async function reopenStrangerCard(staffId: string, ruleId: string): Promise<void
     .limit(1);
   if (live) return;
   const { strangerCardText } = await import('./jobs');
-  await notifyStaffTelegram({
-    userIds: [staffId],
+  await notifySeatCard({
+    managerUserId: rule.managerUserId,
     type: 'AgentStranger',
     text: `${strangerCardText(rule.peerTitle, rule.peerPhone)}\n\n↩ Oldingi bog'lash bekor qilindi — qaytadan tanlang.`,
     extra: { ruleId },
@@ -1033,19 +1046,23 @@ async function strangerPress(
   echoedTail: string | undefined,
 ): Promise<PressAnswer> {
   const rule = await ruleFor(ruleId);
-  if (!rule || rule.managerUserId !== staffId) return { toast: 'Topilmadi' };
+  // Who answers for the chat (stage 1b P3, his 5 b): the account itself, or — on the AI seat — its rahbar and
+  // o'rinbosar, and nobody else. Everything below is keyed on the ACCOUNT (`holderId`): the conversation, the pull, the
+  // bind, every copy of the cards; `ctx` names who pressed.
+  if (!rule || !(await maySpeakForSeat(staffId, rule.managerUserId))) return { toast: 'Topilmadi' };
+  const holderId = rule.managerUserId;
   const ctx = { actorId: staffId };
   const { decideChat, officialChat, openLeadForChat, purgeExcludedChat } = await import('../crm/chat-rules');
   const { isMachineBinding, nobodyDecided, storedOnLeadsOnly } = await import('../crm/chat-lead');
   if (officialChat(rule.peerId) && (op === 'n' || op === 'k' || op === 'c')) {
-    await closeRuleCards(staffId, 'AgentStranger', ruleId, () => '↪️ Telegram xizmati — mijoz emas.');
-    await closeRuleCards(staffId, 'AgentCodeEcho', ruleId, () => '↪️ Telegram xizmati — mijoz emas.');
+    await closeRuleCards(holderId, 'AgentStranger', ruleId, () => '↪️ Telegram xizmati — mijoz emas.');
+    await closeRuleCards(holderId, 'AgentCodeEcho', ruleId, () => '↪️ Telegram xizmati — mijoz emas.');
     return { toast: '⚠️ Telegram xizmati', reply: OFFICIAL_CHAT_WORDS };
   }
   const machine = isMachineBinding(rule);
   if (op === 'n' || op === 'k' || op === 'x') {
     if (rule.decision !== 'pending' && !machine) {
-      await closeRuleCards(staffId, 'AgentStranger', ruleId, () => '↪️ Bu chat boshqa joyda hal qilingan.');
+      await closeRuleCards(holderId, 'AgentStranger', ruleId, () => '↪️ Bu chat boshqa joyda hal qilingan.');
       // The same answer again (a redelivered press) is not a refusal — it is done.
       if (op === 'n' && rule.decision === 'include' && rule.leadId && !rule.clientId) return { toast: '🆕 Lid allaqachon ochilgan' };
       if (op === 'x' && rule.decision === 'exclude') return { toast: '🚫 Allaqachon shaxsiy' };
@@ -1060,15 +1077,15 @@ async function strangerPress(
     // takes that past too, as the conversation's own «qo'shma» does. Never
     // a client's line (`storedOnLeadsOnly`), and never past a person's answer
     // (a ↩ is one). Asked BEFORE the press writes its own.
-    const purgeable = nobodyDecided(rule) && (await storedOnLeadsOnly(staffId, rule.peerId));
+    const purgeable = nobodyDecided(rule) && (await storedOnLeadsOnly(holderId, rule.peerId));
     await decideChat({ id: ruleId, decision: 'exclude' }, ctx);
     const purged = purgeable ? await purgeExcludedChat(ruleId, ctx) : null;
     await db
       .update(agentConversations)
       .set({ identityClientId: null, identityStrength: null, updatedAt: new Date() })
-      .where(and(eq(agentConversations.managerUserId, staffId), eq(agentConversations.peerId, rule.peerId)));
-    await closeRuleCards(staffId, 'AgentStranger', ruleId, () => '🚫 Shaxsiy deb belgilandi.');
-    await closeRuleCards(staffId, 'AgentCodeEcho', ruleId, () => '🚫 Chat shaxsiy deb belgilandi.');
+      .where(and(eq(agentConversations.managerUserId, holderId), eq(agentConversations.peerId, rule.peerId)));
+    await closeRuleCards(holderId, 'AgentStranger', ruleId, () => '🚫 Shaxsiy deb belgilandi.');
+    await closeRuleCards(holderId, 'AgentCodeEcho', ruleId, () => '🚫 Chat shaxsiy deb belgilandi.');
     return {
       toast: '🚫 Shaxsiy — saqlanmaydi',
       ...(purged && purged.messages > 0 ? { reply: `🗑 Lidga saqlangan ${purged.messages} ta xabar o‘chirildi.` } : {}),
@@ -1081,38 +1098,38 @@ async function strangerPress(
     } catch (err) {
       return { toast: '⚠️', reply: `Lid ochilmadi: ${(err as { code?: string }).code ?? (err instanceof Error ? err.message : '')}` };
     }
-    await queuePull(staffId, rule.peerId);
-    await closeRuleCards(staffId, 'AgentStranger', ruleId, () => '🆕 Lid ochildi.');
-    await closeRuleCards(staffId, 'AgentCodeEcho', ruleId, () => '🆕 Chat lid sifatida ochildi.');
+    await queuePull(holderId, rule.peerId, staffId);
+    await closeRuleCards(holderId, 'AgentStranger', ruleId, () => '🆕 Lid ochildi.');
+    await closeRuleCards(holderId, 'AgentCodeEcho', ruleId, () => '🆕 Chat lid sifatida ochildi.');
     return { toast: '🆕 Lid ochildi' };
   }
   if (op === 'k') {
     return { toast: '👤', reply: 'Mijoz kodini yozing (masalan GS777).', arm: { kind: 'agent_code', payload: { ruleId } } };
   }
-  const conv = await convIdentity(staffId, rule.peerId);
+  const conv = await convIdentity(holderId, rule.peerId);
   if (op === 'b') {
     // An OLDER card's ↩ speaks for the code IT showed: the newer echo stands.
     if (echoedTail && conv?.clientId && tailOf(conv.clientId) !== echoedTail) {
-      await closeRuleCards(staffId, 'AgentCodeEcho', ruleId, (cid) => (tailOf(cid) === echoedTail ? '↪️ Eskirgan — keyin boshqa kod yozilgan.' : null));
+      await closeRuleCards(holderId, 'AgentCodeEcho', ruleId, (cid) => (tailOf(cid) === echoedTail ? '↪️ Eskirgan — keyin boshqa kod yozilgan.' : null));
       return { toast: 'Bu karta eskirgan' };
     }
     // ↩ takes back what the echo flow wrote — the rule as well as the
     // conversation (I1 A): clearing the conversation alone left the rule
     // naming the client the owner had just said this chat is NOT…
-    const withdrawn = await withdrawTypedBind(staffId, rule, conv);
+    const withdrawn = await withdrawTypedBind(holderId, rule, conv, staffId);
     // …and nothing it did not write: a chat decided since (here, on the web
     // tray, even «Bu mijoz» for this very client) is that decision's. The
     // listener's own binding decided nothing.
     if (!withdrawn && rule.decision !== 'pending' && !machine) {
-      await closeRuleCards(staffId, 'AgentCodeEcho', ruleId, () => '↪️ Eskirgan — chat boshqa joyda hal qilingan.');
+      await closeRuleCards(holderId, 'AgentCodeEcho', ruleId, () => '↪️ Eskirgan — chat boshqa joyda hal qilingan.');
       return { toast: 'Chat boshqa joyda hal qilingan', reply: decidedWords(rule) };
     }
     await db
       .update(agentConversations)
       .set({ identityClientId: null, identityStrength: null, updatedAt: new Date() })
-      .where(and(eq(agentConversations.managerUserId, staffId), eq(agentConversations.peerId, rule.peerId)));
-    await closeRuleCards(staffId, 'AgentCodeEcho', ruleId, () => "↩ Bekor qilindi — chat bu mijozga bog'lanmadi.");
-    await reopenStrangerCard(staffId, ruleId);
+      .where(and(eq(agentConversations.managerUserId, holderId), eq(agentConversations.peerId, rule.peerId)));
+    await closeRuleCards(holderId, 'AgentCodeEcho', ruleId, () => "↩ Bekor qilindi — chat bu mijozga bog'lanmadi.");
+    await reopenStrangerCard(ruleId);
     return { toast: '↩ Bekor qilindi' };
   }
   // 'c' — the echo was right: the chat is this client's, by a code HE typed.
@@ -1123,8 +1140,8 @@ async function strangerPress(
   if (rule.decision === 'include' && rule.clientId === confirmed) {
     // Already this client's (a redelivered ✅, or the web tray said the same):
     // nothing is written twice, and the bind stays whoever made it.
-    await closeRuleCards(staffId, 'AgentCodeEcho', ruleId, (cid) => (cid === confirmed ? '✅ Chat shu mijozga bog‘langan.' : '↪️ Eskirgan — boshqa kod tasdiqlandi.'));
-    await closeRuleCards(staffId, 'AgentStranger', ruleId, () => '👤 Mijozga bog‘langan.');
+    await closeRuleCards(holderId, 'AgentCodeEcho', ruleId, (cid) => (cid === confirmed ? '✅ Chat shu mijozga bog‘langan.' : '↪️ Eskirgan — boshqa kod tasdiqlandi.'));
+    await closeRuleCards(holderId, 'AgentStranger', ruleId, () => '👤 Mijozga bog‘langan.');
     return { toast: '✅ Allaqachon bog‘langan' };
   }
   // …and only a chat still in question: a decision made since the echo — on
@@ -1138,7 +1155,7 @@ async function strangerPress(
     (rule.decision !== 'pending' && !machine) ||
     (rule.decision === 'pending' && rule.decidedAt && rule.decidedAt.getTime() > conv.updatedAt.getTime())
   ) {
-    await closeRuleCards(staffId, 'AgentCodeEcho', ruleId, () => '↪️ Eskirgan — chat boshqa joyda hal qilingan.');
+    await closeRuleCards(holderId, 'AgentCodeEcho', ruleId, () => '↪️ Eskirgan — chat boshqa joyda hal qilingan.');
     return { toast: 'Chat boshqa joyda hal qilingan', reply: "Bu chat kod yozilgandan keyin boshqa joyda (Qaysi chatlar) hal qilingan — karta eskirgan." };
   }
   await decideChat({ id: ruleId, decision: 'include', clientId: confirmed }, ctx);
@@ -1148,16 +1165,16 @@ async function strangerPress(
   await db
     .update(agentConversations)
     .set({ identityStrength: 'typed_code', updatedAt: new Date() })
-    .where(and(eq(agentConversations.managerUserId, staffId), eq(agentConversations.peerId, rule.peerId)));
-  await queuePull(staffId, rule.peerId);
+    .where(and(eq(agentConversations.managerUserId, holderId), eq(agentConversations.peerId, rule.peerId)));
+  await queuePull(holderId, rule.peerId, staffId);
   await closeRuleCards(
-    staffId,
+    holderId,
     'AgentCodeEcho',
     ruleId,
     (cid) => (cid === confirmed ? '✅ Tasdiqlandi — chat shu mijozga bog‘landi.' : '↪️ Eskirgan — boshqa kod tasdiqlandi.'),
     (cid): Record<string, string> => (cid === confirmed && bound?.decidedAt ? { boundAt: bound.decidedAt.toISOString() } : {}),
   );
-  await closeRuleCards(staffId, 'AgentStranger', ruleId, () => '👤 Mijozga bog‘landi.');
+  await closeRuleCards(holderId, 'AgentStranger', ruleId, () => '👤 Mijozga bog‘landi.');
   return { toast: '✅ Bog‘landi' };
 }
 
@@ -1175,14 +1192,16 @@ async function codeEcho(staffId: string, ruleId: string, text: string): Promise<
   const code = text.trim().toUpperCase();
   if (!/^[A-Z0-9]{2,10}$/u.test(code)) return 'Kod bitta so‘z bo‘lishi kerak, masalan GS777.';
   const rule = await ruleFor(ruleId);
-  if (!rule || rule.managerUserId !== staffId) return 'Topilmadi.';
-  const conv = await convIdentity(staffId, rule.peerId);
+  // The pair's door, as the stranger card's own (`strangerPress`): keyed on the account, `staffId` is who typed.
+  if (!rule || !(await maySpeakForSeat(staffId, rule.managerUserId))) return 'Topilmadi.';
+  const holderId = rule.managerUserId;
+  const conv = await convIdentity(holderId, rule.peerId);
   // A code is asked about a chat still in question — the listener's own
   // binding included (`strangerPress`) — or one the flow itself bound (a
   // second code typed after a ✅, I1 B). A chat the web tray decided while
   // the wait was armed is that decision's (review I1): no echo, no card whose
   // ✅ could undo it.
-  const ownBind = await typedBindStands(staffId, rule, conv);
+  const ownBind = await typedBindStands(holderId, rule, conv);
   const { isMachineBinding } = await import('../crm/chat-lead');
   if (rule.decision !== 'pending' && !ownBind && !isMachineBinding(rule)) return decidedWords(rule);
   const [client] = await db
@@ -1193,23 +1212,26 @@ async function codeEcho(staffId: string, ruleId: string, text: string): Promise<
   // A second code withdraws what the first one bound (I1 B) — the chat is in
   // question again until THIS echo is confirmed — and every older echo card
   // loses its buttons.
-  if (ownBind) await withdrawTypedBind(staffId, rule, conv);
-  await closeRuleCards(staffId, 'AgentCodeEcho', ruleId, () => '↪️ Eskirgan — yangi kod yozildi.');
+  if (ownBind) await withdrawTypedBind(holderId, rule, conv, staffId);
+  await closeRuleCards(holderId, 'AgentCodeEcho', ruleId, () => '↪️ Eskirgan — yangi kod yozildi.');
   await db
     .insert(agentConversations)
-    .values({ managerUserId: staffId, peerId: rule.peerId, identityClientId: client.id })
+    .values({ managerUserId: holderId, peerId: rule.peerId, identityClientId: client.id })
     .onConflictDoUpdate({
       target: [agentConversations.managerUserId, agentConversations.peerId],
       set: { identityClientId: client.id, identityStrength: null, updatedAt: new Date() },
     });
   const siblings = await phoneSiblingClients(client.id);
-  const proof = await chatProof(staffId, rule.peerId, siblings.map((s) => s.id), rule.peerPhone);
+  const proof = await chatProof(holderId, rule.peerId, siblings.map((s) => s.id), rule.peerPhone);
   const phones = Array.isArray(client.phones) ? (client.phones as string[]).join(', ') : '';
-  await notifyStaffTelegram({
-    userIds: [staffId],
+  // The pair's card (stage 1b P3) — and the person who typed the code, wherever the routing would not reach him: the
+  // ✅ that confirms it is his next press.
+  await notifySeatCard({
+    managerUserId: holderId,
     type: 'AgentCodeEcho',
     text: `👤 Shu mijozmi?\n${client.code} · ${client.name}\nKartadagi raqamlar: ${phones || '—'}\nChat raqami: ${rule.peerPhone ?? 'yashirin'}\n\n${proofLine(proof, rule.peerPhone)}`,
     extra: { ruleId, clientId: client.id },
+    alsoTo: staffId,
   });
   return '👆 Tekshiring va tasdiqlang.';
 }

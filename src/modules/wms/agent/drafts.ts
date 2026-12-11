@@ -2,14 +2,16 @@ import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db, type Tx } from '../../platform/db/client';
 import { agentDrafts, agentOutbox, calcOffers, calcRequests, notifications } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
-import { kickTelegramDrain, notifyStaffTelegram, queueStaffTelegram } from '../../platform/notifications/staff';
+import { kickTelegramDrain, queueStaffTelegram } from '../../platform/notifications/staff';
 import { offerStandsSql, releasedOfferWhere } from '../calc/workspace';
 import { autoPayload } from './auto-card';
 import { countdownMayRide, recordAutoVerdictInTx, settleSupersededAuto, type AutoPlan } from './auto-send';
 import { cardAsks, cardDrawsSend, cardExtra, cardTeaches, digestBody } from './card';
 import { renderDraftCardFull, type DraftRow } from './card-io';
 import { bindMoved, chatIdentity, type AgentContext } from './context';
+import { cardSightFor, recipientsOf, seatSpeakers, type CardSight } from './speakers';
 import { estimatesStand } from './estimate-check';
+import { notifySeatCard, priceWordsFor } from './seat-cards';
 import { draftsOf, OUTBOX_WAITING } from './outbox-parts';
 import type { PolicyMemory } from './policy-input';
 import type { PolicyResult } from './policy';
@@ -54,14 +56,26 @@ function cardMemory(ctx: AgentContext): CardMemory {
   };
 }
 
-async function cardRowFor(tx: Tx, draftId: string) {
-  const [row] = await tx
-    .select({ id: notifications.id, payload: notifications.payload, status: notifications.status, sentAt: notifications.sentAt })
+/**
+ * The copies of one draft's card, ONE per person — each person's NEWEST row naming the draft (stage 1b P3: a card may
+ * stand in two bot chats, the supervisor's and, once escalated, the deputy's; and a draft can stand on two copies in
+ * ONE chat since stage 1a — the morning re-judge rings a fresh copy, auto-send `ringCardAgain` — of which only the
+ * newest is re-pointed, `refreshAgentCard` closing the older after the commit). Keyed by the lower-cased user id, the
+ * form `recipientsOf` answers in.
+ */
+async function cardRowsFor(tx: Tx, draftId: string) {
+  const rows = await tx
+    .selectDistinctOn([notifications.userId], {
+      id: notifications.id,
+      userId: notifications.userId,
+      payload: notifications.payload,
+      status: notifications.status,
+      sentAt: notifications.sentAt,
+    })
     .from(notifications)
     .where(and(eq(notifications.type, 'AgentDraft'), sql`${notifications.payload}->>'draftId' = ${draftId}`))
-    .orderBy(sql`${notifications.createdAt} DESC`)
-    .limit(1);
-  return row ?? null;
+    .orderBy(notifications.userId, sql`${notifications.createdAt} DESC`);
+  return new Map(rows.map((r) => [r.userId.toLowerCase(), r]));
 }
 
 export type WriteDraftResult =
@@ -239,6 +253,7 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
         needsOwner: agentDrafts.needsOwner,
         offerId: agentDrafts.offerId,
         createdAt: agentDrafts.createdAt,
+        ownerRemindedAt: agentDrafts.ownerRemindedAt,
       })
       .from(agentDrafts)
       .where(
@@ -333,6 +348,14 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
         .where(eq(agentDrafts.id, live.id));
       superseded = live.id;
     }
+    // Who is shown the card (stage 1b P3, §4.3), read on THIS transaction (#714). The deputy keeps a chat he was
+    // brought into: a draft that takes the place of an escalated one inherits its escalation (`owner_reminded_at`, the
+    // claim `agent/escalate.ts` writes) — else the customer's next line would close the deputy's copy with nothing in
+    // its place, and only the supervisor who left the first one unanswered would be shown the next. Only on an account
+    // WITH a deputy: elsewhere that column is the one-off reminder's claim, and a newer draft is a new thing to remind
+    // about, as before 1b.
+    const speakers = await seatSpeakers(n.managerUserId, tx);
+    const inherited = live?.ownerRemindedAt && speakers.deputy !== null ? live.ownerRemindedAt : null;
     const [draft] = await tx
       .insert(agentDrafts)
       .values({
@@ -358,59 +381,83 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
         actions: n.actions,
         citedMessageIds: n.citedMessageIds,
         offerId: n.offerId,
+        ownerRemindedAt: inherited,
       })
       .returning();
     const row = draft as DraftRow;
     // The auto verdict beside its draft, in a savepoint: a refused insert costs the plan, never the draft.
     const auto = n.autoPlan ? await recordAutoVerdictInTx(tx, row, n.autoPlan) : null;
-    // A card too long to show what ✅ approves draws no ✅ — the text says so, and the keyboard agrees (card-io).
-    const { text, tooLong } = renderDraftCardFull(row, null, [], { auto });
-    const sendable = cardDrawsSend({ blocked: row.blocked || tooLong, status: row.status, ownText: false });
-    const extra = {
-      ...cardExtra({
-        id: row.id,
-        // The text the press digest is over (card `digestBody`) — the parts with their separator, exactly what
-        // `decideDraft` recomputes from the stored row: the raw body here would draw a three-part turn's ✅ with
-        // a digest its own press never matches (A12's `stale_card` for ever, stage 1b P1).
-        body: digestBody(row),
-        actions: n.actions,
-        blocked: !sendable,
-        live: true,
-        kind: row.kind,
-        // The first card already carries the timer (⏸ and «✅ Hozir yubor»).
-        auto: autoPayload(auto, row, sendable),
-        // A question the model raised (spec §2.2) offers «✍️ Savolga javob».
-        ask: cardAsks(row),
-        // The machine's words offer «📝 Tuzatish» (§3.1) — never a 💵 price, which is his own figure.
-        teach: cardTeaches(row),
-      }),
-      // A reply that goes at once arrives without a sound (stage 1a §4.2) — only what waits for him rings. Asked of the
-      // verdict as RECORDED (J4): a plan whose row the savepoint refused has no press coming, and its card must ring.
-      // Written on EVERY card, true or false: a re-pointed row merges this payload into the old one (below), and a key
-      // written only when true would silence the next draft's card — the one that waits for him. A press that does not
-      // go after all takes the silence back (auto-send `ringSilentCard`).
-      silent: auto?.state === 'waiting' && n.autoPlan?.holdSec === 0,
+    // ONE card per person it is shown to (§4.3: the holder on a personal account; on the AI seat the supervisor and,
+    // once escalated, the deputy), each drawn at THAT person's sight (law 4, §5: a VED never reads a price on it, a
+    // seller never the VED's figure) — drawn once per sight, not once per person.
+    const drawn = new Map<CardSight, { text: string; extra: Record<string, unknown> }>();
+    const drawnCard = (sight: CardSight): { text: string; extra: Record<string, unknown> } => {
+      const have = drawn.get(sight);
+      if (have) return have;
+      // A card too long to show what ✅ approves draws no ✅ — the text says so, and the keyboard agrees (card-io). The
+      // length is the recipient's own: a figure masked for the VED is a longer text than the figure.
+      const { text, tooLong } = renderDraftCardFull(row, null, [], { auto, sight });
+      const sendable = cardDrawsSend({ blocked: row.blocked || tooLong, status: row.status, ownText: false });
+      const extra = {
+        ...cardExtra({
+          id: row.id,
+          // The text the press digest is over (card `digestBody`) — the parts with their separator, exactly what
+          // `decideDraft` recomputes from the stored row: the raw body here would draw a three-part turn's ✅ with
+          // a digest its own press never matches (A12's `stale_card` for ever, stage 1b P1). The STORED words at
+          // every sight, never a masked text: a press approves what goes.
+          body: digestBody(row),
+          actions: n.actions,
+          blocked: !sendable,
+          live: true,
+          kind: row.kind,
+          // The first card already carries the timer (⏸ and «✅ Hozir yubor»).
+          auto: autoPayload(auto, row, sendable),
+          // A question the model raised (spec §2.2) offers «✍️ Savolga javob».
+          ask: cardAsks(row),
+          // The machine's words offer «📝 Tuzatish» (§3.1) — never a 💵 price, which is his own figure.
+          teach: cardTeaches(row),
+        }),
+        // A reply that goes at once arrives without a sound (stage 1a §4.2) — only what waits for him rings. Asked of
+        // the verdict as RECORDED (J4): a plan whose row the savepoint refused has no press coming, and its card must
+        // ring. Written on EVERY card, true or false: a re-pointed row merges this payload into the old one (below), and
+        // a key written only when true would silence the next draft's card — the one that waits for him. A press that
+        // does not go after all takes the silence back (auto-send `ringSilentCard`).
+        silent: auto?.state === 'waiting' && n.autoPlan?.holdSec === 0,
+      };
+      const card = { text, extra };
+      drawn.set(sight, card);
+      return card;
     };
     // His answer's redraft never rides the question's card (§2.2), nor his lesson's rewrite the card it replaces
-    // (§3.4): a push of its own, the old card closed after.
-    const old = live && !n.answers && !n.redrafts ? await cardRowFor(tx, live.id) : null;
-    // A reply that counts down rides only a copy that rang within one hold (the final check, auto-send
-    // `countdownMayRide`; a copy sent silently in the night never rang — the second check): an edit rings
-    // nothing, so on an older copy it gets a card of its own — a push — and the old copy is closed after the
-    // commit, naming the draft it showed.
-    const ride = !old || auto?.state !== 'waiting' || !n.autoPlan || countdownMayRide(old, n.autoPlan);
-    if (old && !ride) closeOld = true;
-    if (old && ride) {
-      // The old card becomes the new one: its row now names the new draft,
-      // and a copy already in Telegram is edited after the commit.
-      await tx
-        .update(notifications)
-        .set({ payload: sql`${notifications.payload} || ${JSON.stringify({ ...extra, text })}::jsonb` })
-        .where(eq(notifications.id, old.id));
-      return { kind: 'written', draftId: row.id, retargeted: true };
+    // (§3.4): a push of its own, the old copies closed after.
+    const olds = live && !n.answers && !n.redrafts ? await cardRowsFor(tx, live.id) : null;
+    let retargeted = false;
+    for (const userId of recipientsOf(speakers, inherited !== null)) {
+      const { text, extra } = drawnCard(await cardSightFor(userId, tx));
+      const old = olds?.get(userId) ?? null;
+      olds?.delete(userId);
+      // A reply that counts down rides only a copy that rang within one hold (the final check, auto-send
+      // `countdownMayRide`; a copy sent silently in the night never rang — the second check): an edit rings
+      // nothing, so on an older copy it gets a card of its own — a push — and the old copy is closed after the
+      // commit, naming the draft it showed. Asked of each person's own copy.
+      const ride = !old || auto?.state !== 'waiting' || !n.autoPlan || countdownMayRide(old, n.autoPlan);
+      if (old && !ride) closeOld = true;
+      if (old && ride) {
+        // The old card becomes the new one: its row now names the new draft,
+        // and a copy already in Telegram is edited after the commit.
+        await tx
+          .update(notifications)
+          .set({ payload: sql`${notifications.payload} || ${JSON.stringify({ ...extra, text })}::jsonb` })
+          .where(eq(notifications.id, old.id));
+        retargeted = true;
+        continue;
+      }
+      await queueStaffTelegram(tx, { userIds: [userId], type: 'AgentDraft', text, extra });
     }
-    await queueStaffTelegram(tx, { userIds: [n.managerUserId], type: 'AgentDraft', text, extra });
-    return { kind: 'written', draftId: row.id, retargeted: false };
+    // A copy in the chat of somebody the new card is NOT shown to (the pair changed; an escalation not inherited) is
+    // left naming the superseded draft — closed after the commit, like a copy that could not ride.
+    if (olds && olds.size > 0) closeOld = true;
+    return { kind: 'written', draftId: row.id, retargeted };
   });
   if (out.kind === 'written') {
     // The superseded draft's «o'zi yuborish» row leaves the layer (fix pass A, C4) — after the commit: inside,
@@ -579,11 +626,14 @@ const NOTICE_WORDS: Record<string, string> = {
  */
 export async function writeNotice(ctx: AgentContext, reason: string): Promise<void> {
   const head = NOTICE_WORDS[reason] ?? `AI javob yozmadi: ${reason}`;
-  const lines = ctx.burst.slice(-3).map((m) => `│ ${m.body || (m.media ? `[${m.media}]` : '—')}`);
-  await notifyStaffTelegram({
-    userIds: [ctx.managerUserId],
+  const quoted = ctx.burst.slice(-3).map((m) => m.body || (m.media ? `[${m.media}]` : '—'));
+  // The pair's card (stage 1b P3, `seat-cards.ts`), at each reader's sight: a customer quoting our price back is our
+  // price, so a reader with sight `none` reads his lines masked, as on the draft's own card (card-io `sightedInput`).
+  await notifySeatCard({
+    managerUserId: ctx.managerUserId,
     type: 'AgentNotice',
-    text: [`${head}`, customerLabel(ctx), ...lines].join('\n'),
+    text: (sight) =>
+      [head, customerLabel(ctx), ...quoted.map((l) => `│ ${priceWordsFor(sight, l)}`)].join('\n'),
     extra: { peerId: String(ctx.peerId) },
   });
 }
@@ -593,10 +643,11 @@ export async function writeNotice(ctx: AgentContext, reason: string): Promise<vo
  * cap is a loop guard he may raise, never «the AI budget» (stage 1a §4.6 — nothing stops on dollars, his 10 c).
  */
 export async function notifyCapReached(ownerUserId: string, reason: string): Promise<void> {
+  // No figure on it: one text for every reader of the pair (`seat-cards.ts`).
   // Dynamic: the cap's words live beside the caps (today.ts), a module this one has no other edge to.
   const { capWordOf } = await import('./today');
-  await notifyStaffTelegram({
-    userIds: [ownerUserId],
+  await notifySeatCard({
+    managerUserId: ownerUserId,
     type: 'AgentCapReached',
     text: `⛔ AI sotuvchi: ${capWordOf(reason)} tugadi — qolgan xabarlarga bugun o'zingiz javob bering. Chegarani «Suhbatlar → AI sotuvchi» sahifasida o'zgartirish mumkin (xohlasangiz oshiring).`,
   });

@@ -3,7 +3,7 @@ import { sql } from 'drizzle-orm';
 import { writeAudit, type AuditContext } from '../../platform/audit/service';
 import { db, type Tx } from '../../platform/db/client';
 import { logger } from '../../platform/logger';
-import { kickTelegramDrain, queueStaffTelegram } from '../../platform/notifications/staff';
+import { kickTelegramDrain } from '../../platform/notifications/staff';
 import { quietHour } from '../../platform/telegram/send';
 import { tashkentDay } from '../../platform/time/tashkent';
 import type { FreightBand } from '../calc/pricing';
@@ -11,6 +11,7 @@ import { tariffFor } from '../calc/tariff-read';
 import { tariffListLockKey } from '../calc/tariff-rule';
 import { agentFullP1Ready, mayRunAgent, readAgentConfig } from './config';
 import { TRUCK_ZONE } from './estimate';
+import { queueSeatCard } from './seat-cards';
 import { readSendCaps, SEND_CAPS_AUDIT_ID } from './send-caps';
 import { SITE_TARIFF } from './site-estimate';
 
@@ -178,9 +179,12 @@ export function tariffNoticeOn(): boolean {
 
 /**
  * The 14-day notice (spec §1.6): ONCE per `validThrough` — the claim is `agent_send_caps.tariff_notice_for`, taken
- * by a compare-and-set so two sweeps send one — to the agent's holder, by day only (a claim taken at 03:00 would
- * be its one chance, delivered at night). A deploy after the date sends it too, worded as past. Returns whether it
- * was sent.
+ * by a compare-and-set so two sweeps send one — to whoever reads the agent's cards (`seat-cards.ts`: the holder, or
+ * the rahbar while the holder is the AI seat — stage 1b P3), by day only (a claim taken at 03:00 would be its one
+ * chance, delivered at night). A deploy after the date sends it too, worded as past. Returns whether it was sent.
+ *
+ * Its button's door is unchanged (`mayRunAgent`, a money vouch — STAGE-1B-1C.md §5): a reader of the pair who is
+ * neither the holder nor a super_admin is told so in words (`TARIFF_CONFIRM_WORDS.forbidden`), never in silence.
  */
 export async function tariffExpiryNotice(now: Date): Promise<boolean> {
   if (!tariffNoticeOn()) return false;
@@ -203,13 +207,19 @@ export async function tariffExpiryNotice(now: Date): Promise<boolean> {
        WHERE id = 1 AND tariff_notice_for IS DISTINCT FROM ${valid}::date
       RETURNING id`);
     if (claimed.length === 0) return false;
-    await queueStaffTelegram(tx, {
-      userIds: [holder],
-      type: 'AgentTariffNotice',
-      text: tariffNoticeText(valid, day),
-      // The button vouches for THIS column (`ag:t:<holder>:<stamp>`, `confirmTariff`).
-      extra: { holderId: holder, fingerprint },
-    });
+    // The recipients on THIS transaction (#714). The claim stands whatever the readers' mutes did to their rows — a
+    // muted notice is the reader's choice, as it always was for the holder's own row.
+    await queueSeatCard(
+      {
+        managerUserId: holder,
+        type: 'AgentTariffNotice',
+        text: tariffNoticeText(valid, day),
+        // The button vouches for THIS column, from the chat it went to (`ag:t:<recipient>:<stamp>`, `confirmTariff`):
+        // each copy names its own reader, so a press is judged as the person who pressed it.
+        extra: (userId) => ({ holderId: userId, fingerprint }),
+      },
+      tx,
+    );
     return true;
   });
   if (!sent) return false;

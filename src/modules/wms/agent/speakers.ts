@@ -24,9 +24,8 @@ import { designatedRows, type DesignationRow } from './designations';
  * The account itself may ALWAYS speak and is never narrower than today: a supervisor is added beside it, not instead.
  *
  * Every reader takes the caller's HANDLE: a card written inside a transaction (`createDraft`, the tariff watch) reads
- * its recipients on that transaction — a pooled read there is #714's freeze, and `tests/unit/tx-pool.test.ts` follows
- * the call. The SIGHT reader (`cardSightFor`) is the exception: it reads grants on the pool, so it is asked before a
- * transaction opens, never inside one.
+ * its recipients AND each recipient's sight on that transaction — a pooled read there is #714's freeze, and
+ * `tests/unit/tx-pool.test.ts` follows the call.
  */
 
 /** How many people the pair holds: rank 1 rahbar, rank 2 o'rinbosar. A third row of the topic answers nothing here. */
@@ -134,11 +133,28 @@ export async function cardRecipients(
 }
 
 /**
- * Law 4 on every card (§5): which figures one recipient may read on it. The calc module's own question
- * (`upsaleScopeFor`, the matrix he edits on /admin/roles) — never a role key here:
+ * Everyone who may hold a copy of the account's card: the account itself (every card written before P3, and every
+ * card of a personal account) and the pair as it stands now, the deputy included. The doors that FIND or CLOSE a card's
+ * copies ask this set — never `notifications.userId = managerUserId` alone (after P3 the seat's own chat holds no new
+ * card) and never the whole table (`notifications` has no index on `type`). A supervisor replaced since a card was
+ * written keeps his copy until it is closed by hand; a press on it is refused by `maySpeakForSeat` like any press of
+ * somebody who no longer speaks.
+ */
+export async function cardReaders(managerUserId: string, handle: Db | Tx = db): Promise<string[]> {
+  const pair = await cardRecipients(managerUserId, { escalated: true }, handle);
+  return [...new Set([lower(managerUserId), ...pair])];
+}
+
+/**
+ * Law 4 on every card (§5, his answer 17 «VED narxi va mijoz narxi birga — faqat sizda»): which figures one recipient
+ * may read on it. The calc module's own question (`upsaleScopeFor`, the matrix he edits on /admin/roles) — never a
+ * role key here:
  *  - `all`  — the owner and the accountant: the card as today, the VED figure beside the client price included;
- *  - `own`  — a seller: no VED figure (`calcLine`);
- *  - `none` — the VED: no VED figure either, and no client price in any of the card's text (`maskCardMoney`).
+ *  - `own`  — a seller: no VED figure (`calcLine`), the client price as the chat holds it;
+ *  - `none` — the VED (and anyone else who may not quote): no VED figure either, and no money figure in ANY of the
+ *    card's text — the reply, the numbers line, the notes, our last reply, the customer's lines (card-io.ts
+ *    `sightedInput`, numbers.ts `maskMoney`). He may still press ✅ on it (answer 17 «ha»): he approves the words.
+ * Case and act cards carry no money by construction and need no sight.
  */
 export type CardSight = UpsaleScope;
 
@@ -147,7 +163,7 @@ export function cardSightOf(grants: { has(code: string): boolean }): CardSight {
   return upsaleScopeFor({ permissions: grants });
 }
 
-/** One recipient's sight — read on the POOL (grants are never read in a transaction here): resolve before one opens. */
-export async function cardSightFor(userId: string): Promise<CardSight> {
-  return cardSightOf(await userPermissions(userId));
+/** One recipient's sight, on the caller's handle (a card written in a transaction asks on that transaction). */
+export async function cardSightFor(userId: string, handle: Db | Tx = db): Promise<CardSight> {
+  return cardSightOf(await userPermissions(userId, handle));
 }

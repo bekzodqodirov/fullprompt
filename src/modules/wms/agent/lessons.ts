@@ -5,7 +5,6 @@ import { db } from '../../platform/db/client';
 import { agentDrafts, agentLessons, users } from '../../platform/db/schema';
 import { enqueue } from '../../platform/jobs/boss';
 import { logger } from '../../platform/logger';
-import { notifyStaffTelegram } from '../../platform/notifications/staff';
 import { afterPressOf, machinePressedReply, stopAutoForPerson, STOP_AUTO_WORDS, type AfterPress } from './auto-send';
 import { answeredNow } from './card-io';
 import { knownNamesFor } from './chat-names';
@@ -16,6 +15,7 @@ import { lessonShapeRefusal } from './lesson-money';
 import { ANSWER_RUN_STALE_MS } from './owner-answer';
 import { OWNER_WORD } from './persona';
 import { JOB_AGENT_OWNER_ANSWER, type AgentOwnerAnswerJob } from './queues';
+import { notifySeatCard, priceWordsFor } from './seat-cards';
 import { knownNamesForMask } from './style';
 import type { DraftPolicyJson } from './types';
 
@@ -487,13 +487,18 @@ export async function clearLessonRedraft(draftId: string, lessonId: string, note
   return true;
 }
 
-/** The notice beside his card: the reply was not rewritten, why, and that the lesson is kept all the same. */
+/**
+ * The notice beside his card: the reply was not rewritten, why, and that the lesson is kept all the same. It goes where
+ * the card went (stage 1b P3, `notifySeatCard`), and the lesson is HIS words — a figure in it is a client price the
+ * VED's sight reads masked (law 4, `priceWordsFor`); `why` is the closed set of `answerNoDraftWhy` and carries none.
+ */
 export async function tellNoLessonDraft(d: Pick<DraftRow, 'managerUserId' | 'peerId' | 'policy'>, lesson: string, why: string): Promise<void> {
   const label = ((d.policy ?? {}) as Partial<DraftPolicyJson>).card?.customerLabel ?? '—';
-  await notifyStaffTelegram({
-    userIds: [d.managerUserId],
+  await notifySeatCard({
+    managerUserId: d.managerUserId,
     type: 'AgentNotice',
-    text: `📝 AI javobni qayta yozmadi — ${label}\nSabab: ${why}.\nSaboq saqlangan: «${lesson}» — keyingi javoblarda qo‘llanadi. Bu mijozga kartadagi «✏️ O‘zgartirish» bilan o‘zingiz yozing.`,
+    text: (sight) =>
+      `📝 AI javobni qayta yozmadi — ${label}\nSabab: ${why}.\nSaboq saqlangan: «${priceWordsFor(sight, lesson)}» — keyingi javoblarda qo‘llanadi. Bu mijozga kartadagi «✏️ O‘zgartirish» bilan o‘zingiz yozing.`,
     // The chat the purge finds a notice by — this one names the customer.
     extra: { peerId: String(d.peerId) },
   });

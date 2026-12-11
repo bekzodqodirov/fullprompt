@@ -260,7 +260,8 @@ export async function remindOwnerQuestions(now: Date): Promise<number> {
        AND created_at < ${cutoff}::timestamptz
     RETURNING manager_user_id::text, peer_id::text, (extract(epoch FROM created_at) * 1000)::float8 AS created_ms`);
   if (claimed.length === 0) return 0;
-  const { notifyStaffTelegram } = await import('../../platform/notifications/staff');
+  // The pair's card (stage 1b P3, `seat-cards.ts`): a count and no figure, one text for every reader.
+  const { notifySeatCard } = await import('./seat-cards');
   // The newest claimed question per manager names the notice's chat.
   const newest = new Map<string, { peerId: string; at: number }>();
   for (const r of claimed) {
@@ -273,8 +274,8 @@ export async function remindOwnerQuestions(now: Date): Promise<number> {
       SELECT count(*)::int AS n FROM agent_drafts
        WHERE manager_user_id = ${managerUserId}::uuid AND status = 'pending' AND needs_owner
          AND created_at < ${cutoff}::timestamptz`);
-    await notifyStaffTelegram({
-      userIds: [managerUserId],
+    await notifySeatCard({
+      managerUserId,
       type: 'AgentNotice',
       text: ownerQuestionReminderText(Number(row?.n ?? 0)),
       extra: { peerId: String(peerId) },
@@ -758,7 +759,8 @@ export async function strangerCards(ownerUserId: string, now: Date): Promise<num
                           AND right(regexp_replace(u.phone, '\\D', '', 'g'), 9) = right(regexp_replace(r.peer_phone, '\\D', '', 'g'), 9))
      ORDER BY r.created_at
      LIMIT 10`);
-  const { notifyStaffTelegram } = await import('../../platform/notifications/staff');
+  // The pair's card (stage 1b P3, `seat-cards.ts`): a name and a phone, no figure — one text for every reader.
+  const { notifySeatCard } = await import('./seat-cards');
   let sent = 0;
   for (const r of rows) {
     // The claim first: one card per peer even when two sweeps overlap — and
@@ -770,8 +772,8 @@ export async function strangerCards(ownerUserId: string, now: Date): Promise<num
         WHERE agent_conversations.stranger_card_at IS NULL AND agent_conversations.peer_contact IS NOT TRUE
       RETURNING peer_id::text`);
     if (claimed.length === 0) continue;
-    await notifyStaffTelegram({
-      userIds: [ownerUserId],
+    await notifySeatCard({
+      managerUserId: ownerUserId,
       type: 'AgentStranger',
       text: strangerCardText(r.peer_title, r.peer_phone),
       extra: { ruleId: r.id },

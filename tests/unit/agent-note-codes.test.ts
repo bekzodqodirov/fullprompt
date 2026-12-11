@@ -69,6 +69,8 @@ const ALLOWED: Record<string, { count: number; why: string }> = {
     count: 1,
     why: 'the card’s input: the stored notes read back beside the calc line, the after-sent lines and a refresh’s extras — drawn, never stored',
   },
+  // Stage 1b P3 (law 4): the same drawn lines with every money figure masked for a reader who may not see a client price.
+  'card-io.ts › property › sightedInput': { count: 1, why: 'the card’s drawn lines masked for the reader’s sight (law 4) — drawn, never stored' },
   'decide.ts › parameter › refreshDraftCard': { count: 1, why: 'a line drawn on the refreshed card (card-io `refreshAgentCard` extras), never stored' },
   'lessons.ts › parameter › refreshCard': { count: 1, why: 'a line drawn on the refreshed card (card-io `refreshAgentCard` extras), never stored' },
   // Readers and words.

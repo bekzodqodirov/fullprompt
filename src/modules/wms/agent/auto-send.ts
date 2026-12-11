@@ -71,6 +71,7 @@ import { outboxTurnRowFor, turnMessages } from './outbox-parts';
 import { readSendCaps } from './send-caps';
 import { isTashkentNight } from './send-step';
 import { sendWindowFor } from './send-window';
+import { cardRecipients } from './speakers';
 import { sendsToday } from './today';
 import { partsOf, partTexts, readingsOf } from './turn';
 import { CATEGORIES } from './tools';
@@ -954,28 +955,38 @@ export async function cardShownAt(draftId: string, managerUserId: string): Promi
  * The NEWEST copy of this draft's card decides (stage 1a, J31): the morning re-judge pushes a fresh, ringing copy of a
  * card that went out silently in the night, and until that copy reaches him the hold has not begun — the night copy
  * further up his chat is not what his ⏸ window runs on. A copy the drain gave up on (failed, muted) is no copy.
+ *
+ * WHOSE copy (stage 1b P3): the card's FIRST reader's — the holder on a person's own account, the rahbar while the
+ * holder is the AI seat (`cardRecipients`: nobody signs in as the seat, and a countdown on a copy in its chat would
+ * run on a card nobody reads). The deputy's copy, sent fifteen working minutes later, never re-times a hold. A pair
+ * changed after the card was written leaves the new rahbar with no copy of it: then the newest copy of ANY reader
+ * decides, or the press would wait «unseen» for a card that will never reach him.
  */
 export async function cardOnScreen(draftId: string, managerUserId: string): Promise<{ at: Date; rang: boolean } | null> {
-  const [row] = await db
-    .select({
-      status: notifications.status,
-      at: sql<string | null>`${notifications.payload}->'shown'->>'at'`,
-      shownDraft: sql<string | null>`${notifications.payload}->'shown'->>'draftId'`,
-      hasTg: sql<boolean>`${notifications.payload} ? 'tg'`,
-      sentAt: notifications.sentAt,
-      payload: notifications.payload,
-    })
-    .from(notifications)
-    .where(
-      and(
-        eq(notifications.type, 'AgentDraft'),
-        eq(notifications.userId, managerUserId),
-        inArray(notifications.status, ['pending', 'sending', 'sent']),
-        sql`${notifications.payload}->>'draftId' = ${draftId}`,
-      ),
-    )
-    .orderBy(desc(notifications.createdAt))
-    .limit(1);
+  const [reader] = await cardRecipients(managerUserId);
+  const copyOf = (userId: string | null) =>
+    db
+      .select({
+        status: notifications.status,
+        at: sql<string | null>`${notifications.payload}->'shown'->>'at'`,
+        shownDraft: sql<string | null>`${notifications.payload}->'shown'->>'draftId'`,
+        hasTg: sql<boolean>`${notifications.payload} ? 'tg'`,
+        sentAt: notifications.sentAt,
+        payload: notifications.payload,
+      })
+      .from(notifications)
+      .where(
+        and(
+          eq(notifications.type, 'AgentDraft'),
+          userId === null ? undefined : eq(notifications.userId, userId),
+          inArray(notifications.status, ['pending', 'sending', 'sent']),
+          sql`${notifications.payload}->>'draftId' = ${draftId}`,
+        ),
+      )
+      .orderBy(desc(notifications.createdAt))
+      .limit(1);
+  const [own] = await copyOf(reader ?? managerUserId);
+  const row = own ?? (await copyOf(null))[0];
   if (!row || row.status !== 'sent' || row.shownDraft !== draftId || !row.hasTg) return null;
   const at = row.at ? new Date(row.at) : null;
   if (!at || !Number.isFinite(at.getTime())) return null;
@@ -1220,10 +1231,13 @@ export async function ringSilentCard(draftId: string): Promise<'rang' | 'unsent'
     )
     .returning({ status: notifications.status, userId: notifications.userId });
   if (rows.length === 0) return 'none';
-  if (rows.every((r) => r.status === 'pending')) return 'unsent';
+  // Per COPY (stage 1b P3 — a card is one row per reader): a copy still queued simply rings when it goes; a reader
+  // whose copy already went out silently is the one told. A copy the drain gave up on (muted, failed) reached nobody.
+  const told = [...new Set(rows.filter((r) => r.status === 'sent' || r.status === 'sending').map((r) => r.userId))];
+  if (told.length === 0) return rows.every((r) => r.status === 'pending') ? 'unsent' : 'none';
   const label = ((d.policy ?? {}) as Partial<DraftPolicyJson>).card?.customerLabel ?? null;
   await notifyStaffTelegram({
-    userIds: [d.managerUserId],
+    userIds: told,
     type: 'AgentNotice',
     text: label ? `${AUTO_NOT_GONE_NOTICE}: ${label}` : `${AUTO_NOT_GONE_NOTICE}.`,
     extra: { peerId: String(d.peerId) },
@@ -1302,26 +1316,27 @@ export async function rejudgeNightHeld(now: Date = new Date()): Promise<number> 
 }
 
 /**
- * A fresh copy of a draft's card, queued to ring (J31): the newest copy's payload less what belongs to the copy that
- * was SENT — its Telegram message, the moment it showed, whether it rang, its silence. The redraw that follows
- * (`refreshCard`) writes the current words onto both copies; the old one is edited where it stands.
+ * A fresh copy of a draft's card, queued to ring (J31): EACH reader's newest copy (stage 1b P3 — one row per reader,
+ * each in its reader's own sight, law 4), less what belongs to the copy that was SENT — its Telegram message, the
+ * moment it showed, whether it rang, its silence. The redraw that follows (`refreshCard`) writes the current words
+ * onto every copy; the old ones are edited where they stand.
  */
 async function ringCardAgain(draftId: string): Promise<void> {
-  const [row] = await db
-    .select({ userId: notifications.userId, payload: notifications.payload })
+  const rows = await db
+    .selectDistinctOn([notifications.userId], { userId: notifications.userId, payload: notifications.payload })
     .from(notifications)
     .where(and(eq(notifications.type, 'AgentDraft'), sql`${notifications.payload}->>'draftId' = ${draftId}`))
-    .orderBy(desc(notifications.createdAt))
-    .limit(1);
-  if (!row) return;
-  const payload = (row.payload ?? {}) as Record<string, unknown>;
-  const extra = Object.fromEntries(Object.entries(payload).filter(([key]) => !SENT_COPY_KEYS.has(key)));
-  await notifyStaffTelegram({
-    userIds: [row.userId],
-    type: 'AgentDraft',
-    text: typeof payload.text === 'string' ? payload.text : '',
-    extra: { ...extra, silent: false },
-  });
+    .orderBy(notifications.userId, desc(notifications.createdAt));
+  for (const row of rows) {
+    const payload = (row.payload ?? {}) as Record<string, unknown>;
+    const extra = Object.fromEntries(Object.entries(payload).filter(([key]) => !SENT_COPY_KEYS.has(key)));
+    await notifyStaffTelegram({
+      userIds: [row.userId],
+      type: 'AgentDraft',
+      text: typeof payload.text === 'string' ? payload.text : '',
+      extra: { ...extra, silent: false },
+    });
+  }
 }
 
 /** The keys a SENT copy of a card carries about itself — never copied onto a fresh one (`ringCardAgain`). */

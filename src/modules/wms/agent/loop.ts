@@ -1,7 +1,8 @@
 import { sql } from 'drizzle-orm';
 import { db, type Db, type Tx } from '../../platform/db/client';
 import { agentSignals } from '../../platform/db/schema';
-import { kickTelegramDrain, queueStaffTelegram } from '../../platform/notifications/staff';
+import { kickTelegramDrain } from '../../platform/notifications/staff';
+import { queueSeatCard } from './seat-cards';
 import { AUTO_REFUSAL_WORDS } from './auto-gate';
 import { agentToliq1aReady, agentToliq1aReadyOn } from './config';
 import { AGENT_LIMITS } from './limits';
@@ -373,10 +374,11 @@ class NoticeUnheard extends Error {}
 /**
  * Say a loop ONCE per bucket (J33): the claim (`agent_signals`, unique `dedupe_key`) and the card in ONE transaction,
  * so a claim never stands without its card. The claim IS the hold (`loopVerdict` `held`), and a hold nobody was told
- * of is thirty silent minutes with no promise behind them — so when the card reaches nobody (the holder cannot log
- * in: a seat with its login off, a leaver — `queueStaffTelegram` queues no row; an AgentNotice cannot be muted) the
- * transaction is rolled back, claim and all: 'unheard', and the looping lines stay refused by their own signals. To
- * the account holder, naming the chat by the very key the purge blanks a notice by (`extra.peerId`). One migration
+ * of is thirty silent minutes with no promise behind them — so when the card reaches nobody (its reader cannot log
+ * in: a seat with its login off and no pair designated, a leaver — `queueStaffTelegram` queues no row; an AgentNotice
+ * cannot be muted) the transaction is rolled back, claim and all: 'unheard', and the looping lines stay refused by
+ * their own signals. To the account's card readers (`seat-cards.ts`: the holder, or the pair while the holder is the AI
+ * seat), naming the chat by the very key the purge blanks a notice by (`extra.peerId`). One migration
  * behind (no 0151) nothing is claimed and nothing said: 'behind'. The probe is read BEFORE the transaction (#714). The
  * facts keep which signals tripped and, for `fast_peer`, each counted answer's delay — J8's first-week measurement of
  * the 10 s reads them beside the stored chats.
@@ -405,12 +407,16 @@ export async function loopNoticeOnce(input: LoopNoticeInput): Promise<'said' | '
         .onConflictDoNothing({ target: agentSignals.dedupeKey })
         .returning({ id: agentSignals.id });
       if (claimed.length === 0) return null;
-      const n = await queueStaffTelegram(tx, {
-        userIds: [input.managerUserId],
-        type: 'AgentNotice',
-        text: [LOOP_NOTICE, input.label].join('\n'),
-        extra: { peerId: String(input.peerId) },
-      });
+      // The pair's card (stage 1b P3, `seat-cards.ts`), its readers read on this transaction (#714). No figure on it.
+      const n = await queueSeatCard(
+        {
+          managerUserId: input.managerUserId,
+          type: 'AgentNotice',
+          text: [LOOP_NOTICE, input.label].join('\n'),
+          extra: { peerId: String(input.peerId) },
+        },
+        tx,
+      );
       if (n === 0) throw new NoticeUnheard();
       return n;
     });
