@@ -425,7 +425,10 @@ export function agentRunning(config: AgentConfig | null): config is AgentConfig 
  * Who may open the agent's page, its commands and its settings (fit-11): the
  * configured owner, or anyone holding the super_admin ROLE (a role predicate,
  * not a permission — #170: a new code would not reach his customised roles).
- * Deciding a DRAFT asks more: the account holder alone (`decideDraft`).
+ * Deciding a DRAFT asks its own question (`decideDraft` → speakers
+ * `maySpeakForSeat`): a personal account's holder alone (leak-5), on the AI
+ * number its pair from «Kim javob beradi» (stage 1b P3). Being the pair opens
+ * nothing here (his 1a answer, J17): the deputy decides on his Telegram copy.
  */
 export function mayRunAgent(
   actor: { id: string; roles: readonly string[] },

@@ -290,6 +290,14 @@ export async function agentPress(staffId: string, op: AgentOp, id: string, diges
           const text = d ? priceWordsFor(cardSightOf(actor.permissions), joinedBody(d)) : '';
           return { toast, reply: `${DECIDE_WORDS[r.code]}\n\n${text}`, quotes: { draftId: id, parts: ['reply'] } };
         }
+        if (r.code === 'stale_card') {
+          // The press named a card that has changed since it was drawn — or one signed under a key that moved (the
+          // deploy that brought the keyed digest, a rotated `SESSION_SECRET`; card `cardDigest`). Every copy is
+          // redrawn in place with today's words and buttons, so the ✅ the toast sends him to is there to press. Only
+          // a speaker reaches this code (`decideDraft` asks the door first), and a redraw is all it can cause.
+          const { refreshAgentCard } = await import('./card-io');
+          await refreshAgentCard(id).catch((err: unknown) => logger.warn({ err, draftId: id }, '[agent] stale card not redrawn'));
+        }
         const words =
           r.code === 'superseded' ? (SUPERSEDED_WORDS[r.detail as SupersededDetail] ?? DECIDE_WORDS.superseded) : DECIDE_WORDS[r.code];
         return {

@@ -1,3 +1,4 @@
+import { serverMac } from '../../platform/auth/server-mac';
 import { CUT_MARK, STAFF_TEXT_CAP } from '../../platform/notifications/staff-html';
 import type { UnverifiableNumeral } from './digits';
 import type { AgentLocale, ScriptName } from './locale';
@@ -277,10 +278,22 @@ function canonicalJson(value: unknown): string {
  * changed card refuses the old press (leak-3). Over the trimmed body whatever
  * the caller passed (whitespace at the ends is not part of what is sent), and
  * over the actions' canonical JSON (key order is not part of what they say).
+ *
+ * KEYED (stage 1b P3). Since the AI seat's cards reach the pair, a deputy whose
+ * sight hides the price (law 4 — `cardSightFor` 'none') holds this digest on
+ * his ✅ while his copy reads «(narx — suhbatda)»; an unkeyed 32-bit hash over
+ * the REAL body was a price he could recover offline, by hashing candidate
+ * figures into the text he can see until one matched. Under the server's key
+ * (server-mac `serverMac`, purpose `agent-card`) nobody without the key can
+ * compute a digest at all, so it says «this card» and nothing about what the
+ * card hides. Without a key — a developer's machine, a unit test with no
+ * `SESSION_SECRET` — it is FNV-1a, which is what it always was: equality only.
  */
 export function cardDigest(body: string, actions: readonly unknown[]): string {
   const s = `${body.trim()}\u0000${canonicalJson(actions)}`;
-  // FNV-1a, 32 bits, as eight hex characters — the callback grammar's `[0-9a-f]{8}`.
+  // Eight hex characters either way — the callback grammar's `[0-9a-f]{8}`.
+  const keyed = serverMac('agent-card', s);
+  if (keyed) return keyed.subarray(0, 4).toString('hex');
   let hash = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) {
     hash ^= s.charCodeAt(i);

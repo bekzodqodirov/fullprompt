@@ -98,17 +98,20 @@ export function Feedback({ error, note }: { error: string | null; note: string |
 }
 
 /**
- * ✅ ✏️ ❌ 🙋 on one draft. Drawn for its ACCOUNT HOLDER only — a message
- * leaves a personal account only by its holder (leak-5); everyone else who
- * may open the page reads the card and is told whose decision it is. No ✅ on
- * a blocked draft (leak-3): ✏️ is the way through.
+ * ✅ ✏️ ❌ 🙋 on one draft. Drawn for whoever its press would take (`holder` — the page reads `WebDraft.speaks`,
+ * speakers `maySpeakForSeat`): a message leaves a personal account only by its holder (leak-5), the AI number by its
+ * pair — the head and the deputy (stage 1b P3). Everyone else who may open the page reads the card and is told
+ * whose decision it is (`refusal`). No ✅ on a blocked draft (leak-3): ✏️ is the way through — and ✏️ only for a
+ * reader who sees every figure of the reply (`canEdit`, law 4): a box would open on the figure his card masks, and
+ * `decideDraft` refuses his words anyway (`price_hidden`). He keeps ✅ ❌ 🙋 (his answer q7 a).
  */
 export function DraftActions({
   draftId,
   digest,
   body,
   holder,
-  holderName,
+  refusal,
+  canEdit,
   canSend,
   waitingInChat,
   autoWaiting = false,
@@ -117,7 +120,10 @@ export function DraftActions({
   digest: string;
   body: string;
   holder: boolean;
-  holderName: string;
+  /** The sentence drawn where the reader does not decide — whose decision it is. */
+  refusal: string;
+  /** The ✏️ box opens for this reader: he sees every figure of the reply (`WebDraft.canEdit`). */
+  canEdit: boolean;
   canSend: boolean;
   /** The chat's approved replies still waiting — 🙋 takes them back too, so it asks first (F10). */
   waitingInChat: number;
@@ -131,7 +137,7 @@ export function DraftActions({
   if (!holder) {
     return (
       <p className="text-xs text-ink-500" data-testid="agent-not-holder">
-        {t('notHolder', { name: holderName })}
+        {refusal}
       </p>
     );
   }
@@ -160,23 +166,25 @@ export function DraftActions({
             ✅ {autoWaiting ? t('sendNow') : t('send')}
           </button>
         )}
-        <button
-          type="button"
-          className="btn-secondary"
-          disabled={pending}
-          data-testid="agent-edit"
-          onClick={() => {
-            if (editing) {
-              setEditing(false);
-              return;
-            }
-            // The server FIRST (fix pass B, C1): a reply counting down to the machine's press stops before the box
-            // opens — never his typing while the AI's own text goes. «Kech» when the press already went: no box.
-            run(() => agentEditOpenAction(draftId), () => setEditing(true));
-          }}
-        >
-          ✏️ {t('edit')}
-        </button>
+        {canEdit && (
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={pending}
+            data-testid="agent-edit"
+            onClick={() => {
+              if (editing) {
+                setEditing(false);
+                return;
+              }
+              // The server FIRST (fix pass B, C1): a reply counting down to the machine's press stops before the box
+              // opens — never his typing while the AI's own text goes. «Kech» when the press already went: no box.
+              run(() => agentEditOpenAction(draftId), () => setEditing(true));
+            }}
+          >
+            ✏️ {t('edit')}
+          </button>
+        )}
         <button
           type="button"
           className="btn-secondary"
@@ -199,7 +207,12 @@ export function DraftActions({
           🙋 {t('human')}
         </button>
       </div>
-      {editing && (
+      {!canEdit && (
+        <p className="text-xs text-ink-500" data-testid="agent-edit-hidden">
+          {t('errors.price_hidden')}
+        </p>
+      )}
+      {editing && canEdit && (
         <div className="space-y-2" data-testid="agent-edit-box">
           <label className="label" htmlFor={`own-${draftId}`}>
             {t('ownTextLabel')}

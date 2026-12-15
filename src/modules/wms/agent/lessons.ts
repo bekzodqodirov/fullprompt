@@ -146,8 +146,11 @@ export async function teachesOnDraft(actorId: string, draftId: string): Promise<
   return d ? teachesOn(actorId, config, d.managerUserId) : false;
 }
 
-/** Is THIS draft one a confirmed lesson may rewrite — a reply of the machine's still waiting for his ✅? */
-function redraftable(d: Pick<DraftRow, 'status' | 'kind' | 'finalBody'>): boolean {
+/**
+ * Is THIS draft one a confirmed lesson may rewrite — a reply of the machine's still waiting for his ✅? Exported for
+ * the AI page, which says before the 📝 box is typed in whether the lesson will rewrite the reply (web-page `toWeb`).
+ */
+export function redraftable(d: Pick<DraftRow, 'status' | 'kind' | 'finalBody'>): boolean {
   return d.status === 'pending' && d.kind === 'reply' && d.finalBody === null;
 }
 

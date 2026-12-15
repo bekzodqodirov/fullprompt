@@ -31,6 +31,19 @@ import { readSendCaps } from './send-caps';
 import { OUTBOX_WAITING, outboxTurnRowsFor, turnReachedSql, turnStatusSql, type OutboxTurnRow } from './outbox-parts';
 import { dayRunCounts, sendsToday } from './today';
 import type { ComposedAction } from './types';
+import { redraftable } from './lessons';
+import { hidesPrice, priceWordsFor } from './seat-cards';
+import {
+  cardSightFor,
+  mayApprove,
+  maySpeak,
+  seatFacts,
+  seatSpeaksFor,
+  speakersOf,
+  type CardSight,
+  type SeatFacts,
+} from './speakers';
+import { joinParts, partsOf } from './turn';
 
 /**
  * What `/suhbatlar/ai` reads (spec §17.12). One module so the page stays a
@@ -53,7 +66,10 @@ export interface WebDraft {
   blocked: boolean;
   /** He wrote his own words for it — an `editing` draft WITHOUT them still sends the machine's on ✅ (decide). */
   ownText: boolean;
-  /** The text a ✏️ box opens with — his own, or the machine's. */
+  /**
+   * The text a ✏️ box opens with — his own, or the machine's. Empty where the box does not open for this reader
+   * (`canEdit`): the page must not carry to his browser the figure his card masks.
+   */
   body: string;
   /** `decideDraft`'s digest of what this card shows. */
   digest: string;
@@ -85,8 +101,10 @@ export interface WebDraft {
   autoWaiting: boolean;
   /**
    * The row offers «📝 Tuzatish» (card `cardTeaches`, the bot card's own `teach`): its words are the machine's.
-   * `lessonRewrites`: a lesson saved here by the account holder also rewrites this reply (it is still waiting for
-   * his ✅) — the box says so before he types (spec SPEC-P1-v2 §3.4).
+   * `lessonRewrites`: a lesson saved by THIS reader also rewrites the reply — where `queueLessonRedraft` takes it
+   * (lessons `teachesOn`): the reply is the machine's and still waiting, on the agent's own account, and the reader
+   * may write to its knowledge (`knows`). The box says so before he types (spec SPEC-P1-v2 §3.4); anybody else's
+   * lesson is kept and the reply stays as it is.
    */
   teach: boolean;
   lessonRewrites: boolean;
@@ -97,9 +115,54 @@ export interface WebDraft {
    * save's own revalidation must not take it away (review of 0148 as built).
    */
   lessonRewriting: boolean;
+  /**
+   * The reader decides this card — ✅ ❌ 🙋 ✏️ and his own words, ⏸, the cancel (stage 1b P3, speakers
+   * `maySpeakForSeat`, which `decideDraft` asks): the account holder, and on the AI number its pair — the head and the
+   * deputy of «Kim javob beradi». The page asks the press's own predicate over the same facts, so a button is drawn
+   * exactly where the press would be taken.
+   */
+  speaks: boolean;
+  /**
+   * The reader writes to the knowledge from this card — «📌/👤 Eslab qolish», a lesson that rewrites the reply
+   * (speakers `mayApproveKnowledge`, the bot door's own): the account holder, and on the AI number its head alone —
+   * never the deputy.
+   */
+  knows: boolean;
+  /**
+   * The ✏️ box opens: the reader sees every figure of the reply (`cardSightFor`, law 4). A reader a price of it is
+   * hidden from gets ✅ ❌ 🙋 only — `decideDraft` refuses his ✏️ (`price_hidden`), and a box would open on the figure
+   * his card masks.
+   */
+  canEdit: boolean;
+  /**
+   * Who decides where the reader does not: on the AI number (`onSeat`) its pair by name, the head first (`names`
+   * empty: nobody is set yet in «Kim javob beradi»); elsewhere the account holder, `holderName`.
+   */
+  deciders: { onSeat: boolean; names: readonly string[] };
 }
 
 type DraftRow = typeof agentDrafts.$inferSelect;
+
+/**
+ * Who reads the page, as every card of it needs him (stage 1b P3): his sight (law 4 — `cardSightFor`, the bot's
+ * per-copy rule), the AI number's facts its pair is read from (one read for the whole list — speakers `seatFacts`),
+ * and the pair's names for the sentence a card says where he does not decide.
+ */
+interface PageReader {
+  id: string;
+  sight: CardSight;
+  facts: SeatFacts;
+  pairNames: readonly string[];
+}
+
+async function pageReader(viewerId: string): Promise<PageReader> {
+  const [sight, facts] = await Promise.all([cardSightFor(viewerId), seatFacts()]);
+  const pair = facts.seat === null ? null : speakersOf(facts.seat, facts);
+  const ids = pair ? [pair.supervisor, pair.deputy].filter((x): x is string => x !== null) : [];
+  const named = ids.length ? await db.select({ id: users.id, name: users.fullName }).from(users).where(inArray(users.id, ids)) : [];
+  const byId = new Map(named.map((n) => [n.id.toLowerCase(), n.name]));
+  return { id: viewerId, sight, facts, pairNames: ids.map((id) => byId.get(id) ?? '—') };
+}
 
 /** The ✅'s digest, exactly as `decideDraft` recomputes it — `digestBody` (the parts with their separator), stored actions. */
 export function webDigest(d: Pick<DraftRow, 'finalBody' | 'proposedBody' | 'policy' | 'actions'>): string {
@@ -128,6 +191,7 @@ function toWeb(
   /** The draft's turn as one row (outbox-parts `outboxTurnRowFor`) — its head, with the turn's status and counts. */
   o: OutboxTurnRow | null,
   holderName: string,
+  reader: PageReader,
   waitingInChat = 0,
   auto: AutoCardState | null = null,
   reads: { openCalcCap: number | null; landedLabel: string | null } = { openCalcCap: null, landedLabel: null },
@@ -137,8 +201,22 @@ function toWeb(
   const answered = typeof ownerAnswer?.text === 'string' && ownerAnswer.text.trim() !== '' ? ownerAnswer.text : null;
   // The page lists live and approved drafts only, so no line here names his own reply's pause.
   // The cap and the landed card the bot's copy names too (card-io `cardReadsFor`) — one figure on both surfaces.
-  const card = renderDraftCardFull(d, o, [], { surface: 'web', auto, openCalcCap: reads.openCalcCap, landedLabel: reads.landedLabel });
+  // Drawn in the reader's own sight (stage 1b P3, law 4): the bot's copy of this card to him says the same words.
+  const card = renderDraftCardFull(d, o, [], {
+    surface: 'web',
+    auto,
+    openCalcCap: reads.openCalcCap,
+    landedLabel: reads.landedLabel,
+    sight: reader.sight,
+  });
   const sendable = cardDrawsSend({ blocked: d.blocked || card.tooLong, status: d.status, ownText: d.finalBody !== null });
+  // Who decides it, by the presses' own predicates over the facts read once for the page (`pageReader`).
+  const speakers = speakersOf(d.managerUserId, reader.facts);
+  const speaks = maySpeak(reader.id, speakers);
+  const knows = mayApprove(reader.id, speakers);
+  const onSeat = seatSpeaksFor(d.managerUserId, reader.facts);
+  // `decideDraft` and `submitOwnText` ask exactly this before a ✏️ (`price_hidden`).
+  const canEdit = !hidesPrice(reader.sight, joinParts(partsOf(d)));
   return {
     id: d.id,
     managerUserId: d.managerUserId,
@@ -150,20 +228,32 @@ function toWeb(
     ownText: d.finalBody !== null,
     // The ✏️ box's prefill: the turn as ONE text (card `joinedBody`) — his words go as one message, and the card's
     // separator pasted back would reach the customer as text (stage 1b P1).
-    body: joinedBody(d),
+    body: canEdit ? joinedBody(d) : '',
+    // Keyed (card `cardDigest`): a reader the price is hidden from presses ✅ on it (his q7 a) and cannot read the
+    // figure back out of the digest.
     digest: webDigest(d),
-    cardText: answered ? `${card.text}\n\n✍️ Javobingiz: «${answered}»` : card.text,
+    cardText: answered ? `${card.text}\n\n✍️ Javobingiz: «${priceWordsFor(reader.sight, answered)}»` : card.text,
     chatHref: chatHrefOf(d),
     createdAt: d.createdAt,
     outbox: o ? { id: o.id, status: o.status, nextStepAt: o.nextStepAt, readDone: o.readDone, step: o.step } : null,
-    kbAsk: ((d.status === 'approved' && d.needsOwner && d.finalBody !== null) || answered !== null) && kb !== 'saved' && kb !== 'skipped',
-    kbArmed: kb === 'general_armed',
-    kbArmToken: kb === 'general_armed' && typeof kbToken === 'string' ? kbToken : null,
+    // The «remember» question writes to the knowledge, so it is drawn for whoever may (`knows` — the page's buttons
+    // press through the bot door's own `mayApproveKnowledge`), and its arm's token travels to nobody else.
+    kbAsk:
+      knows &&
+      ((d.status === 'approved' && d.needsOwner && d.finalBody !== null) || answered !== null) &&
+      kb !== 'saved' &&
+      kb !== 'skipped',
+    kbArmed: knows && kb === 'general_armed',
+    kbArmToken: knows && kb === 'general_armed' && typeof kbToken === 'string' ? kbToken : null,
     waitingInChat,
     autoWaiting: autoCountingDown(auto, d, sendable),
     teach: cardTeaches(d) && !answeredNow(d),
-    lessonRewrites: d.status === 'pending' && d.kind === 'reply' && d.finalBody === null,
+    lessonRewrites: redraftable(d) && knows && reader.facts.holder !== null && reader.facts.holder === d.managerUserId.toLowerCase(),
     lessonRewriting: lessonRewritingNow(d),
+    speaks,
+    knows,
+    canEdit,
+    deciders: { onSeat, names: onSeat ? reader.pairNames : [] },
   };
 }
 
@@ -228,6 +318,7 @@ export async function webDrafts(viewer: WebViewer, now = new Date()): Promise<{
   waiting: WebDraft[];
 }> {
   const seen = draftsSeenBy(viewer);
+  const reader = await pageReader(viewer.id);
   // The drafts alone, and each one's reply as ONE row read after (outbox-parts `outboxTurnRowsFor`): since 0155 a
   // reply is a row per PART, so a join on `draft_id` would list a turn of three three times (stage 1b P1).
   const drafts = () =>
@@ -303,6 +394,7 @@ export async function webDrafts(viewer: WebViewer, now = new Date()): Promise<{
       r.d,
       o(r.d.id),
       r.holder,
+      reader,
       waitingIn.get(`${r.d.managerUserId}:${String(r.d.peerId)}`) ?? 0,
       autos.get(r.d.id) ?? null,
       reads.get(r.d.id),
@@ -311,8 +403,8 @@ export async function webDrafts(viewer: WebViewer, now = new Date()): Promise<{
   return {
     pending: live.filter((d) => !d.needsOwner),
     questions: live.filter((d) => d.needsOwner),
-    remember: rememberRows.map((r) => toWeb(r.d, o(r.d.id), r.holder, 0, null, reads.get(r.d.id))),
-    waiting: waitingRows.map((r) => toWeb(r.d, o(r.d.id), r.holder, 0, autos.get(r.d.id) ?? null, reads.get(r.d.id))),
+    remember: rememberRows.map((r) => toWeb(r.d, o(r.d.id), r.holder, reader, 0, null, reads.get(r.d.id))),
+    waiting: waitingRows.map((r) => toWeb(r.d, o(r.d.id), r.holder, reader, 0, autos.get(r.d.id) ?? null, reads.get(r.d.id))),
   };
 }
 
@@ -616,7 +708,10 @@ export interface AutoSentRow {
   /** «GS777 · Ali Valiyev» — the card's own label for the customer. */
   customerLabel: string;
   pressedAt: Date;
-  /** The words it approved, as the card drew them (`digestBody` — a turn's parts with the separator between them). */
+  /**
+   * The words it approved, as the card drew them (`digestBody` — a turn's parts with the separator between them), in
+   * the reader's sight (law 4 — a figure his cards mask, this list masks too).
+   */
   text: string;
   delivery: AutoDelivery;
   /** When Telegram took it — 'sent' only. */
@@ -690,7 +785,7 @@ export async function autoPanel(viewer: WebViewer, ownerUserId: string | null, n
   const sent = sql`${pressed} AND ${turnReachedSql(sql`${agentAutoVerdicts}.draft_id`)}`;
   const going = sql`${pressed} AND (${turn} IS NULL OR ${turn} IN ('agent', 'sending'))`;
   const unclear = sql`${pressed} AND ${turn} = 'unknown'`;
-  const [counts, rows, armedByName, account] = await Promise.all([
+  const [counts, rows, armedByName, account, sight] = await Promise.all([
     ownerUserId
       ? db
           .select({
@@ -718,6 +813,7 @@ export async function autoPanel(viewer: WebViewer, ownerUserId: string | null, n
     ownerUserId
       ? db.select({ work: tgAccounts.workAccount }).from(tgAccounts).where(eq(tgAccounts.managerUserId, ownerUserId))
       : Promise.resolve([]),
+    cardSightFor(viewer.id),
   ]);
   const c = counts[0];
   // Each listed reply's turn as one row — its delivery and the moment Telegram took the turn's last part.
@@ -746,7 +842,7 @@ export async function autoPanel(viewer: WebViewer, ownerUserId: string | null, n
           managerUserId: d.managerUserId,
           customerLabel: ((d.policy ?? {}) as { card?: { customerLabel?: string } }).card?.customerLabel ?? '—',
           pressedAt: v.pressedAt ?? v.createdAt,
-          text: digestBody(d),
+          text: priceWordsFor(sight, digestBody(d)),
           delivery,
           sentAt: delivery === 'sent' ? (t?.lastSentAt ?? null) : null,
           bad: v.feedback === 'bad',

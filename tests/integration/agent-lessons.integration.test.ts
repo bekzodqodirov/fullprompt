@@ -1037,12 +1037,14 @@ describe('the page (spec §3.6) and the edges', () => {
     const viewer = { id: ownerId, roles: ['super_admin'], permissions: new Set<string>(['crm.leads.view_all']) };
     const live = (await webDrafts(viewer)).pending.find((w) => w.id === d.id);
     expect(live).toMatchObject({ teach: true, lessonRewrites: true });
-    // The colleague reads the same card and may teach on it; «rewrites» is the DRAFT's fact — the page promises the
-    // rewrite only to the draft's own account (`d.managerUserId === viewerId`), which he is not.
+    // The colleague reads the same card and may teach on it; «rewrites» is THIS reader's fact (stage 1b P3 — the
+    // service's own `teachesOn`): his lesson is kept and the reply stays as it is, because he is not the draft's
+    // account and not the AI number's head — so the page computes it per reader and draws it as it comes.
     const theirs = (await webDrafts({ ...viewer, id: colleagueId })).pending.find((w) => w.id === d.id);
-    expect(theirs).toMatchObject({ teach: true, lessonRewrites: true, managerUserId: ownerId });
+    expect(theirs).toMatchObject({ teach: true, lessonRewrites: false, knows: false, managerUserId: ownerId });
     const page = readFileSync('src/app/(protected)/suhbatlar/ai/page.tsx', 'utf8');
-    expect(page).toContain('rewrites={d.lessonRewrites && d.managerUserId === viewerId}');
+    expect(page).toContain('rewrites={d.lessonRewrites}');
+    expect(page).not.toContain('d.managerUserId === viewerId');
     const saved = await lessonFromPage(actorOf(ownerId), { draftId: d.id, text: LESSON }, ctxOf(ownerId));
     expect(saved).toMatchObject({ ok: true, redraft: 'queued' });
     // While the rewrite is on its way the row offers no second 📝.
@@ -1087,7 +1089,7 @@ describe('the page (spec §3.6) and the edges', () => {
     const page = readFileSync('src/app/(protected)/suhbatlar/ai/page.tsx', 'utf8');
     // The waiting reply's own card (the lists of sent replies are never rewritten — nothing unmounts theirs).
     const card = page.slice(page.indexOf('function DraftCard('), page.indexOf('function Empty('));
-    expect(card).toMatch(/\{\(d\.teach \|\| d\.lessonRewriting\) && \(\s*<LessonButton draftId=\{d\.id\} teach=\{d\.teach\} rewrites=\{d\.lessonRewrites && d\.managerUserId === viewerId\} \/>\s*\)\}/u);
+    expect(card).toMatch(/\{\(d\.teach \|\| d\.lessonRewriting\) && \(\s*<LessonButton draftId=\{d\.id\} teach=\{d\.teach\} rewrites=\{d\.lessonRewrites\} \/>\s*\)\}/u);
     expect(card).not.toMatch(/\{d\.teach && <LessonButton/u);
     const ui = readFileSync('src/app/(protected)/suhbatlar/ai/agent-ui.tsx', 'utf8');
     const button = ui.slice(ui.indexOf('export function LessonButton'), ui.indexOf('export function LessonEditor'));

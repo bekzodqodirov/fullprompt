@@ -111,6 +111,18 @@ export async function seatSpeakers(managerUserId: string, handle: Db | Tx = db):
   return speakersOf(managerUserId, { ...base, rows });
 }
 
+/**
+ * The facts EVERY account's speakers are decided by, read once on the caller's handle — for a reader that decides
+ * many accounts at once (the AI page's lists: one read per page, `speakersOf` per card). The designations only when
+ * the seat holds the agent, as `seatSpeakers` reads them.
+ */
+export async function seatFacts(handle: Db | Tx = db): Promise<SeatFacts> {
+  const { seat, holder } = await seatAndHolder(handle);
+  const base = { seat, holder, rows: [] as DesignationRow[] };
+  if (seat === null || !seatSpeaksFor(seat, base)) return base;
+  return { ...base, rows: await designatedRows('supervisor', handle) };
+}
+
 /** NEW door (§5): may this person press on a card of the account `managerUserId`? */
 export async function maySpeakForSeat(actorId: string, managerUserId: string, handle: Db | Tx = db): Promise<boolean> {
   if (lower(actorId) === lower(managerUserId)) return true;
