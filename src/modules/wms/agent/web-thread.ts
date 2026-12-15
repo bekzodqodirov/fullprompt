@@ -5,6 +5,7 @@ import { agentOutbox } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
 import { agentTablesReady } from './config';
 import { cancelDraftRows, partNoSql } from './outbox-parts';
+import { maySpeakForSeat } from './speakers';
 import { OUTBOX_PARTS_MAX, turnSend } from './turn';
 
 /**
@@ -174,9 +175,10 @@ export class AgentCancelError extends Error {
 export const CANCELLED_BY_HOLDER = 'o‘zingiz bekor qildingiz';
 
 /**
- * «Bekor qilish» on a waiting AI reply — its ACCOUNT HOLDER only (a message
- * leaves a personal account only by its holder; taking one back is the same
- * decision, leak-5). A compare-and-set: the row must still be 'agent' AND not
+ * «Bekor qilish» on a waiting AI reply — whoever speaks for its account (a
+ * message leaves a personal account only by its holder, and the AI number's by
+ * its pair — stage 1b P3, speakers.ts `maySpeakForSeat`; taking one back is
+ * the same decision, leak-5). A compare-and-set: the row must still be 'agent' AND not
  * past the read step, so a reply the listener has started typing is never
  * half-stopped from the web, and a press that loses the race says so. The
  * turn's later parts (stage 1b P1) go with its head in the same transaction
@@ -191,7 +193,7 @@ export async function cancelAgentReply(
   if (!(await agentTablesReady())) throw new AgentCancelError('not_ready');
   const [row] = await db.select().from(agentOutbox).where(eq(agentOutbox.id, outboxId));
   if (!row) throw new AgentCancelError('not_found');
-  if (row.managerUserId !== actor.id) throw new AgentCancelError('not_account_holder');
+  if (!(await maySpeakForSeat(actor.id, row.managerUserId))) throw new AgentCancelError('not_account_holder');
   const done = await db.transaction(async (tx) => {
     const [hit] = await tx
       .update(agentOutbox)

@@ -71,7 +71,7 @@ import { outboxTurnRowFor, turnMessages } from './outbox-parts';
 import { readSendCaps } from './send-caps';
 import { isTashkentNight } from './send-step';
 import { sendWindowFor } from './send-window';
-import { cardRecipients } from './speakers';
+import { cardRecipients, maySpeakForSeat } from './speakers';
 import { sendsToday } from './today';
 import { partsOf, partTexts, readingsOf } from './turn';
 import { CATEGORIES } from './tools';
@@ -1520,7 +1520,8 @@ export const STOP_AUTO_WORDS: Record<StopAutoRefusal, string> = {
 };
 
 /**
- * ⏸ «To‘xtat»: the holder alone; the auto becomes his card again — waiting, or
+ * ⏸ «To‘xtat»: the pair's (`maySpeakForSeat` — the holder, and the rahbar and o'rinbosar while the holder is the AI
+ * seat, stage 1b P3; `stopped_by` names who pressed); the auto becomes a person's card again — waiting, or
  * claimed by the sweep and not yet pressed (fix pass A, C2: the press checks
  * the row inside its approval and loses, so «To‘xtatildi» is true).
  *
@@ -1544,7 +1545,8 @@ export async function stopAuto(staffId: string, draftId: string): Promise<{ ok: 
     .innerJoin(agentDrafts, eq(agentDrafts.id, agentAutoVerdicts.draftId))
     .where(eq(agentAutoVerdicts.draftId, draftId));
   if (!row || row.state === null) return { ok: false, code: 'not_found' };
-  if (row.managerUserId !== staffId) return { ok: false, code: 'not_account_holder' };
+  // The pair's press (stage 1b P3): the account, or the designated rahbar / o'rinbosar while it is the AI seat.
+  if (!(await maySpeakForSeat(staffId, row.managerUserId))) return { ok: false, code: 'not_account_holder' };
   if (row.draftStatus === 'pending' || row.draftStatus === 'editing') {
     if (await stopAutoForPerson(draftId, staffId, 'pause')) return { ok: true };
     return { ok: false, code: await notStoppedWhy(draftId) };
@@ -1618,7 +1620,7 @@ export async function stopAutoForEdit(
     )[0];
   const row = await read();
   if (!row || row.state === null) return { ok: true, stopped: false };
-  if (row.managerUserId !== staffId) return { ok: false, code: 'not_account_holder' };
+  if (!(await maySpeakForSeat(staffId, row.managerUserId))) return { ok: false, code: 'not_account_holder' };
   if (row.state !== 'pressed' && (await stopAutoForPerson(draftId, staffId, 'owner_edit'))) return { ok: true, stopped: true };
   // Nothing stopped: the machine's press may have gone through a moment ago — then the box stays shut.
   const fresh = row.state === 'pressed' ? row : await read();
@@ -1721,8 +1723,10 @@ export const AUTO_FEEDBACK_WORDS: Record<AutoFeedbackRefusal, string> = {
 
 /**
  * 👎 «Xato edi» on a reply the machine sent, once. The chat leaves the layer for 30 days; two in seven days disarm it
- * (step-down). Whose press it is — the arming rule (`mayArmAuto`, stage 1a §4.2): the reply's holder, or a super_admin
- * while the holder is the AI seat, which nobody signs in as — the evening sample's 👎 (his 9 a) is pressed by him.
+ * (step-down). Whose press it is — the pair's (`maySpeakForSeat`, stage 1b P3: the account, and the designated rahbar
+ * and o'rinbosar while it is the AI seat — they read its cards) OR the arming rule (`mayArmAuto`, stage 1a §4.2: the
+ * holder, or a super_admin while the holder is the AI seat — the evening sample's 👎, his 9 a). Never narrower than
+ * 1a left it (STAGE-1B-1C.md §4.3).
  */
 export async function autoFeedback(
   actor: AutoActor,
@@ -1735,7 +1739,9 @@ export async function autoFeedback(
     .from(agentAutoVerdicts)
     .where(eq(agentAutoVerdicts.draftId, draftId));
   if (!row) return { ok: false, code: 'not_found' };
-  if (!(await mayArmAuto(actor, row.managerUserId))) return { ok: false, code: 'not_account_holder' };
+  if (!(await maySpeakForSeat(actor.id, row.managerUserId)) && !(await mayArmAuto(actor, row.managerUserId))) {
+    return { ok: false, code: 'not_account_holder' };
+  }
   // A reply the gate refused at the scheduling (no state), or one the machine never pressed: not its own.
   if (row.state !== 'pressed') return { ok: false, code: 'not_sent' };
   const marked = await db

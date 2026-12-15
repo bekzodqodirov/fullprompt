@@ -41,6 +41,7 @@ import {
   lessonTextRefusal,
   lessonWhyRow,
   openLesson,
+  teachesOnDraft,
 } from './lessons';
 import { KbError, carriesMoney, moneyIn, personalBitsWithBook, writeKbFact, type KbRefusal } from './kb';
 import { HUMAN_TAKEOVER_HOURS } from './limits';
@@ -49,8 +50,8 @@ import { knownNamesForMask } from './style';
 import { knownNamesFor } from './chat-names';
 import { priceDraftFromText, type PriceDraftResult } from './calc-loop';
 import { withdrawRepliesFor } from './drafts';
-import { notifySeatCard } from './seat-cards';
-import { cardReaders, maySpeakForSeat } from './speakers';
+import { notifySeatCard, priceWordsFor } from './seat-cards';
+import { cardReaders, cardSightOf, mayApproveKnowledge, maySpeakForSeat, type CardSight } from './speakers';
 import { editAgentCopies, type AgentCopy } from './purge';
 import { confirmTariff, TariffConfirmError, type TariffConfirmRefusal } from './tariff-watch';
 import type { PolicyHit } from './policy';
@@ -118,9 +119,16 @@ export interface AgentTextAnswer {
   buttons?: { text: string; callback_data: string }[][];
 }
 
+/**
+ * ✏️ / his own words refused by law 4 (decide `price_hidden`, stage 1b P3): the card masked the reply's figure for this
+ * speaker, or the typed words still carry the mask's placeholder. The page says the same (`errors.price_hidden`).
+ */
+export const PRICE_HIDDEN_WORDS =
+  'Bu javobdagi narx sizga ko‘rinmaydi — matnni o‘zgartira olmaysiz, faqat ✅ yoki ❌. «(narx — suhbatda)» matnga qo‘shilmaydi.';
+
 const DECIDE_WORDS: Record<DecideRefusal, string> = {
   not_found: 'Qoralama topilmadi.',
-  not_account_holder: "Bu qoralama sizning akkauntingizdan emas — faqat akkaunt egasi tasdiqlaydi.",
+  not_account_holder: 'Bu qoralamani faqat akkaunt egasi tasdiqlaydi (AI raqamida — «Kim javob beradi»dagi rahbar va o‘rinbosar).',
   agent_off: "AI sotuvchi o'chirilgan.",
   not_live: 'Bu qoralama endi faol emas.',
   editing: "Avval o'z matningizni yozing.",
@@ -154,6 +162,8 @@ const DECIDE_WORDS: Record<DecideRefusal, string> = {
   // The gate's own two words (auto-gate `calc_owner_priced` / `calc_person_offer`) — neither the answer nor the markup moved.
   calc_owner_priced: 'Bu ishga narxni 💵 bilan o‘zingiz bergansiz (yoki yozayapsiz) — sizning narxingiz ustun, AI narxi yuborilmadi.',
   calc_person_offer: 'Kartada sotuvchining yangiroq narxi turibdi — o‘sha narx ustun, AI narxi yuborilmadi.',
+  // Law 4 at the press (stage 1b P3): a speaker whose card masks the figure approves or refuses, never rewrites.
+  price_hidden: PRICE_HIDDEN_WORDS,
   empty: "Javob bo'sh.",
 };
 
@@ -198,18 +208,24 @@ export const PRICE_RETYPE = "Qaytadan: «💵 Narx yozaman» turgan kartaga javo
  */
 const PRICE_WORDS: Record<Exclude<Exclude<PriceDraftResult, { ok: true }>['code'], 'ambiguous_number' | 'ai_price_sent'>, string> = {
   not_linked: "Bu hisob AI sotuvchi orqali yuborilmagan — narx javobi yozilmadi.",
-  not_account_holder: 'Bu suhbat sizning akkauntingizda emas.',
+  not_account_holder: 'Bu suhbatga narx yoza olmaysiz — u sizning akkauntingizda emas, «Kim javob beradi»da ham siz yo‘qsiz.',
   bad_number: `Narxni dollarda son bilan yozing, masalan: 1250. ${PRICE_RETYPE}`,
   editing_open: `Bu suhbatda siz yozayotgan javob bor — avval uni tugating yoki ❌ bilan yoping. Narx javobi yozilmadi. ${PRICE_RETYPE}`,
   no_anchor: "Bu chatda mijozning javob beriladigan xabari yo'q — narx javobi yozilmadi.",
   recalculated: "🔄 VED bu hisobni qayta hisoblayapti — eski javobga narx yozilmaydi. Yangi javob kelganda uning kartasidagi «💵 Narx yozaman» bilan narx bering.",
 };
 
-/** What a refused «💵» says — an ambiguous figure asks back with both readings (his B4 a), never guesses. */
-export function priceRefusalText(r: Exclude<PriceDraftResult, { ok: true }>, typed: string): string {
+/**
+ * What a refused «💵» says — an ambiguous figure asks back with both readings (his B4 a), never guesses. `sight` is the
+ * PRESSER's (law 4, stage 1b P3): the price that already went is a client price, so the VED's sight reads that it went
+ * and never its figure. Required — an optional sight would fail open.
+ */
+export function priceRefusalText(r: Exclude<PriceDraftResult, { ok: true }>, typed: string, sight: CardSight): string {
   // The AI already sent its price for this job (SPEC-P2-v2 §2.3): asked, never drafted on the first press.
   if (r.code === 'ai_price_sent') {
-    const sent = r.by === 'ai' ? `Mijozga AI narxi (${r.total} $) ketgan` : `Mijozga narxingiz (${r.total} $) allaqachon ketgan`;
+    const figure = sight === 'none' ? '' : ` (${r.total} $)`;
+    // «💵 bilan yozilgan», never «narxingiz»: on the AI number the earlier 💵 may be the other speaker's (stage 1b P3).
+    const sent = r.by === 'ai' ? `Mijozga AI narxi${figure} ketgan` : `Mijozga 💵 bilan yozilgan narx${figure} allaqachon ketgan`;
     return `${sent}; sizning narxingiz yuborilsinmi? Yuborilsin desangiz — «💵 Narx yozaman»ni qayta bosib, narxni yana bir marta yozing.`;
   }
   if (r.code !== 'ambiguous_number') return PRICE_WORDS[r.code];
@@ -267,9 +283,12 @@ export async function agentPress(staffId: string, op: AgentOp, id: string, diges
       if (!r.ok) {
         // Both refusals leave him to send it himself — so the text comes with the words.
         if (r.code === 'budget_spent' || r.code === 'sending_disabled') {
-          const [d] = await db.select({ body: agentDrafts.finalBody, proposed: agentDrafts.proposedBody }).from(agentDrafts).where(eq(agentDrafts.id, id));
+          const [d] = await db.select({ finalBody: agentDrafts.finalBody, proposedBody: agentDrafts.proposedBody }).from(agentDrafts).where(eq(agentDrafts.id, id));
           const toast = r.code === 'budget_spent' ? '⛔ Chegara tugadi' : '⛔ Yuborish o‘chirilgan';
-          return { toast, reply: `${DECIDE_WORDS[r.code]}\n\n${d?.body ?? d?.proposed ?? ''}`, quotes: { draftId: id, parts: ['reply'] } };
+          // In the PRESSER's sight (law 4, stage 1b P3): the deputy who is the VED reads «(narx — suhbatda)» where a
+          // client price stands — the text to send by hand is then the holder's, as the card he pressed already said.
+          const text = d ? priceWordsFor(cardSightOf(actor.permissions), joinedBody(d)) : '';
+          return { toast, reply: `${DECIDE_WORDS[r.code]}\n\n${text}`, quotes: { draftId: id, parts: ['reply'] } };
         }
         const words =
           r.code === 'superseded' ? (SUPERSEDED_WORDS[r.detail as SupersededDetail] ?? DECIDE_WORDS.superseded) : DECIDE_WORDS[r.code];
@@ -344,6 +363,9 @@ export async function agentPress(staffId: string, op: AgentOp, id: string, diges
       // «GS777» lookup, a question for the AI yordamchi — and make it a rule in every prompt. Why it was wrong is
       // a button of its own, and only its press arms the lesson.
       const toast = r.disarmed ? AUTO_BAD_DISARMED_TOAST : AUTO_BAD_TOAST;
+      // Why it was wrong is a lesson — knowledge, the supervisor's (stage 1b P3): the deputy's 👎 counts and offers
+      // him no 📝 that the lesson's door would refuse.
+      if (!(await teachesOnDraft(staffId, id))) return { toast, reply: `${toast}.\n${AUTO_BAD_WHY_NOT_YOURS}` };
       return { toast, reply: `${toast}.\n${AUTO_BAD_WHY}`, buttons: lessonWhyRow(id) };
     }
     case 't':
@@ -393,19 +415,24 @@ export const LESSON_DROPPED_TOAST = '✖ Saboq saqlanmadi';
 /** Under 👎's answer (§3.5): the way to say WHY — a button, never a wait armed by the 👎 itself. */
 export const AUTO_BAD_WHY = 'Nima xato bo‘lganini yozsangiz, AI keyingi javoblarda hisobga oladi — «📝 Sababini yozish»ni bosing.';
 
+/** Under the DEPUTY's 👎 (stage 1b P3): the lesson is the supervisor's — said, with no button his press would lose. */
+export const AUTO_BAD_WHY_NOT_YOURS = 'Nima xato bo‘lganini saboq qilib AI raqamining rahbari yozadi («📝 Tuzatish»).';
+
 /**
  * Would the writer refuse this text as a lesson — in words, or null (spec §3.2)? Asked by the text slot BEFORE it
  * consumes the wait, so a refused lesson leaves the wait armed and his next text is still the lesson. The draft is
- * read for its names; the holder's own only.
+ * read for its names — only for whoever may teach on that account (stage 1b P3, `mayApproveKnowledge`: the account or
+ * its supervisor, never the deputy), the door the lesson's own writer asks.
  */
 export async function lessonRefusalFor(staffId: string, draftId: string | undefined, text: string): Promise<string | null> {
-  const [d] = draftId
+  const [row] = draftId
     ? await db
         .select({ managerUserId: agentDrafts.managerUserId, peerId: agentDrafts.peerId, clientId: agentDrafts.clientId, leadId: agentDrafts.leadId })
         .from(agentDrafts)
-        .where(and(eq(agentDrafts.id, draftId), eq(agentDrafts.managerUserId, staffId)))
+        .where(eq(agentDrafts.id, draftId))
     : [];
-  const refused = await lessonTextRefusal(text, d ?? null);
+  const d = row && (await mayApproveKnowledge(staffId, row.managerUserId)) ? row : null;
+  const refused = await lessonTextRefusal(text, d);
   return refused ? lessonRefusalWords(refused) : null;
 }
 
@@ -416,16 +443,28 @@ export async function lessonRefusalFor(staffId: string, draftId: string | undefi
 export const ANSWER_PROMPT =
   '✍️ Savolga javobingizni SHU BOTGA yozing (shu xabarga javob qilib yoki 30 daqiqa ichida oddiy xabar bilan) — faqat faktni yozing, mijozga AI o‘zi uning tilida javob yozadi. Manzil yoki telefon bo‘lsa — kartadagi «✏️ O‘zgartirish» bilan o‘zingiz yozing.';
 
+/** The acknowledgement's first half — said to whoever answered, the deputy included. */
+const ANSWER_TAKEN_LINE =
+  '✅ Javobingiz olindi — AI javob yozmoqda. Javobni o‘zgartirmoqchi bo‘lsangiz, AI yozgan kartadagi ⏸ / ✏️ / ❌ dan foydalaning.';
+
 /** His answer taken (§2.2) — and what to press if he wants it changed: the card the AI writes, never this message. */
 export const ANSWER_TAKEN =
-  '✅ Javobingiz olindi — AI javob yozmoqda. Javobni o‘zgartirmoqchi bo‘lsangiz, AI yozgan kartadagi ⏸ / ✏️ / ❌ dan foydalaning.\n\n' +
+  `${ANSWER_TAKEN_LINE}\n\n` +
   'Bilimga saqlaymi? 📌 — barcha mijozlar uchun, 👤 — faqat shu mijoz uchun. Narx saqlanmaydi — u faqat shu javobda ishlatiladi.';
+
+/**
+ * The deputy's acknowledgement (stage 1b P3): his answer is taken like anyone's, and «remember it» is knowledge —
+ * the supervisor's, on the page's «Savollar» tab — so no «📌/👤» row is drawn under it for a press that would only
+ * be refused.
+ */
+export const ANSWER_TAKEN_NO_KB = `${ANSWER_TAKEN_LINE}\n\nBilimga saqlashni rahbar hal qiladi («AI sotuvchi» sahifasi, «Savollar»).`;
 
 /** A text that answered a ✍️ whose question is gone (§2.2 `answerStillLive`, a swipe-reply to its prompt). */
 export const ANSWER_NOT_LIVE = 'Savol endi faol emas — javobingiz yozilmadi.';
 
 /** The ✍️ press's and the answer's refusals, in his words. */
 export const ANSWER_WORDS: Record<AnswerRefusal, string> = {
+  masked: 'Javobda «(narx — suhbatda)» qoldi — bu kartada yashirilgan narx o‘rni. Narxni raqam bilan yozing yoki uni olib tashlang.',
   not_ready: 'Server hali yangilanmagan — keyinroq bosing.',
   not_found: 'Topilmadi',
   agent_off: "AI sotuvchi o'chirilgan.",
@@ -447,16 +486,17 @@ export function answerKbRow(draftId: string): { text: string; callback_data: str
 }
 
 /**
- * Is the draft a ✍️ wait names still waiting for his answer — his own, `editing`, its mark not yet run out? Asked by
- * the text slot before it consumes a PLAIN text (the `editStillLive` precedent): a dead wait must not swallow the
- * next thing he types (a «GS777» lookup, a question for the AI yordamchi).
+ * Is the draft a ✍️ wait names still waiting for his answer — one he may speak on (the pair, stage 1b P3), `editing`,
+ * its mark not yet run out? Asked by the text slot before it consumes a PLAIN text (the `editStillLive` precedent): a
+ * dead wait must not swallow the next thing he types (a «GS777» lookup, a question for the AI yordamchi).
  */
 export async function answerStillLive(staffId: string, draftId: string | undefined, now: Date = new Date()): Promise<boolean> {
   if (!draftId) return false;
   const [d] = await db
-    .select({ status: agentDrafts.status, policy: agentDrafts.policy })
+    .select({ status: agentDrafts.status, policy: agentDrafts.policy, managerUserId: agentDrafts.managerUserId })
     .from(agentDrafts)
-    .where(and(eq(agentDrafts.id, draftId), eq(agentDrafts.managerUserId, staffId)));
+    .where(eq(agentDrafts.id, draftId));
+  if (!d || !(await maySpeakForSeat(staffId, d.managerUserId))) return false;
   const until = ((d?.policy ?? {}) as Partial<DraftPolicyJson>).answering?.until;
   return d?.status === 'editing' && typeof until === 'string' && new Date(until).getTime() > now.getTime();
 }
@@ -560,6 +600,7 @@ export async function agentText(
       if (r.contact) return { text: answerContactWords(r.contact) };
       return { text: r.code === 'not_live' ? ANSWER_NOT_LIVE : ANSWER_WORDS[r.code] };
     }
+    if (!(await mayApproveKnowledge(staffId, r.managerUserId))) return { text: ANSWER_TAKEN_NO_KB };
     return { text: ANSWER_TAKEN, buttons: answerKbRow(draftId) };
   }
   if (target.kind === 'agent_lesson') {
@@ -579,7 +620,7 @@ export async function agentText(
   }
   if (target.kind === 'agent_price') {
     const r = await priceDraftFromText(staffId, target.payload.requestId!, text);
-    return { text: r.ok ? PRICE_DRAFTED : priceRefusalText(r, text) };
+    return { text: r.ok ? PRICE_DRAFTED : priceRefusalText(r, text, cardSightOf(actor.permissions)) };
   }
   return { text: await codeEcho(staffId, target.payload.ruleId!, text) };
 }
@@ -595,19 +636,20 @@ export function ownTextBlocked(blocks: readonly PolicyHit[]): string {
 }
 
 /**
- * Is the draft a ✏️ wait names still one his text would land on — his own,
- * pending or editing (`submitOwnText`'s own test)? Asked by the text slot
- * before it consumes a plain text (C8): a wait outlives its draft (nothing
- * that retires a draft can reach the bot's waits), and a dead one must not
- * swallow the next thing he types.
+ * Is the draft a ✏️ wait names still one his text would land on — one he may
+ * speak on (the pair, stage 1b P3 — `submitOwnText`'s own door), pending or
+ * editing? Asked by the text slot before it consumes a plain text (C8): a
+ * wait outlives its draft (nothing that retires a draft can reach the bot's
+ * waits), and a dead one must not swallow the next thing he types.
  */
 export async function editStillLive(staffId: string, draftId: string | undefined): Promise<boolean> {
   if (!draftId) return false;
   const [d] = await db
-    .select({ status: agentDrafts.status })
+    .select({ status: agentDrafts.status, managerUserId: agentDrafts.managerUserId })
     .from(agentDrafts)
-    .where(and(eq(agentDrafts.id, draftId), eq(agentDrafts.managerUserId, staffId)));
-  return d?.status === 'pending' || d?.status === 'editing';
+    .where(eq(agentDrafts.id, draftId));
+  if (!d || !(await maySpeakForSeat(staffId, d.managerUserId))) return false;
+  return d.status === 'pending' || d.status === 'editing';
 }
 
 /**
@@ -678,7 +720,9 @@ export async function agentCardFor(
 
 async function kbPress(staffId: string, op: 'g' | 'u' | 'z', draftId: string, digest: string | undefined): Promise<PressAnswer> {
   const [d] = await db.select().from(agentDrafts).where(eq(agentDrafts.id, draftId));
-  if (!d || d.managerUserId !== staffId) return { toast: 'Topilmadi' };
+  // Knowledge is the supervisor's, never the deputy's (stage 1b P3, `mayApproveKnowledge`): a fact is read in every
+  // chat (📌) or every later reply to this customer (👤), so it waits for whoever answers for the account.
+  if (!d || !(await mayApproveKnowledge(staffId, d.managerUserId))) return { toast: 'Topilmadi' };
   const p = (d.policy ?? {}) as Partial<DraftPolicyJson> & { kb?: string; kbToken?: string };
   // The card offers this only under an APPROVED answer of his own to a question the machine asked (card-io
   // `kbAsk`) — or under his ✍️ answer's acknowledgement, whatever became of the question since (spec §2.3: the
@@ -1469,20 +1513,26 @@ export function autoArmedWords(
 /**
  * Another agent press while a ✍️ waits on a DIFFERENT question (spec SPEC-P1-v2 §2.2, one agent wait at a time): that
  * question goes back to him, its card saying so, the lines that stood down for it asked again (decide
- * `releaseAnswering`). His own draft only — the wait was armed in his chat, but the id is still checked.
+ * `releaseAnswering`). A draft he may speak on only (the pair, stage 1b P3) — the wait was armed in his chat, but the id
+ * is still checked.
  */
 export async function releaseAnswer(staffId: string, draftId: string): Promise<void> {
   const [d] = await db.select({ managerUserId: agentDrafts.managerUserId }).from(agentDrafts).where(eq(agentDrafts.id, draftId));
-  if (!d || d.managerUserId !== staffId) return;
+  if (!d || !(await maySpeakForSeat(staffId, d.managerUserId))) return;
   await releaseAnswering(draftId, { note: '✍️ Javob kutish bekor — boshqa so‘rovni tanladingiz.', redraft: true });
 }
 
-/** A second ✏️ elsewhere: the first draft is no longer being edited — never silently re-targeted (leak-6). */
+/**
+ * A second ✏️ elsewhere: the first draft is no longer being edited — never silently re-targeted (leak-6). A draft he
+ * may speak on only (the pair, stage 1b P3); the UPDATE is keyed on the account the door was asked about.
+ */
 export async function releaseEdit(staffId: string, draftId: string): Promise<void> {
+  const [d] = await db.select({ managerUserId: agentDrafts.managerUserId }).from(agentDrafts).where(eq(agentDrafts.id, draftId));
+  if (!d || !(await maySpeakForSeat(staffId, d.managerUserId))) return;
   const rows = await db
     .update(agentDrafts)
     .set({ status: 'pending', updatedAt: new Date() })
-    .where(and(eq(agentDrafts.id, draftId), eq(agentDrafts.status, 'editing'), eq(agentDrafts.managerUserId, staffId)))
+    .where(and(eq(agentDrafts.id, draftId), eq(agentDrafts.status, 'editing'), eq(agentDrafts.managerUserId, d.managerUserId)))
     .returning({ id: agentDrafts.id });
   if (rows.length === 0) return;
   const { refreshAgentCard } = await import('./card-io');

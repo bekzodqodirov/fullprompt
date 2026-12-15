@@ -33,7 +33,7 @@ import { AUTO_REFUSAL_WORDS } from './auto-gate';
 import type { Ineligible } from './eligibility';
 import type { RunDeps, RunResult } from './run';
 import { notifySeatCard, priceWordsFor } from './seat-cards';
-import { cardReaders, type CardSight } from './speakers';
+import { cardReaders, maySpeakForSeat, type CardSight } from './speakers';
 
 /**
  * The calculation loop (his 8, regression-5, money-4, money-7).
@@ -989,15 +989,16 @@ async function aiOfferOnRequest(requestId: string): Promise<boolean> {
  * card, no floor approval (his 6 b) — so it works the same on an AI-VED
  * «taxmin» card, which has no seal and no Готово to anchor an offer on.
  *
- * Every refusal is decided BEFORE anything is written: not linked, not the
- * account holder, a request a correction replaced, a number that is not a
- * price or reads two ways, no customer message to answer, his own reply to
- * this chat being typed.
+ * Every refusal is decided BEFORE anything is written: not linked, not one who
+ * speaks for the account (the pair, stage 1b P3 — speakers.ts
+ * `maySpeakForSeat`), a request a correction replaced, a number that is not a
+ * price or reads two ways, no customer message to answer, a reply to this
+ * chat being typed.
  */
 export async function priceDraftFromText(staffId: string, requestId: string, text: string): Promise<PriceDraftResult> {
   const link = await linkFor(requestId);
   if (!link) return { ok: false, code: 'not_linked' };
-  if (link.managerUserId !== staffId) return { ok: false, code: 'not_account_holder' };
+  if (!(await maySpeakForSeat(staffId, link.managerUserId))) return { ok: false, code: 'not_account_holder' };
   const [req] = await db
     .select({ section: calcRequests.section })
     .from(calcRequests)

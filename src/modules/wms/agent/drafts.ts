@@ -9,7 +9,7 @@ import { countdownMayRide, recordAutoVerdictInTx, settleSupersededAuto, type Aut
 import { cardAsks, cardDrawsSend, cardExtra, cardTeaches, digestBody } from './card';
 import { renderDraftCardFull, type DraftRow } from './card-io';
 import { bindMoved, chatIdentity, type AgentContext } from './context';
-import { cardSightFor, recipientsOf, seatSpeakers, type CardSight } from './speakers';
+import { cardSightFor, mayApprove, recipientsOf, seatSpeakers, type CardSight } from './speakers';
 import { estimatesStand } from './estimate-check';
 import { notifySeatCard, priceWordsFor } from './seat-cards';
 import { draftsOf, OUTBOX_WAITING } from './outbox-parts';
@@ -389,10 +389,12 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
     const auto = n.autoPlan ? await recordAutoVerdictInTx(tx, row, n.autoPlan) : null;
     // ONE card per person it is shown to (§4.3: the holder on a personal account; on the AI seat the supervisor and,
     // once escalated, the deputy), each drawn at THAT person's sight (law 4, §5: a VED never reads a price on it, a
-    // seller never the VED's figure) — drawn once per sight, not once per person.
-    const drawn = new Map<CardSight, { text: string; extra: Record<string, unknown> }>();
-    const drawnCard = (sight: CardSight): { text: string; extra: Record<string, unknown> } => {
-      const have = drawn.get(sight);
+    // seller never the VED's figure) and with THAT person's right to teach (`knows` — 📝 is knowledge, the
+    // supervisor's and never the deputy's, speakers `mayApprove`): drawn once per pair of the two, not once per person.
+    const drawn = new Map<string, { text: string; extra: Record<string, unknown> }>();
+    const drawnCard = (sight: CardSight, knows: boolean): { text: string; extra: Record<string, unknown> } => {
+      const key = `${sight}:${knows}`;
+      const have = drawn.get(key);
       if (have) return have;
       // A card too long to show what ✅ approves draws no ✅ — the text says so, and the keyboard agrees (card-io). The
       // length is the recipient's own: a figure masked for the VED is a longer text than the figure.
@@ -414,8 +416,9 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
           auto: autoPayload(auto, row, sendable),
           // A question the model raised (spec §2.2) offers «✍️ Savolga javob».
           ask: cardAsks(row),
-          // The machine's words offer «📝 Tuzatish» (§3.1) — never a 💵 price, which is his own figure.
-          teach: cardTeaches(row),
+          // The machine's words offer «📝 Tuzatish» (§3.1) — never a 💵 price, which is his own figure — to whoever
+          // may teach on this account (a lesson reaches every chat: the account or its supervisor, stage 1b P3).
+          teach: knows && cardTeaches(row),
         }),
         // A reply that goes at once arrives without a sound (stage 1a §4.2) — only what waits for him rings. Asked of
         // the verdict as RECORDED (J4): a plan whose row the savepoint refused has no press coming, and its card must
@@ -425,7 +428,7 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
         silent: auto?.state === 'waiting' && n.autoPlan?.holdSec === 0,
       };
       const card = { text, extra };
-      drawn.set(sight, card);
+      drawn.set(key, card);
       return card;
     };
     // His answer's redraft never rides the question's card (§2.2), nor his lesson's rewrite the card it replaces
@@ -433,7 +436,7 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
     const olds = live && !n.answers && !n.redrafts ? await cardRowsFor(tx, live.id) : null;
     let retargeted = false;
     for (const userId of recipientsOf(speakers, inherited !== null)) {
-      const { text, extra } = drawnCard(await cardSightFor(userId, tx));
+      const { text, extra } = drawnCard(await cardSightFor(userId, tx), mayApprove(userId, speakers));
       const old = olds?.get(userId) ?? null;
       olds?.delete(userId);
       // A reply that counts down rides only a copy that rang within one hold (the final check, auto-send

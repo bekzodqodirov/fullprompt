@@ -49,12 +49,16 @@ function strings(file: ts.SourceFile): string[] {
 
 const AGENT = 'src/modules/wms/agent';
 
-/** The sites that named the owner (§4.4's list, re-counted on this tree): file → uses of `OWNER_WORD`. */
+/**
+ * The sites that named the owner (§4.4's list, re-counted on this tree): file → uses of `OWNER_WORD`. lessons.ts holds
+ * three since stage 1b P3: the redraft instruction the model reads, and the two staff sentences of WHO may teach (the
+ * AI seat's designated supervisor — the same position, so the same word, never a literal beside it).
+ */
 const OWNER_SITES: Record<string, number> = {
   'prompt.ts': 7,
   'tools.ts': 5,
   'owner-answer.ts': 2,
-  'lessons.ts': 1,
+  'lessons.ts': 3,
   'lesson-rules.ts': 1,
   'policy.ts': 1,
 };
@@ -85,7 +89,7 @@ describe('the persona: its name is the setting\'s, through the head\'s argument 
 describe('the person above the AI: ONE exported word at every site the model reads', () => {
   it('every site interpolates `OWNER_WORD` — counted with TypeScript\'s parser, comments never counted', () => {
     for (const [file, n] of Object.entries(OWNER_SITES)) expect(uses(code(`${AGENT}/${file}`), 'OWNER_WORD'), file).toBe(n);
-    expect(Object.values(OWNER_SITES).reduce((a, b) => a + b, 0)).toBe(17);
+    expect(Object.values(OWNER_SITES).reduce((a, b) => a + b, 0)).toBe(19);
   });
 
   it('…and none of those files spells the word itself: an inlined site would leave the count and still read the same', () => {

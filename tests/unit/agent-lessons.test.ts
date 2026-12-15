@@ -473,7 +473,11 @@ describe('the words of each answer (spec §3.1, §3.2, §3.4)', () => {
     );
     expect(lessonSavedWords({ redraft: 'no_card', dropped: [], fits: true })).toBe('✅ Saboq saqlandi — AI uni bundan keyingi hamma javoblarda hisobga oladi.');
     expect(lessonSavedWords({ redraft: 'not_pending', dropped: [], fits: true })).toContain('Bu javob qayta yozilmaydi');
-    expect(lessonSavedWords({ redraft: 'not_holder', dropped: [], fits: true })).toContain('faqat akkaunt egasining tuzatishi');
+    // 1b P3: on the AI seat the holder's correction is its supervisor's (speakers.ts `mayApproveKnowledge`), so the
+    // sentence names both — never the deputy, who may press a card but not teach.
+    expect(lessonSavedWords({ redraft: 'not_holder', dropped: [], fits: true })).toContain(
+      'faqat akkaunt egasining (AI raqamida — uning rahbarining) tuzatishi',
+    );
     expect(lessonSavedWords({ redraft: 'agent_off', dropped: [], fits: true })).toContain('AI o‘chirilgan');
     const pushed = lessonSavedWords({ redraft: 'no_card', dropped: ['Eski saboq', 'y'.repeat(80)], fits: true });
     expect(pushed).toContain('⚠️ Promptga sig‘may qolgan eski saboq: «Eski saboq»; «');

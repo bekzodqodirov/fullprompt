@@ -806,7 +806,8 @@ describe('the rewrite of a card still waiting for his ✅ (spec §3.4)', () => {
     expect(await openLesson(actorOf(colleagueId), d.id, 'web')).toEqual({ ok: true, live: false, after: null, holder: false });
     const saved = await lessonFromPage(actorOf(colleagueId), { draftId: d.id, text: LESSON }, ctxOf(colleagueId));
     expect(saved).toMatchObject({ ok: true, redraft: 'not_holder' });
-    expect(lessonSavedWords(saved as never)).toContain('faqat akkaunt egasining tuzatishi');
+    // 1b P3: the sentence names the AI seat's supervisor beside the holder (never the deputy).
+    expect(lessonSavedWords(saved as never)).toContain('faqat akkaunt egasining (AI raqamida — uning rahbarining) tuzatishi');
     expect(queued.jobs.filter((j) => j.name === JOB_AGENT_OWNER_ANSWER)).toHaveLength(0);
     expect(await verdictOf(d.id)).toMatchObject({ state: 'waiting' });
     expect(await draftOf(d.id)).toMatchObject({ status: 'pending' });

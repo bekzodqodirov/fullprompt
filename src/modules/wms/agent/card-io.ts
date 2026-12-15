@@ -20,7 +20,7 @@ import { openCalcCapFor } from '../../platform/settings/calc-cap';
 import { outboxTurnRowFor } from './outbox-parts';
 import { MASKED_PRICE, maskMoney } from './numbers';
 import type { PolicyHit } from './policy';
-import { cardSightFor, type CardSight } from './speakers';
+import { cardSightFor, mayApprove, seatSpeakers, type CardSight } from './speakers';
 
 /**
  * The card's IO: render a draft's card from its STORED row and put it where
@@ -760,7 +760,10 @@ export async function refreshAgentCard(draftId: string, extraNotes: string[] = [
   const kb = ((d.policy ?? {}) as { kb?: string }).kb;
   // The card as ONE reader may read it (law 4, §5; stage 1b P3 — the seat's card reaches the pair, and the deputy
   // may be a VED): its text, and the ✅ its own fit allows. The keyboard's digest is the stored draft's either way.
-  const variant = (sight: CardSight) => {
+  // And as one reader may TEACH on it (`knows`, speakers `mayApprove`): 📝 and «remember this answer» are knowledge —
+  // the account's or its supervisor's, never the deputy's — so the deputy's copy draws neither.
+  const speakers = await seatSpeakers(d.managerUserId);
+  const variant = (sight: CardSight, knows: boolean) => {
     const { text, tooLong } = renderDraftCardFull(d, o ?? null, extraNotes, { surface: 'bot', humanPauseMin, humanWroteAt, openCalcCap, landedLabel, auto, sight });
     const sendable = cardDrawsSend({ blocked: d.blocked || tooLong, status: d.status, ownText: d.finalBody !== null });
     return {
@@ -776,15 +779,15 @@ export async function refreshAgentCard(draftId: string, extraNotes: string[] = [
         // writing, and a second ✍️ would ask a question it is already answering.
         ask: cardAsks(d) && !answeredNow(d),
         // «📝 Tuzatish» wherever the words are the machine's (§3.1) — gone, like ✍️, once the AI is rewriting.
-        teach: cardTeaches(d) && !answeredNow(d),
+        teach: knows && cardTeaches(d) && !answeredNow(d),
       }),
       // After he answered the agent's question himself and it went out, the
       // card offers to REMEMBER the answer (spec §7.1.4) — once.
-      kbAsk: d.status === 'approved' && d.needsOwner && d.finalBody !== null && kb !== 'saved' && kb !== 'skipped',
+      kbAsk: knows && d.status === 'approved' && d.needsOwner && d.finalBody !== null && kb !== 'saved' && kb !== 'skipped',
       text,
     };
   };
-  const variants = new Map<CardSight, ReturnType<typeof variant>>();
+  const variants = new Map<string, ReturnType<typeof variant>>();
   const rows = await db
     .select({ id: notifications.id, userId: notifications.userId, locale: users.locale })
     .from(notifications)
@@ -794,10 +797,11 @@ export async function refreshAgentCard(draftId: string, extraNotes: string[] = [
   for (const row of rows) {
     // Asked per row, on the pool — the refresh runs outside every transaction (it edits Telegram).
     const sight = await cardSightFor(row.userId);
-    let extra = variants.get(sight);
+    const knows = mayApprove(row.userId, speakers);
+    let extra = variants.get(`${sight}:${knows}`);
     if (!extra) {
-      extra = variant(sight);
-      variants.set(sight, extra);
+      extra = variant(sight, knows);
+      variants.set(`${sight}:${knows}`, extra);
     }
     const [written] = await db
       .update(notifications)

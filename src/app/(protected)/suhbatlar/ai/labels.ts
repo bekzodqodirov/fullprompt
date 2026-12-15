@@ -138,6 +138,7 @@ export const ERROR_KEYS: Record<AgentErrorCode, string> = {
   calc_price_moved: 'errors.calc_price_moved',
   calc_owner_priced: 'errors.calc_owner_priced',
   calc_person_offer: 'errors.calc_person_offer',
+  price_hidden: 'errors.price_hidden',
   empty: 'errors.empty',
   // the config's writers
   not_ready: 'errors.not_ready',

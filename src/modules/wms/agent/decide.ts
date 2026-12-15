@@ -58,15 +58,23 @@ import { isNudge } from './worthy';
 import type { PolicyHit } from './policy';
 import type { ComposedAction, DraftPolicyJson } from './types';
 import { cardTextOf, joinParts, partsOf } from './turn';
+import { MASKED_PRICE } from './numbers';
+import { hidesPrice } from './seat-cards';
+import { cardSightFor, maySpeakForSeat } from './speakers';
 import { cancelDraftRows, draftsOf, insertTurnRows, OUTBOX_WAITING, rowPerPart, turnMessages, turnPartSentSql, turnStatusSql } from './outbox-parts';
 
 /**
  * His decision on a draft (spec §17.7) — ONE function for the bot's buttons
  * and the web page, so the two doors cannot disagree.
  *
- * Only the ACCOUNT HOLDER decides (leak-5): a message leaves a personal
- * account only by its holder, and a super_admin who may run the page may not
- * put words into another person's mouth. The ✅ carries a digest of what the
+ * Only the account's SPEAKERS decide (leak-5, stage 1b P3 — speakers.ts
+ * `maySpeakForSeat`): a message leaves a personal account only by its holder;
+ * the AI seat's account, while the seat holds the agent, also by the pair he
+ * named in «Kim javob beradi» (rahbar and o'rinbosar, his 5 b). A super_admin
+ * who may run the page may not put words into another person's mouth by his
+ * role. Law 4 holds at the press too: a speaker whose sight hides a price
+ * (the VED's) may approve the words he was shown, never write over a reply
+ * whose figure he cannot read (`price_hidden`). The ✅ carries a digest of what the
  * card showed (leak-3): a press on a card that has since changed is refused,
  * never applied to the new words. The policy is re-run on the STORED body
  * with the world read now; the chat is re-validated (a newer question, his own
@@ -145,6 +153,14 @@ export type DecideRefusal =
   | 'calc_owner_priced'
   /** …because a person's newer offer is the card's word on the job — fix pass 4: said as itself. */
   | 'calc_person_offer'
+  /**
+   * Law 4 at the press (stage 1b P3, his answer 17): ✏️ or «his own words» by a speaker whose sight hides a money
+   * figure (seat-cards `hidesPrice` — the VED's `none`) on a reply that carries one: the box would hand him the very
+   * figure his card masks, and words typed over a figure he cannot read would replace it blind. His ✅ and ❌ stand —
+   * he approves or refuses the words he was shown (answer 17 «ha»). Also any text carrying the mask's own placeholder
+   * (`MASKED_PRICE`): «(narx — suhbatda)» copied off a masked card never reaches a customer.
+   */
+  | 'price_hidden'
   | 'empty';
 
 export type DecideResult =
@@ -989,7 +1005,15 @@ export async function decideDraft(
 ): Promise<DecideResult> {
   const [read] = await db.select().from(agentDrafts).where(eq(agentDrafts.id, draftId));
   if (!read) return { ok: false, code: 'not_found' };
-  if (read.managerUserId !== actor.id) return { ok: false, code: 'not_account_holder' };
+  // The account's speakers (stage 1b P3): its holder, and the pair while the account is the AI seat. The machine's
+  // press runs as the holder (auto-send `holderActor`), which is always one.
+  if (!(await maySpeakForSeat(actor.id, read.managerUserId))) return { ok: false, code: 'not_account_holder' };
+  // ✏️ by a speaker whose sight hides the reply's figure (law 4): refused before anything moves — the machine's
+  // waiting press is not stood down by a press that does nothing. The sight is the one his card was DRAWN in
+  // (`cardSightFor`, his stored grants), never the actor object's copy: the refusal and the drawing ask one question.
+  if (!opts.auto && decision === 'edit' && hidesPrice(await cardSightFor(actor.id), joinParts(partsOf(read)))) {
+    return { ok: false, code: 'price_hidden' };
+  }
   // His own press on the card is his decision: the machine's waiting press stands down before anything else
   // (a row already being pressed is the draft's compare-and-set's to decide). A stop that found nothing to stop
   // may have lost to the machine's own ✅ committing between the read above and the stop (fix pass C,
@@ -1475,7 +1499,7 @@ export async function runDraftActions(draftId: string, actor: DeciderActor): Pro
 export async function submitOwnText(actor: DeciderActor, draftId: string, text: string, ctx: AuditContext): Promise<DecideResult> {
   const [d] = await db.select().from(agentDrafts).where(eq(agentDrafts.id, draftId));
   if (!d) return { ok: false, code: 'not_found' };
-  if (d.managerUserId !== actor.id) return { ok: false, code: 'not_account_holder' };
+  if (!(await maySpeakForSeat(actor.id, d.managerUserId))) return { ok: false, code: 'not_account_holder' };
   // His words for a reply the MACHINE already approved (a stale page's ✏️ box): «kech», as ✏️ says (fix pass A, C3).
   if (d.status === 'approved') {
     const after = await afterMachinePress(d, 'edit', actor.id, ctx);
@@ -1484,6 +1508,11 @@ export async function submitOwnText(actor: DeciderActor, draftId: string, text: 
   if (d.status !== 'editing' && d.status !== 'pending') return { ok: false, code: 'not_live', detail: d.status };
   const body = text.trim();
   if (!body) return { ok: false, code: 'empty' };
+  // Law 4 (stage 1b P3): words over a reply whose figure this speaker's sight hides — the ✏️ press refuses the same —
+  // and, in ANY sight, words still carrying the mask's placeholder (copied off a masked card) never become the body.
+  if (body.includes(MASKED_PRICE) || hidesPrice(await cardSightFor(actor.id), joinParts(partsOf(d)))) {
+    return { ok: false, code: 'price_hidden' };
+  }
   // His words on the card are his decision — a waiting machine press stands down. The page's ✏️ is a box, no
   // `edit`: it stopped the countdown already, before the box opened (auto-send `stopAutoForEdit`, fix pass B, C1);
   // this is the net for words that reach here any other way. Nothing stopped: the machine's ✅ may have
@@ -1538,11 +1567,16 @@ export async function submitOwnText(actor: DeciderActor, draftId: string, text: 
 
 // ── «✍️ Savolga javob» (spec SPEC-P1-v2 §2.2) ───────────────────────────────────
 
-export type AnswerRefusal = 'not_ready' | 'not_found' | 'agent_off' | 'not_live' | 'not_question' | 'empty' | 'contact';
+/**
+ * `masked`: his answer still carries the placeholder a masked card shows instead of a price (numbers `MASKED_PRICE`,
+ * stage 1b P3 law 4) — copied off the card, it would reach the redraft as if it were his word.
+ */
+export type AnswerRefusal = 'not_ready' | 'not_found' | 'agent_off' | 'not_live' | 'not_question' | 'empty' | 'contact' | 'masked';
 
 /**
- * His press of «✍️ Savolga javob» on a question the AI put to him: the holder alone (the draft's account AND the
- * agent's — callback data can be forged, so anybody else hears «Topilmadi»), only a live question the model raised
+ * His press of «✍️ Savolga javob» on a question the AI put to him: the account's speakers alone (stage 1b P3 — the
+ * holder, and the pair while the account is the AI seat), on the AGENT's account only (callback data can be forged,
+ * so anybody else hears «Topilmadi»), only a live question the model raised
  * (`cardAsks`: a forced one is his ✏️ text). The draft's waiting auto stops first (`owner_answer`), then the ✏️
  * compare-and-set moves it to `editing` with `policy.answering` — a customer's next line stands down (drafts
  * `createDraft`) instead of superseding the very card he is answering, until his answer or `until`.
@@ -1550,9 +1584,9 @@ export type AnswerRefusal = 'not_ready' | 'not_found' | 'agent_off' | 'not_live'
 export async function answerQuestion(actor: DeciderActor, draftId: string, now: Date = new Date()): Promise<{ ok: true; until: Date } | { ok: false; code: AnswerRefusal }> {
   if (!(await agentFullP1Ready())) return { ok: false, code: 'not_ready' };
   const [d] = await db.select().from(agentDrafts).where(eq(agentDrafts.id, draftId));
-  if (!d || d.managerUserId !== actor.id) return { ok: false, code: 'not_found' };
+  if (!d || !(await maySpeakForSeat(actor.id, d.managerUserId))) return { ok: false, code: 'not_found' };
   const config = await readAgentConfig();
-  if (!config || config.ownerUserId !== actor.id) return { ok: false, code: 'not_found' };
+  if (!config || config.ownerUserId !== d.managerUserId) return { ok: false, code: 'not_found' };
   if (!agentRunning(config)) return { ok: false, code: 'agent_off' };
   if (d.status !== 'pending' && d.status !== 'editing') return { ok: false, code: 'not_live' };
   if (!cardAsks(d)) return { ok: false, code: 'not_question' };
@@ -1562,7 +1596,7 @@ export async function answerQuestion(actor: DeciderActor, draftId: string, now: 
   const [row] = await db
     .update(agentDrafts)
     .set({ status: 'editing', updatedAt: now, policy: sql`coalesce(${agentDrafts.policy}, '{}'::jsonb) || ${JSON.stringify({ answering })}::jsonb` })
-    .where(and(eq(agentDrafts.id, draftId), eq(agentDrafts.managerUserId, actor.id), inArray(agentDrafts.status, ['pending', 'editing']), eq(agentDrafts.needsOwner, true)))
+    .where(and(eq(agentDrafts.id, draftId), eq(agentDrafts.managerUserId, d.managerUserId), inArray(agentDrafts.status, ['pending', 'editing']), eq(agentDrafts.needsOwner, true)))
     .returning({ id: agentDrafts.id });
   if (!row) return { ok: false, code: 'not_live' };
   await refreshDraftCard(draftId);
@@ -1583,12 +1617,16 @@ export async function storeOwnerAnswer(
   messageId: number,
   ctx: AuditContext,
   now: Date = new Date(),
-): Promise<{ ok: true } | { ok: false; code: AnswerRefusal; contact?: AnswerContact }> {
+): Promise<{ ok: true; managerUserId: string } | { ok: false; code: AnswerRefusal; contact?: AnswerContact }> {
   const body = text.trim();
   if (!body) return { ok: false, code: 'empty' };
   // What was read as the contact travels with the refusal, so the door's words can name it.
   const contact = answerTextRefusal(body);
   if (contact) return { ok: false, code: 'contact', contact };
+  if (body.includes(MASKED_PRICE)) return { ok: false, code: 'masked' };
+  // The account's speakers (stage 1b P3): the answer is stored on the question's own account, whoever of them typed it.
+  const [q] = await db.select({ managerUserId: agentDrafts.managerUserId }).from(agentDrafts).where(eq(agentDrafts.id, draftId));
+  if (!q || !(await maySpeakForSeat(actor.id, q.managerUserId))) return { ok: false, code: 'not_live' };
   const ownerAnswer = { text: body, at: now.toISOString(), messageId };
   const [row] = await db
     .update(agentDrafts)
@@ -1596,23 +1634,25 @@ export async function storeOwnerAnswer(
     .where(
       and(
         eq(agentDrafts.id, draftId),
-        eq(agentDrafts.managerUserId, actor.id),
+        eq(agentDrafts.managerUserId, q.managerUserId),
         eq(agentDrafts.status, 'editing'),
         sql`${agentDrafts.policy} ? 'answering'`,
         sql`(${agentDrafts.policy}->'answering'->>'until')::timestamptz > ${now.toISOString()}::timestamptz`,
       ),
     )
-    .returning({ peerId: agentDrafts.peerId });
+    .returning({ peerId: agentDrafts.peerId, managerUserId: agentDrafts.managerUserId });
   if (!row) return { ok: false, code: 'not_live' };
   await writeAudit(db, ctx, { entityType: 'agent_draft', entityId: draftId, action: 'update', after: { ownerAnswer: true, messageId } });
   await refreshDraftCard(draftId);
-  const job: AgentOwnerAnswerJob = { managerUserId: actor.id, peerId: String(row.peerId), draftId, messageId };
+  // The redraft runs on the question's account (owner-answer-job guards on it), never on the presser's.
+  const job: AgentOwnerAnswerJob = { managerUserId: row.managerUserId, peerId: String(row.peerId), draftId, messageId };
   // retryLimit 0: a re-delivered model call is a second bill; the run's source key keeps one answer one draft. A job
   // that never queued is the sweep's to hand back, in words (`ANSWER_RUN_STALE_MS`).
   await enqueue(JOB_AGENT_OWNER_ANSWER, job, { retryLimit: 0 }).catch((err: unknown) =>
     logger.error({ err, draftId }, '[agent] owner answer not queued'),
   );
-  return { ok: true };
+  // The account it was stored on: the acknowledgement offers «📌/👤» only to whoever may teach on it (bot-door).
+  return { ok: true, managerUserId: row.managerUserId };
 }
 
 /**

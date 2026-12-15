@@ -78,3 +78,13 @@ export async function notifySeatCard(input: SeatCardInput): Promise<number> {
 export function priceWordsFor(sight: CardSight, text: string): string {
   return sight === 'none' ? maskMoney(text, MASKED_PRICE) : text;
 }
+
+/**
+ * Whether these words hold a money figure this reader may not read (law 4) — true only for the VED's sight (`none`) and
+ * only when `priceWordsFor` would mask something. It is the door of ✏️ and of «his own words» for such a speaker
+ * (decide.ts `price_hidden`): a text he cannot see whole is a text he cannot rewrite, while ✅ and ❌ — which send or drop
+ * the words exactly as the machine wrote them — stay his (his answer 7 a).
+ */
+export function hidesPrice(sight: CardSight, text: string): boolean {
+  return sight === 'none' && maskMoney(text, MASKED_PRICE) !== text;
+}

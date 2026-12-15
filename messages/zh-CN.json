@@ -6868,7 +6868,7 @@
     "styleHowTo": "新的建议：在服务器上运行 docker compose run --rm migrate pnpm exec tsx scripts/agent-style.ts",
     "errors": {
       "not_found": "未找到。",
-      "not_account_holder": "只有账号持有人可以决定。",
+      "not_account_holder": "只有账号持有人可以决定（AI 号码上为「Kim javob beradi」中指定的主管和副手）。",
       "agent_off": "AI 销售已关闭。",
       "not_live": "该草稿已失效。",
       "editing": "请先保存您自己的文字。",
@@ -6955,6 +6955,7 @@
       "calc_price_moved": "报关部答复或加价已变更 — 此价格未发送。请用 💵 给出新价格。",
       "calc_owner_priced": "您已用 💵 亲自给出此项目的价格 — 以您的价格为准，AI 的价格未发送。",
       "calc_person_offer": "卡片上有销售员更新的价格 — 以该价格为准，AI 的价格未发送。",
+      "price_hidden": "此回复中的价格对您隐藏——不能修改文字，只能 ✅ 或 ❌。「(narx — suhbatda)」不能写入文字。",
       "ai_price_sent": "AI 的价格已发给客户 — 是否发送您的价格？请再输入一次。",
       "bad_open_limit": "上限无效 — 请填写 1 至 200 的整数。",
       "designation_unknown_topic": "没有此主题 — 请刷新页面。",

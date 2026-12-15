@@ -6868,7 +6868,7 @@
     "styleHowTo": "Yangi taklif: serverda docker compose run --rm migrate pnpm exec tsx scripts/agent-style.ts",
     "errors": {
       "not_found": "Topilmadi.",
-      "not_account_holder": "Faqat akkaunt egasi qaror qiladi.",
+      "not_account_holder": "Faqat akkaunt egasi qaror qiladi (AI raqamida — «Kim javob beradi»dagi rahbar va o‘rinbosar).",
       "agent_off": "AI sotuvchi o‘chirilgan.",
       "not_live": "Bu qoralama endi faol emas.",
       "editing": "Avval o‘z matningizni saqlang.",
@@ -6955,6 +6955,7 @@
       "calc_price_moved": "VED javobi yoki ustama o‘zgardi — bu narx yuborilmadi. Yangi narxni 💵 bilan bering.",
       "calc_owner_priced": "Bu ishga narxni 💵 bilan o‘zingiz bergansiz — sizning narxingiz ustun, AI narxi yuborilmadi.",
       "calc_person_offer": "Kartada sotuvchining yangiroq narxi turibdi — o‘sha narx ustun, AI narxi yuborilmadi.",
+      "price_hidden": "Bu javobdagi narx sizga ko‘rinmaydi — matnni o‘zgartira olmaysiz, faqat ✅ yoki ❌. «(narx — suhbatda)» matnga qo‘shilmaydi.",
       "ai_price_sent": "Mijozga AI narxi ketgan — sizning narxingiz yuborilsinmi? Yana bir marta yozing.",
       "bad_open_limit": "Chegara noto‘g‘ri — 1 dan 200 gacha butun son yozing.",
       "designation_unknown_topic": "Bunday mavzu yo‘q — sahifani yangilang.",

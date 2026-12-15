@@ -6868,7 +6868,7 @@
     "styleHowTo": "A new proposal: on the server docker compose run --rm migrate pnpm exec tsx scripts/agent-style.ts",
     "errors": {
       "not_found": "Not found.",
-      "not_account_holder": "Only the account holder decides.",
+      "not_account_holder": "Only the account holder decides (on the AI number, the supervisor and deputy named in «Kim javob beradi»).",
       "agent_off": "The AI seller is off.",
       "not_live": "This draft is no longer live.",
       "editing": "Save your own text first.",
@@ -6955,6 +6955,7 @@
       "calc_price_moved": "The customs desk's answer or the markup changed — this price was not sent. Give the new price with 💵.",
       "calc_owner_priced": "You gave this job's price yourself with 💵 — your price stands, the AI's price was not sent.",
       "calc_person_offer": "A seller's newer price is on the card — it stands, the AI's price was not sent.",
+      "price_hidden": "The price in this reply is hidden from you — you cannot change the text, only ✅ or ❌. «(narx — suhbatda)» cannot go into a text.",
       "ai_price_sent": "The AI's price has already reached the customer — send yours? Type it once more.",
       "bad_open_limit": "Invalid limit — a whole number 1 to 200.",
       "designation_unknown_topic": "No such topic — reload the page.",
