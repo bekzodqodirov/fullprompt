@@ -565,6 +565,7 @@ export async function countLoadLot(
         payload: {
           batchId,
           batchCode: batch.code,
+          batchPlate: batch.vehiclePlate ?? null,
           addedOnSpot: true,
           countLoad: true,
           presserId: actorId,

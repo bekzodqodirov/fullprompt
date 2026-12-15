@@ -58,6 +58,8 @@ import { countryKey } from '@/modules/wms/batches/country-key';
 import { taxRefundOnTruck } from '@/modules/wms/receipts/tax-refund-sweep';
 import { taxRefundCodesText } from '@/modules/wms/receipts/tax-refund-words';
 import { BatchCodeForm } from './batch-code-form';
+import { TRUCKS_SLOT, WithTruckLabels } from '@/components/truck-labels';
+import { truckName } from '@/modules/platform/text/truck-name';
 import { ProfitTracked } from './profit-tracked';
 
 /**
@@ -135,6 +137,8 @@ async function tabLabels(head: BatchHead): Promise<Record<BatchTab, string>> {
  * «B-00123 · Xarajatlar» — six browser tabs of one truck no longer all read
  * «GSR LOGISTICS», and the route announcer has a title that changes. Only
  * for someone the card admits: a code is not a title a stranger's 404 wears.
+ * The truck is named with its plate (`truckName`, the owner's 2026-12-10
+ * ask): «B-00123 [01A123BC] · Xarajatlar».
  */
 export async function batchTabMetadata(id: string, tab: BatchTab): Promise<Metadata> {
   const actor = await getActor();
@@ -142,7 +146,7 @@ export async function batchTabMetadata(id: string, tab: BatchTab): Promise<Metad
   const head = await loadBatchHead(id);
   if (!head || !mayOpenBatchCard(actor, head.batch)) return {};
   const labels = await tabLabels(head);
-  return { title: `${head.batch.code} · ${labels[tab]}` };
+  return { title: `${truckName(head.batch.code, head.batch.vehiclePlate)} · ${labels[tab]}` };
 }
 
 /** A header figure's read failing must not take every tab down (cache() memoises errors). */
@@ -259,7 +263,7 @@ export async function BatchCard({
   const unsplitCount = costDoor ? await soft('unsplit count', () => unsplitCountFor(id, costSightFor(actor))) : null;
   const sight = pricingSight(actor.permissions, head.internal);
   const full = sight === 'full';
-  const pricing: { view: PricingView; priced: number; continuation: boolean; carriers: string } | null =
+  const pricing: { view: PricingView; priced: number; continuation: boolean; carriers: string[] } | null =
     sight !== 'none' && !head.internal
       ? await soft('pricing', async () => {
           const [charges, lotCost, coverage, carriage] = await Promise.all([
@@ -276,7 +280,9 @@ export async function BatchCard({
             priced: tripPricedCount(view.clients, coverage),
             // «Davomi» — the pricing page's own word (2026-09-30).
             continuation: isContinuationTrip(carriage),
-            carriers: carriage.carriers.map((row) => row.code).join(', '),
+            // As printed, one per truck — drawn as nowrap units, never one joined
+            // string a wrap could split between a code and its plate (SCR-2).
+            carriers: carriage.carriers.map((row) => truckName(row.code, row.plate)),
           };
         })
       : null;
@@ -459,7 +465,10 @@ export async function BatchCard({
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <BatchCodeForm
             batchId={batch.id}
+            // The bare code: it is also the form's `seenCode` CAS value — a
+            // label here would refuse every rename `batch_changed` (R3).
             code={batch.code}
+            plate={batch.vehiclePlate}
             mode={renameMode}
             ownFormer={former}
             // A VED fact: sent only to a screen that draws the road panel
@@ -660,7 +669,14 @@ export async function BatchCard({
           <div className="rounded-lg border border-warn/40 bg-warn/10 p-2 text-sm" data-testid="batch-road-owed">
             {roadOwed.lots.map((lot) => (
               <p key={lot.lotId}>
-                🚚 {t('roadOwedLine', { lot: lot.label, n: lot.owed, trucks: lot.trucks.join(', ') || '—' })}
+                {/* The inbound trucks as nowrap units with their plates
+                    (truck-labels.tsx), as on the loading screen. */}
+                🚚{' '}
+                <WithTruckLabels
+                  text={t('roadOwedLine', { lot: lot.label, n: lot.owed, trucks: TRUCKS_SLOT })}
+                  labels={lot.trucks}
+                  empty="—"
+                />
               </p>
             ))}
           </div>
@@ -739,7 +755,13 @@ export async function BatchCard({
             tone={marginKind === 'unpriced' || marginKind === 'continuation' ? 'muted' : marginKind === 'loss' ? 'bad' : 'good'}
             lines={
               marginKind === 'continuation'
-                ? [tc('tileContinuationLine', { codes: pricing?.carriers ?? '' })]
+                ? [
+                    <WithTruckLabels
+                      key="carriers"
+                      text={tc('tileContinuationLine', { codes: TRUCKS_SLOT })}
+                      labels={pricing?.carriers ?? []}
+                    />,
+                  ]
                 : [
                     `${tf('priceLabel')} ${compactUsd(margin.chargedUsd)} · ${tf('costLabel')} ${compactUsd(margin.costUsd)}`,
                     margin.prevUsd > 0.009 ? `${tf('prevLegs')}: ${compactUsd(margin.prevUsd)}` : null,
@@ -828,7 +850,8 @@ function Tile({
   href: string | null;
   label: string;
   value: ReactNode;
-  lines?: (string | null)[];
+  /** Text lines, or a line drawn as nodes (a sentence with its trucks as nowrap units) — keyed by position. */
+  lines?: (ReactNode | null)[];
   exact?: string;
   tone?: keyof typeof TILE_TONE;
   testid: string;
@@ -843,9 +866,9 @@ function Tile({
         {value}
       </p>
       {lines
-        .filter((line): line is string => line !== null)
-        .map((line) => (
-          <p key={line} className="break-words text-2xs leading-snug text-ink-500">
+        .filter((line) => line !== null)
+        .map((line, i) => (
+          <p key={i} className="break-words text-2xs leading-snug text-ink-500">
             {line}
           </p>
         ))}

@@ -277,6 +277,8 @@ export async function spendMap(
 export interface SpendTruck {
   id: string;
   code: string;
+  /** Printed beside the code (`<TruckName>`), never into it. */
+  plate: string | null;
   status: string;
   originWarehouseId: string;
   destWarehouseId: string;
@@ -302,7 +304,7 @@ export async function spendTrucks(
 ): Promise<{ rows: SpendTruck[]; total: number }> {
   const inPeriod = sql`ce.cost_date >= ${from}::date AND ce.cost_date <= ${to}::date`;
   const rows = (await db.execute(sql`
-    SELECT b.id, b.code, b.status, b.origin_warehouse_id, b.dest_warehouse_id, b.profit_tracked,
+    SELECT b.id, b.code, b.vehicle_plate AS plate, b.status, b.origin_warehouse_id, b.dest_warehouse_id, b.profit_tracked,
            ${internalLegSql('ow', 'dw')} AS internal,
            coalesce(sum(ce.amount_usd) FILTER (WHERE ${inPeriod}), 0) AS period_usd,
            (count(*) FILTER (WHERE ${inPeriod} AND ce.amount_usd IS NULL))::int AS period_unconverted,
@@ -320,6 +322,7 @@ export async function spendTrucks(
      LIMIT ${page.limit} OFFSET ${page.offset}`)) as unknown as {
     id: string;
     code: string;
+    plate: string | null;
     status: string;
     origin_warehouse_id: string;
     dest_warehouse_id: string;
@@ -337,6 +340,7 @@ export async function spendTrucks(
     rows: list.map((r) => ({
       id: r.id,
       code: r.code,
+      plate: r.plate,
       status: r.status,
       originWarehouseId: r.origin_warehouse_id,
       destWarehouseId: r.dest_warehouse_id,
@@ -462,6 +466,8 @@ export interface SpendRow {
   payer: SpendPayer;
   batchId: string | null;
   batchCode: string | null;
+  /** The truck's plate, printed beside `batchCode` (`truckName`) — never into it (a filter and a link key on the code). */
+  batchPlate: string | null;
   batchOrigin: string | null;
   batchDest: string | null;
   receiptId: string | null;
@@ -472,6 +478,8 @@ export interface SpendRow {
   crateWarehouseId: string | null;
   pickupId: string | null;
   pickupCode: string | null;
+  /** A factory trip's plate, beside `pickupCode` the same way. */
+  pickupPlate: string | null;
   warehouseName: string | null;
   accountId: string | null;
   accountName: string | null;
@@ -515,10 +523,11 @@ export async function spendRegister(
   const list = (await db.execute(sql`
     WITH s AS (${rows})
     SELECT s.book, s.id, s.day::text AS day, s.type_name, s.amount, s.currency, s.usd, s.kind, s.payer,
-           s.batch_id, b.code AS batch_code, b.origin_warehouse_id AS batch_origin, b.dest_warehouse_id AS batch_dest,
+           s.batch_id, b.code AS batch_code, b.vehicle_plate AS batch_plate,
+           b.origin_warehouse_id AS batch_origin, b.dest_warehouse_id AS batch_dest,
            s.receipt_id, r.number AS receipt_number, r.warehouse_id AS receipt_warehouse_id,
            s.crate_id, cr.code AS crate_code, cr.warehouse_id AS crate_warehouse_id,
-           s.pickup_id, pk.code AS pickup_code,
+           s.pickup_id, pk.code AS pickup_code, pk.vehicle_plate AS pickup_plate,
            w.name AS warehouse_name,
            s.account_id, ma.name AS account_name, s.merged_expense_id,
            partners.name AS partner_name,
@@ -560,6 +569,7 @@ export async function spendRegister(
       payer: r.payer as SpendPayer,
       batchId: (r.batch_id as string | null) ?? null,
       batchCode: (r.batch_code as string | null) ?? null,
+      batchPlate: (r.batch_plate as string | null) ?? null,
       batchOrigin: (r.batch_origin as string | null) ?? null,
       batchDest: (r.batch_dest as string | null) ?? null,
       receiptId: (r.receipt_id as string | null) ?? null,
@@ -570,6 +580,7 @@ export async function spendRegister(
       crateWarehouseId: (r.crate_warehouse_id as string | null) ?? null,
       pickupId: (r.pickup_id as string | null) ?? null,
       pickupCode: (r.pickup_code as string | null) ?? null,
+      pickupPlate: (r.pickup_plate as string | null) ?? null,
       warehouseName: (r.warehouse_name as string | null) ?? null,
       accountId: (r.account_id as string | null) ?? null,
       accountName: (r.account_name as string | null) ?? null,
@@ -592,6 +603,23 @@ export function payerNameFor(row: Pick<SpendRow, 'partnerName' | 'partnerIsStaff
   // bare word would itself say «a colleague paid this» (the review's leak).
   if (!row.partnerName || !seesStaff) return null;
   return row.partnerName;
+}
+
+/**
+ * What a register row was spent ON, in `costTargetHref`'s order: the truck
+ * or the factory trip with its plate beside the code (the owner,
+ * 2026-12-10: «partiya nomi yonida mashina nomi»), the prixod's number, the
+ * crate's code. The page draws these parts (`<TruckName>`) and the XLSX
+ * prints them (`truckName`), so the two name a row alike; null on an expense.
+ */
+export function spendTarget(
+  row: Pick<SpendRow, 'batchCode' | 'batchPlate' | 'receiptNumber' | 'crateCode' | 'pickupCode' | 'pickupPlate'>,
+): { code: string; plate: string | null } | null {
+  if (row.batchCode) return { code: row.batchCode, plate: row.batchPlate };
+  if (row.receiptNumber) return { code: row.receiptNumber, plate: null };
+  if (row.crateCode) return { code: row.crateCode, plate: null };
+  if (row.pickupCode) return { code: row.pickupCode, plate: row.pickupPlate };
+  return null;
 }
 
 /**

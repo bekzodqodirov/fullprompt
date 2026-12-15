@@ -152,10 +152,14 @@ export interface UnpricedReceipt {
   kg: number;
   m3: number;
   firstLandedAt: Date;
-  /** The trucks whose landing brought the listed cartons in — the pricing door. */
-  arrivalTrucks: { batchId: string; code: string }[];
+  /**
+   * The trucks whose landing brought the listed cartons in — the pricing door.
+   * `code` stays the key; `plate` travels beside it for the printed name
+   * (`truckName`, the owner's 2026-12-10 «partiya nomi yonida mashina nomi»).
+   */
+  arrivalTrucks: { batchId: string; code: string; plate: string | null }[];
   /** Live charges of the client on trucks this prixod touched that cover none of the listed cartons. */
-  elsewhere: { batchId: string; code: string; usd: number }[];
+  elsewhere: { batchId: string; code: string; plate: string | null; usd: number }[];
   /** No listed carton ever landed by road — received straight into a UZ warehouse. */
   walkIn: boolean;
 }
@@ -623,20 +627,21 @@ export async function unpricedReceiptsOn(
     -- The arrival trucks and the «price sits on another truck» tags, grouped
     -- once over the list — never a scan of the list per prixod.
     u_arrive AS (
-      SELECT a.receipt_id, json_agg(json_build_object('batchId', ab.id, 'code', ab.code) ORDER BY ab.code) AS trucks
+      SELECT a.receipt_id,
+             json_agg(json_build_object('batchId', ab.id, 'code', ab.code, 'plate', ab.vehicle_plate) ORDER BY ab.code) AS trucks
         FROM (SELECT DISTINCT receipt_id, arrival_batch_id FROM u_list WHERE arrival_batch_id IS NOT NULL) a
         JOIN batches ab ON ab.id = a.arrival_batch_id
        GROUP BY a.receipt_id
     ),
     u_else AS (
       SELECT x.receipt_id,
-             json_agg(json_build_object('batchId', x.batch_id, 'code', x.code, 'usd', x.usd) ORDER BY x.code) AS tags
+             json_agg(json_build_object('batchId', x.batch_id, 'code', x.code, 'plate', x.plate, 'usd', x.usd) ORDER BY x.code) AS tags
         FROM (
-          SELECT e.receipt_id, uc.batch_id, eb.code, sum(uc.amount_usd) AS usd
+          SELECT e.receipt_id, uc.batch_id, eb.code, eb.vehicle_plate AS plate, sum(uc.amount_usd) AS usd
             FROM (SELECT DISTINCT receipt_id, unnest(elsewhere_tx) AS charge_id FROM u_list) e
             JOIN u_charge uc ON uc.id = e.charge_id
             JOIN batches eb ON eb.id = uc.batch_id
-           GROUP BY e.receipt_id, uc.batch_id, eb.code
+           GROUP BY e.receipt_id, uc.batch_id, eb.code, eb.vehicle_plate
         ) x
        GROUP BY x.receipt_id
     )
@@ -670,8 +675,8 @@ export async function unpricedReceiptsOn(
     first_landed_at: Ts;
     walk_in: boolean;
     issuable_road: (string | null)[];
-    arrival_trucks: { batchId: string; code: string }[];
-    elsewhere: { batchId: string; code: string; usd: string | number }[];
+    arrival_trucks: { batchId: string; code: string; plate: string | null }[];
+    elsewhere: { batchId: string; code: string; plate: string | null; usd: string | number }[];
   }[];
   return rows.map((row) => ({
     receiptId: row.receipt_id,
@@ -688,8 +693,13 @@ export async function unpricedReceiptsOn(
     kg: Math.round(Number(row.kg) * 10) / 10,
     m3: Math.round(Number(row.m3) * 1000) / 1000,
     firstLandedAt: new Date(row.first_landed_at!),
-    arrivalTrucks: row.arrival_trucks,
-    elsewhere: row.elsewhere.map((e) => ({ batchId: e.batchId, code: e.code, usd: Math.round(Number(e.usd) * 100) / 100 })),
+    arrivalTrucks: row.arrival_trucks.map((a) => ({ batchId: a.batchId, code: a.code, plate: a.plate ?? null })),
+    elsewhere: row.elsewhere.map((e) => ({
+      batchId: e.batchId,
+      code: e.code,
+      plate: e.plate ?? null,
+      usd: Math.round(Number(e.usd) * 100) / 100,
+    })),
     walkIn: Boolean(row.walk_in),
   }));
 }

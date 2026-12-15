@@ -17,8 +17,12 @@ import { UNSPLIT_PARAM } from '@/modules/wms/accounting/unsplit-href';
 import { batchTabHref, mayOpenBatchCard, mayOpenBatchCosts } from '@/modules/wms/batches/card-door';
 import { unsplitOnFormingTrucks } from '@/modules/wms/costing/service';
 import { tripKind, tripTotals } from '@/modules/wms/reports/dashboard-math';
+import { TruckName } from '@/components/truck-name';
 import { PeriodForm } from '../period-form';
 import { PnlGapsNote } from '../pnl-gaps';
+
+/** A marker no bundle sentence contains — where a sentence's truck list is cut in. */
+const TRUCKS_SLOT = '\u0001';
 
 type View = 'batch' | 'client' | 'route';
 
@@ -78,6 +82,10 @@ export default async function ProfitPage({
     view === 'client' ? clientProfitGaps(from, to) : Promise.resolve(null),
     unsplitOnly ? unsplitOnFormingTrucks() : Promise.resolve([]),
   ]);
+  // «narx {codes} da» with each truck one unbreakable <TruckName> unit: the
+  // bundle's own sentence is rendered with a marker in its {codes} slot and
+  // cut there, so no locale's word order is restated here.
+  const [carriedBefore, carriedAfter = ''] = tbc('tileContinuationLine', { codes: TRUCKS_SLOT }).split(TRUCKS_SLOT);
 
   // An internal leg is a cost row with no profit (R2a), and its cost is
   // already inside the cross-border truck's figure as «shu reysgacha» — so it
@@ -169,13 +177,17 @@ export default async function ProfitPage({
               <ul className="ml-4 list-disc">
                 {forming.map((row) => (
                   <li key={row.batchId} className="min-w-0 break-words">
-                    {mayOpenBatchCosts(actor.permissions) && mayOpenBatchCard(actor, row) ? (
-                      <Link href={batchTabHref(row.batchId, 'xarajat')} className="font-mono text-brand-700 underline">
-                        {row.code}
-                      </Link>
-                    ) : (
-                      <span className="font-mono">{row.code}</span>
-                    )}{' '}
+                    <TruckName
+                      code={row.code}
+                      plate={row.plate}
+                      href={
+                        mayOpenBatchCosts(actor.permissions) && mayOpenBatchCard(actor, row)
+                          ? batchTabHref(row.batchId, 'xarajat')
+                          : null
+                      }
+                      className="font-mono"
+                      linkClassName="text-brand-700 underline"
+                    />{' '}
                     · ${usd(row.usd)}
                   </li>
                 ))}
@@ -224,9 +236,12 @@ export default async function ProfitPage({
                 >
                   <td className="p-2 font-mono font-bold">
                     {'code' in row ? (
-                      <Link href={`/batches/${row.batchId}`} className="text-brand-700">
-                        {row.code}
-                      </Link>
+                      <TruckName
+                        code={row.code}
+                        plate={row.plate}
+                        href={`/batches/${row.batchId}`}
+                        linkClassName="text-brand-700"
+                      />
                     ) : 'clientCode' in row ? (
                       <>
                         <span className="text-brand-700">{row.clientCode}</span>
@@ -280,9 +295,21 @@ export default async function ProfitPage({
                     // «keyingi yo'l» — a $0 here, not a result.
                     <td className="p-2 text-right text-xs text-ink-500" data-testid="profit-continuation">
                       ↪{' '}
-                      {'carriers' in row
-                        ? tbc('tileContinuationLine', { codes: row.carriers.map((carrier) => carrier.code).join(', ') })
-                        : tbc('tileContinuation')}
+                      {'carriers' in row ? (
+                        <>
+                          {carriedBefore}
+                          {row.carriers.map((carrier, i) => (
+                            <span key={carrier.batchId}>
+                              {/* A line may break only BETWEEN trucks, the comma leading the next. */}
+                              {i > 0 && <wbr />}
+                              <TruckName code={carrier.code} plate={carrier.plate} lead={i > 0 ? ', ' : undefined} />
+                            </span>
+                          ))}
+                          {carriedAfter}
+                        </>
+                      ) : (
+                        tbc('tileContinuation')
+                      )}
                     </td>
                   ) : (
                     <td className={`p-2 text-right font-mono font-bold ${profitClass(row.profitUsd)}`}>
@@ -350,9 +377,13 @@ export default async function ProfitPage({
           </summary>
           <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 font-mono text-xs">
             {untracked.rows.map((row) => (
-              <Link key={row.batchId} href={`/batches/${row.batchId}`} className="text-brand-700">
-                {row.code}
-              </Link>
+              <TruckName
+                key={row.batchId}
+                code={row.code}
+                plate={row.plate}
+                href={`/batches/${row.batchId}`}
+                linkClassName="text-brand-700"
+              />
             ))}
           </p>
         </details>

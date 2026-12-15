@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { dealOptionLabel } from '@/modules/wms/deals/cargo-label';
 import { latestTxDate } from '@/modules/wms/finance/dates';
 import { shownDealChoice } from '@/modules/wms/finance/truck-deal';
+import { truckName } from '@/modules/platform/text/truck-name';
 import { useTranslations } from 'next-intl';
 import { TruckDealSelect, questionValues, type TruckDealQuestion } from '@/components/truck-deal-select';
 import { truckDealErrorKey } from '@/components/truck-deal-errors';
@@ -60,6 +61,8 @@ export function TxForm({
   trips: {
     batchId: string;
     code: string;
+    /** The truck's plate — the option reads «TAS-012 [01A123BC]», the value stays the id (2026-12-10). */
+    plate: string | null;
     unpriced: boolean;
     crossesBorder: boolean;
     /**
@@ -264,7 +267,7 @@ export function TxForm({
           <option value="">— {t('txTruck')}</option>
           {trips.map((trip) => (
             <option key={trip.batchId} value={trip.batchId}>
-              {trip.code}
+              {truckName(trip.code, trip.plate)}
               {trip.unpriced ? ` · ${t('txTruckUnpriced')}` : ''}
             </option>
           ))}

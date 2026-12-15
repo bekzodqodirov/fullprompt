@@ -1,11 +1,11 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { setCostAccountAction } from '@/app/(protected)/costs/actions';
 import { parseTypedMoney } from '@/modules/wms/calc/money-input';
+import { TruckName } from '@/components/truck-name';
 import { mergeDuplicateAction, setCostStaffAction } from './actions';
 
 export interface QueueRow {
@@ -17,7 +17,8 @@ export interface QueueRow {
   costDate: string;
   note: string | null;
   enteredByName: string;
-  where: { href: string; label: string } | null;
+  /** `plate`: a truck's or a factory trip's, printed beside the label; null otherwise. */
+  where: { href: string; label: string; plate: string | null } | null;
   /** A 1:1 duplicate the M4a rule found — one press merges it. */
   suggestion: { expenseId: string; label: string } | null;
   /**
@@ -196,9 +197,7 @@ function Row({
           {row.where && (
             <>
               {' · '}
-              <Link href={row.where.href} className="text-brand-700 underline">
-                {row.where.label}
-              </Link>
+              <TruckName code={row.where.label} plate={row.where.plate} href={row.where.href} />
             </>
           )}
         </span>

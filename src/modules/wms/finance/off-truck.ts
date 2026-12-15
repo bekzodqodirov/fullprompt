@@ -5,6 +5,7 @@ import { usersWithPermission } from '../../platform/notifications/service';
 import { internalLegSql } from '../batches/internal';
 import { FOUND_BACK_CAUSES, FOUND_BACK_SQL, clientAboardSql, riderRowsSql, rideMovementSql } from '../batches/riders';
 import type { Exec } from './unpriced';
+import { truckName } from '../../platform/text/truck-name';
 
 /**
  * A price whose cargo left the truck (owner, 2026-09-25, Q21a: «ogohlantirish
@@ -45,7 +46,14 @@ import type { Exec } from './unpriced';
  */
 export interface OffTruckPrice {
   batchId: string;
+  /** The truck's code — a key and a link; `truckName(batchCode, batchPlate)` is what is printed. */
   batchCode: string;
+  /**
+   * Its plate, read beside the code so every surface naming this price's truck
+   * can print «TAS-012 [01A123BC]» (the owner, 2026-12-10) — never folded into
+   * `batchCode`, which the screens and the moves still look trucks up by.
+   */
+  batchPlate: string | null;
   batchStatus: string;
   /** The truck's origin warehouse code — where a found-back carton was found. */
   originCode: string | null;
@@ -62,8 +70,8 @@ export interface OffTruckPrice {
   dropCause: 'short_loaded' | 'found_back' | 'taken_back' | 'mixed' | null;
   /** The pair's own dropped cartons (never the truck's whole manifest). */
   droppedBoxIds: string[];
-  /** Where the dropped cartons ride now (pointer or ride), code-sorted. */
-  droppedTo: { batchId: string; code: string; boxes: number }[];
+  /** Where the dropped cartons ride now (pointer or ride), code-sorted; `plate` for the printed name. */
+  droppedTo: { batchId: string; code: string; plate: string | null; boxes: number }[];
   /**
    * The live charges behind `chargedUsd`, for «🚚 Ko'chirish» (own currency),
    * each with its deal — a truck priced from the table carries one part per
@@ -248,7 +256,7 @@ export async function offTruckPrices(
        GROUP BY 1, 2, 3
     )
     SELECT p.batch_id, p.client_id, p.charged_usd, p.priced_at, a.aboard,
-           bt.code AS batch_code, bt.status AS batch_status, ow.code AS origin_code,
+           bt.code AS batch_code, bt.vehicle_plate AS batch_plate, bt.status AS batch_status, ow.code AS origin_code,
            c.client_code, c.name AS client_name,
            coalesce((SELECT array_agg(DISTINCT d.box_id::text) FROM ot_drops d
                       WHERE d.batch_id = p.batch_id AND d.client_id = p.client_id), '{}') AS dropped_ids,
@@ -256,7 +264,8 @@ export async function offTruckPrices(
                       WHERE g.batch_id = p.batch_id AND g.client_id = p.client_id), '{}') AS grew_ids,
            (SELECT CASE WHEN count(DISTINCT d.how) > 1 THEN 'mixed' ELSE min(d.how) END
               FROM ot_drops d WHERE d.batch_id = p.batch_id AND d.client_id = p.client_id) AS drop_cause,
-           coalesce((SELECT json_agg(json_build_object('batchId', nb.id, 'code', nb.code, 'boxes', x.boxes) ORDER BY nb.code)
+           coalesce((SELECT json_agg(json_build_object('batchId', nb.id, 'code', nb.code, 'plate', nb.vehicle_plate,
+                                             'boxes', x.boxes) ORDER BY nb.code)
                        FROM ot_dest x JOIN batches nb ON nb.id = x.to_batch
                       WHERE x.from_batch = p.batch_id AND x.client_id = p.client_id), '[]'::json) AS dropped_to,
            (SELECT json_agg(json_build_object('id', lc.id, 'amount', lc.amount, 'currency', lc.currency,
@@ -282,6 +291,7 @@ export async function offTruckPrices(
     priced_at: string;
     aboard: boolean;
     batch_code: string;
+    batch_plate: string | null;
     batch_status: string;
     origin_code: string | null;
     client_code: string;
@@ -289,13 +299,14 @@ export async function offTruckPrices(
     dropped_ids: string[];
     grew_ids: string[];
     drop_cause: 'short_loaded' | 'found_back' | 'taken_back' | 'mixed' | null;
-    dropped_to: { batchId: string; code: string; boxes: number }[] | string;
+    dropped_to: { batchId: string; code: string; plate: string | null; boxes: number }[] | string;
     charges: { id: string; amount: string | number; currency: string; dealCode: string | null }[] | null;
   }[];
 
   return rows.map((row) => ({
     batchId: row.batch_id,
     batchCode: row.batch_code,
+    batchPlate: row.batch_plate,
     batchStatus: row.batch_status,
     originCode: row.origin_code,
     clientId: row.client_id,
@@ -312,7 +323,12 @@ export async function offTruckPrices(
     dropCause: row.drop_cause,
     droppedBoxIds: row.dropped_ids ?? [],
     droppedTo: (typeof row.dropped_to === 'string' ? JSON.parse(row.dropped_to) : row.dropped_to).map(
-      (d: { batchId: string; code: string; boxes: number }) => ({ batchId: d.batchId, code: d.code, boxes: Number(d.boxes) }),
+      (d: { batchId: string; code: string; plate: string | null; boxes: number }) => ({
+        batchId: d.batchId,
+        code: d.code,
+        plate: d.plate ?? null,
+        boxes: Number(d.boxes),
+      }),
     ),
     charges: (row.charges ?? []).map((c) => ({
       id: c.id,
@@ -386,7 +402,7 @@ export async function notifyPricedCargoLeft(
     type: 'PricedCargoLeft',
     exceptUserId: actorId ?? null,
     text:
-      `💰 ${rows[0]!.batchCode} — narx qo‘yilgan, yuki qoldi\n` +
+      `💰 ${noticeTruck(rows[0]!)} — narx qo‘yilgan, yuki qoldi\n` +
       lines.join('\n') +
       (rows.length > lines.length ? `\n… +${rows.length - lines.length}` : '') +
       `\nNarxni yuk ketgan mashinaga buxgalter ko‘chiradi (🚚 Ko‘chirish).` +
@@ -431,7 +447,7 @@ export async function notifyPricedCargoGrew(
     type: 'PricedCargoGrew',
     exceptUserId: actorId ?? null,
     text:
-      `💰 ${told[0]!.batchCode} — narx qo‘yilgandan keyin yuk ko‘paydi\n` +
+      `💰 ${noticeTruck(told[0]!)} — narx qo‘yilgandan keyin yuk ko‘paydi\n` +
       told.map((row) => `${row.clientCode} $${row.chargedUsd.toFixed(2)} — +${row.grewBoxIds.length} karobka narxsiz`).join('\n') +
       `\nQo‘shilgan karobkalarga narx qo‘ying yoki narxni qayta kiriting.` +
       `\n${appUrl}/batches/${batchId}/pricing`,
@@ -475,11 +491,22 @@ export async function notifyPricedCargoTakenBack(
     type: 'PricedCargoLeft',
     exceptUserId: actorId ?? null,
     text:
-      `💰 ${told[0]!.batchCode} — narx qo‘yilgandan keyin yuk kamaydi\n` +
+      `💰 ${noticeTruck(told[0]!)} — narx qo‘yilgandan keyin yuk kamaydi\n` +
       told
         .map((row) => `${row.clientCode} $${row.chargedUsd.toFixed(2)} — ${row.droppedBoxIds.length} karobka mashinadan chiqdi`)
         .join('\n') +
       `\nNarxni kamaytiring yoki qayta kiriting.` +
       `\n${appUrl}/batches/${batchId}/pricing`,
   });
+}
+
+/**
+ * The truck the three price notices above name — «TAS-012 [01A123BC]»
+ * (`truckName`, the owner's 2026-12-10). The plate is the one
+ * `offTruckPrices` reads beside the code (`batchPlate`); `batchCode` stays the
+ * key the pricing page looks the truck up by. The text is stored as it is
+ * sent, so a plate typed afterwards is not on a notice already written.
+ */
+function noticeTruck(row: { batchCode: string; batchPlate: string | null }): string {
+  return truckName(row.batchCode, row.batchPlate);
 }

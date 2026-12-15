@@ -31,7 +31,7 @@
 | 15 | a | «telefon qiling» → number + hour → a task; who is a setting | `STAGE-3A.md` §4.3 P3 (`hand_over`, `designated('callback')`, task origin `agent`) | built |
 | 16 | b ⚠ | code alone, ≤ 10 a day, each shown to him for two weeks; one-tap first | one tap: `STAGE-1B-1C.md` §4.6 P6; alone: `STAGE-4-6.md` §5.3-§5.4 P1 («Ha», `limits.perDay`, the watch window, cancel) | built — `STAGE-3B.md` §6.3 said «O'zi at stage 5»: **contradicted → fixed** («Nazoratda»; stage 5 allows `odam` / `sorab` / `nazoratda` and no plan builds `ozi` for this act) |
 | 17 | c | avia address: his, each time | `STAGE-1B-1C.md` §4.6 (no address block on a flight); `STAGE-3B.md` §4.2, §6.3 (`tell_avia_address` fixed «Faqat odam»); `STAGE-4-6.md` §4.2 | built (by keeping `withAviaRule` untouched) |
-| 18 | note | Horgos priced by the Kashgar column; Kashgar's address from him | `STAGE-4-6.md` §4.3 (`tariff_zone_follows`, chosen on `/admin/tarif`), §4.4 P1 (`withOriginAddressRule`, `origin_address`) | built; «do we receive in Kashgar» is question 3 |
+| 18 | note | Horgos priced by the Kashgar column; Kashgar's address from him | **the column: BUILT 2026-12-09** as a fixed follow (`TARIFF_ZONE_FOLLOWS`, docs/TARIF-ROYXAT.md §9 — supersedes `STAGE-4-6.md` §4.3 `tariff_zone_follows`); the AI telling it: §4.4 P1 (`withOriginAddressRule`, `origin_address`) | column built; «do we receive in Kashgar» is question 3 |
 | 19 | c | another city: his | `foreign_destination` kept (`STAGE-0-1A.md` §6.2); `STAGE-3B.md` §4.3 (refusal inside the price tools), §6.3 | built |
 | 20 | a + note | sells three services; pickup and buying: collect, hand over; to whom — on a screen | `STAGE-3A.md` §4.3 P3 (`designated('pickup')`, `designated('buying')`) | built |
 | 21 | a | names the ways to pay; the card number from a person (a setting) | `STAGE-3A.md` §4.3 (a Bilimlar fact — his chore), §4.2 (`card_number`, verbatim, always a card) | built |
@@ -375,7 +375,7 @@ c) avval shu gaplar eski so'z qoidalariga qo'shiladi, birinchi bosqich undan key
 
 ### 4 dan oldin
 
-**45.** **«Xorgos narxi = Qashqar narxi»** (18-javobingiz) qanday saqlansin? ⭐ a) «Tarif» sahifasida bitta tanlov: Xorgos doim Qashqar ustunidan o'qiydi (Qashqarni o'zgartirsangiz — ikkalasi o'zgaradi) · b) Qashqar qatorlari Xorgosga bir marta nusxalanadi, keyin ikkalasi alohida yuradi. [4-6 · 4.11-2]
+**45.** — **ANSWERED «a» on 2026-12-09 and BUILT** as a FIXED follow from 09.12.2026, with no page switch (docs/TARIF-ROYXAT.md §9; a switch is his to ask for). Asked as: **«Xorgos narxi = Qashqar narxi»** (18-javobingiz) qanday saqlansin? ⭐ a) «Tarif» sahifasida bitta tanlov: Xorgos doim Qashqar ustunidan o'qiydi (Qashqarni o'zgartirsangiz — ikkalasi o'zgaradi) · b) Qashqar qatorlari Xorgosga bir marta nusxalanadi, keyin ikkalasi alohida yuradi. [4-6 · 4.11-2]
 
 **46.** **Qashqar / Xorgosdan yetkazish muddati** mijozga nima deb aytilsin? ⭐ a) siz yozmaguningizcha muddat aytilmaydi · b) «15-25 kun» (Xitoyning boshqa skladlari bilan bir xil). [4-6 · 4.11-3]
 

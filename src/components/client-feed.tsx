@@ -12,6 +12,7 @@ import { lentaAdmission } from '@/modules/wms/crm/thread-door';
 import { threadHrefsFor } from '@/modules/wms/crm/thread';
 import { OFFICE_TZ } from '@/modules/platform/time/tashkent';
 import { arrivalLabel } from '@/modules/wms/documents/arrival-label';
+import { truckName } from '@/modules/platform/text/truck-name';
 import Link from 'next/link';
 import { FeedNoteBox } from './client-feed-note';
 import { feedNoteTarget } from './feed-note-target';
@@ -378,8 +379,12 @@ export function FeedRow({
         item.kind === 'lost') && (
         <p className="font-semibold">
           {[
-            item.meta.batch ? String(item.meta.batch) : null,
-            item.meta.plate ? String(item.meta.plate) : null,
+            // ONE part, the truck as `truckName` prints it — «TAS-012
+            // [01A123BC]» (2026-12-10) — so the lenta names a truck the way
+            // its own factory-trip line above and every other screen do.
+            item.meta.batch
+              ? truckName(String(item.meta.batch), typeof item.meta.plate === 'string' ? item.meta.plate : null)
+              : null,
             item.meta.warehouse ? String(item.meta.warehouse) : null,
             `${String(item.meta.boxes ?? 0)} ${t('feedBoxes')}`,
             // Only the arrival distinguishes "ready to collect" from "here":

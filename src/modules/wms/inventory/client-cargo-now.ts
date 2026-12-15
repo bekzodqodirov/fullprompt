@@ -135,6 +135,8 @@ export async function clientCargoRows(clientIds: string[]): Promise<ClientCargoR
 export interface CargoTruck {
   id: string;
   code: string;
+  /** The office's card prints it beside the code (2026-12-10); this reader is staff-only. */
+  plate: string | null;
   status: string;
   originWarehouseId: string;
   destWarehouseId: string;
@@ -155,6 +157,7 @@ export async function cargoTrucks(batchIds: string[]): Promise<Map<string, Cargo
     .select({
       id: batches.id,
       code: batches.code,
+      plate: batches.vehiclePlate,
       status: batches.status,
       originWarehouseId: batches.originWarehouseId,
       destWarehouseId: batches.destWarehouseId,
@@ -173,6 +176,7 @@ export async function cargoTrucks(batchIds: string[]): Promise<Map<string, Cargo
     out.set(r.id, {
       id: r.id,
       code: r.code,
+      plate: r.plate,
       status: r.status,
       originWarehouseId: r.originWarehouseId,
       destWarehouseId: r.destWarehouseId,

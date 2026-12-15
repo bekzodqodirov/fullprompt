@@ -557,8 +557,9 @@ const CALC_STEPS = [
   'go_aipk',
   'zone_cn',
   'zone_kashgar',
-  // The Horgos round (2026-09-29): a third zone, drawn only once he has
-  // priced it (`zoneKeyboard`), refused in words if an old button is pressed.
+  // The Horgos round (2026-09-29): a third zone, drawn only while the tariff
+  // prices it (`zoneKeyboard`) — from 09.12.2026 by Kashgar's column (§9) —
+  // refused in words if an old button is pressed.
   'zone_horgos',
   'cert',
   'skip',
@@ -693,9 +694,9 @@ export type ZoneStep = Extract<CalcStep, `zone_${string}`>;
 /**
  * Each zone button: the tariff zone it lands on the request, the road it
  * writes onto the collection, and its label. His two seeded zones plus
- * «horgos», which HE prices on /admin/tarif (answer 22: «uni sistemadan men
- * ozim kirita olamanku») — the button appears once a price exists, never
- * before, because an unpriced zone is silently dropped at landing
+ * «horgos», priced from 09.12.2026 by Kashgar's column (his «1 a»,
+ * `TARIFF_ZONE_FOLLOWS`, docs/TARIF-ROYXAT.md §9) — the button appears while a
+ * price exists, never before, because an unpriced zone is silently dropped at landing
  * (`requestCalc`) and the seller would be told «zona tanlanmagan» after
  * choosing one. Yiwu/Guangzhou cargo stays «cn» whichever border its truck
  * takes (his 21a); «horgos» is cargo whose road STARTS at Horgos (15c).

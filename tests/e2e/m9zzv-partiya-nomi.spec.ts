@@ -25,6 +25,9 @@ const YW_OPERATOR = '+998900000006';
 const ACCOUNTANT = '+998900000010';
 const run = newRun();
 let truckPath = '';
+// The truck's plate (2026-12-10: «partiya nomi yonida mashina nomi ham
+// korinsin»). Typed on THIS spec's own truck, which its cleanup deletes.
+const PLATE = '90Z909ZZ';
 
 async function login(page: Page, phone: string) {
   await page.context().clearCookies();
@@ -44,6 +47,21 @@ test('mint: a truck of this run, on the road, one carton aboard', async () => {
   } finally {
     await sql.end();
   }
+});
+
+test('the Mashina tab takes a plate, and the header shows it BESIDE the name — the h1 stays the name', async ({ page }) => {
+  expect(truckPath).toMatch(/^\/batches\//);
+  await login(page, LOGIST);
+  await page.goto(`${truckPath}/mashina`);
+  const plateInput = page.locator('input[name="vehiclePlate"]');
+  await plateInput.fill(PLATE);
+  await page.locator('form').filter({ has: plateInput }).locator('button[type="submit"]').click();
+  const head = page.getByTestId('batch-head');
+  await expect(head.getByTestId('batch-plate')).toHaveText(PLATE, { timeout: 15_000 });
+  // A sibling of the h1, never inside it: the h1 is the name the rename edits
+  // and every spec reads, and a chip inside it would change both.
+  await expect(head.locator('h1')).toHaveText(run.oldCode);
+  await expect(head.locator('h1').getByTestId('batch-plate')).toHaveCount(0);
 });
 
 test('the logist renames it on the road: Cyrillic named live, the confirm shows what is stored', async ({ page }) => {
@@ -111,6 +129,9 @@ test('the logist renames it on the road: Cyrillic named live, the confirm shows 
   expect(message).toContain(run.oldCode);
   await expect(page.getByTestId('batch-former-codes')).toContainText(run.oldCode);
   await expect(page.getByTestId('batch-rename-log')).toHaveCount(1);
+  // A former name is a NAME and stays bare (design R3); the current one keeps its plate beside it.
+  await expect(page.getByTestId('batch-former-codes')).not.toContainText(PLATE);
+  await expect(head.getByTestId('batch-plate')).toHaveText(PLATE);
 });
 
 test('⌘K finds it by the old name; the archive does not (it is still on the road)', async ({ page }) => {

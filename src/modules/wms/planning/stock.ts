@@ -149,13 +149,17 @@ export async function plannableStock(warehouseId: string) {
   // from its one home, computed once for the loose lots AND the crates'
   // member lots together; the planner keeping one arrival's cargo together
   // is exactly what the sheet groups by. Printed as the sheet's LABELS, so a
-  // factory trip reads «ZR-… · factory · plate» here as it does there.
+  // truck reads «KAS-012 [01A123BC]» and a factory trip «ZR-… [plate] ·
+  // factory» here as it does there — and shipped as an ARRAY (2026-12-10):
+  // the editor draws each label as one nowrap unit, so a wrap never hands a
+  // truck's plate to the next truck in the list (design R9).
   const arrivals = await arrivalsForLots(
     [...new Set([...rows.map((r) => r.lotId), ...crateRows.flatMap((c) => c.lotIds)])],
     warehouseId,
   );
-  const crateArrival = (lotIds: string[]) =>
-    [...new Set(lotIds.flatMap((lotId) => arrivals.get(lotId)?.labels ?? []))].join(', ');
+  const crateArrival = (lotIds: string[]) => [
+    ...new Set(lotIds.flatMap((lotId) => arrivals.get(lotId)?.labels ?? [])),
+  ];
 
   return {
     /** The check is on this server (0123 landed) — the editor draws its filter only then. */
@@ -172,7 +176,7 @@ export async function plannableStock(warehouseId: string) {
       perBoxKg: Number(r.totalWeightKg) / r.boxCount,
       perBoxM3: Number(r.totalVolumeM3) / r.boxCount,
       daysInStock: Math.floor((Date.now() - new Date(r.receivedAt).getTime()) / 86_400_000),
-      arrival: (arrivals.get(r.lotId)?.labels ?? []).join(', '),
+      arrival: arrivals.get(r.lotId)?.labels ?? [],
     })),
     crates: crateRows.map((c) => ({
       crateId: c.crateId,
@@ -196,6 +200,8 @@ export async function plannableStock(warehouseId: string) {
 /** One inbound truck as the plan editor prints it under a road lot. */
 export interface RoadTruck {
   code: string;
+  /** Its plate, printed beside the code (`truckName`); null when nobody typed one. */
+  plate: string | null;
   /** «at the gate» (arrived, or the phone puts it there), «on the road», or no word. */
   state: 'gate' | 'road' | 'unknown';
   /** `formatEtaRange` — «29.10 – 31.10» — on a moving rung with a schedule; else null. */
@@ -205,6 +211,8 @@ export interface RoadTruck {
 /** A factory trip heading to this warehouse — shown, never planned (his 2a). */
 export interface RoadFactoryTrip {
   code: string;
+  /** The trip's truck plate, beside its code as everywhere (2026-12-10). */
+  plate: string | null;
   status: string;
   lines: { owner: string; goods: string; boxes: number }[];
 }
@@ -276,18 +284,22 @@ export async function roadStock(warehouseId: string) {
     trucksOnRoadRows(truckIds),
     truckIds.length
       ? db
-          .select({ id: batches.id, code: batches.code })
+          .select({ id: batches.id, code: batches.code, plate: batches.vehiclePlate })
           .from(batches)
           .where(inArray(batches.id, truckIds))
-      : Promise.resolve([] as { id: string; code: string }[]),
+      : Promise.resolve([] as { id: string; code: string; plate: string | null }[]),
   ]);
-  const codeOf = new Map(codes.map((b) => [b.id, b.code]));
+  // The plate is read here for every truck — `TruckRow` (the road words'
+  // shape, shared with the board and the bot) carries none.
+  const truckOf = new Map(codes.map((b) => [b.id, b]));
   const truckView = (id: string): RoadTruck => {
     const row = onRoad.get(id);
-    if (!row) return { code: codeOf.get(id) ?? '—', state: 'unknown', eta: null };
-    if (row.status === 'arrived' || row.atGate) return { code: row.code, state: 'gate', eta: null };
+    const plate = truckOf.get(id)?.plate ?? null;
+    if (!row) return { code: truckOf.get(id)?.code ?? '—', plate, state: 'unknown', eta: null };
+    if (row.status === 'arrived' || row.atGate) return { code: row.code, plate, state: 'gate', eta: null };
     return {
       code: row.code,
+      plate,
       state: 'road',
       eta: row.eta ? formatEtaRange(row.eta.fromIso, row.eta.toIso) : null,
     };
@@ -298,6 +310,7 @@ export async function roadStock(warehouseId: string) {
     .filter((t) => t.status === 'on_road' || t.status === 'arrived')
     .map((t) => ({
       code: t.code,
+      plate: t.vehiclePlate,
       status: t.status,
       lines: t.stops.flatMap((stop) =>
         stop.owners.flatMap((owner) =>
@@ -331,7 +344,7 @@ export async function roadStock(warehouseId: string) {
       perBoxKg: Number(r.totalWeightKg) / r.boxCount,
       perBoxM3: Number(r.totalVolumeM3) / r.boxCount,
       daysInStock: null as number | null,
-      arrival: '',
+      arrival: [] as string[],
       road: {
         free: split.get(r.lotId)?.roadFree ?? 0,
         trucks: (r.trucks ?? []).filter(Boolean).map(truckView).sort((a, b) => a.code.localeCompare(b.code)),

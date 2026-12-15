@@ -226,6 +226,7 @@ export default async function BatchTruckTabPage({ params }: { params: Promise<{ 
               <RerouteForm
                 batchId={batch.id}
                 batchCode={batch.code}
+                batchPlate={batch.vehiclePlate}
                 fromId={batch.destWarehouseId}
                 fromCode={head.destCode}
                 targets={rerouteOptions.options}

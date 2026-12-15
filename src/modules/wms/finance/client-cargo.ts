@@ -20,6 +20,7 @@ import { ledgerAlias, signedUsdSql } from './ledger-sql';
 import { rideMovementSql } from '../batches/riders';
 import { offTruckPrices } from './off-truck';
 import { uncoveredTripsOn } from './unpriced';
+import { truckName } from '../../platform/text/truck-name';
 
 /**
  * Where a client's cargo is, what it weighs, and which money belongs to it.
@@ -34,6 +35,8 @@ import { uncoveredTripsOn } from './unpriced';
 export interface CargoTrip {
   batchId: string;
   batchCode: string;
+  /** The truck's plate beside its code — `truckName(batchCode, batchPlate)` is what a screen prints (2026-12-10). */
+  batchPlate: string | null;
   originCode: string | null;
   destCode: string | null;
   status: string;
@@ -61,7 +64,11 @@ export interface CargoTrip {
    * unpriced even when A carries a price.
    */
   unpriced: boolean;
-  /** Cartons that left this truck after its price (Q21 / Q2), or null. */
+  /**
+   * Cartons that left this truck after its price (Q21 / Q2), or null. `to` is
+   * the trucks they ride now as PRINTED names («TAS-012 [01A123BC]») — read
+   * only to be printed, never to look a truck up.
+   */
   dropped: { boxes: number; to: string[]; cause: 'short_loaded' | 'found_back' | 'taken_back' | 'mixed' | null } | null;
   /**
    * The truck crosses a border (or one end's country is unknown — an unknown
@@ -81,11 +88,16 @@ export interface CargoTrip {
 export interface CargoOffTrip {
   batchId: string;
   batchCode: string;
+  /** The truck's plate, for `truckName` where it is printed. */
+  batchPlate: string | null;
   status: string;
   chargedUsd: number;
   owedUsd: number;
   reason: 'loading' | 'no_cargo';
-  /** Codes of the trucks the client's dropped cartons ride now. */
+  /**
+   * The trucks the client's dropped cartons ride now, as printed names
+   * (`truckName` — code and plate); a printed line, never a key.
+   */
   droppedTo: string[];
   crossesBorder: boolean;
 }
@@ -149,6 +161,7 @@ export async function clientCargo(clientId: string): Promise<ClientCargo> {
       .select({
         batchId: batches.id,
         batchCode: batches.code,
+        batchPlate: batches.vehiclePlate,
         originCode: warehouses.code,
         destCode: dest.code,
         originCountry: warehouses.country,
@@ -179,6 +192,7 @@ export async function clientCargo(clientId: string): Promise<ClientCargo> {
       .groupBy(
         batches.id,
         batches.code,
+        batches.vehiclePlate,
         warehouses.code,
         dest.code,
         warehouses.country,
@@ -280,6 +294,7 @@ export async function clientCargo(clientId: string): Promise<ClientCargo> {
           .select({
             batchId: batches.id,
             batchCode: batches.code,
+            batchPlate: batches.vehiclePlate,
             status: batches.status,
             originCountry: sql<string | null>`(SELECT w.country FROM warehouses w WHERE w.id = ${batches}.origin_warehouse_id)`,
             destCountry: sql<string | null>`(SELECT w.country FROM warehouses w WHERE w.id = ${batches}.dest_warehouse_id)`,
@@ -298,6 +313,7 @@ export async function clientCargo(clientId: string): Promise<ClientCargo> {
           [] as {
             batchId: string;
             batchCode: string;
+            batchPlate: string | null;
             status: string;
             originCountry: string | null;
             destCountry: string | null;
@@ -312,11 +328,12 @@ export async function clientCargo(clientId: string): Promise<ClientCargo> {
     .map((row) => ({
       batchId: row.batchId,
       batchCode: row.batchCode,
+      batchPlate: row.batchPlate,
       status: row.status,
       chargedUsd: cents(chargedByBatch.get(row.batchId) ?? 0),
       owedUsd: cents(owedOffTrip.get(row.batchId) ?? 0),
       reason: row.loading ? ('loading' as const) : ('no_cargo' as const),
-      droppedTo: (offTruckByBatch.get(row.batchId)?.droppedTo ?? []).map((d) => d.code),
+      droppedTo: (offTruckByBatch.get(row.batchId)?.droppedTo ?? []).map((d) => truckName(d.code, d.plate)),
       crossesBorder: crosses(row.originCountry, row.destCountry),
     }))
     .sort((a, b) => a.batchCode.localeCompare(b.batchCode));
@@ -324,6 +341,7 @@ export async function clientCargo(clientId: string): Promise<ClientCargo> {
   const trips = tripRows.map((row) => ({
     batchId: row.batchId,
     batchCode: row.batchCode,
+    batchPlate: row.batchPlate,
     originCode: row.originCode,
     destCode: row.destCode,
     status: row.status,
@@ -343,7 +361,7 @@ export async function clientCargo(clientId: string): Promise<ClientCargo> {
     dropped: (() => {
       const off = offTruckByBatch.get(row.batchId);
       if (!off || off.kind !== 'partial') return null;
-      return { boxes: off.droppedBoxIds.length, to: off.droppedTo.map((d) => d.code), cause: off.dropCause };
+      return { boxes: off.droppedBoxIds.length, to: off.droppedTo.map((d) => truckName(d.code, d.plate)), cause: off.dropCause };
     })(),
   }));
 

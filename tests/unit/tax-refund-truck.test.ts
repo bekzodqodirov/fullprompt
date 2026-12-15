@@ -185,14 +185,23 @@ describe('the reminder’s words (§J6)', () => {
     const texts = [
       taxRefundTruckText({
         truckCode: 'KA-045',
+        truckPlate: null,
         originName: 'Ivu',
         destName: 'Qashqar',
         prixods: [{ code: 'GS777', number: 'R-1', goods: 'Kurtka', cartons: 3 }],
         total: 2,
         link,
       }),
-      taxRefundDepartedText({ truckCode: 'KA-045', count: 2, codes: ['GS777', 'GS801'], link }),
-      taxRefundAfterPapersText({ code: 'GS777', number: 'R-1', on: true, truckCode: 'KA-045', sentToAgentAt: '2026-11-30', link }),
+      taxRefundDepartedText({ truckCode: 'KA-045', truckPlate: null, count: 2, codes: ['GS777', 'GS801'], link }),
+      taxRefundAfterPapersText({
+        code: 'GS777',
+        number: 'R-1',
+        on: true,
+        truckCode: 'KA-045',
+        truckPlate: null,
+        sentToAgentAt: '2026-11-30',
+        link,
+      }),
     ];
     for (const text of texts) expect(takeOwnLink(text, 'https://gsrwms.uz').url).toBe(link);
     expect(texts[0]).toContain('🧾 Tax refund — KA-045 (Ivu → Qashqar):');
@@ -203,18 +212,64 @@ describe('the reminder’s words (§J6)', () => {
     expect(texts[1]).toContain('Agentga hujjatlar yuborildimi?');
     expect(texts[2]).toContain('🧾 GS777 (R-1) tax refund belgisi qo‘yildi — KA-045 hujjatlari agentga 30.11 yuborilgan');
     expect(
-      taxRefundAfterPapersText({ code: 'GS777', number: null, on: false, truckCode: 'KA-045', sentToAgentAt: '2026-11-30', link }),
+      taxRefundAfterPapersText({
+        code: 'GS777',
+        number: null,
+        on: false,
+        truckCode: 'KA-045',
+        truckPlate: null,
+        sentToAgentAt: '2026-11-30',
+        link,
+      }),
     ).toContain('🧾 GS777 tax refund belgisi olib tashlandi');
   });
 
+  it('a plated truck is named with its plate beside the code in all three (2026-12-10)', () => {
+    const link = 'https://gsrwms.uz/batches/abc';
+    const prixods = [{ code: 'GS777', number: 'R-1', goods: 'Kurtka', cartons: 3 }];
+    const plate = '01A123BC';
+    const heads = [
+      taxRefundTruckText({ truckCode: 'KA-045', truckPlate: plate, originName: 'Ivu', destName: 'Qashqar', prixods, total: 1, link }),
+      taxRefundDepartedText({ truckCode: 'KA-045', truckPlate: plate, count: 1, codes: ['GS777'], link }),
+      taxRefundAfterPapersText({
+        code: 'GS777',
+        number: 'R-1',
+        on: true,
+        truckCode: 'KA-045',
+        truckPlate: plate,
+        sentToAgentAt: '2026-11-30',
+        link,
+      }),
+    ].map((text) => text.split('\n')[0]);
+    expect(heads).toEqual([
+      '🧾 Tax refund — KA-045 [01A123BC] (Ivu → Qashqar):',
+      '🧾 KA-045 [01A123BC] jo‘nadi — ichida 1 ta tax refund prixod: GS777',
+      '🧾 GS777 (R-1) tax refund belgisi qo‘yildi — KA-045 [01A123BC] hujjatlari agentga 30.11 yuborilgan, invoys/packing listni qayta yuklab, agentga qayta yuboring',
+    ]);
+  });
+
   it('«jo‘nadi» counts the PRIXODS it is given and lists the codes once each', () => {
-    const text = taxRefundDepartedText({ truckCode: 'KA-045', count: 3, codes: ['GS777', 'GS801'], link: 'https://x/y' });
+    const text = taxRefundDepartedText({
+      truckCode: 'KA-045',
+      truckPlate: null,
+      count: 3,
+      codes: ['GS777', 'GS801'],
+      link: 'https://x/y',
+    });
     expect(text.split('\n')[0]).toBe('🧾 KA-045 jo‘nadi — ichida 3 ta tax refund prixod: GS777, GS801');
   });
 
   it('a long list is named up to twenty lines and the rest counted', () => {
     const prixods = Array.from({ length: 23 }, (_, i) => ({ code: `GS${i}`, number: null, goods: '', cartons: 1 }));
-    const text = taxRefundTruckText({ truckCode: 'T', originName: 'A', destName: 'B', prixods, total: 23, link: 'https://x/y' });
+    const text = taxRefundTruckText({
+      truckCode: 'T',
+      truckPlate: null,
+      originName: 'A',
+      destName: 'B',
+      prixods,
+      total: 23,
+      link: 'https://x/y',
+    });
     expect(text.split('\n').filter((line) => line.startsWith('• '))).toHaveLength(20);
     expect(text).toContain('… yana 3 ta');
   });

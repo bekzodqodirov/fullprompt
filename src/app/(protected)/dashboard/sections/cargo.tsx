@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { getFormatter, getTranslations } from 'next-intl/server';
 import {
   loadCostMissing,
@@ -22,6 +23,23 @@ import { dayLabel, monthNames } from '@/components/charts/month-names';
 import { m3, num } from '@/components/charts/format';
 import { WarehouseFillRows } from '@/components/warehouse-fill';
 import { truckRoadWords } from '@/components/truck-road';
+import { TruckName } from '@/components/truck-name';
+import { truckNameParts } from '@/modules/platform/text/truck-name';
+
+/** «01A123BC · <the road's sentence>» — the plate a truck's row prints first in its sub line, when it has one. */
+function plateFirst(code: string, plate: string | null, sentence: ReactNode): ReactNode {
+  const shown = truckNameParts(code, plate).plate;
+  if (shown === null) return sentence;
+  return (
+    <>
+      <span className="font-mono" data-testid="truck-plate">
+        {shown}
+      </span>
+      {' · '}
+      {sentence}
+    </>
+  );
+}
 
 /**
  * «Yuk» under «Batafsil» (spec «D»): what happened since midnight, where the
@@ -138,7 +156,7 @@ export async function CargoSection({
             {costMissing.rows.map((batch) => (
               <li key={batch.id}>
                 <Link href={`/batches/${batch.id}`} className="flex gap-2 text-xs hover:bg-surface-sunken">
-                  <span className="font-mono font-bold text-brand-700">{batch.code}</span>
+                  <TruckName code={batch.code} plate={batch.plate} className="font-mono font-bold text-brand-700" />
                   <span className="font-mono">
                     {batch.originCode}→{batch.destCode}
                   </span>
@@ -294,7 +312,10 @@ export async function TrucksCard({ scopeKey }: { scopeKey: string }) {
                 value={<span className={`${TRUCK_CHIP[row.kind]} whitespace-nowrap`}>{word(row)}</span>}
                 pct={row.roadPct}
                 barClass={TRUCK_BAR[row.kind]}
-                sub={sub(row)}
+                // The plate FIRST in the sub line (2026-12-10): the label is a
+                // truncating line whose job is the code and the route, and the
+                // plate there would push the destination out at 360 px.
+                sub={plateFirst(row.code, row.plate, sub(row))}
               />
             </li>
           ))}

@@ -1145,7 +1145,8 @@ export interface TruckDealHead {
   title: string | null;
   deferred: boolean;
   cardPriced: boolean;
-  pricedTrucks: { batchId: string; code: string }[];
+  /** `code` is the key; `plate` rides beside it for the printed name (`truckName`). */
+  pricedTrucks: { batchId: string; code: string; plate: string | null }[];
 }
 
 export async function truckDealHeads(dealIds: string[]): Promise<Map<string, TruckDealHead>> {
@@ -1169,9 +1170,9 @@ export async function truckDealHeads(dealIds: string[]): Promise<Map<string, Tru
       // of the deal is not pre-filled over a part the compensation gave
       // back). From the deal's own prices (the deal_id index, 0045), never a
       // walk over every truck.
-      pricedTrucks: sql<{ batchId: string; code: string }[] | string | null>`(
-        SELECT json_agg(json_build_object('batchId', x.id, 'code', x.code) ORDER BY x.code)
-          FROM (SELECT DISTINCT pb.id, pb.code
+      pricedTrucks: sql<{ batchId: string; code: string; plate: string | null }[] | string | null>`(
+        SELECT json_agg(json_build_object('batchId', x.id, 'code', x.code, 'plate', x.vehicle_plate) ORDER BY x.code)
+          FROM (SELECT DISTINCT pb.id, pb.code, pb.vehicle_plate
                   FROM client_transactions pt
                   JOIN batches pb ON pb.id = pt.batch_id
                  WHERE pt.deal_id = ${deals}.id AND pt.type = 'charge'
@@ -1188,10 +1189,13 @@ export async function truckDealHeads(dealIds: string[]): Promise<Map<string, Tru
         title: row.title,
         deferred: Boolean(row.deferred),
         cardPriced: Boolean(row.cardPriced),
-        pricedTrucks: (typeof row.pricedTrucks === 'string' ? JSON.parse(row.pricedTrucks) : (row.pricedTrucks ?? [])) as {
-          batchId: string;
-          code: string;
-        }[],
+        pricedTrucks: (
+          (typeof row.pricedTrucks === 'string' ? JSON.parse(row.pricedTrucks) : (row.pricedTrucks ?? [])) as {
+            batchId: string;
+            code: string;
+            plate?: string | null;
+          }[]
+        ).map((truck) => ({ batchId: truck.batchId, code: truck.code, plate: truck.plate ?? null })),
       },
     ]),
   );
@@ -1329,6 +1333,13 @@ export async function clientLedger(clientId: string) {
       tx: clientTransactions,
       createdByName: users.fullName,
       batchCode: batches.code,
+      /**
+       * The row's truck plate, printed beside its code at RENDER (2026-12-10).
+       * Never the stored `void_reason` «ko‘chirildi: A → B», which keeps the
+       * bare codes it was written with — a plate typed later is not money
+       * history (R5).
+       */
+      batchPlate: batches.vehiclePlate,
       /** A compensation's prixod (0105): the lost cargo it pays for. */
       receiptNumber: receipts.number,
       /** …how many of its cartons are lost NOW, and of how many. */

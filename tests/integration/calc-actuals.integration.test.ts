@@ -890,6 +890,31 @@ describe('the band check reads the tariff the quote was priced under', () => {
 });
 
 /**
+ * Horgos reads Kashgar's column from 09.12.2026 (his «1 a», docs/TARIF-ROYXAT.md §9) — through the REAL seal and the
+ * REAL nazorat reader (review T5): a Horgos job is sealed at Kashgar's price under its own name, and its band check
+ * reads the column that priced it. Nothing global is written: the follow is code, and the seed's columns are read.
+ */
+describe('a Horgos job is sealed and checked against Kashgar’s column (§9)', () => {
+  it('the seal stores «horgos» with Kashgar’s band and rate; the nazorat finds the same band on arrival', async () => {
+    const deal = await freshDeal();
+    const requestId = await sealedJobOn(deal, 'horgos');
+    const receiptId = await receiptOn(deal, { boxes: 2 });
+    await setCalcLink(receiptId, requestId, 'all', ctx());
+    const sealed = (await db.query.calcVersions.findFirst({ where: eq(calcVersions.requestId, requestId) }))!;
+    // 1500 kg / 30 m³ = 50 kg/m³ — Kashgar's «1–100» band at $70 (the seed), under the name «horgos».
+    expect(sealed.freightZone).toBe('horgos');
+    expect(Number(sealed.freightBandMin)).toBe(1);
+    expect(Number(sealed.freightRate)).toBe(70);
+    expect(Number(sealed.freightListUsd)).toBe(2100);
+    const row = (await calcActuals({ scope: 'all', actorId })).find((r) => r.requestId === requestId);
+    expect(row?.band.refusal).toBeNull();
+    expect(row?.band.arrivedMin).toBe(1);
+    expect(row?.band.arrivedRate).toBe(70);
+    expect(row?.band.ok).toBe(true);
+  });
+});
+
+/**
  * A rastamojka quote needs no volume at all — nothing blocks a seal without
  * one — so a completeness rule keyed on volume ALONE leaves exactly that
  * section with no guard, and the row is scored on whatever fraction of the
@@ -1336,7 +1361,7 @@ async function freshDeal(): Promise<string> {
   return d!.id;
 }
 
-async function sealedJobOn(deal: string): Promise<string> {
+async function sealedJobOn(deal: string, zone = 'cn'): Promise<string> {
   const request = await openCalcRequest(
     {
       intakeDoor: null,
@@ -1353,7 +1378,7 @@ async function sealedJobOn(deal: string): Promise<string> {
     ctx(),
   );
   madeRequests.push(request.id);
-  await setFreightZone(request.id, 'cn', ctx());
+  await setFreightZone(request.id, zone, ctx());
   await sealCalc(
     request.id,
     { discountUsd: 0, discountReason: null, bandOverrideMin: null, bandOverrideReason: null, sawRev: await sawRev(request.id) },

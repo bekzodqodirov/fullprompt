@@ -1,5 +1,86 @@
 # CHANGELOG
 
+## 2026-12-10 — Partiya nomi yonida mashina raqami (Excelda ham, zavod reyslarida ham)
+
+So'rovingiz: «packing list yokida agentga jonatishdaku excellarda … partiya nomi yonida mashina nomi ham korinsin
+excelda ham … zavod reyslarida ham hudda shunday».
+
+**Migratsiya yo'q.** Deploydan keyin `/api/version` bugungi vaqtni ko'rsatishi kerak. **tg-listen ham qayta
+qurilsin** (Telegram xabarlari o'zgardi). Qadamlar: `docs/UPDATE.md` → «Mashina raqami partiya nomi yonida».
+
+### Nima o'zgardi
+- **Mashina raqami partiya nomi yonida, kvadrat qavsda:** «TAS-012 [01A123BC]». Zavod reysi ham xuddi shunday:
+  «ZR-00012 [01A123BC] · Yiwu toys» (avval raqam oxirida, zavoddan keyin turardi). Raqam yozilmagan bo'lsa, faqat
+  partiya nomi chiqadi. Mashina nomi raqamning o'zi bo'lsa, ikki marta yozilmaydi.
+- **Excel fayllarda:**
+  - agentga jo'natiladigan fayl — har bir partiya bloki sarlavhasida, har qatorning «Партия прихода» katagida, «В пути»
+    blokida, faylning birinchi qatorida esa rejaning o'z mashinasi;
+  - rasmli packing list, manifest, packing list qoralamasi;
+  - Ostatka, partiyalar ro'yxati, yo'ldagi yuklar, mijoz tarixi, «Partiya foydasi», Sarflar fayllari.
+  Bir katakda bir nechta mashina bo'lsa, har biri alohida qatorda yoziladi — raqam boshqa mashina nomi yoniga
+  tushib qolmasligi uchun. Ustunlar soni va tartibi o'zgarmadi.
+- **Ekranlarda:** partiya kartasi sarlavhasida nom yonida raqam belgisi chiqadi; Ostatka, reja, yuklash/tushirish,
+  doska, partiya kartasining «Narx» va boshqa bo'limlari, Sarflar, «Partiya foydasi», hisobotlar, mijoz kartasining
+  «Yuklar» va «Pul» bo'limlari, xarita (bosilganda ochiladigan oynada) — hammasida nom yonida raqam bor.
+- **Telegram:** yuklash/tushirish tugadi, yo'lda yo'qolgan karobka, narx qo'yilgan yuk o'zgardi, tax refund, qarzga
+  ruxsat so'rovi va boshqa xodimlar xabarlarida ham nom yonida raqam. Deploydan oldin yuborilgan xabarlar o'zgarmaydi.
+  Raqam keyinroq yozilsa yoki tuzatilsa, oldin yuborilgan xabarda eskisi qoladi.
+- **Botga raqamni yozsangiz** («01A123BC», «01 a 123 bc», rus harflari bilan ham) — o'sha mashina chiqadi. ⌘K qidiruv ham
+  shunday topadi.
+- **Raqam o'zgartirilsa** — partiya kartasining «Tarix» bo'limida kim, qachon, qaysi raqamdan qaysiga o'zgartirgani
+  yoziladi.
+- **O'zgarmadi:** mijozlarga ko'rinadigan joylar (mijoz boti, Mini App) — u yerda raqam yo'q; xaritadagi mashina
+  belgisi ustidagi qisqa yozuv; fayl nomlari; invoysdagi «Invoice №» (u partiya nomidan olinadi).
+
+### Savollar (shoshilinch emas)
+1. Mijoz o'z botida yoki Mini App'da mashina raqamini ko'rsinmi?
+   - a) ⭐ yo'q, faqat xodimlar ko'radi;
+   - b) ha, mijoz ham ko'rsin.
+2. Xaritada mashina belgisi ustida ham raqam yozilsinmi (hozir faqat bosilganda chiqadi)?
+   - a) ⭐ yo'q — belgilar ko'p bo'lsa bir-birining ustiga chiqib ketadi;
+   - b) ha.
+
+## 2026-12-09 — Horgos narxi = Qashqar narxi (javobingiz «1 a»)
+
+Javobingiz: «1 a / 2 a ozing merge qil». Tarif ro'yxati (PR #161) asosiy versiyaga birlashtirildi. Horgos endi o'zi
+Qashqar narxiga ergashadi.
+
+**Migratsiya yo'q.** Agar 0154 serveringizda hali bo'lmasa, bu o'zgarish u bilan birga keladi (son **155**).
+Aks holda faqat `/api/version` bugungi vaqtni ko'rsatishi kerak. **tg-listen ham qayta qurilsin.** Qadamlar:
+`docs/UPDATE.md` → «Horgos — Qashqar narxi bilan».
+
+### Nima o'zgardi
+- **09.12.2026 dan Horgos yo'lkirasi — Qashqar yo'lkirasi, har kuni.** «Yo'lkira tarifi» sahifasida Qashqar narxini
+  o'zgartirsangiz, Horgos ham o'sha sanadan o'zi o'zgaradi. Oldindan yozilgan Qashqar ro'yxatini 🗑 qilsangiz, Horgos
+  ham o'sha ro'yxatdan qaytadi.
+- **O'tgan kunlar o'zgarmaydi.** 09.12.2026 gacha bo'lgan kunlar oldingidek hisoblanadi.
+- **Horgosda o'z jadvali yo'q.** Kartasida: «🔗 Narxi «Qashqar → Toshkent» bilan bir xil — 09.12.2026 dan». Qashqar
+  kartasida va uni tahrirlashda: «Horgos ham shu narx bilan hisoblanadi». «Qashqar narxlaridan to'ldirish» tugmasi olib
+  tashlandi.
+- **Horgosga ilgari o'z narxi yozilgan bo'lsa:**
+  - 09.12.2026 gacha bo'lgan sanadagisi o'sha kunlar uchun «Tarix»da qoladi;
+  - 09.12.2026 va undan keyingi sanadagisi ishlatilmaydi va kartada shunday deb yoziladi. Yonida 🗑 bor: o'chirsangiz,
+    hech qaysi narx o'zgarmaydi. Shunday ro'yxat turgan bo'lsa, xato yozilgan yo'nalishni Horgosga ko'chirib
+    bo'lmaydi — sahifa buni aytadi: avval shu 🗑, keyin «→ Ko'chirish».
+- **Botda «📦 Horgos skladidan → O'zbekiston» tugmasi chiqadi.** VED Horgos ishini hisoblab, muhrlay oladi. Bunday ishda
+  «Готово» o'rniga «Muhrlash» bosiladi (tizim «Готово»ni qabul qilmaydi — boshqa narxli ishlardagidek). Bot yoki AI
+  Horgosdan kelgan ishni ochsa, yo'nalish «Horgos» bo'lib saqlanadi.
+- **Xato yozilgan yo'nalishni** (masalan «xorgos») Horgosga «→ Ko'chirish» qilsangiz, sahifa nima bo'lishini aniq
+  aytadi: qaysi sanadagi narxlari 09.12.2026 gacha qoladi, qaysilari ishlatilmaydi, nechta muhrlangan hisobning
+  nazorat tekshiruvi Qashqar narxi bilan o'qiladi.
+- **O'zgarmadi:**
+  - Yiwu/Guangzhou narxi;
+  - mashina yo'lkirasini bo'lish;
+  - AI sotuvchining narxi — u hozircha faqat Xitoy narxini o'zi aytadi; Horgos narxini o'zi aytishi keyingi bosqich.
+- **Faqat o'qish skripti** (deploydan keyin) Horgos qaysi narxni o'qishini va 09.12.2026 dan beri Qashqar narxi bilan
+  muhrlanmagan Horgos hisoblari bor-yo'qligini (odatda 0) yozadi.
+
+### Savol (shoshilinch emas)
+1. Horgos narxini keyinchalik Qashqardan **ajratish** kerak bo'lsa (masalan Horgos yo'li qimmatlasa), sahifada tugma
+   yo'q — menga yozasiz, sanadan boshlab ajratamiz. Shu yetarlimi?
+   - a) ⭐ ha, kerak bo'lganda aytaman;
+   - b) sahifaga «Alohida narx» tugmasi qo'yilsin.
+
 ## 2026-12-09 — AI sotuvchi: 01.01.2027 dagi tarif almashinuviga tayyorgarlik («Sana»)
 
 Saytdagi mashina narxlari jadvali **31.12.2026** da tugaydi. 1-yanvardan AI mashina yo'lkirasini faqat «/admin/tarif»
@@ -19,6 +100,7 @@ dagi Xitoy ustunidan aytadi. Shu kunni oldindan tekshirib qo'yish uchun ikki nar
   javoblar to'xtab turmaydi. Agar keyin o'sha ro'yxatni yana o'zgartirsangiz — hatto eski narxga qaytarsangiz ham —
   tasdiq bekor bo'ladi va qaytadan bosish kerak. Bugungi «✅ Tarif to'g'ri» bunga tegmaydi.
 - AI ga beriladigan vosita nomi «saytdagi kalkulyator narxi» emas, endi «yo'lkira jadvali narxi».
+
 
 ## 2026-12-08 — Yo'lkira tarifi: ro'yxat bilan kiritish
 

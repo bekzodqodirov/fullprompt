@@ -31,6 +31,7 @@ import { ARRIVED_ON_A_TRUCK, notSentBackSql } from '../documents/arrivals';
 import { byShelf, shelfBefore } from '../boxes/shelf';
 import { claimLandedForRoadTx, closeRoadOwedTx, planRoadReady, type RoadOn } from '../planning/road';
 import { codeIdentity } from '../labels/code-identity';
+import { truckName } from '../../platform/text/truck-name';
 import { lotRuShownSql } from '../receipts/lot-name';
 import { doorOpens, type CountDoor } from './count-door';
 import {
@@ -620,6 +621,7 @@ export async function landUnloadInput(
       payload: {
         batchId: input.batchId,
         batchCode: batch.code,
+        batchPlate: batch.vehiclePlate ?? null,
         warehouseId: batch.destWarehouseId,
         shortCodes: rogue.map((b) => b.shortCode),
       },
@@ -977,6 +979,7 @@ export async function finishUnload(
         payload: {
           batchId,
           batchCode: batch.code,
+          batchPlate: batch.vehiclePlate ?? null,
           shortCodes: missing.map((b) => b.shortCode),
           lots: missingLots,
         },
@@ -1081,7 +1084,12 @@ export async function missingLotLines(
 
 async function notifyUnloadSummary(
   batchId: string,
-  result: { batch: { code: string }; missing: string[]; missingLots: MissingLotLine[]; accepted: number },
+  result: {
+    batch: { code: string; vehiclePlate: string | null };
+    missing: string[];
+    missingLots: MissingLotLine[];
+    accepted: number;
+  },
   actorId: string | null | undefined,
 ): Promise<void> {
   const userIds = await usersWithPermission('plans.manage');
@@ -1103,7 +1111,7 @@ async function notifyUnloadSummary(
     type: 'UnloadFinished',
     exceptUserId: actorId ?? null,
     text:
-      `📥 ${result.batch.code} — tushirish tugadi\n` +
+      `📥 ${truckName(result.batch.code, result.batch.vehiclePlate)} — tushirish tugadi\n` +
       `Qabul qilindi: ${result.accepted} karobka` +
       missingLine +
       `\n${appUrl}/batches/${batchId}`,
@@ -1200,7 +1208,7 @@ export async function resolveMissing(
   // trucks, in ONE message each to a union — markBoxLost's recipients and its
   // reasons, after the commit and never to the presser.
   if (result.loss) {
-    const { reason, batchCode, about } = result.loss;
+    const { reason, batchCode, batchPlate, about } = result.loss;
     const userIds = [
       ...(about?.salesManagerId ? [about.salesManagerId] : []),
       ...(await usersWithPermission('plans.manage')),
@@ -1212,7 +1220,7 @@ export async function resolveMissing(
         exceptUserId: actorId,
         text:
           `❌ ${result.shortCode} (${about?.clientCode ?? '?'}-${about?.letter ?? ''}, ${about?.product ?? ''}) ` +
-          `${batchCode} reysida yo'lda yo'qoldi.\nSabab: ${reason}`,
+          `${truckName(batchCode, batchPlate)} reysida yo'lda yo'qoldi.\nSabab: ${reason}`,
       }).catch(() => {});
     }
   }
@@ -1354,7 +1362,7 @@ export async function resolveMissingLot(
         exceptUserId: actorId,
         text:
           `❌ ${result.lot?.label ?? '?'} (${about?.product ?? ''}) · ${lostIds.length} karobka · ` +
-          `${result.batch.code} reysida yo‘lda yo‘qoldi.\nSabab: ${lossReason}`,
+          `${truckName(result.batch.code, result.batch.vehiclePlate)} reysida yo‘lda yo‘qoldi.\nSabab: ${lossReason}`,
       }).catch(() => {});
     }
   }
@@ -1373,6 +1381,8 @@ interface ResolvedMissing {
   loss: {
     reason: string;
     batchCode: string;
+    /** Printed beside the code in the «yo‘qoldi» message (`truckName`), read with the truck in the loss's transaction. */
+    batchPlate: string | null;
     about: {
       clientCode: string | null;
       salesManagerId: string | null;
@@ -1447,7 +1457,7 @@ async function resolveOneMissingInTx(
       shortCode: box.shortCode,
       resolution: a.resolution,
       batchId: batch.id,
-      loss: { reason, batchCode: batch.code, about: about ?? null },
+      loss: { reason, batchCode: batch.code, batchPlate: batch.vehiclePlate ?? null, about: about ?? null },
     };
   }
 

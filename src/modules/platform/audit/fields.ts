@@ -56,6 +56,13 @@ export const AUDIT_FIELD_LABELS: Record<string, string> = {
   discountReason: 'discountReason',
   rateToUsd: 'rateToUsd',
 
+  // The truck (the Mashina tab): its plate is printed beside its name on
+  // every document and screen since 2026-12-10, so a correction must leave a
+  // line — the papers already sent keep the old one.
+  vehiclePlate: 'plate',
+  driverName: 'driverName',
+  driverPhone: 'driverPhone',
+
   // Cargo
   // The lots a prixod was created with (`confirmReceipt`): printed as
   // «A 化妆品 × 10 📦», see `formatAuditValue`.

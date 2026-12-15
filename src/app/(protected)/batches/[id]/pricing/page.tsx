@@ -55,6 +55,8 @@ import { canWriteDeal } from '@/modules/wms/deals/service';
 import { pricingChargesOf, pricingSight, pricingView, tripPriced, tripPricedCount } from '@/modules/wms/finance/pricing-view';
 import { offTruckPrices, pricedElsewhereFor, type OffTruckPrice } from '@/modules/wms/finance/off-truck';
 import { codeIdentity } from '@/modules/wms/labels/code-identity';
+import { truckName } from '@/modules/platform/text/truck-name';
+import { TRUCKS_SLOT, WithTruckLabels } from '@/components/truck-labels';
 import { LightboxImg } from '@/components/lightbox-img';
 import { MoveChargeForm } from '@/app/(protected)/finance/move-charge-form';
 import { ClientPricing } from './client-pricing';
@@ -260,7 +262,10 @@ export default async function BatchPricingPage({ params }: { params: Promise<{ i
     }
     // `allGiven`: every carton of theirs aboard handed its money to the
     // earlier truck — a $0 tannarx here is the rule, not a missing bill.
-    return n > 0 ? { n, total: riders, allGiven: riders > 0 && given === riders, codes: [...codes].sort().join(', ') } : null;
+    // `codes` joined for the confirm text (a window.confirm takes a string);
+    // `labels` for the screen, drawn as nowrap units (SCR-2).
+    const labels = [...codes].sort();
+    return n > 0 ? { n, total: riders, allGiven: riders > 0 && given === riders, codes: labels.join(', '), labels } : null;
   };
   // The price the seller SOLD at (his item 7): the deal's quote, and — for
   // the owner and the accountant only (law 4: the VED who computed the floor
@@ -383,8 +388,17 @@ export default async function BatchPricingPage({ params }: { params: Promise<{ i
   // count beyond the truck, a grown prixod) — on any kind, so a pair that both
   // dropped and grew says both.
   const grewHere = new Map(offHere.filter((row) => row.grewBoxIds.length > 0).map((row) => [row.clientId, row]));
-  const codesOf = (row: OffTruckPrice) => row.droppedTo.map((d) => d.code).join(', ') || '—';
-  const moveDoors = (row: OffTruckPrice, fromBatchId: string | null, targets: { batchId: string; code: string }[]) =>
+  // Every other truck this tab names is printed with its plate beside the
+  // code (the owner, 2026-12-10) — `truckName`, the one printed form; the
+  // ids, links and the moves' targets stay keyed by the truck itself.
+  // A list of them is drawn as nowrap units in the sentence's slot, never one
+  // joined string a wrap could split between a code and its plate (SCR-2).
+  const labelsOf = (row: OffTruckPrice) => row.droppedTo.map((d) => truckName(d.code, d.plate));
+  const moveDoors = (
+    row: OffTruckPrice,
+    fromBatchId: string | null,
+    targets: { batchId: string; code: string; plate: string | null }[],
+  ) =>
     row.charges.map((charge) => (
       <MoveChargeForm
         key={charge.id}
@@ -394,7 +408,7 @@ export default async function BatchPricingPage({ params }: { params: Promise<{ i
         currency={charge.currency}
         fromBatchId={fromBatchId}
         targets={targets}
-        label={`${row.batchCode} · ${charge.dealCode ?? t('pricedHereNoDeal')}`}
+        label={`${truckName(row.batchCode, row.batchPlate)} · ${charge.dealCode ?? t('pricedHereNoDeal')}`}
       />
     ));
   const costOf = (lot: BatchLot) => lotCost.get(lot.lotId);
@@ -499,7 +513,11 @@ export default async function BatchPricingPage({ params }: { params: Promise<{ i
         .filter(Boolean)
         .join(' · ');
       const here = reading.byDeal.get(dealId) ?? [];
-      const elsewhere = (head?.pricedTrucks ?? []).filter((truck) => truck.batchId !== id).map((truck) => truck.code);
+      // Printed names («YW-009 [01A123BC]»): the row only says them, and
+      // `pricedOn` only asks whether there are any.
+      const elsewhere = (head?.pricedTrucks ?? [])
+        .filter((truck) => truck.batchId !== id)
+        .map((truck) => truckName(truck.code, truck.plate));
       // Law 4: no client price for a reader without the quote sight — for
       // the VED `quoteOf` is empty and every money fact here is absent.
       const quote = dealPriceSight ? quoteOf.get(dealId) : undefined;
@@ -705,7 +723,11 @@ export default async function BatchPricingPage({ params }: { params: Promise<{ i
               ))}
               {(carriage?.byLot.get(lot.lotId)?.follows ?? 0) > 0 && (
                 <p className="text-xs font-semibold text-ink-700" data-testid="lot-follows">
-                  ↪ {tbc('tileContinuationLine', { codes: carriage!.byLot.get(lot.lotId)!.carriers.join(', ') })}
+                  ↪{' '}
+                  <WithTruckLabels
+                    text={tbc('tileContinuationLine', { codes: TRUCKS_SLOT })}
+                    labels={carriage!.byLot.get(lot.lotId)!.carriers}
+                  />
                 </p>
               )}
               {(lot.lostCount > 0 || lot.missingCount > 0 || lot.leftBehindCount > 0) && (
@@ -940,7 +962,11 @@ export default async function BatchPricingPage({ params }: { params: Promise<{ i
           </p>
           {continuation && carriage && (
             <p className={`${full ? 'col-span-3' : ''} text-xs font-semibold text-ink-700`} data-testid="pricing-continuation">
-              ↪ {t('continuationTrip', { codes: carriage.carriers.map((row) => row.code).join(', ') })}
+              ↪{' '}
+              <WithTruckLabels
+                text={t('continuationTrip', { codes: TRUCKS_SLOT })}
+                labels={carriage.carriers.map((row) => truckName(row.code, row.plate))}
+              />
             </p>
           )}
           {/* His 2a: the figure grows when the next leg's bill arrives, and
@@ -985,10 +1011,10 @@ export default async function BatchPricingPage({ params }: { params: Promise<{ i
             >
               {/* Both, when a feeding truck has held dollars AND bills with
                   no rate: neither is in the tannarx (review of the round). */}
-              {row.usd !== null && t('unsplitCarried', { code: row.code, usd: money(row.usd), leg: legWords[row.leg] })}
+              {row.usd !== null && t('unsplitCarried', { code: truckName(row.code, row.plate), usd: money(row.usd), leg: legWords[row.leg] })}
               {row.usd !== null && row.unconverted > 0 && ' · '}
               {row.unconverted > 0 &&
-                t('unsplitCarriedNoRate', { code: row.code, n: row.unconverted, leg: legWords[row.leg] })}
+                t('unsplitCarriedNoRate', { code: truckName(row.code, row.plate), n: row.unconverted, leg: legWords[row.leg] })}
               {costDoor &&
                 mayOpenBatchCard(actor, {
                   originWarehouseId: row.originWarehouseId,
@@ -997,7 +1023,7 @@ export default async function BatchPricingPage({ params }: { params: Promise<{ i
                   <>
                     {' '}
                     <Link href={batchTabHref(row.batchId, 'xarajat')} className="text-brand-700 underline">
-                      {row.code} →
+                      {truckName(row.code, row.plate)} →
                     </Link>
                   </>
                 )}
@@ -1198,11 +1224,17 @@ export default async function BatchPricingPage({ params }: { params: Promise<{ i
               return (
                 <div className="space-y-1 rounded-lg border border-warn/40 p-2" data-testid="pricing-dropped">
                   <p className="text-xs font-semibold text-warn">
-                    {off.dropCause === 'found_back'
-                      ? t('droppedFoundBack', { n, origin: off.originCode ?? '—', codes: codesOf(off) })
-                      : off.dropCause === 'taken_back'
-                        ? t('droppedTakenBack', { n })
-                        : t('droppedShort', { n, codes: codesOf(off) })}
+                    {off.dropCause === 'found_back' ? (
+                      <WithTruckLabels
+                        text={t('droppedFoundBack', { n, origin: off.originCode ?? '—', codes: TRUCKS_SLOT })}
+                        labels={labelsOf(off)}
+                        empty="—"
+                      />
+                    ) : off.dropCause === 'taken_back' ? (
+                      t('droppedTakenBack', { n })
+                    ) : (
+                      <WithTruckLabels text={t('droppedShort', { n, codes: TRUCKS_SLOT })} labels={labelsOf(off)} empty="—" />
+                    )}
                   </p>
                   {moveDoors(off, id, off.droppedTo)}
                 </div>
@@ -1233,13 +1265,19 @@ export default async function BatchPricingPage({ params }: { params: Promise<{ i
                   >
                     <p className="text-xs font-semibold text-warn">
                       {off.dropCause === 'found_back'
-                        ? t('pricedElsewhereFoundBack', { n, code: off.batchCode })
-                        : t('pricedElsewhereShort', { code: off.batchCode, usd: money(off.chargedUsd), n })}{' '}
+                        ? t('pricedElsewhereFoundBack', { n, code: truckName(off.batchCode, off.batchPlate) })
+                        : t('pricedElsewhereShort', {
+                            code: truckName(off.batchCode, off.batchPlate),
+                            usd: money(off.chargedUsd),
+                            n,
+                          })}{' '}
                       <Link href={`/batches/${off.batchId}/pricing`} className="text-brand-700 underline">
-                        {off.batchCode} →
+                        {truckName(off.batchCode, off.batchPlate)} →
                       </Link>
                     </p>
-                    {moveDoors(off, off.kind === 'partial' ? off.batchId : null, [{ batchId: id, code: batch.code }])}
+                    {moveDoors(off, off.kind === 'partial' ? off.batchId : null, [
+                      { batchId: id, code: batch.code, plate: batch.vehiclePlate },
+                    ])}
                   </div>
                 );
               })}
@@ -1366,7 +1404,11 @@ export default async function BatchPricingPage({ params }: { params: Promise<{ i
             })()}
             {!internal && followsOf(group) && (
               <p className="text-xs font-semibold text-ink-700" data-testid="pricing-client-continuation">
-                ↪ {t('continuationClient', { n: followsOf(group)!.n, total: followsOf(group)!.total, codes: followsOf(group)!.codes })}
+                ↪{' '}
+                <WithTruckLabels
+                  text={t('continuationClient', { n: followsOf(group)!.n, total: followsOf(group)!.total, codes: TRUCKS_SLOT })}
+                  labels={followsOf(group)!.labels}
+                />
               </p>
             )}
             {!internal && pricedHereBlock(group)}
@@ -1499,9 +1541,9 @@ export default async function BatchPricingPage({ params }: { params: Promise<{ i
                   </div>
                   {off && (
                     <p className="text-xs text-warn" data-testid="pricing-orphan-fate">
-                      {off.droppedTo.length > 0
-                        ? t('orphanWent', { codes: codesOf(off) })
-                        : off.droppedBoxIds.length > 0
+                      {off.droppedTo.length > 0 ? (
+                        <WithTruckLabels text={t('orphanWent', { codes: TRUCKS_SLOT })} labels={labelsOf(off)} empty="—" />
+                      ) : off.droppedBoxIds.length > 0
                           ? t('orphanStayed')
                           : t('orphanNever')}
                     </p>

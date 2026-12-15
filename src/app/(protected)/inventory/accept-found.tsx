@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { Scanner } from '@/components/scan/scanner';
 import { armScanAudio, scanFeedback } from '@/components/scan/feedback';
 import { acceptFoundAction, type AcceptFoundResult } from './actions';
+import { truckName } from '@/modules/platform/text/truck-name';
 
 /**
  * «Bitta karobkani qabul qilish» (owner, 2026-08-25): the stocktake's
@@ -130,7 +131,9 @@ export function AcceptFound({ warehouseId }: { warehouseId: string }) {
           <p className="text-sm text-ink-700">{result.found.product}</p>
           <p className="text-xs text-ink-500">
             {result.found.fromBatchCode
-              ? t('acceptFromTruck', { code: result.found.fromBatchCode })
+              ? t('acceptFromTruck', {
+                  code: truckName(result.found.fromBatchCode, result.found.fromBatchPlate),
+                })
               : t('acceptFromWh', { code: result.found.fromWhCode ?? '?' })}
           </p>
         </div>

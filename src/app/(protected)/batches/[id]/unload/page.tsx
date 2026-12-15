@@ -10,6 +10,7 @@ import { PageHeader } from '@/components/ui/page';
 import { mayCountMove } from '@/modules/wms/scanning/count-door';
 import { batchTabHref, mayOpenBatchCard } from '@/modules/wms/batches/card-door';
 import { reroutedAwayFor } from '@/modules/wms/batches/reroute';
+import { truckNameParts } from '@/modules/platform/text/truck-name';
 
 export default async function UnloadPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -19,6 +20,17 @@ export default async function UnloadPage({ params }: { params: Promise<{ id: str
   const batch = await db.query.batches.findFirst({ where: eq(batches.id, id) });
   if (!batch) notFound();
   const t = await getTranslations('unloading');
+  // The plate the unloader reads off the truck at the gate (the owner,
+  // 2026-12-10): its own muted line UNDER the code — the header holds the
+  // title at min-w-[11rem] and has no room for «CODE [plate]» at 360 px, so
+  // inline it would break the plate off the code by accident (design R9).
+  const plate = truckNameParts(batch.code, batch.vehiclePlate).plate;
+  const plateLine =
+    plate === null ? null : (
+      <span className="block font-mono text-xs text-ink-500" data-testid="truck-plate">
+        {plate}
+      </span>
+    );
   // The warehouse the truck was taken from (the reroute round): its staff
   // opened this screen from a link or a home row that is now stale, and a
   // bare 404 says nothing. The sentence names where the truck goes now; the
@@ -31,7 +43,10 @@ export default async function UnloadPage({ params }: { params: Promise<{ id: str
       <div className="mx-auto max-w-lg space-y-3">
         <div className="mb-2 flex items-baseline gap-2">
           <PageHeader icon="inbox" title={t('title')} />
-          <span className="font-mono font-extrabold text-brand-700">{batch.code}</span>
+          <span>
+            <span className="font-mono font-extrabold text-brand-700">{batch.code}</span>
+            {plateLine}
+          </span>
         </div>
         <p
           role="alert"
@@ -54,9 +69,12 @@ export default async function UnloadPage({ params }: { params: Promise<{ id: str
     <div className="mx-auto max-w-lg">
       <div className="mb-2 flex items-baseline gap-2">
         <PageHeader icon="inbox" title={t('title')} />
-        <Link href={`/batches/${id}`} className="font-mono font-extrabold text-brand-700">
-          {batch.code}
-        </Link>
+        <span>
+          <Link href={`/batches/${id}`} className="font-mono font-extrabold text-brand-700">
+            {batch.code}
+          </Link>
+          {plateLine}
+        </span>
       </div>
       {/* The office's count door lives on the truck card's unloading tab
           (0112, decision 2): the phone only gets a way there, and only for

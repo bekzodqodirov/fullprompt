@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { asc, eq, sql } from 'drizzle-orm';
 import { db, pgClient } from '@/modules/platform/db/client';
 import {
+  batches,
   boxes,
   leadStages,
   leads,
@@ -182,5 +183,53 @@ describe('what a result row may say', () => {
 
   it('refuses a query too short to mean anything', async () => {
     expect(await globalSearch(actorOf({}), 'G')).toHaveLength(0);
+  });
+});
+
+describe('a plate typed the way the yard types it (2026-12-10)', () => {
+  // A cancelled truck of this file's own, written straight in: the search's
+  // only subject here is its plate, and a cancelled truck sits on no board a
+  // later spec reads (#154). Deleted at the end — it carries no audit row.
+  const digits = SUFFIX.slice(-5);
+  let truckId = '';
+  let truckCode = '';
+  let ends: string[] = [];
+
+  beforeAll(async () => {
+    const houses = await db.select({ id: warehouses.id }).from(warehouses).orderBy(asc(warehouses.code)).limit(3);
+    ends = houses.map((row) => row.id);
+    truckCode = `PLQ-${SUFFIX}`;
+    const [row] = await db
+      .insert(batches)
+      .values({
+        code: truckCode,
+        originWarehouseId: ends[0]!,
+        destWarehouseId: ends[1]!,
+        status: 'cancelled',
+        vehiclePlate: `01A${digits}BC`,
+        createdBy: owner,
+      })
+      .returning({ id: batches.id });
+    truckId = row!.id;
+  });
+
+  afterAll(async () => {
+    if (truckId) await db.delete(batches).where(eq(batches.id, truckId));
+  });
+
+  const found = (hits: Awaited<ReturnType<typeof globalSearch>>) =>
+    hits.some((hit) => hit.kind === 'batch' && hit.id === truckId && hit.code === truckCode);
+
+  it('«01 A … BC» spaced, and on a Russian keyboard, both find the truck stored as «01A…BC»', async () => {
+    expect(found(await globalSearch(actorOf({}), `01 A ${digits} BC`))).toBe(true);
+    expect(found(await globalSearch(actorOf({}), `01 А ${digits} ВС`))).toBe(true);
+    expect(found(await globalSearch(actorOf({}), `${digits} bc`))).toBe(true);
+    expect(found(await globalSearch(actorOf({}), `01 A ${digits} XX`))).toBe(false);
+  });
+
+  it('the warehouse fence binds the plate arm too — a third warehouse finds nothing', async () => {
+    const at = (warehouseId: string) => actorOf({ warehouseScoped: true, warehouseIds: [warehouseId] });
+    expect(found(await globalSearch(at(ends[0]!), `01 A ${digits} BC`))).toBe(true);
+    expect(found(await globalSearch(at(ends[2]!), `01 A ${digits} BC`))).toBe(false);
   });
 });

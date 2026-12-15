@@ -38,6 +38,8 @@ import { pageWentStale, singleFormAsks } from './table-rules';
  * an earlier truck — one price for the whole road (owner, 2026-09-30, 1a/4a:
  * «ogohlantirish bilan qolsin»). A price here is then a second bill, so the
  * press asks first, in any currency; one confirmation covers every question.
+ * Its `codes` are the earlier trucks' printed names, plate beside the code
+ * («TAS-012 [01A123BC]», `batchCarriage`'s per-lot list) — words, never keys.
  *
  * `pricedHere` — the client's live prices already on this truck — makes ANY
  * further price here ask once: for such a client one price covers all his

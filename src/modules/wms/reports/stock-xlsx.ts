@@ -5,6 +5,7 @@ import { attachments } from '../../platform/db/schema';
 import { getStorage } from '../../platform/files/storage';
 import { runPooled } from '../../../components/pooled';
 import { SHEET_PHOTO_PX, fitInBox, sheetPhoto, sheetPhotoKey, type SheetPhoto } from '../documents/sheet-photo';
+import { TRUCK_CELL_JOIN, wrappedLines } from '../documents/composition-cells';
 import { parseCols, visibleColumns } from '../../platform/lists/columns';
 import { STOCK_COLUMNS } from '../inventory/columns';
 import { reportLabels } from './labels';
@@ -44,6 +45,16 @@ import { chipFace, type LotCheckState } from '../receipts/lot-check-sql';
  *    limit is 16,384 columns.
  */
 export const STOCK_PHOTO_BOUNDS = { download: 3000, placements: 6000, columns: 50 } as const;
+
+/**
+ * The «Партия» column. 24 fitted «ZR-… · factory · plate»; since 2026-12-10
+ * every truck in it carries its plate (`arrivalLabel` — «KAS-012 [01A123BC],
+ * KAS-020 [40B777AA]» is 38 characters for a lot that came in two halves),
+ * and the date beside it is always filled, so it is the agent sheet's 34 and
+ * the cell WRAPS: unwrapped, the second plate was the part Excel cut off —
+ * the half the owner asked to see («excelda ham mashina nomerlari korinsin»).
+ */
+const BATCH_WIDTH = 34;
 
 export interface StockSheetLine {
   lot: {
@@ -152,8 +163,8 @@ export async function buildStockXlsx(input: {
     { key: 'taxRefund', column: { header: L.taxRefund, key: 'taxRefund', width: 12 }, always: true },
     { key: 'density', column: { header: L.density, key: 'density', width: 10 } },
     { key: 'note', column: { header: L.note, key: 'note', width: 30 } },
-    // Wide enough for a factory trip's «ZR-… · factory · plate» (`arrivalLabel`).
-    { key: 'partiya', column: { header: L.batch, key: 'batch', width: 24 } },
+    // Wide enough for one truck with its plate, wrapped past that (`BATCH_WIDTH`).
+    { key: 'partiya', column: { header: L.batch, key: 'batch', width: BATCH_WIDTH } },
     { key: 'receivedAt', column: { header: L.date, key: 'date', width: 12 } },
   ];
 
@@ -480,6 +491,7 @@ export async function buildStockXlsx(input: {
     // carries one, else the lot's own. Plain text and no clip — a sheet's
     // cell holds the whole name, «+N» and all.
     const nameRu = line.shownNameRu ?? line.lot.productNameRu;
+    const batch = (arrivalLabels.get(`${line.lot.id}|${line.whId}`) ?? []).join(TRUCK_CELL_JOIN);
     const row = sheet.addRow({
       xyz,
       wh: line.whCode,
@@ -492,7 +504,7 @@ export async function buildStockXlsx(input: {
       density: density === null ? '' : Math.round(density),
       aging: Math.floor((now - line.receivedAt.getTime()) / 86_400_000),
       note: line.lot.note ?? '',
-      batch: (arrivalLabels.get(`${line.lot.id}|${line.whId}`) ?? []).join(', '),
+      batch,
       lotCheck: (() => {
         const face = chipFace(line.check, Boolean(line.askable));
         return face === 'checked'
@@ -517,6 +529,22 @@ export async function buildStockXlsx(input: {
         placements.push({ attId, col: photoCol + i, row: row.number - 1 });
       });
     }
+    // …and a row whose trucks take more than one line grows by as many lines
+    // as they take, no more: an ordinary one-truck row keeps Excel's own
+    // height. `partiya` follows the screen's tick, so a sheet saved without it
+    // has no such cell to wrap (and `getCell('batch')` names no column there).
+    const hasBatch = visible.has('partiya');
+    const batchLines = hasBatch ? wrappedLines(batch, BATCH_WIDTH) : 1;
+    if (batchLines > 1 || row.height) {
+      row.height = Math.max(row.height ?? 0, 15 * batchLines);
+      // A tall row reads from the top, where its photograph hangs and where
+      // the wrapped trucks begin — a lone top cell among bottom ones reads as
+      // another row's.
+      row.eachCell((each) => {
+        each.alignment = { ...each.alignment, vertical: 'top' };
+      });
+    }
+    if (hasBatch) row.getCell('batch').alignment = { wrapText: true, vertical: 'top' };
   });
 
   const imageIdOf = new Map<string, number>();

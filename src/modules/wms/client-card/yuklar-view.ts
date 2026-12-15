@@ -22,10 +22,19 @@ import { historyRefs } from './history-refs';
 /** A truck as the tab draws it — code, the two ends' codes, and whether its card opens. */
 export interface NowTruck {
   code: string;
+  /** Its plate, printed beside the code (`<TruckName>`, 2026-12-10); null when none typed. */
+  plate: string | null;
   originCode: string;
   destCode: string;
   /** The truck card's door (`mayOpenBatchCard`) answered yes. */
   open: boolean;
+}
+
+/** A history leg's truck on the staff card (`YuklarView.legTruck`). */
+export interface LegTruck {
+  /** Null where the truck card would refuse the reader: the code is then plain text. */
+  id: string | null;
+  plate: string | null;
 }
 
 export interface NowSibling {
@@ -47,8 +56,12 @@ export interface YuklarView {
   history: { rows: IssuedHandover[]; capped: boolean; cap: number };
   /** Handovers whose act this reader may open. */
   actOpen: Set<string>;
-  /** A history leg's truck id by its code, only where the truck card admits the reader. */
-  legTruck: Map<string, string>;
+  /**
+   * A history leg's truck by its code: the `id` only where the truck card
+   * admits the reader (the link), the `plate` for every truck the office
+   * resolved (printed beside the code — the customer's leg carries none).
+   */
+  legTruck: Map<string, LegTruck>;
   /**
    * The factory trips that brought standing cargo whose card (`/zavod/<id>`)
    * this reader may open — `mayReadPickup` at the trip's destination, which
@@ -155,6 +168,7 @@ export async function loadYuklarView(
   for (const truck of [...data.trucks.values(), ...arrivalTrucks.values()]) {
     trucks.set(truck.id, {
       code: truck.code,
+      plate: truck.plate,
       originCode: truck.originCode,
       destCode: truck.destCode,
       open: mayOpenBatchCard(actor, truck),
@@ -195,9 +209,9 @@ export async function loadYuklarView(
       })
       .map((h) => h.id),
   );
-  const legTruck = new Map<string, string>();
+  const legTruck = new Map<string, LegTruck>();
   for (const [code, truck] of refs.truckByCode) {
-    if (mayOpenBatchCard(actor, truck)) legTruck.set(code, truck.id);
+    legTruck.set(code, { id: mayOpenBatchCard(actor, truck) ? truck.id : null, plate: truck.plate });
   }
 
   return {

@@ -196,7 +196,7 @@ describe('cartons an unload declared missing are said apart, never «O‘zbekist
 
 describe('days here are counted from the day the cargo reached THIS warehouse', () => {
   const arrival: FoldArrival = {
-    sources: [{ kind: 'batch', id: 't-arrived', code: 'KA-003' }],
+    sources: [{ kind: 'batch', id: 't-arrived', code: 'KA-003', plate: null }],
     since: new Date('2026-09-23T05:00:00Z'),
   };
   const tas = { ...UZ, warehouseId: 'wh-tas', whCode: 'TAS1' };
@@ -206,11 +206,11 @@ describe('days here are counted from the day the cargo reached THIS warehouse', 
     const now = foldCargoNow([row(tas)], TRUCKS, arrivals, TODAY);
     expect(now.sections.uz.rows[0]!.days).toBe(5);
     expect(now.sections.uz.rows[0]!.arrivedOn).toEqual([
-      { kind: 'batch', id: 't-arrived', code: 'KA-003', label: 'KA-003' },
+      { kind: 'batch', id: 't-arrived', code: 'KA-003', plate: null, label: 'KA-003' },
     ]);
   });
 
-  it('a factory trip that brought it is named by its trip, factory and plate — never as a batch', () => {
+  it('a factory trip that brought it is named by its trip, plate and factory — never as a batch; a batch by its code and plate', () => {
     // «Shu zavoddan, shu mashinada» (docs/ZAVOD-YOPISH.md §5): the trip is a
     // truck the tab names, and its id is a TRIP's — linking it to
     // /batches/<id> would open nothing.
@@ -220,7 +220,7 @@ describe('days here are counted from the day the cargo reached THIS warehouse', 
         {
           sources: [
             { kind: 'pickup' as const, id: 'trip-1', code: 'ZR-00012', stopId: 's1', seq: 1, factory: 'Yiwu toys', plate: '01A123BC' },
-            { kind: 'batch' as const, id: 't-arrived', code: 'KA-003' },
+            { kind: 'batch' as const, id: 't-arrived', code: 'KA-003', plate: '40B777AA' },
           ],
           since: new Date('2026-09-23T05:00:00Z'),
         },
@@ -228,8 +228,8 @@ describe('days here are counted from the day the cargo reached THIS warehouse', 
     ]);
     const now = foldCargoNow([row(tas)], TRUCKS, arrivals, TODAY);
     expect(now.sections.uz.rows[0]!.arrivedOn).toEqual([
-      { kind: 'pickup', id: 'trip-1', code: 'ZR-00012', label: 'ZR-00012 · Yiwu toys · 01A123BC' },
-      { kind: 'batch', id: 't-arrived', code: 'KA-003', label: 'KA-003' },
+      { kind: 'pickup', id: 'trip-1', code: 'ZR-00012', plate: '01A123BC', label: 'ZR-00012 [01A123BC] · Yiwu toys' },
+      { kind: 'batch', id: 't-arrived', code: 'KA-003', plate: '40B777AA', label: 'KA-003 [40B777AA]' },
     ]);
   });
 
@@ -266,9 +266,9 @@ describe('days here are counted from the day the cargo reached THIS warehouse', 
 describe('the arrival of what stands, folded', () => {
   it('`since` is the earliest landing of ANY kind; the trucks line up with their codes', () => {
     const folded = foldPairArrivals([
-      { lotId: 'l', batchCode: 'KA-020', batchId: 'b20', arrivedAt: new Date('2026-09-20T00:00:00Z'), boxes: 2 },
-      { lotId: 'l', batchCode: null, batchId: null, arrivedAt: new Date('2026-09-02T00:00:00Z'), boxes: 1 },
-      { lotId: 'l', batchCode: 'KA-012', batchId: 'b12', arrivedAt: new Date('2026-09-12T00:00:00Z'), boxes: 3 },
+      { lotId: 'l', batchCode: 'KA-020', batchId: 'b20', batchPlate: null, arrivedAt: new Date('2026-09-20T00:00:00Z'), boxes: 2 },
+      { lotId: 'l', batchCode: null, batchId: null, batchPlate: null, arrivedAt: new Date('2026-09-02T00:00:00Z'), boxes: 1 },
+      { lotId: 'l', batchCode: 'KA-012', batchId: 'b12', batchPlate: null, arrivedAt: new Date('2026-09-12T00:00:00Z'), boxes: 3 },
     ]).get('l')!;
     expect(folded.codes).toEqual(['KA-012', 'KA-020']);
     expect(folded.batchIds).toEqual(['b12', 'b20']);
@@ -279,10 +279,10 @@ describe('the arrival of what stands, folded', () => {
 
   it('rows of several lots, interleaved, fold each lot from its own rows alone', () => {
     const folded = foldPairArrivals([
-      { lotId: 'a', batchCode: 'KA-020', batchId: 'b20', arrivedAt: new Date('2026-09-20T00:00:00Z'), boxes: 2 },
-      { lotId: 'b', batchCode: null, batchId: null, arrivedAt: new Date('2026-09-01T00:00:00Z'), boxes: 4 },
-      { lotId: 'a', batchCode: 'KA-012', batchId: 'b12', arrivedAt: new Date('2026-09-12T00:00:00Z'), boxes: 3 },
-      { lotId: 'b', batchCode: 'KA-030', batchId: 'b30', arrivedAt: new Date('2026-09-25T00:00:00Z'), boxes: 1 },
+      { lotId: 'a', batchCode: 'KA-020', batchId: 'b20', batchPlate: null, arrivedAt: new Date('2026-09-20T00:00:00Z'), boxes: 2 },
+      { lotId: 'b', batchCode: null, batchId: null, batchPlate: null, arrivedAt: new Date('2026-09-01T00:00:00Z'), boxes: 4 },
+      { lotId: 'a', batchCode: 'KA-012', batchId: 'b12', batchPlate: null, arrivedAt: new Date('2026-09-12T00:00:00Z'), boxes: 3 },
+      { lotId: 'b', batchCode: 'KA-030', batchId: 'b30', batchPlate: null, arrivedAt: new Date('2026-09-25T00:00:00Z'), boxes: 1 },
     ]);
     expect([...folded.keys()].sort()).toEqual(['a', 'b']);
     expect(folded.get('a')).toMatchObject({ codes: ['KA-012', 'KA-020'], batchIds: ['b12', 'b20'] });
@@ -297,11 +297,12 @@ describe('the arrival of what stands, folded', () => {
     // card that does not exist — and once a trip stands among them it is no
     // longer index-aligned with `codes`; `sources` is.
     const folded = foldPairArrivals([
-      { lotId: 'l', batchCode: 'KA-020', batchId: 'b20', arrivedAt: new Date('2026-09-20T00:00:00Z'), boxes: 2 },
+      { lotId: 'l', batchCode: 'KA-020', batchId: 'b20', batchPlate: null, arrivedAt: new Date('2026-09-20T00:00:00Z'), boxes: 2 },
       {
         lotId: 'l',
         batchCode: null,
         batchId: null,
+        batchPlate: null,
         pickup: { id: 'trip-1', code: 'ZR-00012', stopId: 's1', seq: 1, factory: 'Yiwu toys', plate: null },
         arrivedAt: new Date('2026-09-10T00:00:00Z'),
         boxes: 3,

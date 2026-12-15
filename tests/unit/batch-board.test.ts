@@ -580,7 +580,9 @@ describe('a truck on the road that the map cannot draw is named, never dropped',
   it('/map names both kinds under the canvas, and «no trucks» waits for both lists', () => {
     const page = readFileSync('src/app/(protected)/map/page.tsx', 'utf8');
     expect(page).toContain('if (truck?.placed) trucks.push(truck);');
-    expect(page).toContain('else unplaced.push({ batchId: batch.id, code: batch.code });');
+    // The plate rides beside the code since 2026-12-10 (design R9) — the line
+    // still pushes every truck the map cannot place.
+    expect(page).toContain('else unplaced.push({ batchId: batch.id, code: batch.code, plate: batch.vehiclePlate });');
     const map = readFileSync('src/app/(protected)/map/tracking-map.tsx', 'utf8');
     expect(map).toContain("trucks.length === 0 && unplacedCount === 0 && !full");
     // The customer's map says «estimated» only about a point it drew.

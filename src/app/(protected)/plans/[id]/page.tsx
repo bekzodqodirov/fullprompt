@@ -18,6 +18,8 @@ import { planRoadReady, roadOfVersion } from '@/modules/wms/planning/road';
 import { planLinesView } from '@/modules/wms/planning/plan-lines';
 import { LotGoodsName } from '@/components/lot-goods-name';
 import { TaxRefundChip } from '@/components/tax-refund-chip';
+import { TruckName } from '@/components/truck-name';
+import { TruckLabels } from '@/components/truck-labels';
 
 export default async function PlanDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -35,6 +37,7 @@ export default async function PlanDetailPage({ params }: { params: Promise<{ id:
       originCode: warehouses.code,
       destCode: dest.code,
       batchCode: batches.code,
+      batchPlate: batches.vehiclePlate,
       batchDestId: batches.destWarehouseId,
     })
     .from(loadPlans)
@@ -48,7 +51,7 @@ export default async function PlanDetailPage({ params }: { params: Promise<{ id:
   // The LIST is warehouse-filtered and this was not, so a uuid from a
   // colleague's link opened another warehouse's cargo.
   if (!inScope(actor, hit.plan.originWarehouseId)) notFound();
-  const { plan, originCode, destCode, batchCode, batchDestId } = hit;
+  const { plan, originCode, destCode, batchCode, batchPlate, batchDestId } = hit;
   // The truck's LIVE destination, read only when it differs from the plan's.
   const truckDestCode =
     batchDestId && batchDestId !== plan.destWarehouseId
@@ -87,9 +90,11 @@ export default async function PlanDetailPage({ params }: { params: Promise<{ id:
           <span className="rounded bg-surface-sunken px-2 py-0.5 text-sm font-semibold">
             {t(`statuses.${plan.status}`)}
           </span>
+          {/* The plan's truck with its plate beside it (the owner, 2026-12-10);
+              the arrow stays inside the link, the plate with it. */}
           {batchCode && (
             <Link href={`/batches/${plan.batchId}`} className="font-mono font-bold text-brand-700">
-              {batchCode} →
+              <TruckName code={batchCode} plate={batchPlate} /> →
             </Link>
           )}
         </div>
@@ -146,7 +151,10 @@ export default async function PlanDetailPage({ params }: { params: Promise<{ id:
                   className="block font-sans text-2xs font-normal text-ink-500"
                   data-testid="plan-lot-arrival"
                 >
-                  🚚 {arrivals.get(line.lotId)!.labels.join(', ')}
+                  {/* The labels as nowrap units (truck-labels.tsx): a wrap
+                      between a truck's code and its plate would hand the
+                      plate to the next truck in the list. */}
+                  🚚 <TruckLabels labels={arrivals.get(line.lotId)!.labels} />
                 </span>
               )}
               {/* «🧾 Tax refund» (0153): under the code, on its own line. */}

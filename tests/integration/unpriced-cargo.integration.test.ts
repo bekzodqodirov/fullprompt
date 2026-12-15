@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { db, pgClient } from '@/modules/platform/db/client';
 import {
   attachments,
+  batches,
   boxMovements,
   boxes,
   clientNotices,
@@ -460,9 +461,13 @@ describe('Q2 — a carton scanned onto A and found back at the origin', () => {
 
   it('(b) A priced BEFORE the find: listed with «narx A da», refused price_elsewhere; void + re-enter clears the tag', async () => {
     const { c, p, a, b, priceTx } = await fourPlusOne('G', 'before_find');
+    // A carries a plate (2026-12-10): the chip and the arrival link name the
+    // truck with it beside the code; the code stays the key. B has none.
+    await db.update(batches).set({ vehiclePlate: '40B777AA' }).where(eq(batches.id, a.id));
     let rows = await listed([c]);
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.elsewhere).toEqual([{ batchId: a.id, code: a.code, usd: 600 }]);
+    expect(rows[0]!.elsewhere).toEqual([{ batchId: a.id, code: a.code, plate: '40B777AA', usd: 600 }]);
+    expect(rows[0]!.arrivalTrucks).toEqual([{ batchId: b.id, code: b.code, plate: null }]);
     expect(await issue(c, W.tas, [p.boxIds[4]!])).toBe('price_elsewhere');
     expect((await unattachedChargesByClient(db, [c])).get(c)).toEqual({ cardOnlyUsd: 0, elsewhereUsd: 600 });
 
@@ -613,7 +618,7 @@ describe('who is gated', () => {
 
     const rows = await listed([c]);
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.elsewhere).toEqual([{ batchId: t.id, code: t.code, usd: 600 }]);
+    expect(rows[0]!.elsewhere).toEqual([{ batchId: t.id, code: t.code, plate: null, usd: 600 }]);
     expect(await issue(c, W.tas, p.boxIds)).toBe('price_elsewhere');
     expect((await unattachedChargesByClient(db, [c])).get(c)).toEqual({ cardOnlyUsd: 0, elsewhereUsd: 600 });
   });
@@ -673,7 +678,7 @@ describe('who is gated', () => {
     expect(await issue(c, W.tas, p.boxIds)).toBe('price_elsewhere');
     const rows = await listed([c]);
     expect(rows.map((r) => r.receiptId)).toEqual([p.receiptId]);
-    expect(rows[0]!.elsewhere).toEqual([{ batchId: t.id, code: t.code, usd: 900 }]);
+    expect(rows[0]!.elsewhere).toEqual([{ batchId: t.id, code: t.code, plate: null, usd: 900 }]);
   });
 });
 

@@ -360,9 +360,19 @@ describe('the writer — one door, both ways, over facts it reads itself (§J3)'
   });
 
   it('the China-leaving trucks an untick names: the forming one, never the one on the road', async () => {
-    const codes = await chinaTrucksLoadingReceipt(P.id);
+    const codes = (await chinaTrucksLoadingReceipt(P.id)).map((truck) => truck.code);
     expect(codes).toContain(T.formingCode);
     expect(codes).toHaveLength(1);
+  });
+
+  it('…each with its plate beside the bare code (the owner, 2026-12-10) — the confirm prints `truckName`', async () => {
+    // The file's own forming truck, plated for this test and put back after.
+    await db.update(batches).set({ vehiclePlate: '01 A 777 TR' }).where(eq(batches.id, T.forming));
+    try {
+      expect(await chinaTrucksLoadingReceipt(P.id)).toEqual([{ code: T.formingCode, plate: '01 A 777 TR' }]);
+    } finally {
+      await db.update(batches).set({ vehiclePlate: null }).where(eq(batches.id, T.forming));
+    }
   });
 
   it('a server one migration behind answers «server_behind» and writes nothing; its readers draw nothing', async () => {

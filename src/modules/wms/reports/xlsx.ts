@@ -9,6 +9,18 @@ import {
 } from './queries';
 import { reportLabels } from './labels';
 import { dayIn, OFFICE_TZ, tashkentDay, tashkentMinute } from '@/modules/platform/time/tashkent';
+import { truckName } from '@/modules/platform/text/truck-name';
+import { wrappedLines } from '../documents/composition-cells';
+
+/**
+ * A truck column holding «TAS-012 [01A123BC]» (`truckName`, the one printed
+ * form — the owner, 2026-12-10: «excelda ham mashina nomerlari korinsin»):
+ * a code and a plate of up to twenty characters. The plate sits INSIDE the
+ * existing cell, never in a column of its own — a reader of these files
+ * finds its columns by position. At the old 12 the plate was the part Excel
+ * cut, since the next cell is never empty.
+ */
+const TRUCK_WIDTH = 30;
 
 /**
  * §13 report XLSX builders — same queries as the report pages.
@@ -155,13 +167,13 @@ export async function buildBatchRegisterXlsx(
   ]);
   head.font = { bold: true };
   sheet.columns = [
-    { width: 12 }, { width: 12 }, { width: 12 }, { width: 12 }, { width: 12 },
+    { width: TRUCK_WIDTH }, { width: 12 }, { width: 12 }, { width: 12 }, { width: 12 },
     { width: 10 }, { width: 10 }, { width: 10 }, { width: 10 }, { width: 8 },
     ...(opts.costs ? [{ width: 12 }, { width: 8 }, { width: 8 }] : []),
   ];
   for (const row of rows) {
     sheet.addRow([
-      row.code,
+      truckName(row.code, row.plate),
       row.route,
       row.status,
       dayIn(row.createdAt, OFFICE_TZ),
@@ -238,15 +250,26 @@ export async function buildClientHistoryXlsx(clientId: string, locale?: string):
   const head = sheet.addRow([L.lot, L.product, L.receivedAt, L.warehouse, L.batches, L.boxesShort, L.inStock, L.inTransit, L.ready, L.issued, L.lostVoid]);
   head.font = { bold: true };
   sheet.columns = [
-    { width: 8 }, { width: 40 }, { width: 12 }, { width: 8 }, { width: 18 },
+    { width: 8 }, { width: 40 }, { width: 12 }, { width: 8 }, { width: TRUCK_WIDTH },
     { width: 8 }, { width: 10 }, { width: 8 }, { width: 8 }, { width: 8 }, { width: 12 },
   ];
   for (const row of rows) {
-    sheet.addRow([
+    // One truck per line of the cell: a lot that rode two trucks wrapped at
+    // the spaces of «YW-013 [01A123BC], KAS-020 [40B777AA]» could leave a
+    // plate at the start of a line beside the NEXT truck's code.
+    const trucks = row.trucks.map((truck) => truckName(truck.code, truck.plate)).join('\n');
+    const added = sheet.addRow([
       row.letter ?? '', `${row.productNameZh}${row.productNameRu ? ` (${row.productNameRu})` : ''}`,
-      dayIn(row.receivedAt, OFFICE_TZ), row.whCode, row.batchCodes ?? '',
+      dayIn(row.receivedAt, OFFICE_TZ), row.whCode, trucks,
       row.boxCount, row.inStock, row.inTransit, row.ready, row.issued, row.lostVoid,
     ]);
+    if (row.trucks.length > 1 || wrappedLines(trucks, TRUCK_WIDTH) > 1) {
+      // A written height and a wrapped cell: Excel gives a wrapped cell no
+      // room of its own once a row's height is stated, so the height is the
+      // text's (`wrappedLines`, the agent sheet's estimate).
+      added.getCell(5).alignment = { wrapText: true, vertical: 'top' };
+      added.height = 15 * wrappedLines(trucks, TRUCK_WIDTH);
+    }
   }
   return Buffer.from(await workbook.xlsx.writeBuffer());
 }
@@ -294,10 +317,10 @@ export async function buildInTransitXlsx(warehouseIds?: string[], locale?: strin
   const sheet = sheetSetup(workbook, 'In transit', `${L.tInTransit} · ${tashkentDay()}`);
   const head = sheet.addRow([L.batch, L.route, L.departed, L.boxes]);
   head.font = { bold: true };
-  sheet.columns = [{ width: 12 }, { width: 14 }, { width: 12 }, { width: 10 }];
+  sheet.columns = [{ width: TRUCK_WIDTH }, { width: 14 }, { width: 12 }, { width: 10 }];
   for (const row of rows) {
     sheet.addRow([
-      row.code, `${row.originCode} → ${row.destCode}`,
+      truckName(row.code, row.plate), `${row.originCode} → ${row.destCode}`,
       row.departedAt ? dayIn(row.departedAt, OFFICE_TZ) : '', row.boxCount,
     ]);
   }

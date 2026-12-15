@@ -31,6 +31,7 @@ import {
 import { taxRefundReady } from '../receipts/taxrefund-ready';
 import { papersTaxRefundSql } from './tax-refund-papers';
 import { tashkentDay } from '@/modules/platform/time/tashkent';
+import { truckName } from '../../platform/text/truck-name';
 import { effectiveCustoms } from '../partners/customs';
 import {
   NO_MERGE,
@@ -215,11 +216,10 @@ async function header(sheet: ExcelJS.Worksheet, batchId: string, title: string) 
   sheet.addRow([companyName]);
   sheet.getRow(1).font = { bold: true, size: 14 };
   sheet.addRow([`${companyAddress} · ${companyPhone}`]);
-  sheet.addRow([
-    `${title} · ${batch.code} · ${origin?.code} → ${dest?.code}` +
-      (batch.vehiclePlate ? ` · ${batch.vehiclePlate}` : '') +
-      ` · ${tashkentDay()}`,
-  ]);
+  // The truck with its plate beside its code (`truckName`, the owner's
+  // 2026-12-10 ask) — the same words as the photo packing list's title. The
+  // plate stood after the route until then.
+  sheet.addRow([`${title} · ${truckName(batch.code, batch.vehiclePlate)} · ${origin?.code} → ${dest?.code} · ${tashkentDay()}`]);
   sheet.getRow(3).font = { bold: true };
   sheet.addRow([]);
   return batch;

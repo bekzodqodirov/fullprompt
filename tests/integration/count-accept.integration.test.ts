@@ -43,6 +43,8 @@ import {
 import { countDoorFor, type CountDoor } from '@/modules/wms/scanning/count-door';
 import { riderRowsSql } from '@/modules/wms/batches/riders';
 import { GROW_LOT_MAX } from '@/modules/wms/receipts/grow-lot';
+import { renderTelegramText } from '@/modules/platform/notifications/service';
+import { notificationLabels } from '@/modules/platform/notifications/labels';
 
 /**
  * «Sanab qabul» (0112, package B) through the real doors: the office's count
@@ -514,6 +516,37 @@ describe('a shortfall is said once per lot (decision 19)', () => {
     const all = await eventsOf('CountShortfall', truck.id);
     expect(all).toHaveLength(2);
     expect(all.map((e) => (e.payload as { text: string }).text).filter((t) => t.includes('yopildi'))).toHaveLength(1);
+  });
+
+  it('T7c: a plated truck is named «CODE [plate]» in the shortfall, its closure and the finish’s missing alarm (2026-12-10)', async () => {
+    const counted = await mkLot(5);
+    const untouched = await mkLot(2);
+    const truck = await onTheRoad([
+      { lot: counted, take: 5 },
+      { lot: untouched, take: 2 },
+    ]);
+    // This file's own truck, typed the way a logist types a plate: spaced.
+    await db.update(batches).set({ vehiclePlate: '01 A 123 BC' }).where(eq(batches.id, truck.id));
+    await press(truck.id, counted, 3, 0);
+    await press(truck.id, counted, 5, 3);
+    // Read by what each says, never by position: `eventsOf` has no order (#524).
+    const said = (await eventsOf('CountShortfall', truck.id)).map((e) => (e.payload as { text: string }).text.split('\n')[0]!);
+    expect(said).toHaveLength(2);
+    expect(said.find((line) => line.startsWith('⚠️'))).toBe(
+      `⚠️ ${truck.code} [01 A 123 BC] (BQC${S}→BQU${S}) — sanab qabul: kamomad`,
+    );
+    expect(said.find((line) => line.startsWith('✅'))).toMatch(
+      new RegExp(`^✅ ${truck.code} \\[01 A 123 BC\\] — .*: endi 5/5, kamomad yopildi$`),
+    );
+
+    await finishUnload(truck.id, ctx(), { mayCloseWithMissing: true });
+    const [missing] = await eventsOf('MissingInTransit', truck.id);
+    const payload = missing!.payload as Record<string, unknown>;
+    // The code stays the bare key; the plate rides beside it, frozen at the finish.
+    expect([payload.batchCode, payload.batchPlate]).toEqual([truck.code, '01 A 123 BC']);
+    expect(renderTelegramText('MissingInTransit', payload, 'uz').split('\n')[0]).toBe(
+      `🔍 ${notificationLabels('uz').missingInTransit} ${truck.code} [01 A 123 BC]`,
+    );
   });
 });
 

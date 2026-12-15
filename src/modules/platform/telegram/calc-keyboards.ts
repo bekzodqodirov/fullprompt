@@ -112,8 +112,9 @@ export function restartKeyboard(step: string) {
  * confirm (workspace.ts). Here the person IS confirming, by pressing.
  *
  * Only the zones the tariff PRICES today are drawn (`priced`, read at the
- * moment the question is asked): «horgos» appears the day he types its
- * prices on /admin/tarif and not before. Pure, so the rule is a test.
+ * moment the question is asked): «horgos» reads Kashgar's column from
+ * 09.12.2026 (docs/TARIF-ROYXAT.md §9, his «1 a»), so from that day it is
+ * drawn too. Pure, so the rule is a test.
  */
 export function zoneKeyboard(priced: readonly string[]) {
   return {
@@ -139,8 +140,10 @@ export async function pricedZonesNow(): Promise<string[]> {
     const { onDate, tariffZones } = await import('../../wms/calc/dictionaries');
     return await tariffZones(onDate());
   } catch (err) {
-    logger.error({ err }, '[staff-bot] tariff zones unreadable — offering the seeded two');
+    logger.error({ err }, '[staff-bot] tariff zones unreadable — offering the seeded two and their followers');
     const { OWNER_TARIFF_ZONES } = await import('../../wms/calc/tariff-seed');
-    return [...OWNER_TARIFF_ZONES];
+    const { followersOf } = await import('../../wms/calc/tariff-rule');
+    // The zones that read a seeded column are priced whenever it is (§9): Horgos stays answerable too.
+    return [...OWNER_TARIFF_ZONES, ...OWNER_TARIFF_ZONES.flatMap(followersOf)];
   }
 }

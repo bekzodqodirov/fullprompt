@@ -42,6 +42,8 @@ import { ThreadSeen } from '@/components/thread-seen';
 import { threadReadMarks } from '@/modules/wms/crm/thread';
 import { dealLoadMode } from '@/modules/wms/ftl/read';
 import { mayRevertFtl } from '@/modules/wms/ftl/door';
+import { TruckName } from '@/components/truck-name';
+import { truckName } from '@/modules/platform/text/truck-name';
 
 /**
  * The deal card: the quote and the reality, side by side.
@@ -523,7 +525,7 @@ export default async function DealPage({
               className="rounded-xl border border-warn/30 bg-warn/10 p-2 text-xs"
               data-testid="deal-profit-other-deal"
             >
-              {t('profitOtherDeal', { truck: row.batchCode, amount: row.usd.toFixed(2), code: row.dealCode })}
+              {t('profitOtherDeal', { truck: truckName(row.batchCode, row.batchPlate), amount: row.usd.toFixed(2), code: row.dealCode })}
             </p>
           ))}
           {/* A held yo'lkira bill on a truck these cartons rode is in no
@@ -547,13 +549,18 @@ export default async function DealPage({
               <ul className="ml-4 list-disc">
                 {profit.heldFreight.map((row) => (
                   <li key={row.batchId} className="min-w-0 break-words">
-                    {mayOpenBatchCosts(actor.permissions) && mayOpenBatchCard(actor, row) ? (
-                      <Link href={batchTabHref(row.batchId, 'xarajat')} className="font-mono text-brand-700 underline">
-                        {row.code}
-                      </Link>
-                    ) : (
-                      <span className="font-mono">{row.code}</span>
-                    )}{' '}
+                    {/* The truck with its plate (2026-12-10), one unbreakable unit. */}
+                    <TruckName
+                      code={row.code}
+                      plate={row.plate}
+                      href={
+                        mayOpenBatchCosts(actor.permissions) && mayOpenBatchCard(actor, row)
+                          ? batchTabHref(row.batchId, 'xarajat')
+                          : null
+                      }
+                      className="font-mono"
+                      linkClassName="font-mono text-brand-700 underline"
+                    />{' '}
                     · <span className="font-mono tabular-nums">{row.usd.toFixed(2)} $</span>
                   </li>
                 ))}

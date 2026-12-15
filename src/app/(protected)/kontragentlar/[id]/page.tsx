@@ -32,6 +32,7 @@ import { moneyHidden } from '@/modules/platform/rbac/money-sight';
 import { termStates } from '@/modules/wms/partners/terms-service';
 import { TermsStatus } from '../terms-status';
 import { PartnerTermsForm } from './terms-form';
+import { TruckName } from '@/components/truck-name';
 
 /**
  * One counterparty's account.
@@ -305,7 +306,7 @@ export default async function PartnerCardPage({
             </tr>
           </thead>
           <tbody data-testid="partner-ledger">
-            {ledger.map(({ tx, accountName, batchCode, authorName, expenseRecurringId, expenseVoided }) => {
+            {ledger.map(({ tx, accountName, batchCode, batchPlate, authorName, expenseRecurringId, expenseVoided }) => {
               const usd = Number(tx.amountUsd);
               // The same predicate the BALANCE uses, not a second opinion.
               const raises = raisesBalance(tx.type, usd);
@@ -318,13 +319,15 @@ export default async function PartnerCardPage({
                     <span className={tx.voidedAt ? 'text-ink-500 line-through' : ''}>
                       {kindLabel(tx.type)}
                     </span>
+                    {/* The truck with its plate beside the code (2026-12-10). */}
                     {batchCode && (
-                      <Link
-                        href={`/batches/${tx.batchId}`}
-                        className="ml-1 font-mono text-xs text-brand-700 underline"
-                      >
-                        {batchCode}
-                      </Link>
+                      <TruckName
+                        code={batchCode}
+                        plate={batchPlate}
+                        href={tx.batchId ? `/batches/${tx.batchId}` : null}
+                        className="ml-1 font-mono text-xs"
+                        linkClassName="font-mono text-brand-700 underline"
+                      />
                     )}
                     {/* The firm's debt history stays his (U33 B); which of
                         our drawers paid it does not (Q19). */}

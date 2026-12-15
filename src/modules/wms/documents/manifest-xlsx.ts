@@ -15,6 +15,7 @@ import {
 import { lotRuShownFor } from '../receipts/lot-name';
 import { batchMemberFilter } from '../scanning/unload';
 import { dayIn, OFFICE_TZ } from '@/modules/platform/time/tashkent';
+import { truckName } from '../../platform/text/truck-name';
 
 /**
  * Actual manifest XLSX (W4/spec 6.4): what really departed — per-box list with
@@ -88,8 +89,10 @@ export async function buildManifestXlsx(batchId: string): Promise<Buffer | null>
     { header: DOC.offPlan, key: 'onSpot', width: 10 },
   ];
 
-  const header = `Партия ${batch.code} · ${origin?.code} → ${dest?.code}` +
-    (batch.vehiclePlate ? ` · ${batch.vehiclePlate}` : '') +
+  // The truck with its plate beside its code (`truckName`, the owner's
+  // 2026-12-10 ask) — the one form every paper of a truck prints. The plate
+  // stood after the route until then, «KAS-012 · KA → TAS1 · 01A123BC».
+  const header = `Партия ${truckName(batch.code, batch.vehiclePlate)} · ${origin?.code} → ${dest?.code}` +
     (batch.driverName ? ` · ${batch.driverName}${batch.driverPhone ? ` (${batch.driverPhone})` : ''}` : '') +
     (batch.departedAt ? ` · ${dayIn(batch.departedAt, OFFICE_TZ)}` : '');
   for (const sheet of [summary, detail]) {

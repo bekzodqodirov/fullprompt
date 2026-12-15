@@ -25,6 +25,8 @@ import {
 } from '@/modules/wms/receipts/composition-math';
 import { trimMeasure } from '@/modules/wms/receipts/card-totals';
 import { DOCUMENT_PHOTO } from '@/components/photo-grades';
+import { TRUCKS_SLOT, WithTruckLabels } from '@/components/truck-labels';
+import { truckName } from '@/modules/platform/text/truck-name';
 import { uploadAttachmentFile } from '@/components/upload-attachment';
 import { isProposalWarning, type ProposalWarning } from '@/modules/wms/receipts/tarkib-proposal';
 import {
@@ -301,9 +303,11 @@ export function CompositionPanel({
   stale: boolean;
   canWrite: boolean;
   documents: PanelDocument[];
+  /** The sent trucks AS PRINTED (`truckName`: «KAS-012 [01A123BC]»). */
   frozenTrucks: string[];
   openOnLoad: boolean;
-  from: { batchId: string; code: string } | null;
+  /** The truck the reader came from — its code is the name, its plate printed beside it. */
+  from: { batchId: string; code: string; plate: string | null } | null;
   /**
    * A writer on a VOIDED prixod: no editor, but the composition stays
    * clearable — or the document it cites is undeletable for ever.
@@ -385,18 +389,24 @@ export function CompositionPanel({
       )}
       {canWrite && frozenTrucks.length > 0 && (
         <p className="text-xs text-ink-500" data-testid="tarkib-frozen">
-          {t('frozenInfo', { trucks: frozenTrucks.join(', ') })}
+          {/* Each truck one nowrap unit with its plate (truck-labels.tsx). */}
+          <WithTruckLabels text={t('frozenInfo', { trucks: TRUCKS_SLOT })} labels={frozenTrucks} />
         </p>
       )}
       {saved && (
         <p className="text-xs font-semibold text-good" data-testid="tarkib-saved">
           ✅ {saved.cleared ? t('cleared') : t('saved')}
-          {saved.frozen.length > 0 && ` · ${t('savedFrozen', { trucks: saved.frozen.join(', ') })}`}
+          {saved.frozen.length > 0 && (
+            <>
+              {' · '}
+              <WithTruckLabels text={t('savedFrozen', { trucks: TRUCKS_SLOT })} labels={saved.frozen} />
+            </>
+          )}
           {from && (
             <>
               {' · '}
               <Link href={`/batches/${from.batchId}/tnved`} className="text-brand-700 underline">
-                {t('backToTruck', { code: from.code })}
+                {t('backToTruck', { code: truckName(from.code, from.plate) })}
               </Link>
             </>
           )}

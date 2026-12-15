@@ -6,6 +6,7 @@ import { mayReadBatches } from '@/modules/wms/batches/read-door';
 import { seesCompanyMoney } from '@/modules/wms/finance/scope';
 import { cargoRiskList, type RiskKind, type RiskRow } from '@/modules/wms/reports/business';
 import { PageHeader } from '@/components/ui/page';
+import { TruckName } from '@/components/truck-name';
 import { m3, usd } from '@/components/charts/format';
 
 export const dynamic = 'force-dynamic';
@@ -79,9 +80,13 @@ export default async function CargoRiskPage() {
                       </div>
                       <div className="mt-0.5 flex items-baseline gap-2 text-xs text-ink-500">
                         {row.batchId && row.batchCode ? (
-                          <Link href={`/batches/${row.batchId}`} className="font-mono text-brand-700">
-                            {row.batchCode}
-                          </Link>
+                          <TruckName
+                            code={row.batchCode}
+                            plate={row.batchPlate}
+                            href={`/batches/${row.batchId}`}
+                            className="font-mono"
+                            linkClassName="text-brand-700"
+                          />
                         ) : null}
                         <span className="ml-auto whitespace-nowrap font-mono">{m3(row.m3)} m³</span>
                       </div>

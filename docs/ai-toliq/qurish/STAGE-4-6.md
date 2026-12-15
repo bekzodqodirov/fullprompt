@@ -45,9 +45,11 @@ agent_tariff_confirms zone text PRIMARY KEY CHECK (zone ~ '^[a-z][a-z0-9_]{1,19}
 - The PDF's bytes are an `attachments` row of a NEW entity type `agent_outbox`, stored by the app's worker through `saveAttachment` (`platform/files/service.ts:130`; `uploadedBy` = the holder). Verified at HEAD: `attachments.entity_type` is plain `text NOT NULL` with NO database CHECK (`platform/db/schema/platform.ts:868`; the table's only CHECK is `attachments_kind_check` on `kind` — `photo | file | generated`), so the migration widens nothing. The ONE list of types is the BROWSER upload route's allowlist `ATTACHABLE` (`src/app/api/files/upload/route.ts:24`) — do NOT add the type there (nobody uploads one by hand; an allowlisted type is a namespace a browser may write into). Give `decide()` (`wms/attachments/access.ts:89`) a branch that ENFORCES, beside `tg_outbox` (`:229`): the reader may read the chat (`seesAllTg` or the account's own). A type with no branch falls to `unmapped` and is SERVED (#937's blocker); `tests/unit/attachment-allowlist.test.ts` fences only ALLOWLISTED types, so this type needs its own test. (`platform.ts:727` is the `staff_group_media` TABLE, not a type list.)
 - **Probe** `agentQuotesReady()` beside `agentFullP2Ready` (`agent/config.ts:172`), cached TRUE only, with the two test twins. Behind: no quote row, no card write for table prices, no file part, no comparison; a western origin is refused as today; `tariffUnconfirmed` reads the old single stamp.
 
+**SUPERSEDED 2026-12-09 (his «1 a», docs/TARIF-ROYXAT.md §9):** the follow is BUILT as a fixed, dated fact in code — `TARIFF_ZONE_FOLLOWS` (calc/tariff-seed.ts, Horgos → Kashgar from 09.12.2026), applied in `asLists` (calc/tariff-rule.ts), which `tariffFor` AND `tariffHistory` both ask. Do NOT build the setting `tariff_zone_follows`, `resolveBands`, `calc/tariff-zones.ts`, «tariffHistory stays raw» (under it every Horgos seal reads `band_missing` on the nazorat) or the page select. A follower's own rows dated from the follow are never read; `listRefusal` refuses a follower's list (`tariff_zone_follows`). What stage 4 still owes: the AI pricing a western zone (`truckEstimate` with a zone, `quoteOrigin`, `reprice` on `stored.zone`), and a raw-cn reader such as the tariff watch mapping a follower to its source through `followOf`; a vouch on a follower waits on `tariffColumnLockKey(zone)` (the source's key). A page switch to end or change the follow was NOT built — it is a question to him.
+
 | Setting (`platform/settings/service.ts SETTING_DEFAULTS`, validator, description ×4 bundles) | Default | Meaning |
 |---|---|---|
-| `tariff_zone_follows` | `{}` | zone → the zone whose rows price it, e.g. `{"horgos":"kashgar"}`. Written only on `/admin/tarif`. Keys and values ∈ `KNOWN_TARIFF_ZONES`; no chain (a followed zone may not follow) |
+| ~~`tariff_zone_follows`~~ (SUPERSEDED — see the note above) | `{}` | zone → the zone whose rows price it, e.g. `{"horgos":"kashgar"}`. Written only on `/admin/tarif`. Keys and values ∈ `KNOWN_TARIFF_ZONES`; no chain (a followed zone may not follow) |
 | `agent_quote_card` | `on` | write a told price onto the card (`off` = the rollback: ledger only) |
 | `agent_quote_valid_days` | `7` | validity of a table / avia price (a VED price keeps the seal's `valid_until` or `quote_valid_days`) |
 | `agent_quote_pdf` | `calc` | `off` \| `calc` — send the offer sheet after a VED price |
@@ -384,8 +386,8 @@ No answer of his was contradicted. What was changed, and why:
    odam» until stage 6) and this plan a setting `client_ready_amount`; neither named the other. The right governs
    the amount said from the AI number, the setting the line of the bot's arrival push.
 
-Confirmed, unchanged: Horgos is priced by a follow chosen on `/admin/tarif`, never a zone written in code or
-seeded (18); a Kashgar address and the avia address are his every time (17 c), another city too (19 c); the PDF
+Confirmed, unchanged: Horgos is priced by Kashgar's column (18) — **AMENDED 2026-12-09: by a fixed, dated follow in
+code (`TARIFF_ZONE_FOLLOWS`, his «1 a»), not a select on `/admin/tarif`** (docs/TARIF-ROYXAT.md §9); a Kashgar address and the avia address are his every time (17 c), another city too (19 c); the PDF
 goes from the AI number (29 b); the price told is on the card with its validity and pays no commission; the code
 opens through `winLead` after a typed «Ha» to a system question (acts before speech), ≤ 10 a day, shown to him
 for two weeks (16 b); the seat stays a seller until he moves `agent_won_ownership` (31 c — default `seller`

@@ -7,6 +7,7 @@ import { db } from '@/modules/platform/db/client';
 import { batches, loadPlans, loadPlanVersions, warehouses } from '@/modules/platform/db/schema';
 import { AuthError, authorize } from '@/modules/platform/rbac/authorize';
 import { requestMeta } from '@/modules/platform/auth/session';
+import { diffFields, writeAudit } from '@/modules/platform/audit/service';
 import { enqueue, JOB_PROCESS_EVENTS, JOB_RECOMPUTE_COSTS } from '@/modules/platform/jobs/boss';
 import {
   PlanError,
@@ -93,21 +94,39 @@ export async function saveVehicleAction(
   if (!parsed.success) return { error: 'validation' };
   const batch = await db.query.batches.findFirst({ where: eq(batches.id, parsed.data.batchId) });
   if (!batch) return { error: 'not_found' };
+  let actor: Awaited<ReturnType<typeof authorize>>;
   try {
-    await authorize('batches.vehicle_info', { warehouseId: batch.originWarehouseId });
+    actor = await authorize('batches.vehicle_info', { warehouseId: batch.originWarehouseId });
   } catch (err) {
     if (err instanceof AuthError) return { error: 'forbidden' };
     throw err;
   }
-  await db
-    .update(batches)
-    .set({
-      vehiclePlate: parsed.data.vehiclePlate || null,
-      driverName: parsed.data.driverName || null,
-      driverPhone: parsed.data.driverPhone || null,
-    })
-    .where(eq(batches.id, parsed.data.batchId));
-  revalidatePath(`/batches/${parsed.data.batchId}`);
+  const next = {
+    vehiclePlate: parsed.data.vehiclePlate || null,
+    driverName: parsed.data.driverName || null,
+    driverPhone: parsed.data.driverPhone || null,
+  };
+  // The plate is printed beside the truck's name on every paper and screen
+  // (2026-12-10), and the agent's file and the Telegram messages keep the one
+  // they were made with — so a correction leaves a History line saying when
+  // and by whom it changed. No row when nothing did (#502).
+  const diff = diffFields(
+    { vehiclePlate: batch.vehiclePlate, driverName: batch.driverName, driverPhone: batch.driverPhone },
+    next,
+  );
+  if (diff) {
+    const meta = await requestMeta();
+    await db.transaction(async (tx) => {
+      await tx.update(batches).set(next).where(eq(batches.id, parsed.data.batchId));
+      await writeAudit(tx, { actorId: actor.id, ...meta }, {
+        entityType: 'batch',
+        entityId: parsed.data.batchId,
+        action: 'update',
+        ...diff,
+      });
+    });
+  }
+  revalidatePath(`/batches/${parsed.data.batchId}`, 'layout');
   return { ok: true };
 }
 

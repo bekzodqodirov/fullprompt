@@ -1,6 +1,7 @@
 import { and, asc, eq, gte, isNotNull, lte, ne, or, sql } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
 import { batches, expectedArrivals, clients, warehouses } from '../../platform/db/schema';
+import { truckName } from '../../platform/text/truck-name';
 
 /**
  * What is happening on the road, as calendar entries (owner: "ha yaxshi bo'lar
@@ -61,12 +62,15 @@ export async function roadEvents(from: Date, to: Date): Promise<CalendarEvent[]>
   const events: CalendarEvent[] = [];
   for (const trip of trips) {
     const route = `${trip.originCode} → ${trip.destCode}`;
-    const plate = trip.plate ? ` ${trip.plate}` : '';
+    // The truck as `truckName` prints it, plate beside the code (the owner,
+    // 2026-12-10) — on BOTH events: the departure used to print the plate
+    // after the route («TAS-012 YW → TAS1 01A123BC») and the arrival not at all.
+    const truck = truckName(trip.code, trip.plate);
     if (trip.departedAt && trip.departedAt >= start && trip.departedAt <= end) {
       events.push({
         kind: 'departed',
         day: trip.departedAt.toISOString().slice(0, 10),
-        label: `${trip.code} ${route}${plate}`,
+        label: `${truck} ${route}`,
         href: `/batches/${trip.id}`,
         icon: '🚚',
       });
@@ -75,7 +79,7 @@ export async function roadEvents(from: Date, to: Date): Promise<CalendarEvent[]>
       events.push({
         kind: 'arrived',
         day: trip.arrivedAt.toISOString().slice(0, 10),
-        label: `${trip.code} ${route}`,
+        label: `${truck} ${route}`,
         href: `/batches/${trip.id}`,
         icon: '🏁',
       });

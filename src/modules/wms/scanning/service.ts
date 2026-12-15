@@ -29,6 +29,7 @@ import {
 } from './count-rules';
 import { qrlessRowSql } from '../labels/qrless-sql';
 import { codeIdentity } from '../labels/code-identity';
+import { truckName } from '../../platform/text/truck-name';
 import { aboardFilter } from './unload';
 import { claimArrivalNotice } from '../notices/arrival';
 import {
@@ -423,6 +424,7 @@ export async function loadScanInTx(
       payload: {
         batchId: input.batchId,
         batchCode: batch.code,
+        batchPlate: batch.vehiclePlate ?? null,
         addedOnSpot: true,
         reason: input.addedReason || null,
         // Only the boxes that really joined off-plan — the logist's alert
@@ -671,7 +673,12 @@ export async function finishLoading(
       addedOnSpot,
       roadMissed,
     };
-    return { ...summary, batchCode: batch.code, shortLoadedIds: shortLoaded.map((b) => b.id) };
+    return {
+      ...summary,
+      batchCode: batch.code,
+      batchPlate: batch.vehiclePlate ?? null,
+      shortLoadedIds: shortLoaded.map((b) => b.id),
+    };
   }).then(async (result) => {
     // The loading summary (staff bot, owner's item 6): the people who plan
     // the trucks learn how it went without opening anything. AFTER the
@@ -791,6 +798,8 @@ async function notifyLoadSummary(
   batchId: string,
   result: {
     batchCode: string;
+    /** Printed beside the code (`truckName`); read in the press's own transaction. */
+    batchPlate: string | null;
     loaded: number;
     shortLoaded: number;
     shortLoadedCodes: string[];
@@ -812,7 +821,7 @@ async function notifyLoadSummary(
     type: 'LoadFinished',
     exceptUserId: actorId ?? null,
     text:
-      `🚚 ${result.batchCode} — yuklash tugadi\n` +
+      `🚚 ${truckName(result.batchCode, result.batchPlate)} — yuklash tugadi\n` +
       `Yuklandi: ${result.loaded} karobka` +
       (result.shortLoaded ? `\n↩️ Qolib ketdi: ${result.shortLoaded} — ${left}` : '') +
       (roadLeft ? `\n🚚 Yo‘ldan kelmadi: ${missedTotal(result.roadMissed)} — ${roadLeft}` : '') +
