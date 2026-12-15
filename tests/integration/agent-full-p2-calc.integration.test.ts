@@ -84,6 +84,7 @@ import {
   agentCalcLinks,
   agentConfig,
   agentConversations,
+  agentDesignations,
   agentDrafts,
   agentOutbox,
   agentRuns,
@@ -100,6 +101,7 @@ import {
   leads,
   notifications,
   roles,
+  settings,
   tasks,
   tgAccountGuard,
   tgAccounts,
@@ -111,8 +113,10 @@ import {
   users,
 } from '@/modules/platform/db/schema';
 import { getStorage } from '@/modules/platform/files/storage';
+import { AGENT_SEAT_KEY } from '@/modules/platform/settings/agent-seat';
 import { AVIA_DAYS_DEFAULT, getSetting, setSetting } from '@/modules/platform/settings/service';
 import { pressDueAutos, readAutoConfig, stopAuto, __restoreAutoConfig, type AutoConfig } from '@/modules/wms/agent/auto-send';
+import { agentPress } from '@/modules/wms/agent/bot-door';
 import { CALC_FILES_MAX, chatFilesForJob, copyChatFilesToNote } from '@/modules/wms/agent/calc-files';
 import { calcLinkReplySent } from '@/modules/wms/agent/calc-loop';
 import { renderDraftCard } from '@/modules/wms/agent/card-io';
@@ -527,6 +531,44 @@ describe('an auto submit with a complete checklist — landed, linked, the files
     const [note] = await db.select({ note: crmActivities.note }).from(crmActivities).where(eq(crmActivities.id, noteIdFor(d.id)));
     expect(note!.note).toContain('Chatdan 1 ta fayl VEDga biriktirildi: packing.pdf.');
     expect(note!.note).not.toContain('Telegram suhbatida.)');
+  });
+
+  it('a ✅ from «Kim javob beradi» lands the job as the AI number’s — the press and the reply stay the presser’s (stage 1b §4.3)', async () => {
+    // CONFIGURATION (#183): the seat and the pair are put back whatever happens below.
+    const [keptSeat] = await db.select({ value: settings.value }).from(settings).where(eq(settings.key, AGENT_SEAT_KEY));
+    const keptPair = await db.select().from(agentDesignations).where(eq(agentDesignations.topic, 'supervisor'));
+    try {
+      // The holder IS the AI number, and the screen names the colleague (a seller): his ✅ is the pair's.
+      await db.insert(settings).values({ key: AGENT_SEAT_KEY, value: holderId }).onConflictDoUpdate({ target: settings.key, set: { value: holderId } });
+      await db.delete(agentDesignations).where(eq(agentDesignations.topic, 'supervisor'));
+      await db.insert(agentDesignations).values({ topic: 'supervisor', userId: colleagueId, rank: 1 });
+      const peer = newPeer();
+      const clientId = await freshClient();
+      const { d } = await drafted(peer, { clientId });
+      // Through the bot's own door, with the colleague's grants as the database holds them.
+      expect((await agentPress(colleagueId, 's', d.id, await digestOf(d.id))).toast).toMatch(/^✅/);
+      const reqs = await requestsOn(noteIdFor(d.id));
+      expect(reqs).toHaveLength(1);
+      // The job is the AI number's: its open-calc cap, «Готово» to the number, the chat's link on the number — never
+      // the seller's 20-job cap and a VED answer pushed to a person who only pressed.
+      expect(reqs[0]!.requestedBy).toBe(holderId);
+      const [link] = await db.select().from(agentCalcLinks).where(eq(agentCalcLinks.requestId, reqs[0]!.id));
+      expect(link).toMatchObject({ draftId: d.id, managerUserId: holderId, peerId: peer });
+      // The press is his: the decision, the reply's row, the audit.
+      const after = await draftOf(d.id);
+      expect([after.status, after.decidedBy]).toEqual(['approved', colleagueId]);
+      expect((await outboxOf(d.id)).map((o) => o.queuedBy)).toEqual([colleagueId]);
+      const [audit] = await db
+        .select({ actorId: auditLog.actorId })
+        .from(auditLog)
+        .where(and(eq(auditLog.entityType, 'agent_draft'), eq(auditLog.entityId, d.id), eq(auditLog.action, 'status_change'), sql`${auditLog.after}->>'status' = 'approved'`));
+      expect(audit?.actorId).toBe(colleagueId);
+    } finally {
+      await db.delete(agentDesignations).where(eq(agentDesignations.topic, 'supervisor'));
+      if (keptPair.length) await db.insert(agentDesignations).values(keptPair);
+      if (keptSeat) await db.insert(settings).values({ key: AGENT_SEAT_KEY, value: keptSeat.value }).onConflictDoUpdate({ target: settings.key, set: { value: keptSeat.value } });
+      else await db.delete(settings).where(eq(settings.key, AGENT_SEAT_KEY));
+    }
   });
 });
 

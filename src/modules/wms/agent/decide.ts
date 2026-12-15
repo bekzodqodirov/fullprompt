@@ -1459,7 +1459,8 @@ export async function decideDraft(
  * EVERY action of an approved draft, after the commit and re-runnable
  * (build-6, A10): the calculation (landed before the approval — asked again
  * here, and `noteIdFor` makes that a read of the one already landed), a
- * follow-up through the CRM's own door under the approver, a mute on the
+ * follow-up through the CRM's own door under the account's holder (`actor`
+ * is the caller's `actActor`, stage 1b §4.3 — never the deputy who pressed), a mute on the
  * conversation. 'done' only when all of them have run; a replay — the
  * sweep's, after a crash between the commit and this — writes nothing twice.
  * The outcome is stored on the draft.
