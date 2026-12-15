@@ -5,7 +5,6 @@ import { db } from '../../platform/db/client';
 import { agentDrafts, agentOutbox, agentRuns, tgMessages } from '../../platform/db/schema';
 import { enqueue } from '../../platform/jobs/boss';
 import { logger } from '../../platform/logger';
-import { actorGrants } from '../../platform/rbac/authorize';
 import { quietHour } from '../../platform/telegram/send';
 import { canLogInSql } from '../../platform/users/login';
 import { officialPeerSql } from '../crm/chat-rules';
@@ -599,18 +598,20 @@ export async function agentSweep(
   //    peer, no message text, never for a colleague's phone (fit-7).
   if (agentRunning(config)) await strangerCards(config.ownerUserId, now);
 
-  // 6. Actions stuck after their commit (build-6).
+  // 6. Actions stuck after their commit (build-6) — replayed as the account's HOLDER, as the press ran them
+  //    (stage 1b P3, plan §4.3): the deputy who pressed decided the reply, the job and the follow-up are the
+  //    holder's. Never as `decided_by`, which since 1b may name the deputy.
   const stuck = await db
-    .select({ id: agentDrafts.id, decidedBy: agentDrafts.decidedBy })
+    .select({ id: agentDrafts.id, managerUserId: agentDrafts.managerUserId })
     .from(agentDrafts)
     .where(and(eq(agentDrafts.status, 'approved'), eq(agentDrafts.actionStatus, 'pending'), lt(agentDrafts.decidedAt, new Date(now.getTime() - 2 * 60_000))));
-  const { runDraftActions } = await import('./decide');
-  for (const s of stuck) {
-    if (!s.decidedBy) continue;
-    const grants = await actorGrants(s.decidedBy);
-    await runDraftActions(s.id, { id: s.decidedBy, roles: grants.roles, permissions: grants.permissions }).catch((err: unknown) =>
-      logger.warn({ err, draftId: s.id }, '[agent] stuck action still failing'),
-    );
+  if (stuck.length > 0) {
+    const [{ runDraftActions }, { holderActor }] = await Promise.all([import('./decide'), import('./auto-send')]);
+    for (const s of stuck) {
+      await runDraftActions(s.id, await holderActor(s.managerUserId)).catch((err: unknown) =>
+        logger.warn({ err, draftId: s.id }, '[agent] stuck action still failing'),
+      );
+    }
   }
 
   // 7. «O'zi yuborish» (§18.3): the replies whose ⏸ window ran out, pressed by the machine through the

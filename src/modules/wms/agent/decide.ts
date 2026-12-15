@@ -29,6 +29,7 @@ import {
   autoChatTakenInTx,
   autoPressStandsInTx,
   autoPressStandsNow,
+  holderActor,
   machinePressedReply,
   settleAutoPressInTx,
   stopAutoForPerson,
@@ -36,7 +37,7 @@ import {
 } from './auto-send';
 import { cardAsks, cardDigest, digestBody } from './card';
 import { LANDED_UNSENT, LANDING_CLAIM, renderDraftCardFull, type SupersededStale } from './card-io';
-import { agentAutoReady, agentEngineReady, agentFullP1Ready, agentRunning, readAgentConfig } from './config';
+import { agentAutoReady, agentEngineReady, agentFullP1Ready, agentRunning, mayRunAgent, readAgentConfig } from './config';
 import { ASSUMED_DESTINATION_NOTE, saidDestinationNote } from './calc-destination';
 import { bindMoved, chatCalcChains, chatIdentity } from './context';
 import { stopsMachine } from './auto-gate';
@@ -1229,18 +1230,33 @@ export async function decideDraft(
   ) {
     return { ok: false, code: standing };
   }
+  // The two VOUCHES a ✅ carries (below) are standing permissions for the MACHINE — every later price on that column,
+  // on that markup, may go by itself — and the page's own «✅ Tarif to'g'ri» / «✅ Ustama to'g'ri» give them only to
+  // whoever may run the agent (`mayRunAgent`: the holder or a super_admin; plan §4.3 keeps «a money vouch»
+  // unchanged). So a ✅ vouches only from such a presser: the deputy's ✅ sends THIS reply (his q7 a) and leaves the
+  // column and the markup waiting for the rahbar — never the page's door opened to him through the side. Never the
+  // machine's own press.
+  const vouches = !opts.auto && mayRunAgent(actor, config);
   // His ✅ on the machine's VED price (§2.1, his §7 Q5 ⭐): the rule it was priced on is the one he vouched for — the
-  // next machine price on it may go by itself. Stamped inside the approval below; never by the machine's own press.
-  const markupVouched = !opts.auto && d.finalBody === null && standing === 'stands' ? markupRuleOfMarks(memory?.calcPrices) : null;
+  // next machine price on it may go by itself. Stamped inside the approval below.
+  const markupVouched = vouches && d.finalBody === null && standing === 'stands' ? markupRuleOfMarks(memory?.calcPrices) : null;
   // A PERSON's ✅ on a truck figure priced on today's China column vouches for that column (§1.6
   // `tariff_unconfirmed`) — as of the moment its run began, so a tariff write during the run stays unconfirmed.
-  const vouchesTariff = !opts.auto && standing === 'stands' ? await tariffVouchOf(d, memory?.estimates) : null;
+  const vouchesTariff = vouches && standing === 'stands' ? await tariffVouchOf(d, memory?.estimates) : null;
   // One outbox row per part (stage 1b P1, plan §4.1) — where 0155 is there; one migration behind, the turn goes as ONE
   // row with the joined text, exactly as every reply went before parts. Read on the pool, before the transaction (#714).
   const asParts = rowPerPart(parts) && (await agentEngineReady());
   // The day's ceiling counts every MESSAGE (plan §4.1), so a turn needs a message left for each of its parts — refused
   // whole at the press, never two of three sent and the third held by a cap the ✅ could have read.
   if ((await budgetLeft(d.managerUserId, config!.startedAt, now)) < turnMessages(parts, asParts)) return { ok: false, code: 'budget_spent' };
+
+  // WHO the acts run as (stage 1b P3, plan §4.3): the account's HOLDER, whoever pressed. The press is the presser's —
+  // the door above, `decided_by`, `queued_by`, the audit row, the vouches — while the job, the follow-up and the files
+  // are the holder's: the deputy pressing must not make a VED job his (the open-calc cap of 20 instead of the seat's
+  // 100, «Готово» pushed to him, the chat's link off the seat) nor try the follow-up on a lead he does not own. The
+  // holder pressing acts as himself, with the grants his press carries; anyone else acts through `holderActor` — the
+  // machine's press already does (auto-send `pressDueAutos`), and the sweep's stuck-action step does the same.
+  const actActor: DeciderActor = actor.id === d.managerUserId ? actor : await holderActor(d.managerUserId);
 
   // The calculation first — the reply promises it (regression-4).
   const calc = actions.find((a): a is Extract<ComposedAction, { type: 'calc_submit' }> => a.type === 'calc_submit');
@@ -1253,7 +1269,7 @@ export async function decideDraft(
       const lost = await autoPressStandsNow(d.id, d.managerUserId, d.peerId, now);
       if (lost) return { ok: false, code: lost };
     }
-    const landed = await landCalc(d, calc, actor, { machine: opts.auto === true });
+    const landed = await landCalc(d, calc, actActor, { machine: opts.auto === true });
     // Another press is landing this very job: nothing is written here — its own outcome releases the claim (F12).
     if (landed.queueError === 'in_flight') return { ok: false, code: 'calc_in_flight' };
     if (!landed.queued || !landed.requestId) {
@@ -1432,7 +1448,7 @@ export async function decideDraft(
     const [after] = await db.select({ status: agentDrafts.status }).from(agentDrafts).where(eq(agentDrafts.id, draftId));
     return { ok: false, code: after?.status === 'pending' || after?.status === 'editing' ? 'stale_card' : 'not_live' };
   }
-  await runDraftActions(draftId, actor).catch((err: unknown) => logger.error({ err, draftId }, '[agent] actions failed'));
+  await runDraftActions(draftId, actActor).catch((err: unknown) => logger.error({ err, draftId }, '[agent] actions failed'));
   await refreshDraftCard(draftId);
   // Each 💵 this one replaced says so on its own card (card-io's CANCEL_WORDS `owner_price_again`).
   for (const replaced of replacedPrices) await refreshDraftCard(replaced);
