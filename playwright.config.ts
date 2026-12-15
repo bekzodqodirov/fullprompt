@@ -80,6 +80,10 @@ export default defineConfig({
       // designations name whenever a sweep finds the agent stopped by the machine — a spec that leaves it so would
       // leave both for every later spec (off-reminder `offReminderOn`, #183).
       AGENT_OFF_REMINDER: 'off',
+      // The climb to the deputy (stage 1b P3) sends a seat's card to the deputy after fifteen minutes of the real
+      // clock's working time — a spec that leaves the seat with a pair and a card waiting would leave a deputy's copy
+      // for every later spec, by the hour of the run (escalate `escalateOn`, #183).
+      AGENT_ESCALATE: 'off',
       // B9's error list is proven by a page that throws on purpose; it is a
       // 404 everywhere this switch is not set (app/(protected)/sinov-xato).
       ERROR_PROBE: 'on',

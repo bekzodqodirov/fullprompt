@@ -20,7 +20,7 @@ import { openCalcCapFor } from '../../platform/settings/calc-cap';
 import { outboxTurnRowFor } from './outbox-parts';
 import { MASKED_PRICE, maskMoney } from './numbers';
 import type { PolicyHit } from './policy';
-import { cardSightFor, mayApprove, seatSpeakers, type CardSight } from './speakers';
+import { cardSightFor, mayApprove, seatSpeakers, type CardSight, type Speakers } from './speakers';
 
 /**
  * The card's IO: render a draft's card from its STORED row and put it where
@@ -90,7 +90,22 @@ export interface CardRenderOptions {
    * (`sightedInput`). The keyboard and the ✅'s digest never read this: they are built from the stored draft.
    */
   sight?: CardSight;
+  /**
+   * Stage 1b P3 (his 5 b, plan §4.3): this copy is the DEPUTY's, and the card reached the deputy because it waited past
+   * `agent_escalate_minutes` of working time (agent/escalate.ts) — or took the place of one that did. The card says so
+   * first (`DEPUTY_LINE`), while the draft still waits for a press: once it is decided the line would explain a wait that
+   * is over. Absent: every other copy — the supervisor's, the holder's, the page's.
+   */
+  deputyLine?: boolean;
 }
+
+/**
+ * The deputy's line on an escalated card (stage 1b P3; plan §6.3 proposes «⏰ {N} daqiqadan beri javobsiz (ish vaqti) —
+ * siz ham javob bera olasiz»). Without the minutes on purpose: the line is drawn when the card climbs, again at every
+ * redraw (an hour later the «15» would be wrong), and on the next draft that inherits the climb inside `createDraft`'s
+ * transaction, where no setting may be read (#714). The chat, not the draft: an inherited card is new, its chat is not.
+ */
+export const DEPUTY_LINE = 'Bu suhbat ish vaqtida javobsiz qoldi — siz ham javob bera olasiz.';
 
 /** «2 soat» for whole hours, «90 daqiqa» otherwise — the config is minutes, he reads time. */
 function pauseWords(min: number): string {
@@ -639,7 +654,15 @@ export function renderDraftCardFull(
     // `policy.system` here, never stored as a note (a note outside the eye-only list would stop the very reply it
     // explains);
     // …and once the reply WENT, what it settled on the card (§2.4): «💳 Kartaga yozildi: 1 359 $», or why not.
-    notes: [...(card.calcLine && sight === 'all' ? [card.calcLine] : []), ...systemLines(p, o), ...afterSentLines(d), ...(p.notes ?? []), ...extraNotes],
+    // …and, first of all on the deputy's copy of a card that climbed (stage 1b P3), why it reached the deputy.
+    notes: [
+      ...(opts.deputyLine && d.status === 'pending' ? [DEPUTY_LINE] : []),
+      ...(card.calcLine && sight === 'all' ? [card.calcLine] : []),
+      ...systemLines(p, o),
+      ...afterSentLines(d),
+      ...(p.notes ?? []),
+      ...extraNotes,
+    ],
     // The turn as the press approves it (card `digestBody`): its parts with the separator between them — he sees
     // the split he approves (stage 1b P1); one part draws the body as it always was.
     reply: digestBody(d),
@@ -731,19 +754,27 @@ export async function cardReadsFor(d: Pick<DraftRow, 'id' | 'managerUserId' | 'a
   };
 }
 
+/** One reader's copy of a card: the payload a notification row carries, its text included. */
+export type CardCopy = ReturnType<typeof cardExtra> & { kbAsk: boolean; text: string };
+
 /**
- * Re-render the draft's card and put it everywhere it is: the notification
- * row's payload (so an unsent copy goes out current) and the sent Telegram
- * message (edited, with the buttons `buttonsFor` draws for its new state).
+ * The draft's card, read once and drawn for any reader (stage 1b P3): the stored draft, its outbox turn, «o'zi
+ * yuborish»'s state, the facts one line needs, and who speaks for its account. `draw(sight, knows, deputyLine)` is the
+ * card as ONE reader may read it — law 4 (`sight`, §5: the VED never reads a price on it, a seller never the VED's
+ * figure), the right to teach (`knows`, speakers `mayApprove`: 📝 and «remember this answer» are the account's or its
+ * supervisor's, never the deputy's) and, on the deputy's copy of a card that climbed, why it came (`deputyLine`) —
+ * drawn once per combination, however many copies ask. The keyboard's digest is the stored draft's whoever reads.
  *
- * An edit Telegram took is what his screen now shows: the row's `shown` names
- * this draft from `now` (kept, when it already did) — «o'zi yuborish» runs its
- * hold from there (fix pass A, C4; auto-send `cardShownAt`). An edit that
- * failed leaves `shown` on the draft his screen still carries.
+ * ONE drawer for every redraw of every copy (`refreshAgentCard`) and for the copy a climb sends to the deputy
+ * (agent/escalate.ts): a copy that arrives by escalation reads exactly as the next redraw draws it. On the pool — the
+ * refresh and the climb draw outside every transaction (#714). Null when the draft is gone.
  */
-export async function refreshAgentCard(draftId: string, extraNotes: string[] = [], opts: { now?: Date } = {}): Promise<void> {
+export async function agentCardDrawer(
+  draftId: string,
+  extraNotes: string[] = [],
+): Promise<{ draft: DraftRow; speakers: Speakers; draw: (sight: CardSight, knows: boolean, deputyLine: boolean) => CardCopy } | null> {
   const [d] = await db.select().from(agentDrafts).where(eq(agentDrafts.id, draftId));
-  if (!d) return;
+  if (!d) return null;
   // The reply as ONE row however many messages it is (stage 1b P1) — the card says «1/3 yuborildi».
   const o = await outboxTurnRowFor(draftId);
   // His own reply's time and the pause it starts — read only for the one line that names them.
@@ -763,8 +794,8 @@ export async function refreshAgentCard(draftId: string, extraNotes: string[] = [
   // And as one reader may TEACH on it (`knows`, speakers `mayApprove`): 📝 and «remember this answer» are knowledge —
   // the account's or its supervisor's, never the deputy's — so the deputy's copy draws neither.
   const speakers = await seatSpeakers(d.managerUserId);
-  const variant = (sight: CardSight, knows: boolean) => {
-    const { text, tooLong } = renderDraftCardFull(d, o ?? null, extraNotes, { surface: 'bot', humanPauseMin, humanWroteAt, openCalcCap, landedLabel, auto, sight });
+  const variant = (sight: CardSight, knows: boolean, deputyLine: boolean): CardCopy => {
+    const { text, tooLong } = renderDraftCardFull(d, o ?? null, extraNotes, { surface: 'bot', deputyLine, humanPauseMin, humanWroteAt, openCalcCap, landedLabel, auto, sight });
     const sendable = cardDrawsSend({ blocked: d.blocked || tooLong, status: d.status, ownText: d.finalBody !== null });
     return {
       ...cardExtra({
@@ -787,7 +818,37 @@ export async function refreshAgentCard(draftId: string, extraNotes: string[] = [
       text,
     };
   };
-  const variants = new Map<string, ReturnType<typeof variant>>();
+  const variants = new Map<string, CardCopy>();
+  return {
+    draft: d,
+    speakers,
+    draw: (sight, knows, deputyLine) => {
+      const key = `${sight}:${knows}:${deputyLine}`;
+      let copy = variants.get(key);
+      if (!copy) {
+        copy = variant(sight, knows, deputyLine);
+        variants.set(key, copy);
+      }
+      return copy;
+    },
+  };
+}
+
+/**
+ * Re-render the draft's card and put it everywhere it is: the notification
+ * row's payload (so an unsent copy goes out current) and the sent Telegram
+ * message (edited, with the buttons `buttonsFor` draws for its new state) —
+ * each copy as ITS reader may read it (`agentCardDrawer`).
+ *
+ * An edit Telegram took is what his screen now shows: the row's `shown` names
+ * this draft from `now` (kept, when it already did) — «o'zi yuborish» runs its
+ * hold from there (fix pass A, C4; auto-send `cardShownAt`). An edit that
+ * failed leaves `shown` on the draft his screen still carries.
+ */
+export async function refreshAgentCard(draftId: string, extraNotes: string[] = [], opts: { now?: Date } = {}): Promise<void> {
+  const drawer = await agentCardDrawer(draftId, extraNotes);
+  if (!drawer) return;
+  const { draft: d, speakers } = drawer;
   const rows = await db
     .select({ id: notifications.id, userId: notifications.userId, locale: users.locale })
     .from(notifications)
@@ -798,11 +859,11 @@ export async function refreshAgentCard(draftId: string, extraNotes: string[] = [
     // Asked per row, on the pool — the refresh runs outside every transaction (it edits Telegram).
     const sight = await cardSightFor(row.userId);
     const knows = mayApprove(row.userId, speakers);
-    let extra = variants.get(`${sight}:${knows}`);
-    if (!extra) {
-      extra = variant(sight, knows);
-      variants.set(`${sight}:${knows}`, extra);
-    }
+    // The deputy's copy of a card that climbed says why it came (`DEPUTY_LINE`): the climb's claim is on the draft
+    // (`owner_reminded_at`, agent/escalate.ts — inherited by the draft that takes an escalated one's place), and only
+    // an account WITH a deputy reads it so: elsewhere that column is the one-off reminder's claim.
+    const deputyLine = d.ownerRemindedAt !== null && speakers.deputy !== null && row.userId.toLowerCase() === speakers.deputy;
+    const extra = drawer.draw(sight, knows, deputyLine);
     const [written] = await db
       .update(notifications)
       .set({ payload: sql`${notifications.payload} || ${JSON.stringify(extra)}::jsonb` })

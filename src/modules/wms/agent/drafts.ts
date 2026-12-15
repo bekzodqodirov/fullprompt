@@ -390,15 +390,17 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
     // ONE card per person it is shown to (§4.3: the holder on a personal account; on the AI seat the supervisor and,
     // once escalated, the deputy), each drawn at THAT person's sight (law 4, §5: a VED never reads a price on it, a
     // seller never the VED's figure) and with THAT person's right to teach (`knows` — 📝 is knowledge, the
-    // supervisor's and never the deputy's, speakers `mayApprove`): drawn once per pair of the two, not once per person.
+    // supervisor's and never the deputy's, speakers `mayApprove`) — and, on the deputy's copy of an inherited
+    // escalation, why it reached the deputy (`deputy`, card-io `DEPUTY_LINE`): drawn once per combination, not once per
+    // person.
     const drawn = new Map<string, { text: string; extra: Record<string, unknown> }>();
-    const drawnCard = (sight: CardSight, knows: boolean): { text: string; extra: Record<string, unknown> } => {
-      const key = `${sight}:${knows}`;
+    const drawnCard = (sight: CardSight, knows: boolean, deputy: boolean): { text: string; extra: Record<string, unknown> } => {
+      const key = `${sight}:${knows}:${deputy}`;
       const have = drawn.get(key);
       if (have) return have;
       // A card too long to show what ✅ approves draws no ✅ — the text says so, and the keyboard agrees (card-io). The
       // length is the recipient's own: a figure masked for the VED is a longer text than the figure.
-      const { text, tooLong } = renderDraftCardFull(row, null, [], { auto, sight });
+      const { text, tooLong } = renderDraftCardFull(row, null, [], { deputyLine: deputy, auto, sight });
       const sendable = cardDrawsSend({ blocked: row.blocked || tooLong, status: row.status, ownText: false });
       const extra = {
         ...cardExtra({
@@ -436,7 +438,11 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
     const olds = live && !n.answers && !n.redrafts ? await cardRowsFor(tx, live.id) : null;
     let retargeted = false;
     for (const userId of recipientsOf(speakers, inherited !== null)) {
-      const { text, extra } = drawnCard(await cardSightFor(userId, tx), mayApprove(userId, speakers));
+      const { text, extra } = drawnCard(
+        await cardSightFor(userId, tx),
+        mayApprove(userId, speakers),
+        inherited !== null && userId === speakers.deputy,
+      );
       const old = olds?.get(userId) ?? null;
       olds?.delete(userId);
       // A reply that counts down rides only a copy that rang within one hold (the final check, auto-send

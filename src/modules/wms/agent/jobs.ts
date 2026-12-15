@@ -253,10 +253,15 @@ export async function remindOwnerQuestions(now: Date): Promise<number> {
   if (quietHour(now)) return 0;
   const cutoff = new Date(now.getTime() - OWNER_QUESTION_WAIT_MS).toISOString();
   // `created_ms` as a number: a raw execute hands timestamps back as TEXT (history.ts's lesson).
+  // The seat whose cards CLIMB to the deputy (stage 1b P3, escalate.ts) is the climb's, never the reminder's: both
+  // claim this one column, and a reminder at 08:00 would take the draft the 09:15 climb exists to send.
+  const { escalatingSeat } = await import('./escalate');
+  const climbs = await escalatingSeat();
   const claimed = await db.execute<{ manager_user_id: string; peer_id: string; created_ms: number }>(sql`
     UPDATE agent_drafts SET owner_reminded_at = now()
      WHERE status = 'pending' AND needs_owner AND owner_reminded_at IS NULL
        AND created_at < ${cutoff}::timestamptz
+       ${climbs ? sql`AND manager_user_id <> ${climbs.seat}::uuid` : sql``}
     RETURNING manager_user_id::text, peer_id::text, (extract(epoch FROM created_at) * 1000)::float8 AS created_ms`);
   if (claimed.length === 0) return 0;
   // The pair's card (stage 1b P3, `seat-cards.ts`): a count and no figure, one text for every reader.
@@ -397,6 +402,8 @@ export async function agentSweep(
   retried: number;
   actions: number;
   reminded: number;
+  /** The seat's cards that climbed to the deputy this sweep (step 2a, stage 1b P3). */
+  escalated: number;
   interrupted: number;
   autoPressed: number;
   afterSent: number;
@@ -413,6 +420,7 @@ export async function agentSweep(
       retried: 0,
       actions: 0,
       reminded: 0,
+      escalated: 0,
       interrupted: 0,
       autoPressed: 0,
       afterSent: 0,
@@ -438,7 +446,16 @@ export async function agentSweep(
     RETURNING d.id`);
   for (const r of retired) await refreshCardOf(r.id);
 
-  // 2a. A question to him still unanswered after half an hour — reminded once (his 14, K30).
+  // 2a. A card of the seat unanswered for fifteen WORKING minutes climbs to the deputy (stage 1b P3, his 5 b;
+  //     escalate.ts) — then a question to a person still unanswered after half an hour on an account that does not
+  //     climb is reminded once (his 14, K30). The climb in its own catch: never the sweep's other answers.
+  let escalated = 0;
+  try {
+    const { escalateWaitingDrafts } = await import('./escalate');
+    escalated = await escalateWaitingDrafts(now);
+  } catch (err) {
+    logger.error({ err }, '[agent] escalation failed');
+  }
   const reminded = await remindOwnerQuestions(now);
 
   // 2c. «✍️ Savolga javob» (spec SPEC-P1-v2 §2.2), handed back when nothing will come of it: a press he forgot (the
@@ -673,6 +690,7 @@ export async function agentSweep(
     retried,
     actions: stuck.length,
     reminded,
+    escalated,
     interrupted: interrupted.length,
     autoPressed,
     afterSent,
