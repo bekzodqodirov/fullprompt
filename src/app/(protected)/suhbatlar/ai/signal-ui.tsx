@@ -5,16 +5,22 @@ import { useTranslations } from 'next-intl';
 import {
   agentBigCargoAction,
   agentDesignationsAction,
+  agentEscalateAction,
+  agentHoldingAction,
   agentLivenessAction,
   agentSampleMarkAction,
+  agentTurnPartsAction,
+  agentWorkTimeAction,
 } from '@/modules/wms/agent/signal-actions';
 import { Feedback, useAction } from './agent-ui';
 
 /**
  * Stage 1a's buttons on /suhbatlar/ai (§4.5): «Kim javob beradi» (one list per topic) with the big-cargo and the
- * liveness boxes under their topics, and «Kunlik tekshiruv»'s 👍 / 👎. Each calls ONE server action of its own
- * (`signal-actions.ts`) and says a refusal in words (`labels.ts`). Inputs are CONTROLLED and survive a refusal; no
- * `router.refresh()` — every action revalidates the page itself (#1242).
+ * liveness boxes under their topics, and «Kunlik tekshiruv»'s 👍 / 👎 — and stage 1b's four tuning boxes (the
+ * deputy's minutes and the working time under «Rahbar va o‘rinbosar», the messages a reply may take and the holding
+ * line beside «O‘zi yuborish»'s holds). Each calls ONE server action of its own (`signal-actions.ts`) and says a
+ * refusal in words (`labels.ts`). Inputs are CONTROLLED and survive a refusal; no `router.refresh()` — every action
+ * revalidates the page itself (#1242).
  */
 
 export interface Person {
@@ -197,6 +203,209 @@ export function LivenessForm({ minutes, editable, min, max }: { minutes: number;
           disabled={pending || value.trim() === String(minutes)}
           onClick={() => run(() => agentLivenessAction(value))}
           data-testid="agent-liveness-save"
+        >
+          {t('save')}
+        </button>
+      )}
+      <Feedback error={error} note={null} />
+    </div>
+  );
+}
+
+/** «O‘rinbosarga ham — shuncha ish daqiqasidan keyin» (stage 1b; the holder's or a super_admin's — the service asks). */
+export function EscalateForm({ minutes, editable, min, max }: { minutes: number; editable: boolean; min: number; max: number }) {
+  const t = useTranslations('agentAi');
+  const { pending, error, run } = useAction({ min, max });
+  const [value, setValue] = useState(String(minutes));
+  return (
+    <div className="space-y-1" data-testid="agent-escalate">
+      <label className="label" htmlFor="agent-escalate-minutes">
+        {t('escalateLabel')}
+      </label>
+      <input
+        id="agent-escalate-minutes"
+        className="input"
+        inputMode="numeric"
+        value={value}
+        disabled={!editable || pending}
+        onChange={(event) => setValue(event.target.value)}
+        data-testid="agent-escalate-minutes"
+      />
+      <p className="text-xs text-ink-500">{t('escalateHint', { min, max })}</p>
+      {editable && (
+        <button
+          type="button"
+          className="btn-secondary"
+          disabled={pending || value.trim() === String(minutes)}
+          onClick={() => run(() => agentEscalateAction(value))}
+          data-testid="agent-escalate-save"
+        >
+          {t('save')}
+        </button>
+      )}
+      <Feedback error={error} note={null} />
+    </div>
+  );
+}
+
+/**
+ * «Ish vaqti» — the colleagues' hours and days (stage 1b), one save for both. The page hands them in the stored
+ * shapes («09:00-19:00», «1-6»); the boxes are two clock inputs and two day pickers, and the save posts the same
+ * shapes back (the service folds and refuses — a cleared clock is refused in words, never read as midnight).
+ */
+export function WorkTimeForm({ hours, days, editable }: { hours: string; days: string; editable: boolean }) {
+  const t = useTranslations('agentAi');
+  const { pending, error, run } = useAction();
+  const [startAt, endAt] = splitRange(hours);
+  const [fromDay, toDay] = splitRange(days);
+  const [start, setStart] = useState(startAt);
+  const [end, setEnd] = useState(endAt);
+  const [from, setFrom] = useState(fromDay);
+  const [to, setTo] = useState(toDay);
+  const nextHours = `${start}-${end}`;
+  const nextDays = `${from}-${to}`;
+  const changed = nextHours !== hours || nextDays !== days;
+  // Literal keys, so the bundles' own test sees every one (#163).
+  const dayNames = [t('weekday.1'), t('weekday.2'), t('weekday.3'), t('weekday.4'), t('weekday.5'), t('weekday.6'), t('weekday.7')];
+  const dayPicker = (id: string, label: string, value: string, set: (v: string) => void) => (
+    <div className="space-y-1">
+      <label className="label" htmlFor={id}>
+        {label}
+      </label>
+      <select id={id} className="input" value={value} disabled={!editable || pending} onChange={(event) => set(event.target.value)} data-testid={id}>
+        {dayNames.map((name, i) => (
+          <option key={name} value={String(i + 1)}>
+            {name}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+  return (
+    <div className="space-y-2" data-testid="agent-work-time">
+      <p className="text-sm font-semibold">{t('workTimeLabel')}</p>
+      <div className="grid grid-cols-2 gap-2">
+        <div className="space-y-1">
+          <label className="label" htmlFor="agent-work-start">
+            {t('workStart')}
+          </label>
+          <input
+            id="agent-work-start"
+            type="time"
+            className="input"
+            value={start}
+            disabled={!editable || pending}
+            onChange={(event) => setStart(event.target.value)}
+            data-testid="agent-work-start"
+          />
+        </div>
+        <div className="space-y-1">
+          <label className="label" htmlFor="agent-work-end">
+            {t('workEnd')}
+          </label>
+          <input
+            id="agent-work-end"
+            type="time"
+            className="input"
+            value={end}
+            disabled={!editable || pending}
+            onChange={(event) => setEnd(event.target.value)}
+            data-testid="agent-work-end"
+          />
+        </div>
+        {dayPicker('agent-work-from', t('workDayFrom'), from, setFrom)}
+        {dayPicker('agent-work-to', t('workDayTo'), to, setTo)}
+      </div>
+      <p className="text-xs text-ink-500">{t('workTimeHint')}</p>
+      {editable && (
+        <button
+          type="button"
+          className="btn-secondary"
+          disabled={pending || !changed}
+          onClick={() => run(() => agentWorkTimeAction({ hours: nextHours, days: nextDays }))}
+          data-testid="agent-work-time-save"
+        >
+          {t('save')}
+        </button>
+      )}
+      <Feedback error={error} note={null} />
+    </div>
+  );
+}
+
+/** «a-b» → [a, b]; anything else → two empty halves (a box then shows empty and its save is refused in words). */
+function splitRange(raw: string): [string, string] {
+  const at = raw.indexOf('-');
+  return at < 0 ? ['', ''] : [raw.slice(0, at), raw.slice(at + 1)];
+}
+
+/** «Bir javobda ko‘pi bilan nechta xabar» (stage 1b; his 3 a — three, 1 = always one message). */
+export function TurnPartsForm({ current, editable, max }: { current: number; editable: boolean; max: number }) {
+  const t = useTranslations('agentAi');
+  const { pending, error, run } = useAction({ max });
+  const [value, setValue] = useState(String(current));
+  const choices = Array.from({ length: max }, (_, i) => String(i + 1));
+  return (
+    <div className="space-y-1" data-testid="agent-turn-parts">
+      <label className="label" htmlFor="agent-turn-parts-select">
+        {t('turnPartsLabel')}
+      </label>
+      <select
+        id="agent-turn-parts-select"
+        className="input"
+        value={value}
+        disabled={!editable || pending}
+        onChange={(event) => setValue(event.target.value)}
+        data-testid="agent-turn-parts-select"
+      >
+        {choices.map((n) => (
+          <option key={n} value={n}>
+            {n}
+          </option>
+        ))}
+      </select>
+      <p className="text-xs text-ink-500">{t('turnPartsHint', { max })}</p>
+      {editable && (
+        <button
+          type="button"
+          className="btn-secondary"
+          disabled={pending || value === String(current)}
+          onClick={() => run(() => agentTurnPartsAction(value))}
+          data-testid="agent-turn-parts-save"
+        >
+          {t('save')}
+        </button>
+      )}
+      <Feedback error={error} note={null} />
+    </div>
+  );
+}
+
+/** The holding line on or off (stage 1b; his 2 a — §6.3's sentence, no time promised). */
+export function HoldingForm({ on, editable }: { on: boolean; editable: boolean }) {
+  const t = useTranslations('agentAi');
+  const { pending, error, run } = useAction();
+  const [value, setValue] = useState(on);
+  return (
+    <div className="space-y-1" data-testid="agent-holding">
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={value}
+          disabled={!editable || pending}
+          onChange={(event) => setValue(event.target.checked)}
+          data-testid="agent-holding-on"
+        />
+        {t('holdingLabel')}
+      </label>
+      <p className="text-xs text-ink-500">{t('holdingHint')}</p>
+      {editable && (
+        <button
+          type="button"
+          className="btn-secondary"
+          disabled={pending || value === on}
+          onClick={() => run(() => agentHoldingAction(value))}
+          data-testid="agent-holding-save"
         >
           {t('save')}
         </button>

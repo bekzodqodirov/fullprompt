@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentWorkTime } from '@/modules/platform/settings/service';
-import { AGENT_WORK_TIME_DEFAULT, workDaysRange, workHoursRange } from '@/modules/platform/settings/service';
+import { AGENT_WORK_TIME_DEFAULT, formatWorkTime, workDaysRange, workHoursRange } from '@/modules/platform/settings/service';
 import { addWorkMinutes, isWorkMoment, nextWorkMoment, workMinutesBetween } from '@/modules/wms/agent/work-clock';
 
 /**
@@ -148,4 +148,40 @@ describe('constant time agrees with a minute walk', () => {
       for (const [from, to] of spans) expect(workMinutesBetween(from, to, wt), `${from.toISOString()} → ${to.toISOString()}`).toBe(walkedMinutes(from, to, wt));
     });
   }
+});
+
+describe('the page’s two boxes start from exactly what is stored (`formatWorkTime`)', () => {
+  it('the shipped week reads back as «09:00-19:00» and «1-6», his 11 ⭐ a in the stored shape', () => {
+    expect(formatWorkTime(WT)).toEqual({ hours: '09:00-19:00', days: '1-6' });
+  });
+
+  it('pads what the parsers demand — two digits each side — so a save of what the box shows is the shape again', () => {
+    expect(formatWorkTime({ hours: workHoursRange('08:05-09:30')!, days: workDaysRange('7-7')! })).toEqual({ hours: '08:05-09:30', days: '7-7' });
+    expect(formatWorkTime({ hours: workHoursRange('00:00-23:59')!, days: workDaysRange('1-7')! })).toEqual({ hours: '00:00-23:59', days: '1-7' });
+  });
+
+  it('is the inverse of both parsers for every value of the shape (a 5-minute grid of hours, every day pair)', () => {
+    const hm = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+    const edges = [0, 1, 59, 60, 1439];
+    const marks = [...new Set([...edges, ...Array.from({ length: 288 }, (_, i) => i * 5)])].sort((a, b) => a - b);
+    let checked = 0;
+    for (const start of marks) {
+      for (const end of marks) {
+        if (start >= end) continue;
+        const stored = `${hm(start)}-${hm(end)}`;
+        const read = workHoursRange(stored);
+        expect(read, stored).not.toBeNull();
+        expect(formatWorkTime({ hours: read!, days: WT.days }).hours).toBe(stored);
+        checked += 1;
+      }
+    }
+    for (let from = 1; from <= 7; from += 1) {
+      for (let to = from; to <= 7; to += 1) {
+        const stored = `${from}-${to}`;
+        expect(formatWorkTime({ hours: WT.hours, days: workDaysRange(stored)! }).days).toBe(stored);
+        checked += 1;
+      }
+    }
+    expect(checked).toBeGreaterThan(40_000);
+  });
 });

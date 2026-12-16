@@ -5,7 +5,19 @@ import { getActor } from '@/modules/platform/rbac/authorize';
 import { P2_CATEGORIES, TICKED_CATEGORIES, autoWaitsOf } from '@/modules/wms/agent/auto-categories';
 import { OPEN_CALC_CAP_SEAT_DEFAULT, OPEN_CALC_LIMIT_BOUNDS } from '@/modules/platform/settings/calc-cap';
 import { AUTO_PER_DAY_MAX, AUTO_PRICE_HOLD } from '@/modules/wms/agent/auto-send';
-import { AGENT_1A_BOUNDS, AGENT_NIGHT_PRICES, aviaDays, readAgentNightPrices, readAgentPersonaName, readAgentTalkHoldSec, type AgentNightPrices, type AviaDays } from '@/modules/platform/settings/service';
+import {
+  AGENT_1A_BOUNDS,
+  AGENT_1B_BOUNDS,
+  AGENT_NIGHT_PRICES,
+  aviaDays,
+  readAgentHoldingOn,
+  readAgentNightPrices,
+  readAgentPersonaName,
+  readAgentTalkHoldSec,
+  readAgentTurnMaxParts,
+  type AgentNightPrices,
+  type AviaDays,
+} from '@/modules/platform/settings/service';
 import { agentRunning, mayRunAgent, readAgentConfig, type AgentConfig } from '@/modules/wms/agent/config';
 import { LESSON_LIMITS } from '@/modules/wms/agent/lesson-rules';
 import { webLessons } from '@/modules/wms/agent/lessons';
@@ -88,6 +100,7 @@ import type { PauseKind } from '@/modules/wms/crm/telegram-guard';
 import { livenessStanding } from '@/modules/wms/agent/liveness';
 import { sampleUnmarkedToday } from '@/modules/wms/agent/sample';
 import { KimgaSection, SampleSection } from './signal-sections';
+import { HoldingForm, TurnPartsForm } from './signal-ui';
 import { readClientAiContact } from '@/modules/wms/agent/seat-contact';
 import { ClientContactToggle } from './client-contact';
 
@@ -664,7 +677,7 @@ async function SettingsSection({
   owner: Awaited<ReturnType<typeof ownerAccountState>>;
 }) {
   const superAdmin = actor.roles.includes('super_admin');
-  const [today, calcs, mismatch, stats, ownerName, candidates, auto, caps, seat, talkHoldSec, nightPrices] = await Promise.all([
+  const [today, calcs, mismatch, stats, ownerName, candidates, auto, caps, seat, talkHoldSec, nightPrices, turnParts, holdingOn] = await Promise.all([
     agentToday(config),
     openCalcsFor(config.ownerUserId),
     tariffMismatchSeen(),
@@ -680,6 +693,9 @@ async function SettingsSection({
     // Stage 1a's talk hold and night choice — settings rows too.
     readAgentTalkHoldSec(),
     readAgentNightPrices(),
+    // Stage 1b's turn cap and holding-line switch (plan §3.4) — settings rows, read on any server.
+    readAgentTurnMaxParts(),
+    readAgentHoldingOn(),
   ]);
   // «AI raqamini ko'rsatish» (stage 1a «Hajm», his 7 b): a settings row, read for the one role that may tick it.
   const clientContact = superAdmin ? await readClientAiContact() : false;
@@ -752,6 +768,8 @@ async function SettingsSection({
           running={running}
           talkHoldSec={talkHoldSec}
           nightPrices={nightPrices}
+          turnParts={turnParts}
+          holdingOn={holdingOn}
         />
       )}
 
@@ -992,6 +1010,8 @@ function AutoSection({
   running,
   talkHoldSec,
   nightPrices,
+  turnParts,
+  holdingOn,
 }: {
   t: T;
   auto: AutoPanel;
@@ -1011,6 +1031,10 @@ function AutoSection({
   talkHoldSec: number;
   /** Which prices go by themselves at night (stage 1a, `agent_night_prices`). */
   nightPrices: AgentNightPrices;
+  /** How many messages one reply may be (stage 1b, `agent_turn_max_parts`; his 3 a — at most 3). */
+  turnParts: number;
+  /** Whether the holding line goes while a question waits for him (stage 1b, `agent_holding_on`). */
+  holdingOn: boolean;
 }) {
   const c = auto.config;
   const off = autoDisarmKey(c.disarmReason);
@@ -1092,6 +1116,10 @@ function AutoSection({
           editable={mayTune}
           options={AGENT_NIGHT_PRICES.map((value) => ({ value, label: t(NIGHT_PRICE_KEYS[value] as 'autoNight.none') }))}
         />
+        {/* Stage 1b (plan §3.4, his 3 a and §6.3): how many messages one reply may be, and whether the holding line
+            goes while a question waits for him — the same door as every number above. */}
+        <TurnPartsForm current={turnParts} editable={mayTune} max={AGENT_1B_BOUNDS.turnPartsMax} />
+        <HoldingForm on={holdingOn} editable={mayTune} />
       </div>
       {auto.fullReady && (
         <div className="border-t border-line pt-2">

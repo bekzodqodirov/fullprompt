@@ -738,9 +738,21 @@ export const AGENT_WORK_TIME_DEFAULT: AgentWorkTime = {
 };
 
 /**
- * Working time (stage 1b §3.4) — the ONE reader of `agent_work_hours` + `agent_work_days`: the escalation's 15 minutes,
- * the pair's reminders and (3a, 8) the next working moment count in it. Each half falls back to its default alone when
- * the stored value is not its shape. On the pool: never inside a transaction (#714).
+ * The two stored shapes back from a reading — the inverse of the parsers above, so the page's boxes start from exactly
+ * what is stored and a save that changes nothing posts it unchanged (`formatWorkTime(read(s))` is `s` for every value
+ * of the shape; pinned by `agent-work-clock.test.ts`).
+ */
+export function formatWorkTime(time: AgentWorkTime): { hours: string; days: string } {
+  const hm = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+  return { hours: `${hm(time.hours.startMin)}-${hm(time.hours.endMin)}`, days: `${time.days.from}-${time.days.to}` };
+}
+
+/**
+ * Working time (stage 1b §3.4) — the ONE reader of `agent_work_hours` + `agent_work_days`. Today it has one consumer,
+ * the escalation (`escalate.ts`): its 15 minutes count only inside this time, so a card that arrives in the evening or
+ * on a day off waits for the next opening. The liveness alarm and the «AI o‘chiq» reminders keep their own clocks — the
+ * page's hint says so and must not claim more. Each half falls back to its default alone when the stored value is not
+ * its shape. On the pool: never inside a transaction (#714).
  */
 export async function readAgentWorkTime(): Promise<AgentWorkTime> {
   const [hours, days] = await Promise.all([getSetting('agent_work_hours'), getSetting('agent_work_days')]);

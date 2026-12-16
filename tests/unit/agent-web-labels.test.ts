@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { AUTO_SEND_CATEGORIES, OUTCOME_CATEGORIES } from '@/modules/wms/agent/auto-categories';
+import type { SignalSettingRefusal } from '@/modules/wms/agent/signal-settings';
 import en from '../../messages/en.json';
 import ru from '../../messages/ru.json';
 import uz from '../../messages/uz.json';
@@ -73,6 +74,22 @@ describe('the AI sotuvchi page’s runtime labels', () => {
     expect(sectionOf('nope')).toBe('kutilmoqda');
     expect(sectionOf('bilimlar')).toBe('bilimlar');
     expect(AGENT_SECTIONS.every((s) => SECTION_KEYS[s] !== undefined)).toBe(true);
+  });
+
+  it('says every refusal of the «Kimga xabar» and 1b boxes in its own words, never «unknown»', () => {
+    // A box's action hands `err.code` straight to `errorKey`; a code the map lacks would read «Noma'lum xato» on the
+    // very box that refused. The record is over the writers' own union, so a new refusal is a compile error here.
+    const refusals: Record<SignalSettingRefusal, true> = {
+      forbidden: true,
+      bad_big_cargo: true,
+      bad_liveness: true,
+      bad_escalate: true,
+      bad_work_hours: true,
+      bad_work_days: true,
+      bad_turn_parts: true,
+    };
+    const unnamed = Object.keys(refusals).filter((code) => errorKey(code) === ERROR_KEYS.unknown);
+    expect(unnamed).toEqual([]);
   });
 
   it('names every value the 0138 CHECKs admit — category, kb scope, kb source, pause kind', () => {

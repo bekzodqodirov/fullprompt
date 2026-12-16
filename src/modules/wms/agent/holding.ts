@@ -2,7 +2,7 @@ import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { writeAudit } from '../../platform/audit/service';
 import { db, type Db, type Tx } from '../../platform/db/client';
 import { agentCases, agentConversations, agentDrafts, agentOutbox, tgMessages } from '../../platform/db/schema';
-import { getSetting } from '../../platform/settings/service';
+import { getSetting, readAgentHoldingOn } from '../../platform/settings/service';
 import { tashkentDay, tashkentDayStart } from '../../platform/time/tashkent';
 import { autoPressStandsInTx, readAutoConfig, workAccountOf } from './auto-send';
 import { caseLineWentSql, pointCaseHolding } from './cases';
@@ -107,7 +107,8 @@ export type HoldingDecision = { ok: true; text: string } | { ok: false; refusal:
 export async function holdingFor(ask: HoldingAsk): Promise<HoldingDecision> {
   const no = (refusal: HoldingRefusal): HoldingDecision => ({ ok: false, refusal });
   if (!(await agentEngineReady())) return no('server_behind');
-  if ((await getSetting('agent_holding_on')) !== true) return no('off');
+  // The page's own reader (ONE reading of the switch, #513): the box he sees ticked is the switch this gate obeys.
+  if (!(await readAgentHoldingOn())) return no('off');
   const config = await readAgentConfig();
   if (!agentRunning(config) || config!.ownerUserId !== ask.managerUserId) return no('agent_off');
   const auto = await readAutoConfig();
