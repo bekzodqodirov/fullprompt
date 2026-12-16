@@ -8,6 +8,7 @@ import { graticule, LANDMARKS, toSvg, VIEWBOX } from '@/modules/wms/tracking/map
 import { Icon } from '@/components/ui/icon';
 import { PlaceCargo } from './place-cargo';
 import { truckLabel } from './truck-label';
+import { TruckName } from '@/components/truck-name';
 import {
   pickupPosition,
   type PickupPosition,
@@ -74,6 +75,8 @@ export interface MapTruck {
 export interface MapPickup {
   id: string;
   code: string;
+  /** Printed beside the code in the popup (`<TruckName>`); the lorry's label stays the bare code. */
+  plate: string | null;
   destCode: string;
   factories: { name: string; x: number; y: number; collected: boolean }[];
   timeline: PickupTimeline | null;
@@ -355,7 +358,7 @@ export function TrackingMap({
           <div className="flex items-baseline gap-2">
             <h2 className="text-base font-bold">
               <span className="mr-1.5 inline-block h-3 w-3 rotate-45 bg-violet-600 align-middle" />
-              <span className="font-mono">{selPickup.code}</span>
+              <TruckName code={selPickup.code} plate={selPickup.plate} className="font-mono" />
             </h2>
             <span className="font-mono text-xs font-semibold">→ {selPickup.destCode}</span>
             <span className="text-xs">{selPickup.boxes} 📦</span>

@@ -64,6 +64,7 @@ describe('soleOwnerOf (7a)', () => {
 describe('the hint’s words', () => {
   const facts = {
     batchCode: 'YW-045',
+    batchPlate: null,
     clientCode: 'GS500',
     clientName: 'Ali <Valiyev>',
     sellerNames: ['Aziz'],
@@ -93,6 +94,11 @@ describe('the hint’s words', () => {
     expect(text).toContain('Mijozning FTL bitimi bor: B-000125 — bitimsiz prixodlarni shunga biriktiring.');
     expect(lines.at(-1)).toBe('https://gsrwms.uz/batches/x');
     expect(text).not.toMatch(/\$|USD|so'm/);
+  });
+
+  it('names a plated truck with its plate beside the code (2026-12-10), the code still there to clean by', () => {
+    const lines = ftlHintText({ ...facts, batchPlate: ' 01 A  123 BC ' }).split('\n');
+    expect(lines[1]).toBe('YW-045 [01 A 123 BC]: mashinada faqat bitta mijozning yuki');
   });
 });
 

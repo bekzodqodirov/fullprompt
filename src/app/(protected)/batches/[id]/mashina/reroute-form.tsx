@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { rerouteBatchAction } from '../../batch-actions-server';
 import type { RerouteErrorCode } from '@/modules/wms/batches/reroute-rules';
+import { truckName } from '@/modules/platform/text/truck-name';
 
 export interface RerouteOption {
   id: string;
@@ -36,6 +37,7 @@ type Refusal = RerouteErrorCode | 'busy_retry' | 'validation' | 'offline' | 'una
 export function RerouteForm({
   batchId,
   batchCode,
+  batchPlate,
   fromId,
   fromCode,
   targets,
@@ -43,6 +45,8 @@ export function RerouteForm({
 }: {
   batchId: string;
   batchCode: string;
+  /** The truck's plate, printed beside its code in the confirm (2026-12-10); null = none typed. */
+  batchPlate: string | null;
   /** The destination this page was drawn for — the compare-and-set's «seen». */
   fromId: string;
   fromCode: string;
@@ -96,7 +100,7 @@ export function RerouteForm({
     if (!chosen) return;
     // The house idiom: the confirm names the truck and both warehouses, and
     // Cancel sends nothing.
-    if (!window.confirm(t('reroute.confirm', { code: batchCode, from: fromCode, to: chosen.code }))) return;
+    if (!window.confirm(t('reroute.confirm', { code: truckName(batchCode, batchPlate), from: fromCode, to: chosen.code }))) return;
     setPending(true);
     setError(null);
     setDone(null);

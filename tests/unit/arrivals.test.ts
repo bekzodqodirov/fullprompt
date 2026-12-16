@@ -16,9 +16,10 @@ import { docDate } from '@/modules/wms/documents/labels';
  * integration test; these are the rules a person can argue with.
  */
 
-const row = (lotId: string, batchCode: string | null, day: string, boxes = 1): ArrivalRow => ({
+const row = (lotId: string, batchCode: string | null, day: string, boxes = 1, batchPlate: string | null = null): ArrivalRow => ({
   lotId,
   batchCode,
+  batchPlate,
   arrivedAt: new Date(`2026-07-${day}T08:00:00Z`),
   boxes,
 });
@@ -28,10 +29,18 @@ describe('what a lot says about how it got here', () => {
     const map = foldArrivals([row('lot-a', 'KAS-012', '20')]);
     expect(map.get('lot-a')).toEqual({
       codes: ['KAS-012'],
-      sources: [{ kind: 'batch', id: null, code: 'KAS-012' }],
+      sources: [{ kind: 'batch', id: null, code: 'KAS-012', plate: null }],
       labels: ['KAS-012'],
       arrivedAt: new Date('2026-07-20T08:00:00Z'),
     });
+  });
+
+  it('a truck with a plate is labelled «code [plate]» — the code itself stays a bare key', () => {
+    // The owner, 2026-12-10: «partiya nomi yonida mashina nomi ham korinsin».
+    const map = foldArrivals([row('lot-a', 'KAS-012', '20', 1, '01A123BC'), row('lot-a', 'KAS-020', '25', 1, ' 40B 777 AA ')]);
+    expect(map.get('lot-a')!.codes).toEqual(['KAS-012', 'KAS-020']);
+    expect(map.get('lot-a')!.labels).toEqual(['KAS-012 [01A123BC]', 'KAS-020 [40B 777 AA]']);
+    expect(map.get('lot-a')!.sources[0]).toEqual({ kind: 'batch', id: null, code: 'KAS-012', plate: '01A123BC' });
   });
 
   it('names both trucks when a lot came in two halves, earliest first', () => {
@@ -180,17 +189,21 @@ const trip = (seq: number, factory: string, over: Partial<ArrivalPickup> = {}): 
 const tripRow = (lotId: string, day: string, pickup: ArrivalPickup): ArrivalRow => ({
   lotId,
   batchCode: null,
+  batchPlate: null,
   pickup,
   arrivedAt: new Date(`2026-07-${day}T08:00:00Z`),
   boxes: 1,
 });
 
 describe('a factory trip is a truck the documents name', () => {
-  it('prints code · factory · plate, and a batch prints its code alone', () => {
+  it('prints «code [plate] · factory» — the plate beside the code, the same as a batch', () => {
+    // Until 2026-12-10 the trip's plate came LAST and a batch printed none;
+    // «zavod reyslarida ham hudda shunday».
     expect(arrivalLabel({ kind: 'pickup', code: 'ZR-00012', factory: 'Yiwu toys', plate: '01A123BC' })).toBe(
-      'ZR-00012 · Yiwu toys · 01A123BC',
+      'ZR-00012 [01A123BC] · Yiwu toys',
     );
-    expect(arrivalLabel({ kind: 'batch', code: 'KAS-012' })).toBe('KAS-012');
+    expect(arrivalLabel({ kind: 'batch', code: 'KAS-012', plate: '01A123BC' })).toBe('KAS-012 [01A123BC]');
+    expect(arrivalLabel({ kind: 'batch', code: 'KAS-012', plate: null })).toBe('KAS-012');
   });
 
   it('omits a plate nobody typed rather than printing a dash', () => {
@@ -207,7 +220,7 @@ describe('a factory trip is a truck the documents name', () => {
     expect(map.get('lot-z')).toEqual({
       codes: ['ZR-00012'],
       sources: [{ kind: 'pickup', ...trip(1, 'Yiwu toys') }],
-      labels: ['ZR-00012 · Yiwu toys · 01A123BC'],
+      labels: ['ZR-00012 [01A123BC] · Yiwu toys'],
       arrivedAt: new Date('2026-07-15T08:00:00Z'),
     });
   });
@@ -252,12 +265,12 @@ describe('one block per TRUCK', () => {
     expect(blocks).toHaveLength(1);
     expect(blocks[0]!.key).toBe('pickup:trip-12');
     expect(blocks[0]!.factories).toEqual(['Jinhua', 'Yiwu toys']);
-    expect(arrivalBlockLabel(blocks[0]!)).toBe('ZR-00012 · Jinhua, Yiwu toys · 01A123BC');
+    expect(arrivalBlockLabel(blocks[0]!)).toBe('ZR-00012 [01A123BC] · Jinhua, Yiwu toys');
     expect(blocks[0]!.arrivedAt).toEqual(new Date('2026-07-15T08:00:00Z'));
     expect(blocks[0]!.rows.map((l) => arrivals.get(l.lotId)!.labels[0])).toEqual([
-      'ZR-00012 · Yiwu toys · 01A123BC',
-      'ZR-00012 · Jinhua · 01A123BC',
-      'ZR-00012 · Jinhua · 01A123BC',
+      'ZR-00012 [01A123BC] · Yiwu toys',
+      'ZR-00012 [01A123BC] · Jinhua',
+      'ZR-00012 [01A123BC] · Jinhua',
     ]);
   });
 
@@ -279,7 +292,7 @@ describe('one block per TRUCK', () => {
   it('two batch rows read with NO id stay two trucks — the key falls back to the code', () => {
     // `batch:${undefined}` would have merged KAS-012 and KAS-020 into one
     // block with one heading.
-    expect(arrivalKey({ kind: 'batch', id: null, code: 'KAS-012' })).toBe('batch:KAS-012');
+    expect(arrivalKey({ kind: 'batch', id: null, code: 'KAS-012', plate: null })).toBe('batch:KAS-012');
     const arrivals = foldArrivals([row('one', 'KAS-012', '20'), row('two', 'KAS-020', '21')]);
     const blocks = groupByArrival(
       [
@@ -292,7 +305,7 @@ describe('one block per TRUCK', () => {
   });
 
   it('a batch and a trip with the same code are still two trucks', () => {
-    expect(arrivalKey({ kind: 'batch', id: 'x', code: 'ZR-00012' })).not.toBe(
+    expect(arrivalKey({ kind: 'batch', id: 'x', code: 'ZR-00012', plate: null })).not.toBe(
       arrivalKey({ kind: 'pickup', id: 'x', code: 'ZR-00012', stopId: 's', seq: 1, factory: 'A', plate: null }),
     );
   });

@@ -357,6 +357,21 @@ describe('the list a person reads', () => {
     expect(a2.usdPerM3).toBe(5000);
     expect(a2.goodsKinds).toBe(1);
   });
+
+  it('a row carries its truck\'s plate beside the code, from BOTH reads (2026-12-10)', async () => {
+    // The plate is the truck's, printed as typed; the code stays the row's key.
+    await db.update(batches).set({ vehiclePlate: '01A123BC' }).where(eq(batches.id, F.t.a2!.id));
+    try {
+      const h = await historyFor(P.mouse, F.a);
+      expect(h.rows.find((r) => r.batchId === F.t.a2!.id)).toMatchObject({ batchCode: F.t.a2!.code, batchPlate: '01A123BC' });
+      expect(h.rows.find((r) => r.batchId === F.t.a1!.id)!.batchPlate).toBeNull();
+      const [lot] = await batchLots(F.t.a2!.id);
+      const picked = await pricedRowsForLots([lot!.lotId], F.t0.id, UNSCOPED, F.a);
+      expect(picked.rows.map((r) => [r.batchCode, r.batchPlate])).toEqual([[F.t.a2!.code, '01A123BC']]);
+    } finally {
+      await db.update(batches).set({ vehiclePlate: null }).where(eq(batches.id, F.t.a2!.id));
+    }
+  });
 });
 
 describe('which trucks may lend a price', () => {

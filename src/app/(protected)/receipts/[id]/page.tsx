@@ -98,6 +98,8 @@ import { mayMarkTaxRefund } from '@/modules/wms/receipts/tax-refund-door';
 import { chinaTrucksLoadingReceipt, taxRefundReceiptsAmong } from '@/modules/wms/receipts/tax-refund';
 import { trucksWithPapersSent } from '@/modules/wms/receipts/tax-refund-recipients';
 import { TaxRefundChip } from '@/components/tax-refund-chip';
+import { TruckName } from '@/components/truck-name';
+import { truckName } from '@/modules/platform/text/truck-name';
 import { TaxRefundBlock } from './tax-refund-block';
 
 export default async function ReceiptDetailPage({
@@ -630,10 +632,14 @@ export default async function ReceiptDetailPage({
   const trPapers = showTaxRefundRow
     ? (await trucksWithPapersSent(id)).map((truck) => ({
         code: truck.code,
+        plate: truck.plate,
         day: `${truck.sentToAgentAt.slice(8, 10)}.${truck.sentToAgentAt.slice(5, 7)}`,
       }))
     : [];
-  const trLeaving = showTaxRefundRow ? await chinaTrucksLoadingReceipt(id) : [];
+  // The untick's confirmation names each truck as printed, plate beside it.
+  const trLeaving = showTaxRefundRow
+    ? (await chinaTrucksLoadingReceipt(id)).map((truck) => truckName(truck.code, truck.plate))
+    : [];
   // Two independent stacks, never a 2×2 grid: «Hisob» hangs under the
   // «Bitim» whose calculations it lists, and a tall «Yuk turi» cannot open a
   // hole beside a short neighbour.
@@ -911,14 +917,14 @@ export default async function ReceiptDetailPage({
                   {pickupInfo ? (
                     <p className="[overflow-wrap:anywhere]">
                       {/* A link only for a reader the trip card admits — a seller opens every
-                          client's prixod since 2026-11-18, and a link that bounces is a dead end. */}
-                      {mayReadPickup(actor, pickupInfo.destWarehouseId) ? (
-                        <Link href={`/zavod/${pickupInfo.pickupId}`} className="font-mono text-brand-700 underline">
-                          {pickupInfo.code}
-                        </Link>
-                      ) : (
-                        <span className="font-mono">{pickupInfo.code}</span>
-                      )}{' '}
+                          client's prixod since 2026-11-18, and a link that bounces is a dead end.
+                          The trip's truck plate beside its code (the owner, 2026-12-10). */}
+                      <TruckName
+                        code={pickupInfo.code}
+                        plate={pickupInfo.vehiclePlate}
+                        href={mayReadPickup(actor, pickupInfo.destWarehouseId) ? `/zavod/${pickupInfo.pickupId}` : null}
+                        className="font-mono"
+                      />{' '}
                       · {pickupInfo.seq}. {pickupInfo.factoryName}
                       {pickupInfo.factoryPhone && (
                         <>
@@ -951,6 +957,7 @@ export default async function ReceiptDetailPage({
                                 stopId: pickupInfo.stopId,
                                 seq: pickupInfo.seq,
                                 code: pickupInfo.code,
+                                vehiclePlate: pickupInfo.vehiclePlate,
                                 status: pickupInfo.status,
                                 factoryName: pickupInfo.factoryName,
                               },
@@ -961,7 +968,9 @@ export default async function ReceiptDetailPage({
                         stopId: o.stopId,
                         // A closed trip may be joined from here (a void-and-redo finds
                         // its truck again) — and says so.
-                        label: `${o.status === 'closed' ? '🔒 ' : ''}${o.code} · ${o.seq}. ${o.factoryName}`,
+                        // The trip's truck with its plate beside the code (2026-12-10);
+                        // the option's value stays the stop id.
+                        label: `${o.status === 'closed' ? '🔒 ' : ''}${truckName(o.code, o.vehiclePlate)} · ${o.seq}. ${o.factoryName}`,
                       }))}
                     />
                   )}
@@ -1228,9 +1237,15 @@ export default async function ReceiptDetailPage({
                 canClearOnly={mayCompose && receipt.status !== 'confirmed'}
                 oneGood={oneGood.get(lot.id) ?? null}
                 documents={paperDocs}
-                frozenTrucks={(lotTrucks.get(lot.id) ?? []).filter((truck) => truck.frozen).map((truck) => truck.code)}
+                frozenTrucks={(lotTrucks.get(lot.id) ?? [])
+                  .filter((truck) => truck.frozen)
+                  .map((truck) => truckName(truck.code, truck.plate))}
                 openOnLoad={tarkibLot === lot.id}
-                from={fromTruck && tarkibLot === lot.id ? { batchId: fromTruck.batchId, code: fromTruck.code } : null}
+                from={
+                  fromTruck && tarkibLot === lot.id
+                    ? { batchId: fromTruck.batchId, code: fromTruck.code, plate: fromTruck.plate }
+                    : null
+                }
               />
             </div>
           );

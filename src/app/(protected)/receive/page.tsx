@@ -21,6 +21,7 @@ import { IncomingPickups } from './incoming-pickups';
 import { lookalikeList } from './lookalike-text';
 import { mayCountMove } from '@/modules/wms/scanning/count-door';
 import { canLogInSql } from '@/modules/platform/users/login';
+import { truckName } from '@/modules/platform/text/truck-name';
 
 export default async function ReceivePage({
   searchParams,
@@ -143,7 +144,7 @@ export default async function ReceivePage({
         volumeM3: null,
         pickup: {
           stopId: found.stopId,
-          label: `🏭 ${found.pickupCode} · ${found.factoryName}`,
+          label: `🏭 ${truckName(found.pickupCode, found.pickupPlate)} · ${found.factoryName}`,
           ownerClientId: found.clientId,
           lines: found.lines.map((line) => ({
             id: line.id,
@@ -194,8 +195,11 @@ export default async function ReceivePage({
         <p className="card mb-3 text-sm font-semibold text-warn" data-testid="receive-pickup-refused">
           ⚠{' '}
           {pickupRefused.why === 'received'
-            ? tp('prefillReceived', { code: pickupRefused.code, numbers: pickupRefused.numbers.join(', ') || '—' })
-            : tp('prefillClosed', { code: pickupRefused.code })}
+            ? tp('prefillReceived', {
+                code: truckName(pickupRefused.code, pickupRefused.plate),
+                numbers: pickupRefused.numbers.join(', ') || '—',
+              })
+            : tp('prefillClosed', { code: truckName(pickupRefused.code, pickupRefused.plate) })}
         </p>
       )}
       {prefillLookalike && (

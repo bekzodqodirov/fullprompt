@@ -29,6 +29,8 @@ import {
 } from './reports';
 import { tripKind, tripTotals } from '../reports/dashboard-math';
 import { lossesInPeriod } from '../reports/business';
+import { truckName } from '@/modules/platform/text/truck-name';
+import { wrappedLines } from '../documents/composition-cells';
 
 /**
  * Accounting exports (owner: "otchetlarni excelda skachat qiladgan bolsin").
@@ -51,6 +53,13 @@ function sheetSetup(workbook: ExcelJS.Workbook, name: string, title: string) {
 }
 
 const period = (from: string, to: string) => `${from} … ${to}`;
+
+/**
+ * «Partiya foydasi»'s profit column (the 14th) and its width — where a
+ * «davomi» row names the trucks its cargo is priced on instead of a figure.
+ */
+const PROFIT_COLUMN = 14;
+const PROFIT_WIDTH = 14;
 
 /** A figure somebody reads in a note, not a cell somebody sums. */
 const usdText = (value: number) =>
@@ -351,7 +360,7 @@ export async function buildProfitXlsx(
     if (untracked.count > 0) {
       notes.push(
         `${L.untrackedNote}: ${untracked.count} · $${usdText(untracked.revenueUsd)} / $${usdText(untracked.costUsd)} · ` +
-          untracked.rows.map((row) => row.code).join(', '),
+          untracked.rows.map((row) => truckName(row.code, row.plate)).join(', '),
       );
     }
     const head = sheet.addRow([
@@ -360,16 +369,28 @@ export async function buildProfitXlsx(
       `${L.profit} $`, L.margin, L.usdPerKg,
     ]);
     head.font = { bold: true };
+    // The first column holds «TAS-012 [01A123BC]» (`truckName`, the owner's
+    // 2026-12-10 ask): at 14 the plate was the part Excel cut, the next cell
+    // being the route. Widened, never a column of its own — a reader of this
+    // file finds its columns by header and by position.
     sheet.columns = [
-      { width: 14 }, { width: 14 }, { width: 12 }, { width: 10 }, { width: 10 }, { width: 10 },
+      { width: 30 }, { width: 14 }, { width: 12 }, { width: 10 }, { width: 10 }, { width: 10 },
       { width: 14 }, { width: 16 }, { width: 14 }, { width: 16 }, { width: 16 }, { width: 16 }, { width: 16 },
-      { width: 14 }, { width: 10 }, { width: 10 },
+      { width: PROFIT_WIDTH }, { width: 10 }, { width: 10 },
     ];
     // An internal leg is a cost row (R2a): «—» where a profit would stand,
     // never a $0 that a SUM over the column would read as a real figure.
     for (const row of rows) {
-      sheet.addRow([
-        row.code,
+      const continuation = tripKind(row) === 'continuation';
+      // The «davomi» cell names the trucks the cargo is priced on, one per
+      // line: a narrow figure column wrapping «KAS-012 [01A123BC], KAS-013
+      // [40B777AA]» at its spaces could set one truck's plate beside the
+      // next truck's code.
+      const carried = continuation
+        ? `${L.continuation}${row.carriers.map((carrier) => truckName(carrier.code, carrier.plate)).join(',\n')}`
+        : null;
+      const added = sheet.addRow([
+        truckName(row.code, row.plate),
         row.route,
         row.departedAt ? dayIn(row.departedAt, OFFICE_TZ) : '',
         row.boxCount, row.kg, row.m3,
@@ -384,11 +405,14 @@ export async function buildProfitXlsx(
         row.internal ? row.costUsd : '',
         // A «davomi» nobody priced: words, never a «0» a SUM would read as a
         // trip that broke even (its cost is the named truck's «keyingi yo'l»).
-        tripKind(row) === 'continuation'
-          ? `${L.continuation}${row.carriers.map((carrier) => carrier.code).join(', ')}`
-          : (row.profitUsd ?? '—'),
+        carried ?? (row.profitUsd ?? '—'),
         row.marginPct ?? '—', row.profitPerKg ?? '—',
       ]);
+      if (carried !== null && wrappedLines(carried, PROFIT_WIDTH) > 1) {
+        // A wrapped cell gets no room of its own: the row is as tall as the text.
+        added.getCell(PROFIT_COLUMN).alignment = { wrapText: true, vertical: 'top' };
+        added.height = 15 * wrappedLines(carried, PROFIT_WIDTH);
+      }
     }
     if (rows.length > 0) {
       const totals = tripTotals(rows);

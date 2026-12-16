@@ -11,6 +11,7 @@ import {
   normalizeBatchCode,
   roadCodeProblem,
 } from '@/modules/wms/batches/batch-code';
+import { truckNameParts } from '@/modules/platform/text/truck-name';
 import { freshAnswer, shownRefusal, type Refusal } from './rename-state';
 
 type Mode = 'off' | 'loading' | 'road';
@@ -37,12 +38,16 @@ type Mode = 'off' | 'loading' | 'road';
 export function BatchCodeForm({
   batchId,
   code,
+  plate,
   mode,
   ownFormer,
   sentToAgentAt,
 }: {
   batchId: string;
+  /** The BARE code — the heading, and the `seenCode` the service compares (R3). */
   code: string;
+  /** The truck's plate (`vehicle_plate`), drawn as a chip beside the heading; null = none typed. */
+  plate: string | null;
   mode: Mode;
   ownFormer: string[];
   sentToAgentAt: string | null;
@@ -182,11 +187,24 @@ export function BatchCodeForm({
   };
 
   const heading = <h1 className="font-mono text-xl font-extrabold text-brand-700">{code}</h1>;
+  // The plate beside the name (the owner, 2026-12-10: «partiya nomi yonida
+  // mashina nomi ham korinsin»): a SIBLING chip right after the h1 and before
+  // the ✏️, never inside the h1 — the h1 is the bare name every reader and
+  // spec reads the code from. `truckNameParts` decides whether it is shown,
+  // so a truck renamed on the road to its own plate gets no chip (C3).
+  const shownPlate = truckNameParts(code, plate).plate;
+  const plateChip =
+    shownPlate === null ? null : (
+      <span className="chip-neutral font-mono" data-testid="batch-plate">
+        {shownPlate}
+      </span>
+    );
 
   if (mode === 'off' || !open) {
     return (
       <>
         {heading}
+        {plateChip}
         {mode !== 'off' && (
           <button
             type="button"
@@ -247,6 +265,7 @@ export function BatchCodeForm({
   return (
     <>
       {heading}
+      {plateChip}
       <form
         action={formAction}
         onSubmit={onSubmit}

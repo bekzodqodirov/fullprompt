@@ -1,6 +1,6 @@
 import { logger } from '../../platform/logger';
 import type { ThreadPingType, ThreadRef } from '../../platform/notifications/thread-ref';
-import { announceNote, cardLabel, doorlessLabel } from './internal-chat';
+import { announceNote, cardNames, doorlessLabel } from './internal-chat';
 import { addThreadMessage, isThreadWriteBehind, ThreadError } from './thread';
 import { mayWriteThread, threadStanding, type ThreadReader } from './thread-door';
 
@@ -114,12 +114,12 @@ export async function landThreadReply(
     }).catch((err: unknown) =>
       logger.warn({ err, activityId: landed.activityId }, '[thread] announce of a telegram reply failed'),
     );
-    const label = await cardLabel(landed.entityType, landed.entityId).catch(() => '');
+    const names = await cardNames(landed.entityType, landed.entityId).catch(() => ({ label: '', bare: '' }));
     // Admitted by his mention alone, he is told the card as his ping named it
-    // — a truck by its code, never its route (`doorlessLabel`).
+    // — a truck by its code, never its route or its plate (`doorlessLabel`).
     return say(
       landed.calcRequestId ? 'landed_calc' : 'landed_card',
-      door ? label : doorlessLabel(landed.entityType, label),
+      door ? names.label : doorlessLabel(landed.entityType, names),
     );
   } catch (err) {
     if (err instanceof ThreadError) {

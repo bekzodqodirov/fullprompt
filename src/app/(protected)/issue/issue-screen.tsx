@@ -8,6 +8,8 @@ import { armScanAudio, scanFeedback } from '@/components/scan/feedback';
 import { approvalCovers } from '@/modules/wms/issue/approval-covers';
 import { LotGoodsName } from '@/components/lot-goods-name';
 import { issueBoxesAction, requestIssueApprovalAction } from './actions';
+import { TRUCKS_SLOT, WithTruckLabels } from '@/components/truck-labels';
+import { truckName } from '@/modules/platform/text/truck-name';
 
 interface WarehouseOption {
   id: string;
@@ -54,8 +56,13 @@ interface IssuableBox {
 interface UnpricedHere {
   receiptId: string;
   number: string | null;
-  arrivalTrucks: { batchId: string; code: string }[];
-  elsewhere: { batchId: string; code: string; usd: number }[];
+  /**
+   * `plate` beside each code (2026-12-10): optional on the WIRE — the
+   * counter's list (`/api/issue/list` over `finance/unpriced.ts`) carries it
+   * once that reader does, and an answer without it prints the bare code.
+   */
+  arrivalTrucks: { batchId: string; code: string; plate?: string | null }[];
+  elsewhere: { batchId: string; code: string; plate?: string | null; usd: number }[];
   walkIn: boolean;
   boxesHere: number;
   gatedHere: number;
@@ -682,19 +689,25 @@ export function IssueScreen({ warehouses }: { warehouses: WarehouseOption[] }) {
           <ul className="mt-1 space-y-1">
             {gatedReceipts.slice(0, 5).map((row) => (
               <li key={row.receiptId}>
+                {/* The trucks as nowrap units with their plates
+                    (truck-labels.tsx): a wrap between a code and its plate
+                    would hand the plate to the next truck in the list. */}
                 <span className="font-mono text-xs">
-                  {t('unpricedRow', {
-                    number: row.number ?? '—',
-                    truck: row.arrivalTrucks.map((truck) => truck.code).join(', ') || '—',
-                    boxes: row.gatedHere,
-                  })}
+                  <WithTruckLabels
+                    text={t('unpricedRow', { number: row.number ?? '—', truck: TRUCKS_SLOT, boxes: row.gatedHere })}
+                    labels={row.arrivalTrucks.map((truck) => truckName(truck.code, truck.plate ?? null))}
+                    empty="—"
+                  />
                 </span>
                 {row.elsewhere.length > 0 && (
                   <span className="block text-xs text-warn">
-                    {t('unpricedElsewhere', {
-                      codes: row.elsewhere.map((e) => e.code).join(', '),
-                      usd: money(row.elsewhere.reduce((sum, e) => sum + e.usd, 0)),
-                    })}
+                    <WithTruckLabels
+                      text={t('unpricedElsewhere', {
+                        codes: TRUCKS_SLOT,
+                        usd: money(row.elsewhere.reduce((sum, e) => sum + e.usd, 0)),
+                      })}
+                      labels={row.elsewhere.map((e) => truckName(e.code, e.plate ?? null))}
+                    />
                   </span>
                 )}
               </li>

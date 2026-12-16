@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import {
   isMixed,
@@ -10,6 +9,7 @@ import {
   type SimilarPickRecord,
 } from '@/modules/wms/finance/price-history';
 import { SimilarAiButton } from './similar-ai-button';
+import { TruckName } from './truck-name';
 
 /**
  * «📈 Oldingi narx»'s body — the rows the icon opens to (owner's 16a/17a).
@@ -48,13 +48,16 @@ async function Rows({ rows, truckLinks }: { rows: PriceHistoryRow[]; truckLinks:
           <p className="flex flex-wrap items-baseline gap-x-1.5">
             <span className="font-mono tabular-nums">{ddmm(row.departedDay)}</span>
             <span className="text-ink-400">·</span>
-            {truckLinks ? (
-              <Link href={`/batches/${row.batchId}/pricing`} className="font-mono text-brand-700 underline-offset-2 hover:underline">
-                {row.batchCode}
-              </Link>
-            ) : (
-              <span className="font-mono">{row.batchCode}</span>
-            )}
+            {/* The truck with its plate beside the code (2026-12-10), one
+                unbreakable unit — the line wraps between the parts, never
+                inside a truck's name. */}
+            <TruckName
+              code={row.batchCode}
+              plate={row.batchPlate}
+              href={truckLinks ? `/batches/${row.batchId}/pricing` : null}
+              className="font-mono"
+              linkClassName="font-mono text-brand-700 underline-offset-2 hover:underline"
+            />
             <span className="text-ink-400">·</span>
             <span className="font-mono">{row.clientCode ?? '—'}</span>
             {row.own ? <span className="chip chip-brand">{t('priceHistoryOwnMark')}</span> : null}

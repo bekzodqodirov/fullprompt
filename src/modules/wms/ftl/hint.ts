@@ -110,10 +110,11 @@ export async function notifyFtlSuspected(batchId: string): Promise<void> {
     if ([...open].every((id) => already.has(id))) return;
 
     const [batch] = (await db.execute(sql`
-      SELECT b.code, b.origin_warehouse_id::text AS origin, b.dest_warehouse_id::text AS dest,
+      SELECT b.code, b.vehicle_plate AS plate, b.origin_warehouse_id::text AS origin, b.dest_warehouse_id::text AS dest,
              (SELECT lp.max_m3::float8 FROM load_plans lp WHERE lp.batch_id = b.id LIMIT 1) AS plan_m3
         FROM batches b WHERE b.id = ${batchId}::uuid`)) as unknown as {
       code: string;
+      plate: string | null;
       origin: string;
       dest: string;
       plan_m3: number | null;
@@ -143,6 +144,7 @@ export async function notifyFtlSuspected(batchId: string): Promise<void> {
       exceptUserId: null,
       text: ftlHintText({
         batchCode: batch.code,
+        batchPlate: batch.plate,
         clientCode: first.clientCode ?? (first.marking ? markingOwners.get(first.marking)?.clientCode ?? null : null),
         clientName: first.clientName,
         sellerNames: [...new Set([...states].map((s) => s.seller).filter((s): s is string => !!s))],

@@ -94,6 +94,16 @@ export function agentProductCell(line: PaperLine, lot: { zh: string; ru: string 
  * back, which measured right against LibreOffice's own layout for the
  * 40-wide product column and the 10-wide carton column alike. Pure.
  */
+/**
+ * How a cell lists several trucks: ONE PER LINE («KAS-012 [01A123BC],» ⏎
+ * «KAS-020 [40B777AA]»). Excel wraps a long line at a space, and the space
+ * between a code and its «[plate]» is one — joined with «, », a lot that came
+ * on three trucks put the second truck's plate at the start of a line beside
+ * the THIRD truck's code (the review's COV-3), in the file the agent reads.
+ * `wrappedLines` counts the breaks, so the row grows to hold them.
+ */
+export const TRUCK_CELL_JOIN = ',\n';
+
 export function wrappedLines(text: string, width: number): number {
   const room = Math.max(1, Math.floor(width * 0.8));
   return text.split('\n').reduce((lines, line) => {

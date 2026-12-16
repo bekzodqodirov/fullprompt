@@ -24,6 +24,7 @@ import { QrlessChip } from '@/components/qrless-chip';
 import { moneyHidden } from '@/modules/platform/rbac/money-sight';
 import { mayOpenBoxCard } from '@/modules/wms/boxes/road-loss';
 import { lotRuShownFor } from '@/modules/wms/receipts/lot-name';
+import { truckName } from '@/modules/platform/text/truck-name';
 
 /** Box card: identity + full movement timeline (spec 5.5 / §10). */
 export default async function BoxPage({ params }: { params: Promise<{ id: string }> }) {
@@ -170,7 +171,10 @@ export default async function BoxPage({ params }: { params: Promise<{ id: string
               <li key={i} className="flex flex-wrap gap-2 py-1">
                 <span>{share.typeName}</span>
                 <span className="text-ink-500">
-                  {share.batchCode ?? share.crateCode ?? (share.pickupCode ? `🏭 ${share.pickupCode}` : tCost('scopeReceipt'))}
+                  {share.batchCode
+                    ? truckName(share.batchCode, share.batchPlate)
+                    : (share.crateCode ??
+                      (share.pickupCode ? `🏭 ${truckName(share.pickupCode, share.pickupPlate)}` : tCost('scopeReceipt')))}
                 </span>
                 <span className="ml-auto font-mono font-semibold">
                   ${Math.round(Number(share.amountUsd) * 100) / 100}

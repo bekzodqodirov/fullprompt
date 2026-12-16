@@ -263,15 +263,23 @@ describe('the freight zone is chosen, never inferred', () => {
     expect(workspace!.freight).toMatchObject({ ok: true, listUsd: 9600 });
   });
 
-  it('the seeded tariff can price every whole density in both zones', async () => {
+  it('the seeded tariff can price every whole density in both zones — and Horgos, from Kashgar’s column (§9)', async () => {
     const tariff = await tariffFor(onDate());
     const gaps: string[] = [];
-    for (const zone of ['cn', 'kashgar']) {
+    const differ: string[] = [];
+    for (const zone of ['cn', 'kashgar', 'horgos']) {
       for (let d = 1; d <= 1500; d += 1) {
         if (!bandFor(tariff, zone, d).ok) gaps.push(`${zone}@${d}`);
       }
     }
+    // His «1 a»: on every density Horgos is priced with Kashgar's own price.
+    for (let d = 1; d <= 1500; d += 1) {
+      const h = bandFor(tariff, 'horgos', d);
+      const k = bandFor(tariff, 'kashgar', d);
+      if (h.ok && k.ok && (h.band.priceUsd !== k.band.priceUsd || h.band.minDensity !== k.band.minDensity)) differ.push(`@${d}`);
+    }
     expect(gaps, 'densities the DATABASE cannot price').toEqual([]);
+    expect(differ, 'densities Horgos prices unlike Kashgar').toEqual([]);
   });
 
   it('prices the ordinary case off his own table', async () => {

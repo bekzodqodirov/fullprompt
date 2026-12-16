@@ -369,6 +369,42 @@ Bu raundda migratsiya bor: **0136** — deploydan keyin son **137** bo‘ladi
 5. Sinov: CRM’da bitta lidni mavjud mijoz kodiga «Yutildi» qiling — «bu kodda lid
    bor» demasligi va yangi bitim ochishi kerak.
 
+## Mashina raqami partiya nomi yonida (2026-12-10, migratsiyasiz) — tekshiruv tartibi
+
+Migratsiya YO‘Q — son o‘zgarmaydi (0154 serveringizda bo‘lmasa, u bilan birga keladi: pastdagi 0154 bo‘limi, son
+**155**). Kod yangilanishi: `curl -s https://gsrwms.uz/api/version` BUGUNGI vaqtni ko‘rsatishi kerak. **tg-listen ham
+qayta qurilsin** (`docker compose --profile telegram up -d --build tg-listen`) — xodimlarga boradigan xabarlar
+o‘zgardi.
+
+- **Sinov:** mashina raqami yozilgan biror partiyani oching — sarlavhada nom yonida raqam belgisi chiqadi. Shu
+  partiya bilan bog‘liq rejaning «Agent uchun Excel» faylida blok sarlavhasi «Партия прихода: KAS-012 [01A123BC] · …»
+  ko‘rinishida bo‘ladi. Botga mashina raqamini yozing — o‘sha partiya chiqadi.
+- Mashina raqami hali yozilmagan partiyalarda hech narsa o‘zgarmaydi — faqat nom chiqadi.
+- **Mijoz kartasini bitta oching** (Mijozlar → istalgan mijoz). GitHub tekshiruvida bir marta qurilgan sayt mijoz
+  kartasida «Произошла ошибка» bergan, keyingi qurilishda bermagan (DECISIONS #1892). Agar shu xato chiqsa — faqat
+  qurish bosqichini qaytadan bajaring (npm'dan hech narsa yuklamaydi):
+
+  ```bash
+  cd ~/gsr && date > .qayta-qurish && docker compose build migrate
+  cd ~/gsr && docker compose --profile https up -d --build
+  ```
+
+## Horgos — Qashqar narxi bilan (2026-12-09, migratsiyasiz) — tekshiruv tartibi
+
+Migratsiya YO‘Q. Agar 0154 hali serveringizda bo‘lmasa, bu o‘zgarish u bilan birga keladi — pastdagi 0154 bo‘limining
+qadamlarini bajaring (son **155** bo‘ladi) va 5-6-qadamlarda quyidagilarga qarang. 0154 allaqachon bor bo‘lsa — bu
+oddiy kod yangilanishi: son o‘zgarmaydi, faqat `curl -s https://gsrwms.uz/api/version` BUGUNGI vaqtni ko‘rsatishi
+kerak. **tg-listen ham qayta qurilsin** (`docker compose --profile telegram up -d --build tg-listen`).
+
+- **5-qadam (faqat o‘qish skripti)** Horgos uchun shunday yozadi: «horgos — «kashgar» ustunidan o‘qiydi, 09.12.2026
+  dan». Agar Horgosga ilgari o‘z narxi yozilgan bo‘lsa — 09.12.2026 gacha bo‘lgan kunlar uchun «tarix» bo‘lib qoladi,
+  09.12.2026 va undan keyingi sanalisi «O‘QILMAYDI» deb chiqadi (sahifada 🗑 bor, o‘chirsangiz hech qaysi narx o‘zgarmaydi).
+  Oxirgi qatorda 09.12.2026 dan boshlab muhrlangan Horgos hisob-kitoblaridan nechtasining bandi hozirgi Qashqar
+  ustunida yo‘qligi yoziladi — deploydan keyin darhol, narx o‘zgartirilmasdan yurgizilsa, odatda 0.
+- **6-qadam (sinov):** Horgos kartasida jadval YO‘Q — o‘rniga «🔗 Narxi «Qashqar → Toshkent» bilan bir xil — 09.12.2026
+  dan» yozuvi chiqadi. Qashqar kartasida «Horgos ham shu narx bilan hisoblanadi» yozuvi bor. Botda «📦 Horgos
+  skladidan → O‘zbekiston» tugmasi paydo bo‘ladi.
+
 ## Yo‘lkira tarifi — ro‘yxat bilan (2026-12-08, 0154) — tekshiruv tartibi
 
 Bitta migratsiya bor: **0154** — deploydan keyin son **155** bo‘ladi (serveringizda hozir 154). Yangi jadval
@@ -421,8 +457,9 @@ tg-listen yangi ro‘yxatni eski qoida bilan o‘qib, AI javoblarini to‘xtatib
    «⚠ RO‘YXATDA YO‘Q» — xato yozilgan yo‘nalishlar (masalan Horgos boshqacha yozilgan bo‘lsa; sahifada «→ Ko‘chirish»
    bor).
 
-6. **Sinov:** Boshqaruv → Yo‘lkira tarifi. Har yo‘nalishda bitta «Hozir amalda» jadvali chiqishi kerak. «✏️ Yangi
-   narxlar» ni bosing — jadval to‘lib ochiladi; hech narsa saqlamasdan «Bekor qilish».
+6. **Sinov:** Boshqaruv → Yo‘lkira tarifi. Yiwu/Guangzhou va Qashqar yo‘nalishlarida bitta «Hozir amalda» jadvali
+   chiqishi kerak; Horgosda esa jadval o‘rniga «🔗 Narxi «Qashqar → Toshkent» bilan bir xil» yozuvi (2026-12-09 dan
+   keyingi kod bilan). «✏️ Yangi narxlar» ni bosing — jadval to‘lib ochiladi; hech narsa saqlamasdan «Bekor qilish».
 
 **Orqaga qaytarish kerak bo‘lsa:** birorta yangi ro‘yxat saqlangandan keyin bu bir tomonlama. Eski kod tarifni eski
 qoida bilan o‘qiydi: yangi ro‘yxatda olib tashlangan qator eski sanadan qaytib keladi. **`drizzle.__drizzle_migrations`

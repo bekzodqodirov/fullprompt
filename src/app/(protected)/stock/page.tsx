@@ -53,6 +53,8 @@ import { LotCheckChip } from '@/components/lot-check-chip';
 import { LotGoodsName } from '@/components/lot-goods-name';
 import { taxRefundReady } from '@/modules/wms/receipts/taxrefund-ready';
 import { TaxRefundChip } from '@/components/tax-refund-chip';
+import { TruckName } from '@/components/truck-name';
+import { TruckLabels } from '@/components/truck-labels';
 
 /** Owner's request: order the stock table by any column, filters kept. */
 const SORTABLE = STOCK_COLUMNS.map((column) => column.key);
@@ -440,7 +442,11 @@ export default async function StockPage({
           : null,
       note: line.lot.note ?? '',
       whCode: line.whCode,
+      // The joined text is the SORT key (every column sorts); the cell draws
+      // the labels themselves as nowrap units (`partiyaLabels`), so a wrap
+      // never hands one truck's plate to the next truck (2026-12-10, R9).
       partiya: (arrivalLabels.get(`${line.lot.id}|${line.whId}`) ?? []).join(', '),
+      partiyaLabels: arrivalLabels.get(`${line.lot.id}|${line.whId}`) ?? [],
       receivedAt: line.receivedAt,
     };
   });
@@ -695,7 +701,7 @@ export default async function StockPage({
                 href={`/batches/${truck.id}`}
                 className="card-tap block !py-1.5 px-3 text-sm"
               >
-                <span className="font-mono font-bold text-brand-700">{truck.code}</span>{' '}
+                <TruckName code={truck.code} plate={truck.plate} className="font-mono font-bold text-brand-700" />{' '}
                 <span className="text-ink-500">
                   {truck.originCode}→{truck.destCode}
                 </span>{' '}
@@ -832,8 +838,10 @@ export default async function StockPage({
                     ) : column.key === 'whCode' ? (
                       row.line.whCode
                     ) : column.key === 'partiya' ? (
-                      row.partiya ? (
-                        <span className="font-mono">{row.partiya}</span>
+                      row.partiyaLabels.length > 0 ? (
+                        <span className="font-mono">
+                          <TruckLabels labels={row.partiyaLabels} />
+                        </span>
                       ) : (
                         <span className="text-ink-400">—</span>
                       )

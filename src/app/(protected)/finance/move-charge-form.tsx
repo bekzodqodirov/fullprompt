@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react';
 import { useTranslations } from 'next-intl';
 import { moveChargeAction } from './actions';
 import { parseTypedMoney } from '@/modules/wms/calc/money-input';
+import { truckName } from '@/modules/platform/text/truck-name';
 
 /**
  * «🚚 Ko'chirish» — one charge moved onto the truck the cargo rode (0104).
@@ -19,6 +20,12 @@ import { parseTypedMoney } from '@/modules/wms/calc/money-input';
  * priced from the table carries one part per deal, and fifteen identical
  * «🚚 Ko'chirish» folds cannot be told apart (judge P1-correction-doors). The
  * part keeps its own deal on the target truck (#1515).
+ *
+ * Every truck is printed with its plate («TAS-012 [01A123BC]», 2026-12-10):
+ * the options, and — because the select is narrow (`!w-40` holds about
+ * thirteen characters, so a closed select shows «TAS-012 [01A1») — the
+ * CHOSEN target's whole name in the summary, which wraps. The option's value
+ * stays the truck id.
  */
 export function MoveChargeForm({
   txId,
@@ -34,8 +41,8 @@ export function MoveChargeForm({
   amount: number;
   currency: string;
   fromBatchId: string | null;
-  targets: { batchId: string; code: string }[];
-  /** «YW-010 · B-00123» — the price this fold moves. */
+  targets: { batchId: string; code: string; plate: string | null }[];
+  /** «YW-010 [01A123BC] · B-00123» — the price this fold moves (the truck through `truckName`). */
   label?: string | null;
 }) {
   const t = useTranslations('finance');
@@ -46,6 +53,7 @@ export function MoveChargeForm({
   const [done, setDone] = useState(false);
   const [pending, start] = useTransition();
   if (targets.length === 0) return null;
+  const chosen = targets.find((option) => option.batchId === target) ?? null;
 
   const moving = parseTypedMoney(typed);
   const staying = moving === null ? null : Math.round((amount - moving) * 100) / 100;
@@ -88,6 +96,12 @@ export function MoveChargeForm({
             {label} · {amount.toFixed(2)} {currency}
           </span>
         )}
+        {chosen && (
+          <span className="font-mono font-normal text-ink-500" data-testid="move-charge-chosen">
+            {' → '}
+            {truckName(chosen.code, chosen.plate)}
+          </span>
+        )}
       </summary>
       <div className="mt-2 space-y-2 rounded-lg border border-line p-2">
         <p className="text-xs text-ink-500">{t('moveChargeHint')}</p>
@@ -101,7 +115,7 @@ export function MoveChargeForm({
           >
             {targets.map((option) => (
               <option key={option.batchId} value={option.batchId}>
-                {option.code}
+                {truckName(option.code, option.plate)}
               </option>
             ))}
           </select>

@@ -32,6 +32,7 @@ import { mayPickTill } from '@/modules/wms/accounting/till-door';
 import { mayVoidLedgerRow } from '@/modules/wms/finance/void-rule';
 import { lostCargoChargesOn, lostCargoForClient } from '@/modules/wms/finance/compensation';
 import { PromisePanel } from './promise-panel';
+import { TruckName } from '@/components/truck-name';
 
 /**
  * One client's money ledger: balance, add charge/payment, full history.
@@ -117,12 +118,21 @@ export default async function ClientLedgerPage({
   const chargeTrucks = [
     ...cargo.offTrip
       .filter((off) => off.reason === 'loading')
-      .map((off) => ({ batchId: off.batchId, code: off.batchCode, unpriced: false, crossesBorder: off.crossesBorder, at: Infinity })),
+      .map((off) => ({
+        batchId: off.batchId,
+        code: off.batchCode,
+        plate: off.batchPlate,
+        unpriced: false,
+        crossesBorder: off.crossesBorder,
+        at: Infinity,
+      })),
     ...cargo.trips
       .filter((trip) => !trip.internal)
       .map((trip) => ({
         batchId: trip.batchId,
         code: trip.batchCode,
+        // The options and «🚚 Ko‘chirish» print the plate beside the code (2026-12-10).
+        plate: trip.batchPlate,
         unpriced: trip.unpriced,
         crossesBorder: trip.crossesBorder,
         at: trip.departedAt ? new Date(trip.departedAt).getTime() : 0,
@@ -289,6 +299,7 @@ export default async function ClientLedgerPage({
                     id: charge.id,
                     receiptId: charge.receiptId,
                     batchCode: charge.batchCode,
+                    batchPlate: charge.batchPlate,
                     dealCode: charge.dealCode,
                     amount: charge.amount,
                     currency: charge.currency,
@@ -321,7 +332,7 @@ export default async function ClientLedgerPage({
       <div className="card space-y-1 !p-3">
         <h2 className="text-sm font-bold uppercase text-ink-500">{t('history')}</h2>
         {ledger.length === 0 && <p className="text-sm text-ink-500">{t('empty')}</p>}
-        {ledger.map(({ tx, createdByName, batchCode, dealCode, receiptNumber, lostNow, boxesTotal, foundSince, partnerStaff }) => (
+        {ledger.map(({ tx, createdByName, batchCode, batchPlate, dealCode, receiptNumber, lostNow, boxesTotal, foundSince, partnerStaff }) => (
           <div
             key={tx.id}
             className={`border-b border-line py-2 text-sm last:border-0 ${tx.voidedAt ? 'opacity-50' : ''}`}
@@ -362,7 +373,9 @@ export default async function ClientLedgerPage({
               </span>
             </div>
             <div className="mt-0.5 flex flex-wrap items-baseline gap-2 text-xs text-ink-500">
-              {batchCode && <span className="font-mono font-semibold">{batchCode}</span>}
+              {/* The row's truck with its plate (2026-12-10); a voided row's
+                  stored reason below keeps the bare codes it was written with. */}
+              {batchCode && <TruckName code={batchCode} plate={batchPlate} className="font-mono font-semibold" testId="tx-truck-name" />}
               {tx.type === 'compensation' && tx.receiptId && (
                 <span data-testid="tx-compensation-receipt">
                   <Link href={`/receipts/${tx.receiptId}`} className="font-mono font-semibold text-brand-700 underline">

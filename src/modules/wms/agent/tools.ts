@@ -6,7 +6,7 @@ import { db } from '../../platform/db/client';
 import { warehouses } from '../../platform/db/schema';
 import { balanceMessages, cargoMessages } from '../client-cabinet/bot-text';
 import { cargoOverview, debtSummary } from '../client-cabinet/service';
-import { FIELD_LABEL, lineNeeds, missingFields, type CalcFacts, type CalcGoodsFact, type CalcSection } from '../calc/intake';
+import { factsVolumeM3, FIELD_LABEL, lineNeeds, missingFields, type CalcFacts, type CalcGoodsFact, type CalcSection } from '../calc/intake';
 import { parseManualFacts } from '../calc/intake-manual';
 import { needWhatUz, type NeedLaw } from '../calc/needs';
 import { normalizeRowUnit } from '../calc/units';
@@ -265,7 +265,7 @@ export const TOOL_SPECS: ModelToolSpec[] = [
   {
     name: 'yolkira_estimate',
     description:
-      `Faqat yo'lkira (Xitoy → O'zbekiston, mashina) uchun saytdagi kalkulyator narxi. Raqam bermaysan: kontekstdagi o'lchov havolalarini (w1, v1, d1) berasan. Bojxona, QQS bu narxga kirmaydi. Mashina eng kamida ${AGENT_LIMITS.minShipment.m3} kub yoki ${AGENT_LIMITS.minShipment.kg} kg yuk oladi. Rad etsa — hisoblatishga yuborish kerak.`,
+      `Faqat yo'lkira (Xitoy → O'zbekiston, mashina) uchun yo'lkira jadvali narxi. Raqam bermaysan: kontekstdagi o'lchov havolalarini (w1, v1, d1) berasan. Bojxona, QQS bu narxga kirmaydi. Mashina eng kamida ${AGENT_LIMITS.minShipment.m3} kub yoki ${AGENT_LIMITS.minShipment.kg} kg yuk oladi. Rad etsa — hisoblatishga yuborish kerak.`,
     input_schema: obj({ weight_ref: { type: 'string' }, volume_ref: { type: 'string' } }),
   },
   aviaToolSpec(AVIA_DAYS_DEFAULT),
@@ -278,6 +278,7 @@ export const TOOL_SPECS: ModelToolSpec[] = [
       // two examples stand with no quote marks round them (the final check, F5): a model copies the marks its example
       // wears, and his words have none — the check reads a mark as no word, but the copy should not need it to.
       "to_city — mijoz SHU yuk boradi deb aytgan shahar (O'zbekistondan tashqarida bo'lsa ham), u qanday yozgan bo'lsa o'sha yozuvda (lotin yoki kirill), qo'shimchasiz va old so'zsiz: Andijonga → Andijon, в Андижан → Андижан. Aytmagan bo'lsa — bo'sh. Oldingi yukning manzili, mijoz yashaydigan joy (o'sha yerda olaman demasa) va bizning «Toshkentgacha» — to_city emas. " +
+      "goods qatorida: weight_kg — shu qatorning NETTO og'irligi; gross_kg — shu qatorning BRUTTO og'irligi, faqat mijoz shu qator uchun brutto deb yozgan bo'lsa (brutto, брутто, gross, G.W., 毛重); volume_m3 — shu qatorning kubi, mijoz yozgan bo'lsa. Mijoz har qator uchun kubi va bruttosini bergan bo'lsa — ularni qatorlarga yoz, umumiy kub/kg ni qayta so'rama: vosita o'zi qo'shadi. " +
       "to_city_words — mijozning shu shaharni aytgan so'zlari, uning \"Suhbat\"dagi xabaridan so'zma-so'z, qo'shtirnoqsiz ko'chirilgan, masalan: Andijonga 3 kub. Mashina hisobida (yo'lkira, podklyuch) manzil o'qilmasa Toshkent deb olinadi — bu vosita so'ramasa, «qaysi shaharga» deb so'rama.",
     input_schema: obj({
       section: { type: 'string', enum: ['', ...SECTIONS] },
@@ -292,6 +293,11 @@ export const TOOL_SPECS: ModelToolSpec[] = [
           // 120 pieces.
           unit: { type: ['string', 'null'], enum: [...CHECKLIST_UNITS, null] },
           weight_kg: { type: ['number', 'null'] },
+          // The line's own cube and BRUTTO as the customer wrote them (2026-12-14: «Чехлы … 292,5 кг брутто,
+          // 3,30252 м³» per line and no total for the part he sends — the tool had nowhere to put either, so the
+          // model asked totals the customer had already given). Both are summed all-or-nothing when no total is typed.
+          volume_m3: { type: ['number', 'null'] },
+          gross_kg: { type: ['number', 'null'] },
         }),
       },
     }),
@@ -723,7 +729,7 @@ async function yolkira(input: Record<string, unknown>, env: ToolEnv): Promise<To
   const { ctx } = env;
   const refuse = (why: string): ToolOutcome => ({
     ok: false,
-    text: `Saytdagi narxni aytib bo'lmaydi (${why}) — bu yukni hisoblatishga yuborish kerak (calc_checklist, section yolkira).`,
+    text: `Yo'lkira narxini aytib bo'lmaydi (${why}) — bu yukni hisoblatishga yuborish kerak (calc_checklist, section yolkira).`,
     sources: [],
   });
   const find = (ref: unknown, kind: MeasureCandidate['kind']) =>
@@ -883,6 +889,38 @@ async function avia(input: Record<string, unknown>, env: ToolEnv): Promise<ToolO
   };
 }
 
+const positiveOrNull = (v: unknown): number | null => {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : null;
+};
+
+/** A word the customer labels a weight BRUTTO with. */
+const GROSS_WORD = /(?<![\p{L}])(?:brutto|брутто|gross|g\.\s?w\.?|gw)(?![\p{L}])|毛重/iu;
+
+/**
+ * Did the customer write this figure on a line he labelled BRUTTO? The model's word that a line weight is gross is not
+ * taken on trust: a netto passed as `gross_kg` would become the truck's weight. The figure must stand, in one of his
+ * own lines, beside a brutto word.
+ */
+export function grossStated(ctx: Pick<AgentContext, 'messages'>, kg: number): boolean {
+  for (const m of ctx.messages) {
+    if (m.direction !== 'in' || !m.body) continue;
+    for (const line of m.body.split('\n')) {
+      if (!GROSS_WORD.test(line)) continue;
+      if (customerSources([{ text: line, label: m.ref }]).some((s) => close(s.value, kg))) return true;
+    }
+  }
+  return false;
+}
+
+/** Σ of the lines' brutto — all or nothing, half-up to the gram. */
+export function linesGrossKg(lines: readonly (number | null)[]): number | null {
+  if (lines.length === 0 || lines.some((v) => v === null)) return null;
+  const sum = (lines as number[]).reduce((a, b) => a + b, 0);
+  return Math.round(Number(sum.toPrecision(15)) * 1000) / 1000;
+}
+
 /** The checklist's evidence field, present only with words to show. */
 function evidenceField(evidence: string | null): { toCityEvidence?: string } {
   return evidence ? { toCityEvidence: evidence } : {};
@@ -950,17 +988,32 @@ async function checklist(input: Record<string, unknown>, env: ToolEnv): Promise<
   }
   const goodsIn = Array.isArray(input.goods) ? (input.goods as Record<string, unknown>[]) : [];
   const goods: CalcGoodsFact[] = [];
+  const lineGross: (number | null)[] = [];
   for (const g of goodsIn) {
     const name = String(g.name ?? '').trim();
     if (!name) continue;
     const quantity = g.quantity === null || g.quantity === undefined ? null : Number(g.quantity);
     const weightKg = g.weight_kg === null || g.weight_kg === undefined ? null : Number(g.weight_kg);
-    if (!stated(ctx, [quantity, weightKg])) {
+    const volumeM3 = positiveOrNull(g.volume_m3);
+    const grossKg = positiveOrNull(g.gross_kg);
+    if (!stated(ctx, [quantity, weightKg, volumeM3, grossKg])) {
       return { ok: false, text: `«${name}» qatoridagi son mijozning "Suhbat" qismidagi xabarida yo'q (oldingi suhbatdagi son eskirgan) — so'ra, o'zingdan qo'yma.`, sources: [] };
     }
-    goods.push(checklistLine(name, quantity, weightKg, g.unit));
+    const line = checklistLine(name, quantity, weightKg, g.unit);
+    goods.push(volumeM3 !== null ? { ...line, volumeM3 } : line);
+    lineGross.push(grossKg !== null && grossStated(ctx, grossKg) ? grossKg : null);
   }
   facts.goods = goods;
+  // The brutto the lines give, when no total was typed (2026-12-14): a line's kilos are NETTO and never summed
+  // (line-totals.ts), but a figure the customer himself labelled brutto on that line IS the line's share of the truck's
+  // weight — so ALL lines carrying one sum to the shipment's brutto. All or nothing: one line without makes a smaller
+  // number wearing the shipment's name. The cube needs no step here: `factsVolumeM3` already sums the lines' m³.
+  const grossFromLines = facts.weightKg === null ? linesGrossKg(lineGross) : null;
+  if (grossFromLines !== null) facts.weightKg = grossFromLines;
+  // The lines' sums face the truck's minimum exactly as typed totals did above.
+  if (TRUCK_SECTIONS.includes(section) && belowTruckMinimumFacts({ weightKg: facts.weightKg, volumeM3: factsVolumeM3(facts) })) {
+    return { ...belowTruckMinimum(), checklist: { section, facts, complete: false, fromOurWarehouse, toCityAssumed, ...evidenceField(toCityEvidence) } };
+  }
   // No certificate question (his 9): the company obtains it itself.
   // His calculation act armed (SPEC-P2-v2 §1.6): each line coded as the landing's INSERT codes it — memory, then the
   // exact-key book, never the model (`codeRows`) — and the book's law asked of it, so the figure a law pins (litr,

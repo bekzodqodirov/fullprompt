@@ -131,9 +131,9 @@ export function guessZone(fromCity: string | null): string | null {
 
 /**
  * The hint the workspace shows — a guessed zone only when the tariff PRICES
- * it. «horgos» is guessable from a city the day he opens the warehouse and
- * priceable only once he types its rows (answer 22); a hint naming an
- * unpriced zone points at a picker option that does not exist.
+ * it. «horgos» is priced from 09.12.2026 by Kashgar's column (his «1 a»,
+ * `TARIFF_ZONE_FOLLOWS`, docs/TARIF-ROYXAT.md §9); a hint naming an unpriced
+ * zone points at a picker option that does not exist.
  */
 export function guessedZoneFor(fromCity: string | null, priced: readonly string[]): string | null {
   const g = guessZone(fromCity);

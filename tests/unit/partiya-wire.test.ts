@@ -72,9 +72,13 @@ describe('the partiya surfaces read the ONE arrivals home', () => {
     const view = read('src/app/(protected)/plans/[id]/page.tsx');
     expect(view).toContain('arrivalsForLots(');
     expect(view).toContain('plan.originWarehouseId');
-    // Both print the LABELS, so a factory trip reads as one there too.
+    // Both print the LABELS, so a factory trip reads as one there too —
+    // since 2026-12-10 as an ARRAY drawn in nowrap units (a truck's plate
+    // must never wrap away from its code onto the next truck's), so the view
+    // hands the labels to `TruckLabels` instead of joining them.
     expect(stock).not.toMatch(/\.codes\b/);
-    expect(view).toMatch(/\.labels\.join\(/);
+    expect(stock).toMatch(/\?\.labels \?\? \[\]/);
+    expect(view).toMatch(/<TruckLabels labels=\{arrivals\.get\(line\.lotId\)!\.labels\} \/>/);
   });
 
   it('the editor renders the arrival for loose lots AND crates', () => {

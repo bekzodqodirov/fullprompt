@@ -22,6 +22,7 @@ import {
   type ReceiverOption,
 } from '../receipts/[id]/received-edit-form';
 import { receivedDayBounds } from '@/modules/wms/receipts/received-day';
+import { truckName } from '@/modules/platform/text/truck-name';
 
 /**
  * Single-window receiving (owner's request): client on top, product LINES in
@@ -465,7 +466,9 @@ export function ReceiveWizard({
         ...d,
         lots,
         pickupStopId: stop.stopId,
-        pickupLabel: `🏭 ${stop.code} · ${stop.seq}. ${stop.factoryName}`,
+        // The trip's truck with its plate beside the code (2026-12-10), the
+        // same spelling the page's prefill strip uses.
+        pickupLabel: `🏭 ${truckName(stop.code, stop.vehiclePlate)} · ${stop.seq}. ${stop.factoryName}`,
         pickupLines: stop.lines.map((line) => ({ id: line.id, goods: line.goods })),
         pickupLineIds: stop.lines.map((line) => line.id),
         // Asked about a MARKING, the answer may be one client's lines (the

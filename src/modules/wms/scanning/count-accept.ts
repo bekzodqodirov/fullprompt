@@ -38,6 +38,7 @@ import { planRoadReady, type RoadOn } from '../planning/road';
 import { notifyPricedCargoGrew, notifyPricedCargoTakenBack } from '../finance/off-truck';
 import { formerDestinationsFor } from '../batches/reroute';
 import { lotRuShownSql } from '../receipts/lot-name';
+import { truckName } from '../../platform/text/truck-name';
 
 /*
  * «Sanab qabul» — the office's count at unloading (0112, the owner's Q1-Q7).
@@ -873,6 +874,7 @@ async function countChunk(
         payload: {
           batchId: T,
           batchCode: batch.code,
+          batchPlate: batch.vehiclePlate ?? null,
           warehouseId: batch.destWarehouseId,
           shortCodes: state.overCodes.slice(0, CODES_KEPT),
           lot: { label: after.label, product: alarmProduct(after), n: state.overCodes.length },
@@ -1010,7 +1012,9 @@ async function presserName(tx: Tx, actorId: string): Promise<string> {
 /*
  * The shortfall texts are plain Uzbek composed where the cargo lives, like
  * BoxLost's (round C: the stored text stays plain; the drain bolds nothing
- * it did not write). The owner and the logists read them — his Q6c.
+ * it did not write). The owner and the logists read them — his Q6c. The
+ * truck is named with its plate (`truckName`, 2026-12-10) as it stood at the
+ * press — the text is stored, so a plate typed later is not on it.
  */
 async function shortfallText(
   tx: Tx,
@@ -1026,7 +1030,7 @@ async function shortfallText(
     .where(eq(warehouses.id, batch.originWarehouseId));
   const appUrl = process.env.APP_URL ?? '';
   return (
-    `⚠️ ${batch.code} (${origin?.code ?? '?'}→${destCode}) — sanab qabul: kamomad\n` +
+    `⚠️ ${truckName(batch.code, batch.vehiclePlate)} (${origin?.code ?? '?'}→${destCode}) — sanab qabul: kamomad\n` +
     `${led.label} · ${alarmProduct(led)}\n` +
     `Jo‘natilgan: ${led.departed} · Sanaldi: ${led.arrived} · Yetmaydi: ${short}\n` +
     `Sanadi: ${await presserName(tx, actorId)}\n` +
@@ -1044,7 +1048,7 @@ async function closedText(
 ): Promise<string> {
   const appUrl = process.env.APP_URL ?? '';
   return (
-    `✅ ${batch.code} — ${led.label} · ${alarmProduct(led)}: endi ${led.arrived}/${led.departed}, kamomad yopildi\n` +
+    `✅ ${truckName(batch.code, batch.vehiclePlate)} — ${led.label} · ${alarmProduct(led)}: endi ${led.arrived}/${led.departed}, kamomad yopildi\n` +
     `Sanadi: ${await presserName(tx, actorId)}\n` +
     `${appUrl}${batchTabHref(batch.id, 'yuklash')}#count-accept`
   );

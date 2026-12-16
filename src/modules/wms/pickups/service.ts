@@ -1877,6 +1877,8 @@ export async function receivePrefillFor(stopId: string, ownerKey: string) {
     stopId,
     lookalikes,
     pickupCode: row.pickup.code,
+    // Beside the code on the /receive strip (`truckName`, 2026-12-10).
+    pickupPlate: row.pickup.vehiclePlate,
     warehouseId: row.pickup.destWarehouseId,
     factoryName: row.factoryName,
     clientId: isMarking ? null : ownerKey,
@@ -1990,6 +1992,8 @@ export async function stopOptionsForWarehouse(warehouseId: string) {
       stopId: pickupStops.id,
       seq: pickupStops.seq,
       code: pickups.code,
+      // Beside the code in the card's picker (`truckName`, 2026-12-10).
+      vehiclePlate: pickups.vehiclePlate,
       status: pickups.status,
       factoryName: factories.name,
     })
@@ -2118,12 +2122,15 @@ export async function openStopsForOwner(
  */
 export async function receivePrefillRefusal(stopId: string, ownerKey: string) {
   const [row] = await db
-    .select({ status: pickups.status, code: pickups.code })
+    // The plate rides beside the code in the sentence (`truckName`, 2026-12-10).
+    .select({ status: pickups.status, code: pickups.code, plate: pickups.vehiclePlate })
     .from(pickupStops)
     .innerJoin(pickups, eq(pickupStops.pickupId, pickups.id))
     .where(eq(pickupStops.id, stopId));
   if (!row) return null;
-  if (row.status === 'closed' || row.status === 'cancelled') return { code: row.code, why: row.status, numbers: [] as string[] };
+  if (row.status === 'closed' || row.status === 'cancelled') {
+    return { code: row.code, plate: row.plate, why: row.status, numbers: [] as string[] };
+  }
   const isMarking = ownerKey.startsWith('m:');
   const owner = isMarking
     ? sql`pl.client_id IS NULL AND lower(btrim(pl.marking)) = lower(btrim(${ownerKey.slice(2)}))`
@@ -2134,7 +2141,12 @@ export async function receivePrefillRefusal(stopId: string, ownerKey: string) {
       JOIN pickup_line_receipts plr ON plr.line_id = pl.id
       JOIN receipts r ON r.id = plr.receipt_id AND r.voided_at IS NULL
      WHERE pl.stop_id = ${stopId} AND ${owner}`);
-  return { code: row.code, why: 'received' as const, numbers: answered.map((a) => a.number ?? '').filter(Boolean) };
+  return {
+    code: row.code,
+    plate: row.plate,
+    why: 'received' as const,
+    numbers: answered.map((a) => a.number ?? '').filter(Boolean),
+  };
 }
 
 /**

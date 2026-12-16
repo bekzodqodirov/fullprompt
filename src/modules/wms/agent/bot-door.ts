@@ -635,6 +635,8 @@ export const TARIFF_CONFIRM_WORDS: Record<TariffConfirmRefusal | 'ok' | 'not_you
   // Stage 1b P3: the notice reaches the rahbar while the holder is the AI seat — the door did not widen with it.
   forbidden: 'Tarifni faqat AI sotuvchi akkaunti egasi yoki super admin tasdiqlaydi.',
   tariff_changed: 'Tarif xabardan keyin o‘zgardi — «/admin/tarif»ni qayta ko‘rib, «Suhbatlar → AI sotuvchi» sahifasida tasdiqlang.',
+  // Only the page offers the pre-vouch (stage 4 «Sana»); a bot press never names a day.
+  tariff_day: 'Bu sana uchun oldindan tasdiqlab bo‘lmaydi — «Suhbatlar → AI sotuvchi» sahifasini qayta oching.',
 };
 
 /**

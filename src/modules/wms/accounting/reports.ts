@@ -1310,6 +1310,7 @@ export async function profitByBatch(from: string, to: string) {
     .select({
       batchId: batches.id,
       code: batches.code,
+      plate: batches.vehiclePlate,
       status: batches.status,
       departedAt: batches.departedAt,
       tracked: batches.profitTracked,
@@ -1408,6 +1409,8 @@ export async function profitByBatch(from: string, to: string) {
     return {
       batchId: row.batchId,
       code: row.code,
+      /** Printed beside the code (`truckName` / `<TruckName>`), never into it. */
+      plate: row.plate,
       route: `${row.originCode} → ${row.destCode}`,
       status: row.status,
       departedAt: row.departedAt,
@@ -1444,7 +1447,7 @@ export async function profitByBatch(from: string, to: string) {
        * truck (`isContinuationTrip`), so its row is $0 and never «narx yo'q».
        */
       continuation,
-      /** Those trucks, by code — where this truck's cargo is priced. */
+      /** Those trucks, by code and plate — where this truck's cargo is priced. */
       carriers: carried?.carriers ?? [],
       unallocatedUsd: money(row.unallocatedUsd),
       profitUsd: profit,
@@ -1772,7 +1775,7 @@ export function untrackedTrips(rows: Awaited<ReturnType<typeof profitByBatch>>) 
     // is inside the cross-border truck's «shu reysgacha»).
     revenueUsd: money(left.reduce((sum, row) => sum + (row.internal ? 0 : row.revenueUsd), 0)),
     costUsd: money(left.reduce((sum, row) => sum + (row.internal ? 0 : row.costUsd), 0)),
-    rows: left.map((row) => ({ batchId: row.batchId, code: row.code, route: row.route })),
+    rows: left.map((row) => ({ batchId: row.batchId, code: row.code, plate: row.plate, route: row.route })),
   };
 }
 

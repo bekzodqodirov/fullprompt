@@ -17,6 +17,7 @@ import {
 } from '@/modules/platform/db/schema';
 import { getActor } from '@/modules/platform/rbac/authorize';
 import { PageHeader } from '@/components/ui/page';
+import { TruckName } from '@/components/truck-name';
 
 /**
  * In-transit / missing-in-transit report (spec §13; KA hub view).
@@ -65,6 +66,7 @@ export default async function TransitPage() {
       clientCode: clients.clientCode,
       marking: receipts.unclaimedMarking,
       batchCode: batches.code,
+      batchPlate: batches.vehiclePlate,
       batchId: batches.id,
     })
     .from(boxes)
@@ -88,13 +90,24 @@ export default async function TransitPage() {
             <Link
               key={row.box.id}
               href={`/batches/${row.batchId}`}
-              className="flex items-baseline gap-2 rounded-lg bg-surface-raised p-2 text-sm hover:bg-surface-sunken"
+              className="flex flex-wrap items-baseline gap-x-2 rounded-lg bg-surface-raised p-2 text-sm hover:bg-surface-sunken"
             >
-              <span className="font-mono font-bold">{row.box.shortCode}</span>
-              <span className="font-mono font-extrabold text-brand-700">
+              {/* flex-wrap and whole codes: on a phone the truck with its plate
+                  drops to its own line instead of squeezing the carton's code —
+                  the thing searched for in the yard — until it breaks at its
+                  hyphen (the review's SCR-3, measured at 360 px). */}
+              <span className="whitespace-nowrap font-mono font-bold">{row.box.shortCode}</span>
+              <span className="whitespace-nowrap font-mono font-extrabold text-brand-700">
                 {row.clientCode ?? row.marking ?? '?'}-{row.letter}
               </span>
-              <span className="ml-auto font-mono text-xs text-ink-500">{row.batchCode}</span>
+              {/* The whole row is the link, so the truck is plain text — its
+                  plate beside it (the owner, 2026-12-10): the missing carton
+                  is searched for on a TRUCK, and the yard knows trucks by plate. */}
+              <TruckName
+                code={row.batchCode}
+                plate={row.batchPlate}
+                className="ml-auto font-mono text-xs text-ink-500"
+              />
             </Link>
           ))}
         </div>

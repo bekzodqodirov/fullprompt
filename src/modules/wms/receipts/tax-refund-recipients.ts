@@ -27,6 +27,8 @@ export async function taxRefundOfficeFor(originWarehouseId: string, destWarehous
 export interface PapersSentTruck {
   batchId: string;
   code: string;
+  /** Its plate, printed beside the code (`truckName`, 2026-12-10); null when none typed. */
+  plate: string | null;
   /** The day «📤 Agentga yuborildi» was ticked (a DATE — the tick's own grain). */
   sentToAgentAt: string;
   originWarehouseId: string;
@@ -58,7 +60,8 @@ const PAPERS_OPEN = sql`('forming', 'loading', 'in_transit')`;
  */
 export async function trucksWithPapersSent(receiptId: string): Promise<PapersSentTruck[]> {
   const rows = (await db.execute(sql`
-    SELECT DISTINCT b.id::text AS batch_id, b.code, b.status, b.sent_to_agent_at::text AS sent_to_agent_at,
+    SELECT DISTINCT b.id::text AS batch_id, b.code, b.vehicle_plate AS plate, b.status,
+           b.sent_to_agent_at::text AS sent_to_agent_at,
            b.origin_warehouse_id::text AS origin, b.dest_warehouse_id::text AS dest
       FROM (${riderRowsSql({ boxes: sql`SELECT bx.id FROM boxes bx JOIN receipt_lots bl ON bl.id = bx.lot_id WHERE bl.receipt_id = ${receiptId}::uuid` })}) rr
       JOIN batches b ON b.id = rr.batch_id
@@ -68,6 +71,7 @@ export async function trucksWithPapersSent(receiptId: string): Promise<PapersSen
   `)) as unknown as {
     batch_id: string;
     code: string;
+    plate: string | null;
     status: string;
     sent_to_agent_at: string;
     origin: string;
@@ -91,6 +95,7 @@ export async function trucksWithPapersSent(receiptId: string): Promise<PapersSen
     .map((row) => ({
       batchId: row.batch_id,
       code: row.code,
+      plate: row.plate,
       sentToAgentAt: row.sent_to_agent_at,
       originWarehouseId: row.origin,
       destWarehouseId: row.dest,

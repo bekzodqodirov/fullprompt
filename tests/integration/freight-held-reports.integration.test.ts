@@ -471,12 +471,23 @@ describe('4 — the deal card: a held bill on a truck the deal’s cartons rode 
     });
     expect((await bill(foundBack.id, 30, '1649-09-14')).verdict?.kind).toBe('held');
 
+    // A truck with a plate names it beside its code on the deal card
+    // (2026-12-10); a truck without one carries `plate: null`, never a guess.
+    await db.update(batches).set({ vehiclePlate: '01A 123BC' }).where(eq(batches.id, unscanned.id));
     const held = await dealProfit(deal!.id);
     const byTruck = (rows: typeof held.heldFreight) => [...rows].sort((a, b) => a.batchId.localeCompare(b.batchId));
     expect(byTruck(held.heldFreight)).toEqual(
       byTruck([
-        { batchId: truck.id, code: truck.code, originWarehouseId: whW, destWarehouseId: whD, count: 1, usd: 100 },
-        { batchId: unscanned.id, code: unscanned.code, originWarehouseId: whW, destWarehouseId: whD, count: 1, usd: 40 },
+        { batchId: truck.id, code: truck.code, plate: null, originWarehouseId: whW, destWarehouseId: whD, count: 1, usd: 100 },
+        {
+          batchId: unscanned.id,
+          code: unscanned.code,
+          plate: '01A 123BC',
+          originWarehouseId: whW,
+          destWarehouseId: whD,
+          count: 1,
+          usd: 40,
+        },
       ]),
     );
     // Said, never folded in: the cost is the allocations, and there are none.

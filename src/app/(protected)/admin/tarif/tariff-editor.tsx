@@ -96,8 +96,11 @@ export function TariffEditor(props: {
    * and the line above the rows names where they came from (review SCREEN-6).
    */
   prefill?: { date: string; bands: readonly TariffListBand[] };
-  /** A zone with no list yet may be filled from another column in one press — never written without his Save. */
-  copyFrom: { label: string; bands: readonly TariffListBand[] } | null;
+  /**
+   * The zones that read this column (§9 — Horgos reads Kashgar's from 09.12.2026), their labels joined — the editor
+   * says they are priced from this list too, where the save is pressed. null: nobody follows it.
+   */
+  followers: string | null;
   /** The China column: the website table's last day, for the AI sentences (judge OWN-7). null = another zone. */
   site: { until: string } | null;
   openLabel: string;
@@ -120,11 +123,12 @@ export function TariffEditor(props: {
   const [nextKey, setNextKey] = useState(100);
   const [touched, setTouched] = useState(false);
   /**
-   * Where the rows came from — the list in force, the «↩ oldingi narxlar» prefill, or another column's copy. The line
-   * above the rows names it, and only while it is still true (fixes' review SCR-R1: a rebase re-fills from the list in
-   * force, and the undo's «replaces today's list» stops being true off today).
+   * Where the rows came from — the list in force or the «↩ oldingi narxlar» prefill. The line above the rows names it,
+   * and only while it is still true (fixes' review SCR-R1: a rebase re-fills from the list in force, and the undo's
+   * «replaces today's list» stops being true off today). The one-press copy from another column is gone: a follow
+   * replaced it (§9, his «1 a»).
    */
-  const [origin, setOrigin] = useState<'base' | 'prefill' | 'copy'>('base');
+  const [origin, setOrigin] = useState<'base' | 'prefill'>('base');
 
   const read = useMemo(() => readRows(rows), [rows]);
   // A date nobody may save leads the check, and nothing is re-filled from a list «in force» on it (review SCREEN-2).
@@ -168,13 +172,13 @@ export function TariffEditor(props: {
   // The list in force TODAY, if any — what «hozirgi narxlar» means in the future-date sentence (SCR-R5).
   const current = props.lists.find((l) => l.date <= props.today) ?? null;
 
-  const restart = (at: string, from?: readonly TariffListBand[], kind: 'prefill' | 'copy' = 'prefill') => {
+  const restart = (at: string, from?: readonly TariffListBand[]) => {
     const b = baseFor(props.lists, at);
     setBase(b);
     setRows(toRows(from ?? b?.bands ?? [], nextKey));
     setNextKey((k) => k + MAX_TARIFF_BANDS + 1);
     setTouched(from !== undefined);
-    setOrigin(from === undefined ? 'base' : kind);
+    setOrigin(from === undefined ? 'base' : 'prefill');
   };
 
   if (!open) {
@@ -285,22 +289,6 @@ export function TariffEditor(props: {
           <button type="button" className="btn-secondary btn-sm" onClick={() => restart(date)}>
             {due ? t('tariffRebase', { date: listDateLabel(due.date) }) : t('tariffRebaseEmpty')}
           </button>
-        </div>
-      ) : null}
-      {props.copyFrom && !base && !dateBad ? (
-        <div className="space-y-1">
-          <button
-            type="button"
-            className="btn-secondary btn-sm"
-            data-testid="tariff-edit-copy"
-            onClick={() => restart(date, props.copyFrom!.bands, 'copy')}
-          >
-            {t('tariffCopyFrom', { zone: props.copyFrom.label })}
-          </button>
-          {/* A copy, never a follow — said where it is pressed, not only in the docs (judge OWN-5). */}
-          <p className="text-2xs text-ink-500" data-testid="tariff-edit-copy-note">
-            {t('tariffCopyNote', { zone: props.copyFrom.label })}
-          </p>
         </div>
       ) : null}
 
@@ -424,6 +412,12 @@ export function TariffEditor(props: {
       <p className="text-xs text-ink-700" data-testid="tariff-edit-when">
         {whenLine()}
       </p>
+      {/* Said where it is pressed (judge OWN-5's rule): a save here moves the followers' price too (§9). */}
+      {props.followers && !dateBad ? (
+        <p className="min-w-0 break-words text-2xs text-ink-500" data-testid="tariff-edit-followers">
+          {t('tariffFollowersSave', { zones: props.followers, date: listDateLabel(date) })}
+        </p>
+      ) : null}
       {later.length > 0 ? (
         <div className="space-y-0.5 rounded bg-warn/10 p-2 text-xs text-warn" data-testid="tariff-edit-later">
           <p>{t('tariffLater', { dates: laterDates })}</p>

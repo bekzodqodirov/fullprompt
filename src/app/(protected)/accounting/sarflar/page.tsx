@@ -27,6 +27,7 @@ import {
   spendMap,
   spendRegister,
   spendTruckChip,
+  spendTarget,
   spendTrucks,
   truckRevenue,
   type SpendKind,
@@ -36,6 +37,7 @@ import {
 import { tashkentDay } from '@/modules/platform/time/tashkent';
 import { hrefWith } from '@/components/list/board-filter';
 import { PageHeader } from '@/components/ui/page';
+import { TruckName } from '@/components/truck-name';
 import { PnlGapsNote } from '../pnl-gaps';
 import { db } from '@/modules/platform/db/client';
 import { costTypes, expenseCategories, warehouses } from '@/modules/platform/db/schema';
@@ -372,7 +374,7 @@ export default async function SarflarPage({ searchParams }: { searchParams: Prom
                   : null;
               return (
                 <li key={row.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2 text-sm [overflow-wrap:anywhere]" data-testid="sarf-truck">
-                  <span className="font-mono font-semibold">{row.code}</span>
+                  <TruckName code={row.code} plate={row.plate} className="font-mono font-semibold" />
                   {chip && <span className="chip text-xs" data-testid="sarf-truck-chip">{t(CHIP[chip])}</span>}
                   <span className="ml-auto font-mono tabular-nums">{money(row.periodUsd, row.periodUnconverted)}</span>
                   {unconverted(row.periodUnconverted)}
@@ -541,7 +543,12 @@ export default async function SarflarPage({ searchParams }: { searchParams: Prom
                       {pair.cost.amount} {pair.cost.currency}
                     </span>{' '}
                     · {pair.cost.label}
-                    {pair.cost.where && <> · {pair.cost.where}</>}
+                    {pair.cost.where && (
+                      <>
+                        {' '}
+                        · <TruckName code={pair.cost.where} plate={pair.cost.wherePlate} />
+                      </>
+                    )}
                   </p>
                   {/* The expense side is the expense book's: a salary or a
                       rent line is not printed to a reader its register hides
@@ -683,7 +690,13 @@ export default async function SarflarPage({ searchParams }: { searchParams: Prom
         {filters.batchId && (
           <p className="text-sm">
             <Link href={filterHref({ partiya: undefined })} className="chip">
-              🚛 {register.rows[0]?.batchCode ?? t('truck')} ✕
+              🚛{' '}
+              {register.rows[0]?.batchCode ? (
+                <TruckName code={register.rows[0].batchCode} plate={register.rows[0].batchPlate} />
+              ) : (
+                t('truck')
+              )}{' '}
+              ✕
             </Link>
           </p>
         )}
@@ -694,8 +707,16 @@ export default async function SarflarPage({ searchParams }: { searchParams: Prom
         <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
           {register.rows.map((row) => {
             const href = costTargetHref(actor, row, readable);
-            const target =
-              row.batchCode ?? row.receiptNumber ?? row.crateCode ?? row.pickupCode ?? (row.book === 'expense' ? t('bookExpense') : '—');
+            // A truck or a factory trip with its plate beside the code (the
+            // file's `truckName`, drawn as one unbreakable unit).
+            const spent = spendTarget(row);
+            const target = spent ? (
+              <TruckName code={spent.code} plate={spent.plate} />
+            ) : row.book === 'expense' ? (
+              t('bookExpense')
+            ) : (
+              '—'
+            );
             const till = row.book === 'cost' ? tillView(actor.permissions, row) : null;
             const payerName = payerNameFor(row, seesStaff);
             return (

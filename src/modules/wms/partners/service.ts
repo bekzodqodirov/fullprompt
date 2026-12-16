@@ -743,6 +743,8 @@ export async function partnerLedger(partnerId: string, limit = 200) {
       tx: partnerTransactions,
       accountName: moneyAccounts.name,
       batchCode: batches.code,
+      // Printed beside the code on the partner's ledger (`truckName`, 2026-12-10).
+      batchPlate: batches.vehiclePlate,
       authorName: users.fullName,
       /** A recurring month's payment (0106): voided on the expense, never here. */
       expenseRecurringId: expenses.recurringId,
