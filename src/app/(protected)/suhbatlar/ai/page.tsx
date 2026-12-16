@@ -96,11 +96,16 @@ import { ClientContactToggle } from './client-contact';
  *
  * The door is `mayRunAgent` (fit-11): the configured owner — whose working
  * account is «bir admin va sotuvchi», not necessarily a super_admin — or the
- * super_admin ROLE. Inside, a draft is decided by its ACCOUNT HOLDER alone
- * (leak-5): a super_admin reads every card and is told whose decision it is,
- * and no ✅ is drawn for him. Reading another account's cards and customer
- * facts is the Telegram supervision view's (`seesAllTg`, final review K10) —
- * a configured owner without it reads his own account's only.
+ * super_admin ROLE. Being the AI number's head or deputy opens nothing here
+ * (his 1a answer, J17: the pair decides on its Telegram copies). Inside, a
+ * draft is decided by whoever its press would take (`maySpeakForSeat`, read
+ * per card as `WebDraft.speaks`): a personal account's by its holder alone
+ * (leak-5), the AI number's by its pair (stage 1b P3). Everyone else reads the
+ * card and is told whose decision it is, and no ✅ is drawn for him. Every
+ * card is drawn in the reader's own sight (law 4, `cardSightFor`). Reading
+ * another account's cards and customer facts is the Telegram supervision
+ * view's (`seesAllTg`, final review K10) — a configured owner without it reads
+ * his own account's only.
  *
  * A draft's card is the bot's card (`renderDraftCard` over the stored row),
  * so the two doors read the same words — in Uzbek, as the bot writes them.
@@ -123,7 +128,21 @@ const STRIP = 'grid grid-cols-3 gap-1 rounded-xl bg-surface-sunken p-1 sm:grid-c
 
 type T = Awaited<ReturnType<typeof getTranslations<'agentAi'>>>;
 
-function DraftCard({ d, viewerId, t }: { d: WebDraft; viewerId: string; t: T }) {
+/**
+ * Whose decision a card is, where the reader's is not (stage 1b P3): on the AI number its pair by name — the head
+ * alone for what writes to the knowledge (`approve`), both for a reply — or a sentence that nobody is set yet; on a
+ * personal account its holder (leak-5).
+ */
+function notDeciding(d: WebDraft, t: T, approve: boolean): string {
+  if (d.deciders.onSeat) {
+    const [head] = d.deciders.names;
+    if (head === undefined) return t('noPair', { section: t('section.kimga') });
+    return approve ? t('notApprover', { name: head }) : t('notSpeaker', { names: d.deciders.names.join(', ') });
+  }
+  return t('notHolder', { name: d.holderName });
+}
+
+function DraftCard({ d, t }: { d: WebDraft; t: T }) {
   return (
     <article className="card space-y-2" data-testid="agent-draft" data-draft-id={d.id}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs text-ink-500">
@@ -146,19 +165,21 @@ function DraftCard({ d, viewerId, t }: { d: WebDraft; viewerId: string; t: T }) 
         draftId={d.id}
         digest={d.digest}
         body={d.body}
-        holder={d.managerUserId === viewerId}
-        holderName={d.holderName}
+        holder={d.speaks}
+        refusal={notDeciding(d, t, false)}
+        canEdit={d.canEdit}
         canSend={pageDrawsSend(d)}
         waitingInChat={d.waitingInChat}
         autoWaiting={d.autoWaiting}
       />
-      {/* «📝 Tuzatish» wherever the words are the machine's — for everybody the page admits; only the holder's
-          lesson on a reply still waiting also rewrites it (spec SPEC-P1-v2 §3.1, §3.4). ONE expression before and
+      {/* «📝 Tuzatish» wherever the words are the machine's — for everybody the page admits; a lesson also rewrites
+          the reply still waiting only where the server would take it (`lessonRewrites`, read for THIS reader — stage
+          1b P3: the AI number's head, never its deputy; spec SPEC-P1-v2 §3.1, §3.4). ONE expression before and
           after his save: the save marks the reply as being rewritten (`teach` false) and revalidates, and its answer
           — which older lesson fell out of the prompt — lives in this component's state: unmounted, it was on
           screen for a fifth of a second. While rewriting, the place stays and only the opener goes. */}
       {(d.teach || d.lessonRewriting) && (
-        <LessonButton draftId={d.id} teach={d.teach} rewrites={d.lessonRewrites && d.managerUserId === viewerId} />
+        <LessonButton draftId={d.id} teach={d.teach} rewrites={d.lessonRewrites} />
       )}
     </article>
   );
@@ -284,7 +305,7 @@ export default async function AgentPage({ searchParams }: { searchParams: Promis
             {drafts.pending.length === 0 ? (
               <Empty text={running ? t('pendingEmpty') : t('pendingEmptyOff')} testId="agent-pending-empty" />
             ) : (
-              drafts.pending.map((d) => <DraftCard key={d.id} d={d} viewerId={actor.id} t={t} />)
+              drafts.pending.map((d) => <DraftCard key={d.id} d={d} t={t} />)
             )}
           </section>
           {drafts.waiting.length > 0 && (
@@ -296,7 +317,7 @@ export default async function AgentPage({ searchParams }: { searchParams: Promis
                   <article key={d.id} className="card space-y-2" data-testid="agent-waiting-draft">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold text-brand-700">
                       <span>{at ? tcrm('agentWaitingAt', { time: at }) : tcrm('agentSending')}</span>
-                      {d.outbox && d.managerUserId === actor.id && cancellable(d.outbox) && (
+                      {d.outbox && d.speaks && cancellable(d.outbox) && (
                         <AgentCancelButton outboxId={d.outbox.id} />
                       )}
                     </div>
@@ -319,7 +340,7 @@ export default async function AgentPage({ searchParams }: { searchParams: Promis
             {drafts.questions.length === 0 ? (
               <Empty text={t('questionsEmpty')} testId="agent-questions-empty" />
             ) : (
-              drafts.questions.map((d) => <DraftCard key={d.id} d={d} viewerId={actor.id} t={t} />)
+              drafts.questions.map((d) => <DraftCard key={d.id} d={d} t={t} />)
             )}
           </section>
           {drafts.remember.length > 0 && (
@@ -331,10 +352,10 @@ export default async function AgentPage({ searchParams }: { searchParams: Promis
                   <pre className="whitespace-pre-wrap font-sans text-sm text-ink-900 [overflow-wrap:anywhere]">
                     {d.cardText}
                   </pre>
-                  {d.managerUserId === actor.id ? (
+                  {d.knows ? (
                     <RememberButtons draftId={d.id} armToken={d.kbArmToken} />
                   ) : (
-                    <p className="text-xs text-ink-500">{t('notHolder', { name: d.holderName })}</p>
+                    <p className="text-xs text-ink-500">{notDeciding(d, t, true)}</p>
                   )}
                   {d.teach && <LessonButton draftId={d.id} teach rewrites={false} />}
                 </article>

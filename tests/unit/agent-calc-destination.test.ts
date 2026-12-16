@@ -342,6 +342,7 @@ function calcQuote(body: string, destinationTaken: boolean): AutoGateInput {
       category: 'price',
       language: 'uz',
       body,
+      parts: [body],
       confidence: 0.9,
       ledger: [{ kind: 'money', origin: 'tool', tool: CALC_PRICE_TOOL, role: 'total' }],
       hasEstimate: false,

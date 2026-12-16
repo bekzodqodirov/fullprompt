@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, isNull, lte, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull, lte, ne, sql, type SQL } from 'drizzle-orm';
 import { writeAudit, type AuditContext } from '../../platform/audit/service';
 import { db, type Db, type Tx } from '../../platform/db/client';
 import {
@@ -8,7 +8,6 @@ import {
   agentConfig,
   agentConversations,
   agentDrafts,
-  agentOutbox,
   agentRuns,
   notifications,
   tgAccounts,
@@ -51,17 +50,30 @@ import {
 } from './auto-gate';
 import type { CalcSubmitAction } from './calc-submit';
 import type { CalcPriceGateFacts } from './calc-price';
-import { cardDigest, digestBody } from './card';
+import { cardDigest, digestBody, joinedBody } from './card';
 import { complaintIn } from './complaint';
 import { chatMessages, toldInSilenceOf } from './context';
-import { agentAutoReady, agentFullP1Ready, agentFullP2Ready, agentRunning, disarmAutoInTx, mayRunAgent, readAgentConfig, type AutoDisarmReason } from './config';
+import {
+  agentAutoReady,
+  agentEngineReady,
+  agentFullP1Ready,
+  agentFullP2Ready,
+  agentRunning,
+  disarmAutoInTx,
+  mayRunAgent,
+  readAgentConfig,
+  type AutoDisarmReason,
+} from './config';
 import type { DecideRefusal } from './decide';
 import type { NewDraft } from './drafts';
-import { gateLoopFor } from './loop';
+import { gateLoopFor, loopTextOf } from './loop';
+import { holdingLineSql, outboxTurnRowFor, turnMessages } from './outbox-parts';
 import { readSendCaps } from './send-caps';
 import { isTashkentNight } from './send-step';
 import { sendWindowFor } from './send-window';
+import { cardRecipients, maySpeakForSeat } from './speakers';
 import { sendsToday } from './today';
+import { partsOf, partTexts, readingsOf } from './turn';
 import { CATEGORIES } from './tools';
 import { SYSTEM_REPLY_REASONS, type AnswerMark, type DraftPolicyJson, type NoteCode, type SystemReplyReason } from './types';
 import { answerStale } from './owner-answer';
@@ -268,7 +280,9 @@ export async function autoLoopFact(
   d: Pick<AutoDraftShape, 'managerUserId' | 'peerId' | 'anchorTgMessageId' | 'policy' | 'finalBody' | 'proposedBody'>,
   at: Date,
 ): Promise<boolean> {
-  const half = await gateLoopFor({ managerUserId: d.managerUserId, peerId: d.peerId, anchorTgMessageId: d.anchorTgMessageId, body: digestBody(d) }, at);
+  // The turn's PROSE (`loopTextOf`): the detector compares turns, the model's words in them (stage 1b P1).
+  const body = loopTextOf(partsOf(d));
+  const half = await gateLoopFor({ managerUserId: d.managerUserId, peerId: d.peerId, anchorTgMessageId: d.anchorTgMessageId, body }, at);
   if (half.held) return true;
   const system = systemReasonOfPolicy((d.policy ?? {}) as { system?: unknown });
   if (system === null) return half.ownRepeat;
@@ -298,10 +312,13 @@ function dayStartOf(now: Date): Date {
  * the day already owes: the scheduling counts them toward the cap and the day's sends (fix pass A, C8). Never the
  * chat being drafted: its live reply is the one the new draft supersedes (one live draft per chat, drafts
  * `createDraft`).
+ *
+ * Counted twice over (stage 1b P1): as TURNS — the per-day cap counts presses — and as MESSAGES — the day's ceiling
+ * counts every outbox row, and a turn of three parts is three (`turnMessages`, the ✅'s own count).
  */
-async function autoQueued(managerUserId: string, exceptPeer: bigint): Promise<number> {
-  const [row] = await db
-    .select({ n: sql<number>`count(*)::int` })
+async function autoQueued(managerUserId: string, exceptPeer: bigint): Promise<{ turns: number; messages: number }> {
+  const rows = await db
+    .select({ proposedBody: agentDrafts.proposedBody, finalBody: agentDrafts.finalBody, policy: agentDrafts.policy })
     .from(agentAutoVerdicts)
     .innerJoin(agentDrafts, eq(agentDrafts.id, agentAutoVerdicts.draftId))
     .where(
@@ -312,7 +329,9 @@ async function autoQueued(managerUserId: string, exceptPeer: bigint): Promise<nu
         ne(agentAutoVerdicts.peerId, exceptPeer),
       ),
     );
-  return Number(row?.n ?? 0);
+  if (rows.length === 0) return { turns: 0, messages: 0 };
+  const engineReady = await agentEngineReady();
+  return { turns: rows.length, messages: rows.reduce((n, d) => n + turnMessages(partsOf(d), engineReady), 0) };
 }
 
 /** Auto presses on this account since the Tashkent day began. */
@@ -331,10 +350,12 @@ export async function autoPressedToday(managerUserId: string, now: Date): Promis
 }
 
 /**
- * Did the customer's burst — his lines since our last message, up to the one
+ * Did the customer's burst — his lines since our last ANSWER, up to the one
  * the draft answers — carry a photo, a voice note or a file? (§18.3: a message
  * that came with one never goes by itself.) Read from the stored chat, the
- * context's own measure (`has_media`), at the scheduling and at the press.
+ * context's own measure (`has_media`), at the scheduling and at the press. A
+ * holding line of ours answered nothing and ends no burst (stage 1b P2,
+ * `burstStartSql` — the context's `burstSince` in SQL).
  */
 async function burstHadMedia(d: Pick<AutoDraftShape, 'managerUserId' | 'peerId' | 'anchorTgMessageId'>): Promise<boolean> {
   const rows = await db.execute<{ media: boolean }>(sql`
@@ -344,18 +365,27 @@ async function burstHadMedia(d: Pick<AutoDraftShape, 'managerUserId' | 'peerId' 
        WHERE m.manager_user_id = ${d.managerUserId}::uuid AND m.peer_id = ${String(d.peerId)}::bigint
          AND m.direction = 'in' AND m.has_media AND f.deleted_at IS NULL
          AND m.tg_message_id <= ${String(d.anchorTgMessageId)}::bigint
-         AND m.tg_message_id > coalesce((
-           SELECT max(o.tg_message_id) FROM tg_messages o
-             LEFT JOIN tg_message_flags of2 ON of2.message_id = o.id
-            WHERE o.manager_user_id = ${d.managerUserId}::uuid AND o.peer_id = ${String(d.peerId)}::bigint
-              AND o.direction = 'out' AND of2.deleted_at IS NULL
-              AND o.tg_message_id < ${String(d.anchorTgMessageId)}::bigint), 0)
+         AND m.tg_message_id > ${burstStartSql(d)}
     ) AS media`);
   return rows[0]?.media === true;
 }
 
 /**
- * What the customer wrote in the burst the draft answers — his lines since our last message, up to the one the draft
+ * Where the burst the draft answers begins: the Telegram id of our newest live ANSWER before its line — a holding line
+ * of ours is not one (stage 1b P2, last-out.ts) — else 0. The ONE statement both burst readers below ask.
+ */
+function burstStartSql(d: Pick<AutoDraftShape, 'managerUserId' | 'peerId' | 'anchorTgMessageId'>): SQL {
+  return sql`coalesce((
+    SELECT max(o.tg_message_id) FROM tg_messages o
+      LEFT JOIN tg_message_flags of2 ON of2.message_id = o.id
+     WHERE o.manager_user_id = ${d.managerUserId}::uuid AND o.peer_id = ${String(d.peerId)}::bigint
+       AND o.direction = 'out' AND of2.deleted_at IS NULL
+       AND o.tg_message_id < ${String(d.anchorTgMessageId)}::bigint
+       AND NOT ${holdingLineSql(sql.raw('o'))}), 0)`;
+}
+
+/**
+ * What the customer wrote in the burst the draft answers — his lines since our last ANSWER, up to the one the draft
  * answers: the rows `burstHadMedia` reads, their text. The complaint tripwire reads them (stage 1a P3, complaint.ts), at
  * the scheduling and again at the press.
  */
@@ -366,12 +396,7 @@ async function burstTexts(d: Pick<AutoDraftShape, 'managerUserId' | 'peerId' | '
      WHERE m.manager_user_id = ${d.managerUserId}::uuid AND m.peer_id = ${String(d.peerId)}::bigint
        AND m.direction = 'in' AND f.deleted_at IS NULL
        AND m.tg_message_id <= ${String(d.anchorTgMessageId)}::bigint
-       AND m.tg_message_id > coalesce((
-         SELECT max(o.tg_message_id) FROM tg_messages o
-           LEFT JOIN tg_message_flags of2 ON of2.message_id = o.id
-          WHERE o.manager_user_id = ${d.managerUserId}::uuid AND o.peer_id = ${String(d.peerId)}::bigint
-            AND o.direction = 'out' AND of2.deleted_at IS NULL
-            AND o.tg_message_id < ${String(d.anchorTgMessageId)}::bigint), 0)
+       AND m.tg_message_id > ${burstStartSql(d)}
      ORDER BY m.tg_message_id`);
   return rows.map((r) => r.body ?? '');
 }
@@ -406,12 +431,15 @@ export async function autoFactsFor(
     .select({ id: tgAccounts.id, work: tgAccounts.workAccount })
     .from(tgAccounts)
     .where(eq(tgAccounts.managerUserId, d.managerUserId));
-  const queued = opts.scheduling ? await autoQueued(d.managerUserId, d.peerId) : 0;
+  const queued = opts.scheduling ? await autoQueued(d.managerUserId, d.peerId) : { turns: 0, messages: 0 };
   // The ✅'s own refusals that are already facts at the scheduling (decide `decideDraft`): a card must never count
   // down to them. At the press the ✅ asks them itself.
   const sends = opts.scheduling
     ? await sendsToday(d.managerUserId, agent?.startedAt ?? null, opts.now, (await readSendCaps()).dayCap)
     : null;
+  // The messages THIS turn costs (stage 1b P1) — the ✅ refuses a turn the day has fewer sends left for than it has
+  // messages (decide `budget_spent`), so the scheduling does, before the hold.
+  const ownMessages = sends ? turnMessages(partsOf(d), await agentEngineReady()) : 1;
   const guard = opts.scheduling && acc ? await readGuard(acc.id) : null;
   const [off] = await db
     .select({ offUntil: agentAutoChats.offUntil })
@@ -436,6 +464,8 @@ export async function autoFactsFor(
   // The machine's words carry the machine's figures; his own (✏️) are never auto-pressed anyway.
   const quoted = estimates.length > 0 && d.finalBody === null;
   const calcQuoted = Array.isArray(memory?.calcPrices) && memory.calcPrices.length > 0 && d.finalBody === null;
+  // The turn in every reading it is judged in — the parts joined, and the messages one after another (turn.ts).
+  const readings = readingsOf(partTexts(partsOf(d)), joinedBody(d));
   return {
     config: {
       armed: auto?.armed === true,
@@ -459,7 +489,10 @@ export async function autoFactsFor(
       actionTypes: actions.map((a) => (typeof a?.type === 'string' ? a.type : '?')),
       category: d.category,
       language: d.language,
-      body: digestBody(d),
+      // The turn as ONE text (card `joinedBody`) — what every whole-text gate fact was measured on — and as the
+      // messages it goes as, for the facts asked per money part (`destinationUnsaid`, stage 1b §6.2).
+      body: joinedBody(d),
+      parts: partTexts(partsOf(d)),
       confidence: confidenceOf(d.confidence),
       ledger: ledgerLinesOf(policy.ledger),
       hasEstimate: memory?.hasEstimate === true,
@@ -468,12 +501,15 @@ export async function autoFactsFor(
       calcPricesStored: Array.isArray(memory?.calcPrices) && memory.calcPrices.length > 0,
       customerLocale: memory?.customerLocale ?? null,
       // A Chinese numeral the readers cannot tell from a word (0148 fix) — over the reply less its facts' quoted
-      // Chinese, as G1 reads it; a memory that cannot be read holds one (fails closed).
-      unreadNumeral: unreadOf(digestBody(d), memory),
+      // Chinese, as G1 reads it, in every reading of the turn (turn.ts `readingsOf`); a memory that cannot be read
+      // holds one (fails closed).
+      unreadNumeral: readings.some((r) => unreadOf(r, memory)),
     },
     tools,
     money: {
-      unnamed: memory ? unnamedOf(digestBody(d), memory) : false,
+      // Every reading (stage 1b P1): a figure that reads as a price only across two messages is a price all the same,
+      // and it names its load in the sentence the customer reads it in.
+      unnamed: memory ? readings.some((r) => unnamedOf(r, memory)) : false,
       // The stored figures priced again NOW (§1.3) — at the scheduling and again at the press, with the function the
       // send step asks: a tariff edit or a new avia rate during the hold never lets the old figure out by itself.
       moved: quoted ? (await estimatesStand(estimates, opts.now)) === 'estimate_moved' : false,
@@ -513,8 +549,10 @@ export async function autoFactsFor(
     complaint: complaintIn(await burstTexts(d)),
     // His night setting, on the pool like every fact here — never inside the transaction that records the verdict.
     nightPrices: await readAgentNightPrices(),
-    pressedToday: (await autoPressedToday(d.managerUserId, opts.now)) + queued,
-    budgetLeft: sends ? sends.ceiling - sends.used - queued : null,
+    pressedToday: (await autoPressedToday(d.managerUserId, opts.now)) + queued.turns,
+    // Every message counted (stage 1b P1): the replies counting down in theirs, and this turn's own beyond its first —
+    // so `<= 0` is exactly the ✅'s «fewer sends left than the turn has messages».
+    budgetLeft: sends ? sends.ceiling - sends.used - queued.messages - (ownMessages - 1) : null,
     sendingEnabled: opts.scheduling ? (await getSetting('tg_sending_enabled')) === true : null,
     listenerCurrent: opts.scheduling ? listenerIsCurrent(guard, opts.now) : null,
     // The card's lines a person decides by (a waited duplicate, a file the VED will not get) — the plan writes them.
@@ -562,6 +600,7 @@ function answerMarkOf(raw: unknown): AnswerMark | null {
   const personal = Array.isArray(m.personal) ? m.personal.filter((b): b is string => typeof b === 'string') : ['?'];
   return {
     questionDraftId: typeof m.questionDraftId === 'string' ? m.questionDraftId : '',
+    ...(typeof m.caseId === 'string' ? { caseId: m.caseId } : {}),
     questionAnchor: typeof m.questionAnchor === 'string' && /^\d+$/u.test(m.questionAnchor) ? m.questionAnchor : '0',
     questionAnchorEditedAt: typeof m.questionAnchorEditedAt === 'string' ? m.questionAnchorEditedAt : null,
     questionDraftedAt: typeof m.questionDraftedAt === 'string' ? m.questionDraftedAt : null,
@@ -858,8 +897,12 @@ async function refreshCard(draftId: string, now?: Date): Promise<void> {
   }
 }
 
-/** The holder as `decideDraft` reads a decider — his roles and grants, read now. */
-async function holderActor(userId: string) {
+/**
+ * The holder as `decideDraft` reads a decider — his roles and grants, read now. Exported for stage 1b (P3): when the
+ * supervisor or the deputy presses on the seat's card, the ACTS still run as the holder (`decideDraft`'s `actActor`,
+ * the sweep's stuck-action step) while the audit names the presser — never restated beside this.
+ */
+export async function holderActor(userId: string) {
   const grants = await actorGrants(userId);
   return { id: userId, roles: grants.roles, permissions: grants.permissions };
 }
@@ -919,28 +962,38 @@ export async function cardShownAt(draftId: string, managerUserId: string): Promi
  * The NEWEST copy of this draft's card decides (stage 1a, J31): the morning re-judge pushes a fresh, ringing copy of a
  * card that went out silently in the night, and until that copy reaches him the hold has not begun — the night copy
  * further up his chat is not what his ⏸ window runs on. A copy the drain gave up on (failed, muted) is no copy.
+ *
+ * WHOSE copy (stage 1b P3): the card's FIRST reader's — the holder on a person's own account, the rahbar while the
+ * holder is the AI seat (`cardRecipients`: nobody signs in as the seat, and a countdown on a copy in its chat would
+ * run on a card nobody reads). The deputy's copy, sent fifteen working minutes later, never re-times a hold. A pair
+ * changed after the card was written leaves the new rahbar with no copy of it: then the newest copy of ANY reader
+ * decides, or the press would wait «unseen» for a card that will never reach him.
  */
 export async function cardOnScreen(draftId: string, managerUserId: string): Promise<{ at: Date; rang: boolean } | null> {
-  const [row] = await db
-    .select({
-      status: notifications.status,
-      at: sql<string | null>`${notifications.payload}->'shown'->>'at'`,
-      shownDraft: sql<string | null>`${notifications.payload}->'shown'->>'draftId'`,
-      hasTg: sql<boolean>`${notifications.payload} ? 'tg'`,
-      sentAt: notifications.sentAt,
-      payload: notifications.payload,
-    })
-    .from(notifications)
-    .where(
-      and(
-        eq(notifications.type, 'AgentDraft'),
-        eq(notifications.userId, managerUserId),
-        inArray(notifications.status, ['pending', 'sending', 'sent']),
-        sql`${notifications.payload}->>'draftId' = ${draftId}`,
-      ),
-    )
-    .orderBy(desc(notifications.createdAt))
-    .limit(1);
+  const [reader] = await cardRecipients(managerUserId);
+  const copyOf = (userId: string | null) =>
+    db
+      .select({
+        status: notifications.status,
+        at: sql<string | null>`${notifications.payload}->'shown'->>'at'`,
+        shownDraft: sql<string | null>`${notifications.payload}->'shown'->>'draftId'`,
+        hasTg: sql<boolean>`${notifications.payload} ? 'tg'`,
+        sentAt: notifications.sentAt,
+        payload: notifications.payload,
+      })
+      .from(notifications)
+      .where(
+        and(
+          eq(notifications.type, 'AgentDraft'),
+          userId === null ? undefined : eq(notifications.userId, userId),
+          inArray(notifications.status, ['pending', 'sending', 'sent']),
+          sql`${notifications.payload}->>'draftId' = ${draftId}`,
+        ),
+      )
+      .orderBy(desc(notifications.createdAt))
+      .limit(1);
+  const [own] = await copyOf(reader ?? managerUserId);
+  const row = own ?? (await copyOf(null))[0];
   if (!row || row.status !== 'sent' || row.shownDraft !== draftId || !row.hasTg) return null;
   const at = row.at ? new Date(row.at) : null;
   if (!at || !Number.isFinite(at.getTime())) return null;
@@ -1185,10 +1238,13 @@ export async function ringSilentCard(draftId: string): Promise<'rang' | 'unsent'
     )
     .returning({ status: notifications.status, userId: notifications.userId });
   if (rows.length === 0) return 'none';
-  if (rows.every((r) => r.status === 'pending')) return 'unsent';
+  // Per COPY (stage 1b P3 — a card is one row per reader): a copy still queued simply rings when it goes; a reader
+  // whose copy already went out silently is the one told. A copy the drain gave up on (muted, failed) reached nobody.
+  const told = [...new Set(rows.filter((r) => r.status === 'sent' || r.status === 'sending').map((r) => r.userId))];
+  if (told.length === 0) return rows.every((r) => r.status === 'pending') ? 'unsent' : 'none';
   const label = ((d.policy ?? {}) as Partial<DraftPolicyJson>).card?.customerLabel ?? null;
   await notifyStaffTelegram({
-    userIds: [d.managerUserId],
+    userIds: told,
     type: 'AgentNotice',
     text: label ? `${AUTO_NOT_GONE_NOTICE}: ${label}` : `${AUTO_NOT_GONE_NOTICE}.`,
     extra: { peerId: String(d.peerId) },
@@ -1267,26 +1323,27 @@ export async function rejudgeNightHeld(now: Date = new Date()): Promise<number> 
 }
 
 /**
- * A fresh copy of a draft's card, queued to ring (J31): the newest copy's payload less what belongs to the copy that
- * was SENT — its Telegram message, the moment it showed, whether it rang, its silence. The redraw that follows
- * (`refreshCard`) writes the current words onto both copies; the old one is edited where it stands.
+ * A fresh copy of a draft's card, queued to ring (J31): EACH reader's newest copy (stage 1b P3 — one row per reader,
+ * each in its reader's own sight, law 4), less what belongs to the copy that was SENT — its Telegram message, the
+ * moment it showed, whether it rang, its silence. The redraw that follows (`refreshCard`) writes the current words
+ * onto every copy; the old ones are edited where they stand.
  */
 async function ringCardAgain(draftId: string): Promise<void> {
-  const [row] = await db
-    .select({ userId: notifications.userId, payload: notifications.payload })
+  const rows = await db
+    .selectDistinctOn([notifications.userId], { userId: notifications.userId, payload: notifications.payload })
     .from(notifications)
     .where(and(eq(notifications.type, 'AgentDraft'), sql`${notifications.payload}->>'draftId' = ${draftId}`))
-    .orderBy(desc(notifications.createdAt))
-    .limit(1);
-  if (!row) return;
-  const payload = (row.payload ?? {}) as Record<string, unknown>;
-  const extra = Object.fromEntries(Object.entries(payload).filter(([key]) => !SENT_COPY_KEYS.has(key)));
-  await notifyStaffTelegram({
-    userIds: [row.userId],
-    type: 'AgentDraft',
-    text: typeof payload.text === 'string' ? payload.text : '',
-    extra: { ...extra, silent: false },
-  });
+    .orderBy(notifications.userId, desc(notifications.createdAt));
+  for (const row of rows) {
+    const payload = (row.payload ?? {}) as Record<string, unknown>;
+    const extra = Object.fromEntries(Object.entries(payload).filter(([key]) => !SENT_COPY_KEYS.has(key)));
+    await notifyStaffTelegram({
+      userIds: [row.userId],
+      type: 'AgentDraft',
+      text: typeof payload.text === 'string' ? payload.text : '',
+      extra: { ...extra, silent: false },
+    });
+  }
 }
 
 /** The keys a SENT copy of a card carries about itself — never copied onto a fresh one (`ringCardAgain`). */
@@ -1375,18 +1432,19 @@ export async function settleAutoPressInTx(tx: Tx, draftId: string, at: Date): Pr
  * A draft the MACHINE approved, and where its reply is (fix pass A, C3) — or
  * null: no verdict pressed it (a person's own ✅, one migration behind), and
  * every press on it answers as it always did.
+ *
+ * The reply is its TURN read as one row (outbox-parts `outboxTurnRowFor`, stage
+ * 1b P1): `id` is its head — the first part not sent, the one ❌'s
+ * compare-and-set holds — and `readDone`/`partsSent` say whether any of it went.
  */
 export async function machinePressedReply(
   draftId: string,
-): Promise<{ outbox: { id: string; status: string; readDone: boolean } | null } | null> {
+): Promise<{ outbox: { id: string; status: string; readDone: boolean; partsSent: number } | null } | null> {
   if (!(await agentAutoReady())) return null;
   const [v] = await db.select({ state: agentAutoVerdicts.state }).from(agentAutoVerdicts).where(eq(agentAutoVerdicts.draftId, draftId));
   if (v?.state !== 'pressed') return null;
-  const [o] = await db
-    .select({ id: agentOutbox.id, status: agentOutbox.status, readDone: agentOutbox.readDone })
-    .from(agentOutbox)
-    .where(eq(agentOutbox.draftId, draftId));
-  return { outbox: o ?? null };
+  const o = await outboxTurnRowFor(draftId);
+  return { outbox: o ? { id: o.id, status: o.status, readDone: o.readDone, partsSent: o.partsSent } : null };
 }
 
 /** Where a reply the machine approved is, as the «kech» a press after it says — or null: it never left. */
@@ -1398,11 +1456,13 @@ export type AfterPress = 'pressed' | 'sending' | 'sent';
  * null when it never left (taken back, expired, failed): then the press after
  * it answers as it always did.
  */
-export function afterPressOf(o: { status: string; readDone: boolean } | null): AfterPress | null {
+export function afterPressOf(o: { status: string; readDone: boolean; partsSent?: number } | null): AfterPress | null {
   if (!o) return null;
   if (autoTakeBackable(o)) return 'pressed';
   if (o.status === 'agent' || o.status === 'sending') return 'sending';
   if (o.status === 'sent' || o.status === 'unknown') return 'sent';
+  // A turn of several messages of which one went (stage 1b P1) has left, whatever became of the rest.
+  if ((o.partsSent ?? 0) > 0) return 'sent';
   return null;
 }
 
@@ -1467,7 +1527,8 @@ export const STOP_AUTO_WORDS: Record<StopAutoRefusal, string> = {
 };
 
 /**
- * ⏸ «To‘xtat»: the holder alone; the auto becomes his card again — waiting, or
+ * ⏸ «To‘xtat»: the pair's (`maySpeakForSeat` — the holder, and the rahbar and o'rinbosar while the holder is the AI
+ * seat, stage 1b P3; `stopped_by` names who pressed); the auto becomes a person's card again — waiting, or
  * claimed by the sweep and not yet pressed (fix pass A, C2: the press checks
  * the row inside its approval and loses, so «To‘xtatildi» is true).
  *
@@ -1491,7 +1552,8 @@ export async function stopAuto(staffId: string, draftId: string): Promise<{ ok: 
     .innerJoin(agentDrafts, eq(agentDrafts.id, agentAutoVerdicts.draftId))
     .where(eq(agentAutoVerdicts.draftId, draftId));
   if (!row || row.state === null) return { ok: false, code: 'not_found' };
-  if (row.managerUserId !== staffId) return { ok: false, code: 'not_account_holder' };
+  // The pair's press (stage 1b P3): the account, or the designated rahbar / o'rinbosar while it is the AI seat.
+  if (!(await maySpeakForSeat(staffId, row.managerUserId))) return { ok: false, code: 'not_account_holder' };
   if (row.draftStatus === 'pending' || row.draftStatus === 'editing') {
     if (await stopAutoForPerson(draftId, staffId, 'pause')) return { ok: true };
     return { ok: false, code: await notStoppedWhy(draftId) };
@@ -1565,7 +1627,7 @@ export async function stopAutoForEdit(
     )[0];
   const row = await read();
   if (!row || row.state === null) return { ok: true, stopped: false };
-  if (row.managerUserId !== staffId) return { ok: false, code: 'not_account_holder' };
+  if (!(await maySpeakForSeat(staffId, row.managerUserId))) return { ok: false, code: 'not_account_holder' };
   if (row.state !== 'pressed' && (await stopAutoForPerson(draftId, staffId, 'owner_edit'))) return { ok: true, stopped: true };
   // Nothing stopped: the machine's press may have gone through a moment ago — then the box stays shut.
   const fresh = row.state === 'pressed' ? row : await read();
@@ -1668,8 +1730,10 @@ export const AUTO_FEEDBACK_WORDS: Record<AutoFeedbackRefusal, string> = {
 
 /**
  * 👎 «Xato edi» on a reply the machine sent, once. The chat leaves the layer for 30 days; two in seven days disarm it
- * (step-down). Whose press it is — the arming rule (`mayArmAuto`, stage 1a §4.2): the reply's holder, or a super_admin
- * while the holder is the AI seat, which nobody signs in as — the evening sample's 👎 (his 9 a) is pressed by him.
+ * (step-down). Whose press it is — the pair's (`maySpeakForSeat`, stage 1b P3: the account, and the designated rahbar
+ * and o'rinbosar while it is the AI seat — they read its cards) OR the arming rule (`mayArmAuto`, stage 1a §4.2: the
+ * holder, or a super_admin while the holder is the AI seat — the evening sample's 👎, his 9 a). Never narrower than
+ * 1a left it (STAGE-1B-1C.md §4.3).
  */
 export async function autoFeedback(
   actor: AutoActor,
@@ -1682,7 +1746,9 @@ export async function autoFeedback(
     .from(agentAutoVerdicts)
     .where(eq(agentAutoVerdicts.draftId, draftId));
   if (!row) return { ok: false, code: 'not_found' };
-  if (!(await mayArmAuto(actor, row.managerUserId))) return { ok: false, code: 'not_account_holder' };
+  if (!(await maySpeakForSeat(actor.id, row.managerUserId)) && !(await mayArmAuto(actor, row.managerUserId))) {
+    return { ok: false, code: 'not_account_holder' };
+  }
   // A reply the gate refused at the scheduling (no state), or one the machine never pressed: not its own.
   if (row.state !== 'pressed') return { ok: false, code: 'not_sent' };
   const marked = await db

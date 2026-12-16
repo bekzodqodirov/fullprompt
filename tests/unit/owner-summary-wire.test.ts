@@ -186,8 +186,11 @@ describe('one home per rule (review 5, #513)', () => {
     const authorize = strip(read('src/modules/platform/rbac/authorize.ts'));
     expect(authorize.match(/innerJoin\(rolePermissions/g)).toHaveLength(1);
     // Since DEBT-1 the one join is read role by role (`userRoleGrants`), and
-    // both the union the bot reads and the session's grants come from it.
-    expect(authorize).toContain('return grantsUnion(await userRoleGrants(userId));');
+    // both the union the bot reads and the session's grants come from it. Since
+    // AI sotuvchi 1b (P3) the union carries the caller's handle through — an AI
+    // card's sight is read inside the draft's transaction (#714) — and it is
+    // still the same one join.
+    expect(authorize).toContain('return grantsUnion(await userRoleGrants(userId, handle));');
     expect(authorize).toContain('const granted = await userRoleGrants(userId);');
   });
 });

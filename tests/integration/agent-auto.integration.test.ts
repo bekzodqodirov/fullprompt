@@ -12,6 +12,7 @@ import {
   agentAutoVerdicts,
   agentConfig,
   agentConversations,
+  agentDesignations,
   agentDrafts,
   agentOutbox,
   agentRuns,
@@ -226,7 +227,7 @@ function compose(text = REPLY, extra: Record<string, unknown> = {}) {
     name: 'compose_reply',
     input: {
       reply_needed: true,
-      reply_text: text,
+      reply_parts: [text],
       language: 'uz',
       gloss_uz: '',
       category: 'faq',
@@ -463,8 +464,10 @@ describe('the plan — written beside the draft by the inbound run', () => {
     // agent-owner-answer.integration: a hand-back run writes no verdict row).
     const plans = owner.match(/autoPlanFor\(/gu) ?? [];
     expect(plans).toHaveLength(1);
-    // …and never a lesson's rewrite, even of a VED answer's card that carries the mark (fix pass 4).
-    expect(owner).toMatch(/const autoPlan = !lesson && \(answer \|\| calcAnswer\) \? await autoPlanFor\(/u);
+    // …and never a lesson's rewrite, even of a VED answer's card that carries the mark (fix pass 4). DELIBERATE EDIT
+    // (stage 1b P2): his answer to the AI's own question (`caseAnswer`, the relay of agent/case-answer-job.ts) is his
+    // answer as much as his ✍️ one, and is planned and judged the same way — a figure of his comes back as a card.
+    expect(owner).toMatch(/const autoPlan =\s*!lesson && \(answer \|\| calcAnswer \|\| caseAnswer\) \? await autoPlanFor\(/u);
     const loop = readFileSync('src/modules/wms/agent/calc-loop.ts', 'utf8');
     const handBack = loop.slice(loop.indexOf('export async function handleHandBack'), loop.indexOf('export function tooOldWords'));
     expect(handBack.length, 're-anchor: handleHandBack').toBeGreaterThan(200);
@@ -2699,6 +2702,36 @@ describe('the price that goes by itself — the figure still stands (0148, spec 
       expect(await mark()).toBeNull();
       const next = await quoted({ peer: PEER2, question: QUESTION[1] });
       expect((await verdictOf(next.id))!.reasons).toEqual(['tariff_unconfirmed']);
+    });
+
+    it('a ✅ from «Kim javob beradi» by a person who does not run the AI sends the quote and vouches for nothing (stage 1b §4.3)', async () => {
+      await vouch(null);
+      // CONFIGURATION (#183): the seat and the pair are put back whatever happens below.
+      const [keptSeat] = await db.select({ value: settings.value }).from(settings).where(eq(settings.key, AGENT_SEAT_KEY));
+      const keptPair = await db.select().from(agentDesignations).where(eq(agentDesignations.topic, 'supervisor'));
+      try {
+        // The holder IS the AI number and the screen names the colleague: he speaks for the number (`maySpeakForSeat`);
+        // without the super_admin role he does not run the AI (`mayRunAgent`) — the vouch is a standing permission for
+        // the MACHINE, the page's own door.
+        await db.insert(settings).values({ key: AGENT_SEAT_KEY, value: ownerId }).onConflictDoUpdate({ target: settings.key, set: { value: ownerId } });
+        await db.delete(agentDesignations).where(eq(agentDesignations.topic, 'supervisor'));
+        await db.insert(agentDesignations).values({ topic: 'supervisor', userId: otherId, rank: 1 });
+        const d = await quoted();
+        expect((await verdictOf(d.id))!.reasons).toEqual(['tariff_unconfirmed']);
+        const r = await decideDraft(plainActor(otherId), d.id, 'send', { digest: await cardDigestOf(d.id) }, { actorId: otherId });
+        expect(r, JSON.stringify(r)).toMatchObject({ ok: true, status: 'approved' });
+        expect(await outboxOf(d.id)).not.toBeNull();
+        expect(await mark()).toBeNull();
+        // …so the next truck quote still waits for whoever runs the AI.
+        const next = await quoted({ peer: PEER2, question: QUESTION[1] });
+        expect((await verdictOf(next.id))!.reasons).toEqual(['tariff_unconfirmed']);
+      } finally {
+        await db.delete(agentDesignations).where(eq(agentDesignations.topic, 'supervisor'));
+        if (keptPair.length) await db.insert(agentDesignations).values(keptPair);
+        if (keptSeat) await db.insert(settings).values({ key: AGENT_SEAT_KEY, value: keptSeat.value }).onConflictDoUpdate({ target: settings.key, set: { value: keptSeat.value } });
+        else await db.delete(settings).where(eq(settings.key, AGENT_SEAT_KEY));
+        await db.delete(notifications).where(and(eq(notifications.userId, otherId), like(notifications.type, 'Agent%')));
+      }
     });
 
     /** The China column on `day` as /admin/tarif's editor posts it, with the 151-200 band at `price`. */

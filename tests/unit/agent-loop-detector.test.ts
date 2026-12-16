@@ -3,7 +3,18 @@ import { AUTO_REFUSAL_WORDS, AUTO_REFUSALS } from '@/modules/wms/agent/auto-gate
 import { NO_DRAFT_WORDS } from '@/modules/wms/agent/calc-loop';
 import { eligibleForRun, type EligibilityFacts } from '@/modules/wms/agent/eligibility';
 import { AGENT_LIMITS } from '@/modules/wms/agent/limits';
-import { LOOP_NOTICE, loopBucketStart, loopFold, loopSignalKey, loopVerdict, type LoopFacts, type LoopInLine, type LoopLine } from '@/modules/wms/agent/loop';
+import {
+  LOOP_NOTICE,
+  loopBucketStart,
+  loopFold,
+  loopSignalKey,
+  loopTextOf,
+  loopVerdict,
+  type LoopFacts,
+  type LoopInLine,
+  type LoopLine,
+  type LoopTurn,
+} from '@/modules/wms/agent/loop';
 
 /**
  * Stage 1a P2 «Halqa» (docs/ai-toliq/qurish/STAGE-0-1A.md §4.3, J8, J33): the detector that replaced eligibility's
@@ -21,11 +32,12 @@ const file = (sec: number, caption = ''): LoopInLine => ({ at: at(sec), body: ca
 /**
  * A chat: the customer's lines (the last is the anchor; a line with no words came with a file, as the corpus reads
  * it), our sends, his newest typing, the moment he was told, the reply about to go — judged at the reply's moment,
- * else the anchor's.
+ * else the anchor's. Our turns default to the sends as turns of one message each — every reply before parts.
  */
 function facts(over: {
   lines: (LoopLine | LoopInLine)[];
   sends?: LoopLine[];
+  turns?: LoopTurn[];
   typingAt?: Date | null;
   toldAt?: Date | null;
   draft?: LoopLine | null;
@@ -37,6 +49,7 @@ function facts(over: {
     anchor,
     inbound: lines.slice(0, -1),
     sends: over.sends ?? [],
+    turns: over.turns ?? (over.sends ?? []).map((s) => ({ at: s.at, pressed: s.body, went: s.body })),
     typingAt: over.typingAt ?? null,
     toldAt: over.toldAt ?? null,
     now: over.now ?? over.draft?.at ?? anchor?.at ?? new Date(T0),
@@ -188,6 +201,51 @@ describe('the CHAT loop detector (stage 1a P2 «Halqa») — the customer’s ch
 
     it('eligibility hands no draft — own_repeat is never asked there', () => {
       expect(signals(facts({ lines: [ln(60, 'Salom?')], sends }))).toEqual([]);
+    });
+  });
+
+  describe('own_repeat counts TURNS (stage 1b P1) — a reply sent as several messages is one reply, its prose compared', () => {
+    const p1 = 'Assalomu alaykum!';
+    const p2 = 'Yukingiz qayerdan qayerga boradi?';
+    const both = `${p1}\n\n${p2}`;
+    /** Our turn of two messages at 15 s and 20 s — both went. */
+    const whole: LoopTurn = { at: at(20), pressed: both, went: both };
+    const sendsOf = [ln(15, p1), ln(20, p2)];
+
+    it('the same reply again is the same TURN: its prose joined, as pressed', () => {
+      expect(signals(facts({ lines: [ln(60, 'Salom?')], sends: sendsOf, turns: [whole], draft: ln(75, both) }))).toEqual(['own_repeat']);
+    });
+
+    it('one message of an earlier turn is not that reply again — as before parts, when it was one message', () => {
+      expect(signals(facts({ lines: [ln(60, 'Salom?')], sends: sendsOf, turns: [whole], draft: ln(75, p1) }))).toEqual([]);
+      expect(signals(facts({ lines: [ln(60, 'Salom?')], sends: sendsOf, turns: [whole], draft: ln(75, p2) }))).toEqual([]);
+    });
+
+    it('a turn that ended after its first message: the words as pressed, and the words that went, are both a repeat', () => {
+      const cut: LoopTurn = { at: at(15), pressed: both, went: p1 };
+      const sent = [ln(15, p1)];
+      expect(signals(facts({ lines: [ln(17, 'Rahmat, tez orada javob beramiz')], sends: sent, turns: [cut], draft: ln(40, both) }))).toEqual(['own_repeat']);
+      expect(signals(facts({ lines: [ln(17, 'Rahmat, tez orada javob beramiz')], sends: sent, turns: [cut], draft: ln(40, p1) }))).toEqual(['own_repeat']);
+      // The part that never went was never the customer's: alone it repeats nothing he got.
+      expect(signals(facts({ lines: [ln(17, 'Rahmat, tez orada javob beramiz')], sends: sent, turns: [cut], draft: ln(40, p2) }))).toEqual([]);
+    });
+
+    it('the last three are TURNS: a turn of three messages takes one place, never three', () => {
+      const first: LoopTurn = { at: at(10), pressed: 'Salom!\n\nNarx 120 $.\n\nYana savol?', went: 'Salom!\n\nNarx 120 $.\n\nYana savol?' };
+      const turns = [first, { at: at(60), pressed: 'Qayerdan?', went: 'Qayerdan?' }, { at: at(120), pressed: 'Og‘irligi?', went: 'Og‘irligi?' }];
+      const sends = [ln(0, 'Salom!'), ln(5, 'Narx 120 $.'), ln(10, 'Yana savol?'), ln(60, 'Qayerdan?'), ln(120, 'Og‘irligi?')];
+      expect(signals(facts({ lines: [ln(150, 'ok')], sends, turns, draft: ln(170, first.pressed) }))).toEqual(['own_repeat']);
+      // A fourth turn pushes the first out — as a fourth send did before parts.
+      const four = [...turns, { at: at(140), pressed: 'Hisoblab aytaman.', went: 'Hisoblab aytaman.' }];
+      expect(signals(facts({ lines: [ln(150, 'ok')], sends, turns: four, draft: ln(170, first.pressed) }))).toEqual([]);
+    });
+
+    it('only the PROSE is compared: the code’s parts are the same by construction, and a reply of none repeats nothing', () => {
+      const holding = 'Savolingizni rahbarga yetkazdim — javobini shu yerga yozaman.';
+      expect(loopTextOf([{ kind: 'prose', body: p1 }, { kind: 'holding', body: holding }])).toBe(p1);
+      expect(loopTextOf([{ kind: 'holding', body: holding }])).toBe('');
+      const held: LoopTurn = { at: at(20), pressed: '', went: '' };
+      expect(signals(facts({ lines: [ln(60, 'Salom?')], sends: [ln(20, holding)], turns: [held], draft: ln(75, loopTextOf([{ kind: 'holding', body: holding }])) }))).toEqual([]);
     });
   });
 

@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
 import { agentDrafts, agentLessons } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
-import { calcAnswerMarkOf } from './anchor-clock';
+import { calcAnswerMarkOf, caseRelayMarkOf, ownerRunMaxAgeMs } from './anchor-clock';
 import { HAND_BACK_RETRY_S } from './calc-loop';
 import { clearLessonRedraft, lessonInstruction, tellNoLessonDraft } from './lessons';
 import { answerNoDraftWhy, type OwnerAnswerDeps } from './owner-answer-job';
@@ -48,20 +48,21 @@ export async function handleLessonRedraft(job: AgentOwnerAnswerJob, deps: OwnerA
     return null;
   }
   // A throw before the run has a row of its own is an outcome like any other: said now, never left for the sweep.
-  const out: RunResult = await runOwnerTriggered(
-    {
-      trigger: 'owner_edit',
-      managerUserId: job.managerUserId,
-      peerId: d.peerId,
-      sourceKey: `lesson:${lesson.id}`,
-      instruction: lessonInstruction(lesson.text, d.proposedBody),
-      lesson: { draftId: d.id, lessonId: lesson.id },
-      // The VED answer's price card rewritten keeps its mark (fix pass 4): K1's forgiven head, K2's week. No countdown
-      // still (§3.4, run `runOwnerTriggered`).
-      calcAnswer: calcAnswerMarkOf(d),
-    },
-    deps,
-  ).catch((err: unknown): RunResult => {
+  const input: Parameters<typeof runOwnerTriggered>[0] = {
+    trigger: 'owner_edit',
+    managerUserId: job.managerUserId,
+    peerId: d.peerId,
+    sourceKey: `lesson:${lesson.id}`,
+    instruction: lessonInstruction(lesson.text, d.proposedBody),
+    lesson: { draftId: d.id, lessonId: lesson.id },
+    // The VED answer's price card rewritten keeps its mark (fix pass 4): K1's forgiven head, K2's week. No countdown
+    // still (§3.4, run `runOwnerTriggered`).
+    calcAnswer: calcAnswerMarkOf(d),
+    // So does the relay of his answer to the AI's question (stage 1b P2): its week and its forgiven head. Like every
+    // rewrite of a lesson's it carries no answer and no countdown — he has just judged the words wrong.
+    caseRelay: caseRelayMarkOf(d),
+  };
+  const out: RunResult = await runOwnerTriggered(input, deps).catch((err: unknown): RunResult => {
     logger.error({ err, draftId: d.id }, '[agent] lesson rewrite run threw');
     return { outcome: 'error', reason: err instanceof Error ? err.message.slice(0, 300) : 'error' };
   });
@@ -87,7 +88,8 @@ export async function handleLessonRedraft(job: AgentOwnerAnswerJob, deps: OwnerA
     if (after.lessonRedraft && after.lessonRedraft.lessonId !== lesson.id) return out;
     if (now?.status === 'superseded' && after.stale === 'owner_lesson') return out;
   }
-  const why = moved ? LESSON_CARD_MOVED_WORDS : (answerNoDraftWhy(out) ?? 'AI hozir yozolmadi');
+  // «Too old» names the clock the rewrite kept (a week for a VED answer's or a relay's card), never «24 soatdan».
+  const why = moved ? LESSON_CARD_MOVED_WORDS : (answerNoDraftWhy(out, ownerRunMaxAgeMs(input)) ?? 'AI hozir yozolmadi');
   // The mark comes off only while it is still this lesson's — a newer lesson that took the card speaks for itself.
   const cleared = await clearLessonRedraft(d.id, lesson.id, moved ? null : `📝 AI javobni qayta yozmadi: ${why}.`).catch((err: unknown) => {
     logger.warn({ err, draftId: d.id }, '[agent] lesson mark not cleared');

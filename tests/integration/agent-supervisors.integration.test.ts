@@ -1,0 +1,706 @@
+import 'dotenv/config';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+/**
+ * Who may speak for the AI's own number (stage 1b §4.3 and §5, his 5 b) against a real database. The pair on
+ * «Kim javob beradi» (`supervisor`, rank 1 and rank 2) presses ✅ ❌ 🙋 ✏️ ✍️ ⏸ for the seat; a person outside
+ * the pair is refused every one of them, a super_admin included; on a personal number nobody but its holder presses;
+ * 📌 👤 ✖ and 📝 stay the rank-1 person's; 👎 on a card is the pair's, on the 20:10 sample an arming super_admin's
+ * (J17 — the deputy does not open the AI page). Law 4: a deputy who cannot read a reply's price may ✅ or ❌ it and
+ * never rewrite it (`price_hidden`). And every ACT of an approval runs as the holder while the press is the presser's
+ * — the follow-up date here; the VED job is in the calc file, the China column's vouch in the auto file.
+ *
+ * Clocks are LITERALS where a fixture needs one (#1790). agent_config, agent_auto_config, the `supervisor`
+ * designations, the seat setting and the CRM's send switch are CONFIGURATION (#183): put back in afterAll. Fixture
+ * users are deactivated, never deleted (the audit FK).
+ */
+
+// No press of this file may enqueue anything on the real queue: every card write kicks the Telegram drain and a ✍️
+// answer queues the owner-answer job.
+vi.mock('@/modules/platform/jobs/boss', async (original) => ({
+  ...(await original<typeof import('@/modules/platform/jobs/boss')>()),
+  enqueue: vi.fn(async () => {}),
+}));
+
+import { db } from '@/modules/platform/db/client';
+import {
+  agentAutoChats,
+  agentAutoVerdicts,
+  agentCalcLinks,
+  agentConfig,
+  agentConversations,
+  agentDesignations,
+  agentDrafts,
+  agentOutbox,
+  agentRuns,
+  agentSamples,
+  auditLog,
+  clients,
+  notifications,
+  roles,
+  settings,
+  tgAccountGuard,
+  tgAccounts,
+  tgMessages,
+  userRoles,
+  users,
+} from '@/modules/platform/db/schema';
+import { actorGrants } from '@/modules/platform/rbac/authorize';
+import { AGENT_SEAT_KEY } from '@/modules/platform/settings/agent-seat';
+import { getSetting, setSetting } from '@/modules/platform/settings/service';
+import {
+  AUTO_FEEDBACK_WORDS,
+  STOP_AUTO_WORDS,
+  __restoreAutoConfig,
+  autoFeedback,
+  readAutoConfig,
+  type AutoConfig,
+} from '@/modules/wms/agent/auto-send';
+import {
+  ANSWER_TAKEN,
+  ANSWER_TAKEN_NO_KB,
+  ANSWER_WORDS,
+  AUTO_BAD_TOAST,
+  AUTO_BAD_WHY,
+  AUTO_BAD_WHY_NOT_YOURS,
+  AUTO_STOPPED_TOAST,
+  EDIT_PROMPT,
+  PRICE_HIDDEN_WORDS,
+  agentPress,
+  agentText,
+  answerKbRow,
+} from '@/modules/wms/agent/bot-door';
+import { cardDigest, digestBody } from '@/modules/wms/agent/card';
+import { __forgetAgentToliq1aReady, __restoreAgentConfig, readAgentConfig, type AgentConfig } from '@/modules/wms/agent/config';
+import { createDraft } from '@/modules/wms/agent/drafts';
+import { LESSON_WORDS, lessonWhyRow, teachesOnDraft } from '@/modules/wms/agent/lessons';
+import { HUMAN_TAKEOVER_HOURS } from '@/modules/wms/agent/limits';
+import { MASKED_PRICE } from '@/modules/wms/agent/numbers';
+import type { PolicyMemory } from '@/modules/wms/agent/policy-input';
+import { markSample } from '@/modules/wms/agent/sample';
+import { cardRecipients, mayApproveKnowledge, maySpeakForSeat } from '@/modules/wms/agent/speakers';
+import { stampAgentPump } from '@/modules/wms/crm/account-guard';
+
+const SUFFIX = String(Date.now()).slice(-6);
+let peerSeq = BigInt(`57${SUFFIX}00`);
+let anchorSeq = 7_100n;
+/** The seat (no role), the pair (a super_admin, a seller), a VED, a super_admin outside the pair, a nobody, a personal number. */
+const ids = { seat: '', boss: '', deputy: '', ved: '', other: '', stranger: '', personal: '' };
+const account = { seat: '', personal: '' };
+const client = { seat: '', personal: '' };
+let configSnapshot: AgentConfig | null = null;
+let autoSnapshot: AutoConfig | null = null;
+let designationSnapshot: (typeof agentDesignations.$inferSelect)[] = [];
+let seatSettingWas: unknown = null;
+let sendingWas = false;
+
+/** A reply the bot priced: his 💵's shape — the figure on a `price` draft, nothing else stored. */
+const PRICED = { kind: 'price', finalBody: null, proposedBody: 'Hisob tayyor: yo‘lkira narxi — 1 200 $.' } as const;
+/** The 20:10 sample's day: any literal — the mark reads the row, never the clock. */
+const SAMPLE_DAY = '2026-11-17';
+const MEMORY: PolicyMemory = {
+  language: 'uz',
+  customerScript: 'latin',
+  sources: [],
+  allowedPhones: [],
+  allowedUrls: [],
+  mapUrls: [],
+  askedLocation: false,
+  hasEstimate: false,
+  ownCodes: [],
+  managerName: null,
+  canary: 'gsr-supervisors',
+};
+
+async function minted(label: string, n: number, role: string | null): Promise<string> {
+  const [u] = await db
+    .insert(users)
+    .values({ phone: `+99877${SUFFIX}${n}`, fullName: `So‘zlovchi ${label} ${SUFFIX}`, passwordHash: 'x' })
+    .returning({ id: users.id });
+  if (role) {
+    const r = await db.query.roles.findFirst({ where: eq(roles.code, role) });
+    await db.insert(userRoles).values({ userId: u!.id, roleId: r!.id });
+  }
+  return u!.id;
+}
+
+async function rawSetting(key: string): Promise<unknown> {
+  const [row] = await db.select({ value: settings.value }).from(settings).where(eq(settings.key, key));
+  return row ? row.value : null;
+}
+
+async function putSetting(key: string, value: unknown): Promise<void> {
+  if (value === null) await db.delete(settings).where(eq(settings.key, key));
+  else await db.insert(settings).values({ key, value }).onConflictDoUpdate({ target: settings.key, set: { value } });
+}
+
+/** «Kim javob beradi»: rank 1, then rank 2 — or nobody. */
+async function designate(pair: readonly string[]): Promise<void> {
+  await db.delete(agentDesignations).where(eq(agentDesignations.topic, 'supervisor'));
+  if (pair.length) await db.insert(agentDesignations).values(pair.map((userId, i) => ({ topic: 'supervisor', userId, rank: i + 1 })));
+}
+
+/** Every chat this file opened, both numbers — in the order the foreign keys want (outbox and links name the draft). */
+async function clearChats(): Promise<void> {
+  const numbers = [ids.seat, ids.personal].filter(Boolean);
+  if (!numbers.length) return;
+  await db.delete(agentOutbox).where(inArray(agentOutbox.managerUserId, numbers));
+  await db.delete(agentCalcLinks).where(inArray(agentCalcLinks.managerUserId, numbers));
+  await db.delete(agentSamples).where(inArray(agentSamples.managerUserId, numbers));
+  await db.delete(agentAutoVerdicts).where(inArray(agentAutoVerdicts.managerUserId, numbers));
+  await db.delete(agentDrafts).where(inArray(agentDrafts.managerUserId, numbers));
+  await db.delete(agentRuns).where(inArray(agentRuns.managerUserId, numbers));
+  await db.delete(agentAutoChats).where(inArray(agentAutoChats.managerUserId, numbers));
+  await db.delete(agentConversations).where(inArray(agentConversations.managerUserId, numbers));
+  await db.delete(tgMessages).where(inArray(tgMessages.managerUserId, numbers));
+}
+
+/**
+ * A draft written straight into the table on a chat of its own, with the customer's line it answers: every send
+ * re-reads that anchor (none = «superseded») and the chat's client (another = «identity_changed»). No card, no model.
+ */
+async function draftOn(manager: string, clientId: string, over: Partial<typeof agentDrafts.$inferInsert> = {}): Promise<string> {
+  peerSeq += 1n;
+  anchorSeq += 1n;
+  await db.insert(tgMessages).values({
+    clientId,
+    managerUserId: manager,
+    peerId: peerSeq,
+    tgMessageId: anchorSeq,
+    direction: 'in',
+    body: 'Yukim qachon keladi?',
+    sentAt: new Date(Date.now() - 60_000),
+  });
+  const [d] = await db
+    .insert(agentDrafts)
+    .values({
+      managerUserId: manager,
+      peerId: peerSeq,
+      anchorTgMessageId: anchorSeq,
+      clientId,
+      status: 'pending',
+      finalBody: 'Ertaga yetib keladi.',
+      ...over,
+    })
+    .returning({ id: agentDrafts.id });
+  return d!.id;
+}
+
+/** A draft through `createDraft`, so its card is written — never sent: no anchor stands behind it. */
+async function cardedDraft(manager: string): Promise<string> {
+  peerSeq += 1n;
+  anchorSeq += 1n;
+  const written = await createDraft({
+    runId: null,
+    managerUserId: manager,
+    peerId: peerSeq,
+    clientId: null,
+    leadId: null,
+    identityStrength: null,
+    anchorTgMessageId: anchorSeq,
+    anchorEditedAt: null,
+    kind: 'reply',
+    body: 'Assalomu alaykum! Yukingiz qayerdan chiqadi?',
+    glossUz: null,
+    language: 'uz',
+    category: 'greeting',
+    confidence: 0.9,
+    nextStep: null,
+    policy: {
+      blocks: [],
+      warnings: [],
+      ledger: [],
+      memory: MEMORY,
+      card: { customerLabel: 'JF · So‘zlovchi mijoz', lastOut: null, customerLines: ['Narxi qancha bo‘ladi?'] },
+      notes: [],
+    } as never,
+    blocked: false,
+    needsOwner: false,
+    ownerQuestion: null,
+    actions: [] as never,
+    citedMessageIds: [],
+    offerId: null,
+  });
+  if (written.kind !== 'written') throw new Error(`no draft written: ${written.kind}`);
+  return written.draftId;
+}
+
+/** A question the AI put to him (`cardAsks`): the ✍️ door's draft. */
+function questionOn(): Promise<string> {
+  return draftOn(ids.seat, client.seat, {
+    finalBody: null,
+    proposedBody: 'Bir daqiqa, aniqlab beraman.',
+    needsOwner: true,
+    ownerQuestion: 'Ombor yakshanba kuni ishlaydimi?',
+  });
+}
+
+/** A reply the machine's ✅ sent (state `pressed`) — what 👎 marks; `sampled` puts it on the 20:10 sample too. */
+async function sentByMachine(sampled = false): Promise<string> {
+  const draft = await draftOn(ids.seat, client.seat, { status: 'approved', decidedBy: ids.seat, decidedAt: new Date() });
+  const d = await draftRow(draft);
+  await db.insert(agentAutoVerdicts).values({
+    draftId: draft,
+    managerUserId: ids.seat,
+    peerId: d.peerId,
+    eligible: true,
+    state: 'pressed',
+    dueAt: new Date(Date.now() - 60_000),
+    pressedAt: new Date(Date.now() - 30_000),
+  });
+  if (sampled) await db.insert(agentSamples).values({ day: SAMPLE_DAY, draftId: draft, managerUserId: ids.seat, peerId: d.peerId, pos: 1 });
+  return draft;
+}
+
+/** A countdown running on a live draft (state `waiting`) — what ⏸ stops. */
+async function counting(draft: string): Promise<void> {
+  const d = await draftRow(draft);
+  await db.insert(agentAutoVerdicts).values({
+    draftId: draft,
+    managerUserId: d.managerUserId,
+    peerId: d.peerId,
+    eligible: true,
+    state: 'waiting',
+    dueAt: new Date(Date.now() + 120_000),
+  });
+}
+
+async function draftRow(id: string) {
+  const [d] = await db.select().from(agentDrafts).where(eq(agentDrafts.id, id));
+  return d!;
+}
+
+/** The digest the card carries — what a ✅ under it posts back (card `cardDigest`). */
+async function digestOf(id: string): Promise<string> {
+  const d = await draftRow(id);
+  return cardDigest(digestBody(d), (d.actions ?? []) as unknown[]);
+}
+
+function outboxOf(draftId: string) {
+  return db.select().from(agentOutbox).where(eq(agentOutbox.draftId, draftId));
+}
+
+async function verdictOf(draftId: string) {
+  const [v] = await db.select().from(agentAutoVerdicts).where(eq(agentAutoVerdicts.draftId, draftId));
+  return v!;
+}
+
+/** Who the approval's audit row names — the presser, whoever the acts ran as. */
+async function approvalActor(draftId: string): Promise<string | null | undefined> {
+  const [row] = await db
+    .select({ actorId: auditLog.actorId })
+    .from(auditLog)
+    .where(
+      and(
+        eq(auditLog.entityType, 'agent_draft'),
+        eq(auditLog.entityId, draftId),
+        eq(auditLog.action, 'status_change'),
+        sql`${auditLog.after} ->> 'status' = 'approved'`,
+      ),
+    );
+  return row?.actorId;
+}
+
+type CardPayload = { draftId?: string; digest?: string; teach?: boolean };
+async function copies(userId: string, draftId: string): Promise<CardPayload[]> {
+  const rows = await db
+    .select({ payload: notifications.payload })
+    .from(notifications)
+    .where(and(eq(notifications.userId, userId), eq(notifications.type, 'AgentDraft')));
+  return rows.map((r) => r.payload as CardPayload).filter((p) => p.draftId === draftId);
+}
+
+/** The pair of answers the two readers give one person about one number. */
+async function speaks(actorId: string, manager: string): Promise<[boolean, boolean]> {
+  return [await maySpeakForSeat(actorId, manager), await mayApproveKnowledge(actorId, manager)];
+}
+
+/** The actor the 20:10 sample's page action hands `markSample` — his roles as the database holds them. */
+async function asActor(id: string): Promise<{ id: string; roles: readonly string[] }> {
+  return { id, roles: (await actorGrants(id)).roles };
+}
+
+const DOOR = /faqat akkaunt egasi tasdiqlaydi/;
+
+beforeAll(async () => {
+  __forgetAgentToliq1aReady();
+  configSnapshot = await readAgentConfig();
+  autoSnapshot = await readAutoConfig();
+  designationSnapshot = await db.select().from(agentDesignations).where(eq(agentDesignations.topic, 'supervisor'));
+  seatSettingWas = await rawSetting(AGENT_SEAT_KEY);
+  sendingWas = (await getSetting('tg_sending_enabled')) === true;
+  ids.seat = await minted('AI raqami', 71, null);
+  ids.boss = await minted('rahbar', 72, 'super_admin');
+  ids.deputy = await minted('o‘rinbosar', 73, 'sales_manager');
+  ids.ved = await minted('VED', 74, 'ved_manager');
+  ids.other = await minted('boshqa admin', 75, 'super_admin');
+  ids.stranger = await minted('begona', 76, null);
+  ids.personal = await minted('shaxsiy raqam', 77, null);
+  for (const [who, n] of [['seat', 71], ['personal', 77]] as const) {
+    const [acc] = await db
+      .insert(tgAccounts)
+      .values({ managerUserId: ids[who], tgPhone: `+99878${SUFFIX}${n}`, sessionEnc: 'v1.x.y.z', status: 'active', lastSeenAt: new Date() })
+      .returning({ id: tgAccounts.id });
+    account[who] = acc!.id;
+  }
+  const [c1] = await db
+    .insert(clients)
+    .values({ clientCode: `JF${SUFFIX}1`, name: `So‘zlovchi mijoz ${SUFFIX}`, salesManagerId: ids.seat })
+    .returning({ id: clients.id });
+  client.seat = c1!.id;
+  const [c2] = await db
+    .insert(clients)
+    .values({ clientCode: `JF${SUFFIX}2`, name: `Shaxsiy mijoz ${SUFFIX}`, salesManagerId: ids.personal })
+    .returning({ id: clients.id });
+  client.personal = c2!.id;
+  await setSetting('tg_sending_enabled', true, ids.seat);
+});
+
+beforeEach(async () => {
+  __forgetAgentToliq1aReady();
+  await clearChats();
+  await db.delete(notifications).where(inArray(notifications.userId, Object.values(ids)));
+  await db.update(clients).set({ nextActionAt: null }).where(eq(clients.id, client.seat));
+  await putSetting(AGENT_SEAT_KEY, ids.seat);
+  await designate([ids.boss, ids.deputy]);
+  await db
+    .update(agentConfig)
+    .set({
+      mode: 'shadow',
+      ownerUserId: ids.seat,
+      sessionExclusiveAt: new Date(),
+      sessionExclusiveBy: ids.seat,
+      // A literal, before every clock a press reads (#1790).
+      startedAt: new Date('2026-09-01T00:00:00Z'),
+      dailyDraftCap: 150,
+      dailyTokenCap: 3_000_000,
+    })
+    .where(eq(agentConfig.id, 1));
+  await stampAgentPump(account.seat, true);
+  await stampAgentPump(account.personal, true);
+});
+
+afterAll(async () => {
+  await clearChats();
+  const everyone = Object.values(ids).filter(Boolean);
+  await db.delete(notifications).where(inArray(notifications.userId, everyone));
+  await db.delete(agentDesignations).where(eq(agentDesignations.topic, 'supervisor'));
+  if (designationSnapshot.length) await db.insert(agentDesignations).values(designationSnapshot);
+  await putSetting(AGENT_SEAT_KEY, seatSettingWas);
+  await __restoreAgentConfig(configSnapshot);
+  await __restoreAutoConfig(autoSnapshot);
+  await setSetting('tg_sending_enabled', sendingWas, ids.seat);
+  await db.delete(tgAccountGuard).where(inArray(tgAccountGuard.accountId, Object.values(account).filter(Boolean)));
+  await db.delete(tgAccounts).where(inArray(tgAccounts.id, Object.values(account).filter(Boolean)));
+  await db.delete(clients).where(inArray(clients.id, Object.values(client).filter(Boolean)));
+  await db.delete(userRoles).where(inArray(userRoles.userId, everyone));
+  await db.update(users).set({ active: false }).where(inArray(users.id, everyone));
+  __forgetAgentToliq1aReady();
+});
+
+describe('who speaks for the AI number (stage 1b §5)', () => {
+  it('the pair speaks for the seat, the knowledge is rank 1’s alone, a personal number is its holder’s', async () => {
+    expect(await speaks(ids.seat, ids.seat)).toEqual([true, true]);
+    expect(await speaks(ids.boss, ids.seat)).toEqual([true, true]);
+    expect(await speaks(ids.deputy, ids.seat)).toEqual([true, false]);
+    // No role opens it — a super_admin outside the pair is nobody here (§11.2: nobody named in code).
+    expect(await speaks(ids.other, ids.seat)).toEqual([false, false]);
+    expect(await speaks(ids.stranger, ids.seat)).toEqual([false, false]);
+    expect(await cardRecipients(ids.seat)).toEqual([ids.boss]);
+    expect(await cardRecipients(ids.seat, { escalated: true })).toEqual([ids.boss, ids.deputy]);
+
+    expect(await speaks(ids.personal, ids.personal)).toEqual([true, true]);
+    expect(await speaks(ids.boss, ids.personal)).toEqual([false, false]);
+    expect(await cardRecipients(ids.personal)).toEqual([ids.personal]);
+
+    // The AI moved to a personal number: the screen's seat alone opens nothing, on either number.
+    await db.update(agentConfig).set({ ownerUserId: ids.personal }).where(eq(agentConfig.id, 1));
+    expect(await speaks(ids.boss, ids.seat)).toEqual([false, false]);
+    expect(await speaks(ids.boss, ids.personal)).toEqual([false, false]);
+    await db.update(agentConfig).set({ ownerUserId: ids.seat }).where(eq(agentConfig.id, 1));
+
+    // No AI number named on the screen: the pair is nobody's pair.
+    await putSetting(AGENT_SEAT_KEY, null);
+    expect(await speaks(ids.boss, ids.seat)).toEqual([false, false]);
+    expect(await speaks(ids.seat, ids.seat)).toEqual([true, true]);
+  });
+
+  it('with the pair the card goes to rank 1 alone, drawn to teach — and only rank 1 teaches on it', async () => {
+    const draft = await cardedDraft(ids.seat);
+    const boss = await copies(ids.boss, draft);
+    expect(boss).toHaveLength(1);
+    expect(boss[0]!.teach).toBe(true);
+    expect(await copies(ids.seat, draft)).toHaveLength(0);
+    expect(await copies(ids.deputy, draft)).toHaveLength(0);
+    expect(await teachesOnDraft(ids.boss, draft)).toBe(true);
+    expect(await teachesOnDraft(ids.deputy, draft)).toBe(false);
+  });
+
+  it('with «Rahbar va o‘rinbosar» empty only the holder presses and the card is his alone', async () => {
+    await designate([]);
+    expect(await speaks(ids.boss, ids.seat)).toEqual([false, false]);
+    expect(await speaks(ids.deputy, ids.seat)).toEqual([false, false]);
+    expect(await cardRecipients(ids.seat)).toEqual([ids.seat]);
+    expect(await cardRecipients(ids.seat, { escalated: true })).toEqual([ids.seat]);
+    const draft = await cardedDraft(ids.seat);
+    const seat = await copies(ids.seat, draft);
+    expect(seat).toHaveLength(1);
+    expect(seat[0]!.teach).toBe(true);
+    expect(await copies(ids.boss, draft)).toHaveLength(0);
+    // ⟨1a⟩'s fallback people are the ALARM's («rahbar va o‘rinbosar» by role) — never the pair: a super_admin presses
+    // nothing on the AI number until the screen names him.
+    expect((await agentPress(ids.boss, 's', draft, await digestOf(draft))).toast).toMatch(DOOR);
+    expect((await draftRow(draft)).status).toBe('pending');
+  });
+});
+
+describe('the deputy’s presses (his 5 b)', () => {
+  it('✅ sends from the AI number: the press, the outbox row and the audit are his', async () => {
+    const draft = await draftOn(ids.seat, client.seat);
+    expect((await agentPress(ids.deputy, 's', draft, await digestOf(draft))).toast).toMatch(/^✅/);
+    const d = await draftRow(draft);
+    expect([d.status, d.decidedBy]).toEqual(['approved', ids.deputy]);
+    const out = await outboxOf(draft);
+    expect(out).toHaveLength(1);
+    expect([out[0]!.managerUserId, out[0]!.queuedBy, out[0]!.body]).toEqual([ids.seat, ids.deputy, 'Ertaga yetib keladi.']);
+    expect(await approvalActor(draft)).toBe(ids.deputy);
+  });
+
+  it('a priced reply is his to ✅ too (his q7 a)', async () => {
+    const draft = await draftOn(ids.seat, client.seat, PRICED);
+    expect((await agentPress(ids.deputy, 's', draft, await digestOf(draft))).toast).toMatch(/^✅/);
+    const d = await draftRow(draft);
+    expect([d.status, d.decidedBy]).toEqual(['approved', ids.deputy]);
+    expect(await outboxOf(draft)).toHaveLength(1);
+  });
+
+  it('❌ and 🙋 are his', async () => {
+    const rejected = await draftOn(ids.seat, client.seat);
+    expect((await agentPress(ids.deputy, 'r', rejected, undefined)).toast).toBe('❌ Rad etildi');
+    const r = await draftRow(rejected);
+    expect([r.status, r.decidedBy]).toEqual(['rejected', ids.deputy]);
+
+    const taken = await draftOn(ids.seat, client.seat);
+    expect((await agentPress(ids.deputy, 'h', taken, undefined)).toast).toBe(`🙋 Suhbat ${HUMAN_TAKEOVER_HOURS} soat sizniki`);
+    const t = await draftRow(taken);
+    expect([t.status, t.decidedBy]).toEqual(['taken_over', ids.deputy]);
+    const [conv] = await db
+      .select({ until: agentConversations.humanUntil })
+      .from(agentConversations)
+      .where(and(eq(agentConversations.managerUserId, ids.seat), eq(agentConversations.peerId, t.peerId)));
+    expect(conv?.until?.getTime() ?? 0).toBeGreaterThan(Date.now());
+    expect(await outboxOf(rejected)).toHaveLength(0);
+    expect(await outboxOf(taken)).toHaveLength(0);
+  });
+
+  it('✏️, his own words, then ✅: the reply that leaves the AI number is what he typed', async () => {
+    const draft = await draftOn(ids.seat, client.seat);
+    const open = await agentPress(ids.deputy, 'e', draft, undefined);
+    expect([open.toast, open.reply, open.followUp]).toEqual(['✏️', EDIT_PROMPT, 'Ertaga yetib keladi.']);
+    expect(open.arm).toEqual({ kind: 'agent_edit', payload: { draftId: draft } });
+    const placed = await agentText(ids.deputy, open.arm!, 'Ertaga yetib keladi, rahmat.');
+    const button = placed?.buttons?.[0]?.[0];
+    expect(button?.text).toBe('✅ Yuborish');
+    const digest = button!.callback_data.split(':')[3];
+    expect(digest).toBe(await digestOf(draft));
+    expect((await agentPress(ids.deputy, 's', draft, digest)).toast).toMatch(/^✅/);
+    const out = await outboxOf(draft);
+    expect(out.map((o) => [o.body, o.queuedBy])).toEqual([['Ertaga yetib keladi, rahmat.', ids.deputy]]);
+  });
+
+  it('✍️: the deputy answers the AI’s question; whether it joins the knowledge stays rank 1’s', async () => {
+    const asked = await questionOn();
+    const open = await agentPress(ids.deputy, 'j', asked, undefined);
+    expect(open.toast).toBe('✍️');
+    expect(open.arm).toEqual({ kind: 'agent_answer', payload: { draftId: asked } });
+    expect(await agentText(ids.deputy, open.arm!, 'Ombor yakshanba kuni ham ishlaydi.', 123)).toEqual({ text: ANSWER_TAKEN_NO_KB });
+
+    const bossAsked = await questionOn();
+    const bossOpen = await agentPress(ids.boss, 'j', bossAsked, undefined);
+    expect(await agentText(ids.boss, bossOpen.arm!, 'Ombor yakshanba kuni ham ishlaydi.', 124)).toEqual({
+      text: ANSWER_TAKEN,
+      buttons: answerKbRow(bossAsked),
+    });
+
+    const third = await questionOn();
+    expect((await agentPress(ids.other, 'j', third, undefined)).toast).toBe(ANSWER_WORDS.not_found.slice(0, 190));
+    expect((await draftRow(third)).status).toBe('pending');
+  });
+
+  it('⏸: the deputy stops the countdown; a person outside the pair cannot', async () => {
+    const draft = await draftOn(ids.seat, client.seat);
+    await counting(draft);
+    expect((await agentPress(ids.other, 'a', draft, undefined)).toast).toBe(STOP_AUTO_WORDS.not_account_holder.slice(0, 190));
+    expect((await verdictOf(draft)).state).toBe('waiting');
+    expect((await agentPress(ids.deputy, 'a', draft, undefined)).toast).toBe(AUTO_STOPPED_TOAST);
+    const v = await verdictOf(draft);
+    expect([v.state, v.outcome, v.stoppedBy]).toEqual(['stopped', 'pause', ids.deputy]);
+  });
+});
+
+describe('a person outside the pair', () => {
+  it('is refused every press — a super_admin too — and his refused press stops no countdown', async () => {
+    const draft = await draftOn(ids.seat, client.seat);
+    await counting(draft);
+    expect((await agentPress(ids.other, 's', draft, await digestOf(draft))).toast).toMatch(DOOR);
+    expect((await agentPress(ids.other, 'r', draft, undefined)).toast).toMatch(DOOR);
+    expect((await agentPress(ids.stranger, 'h', draft, undefined)).toast).toMatch(DOOR);
+    expect((await agentPress(ids.stranger, 'e', draft, undefined)).toast).toMatch(DOOR);
+    expect((await agentText(ids.other, { kind: 'agent_edit', payload: { draftId: draft } }, 'Salom'))?.text).toMatch(DOOR);
+    const d = await draftRow(draft);
+    expect([d.status, d.decidedBy, d.finalBody]).toEqual(['pending', null, 'Ertaga yetib keladi.']);
+    expect(await outboxOf(draft)).toHaveLength(0);
+    expect((await verdictOf(draft)).state).toBe('waiting');
+  });
+
+  it('a stale ✅ redraws every copy for a speaker; an outsider’s stale ✅ draws nothing', async () => {
+    const draft = await cardedDraft(ids.seat);
+    const drawn = (await copies(ids.boss, draft))[0]?.digest;
+    expect(drawn).toBe(await digestOf(draft));
+    await db.execute(sql`
+      UPDATE notifications SET payload = jsonb_set(payload, '{digest}', '"deadbeef"')
+      WHERE user_id = ${ids.boss} AND type = 'AgentDraft' AND payload ->> 'draftId' = ${draft}`);
+    expect((await agentPress(ids.other, 's', draft, 'deadbeef')).toast).toMatch(DOOR);
+    expect((await copies(ids.boss, draft))[0]?.digest).toBe('deadbeef');
+    expect((await agentPress(ids.deputy, 's', draft, 'deadbeef')).toast).toMatch(/Karta o.zgargan/);
+    expect((await copies(ids.boss, draft))[0]?.digest).toBe(drawn);
+    expect((await draftRow(draft)).status).toBe('pending');
+  });
+});
+
+describe('a personal number', () => {
+  it('stays its holder’s alone: the pair presses nothing there, the holder sends', async () => {
+    await db.update(agentConfig).set({ ownerUserId: ids.personal, sessionExclusiveBy: ids.personal }).where(eq(agentConfig.id, 1));
+    const draft = await draftOn(ids.personal, client.personal);
+    const digest = await digestOf(draft);
+    expect((await agentPress(ids.boss, 's', draft, digest)).toast).toMatch(DOOR);
+    expect((await agentPress(ids.deputy, 'r', draft, undefined)).toast).toMatch(DOOR);
+    expect((await agentPress(ids.boss, 'e', draft, undefined)).toast).toMatch(DOOR);
+    expect((await draftRow(draft)).status).toBe('pending');
+    expect((await agentPress(ids.personal, 's', draft, digest)).toast).toMatch(/^✅/);
+    const d = await draftRow(draft);
+    expect([d.status, d.decidedBy]).toEqual(['approved', ids.personal]);
+  });
+});
+
+describe('the knowledge is rank 1’s — never the deputy’s', () => {
+  it('📌 👤 ✖ refuse the deputy, even with rank 1’s token; rank 1 arms 📌 and skips', async () => {
+    const draft = await draftOn(ids.seat, client.seat, {
+      status: 'approved',
+      decidedBy: ids.boss,
+      decidedAt: new Date(),
+      needsOwner: true,
+      finalBody: 'Ombor yakshanba kuni ham ishlaydi.',
+    });
+    for (const op of ['g', 'u', 'z'] as const) expect((await agentPress(ids.deputy, op, draft, undefined)).toast).toBe('Topilmadi');
+    const kb = async () => ((await draftRow(draft)).policy as { kb?: string }).kb;
+    expect(await kb()).toBeUndefined();
+    const armed = await agentPress(ids.boss, 'g', draft, undefined);
+    expect(armed.toast).toBe('📌 Tasdiqlang');
+    const token = armed.buttons?.[0]?.[0]?.callback_data.split(':')[3];
+    expect(token).toMatch(/^[0-9a-f]{8}$/);
+    expect((await agentPress(ids.deputy, 'g', draft, token)).toast).toBe('Topilmadi');
+    expect(await kb()).toBe('general_armed');
+    expect((await agentPress(ids.boss, 'z', draft, undefined)).toast).toBe('✖ Saqlanmadi');
+    expect(await kb()).toBe('skipped');
+  });
+
+  it('📝: the deputy opens no lesson; rank 1 does', async () => {
+    const draft = await draftOn(ids.seat, client.seat, { finalBody: null, proposedBody: 'Assalomu alaykum! Yukingiz qayerdan chiqadi?' });
+    expect((await agentPress(ids.deputy, 'l', draft, undefined)).toast).toBe(LESSON_WORDS.not_found.slice(0, 190));
+    const open = await agentPress(ids.boss, 'l', draft, undefined);
+    expect(open.toast).toBe('📝');
+    expect(open.arm).toEqual({ kind: 'agent_lesson', payload: { draftId: draft } });
+  });
+});
+
+describe('👎 — the pair’s on a card, an arming super_admin’s on the 20:10 sample (J17)', () => {
+  it('the deputy’s 👎 on a card marks it; the reason to teach is rank 1’s to write', async () => {
+    const draft = await sentByMachine();
+    expect(await agentPress(ids.deputy, 'f', draft, undefined)).toEqual({
+      toast: AUTO_BAD_TOAST,
+      reply: `${AUTO_BAD_TOAST}.\n${AUTO_BAD_WHY_NOT_YOURS}`,
+    });
+    expect((await verdictOf(draft)).feedback).toBe('bad');
+  });
+
+  it('rank 1’s 👎 offers «📝 Sababini yozish»', async () => {
+    const draft = await sentByMachine();
+    expect(await agentPress(ids.boss, 'f', draft, undefined)).toEqual({
+      toast: AUTO_BAD_TOAST,
+      reply: `${AUTO_BAD_TOAST}.\n${AUTO_BAD_WHY}`,
+      buttons: lessonWhyRow(draft),
+    });
+    expect((await verdictOf(draft)).feedback).toBe('bad');
+  });
+
+  it('a nobody is refused on the card; the deputy cannot mark the sample (he never opens the page)', async () => {
+    const draft = await sentByMachine(true);
+    expect(await autoFeedback({ id: ids.stranger, roles: [] }, draft)).toEqual({ ok: false, code: 'not_account_holder' });
+    expect((await agentPress(ids.stranger, 'f', draft, undefined)).toast).toBe(AUTO_FEEDBACK_WORDS.not_account_holder.slice(0, 190));
+    expect(await markSample(await asActor(ids.deputy), { day: SAMPLE_DAY, draftId: draft, mark: 'bad' })).toEqual({ ok: false, code: 'forbidden' });
+    expect(await markSample(await asActor(ids.deputy), { day: SAMPLE_DAY, draftId: draft, mark: 'good' })).toEqual({ ok: false, code: 'forbidden' });
+    expect((await verdictOf(draft)).feedback).toBeNull();
+  });
+
+  it('⟨1a⟩’s sample marker still gives 👎 — a super_admin who arms the layer, in the pair or not', async () => {
+    const draft = await sentByMachine(true);
+    expect(await markSample(await asActor(ids.other), { day: SAMPLE_DAY, draftId: draft, mark: 'bad' })).toEqual({ ok: true, disarmed: false });
+    expect((await verdictOf(draft)).feedback).toBe('bad');
+    const [mark] = await db
+      .select({ mark: agentSamples.mark, by: agentSamples.markedBy })
+      .from(agentSamples)
+      .where(and(eq(agentSamples.day, SAMPLE_DAY), eq(agentSamples.draftId, draft)));
+    expect(mark).toEqual({ mark: 'bad', by: ids.other });
+
+    const good = await sentByMachine(true);
+    expect(await markSample(await asActor(ids.boss), { day: SAMPLE_DAY, draftId: good, mark: 'good' })).toEqual({ ok: true, disarmed: false });
+    expect((await verdictOf(good)).feedback).toBeNull();
+  });
+});
+
+describe('every act of an approval runs as the holder (stage 1b §4.3)', () => {
+  it('the deputy’s ✅ sets the follow-up through the CRM’s own door as the AI number; the press stays his', async () => {
+    const draft = await draftOn(ids.seat, client.seat, { actions: [{ type: 'set_followup', date: '2026-12-30', note: '' }] as never });
+    expect((await agentPress(ids.deputy, 's', draft, await digestOf(draft))).toast).toMatch(/^✅/);
+    const d = await draftRow(draft);
+    expect([d.status, d.decidedBy, d.actionStatus, d.actionError]).toEqual(['approved', ids.deputy, 'done', null]);
+    const [c] = await db.select({ next: clients.nextActionAt }).from(clients).where(eq(clients.id, client.seat));
+    expect(c?.next).toBe('2026-12-30');
+    // The CRM's door asked about the AI number's own client — a seller deputy, with no `view_all`, would be refused
+    // `not_yours` on a client that is not his, and the follow-up would silently never be set.
+    const [followUp] = await db
+      .select({ actorId: auditLog.actorId, after: auditLog.after })
+      .from(auditLog)
+      .where(and(eq(auditLog.entityType, 'client'), eq(auditLog.entityId, client.seat), eq(auditLog.action, 'update')))
+      .orderBy(desc(auditLog.createdAt))
+      .limit(1);
+    expect(followUp).toEqual({ actorId: ids.seat, after: { nextActionAt: '2026-12-30' } });
+    expect(await approvalActor(draft)).toBe(ids.deputy);
+  });
+});
+
+describe('law 4: a deputy who cannot read the price never rewrites it (his q7 a)', () => {
+  it('a VED deputy: ✏️ and his own text refused `price_hidden`; ✅ approves', async () => {
+    await designate([ids.boss, ids.ved]);
+    const draft = await draftOn(ids.seat, client.seat, PRICED);
+    expect((await agentPress(ids.ved, 'e', draft, undefined)).toast).toBe(PRICE_HIDDEN_WORDS.slice(0, 190));
+    expect((await draftRow(draft)).status).toBe('pending');
+    expect(await agentText(ids.ved, { kind: 'agent_edit', payload: { draftId: draft } }, 'Hisob tayyor.')).toEqual({ text: PRICE_HIDDEN_WORDS });
+    expect((await draftRow(draft)).finalBody).toBeNull();
+    expect((await agentPress(ids.ved, 's', draft, await digestOf(draft))).toast).toMatch(/^✅/);
+    const d = await draftRow(draft);
+    expect([d.status, d.decidedBy, d.finalBody]).toEqual(['approved', ids.ved, null]);
+    expect((await outboxOf(draft)).map((o) => o.body)).toEqual([PRICED.proposedBody]);
+  });
+
+  it('a deputy who reads it may rewrite it — never with «(narx — suhbatda)» in it', async () => {
+    const draft = await draftOn(ids.seat, client.seat, PRICED);
+    const open = await agentPress(ids.deputy, 'e', draft, undefined);
+    expect([open.toast, open.followUp]).toEqual(['✏️', PRICED.proposedBody]);
+    expect(await agentText(ids.deputy, open.arm!, `Yo‘lkira narxi ${MASKED_PRICE}.`)).toEqual({ text: PRICE_HIDDEN_WORDS });
+    const d = await draftRow(draft);
+    expect([d.status, d.finalBody]).toEqual(['editing', null]);
+  });
+});

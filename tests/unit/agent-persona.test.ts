@@ -15,7 +15,7 @@ import { withBotAnswer, type ComposeReply } from '@/modules/wms/agent/run';
  * paths, even when the model wrote nothing; and the persona's own name is no colleague named.
  */
 
-const head = (persona: string) => stableHead({ styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona, aviaDays: AVIA_DAYS_DEFAULT });
+const head = (persona: string) => stableHead({ askOwner: false, styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona, aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 });
 
 /** A file's source with comments taken out (#725: a fence must never match the sentence explaining itself). */
 function code(path: string): ts.SourceFile {
@@ -49,12 +49,21 @@ function strings(file: ts.SourceFile): string[] {
 
 const AGENT = 'src/modules/wms/agent';
 
-/** The sites that named the owner (§4.4's list, re-counted on this tree): file → uses of `OWNER_WORD`. */
+/**
+ * The sites that named the owner (§4.4's list, re-counted on this tree): file → uses of `OWNER_WORD`. lessons.ts holds
+ * three since stage 1b P3: the redraft instruction the model reads, and the two staff sentences of WHO may teach (the
+ * AI seat's designated supervisor — the same position, so the same word, never a literal beside it). prompt.ts holds
+ * ten since stage 1b P2: `ask_owner`'s rules name him three more times — the rail and avia hand-overs the system puts
+ * to him itself, and «do not invent: ask him» — beside the `needs_owner` wording a run one migration behind still reads.
+ * tools.ts holds thirteen since the same part: `ask_owner`'s own description (three), the three answers the act gives
+ * the model (sent · already open · refused for money), and the avia tools' `ask_owner` branches beside their
+ * `needs_owner` twins (two) — every one a sentence the model reads about the person a question goes to.
+ */
 const OWNER_SITES: Record<string, number> = {
-  'prompt.ts': 7,
-  'tools.ts': 5,
+  'prompt.ts': 10,
+  'tools.ts': 13,
   'owner-answer.ts': 2,
-  'lessons.ts': 1,
+  'lessons.ts': 3,
   'lesson-rules.ts': 1,
   'policy.ts': 1,
 };
@@ -85,7 +94,7 @@ describe('the persona: its name is the setting\'s, through the head\'s argument 
 describe('the person above the AI: ONE exported word at every site the model reads', () => {
   it('every site interpolates `OWNER_WORD` — counted with TypeScript\'s parser, comments never counted', () => {
     for (const [file, n] of Object.entries(OWNER_SITES)) expect(uses(code(`${AGENT}/${file}`), 'OWNER_WORD'), file).toBe(n);
-    expect(Object.values(OWNER_SITES).reduce((a, b) => a + b, 0)).toBe(17);
+    expect(Object.values(OWNER_SITES).reduce((a, b) => a + b, 0)).toBe(30);
   });
 
   it('…and none of those files spells the word itself: an inlined site would leave the count and still read the same', () => {
@@ -184,7 +193,14 @@ describe('«botmisiz?» answered by the code (his 1 b): `withBotAnswer`', () => 
       const body = src.slice(start, src.indexOf('\nexport ', start + fn.length));
       const at = body.indexOf('withBotAnswer(withAviaRule(withRailRule(loop.compose, ctx), loop, ctx, act), ctx)');
       expect(at, fn).toBeGreaterThan(0);
-      expect(at, fn).toBeLessThan(body.indexOf('if (!drafted.replyNeeded && !drafted.needsOwner)'));
+      // DELIBERATE EDIT (stage 1b P2): the empty-reply test reads the draft the honest line made, whatever its name —
+      // `composed` on a customer's message (the holding line is put in after that test, so a run that says nothing
+      // reads no line), `drafted` on his hand-back. Found by the binding, not by a spelling.
+      const bound = new RegExp(String.raw`const (\w+) = [^;]*withBotAnswer\(withAviaRule\(withRailRule\(loop\.compose, ctx\), loop, ctx, act\), ctx\)`, 'u').exec(body);
+      expect(bound?.index, fn).toBeLessThanOrEqual(at);
+      const name = bound?.[1] ?? '∅';
+      const empty = body.indexOf(`if (!${name}.replyNeeded && !${name}.needsOwner)`);
+      expect(empty, `${fn}: the empty-reply test of «${name}»`).toBeGreaterThan(at);
       expect(at, fn).toBeLessThan(body.indexOf('await policyFor('));
       // …and the persona's name is read once for that run and handed to the loop.
       expect(body, fn).toMatch(/readAgentPersonaName\(\)/u);

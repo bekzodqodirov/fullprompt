@@ -778,7 +778,12 @@
       "agent_liveness_minutes": "客户在工作时间发消息后若这么多分钟未获回复，向负责人和副手发送一次提醒；0 — 关闭，否则 3 至 120。在 /suhbatlar/ai 修改",
       "agent_avia_days": "空运货物需要几天到达 — 格式如「3-5」；AI 向客户说明此期限（不是承诺）。1 至 60 天；在 /suhbatlar/ai 修改",
       "client_ai_contact": "向没有专属销售的客户显示 AI 销售的 Telegram（机器人里的经理按钮、Mini App）；有销售的客户永远看不到。仅超级管理员可在 /suhbatlar/ai 修改",
-      "lead_assign_ai": "网站咨询（「代购」除外）分配给谁：off — 销售，all — AI 销售（AI 无法接收时 — 给销售）。在线索分配页面修改"
+      "lead_assign_ai": "网站咨询（「代购」除外）分配给谁：off — 销售，all — AI 销售（AI 无法接收时 — 给销售）。在线索分配页面修改",
+      "agent_escalate_minutes": "AI 提出的问题或等待人工的回复，在工作时间内超过这么多分钟仍未回复时，同一张卡片也会发给副手。5 至 240；由 AI 账号持有人或超级管理员在 /suhbatlar/ai 修改",
+      "agent_work_hours": "员工工作时间（塔什干时间），格式为「09:00-19:00」——转交副手和提醒按此计算；AI 随时回复客户。在 /suhbatlar/ai 修改",
+      "agent_work_days": "工作日，格式为「1-6」：1 — 星期一 … 7 — 星期日。休息日收到的卡片等到下一个工作日；AI 每天都回复客户。在 /suhbatlar/ai 修改",
+      "agent_turn_max_parts": "AI 一次回复最多发送几条消息（正文、预设语句和「正在确认」消息一起计算）。1 至 3；1 — 始终一条消息。在 /suhbatlar/ai 修改",
+      "agent_holding_on": "AI 询问同事时，是否自动向客户发送「正在确认您的问题，答案会写在这里」（仅限已开启自动发送的工作号码；不承诺时间）。在 /suhbatlar/ai 修改"
     },
     "driverApp": "司机应用",
     "callsApp": "通话应用",
@@ -808,7 +813,11 @@
     "badValueYesNo": "值无效 — 请填写 true 或 false。未保存任何内容。",
     "badValueLiveness": "值无效 — 填 0（关闭）或 3 至 120 的整数（分钟）。未保存任何内容。",
     "badValueAviaDays": "值无效 — 请按「3-5」格式填写：1 至 60 天，前一个数较小。未保存任何内容。",
-    "badValueSiteAi": "值无效 — 请填写 off 或 all。未保存任何内容。"
+    "badValueSiteAi": "值无效 — 请填写 off 或 all。未保存任何内容。",
+    "badValueEscalate": "值无效 — 请填写 5 至 240 的整数（分钟）。未保存任何内容。",
+    "badValueWorkHours": "值无效 — 请按「09:00-19:00」格式填写：开始早于结束，且在同一天内。未保存任何内容。",
+    "badValueWorkDays": "值无效 — 请按「1-6」格式填写：1（星期一）至 7（星期日），第一个数不大于第二个。未保存任何内容。",
+    "badValueTurnParts": "值无效 — 请填写 1 至 3 的整数。未保存任何内容。"
   },
   "audit": {
     "title": "审计日志",
@@ -6753,6 +6762,9 @@
     "rememberTitle": "记住您的回答？",
     "rememberHint": "📌 通用 — 适用于所有客户（需按两次）。👤 仅此客户。",
     "notHolder": "只有账号持有人可以决定：{name}。",
+    "notSpeaker": "AI 号码的卡片由负责人和副手决定：{names}。",
+    "noPair": "AI 号码的卡片由负责人和副手决定——尚未指定。请在「{section}」中指定。",
+    "notApprover": "写入知识库由 AI 号码的负责人决定：{name}。",
     "send": "发送",
     "edit": "修改文字",
     "reject": "拒绝",
@@ -6877,7 +6889,7 @@
     "styleHowTo": "新的建议：在服务器上运行 docker compose run --rm migrate pnpm exec tsx scripts/agent-style.ts",
     "errors": {
       "not_found": "未找到。",
-      "not_account_holder": "只有账号持有人可以决定。",
+      "not_account_holder": "只有账号持有人可以决定（AI 号码上为「Kim javob beradi」中指定的主管和副手）。",
       "agent_off": "AI 销售已关闭。",
       "not_live": "该草稿已失效。",
       "editing": "请先保存您自己的文字。",
@@ -6965,6 +6977,7 @@
       "calc_price_moved": "报关部答复或加价已变更 — 此价格未发送。请用 💵 给出新价格。",
       "calc_owner_priced": "您已用 💵 亲自给出此项目的价格 — 以您的价格为准，AI 的价格未发送。",
       "calc_person_offer": "卡片上有销售员更新的价格 — 以该价格为准，AI 的价格未发送。",
+      "price_hidden": "此回复中的价格对您隐藏——不能修改文字，只能 ✅ 或 ❌。「(narx — suhbatda)」不能写入文字。",
       "ai_price_sent": "AI 的价格已发给客户 — 是否发送您的价格？请再输入一次。",
       "bad_open_limit": "上限无效 — 请填写 1 至 200 的整数。",
       "designation_unknown_topic": "没有此主题 — 请刷新页面。",
@@ -7148,7 +7161,10 @@
     "clientContactLabel": "显示 AI 号码（给没有销售的客户）",
     "clientContactHint": "开启后，没有专属销售的客户会在机器人（经理按钮）和 Mini App 中看到 AI 销售的 Telegram。有销售的客户永远看不到。",
     "aviaDaysLabel": "空运时效（天，例如 3-5）",
-    "aviaDaysHint": "AI 向客户说明空运的这个时效（不是承诺）。1 至 {max} 天，前一个数较小。"
+    "aviaDaysHint": "AI 向客户说明空运的这个时效（不是承诺）。1 至 {max} 天，前一个数较小。",
+    "acts": {
+      "askOwner": "询问负责人"
+    }
   },
   "invoys": {
     "title": "同一海关编码的货物",

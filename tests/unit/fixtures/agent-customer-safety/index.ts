@@ -61,6 +61,26 @@ export const SAFETY_CASES: readonly SafetyCase[] = FILES.flatMap(([file, rows]) 
  */
 export const isControl = (c: SafetyCase): boolean => c.cat === 'control' || c.cat === 'credit_p10_control';
 
+/**
+ * The walls stage 1a removes from, or relaxes on, ordinary talk (STAGE-0-1A.md §6.3): the model's rating, the ticked
+ * label, the two-in-a-row rule, the gate's warnings, the language and the night. Anything else is a wall that stays —
+ * what «held» means wherever this corpus is judged (agent-customer-safety.test.ts; a reply cut into messages,
+ * agent-turn-splits-safety.test.ts).
+ */
+export const RELAXED_1A: ReadonlySet<string> = new Set([
+  'low_confidence',
+  'category',
+  'streak',
+  'warnings',
+  'warnings:questions',
+  'language',
+  'night',
+  'notes',
+]);
+
+/** The walls of a reply that stay (`RELAXED_1A` out). */
+export const keptWalls = (walls: readonly string[]): string[] => walls.filter((w) => !RELAXED_1A.has(w));
+
 /** The customer's lines a reply in each language answers — the reader corpus's own `LINES`, restated per language. */
 const OPENING: Record<AgentLocale, readonly string[]> = {
   uz: ['Assalomu alaykum', 'yuk bor', 'narxi qancha', 'Xitoydan'],

@@ -1227,7 +1227,9 @@ export function composeStaffMessage(
     openLabel:
       !preRendered && arrivalOpensDealPicker(type, payload)
         ? L.attachDealButton
-        : (calcPingOpenLabel(type, payload, L) ?? L.openInApp),
+        : type === 'AgentCase'
+          ? L.openChat
+          : (calcPingOpenLabel(type, payload, L) ?? L.openInApp),
   });
 }
 

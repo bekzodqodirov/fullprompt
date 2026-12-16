@@ -29,6 +29,7 @@ import {
   anchorMaxAgeMsFor,
   anchorMaxAgeMsForTrigger,
   anchorMaxAgeMsSqlText,
+  ownerRunMaxAgeMs,
   ownerStartedDraft,
 } from '@/modules/wms/agent/anchor-clock';
 import { AUTO_SEND_CATEGORIES, LABEL_CATEGORIES, OUTCOME_CATEGORIES, P2_CATEGORIES } from '@/modules/wms/agent/auto-categories';
@@ -145,7 +146,16 @@ describe('settings with a door of their own (K5) and their shapes', () => {
       'client_ai_contact',
       'lead_assign_ai',
     ];
-    expect(KEYS.sort()).toEqual([...P2_KEYS, ...TOLIQ_1A_KEYS].sort());
+    // DELIBERATE EDIT (stage 1b kernel): five more boxes on the AI page — the deputy's minutes, his working hours
+    // and days, the messages a reply may carry, the holding line. Their shapes are pinned where they are read
+    // (`agent-work-clock.test.ts`, `agent-turn-parts.test.ts`, `agent-engine-reserved.test.ts`).
+    const TOLIQ_1B_KEYS = ['agent_escalate_minutes', 'agent_work_hours', 'agent_work_days', 'agent_turn_max_parts', 'agent_holding_on'];
+    expect(KEYS.sort()).toEqual([...P2_KEYS, ...TOLIQ_1A_KEYS, ...TOLIQ_1B_KEYS].sort());
+    expect(SETTING_DEFAULTS.agent_escalate_minutes).toBe(15);
+    expect(SETTING_DEFAULTS.agent_work_hours).toBe('09:00-19:00');
+    expect(SETTING_DEFAULTS.agent_work_days).toBe('1-6');
+    expect(SETTING_DEFAULTS.agent_turn_max_parts).toBe(3);
+    expect(SETTING_DEFAULTS.agent_holding_on).toBe(true);
     expect(SETTING_DEFAULTS.agent_calc_markup_kind).toBe('percent');
     expect(SETTING_DEFAULTS.agent_calc_markup_value).toBe('');
     expect(SETTING_DEFAULTS.agent_calc_open_limit).toBe(OPEN_CALC_CAP_SEAT_DEFAULT);
@@ -251,6 +261,12 @@ describe('ONE anchor clock (K2)', () => {
     ['a VED mark with no request', draft('reply', { calcAnswer: {} }), DAY],
     ['a reply naming a price request but not of kind price', draft('reply', { priceRequestId: 'r1' }), DAY],
     ['a policy that is not an object', draft('reply', null), DAY],
+    // Stage 1b P2: the relay of his answer to the AI's question keeps the week only when the customer was told so.
+    ['the relay of an answer whose holding line went', draft('reply', { caseRelay: { caseId: 'c1', week: true } }), 7 * DAY],
+    ['the relay of an answer nobody told the customer about', draft('reply', { caseRelay: { caseId: 'c1', week: false } }), DAY],
+    ['a relay mark whose week is not a boolean', draft('reply', { caseRelay: { caseId: 'c1', week: 'true' } }), DAY],
+    ['a relay mark with no case', draft('reply', { caseRelay: { week: true } }), DAY],
+    ['a relay mark that is not an object', draft('reply', { caseRelay: 'c1' }), DAY],
   ];
 
   it.each(GRID)('%s → its age', (_label, d, ms) => {
@@ -266,11 +282,33 @@ describe('ONE anchor clock (K2)', () => {
     expect(AGENT_LIMITS.anchorMaxAgeMs).toBe(DAY);
   });
 
-  it('the sweep’s SQL is the same rule — it names exactly the two marks and the two ages (the database agrees: integration)', () => {
+  it('an owner-triggered run keeps ONE clock (`ownerRunMaxAgeMs`) — the run and the words its job says ask the same function', () => {
+    // A rewrite (owner_edit) of a VED answer's card or of a relay whose holding line went keeps the week; the relay
+    // itself keeps it only with its line gone; nothing else does.
+    expect(ownerRunMaxAgeMs({ trigger: 'calc_answer' })).toBe(7 * DAY);
+    expect(ownerRunMaxAgeMs({ trigger: 'owner_edit', calcAnswer: { requestId: 'r1' } })).toBe(7 * DAY);
+    expect(ownerRunMaxAgeMs({ trigger: 'case_answer', caseRelay: { caseId: 'c1', week: true } })).toBe(7 * DAY);
+    expect(ownerRunMaxAgeMs({ trigger: 'owner_edit', caseRelay: { caseId: 'c1', week: true } })).toBe(7 * DAY);
+    expect(ownerRunMaxAgeMs({ trigger: 'case_answer', caseRelay: { caseId: 'c1', week: false } })).toBe(DAY);
+    expect(ownerRunMaxAgeMs({ trigger: 'case_answer' })).toBe(DAY);
+    expect(ownerRunMaxAgeMs({ trigger: 'owner_edit', calcAnswer: null, caseRelay: null })).toBe(DAY);
+    expect(ownerRunMaxAgeMs({ trigger: 'hand_back' })).toBe(DAY);
+    // The relay's mark and its draft's clock agree: a mark stored is the mark the run kept.
+    for (const week of [true, false]) {
+      expect(anchorMaxAgeMsFor({ kind: 'reply', policy: { caseRelay: { caseId: 'c1', week } } })).toBe(
+        ownerRunMaxAgeMs({ trigger: 'case_answer', caseRelay: { caseId: 'c1', week } }),
+      );
+    }
+  });
+
+  it('the sweep’s SQL is the same rule — it names exactly the three marks and the two ages (the database agrees: integration)', () => {
     const text = anchorMaxAgeMsSqlText('d');
     expect(text).toContain(`THEN ${7 * DAY} ELSE ${DAY} END`);
     expect(text).toContain(`jsonb_typeof(d.policy -> 'calcAnswer' -> 'requestId') = 'string'`);
     expect(text).toContain(`d.kind = 'price' AND jsonb_typeof(d.policy -> 'priceRequestId') = 'string'`);
+    // The relay's week: a case named AND the week stored as the JSON boolean — a string «true» is no week (the grid).
+    expect(text).toContain(`jsonb_typeof(d.policy -> 'caseRelay' -> 'caseId') = 'string'`);
+    expect(text).toContain(`(d.policy -> 'caseRelay' -> 'week') = 'true'::jsonb`);
     const jobs = strip(readFileSync('src/modules/wms/agent/jobs.ts', 'utf8'));
     expect(jobs).toMatch(/sql\.raw\(anchorMaxAgeMsSqlText\('d'\)\)/u);
     expect(jobs).not.toMatch(/AGENT_LIMITS\.draftTtlMs/u);
@@ -319,8 +357,13 @@ describe('ONE anchor clock (K2)', () => {
       'src/modules/wms/agent/eligibility.ts': /f\.anchorMaxAgeMs/u,
       'src/modules/wms/agent/send-step.ts': /f\.anchorMaxAgeMs/u,
       'src/modules/wms/agent/decide.ts': /anchorMaxAgeMsFor\(d\)/u,
-      // A rewrite of a VED answer's card keeps its week (fix pass 4): the trigger, or the mark it carries.
-      'src/modules/wms/agent/run.ts': /anchorMaxAgeMsForTrigger\(input\.calcAnswer \? 'calc_answer' : input\.trigger\)/u,
+      // A rewrite of a VED answer's card keeps its week (fix pass 4): the trigger, or the mark it carries — and so does
+      // the relay of his answer to the AI's question whose holding line went, and a rewrite of one (stage 1b P2). One
+      // home (`ownerRunMaxAgeMs`) for the run and for the «too old» words of every job that tells him.
+      'src/modules/wms/agent/run.ts': /const maxAgeMs = ownerRunMaxAgeMs\(input\);/u,
+      'src/modules/wms/agent/owner-answer-job.ts': /answerNoDraftWhy\(out, ownerRunMaxAgeMs\(input\)\)/u,
+      'src/modules/wms/agent/lesson-job.ts': /answerNoDraftWhy\(out, ownerRunMaxAgeMs\(input\)\)/u,
+      'src/modules/wms/agent/case-answer-job.ts': /ownerRunMaxAgeMs\(\{ trigger: 'case_answer', caseRelay: \{ caseId: c\.id, week \} \}\)/u,
       'src/modules/wms/agent/outbox-store.ts': /anchorMaxAgeMsFor\(clocked\)/u,
     };
     for (const [file, asks] of Object.entries(files)) {
@@ -328,6 +371,10 @@ describe('ONE anchor clock (K2)', () => {
       expect(src, file).toMatch(asks);
       expect(src, file).not.toMatch(/AGENT_LIMITS\.anchorMaxAgeMs/u);
     }
+    // The clock itself is the one file that names the day — and its owner-run door asks the trigger AND the mark.
+    expect(strip(readFileSync('src/modules/wms/agent/anchor-clock.ts', 'utf8'))).toMatch(
+      /anchorMaxAgeMsForTrigger\(input\.calcAnswer \? 'calc_answer' : input\.trigger, input\.caseRelay\?\.week === true\)/u,
+    );
   });
 });
 
@@ -364,14 +411,22 @@ describe('the live head forgives our own send for an OWNER-started reply only (K
     expect(ownerStartedDraft({ kind: 'price', policy: { priceRequestId: 'r' } })).toBe(true);
     expect(ownerStartedDraft({ kind: 'hand_back', policy: {} })).toBe(true);
     expect(ownerStartedDraft({ kind: 'reply', policy: { calcAnswer: { requestId: 'r' } } })).toBe(true);
+    // The relay of his answer to the AI's question (stage 1b P2) — his own words, week or no week.
+    expect(ownerStartedDraft({ kind: 'reply', policy: { caseRelay: { caseId: 'c', week: false } } })).toBe(true);
+    expect(ownerStartedDraft({ kind: 'reply', policy: { caseRelay: { caseId: 'c', week: true } } })).toBe(true);
+    expect(ownerStartedDraft({ kind: 'reply', policy: { caseRelay: { week: true } } })).toBe(false);
     expect(ownerStartedDraft({ kind: 'reply', policy: {} })).toBe(false);
     expect(ownerStartedDraft({ kind: 'reply', policy: { calcAnswer: 'x' } })).toBe(false);
     expect(ownerStartedDraft({ kind: null, policy: null })).toBe(false);
   });
 
-  it('the store forgives only for an owner-started row — every other draft’s set is EMPTY (two inbound replies must not both go)', () => {
+  it('the store forgives another reply’s words only for an owner-started row — every other draft forgives its own turn and the holding lines alone (two inbound replies must not both go)', () => {
     const store = strip(readFileSync('src/modules/wms/agent/outbox-store.ts', 'utf8'));
-    expect(store).toMatch(/const forgivenOut: ReadonlySet<bigint> = ownerStartedDraft\(clocked\)\s*\?\s*new Set\(\(chat\.own_sent \?\? \[\]\)\.map\(\(id\) => BigInt\(id\)\)\)\s*:\s*new Set<bigint>\(\);/u);
+    // K1's set under `ownerStartedDraft` only; on every draft (stage 1b P1) the turn's own earlier parts — part 2 sees
+    // part 1 newer than the anchor — and the holding lines, which answered nothing.
+    expect(store).toMatch(/const forgivenOut: ReadonlySet<bigint> = new Set\(\[\s*\.\.\.\(ownerStartedDraft\(clocked\) \? \(chat\.own_sent \?\? \[\]\) : \[\]\),\s*\.\.\.\(chat\.turn_sent \?\? \[\]\),\s*\]\.map\(\(id\) => BigInt\(id\)\)\);/u);
+    expect(store.match(/chat\.own_sent/gu)).toHaveLength(1);
+    expect(store).toMatch(/AND \(x\.draft_id = \$\{row\.draftId\}::uuid OR \$\{partKindSql\(sql\.raw\('x'\)\)\} = 'holding'\)\s*\) AS turn_sent/u);
     const step = strip(readFileSync('src/modules/wms/agent/send-step.ts', 'utf8'));
     expect(step).toMatch(/liveHeadVerdict\(head, row\.answersTgMessageId, deps\.isNudge, AGENT_LIMITS\.headMessages, facts\.forgivenOut\)/u);
   });

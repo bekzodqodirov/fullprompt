@@ -217,13 +217,15 @@ describe('the payload the keyboard is drawn from (card `cardExtra`, auto-card `a
     const io = readFileSync('src/modules/wms/agent/card-io.ts', 'utf8');
     const drafts = readFileSync('src/modules/wms/agent/drafts.ts', 'utf8');
     // The redraw hands the reply's outbox row too: ❌ «Bekor qilish» while it can still be taken back (fix pass A).
+    // And since stage 1b P3 each copy is drawn in ITS reader's sight (law 4, `cardSightFor`) — `sight` follows `auto`.
     expect(io).toMatch(/auto: autoPayload\(auto, d, sendable, o \?\? null\)/u);
-    expect(io).toMatch(/renderDraftCardFull\(d, o \?\? null, extraNotes, \{[^}]*\bauto \}\)/u);
+    expect(io).toMatch(/renderDraftCardFull\(d, o \?\? null, extraNotes, \{[^}]*\bauto, sight \}\)/u);
     expect(drafts).toMatch(/auto: autoPayload\(auto, row, sendable\)/u);
-    expect(drafts).toMatch(/renderDraftCardFull\(row, null, \[\], \{ auto \}\)/u);
+    expect(drafts).toMatch(/renderDraftCardFull\(row, null, \[\], \{[^}]*\bauto, sight \}\)/u);
     const page = readFileSync('src/modules/wms/agent/web-page.ts', 'utf8');
     // …and the page's own reads beside it (fix pass 1 — the cap and the landed card the bot's copy names too).
-    expect(page).toMatch(/renderDraftCardFull\(d, o, \[\], \{ surface: 'web', auto(?:, [^}]*)? \}\)/u);
+    // The page's card at its reader's own sight (stage 1b P3, law 4) — and with the state, written across lines.
+    expect(page).toMatch(/renderDraftCardFull\(d, o, \[\], \{\s*surface: 'web',\s*auto,[^}]*\bsight: reader\.sight,?\s*\}\)/u);
   });
 });
 

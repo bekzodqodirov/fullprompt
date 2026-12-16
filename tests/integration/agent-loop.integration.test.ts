@@ -1022,7 +1022,7 @@ describe('«💵 Narx yozaman» says what it does — his 6 b, nothing is record
     // Six refusals, six sentences — none of them a raw code.
     const words = new Set(
       (['not_linked', 'not_account_holder', 'bad_number', 'editing_open', 'no_anchor', 'recalculated'] as const).map((code) =>
-        priceRefusalText({ ok: false, code }, 'x'),
+        priceRefusalText({ ok: false, code }, 'x', 'all'),
       ),
     );
     expect(words.size).toBe(6);

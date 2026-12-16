@@ -320,6 +320,35 @@ export const SETTING_DEFAULTS = {
    * super_admin's, on /suhbatlar/ai.
    */
   client_ai_contact: false,
+  /**
+   * The full AI seller's stage 1b «Suhbatni yuritish» (docs/ai-toliq/qurish/STAGE-1B-1C.md §3.4) — every key an
+   * OWN-DOOR (`OWN_DOOR_KEYS`), written on /suhbatlar/ai by the holder or a super_admin (`mayTuneAuto`), as 1a's
+   * hold keys are.
+   *
+   * Minutes of WORKING time a question the AI asked (a case), or a draft waiting for a person, may stand before the
+   * same card goes to the deputy as well (his 11 ⭐ a: 15). 5-240, whole.
+   */
+  agent_escalate_minutes: 15,
+  /**
+   * Working time, the ONE home of it for every AI stage (3a's next working moment and stage 8's first window read
+   * these two, never a second pair): the hours as «HH:MM-HH:MM» Tashkent (the start before the end, inside one day)
+   * and the days as «N-M», 1 = Monday … 7 = Sunday (his 11 ⭐ a: Monday-Saturday 09:00-19:00 — Sunday cards wait for
+   * Monday). Only the colleagues' clocks follow it; the AI answers customers every day, and its night is the pump's
+   * own 22:00-08:00 rule.
+   */
+  agent_work_hours: '09:00-19:00',
+  agent_work_days: '1-6',
+  /**
+   * At most this many messages in ONE reply of the AI (his 13 ⭐ a: 3), counting every message of the turn — the
+   * model's parts, a ready-made sentence and the holding line alike. 1-3; 1 = one message, as before stage 1b.
+   */
+  agent_turn_max_parts: 3,
+  /**
+   * When the AI has asked a person (a case), the customer is told so in a fixed sentence that promises no time (his
+   * 12 ⭐ a) — only while «o‘zi yuborish» is armed on a work number. Off = the case card is written and the customer
+   * hears nothing until the answer.
+   */
+  agent_holding_on: true,
   costing_base_currency: 'USD',
   client_code_prefix: 'GS',
   /**
@@ -469,6 +498,12 @@ export const SETTING_VALIDATORS: Partial<Record<SettingKey, (raw: string) => boo
   agent_avia_days: (raw) => aviaDaysRange(raw) !== null,
   client_ai_contact: yesNoValid,
   lead_assign_ai: (raw) => (LEAD_ASSIGN_AI_MODES as readonly string[]).includes(raw),
+  // Stage 1b (STAGE-1B-1C.md §3.4): the same ceremony — one shape per key, read by its writer and its readers.
+  agent_escalate_minutes: (raw) => wholeIn(raw, AGENT_1B_BOUNDS.escalateMin, AGENT_1B_BOUNDS.escalateMax),
+  agent_work_hours: (raw) => workHoursRange(raw) !== null,
+  agent_work_days: (raw) => workDaysRange(raw) !== null,
+  agent_turn_max_parts: (raw) => wholeIn(raw, 1, AGENT_1B_BOUNDS.turnPartsMax),
+  agent_holding_on: yesNoValid,
 };
 
 /**
@@ -494,6 +529,12 @@ export const OWN_DOOR_KEYS = {
   agent_avia_days: 'agentAi',
   client_ai_contact: 'agentAi',
   lead_assign_ai: 'taqsimot',
+  // Stage 1b (§3.4): the AI page's tuning boxes.
+  agent_escalate_minutes: 'agentAi',
+  agent_work_hours: 'agentAi',
+  agent_work_days: 'agentAi',
+  agent_turn_max_parts: 'agentAi',
+  agent_holding_on: 'agentAi',
 } as const satisfies Partial<Record<SettingKey, 'agentAi' | 'crmSettings' | 'taqsimot'>>;
 
 export type OwnDoorKey = keyof typeof OWN_DOOR_KEYS;
@@ -639,6 +680,92 @@ export const AVIA_DAYS_DEFAULT: AviaDays = aviaDaysRange(SETTING_DEFAULTS.agent_
 export async function aviaDays(): Promise<AviaDays> {
   const raw = await getSetting('agent_avia_days');
   return aviaDaysRange(String(raw)) ?? AVIA_DAYS_DEFAULT;
+}
+
+/**
+ * Stage 1b's bounds (STAGE-1B-1C.md §3.4), ONE home like 1a's: the shapes above and the words that name them read
+ * these. `turnPartsMax` is his 13 ⭐ a — three messages a reply, never more, whatever the setting says.
+ */
+export const AGENT_1B_BOUNDS = {
+  escalateMin: 5,
+  escalateMax: 240,
+  turnPartsMax: 3,
+} as const;
+
+/** The colleagues' working hours, as `workHoursRange` reads them: minutes from Tashkent midnight, start below end. */
+export interface WorkHours {
+  readonly startMin: number;
+  readonly endMin: number;
+}
+
+/** The working days, ISO-numbered (1 = Monday … 7 = Sunday), `from` not above `to` — a week that wraps is no shape. */
+export interface WorkDays {
+  readonly from: number;
+  readonly to: number;
+}
+
+/** Working time — the ONE pair every AI stage's colleague clock reads (§3.4); the customer's clock is not this. */
+export interface AgentWorkTime {
+  readonly hours: WorkHours;
+  readonly days: WorkDays;
+}
+
+/**
+ * «HH:MM-HH:MM», Tashkent wall clock, inside one day (09:00-19:00 his 11 ⭐ a): two-digit hours 00-23 and minutes
+ * 00-59, the start strictly before the end. Null = not that shape; a reader falls back to the default.
+ */
+export function workHoursRange(raw: string): WorkHours | null {
+  const m = /^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)$/u.exec(raw);
+  if (!m) return null;
+  const startMin = Number(m[1]) * 60 + Number(m[2]);
+  const endMin = Number(m[3]) * 60 + Number(m[4]);
+  return startMin < endMin ? { startMin, endMin } : null;
+}
+
+/** «N-M», 1 = Monday … 7 = Sunday, N not above M («1-6» his 11 ⭐ a: Monday-Saturday). Null = not that shape. */
+export function workDaysRange(raw: string): WorkDays | null {
+  const m = /^([1-7])-([1-7])$/u.exec(raw);
+  if (!m) return null;
+  const from = Number(m[1]);
+  const to = Number(m[2]);
+  return from <= to ? { from, to } : null;
+}
+
+/** The shipped Monday-Saturday 09:00-19:00, read by the same shapes — what a value nobody can read falls back to. */
+export const AGENT_WORK_TIME_DEFAULT: AgentWorkTime = {
+  hours: workHoursRange(SETTING_DEFAULTS.agent_work_hours)!,
+  days: workDaysRange(SETTING_DEFAULTS.agent_work_days)!,
+};
+
+/**
+ * Working time (stage 1b §3.4) — the ONE reader of `agent_work_hours` + `agent_work_days`: the escalation's 15 minutes,
+ * the pair's reminders and (3a, 8) the next working moment count in it. Each half falls back to its default alone when
+ * the stored value is not its shape. On the pool: never inside a transaction (#714).
+ */
+export async function readAgentWorkTime(): Promise<AgentWorkTime> {
+  const [hours, days] = await Promise.all([getSetting('agent_work_hours'), getSetting('agent_work_days')]);
+  return {
+    hours: workHoursRange(String(hours)) ?? AGENT_WORK_TIME_DEFAULT.hours,
+    days: workDaysRange(String(days)) ?? AGENT_WORK_TIME_DEFAULT.days,
+  };
+}
+
+/** Minutes of working time before the deputy also gets the card (`agent_escalate_minutes`); the default when not its shape. */
+export async function readAgentEscalateMinutes(): Promise<number> {
+  const raw = await getSetting('agent_escalate_minutes');
+  return SETTING_VALIDATORS.agent_escalate_minutes!(String(raw)) ? Number(raw) : SETTING_DEFAULTS.agent_escalate_minutes;
+}
+
+/** At most this many messages a reply (`agent_turn_max_parts`, 1-3); the default when not its shape. */
+export async function readAgentTurnMaxParts(): Promise<number> {
+  const raw = await getSetting('agent_turn_max_parts');
+  return SETTING_VALIDATORS.agent_turn_max_parts!(String(raw)) ? Number(raw) : SETTING_DEFAULTS.agent_turn_max_parts;
+}
+
+/** Whether the holding line goes (`agent_holding_on`); the default when the stored value is not true / false. */
+export async function readAgentHoldingOn(): Promise<boolean> {
+  const raw = await getSetting('agent_holding_on');
+  return SETTING_VALIDATORS.agent_holding_on!(String(raw)) ? String(raw) === 'true' : SETTING_DEFAULTS.agent_holding_on;
 }
 
 export async function getSetting<K extends SettingKey>(key: K): Promise<SettingValue<K>> {

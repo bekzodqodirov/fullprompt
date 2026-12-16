@@ -38,7 +38,7 @@ export interface EligibilityFacts {
    */
   anchorMaxAgeMs: number;
   anchorAutoSent: boolean;
-  /** Our newest out message's time, for the echo window. */
+  /** Our newest out message's time, for the echo window — a holding line included (last-out `lastOutAny`). */
   lastOutAt: Date | null;
   /**
    * The newest moment the listener saw the customer typing (`agent_conversations.peer_typing_at`) — REQUIRED, like

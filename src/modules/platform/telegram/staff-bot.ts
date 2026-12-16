@@ -399,8 +399,9 @@ export type BotCallback =
   /**
    * The AI sotuvchi's buttons (0138, docs/AI-SOTUVCHI.md §17.7) — ONE grammar
    * `ag:<op>:<uuid>[:<digest>]`. The id is a draft (s e r h g u z a f j l), a
-   * calculation request (p), a tray rule (n k x c b), the agent's holder (t) or
-   * one of his lessons (y v); the digest rides on ✅ and names what the card
+   * calculation request (p), a tray rule (n k x c b), the agent's holder (t),
+   * one of his lessons (y v), a question the machine put to a person (i m) or,
+   * from 1c, an act (o q w d); the digest rides on ✅ and names what the card
    * SHOWED, so a press on a card that has since changed is refused (leak-3) —
    * on «✅ Tarif to'g'ri» (t) it is the stamp of the China column the notice was
    * sent with, on a lesson's «✅ Saqlash» (y) the lesson's one-time token.
@@ -422,11 +423,18 @@ export type BotCallback =
 /**
  * ✅ send · ✏️ edit · ❌ reject · 🙋 his · 💵 price · 🆕 lead · 👤 code · 🚫 personal · ✔ code confirmed ·
  * ↩ not that client · 📌 general · 👤 own · ✖ skip · ⏸ stop the machine's press (0145) · 👎 it sent wrong (0145) ·
- * ✅ the China tariff is right (0148, spec SPEC-P1-v2 §1.6) · ✍️ answer the AI's question (0148, §2.2 — `j`: `q`
- * stays unparsed) · 📝 a lesson for the AI (0148, §3.1 — `l`) · ✅ save that lesson (`y`, with its token) ·
- * ✖ drop it (`v`).
+ * ✅ the China tariff is right (0148, spec SPEC-P1-v2 §1.6) · ✍️ answer the AI's question (0148, §2.2 — `j`) ·
+ * 📝 a lesson for the AI (0148, §3.1 — `l`) · ✅ save that lesson (`y`, with its token) · ✖ drop it (`v`).
+ * Stage 1b's kernel takes the LAST six letters at once, so no later stage takes one twice
+ * (docs/ai-toliq/qurish/STAGE-1B-1C.md §4.0): ✍️ answer a question the machine put to a person (`i`, the id is the
+ * case) · 🙋 take that case's chat (`m`) — both drawn from 1b; ✅ / ✖ an act the machine asked to do (`o` / `q`) ·
+ * 🔗 attach to the named code (`w`, the client's tail rides as the digest, like the echo's) · 🔁 resend a closing
+ * turn (`d`) — drawn from 1c. No letter is left: stage 2 and 3a mint their own prefixes (`ar:`, `aq:`).
  */
-export const AGENT_OPS = ['s', 'e', 'r', 'h', 'p', 'n', 'k', 'x', 'c', 'b', 'g', 'u', 'z', 'a', 'f', 't', 'j', 'l', 'y', 'v'] as const;
+export const AGENT_OPS = [
+  's', 'e', 'r', 'h', 'p', 'n', 'k', 'x', 'c', 'b', 'g', 'u', 'z', 'a', 'f', 't', 'j', 'l', 'y', 'v',
+  'i', 'm', 'o', 'q', 'w', 'd',
+] as const;
 export type AgentOp = (typeof AGENT_OPS)[number];
 
 /**
@@ -998,6 +1006,19 @@ function agentButtons(type: string, payload: Record<string, unknown>): BotButton
     // the customer's words — never under a question a forcing rule put to him (rail's price, the flight's address).
     if (payload.ask === true) return [[{ text: '✍️ Savolga javob', callback_data: `ag:j:${id}` }], first, ...teach, lastRow];
     return [first, ...teach, lastRow];
+  }
+  // The AI's question to a person (stage 1b P2, `agent/case-card.ts`): «✍️ Javob yozish» arms the one-text wait his
+  // answer arrives in, «🙋 Suhbat meniki» takes the chat — both only while the case waits (payload `live`); an
+  // answered, closed or expired card keeps its link alone. The case's id lowercased: the parser's only shape.
+  if (type === 'AgentCase') {
+    const caseId = typeof payload.caseId === 'string' && UUID.test(payload.caseId) ? payload.caseId.toLowerCase() : null;
+    if (!caseId || payload.live !== true) return null;
+    return [
+      [
+        { text: '✍️ Javob yozish', callback_data: `ag:i:${caseId}` },
+        { text: '🙋 Suhbat meniki', callback_data: `ag:m:${caseId}` },
+      ],
+    ];
   }
   // The website table's 14-day notice (0148, spec §1.6): «✅ Tarif to'g'ri» vouches for the column it was sent with.
   if (type === 'AgentTariffNotice') {

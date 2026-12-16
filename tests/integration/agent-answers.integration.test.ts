@@ -138,7 +138,7 @@ function compose(text: string, extra: Record<string, unknown> = {}) {
     name: 'compose_reply',
     input: {
       reply_needed: true,
-      reply_text: text,
+      reply_parts: [text],
       language: 'uz',
       gloss_uz: '',
       category: 'price',
@@ -547,7 +547,7 @@ describe('«💵 Narx yozaman» after the review — the language it answers, an
     await inbound('Narxi qancha?');
     const r = await priceDraftFromText(ownerId, requestId, '1.250');
     expect(r).toEqual({ ok: false, code: 'ambiguous_number', readings: { thousands: 1250, decimal: '1,25' } });
-    expect(priceRefusalText(r as never, '1.250')).toContain('1250 dollarmi yoki 1,25 dollarmi');
+    expect(priceRefusalText(r as never, '1.250', 'all')).toContain('1250 dollarmi yoki 1,25 dollarmi');
     expect(await liveDraft()).toBeNull();
   });
 });

@@ -4,9 +4,11 @@ import {
   CURRENCY_LABEL,
   currenciesNamed,
   currencyOf,
+  hanNumeralRuns,
   MONEY_WORD,
   namesCurrency,
   normalizeDigits,
+  spelledNumeralRuns,
   type Currency,
 } from './digits';
 
@@ -1229,6 +1231,87 @@ export function extractNumbers(
     });
   }
   return out.sort((a, b) => a.index - b.index);
+}
+
+/** What stands where a money figure was, on a card its reader may not quote from (law 4, `maskMoney`'s every caller). */
+export const MASKED_PRICE = '(narx — suhbatda)';
+
+/** What may stand between the two figures of one range — «$10 000-12 000», «10 dan 12 gacha $», «10 до 12». */
+const RANGE_GAP = /^\s*(?:[-–—~]|dan|дан|до|to|تا|到|至)?\s*$/iu;
+/** A numeral in no Latin digit — «५००», «๕๐๐» — which no reader here turns into a figure. */
+const OTHER_DIGITS = /(?:(?![0-9])\p{Nd})+/gu;
+/** …and a range's «gacha» before its currency: «10 dan 12 gacha dollar». */
+const GACHA_MONEY = new RegExp(`^\\s*(?:gacha|гача)\\s*-?(?:${CURRENCY_AFTER_SRC})`, 'iu');
+
+/**
+ * The text with every money figure in it replaced by `placeholder` (1b P3, law 4 on the card): a recipient whose
+ * rights show no price — the VED, his answer 17 «VED narxi va mijoz narxi birga — faqat sizda» — reads the
+ * reply's words and none of its money, and may still approve them. A figure is money by `extractNumbers`' own
+ * reading, the one every check of the reply uses, and its currency written before or after it goes with it; a
+ * range is ONE placeholder. In any sentence that names money at all, a figure the reader could not place («Kub
+ * uchun 110, jami 330 $» — 110 reads `plain`) and a numeral it cannot read — spelled in words («besh yuz dollar»), in
+ * Han («五百元»), in another script's digits — are masked too, a spelled measure there with them: an over-masked kilo
+ * is the safe side of this mask, a leaked price is not.
+ *
+ * The text comes back as `normalizeDigits` reads it when anything was masked, untouched when nothing was.
+ */
+export function maskMoney(text: string, placeholder: string): string {
+  const norm = normalizeDigits(text);
+  const spans: [number, number][] = [];
+  // A figure the reader could not place: money if its sentence names money (below).
+  const plain: [number, number][] = [];
+  for (const f of extractNumbers(text)) {
+    if (f.kind === 'plain') plain.push([f.index, f.index + f.raw.length]);
+    if (f.kind !== 'money') continue;
+    let a = f.index;
+    let b = f.index + f.raw.length;
+    const before = norm.slice(Math.max(0, a - 12), a);
+    const cur = MONEY_BEFORE.exec(before) ?? MONEY_GLUED_BEFORE.exec(before);
+    if (cur) a -= cur[0].length;
+    const tail = norm.slice(b, b + 32);
+    const after = MONEY_AFTER.exec(tail) ?? MONEY_GLUED_AFTER.exec(tail) ?? GACHA_MONEY.exec(tail);
+    if (after) b += after[0].length;
+    spans.push([a, b]);
+  }
+  const money = [...spans];
+  let start = 0;
+  const sentences: [number, number][] = [];
+  for (const m of norm.matchAll(FIGURE_SENTENCE)) {
+    sentences.push([start, m.index + m[0].length]);
+    start = m.index + m[0].length;
+  }
+  sentences.push([start, norm.length]);
+  for (const [s, e] of sentences) {
+    const sentence = norm.slice(s, e);
+    // A sentence names money by a money word, or by a figure the reader itself read as money («jami 330»).
+    if (!MONEY_WORD.test(sentence) && !money.some(([a, b]) => a >= s && b <= e)) continue;
+    for (const [a, b] of plain) if (a >= s && b <= e) spans.push([a, b]);
+    const runs = [
+      ...spelledNumeralRuns(sentence).map((r) => [r.index, r.raw.length] as const),
+      ...hanNumeralRuns(sentence).map((r) => [r.index, r.run.length] as const),
+      ...[...sentence.matchAll(OTHER_DIGITS)].map((m) => [m.index, m[0].length] as const),
+    ];
+    for (const [i, len] of runs) {
+      const tail = norm.slice(s + i + len, s + i + len + 24);
+      const after = MONEY_AFTER.exec(tail) ?? MONEY_GLUED_AFTER.exec(tail);
+      spans.push([s + i, s + i + len + (after ? after[0].length : 0)]);
+    }
+  }
+  if (spans.length === 0) return text;
+  spans.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  const merged: [number, number][] = [];
+  for (const [a, b] of spans) {
+    const last = merged.at(-1);
+    if (last && (a <= last[1] || RANGE_GAP.test(norm.slice(last[1], a)))) last[1] = Math.max(last[1], b);
+    else merged.push([a, b]);
+  }
+  let out = '';
+  let at = 0;
+  for (const [a, b] of merged) {
+    out += norm.slice(at, a) + placeholder;
+    at = b;
+  }
+  return out + norm.slice(at);
 }
 
 function sameValue(a: number, b: number): boolean {

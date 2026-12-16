@@ -10,8 +10,9 @@ import { calcAnswerOverLive } from '@/modules/wms/agent/drafts';
 import { checkAgentReply, WAREHOUSE_SENTENCES, type PolicyInput } from '@/modules/wms/agent/policy';
 import { CALC_PRICE_RULE, chatBlock, CUSTOMS_YES_RULE, stableHead } from '@/modules/wms/agent/prompt';
 import { OWNER_WORD } from '@/modules/wms/agent/persona';
-import { calcCardLineOf, memoryFor, type ComposeReply } from '@/modules/wms/agent/run';
-import { CALC_PRICE_TOOL, TOOL_SPECS, toolSpecsFor, type ToolOutcome } from '@/modules/wms/agent/tools';
+import { calcCardLineOf, memoryFor, settleCalcPrices, type ComposeReply } from '@/modules/wms/agent/run';
+import { joinParts, type TurnPart } from '@/modules/wms/agent/turn';
+import { ASK_OWNER_TOOL, CALC_PRICE_TOOL, TOOL_SPECS, toolSpecsFor, type ToolOutcome } from '@/modules/wms/agent/tools';
 
 /**
  * The full AI seller, part 2 — P3, the VED answer's price, where it is pure (SPEC-P2-v2 §2.1-§2.3, §2.5, §00): the
@@ -177,6 +178,7 @@ function eligible(): AutoGateInput {
       category: 'price',
       language: 'uz',
       body: 'VED javobi keldi: rastamojka 1 359 $ bo‘ladi.',
+      parts: ['VED javobi keldi: rastamojka 1 359 $ bo‘ladi.'],
       confidence: 0.9,
       ledger: [{ kind: 'money', origin: 'tool', tool: CALC_PRICE_TOOL, role: 'total' }],
       hasEstimate: false,
@@ -420,6 +422,23 @@ describe('the run’s memory of a VED price (§2.3) and G11 on it', () => {
     expect(statedCalcMarks('Ikkala yuk: 1359 $ va 1100 $.', [MARK, other])).toEqual([MARK, other]);
   });
 
+  it('a price cut across two messages is the price the customer read — settled in every reading (stage 1b P1)', () => {
+    // «Rastamojka narxi 1» and «359 $ bo‘ladi.» go as two messages and read «…1 359 $ bo‘ladi.» to the customer. The
+    // paragraph reading alone reads a «1» and a «359 $» — neither the VED price — and would forget the price we told.
+    const parts: TurnPart[] = [
+      { kind: 'prose', body: 'Rastamojka narxi 1' },
+      { kind: 'prose', body: '359 $ bo‘ladi.' },
+    ];
+    const replyText = joinParts(parts);
+    const split = memoryFor(ctxWith([]), loop([calcOutcome(false)], replyText), [], 'gsr-t');
+    settleCalcPrices(split, { replyText, parts });
+    expect(split.calcPrices).toEqual([MARK]);
+    // The same words as ONE message with a blank line in it are the paragraph reading only: no price stated.
+    const paragraph = memoryFor(ctxWith([]), loop([calcOutcome(false)], replyText), [], 'gsr-t');
+    settleCalcPrices(paragraph, { replyText });
+    expect(paragraph.calcPrices).toEqual([]);
+  });
+
   it('a rail chat keeps no VED price either (his price, §18.5)', () => {
     const ctx = ctxWith([]);
     ctx.burst = [msg('Temir yo‘l bilan qancha?', 2)];
@@ -429,7 +448,7 @@ describe('the run’s memory of a VED price (§2.3) and G11 on it', () => {
 });
 
 describe('the prompt and the tools with the VED price off — byte for byte (§2.3, §4.3)', () => {
-  const head = (calcPricing: boolean) => stableHead({ styleGuide: null, facts: [], priceArmed: false, calcPricing, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT });
+  const head = (calcPricing: boolean) => stableHead({ askOwner: false, styleGuide: null, facts: [], priceArmed: false, calcPricing, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 });
 
   it('rule 11 gains ONE sentence when on; off, today’s rule 11 ends where it always did', () => {
     expect(head(false)).not.toContain(CALC_PRICE_RULE);
@@ -454,13 +473,16 @@ describe('the prompt and the tools with the VED price off — byte for byte (§2
     // DELIBERATE EDIT (stage 1a P7): the avia tool now tells the run's OWN days (`agent_avia_days`), so `toolSpecsFor`
     // builds that one entry per run — equal to the list's own at the shipped days; every other entry is still the
     // list's own object, in its order.
-    const off = toolSpecsFor({ calcPricing: false, aviaDays: AVIA_DAYS_DEFAULT });
+    // DELIBERATE EDIT (stage 1b P2): the list holds `ask_owner` too, offered only to a run that may ask a person — this
+    // test's runs may not (`ask: false`), so today's list is the closed list less both.
+    const today = TOOL_SPECS.filter((t) => t.name !== ASK_OWNER_TOOL);
+    const off = toolSpecsFor({ calcPricing: false, aviaDays: AVIA_DAYS_DEFAULT, ask: false });
     expect(off.map((t) => t.name)).not.toContain(CALC_PRICE_TOOL);
-    expect(off).toEqual(TOOL_SPECS.filter((t) => t.name !== CALC_PRICE_TOOL));
-    expect(off.every((t, i) => t.name === 'avia_estimate' || t === TOOL_SPECS.filter((x) => x.name !== CALC_PRICE_TOOL)[i])).toBe(true);
-    const on = toolSpecsFor({ calcPricing: true, aviaDays: AVIA_DAYS_DEFAULT });
-    expect(on).toEqual(TOOL_SPECS);
-    expect(on.every((t, i) => t.name === 'avia_estimate' || t === TOOL_SPECS[i])).toBe(true);
+    expect(off).toEqual(today.filter((t) => t.name !== CALC_PRICE_TOOL));
+    expect(off.every((t, i) => t.name === 'avia_estimate' || t === today.filter((x) => x.name !== CALC_PRICE_TOOL)[i])).toBe(true);
+    const on = toolSpecsFor({ calcPricing: true, aviaDays: AVIA_DAYS_DEFAULT, ask: false });
+    expect(on).toEqual(today);
+    expect(on.every((t, i) => t.name === 'avia_estimate' || t === today[i])).toBe(true);
     const spec = TOOL_SPECS.find((t) => t.name === CALC_PRICE_TOOL)!;
     expect(Object.keys((spec.input_schema as { properties: object }).properties)).toEqual([]);
   });

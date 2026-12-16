@@ -504,9 +504,10 @@ export const telegramChatWaits = pgTable(
     primaryKey({ columns: [t.chatId, t.kind] }),
     // Widened by 0141 with 'burst' — the files sent in a row outside a collection (docs/IKKI-ESHIK.md §4.1) —
     // by 0146 with 'receipt_files', a prixod's file collection (docs/PRIXOD-XABARI.md §C.5),
-    // and by 0148 with the AI sotuvchi's «✍️ Savolga javob» and «📝 Tuzatish» (spec §2.2, §3.1).
+    // and by 0148 with the AI sotuvchi's «✍️ Savolga javob» and «📝 Tuzatish» (spec §2.2, §3.1),
+    // and by 0155 with «✍️ Javob yozish» under a case card (stage 1b P2).
     // ONE line on purpose: tests/unit/receipt-arrival.test.ts reads this mirror by its line.
-    check('telegram_chat_waits_kind_check', sql`${t.kind} IN ('task', 'staff_entry', 'ad_visit', 'cabinet_link', 'agent_edit', 'agent_price', 'agent_code', 'burst', 'receipt_files', 'agent_answer', 'agent_lesson')`),
+    check('telegram_chat_waits_kind_check', sql`${t.kind} IN ('task', 'staff_entry', 'ad_visit', 'cabinet_link', 'agent_edit', 'agent_price', 'agent_code', 'burst', 'receipt_files', 'agent_answer', 'agent_lesson', 'agent_case')`),
     check('telegram_chat_waits_window_check', sql`${t.expiresAt} > ${t.armedAt}`),
     check('telegram_chat_waits_payload_check', sql`jsonb_typeof(${t.payload}) = 'object'`),
     index('telegram_chat_waits_expires_idx').on(t.expiresAt),
@@ -1089,9 +1090,10 @@ export const tasks = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [
+    // 0155: + the reserved `agent` (stage 3a's call-back and hand-over tasks). `TASK_ORIGINS` is NOT widened until then.
     check(
       'tasks_origin_check',
-      sql`${t.origin} IS NULL OR ${t.origin} IN ('hand', 'calc', 'calc_return', 'promise', 'automation')`,
+      sql`${t.origin} IS NULL OR ${t.origin} IN ('hand', 'calc', 'calc_return', 'promise', 'automation', 'agent')`,
     ),
     check(
       'tasks_bound_check',

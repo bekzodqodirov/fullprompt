@@ -87,6 +87,7 @@ const row: AgentOutboxRow = {
   replyToTgMessageId: null,
   answersTgMessageId: 50n,
   status: 'agent',
+  partNo: 1,
   step: 'verify',
   nextStepAt: now,
   typingCount: 0,
@@ -287,10 +288,17 @@ describe('agentSendVerdict', () => {
 
   it('a verdict becomes the outcome the store writes', () => {
     expect(verdictOutcome(row, { ok: true })).toBeNull();
-    expect(verdictOutcome({ readDone: true }, { ok: false, final: true, reason: 'account_paused' })).toEqual({
+    expect(verdictOutcome({ readDone: true, partNo: 1 }, { ok: false, final: true, reason: 'account_paused' })).toEqual({
       kind: 'cancel',
       reason: 'account_paused',
       markUnread: true,
+    });
+    // A later part of a turn (stage 1b P1) is released already read — the first part read the chat, and its message
+    // went: the chat is answered, so no badge is given back when the second is cancelled.
+    expect(verdictOutcome({ readDone: true, partNo: 2 }, { ok: false, final: true, reason: 'account_paused' })).toEqual({
+      kind: 'cancel',
+      reason: 'account_paused',
+      markUnread: false,
     });
     const until = new Date(now.getTime() + 60_000);
     expect(verdictOutcome(row, { ok: false, final: false, reason: 'night', until })).toEqual({

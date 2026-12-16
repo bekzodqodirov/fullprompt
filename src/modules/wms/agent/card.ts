@@ -1,9 +1,11 @@
+import { serverMac } from '../../platform/auth/server-mac';
 import { CUT_MARK, STAFF_TEXT_CAP } from '../../platform/notifications/staff-html';
 import type { UnverifiableNumeral } from './digits';
 import type { AgentLocale, ScriptName } from './locale';
 import type { LedgerEntry, NumberKind } from './numbers';
 import type { PolicyCode, PolicyHit, PromiseCategory } from './policy';
 import type { AgentInboundJob } from './queues';
+import { cardTextOf, partsOf } from './turn';
 
 /**
  * The card he approves from (spec §17.7, review leak-3).
@@ -224,13 +226,30 @@ export function agentCardText(c: CardInput): string {
 }
 
 /**
- * The words ✅ sends — the TRIMMED body, his own when he wrote one. The one
- * home for «the body the digest is over»: the card's button, the web page and
- * `decideDraft` all digest this, so a body stored with a trailing newline can
- * no longer draw a button whose digest the decision never matches (A12 — it
- * answered `stale_card` for ever).
+ * The words ✅ APPROVES, as the card draws them — the turn's parts with
+ * `PART_SEPARATOR` between them (turn `cardTextOf` over `partsOf`), his own
+ * words when he wrote them (always one part). The one home for «the text the
+ * digest is over»: the card's button, the web page and `decideDraft` all
+ * digest this, so a press approves the split he SAW (stage 1b P1), and a body
+ * stored with a trailing newline can no longer draw a button whose digest the
+ * decision never matches (A12 — it answered `stale_card` for ever). `policy`
+ * is REQUIRED: it is where the parts live, and a caller that left it out
+ * would digest a three-part turn as one text and refuse its own card. One
+ * part draws no separator, so a one-part turn's text is the trimmed body it
+ * always was — a card written before parts keeps its ✅ across the deploy.
  */
-export function digestBody(d: { finalBody: string | null; proposedBody: string | null }): string {
+export function digestBody(d: { finalBody: string | null; proposedBody: string | null; policy: unknown }): string {
+  return cardTextOf(partsOf(d));
+}
+
+/**
+ * The turn as ONE text — the stored body, his own when he wrote one: what the
+ * gate's facts, the loop detector, the policy's re-run and his ✏️ box read.
+ * Always `joinParts(partsOf(d))` (pinned by a unit test): `partsOf` sends the
+ * stored parts only while they make this very text. Never the press digest's
+ * text — that is `digestBody`, which draws the separator.
+ */
+export function joinedBody(d: { finalBody: string | null; proposedBody: string | null }): string {
   return (d.finalBody ?? d.proposedBody ?? '').trim();
 }
 
@@ -259,10 +278,22 @@ function canonicalJson(value: unknown): string {
  * changed card refuses the old press (leak-3). Over the trimmed body whatever
  * the caller passed (whitespace at the ends is not part of what is sent), and
  * over the actions' canonical JSON (key order is not part of what they say).
+ *
+ * KEYED (stage 1b P3). Since the AI seat's cards reach the pair, a deputy whose
+ * sight hides the price (law 4 — `cardSightFor` 'none') holds this digest on
+ * his ✅ while his copy reads «(narx — suhbatda)»; an unkeyed 32-bit hash over
+ * the REAL body was a price he could recover offline, by hashing candidate
+ * figures into the text he can see until one matched. Under the server's key
+ * (server-mac `serverMac`, purpose `agent-card`) nobody without the key can
+ * compute a digest at all, so it says «this card» and nothing about what the
+ * card hides. Without a key — a developer's machine, a unit test with no
+ * `SESSION_SECRET` — it is FNV-1a, which is what it always was: equality only.
  */
 export function cardDigest(body: string, actions: readonly unknown[]): string {
   const s = `${body.trim()}\u0000${canonicalJson(actions)}`;
-  // FNV-1a, 32 bits, as eight hex characters — the callback grammar's `[0-9a-f]{8}`.
+  // Eight hex characters either way — the callback grammar's `[0-9a-f]{8}`.
+  const keyed = serverMac('agent-card', s);
+  if (keyed) return keyed.subarray(0, 4).toString('hex');
   let hash = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) {
     hash ^= s.charCodeAt(i);

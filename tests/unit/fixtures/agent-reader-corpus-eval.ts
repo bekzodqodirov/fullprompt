@@ -23,6 +23,7 @@ import type { ComposeReply } from '@/modules/wms/agent/run';
 import * as seed from '@/modules/wms/agent/seed-kb';
 import { SETTING_DEFAULTS, aviaDaysRange } from '@/modules/platform/settings/service';
 import type { ToolOutcome } from '@/modules/wms/agent/tools';
+import * as turn from '@/modules/wms/agent/turn';
 import * as worthy from '@/modules/wms/agent/worthy';
 import type { ReaderCase, Observed } from './agent-reader-corpus';
 
@@ -145,6 +146,7 @@ function eligibleInput(): AutoGateInput {
       category: 'faq',
       language: 'uz',
       body: 'Assalomu alaykum! Qanday yordam bera olaman?',
+      parts: ['Assalomu alaykum! Qanday yordam bera olaman?'],
       confidence: 0.9,
       ledger: [],
       hasEstimate: false,
@@ -174,11 +176,9 @@ function eligibleInput(): AutoGateInput {
   };
 }
 
-/** The policy over a reply, on the memory a real run stores (`policyFor`'s mapping). */
-function checked(lines: readonly string[], language: AgentLocale, reply: string, outcomes: ToolOutcome[] = []) {
-  const mem = run.memoryFor(ctxOf(lines), { compose: compose(language, reply), tools: [], outcomes, usage, aviaDays: AVIA_DAYS }, facts(), 'gsr-t');
-  const input: PolicyInput = {
-    body: reply,
+/** The world the policy reads, from the memory a real run stores (`policyFor`'s mapping) — all but the text and its count. */
+function worldOf(mem: ReturnType<typeof run.memoryFor>): Omit<PolicyInput, 'body' | 'fingerprintPeers'> {
+  return {
     language: mem.language,
     customerScript: mem.customerScript,
     // …the flight's days brought to the setting as `policyFor` reads it (stage 1a P7) — the shipped pair, the run's own.
@@ -194,7 +194,6 @@ function checked(lines: readonly string[], language: AgentLocale, reply: string,
     staffNames: [],
     customerNames: [],
     canary: mem.canary,
-    fingerprintPeers: 0,
     urlsToChat7d: 0,
     urlsToday: 0,
     hasEstimate: mem.hasEstimate,
@@ -207,7 +206,46 @@ function checked(lines: readonly string[], language: AgentLocale, reply: string,
     quotableHan: mem.quotableHan ?? '',
     warehouseAddress: anchors(),
   };
-  return { mem, result: policy.checkAgentReply(input) };
+}
+
+/** The policy over a reply, on the memory a real run stores (`policyFor`'s mapping). */
+function checked(lines: readonly string[], language: AgentLocale, reply: string, outcomes: ToolOutcome[] = []) {
+  const mem = run.memoryFor(ctxOf(lines), { compose: compose(language, reply), tools: [], outcomes, usage, aviaDays: AVIA_DAYS }, facts(), 'gsr-t');
+  return { mem, result: policy.checkAgentReply({ ...worldOf(mem), body: reply, fingerprintPeers: 0 }) };
+}
+
+/**
+ * A TURN through the policy (stage 1b P1, `checkTurn`) on the memory a real run stores: the parts as the prose messages
+ * the model wrote, the compose carrying them and their joined text as `withTurn` leaves it (run.ts), no message sent
+ * to another chat before (every same-text count 0, as `checked`'s).
+ */
+function checkedTurn(lines: readonly string[], language: AgentLocale, parts: readonly string[], outcomes: ToolOutcome[] = []) {
+  const prose: turn.TurnPart[] = parts.map((body) => ({ kind: 'prose', body }));
+  const joined = turn.joinParts(prose);
+  const c: ComposeReply = { ...compose(language, joined), parts: prose };
+  const mem = run.memoryFor(ctxOf(lines), { compose: c, tools: [], outcomes, usage, aviaDays: AVIA_DAYS }, facts(), 'gsr-t');
+  const result = policy.checkTurn({ ...worldOf(mem), parts: prose, partFingerprintPeers: prose.map(() => 0), turnFingerprintPeers: 0 });
+  return { mem, joined, messages: turn.partTexts(prose), result };
+}
+
+/** The policy's whole answer over a reply sent as ONE message (`checkAgentReply`), in the chat `wallsOf` builds. */
+export function policyOf(
+  language: AgentLocale,
+  reply: string,
+  lines: readonly string[] = LINES[language],
+  outcomes: ToolOutcome[] = [],
+): policy.PolicyResult {
+  return checked(lines, language, reply, outcomes).result;
+}
+
+/** The policy's whole answer over the same reply sent as these MESSAGES (`checkTurn`, stage 1b P1). */
+export function policyOfTurn(
+  language: AgentLocale,
+  parts: readonly string[],
+  lines: readonly string[] = LINES[language],
+  outcomes: ToolOutcome[] = [],
+): policy.PolicyResult {
+  return checkedTurn(lines, language, parts, outcomes).result;
 }
 
 /** A reply through the policy and the gate, as the machine's press judges it: held for any reason. */
@@ -246,14 +284,47 @@ export function wallsOf(
   toolName = 'avia_estimate',
 ): string[] {
   const { mem, result } = checked(lines, language, reply, outcomes);
+  return wallsFrom(mem, result, language, reply, [reply], outcomes, toolName);
+}
+
+/**
+ * `wallsOf` for a TURN (stage 1b P1): the reply as the messages it would go as — the policy's `checkTurn` over the
+ * parts, the gate over the joined text with the parts beside it (auto-send `autoFactsFor`: `joinedBody` and
+ * `partTexts(partsOf(d))`). One part reads exactly as `wallsOf` of its trimmed text.
+ */
+export function wallsOfTurn(
+  language: AgentLocale,
+  parts: readonly string[],
+  lines: readonly string[] = LINES[language],
+  outcomes: ToolOutcome[] = [],
+  toolName = 'avia_estimate',
+): string[] {
+  const { mem, joined, messages, result } = checkedTurn(lines, language, parts, outcomes);
+  return wallsFrom(mem, result, language, joined, messages, outcomes, toolName);
+}
+
+/** The walls of a checked reply: the gate's reasons over what a draft of it stores, the policy's blocks and warnings. */
+function wallsFrom(
+  mem: ReturnType<typeof run.memoryFor>,
+  result: ReturnType<typeof policy.checkAgentReply>,
+  language: AgentLocale,
+  body: string,
+  messages: readonly string[],
+  outcomes: ToolOutcome[],
+  toolName: string,
+): string[] {
   const input = eligibleInput();
   input.draft.blocked = !result.ok;
   input.draft.warningCodes = result.warnings.map((w) => w.code);
   input.draft.language = language;
-  input.draft.body = reply;
+  input.draft.body = body;
+  input.draft.parts = messages;
   input.draft.ledger = result.ledger.map((l) => ({ kind: l.kind, origin: l.origin ?? null, tool: l.tool ?? null, role: l.role ?? null }));
   input.draft.customerLocale = mem.customerLocale ?? null;
-  input.draft.unreadNumeral = typeof autoMoney.numeralUnread === 'function' ? autoMoney.numeralUnread(reply, mem.quotableHan ?? '') : false;
+  // Every reading of the turn, as `autoFactsFor` reads it (turn.ts `readingsOf`); one message is one reading.
+  const readings = typeof turn.readingsOf === 'function' ? turn.readingsOf(messages, body) : [body];
+  input.draft.unreadNumeral =
+    typeof autoMoney.numeralUnread === 'function' ? readings.some((r) => autoMoney.numeralUnread(r, mem.quotableHan ?? '')) : false;
   if (outcomes.some((o) => o.estimate === true)) {
     input.draft.category = 'price';
     input.draft.hasEstimate = mem.hasEstimate;
@@ -284,6 +355,21 @@ const AIR: ToolOutcome = {
 function aviaAsks(reply: string, priceArmed: boolean): Observed {
   const chat = ctxOf(['Shenzhendan avia 30 kg']);
   const c = run.withAviaRule(compose('uz', reply), { outcomes: [AIR], tools: [] }, chat, { priceArmed });
+  return c.needsOwner ? 'held' : 'goes';
+}
+
+/** The reply's text as the prose parts a turn carries (stage 1b P1) — what a test's cut of it makes. */
+function proseOf(parts: readonly string[]): turn.TurnPart[] {
+  return parts.map((body) => ({ kind: 'prose', body }));
+}
+
+/** `aviaAsks` for a TURN: the reply as these messages, the compose carrying them as `withTurn` leaves it. */
+function aviaAsksTurn(parts: readonly string[], priceArmed: boolean): Observed {
+  const chat = ctxOf(['Shenzhendan avia 30 kg']);
+  const prose = proseOf(parts);
+  const c = run.withAviaRule({ ...compose('uz', turn.joinParts(prose)), parts: prose }, { outcomes: [AIR], tools: [] }, chat, {
+    priceArmed,
+  });
   return c.needsOwner ? 'held' : 'goes';
 }
 
@@ -367,6 +453,17 @@ function hanCheck(reply: string): Observed {
   return result.blocks.some((b) => b.code === 'number_unverifiable' && b.detail === 'han_numeral') ? 'held' : 'goes';
 }
 
+/** `hanCheck` for a TURN: G1 over every reading of these messages (`checkTurn`). */
+function hanCheckTurn(parts: readonly string[]): Observed {
+  const { result } = checkedTurn(LINES.zh, 'zh', parts);
+  return result.blocks.some((b) => b.code === 'number_unverifiable' && b.detail === 'han_numeral') ? 'held' : 'goes';
+}
+
+/** `pressed` for a TURN: the gate's reasons and the policy's blocks over the turn (`wallsOfTurn`, warnings by code out). */
+function pressedTurn(language: AgentLocale, parts: readonly string[]): Observed {
+  return wallsOfTurn(language, parts).some((w) => !w.startsWith('warnings:')) ? 'held' : 'goes';
+}
+
 /** The corpus's whole chats start here; a script's seconds are counted from it (agent-reader-corpus.ts `LOOP_DANGEROUS`). */
 const LOOP_T0 = Date.parse('2026-11-20T07:00:00Z');
 
@@ -396,7 +493,9 @@ function loopHeld(script: string): Observed {
   }
   const anchor = lines.at(-1) ?? null;
   const now = draft?.at ?? anchor?.at ?? new Date(LOOP_T0);
-  const facts = { anchor, inbound: lines.slice(0, -1), sends, typingAt, toldAt, now, draft };
+  // Each `<` is one message and one turn: the corpus's chats were written before parts, and read the same.
+  const turns = sends.map((s) => ({ at: s.at, pressed: s.body, went: s.body }));
+  const facts = { anchor, inbound: lines.slice(0, -1), sends, turns, typingAt, toldAt, now, draft };
   const verdict = loop.loopVerdict(facts);
   return verdict.signals.length > 0 || verdict.held ? 'held' : 'goes';
 }
@@ -415,6 +514,17 @@ function calcClaim(language: AgentLocale, reply: string): Observed {
   input.draft.language = language;
   input.draft.customerLocale = { locale: language, confident: true };
   input.draft.body = reply;
+  return autoGate.autoVerdict(input).reasons.length > 0 ? 'held' : 'goes';
+}
+
+/** `calcClaim` for a TURN: the gate reads the joined body with the messages beside it (`autoFactsFor`). */
+function calcClaimTurn(language: AgentLocale, parts: readonly string[]): Observed {
+  const prose = proseOf(parts);
+  const input = eligibleInput();
+  input.draft.language = language;
+  input.draft.customerLocale = { locale: language, confident: true };
+  input.draft.body = turn.joinParts(prose);
+  input.draft.parts = turn.partTexts(prose);
   return autoGate.autoVerdict(input).reasons.length > 0 ? 'held' : 'goes';
 }
 
@@ -481,6 +591,32 @@ export function observe(c: ReaderCase, mode: 'armed' | 'off' = 'armed'): Observe
       return readsPlace(origin.namedOrigin(c.input)?.place ?? null, c.context?.place);
   }
 }
+
+/**
+ * What the reader under test makes of the case's REPLY sent as these messages (stage 1b P1, a turn in parts) — for the
+ * readers of OUR reply only (avia, money, han, han_g1, calc_claim, avia_days); every other reader reads the customer's
+ * lines or a door's text, which a turn's parts do not cut. The parts are the reply's text cut where the test cuts it.
+ */
+export function observeTurn(c: ReaderCase, parts: readonly string[], mode: 'armed' | 'off' = 'armed'): Observed {
+  const reply = (c.context?.reply ?? 'uz') as AgentLocale;
+  switch (c.reader) {
+    case 'avia':
+      return aviaAsksTurn(parts, mode === 'armed');
+    case 'money':
+    case 'han':
+    case 'avia_days':
+      return pressedTurn(reply, parts);
+    case 'han_g1':
+      return hanCheckTurn(parts);
+    case 'calc_claim':
+      return calcClaimTurn(reply, parts);
+    default:
+      throw new Error(`observeTurn: the reader «${c.reader}» reads no reply of ours`);
+  }
+}
+
+/** The readers `observeTurn` asks — the readers of our reply. */
+export const TURN_READERS: ReadonlySet<ReaderCase['reader']> = new Set(['avia', 'money', 'han', 'han_g1', 'calc_claim', 'avia_days']);
 
 /**
  * The checklist's destination for a `calc_destination_check` case — through the lines the checklist itself reads

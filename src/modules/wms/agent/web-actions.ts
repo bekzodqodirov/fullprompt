@@ -52,14 +52,17 @@ import { confirmTariff, TariffConfirmError } from './tariff-watch';
  * decisions on /suhbatlar/ai, one function»). Every action here asks the
  * page's own door first — `mayRunAgent`, the configured owner or the
  * super_admin role (fit-11) — and then calls the ONE function the bot calls,
- * which asks its own narrower question (a draft is decided by its account
- * holder alone, leak-5). A refusal comes back as a CODE the page turns into
- * words; nothing here prints a sentence of its own.
+ * which asks its own narrower question (a draft is decided by whoever its
+ * press would take — a personal account's holder alone, leak-5; on the AI
+ * number its pair, stage 1b P3 — speakers `maySpeakForSeat`, and the
+ * knowledge by the head alone, `mayApproveKnowledge`). A refusal comes back as
+ * a CODE the page turns into words; nothing here prints a sentence of its own.
  *
  * The pause clear and the cancel of a waiting reply are not behind the page's
  * door: a pause is any connected account's (his Q13 ⭐ — the account's own
  * manager or the super_admin role), and a waiting reply is cancelled from the
- * conversation, by its holder.
+ * conversation, by whoever decides its card (its holder; on the AI number its
+ * pair, stage 1b P3).
  */
 
 export interface AgentActionResult {
@@ -411,8 +414,10 @@ export async function clearPauseAction(accountId: string): Promise<AgentActionRe
 }
 
 /**
- * Take back an approved AI reply that has not left yet — its account holder
- * only, from the conversation it would have gone to. Every surface that
+ * Take back an approved AI reply that has not left yet — whoever decides its
+ * card (the account holder; on the AI number its pair, stage 1b P3 — web-thread
+ * `cancelAgentReply` asks `maySpeakForSeat`), from the conversation it would
+ * have gone to. Every surface that
  * draws that conversation is revalidated (reply-actions' rule: a lead card's
  * path is the screen the person is on).
  */
@@ -437,11 +442,12 @@ export async function cancelAgentReplyAction(outboxId: string, path: string | nu
 /**
  * «🤖 O‘zi yuborish» on the page (§18.3) — the same functions the bot's
  * «/agent auto», ⏸ and 👎 call, which ask their own narrower question (arm:
- * the account holder; disarm: he or a super_admin; ⏸ and 👎: the draft's
- * holder). Each refusal comes back as its OWN page code (`auto_…`): the
- * services share words like `not_found` and `not_account_holder` with the
- * draft decisions, and the page must not say «qoralama topilmadi» about a
- * switch.
+ * the account holder; disarm: he or a super_admin; ⏸: whoever decides the
+ * card — its holder, on the AI number its pair, stage 1b P3; 👎: they, or
+ * whoever may arm the layer). Each refusal comes back as its OWN page code
+ * (`auto_…`): the services share words like `not_found` and
+ * `not_account_holder` with the draft decisions, and the page must not say
+ * «qoralama topilmadi» about a switch.
  */
 export async function agentAutoArmAction(armed: boolean): Promise<AgentActionResult> {
   return run(async ({ actor, ctx }) => {
@@ -600,7 +606,9 @@ export async function agentAutoFeedbackAction(draftId: string): Promise<AgentAct
 
 /**
  * «📝 Tuzatish» on the page (spec SPEC-P1-v2 §3) — the bot's own writer (`lessons.ts`), behind the page's door:
- * whoever it admits may teach, and only the account holder's lesson rewrites a card (the service asks). Each
+ * whoever it admits may teach, and a lesson rewrites a card only where the service takes it (lessons `teachesOn`:
+ * the agent's own account, by its holder — on the AI number by the head of «Kim javob beradi», never the deputy,
+ * stage 1b P3). Each
  * refusal comes back as its OWN page code (`lesson_…`); a saved lesson answers with the bot's own sentence.
  */
 
@@ -610,9 +618,9 @@ function lessonRefused(r: Exclude<LessonResult, { ok: true }>): AgentActionResul
 }
 
 /**
- * 📝 pressed — BEFORE the box opens (§3.1, the `agentEditOpenAction` precedent): the holder's press on a reply
- * counting down stops it on the server, so the AI's own text cannot go while he types why it is wrong. «Kech» once
- * the machine pressed — said, and the box opens all the same: the lesson still teaches.
+ * 📝 pressed — BEFORE the box opens (§3.1, the `agentEditOpenAction` precedent): a press whose lesson would rewrite
+ * the reply (lessons `teachesOn`) stops a countdown on the server, so the AI's own text cannot go while he types why
+ * it is wrong. «Kech» once the machine pressed — said, and the box opens all the same: the lesson still teaches.
  */
 export async function agentLessonOpenAction(draftId: string): Promise<AgentActionResult> {
   return run(async ({ actor }) => {
@@ -623,7 +631,10 @@ export async function agentLessonOpenAction(draftId: string): Promise<AgentActio
   });
 }
 
-/** The box's save — itself the confirmation (§3.2). The holder's lesson on a card still waiting rewrites it (§3.4). */
+/**
+ * The box's save — itself the confirmation (§3.2). A lesson on a card still waiting rewrites it where `teachesOn`
+ * takes it (§3.4; on the AI number the head's, never the deputy's).
+ */
 export async function agentLessonSaveAction(draftId: string, text: string): Promise<AgentActionResult> {
   return run(async ({ actor, ctx }) => {
     const r = await lessonFromPage(actor, { draftId, text: typeof text === 'string' ? text : '' }, ctx);

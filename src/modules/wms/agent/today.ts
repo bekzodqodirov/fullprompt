@@ -103,8 +103,13 @@ export function capReached(
  * (decide `redraftNewest`). A reply he cancelled, one that failed or expired,
  * reached nobody (review: «javob allaqachon tasdiqlangan» over a cancelled
  * send told him not to answer a line nothing had answered).
+ *
+ * `parked` (stage 1b P1): a turn's later part, waiting for the one before it —
+ * approved and on its way like its head, so a ✅ budgets the WHOLE turn (every
+ * row is a message against the day's ceiling) and a cancelled turn's parked
+ * rows, cancelled with it, count nothing.
  */
-export const OUTBOX_GOING = ['agent', 'sending', 'sent', 'unknown'] as const;
+export const OUTBOX_GOING = ['agent', 'parked', 'sending', 'sent', 'unknown'] as const;
 
 /**
  * Today's AI sends on an account against the day's ceiling (fit-8, his Q11 ⭐):

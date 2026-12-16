@@ -21,6 +21,7 @@ import type { AgentContext, ChatMessage } from '@/modules/wms/agent/context';
  */
 
 const ID = '0f1e2d3c-4b5a-4968-8776-655443322110';
+const DAY_MS = 24 * 60 * 60_000;
 
 function compose(over: Partial<ComposeReply> = {}): ComposeReply {
   return {
@@ -237,7 +238,11 @@ describe('«javobingizda raqam bo‘lsa — karta» is asked of HIS words, never
 
   it('the redraft’s mark carries it and the question’s own edit stamp — written where the redraft is (run `fromAnswer`)', () => {
     const src = readFileSync('src/modules/wms/agent/run.ts', 'utf8');
-    expect(src).toMatch(/figures: answerHoldsFigure\(answer\.text\)/u);
+    // DELIBERATE EDIT (stage 1b P2): ONE builder (`markOf`) reads the figure for both of his answers — his ✍️ to a
+    // draft's question and his answer to the AI's own question (a case) — and each passes HIS words, never the ledger's.
+    expect(src).toMatch(/figures: answerHoldsFigure\(text\)/u);
+    expect(src).toMatch(/markOf\(answer\.text, \{/u);
+    expect(src).toMatch(/markOf\(caseAnswer\.text, \{/u);
     expect(src).toMatch(/questionAnchorEditedAt: answer\.questionAnchorEditedAt\?\.toISOString\(\) \?\? null/u);
     // …and the job hands the QUESTION draft's stamp, never the redraft's.
     expect(readFileSync('src/modules/wms/agent/owner-answer-job.ts', 'utf8')).toMatch(/questionAnchorEditedAt: q\.anchorEditedAt/u);
@@ -429,17 +434,19 @@ describe('the redraft’s instruction (§2.2, judge learn)', () => {
   });
 
   it('prompt rule 1 says the task’s answer is a source too — in the cached head, once', () => {
-    const head = stableHead({ styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT });
+    const head = stableHead({ askOwner: false, styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 });
     expect(head.split(`VAZIFAdagi ${OWNER_WORD}ning javobi ham manba`)).toHaveLength(2);
   });
 });
 
 describe('«✍️ Savolga javob» on the card (§2.2)', () => {
-  it('a question the MODEL raised offers it, first, and its callback parses', () => {
+  it('a question the MODEL raised offers it, first, and its callback parses — `j`, never stage 1b’s `q` (an act’s ✖)', () => {
     const rows = buttonsFor('AgentDraft', { draftId: ID, digest: 'a1b2c3d4', live: true, blocked: false, kind: 'reply', ask: true });
     expect(rows![0]).toEqual([{ text: '✍️ Savolga javob', callback_data: `ag:j:${ID}` }]);
     expect(parseCallback(`ag:j:${ID}`)).toEqual({ kind: 'agent', op: 'j', id: ID });
-    expect(parseCallback(`ag:q:${ID}`)).toBeNull();
+    // `q` is parsed since stage 1b (it refuses an act, 1c); a non-letter is the «unknown op» now.
+    expect(parseCallback(`ag:q:${ID}`)).toEqual({ kind: 'agent', op: 'q', id: ID });
+    expect(parseCallback(`ag:7:${ID}`)).toBeNull();
   });
 
   it('…no question, a dead card, or a forced one: none', () => {
@@ -524,8 +531,25 @@ describe('every way his answer makes no reply is said (§2.2)', () => {
       { outcome: 'no_reply' },
       { outcome: 'error', reason: 'wall_clock' },
     ];
-    for (const out of outcomes) expect(answerNoDraftWhy(out), JSON.stringify(out)).toMatch(/\S/u);
-    expect(answerNoDraftWhy({ outcome: 'draft', draftId: ID, blocked: false })).toBeNull();
+    for (const out of outcomes) expect(answerNoDraftWhy(out, DAY_MS), JSON.stringify(out)).toMatch(/\S/u);
+    expect(answerNoDraftWhy({ outcome: 'draft', draftId: ID, blocked: false }, DAY_MS)).toBeNull();
+  });
+
+  it('«too old» names the clock the run kept — a week for a rewrite that keeps the week, never «24 soatdan» about it', () => {
+    for (const out of [
+      { outcome: 'skipped', reason: 'no_fresh_inbound' },
+      { outcome: 'refused', reason: 'too_old' },
+    ] satisfies RunResult[]) {
+      expect(answerNoDraftWhy(out, DAY_MS), JSON.stringify(out)).toContain('24 soatdan');
+      expect(answerNoDraftWhy(out, 7 * DAY_MS), JSON.stringify(out)).toContain('7 kundan');
+      expect(answerNoDraftWhy(out, 7 * DAY_MS), JSON.stringify(out)).not.toContain('24 soat');
+    }
+    // Both jobs hand it the clock their run kept — the one home (`ownerRunMaxAgeMs`), never a number of their own.
+    for (const file of ['src/modules/wms/agent/owner-answer-job.ts', 'src/modules/wms/agent/lesson-job.ts']) {
+      const src = readFileSync(file, 'utf8');
+      expect(src, file).toMatch(/answerNoDraftWhy\(out, ownerRunMaxAgeMs\(input\)\)/u);
+      expect(src, file).toMatch(/runOwnerTriggered\(input, deps\)/u);
+    }
   });
 });
 

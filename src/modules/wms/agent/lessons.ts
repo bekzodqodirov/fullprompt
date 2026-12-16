@@ -5,18 +5,18 @@ import { db } from '../../platform/db/client';
 import { agentDrafts, agentLessons, users } from '../../platform/db/schema';
 import { enqueue } from '../../platform/jobs/boss';
 import { logger } from '../../platform/logger';
-import { notifyStaffTelegram } from '../../platform/notifications/staff';
 import { afterPressOf, machinePressedReply, stopAutoForPerson, STOP_AUTO_WORDS, type AfterPress } from './auto-send';
 import { answeredNow } from './card-io';
 import { knownNamesFor } from './chat-names';
 import { agentFullP1Ready, agentRunning, mayRunAgent, readAgentConfig } from './config';
 import { personalBitsWithBook } from './kb';
-import { currencyBesideQuantity, namesCurrency, normalizeDigits, spelledNumeralRuns } from './digits';
-import { extractNumbers, LESSON_COUNT_AFTER } from './numbers';
 import { fitLessons, lessonsBlock, lessonsChars, LESSON_LIMITS, type LessonSetMark, type PromptLesson } from './lesson-rules';
+import { lessonShapeRefusal } from './lesson-money';
 import { ANSWER_RUN_STALE_MS } from './owner-answer';
 import { OWNER_WORD } from './persona';
 import { JOB_AGENT_OWNER_ANSWER, type AgentOwnerAnswerJob } from './queues';
+import { notifySeatCard, priceWordsFor } from './seat-cards';
+import { mayApproveKnowledge } from './speakers';
 import { knownNamesForMask } from './style';
 import type { DraftPolicyJson } from './types';
 
@@ -31,9 +31,11 @@ import type { DraftPolicyJson } from './types';
  * is ECHOED before it counts («✅ Saqlash / ✖ Bekor», the yes carrying a one-time token): a text typed into a wait
  * he forgot must not become a rule in every prompt by itself. The page's save is itself the confirmation.
  *
- * On a card still waiting for his ✅ the confirmed lesson also REDRAFTS that reply (§3.4) — the account holder's
- * lesson only (a draft is decided by its holder alone), through the queued owner-triggered run, with no «o'zi
- * yuborish» plan: a reply he has just judged wrong comes back as an ordinary card. On a sent card it only teaches.
+ * On a card still waiting for his ✅ the confirmed lesson also REDRAFTS that reply (§3.4) — only a lesson of whoever
+ * approves knowledge on the card's account (stage 1b P3, `mayApproveKnowledge`: the account itself, or its supervisor
+ * while it is the AI seat — never the deputy, «only he approves knowledge»), through the queued owner-triggered run,
+ * with no «o'zi yuborish» plan: a reply he has just judged wrong comes back as an ordinary card. On a sent card it
+ * only teaches.
  */
 
 export type LessonRefusal =
@@ -52,7 +54,9 @@ export type LessonRefusal =
 export const LESSON_WORDS: Record<LessonRefusal, string> = {
   not_ready: 'Server hali yangilanmagan — keyinroq bosing.',
   not_found: 'Topilmadi',
-  forbidden: 'Saboqni faqat AI sotuvchi akkaunti egasi yoki super admin yozadi.',
+  // «rahbar» is the position's ONE word (persona.ts `OWNER_WORD`, the fence of agent-persona.test.ts): the designated
+  // supervisor of the AI seat IS the person above the AI, so these staff sentences name it through the same constant.
+  forbidden: `Saboqni faqat AI sotuvchi akkaunti egasi, AI raqamining ${OWNER_WORD}i yoki super admin yozadi.`,
   not_teachable: 'Bu kartadagi matn AI yozgan emas — tuzatish AI yozgan javobga yoziladi.',
   empty: 'Saboq bo‘sh.',
   too_long: `Saboq juda uzun — ${LESSON_LIMITS.maxChars} belgigacha, qisqa qoida qilib yozing.`,
@@ -104,6 +108,9 @@ export function lessonWhyRow(draftId: string): { text: string; callback_data: st
   return [[{ text: '📝 Sababini yozish', callback_data: `ag:l:${draftId}` }]];
 }
 
+/** The money reader moved to its own pure home (stage 1b: the case writer asks it too); its callers keep this name. */
+export { lessonShapeRefusal };
+
 type DraftRow = typeof agentDrafts.$inferSelect;
 type LessonRow = typeof agentLessons.$inferSelect;
 
@@ -121,79 +128,30 @@ export function lessonTeachable(d: Pick<DraftRow, 'kind' | 'finalBody' | 'needsO
   return d.kind !== 'price' && (d.finalBody === null || d.needsOwner);
 }
 
-/** Is THIS draft one a confirmed lesson may rewrite — a reply of the machine's still waiting for his ✅? */
-function redraftable(d: Pick<DraftRow, 'status' | 'kind' | 'finalBody'>): boolean {
+/**
+ * Does this person teach on a card of `managerUserId` (stage 1b P3): the account must be the agent's, and the person
+ * one who approves knowledge on it — the account itself, or its supervisor while it is the AI seat
+ * (`mayApproveKnowledge`; never the deputy, never a super_admin by role alone). Before 1b this was «the account is the
+ * agent's AND the presser is that account», which after P3 locked the supervisor — the one reading the seat's cards —
+ * out of every lesson.
+ */
+async function teachesOn(actorId: string, config: { ownerUserId: string | null } | null, managerUserId: string): Promise<boolean> {
+  return config !== null && config.ownerUserId === managerUserId && (await mayApproveKnowledge(actorId, managerUserId));
+}
+
+/** May this person give a lesson on this card — asked where a 📝 row is offered outside the card, so none is drawn that `openLesson` refuses. */
+export async function teachesOnDraft(actorId: string, draftId: string): Promise<boolean> {
+  const config = await readAgentConfig();
+  const [d] = await db.select({ managerUserId: agentDrafts.managerUserId }).from(agentDrafts).where(eq(agentDrafts.id, draftId));
+  return d ? teachesOn(actorId, config, d.managerUserId) : false;
+}
+
+/**
+ * Is THIS draft one a confirmed lesson may rewrite — a reply of the machine's still waiting for his ✅? Exported for
+ * the AI page, which says before the 📝 box is typed in whether the lesson will rewrite the reply (web-page `toWeb`).
+ */
+export function redraftable(d: Pick<DraftRow, 'status' | 'kind' | 'finalBody'>): boolean {
   return d.status === 'pending' && d.kind === 'reply' && d.finalBody === null;
-}
-
-/** What a text is refused for before any name is read — pure. */
-export function lessonShapeRefusal(text: string): { code: 'empty' | 'too_long' | 'money'; detail?: string } | null {
-  const body = text.trim();
-  if (!body) return { code: 'empty' };
-  if ([...body].length > LESSON_LIMITS.maxChars) return { code: 'too_long' };
-  // A fact's reader (`moneyIn`): in a text that names money a bare figure is money — «Narx: avia 17, avto 160», «Цену
-  // называй 17» — less a COUNT (numbers `lesson`): «Narx haqida 1 marta ayt» was refused as the price «1» (review of
-  // 0148 as built), and demanding the price word RIGHT before the figure instead let every usual way of stating a
-  // price through (fix pass 3). Lessons about HOW to speak of the price are the likeliest ones.
-  const money = extractNumbers(body, [], { lesson: true }).find((f) => f.kind === 'money');
-  if (money) return { code: 'money', detail: money.raw };
-  const unnamed = priceNamingNoMoney(body);
-  if (unnamed) return { code: 'money', detail: unnamed };
-  return null;
-}
-
-/**
- * A price stated with NO money word (fix pass 6, the hunt #7) — the fact's reader asks for one in the text, and a
- * lesson says the price as people do: by its unit («Avia kilosini 17 deb ayt», «Kubi 160 qilib ayt», «Kilosi 17, kubi
- * 160», «1 kub = 160», «160/kub», «Har kilo 17», «Каждый куб 160», «Every cbm 160», «Air is 17 a kilo»), after the
- * price QUESTION («Mijoz qancha deb so'rasa 160 de», «If asked how much, say 160»), spelled out beside a currency
- * («o'n yetti dollar», «семнадцать долларов»), or counted with «ta» before its currency («17 ta dollar») or after its
- * price word with nothing counted («Narx 17 tadan»). Read FAIL-CLOSED: every bare figure that is no count is a price
- * (fix pass 7 — it was only in a lesson naming a unit or asking the price, and «Avia 17, avto 160» was neither) — a
- * lesson is an instruction, never a source, and a price saved in one is said to every customer.
- */
-const LESSON_UNIT = '(?:kub|kilo|kg|tonn|cbm|cubes?|m3|куб|кило|кг|тонн|м3)\\p{L}*';
-const LESSON_UNIT_ANY = new RegExp(`(?<![\\p{L}])${LESSON_UNIT}`, 'iu');
-const UNIT_BEFORE_FIGURE = new RegExp(`(?<![\\p{L}])${LESSON_UNIT}(?:\\s+(?:uchun|учун|ga|га|за))?\\s*[:=—–-]?\\s*$`, 'iu');
-const UNIT_PER_AFTER = new RegExp(`^\\s*(?:/|(?:a|an|per|each|за|в)\\s+)\\s*${LESSON_UNIT}`, 'iu');
-const PRICE_ASKED = /(?<![\p{L}])(?:qancha\p{L}*|necha\s+pul|nechpul|қанча\p{L}*|неча\s+пул|сколько|почём|почем|how\s+much|what\s+price)/iu;
-const PRICE_WORD_BEFORE = /(?<![\p{L}])(?:narx\p{L}*|нарх\p{L}*|цен\p{L}*|price\p{L}*|tarif\p{L}*|тариф\p{L}*)\s*[:—–-]?\s*$/iu;
-const CLASSIFIER_THEN = /^\s*(?:ta|та)(?:dan|дан)?(?:\s+(\S+)|\s*(?:[,.;!?]|$))/iu;
-/**
- * What makes a SPELLED numeral in a lesson a price (fix pass 7, the check #11 — «Avia o'n yetti», «Kubi bir yuz
- * oltmish»): a unit, the price question, a road («avia», «avto», «air»), a price word, a floor or a ceiling («past
- * tushma», «не ниже», «minimum»), a discount. A digit needs none of these: it is a price wherever it counts nothing.
- */
-const PRICE_CONTEXT =
-  /(?<![\p{L}])(?:avia|avto|авиа|авто|air|truck|poyezd|poezd|поезд|rail|fura|фура|narx\p{L}*|нарх\p{L}*|цен\p{L}*|price\p{L}*|tarif\p{L}*|тариф\p{L}*|stavka\p{L}*|ставк\p{L}*|past|ниже|выше|minimum|maximum|минимум|максимум|oshmasin|oshirma|skidka\p{L}*|скидк\p{L}*|chegirma\p{L}*|чегирма\p{L}*|discount\p{L}*)(?![\p{L}])/iu;
-/** «Skidka 10 foizdan oshmasin», «Chegirma 5 %» — a discount is a price said as its share. */
-const DISCOUNT_WORD = /(?<![\p{L}])(?:skidka|скидк|chegirma|чегирма|discount)\p{L}*/iu;
-function priceNamingNoMoney(body: string): string | null {
-  const t = normalizeDigits(body);
-  if (currencyBesideQuantity(t)) return t.trim();
-  const priced = LESSON_UNIT_ANY.test(t) || PRICE_ASKED.test(t) || PRICE_CONTEXT.test(t);
-  for (const r of priced ? spelledNumeralRuns(t) : []) {
-    if (!LESSON_COUNT_AFTER.test(t.slice(r.index + r.raw.length))) return r.raw;
-  }
-  for (const f of extractNumbers(t, [], { lesson: true })) {
-    if (f.kind === 'date' || f.fixed) continue;
-    const before = t.slice(0, f.index);
-    const after = t.slice(f.index + f.raw.length);
-    if (UNIT_BEFORE_FIGURE.test(before) || UNIT_PER_AFTER.test(after)) return f.raw;
-    // «17 ta dollar» — the classifier before its currency; «Narx 17 tadan (deb ayt)» — after its price word, counting
-    // nothing a lesson counts (never «Narx so‘rasa, 1 tadan ortiq emoji»: no price word right before it).
-    const counted = CLASSIFIER_THEN.exec(after);
-    const next = counted?.[1];
-    if (counted && ((next !== undefined && namesCurrency(next)) || (PRICE_WORD_BEFORE.test(before) && (next === undefined || !LESSON_COUNT_AFTER.test(next))))) {
-      return f.raw;
-    }
-    // Any bare figure that counts nothing is a price (fix pass 7, the check #11): «Avia 17, avto 160», «Kiyim 160, mebel
-    // 140», «160 dan past tushma», «Doimiy mijozga 150 dan ayt», «160 de» named no unit and asked no price, and each was
-    // saved to be said to every customer. A lesson is an instruction, never a source.
-    if (f.kind === 'plain' && !LESSON_COUNT_AFTER.test(after)) return f.raw;
-    if (f.kind === 'percent' && DISCOUNT_WORD.test(t)) return f.raw;
-  }
-  return null;
 }
 
 /**
@@ -221,9 +179,11 @@ export type LessonOpen = { ok: true; live: boolean; after: AfterPress | null; ho
 /**
  * 📝 pressed — the bot's `ag:l` and the page's box, BEFORE either takes a word (§3.1).
  *
- * The bot: the holder alone — the draft's account AND the agent's (callback data can be forged; anybody else hears
- * «Topilmadi»). The page: whoever its door admits; a super_admin who is not the holder may write a lesson and
- * decides nothing about the draft, so his press stops no countdown.
+ * The bot: the holder alone — whoever approves knowledge on the draft's account, which must be the agent's (stage 1b
+ * P3, `mayApproveKnowledge`: the account, or its supervisor while it is the AI seat; never the deputy, whose copy of
+ * the card draws no 📝). Callback data can be forged: anybody else hears «Topilmadi». The page: the holder, or whoever
+ * its door admits (`mayRunAgent`); a super_admin who is not the holder may write a lesson and decides nothing about
+ * the draft, so his press stops no countdown.
  *
  * The holder's press on a card still waiting stops its countdown FIRST (`owner_lesson`): a reply he is about to
  * call wrong must not go by itself while he types why. A stop that found nothing may have lost to the machine's own
@@ -235,9 +195,9 @@ export async function openLesson(actor: LessonActor, draftId: string, surface: '
   const config = await readAgentConfig();
   const [d] = await db.select().from(agentDrafts).where(eq(agentDrafts.id, draftId));
   if (!d || !config) return { ok: false, code: 'not_found' };
-  const holder = d.managerUserId === actor.id && config.ownerUserId === actor.id;
+  const holder = await teachesOn(actor.id, config, d.managerUserId);
   if (surface === 'bot' && !holder) return { ok: false, code: 'not_found' };
-  if (surface === 'web' && !mayRunAgent(actor, config)) return { ok: false, code: 'forbidden' };
+  if (surface === 'web' && !holder && !mayRunAgent(actor, config)) return { ok: false, code: 'forbidden' };
   if (!lessonTeachable(d)) return { ok: false, code: 'not_teachable' };
   if (!holder) return { ok: true, live: false, after: null, holder };
   let status = d.status;
@@ -342,7 +302,7 @@ export function lessonSavedWords(s: Pick<LessonSaved, 'redraft' | 'dropped' | 'f
     no_card: '',
     not_pending: ' Bu javob qayta yozilmaydi (karta kutilayotgan emas) — saboq keyingi javoblar uchun.',
     agent_off: ' AI o‘chirilgan — bu javob qayta yozilmadi.',
-    not_holder: ' Javobni faqat akkaunt egasining tuzatishi qayta yozdiradi — saboq keyingi javoblar uchun.',
+    not_holder: ` Javobni faqat akkaunt egasining (AI raqamida — uning ${OWNER_WORD}ining) tuzatishi qayta yozdiradi — saboq keyingi javoblar uchun.`,
   };
   const clip = (t: string) => ([...t].length > 60 ? `${[...t].slice(0, 60).join('')}…` : t);
   const lines = [`✅ Saboq saqlandi — AI uni bundan keyingi hamma javoblarda hisobga oladi.${card[s.redraft]}`];
@@ -353,7 +313,8 @@ export function lessonSavedWords(s: Pick<LessonSaved, 'redraft' | 'dropped' | 'f
 
 /**
  * His typed lesson in the BOT (the `agent_lesson` wait): stored UNCONFIRMED — not in any prompt — with the token its
- * «✅ Saqlash» carries. The holder alone, as the press; the draft is read for its names only and may be gone.
+ * «✅ Saqlash» carries. The holder alone, as the press (`teachesOn` the agent's account); the draft is read for its
+ * names only and may be gone — and a draft of another account is not his to teach on.
  */
 export async function lessonFromBot(
   actor: LessonActor,
@@ -363,9 +324,9 @@ export async function lessonFromBot(
 ): Promise<{ ok: true; id: string; token: string; text: string } | { ok: false; code: LessonRefusal; detail?: string }> {
   if (!(await agentFullP1Ready())) return { ok: false, code: 'not_ready' };
   const config = await readAgentConfig();
-  if (!config || config.ownerUserId !== actor.id) return { ok: false, code: 'not_found' };
+  if (!config?.ownerUserId || !(await teachesOn(actor.id, config, config.ownerUserId))) return { ok: false, code: 'not_found' };
   const [d] = await db.select().from(agentDrafts).where(eq(agentDrafts.id, draftId));
-  if (d && d.managerUserId !== actor.id) return { ok: false, code: 'not_found' };
+  if (d && d.managerUserId !== config.ownerUserId) return { ok: false, code: 'not_found' };
   const refused = await lessonTextRefusal(text, d ?? null);
   if (refused) return { ok: false, ...refused };
   const row = await insertLesson({ text: text.trim(), draftId: d?.id ?? null, createdBy: actor.id, confirmed: false }, ctx);
@@ -374,12 +335,14 @@ export async function lessonFromBot(
 
 /**
  * «✅ Saqlash» under the echo: the lesson counts from here — one compare-and-set on its token, so a press delivered
- * twice confirms once («Allaqachon saqlangan», and no second redraft). Then the card it was given on (§3.4).
+ * twice confirms once («Allaqachon saqlangan», and no second redraft). Then the card it was given on (§3.4). Its
+ * author alone, and only while he still teaches on the agent's account (`teachesOn` — a supervisor replaced since he
+ * typed it confirms nothing).
  */
 export async function confirmLesson(actor: LessonActor, lessonId: string, token: string | undefined, ctx: AuditContext): Promise<LessonResult> {
   if (!(await agentFullP1Ready())) return { ok: false, code: 'not_ready' };
   const config = await readAgentConfig();
-  if (!config || config.ownerUserId !== actor.id || !token) return { ok: false, code: 'not_found' };
+  if (!token || !config?.ownerUserId || !(await teachesOn(actor.id, config, config.ownerUserId))) return { ok: false, code: 'not_found' };
   const before = await promptRows();
   const now = new Date();
   const [row] = await db
@@ -412,13 +375,14 @@ export async function cancelLesson(actor: LessonActor, lessonId: string, ctx: Au
 }
 
 /**
- * The page's 📝 box (§3.1, §3.6): its save is itself the confirmation. Whoever the page admits may teach; only the
- * holder's lesson rewrites the card (§3.4).
+ * The page's 📝 box (§3.1, §3.6): its save is itself the confirmation. Whoever the page's own door admits
+ * (`mayRunAgent`) may teach, and whoever teaches on the agent's account (`teachesOn` — its supervisor, on the AI
+ * seat); only the holder's lesson — the latter — rewrites the card (§3.4). The deputy writes no lesson (P3).
  */
 export async function lessonFromPage(actor: LessonActor, input: { draftId: string; text: string }, ctx: AuditContext): Promise<LessonResult> {
   if (!(await agentFullP1Ready())) return { ok: false, code: 'not_ready' };
   const config = await readAgentConfig();
-  if (!mayRunAgent(actor, config)) return { ok: false, code: 'forbidden' };
+  if (!(await mayKeepLessons(actor, config))) return { ok: false, code: 'forbidden' };
   const [d] = await db.select().from(agentDrafts).where(eq(agentDrafts.id, input.draftId));
   if (!d) return { ok: false, code: 'not_found' };
   if (!lessonTeachable(d)) return { ok: false, code: 'not_teachable' };
@@ -430,9 +394,19 @@ export async function lessonFromPage(actor: LessonActor, input: { draftId: strin
   return { ok: true, id: row.id, text: row.text, redraft: await queueLessonRedraft(actor, row), ...change };
 }
 
+/**
+ * Who keeps the lessons on the page — writes one, corrects one, switches one off, deletes one: the page's own door
+ * (`mayRunAgent`: the agent's owner or a super_admin), and the supervisor of the AI seat (`teachesOn` its account —
+ * stage 1b P3; he reads the seat's cards and approves its knowledge). Never the deputy.
+ */
+export async function mayKeepLessons(actor: LessonActor, config: Awaited<ReturnType<typeof readAgentConfig>>): Promise<boolean> {
+  if (mayRunAgent(actor, config)) return true;
+  return config?.ownerUserId ? teachesOn(actor.id, config, config.ownerUserId) : false;
+}
+
 async function pageLesson(actor: LessonActor, lessonId: string): Promise<LessonRow | LessonRefusal> {
   if (!(await agentFullP1Ready())) return 'not_ready';
-  if (!mayRunAgent(actor, await readAgentConfig())) return 'forbidden';
+  if (!(await mayKeepLessons(actor, await readAgentConfig()))) return 'forbidden';
   const [row] = await db.select().from(agentLessons).where(eq(agentLessons.id, lessonId));
   return row ?? 'not_found';
 }
@@ -495,7 +469,8 @@ export async function deleteLesson(actor: LessonActor, lessonId: string, ctx: Au
 
 /**
  * The card a confirmed lesson was given on is rewritten when it is still the machine's reply waiting for his ✅ —
- * and only for the account holder (a draft is decided by its holder alone). The countdown stands down first (the
+ * and only for the holder (`teachesOn` the card's account: the account, or its supervisor on the AI seat — stage 1b
+ * P3; the run is the ACCOUNT's, whoever taught). The countdown stands down first (the
  * page's save has no press before it), the draft takes the mark its rewrite must find (`policy.lessonRedraft`, by a
  * compare-and-set on «still pending, still the machine's words»), and the run is QUEUED — never a model call on the
  * bot's poller or in a page action (#706). Nothing is retired here: the rewrite supersedes the draft inside its own
@@ -506,7 +481,7 @@ async function queueLessonRedraft(actor: LessonActor, lesson: Pick<LessonRow, 'i
   const config = await readAgentConfig();
   const [d] = await db.select().from(agentDrafts).where(eq(agentDrafts.id, lesson.draftId));
   if (!d) return 'no_card';
-  if (d.managerUserId !== actor.id || config?.ownerUserId !== actor.id) return 'not_holder';
+  if (!(await teachesOn(actor.id, config, d.managerUserId))) return 'not_holder';
   if (!redraftable(d)) return 'not_pending';
   if (!agentRunning(config)) return 'agent_off';
   await stopAutoForPerson(d.id, actor.id, 'owner_lesson');
@@ -518,7 +493,7 @@ async function queueLessonRedraft(actor: LessonActor, lesson: Pick<LessonRow, 'i
     .returning({ peerId: agentDrafts.peerId });
   if (!row) return 'not_pending';
   await refreshCard(d.id);
-  const job: AgentOwnerAnswerJob = { managerUserId: actor.id, peerId: String(row.peerId), draftId: d.id, messageId: 0, lessonId: lesson.id };
+  const job: AgentOwnerAnswerJob = { managerUserId: d.managerUserId, peerId: String(row.peerId), draftId: d.id, messageId: 0, lessonId: lesson.id };
   // retryLimit 0: a re-delivered model call is a second bill; the run's source key keeps one lesson one draft. A job
   // that never queued is the sweep's to hand back, in words (`releaseStaleLessonRedrafts`).
   await enqueue(JOB_AGENT_OWNER_ANSWER, job, { retryLimit: 0 }).catch((err: unknown) => logger.error({ err, draftId: d.id }, '[agent] lesson redraft not queued'));
@@ -555,13 +530,18 @@ export async function clearLessonRedraft(draftId: string, lessonId: string, note
   return true;
 }
 
-/** The notice beside his card: the reply was not rewritten, why, and that the lesson is kept all the same. */
+/**
+ * The notice beside his card: the reply was not rewritten, why, and that the lesson is kept all the same. It goes where
+ * the card went (stage 1b P3, `notifySeatCard`), and the lesson is HIS words — a figure in it is a client price the
+ * VED's sight reads masked (law 4, `priceWordsFor`); `why` is the closed set of `answerNoDraftWhy` and carries none.
+ */
 export async function tellNoLessonDraft(d: Pick<DraftRow, 'managerUserId' | 'peerId' | 'policy'>, lesson: string, why: string): Promise<void> {
   const label = ((d.policy ?? {}) as Partial<DraftPolicyJson>).card?.customerLabel ?? '—';
-  await notifyStaffTelegram({
-    userIds: [d.managerUserId],
+  await notifySeatCard({
+    managerUserId: d.managerUserId,
     type: 'AgentNotice',
-    text: `📝 AI javobni qayta yozmadi — ${label}\nSabab: ${why}.\nSaboq saqlangan: «${lesson}» — keyingi javoblarda qo‘llanadi. Bu mijozga kartadagi «✏️ O‘zgartirish» bilan o‘zingiz yozing.`,
+    text: (sight) =>
+      `📝 AI javobni qayta yozmadi — ${label}\nSabab: ${why}.\nSaboq saqlangan: «${priceWordsFor(sight, lesson)}» — keyingi javoblarda qo‘llanadi. Bu mijozga kartadagi «✏️ O‘zgartirish» bilan o‘zingiz yozing.`,
     // The chat the purge finds a notice by — this one names the customer.
     extra: { peerId: String(d.peerId) },
   });

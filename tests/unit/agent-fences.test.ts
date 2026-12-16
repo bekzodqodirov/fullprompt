@@ -42,7 +42,8 @@ describe('the agent reads nothing wider than its own chat (review leak-11)', () 
     expect(TOOL_SPECS.map((t) => t.name).sort()).toEqual(
       // avia_estimate: his 2026-10-24 rate × the customer's kilos (§17.14).
       // calc_price: the VED answer's CLIENT price, computed by code (SPEC-P2-v2 §2.3) — offered only while the run quotes them.
-      ['avia_estimate', 'calc_checklist', 'calc_price', 'cargo_status', 'cargo_volume', 'compose_reply', 'kb_search', 'own_balance', 'yolkira_estimate'].sort(),
+      // ask_owner: the model's question to a person, a case beside the reply (stage 1b P2) — offered only to a run that may ask.
+      ['ask_owner', 'avia_estimate', 'calc_checklist', 'calc_price', 'cargo_status', 'cargo_volume', 'compose_reply', 'kb_search', 'own_balance', 'yolkira_estimate'].sort(),
     );
     // compose_reply is the strict terminal one; nothing takes a client id or a code.
     expect(TOOL_SPECS.find((t) => t.name === 'compose_reply')!.strict).toBe(true);
@@ -304,12 +305,15 @@ describe('the agent’s cards cannot be muted (his Q16 ⭐)', () => {
 });
 
 describe('the ag: grammar', () => {
-  it('parses every op with a uuid, the digest only as eight hex', () => {
+  it('parses every op with a uuid, the digest only as eight hex — and refuses a non-letter (stage 1b took the last six letters, `q` among them)', () => {
     const id = '0f1e2d3c-4b5a-4968-8776-655443322110';
     for (const op of AGENT_OPS) expect(parseCallback(`ag:${op}:${id}`)).toEqual({ kind: 'agent', op, id });
     expect(parseCallback(`ag:s:${id}:a1b2c3d4`)).toEqual({ kind: 'agent', op: 's', id, digest: 'a1b2c3d4' });
     expect(parseCallback(`ag:s:${id}:zzzz`)).toBeNull();
-    expect(parseCallback(`ag:q:${id}`)).toBeNull();
+    // Every letter a-z is taken now (STAGE-1B-1C.md §4.0), so the «unknown op» example is a digit and a capital.
+    expect([...'abcdefghijklmnopqrstuvwxyz'].every((l) => (AGENT_OPS as readonly string[]).includes(l))).toBe(true);
+    expect(parseCallback(`ag:7:${id}`)).toBeNull();
+    expect(parseCallback(`ag:Q:${id}`)).toBeNull();
     // The old approval grammar is untouched.
     expect(parseCallback(`a:1:${id}`)).toMatchObject({ kind: 'approval' });
   });
@@ -360,7 +364,15 @@ describe('every button an agent card DRAWS is one the parser takes (spec SPEC-P1
     check('AgentCalcAnswered', { requestId: id, priceable: true, text: 'x' });
     check('AgentStranger', { ruleId: id, text: 'x' });
     check('AgentCodeEcho', { ruleId: id, clientId: '019a2b3c-4d5e-7f00-8a1b-2c3d4e5f6071', text: 'x' });
-    for (const op of ['t', 'p', 'n', 'k', 'x', 'c', 'b']) expect([...drawn], op).toContain(op);
+    // The AI's own question (stage 1b P2): «✍️ Javob yozish» and «🙋 Suhbat meniki» while it waits — and an answered,
+    // closed or expired card draws none (its link is a URL button, outside this walk). An id in capitals is lowered:
+    // the parser takes the lowercase shape only.
+    check('AgentCase', { caseId: id, live: true, text: 'x' });
+    check('AgentCase', { caseId: id.toUpperCase(), live: true, text: 'x' });
+    expect(buttonsFor('AgentCase', { caseId: id, live: false, text: 'x' })).toBeNull();
+    expect(buttonsFor('AgentCase', { caseId: id, text: 'x' })).toBeNull();
+    expect(buttonsFor('AgentCase', { caseId: 'not-a-case', live: true, text: 'x' })).toBeNull();
+    for (const op of ['t', 'p', 'n', 'k', 'x', 'c', 'b', 'i', 'm']) expect([...drawn], op).toContain(op);
     // The «📌/👤/✖» row under his ✍️ answer's acknowledgement (§2.3) is drawn by the door, not by a card.
     const { answerKbRow } = await import('@/modules/wms/agent/bot-door');
     const row = answerKbRow(id).flat();

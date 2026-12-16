@@ -10,6 +10,7 @@ import { cardLineOf, centsOf, markupPrice, ruleString, ruleWords, workedExample,
 import { chatCalcChains, chatIdentity, type CalcChain } from './context';
 import { machineMayTouch } from './machine-owner';
 import { extractNumbers } from './numbers';
+import { turnStatusSql } from './outbox-parts';
 import { calcDestinationSaid, calcDestinationTaken, calcFromOurWarehouse } from './types';
 
 /**
@@ -150,19 +151,23 @@ export async function markupConfirmed(): Promise<string | null> {
 }
 
 /**
- * How the reply that SUBMITTED a job reached the customer (SPEC-P2-v2 §1.2): through its draft's outbox row — `sent` in
+ * How the reply that SUBMITTED a job reached the customer (SPEC-P2-v2 §1.2): through its draft's outbox rows — `sent` in
  * the machine's own words (`final_body` NULL), `own_words` when his ✏️ text went instead, `unsent` for a draft that never
  * went (a press that lost after the landing, his ❌, a row cancelled) or no draft at all. ONE rule for the VED answer's
  * job (calc-loop `calcLinkReplySent`), the `calc_price` tool and every re-price.
+ *
+ * Since 0155 a reply is an outbox row per PART (stage 1b P1), read here as ONE turn (outbox-parts `turnStatusSql`):
+ * `sent` is the WHOLE turn gone. Which of its parts said «javob kelishi bilan aytaman» is not known here, so a turn that
+ * ended after only some of its parts went is `unsent` — the price is then his to give, which is the side every other
+ * doubt here falls on. A join on `draft_id` would hand back whichever part postgres read first.
  */
 export type SubmitReply = 'sent' | 'own_words' | 'unsent';
 
 export async function submitReplyOf(draftId: string | null): Promise<SubmitReply> {
   if (draftId === null) return 'unsent';
   const rows = (await db.execute(sql`
-    SELECT o.status, (d.final_body IS NOT NULL) AS own
+    SELECT ${turnStatusSql(sql.raw('d.id'))} AS status, (d.final_body IS NOT NULL) AS own
       FROM agent_drafts d
-      LEFT JOIN agent_outbox o ON o.draft_id = d.id
      WHERE d.id = ${draftId}::uuid
   `)) as unknown as { status: string | null; own: boolean }[];
   const row = [...rows][0];

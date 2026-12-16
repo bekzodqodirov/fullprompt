@@ -96,9 +96,9 @@ describe('which lessons the prompt carries (spec §3.3 — the cap, binding)', (
 
 describe('where the lessons sit: the cached head, and nowhere else (spec §3.3 — placement)', () => {
   const lessons = [lesson(2, 'Mijoz «salom» desa, darrov narx so‘rama.'), lesson(1, 'Tovar nomini bilmay turib hisoblatishga yuborma.')];
-  const base = { styleGuide: null, facts: [], priceArmed: false, calcPricing: false, persona: '', aviaDays: AVIA_DAYS_DEFAULT } as const;
-  const bare = stableHead({ ...base, lessons: [] });
-  const taught = stableHead({ ...base, lessons });
+  const base = { styleGuide: null, facts: [], priceArmed: false, calcPricing: false, persona: '', aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 } as const;
+  const bare = stableHead({ askOwner: false, ...base, lessons: [] });
+  const taught = stableHead({ askOwner: false, ...base, lessons });
 
   it('no lesson, no block: the head is byte for byte the head it was before lessons existed', () => {
     expect(bare).not.toContain('TUZATISHLARI');
@@ -121,15 +121,15 @@ describe('where the lessons sit: the cached head, and nowhere else (spec §3.3 �
   });
 
   it('the same lesson set gives a byte-identical head — the cache is written once', () => {
-    expect(stableHead({ ...base, lessons: [...lessons] })).toBe(taught);
-    expect(stableHead({ ...base, lessons: lessons.map((l) => ({ ...l })) })).toBe(taught);
+    expect(stableHead({ askOwner: false, ...base, lessons: [...lessons] })).toBe(taught);
+    expect(stableHead({ askOwner: false, ...base, lessons: lessons.map((l) => ({ ...l })) })).toBe(taught);
     // A different order is a different head: the READER fixes the order, the head does not sort.
-    expect(stableHead({ ...base, lessons: [...lessons].reverse() })).not.toBe(taught);
+    expect(stableHead({ askOwner: false, ...base, lessons: [...lessons].reverse() })).not.toBe(taught);
   });
 
   it('the cap holds in the head itself, whatever a caller hands over', () => {
     const sixty = Array.from({ length: 60 }, (_, i) => lesson(60 - i));
-    const head = stableHead({ ...base, lessons: sixty });
+    const head = stableHead({ askOwner: false, ...base, lessons: sixty });
     expect(head.split('\n').filter((l) => l.startsWith('- Saboq '))).toHaveLength(40);
     expect(head).toContain(lesson(60).text);
     expect(head).not.toContain(lesson(20).text);
@@ -473,7 +473,11 @@ describe('the words of each answer (spec §3.1, §3.2, §3.4)', () => {
     );
     expect(lessonSavedWords({ redraft: 'no_card', dropped: [], fits: true })).toBe('✅ Saboq saqlandi — AI uni bundan keyingi hamma javoblarda hisobga oladi.');
     expect(lessonSavedWords({ redraft: 'not_pending', dropped: [], fits: true })).toContain('Bu javob qayta yozilmaydi');
-    expect(lessonSavedWords({ redraft: 'not_holder', dropped: [], fits: true })).toContain('faqat akkaunt egasining tuzatishi');
+    // 1b P3: on the AI seat the holder's correction is its supervisor's (speakers.ts `mayApproveKnowledge`), so the
+    // sentence names both — never the deputy, who may press a card but not teach.
+    expect(lessonSavedWords({ redraft: 'not_holder', dropped: [], fits: true })).toContain(
+      'faqat akkaunt egasining (AI raqamida — uning rahbarining) tuzatishi',
+    );
     expect(lessonSavedWords({ redraft: 'agent_off', dropped: [], fits: true })).toContain('AI o‘chirilgan');
     const pushed = lessonSavedWords({ redraft: 'no_card', dropped: ['Eski saboq', 'y'.repeat(80)], fits: true });
     expect(pushed).toContain('⚠️ Promptga sig‘may qolgan eski saboq: «Eski saboq»; «');
@@ -505,6 +509,7 @@ describe('the lesson’s rewrite and his own answer stay out of the «80 %» rec
     category: 'faq',
     autoSent: false,
     ownerTriggered: false,
+    systemBorn: false,
     ...over,
   });
 
@@ -570,10 +575,12 @@ describe('the wiring (spec §3.1, §3.2, §3.5, §6)', () => {
   const bot = strip(readFileSync('src/modules/platform/telegram/agent-bot.ts', 'utf8'));
   const door = strip(readFileSync('src/modules/wms/agent/bot-door.ts', 'utf8'));
 
-  it('📝 is refused by `busy` like ✏️, 💵, 👤 and ✍️ — and the lesson wait is one of the agent’s own', () => {
-    expect(bot).toMatch(/const ARMING_OPS: ReadonlySet<string> = new Set\(\['e', 'p', 'k', 'j', 'l'\]\);/u);
+  it('📝 is refused by `busy` like ✏️, 💵, 👤 and both ✍️ (a draft’s and a question card’s) — and the lesson wait is one of the agent’s own', () => {
+    expect(bot).toMatch(/const ARMING_OPS: ReadonlySet<string> = new Set\(\['e', 'p', 'k', 'j', 'l', 'i'\]\);/u);
     expect(bot).toMatch(/const occupied = ARMING_OPS\.has\(parsed\.op\) \? busy\(chatId\) : null;/u);
-    expect(bot).toMatch(/const AGENT_WAITS = \['agent_edit', 'agent_price', 'agent_code', 'agent_answer', 'agent_lesson'\] as const/u);
+    expect(bot).toMatch(
+      /const AGENT_WAITS = \['agent_edit', 'agent_price', 'agent_code', 'agent_answer', 'agent_lesson', 'agent_case'\] as const/u,
+    );
     expect(bot).toMatch(/agent_lesson: '📝 tuzatish'/u);
   });
 
@@ -621,7 +628,9 @@ describe('the wiring (spec §3.1, §3.2, §3.5, §6)', () => {
     // The plan is the ANSWER's and the VED answer's price's (SPEC-P2-v2 §2.3) alone: a lesson's rewrite and a hand-back's
     // question get null. A lesson's rewrite of a VED answer's card carries that card's mark (fix pass 4: K1, K2) — and
     // still no plan: the lesson is asked first (the behaviour is pinned in agent-full-p2-price.integration, seams-0 C).
-    expect(run).toMatch(/const autoPlan = !lesson && \(answer \|\| calcAnswer\) \? await autoPlanFor\(/u);
+    // DELIBERATE EDIT (stage 1b P2): his answer to the AI's own question (a case) is an answer too — its relay rides the
+    // same plan, and a figure in his words still comes back as a card (`fromAnswer.figures`). A lesson still gets none.
+    expect(run).toMatch(/const autoPlan =\s*!lesson && \(answer \|\| calcAnswer \|\| caseAnswer\) \? await autoPlanFor\(/u);
     expect(job).toMatch(/calcAnswer: calcAnswerMarkOf\(d\)/u);
     const jobs = strip(readFileSync('src/modules/wms/agent/jobs.ts', 'utf8'));
     expect(jobs).toMatch(/job\.data\.lessonId \? await handleLessonRedraft\(job\.data\) : await handleOwnerAnswer\(job\.data\)/u);

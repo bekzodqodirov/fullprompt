@@ -1,7 +1,9 @@
 import type { CalcFacts, CalcSection } from '../calc/intake';
+import type { CaseRelayMark } from './anchor-clock';
 import type { LessonSetMark } from './lesson-rules';
 import type { PolicyMemory } from './policy-input';
 import type { PolicyResult } from './policy';
+import type { TurnPart } from './turn';
 
 /** The shapes a draft row stores — shared by the writer, the card and the decision. */
 
@@ -119,9 +121,11 @@ export interface DraftPolicyJson {
   noteCodes?: NoteCode[];
   /**
    * The reply is a tayyor matn the CODE wrote for a burst the model cannot answer (stage 1a P3, `system-reply.ts`): a
-   * voice note, a photo or file, a Pashto message. Absent = the model's own reply.
+   * voice note, a photo or file, a Pashto message — or (stage 1b P2) a HOLDING line born approved (holding.ts). Absent =
+   * the model's own reply. Read two ways (§10): the gate's `systemAck` is ⟨1a⟩'s three ACK reasons ONLY
+   * (`SYSTEM_REPLY_REASONS`) — a holding line never meets the gate; «not the model's words» is any mark at all.
    */
-  system?: SystemReplyReason;
+  system?: SystemDraftMark;
   /**
    * The code put the honest line in front of the model's reply, or wrote it alone (stage 1a P3, run `withBotAnswer` —
    * the customer asked whether we are a bot). A tayyor matn like `system`: the gate holds a Persian or Chinese one for
@@ -145,8 +149,10 @@ export interface DraftPolicyJson {
    */
   ownerAnswer?: OwnerAnswer;
   /**
-   * This draft is the AI's redraft of his ✍️ answer to `questionDraftId` (§2.2): what the auto layer asks of it —
-   * the personal bits his answer named (`owner_personal`) and the line the question answered (`answer_stale`).
+   * This draft is the AI's redraft of his ✍️ answer to `questionDraftId` (§2.2) — or, since stage 1b P2, of his answer
+   * to the AI's question `caseId` (a case, never a draft: `questionDraftId` is then ''): what the auto layer asks of
+   * it — the personal bits his answer named (`owner_personal`), the line the question answered (`answer_stale`) and
+   * whether his answer held a figure (`owner_figure`).
    */
   fromAnswer?: AnswerMark;
   /**
@@ -168,19 +174,45 @@ export interface DraftPolicyJson {
    */
   calcAnswer?: { requestId: string };
   /**
-   * What the reply settled on the card once it was SENT (SPEC-P2-v2 §2.4, §3.2; after-sent.ts) — written once, by the
-   * after-sent job's last step: its absence on a sent row is what the sweep's net re-queues. `offer` = the holder's
-   * card lines («💳 Kartaga yozildi: 1 359 $» or why not), `stage` = the stage step's outcome code (for the record).
+   * The reply HIS answer to an AI question made (stage 1b P2, a `case_answer` run — case-answer-job): which case it
+   * relays, and whether the case's holding line went to the customer (`week`). K2's anchor clock gives the week only
+   * then, and K1's forgiven head reads the mark either way (anchor-clock, outbox-store `chatFacts`). Carried into a
+   * rewrite of the reply (his ✍️ answer to its forced question, his 📝 lesson). Absent = no case relayed.
+   */
+  caseRelay?: CaseRelayMark;
+  /**
+   * What the reply settled on the card once it was SENT (SPEC-P2-v2 §2.4, §3.2; after-sent.ts) — the after-sent job's
+   * last step writes it: its absence on a sent row is what the sweep's net re-queues. `offer` = the holder's card lines
+   * («💳 Kartaga yozildi: 1 359 $» or why not), `stage` = the stage step's outcome code (for the record). Since stage 1b
+   * one job runs per PART that went, so the mark grows part by part (`AfterSentMark.parts`).
    */
   afterSent?: AfterSentMark;
+  /**
+   * The turn's parts when it is MORE than one plain message (stage 1b P1, turn.ts): two or three prose parts, or a
+   * part the code appended (`block`, `holding`). `proposed_body` is always these JOINED (`joinParts`), so every reader
+   * that knows nothing of parts reads the turn it always read; the card, the press digest and the approval's outbox
+   * rows read them through `partsOf`, which trusts them only while they still make the body. Absent = one prose part
+   * — every draft written before 1b, and every one-message turn after it.
+   */
+  parts?: TurnPart[];
 }
 
-/** The after-sent job's record on its draft (§2.4, §3.2). */
+/**
+ * The after-sent job's record on its draft (§2.4, §3.2). Since stage 1b the job runs once per outbox row — per PART of a
+ * turn — and each run merges into this one mark (after-sent.ts `mergeMark`): the offer lines of every part, in order, each
+ * once; the stage ONCE, by the run that finds the turn settled.
+ */
 export interface AfterSentMark {
-  /** ISO — when the job finished. */
+  /** ISO — when the job first wrote this mark. */
   at: string;
   offer: string[];
-  stage: string;
+  /** The stage step's outcome code — absent while the turn has not settled (a later part still on its way). */
+  stage?: string;
+  /**
+   * The parts (`agent_outbox.part_no`) whose `sent` the job has recorded. Absent on a mark written before 1b: that reply
+   * was ONE row and its mark recorded everything — the part and the stage.
+   */
+  parts?: number[];
 }
 
 export type ForcedQuestion = 'rail' | 'avia';
@@ -227,6 +259,13 @@ export const SYSTEM_REPLY_REASONS = ['voice', 'media', 'pashto'] as const;
 
 export type SystemReplyReason = (typeof SYSTEM_REPLY_REASONS)[number];
 
+/**
+ * Every mark a draft the CODE wrote may carry in `policy.system` (stage 1b P2): ⟨1a⟩'s three ACK reasons and the
+ * holding line (`'holding'`, holding.ts — born approved, so it meets no gate and no person). 1c adds `'closing'`.
+ */
+export const SYSTEM_DRAFT_MARKS = [...SYSTEM_REPLY_REASONS, 'holding'] as const;
+export type SystemDraftMark = (typeof SYSTEM_DRAFT_MARKS)[number];
+
 export interface OwnerAnswer {
   text: string;
   /** ISO — when the bot took it. */
@@ -236,7 +275,14 @@ export interface OwnerAnswer {
 }
 
 export interface AnswerMark {
+  /** The question draft his ✍️ answer answered (§2.2) — '' when the question was a case (`caseId`), never a draft. */
   questionDraftId: string;
+  /**
+   * The AI's question his answer answered (stage 1b P2, `agent_cases.id`), the relay's case — absent on a ✍️ answer to
+   * a question draft. The `question*` fields below are then the CASE's: its anchor, and how far the run that opened it
+   * had seen its burst (`agent_cases.burst_seen_at`) as both the edit it was drafted over and the moment it was read.
+   */
+  caseId?: string;
   /** The customer line the question answered (`agent_drafts.anchor_tg_message_id`), a bigint as text. */
   questionAnchor: string;
   /**

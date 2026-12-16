@@ -1,0 +1,499 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { and, eq, inArray, isNotNull, isNull, lt, lte, ne, sql } from 'drizzle-orm';
+import { db, type Db, type Tx } from '../../platform/db/client';
+import { violatedUnique } from '../../platform/db/errors';
+import { agentCases } from '../../platform/db/schema';
+import { agentEngineReadyOn } from './config';
+import { isAgentTopic, type AgentTopic } from './designations';
+import { holdsNumeral, namesCurrency } from './digits';
+import { lessonShapeRefusal } from './lesson-money';
+import { partKindSql } from './outbox-parts';
+import { OUTBOX_GOING } from './today';
+
+/**
+ * The ONE writer of `agent_cases` (0155; stage 1b §4.2): a question the machine puts to a PERSON lives here, beside
+ * the reply — the reply draft goes on (with a holding line) while the case waits for his answer, up to a week. Every
+ * later stage opens its cases through this file (3a's complaint and hand-over, stage 2's second «noto‘g‘ri»), so the
+ * rules of a case — one open per key per chat, no money in the question, the engine's probe first — are stated once.
+ *
+ * The kinds the code may WRITE: 1b writes `question`, 1c's act ledger `act`. The database admits two more —
+ * `complaint` and `handover`, RESERVED for 3a — and they are absent here on purpose: `openCase` refuses them, and
+ * `tests/unit/agent-engine-reserved.test.ts` holds this list against 0155's CHECK (the difference must be exactly the
+ * reserved pair), so the stage that takes one moves it here and off the test's list in the same change.
+ */
+export const CASE_KINDS = ['question', 'act'] as const;
+export type CaseKind = (typeof CASE_KINDS)[number];
+
+/**
+ * Every way a case moves, each with its one writer below:
+ *   `open` → `answered` — he wrote an answer (`answerCase`: his ✍️ on the card, or a swipe-reply to it);
+ *   `answered` → `relayed` — a reply draft carried it (`markCaseRelayed`, inside `createDraft`'s transaction);
+ *   `answered` → `open` again — no reply could be written from it, or its job died (`reopenAnsweredCase`); or
+ *     → `cancelled`, when a newer run already opened the same question in the same chat (one open per key);
+ *   `open` | `answered` → `closed` — 🙋 took the chat (`closeCasesOfTakenChat`): a person speaks now;
+ *   `open` → `expired` — a week and nobody answered (`expireUnansweredCases`); `answered` → `expired` — the customer's
+ *     last line outgrew the run's clock before a reply could be written (`expireAnsweredCase`).
+ * `relayed` stays — the reply it wrote is a draft like any other, with its own card and its own end.
+ */
+export const CASE_STATUSES = ['open', 'answered', 'relayed', 'closed', 'expired', 'cancelled'] as const;
+export type CaseStatus = (typeof CASE_STATUSES)[number];
+
+/** The column's own bound (`agent_cases_question_check`). */
+export const CASE_QUESTION_MAX = 500;
+
+export type CaseQuestionRefusal = 'question_empty' | 'question_too_long' | 'question_money';
+
+/**
+ * Whether a question may go to a person as written. Law 4 binds every AI card (the contract's rule list): a case
+ * card is drawn for the supervisor pair, money-free BY CONSTRUCTION, so a question that STATES money is refused here
+ * rather than masked later — the model rewrites it without the figure (the person reads prices in the chat itself;
+ * a measure — kub, kg, kun — may stay). Two readers, either refusing (fail-closed, the plan's §4 P2 rule): the
+ * lessons' money reader (`lessonShapeRefusal`, the one his «📝 Tuzatish» answers to — figures by kind, spelled
+ * numerals in six languages, «сотку», «kubiga 120 dan») and a currency named anywhere beside a numeral anywhere
+ * (`namesCurrency` ∧ `holdsNumeral`, whole text — wider than the per-sentence reader on purpose). A currency word
+ * with no figure («necha dollar?», «so‘mda to‘laydimi?») states no money and goes.
+ */
+export function caseQuestionRefusal(question: string): CaseQuestionRefusal | null {
+  const q = question.trim();
+  if (q.length === 0) return 'question_empty';
+  if ([...q].length > CASE_QUESTION_MAX) return 'question_too_long';
+  if (lessonShapeRefusal(q)?.code === 'money' || (namesCurrency(q) && holdsNumeral(q))) return 'question_money';
+  return null;
+}
+
+/**
+ * A question folded for its key: NFKC, lower case, every run of white space one space. Two runs that ask the same
+ * thing in different spacing open ONE case (no second card, no second holding line); two different questions open
+ * two. Local on purpose — `loop.ts`'s fold lives beside the notifications and a case key must not import them.
+ */
+export function foldQuestion(question: string): string {
+  return question.normalize('NFKC').toLowerCase().replace(/\s+/gu, ' ').trim();
+}
+
+/**
+ * The case key of a model's question: per CHAT (the unique index carries the chat), never per run — a second run
+ * that asks the same while the first still waits finds the waiting case (its card is not drawn twice). DELIBERATE
+ * deviation from the plan's «run id + folded question» (recorded in its «As built» and in DECISIONS): keyed by the
+ * run, a burst answered twice would put the same question in front of him twice.
+ */
+export function questionDedupeKey(question: string): string {
+  return `q:${createHash('md5').update(foldQuestion(question)).digest('hex')}`;
+}
+
+export interface OpenCaseInput {
+  managerUserId: string;
+  peerId: bigint;
+  clientId: string | null;
+  leadId: string | null;
+  kind: CaseKind;
+  topic: AgentTopic;
+  question: string;
+  /** The customer line the asking run answered. */
+  anchorTgMessageId: bigint;
+  /** The newest customer line the asking run READ (the stale-answer rule). */
+  burstSeenAt: Date | null;
+  runId: string | null;
+  dedupeKey: string;
+}
+
+export type OpenCaseRefusal = 'server_behind' | CaseQuestionRefusal | 'bad_input' | 'busy';
+
+export type OpenCaseOutcome =
+  | { ok: true; caseId: string; created: boolean }
+  | { ok: false; refusal: OpenCaseRefusal };
+
+/**
+ * Open a case — or find the one already open under the same key in the same chat (`created: false`). Safe inside a
+ * transaction: the probe asks the caller's handle (#714) and the INSERT's conflict is DO NOTHING, which aborts
+ * nothing. The order of the two statements is the race's answer: a concurrent open either commits first (our insert
+ * does nothing and the read finds it) or not at all; one that was ANSWERED between our insert and our read leaves no
+ * open row, and the second insert opens the next case.
+ */
+export async function openCase(input: OpenCaseInput, handle: Db | Tx = db): Promise<OpenCaseOutcome> {
+  if (!(await agentEngineReadyOn(handle))) return { ok: false, refusal: 'server_behind' };
+  const refusal = caseQuestionRefusal(input.question);
+  if (refusal) return { ok: false, refusal };
+  if (!isAgentTopic(input.topic) || !CASE_KINDS.includes(input.kind)) return { ok: false, refusal: 'bad_input' };
+  if (input.dedupeKey.length < 1 || input.dedupeKey.length > 200) return { ok: false, refusal: 'bad_input' };
+  const question = input.question.trim();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const inserted = await handle
+      .insert(agentCases)
+      .values({
+        managerUserId: input.managerUserId,
+        peerId: input.peerId,
+        clientId: input.clientId,
+        leadId: input.leadId,
+        kind: input.kind,
+        topic: input.topic,
+        question,
+        anchorTgMessageId: input.anchorTgMessageId,
+        burstSeenAt: input.burstSeenAt,
+        runId: input.runId,
+        dedupeKey: input.dedupeKey,
+      })
+      .onConflictDoNothing()
+      .returning({ id: agentCases.id });
+    if (inserted[0]) return { ok: true, caseId: inserted[0].id, created: true };
+    const [open] = await handle
+      .select({ id: agentCases.id })
+      .from(agentCases)
+      .where(
+        and(
+          eq(agentCases.managerUserId, input.managerUserId),
+          eq(agentCases.peerId, input.peerId),
+          eq(agentCases.dedupeKey, input.dedupeKey),
+          eq(agentCases.status, 'open'),
+        ),
+      )
+      .limit(1);
+    if (open) return { ok: true, caseId: open.id, created: false };
+  }
+  return { ok: false, refusal: 'busy' };
+}
+
+/**
+ * The SQL twin of «this case's line went»: the draft the case points at holds a holding part that is on its way or
+ * out (`OUTBOX_GOING` — queued for the pump, parked for the morning, being sent, sent, or perhaps sent). A pending
+ * draft has no outbox rows at all, so a line that merely rides a reply nobody has pressed has not gone.
+ */
+export const caseLineWentSql = sql`EXISTS (
+  SELECT 1 FROM agent_outbox o
+   WHERE o.draft_id = ${agentCases}.holding_draft_id
+     AND ${partKindSql(sql.raw('o'))} = 'holding'
+     AND o.status IN (${sql.join(OUTBOX_GOING.map((s) => sql`${s}`), sql`, `)}))`;
+
+/**
+ * Did this one case's holding line go (`caseLineWentSql`)? Asked by the relay job (case-answer-job.ts) as it writes
+ * the reply carrying his answer: that reply keeps the week (`policy.caseRelay.week`, anchor-clock.ts) only when the
+ * customer was told «javobini shu yerga yozaman» — else it answers within the ordinary 24 hours, as any reply does.
+ */
+export async function caseLineWent(caseId: string, handle: Db | Tx = db): Promise<boolean> {
+  const [row] = await handle
+    .select({ went: sql<boolean>`${caseLineWentSql}` })
+    .from(agentCases)
+    .where(eq(agentCases.id, caseId))
+    .limit(1);
+  return row?.went === true;
+}
+
+/**
+ * Point cases at the draft that carries their holding line (§4.2: one line per case). Two callers: the holding line's
+ * own draft (`holding.ts queueHoldingLine` — its case was locked and re-read `open` in that very transaction, so
+ * nothing is asked again; the other open cases the same line answers for are pointed `openOnly`) and the reply draft a
+ * line rode on as its last part (`drafts.ts createDraft` — a case may have been answered since the run read it, so
+ * only an OPEN case is pointed: the line still goes, it was written for a question that stood when it was asked, and
+ * an answered case's clock no longer needs it).
+ *
+ * Never OFF a draft whose line already went (`caseLineWentSql`): the case keeps pointing at the draft that really told
+ * the customer, so the week clock (`anchor-clock.ts`) and «did its line go» (`caseLineWentSql`) read what happened. The
+ * one way there: the earlier reply carrying the line is pressed while a later run writes the reply that replaces it —
+ * the later reply keeps its holding part, and the pump's live head cancels it whole (the earlier reply's prose is an
+ * out line newer than its anchor, which only this turn's own parts and holding rows are forgiven), so the customer
+ * reads the line once.
+ */
+export async function pointCaseHolding(
+  tx: Tx,
+  caseIds: readonly string[],
+  draftId: string,
+  opts: { openOnly: boolean },
+): Promise<void> {
+  if (caseIds.length === 0) return;
+  await tx
+    .update(agentCases)
+    .set({ holdingDraftId: draftId })
+    .where(
+      and(
+        inArray(agentCases.id, [...caseIds]),
+        opts.openOnly ? eq(agentCases.status, 'open') : undefined,
+        sql`NOT ${caseLineWentSql}`,
+      ),
+    );
+}
+
+/**
+ * The once-only claim of a case's CARD (`carded_at`): the asking run takes it beside its reply, the minute sweep when
+ * the run did not (a run that died between the case and its card) — one card per case, never two. True when this
+ * caller holds the claim; a case no longer open is never carded (nobody is asked a question already answered).
+ */
+export async function claimCaseCard(tx: Tx, caseId: string, now: Date): Promise<boolean> {
+  const rows = await tx
+    .update(agentCases)
+    .set({ cardedAt: now })
+    .where(and(eq(agentCases.id, caseId), isNull(agentCases.cardedAt), eq(agentCases.status, 'open')))
+    .returning({ id: agentCases.id });
+  return rows.length > 0;
+}
+
+/**
+ * The once-only claim of a case's SECOND call (`escalated_at`) — what `agent_drafts.owner_reminded_at` is for a draft:
+ * on the seat that climbs, its card going to the deputy too (escalate.ts, his 5 b); on an account that does not, the
+ * one half-hour reminder (jobs `remindOwnerQuestions`, his 14). Never both for one case: an account either climbs or
+ * is reminded (`escalatingSeat`). True when this caller holds the claim; only a carded, open case is called again.
+ */
+export async function claimCaseEscalation(tx: Tx, caseId: string, now: Date): Promise<boolean> {
+  const rows = await tx
+    .update(agentCases)
+    .set({ escalatedAt: now })
+    .where(
+      and(
+        eq(agentCases.id, caseId),
+        isNull(agentCases.escalatedAt),
+        eq(agentCases.status, 'open'),
+        sql`${agentCases.cardedAt} IS NOT NULL`,
+      ),
+    )
+    .returning({ id: agentCases.id });
+  return rows.length > 0;
+}
+
+/**
+ * The half-hour reminder's claim over CASES (his 14, beside the drafts' own in jobs `remindOwnerQuestions`): every
+ * open, carded case asked before `cutoff` and not yet called again — on every account but the one whose cards climb
+ * (`exceptManager`: the seat, which the deputy's copy calls instead). One statement, so two sweeps at once claim each
+ * case once. Returns what it claimed, for the reminder's count and the chat its notice names.
+ */
+export async function claimCaseReminders(
+  cutoff: Date,
+  exceptManager: string | null,
+): Promise<{ managerUserId: string; peerId: bigint; askedAt: Date }[]> {
+  return db
+    .update(agentCases)
+    .set({ escalatedAt: sql`now()` })
+    .where(
+      and(
+        eq(agentCases.status, 'open'),
+        isNull(agentCases.escalatedAt),
+        sql`${agentCases.cardedAt} IS NOT NULL`,
+        lt(agentCases.askedAt, cutoff),
+        exceptManager === null ? undefined : ne(agentCases.managerUserId, exceptManager),
+      ),
+    )
+    .returning({ managerUserId: agentCases.managerUserId, peerId: agentCases.peerId, askedAt: agentCases.askedAt });
+}
+
+/** The column's own bound (`agent_cases_answer_check`) — Telegram's own limit on one message. */
+export const CASE_ANSWER_MAX = 4096;
+
+/**
+ * A fresh answer TOKEN (`agent_cases.answer_message_id`), minted by the door for every answer it stores: a positive
+ * 62-bit random number. Never the Telegram message id the answer came in — a bot message id is counted per CHAT, so
+ * the supervisor's and the deputy's answers to one case could carry the same number, and the second would be taken
+ * for the first's duplicate (the run's source key) or relay under its pin. The page's answer (no message at all)
+ * mints the same way, so one door's token can never be mistaken for the other's. The message itself is the audit's.
+ */
+export function mintAnswerToken(): bigint {
+  const n = randomBytes(8).readBigUInt64BE() & ((1n << 62n) - 1n);
+  return n === 0n ? 1n : n;
+}
+
+/**
+ * The case as stored — the one read the bot door and the relay job take of it. Null when there is none, or when the
+ * engine's tables are not there yet (a card can outlive a rolled-back release; its press must not 42P01).
+ */
+export async function readCase(caseId: string, handle: Db | Tx = db): Promise<typeof agentCases.$inferSelect | null> {
+  if (!(await agentEngineReadyOn(handle))) return null;
+  const [row] = await handle.select().from(agentCases).where(eq(agentCases.id, caseId)).limit(1);
+  return row ?? null;
+}
+
+/**
+ * His answer to an open case: `open` → `answered` by compare-and-set, the answer and its TOKEN (`mintAnswerToken`)
+ * stored beside him. The relay (`lockCaseForRelay`) and the run's source key (`case:<id>:<token>`) are pinned on the
+ * token, so a job still running for an EARLIER answer of a case that was reopened and answered again finds the token
+ * moved and writes nothing, and the new answer's job is not taken for a duplicate.
+ * Null when the case is no longer open (the other of the pair answered a moment earlier, 🙋 closed it, the week ran
+ * out) — or when the text cannot be stored; the caller refuses those in words first (`storeCaseAnswer`). No
+ * `carded_at` is asked: an answer is an answer wherever he typed it.
+ */
+export async function answerCase(
+  caseId: string,
+  answer: { by: string; text: string; token: bigint; now: Date },
+  handle: Db | Tx = db,
+): Promise<{ managerUserId: string; peerId: bigint; question: string } | null> {
+  const text = answer.text.trim();
+  if (text.length === 0 || [...text].length > CASE_ANSWER_MAX) return null;
+  const [row] = await handle
+    .update(agentCases)
+    .set({ status: 'answered', answeredAt: answer.now, answeredBy: answer.by, answer: text, answerMessageId: answer.token })
+    .where(and(eq(agentCases.id, caseId), eq(agentCases.status, 'open')))
+    .returning({ managerUserId: agentCases.managerUserId, peerId: agentCases.peerId, question: agentCases.question });
+  return row ?? null;
+}
+
+/**
+ * The relay's lock, inside `createDraft`'s transaction AFTER the chat's live draft (the order 🙋's `takeChatInTx`
+ * takes them in, drafts first): the case still `answered` with THIS answer's token, in THIS chat. False → no draft is
+ * written (`question_gone`): he answered again (the newer token's own job relays it), 🙋 closed it, or the net reopened
+ * it. The case row alone is locked, so a wait ends in postgres re-checking this very WHERE on the row it waited for
+ * (one table, no join to lose — #1585).
+ */
+export async function lockCaseForRelay(
+  tx: Tx,
+  caseId: string,
+  pin: { answerMessageId: bigint; managerUserId: string; peerId: bigint },
+): Promise<boolean> {
+  const [row] = await tx
+    .select({ id: agentCases.id })
+    .from(agentCases)
+    .where(
+      and(
+        eq(agentCases.id, caseId),
+        eq(agentCases.status, 'answered'),
+        eq(agentCases.answerMessageId, pin.answerMessageId),
+        eq(agentCases.managerUserId, pin.managerUserId),
+        eq(agentCases.peerId, pin.peerId),
+      ),
+    )
+    .for('update');
+  return row !== undefined;
+}
+
+/** The relay itself, in the transaction that wrote the reply carrying his answer: `answered` → `relayed`, the draft named. */
+export async function markCaseRelayed(tx: Tx, caseId: string, draftId: string): Promise<boolean> {
+  const rows = await tx
+    .update(agentCases)
+    .set({ status: 'relayed', relayedDraftId: draftId })
+    .where(and(eq(agentCases.id, caseId), eq(agentCases.status, 'answered')))
+    .returning({ id: agentCases.id });
+  return rows.length > 0;
+}
+
+export type ReopenOutcome = 'reopened' | 'superseded' | 'gone';
+
+/**
+ * An answer no reply could be written from goes back to him: `answered` → `open`, the answer cleared (an open case
+ * carries none — the table's CHECKs), so its card draws ✍️ and 🙋 again and the notice that says why quotes what he
+ * wrote. Pinned on the answer's token: a newer answer, a relay or a 🙋 since is left alone (`gone`). The key holds ONE
+ * open case per question in a chat, so a run that asked the same while this one was answered has already opened the
+ * next case: the reopen then breaks `agent_cases_open_unique`, and this case ends `cancelled` — the open one carries
+ * the question (`superseded`). Pool only: that 23505 must not abort a caller's transaction.
+ */
+export async function reopenAnsweredCase(caseId: string, answerMessageId: bigint, now: Date): Promise<ReopenOutcome> {
+  const pinned = () =>
+    and(eq(agentCases.id, caseId), eq(agentCases.status, 'answered'), eq(agentCases.answerMessageId, answerMessageId));
+  try {
+    const rows = await db
+      .update(agentCases)
+      .set({ status: 'open', answeredAt: null, answeredBy: null, answer: null, answerMessageId: null })
+      .where(pinned())
+      .returning({ id: agentCases.id });
+    return rows.length > 0 ? 'reopened' : 'gone';
+  } catch (err) {
+    if (violatedUnique(err) !== 'agent_cases_open_unique') throw err;
+    const rows = await db
+      .update(agentCases)
+      .set({ status: 'cancelled', closedAt: now })
+      .where(pinned())
+      .returning({ id: agentCases.id });
+    return rows.length > 0 ? 'superseded' : 'gone';
+  }
+}
+
+/**
+ * An answered case whose reply can no longer be written — the customer's last line outgrew the run's clock (a day; the
+ * week once the case's own holding line went) — ends `expired`, and he is told to write himself. Pinned like the reopen.
+ */
+export async function expireAnsweredCase(caseId: string, answerMessageId: bigint, now: Date): Promise<boolean> {
+  const rows = await db
+    .update(agentCases)
+    .set({ status: 'expired', closedAt: now })
+    .where(and(eq(agentCases.id, caseId), eq(agentCases.status, 'answered'), eq(agentCases.answerMessageId, answerMessageId)))
+    .returning({ id: agentCases.id });
+  return rows.length > 0;
+}
+
+/**
+ * The week (§4.2, «up to a week»): an OPEN case asked before `cutoff` ends `expired` — nobody answered, so the reply it
+ * waited for never comes, and the sweep tells the supervisor to write himself. Counted from the asking, whatever the
+ * customer said since: a week is the case's own life. One statement — two sweeps at once expire each case once; it
+ * returns what it expired, for the card and the notice.
+ */
+export async function expireUnansweredCases(
+  cutoff: Date,
+  now: Date,
+): Promise<{ id: string; managerUserId: string; peerId: bigint; question: string; escalatedAt: Date | null }[]> {
+  return db
+    .update(agentCases)
+    .set({ status: 'expired', closedAt: now })
+    .where(and(eq(agentCases.status, 'open'), lt(agentCases.askedAt, cutoff)))
+    .returning({
+      id: agentCases.id,
+      managerUserId: agentCases.managerUserId,
+      peerId: agentCases.peerId,
+      question: agentCases.question,
+      // The notice goes where the card went: a case that climbed is the deputy's to hear about too.
+      escalatedAt: agentCases.escalatedAt,
+    });
+}
+
+/**
+ * Answers left `answered` since before `cutoff` (`ANSWER_RUN_STALE_MS`, the drafts' own net `releaseForgottenAnswers`):
+ * the job that should have relayed one died with its process (a deploy mid-run). Its token is still the case's, so
+ * the sweep reopens it (`reopenAnsweredCase`, pinned on the token read here — an answer given since is never touched).
+ * A read; the reopen is the writer.
+ */
+export async function staleAnsweredCases(cutoff: Date): Promise<
+  {
+    id: string;
+    managerUserId: string;
+    peerId: bigint;
+    question: string;
+    answer: string;
+    answerMessageId: bigint;
+    answeredBy: string | null;
+    escalatedAt: Date | null;
+  }[]
+> {
+  const rows = await db
+    .select({
+      id: agentCases.id,
+      managerUserId: agentCases.managerUserId,
+      peerId: agentCases.peerId,
+      question: agentCases.question,
+      answer: agentCases.answer,
+      answerMessageId: agentCases.answerMessageId,
+      answeredBy: agentCases.answeredBy,
+      escalatedAt: agentCases.escalatedAt,
+    })
+    .from(agentCases)
+    .where(
+      and(
+        eq(agentCases.status, 'answered'),
+        lte(agentCases.answeredAt, cutoff),
+        isNotNull(agentCases.answer),
+        isNotNull(agentCases.answerMessageId),
+      ),
+    );
+  return rows.flatMap((r) => (r.answer !== null && r.answerMessageId !== null ? [{ ...r, answer: r.answer, answerMessageId: r.answerMessageId }] : []));
+}
+
+/** A case a 🙋 closed, and the status it was closed from (its audit row's `before`). */
+export type ClosedCase = { id: string; was: 'open' | 'answered' };
+
+/**
+ * 🙋 took the chat — from a case card or a draft card, on the pressed one's chat: every case still waiting there,
+ * `open` or `answered`, ends `closed` (a person speaks now; the AI asks nothing and relays nothing). `relayed` stays:
+ * its reply is a draft, and the same press retired it. LAST in `takeChatInTx`, after the drafts — the order a relay
+ * takes them in (`lockCaseForRelay`): a relay that locked first finishes and the take finds the case `relayed`; one that
+ * comes after finds it `closed` and writes nothing (`question_gone`). One UPDATE per old status, because RETURNING
+ * gives the NEW row and the audit wants the old. The probe asks the caller's handle (a missing table would abort its
+ * transaction) — one migration behind there is no case to close.
+ */
+export async function closeCasesOfTakenChat(
+  tx: Tx,
+  chat: { managerUserId: string; peerId: bigint },
+  now: Date,
+): Promise<ClosedCase[]> {
+  if (!(await agentEngineReadyOn(tx))) return [];
+  const out: ClosedCase[] = [];
+  for (const was of ['open', 'answered'] as const) {
+    const rows = await tx
+      .update(agentCases)
+      .set({ status: 'closed', closedAt: now })
+      .where(and(eq(agentCases.managerUserId, chat.managerUserId), eq(agentCases.peerId, chat.peerId), eq(agentCases.status, was)))
+      .returning({ id: agentCases.id });
+    for (const r of rows) out.push({ id: r.id, was });
+  }
+  return out;
+}

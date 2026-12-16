@@ -81,6 +81,7 @@ const row = (patch: Partial<CalibrationDraftRow> = {}): CalibrationDraftRow => (
   actions: [],
   autoSent: false,
   ownerTriggered: false,
+  systemBorn: false,
   ...patch,
 });
 

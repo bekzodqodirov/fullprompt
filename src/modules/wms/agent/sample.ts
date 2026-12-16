@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
-import { agentDrafts, agentOutbox, agentSamples, tgMessages } from '../../platform/db/schema';
+import { agentDrafts, agentSamples, tgMessages } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
 import { notifyStaffTelegram } from '../../platform/notifications/staff';
 import { actorGrants } from '../../platform/rbac/authorize';
@@ -9,6 +9,7 @@ import { addDays, calendarDaysBetween, tashkentDay, tashkentDayStart } from '../
 import { autoFeedback, mayArmAuto } from './auto-send';
 import { agentToliq1aReady, readAgentConfig, type AgentConfig } from './config';
 import { designated } from './designations';
+import { turnPartSentSql, turnTextSql } from './outbox-parts';
 import { agentPageReaders, agentPageUrl } from './signals';
 import { chatHrefOf, draftsSeenBy, type WebViewer } from './web-page';
 
@@ -89,7 +90,8 @@ const TAYYOR_MATN = sql`(${agentDrafts}.policy->>'system') IS NOT NULL`;
 /**
  * Draw the sample of `day`, once: under one lock per day, nothing is drawn when the day already has one (a second
  * run of the job draws no second ten). The replies: pressed by the machine (`agent_auto_verdicts.state = 'pressed'`),
- * whose outbox row is `sent` — a reply the customer GOT — in the span, never one drawn before, never a tayyor matn;
+ * whose turn reached the customer — some part of it `sent` (`turnPartSentSql`: since 0155 a reply is one outbox row
+ * per part, and a JOIN drew a turn of three three times) — in the span, never one drawn before, never a tayyor matn;
  * money first, then the lowest stored confidence (an unknown one first), then a hash of (day, id): fair, and the same
  * on a re-read. Returns how many it drew. One migration behind 0151: none.
  */
@@ -104,8 +106,7 @@ export async function drawSample(day: string, cadence: SampleCadence): Promise<n
       SELECT ${agentDrafts}.id::text AS id, ${agentDrafts}.manager_user_id::text AS manager_user_id, ${agentDrafts}.peer_id::text AS peer_id
         FROM agent_auto_verdicts v
         JOIN ${agentDrafts} ON ${agentDrafts}.id = v.draft_id
-        JOIN agent_outbox o ON o.draft_id = v.draft_id
-       WHERE v.state = 'pressed' AND o.status = 'sent'
+       WHERE v.state = 'pressed' AND ${turnPartSentSql(sql.raw('v.draft_id'))}
          AND v.pressed_at >= ${from.toISOString()}::timestamptz AND v.pressed_at < ${to.toISOString()}::timestamptz
          AND NOT EXISTS (SELECT 1 FROM agent_samples s WHERE s.draft_id = v.draft_id)
          AND NOT ${TAYYOR_MATN}
@@ -250,10 +251,17 @@ export async function sampleView(viewer: WebViewer & { roles: readonly string[] 
   const seen = draftsSeenBy(viewer);
   const select = () =>
     db
-      .select({ s: agentSamples, d: agentDrafts, reply: agentOutbox.body, customer: tgMessages.body, cardBad: sql<boolean>`${CARD_SAID_BAD}` })
+      .select({
+        s: agentSamples,
+        d: agentDrafts,
+        // What the customer got: the turn's parts that WENT, in order (stage 1b P1 — a join on the outbox drew one
+        // page row per part).
+        reply: turnTextSql(sql`${agentSamples}.draft_id`, { sentOnly: true }),
+        customer: tgMessages.body,
+        cardBad: sql<boolean>`${CARD_SAID_BAD}`,
+      })
       .from(agentSamples)
       .innerJoin(agentDrafts, eq(agentDrafts.id, agentSamples.draftId))
-      .leftJoin(agentOutbox, eq(agentOutbox.draftId, agentSamples.draftId))
       .leftJoin(
         tgMessages,
         and(

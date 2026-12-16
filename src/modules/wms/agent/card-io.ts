@@ -17,6 +17,10 @@ import { systemCardLine, systemGlossUz } from './system-reply';
 import type { ComposedAction, DraftPolicyJson } from './types';
 import { CANCELLED_BY_HOLDER } from './web-thread';
 import { openCalcCapFor } from '../../platform/settings/calc-cap';
+import { outboxTurnRowFor } from './outbox-parts';
+import { MASKED_PRICE, maskMoney } from './numbers';
+import type { PolicyHit } from './policy';
+import { cardSightFor, mayApprove, seatSpeakers, type CardSight, type Speakers } from './speakers';
 
 /**
  * The card's IO: render a draft's card from its STORED row and put it where
@@ -27,7 +31,12 @@ import { openCalcCapFor } from '../../platform/settings/calc-cap';
  */
 
 export type DraftRow = typeof agentDrafts.$inferSelect;
-type OutboxRow = typeof agentOutbox.$inferSelect;
+/**
+ * The draft's reply as the card reads it: one outbox row — a turn of several parts read as ONE (outbox-parts
+ * `outboxTurnRowFor`: its head, the turn's status, and how many of its parts went, of how many). A plain row (no
+ * counts) is a turn of one.
+ */
+type OutboxRow = typeof agentOutbox.$inferSelect & { partNo?: number; partsSent?: number; partsOf?: number };
 
 const SECTION_WORDS: Record<string, string> = {
   yolkira: "yo'lkira",
@@ -74,7 +83,29 @@ export interface CardRenderOptions {
    * «lid …», read by the renderer that draws that line; absent, the line names no card.
    */
   landedLabel?: string | null;
+  /**
+   * Law 4 (speakers `CardSight`, his answer 17): which figures THIS reader may see on the card. Absent = `all`, the
+   * card as it always was — the server's own renders (the machine press's fit check, his own text's answer) and the
+   * account holder's copy. `own` draws no VED figure (`calcLine`); `none` no VED figure and no money figure anywhere
+   * (`sightedInput`). The keyboard and the ✅'s digest never read this: they are built from the stored draft.
+   */
+  sight?: CardSight;
+  /**
+   * Stage 1b P3 (his 5 b, plan §4.3): this copy is the DEPUTY's, and the card reached the deputy because it waited past
+   * `agent_escalate_minutes` of working time (agent/escalate.ts) — or took the place of one that did. The card says so
+   * first (`DEPUTY_LINE`), while the draft still waits for a press: once it is decided the line would explain a wait that
+   * is over. Absent: every other copy — the supervisor's, the holder's, the page's.
+   */
+  deputyLine?: boolean;
 }
+
+/**
+ * The deputy's line on an escalated card (stage 1b P3; plan §6.3 proposes «⏰ {N} daqiqadan beri javobsiz (ish vaqti) —
+ * siz ham javob bera olasiz»). Without the minutes on purpose: the line is drawn when the card climbs, again at every
+ * redraw (an hour later the «15» would be wrong), and on the next draft that inherits the climb inside `createDraft`'s
+ * transaction, where no setting may be read (#714). The chat, not the draft: an inherited card is new, its chat is not.
+ */
+export const DEPUTY_LINE = 'Bu suhbat ish vaqtida javobsiz qoldi — siz ham javob bera olasiz.';
 
 /** «2 soat» for whole hours, «90 daqiqa» otherwise — the config is minutes, he reads time. */
 function pauseWords(min: number): string {
@@ -116,6 +147,9 @@ const CANCEL_WORDS: Record<string, string> = {
   [CANCELLED_BY_HOLDER]: 'o‘zingiz qaytarib oldingiz',
   // A disarm took back what the machine approved and had not yet sent (config `disarmAutoInTx`, fix pass A, C5).
   [AUTO_OFF_CANCEL]: 'o‘zi yuborish o‘chirildi',
+  // A later part of a turn whose earlier part ended unsent (outbox-parts `cancelLaterParts`, stage 1b P1): the turn
+  // ends there — the head of a turn is its first unsent part, so the card names this only by accident of a race.
+  part_cancelled: 'oldingi xabar yuborilmadi',
 };
 
 /** The `policy.stale` a ✅ writes when it finds the chat moved (decide `SUPERSEDED_AS`). */
@@ -164,7 +198,15 @@ export function answeredNow(d: Pick<DraftRow, 'status' | 'policy'>): boolean {
  * would send him looking for a message that is not there.
  */
 const STALE_WORDS: Record<
-  SupersededStale | 'recalc' | 'avia_rate' | 'markup' | 'owner_answered' | 'owner_lesson' | 'calc_answer' | 'owner_price',
+  | SupersededStale
+  | 'recalc'
+  | 'avia_rate'
+  | 'markup'
+  | 'owner_answered'
+  | 'owner_lesson'
+  | 'calc_answer'
+  | 'owner_price'
+  | 'case_answer',
   string
 > = {
   recalc: '🔄 VED qayta hisoblayapti — bu narx endi amal qilmaydi. Yangi javob kelganda narx bering.',
@@ -195,6 +237,10 @@ const STALE_WORDS: Record<
   calc_answer: '🧮 VED javob berdi — AI narx bilan yangi javob yozdi (yangi kartada), bu javob yuborilmaydi.',
   // His 💵 took this card's place (calc-loop `priceDraftFromText`, fix pass 4) — the customer wrote nothing.
   owner_price: '💵 Narxni o‘zingiz berdingiz — bu javob yuborilmadi (narxingiz yangi kartada).',
+  // His answer to the AI's question (an `agent_cases` row, stage 1b P2) was written into the customer's reply in this
+  // card's place (drafts `createDraft` with `relayCase`). Its own key and never `owner_answered`: owner-answer-job
+  // reads THAT one on a superseded draft as «this ✍️ answer already made its reply» and drops the job.
+  case_answer: '✍️ Savolga javobingiz olindi — AI mijozga yangi javob yozdi (yangi kartada), bu javob yuborilmaydi.',
 };
 
 /**
@@ -347,6 +393,9 @@ function statusLine(d: DraftRow, o: OutboxRow | null, opts: CardRenderOptions, s
     }
     case 'approved': {
       if (!o) return d.actionStatus === 'failed' ? `⚠️ Bajarilmadi: ${actionFailWords(d.actionError, opts.openCalcCap ?? null)}.` : '✅ Tasdiqlandi.';
+      // A turn of several messages of which some went (stage 1b P1): the line says how far it got — never «Yuborilmadi»
+      // about a reply the customer has half of, never «Yuborildi» about one he has only half of.
+      if ((o.partsOf ?? 1) > 1 && (o.partsSent ?? 0) > 0) return turnLine(d, o, o.partsSent ?? 0, o.partsOf ?? 1);
       switch (o.status) {
         case 'agent':
         case 'sending':
@@ -358,18 +407,47 @@ function statusLine(d: DraftRow, o: OutboxRow | null, opts: CardRenderOptions, s
         case 'failed':
           return `⚠️ Yuborilmadi: ${sendFailWords(o.lastError)}.`;
         case 'cancelled':
-        case 'expired': {
-          const why = (o.lastError ?? '').split(':')[0]!.trim();
-          // «Too old» in the age THIS draft's clock kept (SPEC-P2-v2 K2): a week for his 💵, never «24 soat» about it.
-          if (why === 'anchor_too_old') return `✖ Yuborilmadi — xabar ${anchorAgeWords(anchorMaxAgeMsFor(d))} eski.`;
-          return `✖ Yuborilmadi — ${CANCEL_WORDS[why] ?? 'bekor qilindi'}.`;
-        }
+        case 'expired':
+          return `✖ Yuborilmadi — ${cancelWords(d, o)}.`;
         case 'unknown':
           return '❓ Yuborildimi — noma’lum. Telegramda tekshiring, qayta yuborilmaydi.';
       }
     }
   }
   return null;
+}
+
+/** Why a reply's row was cancelled or expired, in his words. */
+function cancelWords(d: DraftRow, o: OutboxRow): string {
+  const why = (o.lastError ?? '').split(':')[0]!.trim();
+  // «Too old» in the age THIS draft's clock kept (SPEC-P2-v2 K2): a week for his 💵, never «24 soat» about it.
+  if (why === 'anchor_too_old') return `xabar ${anchorAgeWords(anchorMaxAgeMsFor(d))} eski`;
+  return CANCEL_WORDS[why] ?? 'bekor qilindi';
+}
+
+/**
+ * The approved line of a turn of `of` messages of which `went` went (stage 1b P1) — the head (`o`) is the part that
+ * did not: on its way, the last one sent (every part went), or where the turn ended. «1/3 yuborildi» first, so the
+ * count reads the same whatever came after it; a part that ended the turn is named by its place.
+ */
+function turnLine(d: DraftRow, o: OutboxRow, went: number, of: number): string {
+  const count = `${went}/${of} yuborildi`;
+  const part = o.partNo ?? went + 1;
+  switch (o.status) {
+    case 'sent':
+      return `✅ Yuborildi ${o.sentAt ? hhmm(o.sentAt) : ''} · ${of} ta xabar.`;
+    case 'failed':
+      return `⚠️ ${count} · ${part}-xabar yuborilmadi: ${sendFailWords(o.lastError)}.`;
+    case 'cancelled':
+    case 'expired':
+      return `✖ ${count} · qolgani yuborilmadi — ${cancelWords(d, o)}.`;
+    case 'unknown':
+      return `❓ ${count} · ${part}-xabar yuborildimi — noma’lum. Telegramda tekshiring, qayta yuborilmaydi.`;
+    default:
+      return o.nextStepAt.getTime() > Date.now() + 60_000
+        ? `✅ Tasdiqlandi · ${count}, qolgani ${hhmm(o.nextStepAt)} da ketadi.`
+        : `✅ Tasdiqlandi · ${count}, qolgani yuborilmoqda…`;
+  }
 }
 
 /** What ✅ also does, one line per action — the card's, and the confirmation's after his own text (C9). */
@@ -458,6 +536,59 @@ function tryCard(c: CardInput): string | null {
 }
 
 /**
+ * The card as a reader with sight `none` may read it (law 4, his answer 17 «VED narxi va mijoz narxi birga — faqat
+ * sizda»): every money figure in every part of its text becomes «(narx — suhbatda)» — the reply he approves, the
+ * numbers line, the notes («💳 Kartaga yozildi: …»), our last reply, the customer's own lines (a customer quoting our
+ * price back is our price). WIDER than the plan's §5 sentence (which named `lastOut` alone): every other part carries
+ * the same figure, and a mask on one of five is no mask. What is left is what he approves — the words, the goods, the
+ * volume, the days; he may still press ✅ on it (answer 17 «ha»).
+ *
+ * The figure is found by the policy's own reader (numbers.ts `maskMoney`), never a regex here. A `number_unsourced`
+ * reason prints the ledger's raw figure, which may carry no currency of its own («480»): the money raws are matched
+ * as written first, and only then is the rest of the reason masked. `all` and `own` return the input as it is —
+ * `own` differs only by the VED's line, which `renderDraftCardFull` leaves out before this runs.
+ */
+export function sightedInput(input: CardInput, sight: CardSight): CardInput {
+  if (sight !== 'none') return input;
+  const mask = (t: string) => maskMoney(t, MASKED_PRICE);
+  const moneyRaws = input.ledger
+    .filter((e) => e.kind === 'money')
+    .map((e) => e.raw.trim())
+    .filter((r) => r !== '')
+    // The longest first: «1 480 $» is matched before «480».
+    .sort((a, b) => b.length - a.length);
+  const maskHit = (h: PolicyHit): PolicyHit => {
+    if (!h.detail) return h;
+    let detail = h.detail;
+    for (const raw of moneyRaws) {
+      if (detail === raw || detail.startsWith(`${raw} `)) {
+        detail = MASKED_PRICE + detail.slice(raw.length);
+        break;
+      }
+    }
+    return { ...h, detail: mask(detail) };
+  };
+  return {
+    ...input,
+    statusLine: input.statusLine === null ? null : mask(input.statusLine),
+    blocks: input.blocks.map(maskHit),
+    warnings: input.warnings.map(maskHit),
+    notes: input.notes.map(mask),
+    reply: mask(input.reply),
+    gloss: input.gloss === null ? null : mask(input.gloss),
+    ledger: input.ledger.map((e) => ({
+      ...e,
+      raw: e.kind === 'money' ? MASKED_PRICE : mask(e.raw),
+      source: e.source === null ? null : mask(e.source),
+    })),
+    actions: input.actions.map(mask),
+    ownerQuestion: input.ownerQuestion === null ? null : mask(input.ownerQuestion),
+    lastOut: input.lastOut === null ? null : mask(input.lastOut),
+    customerLines: input.customerLines.map(mask),
+  };
+}
+
+/**
  * The card at its fullest that fits, and whether it still carries everything
  * ✅ approves. The card never cuts what he decides on (card.ts: the reply and
  * its gloss, every figure beside its source), so the parts go in order of
@@ -520,12 +651,14 @@ export function renderDraftCardFull(
   const p = (d.policy ?? {}) as Partial<DraftPolicyJson>;
   const card = p.card ?? { customerLabel: '—', lastOut: null, customerLines: [] };
   const live = d.status === 'pending' || d.status === 'editing';
+  // Law 4 (§5): the VED's line is the `all` reader's alone; `none` reads no money anywhere (`sightedInput`).
+  const sight = opts.sight ?? 'all';
   const input = (sendable: boolean): CardInput => ({
     customerLabel: card.customerLabel,
     title: d.kind === 'reply' && quotesCalcPrice(d) ? calcPriceTitle(d) : (TITLES[d.kind] ?? TITLES.reply!),
     // «O'zi yuborish» folded in (auto-card `withAutoLine`): the timer while it counts down, the reason it
     // did not go, ⏸, the layer's «off», «🤖 O‘zi yuborildi» on the approved line and his 👎.
-    statusLine: withAutoLine(statusLine(d, o, opts, sendable), opts.auto, d, sendable, o?.status ?? null),
+    statusLine: withAutoLine(statusLine(d, o, opts, sendable), opts.auto, d, sendable, o?.status ?? null, o?.partsSent ?? 0),
     blocks: live ? (p.blocks ?? []) : [],
     warnings: p.warnings ?? [],
     // The VED price's own line (§2.2) — the holder's card only, and never one of the notes the gate counts.
@@ -533,8 +666,18 @@ export function renderDraftCardFull(
     // `policy.system` here, never stored as a note (a note outside the eye-only list would stop the very reply it
     // explains);
     // …and once the reply WENT, what it settled on the card (§2.4): «💳 Kartaga yozildi: 1 359 $», or why not.
-    notes: [...(card.calcLine ? [card.calcLine] : []), ...systemLines(p, o), ...afterSentLines(d), ...(p.notes ?? []), ...extraNotes],
-    reply: d.finalBody ?? d.proposedBody ?? '',
+    // …and, first of all on the deputy's copy of a card that climbed (stage 1b P3), why it reached the deputy.
+    notes: [
+      ...(opts.deputyLine && d.status === 'pending' ? [DEPUTY_LINE] : []),
+      ...(card.calcLine && sight === 'all' ? [card.calcLine] : []),
+      ...systemLines(p, o),
+      ...afterSentLines(d),
+      ...(p.notes ?? []),
+      ...extraNotes,
+    ],
+    // The turn as the press approves it (card `digestBody`): its parts with the separator between them — he sees
+    // the split he approves (stage 1b P1); one part draws the body as it always was.
+    reply: digestBody(d),
     gloss: d.finalBody ? null : d.glossUz,
     ledger: d.finalBody ? [] : (p.ledger ?? []),
     actions: actionLines((d.actions ?? []) as ComposedAction[]),
@@ -545,11 +688,13 @@ export function renderDraftCardFull(
     remedy: d.status === 'editing' ? null : BLOCK_REMEDY[opts.surface ?? 'bot'],
   });
   const drawn = (tooLong: boolean) => cardDrawsSend({ blocked: d.blocked || tooLong, status: d.status, ownText: d.finalBody !== null });
-  const first = fitCard(input(drawn(false)), live);
+  // The mask goes in BEFORE the fit: «(narx — suhbatda)» is longer than most figures, and the card that is measured
+  // is the one this reader gets — so its `tooLong`, and the ✅ that follows it, are this reader's own.
+  const first = fitCard(sightedInput(input(drawn(false)), sight), live);
   // The fit took the ✅ away: the editing line above it must not still offer one — and a card counting
   // down to the machine's press must not promise to send what it cannot show (auto-card `autoCountingDown`).
   return first.tooLong && drawn(false) && (d.status === 'editing' || autoCountingDown(opts.auto, d, true))
-    ? fitCard(input(false), live)
+    ? fitCard(sightedInput(input(false), sight), live)
     : first;
 }
 
@@ -621,20 +766,29 @@ export async function cardReadsFor(d: Pick<DraftRow, 'id' | 'managerUserId' | 'a
   };
 }
 
+/** One reader's copy of a card: the payload a notification row carries, its text included. */
+export type CardCopy = ReturnType<typeof cardExtra> & { kbAsk: boolean; text: string };
+
 /**
- * Re-render the draft's card and put it everywhere it is: the notification
- * row's payload (so an unsent copy goes out current) and the sent Telegram
- * message (edited, with the buttons `buttonsFor` draws for its new state).
+ * The draft's card, read once and drawn for any reader (stage 1b P3): the stored draft, its outbox turn, «o'zi
+ * yuborish»'s state, the facts one line needs, and who speaks for its account. `draw(sight, knows, deputyLine)` is the
+ * card as ONE reader may read it — law 4 (`sight`, §5: the VED never reads a price on it, a seller never the VED's
+ * figure), the right to teach (`knows`, speakers `mayApprove`: 📝 and «remember this answer» are the account's or its
+ * supervisor's, never the deputy's) and, on the deputy's copy of a card that climbed, why it came (`deputyLine`) —
+ * drawn once per combination, however many copies ask. The keyboard's digest is the stored draft's whoever reads.
  *
- * An edit Telegram took is what his screen now shows: the row's `shown` names
- * this draft from `now` (kept, when it already did) — «o'zi yuborish» runs its
- * hold from there (fix pass A, C4; auto-send `cardShownAt`). An edit that
- * failed leaves `shown` on the draft his screen still carries.
+ * ONE drawer for every redraw of every copy (`refreshAgentCard`) and for the copy a climb sends to the deputy
+ * (agent/escalate.ts): a copy that arrives by escalation reads exactly as the next redraw draws it. On the pool — the
+ * refresh and the climb draw outside every transaction (#714). Null when the draft is gone.
  */
-export async function refreshAgentCard(draftId: string, extraNotes: string[] = [], opts: { now?: Date } = {}): Promise<void> {
+export async function agentCardDrawer(
+  draftId: string,
+  extraNotes: string[] = [],
+): Promise<{ draft: DraftRow; speakers: Speakers; draw: (sight: CardSight, knows: boolean, deputyLine: boolean) => CardCopy } | null> {
   const [d] = await db.select().from(agentDrafts).where(eq(agentDrafts.id, draftId));
-  if (!d) return;
-  const [o] = await db.select().from(agentOutbox).where(eq(agentOutbox.draftId, draftId));
+  if (!d) return null;
+  // The reply as ONE row however many messages it is (stage 1b P1) — the card says «1/3 yuborildi».
+  const o = await outboxTurnRowFor(draftId);
   // His own reply's time and the pause it starts — read only for the one line that names them.
   const ownReply = d.status === 'taken_over' && !d.decidedBy;
   const humanPauseMin = ownReply ? ((await readAgentConfig())?.humanPauseMin ?? null) : null;
@@ -644,40 +798,87 @@ export async function refreshAgentCard(draftId: string, extraNotes: string[] = [
   const auto = await autoCardStateFor(draftId);
   // The open-calc cap and a landed job's card — read only for the one line that names each (§1.3, §1.2).
   const { openCalcCap, landedLabel } = await cardReadsFor(d);
-  const { text, tooLong } = renderDraftCardFull(d, o ?? null, extraNotes, { surface: 'bot', humanPauseMin, humanWroteAt, openCalcCap, landedLabel, auto });
   const live = d.status === 'pending' || d.status === 'editing';
   const body = digestBody(d);
   const kb = ((d.policy ?? {}) as { kb?: string }).kb;
-  const sendable = cardDrawsSend({ blocked: d.blocked || tooLong, status: d.status, ownText: d.finalBody !== null });
-  const extra = {
-    ...cardExtra({
-      id: d.id,
-      body,
-      actions: (d.actions ?? []) as unknown[],
-      blocked: !sendable,
-      live,
-      kind: d.kind,
-      auto: autoPayload(auto, d, sendable, o ?? null),
-      // «✍️ Savolga javob» while the question is live (spec §2.2) — and gone once his answer is in: the AI is
-      // writing, and a second ✍️ would ask a question it is already answering.
-      ask: cardAsks(d) && !answeredNow(d),
-      // «📝 Tuzatish» wherever the words are the machine's (§3.1) — gone, like ✍️, once the AI is rewriting.
-      teach: cardTeaches(d) && !answeredNow(d),
-    }),
-    // After he answered the agent's question himself and it went out, the
-    // card offers to REMEMBER the answer (spec §7.1.4) — once.
-    kbAsk: d.status === 'approved' && d.needsOwner && d.finalBody !== null && kb !== 'saved' && kb !== 'skipped',
+  // The card as ONE reader may read it (law 4, §5; stage 1b P3 — the seat's card reaches the pair, and the deputy
+  // may be a VED): its text, and the ✅ its own fit allows. The keyboard's digest is the stored draft's either way.
+  // And as one reader may TEACH on it (`knows`, speakers `mayApprove`): 📝 and «remember this answer» are knowledge —
+  // the account's or its supervisor's, never the deputy's — so the deputy's copy draws neither.
+  const speakers = await seatSpeakers(d.managerUserId);
+  const variant = (sight: CardSight, knows: boolean, deputyLine: boolean): CardCopy => {
+    const { text, tooLong } = renderDraftCardFull(d, o ?? null, extraNotes, { surface: 'bot', deputyLine, humanPauseMin, humanWroteAt, openCalcCap, landedLabel, auto, sight });
+    const sendable = cardDrawsSend({ blocked: d.blocked || tooLong, status: d.status, ownText: d.finalBody !== null });
+    return {
+      ...cardExtra({
+        id: d.id,
+        body,
+        actions: (d.actions ?? []) as unknown[],
+        blocked: !sendable,
+        live,
+        kind: d.kind,
+        auto: autoPayload(auto, d, sendable, o ?? null),
+        // «✍️ Savolga javob» while the question is live (spec §2.2) — and gone once his answer is in: the AI is
+        // writing, and a second ✍️ would ask a question it is already answering.
+        ask: cardAsks(d) && !answeredNow(d),
+        // «📝 Tuzatish» wherever the words are the machine's (§3.1) — gone, like ✍️, once the AI is rewriting.
+        teach: knows && cardTeaches(d) && !answeredNow(d),
+      }),
+      // After he answered the agent's question himself and it went out, the
+      // card offers to REMEMBER the answer (spec §7.1.4) — once.
+      kbAsk: knows && d.status === 'approved' && d.needsOwner && d.finalBody !== null && kb !== 'saved' && kb !== 'skipped',
+      text,
+    };
   };
+  const variants = new Map<string, CardCopy>();
+  return {
+    draft: d,
+    speakers,
+    draw: (sight, knows, deputyLine) => {
+      const key = `${sight}:${knows}:${deputyLine}`;
+      let copy = variants.get(key);
+      if (!copy) {
+        copy = variant(sight, knows, deputyLine);
+        variants.set(key, copy);
+      }
+      return copy;
+    },
+  };
+}
+
+/**
+ * Re-render the draft's card and put it everywhere it is: the notification
+ * row's payload (so an unsent copy goes out current) and the sent Telegram
+ * message (edited, with the buttons `buttonsFor` draws for its new state) —
+ * each copy as ITS reader may read it (`agentCardDrawer`).
+ *
+ * An edit Telegram took is what his screen now shows: the row's `shown` names
+ * this draft from `now` (kept, when it already did) — «o'zi yuborish» runs its
+ * hold from there (fix pass A, C4; auto-send `cardShownAt`). An edit that
+ * failed leaves `shown` on the draft his screen still carries.
+ */
+export async function refreshAgentCard(draftId: string, extraNotes: string[] = [], opts: { now?: Date } = {}): Promise<void> {
+  const drawer = await agentCardDrawer(draftId, extraNotes);
+  if (!drawer) return;
+  const { draft: d, speakers } = drawer;
   const rows = await db
-    .select({ id: notifications.id, locale: users.locale })
+    .select({ id: notifications.id, userId: notifications.userId, locale: users.locale })
     .from(notifications)
     .innerJoin(users, eq(users.id, notifications.userId))
     .where(and(eq(notifications.type, 'AgentDraft'), sql`${notifications.payload}->>'draftId' = ${draftId}`))
     .orderBy(desc(notifications.createdAt));
   for (const row of rows) {
+    // Asked per row, on the pool — the refresh runs outside every transaction (it edits Telegram).
+    const sight = await cardSightFor(row.userId);
+    const knows = mayApprove(row.userId, speakers);
+    // The deputy's copy of a card that climbed says why it came (`DEPUTY_LINE`): the climb's claim is on the draft
+    // (`owner_reminded_at`, agent/escalate.ts — inherited by the draft that takes an escalated one's place), and only
+    // an account WITH a deputy reads it so: elsewhere that column is the one-off reminder's claim.
+    const deputyLine = d.ownerRemindedAt !== null && speakers.deputy !== null && row.userId.toLowerCase() === speakers.deputy;
+    const extra = drawer.draw(sight, knows, deputyLine);
     const [written] = await db
       .update(notifications)
-      .set({ payload: sql`${notifications.payload} || ${JSON.stringify({ ...extra, text })}::jsonb` })
+      .set({ payload: sql`${notifications.payload} || ${JSON.stringify(extra)}::jsonb` })
       .where(eq(notifications.id, row.id))
       .returning({ payload: notifications.payload });
     if (!written) continue;
