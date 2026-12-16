@@ -15,6 +15,8 @@ import {
   agentAutoTalkHoldAction,
   agentAviaDaysAction,
   agentAviaRateAction,
+  agentCaseAnswerAction,
+  agentCaseTakeAction,
   agentDecideAction,
   agentEditFactAction,
   agentEditOpenAction,
@@ -237,6 +239,76 @@ export function DraftActions({
             {t('ownTextSave')}
           </button>
         </div>
+      )}
+      <Feedback error={error} note={note} />
+    </div>
+  );
+}
+
+/**
+ * «Savollar»'s two buttons on a question the AI put to a person (stage 1b P2) — the bot's own doors: ✍️ his answer
+ * (case-answer `storeCaseAnswer`, refused in the same words as in the bot) and 🙋 the chat (decide `takeCaseChat`).
+ * The box is controlled and survives a refusal (#463); the page revalidates itself (#1242). A taken chat leaves the
+ * list with its card — the card going is the outcome; an answer stays, drawn as answered, with the line saying so.
+ */
+export function CaseActions({ caseId, answerable, takeable }: { caseId: string; answerable: boolean; takeable: boolean }) {
+  const t = useTranslations('agentAi');
+  const { pending, error, note, run } = useAction();
+  const [text, setText] = useState('');
+  const [done, setDone] = useState<string | null>(null);
+  return (
+    <div className="space-y-2" data-testid="agent-case-actions">
+      {answerable && (
+        <>
+          <label className="label" htmlFor={`case-${caseId}`}>
+            {t('caseAnswerLabel')}
+          </label>
+          <textarea
+            id={`case-${caseId}`}
+            className="input h-28"
+            value={text}
+            maxLength={4096}
+            onChange={(event) => setText(event.target.value)}
+            data-testid="agent-case-answer"
+          />
+        </>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {answerable && (
+          <button
+            type="button"
+            className="btn-primary"
+            disabled={pending || text.trim() === ''}
+            data-testid="agent-case-send"
+            onClick={() =>
+              run(
+                () => agentCaseAnswerAction(caseId, text),
+                () => {
+                  setText('');
+                  setDone(t('caseAnswerTaken'));
+                },
+              )
+            }
+          >
+            {t('caseAnswerSend')}
+          </button>
+        )}
+        {takeable && (
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={pending}
+            data-testid="agent-case-take"
+            onClick={() => run(() => agentCaseTakeAction(caseId), () => setDone(t('caseTaken')))}
+          >
+            {t('caseTake')}
+          </button>
+        )}
+      </div>
+      {done && (
+        <p className="text-sm text-good" data-testid="agent-case-done">
+          {done}
+        </p>
       )}
       <Feedback error={error} note={note} />
     </div>

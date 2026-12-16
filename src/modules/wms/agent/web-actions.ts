@@ -23,7 +23,8 @@ import {
   setCalcMarkup,
   setCalcOpenLimit,
 } from './config';
-import { decideDraft, submitOwnText, type DraftDecision, type SupersededDetail } from './decide';
+import { storeCaseAnswer } from './case-answer';
+import { decideDraft, submitOwnText, takeCaseChat, type DraftDecision, type SupersededDetail } from './decide';
 import { KbError } from './kb';
 import { approveStyleGuide } from './style';
 import { AgentCancelError, cancelAgentReply } from './web-thread';
@@ -154,6 +155,31 @@ export async function agentDecideAction(
     if (!r.ok) return { ok: false, error: r.code === 'superseded' ? (SUPERSEDED_ERROR[r.detail as SupersededDetail] ?? r.code) : r.code };
     revalidatePath('/suhbatlar', 'layout');
     return { ok: true, sendAt: r.sendAt?.toISOString() };
+  });
+}
+
+/**
+ * ✍️ on a question the AI put to a person (stage 1b P2), from the page's «Savollar» — the bot's own door (case-answer
+ * `storeCaseAnswer`, with no Telegram message to point at: its audit row says `via: 'page'`): the account's speakers
+ * alone, asked again here, a live question only, his words checked as the bot checks them. A question answered
+ * already is its own sentence (`case_answered`), never «not live».
+ */
+export async function agentCaseAnswerAction(caseId: string, text: string): Promise<AgentActionResult> {
+  return run(async ({ actor, ctx }) => {
+    const r = await storeCaseAnswer(actor, caseId, text, null, ctx);
+    if (!r.ok) return { ok: false, error: r.code === 'not_live' && r.status === 'answered' ? 'case_answered' : `case_${r.code}` };
+    revalidatePath('/suhbatlar', 'layout');
+    return { ok: true };
+  });
+}
+
+/** 🙋 on a question — the chat is his, the bot's own press (decide `takeCaseChat`): the question closes with it. */
+export async function agentCaseTakeAction(caseId: string): Promise<AgentActionResult> {
+  return run(async ({ actor, ctx }) => {
+    const r = await takeCaseChat(actor, caseId, ctx);
+    if (!r.ok) return { ok: false, error: r.code };
+    revalidatePath('/suhbatlar', 'layout');
+    return { ok: true };
   });
 }
 

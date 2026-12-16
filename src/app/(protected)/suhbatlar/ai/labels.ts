@@ -2,6 +2,7 @@ import type { AutoDisarmKind } from '@/modules/wms/agent/auto-card';
 import { forcedKindOf } from '@/modules/wms/agent/forced-off';
 import type { AutoConfigRefusal, AutoFeedbackRefusal, StopAutoRefusal } from '@/modules/wms/agent/auto-send';
 import type { PriceRefusal } from '@/modules/wms/agent/calc-loop';
+import type { CaseAnswerRefusal } from '@/modules/wms/agent/case-answer';
 import type { AgentConfigRefusal } from '@/modules/wms/agent/config';
 import type { DecideRefusal } from '@/modules/wms/agent/decide';
 import type { KbRefusal } from '@/modules/wms/agent/kb';
@@ -92,6 +93,10 @@ export type AgentErrorCode =
   // «📝 Tuzatish» (web-actions `agentLesson…`, lessons.ts): their own codes too — «empty» and «too long» there
   // speak of a lesson, not of a reply or a fact.
   | `lesson_${LessonRefusal}`
+  // «Savollar»'s ✍️ (stage 1b P2, web-actions `agentCaseAnswerAction`): an answer to the AI's question, its own codes —
+  // «empty» there is an answer's, and a question already answered is its own sentence, never «not live».
+  | `case_${CaseAnswerRefusal}`
+  | 'case_answered'
   | 'unknown';
 
 export const ERROR_KEYS: Record<AgentErrorCode, string> = {
@@ -212,6 +217,17 @@ export const ERROR_KEYS: Record<AgentErrorCode, string> = {
   lesson_personal: 'errors.lesson_personal',
   lesson_already: 'errors.lesson_already',
   lesson_confirmed: 'errors.lesson_confirmed',
+  // «Savollar»'s ✍️ (stage 1b P2)
+  case_not_ready: 'errors.not_ready',
+  case_not_found: 'errors.not_found',
+  case_agent_off: 'errors.agent_off',
+  case_not_live: 'errors.case_not_live',
+  case_not_question: 'errors.case_not_question',
+  case_empty: 'errors.case_empty',
+  case_too_long: 'errors.case_too_long',
+  case_contact: 'errors.case_contact',
+  case_masked: 'errors.case_masked',
+  case_answered: 'errors.case_answered',
   unknown: 'errors.unknown',
 };
 

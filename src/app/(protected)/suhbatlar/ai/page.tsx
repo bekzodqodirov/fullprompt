@@ -16,6 +16,7 @@ import { SITE_TARIFF } from '@/modules/wms/agent/site-estimate';
 import { currentTariffFingerprint, nextTariffPrevouch, tariffUnconfirmed } from '@/modules/wms/agent/tariff-watch';
 import { AGENT_PAGE } from '@/modules/wms/agent/web-door';
 import { cancellable } from '@/modules/wms/agent/web-thread';
+import { webCases, type WebCase } from '@/modules/wms/agent/web-cases';
 import {
   agentRules,
   agentToday,
@@ -49,6 +50,7 @@ import {
   AutoTalkHoldForm,
   AviaDaysForm,
   AviaRateForm,
+  CaseActions,
   DraftActions,
   FactEditor,
   FactForm,
@@ -140,6 +142,54 @@ function notDeciding(d: WebDraft, t: T, approve: boolean): string {
     return approve ? t('notApprover', { name: head }) : t('notSpeaker', { names: d.deciders.names.join(', ') });
   }
   return t('notHolder', { name: d.holderName });
+}
+
+/**
+ * A question the AI put to a person (stage 1b P2, web-cases): the bot's own card text — the same words in both doors —
+ * the chat's record beside it, his answer while it waits to be relayed, and the two buttons for whoever may press them.
+ */
+function CaseCard({ c, t }: { c: WebCase; t: T }) {
+  return (
+    <article className="card space-y-2" data-testid="agent-case" data-case-id={c.id}>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs text-ink-500">
+        <span className="min-w-0 [overflow-wrap:anywhere]">{t('holderLine', { name: c.holderName, when: tashkentWhen(c.askedAt) })}</span>
+        {c.chatHref && (
+          <Link href={c.chatHref} className="font-semibold text-brand-700 underline" data-testid="agent-case-chat">
+            {t('openChat')}
+          </Link>
+        )}
+      </div>
+      <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed text-ink-900 [overflow-wrap:anywhere]" data-testid="agent-case-text">
+        {c.cardText}
+      </pre>
+      {c.answer && (
+        <p className="text-sm [overflow-wrap:anywhere]" data-testid="agent-case-answer-text">
+          <span className="font-semibold">{t('caseAnswerWaiting')}:</span> {c.answer}
+        </p>
+      )}
+      {c.record && (c.record.goal || c.record.nextStep || c.record.claims.length > 0) && (
+        <div className="space-y-1 rounded-lg bg-surface-sunken p-2 text-xs text-ink-700 [overflow-wrap:anywhere]" data-testid="agent-case-record">
+          <p className="font-semibold">{t('caseRecordTitle')}</p>
+          {c.record.goal && (
+            <p>
+              {t('caseRecordGoal')}: {c.record.goal}
+            </p>
+          )}
+          {c.record.claims.length > 0 && (
+            <p>
+              {t('caseRecordClaims')}: {c.record.claims.join('; ')}
+            </p>
+          )}
+          {c.record.nextStep && (
+            <p>
+              {t('caseRecordStep')}: {c.record.nextStep}
+            </p>
+          )}
+        </div>
+      )}
+      {(c.answerable || c.takeable) && <CaseActions caseId={c.id} answerable={c.answerable} takeable={c.takeable} />}
+    </article>
+  );
 }
 
 function DraftCard({ d, t }: { d: WebDraft; t: T }) {
@@ -235,8 +285,10 @@ export default async function AgentPage({ searchParams }: { searchParams: Promis
   }
 
   const running = agentRunning(config);
-  const [drafts, owner, unmarked, liveness] = await Promise.all([
+  const [drafts, cases, owner, unmarked, liveness] = await Promise.all([
     webDrafts(actor),
+    // The AI's questions to a person still waiting (stage 1b P2) — «Savollar», beside the drafts that ask.
+    webCases(actor),
     ownerAccountState(config.ownerUserId),
     // The evening sample's replies still to mark (stage 1a §4.5) — the tab's badge.
     sampleUnmarkedToday(actor).catch(() => 0),
@@ -245,7 +297,7 @@ export default async function AgentPage({ searchParams }: { searchParams: Promis
   ]);
   const counts: Record<AgentSection, number> = {
     kutilmoqda: drafts.pending.length,
-    savollar: drafts.questions.length + drafts.remember.length,
+    savollar: drafts.questions.length + drafts.remember.length + cases.length,
     tekshiruv: unmarked,
     bilimlar: 0,
     saboqlar: 0,
@@ -335,6 +387,15 @@ export default async function AgentPage({ searchParams }: { searchParams: Promis
 
       {section === 'savollar' && (
         <>
+          {cases.length > 0 && (
+            <section className="space-y-2" data-testid="agent-cases">
+              <h2 className="section-title">{t('casesTitle')}</h2>
+              <p className="text-sm text-ink-500">{t('casesHint')}</p>
+              {cases.map((c) => (
+                <CaseCard key={c.id} c={c} t={t} />
+              ))}
+            </section>
+          )}
           <p className="text-sm text-ink-500">{t('questionsHint')}</p>
           <section className="space-y-2" data-testid="agent-questions">
             {drafts.questions.length === 0 ? (

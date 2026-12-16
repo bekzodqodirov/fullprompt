@@ -84,7 +84,8 @@ import { holdingSentence } from '@/modules/wms/agent/holding';
 import { partKindSql } from '@/modules/wms/agent/outbox-parts';
 import { ANSWER_RUN_STALE_MS } from '@/modules/wms/agent/owner-answer';
 import { rememberRecord } from '@/modules/wms/agent/record';
-import { SALE_STAGE_WORDS, storedClaims } from '@/modules/wms/agent/record-text';
+import { NEXT_STEP_WORDS, SALE_STAGE_WORDS, storedClaims } from '@/modules/wms/agent/record-text';
+import { webCases } from '@/modules/wms/agent/web-cases';
 import { JOB_AGENT_EVENT, type AgentEventJob } from '@/modules/wms/agent/queues';
 import { handleInbound } from '@/modules/wms/agent/run';
 import { stampAgentPump } from '@/modules/wms/crm/account-guard';
@@ -858,5 +859,35 @@ describe('SUHBAT YOZUVI — the record', () => {
     const after = await recordOf();
     expect(after).toMatchObject({ goal: GOAL, nextStep: 'close', rev: 2 });
     expect(after!.claims).toEqual(before!.claims);
+  });
+});
+
+describe('«Savollar» on the AI page (web-cases)', () => {
+  const viewer = (id: string, roles: string[] = []) => ({ id, roles, permissions: new Set<string>() });
+
+  it('lists the account’s waiting question in the bot’s own words, with the chat’s record; buttons for its speakers alone', async () => {
+    await asks();
+    const kase = await onlyCase();
+    const [card] = await caseCards(kase.id);
+
+    const own = (await webCases(viewer(ownerId))).filter((c) => c.id === kase.id);
+    expect(own).toHaveLength(1);
+    expect(own[0]).toMatchObject({ status: 'open', answerable: true, takeable: true, answer: null });
+    // The bot's card, less its link line — the page links the chat itself.
+    expect(own[0]!.cardText).toBe(textOf(card!.payload).replace(/\n\n🔗 .*$/su, ''));
+    expect(own[0]!.cardText).toContain(`ℹ️ ${caseToldLine({ ok: true, withReply: false })}`);
+    expect(own[0]!.chatHref).toBe(`/suhbatlar/${clientId}`);
+    expect(own[0]!.record).toMatchObject({ nextStep: NEXT_STEP_WORDS.qualify, claims: [] });
+
+    // Another account's reader lists none of it; the supervision view lists it with no button (not its speaker).
+    expect((await webCases(viewer(colleagueId))).some((c) => c.id === kase.id)).toBe(false);
+    const supervised = (await webCases(viewer(colleagueId, ['super_admin']))).find((c) => c.id === kase.id);
+    expect(supervised).toMatchObject({ answerable: false, takeable: false });
+
+    // Answered, it stays listed until the relay — his words beside it, no ✍️ left.
+    await answers(kase.id, NO);
+    const waiting = (await webCases(viewer(ownerId))).find((c) => c.id === kase.id);
+    expect(waiting).toMatchObject({ status: 'answered', answer: NO, answerable: false, takeable: true });
+    expect(waiting!.cardText).toContain(CASE_STATUS_LINES.answered);
   });
 });

@@ -403,6 +403,14 @@ async function storedToldOfCase(caseId: string, readers: readonly string[]): Pro
 }
 
 /**
+ * The told line a case's card carries, for a reader outside the bot (the AI page's «Savollar») — the same first copy
+ * the bot redraws from, so the page and the card say the same thing about what the customer was told.
+ */
+export async function caseToldOf(caseId: string, managerUserId: string): Promise<CaseTold> {
+  return storedToldOfCase(caseId, await cardReaders(managerUserId));
+}
+
+/**
  * The case's CLIMB (his 5 b, the draft card's own rule — escalate.ts `escalateDraft`, one table over): the seat's
  * case card unanswered for the working minutes goes to the DEPUTY too. His copy is drawn on the pool — the told line
  * the first copy carries, and the deputy line — then ONE short transaction asks that he is still the deputy and takes
