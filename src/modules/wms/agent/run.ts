@@ -901,9 +901,11 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
         set: { locale, updatedAt: new Date() },
       });
     // The questions this run put to a person (stage 1b P2): a holding line still owed after the write goes alone — for
-    // the chat's open cases, or for a draft a rule held for his ✏️ — and each case it OPENED gets its card. Never at the
-    // draft's cost.
-    await afterQuestions(ctx, asked, { draftId: written.kind === 'written' ? written.draftId : null, forced: c.needsOwner }, t);
+    // the chat's open cases, or for a draft a RULE held for his ✏️ (`forcedQuestion`: rail's price, the flight's
+    // address — never `needsOwner` alone: a question the model raised through the old field is the pre-1b ✍️ flow,
+    // which told the customer nothing, and a run that offers `ask_owner` has no such field) — and each case it OPENED
+    // gets its card. Never at the draft's cost.
+    await afterQuestions(ctx, asked, { draftId: written.kind === 'written' ? written.draftId : null, forced: c.forcedQuestion !== undefined }, t);
     // A big load tells the people he chose (stage 1a §4.5, his 3 b) — once the draft is written, «AI javob
     // tayyorladi», and never at the draft's cost: its own catch. Dynamic, like the sweep's steps: the signal's
     // modules are the job's, not every run's import.
