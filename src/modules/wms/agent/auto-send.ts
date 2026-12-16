@@ -1008,14 +1008,24 @@ export async function cardOnScreen(draftId: string, managerUserId: string): Prom
  * its time is the new one — and a redraw that put THIS draft on his screen
  * right now (an edit that landed) starts the hold from that moment at once.
  */
-async function deferForCard(d: { id: string; managerUserId: string }, shownAt: Date | null, holdSec: number, now: Date): Promise<void> {
+async function deferForCard(
+  d: { id: string; managerUserId: string },
+  shownAt: Date | null,
+  holdSec: number,
+  now: Date,
+  digest: string | null,
+): Promise<void> {
   const pressing = and(eq(agentAutoVerdicts.draftId, d.id), eq(agentAutoVerdicts.state, 'pressing'));
   if (shownAt) {
-    await db
+    const dueAt = new Date(shownAt.getTime() + holdSec * 1000);
+    const moved = await db
       .update(agentAutoVerdicts)
-      .set({ state: 'waiting', claimedAt: null, dueAt: new Date(shownAt.getTime() + holdSec * 1000), outcome: null })
-      .where(pressing);
+      .set({ state: 'waiting', claimedAt: null, dueAt, outcome: null })
+      .where(pressing)
+      .returning({ id: agentAutoVerdicts.draftId });
     await refreshCard(d.id, now);
+    // The hold runs from the card on his screen: the press comes back at ITS end, on its second (stage 1b P4).
+    if (moved.length > 0 && digest !== null) await queueHeldPress(d.id, digest, dueAt, now);
     return;
   }
   await db
@@ -1096,7 +1106,7 @@ async function pressOne(row: { draftId: string; digest: string | null }, now: Da
   // admitted price counts it from the card landing, rung or not.
   const shownAt = card?.at ?? null;
   if (holdSec > 0 && (!shownAt || shownAt.getTime() + holdSec * 1000 > now.getTime())) {
-    await deferForCard(d, shownAt, holdSec, now);
+    await deferForCard(d, shownAt, holdSec, now, row.digest);
     return 'deferred';
   }
   const { decideDraft } = await import('./decide');
@@ -1176,12 +1186,20 @@ export async function pressDueAutos(now: Date = new Date()): Promise<number> {
  * the sweep presses it again within the minute, and its own failure is the one that rings the silent card
  * (`pressDueAutos`). Null: nothing claimed.
  */
-export async function pressNow(draftId: string, now: Date, tools: readonly ToolCall[]): Promise<PressOutcome | null> {
+export async function pressNow(draftId: string, now: Date, tools?: readonly ToolCall[], digest?: string): Promise<PressOutcome | null> {
   if (!(await agentAutoReady())) return null;
   const [row] = await db
     .update(agentAutoVerdicts)
     .set({ state: 'pressing', claimedAt: now })
-    .where(and(eq(agentAutoVerdicts.draftId, draftId), eq(agentAutoVerdicts.state, 'waiting'), lte(agentAutoVerdicts.dueAt, now)))
+    .where(
+      and(
+        eq(agentAutoVerdicts.draftId, draftId),
+        eq(agentAutoVerdicts.state, 'waiting'),
+        lte(agentAutoVerdicts.dueAt, now),
+        // A queued press (stage 1b P4) names the card it was planned for: a row re-planned since is not its to press.
+        digest !== undefined ? eq(agentAutoVerdicts.digest, digest) : undefined,
+      ),
+    )
     .returning({ draftId: agentAutoVerdicts.draftId, digest: agentAutoVerdicts.digest });
   if (!row) return null;
   try {
@@ -1192,6 +1210,30 @@ export async function pressNow(draftId: string, now: Date, tools: readonly ToolC
     logger.error({ err, draftId }, '[agent] auto press at once failed');
     await settleFromDraft(draftId, now).catch(() => undefined);
     return null;
+  }
+}
+
+/**
+ * Seconds a queued press waits past its due moment (stage 1b P4): the drain stamps the card's arrival a breath after
+ * the draft is written, and the hold runs from that stamp — a press that came exactly at the draft's own due time would
+ * find the card a second short and defer.
+ */
+export const PRESS_SLACK_S = 2;
+
+/**
+ * Queue the press of a held reply for when its hold ends (stage 1b P4 «Darhol», `JOB_AGENT_PRESS`) — by the one site
+ * a reply is written (run `writeReply`), and again by a press that deferred to the card's own clock (`deferForCard`).
+ * The job takes the same claim as the sweep (`pressNow`), so whichever comes first presses and the other finds
+ * nothing. Never throws: the minute sweep is the net.
+ */
+export async function queueHeldPress(draftId: string, digest: string, dueAt: Date, now: Date): Promise<void> {
+  try {
+    const { enqueue } = await import('../../platform/jobs/boss');
+    const { JOB_AGENT_PRESS } = await import('./queues');
+    const startAfter = Math.max(1, Math.ceil((dueAt.getTime() - now.getTime()) / 1000)) + PRESS_SLACK_S;
+    await enqueue(JOB_AGENT_PRESS, { draftId, digest }, { startAfter, retryLimit: 0 });
+  } catch (err) {
+    logger.warn({ err, draftId }, '[agent] held press not queued — the sweep will press it');
   }
 }
 

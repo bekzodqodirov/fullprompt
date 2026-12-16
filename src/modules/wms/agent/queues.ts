@@ -27,6 +27,13 @@ export const JOB_AGENT_OWNER_ANSWER = 'agent.owner_answer';
  */
 export const JOB_AGENT_EVENT = 'agent.event';
 /**
+ * A held reply pressed when its hold ends (stage 1b P4 «Darhol», plan §4.4): queued beside a draft whose plan counts
+ * down (a price's two minutes, a talk hold he set), due at its hold's end — so it leaves on its second, not at the next
+ * minute sweep. The handler takes the verdict row's own claim (auto-send `pressNow`), the claim the run's own press and
+ * the sweep take too: the three doors press once. `retryLimit: 0` — a press that failed is the sweep's.
+ */
+export const JOB_AGENT_PRESS = 'agent.press';
+/**
  * The VED answered (Готово) or sealed a job the AI submitted, whose submitting reply went (SPEC-P2-v2 §2.3): the
  * customer's price — the VED figure plus his markup — is drafted off the VED's button, never inside its request.
  */
@@ -181,6 +188,15 @@ export type AgentEventJob = {
   token: string;
   /** 0 (absent) from the bot; 1 = the one retry after a refusal that passes by itself (run.ts `passesByItself`). */
   attempt?: number;
+};
+
+/**
+ * The press of one held reply (`JOB_AGENT_PRESS`): the draft, and the digest its plan was written with — compared with
+ * the verdict row's own at the claim, so a card changed since (a re-planned reply) is never pressed by an old job.
+ */
+export type AgentPressJob = {
+  draftId: string;
+  digest: string;
 };
 
 /** Seconds of quiet before the worker looks (AGENT_LIMITS.debounceMs). */

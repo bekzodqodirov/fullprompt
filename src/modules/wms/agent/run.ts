@@ -39,7 +39,7 @@ import type { CaseTold } from './case-card';
 import { knownNamesFor } from './chat-names';
 import { answerHoldsFigure, ownerPersonalOf } from './owner-answer';
 import type { AnswerMark, ForcedQuestion, NoteCode, SystemReplyReason } from './types';
-import { autoPlanFor, autoShapeOf, calcActArmed, pressNow, priceActArmed } from './auto-send';
+import { autoPlanFor, autoShapeOf, calcActArmed, pressNow, priceActArmed, queueHeldPress } from './auto-send';
 import { namesForeignPlace } from './destination';
 import {
   airMentionIn,
@@ -645,8 +645,11 @@ async function settleToolCalls(runId: string, settle: RunSettle): Promise<void> 
 /**
  * The ONE site a reply reaches his card and — when its plan goes at once (a hold of 0: ordinary talk, his 11 a) — is
  * pressed on the spot, with the tool calls this run made (J3, J10). Both run paths write through it, and so does a
- * tayyor matn the code writes (stage 1a P3): one door, so no reply that goes at once is written past its press. The
- * press is never a reason for the run to fail: it logs, and the minute sweep is the net (auto-send `pressNow`).
+ * tayyor matn the code writes (stage 1a P3): one door, so no reply that goes at once is written past its press — his
+ * answer to the AI's question among them (stage 1b P4: the relay is an owner-started run). A reply whose plan COUNTS
+ * DOWN (a price's two minutes, a talk hold he set) has its press queued for the hold's end instead (`queueHeldPress`,
+ * stage 1b P4), so it leaves on its second. Neither is a reason for the run to fail: each logs, and the minute sweep
+ * is the net (auto-send `pressNow`).
  */
 async function writeReply(
   draft: Parameters<typeof writeDraft>[0],
@@ -654,12 +657,15 @@ async function writeReply(
   now: () => Date,
 ): Promise<WriteDraftResult> {
   const written = await writeDraft(draft);
-  if (written.kind === 'written' && draft.autoPlan?.eligible === true && draft.autoPlan.holdSec === 0) {
+  const plan = draft.autoPlan;
+  if (written.kind === 'written' && plan?.eligible === true && plan.holdSec === 0) {
     try {
       await pressNow(written.draftId, now(), tools);
     } catch (err) {
       logger.error({ err, draftId: written.draftId }, '[agent] reply not pressed at once — the sweep will');
     }
+  } else if (written.kind === 'written' && plan?.eligible === true && plan.dueAt) {
+    await queueHeldPress(written.draftId, plan.digest, plan.dueAt, now());
   }
   return written;
 }

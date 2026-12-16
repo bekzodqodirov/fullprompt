@@ -27,6 +27,7 @@ import {
   JOB_AGENT_INBOUND,
   JOB_AGENT_MORNING,
   JOB_AGENT_OWNER_ANSWER,
+  JOB_AGENT_PRESS,
   JOB_AGENT_SAMPLE,
   JOB_AGENT_SWEEP,
   REDRAFT_ATTEMPT_BASE,
@@ -37,6 +38,7 @@ import {
   type AgentHumanReplyJob,
   type AgentInboundJob,
   type AgentOwnerAnswerJob,
+  type AgentPressJob,
 } from './queues';
 
 /**
@@ -188,6 +190,20 @@ export async function registerAgentWorkers(boss: PgBoss): Promise<void> {
         logger.info({ peer: job.data.peerId, caseId: job.data.caseId, ...(out ?? { outcome: 'none' }) }, '[agent] case answer');
       } catch (err) {
         logger.error({ err }, '[agent] case answer job failed');
+      }
+    }
+  });
+  // Stage 1b P4 «Darhol»: a held reply pressed when its hold ends — the verdict row's own claim (`pressNow`), the one
+  // the run's press and the sweep take too, so whichever comes first presses and the others find nothing.
+  await boss.createQueue(JOB_AGENT_PRESS);
+  await boss.work<AgentPressJob>(JOB_AGENT_PRESS, async (jobs) => {
+    const { pressNow } = await import('./auto-send');
+    for (const job of jobs) {
+      try {
+        const out = await pressNow(job.data.draftId, new Date(), undefined, job.data.digest);
+        logger.info({ draftId: job.data.draftId, outcome: out ?? 'not_claimed' }, '[agent] held press');
+      } catch (err) {
+        logger.error({ err, draftId: job.data.draftId }, '[agent] held press failed');
       }
     }
   });
