@@ -462,8 +462,10 @@ describe('the plan — written beside the draft by the inbound run', () => {
     // agent-owner-answer.integration: a hand-back run writes no verdict row).
     const plans = owner.match(/autoPlanFor\(/gu) ?? [];
     expect(plans).toHaveLength(1);
-    // …and never a lesson's rewrite, even of a VED answer's card that carries the mark (fix pass 4).
-    expect(owner).toMatch(/const autoPlan = !lesson && \(answer \|\| calcAnswer\) \? await autoPlanFor\(/u);
+    // …and never a lesson's rewrite, even of a VED answer's card that carries the mark (fix pass 4). DELIBERATE EDIT
+    // (stage 1b P2): his answer to the AI's own question (`caseAnswer`, the relay of agent/case-answer-job.ts) is his
+    // answer as much as his ✍️ one, and is planned and judged the same way — a figure of his comes back as a card.
+    expect(owner).toMatch(/const autoPlan =\s*!lesson && \(answer \|\| calcAnswer \|\| caseAnswer\) \? await autoPlanFor\(/u);
     const loop = readFileSync('src/modules/wms/agent/calc-loop.ts', 'utf8');
     const handBack = loop.slice(loop.indexOf('export async function handleHandBack'), loop.indexOf('export function tooOldWords'));
     expect(handBack.length, 're-anchor: handleHandBack').toBeGreaterThan(200);

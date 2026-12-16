@@ -78,8 +78,9 @@ export interface SendFacts {
   anchorMaxAgeMs: number;
   /**
    * Our own lines the live head skips, by Telegram id — newer than the anchor, and nothing else:
-   *  - for an OWNER-started draft only (his 💵, the hand-back's question, the VED-answer reply), every agent send
-   *    (SPEC-P2-v2 K1): its anchor is the customer's newest inbound line and its own «yubordim» came after it;
+   *  - for an OWNER-started draft only (his 💵, the hand-back's question, the VED-answer reply, the relay of his answer
+   *    to an AI question — stage 1b P2), every agent send (SPEC-P2-v2 K1): its anchor is the customer's newest inbound
+   *    line and its own «yubordim» — or the asking turn's prose and holding line — came after it;
    *  - on EVERY draft (stage 1b P1), this turn's own earlier parts and the chat's holding lines — part 2 sees part 1
    *    as an out line after the anchor, and a part of the same reply is not a person answering.
    * Another turn's prose is NOT here for an ordinary draft: it is a reply the customer has had (`human_replied`'s
@@ -99,10 +100,11 @@ export interface SendFacts {
   humanUntil: Date | null;
   /**
    * When he pressed that 🙋 — the newest draft of this chat a PERSON decided `taken_over` (`decideDraft`'s
-   * own `decided_at`; the machine's «he answered himself» writes no decider) — or null when no press is on
-   * record. The takeover covers what he approved BEFORE it; a reply he approves after it is his own new
-   * word (a price typed through «💵 Narx yozaman»), never one the press withdrew (final review K2's
-   * follow-up).
+   * own `decided_at`; the machine's «he answered himself» writes no decider), the audit row of a 🙋 on a
+   * card the machine had approved, or of a 🙋 on a QUESTION's card (stage 1b P2: each case the take closed
+   * carries one) — or null when no press is on record. The takeover covers what he approved BEFORE it; a
+   * reply he approves after it is his own new word (a price typed through «💵 Narx yozaman»), never one the
+   * press withdrew (final review K2's follow-up).
    */
   humanPressedAt: Date | null;
   /** An inbound in this chat after the anchor that is not a nudge (`draftWorthy` says it wants its own answer). */
@@ -367,9 +369,10 @@ export type HeadVerdict = { ok: true } | { ok: false; reason: 'human_replied' | 
  *
  * `forgiven` (SPEC-P2-v2 K1, REQUIRED): our own AGENT sends the stored checks
  * already forgive (outbox-store `chatFacts`), passed only for an OWNER-started
- * draft — his 💵, the hand-back's question, the VED-answer reply anchor on the
- * customer's newest inbound line, and the AI's own «hisoblatishga yubordim»
- * sent after it is not him answering. A hand-typed message of his still
+ * draft — his 💵, the hand-back's question, the VED-answer reply and the relay
+ * of his answer to an AI question (stage 1b P2) anchor on the customer's newest
+ * inbound line, and the AI's own «hisoblatishga yubordim» (or the asking turn's
+ * prose and holding line) sent after it is not him answering. A hand-typed message of his still
  * cancels, and so does a newer line of the customer's; for every other draft
  * the set is empty and the rule is exactly what it was.
  *

@@ -198,7 +198,15 @@ export function answeredNow(d: Pick<DraftRow, 'status' | 'policy'>): boolean {
  * would send him looking for a message that is not there.
  */
 const STALE_WORDS: Record<
-  SupersededStale | 'recalc' | 'avia_rate' | 'markup' | 'owner_answered' | 'owner_lesson' | 'calc_answer' | 'owner_price',
+  | SupersededStale
+  | 'recalc'
+  | 'avia_rate'
+  | 'markup'
+  | 'owner_answered'
+  | 'owner_lesson'
+  | 'calc_answer'
+  | 'owner_price'
+  | 'case_answer',
   string
 > = {
   recalc: '🔄 VED qayta hisoblayapti — bu narx endi amal qilmaydi. Yangi javob kelganda narx bering.',
@@ -229,6 +237,10 @@ const STALE_WORDS: Record<
   calc_answer: '🧮 VED javob berdi — AI narx bilan yangi javob yozdi (yangi kartada), bu javob yuborilmaydi.',
   // His 💵 took this card's place (calc-loop `priceDraftFromText`, fix pass 4) — the customer wrote nothing.
   owner_price: '💵 Narxni o‘zingiz berdingiz — bu javob yuborilmadi (narxingiz yangi kartada).',
+  // His answer to the AI's question (an `agent_cases` row, stage 1b P2) was written into the customer's reply in this
+  // card's place (drafts `createDraft` with `relayCase`). Its own key and never `owner_answered`: owner-answer-job
+  // reads THAT one on a superseded draft as «this ✍️ answer already made its reply» and drops the job.
+  case_answer: '✍️ Savolga javobingiz olindi — AI mijozga yangi javob yozdi (yangi kartada), bu javob yuborilmaydi.',
 };
 
 /**

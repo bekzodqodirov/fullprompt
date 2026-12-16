@@ -600,6 +600,7 @@ function answerMarkOf(raw: unknown): AnswerMark | null {
   const personal = Array.isArray(m.personal) ? m.personal.filter((b): b is string => typeof b === 'string') : ['?'];
   return {
     questionDraftId: typeof m.questionDraftId === 'string' ? m.questionDraftId : '',
+    ...(typeof m.caseId === 'string' ? { caseId: m.caseId } : {}),
     questionAnchor: typeof m.questionAnchor === 'string' && /^\d+$/u.test(m.questionAnchor) ? m.questionAnchor : '0',
     questionAnchorEditedAt: typeof m.questionAnchorEditedAt === 'string' ? m.questionAnchorEditedAt : null,
     questionDraftedAt: typeof m.questionDraftedAt === 'string' ? m.questionDraftedAt : null,

@@ -59,6 +59,21 @@ export function answerTextRefusal(text: string): AnswerContact | null {
 /** The refusal's words where nothing was read to name (a door that holds only the code) — the wait stays armed. */
 export const ANSWER_CONTACT_WORDS = 'Manzil yoki telefonni ✏️ bilan yozing — AI uni qayta yozmaydi. Javobni manzil va telefonsiz qayta yozing.';
 
+/**
+ * Where the verbatim contact goes instead (stage 1b §4.2): a question DRAFT has ✏️ — he writes the reply himself and
+ * it goes as typed; a CASE has no draft to edit, so the way out is the case card's other button — «🙋 Suhbat meniki»,
+ * and he writes to the customer himself. Same refusal, same reader; only the door it points at differs.
+ */
+export type ContactDoor = 'edit' | 'take';
+
+const CONTACT_HEAD: Record<ContactDoor, string> = {
+  edit: 'Manzil yoki telefonni ✏️ bilan yozing — AI uni qayta yozmaydi.',
+  take: 'Manzil yoki telefonni AI qayta yozmaydi — «🙋 Suhbat meniki»ni bosib mijozga o‘zingiz yozing.',
+};
+
+/** `ANSWER_CONTACT_WORDS` for a case (door «take»). */
+export const CASE_CONTACT_WORDS = `${CONTACT_HEAD.take} Javobni manzil va telefonsiz qayta yozing.`;
+
 /** How much of what was read the refusal quotes back — a phone or a link, never a paragraph. */
 const READ_SHOWN_CHARS = 60;
 
@@ -66,8 +81,8 @@ const READ_SHOWN_CHARS = 60;
  * The refusal in words that NAME what was read, and the way out for a fact that is no contact: digits with no unit
  * beside them are a phone's shape, and «Narxi 9000-10000» is told to say its currency. Starts as the short words do.
  */
-export function answerContactWords(refused: AnswerContact): string {
-  const head = 'Manzil yoki telefonni ✏️ bilan yozing — AI uni qayta yozmaydi.';
+export function answerContactWords(refused: AnswerContact, door: ContactDoor = 'edit'): string {
+  const head = CONTACT_HEAD[door];
   const shown = [...refused.read].length > READ_SHOWN_CHARS ? `${[...refused.read].slice(0, READ_SHOWN_CHARS).join('')}…` : refused.read;
   if (refused.what === 'link') return `${head} Javobingizda havola bor: «${shown}». Javobni havolasiz qayta yozing.`;
   if (refused.what === 'han') return `${head} Javobingizda xitoycha matn bor: «${shown}». Javobni xitoycha matnsiz qayta yozing.`;

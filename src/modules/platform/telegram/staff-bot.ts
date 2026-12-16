@@ -1006,6 +1006,19 @@ function agentButtons(type: string, payload: Record<string, unknown>): BotButton
     if (payload.ask === true) return [[{ text: '✍️ Savolga javob', callback_data: `ag:j:${id}` }], first, ...teach, lastRow];
     return [first, ...teach, lastRow];
   }
+  // The AI's question to a person (stage 1b P2, `agent/case-card.ts`): «✍️ Javob yozish» arms the one-text wait his
+  // answer arrives in, «🙋 Suhbat meniki» takes the chat — both only while the case waits (payload `live`); an
+  // answered, closed or expired card keeps its link alone. The case's id lowercased: the parser's only shape.
+  if (type === 'AgentCase') {
+    const caseId = typeof payload.caseId === 'string' && UUID.test(payload.caseId) ? payload.caseId.toLowerCase() : null;
+    if (!caseId || payload.live !== true) return null;
+    return [
+      [
+        { text: '✍️ Javob yozish', callback_data: `ag:i:${caseId}` },
+        { text: '🙋 Suhbat meniki', callback_data: `ag:m:${caseId}` },
+      ],
+    ];
+  }
   // The website table's 14-day notice (0148, spec §1.6): «✅ Tarif to'g'ri» vouches for the column it was sent with.
   if (type === 'AgentTariffNotice') {
     const holder = typeof payload.holderId === 'string' && UUID.test(payload.holderId) ? payload.holderId : null;

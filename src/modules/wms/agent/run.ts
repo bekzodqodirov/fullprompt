@@ -13,7 +13,7 @@ import { lateNote } from './card';
 import { agentEngineReady, agentRunning, agentTablesReady, readAgentConfig, type AgentConfig } from './config';
 import { chatForm, loadContext, silenceOf, type AgentContext, type AviaCargo, type ChatMessage, type QuotedRoad } from './context';
 import { eligibleForRun, type EligibilityFacts, type Ineligible } from './eligibility';
-import { anchorMaxAgeMsForTrigger, type OwnerTrigger } from './anchor-clock';
+import { anchorMaxAgeMsForTrigger, ownerRunMaxAgeMs, type CaseRelayMark, type OwnerTrigger } from './anchor-clock';
 import { aviaDaySources, COMPANY_RULE } from './avia-days';
 import { generalFacts, kbSearch, type KbHit } from './kb';
 import type { PromptLesson } from './lesson-rules';
@@ -36,7 +36,7 @@ import { chatOpenCases, holdingFor, liveHolding, queueHoldingLine, type HoldingD
 import type { CaseTold } from './case-card';
 import { knownNamesFor } from './chat-names';
 import { answerHoldsFigure, ownerPersonalOf } from './owner-answer';
-import type { ForcedQuestion, NoteCode, SystemReplyReason } from './types';
+import type { AnswerMark, ForcedQuestion, NoteCode, SystemReplyReason } from './types';
 import { autoPlanFor, autoShapeOf, calcActArmed, pressNow, priceActArmed } from './auto-send';
 import { namesForeignPlace } from './destination';
 import {
@@ -2445,6 +2445,27 @@ export async function runOwnerTriggered(
      * such a card (his ✍️ answer, his 📝 lesson), which replaces its own card by id.
      */
     calcChain?: CalcChainOver | null;
+    /**
+     * The reply relays his answer to the AI's question, or rewrites such a relay (stage 1b P2, `policy.caseRelay`): the
+     * case and whether its holding line went. Kept on the draft — the clock keeps the week only with `week` (anchor-clock
+     * `anchorMaxAgeMsFor`), and the live head forgives the asking turn's own sends (K1). The relay's own run carries it
+     * with `caseAnswer`; a rewrite of the relay's card (his ✍️ answer, his 📝 lesson) carries it alone, from the card.
+     */
+    caseRelay?: CaseRelayMark | null;
+    /**
+     * His answer to the AI's question (stage 1b P2, case-answer-job `handleCaseAnswer`): the case, the bot message his
+     * answer was (the relay's pin — `agent_cases.answer_message_id`), the line the AI asked about, how far the asking run
+     * had read its burst, and his words. Like his ✍️ answer it carries an «o'zi yuborish» plan — a figure-free answer may
+     * go by itself, one with a figure comes back as a card — and the draft is written only while the case still waits
+     * for this very answer (drafts `NewDraft.relayCase`).
+     */
+    caseAnswer?: {
+      caseId: string;
+      answerMessageId: bigint;
+      questionAnchor: bigint;
+      burstSeenAt: Date | null;
+      text: string;
+    } | null;
   },
   deps: RunDeps = {},
 ): Promise<RunResult> {
@@ -2459,8 +2480,9 @@ export async function runOwnerTriggered(
   // ONE clock (SPEC-P2-v2 K2): a VED answer's run may answer a line up to a week old, every other run 24 hours —
   // asked here AND by the eligibility rule below, with the same number, or the rule refused what this let through
   // and took the source key with it. A REWRITE of a VED answer's card (his ✍️ answer, his 📝 lesson — `calcAnswer`
-  // carried from the card it replaces, fix pass 4) keeps that card's week: the card it rewrites was drafted on it.
-  const maxAgeMs = anchorMaxAgeMsForTrigger(input.calcAnswer ? 'calc_answer' : input.trigger);
+  // carried from the card it replaces, fix pass 4) keeps that card's week: the card it rewrites was drafted on it. So
+  // does a relay of his answer to the AI's question — and a rewrite of one — whose holding line went (stage 1b P2).
+  const maxAgeMs = ownerRunMaxAgeMs(input);
   if (!ctx.anchor || t.getTime() - ctx.anchor.sentAt.getTime() > maxAgeMs) {
     return { outcome: 'skipped', reason: 'no_fresh_inbound' };
   }
@@ -2564,7 +2586,10 @@ export async function runOwnerTriggered(
       return { outcome: 'no_reply' };
     }
     const answer = input.answer ?? null;
-    const memory = memoryFor(ctx, loop, facts, canary, answer?.text ?? null);
+    // His answer to the AI's question (stage 1b P2) is a source exactly as his ✍️ answer is (§2.2): the reply is made of
+    // his words, and every figure in it must stand on them.
+    const caseAnswer = input.caseAnswer ?? null;
+    const memory = memoryFor(ctx, loop, facts, canary, answer?.text ?? caseAnswer?.text ?? null);
     const policy = await policyFor({ managerUserId: ctx.managerUserId, peerId: ctx.peerId, parts: partsOfReply(drafted), memory, strip: stripFor(ctx) });
     const noteCodes: NoteCode[] = [];
     const c = withAviaGuard(drafted, policy, loop, ctx);
@@ -2579,8 +2604,9 @@ export async function runOwnerTriggered(
       notes.push(rail);
       noteCodes.push('rail');
     }
-    // A forcing rule turned his answer's redraft back into a question (§2.2): said on the card, never a loop.
-    if (answer && c.forcedQuestion) {
+    // A forcing rule turned his answer's redraft back into a question (§2.2): said on the card, never a loop. The same
+    // for his answer to the AI's question (stage 1b P2): the rail's price and the flight's address stay his ✏️.
+    if ((answer || caseAnswer) && c.forcedQuestion) {
       notes.push(ANSWER_STILL_HIS);
       noteCodes.push('answer_still_his');
     }
@@ -2591,8 +2617,24 @@ export async function runOwnerTriggered(
       notes.push(CALC_PRICE_UNSAID);
       noteCodes.push('calc_price_unsaid');
     }
+    // What the gate reads of his words (spec §2.2) — ONE builder for both of his answers.
+    const markOf = async (text: string, question: Omit<AnswerMark, 'figures' | 'personal'>): Promise<AnswerMark> => ({
+      ...question,
+      // Asked of his words (his Q2 a ⭐) — a figure of his that the customer or a tool also carries is theirs
+      // in the ledger, and the reply made of it must still come back to him.
+      figures: answerHoldsFigure(text),
+      personal: await ownerPersonalOf({
+        text,
+        ownCodes: ctx.identity.codes.map((x) => x.clientCode),
+        ownNames: [
+          ...(await knownNamesFor({ managerUserId: ctx.managerUserId, peerId: ctx.peerId, clientId: ctx.identity.clientId, leadId: ctx.identity.leadId })),
+          ...(ctx.identity.customerName ? [ctx.identity.customerName] : []),
+        ],
+        cargoAllowed: ctx.identity.cargoAllowed,
+      }),
+    });
     const fromAnswer = answer
-      ? {
+      ? await markOf(answer.text, {
           questionDraftId: answer.questionDraftId,
           questionAnchor: String(answer.questionAnchor),
           // The question's OWN edit stamp, never this redraft's: the redraft anchors on the line as it is NOW, so an
@@ -2601,20 +2643,19 @@ export async function runOwnerTriggered(
           // …and when the question was drafted: the burst it was asked about is every line since our last message,
           // and an edit or a delete of ANY of them after this moment is a wording he never saw (fix pass 3).
           questionDraftedAt: answer.questionDraftedAt?.toISOString() ?? null,
-          // Asked of his words (his Q2 a ⭐) — a figure of his that the customer or a tool also carries is theirs
-          // in the ledger, and the reply made of it must still come back to him.
-          figures: answerHoldsFigure(answer.text),
-          personal: await ownerPersonalOf({
-            text: answer.text,
-            ownCodes: ctx.identity.codes.map((x) => x.clientCode),
-            ownNames: [
-              ...(await knownNamesFor({ managerUserId: ctx.managerUserId, peerId: ctx.peerId, clientId: ctx.identity.clientId, leadId: ctx.identity.leadId })),
-              ...(ctx.identity.customerName ? [ctx.identity.customerName] : []),
-            ],
-            cargoAllowed: ctx.identity.cargoAllowed,
-          }),
-        }
-      : null;
+        })
+      : caseAnswer
+        ? await markOf(caseAnswer.text, {
+            // A case is no draft: '' names none, and `caseId` names the AI's question (stage 1b P2).
+            questionDraftId: '',
+            caseId: caseAnswer.caseId,
+            questionAnchor: String(caseAnswer.questionAnchor),
+            // Both stamps are the ASKING run's: how far it had read its burst (`agent_cases.burst_seen_at`) — the anchor
+            // as it was then, and the burst as it was then. A change of either after it is a wording he never answered.
+            questionAnchorEditedAt: caseAnswer.burstSeenAt?.toISOString() ?? null,
+            questionDraftedAt: caseAnswer.burstSeenAt?.toISOString() ?? null,
+          })
+        : null;
     const lesson = input.lesson ?? null;
     const draftInput = {
       runId,
@@ -2631,12 +2672,14 @@ export async function runOwnerTriggered(
       lessonSet: taught.mark,
       calcAnswer,
       calcCardLine: calcCardLineOf(loop.outcomes),
+      caseRelay: input.caseRelay ?? null,
     };
-    // His answer's redraft carries a plan (§2.2), and the VED answer's price (SPEC-P2-v2 §2.3) — judged on the very row
-    // about to be written, as the inbound run's. A lesson's rewrite carries none (§3.4), and neither does a hand-back's
-    // question.
+    // His answer's redraft carries a plan (§2.2), and the VED answer's price (SPEC-P2-v2 §2.3), and his answer to the
+    // AI's question (stage 1b P2) — judged on the very row about to be written, as the inbound run's. A lesson's
+    // rewrite carries none (§3.4), and neither does a hand-back's question.
     // A lesson's rewrite never carries one, even of a VED answer's card (fix pass 4): he has just judged it wrong.
-    const autoPlan = !lesson && (answer || calcAnswer) ? await autoPlanFor({ draft: autoShapeOf(draftFromRun(draftInput)), tools: loop.tools, now: now() }) : null;
+    const autoPlan =
+      !lesson && (answer || calcAnswer || caseAnswer) ? await autoPlanFor({ draft: autoShapeOf(draftFromRun(draftInput)), tools: loop.tools, now: now() }) : null;
     if (autoPlan?.cardNotes?.length) {
       notes.push(...autoPlan.cardNotes);
       noteCodes.push(...(autoPlan.cardNoteCodes ?? []));
@@ -2648,6 +2691,7 @@ export async function runOwnerTriggered(
         answers: answer ? { draftId: answer.questionDraftId, messageId: answer.messageId, decidedBy: input.managerUserId } : null,
         redrafts: lesson ? { draftId: lesson.draftId, lessonId: lesson.lessonId, decidedBy: input.managerUserId } : null,
         calcChain: input.calcChain ?? null,
+        relayCase: caseAnswer ? { caseId: caseAnswer.caseId, answerMessageId: caseAnswer.answerMessageId } : null,
       },
       loop.tools,
       now,
@@ -2655,7 +2699,10 @@ export async function runOwnerTriggered(
     const stood = written.kind === 'written' ? null : written.kind;
     // A VED answer's price held behind another live reply gives its source key back (fix pass 5): the price is re-queued
     // until that reply is decided, under the same key — still one draft per standing anchor. The bill stays on the row.
-    settle = { ...settle, outcome: stood ? 'stood_down' : 'draft', error: stood, ...(stood === 'other_live' ? { sourceKey: null } : {}) };
+    // His answer to the AI's question held behind a reply of his, or one he is editing, gives it back too (stage 1b
+    // P2, case-answer-job): it is tried once more, and the case's own pin keeps it one relay per answer.
+    const giveBack = stood === 'other_live' || (caseAnswer !== null && stood === 'editing');
+    settle = { ...settle, outcome: stood ? 'stood_down' : 'draft', error: stood, ...(giveBack ? { sourceKey: null } : {}) };
     return stood !== null ? { outcome: 'stood_down', reason: stood } : { outcome: 'draft', draftId: written.draftId, blocked: !policy.ok };
   } catch (err) {
     logger.error({ err, runId }, '[agent] owner-triggered run failed');

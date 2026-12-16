@@ -1,4 +1,5 @@
 import type { CalcFacts, CalcSection } from '../calc/intake';
+import type { CaseRelayMark } from './anchor-clock';
 import type { LessonSetMark } from './lesson-rules';
 import type { PolicyMemory } from './policy-input';
 import type { PolicyResult } from './policy';
@@ -148,8 +149,10 @@ export interface DraftPolicyJson {
    */
   ownerAnswer?: OwnerAnswer;
   /**
-   * This draft is the AI's redraft of his ✍️ answer to `questionDraftId` (§2.2): what the auto layer asks of it —
-   * the personal bits his answer named (`owner_personal`) and the line the question answered (`answer_stale`).
+   * This draft is the AI's redraft of his ✍️ answer to `questionDraftId` (§2.2) — or, since stage 1b P2, of his answer
+   * to the AI's question `caseId` (a case, never a draft: `questionDraftId` is then ''): what the auto layer asks of
+   * it — the personal bits his answer named (`owner_personal`), the line the question answered (`answer_stale`) and
+   * whether his answer held a figure (`owner_figure`).
    */
   fromAnswer?: AnswerMark;
   /**
@@ -170,6 +173,13 @@ export interface DraftPolicyJson {
    * forgiven head read it (anchor-clock, outbox-store `chatFacts`). Absent = an ordinary reply.
    */
   calcAnswer?: { requestId: string };
+  /**
+   * The reply HIS answer to an AI question made (stage 1b P2, a `case_answer` run — case-answer-job): which case it
+   * relays, and whether the case's holding line went to the customer (`week`). K2's anchor clock gives the week only
+   * then, and K1's forgiven head reads the mark either way (anchor-clock, outbox-store `chatFacts`). Carried into a
+   * rewrite of the reply (his ✍️ answer to its forced question, his 📝 lesson). Absent = no case relayed.
+   */
+  caseRelay?: CaseRelayMark;
   /**
    * What the reply settled on the card once it was SENT (SPEC-P2-v2 §2.4, §3.2; after-sent.ts) — the after-sent job's
    * last step writes it: its absence on a sent row is what the sweep's net re-queues. `offer` = the holder's card lines
@@ -265,7 +275,14 @@ export interface OwnerAnswer {
 }
 
 export interface AnswerMark {
+  /** The question draft his ✍️ answer answered (§2.2) — '' when the question was a case (`caseId`), never a draft. */
   questionDraftId: string;
+  /**
+   * The AI's question his answer answered (stage 1b P2, `agent_cases.id`), the relay's case — absent on a ✍️ answer to
+   * a question draft. The `question*` fields below are then the CASE's: its anchor, and how far the run that opened it
+   * had seen its burst (`agent_cases.burst_seen_at`) as both the edit it was drafted over and the moment it was read.
+   */
+  caseId?: string;
   /** The customer line the question answered (`agent_drafts.anchor_tg_message_id`), a bigint as text. */
   questionAnchor: string;
   /**

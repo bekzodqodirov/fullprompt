@@ -11,7 +11,7 @@ import { canReadTg, seesAllTg } from '../crm/conversations';
 import { conversationHref } from '../crm/conversation-row';
 import { mayOpenLead } from '../crm/lead-door';
 import { DEPUTY_LINE } from './card-io';
-import { claimCaseCard, type CaseStatus } from './cases';
+import { claimCaseCard, claimCaseEscalation, type CaseStatus } from './cases';
 import { agentEngineReady } from './config';
 import { chatForm, chatIdentity, identityLabel, mediaOf, type ChatMessage } from './context';
 import { HOLDING_REFUSAL_WORDS, type HoldingRefusal } from './holding';
@@ -49,9 +49,12 @@ const FAILED_WORDS = 'yozishda xato bo‘ldi';
 export const CASE_STATUS_LINES: Record<Exclude<CaseStatus, 'open'>, string> = {
   answered: '✍️ Javob olindi — AI mijozga javob yozadi.',
   relayed: '✅ Javob asosida AI mijozga javob tayyorladi.',
-  closed: '🔒 Savol yopildi.',
-  expired: '⌛ Bir haftada javob mijozga ketmadi — o‘zingiz yozing.',
-  cancelled: '✖️ Savol bekor qilindi.',
+  // The one writer of `closed` is a 🙋 on the chat (cases `closeCasesOfTakenChat`); of `expired`, the week and the
+  // customer's line grown too old for the answer (`expireUnansweredCases`, `expireAnsweredCase`); of `cancelled`, an
+  // answer that could not be relayed while the same question was asked again on a newer card (`reopenAnsweredCase`).
+  closed: '🙋 Suhbatni xodim o‘z qo‘liga oldi — bu savolga AI javob yozmaydi.',
+  expired: '⌛ Javob muddati o‘tdi — AI mijozga yozolmaydi, o‘zingiz yozing.',
+  cancelled: '✖️ Shu savol yangi kartada turibdi — javobni o‘sha yerda yozing.',
 };
 
 export function caseToldLine(told: CaseTold): string | null {
@@ -375,6 +378,57 @@ export async function refreshCaseCard(caseId: string): Promise<number> {
     if (updated) copies.push({ id: updated.id, type: updated.type, payload: (updated.payload ?? {}) as Record<string, unknown>, userId: updated.userId });
   }
   return editAgentCopies(copies);
+}
+
+/**
+ * The told line the case's copies carry — the FIRST one written. What the customer was told is one fact whoever
+ * reads the card, so the deputy's copy prints the supervisor's line; null while no copy exists. Read over the
+ * people who may hold a copy (`cardReaders`), which is also the index (`notifications_user_idx`).
+ */
+async function storedToldOfCase(caseId: string, readers: readonly string[]): Promise<CaseTold> {
+  if (readers.length === 0) return null;
+  const [row] = await db
+    .select({ payload: notifications.payload })
+    .from(notifications)
+    .where(
+      and(
+        eq(notifications.type, 'AgentCase'),
+        inArray(notifications.userId, [...readers]),
+        sql`${notifications.payload}->>'caseId' = ${caseId}`,
+      ),
+    )
+    .orderBy(asc(notifications.createdAt))
+    .limit(1);
+  return storedTold(((row?.payload ?? {}) as Record<string, unknown>).told);
+}
+
+/**
+ * The case's CLIMB (his 5 b, the draft card's own rule — escalate.ts `escalateDraft`, one table over): the seat's
+ * case card unanswered for the working minutes goes to the DEPUTY too. His copy is drawn on the pool — the told line
+ * the first copy carries, and the deputy line — then ONE short transaction asks that he is still the deputy and takes
+ * the case's once-only claim (`claimCaseEscalation`: open, carded, not yet called again) before it queues the copy,
+ * so two sweeps at once climb once, and an answer or a take that landed in between climbs nothing. After the commit
+ * every copy is drawn again (the supervisor's keeps its words — the deputy line is the deputy's alone) and the drain
+ * is woken; the copy carries no `silent`, so it rings. A deputy with no linked chat still counts as climbed — the
+ * claim is the fact that the card WENT to him (the draft climb's rule).
+ */
+export async function climbCaseCard(caseId: string, deputy: string, now: Date): Promise<boolean> {
+  const facts = await readCaseFacts(caseId);
+  if (!facts || facts.status !== 'open' || facts.escalatedAt !== null || facts.cardedAt === null) return false;
+  const told = await storedToldOfCase(caseId, await cardReaders(facts.managerUserId));
+  const copy = await drawCaseCard(deputy, facts, { told, deputy: true });
+  const queued = await db.transaction(async (tx) => {
+    if ((await seatSpeakers(facts.managerUserId, tx)).deputy !== deputy) return null;
+    if (!(await claimCaseEscalation(tx, facts.caseId, now))) return null;
+    return queueStaffTelegram(tx, { userIds: [deputy], type: 'AgentCase', text: copy.text, extra: copy.extra });
+  });
+  if (queued === null) return false;
+  if (queued === 0) logger.warn({ caseId: facts.caseId }, '[agent] climbed case card queued for nobody');
+  await refreshCaseCard(facts.caseId).catch((err: unknown) =>
+    logger.warn({ err, caseId: facts.caseId }, '[agent] climbed case card not redrawn'),
+  );
+  await kickTelegramDrain();
+  return true;
 }
 
 /** A case whose run died before its card — written by the sweep once the run has surely given up. */

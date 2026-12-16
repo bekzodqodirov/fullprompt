@@ -575,10 +575,12 @@ describe('the wiring (spec §3.1, §3.2, §3.5, §6)', () => {
   const bot = strip(readFileSync('src/modules/platform/telegram/agent-bot.ts', 'utf8'));
   const door = strip(readFileSync('src/modules/wms/agent/bot-door.ts', 'utf8'));
 
-  it('📝 is refused by `busy` like ✏️, 💵, 👤 and ✍️ — and the lesson wait is one of the agent’s own', () => {
-    expect(bot).toMatch(/const ARMING_OPS: ReadonlySet<string> = new Set\(\['e', 'p', 'k', 'j', 'l'\]\);/u);
+  it('📝 is refused by `busy` like ✏️, 💵, 👤 and both ✍️ (a draft’s and a question card’s) — and the lesson wait is one of the agent’s own', () => {
+    expect(bot).toMatch(/const ARMING_OPS: ReadonlySet<string> = new Set\(\['e', 'p', 'k', 'j', 'l', 'i'\]\);/u);
     expect(bot).toMatch(/const occupied = ARMING_OPS\.has\(parsed\.op\) \? busy\(chatId\) : null;/u);
-    expect(bot).toMatch(/const AGENT_WAITS = \['agent_edit', 'agent_price', 'agent_code', 'agent_answer', 'agent_lesson'\] as const/u);
+    expect(bot).toMatch(
+      /const AGENT_WAITS = \['agent_edit', 'agent_price', 'agent_code', 'agent_answer', 'agent_lesson', 'agent_case'\] as const/u,
+    );
     expect(bot).toMatch(/agent_lesson: '📝 tuzatish'/u);
   });
 
@@ -626,7 +628,9 @@ describe('the wiring (spec §3.1, §3.2, §3.5, §6)', () => {
     // The plan is the ANSWER's and the VED answer's price's (SPEC-P2-v2 §2.3) alone: a lesson's rewrite and a hand-back's
     // question get null. A lesson's rewrite of a VED answer's card carries that card's mark (fix pass 4: K1, K2) — and
     // still no plan: the lesson is asked first (the behaviour is pinned in agent-full-p2-price.integration, seams-0 C).
-    expect(run).toMatch(/const autoPlan = !lesson && \(answer \|\| calcAnswer\) \? await autoPlanFor\(/u);
+    // DELIBERATE EDIT (stage 1b P2): his answer to the AI's own question (a case) is an answer too — its relay rides the
+    // same plan, and a figure in his words still comes back as a card (`fromAnswer.figures`). A lesson still gets none.
+    expect(run).toMatch(/const autoPlan =\s*!lesson && \(answer \|\| calcAnswer \|\| caseAnswer\) \? await autoPlanFor\(/u);
     expect(job).toMatch(/calcAnswer: calcAnswerMarkOf\(d\)/u);
     const jobs = strip(readFileSync('src/modules/wms/agent/jobs.ts', 'utf8'));
     expect(jobs).toMatch(/job\.data\.lessonId \? await handleLessonRedraft\(job\.data\) : await handleOwnerAnswer\(job\.data\)/u);

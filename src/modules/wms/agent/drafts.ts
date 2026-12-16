@@ -8,7 +8,7 @@ import { autoPayload } from './auto-card';
 import { countdownMayRide, recordAutoVerdictInTx, settleSupersededAuto, type AutoPlan } from './auto-send';
 import { cardAsks, cardDrawsSend, cardExtra, cardTeaches, digestBody } from './card';
 import { renderDraftCardFull, type DraftRow } from './card-io';
-import { pointCaseHolding } from './cases';
+import { lockCaseForRelay, markCaseRelayed, pointCaseHolding } from './cases';
 import { bindMoved, chatIdentity, identityLabel, type AgentContext } from './context';
 import { cardSightFor, mayApprove, recipientsOf, seatSpeakers, type CardSight } from './speakers';
 import { estimatesStand } from './estimate-check';
@@ -19,6 +19,7 @@ import type { PolicyResult } from './policy';
 import { partsOfReply, partsToStore } from './turn';
 import type { LessonSetMark } from './lesson-rules';
 import type { AnswerMark, CardMemory, ComposedAction, DraftPolicyJson, NoteCode, SystemReplyReason } from './types';
+import type { CaseRelayMark } from './anchor-clock';
 
 export type { CardMemory, ComposedAction, DraftPolicyJson } from './types';
 import type { ComposeReply } from './run';
@@ -79,13 +80,16 @@ export type WriteDraftResult =
   | { kind: 'editing'; draftId: string }
   /**
    * The draft this one was to replace is no longer waiting for it — the question his ✍️ answer was for (`answers`),
-   * or the reply his lesson was rewriting (`redrafts`): nothing was written.
+   * or the reply his lesson was rewriting (`redrafts`) — or the AI's question his answer was for (`relayCase`) is no
+   * longer answered by THIS answer (🙋, a newer answer of his, the week's end; `draftId` is then the case's id):
+   * nothing was written.
    */
   | { kind: 'question_gone'; draftId: string }
   /**
    * The VED answer's run (`calcChain`) found ANOTHER reply live in the chat that it may not take over (fix pass 4;
    * `calcAnswerOverLive` 'held'): nothing written over it. The caller re-queues the price for when that reply is
-   * decided (fix pass 5) and tells him once, with the 💵 door.
+   * decided (fix pass 5) and tells him once, with the 💵 door. His answer to the AI's question (`relayCase`) meets
+   * the same when the live reply is his own work (`relayHeldBy`).
    */
   | { kind: 'other_live'; draftId: string }
   /** …or a live reply that already states this very anchor's price (fix pass 5): nothing written, nothing to say. */
@@ -169,6 +173,17 @@ export interface NewDraft {
    * line, and the live draft keeps the one it has.
    */
   holdingCaseIds?: readonly string[];
+  /**
+   * His answer to the AI's question (stage 1b P2, case-answer-job): the case it answers and the bot message his
+   * answer was (`agent_cases.answer_message_id` — the answer's token). Inside this transaction THAT case — and only
+   * while it is still `answered` by THIS answer, on this chat — is locked after the chat's live draft (takeChatInTx's
+   * order: drafts → cases) and marked `relayed` with the new draft (`markCaseRelayed`); anything else (🙋, a newer
+   * answer of his, the week's end) and nothing is written (`question_gone`). The chat's live reply is taken over only
+   * while it is plainly the machine's words (`relayHeldBy`), with words of its own (`stale: 'case_answer'`) — never
+   * «Mijoz yana yozdi», which nobody wrote; his own work stands and nothing is written (`other_live`, `editing`): the
+   * caller asks again later. The reply gets a card of its own, a push.
+   */
+  relayCase?: { caseId: string; answerMessageId: bigint } | null;
 }
 
 /** The run's key for one standing anchor of a chain (§2.3): a later seal is its own key, a redelivery is the same. */
@@ -197,8 +212,12 @@ export interface LiveReplyShape {
   createdAt?: Date | null;
 }
 
-/** The marks a run that ASKED for something of his leaves on the draft — his answer, his lesson, a question to him. */
-const HIS_MARKS = ['answering', 'ownerAnswer', 'fromAnswer', 'lessonRedraft', 'fromLesson', 'forcedQuestion'] as const;
+/**
+ * The marks a run that ASKED for something of his leaves on the draft — his answer, his lesson, a question to him, his
+ * answer to the AI's question (`caseRelay`, stage 1b P2: a VED price never takes the place of the reply that carries
+ * it — the price waits for it to be decided).
+ */
+const HIS_MARKS = ['answering', 'ownerAnswer', 'fromAnswer', 'lessonRedraft', 'fromLesson', 'forcedQuestion', 'caseRelay'] as const;
 
 /**
  * What the VED answer's run may do with the chat's live reply (SPEC-P2-v2 §2.3; check send-0 — fix pass 4 held every
@@ -233,6 +252,26 @@ export function calcAnswerOverLive(live: LiveReplyShape, over: CalcChainOver): '
   if (Array.isArray(memory.estimates) && memory.estimates.length > 0) return 'held';
   return 'takes_over';
 }
+
+/**
+ * Whether his answer to the AI's question (stage 1b P2, `NewDraft.relayCase`) must WAIT for the chat's live reply
+ * instead of taking its place. His answer is about the customer's burst, so the reply it becomes answers that burst:
+ * it takes the place of the machine's own words only — the asking turn itself («so'rab beraman»), or an ordinary reply
+ * drafted since (its acts and estimates are the machine's too, and its run read no more than his answer's run reads).
+ * Anything of HIS stands: a 💵 price or a hand-back (not a `reply`), his ✏️ text, a question to him (`needsOwner`), an
+ * offer, his ✍️ answer waiting or written up, a rule's question to him (`forcedQuestion`), the VED's answer written up
+ * (`calcAnswer`), another answer of his to an AI question (`caseRelay`). A lesson's rewrite is the machine's words and
+ * is taken over: his answer is the newer word. Pure; asked inside the draft's transaction under the chat's lock.
+ */
+export function relayHeldBy(live: LiveReplyShape): boolean {
+  const policy = live.policy !== null && typeof live.policy === 'object' ? (live.policy as Record<string, unknown>) : {};
+  if (live.kind !== 'reply' || (live.finalBody ?? null) !== null) return true;
+  if (live.needsOwner === true || (live.offerId ?? null) !== null) return true;
+  return RELAY_HELD_MARKS.some((k) => policy[k] !== undefined && policy[k] !== null);
+}
+
+/** The marks of his own work `relayHeldBy` waits for — HIS_MARKS without the lesson's (a lesson rewrite is replaced). */
+const RELAY_HELD_MARKS = ['answering', 'ownerAnswer', 'fromAnswer', 'forcedQuestion', 'calcAnswer', 'caseRelay'] as const;
 
 const CATEGORIES = ['greeting', 'status', 'faq', 'qualification', 'price', 'complaint', 'other'];
 
@@ -333,6 +372,26 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
         .where(eq(agentDrafts.id, q.id));
       superseded = q.id;
       closeOld = true;
+    } else if (n.relayCase) {
+      // His answer to the AI's question (stage 1b P2): the case still answered by THIS answer (its token), locked AFTER
+      // the chat's live draft (takeChatInTx's order: drafts → cases) — or nothing is written: a 🙋, a newer answer of
+      // his, the week's end each decided it first.
+      const pin = { answerMessageId: n.relayCase.answerMessageId, managerUserId: n.managerUserId, peerId: n.peerId };
+      if (!(await lockCaseForRelay(tx, n.relayCase.caseId, pin))) return { kind: 'question_gone', draftId: n.relayCase.caseId };
+      if (live?.status === 'editing') return { kind: 'editing', draftId: live.id };
+      if (live && relayHeldBy(live)) return { kind: 'other_live', draftId: live.id };
+      if (live) {
+        await tx
+          .update(agentDrafts)
+          .set({
+            status: 'superseded',
+            updatedAt: new Date(),
+            policy: sql`coalesce(${agentDrafts.policy}, '{}'::jsonb) || ${JSON.stringify({ stale: 'case_answer' })}::jsonb`,
+          })
+          .where(eq(agentDrafts.id, live.id));
+        superseded = live.id;
+        closeOld = true;
+      }
     } else if (live?.status === 'editing') {
       return { kind: 'editing', draftId: live.id };
     } else if (live && calcOver === 'already_priced') {
@@ -392,6 +451,9 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
     const row = draft as DraftRow;
     // The cases this turn's holding line is for (stage 1b P2): pointed at it in the draft's own transaction.
     await pointCaseHolding(tx, n.holdingCaseIds ?? [], row.id, { openOnly: true });
+    // …and the case his answer was for, relayed by THIS draft — one fact with it. It was locked `answered` above, so a
+    // refusal here is no state the code can reach: the throw takes the draft back with it.
+    if (n.relayCase && !(await markCaseRelayed(tx, n.relayCase.caseId, row.id))) throw new Error('agent case relay lost its lock');
     // The auto verdict beside its draft, in a savepoint: a refused insert costs the plan, never the draft.
     const auto = n.autoPlan ? await recordAutoVerdictInTx(tx, row, n.autoPlan) : null;
     // ONE card per person it is shown to (§4.3: the holder on a personal account; on the AI seat the supervisor and,
@@ -441,8 +503,9 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
       return card;
     };
     // His answer's redraft never rides the question's card (§2.2), nor his lesson's rewrite the card it replaces
-    // (§3.4): a push of its own, the old copies closed after.
-    const olds = live && !n.answers && !n.redrafts ? await cardRowsFor(tx, live.id) : null;
+    // (§3.4), nor the reply his answer to the AI's question became the card it takes the place of (stage 1b P2): a push
+    // of its own, the old copies closed after.
+    const olds = live && !n.answers && !n.redrafts && !n.relayCase ? await cardRowsFor(tx, live.id) : null;
     let retargeted = false;
     for (const userId of recipientsOf(speakers, inherited !== null)) {
       const { text, extra } = drawnCard(
@@ -483,8 +546,9 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
     }
     await kickTelegramDrain();
     // The old copy, closed: «↪️ Mijoz yana yozdi — yangi qoralama», no live button (card-io `statusLine`) — or, for
-    // the question his ✍️ answer was for, «✍️ Javobingiz olindi — AI qayta yozdi» (STALE_WORDS `owner_answered`), and
-    // for the reply his lesson rewrote, «📝 Saboq bo‘yicha AI qayta yozdi» (`owner_lesson`).
+    // the question his ✍️ answer was for, «✍️ Javobingiz olindi — AI qayta yozdi» (STALE_WORDS `owner_answered`), for
+    // the reply his lesson rewrote, «📝 Saboq bo‘yicha AI qayta yozdi» (`owner_lesson`), and for the reply his answer to
+    // the AI's question took the place of, «✍️ Savolga javobingiz olindi — AI mijozga yangi javob yozdi» (`case_answer`).
     // …and on the ride path too: a draft can stand on TWO copies since stage 1a (the morning re-judge rings a fresh
     // copy of a night card, auto-send `ringCardAgain`), and the ride re-points only the newest — the older copy still
     // names the superseded draft and would keep its countdown and its ✅ for a reply that will never go. The redraw
@@ -496,6 +560,13 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
     if (out.retargeted) {
       const { refreshAgentCard } = await import('./card-io');
       await refreshAgentCard(out.draftId).catch((err: unknown) => logger.warn({ err }, '[agent] card not edited'));
+    }
+    // The case's own card says its answer became a reply («✅ Javob asosida AI mijozga javob tayyorladi», case-card
+    // `CASE_STATUS_LINES.relayed`) — every copy, the supervisor's and the deputy's.
+    if (n.relayCase) {
+      const { refreshCaseCard } = await import('./case-card');
+      const caseId = n.relayCase.caseId;
+      await refreshCaseCard(caseId).catch((err: unknown) => logger.warn({ err, caseId }, '[agent] case card not edited'));
     }
   }
   return out;
@@ -527,6 +598,8 @@ export interface RunDraftInput {
   system?: SystemReplyReason | null;
   /** The cases whose holding line this turn carries as its last part (stage 1b P2) — `NewDraft.holdingCaseIds`. */
   holdingCaseIds?: readonly string[];
+  /** The case his answer to the AI's question relays, and whether its holding line went (stage 1b P2) — `policy.caseRelay`. */
+  caseRelay?: CaseRelayMark | null;
 }
 
 /**
@@ -583,6 +656,7 @@ export function draftFromRun(input: RunDraftInput): NewDraft {
       ...(input.fromLesson ? { fromLesson: input.fromLesson } : {}),
       ...(input.lessonSet ? { lessons: input.lessonSet } : {}),
       ...(input.calcAnswer ? { calcAnswer: input.calcAnswer } : {}),
+      ...(input.caseRelay ? { caseRelay: input.caseRelay } : {}),
       // A tayyor matn the code wrote (stage 1a P3): the whole reply, or the honest line in front of the model's.
       ...(input.system ? { system: input.system } : {}),
       ...(compose.honestLine ? { honestLine: true as const } : {}),
@@ -614,6 +688,8 @@ export async function writeDraft(
     redrafts?: NewDraft['redrafts'];
     /** The VED answer's run: the chain it prices — what it may take over (`NewDraft.calcChain`). */
     calcChain?: NewDraft['calcChain'];
+    /** His answer to the AI's question: the case it relays (`NewDraft.relayCase`). */
+    relayCase?: NewDraft['relayCase'];
   },
 ): Promise<WriteDraftResult> {
   return createDraft({
@@ -622,6 +698,7 @@ export async function writeDraft(
     answers: input.answers ?? null,
     redrafts: input.redrafts ?? null,
     calcChain: input.calcChain ?? null,
+    relayCase: input.relayCase ?? null,
   });
 }
 

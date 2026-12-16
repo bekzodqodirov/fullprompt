@@ -1,6 +1,7 @@
 import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { v5 as uuidv5 } from 'uuid';
 import { aiConfigured } from '../../platform/ai/model';
+import { isUuidShaped } from '../../platform/audit/fields';
 import { writeAudit, type AuditContext } from '../../platform/audit/service';
 import { db, type Tx } from '../../platform/db/client';
 import {
@@ -61,6 +62,8 @@ import { cardTextOf, joinParts, partsOf } from './turn';
 import { MASKED_PRICE } from './numbers';
 import { hidesPrice } from './seat-cards';
 import { cardSightFor, maySpeakForSeat } from './speakers';
+import { closeCasesOfTakenChat, readCase, type ClosedCase } from './cases';
+import { refreshCaseCard } from './case-card';
 import { cancelDraftRows, draftsOf, insertTurnRows, mintRandomId, OUTBOX_WAITING, rowPerPart, turnMessages, turnPartSentSql, turnStatusSql } from './outbox-parts';
 
 /**
@@ -802,20 +805,34 @@ async function requeueLanded(
  * chat's live reply (one per chat, 0138's `agent_drafts_live_unique`), already
  * retired by the caller: nothing more is written. `autoReady` is asked BEFORE
  * the transaction — a statement on a missing table would abort it.
+ *
+ * The chat's open questions go with it (stage 1b P2): a case still asked, or
+ * answered and not yet relayed, is closed — the AI will not write the answer
+ * into a chat that is his, and its card says so (case-card `CASE_STATUS_LINES.closed`).
+ * A case already relayed stays relayed: its reply is a draft, and the drafts
+ * above are this body's to retire. The cases LAST, after the drafts and the
+ * outbox: the relay (`createDraft`) locks the chat's live draft before its case,
+ * so the two writers take the rows in one order. Each closed case gets its own
+ * audit row in this transaction, `takenOver` with the actor — the row the send
+ * step dates a 🙋 pressed on a CASE card by (outbox-store `human_pressed_ms`),
+ * where no draft records the press. ONE body for the draft card's 🙋, the
+ * machine-pressed card's 🙋 and the case card's (`takeCaseChat`): it is keyed
+ * on the chat, never on the card.
  */
 async function takeChatInTx(
   tx: Tx,
-  d: typeof agentDrafts.$inferSelect,
+  chat: { managerUserId: string; peerId: bigint },
   actorId: string,
   autoReady: boolean,
-): Promise<{ held: string[]; own: number; retired: string[] }> {
+  ctx: AuditContext,
+): Promise<{ held: string[]; own: number; retired: string[]; closedCases: ClosedCase[] }> {
   const now = new Date();
   const until = new Date(Date.now() + HUMAN_TAKEOVER_HOURS * 3_600_000);
   const retired = (
     await tx
       .update(agentDrafts)
       .set({ status: 'taken_over', decidedBy: actorId, decidedAt: now, updatedAt: now })
-      .where(and(eq(agentDrafts.managerUserId, d.managerUserId), eq(agentDrafts.peerId, d.peerId), inArray(agentDrafts.status, ['pending', 'editing'])))
+      .where(and(eq(agentDrafts.managerUserId, chat.managerUserId), eq(agentDrafts.peerId, chat.peerId), inArray(agentDrafts.status, ['pending', 'editing'])))
       .returning({ id: agentDrafts.id })
   ).map((r) => r.id);
   if (autoReady && retired.length > 0) {
@@ -826,7 +843,7 @@ async function takeChatInTx(
   }
   await tx
     .insert(agentConversations)
-    .values({ managerUserId: d.managerUserId, peerId: d.peerId, humanUntil: until })
+    .values({ managerUserId: chat.managerUserId, peerId: chat.peerId, humanUntil: until })
     .onConflictDoUpdate({
       target: [agentConversations.managerUserId, agentConversations.peerId],
       set: { humanUntil: until, updatedAt: now },
@@ -836,8 +853,8 @@ async function takeChatInTx(
     .set({ status: 'cancelled', lastError: 'taken_over: 🙋 he took the chat over for 24 hours' })
     .where(
       and(
-        eq(agentOutbox.managerUserId, d.managerUserId),
-        eq(agentOutbox.peerId, d.peerId),
+        eq(agentOutbox.managerUserId, chat.managerUserId),
+        eq(agentOutbox.peerId, chat.peerId),
         inArray(agentOutbox.status, [...OUTBOX_WAITING]),
       ),
     )
@@ -851,7 +868,17 @@ async function takeChatInTx(
       .where(and(inArray(agentDrafts.id, held), or(isNotNull(agentDrafts.finalBody), eq(agentDrafts.kind, 'price'))));
     own = mine.length;
   }
-  return { held, own, retired };
+  const closedCases = await closeCasesOfTakenChat(tx, chat, now);
+  for (const c of closedCases) {
+    await writeAudit(tx, ctx, {
+      entityType: 'agent_case',
+      entityId: c.id,
+      action: 'update',
+      before: { status: c.was },
+      after: { status: 'closed', takenOver: true },
+    });
+  }
+  return { held, own, retired, closedCases };
 }
 
 /** The machine's press lost inside its approval transaction — thrown to roll the approval back. */
@@ -919,7 +946,7 @@ async function afterMachinePress(
   // live, and the send step dates a ✅ he gives after the press by this row (outbox-store `human_pressed_ms`).
   const autoReady = await agentAutoReady();
   const changed = await db.transaction(async (tx) => {
-    const out = await takeChatInTx(tx, d, actorId, autoReady);
+    const out = await takeChatInTx(tx, d, actorId, autoReady, ctx);
     await writeAudit(tx, ctx, {
       entityType: 'agent_draft',
       entityId: d.id,
@@ -930,12 +957,14 @@ async function afterMachinePress(
         via: AFTER_AUTO,
         ...(out.held.length > 0 ? { cancelledWaiting: out.held.length } : {}),
         ...(out.retired.length > 0 ? { retiredLive: out.retired.length } : {}),
+        ...(out.closedCases.length > 0 ? { closedCases: out.closedCases.length } : {}),
       },
     });
     return out;
   });
   await refreshDraftCard(d.id);
   for (const id of new Set([...changed.held, ...changed.retired])) if (id !== d.id) await refreshDraftCard(id);
+  await refreshCaseCards(changed.closedCases);
   const gone = changed.held.includes(d.id) ? null : place === 'sending' || place === 'sent' ? place : null;
   return {
     ok: true,
@@ -1039,7 +1068,7 @@ export async function decideDraft(
   if (decision === 'reject' || decision === 'human' || decision === 'edit') {
     const status = decision === 'reject' ? 'rejected' : decision === 'human' ? 'taken_over' : 'editing';
     const autoReady = decision === 'human' && (await agentAutoReady());
-    const changed = await db.transaction(async (tx): Promise<{ held: string[]; own: number } | null> => {
+    const changed = await db.transaction(async (tx): Promise<{ held: string[]; own: number; closedCases: ClosedCase[] } | null> => {
       const [row] = await tx
         .update(agentDrafts)
         .set({
@@ -1056,22 +1085,31 @@ export async function decideDraft(
         .returning({ id: agentDrafts.id });
       if (!row) return null;
       // 🙋 «the chat is mine for 24 h» — and the replies still waiting in it withdrawn (`takeChatInTx`).
-      const { held, own } = decision === 'human' ? await takeChatInTx(tx, d, actor.id, autoReady) : { held: [] as string[], own: 0 };
+      const { held, own, closedCases } =
+        decision === 'human'
+          ? await takeChatInTx(tx, d, actor.id, autoReady, ctx)
+          : { held: [] as string[], own: 0, closedCases: [] as ClosedCase[] };
       if (decision !== 'edit') {
         await writeAudit(tx, ctx, {
           entityType: 'agent_draft',
           entityId: draftId,
           action: 'status_change',
           before: { status: d.status },
-          after: { status, ...(held.length > 0 ? { cancelledWaiting: held.length } : {}) },
+          after: {
+            status,
+            ...(held.length > 0 ? { cancelledWaiting: held.length } : {}),
+            ...(closedCases.length > 0 ? { closedCases: closedCases.length } : {}),
+          },
         });
       }
-      return { held, own };
+      return { held, own, closedCases };
     });
     if (!changed) return { ok: false, code: 'not_live' };
     await refreshDraftCard(draftId);
     // Each cancelled reply's own card says it will not go (card-io's CANCEL_WORDS `taken_over`).
     for (const held of changed.held) await refreshDraftCard(held);
+    // …and each question the take closed, that the AI will not answer it (case-card `CASE_STATUS_LINES.closed`).
+    await refreshCaseCards(changed.closedCases);
     // ❌: a line that stood down for his ✏️ on this draft (or whose card this draft superseded) is asked
     // again — the customer's EDITED line itself when he edited it after the draft (`editedSince`,
     // chatMoved's own test), else a newer message; `redraftNewest('edited')` moves on to a newer message
@@ -1576,6 +1614,52 @@ export async function submitOwnText(actor: DeciderActor, draftId: string, text: 
   };
 }
 
+// ── 🙋 on a question's card (stage 1b P2) ───────────────────────────────────────
+
+/** The pressed case was no longer open or answered inside the take — thrown to roll the take back. */
+class CaseTakeLost extends Error {
+  constructor() {
+    super('case_take_lost');
+  }
+}
+
+/**
+ * 🙋 «Suhbat meniki» on a CASE card (stage 1b P2, op `m`): the chat is his exactly as on a draft card — for
+ * `HUMAN_TAKEOVER_HOURS`, its live reply retired, the replies still waiting in it withdrawn, its open questions
+ * closed — by the ONE body (`takeChatInTx`). Only the account's speakers press it (`maySpeakForSeat`, decideDraft's
+ * door: a message leaves this account only by them, and the take decides who writes next). The press belongs to the
+ * CASE it was made on: it takes the chat only while that case is still open or answered, and that is judged INSIDE
+ * the take by the case's own compare-and-set (`closeCasesOfTakenChat` moved it, or did not) — never by a lock taken
+ * on the case first, which would take the rows in the other order than the relay and the draft card's 🙋 (drafts,
+ * then cases). A press on a card whose question was relayed, expired or closed meanwhile is refused `not_live` and
+ * writes nothing: the take rolls back, as a press on a draft card that is no longer live writes nothing. The closed
+ * case's own audit row (written by the take, `takenOver` with the actor) is the press's record — the one the send
+ * step dates a reply approved before it by when no draft of the chat was live (outbox-store `human_pressed_ms`).
+ */
+export async function takeCaseChat(actor: DeciderActor, caseId: string, ctx: AuditContext): Promise<DecideResult> {
+  // A forged id never reaches postgres as a uuid (22P02 is a white page, not «Topilmadi») — the page posts one too.
+  const c = isUuidShaped(caseId) ? await readCase(caseId.toLowerCase()) : null;
+  if (!c) return { ok: false, code: 'not_found' };
+  if (!(await maySpeakForSeat(actor.id, c.managerUserId))) return { ok: false, code: 'not_account_holder' };
+  if (c.status !== 'open' && c.status !== 'answered') return { ok: false, code: 'not_live', detail: c.status };
+  const autoReady = await agentAutoReady();
+  let changed: Awaited<ReturnType<typeof takeChatInTx>>;
+  try {
+    changed = await db.transaction(async (tx) => {
+      const out = await takeChatInTx(tx, { managerUserId: c.managerUserId, peerId: c.peerId }, actor.id, autoReady, ctx);
+      if (!out.closedCases.some((x) => x.id === c.id)) throw new CaseTakeLost();
+      return out;
+    });
+  } catch (err) {
+    if (!(err instanceof CaseTakeLost)) throw err;
+    const now = await readCase(c.id);
+    return { ok: false, code: 'not_live', detail: now?.status ?? 'gone' };
+  }
+  for (const id of new Set([...changed.held, ...changed.retired])) await refreshDraftCard(id);
+  await refreshCaseCards(changed.closedCases);
+  return { ok: true, status: 'closed', withdrawn: { total: changed.held.length, own: changed.own } };
+}
+
 // ── «✍️ Savolga javob» (spec SPEC-P1-v2 §2.2) ───────────────────────────────────
 
 /**
@@ -1690,5 +1774,16 @@ async function refreshDraftCard(draftId: string, notes: string[] = []): Promise<
     await refreshAgentCard(draftId, notes);
   } catch (err) {
     logger.warn({ err, draftId }, '[agent] card not refreshed');
+  }
+}
+
+/** Every copy of each case's card drawn again after a press — a failure is logged, never the press's (as above). */
+async function refreshCaseCards(cases: readonly { id: string }[]): Promise<void> {
+  for (const c of cases) {
+    try {
+      await refreshCaseCard(c.id);
+    } catch (err) {
+      logger.warn({ err, caseId: c.id }, '[agent] case card not refreshed');
+    }
   }
 }

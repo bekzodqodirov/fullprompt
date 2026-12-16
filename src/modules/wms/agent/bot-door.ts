@@ -26,8 +26,21 @@ import {
 import { autoDisarmWords } from './auto-card';
 import { autoTicksOfWaits, autoWaitsOf, type AutoTicks, type AutoWaits } from './auto-categories';
 import { chatProof } from './context';
-import { answerQuestion, decideDraft, releaseAnswering, storeOwnerAnswer, submitOwnText, type AnswerRefusal, type DecideRefusal, type SupersededDetail } from './decide';
-import { ANSWER_CONTACT_WORDS, answerContactWords } from './owner-answer';
+import {
+  answerQuestion,
+  decideDraft,
+  releaseAnswering,
+  storeOwnerAnswer,
+  submitOwnText,
+  takeCaseChat,
+  type AnswerRefusal,
+  type DecideRefusal,
+  type SupersededDetail,
+} from './decide';
+import { ANSWER_CONTACT_WORDS, CASE_CONTACT_WORDS, answerContactWords } from './owner-answer';
+import { caseAnswerable, storeCaseAnswer, type CaseAnswerRefusal } from './case-answer';
+import { CASE_STATUS_LINES } from './case-card';
+import { CASE_ANSWER_MAX, type CaseStatus } from './cases';
 import {
   LESSON_WORDS,
   cancelLesson,
@@ -70,7 +83,12 @@ import type { ComposedAction, DraftPolicyJson } from './types';
  * compiled, and its press answered nothing.
  */
 export type AgentOp = BotAgentOp;
-export type AgentWaitKind = 'agent_edit' | 'agent_price' | 'agent_code' | 'agent_answer' | 'agent_lesson';
+/**
+ * The one-text waits this door arms, each naming what it waits FOR: a draft (`draftId`) for ✏️ his text, ✍️ his answer
+ * to a rule's question and 📝 his lesson; a calculation (`requestId`) for 💵 his price; a rule (`ruleId`) for 👤 a
+ * stranger's code; a CASE (`caseId`) for ✍️ his answer to a question the AI asked with `ask_owner` (stage 1b).
+ */
+export type AgentWaitKind = 'agent_edit' | 'agent_price' | 'agent_code' | 'agent_answer' | 'agent_lesson' | 'agent_case';
 
 export interface PressAnswer {
   toast: string;
@@ -93,6 +111,12 @@ export interface PressAnswer {
    * the edit or the answer it was armed for (C7).
    */
   dropEditOf?: string;
+  /**
+   * Drop the ✍️ wait armed for a CASE — only if it names THIS case: «🙋 Suhbat meniki» on the case card closed it, and
+   * a wait armed for another case (or a ✏️ armed on another chat's draft) stays his. A wait on a draft of the chat the
+   * take just retired heals itself at the next text (`editStillLive` / `answerStillLive` read the retired draft).
+   */
+  dropCaseOf?: string;
   /**
    * Said when that wait WAS armed and this press dropped it — a ✅ refused
    * because the draft is gone: his next text would otherwise go down the
@@ -402,14 +426,29 @@ export async function agentPress(staffId: string, op: AgentOp, id: string, diges
       if (!r.ok) return { toast: LESSON_WORDS[r.code].slice(0, 190), ...(r.code === 'confirmed' ? { reply: LESSON_WORDS.confirmed, closeButtons: true } : {}) };
       return { toast: LESSON_DROPPED_TOAST, closeButtons: true };
     }
-    case 'i':
-    case 'm':
+    case 'i': {
+      // «✍️ Javob yozish» on a CASE card (stage 1b P2): the press only arms the wait. The answer is the next text, and
+      // `storeCaseAnswer` asks every door again when it arrives — the press is no permission for later.
+      const r = await caseAnswerable(actor, id);
+      if (!r.ok) return { toast: caseAnswerWords(r).slice(0, 190), ...(r.code === 'not_question' ? { reply: CASE_ANSWER_WORDS.not_question } : {}) };
+      return { toast: '✍️', reply: CASE_ANSWER_PROMPT, arm: { kind: 'agent_case', payload: { caseId: id.toLowerCase() } } };
+    }
+    case 'm': {
+      // «🙋 Suhbat meniki» on a CASE card: the chat is his for HUMAN_TAKEOVER_HOURS exactly as by the draft card's 🙋 —
+      // its live drafts withdrawn and its open questions closed in one transaction (`takeCaseChat`). A case card has
+      // no draft of its own, so there is no machine reply of THIS card to report (the draft door's `autoReply`).
+      const r = await takeCaseChat(actor, id, ctx);
+      if (!r.ok) return { toast: caseTakeWords(r).slice(0, 190) };
+      const taken = humanTakeoverWords(r.withdrawn);
+      return { toast: taken.toast.slice(0, 190), ...(taken.reply ? { reply: taken.reply } : {}), dropCaseOf: id.toLowerCase() };
+    }
     case 'o':
     case 'q':
     case 'w':
     case 'd':
-      // Stage 1b's kernel took the last six letters so no later stage takes one twice; until the card that draws a
-      // letter ships, no card draws it, and a press carrying one is a hand-made callback — refused in words.
+      // Stage 1b's kernel took the last six letters so no later stage takes one twice: `i` and `m` are the case card's
+      // (above), these four arrive with stage 1c's act card. Until it ships no card draws them, and a press carrying
+      // one is a hand-made callback — refused in words.
       return { toast: NOT_DRAWN_TOAST };
   }
 }
@@ -467,6 +506,21 @@ export const ANSWER_TAKEN =
  */
 export const ANSWER_TAKEN_NO_KB = `${ANSWER_TAKEN_LINE}\n\nBilimga saqlashni rahbar hal qiladi («AI sotuvchi» sahifasi, «Savollar»).`;
 
+/**
+ * The CASE card's ✍️ question (stage 1b P2). Starts with «✍️» like the draft door's. A case card has no ✏️, so an
+ * address or a phone goes through «🙋 Suhbat meniki»: he writes those to the customer himself, the AI never re-types
+ * one (`answerTextRefusal`).
+ */
+export const CASE_ANSWER_PROMPT =
+  '✍️ Savolga javobingizni SHU BOTGA yozing (shu xabarga yoki savol kartasiga javob qilib, yoki 30 daqiqa ichida oddiy xabar bilan) — faqat faktni yozing, mijozga AI o‘zi uning tilida javob yozadi. Manzil yoki telefon bo‘lsa — kartadagi «🙋 Suhbat meniki»ni bosib, mijozga o‘zingiz yozing.';
+
+/**
+ * His answer to a CASE taken (stage 1b P2). No «📌/👤» row under it: whether an answer becomes knowledge is decided
+ * on the page's «Savollar» tab, where the answered case stands — the bot's row is a draft's (`kbPress` reads the
+ * draft the answer rode on, and when the answer lands a case has none yet).
+ */
+export const CASE_ANSWER_TAKEN = `${ANSWER_TAKEN_LINE}\n\nBilimga saqlash kerak bo‘lsa — «AI sotuvchi» sahifasi, «Savollar» bo‘limi.`;
+
 /** A text that answered a ✍️ whose question is gone (§2.2 `answerStillLive`, a swipe-reply to its prompt). */
 export const ANSWER_NOT_LIVE = 'Savol endi faol emas — javobingiz yozilmadi.';
 
@@ -481,6 +535,60 @@ export const ANSWER_WORDS: Record<AnswerRefusal, string> = {
   empty: "Javob bo'sh.",
   contact: ANSWER_CONTACT_WORDS,
 };
+
+/**
+ * The CASE card's ✍️ press and its answer refused, in his words (stage 1b P2). Three are the draft door's own
+ * sentences; the contact refusal points at «🙋 Suhbat meniki» (a case card has no ✏️ — `CASE_CONTACT_WORDS`), and a
+ * case is a question by construction, so `not_question` names a card that is not one.
+ */
+export const CASE_ANSWER_WORDS: Record<CaseAnswerRefusal, string> = {
+  masked: ANSWER_WORDS.masked,
+  not_ready: ANSWER_WORDS.not_ready,
+  not_found: 'Savol topilmadi.',
+  agent_off: ANSWER_WORDS.agent_off,
+  not_live: ANSWER_WORDS.not_live,
+  not_question: 'Bu karta savol emas — unga javob yozilmaydi.',
+  empty: ANSWER_WORDS.empty,
+  too_long: `Javob juda uzun — ${CASE_ANSWER_MAX} belgidan qisqaroq yozing.`,
+  contact: CASE_CONTACT_WORDS,
+};
+
+/**
+ * A case answered already (stage 1b P2), told to a text or a press that meets it: the bot's backlog re-delivering
+ * his own answer after a restart, his second answer, a colleague's answer a moment earlier. «Javob olingan» is true
+ * in all three, «javobingiz yozilmadi» would be false in the first; and changing a taken answer goes through the
+ * chat itself, never a second text (the relay is pinned on the first one's token).
+ */
+export const CASE_ANSWERED_ALREADY =
+  '✍️ Bu savolga javob olingan — AI mijozga javob yozmoqda. O‘zgartirish kerak bo‘lsa — kartadagi «🙋 Suhbat meniki»ni bosib, mijozga o‘zingiz yozing.';
+
+/**
+ * The CASE door refused (the ✍️ press, his typed answer), in words. A case that moved on is told by WHERE it went —
+ * the line its card reads now (the edit may not have reached his copy yet) — and `answered` apart
+ * (`CASE_ANSWERED_ALREADY`); every other refusal is its own sentence.
+ */
+export function caseAnswerWords(r: { code: CaseAnswerRefusal; status?: CaseStatus }): string {
+  if (r.code === 'not_live' && r.status === 'answered') return CASE_ANSWERED_ALREADY;
+  if (r.code === 'not_live' && r.status && r.status !== 'open') return CASE_STATUS_LINES[r.status];
+  return CASE_ANSWER_WORDS[r.code];
+}
+
+/**
+ * «🙋 Suhbat meniki» on a CASE card refused, in his words (stage 1b P2). A case that moved on is named by its own
+ * status line — the one its card now reads (the edit may not have reached his copy yet); a case still live means the
+ * take lost a race to another press on the same chat, so he is asked to press again; a purged case is not live.
+ */
+export function caseTakeWords(r: { code: DecideRefusal; detail?: string }): string {
+  if (r.code === 'not_found') return CASE_ANSWER_WORDS.not_found;
+  if (r.code === 'not_account_holder') {
+    return 'Bu suhbatni faqat akkaunt egasi o‘z qo‘liga oladi (AI raqamida — «Kim javob beradi»dagi rahbar va o‘rinbosar).';
+  }
+  if (r.code !== 'not_live') return DECIDE_WORDS[r.code];
+  const d = r.detail;
+  if (d === 'relayed' || d === 'closed' || d === 'expired' || d === 'cancelled') return CASE_STATUS_LINES[d];
+  if (d === 'open' || d === 'answered') return 'Karta o‘zgardi — «🙋 Suhbat meniki»ni yana bir bor bosing.';
+  return CASE_ANSWER_WORDS.not_live;
+}
 
 /** The «📌/👤/✖» row under his taken answer — `kbPress`'s own ops (§2.3). Exported for the callback fence (#939). */
 export function answerKbRow(draftId: string): { text: string; callback_data: string }[][] {
@@ -507,6 +615,16 @@ export async function answerStillLive(staffId: string, draftId: string | undefin
   if (!d || !(await maySpeakForSeat(staffId, d.managerUserId))) return false;
   const until = ((d?.policy ?? {}) as Partial<DraftPolicyJson>).answering?.until;
   return d?.status === 'editing' && typeof until === 'string' && new Date(until).getTime() > now.getTime();
+}
+
+/**
+ * Is the case a ✍️ wait names still waiting for his answer — one he may speak on, open, the agent running? Asked by
+ * the text slot before it consumes a PLAIN text (the `answerStillLive` precedent): a dead wait must not swallow the
+ * next thing he types. The answer's writer asks every door again (`storeCaseAnswer`).
+ */
+export async function caseStillLive(staffId: string, caseId: string | undefined): Promise<boolean> {
+  if (!caseId) return false;
+  return (await caseAnswerable(await deciderFor(staffId), caseId)).ok;
 }
 
 /** «✅ Tarif to'g'ri»'s answers (spec SPEC-P1-v2 §1.6, tariff-watch `confirmTariff`). */
@@ -611,6 +729,15 @@ export async function agentText(
     if (!(await mayApproveKnowledge(staffId, r.managerUserId))) return { text: ANSWER_TAKEN_NO_KB };
     return { text: ANSWER_TAKEN, buttons: answerKbRow(draftId) };
   }
+  if (target.kind === 'agent_case') {
+    // His answer to a question the AI asked with `ask_owner` (stage 1b P2): stored on the CASE, its relay queued.
+    const r = await storeCaseAnswer(actor, target.payload.caseId ?? '', text, messageId ?? null, ctx);
+    if (!r.ok) {
+      if (r.contact) return { text: answerContactWords(r.contact, 'take') };
+      return { text: caseAnswerWords(r) };
+    }
+    return { text: (await mayApproveKnowledge(staffId, r.managerUserId)) ? CASE_ANSWER_TAKEN : ANSWER_TAKEN_NO_KB };
+  }
   if (target.kind === 'agent_lesson') {
     // His lesson, typed after «📝» (§3.2): stored UNCONFIRMED and echoed — nothing reaches a prompt before «✅ Saqlash».
     const r = await lessonFromBot(actor, target.payload.draftId!, text, ctx);
@@ -697,7 +824,7 @@ export async function agentCardFor(
     .where(
       and(
         eq(notifications.userId, staffId),
-        sql`${notifications.type} IN ('AgentDraft', 'AgentCalcAnswered', 'AgentStranger', 'AgentCodeEcho')`,
+        sql`${notifications.type} IN ('AgentDraft', 'AgentCalcAnswered', 'AgentStranger', 'AgentCodeEcho', 'AgentCase')`,
         sql`(${notifications.payload}->'tg'->>'chatId') = ${String(chatId)}`,
         sql`(${notifications.payload}->'tg'->>'messageId') = ${String(messageId)}`,
       ),
@@ -722,6 +849,13 @@ export async function agentCardFor(
   // armed — a reply alone opens no echo.
   if ((row.type === 'AgentStranger' || row.type === 'AgentCodeEcho') && typeof p.ruleId === 'string') {
     return { kind: 'agent_code', payload: { ruleId: p.ruleId } };
+  }
+  // A swipe-reply to a case card is the case's (stage 1b P2), armed or not — the card asked the question. An open case
+  // takes it as his answer; one that moved on (answered, closed, expired) is told where it went
+  // (`caseAnswerWords`), and a purged one «Savol topilmadi». Never falling through: the reply door would call the
+  // card «not replyable», and a redelivered answer would hear that it was not taken.
+  if (row.type === 'AgentCase' && typeof p.caseId === 'string') {
+    return { kind: 'agent_case', payload: { caseId: p.caseId } };
   }
   return null;
 }

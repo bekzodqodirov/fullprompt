@@ -21,6 +21,12 @@ export const JOB_AGENT_HAND_BACK = 'agent.hand_back';
  */
 export const JOB_AGENT_OWNER_ANSWER = 'agent.owner_answer';
 /**
+ * An event ABOUT a conversation (stage 1b §4.2) — one queue for all of them, each a member of `AgentEventJob` told
+ * apart by its `kind`: an event is never a new queue (later stages add theirs as members), while a job with its own
+ * concurrency or deadline gets its own (the lead's ruling). 1b's only member: his answer to an open case.
+ */
+export const JOB_AGENT_EVENT = 'agent.event';
+/**
  * The VED answered (Готово) or sealed a job the AI submitted, whose submitting reply went (SPEC-P2-v2 §2.3): the
  * customer's price — the VED figure plus his markup — is drafted off the VED's button, never inside its request.
  */
@@ -158,6 +164,24 @@ export interface AgentOwnerAnswerJob {
    */
   lessonId?: string;
 }
+
+/**
+ * An event about a conversation (`JOB_AGENT_EVENT`). `case_answer`: his answer to an open case, stored on the case
+ * (`answered`, cases.ts `answerCase`) — the words are NOT in the job, they are read from the case beside the answer's
+ * token, so a job for an answer since replaced finds another token there and stands down. The run's source key is
+ * `case:<caseId>:<token>`, so a job delivered twice drafts once.
+ */
+export type AgentEventJob = {
+  kind: 'case_answer';
+  managerUserId: string;
+  /** bigints travel as strings through pg-boss's JSON. */
+  peerId: string;
+  caseId: string;
+  /** The answer's token (`agent_cases.answer_message_id`, cases.ts `mintAnswerToken`), a bigint as a string. */
+  token: string;
+  /** 0 (absent) from the bot; 1 = the one retry after a refusal that passes by itself (run.ts `passesByItself`). */
+  attempt?: number;
+};
 
 /** Seconds of quiet before the worker looks (AGENT_LIMITS.debounceMs). */
 export const INBOUND_START_AFTER_S = 12;

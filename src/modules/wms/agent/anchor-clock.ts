@@ -10,7 +10,14 @@ import { AGENT_LIMITS } from './limits';
  * A reply the OWNER's side started on a VED answer — his 💵 (a price draft carrying its request,
  * `policy.priceRequestId`) or the machine's VED-answer reply (`policy.calcAnswer = {requestId}`, written by a
  * `calc_answer` run) — may answer a line up to a WEEK old (his §7 Q9 ⭐ a): the VED's answer comes when it comes,
- * and «24 hours» cancelled a 💵 he typed two days after the request. Every other reply keeps the 24 hours.
+ * and «24 hours» cancelled a 💵 he typed two days after the request.
+ *
+ * A reply HIS answer to an AI question made (stage 1b P2, `policy.caseRelay = {caseId, week}`, written by a
+ * `case_answer` run) keeps the week only when the customer was TOLD he would get the answer — the case's holding
+ * line went (`week`, decided at the relay from what the outbox holds): «javobini shu yerga yozaman» is a promise the
+ * week keeps, while a question nobody told the customer about is an ordinary reply, 24 hours.
+ *
+ * Every other reply keeps the 24 hours.
  *
  * Imports only limits.ts: the listener's send step reads it.
  */
@@ -40,6 +47,30 @@ export function calcAnswerMarkOf(d: ClockedDraft): { requestId: string } | null 
   return isCalcAnswerDraft(d) ? { requestId: (policyOf(d).calcAnswer as { requestId: string }).requestId } : null;
 }
 
+/**
+ * The mark of a reply his answer to an AI question made (stage 1b P2): which case it relays, and whether the case's
+ * holding line went to the customer (`week`). Carried into a REWRITE of that reply exactly as `calcAnswerMarkOf` is —
+ * his ✍️ answer to the rewrite's own forced question and his 📝 lesson replace the relay's card and keep its week and
+ * its forgiven head: the rewrite is still the reply his answer started.
+ */
+export interface CaseRelayMark {
+  caseId: string;
+  week: boolean;
+}
+
+/** A reply a `case_answer` run wrote on his answer to an AI question (`policy.caseRelay = {caseId, week}`). */
+export function isCaseRelayDraft(d: ClockedDraft): boolean {
+  const mark = policyOf(d).caseRelay;
+  return mark !== null && typeof mark === 'object' && typeof (mark as { caseId?: unknown }).caseId === 'string';
+}
+
+/** The mark itself, to carry into a rewrite of such a card. `week` is true only when stored as the boolean true. */
+export function caseRelayMarkOf(d: ClockedDraft): CaseRelayMark | null {
+  if (!isCaseRelayDraft(d)) return null;
+  const mark = policyOf(d).caseRelay as { caseId: string; week?: unknown };
+  return { caseId: mark.caseId, week: mark.week === true };
+}
+
 /** His 💵: a price draft that names the request his figure answers (calc-loop `priceDraftFromText`). */
 export function isPriceRequestDraft(d: ClockedDraft): boolean {
   return d.kind === 'price' && typeof policyOf(d).priceRequestId === 'string';
@@ -47,7 +78,9 @@ export function isPriceRequestDraft(d: ClockedDraft): boolean {
 
 /** The anchor's maximum age for this stored draft, in ms. */
 export function anchorMaxAgeMsFor(d: ClockedDraft): number {
-  return isCalcAnswerDraft(d) || isPriceRequestDraft(d) ? AGENT_LIMITS.calcAnswerMaxAgeMs : AGENT_LIMITS.anchorMaxAgeMs;
+  return isCalcAnswerDraft(d) || isPriceRequestDraft(d) || caseRelayMarkOf(d)?.week === true
+    ? AGENT_LIMITS.calcAnswerMaxAgeMs
+    : AGENT_LIMITS.anchorMaxAgeMs;
 }
 
 /**
@@ -61,22 +94,43 @@ export const RUN_TRIGGERS = ['inbound', 'owner_edit', 'calc_answer', 'hand_back'
 export type RunTrigger = (typeof RUN_TRIGGERS)[number];
 
 /** The owner-triggered runs (run.ts `runOwnerTriggered`). */
-export type OwnerTrigger = Extract<RunTrigger, 'hand_back' | 'calc_answer' | 'owner_edit'>;
+export type OwnerTrigger = Extract<RunTrigger, 'hand_back' | 'calc_answer' | 'owner_edit' | 'case_answer'>;
 
-/** The anchor's maximum age for a run that has no draft yet — by what started it. */
-export function anchorMaxAgeMsForTrigger(trigger: OwnerTrigger | 'inbound'): number {
-  return trigger === 'calc_answer' ? AGENT_LIMITS.calcAnswerMaxAgeMs : AGENT_LIMITS.anchorMaxAgeMs;
+/**
+ * The anchor's maximum age for a run that has no draft yet — by what started it, and (`caseWeek`) whether the reply it
+ * writes relays a case whose holding line went: the relay itself, and a rewrite of one (an `owner_edit` run carrying
+ * the relay's mark, `caseRelayMarkOf`). A `case_answer` run with no week is an ordinary reply's 24 hours.
+ */
+export function anchorMaxAgeMsForTrigger(trigger: OwnerTrigger | 'inbound', caseWeek = false): number {
+  return trigger === 'calc_answer' || caseWeek ? AGENT_LIMITS.calcAnswerMaxAgeMs : AGENT_LIMITS.anchorMaxAgeMs;
+}
+
+/**
+ * The clock an owner-triggered run keeps (run.ts `runOwnerTriggered`) — and so the age the «too old» of the job that
+ * tells him names (owner-answer-job, lesson-job, case-answer-job). A REWRITE carrying a VED answer's mark takes the
+ * week; so does a relay of his answer to a case whose holding line went, and a rewrite of one; every other run is its
+ * trigger's clock. ONE home for the run and its words, or a refusal says «24 soatdan» about a week (K2).
+ */
+export function ownerRunMaxAgeMs(input: {
+  trigger: OwnerTrigger;
+  calcAnswer?: { requestId: string } | null;
+  caseRelay?: CaseRelayMark | null;
+}): number {
+  return anchorMaxAgeMsForTrigger(input.calcAnswer ? 'calc_answer' : input.trigger, input.caseRelay?.week === true);
 }
 
 /**
  * Was this reply started by the OWNER's side (K1)? His 💵 (kind `price`), the VED hand-back's question (kind
- * `hand_back`), or the machine's reply to a VED answer (`policy.calcAnswer`). Such a reply anchors on the customer's
- * newest INBOUND line, and our own earlier send after that line — the AI's «hisoblatishga yubordim, javob kelishi
- * bilan aytaman» — must not cancel it as «he answered himself». Every other reply keeps today's rule: two inbound
- * replies approved for one burst must not both go.
+ * `hand_back`), the machine's reply to a VED answer (`policy.calcAnswer`), or the reply his answer to an AI question
+ * made (`policy.caseRelay`, stage 1b P2 — week or not: the asking turn's own prose and its holding line went after the
+ * line the case was asked about, and the relay must not read them as «he answered himself»). Such a reply anchors on
+ * the customer's newest INBOUND line, and our own earlier send after that line — the AI's «hisoblatishga yubordim,
+ * javob kelishi bilan aytaman» — must not cancel it. A PERSON's send after the line still does: only the agent's own
+ * sends are forgiven. Every other reply keeps today's rule: two inbound replies approved for one burst must not both
+ * go.
  */
 export function ownerStartedDraft(d: ClockedDraft): boolean {
-  return d.kind === 'price' || d.kind === 'hand_back' || isCalcAnswerDraft(d);
+  return d.kind === 'price' || d.kind === 'hand_back' || isCalcAnswerDraft(d) || isCaseRelayDraft(d);
 }
 
 /**
@@ -87,6 +141,8 @@ export function anchorMaxAgeMsSqlText(alias: 'd'): string {
   return (
     `(CASE WHEN jsonb_typeof(${alias}.policy -> 'calcAnswer' -> 'requestId') = 'string'` +
     ` OR (${alias}.kind = 'price' AND jsonb_typeof(${alias}.policy -> 'priceRequestId') = 'string')` +
+    ` OR (jsonb_typeof(${alias}.policy -> 'caseRelay' -> 'caseId') = 'string'` +
+    ` AND (${alias}.policy -> 'caseRelay' -> 'week') = 'true'::jsonb)` +
     ` THEN ${AGENT_LIMITS.calcAnswerMaxAgeMs} ELSE ${AGENT_LIMITS.anchorMaxAgeMs} END)`
   );
 }

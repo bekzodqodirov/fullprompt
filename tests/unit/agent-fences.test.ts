@@ -364,7 +364,15 @@ describe('every button an agent card DRAWS is one the parser takes (spec SPEC-P1
     check('AgentCalcAnswered', { requestId: id, priceable: true, text: 'x' });
     check('AgentStranger', { ruleId: id, text: 'x' });
     check('AgentCodeEcho', { ruleId: id, clientId: '019a2b3c-4d5e-7f00-8a1b-2c3d4e5f6071', text: 'x' });
-    for (const op of ['t', 'p', 'n', 'k', 'x', 'c', 'b']) expect([...drawn], op).toContain(op);
+    // The AI's own question (stage 1b P2): «✍️ Javob yozish» and «🙋 Suhbat meniki» while it waits — and an answered,
+    // closed or expired card draws none (its link is a URL button, outside this walk). An id in capitals is lowered:
+    // the parser takes the lowercase shape only.
+    check('AgentCase', { caseId: id, live: true, text: 'x' });
+    check('AgentCase', { caseId: id.toUpperCase(), live: true, text: 'x' });
+    expect(buttonsFor('AgentCase', { caseId: id, live: false, text: 'x' })).toBeNull();
+    expect(buttonsFor('AgentCase', { caseId: id, text: 'x' })).toBeNull();
+    expect(buttonsFor('AgentCase', { caseId: 'not-a-case', live: true, text: 'x' })).toBeNull();
+    for (const op of ['t', 'p', 'n', 'k', 'x', 'c', 'b', 'i', 'm']) expect([...drawn], op).toContain(op);
     // The «📌/👤/✖» row under his ✍️ answer's acknowledgement (§2.3) is drawn by the door, not by a card.
     const { answerKbRow } = await import('@/modules/wms/agent/bot-door');
     const row = answerKbRow(id).flat();

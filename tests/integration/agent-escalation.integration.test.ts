@@ -25,7 +25,9 @@ vi.mock('@/modules/platform/jobs/boss', async (original) => ({
 import { db } from '@/modules/platform/db/client';
 import {
   agentAutoVerdicts,
+  agentCases,
   agentConfig,
+  agentConversations,
   agentDesignations,
   agentDrafts,
   notifications,
@@ -37,10 +39,12 @@ import {
 import { AGENT_SEAT_KEY } from '@/modules/platform/settings/agent-seat';
 import { readAgentEscalateMinutes } from '@/modules/platform/settings/service';
 import { DEPUTY_LINE } from '@/modules/wms/agent/card-io';
+import { CASE_STATUS_LINES, caseToldLine, writeCaseCard } from '@/modules/wms/agent/case-card';
+import { openCase, questionDedupeKey } from '@/modules/wms/agent/cases';
 import { __forgetAgentToliq1aReady, __restoreAgentConfig, readAgentConfig, type AgentConfig } from '@/modules/wms/agent/config';
-import { decideDraft } from '@/modules/wms/agent/decide';
+import { decideDraft, takeCaseChat } from '@/modules/wms/agent/decide';
 import { createDraft } from '@/modules/wms/agent/drafts';
-import { escalateWaitingDrafts, escalatingSeat } from '@/modules/wms/agent/escalate';
+import { escalateWaitingCases, escalateWaitingDrafts, escalatingSeat } from '@/modules/wms/agent/escalate';
 import { remindOwnerQuestions } from '@/modules/wms/agent/jobs';
 import { MASKED_PRICE } from '@/modules/wms/agent/numbers';
 import type { PolicyMemory } from '@/modules/wms/agent/policy-input';
@@ -148,6 +152,50 @@ async function copies(userId: string, draftIds: string[]): Promise<CardPayload[]
   return rows.map((r) => r.payload as CardPayload).filter((p) => p.draftId !== undefined && draftIds.includes(p.draftId));
 }
 
+/** The question the seat's cases put to a person — no money (cases `caseQuestionRefusal`). */
+const QUESTION = 'Suyuq atir olib kelamizmi?';
+
+/**
+ * An open question of the seat in chat `peer`, asked at `askedAt` and its card written at `cardedAt` (literals) by the
+ * one writer of a first card — as the asking run writes it (case-card `writeCaseCard`), the customer told by a line.
+ */
+async function caseCardedAt(peer: bigint, cardedAt: string, askedAt: string = cardedAt): Promise<string> {
+  anchorSeq += 1n;
+  const opened = await openCase({
+    managerUserId: ids.seat,
+    peerId: peer,
+    clientId: null,
+    leadId: null,
+    kind: 'question',
+    topic: 'supervisor',
+    question: QUESTION,
+    anchorTgMessageId: anchorSeq,
+    burstSeenAt: null,
+    runId: null,
+    dedupeKey: questionDedupeKey(QUESTION),
+  });
+  if (!opened.ok) throw new Error(`no case opened: ${opened.refusal}`);
+  await db.update(agentCases).set({ askedAt: new Date(askedAt) }).where(eq(agentCases.id, opened.caseId));
+  expect(await writeCaseCard(opened.caseId, { told: { ok: true, withReply: false }, now: new Date(cardedAt) })).toBe(1);
+  return opened.caseId;
+}
+
+type CaseCopy = { caseId?: string; text?: string; live?: boolean };
+
+/** `userId`'s copies of the question card of `caseId`. */
+async function caseCopies(userId: string, caseId: string): Promise<CaseCopy[]> {
+  const rows = await db
+    .select({ payload: notifications.payload })
+    .from(notifications)
+    .where(and(eq(notifications.userId, userId), eq(notifications.type, 'AgentCase')));
+  return rows.map((r) => r.payload as CaseCopy).filter((p) => p.caseId === caseId);
+}
+
+async function climbedAt(caseId: string): Promise<string | null> {
+  const [row] = await db.select({ at: agentCases.escalatedAt }).from(agentCases).where(eq(agentCases.id, caseId));
+  return row?.at ? row.at.toISOString() : null;
+}
+
 async function remindedAt(draftId: string): Promise<string | null> {
   const [row] = await db.select({ at: agentDrafts.ownerRemindedAt }).from(agentDrafts).where(eq(agentDrafts.id, draftId));
   return row?.at ? row.at.toISOString() : null;
@@ -190,6 +238,11 @@ beforeEach(async () => {
     .update(agentDrafts)
     .set({ status: 'expired' })
     .where(and(inArray(agentDrafts.managerUserId, [ids.seat, ids.other]), inArray(agentDrafts.status, ['pending', 'editing'])));
+  // …and its questions: an earlier test's open question would be a candidate of a later case sweep.
+  await db
+    .update(agentCases)
+    .set({ status: 'cancelled', closedAt: new Date() })
+    .where(and(inArray(agentCases.managerUserId, [ids.seat, ids.other]), inArray(agentCases.status, ['open', 'answered'])));
   await db.delete(notifications).where(inArray(notifications.userId, [ids.seat, ids.boss, ids.deputy, ids.other]));
 });
 
@@ -201,6 +254,8 @@ afterAll(async () => {
     // No countdown of this file is left for another file's minute sweep to press, and no pending draft for its
     // 30-minute reminder to find.
     await db.delete(agentAutoVerdicts).where(inArray(agentAutoVerdicts.managerUserId, fixture));
+    await db.delete(agentCases).where(inArray(agentCases.managerUserId, fixture));
+    await db.delete(agentConversations).where(inArray(agentConversations.managerUserId, fixture));
     await db
       .update(agentDrafts)
       .set({ status: 'expired' })
@@ -426,6 +481,76 @@ describe('a seat card climbs to the deputy after 15 working minutes', () => {
     expect(boss!.text).toMatch(/350 \$/u);
     expect(deputy!.text).toContain(MASKED_PRICE);
     expect(deputy!.text).not.toMatch(/350/u);
+  });
+});
+
+describe('a seat’s QUESTION card climbs the same way (stage 1b P2), its clock started by the card', () => {
+  it('once, fifteen working minutes after the CARD — never the question: the deputy’s copy says why and what the customer was told', async () => {
+    // Asked at 09:40, carded at 10:00: at 10:14 the question is half an hour old and the card fourteen minutes.
+    const id = await caseCardedAt(nextPeer(), TUE_10, '2026-11-17T04:40:00.000Z');
+    expect(await caseCopies(ids.boss, id)).toHaveLength(1);
+    expect(await caseCopies(ids.deputy, id)).toHaveLength(0);
+
+    expect(await escalateWaitingCases(new Date('2026-11-17T05:14:00.000Z'))).toBe(0);
+    expect(await climbedAt(id)).toBeNull();
+    expect(await escalateWaitingCases(new Date('2026-11-17T05:16:00.000Z'))).toBe(1);
+    expect(await climbedAt(id)).toBe('2026-11-17T05:16:00.000Z');
+
+    const told = caseToldLine({ ok: true, withReply: false })!;
+    const deputy = await caseCopies(ids.deputy, id);
+    expect(deputy).toHaveLength(1);
+    expect(deputy[0]!.text).toContain(DEPUTY_LINE);
+    expect(deputy[0]!.text).toContain(told);
+    expect(deputy[0]!.text).toContain(QUESTION);
+    expect(deputy[0]!.live).toBe(true);
+    const boss = await caseCopies(ids.boss, id);
+    expect(boss).toHaveLength(1);
+    expect(boss[0]!.text).not.toContain(DEPUTY_LINE);
+    expect(boss[0]!.text).toContain(told);
+
+    expect(await escalateWaitingCases(new Date('2026-11-17T05:40:00.000Z'))).toBe(0);
+    expect(await caseCopies(ids.deputy, id)).toHaveLength(1);
+  });
+
+  it('the clock stops at night: a card from 18:55 climbs at 09:11 the next morning, not before', async () => {
+    const id = await caseCardedAt(nextPeer(), '2026-11-17T13:55:00.000Z');
+    for (const at of ['2026-11-17T14:30:00.000Z', '2026-11-17T20:00:00.000Z', '2026-11-18T04:09:00.000Z']) {
+      expect(await escalateWaitingCases(new Date(at))).toBe(0);
+    }
+    expect(await climbedAt(id)).toBeNull();
+    expect(await escalateWaitingCases(new Date('2026-11-18T04:11:00.000Z'))).toBe(1);
+    expect(await climbedAt(id)).toBe('2026-11-18T04:11:00.000Z');
+  });
+
+  it('two sweeps at once queue one copy (the claim, `escalated_at`)', async () => {
+    const id = await caseCardedAt(nextPeer(), TUE_10);
+    const at = new Date('2026-11-17T05:16:00.000Z');
+    const [a, b] = await Promise.all([escalateWaitingCases(at), escalateWaitingCases(at)]);
+    expect(a + b).toBe(1);
+    expect(await caseCopies(ids.deputy, id)).toHaveLength(1);
+  });
+
+  it('the first 🙋 wins: the deputy takes the chat, both copies say so and stop offering buttons, the boss’s press finds it gone', async () => {
+    const id = await caseCardedAt(nextPeer(), TUE_10);
+    expect(await escalateWaitingCases(new Date('2026-11-17T05:16:00.000Z'))).toBe(1);
+
+    const took = await takeCaseChat({ id: ids.deputy, roles: [], permissions: new Set() }, id, { actorId: ids.deputy });
+    expect(took).toMatchObject({ ok: true, status: 'closed' });
+    const [row] = await db.select({ status: agentCases.status }).from(agentCases).where(eq(agentCases.id, id));
+    expect(row!.status).toBe('closed');
+    for (const who of [ids.boss, ids.deputy]) {
+      const copy = await caseCopies(who, id);
+      expect(copy).toHaveLength(1);
+      expect(copy[0]!.text).toContain(CASE_STATUS_LINES.closed);
+      expect(copy[0]!.text).not.toContain(DEPUTY_LINE);
+      expect(copy[0]!.live).toBe(false);
+    }
+
+    const late = await takeCaseChat({ id: ids.boss, roles: ['super_admin'], permissions: new Set() }, id, { actorId: ids.boss });
+    expect(late).toMatchObject({ ok: false, code: 'not_live', detail: 'closed' });
+    // A person outside the pair is refused before anything is read about the chat.
+    const stranger = await takeCaseChat({ id: ids.other, roles: [], permissions: new Set() }, id, { actorId: ids.other });
+    expect(stranger).toMatchObject({ ok: false, code: 'not_account_holder' });
   });
 });
 

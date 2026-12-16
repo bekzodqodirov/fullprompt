@@ -1,11 +1,12 @@
 import { and, asc, eq, isNull, lte, sql } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
-import { agentDrafts } from '../../platform/db/schema';
+import { agentCases, agentDrafts } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
 import { kickTelegramDrain, queueStaffTelegram } from '../../platform/notifications/staff';
 import { readAgentEscalateMinutes, readAgentWorkTime } from '../../platform/settings/service';
 import { agentCardDrawer, refreshAgentCard } from './card-io';
-import { agentAutoReady } from './config';
+import { climbCaseCard } from './case-card';
+import { agentAutoReady, agentEngineReady } from './config';
 import { cardSightFor, mayApprove, seatFacts, seatSpeakers, speakersOf } from './speakers';
 import { isWorkMoment, workMinutesBetween } from './work-clock';
 
@@ -33,6 +34,9 @@ import { isWorkMoment, workMinutesBetween } from './work-clock';
  *
  * The draft that takes an escalated draft's place INHERITS the climb inside `createDraft`'s transaction (drafts.ts):
  * the deputy keeps a chat he was brought into.
+ *
+ * A CASE card (stage 1b P2, case-card.ts — the AI's question to a person) climbs by the same rule on its own claim
+ * (`agent_cases.escalated_at`), its clock started by its CARD (`escalateWaitingCases`).
  */
 
 /** How many cards one sweep climbs at most — a backlog after a long weekend goes over a few minutes, not at once. */
@@ -108,6 +112,47 @@ export async function escalateWaitingDrafts(now: Date = new Date()): Promise<num
     }
   }
   return escalated;
+}
+
+/**
+ * One sweep's climb of the seat's CASE cards (stage 1b P2): every open case whose card has waited its working minutes
+ * with no answer, oldest card first — the draft cards' rule above, one table over. The clock starts at the CARD
+ * (`carded_at`), never at the question: a card the sweep wrote late (`cardMissingCases`) waits its own minutes on the
+ * supervisor's phone before the deputy is brought in. Returns how many climbed. One migration behind (0155), there
+ * is no case to climb.
+ */
+export async function escalateWaitingCases(now: Date = new Date()): Promise<number> {
+  const climbs = await escalatingSeat();
+  if (!climbs) return 0;
+  if (!(await agentEngineReady())) return 0;
+  const wt = await readAgentWorkTime();
+  if (!isWorkMoment(now, wt)) return 0;
+  const minutes = await readAgentEscalateMinutes();
+  const candidates = await db
+    .select({ id: agentCases.id, cardedAt: agentCases.cardedAt })
+    .from(agentCases)
+    .where(
+      and(
+        eq(agentCases.managerUserId, climbs.seat),
+        eq(agentCases.status, 'open'),
+        isNull(agentCases.escalatedAt),
+        // The wall-time half (working minutes never exceed wall minutes); a case with no card has none to climb.
+        lte(agentCases.cardedAt, new Date(now.getTime() - minutes * 60_000)),
+      ),
+    )
+    .orderBy(asc(agentCases.cardedAt))
+    .limit(ESCALATE_PER_SWEEP);
+  let climbed = 0;
+  for (const c of candidates) {
+    // Oldest card first, so the first one too young ends the list.
+    if (c.cardedAt === null || workMinutesBetween(c.cardedAt, now, wt) < minutes) break;
+    try {
+      if (await climbCaseCard(c.id, climbs.deputy, now)) climbed += 1;
+    } catch (err) {
+      logger.warn({ err, caseId: c.id }, '[agent] case card not escalated');
+    }
+  }
+  return climbed;
 }
 
 /**

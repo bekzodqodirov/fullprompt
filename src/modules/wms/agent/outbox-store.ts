@@ -8,7 +8,7 @@ import { readGuard } from '../crm/account-guard';
 import { recordSent } from '../crm/outbox';
 import { floodEnds } from '../crm/telegram-guard';
 import { anchorMaxAgeMsFor, ownerStartedDraft } from './anchor-clock';
-import { agentRunning, readAgentConfig } from './config';
+import { agentEngineReady, agentRunning, readAgentConfig } from './config';
 import { AGENT_LIMITS, dailySendCeiling, partReleaseDelayMs, sendJitterMs } from './limits';
 import {
   cancelLaterParts,
@@ -121,7 +121,9 @@ const dateOf = (ms: number | null): Date | null => (ms === null ? null : new Dat
  * MACHINE had already approved (decide `afterMachinePress`, fix pass A, C3) —
  * his ❌'s and his 🙋's. A 🙋 there is a press on record even when no draft of
  * the chat became his `taken_over` (none was live): `human_pressed_ms` reads it
- * (fix pass C, FIX-SEND-1).
+ * (fix pass C, FIX-SEND-1). So does a 🙋 on a QUESTION's card (stage 1b P2,
+ * decide `takeCaseChat`): there the record is each closed case's own audit row
+ * (`takenOver`, by the person), read only once the engine's tables stand.
  */
 export const AFTER_AUTO = 'after_auto';
 
@@ -145,10 +147,13 @@ type ChatFactsRow = {
   anchor_deleted: boolean;
   anchor_edited: boolean;
   human_replied: boolean;
-  /** The row's draft — its kind and its two marks, for the anchor clock and the live head's forgiveness (K1, K2). */
+  /** The row's draft — its kind and its marks, for the anchor clock and the live head's forgiveness (K1, K2). */
   draft_kind: string | null;
   calc_answer_request: string | null;
   price_request: string | null;
+  /** The case the draft relays (stage 1b P2, `policy.caseRelay`), and whether its holding line went (the week). */
+  case_relay: string | null;
+  case_week: boolean | null;
   /** Our own agent sends in this chat newer than the anchor, as text ids (bigint in JSON is not a number). */
   own_sent: string[] | null;
   /** This turn's own parts already sent, and the chat's holding lines, newer than the anchor (stage 1b P1). */
@@ -238,6 +243,16 @@ async function chatFacts(row: AgentOutboxRow, now: Date): Promise<ChatFactsRow> 
   const anchor = sql`${row.answersTgMessageId.toString()}::bigint`;
   const dayStart = sql`${tashkentDayStart(tashkentDay(now)).toISOString()}::timestamptz`;
   const hourAgo = sql`${new Date(now.getTime() - 3_600_000).toISOString()}::timestamptz`;
+  // A 🙋 on a question's card (stage 1b P2) is on record as the closed case's audit row — asked only once 0155's
+  // tables stand (a statement on a missing table would fail the whole tick's read).
+  const caseTakes = (await agentEngineReady())
+    ? sql`
+          UNION ALL
+          SELECT al.created_at FROM agent_cases cs
+            JOIN audit_log al ON al.entity_type = 'agent_case' AND al.entity_id = cs.id
+           WHERE cs.manager_user_id = ${m} AND cs.peer_id = ${p}
+             AND al.actor_id IS NOT NULL AND al.after->>'takenOver' = 'true'`
+    : sql``;
   const rows = await db.execute<ChatFactsRow>(sql`
     SELECT
       ${msOf(sql`a.sent_at`)} AS anchor_sent_ms,
@@ -263,11 +278,15 @@ async function chatFacts(row: AgentOutboxRow, now: Date): Promise<ChatFactsRow> 
       CASE WHEN jsonb_typeof(d.policy -> 'calcAnswer' -> 'requestId') = 'string'
            THEN d.policy -> 'calcAnswer' ->> 'requestId' END AS calc_answer_request,
       CASE WHEN jsonb_typeof(d.policy -> 'priceRequestId') = 'string' THEN d.policy ->> 'priceRequestId' END AS price_request,
+      CASE WHEN jsonb_typeof(d.policy -> 'caseRelay' -> 'caseId') = 'string'
+           THEN d.policy -> 'caseRelay' ->> 'caseId' END AS case_relay,
+      coalesce((d.policy -> 'caseRelay' -> 'week') = 'true'::jsonb, false) AS case_week,
       -- The very set human_replied forgives, newer than the anchor (SPEC-P2-v2 K1): the live head skips these for an
       -- owner-started draft only (sendFactsFor), whose anchor is the customer's newest inbound line. EVERY own send, his
       -- ✏️ words included (fix pass 3): his 💵 and the hand-back question — the very replies K1 exists for — answer the
-      -- customer's line past his own ✏️ «yubordim», and the machine's reply to a VED answer goes past an ordinary ✏️
-      -- tweak as it went before. A «yubordim» in his ✏️ words that promised the price himself is refused where the
+      -- customer's line past his own ✏️ «yubordim», the machine's reply to a VED answer goes past an ordinary ✏️
+      -- tweak as it went before, and the relay of his answer to an AI question (stage 1b P2) goes past the asking
+      -- turn's prose — its anchor is the line that turn answered, and that prose came after it. A «yubordim» in his ✏️ words that promised the price himself is refused where the
       -- price is made, not here: the chain is owner_words at every door that prices it (calc-price priceChain) —
       -- no VED-answer job is queued for it, and a stored machine price on it fails the send step's re-price.
       ARRAY(
@@ -301,7 +320,7 @@ async function chatFacts(row: AgentOutboxRow, now: Date): Promise<ChatFactsRow> 
             JOIN audit_log al ON al.entity_type = 'agent_draft' AND al.entity_id = ox.draft_id
            WHERE ox.manager_user_id = ${m} AND ox.peer_id = ${p}
              AND al.actor_id IS NOT NULL
-             AND al.after->>'via' = ${AFTER_AUTO} AND al.after->>'takenOver' = 'true'
+             AND al.after->>'via' = ${AFTER_AUTO} AND al.after->>'takenOver' = 'true'${caseTakes}
         ) pr)`)} AS human_pressed_ms,
       EXISTS (
         SELECT 1 FROM agent_conversations c
@@ -442,6 +461,7 @@ export async function sendFactsFor(row: AgentOutboxRow, now: Date, ctx: StoreCon
     policy: {
       ...(chat.calc_answer_request !== null ? { calcAnswer: { requestId: chat.calc_answer_request } } : {}),
       ...(chat.price_request !== null ? { priceRequestId: chat.price_request } : {}),
+      ...(chat.case_relay !== null ? { caseRelay: { caseId: chat.case_relay, week: chat.case_week === true } } : {}),
     },
   };
   // K1's set for an owner-started draft, and on every draft this turn's own earlier parts and the chat's holding

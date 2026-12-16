@@ -8,7 +8,8 @@ import { logger } from '../../platform/logger';
 import { quietHour } from '../../platform/telegram/send';
 import { canLogInSql } from '../../platform/users/login';
 import { officialPeerSql } from '../crm/chat-rules';
-import { agentRunning, agentTablesReady, readAgentConfig } from './config';
+import { claimCaseReminders } from './cases';
+import { agentEngineReady, agentRunning, agentTablesReady, readAgentConfig } from './config';
 import { AGENT_LIMITS } from './limits';
 import { anchorMaxAgeMsSqlText } from './anchor-clock';
 import { ANSWER_RUN_STALE_MS } from './owner-answer';
@@ -20,6 +21,7 @@ import {
   isFirstAsk,
   JOB_AGENT_AFTER_SENT,
   JOB_AGENT_CALC_ANSWER,
+  JOB_AGENT_EVENT,
   JOB_AGENT_HAND_BACK,
   JOB_AGENT_HUMAN_REPLY,
   JOB_AGENT_INBOUND,
@@ -30,6 +32,7 @@ import {
   REDRAFT_ATTEMPT_BASE,
   type AgentAfterSentJob,
   type AgentCalcAnswerJob,
+  type AgentEventJob,
   type AgentHandBackJob,
   type AgentHumanReplyJob,
   type AgentInboundJob,
@@ -172,6 +175,22 @@ export async function registerAgentWorkers(boss: PgBoss): Promise<void> {
       }
     }
   });
+  // Stage 1b P2: his answer to the AI's own question (a case), relayed to the customer by the owner-triggered run. Sent
+  // with retryLimit 0 like the owner answer (a second delivery is a second model bill); a job that died with the answer
+  // is the sweep's to give back, in words (step 2e).
+  await boss.createQueue(JOB_AGENT_EVENT);
+  await boss.work<AgentEventJob>(JOB_AGENT_EVENT, async (jobs) => {
+    const { handleCaseAnswer } = await import('./case-answer-job');
+    for (const job of jobs) {
+      try {
+        if (job.data.kind !== 'case_answer') continue;
+        const out = await handleCaseAnswer(job.data);
+        logger.info({ peer: job.data.peerId, caseId: job.data.caseId, ...(out ?? { outcome: 'none' }) }, '[agent] case answer');
+      } catch (err) {
+        logger.error({ err }, '[agent] case answer job failed');
+      }
+    }
+  });
   await boss.createQueue(JOB_AGENT_SWEEP);
   await boss.schedule(JOB_AGENT_SWEEP, '* * * * *');
   await boss.work(JOB_AGENT_SWEEP, async () => {
@@ -248,6 +267,14 @@ export function ownerQuestionReminderText(waiting: number): string {
  * (leak-13), and a purged chat takes the notice that pointed at it. The count
  * is every question still waiting on him, the newly crossed and the ones
  * already reminded alike. Returns how many questions it claimed.
+ *
+ * The AI's OWN questions (stage 1b P2 — `ask_owner` opens a CASE, case-card.ts)
+ * are reminded by the same rule on their own claim (`claimCaseReminders`,
+ * `agent_cases.escalated_at`), the climbing seat's left to the climb exactly as
+ * its drafts are, and counted with the drafts in the one notice. Only a case
+ * whose card went is reminded of — a reminder pointing at a card nobody has
+ * would be the first word he hears of the question. One migration behind
+ * (0155) there is no case.
  */
 export async function remindOwnerQuestions(now: Date): Promise<number> {
   if (quietHour(now)) return 0;
@@ -263,21 +290,29 @@ export async function remindOwnerQuestions(now: Date): Promise<number> {
        AND created_at < ${cutoff}::timestamptz
        ${climbs ? sql`AND manager_user_id <> ${climbs.seat}::uuid` : sql``}
     RETURNING manager_user_id::text, peer_id::text, (extract(epoch FROM created_at) * 1000)::float8 AS created_ms`);
-  if (claimed.length === 0) return 0;
+  const engine = await agentEngineReady();
+  const cases = engine ? await claimCaseReminders(new Date(cutoff), climbs?.seat ?? null) : [];
+  if (claimed.length === 0 && cases.length === 0) return 0;
   // The pair's card (stage 1b P3, `seat-cards.ts`): a count and no figure, one text for every reader.
   const { notifySeatCard } = await import('./seat-cards');
   // The newest claimed question per manager names the notice's chat.
   const newest = new Map<string, { peerId: string; at: number }>();
-  for (const r of claimed) {
-    const at = Number(r.created_ms);
-    const seen = newest.get(r.manager_user_id);
-    if (!seen || at > seen.at) newest.set(r.manager_user_id, { peerId: r.peer_id, at });
-  }
+  const note = (managerUserId: string, peerId: string, at: number) => {
+    const seen = newest.get(managerUserId);
+    if (!seen || at > seen.at) newest.set(managerUserId, { peerId, at });
+  };
+  for (const r of claimed) note(r.manager_user_id, r.peer_id, Number(r.created_ms));
+  for (const c of cases) note(c.managerUserId, String(c.peerId), c.askedAt.getTime());
   for (const [managerUserId, { peerId }] of newest) {
     const [row] = await db.execute<{ n: number }>(sql`
-      SELECT count(*)::int AS n FROM agent_drafts
-       WHERE manager_user_id = ${managerUserId}::uuid AND status = 'pending' AND needs_owner
-         AND created_at < ${cutoff}::timestamptz`);
+      SELECT ((SELECT count(*) FROM agent_drafts
+                WHERE manager_user_id = ${managerUserId}::uuid AND status = 'pending' AND needs_owner
+                  AND created_at < ${cutoff}::timestamptz)
+              ${engine
+                ? sql`+ (SELECT count(*) FROM agent_cases
+                          WHERE manager_user_id = ${managerUserId}::uuid AND status = 'open' AND carded_at IS NOT NULL
+                            AND asked_at < ${cutoff}::timestamptz)`
+                : sql``})::int AS n`);
     await notifySeatCard({
       managerUserId,
       type: 'AgentNotice',
@@ -285,7 +320,7 @@ export async function remindOwnerQuestions(now: Date): Promise<number> {
       extra: { peerId: String(peerId) },
     });
   }
-  return claimed.length;
+  return claimed.length + cases.length;
 }
 
 /**
@@ -448,13 +483,28 @@ export async function agentSweep(
 
   // 2a. A card of the seat unanswered for fifteen WORKING minutes climbs to the deputy (stage 1b P3, his 5 b;
   //     escalate.ts) — then a question to a person still unanswered after half an hour on an account that does not
-  //     climb is reminded once (his 14, K30). The climb in its own catch: never the sweep's other answers.
+  //     climb is reminded once (his 14, K30). The climb in its own catch: never the sweep's other answers. A CASE card
+  //     (stage 1b P2, the AI's own question) first: one whose run died before writing it gets it ten minutes on
+  //     (`cardMissingCases`), then the seat's cases climb by the drafts' rule (`escalateWaitingCases`), and the
+  //     reminder below covers the rest — each in its own catch.
+  try {
+    const { cardMissingCases } = await import('./case-card');
+    await cardMissingCases(now);
+  } catch (err) {
+    logger.error({ err }, '[agent] missing case cards not written');
+  }
   let escalated = 0;
   try {
     const { escalateWaitingDrafts } = await import('./escalate');
     escalated = await escalateWaitingDrafts(now);
   } catch (err) {
     logger.error({ err }, '[agent] escalation failed');
+  }
+  try {
+    const { escalateWaitingCases } = await import('./escalate');
+    escalated += await escalateWaitingCases(now);
+  } catch (err) {
+    logger.error({ err }, '[agent] case escalation failed');
   }
   const reminded = await remindOwnerQuestions(now);
 
@@ -476,6 +526,22 @@ export async function agentSweep(
     await releaseStaleLessonRedrafts(now);
   } catch (err) {
     logger.error({ err }, '[agent] stale lesson rewrites not handed back');
+  }
+
+  // 2e. The AI's own questions (stage 1b P2, case-answer-job.ts): an answer whose relay job died with its process is
+  //     given back to the pair, said (the drafts' 2c in a case's clothes — any hour, the notice is night-silent), and
+  //     an open case nobody answered in a week ends, said in the morning. Each in its own catch.
+  try {
+    const { reopenStaleCaseAnswers } = await import('./case-answer-job');
+    await reopenStaleCaseAnswers(now);
+  } catch (err) {
+    logger.error({ err }, '[agent] stale case answers not given back');
+  }
+  try {
+    const { expireWeekOldCases } = await import('./case-answer-job');
+    await expireWeekOldCases(now);
+  } catch (err) {
+    logger.error({ err }, '[agent] week-old cases not closed');
   }
 
   // 2b. A run the process died inside (final review K24): `reserve` writes the
