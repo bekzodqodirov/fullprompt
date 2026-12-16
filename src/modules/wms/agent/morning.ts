@@ -6,7 +6,7 @@ import { quietHour } from '../../platform/telegram/send';
 import { addDays, tashkentDay, tashkentDayStart } from '../../platform/time/tashkent';
 import { AUTO_REFUSALS, COMING_REFUSALS, RETIRED_REFUSALS, refusalWordOf } from './auto-gate';
 import { NO_DRAFT_WORDS } from './calc-loop';
-import { agentAutoReady, agentRunning, agentToliq1aReady, readAgentConfig } from './config';
+import { agentAutoReady, agentEngineReady, agentRunning, agentToliq1aReady, readAgentConfig } from './config';
 import { designated } from './designations';
 import type { Ineligible } from './eligibility';
 import { agentOnSince, unansweredLines } from './liveness';
@@ -146,6 +146,11 @@ export interface MorningFacts {
   unanswered: number | null;
   /** Evening samples older than 48 h with no mark; null one migration behind 0151. */
   unmarkedSamples: number | null;
+  /**
+   * The AI's questions to a person still waiting this morning (stage 1b P2 — open, or answered and not yet relayed),
+   * the plan's «Ochiq savollar: N»; null one migration behind 0155.
+   */
+  openQuestions: number | null;
 }
 
 function counted(map: Map<string, number>): Counted[] {
@@ -225,6 +230,13 @@ export async function morningFacts(day: string, holderId: string, now: Date, wai
        WHERE manager_user_id = ${holderId}::uuid AND ${SAMPLE_UNMARKED} AND day <= ${addDays(tashkentDay(now), -3)}::date`);
     unmarkedSamples = Number(row?.n ?? 0);
   }
+  let openQuestions: number | null = null;
+  if (await agentEngineReady()) {
+    const [row] = await db.execute<{ n: number }>(sql`
+      SELECT count(*)::int AS n FROM agent_cases
+       WHERE manager_user_id = ${holderId}::uuid AND status IN ('open', 'answered')`);
+    openQuestions = Number(row?.n ?? 0);
+  }
   return {
     day,
     drafts: drafts.length,
@@ -234,6 +246,7 @@ export async function morningFacts(day: string, holderId: string, now: Date, wai
     caps: counted(caps),
     unanswered: unanswered ? unanswered.length : null,
     unmarkedSamples,
+    openQuestions,
   };
 }
 
@@ -245,7 +258,7 @@ export async function morningFacts(day: string, holderId: string, now: Date, wai
 export function morningEmpty(f: MorningFacts): boolean {
   if (f.drafts > 0 || f.notDrafted.length > 0 || f.caps.length > 0) return false;
   if (f.unanswered === null) return true;
-  return f.unanswered === 0 && (f.unmarkedSamples ?? 0) === 0;
+  return f.unanswered === 0 && (f.unmarkedSamples ?? 0) === 0 && (f.openQuestions ?? 0) === 0;
 }
 
 const groupsOf = (list: readonly Counted[], word: (code: string) => string) => list.map((g) => `${g.n} — ${word(g.code)}`).join(', ');
@@ -270,6 +283,8 @@ export function morningLine(f: MorningFacts, withPage: boolean): string {
   if (notDraftedN > 0) lines.push(`Javob yozilmagan xabarlar: ${notDraftedN} (${groupsOf(f.notDrafted, noDraftWordOf)}).`);
   if (f.caps.length > 0) lines.push(`⛔ Chegara tugadi: ${f.caps.map((g) => `${capWordOf(g.code)} — ${g.n} ta xabar`).join(', ')}.`);
   if (f.unanswered !== null) lines.push(`Javobsiz: ${f.unanswered}.`);
+  // The questions the AI put to a person that still wait (stage 1b P2) — each a card on his phone and a row on the page.
+  if (f.openQuestions !== null && f.openQuestions > 0) lines.push(`Ochiq savollar: ${f.openQuestions}.`);
   if (f.unmarkedSamples !== null && f.unmarkedSamples > 0) lines.push(`Belgilanmagan tekshiruv: ${f.unmarkedSamples} ta.`);
   if (withPage) lines.push(agentPageUrl());
   return lines.join('\n');

@@ -80,6 +80,7 @@ import {
   type AgentConfig,
 } from '@/modules/wms/agent/config';
 import { loadContext } from '@/modules/wms/agent/context';
+import { morningFacts } from '@/modules/wms/agent/morning';
 import { holdingSentence } from '@/modules/wms/agent/holding';
 import { partKindSql } from '@/modules/wms/agent/outbox-parts';
 import { ANSWER_RUN_STALE_MS } from '@/modules/wms/agent/owner-answer';
@@ -442,6 +443,9 @@ describe('ask_owner — the case, the holding line, the card', () => {
     expect(text).toContain(Q);
     expect(text).toContain(ASKED);
     expect(cards[0]!.payload).toMatchObject({ caseId: kase.id, live: true, told: { ok: true, withReply: false } });
+
+    // The morning line counts it (stage 1b P2, «Ochiq savollar: N»).
+    expect((await morningFacts('2026-12-01', ownerId, T1, { since: null })).openQuestions).toBe(1);
   });
 
   it('a reply of its own: the line RIDES it as the last part, the case points at that draft, no line alone', async () => {
