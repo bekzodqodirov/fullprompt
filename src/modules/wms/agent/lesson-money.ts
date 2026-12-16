@@ -1,4 +1,4 @@
-import { currencyBesideQuantity, namesCurrency, normalizeDigits, spelledNumeralRuns } from './digits';
+import { currencyBesideQuantity, holdsNumeral, namesCurrency, normalizeDigits, spelledNumeralRuns } from './digits';
 import { LESSON_LIMITS } from './lesson-rules';
 import { extractNumbers, LESSON_COUNT_AFTER } from './numbers';
 
@@ -26,6 +26,16 @@ export function lessonShapeRefusal(text: string): { code: 'empty' | 'too_long' |
   const unnamed = priceNamingNoMoney(body);
   if (unnamed) return { code: 'money', detail: unnamed };
   return null;
+}
+
+/**
+ * «Does this text state money?» for a text a PERSON reads beside a chat — a case's question (cases
+ * `caseQuestionRefusal`) and the record's notes (record-text `readClaims`, `goalOf`): the lesson door's own money
+ * reading, or a figure beside a currency it may not have read as a price. A measure is no money («3 kub», «500 kg»,
+ * «1200 dona sumka»); a price is, however it is said («har kilo 17», «narxi 160», «10 % chegirma», «Byudjeti 500 $»).
+ */
+export function statesMoney(text: string): boolean {
+  return lessonShapeRefusal(text)?.code === 'money' || (namesCurrency(text) && holdsNumeral(text));
 }
 
 /**

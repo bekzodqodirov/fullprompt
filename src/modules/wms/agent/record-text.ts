@@ -1,0 +1,221 @@
+import { statesMoney } from './lesson-money';
+
+/**
+ * SUHBAT YOZUVI — the conversation's record, its PURE half (stage 1b P2, plan §4.2): what a run's notes become
+ * (`readClaims`, `goalOf`), how they join the record (`mergeClaims`), the sale stage derived from the server's facts
+ * alone (`saleStageOf`), and the chat block's section (`recordBlock`). The database half — the one reader and the one
+ * writer of `agent_conversation_record` — is record.ts; this file imports nothing that reaches a database, so the
+ * prompt reads it as it reads the rest of its words.
+ *
+ * A claim is «mijoz aytgan» and NEVER a source: no figure in it vouches for a reply (the policy reads the recent
+ * window's own lines, #1622) and no tool takes it (tools take refs from the recent window only) — an old measure is
+ * asked again (§10, stated). It is never money: a note that states money is dropped (`statesMoney`, the case
+ * question's own rule), so the record a seller and a VED both read on the page carries nobody's price — law 4 binds
+ * nothing here by construction.
+ */
+
+/** What a claim is about — the label the model chooses from a closed list; `other` is anything else it noted. */
+export const CLAIM_KINDS = ['goods', 'weight', 'volume', 'from', 'to', 'when', 'other'] as const;
+export type ClaimKind = (typeof CLAIM_KINDS)[number];
+
+/** The kind's word in the chat block and on the page. */
+export const CLAIM_KIND_WORDS: Readonly<Record<ClaimKind, string>> = {
+  goods: 'yuk',
+  weight: 'og‘irlik',
+  volume: 'hajm',
+  from: 'qayerdan',
+  to: 'qayerga',
+  when: 'qachon',
+  other: 'boshqa',
+};
+
+/** A fact the customer stated, as the model noted it, with the customer's own line it came from. */
+export interface RecordClaim {
+  kind: ClaimKind;
+  text: string;
+  /** The customer's Telegram message the note came from (the model's ref, resolved by the server), or null. */
+  tgMessageId: string | null;
+  /** When the run that noted it ran (ISO). */
+  at: string;
+}
+
+/**
+ * The record's bounds: the goal is one sentence (0155's CHECK holds 300), a claim a short note, and the list stays
+ * short enough to sit in every run's chat block — one claim per kind (a newer one takes the older one's place, the
+ * customer's correction), at most `other` notes of their own.
+ */
+export const RECORD_LIMITS = { goal: 300, claimText: 200, claims: 12, other: 4 } as const;
+
+/** What `compose_reply`'s `record` carries (tools `COMPOSE_WITH_ASK`) — read field by field, never trusted. */
+export interface ModelRecord {
+  goal: string;
+  claims: { kind: string; text: string; messageRef: string }[];
+}
+
+/** The model's `record` input as the run reads it; anything else is no record. */
+export function modelRecordOf(raw: unknown): ModelRecord | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  const claims = Array.isArray(r.claims) ? r.claims : [];
+  return {
+    goal: typeof r.goal === 'string' ? r.goal : '',
+    claims: claims
+      .filter((c): c is Record<string, unknown> => typeof c === 'object' && c !== null)
+      .map((c) => ({
+        kind: typeof c.kind === 'string' ? c.kind : '',
+        text: typeof c.text === 'string' ? c.text : '',
+        messageRef: typeof c.message_ref === 'string' ? c.message_ref : '',
+      })),
+  };
+}
+
+/** A text cut to `max` characters (code points), on one line. */
+export function oneLine(text: string, max: number): string {
+  const flat = text.replace(/\s+/gu, ' ').trim();
+  const chars = [...flat];
+  return chars.length <= max ? flat : `${chars.slice(0, max - 1).join('')}…`;
+}
+
+/** A note folded for comparison: NFKC, lower case, one space. */
+function fold(text: string): string {
+  return text.normalize('NFKC').toLowerCase().replace(/\s+/gu, ' ').trim();
+}
+
+/**
+ * The claims a run noted, as the record keeps them: a known kind, a text on one line under the bound, never money
+ * (`statesMoney` — the case question's own rule), the customer line resolved by the caller (`refOf`) or null.
+ */
+export function readClaims(model: ModelRecord | null, refOf: (ref: string) => string | null, at: Date): RecordClaim[] {
+  if (!model) return [];
+  const out: RecordClaim[] = [];
+  for (const c of model.claims) {
+    const kind = (CLAIM_KINDS as readonly string[]).includes(c.kind) ? (c.kind as ClaimKind) : null;
+    const text = oneLine(c.text, RECORD_LIMITS.claimText);
+    if (!kind || text === '' || statesMoney(text)) continue;
+    out.push({ kind, text, tgMessageId: c.messageRef ? refOf(c.messageRef.trim()) : null, at: at.toISOString() });
+  }
+  return out;
+}
+
+/**
+ * The record's claims after a run: each fresh claim of a kind takes the place of the older one of that kind (the
+ * customer corrected himself, or said more); `other` notes are kept side by side, the same note once, the newest
+ * `RECORD_LIMITS.other`; and the whole list keeps its newest `RECORD_LIMITS.claims`. Order: oldest first.
+ */
+export function mergeClaims(old: readonly RecordClaim[], fresh: readonly RecordClaim[]): RecordClaim[] {
+  let list = [...old];
+  for (const c of fresh) {
+    list = list.filter((o) => (c.kind === 'other' ? !(o.kind === 'other' && fold(o.text) === fold(c.text)) : o.kind !== c.kind));
+    list.push(c);
+  }
+  const others = list.filter((c) => c.kind === 'other');
+  const dropOthers = new Set(others.slice(0, Math.max(0, others.length - RECORD_LIMITS.other)));
+  list = list.filter((c) => !dropOthers.has(c));
+  return list.slice(Math.max(0, list.length - RECORD_LIMITS.claims));
+}
+
+/** A stored claims value read back — only the shape this module writes; anything else is dropped. */
+export function storedClaims(value: unknown): RecordClaim[] {
+  if (!Array.isArray(value)) return [];
+  const out: RecordClaim[] = [];
+  for (const v of value) {
+    if (typeof v !== 'object' || v === null) continue;
+    const c = v as Record<string, unknown>;
+    if (!(CLAIM_KINDS as readonly unknown[]).includes(c.kind) || typeof c.text !== 'string' || typeof c.at !== 'string') continue;
+    out.push({ kind: c.kind as ClaimKind, text: c.text, tgMessageId: typeof c.tgMessageId === 'string' ? c.tgMessageId : null, at: c.at });
+  }
+  return out;
+}
+
+/**
+ * Where the sale stands — DERIVED from the server's facts and never from the model (plan §4.2): a calculation the VED
+ * is making, a price told (our quote of the week, or a VED answer the chat has), then who the customer is to us — a
+ * client with cargo, a client with a code, a lead. The current sale's step comes first: a client of years asking a new
+ * price is at «narx», not at «yuki bor».
+ */
+export interface SaleFacts {
+  client: boolean;
+  cargo: boolean;
+  calcOpen: boolean;
+  priced: boolean;
+}
+export type SaleStage = 'lead' | 'client' | 'cargo' | 'calc' | 'priced';
+
+export function saleStageOf(f: SaleFacts): SaleStage {
+  if (f.calcOpen) return 'calc';
+  if (f.priced) return 'priced';
+  if (f.client && f.cargo) return 'cargo';
+  if (f.client) return 'client';
+  return 'lead';
+}
+
+/** The stage in the chat block's words — what the model reads and what the page prints. */
+export const SALE_STAGE_WORDS: Readonly<Record<SaleStage, string>> = {
+  lead: "lid — yuk ma'lumoti yig'ilmoqda",
+  client: "mijoz kodi bor — yuk hali kelmagan",
+  cargo: 'mijoz — yuki bor',
+  calc: 'hisoblatishda — VED javobi kutilmoqda',
+  priced: 'narx aytilgan — mijoz qarori kutilmoqda',
+};
+
+/** The record as a run and the page read it. */
+export interface ChatRecord {
+  goal: string | null;
+  claims: RecordClaim[];
+  nextStep: string | null;
+  nextStepAt: Date | null;
+  /** The row's revision as read — the write's compare-and-set; null = no row yet. */
+  rev: number | null;
+  stage: SaleStage;
+  /** The chat's questions still waiting for a person (open, or answered and not yet relayed), oldest first. */
+  waiting: { question: string; askedAt: Date }[];
+}
+
+/** The goal a run wrote, as kept: one line under the bound, never money; empty = keep the old one. */
+export function goalOf(model: ModelRecord | null): string | null {
+  if (!model) return null;
+  const goal = oneLine(model.goal, RECORD_LIMITS.goal);
+  return goal === '' || statesMoney(goal) ? null : goal;
+}
+
+/** Tashkent's dd.mm. */
+function day(d: Date): string {
+  const t = new Date(d.getTime() + 5 * 3_600_000);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${p(t.getUTCDate())}.${p(t.getUTCMonth() + 1)}`;
+}
+
+/** The step words the record prints (tools `NEXT_STEPS`); an unknown one prints as stored. */
+export const NEXT_STEP_WORDS: Readonly<Record<string, string>> = {
+  qualify: "yuk ma'lumotini bilish",
+  quote: 'narx aytish',
+  calc: 'hisoblatishga yuborish',
+  address: 'manzil berish',
+  close: 'kelishib olish',
+  wait: 'kutish',
+};
+
+/**
+ * The chat block's «SUHBAT YOZUVI» section (plan §4.2): the derived stage, the goal, the customer's claims marked
+ * «mijoz aytgan» with the line each came from when it is still in the history (`refOfTg`), the questions waiting for a
+ * person («qayta so'rama»), and the step the last run named. The open calculations are printed above it already.
+ */
+export function recordBlock(r: ChatRecord, refOfTg: (tgMessageId: string) => string | null): string {
+  const claims = r.claims.length
+    ? r.claims
+        .map((c) => {
+          const ref = c.tgMessageId ? refOfTg(c.tgMessageId) : null;
+          return `${CLAIM_KIND_WORDS[c.kind]}: ${c.text}${ref ? ` (${ref})` : ''}`;
+        })
+        .join('; ')
+    : "yo'q";
+  const waiting = r.waiting.length ? r.waiting.map((w) => `«${oneLine(w.question, 160)}» (${day(w.askedAt)})`).join('; ') : "yo'q";
+  return [
+    'SUHBAT YOZUVI (sening eslatmang — 19-qoida):',
+    `- Bosqich: ${SALE_STAGE_WORDS[r.stage]}`,
+    `- Maqsad: ${r.goal ?? '—'}`,
+    `- Mijoz aytgan (manba emas): ${claims}`,
+    `- Javob kutilayotgan savollar (qayta so'rama): ${waiting}`,
+    `- Oldingi keyingi qadam: ${r.nextStep ? (NEXT_STEP_WORDS[r.nextStep] ?? r.nextStep) : '—'}`,
+  ].join('\n');
+}

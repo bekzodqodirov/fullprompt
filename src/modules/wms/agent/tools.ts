@@ -22,6 +22,7 @@ import { AGENT_LOCALES } from './locale';
 import { jobDestination, thisJobLines } from './calc-destination';
 import { namedOrigin, namesKashgar, placesOf, quoteOrigin, type QuoteOrigin } from './origin';
 import { OWNER_WORD } from './persona';
+import { CLAIM_KINDS } from './record-text';
 import { KASHGAR_REFUSAL } from './prompt';
 import { customerSources, extractNumbers, factSources, type NumberSource } from './numbers';
 import { warehouseSentencesText } from './policy';
@@ -361,17 +362,38 @@ export const TOOL_SPECS: ModelToolSpec[] = [
 ];
 
 /**
+ * The record a run notes beside its reply (stage 1b P2, record-text — rule 19): the customer's goal in one sentence,
+ * and the facts the customer stated, each with its kind from the closed list and the customer line it came from (#n).
+ * Strict like the rest of `compose_reply`: every field present, nothing else.
+ */
+const RECORD_SCHEMA = obj({
+  goal: { type: 'string' },
+  claims: {
+    type: 'array',
+    items: obj({ kind: { type: 'string', enum: [...CLAIM_KINDS] }, text: { type: 'string' }, message_ref: { type: 'string' } }),
+  },
+});
+const RECORD_DESCRIPTION =
+  " record — SUHBAT YOZUVI (19-qoida): goal — mijoz nima istayotgani bitta jumlada (bilmasang — bo'sh); claims — mijoz SHU suhbatda yangi aytgan faktlar: goods (tovar), weight (og'irlik), volume (hajm), from (qayerdan), to (qayerga), when (qachon), other (boshqasi) — har biri o'z xabari bilan (message_ref = #n); yozuvdagini takrorlash shart emas; narx yoki pul yozma.";
+
+/**
  * `compose_reply` for a run that offers `ask_owner` (stage 1b P2): its schema has no `needs_owner` and no
  * `owner_question` — a question the MODEL puts to a person is `ask_owner`'s, a case of its own beside the reply, and
  * the reply is judged alone. A question a RULE forces (rail's price, the flight's address) is the code's and is set
- * after the model (run `withRailRule`, `withAviaRule`), exactly as before. Derived from the list's own entry, so the
- * two can differ in those two fields and nothing else.
+ * after the model (run `withRailRule`, `withAviaRule`), exactly as before. It carries the record the run notes
+ * (`record`, the same run's rule 19). Derived from the list's own entry, so the two differ in those three fields and
+ * nothing else.
  */
 const COMPOSE_WITH_ASK: ModelToolSpec = (() => {
   const base = TOOL_SPECS.find((t) => t.name === 'compose_reply')!;
   const schema = base.input_schema as { properties: Record<string, unknown>; required: string[] };
-  const properties = Object.fromEntries(Object.entries(schema.properties).filter(([k]) => k !== 'needs_owner' && k !== 'owner_question'));
-  return { ...base, input_schema: { ...schema, properties, required: schema.required.filter((k) => k in properties) } };
+  const kept = Object.fromEntries(Object.entries(schema.properties).filter(([k]) => k !== 'needs_owner' && k !== 'owner_question'));
+  const properties = { ...kept, record: RECORD_SCHEMA };
+  return {
+    ...base,
+    description: `${base.description}${RECORD_DESCRIPTION}`,
+    input_schema: { ...schema, properties, required: [...schema.required.filter((k) => k in kept), 'record'] },
+  };
 })();
 
 /**

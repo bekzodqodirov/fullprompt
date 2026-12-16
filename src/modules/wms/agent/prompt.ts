@@ -5,6 +5,7 @@ import { lessonsBlock, type PromptLesson } from './lesson-rules';
 import { customsOfferSentencesText, EXCLUSION_SENTENCE, exclusionSentencesText, warehouseSentencesText } from './policy';
 import { OWNER_WORD } from './persona';
 import { AGENT_LIMITS } from './limits';
+import { recordBlock } from './record-text';
 import { RAIL_OWNER_QUESTION } from './worthy';
 
 /**
@@ -111,6 +112,14 @@ export const BOT_ANSWER_RULE =
   '17. "Botmisiz?" savoliga javobni tizim o\'zi qo\'shadi — bu haqda yozma, savolning qolganiga javob ber.';
 export const MEDIA_RULE =
   '18. [rasm], [fayl], [ovozli xabar] — ularni ocholmaysan. Ochgandek gapirma; kerak bo\'lsa "hozircha ocha olmayman, yozib yuboring" de.';
+/**
+ * Rule 19 (stage 1b P2, `docs/ai-toliq/qurish/STAGE-1B-1C.md` §6.1): the chat block's «SUHBAT YOZUVI» — a question
+ * already put to a person is not put again, and a claim the record keeps is no source. Only in a head that offers
+ * `ask_owner` (the run that also writes the record, tools `COMPOSE_WITH_ASK`): appended after ⟨1a⟩'s 17 and 18, whose
+ * numbers stay — stage 2 rewrites rule 18 in place.
+ */
+export const RECORD_RULE =
+  '19. SUHBAT YOZUVI — sening eslatmang. Javob kutilayotgan savolni qayta so\'rama, ask_owner bilan ham. "Mijoz aytgan" — manba emas: undagi sonni javobga yozma va vositaga berma, kerak bo\'lsa mijozdan qayta so\'ra. compose_reply\'ning record\'iga mijoz maqsadini va SHU suhbatda yangi aytgan faktlarini yoz; narx yoki pul yozma.';
 
 /**
  * Rule 3 — the reply's shape (stage 1b P1, `docs/ai-toliq/qurish/STAGE-1B-1C.md` §6.1): the reply is `reply_parts`, one
@@ -206,7 +215,7 @@ ${replyShapeRule(input.turnParts)}
 15. Javob kerak bo'lmasa (xayrlashish, "rahmat" va hokazo) — reply_needed=false.
 16. Har run compose_reply bilan tugaydi.
 ${BOT_ANSWER_RULE}
-${MEDIA_RULE}${lessonsBlock(input.lessons)}
+${MEDIA_RULE}${input.askOwner ? `\n${RECORD_RULE}` : ''}${lessonsBlock(input.lessons)}
 
 ${OWNER_WORD.toUpperCase()}NING USLUBI (u tasdiqlagan):
 ${input.styleGuide?.trim() || "(hali tasdiqlanmagan — iliq, qisqa, hurmat bilan, \"aka/opa\" mijoz o'zi shunday yozsa)"}
@@ -277,7 +286,7 @@ export function leadStageWords(stage: { name: string; kind: string } | null | un
  * The chat as the model reads it — this chat only. `calcPricing` (SPEC-P2-v2 §2.3): an answered calculation's line says
  * the price comes from `calc_price`; absent or false, the line is today's, byte for byte.
  */
-export function chatBlock(ctx: AgentContext, opts: { calcPricing?: boolean } = {}): string {
+export function chatBlock(ctx: AgentContext, opts: { calcPricing?: boolean; record?: boolean } = {}): string {
   const id = ctx.identity;
   const who = id.clientId
     ? `Mijoz: ${id.codes.map((c) => c.clientCode).join(', ')}${id.customerName ? ` · ${id.customerName}` : ''}${
@@ -303,11 +312,18 @@ export function chatBlock(ctx: AgentContext, opts: { calcPricing?: boolean } = {
     const auto = m.autoSent ? ' [avtojavob]' : '';
     return `${m.ref} ${side} ${when(m.sentAt, year)}${media}${auto}: ${m.body || '—'}`;
   };
+  // SUHBAT YOZUVI (stage 1b P2): in the run whose head carries rule 19 (`opts.record`, the run offered `ask_owner`) and
+  // only where the record was read — every other run's block, and a context built by hand, print as before.
+  const record =
+    opts.record && ctx.record
+      ? ['', recordBlock(ctx.record, (tg) => ctx.history.find((m) => String(m.tgMessageId) === tg)?.ref ?? null)]
+      : [];
   return [
     who,
     `Suhbat tili (avval): ${ctx.storedLocale ?? "noma'lum"}`,
     `Ochiq hisoblatishlar: ${calcs}`,
     `O'lchovlar (yolkira_estimate uchun havolalar): ${measures}`,
+    ...record,
     '',
     ...(older.length ? [OLDER_CHAT_HEADING, ...older.map(line), ''] : []),
     'Suhbat (eski → yangi):',

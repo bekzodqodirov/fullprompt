@@ -35,6 +35,7 @@ import {
   agentAutoVerdicts,
   agentCases,
   agentConfig,
+  agentConversationRecord,
   agentConversations,
   agentDrafts,
   agentOutbox,
@@ -82,6 +83,8 @@ import { loadContext } from '@/modules/wms/agent/context';
 import { holdingSentence } from '@/modules/wms/agent/holding';
 import { partKindSql } from '@/modules/wms/agent/outbox-parts';
 import { ANSWER_RUN_STALE_MS } from '@/modules/wms/agent/owner-answer';
+import { rememberRecord } from '@/modules/wms/agent/record';
+import { SALE_STAGE_WORDS, storedClaims } from '@/modules/wms/agent/record-text';
 import { JOB_AGENT_EVENT, type AgentEventJob } from '@/modules/wms/agent/queues';
 import { handleInbound } from '@/modules/wms/agent/run';
 import { stampAgentPump } from '@/modules/wms/crm/account-guard';
@@ -164,6 +167,15 @@ function scripted(steps: { name: string; input: Record<string, unknown> }[]): Ca
       content: [{ type: 'tool_use', id: `t${i}`, name: step.name, input: step.input }],
       usage: { inputTokens: 1000, outputTokens: 100, cacheReadTokens: 0, cacheWriteTokens: 0 },
     };
+  }) as CallModel;
+}
+
+/** The same model, and every request it was sent — what the run showed it. */
+function capturing(seen: ModelRequest[], steps: { name: string; input: Record<string, unknown> }[]): CallModel {
+  const inner = scripted(steps);
+  return (async (req: ModelRequest) => {
+    seen.push(req);
+    return inner(req);
   }) as CallModel;
 }
 
@@ -285,7 +297,18 @@ async function relays(job: AgentEventJob, reply: string, deps: Partial<CaseAnswe
   return handleCaseAnswer(job, { callModel: scripted([compose(reply)]), now: () => T1, ...deps });
 }
 
+async function recordOf() {
+  const [r] = await db
+    .select()
+    .from(agentConversationRecord)
+    .where(and(eq(agentConversationRecord.managerUserId, ownerId), eq(agentConversationRecord.peerId, PEER)));
+  return r ?? null;
+}
+
 async function clearChat() {
+  await db
+    .delete(agentConversationRecord)
+    .where(and(eq(agentConversationRecord.managerUserId, ownerId), eq(agentConversationRecord.peerId, PEER)));
   await db.delete(agentActs).where(and(eq(agentActs.managerUserId, ownerId), eq(agentActs.peerId, PEER)));
   await db.delete(agentCases).where(and(eq(agentCases.managerUserId, ownerId), eq(agentCases.peerId, PEER)));
   await db.delete(agentOutbox).where(eq(agentOutbox.peerId, PEER));
@@ -738,5 +761,102 @@ describe('the week', () => {
     expect(textOf((await caseCards(kase.id))[0]!.payload)).toContain(CASE_STATUS_LINES.expired);
     // An expired question takes no answer.
     expect((await agentPress(ownerId, 'i', kase.id, undefined)).toast).toBe(CASE_STATUS_LINES.expired.slice(0, 190));
+  });
+});
+
+describe('SUHBAT YOZUVI — the record', () => {
+  const GOAL = `Suyuq atirni Toshkentga olib kelish ${TAG}`;
+
+  it('a run notes the goal and the customer’s claims (never money) and its step; the next run reads them beside the waiting question', async () => {
+    const anchor = await inbound(ASKED);
+    const first = await handleInbound(
+      { managerUserId: ownerId, peerId: String(PEER), anchorTgMessageId: String(anchor), origin: 'live' },
+      {
+        callModel: scripted([
+          { name: 'ask_owner', input: { question: Q, cited_message_refs: ['#1'] } },
+          compose('', {
+            reply_needed: false,
+            reply_parts: [],
+            next_step: 'wait',
+            record: {
+              goal: GOAL,
+              claims: [
+                { kind: 'goods', text: 'suyuq atir', message_ref: '#1' },
+                { kind: 'other', text: 'Byudjeti 500 $', message_ref: '#1' },
+                { kind: 'volume', text: '3 kub', message_ref: '#9' },
+              ],
+            },
+          }),
+        ]),
+        now: () => T0,
+      },
+    );
+    expect(first, j(first)).toEqual({ outcome: 'no_reply' });
+    const kase = await onlyCase();
+    const rec = await recordOf();
+    expect(rec).toMatchObject({ goal: GOAL, nextStep: 'wait', rev: 1, updatedRunId: kase.runId });
+    // The money note is gone; the line the model cited is the server's reading of «#1», an unknown ref none.
+    expect(storedClaims(rec!.claims)).toEqual([
+      { kind: 'goods', text: 'suyuq atir', tgMessageId: String(anchor), at: T0.toISOString() },
+      { kind: 'volume', text: '3 kub', tgMessageId: null, at: T0.toISOString() },
+    ]);
+
+    const later = await inbound(`Yana bitta savol ${TAG}: qachon yetib keladi?`, T1);
+    const seen: ModelRequest[] = [];
+    const out = await handleInbound(
+      { managerUserId: ownerId, peerId: String(PEER), anchorTgMessageId: String(later), origin: 'live' },
+      {
+        callModel: capturing(seen, [
+          compose(`Xo‘p, tushundim ${TAG}.`, { next_step: 'quote', record: { goal: '', claims: [{ kind: 'volume', text: '5 kub', message_ref: '#2' }] } }),
+        ]),
+        now: () => T1,
+      },
+    );
+    expect(out, j(out)).toMatchObject({ outcome: 'draft' });
+    const prompt = JSON.stringify(seen[0]);
+    expect(prompt).toContain('SUHBAT YOZUVI');
+    expect(prompt).toContain(`- Maqsad: ${GOAL}`);
+    expect(prompt).toContain('suyuq atir (#1)');
+    expect(prompt).toContain(`«${Q}»`);
+    // A client with no prixod yet: the stage is the server's, never the model's.
+    expect(prompt).toContain(SALE_STAGE_WORDS.client);
+    expect(prompt).not.toContain('Byudjeti');
+
+    // The second run's note takes the first's place by its kind; the goal it left empty stays.
+    const rec2 = await recordOf();
+    expect(rec2).toMatchObject({ goal: GOAL, nextStep: 'quote', rev: 2 });
+    expect(storedClaims(rec2!.claims).map((c) => `${c.kind}:${c.text}`)).toEqual(['goods:suyuq atir', 'volume:5 kub']);
+  });
+
+  it('the one writer compares and sets: a run that read an older record writes nothing over a newer one', async () => {
+    await inbound(ASKED);
+    const ctx = await loadContext(ownerId, PEER, null);
+    expect(ctx.record, j(ctx.record)).toMatchObject({ rev: null, goal: null, claims: [] });
+    const base = { managerUserId: ownerId, peerId: PEER, runId: null, seen: ctx.record!, nextStep: 'qualify', refOf: () => null, now: T0 };
+    expect(await rememberRecord({ ...base, record: { goal: GOAL, claims: [] } })).toBe(true);
+    // Two runs read «no record yet»; the second finds the first's row and stands down.
+    expect(await rememberRecord({ ...base, record: { goal: 'Boshqa maqsad', claims: [] } })).toBe(false);
+    const fresh = await loadContext(ownerId, PEER, null);
+    expect(await rememberRecord({ ...base, seen: fresh.record!, record: { goal: `${GOAL} — yangi`, claims: [] } })).toBe(true);
+    // The read of rev 1 is stale now.
+    expect(await rememberRecord({ ...base, seen: fresh.record!, record: { goal: 'Eski o‘qish', claims: [] } })).toBe(false);
+    expect(await recordOf()).toMatchObject({ goal: `${GOAL} — yangi`, rev: 2 });
+  });
+
+  it('an owner-started run moves the step alone — the goal and the claims are the inbound runs’', async () => {
+    await asks();
+    await db
+      .update(agentConversationRecord)
+      .set({ goal: GOAL, claims: [{ kind: 'goods', text: 'suyuq atir', tgMessageId: null, at: T0.toISOString() }] })
+      .where(and(eq(agentConversationRecord.managerUserId, ownerId), eq(agentConversationRecord.peerId, PEER)));
+    const before = await recordOf();
+    const kase = await onlyCase();
+    expect(before).toMatchObject({ nextStep: 'qualify', rev: 1 });
+    const job = await answers(kase.id, NO);
+    const out = await handleCaseAnswer(job, { callModel: scripted([compose(RELAY, { next_step: 'close' })]), now: () => T1 });
+    expect(out, j(out)).toMatchObject({ outcome: 'draft' });
+    const after = await recordOf();
+    expect(after).toMatchObject({ goal: GOAL, nextStep: 'close', rev: 2 });
+    expect(after!.claims).toEqual(before!.claims);
   });
 });

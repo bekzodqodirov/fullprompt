@@ -33,6 +33,8 @@ import { asksIfBot, draftWorthy, mentionsRail, RAIL_OWNER_QUESTION } from './wor
 import { linesAfterOurSends, linesFirstJudged, systemLocaleOf, systemReasonOf, systemReplyFor } from './system-reply';
 import { burstSeenAt, customerLabel, draftFromRun, writeDraft, writeNotice, type CalcChainOver, type ComposedAction, type WriteDraftResult } from './drafts';
 import { chatOpenCases, holdingFor, liveHolding, queueHoldingLine, type HoldingDecision, type HoldingWrite, type OpenCaseLine } from './holding';
+import { rememberRecord } from './record';
+import { modelRecordOf, type ModelRecord } from './record-text';
 import type { CaseTold } from './case-card';
 import { knownNamesFor } from './chat-names';
 import { answerHoldsFigure, ownerPersonalOf } from './owner-answer';
@@ -122,6 +124,12 @@ export interface ComposeReply {
    * we are a bot, his 1 b): kept on the draft's policy as `honestLine`, which the gate reads as a tayyor matn (J27).
    */
   honestLine?: true;
+  /**
+   * What the run noted about the chat (stage 1b P2, rule 19 — `compose_reply.record`, offered only beside `ask_owner`):
+   * the goal and the customer's claims, kept by the one writer (record `rememberRecord`). Null when the run was not
+   * offered it or gave none we can read; it never reaches the reply, its judge or its card.
+   */
+  record?: ModelRecord | null;
 }
 
 interface LoopResult {
@@ -272,6 +280,7 @@ function parseCompose(input: Record<string, unknown>): ComposeReply {
     })),
     usedFactIds: Array.isArray(input.used_fact_ids) ? (input.used_fact_ids as unknown[]).map(String) : [],
     citedMessageRefs: Array.isArray(input.cited_message_refs) ? (input.cited_message_refs as unknown[]).map(String) : [],
+    record: modelRecordOf(input.record),
   };
 }
 
@@ -330,7 +339,8 @@ export async function runLoop(input: {
 }): Promise<LoopResult> {
   const { ctx } = input;
   const started = input.now().getTime();
-  const chat = chatBlock(ctx, { calcPricing: input.calcPricing });
+  // The record's section beside the head that names it (rule 19): only in the run offered `ask_owner`.
+  const chat = chatBlock(ctx, { calcPricing: input.calcPricing, record: input.ask !== null });
   const opening = input.instruction ? `${chat}\n\nVAZIFA: ${input.instruction}` : chat;
   // The chat is the same bytes in every round of this run: cached once, read at a tenth of the price after
   // (#1622 — a hundred messages re-billed per tool round is what would have made the wider window expensive).
@@ -799,6 +809,9 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     const composed = system ? loop.compose : withBotAnswer(withAviaRule(withRailRule(loop.compose, ctx), loop, ctx, act), ctx);
     // The questions this run put to a person (stage 1b P2, `ask_owner`): the cases it opened, or found open.
     const asked = loop.outcomes.flatMap((o) => (o.case ? [o.case] : []));
+    // What this run noted about the chat (SUHBAT YOZUVI, rule 19) — before the reply's own fate: a run that writes no
+    // reply still read the customer. Only a run offered the record (the one offered `ask_owner`); never a tayyor matn.
+    if (ask !== null) await rememberRun(ctx, loop.compose, runId, t);
     if (!composed.replyNeeded && !composed.needsOwner) {
       // Nothing for the customer but the question went: the holding line alone, then the case's card (stage 1b P2).
       // (The turn's parts change neither flag, so this is asked before anything about a line is read.)
@@ -2000,6 +2013,28 @@ export function withTurn(c: ComposeReply, max: number, holding: string | null = 
  * Logged, never thrown: the reply is written already, and the sweep writes a card a crash left out (case-card
  * `cardMissingCases`). A line write that THROWS reads «failed» on the card, never «told».
  */
+/**
+ * The chat's record after a run (stage 1b P2, record `rememberRecord`): the step it named, and — from a run offered the
+ * record — the goal and the claims it noted, each claim's line resolved here from the run's own history and only to a
+ * CUSTOMER line. Nothing one migration behind (no record was read). Never throws: the writer swallows its own failure.
+ */
+async function rememberRun(ctx: AgentContext, compose: ComposeReply, runId: string, now: Date): Promise<void> {
+  if (!ctx.record) return;
+  await rememberRecord({
+    managerUserId: ctx.managerUserId,
+    peerId: ctx.peerId,
+    runId,
+    seen: ctx.record,
+    record: compose.record ?? null,
+    nextStep: compose.nextStep,
+    refOf: (ref) => {
+      const m = ctx.history.find((x) => x.ref === ref);
+      return m && m.direction === 'in' ? String(m.tgMessageId) : null;
+    },
+    now,
+  });
+}
+
 async function afterQuestions(
   ctx: AgentContext,
   asked: readonly { id: string; created: boolean }[],
@@ -2578,6 +2613,8 @@ export async function runOwnerTriggered(
       toolCalls: loop.tools.map((x) => ({ name: x.name, ok: x.ok, text: x.text, estimate: x.estimate })),
     };
     await settleToolCalls(runId, settle);
+    // The step this run named goes on the chat's record (stage 1b P2) — its goal and claims are the inbound runs'.
+    await rememberRun(ctx, loop.compose, runId, t);
     // «Botmisiz?» answered by code on this path too (his 1 b) — before the empty-reply test and the policy — and the
     // turn put together the same way (stage 1b P1).
     const drafted = withTurn(withBotAnswer(withAviaRule(withRailRule(loop.compose, ctx), loop, ctx, act), ctx), loop.turnParts);

@@ -5,8 +5,7 @@ import { violatedUnique } from '../../platform/db/errors';
 import { agentCases } from '../../platform/db/schema';
 import { agentEngineReadyOn } from './config';
 import { isAgentTopic, type AgentTopic } from './designations';
-import { holdsNumeral, namesCurrency } from './digits';
-import { lessonShapeRefusal } from './lesson-money';
+import { statesMoney } from './lesson-money';
 import { partKindSql } from './outbox-parts';
 import { OUTBOX_GOING } from './today';
 
@@ -47,8 +46,8 @@ export type CaseQuestionRefusal = 'question_empty' | 'question_too_long' | 'ques
  * Whether a question may go to a person as written. Law 4 binds every AI card (the contract's rule list): a case
  * card is drawn for the supervisor pair, money-free BY CONSTRUCTION, so a question that STATES money is refused here
  * rather than masked later — the model rewrites it without the figure (the person reads prices in the chat itself;
- * a measure — kub, kg, kun — may stay). Two readers, either refusing (fail-closed, the plan's §4 P2 rule): the
- * lessons' money reader (`lessonShapeRefusal`, the one his «📝 Tuzatish» answers to — figures by kind, spelled
+ * a measure — kub, kg, kun — may stay). Two readers, either refusing (fail-closed, the plan's §4 P2 rule) — ONE
+ * sentence, `statesMoney` (lesson-money.ts), which the record's notes ask too: the lessons' money reader (`lessonShapeRefusal`, the one his «📝 Tuzatish» answers to — figures by kind, spelled
  * numerals in six languages, «сотку», «kubiga 120 dan») and a currency named anywhere beside a numeral anywhere
  * (`namesCurrency` ∧ `holdsNumeral`, whole text — wider than the per-sentence reader on purpose). A currency word
  * with no figure («necha dollar?», «so‘mda to‘laydimi?») states no money and goes.
@@ -57,7 +56,7 @@ export function caseQuestionRefusal(question: string): CaseQuestionRefusal | nul
   const q = question.trim();
   if (q.length === 0) return 'question_empty';
   if ([...q].length > CASE_QUESTION_MAX) return 'question_too_long';
-  if (lessonShapeRefusal(q)?.code === 'money' || (namesCurrency(q) && holdsNumeral(q))) return 'question_money';
+  if (statesMoney(q)) return 'question_money';
   return null;
 }
 

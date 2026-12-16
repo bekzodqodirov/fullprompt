@@ -21,6 +21,8 @@ import { AGENT_LIMITS } from './limits';
 import { dominantScript, type AgentLocale, type ScriptName } from './locale';
 import { burstSince, lastAnswerOut } from './last-out';
 import { holdingLineSql, partKindSql, partNoOf } from './outbox-parts';
+import { loadRecord } from './record';
+import type { ChatRecord } from './record-text';
 import { toldInSilence, type UncopiedSend } from './system-reply';
 import type { SystemReplyReason } from './types';
 
@@ -134,6 +136,13 @@ export interface AgentContext {
    * never the lost reason. Absent/null: a client chat, or no lead. Optional, so a context built by hand is today's.
    */
   leadStage?: { name: string; kind: string } | null;
+  /**
+   * SUHBAT YOZUVI (stage 1b P2, record.ts): the chat's record — the goal and the customer's claims the earlier runs
+   * noted, the step they named — with the sale stage derived from the server's facts and the questions still waiting for
+   * a person. Printed in the chat block for the MODEL and read by nothing else of the run: a claim is no source and no
+   * tool input (record-text). Null one migration behind; absent in a context built by hand, whose block is as before.
+   */
+  record?: ChatRecord | null;
 }
 
 /** A road a run priced or asked: the flight, the truck, or both in one reply. */
@@ -796,6 +805,13 @@ export async function loadContext(managerUserId: string, peerId: bigint, anchorT
   const lastQuote = await lastQuoteFor(managerUserId, peerId);
   // A lead chat's stage (§3.4): a client chat prints none — its lead is the won one.
   const leadStage = identity.clientId === null && identity.leadId !== null ? await leadStageOf(identity.leadId) : null;
+  // The record (stage 1b P2) and the stage it prints — derived from the facts above, never from the model.
+  const record = await loadRecord(managerUserId, peerId, {
+    client: identity.clientId !== null,
+    cargoClientIds: identity.cargoAllowed ? identity.codes.map((c) => c.id) : [],
+    calcOpen: calcs.some((c) => c.status === 'open'),
+    priced: lastQuote !== null || calcs.some((c) => c.status === 'answered'),
+  });
   return {
     managerUserId,
     peerId,
@@ -819,6 +835,7 @@ export async function loadContext(managerUserId: string, peerId: bigint, anchorT
     ruleDecision: identity.ruleDecision,
     lastQuote,
     leadStage,
+    record,
   };
 }
 
