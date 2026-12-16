@@ -399,6 +399,41 @@ describe('once per silence', () => {
     const photos = [timed('', 'in', ms('07:00'), 'photo'), timed('', 'in', ms('07:03'), 'photo')];
     expect([...toldInSilence(photos, [{ at: ms('07:03', 700), body: media }])]).toEqual(['media']);
   });
+
+  describe('a HOLDING line of ours is walked over — it answered nothing (stage 1b P2, last-out.ts)', () => {
+    const HOLDING = 'Savolingizni aniqlashtiryapman — javobini shu yerga yozaman.';
+    const holding = (): ChatMessage => ({ ...msg(HOLDING, 'out'), holding: true });
+
+    it('told before it stays told after it: the photo after «…javobini shu yerga yozaman» gets no second media line', () => {
+      const media = SYSTEM_LINES.media.uz[0]!.text;
+      const chat = [msg('', 'in', 'photo'), msg(media, 'out'), msg('Narxi qancha?', 'in'), holding(), msg('', 'in', 'photo')];
+      expect([...toldInSilence(chat)]).toEqual(['media']);
+      // Read raw, the holding line began a silence of its own and the customer got the very line again.
+      expect(toldInSilence(chat.map((m) => ({ ...m, holding: undefined }))).size).toBe(0);
+    });
+
+    it('the line itself tells nothing — the photo after it alone is owed the media line', () => {
+      expect(toldInSilence([msg('Narxi qancha?', 'in'), holding(), msg('', 'in', 'photo')]).size).toBe(0);
+    });
+
+    it('an ANSWER of ours still begins the silence, a holding line beside it or not', () => {
+      const media = SYSTEM_LINES.media.uz[0]!.text;
+      expect(toldInSilence([msg(media, 'out'), msg('3 kub', 'in'), msg('Qayerdan?', 'out'), holding(), msg('', 'in', 'photo')]).size).toBe(0);
+    });
+
+    it('a holding line the thread LOST is walked over too, and never measures which lines a tayyor matn answers', () => {
+      const media = SYSTEM_LINES.media.uz[0]!.text;
+      const at = (hhmm: string) => new Date(`2026-11-20T${hhmm}:00Z`);
+      const timed = (body: string, direction: 'in' | 'out', hhmm: string, m: ChatMessage['media'] = null) => ({ ...msg(body, direction, m), sentAt: at(hhmm) });
+      const chat = [timed('', 'in', '07:00', 'photo'), timed(media, 'out', '07:01'), timed('Narxi?', 'in', '07:02'), timed('', 'in', '07:05', 'photo')];
+      expect([...toldInSilence(chat, [{ at: at('07:03'), body: HOLDING, holding: true }])]).toEqual(['media']);
+      // A lost ANSWER at the same moment began the silence anew.
+      expect(toldInSilence(chat, [{ at: at('07:03'), body: 'Rastamojka alohida hisoblanadi.' }]).size).toBe(0);
+      const burst = [timed('Narxi?', 'in', '07:02'), timed('', 'in', '07:05', 'photo')];
+      expect(linesAfterOurSends(burst, [{ at: at('07:03'), body: HOLDING, holding: true }])).toEqual(burst);
+      expect(linesAfterOurSends(burst, [{ at: at('07:03'), body: 'x' }]).map((m) => m.media)).toEqual(['photo']);
+    });
+  });
 });
 
 describe('the card says what the customer sent and that the code answered (J33) — in Uzbek, «ketdi» only once it went', () => {

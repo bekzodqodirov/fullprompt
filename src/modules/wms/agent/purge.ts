@@ -88,7 +88,11 @@ export async function editAgentCopies(rows: readonly AgentCopy[]): Promise<numbe
     if (!Number.isFinite(chatId) || !Number.isInteger(messageId)) continue;
     try {
       const message = composeStaffMessage(row.type, row.payload, locales.get(row.userId) ?? null);
-      const res = await editText({ chatId, messageId, html: message.html, replyMarkup: keyboardOf(buttonsFor(row.type, row.payload)) });
+      // The card's own link («🔗 Suhbat» on a case card, its last line lifted by the composer) rides under the
+      // buttons as the drain first sent it (`service.ts` builds the same rows): an edit that dropped it would take
+      // the way into the chat off a card whose question is still open.
+      const keyboard = [...(buttonsFor(row.type, row.payload) ?? []), ...(message.urlRow ? [message.urlRow] : [])];
+      const res = await editText({ chatId, messageId, html: message.html, replyMarkup: keyboardOf(keyboard) });
       if (res.ok) edited += 1;
       else logger.warn({ notificationId: row.id, description: res.description }, '[agent] card copy not edited');
     } catch (err) {

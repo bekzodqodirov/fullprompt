@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { v5 as uuidv5 } from 'uuid';
 import { aiConfigured } from '../../platform/ai/model';
@@ -62,7 +61,7 @@ import { cardTextOf, joinParts, partsOf } from './turn';
 import { MASKED_PRICE } from './numbers';
 import { hidesPrice } from './seat-cards';
 import { cardSightFor, maySpeakForSeat } from './speakers';
-import { cancelDraftRows, draftsOf, insertTurnRows, OUTBOX_WAITING, rowPerPart, turnMessages, turnPartSentSql, turnStatusSql } from './outbox-parts';
+import { cancelDraftRows, draftsOf, insertTurnRows, mintRandomId, OUTBOX_WAITING, rowPerPart, turnMessages, turnPartSentSql, turnStatusSql } from './outbox-parts';
 
 /**
  * His decision on a draft (spec §17.7) — ONE function for the bot's buttons
@@ -207,13 +206,8 @@ const NOTE_NS = '4f1c2b1e-0138-4a51-9c1e-5a6d7e8f9a0b';
 /** The intake note's id for a draft — the landing is re-runnable without a second note (build-6). */
 export const noteIdFor = (draftId: string) => uuidv5(draftId, NOTE_NS);
 
-/** A positive 63-bit random id — Telegram's dedup key, minted ONCE per approved reply (ban-5). */
-export function mintRandomId(): bigint {
-  const b = randomBytes(8);
-  b[0] = b[0]! & 0x7f;
-  const v = b.readBigInt64BE(0);
-  return v === 0n ? 1n : v;
-}
+/** Telegram's dedup key, minted ONCE per outbox row (ban-5) — its home is the outbox writer's (outbox-parts.ts). */
+export { mintRandomId };
 
 /**
  * Was the customer's line edited after the draft read it? `anchorEditedAt` is

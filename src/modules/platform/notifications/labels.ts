@@ -429,6 +429,9 @@ const DICT = {
   openLead: { ru: '↗️ Открыть лид', uz: '↗️ Lidni ochish', 'zh-CN': '↗️ 打开线索', en: '↗️ Open lead' },
   openDeal: { ru: '↗️ Открыть сделку', uz: '↗️ Bitimni ochish', 'zh-CN': '↗️ 打开交易', en: '↗️ Open deal' },
   openCalc: { ru: '↗️ Открыть расчёт', uz: '↗️ Hisobni ochish', 'zh-CN': '↗️ 打开核算', en: '↗️ Open calculation' },
+  // Stage 1b (STAGE-1B-1C.md §4.2): the AI's question to the supervisor links the CONVERSATION it is about — the
+  // button says so («🔗 Suhbat», the plan's own word), not «open», which would read as the question's own page.
+  openChat: { ru: '🔗 Переписка', uz: '🔗 Suhbat', 'zh-CN': '🔗 对话', en: '🔗 Chat' },
   // Round 2 of the staff threads (0129): a prixod's or a truck's question
   // reaches a Chinese warehouse, so its FRAME — the reply hint, the reply
   // button and the «📍» place line — follows the recipient's language

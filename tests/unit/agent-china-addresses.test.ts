@@ -931,7 +931,7 @@ describe('the road is what we quoted, whatever the words name — the third revi
 describe('written down for the model', () => {
   it('the prompt gives the warehouse address as the fact has it, and never a flight\'s', async () => {
     const { stableHead } = await import('@/modules/wms/agent/prompt');
-    const head = stableHead({ styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 });
+    const head = stableHead({ askOwner: false, styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 });
     expect(head).toMatch(/bilimdagidek, xitoycha qismini o'zgartirmay va tarjima qilmay, GS kod eslatmasi bilan/u);
     expect(head).toMatch(/avia manzilini HECH QACHON aytma/u);
     expect(head).toContain('owner_question="Avia: <tovar>, <kg> kg, <qayerdan> — manzilni bering"');
@@ -944,7 +944,7 @@ describe('written down for the model', () => {
   it('nothing claims avia cargo is not received in China — he said only that he gives its address (review D7)', async () => {
     const { stableHead } = await import('@/modules/wms/agent/prompt');
     const { readFileSync } = await import('node:fs');
-    const head = stableHead({ styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 });
+    const head = stableHead({ askOwner: false, styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 });
     const tool = readFileSync('src/modules/wms/agent/tools.ts', 'utf8');
     for (const text of [head, tool, answer('china_points@4')]) {
       expect(text).not.toMatch(/YUBORILMAYDI|yuborilmaydi —|manzillar EMAS/u);
@@ -984,9 +984,16 @@ describe('written down for the model', () => {
     // inbound path's tayyor matn (`system`) takes none of the three — its reply is the code's, never a road's.
     // DELIBERATE EDIT (stage 1b P1): the turn is put together around that draft (`withTurn`, the messages rule 3 allowed),
     // and the policy judges the turn's parts (`partsOfReply`) — every message, and the whole in every reading.
-    const path =
+    const handBack =
       /const drafted = withTurn\(\s*(?:system \? loop\.compose : )?withBotAnswer\(withAviaRule\(withRailRule\(loop\.compose, ctx\), loop, ctx, act\), ctx\),\s*loop\.turnParts,?\s*\);[\s\S]*?parts: partsOfReply\(drafted\),[\s\S]*?const c = withAviaGuard\(drafted, policy, loop, ctx\);\s*const \{ actions, notes \} = validateActions\(c,/gu;
-    expect(src.match(path)?.length).toBe(2);
+    expect(src.match(handBack)?.length).toBe(1);
+    // DELIBERATE EDIT (stage 1b P2): on a customer's message the holding line his open questions owe is put in as the
+    // turn's last part, after the same three rules. The guard reads the turn its policy judged; a turn the guard forced
+    // only once the line was in is put together again WITHOUT it (`bare`) and judged again — so whichever turn goes on
+    // to the card was judged as itself, and the guard asked of it with its own judgment.
+    const inbound =
+      /const composed = system \? loop\.compose : withBotAnswer\(withAviaRule\(withRailRule\(loop\.compose, ctx\), loop, ctx, act\), ctx\);[\s\S]*?const drafted = withTurn\(composed, loop\.turnParts, [^;]*\);[\s\S]*?const judged = await policyFor\(\{[^}]*parts: partsOfReply\(drafted\),[^}]*\}\);[\s\S]*?const guarded = withAviaGuard\(drafted, judged, loop, ctx\);[\s\S]*?const bare = forcedLate \? withTurn\(composed, loop\.turnParts, null\) : null;\s*const policy = bare\s*\?\s*await policyFor\(\{[^}]*parts: partsOfReply\(bare\),[^}]*\}\)\s*:\s*judged;\s*const c = bare \? withAviaGuard\(bare, policy, loop, ctx\) : guarded;[\s\S]*?const \{ actions, notes \} = validateActions\(c,/gu;
+    expect(src.match(inbound)?.length).toBe(1);
   });
 
   it('the stored memory reaches the policy at the write AND at ✅ — policyFor passes both new fields', async () => {

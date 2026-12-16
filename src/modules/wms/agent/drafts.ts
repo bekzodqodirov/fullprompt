@@ -8,7 +8,8 @@ import { autoPayload } from './auto-card';
 import { countdownMayRide, recordAutoVerdictInTx, settleSupersededAuto, type AutoPlan } from './auto-send';
 import { cardAsks, cardDrawsSend, cardExtra, cardTeaches, digestBody } from './card';
 import { renderDraftCardFull, type DraftRow } from './card-io';
-import { bindMoved, chatIdentity, type AgentContext } from './context';
+import { pointCaseHolding } from './cases';
+import { bindMoved, chatIdentity, identityLabel, type AgentContext } from './context';
 import { cardSightFor, mayApprove, recipientsOf, seatSpeakers, type CardSight } from './speakers';
 import { estimatesStand } from './estimate-check';
 import { notifySeatCard, priceWordsFor } from './seat-cards';
@@ -36,12 +37,7 @@ import type { ComposeReply } from './run';
  */
 
 export function customerLabel(ctx: AgentContext): string {
-  const id = ctx.identity;
-  if (id.clientId) {
-    const codes = id.codes.map((c) => c.clientCode).join(', ');
-    return id.customerName ? `${codes} · ${id.customerName}` : codes;
-  }
-  return `Lid: ${id.customerName ?? '—'}`;
+  return identityLabel(ctx.identity);
 }
 
 function cardMemory(ctx: AgentContext): CardMemory {
@@ -164,6 +160,15 @@ export interface NewDraft {
    * 💵 (`owner_price`, calc-loop `priceDraftFromText`) — its card then says he priced it, never «Mijoz yana yozdi».
    */
   supersedeStale?: 'owner_price' | null;
+  /**
+   * The cases whose holding line rides THIS draft as its last part (stage 1b P2, holding.ts) — the question this run
+   * opened, and an older open one whose line went down with a reply that never went (`superseded`): one sentence tells
+   * the customer of all of them. Pointed at it inside this transaction (`agent_cases.holding_draft_id`), so a case and
+   * the turn that tells the customer of it are one fact — and only where the case is still open and its line has not
+   * gone already (`pointCaseHolding`). Pointed only when this draft is WRITTEN: a turn createDraft refuses carries no
+   * line, and the live draft keeps the one it has.
+   */
+  holdingCaseIds?: readonly string[];
 }
 
 /** The run's key for one standing anchor of a chain (§2.3): a later seal is its own key, a redelivery is the same. */
@@ -385,6 +390,8 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
       })
       .returning();
     const row = draft as DraftRow;
+    // The cases this turn's holding line is for (stage 1b P2): pointed at it in the draft's own transaction.
+    await pointCaseHolding(tx, n.holdingCaseIds ?? [], row.id, { openOnly: true });
     // The auto verdict beside its draft, in a savepoint: a refused insert costs the plan, never the draft.
     const auto = n.autoPlan ? await recordAutoVerdictInTx(tx, row, n.autoPlan) : null;
     // ONE card per person it is shown to (§4.3: the holder on a personal account; on the AI seat the supervisor and,
@@ -518,6 +525,8 @@ export interface RunDraftInput {
   calcCardLine?: string | null;
   /** The reply is the code's tayyor matn for this burst (stage 1a P3, system-reply.ts) — kept as `policy.system`. */
   system?: SystemReplyReason | null;
+  /** The cases whose holding line this turn carries as its last part (stage 1b P2) — `NewDraft.holdingCaseIds`. */
+  holdingCaseIds?: readonly string[];
 }
 
 /**
@@ -587,6 +596,7 @@ export function draftFromRun(input: RunDraftInput): NewDraft {
       .map((r) => ctx.history.find((m) => m.ref === r)?.id)
       .filter((x): x is string => typeof x === 'string'),
     offerId: null,
+    ...(input.holdingCaseIds?.length ? { holdingCaseIds: input.holdingCaseIds } : {}),
   };
 }
 

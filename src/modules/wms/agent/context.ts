@@ -19,7 +19,8 @@ import { phoneFingerprint } from '../crm/peer-index';
 import { normalizeDigits } from './digits';
 import { AGENT_LIMITS } from './limits';
 import { dominantScript, type AgentLocale, type ScriptName } from './locale';
-import { partNoOf } from './outbox-parts';
+import { burstSince, lastAnswerOut } from './last-out';
+import { holdingLineSql, partKindSql, partNoOf } from './outbox-parts';
 import { toldInSilence, type UncopiedSend } from './system-reply';
 import type { SystemReplyReason } from './types';
 
@@ -76,6 +77,12 @@ export interface ChatMessage {
   sentAt: Date;
   autoSent: boolean;
   editedAt: Date | null;
+  /**
+   * Our HOLDING line («…javobini shu yerga yozaman», stage 1b P2): the thread copy of an outbox row whose part is
+   * `holding`. It said the answer is coming and answered nothing, so every reader of «our last answer» steps over it
+   * (last-out.ts). Absent = not one — a context built by hand, or a database one migration behind, reads as before.
+   */
+  holding?: boolean;
 }
 
 export interface MeasureCandidate {
@@ -102,8 +109,9 @@ export interface AgentContext {
    */
   history: ChatMessage[];
   anchor: ChatMessage | null;
-  /** Inbound since our last out message, oldest first. */
+  /** Inbound since our last ANSWER, oldest first — a holding line between does not end it (last-out `burstSince`). */
   burst: ChatMessage[];
+  /** Our newest ANSWER — a holding line is not one (last-out `lastAnswerOut`); the echo clause alone reads the raw last out. */
   lastOut: ChatMessage | null;
   identity: ChatIdentity;
   storedLocale: AgentLocale | null;
@@ -287,6 +295,19 @@ export async function chatProof(
  * and carried a calculation approved later onto that client's deal (review
  * I1/I7).
  */
+/**
+ * The ONE way a card names the customer of a chat (#513): a client's codes — its phone siblings beside it, the chat's
+ * own first — and its name, or «Lid: name» for a lead. The reply card (`drafts.ts customerLabel`), the calc loop's
+ * cards and the case card (`case-card.ts`) all print it.
+ */
+export function identityLabel(identity: Pick<ChatIdentity, 'clientId' | 'codes' | 'customerName'>): string {
+  if (identity.clientId) {
+    const codes = identity.codes.map((c) => c.clientCode).join(', ');
+    return identity.customerName ? `${codes} · ${identity.customerName}` : codes;
+  }
+  return `Lid: ${identity.customerName ?? '—'}`;
+}
+
 export async function chatIdentity(managerUserId: string, peerId: bigint): Promise<ChatIdentity & { ruleDecision: string | null }> {
   const [newest] = await db
     .select({ clientId: tgMessages.clientId, leadId: tgMessages.leadId })
@@ -468,6 +489,8 @@ export async function chatMessages(managerUserId: string, peerId: bigint): Promi
       sentAt: tgMessages.sentAt,
       editedAt: tgMessages.editedAt,
       autoSent: tgMessageFlags.autoSent,
+      // Our holding line (stage 1b P2): an out row an outbox `holding` part sent — by its row, never by its words.
+      holding: sql<boolean>`(${tgMessages.direction} = 'out' AND ${holdingLineSql(tgMessages)})`.mapWith(Boolean),
     })
     .from(tgMessages)
     .leftJoin(tgMessageFlags, eq(tgMessageFlags.messageId, tgMessages.id))
@@ -505,6 +528,7 @@ export async function chatMessages(managerUserId: string, peerId: bigint): Promi
         sentAt: r.sentAt,
         autoSent: r.autoSent === true,
         editedAt: r.editedAt,
+        ...(r.holding === true ? { holding: true } : {}),
       };
     }),
   );
@@ -520,8 +544,9 @@ export async function chatMessages(managerUserId: string, peerId: bigint): Promi
  */
 export async function uncopiedSendsFor(managerUserId: string, peerId: bigint, since: Date | null): Promise<UncopiedSend[]> {
   const from = since === null ? sql`` : sql`AND coalesce(o.sent_at, o.step_claimed_at, o.queued_at) >= ${since.toISOString()}::timestamptz`;
-  const rows = await db.execute<{ ms: string | number; body: string }>(sql`
-    SELECT (extract(epoch FROM coalesce(o.sent_at, o.step_claimed_at, o.queued_at)) * 1000)::float8 AS ms, o.body
+  const rows = await db.execute<{ ms: string | number; body: string; holding: boolean }>(sql`
+    SELECT (extract(epoch FROM coalesce(o.sent_at, o.step_claimed_at, o.queued_at)) * 1000)::float8 AS ms, o.body,
+           (${partKindSql(sql.raw('o'))} = 'holding') AS holding
       FROM agent_outbox o
       LEFT JOIN tg_messages t
         ON t.manager_user_id = o.manager_user_id AND t.peer_id = o.peer_id AND t.tg_message_id = o.tg_message_id
@@ -529,7 +554,7 @@ export async function uncopiedSendsFor(managerUserId: string, peerId: bigint, si
        AND o.status IN ('sent', 'unknown') AND t.id IS NULL ${from}
      ORDER BY coalesce(o.sent_at, o.step_claimed_at, o.queued_at) DESC
      LIMIT ${AGENT_LIMITS.contextMessages}`);
-  return [...rows].map((r) => ({ at: new Date(Number(r.ms)), body: r.body }));
+  return [...rows].map((r) => ({ at: new Date(Number(r.ms)), body: r.body, ...(r.holding === true ? { holding: true } : {}) }));
 }
 
 /**
@@ -753,9 +778,10 @@ export async function loadContext(managerUserId: string, peerId: bigint, anchorT
   const [identity, windows] = await Promise.all([chatIdentity(managerUserId, peerId), chatMessages(managerUserId, peerId)]);
   // Every rule below counts the RECENT window; only the prompt and the citations read `history` (#1622).
   const { history, recent: messages } = windows;
-  const lastOutIndex = messages.map((m) => m.direction).lastIndexOf('out');
-  const lastOut = lastOutIndex >= 0 ? messages[lastOutIndex]! : null;
-  const burst = messages.slice(lastOutIndex + 1).filter((m) => m.direction === 'in');
+  // Our last ANSWER and the customer's lines since it (stage 1b P2): a holding line — «…javobini shu yerga yozaman» —
+  // answered nothing, so the run that finally answers still reads the question it stood after (last-out.ts).
+  const lastOut = lastAnswerOut(messages);
+  const burst = burstSince(messages);
   const anchor =
     anchorTgMessageId === null
       ? ([...messages].reverse().find((m) => m.direction === 'in') ?? null)

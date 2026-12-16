@@ -133,7 +133,7 @@ const env = (ctx: AgentContext, aviaDays: AviaDays): ToolEnv => ({
 });
 
 const head = (aviaDays: AviaDays) =>
-  stableHead({ styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona: '', aviaDays, turnParts: 3 });
+  stableHead({ askOwner: false, styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona: '', aviaDays, turnParts: 3 });
 
 describe('the shipped days are his 2 b — «3-5» (J2)', () => {
   it('the setting’s default, read by the one shape', () => {
@@ -159,7 +159,7 @@ describe('the avia tool — its offer, its words, its day sources — says the r
     expect(TOOL_SPECS.find((t) => t.name === 'avia_estimate')).toEqual(aviaToolSpec(AVIA_DAYS_DEFAULT));
     for (const days of [AVIA_DAYS_DEFAULT, OTHER]) {
       for (const calcPricing of [false, true]) {
-        const avia = toolSpecsFor({ calcPricing, aviaDays: days }).find((t) => t.name === 'avia_estimate')!;
+        const avia = toolSpecsFor({ calcPricing, aviaDays: days, ask: false }).find((t) => t.name === 'avia_estimate')!;
         expect(avia.description).toContain(`Muddat taxminan ${days.min}-${days.max} kun — va'da emas.`);
         expect(avia.description).not.toMatch(/reys bo/u);
       }

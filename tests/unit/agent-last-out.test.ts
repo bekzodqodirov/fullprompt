@@ -134,6 +134,34 @@ describe('the readers hand back the caller’s own lines, untouched', () => {
   });
 });
 
+/**
+ * Every reader of «our last answer» asks this module or its SQL twin (`holdingLineSql`) — source-shape on purpose: each
+ * reader is a query or an assembly with no seam a pure test reaches, and «one reader forgot» is the defect the plan
+ * names (§10, «the burst»). The behaviour is the integration file `agent-cases`'s.
+ */
+describe('the readers that step over a holding line, and the one that does not', () => {
+  const src = (file: string) => readFileSync(join(__dirname, '..', '..', 'src/modules/wms/agent', file), 'utf8');
+
+  it('the run’s context: our last ANSWER and the burst since it, through last-out — never «the last out» by hand', () => {
+    const context = src('context.ts');
+    expect(context).toMatch(/const lastOut = lastAnswerOut\(messages\);/u);
+    expect(context).toMatch(/const burst = burstSince\(messages\);/u);
+    expect(context).not.toMatch(/lastIndexOf\('out'\)/u);
+    // The mark is the row's: the thread copy of an outbox `holding` part.
+    expect(context).toMatch(/holding: sql<boolean>`\(\$\{tgMessages\.direction\} = 'out' AND \$\{holdingLineSql\(tgMessages\)\}\)`/u);
+  });
+
+  it('the echo clause alone keeps the RAW last out (⭐ §4.2)', () => {
+    expect(src('run.ts')).toMatch(/lastOutAt: lastOutAny\(ctx\.messages\)\?\.sentAt \?\? null,/u);
+  });
+
+  it('the SQL readers of «his lines since our last answer» exclude holding lines', () => {
+    expect(src('auto-send.ts')).toMatch(/AND NOT \$\{holdingLineSql\(sql\.raw\('o'\)\)\}\), 0\)`;/u);
+    expect(src('owner-answer.ts')).toMatch(/sql`NOT \$\{holdingLineSql\(tgMessages\)\}`,/u);
+    expect(src('context.ts')).toMatch(/\(\$\{partKindSql\(sql\.raw\('o'\)\)\} = 'holding'\) AS holding/u);
+  });
+});
+
 describe('last-out.ts stays a leaf — the listener, the page and the run read it', () => {
   it('imports nothing', () => {
     const source = readFileSync(join(__dirname, '..', '..', 'src/modules/wms/agent/last-out.ts'), 'utf8');

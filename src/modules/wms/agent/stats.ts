@@ -43,6 +43,12 @@ export interface StatsDraftRow {
    * the rate, or the «80 %» record would grade his own words. REQUIRED: every reader says.
    */
   ownerTriggered: boolean;
+  /**
+   * Born APPROVED by the code with nobody's press (stage 1b P2: a holding line, holding.ts — `policy.system =
+   * 'holding'`): no verdict row and the holder as `decided_by`, so it would read «he sent it unchanged» and grade the
+   * machine with its own sentence. Counted apart, never in the rate. REQUIRED: every reader says.
+   */
+  systemBorn: boolean;
 }
 
 export interface StatsCounts {
@@ -71,6 +77,8 @@ export interface AgentStats extends StatsCounts {
   autoSent: number;
   /** Drafts an owner-started run wrote (his answer, his lesson, a hand-back) — never in the rate (§3.7). */
   ownerTriggered: number;
+  /** Drafts the code wrote approved with nobody's press (a holding line, stage 1b P2) — never in the rate. */
+  systemBorn: number;
   byCategory: Record<string, StatsCounts>;
 }
 
@@ -100,6 +108,7 @@ export function agentStats(rows: readonly StatsDraftRow[]): AgentStats {
   let price = 0;
   let autoSent = 0;
   let ownerTriggered = 0;
+  let systemBorn = 0;
 
   const add = (row: StatsDraftRow, bucket: Bucket) => {
     total[bucket] += 1;
@@ -112,6 +121,11 @@ export function agentStats(rows: readonly StatsDraftRow[]): AgentStats {
     // First: whatever became of it, the machine pressed it — no decision of his to count.
     if (row.autoSent) {
       autoSent += 1;
+      continue;
+    }
+    // …and a line the code sent with nobody's press — a holding line answers nothing he decided.
+    if (row.systemBorn) {
+      systemBorn += 1;
       continue;
     }
     // Next: a reply written to his own answer or lesson measures HIM, not the machine — whatever became of it.
@@ -154,6 +168,7 @@ export function agentStats(rows: readonly StatsDraftRow[]): AgentStats {
     price,
     autoSent,
     ownerTriggered,
+    systemBorn,
     byCategory: Object.fromEntries(Object.entries(byCategory).map(([key, c]) => [key, finish(c)])),
   };
 }

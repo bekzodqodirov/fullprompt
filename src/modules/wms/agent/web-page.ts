@@ -609,11 +609,21 @@ export async function webStats(now = new Date()): Promise<AgentStats> {
       // A draft an owner-started run wrote — his ✍️ answer's reply, his lesson's rewrite, a hand-back's question —
       // is counted apart (stats `ownerTriggered`, spec §3.7). A draft with no run (his 💵 price) is not one.
       ownerTriggered: sql<boolean>`coalesce(${agentRuns.trigger}, 'inbound') <> 'inbound'`,
+      // A holding line the code sent with nobody's press (stats `systemBorn`, stage 1b P2).
+      systemBorn: sql<boolean>`(${agentDrafts.policy} ->> 'system') = 'holding'`,
     })
     .from(agentDrafts)
     .leftJoin(agentRuns, eq(agentRuns.id, agentDrafts.runId))
     .where(gte(agentDrafts.createdAt, since));
-  return agentStats(rows.map((r) => ({ ...r, edited: r.edited === true, autoSent: r.autoSent === true, ownerTriggered: r.ownerTriggered === true })));
+  return agentStats(
+    rows.map((r) => ({
+      ...r,
+      edited: r.edited === true,
+      autoSent: r.autoSent === true,
+      ownerTriggered: r.ownerTriggered === true,
+      systemBorn: r.systemBorn === true,
+    })),
+  );
 }
 
 export interface OwnerAccountState {

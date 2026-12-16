@@ -15,7 +15,7 @@ import { clipText } from '../../platform/telegram/format';
 import { parseTypedMoney } from '../calc/money-input';
 import { clientCardLineOf } from './calc-markup';
 import { agentRunning, readAgentConfig } from './config';
-import { chatIdentity } from './context';
+import { chatIdentity, identityLabel } from './context';
 import { calcAnswerOverLive, calcAnswerSourceKey, createDraft, requestRecalculated, type CalcChainOver, type DraftPolicyJson } from './drafts';
 import { AGENT_LOCALES, detectLocale, type AgentLocale } from './locale';
 import { WAREHOUSE_SENTENCES } from './policy';
@@ -115,14 +115,6 @@ export async function calcLinkReplySent(requestId: string): Promise<boolean> {
   return (await linkReplyOf(requestId)) === 'sent';
 }
 
-function labelOf(identity: Awaited<ReturnType<typeof chatIdentity>>): string {
-  if (identity.clientId) {
-    const codes = identity.codes.map((c) => c.clientCode).join(', ');
-    return identity.customerName ? `${codes} · ${identity.customerName}` : codes;
-  }
-  return `Lid: ${identity.customerName ?? '—'}`;
-}
-
 /**
  * The link the agent speaks through for this request's chain — or null when it does not: no link (the job is not one
  * the agent sent), or the chat is not on the agent owner's account. ONE test for both its readers: the announcement
@@ -171,7 +163,7 @@ export async function announceAgentCalc(
   const identity = await chatIdentity(link.managerUserId, link.peerId);
   const [req] = await db.select({ section: calcRequests.section }).from(calcRequests).where(eq(calcRequests.id, requestId));
   const section = SECTION_WORDS[req?.section ?? ''] ?? req?.section ?? '';
-  const who = labelOf(identity);
+  const who = identityLabel(identity);
   // A retirement that fails must not cost him the message itself — which
   // already says the old price no longer stands.
   const held =
@@ -496,7 +488,7 @@ async function tellNoQuestion(job: AgentHandBackJob, why: string): Promise<void>
   await notifySeatCard({
     managerUserId: job.managerUserId,
     type: 'AgentCalcAnswered',
-    text: `🔁 AI mijozga savol yozmadi — ${labelOf(identity)}\nSabab: ${why}.\nVED sababi: ${job.reason}\nMijozdan o'zingiz so'rang.`,
+    text: `🔁 AI mijozga savol yozmadi — ${identityLabel(identity)}\nSabab: ${why}.\nVED sababi: ${job.reason}\nMijozdan o'zingiz so'rang.`,
     extra: { requestId: job.requestId, priceable: false, event: 'returned' },
   });
 }
@@ -777,7 +769,7 @@ async function tellCalcAnswerHeld(job: AgentCalcAnswerJob): Promise<void> {
     managerUserId: job.managerUserId,
     type: 'AgentCalcAnswered',
     text:
-      `⏳ AI mijozga VED narxini hali yozmadi — ${labelOf(identity)}\nSabab: ${OTHER_LIVE_WORDS}.\n` +
+      `⏳ AI mijozga VED narxini hali yozmadi — ${identityLabel(identity)}\nSabab: ${OTHER_LIVE_WORDS}.\n` +
       'U hal bo‘lgach AI narxni o‘zi yozadi (✅, ❌ yoki muddati o‘tgach). O‘zingiz bermoqchi bo‘lsangiz — 💵.',
     extra: { requestId: job.requestId, priceable: true, event: 'done' },
   });
@@ -789,7 +781,7 @@ async function tellCalcAnswer(job: AgentCalcAnswerJob, why: string): Promise<voi
   await notifySeatCard({
     managerUserId: job.managerUserId,
     type: 'AgentCalcAnswered',
-    text: `🤖 AI mijozga VED narxini yozmadi — ${labelOf(identity)}\nSabab: ${why}.\nNarxni o‘zingiz bering: 💵.`,
+    text: `🤖 AI mijozga VED narxini yozmadi — ${identityLabel(identity)}\nSabab: ${why}.\nNarxni o‘zingiz bering: 💵.`,
     extra: { requestId: job.requestId, priceable: true, event: 'done' },
   });
 }
@@ -1144,7 +1136,7 @@ export async function priceDraftFromText(staffId: string, requestId: string, tex
       managerName: identity.managerName,
       canary: '',
     },
-    card: { customerLabel: labelOf(identity), lastOut: null, customerLines: [] },
+    card: { customerLabel: identityLabel(identity), lastOut: null, customerLines: [] },
     // An AI offer already on the card for this job (SPEC-P2-v2 §2.4) stays there — said, so «nothing is written» is
     // never read as «the card is empty».
     notes: [(await aiOfferOnRequest(requestId)) ? 'Narx faqat mijozga ketadi — bitim kartasiga hech narsa yozilmaydi; AI yozgan narx kartada qoladi.' : 'Narx faqat mijozga ketadi — bitim kartasiga hech narsa yozilmaydi.'],

@@ -52,7 +52,12 @@ CREATE TABLE "agent_cases" (
   "run_id" uuid REFERENCES "agent_runs"("id") ON DELETE SET NULL,
   "holding_draft_id" uuid REFERENCES "agent_drafts"("id") ON DELETE SET NULL,
   "asked_at" timestamptz NOT NULL DEFAULT now(),
+  -- The once-only claim of the case's SECOND call, as `agent_drafts.owner_reminded_at` is a draft's: the deputy's copy
+  -- on a seat whose cards climb (his 5 b), the half-hour reminder on any other account (his 14) — never both.
   "escalated_at" timestamptz,
+  -- The once-only claim of the case's card (§4.2): the asking run takes it beside its reply, the minute sweep when the
+  -- run did not (a run that died between the case and its card) — one card per case, never two.
+  "carded_at" timestamptz,
   "answered_at" timestamptz,
   "answered_by" uuid REFERENCES "users"("id"),
   "answer" text,

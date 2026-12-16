@@ -166,7 +166,9 @@ export async function cardReaders(managerUserId: string, handle: Db | Tx = db): 
  *  - `none` — the VED (and anyone else who may not quote): no VED figure either, and no money figure in ANY of the
  *    card's text — the reply, the numbers line, the notes, our last reply, the customer's lines (card-io.ts
  *    `sightedInput`, numbers.ts `maskMoney`). He may still press ✅ on it (answer 17 «ha»): he approves the words.
- * Case and act cards carry no money by construction and need no sight.
+ * A case card asks no sight: it holds no money figure for ANY reader — the question is refused at the door when it
+ * carries a price (cases.ts `caseQuestionRefusal`) and every quoted customer line is masked (case-card.ts
+ * `quoteLine`, the same `maskMoney`).
  */
 export type CardSight = UpsaleScope;
 

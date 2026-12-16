@@ -56,6 +56,7 @@ async function main(): Promise<number> {
     actions: string[] | null;
     auto_sent: boolean;
     owner_triggered: boolean;
+    system_born: boolean;
   }>(sql`
     SELECT d.status, d.kind, d.final_body IS NOT NULL AS edited, ${turnStatusSql(sql`d.id`)} AS outbox_status, d.category,
            d.confidence::float8 AS confidence, d.blocked, d.needs_owner,
@@ -68,7 +69,9 @@ async function main(): Promise<number> {
            ${autoSent} AS auto_sent,
            -- A draft an owner-started run wrote (his ✍️ answer's reply, his lesson's rewrite, a hand-back) is
            -- approved unchanged almost by construction: counted apart, never graded (spec SPEC-P1-v2 §3.7).
-           coalesce(r.trigger, 'inbound') <> 'inbound' AS owner_triggered
+           coalesce(r.trigger, 'inbound') <> 'inbound' AS owner_triggered,
+           -- A holding line the code sent with nobody's press (stage 1b P2) — counted apart, never graded.
+           (d.policy->>'system') = 'holding' AS system_born
       -- The draft's TURN status (stage 1b P1): one row per draft — a reply sent as several messages is several
       -- outbox rows, and a join on them would grade it once per message (the panel's own agentStats reads the same).
       FROM agent_drafts d
@@ -89,6 +92,7 @@ async function main(): Promise<number> {
     actions: (r.actions ?? []).filter((a): a is string => typeof a === 'string'),
     autoSent: r.auto_sent === true,
     ownerTriggered: r.owner_triggered === true,
+    systemBorn: r.system_born === true,
   }));
 
   console.log(

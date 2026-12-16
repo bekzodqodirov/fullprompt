@@ -66,6 +66,12 @@ export const AGENT_LIMITS = {
    */
   perChatPerDay: 12,
   /**
+   * HOLDING lines to one chat per Tashkent day (stage 1b P2, holding.ts): «…javobini shu yerga yozaman» is the same
+   * bytes in every chat by construction — the opposite of what the same-text fuse (G10) exists for — so it is exempt
+   * from that fuse and bounded here instead (§6.2, §10). One per case besides.
+   */
+  holdingPerChatPerDay: 3,
+  /**
    * A later part of a turn is released this soon after the part before it was sent (stage 1b P1): parked rows go to
    * 'agent' at step 'typing' — the chat was read by the first part — and the account's own gap
    * (`sendJitterMs`) still stands between the two messages, so the second comes the way a person's second message

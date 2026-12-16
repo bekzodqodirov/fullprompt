@@ -42,7 +42,8 @@ describe('the agent reads nothing wider than its own chat (review leak-11)', () 
     expect(TOOL_SPECS.map((t) => t.name).sort()).toEqual(
       // avia_estimate: his 2026-10-24 rate × the customer's kilos (§17.14).
       // calc_price: the VED answer's CLIENT price, computed by code (SPEC-P2-v2 §2.3) — offered only while the run quotes them.
-      ['avia_estimate', 'calc_checklist', 'calc_price', 'cargo_status', 'cargo_volume', 'compose_reply', 'kb_search', 'own_balance', 'yolkira_estimate'].sort(),
+      // ask_owner: the model's question to a person, a case beside the reply (stage 1b P2) — offered only to a run that may ask.
+      ['ask_owner', 'avia_estimate', 'calc_checklist', 'calc_price', 'cargo_status', 'cargo_volume', 'compose_reply', 'kb_search', 'own_balance', 'yolkira_estimate'].sort(),
     );
     // compose_reply is the strict terminal one; nothing takes a client id or a code.
     expect(TOOL_SPECS.find((t) => t.name === 'compose_reply')!.strict).toBe(true);

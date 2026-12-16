@@ -826,6 +826,7 @@ describe('a reply the machine pressed is nobody’s decision — the gate never 
     category: 'greeting',
     autoSent: false,
     ownerTriggered: false,
+    systemBorn: false,
     ...over,
   });
 

@@ -4,6 +4,7 @@ import { tgMessageFlags, tgMessages } from '../../platform/db/schema';
 import { holdsNumeral, normalizeDigits } from './digits';
 import { personalBitsWithBook } from './kb';
 import { phonesIn, urlsIn } from './numbers';
+import { holdingLineSql } from './outbox-parts';
 import { keptFileSql } from './outbox-store';
 import { OWNER_WORD } from './persona';
 import { asksAnew } from './send-step';
@@ -159,8 +160,9 @@ export async function answerStale(
   anchorEditedAt: Date | null = null,
   questionDraftedAt: Date | null = null,
 ): Promise<boolean> {
-  // Where the question's burst starts: after our newest message before its line (a deleted one included — what the
-  // question saw is decided by the stamps below, never by what is left now).
+  // Where the question's burst starts: after our newest ANSWER before its line (a deleted one included — what the
+  // question saw is decided by the stamps below, never by what is left now). A holding line of ours answered nothing
+  // and starts no burst (stage 1b P2, the context's own `burstSince`).
   const before = await db
     .select({ id: sql<string | null>`max(${tgMessages.tgMessageId})::text` })
     .from(tgMessages)
@@ -170,6 +172,7 @@ export async function answerStale(
         eq(tgMessages.peerId, peerId),
         eq(tgMessages.direction, 'out'),
         lt(tgMessages.tgMessageId, questionAnchor),
+        sql`NOT ${holdingLineSql(tgMessages)}`,
       ),
     );
   const burstAfter = before[0]?.id ? BigInt(before[0].id) : null;

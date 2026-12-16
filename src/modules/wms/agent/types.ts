@@ -120,9 +120,11 @@ export interface DraftPolicyJson {
   noteCodes?: NoteCode[];
   /**
    * The reply is a tayyor matn the CODE wrote for a burst the model cannot answer (stage 1a P3, `system-reply.ts`): a
-   * voice note, a photo or file, a Pashto message. Absent = the model's own reply.
+   * voice note, a photo or file, a Pashto message — or (stage 1b P2) a HOLDING line born approved (holding.ts). Absent =
+   * the model's own reply. Read two ways (§10): the gate's `systemAck` is ⟨1a⟩'s three ACK reasons ONLY
+   * (`SYSTEM_REPLY_REASONS`) — a holding line never meets the gate; «not the model's words» is any mark at all.
    */
-  system?: SystemReplyReason;
+  system?: SystemDraftMark;
   /**
    * The code put the honest line in front of the model's reply, or wrote it alone (stage 1a P3, run `withBotAnswer` —
    * the customer asked whether we are a bot). A tayyor matn like `system`: the gate holds a Persian or Chinese one for
@@ -246,6 +248,13 @@ export type NoteCode = (typeof NOTE_CODES)[number];
 export const SYSTEM_REPLY_REASONS = ['voice', 'media', 'pashto'] as const;
 
 export type SystemReplyReason = (typeof SYSTEM_REPLY_REASONS)[number];
+
+/**
+ * Every mark a draft the CODE wrote may carry in `policy.system` (stage 1b P2): ⟨1a⟩'s three ACK reasons and the
+ * holding line (`'holding'`, holding.ts — born approved, so it meets no gate and no person). 1c adds `'closing'`.
+ */
+export const SYSTEM_DRAFT_MARKS = [...SYSTEM_REPLY_REASONS, 'holding'] as const;
+export type SystemDraftMark = (typeof SYSTEM_DRAFT_MARKS)[number];
 
 export interface OwnerAnswer {
   text: string;

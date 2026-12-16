@@ -97,8 +97,8 @@ describe('which lessons the prompt carries (spec §3.3 — the cap, binding)', (
 describe('where the lessons sit: the cached head, and nowhere else (spec §3.3 — placement)', () => {
   const lessons = [lesson(2, 'Mijoz «salom» desa, darrov narx so‘rama.'), lesson(1, 'Tovar nomini bilmay turib hisoblatishga yuborma.')];
   const base = { styleGuide: null, facts: [], priceArmed: false, calcPricing: false, persona: '', aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 } as const;
-  const bare = stableHead({ ...base, lessons: [] });
-  const taught = stableHead({ ...base, lessons });
+  const bare = stableHead({ askOwner: false, ...base, lessons: [] });
+  const taught = stableHead({ askOwner: false, ...base, lessons });
 
   it('no lesson, no block: the head is byte for byte the head it was before lessons existed', () => {
     expect(bare).not.toContain('TUZATISHLARI');
@@ -121,15 +121,15 @@ describe('where the lessons sit: the cached head, and nowhere else (spec §3.3 �
   });
 
   it('the same lesson set gives a byte-identical head — the cache is written once', () => {
-    expect(stableHead({ ...base, lessons: [...lessons] })).toBe(taught);
-    expect(stableHead({ ...base, lessons: lessons.map((l) => ({ ...l })) })).toBe(taught);
+    expect(stableHead({ askOwner: false, ...base, lessons: [...lessons] })).toBe(taught);
+    expect(stableHead({ askOwner: false, ...base, lessons: lessons.map((l) => ({ ...l })) })).toBe(taught);
     // A different order is a different head: the READER fixes the order, the head does not sort.
-    expect(stableHead({ ...base, lessons: [...lessons].reverse() })).not.toBe(taught);
+    expect(stableHead({ askOwner: false, ...base, lessons: [...lessons].reverse() })).not.toBe(taught);
   });
 
   it('the cap holds in the head itself, whatever a caller hands over', () => {
     const sixty = Array.from({ length: 60 }, (_, i) => lesson(60 - i));
-    const head = stableHead({ ...base, lessons: sixty });
+    const head = stableHead({ askOwner: false, ...base, lessons: sixty });
     expect(head.split('\n').filter((l) => l.startsWith('- Saboq '))).toHaveLength(40);
     expect(head).toContain(lesson(60).text);
     expect(head).not.toContain(lesson(20).text);
@@ -509,6 +509,7 @@ describe('the lesson’s rewrite and his own answer stay out of the «80 %» rec
     category: 'faq',
     autoSent: false,
     ownerTriggered: false,
+    systemBorn: false,
     ...over,
   });
 

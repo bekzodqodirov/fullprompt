@@ -2983,8 +2983,10 @@ export interface TurnPolicyInput extends Omit<PolicyInput, 'body' | 'fingerprint
  * is ever «fixed» by loosening it, stop (plan §7).
  *
  * Two rules are the turn's, not the message's: `questions` (⟨1a⟩ typed it per turn) is the whole turn's alone when
- * there are several parts, and G5 (the script, the gloss) is not asked of a `block` — its wording is a template in
- * the chat's language and the address is the fact's own script — nor of a whole turn that holds one. G10's same-text
+ * there are several parts, and G5 (the script, the gloss) is not asked of a part the CODE wrote — a `block`, whose
+ * wording is a template in the chat's language and whose address is the fact's own script, or a `holding` line (stage 1b
+ * P2, the lead's R5: a code-rendered tayyor matn in the chat's own language, holding.ts) — nor of a whole turn that
+ * holds one; the model's own prose parts are each still asked it alone. G10's same-text
  * count is per prose part, plus the joined text's for an all-prose turn; a holding line and a block are exempt. The
  * running reading is never sent as such, so it has no same-text count of its own.
  *
@@ -3003,15 +3005,17 @@ export function checkTurn(input: TurnPolicyInput): PolicyResult {
   const many = going.length > 1;
   const blocks: PolicyHit[] = [];
   const warnings: PolicyHit[] = [];
+  // The parts the CODE wrote — a block, a holding line: the script and the gloss are not theirs to answer for (R5).
+  const codeWritten = (kind: string) => kind === 'block' || kind === 'holding';
   for (const p of going) {
     const one = checkAgentReply({ ...world, body: p.body, fingerprintPeers: p.kind === 'prose' ? p.peers : 0 });
-    const kept = (h: PolicyHit) => !(p.kind === 'block' && h.rule === 'G5') && !(many && h.code === 'questions');
+    const kept = (h: PolicyHit) => !(codeWritten(p.kind) && h.rule === 'G5') && !(many && h.code === 'questions');
     blocks.push(...one.blocks.filter(kept));
     warnings.push(...one.warnings.filter(kept));
   }
   const allProse = going.every((p) => p.kind === 'prose');
-  const hasBlock = going.some((p) => p.kind === 'block');
-  const keptWhole = (h: PolicyHit) => h.code !== 'too_long' && !(hasBlock && h.rule === 'G5');
+  const hasCodePart = going.some((p) => codeWritten(p.kind));
+  const keptWhole = (h: PolicyHit) => h.code !== 'too_long' && !(hasCodePart && h.rule === 'G5');
   const ledgers: LedgerEntry[][] = [];
   readingsOf(
     going.map((p) => p.body),

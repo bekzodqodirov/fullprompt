@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { and, getTableColumns, inArray, sql, type SQL } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
 import { v7 as uuidv7 } from 'uuid';
@@ -28,6 +29,19 @@ export function partNoSql(row: PgTable | SQL = agentOutbox): SQL<number> {
 /** The part's kind — `part_kind` (0155) through `to_jsonb`, 'prose' when the column is not there. */
 export function partKindSql(row: PgTable | SQL = agentOutbox): SQL<string> {
   return sql<string>`coalesce(to_jsonb(${row}) ->> 'part_kind', 'prose')`;
+}
+
+/**
+ * Is the chat line `msg` (the drizzle `tg_messages` table, or a raw alias of it) the thread copy of a HOLDING line of
+ * ours — an outbox row of this chat on that Telegram message whose part is `holding` (stage 1b P2, last-out.ts)? Asked
+ * by every SQL reader of «our last answer»: the line said the answer is coming and answered nothing. Through
+ * `agent_outbox_message_idx`; one migration behind no row is a holding one (`partKindSql`). `${msg}.column`, never a
+ * drizzle column: inside the subquery an unqualified name binds to the subquery's own table (#128).
+ */
+export function holdingLineSql(msg: PgTable | SQL): SQL<boolean> {
+  return sql<boolean>`EXISTS (SELECT 1 FROM agent_outbox h
+     WHERE h.manager_user_id = ${msg}.manager_user_id AND h.peer_id = ${msg}.peer_id AND h.tg_message_id = ${msg}.tg_message_id
+       AND ${partKindSql(sql.raw('h'))} = 'holding')`;
 }
 
 /** A stored kind as the code's closed list — anything else (the reserved `file`/`first`, nobody's yet) reads as prose. */
@@ -216,6 +230,17 @@ export function rowPerPart(parts: readonly TurnPart[]): boolean {
  */
 export function turnMessages(parts: readonly TurnPart[], engineReady: boolean): number {
   return engineReady && rowPerPart(parts) ? parts.length : 1;
+}
+
+/**
+ * A positive 63-bit random id — Telegram's dedup key, minted ONCE per outbox row (ban-5): the approval's (decide.ts)
+ * and the holding line's (holding.ts) — every writer of `agent_outbox.random_id` mints here.
+ */
+export function mintRandomId(): bigint {
+  const b = randomBytes(8);
+  b[0] = b[0]! & 0x7f;
+  const v = b.readBigInt64BE(0);
+  return v === 0n ? 1n : v;
 }
 
 /** What every row of one approved turn shares — the approval's own fields (decide.ts). */

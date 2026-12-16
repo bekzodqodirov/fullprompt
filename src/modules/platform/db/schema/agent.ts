@@ -797,8 +797,13 @@ export const agentCases = pgTable(
     /** The draft that carried (or IS) this case's holding line — NULL while none was queued. */
     holdingDraftId: uuid('holding_draft_id').references(() => agentDrafts.id, { onDelete: 'set null' }),
     askedAt: timestamp('asked_at', { withTimezone: true }).notNull().defaultNow(),
-    /** The once-only claim of the deputy's copy (P3's escalation). */
+    /**
+     * The once-only claim of the case's SECOND call, as `agentDrafts.ownerRemindedAt` is a draft's: the deputy's copy
+     * on a seat whose cards climb (escalate.ts, his 5 b), the half-hour reminder on any other account (his 14).
+     */
     escalatedAt: timestamp('escalated_at', { withTimezone: true }),
+    /** The once-only claim of the case's card (`agent/case-card.ts`): the asking run, else the minute sweep — never both. */
+    cardedAt: timestamp('carded_at', { withTimezone: true }),
     answeredAt: timestamp('answered_at', { withTimezone: true }),
     answeredBy: uuid('answered_by').references(() => users.id),
     answer: text('answer'),

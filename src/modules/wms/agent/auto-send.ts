@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, isNull, lte, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull, lte, ne, sql, type SQL } from 'drizzle-orm';
 import { writeAudit, type AuditContext } from '../../platform/audit/service';
 import { db, type Db, type Tx } from '../../platform/db/client';
 import {
@@ -67,7 +67,7 @@ import {
 import type { DecideRefusal } from './decide';
 import type { NewDraft } from './drafts';
 import { gateLoopFor, loopTextOf } from './loop';
-import { outboxTurnRowFor, turnMessages } from './outbox-parts';
+import { holdingLineSql, outboxTurnRowFor, turnMessages } from './outbox-parts';
 import { readSendCaps } from './send-caps';
 import { isTashkentNight } from './send-step';
 import { sendWindowFor } from './send-window';
@@ -350,10 +350,12 @@ export async function autoPressedToday(managerUserId: string, now: Date): Promis
 }
 
 /**
- * Did the customer's burst — his lines since our last message, up to the one
+ * Did the customer's burst — his lines since our last ANSWER, up to the one
  * the draft answers — carry a photo, a voice note or a file? (§18.3: a message
  * that came with one never goes by itself.) Read from the stored chat, the
- * context's own measure (`has_media`), at the scheduling and at the press.
+ * context's own measure (`has_media`), at the scheduling and at the press. A
+ * holding line of ours answered nothing and ends no burst (stage 1b P2,
+ * `burstStartSql` — the context's `burstSince` in SQL).
  */
 async function burstHadMedia(d: Pick<AutoDraftShape, 'managerUserId' | 'peerId' | 'anchorTgMessageId'>): Promise<boolean> {
   const rows = await db.execute<{ media: boolean }>(sql`
@@ -363,18 +365,27 @@ async function burstHadMedia(d: Pick<AutoDraftShape, 'managerUserId' | 'peerId' 
        WHERE m.manager_user_id = ${d.managerUserId}::uuid AND m.peer_id = ${String(d.peerId)}::bigint
          AND m.direction = 'in' AND m.has_media AND f.deleted_at IS NULL
          AND m.tg_message_id <= ${String(d.anchorTgMessageId)}::bigint
-         AND m.tg_message_id > coalesce((
-           SELECT max(o.tg_message_id) FROM tg_messages o
-             LEFT JOIN tg_message_flags of2 ON of2.message_id = o.id
-            WHERE o.manager_user_id = ${d.managerUserId}::uuid AND o.peer_id = ${String(d.peerId)}::bigint
-              AND o.direction = 'out' AND of2.deleted_at IS NULL
-              AND o.tg_message_id < ${String(d.anchorTgMessageId)}::bigint), 0)
+         AND m.tg_message_id > ${burstStartSql(d)}
     ) AS media`);
   return rows[0]?.media === true;
 }
 
 /**
- * What the customer wrote in the burst the draft answers — his lines since our last message, up to the one the draft
+ * Where the burst the draft answers begins: the Telegram id of our newest live ANSWER before its line — a holding line
+ * of ours is not one (stage 1b P2, last-out.ts) — else 0. The ONE statement both burst readers below ask.
+ */
+function burstStartSql(d: Pick<AutoDraftShape, 'managerUserId' | 'peerId' | 'anchorTgMessageId'>): SQL {
+  return sql`coalesce((
+    SELECT max(o.tg_message_id) FROM tg_messages o
+      LEFT JOIN tg_message_flags of2 ON of2.message_id = o.id
+     WHERE o.manager_user_id = ${d.managerUserId}::uuid AND o.peer_id = ${String(d.peerId)}::bigint
+       AND o.direction = 'out' AND of2.deleted_at IS NULL
+       AND o.tg_message_id < ${String(d.anchorTgMessageId)}::bigint
+       AND NOT ${holdingLineSql(sql.raw('o'))}), 0)`;
+}
+
+/**
+ * What the customer wrote in the burst the draft answers — his lines since our last ANSWER, up to the one the draft
  * answers: the rows `burstHadMedia` reads, their text. The complaint tripwire reads them (stage 1a P3, complaint.ts), at
  * the scheduling and again at the press.
  */
@@ -385,12 +396,7 @@ async function burstTexts(d: Pick<AutoDraftShape, 'managerUserId' | 'peerId' | '
      WHERE m.manager_user_id = ${d.managerUserId}::uuid AND m.peer_id = ${String(d.peerId)}::bigint
        AND m.direction = 'in' AND f.deleted_at IS NULL
        AND m.tg_message_id <= ${String(d.anchorTgMessageId)}::bigint
-       AND m.tg_message_id > coalesce((
-         SELECT max(o.tg_message_id) FROM tg_messages o
-           LEFT JOIN tg_message_flags of2 ON of2.message_id = o.id
-          WHERE o.manager_user_id = ${d.managerUserId}::uuid AND o.peer_id = ${String(d.peerId)}::bigint
-            AND o.direction = 'out' AND of2.deleted_at IS NULL
-            AND o.tg_message_id < ${String(d.anchorTgMessageId)}::bigint), 0)
+       AND m.tg_message_id > ${burstStartSql(d)}
      ORDER BY m.tg_message_id`);
   return rows.map((r) => r.body ?? '');
 }

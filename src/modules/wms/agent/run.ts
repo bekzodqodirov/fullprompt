@@ -20,17 +20,20 @@ import type { PromptLesson } from './lesson-rules';
 import { promptLessons } from './lessons';
 import { AGENT_LIMITS } from './limits';
 import { loopFactsFor, loopNoticeOnce, loopVerdict, type LoopVerdict } from './loop';
+import { lastOutAny } from './last-out';
 import { detectLocale, dominantScript, greetingLean, uzbekEndingLean, type AgentLocale } from './locale';
 import { askedLocation, customerNumberSources, policyFor, splitUrls, type PolicyMemory } from './policy-input';
 import { chatBlock, runTail, stableHead } from './prompt';
 import { EDIT_ATTEMPT_BASE, JOB_AGENT_INBOUND, type AgentInboundJob } from './queues';
 import { capReached, dayRunCounts } from './today';
-import { addsALoadIn, belowTruckMinimumFacts, ourChinaPlaces, runTool, toolSpecsFor, TRUCK_SECTIONS, type ChecklistState, type ToolOutcome } from './tools';
+import { addsALoadIn, belowTruckMinimumFacts, ourChinaPlaces, runTool, toolSpecsFor, TRUCK_SECTIONS, type AskChat, type ChecklistState, type ToolOutcome } from './tools';
 import { calcPricingFor, statedCalcMarks } from './calc-price';
 import { chinaMentions, namedOrigins, originMentions } from './origin';
 import { asksIfBot, draftWorthy, mentionsRail, RAIL_OWNER_QUESTION } from './worthy';
 import { linesAfterOurSends, linesFirstJudged, systemLocaleOf, systemReasonOf, systemReplyFor } from './system-reply';
-import { customerLabel, draftFromRun, writeDraft, writeNotice, type CalcChainOver, type ComposedAction, type WriteDraftResult } from './drafts';
+import { burstSeenAt, customerLabel, draftFromRun, writeDraft, writeNotice, type CalcChainOver, type ComposedAction, type WriteDraftResult } from './drafts';
+import { chatOpenCases, holdingFor, liveHolding, queueHoldingLine, type HoldingDecision, type HoldingWrite, type OpenCaseLine } from './holding';
+import type { CaseTold } from './case-card';
 import { knownNamesFor } from './chat-names';
 import { answerHoldsFigure, ownerPersonalOf } from './owner-answer';
 import type { ForcedQuestion, NoteCode, SystemReplyReason } from './types';
@@ -317,6 +320,13 @@ export async function runLoop(input: {
    * says this number in every round, and the loop hands it on to `withTurn`, which fits the reply into it.
    */
   turnParts: number;
+  /**
+   * The chat a question to a person opens its case in (stage 1b P2, tools `ask_owner`) — the inbound run's, on a
+   * database with the engine's tables. Non-null: `ask_owner` is offered, `compose_reply` carries no question of the
+   * model's own, and the head's rules name `ask_owner`. Null (an owner-started run, one migration behind): the tools,
+   * the schema and the head are today's, byte for byte. REQUIRED, so no caller offers a tool it cannot answer.
+   */
+  ask: AskChat | null;
 }): Promise<LoopResult> {
   const { ctx } = input;
   const started = input.now().getTime();
@@ -345,6 +355,7 @@ export async function runLoop(input: {
     calcPricing: input.calcPricing,
     calcRequestId: input.calcRequestId,
     aviaDays: input.aviaDays,
+    ask: input.ask,
   };
   for (let round = 0; round < AGENT_LIMITS.maxToolRounds; round++) {
     if (input.now().getTime() - started > LOOP_WALL_MS) throw new Error('wall_clock');
@@ -359,10 +370,11 @@ export async function runLoop(input: {
         persona: input.persona,
         aviaDays: input.aviaDays,
         turnParts: input.turnParts,
+        askOwner: input.ask !== null,
       }),
       system: runTail({ day: input.day, canary: input.canary }),
       messages,
-      tools: toolSpecsFor({ calcPricing: input.calcPricing, aviaDays: input.aviaDays }),
+      tools: toolSpecsFor({ calcPricing: input.calcPricing, aviaDays: input.aviaDays, ask: input.ask !== null }),
       maxTokens: AGENT_MAX_TOKENS,
     });
     if (res.usage) {
@@ -383,7 +395,7 @@ export async function runLoop(input: {
         out = await runTool(u.name, u.input, env);
       } catch (err) {
         logger.warn({ err, tool: u.name }, '[agent] tool failed');
-        out = { ok: false, text: 'Vosita ishlamadi — buni aytma, needs_owner.', sources: [] };
+        out = { ok: false, text: input.ask ? "Vosita ishlamadi — buni aytma; kerak bo'lsa ask_owner." : 'Vosita ishlamadi — buni aytma, needs_owner.', sources: [] };
       }
       // The estimate flag is the TOOL's own (`ToolOutcome.estimate`: a priced yo'lkira or avia answer), never read
       // off its text: `below_minimum` and every refusal carry false (spec §1.1).
@@ -498,7 +510,10 @@ async function eligibilityFacts(
     // The inbound run's clock (SPEC-P2-v2 K2); an owner-triggered run puts its trigger's in.
     anchorMaxAgeMs: anchorMaxAgeMsForTrigger('inbound'),
     anchorAutoSent: anchor.autoSent,
-    lastOutAt: ctx.lastOut?.sentAt ?? null,
+    // RAW, a holding line included (stage 1b P2 ⭐): an auto-responder echoes «…javobini shu yerga yozaman» within
+    // seconds exactly as it echoes an answer — the echo window is the one reader of «our last line» that does not step
+    // over it (last-out `lastOutAny`); `ctx.lastOut` is our last ANSWER.
+    lastOutAt: lastOutAny(ctx.messages)?.sentAt ?? null,
     peerTypingAt: conv?.typingAt ?? null,
     loop: loopRan.signals.length > 0 || loopRan.held,
     loopVerdict: loopRan,
@@ -740,6 +755,11 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     const calcArmed = await calcActArmed();
     // …and whether it quotes the VED's answers with his markup (SPEC-P2-v2 §2.3): a chat with an answered linked job.
     const calcPricing = await calcPricingFor(ctx);
+    // The chat a question to a person opens its case in (stage 1b P2, tools `ask_owner`): the model's run, where the
+    // engine's tables are. A tayyor matn calls no model and asks nobody; one migration behind, the run is today's.
+    const seen = burstSeenAt(ctx);
+    const ask: AskChat | null =
+      !system && (await agentEngineReady()) ? { runId, anchorTgMessageId: anchorId, burstSeenAt: seen ? new Date(seen) : null } : null;
     // A tayyor matn calls no model (stage 1a P3): its reply is the code's, its tokens zero, and every step below is the
     // one any reply takes. The model's run reads the persona's name once, like the lessons — and the flight's days
     // (stage 1a P7), which the head, the avia tool and the memory then all say alike.
@@ -761,6 +781,7 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
           persona: await readAgentPersonaName(),
           aviaDays: await aviaDays(),
           turnParts: await turnPartsAllowed(),
+          ask,
         });
     settle = {
       inputTokens: loop.usage.inputTokens,
@@ -773,19 +794,25 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     // «Botmisiz?» answered by code before anything judges the reply (his 1 b): the honest line in front of it — or, when
     // the model wrote nothing (the burst asked only that), as the reply itself. A tayyor matn is the code's whole reply:
     // no road rule reads it («send it as text» is no hand-over in a flight's chat). Then the turn is put together
-    // (stage 1b P1): the parts fitted into the messages rule 3 allowed, the joined text made from them.
-    const drafted = withTurn(
-      system ? loop.compose : withBotAnswer(withAviaRule(withRailRule(loop.compose, ctx), loop, ctx, act), ctx),
-      loop.turnParts,
-    );
-    if (!drafted.replyNeeded && !drafted.needsOwner) {
+    // (stage 1b P1): the parts fitted into the messages rule 3 allowed, the joined text made from them — and (P2) the
+    // holding line the chat's open questions owe, as its last part, when it rides the model's words.
+    const composed = system ? loop.compose : withBotAnswer(withAviaRule(withRailRule(loop.compose, ctx), loop, ctx, act), ctx);
+    // The questions this run put to a person (stage 1b P2, `ask_owner`): the cases it opened, or found open.
+    const asked = loop.outcomes.flatMap((o) => (o.case ? [o.case] : []));
+    if (!composed.replyNeeded && !composed.needsOwner) {
+      // Nothing for the customer but the question went: the holding line alone, then the case's card (stage 1b P2).
+      // (The turn's parts change neither flag, so this is asked before anything about a line is read.)
+      await afterQuestions(ctx, asked, { draftId: null, forced: false }, t);
       settle = { ...settle, outcome: 'no_reply', error: null };
       return { outcome: 'no_reply' };
     }
+    const holding = await holdingOwed(ctx, composed, asked, t);
+    const rides = holding !== null && holding.ride && holding.decision.ok;
+    const drafted = withTurn(composed, loop.turnParts, rides && holding.decision.ok ? holding.decision.text : null);
 
     const memory = memoryFor(ctx, loop, facts, canary);
     // Every message of the turn as its own, and the whole as one (`checkTurn`, stage 1b P1).
-    const policy = await policyFor({
+    const judged = await policyFor({
       managerUserId: ctx.managerUserId,
       peerId: ctx.peerId,
       parts: partsOfReply(drafted),
@@ -796,7 +823,17 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     // `validateActions` fills in the codes of the notes it writes.
     const noteCodes: NoteCode[] = [];
     // A draft the avia guard holds asks him for the address (review R2).
-    const c = withAviaGuard(drafted, policy, loop, ctx);
+    const guarded = withAviaGuard(drafted, judged, loop, ctx);
+    // A turn the guard forced only NOW carries a line it may not (stage 1b P2): his ✏️ replaces the whole turn and would
+    // drop it. So the turn is put together again without the line and judged again — what is judged is what is written —
+    // and the line goes alone after the write (`afterQuestions`: the case is still owed).
+    const forcedLate = rides && guarded.needsOwner;
+    const bare = forcedLate ? withTurn(composed, loop.turnParts, null) : null;
+    const policy = bare
+      ? await policyFor({ managerUserId: ctx.managerUserId, peerId: ctx.peerId, parts: partsOfReply(bare), memory, strip: stripFor(ctx) })
+      : judged;
+    const c = bare ? withAviaGuard(bare, policy, loop, ctx) : guarded;
+    const ridesNow = rides && !forcedLate;
     const { actions, notes } = validateActions(c, ctx, loop.outcomes, t, noteCodes);
     const many = settleCalcPrices(memory, c);
     if (many) {
@@ -825,7 +862,21 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
 
     // A tayyor matn read none of his lessons: its draft says so (§3.7 counts a lesson's rate by the drafts that read it).
     const lessonSet = system ? null : taught.mark;
-    const input = { runId, ctx, compose: c, policy, memory, actions, notes, noteCodes, lessonSet, calcCardLine: calcCardLineOf(loop.outcomes), system };
+    const input = {
+      runId,
+      ctx,
+      compose: c,
+      policy,
+      memory,
+      actions,
+      notes,
+      noteCodes,
+      lessonSet,
+      calcCardLine: calcCardLineOf(loop.outcomes),
+      system,
+      // The cases whose holding line rides this turn — pointed at the draft inside its own transaction (stage 1b P2).
+      ...(ridesNow && holding ? { holdingCaseIds: holding.caseIds } : {}),
+    };
     // «O'zi yuborish» (§18.3) — the INBOUND run's alone: judged on the very row about to be written,
     // after the policy and the actions, and written beside it in `createDraft`'s own transaction.
     const autoPlan = await autoPlanFor({ draft: autoShapeOf(draftFromRun(input)), tools: loop.tools, now: now() });
@@ -849,6 +900,10 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
         target: [agentConversations.managerUserId, agentConversations.peerId],
         set: { locale, updatedAt: new Date() },
       });
+    // The questions this run put to a person (stage 1b P2): a holding line still owed after the write goes alone — for
+    // the chat's open cases, or for a draft a rule held for his ✏️ — and each case it OPENED gets its card. Never at the
+    // draft's cost.
+    await afterQuestions(ctx, asked, { draftId: written.kind === 'written' ? written.draftId : null, forced: c.needsOwner }, t);
     // A big load tells the people he chose (stage 1a §4.5, his 3 b) — once the draft is written, «AI javob
     // tayyorladi», and never at the draft's cost: its own catch. Dynamic, like the sweep's steps: the signal's
     // modules are the job's, not every run's import.
@@ -1920,11 +1975,152 @@ export function withBotAnswer(
  * rule 3 allowed (`agent_turn_max_parts`) — more parts than that are folded into the last one, never dropped — and the
  * joined text made from them, so `replyText` and the parts say one thing for every step after. Runs on both run paths
  * after the rules that rewrite the reply (`withBotAnswer`) and before the empty-reply test and the policy: the policy
- * judges the turn as it will be sent. P2 adds the holding line here, 1c the blocks — one place a turn is made.
+ * judges the turn as it will be sent. P2 adds the holding line here (`holding`: the code's sentence, the turn's LAST
+ * part — holding.ts; never on a turn with no words of the model's, which `queueHoldingLine` sends alone), 1c the blocks
+ * — one place a turn is made.
  */
-export function withTurn(c: ComposeReply, max: number): ComposeReply {
-  const parts = composeTurn({ prose: proseOf(partsOfReply(c)).map((p) => p.body), max });
+export function withTurn(c: ComposeReply, max: number, holding: string | null = null): ComposeReply {
+  const prose = proseOf(partsOfReply(c)).map((p) => p.body);
+  const parts = composeTurn({ prose, holding: prose.some((p) => p.trim() !== '') ? holding : null, max });
   return { ...c, parts, replyText: joinParts(parts) };
+}
+
+/**
+ * After a run's draft (or its «no reply»), what the chat's questions to a person still owe (stage 1b P2), read FRESH —
+ * the write may have carried a line, pressed it, or found his ✏️ in the way:
+ *
+ * - a holding line goes ALONE for the open cases still owed (`owedAlone`), one line answering for all of them
+ *   (`others`); a case closed since the read (`gone`) passes the turn to the next;
+ * - else, for a draft a rule held for his ✏️ (rail's price, the flight's address — the customer waits for him too), the
+ *   draft's own line — one line per turn: when a case's line was tried, it told the customer;
+ * - and every case this run OPENED gets its card, saying whether the customer was told (`toldOf`).
+ *
+ * Logged, never thrown: the reply is written already, and the sweep writes a card a crash left out (case-card
+ * `cardMissingCases`). A line write that THROWS reads «failed» on the card, never «told».
+ */
+async function afterQuestions(
+  ctx: AgentContext,
+  asked: readonly { id: string; created: boolean }[],
+  draft: { draftId: string | null; forced: boolean },
+  now: Date,
+): Promise<void> {
+  try {
+    if (!(await agentEngineReady())) return;
+    const askedIds = new Set(asked.map((a) => a.id));
+    const open = await chatOpenCases(ctx.managerUserId, ctx.peerId);
+    const owed = open.filter((l) => owedAlone(l, askedIds));
+    const locale = systemLocaleOf(customerLocaleOf(ctx).locale, ctx.customerScript);
+    let lone: CaseTold = null;
+    let tried = false;
+    const covered = new Set<string>();
+    for (let i = 0; i < owed.length; i++) {
+      const head = owed[i]!;
+      const others = owed.slice(i + 1).map((l) => l.id);
+      const w = await lineAlone({ case: { id: head.id, others }, key: 'question', locale }, now, ctx);
+      if (w !== 'failed' && !w.ok && w.refusal === 'gone') continue;
+      tried = true;
+      lone = toldOfWrite(w);
+      for (const id of [head.id, ...others]) covered.add(id);
+      break;
+    }
+    if (!tried && draft.forced && draft.draftId) {
+      await lineAlone({ draft: { id: draft.draftId }, key: 'question', locale }, now, ctx);
+    }
+    const opened = asked.filter((a) => a.created);
+    if (opened.length > 0) {
+      const { writeCaseCard } = await import('./case-card');
+      for (const a of opened) {
+        const line = open.find((l) => l.id === a.id);
+        await writeCaseCard(a.id, { told: toldOf(line, draft.draftId, covered.has(a.id) ? lone : null) });
+      }
+    }
+  } catch (err) {
+    logger.warn({ err, managerUserId: ctx.managerUserId }, '[agent] a question’s holding line or card not written');
+  }
+}
+
+/** One lone holding line, its throw kept to its own catch: «failed» — the card says the customer was not told. */
+async function lineAlone(
+  input: Parameters<typeof queueHoldingLine>[0],
+  now: Date,
+  ctx: Pick<AgentContext, 'managerUserId'>,
+): Promise<HoldingWrite | 'failed'> {
+  try {
+    return await queueHoldingLine(input, { now });
+  } catch (err) {
+    logger.warn({ err, managerUserId: ctx.managerUserId }, '[agent] a holding line not written');
+    return 'failed';
+  }
+}
+
+/**
+ * Does this open case owe a line ALONE, after the write (stage 1b P2)? Never once its line went (`went`: one line per
+ * case). A question asked THIS run is owed unless a reply nobody has decided yet carries its line (`liveHolding` — the
+ * write just pointed it there, or his ✏️ holds it); a case asked earlier only when the reply that carried its line was
+ * replaced before it went (`superseded`). Nothing else re-owes a line: a reply he rejected or took over, a line that
+ * failed or was cancelled, a case whose line was refused — the customer is not told twice of one question by a retry.
+ */
+export function owedAlone(l: Pick<OpenCaseLine, 'id' | 'went' | 'holdingStatus'>, askedIds: ReadonlySet<string>): boolean {
+  if (l.went) return false;
+  return (askedIds.has(l.id) && !liveHolding(l.holdingStatus)) || l.holdingStatus === 'superseded';
+}
+
+/**
+ * Does this open case's line ride the reply about to be written (stage 1b P2, BEFORE the write)? A question asked this
+ * run, or one whose line rode a reply the new one replaces — `superseded`, or the chat's `pending` reply, which
+ * `createDraft` supersedes on this very write (at most one live reply per chat). Never a reply under his ✏️: the write
+ * finds it and writes nothing (`editing`).
+ */
+export function ridesNext(l: Pick<OpenCaseLine, 'id' | 'went' | 'holdingStatus'>, askedIds: ReadonlySet<string>): boolean {
+  if (l.went) return false;
+  return askedIds.has(l.id) || l.holdingStatus === 'superseded' || l.holdingStatus === 'pending';
+}
+
+/** A lone line's write as the case's card says it: told (alone), why not — or nothing to say (`gone`). */
+export function toldOfWrite(w: HoldingWrite | 'failed'): CaseTold {
+  if (w === 'failed') return { ok: false, refusal: 'failed' };
+  if (w.ok || w.refusal === 'held') return { ok: true, withReply: false };
+  return w.refusal === 'gone' ? null : { ok: false, refusal: w.refusal };
+}
+
+/**
+ * What a case's card says of the customer (stage 1b P2), from the case as the post-write read found it: its line rode
+ * the reply this run WROTE (told with the reply); a lone line was tried for it (`lone`, that write's word); its line is
+ * on its way or waits on an undecided reply (told); else nothing — the card says no word of a line (a case closed
+ * meanwhile goes with its own status).
+ */
+export function toldOf(
+  line: Pick<OpenCaseLine, 'holdingDraftId' | 'holdingStatus' | 'went'> | undefined,
+  writtenDraftId: string | null,
+  lone: CaseTold,
+): CaseTold {
+  if (!line) return null;
+  if (writtenDraftId !== null && line.holdingDraftId === writtenDraftId) return { ok: true, withReply: true };
+  if (lone !== null) return lone;
+  return line.went || liveHolding(line.holdingStatus) ? { ok: true, withReply: false } : null;
+}
+
+/**
+ * The holding line the reply about to be written may carry (stage 1b P2, holding.ts): the chat's open cases whose line
+ * rides it (`ridesNext`), in the language the reply is written in — or the chat's, as the tayyor matn reads it, when the
+ * run writes no words of its own. `ride`: the line goes as the turn's last part — only on the model's words for the
+ * customer, never on a forced question (his ✏️ replaces the whole turn, and would drop the line); otherwise what is
+ * still owed goes alone after the write (`afterQuestions`). Null one migration behind or with nothing owed.
+ */
+async function holdingOwed(
+  ctx: AgentContext,
+  c: ComposeReply,
+  asked: readonly { id: string; created: boolean }[],
+  now: Date,
+): Promise<{ caseIds: string[]; ride: boolean; decision: HoldingDecision } | null> {
+  if (!(await agentEngineReady())) return null;
+  const askedIds = new Set(asked.map((a) => a.id));
+  const caseIds = (await chatOpenCases(ctx.managerUserId, ctx.peerId)).filter((l) => ridesNext(l, askedIds)).map((l) => l.id);
+  if (caseIds.length === 0) return null;
+  const ride = c.replyNeeded && !c.needsOwner && proseOf(partsOfReply(c)).some((p) => p.body.trim() !== '');
+  const locale = ride ? c.language : systemLocaleOf(customerLocaleOf(ctx).locale, ctx.customerScript);
+  const decision = await holdingFor({ key: 'question', locale, managerUserId: ctx.managerUserId, peerId: ctx.peerId, now });
+  return { caseIds, ride, decision };
 }
 
 /**
@@ -2346,6 +2542,9 @@ export async function runOwnerTriggered(
       persona,
       aviaDays: await aviaDays(),
       turnParts: await turnPartsAllowed(),
+      // An owner-started run asks nobody (stage 1b P2): it carries an answer, a lesson or a VED price of a person's —
+      // its tools, its schema and its head are today's.
+      ask: null,
     });
     settle = {
       inputTokens: loop.usage.inputTokens,

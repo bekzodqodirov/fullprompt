@@ -374,6 +374,9 @@ export const UNMUTABLE_TYPES = [
   'AgentMorning',
   'AgentSample',
   'AgentLiveness',
+  // Stage 1b (0155, docs/ai-toliq/qurish/STAGE-1B-1C.md §4.2): a question the AI put to the person who speaks for its
+  // number. The customer was told «so'rab beraman» and waits on the answer; a muted card is a customer nobody answers.
+  'AgentCase',
 ] as const;
 
 export type UnmutableType = (typeof UNMUTABLE_TYPES)[number];

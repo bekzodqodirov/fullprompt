@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lt, ne, sql } from 'drizzle-orm';
 import { db, type Db, type Tx } from '../../platform/db/client';
 import { agentCases } from '../../platform/db/schema';
 import { agentEngineReadyOn } from './config';
 import { isAgentTopic, type AgentTopic } from './designations';
 import { holdsNumeral, namesCurrency } from './digits';
 import { lessonShapeRefusal } from './lesson-money';
+import { partKindSql } from './outbox-parts';
+import { OUTBOX_GOING } from './today';
 
 /**
  * The ONE writer of `agent_cases` (0155; stage 1b §4.2): a question the machine puts to a PERSON lives here, beside
@@ -137,4 +139,110 @@ export async function openCase(input: OpenCaseInput, handle: Db | Tx = db): Prom
     if (open) return { ok: true, caseId: open.id, created: false };
   }
   return { ok: false, refusal: 'busy' };
+}
+
+/**
+ * The SQL twin of «this case's line went»: the draft the case points at holds a holding part that is on its way or
+ * out (`OUTBOX_GOING` — queued for the pump, parked for the morning, being sent, sent, or perhaps sent). A pending
+ * draft has no outbox rows at all, so a line that merely rides a reply nobody has pressed has not gone.
+ */
+export const caseLineWentSql = sql`EXISTS (
+  SELECT 1 FROM agent_outbox o
+   WHERE o.draft_id = ${agentCases}.holding_draft_id
+     AND ${partKindSql(sql.raw('o'))} = 'holding'
+     AND o.status IN (${sql.join(OUTBOX_GOING.map((s) => sql`${s}`), sql`, `)}))`;
+
+/**
+ * Point cases at the draft that carries their holding line (§4.2: one line per case). Two callers: the holding line's
+ * own draft (`holding.ts queueHoldingLine` — its case was locked and re-read `open` in that very transaction, so
+ * nothing is asked again; the other open cases the same line answers for are pointed `openOnly`) and the reply draft a
+ * line rode on as its last part (`drafts.ts createDraft` — a case may have been answered since the run read it, so
+ * only an OPEN case is pointed: the line still goes, it was written for a question that stood when it was asked, and
+ * an answered case's clock no longer needs it).
+ *
+ * Never OFF a draft whose line already went (`caseLineWentSql`): the case keeps pointing at the draft that really told
+ * the customer, so the week clock (`anchor-clock.ts`) and «did its line go» (`caseLineWentSql`) read what happened. The
+ * one way there: the earlier reply carrying the line is pressed while a later run writes the reply that replaces it —
+ * the later reply keeps its holding part, and the pump's live head cancels it whole (the earlier reply's prose is an
+ * out line newer than its anchor, which only this turn's own parts and holding rows are forgiven), so the customer
+ * reads the line once.
+ */
+export async function pointCaseHolding(
+  tx: Tx,
+  caseIds: readonly string[],
+  draftId: string,
+  opts: { openOnly: boolean },
+): Promise<void> {
+  if (caseIds.length === 0) return;
+  await tx
+    .update(agentCases)
+    .set({ holdingDraftId: draftId })
+    .where(
+      and(
+        inArray(agentCases.id, [...caseIds]),
+        opts.openOnly ? eq(agentCases.status, 'open') : undefined,
+        sql`NOT ${caseLineWentSql}`,
+      ),
+    );
+}
+
+/**
+ * The once-only claim of a case's CARD (`carded_at`): the asking run takes it beside its reply, the minute sweep when
+ * the run did not (a run that died between the case and its card) — one card per case, never two. True when this
+ * caller holds the claim; a case no longer open is never carded (nobody is asked a question already answered).
+ */
+export async function claimCaseCard(tx: Tx, caseId: string, now: Date): Promise<boolean> {
+  const rows = await tx
+    .update(agentCases)
+    .set({ cardedAt: now })
+    .where(and(eq(agentCases.id, caseId), isNull(agentCases.cardedAt), eq(agentCases.status, 'open')))
+    .returning({ id: agentCases.id });
+  return rows.length > 0;
+}
+
+/**
+ * The once-only claim of a case's SECOND call (`escalated_at`) — what `agent_drafts.owner_reminded_at` is for a draft:
+ * on the seat that climbs, its card going to the deputy too (escalate.ts, his 5 b); on an account that does not, the
+ * one half-hour reminder (jobs `remindOwnerQuestions`, his 14). Never both for one case: an account either climbs or
+ * is reminded (`escalatingSeat`). True when this caller holds the claim; only a carded, open case is called again.
+ */
+export async function claimCaseEscalation(tx: Tx, caseId: string, now: Date): Promise<boolean> {
+  const rows = await tx
+    .update(agentCases)
+    .set({ escalatedAt: now })
+    .where(
+      and(
+        eq(agentCases.id, caseId),
+        isNull(agentCases.escalatedAt),
+        eq(agentCases.status, 'open'),
+        sql`${agentCases.cardedAt} IS NOT NULL`,
+      ),
+    )
+    .returning({ id: agentCases.id });
+  return rows.length > 0;
+}
+
+/**
+ * The half-hour reminder's claim over CASES (his 14, beside the drafts' own in jobs `remindOwnerQuestions`): every
+ * open, carded case asked before `cutoff` and not yet called again — on every account but the one whose cards climb
+ * (`exceptManager`: the seat, which the deputy's copy calls instead). One statement, so two sweeps at once claim each
+ * case once. Returns what it claimed, for the reminder's count and the chat its notice names.
+ */
+export async function claimCaseReminders(
+  cutoff: Date,
+  exceptManager: string | null,
+): Promise<{ managerUserId: string; peerId: bigint; askedAt: Date }[]> {
+  return db
+    .update(agentCases)
+    .set({ escalatedAt: sql`now()` })
+    .where(
+      and(
+        eq(agentCases.status, 'open'),
+        isNull(agentCases.escalatedAt),
+        sql`${agentCases.cardedAt} IS NOT NULL`,
+        lt(agentCases.askedAt, cutoff),
+        exceptManager === null ? undefined : ne(agentCases.managerUserId, exceptManager),
+      ),
+    )
+    .returning({ managerUserId: agentCases.managerUserId, peerId: agentCases.peerId, askedAt: agentCases.askedAt });
 }
