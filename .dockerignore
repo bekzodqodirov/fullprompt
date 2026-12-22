@@ -12,3 +12,10 @@ playwright-report
 .github
 docs
 *.md
+# A dump copied beside the project to be restored (docs/BACKUP.md), or the
+# folder of them UPDATE.md takes to a laptop: `COPY . .` would put the whole
+# company into the migrate / tg-listen image and leave it in the build cache.
+*.dump
+*.dump.*
+backup-*
+minio.tar.gz

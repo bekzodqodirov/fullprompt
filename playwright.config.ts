@@ -76,6 +76,9 @@ export default defineConfig({
       // by the hour of the run (liveness `livenessOn`, #183). The spec that
       // draws the row puts it in and takes it out itself.
       AGENT_LIVENESS: 'off',
+      // The evening's dump to Telegram: this server has a bot token and no dumps, so the sweep would complain by
+      // the hour of the run (backup/telegram `backupTelegramOn`, #183).
+      BACKUP_TELEGRAM: 'off',
       // The forced-off reminder (his 18 a) claims a slot of the real clock's day and queues a copy to whoever the
       // designations name whenever a sweep finds the agent stopped by the machine — a spec that leaves it so would
       // leave both for every later spec (off-reminder `offReminderOn`, #183).
