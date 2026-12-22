@@ -375,7 +375,7 @@ Bu raundda migratsiya bor: **0136** — deploydan keyin son **137** bo‘ladi
 
 ## Fayllar darhol yuklanadi (2026-12-22, migratsiyasiz) — tekshiruv tartibi
 
-O‘zining migratsiyasi YO‘Q; pastdagi 0155 bilan birga chiqsa son **156** bo‘ladi. Kod yangilanishi: `curl -s https://gsrwms.uz/api/version` BUGUNGI vaqtni
+O‘zining migratsiyasi YO‘Q; pastdagi 0155 va 0156 bilan birga chiqadi, son **157** bo‘ladi. Kod yangilanishi: `curl -s https://gsrwms.uz/api/version` BUGUNGI vaqtni
 ko‘rsatishi kerak. **tg-listen ham qayta qurilsin**
 (`docker compose --profile https --profile telegram up -d --build`).
 
@@ -430,9 +430,17 @@ Keyinchalik faqat `ops/backup.sh` o‘zgargan bo‘lsa, `up -d` uni konteynerga 
 
 Faylni tiklash tartibi — `docs/BACKUP.md` → «Tiklash».
 
+## Zavod reyslari planda (2026-12-22, 0156) — tekshiruv tartibi
+
+1. Migratsiyalar soni repodagi fayllar soniga teng (4-bo'lim), `/api/version` bugungi vaqt.
+2. Reja → «+»: sklad tanlanganda pastda «🏭 Zavoddan keladigan yuk» chiqadi (shu skladga ochiq reys bo'lsa).
+3. Bitta reysni belgilab yuboring, rejada u «Zavoddan keladigan yuk» bo'limida turadi; agent Excelini oching.
+4. Tasdiqlang: mashina kartasida «🏭 zavoddan kutilmoqda» qatori chiqadi.
+5. O'sha reys qabul qilingandan keyin karobkalar mashinaning rejasida o'zi paydo bo'ladi.
+
 ## Yuk berish — sanab, taqiqsiz (2026-12-22, migratsiyasiz) — tekshiruv tartibi
 
-O‘zining migratsiyasi YO‘Q; pastdagi 0155 bilan birga chiqsa son **156** bo‘ladi. Kod yangilanishi: `curl -s https://gsrwms.uz/api/version` BUGUNGI vaqtni
+Migratsiya YO‘Q — son o‘zgarmaydi (**155**). Kod yangilanishi: `curl -s https://gsrwms.uz/api/version` BUGUNGI vaqtni
 ko‘rsatishi kerak. **tg-listen ham qayta qurilsin**
 (`docker compose --profile https --profile telegram up -d --build`) — xodimlarga boradigan xabarlar o‘zgardi.
 

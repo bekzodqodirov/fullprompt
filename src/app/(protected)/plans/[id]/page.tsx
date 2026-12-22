@@ -14,6 +14,9 @@ import { CustomFieldsPanel } from '@/components/custom-fields-panel';
 import { TasksPanel } from '@/components/tasks-panel';
 import { inScope } from '@/modules/platform/rbac/scope';
 import { codeIdentity } from '@/modules/wms/labels/code-identity';
+import { factoryOfVersion, planFactoryReady } from '@/modules/wms/planning/factory';
+import { addSums } from '@/modules/wms/planning/factory-view';
+import { FactorySumLine } from '@/components/factory-sum';
 import { planRoadReady, roadOfVersion } from '@/modules/wms/planning/road';
 import { planLinesView } from '@/modules/wms/planning/plan-lines';
 import { LotGoodsName } from '@/components/lot-goods-name';
@@ -28,6 +31,7 @@ export default async function PlanDetailPage({ params }: { params: Promise<{ id:
   if (!actor.permissions.has('plans.manage')) redirect('/');
   const t = await getTranslations('plans');
   const ttr = await getTranslations('taxRefund');
+  const tf = await getTranslations('planFactory');
   const format = await getFormatter();
 
   const dest = aliasedTable(warehouses, 'dest');
@@ -78,6 +82,10 @@ export default async function PlanDetailPage({ params }: { params: Promise<{ id:
   // the approval what of it is still awaited, came, or never came.
   const roadByLine = current ? await roadOfVersion(db, await planRoadReady(), current.id) : new Map();
   const approved = current?.agentVerdict === 'approved';
+  // Factory cargo of the plan (docs/ZAVOD-PLANDA.md): what was promised, and
+  // after the approval whether it came. What came is a lot of the list above.
+  const loads = current ? await factoryOfVersion(db, await planFactoryReady(), current.id) : [];
+  const loadsSum = addSums(loads.map((l) => l.sum));
 
   return (
     <div className="mx-auto max-w-lg space-y-4 md:max-w-3xl">
@@ -112,6 +120,11 @@ export default async function PlanDetailPage({ params }: { params: Promise<{ id:
             v{current.versionNo} · {current.totalBoxes} 📦 · {current.totalKg} kg · {current.totalM3} m³
           </p>
         )}
+        {(loadsSum.boxesWithoutKg > 0 || loadsSum.boxesWithoutM3 > 0) && (
+          <p className="text-sm font-semibold text-warn" data-testid="plan-total-unknown">
+            ⚠️ {tf('totalUnknown')}
+          </p>
+        )}
         <div className="flex flex-wrap gap-2">
           <a
             href={`/api/plans/${plan.id}/xlsx`}
@@ -135,65 +148,117 @@ export default async function PlanDetailPage({ params }: { params: Promise<{ id:
 
       {plan.status === 'pending_agent' && current && <VerdictForm versionId={current.id} />}
 
-      <div className="card space-y-1">
-        <h2 className="text-lg font-bold">{t('lines')}</h2>
-        {lines.map(({ line, lot, shownNameRu, shownNameZh, clientCode, marking, crateCode, taxRefund }) => {
-          const id = codeIdentity(marking, clientCode);
-          return (
-          <div key={line.id} className="flex items-baseline gap-2 border-b border-line py-1.5 text-sm last:border-0">
-            <span className="font-mono font-extrabold text-brand-700">
-              {id.main}-{lot.letter}
-              {id.sub && (
-                <span className="block font-sans text-2xs font-normal text-ink-500">{id.sub}</span>
-              )}
-              {(arrivals.get(line.lotId)?.codes.length ?? 0) > 0 && (
-                <span
-                  className="block font-sans text-2xs font-normal text-ink-500"
-                  data-testid="plan-lot-arrival"
-                >
-                  {/* The labels as nowrap units (truck-labels.tsx): a wrap
-                      between a truck's code and its plate would hand the
-                      plate to the next truck in the list. */}
-                  🚚 <TruckLabels labels={arrivals.get(line.lotId)!.labels} />
-                </span>
-              )}
-              {/* «🧾 Tax refund» (0153): under the code, on its own line. */}
-              {taxRefund && (
-                <span className="block">
-                  <TaxRefundChip label={ttr('chip')} testId="plan-tax-refund" />
-                </span>
-              )}
-            </span>
-            {crateCode && (
-              <span className="whitespace-nowrap rounded bg-warn/15 px-1.5 text-xs font-semibold text-warn">
-                🧰 {crateCode}
+      {/* A plan of factory cargo alone has no shelf lines to head. */}
+      {(lines.length > 0 || loads.length === 0) && (
+        <div className="card space-y-1">
+          <h2 className="text-lg font-bold">{t('lines')}</h2>
+          {lines.map(({ line, lot, shownNameRu, shownNameZh, clientCode, marking, crateCode, taxRefund }) => {
+            const id = codeIdentity(marking, clientCode);
+            return (
+            <div key={line.id} className="flex items-baseline gap-2 border-b border-line py-1.5 text-sm last:border-0">
+              <span className="font-mono font-extrabold text-brand-700">
+                {id.main}-{lot.letter}
+                {id.sub && (
+                  <span className="block font-sans text-2xs font-normal text-ink-500">{id.sub}</span>
+                )}
+                {(arrivals.get(line.lotId)?.codes.length ?? 0) > 0 && (
+                  <span
+                    className="block font-sans text-2xs font-normal text-ink-500"
+                    data-testid="plan-lot-arrival"
+                  >
+                    {/* The labels as nowrap units (truck-labels.tsx): a wrap
+                        between a truck's code and its plate would hand the
+                        plate to the next truck in the list. */}
+                    🚚 <TruckLabels labels={arrivals.get(line.lotId)!.labels} />
+                  </span>
+                )}
+                {/* «🧾 Tax refund» (0153): under the code, on its own line. */}
+                {taxRefund && (
+                  <span className="block">
+                    <TaxRefundChip label={ttr('chip')} testId="plan-tax-refund" />
+                  </span>
+                )}
               </span>
-            )}
-            <LotGoodsName className="min-w-0 flex-1" zh={shownNameZh} ru={shownNameRu} />
-            <span className="font-semibold">
-              {line.plannedBoxCount}/{lot.boxCount} 📦
-              {roadByLine.has(line.id) && (
-                <span className="block text-right text-2xs font-semibold text-brand-700" data-testid="plan-road-part">
-                  🚚 {t('roadPart', { n: roadByLine.get(line.id)!.part })}
-                  {approved && roadByLine.get(line.id)!.owed > 0 && (
-                    <> · {t('roadAwaited', { n: roadByLine.get(line.id)!.owed })}</>
-                  )}
-                  {approved && roadByLine.get(line.id)!.came > 0 && (
-                    <> · {t('roadCame', { n: roadByLine.get(line.id)!.came })}</>
-                  )}
-                  {roadByLine.get(line.id)!.missed > 0 && (
-                    <span className="text-warn"> · {t('roadMissed', { n: roadByLine.get(line.id)!.missed })}</span>
-                  )}
+              {crateCode && (
+                <span className="whitespace-nowrap rounded bg-warn/15 px-1.5 text-xs font-semibold text-warn">
+                  🧰 {crateCode}
                 </span>
               )}
-            </span>
-            <span className="whitespace-nowrap text-ink-500">
-              {line.plannedKg} kg · {line.plannedM3} m³
-            </span>
-          </div>
-          );
-        })}
-      </div>
+              <LotGoodsName className="min-w-0 flex-1" zh={shownNameZh} ru={shownNameRu} />
+              <span className="font-semibold">
+                {line.plannedBoxCount}/{lot.boxCount} 📦
+                {roadByLine.has(line.id) && (
+                  <span className="block text-right text-2xs font-semibold text-brand-700" data-testid="plan-road-part">
+                    🚚 {t('roadPart', { n: roadByLine.get(line.id)!.part })}
+                    {approved && roadByLine.get(line.id)!.owed > 0 && (
+                      <> · {t('roadAwaited', { n: roadByLine.get(line.id)!.owed })}</>
+                    )}
+                    {approved && roadByLine.get(line.id)!.came > 0 && (
+                      <> · {t('roadCame', { n: roadByLine.get(line.id)!.came })}</>
+                    )}
+                    {roadByLine.get(line.id)!.missed > 0 && (
+                      <span className="text-warn"> · {t('roadMissed', { n: roadByLine.get(line.id)!.missed })}</span>
+                    )}
+                  </span>
+                )}
+              </span>
+              <span className="whitespace-nowrap text-ink-500">
+                {line.plannedKg} kg · {line.plannedM3} m³
+              </span>
+            </div>
+            );
+          })}
+        </div>
+      )}
+
+      {loads.length > 0 && (
+        <div className="card space-y-1" data-testid="plan-factory-loads">
+          <h2 className="text-lg font-bold">🏭 {tf('cardTitle')}</h2>
+          {loads.map((load) => {
+            const id = codeIdentity(load.marking, load.clientCode);
+            return (
+              <div
+                key={load.id}
+                className="flex items-baseline gap-2 border-b border-line py-1.5 text-sm last:border-0"
+                data-testid="plan-factory-load"
+                data-status={load.status}
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="break-words">
+                    <span className="font-mono font-extrabold text-brand-700">{id.main}</span>{' '}
+                    {[...new Set(load.goods.map((g) => g.goods))].join(', ')}
+                  </p>
+                  <p className="break-words text-2xs text-ink-500">
+                    <TruckName code={load.tripCode} plate={load.tripPlate} />
+                    {load.factories.length > 0 && ` · ${load.factories.join(', ')}`}
+                  </p>
+                  <FactorySumLine sum={load.sum} />
+                </div>
+                <span className="shrink-0 whitespace-nowrap text-right font-semibold">
+                  {load.status === 'offered' && tf('promised', { n: load.promised })}
+                  {load.status === 'owed' && (
+                    <span className="block text-brand-700">
+                      {tf('awaited', { n: load.waiting.reduce((n, g) => n + g.boxes, 0) })}
+                    </span>
+                  )}
+                  {load.came > 0 && <span className="block text-good">{tf('came', { n: load.came })}</span>}
+                  {load.status === 'missed' && (
+                    <span className="block text-warn">
+                      {tf('missed', { n: Math.max(load.promised - load.came, 0) })}
+                    </span>
+                  )}
+                  {(load.status === 'offered' || load.status === 'owed') && load.tripStatus === 'planned' && (
+                    <span className="block text-2xs text-warn">{tf('notLeft')}</span>
+                  )}
+                </span>
+              </div>
+            );
+          })}
+          {loads.some((l) => l.status === 'missed') && (
+            <p className="text-xs text-ink-500">{tf('missedHint')}</p>
+          )}
+        </div>
+      )}
 
       <div className="card space-y-2">
         <h2 className="text-lg font-bold">{t('versionHistory')}</h2>

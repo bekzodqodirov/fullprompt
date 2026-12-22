@@ -1,5 +1,7 @@
 import { aliasedTable, and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
+import { factoryAwaitedByTruck, planFactoryReady } from '../planning/factory';
+import { addSums, sumGoods } from '../planning/factory-view';
 import { planRoadReady, roadOwedByTruck } from '../planning/road';
 import { batches, factories, pickupStops, warehouses } from '../../platform/db/schema';
 import { warehouseScopeEither, type ScopedActor } from '../../platform/rbac/scope';
@@ -77,6 +79,8 @@ export interface BoardTruck extends CardPlacement {
   load: { loaded: LoadMeasure; planned: LoadMeasure } | null;
   /** Yo'ldagi yuk: cartons its plan still owes from the road (docs/YOLDAGI-YUK.md §9); 0 = none. */
   roadOwed: number;
+  /** Cartons its plan still waits for from a factory (docs/ZAVOD-PLANDA.md); 0 = none. */
+  factoryOwed: number;
   /** Departed: what RODE (`riderLoad`). */
   rode: LoadMeasure | null;
   /** First and last carton of the CURRENT cargo (6c), ISO; null before the first scan. */
@@ -216,7 +220,7 @@ async function boardTrucks(actor: BoardActor, now: Date): Promise<{ cards: Board
   const idsOf = (statuses: readonly string[]) => rows.filter((r) => statuses.includes(r.status)).map((r) => r.id);
   const loadingIds = idsOf(['forming', 'loading']);
   const departedIds = idsOf(['in_transit', 'arrived']);
-  const [totals, rode, dates, road, awaiting, owed] = await Promise.all([
+  const [totals, rode, dates, road, awaiting, owed, factory] = await Promise.all([
     batchLoadTotals(loadingIds),
     riderLoad(departedIds),
     loadDates(idsOf(['loading', 'in_transit', 'arrived'])),
@@ -225,6 +229,7 @@ async function boardTrucks(actor: BoardActor, now: Date): Promise<{ cards: Board
       ? qrlessUncountedByTruck(db, loadingIds)
       : Promise.resolve(new Map<string, unknown>()),
     planRoadReady().then((on) => roadOwedByTruck(db, on, loadingIds)),
+    planFactoryReady().then((on) => factoryAwaitedByTruck(db, on, loadingIds)),
   ]);
   const mayPin = actor.permissions.has('batches.vehicle_info');
   const today = tashkentDay(now);
@@ -299,6 +304,7 @@ async function boardTrucks(actor: BoardActor, now: Date): Promise<{ cards: Board
       hasPlan: Boolean(r.hasPlan),
       load: column === 'forming' || column === 'loading' ? (totals.get(r.id) ?? null) : null,
       roadOwed: owed.get(r.id) ?? 0,
+      factoryOwed: addSums((factory.get(r.id) ?? []).map((l) => sumGoods(l.waiting))).boxes,
       rode: rider ? { boxes: rider.boxCount, kg: rider.kg, m3: rider.m3 } : null,
       loadFrom: date?.from ?? null,
       loadTo: date?.to ?? null,
