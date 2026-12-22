@@ -419,12 +419,16 @@ async function draftHeldBy(draftId: string, handle: Db | Tx = db): Promise<boole
 async function waitHeld(wait: HoldingWait, handle: Db | Tx = db): Promise<boolean> {
   const rows = await handle.execute<{ held: boolean }>(sql`
     SELECT EXISTS (
-      SELECT 1 FROM agent_drafts h JOIN agent_outbox o ON o.draft_id = h.id
-       WHERE h.manager_user_id = ${wait.managerUserId}::uuid AND h.peer_id = ${String(wait.peerId)}::bigint
-         AND h.policy ? 'waitFor' AND o.status IN (${sql.join(OUTBOX_GOING.map((s) => sql`${s}`), sql`, `)})
+      SELECT 1 FROM agent_outbox o
+       WHERE o.manager_user_id = ${wait.managerUserId}::uuid AND o.peer_id = ${String(wait.peerId)}::bigint
+         AND o.status IN (${sql.join(OUTBOX_GOING.map((s) => sql`${s}`), sql`, `)})
+         AND o.draft_id IN (
+           SELECT h.id FROM agent_drafts h
+            WHERE h.manager_user_id = ${wait.managerUserId}::uuid AND h.peer_id = ${String(wait.peerId)}::bigint
+              AND h.policy ? 'waitFor')
          AND NOT EXISTS (
            SELECT 1 FROM agent_outbox a
-            WHERE a.manager_user_id = h.manager_user_id AND a.peer_id = h.peer_id AND a.status = 'sent'
+            WHERE a.manager_user_id = o.manager_user_id AND a.peer_id = o.peer_id AND a.status = 'sent'
               AND a.queued_at > o.queued_at AND coalesce(to_jsonb(a)->>'part_kind', 'prose') <> 'holding')
     ) AS held`);
   return rows[0]?.held === true;

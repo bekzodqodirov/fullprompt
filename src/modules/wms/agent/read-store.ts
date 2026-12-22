@@ -324,14 +324,17 @@ export async function chatReadbacks(managerUserId: string, peerId: bigint, now: 
  */
 export async function settleReadbacks(managerUserId: string, peerId: bigint): Promise<void> {
   const asked = await db.execute<{ id: string; attachment_ids: string[]; tg: string; next_out: string | null }>(sql`
-    SELECT r.id::text AS id, r.attachment_ids::text[] AS attachment_ids, o.tg_message_id::text AS tg,
+    SELECT r.id::text AS id, r.attachment_ids::text[] AS attachment_ids, r.block_tg::text AS tg,
            (SELECT min(m.tg_message_id)::text FROM tg_messages m
              WHERE m.manager_user_id = r.manager_user_id AND m.peer_id = r.peer_id AND m.direction = 'out'
-               AND m.tg_message_id > o.tg_message_id
+               AND m.tg_message_id > r.block_tg
                AND NOT EXISTS (SELECT 1 FROM agent_outbox p WHERE p.draft_id = r.draft_id AND p.tg_message_id = m.tg_message_id)) AS next_out
-      FROM agent_readbacks r
-      JOIN agent_outbox o ON o.draft_id = r.draft_id AND to_jsonb(o)->>'part_kind' = 'block' AND o.status = 'sent' AND o.tg_message_id IS NOT NULL
-     WHERE r.manager_user_id = ${managerUserId}::uuid AND r.peer_id = ${String(peerId)}::bigint AND r.status = 'asked'
+      FROM (SELECT b.*,
+                   (SELECT max(o.tg_message_id) FROM agent_outbox o
+                     WHERE o.draft_id = b.draft_id AND to_jsonb(o)->>'part_kind' = 'block' AND o.status = 'sent') AS block_tg
+              FROM agent_readbacks b
+             WHERE b.manager_user_id = ${managerUserId}::uuid AND b.peer_id = ${String(peerId)}::bigint AND b.status = 'asked') r
+     WHERE r.block_tg IS NOT NULL
      ORDER BY r.created_at`);
   for (const r of asked) {
     const lines = await db
