@@ -694,6 +694,14 @@ export async function BatchCard({
             ))}
           </div>
         )}
+        {uninvoicedLine && (
+          <div
+            className="rounded-lg border border-warn/40 bg-warn/10 p-2 text-sm [overflow-wrap:anywhere]"
+            data-testid="batch-client-invoice-missing"
+          >
+            <p>{uninvoicedLine}</p>
+          </div>
+        )}
         {/* «🧾 Tax refund» (0153, §J6): the house's amber warning — a question
             about the papers, never «refused» — directly above the button that
             sends the truck, which asks the same sentence again (his 4a). */}
@@ -703,14 +711,6 @@ export async function BatchCard({
             data-testid="batch-tax-refund"
           >
             <p>{taxRefundLine}</p>
-          </div>
-        )}
-        {uninvoicedLine && (
-          <div
-            className="rounded-lg border border-warn/40 bg-warn/10 p-2 text-sm [overflow-wrap:anywhere]"
-            data-testid="batch-client-invoice-missing"
-          >
-            <p>{uninvoicedLine}</p>
           </div>
         )}
         {loadingNow && (canFinish || canDepart || canCancel) && (

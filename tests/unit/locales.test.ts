@@ -97,7 +97,7 @@ describe('export labels', () => {
     // ONE exception, by name: the agent's OWN file's «退税 / Tax refund»
     // (0153, docs/TAX-REFUND-BITIMSIZ.md §J5) — read by the Chinese export
     // agent and by no customs officer, so Chinese leads and English follows.
-    const CHINESE_FIRST = new Set(['taxRefundAgent']);
+    const CHINESE_FIRST = new Set(['taxRefundAgent', 'taxRefundWord']);
     const oneSided = Object.entries(DOC).filter(([key, value]) =>
       CHINESE_FIRST.has(key)
         ? !/\p{Script=Han}/u.test(value) || !/[A-Za-z]/.test(value)

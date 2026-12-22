@@ -137,7 +137,7 @@ export function lotGoodsKindsSql(lot: SQL): SQL {
  */
 export function tarkibLineMatchSql(lot: SQL, like: string): SQL {
   return sql`${lot}.id = ANY(ARRAY(
-    SELECT tarkib_line.lot_id FROM lot_composition_lines tarkib_line WHERE tarkib_line.name ILIKE ${like}))`;
+    SELECT tarkib_line.lot_id FROM lot_composition_lines tarkib_line WHERE tarkib_line.name ILIKE ${like} OR to_jsonb(tarkib_line)->>'name_zh' ILIKE ${like}))`;
 }
 
 /**

@@ -1002,14 +1002,6 @@ export default async function ReceiptDetailPage({
                   )}
                 </div>
               )}
-              {showTaxRefundRow && (
-                <TaxRefundBlock
-                  receiptId={id}
-                  on={taxRefunded}
-                  papers={trPapers}
-                  leaving={trLeaving}
-                />
-              )}
               {showClientInvoiceRow && (
                 <ClientInvoiceBlock
                   receiptId={id}
@@ -1019,6 +1011,14 @@ export default async function ReceiptDetailPage({
                   ownFileIds={clientInvoiceFiles.filter((f) => f.uploadedBy === actor.id).map((f) => f.id)}
                   canRemoveAll={actor.permissions.has('receipts.edit')}
                   papers={trPapers}
+                />
+              )}
+              {showTaxRefundRow && (
+                <TaxRefundBlock
+                  receiptId={id}
+                  on={taxRefunded}
+                  papers={trPapers}
+                  leaving={trLeaving}
                 />
               )}
             </div>

@@ -108,8 +108,8 @@ describe('the packing lists', () => {
 
   it('the marks are WORDS around the goods: tax refund before the name, the client’s own invoice after (items 6, 8)', () => {
     expect(withGoodsMarks('键盘 (Клавиатура)', { taxRefund: true, clientInvoice: false })).toBe('退税 / Tax refund · 键盘 (Клавиатура)');
-    expect(withGoodsMarks('键盘', { taxRefund: false, clientInvoice: true })).toBe('键盘 · 客户自带发票 / Инвойс клиента');
-    expect(withGoodsMarks('键盘', { taxRefund: true, clientInvoice: true })).toBe('退税 / Tax refund · 键盘 · 客户自带发票 / Инвойс клиента');
+    expect(withGoodsMarks('键盘', { taxRefund: false, clientInvoice: true })).toBe('键盘 · 客户自带发票 / Инвойс клиента / Client’s own invoice');
+    expect(withGoodsMarks('键盘', { taxRefund: true, clientInvoice: true })).toBe('退税 / Tax refund · 键盘 · 客户自带发票 / Инвойс клиента / Client’s own invoice');
     expect(withGoodsMarks('键盘', { taxRefund: false, clientInvoice: false })).toBe('键盘');
   });
 

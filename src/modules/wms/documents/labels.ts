@@ -106,7 +106,7 @@ export const DOC = {
    */
   taxRefundWord: '退税 / Tax refund',
   /** The prixod's client clears it on his own invoice (item 8) — why it is on this truck and not on our invoice. */
-  clientInvoiceWord: '客户自带发票 / Инвойс клиента',
+  clientInvoiceWord: '客户自带发票 / Инвойс клиента / Client’s own invoice',
   /**
    * Sheet TAB names, not column headers: Excel rejects \ / ? * [ ] : in a
    * worksheet name, so these use a middle dot. (Slipping "Сводка / Summary"
