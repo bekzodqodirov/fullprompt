@@ -52,7 +52,7 @@ import {
   users,
 } from '@/modules/platform/db/schema';
 import { getSetting, setSetting } from '@/modules/platform/settings/service';
-import { pressDueAutos, readAutoConfig, __restoreAutoConfig, type AutoConfig } from '@/modules/wms/agent/auto-send';
+import { pressDueAutos, readAutoConfig, setAutoArmed, __restoreAutoConfig, type AutoConfig } from '@/modules/wms/agent/auto-send';
 import {
   CASE_ANSWER_PROMPT,
   CASE_ANSWER_TAKEN,
@@ -82,7 +82,6 @@ import {
   __forgetAgentEngineReady,
   __forgetAgentToliq1aReady,
   __restoreAgentConfig,
-  disarmAutoInTx,
   readAgentConfig,
   type AgentConfig,
 } from '@/modules/wms/agent/config';
@@ -675,12 +674,14 @@ describe('the holding line after it is written', () => {
     expect(await outboxOf(now.holdingDraftId!)).toEqual([{ status: 'agent', body: SENTENCE, kind: 'holding' }]);
   });
 
-  it('«o‘zi yuborish» off takes the lone line back with the machine’s own replies (review SEND-3)', async () => {
+  it('«o‘zi yuborish» off takes the lone line back with the machine’s own replies, and the question’s card says so (review SEND-3)', async () => {
     await asks();
     const kase = await onlyCase();
-    const out = await db.transaction((tx) => disarmAutoInTx(tx, 'manual', ownerId, { takeBack: true }));
-    expect(out.takenBackDraftIds).toEqual([kase.holdingDraftId]);
+    expect(await cardSays(kase.id)).toContain('Mijozga kutish xabari yuboriladi.');
+    // The switch he presses, not its transaction alone: the card is what tells him the customer was promised nothing.
+    await setAutoArmed({ id: ownerId, roles: ['super_admin'] }, false, { actorId: ownerId });
     expect(await lineOf(kase.holdingDraftId!)).toMatchObject({ status: 'cancelled', lastError: expect.stringContaining(AUTO_OFF_CANCEL) });
+    expect(await cardSays(kase.id)).toContain('Mijozga kutish xabari ketmadi — yuborilmay to‘xtab qoldi.');
   });
 
   it('his switch off takes it back too — a line riding a reply stays with its reply — and the card says so', async () => {

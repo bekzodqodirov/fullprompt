@@ -810,7 +810,10 @@ export const agentCases = pgTable(
     answeredBy: uuid('answered_by').references(() => users.id),
     answer: text('answer'),
     answerMessageId: bigint('answer_message_id', { mode: 'bigint' }),
-    /** The draft that took the answer to the customer — set when the case moves `answered` → `relayed`. */
+    /**
+     * The draft that takes the answer to the customer — set when the case moves `answered` → `relayed`, moved with a rewrite
+     * of it. Kept when that reply was lost and the answer goes again (cases `takeRelayBack`), cleared when it is asked anew.
+     */
     relayedDraftId: uuid('relayed_draft_id').references(() => agentDrafts.id, { onDelete: 'set null' }),
     closedAt: timestamp('closed_at', { withTimezone: true }),
     dedupeKey: text('dedupe_key').notNull(),

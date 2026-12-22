@@ -620,7 +620,9 @@ describe('the facts a send is decided from', () => {
       );
     }
 
-    it('one message is left today: a reply of two does not start — and once begun, a lowered cap does not cut it', async () => {
+    // CHANGED by the review of the fixes (SEND-3): with one place left, a reply of two waited for a second — and behind
+    // steady one-message replies it never came. It starts on ONE place and is finished; none left, and it does not start.
+    it('no place is left today: the reply does not start — one is, and it goes whole, a lowered cap or no', async () => {
       const own = await makeManager('turn-day');
       const before = await readSendCaps();
       const dayCap = (n: number) => db.update(agentSendCaps).set({ dayCap: n }).where(eq(agentSendCaps.id, 1));
@@ -631,15 +633,15 @@ describe('the facts a send is decided from', () => {
       };
       await agentOn(own.userId, started);
       try {
-        await dayCap(2);
+        await dayCap(1);
         await approved({ manager: own.userId, storeAnchor: false, status: 'sent', sentAt: new Date('2025-07-10T08:00:00Z') });
         const [first, second] = (await turn(own.userId, new Date(afternoon.getTime() - 5_000), ['Birinchi', 'Ikkinchi'])) as [string, string];
         const full = await at(first, afternoon);
-        expect({ today: full.facts.sentToday, left: full.facts.partsLeft, cap: full.facts.dayCap }).toEqual({ today: 1, left: 2, cap: 2 });
+        expect({ today: full.facts.sentToday, cap: full.facts.dayCap }).toEqual({ today: 1, cap: 1 });
         expect(full.verdict).toEqual({ ok: false, final: false, reason: 'day_cap', until: new Date('2025-07-10T19:00:00Z') });
 
-        // Room for both: it starts, and the first message goes.
-        await dayCap(3);
+        // One place for two messages: it starts, and the first message goes.
+        await dayCap(2);
         expect((await at(first, afternoon)).verdict).toEqual({ ok: true });
         const wentAt = new Date(afternoon.getTime() + 1_000);
         await db.update(agentOutbox).set({ status: 'sent', sentAt: wentAt, tgMessageId: next() }).where(eq(agentOutbox.id, first));
@@ -648,7 +650,7 @@ describe('the facts a send is decided from', () => {
         // He lowers the cap under what already went. The customer has half the reply: the other half still goes.
         await dayCap(1);
         const rest = await at(second, new Date(afternoon.getTime() + 60_000));
-        expect({ today: rest.facts.sentToday, left: rest.facts.partsLeft, cap: rest.facts.dayCap }).toEqual({ today: 2, left: 1, cap: 1 });
+        expect({ today: rest.facts.sentToday, cap: rest.facts.dayCap }).toEqual({ today: 2, cap: 1 });
         expect(rest.verdict).toEqual({ ok: true });
       } finally {
         await __restoreSendCaps(before);
@@ -671,9 +673,16 @@ describe('the facts a send is decided from', () => {
 
       const door = await sendsToday(own.userId, started, afternoon, 80);
       expect(door.used).toBe(3);
-      // The step's own reading of the same moment: one gone today, two of this reply still to go.
+      // The step's own reading of the same moment: one gone today — and the door has counted both messages of this reply
+      // beside it, though the reply will ask the step for one place: the door is where the day is kept.
       const facts = await sendFactsFor((await agentRowById(first))!, afternoon, ctx(own.account.id));
-      expect(facts.sentToday + facts.partsLeft).toBe(door.used);
+      expect(facts.sentToday + 2).toBe(door.used);
+
+      // Held for a morning that is not today's (`release_at`), the whole reply is that day's and not this one's (review of
+      // the fixes): between 22:00 and midnight it was counted twice, and a ✅ refused at 23:00 passed after midnight.
+      await db.update(agentOutbox).set({ releaseAt: new Date('2025-07-11T03:30:00Z') }).where(eq(agentOutbox.id, first));
+      expect((await sendsToday(own.userId, started, afternoon, 80)).used).toBe(1);
+      expect((await sendsToday(own.userId, started, new Date('2025-07-10T20:00:00Z'), 80)).used).toBe(2);
     });
 
     it('a reply a cap stops leaves flight: the other chats’ replies go on (review SEND-1)', async () => {
@@ -684,7 +693,10 @@ describe('the facts a send is decided from', () => {
         const other = await approved({ manager: own.userId, step: 'verify', nextStepAt: new Date(now.getTime() - 60_000) });
         const until = new Date(now.getTime() + 3 * 3_600_000);
         await applyAgentOutcome(row, { kind: 'wait', reason, nextStepAt: until }, own.account);
-        expect(await agentRowById(row.id), reason).toMatchObject({ status: 'agent', step: 'verify', typingCount: 0, readDone: true, releaseAt: null });
+        // The approval's own clock moves only where the wait is promised as a morning (review of the fixes, SEND-8): the
+        // thirteenth reply of a chat's day said «08:30 da ketadi», and at 08:30 its approval was past its six hours.
+        const releaseAt = reason === 'chat_day_cap' ? until : null;
+        expect(await agentRowById(row.id), reason).toMatchObject({ status: 'agent', step: 'verify', typingCount: 0, readDone: true, releaseAt });
         expect((await agentRowById(row.id))?.nextStepAt.getTime()).toBe(until.getTime());
         expect((await dueAgentRow(own.userId, now))?.id, `${reason}: the other chat's reply`).toBe(other.row.id);
         await db.update(agentOutbox).set({ status: 'cancelled' }).where(inArray(agentOutbox.draftId, [draftId, other.draftId]));

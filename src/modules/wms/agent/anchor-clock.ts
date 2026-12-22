@@ -14,8 +14,9 @@ import { AGENT_LIMITS } from './limits';
  *
  * A reply HIS answer to an AI question made (stage 1b P2, `policy.caseRelay = {caseId, week}`, written by a
  * `case_answer` run) keeps the week only when the customer was TOLD he would get the answer — the case's holding
- * line went (`week`, decided at the relay from what the outbox holds): «javobini shu yerga yozaman» is a promise the
- * week keeps, while a question nobody told the customer about is an ordinary reply, 24 hours.
+ * line went (`week`, decided at the relay from what the outbox holds, and raised when the line goes after it — cases
+ * `relayKeepsWeek`): «javobini shu yerga yozaman» is a promise the week keeps, while a question nobody told the customer
+ * about is an ordinary reply, 24 hours.
  *
  * Every other reply keeps the 24 hours.
  *

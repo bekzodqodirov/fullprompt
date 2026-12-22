@@ -2997,6 +2997,9 @@ describe('the price that goes by itself — the figure still stands (0148, spec 
       const first = await drafted();
       const r = await decideDraft(actorOf(ownerId), first.id, 'send', { digest: await cardDigestOf(first.id) }, { actorId: ownerId });
       expect(r, JSON.stringify(r)).toMatchObject({ ok: true });
+      // «Today» is `T0`'s: pressed under the real clock between 22:00 and midnight the row is born held for the morning,
+      // and the day it is counted in is the one it leaves in (today.ts).
+      await db.update(agentOutbox).set({ queuedAt: T0, nextStepAt: T0, releaseAt: null }).where(eq(agentOutbox.draftId, first.id));
     }
 
     it('his ✅: a typed cap of 1 and one AI send today → `budget_spent`, nothing queued — and with the box empty the same ✅ goes', async () => {

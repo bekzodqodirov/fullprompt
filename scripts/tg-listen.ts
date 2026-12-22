@@ -1569,6 +1569,9 @@ async function listenAccount(tgPhone: string): Promise<(why: string) => Promise<
         isNudge,
         sendTurn: agentTurn,
       });
+      // His next «typing…» is written whatever was written a second before our message: it is what tells his quick
+      // answer from a robot's echo (eligibility `typedSince`), and the throttle above would have swallowed it.
+      if (outcome.kind === 'sent') typingStampedAt.delete(row.peerId.toString());
       await settleAgentOutcome(row, outcome, { at: new Date(), telegram });
       return;
     }

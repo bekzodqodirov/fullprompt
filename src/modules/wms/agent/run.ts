@@ -25,6 +25,7 @@ import { detectLocale, dominantScript, greetingLean, uzbekEndingLean, type Agent
 import { askedLocation, customerNumberSources, policyFor, splitUrls, type PolicyMemory } from './policy-input';
 import { chatBlock, runTail, stableHead } from './prompt';
 import { EDIT_ATTEMPT_BASE, JOB_AGENT_INBOUND, type AgentInboundJob } from './queues';
+import { turnBeganAt } from './outbox-parts';
 import { capReached, dayRunCounts } from './today';
 import { addsALoadIn, ASK_OWNER_TOOL, AVIA_ADDRESS_TOOL, belowTruckMinimumFacts, ourChinaPlaces, runTool, toolSpecsFor, TRUCK_SECTIONS, type AskChat, type ChecklistState, type ToolOutcome } from './tools';
 import { calcPricingFor, statedCalcMarks } from './calc-price';
@@ -558,6 +559,7 @@ async function eligibilityFacts(
     // seconds exactly as it echoes an answer — the echo window is the one reader of «our last line» that does not step
     // over it (last-out `lastOutAny`); `ctx.lastOut` is our last ANSWER.
     lastOutAt: lastOutAny(ctx.messages)?.sentAt ?? null,
+    lastTurnAt: await turnBeganAt(ctx, lastOutAny(ctx.messages)?.tgMessageId ?? null),
     peerTypingAt: conv?.typingAt ?? null,
     loop: loopRan.signals.length > 0 || loopRan.held,
     loopVerdict: loopRan,

@@ -101,6 +101,7 @@ export async function webCases(viewer: WebViewer): Promise<{ cases: WebCase[]; t
         label: facts.label,
         question: facts.question,
         status: facts.status,
+        story: facts.story,
         deputy: false,
         next: next !== null && facts.escalatedAt ? 'climbed' : next,
         told: facts.told,

@@ -9,19 +9,19 @@ import { countdownMayRide, countingDownSql, recordAutoVerdictInTx, settleSuperse
 import { cardAsks, cardDrawsSend, cardExtra, cardTeaches, digestBody, joinedBody } from './card';
 import { deedsOf, renderDraftCardFull, type DraftRow } from './card-io';
 import { personNames, soleReader } from './card-reader';
-import { lockCaseForRelay, lockCases, markCaseRelayed, pointCaseHolding } from './cases';
+import { lockCaseForRelay, lockCases, markCaseRelayed, pointCaseHolding, pointCaseRelay } from './cases';
 import { agentAutoReady } from './config';
 import { bindMoved, chatIdentity, identityLabel, type AgentContext } from './context';
 import { cardSightFor, mayApprove, recipientsOf, seatSpeakers, type CardSight } from './speakers';
 import { estimatesStand } from './estimate-check';
 import { digestTells, notifySeatCard, priceWordsFor } from './seat-cards';
-import { draftsOf, OUTBOX_WAITING, withdrawWaitingLoneLines } from './outbox-parts';
+import { draftsOf, OUTBOX_WAITING, partKindSql, withdrawWaitingLoneLines } from './outbox-parts';
 import type { PolicyMemory } from './policy-input';
 import type { PolicyResult } from './policy';
 import { partsOfReply, partsToStore } from './turn';
 import type { LessonSetMark } from './lesson-rules';
 import type { AnswerMark, CardMemory, ComposedAction, DraftPolicyJson, NoteCode, SystemReplyReason } from './types';
-import type { CaseRelayMark } from './anchor-clock';
+import { caseRelayMarkOf, type CaseRelayMark } from './anchor-clock';
 
 export type { CardMemory, ComposedAction, DraftPolicyJson } from './types';
 import type { ComposeReply } from './run';
@@ -487,6 +487,10 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
     // …and the case his answer was for, relayed by THIS draft — one fact with it. It was locked `answered` above, so a
     // refusal here is no state the code can reach: the throw takes the draft back with it.
     if (n.relayCase && !(await markCaseRelayed(tx, n.relayCase.caseId, row.id))) throw new Error('agent case relay lost its lock');
+    // A rewrite of such a reply (his ✍️ on its card, a 📝 lesson) carries the same mark, and the case follows it here:
+    // the card it takes the place of is not an answer that was lost (case-relay.ts).
+    const relayed = n.relayCase ? null : caseRelayMarkOf(row);
+    if (relayed) await pointCaseRelay(tx, relayed.caseId, row.id);
     // The auto verdict beside its draft, in a savepoint: a refused insert costs the plan, never the draft.
     const auto = n.autoPlan ? await recordAutoVerdictInTx(tx, row, n.autoPlan) : null;
     // ONE card per person it is shown to (§4.3: the holder on a personal account; on the AI seat the supervisor and,
@@ -598,6 +602,12 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
       const { refreshCaseCard } = await import('./case-card');
       const caseId = n.relayCase.caseId;
       await refreshCaseCard(caseId).catch((err: unknown) => logger.warn({ err, caseId }, '[agent] case card not edited'));
+    }
+    // The reply this one took the place of may have carried a person's answer (an answer with a figure waits for its ✅,
+    // and the customer writes on meanwhile): the answer goes again after this reply, or he is told (review SEND-2).
+    if (superseded) {
+      const { settleRelayOfDraft } = await import('./case-relay');
+      await settleRelayOfDraft(superseded, new Date());
     }
   }
   return out;
@@ -1033,7 +1043,7 @@ export async function withdrawMovedReplies(input: {
 /** The card of the draft this outbox row carries is re-rendered with the outcome. */
 export async function refreshCardForOutbox(outboxId: string): Promise<void> {
   const [row] = await db
-    .select({ draftId: agentOutbox.draftId })
+    .select({ draftId: agentOutbox.draftId, status: agentOutbox.status, kind: partKindSql() })
     .from(agentOutbox)
     .where(eq(agentOutbox.id, outboxId));
   if (!row) return;
@@ -1043,4 +1053,9 @@ export async function refreshCardForOutbox(outboxId: string): Promise<void> {
   } catch (err) {
     logger.warn({ err, outboxId }, '[agent] card not refreshed');
   }
+  // A message that died unsent may have been a person's answer on its way to the customer: it goes again, or he is told
+  // (review SEND-2). After the card, and never in its place.
+  const { promiseWeek, settleRelayOfDraft } = await import('./case-relay');
+  if (row.kind === 'holding' && (row.status === 'sent' || row.status === 'unknown')) await promiseWeek(row.draftId);
+  await settleRelayOfDraft(row.draftId, new Date());
 }

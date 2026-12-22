@@ -70,6 +70,13 @@ export const CASE_STATUS_LINES: Record<Exclude<CaseStatus, 'open'>, string> = {
   cancelled: '✖️ Shu savol yangi kartada turibdi — javobni o‘sha yerda yozing.',
 };
 
+/**
+ * The reply his answer went into did not reach the customer, or was cut between two of its messages, and is being written
+ * once more (review SEND-2, `case-relay.ts`). Said, because the card has already told him «AI mijozga javob yozdi»:
+ * whoever answered must not go on believing it.
+ */
+export const CASE_AGAIN_LINE = '🔁 AI yozgan javob mijozga to‘liq yetib bormadi — AI qayta yozadi.';
+
 /** Over because a person wrote to the customer himself — nobody pressed 🙋, and the 🙋 line would say somebody had. */
 export const CASE_BY_HAND_LINE = '✍️ Mijozga xodimning o‘zi yozdi — bu savolga AI javob yozmaydi.';
 
@@ -158,6 +165,8 @@ export function caseCardText(c: CaseCardInput): string {
     else head.push(`ℹ️ ${caseNextLine(c.next)}`);
     const told = caseToldLine(c.told);
     if (told) head.push(`ℹ️ ${told}`);
+  } else if (c.status === 'answered' && c.story === 'again') {
+    head.push(CASE_AGAIN_LINE);
   } else if (c.status === 'closed' && c.story === 'by_hand') {
     head.push(CASE_BY_HAND_LINE);
   } else {
@@ -309,7 +318,8 @@ export async function readCaseFacts(caseId: string): Promise<CaseFacts | null> {
     managerUserId,
     peerId: row.peerId,
     status: row.status as CaseStatus,
-    story: read.byHand ? 'by_hand' : null,
+    // An answered case that still points at a reply lost that reply (cases `takeRelayBack`).
+    story: row.status === 'answered' && row.relayedDraftId !== null ? 'again' : read.byHand ? 'by_hand' : null,
     question: row.question,
     askedAt: row.askedAt,
     escalatedAt: row.escalatedAt,

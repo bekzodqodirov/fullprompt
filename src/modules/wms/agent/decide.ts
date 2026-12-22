@@ -816,9 +816,9 @@ async function requeueLanded(
  * The chat's open questions go with it (stage 1b P2): a case still asked, or
  * answered and not yet relayed, is closed — the AI will not write the answer
  * into a chat that is his, and its card says so (case-card `CASE_STATUS_LINES.closed`).
- * A case already relayed stays relayed: its reply is a draft, and the drafts
- * above are this body's to retire. The cases LAST, after the drafts and the
- * outbox: the relay (`createDraft`) locks the chat's live draft before its case,
+ * A case already relayed stays relayed once its reply has gone; one whose reply
+ * this very body has just retired is closed too — that answer goes nowhere.
+ * The cases LAST, after the drafts and the outbox: the relay (`createDraft`) locks the chat's live draft before its case,
  * so the two writers take the rows in one order. Each closed case gets its own
  * audit row in this transaction, `takenOver` with the actor — the row the send
  * step dates a 🙋 pressed on a CASE card by (outbox-store `human_pressed_ms`),
@@ -1309,8 +1309,9 @@ export async function decideDraft(
   // row with the joined text, exactly as every reply went before parts. Read on the pool, before the transaction (#714).
   const asParts = rowPerPart(parts) && (await agentEngineReady());
   // The day's ceiling counts every MESSAGE (plan §4.1), so a turn needs a message left for each of its parts — refused
-  // whole at the press, never two of three sent and the third held by a cap the ✅ could have read.
-  if ((await budgetLeft(d.managerUserId, config!.startedAt, now)) < turnMessages(parts, asParts)) return { ok: false, code: 'budget_spent' };
+  // whole at the press, never two of three sent and the third held by a cap the ✅ could have read. The day is the one the
+  // reply LEAVES in (`sendAt`): pressed at 23:00 for the morning, it is the morning's day that must have the room.
+  if ((await budgetLeft(d.managerUserId, config!.startedAt, sendAt)) < turnMessages(parts, asParts)) return { ok: false, code: 'budget_spent' };
 
   // WHO the acts run as (stage 1b P3, plan §4.3): the account's HOLDER, whoever pressed. The press is the presser's —
   // the door above, `decided_by`, `queued_by`, the audit row, the vouches — while the job, the follow-up and the files

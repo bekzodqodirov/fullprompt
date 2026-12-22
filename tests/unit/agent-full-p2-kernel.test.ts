@@ -343,6 +343,7 @@ describe('ONE anchor clock (K2)', () => {
       anchorMaxAgeMs,
       anchorAutoSent: false,
       lastOutAt: null,
+      lastTurnAt: null,
       peerTypingAt: null,
       loop: false,
     });

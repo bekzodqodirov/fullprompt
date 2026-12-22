@@ -455,3 +455,39 @@ export async function partsNet(now: Date, handle: Db | Tx = db): Promise<{ relea
     cancelled: [...new Set(cancelled.map((r) => r.draft_id))],
   };
 }
+
+/**
+ * When the reply that sent this message BEGAN: its first message's time — a reply of two or three is one thing said, and
+ * whoever answers it answers from the first of them on (eligibility `lastTurnAt`). Null when no reply of ours sent it.
+ */
+export async function turnBeganAt(
+  chat: { managerUserId: string; peerId: bigint },
+  tgMessageId: bigint | null,
+  handle: Db | Tx = db,
+): Promise<Date | null> {
+  if (tgMessageId === null) return null;
+  const [row] = await handle.execute<{ ms: string | number | null }>(sql`
+    SELECT (extract(epoch FROM min(f.sent_at)) * 1000)::bigint AS ms
+      FROM agent_outbox f
+     WHERE f.status = 'sent' AND f.draft_id IN (
+       SELECT o.draft_id FROM agent_outbox o
+        WHERE o.manager_user_id = ${chat.managerUserId}::uuid AND o.peer_id = ${chat.peerId.toString()}::bigint
+          AND o.tg_message_id = ${tgMessageId.toString()}::bigint)`);
+  return row?.ms == null ? null : new Date(Number(row.ms));
+}
+
+/**
+ * «An OLDER reply of this row's chat is about to go»: its first message waits for a place in the hour, a gap, the network.
+ * Not one held for a morning (`release_at` still ahead), nor one that will not move for hours — the day's cap, a flood:
+ * the day's cap raised at noon would else leave the chat silent behind it until midnight. `agent` alone on purpose — a
+ * turn that has not begun is where its first message is, and one that has begun is in flight already (`dueAgentRow` asks
+ * that first).
+ */
+export function olderReplyWaitsSql(now: Date): SQL<boolean> {
+  return sql<boolean>`EXISTS (
+    SELECT 1 FROM agent_outbox older
+     WHERE older.manager_user_id = ${agentOutbox}.manager_user_id AND older.peer_id = ${agentOutbox}.peer_id
+       AND older.status = 'agent' AND older.draft_id <> ${agentOutbox}.draft_id AND older.queued_at < ${agentOutbox}.queued_at
+       AND (older.release_at IS NULL OR older.release_at <= ${now.toISOString()}::timestamptz)
+       AND older.next_step_at <= ${now.toISOString()}::timestamptz + interval '10 minutes')`;
+}

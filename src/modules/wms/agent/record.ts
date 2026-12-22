@@ -1,7 +1,8 @@
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
 import { agentCases, agentConversationRecord, receipts } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
+import { RELAY_UNREAD } from './cases';
 import { agentEngineReady } from './config';
 import { answeredSinceSql, OUTBOX_TOLD, OUTBOX_WAITING } from './outbox-parts';
 import {
@@ -120,7 +121,9 @@ export async function loadRecord(managerUserId: string, peerId: bigint, facts: R
       and(
         eq(agentCases.managerUserId, managerUserId),
         eq(agentCases.peerId, peerId),
-        inArray(agentCases.status, ['open', 'answered']),
+        // …and one whose answer is written and has not reached him (review SEND-2): «relayed» is about the reply, and the
+        // customer still waits — asked again, the pair would get a second card about what one of them has answered.
+        or(inArray(agentCases.status, ['open', 'answered']), RELAY_UNREAD),
       ),
     )
     .orderBy(asc(agentCases.askedAt), asc(agentCases.id));

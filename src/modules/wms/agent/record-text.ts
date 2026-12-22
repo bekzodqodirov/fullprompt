@@ -168,7 +168,7 @@ export interface ChatRecord {
   rev: number | null;
   stage: SaleStage;
   /**
-   * The chat's questions still waiting for a person (open, or answered and not yet relayed), oldest first — and among
+   * The chat's questions still waiting for a person (open, or answered and the answer not with the customer yet), oldest first — and among
    * them the flight's address (`avia`), in the words the model reads (`aviaWaitingWords`).
    */
   waiting: { question: string; askedAt: Date }[];

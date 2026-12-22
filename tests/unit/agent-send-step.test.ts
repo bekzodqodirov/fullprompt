@@ -68,7 +68,6 @@ const facts: SendFacts = {
   sentToChatToday: 0,
   sentLastHour: 0,
   sentToday: 0,
-  partsLeft: 1,
   dailyCeiling: 80,
   dayCap: 80,
   hourCap: 20,
@@ -352,31 +351,35 @@ describe('agentSendVerdict', () => {
   });
 
   /*
-   * A reply of several messages (stage 1b P1) is judged WHOLE, at its first part (review SEND-1, SEND-2). Judged one
-   * message at a time, a cap could fall between two parts of one reply: the customer read half a sentence, and the
-   * other half — in flight, waiting for the morning — held every other chat's reply behind it.
+   * A reply of several messages (stage 1b P1) is judged once, at its first part. Judged one message at a time, a cap could
+   * fall between two parts of one reply: the customer read half a sentence, and the other half — in flight, waiting for
+   * the morning — held every other chat's reply behind it (review SEND-1, SEND-2).
+   *
+   * CHANGED by the review of the fixes (SEND-3): the first part asked for as many places as the reply has messages, and
+   * never found them — every one-message reply that came after it took the one that fell free, for 145 minutes in the
+   * reviewer's run, the answer to its own question among them. It asks for ONE, as they do; the reply then runs one or two
+   * messages over. The ✅ door goes on counting the whole reply, so the day is overrun only by what the door never sees.
    */
-  it('the day and the hour are asked for the whole reply at its first part', () => {
-    // One message is left today: a single reply goes, a reply of two does not start.
-    expect(agentSendVerdict(row, { ...facts, sentToday: 79, partsLeft: 1 })).toEqual({ ok: true });
-    expect(agentSendVerdict(row, { ...facts, sentToday: 79, partsLeft: 2 })).toMatchObject({ final: false, reason: 'day_cap' });
-    expect(agentSendVerdict(row, { ...facts, sentToday: 78, partsLeft: 2 })).toEqual({ ok: true });
+  it('the first part of a reply asks the day and the hour for one place, however many messages follow it', () => {
+    // One place is left today: the reply starts, of however many messages. None is left: it does not.
+    expect(agentSendVerdict(row, { ...facts, sentToday: 79 })).toEqual({ ok: true });
+    expect(agentSendVerdict(row, { ...facts, sentToday: 80 })).toMatchObject({ final: false, reason: 'day_cap' });
     // The ramp's ceiling is asked the same way.
-    expect(agentSendVerdict(row, { ...facts, dailyCeiling: 3, sentToday: 1, partsLeft: 3 })).toMatchObject({ reason: 'day_cap' });
-    expect(agentSendVerdict(row, { ...facts, dailyCeiling: 3, sentToday: 0, partsLeft: 3 })).toEqual({ ok: true });
+    expect(agentSendVerdict(row, { ...facts, dailyCeiling: 3, sentToday: 2 })).toEqual({ ok: true });
+    expect(agentSendVerdict(row, { ...facts, dailyCeiling: 3, sentToday: 3 })).toMatchObject({ final: false, reason: 'day_cap' });
     // The hour, which counts his own CRM replies too.
-    expect(agentSendVerdict(row, { ...facts, sentLastHour: 18, partsLeft: 3 })).toMatchObject({ final: false, reason: 'hour_cap' });
-    expect(agentSendVerdict(row, { ...facts, sentLastHour: 17, partsLeft: 3 })).toEqual({ ok: true });
+    expect(agentSendVerdict(row, { ...facts, sentLastHour: 19 })).toEqual({ ok: true });
+    expect(agentSendVerdict(row, { ...facts, sentLastHour: 20 })).toMatchObject({ final: false, reason: 'hour_cap' });
   });
 
   it('a later part of a reply that began is never held by a count', () => {
     const second: AgentOutboxRow = { ...row, partNo: 2, readDone: true, step: 'typing', lastStepAt: new Date(now.getTime() - 1_000) };
-    const full = { ...facts, sentToday: 80, sentLastHour: 20, sentToChatToday: 12, partsLeft: 2 };
+    const full = { ...facts, sentToday: 80, sentLastHour: 20, sentToChatToday: 12 };
     // The same counts stop a reply from STARTING…
     expect(agentSendVerdict(row, full)).toMatchObject({ final: false });
     // …and never cut one that did.
     expect(agentSendVerdict(second, full)).toEqual({ ok: true });
-    expect(agentSendVerdict({ ...second, partNo: 3 }, { ...full, partsLeft: 1 })).toEqual({ ok: true });
+    expect(agentSendVerdict({ ...second, partNo: 3 }, { ...full, sentToday: 81, sentLastHour: 21 })).toEqual({ ok: true });
     // What ends a reply still ends it between two parts, and what paces the account still paces it.
     expect(agentSendVerdict(second, { ...full, humanReplied: true })).toMatchObject({ final: true });
     expect(agentSendVerdict(second, { ...full, lastAccountSendAt: new Date(now.getTime() - 1_000) })).toMatchObject({
@@ -385,11 +388,11 @@ describe('agentSendVerdict', () => {
     });
   });
 
-  it('an hour cap smaller than the reply lets it out into an empty hour — it paces, it never silences', () => {
-    expect(agentSendVerdict(row, { ...facts, hourCap: 2, sentLastHour: 0, partsLeft: 3 })).toEqual({ ok: true });
-    expect(agentSendVerdict(row, { ...facts, hourCap: 2, sentLastHour: 1, partsLeft: 3 })).toMatchObject({ final: false, reason: 'hour_cap' });
-    // The day stays his figure to the message.
-    expect(agentSendVerdict(row, { ...facts, dayCap: 2, sentToday: 0, partsLeft: 3 })).toMatchObject({ final: false, reason: 'day_cap' });
+  it('a cap smaller than the reply still lets it out — a count paces the account, it never silences it', () => {
+    expect(agentSendVerdict(row, { ...facts, hourCap: 1, sentLastHour: 0 })).toEqual({ ok: true });
+    expect(agentSendVerdict(row, { ...facts, hourCap: 1, sentLastHour: 1 })).toMatchObject({ final: false, reason: 'hour_cap' });
+    expect(agentSendVerdict(row, { ...facts, dayCap: 1, sentToday: 0 })).toEqual({ ok: true });
+    expect(agentSendVerdict(row, { ...facts, dayCap: 1, sentToday: 1 })).toMatchObject({ final: false, reason: 'day_cap' });
   });
 
   it('a day cap waits for the day to turn, not for the morning — the count is a Tashkent day’s', () => {
@@ -417,8 +420,8 @@ describe('agentSendVerdict', () => {
     const first: AgentOutboxRow = { ...row, queuedAt: new Date(late.getTime() - 60_000) };
     const second: AgentOutboxRow = { ...first, partNo: 2, readDone: true, step: 'typing', lastStepAt: new Date(late.getTime() - 1_000) };
     const at = { ...facts, now: late, lastInboundAt: new Date(late.getTime() - 60_000), sentLastHour: 20 };
-    expect(agentSendVerdict(second, { ...at, partsLeft: 1 })).toEqual({ ok: true });
-    expect(agentSendVerdict(first, { ...at, partsLeft: 2 })).toMatchObject({
+    expect(agentSendVerdict(second, at)).toEqual({ ok: true });
+    expect(agentSendVerdict(first, at)).toMatchObject({
       final: false,
       reason: 'hour_cap',
     });
@@ -779,6 +782,7 @@ describe('eligibleForRun (§17.4)', () => {
     anchorMaxAgeMs: AGENT_LIMITS.anchorMaxAgeMs,
     anchorAutoSent: false,
     lastOutAt: null,
+    lastTurnAt: null,
     peerTypingAt: null,
     loop: false,
   };
@@ -806,5 +810,16 @@ describe('eligibleForRun (§17.4)', () => {
     // Typing at or after our line: a person answered — a robot never types (J8's principle).
     expect(eligibleForRun({ ...f, lastOutAt: ours, peerTypingAt: new Date(ours.getTime() + 1_000) })).toEqual({ ok: true });
     expect(eligibleForRun({ ...f, lastOutAt: ours, peerTypingAt: ours })).toEqual({ ok: true });
+  });
+
+  it('…after our reply BEGAN: a reply of two messages is answered from its first one on (review of the fixes, SEND-6)', () => {
+    const last = new Date(f.anchorSentAt.getTime() - 3_000);
+    const began = new Date(last.getTime() - 13_000);
+    const turn = { ...f, lastOutAt: last, lastTurnAt: began };
+    expect(eligibleForRun({ ...turn, peerTypingAt: new Date(last.getTime() - 1_000) })).toEqual({ ok: true });
+    expect(eligibleForRun({ ...turn, peerTypingAt: began })).toEqual({ ok: true });
+    // Typed before we said anything: it is no sign of an answer to what we said.
+    expect(eligibleForRun({ ...turn, peerTypingAt: new Date(began.getTime() - 1) })).toEqual({ ok: false, reason: 'echo' });
+    expect(eligibleForRun({ ...turn, peerTypingAt: null })).toEqual({ ok: false, reason: 'echo' });
   });
 });

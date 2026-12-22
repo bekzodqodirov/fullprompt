@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, not, sql, type SQL } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
 import { agentOutbox } from '../../platform/db/schema';
 import { getSetting } from '../../platform/settings/service';
@@ -13,6 +13,7 @@ import { AGENT_LIMITS, dailySendCeiling, partReleaseDelayMs, sendJitterMs } from
 import {
   cancelLaterParts,
   draftsOf,
+  olderReplyWaitsSql,
   outboxPartColumns,
   partKindSql,
   partNoSql,
@@ -82,6 +83,14 @@ export async function agentRowById(id: string): Promise<AgentOutboxRow | null> {
  * so it is the row in flight: the turn's messages follow one another and no
  * other reply starts between them (stage 1b P1). A `parked` part is never due —
  * only the send of the part before it moves it.
+ *
+ * And within ONE chat the replies leave in the order they were approved (review
+ * of the fixes, SEND-3): each waits for a place on a clock of its own, so the
+ * answer to a question went before the reply that asked it — read by the customer
+ * the wrong way round, and the older one refused at its turn, a newer message of
+ * ours standing where a person's would. Only a reply held for a morning lets a
+ * newer one past (outbox-parts `olderReplyWaitsSql`): at 23:00 the answer to his
+ * next line does not wait for 08:30.
  */
 export async function dueAgentRow(managerUserId: string, now: Date): Promise<AgentOutboxRow | null> {
   const [inFlight] = await db
@@ -105,6 +114,7 @@ export async function dueAgentRow(managerUserId: string, now: Date): Promise<Age
         eq(agentOutbox.managerUserId, managerUserId),
         eq(agentOutbox.status, 'agent'),
         sql`${agentOutbox.nextStepAt} <= ${now.toISOString()}::timestamptz`,
+        not(olderReplyWaitsSql(now)),
       ),
     )
     .orderBy(agentOutbox.nextStepAt, agentOutbox.queuedAt)
@@ -164,8 +174,6 @@ type ChatFactsRow = {
   human_pressed_ms: number | null;
   muted: boolean;
   excluded: boolean;
-  /** The parts of this row's own turn still parked behind it (stage 1b P1) — what the counts must also have room for. */
-  parked_left: number;
   chat_today: number;
   last_hour: number;
   today: number;
@@ -235,10 +243,9 @@ type ChatFactsRow = {
  *                   more to Telegram — while the chat's two count TURNS and
  *                   leave this row's own turn out: the chat's day cap is
  *                   `perChatPerDay` replies, and the chat's gap is between
- *                   replies, never between the parts of one. The hour and the
- *                   day are asked for the whole turn at its first part
- *                   (`parked_left`), and no count is asked of a later one: a
- *                   turn that began finishes (review SEND-1).
+ *                   replies, never between the parts of one. The counts are
+ *                   asked by a turn's first part alone, for one place: a turn
+ *                   that began finishes (send-step `agentSendVerdict`).
  */
 async function chatFacts(row: AgentOutboxRow, now: Date): Promise<ChatFactsRow> {
   const m = sql`${row.managerUserId}::uuid`;
@@ -333,7 +340,6 @@ async function chatFacts(row: AgentOutboxRow, now: Date): Promise<ChatFactsRow> 
         SELECT 1 FROM tg_chat_rules r
          WHERE r.manager_user_id = ${m} AND r.peer_id = ${p} AND r.decision = 'exclude'
       ) AS excluded,
-      (SELECT count(*)::int FROM agent_outbox z WHERE z.draft_id = ${row.draftId}::uuid AND z.status = 'parked') AS parked_left,
       caps.chat_today, caps.last_hour, caps.today,
       ${msOf(sql`caps.last_chat`)} AS last_chat_ms,
       ${msOf(sql`caps.last_account`)} AS last_account_ms
@@ -502,7 +508,6 @@ export async function sendFactsFor(row: AgentOutboxRow, now: Date, ctx: StoreCon
     sentToChatToday: Number(chat.chat_today),
     sentLastHour: Number(chat.last_hour),
     sentToday: Number(chat.today),
-    partsLeft: 1 + Number(chat.parked_left),
     dailyCeiling: dailySendCeiling({ startedAt: config?.startedAt ?? null, ownAverage: average, now, dayCap: caps.dayCap }),
     dayCap: caps.dayCap,
     hourCap: caps.hourCap,
@@ -611,12 +616,12 @@ export async function applyAgentOutcome(
       return quiet;
     }
     case 'wait': {
-      if (outcome.reason !== 'night' && outcome.reason !== 'agent_window') {
+      if (outcome.reason !== 'night' && outcome.reason !== 'agent_window' && outcome.reason !== 'chat_day_cap') {
         // A count's hold is minutes or hours, so the choreography starts afresh when it ends, as after a night: a row
         // left at 'typing' or 'send' would be the one in flight that no other approved reply may start behind
         // (`dueAgentRow`) — every other chat silent until the day turned (review SEND-1). The approval's own clock is
-        // NOT moved: only the night promises a morning.
-        const capWait = outcome.reason === 'hour_cap' || outcome.reason === 'day_cap' || outcome.reason === 'chat_day_cap';
+        // NOT moved: only a hold until the morning is promised as one.
+        const capWait = outcome.reason === 'hour_cap' || outcome.reason === 'day_cap';
         const moved = await db
           .update(agentOutbox)
           .set({ nextStepAt: outcome.nextStepAt, ...(capWait ? { step: 'verify' as const, typingCount: 0 } : {}) })
@@ -628,8 +633,9 @@ export async function applyAgentOutcome(
         if (moved.length > 0 && heldPastCard(outcome.nextStepAt, now)) await settled(row);
         return quiet;
       }
-      // A night hold — and an agent lead's window hold, the same shape — moves the approval's own clock with
-      // it (S2, S3): the reply waits for the morning it is
+      // A night hold — and an agent lead's window hold, and a chat's thirteenth reply of the day, the same shape —
+      // moves the approval's own clock with it (S2, S3; review of the fixes, SEND-8: the card said «08:30 da ketadi»
+      // and at 08:30 the reply was refused as too old): the reply waits for the morning it is
       // now promised for, and its six hours count from there. And the morning starts the choreography
       // afresh — verify, read, type, send — because hours have passed since any of it, and a row left at
       // 'typing' or 'send' would be the one in flight that no other approved reply may start behind
