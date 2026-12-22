@@ -152,6 +152,27 @@ describe('the status line per state (auto-card `withAutoLine`)', () => {
     expect(AUTO_UNSEEN_LINE).toContain('⏸');
   });
 
+  it('on the page each of these lines asks its reader only for what that reader can do (review of the fixes, F14)', () => {
+    // The card goes to the pair's Telegram; the page is read by others too, and it draws them neither ⏸ nor ✅.
+    const page = (decides: boolean, over: Partial<AutoCardState>) => withAutoLine(null, auto(over), pending, true, null, 0, { decides });
+    const unseen = page(false, { outcome: 'unseen' })!;
+    expect(unseen).toContain('hali yetib bormadi');
+    expect(unseen).not.toMatch(/Telegramingizga|⏸|\d\d:\d\d/u);
+    expect(page(true, { outcome: 'unseen' })).toBe(`${unseen} To‘xtatish uchun ⏸ bosing.`);
+    expect(page(true, {})).toBe('⏱ 14:32 da o‘zi ketadi — to‘xtatish uchun ⏸ bosing.');
+    expect(page(false, {})).toBe('⏱ 14:32 da o‘zi ketadi.');
+    for (const over of [
+      { state: 'refused', reasons: ['night'], outcome: 'night' },
+      { state: 'stopped', outcome: 'pause' },
+      { state: 'stopped', outcome: 'disarmed' },
+    ] satisfies Partial<AutoCardState>[]) {
+      expect(page(true, over), over.outcome).toBe(withAutoLine(null, auto(over), pending, true));
+      expect(page(true, over), over.outcome).toContain('o‘zingiz qaror qil');
+      expect(page(false, over), over.outcome).toMatch(/^[⏱⏸] O‘zi ketmadi: .+\.$|^⏸ To‘xtatildi\.$|^⏸ O‘zi yuborish o‘chirildi\.$/u);
+      expect(page(false, over), over.outcome).not.toContain('o‘zingiz qaror qil');
+    }
+  });
+
   it('no state (no row, an ineligible one, one migration behind): the line is the draft’s own', () => {
     expect(withAutoLine('x', null, pending, true)).toBe('x');
     expect(withAutoLine(null, undefined, pending, true)).toBeNull();

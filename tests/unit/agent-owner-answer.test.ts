@@ -464,6 +464,8 @@ describe('«✍️ Savolga javob» on the card (§2.2)', () => {
     expect(cardAsks(draft({ kind: 'hand_back' }))).toBe(false);
     expect(cardAsks(draft({ kind: 'price' }))).toBe(false);
     expect(cardAsks(draft({ status: 'editing' }))).toBe(true);
+    // A person has written the reply: ✍️ would have the AI write another one over it (review F6).
+    expect(cardAsks(draft({ finalBody: 'Rahbarning o‘z matni.' }))).toBe(false);
   });
 
   it('the avia guard records that it forced the question — and a rail question forced first keeps its name', () => {

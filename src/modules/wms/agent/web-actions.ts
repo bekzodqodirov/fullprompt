@@ -23,8 +23,9 @@ import {
   setCalcMarkup,
   setCalcOpenLimit,
 } from './config';
+import { personNames } from './card-reader';
 import { storeCaseAnswer } from './case-answer';
-import { colleagueHolding, decideDraft, submitOwnText, takeCaseChat, type DraftDecision, type SupersededDetail } from './decide';
+import { closePageEdit, decideDraft, openPageEdit, submitOwnText, takeCaseChat, type DraftDecision, type SupersededDetail } from './decide';
 import { KbError } from './kb';
 import { approveStyleGuide } from './style';
 import { AgentCancelError, cancelAgentReply } from './web-thread';
@@ -75,6 +76,10 @@ export interface AgentActionResult {
   detail?: string;
   /** For a ✅: when the reply will leave, ISO. */
   sendAt?: string;
+  /** Whom a refusal is about, for the sentence that has room for a name (`colleague_words`). */
+  name?: string;
+  /** ✏️ opened: the card's words as they stand now — what the box opens on. */
+  text?: string;
 }
 
 type Gate = { actor: Actor; ctx: { actorId: string; ip: string | null; userAgent: string | null } };
@@ -188,22 +193,31 @@ export async function agentCaseTakeAction(caseId: string): Promise<AgentActionRe
  * the machine's press stops here, on the server, as his ✏️ (auto-send
  * `stopAutoForEdit`), so the AI's own text cannot go while he types his
  * correction. «Kech» once the machine pressed; the box opens only on `ok`.
- * A reply a colleague has open keeps it shut too (review OWN-1): «Saqlash»
- * would refuse the words, and the person learns it before he writes them.
+ * Then the bot's own ✏️ (decide `openPageEdit`): the reply is in this person's
+ * hands for half an hour, so nobody sends or opens the text being corrected,
+ * and one a colleague has open keeps the box shut (review OWN-1) — said before
+ * he writes a word, never at «Saqlash».
  */
 export async function agentEditOpenAction(draftId: string): Promise<AgentActionResult> {
-  return run(async ({ actor }) => {
-    const r = await stopAutoForEdit(actor.id, draftId);
-    if (!r.ok) return { ok: false, error: `auto_stop_${r.code}` };
-    if (await colleagueHolding(draftId, actor.id)) return { ok: false, error: 'held_by_other' };
-    if (r.stopped) revalidatePath('/suhbatlar', 'layout');
+  return run(async ({ actor, ctx }) => {
+    const auto = await stopAutoForEdit(actor.id, draftId);
+    if (!auto.ok) return { ok: false, error: `auto_stop_${auto.code}` };
+    if (auto.stopped) revalidatePath('/suhbatlar', 'layout');
+    const r = await openPageEdit(actor, draftId, ctx);
+    return r.ok ? { ok: true, text: r.text } : { ok: false, error: r.code };
   });
+}
+
+/** ✏️ pressed again: the box is shut and the reply given back at once — a colleague need not wait the half hour out. */
+export async function agentEditCloseAction(draftId: string): Promise<AgentActionResult> {
+  return run(async ({ actor }) => closePageEdit(draftId, actor.id));
 }
 
 /** ✏️ — his own words become the body; the card comes back with ✅ (never sent on its own). */
 export async function agentOwnTextAction(draftId: string, text: string): Promise<AgentActionResult> {
   return run(async ({ actor, ctx }) => {
     const r = await submitOwnText(actor, draftId, text, ctx);
+    if (!r.ok && r.wordsBy) return { ok: false, error: r.code, name: (await personNames([r.wordsBy])).get(r.wordsBy) ?? '—' };
     if (!r.ok) return { ok: false, error: r.code };
     return { ok: true };
   });

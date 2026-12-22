@@ -10,10 +10,10 @@ import { autoCountingDown, autoPayload, withAutoLine } from './auto-card';
 import { destinationNote } from './calc-destination';
 import type { AutoCardState } from './auto-send';
 import { agentCardText, BLOCK_REMEDY, cardAsks, cardDrawsSend, cardExtra, cardTeaches, CardTooLong, digestBody, joinedBody, lessonRewritingNow, type CardInput } from './card';
-import { clock, doerFor, heldLine, personNames, soleReader, type CardReader } from './card-reader';
+import { clock, doerFor, heldLine, personNames, placedLine, soleReader, type CardReader } from './card-reader';
 import { AUTO_OFF_CANCEL, readAgentConfig } from './config';
 import { anchorAgeWords, anchorMaxAgeMsFor } from './anchor-clock';
-import { handOf } from './hand';
+import { handOf, placedWords } from './hand';
 import { HUMAN_TAKEOVER_HOURS } from './limits';
 import { systemCardLine, systemGlossUz } from './system-reply';
 import type { ComposedAction, DraftPolicyJson } from './types';
@@ -21,7 +21,7 @@ import { CANCELLED_BY_HOLDER } from './web-thread';
 import { openCalcCapFor } from '../../platform/settings/calc-cap';
 import { outboxTurnRowFor } from './outbox-parts';
 import { MASKED_PRICE, maskMoney } from './numbers';
-import { digestTells, NO_KEY_LINE } from './seat-cards';
+import { digestTells, NO_KEY_LINE, priceWordsFor } from './seat-cards';
 import type { PolicyHit } from './policy';
 import { cardSightFor, mayApprove, seatSpeakers, type CardSight, type Speakers } from './speakers';
 import { sightWords } from './sight-words';
@@ -105,6 +105,8 @@ export interface CardRenderOptions {
   reader?: CardReader | null;
   /** Who took the approved reply back (`CANCELLED_BY_HOLDER`), off the cancel's own audit row — read for that one line. */
   takenBackBy?: string | null;
+  /** The page only: would this reader's press be taken? The countdown's lines ask nothing of one whose would not (F14). */
+  decides?: boolean;
 }
 
 /**
@@ -362,6 +364,22 @@ function actionFailWords(code: string | null | undefined, cap: number | null): s
   return 'amal bajarilmadi — kartani tekshiring';
 }
 
+/** Their own ✏️, opened on the AI page: where the box is, on either surface — and that the bot waits for nothing. */
+const PAGE_EDIT_LINE_WEB = '✏️ Karta sizda ochiq — matnni shu sahifadagi oynaga yozing. «✏️ O‘zgartirish» oynani ochadi va yopadi; oyna yopilsa, karta bo‘shaydi.';
+const PAGE_EDIT_LINE_BOT = '✏️ Karta sizda «AI sotuvchi» sahifasida ochiq — matnni o‘sha yerda yozing.';
+
+/**
+ * A waiting card's own words, told by whose they are (review F2d). The AI's rewrite after a lesson, and its reply to a
+ * ✍️ answer, each say where they came from; a person's words over them say WHO typed them — to the other reader only:
+ * the author knows, and words from before the mark name nobody.
+ */
+function waitingWordsLine(d: DraftRow, opts: CardRenderOptions): string | null {
+  const words = placedWords(d);
+  if (words === null) return writtenFromLine(d, opts);
+  const by = words.by === null ? 'you' : doerFor(words.by, opts.reader);
+  return by === 'you' ? null : placedLine(by.name, d.kind);
+}
+
 /**
  * The line about where the draft stands. `sendable` is whether the card's
  * keyboard draws ✅ (`cardDrawsSend` over the policy AND the card's fit): the
@@ -380,25 +398,25 @@ function statusLine(d: DraftRow, o: OutboxRow | null, opts: CardRenderOptions, s
       }
       // His lesson is rewriting this reply (§3.4) — until the rewrite lands, or his own words replace it (✏️).
       if (lessonRewritingNow(d)) return LESSON_REDRAFT_LINE;
-      // The AI's rewrite after his lesson, and its reply to his ✍️ answer, each say where they came from — until
-      // his own words replace them (✏️).
-      return d.finalBody === null ? writtenFromLine(d, opts) : null;
+      return waitingWordsLine(d, opts);
     case 'editing': {
       // The other person's copy (review OWN-1): whose hands the card is in and until when — «shu botga yozing» is
       // for whoever pressed, and only his chat waits for the text.
       const open = (d.policy ?? {}) as Partial<DraftPolicyJson>;
       const act = open.editing || !open.answering ? 'edit' : answeredNow(d) ? 'answered' : 'answer';
       const opener = doerFor((open.editing ?? open.answering)?.by, opts.reader);
-      if (opener !== 'you') return heldLine(handOf(d), act, opener.name);
+      if (opener !== 'you') return heldLine(handOf(d), act, opener.name, placedWords(d) === null);
       // «✍️ Savolga javob» (spec SPEC-P1-v2 §2.2): he types the FACT, the AI writes the customer's words — the ✏️
       // line would tell him to type the customer's text. Once his answer is in, the AI is writing.
       if (answeringOf(d)) {
         if (answeredNow(d)) return ANSWER_TAKEN_LINE;
         return opts.surface === 'web' ? '✍️ Botda savolga javob kutilmoqda — javobni botga yozing.' : ANSWER_STATUS_LINE;
       }
-      // He pressed ✏️ in the BOT (the page's ✏️ is a box and writes no status) — the
-      // words say where the text goes, never «the customer's chat». A draft whose
-      // machine text could still go says so: its ✅ sends it (decide `decideDraft`).
+      // Opened with the page's box (`on: 'page'`): the bot waits for no text of his, and must not ask for one.
+      if (open.editing?.on === 'page') return opts.surface === 'web' ? PAGE_EDIT_LINE_WEB : PAGE_EDIT_LINE_BOT;
+      // He pressed ✏️ in the BOT — the words say where the text goes, never «the
+      // customer's chat». A draft whose machine text could still go says so: its ✅
+      // sends it (decide `decideDraft`).
       if (opts.surface === 'web') return '✏️ Botda tahrir boshlangan — to‘g‘ri matnni botga yoki shu yerda «✏️ O‘zgartirish» bilan yozing.';
       return sendable
         ? '✏️ Matnni shu botga yozing (mijozning chatiga emas) — yoki AI matnini ✅ bilan yuboring.'
@@ -545,6 +563,23 @@ export function actionLines(actions: ComposedAction[]): string[] {
     if (a.type === 'set_followup') return `📅 Qayta aloqa: ${a.date}${a.note ? ` — ${a.note}` : ''}`;
     return '🔕 Bu chatda AI o‘chiriladi';
   });
+}
+
+/**
+ * The same lines as one reader may read them (law 4) — on the card, and under «Matningiz kartaga qo‘yildi», which
+ * used to print them raw: a deputy who reads no price read it in the note of the follow-up (review of the fixes, F1).
+ * A follow-up's NOTE is masked by itself, before the line is put together (F8): in a sentence that names money the
+ * mask takes every plain figure, so the finished line «📅 Qayta aloqa: 2026-11-20 — 1 250 $ ga rozi» lost its DAY —
+ * the one thing ✅ writes there — to a reader who may read any date.
+ */
+export function sightedActionLines(actions: readonly ComposedAction[], sight: CardSight): string[] {
+  if (sight === 'all') return actionLines([...actions]);
+  const line = (a: ComposedAction) => actionLines([a])[0]!;
+  return actions.map((a) =>
+    a.type === 'set_followup'
+      ? line(a.note ? { ...a, note: priceWordsFor(sight, sightWords(a.note, sight, { inline: true })) } : a)
+      : priceWordsFor(sight, sightWords(line(a), sight)),
+  );
 }
 
 /** A reply quoting a VED answer's price (`memory.calcPrices`, SPEC-P2-v2 §2.3) — in the machine's words. */
@@ -743,12 +778,21 @@ export function renderDraftCardFull(
   // Law 4 (§5): the VED's line is the `all` reader's alone; below it the server's words name no VED price and no markup,
   // and `none` reads no money anywhere (`sightedInput`).
   const sight = opts.sight ?? 'all';
+  const acts = (d.actions ?? []) as ComposedAction[];
   const input = (sendable: boolean): CardInput => ({
     customerLabel: card.customerLabel,
     title: d.kind === 'reply' && quotesCalcPrice(d) ? calcPriceTitle(d) : (TITLES[d.kind] ?? TITLES.reply!),
     // «O'zi yuborish» folded in (auto-card `withAutoLine`): the timer while it counts down, the reason it
     // did not go, ⏸, the layer's «off», «🤖 O‘zi yuborildi» on the approved line and his 👎.
-    statusLine: withAutoLine(statusLine(d, o, opts, sendable), opts.auto, d, sendable, o?.status ?? null, o?.partsSent ?? 0),
+    statusLine: withAutoLine(
+      statusLine(d, o, opts, sendable),
+      opts.auto,
+      d,
+      sendable,
+      o?.status ?? null,
+      o?.partsSent ?? 0,
+      opts.surface === 'web' ? { decides: opts.decides ?? true } : null,
+    ),
     blocks: live ? (p.blocks ?? []) : [],
     warnings: p.warnings ?? [],
     // The VED price's own line (§2.2) — the holder's card only, and never one of the notes the gate counts.
@@ -763,7 +807,7 @@ export function renderDraftCardFull(
       ...systemLines(p, o),
       ...afterSentLines(d),
       ...(p.notes ?? []),
-      ...(digestTells(sight, joinedBody(d)) ? [NO_KEY_LINE] : []),
+      ...(digestTells(sight, joinedBody(d), acts) ? [NO_KEY_LINE] : []),
       ...extraNotes,
     ],
     // The turn as the press approves it (card `digestBody`): its parts with the separator between them — he sees
@@ -771,7 +815,7 @@ export function renderDraftCardFull(
     reply: digestBody(d),
     gloss: d.finalBody ? null : d.glossUz,
     ledger: d.finalBody ? [] : (p.ledger ?? []),
-    actions: actionLines((d.actions ?? []) as ComposedAction[]),
+    actions: actionLines(acts),
     ownerQuestion: d.needsOwner ? d.ownerQuestion : null,
     lastOut: card.lastOut,
     customerLines: card.customerLines,
@@ -780,12 +824,14 @@ export function renderDraftCardFull(
   });
   const drawn = (tooLong: boolean) => cardDrawsSend({ blocked: d.blocked || tooLong, status: d.status, ownText: d.finalBody !== null });
   // The mask goes in BEFORE the fit: «(narx — suhbatda)» is longer than most figures, and the card that is measured
-  // is the one this reader gets — so its `tooLong`, and the ✅ that follows it, are this reader's own.
-  const first = fitCard(sightedInput(input(drawn(false)), sight), live);
+  // is the one this reader gets — so its `tooLong`, and the ✅ that follows it, are this reader's own. What ✅ also does
+  // is masked act by act (`sightedActionLines`), never as finished lines.
+  const seen = (sendable: boolean): CardInput => ({ ...sightedInput(input(sendable), sight), actions: sightedActionLines(acts, sight) });
+  const first = fitCard(seen(drawn(false)), live);
   // The fit took the ✅ away: the editing line above it must not still offer one — and a card counting
   // down to the machine's press must not promise to send what it cannot show (auto-card `autoCountingDown`).
   return first.tooLong && drawn(false) && (d.status === 'editing' || autoCountingDown(opts.auto, d, true))
-    ? fitCard(sightedInput(input(false), sight), live)
+    ? fitCard(seen(false), live)
     : first;
 }
 
@@ -907,7 +953,7 @@ export async function agentCardDrawer(
   const draw = (readerId: string, sight: CardSight, knows: boolean, deputyLine: boolean): CardCopy => {
     const reader = { id: readerId, sole: soleReader(speakers, readerId), names };
     const { text, tooLong } = renderDraftCardFull(d, o ?? null, extraNotes, { surface: 'bot', reader, takenBackBy, deputyLine, humanPauseMin, humanWroteAt, openCalcCap, landedLabel, auto, sight });
-    const sendable = cardDrawsSend({ blocked: d.blocked || tooLong || digestTells(sight, joinedBody(d)), status: d.status, ownText: d.finalBody !== null });
+    const sendable = cardDrawsSend({ blocked: d.blocked || tooLong || digestTells(sight, joinedBody(d), (d.actions ?? []) as unknown[]), status: d.status, ownText: d.finalBody !== null });
     return {
       ...cardExtra({
         id: d.id,
@@ -935,7 +981,7 @@ export async function agentCardDrawer(
 /** Everybody a card's own row names as having done something it tells — the ids `personNames` reads. */
 export function deedsOf(d: Pick<DraftRow, 'decidedBy' | 'policy'>): (string | null | undefined)[] {
   const p = (d.policy ?? {}) as Partial<DraftPolicyJson>;
-  return [d.decidedBy, p.editing?.by, p.answering?.by, p.ownerAnswer?.by, p.fromAnswer?.by, p.fromLesson?.by];
+  return [d.decidedBy, p.ownText?.by, p.editing?.by, p.answering?.by, p.ownerAnswer?.by, p.fromAnswer?.by, p.fromLesson?.by];
 }
 
 /**

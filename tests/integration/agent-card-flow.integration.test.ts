@@ -1468,7 +1468,7 @@ describe('the confirmation names what its ✅ also does (review of C9)', () => {
     await h.handle(tg.callback(me.chat, nextMsg(), `ag:e:${draftId}`));
     const m = h.mark();
     await h.handle(tg.text(me.chat, `Yukingiz necha kub? ${STAMP}`));
-    const expected = ownTextPlaced([{ type: 'mute', reason: 'conversation_closed' }] as never);
+    const expected = ownTextPlaced([{ type: 'mute', reason: 'conversation_closed' }] as never, 'all');
     expect(expected).toContain('➕ 🔕 Bu chatda AI o‘chiriladi');
     const answer = h.since(m).api.find((c) => c.method === 'sendMessage' && c.payload.text === expected);
     expect(answer, 'the confirmation with the mute named').toBeDefined();
@@ -1672,10 +1672,11 @@ describe('a wrong NUMBER on the settings page is said as a number (review of 014
 
   it('the two forms hand their bounds to the refusal’s words (agent-ui wire)', () => {
     const ui = readFileSync('src/app/(protected)/suhbatlar/ai/agent-ui.tsx', 'utf8');
-    // The hook hands what it was given to the translator — a sentence with «{max}» and no value throws at render.
+    // The hook hands what it was given to the translator — a sentence with «{max}» and no value throws at render —
+    // and the name a refusal carries of its own («{name}», whose words the card holds).
     const hook = ui.slice(ui.indexOf('function useAction('), ui.indexOf('function Feedback('));
     expect(hook).toMatch(/function useAction\(errorValues\?: Record<string, number>\)/u);
-    expect(hook).toMatch(/t\(errorKey\(res\.error\) as 'errors\.unknown', errorValues\)/u);
+    expect(hook).toMatch(/t\(errorKey\(res\.error\) as 'errors\.unknown', \{ \.\.\.errorValues, name: res\.name \?\? '—' \}\)/u);
     const perDay = ui.slice(ui.indexOf('export function AutoPerDayForm'), ui.indexOf('export function SendCapsForm'));
     expect(perDay).toMatch(/useAction\(\{ max \}\)/u);
     const caps = ui.slice(ui.indexOf('export function SendCapsForm'), ui.indexOf('export function TariffConfirmButton'));

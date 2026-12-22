@@ -1657,17 +1657,15 @@ async function notStoppedWhy(draftId: string): Promise<AfterPress | 'not_waiting
 }
 
 /**
- * The page's ✏️, BEFORE its box opens (fix pass B, C1). The bot's ✏️ is a
- * decision (`decideDraft` 'edit') and stops the countdown there; the page's is
- * a box that writes nothing until «Saqlash» — so his typing would race the
- * machine, which presses the AI's own text at its due minute and leaves his
- * «Saqlash» «faol emas». The countdown stops HERE, on the server, as his ✏️
- * («owner_edit»), and only then does the box open: a row the sweep claimed
- * stops too (its press loses inside its approval, fix pass A). A reply the
- * machine already approved answers «kech» in ⏸'s own words, and the box stays
- * shut. A card that never counted down — every card while the layer was never
- * armed, one migration behind — opens its box as it always did, nothing
- * written.
+ * The page's ✏️, BEFORE its box opens (fix pass B, C1): his typing must never
+ * race the machine, which presses the AI's own text at its due minute and
+ * leaves his «Saqlash» «faol emas». The countdown stops HERE, on the server, as
+ * his ✏️ («owner_edit»), and only then is the reply opened for him (decide
+ * `openPageEdit`, the bot's own press): a row the sweep claimed stops too (its
+ * press loses inside its approval, fix pass A). A reply the machine already
+ * approved answers «kech» in ⏸'s own words, and the box stays shut. A card that
+ * never counted down — every card while the layer was never armed, one
+ * migration behind — has nothing to stop here.
  */
 export async function stopAutoForEdit(
   staffId: string,

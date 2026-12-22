@@ -10,9 +10,11 @@ import { canLogInSql } from '../../platform/users/login';
 import { officialPeerSql } from '../crm/chat-rules';
 import { claimCaseReminders } from './cases';
 import { agentEngineReady, agentRunning, agentTablesReady, readAgentConfig } from './config';
+import { HAND_MS, handOf, handRanOut } from './hand';
 import { AGENT_LIMITS } from './limits';
 import { anchorMaxAgeMsSqlText } from './anchor-clock';
 import { ANSWER_RUN_STALE_MS } from './owner-answer';
+import { maySpeakForSeat } from './speakers';
 import type { DraftPolicyJson } from './types';
 import {
   AFTER_SENT_RETRY_LIMIT,
@@ -513,6 +515,15 @@ export async function agentSweep(
     logger.error({ err }, '[agent] questions a person answered not settled');
   }
 
+  // 2. «✏️ O‘zgartirish» nobody finished — and any hand, ✏️ or ✍️, whose person no longer speaks for the number — goes
+  //    back to the queue BEFORE the climb below: an `editing` card never climbs (escalate.ts asks `pending` alone), so
+  //    a forgotten ✏️ used to keep the customer waiting to the 24-hour expiry with nobody else asked. Its own catch.
+  try {
+    await releaseForgottenEdits(now);
+  } catch (err) {
+    logger.error({ err }, '[agent] forgotten edits not handed back');
+  }
+
   // 2a. A card of the seat unanswered for fifteen WORKING minutes climbs to the deputy (stage 1b P3, his 5 b;
   //     escalate.ts) — then a question to a person still unanswered after half an hour on an account that does not
   //     climb is reminded once (his 14, K30). The climb in its own catch: never the sweep's other answers. A CASE card
@@ -839,6 +850,48 @@ export async function releaseForgottenAnswers(now: Date): Promise<number> {
     released += 1;
     const answer = ((before?.policy ?? {}) as Partial<DraftPolicyJson>).ownerAnswer;
     if (dead && before && answer) await tellNoAnswerDraft(before, answer, 'AI javob yozayotganda ish to‘xtab qoldi');
+  }
+  return released;
+}
+
+/**
+ * The sweep's step 2 (review of the fixes, F3 and F11): every ✏️ that will bring nothing more, handed back to
+ * `pending` — its half hour ran out (`handRanOut`; a row from before the mark: half an hour untouched, the same half
+ * hour the bot waits for a text), or its person may no longer speak for the number at all: taken off the pair,
+ * deactivated. While a card stands `editing` it climbs to nobody, a colleague's ✅ and ✏️ are refused, and every line
+ * the customer writes stands down for it, so a hand nobody holds costs the customer the rest of the day. A person who
+ * left is asked about under ✍️ as well (`releaseAnswering`); a ✍️ whose time is over has its own step below, and one
+ * already ANSWERED is let be — the AI is writing from words given while they still spoke for the number.
+ *
+ * Judged here, written there: `releaseEditing` moves the row only while it holds the very mark this pass read, so a ✏️
+ * pressed again a second ago keeps its own half hour. Returns how many were handed back.
+ */
+export async function releaseForgottenEdits(now: Date): Promise<number> {
+  const rows = await db
+    .select({
+      id: agentDrafts.id,
+      managerUserId: agentDrafts.managerUserId,
+      status: agentDrafts.status,
+      policy: agentDrafts.policy,
+      updatedAt: agentDrafts.updatedAt,
+    })
+    .from(agentDrafts)
+    .where(eq(agentDrafts.status, 'editing'));
+  if (rows.length === 0) return 0;
+  const { releaseAnswering, releaseEditing } = await import('./decide');
+  let released = 0;
+  for (const row of rows) {
+    const policy = (row.policy ?? {}) as Partial<DraftPolicyJson>;
+    const hand = handOf(row);
+    const left = hand !== null && hand.act !== 'answered' && !(await maySpeakForSeat(hand.by, row.managerUserId));
+    if (policy.answering) {
+      const note = '✍️ Javob yozayotgan odam endi bu raqamdan yozmaydi — savol yana sizda.';
+      if (left && (await releaseAnswering(row.id, { note, redraft: true, by: hand.by }))) released += 1;
+      continue;
+    }
+    const over = policy.editing ? handRanOut(row, now) : row.updatedAt.getTime() <= now.getTime() - HAND_MS;
+    if (!over && !left) continue;
+    if (await releaseEditing(row.id, { why: over ? 'ran_out' : 'left', seen: policy.editing ?? null })) released += 1;
   }
   return released;
 }

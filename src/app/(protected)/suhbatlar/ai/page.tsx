@@ -805,7 +805,7 @@ async function SettingsSection({
       {superAdmin && (
         <section className="card space-y-2" data-testid="agent-owner">
           <h2 className="section-title">{t('ownerTitle')}</h2>
-          <p className="text-sm text-ink-500">{running ? t('ownerTurnOffFirst') : t('ownerHint')}</p>
+          <p className="text-sm text-ink-500">{running ? t('ownerTurnOffFirst') : t('ownerHint', { section: t('section.kimga') })}</p>
           {!running && (
             <OwnerPicker
               options={[

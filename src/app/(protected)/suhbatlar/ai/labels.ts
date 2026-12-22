@@ -155,6 +155,7 @@ export const ERROR_KEYS: Record<AgentErrorCode, string> = {
   calc_person_offer: 'errors.calc_person_offer',
   price_hidden: 'errors.price_hidden',
   held_by_other: 'errors.held_by_other',
+  colleague_words: 'errors.colleague_words',
   empty: 'errors.empty',
   // the config's writers
   not_ready: 'errors.not_ready',

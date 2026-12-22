@@ -139,11 +139,20 @@ export interface DraftPolicyJson {
    */
   forcedQuestion?: ForcedQuestion;
   /**
-   * «✏️ O‘zgartirish» pressed in the bot: WHO is changing the words, and until when his press holds the draft for him
-   * (ISO; hand.ts — the bot's own wait, half an hour). Read only while the draft is `editing`. Absent on one opened
-   * before stage 1b: then nobody is held, as before.
+   * «✏️ O‘zgartirish» pressed: WHO is changing the words, and until when his press holds the draft for him (ISO;
+   * hand.ts — the bot's own wait, half an hour). `on: 'page'`: the box is open on the AI page, so the bot waits for
+   * no text and no line may send them to it. Read only while the draft is `editing`. Absent on one opened before stage
+   * 1b: then nobody is held, as before.
    */
-  editing?: { by: string; until: string };
+  editing?: { by: string; until: string; on?: 'page' };
+  /**
+   * Whose words the draft holds now: a person typed them — ✏️ in the bot, the page's box, a 💵 price — `by` whom and
+   * when (ISO). Written in the statement that places the words (decide `submitOwnText`, calc-loop
+   * `priceDraftFromText`), read through hand.ts `placedWords` alone: the AI's number has two people, and until this
+   * mark only the audit log knew which of them a card was quoting. Absent = the AI's own words, or a person's from
+   * before the mark: those name nobody and hold nobody.
+   */
+  ownText?: { by: string; at: string };
   /**
    * «✍️ Savolga javob» pressed: the draft is `editing`, waiting for his answer from `since` until `until` (ISO) —
    * §2.2. An `ownerAnswer` older than `since` belongs to an earlier press. `by`: who pressed (stage 1b — the AI's

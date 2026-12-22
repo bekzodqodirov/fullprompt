@@ -14,6 +14,7 @@ import { agentAutoReady } from './config';
 import { bindMoved, chatIdentity, identityLabel, type AgentContext } from './context';
 import { cardSightFor, mayApprove, recipientsOf, seatSpeakers, type CardSight } from './speakers';
 import { estimatesStand } from './estimate-check';
+import { handRanOut } from './hand';
 import { digestTells, notifySeatCard, priceWordsFor } from './seat-cards';
 import { draftsOf, OUTBOX_WAITING, partKindSql, withdrawWaitingLoneLines } from './outbox-parts';
 import type { PolicyMemory } from './policy-input';
@@ -33,7 +34,9 @@ import type { ComposeReply } from './run';
  * SUPERSEDES the pending one and its card is re-pointed at the new draft and
  * edited in place, so his chat with the bot holds one card per customer, not
  * a scroll of stale ones (fit-9). An 'editing' draft is never superseded —
- * he is typing an answer to it. One exception: a reply that counts down to
+ * he is typing an answer to it — while its half hour runs (hand.ts); a ✏️ or
+ * ✍️ whose time is over is a waiting card again, whatever the minute sweep has
+ * come to yet. One exception: a reply that counts down to
  * «o'zi yuborish» never rides a copy that rang more than one hold ago, or one
  * the drain sent silently in the night (an edit rings nothing) — it gets a card
  * of its own, and the old copy is closed (auto-send `countdownMayRide`).
@@ -330,6 +333,9 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
         ),
       )
       .for('update');
+    // Somebody is typing for this chat: his words are coming, so nothing takes the draft's place. Not once the hand's
+    // half hour is over — nobody is writing then, and a customer's line that stood down for it was answered by nobody.
+    const typing = live?.status === 'editing' && !handRanOut(live, new Date());
     // The VED answer's run: what it may do with the live reply, asked here under the chat's lock (fix pass 5).
     const calcOver = live && n.calcChain ? calcAnswerOverLive(live, n.calcChain) : null;
     if (n.answers) {
@@ -400,7 +406,7 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
       // his, the week's end each decided it first.
       const pin = { answerMessageId: n.relayCase.answerMessageId, managerUserId: n.managerUserId, peerId: n.peerId };
       if (!(await lockCaseForRelay(tx, n.relayCase.caseId, pin))) return { kind: 'question_gone', draftId: n.relayCase.caseId };
-      if (live?.status === 'editing') return { kind: 'editing', draftId: live.id };
+      if (live && typing) return { kind: 'editing', draftId: live.id };
       if (live && relayHeldBy(live)) return { kind: 'other_live', draftId: live.id };
       if (live) {
         await tx
@@ -414,7 +420,7 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
         superseded = live.id;
         closeOld = true;
       }
-    } else if (live?.status === 'editing') {
+    } else if (live && typing) {
       return { kind: 'editing', draftId: live.id };
     } else if (live && calcOver === 'already_priced') {
       return { kind: 'already_priced', draftId: live.id };
@@ -506,7 +512,7 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
       // A card too long to show what ✅ approves draws no ✅ — the text says so, and the keyboard agrees (card-io). The
       // length is the recipient's own: a figure masked for the VED is a longer text than the figure.
       const { text, tooLong } = renderDraftCardFull(row, null, [], { reader, deputyLine: deputy, auto, sight });
-      const sendable = cardDrawsSend({ blocked: row.blocked || tooLong || digestTells(sight, joinedBody(row)), status: row.status, ownText: false });
+      const sendable = cardDrawsSend({ blocked: row.blocked || tooLong || digestTells(sight, joinedBody(row), n.actions), status: row.status, ownText: false });
       const extra = {
         ...cardExtra({
           id: row.id,

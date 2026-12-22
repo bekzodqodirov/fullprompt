@@ -19,6 +19,7 @@ import {
   agentCaseTakeAction,
   agentDecideAction,
   agentEditFactAction,
+  agentEditCloseAction,
   agentEditOpenAction,
   agentLessonActiveAction,
   agentLessonDeleteAction,
@@ -75,7 +76,7 @@ export function useAction(errorValues?: Record<string, number>) {
         onOk?.(res);
       } else {
         setNote(null);
-        const words = t(errorKey(res.error) as 'errors.unknown', errorValues);
+        const words = t(errorKey(res.error) as 'errors.unknown', { ...errorValues, name: res.name ?? '—' });
         // A money refusal names the number it read as a price (F7) — never «a price» about a text with none.
         setError(res.detail ? `${words} ${t('errors.figureRead', { figure: res.detail })}` : words);
       }
@@ -137,6 +138,9 @@ export function DraftActions({
   const { pending, error, note, run } = useAction();
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(body);
+  // The card's words the box was last filled with. While the text still equals them he has typed nothing of his own, and
+  // the box opens on the card as it stands; once he has, it is his — a refusal never costs him what he wrote (#463).
+  const [base, setBase] = useState(body);
   if (!holder) {
     return (
       <p className="text-xs text-ink-500" data-testid="agent-not-holder">
@@ -177,12 +181,22 @@ export function DraftActions({
             data-testid="agent-edit"
             onClick={() => {
               if (editing) {
+                // …and the reply is given back: it was held for this box alone (review F2a).
                 setEditing(false);
+                run(() => agentEditCloseAction(draftId));
                 return;
               }
               // The server FIRST (fix pass B, C1): a reply counting down to the machine's press stops before the box
               // opens — never his typing while the AI's own text goes. «Kech» when the press already went: no box.
-              run(() => agentEditOpenAction(draftId), () => setEditing(true));
+              run(
+                () => agentEditOpenAction(draftId),
+                (res) => {
+                  const now = res.text ?? base;
+                  if (text === base) setText(now);
+                  setBase(now);
+                  setEditing(true);
+                },
+              );
             }}
           >
             ✏️ {t('edit')}
@@ -234,7 +248,16 @@ export function DraftActions({
             className="btn-primary"
             disabled={pending || text.trim() === ''}
             data-testid="agent-own-save"
-            onClick={() => run(() => agentOwnTextAction(draftId, text), () => setEditing(false))}
+            onClick={() =>
+              run(
+                () => agentOwnTextAction(draftId, text),
+                () => {
+                  // His words ARE the card's now: the next ✏️ opens on whatever the card holds then.
+                  setBase(text);
+                  setEditing(false);
+                },
+              )
+            }
           >
             {t('ownTextSave')}
           </button>

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { AGENT_WAIT_TTL_MS } from '@/modules/platform/telegram/agent-bot';
-import { answerHead, doerFor, heldLine, heldWords, soleReader, type CardReader } from '@/modules/wms/agent/card-reader';
+import { answerHead, answeredByWords, doerFor, heldLine, heldWords, placedLine, placedWordsRefusal, soleReader, type CardReader } from '@/modules/wms/agent/card-reader';
 import { HAND_MS, handMark, handOf, heldByOther } from '@/modules/wms/agent/hand';
 import { speakersOf } from '@/modules/wms/agent/speakers';
 
@@ -47,15 +47,30 @@ describe('who a line of the card names', () => {
 
   it('the words: who has it open, until when, and the way past him — nobody’s name is «siz»', () => {
     const hand = { by: BOSS, until: new Date('2026-11-17T10:40:00Z'), act: 'edit' as const };
-    expect(heldLine(hand, 'edit', 'Bekzod')).toBe('✏️ Bekzod AI matnini o‘zgartirmoqda — 15:40 gacha siz hech narsa bosmang.');
-    expect(heldLine(hand, 'answer', 'Bekzod')).toBe('✍️ Bekzod savolga javob yozmoqda — 15:40 gacha siz hech narsa bosmang.');
-    expect(heldLine(hand, 'answered', 'Bekzod')).toBe('✍️ Bekzodning javobi olindi — AI mijozga javob yozmoqda.');
-    expect(heldLine(null, 'edit', null)).toBe('✏️ Hamkasbingiz AI matnini o‘zgartirmoqda — siz hech narsa bosmang.');
+    expect(heldLine(hand, 'edit', 'Bekzod', true)).toBe('✏️ Bekzod AI matnini o‘zgartirmoqda — 15:40 gacha siz hech narsa bosmang.');
+    // Over words a person had already placed: never «AI matnini» (review F7).
+    expect(heldLine(hand, 'edit', 'Bekzod', false)).toBe('✏️ Bekzod kartadagi matnni o‘zgartirmoqda — 15:40 gacha siz hech narsa bosmang.');
+    expect(heldLine(hand, 'answer', 'Bekzod', true)).toBe('✍️ Bekzod savolga javob yozmoqda — 15:40 gacha siz hech narsa bosmang.');
+    expect(heldLine(hand, 'answered', 'Bekzod', true)).toBe('✍️ Bekzodning javobi olindi — AI mijozga javob yozmoqda.');
+    expect(heldLine(null, 'edit', null, true)).toBe('✏️ Hamkasbingiz AI matnini o‘zgartirmoqda — siz hech narsa bosmang.');
     expect(heldWords(hand, 'Bekzod')).toBe('✏️ Bekzod bu javobni o‘zgartirmoqda — 15:40 gacha kuting. Shoshilinch bo‘lsa: «🙋 Suhbat meniki».');
     expect(heldWords({ ...hand, act: 'answer' }, 'Bekzod')).toContain('savolga javob yozmoqda — 15:40 gacha kuting');
     // Each fits the toast Telegram shows (200 characters), a long name included.
     for (const act of ['edit', 'answer', 'answered'] as const) expect(heldWords({ ...hand, act }, 'Q'.repeat(50)).length).toBeLessThanOrEqual(190);
     expect([answerHead('you'), answerHead({ name: 'Sardor' }), answerHead({ name: null })]).toEqual(['Javobingiz', 'Sardorning javobi', 'Berilgan javob']);
+  });
+
+  it('whose words stand on the card: the colleague by name, a price as a price, and the way to change them', () => {
+    expect(placedLine('Sardor', 'reply')).toBe('✏️ Bu matnni Sardor yozgan — AI emas.');
+    expect(placedLine('Sardor', 'price')).toBe('💵 Bu narxni Sardor yozgan.');
+    // A text that came without ✏️ over somebody's words: who wrote them, and that ✏️ brings them.
+    expect(placedWordsRefusal('Sardor')).toContain('Sardor yozgan matn turibdi — sizning matningiz uning ustiga yozilmadi');
+    expect(placedWordsRefusal('Sardor')).toContain('«✏️ O‘zgartirish»');
+    expect(placedWordsRefusal(null)).toContain('hamkasbingiz yozgan matn');
+    // ✍️ on such a card: it asks for words the card already holds.
+    expect(answeredByWords('you')).toContain('o‘zingiz yozgan matn turibdi');
+    expect(answeredByWords({ name: 'Sardor' })).toContain('Sardor yozgan matn turibdi');
+    expect(answeredByWords({ name: 'Q'.repeat(50) }).length).toBeLessThanOrEqual(190);
   });
 });
 

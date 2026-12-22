@@ -45,7 +45,7 @@ import { __forgetAgentToliq1aReady, __restoreAgentConfig, readAgentConfig, type 
 import { decideDraft, takeCaseChat } from '@/modules/wms/agent/decide';
 import { createDraft } from '@/modules/wms/agent/drafts';
 import { escalateWaitingCases, escalateWaitingDrafts, escalatingSeat } from '@/modules/wms/agent/escalate';
-import { remindOwnerQuestions } from '@/modules/wms/agent/jobs';
+import { agentSweep, remindOwnerQuestions } from '@/modules/wms/agent/jobs';
 import { MASKED_PRICE } from '@/modules/wms/agent/numbers';
 import type { PolicyMemory } from '@/modules/wms/agent/policy-input';
 
@@ -365,6 +365,28 @@ describe('a seat card climbs to the deputy after 15 working minutes', () => {
     expect(await remindedAt(stopped)).toBe('2026-11-17T05:16:00.000Z');
     expect(await copies(ids.deputy, [counting, pressing, editing])).toHaveLength(0);
     expect(await copies(ids.deputy, [overdue, stopped])).toHaveLength(2);
+  });
+
+  it('a forgotten ✏️ climbs too: its half hour over, the same sweep gives the card back and asks the deputy', async () => {
+    const id = await draftAt(ids.seat, nextPeer(), TUE_10);
+    const mark = JSON.stringify({ editing: { by: ids.boss, until: '2026-11-17T05:32:00.000Z' } });
+    await db
+      .update(agentDrafts)
+      .set({ status: 'editing', policy: sql`${agentDrafts.policy} || ${mark}::jsonb` })
+      .where(eq(agentDrafts.id, id));
+    const statusOf = async () => (await db.select({ status: agentDrafts.status }).from(agentDrafts).where(eq(agentDrafts.id, id)))[0]!.status;
+
+    // 10:31 — a minute is left: the reply is the supervisor's, and nobody else is asked about it.
+    await agentSweep(new Date('2026-11-17T05:31:00.000Z'));
+    expect([await statusOf(), (await copies(ids.deputy, [id])).length]).toEqual(['editing', 0]);
+
+    // 10:32 — no text came, and the fifteen working minutes were over long ago.
+    await agentSweep(new Date('2026-11-17T05:32:00.000Z'));
+    expect(await statusOf()).toBe('pending');
+    const deputy = await copies(ids.deputy, [id]);
+    expect(deputy).toHaveLength(1);
+    expect(deputy[0]!.live).toBe(true);
+    expect(deputy[0]!.text).toContain(DEPUTY_LINE);
   });
 
   it('only the seat climbs, and only through a pair: another account, or a pair with no deputy, waits as before', async () => {

@@ -65,6 +65,8 @@ export const AUTO_PRESS_WORDS: Record<DecideRefusal, string> = {
   price_hidden: 'narx bosgan odamga ko‘rinmaydi',
   // …and so does a colleague's open card (hand.ts): the machine presses a `pending` draft alone.
   held_by_other: 'karta hamkasbda ochiq',
+  // …and a text placed over a colleague's words: only a person's ✏️ or swipe-reply meets it.
+  colleague_words: 'kartada hamkasb yozgan matn turibdi',
   empty: 'javob bo‘sh',
 };
 
@@ -126,6 +128,11 @@ export const AUTO_TAKEN_BACK_PREFIX = '🤖 AI o‘zi tasdiqlagan edi.';
  */
 export const AUTO_UNSEEN_LINE =
   '⏱ Karta Telegramingizga hali yetib bormadi — u yetib borgach, kutish vaqtidan keyin javob o‘zi ketadi. To‘xtatish uchun ⏸ bosing.';
+/**
+ * …and as the PAGE says it (review of the fixes, F14): it names nobody's Telegram, because its reader may be the
+ * deputy the card has not climbed to, or a super_admin outside the pair, to whom no card is coming at all.
+ */
+export const AUTO_UNSEEN_PAGE_LINE = '⏱ Karta Telegramga hali yetib bormadi — u yetib borgach, kutish vaqtidan keyin javob o‘zi ketadi.';
 /** His 👎 on it — the chat leaves the layer for 30 days (auto-send `autoFeedback`). */
 export const AUTO_BAD_LINE = '👎 Xato deb belgilandi — bu suhbatda AI 30 kun o‘zi yozmaydi.';
 
@@ -137,6 +144,11 @@ export function autoWaitingLine(dueAt: Date): string {
 /** «⏱ O‘zi ketmadi: <why> — o‘zingiz qaror qiling.» */
 export function autoRefusedLine(state: Pick<AutoCardState, 'outcome' | 'reasons'>): string {
   return `⏱ O‘zi ketmadi: ${autoRefusalWords(state)} — o‘zingiz qaror qiling.`;
+}
+
+/** One of these lines without what it asks of its reader: each reads «<what happened> — <what to press or decide>.» */
+function factOf(line: string): string {
+  return `${line.slice(0, line.lastIndexOf(' — '))}.`;
 }
 
 /**
@@ -190,14 +202,25 @@ export function withAutoLine(
   sendStatus: string | null = null,
   /** How many messages of the reply's turn went (stage 1b P1) — 0 for a reply of one message not yet sent. */
   partsSent = 0,
+  /**
+   * The page's reader; null on every bot copy, which goes to the people who decide it. Somebody whose press would be
+   * refused is told what happens and asked for nothing (review of the fixes, F14): the page draws them no ⏸ and no ✅,
+   * and names under the card who does decide.
+   */
+  page: { decides: boolean } | null = null,
 ): string | null {
   if (!auto) return base;
+  const said = (line: string) => (page !== null && !page.decides ? factOf(line) : line);
   const join = (...lines: (string | null)[]) => lines.filter((l): l is string => !!l).join('\n') || null;
   const live = d.status === 'pending' || d.status === 'editing';
-  if (autoCountingDown(auto, d, sendable)) return join(auto.outcome === 'unseen' ? AUTO_UNSEEN_LINE : autoWaitingLine(auto.dueAt!), base);
-  if (live && auto.state === 'refused') return join(autoRefusedLine(auto), base);
-  if (live && auto.state === 'stopped' && auto.outcome === 'pause') return join(AUTO_PAUSED_LINE, base);
-  if (live && auto.state === 'stopped' && auto.outcome === 'disarmed') return join(AUTO_DISARMED_LINE, base);
+  if (autoCountingDown(auto, d, sendable)) {
+    if (auto.outcome !== 'unseen') return join(said(autoWaitingLine(auto.dueAt!)), base);
+    if (page === null) return join(AUTO_UNSEEN_LINE, base);
+    return join(page.decides ? `${AUTO_UNSEEN_PAGE_LINE} To‘xtatish uchun ⏸ bosing.` : AUTO_UNSEEN_PAGE_LINE, base);
+  }
+  if (live && auto.state === 'refused') return join(said(autoRefusedLine(auto)), base);
+  if (live && auto.state === 'stopped' && auto.outcome === 'pause') return join(said(AUTO_PAUSED_LINE), base);
+  if (live && auto.state === 'stopped' && auto.outcome === 'disarmed') return join(said(AUTO_DISARMED_LINE), base);
   if (d.status === 'approved' && auto.state === 'pressed') {
     const prefix = autoPressedPrefix(sendStatus, partsSent);
     return join(base ? `${prefix} ${base}` : prefix, auto.feedback === 'bad' ? AUTO_BAD_LINE : null);

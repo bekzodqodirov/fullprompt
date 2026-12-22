@@ -1569,7 +1569,11 @@ describe('fix pass B — what he sees and presses (C1 C6 C7 C9 C10)', () => {
   it('C1: the page’s ✏️ button asks the server first and opens its box only on «ok» (agent-ui wire)', () => {
     const ui = readFileSync('src/app/(protected)/suhbatlar/ai/agent-ui.tsx', 'utf8');
     const edit = ui.slice(ui.indexOf('data-testid="agent-edit"'), ui.indexOf('data-testid="agent-reject"'));
-    expect(edit).toMatch(/run\(\(\) => agentEditOpenAction\(draftId\), \(\) => setEditing\(true\)\)/u);
+    // The box is opened by the server's «ok» alone — on the card's words as the server read them — and its closing
+    // tells the server too: the half hour it held the reply for is over (review F2a).
+    expect(edit).toMatch(/run\(\s*\(\) => agentEditOpenAction\(draftId\),\s*\(res\) => \{[^}]*setEditing\(true\);\s*\}/u);
+    expect(edit.match(/setEditing\(true\)/gu)).toHaveLength(1);
+    expect(edit).toMatch(/setEditing\(false\);\s*run\(\(\) => agentEditCloseAction\(draftId\)\);/u);
     expect(edit).not.toMatch(/setEditing\(\(was\) => !was\)/u);
     const actions = readFileSync('src/modules/wms/agent/web-actions.ts', 'utf8');
     const open = actions.slice(actions.indexOf('export async function agentEditOpenAction'));

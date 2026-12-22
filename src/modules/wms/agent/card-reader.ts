@@ -46,12 +46,14 @@ const WHO = (name: string | null) => name ?? 'Hamkasbingiz';
 /**
  * The line on the OTHER person's copy of a card in somebody's hands (hand.ts): who, and until when he is waited for.
  * `hand` null: the draft was opened before stage 1b — nothing names the person or his end, and nobody is held.
+ * `machineWords`: the text under the ✏️ is the AI's own (hand.ts `placedWords`) — a person correcting what they typed
+ * a minute ago, or what a colleague typed, is not «changing the AI's text».
  */
-export function heldLine(hand: Pick<DraftHand, 'until'> | null, act: DraftHand['act'], name: string | null): string {
+export function heldLine(hand: Pick<DraftHand, 'until'> | null, act: DraftHand['act'], name: string | null, machineWords: boolean): string {
   const wait = hand ? `${clock(hand.until)} gacha siz hech narsa bosmang` : 'siz hech narsa bosmang';
   switch (act) {
     case 'edit':
-      return `✏️ ${WHO(name)} AI matnini o‘zgartirmoqda — ${wait}.`;
+      return `✏️ ${WHO(name)} ${machineWords ? 'AI matnini' : 'kartadagi matnni'} o‘zgartirmoqda — ${wait}.`;
     case 'answer':
       return `✍️ ${WHO(name)} savolga javob yozmoqda — ${wait}.`;
     case 'answered':
@@ -70,6 +72,27 @@ export function heldWords(hand: DraftHand, name: string | null): string {
     case 'answered':
       return `✍️ ${WHO(name)} bu savolga javob berdi — AI hozir mijozga yozmoqda, yangi karta keladi.`;
   }
+}
+
+/**
+ * The line on a WAITING card whose words a colleague typed: the card draws them where the AI's stood, and nothing on it
+ * said they were not the AI's — so the other person pressed ✅ under, or typed over, a colleague's sentence believing
+ * it was the machine's. A 💵 card carries the figure the colleague typed in a sentence the code wrote.
+ */
+export function placedLine(name: string | null, kind: string): string {
+  const who = name ?? 'hamkasbingiz';
+  return kind === 'price' ? `💵 Bu narxni ${who} yozgan.` : `✏️ Bu matnni ${who} yozgan — AI emas.`;
+}
+
+/** …and what the bot says of a text that came for it without ✏️ (hand.ts `wordsOfOther`): not kept, and the way in. */
+export function placedWordsRefusal(name: string | null): string {
+  return `✋ Kartada ${name ?? 'hamkasbingiz'} yozgan matn turibdi — sizning matningiz uning ustiga yozilmadi. O‘zgartirmoqchi bo‘lsangiz: «✏️ O‘zgartirish»ni bosing, o‘sha matn keladi, keyin o‘zingiznikini yozing.`;
+}
+
+/** …and of a ✍️ pressed on it from an older copy: there is nothing left for the AI to write (card `cardAsks`). */
+export function answeredByWords(by: Doer): string {
+  const whose = by === 'you' ? 'o‘zingiz' : (by.name ?? 'odam');
+  return `✍️ kerak emas: kartada ${whose} yozgan matn turibdi — uni ✅ bilan yuboring yoki «✏️ O‘zgartirish» bilan o‘zgartiring.`;
 }
 
 /** «Javobingiz» / «Bekzodning javobi» / «Berilgan javob» — the head of an answer quoted back, by whose it was. */

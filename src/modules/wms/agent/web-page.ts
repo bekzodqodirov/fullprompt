@@ -33,7 +33,7 @@ import { OUTBOX_WAITING, outboxTurnRowsFor, turnReachedSql, turnStatusSql, type 
 import { dayRunCounts, sendsToday } from './today';
 import type { ComposedAction } from './types';
 import { redraftable } from './lessons';
-import { digestTells, hidesPrice, priceWordsFor } from './seat-cards';
+import { digestTells, editHidesPrice, priceWordsFor } from './seat-cards';
 import {
   cardSightFor,
   mayApprove,
@@ -44,7 +44,6 @@ import {
   type CardSight,
   type SeatFacts,
 } from './speakers';
-import { joinParts, partsOf } from './turn';
 
 /**
  * What `/suhbatlar/ai` reads (spec §17.12). One module so the page stays a
@@ -208,6 +207,7 @@ function toWeb(
   const speakers = speakersOf(d.managerUserId, reader.facts);
   // …and «siz» only where the reader did the thing himself (review OWN-1) — a super_admin supervising is told by name.
   const cardReader = { id: reader.id, sole: soleReader(speakers, reader.id), names: deeds.names };
+  const speaks = maySpeak(reader.id, speakers);
   // Drawn in the reader's own sight (stage 1b P3, law 4): the bot's copy of this card to him says the same words.
   const card = renderDraftCardFull(d, o, [], {
     surface: 'web',
@@ -216,17 +216,17 @@ function toWeb(
     landedLabel: reads.landedLabel,
     reader: cardReader,
     takenBackBy: o ? (deeds.takenBack.get(o.id) ?? null) : null,
+    decides: speaks,
     sight: reader.sight,
   });
   // A ✅ whose digest would tell this reader the figure his card hides is not drawn (review LEAK-2, no server key).
-  const tells = digestTells(reader.sight, joinedBody(d));
+  const tells = digestTells(reader.sight, joinedBody(d), (d.actions ?? []) as unknown[]);
   const blocked = d.blocked || card.tooLong || tells;
   const sendable = cardDrawsSend({ blocked, status: d.status, ownText: d.finalBody !== null });
-  const speaks = maySpeak(reader.id, speakers);
   const knows = mayApprove(reader.id, speakers);
   const onSeat = seatSpeaksFor(d.managerUserId, reader.facts);
   // `decideDraft` and `submitOwnText` ask exactly this before a ✏️ (`price_hidden`).
-  const canEdit = !hidesPrice(reader.sight, joinParts(partsOf(d)));
+  const canEdit = !editHidesPrice(reader.sight, reader.id, d);
   return {
     id: d.id,
     managerUserId: d.managerUserId,
