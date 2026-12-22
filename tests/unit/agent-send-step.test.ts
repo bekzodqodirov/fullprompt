@@ -395,13 +395,28 @@ describe('agentSendVerdict', () => {
     expect(agentSendVerdict(row, { ...facts, dayCap: 1, sentToday: 1 })).toMatchObject({ final: false, reason: 'day_cap' });
   });
 
-  it('a day cap waits for the day to turn, not for the morning — the count is a Tashkent day’s', () => {
-    // 15:00 Tashkent: midnight is 19:00 UTC of the same date.
+  it('a day cap waits until the reply can really go: the day turns, and the night’s own rule is asked of that midnight', () => {
+    // 15:00 Tashkent, the customer wrote in the afternoon. The count falls free at midnight, but at midnight the night
+    // would hold the reply to 08:30 — so 08:30 is what the card must say, not «00:00 da ketadi» (review of the fixes).
     expect(agentSendVerdict(row, { ...facts, sentToday: 80 })).toEqual({
       ok: false,
       final: false,
       reason: 'day_cap',
-      until: new Date('2026-10-24T19:00:00Z'),
+      until: nextTashkentMorning(now),
+    });
+    // 23:10 Tashkent, the customer wrote at 23:00: at midnight his line is an hour old and the night lets it go.
+    const late = new Date('2026-10-24T18:10:00Z');
+    const justNow = new Date('2026-10-24T18:00:00Z');
+    expect(
+      agentSendVerdict(
+        { ...row, queuedAt: justNow },
+        { ...facts, now: late, anchorSentAt: justNow, lastInboundAt: justNow, sentToday: 80 },
+      ),
+    ).toEqual({ ok: false, final: false, reason: 'day_cap', until: new Date('2026-10-24T19:00:00Z') });
+    // An agent-sourced lead's chat has its own hours, and the hold is asked of them.
+    expect(agentSendVerdict(row, { ...facts, sendWindow: 'agent_lead', sentToday: 80 })).toMatchObject({
+      reason: 'day_cap',
+      until: releaseAt(new Date('2026-10-24T19:00:00Z'), facts.lastInboundAt, 'agent_lead'),
     });
     expect(nextTashkentMidnight(new Date('2026-10-24T18:59:59Z'))).toEqual(new Date('2026-10-24T19:00:00Z'));
     // At midnight itself the day HAS turned: the next one is a day away.

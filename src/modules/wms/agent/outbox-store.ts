@@ -21,7 +21,7 @@ import {
   type OutboxPartRow,
 } from './outbox-parts';
 import { readSendCaps } from './send-caps';
-import { asksAnew, type AgentOutboxRow, type AgentStepStore, type SendFacts, type StepOutcome } from './send-step';
+import { asksAnew, type AgentOutboxRow, type AgentStepStore, type SendFacts, type StepOutcome, type WaitReason } from './send-step';
 import { sendWindowFor } from './send-window';
 import { offerStandsFor, onAgentOutboxSettled, onAgentReplySent } from './settle-hooks';
 import { isNudge } from './worthy';
@@ -581,6 +581,9 @@ async function settled(row: AgentOutboxRow): Promise<void> {
 
 const LIVE = ['agent', 'sending'] as const;
 
+/** The waits that end at a named hour, which the card prints as «HH:MM da ketadi» — the approval's age counts from there. */
+const HELD_TO_A_PROMISED_HOUR: ReadonlySet<WaitReason> = new Set(['night', 'agent_window', 'chat_day_cap', 'day_cap']);
+
 /** A hold the card names by its time — card-io's statusLine prints «yuborilmoqda…» for a minute or less ahead. */
 const heldPastCard = (until: Date, now: Date) => until.getTime() > now.getTime() + 60_000;
 
@@ -616,26 +619,25 @@ export async function applyAgentOutcome(
       return quiet;
     }
     case 'wait': {
-      if (outcome.reason !== 'night' && outcome.reason !== 'agent_window' && outcome.reason !== 'chat_day_cap') {
-        // A count's hold is minutes or hours, so the choreography starts afresh when it ends, as after a night: a row
-        // left at 'typing' or 'send' would be the one in flight that no other approved reply may start behind
-        // (`dueAgentRow`) — every other chat silent until the day turned (review SEND-1). The approval's own clock is
-        // NOT moved: only a hold until the morning is promised as one.
-        const capWait = outcome.reason === 'hour_cap' || outcome.reason === 'day_cap';
+      if (!HELD_TO_A_PROMISED_HOUR.has(outcome.reason)) {
+        // The hour's hold is asked again every five minutes and promises no time, so the approval's own clock is NOT
+        // moved. But the choreography starts afresh when it ends, as after a night: a row left at 'typing' or 'send'
+        // would be the one in flight that no other approved reply may start behind (`dueAgentRow`) — every other chat
+        // silent for as long as the hour is full (review SEND-1).
         const moved = await db
           .update(agentOutbox)
-          .set({ nextStepAt: outcome.nextStepAt, ...(capWait ? { step: 'verify' as const, typingCount: 0 } : {}) })
+          .set({ nextStepAt: outcome.nextStepAt, ...(outcome.reason === 'hour_cap' ? { step: 'verify' as const, typingCount: 0 } : {}) })
           .where(and(eq(agentOutbox.id, row.id), eq(agentOutbox.status, 'agent')))
           .returning({ id: agentOutbox.id });
-        // A day cap holds it until the day turns, a flood wait for hours: the
-        // card says when it goes instead of «yuborilmoqda…» meanwhile. A
-        // seconds-long hold (the send slot's retry) touches no card.
+        // A flood wait can hold it for hours: the card says when it goes
+        // instead of «yuborilmoqda…» meanwhile. A seconds-long hold (the send
+        // slot's retry) touches no card.
         if (moved.length > 0 && heldPastCard(outcome.nextStepAt, now)) await settled(row);
         return quiet;
       }
-      // A night hold — and an agent lead's window hold, and a chat's thirteenth reply of the day, the same shape —
-      // moves the approval's own clock with it (S2, S3; review of the fixes, SEND-8: the card said «08:30 da ketadi»
-      // and at 08:30 the reply was refused as too old): the reply waits for the morning it is
+      // A night hold — and an agent lead's window hold, a chat's thirteenth reply of the day, a day whose places are
+      // spent, the same shape — moves the approval's own clock with it (S2, S3; review of the fixes, SEND-8: the card
+      // said «08:30 da ketadi» and at 08:30 the reply was refused as too old): the reply waits for the morning it is
       // now promised for, and its six hours count from there. And the morning starts the choreography
       // afresh — verify, read, type, send — because hours have passed since any of it, and a row left at
       // 'typing' or 'send' would be the one in flight that no other approved reply may start behind

@@ -268,10 +268,12 @@ export function agentSendVerdict(
   if (row.partNo > 1) return { ok: true };
   if (f.sentToChatToday >= AGENT_LIMITS.perChatPerDay) return wait('chat_day_cap', nextTashkentMorning(f.now));
   if (f.sentLastHour >= f.hourCap) return wait('hour_cap', new Date(now + 5 * 60_000));
-  // Until the day turns, not until the morning: the count is a Tashkent day's. What was approved after 18:00 the night's
-  // own hold takes over then, and prints the morning on the card; an older approval is past its six hours at midnight and
-  // ends there, `approval_too_old`, said on the card.
-  if (f.sentToday >= Math.min(f.dailyCeiling, f.dayCap)) return wait('day_cap', nextTashkentMidnight(f.now));
+  // Until the day turns — the count is a Tashkent day's — and from that midnight the night's own rule is asked at once:
+  // the card prints this moment, and «00:00 da ketadi» was true only of a customer who wrote after 22:00. The approval's
+  // clock moves with it (`applyAgentOutcome`), or what was approved before 18:00 died of age at the hour it was promised.
+  if (f.sentToday >= Math.min(f.dailyCeiling, f.dayCap)) {
+    return wait('day_cap', releaseAt(nextTashkentMidnight(f.now), f.lastInboundAt, f.sendWindow));
+  }
   return { ok: true };
 }
 

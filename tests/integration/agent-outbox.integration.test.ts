@@ -638,7 +638,8 @@ describe('the facts a send is decided from', () => {
         const [first, second] = (await turn(own.userId, new Date(afternoon.getTime() - 5_000), ['Birinchi', 'Ikkinchi'])) as [string, string];
         const full = await at(first, afternoon);
         expect({ today: full.facts.sentToday, cap: full.facts.dayCap }).toEqual({ today: 1, cap: 1 });
-        expect(full.verdict).toEqual({ ok: false, final: false, reason: 'day_cap', until: new Date('2025-07-10T19:00:00Z') });
+        // The day turns at 19:00 UTC, and that midnight belongs to the night: he wrote in the afternoon, so 08:30.
+        expect(full.verdict).toEqual({ ok: false, final: false, reason: 'day_cap', until: new Date('2025-07-11T03:30:00Z') });
 
         // One place for two messages: it starts, and the first message goes.
         await dayCap(2);
@@ -693,9 +694,10 @@ describe('the facts a send is decided from', () => {
         const other = await approved({ manager: own.userId, step: 'verify', nextStepAt: new Date(now.getTime() - 60_000) });
         const until = new Date(now.getTime() + 3 * 3_600_000);
         await applyAgentOutcome(row, { kind: 'wait', reason, nextStepAt: until }, own.account);
-        // The approval's own clock moves only where the wait is promised as a morning (review of the fixes, SEND-8): the
-        // thirteenth reply of a chat's day said «08:30 da ketadi», and at 08:30 its approval was past its six hours.
-        const releaseAt = reason === 'chat_day_cap' ? until : null;
+        // The approval's own clock moves with a wait the card prints as a time it goes (review of the fixes, SEND-8, and
+        // the day's own cap after it): the reply said «08:30 da ketadi», and at 08:30 its approval was past its six hours.
+        // The hour's hold is asked again every five minutes: nothing is promised, and nothing moves.
+        const releaseAt = reason === 'hour_cap' ? null : until;
         expect(await agentRowById(row.id), reason).toMatchObject({ status: 'agent', step: 'verify', typingCount: 0, readDone: true, releaseAt });
         expect((await agentRowById(row.id))?.nextStepAt.getTime()).toBe(until.getTime());
         expect((await dueAgentRow(own.userId, now))?.id, `${reason}: the other chat's reply`).toBe(other.row.id);
