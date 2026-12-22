@@ -48,6 +48,7 @@ import {
   recoverAgentInFlight,
   sendFactsFor,
 } from '@/modules/wms/agent/outbox-store';
+import { insertTurnRows, releaseNextPart } from '@/modules/wms/agent/outbox-parts';
 import { agentSendVerdict, verdictOutcome, type AgentOutboxRow, type StepOutcome } from '@/modules/wms/agent/send-step';
 import { agentTelegramNotice, type AlarmAccount } from '@/modules/wms/crm/account-alarm';
 import { __restoreSendCaps, readSendCaps } from '@/modules/wms/agent/send-caps';
@@ -579,6 +580,120 @@ describe('the facts a send is decided from', () => {
       await __restoreSendCaps(before);
       await agentOff();
     }
+  });
+
+  /*
+   * A reply of several messages against his caps (stage 1b P1; review SEND-1). Every clock here is a fixed Tashkent
+   * afternoon: under the real one a run near midnight moves «today» between two reads.
+   */
+  describe('a reply of several messages', () => {
+    const afternoon = new Date('2025-07-10T10:00:00Z'); // 15:00 Tashkent
+    const started = new Date('2025-06-01T06:00:00Z'); // past the ramp: the ceiling is the day cap itself
+
+    /** An approved reply of several messages in a fresh chat, as the ✅ writes it: part one due, the rest parked. */
+    async function turn(manager: string, queuedAt: Date, bodies: string[]): Promise<string[]> {
+      const peer = next();
+      const anchor = next();
+      await message({ manager, peer, id: anchor, direction: 'in', client: clientId, sentAt: new Date(queuedAt.getTime() - 60_000) });
+      const [draft] = await db
+        .insert(agentDrafts)
+        .values({ managerUserId: manager, peerId: peer, anchorTgMessageId: anchor, clientId, status: 'approved' })
+        .returning({ id: agentDrafts.id });
+      return db.transaction((tx) =>
+        insertTurnRows(
+          tx,
+          {
+            draftId: draft!.id,
+            managerUserId: manager,
+            peerId: peer,
+            clientId,
+            leadId: null,
+            answersTgMessageId: anchor,
+            queuedBy: manager,
+            queuedAt,
+            nextStepAt: queuedAt,
+            releaseAt: null,
+          },
+          bodies.map((body) => ({ kind: 'prose' as const, body })),
+          next,
+        ),
+      );
+    }
+
+    it('one message is left today: a reply of two does not start — and once begun, a lowered cap does not cut it', async () => {
+      const own = await makeManager('turn-day');
+      const before = await readSendCaps();
+      const dayCap = (n: number) => db.update(agentSendCaps).set({ dayCap: n }).where(eq(agentSendCaps.id, 1));
+      const at = async (id: string, now: Date) => {
+        const row = (await agentRowById(id))!;
+        const facts = await sendFactsFor(row, now, ctx(own.account.id));
+        return { facts, verdict: agentSendVerdict(row, speaking(facts, own.userId)) };
+      };
+      await agentOn(own.userId, started);
+      try {
+        await dayCap(2);
+        await approved({ manager: own.userId, storeAnchor: false, status: 'sent', sentAt: new Date('2025-07-10T08:00:00Z') });
+        const [first, second] = (await turn(own.userId, new Date(afternoon.getTime() - 5_000), ['Birinchi', 'Ikkinchi'])) as [string, string];
+        const full = await at(first, afternoon);
+        expect({ today: full.facts.sentToday, left: full.facts.partsLeft, cap: full.facts.dayCap }).toEqual({ today: 1, left: 2, cap: 2 });
+        expect(full.verdict).toEqual({ ok: false, final: false, reason: 'day_cap', until: new Date('2025-07-10T19:00:00Z') });
+
+        // Room for both: it starts, and the first message goes.
+        await dayCap(3);
+        expect((await at(first, afternoon)).verdict).toEqual({ ok: true });
+        const wentAt = new Date(afternoon.getTime() + 1_000);
+        await db.update(agentOutbox).set({ status: 'sent', sentAt: wentAt, tgMessageId: next() }).where(eq(agentOutbox.id, first));
+        expect(await releaseNextPart(db, first, wentAt, 1_000)).toBe(second);
+
+        // He lowers the cap under what already went. The customer has half the reply: the other half still goes.
+        await dayCap(1);
+        const rest = await at(second, new Date(afternoon.getTime() + 60_000));
+        expect({ today: rest.facts.sentToday, left: rest.facts.partsLeft, cap: rest.facts.dayCap }).toEqual({ today: 2, left: 1, cap: 1 });
+        expect(rest.verdict).toEqual({ ok: true });
+      } finally {
+        await __restoreSendCaps(before);
+        await agentOff();
+      }
+    });
+
+    it('the ✅ door counts the day the step counts: what went today, and what still waits to go', async () => {
+      const own = await makeManager('turn-door');
+      const queuedAt = async (draftId: string, when: string) =>
+        db.update(agentOutbox).set({ queuedAt: new Date(when) }).where(eq(agentOutbox.draftId, draftId));
+      // Held through the night: approved yesterday evening, gone this morning — today's.
+      const held = await approved({ manager: own.userId, storeAnchor: false, status: 'sent', sentAt: new Date('2025-07-10T03:30:00Z') });
+      await queuedAt(held.draftId, '2025-07-09T17:30:00Z');
+      // Approved and gone yesterday — not today's.
+      const gone = await approved({ manager: own.userId, storeAnchor: false, status: 'sent', sentAt: new Date('2025-07-09T17:40:00Z') });
+      await queuedAt(gone.draftId, '2025-07-09T17:35:00Z');
+      // Approved yesterday evening and still waiting: both of its messages can only go today.
+      const [first] = (await turn(own.userId, new Date('2025-07-09T17:50:00Z'), ['Birinchi', 'Ikkinchi'])) as [string, string];
+
+      const door = await sendsToday(own.userId, started, afternoon, 80);
+      expect(door.used).toBe(3);
+      // The step's own reading of the same moment: one gone today, two of this reply still to go.
+      const facts = await sendFactsFor((await agentRowById(first))!, afternoon, ctx(own.account.id));
+      expect(facts.sentToday + facts.partsLeft).toBe(door.used);
+    });
+
+    it('a reply a cap stops leaves flight: the other chats’ replies go on (review SEND-1)', async () => {
+      const own = await makeManager('cap-flight');
+      const now = new Date();
+      for (const reason of ['day_cap', 'hour_cap', 'chat_day_cap'] as const) {
+        const { row, draftId } = await approved({ manager: own.userId, step: 'typing', readDone: true });
+        const other = await approved({ manager: own.userId, step: 'verify', nextStepAt: new Date(now.getTime() - 60_000) });
+        const until = new Date(now.getTime() + 3 * 3_600_000);
+        await applyAgentOutcome(row, { kind: 'wait', reason, nextStepAt: until }, own.account);
+        expect(await agentRowById(row.id), reason).toMatchObject({ status: 'agent', step: 'verify', typingCount: 0, readDone: true, releaseAt: null });
+        expect((await agentRowById(row.id))?.nextStepAt.getTime()).toBe(until.getTime());
+        expect((await dueAgentRow(own.userId, now))?.id, `${reason}: the other chat's reply`).toBe(other.row.id);
+        await db.update(agentOutbox).set({ status: 'cancelled' }).where(inArray(agentOutbox.draftId, [draftId, other.draftId]));
+      }
+      // The seconds-long pace between two messages keeps the row where it stands: it is about to go.
+      const pacing = await approved({ manager: own.userId, step: 'typing', readDone: true });
+      await applyAgentOutcome(pacing.row, { kind: 'wait', reason: 'account_gap', nextStepAt: new Date(now.getTime() + 10_000) }, own.account);
+      expect((await agentRowById(pacing.row.id))?.step).toBe('typing');
+    });
   });
 
   it('the ramp is his own average from the 30 days before the start (his Q11 ⭐)', async () => {

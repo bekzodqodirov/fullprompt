@@ -27,8 +27,10 @@ import { DEFAULT_LIMITS } from '../crm/telegram-send';
  * its own sends only: that is his Q11 («the AI sends no more than I do»,
  * measured on his own sends, CRM ones included), and it is the very number
  * the ✅ door refuses on and the page prints (`today.ts` sendsToday). Counted
- * with the people, the door would accept a reply the step then held to the
- * morning, where the six-hour approval age cancels it. Its per-chat
+ * with the people, the door would accept a reply the step then held until the
+ * day turned, where the approval's age or the night takes it. The hour and the
+ * day are asked for a reply WHOLE, at its first message (`send-step.ts`
+ * partsLeft): one that began finishes. Its per-chat
  * numbers (`perChatGapMs`, `perChatPerDay`) count its own voice only — a
  * person's reply after the anchor cancels the row outright. The HUMAN queue's
  * `DEFAULT_LIMITS` count tg_outbox rows only, exactly as they always have: a

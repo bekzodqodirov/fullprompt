@@ -135,6 +135,12 @@ export interface SendFacts {
   sentToChatToday: number;
   sentLastHour: number;
   sentToday: number;
+  /**
+   * The messages this row's turn still has to send, this one included — 1 + the parts parked behind it (stage 1b P1).
+   * The hour and the day are asked for ALL of them at the turn's first part: a turn let out one short would be a reply
+   * cut in half, and the half in flight holds every other chat's (review SEND-1).
+   */
+  partsLeft: number;
   /** The day's ceiling (`dailySendCeiling` over the effective day cap — the ramp, then the cap). */
   dailyCeiling: number;
   /**
@@ -199,7 +205,7 @@ export type SendVerdict =
  * reply WRONG is decided before what only makes it LATE.
  */
 export function agentSendVerdict(
-  row: Pick<AgentOutboxRow, 'managerUserId' | 'queuedAt' | 'releaseAt' | 'readDone' | 'lastStepAt'>,
+  row: Pick<AgentOutboxRow, 'managerUserId' | 'queuedAt' | 'releaseAt' | 'readDone' | 'lastStepAt' | 'partNo'>,
   f: SendFacts,
 ): SendVerdict {
   const fin = (reason: FinalRefusal): SendVerdict => ({ ok: false, final: true, reason });
@@ -259,9 +265,18 @@ export function agentSendVerdict(
   if (f.lastAccountSendAt && now - f.lastAccountSendAt.getTime() < f.accountGapMs) {
     return wait('account_gap', new Date(f.lastAccountSendAt.getTime() + f.accountGapMs));
   }
+  // The counts judge the TURN, whole, at its first part (review SEND-1, SEND-2). A later part of a turn that began is
+  // never held by one: the customer has read half a reply, and the half in flight holds every other chat's.
+  if (row.partNo > 1) return { ok: true };
   if (f.sentToChatToday >= AGENT_LIMITS.perChatPerDay) return wait('chat_day_cap', nextTashkentMorning(f.now));
-  if (f.sentLastHour >= f.hourCap) return wait('hour_cap', new Date(now + 5 * 60_000));
-  if (f.sentToday >= Math.min(f.dailyCeiling, f.dayCap)) return wait('day_cap', nextTashkentMorning(f.now));
+  // The hour is a pacing brake: a turn longer than a cap he set very low goes into an empty hour rather than never.
+  // The day is his figure to the message — the ✅ door has already refused a turn the day has no room for.
+  const hourNeeds = Math.max(1, Math.min(f.partsLeft, f.hourCap));
+  if (f.sentLastHour + hourNeeds > f.hourCap) return wait('hour_cap', new Date(now + 5 * 60_000));
+  // Until the day turns, not until the morning: the count is a Tashkent day's, and at 08:30 the approval of any
+  // ordinary afternoon was already past its six hours — the wait ended in «eskirdi» almost every time. At midnight the
+  // night's own hold takes the row over and prints the morning on the card.
+  if (f.sentToday + f.partsLeft > Math.min(f.dailyCeiling, f.dayCap)) return wait('day_cap', nextTashkentMidnight(f.now));
   return { ok: true };
 }
 
@@ -605,6 +620,12 @@ export async function runAgentStep(
       });
     }
   }
+}
+
+/** 00:00 Tashkent of the next day — the instant a count kept by the Tashkent day starts again. */
+export function nextTashkentMidnight(now: Date): Date {
+  const local = new Date(now.getTime() + 5 * 3_600_000);
+  return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + 1) - 5 * 3_600_000);
 }
 
 /** 08:30 Tashkent of the next morning (UTC+5, no daylight saving). */

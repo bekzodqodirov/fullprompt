@@ -1193,7 +1193,7 @@ const RAW_READS: Pins = {
   'wms/agent/outbox-parts.ts::turnStatusSql': { is: ['head'], why: 'the turn’s status, read as its head' },
   'wms/agent/outbox-parts.ts::turnPartSentSql': { is: ['turn'], why: 'any part of the turn sent' },
   'wms/agent/outbox-parts.ts::turnTextSql': { is: ['turn'], why: 'the turn’s parts joined in order' },
-  'wms/agent/outbox-store.ts::chatFacts': { is: ['message', 'message', 'message', 'message', 'turn'], why: 'own sends, a person’s press, the caps (each per message); this turn’s own sends' },
+  'wms/agent/outbox-store.ts::chatFacts': { is: ['message', 'message', 'message', 'message', 'turn', 'turn'], why: 'own sends, a person’s press, the caps (each per message); this turn’s own sends and its parts still parked' },
   'wms/agent/outbox-store.ts::ownAverage': { is: ['message'], why: 'the pace of each own message' },
   'wms/agent/outbox-store.ts::blocksSince': { is: ['message'], why: 'each refused send' },
   'wms/agent/run.ts::eligibilityFacts': { is: ['message'], why: 'is this outbound message one of ours — per message' },
