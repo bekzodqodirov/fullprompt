@@ -6,7 +6,7 @@ import { batches, boxes, receiptLots, receipts, warehouses } from '../../platfor
 import { CLIENT_ACTIVE_STATUSES } from '../boxes/active';
 import { declaredMissingSql } from '../boxes/road-loss';
 import { stageBatchOf, type StageBatch } from '../client-cabinet/stages';
-import { lotRuShownSql } from '../receipts/lot-name';
+import { lotRuShownSql, lotZhShownSql } from '../receipts/lot-name';
 
 /**
  * «Mijozning yuki hozir qayerda» — the one read behind the client card's
@@ -81,7 +81,7 @@ export async function clientCargoRows(clientIds: string[]): Promise<ClientCargoR
       clientId: sql<string>`${receipts.clientId}`,
       lotId: receiptLots.id,
       letter: receiptLots.letter,
-      productZh: receiptLots.productNameZh,
+      productZh: sql<string>`${lotZhShownSql(sql`${receiptLots}`)}`,
       productRu: sql<string | null>`${lotRuShownSql(sql`${receiptLots}`)}`,
       lotBoxes: receiptLots.boxCount,
       lotKg: receiptLots.totalWeightKg,

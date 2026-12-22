@@ -18,9 +18,10 @@ import {
 import { COUNT_REASONS } from '../scanning/count-rules';
 import { landedHereDaySql } from '../documents/arrivals';
 import { heldFreightSql } from '../costing/service';
-import { lotRuShownSql } from '../receipts/lot-name';
+import { lotRuShownSql, lotZhShownSql } from '../receipts/lot-name';
 import { withoutJit } from '../../platform/db/no-jit';
 import { addDays, calendarDaysBetween, tashkentDay } from '../../platform/time/tashkent';
+import { goodsPairText } from '../../platform/text/goods-pair';
 
 /**
  * Read models for the M6 dashboard + §13 reports. Every query takes an
@@ -449,7 +450,7 @@ export async function landedCostByLot(clientId: string | null) {
     .select({
       lotId: receiptLots.id,
       letter: receiptLots.letter,
-      productNameZh: receiptLots.productNameZh,
+      productNameZh: sql<string>`${lotZhShownSql(sql`${receiptLots}`)}`,
       productNameRu: sql<string | null>`${lotRuShownSql(sql`${receiptLots}`)}`,
       // What is written on the carton — how unclaimed cargo is told apart,
       // where the letter alone repeats from prixod to prixod.
@@ -521,7 +522,7 @@ export async function stockAging(warehouseIds?: string[], asOf: Date = new Date(
     async (exec) =>
       (await exec.execute(sql`
         SELECT w.code AS wh_code, c.client_code, r.unclaimed_marking AS marking,
-               rl.letter, rl.product_name_zh, ${lotRuShownSql(sql.raw('rl'))} AS shown_name_ru,
+               rl.letter, ${lotZhShownSql(sql.raw('rl'))} AS product_name_zh, ${lotRuShownSql(sql.raw('rl'))} AS shown_name_ru,
                count(*)::int AS box_count,
                sum(rl.total_weight_kg / rl.box_count) AS kg,
                sum(rl.total_volume_m3 / rl.box_count) AS m3,
@@ -554,7 +555,7 @@ export async function stockAging(warehouseIds?: string[], asOf: Date = new Date(
       return {
         whCode: r.wh_code,
         code: `${r.client_code ?? r.marking ?? '?'}-${r.letter ?? ''}`,
-        product: `${r.product_name_zh}${r.shown_name_ru ? ` (${r.shown_name_ru})` : ''}`,
+        product: goodsPairText(r.product_name_zh, r.shown_name_ru),
         // The two halves apart, for the page's cell: a `truncate` over the
         // joined string cuts the «+N» of a tarkib's label first.
         productNameZh: r.product_name_zh,
@@ -833,7 +834,7 @@ export async function clientHistory(clientId: string) {
     .select({
       lotId: receiptLots.id,
       letter: receiptLots.letter,
-      productNameZh: receiptLots.productNameZh,
+      productNameZh: sql<string>`${lotZhShownSql(sql`${receiptLots}`)}`,
       productNameRu: sql<string | null>`${lotRuShownSql(sql`${receiptLots}`)}`,
       boxCount: receiptLots.boxCount,
       receivedAt: receipts.receivedAt,

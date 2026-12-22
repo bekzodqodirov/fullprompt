@@ -1,3 +1,4 @@
+import { goodsPair } from '@/modules/platform/text/goods-pair';
 import { splitLabelCount } from '@/modules/platform/text/label-count';
 
 /**
@@ -16,6 +17,9 @@ import { splitLabelCount } from '@/modules/platform/text/label-count';
  * drops `truncate` — this is the element that shortens now.
  */
 export function LotGoodsName({ zh, ru, className }: { zh: string; ru?: string | null; className?: string }) {
+  // A tarkib's good with no Chinese name yet: its Russian name once, not twice.
+  const pair = goodsPair(zh, ru);
+  if (pair.zh === null) return <LotNameText text={pair.ru ?? ''} className={className} />;
   const { name, count } = splitLabelCount(ru ?? '');
   if (count === null) {
     return (
