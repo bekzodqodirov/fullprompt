@@ -11547,3 +11547,20 @@ TAS1 reloaded the list under AND (#975 through a new door); a press refused afte
 «busy» on the second chunk of a big lot was read as «nothing was written», with a one-tap button to add the whole number
 again. The last is why «N ta — to'g'ri» is never drawn under a refusal, and why a cut press is finished by the service that
 knows how far it got, not by a keeper's arithmetic.
+
+
+1917. **A filter answers with its own total, and the page's figures do not move.** The register's filter stood at the bottom of
+«Pul qayerga ketdi» and answered only with rows, so «how much went on rent in Tashkent» was an addition done by hand. It stands on
+top now and prints its own sum, count and split by kind (`spendFiltered`), read through `registerWhere` — the register's one
+predicate, so the total and the rows it opens cannot disagree. Moving every block with the filter was offered and refused by
+him (4.3): a «Jami xarajat» that changes with a select is a number nobody can quote.
+
+1918. **Money handed to a counterparty is not spending.** The truck taken on credit became an expense the day it was written;
+its payment is the same money leaving a second time as cash. So `partner-money.ts` is a block of its own, says so in words, and
+nothing in it joins «Jami xarajat» (his 4.2). A client who pays the firm directly is a third figure, not «given»: it never
+passed our kassa. The tests' oracles are two surfaces that existed before it — the cash flow's counterparty rows and
+`listPartners`' balances.
+
+1919. **Clients are one line on the spending page.** Every client payment already has its register; a second list of them would be
+a second place to be wrong (his 4.1). The line leaves out what a client paid straight to a firm, because that money stands in
+the block above it.

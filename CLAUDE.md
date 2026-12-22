@@ -189,6 +189,7 @@ pnpm build && pnpm e2e  # 44 e2e
 | «🧾 Tax refund» on a prixod (screens, papers, the China-leaving reminder) and «Bitimsiz / hisobsiz yuk» (the one sentence, the list, the morning message, «🧮 Hisoblatishga yuborish») | `docs/TAX-REFUND-BITIMSIZ.md` — his «1 b / 2 b / 5 b / 6 b / Qolganlari sen aytgandek» of 2026-12-03, BUILT; **§J is binding** (as judged), and DECISIONS #1863-#1866 override it where the as-built review changed it (`closed`, clause (iii) withdrawn, the papers-sent window) |
 | The yo'lkira tariff as dated LISTS — a zone's column from a date, the one writer, the editor, the deletes and the move of a mistyped zone; **Horgos reads Kashgar's column** | `docs/TARIF-ROYXAT.md` — his «2.5 b» of 2026-12-08 (the rest ⭐), BUILT; **§2 is binding** (as judged by four lenses and as built), **§6 = reviewed as built, §7 = the fixes reviewed, §8 = their independent check — all override §2 where they differ**, §4 the deploy; **§9 = Horgos follows Kashgar from 09.12.2026 (his «1 a», 2026-12-09), BUILT, no migration — binding** |
 | A truck's plate beside its name everywhere — Excel, screens, Telegram, the bot's plate lookup, factory trips too | `docs/MASHINA-RAQAMI.md` — his message of 2026-12-10, BUILT with the ⭐ (two questions out); its «As built» section and DECISIONS #1885-#1892 override the design above it |
+| «Pul qayerga ketdi» — every cost and expense in one place, the twin alarm, the filter's own total, money with counterparties | `docs/SARFLAR.md` — §8 binding, §9 as built, §10 = the filter and the counterparties (2026-12-22) |
 | **Handing cargo out** — the counter by COUNT and by truck, no debt / price ban, «Qaytarish», the keeper counting his own truck in | `docs/YUK-BERISH.md` — his message and «1 b / 2 b / qolgani yulduzcha» of 2026-12-22, BUILT, no migration; **§7 is binding** (as judged and as built) |
 
 ## State — 2026-08-23
@@ -4183,6 +4184,14 @@ trust in scanned names (`partCameBackSql`, #1915); a press over 200 cartons comm
 skips). Judged by four lenses, reviewed as built by three with a skeptic each (25 upheld, 0 refuted), the FIXES
 reviewed (10 upheld), and those answers checked twice more (7 upheld, then nits only) — 0 refuted, all fixed. DEPLOY: `/api/version` today, tg-listen rebuilt, the accountant's Telegram linked, issuing
 warehouses ticked and keepers scoped. OPEN with him: the act «× N» or codes; codes joined by a shared phone.
+
+**Round — Sarflar: filtr tepada, kontragent pullari (2026-12-22; DECISIONS #1917-#1919; NO migration, ledger 155; spec
+`docs/SARFLAR.md` §10).** His item 4 («harajatlarni umumiy 1 joyda … kontrakentlarga berilgan pullar ham va kelgan
+pullar ham va filterlash»), answered «4 hammassi yulduzcha». `/accounting/sarflar` filled in, no new page. The filter
+answers with its own total (`spendFiltered` over the register's own `registerWhere`) and never moves the company's
+figures; `kontragent` joined it. `accounting/partner-money.ts` = one row per counterparty (given / received / on credit
+/ client paid the firm directly / balance now), never added to «Jami xarajat»; clients are one line. Two more XLSX
+sheets, a tile on «Buxgalteriya».
 
 **Latest migration: 0154** (`tariff_lists`, `when` …133; ledger must reach **155**). Before
 it: 0153 (`taxrefund_bitimsiz`, `when` …132). Before
