@@ -51,7 +51,7 @@ export const DOC = {
   /** Over a plan's factory cargo (docs/ZAVOD-PLANDA.md): planned, not received here yet. */
   fromFactory: 'С завода, в пути / From the factory, on the way',
   /** Beside a heading's kilos when the factory has not said some of them — never a silent 0. */
-  unknownPart: 'не указано',
+  unknownPart: 'не указано / not stated',
   barcode: 'Штрих-код / Barcode',
   boxes: 'Коробок / Boxes',
   code: 'Код / Code',
