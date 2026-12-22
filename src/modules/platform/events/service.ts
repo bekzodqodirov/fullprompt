@@ -35,8 +35,6 @@ export type DomainEventType =
   | 'DealDeviation'
   | 'DealDeferralEnded'
   // Phase 6: issuing to a debtor goes through a recorded request/decision.
-  | 'DebtApprovalRequested'
-  | 'DebtApprovalDecided'
   // Round 107: the warehouse reports money spent; finance enters the real
   // expense. The same request/decision pair, one floor down.
   | 'ExpenseRequested'

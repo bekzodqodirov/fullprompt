@@ -2,15 +2,13 @@ import { expect, test } from '@playwright/test';
 import sharp from 'sharp';
 
 /**
- * «Narxsiz yuk» in the browser (0104, owner's Q3b: «ruxsat berilmasa olib
- * ketolmasin, taqiq tursin»).
+ * «Narxsiz yuk» in the browser (0104; since 2026-12-22 a LIST and a message,
+ * no longer a ban — the owner's 2b, docs/YUK-BERISH.md).
  *
- * The rule itself — which carton has a price, the gate's instant, the one
- * approval for two questions — is proven in
- * tests/integration/unpriced-cargo.integration.test.ts, the door halves in
- * tests/unit/unpriced-gate-wire.test.ts. What only a browser shows: a road
- * landing with no price is on the accountant's list and NOT on another
- * seller's, the counter refuses it until a holder ticks the override, and the
+ * The rule itself — which carton has a price — is proven in
+ * tests/integration/unpriced-cargo.integration.test.ts. What only a browser
+ * shows: a road landing with no price is on the accountant's list and NOT on
+ * another seller's, the counter hands it out without asking anybody, and the
  * list then says it went out. It is also the render-time i18n check for both
  * screens (#163) as people who are not the admin.
  *
@@ -20,7 +18,6 @@ import sharp from 'sharp';
  */
 
 const PASSWORD = 'demo1234';
-const ADMIN = '+998900000002';
 const LOGIST = '+998900000003';
 const VED = '+998900000004';
 const OPERATOR = '+998900000006'; // YW
@@ -145,11 +142,10 @@ test('the logist sends it YW → AND by truck and unloads it', async ({ page }) 
   }).toPass({ timeout: 20_000 });
 });
 
-test('the accountant sees it on the list, blocked, with the truck as a door; another seller does not', async ({ page }) => {
+test('the accountant sees it on the list with the truck as a door; another seller does not', async ({ page }) => {
   await login(page, ACCOUNTANT);
   expect(await openOurPage(page)).toBeGreaterThan(0);
   await expect(listRow(page)).toHaveCount(1);
-  await expect(listRow(page).getByTestId('unpriced-blocked')).toBeVisible();
   await expect(listRow(page).locator('a[data-testid="unpriced-truck"]')).toHaveCount(1);
 
   // The client's manager is the logist who minted it (round 111), so Dilnoza's
@@ -168,31 +164,18 @@ test('the accountant sees it on the list, blocked, with the truck as a door; ano
   await expect(page).toHaveURL(/\/batches\/[0-9a-f-]+\/pricing$/);
 });
 
-test('the counter refuses it until the holder ticks the override, and the list then says it went out', async ({ page }) => {
-  // The ADMIN and not the logist since 0114: the price tick needs
-  // `finance.debt_override` (`mayOverridePrice`), and the logist's DEFAULT
-  // grants no longer carry it (the owner's 2a named the admin and the
-  // accountant for debt; the seed follows it).
-  await login(page, ADMIN);
+test('the counter hands it out without asking anybody, and the list then says it went out', async ({ page }) => {
+  // The logist, who holds no `finance.debt_override`: until 2026-12-22 his
+  // button stayed grey here.
+  await login(page, LOGIST);
   await page.goto('/issue');
-  await page.getByTestId('issue-wh').selectOption({ label: 'AND' });
-  const searchSettled = page.waitForResponse((r) => r.url().includes('/api/clients/search'));
-  await page.locator('#issueClientQuery').fill(code);
-  await searchSettled;
-  await page.getByRole('button', { name: new RegExp(code) }).first().click();
-
-  const firstLot = page.locator('#issuable-boxes > div').first();
-  await expect(firstLot).toBeVisible({ timeout: 10_000 });
-  await firstLot.locator('button').first().click();
-  await page.getByTestId('receiver-name').fill('Narxsiz Oluvchi');
-  await page.getByTestId('receiver-phone').fill('+998907770011');
-
-  await expect(page.getByTestId('issue-unpriced')).toBeVisible();
-  await expect(page.getByTestId('confirm-issue')).toBeDisabled();
-  await page.getByTestId('issue-price-ok').check();
-  await expect(page.getByTestId('confirm-issue')).toBeEnabled();
-  await page.getByTestId('confirm-issue').click();
-  await expect(page.getByTestId('act-link')).toBeVisible({ timeout: 15_000 });
+  await page.getByTestId('issue-warehouse').selectOption({ label: 'AND' });
+  await page.getByTestId('issue-search').fill(code);
+  await page.getByTestId('issue-party').filter({ hasText: code }).click();
+  await expect(page.getByTestId('issue-line')).toHaveCount(1, { timeout: 10_000 });
+  await page.getByTestId('issue-line').locator('input').fill('1');
+  await page.getByTestId('issue-give').click();
+  await expect(page.getByTestId('issue-act')).toBeVisible({ timeout: 15_000 });
 
   await login(page, ACCOUNTANT);
   expect(await openOurPage(page)).toBeGreaterThan(0);

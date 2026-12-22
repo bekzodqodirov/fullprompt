@@ -4,7 +4,6 @@ import { unsplitHref } from '../accounting/unsplit-href';
 import type { CompanyMoneySight } from '../finance/scope';
 import type { TrucksOnRoad } from '../tracking/on-road';
 import type { taskPulse } from '../../platform/tasks/analytics';
-import type { pendingApprovals } from '../issue/approvals';
 import type { calcQueueCounts } from '../calc/service';
 import type {
   loadAging,
@@ -16,7 +15,7 @@ import type {
   loadUnbilled,
   loadUnclaimed,
 } from './dashboard';
-import { approvalCounts, tripKind, type AttentionItem } from './dashboard-math';
+import { tripKind, type AttentionItem } from './dashboard-math';
 
 /**
  * «E'tibor kerak» as FACTS — the rows the dashboard's attention list draws,
@@ -61,8 +60,6 @@ export const ATTENTION_KINDS = [
   'unclaimed',
   'overdueTasks',
   'recurringDue',
-  'approvals',
-  'priceApprovals',
   'calcLate',
 ] as const;
 export type AttentionKind = (typeof ATTENTION_KINDS)[number];
@@ -97,10 +94,7 @@ export const ATTENTION_KEYS = [
   'overdueTasks',
   'recurringDue',
   'recurringDueNoUsd',
-  'approvals',
-  'approvalsNoMoney',
   'calcLate',
-  'priceApprovals',
 ] as const;
 export type AttentionKey = (typeof ATTENTION_KEYS)[number];
 
@@ -176,7 +170,6 @@ export interface AttentionGates {
   cargo: boolean;
   allWh: boolean;
   canExpenses: boolean;
-  canApprove: boolean;
   canCalc: boolean;
   /** Where the «no rate» rows link: the rates screen when the viewer may type one. */
   canFx: boolean;
@@ -206,7 +199,6 @@ export function attentionGates(
     cargo,
     allWh,
     canExpenses: permissions.has('finance.expenses'),
-    canApprove: permissions.has('finance.debt_override'),
     canCalc: permissions.has('ved.docs'),
     canFx: permissions.has('costs.fx.manage'),
     seesCostMissing: allWh && !input.scoped && cargo && !input.company,
@@ -227,7 +219,6 @@ export interface AttentionSources {
   unclaimed: Awaited<ReturnType<typeof loadUnclaimed>>;
   costMissing: Awaited<ReturnType<typeof loadCostMissing>> | null;
   tasks: Awaited<ReturnType<typeof taskPulse>> | null;
-  approvals: Awaited<ReturnType<typeof pendingApprovals>> | null;
   calc: Awaited<ReturnType<typeof calcQueueCounts>> | null;
   /** Revenue on no truck — read only when an unpriced truck is listed. */
   unbatched: number | null;
@@ -481,33 +472,6 @@ export function attentionFacts(
         : { n: n(balance.recurringArrearsTotal) },
       href: '/accounting/expenses#recurring',
     });
-  }
-  if (s.approvals) {
-    // 0104: a request may ask about a debt, about cargo with no price, or
-    // both — each sentence counts only the rows that ask its question, so a
-    // price-only request never reads as «qarz bilan berishga ruxsat».
-    const counts = approvalCounts(s.approvals);
-    if (counts.debt.n > 0) {
-      push({
-        kind: 'approvals',
-        level: 'warn',
-        count: counts.debt.n,
-        usd: money ? counts.debt.usd : null,
-        key: money ? 'approvals' : 'approvalsNoMoney',
-        params: money ? { n: n(counts.debt.n), usd: usdOf(counts.debt.usd) } : { n: n(counts.debt.n) },
-        href: '/approvals',
-      });
-    }
-    if (counts.price.n > 0) {
-      push({
-        kind: 'priceApprovals',
-        level: 'warn',
-        count: counts.price.n,
-        key: 'priceApprovals',
-        params: { n: n(counts.price.n) },
-        href: '/approvals',
-      });
-    }
   }
   if (s.calc) {
     push({ kind: 'calcLate', level: 'warn', count: s.calc.late, key: 'calcLate', params: { n: n(s.calc.late) }, href: '/hisoblash' });

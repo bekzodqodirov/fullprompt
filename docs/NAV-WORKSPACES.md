@@ -65,7 +65,7 @@ the server for each — a redirect fails it; a control proves it can see one).
 | Workspace | Tabs (in order) | ⚙ |
 |---|---|---|
 | **Bosh sahifa** | `/` (no strip) | — |
-| **Mening kunim** | `/bugun`, `/kalendar`, `/approvals`, `/zametkalar`, `/ai` | — |
+| **Mening kunim** | `/bugun`, `/kalendar`, `/zametkalar`, `/ai` (`/approvals` until 2026-12-22, `docs/YUK-BERISH.md`) | — |
 | **Sklad** | `/stock` (+ claims `/boxes`), `/receive`, `/receipts`, `/unclaimed`, `/issue`, `/crates`, `/inventory` | — |
 | **Yo'l va partiyalar** | `/batches`, `/plans`, `/trucks`, `/map`, `/zavod`, `/arrivals` | `/zavod/zavodlar`, `/admin/trucks` |
 | **Mijozlar va savdo** | `/bitimlar`, `/crm`, `/admin/clients`, `/suhbatlar`, `/my-clients`, `/crm/dormant`, `/crm/kelganlar`, `/crm/people`, `/admin/xabarlar` (super_admin ROLE) · page `/crm/today` | `/crm/settings`, `/bitimlar/etaplar`, `/suhbatlar/shablonlar`, `/suhbatlar/ulash`, `/admin/taqsimot` |

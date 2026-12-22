@@ -1,4 +1,5 @@
 import { eq, sql, type SQL } from 'drizzle-orm';
+import { ISSUABLE_SQL } from '../issue/shelf';
 import { v4 as uuidv4 } from 'uuid';
 import { z } from 'zod';
 import { db, type Db, type Tx } from '../../platform/db/client';
@@ -561,31 +562,35 @@ export async function compensatedCargoFound(boxId: string, actorId: string | nul
 }
 
 /**
- * The receipts among these whose compensation stands and ONE OF THESE VERY
- * cartons came back from «yo'qolgan» after it was written — the issue
- * screen's ⚠ (no amount: the warehouse reads cargo, not money). A warning,
- * never a gate: the cargo is the client's. Asked of the listed box and not of
- * the receipt: on a partial loss the seven cartons that arrived are handed
- * over like any other, and a ⚠ «a box has been found» beside them would be
- * false every day. Same clause as the ledger row's `foundSince`.
+ * The prixods of these clients whose compensation stands and ONE OF WHOSE
+ * cartons, standing on this shelf now, came back from «yo'qolgan» after it was
+ * written — the counter's ⚠ (no amount: the warehouse reads cargo, not
+ * money). A warning, never a gate: the cargo is the client's. Asked of the
+ * cartons that are HERE and not of the receipt: on a partial loss the seven
+ * cartons that arrived are handed over like any other, and a ⚠ «a box has been
+ * found» beside them would be false every day. Same clause as the ledger row's
+ * `foundSince`.
  */
-export async function compensatedReceiptsAmong(boxIds: string[]): Promise<{ receiptNumber: string }[]> {
-  const ids = [...new Set(boxIds)].filter(Boolean);
-  if (ids.length === 0) return [];
+export async function compensatedReceiptsHere(
+  clientIds: readonly string[],
+  warehouseId: string,
+): Promise<{ receiptNumber: string }[]> {
+  if (clientIds.length === 0) return [];
   const rows = (await db.execute(sql`
     SELECT DISTINCT r.number
-      FROM boxes b
-      JOIN receipt_lots rl ON rl.id = b.lot_id
-      JOIN receipts r ON r.id = rl.receipt_id
-     WHERE b.id IN (${sql.join(
-       ids.map((id) => sql`${id}::uuid`),
+      FROM client_transactions ct
+      JOIN receipts r ON r.id = ct.receipt_id
+      JOIN receipt_lots rl ON rl.receipt_id = r.id
+      JOIN boxes b ON b.lot_id = rl.id AND b.current_warehouse_id = ${warehouseId}::uuid
+       AND b.status IN ${ISSUABLE_SQL}
+      JOIN box_movements bm ON bm.box_id = b.id
+     WHERE r.client_id IN (${sql.join(
+       clientIds.map((id) => sql`${id}::uuid`),
        sql`, `,
      )})
-       AND EXISTS (SELECT 1 FROM client_transactions ct
-                     JOIN box_movements bm ON bm.box_id = b.id
-                    WHERE ct.receipt_id = r.id AND ct.type = 'compensation' AND ct.voided_at IS NULL
-                      AND bm.from_status = 'lost' AND bm.to_status NOT IN ('lost', 'void')
-                      AND bm.created_at > ct.created_at)
+       AND ct.type = 'compensation' AND ct.voided_at IS NULL
+       AND bm.from_status = 'lost' AND bm.to_status NOT IN ('lost', 'void')
+       AND bm.created_at > ct.created_at
      ORDER BY r.number`)) as unknown as { number: string | null }[];
   return [...rows].map((row) => ({ receiptNumber: row.number ?? '' }));
 }

@@ -98,7 +98,6 @@ const GATES: Record<string, (a: Actor) => boolean> = {
   '/kalendar': () => true,
   '/zametkalar': () => true,
   '/ai': () => true,
-  '/approvals': (a) => has(a, 'finance.debt_override'),
 
   '/stock': () => true,
   '/receive': (a) => has(a, 'receipts.create'),
@@ -250,6 +249,15 @@ describe('the eight workspaces cover the menu exactly once', () => {
 
   it('writes down a gate for every page it offers', () => {
     for (const tab of ALL_TABS) expect(GATES[tab.href], `no gate recorded for ${tab.href}`).toBeDefined();
+  });
+
+  it('offers «Ruxsatlar» to nobody: the counter asks no permission since 2026-12-22', () => {
+    // /approvals is a redirect home now, kept for the links in old Telegram
+    // messages. A tab on it would be a door that opens onto the page behind you.
+    expect(NAV_HREFS.has('/approvals')).toBe(false);
+    expect(ALL_TABS.map((tab) => tab.href)).not.toContain('/approvals');
+    const page = readFileSync(join(__dirname, '..', '..', 'src/app/(protected)/approvals/page.tsx'), 'utf8');
+    expect(page).toMatch(/export default function \w+\(\) \{\s*redirect\('\/'\);\s*\}/);
   });
 
   it('names every workspace, group and tab in all four languages', () => {

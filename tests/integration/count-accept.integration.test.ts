@@ -736,6 +736,64 @@ describe('a press bigger than one chunk (decision 3)', () => {
     );
     expect(await statusCount(lot, 'ready_for_pickup')).toBe(COUNT_CHUNK + 50);
   });
+
+  it('T11b: a press cut in half says «later», and the SAME press lands only the rest', async () => {
+    /**
+     * 205 counted, 200 written, the truck held too long: «try again». Again
+     * was 205 more on top of the 200 — and an accepted number never goes down.
+     */
+    const n = COUNT_CHUNK + 5;
+    const lot = await mkLot(n + 10);
+    const truck = await onTheRoad([{ lot, take: n + 10 }]);
+    const press = { batchId: truck.id, lotId: lot.lotId, target: n, seenArrived: 0, pressId: uuidv4(), overReason: '', confirmArrival: true };
+    // The second chunk meets a lock it cannot get: the server's own answer to one.
+    await db.execute(sql.raw(`
+      CREATE OR REPLACE FUNCTION t11b_busy() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+        IF NEW.after->'countAccept'->>'lotId' = '${lot.lotId}' AND NEW.after->'countAccept'->>'chunk' = '1' THEN
+          RAISE EXCEPTION 'held' USING ERRCODE = '55P03';
+        END IF; RETURN NEW; END $$`));
+    await db.execute(sql.raw('CREATE TRIGGER t11b_busy BEFORE INSERT ON audit_log FOR EACH ROW EXECUTE FUNCTION t11b_busy()'));
+    try {
+      await expect(countAcceptLot(press, ctx(), doors(W.uz))).rejects.toMatchObject({ code: 'busy_retry' });
+    } finally {
+      await db.execute(sql.raw('DROP TRIGGER t11b_busy ON audit_log'));
+      await db.execute(sql.raw('DROP FUNCTION t11b_busy()'));
+    }
+    expect(await statusCount(lot, 'ready_for_pickup')).toBe(COUNT_CHUNK);
+
+    // Another number under the same id was never written; another press is about another shelf.
+    await expect(countAcceptLot({ ...press, target: n + 1 }, ctx(), doors(W.uz))).rejects.toMatchObject({ code: 'count_stale' });
+    const res = await countAcceptLot(press, ctx(), doors(W.uz));
+    expect([res.arrivedBefore, res.arrived, res.landed, res.replay]).toEqual([0, n, n, false]);
+    expect(await statusCount(lot, 'ready_for_pickup')).toBe(n);
+    expect(await countAcceptLot(press, ctx(), doors(W.uz))).toMatchObject({ arrived: n, landed: 0, replay: true, mine: true });
+  });
+
+  it('T11c: a cut press, and a colleague whose own count makes up its number: not mine, and it says how much was', async () => {
+    // 205 counted, 200 written; a colleague lands five OTHERS. «205 — ✅» was
+    // said, and the last five of the first keeper were in nobody's books.
+    const n = COUNT_CHUNK + 5;
+    const lot = await mkLot(n + 10);
+    const truck = await onTheRoad([{ lot, take: n + 10 }]);
+    const press = { batchId: truck.id, lotId: lot.lotId, target: n, seenArrived: 0, pressId: uuidv4(), overReason: '', confirmArrival: true };
+    await db.execute(sql.raw(`
+      CREATE OR REPLACE FUNCTION t11c_busy() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+        IF NEW.after->'countAccept'->>'lotId' = '${lot.lotId}' AND NEW.after->'countAccept'->>'chunk' = '1' THEN
+          RAISE EXCEPTION 'held' USING ERRCODE = '55P03';
+        END IF; RETURN NEW; END $$`));
+    await db.execute(sql.raw('CREATE TRIGGER t11c_busy BEFORE INSERT ON audit_log FOR EACH ROW EXECUTE FUNCTION t11c_busy()'));
+    try {
+      await expect(countAcceptLot(press, ctx(), doors(W.uz))).rejects.toMatchObject({ code: 'busy_retry' });
+    } finally {
+      await db.execute(sql.raw('DROP TRIGGER t11c_busy ON audit_log'));
+      await db.execute(sql.raw('DROP FUNCTION t11c_busy()'));
+    }
+    const colleague = { ...press, seenArrived: COUNT_CHUNK, pressId: uuidv4() };
+    expect(await countAcceptLot(colleague, ctx(), doors(W.uz))).toMatchObject({ arrived: n, landed: 5 });
+    expect(await countAcceptLot(press, ctx(), doors(W.uz))).toMatchObject({ arrived: n, landed: 0, replay: true, mine: false, written: COUNT_CHUNK });
+    // The colleague's own repeat is still his.
+    expect(await countAcceptLot(colleague, ctx(), doors(W.uz))).toMatchObject({ replay: true, mine: true });
+  });
 });
 
 describe('concurrency (decision 23)', () => {

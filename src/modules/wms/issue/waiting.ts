@@ -9,7 +9,8 @@ import { landedHereAtSql } from '../documents/arrivals';
 import { gatedAt, uncoveredBoxesOn, type Exec, type GateSince } from '../finance/unpriced';
 import { balancesForClients, debtBlocks } from '../finance/service';
 import { lotGoodsKindsSql } from '../receipts/lot-name';
-import { ISSUABLE_STATUSES } from './parties';
+import { ISSUABLE_SQL, ISSUABLE_STATUSES } from './shelf';
+import { handoverGoneSql } from './stands';
 
 /**
  * «Olib ketilmagan yuk» — cargo standing in a warehouse that hands cargo to
@@ -37,10 +38,9 @@ import { ISSUABLE_STATUSES } from './parties';
  * leftovers are announced again only once they have waited the warn line
  * since that visit (`announceLevel`), never the next morning.
  *
- * No money on the list. The two reasons the counter itself would refuse the
- * cargo are asked separately: «narxsiz» (`waitingPriceGate`) is a CARGO fact —
- * no amount, and the issue screen already tells a warehouse operator with no
- * money grant exactly which cartons have no price — so every reader of the row
+ * No money on the list. Two things to settle before the client comes — neither
+ * stops the counter any more (2026-12-22) — are asked separately: «narxsiz» (`waitingPriceGate`) is a CARGO fact —
+ * no amount, only that nobody has priced it — so every reader of the row
  * gets it, on the screen and in Telegram alike; «qarz» (`waitingDebtors`) is a
  * money fact, shown only where the client's ledger would open.
  */
@@ -124,7 +124,6 @@ const idList = (ids: string[]) =>
     sql`, `,
   );
 
-const ISSUABLE_SQL = sql.raw(`(${ISSUABLE_STATUSES.map((s) => `'${s}'`).join(', ')})`);
 
 export interface WaitThresholds {
   /** Level 1 — the seller's first message and the svodka. */
@@ -237,6 +236,9 @@ export async function uncollectedCargo(exec: Exec, q: UncollectedQuery): Promise
       SELECT h.client_id, h.warehouse_id, max(h.created_at) AS last_pickup_at
         FROM handovers h
        WHERE h.kind = 'issued_to_client'
+         -- A handover that came back whole collected nothing: the clock keeps
+         -- counting from the pickup before it.
+         AND NOT ${handoverGoneSql('h')}
          AND (h.client_id, h.warehouse_id) IN (SELECT DISTINCT client_id, warehouse_id FROM w_box)
        GROUP BY h.client_id, h.warehouse_id
     )
@@ -469,14 +471,13 @@ export function waitRowKey(row: { clientId: string; warehouseId: string }): stri
 }
 
 /**
- * «Narxsiz» per row: how many of the row's cartons the counter would refuse
- * for want of a price — the 0104 gate's own question (`uncoveredBoxesOn` +
- * `gatedAt`), asked of the listed clients and never restated. Only issuable
- * cartons standing in the row's warehouse count. With the ban off nothing is
- * gated and nothing is read.
+ * «Narxsiz» per row: how many of the row's cartons would leave with no price —
+ * the 0104 question (`uncoveredBoxesOn` + `gatedAt`), asked of the listed
+ * clients and never restated. Only issuable cartons standing in the row's
+ * warehouse count. With no accounting day set nothing is asked and nothing is
+ * read.
  *
- * Not a money answer (no sum, no price — the counter says the same to a
- * warehouse operator), so it needs no ledger door; it does read every carton
+ * Not a money answer (no sum, no price), so it needs no ledger door; it does read every carton
  * of the listed clients, so a company-wide caller runs it under `withoutJit`.
  */
 export async function waitingPriceGate(

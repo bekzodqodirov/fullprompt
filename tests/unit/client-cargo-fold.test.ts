@@ -425,7 +425,10 @@ describe('the wait-here clock has one home', () => {
     );
     expect(writers).toEqual(['src/modules/platform/time/tashkent.ts']);
     const math = code('src/modules/wms/reports/dashboard-math.ts');
-    const body = math.slice(math.indexOf('export function daysSince'), math.indexOf('export interface ApprovalCounts'));
+    // To the function's own end: its old neighbour (`ApprovalCounts`) left on
+    // 2026-12-22 and an anchor that is not found slices to the end of the file.
+    const at = math.indexOf('export function daysSince');
+    const body = math.slice(at, math.indexOf('\n}', at));
     expect(body).toMatch(/calendarDaysBetween\(tashkentDay\(new Date\(at\)\), today\)/);
   });
 

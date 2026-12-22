@@ -437,17 +437,6 @@ export async function landUnloadInput(
     };
   }
 
-  for (const box of members) {
-    if (['issued', 'void'].includes(box.status)) {
-      return {
-        clientEventUuid: input.clientEventUuid,
-        result: 'rejected',
-        detail: `box_${box.status}`,
-        scannedCode: input.code,
-      };
-    }
-  }
-
   // A lot the office counts is the office's on this truck (0112, Q4/Q8): a
   // lot counted at EITHER end of it — a sticker that fell off on the road
   // must not turn a load-counted lot into a scanned one here — or holding a
@@ -467,6 +456,19 @@ export async function landUnloadInput(
         clientEventUuid: input.clientEventUuid,
         result: 'rejected',
         detail: mode === 'counted' ? 'lot_counted' : 'qr_less_count_only',
+        scannedCode: input.code,
+      };
+    }
+  }
+
+  // AFTER the count-only question: a lot the office counted is said as that,
+  // and not as «handed out» about the one carton of it in the hand.
+  for (const box of members) {
+    if (['issued', 'void'].includes(box.status)) {
+      return {
+        clientEventUuid: input.clientEventUuid,
+        result: 'rejected',
+        detail: box.status === 'issued' ? 'box_issued' : 'box_void',
         scannedCode: input.code,
       };
     }

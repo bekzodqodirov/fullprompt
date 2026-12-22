@@ -6,15 +6,16 @@ import { expect, test, type Page } from '@playwright/test';
  *  - the seller records a payment promise on HIS client's «Pul» tab;
  *  - the accountant opens «Qarzga berilgan yuklar» and the document is no
  *    wider than the phone;
- *  - the warehouse manager, who holds the grant and reads no ledger, gets
- *    the sentence on /approvals instead of an empty list;
+ *  - «Ruxsatlar» is gone with the counter's ban (docs/YUK-BERISH.md §6): its
+ *    address, printed under every old request in Telegram, leads home;
  *  - cleanup, a final TEST (round 57's `afterAll` lie): the promise is
  *    cancelled and the charge voided.
  *
  * The debt the promise needs is this spec's OWN charge (the judge's MISSING
  * item: whether GS205 owes anything depends on earlier specs), voided in the
  * final test with the promise, so nothing is left for the next spec (#154):
- * a live debt arms the handover gate, a live promise is an open task.
+ * a live debt colours the counter and the home rows, a live promise is an open
+ * task.
  *
  * NOT serial, on purpose: in serial mode one failure SKIPS every later test,
  * cleanup included, and leaves the $123.45 and an open promise on GS205 for
@@ -28,7 +29,6 @@ import { expect, test, type Page } from '@playwright/test';
 const PASSWORD = 'demo1234';
 const SELLER = '+998900000009'; // Dilnoza — owns GS777, GS102, GS205
 const ACCOUNTANT = '+998900000010';
-const WAREHOUSE_MANAGER = '+998900000005';
 const CODE = 'GS205';
 const AMOUNT = '123.45';
 const NOTE = 'qarz e2e m9zzs';
@@ -75,11 +75,10 @@ test('the register renders for the accountant, no wider than the phone', async (
   expect(width).toBeLessThanOrEqual(360);
 });
 
-test('the warehouse manager decides nothing and is told where requests go', async ({ page }) => {
-  await login(page, WAREHOUSE_MANAGER);
+test('an old «Ruxsatlar» link from Telegram leads home, not to an error', async ({ page }) => {
+  await login(page, ACCOUNTANT);
   await page.goto('/approvals');
-  await expect(page.getByTestId('approvals-none-yours')).toBeVisible();
-  await expect(page.getByTestId('approval-row')).toHaveCount(0);
+  await expect(page).toHaveURL('/');
 });
 
 test('the seller records a promise on his own client', async ({ page }) => {

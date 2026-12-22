@@ -340,7 +340,7 @@ describe('AttentionCards', () => {
   const rows: AttentionRow[] = [
     { kind: 'lost', level: 'bad', text: '3 ta karobka yo‘qolgan', value: '$1,200', href: '/reports/lost' },
     { kind: 'unpriced', level: 'warn', text: 'Narxsiz yuk', href: '/finance/narxsiz' },
-    { kind: 'approvals', level: 'info', text: 'Ruxsat kutmoqda', href: '/approvals' },
+    { kind: 'overdueTasks', level: 'info', text: 'Kechikkan vazifalar', href: '/reports/vazifalar' },
   ];
   const html = render(h(AttentionCards, { rows, levelLabel: LEVELS, emptyLabel: '✅ ok', testid: 'dash-alerts' }));
 
@@ -349,7 +349,7 @@ describe('AttentionCards', () => {
     expect(html).toContain('data-testid="dash-alerts"');
     expect(html).toMatch(/<a [^>]*href="\/reports\/lost"[^>]*data-testid="att-lost"|data-testid="att-lost"[^>]*href/);
     expect(html).toContain('data-testid="att-unpriced"');
-    expect(html).toContain('data-testid="att-approvals"');
+    expect(html).toContain('data-testid="att-overdueTasks"');
   });
 
   it('says the level three ways: icon shape, word, tint', () => {
@@ -361,15 +361,15 @@ describe('AttentionCards', () => {
     expect(card('unpriced')).toContain('bg-warn/10');
     expect(card('unpriced')).toContain('rounded-full bg-warn');
     expect(card('unpriced')).toContain('Diqqat');
-    expect(card('approvals')).toContain('bg-surface-sunken');
-    expect(card('approvals')).toContain('rounded-full bg-ink-400');
-    expect(card('approvals')).toContain('text-ink-500');
+    expect(card('overdueTasks')).toContain('bg-surface-sunken');
+    expect(card('overdueTasks')).toContain('rounded-full bg-ink-400');
+    expect(card('overdueTasks')).toContain('text-ink-500');
     // The icon sits in its circle in the surface colour.
     expect(count(html, /<svg[^>]*class="shrink-0 h-4 w-4 text-surface-raised"/)).toBe(3);
     // Warn and bad share the alert glyph; info has a different one.
     const glyph = (kind: string) => /<svg[^>]*>([\s\S]*?)<\/svg>/.exec(card(kind))![1];
     expect(glyph('lost')).toBe(glyph('unpriced'));
-    expect(glyph('approvals')).not.toBe(glyph('lost'));
+    expect(glyph('overdueTasks')).not.toBe(glyph('lost'));
   });
 
   it('prints the money and clamps the sentence at three lines', () => {

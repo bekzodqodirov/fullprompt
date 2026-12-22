@@ -20,61 +20,18 @@ const between = (src: string, from: string, to: string) => {
   return src.slice(start, end === -1 ? undefined : end);
 };
 
+/**
+ * Cases that left with the counter's ban (the owner, 2026-12-22, 1b): the
+ * tick's action and route, the web and the bot's decision, /approvals and the
+ * dashboard's count of waiting requests. Who still asks `mayGrantDebt` — and
+ * that nothing at the counter does — is `debt-release-fence.test.ts`.
+ */
 describe('every door asks the one predicate, with the person', () => {
-  it('the counter action holds no grant check of its own and hands the actor to the service', () => {
-    const action = between(read('src/app/(protected)/issue/actions.ts'), 'export async function issueBoxesAction', '\n}');
-    expect(action).not.toContain('finance.debt_override');
-    expect(action).toContain('issueBoxes(parsed.data, { actorId: actor.id, ...meta }, actor)');
-  });
-
-  it('the web decision hands the actor to the service', () => {
-    const action = between(read('src/app/(protected)/issue/actions.ts'), 'export async function decideIssueApprovalAction', '\n}');
-    expect(action).toMatch(/\{ actorId: actor\.id, \.\.\.meta \},\s*actor,\s*\)/);
-  });
-
-  // REWRITTEN for D2 (2026-10-07): the counter's tick is `counterDebtRelease`,
-  // a superset of `mayGrantDebt` for the warehouse manager at his own
-  // warehouse; every other door keeps `mayGrantDebt` (the pins below).
-  it('the list route draws the tick from the counter’s predicate about THIS client at THIS counter', () => {
-    const route = read('src/app/api/issue/list/route.ts');
-    expect(route).toContain(
-      'counterDebtRelease(actor, { salesManagerId: owner?.salesManagerId ?? null }, query.data.warehouseId) !== null',
-    );
-    expect(route).not.toContain("has('finance.debt_override')");
-  });
-
   it('the deal card draws the «muddat» from mayGrantDebt and the action hands the actor over', () => {
     const page = read('src/app/(protected)/bitimlar/[id]/page.tsx');
     expect(page).toMatch(/\{mayGrantDebt\(actor, \{ salesManagerId: row\.clientSalesManagerId \}\) && \(\s*<Panel title=\{`⏳ \$\{t\('defer'\)\}`\}/);
     const action = between(read('src/app/(protected)/bitimlar/actions.ts'), 'export async function deferPaymentAction', '\n}');
     expect(action).toMatch(/ctx,\s*actor,\s*\),/);
-  });
-
-  it('the bot hands the chat’s person to the service and answers the refusal in words', () => {
-    const bot = between(read('src/modules/platform/telegram/staff-bot.ts'), 'export async function decideApprovalFromBot', '\n}');
-    expect(bot).toContain('{ id: staff.id, permissions: grants }');
-    expect(bot).toContain("if (err.code === 'not_your_client') return 'not_your_client';");
-    const handlers = read('src/modules/platform/telegram/staff-handlers.ts');
-    expect(handlers).toContain('const answers: Record<BotApprovalResult, string> = {');
-    expect(handlers).toMatch(/not_your_client: '[^']+'/);
-  });
-
-  it('/approvals and the dashboard count read the viewer’s own list', () => {
-    const page = read('src/app/(protected)/approvals/page.tsx');
-    expect(page).toContain('await pendingApprovals(actor)');
-    expect(page).toContain("debtGrantScope(actor) === 'none'");
-    expect(page).toContain('data-testid="approvals-none-yours"');
-    // The dashboard's sources moved into one reader shared with the evening
-    // summary (`reports/attention-sources.ts`) in the same week; the viewer
-    // travels to it, and it asks the list with that viewer — REQUIRED, so
-    // the summary cannot count somebody else's queue either.
-    const attention = read('src/app/(protected)/dashboard/sections/attention.tsx');
-    expect(attention).toContain('readAttentionSources(gates, scopeKey, new Date(), { id: viewerId, permissions: perms })');
-    const sources = read('src/modules/wms/reports/attention-sources.ts');
-    expect(sources).toContain('g.canApprove ? pendingApprovals(viewer) : null');
-    expect(sources).toMatch(/viewer: MoneyActor,\s*have:/);
-    expect(read('src/modules/wms/reports/owner-summary.ts')).toContain('readAttentionSources(gates, scopeKey, now, actor,');
-    expect(read('src/app/(protected)/dashboard/page.tsx')).toContain('viewerId={actor.id}');
   });
 
   it('the promise doors hold no permission check — the service asks mayGrantDebt with the actor', () => {
@@ -114,12 +71,21 @@ describe('every door asks the one predicate, with the person', () => {
     expect(parts).toContain("AND h.deferrals IS NOT NULL AND ${wentOutOnDebtSql('h')}");
   });
 
-  it('the counter screen, the approval’s snapshot and the gate total the muddat with ONE function', () => {
+  // REWRITTEN with the counter's round (2026-12-22): the ban and the
+  // permission's snapshot are gone, the FIGURE is not — what no «muddat»
+  // excuses is stored on every handover, and the register «Qarzga berilgan
+  // yuklar» lives on it.
+  it('the handover’s record and the muddat’s own total are ONE function, read before the transaction', () => {
     const finance = between(read('src/modules/wms/finance/service.ts'), 'export async function deferredBalanceUsd', '\n}');
     expect(finance).toContain('return deferredTotal(await deferredDealsUsd(clientId));');
-    const issue = between(read('src/modules/wms/issue/service.ts'), 'export async function issueBoxes', 'const result = await');
-    expect(issue).toContain('const deferred = deferredTotal(deferredDeals);');
-    expect(issue).not.toMatch(/deferredDeals\.reduce\(/);
+    const issue = read('src/modules/wms/issue/service.ts');
+    // On the pool, before the transaction opens (#714) — both reads, for every code of the press.
+    const before = between(issue, 'export async function issueCargo', 'await db.transaction(');
+    expect(before).toContain('const [balance, deals] = await Promise.all([clientBalanceUsd(clientId), deferredDealsUsd(clientId)]);');
+    expect(before).toContain('deferred: deferredTotal(deals)');
+    expect(issue).toContain('const blocking = blockingDebtOf(owed.balance, owed.deferred);');
+    expect(issue).toContain('blockingUsd: blocking.toFixed(2),');
+    expect(issue).not.toMatch(/deals\.reduce\(/);
   });
 
   it('the broken-promise alarm can be muted, is a newcomer (never a founder), and has a sweep', () => {

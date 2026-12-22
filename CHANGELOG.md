@@ -1,5 +1,69 @@
 # CHANGELOG
 
+## 2026-12-22 — Yuk berish: taqiqsiz, sanab, mashina raqami bilan
+
+So'rovingiz: «yuk berishda hatolik chiqib qolyabti qarzga berish degan strickt rulelarni olib tashla va yuklarni
+berishda partiya mashina nomerlari korinadgan yuk tarqatishga skladchiga oson interface qilib ber odatda sanab
+tarqatyabti», javobingiz: «1 b / 2 b / qolgani yulduzcha».
+
+**Migratsiya yo'q.** Deploydan keyin `/api/version` bugungi vaqtni ko'rsatishi kerak. **tg-listen ham qayta
+qurilsin.** Qadamlar: `docs/UPDATE.md` → «Yuk berish — sanab, taqiqsiz».
+
+### Xato nimada edi
+- **Bir marta bosishda 500 tadan ko'p karobka berib bo'lmas edi**: 700 karobkali mijozda «Topshirish» bosilsa, sababi
+  yozilmagan «Xatolik» chiqardi. Endi chegara yo'q (bir bosishda 20 000 tagacha) va har bir rad javobi sababi bilan
+  yoziladi.
+
+### Nima o'zgardi
+- **Taqiqlar olib tashlandi.** Qarzdor mijozga ham, narxi yozilmagan yukka ham ruxsat, belgi va sabab so'ralmaydi.
+  Qarz skladchi ekranida bitta qizil qatorda ko'rinadi, xolos; bitimda «muddat» berilgan qismi alohida, qizil emas:
+  «⏳ Muddati kelmagan qarz: $5 000». «🔓 Qarzga yuk berildi» xabari ham bormaydi (1 b).
+  Narxsiz yuk berilsa, faqat **buxgalterga** «💰 Narxsiz yuk berildi» xabari boradi (2 b).
+- **Ekran mashina bo'yicha.** Tepada mashinalar raqami bilan: «KA-041 [01A123BC] · 1037». Bosilsa, faqat o'sha mashinadagi
+  mijozlar qoladi. Qidiruvga ism, kod, telefon yoki mashina raqamini yozsa bo'ladi.
+- **Sanab berish.** Mijoz ochiladi, yuki mashinalar bo'yicha turadi: «GS555-A O'yinchoq — 450 ta bor». Skladchi sonini
+  yozadi yoki «Hammasi»ni bosadi. Yashik bitta joy: butunlay beriladi yoki ichidan sanaladi. 1, 2, 3… tugmalar yo'q,
+  kamera «📷 Skaner» ostida — kerak bo'lsa ochiladi.
+- **Bir odamning hamma kodi bitta ekranda, bitta bosishda** (4 a). Telefon bir xil, lekin ism boshqa bo'lsa, «Hammasi»
+  tugmasi har kodga alohida — birovning yuki adashib ketmasin deb.
+- **Kim olgani tayyor yozilib turadi** (3 a) — mijozning ismi va telefoni; haydovchi olsa, ✏️ bosib o'zgartiriladi.
+  Telefon majburiy emas.
+- **Ikki marta yozilib ketmaydi.** Internet uzilib javob kelmasa, shu tugmani yana bossa bo'ladi — yuk ikkinchi marta
+  yozilmaydi. Boshqa skladchi shu lotdan berib qo'ygan bo'lsa: «GS555-A: Sardor 14:10 da 45 ta bergan — endi 405 ta bor».
+  Siz sonni yozib turganda shu lotdan kimdir berib yuborsa, qator qizaradi: «Avval 450 ta edi, endi 405 ta bor» —
+  sonni to'g'rilaysiz yoki «✓ 45 ta — to'g'ri»ni bosasiz. Javob kelmay orqaga qaytsangiz ham, ro'yxatning o'zida
+  «bu bosish yozilgan: 45 karobka berilgan» (akti yonida) yoki qizil «bosilgan, lekin yozilmagan» deb turadi.
+- **«↩️ Qaytarish»** (5 a). «Berilganlar» sahifasida kun bo'yicha kim nimani olgani turadi. Adashib ko'p yozilsa,
+  skladchi shu kunning o'zida sababini yozib qaytaradi, keyingi kunlarda faqat admin. Yuk yana «berishga tayyor»
+  bo'ladi, akt va tarix ham to'g'rilanadi.
+- **Mashinani skladchining o'zi sanab qabul qiladi** (6 a). «Qabul qilinmagan mashinalar» ro'yxatidan ochadi, har lotdan
+  nechta tushganini yozadi, bitta tasdiqda kamomad ko'rinadi, keyin darhol tarqatadi. Mijozi mashinada turgan bo'lsa,
+  qidiruvda «KA-047 mashinasida 150 karobka — hali qabul qilinmagan» deb chiqadi. Bu faqat mijozga yuk beradigan
+  omborlarda (sozlamada belgisi bor) va faqat o'z omboriga kelgan mashinada. Hovlida internet uzilsa, yozilgan sonlar
+  telefonda qoladi; javob kelmagan qator «🔄 Qayta yuborish» bilan yuboriladi va ikki marta yozilmaydi. Mashinadagidan ko'p sonni, yuklashni va
+  boshqa omborni oldingidek ofis sanaydi.
+- **Qolgan yukni keyingi mashinaga yuklash.** 100 tadan «45 ta» deb berilsa, tizim qaysi karobkalar ketganini bilmaydi.
+  Andijondan Toshkentga ichki reysga yuklaganda skaner bunday karobkani endi rad etmaydi, ro'yxatni o'zi to'g'rilaydi. Bir qismi
+  «Qaytarish» bilan qaytgan yukda ham, skanerlab berilgan yukda ham shunday.
+  Inventarizatsiya ham bunday lotning karobkalarini «yo'qolgan» deb yozmaydi.
+- **Sotuvchiga xabar.** Yuk tushirilgan zahoti berib yuborilgan bo'lsa, sotuvchiga «keldi, mijozga berib bo'lindi» deb
+  boradi — mijozga «olib keting» degan tayyor matn qo'shilmaydi.
+- **Bilib qo'ying:** qabul qilingan son keyin kamaytirilmaydi; mashina qisman kelgan bo'lsa, uni sklad mudiri yoki
+  logist yopadi.
+- **Olib tashlandi:** «Ruxsatlar» sahifasi, botdagi «Ruxsat / Yo'q» tugmalari (eski xabarda bosilsa «Endi ruxsat kerak
+  emas» deb javob beradi), bosh sahifadagi ruxsat so'rovlari qatori, profildagi «qarzga berildi» belgisi va ikkita
+  sozlama. «Qarzga berilgan yuklar» sahifasi qoldi: eski ruxsatlar o'z nomi bilan, yangilari «taqiqsiz» deb va kim
+  bergani bilan yoziladi.
+- **O'zgarmadi:** bitimdagi «muddat» va to'lov va'dasi, narxsiz yuklar ro'yxati, Balans.
+
+### Savollar (shoshilinch emas)
+1. Akt (PDF) da sanab berilgan yuk qanday yozilsin?
+   - a) ⭐ bitta qatorda: «O'yinchoq × 45» — sanab berilganda aynan qaysi karobkalar ketganini tizim bilmaydi;
+   - b) oldingidek har karobkaning kodi alohida yozilsin.
+2. Telefoni bir xil, ismi har xil kodlar bitta ekranda chiqsinmi?
+   - a) ⭐ ha, lekin har kod alohida belgilanadi;
+   - b) yo'q, faqat siz «bir odam» deb birlashtirgan kodlar birga chiqsin.
+
 ## 2026-12-10 — Partiya nomi yonida mashina raqami (Excelda ham, zavod reyslarida ham)
 
 So'rovingiz: «packing list yokida agentga jonatishdaku excellarda … partiya nomi yonida mashina nomi ham korinsin

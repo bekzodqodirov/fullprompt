@@ -1,4 +1,4 @@
-import { and, eq, isNull, lte, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lte, sql } from 'drizzle-orm';
 import { db } from '@/modules/platform/db/client';
 import { batches, clientNotices, clients, warehouses } from '@/modules/platform/db/schema';
 import { emitEvent } from '@/modules/platform/events/service';
@@ -79,9 +79,10 @@ export async function emitArrivalStaffEvent(noticeId: string): Promise<StaffNoti
     const client = await tx.query.clients.findFirst({ where: eq(clients.id, notice.clientId) });
     if (!client) return { noticeId, emitted: false, reason: 'client_gone' as const };
 
-    const summary = await arrivedSummary(notice.clientId, notice.refId, batch.destWarehouseId, tx);
-    // Everything this client had on the truck was voided, returned or handed
-    // over before the window closed: there is nothing true to tell anybody.
+    const summary = await arrivedSummary(notice.clientId, notice.refId, batch.destWarehouseId, tx, notice.sentAt);
+    // Everything this client had on the truck was voided or returned before
+    // the window closed: there is nothing true to tell anybody. Cargo already
+    // handed over still CAME, and the seller hears it (2026-12-22).
     if (!summary) return { noticeId, emitted: false, reason: 'nothing_landed' as const };
     const wh = await tx.query.warehouses.findFirst({
       where: eq(warehouses.id, batch.destWarehouseId),
@@ -96,6 +97,12 @@ export async function emitArrivalStaffEvent(noticeId: string): Promise<StaffNoti
         batchCode: batch.code,
         batchPlate: batch.vehiclePlate ?? null,
         boxCount: summary.boxCount,
+        // 0 = the client already took all of it. The seller hears that the
+        // truck came and nothing to forward: a draft «yukingiz yetib keldi,
+        // vaqtini kelishamiz» about cargo in the client's own shop (review
+        // money-4). An automation rule about cargo that WAITS does not fire
+        // on it either (platform/automation/service.ts).
+        standing: summary.standing,
         // The client's own copy is the notice this row IS — never this event
         // (since round C the event drain says nothing to any customer).
         staffOnly: true,
@@ -134,6 +141,10 @@ export async function rearmArrivalNotice(
     .set({
       staffNotifiedAt: null,
       status: 'pending',
+      // The wave starts HERE — the transaction's own clock, which the landing
+      // this call sits in is stamped with. What was handed over before it was
+      // spoken of already (`arrivedSummary`).
+      sentAt: sql`now()`,
       sendAfter: new Date(Date.now() + windowMinutes * 60_000),
       attempts: 0,
       lastError: null,
@@ -151,4 +162,36 @@ export async function rearmArrivalNotice(
     )
     .returning({ id: clientNotices.id });
   return rows.length > 0;
+}
+
+/**
+ * «Qaytarish» put cartons back on the shelf (docs/YUK-BERISH.md §4). A client
+ * who was handed everything before the arrival was told had that news settled
+ * as «nothing landed», and only a new landing would ever wake it — so the
+ * cargo stood at the counter and its owner was never told (review cargo-6).
+ * The client's half alone: the seller heard about the truck already.
+ *
+ * What is unspoken starts HERE: the cartons still with him were spoken of by
+ * «yukingiz berildi», and counted again the notice said «450 karobka keldi,
+ * olib ketishga tayyor» about the 405 that stand and the 45 he has at home.
+ */
+export async function rearmArrivalAfterReturn(
+  tx: Parameters<typeof emitEvent>[0],
+  clientId: string,
+  batchIds: readonly string[],
+): Promise<void> {
+  if (batchIds.length === 0) return;
+  await tx
+    .update(clientNotices)
+    .set({ status: 'pending', sendAfter: new Date(), sentAt: sql`now()`, attempts: 0, lastError: null })
+    .where(
+      and(
+        eq(clientNotices.clientId, clientId),
+        eq(clientNotices.kind, NOTICE_ARRIVED),
+        eq(clientNotices.refType, 'batch'),
+        inArray(clientNotices.refId, [...batchIds]),
+        eq(clientNotices.status, 'skipped'),
+        eq(clientNotices.lastError, 'nothing_landed'),
+      ),
+    );
 }

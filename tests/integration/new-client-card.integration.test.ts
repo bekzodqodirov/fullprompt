@@ -107,7 +107,6 @@ const actor = (id: string, perms: string[]) => ({
   fullName: 'x',
   roles: [],
   permissions: new Set(perms),
-  roleGrants: new Map(),
   warehouseIds: [],
   warehouseScoped: false,
 });

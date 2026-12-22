@@ -142,7 +142,6 @@ type Person = ThreadReader & {
   chat: bigint | null;
   roles: string[];
   permissions: Set<string>;
-  roleGrants: ReadonlyMap<string, ReadonlySet<string>>;
 };
 type Wh = { id: string; code: string };
 

@@ -15,6 +15,7 @@ import { json } from '@/modules/platform/http/json';
 import { reroutedAwayFor } from '@/modules/wms/batches/reroute';
 import { batchMemberFilter } from '@/modules/wms/scanning/unload';
 import { countOnlyLotsOnTruck } from '@/modules/wms/scanning/count-rules';
+import { countedOutSql } from '@/modules/wms/issue/counted-out';
 import { codeIdentity } from '@/modules/wms/labels/code-identity';
 import { planRoadReady, roadOwedForTruck } from '@/modules/wms/planning/road';
 import { taxRefundReady } from '@/modules/wms/receipts/taxrefund-ready';
@@ -273,6 +274,26 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
           `)) as unknown as { id: string }[]
         ).map((row) => row.id)
       : null;
+  // The plan's lots partly handed out by a COUNT: the books' pick of numbers,
+  // so a carton named there may well be the one in the loader's hand.
+  const plannedLots = [...new Set(memberBoxes.filter((b) => b.status === 'planned').map((b) => b.lotId))].filter(
+    (lotId) => !modes.has(lotId),
+  );
+  const countedOut =
+    side === 'load' && hasPlan && plannedLots.length > 0
+      ? (
+          (await db.execute(sql`
+            SELECT co.short_code FROM boxes co
+             WHERE co.lot_id IN (${sql.join(
+               plannedLots.map((lotId) => sql`${lotId}::uuid`),
+               sql`, `,
+             )})
+               AND co.current_warehouse_id = ${batch.originWarehouseId}::uuid AND ${countedOutSql('co')}
+             ORDER BY co.lot_id, co.seq_in_lot
+             LIMIT ${COUNT_ONLY_SIBLING_CAP}
+          `)) as unknown as { short_code: string }[]
+        ).map((row) => row.short_code)
+      : [];
   return json(request, {
     batch: {
       id: batch.id,
@@ -290,6 +311,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     roadOwed: road.lots,
     roadShelf: road.shelf,
     roadInbound: road.inbound,
+    countedOut,
     ...(taxRefundLots ? { taxRefundLots } : {}),
   });
 }

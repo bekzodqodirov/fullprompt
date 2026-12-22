@@ -2,7 +2,7 @@ import 'dotenv/config';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import postgres from 'postgres';
 import { v4 as uuidv4 } from 'uuid';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { db, pgClient } from '@/modules/platform/db/client';
 import {
   attachments,
@@ -12,37 +12,32 @@ import {
   clientTransactions,
   dealStages,
   deals,
-  events,
   handovers,
   issueApprovals,
   moneyAccounts,
   notifications,
   paymentPromises,
-  permissions,
-  rolePermissions,
   roles,
   tasks,
-  telegramLinks,
   userRoles,
   userWarehouses,
   users,
   warehouses,
 } from '@/modules/platform/db/schema';
-import { ROLE_MATRIX } from '@/modules/platform/rbac/catalog';
-import { actorGrants, userRoleGrants } from '@/modules/platform/rbac/authorize';
+import { actorGrants, type ActorGrants } from '@/modules/platform/rbac/authorize';
 import { addDays, tashkentDay } from '@/modules/platform/time/tashkent';
-import { decideApprovalFromBot, linkStaffChat } from '@/modules/platform/telegram/staff-bot';
 import { confirmReceipt } from '@/modules/wms/receipts/service';
-import { issueBoxes } from '@/modules/wms/issue/service';
-import {
-  approvalRecipients,
-  decideIssueApproval,
-  pendingApprovals,
-  requestIssueApproval,
-} from '@/modules/wms/issue/approvals';
+import { issueCargo } from '@/modules/wms/issue/service';
+import { returnIssued } from '@/modules/wms/issue/returns';
 import { deferPayment } from '@/modules/wms/deals/service';
 import { clientFeed } from '@/modules/wms/crm/feed';
-import { debtReleases, releasePartsSql, wentOutOnDebtSql, type DebtReleaseFilter } from '@/modules/wms/debt/releases';
+import {
+  debtReleases,
+  releaseApprovers,
+  releasePartsSql,
+  wentOutOnDebtSql,
+  type DebtReleaseFilter,
+} from '@/modules/wms/debt/releases';
 import {
   cancelPromise,
   clientPromises,
@@ -52,15 +47,20 @@ import {
   sweepPromises,
 } from '@/modules/wms/debt/promises';
 import { promiseBrokenAt } from '@/modules/wms/debt/rules';
-import { companyMoneySight, type MoneyActor } from '@/modules/wms/finance/scope';
-import type { ScopedActor } from '@/modules/platform/rbac/scope';
-import { deleteDebtReleasedFor } from '../fixtures/debt-released';
+import { companyMoneySight } from '@/modules/wms/finance/scope';
+import { cargoOf, issueBoxes } from '../fixtures/issue';
 
 /**
- * Qarz nazorati (0114) against a real database: who may let a debt slide
+ * Qarz nazorati (0114) against a real database: who may say WHEN a debt is due
  * (the owner's 2a — a seller his own clients, the admin and the accountant
  * everybody's), the register of what went out on debt and what came back,
  * and the payment promise judged by the ledger alone.
+ *
+ * Since 2026-12-22 (docs/YUK-BERISH.md, 1b) the counter asks nobody: no tick,
+ * no reason, no permission request. What was released WITH one before that
+ * day stays on the register, so those rows are written here straight into the
+ * tables (`oldRelease`) — no door makes them any more — and every new release
+ * goes through the real counter.
  *
  * Every audited fixture user is DEACTIVATED in cleanup, never deleted
  * (audit_log's FK); the warehouse is deactivated so later pickers do not
@@ -72,47 +72,27 @@ let seq = 0;
 const next = () => (seq += 1);
 
 let whId: string;
-/** A second counter the scoped warehouse manager does NOT stand at (D3a). */
-let whB: string;
 let accountId: string;
 const people: string[] = [];
 const clientIds: string[] = [];
-const chats: bigint[] = [];
 
-/**
- * Whose money he reads, which ROLE he holds and what that role itself was
- * given — what `counterDebtRelease` asks besides where.
- */
-type Releaser = MoneyActor & { roles: readonly string[]; roleGrants: ReadonlyMap<string, ReadonlySet<string>> };
 interface Person {
   id: string;
   name: string;
-  actor: Releaser;
+  /** What a session of theirs carries: the editable grants, the roles and the warehouses, read off the database. */
+  actor: { id: string } & ActorGrants;
 }
 let S1: Person; // seller who owns C1
 let S2: Person; // another seller
-let W: Person; // warehouse manager (the grant, no ledger) — UNSCOPED in his actor here
+let W: Person; // warehouse manager standing at whId (holds the grant, reads no ledger)
 let A: Person; // accountant
-let SA: Person; // super_admin — the owner, D6a's audience beside the accountant
-let WM: Person; // warehouse manager standing at whId (D2's person)
-let OP: Person; // warehouse operator at whId
+let OP: Person; // warehouse operator at whId — the keeper who hands cargo out
 
 const ctx = (actorId: string) => ({ actorId, ip: null, userAgent: null });
-const ALL: DebtReleaseFilter = { from: null, to: null, approverId: null, includeReturned: true };
+const ALL: DebtReleaseFilter = { from: null, to: null, approverId: null, freeOnly: false, includeReturned: true };
 const sight = companyMoneySight({ id: 'x', permissions: new Set(['finance.manage', 'finance.reports']) })!;
 
-/** The person's grants as the DATABASE holds them — what the bot and the ping read. */
-async function grantsOf(userId: string): Promise<Set<string>> {
-  const rows = await db
-    .select({ code: permissions.code })
-    .from(userRoles)
-    .innerJoin(rolePermissions, eq(userRoles.roleId, rolePermissions.roleId))
-    .innerJoin(permissions, eq(rolePermissions.permissionId, permissions.id))
-    .where(eq(userRoles.userId, userId));
-  return new Set(rows.map((r) => r.code));
-}
-
-async function mkUser(role: string, label: string): Promise<Person> {
+async function mkUser(role: string, label: string, warehouseIds: string[] = []): Promise<Person> {
   const n = next();
   const name = `Qarz ${label} ${STAMP}-${n}`;
   const [user] = await db
@@ -128,25 +108,11 @@ async function mkUser(role: string, label: string): Promise<Person> {
   people.push(user!.id);
   const [r] = await db.select({ id: roles.id }).from(roles).where(eq(roles.code, role));
   await db.insert(userRoles).values({ userId: user!.id, roleId: r!.id });
-  return {
-    id: user!.id,
-    name,
-    actor: {
-      id: user!.id,
-      permissions: await grantsOf(user!.id),
-      roles: [role],
-      // The platform's own join, role by role — what `actorGrants` hands a session.
-      roleGrants: await userRoleGrants(user!.id),
-    },
-  };
+  if (warehouseIds.length) {
+    await db.insert(userWarehouses).values(warehouseIds.map((warehouseId) => ({ userId: user!.id, warehouseId })));
+  }
+  return { id: user!.id, name, actor: { id: user!.id, ...(await actorGrants(user!.id)) } };
 }
-
-/** The person at THIS counter, scoped like the session `Actor` (and the `user_warehouses` row agrees). */
-const at = (person: Person, ...warehouseIds: string[]): Releaser & ScopedActor => ({
-  ...person.actor,
-  warehouseScoped: true,
-  warehouseIds,
-});
 
 async function mkClient(sellerId: string | null): Promise<{ id: string; code: string }> {
   const code = `QZ${STAMP}${next()}`.slice(0, 12);
@@ -184,7 +150,7 @@ async function ledger(
   return row!.id;
 }
 
-async function box(clientId: string, warehouseId: string = whId): Promise<string> {
+async function box(clientId: string): Promise<string> {
   const receiptId = uuidv4();
   const lotId = uuidv4();
   await db.insert(attachments).values({
@@ -200,7 +166,7 @@ async function box(clientId: string, warehouseId: string = whId): Promise<string
   await confirmReceipt(
     {
       receiptId,
-      warehouseId,
+      warehouseId: whId,
       clientId,
       unclaimedMarking: '',
       lots: [
@@ -222,37 +188,85 @@ async function box(clientId: string, warehouseId: string = whId): Promise<string
   return (await db.select().from(boxes).where(eq(boxes.lotId, lotId)))[0]!.id;
 }
 
-async function issue(
-  clientId: string,
-  by: Releaser & Partial<ScopedActor>,
-  opts: { debtOk?: boolean; debtNote?: string; handoverId?: string; boxId?: string; warehouseId?: string } = {},
-) {
-  const warehouseId = opts.warehouseId ?? whId;
+/** One carton of this client's handed over at the counter by `by` — asked nothing, as the screen asks nothing. */
+async function issue(clientId: string, by: Person, opts: { pressId?: string; boxIds?: string[] } = {}) {
   return issueBoxes(
     {
-      handoverId: opts.handoverId ?? uuidv4(),
+      pressId: opts.pressId,
       clientId,
-      warehouseId,
-      boxIds: [opts.boxId ?? (await box(clientId, warehouseId))],
+      warehouseId: whId,
+      boxIds: opts.boxIds ?? [await box(clientId)],
       personName: 'Qarzdor Vakili',
       personPhone: '+998901234567',
-      debtOk: opts.debtOk ?? false,
-      debtNote: opts.debtNote ?? '',
-      note: '',
     },
     ctx(by.id),
-    // An actor with no scope of its own is the office's — unscoped (the
-    // whole-ledger readers, and the warehouse manager W who is NOT at a counter).
-    { warehouseScoped: false, warehouseIds: [], ...by },
   );
 }
 
-/** «Qarzga yuk berildi» rows about one handover, by recipient (0126, D6a). */
-async function releasedTold(handoverId: string) {
-  return db
-    .select({ userId: notifications.userId, text: sql<string>`${notifications.payload}->>'text'` })
-    .from(notifications)
-    .where(and(eq(notifications.type, 'DebtReleased'), sql`${notifications.payload}->>'handoverId' = ${handoverId}`));
+/**
+ * A release from BEFORE 2026-12-22, as the retired counter left it: the row,
+ * its stored figures and — for an approval — the request it spent. `usd` is
+ * the debt somebody had to allow; `null` = older than 0114, which stored none.
+ */
+async function oldRelease(
+  clientId: string,
+  o: {
+    kind: 'tick' | 'approval';
+    /** Who allowed it: the ticker, or the person who decided the request. */
+    by: Person;
+    usd: number | null;
+    /** The ticker's comment, or the request's reason (0126). */
+    reason?: string;
+    decisionNote?: string;
+    deferrals?: { dealId: string; code: string; by: string | null; usd: number }[];
+    /** On an approval: the debt it was ASKED about, when that is not `usd`. */
+    askedUsd?: number;
+  },
+): Promise<string> {
+  const deferred = (o.deferrals ?? []).reduce((sum, part) => sum + part.usd, 0);
+  const [h] = await db
+    .insert(handovers)
+    .values({
+      clientId,
+      warehouseId: whId,
+      kind: 'issued_to_client',
+      personName: 'Eski oluvchi',
+      personPhone: '+998900000000',
+      debtOk: o.kind === 'tick',
+      debtNote: o.kind === 'tick' ? (o.reason ?? null) : null,
+      ...(o.usd === null
+        ? {}
+        : {
+            owedUsd: (o.usd + deferred).toFixed(2),
+            blockingUsd: o.usd.toFixed(2),
+            deferredUsd: deferred.toFixed(2),
+            deferrals: o.deferrals ?? null,
+          }),
+      // A tick is its own presser's; an approval was carried out by the keeper.
+      createdBy: o.kind === 'tick' ? o.by.id : OP.id,
+    })
+    .returning({ id: handovers.id });
+  if (o.kind === 'approval') {
+    await db.insert(issueApprovals).values({
+      clientId,
+      warehouseId: whId,
+      blockingDebtUsd: (o.askedUsd ?? o.usd ?? 0).toFixed(2),
+      requestedBy: OP.id,
+      requestNote: o.reason ?? null,
+      status: 'consumed',
+      decidedBy: o.by.id,
+      decidedAt: new Date(),
+      decisionNote: o.decisionNote ?? null,
+      consumedHandoverId: h!.id,
+      consumedAt: new Date(),
+    });
+  }
+  return h!.id;
+}
+
+/** What the client's lenta says about one handover — «qarz bilan» and why. */
+async function lenta(clientId: string, handoverId: string, money = true) {
+  return (await clientFeed(clientId, { money })).find((item) => item.id === `hv-${handoverId}`)?.meta;
 }
 
 async function mkDeal(clientId: string): Promise<string> {
@@ -268,13 +282,6 @@ const rowsFor = async (clientId: string, filter: DebtReleaseFilter = ALL) =>
   (await debtReleases(sight, filter)).rows.filter((row) => row.clientId === clientId);
 
 beforeAll(async () => {
-  S1 = await mkUser('sales_manager', 'S1');
-  S2 = await mkUser('sales_manager', 'S2');
-  W = await mkUser('warehouse_manager', 'W');
-  A = await mkUser('accountant', 'A');
-  SA = await mkUser('super_admin', 'SA');
-  WM = await mkUser('warehouse_manager', 'WM');
-  OP = await mkUser('warehouse_operator', 'OP');
   const [wh] = await db
     .insert(warehouses)
     .values({
@@ -287,23 +294,11 @@ beforeAll(async () => {
     })
     .returning({ id: warehouses.id });
   whId = wh!.id;
-  const [second] = await db
-    .insert(warehouses)
-    .values({
-      code: `QB${STAMP}`.slice(0, 8),
-      name: `Qarz WH B ${STAMP}`,
-      country: 'UZ',
-      type: 'origin',
-      timezone: 'Asia/Tashkent',
-      batchPrefix: `QB${STAMP}`.slice(0, 8),
-    })
-    .returning({ id: warehouses.id });
-  whB = second!.id;
-  // The scoped people stand at whId — the rows `actorGrants` would read.
-  await db.insert(userWarehouses).values([
-    { userId: WM.id, warehouseId: whId },
-    { userId: OP.id, warehouseId: whId },
-  ]);
+  S1 = await mkUser('sales_manager', 'S1');
+  S2 = await mkUser('sales_manager', 'S2');
+  W = await mkUser('warehouse_manager', 'W', [whId]);
+  A = await mkUser('accountant', 'A');
+  OP = await mkUser('warehouse_operator', 'OP', [whId]);
   const [till] = await db
     .insert(moneyAccounts)
     .values({ name: `Qarz kassa ${STAMP}`, currency: 'USD' })
@@ -323,390 +318,177 @@ afterAll(async () => {
   await db.delete(notifications).where(
     and(eq(notifications.type, 'PaymentPromiseBroken'), sql`${notifications.payload}->>'text' LIKE ${`%QZ${STAMP}%`}`),
   );
-  // «Qarzga yuk berildi» goes to the owner and the accountant BY ROLE — the
-  // DEMO ones too, whom `people` never reaches (0126, D6a).
-  await deleteDebtReleasedFor(clientIds);
-  await db.delete(notifications).where(
-    and(eq(notifications.type, 'DebtReleased'), sql`${notifications.payload}->>'text' LIKE ${`%QZ${STAMP}%`}`),
-  );
   await db.delete(issueApprovals).where(inArray(issueApprovals.clientId, clientIds));
-  if (chats.length) await db.delete(telegramLinks).where(inArray(telegramLinks.telegramChatId, chats));
   await db.update(clients).set({ active: false }).where(inArray(clients.id, clientIds));
-  await db.update(warehouses).set({ active: false }).where(inArray(warehouses.id, [whId, whB]));
+  await db.update(warehouses).set({ active: false }).where(eq(warehouses.id, whId));
   await db.update(moneyAccounts).set({ active: false }).where(eq(moneyAccounts.id, accountId));
   await db.update(users).set({ active: false }).where(inArray(users.id, people));
   await pgClient.end();
 });
 
-describe('who may let a debt slide — one predicate, every door', () => {
-  it('the request pings exactly the people who may decide it', async () => {
-    const c1 = await mkClient(S1.id);
-    const pinged = await approvalRecipients(c1.id);
-    expect(pinged).toContain(S1.id);
-    expect(pinged).toContain(A.id);
-    expect(pinged).not.toContain(S2.id);
-    // The old filter let the warehouse manager in: he holds the grant and
-    // reads no ledger, so he may not decide — and is not pinged.
-    expect(pinged).not.toContain(W.id);
-    // An unowned client: the whole-ledger deciders only.
-    const lone = await mkClient(null);
-    const lonePinged = await approvalRecipients(lone.id);
-    expect(lonePinged).toContain(A.id);
-    expect(lonePinged).not.toContain(S1.id);
-  });
+describe('who may say WHEN the money is due — a deal «muddat» (the owner’s 2a)', () => {
+  const input = { reason: 'hammasi kelganda', untilAllArrived: true };
 
-  it('/approvals lists what the viewer may decide; a colleague is refused and the row stays pending', async () => {
-    const c1 = await mkClient(S1.id);
-    await ledger(c1.id, 'charge', 100);
-    const { id } = await requestIssueApproval({ clientId: c1.id, warehouseId: whId, note: 'qarz so‘rov' }, ctx(W.id));
-
-    expect((await pendingApprovals(S1.actor)).map((r) => r.id)).toContain(id);
-    expect((await pendingApprovals(S2.actor)).map((r) => r.id)).not.toContain(id);
-    expect(await pendingApprovals(W.actor)).toEqual([]);
-
-    await expect(
-      decideIssueApproval({ approvalId: id, verdict: 'approved' }, ctx(S2.id), S2.actor),
-    ).rejects.toThrow('not_your_client');
-    const [still] = await db.select().from(issueApprovals).where(eq(issueApprovals.id, id));
-    expect(still!.status).toBe('pending');
-
-    // The bot asks the same service with the chat's person.
-    const chat = BigInt(Date.now()) * 100n + 71n;
-    chats.push(chat);
-    await linkStaffChat(S2.id, chat);
-    expect(await decideApprovalFromBot(chat, id, 'approved')).toBe('not_your_client');
-
-    await decideIssueApproval({ approvalId: id, verdict: 'approved' }, ctx(S1.id), S1.actor);
-    const [done] = await db.select().from(issueApprovals).where(eq(issueApprovals.id, id));
-    expect(done!.status).toBe('approved');
-    expect(done!.decidedBy).toBe(S1.id);
-  });
-
-  // REWRITTEN for D2 (2026-10-07, «sklad mudiri so'ramasdan beraversin»):
-  // this used to read «the warehouse manager's tick is refused». W's actor is
-  // UNSCOPED here — not standing at any counter — so it still is; the
-  // manager AT his counter is the D2 describe below.
-  it('the counter: the warehouse manager WITHOUT his warehouse scope gains nothing, the seller’s own tick passes WITH a note, a replay is not refused; the tick over no debt opens nothing', async () => {
-    const c1 = await mkClient(S1.id);
-    await ledger(c1.id, 'charge', 80);
-    await expect(issue(c1.id, W.actor, { debtOk: true, debtNote: 'izoh' })).rejects.toThrow('debt_override_forbidden');
-    // Another seller's tick on this client: refused the same way.
-    await expect(issue(c1.id, S2.actor, { debtOk: true, debtNote: 'izoh' })).rejects.toThrow('debt_override_forbidden');
-    // The seller's own tick passes — with the reason D4a asks of everybody.
-    const handoverId = uuidv4();
-    const done = await issue(c1.id, S1.actor, { debtOk: true, debtNote: 'debt-control izoh', handoverId });
-    // A replay is NEVER refused — the phone asking again gets the act back.
-    const again = await issue(c1.id, W.actor, { debtOk: true, handoverId, boxId: (await box(c1.id)) });
-    expect(again.id).toBe(done.id);
-
-    const clean = await mkClient(S1.id);
-    const free = await issue(clean.id, W.actor, { debtOk: true });
-    expect(free.kind).toBe('issued_to_client');
-  });
-
-  it('the logist: without the grant (the owner’s 2a default) his tick is refused; with it re-ticked on /admin/roles he releases for everybody', async () => {
-    const c = await mkClient(S2.id);
-    await ledger(c.id, 'charge', 40);
-    const logistOwn = new Set<string>(ROLE_MATRIX.logist);
-    const logist = { id: A.id, permissions: logistOwn, roles: ['logist'], roleGrants: new Map([['logist', logistOwn]]) };
-    await expect(issue(c.id, logist, { debtOk: true, debtNote: 'izoh' })).rejects.toThrow('debt_override_forbidden');
-    const retickedOwn = new Set<string>([...ROLE_MATRIX.logist, 'finance.debt_override']);
-    const reticked = {
-      id: A.id,
-      permissions: retickedOwn,
-      roles: ['logist'],
-      roleGrants: new Map([['logist', retickedOwn]]),
-    };
-    expect((await issue(c.id, reticked, { debtOk: true, debtNote: 'debt-control izoh' })).kind).toBe('issued_to_client');
-  });
-
-  it('a deal «muddat» is the same decision', async () => {
+  it('the client’s own seller; not a colleague, and not the warehouse manager who holds the grant and reads no ledger', async () => {
+    // W is the person the rule must refuse: the grant is on his role, so a
+    // door that asked the grant alone would let him in.
+    expect(W.actor.permissions.has('finance.debt_override')).toBe(true);
     const c1 = await mkClient(S1.id);
     const dealId = await mkDeal(c1.id);
-    const input = { reason: 'hammasi kelganda', untilAllArrived: true };
     await expect(deferPayment(dealId, input, ctx(S2.id), S2.actor)).rejects.toThrow('not_your_client');
     await expect(deferPayment(dealId, input, ctx(W.id), W.actor)).rejects.toThrow('not_your_client');
     await deferPayment(dealId, input, ctx(S1.id), S1.actor);
     const [row] = await db.select().from(deals).where(eq(deals.id, dealId));
     expect(row!.deferredBy).toBe(S1.id);
   });
+
+  it('a client nobody owns: the accountant, never a seller', async () => {
+    const lone = await mkClient(null);
+    const dealId = await mkDeal(lone.id);
+    await expect(deferPayment(dealId, input, ctx(S1.id), S1.actor)).rejects.toThrow('not_your_client');
+    await deferPayment(dealId, input, ctx(A.id), A.actor);
+    const [row] = await db.select().from(deals).where(eq(deals.id, dealId));
+    expect(row!.deferredBy).toBe(A.id);
+  });
 });
 
-describe('D2-D7 (2026-10-07): the warehouse manager releases at HIS counter, and every release says why', () => {
-  it('I1: at his own warehouse with a comment — stored, audited, listed, on the lenta for money readers, told to the owner and the accountant', async () => {
+describe('the counter asks nobody (2026-12-22, 1b) — it writes down what was owed', () => {
+  it('a keeper hands a debtor his cargo: the figures are stored and audited, the register and the lenta say it, nobody is told', async () => {
+    // The person at the counter holds no money grant at all: before the round
+    // this very press answered «debt_block» and sent him to ask.
+    expect([...OP.actor.permissions].filter((code) => code.startsWith('finance.'))).toEqual([]);
     const c = await mkClient(S1.id);
     await ledger(c.id, 'charge', 80);
-    const done = await issue(c.id, at(WM, whId), { debtOk: true, debtNote: 'ertaga to‘laydi' });
+    const done = await issue(c.id, OP);
 
-    const [stored] = await db.select().from(handovers).where(eq(handovers.id, done.id));
-    expect(stored!.debtNote).toBe('ertaga to‘laydi');
-    // The act's own `note` is untouched — the reason never reaches the paper.
-    expect(stored!.note).toBeNull();
-    const [audit] = await db
-      .select({ after: auditLog.after })
-      .from(auditLog)
-      .where(and(eq(auditLog.entityType, 'handover'), eq(auditLog.entityId, done.id)));
-    expect(audit!.after).toMatchObject({ debtNote: 'ertaga to‘laydi', debtRight: 'warehouse' });
-
-    const [row] = await rowsFor(c.id);
-    expect(row).toMatchObject({ kind: 'tick', approverId: WM.id, reason: 'ertaga to‘laydi', decisionNote: null });
-
-    const noteOn = async (money: boolean) =>
-      (await clientFeed(c.id, { money })).find((item) => item.id === `hv-${done.id}`)?.meta.debtNote;
-    expect(await noteOn(true)).toBe('ertaga to‘laydi');
-    // The reason names the client's debt: it rides the ledger's door (4a).
-    expect(await noteOn(false)).toBeNull();
-
-    // EXACTLY one message each — a silent miss in the logged catch turns this
-    // red here, never in production.
-    const told = await releasedTold(done.id);
-    expect(told.filter((r) => r.userId === SA.id)).toHaveLength(1);
-    expect(told.filter((r) => r.userId === A.id)).toHaveLength(1);
-    const text = told.find((r) => r.userId === SA.id)!.text;
-    expect(text).toContain(c.code);
-    expect(text).toContain('$80.00');
-    expect(text).toContain('Izoh: ertaga to‘laydi');
-    expect(text).toContain(WM.name);
-    expect(text).toContain('o‘z skladi');
-    // The client's seller is outside the audience; the presser hears nothing of his own press.
-    expect(told.some((r) => r.userId === S1.id)).toBe(false);
-    expect(told.some((r) => r.userId === WM.id)).toBe(false);
-  });
-
-  it('I1b: an audience member who ticks is not told about his own press — the other one is', async () => {
-    const c = await mkClient(null);
-    await ledger(c.id, 'charge', 55);
-    const done = await issue(c.id, A.actor, { debtOk: true, debtNote: 'buxgalter izohi' });
-    const told = await releasedTold(done.id);
-    expect(told.filter((r) => r.userId === SA.id)).toHaveLength(1);
-    expect(told.filter((r) => r.userId === A.id)).toHaveLength(0);
-  });
-
-  it('I2: …and nowhere else — another counter, an unscoped manager, an operator holding the grant', async () => {
-    const c = await mkClient(null);
-    await ledger(c.id, 'charge', 60);
-    const tick = { debtOk: true, debtNote: 'izoh' };
-    // Scoped to whB, at whId's counter.
-    await expect(issue(c.id, at(WM, whB), tick)).rejects.toThrow('debt_override_forbidden');
-    // The role scope unticked on /admin/roles: `inScope` would answer true, so the rule fails CLOSED.
-    await expect(issue(c.id, { ...WM.actor, warehouseScoped: false, warehouseIds: [whId] }, tick)).rejects.toThrow(
-      'debt_override_forbidden',
-    );
-    // An operator the owner gave the grant (it is how the price tick reaches him) — not «sklad mudiri».
-    const operator = { ...at(OP, whId), permissions: new Set<string>([...OP.actor.permissions, 'finance.debt_override']) };
-    await expect(issue(c.id, operator, tick)).rejects.toThrow('debt_override_forbidden');
-  });
-
-  it('I2b: the session actor carries each role’s OWN grants — the counter’s off switch is read from the warehouse manager’s, never the union (DEBT-1)', async () => {
-    // A manager who is also a seller, standing at whId — the person the
-    // review named. Both shipped roles carry `finance.debt_override`; the
-    // owner's untick is a row in role_permissions, so the counter must be
-    // able to tell WHICH role gave it, and `actorGrants` must say so in the
-    // one query it already makes.
-    const both = await mkUser('warehouse_manager', 'Mudir-sotuvchi');
-    const [seller] = await db.select({ id: roles.id }).from(roles).where(eq(roles.code, 'sales_manager'));
-    await db.insert(userRoles).values({ userId: both.id, roleId: seller!.id });
-    await db.insert(userWarehouses).values({ userId: both.id, warehouseId: whId });
-    const roleOwn = async (code: string) =>
-      new Set(
-        (
-          await db
-            .select({ code: permissions.code })
-            .from(rolePermissions)
-            .innerJoin(roles, eq(rolePermissions.roleId, roles.id))
-            .innerJoin(permissions, eq(rolePermissions.permissionId, permissions.id))
-            .where(eq(roles.code, code))
-        ).map((row) => row.code),
-      );
-    const actor = { id: both.id, ...(await actorGrants(both.id)) };
-    const manager = await roleOwn('warehouse_manager');
-    const sales = await roleOwn('sales_manager');
-    expect(actor.roleGrants.get('warehouse_manager')).toEqual(manager);
-    expect(actor.roleGrants.get('sales_manager')).toEqual(sales);
-    expect(actor.permissions).toEqual(new Set([...manager, ...sales]));
-    // With the shipped grants he releases a colleague's client at his own
-    // counter — the role's own grant answers, and it holds today.
-    expect(manager.has('finance.debt_override')).toBe(true);
-    const c = await mkClient(S1.id);
-    await ledger(c.id, 'charge', 40);
-    const done = await issue(c.id, actor, { debtOk: true, debtNote: 'mudir-sotuvchi izohi' });
-    const [audit] = await db
-      .select({ after: auditLog.after })
-      .from(auditLog)
-      .where(and(eq(auditLog.entityType, 'handover'), eq(auditLog.entityId, done.id)));
-    expect(audit!.after).toMatchObject({ debtRight: 'warehouse' });
-  });
-
-  it('I3: the comment is mandatory for EVERYONE who ticks (D4a)', async () => {
-    const tickers: [string, Releaser & Partial<ScopedActor>][] = [
-      ['seller (own client)', S1.actor],
-      ['accountant', A.actor],
-      ['super_admin', SA.actor],
-      ['warehouse manager', at(WM, whId)],
-    ];
-    for (const [who, by] of tickers) {
-      const c = await mkClient(S1.id);
-      await ledger(c.id, 'charge', 45);
-      const boxId = await box(c.id);
-      for (const blank of ['', '   ']) {
-        await expect(issue(c.id, by, { debtOk: true, debtNote: blank, boxId }), `${who} «${blank}»`).rejects.toThrow(
-          'debt_note_required',
-        );
-      }
-    }
-  });
-
-  it('I4: a stale tick over no debt needs no comment, stores none, tells nobody; a replay is never refused', async () => {
-    const clean = await mkClient(S1.id);
-    // «Tells nobody» is asked of the DECISION too, not only of the rows: a
-    // gate that wrongly opened over no debt hands the text builder $0, which
-    // throws into the logged catch — no row either way, so the rows alone
-    // cannot tell a right gate from a wrong one (DEBT-3). The log line can.
-    const errors = vi.spyOn(console, 'error');
-    // A stale tick that CARRIES a reason (DEBT-4): an empty one could not
-    // tell «stored only when the tick was used» from «stored when given».
-    let free: Awaited<ReturnType<typeof issue>>;
-    try {
-      free = await issue(clean.id, SA.actor, { debtOk: true, debtNote: 'eskirgan izoh' });
-      expect(errors.mock.calls.some((call) => call[0] === '[debt-released]')).toBe(false);
-    } finally {
-      errors.mockRestore();
-    }
-    const [stored] = await db.select().from(handovers).where(eq(handovers.id, free.id));
-    expect(stored).toMatchObject({ debtOk: true, debtNote: null });
-    // …and the audit row carries neither the reason nor the right.
-    const [audit] = await db
-      .select({ after: auditLog.after })
-      .from(auditLog)
-      .where(and(eq(auditLog.entityType, 'handover'), eq(auditLog.entityId, free.id)));
-    expect(audit!.after).toMatchObject({ debtOk: true });
-    expect(audit!.after).not.toHaveProperty('debtNote');
-    expect(audit!.after).not.toHaveProperty('debtRight');
-    expect(await releasedTold(free.id)).toEqual([]);
-
-    const owing = await mkClient(S1.id);
-    await ledger(owing.id, 'charge', 30);
-    const handoverId = uuidv4();
-    const first = await issue(owing.id, S1.actor, { debtOk: true, debtNote: 'izoh', handoverId });
-    const again = await issue(owing.id, S1.actor, { debtOk: true, handoverId, boxId: await box(owing.id) });
-    expect(again.id).toBe(first.id);
-  });
-
-  it('I4b: Q4 b — a release a deal «muddat» excuses WHOLE sends no «🔓»: nothing pressed, or a tick over the covered balance', async () => {
-    // Asked of the rows AND of the decision (DEBT-3): a gate that wrongly
-    // opened over a muddat-covered balance hands the text builder a $0 debt,
-    // which throws into the logged catch and writes no row — so «no row»
-    // alone cannot tell a right gate from a wrong one. The log line can.
-    const errors = vi.spyOn(console, 'error');
-    let quiet: Awaited<ReturnType<typeof issue>>;
-    let ticked: Awaited<ReturnType<typeof issue>>;
-    try {
-      // ⏳ nothing pressed: the seller's muddat covers the whole balance.
-      const c = await mkClient(S1.id);
-      const dealId = await mkDeal(c.id);
-      await ledger(c.id, 'charge', 90, { dealId });
-      await deferPayment(dealId, { reason: 'kutamiz', untilAllArrived: true }, ctx(S1.id), S1.actor);
-      quiet = await issue(c.id, W.actor);
-      // ✋ a tick WITH a reason over the same shape: nothing blocked, so the
-      // tick was not used — it stores no reason and tells nobody either.
-      const t = await mkClient(S1.id);
-      const tDeal = await mkDeal(t.id);
-      await ledger(t.id, 'charge', 75, { dealId: tDeal });
-      await deferPayment(tDeal, { reason: 'kutamiz', untilAllArrived: true }, ctx(S1.id), S1.actor);
-      ticked = await issue(t.id, SA.actor, { debtOk: true, debtNote: 'muddat bor-ku' });
-      expect(errors.mock.calls.some((call) => call[0] === '[debt-released]')).toBe(false);
-    } finally {
-      errors.mockRestore();
-    }
-    // The owner and the accountant are the audience, and neither is told.
-    expect(await releasedTold(quiet.id)).toEqual([]);
-    expect(await releasedTold(ticked.id)).toEqual([]);
-    const [stored] = await db.select().from(handovers).where(eq(handovers.id, quiet.id));
-    expect(stored).toMatchObject({ blockingUsd: '0.00', deferredUsd: '90.00', debtNote: null });
-    const [storedTick] = await db.select().from(handovers).where(eq(handovers.id, ticked.id));
-    expect(storedTick).toMatchObject({ debtOk: true, debtNote: null, blockingUsd: '0.00', deferredUsd: '75.00' });
-  });
-
-  it('I5: D3a — the counter’s power did not leak: no ping, no list, no decision, no muddat, no promise', async () => {
-    const wm = at(WM, whId);
-    const c = await mkClient(S1.id);
-    await ledger(c.id, 'charge', 100);
-    expect(await approvalRecipients(c.id)).not.toContain(WM.id);
-    const { id } = await requestIssueApproval({ clientId: c.id, warehouseId: whId, note: 'so‘rov' }, ctx(OP.id));
-    expect(await pendingApprovals(wm)).toEqual([]);
-    await expect(decideIssueApproval({ approvalId: id, verdict: 'approved' }, ctx(WM.id), wm)).rejects.toThrow(
-      'not_your_client',
-    );
-    const [still] = await db.select().from(issueApprovals).where(eq(issueApprovals.id, id));
-    expect(still!.status).toBe('pending');
-    const dealId = await mkDeal(c.id);
-    await expect(
-      deferPayment(dealId, { reason: 'kutamiz', untilAllArrived: true }, ctx(WM.id), wm),
-    ).rejects.toThrow('not_your_client');
-    await expect(
-      recordPromise({ clientId: c.id, amountUsd: 50, dueOn: tashkentDay() }, ctx(WM.id), wm),
-    ).rejects.toThrow('not_your_client');
-    await decideIssueApproval({ approvalId: id, verdict: 'refused' }, ctx(S1.id), S1.actor);
-  });
-
-  it('I6: the request needs a reason (D5a); the approval release carries it; the decider is not told about his own decision', async () => {
-    const c = await mkClient(null);
-    await ledger(c.id, 'charge', 90);
-    for (const blank of ['', '  ']) {
-      await expect(
-        requestIssueApproval({ clientId: c.id, warehouseId: whId, note: blank }, ctx(OP.id)),
-      ).rejects.toThrow('note_required');
-    }
-    expect(await db.select().from(issueApprovals).where(eq(issueApprovals.clientId, c.id))).toEqual([]);
-
-    const { id } = await requestIssueApproval({ clientId: c.id, warehouseId: whId, note: 'mijoz kafil' }, ctx(OP.id));
-    const [asked] = await db.select().from(issueApprovals).where(eq(issueApprovals.id, id));
-    expect(asked!.requestNote).toBe('mijoz kafil');
-    const [event] = await db
-      .select({ payload: events.payload })
-      .from(events)
-      .where(and(eq(events.type, 'DebtApprovalRequested'), eq(events.entityId, id)));
-    expect((event!.payload as { note?: string }).note).toBe('mijoz kafil');
-
-    // The ACCOUNTANT decides (an audience member — or the decider filter proves nothing).
-    await decideIssueApproval({ approvalId: id, verdict: 'approved' }, ctx(A.id), A.actor);
-    const done = await issue(c.id, at(OP, whId));
-    const [stored] = await db.select().from(handovers).where(eq(handovers.id, done.id));
-    expect(stored!.debtNote).toBeNull();
-    const [row] = await rowsFor(c.id);
-    expect(row).toMatchObject({ kind: 'approval', approverId: A.id, reason: 'mijoz kafil', decisionNote: null });
-    const item = (await clientFeed(c.id, { money: true })).find((entry) => entry.id === `hv-${done.id}`);
-    expect(item!.meta.debtNote).toBe('mijoz kafil');
-    const told = await releasedTold(done.id);
-    expect(told.filter((r) => r.userId === SA.id)).toHaveLength(1);
-    expect(told.filter((r) => r.userId === A.id)).toHaveLength(0);
-    expect(told.filter((r) => r.userId === OP.id)).toHaveLength(0);
-    expect(told.find((r) => r.userId === SA.id)!.text).toContain('Sabab: mijoz kafil');
-
-    // The bot's one-tap «Ruxsat» (by the owner): its constant is a DECISION
-    // note, never the reason — and now the accountant is told, the owner not.
-    const c2 = await mkClient(null);
-    await ledger(c2.id, 'charge', 40);
-    const asked2 = await requestIssueApproval({ clientId: c2.id, warehouseId: whId, note: 'bot so‘rov' }, ctx(OP.id));
-    const chat = BigInt(Date.now()) * 100n + 72n;
-    chats.push(chat);
-    await linkStaffChat(SA.id, chat);
-    expect(await decideApprovalFromBot(chat, asked2.id, 'approved')).toBe('decided');
-    const done2 = await issue(c2.id, at(OP, whId));
-    const [row2] = await rowsFor(c2.id);
-    expect(row2).toMatchObject({
-      kind: 'approval',
-      approverId: SA.id,
-      reason: 'bot so‘rov',
-      decisionNote: 'Telegram bot orqali',
+    expect(done).toMatchObject({
+      kind: 'issued_to_client',
+      owedUsd: '80.00',
+      blockingUsd: '80.00',
+      deferredUsd: '0.00',
+      deferrals: null,
+      debtOk: false,
+      debtNote: null,
     });
-    const told2 = await releasedTold(done2.id);
-    expect(told2.filter((r) => r.userId === A.id)).toHaveLength(1);
-    expect(told2.filter((r) => r.userId === SA.id)).toHaveLength(0);
-    expect(told2.find((r) => r.userId === A.id)!.text).toContain('Qaror izohi: Telegram bot orqali');
+    const [audit] = await db
+      .select({ after: auditLog.after })
+      .from(auditLog)
+      .where(and(eq(auditLog.entityType, 'handover'), eq(auditLog.entityId, done.id)));
+    expect(audit!.after).toEqual({
+      clientId: c.id,
+      boxCount: 1,
+      personName: 'Qarzdor Vakili',
+      debt: { owedUsd: 80, blockingUsd: 80, deferredUsd: 0 },
+    });
+
+    // «Taqiqsiz»: nobody allowed it, so the row names who GAVE it and carries
+    // no reason — an approver invented here would put a release on the record
+    // of somebody who was never asked.
+    expect(await rowsFor(c.id)).toEqual([
+      expect.objectContaining({
+        kind: 'free',
+        approverId: null,
+        approverName: null,
+        gaveByName: OP.name,
+        debtUsd: 80,
+        leftUsd: 80,
+        legacy: false,
+        reason: null,
+        decisionNote: null,
+      }),
+    ]);
+    expect(await lenta(c.id, done.id)).toMatchObject({ debtOverride: true, debtNote: null, gone: false });
+    // «Went out on debt» says the client OWED: money, so it rides the
+    // ledger's door (4a) — a lenta reader without it gets the handover alone.
+    expect(await lenta(c.id, done.id, false)).toMatchObject({ debtOverride: false, debtNote: null });
+
+    // «Xabar ham kelmasin»: not the owner, not the accountant, not the seller.
+    const told = await db
+      .select({ type: notifications.type })
+      .from(notifications)
+      .where(sql`${notifications.payload}::text LIKE ${`%${c.code}%`} OR ${notifications.payload}::text LIKE ${`%${done.id}%`}`);
+    expect(told).toEqual([]);
   });
 
-  it('I7: the CHECK — a reason never rides a handover nobody ticked, and is never blank', async () => {
+  it('a client who owes nothing leaves no debt behind: no figure in the audit, no row, no mark', async () => {
+    const c = await mkClient(S1.id);
+    const done = await issue(c.id, OP);
+    expect(done).toMatchObject({ owedUsd: '0.00', blockingUsd: '0.00', deferredUsd: '0.00', deferrals: null });
+    const [audit] = await db
+      .select({ after: auditLog.after })
+      .from(auditLog)
+      .where(and(eq(auditLog.entityType, 'handover'), eq(auditLog.entityId, done.id)));
+    expect(audit!.after).not.toHaveProperty('debt');
+    expect(await rowsFor(c.id)).toEqual([]);
+    expect(await lenta(c.id, done.id)).toMatchObject({ debtOverride: false });
+  });
+
+  it('a press sent twice is ONE release, at the debt of the first sending', async () => {
+    const c = await mkClient(S1.id);
+    await ledger(c.id, 'charge', 80);
+    const pressId = uuidv4();
+    const boxIds = [await box(c.id)];
+    const first = await issue(c.id, OP, { pressId, boxIds });
+    // A price typed between the two sendings: the stored figure is what he
+    // owed when the cargo left, never recomputed.
+    await ledger(c.id, 'charge', 40);
+    const again = await issue(c.id, OP, { pressId, boxIds });
+    expect(again.id).toBe(first.id);
+    expect(again.blockingUsd).toBe('80.00');
+    const rows = await rowsFor(c.id);
+    expect(rows.map((row) => [row.handoverId, row.debtUsd, row.currentDebtUsd])).toEqual([[first.id, 80, 120]]);
+  });
+
+  it('one press for two codes of one person: each code’s handover carries its OWN debt', async () => {
+    const owing = await mkClient(S1.id);
+    const clean = await mkClient(S1.id);
+    await ledger(owing.id, 'charge', 100);
+    const parts = await Promise.all(
+      [owing, clean].map(async (c) =>
+        cargoOf({ clientId: c.id, warehouseId: whId, boxIds: [await box(c.id)] }),
+      ),
+    );
+    const result = await issueCargo(
+      { ...parts[0]!, party: [owing.id, clean.id], groups: parts.flatMap((part) => part.groups) },
+      ctx(OP.id),
+    );
+    expect(result).toMatchObject({ boxes: 2, replay: false });
+    const stored = await db.select().from(handovers).where(inArray(handovers.id, result.groups.map((g) => g.handoverId)));
+    expect(new Map(stored.map((row) => [row.clientId, row.blockingUsd]))).toEqual(
+      new Map([
+        [owing.id, '100.00'],
+        [clean.id, '0.00'],
+      ]),
+    );
+    expect((await rowsFor(owing.id)).map((row) => row.debtUsd)).toEqual([100]);
+    expect(await rowsFor(clean.id)).toEqual([]);
+  });
+
+  it('a permission granted before the round and never spent is not spent now: the release is «taqiqsiz», not «ruxsat bilan»', async () => {
+    // Deploy morning: /approvals is gone, its decided rows are still in the table.
+    const c = await mkClient(S1.id);
+    await ledger(c.id, 'charge', 60);
+    const [live] = await db
+      .insert(issueApprovals)
+      .values({
+        clientId: c.id,
+        warehouseId: whId,
+        blockingDebtUsd: '60.00',
+        requestedBy: OP.id,
+        requestNote: 'eski so‘rov',
+        status: 'approved',
+        decidedBy: S1.id,
+        decidedAt: new Date(),
+        expiresAt: new Date(Date.now() + 3_600_000),
+      })
+      .returning({ id: issueApprovals.id });
+    await issue(c.id, OP);
+    expect(await rowsFor(c.id)).toEqual([expect.objectContaining({ kind: 'free', approverId: null, reason: null })]);
+    const [row] = await db.select().from(issueApprovals).where(eq(issueApprovals.id, live!.id));
+    expect(row).toMatchObject({ status: 'approved', consumedHandoverId: null });
+  });
+
+  it('the CHECK stands for the rows it was written for: a reason never rides a handover nobody ticked, and is never blank', async () => {
     const c = await mkClient(null);
     const insert = (debtOk: boolean, debtNote: string) =>
       db.insert(handovers).values({
@@ -728,63 +510,68 @@ describe('D2-D7 (2026-10-07): the warehouse manager releases at HIS counter, and
 
 describe('«Qarzga berilgan yuklar» — the register', () => {
   it('names who allowed each kind of release, leaves out what opened nothing, and the lenta agrees', async () => {
-    // ✋ a tick by the accountant.
+    // ✋ a tick by the accountant, from before the round.
     const tickClient = await mkClient(S1.id);
     await ledger(tickClient.id, 'charge', 120);
-    const tick = await issue(tickClient.id, A.actor, { debtOk: true, debtNote: 'debt-control izoh' });
+    const tick = await oldRelease(tickClient.id, { kind: 'tick', by: A, usd: 120, reason: 'debt-control izoh' });
 
-    // ✅ an approval decided by the seller and carried out by the warehouse.
+    // ✅ an approval decided by the seller and carried out by the warehouse, likewise.
     const apprClient = await mkClient(S1.id);
     await ledger(apprClient.id, 'charge', 70);
-    const { id: approvalId } = await requestIssueApproval(
-      { clientId: apprClient.id, warehouseId: whId, note: 'qarz so‘rov' },
-      ctx(W.id),
-    );
-    await decideIssueApproval({ approvalId, verdict: 'approved' }, ctx(S1.id), S1.actor);
-    const appr = await issue(apprClient.id, W.actor);
+    const appr = await oldRelease(apprClient.id, { kind: 'approval', by: S1, usd: 70, reason: 'qarz so‘rov' });
 
-    // ⏳ a muddat granted by the seller: the cargo went out with nothing pressed.
+    // ⏳ a muddat granted by the seller: he still says WHEN the money is due.
     const defClient = await mkClient(S1.id);
     const dealId = await mkDeal(defClient.id);
     await ledger(defClient.id, 'charge', 90, { dealId });
     await deferPayment(dealId, { reason: 'kutamiz', untilAllArrived: true }, ctx(S1.id), S1.actor);
-    const def = await issue(defClient.id, W.actor);
+    const def = await issue(defClient.id, OP);
 
-    // A tick posted over NO debt (the judge's #4) and a plain paid-up handover.
+    // «Taqiqsiz» — today's counter.
+    const freeClient = await mkClient(S1.id);
+    await ledger(freeClient.id, 'charge', 55);
+    const free = await issue(freeClient.id, OP);
+
+    // An old tick posted over NO debt (the judge's #4) and a plain paid-up handover.
     const zeroClient = await mkClient(S1.id);
-    const zeroTick = await issue(zeroClient.id, A.actor, { debtOk: true });
+    const zeroTick = await oldRelease(zeroClient.id, { kind: 'tick', by: A, usd: 0 });
+    const zero = await issue(zeroClient.id, OP);
 
     const [t] = await rowsFor(tickClient.id);
-    expect(t).toMatchObject({ kind: 'tick', approverId: A.id, debtUsd: 120, legacy: false });
+    expect(t).toMatchObject({ kind: 'tick', approverId: A.id, gaveByName: null, debtUsd: 120, legacy: false });
     const [a] = await rowsFor(apprClient.id);
-    expect(a).toMatchObject({ kind: 'approval', approverId: S1.id, gaveByName: W.name, debtUsd: 70 });
-    const [d] = await rowsFor(defClient.id);
-    expect(d).toMatchObject({ kind: 'deferral', approverId: S1.id, debtUsd: 90 });
+    expect(a).toMatchObject({ kind: 'approval', approverId: S1.id, gaveByName: OP.name, debtUsd: 70 });
+    // The muddat covers the whole balance, so there is no «taqiqsiz» part beside it.
+    expect(await rowsFor(defClient.id)).toEqual([
+      expect.objectContaining({ kind: 'deferral', approverId: S1.id, approverName: S1.name, debtUsd: 90 }),
+    ]);
+    const [f] = await rowsFor(freeClient.id);
+    expect(f).toMatchObject({ kind: 'free', approverId: null, gaveByName: OP.name, debtUsd: 55 });
     expect(await rowsFor(zeroClient.id)).toEqual([]);
 
-    // The stored figures are the gate's own.
-    const [stored] = await db.select().from(handovers).where(eq(handovers.id, def.id));
-    expect(stored!.blockingUsd).toBe('0.00');
-    expect(stored!.deferredUsd).toBe('90.00');
-    expect(stored!.deferrals).toEqual([{ dealId, code: expect.any(String), by: S1.id, usd: 90 }]);
+    // The stored figures are the counter's own.
+    expect(def.blockingUsd).toBe('0.00');
+    expect(def.deferredUsd).toBe('90.00');
+    expect(def.deferrals).toEqual([{ dealId, code: expect.any(String), by: S1.id, usd: 90 }]);
 
-    // The client's lenta marks the SAME releases (#513): the approval now
-    // carries the ⚠ it used to lack, the ⏳ muddat release too (the kind a
-    // seller controls — the reviewer's third), the tick over nothing does not.
+    // The client's lenta marks the SAME releases (#513): the ⏳ muddat release
+    // too (the kind a seller controls), the tick over nothing does not.
     const mark = async (clientId: string, handoverId: string, money = true) =>
-      (await clientFeed(clientId, { money })).find((item) => item.id === `hv-${handoverId}`)?.meta.debtOverride;
-    expect(await mark(tickClient.id, tick.id)).toBe(true);
-    expect(await mark(apprClient.id, appr.id)).toBe(true);
+      (await lenta(clientId, handoverId, money))?.debtOverride;
+    expect(await mark(tickClient.id, tick)).toBe(true);
+    expect(await mark(apprClient.id, appr)).toBe(true);
     expect(await mark(defClient.id, def.id)).toBe(true);
-    expect(await mark(zeroClient.id, zeroTick.id)).toBe(false);
+    expect(await mark(freeClient.id, free.id)).toBe(true);
+    expect(await mark(zeroClient.id, zeroTick)).toBe(false);
+    expect(await mark(zeroClient.id, zero.id)).toBe(false);
     // «Went out on debt» says the client OWED: money, so it rides the
     // ledger's door (4a) — a lenta reader without it gets the handover alone.
-    expect(await mark(tickClient.id, tick.id, false)).toBe(false);
+    expect(await mark(tickClient.id, tick, false)).toBe(false);
     expect(await mark(defClient.id, def.id, false)).toBe(false);
 
-    // And as SETS, over every handover of these four clients: the handovers
+    // And as SETS, over every handover of these five clients: the handovers
     // the register lists are exactly the ones the lenta's rule marks.
-    const mine = [tickClient.id, apprClient.id, defClient.id, zeroClient.id];
+    const mine = [tickClient.id, apprClient.id, defClient.id, freeClient.id, zeroClient.id];
     const listed = new Set(
       (await debtReleases(sight, ALL)).rows.filter((row) => mine.includes(row.clientId)).map((row) => row.handoverId),
     );
@@ -795,14 +582,103 @@ describe('«Qarzga berilgan yuklar» — the register', () => {
          sql`, `,
        )}) AND h.kind = 'issued_to_client' AND ${wentOutOnDebtSql('h')}`);
     expect([...listed].sort()).toEqual([...marked].map((row) => row.id).sort());
-    expect(listed.size).toBe(3);
+    expect([...listed].sort()).toEqual([tick, appr, def.id, free.id].sort());
+
+    // The «kim» picker offers people who ALLOWED one. Giving is not allowing:
+    // the keeper handed four of these out and is on nobody's list.
+    const picker = (await releaseApprovers(sight)).map((person) => person.id);
+    expect(picker).toEqual(expect.arrayContaining([A.id, S1.id]));
+    expect(picker).not.toContain(OP.id);
+  });
+
+  it('WHY an old release was allowed stays readable: the ticker’s comment, the request’s reason and the decider’s note', async () => {
+    const ticked = await mkClient(S1.id);
+    await ledger(ticked.id, 'charge', 80);
+    const tick = await oldRelease(ticked.id, { kind: 'tick', by: W, usd: 80, reason: 'ertaga to‘laydi' });
+    expect(await rowsFor(ticked.id)).toEqual([
+      expect.objectContaining({ kind: 'tick', approverId: W.id, reason: 'ertaga to‘laydi', decisionNote: null }),
+    ]);
+    expect((await lenta(ticked.id, tick))!.debtNote).toBe('ertaga to‘laydi');
+    // The reason names the client's debt: it rides the ledger's door (4a).
+    expect((await lenta(ticked.id, tick, false))!.debtNote).toBeNull();
+
+    // The bot's one-tap «Ruxsat» wrote its constant as a DECISION note, never
+    // as the reason — the reason is what the counter asked with.
+    const asked = await mkClient(null);
+    await ledger(asked.id, 'charge', 40);
+    const appr = await oldRelease(asked.id, {
+      kind: 'approval',
+      by: A,
+      usd: 40,
+      reason: 'mijoz kafil',
+      decisionNote: 'Telegram bot orqali',
+    });
+    expect(await rowsFor(asked.id)).toEqual([
+      expect.objectContaining({
+        kind: 'approval',
+        approverId: A.id,
+        reason: 'mijoz kafil',
+        decisionNote: 'Telegram bot orqali',
+      }),
+    ]);
+    expect((await lenta(asked.id, appr))!.debtNote).toBe('mijoz kafil');
+
+    // Asked over a $100 debt and spent for its PRICE half after he paid: the
+    // counter stored $0, nothing went out on debt — no row and no reason.
+    const paid = await mkClient(null);
+    const priceHalf = await oldRelease(paid.id, { kind: 'approval', by: A, usd: 0, askedUsd: 100, reason: 'narxi yo‘q' });
+    expect(await rowsFor(paid.id)).toEqual([]);
+    expect(await lenta(paid.id, priceHalf)).toMatchObject({ debtOverride: false, debtNote: null });
+  });
+
+  it('cargo brought back WHOLE never went out on debt: it leaves the register and the lenta’s mark; a part brought back does not', async () => {
+    const c = await mkClient(S1.id);
+    await ledger(c.id, 'charge', 100);
+    const boxIds = [await box(c.id), await box(c.id)];
+    const lots = await db.select({ id: boxes.id, lotId: boxes.lotId }).from(boxes).where(inArray(boxes.id, boxIds));
+    const done = await issue(c.id, OP, { boxIds });
+    const bringBack = (lotId: string) =>
+      returnIssued(
+        { handoverId: done.id, reason: 'adashib berildi', lines: [{ lotId, truckId: null, n: 1, seen: 1 }] },
+        ctx(OP.id),
+        OP.actor,
+        // The day of the handover, whatever minute this file runs at.
+        done.createdAt,
+      );
+
+    await bringBack(lots[0]!.lotId);
+    // One of the two is still with him, and so is the debt it left under.
+    expect((await rowsFor(c.id)).map((row) => [row.kind, row.debtUsd])).toEqual([['free', 100]]);
+    expect(await lenta(c.id, done.id)).toMatchObject({ debtOverride: true, gone: false });
+
+    await bringBack(lots[1]!.lotId);
+    expect(await rowsFor(c.id)).toEqual([]);
+    expect(await lenta(c.id, done.id)).toMatchObject({ debtOverride: false, gone: true });
+
+    // The ⏳ kind asks the same question: a muddat release brought back.
+    const d = await mkClient(S1.id);
+    const dealId = await mkDeal(d.id);
+    await ledger(d.id, 'charge', 90, { dealId });
+    await deferPayment(dealId, { reason: 'kutamiz', untilAllArrived: true }, ctx(S1.id), S1.actor);
+    const boxId = await box(d.id);
+    const [carton] = await db.select({ lotId: boxes.lotId }).from(boxes).where(eq(boxes.id, boxId));
+    const later = await issue(d.id, OP, { boxIds: [boxId] });
+    expect((await rowsFor(d.id)).map((row) => row.kind)).toEqual(['deferral']);
+    await returnIssued(
+      { handoverId: later.id, reason: 'adashib berildi', lines: [{ lotId: carton!.lotId, truckId: null, n: 1, seen: 1 }] },
+      ctx(OP.id),
+      OP.actor,
+      later.createdAt,
+    );
+    expect(await rowsFor(d.id)).toEqual([]);
+    expect(await lenta(d.id, later.id)).toMatchObject({ debtOverride: false, gone: true });
   });
 
   it('«keyin to‘landi» counts money after the release — net of refunds, never a voided row or one before', async () => {
     const c = await mkClient(S1.id);
     await ledger(c.id, 'charge', 200);
     await ledger(c.id, 'payment', 5, { createdAt: new Date(Date.now() - 3_600_000) }); // before
-    await issue(c.id, A.actor, { debtOk: true, debtNote: 'debt-control izoh' });
+    await issue(c.id, OP);
     const later = (s: number) => new Date(Date.now() + s * 1000);
     await ledger(c.id, 'payment', 60, { createdAt: later(1) });
     await ledger(c.id, 'payment', 999, { createdAt: later(2), voided: true });
@@ -822,7 +698,7 @@ describe('«Qarzga berilgan yuklar» — the register', () => {
   it('«qaytmagan» never outlives the debt: a charge voided after the release takes it away', async () => {
     const c = await mkClient(S1.id);
     const charge = await ledger(c.id, 'charge', 100);
-    await issue(c.id, A.actor, { debtOk: true, debtNote: 'debt-control izoh' });
+    await issue(c.id, OP);
     await db
       .update(clientTransactions)
       .set({ voidedAt: new Date(), voidedBy: A.id, voidReason: 'xato narx' })
@@ -837,16 +713,17 @@ describe('«Qarzga berilgan yuklar» — the register', () => {
     const solo = await mkUser('accountant', 'Solo');
     const twice = await mkClient(null);
     await ledger(twice.id, 'charge', 100);
-    await issue(twice.id, solo.actor, { debtOk: true, debtNote: 'debt-control izoh' });
+    await oldRelease(twice.id, { kind: 'tick', by: solo, usd: 100 });
     await ledger(twice.id, 'charge', 50);
-    await issue(twice.id, solo.actor, { debtOk: true, debtNote: 'debt-control izoh' });
+    await oldRelease(twice.id, { kind: 'tick', by: solo, usd: 150 });
     const once = await mkClient(null);
     await ledger(once.id, 'charge', 30);
-    await issue(once.id, solo.actor, { debtOk: true, debtNote: 'debt-control izoh' });
+    await oldRelease(once.id, { kind: 'tick', by: solo, usd: 30 });
 
     const filter = { ...ALL, approverId: solo.id };
     const expected = [
       {
+        free: false,
         approverId: solo.id,
         approverName: solo.name,
         releases: 3,
@@ -868,42 +745,91 @@ describe('«Qarzga berilgan yuklar» — the register', () => {
     expect(capped.totals).toEqual(expected);
   });
 
+  it('«taqiqsiz» is a line of its own: every free release under nobody’s name, each client once, never mixed with a muddat whose granter is unknown', async () => {
+    // A day no other handover in the database has, so the totals — which are
+    // the company's — are this test's alone. Everything paid since is later.
+    // The rows go back to their own day in the `finally`, or the next run on
+    // this database would find this one's under its «private» day.
+    const DAY = '1651-03-10';
+    const moved: { id: string; createdAt: Date }[] = [];
+    const onTheDay = async (handoverId: string) => {
+      const [row] = await db.select({ createdAt: handovers.createdAt }).from(handovers).where(eq(handovers.id, handoverId));
+      moved.push({ id: handoverId, createdAt: row!.createdAt });
+      await db
+        .update(handovers)
+        .set({ createdAt: new Date(`${DAY}T06:${String(moved.length).padStart(2, '0')}:00Z`) })
+        .where(eq(handovers.id, handoverId));
+    };
+    try {
+      const twice = await mkClient(null);
+      await ledger(twice.id, 'charge', 100);
+      await onTheDay((await issue(twice.id, OP)).id);
+      await ledger(twice.id, 'charge', 50);
+      // Given by somebody else: «who gave it» does not split the line.
+      await onTheDay((await issue(twice.id, W)).id);
+      const once = await mkClient(null);
+      await ledger(once.id, 'charge', 30);
+      await onTheDay((await issue(once.id, OP)).id);
+      const ticked = await mkClient(null);
+      await ledger(ticked.id, 'charge', 70);
+      await onTheDay(await oldRelease(ticked.id, { kind: 'tick', by: A, usd: 70 }));
+      // One handover, two parts with no name on either: $40 nobody was asked
+      // about, and $25 a muddat excuses whose granter was never recorded.
+      const both = await mkClient(null);
+      const dealId = await mkDeal(both.id);
+      await ledger(both.id, 'charge', 40);
+      await ledger(both.id, 'charge', 25, { dealId });
+      await deferPayment(dealId, { reason: 'kutamiz', untilAllArrived: true }, ctx(A.id), A.actor);
+      await db.update(deals).set({ deferredBy: null }).where(eq(deals.id, dealId));
+      await onTheDay((await issue(both.id, OP)).id);
+      await ledger(twice.id, 'payment', 60);
+
+      const day = { ...ALL, from: DAY, to: DAY };
+      const freeLine = {
+        free: true,
+        approverId: null,
+        approverName: null,
+        releases: 4,
+        clients: 3,
+        // 150 (the latest of two) + 30 + 40; the $60 since came off the 150.
+        debtUsd: 220,
+        returnedUsd: 60,
+        leftUsd: 160,
+        unknown: 0,
+      };
+      const whole = await debtReleases(sight, day);
+      expect(whole.totals).toEqual([
+        freeLine,
+        expect.objectContaining({ free: false, approverId: A.id, releases: 1, clients: 1, debtUsd: 70, leftUsd: 70 }),
+        expect.objectContaining({ free: false, approverId: null, approverName: null, releases: 1, clients: 1, debtUsd: 25, leftUsd: 25 }),
+      ]);
+      expect(whole.total).toBe(6);
+
+      // `?kim=taqiqsiz`: those four and nothing else.
+      const free = await debtReleases(sight, { ...day, freeOnly: true });
+      expect(free.totals).toEqual([freeLine]);
+      expect(free.rows.map((row) => [row.kind, row.clientId, row.gaveByName])).toEqual([
+        ['free', both.id, OP.name],
+        ['free', once.id, OP.name],
+        ['free', twice.id, W.name],
+        ['free', twice.id, OP.name],
+      ]);
+      // …and no keeper's name filters them: he allowed nothing.
+      expect(await debtReleases(sight, { ...day, approverId: OP.id })).toEqual({ rows: [], total: 0, totals: [] });
+    } finally {
+      for (const row of moved) {
+        await db.update(handovers).set({ createdAt: row.createdAt }).where(eq(handovers.id, row.id));
+      }
+    }
+  });
+
   it('older handovers: the tick is listed with no figure, a debt approval with its snapshot, a price-only approval never', async () => {
     const c = await mkClient(S1.id);
-    const legacy = async (debtOk: boolean) => {
-      const [h] = await db
-        .insert(handovers)
-        .values({
-          clientId: c.id,
-          warehouseId: whId,
-          kind: 'issued_to_client',
-          personName: 'Eski',
-          personPhone: '+998900000000',
-          debtOk,
-          createdBy: W.id,
-        })
-        .returning({ id: handovers.id });
-      return h!.id;
-    };
-    const consumed = async (handoverId: string, debtUsd: string, boxIds: string[]) =>
-      db.insert(issueApprovals).values({
-        clientId: c.id,
-        warehouseId: whId,
-        blockingDebtUsd: debtUsd,
-        unpricedBoxIds: boxIds,
-        requestedBy: W.id,
-        status: 'consumed',
-        decidedBy: A.id,
-        decidedAt: new Date(),
-        consumedHandoverId: handoverId,
-        consumedAt: new Date(),
-      });
     await ledger(c.id, 'charge', 300);
-    const oldTick = await legacy(true);
-    const oldAppr = await legacy(false);
-    await consumed(oldAppr, '140.00', []);
-    const priceOnly = await legacy(false);
-    await consumed(priceOnly, '0.00', [uuidv4()]);
+    const oldTick = await oldRelease(c.id, { kind: 'tick', by: W, usd: null });
+    const oldAppr = await oldRelease(c.id, { kind: 'approval', by: A, usd: null, askedUsd: 140 });
+    // Asked about cartons with no price: no debt in it, so no release on debt.
+    const priceOnly = await oldRelease(c.id, { kind: 'approval', by: A, usd: null, askedUsd: 0 });
 
     const rows = await rowsFor(c.id);
     const byId = new Map(rows.map((row) => [row.handoverId, row]));
@@ -923,8 +849,8 @@ describe('«Qarzga berilgan yuklar» — the register', () => {
     const input = { reason: 'hammasi kelganda', untilAllArrived: true };
     await deferPayment(jobA, input, ctx(seller.id), seller.actor);
     await deferPayment(jobB, input, ctx(seller.id), seller.actor);
-    // Nothing blocks — both jobs are deferred — so the warehouse presses nothing.
-    await issue(c.id, W.actor);
+    // Both jobs are deferred, so the whole debt is the muddat's — two parts of one release.
+    await issue(c.id, OP);
 
     const { rows, total, totals } = await debtReleases(sight, { ...ALL, approverId: seller.id });
     expect(rows.map((row) => [row.kind, row.debtUsd])).toEqual([
@@ -934,6 +860,7 @@ describe('«Qarzga berilgan yuklar» — the register', () => {
     expect(total).toBe(2);
     expect(totals).toEqual([
       {
+        free: false,
         approverId: seller.id,
         approverName: seller.name,
         releases: 1,
@@ -963,8 +890,12 @@ describe('«Qarzga berilgan yuklar» — the register', () => {
     const dealId = await mkDeal(c.id);
     await ledger(c.id, 'charge', 400);
     await ledger(c.id, 'charge', 600, { dealId });
-    await deferPayment(dealId, { reason: 'kutamiz', untilAllArrived: true }, ctx(acc.id), acc.actor);
-    await issue(c.id, acc.actor, { debtOk: true, debtNote: 'debt-control izoh' });
+    await oldRelease(c.id, {
+      kind: 'tick',
+      by: acc,
+      usd: 400,
+      deferrals: [{ dealId, code: 'QZD-BIR', by: acc.id, usd: 600 }],
+    });
     await ledger(c.id, 'payment', 500, { createdAt: new Date(Date.now() + 1000) });
 
     const { rows, totals } = await debtReleases(sight, { ...ALL, approverId: acc.id });
@@ -976,6 +907,7 @@ describe('«Qarzga berilgan yuklar» — the register', () => {
     ]);
     expect(totals).toEqual([
       {
+        free: false,
         approverId: acc.id,
         approverName: acc.name,
         releases: 1,
@@ -1023,12 +955,15 @@ describe('«Qarzga berilgan yuklar» — the register', () => {
     await ledger(c.id, 'charge', 400);
     await ledger(c.id, 'charge', 600, { dealId });
     await deferPayment(dealId, { reason: 'kutamiz', untilAllArrived: true }, ctx(S1.id), S1.actor);
-    await issue(c.id, A.actor, { debtOk: true, debtNote: 'debt-control izoh' });
+    await issue(c.id, OP);
     await ledger(c.id, 'payment', 500, { createdAt: new Date(Date.now() + 1000) });
     const rows = await rowsFor(c.id);
-    const gate = rows.find((row) => row.kind === 'tick')!;
+    // The part no muddat excused went out «taqiqsiz»; the seller's name stands
+    // beside HIS part alone.
+    const overdue = rows.find((row) => row.kind === 'free')!;
     const muddat = rows.find((row) => row.kind === 'deferral')!;
-    expect(gate).toMatchObject({ approverId: A.id, debtUsd: 400, deferredUsd: 600, returnedUsd: 400, leftUsd: 0 });
+    expect(rows).toHaveLength(2);
+    expect(overdue).toMatchObject({ approverId: null, gaveByName: OP.name, debtUsd: 400, deferredUsd: 600, returnedUsd: 400, leftUsd: 0 });
     expect(muddat).toMatchObject({ approverId: S1.id, debtUsd: 600, returnedUsd: 100, leftUsd: 500 });
     // By default only money still out is listed.
     const open = await rowsFor(c.id, { ...ALL, includeReturned: false });

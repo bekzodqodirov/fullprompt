@@ -12,6 +12,7 @@ import {
   warehouses,
 } from '@/modules/platform/db/schema';
 import { issueParties } from '@/modules/wms/issue/parties';
+import type { IssueParty } from '@/modules/wms/issue/party';
 
 /**
  * Who is waiting at the counter (owner's item 3, 2026-09-14): «spiska tursin
@@ -168,12 +169,15 @@ afterAll(async () => {
   await pgClient.end();
 });
 
+const holds = (party: IssueParty, clientId: string) => party.codes.some((code) => code.clientId === clientId);
+
 describe('issueParties', () => {
   it('prints one row per HUMAN BEING, with every code and its box count', async () => {
     const { parties } = await issueParties(whHere);
-    const yolchi = parties.find((party) => party.personId === personId);
+    const yolchi = parties.find((party) => holds(party, codeA));
     expect(yolchi, 'the grouped person must be one row').toBeDefined();
-    expect(yolchi!.name).toContain('Yolchi');
+    expect(yolchi!.name, 'the PERSON leads, not the biggest code').toBe(`Yolchi ${SUFFIX}`);
+    expect(yolchi!.sure, 'somebody grouped these codes by hand: one press may fill both').toBe(true);
     expect(yolchi!.codes.map((code) => `${code.code}:${code.boxes}`).sort()).toEqual([
       `IA${SUFFIX}:7`,
       `IB${SUFFIX}:4`,
@@ -183,7 +187,7 @@ describe('issueParties', () => {
 
   it('shows the phone — his 3.3a — including the numbers the codes carry', async () => {
     const { parties } = await issueParties(whHere);
-    const yolchi = parties.find((party) => party.personId === personId)!;
+    const yolchi = parties.find((party) => holds(party, codeA))!;
     expect(yolchi.phones).toContain('+998 90 111-22-33');
     expect(yolchi.phones, 'a second number on a member code is reachable too').toContain(
       '+998 91 777-00-00',
@@ -194,7 +198,7 @@ describe('issueParties', () => {
 
   it('leaves each ungrouped code as its OWN row rather than folding them together', async () => {
     const { parties } = await issueParties(whHere);
-    const single = parties.filter((party) => party.personId === null);
+    const single = parties.filter((party) => !holds(party, codeA));
     // Two rows, one code each — `codeD`'s cargo is elsewhere and the issued
     // boxes are gone. Two is the number that matters: a map keyed on the
     // person alone answers with ONE row holding both codes, and the screen
@@ -233,7 +237,7 @@ describe('issueParties', () => {
     const { parties } = await issueParties(whHere);
     const mine = parties.filter(
       (party) =>
-        party.personId === personId ||
+        holds(party, codeA) ||
         [`IC${SUFFIX}`, `IF${SUFFIX}`].includes(party.codes[0]!.code),
     );
     expect(mine.map((party) => party.boxes)).toEqual([11, 2, 1]);

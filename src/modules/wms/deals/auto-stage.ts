@@ -2,6 +2,7 @@ import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { db } from '@/modules/platform/db/client';
 import { boxes, receiptLots, receipts } from '@/modules/platform/db/schema';
 import type { AuditContext } from '@/modules/platform/audit/service';
+import { issueStandsSql } from '../issue/stands';
 import { applyCargoTrigger, dealFullyIssued, type CargoTrigger } from './service';
 
 /**
@@ -49,6 +50,7 @@ async function dealsForMovementRef(
     JOIN receipts r ON r.id = rl.receipt_id
     WHERE bm.ref_type = ${refType} AND bm.ref_id = ${refId} AND bm.cause = ${cause}
       AND r.deal_id IS NOT NULL
+      ${refType === 'handover' ? sql`AND ${issueStandsSql('bm')}` : sql``}
       ${clientId ? sql`AND r.client_id = ${clientId}` : sql``}
   `);
   return rows.map((row) => row.deal_id);

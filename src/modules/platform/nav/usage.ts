@@ -104,13 +104,16 @@ export async function setStar(
 ): Promise<StarResult> {
   if (on) {
     const workspaces = workspacesFor(viewer);
-    if (!offeredHrefs(workspaces).has(href)) return { ok: false, error: 'not_offered' };
+    const offered = offeredHrefs(workspaces);
+    if (!offered.has(href)) return { ok: false, error: 'not_offered' };
     if (entryHrefs(workspaces).has(href)) return { ok: false, error: 'entry' };
-    const [row] = await db
-      .select({ n: sql<number>`count(*)::int` })
+    const starred = await db
+      .select({ href: navUsage.href })
       .from(navUsage)
       .where(and(eq(navUsage.userId, userId), eq(navUsage.starred, true), sql`${navUsage.href} <> ${href}`));
-    if ((row?.n ?? 0) >= STAR_LIMIT) return { ok: false, error: 'full' };
+    // Only the stars this person can SEE fill the eight places: a page that
+    // left the menu («Ruxsatlar», 2026-12-22) has no row to take its star off.
+    if (starred.filter((row) => offered.has(row.href)).length >= STAR_LIMIT) return { ok: false, error: 'full' };
     await db
       .insert(navUsage)
       .values({ userId, href, starred: true, starredAt: sql`now()` })

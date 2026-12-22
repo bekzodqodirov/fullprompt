@@ -12,7 +12,7 @@ import { PARTNER_NATIVE_SIGN, partnerSignedSql } from '../partners/ledger-sign';
  *
  * Every ledger row freezes its own dollars at its own day's rate, so a
  * 12,500,000 so'm charge paid with 12,500,000 so'm a month later reads
- * «$23.44 qarz» for ever — and the handover gate refuses the cargo over it.
+ * «$23.44 qarz» for ever, on the counter and on every list of debtors.
  * The account's OWN money says the truth (zero); the dollars carry the rate
  * move. So wherever a currency's running native sum returns to zero, the
  * rows up to there are a closed CYCLE, and the system writes one `fx_diff`

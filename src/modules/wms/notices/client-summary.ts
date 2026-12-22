@@ -12,6 +12,7 @@ import {
   warehouses,
 } from '@/modules/platform/db/schema';
 import { cargoOverview } from '../client-cabinet/service';
+import { issueStandsSql } from '../issue/stands';
 import { lotRuShownSql } from '../receipts/lot-name';
 import {
   cargoStage,
@@ -249,6 +250,8 @@ export async function issuedFacts(clientId: string, handoverId: string): Promise
         eq(boxMovements.refType, 'handover'),
         eq(boxMovements.refId, handoverId),
         eq(boxMovements.cause, 'issued'),
+        // Read at send time: what came back in the meantime was not handed over.
+        issueStandsSql('box_movements'),
       ),
     )
     .groupBy(

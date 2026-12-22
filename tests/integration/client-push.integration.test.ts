@@ -11,6 +11,7 @@ import {
   clients,
   clientTelegramLinks,
   batches,
+  events,
   receiptLots,
   receipts,
   users,
@@ -22,7 +23,6 @@ import { groupDigits, htmlToPlain } from '@/modules/platform/telegram/format';
 import { __setTelegramTransport } from '@/modules/platform/telegram/send';
 import { cargoOverview, issuedHandovers } from '@/modules/wms/client-cabinet/service';
 import { acceptFoundBox } from '@/modules/wms/inventory/service';
-import { issueBoxes } from '@/modules/wms/issue/service';
 import { MAX_NOTICE_ATTEMPTS, NOTICE_ARRIVED } from '@/modules/wms/notices/arrival';
 import { sendDueArrivalNotices } from '@/modules/wms/notices/arrival-jobs';
 import { NOTICE_ISSUED, NOTICE_RECEIVED } from '@/modules/wms/notices/client-claims';
@@ -31,7 +31,7 @@ import { assignReceiptClient } from '@/modules/wms/receipts/edit';
 import { confirmReceipt } from '@/modules/wms/receipts/service';
 import { departBatch, ingestLoadScans } from '@/modules/wms/scanning/service';
 import { finishUnload, ingestUnloadScans } from '@/modules/wms/scanning/unload';
-import { wholeLedger } from '../fixtures/money-actor';
+import { issueBoxes } from '../fixtures/issue';
 
 /**
  * Round C's customer pushes, end to end through the ONE sweep — with the Bot
@@ -508,17 +508,13 @@ describe('C3 «berildi»', () => {
 
     await issueBoxes(
       {
-        handoverId: uuidv4(),
         clientId: client.id,
         warehouseId: uzId,
         boxIds: r.boxes.slice(0, 2).map((b) => b.id),
         personName: 'Aziz <aka>',
         personPhone: '+998901112233',
-        debtOk: true,
-        priceOk: true,
       },
       ctx(),
-      wholeLedger(actorId),
     );
     const [firstIssued] = await noticesOf(client.id, NOTICE_ISSUED);
     expect(firstIssued).toMatchObject({ refType: 'handover', status: 'pending' });
@@ -541,17 +537,13 @@ describe('C3 «berildi»', () => {
     calls = [];
     await issueBoxes(
       {
-        handoverId: uuidv4(),
         clientId: client.id,
         warehouseId: uzId,
         boxIds: [r.boxes[2]!.id],
         personName: 'Aziz',
         personPhone: '+998901112233',
-        debtOk: true,
-        priceOk: true,
       },
       ctx(),
-      wholeLedger(actorId),
     );
     const second = (await noticesOf(client.id, NOTICE_ISSUED)).find((row) => row.status === 'pending')!;
     await makeDue(second.id);
@@ -564,17 +556,13 @@ describe('C3 «berildi»', () => {
     const u = await receive(unlinked.id, uzId, { boxCount: 1 });
     await issueBoxes(
       {
-        handoverId: uuidv4(),
         clientId: unlinked.id,
         warehouseId: uzId,
         boxIds: [u.boxes[0]!.id],
         personName: 'Ali',
         personPhone: '+998901112233',
-        debtOk: true,
-        priceOk: true,
       },
       ctx(),
-      wholeLedger(actorId),
     );
     expect(await noticesOf(unlinked.id)).toHaveLength(0);
   });
@@ -586,17 +574,13 @@ describe('C3 «berildi»', () => {
     const here = await receive(client.id, uzId, { boxCount: 1 });
     await issueBoxes(
       {
-        handoverId: uuidv4(),
         clientId: client.id,
         warehouseId: uzId,
         boxIds: [here.boxes[0]!.id],
         personName: 'Aziz',
         personPhone: '+998901112233',
-        debtOk: true,
-        priceOk: true,
       },
       ctx(),
-      wholeLedger(actorId),
     );
     const [notice] = await noticesOf(client.id, NOTICE_ISSUED);
     await makeDue(notice!.id);
@@ -617,20 +601,15 @@ describe('the push and the Mini App read ONE kilo figure (round C review, second
     const r = await receive(client.id, uzId, { boxCount: 7 });
     // A lot weighed as a whole, whose share does not divide evenly.
     await db.update(receiptLots).set({ totalWeightKg: '10' }).where(eq(receiptLots.id, r.lotId));
-    const handoverId = uuidv4();
-    await issueBoxes(
+    const { id: handoverId } = await issueBoxes(
       {
-        handoverId,
         clientId: client.id,
         warehouseId: uzId,
         boxIds: r.boxes.slice(0, 3).map((b) => b.id),
         personName: 'Aziz',
         personPhone: '+998901112233',
-        debtOk: true,
-        priceOk: true,
       },
       ctx(),
-      wholeLedger(actorId),
     );
     const [notice] = await noticesOf(client.id, NOTICE_ISSUED);
     await makeDue(notice!.id);
@@ -817,6 +796,142 @@ describe('C2 «yetib keldi» — the whole road', () => {
     expect(keyboard.inline_keyboard[0]![0]!.web_app!.url).toBe(`${APP}/cabinet?lot=${r.lotId}`);
     const [after] = await noticesOf(client.id, NOTICE_ARRIVED);
     expect(after!.status).toBe('sent');
+  });
+});
+
+/**
+ * The keeper counts a truck in and hands it out in the same quarter of an hour
+ * (docs/YUK-BERISH.md §7), so the arrival and the handover overtake each other:
+ * «yukingiz keldi» goes out as soon as the cargo starts leaving, counts what
+ * has already left as arrived — it did arrive — and is not sent to somebody
+ * holding all of it. The seller hears that the truck came either way.
+ */
+describe('«yetib keldi» never lags the handover (2026-12-22)', () => {
+  const scan = (batchId: string, code: string) => ({
+    clientEventUuid: uuidv4(),
+    batchId,
+    code,
+    method: 'qr' as const,
+    scannedAt: new Date().toISOString(),
+  });
+
+  /** One truck to Tashkent with all `n` cartons aboard, departed; codes in carton order. */
+  async function onTheRoad(clientId: string, n: number) {
+    const r = await receive(clientId, cnId, { boxCount: n });
+    const sub = await submitPlan(
+      { originWarehouseId: cnId, destWarehouseId: uzId, lines: [{ lotId: r.lotId, boxCount: n }] },
+      ctx(),
+    );
+    const { batch } = await recordVerdict({ versionId: sub.version.id, verdict: 'approved' }, ctx());
+    const cartons = [...r.boxes].sort((a, b) => a.seqInLot - b.seqInLot);
+    for (const box of cartons) {
+      await ingestLoadScans([{ ...scan(batch!.id, box.shortCode), addedOnSpot: false }], ctx());
+    }
+    await departBatch(batch!.id, ctx());
+    const land = async (...at: number[]) => {
+      for (const i of at) await ingestUnloadScans([scan(batch!.id, cartons[i]!.shortCode)], ctx());
+    };
+    const take = (...at: number[]) =>
+      issueBoxes({ clientId, warehouseId: uzId, boxIds: at.map((i) => cartons[i]!.id) }, ctx());
+    return { batchId: batch!.id, land, take };
+  }
+
+  /** How many cartons each «ready» event told the seller about this truck, oldest first. */
+  async function toldSeller(batchId: string) {
+    const rows = await db
+      .select({ payload: events.payload })
+      .from(events)
+      .where(and(eq(events.type, 'ReadyForPickup'), eq(events.entityId, batchId)))
+      .orderBy(events.id);
+    return rows.map((row) => (row.payload as { boxCount: number }).boxCount);
+  }
+
+  /** The sweep, with this truck's notice first in the queue; what the arrival push counted, or null when none went. */
+  async function sweepArrival(clientId: string, chat: number | null) {
+    const [notice] = await noticesOf(clientId, NOTICE_ARRIVED);
+    await makeDue(notice!.id);
+    calls = [];
+    await sendDueArrivalNotices(DAY);
+    const t = clientLabels(null);
+    const push = chat === null ? undefined : callsTo(chat).find((c) => bodyOf(c).includes(t.readyTitle));
+    return push ? Number(new RegExp(`${t.arrivedTotal}: (\\d+) `).exec(htmlToPlain(bodyOf(push)))![1]) : null;
+  }
+
+  it('the first carton handed out ends the wait, and the push counts what already left', async () => {
+    const chat = newChat();
+    const client = await makeClient('LA', { chat });
+    const { batchId, land, take } = await onTheRoad(client.id, 4);
+    await land(0, 1, 2, 3);
+    const [waiting] = await noticesOf(client.id, NOTICE_ARRIVED);
+    // The truck is not closed, so the notice is still waiting for its window…
+    expect(waiting!.sendAfter.getTime()).toBeGreaterThan(Date.now() + 15 * 60_000);
+    await take(0);
+    // …and nobody waits for a window once the cargo is going out of the door.
+    const [released] = await noticesOf(client.id, NOTICE_ARRIVED);
+    expect(released!.status).toBe('pending');
+    expect(released!.sendAfter.getTime()).toBeLessThanOrEqual(Date.now());
+
+    // Four came, never «three»: the one he is holding arrived too.
+    expect(await sweepArrival(client.id, chat)).toBe(4);
+    expect(await toldSeller(batchId)).toEqual([4]);
+  });
+
+  it('somebody holding ALL of it is not told it has come — the seller still is', async () => {
+    const chat = newChat();
+    const client = await makeClient('LB', { chat });
+    const { batchId, land, take } = await onTheRoad(client.id, 2);
+    await land(0, 1);
+    await take(0, 1);
+    expect(await sweepArrival(client.id, chat)).toBeNull();
+    const [notice] = await noticesOf(client.id, NOTICE_ARRIVED);
+    expect(notice).toMatchObject({ status: 'skipped', lastError: 'nothing_landed' });
+    expect(await toldSeller(batchId)).toEqual([2]);
+  });
+
+  it('a second day’s cartons are told alone — not together with the ones told and taken yesterday', async () => {
+    const chat = newChat();
+    const client = await makeClient('LC', { chat });
+    const { batchId, land, take } = await onTheRoad(client.id, 4);
+    await land(0, 1, 2);
+    expect(await sweepArrival(client.id, chat)).toBe(3);
+    await take(0, 1, 2);
+    await land(3);
+    expect(await sweepArrival(client.id, chat)).toBe(1);
+    expect(await toldSeller(batchId)).toEqual([3, 1]);
+  });
+
+  it('…and the seller of a customer with NO Telegram hears the same two numbers', async () => {
+    // Most customers never linked the bot: their notice is settled «skipped»
+    // and carries no date of having been said — the seller WAS told all the
+    // same, and yesterday's three are not today's.
+    const client = await makeClient('LD');
+    const { batchId, land, take } = await onTheRoad(client.id, 4);
+    await land(0, 1, 2);
+    await sweepArrival(client.id, null);
+    await take(0, 1, 2);
+    await land(3);
+    await sweepArrival(client.id, null);
+    expect(await toldSeller(batchId)).toEqual([3, 1]);
+  });
+
+  it('a wave taken before it was told does not bring back the wave told before it', async () => {
+    const chat = newChat();
+    const client = await makeClient('LE', { chat });
+    const { batchId, land, take } = await onTheRoad(client.id, 4);
+    await land(0, 1);
+    expect(await sweepArrival(client.id, chat)).toBe(2);
+    await take(0, 1);
+    // The third carton lands and goes straight into his hands: nothing to say.
+    await land(2);
+    await take(2);
+    expect(await sweepArrival(client.id, chat)).toBeNull();
+    // The fourth is a wave of its own: a landing that wakes a settled notice
+    // starts one. Never «4 keldi» — the silence about the third used to wipe
+    // the date the first two were told on, and they were announced again.
+    await land(3);
+    expect(await sweepArrival(client.id, chat)).toBe(1);
+    // The seller heard every wave once, the one the customer took unannounced too.
+    expect(await toldSeller(batchId)).toEqual([2, 1, 1]);
   });
 });
 

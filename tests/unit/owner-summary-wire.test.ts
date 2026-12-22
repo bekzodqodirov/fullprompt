@@ -185,10 +185,13 @@ describe('one home per rule (review 5, #513)', () => {
     expect(bot).toContain('const permissionsOf = userPermissions;');
     const authorize = strip(read('src/modules/platform/rbac/authorize.ts'));
     expect(authorize.match(/innerJoin\(rolePermissions/g)).toHaveLength(1);
-    // Since DEBT-1 the one join is read role by role (`userRoleGrants`), and
-    // both the union the bot reads and the session's grants come from it.
-    expect(authorize).toContain('return grantsUnion(await userRoleGrants(userId));');
-    expect(authorize).toContain('const granted = await userRoleGrants(userId);');
+    // The join is `userPermissions`' own, and the session's grants are read
+    // through it — the per-role map (0126, DEBT-1) left with the counter's
+    // debt tick, the one rule that asked what ONE role was given.
+    const join = authorize.slice(authorize.indexOf('export async function userPermissions('));
+    expect(join.slice(0, join.indexOf('\n}'))).toContain('.innerJoin(rolePermissions');
+    expect(authorize).toContain('const granted = await userPermissions(userId);');
+    expect(authorize).toMatch(/permissions: granted,/);
   });
 });
 

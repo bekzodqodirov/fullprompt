@@ -542,7 +542,7 @@ export async function addTransaction(input: TransactionInput, ctx: AuditContext)
   const postedDeal = choice.kind === 'deal' ? choice.dealId : null;
   // A named deal must be THIS client's. The deal id steers the deferral
   // netting (#251) — a payment parked on another client's deal would quietly
-  // re-open their handover gate — and a select's value is a forged post until
+  // excuse their debt — and a select's value is a forged post until
   // the server has checked it (the inline-picker rule, #507).
   if (postedDeal) {
     const deal = await db.query.deals.findFirst({ where: eq(deals.id, postedDeal) });
@@ -623,12 +623,12 @@ export async function addTransaction(input: TransactionInput, ctx: AuditContext)
   // ONE transaction for every kind (0103): the client's money lock first,
   // the write, then the kurs farqi reconciler (Q14) — a payment that brings
   // a currency back to zero writes its «kurs farqi» in the same commit, or
-  // a crash in between would leave the client blocked at the warehouse.
+  // a crash in between would leave the client a debtor over a rate.
   //
   // A refund hands back an ADVANCE (U04, owner's answer A, 2026-09-25). One
   // larger than the client's credit used to become a new debt in silence —
   // a settled client handed $300 for lost cartons then «owed» $300 on five
-  // screens and the handover gate stopped his next cargo. So it is refused,
+  // screens. So it is refused,
   // and the sentence names the right path. The check and the insert share
   // the transaction under the client's lock, or two presses at once would
   // each see the whole advance; the balance is read on the transaction's own
@@ -1071,10 +1071,9 @@ export async function clientBalanceUsd(clientId: string): Promise<number> {
  * The part of a client's balance that has been deliberately put off.
  *
  * "I'll pay when it is all here" is a decision with an owner and an end
- * (docs/DEALS.md answer 4), and it is worth nothing unless the handover gate
- * honours it — otherwise the warehouse still refuses the cargo, the operator
- * still presses the override, and the reason goes back to being a Telegram
- * message nobody can find later.
+ * (docs/DEALS.md answer 4), and it is worth nothing unless every figure that
+ * calls a client a debtor honours it — the counter's line, the waiting list's
+ * «qarz» tag, the register of cargo released on debt.
  *
  * Only movements ON a deferred deal count, so an old unrelated debt keeps
  * blocking exactly as it should: the deferral was granted for one job, not for
@@ -1100,7 +1099,7 @@ export async function clientBalanceUsd(clientId: string): Promise<number> {
 /**
  * What counts as a LIVE deferral, in one place.
  *
- * Written once because two things ask it now — the handover gate through
+ * Written once because two things ask it now — the counter's debt line through
  * `deferredBalanceUsd`, and the paid-cargo walk (finance/paid-cartons.ts, the
  * KPI and the upsale), through `deferredPerDealSql`: there a deferral
  * settles its own deal's prices. A deferral whose
@@ -1236,9 +1235,9 @@ export function deferredPerDealSql(clientIds: string[]): SQL {
 
 /**
  * The client's deferred total — the per-job figures below summed by the one
- * `deferredTotal`, which the counter's gate (`issueBoxes`) also calls on the
- * same list, so the screen, the approval's snapshot and the gate cannot drift
- * apart by a rounding (#513).
+ * `deferredTotal`, which the handover (`issueCargo`) also calls on the same
+ * list, so the screen and the debt written on the handover cannot drift apart
+ * by a rounding (#513).
  */
 export async function deferredBalanceUsd(clientId: string): Promise<number> {
   return deferredTotal(await deferredDealsUsd(clientId));
@@ -1659,14 +1658,9 @@ export async function paymentsRegister(
 }
 
 /**
- * The debt the handover gate blocks on: the balance less what a live deferral
+ * The debt that is DUE at the counter: the balance less what a live deferral
  * excuses, to the cent. One home, because the counter and the waiting list's
  * «qarz» tag must say the same thing about the same client.
- *
- * Not `blockingDebtUsd`: `issue/approvals.ts` has an async one of that name
- * that reads the pool, and the tx-pool fence (rightly) matches by name — a
- * pure function sharing it reads as a pooled call inside the handover's
- * transaction.
  */
 export function blockingDebtOf(balanceUsd: number, deferredUsd: number): number {
   return Math.round((balanceUsd - deferredUsd) * 100) / 100;

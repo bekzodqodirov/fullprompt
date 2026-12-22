@@ -3,11 +3,15 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /**
- * The halves of the unpriced-cargo ban (0104) that call `authorize()` or live
+ * The halves of the unpriced-cargo rule (0104) that call `authorize()` or live
  * in a component, and so cannot be pressed from an integration test (#531 —
  * a service-level test of a form-fed path proves the service, not the
  * system). Source-shape on purpose; comments are stripped first, or a fence
  * matches the sentence explaining itself (#725).
+ *
+ * Since 2026-12-22 the rule stops NOTHING (the owner's 2b, docs/YUK-BERISH.md
+ * §1): the counter's tick, its two predicates and /approvals left with it, and
+ * so did their cases. What a price still decides is whom to TELL.
  */
 const strip = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
 const read = (path: string) => strip(readFileSync(path, 'utf8'));
@@ -18,50 +22,27 @@ const between = (src: string, from: string, to: string) => {
   return src.slice(start, end === -1 ? undefined : end);
 };
 
-describe('the ban at the counter', () => {
-  // REWRITTEN in 0114 (the owner's 2a), recorded rather than silently
-  // dropped (#974): this pinned the ACTION's `has('finance.debt_override')`
-  // check, which 0114 deletes on purpose — WHO may tick now depends on whose
-  // client it is, so the service asks `mayGrantDebt` with the actor and the
-  // action holds no second copy of the rule (#531). The same refusal code
-  // reaches the screen from the service.
-  it('the service asks both ticks, each by its own rule — the action holds no copy', () => {
-    const action = between(read('src/app/(protected)/issue/actions.ts'), 'export async function issueBoxesAction', '\n}');
-    expect(action).not.toContain("has('finance.debt_override')");
-    expect(action).toMatch(/issueBoxes\(parsed\.data, \{ actorId: actor\.id, \.\.\.meta \}, actor\)/);
-    const fn = between(read('src/modules/wms/issue/service.ts'), 'export async function issueBoxes', 'async function notifyUnpricedIssued');
-    // The price tick answers `mayOverridePrice` (the grant alone, as before
-    // 0114), the debt tick `mayGrantDebt` — two rules since the owner's 2a
-    // answered a question about debt only (the qarz judge's #12).
-    expect(fn).toContain("if (gated.length > 0 && input.priceOk && !mayOverridePrice(releaser)) throw new IssueError('price_override_forbidden');");
-    expect(fn).toContain("if (debtBlocks(balance, deferred) && input.debtOk && !mayGrant) throw new IssueError('debt_override_forbidden');");
-    // …and the list route draws each tick by the same predicate the service asks.
-    const route = read('src/app/api/issue/list/route.ts');
-    expect(route).toContain('const canOverridePrice = mayOverridePrice(actor);');
-    const screen = read('src/app/(protected)/issue/issue-screen.tsx');
-    expect(screen).toContain('{canOverridePrice && selectedGated.length > 0 && (');
-  });
-
-  it('the schema carries the tick, the screen posts it, the list route says which boxes are gated', () => {
-    expect(read('src/modules/wms/issue/service.ts')).toMatch(/priceOk: z\.boolean\(\)\.default\(false\)/);
-    const screen = read('src/app/(protected)/issue/issue-screen.tsx');
-    expect(between(screen, 'await issueBoxesAction({', '});')).toMatch(/\bpriceOk,/);
-    expect(screen).toContain('data-testid="issue-price-ok"');
-    const route = read('src/app/api/issue/list/route.ts');
-    expect(route).toMatch(/gated: gatedIds\.has\(row\.boxId\)/);
-    expect(route).toMatch(/\n\s+unpriced,\n/);
-  });
-
-  it('in issueBoxes: the ban read on the pool BEFORE the transaction, the price check AFTER the replay return', () => {
+describe('a price decides nothing at the counter', () => {
+  it('no price is asked before the cargo has left — the question comes after the commit, for the message alone', () => {
+    // The price rule reads the client's whole book of charges. Asked inside
+    // the press it would be both a ban he took away and a slow transaction
+    // over locked cartons; asked after it, it can only add a sentence.
     const service = read('src/modules/wms/issue/service.ts');
-    const fn = between(service, 'export async function issueBoxes', 'async function notifyUnpricedIssued');
-    expect(fn.indexOf('unpricedGate()')).toBeGreaterThan(-1);
-    expect(fn.indexOf('unpricedGate()')).toBeLessThan(fn.indexOf('db.transaction('));
-    expect(fn.indexOf('if (existing) return')).toBeLessThan(fn.indexOf('uncoveredBoxesOn(tx,'));
-    expect(fn.indexOf('uncoveredBoxesOn(tx,')).toBeLessThan(fn.indexOf('const needPrice'));
+    const press = between(service, 'export async function issueCargo', 'export async function unpricedIssuedAudience');
+    expect(press).not.toMatch(/unpricedGate\(|uncoveredBoxesOn\(|unpricedReceiptsOn\(|gatedAt\(/);
+    expect(press.indexOf('await notifyUnpricedIssued(')).toBeGreaterThan(press.indexOf('await db.transaction('));
+    const message = service.slice(service.indexOf('async function notifyUnpricedIssued'));
+    expect(message).toMatch(/uncoveredBoxesOn\(db, \{ kind: 'boxes', boxIds \}, \{ landedOnly: true \}\)/);
   });
 
-  it('issueBoxes is the ONLY writer of a client handover — the ban cannot be walked round', () => {
+  it('an EMPTY first day silences nobody: every unpriced carton is told (judge REM-5)', () => {
+    // While there was a ban, an emptied setting was its off switch. The same
+    // reading here would switch off the one message he asked for in its place.
+    const message = between(read('src/modules/wms/issue/service.ts'), 'async function notifyUnpricedIssued', 'const userIds = ');
+    expect(message).toContain("gate.state === 'off' || gatedAt(box.roadLandedAt, gate)");
+  });
+
+  it('issueCargo’s module is the ONLY writer of a client handover — the message cannot be walked round', () => {
     const writers: string[] = [];
     const walk = (dir: string) => {
       for (const name of readdirSync(dir)) {
@@ -73,17 +54,9 @@ describe('the ban at the counter', () => {
     walk('src');
     expect(writers).toEqual(['src/modules/wms/issue/service.ts']);
   });
+});
 
-  it('deciding is the override: /approvals’ action authorizes finance.debt_override itself', () => {
-    const action = between(
-      read('src/app/(protected)/issue/actions.ts'),
-      'export async function decideIssueApprovalAction',
-      'const meta',
-    );
-    expect(action).toContain("authorize('finance.debt_override')");
-    expect(action).not.toContain("authorize('finance.view')");
-  });
-
+describe('who hears about a price, and who may set one', () => {
   it('finishLoading tells about a priced carton it left behind — AFTER its transaction, with THIS press’s ids', () => {
     const fn = between(read('src/modules/wms/scanning/service.ts'), 'export async function finishLoading', 'async function notifyLoadSummary');
     const then = fn.indexOf('}).then(async (result) => {');

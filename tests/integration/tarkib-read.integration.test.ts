@@ -109,7 +109,6 @@ let memoryBefore = 0;
 const ved = (over: Record<string, unknown> = {}) => ({
   id: author,
   permissions: new Set(['ved.docs']),
-  roleGrants: new Map<string, ReadonlySet<string>>(),
   warehouseScoped: false,
   warehouseIds: [] as string[],
   roles: [] as string[],

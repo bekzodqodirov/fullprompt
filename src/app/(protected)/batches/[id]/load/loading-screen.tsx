@@ -66,6 +66,13 @@ interface Snapshot {
   /** `plate` (2026-12-10) is absent from a snapshot cached before it. */
   roadInbound?: { code: string; truck: string; plate?: string | null }[];
   /**
+   * Cartons of the plan's lots the books handed out by a COUNT (2026-12-22):
+   * the numbers are a guess, so one of them standing here is sent to the
+   * server, which puts it right — never the red «not on plan». Absent from an
+   * older snapshot — `?? []`.
+   */
+  countedOut?: string[];
+  /**
    * «🧾 Tax refund» (0153, docs/TAX-REFUND-BITIMSIZ.md §J4): the snapshot's
    * lots whose prixod is marked — ONE top-level list, never a per-carton
    * field. Absent from an older snapshot and on a server one migration
@@ -181,6 +188,8 @@ export function LoadingScreen({
           return tr('qr_less_count_only', { lot });
         case 'reserved_reason':
           return tr('reserved_reason');
+        case 'box_issued':
+          return tr('box_issued', { lot });
       }
     },
     [tr],
@@ -597,6 +606,10 @@ export function LoadingScreen({
     if (roadScan?.kind === 'inbound') {
       feedback('bad');
       setToast(`🚚 ${t('roadNotLanded', { truck: truckName(roadScan.truck, plateOfInbound(snapshot, roadScan.truck)) })}`);
+      return;
+    }
+    if ((snapshot.countedOut ?? []).some((c) => c.toUpperCase() === code.trim().toUpperCase())) {
+      void accept([code], { code, method, manualReason });
       return;
     }
     // Nothing on this batch's plan — red confirm flow.

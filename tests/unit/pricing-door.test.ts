@@ -5,9 +5,9 @@ import { pricingSight } from '@/modules/wms/finance/pricing-view';
 
 /**
  * Every link to «Partiya moliyasi» asks ONE predicate (0104): the unpriced
- * list's truck cells, /approvals' «narx qo'yish →». A link that bounces is
- * worse than no link, so the predicate must say yes exactly for the people
- * the page admits — over the seeded roles, because the matrix is his to edit.
+ * list's truck cells. A link that bounces is worse than no link, so the
+ * predicate must say yes exactly for the people the page admits — over the
+ * seeded roles, because the matrix is his to edit.
  */
 const perms = (role: keyof typeof ROLE_MATRIX) => new Set<string>(ROLE_MATRIX[role]);
 

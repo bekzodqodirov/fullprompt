@@ -127,11 +127,20 @@ describe('the stocktake cannot write one off (decision 33)', () => {
   it('the snapshot flags both kinds and the write-off refuses both, posted or not', () => {
     const snapshot = body(INVENTORY, 'inventorySnapshot');
     expect(snapshot).toMatch(/qrless: sql<boolean>`\$\{qrlessJoinedSql\(\)\}`/);
-    expect(snapshot).toMatch(/countMoved: sql<boolean>`\$\{lastScanIsCountSql\(sql`\$\{boxes\}`\)\}`/);
+    // Two ways a carton is without a witness (docs/YUK-BERISH.md §7): the last
+    // press on IT was a count, or cartons of its lot left by one — then which
+    // numbers remain on the shelf is unknown, whatever its own history says.
+    const noWitness = (warehouse: string) =>
+      '(${lastScanIsCountSql(sql`${boxes}`)} OR ${boxes.lotId} IN ${lotsCountedOutSql(' + warehouse + ')})`';
+    expect(snapshot).toContain('countMoved: sql<boolean>`' + noWitness('warehouseId'));
     const reconcile = body(INVENTORY, 'reconcileInventory');
+    expect(reconcile).toContain('const noWitness = sql`' + noWitness('input.warehouseId'));
     const lost = reconcile.slice(reconcile.indexOf('const lost = await tx'));
     expect(lost).toContain('NOT ${qrlessBoxSql()}');
-    expect(lost).toContain('NOT ${lastScanIsCountSql(sql`${boxes}`)}');
+    expect(lost).toContain('NOT ${noWitness}');
+    // …and what is refused is the same question, so nothing is dropped unnamed.
+    const kept = reconcile.slice(reconcile.indexOf('const kept = await tx'), reconcile.indexOf('const lost = await tx'));
+    expect(kept).toContain('(${qrlessBoxSql()} OR ${noWitness})');
   });
 });
 
