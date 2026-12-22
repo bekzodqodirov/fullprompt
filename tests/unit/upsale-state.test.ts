@@ -205,6 +205,8 @@ const upsaleRow = (state: UpsaleState, over: Partial<UpsaleRow> = {}): UpsaleRow
   section: 'rastamojka',
   clientPriceUsd: 1300,
   floorUsd: 1000,
+  grossUsd: 300,
+  sharePct: 100,
   upsaleUsd: 300,
   promisedUsd: 300,
   cargoReceipts: 1,

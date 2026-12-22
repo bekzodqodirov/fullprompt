@@ -4184,6 +4184,15 @@ skips). Judged by four lenses, reviewed as built by three with a skeptic each (2
 reviewed (10 upheld), and those answers checked twice more (7 upheld, then nits only) — 0 refuted, all fixed. DEPLOY: `/api/version` today, tg-listen rebuilt, the accountant's Telegram linked, issuing
 warehouses ticked and keepers scoped. OPEN with him: the act «× N» or codes; codes joined by a shared phone.
 
+**Round — sotuvchi KPI va ulushi (2026-12-22; DECISIONS #1935-#1938; NO migration, ledger 155).** His «qaysi yuklar
+bular … upsale ham qaysi nimada … 50% izini beramiz», then «Hamma to'lanmaganiga 50%». The seller's share is
+`(price − floor) × arrived cargo × upsale_seller_pct` (setting, 50; `upsale_seller_pct_from` ships empty = every unpaid
+offer), applied ONLY inside `payableOffersSql` whose `share` argument is REQUIRED; paid rows read `payout_usd`
+(`shareShownOf`), nothing is clawed back. `/upsale/yuklar?hodim=&dan=&gacha=` = the prixods behind a seller's kub
+(`stampedReceipts`, the figure's own cartons; `paidM3ByReceipt`; door `maySeeSellerCargo`), linked from /upsale, /hodimlar,
+/reports/sotuvchilar and the profile. Each /upsale row names its deal and prixods (`upsaleSources`). Old suites pin 100 %
+through `tests/fixtures/upsale-share.ts`.
+
 **Latest migration: 0154** (`tariff_lists`, `when` …133; ledger must reach **155**). Before
 it: 0153 (`taxrefund_bitimsiz`, `when` …132). Before
 it: 0152 (`new_client_card`, `when` …131). Before

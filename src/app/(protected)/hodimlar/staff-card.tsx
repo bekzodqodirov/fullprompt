@@ -39,6 +39,7 @@ export async function StaffCard({
   payable,
   kpiUnavailable,
   ownHref,
+  cargoHref,
   upsale,
   upsaleHref,
   mayPay,
@@ -69,6 +70,8 @@ export async function StaffCard({
   kpiUnavailable: boolean;
   /** This person's own pass (`?hodim=`) — the fast one, where «KPI to'lash» still is. */
   ownHref: string;
+  /** The prixods this month's kub is summed from. */
+  cargoHref: string;
   /** null = this viewer is not shown a colleague's upsale (`maySeeStaffUpsale`). */
   upsale: { earnedUsd: number; payableUsd: number; notComputed: number } | null;
   upsaleHref: string;
@@ -265,6 +268,11 @@ export async function StaffCard({
             <p className="text-2xs text-ink-600" data-testid="staff-kpi-ftl">
               🚛 {t('ftlLine', { m3: ftl.m3.toFixed(2), n: ftl.receipts })}
             </p>
+          ) : null}
+          {kpi || ftl ? (
+            <Link href={cargoHref} className="inline-block py-1 text-xs font-semibold text-brand-700" data-testid="staff-kpi-cargo">
+              📦 {t('whichCargo')} →
+            </Link>
           ) : null}
           {kpi && !kpi.closed ? <p className="text-2xs text-ink-500">{t('monthOpen', { day: closesOn })}</p> : null}
           {payable ? (

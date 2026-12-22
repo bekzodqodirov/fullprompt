@@ -35,8 +35,8 @@ export async function mintFifoJobs(sql: postgres.Sql): Promise<{ offerA: string;
         VALUES (gen_random_uuid(), ${`UE-${tag}-${letter}`}, ${client!.id}, ${stage.id}, 'e2e', ${seller.id})
         RETURNING id`;
       const [receipt] = await tx<{ id: string }[]>`
-        INSERT INTO receipts (id, warehouse_id, client_id, deal_id, status, confirmed_at, created_by, confirmed_by)
-        VALUES (gen_random_uuid(), ${yw.id}, ${client!.id}, ${deal!.id}, 'confirmed', now(), ${seller.id}, ${seller.id})
+        INSERT INTO receipts (id, number, sales_manager_id, warehouse_id, client_id, deal_id, status, confirmed_at, created_by, confirmed_by)
+        VALUES (gen_random_uuid(), ${`UE-${tag}-P${letter}`}, ${seller.id}, ${yw.id}, ${client!.id}, ${deal!.id}, 'confirmed', now(), ${seller.id}, ${seller.id})
         RETURNING id`;
       const [lot] = await tx<{ id: string }[]>`
         INSERT INTO receipt_lots (id, receipt_id, seq, product_name_zh, box_count, total_weight_kg, total_volume_m3)

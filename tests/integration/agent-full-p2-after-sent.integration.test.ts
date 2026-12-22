@@ -49,6 +49,7 @@ import { quoteHistoryFor } from '@/modules/wms/calc/history';
 import { payableOffersSql } from '@/modules/wms/calc/upsale';
 import { payUpsale, upsaleRows } from '@/modules/wms/calc/upsale-service';
 import { arriveOnDeal, removeArrived } from '../fixtures/deal-cargo';
+import { pinUpsaleShare } from '../fixtures/upsale-share';
 
 /**
  * The full AI seller, part 2, package P4 against a real database (SPEC-P2-v2 §2.4, §2.4a, §3.2, §3.4): what a reply
@@ -355,7 +356,9 @@ async function afterSentJobs(outboxId: string) {
     SELECT id::text, state::text, retry_limit, data->>'outboxId' AS outbox FROM pgboss.job WHERE name = ${JOB_AGENT_AFTER_SENT} AND id = ${outboxId}::uuid`);
 }
 
+let restoreShare: () => Promise<void> = async () => {};
 beforeAll(async () => {
+  restoreShare = await pinUpsaleShare(100);
   agentSnapshot = await readAgentConfig();
   if (!agentSnapshot) throw new Error('0138 is not applied on this database');
   for (const key of SETTING_KEYS) settingsBefore.set(key, await rawSetting(key));
@@ -417,6 +420,7 @@ afterEach(() => {
 });
 
 afterAll(async () => {
+  await restoreShare();
   try {
     if (madeOutbox.length) {
       // By the job's id and by the row it names: a job queued under another id (a red proof's) names the row too.
@@ -833,7 +837,7 @@ describe('commission is never paid to a machine (§2.4a)', () => {
   const unpaidOn = async (dealId: string, machineOffers: boolean) =>
     (
       await db.execute<{ id: string; payable_usd: string }>(
-        sql`SELECT id::text, payable_usd::text FROM (${payableOffersSql({ machineOffers })}) p WHERE p.entity_id = ${dealId}::uuid AND p.payout_expense_id IS NULL`,
+        sql`SELECT id::text, payable_usd::text FROM (${payableOffersSql({ machineOffers, share: { pct: 100, from: '' } })}) p WHERE p.entity_id = ${dealId}::uuid AND p.payout_expense_id IS NULL`,
       )
     ).map((r) => [r.id, Number(r.payable_usd)]);
   const listed = async (offerId: string, sellerFilter: string) =>
@@ -867,8 +871,8 @@ describe('commission is never paid to a machine (§2.4a)', () => {
 
   it('the rendered fragment with the probe false carries no word of agent_offers', () => {
     const dialect = new PgDialect();
-    expect(dialect.sqlToQuery(payableOffersSql({ machineOffers: false })).sql).not.toContain('agent_offers');
-    expect(dialect.sqlToQuery(payableOffersSql({ machineOffers: true })).sql).toContain('agent_offers');
+    expect(dialect.sqlToQuery(payableOffersSql({ machineOffers: false, share: { pct: 100, from: '' } })).sql).not.toContain('agent_offers');
+    expect(dialect.sqlToQuery(payableOffersSql({ machineOffers: true, share: { pct: 100, from: '' } })).sql).toContain('agent_offers');
   });
 });
 

@@ -389,6 +389,7 @@ async function StaffList({
               payable={payables.get(person.id)}
               kpiUnavailable={failed.kpi && kpiSellers.has(person.id)}
               ownHref={`/hodimlar?oy=${month}&hodim=${person.id}`}
+              cargoHref={`/upsale/yuklar?hodim=${person.id}&dan=${month}-01&gacha=${monthEndDay(month)}`}
               upsale={seesUpsale ? (upsaleBySeller.get(person.id) ?? null) : null}
               upsaleHref={`/upsale?hodim=${person.id}&dan=${month}-01&gacha=${monthEndDay(month)}`}
               mayPay={mayPay}

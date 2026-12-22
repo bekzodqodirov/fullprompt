@@ -12,13 +12,19 @@ import {
   bySeller,
   earnedOf,
   pendingBelowFloor,
+  shareShownOf,
   upsaleRows,
+  upsaleSources,
   UPSALE_CAP,
   type UpsaleRow,
+  type UpsaleSource,
 } from '@/modules/wms/calc/upsale-service';
 import { PageHeader } from '@/components/ui/page';
 import { hrefWith } from '@/components/list/board-filter';
 import { CategoryForm, PayForm, ReleaseButton } from './pay-form';
+import { SourceBlock } from './source-block';
+import { receiptsReadableBy } from '@/modules/wms/receipts/read-door';
+import { canWriteDeal } from '@/modules/wms/deals/service';
 import { hintOf, STATE_CLASS, stateKeyOf } from './state-words';
 import { tashkentDay } from '@/modules/platform/time/tashkent';
 import { db } from '@/modules/platform/db/client';
@@ -61,6 +67,8 @@ export default async function UpsalePage({
 
   let rows: UpsaleRow[] = [];
   let truncated = false;
+  let sources = new Map<string, UpsaleSource>();
+  let openReceipts = new Set<string>();
   let pending: Awaited<ReturnType<typeof pendingBelowFloor>> = [];
   let cargo: StampedCargo[] = [];
   let ftlBySeller = new Map<string, StampedCargo>();
@@ -77,6 +85,11 @@ export default async function UpsalePage({
     });
     rows = res.rows;
     truncated = res.truncated;
+    sources = await upsaleSources(rows);
+    openReceipts = await receiptsReadableBy(
+      actor,
+      [...sources.values()].flatMap((s) => s.receipts),
+    );
     // The seller's cargo is the RECEIPT's seller stamp now, the KPI's one
     // reader (0117) — the deal-owner attribution this block had (#1047/#1055)
     // is overturned by his 1a: «the client card's seller», on the day the
@@ -131,6 +144,16 @@ export default async function UpsalePage({
   };
   // A job whose arrived cargo is already paid for moves nothing (4b).
   const payable = rows.filter((r) => r.state === 'payable' && r.payableUsd > 0.009);
+  const mayOpenDeal = canWriteDeal(actor.permissions);
+  const sourceBlock = (r: UpsaleRow) => (
+    <SourceBlock source={sources.get(r.entityId) ?? null} dealId={r.entityId} mayOpenDeal={mayOpenDeal} openReceipts={openReceipts} />
+  );
+  // How the share was made: the whole upsale on the arrived cargo × the
+  // seller's percent. Not on a paid row — its percent was that day's.
+  const shareLine = (r: UpsaleRow) =>
+    r.state === 'paid' || r.cargoReceipts === 0
+      ? null
+      : t('shareOf', { gross: money(r.grossUsd), pct: r.sharePct, share: money(r.upsaleUsd) });
   // «Kelishilgan … · kelgan yuk …» (4b): the share is the promise scaled by
   // the cargo that arrived, so both are said beside it.
   const cargoLine = (r: UpsaleRow) =>
@@ -187,7 +210,7 @@ export default async function UpsalePage({
         <p className="w-full text-2xs text-ink-500">{t('periodHint')}</p>
         {/* The rule, said once (his 3a): which money opens a share. */}
         <p className="w-full text-2xs text-ink-500" data-testid="upsale-rule">
-          {t('paidRule')}
+          {t('shareRule')} {t('paidRule')}
         </p>
       </form>
 
@@ -239,7 +262,15 @@ export default async function UpsalePage({
                     )}
                   </td>
                   <td className="py-1 pr-2 text-right font-mono tabular-nums">{c.receipts}</td>
-                  <td className="py-1 pr-2 text-right font-mono font-semibold tabular-nums">{c.m3.toFixed(2)}</td>
+                  <td className="py-1 pr-2 text-right font-mono font-semibold tabular-nums">
+                    <Link
+                      href={`/upsale/yuklar?hodim=${c.sellerId}&dan=${period.dan}&gacha=${period.gacha}`}
+                      className="text-brand-700 underline"
+                      data-testid="upsale-cargo-link"
+                    >
+                      {c.m3.toFixed(2)}
+                    </Link>
+                  </td>
                   <td className="py-1 pr-2 text-right font-mono tabular-nums">{Math.round(c.kg)}</td>
                   <td className="py-1 text-right font-mono tabular-nums text-ink-500">
                     {ftlBySeller.get(c.sellerId) ? `${ftlBySeller.get(c.sellerId)!.m3.toFixed(2)} m³` : '—'}
@@ -348,7 +379,7 @@ export default async function UpsalePage({
               <li key={r.offerId} className="card !p-3" data-testid="upsale-row" data-offer={r.offerId}>
                 <div className="flex flex-wrap items-baseline gap-2">
                   <span className="font-mono text-base font-bold tabular-nums">
-                    {money(r.upsaleUsd)}
+                    {money(shareShownOf(r))}
                   </span>
                   <span className={STATE_CLASS[r.state]} data-testid="upsale-state" data-state={r.state}>
                     {t(stateKeyOf(r))}
@@ -357,6 +388,11 @@ export default async function UpsalePage({
                     {format.dateTime(r.offeredAt, { dateStyle: 'short' })}
                   </span>
                 </div>
+                {shareLine(r) ? (
+                  <p className="text-2xs text-ink-600" data-testid="upsale-share-line">
+                    {shareLine(r)}
+                  </p>
+                ) : null}
                 <p className="text-2xs text-ink-600" data-testid="upsale-cargo">
                   {cargoLine(r)}
                 </p>
@@ -376,6 +412,7 @@ export default async function UpsalePage({
                   {r.clientCode ?? ''} {r.clientName ?? ''}
                   {scope === 'all' ? ` · ${r.sellerName ?? '—'}` : ''}
                 </p>
+                {sourceBlock(r)}
                 {/* «Tannarx korinmasin sotuvchiga» (owner, 2026-08-25): the
                     floor prints only where law 4 already shows costs. The
                     seller keeps their price and their share — the two
@@ -411,6 +448,7 @@ export default async function UpsalePage({
                       {scope === 'all' ? <td className="p-2">{r.sellerName ?? '—'}</td> : null}
                       <td className="p-2">
                         {r.clientCode ?? ''} {r.clientName ?? ''}
+                        {sourceBlock(r)}
                       </td>
                       <td className="p-2 text-right font-mono tabular-nums">
                         {money(r.clientPriceUsd)}
@@ -421,7 +459,10 @@ export default async function UpsalePage({
                         </td>
                       ) : null}
                       <td className="p-2 text-right font-mono font-semibold tabular-nums">
-                        {money(r.upsaleUsd)}
+                        {money(shareShownOf(r))}
+                        {shareLine(r) ? (
+                          <span className="block font-sans text-2xs font-normal text-ink-600">{shareLine(r)}</span>
+                        ) : null}
                         <span className="block font-sans text-2xs font-normal text-ink-500">
                           {cargoLine(r)}
                         </span>
