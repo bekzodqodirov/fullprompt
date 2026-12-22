@@ -1,8 +1,8 @@
 import 'dotenv/config';
 import { moveReceipt } from '@/modules/wms/receipts/move';
-import { and, eq, gte, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { db, pgClient } from '@/modules/platform/db/client';
 import {
   attachments,
@@ -18,6 +18,8 @@ import {
   issueApprovals,
   notifications,
   roles,
+  settings,
+  telegramLinks,
   userRoles,
   users,
   warehouses,
@@ -27,19 +29,10 @@ import { recordVerdict, submitPlan } from '@/modules/wms/planning/service';
 import { departBatch, finishLoading, ingestLoadScans } from '@/modules/wms/scanning/service';
 import { finishUnload, ingestUnloadScans } from '@/modules/wms/scanning/unload';
 import { acceptFoundBox } from '@/modules/wms/inventory/service';
-import { IssueError, issueBoxes } from '@/modules/wms/issue/service';
-import {
-  ApprovalError,
-  approvalRecipients,
-  approvalStateFor,
-  decideIssueApproval,
-  lockLiveApproval,
-  pendingApprovals,
-  requestIssueApproval,
-} from '@/modules/wms/issue/approvals';
-import { approvalCovers } from '@/modules/wms/issue/approval-covers';
+import { unpricedIssuedAudience } from '@/modules/wms/issue/service';
 import { addTransaction, voidTransaction } from '@/modules/wms/finance/service';
 import {
+  gatedAt,
   unattachedChargesByClient,
   uncoveredBoxesOn,
   unpricedGate,
@@ -48,32 +41,32 @@ import {
 } from '@/modules/wms/finance/unpriced';
 import { unbilledArrived } from '@/modules/wms/reports/business';
 import { tashkentDay } from '@/modules/platform/time/tashkent';
-import { approvalCounts } from '@/modules/wms/reports/dashboard-math';
 import { withoutJit } from '@/modules/platform/db/no-jit';
-import { wholeLedger } from '../fixtures/money-actor';
-import { deleteDebtReleasedFor } from '../fixtures/debt-released';
-import { companyMoneySight, type DebtReleaser } from '@/modules/wms/finance/scope';
+import { issueBoxes } from '../fixtures/issue';
+import { companyMoneySight } from '@/modules/wms/finance/scope';
 import { debtReleases } from '@/modules/wms/debt/releases';
 import { clientFeed } from '@/modules/wms/crm/feed';
-import { ROLE_MATRIX } from '@/modules/platform/rbac/catalog';
 
 /**
- * «Narx qo'yilmagan yuk» — the ONE rule behind the handover ban, the
- * accountant's list and the dashboard (the owner's 2026-09-25 answers: Q3b
- * the ban, Q4c all history, Q2 the found-back carton, Q1 the local leg,
- * answer 7 the split prixod), and the approval that answers both questions a
- * counter can ask.
+ * «Narx qo'yilmagan yuk» — the ONE rule behind the accountant's message at the
+ * handover, the accountant's list and the dashboard (the owner's 2026-09-25
+ * answers: Q4c all history, Q2 the found-back carton, Q1 the local leg,
+ * answer 7 the split prixod). The BAN those answers came with is gone (his 2b
+ * of 2026-12-22, docs/YUK-BERISH.md): cargo with no price goes out like any
+ * other, and the accountant hears «💰 Narxsiz yuk berildi». So every case
+ * that used to read a refusal at the counter reads the message instead — same
+ * rule, same door, the count of cartons somebody still has to charge for.
  *
  * Every step goes through the real doors — confirmReceipt, the plan and its
  * verdict, the loading scans, departBatch, the unload scans, finishUnload,
- * acceptFoundBox, addTransaction, issueBoxes, the approval service — because
- * each clause here is a disagreement between two correct halves about
- * membership.
+ * acceptFoundBox, addTransaction, issueCargo — because each clause here is a
+ * disagreement between two correct halves about membership.
  *
- * Money lives in 1613 (no other file's year). The ban's instant is the
- * migration's own moment, so every landing here is after it and gated; a
- * carton that must sit BEFORE it has its own landing rows moved to 2020 by
- * a direct UPDATE. This file never writes a global setting (#183).
+ * Money lives in 1613 (no other file's year). The accounting day
+ * (`unpriced_gate_since`) is the migration's own moment, so every landing here
+ * is after it; a carton that must sit BEFORE it has its own landing rows moved
+ * to 2020 by a direct UPDATE. One case empties that setting and puts it back
+ * in its own `finally` (#183).
  */
 
 const S = String(Date.now()).slice(-6);
@@ -84,9 +77,9 @@ let gate: GateSince;
 const W: Record<'yw' | 'and' | 'tas', string> = { yw: '', and: '', tas: '' };
 const madeClients: string[] = [];
 const madeDeals: string[] = [];
+const madeUsers: string[] = [];
 const ctx = () => ({ actorId });
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-const startedAt = new Date();
 
 async function mintWarehouse(code: string, country: string, type: string) {
   const [row] = await db
@@ -221,54 +214,61 @@ async function charge(
   );
 }
 
+interface Told {
+  id: string;
+  userId: string;
+  text: string;
+}
+
+/** Every «narxsiz yuk berildi» copy naming this client's code, oldest first. */
+async function toldOf(clientId: string): Promise<Told[]> {
+  const { clientCode } = (await db.query.clients.findFirst({ where: eq(clients.id, clientId) }))!;
+  const rows = await db
+    .select({ id: notifications.id, userId: notifications.userId, payload: notifications.payload })
+    .from(notifications)
+    .where(
+      and(
+        eq(notifications.type, 'UnpricedIssued'),
+        sql`${notifications.payload}->>'text' LIKE ${`%${clientCode}: %`}`,
+      ),
+    )
+    .orderBy(notifications.createdAt, notifications.id);
+  return rows.map((row) => ({ id: row.id, userId: row.userId, text: String((row.payload as { text: string }).text) }));
+}
+
 /**
- * A handover through the real door. A price is a DEBT the moment it is typed,
- * so the debt gate would answer first for every priced client here; it is its
- * own question with its own tests (finance, issue-approvals), so this file
- * ticks it by default and asks the PRICE question alone — the composition
- * case passes `debtOk: false` on purpose.
+ * A handover through the real door — nothing refuses it any more — answered
+ * with HOW MANY of its cartons the accountant was told left with no price:
+ * the sum of the message's own lines («N12AB: 3 karobka · prixod …»), 0 when
+ * nobody was told anything.
  */
-async function issue(
-  clientId: string,
-  warehouseId: string,
-  boxIds: string[],
-  opts: { priceOk?: boolean; debtOk?: boolean; debtNote?: string; handoverId?: string; as?: DebtReleaser } = {},
-): Promise<string> {
-  try {
-    await issueBoxes(
-      {
-        handoverId: opts.handoverId ?? uuidv4(),
-        clientId,
-        warehouseId,
-        boxIds,
-        personName: 'Oluvchi',
-        personPhone: '+998901112233',
-        debtOk: opts.debtOk ?? true,
-        // The tick this file uses by default says why (0126, D4a) — the
-        // debt question stays answered and the PRICE one is asked alone.
-        debtNote: opts.debtNote ?? 'narxsiz izoh',
-        priceOk: opts.priceOk ?? false,
-      },
-      ctx(),
-      opts.as ?? wholeLedger(actorId),
-    );
-    return 'ok';
-  } catch (err) {
-    if (err instanceof IssueError) return err.code;
-    throw err;
-  }
+async function issue(clientId: string, warehouseId: string, boxIds: string[], pressId?: string): Promise<number> {
+  const before = new Set((await toldOf(clientId)).map((row) => row.id));
+  await issueBoxes({ pressId, clientId, warehouseId, boxIds }, ctx());
+  const fresh = (await toldOf(clientId)).filter((row) => !before.has(row.id));
+  if (fresh.length === 0) return 0;
+  // One message per press, however many people read it.
+  expect(new Set(fresh.map((row) => row.text)).size).toBe(1);
+  expect(new Set(fresh.map((row) => row.userId)).size).toBe(fresh.length);
+  return [...fresh[0]!.text.matchAll(/^\S+: (\d+) karobka/gm)].reduce((sum, line) => sum + Number(line[1]), 0);
 }
 
 async function listed(clientIds: string[]) {
-  return unpricedReceiptsOn(db, { kind: 'clients', clientIds }, gate);
+  return unpricedReceiptsOn(db, { kind: 'clients', clientIds });
 }
 
 async function uncovered(clientId: string) {
   return uncoveredBoxesOn(db, { kind: 'client', clientId }, { landedOnly: true });
 }
 
-async function approve(approvalId: string) {
-  await decideIssueApproval({ approvalId, verdict: 'approved' }, ctx(), wholeLedger(actorId));
+/** Uncovered cartons still on a shelf that landed by road on or after the accounting day — what a handover would tell. */
+async function wouldTell(clientId: string, receiptId: string) {
+  return (await uncovered(clientId)).filter(
+    (box) =>
+      box.receiptId === receiptId &&
+      (box.status === 'ready_for_pickup' || box.status === 'in_stock') &&
+      gatedAt(box.roadLandedAt, gate),
+  ).length;
 }
 
 beforeAll(async () => {
@@ -282,9 +282,9 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  // Money first (all of it this file's clients'), then the approvals, then
-  // the configuration: a warehouse an audited action touched is DEACTIVATED,
-  // never deleted (audit_log FK). The cargo stays, as in m4-unload.
+  // Money first (all of it this file's clients'), then the configuration: a
+  // warehouse an audited action touched is DEACTIVATED, never deleted
+  // (audit_log FK). The cargo stays, as in m4-unload.
   if (madeClients.length) {
     await db.delete(clientTransactions).where(inArray(clientTransactions.clientId, madeClients));
     // Every unload here claims a «yukingiz keldi» row for a fixture client:
@@ -292,13 +292,18 @@ afterAll(async () => {
     // and its queue is capped (arrival-staff and client-notices read the
     // first 200). Data this file made, gone with it.
     await db.delete(clientNotices).where(inArray(clientNotices.clientId, madeClients));
-    // A release on debt tells the DEMO owner and accountant (0126, D6a):
-    // rows no other cleanup here reaches.
-    await deleteDebtReleasedFor(madeClients);
-    await db
-      .update(issueApprovals)
-      .set({ status: 'refused', expiresAt: null, decidedBy: actorId, decidedAt: new Date() })
-      .where(and(inArray(issueApprovals.clientId, madeClients), inArray(issueApprovals.status, ['pending', 'approved'])));
+    // Every handover below tells the DEMO people who read the reports that
+    // cargo left with no price: rows no other cleanup here reaches.
+    for (const clientId of madeClients) {
+      const ids = (await toldOf(clientId)).map((row) => row.id);
+      if (ids.length) await db.delete(notifications).where(inArray(notifications.id, ids));
+    }
+    await db.delete(issueApprovals).where(inArray(issueApprovals.clientId, madeClients));
+  }
+  if (madeUsers.length) {
+    await db.delete(telegramLinks).where(inArray(telegramLinks.userId, madeUsers));
+    await db.delete(userRoles).where(inArray(userRoles.userId, madeUsers));
+    await db.delete(users).where(inArray(users.id, madeUsers));
   }
   await db.update(warehouses).set({ active: false }).where(inArray(warehouses.id, Object.values(W).filter(Boolean)));
   await pgClient.end();
@@ -325,13 +330,15 @@ describe('the rule — which cargo has a price', () => {
 
     const rows = await listed([x, y]);
     expect(rows.map((r) => r.receiptId)).toEqual([a2.receiptId]);
-    expect(rows[0]).toMatchObject({ boxes: 3, issuedBoxes: 0, gatedBoxes: 3, walkIn: false });
+    expect(rows[0]).toMatchObject({ boxes: 3, issuedBoxes: 0, walkIn: false });
     expect(rows[0]!.arrivalTrucks.map((truckRow) => truckRow.batchId)).toEqual([t.id]);
 
-    // The ban at the counter: Y's cargo has no price and landed by road.
-    expect(await issue(y, W.tas, a2.boxIds)).toBe('price_block');
-    // X's is priced and goes.
-    expect(await issue(x, W.tas, a1.boxIds)).toBe('ok');
+    // At the counter: Y's cargo goes and the accountant hears about all three…
+    expect(await issue(y, W.tas, a2.boxIds)).toBe(3);
+    // …X's is priced, and nobody is told anything.
+    expect(await issue(x, W.tas, a1.boxIds)).toBe(0);
+    // The list keeps the cargo that left: the money is owed all the same.
+    expect((await listed([x, y])).map((r) => [r.receiptId, r.boxes, r.issuedBoxes])).toEqual([[a2.receiptId, 3, 3]]);
   });
 
   it('S3: a prixod split over two cross-border trucks, priced once, is covered whole (answer 7)', async () => {
@@ -344,7 +351,7 @@ describe('the rule — which cargo has a price', () => {
     await charge(z, 800, { batchId: t1.id });
 
     expect(await listed([z])).toEqual([]);
-    expect(await issue(z, W.tas, p.boxIds)).toBe('ok');
+    expect(await issue(z, W.tas, p.boxIds)).toBe(0);
   });
 
   it('a charge on the prixod’s DEAL covers it', async () => {
@@ -382,7 +389,7 @@ describe('the rule — which cargo has a price', () => {
     expect((await listed([c])).map((row) => row.receiptId).sort()).toEqual(
       [p.receiptId, q.receiptId, r.receiptId].sort(),
     );
-    expect(await issue(c, W.tas, p.boxIds)).toBe('price_block');
+    expect(await issue(c, W.tas, p.boxIds)).toBe(2);
     // Case 20: ONE $50, not $50 per unpriced prixod.
     expect((await unattachedChargesByClient(db, [c])).get(c)).toEqual({ cardOnlyUsd: 50, elsewhereUsd: 0 });
   });
@@ -421,7 +428,7 @@ describe('U25 — a carton that rode without a load scan', () => {
     // …and it covers the carton everywhere the rule is asked.
     expect(await listed([u])).toEqual([]);
     expect((await unbilledArrived()).some((row) => row.clientId === u)).toBe(false);
-    expect(await issue(u, W.tas, lu.boxIds)).toBe('ok');
+    expect(await issue(u, W.tas, lu.boxIds)).toBe(0);
   });
 });
 
@@ -441,25 +448,25 @@ describe('Q2 — a carton scanned onto A and found back at the origin', () => {
     return { c, p, a, b, priceTx: (priced ?? after)! };
   }
 
-  it('(a) A priced AFTER the find: the found carton is listed and refused as unpriced — B is where it is priced', async () => {
+  it('(a) A priced AFTER the find: the found carton is listed and told as unpriced — B is where it is priced', async () => {
     const { c, p, a, b } = await fourPlusOne('F', 'after_find');
     const rows = await listed([c]);
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ receiptId: p.receiptId, boxes: 1, gatedBoxes: 1 });
+    expect(rows[0]).toMatchObject({ receiptId: p.receiptId, boxes: 1 });
     // The price on A was typed seeing A without this carton: it is right
     // where it is, so the carton is NOT «priced on another truck».
     expect(rows[0]!.elsewhere).toEqual([]);
     expect(rows[0]!.arrivalTrucks.map((t) => t.batchId)).toEqual([b.id]);
-    expect(await issue(c, W.tas, [p.boxIds[4]!])).toBe('price_block');
+    expect(await issue(c, W.tas, [p.boxIds[4]!])).toBe(1);
     // The four that rode A are covered by A's price.
-    expect(await issue(c, W.tas, p.boxIds.slice(0, 4))).toBe('ok');
-    // Priced on B → covered.
+    expect(await issue(c, W.tas, p.boxIds.slice(0, 4))).toBe(0);
+    // Priced on B → covered, though the carton has already left the shelf.
     await charge(c, 150, { batchId: b.id });
     expect(await listed([c])).toEqual([]);
     void a;
   });
 
-  it('(b) A priced BEFORE the find: listed with «narx A da», refused price_elsewhere; void + re-enter clears the tag', async () => {
+  it('(b) A priced BEFORE the find: listed with «narx A da», still unpriced; void + re-enter clears the tag', async () => {
     const { c, p, a, b, priceTx } = await fourPlusOne('G', 'before_find');
     // A carries a plate (2026-12-10): the chip and the arrival link name the
     // truck with it beside the code; the code stays the key. B has none.
@@ -468,7 +475,8 @@ describe('Q2 — a carton scanned onto A and found back at the origin', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]!.elsewhere).toEqual([{ batchId: a.id, code: a.code, plate: '40B777AA', usd: 600 }]);
     expect(rows[0]!.arrivalTrucks).toEqual([{ batchId: b.id, code: b.code, plate: null }]);
-    expect(await issue(c, W.tas, [p.boxIds[4]!])).toBe('price_elsewhere');
+    // A price that sits on another truck covers nothing here.
+    expect((await uncovered(c)).map((box) => box.boxId)).toEqual([p.boxIds[4]!]);
     expect((await unattachedChargesByClient(db, [c])).get(c)).toEqual({ cardOnlyUsd: 0, elsewhereUsd: 600 });
 
     // The accountant voids and re-enters A's price after the find: still
@@ -478,15 +486,16 @@ describe('Q2 — a carton scanned onto A and found back at the origin', () => {
     rows = await listed([c]);
     expect(rows).toHaveLength(1);
     expect(rows[0]!.elsewhere).toEqual([]);
-    expect(await issue(c, W.tas, [p.boxIds[4]!])).toBe('price_block');
+    expect((await uncovered(c)).map((box) => box.boxId)).toEqual([p.boxIds[4]!]);
 
     await charge(c, 120, { batchId: b.id });
     expect(await listed([c])).toEqual([]);
+    expect(await issue(c, W.tas, p.boxIds)).toBe(0);
   });
 });
 
 describe('Q1 — a local leg’s price does not cover cargo that came from China', () => {
-  it('Yiwu → Andijan unpriced, Andijan → Tashkent priced (with the deal stamp): still listed and gated', async () => {
+  it('Yiwu → Andijan unpriced, Andijan → Tashkent priced (with the deal stamp): still listed and told', async () => {
     const l = await mkClient('H');
     const dealId = await mkDeal(l);
     const p = await mkLot(l, 2, W.yw, dealId);
@@ -516,20 +525,21 @@ describe('Q1 — a local leg’s price does not cover cargo that came from China
     expect(rows.map((r) => r.receiptId)).toEqual([p.receiptId]);
     expect(rows[0]!.elsewhere.map((e) => e.batchId)).toEqual([local.id]);
     expect(rows[0]!.arrivalTrucks.map((t) => t.batchId)).toEqual([cross.id]);
-    expect(await issue(l, W.tas, p.boxIds)).toBe('price_elsewhere');
+    expect(await issue(l, W.tas, p.boxIds)).toBe(2);
     // The Uzbek-received prixod IS covered by the same truck's price.
-    expect(await issue(m, W.tas, u.boxIds)).toBe('ok');
+    expect(await issue(m, W.tas, u.boxIds)).toBe(0);
   });
 });
 
-describe('who is gated', () => {
-  it('a walk-in is listed as «reyssiz» and never gated; carried onward by a priced local truck it is covered', async () => {
+describe('which unpriced cargo the accountant hears about', () => {
+  it('a walk-in is listed as «reyssiz» and never told; carried onward by a priced local truck it is covered', async () => {
     const n = await mkClient('J');
     const walk = await mkLot(n, 2, W.tas);
     let rows = await listed([n]);
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ walkIn: true, gatedBoxes: 0 });
-    expect(await issue(n, W.tas, walk.boxIds)).toBe('ok');
+    expect(rows[0]).toMatchObject({ boxes: 2, walkIn: true });
+    // No truck of ours carried it, so no truck price can exist for it.
+    expect(await issue(n, W.tas, walk.boxIds)).toBe(0);
 
     // A prixod typed at Yiwu by mistake and moved to Tashkent at the desk is
     // a walk-in there too — a correction is no truck (review, U30).
@@ -537,15 +547,16 @@ describe('who is gated', () => {
     await moveReceipt(typo.receiptId, W.tas, ctx());
     expect((await listed([n])).find((r) => r.receiptId === typo.receiptId)).toMatchObject({
       walkIn: true,
-      gatedBoxes: 0,
     });
+    expect(await wouldTell(n, typo.receiptId)).toBe(0);
 
     const atAnd = await mkLot(n, 1, W.and);
     const t = await truck([{ lotId: atAnd.lotId, take: 1 }], atAnd.codes, W.and, W.tas);
     await unload(t.id, atAnd.codes);
     rows = await listed([n]);
-    // Received at Andijan (a walk-in there), carried by OUR truck: gated.
-    expect(rows.find((r) => r.receiptId === atAnd.receiptId)).toMatchObject({ walkIn: false, gatedBoxes: 1 });
+    // Received at Andijan (a walk-in there), carried by OUR truck: it would be told.
+    expect(rows.find((r) => r.receiptId === atAnd.receiptId)).toMatchObject({ boxes: 1, walkIn: false });
+    expect(await wouldTell(n, atAnd.receiptId)).toBe(1);
     await charge(n, 15, { batchId: t.id });
     expect((await listed([n])).find((r) => r.receiptId === atAnd.receiptId)).toBeUndefined();
   });
@@ -560,15 +571,15 @@ describe('who is gated', () => {
 
     const rows = await listed([c]);
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ boxes: 2, gatedBoxes: 2 });
+    expect(rows[0]).toMatchObject({ boxes: 2 });
     expect(rows[0]!.elsewhere.map((e) => e.batchId)).toEqual([t2.id]);
-    expect(await issue(c, W.tas, p.boxIds.slice(0, 2))).toBe('price_elsewhere');
+    expect(await issue(c, W.tas, p.boxIds.slice(0, 2))).toBe(2);
 
     await depart(t2.id);
     expect(await listed([c])).toEqual([]);
   });
 
-  it('the ban starts at its instant: the same carton landed before it goes, landed after it is refused', async () => {
+  it('the accounting day is an instant: of one lot, the carton landed before it goes unsaid, the one after is told', async () => {
     const c = await mkClient('L');
     const p = await mkLot(c, 2, W.yw);
     const t = await truck([{ lotId: p.lotId, take: 2 }], p.codes, W.yw, W.tas);
@@ -578,22 +589,32 @@ describe('who is gated', () => {
       UPDATE box_movements SET created_at = '2020-01-01T00:00:00Z'
        WHERE box_id = ${p.boxIds[0]!} AND to_warehouse_id = ${W.tas}
     `);
-    const rows = await listed([c]);
-    expect(rows[0]).toMatchObject({ boxes: 2, gatedBoxes: 1 });
-    expect(await issue(c, W.tas, [p.boxIds[0]!])).toBe('ok');
-    expect(await issue(c, W.tas, [p.boxIds[1]!])).toBe('price_block');
+    // The list is all history (Q4 c), so it holds both…
+    expect((await listed([c]))[0]).toMatchObject({ boxes: 2 });
+    // …and the message is about the one the accountant is asked to price.
+    expect(await wouldTell(c, p.receiptId)).toBe(1);
+    expect(await issue(c, W.tas, [p.boxIds[0]!])).toBe(0);
+    expect(await issue(c, W.tas, [p.boxIds[1]!])).toBe(1);
   });
 
-  it('a replay is never refused, whatever the tick says', async () => {
-    const c = await mkClient('M');
-    const p = await mkLot(c, 1, W.yw);
-    const t = await truck([{ lotId: p.lotId, take: 1 }], p.codes, W.yw, W.tas);
+  it('an EMPTY accounting day tells about every unpriced carton — it no longer switches anything off (judge REM-5)', async () => {
+    const c = await mkClient('EM');
+    const p = await mkLot(c, 2, W.yw);
+    const t = await truck([{ lotId: p.lotId, take: 2 }], p.codes, W.yw, W.tas);
     await unload(t.id, p.codes);
-    const handoverId = uuidv4();
-    expect(await issue(c, W.tas, p.boxIds, { priceOk: true, handoverId })).toBe('ok');
-    const [row] = await db.select().from(handovers).where(eq(handovers.id, handoverId));
-    expect(row!.priceOk).toBe(true);
-    expect(await issue(c, W.tas, p.boxIds, { priceOk: false, handoverId })).toBe('ok');
+    const old = await mkLot(c, 1, W.tas);
+    const [kept] = await db.select().from(settings).where(eq(settings.key, 'unpriced_gate_since'));
+    expect(kept!.value).toBeTruthy();
+    try {
+      await db.update(settings).set({ value: '' }).where(eq(settings.key, 'unpriced_gate_since'));
+      expect((await unpricedGate()).state).toBe('off');
+      expect(await issue(c, W.tas, p.boxIds)).toBe(2);
+      // «Every»: with no day set even a carton no truck of ours carried.
+      expect(await issue(c, W.tas, old.boxIds)).toBe(1);
+    } finally {
+      await db.update(settings).set({ value: kept!.value }).where(eq(settings.key, 'unpriced_gate_since'));
+    }
+    expect((await unpricedGate()).state).toBe('on');
   });
 
   it('Q21 with no deal: priced while planned, every carton short-loaded, rides the next truck → «narx T da»', async () => {
@@ -619,7 +640,7 @@ describe('who is gated', () => {
     const rows = await listed([c]);
     expect(rows).toHaveLength(1);
     expect(rows[0]!.elsewhere).toEqual([{ batchId: t.id, code: t.code, plate: null, usd: 600 }]);
-    expect(await issue(c, W.tas, p.boxIds)).toBe('price_elsewhere');
+    expect(await issue(c, W.tas, p.boxIds)).toBe(2);
     expect((await unattachedChargesByClient(db, [c])).get(c)).toEqual({ cardOnlyUsd: 0, elsewhereUsd: 600 });
   });
 
@@ -627,7 +648,7 @@ describe('who is gated', () => {
     // R3a writes the deal onto a truck price whose aboard cargo belongs to one
     // deal. The deal clause asked «same deal» with no truck, so pricing truck
     // T1 made every later prixod of that deal «priced» — the deal's second
-    // shipment on an unpriced T2 went out of the counter with no price.
+    // shipment on an unpriced T2 went out of the counter and nobody heard.
     const c = await mkClient('DT');
     const dealId = await mkDeal(c);
     const p1 = await mkLot(c, 1, W.yw, dealId);
@@ -640,10 +661,10 @@ describe('who is gated', () => {
     const t2 = await truck([{ lotId: p2.lotId, take: 2 }], p2.codes, W.yw, W.tas);
     await unload(t2.id, p2.codes);
 
-    expect(await issue(c, W.tas, p2.boxIds)).toBe('price_block');
+    expect(await issue(c, W.tas, p2.boxIds)).toBe(2);
     expect((await listed([c])).map((r) => r.receiptId)).toEqual([p2.receiptId]);
     // The prixod that rode T1 stays covered by T1's price.
-    expect(await issue(c, W.tas, p1.boxIds)).toBe('ok');
+    expect(await issue(c, W.tas, p1.boxIds)).toBe(0);
   });
 
   it('Q21 with a deal on the prixod and none on the price: the short-loaded prixod is NOT covered (U03 money judge 1)', async () => {
@@ -651,8 +672,8 @@ describe('who is gated', () => {
     // carries none, so R3a stamps no deal onto the price (two deals aboard,
     // `soleDealOf` answers null). The deal clause then compared a deal with
     // NULL — «true AND NULL» — and a NULL `names` fell through the CASE to
-    // «covered»: the counter let the unpriced cartons out and the list never
-    // showed them.
+    // «covered»: the counter said nothing about the unpriced cartons and the
+    // list never showed them.
     const c = await mkClient('DN');
     const dealId = await mkDeal(c);
     const p = await mkLot(c, 2, W.yw, dealId);
@@ -674,15 +695,15 @@ describe('who is gated', () => {
     const t2 = await truck([{ lotId: p.lotId, take: 2 }], p.codes, W.yw, W.tas);
     await unload(t2.id, p.codes);
 
-    // The counter first: this is the door that let the cargo out.
-    expect(await issue(c, W.tas, p.boxIds)).toBe('price_elsewhere');
+    // The counter first: this is the door the cargo leaves by.
+    expect(await issue(c, W.tas, p.boxIds)).toBe(2);
     const rows = await listed([c]);
     expect(rows.map((r) => r.receiptId)).toEqual([p.receiptId]);
     expect(rows[0]!.elsewhere).toEqual([{ batchId: t.id, code: t.code, plate: null, usd: 900 }]);
   });
 });
 
-describe('one approval, two questions', () => {
+describe('cargo with no price goes out, and somebody is told (2b, 2026-12-22)', () => {
   async function landed(tag: string, n = 2) {
     const c = await mkClient(tag);
     const p = await mkLot(c, n, W.yw);
@@ -691,319 +712,184 @@ describe('one approval, two questions', () => {
     return { c, p, t };
   }
 
-  it('the snapshot is of CARTONS: an approval spends once, and a carton landed later is a new question', async () => {
-    const { c, p } = await landed('P', 3);
-    // Two of the three land; the third is still ours to land later — take it
-    // out of the counter by moving it before the question is asked.
-    await db.update(boxes).set({ currentWarehouseId: W.yw, status: 'in_stock' }).where(eq(boxes.id, p.boxIds[2]!));
-    const { id } = await requestIssueApproval({ clientId: c, warehouseId: W.tas, note: 'narxsiz so‘rov' }, ctx());
-    const [row] = await db.select().from(issueApprovals).where(eq(issueApprovals.id, id));
-    expect(row!.unpricedBoxIds.sort()).toEqual(p.boxIds.slice(0, 2).sort());
-    expect(Number(row!.blockingDebtUsd)).toBe(0);
-    await approve(id);
-
-    // The third carton comes back to this counter while the approval is
-    // still LIVE: the decider never saw it, so the approval does not cover
-    // it — alone, or riding along with the two it does name.
-    await db
-      .update(boxes)
-      .set({ currentWarehouseId: W.tas, status: 'ready_for_pickup' })
-      .where(eq(boxes.id, p.boxIds[2]!));
-    expect(await issue(c, W.tas, [p.boxIds[2]!])).toBe('price_block');
-    expect(await issue(c, W.tas, p.boxIds)).toBe('price_block');
-
-    // The two it named go, once, and spend it.
-    expect(await issue(c, W.tas, p.boxIds.slice(0, 2))).toBe('ok');
-    const [spent] = await db.select().from(issueApprovals).where(eq(issueApprovals.id, id));
-    expect(spent!.status).toBe('consumed');
-    expect(await issue(c, W.tas, [p.boxIds[2]!])).toBe('price_block');
-  });
-
-  it('a stale approval does not lock the operator out, and the screen still sees it', async () => {
-    const { c, p } = await landed('Q', 1);
-    const first = await requestIssueApproval({ clientId: c, warehouseId: W.tas, note: 'narxsiz so‘rov' }, ctx());
-    await approve(first.id);
-    expect(await requestIssueApproval({ clientId: c, warehouseId: W.tas, note: 'narxsiz so‘rov' }, ctx()).catch((e: ApprovalError) => e.code)).toBe(
-      'already_approved',
-    );
-    // A debt appears after the approval: the old row no longer covers.
-    await charge(c, 40);
-    const state = await approvalStateFor(c, W.tas);
-    expect(state).toMatchObject({ id: first.id, status: 'approved', unpricedBoxIds: p.boxIds });
-    expect(approvalCovers(state!, { debtUsd: 40, boxIds: p.boxIds })).toBe(false);
-    const second = await requestIssueApproval({ clientId: c, warehouseId: W.tas, note: 'narxsiz so‘rov' }, ctx());
-    expect(second.id).not.toBe(first.id);
-  });
-
-  it('the price tick keeps its own rule after 0114: the warehouse manager clears a price; the debt only at HIS warehouse (D2)', async () => {
-    // The grant, no ledger — the shipped warehouse manager. 0114 took the
-    // DEBT tick from him (the owner's 2a); the price tick is `mayOverridePrice`,
-    // the grant alone, as it was (the qarz judge's #12, left open for him).
-    // D2 (2026-10-07, «sklad mudiri so'ramasdan beraversin») gave the debt
-    // tick back at his OWN warehouse only — so the UNSCOPED manager below
-    // still may not wave a debt, and his scoped twin at this counter may,
-    // with a comment.
-    const manager: DebtReleaser = {
-      id: actorId,
-      permissions: new Set<string>(ROLE_MATRIX.warehouse_manager),
-      roles: ['warehouse_manager'],
-      roleGrants: new Map([['warehouse_manager', new Set<string>(ROLE_MATRIX.warehouse_manager)]]),
-      warehouseScoped: false,
-      warehouseIds: [],
-    };
-    const operator: DebtReleaser = {
-      id: actorId,
-      permissions: new Set<string>(ROLE_MATRIX.warehouse_operator),
-      roles: ['warehouse_operator'],
-      roleGrants: new Map([['warehouse_operator', new Set<string>(ROLE_MATRIX.warehouse_operator)]]),
-      warehouseScoped: false,
-      warehouseIds: [],
-    };
-    const { c, p } = await landed('WM', 2);
-    expect(await issue(c, W.tas, [p.boxIds[0]!], { priceOk: true, as: operator })).toBe('price_override_forbidden');
-    expect(await issue(c, W.tas, [p.boxIds[0]!], { priceOk: true, as: manager })).toBe('ok');
-
-    const owing = await landed('WD', 1);
-    await charge(owing.c, 30);
-    expect(await issue(owing.c, W.tas, owing.p.boxIds, { priceOk: true, debtOk: true, as: manager })).toBe(
-      'debt_override_forbidden',
-    );
-    const atHisCounter: DebtReleaser = { ...manager, warehouseScoped: true, warehouseIds: [W.tas] };
-    expect(
-      await issue(owing.c, W.tas, owing.p.boxIds, { priceOk: true, debtOk: true, debtNote: 'ertaga', as: atHisCounter }),
-    ).toBe('ok');
-  });
-
-  it('debt + price compose: each tick answers its own question, one approval answers both', async () => {
+  it('a debtor’s unpriced cargo leaves with no question asked: the debt is written on the handover, the price told', async () => {
     const { c, p } = await landed('R', 1);
     await charge(c, 70);
-    expect(await issue(c, W.tas, p.boxIds, { debtOk: true })).toBe('price_block');
-    expect(await issue(c, W.tas, p.boxIds, { debtOk: false, priceOk: true })).toBe('debt_block');
-    expect(await issue(c, W.tas, p.boxIds, { debtOk: false })).toBe('debt_price_block');
-
-    const { id } = await requestIssueApproval({ clientId: c, warehouseId: W.tas, note: 'narxsiz so‘rov' }, ctx());
-    await approve(id);
-    const handoverId = uuidv4();
-    expect(await issue(c, W.tas, p.boxIds, { debtOk: false, handoverId })).toBe('ok');
-    const [h] = await db.select().from(handovers).where(eq(handovers.id, handoverId));
-    expect(h).toMatchObject({ priceOk: false, debtOk: false });
+    const pressId = uuidv4();
+    expect(await issue(c, W.tas, p.boxIds, pressId)).toBe(1);
+    const [h] = await db.select().from(handovers).where(eq(handovers.clientId, c));
+    // What he owed is still stored — the register «Qarzga berilgan yuklar»
+    // lives on it — and nobody's tick or reason is.
+    expect(h).toMatchObject({
+      owedUsd: '70.00',
+      blockingUsd: '70.00',
+      deferredUsd: '0.00',
+      priceOk: false,
+      debtOk: false,
+      debtNote: null,
+    });
     const audit = (await db.execute<{ after: Record<string, unknown> }>(sql`
-      SELECT after FROM audit_log WHERE entity_type = 'handover' AND entity_id = ${handoverId}
+      SELECT after FROM audit_log WHERE entity_type = 'handover' AND entity_id = ${h!.id}
     `))[0]!;
-    expect(audit.after).toMatchObject({ approvalId: id, unpriced: { receiptIds: [p.receiptId], boxes: 1 } });
-  });
-
-  it('ONE reason rule: an approval asked over a debt, spent for its PRICE after the client paid, carries no debt reason anywhere (I8)', async () => {
-    // The judge's #3: the register lists a release by the gate's stored
-    // figure, and the lenta used to pick its reason by «an approval was
-    // consumed» — so they split exactly here. Both now read
-    // `debtReleaseReasonSql`, keyed on the same rule as the row's kind.
-    const { c, p } = await landed('I8', 1);
-    await charge(c, 100);
-    const { id } = await requestIssueApproval({ clientId: c, warehouseId: W.tas, note: 'narx keyin' }, ctx());
-    const [asked] = await db.select().from(issueApprovals).where(eq(issueApprovals.id, id));
-    expect(Number(asked!.blockingDebtUsd)).toBe(100);
-    expect(asked!.unpricedBoxIds).toEqual(p.boxIds);
-    await approve(id);
-    // The client pays the debt: only the price question is left at the counter.
-    await addTransaction(
-      { clientId: c, type: 'payment', amount: 100, currency: 'USD', method: 'cash', txDate: DAY },
-      ctx(),
-    );
-    const handoverId = uuidv4();
-    // «Told nobody» asked of the DECISION as well as the rows (DEBT-3): an
-    // approval spent for a price alone must not reach the D6 message at all —
-    // a wrongly opened gate would hand the text builder $0, which throws into
-    // the logged catch and writes no row, so only the log line tells.
-    const errors = vi.spyOn(console, 'error');
-    try {
-      expect(await issue(c, W.tas, p.boxIds, { debtOk: false, handoverId })).toBe('ok');
-      expect(errors.mock.calls.some((call) => call[0] === '[debt-released]')).toBe(false);
-    } finally {
-      errors.mockRestore();
-    }
-    const [spent] = await db.select().from(issueApprovals).where(eq(issueApprovals.id, id));
-    expect(spent).toMatchObject({ status: 'consumed', consumedHandoverId: handoverId });
-    const [h] = await db.select().from(handovers).where(eq(handovers.id, handoverId));
-    expect(h).toMatchObject({ blockingUsd: '0.00', debtOk: false, debtNote: null });
-
-    const sight = companyMoneySight({ id: 'x', permissions: new Set(['finance.manage', 'finance.reports']) })!;
-    const listedRows = (await debtReleases(sight, { from: null, to: null, approverId: null, includeReturned: true })).rows;
-    expect(listedRows.filter((row) => row.handoverId === handoverId)).toEqual([]);
-    const item = (await clientFeed(c, { money: true })).find((row) => row.id === `hv-${handoverId}`);
-    expect(item).toBeDefined();
-    expect(item!.meta.debtOverride).toBe(false);
-    expect(item!.meta.debtNote ?? null).toBeNull();
-    const told = await db
+    expect(audit.after).toMatchObject({
+      boxCount: 1,
+      debt: { owedUsd: 70, blockingUsd: 70, deferredUsd: 0 },
+    });
+    // «Xabar ham kelmasin» (1b): the old «🔓 Qarzga yuk berildi» is not sent.
+    const released = await db
       .select({ id: notifications.id })
       .from(notifications)
-      .where(and(eq(notifications.type, 'DebtReleased'), sql`${notifications.payload}->>'handoverId' = ${handoverId}`));
-    expect(told).toEqual([]);
+      .where(and(eq(notifications.type, 'DebtReleased'), sql`${notifications.payload}->>'handoverId' = ${h!.id}`));
+    expect(released).toEqual([]);
   });
 
-  it('nothing to ask → nothing_to_approve; a price-only ask by a client in advance stores 0, not the advance', async () => {
-    const n = await mkClient('S');
-    await expect(requestIssueApproval({ clientId: n, warehouseId: W.tas, note: 'narxsiz so‘rov' }, ctx())).rejects.toMatchObject({
-      code: 'nothing_to_approve',
-    });
-
-    const { c } = await landed('T', 1);
-    await addTransaction(
-      { clientId: c, type: 'payment', amount: 300, currency: 'USD', method: 'cash', txDate: DAY },
-      ctx(),
-    );
-    const before = approvalCounts(await pendingApprovals(wholeLedger(actorId)));
-    const { id } = await requestIssueApproval({ clientId: c, warehouseId: W.tas, note: 'narxsiz so‘rov' }, ctx());
-    const [row] = await db.select().from(issueApprovals).where(eq(issueApprovals.id, id));
-    expect(Number(row!.blockingDebtUsd)).toBe(0);
-    const after = approvalCounts(await pendingApprovals(wholeLedger(actorId)));
-    expect(after.debt).toEqual(before.debt);
-    expect(after.price.n).toBe(before.price.n + 1);
-  });
-
-  it('the screen’s twin and the server’s agree over a matrix of snapshots and questions', async () => {
-    const { c, p } = await landed('U', 2);
-    const [b1, b2] = p.boxIds as [string, string];
-    const snapshots = [
-      { debt: 100, boxes: [] as string[] },
-      { debt: 0, boxes: [b1] },
-      { debt: 0, boxes: [b1, b2] },
-      { debt: 50, boxes: [b1, b2] },
-      { debt: 49.995, boxes: [b2] },
-      { debt: 200, boxes: [b1] },
-    ];
-    const questions = [
-      { debtUsd: 100, boxIds: [] as string[] },
-      { debtUsd: null, boxIds: [b1] },
-      { debtUsd: null, boxIds: [b1, b2] },
-      { debtUsd: 50, boxIds: [b2] },
-      { debtUsd: 150, boxIds: [b1] },
-    ];
-    for (const snap of snapshots) {
-      const [row] = await db
-        .insert(issueApprovals)
-        .values({
-          clientId: c,
-          warehouseId: W.tas,
-          blockingDebtUsd: String(snap.debt),
-          unpricedBoxIds: snap.boxes,
-          requestedBy: actorId,
-          status: 'approved',
-          decidedBy: actorId,
-          decidedAt: new Date(),
-          expiresAt: new Date(Date.now() + 3_600_000),
-        })
-        .returning();
-      for (const q of questions) {
-        // The JS side reads the row as STORED (numeric(14,2) rounds 49.995).
-        const js = approvalCovers(
-          {
-            status: row!.status,
-            expiresAt: row!.expiresAt,
-            blockingDebtUsd: Number(row!.blockingDebtUsd),
-            unpricedBoxIds: row!.unpricedBoxIds,
-          },
-          q,
-        );
-        const sqlSide = await db.transaction(async (tx) => {
-          const found = await lockLiveApproval(tx, { clientId: c, warehouseId: W.tas, question: q });
-          return found === row!.id;
-        });
-        expect([snap, q, sqlSide]).toEqual([snap, q, js]);
-      }
-      await db.update(issueApprovals).set({ status: 'refused', expiresAt: null }).where(eq(issueApprovals.id, row!.id));
-    }
-  });
-
-  it('cargo with no price that went out is told to the accountant — once, not on a replay', async () => {
+  it('is told ONCE — the same press sent again moves nothing and tells nobody a second time', async () => {
     const { c, p } = await landed('V', 1);
-    const handoverId = uuidv4();
-    expect(await issue(c, W.tas, p.boxIds, { priceOk: true, handoverId })).toBe('ok');
-    const code = (await db.query.clients.findFirst({ where: eq(clients.id, c) }))!.clientCode;
-    const told = async () =>
+    const pressId = uuidv4();
+    expect(await issue(c, W.tas, p.boxIds, pressId)).toBe(1);
+    const first = await toldOf(c);
+    expect(first.length).toBeGreaterThan(0);
+    expect(await issue(c, W.tas, p.boxIds, pressId)).toBe(0);
+    expect((await toldOf(c)).map((row) => row.id)).toEqual(first.map((row) => row.id));
+    expect(await db.select().from(handovers).where(eq(handovers.clientId, c))).toHaveLength(1);
+  });
+
+  it('the message names the code, the cartons, the prixod, the truck with its plate and who GAVE the cargo', async () => {
+    const { c, p, t } = await landed('Z', 2);
+    // Set after the landing, as the office does it; the words are built when
+    // the cargo goes out (2026-12-10: every truck is printed with its plate).
+    await db.update(batches).set({ vehiclePlate: '60B777AA' }).where(eq(batches.id, t.id));
+    expect(await issue(c, W.tas, p.boxIds)).toBe(2);
+    const { clientCode } = (await db.query.clients.findFirst({ where: eq(clients.id, c) }))!;
+    const { fullName } = (await db.query.users.findFirst({ where: eq(users.id, actorId) }))!;
+    const [row] = await listed([c]);
+    const text = (await toldOf(c))[0]!.text;
+    expect(text.split('\n').slice(0, 3)).toEqual([
+      `💰 Narxsiz yuk berildi — ${clientCode} · NT${S}`,
+      `${clientCode}: 2 karobka · prixod ${row!.number} (${t.code} [60B777AA])`,
+      // Nobody ALLOWS it any more, so no «Ruxsat:» line: the giver is the fact.
+      `Berdi: ${fullName}`,
+    ]);
+    expect(text).not.toContain('Ruxsat');
+  });
+
+  it('goes to the accountant when one can be reached, and to every reader of the reports when none can (ACC-7)', async () => {
+    const holders = async (code: string) =>
       (
         await db
-          .select({ payload: notifications.payload })
-          .from(notifications)
-          .where(and(eq(notifications.type, 'UnpricedIssued'), gte(notifications.createdAt, startedAt)))
-      ).filter((n) => String((n.payload as { text?: string }).text ?? '').includes(code));
-    const first = (await told()).length;
-    expect(first).toBeGreaterThan(0);
-    expect(await issue(c, W.tas, p.boxIds, { priceOk: true, handoverId })).toBe('ok');
-    expect((await told()).length).toBe(first);
+          .select({ id: users.id })
+          .from(users)
+          .innerJoin(userRoles, eq(userRoles.userId, users.id))
+          .innerJoin(roles, eq(roles.id, userRoles.roleId))
+          .where(and(eq(roles.code, code), eq(users.active, true)))
+      )
+        .map((row) => row.id)
+        // The presser is never told his own press, whoever he is here.
+        .filter((id) => id !== actorId);
+    const demo = await holders('accountant');
+    const admins = await holders('admin');
+    expect(demo.length).toBeGreaterThan(0);
+    expect(admins.length).toBeGreaterThan(0);
+    // No accountant with a working Telegram (a link another file left on the
+    // demo one is set aside and put back): a row settled «telegram not linked»
+    // is on no screen, so everybody who reads the reports is asked.
+    const parked = await db
+      .update(telegramLinks)
+      .set({ status: 'pending' })
+      .where(and(inArray(telegramLinks.userId, demo), eq(telegramLinks.status, 'linked')))
+      .returning({ id: telegramLinks.id });
+    try {
+      expect(await unpricedIssuedAudience(actorId)).toEqual(expect.arrayContaining([...demo, ...admins]));
+    } finally {
+      if (parked.length) {
+        await db
+          .update(telegramLinks)
+          .set({ status: 'linked' })
+          .where(inArray(telegramLinks.id, parked.map((link) => link.id)));
+      }
+    }
+
+    // An accountant whose Telegram works: he is told, and nobody else is.
+    const [accountantRole] = await db.select({ id: roles.id }).from(roles).where(eq(roles.code, 'accountant'));
+    const [person] = await db
+      .insert(users)
+      .values({ fullName: `Narxsiz buxgalter ${S}`, phone: `+99861${S}7`, passwordHash: 'x' })
+      .returning({ id: users.id });
+    madeUsers.push(person!.id);
+    await db.insert(userRoles).values({ userId: person!.id, roleId: accountantRole!.id });
+    await db.insert(telegramLinks).values({
+      userId: person!.id,
+      telegramChatId: BigInt(`61${S}`),
+      status: 'linked',
+    });
+    const reachable = await unpricedIssuedAudience(actorId);
+    expect(reachable).toContain(person!.id);
+    // The accountants by ROLE — no admin among them.
+    expect([...reachable].sort()).toEqual([...demo, person!.id].sort());
+
+    const { c, p } = await landed('W', 1);
+    expect(await issue(c, W.tas, p.boxIds)).toBe(1);
+    expect((await toldOf(c)).map((row) => row.userId).sort()).toEqual([...demo, person!.id].sort());
   });
 
-  it('on an APPROVAL, «Ruxsat» names the person who decided it — not the operator who pressed (review)', async () => {
-    const { c, p } = await landed('Z', 1);
-    const [decider] = await db
-      .select({ id: users.id, name: users.fullName })
-      .from(users)
-      .where(and(eq(users.active, true), sql`${users.id} <> ${actorId}::uuid`))
-      .limit(1);
-    const [approval] = await db
-      .insert(issueApprovals)
+  it('ONE reason rule over the OLD releases: an approval asked over a debt, spent for its PRICE, carries no debt reason (I8)', async () => {
+    // Nobody asks for a permission any more, but the register and the lenta
+    // still read the ones that were spent before 2026-12-22. The register
+    // lists a release by the figure the handover stored, and the lenta used to
+    // pick its reason by «an approval was consumed» — so they split exactly
+    // here: asked over $100, the client paid, spent for the price alone.
+    const c = await mkClient('I8');
+    const [old] = await db
+      .insert(handovers)
       .values({
         clientId: c,
         warehouseId: W.tas,
-        blockingDebtUsd: '0',
-        unpricedBoxIds: p.boxIds,
-        requestedBy: actorId,
-        status: 'approved',
-        decidedBy: decider!.id,
-        decidedAt: new Date(),
-        expiresAt: new Date(Date.now() + 3_600_000),
+        kind: 'issued_to_client',
+        personName: 'Eski oluvchi',
+        personPhone: '',
+        owedUsd: '0.00',
+        blockingUsd: '0.00',
+        deferredUsd: '0.00',
+        createdBy: actorId,
       })
-      .returning();
-    expect(await issue(c, W.tas, p.boxIds)).toBe('ok');
-    const code = (await db.query.clients.findFirst({ where: eq(clients.id, c) }))!.clientCode;
-    const texts = (
-      await db
-        .select({ payload: notifications.payload })
-        .from(notifications)
-        .where(and(eq(notifications.type, 'UnpricedIssued'), gte(notifications.createdAt, startedAt)))
-    )
-      .map((n) => String((n.payload as { text?: string }).text ?? ''))
-      .filter((text) => text.includes(code));
-    expect(texts.length).toBeGreaterThan(0);
-    expect(texts[0]).toContain(`Ruxsat: ${decider!.name} (so‘rov)`);
-    expect(approval).toBeTruthy();
-  });
+      .returning({ id: handovers.id });
+    await db.insert(issueApprovals).values({
+      clientId: c,
+      warehouseId: W.tas,
+      blockingDebtUsd: '100',
+      requestedBy: actorId,
+      requestNote: 'narx keyin',
+      status: 'consumed',
+      decidedBy: actorId,
+      decidedAt: new Date(),
+      consumedHandoverId: old!.id,
+      consumedAt: new Date(),
+    });
+    const sight = companyMoneySight({ id: 'x', permissions: new Set(['finance.manage', 'finance.reports']) })!;
+    const register = async () =>
+      (
+        await debtReleases(sight, { from: null, to: null, approverId: null, freeOnly: false, includeReturned: true })
+      ).rows.filter((row) => row.handoverId === old!.id);
+    const lenta = async () => (await clientFeed(c, { money: true })).find((row) => row.id === `hv-${old!.id}`)!.meta;
+    expect(await register()).toEqual([]);
+    expect((await lenta()).debtOverride).toBe(false);
+    expect((await lenta()).debtNote ?? null).toBeNull();
 
-  it('the ask reaches the client’s own seller and the accountant, and not a seller of another client', async () => {
-    const seller = (
-      await db
-        .select({ id: users.id })
-        .from(users)
-        .innerJoin(userRoles, eq(userRoles.userId, users.id))
-        .innerJoin(roles, eq(roles.id, userRoles.roleId))
-        .where(and(eq(roles.code, 'sales_manager'), eq(users.active, true)))
-        .limit(1)
-    )[0]!.id;
-    const accountant = (
-      await db
-        .select({ id: users.id })
-        .from(users)
-        .innerJoin(userRoles, eq(userRoles.userId, users.id))
-        .innerJoin(roles, eq(roles.id, userRoles.roleId))
-        .where(and(eq(roles.code, 'accountant'), eq(users.active, true)))
-        .limit(1)
-    )[0]!.id;
-    const own = await mkClient('W', seller);
-    const foreign = await mkClient('X', null);
-    expect(await approvalRecipients(own)).toEqual(expect.arrayContaining([seller, accountant]));
-    const forForeign = await approvalRecipients(foreign);
-    expect(forForeign).toContain(accountant);
-    expect(forForeign).not.toContain(seller);
+    // The control: the very same approval spent over a debt that stood — both say it, with the reason.
+    await db.update(handovers).set({ owedUsd: '100.00', blockingUsd: '100.00' }).where(eq(handovers.id, old!.id));
+    expect((await register()).map((row) => row.kind)).toEqual(['approval']);
+    expect(await lenta()).toMatchObject({ debtOverride: true, debtNote: 'narx keyin' });
   });
 });
 
 describe('one predicate (#513)', () => {
-  it('the dashboard’s list is the accountant’s list grouped by client, and the gate refuses exactly its gated cartons', async () => {
-    const all = await unpricedReceiptsOn(
-      db,
-      { kind: 'company', warehouseIds: undefined, ownerId: undefined, landedFrom: undefined },
-      gate,
-    );
+  it('the dashboard’s list is the accountant’s list grouped by client, and a handover tells exactly its cartons off our trucks', async () => {
+    const all = await unpricedReceiptsOn(db, {
+      kind: 'company',
+      warehouseIds: undefined,
+      ownerId: undefined,
+      landedFrom: undefined,
+    });
     const mine = new Set(madeClients);
     const perClient = new Map<string, { receipts: number; boxes: number; issued: number }>();
     for (const r of all.filter((row) => mine.has(row.clientId))) {
@@ -1024,24 +910,24 @@ describe('one predicate (#513)', () => {
       );
     }
 
-    // Every listed, still-issuable carton behind the ban is refused at the
-    // counter, and every refusal names a listed carton. The permissions the
-    // earlier cases recorded are withdrawn first: a live approval is exactly
-    // what lets a gated carton through, and this is about the rule alone.
-    await db
-      .update(issueApprovals)
-      .set({ status: 'refused', expiresAt: null, decidedBy: actorId, decidedAt: new Date() })
-      .where(and(inArray(issueApprovals.clientId, madeClients), inArray(issueApprovals.status, ['pending', 'approved'])));
+    // Every listed carton still on the shelf is handed out alone: the
+    // accountant hears about it exactly when a truck of ours landed it on or
+    // after the accounting day, and about nothing else.
+    const seen = { told: 0, unsaid: 0 };
     for (const clientId of madeClients) {
       const boxesHere = (await uncovered(clientId)).filter(
         (b) => b.warehouseId === W.tas && (b.status === 'ready_for_pickup' || b.status === 'in_stock'),
       );
       for (const box of boxesHere) {
-        const gated = box.roadLandedAt !== null && gate.state === 'on' && box.roadLandedAt >= gate.since;
-        const answer = await issue(clientId, W.tas, [box.boxId], { debtOk: true });
-        expect([box.boxId, answer === 'price_block' || answer === 'price_elsewhere']).toEqual([box.boxId, gated]);
+        const expected =
+          box.roadLandedAt !== null && gate.state === 'on' && box.roadLandedAt >= gate.since ? 1 : 0;
+        expect([box.boxId, await issue(clientId, W.tas, [box.boxId])]).toEqual([box.boxId, expected]);
+        seen[expected ? 'told' : 'unsaid'] += 1;
       }
     }
+    // Not vacuous on either side: the cases above leave cargo of both kinds.
+    expect(seen.told).toBeGreaterThan(0);
+    expect(seen.unsaid).toBeGreaterThan(0);
   });
 
   it('the company-wide reads ask their question with JIT off — and the answer is the same one', async () => {
@@ -1049,8 +935,8 @@ describe('one predicate (#513)', () => {
     const [before] = (await db.execute(sql`SHOW jit`)) as unknown as { jit: string }[];
     const [seen] = (await withoutJit((exec) => exec.execute(sql`SHOW jit`))) as unknown as { jit: string }[];
     expect(seen!.jit).toBe('off');
-    const plain = (await unpricedReceiptsOn(db, company, gate)).map((r) => r.receiptId).sort();
-    const noJit = (await withoutJit((exec) => unpricedReceiptsOn(exec, company, gate))).map((r) => r.receiptId).sort();
+    const plain = (await unpricedReceiptsOn(db, company)).map((r) => r.receiptId).sort();
+    const noJit = (await withoutJit((exec) => unpricedReceiptsOn(exec, company))).map((r) => r.receiptId).sort();
     expect(noJit).toEqual(plain);
     // …and the session it borrowed is not left changed (SET LOCAL).
     const [after] = (await db.execute(sql`SHOW jit`)) as unknown as { jit: string }[];

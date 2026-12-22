@@ -43,7 +43,7 @@ import { fxCyclesFor, ownersSql, reconcileFxResidueTx } from '@/modules/wms/fina
 import { closeAllLegacyFx, closeLegacyFxResidue, legacyFxResidues } from '@/modules/wms/finance/fx-legacy';
 import { closeCrossCurrencyResidue, crossCloseOffer, voidFxClose } from '@/modules/wms/finance/fx-close';
 import { applyFxHistory, fxHistoryPlan } from '@/modules/wms/finance/fx-history';
-import { blockingDebtUsd } from '@/modules/wms/issue/approvals';
+import { counterDebt } from '@/modules/wms/issue/counter';
 import { clientFeed } from '@/modules/wms/crm/feed';
 import { openStaffPartner, staffAccountView } from '@/modules/wms/partners/staff-account';
 
@@ -285,7 +285,7 @@ describe('D1-D5 — the system closes a so’m account at zero (U32 A)', () => {
     expect(rows[0]!.fxAnchorId).toBe(payment);
     expect(rows[0]!.txDate).toBe(FEB);
     expect(await clientBalanceUsd(d1)).toBe(0);
-    expect(await blockingDebtUsd(d1)).toBe(0);
+    expect((await counterDebt(d1)).debtUsd).toBe(0);
     expect((await arAging('1612-12-31')).find((row) => row.clientId === d1)).toBeUndefined();
     expect(cents((await fxOf('fx:closing', '1612-02-01', '1612-02-28')) - fxBefore)).toBe(-23.44);
     const summary = (await clientBalances()).find((row) => row.clientId === d1)!;
@@ -634,7 +634,7 @@ describe('D13 — a deferral does not hold a closed cycle’s residue (money-1)'
     await pay(id, 'charge', 200, 'USD', FEB);
     expect(await clientBalanceUsd(id)).toBe(200);
     expect(await deferredBalanceUsd(id)).toBe(0);
-    expect(await blockingDebtUsd(id)).toBe(200);
+    expect((await counterDebt(id)).debtUsd).toBe(200);
     expect((await balancesForClients([id])).get(id)).toEqual({ balanceUsd: 200, deferredUsd: 0 });
   });
 

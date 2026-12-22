@@ -44,7 +44,6 @@ vi.mock('@/modules/platform/rbac/authorize', async (original) => {
       sessionId: '',
       roles: [],
       permissions: new Set(['plans.manage', 'scan.load', 'receipts.view']),
-      roleGrants: new Map(),
       warehouseIds: [],
       warehouseScoped: false,
     }) as unknown as Awaited<ReturnType<typeof real.authorize>>;

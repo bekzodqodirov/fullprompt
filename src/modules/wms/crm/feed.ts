@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
 import { FEED_KINDS } from '../finance/ledger-kinds';
 import { kindList } from '../finance/ledger-sql';
+import { handoverGoneSql } from '../issue/stands';
 import { debtReleaseReasonSql, wentOutOnDebtSql } from '../debt/releases';
 import { lotGoodsShownSql } from '../receipts/lot-name';
 import {
@@ -335,7 +336,9 @@ export async function clientFeed(clientId: string | null, opts: FeedOptions): Pr
         jsonb_build_object(
           'person', h.person_name, 'phone', h.person_phone,
           'warehouse', w.code, 'debtOverride', ${opts.money ? wentOutOnDebtSql('h') : sql`false`},
-          'debtNote', ${opts.money ? debtReleaseReasonSql('h') : sql`NULL`}
+          'debtNote', ${opts.money ? debtReleaseReasonSql('h') : sql`NULL`},
+          -- Everything it handed came back («Qaytarish», docs/YUK-BERISH.md §4).
+          'gone', ${handoverGoneSql('h')}
         )
       FROM handovers h
       JOIN warehouses w ON w.id = h.warehouse_id

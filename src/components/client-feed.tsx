@@ -408,6 +408,7 @@ export function FeedRow({
               a deal «muddat» (the register's rule, debt/releases.ts). Only a
               reader of this client's money is sent the flag at all. */}
           {item.meta.debtOverride === true && ` · ⚠ ${t('feedDebtOverride')}`}
+          {item.meta.gone === true && ` · ↩️ ${t('feedReturned')}`}
         </p>
       )}
       {/* WHY it went out on debt (0126) — sent only to a reader of this

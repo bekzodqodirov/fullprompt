@@ -3,7 +3,6 @@ import { db } from '../db/client';
 import {
   clients,
   events,
-  issueApprovals,
   notifications,
   permissions,
   rolePermissions,
@@ -18,7 +17,7 @@ import { canLogInSql } from '../users/login';
 import { runAutomationRules } from '../automation/service';
 import { botRefused } from '../diagnostics/signals';
 import { buttonsFor, type BotButton } from '../telegram/staff-bot';
-import { approvalVerdictLine, fillCount, notificationLabels, textLocaleOf } from './labels';
+import { fillCount, notificationLabels, textLocaleOf } from './labels';
 import { isTelegramMuted } from './mutes';
 import { sendsSilently } from './night';
 import { arrivalAlertOf, arrivalOpensDealPicker, isReceiptArrival, receiptArrivalText } from './receipt-arrival';
@@ -44,7 +43,7 @@ import {
   sendText,
   type SendResult,
 } from '../telegram/send';
-import { appendLine, composeStaffHtml, keyboardOf, type StaffMessage } from './staff-html';
+import { composeStaffHtml, keyboardOf, type StaffMessage } from './staff-html';
 import { retireTaskCopiesSoon, TASK_COPY_TYPES, TASK_LIST_TYPE, type TaskCopyOutcome } from './retire-tasks';
 
 /**
@@ -498,26 +497,6 @@ async function buildRecipients(event: {
         payload: event.payload,
       }));
     }
-    // Phase 6: the request reaches everyone who may decide it; the decision
-    // reaches exactly the person who asked. The request names its own
-    // recipients (0104), and since 0114 they are exactly the people the
-    // decision's own predicate admits — `approvalRecipients` = `mayGrantDebt`
-    // over the grant holders (the owner's 2a: the client's seller, the admin,
-    // the accountant) — computed where the money rule lives (wms), because
-    // platform must not import it. An event written before 0104 carries no
-    // list and reaches every holder, as it always did.
-    case 'DebtApprovalRequested': {
-      const named = event.payload.recipientIds;
-      const userIds = Array.isArray(named)
-        ? named.filter((id): id is string => typeof id === 'string')
-        : await usersWithPermission('finance.debt_override');
-      return userIds.map((userId) => ({ userId, type: event.type, payload: event.payload }));
-    }
-    case 'DebtApprovalDecided': {
-      const requestedBy = event.payload.requestedBy as string | null;
-      if (!requestedBy) return [];
-      return [{ userId: requestedBy, type: event.type, payload: event.payload }];
-    }
     // Round 107: the rasxod xabari reaches everyone who may enter the
     // expense — minus the reporter, when an admin reports their own (round
     // 36's exceptUserId, one layer down) — and the decision reaches exactly
@@ -753,9 +732,13 @@ export function renderTelegramText(
       // The second half is the ready client-message draft (uz + ru) the
       // manager forwards as-is (owner's Q5 wording: arrived, being cleared).
       return (
-        `📦 ${L.cargoArrived} ${payload.clientCode} (${payload.clientName}) ${L.arrivedWord}: ${payload.boxCount} ${L.boxesShort} · ${L.warehouse} ${payload.warehouseCode} · ${L.batchWord} ${payloadTruck(payload)}\n\n` +
-        `— ${L.forTheClient} (uz):\nAssalomu alaykum! ${payload.clientCode} kodli yukingiz (${payload.boxCount} karobka) ${payload.warehouseCode} omboriga yetib keldi. Rasmiylashtiruv tugagach olib ketish vaqtini kelishamiz.\n\n` +
-        `— ${L.forTheClient} (ru):\nЗдравствуйте! Ваш груз с кодом ${payload.clientCode} (${payload.boxCount} кор.) прибыл на склад ${payload.warehouseCode}. Согласуем выдачу после оформления.`
+        `📦 ${L.cargoArrived} ${payload.clientCode} (${payload.clientName}) ${L.arrivedWord}: ${payload.boxCount} ${L.boxesShort} · ${L.warehouse} ${payload.warehouseCode} · ${L.batchWord} ${payloadTruck(payload)}` +
+        // The client is already holding all of it: nothing to forward. An
+        // event from before 2026-12-22 carries no `standing` and reads as ever.
+        (payload.standing === 0
+          ? ` · 🤝 ${L.allHandedOver}`
+          : `\n\n— ${L.forTheClient} (uz):\nAssalomu alaykum! ${payload.clientCode} kodli yukingiz (${payload.boxCount} karobka) ${payload.warehouseCode} omboriga yetib keldi. Rasmiylashtiruv tugagach olib ketish vaqtini kelishamiz.\n\n` +
+            `— ${L.forTheClient} (ru):\nЗдравствуйте! Ваш груз с кодом ${payload.clientCode} (${payload.boxCount} кор.) прибыл на склад ${payload.warehouseCode}. Согласуем выдачу после оформления.`)
       );
     case 'BoxIssued':
       return (
@@ -768,57 +751,6 @@ export function renderTelegramText(
         `${L.receivedBy}: ${payload.personName}${payload.personPhone ? ` (${payload.personPhone})` : ''}` +
         (payload.remaining ? `\n${L.leftInStock}: ${payload.remaining} ${L.boxesShort}` : '')
       );
-    case 'DebtApprovalRequested': {
-      // 0104: the title names the question(s) asked, and the debt line prints
-      // only for a debt — a price-only request never reads «Qarz: $0.00». An
-      // event without `reasons` (every row before 0104) renders exactly as it
-      // always did.
-      const reasons = payload.reasons as string | undefined;
-      const title =
-        reasons === 'price'
-          ? L.unpricedApprovalRequested
-          : reasons === 'both'
-            ? L.issueApprovalRequested
-            : L.debtApprovalRequested;
-      const showDebt = reasons === undefined || (reasons !== 'price' && Number(payload.blockingDebtUsd) > 0.009);
-      const unpriced = (
-        (payload.unpriced as { number: string; trucks: unknown; boxes: number }[] | undefined) ?? []
-      ).map((r) => ({ ...r, trucks: approvalTrucks(r.trucks) }));
-      const more = Number(payload.unpricedMore ?? 0);
-      return (
-        `🔐 ${title}\n` +
-        `${L.client}: ${payload.clientCode} (${payload.clientName}) · ${L.warehouse} ${payload.warehouseCode}\n` +
-        (showDebt ? `${L.debtLine}: $${payload.blockingDebtUsd}\n` : '') +
-        (unpriced.length
-          ? `💰 ${L.unpricedLine}:\n` +
-            unpriced
-              .map((r) => `  ${r.number}${r.trucks ? ` (${r.trucks})` : ''} · ${r.boxes} ${L.boxesShort}`)
-              .join('\n') +
-            (more > 0 ? `\n  … +${more}` : '') +
-            '\n'
-          : '') +
-        `${L.requestedByWord}: ${payload.requestedByName}` +
-        (payload.note ? `\n${L.comment}: ${payload.note}` : '') +
-        `\n\n${appUrl}/approvals`
-      );
-    }
-    case 'DebtApprovalDecided': {
-      // One home for the verdict's words (round C): the deciders' own copies
-      // are closed with the same line once the question is settled.
-      return (
-        `${approvalVerdictLine(
-          {
-            verdict: payload.verdict === 'approved' ? 'approved' : 'refused',
-            reasons: payload.reasons as string | undefined,
-          },
-          locale,
-        )}\n` +
-        `${L.client}: ${payload.clientCode} (${payload.clientName})\n` +
-        `${L.decidedByWord}: ${payload.decidedByName}` +
-        (payload.note ? `\n${L.comment}: ${payload.note}` : '') +
-        `\n\n${appUrl}/issue`
-      );
-    }
     // Round 107: the rasxod xabari and its answer.
     // 0101: a report from /profile names no warehouse — its heading says
     // «from a colleague» instead of printing «— null» — and an own-pocket
@@ -873,6 +805,14 @@ export function renderTelegramText(
     // says WHAT broke, dropped on the floor. A nightly backup that did not
     // happen is not something to find out about from a bare event name.
     case 'BackupFailed':
+      // The evening's file to the owner's Telegram (backup/telegram.ts
+      // `BackupFault`), each fault under its own headline: «Baza bugun
+      // saqlanmadi» is untrue of a dump that was taken and not sent, and
+      // «Telegramga bormadi» of an evening with no dump, whose older file has
+      // just arrived.
+      if (payload.copy === 'unsent') return `🆘 ${L.backupNotSent}\n${payload.error ?? ''}`;
+      if (payload.copy === 'missing') return `🆘 ${L.backupMissing}\n${payload.error ?? ''}\n${L.backupCheck}`;
+      if (payload.copy === 'small') return `🆘 ${L.backupSmall}\n${payload.error ?? ''}\n${L.backupSmallCheck}`;
       return `🆘 ${L.backupFailed}\n${payload.error ?? ''}\n${L.backupCheck}`;
     default:
       // No case and no pre-rendered text. Say what happened and point at the
@@ -933,21 +873,6 @@ function round(value: number): string {
 function payloadTruck(payload: Record<string, unknown>): string {
   const plate = typeof payload.batchPlate === 'string' ? payload.batchPlate : null;
   return truckName(String(payload.batchCode), plate);
-}
-
-/**
- * The trucks of one unpriced prixod in a debt approval. Since 2026-12-10 the
- * request freezes them as `{code, plate}[]` and the plate is printed here; an
- * event written before that froze them as one joined string of codes, which
- * prints as it always did.
- */
-function approvalTrucks(trucks: unknown): string {
-  if (typeof trucks === 'string') return trucks;
-  if (!Array.isArray(trucks)) return '';
-  return trucks
-    .filter((t): t is { code: unknown; plate?: unknown } => !!t && typeof t === 'object' && 'code' in t)
-    .map((t) => truckName(String(t.code), typeof t.plate === 'string' ? t.plate : null))
-    .join(', ');
 }
 
 /**
@@ -1680,6 +1605,13 @@ async function forwardSources(
 }
 
 /**
+ * Kinds nothing writes any more (docs/YUK-BERISH.md §6): the counter's
+ * permission request, its answer, and «🔓 qarzga berildi». A row queued before
+ * that deploy is settled, never sent.
+ */
+const RETIRED_TYPES = new Set(['DebtApprovalRequested', 'DebtApprovalDecided', 'DebtReleased']);
+
+/**
  * A task's copies the ASSIGNEE holds — the ones a handover makes stale too.
  * `TaskSources` carries no buttons, but it forwards the author's messages,
  * which must never reach a person who no longer has the task.
@@ -2044,20 +1976,18 @@ export async function sendPendingTelegram(now: Date = new Date()): Promise<void>
       continue;
     }
     const payload = notification.payload as Record<string, unknown>;
-    // A debtor question already DECIDED is never asked with live buttons.
-    // Asked at SEND time because a decision cannot see every copy: one written
-    // after it (the event fan-out lagging a restart), or one the drain held in
-    // «sending» at that moment and later put back (round C review's verifier;
-    // `retireApprovalCopies` mutes the plainly-pending ones as a cheap belt).
-    if (notification.type === 'DebtApprovalRequested' && (await approvalDecided(payload.approvalId))) {
+    // Written before 2026-12-22 and not sent yet: a request, an answer or a
+    // «🔓 qarzga berildi» of the gate the owner took away. Nobody is asked any
+    // more, and he answered that he is not to be told either (1b).
+    if (RETIRED_TYPES.has(notification.type)) {
       await db
         .update(notifications)
-        .set({ status: 'muted', error: 'decided before it was sent' })
+        .set({ status: 'muted', error: 'the issue gate was removed' })
         .where(eq(notifications.id, notification.id));
       settled.add(notification.id);
       continue;
     }
-    // The same rule for a task's copies (review telegram-mechanics-5): a copy
+    // A task's copies are asked too (review telegram-mechanics-5): a copy
     // queued before the task closed — or before it was handed to somebody
     // else — never goes out with live buttons, and never forwards the
     // author's messages to a person who no longer has the task.
@@ -2215,104 +2145,7 @@ export async function sendPendingTelegram(now: Date = new Date()): Promise<void>
   if (failed > 0) throw new Error(`${failed} telegram message(s) failed`);
 }
 
-/**
- * Close every decider's copy of a settled debtor/unpriced request (round C).
- *
- * The request goes to everyone who may decide it, each copy carrying «✅
- * Ruxsat / ⛔ Yo‘q». Until now the copies were never touched: the second
- * decider pressed a button on a question already answered and read «allaqachon
- * hal qilingan» — or, worse, a copy that looked open sat in three phones for
- * days. ONE place both doors reach (the web action and the bot), called after
- * the decision is written: each copy that remembers where it went
- * (`payload.tg`, the drain writes it) is rewritten to its own text plus the
- * verdict, the buttons gone and its link kept.
- *
- * Best-effort by nature: Telegram refuses edits to a message older than 48
- * hours, and each edit carries the sender's short deadline.
- */
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** Is this issue approval no longer waiting? A malformed or missing id answers no — the copy goes as it always did. */
-async function approvalDecided(approvalId: unknown): Promise<boolean> {
-  if (typeof approvalId !== 'string' || !UUID_RE.test(approvalId)) return false;
-  const [row] = await db
-    .select({ status: issueApprovals.status })
-    .from(issueApprovals)
-    .where(eq(issueApprovals.id, approvalId));
-  return row !== undefined && row.status !== 'pending';
-}
-
-export async function retireApprovalCopies(input: {
-  approvalId: string;
-  /** When the request was made — nothing older can be one of its copies. */
-  since: Date;
-  /** Everyone who could have been sent one. */
-  userIds: string[];
-  verdict: 'approved' | 'refused';
-  reasons?: string | null;
-  decidedByName?: string | null;
-}): Promise<number> {
-  // Copies nobody has SENT yet — a drain paused on a 429, a 5xx backoff, a
-  // bot token being rotated — would otherwise go out AFTER the decision with
-  // live «Ruxsat / Yo‘q» buttons, and nothing would ever retire them (round
-  // C review, STAFF-APPROVAL-UNSENT-COPY). `muted` is terminal and is not a
-  // delivery problem; a row the drain has already claimed is its to finish.
-  await db
-    .update(notifications)
-    .set({ status: 'muted', error: 'decided before it was sent' })
-    .where(
-      and(
-        gte(notifications.createdAt, input.since),
-        eq(notifications.channel, 'telegram'),
-        eq(notifications.type, 'DebtApprovalRequested'),
-        eq(notifications.status, 'pending'),
-        sql`${notifications.payload}->>'approvalId' = ${input.approvalId}`,
-      ),
-    );
-  // No bot, no copies to close — the drain made none (its own first line).
-  if (!process.env.TELEGRAM_BOT_TOKEN || input.userIds.length === 0) return 0;
-  const rows = await db
-    .select({
-      id: notifications.id,
-      type: notifications.type,
-      payload: notifications.payload,
-      locale: users.locale,
-    })
-    .from(notifications)
-    .innerJoin(users, eq(users.id, notifications.userId))
-    .where(
-      and(
-        inArray(notifications.userId, input.userIds),
-        gte(notifications.createdAt, input.since),
-        eq(notifications.channel, 'telegram'),
-        eq(notifications.type, 'DebtApprovalRequested'),
-        sql`${notifications.payload}->>'approvalId' = ${input.approvalId}`,
-        sql`${notifications.payload}->'tg' IS NOT NULL`,
-      ),
-    );
-  let edited = 0;
-  for (const row of rows) {
-    const payload = row.payload as Record<string, unknown>;
-    const tg = payload.tg as { chatId?: unknown; messageId?: unknown } | undefined;
-    const chatId = Number(tg?.chatId);
-    const messageId = Number(tg?.messageId);
-    if (!Number.isFinite(chatId) || !Number.isInteger(messageId)) continue;
-    const message = composeStaffMessage(row.type, payload, row.locale);
-    const verdict = approvalVerdictLine(
-      { verdict: input.verdict, reasons: input.reasons, decidedByName: input.decidedByName },
-      row.locale,
-    );
-    const res = await editText({
-      chatId,
-      messageId,
-      html: appendLine(message.html, verdict),
-      replyMarkup: keyboardOf(message.urlRow ? [message.urlRow] : null),
-    });
-    if (res.ok) edited += 1;
-    else logger.warn({ notificationId: row.id, description: res.description }, 'approval copy not closed');
-  }
-  return edited;
-}
 
 export async function unreadCount(userId: string): Promise<number> {
   const [row] = await db

@@ -1,15 +1,12 @@
 import 'dotenv/config';
-import { and, eq, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { db, pgClient } from '@/modules/platform/db/client';
 import {
   clients,
   issueApprovals,
-  permissions,
-  rolePermissions,
   tasks,
   telegramLinks,
-  userRoles,
   users,
   warehouses,
 } from '@/modules/platform/db/schema';
@@ -17,7 +14,6 @@ import { createTask } from '@/modules/platform/tasks/service';
 import {
   buttonsFor,
   completeTaskFromBot,
-  decideApprovalFromBot,
   linkStaffChat,
   mintTelegramLinkCode,
   noteStaffEntry,
@@ -27,6 +23,7 @@ import {
   staffPhonesMatch,
   takeStaffEntry,
 } from '@/modules/platform/telegram/staff-bot';
+import { botHarness, tg } from '../fixtures/bot-harness';
 
 /**
  * The staff bot's decisions (round 35). The grammy handlers cannot run
@@ -196,7 +193,7 @@ describe('callback data', () => {
     expect(parseCallback('t:short')).toBeNull();
   });
 
-  it('a task lands with its buttons, a debtor request with both, the rest with none', () => {
+  it('a task lands with its buttons, the rest with none — a permission request included, since nobody is asked any more', () => {
     const id = '01234567-89ab-cdef-0123-456789abcdef';
     // DELIBERATE EDIT (the topshiriq round, review telegram-mechanics-22):
     // this pinned the single «✅ Bajarildi». A payload with no origin — every
@@ -213,7 +210,9 @@ describe('callback data', () => {
         { text: '💬 Savol', callback_data: `tq:${id}` },
       ],
     ]);
-    expect(buttonsFor('DebtApprovalRequested', { approvalId: id })).toHaveLength(1);
+    // The counter's «✅ Ruxsat / ⛔ Yo‘q» (docs/YUK-BERISH.md §6): retired with
+    // the ban, so nothing may ever draw them again.
+    expect(buttonsFor('DebtApprovalRequested', { approvalId: id })).toBeNull();
     expect(buttonsFor('TaskAssigned', { text: 'no id' })).toBeNull();
     expect(buttonsFor('ReceiptConfirmed', { receiptId: id })).toBeNull();
   });
@@ -271,63 +270,73 @@ describe('closing a task from the button', () => {
   });
 });
 
-describe('deciding a debtor request from the button', () => {
-  async function mintApproval() {
+/**
+ * The permission to hand cargo to a debtor left with the ban it opened (the
+ * owner, 2026-12-22, 1b), but its messages are still in people's chats with
+ * live buttons on them. A press on one is answered in words, by the handler
+ * chain the server runs, and decides nothing.
+ */
+describe('an old «Ruxsat / Yo‘q» button', () => {
+  it('says nobody is asked any more, takes the buttons away and leaves the old request as it was', async () => {
     const wh = (await db.select().from(warehouses).limit(1))[0]!;
     const [client] = await db
       .insert(clients)
-      .values({ clientCode: `BA${String(Date.now()).slice(-6)}`, name: 'Bot approval client' })
+      .values({ clientCode: `BA${STAMP}`, name: 'Bot approval client' })
       .returning();
-    const [row] = await db
+    const [approval] = await db
       .insert(issueApprovals)
-      .values({
-        clientId: client!.id,
-        warehouseId: wh.id,
-        blockingDebtUsd: '100.00',
-        requestedBy: actorId,
-      })
+      .values({ clientId: client!.id, warehouseId: wh.id, blockingDebtUsd: '100.00', requestedBy: actorId })
       .returning();
-    return row!;
-  }
+    const person = await mintStaff();
+    const linked = 8_300_000_000 + Number(STAMP);
+    await linkStaffChat(person.id, BigInt(linked));
+    // …and the same from a chat that is nobody's staff any more: there is
+    // nothing left to be refused, so the answer is the same sentence.
+    const stranger = linked + 1;
 
-  it('the grant decides, the chat only identifies', async () => {
-    const plain = await mintStaff();
-    const plainChat = BigInt(Date.now()) * 100n + 31n;
-    await linkStaffChat(plain.id, plainChat);
-    const approval = await mintApproval();
+    const h = botHarness();
+    try {
+      for (const [chat, data] of [
+        [linked, `a:1:${approval!.id}`],
+        [stranger, `a:0:${approval!.id}`],
+      ] as const) {
+        const mark = h.mark();
+        await h.handle(
+          tg.callback(chat, 33, data, {
+            text: '🔐 So‘rov: qarzdorga yuk berish\nMijoz: GS301 (Aziz <3>)',
+            markup: {
+              inline_keyboard: [
+                [
+                  { text: '✅ Ruxsat', callback_data: `a:1:${approval!.id}` },
+                  { text: '⛔ Yo‘q', callback_data: `a:0:${approval!.id}` },
+                ],
+                [{ text: '↗️ Ochish', url: 'https://gsr.test/approvals' }],
+              ],
+            },
+          }),
+        );
+        const answers = h.since(mark).api.filter((call) => call.method === 'answerCallbackQuery');
+        expect(answers).toHaveLength(1);
+        expect(answers[0]!.payload.text).toBe('Endi ruxsat kerak emas — yuk ruxsatsiz beriladi');
+        // The message is rewritten off the handler's path — wait for it.
+        const edits = () => h.since(mark).sent.filter((call) => call.method === 'editMessageText');
+        await vi.waitFor(() => expect(edits()).toHaveLength(1), { timeout: 5_000 });
+        const body = edits()[0]!.body;
+        expect(body).toMatchObject({ chat_id: chat, message_id: 33 });
+        expect(body.text).toBe(
+          '<b>🔐 So‘rov: qarzdorga yuk berish</b>\nMijoz: GS301 (Aziz &lt;3&gt;)\n\n' +
+            'ℹ️ Endi ruxsat kerak emas — yuk ruxsatsiz beriladi',
+        );
+        // An edit that names no keyboard takes the old one off — the link
+        // too: the page it opened is gone.
+        expect(body.reply_markup).toBeUndefined();
+      }
+    } finally {
+      h.restore();
+    }
 
-    // No finance.debt_override → the button answers "not your call".
-    expect(await decideApprovalFromBot(plainChat, approval.id, 'approved')).toBe('forbidden');
-
-    // Give the SAME person the grant (through a role that holds it — grants
-    // are editable data, #170) and the button starts working. A role that
-    // decides for EVERY client (0114: the grant AND a whole-ledger reader) —
-    // the first holder of the grant alone may be a warehouse manager or a
-    // seller, who may not decide for this seller-less client.
-    const [grantRole] = await db
-      .select({ roleId: rolePermissions.roleId })
-      .from(rolePermissions)
-      .innerJoin(permissions, eq(rolePermissions.permissionId, permissions.id))
-      .where(
-        and(
-          eq(permissions.code, 'finance.debt_override'),
-          sql`${rolePermissions.roleId} IN (SELECT rp.role_id FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id WHERE p.code = 'finance.manage')`,
-        ),
-      )
-      .limit(1);
-    await db.insert(userRoles).values({ userId: plain.id, roleId: grantRole!.roleId });
-
-    expect(await decideApprovalFromBot(plainChat, approval.id, 'approved')).toBe('decided');
-    const decided = await db.query.issueApprovals.findFirst({
-      where: eq(issueApprovals.id, approval.id),
-    });
-    expect(decided!.status).toBe('approved');
-    expect(decided!.decidedBy).toBe(plain.id);
-
-    // Single-shot, like the web screen.
-    expect(await decideApprovalFromBot(plainChat, approval.id, 'refused')).toBe('already_decided');
-    expect(await decideApprovalFromBot(plainChat + 999n, approval.id, 'refused')).toBe(
-      'not_linked',
-    );
+    const after = await db.query.issueApprovals.findFirst({ where: eq(issueApprovals.id, approval!.id) });
+    expect(after).toMatchObject({ status: 'pending', decidedBy: null });
+    await db.delete(issueApprovals).where(eq(issueApprovals.id, approval!.id));
   });
 });

@@ -7,7 +7,8 @@ import { batches } from '@/modules/platform/db/schema';
 import { getActor } from '@/modules/platform/rbac/authorize';
 import { UnloadScreen } from './unload-screen';
 import { PageHeader } from '@/components/ui/page';
-import { mayCountMove } from '@/modules/wms/scanning/count-door';
+import { mayCountAccept, mayCountMove } from '@/modules/wms/scanning/count-door';
+import { issuingWarehouse } from '@/modules/wms/warehouses/issuing';
 import { batchTabHref, mayOpenBatchCard } from '@/modules/wms/batches/card-door';
 import { reroutedAwayFor } from '@/modules/wms/batches/reroute';
 import { truckNameParts } from '@/modules/platform/text/truck-name';
@@ -65,6 +66,16 @@ export default async function UnloadPage({ params }: { params: Promise<{ id: str
   // screen fetches was scoped, the page — its truck code — was not.
   if (!mayOpenBatchCard(actor, batch)) notFound();
 
+  // Two count doors: the office's lives on the truck card's unloading tab
+  // (0112, decision 2), the keeper's on his own page (docs/YUK-BERISH.md §5,
+  // the owner's 6a). The phone gets the way to the one its holder may open.
+  const dest = await issuingWarehouse(batch.destWarehouseId);
+  const countHref = mayCountMove(actor, batch.destWarehouseId)
+    ? `${batchTabHref(id, 'yuklash')}#count-accept`
+    : dest && mayCountAccept(actor, dest)
+      ? `/issue/mashina/${id}`
+      : undefined;
+
   return (
     <div className="mx-auto max-w-lg">
       <div className="mb-2 flex items-baseline gap-2">
@@ -76,13 +87,7 @@ export default async function UnloadPage({ params }: { params: Promise<{ id: str
           {plateLine}
         </span>
       </div>
-      {/* The office's count door lives on the truck card's unloading tab
-          (0112, decision 2): the phone only gets a way there, and only for
-          whoever holds it. */}
-      <UnloadScreen
-        batchId={id}
-        countHref={mayCountMove(actor, batch.destWarehouseId) ? `${batchTabHref(id, 'yuklash')}#count-accept` : undefined}
-      />
+      <UnloadScreen batchId={id} countHref={countHref} />
     </div>
   );
 }

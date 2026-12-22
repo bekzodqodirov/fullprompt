@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { FOUNDERS, groupsFromList, isTelegramMuted, listFromGroups, MUTE_GROUPS } from '@/modules/platform/notifications/mutes';
 import { renderTelegramText } from '@/modules/platform/notifications/service';
-import { notificationLabels, approvalVerdictLine } from '@/modules/platform/notifications/labels';
 import {
   buttonsFor,
   DAY_BUTTONS,
@@ -363,18 +362,6 @@ describe('the staff texts that could outgrow a message', () => {
     expect(text).toContain('21 кг');
     expect(text).toContain('0.23 м³');
   });
-
-  it('the answer to a request opens with the verdict the deciders\' copies are closed with', () => {
-    for (const locale of ['uz', 'ru'] as const) {
-      const text = renderTelegramText(
-        'DebtApprovalDecided',
-        { verdict: 'refused', reasons: 'price', clientCode: 'GS1', clientName: 'X', decidedByName: 'Y' },
-        locale,
-      );
-      expect(text.split('\n')[0]).toBe(approvalVerdictLine({ verdict: 'refused', reasons: 'price' }, locale));
-      expect(text.split('\n')[0]).toBe(`⛔ ${notificationLabels(locale).priceApprovalNo}`);
-    }
-  });
 });
 
 describe('the buttons that change a message (source shape — the shell needs a Telegram)', () => {
@@ -395,17 +382,7 @@ describe('the buttons that change a message (source shape — the shell needs a 
       /if \(outcome === 'done' \|\| outcome === 'already_closed'\) \{\s*void closeTaskMessage\(/,
     );
   });
-
-  it('an approval press settles the pressed copy on «decided» AND on «already decided»', () => {
-    const press = branch("if (parsed.kind !== 'approval') return;", 'bot.on(');
-    expect(press).toContain("(outcome === 'decided' || outcome === 'already_decided')");
-    expect(press).toMatch(/void settlePressedApproval\(/);
-    // Answered FIRST — the phone's spinner stops before any edit is made —
-    // through the one wrapper (Q5 a), found before it is compared (#720: an
-    // indexOf of -1 is «less than» everything).
-    expect(press.indexOf('answerPress('), 're-anchor: answerPress').toBeGreaterThan(-1);
-    expect(press.indexOf('answerPress(')).toBeLessThan(press.indexOf('settlePressedApproval'));
-  });
+  // The old «Ruxsat / Yo‘q» press, since 2026-12-22: approval-telegram.test.ts.
 });
 
 describe('the staff command menu', () => {

@@ -69,6 +69,8 @@ export function UnloadScreen({ batchId, countHref }: { batchId: string; countHre
           return tr('qr_less_count_only', { lot });
         case 'reserved_reason':
           return tr('reserved_reason');
+        case 'box_issued':
+          return tr('box_issued', { lot });
       }
     },
     [tr],

@@ -28,7 +28,6 @@ import { recordVerdict, submitPlan } from '@/modules/wms/planning/service';
 import { departBatch, finishLoading, ingestLoadScans } from '@/modules/wms/scanning/service';
 import { finishUnload, ingestUnloadScans } from '@/modules/wms/scanning/unload';
 import { acceptFoundBox } from '@/modules/wms/inventory/service';
-import { IssueError, issueBoxes } from '@/modules/wms/issue/service';
 import { addTransaction, moveCharge } from '@/modules/wms/finance/service';
 import { linkReceipt } from '@/modules/wms/deals/service';
 import {
@@ -55,15 +54,17 @@ import {
   type GateSince,
 } from '@/modules/wms/finance/unpriced';
 import { tashkentDay } from '@/modules/platform/time/tashkent';
-import { wholeLedger } from '../fixtures/money-actor';
+import { issueBoxes } from '../fixtures/issue';
 
 /**
  * «Narxi hali yozilmagan yukka sarflangan» (U03, the owner's Q16 A): the
  * money we already spent carrying cargo whose price is not written yet is
  * ADDED into Sof holat — so paying a truck's cost moves the net by nothing,
  * and pricing moves it by the price minus the cost. Not counted: unclaimed
- * cargo, lost cartons, cargo handed over before the ban, and — his (i) — the
- * cargo of a client whose price names no cargo, dated on or after it.
+ * cargo, lost cartons, cargo handed over before the counting day
+ * (`unpriced_gate_since`, the ban's first day until the ban went on
+ * 2026-12-22), and — his (i) — the cargo of a client whose price names no
+ * cargo, dated on or after it.
  *
  * Real doors only: confirmReceipt, the plan and its verdict, the load scans,
  * departBatch, the unload, addCostEntry (kassa / firm / queue),
@@ -81,7 +82,7 @@ import { wholeLedger } from '../fixtures/money-actor';
  * test that wants one OUT says so with an early-count fixture kassa that it
  * DELETES in its own `finally` (a retired kassa stays in the old-cost set).
  * The blocks that need no stray kassa PARK every active one and put them
- * back exactly as found (#183). The ban's instant is never written: a carton
+ * back exactly as found (#183). That day is never written: a carton
  * that must count as handed over BEFORE it has its own issue movement moved
  * to 2020. Money is voided at the end, never deleted; the cargo stays.
  */
@@ -269,26 +270,7 @@ async function charge(clientId: string, amount: number, where: { batchId?: strin
 }
 
 async function issue(clientId: string, warehouseId: string, boxIds: string[]) {
-  try {
-    await issueBoxes(
-      {
-        handoverId: uuidv4(),
-        clientId,
-        warehouseId,
-        boxIds,
-        personName: 'Oluvchi',
-        personPhone: '+998901112233',
-        debtOk: true,
-        priceOk: true,
-      },
-      ctx(),
-      wholeLedger(actorId),
-    );
-    return 'ok';
-  } catch (err) {
-    if (err instanceof IssueError) return err.code;
-    throw err;
-  }
+  return (await issueBoxes({ clientId, warehouseId, boxIds, personName: 'Oluvchi' }, ctx())).kind;
 }
 
 async function snap() {
@@ -935,8 +917,8 @@ describe('the money states (§3.1)', () => {
   });
 });
 
-describe('handed over: in after the ban, out before it (§3.1 rows 19-20)', () => {
-  it('26: handed over unpriced after the ban stays in; the same carton handed over BEFORE it is out and named by the report', async () => {
+describe('handed over: in from the counting day, out before it (§3.1 rows 19-20)', () => {
+  it('26: handed over unpriced since that day stays in; the same carton handed over BEFORE it is out and named by the report', async () => {
     expect(gate.state).toBe('on');
     const c = await mkClient('H26');
     const p = await mkLot(c, 1, W.yw);
@@ -944,12 +926,12 @@ describe('handed over: in after the ban, out before it (§3.1 rows 19-20)', () =
     await unload(t.id, p.codes);
     await cost({ batchId: t.id }, 250, { accountId: K });
     const before = await snap();
-    expect(await issue(c, W.tas, p.boxIds)).toBe('ok');
+    expect(await issue(c, W.tas, p.boxIds)).toBe('issued_to_client');
     const issued = await snap();
     expect(delta(before, issued, 'line')).toBe(0);
     expect(cents(issued.c.issuedUsd - before.c.issuedUsd)).toBe(250);
     const allBefore = await lineUnder(CARD_PRICE_RULE, 'all');
-    // Its issue movement moved before the ban's instant (the ban itself is
+    // Its issue movement moved before that day (the day itself is
     // configuration and is never written here).
     await db.execute(sql`
       UPDATE box_movements SET created_at = '2020-01-01T00:00:00Z'
@@ -968,7 +950,7 @@ describe('handed over: in after the ban, out before it (§3.1 rows 19-20)', () =
     const p = await mkLot(c, 1, W.yw);
     await cost({ receiptId: p.receiptId }, 100, { accountId: K });
     const before = await snap();
-    expect(await issue(c, W.yw, p.boxIds)).toBe('ok');
+    expect(await issue(c, W.yw, p.boxIds)).toBe('issued_to_client');
     const after = await snap();
     expect(cents(after.c.issuedUsd - before.c.issuedUsd)).toBe(100);
     expect(cents(after.c.awayUsd - before.c.awayUsd)).toBe(-100);

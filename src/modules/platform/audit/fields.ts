@@ -122,6 +122,8 @@ export const AUDIT_FIELD_LABELS: Record<string, string> = {
   qrReverted: 'qrReverted',
   qrRevertedCodes: 'qrRevertedCodes',
   qrless: 'qrSkipped',
+  // «Qaytarish» at the counter (docs/YUK-BERISH.md §4) — on the handover.
+  issueReturned: 'issueReturned',
   count: 'boxCount',
   boxes: 'boxes',
   at: 'warehouse',

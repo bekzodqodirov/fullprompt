@@ -584,7 +584,7 @@ describe('the list', () => {
     expect((await list([cA.id, cB.id], { warehouseIds: [] })).rows).toHaveLength(0);
   });
 
-  it('the price tag is the counter\'s own ban, and the debt tag its own debt', async () => {
+  it('the price tag is cargo that rode our road and has no price since the accounting day, the debt tag its own debt', async () => {
     const c = await mintClient(null);
     const walkIn = await mintClient(null);
     await cargo({

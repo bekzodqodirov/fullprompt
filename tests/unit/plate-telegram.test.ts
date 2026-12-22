@@ -62,50 +62,6 @@ describe('send-time alarms name a plated truck with its plate', () => {
       // The two drafts the manager forwards to the customer name no truck.
       expect(text.split('\n').slice(1).join('\n')).not.toContain('KA-045');
     });
-
-    it(`${locale}: a debt approval's unpriced line names each truck with its plate; an old row's joined string reads as it was`, () => {
-      const base = {
-        approvalId: 'a1',
-        clientCode: 'GS301',
-        clientName: 'Aziz',
-        warehouseCode: 'TAS1',
-        requestedByName: 'Operator',
-        blockingDebtUsd: 0,
-        reasons: 'price',
-        unpricedMore: 0,
-      };
-      const text = renderTelegramText(
-        'DebtApprovalRequested',
-        {
-          ...base,
-          unpriced: [
-            {
-              number: 'R-1234',
-              trucks: [
-                { code: 'YW-013', plate: '01A123BC' },
-                { code: 'KA-7', plate: null },
-              ],
-              boxes: 3,
-            },
-          ],
-        },
-        locale,
-      );
-      expect(text).toContain(`  R-1234 (YW-013 [01A123BC], KA-7) · 3 ${L.boxesShort}`);
-      const old = renderTelegramText(
-        'DebtApprovalRequested',
-        { ...base, unpriced: [{ number: 'R-1234', trucks: 'YW-013', boxes: 3 }] },
-        locale,
-      );
-      expect(old).toContain(`  R-1234 (YW-013) · 3 ${L.boxesShort}`);
-      // No truck on the line: no empty brackets.
-      const none = renderTelegramText(
-        'DebtApprovalRequested',
-        { ...base, unpriced: [{ number: 'R-9', trucks: [], boxes: 1 }] },
-        locale,
-      );
-      expect(none).toContain(`  R-9 · 1 ${L.boxesShort}`);
-    });
   }
 });
 
@@ -159,9 +115,13 @@ describe('every emit of a send-time truck alarm freezes the plate (R7)', () => {
     }
   });
 
-  it('a debt approval freezes {code, plate} per truck, never a pre-joined string of codes', () => {
-    const approvals = read('src/modules/wms/issue/approvals.ts');
-    expect(approvals).toContain('trucks: r.arrivalTrucks.map((t) => ({ code: t.code, plate: arrivalTruckOf(t).plate }))');
-    expect(approvals).not.toMatch(/trucks: r\.arrivalTrucks\.map\(\(t\) => t\.code\)\.join/);
+  // REWRITTEN (2026-12-22): the debt approval that froze its trucks for a
+  // later renderer is gone. «Narxsiz yuk berildi» took its place, and it is a
+  // finished text written when the cargo leaves — so the plate is in the text.
+  it('«narxsiz yuk berildi» names every truck of a prixod through truckName, never a bare list of codes', () => {
+    const issue = read('src/modules/wms/issue/service.ts');
+    const message = issue.slice(issue.indexOf('async function notifyUnpricedIssued'));
+    expect(message).toContain("row?.arrivalTrucks.map((truck) => truckName(truck.code, truck.plate)).join(', ')");
+    expect(message).not.toMatch(/arrivalTrucks\.map\(\((\w+)\) => \1\.code\)/);
   });
 });

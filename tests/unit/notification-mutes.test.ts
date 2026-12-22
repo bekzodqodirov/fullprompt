@@ -38,7 +38,6 @@ describe('notification mutes (spec §11 per-user mute)', () => {
       operations: true,
       system: false,
       owner: false,
-      debt: false,
       chat: false,
       yangiMijoz: false,
       taxRefund: false,
@@ -55,7 +54,6 @@ describe('notification mutes (spec §11 per-user mute)', () => {
       operations: true,
       system: false,
       owner: false,
-      debt: false,
       chat: false,
       yangiMijoz: false,
       taxRefund: false,
@@ -75,7 +73,6 @@ describe('notification mutes (spec §11 per-user mute)', () => {
       operations: true,
       system: true,
       owner: false,
-      debt: false,
       chat: false,
       yangiMijoz: false,
       taxRefund: false,
@@ -90,7 +87,6 @@ describe('notification mutes (spec §11 per-user mute)', () => {
       operations: false,
       system: false,
       owner: true,
-      debt: false,
       chat: false,
       yangiMijoz: false,
       taxRefund: false,
@@ -111,7 +107,6 @@ describe('notification mutes (spec §11 per-user mute)', () => {
       operations: false,
       system: false,
       owner: false,
-      debt: false,
       chat: false,
       yangiMijoz: false,
       taxRefund: false,
@@ -128,7 +123,6 @@ describe('notification mutes (spec §11 per-user mute)', () => {
       operations: true,
       system: true,
       owner: true,
-      debt: true,
       chat: true,
       yangiMijoz: true,
       taxRefund: true,
@@ -164,55 +158,29 @@ describe('notification mutes (spec §11 per-user mute)', () => {
   });
 });
 
-describe('0126 — «qarzga yuk berildi» has its own switch (the owner’s D6a)', () => {
-  const none = {
-    digest: false,
-    calls: false,
-    leads: false,
-    tasks: false,
-    alerts: false,
-    operations: false,
-    system: false,
-    owner: false,
-    debt: false,
-    chat: false,
-    yangiMijoz: false,
-    taxRefund: false,
-  };
+describe('the counter’s retired messages (the owner, 2026-12-22, 1b)', () => {
+  // The permission request, its answer and «🔓 qarzga berildi» — written out,
+  // because no code names them together but the drain that settles old rows.
+  const RETIRED = ['DebtApprovalRequested', 'DebtApprovalDecided', 'DebtReleased'];
 
-  it('a list muting every OTHER group does not mute it — the control he asked for is never born silent', () => {
-    // Sent through notifyStaffTelegram (notifyDebtReleased), so the routing
-    // scan above cannot see it — named here. NOT in `alerts`: an owner who
-    // silenced the price-control noise holds that group's founders.
-    expect(MUTE_GROUPS.debt).toEqual(['DebtReleased']);
-    expect(MUTE_GROUPS.alerts).not.toContain('DebtReleased');
-    expect(MUTE_GROUPS.owner).not.toContain('DebtReleased');
-    const everythingElse = listFromGroups(false, {
-      digest: true,
-      calls: true,
-      leads: true,
-      tasks: true,
-      alerts: true,
-      operations: true,
-      system: true,
-      owner: true,
-      debt: false,
-      chat: false,
-      yangiMijoz: false,
-      taxRefund: false,
-    });
-    expect(isTelegramMuted(everythingElse, 'DebtReleased')).toBe(false);
-    expect(groupsFromList(everythingElse).groups.debt).toBe(false);
+  it('are in no group: a box for a message nobody sends is a switch wired to nothing', () => {
+    const grouped = new Set<string>(Object.values(MUTE_GROUPS).flat());
+    const founding = new Set<string>(Object.values(FOUNDERS).flat());
+    for (const type of RETIRED) {
+      expect(grouped.has(type), type).toBe(false);
+      // A founder that left its group would un-tick everybody's box at once.
+      expect(founding.has(type), type).toBe(false);
+    }
+    expect(Object.keys(MUTE_GROUPS)).not.toContain('debt');
   });
 
-  it('its own box mutes it, and «all» still does', () => {
-    const own = listFromGroups(false, { ...none, debt: true });
-    expect(own).toEqual(['DebtReleased']);
-    expect(isTelegramMuted(own, 'DebtReleased')).toBe(true);
-    expect(groupsFromList(own).groups.debt).toBe(true);
-    expect(isTelegramMuted(['all'], 'DebtReleased')).toBe(true);
-    const sender = readFileSync(resolve(__dirname, '../../src/modules/wms/issue/service.ts'), 'utf8');
-    expect(sender).toContain("type: 'DebtReleased',");
+  it('a list stored while the box existed ticks nothing now, mutes nobody else, and loses the word at the next save', () => {
+    const stored = ['OwnerSummary', 'DebtReleased'];
+    const read = groupsFromList(stored);
+    expect(read.all).toBe(false);
+    expect(Object.entries(read.groups).filter(([, on]) => on).map(([group]) => group)).toEqual(['owner']);
+    expect(isTelegramMuted(stored, 'UnpricedIssued')).toBe(false);
+    expect(listFromGroups(false, read.groups)).toEqual(['OwnerSummary']);
   });
 });
 
@@ -252,7 +220,6 @@ describe('«navbatda kechikdi» (docs/XORGOS-NAVBAT.md §3) rides with the truck
       operations: false,
       system: false,
       owner: false,
-      debt: false,
       chat: false,
       yangiMijoz: false,
       taxRefund: false,
@@ -274,7 +241,6 @@ describe('0152 — the new-client address card has its own switch', () => {
     operations: false,
     system: false,
     owner: false,
-    debt: false,
     chat: false,
     yangiMijoz: false,
     taxRefund: false,
@@ -295,7 +261,6 @@ describe('0152 — the new-client address card has its own switch', () => {
       operations: true,
       system: true,
       owner: true,
-      debt: true,
       chat: true,
       yangiMijoz: false,
       taxRefund: true,

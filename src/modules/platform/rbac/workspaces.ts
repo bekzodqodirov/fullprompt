@@ -130,9 +130,6 @@ export const WORKSPACES: WorkspaceSpec[] = [
     tabs: [
       { href: '/bugun', key: 'bugun' },
       { href: '/kalendar', key: 'kalendar' },
-      // The debt-override queue is somebody's decision to make today, and it
-      // is decided by people from three jobs — it is «my day», not «money».
-      { href: '/approvals', key: 'approvals' },
       { href: '/zametkalar', key: 'zametkalar' },
       { href: '/ai', key: 'ai' },
     ],

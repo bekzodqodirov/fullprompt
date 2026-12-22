@@ -26,14 +26,13 @@ import {
   clientLedger,
   voidTransaction,
 } from '@/modules/wms/finance/service';
-import { IssueError, issueBoxes } from '@/modules/wms/issue/service';
-import { deleteDebtReleasedFor } from '../fixtures/debt-released';
-import { wholeLedger } from '../fixtures/money-actor';
+import { issueBoxes } from '../fixtures/issue';
 
 /**
- * Phase 2.1: client money ledger + debt gate. No tariffs — charges are the
- * negotiated prices, payments arrive in any currency, balance is USD, and a
- * debtor gets cargo only with debtOk (manager permission).
+ * Phase 2.1: client money ledger. No tariffs — charges are the negotiated
+ * prices, payments arrive in any currency, balance is USD. The debt gate that
+ * stood on that balance is gone (the owner, 2026-12-22, 1b): a debtor's cargo
+ * goes out like anybody's, and what he owed is written on the handover.
  */
 
 const WH = 'F21WH';
@@ -84,8 +83,6 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  // The debt-gate release told the DEMO owner and accountant (0126, D6a).
-  if (clientId) await deleteDebtReleasedFor([clientId]);
   await pgClient.end();
 });
 
@@ -254,15 +251,15 @@ describe('client ledger', () => {
     expect(list).toHaveLength(1);
     expect(list[0]!.clientCode).toMatch(/^F2/);
     expect(Number(list[0]!.tx.amountUsd)).toBe(50);
-    // Keep the ledger consistent for the debt-gate tests below.
+    // Keep the ledger consistent for the handover tests below.
     await voidTransaction(list[0]!.tx.id, 'test cleanup', ctx(), { mayMoveTill: true });
   });
 });
 
-describe('debt gate on issue (owner: debtor cargo only with manager permission)', () => {
-  it('blocks issue for a debtor without debtOk and allows it with debtOk', async () => {
+describe('the counter and the ledger (the owner, 2026-12-22, 1b: no ban on a debtor)', () => {
+  it('hands a debtor his cargo with nobody asked, and writes down what he owed', async () => {
     // The ledger from the previous tests leaves this client owing $60.
-    expect(await clientBalanceUsd(clientId)).toBeGreaterThan(0);
+    expect(await clientBalanceUsd(clientId)).toBe(60);
 
     const receiptId = uuidv4();
     const lotId = uuidv4();
@@ -291,33 +288,37 @@ describe('debt gate on issue (owner: debtor cargo only with manager permission)'
     );
     const box = (await db.select().from(boxes).where(eq(boxes.lotId, lotId)))[0]!;
 
-    const base = {
-      clientId,
-      warehouseId,
-      boxIds: [box.id],
-      personName: 'Qarzdor Vakili',
-      personPhone: '+998900000000',
-    };
-    await expect(
-      issueBoxes({ ...base, handoverId: uuidv4(), debtOk: false }, ctx(), wholeLedger(actorId)),
-    ).rejects.toMatchObject({ code: 'debt_block' } satisfies Partial<IssueError>);
-
-    // Since 0126 (the owner's D4a) the tick says WHY, for everybody who ticks.
-    await expect(
-      issueBoxes({ ...base, handoverId: uuidv4(), debtOk: true }, ctx(), wholeLedger(actorId)),
-    ).rejects.toMatchObject({ code: 'debt_note_required' } satisfies Partial<IssueError>);
     const handover = await issueBoxes(
-      { ...base, handoverId: uuidv4(), debtOk: true, debtNote: 'finance izoh' },
+      {
+        clientId,
+        warehouseId,
+        boxIds: [box.id],
+        personName: 'Qarzdor Vakili',
+        personPhone: '+998900000000',
+      },
       ctx(),
-      wholeLedger(actorId),
     );
-    expect(handover.debtOk).toBe(true);
-    expect(handover.debtNote).toBe('finance izoh');
+    // The register «Qarzga berilgan yuklar» is read from these figures: they
+    // are the ledger's at this moment, stored and never recomputed. No tick
+    // and no reason — nobody was asked, so nobody is on record as allowing it.
+    expect(handover).toMatchObject({
+      kind: 'issued_to_client',
+      personName: 'Qarzdor Vakili',
+      owedUsd: '60.00',
+      blockingUsd: '60.00',
+      deferredUsd: '0.00',
+      deferrals: null,
+      debtOk: false,
+      priceOk: false,
+      debtNote: null,
+    });
     const after = (await db.select().from(boxes).where(eq(boxes.id, box.id)))[0]!;
     expect(after.status).toBe('issued');
+    // Handing cargo out moves no money: he owes tomorrow what he owed today.
+    expect(await clientBalanceUsd(clientId)).toBe(60);
   });
 
-  it('does not block a client with zero balance', async () => {
+  it('writes no debt for a client with zero balance', async () => {
     const suffix = String(Date.now()).slice(-6);
     const [clean] = await db
       .insert(clients)
@@ -351,17 +352,20 @@ describe('debt gate on issue (owner: debtor cargo only with manager permission)'
     const box = (await db.select().from(boxes).where(eq(boxes.lotId, lotId)))[0]!;
     const handover = await issueBoxes(
       {
-        handoverId: uuidv4(),
         clientId: clean!.id,
         warehouseId,
         boxIds: [box.id],
         personName: 'Toza Klient',
         personPhone: '+998911111111',
-        debtOk: false,
       },
       ctx(),
-      wholeLedger(actorId),
     );
-    expect(handover.kind).toBe('issued_to_client');
+    expect(handover).toMatchObject({
+      kind: 'issued_to_client',
+      owedUsd: '0.00',
+      blockingUsd: '0.00',
+      deferredUsd: '0.00',
+      deferrals: null,
+    });
   });
 });

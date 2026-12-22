@@ -75,8 +75,8 @@ export function receivedInUzSql(receiptWarehouse: SQL | string): SQL {
 }
 
 /**
- * The truck that may carry a carton's PRICE — ONE rule for the handover gate
- * (clause 3: «a local leg's price never covers China-received cargo») and for
+ * The truck that may carry a carton's PRICE — ONE rule for «which cargo has a
+ * price» (finance/unpriced.ts, clause 3: «a local leg's price never covers China-received cargo») and for
  * the tannarx (owner, 2026-09-30, answers 1a/2a/5a: «bitta narx butun yo'lga»).
  * Not an internal leg, and either it crosses a border or the carton's prixod
  * was received in Uzbekistan. Andijan → Tashkent bears the price of a walk-in

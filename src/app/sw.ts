@@ -52,6 +52,11 @@ const serwist = new Serwist({
        * another phone just received, which is the double receive the round
        * exists to stop.
        *
+       * `/api/issue/*` is the counter (docs/YUK-BERISH.md): how many cartons
+       * of a lot stand here and what this person was already handed today. A
+       * cached answer offers the 450 a colleague gave out ten minutes ago —
+       * the server would refuse the press, in front of the customer.
+       *
        * `/api/dl/*` is a download link: one person's file under an address
        * that dies in minutes. Cached, it is the whole file kept in the
        * phone's storage under a key nobody will ask for again.
@@ -68,6 +73,7 @@ const serwist = new Serwist({
           pathname.startsWith('/api/cabinet/') ||
           pathname.startsWith('/api/calc/rev/') ||
           pathname === '/api/receive/pickups' ||
+          pathname.startsWith('/api/issue/') ||
           pathname.startsWith('/api/dl/') ||
           /^\/api\/batches\/[^/]+\/invoice(\/groups)?$/.test(pathname)),
       handler: new NetworkOnly(),

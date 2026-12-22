@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 /**
@@ -55,9 +55,20 @@ describe('the scan screens after the barcode', () => {
   }
 
   it('the issue counter picks a carton by its QR and nothing else', () => {
-    const source = strip(readFileSync('src/app/(protected)/issue/issue-screen.tsx', 'utf8'));
-    expect(source).not.toMatch(/factoryBarcode|pileLots|scanMode|scan-mode-barcode/);
-    expect(source).toContain('<Scanner active onCode={onScan} />');
+    // Cargo is COUNTED out since 2026-12-22, so the camera moved into a fold of
+    // its own; nothing on any of the counter's screens may bring the factory's
+    // barcode or a mode switch back with it.
+    const screens = readdirSync('src/app/(protected)/issue', { recursive: true, encoding: 'utf8' })
+      .filter((name) => name.endsWith('.tsx'))
+      .map((name) => `src/app/(protected)/issue/${name}`);
+    expect(screens).toContain('src/app/(protected)/issue/counter-scanner.tsx');
+    for (const file of screens) {
+      expect(strip(readFileSync(file, 'utf8')), file).not.toMatch(/factoryBarcode|pileLots|scanMode|scan-mode-barcode/);
+    }
+    const scanner = strip(readFileSync('src/app/(protected)/issue/counter-scanner.tsx', 'utf8'));
+    expect(scanner).toContain('<Scanner active onCode={read} />');
+    // Our own two stickers: a carton's code, or the crate it stands in.
+    expect(scanner).toMatch(/box\.code\.toUpperCase\(\) === code \|\| \(!box\.out && box\.crateCode\?\.toUpperCase\(\) === code\)/);
   });
 
   it('the snapshot and the issue list no longer carry the barcode', () => {

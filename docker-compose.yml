@@ -320,14 +320,22 @@ services:
     image: postgres:16
     restart: unless-stopped
     logging: *logging
-    entrypoint: ['/bin/sh', '-c', 'while true; do /backup.sh; sleep 86400; done']
+    # A dump now, then one at 21:00 Tashkent every evening (ops/backup.sh) — a
+    # few minutes later the app's bot sends that file to the owner.
+    # `command` and not `entrypoint`, so that `docker compose run backup <cmd>`
+    # runs <cmd>: as an entrypoint this loop swallowed whatever it was given and
+    # left one more nightly backup running on the server (#1917).
+    command: ['/bin/sh', '/backup.sh', 'loop']
     environment:
       PGPASSWORD: ${POSTGRES_PASSWORD}
     volumes:
       - ./ops/backup.sh:/backup.sh:ro
       - backups:/backups
+    # Healthy, not merely started: the dump this container takes as it comes up
+    # is usually the one a deploy leaves behind.
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
 
 # All four are docker-managed volumes on the system disk — which is what a
 # small VPS has, and what is running today.

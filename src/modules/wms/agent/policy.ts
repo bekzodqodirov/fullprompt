@@ -847,7 +847,7 @@ const FREE_EN: FreeTerms = {
  * G2: what may never be promised from his account by a machine, in every
  * language a reply can be written in (money-8). A CLOSED table: a category is
  * a business decision someone else's door makes (a discount is the VED's, a
- * release on credit is `counterDebtRelease`'s, a refund is the accountant's),
+ * payment date is `mayGrantDebt`'s, a refund is the accountant's),
  * and his Q8 ⭐ — none of the website's extras exists in the system, so none
  * is stated. Run over EVERY language at once: a Russian promise inside an
  * Uzbek reply is still a promise.

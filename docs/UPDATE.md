@@ -9,10 +9,14 @@
 ```bash
 cd ~/gsr                    # loyiha papkasi
 docker compose exec -T backup /backup.sh
-docker compose run --rm -T backup sh -c 'ls -lh /backups | tail -3'
+docker compose exec -T backup sh -c 'ls -lh /backups | tail -3'
 ```
 
 Yangi `gsr-YYYYMMDD-HHMMSS.dump` fayli ko'rinishi kerak (o'lchami 0 bo'lmasin).
+
+`backup` xizmatida faqat `exec` ishlating, `run` emas: `run` har kecha zaxira oladigan IKKINCHI nusxani yoqib, o'sha
+yerda osilib qolishi mumkin (DECISIONS #1917). `docker compose ps -a` da `gsr-backup-run-…` turgan bo'lsa, u shundan
+qolgan; `docker rm -f <nomi>` bilan o'chiriladi — zaxira fayllari alohida joyda, ularga tegmaydi.
 Nusxani kompyuteringizga ham olib qo'ying:
 
 ```bash
@@ -369,6 +373,56 @@ Bu raundda migratsiya bor: **0136** — deploydan keyin son **137** bo‘ladi
 5. Sinov: CRM’da bitta lidni mavjud mijoz kodiga «Yutildi» qiling — «bu kodda lid
    bor» demasligi va yangi bitim ochishi kerak.
 
+## Zaxira har kuni Telegramga (2026-12-23, migratsiyasiz) — tekshiruv tartibi
+
+Migratsiya yo‘q: son o‘zgarmaydi, yangi kod ketganini `/api/version` ko‘rsatadi. Bu yangilanishda **`backup` konteyneri
+ham almashadi** (endi zaxirani har kuni 21:00 da oladi), buni 3-qadam o‘zi qiladi.
+
+1. Zaxira va hajmi:
+   ```bash
+   cd ~/gsr && docker compose exec -T backup /backup.sh
+   cd ~/gsr && docker compose exec -T backup sh -c 'ls -lh /backups | tail -3'
+   ```
+2. Eski «run» dan qolgan ortiqcha nusxalar bo‘lsa, o‘chiring (ro‘yxat bo‘sh chiqsa — yo‘q ekan):
+   ```bash
+   docker ps -a --format '{{.Names}}' | grep backup-run
+   docker rm -f <chiqqan nomlar>
+   ```
+3. Yangilash: `git pull`, keyin
+   `docker compose build migrate && docker compose --profile https --profile telegram up -d --build`
+4. Zaxira konteyneri yangi tartibga o‘tganini ko‘ring — bugungi sana bilan `backup.sh: /backups/gsr-….dump (… bytes)`
+   qatori chiqishi kerak:
+   ```bash
+   docker compose logs --tail=3 backup
+   curl -s https://gsrwms.uz/api/version; echo
+   ```
+5. Saytda **Boshqaruv → «Zaxira nusxa»**: «Kimga» da o‘z ismingiz turganini ko‘ring (yo‘q bo‘lsa — tanlab, saqlang).
+   Birinchi fayl deploydan keyin 10-15 daqiqa ichida o‘zi keladi; kutmaslik uchun «Hozir yuborish»ni bosing.
+6. Ertasi kuni 21:05-21:15 da navbatdagi fayl kelishi kerak.
+
+Keyinchalik faqat `ops/backup.sh` o‘zgargan bo‘lsa, `up -d` uni konteynerga yetkazmaydi:
+`docker compose up -d --force-recreate backup`.
+
+Faylni tiklash tartibi — `docs/BACKUP.md` → «Tiklash».
+
+## Yuk berish — sanab, taqiqsiz (2026-12-22, migratsiyasiz) — tekshiruv tartibi
+
+Migratsiya YO‘Q — son o‘zgarmaydi (**155**). Kod yangilanishi: `curl -s https://gsrwms.uz/api/version` BUGUNGI vaqtni
+ko‘rsatishi kerak. **tg-listen ham qayta qurilsin**
+(`docker compose --profile https --profile telegram up -d --build`) — xodimlarga boradigan xabarlar o‘zgardi.
+
+- **Darhol o‘zgaradigan narsa:** qarzdorga va narxi yozilmagan yukka hech kim to‘siq bo‘lmaydi. Narxsiz berilgan yuk
+  haqida faqat buxgalterga xabar boradi — buxgalterning Telegrami ulangan bo‘lsin (Boshqaruv → Foydalanuvchilar). Ulanmagan
+  bo‘lsa, xabar «Hisobotlar» huquqi bor hammaga boradi.
+- **Omborlar:** Boshqaruv → Omborlar da mijozga yuk beradigan omborlarda (Toshkent, Andijon) «Bu omborda mijozga yuk beriladi» belgisi
+  tursin — skladchi faqat shu omborlarda mashinani o‘zi sanab qabul qila oladi. Skladchiga ombori biriktirilgan bo‘lsin.
+- **Sinov (5 daqiqa, skladchi telefonida):** «Berish»ni oching → tepada mashina raqamlari ko‘rinadi → bitta mijozni ochib,
+  soniga 1 yozing → «Berish — 1 karobka» → «Akt (PDF)» ochilsin → «↩️ Qaytarish» bosib, sababini yozib qaytaring.
+  «Berilganlar»da ikkalasi ham ko‘rinadi.
+- **Ochiq turgan eski ekran:** deploy paytida «Berish» ekrani ochiq turgan telefonda bir marta sahifani yangilash kerak.
+- **Eski Telegram xabarlari:** «Ruxsat / Yo‘q» tugmasi bosilsa, «Endi ruxsat kerak emas» deb javob beradi.
+- **Mijoz kartasini bitta oching** — sababi pastdagi bo‘limda.
+
 ## Mashina raqami partiya nomi yonida (2026-12-10, migratsiyasiz) — tekshiruv tartibi
 
 Migratsiya YO‘Q — son o‘zgarmaydi (0154 serveringizda bo‘lmasa, u bilan birga keladi: pastdagi 0154 bo‘limi, son
@@ -417,7 +471,7 @@ tg-listen yangi ro‘yxatni eski qoida bilan o‘qib, AI javoblarini to‘xtatib
 
    ```bash
    cd ~/gsr && docker compose exec -T backup /backup.sh
-   cd ~/gsr && docker compose run --rm -T backup sh -c 'ls -lh /backups | tail -3'
+   cd ~/gsr && docker compose exec -T backup sh -c 'ls -lh /backups | tail -3'
    ```
 
 2. **PR merge qilinganidan KEYIN**:
@@ -477,7 +531,7 @@ kodini o‘z ichiga oladi.
 
    ```bash
    cd ~/gsr && docker compose exec -T backup /backup.sh
-   cd ~/gsr && docker compose run --rm -T backup sh -c 'ls -lh /backups | tail -3'
+   cd ~/gsr && docker compose exec -T backup sh -c 'ls -lh /backups | tail -3'
    ```
 
 2. **PR merge qilinganidan KEYIN**:
@@ -527,7 +581,7 @@ bo‘limlari hali bajarilmagan bo‘lsa, ulardagi **tg-listen ni qayta qurish** 
 
    ```bash
    cd ~/gsr && docker compose exec -T backup /backup.sh
-   cd ~/gsr && docker compose run --rm -T backup sh -c 'ls -lh /backups | tail -3'
+   cd ~/gsr && docker compose exec -T backup sh -c 'ls -lh /backups | tail -3'
    ```
 
 2. **PR merge qilinganidan KEYIN**:
@@ -575,7 +629,7 @@ Migratsiya **yo'q**, son **152** bo'lib qoladi. Shuning uchun kod yangilanganini
 
    ```bash
    cd ~/gsr && docker compose exec -T backup /backup.sh
-   cd ~/gsr && docker compose run --rm -T backup sh -c 'ls -lh /backups | tail -3'
+   cd ~/gsr && docker compose exec -T backup sh -c 'ls -lh /backups | tail -3'
    ```
 
 2. **PR merge qilinganidan KEYIN**:
@@ -640,7 +694,7 @@ keyin bilim bazasiga **bitta buyruq** yuritiladi (avia muddati).
 
    ```bash
    cd ~/gsr && docker compose exec -T backup /backup.sh
-   cd ~/gsr && docker compose run --rm -T backup sh -c 'ls -lh /backups | tail -3'
+   cd ~/gsr && docker compose exec -T backup sh -c 'ls -lh /backups | tail -3'
    ```
 
    Eng yangi `gsr-YYYYMMDD-HHMMSS.dump` bugungi va o‘lchami 0 emas bo‘lsin. Bo‘lmasa — to‘xtang, davom etmang.
@@ -1126,15 +1180,16 @@ docker compose exec -T postgres psql -U gsr -d gsr -tAc \
 # ==> 0 chiqishi SHART. Faqat shundan keyin git checkout <eski commit>.
 ```
 
-Ma'lumotni tiklash (faqat kerak bo'lsa — bu amal joriy bazani almashtiradi;
-avval yangi dump oling):
+Ma'lumotni tiklash (faqat kerak bo'lsa — shu paytgacha yozilganlar fayldagi holatga qaytadi):
 
 ```bash
-docker compose cp backup:/backups/gsr-YYYYMMDD-HHMMSS.dump ./restore.dump
-docker compose cp ./restore.dump postgres:/tmp/restore.dump
-docker compose exec -T postgres pg_restore -U gsr -d gsr --clean --if-exists /tmp/restore.dump
-docker compose restart app
+sh ops/restore.sh                             # serverdagi zaxiralar ro‘yxati
+sh ops/restore.sh gsr-YYYYMMDD-HHMMSS.dump    # ro‘yxatdan tanlangani
 ```
+
+Dastur faylni tekshiradi, HA deb yozishingizni kutadi va hozirgi bazani o'chirmaydi — yonida saqlab qo'yadi; qaytarish:
+`sh ops/restore.sh --ortga`. Batafsil: `docs/BACKUP.md` → «Tiklash». `pg_restore --clean` bilan ustidan tiklamang: eski va yangi yozuvlar aralashib qoladi va
+`migrate` keyin umuman o‘tmaydi.
 
 ## Nima uchun xavfsiz
 

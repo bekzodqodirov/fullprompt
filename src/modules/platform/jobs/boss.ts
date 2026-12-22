@@ -70,6 +70,8 @@ export const WORKER_REGISTRATIONS: [string, (boss: PgBoss) => Promise<void>][] =
   ['cargo-no-calc', async (b) => (await import('../../wms/receipts/bitimsiz-alerts')).registerCargoNoCalcWorker(b)],
   ['cost-recompute', async (b) => (await import('./cost-recompute')).registerCostRecomputeWorker(b)],
   ['backup', async (b) => (await import('./backup')).registerBackupWorker(b)],
+  // The evening's dump as a file in the owner's Telegram (2026-12-22).
+  ['telegram-backup', async (b) => (await import('./backup')).registerTelegramBackupWorker(b)],
   ['object-backup', async (b) => (await import('./object-backup')).registerObjectBackupWorker(b)],
   ['restore-test', async (b) => (await import('./restore-test')).registerRestoreTestWorker(b)],
   ['crm', async (b) => (await import('../../wms/crm/digest')).registerCrmWorkers(b)],

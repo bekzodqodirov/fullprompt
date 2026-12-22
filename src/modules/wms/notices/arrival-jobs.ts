@@ -65,10 +65,10 @@ async function prepareArrival(notice: NoticeRow, client: ClientRow): Promise<Pre
   // otherwise name the wrong warehouse.
   const batch = await db.query.batches.findFirst({ where: (b, { eq: is }) => is(b.id, notice.refId) });
   if (!batch) return { skip: 'batch_gone' };
-  const summary = await arrivedSummary(notice.clientId, notice.refId, batch.destWarehouseId);
-  // Everything this client had on the truck was voided, returned or moved on
-  // before the window closed. There is nothing true to say.
-  if (!summary) return { skip: 'nothing_landed' };
+  const summary = await arrivedSummary(notice.clientId, notice.refId, batch.destWarehouseId, db, notice.sentAt);
+  // Everything this client had on the truck was voided, returned or handed to
+  // them before the window closed. There is nothing true to say.
+  if (!summary || summary.standing === 0) return { skip: 'nothing_landed' };
   const [dest, origin] = await Promise.all([
     db.query.warehouses.findFirst({ where: eq(warehouses.id, batch.destWarehouseId) }),
     db.query.warehouses.findFirst({ where: eq(warehouses.id, batch.originWarehouseId) }),

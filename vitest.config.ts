@@ -27,7 +27,14 @@ export default defineConfig({
     // sweep finds the agent stopped by the machine: off here too, on in its own tests (off-reminder `offReminderOn`).
     // The climb to the deputy (stage 1b P3) claims a card of the seat after fifteen minutes of the real clock's
     // working time: off here too, on in its own tests (escalate `escalateOn`).
-    env: { GEO_NETWORK: 'off', AGENT_TARIFF_NOTICE: 'off', AGENT_LIVENESS: 'off', AGENT_OFF_REMINDER: 'off', AGENT_ESCALATE: 'off' },
+    env: {
+      GEO_NETWORK: 'off',
+      AGENT_TARIFF_NOTICE: 'off',
+      AGENT_LIVENESS: 'off',
+      AGENT_OFF_REMINDER: 'off',
+      AGENT_ESCALATE: 'off',
+      BACKUP_TELEGRAM: 'off',
+    },
   },
   resolve: {
     alias: {

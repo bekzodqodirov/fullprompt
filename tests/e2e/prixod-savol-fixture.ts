@@ -4,7 +4,7 @@ import { hashPassword } from '@/modules/platform/auth/password';
 /**
  * What «m9zzz-prixod-savol» mints and gives back, in one place so the mint
  * and the cleanup cannot disagree about which rows are the spec's (the
- * qarz-izoh fixture's shape).
+ * yuk-tekshiruv fixture's shape).
  *
  * The owner's E6 c / E7 b case (2026-10-07): the logist asks about a prixod
  * standing at TAS1, and the question goes to the staff of TAS1.
@@ -13,8 +13,8 @@ import { hashPassword } from '@/modules/platform/auth/password';
  *    `warehouse_operator` scoped to TAS1, Uzbek — DEACTIVATED by the cleanup,
  *    never deleted (audit_log FK). Not a demo-seed account: the demo has no
  *    staff at any Uzbek warehouse, and a seeded one would join every TAS1
- *    recipient list for every later spec (#183). m9zzz-qarz-izoh, after this
- *    spec, mints a TAS1 manager of its own — so assertions about TAS1's
+ *    recipient list for every later spec (#183). m9zzz-yuk-berish, after this
+ *    spec, mints a TAS1 keeper of its own — so assertions about TAS1's
  *    audience say «contains my operator», never an exact count;
  *  - a client `PS<digits>` with NO seller;
  *  - a confirmed WALK-IN prixod at TAS1 with ONE lot of TWO cartons standing

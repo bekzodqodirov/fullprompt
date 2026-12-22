@@ -19,7 +19,7 @@ import { PASSWORD as OPERATOR_PASSWORD, cleanupAll, database, mint, newRun } fro
  * Telegram half and the frame are the integration file's; the Telegram half
  * has NO e2e — CI has no bot and this container cannot reach Telegram.
  *
- * Sorts after m9zzz-narx-kanali and before m9zzz-qarz-izoh («n» < «p» < «q»).
+ * Sorts after m9zzz-narx-kanali and before m9zzz-yuk-berish («n» < «p» < «y»).
  * Its OWN operator and prixod (prixod-savol-fixture.ts), deactivated and
  * deleted by a cleanup TEST (#523).
  */

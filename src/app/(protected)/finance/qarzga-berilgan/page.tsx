@@ -9,6 +9,9 @@ import { companyMoneySight } from '@/modules/wms/finance/scope';
 import { debtReleases, releaseApprovers, type ReleaseKind } from '@/modules/wms/debt/releases';
 import { mayReadHandoverAct } from '@/modules/wms/issue/act-door';
 
+/** `?kim=` for the releases nobody was asked about (since 2026-12-22). */
+const FREE = 'taqiqsiz';
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Literal map (#163): a kind added to the register is a type error here. */
@@ -16,6 +19,7 @@ const KIND: Record<ReleaseKind, { key: string; tone: string }> = {
   tick: { key: 'releases.kindTick', tone: 'bg-warn/10 text-warn' },
   approval: { key: 'releases.kindApproval', tone: 'bg-brand-50 text-brand-700' },
   deferral: { key: 'releases.kindDeferral', tone: 'bg-line text-ink-700' },
+  free: { key: 'releases.kindFree', tone: 'bg-line text-ink-700' },
 };
 
 function day(value: string): string {
@@ -45,7 +49,6 @@ export default async function DebtReleasesPage({
   const sight = companyMoneySight(actor);
   if (!sight) redirect('/');
   const t = await getTranslations('qarz');
-  const tqi = await getTranslations('qarzIzoh');
   const tf = await getTranslations('finance');
   const format = await getFormatter();
   const params = await searchParams;
@@ -53,6 +56,7 @@ export default async function DebtReleasesPage({
     from: calendarDay(params.dan),
     to: calendarDay(params.gacha),
     approverId: params.kim && UUID.test(params.kim) ? params.kim : null,
+    freeOnly: params.kim === FREE,
     includeReturned: params.hammasi === '1',
   };
   const [{ rows, total, totals }, approvers] = await Promise.all([
@@ -78,8 +82,9 @@ export default async function DebtReleasesPage({
         </label>
         <label className="min-w-0 text-sm">
           <span className="label">{t('releases.who')}</span>
-          <select name="kim" defaultValue={filter.approverId ?? ''} className="input">
+          <select name="kim" defaultValue={filter.freeOnly ? FREE : (filter.approverId ?? '')} className="input">
             <option value="">{t('releases.everyone')}</option>
+            <option value={FREE}>{t('releases.nobodyAsked')}</option>
             {approvers.map((person) => (
               <option key={person.id} value={person.id}>
                 {person.name}
@@ -101,9 +106,11 @@ export default async function DebtReleasesPage({
           <h2 className="text-sm font-bold uppercase text-ink-500">{t('releases.perApprover')}</h2>
           <ul className="divide-y divide-line">
             {totals.map((row) => (
-              <li key={row.approverId ?? 'none'} className="space-y-0.5 py-2 text-sm" data-testid="releases-total">
+              <li key={`${row.approverId ?? 'none'}|${row.free}`} className="space-y-0.5 py-2 text-sm" data-testid="releases-total">
                 <p className="flex flex-wrap items-baseline gap-x-2">
-                  <span className="font-semibold">{row.approverName ?? t('releases.unknownApprover')}</span>
+                  <span className="font-semibold">
+                    {row.free ? t('releases.nobodyAsked') : (row.approverName ?? t('releases.unknownApprover'))}
+                  </span>
                   <span className="text-xs text-ink-500">
                     {t('releases.releasesN', { n: row.releases })} · {t('releases.clientsN', { n: row.clients })}
                     {row.unknown > 0 && <> · {t('releases.unknownN', { n: row.unknown })}</>}
@@ -158,9 +165,16 @@ export default async function DebtReleasesPage({
                 )}
               </p>
               <p className="text-xs text-ink-700">
-                {t('releases.allowedBy', { name: row.approverName ?? t('releases.unknownApprover') })}
-                {row.gaveByName && <> · {t('releases.gaveBy', { name: row.gaveByName })}</>}
-                {row.dealCode && <> · {t('releases.deal', { code: row.dealCode })}</>}
+                {/* Since 2026-12-22 nobody allows a release: the row names who gave it. */}
+                {[
+                  row.kind === 'free'
+                    ? null
+                    : t('releases.allowedBy', { name: row.approverName ?? t('releases.unknownApprover') }),
+                  row.gaveByName && t('releases.gaveBy', { name: row.gaveByName }),
+                  row.dealCode && t('releases.deal', { code: row.dealCode }),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
               </p>
               <p className="num flex flex-wrap gap-x-3 text-xs" data-testid="release-money">
                 <span className="font-semibold">
@@ -201,7 +215,7 @@ export default async function DebtReleasesPage({
               )}
               {row.decisionNote && (
                 <p className="whitespace-pre-wrap break-words text-xs text-ink-500">
-                  {tqi('decisionNote', { note: row.decisionNote })}
+                  {t('releases.decisionNote', { note: row.decisionNote })}
                 </p>
               )}
               {row.promise && row.promise.status === 'open' && (

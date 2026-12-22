@@ -24,7 +24,6 @@ import { recordVerdict, submitPlan } from '@/modules/wms/planning/service';
 import { departBatch, finishLoading, ingestLoadScans } from '@/modules/wms/scanning/service';
 import { finishUnload, ingestUnloadScans, resolveMissing } from '@/modules/wms/scanning/unload';
 import { acceptFoundBox } from '@/modules/wms/inventory/service';
-import { issueBoxes } from '@/modules/wms/issue/service';
 import { returnUnclaimedToSender } from '@/modules/wms/unclaimed/return';
 import {
   addCostEntry,
@@ -54,7 +53,7 @@ import { cargoRiskList } from '@/modules/wms/reports/business';
 import { tripKind, tripTotals } from '@/modules/wms/reports/dashboard-math';
 import { buildProfitXlsx } from '@/modules/wms/accounting/xlsx';
 import { reportLabels } from '@/modules/wms/reports/labels';
-import { wholeLedger } from '../fixtures/money-actor';
+import { issueBoxes } from '../fixtures/issue';
 
 /**
  * Who REALLY rode a truck for money, and each allocation counted on one
@@ -792,11 +791,7 @@ describe('U37 — cost on cargo that rode no priced truck is named', () => {
     const cc = await mkClient('NC');
     const lc = await mkLot(cc, 3, 10, W.tas);
     await cost({ scope: 'receipt', receiptId: lc.receiptId, amount: 30, day });
-    await issueBoxes(
-      { handoverId: uuidv4(), clientId: cc, warehouseId: W.tas, boxIds: lc.boxIds, personName: 'Mijoz C', personPhone: '+998900000000', debtOk: true },
-      ctx(),
-      wholeLedger(actorId),
-    );
+    await issueBoxes({ clientId: cc, warehouseId: W.tas, boxIds: lc.boxIds }, ctx());
 
     const unbatched = await unbatchedMoney('1662-10-01', '1662-10-31');
     expect(unbatched.noTruckCost).toEqual({ lostUsd: 10, issuedUsd: 80, waitingUsd: 10 });

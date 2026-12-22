@@ -31,7 +31,7 @@ import {
   voidTransaction,
 } from '@/modules/wms/finance/service';
 import { offTruckPrices, pricedElsewhereFor } from '@/modules/wms/finance/off-truck';
-import { unpricedGate, unpricedReceiptsOn } from '@/modules/wms/finance/unpriced';
+import { unpricedReceiptsOn } from '@/modules/wms/finance/unpriced';
 import { clientCargo } from '@/modules/wms/finance/client-cargo';
 import { pricingView } from '@/modules/wms/finance/pricing-view';
 import { batchLots } from '@/modules/wms/batches/lots';
@@ -517,8 +517,7 @@ describe('the door (U31) and «🚚 Ko‘chirish»', () => {
     const card = await charge(n.id, 625000, { currency: 'UZS', txDate: AUG });
     expect(Number(card.amountUsd)).toBe(50);
 
-    const gate = await unpricedGate();
-    expect((await unpricedReceiptsOn(db, { kind: 'clients', clientIds: [n.id] }, gate)).map((r) => r.receiptId)).toEqual([
+    expect((await unpricedReceiptsOn(db, { kind: 'clients', clientIds: [n.id] })).map((r) => r.receiptId)).toEqual([
       ln.receiptId,
     ]);
     const pnlBefore = (await profitAndLoss('1614-08-01', '1614-08-31')).revenue.total;
@@ -542,7 +541,7 @@ describe('the door (U31) and «🚚 Ko‘chirish»', () => {
 
     expect((await profitAndLoss('1614-08-01', '1614-08-31')).revenue.total).toBe(pnlBefore);
     expect(await agingOf()).toEqual(agingBefore);
-    expect(await unpricedReceiptsOn(db, { kind: 'clients', clientIds: [n.id] }, gate)).toEqual([]);
+    expect(await unpricedReceiptsOn(db, { kind: 'clients', clientIds: [n.id] })).toEqual([]);
 
     expect(await refusal(() => moveCharge({ txId: card.id, parts: [{ batchId: t.id, amount: 625000 }] }, ctx()))).toBe(
       'not_movable',

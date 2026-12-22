@@ -1,88 +1,91 @@
-import { describe, expect, it } from 'vitest';
-import { renderTelegramText } from '@/modules/platform/notifications/service';
-import { notificationLabels } from '@/modules/platform/notifications/labels';
-import { approvalCounts } from '@/modules/wms/reports/dashboard-math';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { __setTelegramTransport } from '@/modules/platform/telegram/send';
+import { buttonsFor, parseCallback, settleRetiredApproval } from '@/modules/platform/telegram/staff-bot';
+import { read } from '../fixtures/source-shape';
 
 /**
- * One approval asks two questions since 0104 (a debt, cartons with no price).
- * The Telegram a decider reads must name the question it asks: a price-only
- * request never reads «Qarz: $0.00», in any language — and an event written
- * before 0104 (no `reasons`) renders exactly as it always did.
+ * The permission to hand cargo to a debtor (phase 6, 0104, 0114) left with the
+ * ban it opened (the owner, 2026-12-22, 1b: «ruxsat so'rash YO'Q»). What is
+ * left of it is in people's CHATS: a request sent last week still carries
+ * «✅ Ruxsat / ⛔ Yo‘q». Whoever presses one is answered in words — nothing is
+ * looked up, nothing is decided — and the message says so under its own text.
+ *
+ * REWRITTEN with the round: this file pinned the wording of
+ * `DebtApprovalRequested` / `DebtApprovalDecided` in four languages and the
+ * dashboard's two approval rows. Nothing writes, renders or counts them now.
+ * The whole press, through the handler chain and a database, is
+ * staff-bot.integration's.
  */
-const LOCALES = ['ru', 'uz', 'zh-CN', 'en'] as const;
-const base = {
-  approvalId: 'a1',
-  clientId: 'c1',
-  clientCode: 'GS301',
-  clientName: 'Aziz',
-  warehouseCode: 'TAS1',
-  requestedByName: 'Operator',
-  note: null,
-};
+const ID = '01234567-89ab-cdef-0123-456789abcdef';
+const SENTENCE = 'Endi ruxsat kerak emas — yuk ruxsatsiz beriladi';
 
-describe('DebtApprovalRequested wording', () => {
-  for (const locale of LOCALES) {
-    it(`${locale}: a price-only request carries no debt line and names the prixods`, () => {
-      const L = notificationLabels(locale);
-      const text = renderTelegramText(
-        'DebtApprovalRequested',
-        {
-          ...base,
-          blockingDebtUsd: 0,
-          reasons: 'price',
-          unpriced: [{ number: 'R-1234', trucks: 'YW-013', boxes: 3 }],
-          unpricedMore: 0,
-        },
-        locale,
-      );
-      expect(text).not.toContain(L.debtLine);
-      expect(text).toContain(L.unpricedApprovalRequested);
-      expect(text).toContain('R-1234 (YW-013) · 3');
+describe('an old «Ruxsat / Yo‘q» press', () => {
+  const posted: { method: string; body: Record<string, unknown> }[] = [];
+  const savedToken = process.env.TELEGRAM_BOT_TOKEN;
+
+  beforeEach(() => {
+    posted.length = 0;
+    process.env.TELEGRAM_BOT_TOKEN = '7000001:TEST';
+    __setTelegramTransport(async (url, init) => {
+      posted.push({ method: url.split('/').at(-1)!, body: JSON.parse(String(init.body)) as Record<string, unknown> });
+      return new Response(JSON.stringify({ ok: true, result: { message_id: 33 } }), { status: 200 });
     });
-
-    it(`${locale}: an event from before 0104 renders byte-identical to the old wording`, () => {
-      const L = notificationLabels(locale);
-      const appUrl = process.env.APP_URL ?? '';
-      const text = renderTelegramText('DebtApprovalRequested', { ...base, blockingDebtUsd: 250 }, locale);
-      expect(text).toBe(
-        `🔐 ${L.debtApprovalRequested}\n` +
-          `${L.client}: GS301 (Aziz) · ${L.warehouse} TAS1\n` +
-          `${L.debtLine}: $250\n` +
-          `${L.requestedByWord}: Operator` +
-          `\n\n${appUrl}/approvals`,
-      );
-    });
-
-    it(`${locale}: both questions carry the debt line and the combined title`, () => {
-      const L = notificationLabels(locale);
-      const text = renderTelegramText(
-        'DebtApprovalRequested',
-        { ...base, blockingDebtUsd: 70, reasons: 'both', unpriced: [{ number: 'R-9', trucks: '', boxes: 1 }] },
-        locale,
-      );
-      expect(text).toContain(L.issueApprovalRequested);
-      expect(text).toContain(`${L.debtLine}: $70`);
-    });
-  }
-
-  it('the answer names the question it answered', () => {
-    const L = notificationLabels('uz');
-    const answer = (reasons?: string) =>
-      renderTelegramText('DebtApprovalDecided', { verdict: 'approved', clientCode: 'GS1', clientName: 'X', decidedByName: 'Y', reasons }, 'uz');
-    expect(answer('price')).toContain(L.priceApprovalYes);
-    expect(answer('both')).toContain(L.issueApprovalYes);
-    expect(answer()).toContain(L.debtApprovalYes);
   });
-});
+  afterEach(() => {
+    __setTelegramTransport(null);
+    if (savedToken === undefined) delete process.env.TELEGRAM_BOT_TOKEN;
+    else process.env.TELEGRAM_BOT_TOKEN = savedToken;
+  });
 
-describe('approvalCounts — the dashboard’s two approval rows', () => {
-  it('counts each question only where it is asked, and a both-question row in both', () => {
-    expect(
-      approvalCounts([
-        { blockingDebtUsd: '500.00', unpricedBoxIds: [] },
-        { blockingDebtUsd: '0.00', unpricedBoxIds: ['b1'] },
-        { blockingDebtUsd: 200, unpricedBoxIds: ['b2', 'b3'] },
-      ]),
-    ).toEqual({ debt: { n: 2, usd: 700 }, price: { n: 2 } });
+  it('is still recognised — an unparsed press spins for fifteen seconds and answers nobody', () => {
+    expect(parseCallback(`a:1:${ID}`)).toMatchObject({ kind: 'approval' });
+    expect(parseCallback(`a:0:${ID}`)).toMatchObject({ kind: 'approval' });
+  });
+
+  it('keeps the message’s text, adds the sentence and leaves no button on it', async () => {
+    await settleRetiredApproval(8_300_000_001n, {
+      messageId: 33,
+      text: '🔐 So‘rov: qarzdorga yuk berish\nMijoz: GS301 (Aziz <3>)',
+    });
+    expect(posted).toHaveLength(1);
+    expect(posted[0]!.method).toBe('editMessageText');
+    const { body } = posted[0]!;
+    expect(body).toMatchObject({ chat_id: 8_300_000_001, message_id: 33 });
+    // Typed out, the customer's own «<» escaped: what the reader sees is the
+    // question he was asked and, under it, that nobody is asked any more.
+    expect(body.text).toBe(
+      `<b>🔐 So‘rov: qarzdorga yuk berish</b>\nMijoz: GS301 (Aziz &lt;3&gt;)\n\nℹ️ ${SENTENCE}`,
+    );
+    // An edit that names no keyboard takes the old one off — the link with it:
+    // /approvals is a redirect now.
+    expect(body.reply_markup).toBeUndefined();
+  });
+
+  it('no message is born with those buttons again', () => {
+    expect(buttonsFor('DebtApprovalRequested', { approvalId: ID })).toBeNull();
+  });
+
+  it('is answered FIRST and whoever presses — no staff lookup, no grant, no service (source shape)', () => {
+    const handlers = read('src/modules/platform/telegram/staff-handlers.ts');
+    const at = handlers.indexOf("if (parsed.kind !== 'approval') return;");
+    expect(at, 're-anchor: the approval guard').toBeGreaterThan(-1);
+    const press = handlers.slice(at, handlers.indexOf('bot.on(', at));
+    const answered = press.indexOf('await answerPress(ctx, NO_APPROVAL_NEEDED)');
+    expect(answered, 're-anchor: answerPress').toBeGreaterThan(-1);
+    // Off the poller (#706) and after the answer: the phone's spinner stops
+    // before any edit is made.
+    expect(press.indexOf('void settleRetiredApproval(')).toBeGreaterThan(answered);
+    expect(press).not.toMatch(/staffForChat|permissionsOf|import\(/);
+    expect(read('src/modules/platform/telegram/staff-bot.ts')).toContain(`export const NO_APPROVAL_NEEDED = '${SENTENCE}';`);
+  });
+
+  it('a request still waiting to be sent on deploy day is settled by the drain, not sent (source shape)', () => {
+    // The behaviour is staff-drain.integration's; what no send can show is the
+    // LIST: a kind missing from it goes out as a bare type name and a link.
+    const drain = read('src/modules/platform/notifications/service.ts');
+    expect(drain).toContain(
+      "const RETIRED_TYPES = new Set(['DebtApprovalRequested', 'DebtApprovalDecided', 'DebtReleased']);",
+    );
+    expect(drain).toContain('if (RETIRED_TYPES.has(notification.type)) {');
   });
 });
