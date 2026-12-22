@@ -416,6 +416,7 @@ describe('the one box count a truck card prints', () => {
       kind: 'plan',
       planned: m(40),
       road: 0,
+      factory: 0,
     });
     expect(cargoLineOf(card({ load: { loaded: m(12), planned: m(40) } }))).toMatchObject({ kind: 'loaded', all: false });
     expect(cargoLineOf(card({ load: { loaded: m(40), planned: m(40) } }))).toMatchObject({ kind: 'loaded', all: true });
@@ -428,6 +429,7 @@ describe('the one box count a truck card prints', () => {
       kind: 'plan',
       planned: m(0),
       road: 10,
+      factory: 0,
     });
     expect(cargoLineOf(card({ load: null, roadOwed: 10 }))).toMatchObject({ kind: 'plan', road: 10 });
     // Everything reserved is aboard, ten are still owed.
@@ -435,6 +437,20 @@ describe('the one box count a truck card prints', () => {
       kind: 'loaded',
       all: false,
       road: 10,
+    });
+  });
+
+  it('nor is one waiting for factory cargo (docs/ZAVOD-PLANDA.md)', () => {
+    expect(cargoLineOf(card({ status: 'forming', load: null, factoryOwed: 7 }))).toEqual({
+      kind: 'plan',
+      planned: m(0),
+      road: 0,
+      factory: 7,
+    });
+    expect(cargoLineOf(card({ load: { loaded: m(40), planned: m(40) }, factoryOwed: 7 }))).toMatchObject({
+      kind: 'loaded',
+      all: false,
+      factory: 7,
     });
   });
 

@@ -193,6 +193,7 @@ pnpm build && pnpm e2e  # 44 e2e
 | «Pul qayerga ketdi» — every cost and expense in one place, the twin alarm, the filter's own total, money with counterparties | `docs/SARFLAR.md` — §8 binding, §9 as built, §10 = the filter and the counterparties (2026-12-22) |
 | **Handing cargo out** — the counter by COUNT and by truck, no debt / price ban, «Qaytarish», the keeper counting his own truck in | `docs/YUK-BERISH.md` — his message and «1 b / 2 b / qolgani yulduzcha» of 2026-12-22, BUILT, no migration; **§7 is binding** (as judged and as built) |
 | The tarkib's Chinese names (translator + AI check, nobody confirms), the tarkib instead of the warehouse's word everywhere, «退税 / Tax refund» as words on the papers, «invoysni mijoz o'zi beradi» | `docs/TARKIB-XITOYCHA.md` — his items 5, 6, 8 and answers of 2026-12-22, BUILT; migration 0155 |
+| **Factory trips in a plan** — a load that has no carton yet, offered / owed / came / missed, the claim at the receive door | `docs/ZAVOD-PLANDA.md` — his «2 hammassi yulduzcha. ha sen taklifingni qosh» of 2026-12-22, BUILT, migration 0156; §4 = the rules a change must keep; reverses 2 a of `docs/YOLDAGI-YUK.md` |
 
 ## State — 2026-08-23
 
@@ -4205,7 +4206,7 @@ itself could not finish on a server newer than the dump) and the fixes three tim
 never write a page of paste-in restore lines again (#1926: the first rewrite dropped the live base on a mistyped name). DEPLOY: `/api/version` today, the `backup` container must be recreated
 (`up -d` does it), he checks his name on Boshqaruv → «Zaxira nusxa».
 
-**Round — Sarflar: filtr tepada, kontragent pullari (2026-12-22; DECISIONS #1928-#1929; NO migration of its own; with 0155 in the same deploy the ledger reads 156; spec
+**Round — Sarflar: filtr tepada, kontragent pullari (2026-12-22; DECISIONS #1928-#1929; NO migration of its own; it deploys with 0155 and 0156, ledger 157; spec
 `docs/SARFLAR.md` §10).** His item 4 («harajatlarni umumiy 1 joyda … kontrakentlarga berilgan pullar ham va kelgan
 pullar ham va filterlash»), answered «4 hammassi yulduzcha». `/accounting/sarflar` filled in, no new page. The filter
 answers with its own total (`spendFiltered` over the register's own `registerWhere`) and never moves the company's
@@ -4213,7 +4214,20 @@ figures; `kontragent` joined it. `accounting/partner-money.ts` = one row per cou
 / client paid the firm directly / balance now), never added to «Jami xarajat»; clients are one line. Two more XLSX
 sheets, a tile on «Buxgalteriya».
 
-**Latest migration: 0155** (`tarkib_zh_client_invoice`, `when` …134; ledger must reach **156**). Before
+**Round — zavod reyslari planda (2026-12-22; DECISIONS #1940-#1947, numbered past the open pull requests; migration 0156
+`plan_factory`, `when` …135 — ledger must reach 157; spec `docs/ZAVOD-PLANDA.md`).** His item 2 of eight, «planga zavotdan
+kelayotgan reylarni qoshish», answers 2.1 a-2.4 a + the three suggestions. The promise is per (plan version, trip, owner)
+in `plan_factory_loads`, never a plan line without a lot; ONE writer `planning/factory.ts` (fenced by `factory-wire`),
+pure half `factory-view.ts`. Offered reserves nothing → approval owes → the receive door (or a tie on the card) claims
+every loose carton of that owner onto the truck, one ordinary plan line per lot (`plan_factory_lots`) → «Yuklash tugadi» /
+cancel writes «kelmadi». Awaited = the trip's OPEN lines, never promised − came. Departure refuses `factory_owed_open`. A
+count unlike the factory's is one message per truck to the logists. Unknown kg / m³ is a word on every total. Locks: trip →
+`roadLock` → load rows → cartons, costs before cartons. Pinned by `plan-factory.integration` (18), `factory-wire`,
+`batch-board`, e2e `m9zzzm-zavod-planda`. STATED: such cartons cannot be crated; a prixod re-received after its trip closed
+is planned by hand.
+
+**Latest migration: 0156** (`plan_factory`, `when` …135; ledger must reach **157**). Before
+it: 0155 (`tarkib_zh_client_invoice`, `when` …134). Before
 it: 0154 (`tariff_lists`, `when` …133). Before
 it: 0153 (`taxrefund_bitimsiz`, `when` …132). Before
 it: 0152 (`new_client_card`, `when` …131). Before
@@ -4373,7 +4387,7 @@ subscribed, app published, permanent token (`expires_at: 0`) in the server
 are `docs/ADS.md` §3 and DECISIONS #659.
 
 **Deploy note, still true for the next one:** migrations must reach the journal
-length — **155** since 0154 (154 since 0153, 153 since 0152, 152 since 0151, 151 since 0150, 150 since 0149, 149 since 0148, 148 since 0147, 147 since 0146, 146 since 0145, 145 since 0144, 144 since 0143, 143 since 0142, 142 since 0141, 141 since 0140, 140 since 0139, 139 since 0138, 138 since 0137, 137 since 0136, 136 since 0135, 135 since 0134, 134 since 0133, 133 since 0132, 132 since 0131, 131 since 0130, 130 since 0129, 129 since 0128, 128 since 0127, 127 since 0126, 126 since 0125, 125 since 0124, 124 since 0123, 123 since 0122, 122 since 0121, 121 since 0120, 117 since 0116). His server CONFIRMED **113** («deploy qildim
+length — **157** since 0156 (156 since 0155, 155 since 0154, 154 since 0153, 153 since 0152, 152 since 0151, 151 since 0150, 150 since 0149, 149 since 0148, 148 since 0147, 147 since 0146, 146 since 0145, 145 since 0144, 144 since 0143, 143 since 0142, 142 since 0141, 141 since 0140, 140 since 0139, 139 since 0138, 138 since 0137, 137 since 0136, 136 since 0135, 135 since 0134, 134 since 0133, 133 since 0132, 132 since 0131, 131 since 0130, 130 since 0129, 129 since 0128, 128 since 0127, 127 since 0126, 126 since 0125, 125 since 0124, 124 since 0123, 123 since 0122, 122 since 0121, 121 since 0120, 117 since 0116). His server CONFIRMED **113** («deploy qildim
 113 chiqdi», 2026-09-28, after PR #98 — the truck card and «Pul»), then took
 0113-0119 on 2026-09-29 («Ishladi yahwi hammasi» — working, count not quoted),
 and PRs #103-#105 on 2026-09-30 («deploy qildim ishladi»; `/api/version` read
