@@ -178,6 +178,24 @@ describe('staff Telegram messages', () => {
       }
     }
   });
+
+  it('the evening’s file: each fault under its own headline, and none under another’s', () => {
+    for (const locale of [...Object.keys(BUNDLES), 'xx', null]) {
+      const text = (copy?: string) => renderTelegramTextSync('BackupFailed', { error: 'sababi', copy }, locale);
+      const notSaved = text().split('\n')[2]!;
+      const faults = ['unsent', 'missing', 'small'];
+      for (const copy of faults) expect(text(copy), `${copy} / ${locale}`).toContain('sababi');
+      expect(new Set([undefined, ...faults].map((copy) => text(copy).split('\n')[0])).size, String(locale)).toBe(4);
+      // Taken and not sent: the server HAS it. Not taken: «not saved today» is the whole point,
+      // and «did not reach Telegram» would point him at the half that works.
+      expect(text('unsent').toLowerCase(), String(locale)).toContain('telegram');
+      expect(text('unsent'), String(locale)).not.toContain(notSaved);
+      expect(text('missing'), String(locale)).toContain(notSaved);
+      expect(text('missing').toLowerCase(), String(locale)).not.toContain('telegram');
+      // «It shrank» alone is a riddle: the third line says what to look at.
+      expect(text('small').split('\n').map((line) => line.trim() !== ''), String(locale)).toEqual([true, true, true]);
+    }
+  });
 });
 
 /**
