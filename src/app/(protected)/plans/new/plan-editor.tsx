@@ -14,6 +14,8 @@ import { chipFace, type CheckFilter, type LotCheckState } from '@/modules/wms/re
 import { TaxRefundChip } from '@/components/tax-refund-chip';
 import { TruckName } from '@/components/truck-name';
 import { labelList, TruckLabels } from '@/components/truck-labels';
+import { addSums, factoryPickKey, type FactoryOwner, type OpenFactoryTrip } from '@/modules/wms/planning/factory-view';
+import { FactoryPicks, pickableLoads } from './factory-picks';
 import { editorRowShown, filterActive, type EditorFilterRow } from '@/modules/wms/planning/editor-filter';
 
 interface WarehouseOption {
@@ -142,12 +144,15 @@ export function PlanEditor({
     crateIds: string[];
     /** The version has a road part — it reopens with the box ticked. */
     road?: boolean;
+    /** The factory loads the version took (0156). */
+    factory?: ({ pickupId: string } & FactoryOwner)[];
   };
   /** «🚚 Yo'ldagi yuklar ham» on at first: `?yol=1`, or a resubmit with a road part. */
   initialRoad?: boolean;
 }) {
   const t = useTranslations('plans');
   const tc = useTranslations('common');
+  const tf = useTranslations('planFactory');
   const tq = useTranslations('qrsiz');
   const tlc = useTranslations('lotCheck');
   const ttr = useTranslations('taxRefund');
@@ -195,6 +200,17 @@ export function PlanEditor({
   const [roadOn, setRoadOn] = useState(initialRoad);
   const [roadFailed, setRoadFailed] = useState(false);
   const [factoryTrips, setFactoryTrips] = useState<FactoryTripView[]>([]);
+  /**
+   * Factory cargo a plan may take (docs/ZAVOD-PLANDA.md): asked with every
+   * read, whatever the road box says. `factoryOn` = this server can take it;
+   * without it the road's read-only list stands, as before 0156.
+   */
+  const [factoryOn, setFactoryOn] = useState(false);
+  const [factoryFailed, setFactoryFailed] = useState(false);
+  const [factory, setFactory] = useState<OpenFactoryTrip[]>([]);
+  const [factoryPicks, setFactoryPicks] = useState<Set<string>>(
+    () => new Set(resubmit?.factory?.map((load) => factoryPickKey(load.pickupId, load)) ?? []),
+  );
   /** Road picks the person's own untick took back — said, never silent. */
   const [roadDropped, setRoadDropped] = useState(0);
   /**
@@ -217,10 +233,10 @@ export function PlanEditor({
   );
   // The picks as they stand NOW, for the re-read that fires from an event
   // listener (its closure holds the picks of the render that attached it).
-  const picksRef = useRef({ selection, selectedCrates });
+  const picksRef = useRef({ selection, selectedCrates, factoryPicks });
   useEffect(() => {
-    picksRef.current = { selection, selectedCrates };
-  }, [selection, selectedCrates]);
+    picksRef.current = { selection, selectedCrates, factoryPicks };
+  }, [selection, selectedCrates, factoryPicks]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errorLot, setErrorLot] = useState<string | null>(null);
@@ -238,6 +254,8 @@ export function PlanEditor({
     setPruned(0);
     setRoadFailed(false);
     setFactoryTrips([]);
+    setFactory([]);
+    setFactoryFailed(false);
     if (effectOrigin.current !== originId) {
       effectOrigin.current = originId;
       untickFor.current = null;
@@ -276,6 +294,9 @@ export function PlanEditor({
             roadOn?: boolean;
             roadFailed?: boolean;
             factoryTrips?: FactoryTripView[];
+            factoryOn?: boolean;
+            factoryFailed?: boolean;
+            factory?: OpenFactoryTrip[];
           };
           setLots(data.lots);
           setStockCrates(data.crates ?? []);
@@ -285,6 +306,21 @@ export function PlanEditor({
           setRoadOn(Boolean(data.roadOn));
           setRoadFailed(Boolean(data.roadFailed));
           setFactoryTrips(data.factoryTrips ?? []);
+          setFactoryOn(Boolean(data.factoryOn));
+          setFactoryFailed(Boolean(data.factoryFailed));
+          // A quiet read whose factory half failed keeps the trips on screen.
+          if (!quiet || !data.factoryFailed) setFactory(data.factory ?? []);
+          if (quiet && data.factoryOn && !data.factoryFailed) {
+            // A load another truck was promised meanwhile, or one that has
+            // been received: taken out and said, like a lot that is gone.
+            const open = pickableLoads(data.factory ?? []);
+            const held = picksRef.current.factoryPicks;
+            const kept = new Set([...held].filter((key) => open.has(key)));
+            if (kept.size !== held.size) {
+              setFactoryPicks(kept);
+              setPruned((n) => n + held.size - kept.size);
+            }
+          }
           setStockFailed(false);
           const clamping = !road && untickFor.current === originId;
           if (clamping) {
@@ -414,6 +450,11 @@ export function PlanEditor({
     loaded && !stockFailed
       ? [...selection.keys()].filter((lotId) => !lots.some((lot) => lot.lotId === lotId))
       : [];
+  const factoryLoads = useMemo(() => pickableLoads(factory), [factory]);
+  /** The same for a factory pick: its trip did not load, closed, or went to another truck. */
+  const unseenFactory =
+    loaded && !stockFailed ? [...factoryPicks].filter((key) => !factoryLoads.has(key)) : [];
+  const unseenCount = unseen.length + unseenFactory.length;
   const totals = useMemo(() => {
     let boxes = 0;
     let kg = 0;
@@ -436,15 +477,29 @@ export function PlanEditor({
       m3 += crate.m3;
       places += 1;
     }
+    // Factory cargo: every carton the factory named, and the weight it gave.
+    // What it did not give is counted apart, so the gauges never read a
+    // half-unknown truck as a light one.
+    const fromFactory = addSums(
+      [...factoryPicks].flatMap((key) => factoryLoads.get(key)?.owner.sum ?? []),
+    );
+    boxes += fromFactory.boxes;
+    places += fromFactory.boxes;
+    kg += fromFactory.kg;
+    m3 += fromFactory.m3;
+    const whole = fromFactory.boxesWithoutKg === 0 && fromFactory.boxesWithoutM3 === 0;
     return {
       boxes,
       places,
       fromRoad,
+      fromFactory: fromFactory.boxes,
+      whole,
       kg: Math.round(kg * 10) / 10,
       m3: Math.round(m3 * 1000) / 1000,
-      density: m3 > 0 ? Math.round(kg / m3) : null,
+      // A density over a part-known weight would be an invented figure.
+      density: whole && m3 > 0 ? Math.round(kg / m3) : null,
     };
-  }, [lots, stockCrates, selection, selectedCrates]);
+  }, [lots, stockCrates, selection, selectedCrates, factoryPicks, factoryLoads]);
 
   function setCount(lotId: string, raw: string, max: number) {
     const n = Math.max(0, Math.min(max, Number(raw) || 0));
@@ -468,6 +523,10 @@ export function PlanEditor({
         lines: [...selection.entries()].map(([lotId, boxCount]) => ({ lotId, boxCount })),
         crateIds: [...selectedCrates],
         road,
+        factory: [...factoryPicks].flatMap((key) => {
+          const load = factoryLoads.get(key);
+          return load ? [{ pickupId: load.pickupId, clientId: load.clientId, marking: load.marking }] : [];
+        }),
       });
       if (res.ok) router.push(`/plans/${res.planId}`);
       else {
@@ -476,7 +535,9 @@ export function PlanEditor({
         const [lotId, free] = (res.detail ?? '').split(':');
         const lot = lots.find((l) => l.lotId === lotId);
         setErrorLot(
-          lot && free !== undefined
+          res.error === 'factory_gone' || res.error === 'factory_taken'
+            ? (res.detail ?? null)
+            : lot && free !== undefined
             ? `${codeIdentity(lot.marking, lot.clientCode).main}-${lot.letter} · ${free}`
             : null,
         );
@@ -940,9 +1001,13 @@ export function PlanEditor({
         )}
       </div>
 
-      {/* Factory trips heading here (his 2a): shown, never planned — their
-          cargo has no prixod and no carton until it is received here. */}
-      {road && factoryTrips.length > 0 && (
+      {/* Factory cargo heading here (0156): taken as a promise, attached by
+          itself when it is received. A server without 0156 shows the trips
+          and plans none of them. */}
+      {loaded && factoryOn && (
+        <FactoryPicks trips={factory} failed={factoryFailed} picks={factoryPicks} onChange={setFactoryPicks} />
+      )}
+      {!factoryOn && road && factoryTrips.length > 0 && (
         <details className="card !p-3 text-sm" data-testid="plan-factory-trips">
           <summary className="cursor-pointer font-semibold">
             🏭 {t('factoryTrips', { n: factoryTrips.length })}
@@ -965,9 +1030,9 @@ export function PlanEditor({
         </details>
       )}
 
-      {unseen.length > 0 && (
+      {unseenCount > 0 && (
         <div role="alert" className="space-y-2 rounded-lg bg-warn/10 p-3 text-sm" data-testid="plan-unseen">
-          <p className="font-semibold text-warn">⚠ {t('unseenPicks', { n: unseen.length })}</p>
+          <p className="font-semibold text-warn">⚠ {t('unseenPicks', { n: unseenCount })}</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" className="btn-secondary" onClick={() => setReloadKey((k) => k + 1)}>
               {tc('retry')}
@@ -976,13 +1041,14 @@ export function PlanEditor({
               type="button"
               className="btn-secondary"
               data-testid="plan-unseen-drop"
-              onClick={() =>
+              onClick={() => {
                 setSelection((prev) => {
                   const next = new Map(prev);
                   for (const lotId of unseen) next.delete(lotId);
                   return next;
-                })
-              }
+                });
+                setFactoryPicks((prev) => new Set([...prev].filter((key) => factoryLoads.has(key))));
+              }}
             >
               {t('unseenDrop')}
             </button>
@@ -1009,6 +1075,11 @@ export function PlanEditor({
                   🚚 {totals.fromRoad}
                 </span>
               )}
+              {totals.fromFactory > 0 && (
+                <span className="block text-2xs text-brand-700" data-testid="plan-total-factory">
+                  🏭 {totals.fromFactory}
+                </span>
+              )}
               {totals.places !== totals.boxes && (
                 <span className="text-ink-700"> · {totals.places} {t('place')}</span>
               )}
@@ -1024,11 +1095,16 @@ export function PlanEditor({
               </span>
             )}
           </div>
+          {!totals.whole && (
+            <p className="text-xs font-semibold text-warn" data-testid="plan-total-unknown">
+              ⚠ {tf('totalUnknown')}
+            </p>
+          )}
           <button
             type="button"
             data-testid="submit-plan"
             className="btn-primary w-full disabled:opacity-50"
-            disabled={submitting || totals.boxes === 0 || !destId || unseen.length > 0}
+            disabled={submitting || totals.boxes === 0 || !destId || unseenCount > 0}
             onClick={submit}
           >
             {submitting ? tc('loading') : `📤 ${t('submitToAgent')}`}

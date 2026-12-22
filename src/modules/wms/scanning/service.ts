@@ -41,6 +41,12 @@ import {
   type RoadMissed,
   type RoadOn,
 } from '../planning/road';
+import {
+  closeTruckLoads,
+  factoryOwedOnTruck,
+  planFactoryReady,
+  type FactoryMissed,
+} from '../planning/factory';
 import { takeBackCountedOut } from '../issue/counted-out-swap';
 
 export class ScanError extends Error {
@@ -600,6 +606,7 @@ export async function finishLoading(
   const actorId = ctx.actorId;
   // On the pool, before the transaction (#714).
   const road = await planRoadReady();
+  const factoryOn = await planFactoryReady();
   return db.transaction(async (tx) => {
     // One loading change at a time per truck (0112): a count press must
     // never read a truck this call is half-way through changing.
@@ -618,6 +625,8 @@ export async function finishLoading(
     // after this finds nothing owed, and one that committed before left a
     // planned carton that is short-loaded below like any other.
     const roadMissed = await closeRoadOwedTx(tx, road, batchId);
+    // …and the factory cargo this truck was still promised (0156).
+    const factoryMissed = await closeTruckLoads(tx, factoryOn, batchId);
 
     const memberBoxes = await tx
       .select()
@@ -681,6 +690,7 @@ export async function finishLoading(
         addedOnSpot,
         ...(opts.dropQrless ? { droppedQrless: true } : {}),
         ...(roadMissed.length ? { roadMissed: missedTotal(roadMissed) } : {}),
+        ...(factoryMissed.length ? { factoryMissed: factoryMissedLine(factoryMissed) } : {}),
       },
     });
     const summary = {
@@ -689,6 +699,7 @@ export async function finishLoading(
       shortLoadedCodes: shortLoaded.map((b) => b.shortCode),
       addedOnSpot,
       roadMissed,
+      factoryMissed,
     };
     return {
       ...summary,
@@ -710,9 +721,14 @@ export async function finishLoading(
       shortLoaded: result.shortLoaded,
       shortLoadedCodes: result.shortLoadedCodes,
       roadMissed: missedTotal(result.roadMissed),
+      factoryMissed: factoryMissedLine(result.factoryMissed),
     };
   });
 }
+
+/** «Zavoddan kelmadi» as one line: whose cargo, off which trip, how many cartons were still promised. */
+const factoryMissedLine = (rows: readonly FactoryMissed[]) =>
+  rows.map((row) => `${row.owner} ×${row.boxes} (${row.trip})`).join(', ');
 
 const missedTotal = (rows: readonly RoadMissed[]) => rows.reduce((sum, row) => sum + row.missed, 0);
 
@@ -823,6 +839,7 @@ async function notifyLoadSummary(
     shortLoadedIds: string[];
     addedOnSpot: number;
     roadMissed: RoadMissed[];
+    factoryMissed: FactoryMissed[];
   },
   actorId: string | null | undefined,
 ): Promise<void> {
@@ -842,6 +859,9 @@ async function notifyLoadSummary(
       `Yuklandi: ${result.loaded} karobka` +
       (result.shortLoaded ? `\n↩️ Qolib ketdi: ${result.shortLoaded} — ${left}` : '') +
       (roadLeft ? `\n🚚 Yo‘ldan kelmadi: ${missedTotal(result.roadMissed)} — ${roadLeft}` : '') +
+      (result.factoryMissed.length
+        ? `\n🏭 Zavoddan kelmadi: ${factoryMissedLine(result.factoryMissed)}`
+        : '') +
       (result.addedOnSpot ? `\n⚠️ Qo‘shib yuklandi: ${result.addedOnSpot}` : '') +
       `\n${appUrl}/batches/${batchId}`,
   });
@@ -912,6 +932,7 @@ export async function departBatch(batchId: string, ctx: AuditContext) {
   if (!ctx.actorId) throw new ScanError('unauthenticated');
   const actorId = ctx.actorId;
   const road = await planRoadReady();
+  const factoryOn = await planFactoryReady();
   return db.transaction(async (tx) => {
     // One loading change at a time per truck (0112): a count press must
     // never read a truck this call is half-way through changing.
@@ -924,6 +945,7 @@ export async function departBatch(batchId: string, ctx: AuditContext) {
     // not come from the road (4a): a truck still owed road cartons is
     // finished first, exactly as one holding planned cartons is.
     if ((await owedOnTruck(tx, road, batchId)) > 0) throw new ScanError('road_owed_open');
+    if ((await factoryOwedOnTruck(tx, factoryOn, batchId)) > 0) throw new ScanError('factory_owed_open');
     const memberBoxes = await tx
       .select()
       .from(boxes)

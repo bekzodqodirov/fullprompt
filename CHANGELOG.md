@@ -80,7 +80,7 @@ So'rovingiz: «glavni ekranda yuk deb umumiy kuba turibti ushatda xtoyda turgan 
 korinsin toshkentdagilar yokida toshkentga kelayotganlar kerak emas», javobingiz: «3 hammassi yulduzcha. ha sen
 taklifingni qosh».
 
-**Migratsiya yo'q.** Deploydan keyin `/api/version` bugungi vaqtni ko'rsatishi kerak.
+**Bu bandning o'z migratsiyasi yo'q.** Deploydan keyin `/api/version` bugungi vaqtni ko'rsatishi kerak.
 
 - **Katta raqam**: Xitoy skladlarida turgan, hali mashinaga ortilmagan yukning kubi va kilosi. Planga qo'yilgani ham
   kiradi, chunki u hali skladda.
@@ -89,6 +89,30 @@ taklifingni qosh».
 - **Skladlar ro'yxatida faqat Xitoy skladlari.** Har birida kub, kilo va to'lganligi; bosilsa, o'sha skladning yuk
   ro'yxati ochiladi. Bu raqam skladda turgan hamma yuk, ortilayotgani ham ichida.
 - Toshkent, Andijon va yo'ldagi yuk bu yerdan olindi. Ular «To'liq dashboard»da turibdi.
+
+## 2026-12-22 — Zavod reyslari planda
+
+So'rovingiz: «planga zavotdan kelayotgan reylarni qoshish imkoni ham kerak», javobingiz: «2 hammassi yulduzcha. ha sen
+taklifingni qosh».
+
+**Migratsiya bor: 0156.** Tekshiruv tartibi: `docs/UPDATE.md` → «Zavod reyslari planda».
+
+### Nima o'zgardi
+- **Plan tuzishda «🏭 Zavoddan keladigan yuk».** Shu skladga keladigan hamma reys mashina raqami va zavodi bilan
+  turadi. Butun reysni yoki undagi bitta mijozning yukini belgilaysiz. Yo'lga chiqmagan reysda «hali chiqmagan» yozuvi bor.
+- **Yuk kelganda o'zi biriktiriladi.** Skladchi zavod reysini odatdagidek qabul qiladi, karobkalar plandagi mashinaga
+  o'zi yoziladi. Zavod aytganidan ko'p yoki kam kelsa, kelganining hammasi yoziladi va logistga farqi Telegramda boradi.
+- **Bitta yuk ikki mashinaga tushmaydi.** Agent tasdiqlagan plandagi yuk boshqa planda o'sha mashina nomi bilan yopiq
+  turadi.
+- **Kg yoki kub aytilmagan bo'lsa**, 0 emas, «noma'lum» deb yoziladi va jamida ogohlantirish chiqadi.
+- **Agent Excelida** zavod yuki alohida bo'limda.
+- **Mashina kartasi, yuklash ekrani va doskada** zavoddan nima kutilayotgani ko'rinadi.
+- **«Yuklash tugadi» bosilganda** kelib ulgurmagani «kelmadi» deb yoziladi va keyingi planga olinadi. Zavod yuki
+  kutilayotgan mashina jo'natilmaydi, avval «Yuklash tugadi» bosiladi.
+
+### Bilib qo'ying
+- Shunday biriktirilgan karobkalarni yashikka solib bo'lmaydi.
+- Reys yopilgandan keyin prixod bekor qilinib qayta qabul qilinsa, yukni mashinaga qo'lda qo'shasiz.
 
 ## 2026-12-22 — Yuk berish: taqiqsiz, sanab, mashina raqami bilan
 

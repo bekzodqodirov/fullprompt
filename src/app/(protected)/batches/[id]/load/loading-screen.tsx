@@ -62,6 +62,8 @@ interface Snapshot {
    * an older snapshot — `?? []`.
    */
   roadOwed?: { lotId: string; label: string; owed: number; trucks: string[] }[];
+  /** Factory cargo the plan still waits for (docs/ZAVOD-PLANDA.md); absent = none. */
+  factoryOwed?: { id: string; cargo: string; boxes: number; trip: string }[];
   roadShelf?: { code: string; lotId: string }[];
   /** `plate` (2026-12-10) is absent from a snapshot cached before it. */
   roadInbound?: { code: string; truck: string; plate?: string | null }[];
@@ -875,6 +877,17 @@ export function LoadingScreen({
                 labels={lot.trucks}
                 empty="—"
               />
+            </p>
+          ))}
+        </div>
+      )}
+
+      {/* Factory cargo of this truck's plan, not received here yet. */}
+      {(snapshot.factoryOwed ?? []).length > 0 && (
+        <div className="rounded-lg border border-warn/40 bg-warn/10 p-2 text-sm" data-testid="factory-owed">
+          {(snapshot.factoryOwed ?? []).map((load) => (
+            <p key={load.id} className="break-words">
+              🏭 {t('factoryOwedLine', { cargo: load.cargo, n: load.boxes, trip: load.trip })}
             </p>
           ))}
         </div>
