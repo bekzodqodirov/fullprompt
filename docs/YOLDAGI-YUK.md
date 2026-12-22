@@ -7,7 +7,7 @@ imkoniyati bolsin». His answers to the five questions: **«1 a 2 a 3 a 4 a 5 a�
 
 1. **a** — «yo'lda» = cartons on a truck that has already DEPARTED towards this warehouse (`in_transit`, or
    `arrived` at the gate and not yet unloaded). A truck still loading at Yiwu does not count.
-2. **a** — factory trips (zavod reysi) heading here are SHOWN as information only, not selectable: their cargo
+2. **a** (REVERSED 2026-12-22 — `docs/ZAVOD-PLANDA.md`) — factory trips (zavod reysi) heading here are SHOWN as information only, not selectable: their cargo
    has no prixod, no cartons, no QR — nothing a plan line can name. Once received here they are ordinary stock.
 3. **a** — the agent may approve the plan before the road cargo arrives. Approval reserves what stands on the
    shelf now; the road part is reserved onto THIS truck automatically the moment the inbound truck is unloaded

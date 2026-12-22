@@ -369,6 +369,14 @@ Bu raundda migratsiya bor: **0136** — deploydan keyin son **137** bo‘ladi
 5. Sinov: CRM’da bitta lidni mavjud mijoz kodiga «Yutildi» qiling — «bu kodda lid
    bor» demasligi va yangi bitim ochishi kerak.
 
+## Zavod reyslari planda (2026-12-22, 0155) — tekshiruv tartibi
+
+1. Migratsiyalar soni repodagi fayllar soniga teng (4-bo'lim), `/api/version` bugungi vaqt.
+2. Reja → «+»: sklad tanlanganda pastda «🏭 Zavoddan keladigan yuk» chiqadi (shu skladga ochiq reys bo'lsa).
+3. Bitta reysni belgilab yuboring, rejada u «Zavoddan keladigan yuk» bo'limida turadi; agent Excelini oching.
+4. Tasdiqlang: mashina kartasida «🏭 zavoddan kutilmoqda» qatori chiqadi.
+5. O'sha reys qabul qilingandan keyin karobkalar mashinaning rejasida o'zi paydo bo'ladi.
+
 ## Yuk berish — sanab, taqiqsiz (2026-12-22, migratsiyasiz) — tekshiruv tartibi
 
 Migratsiya YO‘Q — son o‘zgarmaydi (**155**). Kod yangilanishi: `curl -s https://gsrwms.uz/api/version` BUGUNGI vaqtni
