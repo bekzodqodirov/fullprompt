@@ -1,5 +1,33 @@
 # CHANGELOG
 
+## 2026-12-23 — Zaxira har kuni Telegramga
+
+So'rovingiz: «har kuni kechga backup olib uni telegramda adminga tashlab qoyadgan qila olasanmi», javobingiz:
+«2b qogani yulduzcha» (fayl faqat sizga, parolsiz).
+
+**Migratsiya yo'q.** Deploydan keyin `/api/version` bugungi vaqtni ko'rsatishi kerak. Qadamlar: `docs/UPDATE.md` →
+«Zaxira har kuni Telegramga».
+
+### Nima o'zgardi
+- **Har kuni soat 21:00 da** bazaning yangi zaxirasi olinadi va bot uni 5-15 daqiqada sizga fayl qilib yuboradi. Ostida
+  sanasi, soati va hajmi yozilgan. Ilgari zaxira faqat serverning o'zida turardi: server yo'qolsa, u ham ketardi.
+- **50 MB dan katta zaxira** bir nechta qism bo'lib keladi (`.001`, `.002`, …) — Telegram botga kattasini yuborgani
+  qo'ymaydi. Tiklash uchun hammasi kerak, qanday birlashtirilishi `docs/BACKUP.md` da yozilgan.
+- **Kelmasa — xabar.** Zaxira olinmasa yoki fayl ketmasa, 21:45 dan keyin adminlarga «🆘 ZAXIRA FAYLI TELEGRAMGA
+  BORMADI!» keladi, sababi bilan. O'sha kungi zaxira olinmagan bo'lsa, undan oldingisi yuboriladi va qachon olingani
+  yoziladi.
+- **Boshqaruv → «Zaxira nusxa»**: kimga borishi, oxirgi yuborilgani, xato bo'lsa sababi va «Hozir yuborish» tugmasi.
+  Buni faqat super admin o'zgartiradi.
+- **Bosh sahifada** «Zaxira nusxa» qatori endi rost gapiradi: «✓ baza bor · rasmlar yo'q» yoki «⚠ Telegramga
+  yuborilmayapti».
+
+### Bilib qo'ying
+- **Faylda rasmlar va qo'ng'iroq yozuvlari yo'q** — ular juda katta, hali ham faqat serverda. Ularga alohida tashqi ombor
+  kerak (`docs/BACKUP.md`).
+- **Fayl parolsiz**, ichida butun baza bor. Uni hech kimga yubormang.
+- Fayl oladigan odam tizimdan ketsa, u **o'zidan-o'zi boshqaga o'tmaydi** — tizim kimni tanlashni so'raydi.
+- Diskda joy kam qolsa, zaxira olinmaydi va xabar keladi: baza ham shu diskda, disk to'lsa baza to'xtaydi.
+
 ## 2026-12-22 — Yangilash qo'llanmasidagi zaxira buyrug'i tuzatildi
 
 Dasturning o'zida hech narsa o'zgarmadi, migratsiya yo'q — serverni yangilash shart emas.

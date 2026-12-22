@@ -127,6 +127,12 @@ const DICT = {
     'zh-CN': '数据库今天没有备份。请立即处理，不要拖到明天。',
     en: 'The database was NOT saved today. Deal with it now, not tomorrow.',
   },
+  backupNotSent: {
+    ru: 'КОПИЯ БАЗЫ НЕ УШЛА В TELEGRAM!',
+    uz: 'ZAXIRA FAYLI TELEGRAMGA BORMADI!',
+    'zh-CN': '数据库备份文件未发送到 Telegram！',
+    en: 'THE BACKUP FILE DID NOT REACH TELEGRAM!',
+  },
   restoreCheck: {
     ru: 'Проверьте бэкапы на сервере (BACKUP_DIR).',
     uz: 'Serverdagi zaxiralarni tekshiring (BACKUP_DIR).',

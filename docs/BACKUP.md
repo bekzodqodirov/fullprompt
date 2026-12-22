@@ -8,7 +8,34 @@ Bugungacha bazaning **hamma nusxasi bitta diskda** turgan: tungi dump o'zi
 himoya qilayotgan baza bilan bir mashinada. Server yo'qolsa — baza ham, nusxasi
 ham ketadi.
 
-Endi har kecha nusxa **tashqi omborga** ham chiqadi.
+Endi nusxa serverdan **chiqib ketadi**: baza har kuni sizning Telegramingizga,
+xohlasangiz, rasmlar bilan birga tashqi omborga ham.
+
+# 📲 Har kuni Telegramga — hech narsa sozlash shart emas
+
+Har kuni **soat 21:00 da** (Toshkent) bazaning yangi zaxirasi olinadi va bot uni
+bir necha daqiqada **bitta odamga** fayl qilib yuboradi. Ostida sanasi, soati va
+hajmi yozilgan bo'ladi.
+
+- **Kimga** — Boshqaruv → «Zaxira nusxa» da tanlanadi. Faqat super adminlardan
+  biri bo'lishi mumkin va faqat super admin o'zgartiradi. Super admin bitta bo'lsa,
+  tizim birinchi faylni unga yuboradi va shu odamni eslab qoladi. Bu odam ketsa,
+  fayl **o'zidan-o'zi boshqaga o'tmaydi**: kimni tanlashni so'rab xabar keladi.
+- **Hozir yuborish** — o'sha joydagi tugma: oxirgi zaxira darhol yuboriladi.
+- **Katta fayl** — Telegram botga 50 MB dan katta faylni yuborgani qo'ymaydi, shuning
+  uchun bunday zaxira `…dump.001`, `…dump.002` qismlarga bo'lib keladi. Tiklash uchun
+  **hammasi** kerak.
+- **Kelmasa** — 21:45 gacha zaxira olinmasa yoki fayl ketmasa, adminlarga «🆘 ZAXIRA
+  FAYLI TELEGRAMGA BORMADI!» xabari keladi va sababi yoziladi. Boshqaruvda ham qizil
+  qatorda turadi.
+
+> ⚠️ Fayl **parolsiz** (sizning tanlovingiz). Ichida butun baza bor: mijozlar, pul,
+> bitimlar. Uni hech kimga yubormang; telefoningiz va Telegramingizga parol qo'ying.
+>
+> **Rasmlar va qo'ng'iroq yozuvlari bu faylda yo'q** — ular juda katta. Ular uchun
+> quyidagi ikki variantdan biri kerak.
+
+# Rasmlar uchun: tashqi ombor
 
 ## Ikkita variant bor
 
@@ -181,6 +208,9 @@ ichida `gsr-2026-07-27.dump` kabi fayllar.
 
 ## Nima saqlanadi, nima yo'q
 
+Telegramga faqat **butun baza** boradi. Quyidagi jadval — tashqi ombor (S3 yoki
+Drive) sozlanganda nima chiqishi:
+
 | | Tashqi zaxiraga chiqadimi |
 |---|---|
 | Butun baza: mijozlar, prixodlar, qutilar, pul, hujjatlar | ✅ ha, har kecha |
@@ -256,8 +286,14 @@ tekshiring, so'ng 6–7-qadamlarni qaytadan bajaring.
 Server yo'qolgan holatda:
 
 1. Yangi serverda `docs/DEPLOY.md` bo'yicha tizimni ko'taring.
-2. Google Drive'dan eng oxirgi `gsr-*.dump` faylni yuklab oling.
-3. Serverga tashlang va tiklang:
+2. Eng oxirgi zaxirani oling: **Telegramdagi bot yozishmasidan**
+   (`gsr-baza-2026-12-22-2100.dump`) yoki Google Drive / S3 ombordan.
+   Telegramda qismlarga bo'lingan bo'lsa (`.001`, `.002`, …), **hamma** qismini
+   bitta papkaga yuklab, birlashtiring:
+   - Windows: birinchi qism (`.001`) ustida o'ng tugma → 7-Zip → «Объединить файлы…»;
+   - serverda yoki Mac'da: `cat gsr-baza-2026-12-22-2100.dump.0* > gsr-baza-2026-12-22-2100.dump`
+3. Serverga tashlang (`scp gsr-baza-2026-12-22-2100.dump root@<IP>:/root/gsr/`) va tiklang
+   — quyidagi fayl nomini o'zingiznikiga almashtiring:
 
 ```bash
 # Ilovani TO'XTATING — jonli ulanishlar bilan tiklash yarim qolishi mumkin
@@ -317,14 +353,18 @@ Oxirgi qator — **mijozlar soni**. U bugungi songa yaqin bo'lsa, zaxira soz.
 
 ## Kim dump oladi
 
-Ikkita mustaqil mexanizm bor va ular bir papkaga yozadi:
+Hammasi bitta papka (`/backups`) bilan ishlaydi:
 
-1. **`backup` konteyneri** (postgres:16) — har kuni dump oladi. Ilova o'chib
+1. **`backup` konteyneri** (postgres:16) — ishga tushganda bittasini, keyin har kuni
+   **21:00 da** (Toshkent) oladi; olinmasa, 10 daqiqadan keyin yana urinadi. Diskda joy
+   kam bo'lsa olmaydi: baza ham shu diskda, disk to'lsa baza to'xtaydi. Ilova o'chib
    qolsa ham ishlaydi. **Amalda ishlaydigani shu.**
-2. **Ilovaning tungi ishi** — o'zi dump olishga urinadi; ilova obrazida
+2. **Ilovaning kechki ishi** — o'sha faylni Telegramga olib boradi (har 10 daqiqada
+   qaraydi, shuning uchun 21:00 da deploy bo'lib qolsa ham fayl yo'qolmaydi).
+3. **Ilovaning tungi ishi** — o'zi dump olishga urinadi; ilova obrazida
    postgres asboblari yo'q, shuning uchun u **1-punktdagi dump'ni oladi** va
    tashqi omborga yuboradi.
 
-Ya'ni: birinchisi olsa ham, olmasa ham — **ikkinchisi 26 soat ichida yangi
+Ya'ni: birinchisi olsa ham, olmasa ham — **uchinchisi 26 soat ichida yangi
 dump topolmasa Telegram'ga xato yozadi.** Shu bilan birinchisining jimgina
 buzilib qolishi ham ko'rinadi.

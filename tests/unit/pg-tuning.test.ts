@@ -76,13 +76,17 @@ describe('the self-healing half of docker-compose.yml (B9)', () => {
   });
 });
 
-describe('the backup service is a loop, so a step list may only `exec` in it (#1917)', () => {
+describe('the backup service: a dump at 21:00, and a step list may only `exec` in it (#1917)', () => {
   const root = path.join(__dirname, '../..');
   const compose = readFileSync(path.join(root, 'docker-compose.yml'), 'utf8');
 
-  it('its entrypoint swallows whatever `run` is given', () => {
-    // If this ever changes, the rule below may go with it.
-    expect(/\n {2}backup:\n([\s\S]*?)(?=\n {2}\S|\n\S)/.exec(compose)?.[1]).toContain("entrypoint: ['/bin/sh', '-c', 'while true;");
+  it('the loop is the COMMAND, so `run backup <cmd>` runs <cmd>', () => {
+    const backup = /\n {2}backup:\n([\s\S]*?)(?=\n {2}\S|\n\S)/.exec(compose)?.[1] ?? '';
+    expect(backup).toContain("\n    command: ['/bin/sh', '/backup.sh', 'loop']\n");
+    // As an entrypoint it swallowed whatever it was given. A bare `run` is still
+    // a second loop, which is why the rule below stays.
+    expect(backup).not.toMatch(/\n {4}entrypoint:/);
+    expect(backup).toContain('      - ./ops/backup.sh:/backup.sh:ro\n      - backups:/backups\n');
   });
 
   it('no document tells the owner to `run` it', () => {

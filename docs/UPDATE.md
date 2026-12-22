@@ -14,9 +14,9 @@ docker compose exec -T backup sh -c 'ls -lh /backups | tail -3'
 
 Yangi `gsr-YYYYMMDD-HHMMSS.dump` fayli ko'rinishi kerak (o'lchami 0 bo'lmasin).
 
-`backup` xizmatida faqat `exec` ishlating, `run` emas: `run` ro'yxatni ko'rsatmaydi — har kecha zaxira oladigan
-IKKINCHI nusxani yoqib, o'sha yerda osilib qoladi (DECISIONS #1917). `docker compose ps -a` da `gsr-backup-run-…`
-turgan bo'lsa, u shundan qolgan; `docker rm -f <nomi>` bilan o'chiriladi — zaxira fayllari alohida joyda, ularga tegmaydi.
+`backup` xizmatida faqat `exec` ishlating, `run` emas: `run` har kecha zaxira oladigan IKKINCHI nusxani yoqib, o'sha
+yerda osilib qolishi mumkin (DECISIONS #1917). `docker compose ps -a` da `gsr-backup-run-…` turgan bo'lsa, u shundan
+qolgan; `docker rm -f <nomi>` bilan o'chiriladi — zaxira fayllari alohida joyda, ularga tegmaydi.
 Nusxani kompyuteringizga ham olib qo'ying:
 
 ```bash
@@ -372,6 +372,38 @@ Bu raundda migratsiya bor: **0136** — deploydan keyin son **137** bo‘ladi
 4. `curl -s https://gsrwms.uz/api/version` — bugungi vaqt.
 5. Sinov: CRM’da bitta lidni mavjud mijoz kodiga «Yutildi» qiling — «bu kodda lid
    bor» demasligi va yangi bitim ochishi kerak.
+
+## Zaxira har kuni Telegramga (2026-12-23, migratsiyasiz) — tekshiruv tartibi
+
+Migratsiya yo‘q: son o‘zgarmaydi, yangi kod ketganini `/api/version` ko‘rsatadi. Bu yangilanishda **`backup` konteyneri
+ham almashadi** (endi zaxirani har kuni 21:00 da oladi), buni 3-qadam o‘zi qiladi.
+
+1. Zaxira va hajmi:
+   ```bash
+   cd ~/gsr && docker compose exec -T backup /backup.sh
+   cd ~/gsr && docker compose exec -T backup sh -c 'ls -lh /backups | tail -3'
+   ```
+2. Eski «run» dan qolgan ortiqcha nusxalar bo‘lsa, o‘chiring (ro‘yxat bo‘sh chiqsa — yo‘q ekan):
+   ```bash
+   docker ps -a --format '{{.Names}}' | grep backup-run
+   docker rm -f <chiqqan nomlar>
+   ```
+3. Yangilash: `git pull`, keyin
+   `docker compose build migrate && docker compose --profile https --profile telegram up -d --build`
+4. Zaxira konteyneri yangi tartibga o‘tganini ko‘ring — bugungi sana bilan `backup.sh: /backups/gsr-….dump (… bytes)`
+   qatori chiqishi kerak:
+   ```bash
+   docker compose logs --tail=3 backup
+   curl -s https://gsrwms.uz/api/version; echo
+   ```
+5. Saytda **Boshqaruv → «Zaxira nusxa»**: «Kimga» da o‘z ismingiz turganini ko‘ring (yo‘q bo‘lsa — tanlab, saqlang).
+   Birinchi fayl deploydan keyin 10-15 daqiqa ichida o‘zi keladi; kutmaslik uchun «Hozir yuborish»ni bosing.
+6. Ertasi kuni 21:05-21:15 da navbatdagi fayl kelishi kerak.
+
+Keyinchalik faqat `ops/backup.sh` o‘zgargan bo‘lsa, `up -d` uni konteynerga yetkazmaydi:
+`docker compose up -d --force-recreate backup`.
+
+Faylni tiklash tartibi — `docs/BACKUP.md` → «Tiklash».
 
 ## Yuk berish — sanab, taqiqsiz (2026-12-22, migratsiyasiz) — tekshiruv tartibi
 

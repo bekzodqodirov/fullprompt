@@ -178,6 +178,19 @@ describe('staff Telegram messages', () => {
       }
     }
   });
+
+  it('a dump that did not reach Telegram never says the database was not saved', () => {
+    // The server HAS it (backup/telegram.ts): «Baza bugun saqlanmadi» under a
+    // refused send is a false alarm in four languages.
+    for (const locale of [...Object.keys(BUNDLES), 'xx', null]) {
+      const plain = renderTelegramTextSync('BackupFailed', { error: 'disk full' }, locale).split('\n');
+      const copy = renderTelegramTextSync('BackupFailed', { error: 'bot bloklangan', copy: 'telegram' }, locale);
+      expect(copy, String(locale)).toContain('bot bloklangan');
+      expect(copy.toLowerCase(), String(locale)).toContain('telegram');
+      expect(copy, String(locale)).not.toContain(plain[0]!);
+      expect(copy, String(locale)).not.toContain(plain[2]!);
+    }
+  });
 });
 
 /**

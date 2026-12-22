@@ -805,6 +805,9 @@ export function renderTelegramText(
     // says WHAT broke, dropped on the floor. A nightly backup that did not
     // happen is not something to find out about from a bare event name.
     case 'BackupFailed':
+      // The dump that did not reach the owner's Telegram is a different fact:
+      // «Baza bugun saqlanmadi» under it would be untrue — the server has it.
+      if (payload.copy === 'telegram') return `🆘 ${L.backupNotSent}\n${payload.error ?? ''}`;
       return `🆘 ${L.backupFailed}\n${payload.error ?? ''}\n${L.backupCheck}`;
     default:
       // No case and no pre-rendered text. Say what happened and point at the

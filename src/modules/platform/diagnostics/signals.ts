@@ -1,4 +1,4 @@
-import { eq, like, sql } from 'drizzle-orm';
+import { and, desc, eq, like, notLike, sql } from 'drizzle-orm';
 import { db } from '../db/client';
 import { systemSignals } from '../db/schema';
 
@@ -107,6 +107,32 @@ export async function signalStanding(key: string): Promise<StandingSignal | null
     .from(systemSignals)
     .where(eq(systemSignals.key, key));
   return row ?? null;
+}
+
+/**
+ * A fault that opens a row a DAY (the evening's backup that did not reach the
+ * owner's Telegram): each evening is said once, and all of them are over
+ * together. The key is `prefix` + the day.
+ */
+export async function clearSignals(prefix: string, opts: { except?: string } = {}): Promise<void> {
+  const standing = like(systemSignals.key, `${prefix}%`);
+  await db
+    .delete(systemSignals)
+    .where(opts.except ? and(standing, notLike(systemSignals.key, `%${opts.except}`)) : standing);
+}
+
+/** Every row under `prefix`, newest first. */
+export async function standingSignals(prefix: string): Promise<(StandingSignal & { key: string })[]> {
+  return db
+    .select({
+      key: systemSignals.key,
+      since: systemSignals.since,
+      detail: systemSignals.detail,
+      updatedAt: systemSignals.updatedAt,
+    })
+    .from(systemSignals)
+    .where(like(systemSignals.key, `${prefix}%`))
+    .orderBy(desc(systemSignals.updatedAt));
 }
 
 /** The same rows as key → level (80 / 90), for the hourly check. */

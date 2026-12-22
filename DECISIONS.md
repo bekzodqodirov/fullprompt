@@ -11556,3 +11556,45 @@ own dump every day into the same volume beside the real one. Nothing was lost; t
 `pg-tuning.test.ts` refuses `run` on that service in any document. RULE: a step list is code nobody runs here — read a
 command against the service it names before writing it for him, and read the WHOLE `ps -a` he pastes, not the three rows asked
 about.
+
+1918. **The first copy that leaves the server needs no account.** The off-site halves (S3 since round 85, Drive since round 9) were
+built, documented and never switched on: each asks the owner for a bill or a console. «Har kuni kechga backup olib uni
+telegramda adminga tashlab qo'y» (2026-12-22, answered 1a — only him, 2b — no password) asks for neither: the bot already
+knows his chat. `platform/backup/telegram.ts` carries the FILE; the compose `backup` container still takes it, because the app
+image has no pg_dump (#717). Photographs do not go — they are tens of gigabytes — and three places say so rather than letting
+a green «bor» cover them: the caption, the panel, the home row («baza bor · rasmlar yo'q»).
+
+1919. **«Every evening» needs a clock in the container and none in the app.** `sleep 86400` counted from the container's own start,
+so the nightly dump's hour was whatever hour the last deploy happened at. `ops/backup.sh loop` waits for 16:00 UTC. The app
+does the opposite: a job at 21:05 would be lost for ever if the app was being deployed at 21:05 (pg-boss never makes up a
+tick), and he deploys in the evening — so it LOOKS every ten minutes, all day, for the first dump since the last 21:00 that has
+not gone. An app down until 02:00 sends it at 02:05.
+
+1920. **The company's database is never sent to «whoever is left».** «The only super admin» is worked out once, WRITTEN DOWN with
+an audit row before the first file, and never again: re-asked every evening it would hand everything to whoever is the only
+one after the owner's account is replaced. A person who left, lost the role or was never chosen stops the sending with a
+complaint. A linked chat with a negative id is a GROUP (`/start <code>` in a group linked it before 0134) and is no chat for
+this. The setting is not in `SETTING_DEFAULTS` (the AI seat's reason): the generic form's door is `admin.settings.manage`,
+this one is the super_admin role.
+
+1921. **An alarm must not lie about what it is an alarm OF.** Three sentences were wrong before the first test: «Baza bugun
+saqlanmadi» under a file that was taken and only not sent (`copy: 'telegram'` has words of its own); a red «OLINMAGAN» on the
+home for a failed press of «Hozir yuborish»; and a green «bor» for last week's dump sent today — `backupWord` judges a dump by
+when it was TAKEN, which is in its name. Each outlet that is on is judged by itself: his phone buzzing every evening must not
+hide a bucket nothing has reached for a month.
+
+1922. **Half-way is a state with an address.** A dump over the Bot API's 50 MB goes in parts, and each part that went is a ledger
+row naming its CHAT: a recipient changed between two sweeps would otherwise leave one person with parts 1-2, another with
+part 3, and a ledger that says «sent». And a dump half WRITTEN is not under a dump's name at all (`.part`, renamed when
+whole) — the app reads that folder on its own clock. RULE for `ops/backup.sh`: nothing after the rename may fail the script
+(the loop retries a failure in ten minutes, i.e. 144 full dumps a day onto the database's own disk), each dump runs as a CHILD
+and never as a function (`set -e` is off inside an `if`), and a dump that may not fit is refused before the first byte.
+
+1923. **A thrown job is a silent job.** pg-boss files an exception in its own table and emits nothing, so an unforeseen error in the
+sweep would have been an evening with no file and no word — the one outcome he was promised could not happen. The sweep
+catches everything and turns it into the same complaint as a refusal.
+
+1924. **A command that swallows its arguments is a trap for the next step list too** (#1917). The backup loop is compose's `command`
+now and not its `entrypoint`: `docker compose run backup <cmd>` runs <cmd>. The rule «documents say `exec`» stays, because a
+bare `run` still starts a second loop. And `m9i-update-banner` held its stand-in with `page.route`, which the service worker
+never consults (#1502): green while the worker lost the race to the reload, red on a faster start.
