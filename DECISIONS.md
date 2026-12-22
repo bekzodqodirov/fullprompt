@@ -11624,10 +11624,14 @@ the state it will meet (a server NEWER than the dump), not on the state you have
 replaced: it dropped the live database on the line after a `cp` that nothing checked, so a mistyped file name — or the
 placeholder pasted as it stands — cost the whole company, where the old block had only failed. The next one held every line to
 the one before it with `&&`, and a terminal that sends a paste as keystrokes still fed the following lines to `docker compose
-exec`, which reads the keyboard. So it is a SCRIPT, `ops/restore.sh`: the file is read to its end (which also catches a missing
-part) and must hold our tables, a person types HA, what stands there goes into a file of its own, and only then is anything
-dropped; a break says how to go back. Run by `tests/unit/restore-script.test.ts` with a `docker` that writes down what it was
-asked, and by hand in Docker. A page of commands that must succeed in order is a program without the error handling.
+exec`, which reads the keyboard. So it became a SCRIPT, `ops/restore.sh`, whose first version saved
+the live database into a file and then dropped it — and could not be used in the case it was for: a DAMAGED database can be
+neither counted (read as «0 clients, nothing to save») nor dumped («no room on the disk?», for ever). Now NOTHING is dropped but
+the script's own copy: the file goes into a new database beside the live one while the site works, the two change NAMES in one
+transaction, and the old one stays as `gsr_oldin_<hour>` (`--ortga` brings it back). Every failure, Ctrl-C and a closed window
+end where it began, and there is no half-way state to remember between two runs — four of that version's nine defects were such
+states. RULE: make the irreversible step a rename. Held by `tests/unit/restore-script.test.ts` with a `docker` that keeps a list
+of databases, and driven in Docker through a real terminal: interrupted, killed, and with a damaged page.
 
 1927. **The night's hour is counted from the dump's START.** The loop read the clock after the dump, so a container that came up at
 20:59:50 finished at 21:00:10, found 21:00 already past and slept until tomorrow. And a copied dump beside the project was

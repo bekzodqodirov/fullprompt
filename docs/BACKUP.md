@@ -311,16 +311,26 @@ sh ops/restore.sh gsr-baza-2026-12-22-2100.dump
 ```
 
    Dastur faylni oxirigacha tekshiradi, hozirgi bazada nechta mijoz va prixod borligini
-   aytadi va **HA** deb yozishingizni kutadi. Nom xato yozilgan, bir qismi yetishmagan
-   yoki HA yozilmagan bo'lsa, bazaga tegmaydi. HA dan keyin saytni to'xtatadi, hozirgi
-   bazani alohida faylga saqlaydi (`tiklashdan-oldin-….dump`), yangisini tushiradi,
-   migratsiyani o'tkazadi, yangi zaxira oladi va saytni yoqadi.
+   aytadi va **HA** deb yozishingizni kutadi. Keyin fayldagini **yangi** bazaga tushiradi
+   (sayt shu payt ishlab turadi), so'ng saytni bir-ikki daqiqaga to'xtatib, bazalarni
+   almashtiradi, migratsiyani o'tkazadi va saytni yoqadi.
 
-   Oxirida **«✅ BAZA TIKLANDI»** chiqishi kerak. «❌» chiqsa, sababi va avvalgi bazani
-   qaytarish buyrug'i yozilgan bo'ladi — yozuvni menga yuboring.
+   **Hozirgi baza o'chirilmaydi** — u boshqa nom bilan yonida qoladi. Nom xato yozilsa,
+   faylning bir qismi yetishmasa, oyna yopilib qolsa yoki o'rtada to'xtatsangiz, hammasi
+   avvalgidek qoladi.
 
-   Hammasi joyida ekaniga ishonch hosil qilgach, `.dump` fayllarni `/root/gsr` dan
-   o'chirib tashlang: ichida butun baza bor.
+   Oxirida **«✅ BAZA TIKLANDI»** chiqishi kerak. «❌» chiqsa, yonida sababi yozilgan
+   bo'ladi — yozuvni menga yuboring.
+
+   Noto'g'ri faylni tiklab qo'ygan bo'lsangiz, avvalgisini qaytarish:
+   `sh ops/restore.sh --ortga`.
+
+   Yangi serverda oxirida «⚠ Sayt manzili … hali yoqilmagan» chiqsa, yonidagi buyruqni
+   bajaring (domen avval shu serverga ulangan bo'lishi kerak).
+
+   Hammasi joyida ekaniga ishonch hosil qilgach, `.dump` faylni `/root/gsr` dan o'chiring
+   (ichida butun baza bor) va oxirgi qatorda yozilgan buyruq bilan avvalgi bazani o'chiring
+   (diskda joy egallab turadi).
 
 5. **Suratlarni qaytaring** — S3 yoki Drive sozlangan bo'lsa, va faqat baza
    tiklangandan KEYIN (fayl nomlari bazadagi yozuvlar bilan bog'lanadi):

@@ -1180,15 +1180,15 @@ docker compose exec -T postgres psql -U gsr -d gsr -tAc \
 # ==> 0 chiqishi SHART. Faqat shundan keyin git checkout <eski commit>.
 ```
 
-Ma'lumotni tiklash (faqat kerak bo'lsa — bu amal joriy bazani almashtiradi):
+Ma'lumotni tiklash (faqat kerak bo'lsa — shu paytgacha yozilganlar fayldagi holatga qaytadi):
 
 ```bash
 sh ops/restore.sh                             # serverdagi zaxiralar ro‘yxati
 sh ops/restore.sh gsr-YYYYMMDD-HHMMSS.dump    # ro‘yxatdan tanlangani
 ```
 
-Dastur faylni tekshiradi, HA deb yozishingizni kutadi va hozirgi bazani avval alohida faylga saqlaydi. Batafsil:
-`docs/BACKUP.md` → «Tiklash». `pg_restore --clean` bilan ustidan tiklamang: eski va yangi yozuvlar aralashib qoladi va
+Dastur faylni tekshiradi, HA deb yozishingizni kutadi va hozirgi bazani o'chirmaydi — yonida saqlab qo'yadi; qaytarish:
+`sh ops/restore.sh --ortga`. Batafsil: `docs/BACKUP.md` → «Tiklash». `pg_restore --clean` bilan ustidan tiklamang: eski va yangi yozuvlar aralashib qoladi va
 `migrate` keyin umuman o‘tmaydi.
 
 ## Nima uchun xavfsiz

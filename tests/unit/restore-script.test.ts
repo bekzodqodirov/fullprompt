@@ -1,68 +1,86 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, copyFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 /**
- * `ops/restore.sh`, RUN — by /bin/sh with a `docker` that is ours and writes
- * down what it was asked. The one thing asserted over and over: nothing drops
- * the database before the file is read to its end, a person has typed HA and
- * the company that stands there now is in a file of its own.
+ * `ops/restore.sh`, RUN — with a `docker` that is ours: it writes down what it
+ * was asked and keeps a list of databases that can be created, renamed and
+ * dropped. The one thing asserted over and over is where the LIVE company is
+ * when the script has ended: under its own name after anything that failed, set
+ * aside under another after a success, and never gone.
  */
 
 let root: string;
-let log: string;
+const file = (name: string) => path.join(root, name);
 
-/** What the fake server answers, by the words of the command. */
 interface Server {
-  /** Rows in `clients` today; null = there is no such table. */
-  clients?: number | null;
-  /** The dump in the server's own list. */
+  /** The server's own list holds this one. */
   own?: string;
-  fails?: 'check' | 'dump' | 'drop' | 'restore' | 'migrate' | 'backup' | 'ready';
+  fails?: 'check' | 'create' | 'restore' | 'rename' | 'migrate' | 'backup' | 'ready' | 'count';
   toc?: string;
-  running?: string;
+  /** Containers that exist. */
+  services?: string;
+  /** Free kilobytes over ten times the file. */
+  room?: number;
+  databases?: string[];
+  env?: string;
 }
 const TOC = '; Archive created at 2026-12-22 16:00:02 UTC\n215; 1259 1 TABLE public clients gsr\n4; 0 1 TABLE DATA public receipts gsr';
 
-function run(args: string[], answer: string, server: Server = {}) {
-  const { clients = 412, own = '', fails, toc = TOC, running = 'app\npostgres\ntg-listen' } = server;
-  writeFileSync(path.join(root, 'toc'), toc);
-  const fail = (step: Server['fails']) => (fails === step ? 'exit 1' : 'exit 0');
+function run(args: string[], answer: string, server: Server = {}, shell = '/bin/sh') {
+  const { own = '', fails, toc = TOC, services = 'app\npostgres\ntg-listen\ncaddy', room = 1, databases = ['gsr=LIVE'] } = server;
+  writeFileSync(file('toc'), toc);
+  writeFileSync(file('dbs'), databases.join('\n') + '\n');
+  if (server.env) writeFileSync(file('gsr/.env'), server.env);
+  const step = (name: Server['fails'], ok = 'exit 0') => (fails === name ? 'exit 1' : ok);
   writeFileSync(
-    path.join(root, 'bin/docker'),
+    file('bin/docker'),
     `#!/bin/sh
-printf '%s\\n' "$*" >> "${log}"
+printf '%s\\n' "$*" >> "${file('asked')}"
+last=$(printf '%s' "$*" | sed 's/.* //')
 case "$*" in
-  *"count(*)"*) ${clients === null ? 'exit 1' : `echo ${clients}`} ;;
-  *pg_isready*) ${fail('ready')} ;;
-  *"test -f /backups/"*) [ "/backups/${own}" = "$(printf '%s' "$*" | sed 's/.*test -f //')" ] ;;
+  *"ALTER DATABASE"*)
+    ${step('rename', ':')}
+    printf '%s' "$*" | grep -o 'ALTER DATABASE [a-z0-9_]* RENAME TO [a-z0-9_]*' | while read -r _ _ a _ _ b; do
+      sed -i "s/^$a=/$b=/" "${file('dbs')}"
+    done ;;
+  *"datname like"*"desc limit 1"*) grep -o '^gsr_oldin_[0-9_]*' "${file('dbs')}" | sort -r | head -n 1 ;;
+  *"datname like"*) grep -o '^gsr_oldin_[0-9_]*' "${file('dbs')}" | sort | head -n 1 ;;
+  *"from pg_database where datname = "*) grep -c "^$(printf '%s' "$*" | sed "s/.*datname = '//; s/'.*//")=" "${file('dbs')}"; exit 0 ;;
+  *application_name*) echo 0 ;;
+  *"count(*) from"*) ${step('count', 'echo 412')} ;;
+  *pg_isready*) ${step('ready')} ;;
+  *"test -f /backups/"*) [ "$last" = "/backups/${own}" ] ;;
   *" cat /backups/"*) echo bytes ;;
   *"cat > /tmp"*) cat > /dev/null ;;
-  *"pg_restore -f /dev/null"*) ${fail('check')} ;;
-  *"pg_restore -l"*) cat "${root}/toc" ;;
-  *"ps --services"*) printf '%s\\n' "${running}" ;;
-  *pg_dump*) echo the-old-company; ${fail('dump')} ;;
-  *"DROP DATABASE"*) ${fail('drop')} ;;
-  *"pg_restore -U gsr"*) ${fail('restore')} ;;
-  *migrate*) ${fail('migrate')} ;;
-  *"backup /backup.sh"*) ${fail('backup')} ;;
+  *"pg_restore -f /dev/null"*) ${step('check')} ;;
+  *"pg_restore -l"*) cat "${file('toc')}" ;;
+  *"df -Pk"*) echo ${room} ;;
+  *"ps "*"--services"*) printf '%s\\n' "${services}" ;;
+  *dropdb*) sed -i "/^$last=/d" "${file('dbs')}" ;;
+  *"CREATE DATABASE gsr_yangi"*) ${step('create', ':')}; echo "gsr_yangi=FILE" >> "${file('dbs')}" ;;
+  *"pg_restore -U gsr"*) ${step('restore')} ;;
+  *"run -T --rm migrate"*) ${step('migrate')} ;;
+  *"backup /backup.sh"*) ${step('backup')} ;;
 esac
 `,
   );
-  chmodSync(path.join(root, 'bin/docker'), 0o755);
-  const out = spawnSync('/bin/sh', [path.join(root, 'gsr/ops/restore.sh'), ...args], {
-    cwd: path.join(root, 'gsr'),
-    env: { ...process.env, PATH: `${path.join(root, 'bin')}:${process.env.PATH}` } as NodeJS.ProcessEnv,
+  chmodSync(file('bin/docker'), 0o755);
+  const out = spawnSync(shell, [file('gsr/ops/restore.sh'), ...args], {
+    cwd: file('gsr'),
+    env: { ...process.env, PATH: `${file('bin')}:${process.env.PATH}` } as NodeJS.ProcessEnv,
     input: answer,
     encoding: 'utf8',
-    timeout: 20_000,
+    timeout: 30_000,
   });
-  const asked = existsSync(log) ? readFileSync(log, 'utf8') : '';
-  return { ...out, asked, dropped: asked.includes('DROP DATABASE'), text: out.stdout + out.stderr };
+  const asked = existsSync(file('asked')) ? readFileSync(file('asked'), 'utf8') : '';
+  const dbs = Object.fromEntries(
+    readFileSync(file('dbs'), 'utf8').trim().split('\n').filter(Boolean).map((line) => line.split('=') as [string, string]),
+  );
+  return { status: out.status, stdout: out.stdout, asked, dbs, text: out.stdout + out.stderr };
 }
-const kept = () => readdirSync(path.join(root, 'gsr')).filter((name) => name.startsWith('tiklashdan-oldin-'));
 const at = (asked: string, words: string) => {
   const i = asked.indexOf(words);
   expect(i, `never asked: ${words}\n${asked}`).toBeGreaterThanOrEqual(0);
@@ -71,92 +89,107 @@ const at = (asked: string, words: string) => {
 
 beforeEach(() => {
   root = mkdtempSync(path.join(tmpdir(), 'gsr-restore-sh-'));
-  log = path.join(root, 'asked');
-  mkdirSync(path.join(root, 'bin'));
-  mkdirSync(path.join(root, 'gsr/ops'), { recursive: true });
-  copyFileSync(path.join(__dirname, '../../ops/restore.sh'), path.join(root, 'gsr/ops/restore.sh'));
-  writeFileSync(path.join(root, 'gsr/good.dump'), 'bytes');
+  mkdirSync(file('bin'));
+  mkdirSync(file('gsr/ops'), { recursive: true });
+  copyFileSync(path.join(__dirname, '../../ops/restore.sh'), file('gsr/ops/restore.sh'));
+  writeFileSync(file('gsr/good.dump'), 'bytes');
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-describe('nothing is touched', () => {
+describe('it ends where it began', () => {
   it.each<[string, string[], string, Server]>([
     ['no name at all', [], 'HA\n', {}],
     ['a name that is nowhere', ['gsr-YYYYMMDD-HHMMSS.dump'], 'HA\n', { own: 'gsr-20261222-160002.dump' }],
     ['a part is missing', ['good.dump'], 'HA\n', { fails: 'check' }],
     ['a whole dump of something else', ['good.dump'], 'HA\n', { toc: '; Archive created at x\n1; 1 1 TABLE public songs me' }],
+    ['no room for two', ['good.dump'], 'HA\n', { room: -5 }],
     ['the owner thinks again', ['good.dump'], "yo'q\n", {}],
-    ['Enter alone', ['good.dump'], '\n', {}],
     ['the next pasted line instead of an answer', ['good.dump'], 'docker compose up -d\nHA\n', {}],
     ['nobody at the keyboard', ['good.dump'], '', {}],
     ['the database is down', ['good.dump'], 'HA\n', { fails: 'ready' }],
-  ])('%s', (_, args, answer, server) => {
+    ['nothing was ever set aside', ['--ortga'], 'HA\n', {}],
+    ['the new one cannot be made', ['good.dump'], 'HA\n', { fails: 'create' }],
+    ['the file does not go in to its end', ['good.dump'], 'HA\n', { fails: 'restore' }],
+  ])('%s — and the site was never stopped', (_, args, answer, server) => {
     const out = run(args, answer, server);
     expect(out.status, out.text).toBe(1);
-    expect(out.dropped).toBe(false);
+    expect(out.dbs).toEqual({ gsr: 'LIVE' });
     expect(out.asked).not.toContain('stop app');
     expect(out.text).not.toContain('BAZA TIKLANDI');
   });
 
-  it('what stands here cannot be saved first — the site is put back up and the database stays', () => {
-    const out = run(['good.dump'], 'HA\n', { fails: 'dump' });
-    expect([out.status, out.dropped]).toEqual([1, false]);
-    expect(at(out.asked, 'stop app tg-listen')).toBeLessThan(at(out.asked, 'up -d app tg-listen'));
-    expect(out.text).toContain('Bazaga TEGILMADI');
-    // Half a dump under the name «what stood here before» would be believed one day.
-    expect(kept()).toEqual([]);
+  it.each(['rename', 'migrate'] as const)('%s fails with the site down: the old one is back and the site is up', (step) => {
+    const out = run(['good.dump'], 'HA\n', { fails: step });
+    expect(out.status, out.text).toBe(1);
+    expect(out.dbs).toEqual({ gsr: 'LIVE' });
+    expect(at(out.asked, 'stop app tg-listen')).toBeLessThan(at(out.asked, 'up -d --no-recreate app tg-listen'));
+    expect(out.text).toContain('AVVALGIDEK');
+  });
+
+  it('back to an older one that fails leaves both where they were', () => {
+    const databases = ['gsr=LIVE', 'gsr_oldin_20261222_210000=BEFORE'];
+    const out = run(['--ortga'], 'HA\n', { databases, fails: 'migrate' });
+    expect([out.status, out.dbs]).toEqual([1, { gsr: 'LIVE', gsr_oldin_20261222_210000: 'BEFORE' }]);
   });
 });
 
 describe('put back', () => {
-  it('in the only order that loses nothing', () => {
-    const out = run(['good.dump'], 'HA\n');
+  const aside = (dbs: Record<string, string>) => Object.entries(dbs).filter(([name]) => name.startsWith('gsr_oldin_'));
+
+  it.each(['/bin/sh', '/bin/bash'])('%s: beside the live one, then the names — and the old one stays', (shell) => {
+    const out = run(['good.dump'], 'HA\n', {}, shell);
     expect(out.status, out.text).toBe(0);
+    expect(out.dbs.gsr).toBe('FILE');
+    expect(aside(out.dbs)).toEqual([[expect.stringMatching(/^gsr_oldin_\d{8}_\d{6}$/), 'LIVE']]);
     const order = [
       'compose cp ',
       'pg_restore -f /dev/null',
+      'CREATE DATABASE gsr_yangi',
+      'pg_restore -U gsr -d gsr_yangi --no-owner',
       'stop app tg-listen',
-      'pg_dump -U gsr',
-      'DROP DATABASE',
-      'pg_restore -U gsr -d gsr --no-owner',
+      'ALTER DATABASE gsr RENAME',
       'run -T --rm migrate',
       'backup /backup.sh',
-      'up -d app tg-listen',
+      'up -d --no-recreate app tg-listen',
     ].map((words) => at(out.asked, words));
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(out.asked).toContain('CREATE ROLE gsr_ai_reader');
-    expect(out.text).toContain('BAZA TIKLANDI: 412 mijoz');
     // What he decides by, each on a line of its own, and the hour in Tashkent.
     expect(out.stdout.split('\n')).toContain('Fayl butun. Olingan vaqti: 22.12.2026 21:00');
-    expect(out.stdout).toMatch(/^Hozirgi baza: 412 mijoz, 412 prixod\. U O'CHADI/m);
-    expect(kept()).toHaveLength(1);
-    expect(readFileSync(path.join(root, 'gsr', kept()[0]!), 'utf8')).toContain('the-old-company');
+    expect(out.stdout).toMatch(/^Hozirgi baza: 412 mijoz, 412 prixod\. U o'chmaydi/m);
+    expect(out.text).toContain('BAZA TIKLANDI: 412 mijoz');
+  });
+
+  it('a live database that cannot be read is set aside all the same — the usual reason to be here', () => {
+    const out = run(['good.dump'], 'HA\n', { fails: 'count' });
+    expect(out.status, out.text).toBe(0);
+    expect(out.stdout).toContain('Hozirgi baza: ? mijoz');
+    expect([out.dbs.gsr, aside(out.dbs)[0]?.[1]]).toEqual(['FILE', 'LIVE']);
   });
 
   it('from the server’s own list, by the name alone', () => {
     const out = run(['gsr-20261222-160002.dump'], 'ha\n', { own: 'gsr-20261222-160002.dump' });
     expect(out.status, out.text).toBe(0);
-    expect(at(out.asked, 'cat /backups/gsr-20261222-160002.dump')).toBeLessThan(at(out.asked, 'DROP DATABASE'));
+    expect(at(out.asked, 'cat /backups/gsr-20261222-160002.dump')).toBeLessThan(at(out.asked, 'CREATE DATABASE'));
   });
 
-  it('on a new server, or again after one that broke: nothing to save, and it is not asked for', () => {
-    const out = run(['good.dump'], 'HA\n', { clients: null, running: 'postgres' });
-    expect(out.asked).not.toContain('pg_dump');
-    // The listener was not running, so it is not started either.
-    expect(out.asked).toContain('up -d app\n');
-    expect(kept()).toEqual([]);
+  it('--ortga: the last one set aside comes back, and the present one takes its place', () => {
+    const databases = ['gsr=LIVE', 'gsr_oldin_20261220_100000=OLDER', 'gsr_oldin_20261222_210000=BEFORE'];
+    const out = run(['--ortga'], 'HA\n', { databases });
+    expect(out.status, out.text).toBe(0);
+    expect(out.dbs.gsr).toBe('BEFORE');
+    expect(aside(out.dbs).map(([, is]) => is).sort()).toEqual(['LIVE', 'OLDER']);
   });
 
-  it.each(['drop', 'restore', 'migrate'] as const)('%s fails: the site stays down and the way back is named', (step) => {
-    const out = run(['good.dump'], 'HA\n', { fails: step });
-    expect(out.status).toBe(1);
-    expect(out.asked).not.toContain('up -d');
-    expect(out.text).not.toContain('BAZA TIKLANDI');
-    expect(out.text).toContain(`sh ops/restore.sh ${kept()[0]}`);
+  it('a server with no listener is not given one; one with a DOMAIN and no caddy is told the line', () => {
+    const out = run(['good.dump'], 'HA\n', { services: 'app\npostgres', env: 'DOMAIN=example.uz\n' });
+    expect(out.status, out.text).toBe(0);
+    expect(at(out.asked, 'up -d --no-recreate app\n')).toBeGreaterThan(0);
+    expect(out.text).toContain('docker compose --profile https --profile telegram up -d');
   });
 
   it('a fresh dump that could not be taken is said, and does not undo the restore', () => {
     const out = run(['good.dump'], 'HA\n', { fails: 'backup' });
-    expect([out.status, out.text.includes('Yangi zaxira olinmadi')]).toEqual([0, true]);
+    expect([out.status, out.dbs.gsr, out.text.includes('Yangi zaxira olinmadi')]).toEqual([0, 'FILE', true]);
   });
 });

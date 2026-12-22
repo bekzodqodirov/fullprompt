@@ -649,6 +649,10 @@ async function sweep(run: Run, dir: string, partBytes: number): Promise<BackupSw
     );
     if (pick.kind === 'missing') return said;
     run.late = true;
+  } else if (!force && hasDumpMagic(pick.dump.file)) {
+    // Taken after all (by hand in the morning): whatever becomes of the sending,
+    // «olinmadi» is over, and it would stand in front of the real reason.
+    await clearSignals(SIGNAL_PREFIX, ending('missing'));
   }
 
   if (target.state !== 'ready') {

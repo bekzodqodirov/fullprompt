@@ -4198,7 +4198,9 @@ goes with a warning, a whole one behind it goes instead. Recipient = settings ro
 with an audit row before the first automatic file, never inherited, private chats only. `BackupFailed`'s `copy` = the fault; `backupWord` = the home's one word over every outlet that is on, by when the dump was TAKEN.
 `BACKUP_TELEGRAM=off` in vitest and the Playwright server. Judged by three lenses before code; drilled for real in Docker:
 the container's dump, sent in parts, joined, restored; reviewed as built (16 found, all upheld, all fixed — the restore page
-itself could not finish on a server newer than the dump). DEPLOY: `/api/version` today, the `backup` container must be recreated
+itself could not finish on a server newer than the dump) and the fixes three times more. **Restoring is ONE command,
+`sh ops/restore.sh <file>` (`--ortga` = back)**: the file goes into a new database beside the live one and the two change NAMES —
+never write a page of paste-in restore lines again (#1926: the first rewrite dropped the live base on a mistyped name). DEPLOY: `/api/version` today, the `backup` container must be recreated
 (`up -d` does it), he checks his name on Boshqaruv → «Zaxira nusxa».
 
 **Latest migration: 0154** (`tariff_lists`, `when` …133; ledger must reach **155**). Before

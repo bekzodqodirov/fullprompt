@@ -14,6 +14,7 @@ import {
   telegramBackupView,
 } from '@/modules/platform/backup/telegram';
 import { backupStatus } from '@/modules/platform/backup/objects';
+import { clearSignals } from '@/modules/platform/diagnostics/signals';
 import { htmlToPlain } from '@/modules/platform/telegram/format';
 import { __setTelegramTransport } from '@/modules/platform/telegram/send';
 
@@ -447,6 +448,25 @@ describe('an evening that goes wrong', () => {
     // Linked again: the older file goes, and nothing new is said.
     expect(await sweep(at('17:05', '2041-03-15'))).toMatchObject({ state: 'sent', late: true });
     expect([alerts.length, await standing()]).toEqual([1, ['backup:telegram:2041-03-15:missing']]);
+  });
+
+  it('a dump taken by hand in the morning that cannot go: the reason is said, not «olinmadi»', async () => {
+    await sweep(at('16:50'));
+    writeDump(NAME('040000', '2041-03-15'));
+    answer = () => ({ status: 403, body: { description: 'Forbidden' } });
+    await sweep(at('04:10', '2041-03-15'));
+    expect(alerts.map((a) => a.payload.copy)).toEqual(['missing', 'unsent']);
+    expect((await telegramBackupView())!.trouble?.fault).toBe('unsent');
+    // …and one that is broken is no dump: still one alarm, however often it is looked at.
+    rmSync(path.join(dir, NAME('040000', '2041-03-15')));
+    await clearSignals('backup:telegram:');
+    alerts.length = 0;
+    writeFileSync(path.join(dir, NAME('050000', '2041-03-15')), 'half a page of nothing'.repeat(400));
+    const hour = at('05:00', '2041-03-15');
+    utimesSync(path.join(dir, NAME('050000', '2041-03-15')), hour, hour);
+    await sweep(at('05:10', '2041-03-15'));
+    await sweep(at('05:20', '2041-03-15'));
+    expect(alerts.map((a) => a.payload.copy)).toEqual(['missing']);
   });
 
   it('a press that throws is said at once — somebody is waiting for the file', async () => {

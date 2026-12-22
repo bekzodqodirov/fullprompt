@@ -11,7 +11,7 @@
 #
 # `--no-owner` belongs on the RESTORE as well: pg_dump ignores it for this format
 # (-Fc keeps the owners in the file), and on a laptop or a new provider with no
-# `gsr` role every object would throw. docs/BACKUP.md «Tiklash» has the line.
+# `gsr` role every object would throw. `ops/restore.sh` does it.
 set -e
 DIR="${BACKUP_DIR:-/backups}"
 
