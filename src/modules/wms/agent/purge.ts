@@ -10,6 +10,8 @@ import {
   agentConversations,
   agentDrafts,
   agentOutbox,
+  agentReadbacks,
+  agentReadings,
   agentRuns,
   agentSamples,
   agentSignals,
@@ -25,7 +27,7 @@ import { keyboardOf } from '../../platform/notifications/staff-html';
 import { h } from '../../platform/telegram/format';
 import { editText } from '../../platform/telegram/send';
 import { buttonsFor } from '../../platform/telegram/staff-bot';
-import { agentAutoReady, agentEngineReady, agentTablesReady, agentToliq1aReady } from './config';
+import { agentAutoReady, agentEngineReady, agentSensesReady, agentTablesReady, agentToliq1aReady } from './config';
 
 /**
  * Every agent row of one chat, removed (review leak-9) — called by
@@ -54,6 +56,9 @@ export const PURGED_TABLES = [
   'agent_cases',
   'agent_acts',
   'agent_conversation_record',
+  // Stage 2a (0156): what was read off the customer's papers, and their answer to it.
+  'agent_readings',
+  'agent_readbacks',
 ] as const;
 
 /** What a purged chat's card says instead of what it quoted. */
@@ -179,6 +184,7 @@ export async function purgeAgentChat(managerUserId: string, peerId: bigint): Pro
   const toliqReady = await agentToliq1aReady();
   // 0155's three chat-keyed tables, the same way and for the same reason.
   const engineReady = await agentEngineReady();
+  const sensesReady = await agentSensesReady();
   const out = await db.transaction(async (tx) => {
     const drafts = await tx
       .select({ id: agentDrafts.id })
@@ -259,6 +265,10 @@ export async function purgeAgentChat(managerUserId: string, peerId: bigint): Pro
       await tx
         .delete(agentConversationRecord)
         .where(and(eq(agentConversationRecord.managerUserId, managerUserId), eq(agentConversationRecord.peerId, peerId)));
+    }
+    if (sensesReady) {
+      await tx.delete(agentReadbacks).where(and(eq(agentReadbacks.managerUserId, managerUserId), eq(agentReadbacks.peerId, peerId)));
+      await tx.delete(agentReadings).where(and(eq(agentReadings.managerUserId, managerUserId), eq(agentReadings.peerId, peerId)));
     }
     if (ids.length > 0) await tx.delete(agentDrafts).where(inArray(agentDrafts.id, ids));
     await tx.delete(agentRuns).where(and(eq(agentRuns.managerUserId, managerUserId), eq(agentRuns.peerId, peerId)));

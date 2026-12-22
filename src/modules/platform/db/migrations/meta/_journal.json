@@ -1093,6 +1093,13 @@
       "when": 1785190000134,
       "tag": "0155_agent_engine",
       "breakpoints": true
+    },
+    {
+      "idx": 156,
+      "version": "7",
+      "when": 1785190000135,
+      "tag": "0156_agent_senses",
+      "breakpoints": true
     }
   ]
 }

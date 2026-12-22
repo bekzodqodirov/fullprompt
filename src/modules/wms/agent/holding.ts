@@ -41,7 +41,7 @@ import type { TurnPart } from './turn';
  */
 
 /** The sentences' keys. 1b writes `question`; 1c adds `code`, stage 2 `reading`. */
-export const HOLDING_KEYS = ['question'] as const;
+export const HOLDING_KEYS = ['question', 'reading'] as const;
 export type HoldingKey = (typeof HOLDING_KEYS)[number];
 
 /**
@@ -55,6 +55,13 @@ export const HOLDING_LINES: Readonly<Record<HoldingKey, Readonly<Partial<Record<
     uz_cyrl: 'Саволингизни аниқлаштиряпман — жавобини шу ерга ёзаман.',
     ru: 'Уточняю ваш вопрос — ответ напишу сюда.',
     en: "I'm checking this for you — I'll write the answer here.",
+  },
+  // Stage 2a: the customer's file is still being read. Neutral («получен», never «получил»: the persona may be a woman).
+  reading: {
+    uz: 'Faylingizni oldim, ko‘rib chiqyapman — javobini shu yerga yozaman.',
+    uz_cyrl: 'Файлингизни олдим, кўриб чиқяпман — жавобини шу ерга ёзаман.',
+    ru: 'Файл получен, смотрю — ответ напишу сюда.',
+    en: "I got your file and I'm going through it — I'll write the answer here.",
   },
 };
 
@@ -160,9 +167,20 @@ async function holdingWent(draftId: string, handle: Db | Tx = db): Promise<boole
 /**
  * What a holding line is written FOR. 1b: a case — with the chat's other open cases the same sentence answers for
  * (`others`: one line tells the customer «I am checking», however many questions wait) — or a draft a rule held for his
- * ✏️. Stage 2 adds `{wait}`.
+ * ✏️ — or (stage 2a) a customer line whose file is still being read (`wait`: no case and no draft stands behind it, only
+ * the line; its once-only mark is the draft written for it).
  */
-export type HoldingFor = { case: { id: string; others?: readonly string[] } } | { draft: { id: string } };
+export interface HoldingWait {
+  managerUserId: string;
+  peerId: bigint;
+  clientId: string | null;
+  leadId: string | null;
+  anchorTgMessageId: bigint;
+}
+export type HoldingFor =
+  | { case: { id: string; others?: readonly string[] } }
+  | { draft: { id: string } }
+  | { wait: HoldingWait };
 
 /** A draft that may still carry a line: the chat's one live reply, waiting for a ✅ or under his ✏️. */
 const LIVE_DRAFT = ['pending', 'editing'] as const;
@@ -239,7 +257,8 @@ export async function queueHoldingLine(
   if (!decision.ok) return decision;
   const sendAt = releaseAt(now, await lastInboundAt(subject), await sendWindowFor(subject));
   const parts: TurnPart[] = [{ kind: 'holding', body: decision.text }];
-  const marker = 'case' in input ? { caseId: input.case.id } : { holdingFor: input.draft.id };
+  const marker =
+    'case' in input ? { caseId: input.case.id } : 'draft' in input ? { holdingFor: input.draft.id } : { waitFor: String(input.wait.anchorTgMessageId) };
   return db.transaction(async (tx): Promise<HoldingWrite> => {
     // «O‘zi yuborish» FIRST, as the machine's press takes it (the layer's row FOR SHARE): a disarm committed since the
     // decision wins, one that comes after waits for this write.
@@ -305,6 +324,10 @@ export async function queueHoldingLine(
 
 /** The subject as read before the write — or why it takes no holding line now. */
 async function subjectOf(input: HoldingFor): Promise<HoldingSubject | { refusal: HoldingWriteRefusal }> {
+  if ('wait' in input) {
+    if (!input.wait.clientId && !input.wait.leadId) return { refusal: 'gone' };
+    return (await waitHeld(input.wait)) ? { refusal: 'held' } : input.wait;
+  }
   if ('case' in input) {
     const [c] = await db
       .select({
@@ -345,6 +368,11 @@ async function subjectOf(input: HoldingFor): Promise<HoldingSubject | { refusal:
  * transaction; on the pool it is the same reading with no lock.
  */
 async function subjectStands(input: HoldingFor, handle: Db | Tx = db): Promise<HoldingWriteRefusal | null> {
+  if ('wait' in input) {
+    // No row of its own to lock: the chat is, so two runs over one line write one sentence.
+    await handle.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`agent-wait:${input.wait.managerUserId}:${input.wait.peerId}`}))`);
+    return (await waitHeld(input.wait, handle)) ? 'held' : null;
+  }
   if ('case' in input) {
     const [c] = await handle
       .select({ status: agentCases.status, holdingDraftId: agentCases.holdingDraftId })
@@ -380,6 +408,24 @@ async function draftHeldBy(draftId: string, handle: Db | Tx = db): Promise<boole
            SELECT 1 FROM agent_outbox o
             WHERE o.draft_id = h.id AND o.status IN (${sql.join(OUTBOX_GOING.map((s) => sql`${s}`), sql`, `)})
          )
+    ) AS held`);
+  return rows[0]?.held === true;
+}
+
+/**
+ * «Ko‘rib chiqyapman» was already said in this silence: a waiting line of ours went out, or is on its way, after our
+ * last answer. A second file of the same burst — or of the next one, before anything was answered — gets no second one.
+ */
+async function waitHeld(wait: HoldingWait, handle: Db | Tx = db): Promise<boolean> {
+  const rows = await handle.execute<{ held: boolean }>(sql`
+    SELECT EXISTS (
+      SELECT 1 FROM agent_drafts h JOIN agent_outbox o ON o.draft_id = h.id
+       WHERE h.manager_user_id = ${wait.managerUserId}::uuid AND h.peer_id = ${String(wait.peerId)}::bigint
+         AND h.policy ? 'waitFor' AND o.status IN (${sql.join(OUTBOX_GOING.map((s) => sql`${s}`), sql`, `)})
+         AND NOT EXISTS (
+           SELECT 1 FROM agent_outbox a
+            WHERE a.manager_user_id = h.manager_user_id AND a.peer_id = h.peer_id AND a.status = 'sent'
+              AND a.queued_at > o.queued_at AND coalesce(to_jsonb(a)->>'part_kind', 'prose') <> 'holding')
     ) AS held`);
   return rows[0]?.held === true;
 }

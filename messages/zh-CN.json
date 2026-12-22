@@ -783,7 +783,12 @@
       "agent_work_hours": "员工工作时间（塔什干时间），格式为「09:00-19:00」——转交副手和提醒按此计算；AI 随时回复客户。在 /suhbatlar/ai 修改",
       "agent_work_days": "工作日，格式为「1-6」：1 — 星期一 … 7 — 星期日。休息日收到的卡片等到下一个工作日；AI 每天都回复客户。在 /suhbatlar/ai 修改",
       "agent_turn_max_parts": "AI 一次回复最多发送几条消息（正文、预设语句和「正在确认」消息一起计算）。1 至 3；1 — 始终一条消息。在 /suhbatlar/ai 修改",
-      "agent_holding_on": "AI 询问同事时，是否自动向客户发送「正在确认您的问题，答案会写在这里」（仅限已开启自动发送的工作号码；不承诺时间）。在 /suhbatlar/ai 修改"
+      "agent_holding_on": "AI 询问同事时，是否自动向客户发送「正在确认您的问题，答案会写在这里」（仅限已开启自动发送的工作号码；不承诺时间）。在 /suhbatlar/ai 修改",
+      "agent_read_files": "AI 是否读取客户发送的照片、PDF 和 Excel。AI 会把读到的内容给客户确认，客户回复「是」之前，数字不会用于报价。程序（exe）、压缩包和带宏的文件永远不会打开。在 /suhbatlar/ai 修改",
+      "agent_read_daily_limit": "AI 每天最多读取多少个文件（简单的 Excel 免费且不计入）。0 — 不读取。在 /suhbatlar/ai 修改",
+      "agent_read_heavy_daily_limit": "其中最多多少个可由更强（更贵）的模型重读。在 /suhbatlar/ai 修改",
+      "agent_read_chat_daily_limit": "每位客户每天最多读取多少个文件。在 /suhbatlar/ai 修改",
+      "agent_read_first_tier": "照片和 PDF 先由哪个模型读取：fast 或 heavy。在 /suhbatlar/ai 修改"
     },
     "driverApp": "司机应用",
     "callsApp": "通话应用",
@@ -817,7 +822,9 @@
     "badValueEscalate": "值无效 — 请填写 5 至 240 的整数（分钟）。未保存任何内容。",
     "badValueWorkHours": "值无效 — 请按「09:00-19:00」格式填写：开始早于结束，且在同一天内。未保存任何内容。",
     "badValueWorkDays": "值无效 — 请按「1-6」格式填写：1（星期一）至 7（星期日），第一个数不大于第二个。未保存任何内容。",
-    "badValueTurnParts": "值无效 — 请填写 1 至 3 的整数。未保存任何内容。"
+    "badValueTurnParts": "值无效 — 请填写 1 至 3 的整数。未保存任何内容。",
+    "badValueReadLimit": "数值不正确 — 请输入整数。未保存任何内容。",
+    "badValueReadTier": "数值不正确 — 请输入 fast 或 heavy。未保存任何内容。"
   },
   "audit": {
     "title": "审计日志",

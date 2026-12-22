@@ -181,7 +181,7 @@ export const AUTO_REFUSAL_WORDS: Record<AutoRefusal, string> = {
   language: 'mijoz tili aniq emas yoki javob boshqa tilda',
   // J27: a Persian or Chinese tayyor matn goes by itself only once he approved it.
   ready_text_unapproved: 'fors/xitoy tayyor matni hali tasdiqlanmagan',
-  media: 'mijoz rasm, ovozli xabar yoki fayl yuborgan',
+  media: 'mijoz yuborgan rasm, ovoz yoki faylni AI o‘qimagan',
   too_long: 'javob juda uzun',
   stranger: 'chat mijoz yoki lidga bog‘lanmagan',
   prospect: 'bu lidni mijoz topuvchi agent topgan',
@@ -368,6 +368,8 @@ export interface AutoGateInput {
      * the turn — the messages one after another too, as the customer reads them (turn.ts `readingsOf`).
      */
     parts: readonly string[];
+    /** Characters of `body` that are the «O‘qiganim» block (stage 2a) — the code's message, not the model's. Absent = none. */
+    readbackChars?: number;
     /** The model's own rating, as stored — read by nothing here since stage 1a (the evening sample weighs by it). */
     confidence: number | null;
     /** The policy ledger's lines (`policy.ledger`) — each with who vouched for it. */
@@ -643,7 +645,9 @@ export function autoVerdict(input: AutoGateInput): AutoVerdict {
   // Never asked of a tayyor matn the code wrote (stage 1a, `systemAck`): THAT reply is the answer to the photo or the
   // voice note — «yozib yuboring» — and it reads nothing of it.
   if ((calcQuote ? cp!.media : input.burstMedia) && !calc && !draft.systemAck) hit.add('media');
-  if (draft.body.length > config.maxChars) hit.add('too_long');
+  // The read-back of the customer's own paper (stage 2a) is the code's message, bounded by its own limit: his ceiling
+  // is on what the AI WROTE.
+  if (draft.body.length - (draft.readbackChars ?? 0) > config.maxChars) hit.add('too_long');
   if (!input.chat.hasOwner) hit.add('stranger');
   if (input.chat.prospect) hit.add('prospect');
   if (input.chat.offUntil !== null && input.chat.offUntil.getTime() > input.now.getTime()) hit.add('chat_off');

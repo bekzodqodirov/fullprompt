@@ -783,7 +783,12 @@
       "agent_work_hours": "Xodimlarning ish soatlari (Toshkent vaqti), «09:00-19:00» ko‘rinishida — o‘rinbosarga o‘tkazish va eslatmalar shu soatlar bo‘yicha sanaladi; AI mijozlarga har doim javob beradi. /suhbatlar/ai da o‘zgartiriladi",
       "agent_work_days": "Ish kunlari, «1-6» ko‘rinishida: 1 — dushanba … 7 — yakshanba. Dam olish kuni kelgan kartalar keyingi ish kunini kutadi; AI mijozlarga har kuni javob beradi. /suhbatlar/ai da o‘zgartiriladi",
       "agent_turn_max_parts": "AI bitta javobda ko‘pi bilan nechta xabar yuboradi (matn, tayyor gap va «aniqlashtiryapman» xabari birga sanaladi). 1 dan 3 gacha; 1 — har doim bitta xabar. /suhbatlar/ai da o‘zgartiriladi",
-      "agent_holding_on": "AI xodimdan so‘raganda mijozga «Savolingizni aniqlashtiryapman — javobini shu yerga yozaman» degan xabar o‘zi borsinmi (faqat «O‘zi yuborish» yoqilgan ish raqamida; vaqt va’da qilinmaydi). /suhbatlar/ai da o‘zgartiriladi"
+      "agent_holding_on": "AI xodimdan so‘raganda mijozga «Savolingizni aniqlashtiryapman — javobini shu yerga yozaman» degan xabar o‘zi borsinmi (faqat «O‘zi yuborish» yoqilgan ish raqamida; vaqt va’da qilinmaydi). /suhbatlar/ai da o‘zgartiriladi",
+      "agent_read_files": "AI mijoz yuborgan rasm, PDF va Excelni o‘qisinmi. O‘qiganini mijozga ko‘rsatib «to‘g‘rimi?» deb so‘raydi, mijoz «ha» demaguncha raqamlar narxga ishlatilmaydi. Dastur (exe), arxiv va makrosli fayllar hech qachon ochilmaydi. /suhbatlar/ai da o‘zgaradi",
+      "agent_read_daily_limit": "AI bir kunda ko‘pi bilan nechta fayl o‘qiydi (oddiy Excel bepul va sanalmaydi). 0 — o‘qimaydi. /suhbatlar/ai da o‘zgaradi",
+      "agent_read_heavy_daily_limit": "Shundan nechtasini kuchli (qimmatroq) o‘quvchi qayta ko‘radi. /suhbatlar/ai da o‘zgaradi",
+      "agent_read_chat_daily_limit": "Bitta mijozdan bir kunda ko‘pi bilan nechta fayl o‘qiladi. /suhbatlar/ai da o‘zgaradi",
+      "agent_read_first_tier": "Rasm va PDFni birinchi bo‘lib qaysi o‘quvchi ko‘radi: fast — tez, heavy — kuchli. /suhbatlar/ai da o‘zgaradi"
     },
     "driverApp": "Haydovchi ilovasi",
     "callsApp": "Qo'ng'iroq ilovasi",
@@ -817,7 +822,9 @@
     "badValueEscalate": "Qiymat noto‘g‘ri — 5 dan 240 gacha butun son yozing (daqiqa). Hech narsa saqlanmadi.",
     "badValueWorkHours": "Qiymat noto‘g‘ri — «09:00-19:00» ko‘rinishida yozing: boshlanishi tugashidan oldin, bir kun ichida. Hech narsa saqlanmadi.",
     "badValueWorkDays": "Qiymat noto‘g‘ri — «1-6» ko‘rinishida yozing: 1 (dushanba) dan 7 (yakshanba) gacha, birinchi son ikkinchisidan katta emas. Hech narsa saqlanmadi.",
-    "badValueTurnParts": "Qiymat noto‘g‘ri — 1 dan 3 gacha butun son yozing. Hech narsa saqlanmadi."
+    "badValueTurnParts": "Qiymat noto‘g‘ri — 1 dan 3 gacha butun son yozing. Hech narsa saqlanmadi.",
+    "badValueReadLimit": "Qiymat noto‘g‘ri — butun son yozing. Hech narsa saqlanmadi.",
+    "badValueReadTier": "Qiymat noto‘g‘ri — fast yoki heavy yozing. Hech narsa saqlanmadi."
   },
   "audit": {
     "title": "Audit jurnali",

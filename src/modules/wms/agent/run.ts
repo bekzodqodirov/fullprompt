@@ -10,8 +10,13 @@ import { aviaDays, readAgentPersonaName, readAgentTurnMaxParts, type AviaDays } 
 import { canLogInSql } from '../../platform/users/login';
 import { pumpIsFresh, readGuard } from '../crm/account-guard';
 import { lateNote } from './card';
-import { agentEngineReady, agentRunning, agentTablesReady, readAgentConfig, type AgentConfig } from './config';
-import { chatForm, loadContext, silenceOf, type AgentContext, type AviaCargo, type ChatMessage, type QuotedRoad } from './context';
+import { agentEngineReady, agentRunning, agentSensesReady, agentTablesReady, readAgentConfig, type AgentConfig } from './config';
+import { chatForm, loadContext, papersIn, silenceOf, type AgentContext, type AviaCargo, type ChatMessage, type QuotedRoad } from './context';
+import { askForReadings, forPerson, lineRead, readbackFor, stillReading } from './eyes';
+import { readingBody } from './read-file';
+import { READ_LIMITS } from './read-limits';
+import { READBACK_ASKS } from './read-sheet';
+import { settleReadbacks, stampWake } from './read-store';
 import { eligibleForRun, type EligibilityFacts, type Ineligible } from './eligibility';
 import { anchorMaxAgeMsForTrigger, ownerRunMaxAgeMs, type CaseRelayMark, type OwnerTrigger } from './anchor-clock';
 import { aviaDaySources, COMPANY_RULE } from './avia-days';
@@ -24,7 +29,7 @@ import { lastOutAny } from './last-out';
 import { detectLocale, dominantScript, greetingLean, uzbekEndingLean, type AgentLocale } from './locale';
 import { askedLocation, customerNumberSources, policyFor, splitUrls, type PolicyMemory } from './policy-input';
 import { chatBlock, runTail, stableHead } from './prompt';
-import { EDIT_ATTEMPT_BASE, JOB_AGENT_INBOUND, type AgentInboundJob } from './queues';
+import { EDIT_ATTEMPT_BASE, JOB_AGENT_INBOUND, nextReadingAttempt, type AgentInboundJob, type AgentReadingEvent } from './queues';
 import { capReached, dayRunCounts } from './today';
 import { addsALoadIn, belowTruckMinimumFacts, ourChinaPlaces, runTool, toolSpecsFor, TRUCK_SECTIONS, type AskChat, type ChecklistState, type ToolOutcome } from './tools';
 import { calcPricingFor, statedCalcMarks } from './calc-price';
@@ -58,7 +63,7 @@ import {
 } from './numbers';
 import { AI_HONEST_LINE, CUSTOMS_OFFER_SENTENCE, hanOnly, nameWordsOf, type PolicyResult } from './policy';
 import { AGENT_LOCALES } from './locale';
-import { composeTurn, joinParts, partTexts, partsOfReply, proseOf, readingsOf, type TurnPart } from './turn';
+import { composeTurn, isReadback, joinParts, partTexts, partsOfReply, proseOf, readingsOf, type TurnPart } from './turn';
 
 /**
  * One run of the AI sotuvchi for one customer message (spec §17.3).
@@ -177,7 +182,7 @@ export const AGENT_MAX_TOKENS = 16_000;
  * 'typing_wait' on attempt 0, stood down as a duplicate of the draft it was
  * re-thinking, and the card his press had promised never came).
  */
-async function reschedule(job: AgentInboundJob, attempt: number, startAfterS: number, deps: RunDeps, waited: 'typing' | 'greeting'): Promise<void> {
+async function reschedule(job: AgentInboundJob, attempt: number, startAfterS: number, deps: RunDeps, waited: 'typing' | 'greeting' | 'reading'): Promise<void> {
   const next: AgentInboundJob = { ...job, attempt, waited };
   if (deps.enqueue) return deps.enqueue(next, startAfterS);
   await enqueue(JOB_AGENT_INBOUND, next, { startAfter: Math.max(1, Math.round(startAfterS)), retryLimit: 0 });
@@ -222,7 +227,8 @@ async function judgedThroughOf(managerUserId: string, peerId: bigint, anchorId: 
         eq(agentRuns.trigger, 'inbound'),
         lte(agentRuns.anchorTgMessageId, anchorId),
         sql`${agentRuns.outcome} NOT IN ('stood_down', 'error')`,
-        sql`NOT (${agentRuns.outcome} = 'refused' AND ${agentRuns.error} IS NOT DISTINCT FROM 'not_newest')`,
+        // …and the row of a line that waits for its file to be read (stage 2a): the run it is woken for judges it.
+        sql`NOT (${agentRuns.outcome} = 'refused' AND coalesce(${agentRuns.error}, '') IN ('not_newest', 'reading_wait'))`,
       ),
     );
   return row?.anchor == null ? null : BigInt(row.anchor);
@@ -381,10 +387,16 @@ export async function runLoop(input: {
         aviaDays: input.aviaDays,
         turnParts: input.turnParts,
         askOwner: input.ask !== null,
+        eyes: (ctx.readings ?? []).length > 0,
       }),
       system: runTail({ day: input.day, canary: input.canary }),
       messages,
-      tools: toolSpecsFor({ calcPricing: input.calcPricing, aviaDays: input.aviaDays, ask: input.ask !== null }),
+      tools: toolSpecsFor({
+        calcPricing: input.calcPricing,
+        aviaDays: input.aviaDays,
+        ask: input.ask !== null,
+        readings: (ctx.readings ?? []).length > 0,
+      }),
       maxTokens: AGENT_MAX_TOKENS,
     });
     if (res.usage) {
@@ -594,8 +606,8 @@ const ourFold = (t: string) =>
 /** What a line may end with after its last word: white space, emoji and their joiners. */
 const TRAILING_DECOR = /[\s\p{Extended_Pictographic}\p{Emoji_Modifier}\u{FE0F}\u{200D}]+$/u;
 
-/** The customs offer in every language, folded once (J1). */
-const OFFERS = Object.values(CUSTOMS_OFFER_SENTENCE).map(ourFold);
+/** The customs offer in every language (J1) and the read-back's «To‘g‘rimi? … «ha» deb yozing» (stage 2a), folded once. */
+const OFFERS = [...Object.values(CUSTOMS_OFFER_SENTENCE), ...READBACK_ASKS].map(ourFold);
 
 /**
  * Did our last line ASK the customer something? — then his «ok» or «ha» is an answer and deserves a reply
@@ -680,7 +692,9 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
 
   const peerId = BigInt(job.peerId);
   const anchorId = BigInt(job.anchorTgMessageId);
-  const ctx = await loadContext(job.managerUserId, peerId, anchorId);
+  // The customer's answer to «Faylingizdan shunday o'qidim» is settled before the chat is read (stage 2a).
+  if (await agentSensesReady()) await settleReadbacks(job.managerUserId, peerId);
+  let ctx = await loadContext(job.managerUserId, peerId, anchorId);
   const newestIn = [...ctx.messages].reverse().find((m) => m.direction === 'in');
   if (!ctx.anchor || !newestIn || newestIn.tgMessageId !== anchorId) return { outcome: 'stood_down', reason: 'not_newest' };
 
@@ -697,7 +711,21 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     return { outcome: 'rescheduled', reason: 'peer_typing' };
   }
 
-  const burst = ctx.burst.map((m) => ({ text: m.body, media: m.media }));
+  // The burst's files (stage 2a): each is being read, and the run waits a little — most spreadsheets and many photos land
+  // inside it, one turn. Past it the customer is told, and the reading's end asks this very line again (`agent.event`).
+  if (await askForReadings(ctx)) ctx = await loadContext(job.managerUserId, peerId, anchorId);
+  if (!ctx.anchor) return { outcome: 'stood_down', reason: 'not_newest' };
+  const reading = stillReading(ctx, t);
+  if (reading.ids.length > 0 && !reading.waited) {
+    await reschedule(job, attempt, READ_LIMITS.lookAgainS, deps, 'reading');
+    return { outcome: 'rescheduled', reason: 'reading' };
+  }
+  // A file settled between the two reads is not waited for: the stamp takes only what is still open.
+  if (reading.ids.length > 0 && (await stampWake(reading.ids, anchorId)) > 0) {
+    return await sayReading(job, attempt, ctx, config, t);
+  }
+
+  const burst = ctx.burst.map((m) => ({ text: m.body, media: m.media, read: lineRead(ctx, m) }));
   const worthy = draftWorthy(burst, ourLineAsks(ctx.lastOut?.body));
   // A burst the model cannot answer — a voice note, a photo or a file, Pashto — gets the code's tayyor matn (stage 1a
   // P3, system-reply.ts) through the same run as any reply: eligibility, the caps, the policy, the gate, one draft writer.
@@ -818,6 +846,8 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     // What this run noted about the chat (SUHBAT YOZUVI, rule 19) — before the reply's own fate: a run that writes no
     // reply still read the customer. Only a run offered the record (the one offered `ask_owner`); never a tayyor matn.
     if (ask !== null) await rememberRun(ctx, loop.compose, runId, t);
+    const readback = system || composed.needsOwner ? null : readbackFor(ctx, composed.language);
+    if (!composed.replyNeeded && !composed.needsOwner && readback) composed.replyNeeded = true;
     if (!composed.replyNeeded && !composed.needsOwner) {
       // Nothing for the customer but the question went: the holding line alone, then the case's card (stage 1b P2).
       // (The turn's parts change neither flag, so this is asked before anything about a line is read.)
@@ -827,7 +857,9 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     }
     const holding = await holdingOwed(ctx, composed, asked, t);
     const rides = holding !== null && holding.ride && holding.decision.ok;
-    const drafted = withTurn(composed, loop.turnParts, rides && holding.decision.ok ? holding.decision.text : null);
+    // What was read off the customer's file, said back until they type «ha» (stage 2a) — the code's block, never the
+    // model's words. Not on a tayyor matn, nor on a reply his ✏️ will replace whole.
+    const drafted = withTurn(composed, loop.turnParts, rides && holding.decision.ok ? holding.decision.text : null, readback?.part ?? null);
 
     const memory = memoryFor(ctx, loop, facts, canary);
     // Every message of the turn as its own, and the whole as one (`checkTurn`, stage 1b P1).
@@ -847,6 +879,7 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     // drop it. So the turn is put together again without the line and judged again — what is judged is what is written —
     // and the line goes alone after the write (`afterQuestions`: the case is still owed).
     const forcedLate = rides && guarded.needsOwner;
+    // The read-back goes with it: his ✏️ would replace the block too, and a block nobody sent confirms nothing.
     const bare = forcedLate ? withTurn(composed, loop.turnParts, null) : null;
     const policy = bare
       ? await policyFor({ managerUserId: ctx.managerUserId, peerId: ctx.peerId, parts: partsOfReply(bare), memory, strip: stripFor(ctx) })
@@ -895,6 +928,7 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
       system,
       // The cases whose holding line rides this turn — pointed at the draft inside its own transaction (stage 1b P2).
       ...(ridesNow && holding ? { holdingCaseIds: holding.caseIds } : {}),
+      ...(readback && partsOfReply(c).some(isReadback) ? { readback: { sheet: readback.sheet, md5: readback.md5 } } : {}),
     };
     // «O'zi yuborish» (§18.3) — the INBOUND run's alone: judged on the very row about to be written,
     // after the policy and the actions, and written beside it in `createDraft`'s own transaction.
@@ -925,6 +959,9 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     // which told the customer nothing, and a run that offers `ask_owner` has no such field) — and each case it OPENED
     // gets its card. Never at the draft's cost.
     await afterQuestions(ctx, asked, { draftId: written.kind === 'written' ? written.draftId : null, forced: c.forcedQuestion !== undefined }, t);
+    // «I can't open it, write it» goes at once, on a card that makes no sound: the file itself still has to reach a
+    // person's eyes — a program or an archive that was not opened, a paper that could not be read, a payment receipt.
+    if (written.kind === 'written' && system === 'media') await noticeFiles(ctx, runId);
     // A big load tells the people he chose (stage 1a §4.5, his 3 b) — once the draft is written, «AI javob
     // tayyorladi», and never at the draft's cost: its own catch. Dynamic, like the sweep's steps: the signal's
     // modules are the job's, not every run's import.
@@ -1057,6 +1094,9 @@ export function memoryFor(ctx: AgentContext, loop: Omit<LoopResult, 'turnParts'>
   // number and hour of every other fact a price nobody may repeat.
   for (const f of facts) sources.push(...factSources(f.answer, 'kompaniya bilimi'));
   sources.push(...COMPANY_RULE_SOURCES, ...aviaDaySources(loop.aviaDays));
+  // LAST: figures read off a file nobody confirmed (stage 2a). A figure the customer also TYPED, or a tool gave, is
+  // theirs (the first source that fits vouches); one only the paper holds makes the reply a warning, never a statement.
+  sources.push(...unconfirmedSources(ctx));
   // His answer's figures — but never money in a rail chat (his price, his ✏️; rail is a forced question anyway).
   if (ownerAnswer !== null) sources.push(...ownerAnswerSources(ownerAnswer).filter((s) => !rail || s.kind !== 'money'));
   const urls = [...facts.flatMap((f) => f.urls), ...loop.outcomes.flatMap((o) => o.allowedUrls ?? [])];
@@ -1122,6 +1162,15 @@ export function memoryFor(ctx: AgentContext, loop: Omit<LoopResult, 'turnParts'>
     managerName: ctx.identity.managerName,
     canary,
   };
+}
+
+/** The figures of the readings nobody confirmed, as sources of origin `read` — measures and counts, never money. */
+function unconfirmedSources(ctx: Pick<AgentContext, 'readings'>): NumberSource[] {
+  return papersIn(ctx, 'unconfirmed').flatMap((p) =>
+    extractNumbers(readingBody(p.result))
+      .filter((f) => f.kind !== 'money')
+      .map((f): NumberSource => ({ value: f.value, kind: f.kind, label: 'fayldan o‘qilgan (tasdiqlanmagan)', origin: 'read', ...(f.fixed ? { fixed: true } : {}) })),
+  );
 }
 
 /**
@@ -2000,9 +2049,9 @@ export function withBotAnswer(
  * part — holding.ts; never on a turn with no words of the model's, which `queueHoldingLine` sends alone), 1c the blocks
  * — one place a turn is made.
  */
-export function withTurn(c: ComposeReply, max: number, holding: string | null = null): ComposeReply {
-  const prose = proseOf(partsOfReply(c)).map((p) => p.body);
-  const parts = composeTurn({ prose, holding: prose.some((p) => p.trim() !== '') ? holding : null, max });
+export function withTurn(c: ComposeReply, max: number, holding: string | null = null, block: TurnPart | null = null): ComposeReply {
+  const prose = c.replyNeeded ? proseOf(partsOfReply(c)).map((p) => p.body) : [];
+  const parts = composeTurn({ prose, blocks: block ? [block] : [], holding: prose.some((p) => p.trim() !== '') ? holding : null, max });
   return { ...c, parts, replyText: joinParts(parts) };
 }
 
@@ -2080,6 +2129,62 @@ async function afterQuestions(
   } catch (err) {
     logger.warn({ err, managerUserId: ctx.managerUserId }, '[agent] a question’s holding line or card not written');
   }
+}
+
+/**
+ * The customer's file is still being read past the wait (stage 2a): said once, and this line is asked again when the
+ * reading ends. No model is called and no cap is spent. In shadow, or where the holding line may not go, nothing is
+ * said — the wake still comes.
+ */
+async function sayReading(job: AgentInboundJob, attempt: number, ctx: AgentContext, config: AgentConfig, now: Date): Promise<RunResult> {
+  await runLedgerRow(job, attempt, 'refused', 'reading_wait');
+  const elig = eligibleForRun(await eligibilityFacts(ctx, config, now, 'none'));
+  if (elig.ok) {
+    const locale = systemLocaleOf(customerLocaleOf(ctx).locale, ctx.customerScript);
+    const wait = {
+      managerUserId: ctx.managerUserId,
+      peerId: ctx.peerId,
+      clientId: ctx.identity.clientId,
+      leadId: ctx.identity.leadId,
+      anchorTgMessageId: ctx.anchor!.tgMessageId,
+    };
+    await lineAlone({ wait, key: 'reading', locale }, now, ctx);
+  }
+  return { outcome: 'skipped', reason: 'reading_wait' };
+}
+
+/**
+ * The files this burst left for a person (stage 2a) — said once per anchor, naming why each was not read. Never at the
+ * reply's cost.
+ */
+async function noticeFiles(ctx: AgentContext, runId: string): Promise<void> {
+  const files = forPerson(ctx);
+  if (files.length === 0) return;
+  try {
+    const { writeFilesNotice } = await import('./drafts');
+    await writeFilesNotice(ctx, files);
+  } catch (err) {
+    logger.warn({ err, runId }, '[agent] files not told of');
+  }
+}
+
+/** The last file a line waited on has been read (`agent.event` 'reading'): the line is asked again, on its own attempt band. */
+export async function handleReadingWake(event: AgentReadingEvent, deps: RunDeps = {}): Promise<RunResult> {
+  const rows = await db
+    .select({ attempt: agentRuns.attempt })
+    .from(agentRuns)
+    .where(
+      and(
+        eq(agentRuns.managerUserId, event.managerUserId),
+        eq(agentRuns.peerId, BigInt(event.peerId)),
+        eq(agentRuns.anchorTgMessageId, BigInt(event.anchorTgMessageId)),
+        eq(agentRuns.trigger, 'inbound'),
+      ),
+    );
+  const attempt = nextReadingAttempt(rows.map((r) => r.attempt));
+  if (attempt === null) return { outcome: 'stood_down', reason: 'reading_band' };
+  const { managerUserId, peerId, anchorTgMessageId } = event;
+  return handleInbound({ managerUserId, peerId, anchorTgMessageId, attempt, origin: 'reading' }, deps);
 }
 
 /** One lone holding line, its throw kept to its own catch: «failed» — the card says the customer was not told. */
@@ -2313,6 +2418,7 @@ export function validateActions(
         section: cl.section,
         facts: cl.facts,
         fromOurWarehouse: cl.fromOurWarehouse,
+        ...(cl.fromFile ? { fromFile: true } : {}),
         ...(cl.toCityAssumed ? { toCityAssumed: true } : {}),
         // The customer's words the destination was read from — the VED sees them beside the city (the T check).
         ...(!cl.toCityAssumed && cl.toCityEvidence && cl.facts.toCity ? { toCitySaid: cl.toCityEvidence } : {}),

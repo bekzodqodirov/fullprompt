@@ -13,11 +13,12 @@ import {
   smallint,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 import { v7 as uuidv7 } from 'uuid';
-import { clients, tasks, users } from './platform';
+import { attachments, clients, tasks, users } from './platform';
 import { calcOffers, calcRequests, leads, tgAccounts, tgMessages } from './wms';
 
 /**
@@ -934,5 +935,100 @@ export const agentActionRights = pgTable(
     check('agent_action_rights_action_check', sql`${t.action} ~ '^[a-z][a-z0-9_]{1,59}$'`),
     check('agent_action_rights_position_check', sql`${t.position} IN ('ozi', 'nazoratda', 'sorab', 'odam')`),
     check('agent_action_rights_limits_check', sql`jsonb_typeof(${t.limits}) = 'object'`),
+  ],
+);
+
+/**
+ * What the AI READ off a customer's file — one row per ATTACHMENT (0156, stage 2a): the memo («read once») and the
+ * ledger of its cost, never `agent_runs` (those tokens and counts are the replies' day). `result` holds typed fields
+ * alone (agent/read-file.ts `ReadingResult`) and `body` the words a run is shown; the file's raw text is stored
+ * nowhere. A figure here is a guess until the customer types «ha» (`agentReadbacks`). Written ONLY by
+ * `agent/read-store.ts`; purged with the chat.
+ */
+export const agentReadings = pgTable(
+  'agent_readings',
+  {
+    attachmentId: uuid('attachment_id')
+      .primaryKey()
+      .references(() => attachments.id, { onDelete: 'cascade' }),
+    managerUserId: uuid('manager_user_id')
+      .notNull()
+      .references(() => users.id),
+    peerId: bigint('peer_id', { mode: 'bigint' }).notNull(),
+    tgMessageId: bigint('tg_message_id', { mode: 'bigint' }).notNull(),
+    sense: text('sense').notNull(),
+    kind: text('kind').notNull(),
+    status: text('status').notNull().default('queued'),
+    reason: text('reason'),
+    reader: text('reader'),
+    escalated: boolean('escalated').notNull().default(false),
+    result: jsonb('result'),
+    body: text('body'),
+    durationSec: integer('duration_sec'),
+    provider: text('provider'),
+    model: text('model'),
+    inputTokens: integer('input_tokens').notNull().default(0),
+    outputTokens: integer('output_tokens').notNull().default(0),
+    billedSec: integer('billed_sec'),
+    costUsd: numeric('cost_usd', { precision: 10, scale: 6 }),
+    /** The customer line the run that answers waits on, once a holding line said «ko'rib chiqyapman» about it. */
+    wakeAnchorTgMessageId: bigint('wake_anchor_tg_message_id', { mode: 'bigint' }),
+    feedback: text('feedback'),
+    feedbackBy: uuid('feedback_by').references(() => users.id),
+    feedbackAt: timestamp('feedback_at', { withTimezone: true }),
+    claimedAt: timestamp('claimed_at', { withTimezone: true }),
+    settledAt: timestamp('settled_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('agent_readings_sense_check', sql`${t.sense} IN ('read', 'heard')`),
+    check('agent_readings_kind_check', sql`${t.kind} IN ('sheet', 'pdf', 'image', 'voice', 'audio', 'other')`),
+    check('agent_readings_status_check', sql`${t.status} IN ('queued', 'reading', 'done', 'failed', 'skipped')`),
+    check('agent_readings_reader_check', sql`${t.reader} IS NULL OR ${t.reader} IN ('table', 'fast', 'heavy', 'speech')`),
+    check('agent_readings_body_check', sql`${t.body} IS NULL OR length(${t.body}) <= 4000`),
+    check('agent_readings_feedback_check', sql`${t.feedback} IS NULL OR ${t.feedback} = 'bad'`),
+    index('agent_readings_chat_idx').on(t.managerUserId, t.peerId, t.createdAt),
+    index('agent_readings_day_idx')
+      .on(t.claimedAt)
+      .where(sql`${t.status} IN ('reading', 'done', 'failed') AND ${t.reader} IS DISTINCT FROM 'table'`),
+  ],
+);
+
+/**
+ * The «O'qiganim» block shown to a customer and their typed answer (0156, stage 2a): `sheet` is exactly what the block
+ * printed, so a «ha» confirms what was SEEN and never a reading made since. One per draft. Whether it reached them is
+ * its outbox part's own fact. Written ONLY by `agent/read-store.ts` and `createDraft`; purged with the chat.
+ */
+export const agentReadbacks = pgTable(
+  'agent_readbacks',
+  {
+    id: uuid('id')
+      .primaryKey()
+      .$defaultFn(() => uuidv7()),
+    managerUserId: uuid('manager_user_id')
+      .notNull()
+      .references(() => users.id),
+    peerId: bigint('peer_id', { mode: 'bigint' }).notNull(),
+    draftId: uuid('draft_id')
+      .notNull()
+      .references(() => agentDrafts.id, { onDelete: 'cascade' }),
+    sense: text('sense').notNull(),
+    attachmentIds: uuid('attachment_ids').array().notNull(),
+    sheet: jsonb('sheet').notNull(),
+    sheetMd5: text('sheet_md5').notNull(),
+    status: text('status').notNull().default('asked'),
+    answerTgMessageId: bigint('answer_tg_message_id', { mode: 'bigint' }),
+    answeredAt: timestamp('answered_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('agent_readbacks_sense_check', sql`${t.sense} IN ('read', 'heard')`),
+    check('agent_readbacks_status_check', sql`${t.status} IN ('asked', 'confirmed', 'corrected', 'expired')`),
+    check(
+      'agent_readbacks_answer_check',
+      sql`(${t.status} IN ('confirmed', 'corrected')) = (${t.answerTgMessageId} IS NOT NULL)`,
+    ),
+    unique('agent_readbacks_draft_unique').on(t.draftId),
+    index('agent_readbacks_chat_idx').on(t.managerUserId, t.peerId, t.createdAt),
   ],
 );

@@ -783,7 +783,12 @@
       "agent_work_hours": "Staff working hours (Tashkent time) as «09:00-19:00» — the hand-over to the deputy and the reminders are counted by them; the AI answers customers at any time. Changed on /suhbatlar/ai",
       "agent_work_days": "Working days as «1-6»: 1 — Monday … 7 — Sunday. Cards of a day off wait for the next working day; the AI answers customers every day. Changed on /suhbatlar/ai",
       "agent_turn_max_parts": "At most how many messages the AI sends in one reply (the text, a ready-made sentence and the «checking» message count together). 1 to 3; 1 — always one message. Changed on /suhbatlar/ai",
-      "agent_holding_on": "When the AI asks a colleague, the customer is sent «I'm checking this for you — I'll write the answer here» (only on a work number with auto-send armed; no time is promised). Changed on /suhbatlar/ai"
+      "agent_holding_on": "When the AI asks a colleague, the customer is sent «I'm checking this for you — I'll write the answer here» (only on a work number with auto-send armed; no time is promised). Changed on /suhbatlar/ai",
+      "agent_read_files": "Whether the AI reads the photos, PDFs and Excel files a customer sends. It shows the customer what it read and asks «is this right?»; until they type yes, no figure is used for a price. Programs (exe), archives and macro files are never opened. Changed on /suhbatlar/ai",
+      "agent_read_daily_limit": "At most how many files a day the AI reads (a simple Excel is free and not counted). 0 — none. Changed on /suhbatlar/ai",
+      "agent_read_heavy_daily_limit": "How many of them the stronger, dearer reader may look at again. Changed on /suhbatlar/ai",
+      "agent_read_chat_daily_limit": "At most how many files a day are read from one customer. Changed on /suhbatlar/ai",
+      "agent_read_first_tier": "Which reader sees a photo or PDF first: fast or heavy. Changed on /suhbatlar/ai"
     },
     "driverApp": "Driver app",
     "callsApp": "Calls app",
@@ -817,7 +822,9 @@
     "badValueEscalate": "Invalid value — a whole number 5 to 240 (minutes). Nothing was saved.",
     "badValueWorkHours": "Invalid value — write it as «09:00-19:00»: the start before the end, within one day. Nothing was saved.",
     "badValueWorkDays": "Invalid value — write it as «1-6»: from 1 (Monday) to 7 (Sunday), the first number not above the second. Nothing was saved.",
-    "badValueTurnParts": "Invalid value — a whole number 1 to 3. Nothing was saved."
+    "badValueTurnParts": "Invalid value — a whole number 1 to 3. Nothing was saved.",
+    "badValueReadLimit": "Wrong value — type a whole number. Nothing was saved.",
+    "badValueReadTier": "Wrong value — type fast or heavy. Nothing was saved."
   },
   "audit": {
     "title": "Audit log",

@@ -26,7 +26,9 @@ import { CLAIM_KINDS } from './record-text';
 import { KASHGAR_REFUSAL } from './prompt';
 import { customerSources, extractNumbers, factSources, type NumberSource } from './numbers';
 import { warehouseSentencesText } from './policy';
-import type { AgentContext, MeasureCandidate } from './context';
+import { papersIn, type AgentContext, type MeasureCandidate } from './context';
+import { goodsOf } from './read-sheet';
+import { saidText } from './said';
 import type { KbHit } from './kb';
 
 /**
@@ -127,6 +129,8 @@ export interface ChecklistState {
    * card and the VED's screens show beside the city. Absent when taken or none read.
    */
   toCityEvidence?: string;
+  /** The goods rows came from the customer's file, which they confirmed in text (stage 2a). */
+  fromFile?: boolean;
 }
 
 /**
@@ -396,6 +400,19 @@ const COMPOSE_WITH_ASK: ModelToolSpec = (() => {
   };
 })();
 
+/** `calc_checklist` in a chat with a read file (stage 2a): the list's own entry and one more field. */
+const CHECKLIST_WITH_READINGS: ModelToolSpec = (() => {
+  const base = TOOL_SPECS.find((t) => t.name === 'calc_checklist')!;
+  const schema = base.input_schema as { properties: Record<string, unknown>; required: string[] };
+  return {
+    ...base,
+    description:
+      `${base.description} use_readings — mijoz o'qilgan faylni yozma TASDIQLAGAN bo'lsa true: tovar qatorlarini vosita fayldan o'zi oladi, ` +
+      "goods bo'sh qoladi (faqat faylda yo'q tovar bo'lsa yozasan). Tasdiqlanmagan bo'lsa false.",
+    input_schema: { ...schema, properties: { ...schema.properties, use_readings: { type: 'boolean' } }, required: [...schema.required, 'use_readings'] },
+  };
+})();
+
 /**
  * The tools a run offers (SPEC-P2-v2 §2.3): `TOOL_SPECS` — the closed list the leak-11 fence pins — less `calc_price`
  * unless the run quotes VED answers (`calcPricing`), less `ask_owner` unless the run may ask a person (`ask`, stage 1b
@@ -403,16 +420,28 @@ const COMPOSE_WITH_ASK: ModelToolSpec = (() => {
  * (`aviaDays`, read once per run — stage 1a P7). Every other entry is the list's own object, in its order: with
  * neither, the list a run was offered before 1b, byte for byte.
  */
-export function toolSpecsFor(act: { calcPricing: boolean; aviaDays: AviaDays; ask: boolean }): ModelToolSpec[] {
+export function toolSpecsFor(act: {
+  calcPricing: boolean;
+  aviaDays: AviaDays;
+  ask: boolean;
+  /** The chat holds a file the AI read (stage 2a): the checklist may take its confirmed rows. Off, the list is as before. */
+  readings?: boolean;
+}): ModelToolSpec[] {
   const avia = aviaToolSpec(act.aviaDays);
   return TOOL_SPECS.filter((t) => (act.calcPricing || t.name !== CALC_PRICE_TOOL) && (act.ask || t.name !== ASK_OWNER_TOOL)).map((t) =>
-    t.name === avia.name ? avia : act.ask && t.name === 'compose_reply' ? COMPOSE_WITH_ASK : t,
+    t.name === avia.name
+      ? avia
+      : act.ask && t.name === 'compose_reply'
+        ? COMPOSE_WITH_ASK
+        : act.readings && t.name === 'calc_checklist'
+          ? CHECKLIST_WITH_READINGS
+          : t,
   );
 }
 
 /** The customer's own figures — every number they wrote, as values a tool input must match. */
 function customerFigures(ctx: AgentContext): number[] {
-  return customerSources(ctx.messages.filter((m) => m.direction === 'in').map((m) => ({ text: m.body, label: m.ref }))).map(
+  return customerSources(ctx.messages.filter((m) => m.direction === 'in').map((m) => ({ text: saidText(m), label: m.ref }))).map(
     (s) => s.value,
   );
 }
@@ -517,7 +546,7 @@ export function originZone(ctx: AgentContext, ours: ReadonlySet<string>): QuoteO
 
 /** Everything the customer wrote in the chat's window — where the places he named are read from. */
 function inboundText(ctx: AgentContext): string {
-  return ctx.messages.filter((m) => m.direction === 'in').map((m) => m.body).join('\n');
+  return ctx.messages.filter((m) => m.direction === 'in').map((m) => saidText(m)).join('\n');
 }
 
 /**
@@ -958,12 +987,12 @@ async function checklist(input: Record<string, unknown>, env: ToolEnv): Promise<
       sources: [],
     };
   }
-  const inbound = ctx.messages.filter((m) => m.direction === 'in' && m.body);
+  const inbound = ctx.messages.filter((m) => m.direction === 'in' && saidText(m));
   // The newest statement of each total wins: a customer who corrects «5 kub»
   // to «6 kub» means six.
   const facts: CalcFacts = { fromCity: null, toCity: null, weightKg: null, volumeM3: null, goods: [] };
   for (const m of inbound) {
-    const f = parseManualFacts(m.body);
+    const f = parseManualFacts(saidText(m));
     if (f.fromCity) facts.fromCity = f.fromCity;
     if (Number(f.weightKg) > 0) facts.weightKg = Number(f.weightKg);
     if (Number(f.volumeM3) > 0) facts.volumeM3 = Number(f.volumeM3);
@@ -993,7 +1022,7 @@ async function checklist(input: Record<string, unknown>, env: ToolEnv): Promise<
   // landing can choose a podklyuch zone the way the bot's buttons do
   // (`zoneForOrigin`); a bare «Xitoy» names no zone of its own.
   const origin = originZone(ctx, await env.chinaPlaces());
-  if (!facts.fromCity) facts.fromCity = namedOrigin(inbound.map((m) => m.body).join('\n'))?.place ?? null;
+  if (!facts.fromCity) facts.fromCity = namedOrigin(inbound.map((m) => saidText(m)).join('\n'))?.place ?? null;
   if (!facts.fromCity && (origin === 'warehouse' || origin === 'our_warehouse')) facts.fromCity = 'Xitoy';
   // A truck job that starts at none of our warehouses is priced FROM them (his
   // third set «3»): the landing takes the China column and tells the VED the
@@ -1005,11 +1034,22 @@ async function checklist(input: Record<string, unknown>, env: ToolEnv): Promise<
     return { ...belowTruckMinimum(), checklist: { section, facts, complete: false, fromOurWarehouse, toCityAssumed, ...evidenceField(toCityEvidence) } };
   }
   // …and neither does a truck job from Kashgar (J24), answered the way the minimum is: never complete, so no job lands.
-  if (TRUCK_SECTIONS.includes(section) && (namesKashgar(inbound.map((m) => m.body).join('\n')) || namesKashgar(facts.fromCity))) {
+  if (TRUCK_SECTIONS.includes(section) && (namesKashgar(inbound.map((m) => saidText(m)).join('\n')) || namesKashgar(facts.fromCity))) {
     return { ok: true, text: KASHGAR_REFUSAL, sources: [], checklist: { section, facts, complete: false, fromOurWarehouse, toCityAssumed, ...evidenceField(toCityEvidence) } };
   }
   const goodsIn = Array.isArray(input.goods) ? (input.goods as Record<string, unknown>[]) : [];
   const goods: CalcGoodsFact[] = [];
+  // The confirmed file's rows (stage 2a), by code from what was stored — never retyped by the model, so no figure of
+  // theirs is asked a source. Only after the customer's typed «ha».
+  let fromFile = false;
+  if (input.use_readings === true) {
+    const papers = papersIn(ctx, 'confirmed');
+    if (papers.length === 0) {
+      return { ok: false, text: "Mijoz o'qilgan faylni hali yozma tasdiqlamagan (yoki tasdiqlangan fayl yo'q) — fayldagi qatorlar ishga yozilmaydi. Tasdiqlashini so'ra yoki ma'lumotni yozib yuborishini so'ra.", sources: [] };
+    }
+    goods.push(...goodsOf(papers));
+    fromFile = goods.length > 0;
+  }
   const lineGross: (number | null)[] = [];
   for (const g of goodsIn) {
     const name = String(g.name ?? '').trim();
@@ -1026,6 +1066,7 @@ async function checklist(input: Record<string, unknown>, env: ToolEnv): Promise<
     lineGross.push(grossKg !== null && grossStated(ctx, grossKg) ? grossKg : null);
   }
   facts.goods = goods;
+  if (fromFile) lineGross.length = 0;
   // The brutto the lines give, when no total was typed (2026-12-14): a line's kilos are NETTO and never summed
   // (line-totals.ts), but a figure the customer himself labelled brutto on that line IS the line's share of the truck's
   // weight — so ALL lines carrying one sum to the shipment's brutto. All or nothing: one line without makes a smaller
@@ -1063,7 +1104,7 @@ async function checklist(input: Record<string, unknown>, env: ToolEnv): Promise<
     ok: true,
     text,
     sources: [],
-    checklist: { section, facts, complete, fromOurWarehouse, toCityAssumed, ...evidenceField(toCityEvidence) },
+    checklist: { section, facts, complete, fromOurWarehouse, toCityAssumed, ...evidenceField(toCityEvidence), ...(fromFile ? { fromFile } : {}) },
   };
 }
 
