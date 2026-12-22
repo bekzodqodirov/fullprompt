@@ -54,7 +54,8 @@ import { confirmTariffInTx } from './tariff-watch';
 import { capReached, dayRunCounts, OUTBOX_GOING, sendsToday } from './today';
 import { HUMAN_TAKEOVER_HOURS } from './limits';
 import { isFirstAsk, JOB_AGENT_INBOUND, JOB_AGENT_OWNER_ANSWER, nextRedraftAttempt, type AgentInboundJob, type AgentOwnerAnswerJob } from './queues';
-import { ANSWER_WAIT_MS, answerTextRefusal, type AnswerContact } from './owner-answer';
+import { handIsNotAnothers, handMark, heldByOther, notHeldByOther, type DraftHand } from './hand';
+import { answerTextRefusal, type AnswerContact } from './owner-answer';
 import { isNudge } from './worthy';
 import type { PolicyHit } from './policy';
 import type { ComposedAction, DraftPolicyJson } from './types';
@@ -164,6 +165,12 @@ export type DecideRefusal =
    * (`MASKED_PRICE`): «(narx — suhbatda)» copied off a masked card never reaches a customer.
    */
   | 'price_hidden'
+  /**
+   * The card is in the other person's hands (stage 1b, review OWN-1 — hand.ts): on the AI's own number a colleague is
+   * typing this draft's words, or the answer the AI will write them from. `hand` names who, for what and until when.
+   * ❌ and 🙋 are never refused so.
+   */
+  | 'held_by_other'
   | 'empty';
 
 export type DecideResult =
@@ -197,7 +204,7 @@ export type DecideResult =
        */
       autoReply?: 'sending' | 'sent';
     }
-  | { ok: false; code: DecideRefusal; detail?: string };
+  | { ok: false; code: DecideRefusal; detail?: string; hand?: DraftHand };
 
 export interface DeciderActor {
   id: string;
@@ -1060,6 +1067,12 @@ export async function decideDraft(
     if (after) return after;
   }
   if (d.status !== 'pending' && d.status !== 'editing') return { ok: false, code: 'not_live', detail: d.status };
+  // A colleague has the card open (`held_by_other`): his ✅ would send the very text being corrected, his ✏️ would take
+  // it out of the other's hands. The machine never reaches here with an open draft — it presses a `pending` one alone.
+  if (decision === 'send' || decision === 'edit') {
+    const hand = heldByOther(d, actor.id, new Date());
+    if (hand) return { ok: false, code: 'held_by_other', hand };
+  }
   // The machine presses a pending machine reply and nothing else: never a draft he opened ✏️ on, never his words.
   if (opts.auto && (decision !== 'send' || d.status !== 'pending' || d.finalBody !== null || d.kind !== 'reply')) {
     return { ok: false, code: 'not_live', detail: d.status };
@@ -1069,20 +1082,33 @@ export async function decideDraft(
   if (decision === 'reject' || decision === 'human' || decision === 'edit') {
     const status = decision === 'reject' ? 'rejected' : decision === 'human' ? 'taken_over' : 'editing';
     const autoReady = decision === 'human' && (await agentAutoReady());
+    const pressedAt = new Date();
     const changed = await db.transaction(async (tx): Promise<{ held: string[]; own: number; closedCases: ClosedCase[] } | null> => {
       const [row] = await tx
         .update(agentDrafts)
         .set({
           status,
-          updatedAt: new Date(),
+          updatedAt: pressedAt,
           // ✏️ ends a ✍️ on the same draft (spec SPEC-P1-v2 §2.2): his own words now, never the AI's from his answer —
           // a redraft still on its way finds no `answering` and writes nothing (drafts `createDraft`).
           // …and a lesson's rewrite still on its way (§3.4) finds no mark either: ✏️ means his own words.
+          // It names whose words the draft waits for, and until when (hand.ts): the other person of the AI's number
+          // reads that on his copy, and neither sends the text being corrected nor opens it a second time.
           ...(decision === 'edit'
-            ? { policy: sql`coalesce(${agentDrafts.policy}, '{}'::jsonb) - 'answering' - 'lessonRedraft'` }
-            : { decidedBy: actor.id, decidedAt: new Date() }),
+            ? {
+                policy: sql`coalesce(${agentDrafts.policy}, '{}'::jsonb) - 'answering' - 'lessonRedraft'
+                  || ${JSON.stringify({ editing: handMark(actor.id, pressedAt) })}::jsonb`,
+              }
+            : { decidedBy: actor.id, decidedAt: pressedAt }),
         })
-        .where(and(eq(agentDrafts.id, draftId), inArray(agentDrafts.status, ['pending', 'editing'])))
+        .where(
+          and(
+            eq(agentDrafts.id, draftId),
+            inArray(agentDrafts.status, ['pending', 'editing']),
+            // Two ✏️ in one second: the second finds the first's mark and is told whose it is.
+            ...(decision === 'edit' ? [notHeldByOther(actor.id, pressedAt)] : []),
+          ),
+        )
         .returning({ id: agentDrafts.id });
       if (!row) return null;
       // 🙋 «the chat is mine for 24 h» — and the replies still waiting in it withdrawn (`takeChatInTx`).
@@ -1105,7 +1131,7 @@ export async function decideDraft(
       }
       return { held, own, closedCases };
     });
-    if (!changed) return { ok: false, code: 'not_live' };
+    if (!changed) return lostTo(draftId, actor.id);
     await refreshDraftCard(draftId);
     // Each cancelled reply's own card says it will not go (card-io's CANCEL_WORDS `taken_over`).
     for (const held of changed.held) await refreshDraftCard(held);
@@ -1358,6 +1384,8 @@ export async function decideDraft(
     if (!held || held.status !== d.status || held.finalBody !== d.finalBody || cardDigest(digestBody(held), held.actions as ComposedAction[]) !== cardDigest(cardText, actions)) {
       return false;
     }
+    // …nor opened by a colleague since the read (hand.ts): his ✏️ landing between them is the later word.
+    if (!opts.auto && heldByOther(held, actor.id, new Date())) return false;
     // The chat still the machine's to answer (the final check): his 🙋, read under the draft's lock — the
     // human path keeps a card in a chat he took waiting for him; the machine never presses it.
     if (opts.auto && (await autoChatTakenInTx(tx, d.managerUserId, d.peerId))) throw new AutoPressLost('taken_over');
@@ -1477,7 +1505,10 @@ export async function decideDraft(
   if (!approved) {
     // The row moved under the press — his own words landed on it between the read and here (the
     // lock's check above): the draft is live, the card is a different one, and «faol emas» is false —
-    // «Karta o'zgargan — yangi kartadagi ✅ ni bosing», on the card his new words are on.
+    // «Karta o'zgargan — yangi kartadagi ✅ ni bosing», on the card his new words are on. A colleague's ✏️ landing
+    // there says whose it is instead (hand.ts).
+    const lost = opts.auto ? null : await lostTo(draftId, actor.id);
+    if (lost?.hand) return lost;
     const [after] = await db.select({ status: agentDrafts.status }).from(agentDrafts).where(eq(agentDrafts.id, draftId));
     return { ok: false, code: after?.status === 'pending' || after?.status === 'editing' ? 'stale_card' : 'not_live' };
   }
@@ -1541,6 +1572,13 @@ export async function runDraftActions(draftId: string, actor: DeciderActor): Pro
   }
 }
 
+/** Why a press's compare-and-set on a live draft lost: a colleague opened the card in the same second, or it is decided. */
+async function lostTo(draftId: string, actorId: string, now: Date = new Date()): Promise<{ ok: false; code: DecideRefusal; hand?: DraftHand }> {
+  const [d] = await db.select({ status: agentDrafts.status, policy: agentDrafts.policy }).from(agentDrafts).where(eq(agentDrafts.id, draftId));
+  const hand = d ? heldByOther(d, actorId, now) : null;
+  return hand ? { ok: false, code: 'held_by_other', hand } : { ok: false, code: 'not_live' };
+}
+
 /**
  * His own words for a draft (✏️): they become the body, the card comes back
  * with ✅ — never sent on their own, and never rewritten by the model (the map's
@@ -1563,6 +1601,9 @@ export async function submitOwnText(actor: DeciderActor, draftId: string, text: 
   if (body.includes(MASKED_PRICE) || hidesPrice(await cardSightFor(actor.id), joinParts(partsOf(d)))) {
     return { ok: false, code: 'price_hidden' };
   }
+  // A colleague has the card open (hand.ts): two people's words never land on one card over each other.
+  const hand = heldByOther(d, actor.id, new Date());
+  if (hand) return { ok: false, code: 'held_by_other', hand };
   // His words on the card are his decision — a waiting machine press stands down. The page's ✏️ is a box, no
   // `edit`: it stopped the countdown already, before the box opened (auto-send `stopAutoForEdit`, fix pass B, C1);
   // this is the net for words that reach here any other way. Nothing stopped: the machine's ✅ may have
@@ -1580,6 +1621,8 @@ export async function submitOwnText(actor: DeciderActor, draftId: string, text: 
   // mark and writes nothing over them (drafts `createDraft`). The page's ✏️ box writes here without a ✏️ press.
   const kept: Partial<DraftPolicyJson> = { ...p };
   delete kept.answering;
+  // …and his ✏️ is over: his words are on the card, waiting for a ✅ from either of them.
+  delete kept.editing;
   // …and a lesson's rewrite of this reply (§3.4): his own words are never rewritten under him.
   delete kept.lessonRedraft;
   // His words pass the owner subset; the same-text count is only a warning on his card (K3).
@@ -1597,9 +1640,9 @@ export async function submitOwnText(actor: DeciderActor, draftId: string, text: 
       policy: { ...kept, blocks: policy.blocks, warnings: policy.warnings, ledger: [] },
       updatedAt: new Date(),
     })
-    .where(and(eq(agentDrafts.id, draftId), inArray(agentDrafts.status, ['editing', 'pending'])))
+    .where(and(eq(agentDrafts.id, draftId), inArray(agentDrafts.status, ['editing', 'pending']), notHeldByOther(actor.id, new Date())))
     .returning();
-  if (!row) return { ok: false, code: 'not_live' };
+  if (!row) return lostTo(draftId, actor.id);
   await writeAudit(db, ctx, { entityType: 'agent_draft', entityId: draftId, action: 'update', after: { finalBody: true } });
   await refreshDraftCard(draftId);
   // What the bot answers him (C9): a ✅ only where the card draws one — the policy passed AND the
@@ -1667,7 +1710,7 @@ export async function takeCaseChat(actor: DeciderActor, caseId: string, ctx: Aud
  * `masked`: his answer still carries the placeholder a masked card shows instead of a price (numbers `MASKED_PRICE`,
  * stage 1b P3 law 4) — copied off the card, it would reach the redraft as if it were his word.
  */
-export type AnswerRefusal = 'not_ready' | 'not_found' | 'agent_off' | 'not_live' | 'not_question' | 'empty' | 'contact' | 'masked';
+export type AnswerRefusal = 'not_ready' | 'not_found' | 'agent_off' | 'not_live' | 'not_question' | 'empty' | 'contact' | 'masked' | 'held_by_other';
 
 /**
  * His press of «✍️ Savolga javob» on a question the AI put to him: the account's speakers alone (stage 1b P3 — the
@@ -1677,7 +1720,11 @@ export type AnswerRefusal = 'not_ready' | 'not_found' | 'agent_off' | 'not_live'
  * compare-and-set moves it to `editing` with `policy.answering` — a customer's next line stands down (drafts
  * `createDraft`) instead of superseding the very card he is answering, until his answer or `until`.
  */
-export async function answerQuestion(actor: DeciderActor, draftId: string, now: Date = new Date()): Promise<{ ok: true; until: Date } | { ok: false; code: AnswerRefusal }> {
+export async function answerQuestion(
+  actor: DeciderActor,
+  draftId: string,
+  now: Date = new Date(),
+): Promise<{ ok: true; until: Date } | { ok: false; code: AnswerRefusal; hand?: DraftHand }> {
   if (!(await agentFullP1Ready())) return { ok: false, code: 'not_ready' };
   const [d] = await db.select().from(agentDrafts).where(eq(agentDrafts.id, draftId));
   if (!d || !(await maySpeakForSeat(actor.id, d.managerUserId))) return { ok: false, code: 'not_found' };
@@ -1686,17 +1733,35 @@ export async function answerQuestion(actor: DeciderActor, draftId: string, now: 
   if (!agentRunning(config)) return { ok: false, code: 'agent_off' };
   if (d.status !== 'pending' && d.status !== 'editing') return { ok: false, code: 'not_live' };
   if (!cardAsks(d)) return { ok: false, code: 'not_question' };
+  // The other person of the AI's number is answering it, or changing its words (hand.ts, review OWN-1).
+  const hand = heldByOther(d, actor.id, now);
+  if (hand) return { ok: false, code: 'held_by_other', hand };
   await stopAutoForPerson(draftId, actor.id, 'owner_answer');
-  const until = new Date(now.getTime() + ANSWER_WAIT_MS);
-  const answering = { since: now.toISOString(), until: until.toISOString() };
+  const mark = handMark(actor.id, now);
+  const answering = { since: now.toISOString(), ...mark };
   const [row] = await db
     .update(agentDrafts)
-    .set({ status: 'editing', updatedAt: now, policy: sql`coalesce(${agentDrafts.policy}, '{}'::jsonb) || ${JSON.stringify({ answering })}::jsonb` })
-    .where(and(eq(agentDrafts.id, draftId), eq(agentDrafts.managerUserId, d.managerUserId), inArray(agentDrafts.status, ['pending', 'editing']), eq(agentDrafts.needsOwner, true)))
+    .set({
+      status: 'editing',
+      updatedAt: now,
+      policy: sql`coalesce(${agentDrafts.policy}, '{}'::jsonb) - 'editing' || ${JSON.stringify({ answering })}::jsonb`,
+    })
+    .where(
+      and(
+        eq(agentDrafts.id, draftId),
+        eq(agentDrafts.managerUserId, d.managerUserId),
+        inArray(agentDrafts.status, ['pending', 'editing']),
+        eq(agentDrafts.needsOwner, true),
+        notHeldByOther(actor.id, now),
+      ),
+    )
     .returning({ id: agentDrafts.id });
-  if (!row) return { ok: false, code: 'not_live' };
+  if (!row) {
+    const lost = await lostTo(draftId, actor.id, now);
+    return lost.hand ? { ok: false, code: 'held_by_other', hand: lost.hand } : { ok: false, code: 'not_live' };
+  }
   await refreshDraftCard(draftId);
-  return { ok: true, until };
+  return { ok: true, until: new Date(mark.until) };
 }
 
 /**
@@ -1723,7 +1788,7 @@ export async function storeOwnerAnswer(
   // The account's speakers (stage 1b P3): the answer is stored on the question's own account, whoever of them typed it.
   const [q] = await db.select({ managerUserId: agentDrafts.managerUserId }).from(agentDrafts).where(eq(agentDrafts.id, draftId));
   if (!q || !(await maySpeakForSeat(actor.id, q.managerUserId))) return { ok: false, code: 'not_live' };
-  const ownerAnswer = { text: body, at: now.toISOString(), messageId };
+  const ownerAnswer = { text: body, at: now.toISOString(), messageId, by: actor.id };
   const [row] = await db
     .update(agentDrafts)
     .set({ updatedAt: now, policy: sql`coalesce(${agentDrafts.policy}, '{}'::jsonb) || ${JSON.stringify({ ownerAnswer })}::jsonb` })
@@ -1734,6 +1799,8 @@ export async function storeOwnerAnswer(
         eq(agentDrafts.status, 'editing'),
         sql`${agentDrafts.policy} ? 'answering'`,
         sql`(${agentDrafts.policy}->'answering'->>'until')::timestamptz > ${now.toISOString()}::timestamptz`,
+        // The wait is one person's (hand.ts): the words of somebody whose own ✍️ was taken over are not its answer.
+        handIsNotAnothers(actor.id),
       ),
     )
     .returning({ peerId: agentDrafts.peerId, managerUserId: agentDrafts.managerUserId });
@@ -1755,13 +1822,21 @@ export async function storeOwnerAnswer(
  * A question he pressed ✍️ on, handed back to him: `editing` → `pending`, the wait's mark gone (his stored answer
  * stays — the «📌/👤» offer under its acknowledgement reads it). The card says why (`note`), and — `redraft` — every
  * customer line that stood down while he was answering is asked again (the ❌ path, `redraftQuietly`): without it a
- * pressed-and-forgotten ✍️ would silence the chat until the 24-hour expiry. False: it was no longer waiting.
+ * pressed-and-forgotten ✍️ would silence the chat until the 24-hour expiry. False: it was no longer waiting — or, with
+ * `by`, it is somebody else's wait now (hand.ts): a person moving on ends his own ✍️, never a colleague's.
  */
-export async function releaseAnswering(draftId: string, opts: { note: string | null; redraft: boolean }): Promise<boolean> {
+export async function releaseAnswering(draftId: string, opts: { note: string | null; redraft: boolean; by?: string }): Promise<boolean> {
   const [row] = await db
     .update(agentDrafts)
     .set({ status: 'pending', updatedAt: new Date(), policy: sql`${agentDrafts.policy} - 'answering'` })
-    .where(and(eq(agentDrafts.id, draftId), eq(agentDrafts.status, 'editing'), sql`${agentDrafts.policy} ? 'answering'`))
+    .where(
+      and(
+        eq(agentDrafts.id, draftId),
+        eq(agentDrafts.status, 'editing'),
+        sql`${agentDrafts.policy} ? 'answering'`,
+        ...(opts.by ? [handIsNotAnothers(opts.by)] : []),
+      ),
+    )
     .returning();
   if (!row) return false;
   await refreshDraftCard(draftId, opts.note ? [opts.note] : []);

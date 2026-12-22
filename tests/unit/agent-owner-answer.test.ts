@@ -113,7 +113,7 @@ describe('his answer is a source, read as a fact is — for one redraft (spec §
 
   it('a money figure with its currency WRITTEN vouches for the same money, as a total — and names him', () => {
     const [line] = ledger('Narxi taxminan 1200 $.', 'VED 1200$ hisobladi, mijozga ayting');
-    expect(line).toMatchObject({ kind: 'money', origin: 'owner', role: 'total', source: 'sizning javobingiz' });
+    expect(line).toMatchObject({ kind: 'money', origin: 'owner', role: 'total', source: 'savolga berilgan javob' });
   });
 
   it('…said per unit it is a rate, and vouches for a rate only', () => {

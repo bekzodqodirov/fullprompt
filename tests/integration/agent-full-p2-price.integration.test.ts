@@ -1982,7 +1982,7 @@ describe('fix pass 4 — the VED answer’s run never takes over another reply; 
       expect(await draftOfferStands(id)).toBe('calc_owner_priced');
       expect(await decideDraft(person(), id, 'send', { digest: await digestOf(id) }, { actorId: holderId })).toMatchObject({ ok: false, code: 'calc_owner_priced' });
       const press = await agentPress(holderId, 's', id, await digestOf(id));
-      expect(press.toast).toContain('💵 bilan o‘zingiz');
+      expect(press.toast).toContain('narx 💵 bilan berilgan');
       expect(press.toast).not.toContain('ustama o‘zgardi');
     } finally {
       dropWait(botChat, 'agent_price');

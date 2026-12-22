@@ -394,13 +394,14 @@ export const NO_DRAFT_WORDS: Record<Ineligible, string> = {
   agent_off: "AI o'chirilgan",
   session_not_confirmed: 'eski serverdagi sessiya tasdiqlanmagan',
   listener_behind: "Telegram tinglovchisi (tg-listen) yangilanmagan",
-  account_paused: "Telegram akkauntingiz to'xtatilgan (cheklov)",
+  account_paused: "Telegram akkaunti to'xtatilgan (cheklov)",
   not_private_user: 'bu shaxsiy chat emas',
   no_owner: "chat mijoz yoki lidga bog'lanmagan",
   excluded: 'chat shaxsiy deb belgilangan',
   staff_peer: 'bu raqam hodimniki',
   muted: "bu chatda AI o'chirilgan",
-  human_active: "bu chatda o'zingiz yozayapsiz",
+  // The pair reads it, and nothing here says which of them is writing (review OWN-1).
+  human_active: 'bu chatda odam yozishyapti',
   not_newest: 'mijoz yangi xabar yozdi',
   // The ordinary run's clock; a run on another clock says ITS age (`noQuestionWhy`'s `maxAgeMs`, SPEC-P2-v2 K2).
   too_old: tooOldWords(AGENT_LIMITS.anchorMaxAgeMs),
@@ -631,7 +632,7 @@ export async function handleCalcAnswer(job: AgentCalcAnswerJob, deps: CalcAnswer
   const chain = (await chatCalcChains(job.managerUserId, peerId)).find((c) => c.memberIds.includes(job.requestId)) ?? null;
   const members = chain?.memberIds ?? [job.requestId];
   if (await ownerPriceOnChain(job.managerUserId, peerId, members)) {
-    await tellCalcAnswer(job, 'narxni o‘zingiz yozgansiz (💵) — sizning narxingiz ustun');
+    await tellCalcAnswer(job, 'bu ishga narx 💵 bilan berilgan — o‘sha narx ustun', null);
     return { outcome: 'stood_down', reason: 'owner_price' };
   }
   const over: CalcChainOver = { members, anchorKey: job.sourceKey, answeredAt: await answeredAtOf(job.requestId) };
@@ -761,7 +762,7 @@ export const OTHER_LIVE_GAVE_UP_WORDS = 'bu chatdagi ✅ kutayotgan boshqa javob
  */
 export function calcAnswerWhy(out: RunResult): string | null {
   if (out.outcome === 'stood_down') {
-    if (out.reason === 'editing') return 'siz bu chatga javob yozayapsiz (✏️)';
+    if (out.reason === 'editing') return 'bu chatdagi javob hozir ✏️ bilan yozilyapti';
     if (out.reason === 'other_live') return OTHER_LIVE_WORDS;
     return null;
   }
@@ -784,8 +785,11 @@ async function tellCalcAnswerHeld(job: AgentCalcAnswerJob): Promise<void> {
   });
 }
 
-/** The VED answer's follow-up: no price was drafted for the customer, and why — with the 💵 door (`priceable`). */
-async function tellCalcAnswer(job: AgentCalcAnswerJob, why: string): Promise<void> {
+/**
+ * The VED answer's follow-up: no price was drafted for the customer, and why — with the 💵 door (`priceable`). `close`:
+ * what to do about it — nothing, where the price was given already.
+ */
+async function tellCalcAnswer(job: AgentCalcAnswerJob, why: string, close: string | null = 'Narxni o‘zingiz bering: 💵.'): Promise<void> {
   const identity = await chatIdentity(job.managerUserId, BigInt(job.peerId));
   const label = identityLabel(identity);
   await notifySeatCard({
@@ -793,7 +797,7 @@ async function tellCalcAnswer(job: AgentCalcAnswerJob, why: string): Promise<voi
     type: 'AgentCalcAnswered',
     // As the held notice above: the server's words per reader, the customer's label as it is.
     text: (sight) =>
-      `${sightWords('🤖 AI mijozga VED narxini yozmadi', sight)} — ${label}\nSabab: ${sightWords(why, sight, { inline: true })}.\nNarxni o‘zingiz bering: 💵.`,
+      `${sightWords('🤖 AI mijozga VED narxini yozmadi', sight)} — ${label}\nSabab: ${sightWords(why, sight, { inline: true })}.${close ? `\n${close}` : ''}`,
     extra: { requestId: job.requestId, priceable: true, event: 'done' },
   });
 }
@@ -1138,7 +1142,7 @@ export async function priceDraftFromText(staffId: string, requestId: string, tex
     memory: {
       language: locale,
       customerScript: null,
-      sources: [{ value: amount, kind: 'money', label: 'sizning narxingiz', origin: 'tool' }],
+      sources: [{ value: amount, kind: 'money', label: '💵 bilan berilgan narx', origin: 'tool' }],
       allowedPhones: [],
       allowedUrls: [],
       mapUrls: [],

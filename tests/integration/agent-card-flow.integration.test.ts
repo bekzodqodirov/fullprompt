@@ -1529,7 +1529,7 @@ describe('the ✋ line names when he WROTE (review of C6)', () => {
     await db.insert(tgMessages).values({ clientId, managerUserId: me.id, peerId: me.peer, tgMessageId: me.anchor + 3n, direction: 'out', body: 'Salom, hozir aytaman', sentAt: wrote });
     const m = h.mark();
     await h.handle(tg.callback(me.chat, nextMsg(), (await cardSend(draftId))!));
-    expect(toastOf(h.since(m).api)).toBe("Siz allaqachon o'zingiz javob bergansiz.");
+    expect(toastOf(h.since(m).api)).toBe('Mijozga shu akkauntdan allaqachon odam javob bergan.');
     const text = String((await cardPayloadOf(draftId)).text);
     expect(text).toContain(`✋ Siz mijozga Telegramda o‘zingiz yozdingiz (${tashkentClock(wrote)}) — AI javobi bekor qilindi.`);
     if (tashkentClock(wrote) !== tashkentClock(new Date())) expect(text).not.toContain(`(${tashkentClock(new Date())})`);

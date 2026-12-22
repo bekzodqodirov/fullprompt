@@ -2221,7 +2221,7 @@ describe('the final check — the chat he took, and the card that never rang', (
     await conversation({ humanUntil: new Date(Date.now() + 24 * 3_600_000) });
     expect(await pressDueAutos(DUE)).toBe(0);
     expect(await verdictOf(a.id)).toMatchObject({ state: 'refused', reasons: ['human_active'] });
-    expect(String((await payloadOf(a.id)).text)).toContain('⏱ O‘zi ketmadi: suhbatni 🙋 bilan o‘zingiz oldingiz');
+    expect(String((await payloadOf(a.id)).text)).toContain('⏱ O‘zi ketmadi: suhbat 🙋 bilan odamga o‘tgan');
     expect(await outboxOf(a.id)).toBeNull();
     await clearChats();
     const b = await drafted();

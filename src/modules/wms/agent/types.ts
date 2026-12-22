@@ -141,10 +141,17 @@ export interface DraftPolicyJson {
    */
   forcedQuestion?: ForcedQuestion;
   /**
-   * «✍️ Savolga javob» pressed: the draft is `editing`, waiting for his answer from `since` until `until` (ISO) —
-   * §2.2. An `ownerAnswer` older than `since` belongs to an earlier press.
+   * «✏️ O‘zgartirish» pressed in the bot: WHO is changing the words, and until when his press holds the draft for him
+   * (ISO; hand.ts — the bot's own wait, half an hour). Read only while the draft is `editing`. Absent on one opened
+   * before stage 1b: then nobody is held, as before.
    */
-  answering?: { since: string; until: string };
+  editing?: { by: string; until: string };
+  /**
+   * «✍️ Savolga javob» pressed: the draft is `editing`, waiting for his answer from `since` until `until` (ISO) —
+   * §2.2. An `ownerAnswer` older than `since` belongs to an earlier press. `by`: who pressed (stage 1b — the AI's
+   * number has two people; absent on a wait opened before it).
+   */
+  answering?: { since: string; until: string; by?: string };
   /**
    * His answer to the question as he typed it into the bot (§2.2) — a key no sender reads (decideDraft sends
    * `finalBody ?? proposedBody`): the redraft's instruction and the «📌/👤» offer under the acknowledgement.
@@ -163,8 +170,11 @@ export interface DraftPolicyJson {
    * rewrite that never came back in words. A newer lesson on the same card writes its own over it.
    */
   lessonRedraft?: { lessonId: string; at: string };
-  /** This draft is the AI's rewrite of `draftId` after his lesson (§3.4) — its card says so while the words are the machine's. */
-  fromLesson?: { lessonId: string; draftId: string };
+  /**
+   * This draft is the AI's rewrite of `draftId` after a lesson (§3.4) — its card says so while the words are the
+   * machine's, and `by` is whose lesson it was (absent on a rewrite from before stage 1b).
+   */
+  fromLesson?: { lessonId: string; draftId: string; by?: string };
   /**
    * The lessons the run that wrote this draft read (§3.7): a digest of the set and its newest lesson, so the rate
    * before and after a lesson can be read off the drafts. Absent = the run read none.
@@ -274,6 +284,8 @@ export interface OwnerAnswer {
   at: string;
   /** His message in the bot chat — the run's source key (`answer:<draft>:<message>`). */
   messageId: number;
+  /** Who answered (stage 1b: the AI's number has two people) — absent on an answer from before it. */
+  by?: string;
 }
 
 export interface AnswerMark {
@@ -285,6 +297,8 @@ export interface AnswerMark {
    * had seen its burst (`agent_cases.burst_seen_at`) as both the edit it was drafted over and the moment it was read.
    */
   caseId?: string;
+  /** Who gave the answer — the card says «sizning javobingiz» to nobody else (card-reader.ts). Absent = unrecorded. */
+  by?: string;
   /** The customer line the question answered (`agent_drafts.anchor_tg_message_id`), a bigint as text. */
   questionAnchor: string;
   /**

@@ -6832,7 +6832,7 @@
       "lead": "Lid"
     },
     "source": {
-      "owner": "sizning javobingiz",
+      "owner": "savolga berilgan javob",
       "site": "sayt",
       "seed": "boshlang‘ich",
       "manual": "qo‘lda"
@@ -6926,7 +6926,7 @@
       "superseded_edited_no_draft": "Mijoz xabarini tahrirladi — bu javob ketmaydi. Unga o‘zingiz javob bering.",
       "superseded_edited_capped": "Mijoz xabarini tahrirladi — bu javob ketmaydi. Bugungi AI chegarasi tugagan, yangi qoralama bo‘lmaydi — unga o‘zingiz javob bering.",
       "superseded_answered": "Mijozning so‘nggi xabariga javob allaqachon tasdiqlangan — bu javob ketmaydi.",
-      "taken_over": "Siz allaqachon o‘zingiz javob bergansiz.",
+      "taken_over": "Mijozga shu akkauntdan allaqachon odam javob bergan.",
       "budget_spent": "Bugungi AI yuborish chegarasi tugadi — matnni o‘zingiz yuboring.",
       "calc_not_queued": "Hisoblatish navbatga tushmadi — javob yuborilmadi.",
       "calc_in_flight": "Hisoblatish hozir navbatga qo‘yilmoqda — bir daqiqadan keyin qarang.",
@@ -6997,9 +6997,10 @@
       "markup_changed": "Ustama sahifa ochilgandan keyin o‘zgargan — sahifani yangilang va yangi ustamani ko‘rib tasdiqlang.",
       "offer_gone": "VED bu hisobni qayta hisoblayapti — bu narx endi amal qilmaydi, javob yuborilmadi.",
       "calc_price_moved": "VED javobi yoki ustama o‘zgardi — bu narx yuborilmadi. Yangi narxni 💵 bilan bering.",
-      "calc_owner_priced": "Bu ishga narxni 💵 bilan o‘zingiz bergansiz — sizning narxingiz ustun, AI narxi yuborilmadi.",
+      "calc_owner_priced": "Bu ishga narx 💵 bilan berilgan — o‘sha narx ustun, AI narxi yuborilmadi.",
       "calc_person_offer": "Kartada sotuvchining yangiroq narxi turibdi — o‘sha narx ustun, AI narxi yuborilmadi.",
       "price_hidden": "Bu javobdagi narx sizga ko‘rinmaydi — matnni o‘zgartira olmaysiz, faqat ✅ yoki ❌. «(narx — suhbatda)» matnga qo‘shilmaydi.",
+      "held_by_other": "Bu javobni hozir hamkasbingiz ochgan (✏️ yoki ✍️) — u tugatguncha kuting. Shoshilinch bo‘lsa: «🙋 Suhbat meniki».",
       "ai_price_sent": "Mijozga AI narxi ketgan — sizning narxingiz yuborilsinmi? Yana bir marta yozing.",
       "bad_open_limit": "Chegara noto‘g‘ri — 1 dan 200 gacha butun son yozing.",
       "designation_unknown_topic": "Bunday mavzu yo‘q — sahifani yangilang.",

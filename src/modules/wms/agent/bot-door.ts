@@ -9,6 +9,7 @@ import type { AgentOp as BotAgentOp } from '../../platform/telegram/staff-bot';
 import { phoneSiblingClients } from '../client-cabinet/service';
 import { hitWords, joinedBody } from './card';
 import { actionLines } from './card-io';
+import { heldWords, personNames } from './card-reader';
 import { agentOwnerConnected, agentRunning, readAgentConfig, setAgentMode, AgentConfigError } from './config';
 import {
   AUTO_CONFIG_WORDS,
@@ -37,6 +38,7 @@ import {
   type DecideRefusal,
   type SupersededDetail,
 } from './decide';
+import { handIsNotAnothers, type DraftHand } from './hand';
 import { ANSWER_CONTACT_WORDS, CASE_CONTACT_WORDS, answerContactWords } from './owner-answer';
 import { caseAnswerable, storeCaseAnswer, type CaseAnswerRefusal } from './case-answer';
 import { CASE_STATUS_LINES } from './case-card';
@@ -144,6 +146,9 @@ export interface AgentTextAnswer {
   buttons?: { text: string; callback_data: string }[][];
 }
 
+/** A card in the other person's hands, when nothing at hand says whose (hand.ts) — `heldBy` names him everywhere else. */
+export const HELD_WORDS = 'Bu kartani hozir hamkasbingiz ochgan — u tugatguncha kuting. Shoshilinch bo‘lsa: «🙋 Suhbat meniki».';
+
 /**
  * ✏️ / his own words refused by law 4 (decide `price_hidden`, stage 1b P3): the card masked the reply's figure for this
  * speaker, or the typed words still carry the mask's placeholder. The page says the same (`errors.price_hidden`).
@@ -163,7 +168,7 @@ export const DECIDE_WORDS: Record<DecideRefusal, string> = {
   sending_disabled: "CRM'dan Telegramga yuborish o'chirilgan (Sozlamalar) — javob ketmaydi. Matnni nusxalab o'zingiz yuboring.",
   // A newer card is coming (decide `redraftNewest`); the other answers are `SUPERSEDED_WORDS`.
   superseded: 'Mijoz yana yozdi — yangi qoralama tayyorlanadi.',
-  taken_over: "Siz allaqachon o'zingiz javob bergansiz.",
+  taken_over: 'Mijozga shu akkauntdan allaqachon odam javob bergan.',
   budget_spent: "Bugungi AI yuborish chegarasi tugadi — matnni nusxalab o'zingiz yuboring.",
   calc_not_queued: 'Hisoblatish navbatga tushmadi — javob yuborilmadi (sababi kartada).',
   calc_in_flight: '⏳ Hisoblatish hozir navbatga qo‘yilmoqda — bir daqiqadan keyin kartani qarang.',
@@ -185,10 +190,13 @@ export const DECIDE_WORDS: Record<DecideRefusal, string> = {
   offer_gone: '🔄 VED bu hisobni qayta hisoblayapti — bu narx endi amal qilmaydi, javob yuborilmadi. Yangi javob kelganda narx bering.',
   calc_price_moved: 'VED javobi yoki ustama o‘zgardi — bu narx yuborilmadi. Yangi narxni «💵 Narx yozaman» bilan bering yoki mijozga o‘zingiz javob bering.',
   // The gate's own two words (auto-gate `calc_owner_priced` / `calc_person_offer`) — neither the answer nor the markup moved.
-  calc_owner_priced: 'Bu ishga narxni 💵 bilan o‘zingiz bergansiz (yoki yozayapsiz) — sizning narxingiz ustun, AI narxi yuborilmadi.',
+  calc_owner_priced: 'Bu ishga narx 💵 bilan berilgan (yoki hozir yozilyapti) — o‘sha narx ustun, AI narxi yuborilmadi.',
   calc_person_offer: 'Kartada sotuvchining yangiroq narxi turibdi — o‘sha narx ustun, AI narxi yuborilmadi.',
   // Law 4 at the press (stage 1b P3): a speaker whose card masks the figure approves or refuses, never rewrites.
   price_hidden: PRICE_HIDDEN_WORDS,
+  // The other person of the AI's number has the card open: every door that has the hand says whose and until when
+  // (`heldBy`); these are the words without it.
+  held_by_other: HELD_WORDS,
   empty: "Javob bo'sh.",
 };
 
@@ -298,6 +306,11 @@ export function humanTakeoverWords(withdrawn: { total: number; own: number } | u
   };
 }
 
+/** Whose hands the card is in, by name (hand.ts, card-reader `heldWords`). */
+async function heldBy(hand: DraftHand): Promise<string> {
+  return heldWords(hand, (await personNames([hand.by])).get(hand.by) ?? null);
+}
+
 /** One press of an agent button. `staffId` is the chat's linked person — never an id from the button. */
 export async function agentPress(staffId: string, op: AgentOp, id: string, digest: string | undefined): Promise<PressAnswer> {
   const actor = await deciderFor(staffId);
@@ -307,6 +320,7 @@ export async function agentPress(staffId: string, op: AgentOp, id: string, diges
   // sight is his stored grants — the one his card was drawn in (decide `price_hidden` asks the same).
   const sight = cardSightOf(actor.permissions);
   const refusal = (code: DecideRefusal) => sightWords(DECIDE_WORDS[code], sight);
+  const refused = async (r: { code: DecideRefusal; hand?: DraftHand }) => (r.hand ? await heldBy(r.hand) : refusal(r.code));
   switch (op) {
     case 's': {
       const r = await decideDraft(actor, id, 'send', { digest: digest ?? null }, ctx);
@@ -331,7 +345,7 @@ export async function agentPress(staffId: string, op: AgentOp, id: string, diges
         const words =
           r.code === 'superseded'
             ? sightWords(SUPERSEDED_WORDS[r.detail as SupersededDetail] ?? DECIDE_WORDS.superseded, sight)
-            : refusal(r.code);
+            : await refused(r);
         return {
           toast: words.slice(0, 190),
           reply: r.code === 'listener_behind' ? refusal('listener_behind') : undefined,
@@ -344,7 +358,7 @@ export async function agentPress(staffId: string, op: AgentOp, id: string, diges
     }
     case 'e': {
       const r = await decideDraft(actor, id, 'edit', {}, ctx);
-      if (!r.ok) return { toast: refusal(r.code).slice(0, 190) };
+      if (!r.ok) return { toast: (await refused(r)).slice(0, 190) };
       const [d] = await db.select({ finalBody: agentDrafts.finalBody, proposedBody: agentDrafts.proposedBody }).from(agentDrafts).where(eq(agentDrafts.id, id));
       // His words go as ONE message (turn `partsOf`): the box he copies from is the turn joined, never the card's
       // separator (stage 1b P1) — a separator pasted back would go to the customer as text.
@@ -413,6 +427,7 @@ export async function agentPress(staffId: string, op: AgentOp, id: string, diges
     case 'j': {
       // «✍️ Savolga javob» (spec SPEC-P1-v2 §2.2): he answers the FACT, the AI writes the customer's words.
       const r = await answerQuestion(actor, id);
+      if (!r.ok && r.hand) return { toast: (await heldBy(r.hand)).slice(0, 190) };
       if (!r.ok) return { toast: ANSWER_WORDS[r.code].slice(0, 190), ...(r.code === 'not_question' ? { reply: ANSWER_WORDS.not_question } : {}) };
       return { toast: '✍️', reply: ANSWER_PROMPT, arm: { kind: 'agent_answer', payload: { draftId: id } } };
     }
@@ -542,6 +557,7 @@ export const ANSWER_WORDS: Record<AnswerRefusal, string> = {
   not_question: 'Bu savolga javobni «✏️ O‘zgartirish» bilan o‘zingiz yozing — AI uni qayta yozmaydi.',
   empty: "Javob bo'sh.",
   contact: ANSWER_CONTACT_WORDS,
+  held_by_other: HELD_WORDS,
 };
 
 /**
@@ -757,6 +773,8 @@ export async function agentText(
   if (target.kind === 'agent_edit') {
     const draftId = target.payload.draftId!;
     const r = await submitOwnText(actor, draftId, text, ctx);
+    // His text stays in his own chat — said, so he does not think it is on the card.
+    if (!r.ok && r.hand) return { text: `${await heldBy(r.hand)} Matningiz kartaga qo‘yilmadi.` };
     if (!r.ok) return { text: r.code === 'not_live' ? OWN_TEXT_NOT_LIVE : sightWords(DECIDE_WORDS[r.code], cardSightOf(actor.permissions)) };
     // A ✅ only where the card draws one (C9): «tekshirib ✅ bosing» promised it over a text
     // the owner subset had blocked, and the card's ✅ was an edited message somewhere above.
@@ -1671,22 +1689,31 @@ export function autoArmedWords(
 export async function releaseAnswer(staffId: string, draftId: string): Promise<void> {
   const [d] = await db.select({ managerUserId: agentDrafts.managerUserId }).from(agentDrafts).where(eq(agentDrafts.id, draftId));
   if (!d || !(await maySpeakForSeat(staffId, d.managerUserId))) return;
-  await releaseAnswering(draftId, { note: '✍️ Javob kutish bekor — boshqa so‘rovni tanladingiz.', redraft: true });
+  await releaseAnswering(draftId, { note: '✍️ Javob yozish to‘xtatildi — savol yana javob kutmoqda.', redraft: true, by: staffId });
 }
 
 /**
  * A second ✏️ elsewhere: the first draft is no longer being edited — never silently re-targeted (leak-6). A draft he
- * may speak on only (the pair, stage 1b P3); the UPDATE is keyed on the account the door was asked about.
+ * may speak on only (the pair, stage 1b P3); the UPDATE is keyed on the account the door was asked about, and on the
+ * hand (hand.ts): his half hour ran out and a colleague has it open since — that ✏️ or ✍️ is not his to close.
  */
 export async function releaseEdit(staffId: string, draftId: string): Promise<void> {
   const [d] = await db.select({ managerUserId: agentDrafts.managerUserId }).from(agentDrafts).where(eq(agentDrafts.id, draftId));
   if (!d || !(await maySpeakForSeat(staffId, d.managerUserId))) return;
   const rows = await db
     .update(agentDrafts)
-    .set({ status: 'pending', updatedAt: new Date() })
-    .where(and(eq(agentDrafts.id, draftId), eq(agentDrafts.status, 'editing'), eq(agentDrafts.managerUserId, d.managerUserId)))
+    .set({ status: 'pending', updatedAt: new Date(), policy: sql`coalesce(${agentDrafts.policy}, '{}'::jsonb) - 'editing'` })
+    .where(
+      and(
+        eq(agentDrafts.id, draftId),
+        eq(agentDrafts.status, 'editing'),
+        eq(agentDrafts.managerUserId, d.managerUserId),
+        handIsNotAnothers(staffId),
+      ),
+    )
     .returning({ id: agentDrafts.id });
   if (rows.length === 0) return;
   const { refreshAgentCard } = await import('./card-io');
-  await refreshAgentCard(draftId, ["✏️ Tahrir bekor — boshqa qoralamani tahrirlayapsiz."]);
+  // Read by both of them (review OWN-1): what became of the card, not who moved on.
+  await refreshAgentCard(draftId, ['✏️ Tahrir to‘xtatildi — AI matni yana qaror kutmoqda.']);
 }

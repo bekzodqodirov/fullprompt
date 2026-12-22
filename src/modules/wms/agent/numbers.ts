@@ -1656,7 +1656,7 @@ export function factSources(text: string, label: string): NumberSource[] {
 }
 
 /** The label his answer's figures carry on the card's «🔢 Raqamlar» line. */
-export const OWNER_ANSWER_LABEL = 'sizning javobingiz';
+export const OWNER_ANSWER_LABEL = 'savolga berilgan javob';
 
 /**
  * Sources from HIS answer to the AI's question (spec SPEC-P1-v2 §2.2) — built as `factSources` builds a fact's: the

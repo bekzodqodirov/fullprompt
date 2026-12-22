@@ -122,7 +122,7 @@ describe('morningLine — counts only, and they add up', () => {
 
   it('the lines it wrote no reply to, by why', () => {
     const text = morningLine(facts({ notDrafted: [{ code: 'human_active', n: 2 }, { code: 'media_only', n: 1 }] }), false);
-    expect(text).toContain("Javob yozilmagan xabarlar: 3 (2 — bu chatda o'zingiz yozayapsiz, 1 — faqat rasm yoki fayl).");
+    expect(text).toContain('Javob yozilmagan xabarlar: 3 (2 — bu chatda odam yozishyapti, 1 — faqat rasm yoki fayl).');
   });
 
   it('the page’s link last, and only for a recipient the page admits (J17)', () => {

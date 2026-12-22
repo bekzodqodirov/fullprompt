@@ -268,7 +268,7 @@ describe('a retired draft says WHY on its card', () => {
 
 describe('a hand-back that drafts nothing tells him why', () => {
   it('words for a refusal, the cap, an error, no reply and a stale chat — and silence for a draft or a duplicate', () => {
-    expect(noQuestionWhy({ outcome: 'refused', reason: 'human_active' })).toContain("o'zingiz yozayapsiz");
+    expect(noQuestionWhy({ outcome: 'refused', reason: 'human_active' })).toContain('odam yozishyapti');
     expect(noQuestionWhy({ outcome: 'refused', reason: 'listener_behind' })).toContain('tg-listen');
     expect(noQuestionWhy({ outcome: 'capped', reason: 'daily_token_cap' })).not.toBeNull();
     expect(noQuestionWhy({ outcome: 'error', reason: 'x' })).not.toBeNull();

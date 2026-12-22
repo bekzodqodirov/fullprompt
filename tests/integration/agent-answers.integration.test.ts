@@ -317,7 +317,7 @@ describe('«💵 Narx yozaman» — the price goes to the customer ONLY (his 6 b
     expect(d!.proposedBody).toBe(priceReplyText('ru', 'podklyuch', 1250));
     expect(d!.proposedBody).toContain('1 250');
     const sources = (d!.policy as { memory: { sources: { value: number; kind: string; label: string }[] } }).memory.sources;
-    expect(sources).toEqual([{ value: 1250, kind: 'money', label: 'sizning narxingiz', origin: 'tool' }]);
+    expect(sources).toEqual([{ value: 1250, kind: 'money', label: '💵 bilan berilgan narx', origin: 'tool' }]);
 
     // Nothing on the deal: no offer row, the card's price untouched.
     const [offersAfter] = await db.select({ n: sql<number>`count(*)::int` }).from(calcOffers).where(eq(calcOffers.entityId, deal.id));
@@ -661,7 +661,7 @@ describe('a hand-back that cannot draft now is tried again, or said (review A9)'
       .where(and(eq(notifications.userId, ownerId), eq(notifications.type, 'AgentCalcAnswered')));
     const texts = pings.map((p) => (p.payload as { text: string }).text);
     expect(texts.filter((t) => t.startsWith('🔁 AI mijozga savol yozmadi'))).toHaveLength(1);
-    expect(texts.join('\n')).toContain("Sabab: bu chatda o'zingiz yozayapsiz.");
+    expect(texts.join('\n')).toContain('Sabab: bu chatda odam yozishyapti.');
     expect(texts.join('\n')).toContain('VED sababi: Tovar nomi yetarli emas');
 
     // The retry of a deploy-minute refusal that meets the listener still behind: said, not queued again.

@@ -23,7 +23,7 @@ import type { DraftPolicyJson } from './types';
  */
 
 /** The card was decided — or the customer wrote again — after the lesson was saved: the rewrite has nothing to replace. */
-export const LESSON_CARD_MOVED_WORDS = 'karta saboqdan keyin o‘zgardi (o‘zingiz hal qildingiz yoki mijoz yana yozdi)';
+export const LESSON_CARD_MOVED_WORDS = 'karta saboqdan keyin o‘zgardi (hal qilingan yoki mijoz yana yozgan)';
 
 export async function handleLessonRedraft(job: AgentOwnerAnswerJob, deps: OwnerAnswerDeps = {}): Promise<RunResult | null> {
   if (!job.lessonId) return null;
@@ -54,7 +54,7 @@ export async function handleLessonRedraft(job: AgentOwnerAnswerJob, deps: OwnerA
     peerId: d.peerId,
     sourceKey: `lesson:${lesson.id}`,
     instruction: lessonInstruction(lesson.text, d.proposedBody),
-    lesson: { draftId: d.id, lessonId: lesson.id },
+    lesson: { draftId: d.id, lessonId: lesson.id, by: lesson.createdBy },
     // The VED answer's price card rewritten keeps its mark (fix pass 4): K1's forgiven head, K2's week. No countdown
     // still (§3.4, run `runOwnerTriggered`).
     calcAnswer: calcAnswerMarkOf(d),

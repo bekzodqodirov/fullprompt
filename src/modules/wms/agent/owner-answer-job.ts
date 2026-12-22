@@ -4,11 +4,13 @@ import { agentDrafts } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
 import { calcAnswerMarkOf, caseRelayMarkOf, ownerRunMaxAgeMs } from './anchor-clock';
 import { HAND_BACK_RETRY_S, NO_DRAFT_WORDS, tooOldWords } from './calc-loop';
+import { answerHead, doerFor, personNames } from './card-reader';
 import { releaseAnswering } from './decide';
 import { ownerAnswerInstruction } from './owner-answer';
 import { JOB_AGENT_OWNER_ANSWER, type AgentOwnerAnswerJob } from './queues';
 import { passesByItself, runOwnerTriggered, type RunDeps, type RunResult } from './run';
-import { notifySeatCard, priceWordsFor } from './seat-cards';
+import { notifySeatCard, priceWordsFor, type SeatReader } from './seat-cards';
+import type { CardSight } from './speakers';
 import type { DraftPolicyJson, OwnerAnswer } from './types';
 
 /**
@@ -39,8 +41,8 @@ export function questionSeenAt(q: Pick<typeof agentDrafts.$inferSelect, 'policy'
   return seen === null ? null : new Date(seen);
 }
 
-/** The question was decided after his answer — ✅, ❌, 🙋, his ✏️, a newer answer, the sweep handing it back. */
-export const QUESTION_DECIDED_WORDS = 'savol kartasi javobingizdan keyin boshqacha hal qilingan (✅, ✏️, ❌ yoki 🙋)';
+/** The question was decided after the answer — ✅, ❌, 🙋, a ✏️, a newer answer, the sweep handing it back. Read by the pair: no «siz». */
+export const QUESTION_DECIDED_WORDS = 'savol kartasi javobdan keyin boshqacha hal qilingan (✅, ✏️, ❌ yoki 🙋)';
 
 /**
  * Why his answer made no draft, in words — one for every outcome but a draft (exhaustive over `RunResult`).
@@ -80,19 +82,23 @@ export function answerNoDraftWhy(out: RunResult, maxAgeMs: number): string | nul
 /** The notice beside his card: no reply was drafted, why, and his answer back so he can send it himself. */
 export async function tellNoAnswerDraft(
   q: Pick<typeof agentDrafts.$inferSelect, 'managerUserId' | 'peerId' | 'policy'>,
-  answer: Pick<OwnerAnswer, 'text'>,
+  answer: Pick<OwnerAnswer, 'text' | 'by'>,
   why: string,
 ): Promise<void> {
   const label = ((q.policy ?? {}) as Partial<DraftPolicyJson>).card?.customerLabel ?? '—';
+  const names = await personNames([answer.by]);
   // The pair's card (stage 1b P3, `seat-cards.ts`). His answer may carry a figure, so a reader with sight `none` reads
-  // it masked, as every money figure on the draft's own card (law 4, card-io `sightedInput`).
+  // it masked, as every money figure on the draft's own card (law 4, card-io `sightedInput`). «Javobingiz» is the
+  // answerer's own copy's word (review OWN-1), and he hears of it whoever's turn the card is (`alsoTo`).
+  const text = (sight: CardSight, reader: SeatReader): string =>
+    `✍️ AI mijozga javob yozmadi — ${label}\nSabab: ${why}.\n${answerHead(doerFor(answer.by, { ...reader, names }))}: «${priceWordsFor(sight, answer.text)}»\nKartadagi «✏️ O‘zgartirish» bilan mijozga o‘zingiz yozing.`;
   await notifySeatCard({
     managerUserId: q.managerUserId,
     type: 'AgentNotice',
-    text: (sight) =>
-      `✍️ AI mijozga javob yozmadi — ${label}\nSabab: ${why}.\nJavobingiz: «${priceWordsFor(sight, answer.text)}»\nKartadagi «✏️ O‘zgartirish» bilan mijozga o‘zingiz yozing.`,
+    text,
     // The chat the purge finds a notice by — this one quotes his answer about it.
     extra: { peerId: String(q.peerId) },
+    ...(answer.by ? { alsoTo: answer.by } : {}),
   });
 }
 
@@ -131,6 +137,7 @@ export async function handleOwnerAnswer(job: AgentOwnerAnswerJob, deps: OwnerAns
       questionDraftedAt: questionSeenAt(q),
       messageId: job.messageId,
       text: answer.text,
+      by: answer.by ?? null,
     },
   };
   const out: RunResult = await runOwnerTriggered(input, deps).catch((err: unknown): RunResult => {

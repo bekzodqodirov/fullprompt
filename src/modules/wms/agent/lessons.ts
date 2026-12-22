@@ -9,6 +9,7 @@ import { afterPressOf, machinePressedReply, stopAutoForPerson, STOP_AUTO_WORDS, 
 import { answeredNow } from './card-io';
 import { knownNamesFor } from './chat-names';
 import { agentFullP1Ready, agentRunning, mayRunAgent, readAgentConfig } from './config';
+import { heldByOther, notHeldByOther } from './hand';
 import { personalBitsWithBook } from './kb';
 import { fitLessons, lessonsBlock, lessonsChars, LESSON_LIMITS, type LessonSetMark, type PromptLesson } from './lesson-rules';
 import { lessonShapeRefusal } from './lesson-money';
@@ -200,6 +201,9 @@ export async function openLesson(actor: LessonActor, draftId: string, surface: '
   if (surface === 'web' && !holder && !mayRunAgent(actor, config)) return { ok: false, code: 'forbidden' };
   if (!lessonTeachable(d)) return { ok: false, code: 'not_teachable' };
   if (!holder) return { ok: true, live: false, after: null, holder };
+  // The other person of the AI's number has the reply open (hand.ts): the lesson is for every chat and is taken, and
+  // the reply stays in his hands — neither closed under him nor rewritten.
+  if (heldByOther(d, actor.id, new Date())) return { ok: true, live: false, after: null, holder };
   let status = d.status;
   if (status === 'pending' || status === 'editing') {
     if (!(await stopAutoForPerson(draftId, actor.id, 'owner_lesson'))) {
@@ -211,23 +215,33 @@ export async function openLesson(actor: LessonActor, draftId: string, surface: '
     // A reply the MACHINE approved says where it is; one he approved himself has nothing to add.
     return { ok: true, live: false, after: afterPressOf((await machinePressedReply(draftId))?.outbox ?? null), holder };
   }
-  if (status === 'editing' && !answeredNow(d)) await releaseOpened(d);
+  if (status === 'editing' && !answeredNow(d)) await releaseOpened(d, actor.id);
   return { ok: true, live: redraftable({ ...d, status: status === 'editing' ? 'pending' : status }), after: null, holder };
 }
 
-/** The ✏️ or ✍️ he had opened on the draft he is now teaching on: closed, in words on its card. */
-async function releaseOpened(d: DraftRow): Promise<void> {
+/**
+ * The ✏️ or ✍️ he had opened on the draft he is now teaching on (or one whose half hour ran out — hand.ts): closed, in
+ * words both of the pair may read on its card. A colleague's own ✏️ or ✍️ opened since is not his to close.
+ */
+async function releaseOpened(d: DraftRow, actorId: string): Promise<void> {
   if (((d.policy ?? {}) as Partial<DraftPolicyJson>).answering) {
     const { releaseAnswering } = await import('./decide');
-    await releaseAnswering(d.id, { note: '✍️ Javob kutish bekor — tuzatish yozyapsiz.', redraft: true });
+    await releaseAnswering(d.id, { note: '✍️ Javob yozish to‘xtatildi — tuzatish yozilyapti.', redraft: true });
     return;
   }
   const rows = await db
     .update(agentDrafts)
-    .set({ status: 'pending', updatedAt: new Date() })
-    .where(and(eq(agentDrafts.id, d.id), eq(agentDrafts.status, 'editing'), sql`NOT (coalesce(${agentDrafts.policy}, '{}'::jsonb) ? 'answering')`))
+    .set({ status: 'pending', updatedAt: new Date(), policy: sql`coalesce(${agentDrafts.policy}, '{}'::jsonb) - 'editing'` })
+    .where(
+      and(
+        eq(agentDrafts.id, d.id),
+        eq(agentDrafts.status, 'editing'),
+        sql`NOT (coalesce(${agentDrafts.policy}, '{}'::jsonb) ? 'answering')`,
+        notHeldByOther(actorId, new Date()),
+      ),
+    )
     .returning({ id: agentDrafts.id });
-  if (rows.length > 0) await refreshCard(d.id, ['✏️ Tahrir bekor — tuzatish yozyapsiz.']);
+  if (rows.length > 0) await refreshCard(d.id, ['✏️ Tahrir to‘xtatildi — tuzatish yozilyapti.']);
 }
 
 // ── the writer ──────────────────────────────────────────────────────────────

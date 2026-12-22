@@ -1,6 +1,6 @@
-import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
-import { db } from '../../platform/db/client';
-import { agentDrafts, agentOutbox, notifications, tgMessageFlags, tgMessages, users } from '../../platform/db/schema';
+import { and, asc, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
+import { db, type Db, type Tx } from '../../platform/db/client';
+import { agentDrafts, agentOutbox, auditLog, notifications, tgMessageFlags, tgMessages, users } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
 import { composeStaffMessage } from '../../platform/notifications/service';
 import { keyboardOf, STAFF_TEXT_CAP } from '../../platform/notifications/staff-html';
@@ -10,8 +10,10 @@ import { autoCountingDown, autoPayload, withAutoLine } from './auto-card';
 import { destinationNote } from './calc-destination';
 import type { AutoCardState } from './auto-send';
 import { agentCardText, BLOCK_REMEDY, cardAsks, cardDrawsSend, cardExtra, cardTeaches, CardTooLong, digestBody, lessonRewritingNow, type CardInput } from './card';
+import { clock, doerFor, heldLine, personNames, soleReader, type CardReader } from './card-reader';
 import { AUTO_OFF_CANCEL, readAgentConfig } from './config';
 import { anchorAgeWords, anchorMaxAgeMsFor } from './anchor-clock';
+import { handOf } from './hand';
 import { HUMAN_TAKEOVER_HOURS } from './limits';
 import { systemCardLine, systemGlossUz } from './system-reply';
 import type { ComposedAction, DraftPolicyJson } from './types';
@@ -51,11 +53,6 @@ function hhmm(d: Date): string {
 }
 
 /** The time of day in Tashkent, «17:47» — what the line about his own reply names. */
-function clock(d: Date): string {
-  const t = new Date(d.getTime() + 5 * 3_600_000);
-  return `${String(t.getUTCHours()).padStart(2, '0')}:${String(t.getUTCMinutes()).padStart(2, '0')}`;
-}
-
 /**
  * Where a card is read and what the renderer knows besides the row. The
  * bot's ✏️ arms a wait in the bot; the page's opens a box on the page — the
@@ -99,6 +96,14 @@ export interface CardRenderOptions {
    * is over. Absent: every other copy — the supervisor's, the holder's, the page's.
    */
   deputyLine?: boolean;
+  /**
+   * Who reads this copy (review OWN-1, card-reader.ts): a line that tells what a PERSON did says «siz» to that person
+   * alone and his name to the other. Absent — the server's own renders, the ones that measure a card — the words read
+   * as to its one reader.
+   */
+  reader?: CardReader | null;
+  /** Who took the approved reply back (`CANCELLED_BY_HOLDER`), off the cancel's own audit row — read for that one line. */
+  takenBackBy?: string | null;
 }
 
 /**
@@ -152,6 +157,19 @@ export const CANCEL_WORDS: Record<string, string> = {
   // A later part of a turn whose earlier part ended unsent (outbox-parts `cancelLaterParts`, stage 1b P1): the turn
   // ends there — the head of a turn is its first unsent part, so the card names this only by accident of a race.
   part_cancelled: 'oldingi xabar yuborilmadi',
+};
+
+/**
+ * The same reasons told to somebody who did not do them (review OWN-1): `CANCEL_WORDS`' sentences that say «siz», with
+ * the name of whoever did — or nobody's, where nothing records him (a reply typed on the number's own phone).
+ */
+const CANCEL_WORDS_OF: Record<string, (name: string | null) => string> = {
+  human_replied: () => 'mijozga shu akkauntdan odam javob berdi',
+  taken_over: () => 'suhbat «🙋 Suhbat meniki» bilan odamga o‘tdi',
+  calc_owner_priced: () => 'bu ishga narx 💵 bilan berilgan — AI narxi yuborilmadi',
+  owner_price: () => 'narx 💵 bilan berildi — AI narxi yuborilmadi',
+  owner_price_again: () => 'yangi narx (💵) bilan almashtirildi',
+  [CANCELLED_BY_HOLDER]: (name) => (name ? `${name} qaytarib oldi` : 'qaytarib olindi'),
 };
 
 /** The `policy.stale` a ✅ writes when it finds the chat moved (decide `SUPERSEDED_AS`). */
@@ -245,6 +263,13 @@ export const STALE_WORDS: Record<
   case_answer: '✍️ Savolga javobingiz olindi — AI mijozga yangi javob yozdi (yangi kartada), bu javob yuborilmaydi.',
 };
 
+/** The same, told to somebody who did not do it (review OWN-1) — `CANCEL_WORDS_OF`'s rule for a superseded card. */
+const STALE_WORDS_OF: Record<string, (name: string | null) => string> = {
+  owner_answered: (name) => `✍️ ${name ? `${name}ning javobi` : 'Savolga javob'} olindi — AI qayta yozdi (yangi kartada).`,
+  owner_price: () => '💵 Narx berildi — bu javob yuborilmadi (narx yangi kartada).',
+  case_answer: () => '✍️ Savolga javob olindi — AI mijozga yangi javob yozdi (yangi kartada), bu javob yuborilmaydi.',
+};
+
 /**
  * The marker a ✅ writes on `action_error` while it lands the draft's
  * calculation (decide `claimLanding`, ident fix F12) — here, beside its
@@ -280,7 +305,7 @@ export function landedUnsentLine(label: string | null | undefined, rejected = fa
 const CALC_QUEUE_WORDS: Record<string, string> = {
   // The figure is the requester's own (`openCalcCapFor`, §1.3) — the seat's number while it holds, else 20 — and
   // is put in by `calcQueueWords` when the renderer read it; these are the words without it.
-  too_many_open: 'ochiq so‘rovlaringiz chegarasiga yetdi — VED birortasiga javob bergach ✅ ni qayta bosing',
+  too_many_open: 'VEDda bu akkauntning ochiq so‘rovlari chegaraga yetdi — VED birortasiga javob bergach ✅ ni qayta bosing',
   too_many_items: 'tovarlar juda ko‘p (1000 dan ortiq) — 🙋 bosing va mijozga Telegramda o‘zingiz javob bering',
   not_found: 'karta topilmadi — 🙋 bosing va mijozga Telegramda o‘zingiz javob bering',
   // The chat's lead was won or lost after it was bound (calc `leadTakesJobs`).
@@ -299,7 +324,7 @@ const CALC_QUEUE_WORDS: Record<string, string> = {
  */
 export function calcQueueWords(code: string | null | undefined, cap: number | null = null): string {
   if (code === 'too_many_open' && cap !== null) {
-    return `sizda ${cap} ta ochiq so‘rov bor — VED birortasiga javob bergach ✅ ni qayta bosing`;
+    return `VEDda bu akkauntdan ${cap} ta ochiq so‘rov turibdi — VED birortasiga javob bergach ✅ ni qayta bosing`;
   }
   return (code && CALC_QUEUE_WORDS[code]) ?? 'sababi noma’lum — biroz keyin ✅ ni qayta bosing';
 }
@@ -355,9 +380,14 @@ function statusLine(d: DraftRow, o: OutboxRow | null, opts: CardRenderOptions, s
       if (lessonRewritingNow(d)) return LESSON_REDRAFT_LINE;
       // The AI's rewrite after his lesson, and its reply to his ✍️ answer, each say where they came from — until
       // his own words replace them (✏️).
-      if (((d.policy ?? {}) as Partial<DraftPolicyJson>).fromLesson && d.finalBody === null) return FROM_LESSON_LINE;
-      return ((d.policy ?? {}) as Partial<DraftPolicyJson>).fromAnswer && d.finalBody === null ? FROM_ANSWER_LINE : null;
-    case 'editing':
+      return d.finalBody === null ? writtenFromLine(d, opts) : null;
+    case 'editing': {
+      // The other person's copy (review OWN-1): whose hands the card is in and until when — «shu botga yozing» is
+      // for whoever pressed, and only his chat waits for the text.
+      const open = (d.policy ?? {}) as Partial<DraftPolicyJson>;
+      const act = open.editing || !open.answering ? 'edit' : answeredNow(d) ? 'answered' : 'answer';
+      const opener = doerFor((open.editing ?? open.answering)?.by, opts.reader);
+      if (opener !== 'you') return heldLine(handOf(d), act, opener.name);
       // «✍️ Savolga javob» (spec SPEC-P1-v2 §2.2): he types the FACT, the AI writes the customer's words — the ✏️
       // line would tell him to type the customer's text. Once his answer is in, the AI is writing.
       if (answeringOf(d)) {
@@ -371,11 +401,12 @@ function statusLine(d: DraftRow, o: OutboxRow | null, opts: CardRenderOptions, s
       return sendable
         ? '✏️ Matnni shu botga yozing (mijozning chatiga emas) — yoki AI matnini ✅ bilan yuboring.'
         : '✏️ Matnni shu botga yozing (mijozning chatiga emas) — keyin ✅ chiqadi.';
+    }
     case 'rejected':
       return d.actionError === LANDED_UNSENT ? `❌ Rad etildi. ${landedUnsentLine(opts.landedLabel, true)}` : '❌ Rad etildi.';
     case 'superseded':
       return (
-        STALE_WORDS[(((d.policy ?? {}) as { stale?: string }).stale ?? '') as keyof typeof STALE_WORDS] ??
+        staleWords(d, opts) ??
         // A VED price the customer wrote past (SPEC-P2-v2 §2.3): the figure did not go — the next reply restates it, or says why.
         (quotesCalcPrice(d) ? CALC_PRICE_SUPERSEDED_LINE : '↪️ Mijoz yana yozdi — yangi qoralama.')
       );
@@ -389,15 +420,24 @@ function statusLine(d: DraftRow, o: OutboxRow | null, opts: CardRenderOptions, s
       // time is when he WROTE (review: the retire's own time is the ✅ press
       // on the `chatMoved` path, and the sweep's minute on its step 2); the
       // pause runs from his last message, as the run counts it.
-      if (d.decidedBy) return `🙋 Suhbatni o‘zingizga oldingiz — AI bu chatga ${HUMAN_TAKEOVER_HOURS} soat yozmaydi.`;
-      const pause = opts.humanPauseMin ? ` Oxirgi xabaringizdan keyin AI bu chatga ${pauseWords(opts.humanPauseMin)} yozmaydi.` : '';
-      return `✋ Siz mijozga Telegramda o‘zingiz yozdingiz (${clock(opts.humanWroteAt ?? d.updatedAt)}) — AI javobi bekor qilindi.${pause}`;
+      const taker = doerFor(d.decidedBy, opts.reader);
+      if (d.decidedBy) {
+        return taker === 'you'
+          ? `🙋 Suhbatni o‘zingizga oldingiz — AI bu chatga ${HUMAN_TAKEOVER_HOURS} soat yozmaydi.`
+          : `🙋 Suhbatni ${taker.name ?? 'hamkasbingiz'} o‘z qo‘liga oldi — AI bu chatga ${HUMAN_TAKEOVER_HOURS} soat yozmaydi. Sizdan hech narsa kerak emas.`;
+      }
+      // Written on the number's own phone: on the AI's number that is either of the two, and nothing says which.
+      const pauseMin = opts.humanPauseMin ? pauseWords(opts.humanPauseMin) : null;
+      const at = clock(opts.humanWroteAt ?? d.updatedAt);
+      return taker === 'you'
+        ? `✋ Siz mijozga Telegramda o‘zingiz yozdingiz (${at}) — AI javobi bekor qilindi.${pauseMin ? ` Oxirgi xabaringizdan keyin AI bu chatga ${pauseMin} yozmaydi.` : ''}`
+        : `✋ Mijozga shu akkauntdan odam yozdi (${at}) — AI javobi bekor qilindi.${pauseMin ? ` Oxirgi xabardan keyin AI bu chatga ${pauseMin} yozmaydi.` : ''}`;
     }
     case 'approved': {
       if (!o) return d.actionStatus === 'failed' ? `⚠️ Bajarilmadi: ${actionFailWords(d.actionError, opts.openCalcCap ?? null)}.` : '✅ Tasdiqlandi.';
       // A turn of several messages of which some went (stage 1b P1): the line says how far it got — never «Yuborilmadi»
       // about a reply the customer has half of, never «Yuborildi» about one he has only half of.
-      if ((o.partsOf ?? 1) > 1 && (o.partsSent ?? 0) > 0) return turnLine(d, o, o.partsSent ?? 0, o.partsOf ?? 1);
+      if ((o.partsOf ?? 1) > 1 && (o.partsSent ?? 0) > 0) return turnLine(d, o, o.partsSent ?? 0, o.partsOf ?? 1, opts);
       switch (o.status) {
         case 'agent':
         case 'sending':
@@ -410,7 +450,7 @@ function statusLine(d: DraftRow, o: OutboxRow | null, opts: CardRenderOptions, s
           return `⚠️ Yuborilmadi: ${sendFailWords(o.lastError)}.`;
         case 'cancelled':
         case 'expired':
-          return `✖ Yuborilmadi — ${cancelWords(d, o)}.`;
+          return `✖ Yuborilmadi — ${cancelWords(d, o, opts)}.`;
         case 'unknown':
           return '❓ Yuborildimi — noma’lum. Telegramda tekshiring, qayta yuborilmaydi.';
       }
@@ -420,11 +460,43 @@ function statusLine(d: DraftRow, o: OutboxRow | null, opts: CardRenderOptions, s
 }
 
 /** Why a reply's row was cancelled or expired, in his words. */
-function cancelWords(d: DraftRow, o: OutboxRow): string {
+/** Whose words the AI wrote this reply from — his answer to its question, or a lesson — while the words are still its own. */
+function writtenFromLine(d: DraftRow, opts: CardRenderOptions): string | null {
+  const { fromLesson, fromAnswer } = (d.policy ?? {}) as Partial<DraftPolicyJson>;
+  if (fromLesson) {
+    const by = doerFor(fromLesson.by, opts.reader);
+    if (by === 'you') return FROM_LESSON_LINE;
+    return by.name ? `📝 ${by.name}ning tuzatishi asosida qayta yozildi.` : '📝 Tuzatish asosida qayta yozildi.';
+  }
+  if (fromAnswer) {
+    const by = doerFor(fromAnswer.by, opts.reader);
+    if (by === 'you') return FROM_ANSWER_LINE;
+    return by.name ? `✍️ ${by.name}ning javobi asosida yozildi.` : '✍️ Savolga berilgan javob asosida yozildi.';
+  }
+  return null;
+}
+
+/** Why the draft was superseded, in words — the ones that tell of a person's act by who did it (review OWN-1). */
+function staleWords(d: DraftRow, opts: CardRenderOptions): string | undefined {
+  const p = (d.policy ?? {}) as Partial<DraftPolicyJson> & { stale?: string };
+  const code = p.stale ?? '';
+  const told = STALE_WORDS_OF[code];
+  if (told) {
+    // The question's own answer names its person; a 💵 and a case's answer are on other rows, and name nobody here.
+    const by = doerFor(code === 'owner_answered' ? p.ownerAnswer?.by : null, opts.reader);
+    if (by !== 'you') return told(by.name);
+  }
+  return STALE_WORDS[code as keyof typeof STALE_WORDS];
+}
+
+function cancelWords(d: DraftRow, o: OutboxRow, opts: CardRenderOptions): string {
   const why = (o.lastError ?? '').split(':')[0]!.trim();
   // «Too old» in the age THIS draft's clock kept (SPEC-P2-v2 K2): a week for his 💵, never «24 soat» about it.
   if (why === 'anchor_too_old') return `xabar ${anchorAgeWords(anchorMaxAgeMsFor(d))} eski`;
-  return CANCEL_WORDS[why] ?? 'bekor qilindi';
+  // What a person did, told by who did it (review OWN-1): the take-back's audit row names him; the rest name nobody.
+  const doer = doerFor(why === CANCELLED_BY_HOLDER ? opts.takenBackBy : null, opts.reader);
+  const told = CANCEL_WORDS_OF[why];
+  return doer !== 'you' && told ? told(doer.name) : (CANCEL_WORDS[why] ?? 'bekor qilindi');
 }
 
 /**
@@ -432,7 +504,7 @@ function cancelWords(d: DraftRow, o: OutboxRow): string {
  * did not: on its way, the last one sent (every part went), or where the turn ended. «1/3 yuborildi» first, so the
  * count reads the same whatever came after it; a part that ended the turn is named by its place.
  */
-function turnLine(d: DraftRow, o: OutboxRow, went: number, of: number): string {
+function turnLine(d: DraftRow, o: OutboxRow, went: number, of: number, opts: CardRenderOptions): string {
   const count = `${went}/${of} yuborildi`;
   const part = o.partNo ?? went + 1;
   switch (o.status) {
@@ -442,7 +514,7 @@ function turnLine(d: DraftRow, o: OutboxRow, went: number, of: number): string {
       return `⚠️ ${count} · ${part}-xabar yuborilmadi: ${sendFailWords(o.lastError)}.`;
     case 'cancelled':
     case 'expired':
-      return `✖ ${count} · qolgani yuborilmadi — ${cancelWords(d, o)}.`;
+      return `✖ ${count} · qolgani yuborilmadi — ${cancelWords(d, o, opts)}.`;
     case 'unknown':
       return `❓ ${count} · ${part}-xabar yuborildimi — noma’lum. Telegramda tekshiring, qayta yuborilmaydi.`;
     default:
@@ -787,11 +859,11 @@ export type CardCopy = ReturnType<typeof cardExtra> & { kbAsk: boolean; text: st
 
 /**
  * The draft's card, read once and drawn for any reader (stage 1b P3): the stored draft, its outbox turn, «o'zi
- * yuborish»'s state, the facts one line needs, and who speaks for its account. `draw(sight, knows, deputyLine)` is the
- * card as ONE reader may read it — law 4 (`sight`, §5: the VED never reads a price on it, a seller never the VED's
- * figure), the right to teach (`knows`, speakers `mayApprove`: 📝 and «remember this answer» are the account's or its
- * supervisor's, never the deputy's) and, on the deputy's copy of a card that climbed, why it came (`deputyLine`) —
- * drawn once per combination, however many copies ask. The keyboard's digest is the stored draft's whoever reads.
+ * yuborish»'s state, the facts one line needs, and who speaks for its account. `draw(readerId, …)` is the card as ONE
+ * reader may read it — «siz» only where he did the thing himself (card-reader.ts), law 4 (`sight`, §5: the VED never
+ * reads a price on it, a seller never the VED's figure), the right to teach (`knows`, speakers `mayApprove`: 📝 and
+ * «remember this answer» are the account's or its supervisor's, never the deputy's) and, on the deputy's copy of a
+ * card that climbed, why it came (`deputyLine`). The keyboard's digest is the stored draft's whoever reads.
  *
  * ONE drawer for every redraw of every copy (`refreshAgentCard`) and for the copy a climb sends to the deputy
  * (agent/escalate.ts): a copy that arrives by escalation reads exactly as the next redraw draws it. On the pool — the
@@ -800,7 +872,11 @@ export type CardCopy = ReturnType<typeof cardExtra> & { kbAsk: boolean; text: st
 export async function agentCardDrawer(
   draftId: string,
   extraNotes: string[] = [],
-): Promise<{ draft: DraftRow; speakers: Speakers; draw: (sight: CardSight, knows: boolean, deputyLine: boolean) => CardCopy } | null> {
+): Promise<{
+  draft: DraftRow;
+  speakers: Speakers;
+  draw: (readerId: string, sight: CardSight, knows: boolean, deputyLine: boolean) => CardCopy;
+} | null> {
   const [d] = await db.select().from(agentDrafts).where(eq(agentDrafts.id, draftId));
   if (!d) return null;
   // The reply as ONE row however many messages it is (stage 1b P1) — the card says «1/3 yuborildi».
@@ -822,8 +898,12 @@ export async function agentCardDrawer(
   // And as one reader may TEACH on it (`knows`, speakers `mayApprove`): 📝 and «remember this answer» are knowledge —
   // the account's or its supervisor's, never the deputy's — so the deputy's copy draws neither.
   const speakers = await seatSpeakers(d.managerUserId);
-  const variant = (sight: CardSight, knows: boolean, deputyLine: boolean): CardCopy => {
-    const { text, tooLong } = renderDraftCardFull(d, o ?? null, extraNotes, { surface: 'bot', deputyLine, humanPauseMin, humanWroteAt, openCalcCap, landedLabel, auto, sight });
+  // Whose deeds the card tells, by name — for the copy of whoever did not do them (review OWN-1).
+  const takenBackBy = o ? ((await takenBackByOf([o])).get(o.id) ?? null) : null;
+  const names = await personNames([...deedsOf(d), takenBackBy]);
+  const draw = (readerId: string, sight: CardSight, knows: boolean, deputyLine: boolean): CardCopy => {
+    const reader = { id: readerId, sole: soleReader(speakers, readerId), names };
+    const { text, tooLong } = renderDraftCardFull(d, o ?? null, extraNotes, { surface: 'bot', reader, takenBackBy, deputyLine, humanPauseMin, humanWroteAt, openCalcCap, landedLabel, auto, sight });
     const sendable = cardDrawsSend({ blocked: d.blocked || tooLong, status: d.status, ownText: d.finalBody !== null });
     return {
       ...cardExtra({
@@ -846,20 +926,29 @@ export async function agentCardDrawer(
       text,
     };
   };
-  const variants = new Map<string, CardCopy>();
-  return {
-    draft: d,
-    speakers,
-    draw: (sight, knows, deputyLine) => {
-      const key = `${sight}:${knows}:${deputyLine}`;
-      let copy = variants.get(key);
-      if (!copy) {
-        copy = variant(sight, knows, deputyLine);
-        variants.set(key, copy);
-      }
-      return copy;
-    },
-  };
+  return { draft: d, speakers, draw };
+}
+
+/** Everybody a card's own row names as having done something it tells — the ids `personNames` reads. */
+export function deedsOf(d: Pick<DraftRow, 'decidedBy' | 'policy'>): (string | null | undefined)[] {
+  const p = (d.policy ?? {}) as Partial<DraftPolicyJson>;
+  return [d.decidedBy, p.editing?.by, p.answering?.by, p.ownerAnswer?.by, p.fromAnswer?.by, p.fromLesson?.by];
+}
+
+/**
+ * Who took each of these replies back — the cancel's audit row (decide `afterMachinePress`, web-thread
+ * `cancelAgentReply`: both write it in the cancel's own transaction, keyed by the outbox row). Asked only of rows whose
+ * reason says a person did; a cancel whose audit names nobody is told without a name.
+ */
+export async function takenBackByOf(rows: readonly Pick<OutboxRow, 'id' | 'lastError'>[], handle: Db | Tx = db): Promise<Map<string, string>> {
+  const ids = rows.filter((o) => o.lastError === CANCELLED_BY_HOLDER).map((o) => o.id);
+  if (ids.length === 0) return new Map();
+  const found = await handle
+    .select({ outboxId: auditLog.entityId, actorId: auditLog.actorId })
+    .from(auditLog)
+    .where(and(eq(auditLog.entityType, 'agent_outbox'), inArray(auditLog.entityId, ids), eq(auditLog.action, 'status_change')))
+    .orderBy(asc(auditLog.createdAt));
+  return new Map(found.flatMap((f) => (f.outboxId && f.actorId ? [[f.outboxId, f.actorId] as const] : [])));
 }
 
 /**
@@ -891,7 +980,7 @@ export async function refreshAgentCard(draftId: string, extraNotes: string[] = [
     // (`owner_reminded_at`, agent/escalate.ts — inherited by the draft that takes an escalated one's place), and only
     // an account WITH a deputy reads it so: elsewhere that column is the one-off reminder's claim.
     const deputyLine = d.ownerRemindedAt !== null && speakers.deputy !== null && row.userId.toLowerCase() === speakers.deputy;
-    const extra = drawer.draw(sight, knows, deputyLine);
+    const extra = drawer.draw(row.userId, sight, knows, deputyLine);
     const [written] = await db
       .update(notifications)
       .set({ payload: sql`${notifications.payload} || ${JSON.stringify(extra)}::jsonb` })

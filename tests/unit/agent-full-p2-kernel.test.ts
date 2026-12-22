@@ -324,7 +324,7 @@ describe('ONE anchor clock (K2)', () => {
     expect(noQuestionWhy({ outcome: 'skipped', reason: 'no_fresh_inbound' })).toContain('24 soatdan');
     expect(noQuestionWhy({ outcome: 'skipped', reason: 'no_fresh_inbound' }, 7 * DAY)).toContain('7 kundan');
     expect(noQuestionWhy({ outcome: 'refused', reason: 'too_old' }, 7 * DAY)).toContain('7 kundan');
-    expect(noQuestionWhy({ outcome: 'refused', reason: 'human_active' }, 7 * DAY)).toContain("o'zingiz yozayapsiz");
+    expect(noQuestionWhy({ outcome: 'refused', reason: 'human_active' }, 7 * DAY)).toContain('odam yozishyapti');
   });
 
   it('the eligibility rule reads the run’s OWN clock (a REQUIRED fact): a week passes 6 d 23 h and refuses 7 d 1 h', () => {

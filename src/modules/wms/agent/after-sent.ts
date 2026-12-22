@@ -192,7 +192,7 @@ export const OFFER_REFUSAL_WORDS: Record<string, string> = {
 export const OFFER_WORDS = {
   written: (total: number) => `💳 Kartaga yozildi: ${dollars(total)} $`,
   notWritten: (why: string) => `💳 Kartaga yozilmadi: ${why}`,
-  ownText: 'narxni o‘zingiz yozdingiz — kartaga qo‘lda kiriting',
+  ownText: 'narx qo‘lda yozilgan (✏️) — kartaga ham qo‘lda kiriting',
   noSeat: 'AI o‘rni belgilanmagan',
   seatMoved: 'AI o‘rni boshqa foydalanuvchida',
   behind: 'server hali yangilanmagan',

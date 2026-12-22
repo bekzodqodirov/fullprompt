@@ -7,7 +7,8 @@ import { offerStandsSql, releasedOfferWhere } from '../calc/workspace';
 import { autoPayload } from './auto-card';
 import { countdownMayRide, recordAutoVerdictInTx, settleSupersededAuto, type AutoPlan } from './auto-send';
 import { cardAsks, cardDrawsSend, cardExtra, cardTeaches, digestBody } from './card';
-import { renderDraftCardFull, type DraftRow } from './card-io';
+import { deedsOf, renderDraftCardFull, type DraftRow } from './card-io';
+import { personNames, soleReader } from './card-reader';
 import { lockCaseForRelay, markCaseRelayed, pointCaseHolding } from './cases';
 import { bindMoved, chatIdentity, identityLabel, type AgentContext, type ChatReading } from './context';
 import { cardSightFor, mayApprove, recipientsOf, seatSpeakers, type CardSight } from './speakers';
@@ -486,16 +487,15 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
     // once escalated, the deputy), each drawn at THAT person's sight (law 4, §5: a VED never reads a price on it, a
     // seller never the VED's figure) and with THAT person's right to teach (`knows` — 📝 is knowledge, the
     // supervisor's and never the deputy's, speakers `mayApprove`) — and, on the deputy's copy of an inherited
-    // escalation, why it reached the deputy (`deputy`, card-io `DEPUTY_LINE`): drawn once per combination, not once per
-    // person.
-    const drawn = new Map<string, { text: string; extra: Record<string, unknown> }>();
-    const drawnCard = (sight: CardSight, knows: boolean, deputy: boolean): { text: string; extra: Record<string, unknown> } => {
-      const key = `${sight}:${knows}:${deputy}`;
-      const have = drawn.get(key);
-      if (have) return have;
+    // escalation, why it reached the deputy (`deputy`, card-io `DEPUTY_LINE`).
+    // …and by who did what the card tells (card-reader.ts): a reply written from one of the pair's answer says «sizning»
+    // to him alone. The names are read on this transaction, and only when the draft carries such a mark.
+    const names = await personNames(deedsOf(row), tx);
+    const drawnCard = (readerId: string, sight: CardSight, knows: boolean, deputy: boolean): { text: string; extra: Record<string, unknown> } => {
+      const reader = { id: readerId, sole: soleReader(speakers, readerId), names };
       // A card too long to show what ✅ approves draws no ✅ — the text says so, and the keyboard agrees (card-io). The
       // length is the recipient's own: a figure masked for the VED is a longer text than the figure.
-      const { text, tooLong } = renderDraftCardFull(row, null, [], { deputyLine: deputy, auto, sight });
+      const { text, tooLong } = renderDraftCardFull(row, null, [], { reader, deputyLine: deputy, auto, sight });
       const sendable = cardDrawsSend({ blocked: row.blocked || tooLong, status: row.status, ownText: false });
       const extra = {
         ...cardExtra({
@@ -524,9 +524,7 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
         // does not go after all takes the silence back (auto-send `ringSilentCard`).
         silent: auto?.state === 'waiting' && n.autoPlan?.holdSec === 0,
       };
-      const card = { text, extra };
-      drawn.set(key, card);
-      return card;
+      return { text, extra };
     };
     // His answer's redraft never rides the question's card (§2.2), nor his lesson's rewrite the card it replaces
     // (§3.4), nor the reply his answer to the AI's question became the card it takes the place of (stage 1b P2): a push
@@ -535,6 +533,7 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
     let retargeted = false;
     for (const userId of recipientsOf(speakers, inherited !== null)) {
       const { text, extra } = drawnCard(
+        userId,
         await cardSightFor(userId, tx),
         mayApprove(userId, speakers),
         inherited !== null && userId === speakers.deputy,

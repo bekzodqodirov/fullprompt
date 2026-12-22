@@ -21,7 +21,8 @@ import type { AviaDays } from '../../platform/settings/service';
 import { guardForUser } from '../crm/account-guard';
 import { seesAllTg } from '../crm/conversations';
 import { cardDigest, cardDrawsSend, cardTeaches, digestBody, joinedBody, lessonRewritingNow } from './card';
-import { answeredNow, cardReadsFor, renderDraftCardFull } from './card-io';
+import { answeredNow, cardReadsFor, deedsOf, renderDraftCardFull, takenBackByOf } from './card-io';
+import { answerHead, doerFor, personNames, soleReader } from './card-reader';
 import { autoCountingDown } from './auto-card';
 import { autoCardStatesFor, readAutoConfig, type AutoCardState, type AutoConfig } from './auto-send';
 import { agentAutoReady, agentFullP1Ready, agentFullP2Ready, agentOwnerConnected, agentTablesReady, type AgentConfig } from './config';
@@ -195,23 +196,29 @@ function toWeb(
   waitingInChat = 0,
   auto: AutoCardState | null = null,
   reads: { openCalcCap: number | null; landedLabel: string | null } = { openCalcCap: null, landedLabel: null },
+  /** Who did what these cards tell — names by id, and who took a reply back by its outbox row (card-reader.ts). */
+  deeds: { names: ReadonlyMap<string, string>; takenBack: ReadonlyMap<string, string> } = { names: new Map(), takenBack: new Map() },
 ): WebDraft {
-  const { kb, kbToken, ownerAnswer } = (d.policy ?? {}) as { kb?: string; kbToken?: string; ownerAnswer?: { text?: unknown } };
+  const { kb, kbToken, ownerAnswer } = (d.policy ?? {}) as { kb?: string; kbToken?: string; ownerAnswer?: { text?: unknown; by?: string } };
   // His ✍️ answer (spec SPEC-P1-v2 §2.3): the fact the «remember» buttons save, shown on the card they sit under.
   const answered = typeof ownerAnswer?.text === 'string' && ownerAnswer.text.trim() !== '' ? ownerAnswer.text : null;
   // The page lists live and approved drafts only, so no line here names his own reply's pause.
   // The cap and the landed card the bot's copy names too (card-io `cardReadsFor`) — one figure on both surfaces.
+  // Who decides it, by the presses' own predicates over the facts read once for the page (`pageReader`).
+  const speakers = speakersOf(d.managerUserId, reader.facts);
+  // …and «siz» only where the reader did the thing himself (review OWN-1) — a super_admin supervising is told by name.
+  const cardReader = { id: reader.id, sole: soleReader(speakers, reader.id), names: deeds.names };
   // Drawn in the reader's own sight (stage 1b P3, law 4): the bot's copy of this card to him says the same words.
   const card = renderDraftCardFull(d, o, [], {
     surface: 'web',
     auto,
     openCalcCap: reads.openCalcCap,
     landedLabel: reads.landedLabel,
+    reader: cardReader,
+    takenBackBy: o ? (deeds.takenBack.get(o.id) ?? null) : null,
     sight: reader.sight,
   });
   const sendable = cardDrawsSend({ blocked: d.blocked || card.tooLong, status: d.status, ownText: d.finalBody !== null });
-  // Who decides it, by the presses' own predicates over the facts read once for the page (`pageReader`).
-  const speakers = speakersOf(d.managerUserId, reader.facts);
   const speaks = maySpeak(reader.id, speakers);
   const knows = mayApprove(reader.id, speakers);
   const onSeat = seatSpeaksFor(d.managerUserId, reader.facts);
@@ -232,7 +239,7 @@ function toWeb(
     // Keyed (card `cardDigest`): a reader the price is hidden from presses ✅ on it (his q7 a) and cannot read the
     // figure back out of the digest.
     digest: webDigest(d),
-    cardText: answered ? `${card.text}\n\n✍️ Javobingiz: «${priceWordsFor(reader.sight, answered)}»` : card.text,
+    cardText: answered ? `${card.text}\n\n✍️ ${answerHead(doerFor(ownerAnswer?.by, cardReader))}: «${priceWordsFor(reader.sight, answered)}»` : card.text,
     chatHref: chatHrefOf(d),
     createdAt: d.createdAt,
     outbox: o ? { id: o.id, status: o.status, nextStepAt: o.nextStepAt, readDone: o.readDone, step: o.step } : null,
@@ -389,6 +396,10 @@ export async function webDrafts(viewer: WebViewer, now = new Date()): Promise<{
         .map(async (r) => [r.d.id, await cardReadsFor(r.d)] as const),
     ),
   );
+  // Whose deeds the cards tell, in one read for the page — none when nothing on it names a person (review OWN-1).
+  const takenBack = await takenBackByOf([...turns.values()]);
+  const names = await personNames([...[...liveRows, ...waitingRows, ...rememberRows].flatMap((r) => deedsOf(r.d)), ...takenBack.values()]);
+  const deeds = { names, takenBack };
   const live = liveRows.map((r) =>
     toWeb(
       r.d,
@@ -398,13 +409,14 @@ export async function webDrafts(viewer: WebViewer, now = new Date()): Promise<{
       waitingIn.get(`${r.d.managerUserId}:${String(r.d.peerId)}`) ?? 0,
       autos.get(r.d.id) ?? null,
       reads.get(r.d.id),
+      deeds,
     ),
   );
   return {
     pending: live.filter((d) => !d.needsOwner),
     questions: live.filter((d) => d.needsOwner),
-    remember: rememberRows.map((r) => toWeb(r.d, o(r.d.id), r.holder, reader, 0, null, reads.get(r.d.id))),
-    waiting: waitingRows.map((r) => toWeb(r.d, o(r.d.id), r.holder, reader, 0, autos.get(r.d.id) ?? null, reads.get(r.d.id))),
+    remember: rememberRows.map((r) => toWeb(r.d, o(r.d.id), r.holder, reader, 0, null, reads.get(r.d.id), deeds)),
+    waiting: waitingRows.map((r) => toWeb(r.d, o(r.d.id), r.holder, reader, 0, autos.get(r.d.id) ?? null, reads.get(r.d.id), deeds)),
   };
 }
 
