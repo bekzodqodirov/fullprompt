@@ -4181,8 +4181,8 @@ was the first review's blocker (#1903), and the counter re-reading its own expec
 digits retyped fire no change event, so a moved line has a one-tap «to'g'ri». A partial return is a count too, so it ends the
 trust in scanned names (`partCameBackSql`, #1915); a press over 200 cartons commits in chunks and is RESUMED by its own id. `client_notices.sent_at` of `arrived_uz` is a CLOCK now (moved by the re-arming landing, kept by
 skips). Judged by four lenses, reviewed as built by three with a skeptic each (25 upheld, 0 refuted), the FIXES
-reviewed (10 upheld), and those answers checked twice more (7 upheld, then nits only) — 0 refuted, all fixed. DEPLOY: `/api/version` today, tg-listen rebuilt, the accountant's Telegram linked, issuing
-warehouses ticked and keepers scoped. OPEN with him: the act «× N» or codes; codes joined by a shared phone.
+reviewed (10 upheld), and those answers checked twice more (7 upheld, then nits only) — 0 refuted, all fixed. His «sen aytgandek» to the two questions = 1a 2a, as shipped. DEPLOY: `/api/version` today, tg-listen rebuilt, the accountant's Telegram linked, issuing
+warehouses ticked and keepers scoped.
 
 **Latest migration: 0154** (`tariff_lists`, `when` …133; ledger must reach **155**). Before
 it: 0153 (`taxrefund_bitimsiz`, `when` …132). Before
@@ -4376,6 +4376,9 @@ must read **153** (0151 and 0152 together if 1a's deploy had not run) and `/api/
 refund + bitimsiz round (0153) must read **154** and `/api/version` today.
 **Then he CONFIRMED 154** («deploy qildim 154 chiqdi», 2026-12-04, after PR #160 — merged by me at his «ozing merge
 qil»), so everything through #1867 is LIVE. The tariff-lists round (0154) must read **155** and `/api/version` today.
+**Then he CONFIRMED 155** (2026-12-22, his paste after PR #167: count 155, `migrate` Exited (0), app healthy, tg-listen
+recreated, build 2026-12-22 17:52 UTC), so EVERYTHING through #1916 is LIVE. A step list looks at the dump with `docker
+compose exec -T backup …`, NEVER `run` (#1917: the entrypoint is a loop, `run` hangs and leaves a second nightly backup).
 Never carry this number over from a previous session: read it
 (`ls src/modules/platform/db/migrations/*.sql | wc -l`) before writing the
 owner a step list, because the count is the only check that separates «the

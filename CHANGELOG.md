@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-12-22 — Yangilash qo'llanmasidagi zaxira buyrug'i tuzatildi
+
+Dasturning o'zida hech narsa o'zgarmadi, migratsiya yo'q — serverni yangilash shart emas.
+
+- Men bergan «zaxirani ko'rish» buyrug'i (`docker compose run … backup …`) noto'g'ri edi: ro'yxatni ko'rsatmasdan osilib
+  qolardi va serverda har kecha zaxira oladigan ortiqcha nusxani yoqib qo'yardi. Sizda shunday ikkita nusxa turibdi. Zaxiralar
+  buzilmagan, faqat diskda joy ko'proq band bo'lgan.
+- To'g'risi: `docker compose exec -T backup sh -c 'ls -lh /backups | tail -3'`. Qo'llanmaning hamma joyida almashtirildi.
+
 ## 2026-12-22 — Yuk berish: taqiqsiz, sanab, mashina raqami bilan
 
 So'rovingiz: «yuk berishda hatolik chiqib qolyabti qarzga berish degan strickt rulelarni olib tashla va yuklarni
@@ -56,7 +65,7 @@ qurilsin.** Qadamlar: `docs/UPDATE.md` → «Yuk berish — sanab, taqiqsiz».
   bergani bilan yoziladi.
 - **O'zgarmadi:** bitimdagi «muddat» va to'lov va'dasi, narxsiz yuklar ro'yxati, Balans.
 
-### Savollar (shoshilinch emas)
+### Savollar — javobingiz: «sen aytgandek» (1 a, 2 a — hozir shunday ishlaydi)
 1. Akt (PDF) da sanab berilgan yuk qanday yozilsin?
    - a) ⭐ bitta qatorda: «O'yinchoq × 45» — sanab berilganda aynan qaysi karobkalar ketganini tizim bilmaydi;
    - b) oldingidek har karobkaning kodi alohida yozilsin.

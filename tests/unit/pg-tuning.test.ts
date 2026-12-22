@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -73,5 +73,27 @@ describe('the self-healing half of docker-compose.yml (B9)', () => {
     expect(names.length).toBeGreaterThan(5);
     for (const name of names) expect(blockOf(name), name).toMatch(/\n {4}logging: \*logging\n/);
     expect(compose).toMatch(/x-logging: &logging\n {2}driver: json-file\n {2}options:\n {4}max-size: '10m'/);
+  });
+});
+
+describe('the backup service is a loop, so a step list may only `exec` in it (#1917)', () => {
+  const root = path.join(__dirname, '../..');
+  const compose = readFileSync(path.join(root, 'docker-compose.yml'), 'utf8');
+
+  it('its entrypoint swallows whatever `run` is given', () => {
+    // If this ever changes, the rule below may go with it.
+    expect(/\n {2}backup:\n([\s\S]*?)(?=\n {2}\S|\n\S)/.exec(compose)?.[1]).toContain("entrypoint: ['/bin/sh', '-c', 'while true;");
+  });
+
+  it('no document tells the owner to `run` it', () => {
+    // It hung on his server and left two more nightly backups running for weeks.
+    const docs = readdirSync(path.join(root, 'docs'), { recursive: true, encoding: 'utf8' })
+      .filter((file) => file.endsWith('.md'))
+      .map((file) => path.join('docs', file));
+    expect(docs).toContain(path.join('docs', 'UPDATE.md'));
+    for (const file of docs) {
+      const text = readFileSync(path.join(root, file), 'utf8');
+      expect(text.match(/docker compose [^\n|&;`]*\brun\b[^\n|&;`]* backup\b(?!-)/g) ?? [], file).toEqual([]);
+    }
   });
 });

@@ -9,10 +9,14 @@
 ```bash
 cd ~/gsr                    # loyiha papkasi
 docker compose exec -T backup /backup.sh
-docker compose run --rm -T backup sh -c 'ls -lh /backups | tail -3'
+docker compose exec -T backup sh -c 'ls -lh /backups | tail -3'
 ```
 
 Yangi `gsr-YYYYMMDD-HHMMSS.dump` fayli ko'rinishi kerak (o'lchami 0 bo'lmasin).
+
+`backup` xizmatida faqat `exec` ishlating, `run` emas: `run` ro'yxatni ko'rsatmaydi — har kecha zaxira oladigan
+IKKINCHI nusxani yoqib, o'sha yerda osilib qoladi (DECISIONS #1917). `docker compose ps -a` da `gsr-backup-run-…`
+turgan bo'lsa, u shundan qolgan; `docker rm -f <nomi>` bilan o'chiriladi — zaxira fayllari alohida joyda, ularga tegmaydi.
 Nusxani kompyuteringizga ham olib qo'ying:
 
 ```bash
@@ -435,7 +439,7 @@ tg-listen yangi ro‘yxatni eski qoida bilan o‘qib, AI javoblarini to‘xtatib
 
    ```bash
    cd ~/gsr && docker compose exec -T backup /backup.sh
-   cd ~/gsr && docker compose run --rm -T backup sh -c 'ls -lh /backups | tail -3'
+   cd ~/gsr && docker compose exec -T backup sh -c 'ls -lh /backups | tail -3'
    ```
 
 2. **PR merge qilinganidan KEYIN**:
@@ -495,7 +499,7 @@ kodini o‘z ichiga oladi.
 
    ```bash
    cd ~/gsr && docker compose exec -T backup /backup.sh
-   cd ~/gsr && docker compose run --rm -T backup sh -c 'ls -lh /backups | tail -3'
+   cd ~/gsr && docker compose exec -T backup sh -c 'ls -lh /backups | tail -3'
    ```
 
 2. **PR merge qilinganidan KEYIN**:
@@ -545,7 +549,7 @@ bo‘limlari hali bajarilmagan bo‘lsa, ulardagi **tg-listen ni qayta qurish** 
 
    ```bash
    cd ~/gsr && docker compose exec -T backup /backup.sh
-   cd ~/gsr && docker compose run --rm -T backup sh -c 'ls -lh /backups | tail -3'
+   cd ~/gsr && docker compose exec -T backup sh -c 'ls -lh /backups | tail -3'
    ```
 
 2. **PR merge qilinganidan KEYIN**:
@@ -593,7 +597,7 @@ Migratsiya **yo'q**, son **152** bo'lib qoladi. Shuning uchun kod yangilanganini
 
    ```bash
    cd ~/gsr && docker compose exec -T backup /backup.sh
-   cd ~/gsr && docker compose run --rm -T backup sh -c 'ls -lh /backups | tail -3'
+   cd ~/gsr && docker compose exec -T backup sh -c 'ls -lh /backups | tail -3'
    ```
 
 2. **PR merge qilinganidan KEYIN**:
@@ -658,7 +662,7 @@ keyin bilim bazasiga **bitta buyruq** yuritiladi (avia muddati).
 
    ```bash
    cd ~/gsr && docker compose exec -T backup /backup.sh
-   cd ~/gsr && docker compose run --rm -T backup sh -c 'ls -lh /backups | tail -3'
+   cd ~/gsr && docker compose exec -T backup sh -c 'ls -lh /backups | tail -3'
    ```
 
    Eng yangi `gsr-YYYYMMDD-HHMMSS.dump` bugungi va o‘lchami 0 emas bo‘lsin. Bo‘lmasa — to‘xtang, davom etmang.

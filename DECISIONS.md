@@ -11547,3 +11547,12 @@ TAS1 reloaded the list under AND (#975 through a new door); a press refused afte
 «busy» on the second chunk of a big lot was read as «nothing was written», with a one-tap button to add the whole number
 again. The last is why «N ta — to'g'ri» is never drawn under a refusal, and why a cut press is finished by the service that
 knows how far it got, not by a keeper's arithmetic.
+
+1917. **`docker compose run … backup <command>` never runs the command.** The service's entrypoint is `/bin/sh -c 'while true; do
+/backup.sh; sleep 86400; done'`, so whatever follows becomes `$0`, `$1`… of that loop: the «look at the dump» line of
+docs/UPDATE.md, repeated in six step lists, printed nothing, hung, and left another nightly backup running for good. Seen in
+the owner's own `ps -a` after the 2026-12-22 deploy: `gsr-backup-run-…` ×2, two months and five weeks old, each writing its
+own dump every day into the same volume beside the real one. Nothing was lost; the disk paid. The line is `exec` now, and
+`pg-tuning.test.ts` refuses `run` on that service in any document. RULE: a step list is code nobody runs here — read a
+command against the service it names before writing it for him, and read the WHOLE `ps -a` he pastes, not the three rows asked
+about.
