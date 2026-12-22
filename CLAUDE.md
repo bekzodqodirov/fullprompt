@@ -192,6 +192,7 @@ pnpm build && pnpm e2e  # 44 e2e
 | The nightly database dump in the owner's Telegram; restoring from it; the off-site options for photographs | `docs/BACKUP.md` (first section and «Tiklash»), DECISIONS #1918-#1927 — his «2b qogani yulduzcha» of 2026-12-22, BUILT, no migration |
 | «Pul qayerga ketdi» — every cost and expense in one place, the twin alarm, the filter's own total, money with counterparties | `docs/SARFLAR.md` — §8 binding, §9 as built, §10 = the filter and the counterparties (2026-12-22) |
 | **Handing cargo out** — the counter by COUNT and by truck, no debt / price ban, «Qaytarish», the keeper counting his own truck in | `docs/YUK-BERISH.md` — his message and «1 b / 2 b / qolgani yulduzcha» of 2026-12-22, BUILT, no migration; **§7 is binding** (as judged and as built) |
+| The tarkib's Chinese names (translator + AI check, nobody confirms), the tarkib instead of the warehouse's word everywhere, «退税 / Tax refund» as words on the papers, «invoysni mijoz o'zi beradi» | `docs/TARKIB-XITOYCHA.md` — his items 5, 6, 8 and answers of 2026-12-22, BUILT; migration 0155 |
 
 ## State — 2026-08-23
 
@@ -4204,7 +4205,7 @@ itself could not finish on a server newer than the dump) and the fixes three tim
 never write a page of paste-in restore lines again (#1926: the first rewrite dropped the live base on a mistyped name). DEPLOY: `/api/version` today, the `backup` container must be recreated
 (`up -d` does it), he checks his name on Boshqaruv → «Zaxira nusxa».
 
-**Round — Sarflar: filtr tepada, kontragent pullari (2026-12-22; DECISIONS #1928-#1930; NO migration, ledger 155; spec
+**Round — Sarflar: filtr tepada, kontragent pullari (2026-12-22; DECISIONS #1928-#1929; NO migration of its own; with 0155 in the same deploy the ledger reads 156; spec
 `docs/SARFLAR.md` §10).** His item 4 («harajatlarni umumiy 1 joyda … kontrakentlarga berilgan pullar ham va kelgan
 pullar ham va filterlash»), answered «4 hammassi yulduzcha». `/accounting/sarflar` filled in, no new page. The filter
 answers with its own total (`spendFiltered` over the register's own `registerWhere`) and never moves the company's
@@ -4212,7 +4213,8 @@ figures; `kontragent` joined it. `accounting/partner-money.ts` = one row per cou
 / client paid the firm directly / balance now), never added to «Jami xarajat»; clients are one line. Two more XLSX
 sheets, a tile on «Buxgalteriya».
 
-**Latest migration: 0154** (`tariff_lists`, `when` …133; ledger must reach **155**). Before
+**Latest migration: 0155** (`tarkib_zh_client_invoice`, `when` …134; ledger must reach **156**). Before
+it: 0154 (`tariff_lists`, `when` …133). Before
 it: 0153 (`taxrefund_bitimsiz`, `when` …132). Before
 it: 0152 (`new_client_card`, `when` …131). Before
 it: 0151 (`agent_toliq_1a`, `when` …130). Before

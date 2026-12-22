@@ -24,6 +24,7 @@ import {
   type LotTotals,
 } from '@/modules/wms/receipts/composition-math';
 import { trimMeasure } from '@/modules/wms/receipts/card-totals';
+import { goodsPairText } from '@/modules/platform/text/goods-pair';
 import { DOCUMENT_PHOTO } from '@/components/photo-grades';
 import { TRUCKS_SLOT, WithTruckLabels } from '@/components/truck-labels';
 import { truckName } from '@/modules/platform/text/truck-name';
@@ -62,6 +63,8 @@ export interface PanelLine {
   id: string;
   seq: number;
   name: string;
+  /** The machine's Chinese name (0155); absent until it has one. */
+  nameZh?: string;
   pieces: number | null;
   cartons: number | null;
   kg: string;
@@ -342,7 +345,9 @@ export function CompositionPanel({
           <ul className="mt-2 space-y-1">
             {composition.lines.map((l) => (
               <li key={l.id} className="text-ink-700">
-                <span className="font-semibold">{l.name}</span>
+                <span className="font-semibold" data-testid="tarkib-line-name">
+                  {goodsPairText(l.nameZh ?? l.name, l.name)}
+                </span>
                 {' — '}
                 {[
                   l.cartons !== null ? `${l.cartons} ${t('cartonsShort')}` : t('mixedCartons'),

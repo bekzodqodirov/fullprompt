@@ -28,7 +28,7 @@ import { tillOptionsFor } from '@/modules/wms/costing/till-props';
 import { costSightFor, tillView } from '@/modules/wms/costing/cost-sight';
 import { mayPickTill } from '@/modules/wms/accounting/till-door';
 import { costEntriesFor } from '@/modules/wms/costing/service';
-import { lotRuShownSql } from '@/modules/wms/receipts/lot-name';
+import { lotRuShownSql, lotZhShownSql } from '@/modules/wms/receipts/lot-name';
 import { LotGoodsName } from '@/components/lot-goods-name';
 
 /** Crate detail: contents, measured dims, label, dissolve (spec 6.2). */
@@ -60,7 +60,7 @@ export default async function CrateDetailPage({ params }: { params: Promise<{ id
     .select({
       box: boxes,
       letter: receiptLots.letter,
-      productNameZh: receiptLots.productNameZh,
+      productNameZh: sql<string>`${lotZhShownSql(sql`${receiptLots}`)}`,
       // As SHOWN: a standing tarkib's «first +N», else the lot's own
       // (`receipts/lot-name.ts`, the owner's items 3-4 of 2026-11-10).
       productNameRu: sql<string | null>`${lotRuShownSql(sql`${receiptLots}`)}`,

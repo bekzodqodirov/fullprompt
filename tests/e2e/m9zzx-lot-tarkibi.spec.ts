@@ -203,9 +203,9 @@ test('the VED composes on the phone: no document demanded, the remainder per mea
   await expect(page.getByTestId('lot-tarkib').locator('a[href^="/api/attachments/"]')).toHaveCount(0);
   await page.reload();
   await expect(page.getByTestId('lot-tarkib')).toContainText('Клавиатура · Мышь');
-  // …and the card's lot header reads the tarkib's name where the Russian
-  // name stands (items 3-4): the first good and how many more.
-  await expect(lotCard.getByTestId('lot-name')).toHaveText(`${run.lotName} (Клавиатура +1)`);
+  // …and the card's lot header reads the tarkib's names alone — never the
+  // warehouse's (2026-12-22): the first good and how many more.
+  await expect(lotCard.getByTestId('lot-name')).toHaveText('Клавиатура +1');
 
   // The client's packing list can still be filed — uploaded from the editor
   // onto THIS prixod, chosen by itself, and cited by the next save.

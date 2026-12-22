@@ -295,7 +295,7 @@ test('the VED fills the tarkib from the client’s file on the phone: ticks the 
   expect(await page.evaluate(() => Object.keys(window.sessionStorage).filter((key) => key.startsWith('tarkib-read:')))).toEqual([]);
   await page.reload();
   await expect(page.getByTestId('lot-tarkib')).toContainText('Клавиатура · Мышь · Коврик для мыши');
-  await expect(page.locator(`#lot-${minted!.lotId}`).getByTestId('lot-name')).toHaveText(`${run.lotName} (Клавиатура +2)`);
+  await expect(page.locator(`#lot-${minted!.lotId}`).getByTestId('lot-name')).toHaveText('Клавиатура +2');
 });
 
 test('a refused reading is a sentence with the day’s count beside it — and the button comes back', async ({ page }) => {
