@@ -33,7 +33,7 @@ import { OUTBOX_WAITING, outboxTurnRowsFor, turnReachedSql, turnStatusSql, type 
 import { dayRunCounts, sendsToday } from './today';
 import type { ComposedAction } from './types';
 import { redraftable } from './lessons';
-import { hidesPrice, priceWordsFor } from './seat-cards';
+import { digestTells, hidesPrice, priceWordsFor } from './seat-cards';
 import {
   cardSightFor,
   mayApprove,
@@ -218,7 +218,10 @@ function toWeb(
     takenBackBy: o ? (deeds.takenBack.get(o.id) ?? null) : null,
     sight: reader.sight,
   });
-  const sendable = cardDrawsSend({ blocked: d.blocked || card.tooLong, status: d.status, ownText: d.finalBody !== null });
+  // A ✅ whose digest would tell this reader the figure his card hides is not drawn (review LEAK-2, no server key).
+  const tells = digestTells(reader.sight, joinedBody(d));
+  const blocked = d.blocked || card.tooLong || tells;
+  const sendable = cardDrawsSend({ blocked, status: d.status, ownText: d.finalBody !== null });
   const speaks = maySpeak(reader.id, speakers);
   const knows = mayApprove(reader.id, speakers);
   const onSeat = seatSpeaksFor(d.managerUserId, reader.facts);
@@ -231,14 +234,14 @@ function toWeb(
     status: d.status,
     kind: d.kind,
     needsOwner: d.needsOwner,
-    blocked: d.blocked || card.tooLong,
+    blocked,
     ownText: d.finalBody !== null,
     // The ✏️ box's prefill: the turn as ONE text (card `joinedBody`) — his words go as one message, and the card's
     // separator pasted back would reach the customer as text (stage 1b P1).
     body: canEdit ? joinedBody(d) : '',
     // Keyed (card `cardDigest`): a reader the price is hidden from presses ✅ on it (his q7 a) and cannot read the
     // figure back out of the digest.
-    digest: webDigest(d),
+    digest: tells ? '' : webDigest(d),
     cardText: answered ? `${card.text}\n\n✍️ ${answerHead(doerFor(ownerAnswer?.by, cardReader))}: «${priceWordsFor(reader.sight, answered)}»` : card.text,
     chatHref: chatHrefOf(d),
     createdAt: d.createdAt,

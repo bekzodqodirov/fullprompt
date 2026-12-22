@@ -4,6 +4,7 @@ import { db, pgClient } from '../src/modules/platform/db/client';
 import { tashkentDay, tashkentDayStart } from '../src/modules/platform/time/tashkent';
 import { readAgentConfig } from '../src/modules/wms/agent/config';
 import { censusDays, mediaWord, type CensusMessage } from '../src/modules/wms/agent/census';
+import { holdingLineSql } from '../src/modules/wms/agent/outbox-parts';
 
 /**
  * How many drafts the AI sotuvchi pilot would produce (review fit-14, his
@@ -77,6 +78,8 @@ async function main(): Promise<number> {
       LEFT JOIN tg_message_flags f ON f.message_id = m.id
      WHERE m.manager_user_id = ${owner}
        AND f.deleted_at IS NULL
+       -- «Aniqlashtiryapman» answers nothing (stage 1b P2): the customer's burst goes on across it, as the run reads it.
+       AND NOT ${holdingLineSql(sql.raw('m'))}
        AND m.sent_at >= ${since.toISOString()}::timestamptz
        AND m.sent_at <= now()
      ORDER BY m.peer_id, m.sent_at, m.tg_message_id`);

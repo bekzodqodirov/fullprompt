@@ -72,6 +72,13 @@ export const outboxPartColumns = {
 
 export type OutboxPartRow = typeof agentOutbox.$inferSelect & { partNo: number; partKind: string };
 
+/**
+ * Is this outbox row a holding line the CODE sent alone (holding `queueHoldingLine`: a draft of its own that nobody
+ * pressed)? What takes it back is what took its leave to go: «o‘zi yuborish» disarmed (config `disarmAutoInTx`), his
+ * switch off (holding `withdrawLoneHoldingLines`). `${agentOutbox}.draft_id`, never the bare column (#128).
+ */
+export const loneHoldingSql: SQL = sql`EXISTS (SELECT 1 FROM agent_drafts s WHERE s.id = ${agentOutbox}.draft_id AND s.policy ->> 'system' = 'holding')`;
+
 /** The drafts some rows belong to, each once, in the order first met. */
 export function draftsOf(rows: readonly { draftId: string }[]): string[] {
   return [...new Set(rows.map((r) => r.draftId))];

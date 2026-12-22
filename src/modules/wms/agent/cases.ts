@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { and, eq, inArray, isNotNull, isNull, lt, lte, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, lt, lte, ne, sql } from 'drizzle-orm';
 import { db, type Db, type Tx } from '../../platform/db/client';
 import { violatedUnique } from '../../platform/db/errors';
 import { agentCases } from '../../platform/db/schema';
@@ -163,17 +163,46 @@ export const caseLineWentSql = sql`EXISTS (
      AND o.status IN (${sql.join(OUTBOX_GOING.map((s) => sql`${s}`), sql`, `)}))`;
 
 /**
- * Did this one case's holding line go (`caseLineWentSql`)? Asked by the relay job (case-answer-job.ts) as it writes
- * the reply carrying his answer: that reply keeps the week (`policy.caseRelay.week`, anchor-clock.ts) only when the
- * customer was told «javobini shu yerga yozaman» — else it answers within the ordinary 24 hours, as any reply does.
+ * The line was written and DIED before it reached the customer — cancelled, too old, refused by Telegram — and no
+ * other row of that draft holds one on its way: the customer was told nothing (review SEND-4). A turn whose words he
+ * replaced with ✏️ has no holding row at all, and is not this.
  */
-export async function caseLineWent(caseId: string, handle: Db | Tx = db): Promise<boolean> {
+export const caseLineDiedSql = sql`(NOT ${caseLineWentSql} AND EXISTS (
+  SELECT 1 FROM agent_outbox o
+   WHERE o.draft_id = ${agentCases}.holding_draft_id
+     AND ${partKindSql(sql.raw('o'))} = 'holding'
+     AND o.status IN ('cancelled', 'expired', 'failed')))`;
+
+/**
+ * Was the customer TOLD we are asking — the case's holding line sent, or perhaps sent? Asked by the relay job
+ * (case-answer-job.ts) as it writes the reply carrying his answer: that reply keeps the week (`policy.caseRelay.week`,
+ * anchor-clock.ts) only when the customer reads «javobini shu yerga yozaman» — else it answers within the ordinary 24
+ * hours, as any reply does. A line still waiting to go is not told yet (review SEND-5): the week was once given on it,
+ * and the line could die in the queue with the reply left free to go days later to somebody who was told nothing.
+ */
+export async function caseCustomerTold(caseId: string, handle: Db | Tx = db): Promise<boolean> {
   const [row] = await handle
-    .select({ went: sql<boolean>`${caseLineWentSql}` })
+    .select({
+      told: sql<boolean>`EXISTS (
+        SELECT 1 FROM agent_outbox o
+         WHERE o.draft_id = ${agentCases}.holding_draft_id
+           AND ${partKindSql(sql.raw('o'))} = 'holding'
+           AND o.status IN ('sent', 'unknown'))`,
+    })
     .from(agentCases)
     .where(eq(agentCases.id, caseId))
     .limit(1);
-  return row?.went === true;
+  return row?.told === true;
+}
+
+/**
+ * Several cases of one chat locked in ONE order, their ids' (review DATA-3): a holding line's write took the newest
+ * question first and a 🙋 closed them oldest first, so the two could wait for each other until postgres ended one —
+ * the press, or the line. Every writer of more than one case goes through here before it writes.
+ */
+export async function lockCases(tx: Tx, caseIds: readonly string[]): Promise<void> {
+  if (caseIds.length === 0) return;
+  await tx.select({ id: agentCases.id }).from(agentCases).where(inArray(agentCases.id, [...caseIds])).orderBy(asc(agentCases.id)).for('update');
 }
 
 /**
@@ -198,6 +227,7 @@ export async function pointCaseHolding(
   opts: { openOnly: boolean },
 ): Promise<void> {
   if (caseIds.length === 0) return;
+  await lockCases(tx, caseIds);
   await tx
     .update(agentCases)
     .set({ holdingDraftId: draftId })
@@ -214,11 +244,12 @@ export async function pointCaseHolding(
  * The once-only claim of a case's CARD (`carded_at`): the asking run takes it beside its reply, the minute sweep when
  * the run did not (a run that died between the case and its card) — one card per case, never two. True when this
  * caller holds the claim; a case no longer open is never carded (nobody is asked a question already answered).
+ * `refusal`: why no holding line was written for it (`told_refusal`) — one fact with the card that says so.
  */
-export async function claimCaseCard(tx: Tx, caseId: string, now: Date): Promise<boolean> {
+export async function claimCaseCard(tx: Tx, caseId: string, now: Date, refusal: string | null = null): Promise<boolean> {
   const rows = await tx
     .update(agentCases)
-    .set({ cardedAt: now })
+    .set({ cardedAt: now, toldRefusal: refusal })
     .where(and(eq(agentCases.id, caseId), isNull(agentCases.cardedAt), eq(agentCases.status, 'open')))
     .returning({ id: agentCases.id });
   return rows.length > 0;
@@ -415,7 +446,18 @@ export async function expireUnansweredCases(
   return db
     .update(agentCases)
     .set({ status: 'expired', closedAt: now })
-    .where(and(eq(agentCases.status, 'open'), lt(agentCases.askedAt, cutoff)))
+    // Locked in `lockCases`' order; one somebody is writing to this second is next minute's.
+    .where(
+      inArray(
+        agentCases.id,
+        db
+          .select({ id: agentCases.id })
+          .from(agentCases)
+          .where(and(eq(agentCases.status, 'open'), lt(agentCases.askedAt, cutoff)))
+          .orderBy(asc(agentCases.id))
+          .for('update', { skipLocked: true }),
+      ),
+    )
     .returning({
       id: agentCases.id,
       managerUserId: agentCases.managerUserId,
@@ -475,9 +517,11 @@ export type ClosedCase = { id: string; was: 'open' | 'answered' };
  * `open` or `answered`, ends `closed` (a person speaks now; the AI asks nothing and relays nothing). `relayed` stays:
  * its reply is a draft, and the same press retired it. LAST in `takeChatInTx`, after the drafts — the order a relay
  * takes them in (`lockCaseForRelay`): a relay that locked first finishes and the take finds the case `relayed`; one that
- * comes after finds it `closed` and writes nothing (`question_gone`). One UPDATE per old status, because RETURNING
- * gives the NEW row and the audit wants the old. The probe asks the caller's handle (a missing table would abort its
- * transaction) — one migration behind there is no case to close.
+ * comes after finds it `closed` and writes nothing (`question_gone`). Both statuses are read and locked in ONE
+ * statement, in `lockCases`' order, before the one write: an UPDATE per status let an answer handed back between the two
+ * (`reopenAnsweredCase`) slip through open in a chat a person had taken (review DATA-4). The audit wants the status it
+ * was closed FROM, which is the one read. The probe asks the caller's handle (a missing table would abort its transaction) — one migration
+ * behind there is no case to close.
  */
 export async function closeCasesOfTakenChat(
   tx: Tx,
@@ -485,14 +529,16 @@ export async function closeCasesOfTakenChat(
   now: Date,
 ): Promise<ClosedCase[]> {
   if (!(await agentEngineReadyOn(tx))) return [];
-  const out: ClosedCase[] = [];
-  for (const was of ['open', 'answered'] as const) {
-    const rows = await tx
-      .update(agentCases)
-      .set({ status: 'closed', closedAt: now })
-      .where(and(eq(agentCases.managerUserId, chat.managerUserId), eq(agentCases.peerId, chat.peerId), eq(agentCases.status, was)))
-      .returning({ id: agentCases.id });
-    for (const r of rows) out.push({ id: r.id, was });
-  }
-  return out;
+  const waiting = await tx
+    .select({ id: agentCases.id, was: agentCases.status })
+    .from(agentCases)
+    .where(and(eq(agentCases.managerUserId, chat.managerUserId), eq(agentCases.peerId, chat.peerId), inArray(agentCases.status, ['open', 'answered'])))
+    .orderBy(asc(agentCases.id))
+    .for('update');
+  if (waiting.length === 0) return [];
+  await tx
+    .update(agentCases)
+    .set({ status: 'closed', closedAt: now })
+    .where(inArray(agentCases.id, waiting.map((c) => c.id)));
+  return waiting.map((c) => ({ id: c.id, was: c.was as ClosedCase['was'] }));
 }

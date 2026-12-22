@@ -23,6 +23,21 @@ vi.mock('@/modules/platform/jobs/boss', async (original) => ({
   enqueue: vi.fn(async () => {}),
 }));
 
+/** Who is signed in at the AI page: its actions ask the session, and a test has none. */
+const page: { actor: { id: string; roles: string[]; permissions: Set<string> } | null } = { actor: null };
+vi.mock('@/modules/platform/rbac/authorize', async (original) => ({
+  ...(await original<typeof import('@/modules/platform/rbac/authorize')>()),
+  getActor: async () => page.actor,
+}));
+vi.mock('@/modules/platform/auth/session', async (original) => ({
+  ...(await original<typeof import('@/modules/platform/auth/session')>()),
+  requestMeta: async () => ({ ip: null, userAgent: null }),
+}));
+vi.mock('next/cache', async (original) => ({
+  ...(await original<typeof import('next/cache')>()),
+  revalidatePath: () => {},
+}));
+
 import { db } from '@/modules/platform/db/client';
 import {
   agentAutoChats,
@@ -43,11 +58,13 @@ import {
   settings,
   tgAccountGuard,
   tgAccounts,
+  tgChatRules,
   tgMessages,
   userRoles,
   users,
 } from '@/modules/platform/db/schema';
 import { actorGrants } from '@/modules/platform/rbac/authorize';
+import { buttonsFor } from '@/modules/platform/telegram/staff-bot';
 import { AGENT_SEAT_KEY } from '@/modules/platform/settings/agent-seat';
 import { getSetting, setSetting } from '@/modules/platform/settings/service';
 import {
@@ -78,13 +95,15 @@ import { __forgetAgentToliq1aReady, __restoreAgentConfig, readAgentConfig, type 
 import { handleCaseAnswer } from '@/modules/wms/agent/case-answer-job';
 import { createDraft } from '@/modules/wms/agent/drafts';
 import { handIsNotAnothers, handOf, heldByOther, notHeldByOther } from '@/modules/wms/agent/hand';
-import { LESSON_WORDS, lessonWhyRow, teachesOnDraft } from '@/modules/wms/agent/lessons';
+import { LESSON_WORDS, lessonWhyRow, openLesson, teachesOnDraft } from '@/modules/wms/agent/lessons';
 import { HUMAN_TAKEOVER_HOURS } from '@/modules/wms/agent/limits';
 import { MASKED_PRICE } from '@/modules/wms/agent/numbers';
 import { tellNoAnswerDraft } from '@/modules/wms/agent/owner-answer-job';
 import type { PolicyMemory } from '@/modules/wms/agent/policy-input';
 import { markSample } from '@/modules/wms/agent/sample';
+import { NO_KEY_LINE } from '@/modules/wms/agent/seat-cards';
 import { cardRecipients, mayApproveKnowledge, maySpeakForSeat } from '@/modules/wms/agent/speakers';
+import { agentEditOpenAction } from '@/modules/wms/agent/web-actions';
 import { stampAgentPump } from '@/modules/wms/crm/account-guard';
 
 const SUFFIX = String(Date.now()).slice(-6);
@@ -792,6 +811,32 @@ describe('a card two people read (review OWN-1)', () => {
     expect(((await draftRow(draft)).policy as { editing?: unknown }).editing).toBeUndefined();
   });
 
+  it('📝 on a reply a colleague has open: the lesson is taken, and the reply stays in his hands', async () => {
+    const draft = await machineDraft();
+    await agentPress(ids.deputy, 'e', draft, undefined);
+    const before = await draftRow(draft);
+    expect(await openLesson(await asActor(ids.boss), draft, 'bot')).toEqual({ ok: true, live: false, after: null, holder: true });
+    expect(await draftRow(draft)).toMatchObject({ status: 'editing', policy: before.policy });
+
+    // His half hour over, the same press closes the forgotten ✏️ and the lesson may rewrite the reply.
+    await runOut(draft);
+    expect(await openLesson(await asActor(ids.boss), draft, 'bot')).toMatchObject({ ok: true, live: true });
+    expect((await draftRow(draft)).status).toBe('pending');
+  });
+
+  it('the page’s ✏️ box stays shut while a colleague has the reply open — said before he types, not at «Saqlash»', async () => {
+    const draft = await machineDraft();
+    await agentPress(ids.deputy, 'e', draft, undefined);
+    page.actor = { id: ids.boss, roles: ['super_admin'], permissions: new Set() };
+    try {
+      expect(await agentEditOpenAction(draft)).toEqual({ ok: false, error: 'held_by_other' });
+      await runOut(draft);
+      expect(await agentEditOpenAction(draft)).toEqual({ ok: true });
+    } finally {
+      page.actor = null;
+    }
+  });
+
   it('✍️: the other reads whose answer is being written, then whose answer it was', async () => {
     const asked = await climbed(await questionOn());
     const open = await agentPress(ids.boss, 'j', asked, undefined);
@@ -979,6 +1024,67 @@ describe('law 4: a deputy who cannot read the price never rewrites it (his q7 a)
     const d = await draftRow(draft);
     expect([d.status, d.decidedBy, d.finalBody]).toEqual(['approved', ids.ved, null]);
     expect((await outboxOf(draft)).map((o) => o.body)).toEqual([PRICED.proposedBody]);
+  });
+
+  it('with no server key worth the name, a copy that hides the price carries no ✅ — its digest would tell it (review LEAK-2)', async () => {
+    await designate([ids.boss, ids.ved]);
+    const priced = await draftOn(ids.seat, client.seat, PRICED);
+    await db.insert(notifications).values(
+      [ids.boss, ids.ved].map((userId) => ({ userId, channel: 'telegram', type: 'AgentDraft', status: 'sent', payload: { draftId: priced, text: '—' } })),
+    );
+    const { refreshAgentCard } = await import('@/modules/wms/agent/card-io');
+    const sends = async (userId: string) => {
+      const [payload] = (await copies(userId, priced)) as Record<string, unknown>[];
+      const rows = buttonsFor('AgentDraft', payload!) ?? [];
+      return { send: rows.flat().some((b) => 'callback_data' in b && String(b.callback_data).startsWith('ag:s:')), text: String(payload!.text) };
+    };
+    await refreshAgentCard(priced);
+    expect([(await sends(ids.boss)).send, (await sends(ids.ved)).send]).toEqual([true, true]);
+
+    // The example file's own value, and none at all: a digest anybody can compute over candidate figures.
+    for (const secret of ['generate-a-long-random-string', '']) {
+      vi.stubEnv('SESSION_SECRET', secret);
+      try {
+        await refreshAgentCard(priced);
+        const [boss, ved] = [await sends(ids.boss), await sends(ids.ved)];
+        expect([secret, boss.send, ved.send]).toEqual([secret, true, false]);
+        expect(ved.text).toContain(NO_KEY_LINE);
+        expect(ved.text).toContain(MASKED_PRICE);
+        expect(boss.text).not.toContain(NO_KEY_LINE);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    }
+  });
+
+  it('a code the deputy types for somebody else’s client: the proof line, never the client’s numbers (review LEAK-3)', async () => {
+    const phone = `+998931${SUFFIX}`;
+    const [theirs] = await db
+      .insert(clients)
+      .values({ clientCode: `JF${SUFFIX}3`, name: `Boshqaning mijozi ${SUFFIX}`, salesManagerId: ids.personal, phones: [phone] })
+      .returning({ id: clients.id });
+    peerSeq += 1n;
+    const [rule] = await db
+      .insert(tgChatRules)
+      .values({ managerUserId: ids.seat, peerId: peerSeq, decision: 'pending', peerPhone: null })
+      .returning({ id: tgChatRules.id });
+    try {
+      await agentText(ids.deputy, { kind: 'agent_code', payload: { ruleId: rule!.id } }, `JF${SUFFIX}3`);
+      const echo = async (userId: string) =>
+        (await db.select({ payload: notifications.payload }).from(notifications).where(and(eq(notifications.userId, userId), eq(notifications.type, 'AgentCodeEcho')))).map(
+          (r) => String((r.payload as { text?: unknown }).text),
+        )[0];
+      const [toDeputy, toBoss] = [await echo(ids.deputy), await echo(ids.boss)];
+      expect(toDeputy).toContain('Kartadagi raqamlar: yashirin (mijoz sizniki emas)');
+      expect(toDeputy).not.toContain(phone);
+      expect(toDeputy).toContain('Chat raqami: yashirin');
+      // The rahbar here is a super_admin: the whole client book is his to read.
+      expect(toBoss).toContain(`Kartadagi raqamlar: ${phone}`);
+    } finally {
+      await db.delete(agentConversations).where(eq(agentConversations.peerId, peerSeq));
+      await db.delete(tgChatRules).where(eq(tgChatRules.id, rule!.id));
+      await db.delete(clients).where(eq(clients.id, theirs!.id));
+    }
   });
 
   it('a deputy who reads it may rewrite it — never with «(narx — suhbatda)» in it', async () => {

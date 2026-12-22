@@ -1,11 +1,12 @@
 import { and, asc, eq, inArray, isNull, lte, sql } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
-import { agentActs, agentCases, attachments, leads, notifications, tgMessageFlags, tgMessages } from '../../platform/db/schema';
+import { agentActs, agentCases, agentDrafts, attachments, leads, notifications, tgMessageFlags, tgMessages } from '../../platform/db/schema';
 import { isUuidShaped } from '../../platform/audit/fields';
 import { logger } from '../../platform/logger';
 import { kickTelegramDrain, queueStaffTelegram } from '../../platform/notifications/staff';
 import { CUT_MARK, STAFF_TEXT_CAP } from '../../platform/notifications/staff-html';
 import { actorGrants } from '../../platform/rbac/authorize';
+import { readAgentEscalateMinutes } from '../../platform/settings/service';
 import { clipText } from '../../platform/telegram/format';
 import { canReadTg, seesAllTg } from '../crm/conversations';
 import { conversationHref } from '../crm/conversation-row';
@@ -14,8 +15,9 @@ import { DEPUTY_LINE } from './card-io';
 import { claimCaseCard, claimCaseEscalation, type CaseStatus } from './cases';
 import { agentEngineReady } from './config';
 import { chatForm, chatIdentity, identityLabel, mediaOf, type ChatMessage } from './context';
-import { HOLDING_REFUSAL_WORDS, type HoldingRefusal } from './holding';
+import { HOLDING_REFUSAL_WORDS, liveHolding, type HoldingRefusal } from './holding';
 import { MASKED_PRICE, maskMoney } from './numbers';
+import { OUTBOX_UNSETTLED, partKindSql, partNoSql } from './outbox-parts';
 import { MEDIA_WORD, clipName } from './prompt';
 import { PURGED_CARD_TEXT, editAgentCopies, type AgentCopy } from './purge';
 import { cardReaders, cardRecipients, seatSpeakers } from './speakers';
@@ -39,16 +41,25 @@ import { cardReaders, cardRecipients, seatSpeakers } from './speakers';
  * (`?hodim=`) so the page opens on THIS number's thread, not on whoever spoke last.
  */
 
-/** What the run did about the customer's holding line, printed on the card while the case is open. */
-export type CaseTold = { ok: true; withReply: boolean } | { ok: false; refusal: HoldingRefusal | 'failed' } | null;
+/**
+ * What the customer was told, printed on the card while the case is open: the holding line sent, or on its way (alone,
+ * or as the last message of a reply), or not — because none was written (`HoldingRefusal`, `failed`), or because the
+ * one written died before it went (`died`). Read off the case's line every time a copy is drawn (`toldFrom`, review
+ * SEND-4): the card once kept the words of its first copy, and said «yuboriladi» about a line that never left.
+ */
+export type CaseTold = { ok: true; withReply: boolean; sent?: true } | { ok: false; refusal: HoldingRefusal | 'failed' | 'died' } | null;
 
-/** A thrown write of the line alone (`queueHoldingLine` failed) — the one refusal no decision names. */
-const FAILED_WORDS = 'yozishda xato bo‘ldi';
+/** The refusals no decision names: a write of the line alone that threw, and a line that was written and never went. */
+const OTHER_REFUSAL_WORDS: Record<'failed' | 'died', string> = {
+  failed: 'yozishda xato bo‘ldi',
+  died: 'yuborilmay to‘xtab qoldi',
+};
 
 /** The line a closed state prints in place of the told line — the card stays true after the answer moves it on. */
 export const CASE_STATUS_LINES: Record<Exclude<CaseStatus, 'open'>, string> = {
   answered: '✍️ Javob olindi — AI mijozga javob yozadi.',
-  relayed: '✅ Javob asosida AI mijozga javob tayyorladi.',
+  // Prepared, not sent (review OWN-21): the reply waits, or went, on a card of its own.
+  relayed: '↪️ Javob asosida AI mijozga javob yozdi — u alohida kartada.',
   // The one writer of `closed` is a 🙋 on the chat (cases `closeCasesOfTakenChat`); of `expired`, the week and the
   // customer's line grown too old for the answer (`expireUnansweredCases`, `expireAnsweredCase`); of `cancelled`, an
   // answer that could not be relayed while the same question was asked again on a newer card (`reopenAnsweredCase`).
@@ -59,22 +70,39 @@ export const CASE_STATUS_LINES: Record<Exclude<CaseStatus, 'open'>, string> = {
 
 export function caseToldLine(told: CaseTold): string | null {
   if (told === null) return null;
-  if (told.ok) return told.withReply ? 'Mijozga kutish xabari javob bilan birga ketadi.' : 'Mijozga kutish xabari yuboriladi.';
-  const words = told.refusal === 'failed' ? FAILED_WORDS : HOLDING_REFUSAL_WORDS[told.refusal];
+  if (told.ok) {
+    if (told.sent) return 'Mijozga kutish xabari yuborildi.';
+    return told.withReply ? 'Mijozga kutish xabari javob bilan birga ketadi.' : 'Mijozga kutish xabari yuboriladi.';
+  }
+  const words = told.refusal === 'failed' || told.refusal === 'died' ? OTHER_REFUSAL_WORDS[told.refusal] : HOLDING_REFUSAL_WORDS[told.refusal];
   return `Mijozga kutish xabari ketmadi — ${words}.`;
 }
 
-/** A `told` read back off a stored copy — only a shape this module writes; anything else reads as «nothing said». */
-export function storedTold(value: unknown): CaseTold {
-  if (typeof value !== 'object' || value === null) return null;
-  const v = value as Record<string, unknown>;
-  if (v.ok === true && typeof v.withReply === 'boolean') return { ok: true, withReply: v.withReply };
-  if (v.ok === false && typeof v.refusal === 'string') {
-    const r = v.refusal;
-    if (r === 'failed') return { ok: false, refusal: 'failed' };
-    if (Object.hasOwn(HOLDING_REFUSAL_WORDS, r)) return { ok: false, refusal: r as HoldingRefusal };
+/** The case's line as its rows hold it now: the draft it points at, that draft's holding row, the refusal kept beside it. */
+export interface CaseLineNow {
+  /** `agent_cases.told_refusal` — why none was written when it was asked. */
+  refusal: string | null;
+  draftStatus: string | null;
+  /** A draft the code wrote for the line alone (`policy.system = 'holding'`), never a reply it rides. */
+  alone: boolean;
+  /** The holding part's own outbox row; null: the draft has none (undecided, dropped, or his ✏️ words went instead). */
+  rowStatus: string | null;
+}
+
+/** Pure: what the customer was told, from those rows (`CaseTold`). */
+export function toldFrom(l: CaseLineNow): CaseTold {
+  if (l.rowStatus !== null) {
+    if (l.rowStatus === 'sent' || l.rowStatus === 'unknown') return { ok: true, withReply: false, sent: true };
+    if ((OUTBOX_UNSETTLED as readonly string[]).includes(l.rowStatus)) return { ok: true, withReply: !l.alone };
+    return { ok: false, refusal: 'died' };
   }
-  return null;
+  if (l.draftStatus !== null) {
+    if (liveHolding(l.draftStatus)) return { ok: true, withReply: true };
+    // Approved with no holding row: a person's own ✏️ words went in its place — the card says no word of a line.
+    return l.draftStatus === 'approved' ? null : { ok: false, refusal: 'died' };
+  }
+  if (l.refusal === 'failed') return { ok: false, refusal: 'failed' };
+  return l.refusal !== null && Object.hasOwn(HOLDING_REFUSAL_WORDS, l.refusal) ? { ok: false, refusal: l.refusal as HoldingRefusal } : null;
 }
 
 export interface CaseQuote {
@@ -89,6 +117,11 @@ export interface CaseCardInput {
   status: CaseStatus;
   /** This copy is the deputy's, and the case climbed to him (`escalated_at`). */
   deputy: boolean;
+  /**
+   * What the wait leads to, on every other copy (review OWN-12): the working minutes after which the deputy gets it
+   * too, `climbed` once he has, null on an account with no deputy.
+   */
+  next: { climbsInMin: number } | 'climbed' | null;
   told: CaseTold;
   quotes: readonly CaseQuote[];
   /** The reader's own link to the chat's thread page — absolute, or null. */
@@ -104,10 +137,18 @@ export function quoteLine(q: CaseQuote): string {
   return `│ ${text === '' ? '—' : text}`;
 }
 
+/** What happens when nobody answers — `CASE_WEEK_MS`' own end said in both (cases `expireUnansweredCases`). */
+export function caseNextLine(next: CaseCardInput['next']): string {
+  if (next === 'climbed') return 'O‘rinbosarga ham yuborildi. Bir hafta ichida javob bo‘lmasa savol yopiladi.';
+  if (next === null) return 'Bir hafta ichida javob bo‘lmasa savol yopiladi.';
+  return `Javob bo‘lmasa, ish vaqtida ${next.climbsInMin} daqiqadan keyin o‘rinbosarga ham boradi; bir hafta ichida javob bo‘lmasa savol yopiladi.`;
+}
+
 export function caseCardText(c: CaseCardInput): string {
   const head: string[] = [`❓ AI so‘rayapti · ${clipText(c.label.trim() === '' ? '—' : c.label, 60)}`];
   if (c.status === 'open') {
     if (c.deputy) head.push(`ℹ️ ${DEPUTY_LINE}`);
+    else head.push(`ℹ️ ${caseNextLine(c.next)}`);
     const told = caseToldLine(c.told);
     if (told) head.push(`ℹ️ ${told}`);
   } else {
@@ -147,6 +188,8 @@ export interface CaseFacts {
   askedAt: Date;
   escalatedAt: Date | null;
   cardedAt: Date | null;
+  /** What the customer was told, as the case's line stands NOW (`toldFrom`). */
+  told: CaseTold;
   /** The chat's CURRENT name (`identityLabel`) — a lead won into a code since the question reads as the code. */
   label: string;
   quotes: CaseQuote[];
@@ -169,8 +212,20 @@ function citedIdsOf(input: unknown): string[] {
 
 export async function readCaseFacts(caseId: string): Promise<CaseFacts | null> {
   if (!isUuidShaped(caseId)) return null;
-  const [row] = await db.select().from(agentCases).where(eq(agentCases.id, caseId.toLowerCase()));
-  if (!row) return null;
+  const [read] = await db
+    .select({
+      row: agentCases,
+      draftStatus: agentDrafts.status,
+      alone: sql<boolean>`coalesce(${agentDrafts.policy} ->> 'system', '') = 'holding'`,
+      rowStatus: sql<string | null>`(SELECT o.status FROM agent_outbox o
+        WHERE o.draft_id = ${agentCases}.holding_draft_id AND ${partKindSql(sql.raw('o'))} = 'holding'
+        ORDER BY ${partNoSql(sql.raw('o'))} DESC LIMIT 1)`,
+    })
+    .from(agentCases)
+    .leftJoin(agentDrafts, eq(agentDrafts.id, agentCases.holdingDraftId))
+    .where(eq(agentCases.id, caseId.toLowerCase()));
+  if (!read) return null;
+  const { row } = read;
   const managerUserId = row.managerUserId.toLowerCase();
 
   // The lines the model cited when it asked — on the act rows of THIS chat (the acts' chat index), every ask of
@@ -241,6 +296,7 @@ export async function readCaseFacts(caseId: string): Promise<CaseFacts | null> {
     askedAt: row.askedAt,
     escalatedAt: row.escalatedAt,
     cardedAt: row.cardedAt,
+    told: toldFrom({ refusal: row.toldRefusal, draftStatus: read.draftStatus, alone: read.alone === true, rowStatus: read.rowStatus }),
     label: identityLabel(identity),
     quotes,
     clientId: identity.clientId,
@@ -284,14 +340,21 @@ export interface CaseCopy {
   extra: Record<string, unknown>;
 }
 
-export async function drawCaseCard(readerId: string, facts: CaseFacts, opts: { told: CaseTold; deputy: boolean }): Promise<CaseCopy> {
+/** What an open case's wait leads to (`CaseCardInput.next`): the climb's own two facts — a deputy, and his minutes. */
+export async function caseNextFor(facts: Pick<CaseFacts, 'managerUserId' | 'escalatedAt'>): Promise<CaseCardInput['next']> {
+  if ((await seatSpeakers(facts.managerUserId)).deputy === null) return null;
+  return facts.escalatedAt ? 'climbed' : { climbsInMin: await readAgentEscalateMinutes() };
+}
+
+export async function drawCaseCard(readerId: string, facts: CaseFacts, opts: { deputy: boolean }): Promise<CaseCopy> {
   const link = await caseLinkFor(readerId, facts);
   const text = caseCardText({
     label: facts.label,
     question: facts.question,
     status: facts.status,
     deputy: opts.deputy,
-    told: opts.told,
+    next: facts.status === 'open' && !opts.deputy ? await caseNextFor(facts) : null,
+    told: facts.told,
     quotes: facts.quotes,
     link,
   });
@@ -304,7 +367,6 @@ export async function drawCaseCard(readerId: string, facts: CaseFacts, opts: { t
       peerId: String(facts.peerId),
       // The buttons are drawn only while the case waits (`agentButtons`); an answered card keeps its link alone.
       live: facts.status === 'open',
-      told: opts.told,
     },
   };
 }
@@ -313,17 +375,20 @@ export async function drawCaseCard(readerId: string, facts: CaseFacts, opts: { t
  * The FIRST card of a case — once (`claimCaseCard` stamps `carded_at` in the same transaction as the rows), to the
  * pair the number's cards go to today (`cardRecipients`). Each copy is drawn on the pool before the transaction (the
  * link asks the reader's grants); inside it the recipients are read again and a copy goes only to a person it was
- * drawn for — a designation changed in between gets the next card, never a copy drawn for somebody else.
+ * drawn for — a designation changed in between gets the next card, never a copy drawn for somebody else. `refusal`: why
+ * the asking run wrote no holding line for it — kept on the case with the claim, for every later copy.
  */
-export async function writeCaseCard(caseId: string, opts: { told: CaseTold; now?: Date }): Promise<number> {
-  const facts = await readCaseFacts(caseId);
-  if (!facts || facts.status !== 'open' || facts.cardedAt !== null) return 0;
+export async function writeCaseCard(caseId: string, opts: { refusal?: HoldingRefusal | 'failed' | null; now?: Date } = {}): Promise<number> {
+  const read = await readCaseFacts(caseId);
+  if (!read || read.status !== 'open' || read.cardedAt !== null) return 0;
+  const refusal = opts.refusal ?? null;
+  const facts: CaseFacts = { ...read, told: read.told ?? (refusal ? { ok: false, refusal } : null) };
   const recipients = await cardRecipients(facts.managerUserId);
   const drawn = new Map<string, CaseCopy>();
-  for (const userId of recipients) drawn.set(userId.toLowerCase(), await drawCaseCard(userId, facts, { told: opts.told, deputy: false }));
+  for (const userId of recipients) drawn.set(userId.toLowerCase(), await drawCaseCard(userId, facts, { deputy: false }));
   const now = opts.now ?? new Date();
   const queued = await db.transaction(async (tx) => {
-    if (!(await claimCaseCard(tx, facts.caseId, now))) return null;
+    if (!(await claimCaseCard(tx, facts.caseId, now, refusal))) return null;
     let n = 0;
     for (const userId of await cardRecipients(facts.managerUserId, {}, tx)) {
       const copy = drawn.get(userId.toLowerCase());
@@ -342,10 +407,11 @@ export async function writeCaseCard(caseId: string, opts: { told: CaseTold; now?
 }
 
 /**
- * Every copy of the card, drawn again from the case as it stands — after the answer, the take, the climb, the week.
- * Rows of the people who may hold a copy (`cardReaders`), each with the told line its first copy carried and the
- * deputy line derived now; a copy the purge blanked is never drawn again (the guard in the UPDATE — the purge deletes
- * the case, so a read after it finds nothing, and the guard covers the purge landing between the read and the write).
+ * Every copy of the card, drawn again from the case as it stands — after the answer, the take, the climb, the week,
+ * and once its holding line went or died (`refreshCasesHeldBy`). Rows of the people who may hold a copy
+ * (`cardReaders`), the told line and the deputy line derived now; a copy that would read the same is left alone, and one
+ * the purge blanked is never drawn again (the guard in the UPDATE — the purge deletes the case, so a read after it finds
+ * nothing, and the guard covers the purge landing between the read and the write).
  */
 export async function refreshCaseCard(caseId: string): Promise<number> {
   const facts = await readCaseFacts(caseId);
@@ -367,9 +433,9 @@ export async function refreshCaseCard(caseId: string): Promise<number> {
   for (const r of rows) {
     const payload = (r.payload ?? {}) as Record<string, unknown>;
     const { text, extra } = await drawCaseCard(r.userId, facts, {
-      told: storedTold(payload.told),
       deputy: deputy !== null && r.userId.toLowerCase() === deputy.toLowerCase(),
     });
+    if (payload.text === text && payload.live === extra.live) continue;
     const [updated] = await db
       .update(notifications)
       .set({ payload: sql`${notifications.payload} || ${JSON.stringify({ ...extra, text })}::jsonb` })
@@ -380,40 +446,21 @@ export async function refreshCaseCard(caseId: string): Promise<number> {
   return editAgentCopies(copies);
 }
 
-/**
- * The told line the case's copies carry — the FIRST one written. What the customer was told is one fact whoever
- * reads the card, so the deputy's copy prints the supervisor's line; null while no copy exists. Read over the
- * people who may hold a copy (`cardReaders`), which is also the index (`notifications_user_idx`).
- */
-async function storedToldOfCase(caseId: string, readers: readonly string[]): Promise<CaseTold> {
-  if (readers.length === 0) return null;
-  const [row] = await db
-    .select({ payload: notifications.payload })
-    .from(notifications)
-    .where(
-      and(
-        eq(notifications.type, 'AgentCase'),
-        inArray(notifications.userId, [...readers]),
-        sql`${notifications.payload}->>'caseId' = ${caseId}`,
-      ),
-    )
-    .orderBy(asc(notifications.createdAt))
-    .limit(1);
-  return storedTold(((row?.payload ?? {}) as Record<string, unknown>).told);
-}
-
-/**
- * The told line a case's card carries, for a reader outside the bot (the AI page's «Savollar») — the same first copy
- * the bot redraws from, so the page and the card say the same thing about what the customer was told.
- */
-export async function caseToldOf(caseId: string, managerUserId: string): Promise<CaseTold> {
-  return storedToldOfCase(caseId, await cardReaders(managerUserId));
+/** A draft whose turn holds a holding line settled, or was withdrawn: the questions it answers for say what became of it. */
+export async function refreshCasesHeldBy(draftId: string): Promise<void> {
+  const rows = await db
+    .select({ id: agentCases.id })
+    .from(agentCases)
+    .where(and(eq(agentCases.holdingDraftId, draftId), eq(agentCases.status, 'open')));
+  for (const r of rows) {
+    await refreshCaseCard(r.id).catch((err: unknown) => logger.warn({ err, caseId: r.id }, '[agent] case card not redrawn'));
+  }
 }
 
 /**
  * The case's CLIMB (his 5 b, the draft card's own rule — escalate.ts `escalateDraft`, one table over): the seat's
  * case card unanswered for the working minutes goes to the DEPUTY too. His copy is drawn on the pool — the told line
- * the first copy carries, and the deputy line — then ONE short transaction asks that he is still the deputy and takes
+ * as it stands, and the deputy line — then ONE short transaction asks that he is still the deputy and takes
  * the case's once-only claim (`claimCaseEscalation`: open, carded, not yet called again) before it queues the copy,
  * so two sweeps at once climb once, and an answer or a take that landed in between climbs nothing. After the commit
  * every copy is drawn again (the supervisor's keeps its words — the deputy line is the deputy's alone) and the drain
@@ -423,8 +470,7 @@ export async function caseToldOf(caseId: string, managerUserId: string): Promise
 export async function climbCaseCard(caseId: string, deputy: string, now: Date): Promise<boolean> {
   const facts = await readCaseFacts(caseId);
   if (!facts || facts.status !== 'open' || facts.escalatedAt !== null || facts.cardedAt === null) return false;
-  const told = await storedToldOfCase(caseId, await cardReaders(facts.managerUserId));
-  const copy = await drawCaseCard(deputy, facts, { told, deputy: true });
+  const copy = await drawCaseCard(deputy, facts, { deputy: true });
   const queued = await db.transaction(async (tx) => {
     if ((await seatSpeakers(facts.managerUserId, tx)).deputy !== deputy) return null;
     if (!(await claimCaseEscalation(tx, facts.caseId, now))) return null;
@@ -453,7 +499,7 @@ export async function cardMissingCases(now: Date = new Date()): Promise<number> 
   let written = 0;
   for (const r of rows) {
     try {
-      if ((await writeCaseCard(r.id, { told: null, now })) > 0) written++;
+      if ((await writeCaseCard(r.id, { now })) > 0) written++;
     } catch (err) {
       logger.warn({ err, caseId: r.id }, '[agent] missing case card not written');
     }

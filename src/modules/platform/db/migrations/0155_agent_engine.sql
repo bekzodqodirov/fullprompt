@@ -51,6 +51,10 @@ CREATE TABLE "agent_cases" (
   "burst_seen_at" timestamptz,
   "run_id" uuid REFERENCES "agent_runs"("id") ON DELETE SET NULL,
   "holding_draft_id" uuid REFERENCES "agent_drafts"("id") ON DELETE SET NULL,
+  -- Why NO holding line was written when the case was asked (a code of `holding.ts HoldingRefusal`, or `failed`). What
+  -- became of a line that WAS written is read off `holding_draft_id` every time the card is drawn, never stored: it can
+  -- die after it was queued, and a card that remembered «will be sent» would go on saying so.
+  "told_refusal" text,
   "asked_at" timestamptz NOT NULL DEFAULT now(),
   -- The once-only claim of the case's SECOND call, as `agent_drafts.owner_reminded_at` is a draft's: the deputy's copy
   -- on a seat whose cards climb (his 5 b), the half-hour reminder on any other account (his 14) — never both.
@@ -248,3 +252,16 @@ ALTER TABLE "tasks" DROP CONSTRAINT "tasks_origin_check";
 --> statement-breakpoint
 ALTER TABLE "tasks" ADD CONSTRAINT "tasks_origin_check"
   CHECK ("origin" IS NULL OR "origin" IN ('hand', 'calc', 'calc_return', 'promise', 'automation', 'agent'));
+--> statement-breakpoint
+-- (10) The parked parts (the minute sweep's net asks for them twice a minute, in a table only a chat's purge deletes
+-- from) and the draft a lone holding line was born for (asked under that draft's lock): both few, both partial.
+CREATE INDEX "agent_outbox_parked_idx" ON "agent_outbox" ("draft_id") WHERE "status" = 'parked';
+--> statement-breakpoint
+CREATE INDEX "agent_drafts_holding_for_idx" ON "agent_drafts" (("policy" ->> 'holdingFor')) WHERE "policy" ? 'holdingFor';
+--> statement-breakpoint
+-- (11) «This question's copies», «this draft's copies»: every press, climb and settle redraws an agent card wherever it
+-- hangs, and found its rows by reading the whole table — the queue is the company's oldest and longest. Partial, one
+-- entry per copy; the reads name the type, so the planner may use them.
+CREATE INDEX "notifications_agent_case_idx" ON "notifications" (("payload" ->> 'caseId')) WHERE "type" = 'AgentCase';
+--> statement-breakpoint
+CREATE INDEX "notifications_agent_draft_idx" ON "notifications" (("payload" ->> 'draftId')) WHERE "type" = 'AgentDraft';

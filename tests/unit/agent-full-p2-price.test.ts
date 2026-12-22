@@ -12,7 +12,14 @@ import { CALC_PRICE_RULE, chatBlock, CUSTOMS_YES_RULE, stableHead } from '@/modu
 import { OWNER_WORD } from '@/modules/wms/agent/persona';
 import { calcCardLineOf, memoryFor, settleCalcPrices, type ComposeReply } from '@/modules/wms/agent/run';
 import { joinParts, type TurnPart } from '@/modules/wms/agent/turn';
-import { ASK_OWNER_TOOL, CALC_PRICE_TOOL, TOOL_SPECS, toolSpecsFor, type ToolOutcome } from '@/modules/wms/agent/tools';
+import {
+  ASK_OWNER_TOOL,
+  AVIA_ADDRESS_TOOL,
+  CALC_PRICE_TOOL,
+  TOOL_SPECS,
+  toolSpecsFor,
+  type ToolOutcome,
+} from '@/modules/wms/agent/tools';
 
 /**
  * The full AI seller, part 2 — P3, the VED answer's price, where it is pure (SPEC-P2-v2 §2.1-§2.3, §2.5, §00): the
@@ -474,8 +481,9 @@ describe('the prompt and the tools with the VED price off — byte for byte (§2
     // builds that one entry per run — equal to the list's own at the shipped days; every other entry is still the
     // list's own object, in its order.
     // DELIBERATE EDIT (stage 1b P2): the list holds `ask_owner` too, offered only to a run that may ask a person — this
-    // test's runs may not (`ask: false`), so today's list is the closed list less both.
-    const today = TOOL_SPECS.filter((t) => t.name !== ASK_OWNER_TOOL);
+    // test's runs may not (`ask: false`), so today's list is the closed list less both — and less `avia_address`, the
+    // flight's own question, offered beside it (review REG-1).
+    const today = TOOL_SPECS.filter((t) => t.name !== ASK_OWNER_TOOL && t.name !== AVIA_ADDRESS_TOOL);
     const off = toolSpecsFor({ calcPricing: false, aviaDays: AVIA_DAYS_DEFAULT, ask: false });
     expect(off.map((t) => t.name)).not.toContain(CALC_PRICE_TOOL);
     expect(off).toEqual(today.filter((t) => t.name !== CALC_PRICE_TOOL));

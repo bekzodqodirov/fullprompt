@@ -157,7 +157,7 @@ const QUESTION = 'Suyuq atir olib kelamizmi?';
 
 /**
  * An open question of the seat in chat `peer`, asked at `askedAt` and its card written at `cardedAt` (literals) by the
- * one writer of a first card — as the asking run writes it (case-card `writeCaseCard`), the customer told by a line.
+ * one writer of a first card — as the asking run writes it (case-card `writeCaseCard`), with no holding line (his switch off).
  */
 async function caseCardedAt(peer: bigint, cardedAt: string, askedAt: string = cardedAt): Promise<string> {
   anchorSeq += 1n;
@@ -176,7 +176,7 @@ async function caseCardedAt(peer: bigint, cardedAt: string, askedAt: string = ca
   });
   if (!opened.ok) throw new Error(`no case opened: ${opened.refusal}`);
   await db.update(agentCases).set({ askedAt: new Date(askedAt) }).where(eq(agentCases.id, opened.caseId));
-  expect(await writeCaseCard(opened.caseId, { told: { ok: true, withReply: false }, now: new Date(cardedAt) })).toBe(1);
+  expect(await writeCaseCard(opened.caseId, { refusal: 'off', now: new Date(cardedAt) })).toBe(1);
   return opened.caseId;
 }
 
@@ -488,7 +488,8 @@ describe('a seat’s QUESTION card climbs the same way (stage 1b P2), its clock 
   it('once, fifteen working minutes after the CARD — never the question: the deputy’s copy says why and what the customer was told', async () => {
     // Asked at 09:40, carded at 10:00: at 10:14 the question is half an hour old and the card fourteen minutes.
     const id = await caseCardedAt(nextPeer(), TUE_10, '2026-11-17T04:40:00.000Z');
-    expect(await caseCopies(ids.boss, id)).toHaveLength(1);
+    // The first copy says what the wait leads to (review OWN-12), and the redraw after the climb that it has.
+    expect((await caseCopies(ids.boss, id)).map((c) => c.text)).toEqual([expect.stringContaining('ish vaqtida 15 daqiqadan keyin o‘rinbosarga ham boradi')]);
     expect(await caseCopies(ids.deputy, id)).toHaveLength(0);
 
     expect(await escalateWaitingCases(new Date('2026-11-17T05:14:00.000Z'))).toBe(0);
@@ -496,7 +497,8 @@ describe('a seat’s QUESTION card climbs the same way (stage 1b P2), its clock 
     expect(await escalateWaitingCases(new Date('2026-11-17T05:16:00.000Z'))).toBe(1);
     expect(await climbedAt(id)).toBe('2026-11-17T05:16:00.000Z');
 
-    const told = caseToldLine({ ok: true, withReply: false })!;
+    // Off the case itself (`told_refusal`) — never off the first copy: the deputy's is drawn from the same fact.
+    const told = caseToldLine({ ok: false, refusal: 'off' })!;
     const deputy = await caseCopies(ids.deputy, id);
     expect(deputy).toHaveLength(1);
     expect(deputy[0]!.text).toContain(DEPUTY_LINE);
@@ -507,6 +509,7 @@ describe('a seat’s QUESTION card climbs the same way (stage 1b P2), its clock 
     expect(boss).toHaveLength(1);
     expect(boss[0]!.text).not.toContain(DEPUTY_LINE);
     expect(boss[0]!.text).toContain(told);
+    expect(boss[0]!.text).toContain('ℹ️ O‘rinbosarga ham yuborildi.');
 
     expect(await escalateWaitingCases(new Date('2026-11-17T05:40:00.000Z'))).toBe(0);
     expect(await caseCopies(ids.deputy, id)).toHaveLength(1);

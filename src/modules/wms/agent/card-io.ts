@@ -9,18 +9,20 @@ import { buttonsFor } from '../../platform/telegram/staff-bot';
 import { autoCountingDown, autoPayload, withAutoLine } from './auto-card';
 import { destinationNote } from './calc-destination';
 import type { AutoCardState } from './auto-send';
-import { agentCardText, BLOCK_REMEDY, cardAsks, cardDrawsSend, cardExtra, cardTeaches, CardTooLong, digestBody, lessonRewritingNow, type CardInput } from './card';
+import { agentCardText, BLOCK_REMEDY, cardAsks, cardDrawsSend, cardExtra, cardTeaches, CardTooLong, digestBody, joinedBody, lessonRewritingNow, type CardInput } from './card';
 import { clock, doerFor, heldLine, personNames, soleReader, type CardReader } from './card-reader';
 import { AUTO_OFF_CANCEL, readAgentConfig } from './config';
 import { anchorAgeWords, anchorMaxAgeMsFor } from './anchor-clock';
 import { handOf } from './hand';
 import { HUMAN_TAKEOVER_HOURS } from './limits';
 import { systemCardLine, systemGlossUz } from './system-reply';
+import { partsOf } from './turn';
 import type { ComposedAction, DraftPolicyJson } from './types';
 import { CANCELLED_BY_HOLDER } from './web-thread';
 import { openCalcCapFor } from '../../platform/settings/calc-cap';
 import { outboxTurnRowFor } from './outbox-parts';
 import { MASKED_PRICE, maskMoney } from './numbers';
+import { digestTells, NO_KEY_LINE } from './seat-cards';
 import type { PolicyHit } from './policy';
 import { cardSightFor, mayApprove, seatSpeakers, type CardSight, type Speakers } from './speakers';
 import { sightWords } from './sight-words';
@@ -112,7 +114,8 @@ export interface CardRenderOptions {
  * redraw (an hour later the «15» would be wrong), and on the next draft that inherits the climb inside `createDraft`'s
  * transaction, where no setting may be read (#714). The chat, not the draft: an inherited card is new, its chat is not.
  */
-export const DEPUTY_LINE = 'Bu suhbat ish vaqtida javobsiz qoldi — siz ham javob bera olasiz.';
+export const DEPUTY_LINE =
+  'Bu karta rahbarda ish vaqtida javobsiz turib qoldi — shuning uchun sizga ham keldi. Rahbar ham ko‘rib turibdi; kim birinchi bossa, o‘shaniki o‘tadi.';
 
 /** «2 soat» for whole hours, «90 daqiqa» otherwise — the config is minutes, he reads time. */
 function pauseWords(min: number): string {
@@ -761,6 +764,7 @@ export function renderDraftCardFull(
       ...systemLines(p, o),
       ...afterSentLines(d),
       ...(p.notes ?? []),
+      ...(digestTells(sight, joinedBody(d)) ? [NO_KEY_LINE] : []),
       ...extraNotes,
     ],
     // The turn as the press approves it (card `digestBody`): its parts with the separator between them — he sees
@@ -904,7 +908,7 @@ export async function agentCardDrawer(
   const draw = (readerId: string, sight: CardSight, knows: boolean, deputyLine: boolean): CardCopy => {
     const reader = { id: readerId, sole: soleReader(speakers, readerId), names };
     const { text, tooLong } = renderDraftCardFull(d, o ?? null, extraNotes, { surface: 'bot', reader, takenBackBy, deputyLine, humanPauseMin, humanWroteAt, openCalcCap, landedLabel, auto, sight });
-    const sendable = cardDrawsSend({ blocked: d.blocked || tooLong, status: d.status, ownText: d.finalBody !== null });
+    const sendable = cardDrawsSend({ blocked: d.blocked || tooLong || digestTells(sight, joinedBody(d)), status: d.status, ownText: d.finalBody !== null });
     return {
       ...cardExtra({
         id: d.id,
@@ -1014,5 +1018,12 @@ export async function refreshAgentCard(draftId: string, extraNotes: string[] = [
             ELSE jsonb_build_object('draftId', ${draftId}::text, 'at', ${at}::text) END)`,
       })
       .where(and(eq(notifications.id, row.id), sql`${notifications.payload}->>'draftId' = ${draftId}`));
+  }
+  // A turn that holds a holding line speaks for the questions it was written for (stage 1b P2): their own cards say
+  // what became of it (review SEND-4) — whoever settled it, the pump, a disarm, a cancel, a newer reply. A line sent
+  // alone has no card of its own, and only this.
+  if ((d.policy as { system?: unknown } | null)?.system === 'holding' || partsOf(d).some((part) => part.kind === 'holding')) {
+    const { refreshCasesHeldBy } = await import('./case-card');
+    await refreshCasesHeldBy(draftId);
   }
 }

@@ -797,6 +797,8 @@ export const agentCases = pgTable(
     runId: uuid('run_id').references(() => agentRuns.id, { onDelete: 'set null' }),
     /** The draft that carried (or IS) this case's holding line — NULL while none was queued. */
     holdingDraftId: uuid('holding_draft_id').references(() => agentDrafts.id, { onDelete: 'set null' }),
+    /** Why no holding line was written when it was asked (holding `HoldingRefusal`, `failed`) — null: one was, or nobody tried. */
+    toldRefusal: text('told_refusal'),
     askedAt: timestamp('asked_at', { withTimezone: true }).notNull().defaultNow(),
     /**
      * The once-only claim of the case's SECOND call, as `agentDrafts.ownerRemindedAt` is a draft's: the deputy's copy

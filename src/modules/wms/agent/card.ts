@@ -1,4 +1,5 @@
 import { serverMac } from '../../platform/auth/server-mac';
+import { logger } from '../../platform/logger';
 import { CUT_MARK, STAFF_TEXT_CAP } from '../../platform/notifications/staff-html';
 import type { UnverifiableNumeral } from './digits';
 import type { AgentLocale, ScriptName } from './locale';
@@ -289,12 +290,19 @@ function canonicalJson(value: unknown): string {
  * compute a digest at all, so it says «this card» and nothing about what the
  * card hides. Without a key — a developer's machine, a unit test with no
  * `SESSION_SECRET` — it is FNV-1a, which is what it always was: equality only.
+ * A server in that state says so in its log, and a copy that hides a price
+ * carries no digest at all (seat-cards `digestTells`, review LEAK-2).
  */
+let saidNoKey = false;
 export function cardDigest(body: string, actions: readonly unknown[]): string {
   const s = `${body.trim()}\u0000${canonicalJson(actions)}`;
   // Eight hex characters either way — the callback grammar's `[0-9a-f]{8}`.
   const keyed = serverMac('agent-card', s);
   if (keyed) return keyed.subarray(0, 4).toString('hex');
+  if (process.env.NODE_ENV === 'production' && !saidNoKey) {
+    saidNoKey = true;
+    logger.error('[agent] SESSION_SECRET is unset or the example value — card digests are unkeyed; cards that hide a price draw no ✅');
+  }
   let hash = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) {
     hash ^= s.charCodeAt(i);

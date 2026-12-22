@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
+import { logger } from '@/modules/platform/logger';
 import { getActor } from '@/modules/platform/rbac/authorize';
 import { P2_CATEGORIES, TICKED_CATEGORIES, autoWaitsOf } from '@/modules/wms/agent/auto-categories';
 import { OPEN_CALC_CAP_SEAT_DEFAULT, OPEN_CALC_LIMIT_BOUNDS } from '@/modules/platform/settings/calc-cap';
@@ -21,7 +22,7 @@ import {
 import { agentRunning, mayRunAgent, readAgentConfig, type AgentConfig } from '@/modules/wms/agent/config';
 import { LESSON_LIMITS } from '@/modules/wms/agent/lesson-rules';
 import { webLessons } from '@/modules/wms/agent/lessons';
-import { AGENT_LIMITS } from '@/modules/wms/agent/limits';
+import { AGENT_LIMITS, HUMAN_TAKEOVER_HOURS } from '@/modules/wms/agent/limits';
 import { calcMarkupView, type CalcMarkupView } from '@/modules/wms/agent/calc-price';
 import { readSendCaps, SEND_CAP_BOUNDS } from '@/modules/wms/agent/send-caps';
 import { SITE_TARIFF } from '@/modules/wms/agent/site-estimate';
@@ -178,7 +179,7 @@ function CaseCard({ c, t }: { c: WebCase; t: T }) {
       </pre>
       {c.answer && (
         <p className="text-sm [overflow-wrap:anywhere]" data-testid="agent-case-answer-text">
-          <span className="font-semibold">{t('caseAnswerWaiting')}:</span> {c.answer}
+          <span className="font-semibold">{t('caseAnswerWaiting', { name: c.answeredBy ?? '—' })}:</span> {c.answer}
         </p>
       )}
       {c.record && (c.record.goal || c.record.nextStep || c.record.claims.length > 0) && (
@@ -201,7 +202,7 @@ function CaseCard({ c, t }: { c: WebCase; t: T }) {
           )}
         </div>
       )}
-      {(c.answerable || c.takeable) && <CaseActions caseId={c.id} answerable={c.answerable} takeable={c.takeable} />}
+      {(c.answerable || c.takeable) && <CaseActions caseId={c.id} answerable={c.answerable} takeable={c.takeable} takeHours={HUMAN_TAKEOVER_HOURS} />}
     </article>
   );
 }
@@ -301,8 +302,12 @@ export default async function AgentPage({ searchParams }: { searchParams: Promis
   const running = agentRunning(config);
   const [drafts, cases, owner, unmarked, liveness] = await Promise.all([
     webDrafts(actor),
-    // The AI's questions to a person still waiting (stage 1b P2) — «Savollar», beside the drafts that ask.
-    webCases(actor),
+    // The AI's questions to a person still waiting (stage 1b P2) — «Savollar», beside the drafts that ask. Null: they
+    // could not be read, which the section says — a list never costs the page its switch and its drafts.
+    webCases(actor).catch((err: unknown) => {
+      logger.error({ err }, '[agent] savollar not read');
+      return null;
+    }),
     ownerAccountState(config.ownerUserId),
     // The evening sample's replies still to mark (stage 1a §4.5) — the tab's badge.
     sampleUnmarkedToday(actor).catch(() => 0),
@@ -311,7 +316,7 @@ export default async function AgentPage({ searchParams }: { searchParams: Promis
   ]);
   const counts: Record<AgentSection, number> = {
     kutilmoqda: drafts.pending.length,
-    savollar: drafts.questions.length + drafts.remember.length + cases.length,
+    savollar: drafts.questions.length + drafts.remember.length + (cases?.total ?? 0),
     tekshiruv: unmarked,
     bilimlar: 0,
     saboqlar: 0,
@@ -401,23 +406,39 @@ export default async function AgentPage({ searchParams }: { searchParams: Promis
 
       {section === 'savollar' && (
         <>
-          {cases.length > 0 && (
+          {cases === null && (
+            <p className="card text-sm text-warn" data-testid="agent-cases-failed">
+              {t('casesFailed')}
+            </p>
+          )}
+          {cases !== null && cases.cases.length > 0 && (
             <section className="space-y-2" data-testid="agent-cases">
               <h2 className="section-title">{t('casesTitle')}</h2>
               <p className="text-sm text-ink-500">{t('casesHint')}</p>
-              {cases.map((c) => (
+              {cases.cases.map((c) => (
                 <CaseCard key={c.id} c={c} t={t} />
+              ))}
+              {cases.total > cases.cases.length && (
+                <p className="text-sm text-ink-500" data-testid="agent-cases-more">
+                  {t('casesMore', { n: cases.total - cases.cases.length })}
+                </p>
+              )}
+            </section>
+          )}
+          {/* «No questions» is said of both lists together (review OWN-3): over a list of the AI's questions it read as
+              if they were not there. The drafts that ask are the older kind — answered with ✏️, named so. */}
+          {cases !== null && cases.cases.length === 0 && drafts.questions.length === 0 && (
+            <Empty text={t('questionsEmpty')} testId="agent-questions-empty" />
+          )}
+          {drafts.questions.length > 0 && (
+            <section className="space-y-2" data-testid="agent-questions">
+              <h2 className="section-title">{t('questionsTitle')}</h2>
+              <p className="text-sm text-ink-500">{t('questionsHint')}</p>
+              {drafts.questions.map((d) => (
+                <DraftCard key={d.id} d={d} t={t} />
               ))}
             </section>
           )}
-          <p className="text-sm text-ink-500">{t('questionsHint')}</p>
-          <section className="space-y-2" data-testid="agent-questions">
-            {drafts.questions.length === 0 ? (
-              <Empty text={t('questionsEmpty')} testId="agent-questions-empty" />
-            ) : (
-              drafts.questions.map((d) => <DraftCard key={d.id} d={d} t={t} />)
-            )}
-          </section>
           {drafts.remember.length > 0 && (
             <section className="space-y-2" data-testid="agent-remember">
               <h2 className="section-title">{t('rememberTitle')}</h2>

@@ -24,7 +24,7 @@ import {
   setCalcOpenLimit,
 } from './config';
 import { storeCaseAnswer } from './case-answer';
-import { decideDraft, submitOwnText, takeCaseChat, type DraftDecision, type SupersededDetail } from './decide';
+import { colleagueHolding, decideDraft, submitOwnText, takeCaseChat, type DraftDecision, type SupersededDetail } from './decide';
 import { KbError } from './kb';
 import { approveStyleGuide } from './style';
 import { AgentCancelError, cancelAgentReply } from './web-thread';
@@ -188,11 +188,14 @@ export async function agentCaseTakeAction(caseId: string): Promise<AgentActionRe
  * the machine's press stops here, on the server, as his ✏️ (auto-send
  * `stopAutoForEdit`), so the AI's own text cannot go while he types his
  * correction. «Kech» once the machine pressed; the box opens only on `ok`.
+ * A reply a colleague has open keeps it shut too (review OWN-1): «Saqlash»
+ * would refuse the words, and the person learns it before he writes them.
  */
 export async function agentEditOpenAction(draftId: string): Promise<AgentActionResult> {
   return run(async ({ actor }) => {
     const r = await stopAutoForEdit(actor.id, draftId);
     if (!r.ok) return { ok: false, error: `auto_stop_${r.code}` };
+    if (await colleagueHolding(draftId, actor.id)) return { ok: false, error: 'held_by_other' };
     if (r.stopped) revalidatePath('/suhbatlar', 'layout');
   });
 }

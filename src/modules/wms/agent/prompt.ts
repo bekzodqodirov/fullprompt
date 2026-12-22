@@ -26,13 +26,14 @@ import { RAIL_OWNER_QUESTION } from './worthy';
  */
 const AVIA_ASK = 'needs_owner=true, owner_question="Avia: <tovar>, <kg> kg, <qayerdan> — manzilni bering"';
 /**
- * …and with `ask_owner` offered (stage 1b P2): the flight's address is a RULE's question (run `withAviaRule` asks him
- * with the cargo by itself), so the model gathers the cargo and neither asks nor promises — no `needs_owner` exists in
- * its schema. Without `ask_owner`, today's sentence byte for byte.
+ * …and with `ask_owner` offered (stage 1b P2): no `needs_owner` exists in its schema, and the flight's address is no
+ * case's question — its answer is an address, which he writes himself. The model raises it in the SAME two situations
+ * with `avia_address` (review REG-1), and the code writes the question from the cargo. Without `ask_owner`, today's
+ * sentence byte for byte.
  */
-const AVIA_ASKED_BY_CODE = `manzil savolini tizim o'zi ${OWNER_WORD}ga beradi (ask_owner kerak emas)`;
+const AVIA_ASK_TOOL = `keyin avia_address vositasini chaqir: manzil savolini tizim ${OWNER_WORD}ga yuk bilan o'zi yozadi (ask_owner kerak emas)`;
 function aviaAddressRule(priceArmed: boolean, askOwner: boolean): string {
-  const ask = askOwner ? `— ${AVIA_ASKED_BY_CODE}` : `va ${AVIA_ASK}`;
+  const ask = askOwner ? `— ${AVIA_ASK_TOOL}` : `va ${AVIA_ASK}`;
   return priceArmed
     ? `Avia narxini aytsang — faqat narxni ayt: omborga yuborishni ham, manzilni ham aytma. Mijoz avia manzilini yoki qayerga yuborishni so'rasa: tovar nomi, og'irligi (kg) va qayerdan jo'natilishini bil ${ask}.`
     : `Avia narxini aytsang yoki mijoz avia bilan jo'natmoqchi bo'lsa: tovar nomi, og'irligi (kg) va qayerdan jo'natilishini bil ${ask}.`;

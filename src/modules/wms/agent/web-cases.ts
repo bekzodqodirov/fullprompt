@@ -1,8 +1,9 @@
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
 import { agentCases, agentConversationRecord, users } from '../../platform/db/schema';
 import { seesAllTg } from '../crm/conversations';
-import { caseCardText, caseToldOf, readCaseFacts } from './case-card';
+import { caseCardText, caseNextFor, readCaseFacts, type CaseCardInput } from './case-card';
+import { personNames } from './card-reader';
 import type { CaseStatus } from './cases';
 import { agentEngineReady } from './config';
 import { MASKED_PRICE, maskMoney } from './numbers';
@@ -19,10 +20,14 @@ import { chatHrefOf, type WebViewer } from './web-page';
  * (`maySpeakForSeat`), asked again inside each action. A VED-sight reader reads his answer masked (law 4).
  *
  * A live case is a person's work in progress, so the list is short by nature; each card is read whole (its cited
- * lines, its chat's label), and the list is capped at `WEB_CASES_CAP` so a backlog costs the page a bounded read.
+ * lines, its chat's label), `READ_AT_ONCE` of them at a time, and the list is capped at `WEB_CASES_CAP` so a backlog
+ * costs the page a bounded read — with `total` beside it, so a cut list says that it is one (review DATA-1). What the
+ * customer was told is read with the case itself, never by looking for its Telegram copies.
  */
 
 export const WEB_CASES_CAP = 30;
+/** The page's share of the pool while it reads the cards (ten connections serve every screen). */
+const READ_AT_ONCE = 4;
 
 export interface WebCaseRecord {
   goal: string | null;
@@ -37,8 +42,9 @@ export interface WebCase {
   askedAt: Date;
   /** The case card as the bot draws it — without its link line: the page links the chat itself. */
   cardText: string;
-  /** His answer, while it waits to be relayed — masked for a reader who may not read a client price. */
+  /** The answer while it waits to be relayed — masked for a reader who may not read a client price — and whose it is. */
   answer: string | null;
+  answeredBy: string | null;
   chatHref: string | null;
   /** The reader may answer this question («✍️»): a speaker of its account, the case open, a question. */
   answerable: boolean;
@@ -47,17 +53,17 @@ export interface WebCase {
   record: WebCaseRecord | null;
 }
 
-export async function webCases(viewer: WebViewer): Promise<WebCase[]> {
-  if (!(await agentEngineReady())) return [];
+export async function webCases(viewer: WebViewer): Promise<{ cases: WebCase[]; total: number }> {
+  if (!(await agentEngineReady())) return { cases: [], total: 0 };
   const all = seesAllTg(viewer);
   const rows = await db
-    .select({ c: agentCases, holder: users.fullName })
+    .select({ c: agentCases, holder: users.fullName, total: sql<number>`count(*) OVER ()`.mapWith(Number) })
     .from(agentCases)
     .innerJoin(users, eq(users.id, agentCases.managerUserId))
     .where(and(all ? undefined : eq(agentCases.managerUserId, viewer.id), inArray(agentCases.status, ['open', 'answered'])))
     .orderBy(asc(agentCases.askedAt), asc(agentCases.id))
     .limit(WEB_CASES_CAP);
-  if (rows.length === 0) return [];
+  if (rows.length === 0) return { cases: [], total: 0 };
 
   const sight = await cardSightFor(viewer.id);
   const speaks = new Map<string, boolean>();
@@ -75,14 +81,18 @@ export async function webCases(viewer: WebViewer): Promise<WebCase[]> {
     );
   const recordOf = new Map(records.map((r) => [`${r.managerUserId.toLowerCase()}:${r.peerId}`, r]));
 
-  const out: WebCase[] = [];
-  for (const { c, holder } of rows) {
+  const names = await personNames(rows.map((r) => r.c.answeredBy));
+  // What an open question's wait leads to is its account's, not its own — asked once per account.
+  const deputyOf = new Map<string, CaseCardInput['next']>();
+  for (const m of speaks.keys()) deputyOf.set(m, await caseNextFor({ managerUserId: m, escalatedAt: null }));
+
+  const drawn = async ({ c, holder }: (typeof rows)[number]): Promise<WebCase | null> => {
     const facts = await readCaseFacts(c.id);
-    if (!facts) continue;
-    const told = facts.status === 'open' ? await caseToldOf(c.id, facts.managerUserId) : null;
+    if (!facts) return null;
+    const next = deputyOf.get(facts.managerUserId) ?? null;
     const may = speaks.get(facts.managerUserId) === true;
     const rec = recordOf.get(`${facts.managerUserId}:${c.peerId}`);
-    out.push({
+    return {
       id: c.id,
       holderName: holder,
       status: facts.status,
@@ -92,11 +102,13 @@ export async function webCases(viewer: WebViewer): Promise<WebCase[]> {
         question: facts.question,
         status: facts.status,
         deputy: false,
-        told,
+        next: next !== null && facts.escalatedAt ? 'climbed' : next,
+        told: facts.told,
         quotes: facts.quotes,
         link: null,
       }),
       answer: c.status === 'answered' && c.answer ? (sight === 'none' ? maskMoney(c.answer, MASKED_PRICE) : c.answer) : null,
+      answeredBy: c.answeredBy ? (names.get(c.answeredBy.toLowerCase()) ?? null) : null,
       chatHref: chatHrefOf({ clientId: facts.clientId, leadId: facts.leadId }),
       answerable: may && facts.status === 'open' && c.kind === 'question',
       takeable: may && (facts.status === 'open' || facts.status === 'answered'),
@@ -107,7 +119,11 @@ export async function webCases(viewer: WebViewer): Promise<WebCase[]> {
             claims: storedClaims(rec.claims).map((cl) => `${CLAIM_KIND_WORDS[cl.kind]}: ${cl.text}`),
           }
         : null,
-    });
+    };
+  };
+  const out: WebCase[] = [];
+  for (let i = 0; i < rows.length; i += READ_AT_ONCE) {
+    for (const card of await Promise.all(rows.slice(i, i + READ_AT_ONCE).map(drawn))) if (card) out.push(card);
   }
-  return out;
+  return { cases: out, total: rows[0]!.total };
 }

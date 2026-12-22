@@ -785,6 +785,14 @@ export async function agentSweep(
     logger.error({ err }, '[agent] parts net failed');
   }
 
+  // 7d. The acts' net (stage 1b, review DATA-7): one whose process died before it was settled. Its own catch.
+  try {
+    const { settleLostActs } = await import('./acts');
+    await settleLostActs(now);
+  } catch (err) {
+    logger.error({ err }, '[agent] acts net failed');
+  }
+
   // 8. The website table's 14-day notice (0148, spec SPEC-P1-v2 §1.6): once per `validThrough`, by day, to the
   //    holder — after it the truck's price is /admin/tarif's, and «✅ Tarif to'g'ri» vouches for the column. Its
   //    own catch: a notice must never cost the sweep's answers.

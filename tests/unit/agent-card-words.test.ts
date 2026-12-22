@@ -211,9 +211,9 @@ describe('a card too long to show is blocked in its buttons too (C10 a)', () => 
   it('both writers of a card’s payload draw ✅ by the one rule, the cut included — refreshAgentCard and createDraft', () => {
     const io = readFileSync('src/modules/wms/agent/card-io.ts', 'utf8');
     const drafts = readFileSync('src/modules/wms/agent/drafts.ts', 'utf8');
-    expect(io).toContain('cardDrawsSend({ blocked: d.blocked || tooLong, status: d.status, ownText: d.finalBody !== null })');
+    expect(io).toContain('cardDrawsSend({ blocked: d.blocked || tooLong || digestTells(sight, joinedBody(d)), status: d.status, ownText: d.finalBody !== null })');
     expect(io).toContain('blocked: !sendable');
-    expect(drafts).toContain('cardDrawsSend({ blocked: row.blocked || tooLong, status: row.status, ownText: false })');
+    expect(drafts).toContain('cardDrawsSend({ blocked: row.blocked || tooLong || digestTells(sight, joinedBody(row)), status: row.status, ownText: false })');
     expect(drafts).toContain('blocked: !sendable');
   });
 });

@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { and, desc, eq, getTableColumns, inArray, sql } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
 import { agentConversations, agentDrafts, clients, notifications, tgChatRules, tgPeerPulls } from '../../platform/db/schema';
+import { seesAllClients } from '../../platform/clients/card-door';
 import { logger } from '../../platform/logger';
 import { actorGrants } from '../../platform/rbac/authorize';
 import { readAgentNightPrices, readAgentTalkHoldSec, type AgentNightPrices } from '../../platform/settings/service';
@@ -584,7 +585,7 @@ export const CASE_ANSWER_WORDS: Record<CaseAnswerRefusal, string> = {
  * chat itself, never a second text (the relay is pinned on the first one's token).
  */
 export const CASE_ANSWERED_ALREADY =
-  '✍️ Bu savolga javob olingan — AI mijozga javob yozmoqda. O‘zgartirish kerak bo‘lsa — kartadagi «🙋 Suhbat meniki»ni bosib, mijozga o‘zingiz yozing.';
+  '✍️ Bu savolga javob berilgan — AI mijozga javob yozmoqda. O‘zgartirmoqchi bo‘lsangiz: AI javobining kartasi kelganda undagi «🙋 Suhbat meniki»ni bosing, keyin mijozga o‘zingiz yozing.';
 
 /**
  * The CASE door refused (the ✍️ press, his typed answer), in words. A case that moved on is told by WHERE it went —
@@ -1419,7 +1420,7 @@ async function codeEcho(staffId: string, ruleId: string, text: string): Promise<
   const { isMachineBinding } = await import('../crm/chat-lead');
   if (rule.decision !== 'pending' && !ownBind && !isMachineBinding(rule)) return decidedWords(rule);
   const [client] = await db
-    .select({ id: clients.id, code: clients.clientCode, name: clients.name, phones: clients.phones })
+    .select({ id: clients.id, code: clients.clientCode, name: clients.name, phones: clients.phones, salesManagerId: clients.salesManagerId })
     .from(clients)
     .where(eq(clients.clientCode, code));
   if (!client) return `${code} — bunday kod yo'q.`;
@@ -1438,12 +1439,21 @@ async function codeEcho(staffId: string, ruleId: string, text: string): Promise<
   const siblings = await phoneSiblingClients(client.id);
   const proof = await chatProof(holderId, rule.peerId, siblings.map((s) => s.id), rule.peerPhone);
   const phones = Array.isArray(client.phones) ? (client.phones as string[]).join(', ') : '';
+  // The client's own numbers only to whoever may read them on his card (review LEAK-3, card-door): on the AI's number
+  // the pair types codes of clients that are not theirs, and the proof line below already says whether they match.
+  const phonesFor = async (readerId: string): Promise<string> => {
+    if (readerId.toLowerCase() === holderId.toLowerCase()) return phones || '—';
+    const { permissions } = await actorGrants(readerId);
+    const his = client.salesManagerId?.toLowerCase() === readerId.toLowerCase() && (permissions.has('clients.view_own') || permissions.has('crm.leads'));
+    return seesAllClients({ permissions }) || his ? phones || '—' : 'yashirin (mijoz sizniki emas)';
+  };
   // The pair's card (stage 1b P3) — and the person who typed the code, wherever the routing would not reach him: the
   // ✅ that confirms it is his next press.
   await notifySeatCard({
     managerUserId: holderId,
     type: 'AgentCodeEcho',
-    text: `👤 Shu mijozmi?\n${client.code} · ${client.name}\nKartadagi raqamlar: ${phones || '—'}\nChat raqami: ${rule.peerPhone ?? 'yashirin'}\n\n${proofLine(proof, rule.peerPhone)}`,
+    text: async (_sight, reader) =>
+      `👤 Shu mijozmi?\n${client.code} · ${client.name}\nKartadagi raqamlar: ${await phonesFor(reader.id)}\nChat raqami: ${rule.peerPhone ?? 'yashirin'}\n\n${proofLine(proof, rule.peerPhone)}`,
     extra: { ruleId, clientId: client.id },
     alsoTo: staffId,
   });
