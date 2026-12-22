@@ -4,7 +4,6 @@ import { getSetting } from '../../platform/settings/service';
 import { parseDayOrInstant, tashkentDayStart } from '../../platform/time/tashkent';
 import { FOUND_BACK_SQL, RIDE_CAUSES, leftBehindSql, rideMovementSql, riderRowsSql } from '../batches/riders';
 import { crossesBorderSql, receivedInUzSql } from '../batches/internal';
-import { ISSUABLE_STATUSES } from '../issue/parties';
 import { loadFilterSql, type LoadFilter } from '../ftl/sql';
 import { lotGoodsShownSql } from '../receipts/lot-name';
 import { zeroedByCompensationSql } from './standing-price-sql';
@@ -15,9 +14,14 @@ import { zeroedByCompensationSql } from './standing-price-sql';
  * list covers all history, Q2 the found-back carton, Q1 the local leg; answer
  * 7 of the dashboard round for the prixod split over two trucks).
  *
- * Four readers ask it and must never answer differently (#513): the handover
- * gate (`issueBoxes`), the accountant's list (`/finance/narxsiz`), the
- * dashboard's «yetib kelgan, narx yozilmagan» (`unbilledArrived`), and the
+ * Until 2026-12-22 it was also a BAN at the counter; the owner took that away
+ * (his 2b, docs/YUK-BERISH.md) and kept the message: cargo leaves, and the
+ * accountant is told. «The gate», «gated» below is now the DAY from which
+ * unpriced cargo is somebody's oversight — it stops nothing.
+ *
+ * Four readers ask it and must never answer differently (#513): the counter's
+ * message (`notifyUnpricedIssued`), the accountant's list
+ * (`/finance/narxsiz`), the dashboard's «yetib kelgan, narx yozilmagan» (`unbilledArrived`), and the
  * Balans line «narxi hali yozilmagan yukka sarflangan» (U03,
  * `unpricedCargoMoney` in accounting/reports.ts), which sums the cost of
  * exactly the cartons this fragment calls uncovered — the part whose money
@@ -26,8 +30,8 @@ import { zeroedByCompensationSql } from './standing-price-sql';
  * card's trip chip (`uncoveredTripsOn`) and the truck card's «Narx qo'yilgan
  * N / M» (`tripCoverageOn`), which are one question asked from the two ends.
  * Two screens one tap apart that disagree about which cargo is unpriced are
- * worse than either alone — the operator refused at the counter looks for
- * the row, the accountant clears the row and expects the counter to open.
+ * worse than either alone — the message names a prixod and the accountant
+ * looks for its row.
  * The paid-cargo walk (`finance/paid-cartons.ts`), which the KPI and the
  * upsale share, continues from `u_pair.covers` and the `elsewhere` tag and
  * restates nothing.
@@ -147,8 +151,6 @@ export interface UnpricedReceipt {
   boxes: number;
   /** …of them already handed over — the money most at risk. */
   issuedBoxes: number;
-  /** …of them still issuable and behind the ban (`gatedAt`). */
-  gatedBoxes: number;
   kg: number;
   m3: number;
   firstLandedAt: Date;
@@ -165,9 +167,6 @@ export interface UnpricedReceipt {
 }
 
 export type GateSince = { state: 'off' } | { state: 'on'; since: Date } | { state: 'invalid' };
-
-/** The ban switched off — for a reader that never prints the gated count. */
-export const GATE_OFF: GateSince = { state: 'off' };
 
 const idList = (ids: string[]) =>
   sql.join(
@@ -422,8 +421,8 @@ export function uncoveredCtes(boxScope: SQL, opts: { landedOnly: boolean }): SQL
 
 /**
  * The Balans's scope over the fragment (U03): the company, and a HANDED-OVER
- * carton only if it went out on or after the ban's instant — the gate's own
- * reading of «guarded». Before it, or with the ban off or invalid,
+ * carton only if it went out on or after the day unpriced cargo counts from.
+ * Before it, or with no day set or an unreadable one,
  * handed-over cargo is left out: nothing asked about it and it may have been
  * settled outside the system (Q16, «ehtiyotkor»). Not a second rule: a
  * narrower scope, as `landedFrom` is for the list — and a SCOPE, so the
@@ -458,7 +457,7 @@ export function handedOverSinceSql(gate: GateSince): SQL {
  *   (only from before `client_not_aboard`). The `u_rc` anti-join runs first,
  *   so the two probes run only for the handful of charges no in-scope prixod
  *   answers to. A price that named cargo — now lost, voided or handed over
- *   before the ban — has a prixod behind its deal or a movement on its truck,
+ *   before that day — has a prixod behind its deal or a movement on its truck,
  *   so it never frees itself (design-u03 §3.2, S4).
  */
 export function uncoveredMoneyCtes(): SQL {
@@ -595,19 +594,13 @@ export async function tripCoverageOn(exec: Exec, batchId: string): Promise<TripC
 
 /**
  * The list: every prixod with at least one uncovered, LANDED, non-void,
- * non-lost carton, all history (Q4 c). `gatedBoxes` counts the issuable
- * cartons behind the ban, decided by `gatedAt` against the gate passed in.
+ * non-lost carton, all history (Q4 c).
  */
-export async function unpricedReceiptsOn(
-  exec: Exec,
-  scope: UnpricedScope,
-  gate: GateSince,
-): Promise<UnpricedReceipt[]> {
+export async function unpricedReceiptsOn(exec: Exec, scope: UnpricedScope): Promise<UnpricedReceipt[]> {
   const from =
     scope.kind === 'company' && scope.landedFrom
       ? sql`AND landed_at >= ${tashkentDayStart(scope.landedFrom).toISOString()}::timestamptz`
       : sql``;
-  const issuable = sql.raw(`(${ISSUABLE_STATUSES.map((s) => `'${s}'`).join(', ')})`);
   const rows = (await exec.execute(sql`
     WITH ${uncoveredCtes(unpricedScopeSql(scope), { landedOnly: true })},
     u_list AS (SELECT * FROM u_cov WHERE NOT covered AND landed_at IS NOT NULL ${from}),
@@ -617,10 +610,7 @@ export async function unpricedReceiptsOn(
              count(*) FILTER (WHERE l.status = 'issued')::int AS issued_boxes,
              coalesce(sum(l.kg), 0) AS kg, coalesce(sum(l.m3), 0) AS m3,
              min(l.landed_at) AS first_landed_at,
-             bool_and(l.road_landed_at IS NULL) AS walk_in,
-             -- Per issuable carton, its road landing — counted against the
-             -- gate by \`gatedAt\` in JS, the gate's own predicate.
-             coalesce(array_agg(l.road_landed_at::text) FILTER (WHERE l.status IN ${issuable}), '{}') AS issuable_road
+             bool_and(l.road_landed_at IS NULL) AS walk_in
         FROM u_list l
        GROUP BY l.receipt_id, l.client_id
     ),
@@ -650,7 +640,7 @@ export async function unpricedReceiptsOn(
            -- Each lot by the name the screens show it under (its tarkib's while one stands).
            (SELECT string_agg(${lotGoodsShownSql(sql.raw('gl'))}, ', ' ORDER BY gl.seq)
               FROM receipt_lots gl WHERE gl.receipt_id = h.receipt_id) AS goods,
-           h.boxes, h.issued_boxes, h.kg, h.m3, h.first_landed_at, h.walk_in, h.issuable_road,
+           h.boxes, h.issued_boxes, h.kg, h.m3, h.first_landed_at, h.walk_in,
            coalesce(ua.trucks, '[]'::json) AS arrival_trucks,
            coalesce(ue.tags, '[]'::json) AS elsewhere
       FROM u_head h
@@ -674,7 +664,6 @@ export async function unpricedReceiptsOn(
     m3: string;
     first_landed_at: Ts;
     walk_in: boolean;
-    issuable_road: (string | null)[];
     arrival_trucks: { batchId: string; code: string; plate: string | null }[];
     elsewhere: { batchId: string; code: string; plate: string | null; usd: string | number }[];
   }[];
@@ -689,7 +678,6 @@ export async function unpricedReceiptsOn(
     goods: row.goods ?? '',
     boxes: Number(row.boxes),
     issuedBoxes: Number(row.issued_boxes),
-    gatedBoxes: row.issuable_road.filter((at) => gatedAt(toDate(at), gate)).length,
     kg: Math.round(Number(row.kg) * 10) / 10,
     m3: Math.round(Number(row.m3) * 1000) / 1000,
     firstLandedAt: new Date(row.first_landed_at!),
@@ -779,12 +767,12 @@ export async function unpricedCount(exec: Exec, ownerId: string | undefined): Pr
 }
 
 /**
- * The setting `unpriced_gate_since`, read. '' switches the ban off; a day or
- * an instant switches it on from then; ANYTHING ELSE FAILS CLOSED — every
- * uncovered carton that landed by road is gated, and the screens say the
- * setting is broken. The save door refuses such a value in words
- * (`SETTING_VALIDATORS`), so only a hand edit of the database reaches it, and
- * a typo must not silently lift the owner's ban.
+ * The setting `unpriced_gate_since`, read. '' = no first day; a day or an
+ * instant counts from then; ANYTHING ELSE counts every uncovered carton that
+ * landed by road, and the screens say the setting is broken. The save door
+ * refuses such a value in words (`SETTING_VALIDATORS`), so only a hand edit of
+ * the database reaches it, and a typo must not silence the accountant's
+ * message.
  */
 export function parseGateSince(value: unknown): GateSince {
   if (typeof value !== 'string') return { state: 'invalid' };
@@ -794,13 +782,13 @@ export function parseGateSince(value: unknown): GateSince {
   return { state: 'on', since: parsed };
 }
 
-/** The ban as configured — POOL, so read BEFORE any transaction opens (#714). */
+/** The day as configured — POOL, so read BEFORE any transaction opens (#714). */
 export async function unpricedGate(): Promise<GateSince> {
   return parseGateSince(await getSetting('unpriced_gate_since'));
 }
 
 /**
- * Is a carton that landed by road at `roadLandedAt` behind the ban?
+ * Does a carton that landed by road at `roadLandedAt` count as unpriced cargo of ours?
  *
  * A walk-in (null) never is: it rode none of our roads, so no truck price
  * can exist for it, and its deal is linked by a door the accountant does not

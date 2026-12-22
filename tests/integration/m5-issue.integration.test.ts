@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { db, pgClient } from '@/modules/platform/db/client';
@@ -19,11 +19,11 @@ import { recordVerdict, submitPlan } from '@/modules/wms/planning/service';
 import { departBatch, ingestLoadScans } from '@/modules/wms/scanning/service';
 import { ingestUnloadScans } from '@/modules/wms/scanning/unload';
 import { emitArrivalStaffEvent } from '@/modules/wms/notices/arrival-staff';
-import { issueBoxes } from '@/modules/wms/issue/service';
+import { issueCargo, type IssueCargoInput } from '@/modules/wms/issue/service';
 import { buildHandoverAct } from '@/modules/wms/documents/handover-act';
 import { nextBatchCode } from '@/modules/wms/codes';
 import { PDFDocument } from 'pdf-lib';
-import { wholeLedger } from '../fixtures/money-actor';
+import { cargoOf, issueBoxes } from '../fixtures/issue';
 
 /** M5: ready_for_pickup at customs unload, issue-to-client, quick batch. */
 
@@ -70,7 +70,7 @@ async function makeLot(boxCount: number) {
     },
     ctx(),
   );
-  const rows = await db.select().from(boxes).where(eq(boxes.lotId, lotId));
+  const rows = await db.select().from(boxes).where(eq(boxes.lotId, lotId)).orderBy(asc(boxes.seqInLot));
   return { lotId, boxIds: rows.map((b) => b.id), shortCodes: rows.map((b) => b.shortCode) };
 }
 
@@ -154,51 +154,44 @@ describe('UZ side', () => {
       .where(and(eq(events.type, 'ReadyForPickup'), eq(events.entityId, batch!.id)));
     expect(readyEvents).toHaveLength(1);
 
-    // Partial issue: 1 of 2. The cargo landed at the customs warehouse by
-    // one of our trucks after the unpriced-cargo ban's instant (0104) and
-    // carries no price, so the holder ticks the price half too — the direct
-    // tick at the counter, beside the debt one. This suite is about the
-    // handover, not the ban (tests/integration/unpriced-cargo is).
-    const handoverId = uuidv4();
-    const handover = await issueBoxes(
-      {
-        handoverId,
-        clientId,
-        warehouseId: customsId,
-        boxIds: [lot.boxIds[0]!],
-        personName: 'Oluvchi Aka',
-        personPhone: '+998901112233',
-        debtOk: true,
-        priceOk: true,
-      },
-      ctx(),
-      wholeLedger(actorId),
-    );
-    expect(handover.kind).toBe('issued_to_client');
+    // Partial issue: 1 of 2, COUNTED — nobody named a carton. The cargo came
+    // off one of our trucks and carries no price, which used to refuse the
+    // press; since 2026-12-22 (docs/YUK-BERISH.md, his 1b/2b) nothing does.
+    const press: IssueCargoInput = {
+      pressId: uuidv4(),
+      warehouseId: customsId,
+      party: [clientId],
+      personName: 'Oluvchi Aka',
+      personPhone: '+998901112233',
+      groups: [
+        {
+          clientId,
+          lines: [{ lotId: lot.lotId, truckId: batch!.id, crateId: null, n: 1, seen: 2, boxIds: [] }],
+        },
+      ],
+    };
+    const first = await issueCargo(press, ctx());
+    expect(first).toMatchObject({ boxes: 1, replay: false });
+    const handoverId = first.groups[0]!.handoverId;
 
-    // Idempotent replay
-    const again = await issueBoxes(
-      {
-        handoverId,
-        clientId,
-        warehouseId: customsId,
-        boxIds: [lot.boxIds[0]!],
-        personName: 'Oluvchi Aka',
-        personPhone: '+998901112233',
-        debtOk: true,
-        priceOk: true,
-      },
-      ctx(),
-      wholeLedger(actorId),
-    );
-    expect(again.id).toBe(handover.id);
+    // Idempotent by the PRESS. The number is a count, so a second sending that
+    // was not recognised would hand out the OTHER carton — which is why this
+    // press names none: a named one could not be handed twice anyway.
+    const again = await issueCargo(press, ctx());
+    expect(again).toMatchObject({ boxes: 1, replay: true });
+    expect(again.groups[0]!.handoverId).toBe(handoverId);
 
     const after = await db.select().from(boxes).where(eq(boxes.lotId, lot.lotId));
+    // A bare count takes the lowest number first.
     expect(after.find((b) => b.id === lot.boxIds[0])!.status).toBe('issued');
     expect(after.find((b) => b.id === lot.boxIds[1])!.status).toBe('ready_for_pickup');
     const saved = await db.query.handovers.findFirst({ where: eq(handovers.id, handoverId) });
-    expect(saved?.debtOk).toBe(true);
+    expect(saved?.kind).toBe('issued_to_client');
     expect(saved?.clientId).toBe(clientId);
+    // No tick is written by anybody any more; what was owed still is.
+    expect(saved?.debtOk).toBe(false);
+    expect(saved?.priceOk).toBe(false);
+    expect(saved?.owedUsd).toBe('0.00');
 
     // Round 100, item 6: the event carries WHAT was handed — the client's
     // Telegram message is built from this payload, and a bare box count was
@@ -229,24 +222,35 @@ describe('UZ side', () => {
    */
   it('the handover act paginates instead of truncating at one page', async () => {
     const lot = await makeLot(50);
-    const handoverId = uuidv4();
-    await issueBoxes(
-      {
-        handoverId,
-        clientId,
-        warehouseId: originId,
-        boxIds: lot.boxIds,
-        personName: 'Katta Oluvchi',
-        personPhone: '+998901112233',
-        debtOk: true,
-      },
+    const handover = await issueBoxes(
+      { clientId, warehouseId: originId, boxIds: lot.boxIds, personName: 'Katta Oluvchi' },
       ctx(),
-      wholeLedger(actorId),
     );
 
-    const pdf = await buildHandoverAct(handoverId);
+    const pdf = await buildHandoverAct(handover.id);
     const parsed = await PDFDocument.load(pdf!);
     expect(parsed.getPageCount()).toBeGreaterThanOrEqual(2);
+  }, 30_000);
+
+  /**
+   * The other half of the same paper: the same fifty cartons COUNTED out are
+   * one line «× 50», because fifty codes nobody read are fifty claims a
+   * customer would be signing (docs/YUK-BERISH.md §7).
+   */
+  it('the act of a COUNTED handover is one line, not fifty codes', async () => {
+    const lot = await makeLot(50);
+    const named = await cargoOf({ clientId, warehouseId: originId, boxIds: lot.boxIds });
+    const counted: IssueCargoInput = {
+      ...named,
+      groups: named.groups.map((group) => ({
+        ...group,
+        lines: group.lines.map((line) => ({ ...line, boxIds: [] })),
+      })),
+    };
+    const { groups } = await issueCargo(counted, ctx());
+    expect(groups[0]!.boxes).toBe(50);
+    const parsed = await PDFDocument.load((await buildHandoverAct(groups[0]!.handoverId))!);
+    expect(parsed.getPageCount()).toBe(1);
   }, 30_000);
 
   it('quick batch loads loose boxes without the not-on-plan ceremony', async () => {

@@ -11,6 +11,8 @@ const SUMMARY: ArrivedSummary = {
     { lotId: 'lot-b', letter: 'B', name: 'Наушники', boxCount: 2, weightKg: 6.5, volumeM3: 0.0405 },
   ],
   boxCount: 10,
+  // All of it still on the shelf; at 0 the sweep says nothing to the customer.
+  standing: 10,
   weightKg: 46.5,
   volumeM3: 0.2565,
   warehouseCode: 'TAS1',

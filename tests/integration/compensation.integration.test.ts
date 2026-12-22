@@ -26,7 +26,7 @@ import { debtSummary } from '@/modules/wms/client-cabinet/service';
 import { clientFeed } from '@/modules/wms/crm/feed';
 import { dealProfit, linkReceipt } from '@/modules/wms/deals/service';
 import { clientCargo, managedClients } from '@/modules/wms/finance/client-cargo';
-import { addCompensation, compensatedReceiptsAmong, lostCargoChargesOn } from '@/modules/wms/finance/compensation';
+import { addCompensation, compensatedReceiptsHere, lostCargoChargesOn } from '@/modules/wms/finance/compensation';
 import { uncoveredBoxesOn } from '@/modules/wms/finance/unpriced';
 import { signedUsd } from '@/modules/wms/finance/ledger-kinds';
 import {
@@ -37,6 +37,7 @@ import {
   clientLedger,
   voidTransaction,
 } from '@/modules/wms/finance/service';
+import { counterFacts } from '@/modules/wms/issue/counter';
 import { annulReceipt } from '@/modules/wms/receipts/annul';
 import { assignReceiptClient } from '@/modules/wms/receipts/edit';
 import { voidReceipt } from '@/modules/wms/receipts/service';
@@ -577,9 +578,10 @@ describe('C9 — a found carton on a compensated prixod tells people', () => {
 
   it('one notice per recipient (the seller among them, never the presser), the ledger ⚠ and the issue screen ⚠', async () => {
     const w = await world('09');
-    const [lostBox, keptBox] = w.boxIds;
+    // The second carton never went missing: it stands on the shelf throughout.
+    const [lostBox] = w.boxIds;
     await compensate(w, 200, day('09', '12'));
-    expect(await compensatedReceiptsAmong([lostBox!, keptBox!])).toEqual([]);
+    expect(await compensatedReceiptsHere([w.clientId], uz)).toEqual([]);
 
     await setBoxStatus({ boxId: lostBox!, to: 'in_stock', reason: 'topildi — test' }, ctx());
 
@@ -590,10 +592,18 @@ describe('C9 — a found carton on a compensated prixod tells people', () => {
     expect(new Set(people).size).toBe(people.length);
     const row = (await clientLedger(w.clientId)).find(({ tx }) => tx.type === 'compensation')!;
     expect(row.foundSince).toBe(1);
-    // The found carton names its prixod; the carton that never went missing
-    // does not — a partial loss's other cartons are handed over as usual.
-    expect(await compensatedReceiptsAmong([lostBox!])).toEqual([{ receiptNumber: w.number }]);
-    expect(await compensatedReceiptsAmong([keptBox!])).toEqual([]);
+    // The found carton names its prixod on the opened person's screen (docs/
+    // YUK-BERISH.md §7) — of these codes and on this shelf, nobody else's.
+    expect(await compensatedReceiptsHere([w.clientId], uz)).toEqual([{ receiptNumber: w.number }]);
+    expect((await counterFacts(uz, [w.clientId])).compensated).toEqual([{ receiptNumber: w.number }]);
+    expect(await compensatedReceiptsHere([otherClientId], uz)).toEqual([]);
+    expect(await compensatedReceiptsHere([w.clientId], cn)).toEqual([]);
+    // Once it leaves the shelf the ⚠ goes with it: the carton that never went
+    // missing is still here and says nothing — a partial loss's other cartons
+    // are handed over as usual.
+    await db.update(boxes).set({ status: 'issued' }).where(eq(boxes.id, lostBox!));
+    expect((await counterFacts(uz, [w.clientId])).codes[0]?.lines.map((line) => line.n)).toEqual([1]);
+    expect(await compensatedReceiptsHere([w.clientId], uz)).toEqual([]);
   });
 
   it('a carton found on an uncompensated prixod tells nobody', async () => {

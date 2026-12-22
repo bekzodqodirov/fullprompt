@@ -11388,3 +11388,162 @@ context — `date > .qayta-qurish` — re-runs `COPY . .` and `pnpm build` on to
 #1228), never `--no-cache`. Same day, a fixture flake in `thread-reply.integration.test.ts`: its phones shared
 `+99898` with eight files and machine-cas fills that prefix with the clock's last seven digits, so `users_phone_unique`
 refused the whole `beforeAll` once; the file now owns `+99874` + one random five-digit block per run.
+
+---
+
+## Yuk berish — by count, by truck, with no ban (2026-12-22, #1893-#1910)
+
+His message: «yuk berishda hatolik chiqib qolyabti qarzga berish degan strickt rulelarni olib tashla va yuklarni
+berishda partiya mashina nomerlari korinadgan yuk tarqatishga skladchiga oson interface qilib ber odatda sanab
+tarqatyabti», answered «1 b / 2 b / qolgani yulduzcha». Spec: `docs/YUK-BERISH.md`, §7 binding. NO migration.
+
+1893. **The error was a limit nobody had written down as one: `boxIds … .max(500)`.** A press over 500 cartons answered
+`validation`, and the screen printed every code outside a map of eight as the bare word «Xatolik». Reproduced with a
+700-carton client before anything was changed. Both halves are the defect: a cap that a consolidation company meets
+every week, and a refusal that names nothing. The new press carries COUNTS, so its size is the number of lots; the words
+map is a `switch` over the service's own union with no default, so a new refusal does not compile until it has a
+sentence.
+
+1894. **The debt ban and the price ban are GONE, not switched off — and what they recorded stays.** 1b/2b: no tick, no
+reason, no request, no «🔓» message; the accountant alone hears «💰 narxsiz yuk berildi». Deleted rather than hidden
+(round 70's rule): `issue/approvals.ts`, `approval-covers.ts`, `debt-release.ts`, `counterDebtRelease`,
+`mayOverridePrice`, `Actor.roleGrants`, the bot's verdict buttons, the dashboard rows, the mute group, two settings. What
+the client OWED at the moment is still written on every handover, because «Qarzga berilgan yuklar» is read from it — a
+release nobody was asked about is kind `free`, «taqiqsiz», with who GAVE it. `mayGrantDebt` stays: the deal's «muddat»
+and the payment promise say when money is due, not whether cargo goes. Three things that could have acted from the
+grave: a queued `DebtApprovalRequested` is muted at the drain (`RETIRED_TYPES`), an old «✅ Ruxsat» answers «endi ruxsat
+kerak emas» and loses its buttons, `/approvals` redirects home (its address is in years of Telegram messages). And an
+EMPTY `unpriced_gate_since` flips its meaning — it used to switch the ban off, it must not switch the one remaining
+message off.
+
+1895. **A count at the counter is a compare-and-set, twice.** The old press posted carton ids, so sending it twice was
+harmless; «45 of this lot» sent twice is ninety cartons. (a) `pressId` lives until an answer comes (sessionStorage, not
+state — a reload is the commonest thing a person does to a screen that hangs); the server recognises the press by ANY
+handover it made for ANY code of the opened person, because a retry edited meanwhile may name other codes; a replay moves
+nothing and says so in words. (b) every line posts `seen`, and a shelf holding fewer is refused with who took how many
+and when — the press id knows nothing of a colleague's phone.
+
+1896. **A line at the counter is lot · truck · crate.** The truck because that is how he sorts the yard (and because one lot
+rides two trucks), read from the carton's newest landing here (`landedByLateral`, the arrival rules' own fragments, #513);
+the crate because it is ONE place to the hands that carry it — the first draft let a loose count reach into a crate and
+write «issued» on cartons nailed shut inside it.
+
+1897. **One person, one screen, one press — but «Hammasi» needs to be sure.** Codes are joined by the person record, then by a
+shared phone; a phone on more than eight codes of the active BOOK is a placeholder and joins nobody (counted over the
+shelf, a broker's number looked like a person every quiet morning). Where only the phone joins two different NAMES, the
+screen shows both and fills neither at once: the cost of a wrong join is a stranger's cargo in somebody's lorry.
+
+1898. **«Qaytarish» deletes nothing and nine readers learned it at once.** An `issue_returned` movement of the same handover
+answers the `issued` one; `issueStandsSql` / `handoverGoneSql` are the one sentence, asked by the act, the customer's
+message, his history, the funnel, the register, the lenta, the «last pickup» clock. The carton goes back to the status it
+LEFT, same warehouse at both ends, so it is no landing and keeps its truck and its day.
+
+1899. **The keeper's count door is a brand of its own.** 6a lets him count HIS truck in; 0112's Q3 («faqat admin va logist»)
+still governs everything else. Widening `mayCountMove` would have handed him loading by count, cartons beyond the truck,
+declaring lots missing and stickerless printing, so `CountAcceptDoor` is a second nominal type and only the accept service
+takes it. The estimate of where a truck stands never refuses him — he is looking at the lorry — it asks for a tick.
+
+1900. **An accepted number cannot come down, so the screen says it before the press and never fills it for him.** The box is
+empty beside «jo'natilgan: 450»; one confirm names every short lot; the shortfalls of a run are ONE message; the truck
+closes itself only when nothing is aboard.
+
+1901. **The page that swaps itself, a second time (#1865).** Accepting the last carton closes the truck, the action's refresh
+redrew the page as «bu mashina yopilgan», and the «✅ to'liq qabul qilindi — tarqating» the keeper was waiting for was
+unmounted with the form. Found by WALKING it in a browser; every service test was green. The component is mounted whatever
+the state and is told `open`.
+
+1902. **At 360 px the number and the words need two lines.** Side by side the box and «Hammasi» left 115 px, and «200 ta bor» was
+drawn underneath the input — the one figure the keeper compares his count with. Seen in the first screenshot; pinned in
+the browser by rectangles, not by a class name.
+
+1903. **The as-built review found twenty-five and refuted none; the blocker was a number with no BASE.** On the count page a
+number means «this many MORE came off». Pressed over «5 qabul qilingan», its answer lost, the page refreshed to 7 and the
+same «2» still in its box, the second press posted 9: two cartons that never came off the truck, and an accepted number
+cannot be lowered. The compare-and-set could not see it — the press took `seenArrived` from the refreshed page, so it
+always agreed. A draft line now keeps the figure it was typed over (`{text, base}`), an unanswered press is kept whole
+(`sent`) and repeated word for word before anything new, and a line whose lot moved under it is asked again, never added
+up. The general rule: **an increment must carry what it was added to; a compare-and-set whose expected value is re-read
+is not one.**
+
+1904. **«Already at that number» is an answer only to whoever put it there.** The office types a TOTAL, so a second identical
+press is a replay; the keeper types an increment, and two men at the tail-gate typing the same 40 over 0 are two times
+forty cartons or one — nobody can tell, so the second is told `count_stale` unless its own press id is on the audit row
+(`mine`). The page also wiped what was typed for the next pallet while a run was being answered (a copy taken at the
+press written back sixty times): every step is over `latest.current` now, and the lines of the run are locked.
+
+1905. **What a person's phone remembers is not where a company's alarm lives.** The shortfalls of a run were the browser's own
+list of lots, so a run the yard's wifi cut in half forgot its first half for ever. `sayTruckShortfalls` asks the audit
+rows: every lot of the truck somebody has COUNTED whose shortfall is above the last one said.
+
+1906. **A count at the counter makes the books guess WHICH cartons left, and three doors met the guess.** «45 ta» takes №1-45,
+the client takes whichever stood in front, and forty-five real cartons then answer «issued» for ever. (a) The loading
+phone at Andijan refused them (`box_issued`, a raw code on the screen): `takeBackCountedOut` corrects the guess — the
+carton in the loader's hand goes back to its shelf (or its plan) and another of the same lot and truck, one nobody has
+shown to be here, is written out in its place under the SAME handover; the number never moves and repeated scans
+converge. The skeptic's point decided the shape: letting a standing carton «stand in» without the exchange makes the real
+one a duplicate later. (b) The stocktake's list of lots named a status no carton has (`reserved`) and forgot `planned`, so
+a lot half handed out and half planned had its customers' cartons written off as lost: built from `PRESENT_STATUSES`.
+(c) A named carton a colleague's count took on paper refused the same press for ever; it goes out as a number, without
+its name, and any other missing carton is NAMED in the refusal and dropped from the phone's list.
+
+1907. **`sent_at` of an arrival is a clock, and every outcome but «sent» was wiping it.** The rule «a carton already handed over
+counts as arrived» needs «since when is this unspoken», and it read `client_notices.sent_at` — null for a client with no
+chat, a skipped notice, a failed send. The second day of a truck then told the seller «6 keldi» about two. An arrival's
+`sent_at` moves to the landing that re-arms the notice and is left alone by every other settle (kind-scoped: the
+questions' kinds rely on a later skip clearing theirs). And «yetib keldi» is due a second BEFORE the «berildi» of the same
+press, claimed rows sorted: «45 berildi, 405 qoldi» before «450 yetib keldi» is two true sentences that read as a lie.
+
+1908. **Cargo its owner is already holding is not «ready».** The seller's «yuk keldi» carried a customer's draft («olib ketish
+vaqtini kelishamiz») and fired «ReadyForPickup» rules about cartons that left an hour before. The event says `standing`; at
+0 the line is «keldi · mijozga berib bo'lindi», no draft, no rule. «Qaytarish» re-arms the customer's arrival when it had
+been dropped as `nothing_landed` — the cargo stands there again and nobody would ever have said so.
+
+1909. **A return answers the press, and a scanned carton is the last to come back.** A press whose handover was returned whole is
+spent (`press_undone`), or a retry says «5 karobka berilgan» about cartons on the shelf and sends the customer home
+without them. And «Qaytarish» takes the COUNTED cartons first: the act prints a scanned carton by its code, so taking
+that one back leaves a signed paper naming a carton that is standing here.
+
+1910. **The red debt honours the muddat; the search honours nobody's chip.** `counterDebt` prints what is due NOW in red and the
+deferred part muted — the 2024-style «$5,000» over a customer given till the 25th is a quarrel at the counter. Words typed
+into the search are asked of everybody whatever truck is lit, trucks nobody accepted answer to their plate, and a chip
+whose truck was emptied goes out by itself: three ways the screen said «topilmadi» about somebody standing in front of it.
+
+1911. **#1903's rule was written for one screen and broken on its neighbour.** «An increment carries the number it was added to»
+went into the count page; the counter kept posting `seen: line.n` — the shelf at the PRESS. Eight typed over twenty, the
+phone asleep, a colleague hands those eight out, the list refreshes, and the same eight leave twice: the compare-and-set was
+fed its own fresh value. `Typed.base` now, on every way a number is made (typed, filled, scanned, moved to another truck).
+What the first remedy missed, measured in a browser: the SAME digits typed over themselves fire no change event, so «type it
+again» can be an order nobody can obey — hence one tap that says the number stands. And a refresh between two keystrokes is
+not an answer: «4» → «45» keeps its first shelf, or 45 became a silent 5.
+
+1912. **One carton can leave under one handover twice, and «any return of this handover» was a sentence about once.** Ten typed for
+three, seven returned: which seven came back is the same guess as which ten left, and every carton of the lot had been in
+that handover's hands — so the exchange (#1906) found nobody to stand in and the three real cartons were refused at the
+truck for ever, by a message recommending a return that gave back a different one. A returned carton may stand in; a return
+answers the issue it FOLLOWS in the ledger's own order (`id` — `created_at` is a transaction's start, and one that waited
+for a lock writes later than it began).
+
+1913. **«Try later» is not an answer, and a repeated press is known by its number.** The end of a run cleared «owed» before reading
+whether it was refused, so a truck row held for ten seconds lost a shortfall for good. A press repeated after a colleague
+counted on was told «this line changed, type it again» about four cartons already in the books — KEEP-1's blocker through a
+false sentence. `pressWrote` answers it, but by id AND target: the office's panel keeps one id while its box stays editable,
+and «50» under the id of a written «40» was swallowed as a replay.
+
+1914. **Two rows that lock each other need the weaker lock, not an order.** A return took the handover and then the cartons; a phone
+exchanging a carton holds it and key-shares the handover through its scan event. `FOR NO KEY UPDATE` queues two returns and
+lets the foreign key through. The cartons a swap wrote out between the return's two reads are not locked by it: busy, asked
+again.
+
+1915. **A return is a count, so it spoils the scanner's names as well.** #1906 trusted a carton the counter's scanner had read out:
+it is in somebody's hands. True until «Qaytarish 3» is typed for №2, №5 and №7 and the books put №8-10 on the shelf — then the
+three real ones are refused at the truck for ever, the refusal's advice returns a fourth, and the stocktake writes №8-10 off
+as lost. `partCameBackSql` ends the trust for that lot under that handover, in the one sentence all three doors ask
+(`countedOutSql`). And «shown to be standing here» is a fact with a date: the mark a swap leaves holds until somebody carries
+cartons of the lot out again (a handover created since — never a later `issued` row, which the swap itself writes).
+
+1916. **An answer has an address: which sending, which warehouse, which screen.** Four of the check's five findings were one
+mistake. A repeated press was told about its FIRST sending and cleared what was typed for the second; a late answer about
+TAS1 reloaded the list under AND (#975 through a new door); a press refused after «Orqaga» spoke to an unmounted screen; and
+«busy» on the second chunk of a big lot was read as «nothing was written», with a one-tap button to add the whole number
+again. The last is why «N ta — to'g'ri» is never drawn under a refusal, and why a cut press is finished by the service that
+knows how far it got, not by a keeper's arithmetic.

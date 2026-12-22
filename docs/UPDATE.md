@@ -369,6 +369,24 @@ Bu raundda migratsiya bor: **0136** — deploydan keyin son **137** bo‘ladi
 5. Sinov: CRM’da bitta lidni mavjud mijoz kodiga «Yutildi» qiling — «bu kodda lid
    bor» demasligi va yangi bitim ochishi kerak.
 
+## Yuk berish — sanab, taqiqsiz (2026-12-22, migratsiyasiz) — tekshiruv tartibi
+
+Migratsiya YO‘Q — son o‘zgarmaydi (**155**). Kod yangilanishi: `curl -s https://gsrwms.uz/api/version` BUGUNGI vaqtni
+ko‘rsatishi kerak. **tg-listen ham qayta qurilsin**
+(`docker compose --profile https --profile telegram up -d --build`) — xodimlarga boradigan xabarlar o‘zgardi.
+
+- **Darhol o‘zgaradigan narsa:** qarzdorga va narxi yozilmagan yukka hech kim to‘siq bo‘lmaydi. Narxsiz berilgan yuk
+  haqida faqat buxgalterga xabar boradi — buxgalterning Telegrami ulangan bo‘lsin (Boshqaruv → Foydalanuvchilar). Ulanmagan
+  bo‘lsa, xabar «Hisobotlar» huquqi bor hammaga boradi.
+- **Omborlar:** Boshqaruv → Omborlar da mijozga yuk beradigan omborlarda (Toshkent, Andijon) «Bu omborda mijozga yuk beriladi» belgisi
+  tursin — skladchi faqat shu omborlarda mashinani o‘zi sanab qabul qila oladi. Skladchiga ombori biriktirilgan bo‘lsin.
+- **Sinov (5 daqiqa, skladchi telefonida):** «Berish»ni oching → tepada mashina raqamlari ko‘rinadi → bitta mijozni ochib,
+  soniga 1 yozing → «Berish — 1 karobka» → «Akt (PDF)» ochilsin → «↩️ Qaytarish» bosib, sababini yozib qaytaring.
+  «Berilganlar»da ikkalasi ham ko‘rinadi.
+- **Ochiq turgan eski ekran:** deploy paytida «Berish» ekrani ochiq turgan telefonda bir marta sahifani yangilash kerak.
+- **Eski Telegram xabarlari:** «Ruxsat / Yo‘q» tugmasi bosilsa, «Endi ruxsat kerak emas» deb javob beradi.
+- **Mijoz kartasini bitta oching** — sababi pastdagi bo‘limda.
+
 ## Mashina raqami partiya nomi yonida (2026-12-10, migratsiyasiz) — tekshiruv tartibi
 
 Migratsiya YO‘Q — son o‘zgarmaydi (0154 serveringizda bo‘lmasa, u bilan birga keladi: pastdagi 0154 bo‘limi, son

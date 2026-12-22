@@ -24,6 +24,7 @@ import { roundKg, roundM3, shareOf } from '../../platform/telegram/format';
 import { telegramPhoneUrl } from '../../platform/telegram/map-link';
 import { chatLocaleFor } from '../../platform/telegram/cabinet-locale';
 import { ARRIVED_ON_A_TRUCK } from '../documents/arrivals';
+import { handoverGoneSql, issueStandsSql } from '../issue/stands';
 import { lotRuShownSql } from '../receipts/lot-name';
 import { CLIENT_ACTIVE_STATUSES } from '../boxes/active';
 import { arrivalCleared } from '../notices/arrival-text';
@@ -905,6 +906,10 @@ export async function issuedHandoversPage(
         eq(handovers.clientId, clientId),
         eq(handovers.kind, 'issued_to_client'),
         gte(handovers.createdAt, since),
+        // Handed over by mistake and brought back whole: it is on the «ready»
+        // list again, and a row «Bobur took it» would be false. In SQL, before
+        // the cap.
+        sql`NOT ${handoverGoneSql('handovers')}`,
       ),
     )
     .orderBy(desc(handovers.createdAt))
@@ -937,6 +942,7 @@ export async function issuedHandoversPage(
           eq(boxMovements.refType, 'handover'),
           eq(boxMovements.cause, 'issued'),
           inArray(boxMovements.refId, ids),
+          issueStandsSql('box_movements'),
         ),
       )
       .groupBy(boxMovements.refId, receiptLots.id, receipts.receivedAt),
@@ -956,9 +962,10 @@ export async function issuedHandoversPage(
     }>(sql`
       WITH issued AS (
         SELECT ref_id AS handover_id, box_id
-        FROM box_movements
+        FROM box_movements im
         WHERE ref_type = 'handover' AND cause = 'issued'
           AND ref_id IN (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})
+          AND ${issueStandsSql('im')}
       )
       SELECT i.handover_id,
              b.code AS batch_code,

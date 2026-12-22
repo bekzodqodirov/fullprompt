@@ -8,22 +8,24 @@ import uz from '../../messages/uz.json';
 import zh from '../../messages/zh-CN.json';
 
 /**
- * The phone's three count-only refusals (0112) are a runtime key —
+ * The phone's three count-only refusals (0112) and «mijozga berilgan»
+ * (2026-12-22, `box_issued`) are a runtime key —
  * `scanRefusal.<detail>` — so the bundles are checked against the list here,
  * not against each other (#163: comparing bundles cannot catch a key missing
  * from all four).
  */
 describe('scan refusals', () => {
-  it('knows its three and nothing else', () => {
+  it('knows its four and nothing else', () => {
+    expect([...SCAN_REFUSALS]).toEqual(['lot_counted', 'qr_less_count_only', 'reserved_reason', 'box_issued']);
     for (const d of SCAN_REFUSALS) expect(isScanRefusal(d)).toBe(true);
-    for (const d of ['batch_not_loading', 'box_issued', '', null, 1]) expect(isScanRefusal(d)).toBe(false);
+    for (const d of ['batch_not_loading', 'box_void', '', null, 1]) expect(isScanRefusal(d)).toBe(false);
   });
 
   it('every refusal has its sentence in all four bundles', () => {
     for (const [name, bundle] of Object.entries({ en, ru, uz, zh })) {
       const refusals = (bundle as { scanRefusal?: Record<string, string> }).scanRefusal ?? {};
       expect(Object.keys(refusals).sort(), name).toEqual([...SCAN_REFUSALS].sort());
-      for (const d of ['lot_counted', 'qr_less_count_only'] as const) {
+      for (const d of ['lot_counted', 'qr_less_count_only', 'box_issued'] as const) {
         expect(refusals[d], `${name}.${d}`).toContain('{lot}');
       }
     }

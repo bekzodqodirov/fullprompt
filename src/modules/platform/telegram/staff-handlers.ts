@@ -32,8 +32,6 @@ import {
   closeTaskMessage,
   completeTaskFromBot,
   dayButtons,
-  decideApprovalFromBot,
-  type BotApprovalResult,
   isCabinetText,
   landCollectedIntake,
   landingLinkFor,
@@ -43,7 +41,8 @@ import {
   noteTaskPending,
   parseCallback,
   escapesIntake,
-  settlePressedApproval,
+  NO_APPROVAL_NEEDED,
+  settleRetiredApproval,
   settleLinkAskRow,
   staffByPhone,
   staffForChat,
@@ -608,45 +607,13 @@ export function registerStaffBot(bot: Bot): void {
     // grew a fifth member and an unguarded tail would have read `approvalId`
     // off a notes callback.
     if (parsed.kind !== 'approval') return;
-    const outcome = await decideApprovalFromBot(chatId, parsed.approvalId, parsed.verdict);
-    // Record<union>: a result the service can return and nobody wrote words
-    // for is a compile error here, not an empty spinner on the phone.
-    const answers: Record<BotApprovalResult, string> = {
-      decided: parsed.verdict === 'approved' ? '✅ Ruxsat berildi' : '⛔ Rad etildi',
-      not_linked: 'Ulanmagan',
-      forbidden: 'Bu qaror sizning huquqingizda emas',
-      already_decided: 'Allaqachon hal qilingan',
-      not_found: 'So‘rov topilmadi',
-      not_your_client: 'Bu mijoz bo‘yicha qaror uning sotuvchisi yoki buxgalterda',
-    };
-    await answerPress(ctx, answers[outcome]);
-    // The pressed copy is settled in place (round C) — ALSO when somebody
-    // else decided first: that press is the proof a stale copy was still
-    // asking. Off the poller, on the sender's short deadline.
+    // The counter's ban is gone (docs/YUK-BERISH.md §6): a request still
+    // sitting in somebody's chat is answered in words, whoever presses it.
+    await answerPress(ctx, NO_APPROVAL_NEEDED);
     const pressed = ctx.callbackQuery.message;
-    if (
-      (outcome === 'decided' || outcome === 'already_decided') &&
-      pressed &&
-      'text' in pressed &&
-      pressed.text
-    ) {
-      const staff = await staffForChat(chatId);
-      void settlePressedApproval(
-        chatId,
-        {
-          messageId: pressed.message_id,
-          text: pressed.text,
-          markup: 'reply_markup' in pressed ? pressed.reply_markup : undefined,
-        },
-        parsed.approvalId,
-        staff?.locale,
-      ).catch((err: unknown) => logger.warn({ err }, 'approval press not settled'));
-    }
-    if (outcome === 'decided') {
-      await ctx.reply(
-        parsed.verdict === 'approved'
-          ? '✅ Ruxsat berildi — beruvchiga xabar ketdi.'
-          : '⛔ Rad etildi — so‘ragan xodimga xabar ketdi.',
+    if (pressed && 'text' in pressed && pressed.text) {
+      void settleRetiredApproval(chatId, { messageId: pressed.message_id, text: pressed.text }).catch((err: unknown) =>
+        logger.warn({ err }, 'retired approval not settled'),
       );
     }
   });

@@ -41,6 +41,7 @@ import {
   type RoadMissed,
   type RoadOn,
 } from '../planning/road';
+import { takeBackCountedOut } from '../issue/counted-out-swap';
 
 export class ScanError extends Error {
   /**
@@ -222,6 +223,22 @@ export async function loadScanInTx(
         scannedCode: input.code,
       };
     }
+  }
+  // The books gave this carton to a client by a COUNT, and it is in the
+  // loader's hands: the count took the lowest numbers, the client whichever
+  // stood in front. Put right here, then judged like any other carton.
+  if (!crateId && !opts.door && members[0]!.status === 'issued') {
+    const back = await takeBackCountedOut(tx, members[0]!, {
+      warehouseId: batch.originWarehouseId,
+      batchId: input.batchId,
+      actorId,
+    });
+    // Nothing of its lot is left to stand in for it, or a scanner read it out
+    // of the door: «load anyway» could not help, so it is not offered.
+    if (!back) {
+      return { clientEventUuid: input.clientEventUuid, result: 'rejected', detail: 'box_issued', scannedCode: input.code };
+    }
+    members = [back];
   }
   // The same shelf the plan reserves from (`PLANNABLE_STATUSES`): a quick
   // truck and a planned one take the same cargo.

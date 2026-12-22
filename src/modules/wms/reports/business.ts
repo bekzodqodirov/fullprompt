@@ -6,7 +6,7 @@ import { CLIENT_ACTIVE_STATUSES } from '../boxes/active';
 import { declaredMissingSql, roadLossBatchSql } from '../boxes/road-loss';
 import { customsCostTypeIds } from '../costing/service';
 import { withoutJit } from '../../platform/db/no-jit';
-import { GATE_OFF, unpricedReceiptsOn } from '../finance/unpriced';
+import { unpricedReceiptsOn } from '../finance/unpriced';
 import { daysBetween } from './dashboard-math';
 
 /**
@@ -529,13 +529,13 @@ export interface UnbilledClient {
  * Tashkent leg covered cargo that came from China (Q1), and a landed carton
  * vanished from the list for the day it rode that local leg.
  *
- * The gate's instant does not matter to these figures (nothing here counts
- * gated cartons), so the ban's setting is not read.
+ * The day unpriced cargo counts from does not matter to these figures, so
+ * the setting is not read.
  */
 export async function unbilledArrived(warehouseIds?: string[]): Promise<UnbilledClient[]> {
   // Every carton the company holds: past JIT's cost line by shape (no-jit.ts).
   const receipts = await withoutJit((exec) =>
-    unpricedReceiptsOn(exec, { kind: 'company', warehouseIds, ownerId: undefined, landedFrom: undefined }, GATE_OFF),
+    unpricedReceiptsOn(exec, { kind: 'company', warehouseIds, ownerId: undefined, landedFrom: undefined }),
   );
   const byClient = new Map<string, UnbilledClient>();
   for (const row of receipts) {

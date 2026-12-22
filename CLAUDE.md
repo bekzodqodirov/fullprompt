@@ -189,6 +189,7 @@ pnpm build && pnpm e2e  # 44 e2e
 | «🧾 Tax refund» on a prixod (screens, papers, the China-leaving reminder) and «Bitimsiz / hisobsiz yuk» (the one sentence, the list, the morning message, «🧮 Hisoblatishga yuborish») | `docs/TAX-REFUND-BITIMSIZ.md` — his «1 b / 2 b / 5 b / 6 b / Qolganlari sen aytgandek» of 2026-12-03, BUILT; **§J is binding** (as judged), and DECISIONS #1863-#1866 override it where the as-built review changed it (`closed`, clause (iii) withdrawn, the papers-sent window) |
 | The yo'lkira tariff as dated LISTS — a zone's column from a date, the one writer, the editor, the deletes and the move of a mistyped zone; **Horgos reads Kashgar's column** | `docs/TARIF-ROYXAT.md` — his «2.5 b» of 2026-12-08 (the rest ⭐), BUILT; **§2 is binding** (as judged by four lenses and as built), **§6 = reviewed as built, §7 = the fixes reviewed, §8 = their independent check — all override §2 where they differ**, §4 the deploy; **§9 = Horgos follows Kashgar from 09.12.2026 (his «1 a», 2026-12-09), BUILT, no migration — binding** |
 | A truck's plate beside its name everywhere — Excel, screens, Telegram, the bot's plate lookup, factory trips too | `docs/MASHINA-RAQAMI.md` — his message of 2026-12-10, BUILT with the ⭐ (two questions out); its «As built» section and DECISIONS #1885-#1892 override the design above it |
+| **Handing cargo out** — the counter by COUNT and by truck, no debt / price ban, «Qaytarish», the keeper counting his own truck in | `docs/YUK-BERISH.md` — his message and «1 b / 2 b / qolgani yulduzcha» of 2026-12-22, BUILT, no migration; **§7 is binding** (as judged and as built) |
 
 ## State — 2026-08-23
 
@@ -4159,6 +4160,29 @@ STATED: the /map lorry labels stay bare (his ⭐ question 2), customers see no p
 the same vitest count, Playwright 566 + 1 skipped, m9z-nav-progress red in the full run and green alone on a fresh
 database). One GitHub build before it could not render the client card (manifest fault, NOT reproduced here at two
 paths, #1892) — the deploy opens a client card before it is believed.
+
+**Round — yuk berish: sanab, mashina bo'yicha, taqiqsiz (2026-12-22; DECISIONS #1893-#1916; NO migration, ledger 155;
+spec `docs/YUK-BERISH.md`, §7 binding, its LAST block — «After the review of those fixes» — overriding the two above it).** His «yuk berishda hatolik … qarzga
+berish degan strickt rulelarni olib tashla … partiya mashina nomerlari … odatda sanab tarqatyabti», answered «1 b / 2 b /
+qolgani yulduzcha». The error was `boxIds.max(500)` + a screen printing any unknown code as «Xatolik». **The debt ban and
+the price ban are DELETED** (approvals, tick, reason, «🔓» message, two settings, `Actor.roleGrants`); what a client owed is
+still stored on the handover for the register (kind `free`), and cargo with no price is told to the ACCOUNTANT alone
+(`unpricedIssuedAudience`; an empty `unpriced_gate_since` = always told). `issueCargo` (issue/service.ts) is the one door
+out: groups per CODE of one person, lines per lot · truck · crate with `n` + `seen` (compare-and-set) + optional scanned
+`boxIds`, `pressId` + `party` = one press however often it is sent (`replay`, `press_undone`). `/issue` = truck chips with
+plates → person (`groupParties`: person record, then phone; `sure` gates «Hammasi») → counts; `/issue/berilgan` =
+«Qaytarish» (his day → himself, after → admin; `issue_returned` movement, `issueStandsSql` the one sentence);
+`/issue/mashina/[id]` = the keeper counts HIS truck in (`CountAcceptDoor`, never `CountDoor`). **A count makes the books
+guess WHICH cartons left**: the act prints «× N», the stocktake never writes such a lot off (`lotsCountedOutSql`), and the
+loading phone EXCHANGES a counted-out carton it meets (`counted-out-swap.ts`, `issue_swapped`) — a returned carton may stand
+in, so one box can hold TWO `issued` rows under one handover: every reader asks `issueStandsSql` / `issueRealSql` (#1912).
+**An increment carries the number it was added to**, on BOTH screens (`Typed.base`, `DraftLine.base`): a lost answer re-added
+was the first review's blocker (#1903), and the counter re-reading its own expected shelf the second's (#1911); the same
+digits retyped fire no change event, so a moved line has a one-tap «to'g'ri». A partial return is a count too, so it ends the
+trust in scanned names (`partCameBackSql`, #1915); a press over 200 cartons commits in chunks and is RESUMED by its own id. `client_notices.sent_at` of `arrived_uz` is a CLOCK now (moved by the re-arming landing, kept by
+skips). Judged by four lenses, reviewed as built by three with a skeptic each (25 upheld, 0 refuted), the FIXES
+reviewed (10 upheld), and those answers checked twice more (7 upheld, then nits only) — 0 refuted, all fixed. DEPLOY: `/api/version` today, tg-listen rebuilt, the accountant's Telegram linked, issuing
+warehouses ticked and keepers scoped. OPEN with him: the act «× N» or codes; codes joined by a shared phone.
 
 **Latest migration: 0154** (`tariff_lists`, `when` …133; ledger must reach **155**). Before
 it: 0153 (`taxrefund_bitimsiz`, `when` …132). Before

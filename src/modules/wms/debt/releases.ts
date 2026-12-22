@@ -3,6 +3,7 @@ import { db } from '../../platform/db/client';
 import { tashkentDayStart, addDays } from '../../platform/time/tashkent';
 import { ledgerAlias, netPaidUsdSql, signedUsdSql } from '../finance/ledger-sql';
 import type { CompanyMoneySight } from '../finance/scope';
+import { handoverGoneSql } from '../issue/stands';
 import { CENT, INDEX_CENT_LITERAL, type PromiseStatus } from './rules';
 
 /**
@@ -43,13 +44,18 @@ import { CENT, INDEX_CENT_LITERAL, type PromiseStatus } from './rules';
  * so it falls back to what it did store: the tick, or a consumed approval
  * that asked about a debt (a price-only approval never counts).
  *
+ * Since 2026-12-22 NOBODY opens it: the owner took the gate away (1b), so a
+ * blocking debt over a cent simply went out — the register's «taqiqsiz» kind.
+ * And a handover brought back whole («Qaytarish») put nothing out at all.
+ *
  * Raw SQL over an alias (`ledgerAlias`'s idiom) because the lenta's union is
  * raw and positional, and both callers must read the same words.
  */
 export function debtGateOpenedSql(alias = 'h'): SQL {
   if (!/^[a-z_][a-z0-9_]*$/.test(alias)) throw new Error(`bad alias ${alias}`);
   const h = sql.raw(alias);
-  return sql`(CASE WHEN ${h}.blocking_usd IS NOT NULL THEN ${h}.blocking_usd > ${CENT}
+  return sql`(CASE WHEN ${handoverGoneSql(alias)} THEN false
+    WHEN ${h}.blocking_usd IS NOT NULL THEN ${h}.blocking_usd > ${CENT}
     ELSE (${h}.debt_ok OR EXISTS (
       SELECT 1 FROM issue_approvals debt_ia
        WHERE debt_ia.consumed_handover_id = ${h}.id AND debt_ia.blocking_debt_usd > ${CENT})) END)`;
@@ -66,7 +72,7 @@ export function debtGateOpenedSql(alias = 'h'): SQL {
  */
 export function wentOutOnDebtSql(alias = 'h'): SQL {
   if (!/^[a-z_][a-z0-9_]*$/.test(alias)) throw new Error(`bad alias ${alias}`);
-  return sql`(${debtGateOpenedSql(alias)} OR ${sql.raw(alias)}.deferrals IS NOT NULL)`;
+  return sql`(${debtGateOpenedSql(alias)} OR (${sql.raw(alias)}.deferrals IS NOT NULL AND NOT ${handoverGoneSql(alias)}))`;
 }
 
 /**
@@ -79,7 +85,8 @@ export function wentOutOnDebtSql(alias = 'h'): SQL {
  *
  *  - a tick: the comment the ticker typed (`handovers.debt_note`);
  *  - an approval: the REQUEST's reason — the decider was asked WHY, and the
- *    operator who spent it was asked nothing more.
+ *    operator who spent it was asked nothing more;
+ *  - neither (since 2026-12-22): nobody is asked, so there is no reason.
  *
  * Why the gate rule and not «an approval was consumed»: an approval asked
  * over a $100 debt and then spent for its PRICE half after the client paid
@@ -119,7 +126,11 @@ export function debtReleaseDecisionNoteSql(alias = 'h'): SQL {
 // the text alone.
 const indexCent = sql.raw(INDEX_CENT_LITERAL);
 
-export type ReleaseKind = 'tick' | 'approval' | 'deferral';
+/**
+ * `free` — released since the gate was taken away (2026-12-22, 1b): nobody was
+ * asked, so there is no approver to name; the row says who GAVE the cargo.
+ */
+export type ReleaseKind = 'tick' | 'approval' | 'deferral' | 'free';
 
 export interface DebtReleaseFilter {
   /** Tashkent days, inclusive; null = no bound (the judge's #6: an old unpaid release is the point). */
@@ -127,6 +138,8 @@ export interface DebtReleaseFilter {
   to: string | null;
   /** Only the releases this person allowed. */
   approverId: string | null;
+  /** Only the releases nobody was asked about (`free`). */
+  freeOnly: boolean;
   /** false (the default) = only releases with money still out. */
   includeReturned: boolean;
 }
@@ -172,6 +185,8 @@ export interface DebtReleaseRow {
 export interface ApproverTotal {
   approverId: string | null;
   approverName: string | null;
+  /** The releases nobody was asked about — one line of their own, never «—». */
+  free: boolean;
   /**
    * HANDOVERS on the list this person allowed (every one, not only the
    * latest) — a release of two parts is one release, not two.
@@ -210,7 +225,7 @@ export function releasePartsSql(): SQL {
   return sql`
       SELECT h.id AS handover_id, h.client_id, h.warehouse_id, h.created_at, h.created_by,
              0::bigint AS ord,
-             CASE WHEN h.debt_ok THEN 'tick' ELSE 'approval' END AS kind,
+             CASE WHEN h.debt_ok THEN 'tick' WHEN ia.id IS NOT NULL THEN 'approval' ELSE 'free' END AS kind,
              CASE WHEN h.debt_ok THEN h.created_by ELSE ia.decided_by END AS approver_id,
              h.blocking_usd AS debt_usd,
              false AS legacy,
@@ -257,7 +272,11 @@ function releaseCtes(filter: DebtReleaseFilter): SQL {
   const to = filter.to
     ? sql`AND a.created_at < ${tashkentDayStart(addDays(filter.to, 1)).toISOString()}::timestamptz`
     : sql``;
-  const approver = filter.approverId ? sql`AND a.approver_id = ${filter.approverId}::uuid` : sql``;
+  const approver = filter.freeOnly
+    ? sql`AND a.kind = 'free'`
+    : filter.approverId
+      ? sql`AND a.approver_id = ${filter.approverId}::uuid`
+      : sql``;
   return sql`
     WITH parts AS (${releasePartsSql()}
     ),
@@ -355,7 +374,7 @@ export async function debtReleases(
       SELECT l.handover_id, l.ord, l.kind, l.client_id, c.client_code, c.name AS client_name,
              l.warehouse_id, w.code AS warehouse_code, l.created_at,
              l.approver_id, ua.full_name AS approver_name,
-             CASE WHEN l.kind = 'approval' THEN ug.full_name END AS gave_by_name,
+             CASE WHEN l.kind IN ('approval', 'free') THEN ug.full_name END AS gave_by_name,
              l.debt_usd, l.legacy, l.deferred_usd, l.deal_code, l.paid, l.returned, l.left_usd,
              l.current_debt,
              -- The reason by the ONE rule the lenta reads too; a ⏳ part has
@@ -387,12 +406,13 @@ export async function debtReleases(
     // round-74 defect).
     db.execute(sql`${ctes},
       latest AS (
-        SELECT DISTINCT ON (approver_id, client_id) approver_id, client_id, handover_id
+        SELECT DISTINCT ON (approver_id, kind = 'free', client_id)
+               approver_id, kind = 'free' AS free, client_id, handover_id
           FROM rows
-         ORDER BY approver_id, client_id, created_at DESC, handover_id
+         ORDER BY approver_id, kind = 'free', client_id, created_at DESC, handover_id
       ),
       per_client AS (
-        SELECT r.approver_id, r.client_id,
+        SELECT r.approver_id, lt.free, r.client_id,
                sum(r.debt_usd) AS debt_usd,
                sum(r.returned) AS returned,
                -- Each part is capped at today's debt on its own; together
@@ -404,13 +424,14 @@ export async function debtReleases(
                max(r.current_debt) AS current_debt
           FROM rows r
           JOIN latest lt ON lt.handover_id = r.handover_id AND lt.client_id = r.client_id
-           AND lt.approver_id IS NOT DISTINCT FROM r.approver_id
-         GROUP BY r.approver_id, r.client_id
+           AND lt.approver_id IS NOT DISTINCT FROM r.approver_id AND lt.free = (r.kind = 'free')
+         GROUP BY r.approver_id, lt.free, r.client_id
       ),
       counted AS (
-        SELECT approver_id, count(DISTINCT handover_id) AS releases FROM listed GROUP BY approver_id
+        SELECT approver_id, kind = 'free' AS free, count(DISTINCT handover_id) AS releases
+          FROM listed GROUP BY approver_id, kind = 'free'
       )
-      SELECT pc.approver_id, u.full_name AS approver_name,
+      SELECT pc.approver_id, u.full_name AS approver_name, pc.free,
              coalesce(max(ct.releases), 0) AS releases,
              count(*) AS clients,
              coalesce(sum(pc.debt_usd), 0) AS debt_usd,
@@ -419,9 +440,9 @@ export async function debtReleases(
              count(*) FILTER (WHERE pc.unknown) AS unknown
         FROM per_client pc
         LEFT JOIN users u ON u.id = pc.approver_id
-        LEFT JOIN counted ct ON ct.approver_id IS NOT DISTINCT FROM pc.approver_id
+        LEFT JOIN counted ct ON ct.approver_id IS NOT DISTINCT FROM pc.approver_id AND ct.free = pc.free
        WHERE ${filter.includeReturned ? sql`true` : sql`(pc.left_usd > ${CENT} OR (pc.left_usd IS NULL AND pc.current_debt > ${CENT}))`}
-       GROUP BY pc.approver_id, u.full_name
+       GROUP BY pc.approver_id, u.full_name, pc.free
        ORDER BY coalesce(sum(pc.left_usd), 0) DESC, u.full_name`),
   ]);
   const raw = [...list] as unknown as RawRow[];
@@ -457,7 +478,8 @@ export async function debtReleases(
           ? { status: row.promise_status, amountUsd: Number(row.promise_amount), dueOn: row.promise_due }
           : null,
     })),
-    totals: ([...totals] as unknown as Record<string, string | null>[]).map((row) => ({
+    totals: ([...totals] as unknown as (Record<string, string | null> & { free: boolean })[]).map((row) => ({
+      free: Boolean(row.free),
       approverId: row.approver_id ?? null,
       approverName: row.approver_name ?? null,
       releases: Number(row.releases ?? 0),

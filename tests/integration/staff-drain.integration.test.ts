@@ -2,7 +2,7 @@ import 'dotenv/config';
 import { and, eq, inArray, notInArray, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { db, pgClient } from '@/modules/platform/db/client';
-import { clients, issueApprovals, notifications, telegramLinks, users, warehouses } from '@/modules/platform/db/schema';
+import { notifications, telegramLinks, users } from '@/modules/platform/db/schema';
 import {
   __resetTelegramPause,
   sendPendingTelegram,
@@ -39,8 +39,6 @@ let duringSend: (() => Promise<void>) | null = null;
 const mine: string[] = [];
 const parked = new Set<string>();
 const people: string[] = [];
-const approvalsMade: string[] = [];
-const clientsMade: string[] = [];
 
 let staffId: string;
 let ruStaffId: string;
@@ -140,8 +138,6 @@ afterAll(async () => {
       .set({ status: 'pending', claimedAt: null })
       .where(and(inArray(notifications.id, [...parked]), eq(notifications.status, 'sending')));
   }
-  if (approvalsMade.length) await db.delete(issueApprovals).where(inArray(issueApprovals.id, approvalsMade));
-  if (clientsMade.length) await db.delete(clients).where(inArray(clients.id, clientsMade));
   if (people.length) {
     await db.delete(notifications).where(inArray(notifications.userId, people));
     await db.delete(telegramLinks).where(inArray(telegramLinks.userId, people));
@@ -198,26 +194,22 @@ describe('a staff message is HTML built from its stored plain text', () => {
   });
 
   it('an event-rendered text gets its button in the READER\'s language', async () => {
-    await queue(ruStaffId, 'DebtApprovalRequested', {
-      approvalId: TASK_ID,
-      clientCode: 'GS301',
-      clientName: 'Aziz',
+    // A rasxod xabari: rendered from the event's facts at send time, in the
+    // reader's language, its link the last line of the text.
+    await queue(ruStaffId, 'ExpenseRequested', {
       warehouseCode: 'TAS1',
-      blockingDebtUsd: 250,
-      requestedByName: 'Operator',
+      requesterName: 'Operator',
+      amount: 250,
+      currency: 'USD',
+      note: 'yuk tushirish <2 kishi>',
     });
     await drain();
     const [send] = sends();
-    expect(String(send!.body.text)).toMatch(/^<b>🔐 Запрос: выдать груз должнику<\/b>\n/);
-    expect(String(send!.body.text)).not.toContain('/approvals');
+    expect(send!.body.text).toBe(
+      '<b>💸 Расход со склада — нужно провести — TAS1</b>\nПросит: Operator\n250 USD\nyuk tushirish &lt;2 kishi&gt;',
+    );
     expect(send!.body.reply_markup).toEqual({
-      inline_keyboard: [
-        [
-          { text: '✅ Ruxsat', callback_data: `a:1:${TASK_ID}` },
-          { text: '⛔ Yo‘q', callback_data: `a:0:${TASK_ID}` },
-        ],
-        [{ text: '↗️ Открыть', url: `${APP}/approvals` }],
-      ],
+      inline_keyboard: [[{ text: '↗️ Открыть', url: `${APP}/accounting/expenses` }]],
     });
   });
 
@@ -359,54 +351,33 @@ describe('a customer\'s own message rides ahead of the sentence (contract 2)', (
   });
 });
 
-describe('a debtor question already DECIDED is never sent with live buttons (round C review)', () => {
-  async function approval(status: 'pending' | 'refused'): Promise<string> {
-    seq += 1;
-    const [client] = await db
-      .insert(clients)
-      .values({ clientCode: `DQ${STAMP}${seq}`.slice(0, 10), name: `Drain qarzdor ${STAMP}` })
-      .returning({ id: clients.id });
-    clientsMade.push(client!.id);
-    const [wh] = await db.select({ id: warehouses.id }).from(warehouses).limit(1);
-    const [row] = await db
-      .insert(issueApprovals)
-      .values({
-        clientId: client!.id,
-        warehouseId: wh!.id,
-        blockingDebtUsd: '250.00',
-        requestedBy: staffId,
-        status,
-        ...(status === 'pending' ? {} : { decidedBy: staffId, decidedAt: new Date() }),
-      })
-      .returning({ id: issueApprovals.id });
-    approvalsMade.push(row!.id);
-    return row!.id;
-  }
-  const copy = (approvalId: string) =>
-    queue(staffId, 'DebtApprovalRequested', {
-      approvalId,
+describe('the messages of the ban the owner took away are never sent (docs/YUK-BERISH.md §6)', () => {
+  it('a request, its answer and «qarzga berildi» queued before the deploy are settled in silence — and hold nobody up', async () => {
+    // Written by the version before, met by the drain of this one: nobody is
+    // asked any more, and he answered that he is not to be told either (1b).
+    const request = await queue(staffId, 'DebtApprovalRequested', {
+      approvalId: TASK_ID,
       clientCode: 'GS301',
       clientName: 'Aziz',
       warehouseCode: 'TAS1',
       blockingDebtUsd: 250,
       requestedByName: 'Operator',
     });
-
-  it('a copy that reaches the drain AFTER the decision is muted, not asked (cases B and C)', async () => {
-    // Written after the decision, or held in «sending» through it and put
-    // back: either way it is pending when the drain meets it.
-    const id = await copy(await approval('refused'));
+    const answer = await queue(staffId, 'DebtApprovalDecided', {
+      approvalId: TASK_ID,
+      verdict: 'approved',
+      clientCode: 'GS301',
+      clientName: 'Aziz',
+      decidedByName: 'Buxgalter',
+    });
+    const released = await queue(staffId, 'DebtReleased', { text: '🔓 Qarzga yuk berildi — GS301' });
+    const after = await queue(staffId, 'InternalNote', { text: '📝 Ali · GS1' });
     await drain();
-    expect(sends()).toHaveLength(0);
-    expect(await rowOf(id)).toMatchObject({ status: 'muted', error: 'decided before it was sent' });
-  });
-
-  it('a question still open goes out with its buttons, as before', async () => {
-    const id = await copy(await approval('pending'));
-    await drain();
-    expect(sends()).toHaveLength(1);
-    expect(JSON.stringify(sends()[0]!.body.reply_markup)).toContain('a:1:');
-    expect((await rowOf(id)).status).toBe('sent');
+    expect(sends().map((call) => call.body.text)).toEqual(['📝 Ali · GS1']);
+    for (const id of [request, answer, released]) {
+      expect(await rowOf(id)).toMatchObject({ status: 'muted', error: 'the issue gate was removed' });
+    }
+    expect((await rowOf(after)).status).toBe('sent');
   });
 });
 

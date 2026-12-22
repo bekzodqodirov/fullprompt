@@ -141,10 +141,15 @@ describe('the list', () => {
     }
   });
 
-  it('the «qarz» tag and the counter share one debt rule — the amount AND the line', () => {
+  // REWRITTEN (2026-12-22): the counter stops nobody, so there is no gate to
+  // share a line with. The rule it shared is still one: what a handover files
+  // as unexcused debt is what this list calls «qarz».
+  it('the «qarz» tag and the handover’s record share one debt rule — the amount AND the line', () => {
     const issue = read('src/modules/wms/issue/service.ts');
-    expect(issue).toMatch(/blockingDebtOf\(balance, deferred\)/);
-    expect(issue).toMatch(/const needDebt = debtBlocks\(balance, deferred\) && !input\.debtOk;/);
+    expect(issue).toMatch(/blockingDebtOf\(owed\.balance, owed\.deferred\)/);
+    expect(read('src/modules/wms/finance/service.ts')).toMatch(
+      /export function debtBlocks\([^)]*\): boolean \{\s*return blockingDebtOf\(balanceUsd, deferredUsd\) > /,
+    );
     const waiting = read(WAITING);
     expect(waiting).toMatch(/debtBlocks\(money\.balanceUsd, money\.deferredUsd\)/);
     expect(waiting).not.toContain('0.009');

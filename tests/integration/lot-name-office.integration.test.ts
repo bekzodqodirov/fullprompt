@@ -35,7 +35,7 @@ import { dealById, dealCargoFor, unlinkedReceipts } from '@/modules/wms/deals/se
 import { actRowText, buildHandoverAct, handoverActRows } from '@/modules/wms/documents/handover-act';
 import { buildManifestXlsx } from '@/modules/wms/documents/manifest-xlsx';
 import { lostCargoForClient } from '@/modules/wms/finance/compensation';
-import { GATE_OFF, unpricedReceiptsOn } from '@/modules/wms/finance/unpriced';
+import { unpricedReceiptsOn } from '@/modules/wms/finance/unpriced';
 import { uncollectedCargo } from '@/modules/wms/issue/waiting';
 import { arrivedSummary } from '@/modules/wms/notices/arrival';
 import { issuedFacts, receivedFacts } from '@/modules/wms/notices/client-summary';
@@ -431,11 +431,10 @@ describe('the office’s lists', () => {
   });
 
   it('the unpriced list, the compensation form’s lost cargo and the factory checker’s prixod line', async () => {
-    const unpriced = await unpricedReceiptsOn(
-      db,
-      { kind: 'receipts', receiptIds: [lot.three.receiptId, lot.plain.receiptId] },
-      GATE_OFF,
-    );
+    const unpriced = await unpricedReceiptsOn(db, {
+      kind: 'receipts',
+      receiptIds: [lot.three.receiptId, lot.plain.receiptId],
+    });
     const byReceipt = new Map(unpriced.map((r) => [r.receiptId, r.goods]));
     expect(byReceipt.get(lot.three.receiptId)).toBe(LABEL);
     expect(byReceipt.get(lot.plain.receiptId)).toBe(PLAIN_RU);
