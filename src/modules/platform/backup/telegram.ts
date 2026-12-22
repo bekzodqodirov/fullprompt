@@ -141,8 +141,11 @@ export interface SentDump {
 }
 
 export type DumpChoice =
-  /** `before` = the size of the last one that went, set only when this one is under half of it. */
-  | { kind: 'send'; dump: DumpFile; late: boolean; before: number | null }
+  /**
+   * Against the last one that went: `before` = its size, set only when this one
+   * is under half of it; `grew` when this one is more than twice it.
+   */
+  | { kind: 'send'; dump: DumpFile; late: boolean; before: number | null; grew: boolean }
   /** This evening's went already. */
   | { kind: 'done' }
   /** The container is still writing, or has not started. */
@@ -166,12 +169,18 @@ export function pickDump(
   force: boolean,
 ): DumpChoice {
   const names = [...sent.keys()].sort();
-  const halvedFrom = (d: DumpFile): number | null => {
+  const lastBytes = (d: DumpFile): number => {
     const last = names.filter((name) => name < d.name).at(-1);
-    const bytes = last ? sent.get(last)!.bytes : 0;
-    return d.bytes < bytes / 2 ? bytes : null;
+    return last ? sent.get(last)!.bytes : 0;
   };
-  const send = (d: DumpFile, late: boolean): DumpChoice => ({ kind: 'send', dump: d, late, before: halvedFrom(d) });
+  const halvedFrom = (d: DumpFile): number | null => (d.bytes < lastBytes(d) / 2 ? lastBytes(d) : null);
+  const send = (d: DumpFile, late: boolean): DumpChoice => ({
+    kind: 'send',
+    dump: d,
+    late,
+    before: halvedFrom(d),
+    grew: lastBytes(d) > 0 && d.bytes > lastBytes(d) * 2,
+  });
 
   const whole = dumps.filter((d) => now.getTime() - d.finished.getTime() >= SETTLED_MS);
   const latest = whole.at(-1) ?? null;
@@ -508,6 +517,15 @@ export type BackupSweep =
 
 type Alert = (type: string, payload: Record<string, unknown>) => Promise<void>;
 
+/** One look, and what it has learnt so far. */
+interface Run {
+  now: Date;
+  force: boolean;
+  alert: Alert;
+  /** This evening has no dump, that is said, and an OLDER file is being tried in its place. */
+  late: boolean;
+}
+
 async function defaultAlert(type: string, payload: Record<string, unknown>): Promise<void> {
   const { alertAdmins } = await import('../jobs/backup');
   await alertAdmins(type, payload);
@@ -545,8 +563,9 @@ export async function sweepTelegramBackup(
   if (!process.env.TELEGRAM_BOT_TOKEN || !backupTelegramOn()) return { state: 'disabled' };
   if (running) return { state: 'busy' };
   running = true;
+  const run: Run = { now, force, alert, late: false };
   try {
-    const result = await sweep(now, force, opts.dir ?? backupDir(), alert, opts.partBytes ?? PART_BYTES);
+    const result = await sweep(run, opts.dir ?? backupDir(), opts.partBytes ?? PART_BYTES);
     threwLast = false;
     return result;
   } catch (err) {
@@ -560,7 +579,7 @@ export async function sweepTelegramBackup(
       threwLast = true;
       return { state: 'retrying', error };
     }
-    return await failed(error, false, now, force, alert);
+    return await failed(error, false, run);
   } finally {
     running = false;
   }
@@ -572,17 +591,25 @@ function backupDir(): string {
 
 /**
  * One word an evening about each fault, and one a day about the button — a press
- * that failed at noon must not use up the evening's.
+ * that failed at noon must not use up the evening's. `at` is the hour the fault
+ * is ABOUT: a dump that halved belongs to the evening it was taken, whenever it
+ * is sent and however often.
  */
-async function complain(error: string, fault: BackupFault, now: Date, alert: Alert): Promise<BackupSweep> {
+async function complain(error: string, fault: BackupFault, at: Date, alert: Alert): Promise<BackupSweep> {
   logger.error({ error, fault }, 'telegram backup FAILED');
-  const key = `${SIGNAL_PREFIX}${tashkentDay(fault === 'press' ? now : lastDue(now))}${ending(fault)}`;
+  const key = `${SIGNAL_PREFIX}${tashkentDay(fault === 'press' ? at : lastDue(at))}${ending(fault)}`;
   if (await raiseSignal(key, error)) await alert('BackupFailed', { error, copy: fault });
   return { state: 'complained', error };
 }
 
 /** It did not go: said at once when trying again cannot help or a person is waiting, else from 21:45. */
-async function failed(error: string, permanent: boolean, now: Date, force: boolean, alert: Alert): Promise<BackupSweep> {
+async function failed(error: string, permanent: boolean, run: Run): Promise<BackupSweep> {
+  const { now, force, alert } = run;
+  if (run.late) {
+    // In an evening's place, and that evening has been said already.
+    logger.warn({ error }, 'telegram backup: the older file did not go either');
+    return { state: 'complained', error };
+  }
   if (!force && !permanent && now.getTime() - lastDue(now).getTime() < COMPLAIN_AFTER_MS) {
     logger.warn({ error }, 'telegram backup: will try again');
     return { state: 'retrying', error };
@@ -590,13 +617,8 @@ async function failed(error: string, permanent: boolean, now: Date, force: boole
   return complain(error, force ? 'press' : 'unsent', now, alert);
 }
 
-async function sweep(
-  now: Date,
-  force: boolean,
-  dir: string,
-  alert: Alert,
-  partBytes: number,
-): Promise<BackupSweep> {
+async function sweep(run: Run, dir: string, partBytes: number): Promise<BackupSweep> {
+  const { now, force, alert } = run;
   const say = (error: string, fault: BackupFault) => complain(error, force ? 'press' : fault, now, alert);
   const target = targetOf(await storedTarget(), await backupCandidates());
   if (target.state === 'off') {
@@ -619,33 +641,28 @@ async function sweep(
   // An evening the server took no dump of is said FIRST, whatever becomes of the
   // older file: that one is better than nothing, and while it could not go the
   // only word used to be «Telegramga bormadi» — about the half that works.
-  const late = pick.kind === 'send' && pick.late;
-  if (pick.kind === 'missing' || late) {
+  if (pick.kind === 'missing' || pick.late) {
     const latest = pick.kind === 'send' ? pick.dump : pick.latest;
     const said = await say(
       latest ? `21:00 dagi zaxira olinmadi (oxirgisi: ${takenAt(latest.at)})` : 'serverda bitta ham zaxira fayli yo‘q',
       'missing',
     );
     if (pick.kind === 'missing') return said;
+    run.late = true;
   }
-  /** The file does not go. In an evening's place that is one more line in the log, not a second fault. */
-  const stop = async (error: string, permanent: boolean): Promise<BackupSweep> => {
-    if (!late) return failed(error, permanent, now, force, alert);
-    logger.warn({ error }, 'telegram backup: the older file did not go either');
-    return { state: 'complained', error };
-  };
 
   if (target.state !== 'ready') {
-    return stop(
+    return failed(
       target.state === 'gone'
         ? 'zaxira yuboriladigan odam endi super admin emas — Boshqaruv sahifasida boshqasini tanlang'
         : 'zaxira kimga yuborilishi tanlanmagan — Boshqaruv sahifasida tanlang',
       true,
+      run,
     );
   }
   if (!target.chosen && !(await pinTarget(target.person))) return { state: 'wait' };
   if (target.person.chatId === null) {
-    return stop(`${target.person.name}: Telegram boti ulanmagan — botni ochib /start bosing`, true);
+    return failed(`${target.person.name}: Telegram boti ulanmagan — botni ochib /start bosing`, true, run);
   }
 
   // A second press of the button inside two minutes is the same press — of the
@@ -658,7 +675,7 @@ async function sweep(
 
   const parts = dumpParts(pick.dump, now, { partBytes, before: pick.before });
   const result = await deliver(pick.dump, parts, target.person.chatId, force, now);
-  if (!result.ok) return stop(`${target.person.name}ga yuborilmadi — ${result.error}`, result.permanent);
+  if (!result.ok) return failed(`${target.person.name}ga yuborilmadi — ${result.error}`, result.permanent, run);
 
   await recordDumpUpload({
     name: pick.dump.name,
@@ -673,13 +690,17 @@ async function sweep(
   // over — and nothing about the evening: a press on the day the dumps stopped
   // would otherwise turn the red line green.
   if (force) await clearSignals(SIGNAL_PREFIX, ending('press'));
-  else if (!late) await clearSignals(SIGNAL_PREFIX);
+  else if (!pick.late) await clearSignals(SIGNAL_PREFIX);
   // Whichever road it took: this size is what the next dump is measured against,
   // so a halved one that went by the button unsaid would never be said at all.
   if (pick.before) {
     const error = `zaxira ${formatBytes(pick.dump.bytes)}, oldingisi ${formatBytes(pick.before)} edi — fayl yuborildi`;
-    await complain(error, 'small', now, alert);
-  } else await clearSignals(SIGNAL_PREFIX, ending('small'));
+    await complain(error, 'small', pick.dump.at, alert);
+  } else if (pick.grew) {
+    // The company is back in it. «Not half of the last one» is no such proof:
+    // the last one IS the halved file, and a second empty dump equals it.
+    await clearSignals(SIGNAL_PREFIX, ending('small'));
+  }
   return { state: 'sent', dump: pick.dump.name, parts: parts.length, late: pick.late };
 }
 
@@ -690,10 +711,26 @@ export interface TelegramBackupView {
   candidates: BackupCandidate[];
   /** The newest dump that reached the chat, dated by when it was TAKEN. */
   last: { takenAt: Date; bytes: number } | null;
-  /** The newest standing complaint about an EVENING. */
+  /** The standing complaint about an EVENING: of the latest one, the worst. */
   trouble: { fault: BackupFault; detail: string; since: Date } | null;
   /** «Hozir yuborish» failed — said on the panel, and never a backup that was not taken. */
   pressTrouble: { fault: BackupFault; detail: string; since: Date } | null;
+}
+
+const WORST_FIRST: readonly BackupFault[] = ['missing', 'unsent', 'small', 'press'];
+
+/**
+ * Of several complaints the one to show. The latest EVENING's, and in one evening
+ * the gravest — never the last one written: yesterday's halved file sent again by
+ * the button tonight would paint over «tonight's was not taken».
+ */
+export function worstOf(
+  complaints: readonly { day: string; fault: BackupFault; detail: string; since: Date }[],
+): { fault: BackupFault; detail: string; since: Date } | null {
+  const [first] = [...complaints].sort(
+    (a, b) => b.day.localeCompare(a.day) || WORST_FIRST.indexOf(a.fault) - WORST_FIRST.indexOf(b.fault),
+  );
+  return first ? { fault: first.fault, detail: first.detail, since: first.since } : null;
 }
 
 /** For the /admin panel and the home row; null where there is no bot to send with. */
@@ -713,12 +750,11 @@ export async function telegramBackupView(): Promise<TelegramBackupView | null> {
     standingSignals(SIGNAL_PREFIX),
   ]);
   const last = sent[0];
-  const said = (press: boolean) => {
-    const row = standing.find((s) => s.key.endsWith(ending('press')) === press);
-    if (!row) return null;
-    const fault = row.key.split(':').at(-1) as BackupFault;
-    return { fault, detail: row.detail ?? '', since: row.since };
-  };
+  const complaints = standing.map((row) => {
+    const [day, fault] = row.key.slice(SIGNAL_PREFIX.length).split(':') as [string, BackupFault];
+    return { day, fault, detail: row.detail ?? '', since: row.since };
+  });
+  const said = (press: boolean) => worstOf(complaints.filter((c) => (c.fault === 'press') === press));
   return {
     target: targetOf(stored, candidates),
     candidates,

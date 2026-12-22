@@ -1180,35 +1180,16 @@ docker compose exec -T postgres psql -U gsr -d gsr -tAc \
 # ==> 0 chiqishi SHART. Faqat shundan keyin git checkout <eski commit>.
 ```
 
-Ma'lumotni tiklash (faqat kerak bo'lsa — bu amal joriy bazani almashtiradi;
-avval yangi dump oling):
-
-Ro‘yxatdan kerakli faylni toping (`docker compose exec -T backup sh -c 'ls -lh /backups'`) va birinchi qatorga uning
-nomini yozing:
+Ma'lumotni tiklash (faqat kerak bo'lsa — bu amal joriy bazani almashtiradi):
 
 ```bash
-FAYL=gsr-YYYYMMDD-HHMMSS.dump
-rm -f /tmp/restore.dump; docker compose exec -T postgres rm -f /tmp/restore.dump
-docker compose cp "backup:/backups/$FAYL" /tmp/restore.dump && docker compose cp /tmp/restore.dump postgres:/tmp/restore.dump && docker compose exec -T postgres pg_restore -f /dev/null /tmp/restore.dump && echo "FAYL BUTUN"
+sh ops/restore.sh                             # serverdagi zaxiralar ro‘yxati
+sh ops/restore.sh gsr-YYYYMMDD-HHMMSS.dump    # ro‘yxatdan tanlangani
 ```
 
-«FAYL BUTUN» chiqmasa, to‘xtang — nom noto‘g‘ri; bazaga hali hech narsa bo‘lmadi. Chiqsa:
-
-```bash
-docker compose --profile telegram stop app tg-listen
-docker compose exec -T postgres pg_restore -f /dev/null /tmp/restore.dump && docker compose exec -T postgres psql -U gsr -d postgres -c 'DROP DATABASE gsr WITH (FORCE)' -c 'CREATE DATABASE gsr' && docker compose exec -T postgres pg_restore -U gsr -d gsr --no-owner /tmp/restore.dump && echo "BAZA TIKLANDI"
-```
-
-Faqat «BAZA TIKLANDI» chiqsa:
-
-```bash
-docker compose run --rm migrate
-docker compose --profile https --profile telegram up -d
-rm -f /tmp/restore.dump; docker compose exec -T postgres rm -f /tmp/restore.dump
-```
-
-Ustidan tiklamang (`--clean`): nusxa hozirgi kodda bor jadvallardan eskiroq bo‘lsa, eski va yangi yozuvlar aralashib
-qoladi va `migrate` keyin umuman o‘tmaydi.
+Dastur faylni tekshiradi, HA deb yozishingizni kutadi va hozirgi bazani avval alohida faylga saqlaydi. Batafsil:
+`docs/BACKUP.md` → «Tiklash». `pg_restore --clean` bilan ustidan tiklamang: eski va yangi yozuvlar aralashib qoladi va
+`migrate` keyin umuman o‘tmaydi.
 
 ## Nima uchun xavfsiz
 

@@ -13,6 +13,7 @@ import {
   pickDump,
   takenFromName,
   targetOf,
+  worstOf,
   type BackupCandidate,
   type BackupFault,
   type DumpFile,
@@ -37,7 +38,7 @@ function dump(taken: string, over: Partial<DumpFile> = {}): DumpFile {
 const none = new Map<string, { bytes: number }>();
 /** What the ledger holds: these dumps went, at the size they have. */
 const went = (...dumps: DumpFile[]) => new Map(dumps.map((d) => [d.name, { bytes: d.bytes }]));
-const goes = (d: DumpFile, late = false) => ({ kind: 'send', dump: d, late, before: null });
+const goes = (d: DumpFile, late = false) => ({ kind: 'send', dump: d, late, before: null, grew: false });
 
 describe('the hour', () => {
   it.each([
@@ -118,7 +119,12 @@ describe('which file goes', () => {
       dump: empty,
       late: false,
       before: 60_000_000,
+      grew: false,
     });
+    // Back to its size after the halved one: that, and nothing less, says the company is in it again.
+    expect(pickDump([empty, whole], went(yesterday, empty), now, true)).toMatchObject({ dump: whole, before: null, grew: true });
+    const again = dump('2026-12-22T16:40:00Z', { bytes: 600_000 });
+    expect(pickDump([empty, again], went(yesterday, empty), now, true)).toMatchObject({ dump: again, before: null, grew: false });
     expect(pickDump([yesterday, empty], went(yesterday), now, true)).toMatchObject({ dump: empty, before: 60_000_000 });
     // Exactly half is still a dump; and the next evening is judged by what went last, so a real clean-up is said once.
     const half = dump('2026-12-22T16:10:00Z', { bytes: 30_000_000 });
@@ -237,6 +243,14 @@ describe('the home’s word', () => {
     expect(word({ builtAt: at('2026-12-20T16:30:00Z'), telegram: tg({ last: null }) })).toBe('unsent');
     expect(word({ builtAt, telegram: tg({ last: null, target: { state: 'choose' } }) })).toBe('unsent');
     expect(word({ builtAt, telegram: tg({ last: null, target: { state: 'ready', person: person('a', null), chosen: true } }) })).toBe('unsent');
+  });
+
+  it('of several complaints the latest evening’s is shown, and its gravest', () => {
+    const c = (day: string, fault: BackupFault) => ({ day, fault, detail: `${day} ${fault}`, since: now });
+    expect(worstOf([])).toBeNull();
+    expect(worstOf([c('2041-03-15', 'small'), c('2041-03-15', 'missing'), c('2041-03-15', 'unsent')])?.fault).toBe('missing');
+    // Tonight's WAS taken and did not go: last evening's hole is not tonight's news.
+    expect(worstOf([c('2041-03-14', 'missing'), c('2041-03-15', 'unsent')])?.fault).toBe('unsent');
   });
 
   it('a standing complaint is named by its fault: not taken, not sent, or far too small', () => {

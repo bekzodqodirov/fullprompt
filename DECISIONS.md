@@ -11584,7 +11584,9 @@ headline, the home's word and what a later sweep may clear all follow it. A fail
 home, and last week's dump sent today is not a green «bor» — `backupWord` judges a dump by when it was TAKEN, which is in its
 name. The review of THOSE fixes found the same lie one step on: with no dump tonight, the older file's own refusal was said
 first and the missing dump only once that file had gone or grown too old. A missing evening is now said before the older file
-is even tried, and what stops that file is a line in the log. Each outlet that is on is judged by itself: his phone buzzing every evening must not
+is even tried, and what stops that file is a line in the log. Of several standing complaints the screens show the latest
+EVENING's, and in one evening the gravest (`worstOf`) — never the last one written, or yesterday's file sent again by the
+button paints over tonight's hole. Each outlet that is on is judged by itself: his phone buzzing every evening must not
 hide a bucket nothing has reached for a month.
 
 1922. **Half-way is a state with an address.** A dump over the Bot API's 50 MB goes in parts, and each part that went is a ledger
@@ -11609,7 +11611,8 @@ baza shu faylda». Found by following the restore steps on a new server: its `ba
 before anybody restores anything, and that file was the EARLIEST of the evening. A dump under half of the last one that went is
 passed over for a whole one standing behind it; when there is none it goes with «⚠️ Juda kichik» on it and one alarm,
 whichever road it took — a press or a late file used to skip the alarm while still becoming the size the next evening is
-measured against, so the shrinking was never said at all. Sent and not refused, because deleting a quarter's customs import halves the dump honestly, and the next evening is measured
+measured against, so the shrinking was never said at all. It is keyed by the evening the dump was TAKEN, so one halving is one alarm, and the button
+ends it only with a file more than twice the last one: a second empty dump equals the first. Sent and not refused, because deleting a quarter's customs import halves the dump honestly, and the next evening is measured
 against the new size.
 
 1926. **Restore into an EMPTY database.** `pg_restore --clean` was the documented step, and it works only while the dump's schema
@@ -11619,9 +11622,12 @@ Docker to find it, and executed again to write the new one: DROP / CREATE, `pg_r
 then the app. RULE: a restore page is code run once, by a frightened person — run it word for word before it is shipped, on
 the state it will meet (a server NEWER than the dump), not on the state you have. And the first rewrite was WORSE than what it
 replaced: it dropped the live database on the line after a `cp` that nothing checked, so a mistyped file name — or the
-placeholder pasted as it stands — cost the whole company, where the old block had only failed. Now the file is read through
-(`pg_restore -f /dev/null`, which also catches a missing part), every destructive line is chained to it with `&&`, a stale copy
-from the last time is removed first, and each block ends in a word («FAYL BUTUN», «BAZA TIKLANDI») without which he stops.
+placeholder pasted as it stands — cost the whole company, where the old block had only failed. The next one held every line to
+the one before it with `&&`, and a terminal that sends a paste as keystrokes still fed the following lines to `docker compose
+exec`, which reads the keyboard. So it is a SCRIPT, `ops/restore.sh`: the file is read to its end (which also catches a missing
+part) and must hold our tables, a person types HA, what stands there goes into a file of its own, and only then is anything
+dropped; a break says how to go back. Run by `tests/unit/restore-script.test.ts` with a `docker` that writes down what it was
+asked, and by hand in Docker. A page of commands that must succeed in order is a program without the error handling.
 
 1927. **The night's hour is counted from the dump's START.** The loop read the clock after the dump, so a container that came up at
 20:59:50 finished at 21:00:10, found 21:00 already past and slept until tomorrow. And a copied dump beside the project was

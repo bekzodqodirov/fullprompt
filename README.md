@@ -77,7 +77,7 @@ pnpm refresh       # install + db:migrate + build
 - Weekly fire drill: the `db.restore_test` job (or `pnpm restore-test` by hand)
   restores the newest dump into a scratch database `gsr_restore_test`, checks that
   users/warehouses/clients/receipts/boxes/batches all came back, then drops it.
-- Manual restore to the live DB (destructive — take a fresh dump first):
+- Restore on the server: `sh ops/restore.sh <file>` (`docs/BACKUP.md`). Locally:
 
 ```bash
 # Into an EMPTY database: `--clean` over a newer schema leaves the two mixed.

@@ -385,6 +385,44 @@ describe('an evening that goes wrong', () => {
     expect(alerts).toHaveLength(2);
   });
 
+  it('a second empty dump is no proof that the company is back', async () => {
+    writeDump(NAME('160002'), 60_000);
+    await sweep(at('16:05'));
+    writeDump(NAME('160002', '2041-03-15'), 9000);
+    await sweep(at('16:05', '2041-03-15'));
+    writeDump(NAME('163000', '2041-03-15'), 9000);
+    await sweep(at('16:40', '2041-03-15'), { force: true });
+    expect(await standing()).toEqual(['backup:telegram:2041-03-15:small']);
+    expect((await telegramBackupView())!.trouble?.fault).toBe('small');
+    expect(alerts).toHaveLength(1);
+  });
+
+  it('yesterday’s halved file sent again tonight does not cover «tonight’s was not taken»', async () => {
+    writeDump(NAME('160002'), 60_000);
+    await sweep(at('16:05'));
+    writeDump(NAME('160002', '2041-03-15'), 9000);
+    await sweep(at('16:05', '2041-03-15'));
+    // The next evening: no dump, said; then the button hands him yesterday's again.
+    await sweep(at('16:45', '2041-03-16'));
+    await sweep(at('16:50', '2041-03-16'), { force: true });
+    expect(alerts.map((a) => a.payload.copy)).toEqual(['small', 'missing']);
+    expect((await telegramBackupView())!.trouble?.fault).toBe('missing');
+  });
+
+  it('an older file that THROWS in an evening’s place is a line in the log too', async () => {
+    writeDump(NAME('163000'));
+    answer = (method) => {
+      if (method === 'sendChatAction') rmSync(path.join(dir, NAME('163000')), { force: true });
+      return null;
+    };
+    for (const hour of ['16:45', '16:55']) {
+      writeDump(NAME('163000'));
+      await sweep(at(hour, '2041-03-15'));
+    }
+    expect(alerts.map((a) => a.payload.copy)).toEqual(['missing']);
+    expect(await standing()).toEqual(['backup:telegram:2041-03-15:missing']);
+  });
+
   it('a refused evening, the bot unblocked, the button: the red line goes with the next look', async () => {
     writeDump(NAME('160002'));
     answer = () => ({ status: 403, body: { description: 'Forbidden' } });

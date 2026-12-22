@@ -22,10 +22,9 @@ So'rovingiz: «har kuni kechga backup olib uni telegramda adminga tashlab qoyadg
   Buni faqat super admin o'zgartiradi.
 - **Bosh sahifada** «Zaxira nusxa» qatori: «✓ baza bor · rasmlar yo'q», «⚠ Telegramga yuborilmayapti» yoki
   «⚠ OLINMAGAN».
-- **Tiklash qo'llanmasi tuzatildi** (`docs/BACKUP.md` → «Tiklash»): eskisi zaxira kodimizdan eskiroq bo'lsa oxirigacha
-  ishlamas edi. Endi avval fayl butunligi tekshiriladi, keyingina baza almashtiriladi: nom xato yozilsa, hech narsa
-  o'chmaydi.
-
+- **Tiklash endi bitta buyruq:** `sh ops/restore.sh FAYL-NOMI.dump`. Faylni oxirigacha tekshiradi, HA deb yozishingizni
+  kutadi, hozirgi bazani avval alohida faylga saqlaydi, keyingina almashtiradi. Nom xato yozilsa yoki fayl chala bo'lsa,
+  bazaga tegmaydi. (`docs/BACKUP.md` dagi eski buyruqlar zaxira kodimizdan eskiroq bo'lsa oxirigacha ishlamas edi.)
 - **Yuk berish ekrani:** tanlab turilgan skladning o'zi yana tanlansa, ro'yxat bo'shab qolar edi. Tuzatildi.
 
 ### Bilib qo'ying

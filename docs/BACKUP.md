@@ -296,41 +296,31 @@ Server yo'qolgan holatda:
    bitta papkaga yuklab, birlashtiring:
    - Windows: birinchi qism (`.001`) ustida o'ng tugma → 7-Zip → «Объединить файлы…»;
    - serverda yoki Mac'da: `cat gsr-baza-2026-12-22-2100.dump.0* > gsr-baza-2026-12-22-2100.dump`
-3. **Faylni serverga tashlang va butunligini tekshiring.** Kompyuteringizdan:
-   `scp gsr-baza-2026-12-22-2100.dump root@<IP>:/root/gsr/`, keyin serverda — birinchi
-   qatorga **o'z faylingiz nomini** yozing:
+3. **Faylni serverga tashlang.** Kompyuteringizdan (o'z faylingiz nomi va server
+   manzili bilan):
+
+```bash
+scp gsr-baza-2026-12-22-2100.dump root@<IP>:/root/gsr/
+```
+
+4. **Tiklang** — serverda, yana o'z faylingiz nomi bilan:
 
 ```bash
 cd /root/gsr
-FAYL=gsr-baza-2026-12-22-2100.dump
-docker compose exec -T postgres rm -f /tmp/restore.dump
-docker compose cp "$FAYL" postgres:/tmp/restore.dump && docker compose exec -T postgres pg_restore -f /dev/null /tmp/restore.dump && echo "FAYL BUTUN"
+sh ops/restore.sh gsr-baza-2026-12-22-2100.dump
 ```
 
-   **«FAYL BUTUN» chiqmasa, to'xtang**: nom noto'g'ri yozilgan yoki qismlardan biri
-   yetishmaydi. Bazaga hali hech narsa bo'lmadi.
+   Dastur faylni oxirigacha tekshiradi, hozirgi bazada nechta mijoz va prixod borligini
+   aytadi va **HA** deb yozishingizni kutadi. Nom xato yozilgan, bir qismi yetishmagan
+   yoki HA yozilmagan bo'lsa, bazaga tegmaydi. HA dan keyin saytni to'xtatadi, hozirgi
+   bazani alohida faylga saqlaydi (`tiklashdan-oldin-….dump`), yangisini tushiradi,
+   migratsiyani o'tkazadi, yangi zaxira oladi va saytni yoqadi.
 
-4. **Bazani almashtiring.** ⚠️ Serverdagi hozirgi baza **butunlay o'chadi**. Agar unda
-   kerakli narsa bo'lsa, avval undan zaxira oling: `docker compose exec -T backup /backup.sh`.
+   Oxirida **«✅ BAZA TIKLANDI»** chiqishi kerak. «❌» chiqsa, sababi va avvalgi bazani
+   qaytarish buyrug'i yozilgan bo'ladi — yozuvni menga yuboring.
 
-```bash
-# Ilova to'xtaydi; fayl butun bo'lmasa, baza o'chirilmaydi; bo'sh bazaga tiklanadi —
-# ustidan tiklansa, eski va yangi yozuvlar aralashib ketadi
-docker compose --profile telegram stop app tg-listen
-docker compose exec -T postgres pg_restore -f /dev/null /tmp/restore.dump && docker compose exec -T postgres psql -U gsr -d postgres -c 'DROP DATABASE gsr WITH (FORCE)' -c 'CREATE DATABASE gsr' && docker compose exec -T postgres pg_restore -U gsr -d gsr --no-owner /tmp/restore.dump && echo "BAZA TIKLANDI"
-```
-
-   **Faqat «BAZA TIKLANDI» chiqsa**, davom eting: migratsiya, yangi zaxira, keyin ilova.
-
-```bash
-docker compose run --rm migrate
-# Yangi server o'zining BO'SH bazasidan olgan zaxiralarni chetga suring, tiklanganidan yangisini oling
-docker compose exec -T backup sh -c 'mkdir -p /backups/eski && mv /backups/gsr-*.dump /backups/eski/ 2>/dev/null; /backup.sh'
-docker compose --profile https --profile telegram up -d
-docker compose exec -T postgres rm -f /tmp/restore.dump
-```
-
-   Tiklangach, `gsr-baza-….dump` faylini `/root/gsr` dan o'chirib tashlang.
+   Hammasi joyida ekaniga ishonch hosil qilgach, `.dump` fayllarni `/root/gsr` dan
+   o'chirib tashlang: ichida butun baza bor.
 
 5. **Suratlarni qaytaring** — S3 yoki Drive sozlangan bo'lsa, va faqat baza
    tiklangandan KEYIN (fayl nomlari bazadagi yozuvlar bilan bog'lanadi):
@@ -343,14 +333,8 @@ docker compose run --rm migrate pnpm restore-objects --thumbs
 chunki asl rasmdan qayta yasaladi — shuning uchun zaxira ikki barobar
 kichik.
 
-> Tiklashdagi `--no-owner` tufayli dump har qanday postgres'ga tushadi — `gsr`
-> roli bo'lmagan mashinaga ham.
-
-> Dump ichida jadval huquqlari bor, lekin **`gsr_ai_reader` roli klasterga
-> tegishli** va dump bilan ko'chmaydi — uni 1-qadam yaratadi (tizim birinchi marta
-> ko'tarilganda). 1-qadamsiz tiklansa, `role "gsr_ai_reader" does not exist` degan
-> qatorlar chiqadi va «BAZA TIKLANDI» yozilmaydi: ma'lumotlar to'liq tushgan bo'ladi, lekin avval 1-qadamni
-> bajarib, 4-qadamni qaytadan qilgan ma'qul.
+> Dump har qanday postgres'ga tushadi: `gsr` roli bo'lmagan mashinada `--no-owner` bilan
+> tiklanadi, klasterga tegishli `gsr_ai_reader` rolini esa dasturning o'zi ochadi.
 > U bo'lmasa AI yordamchining tahlil (SQL) qismi ishlamaydi va buni o'zi
 > halol aytadi («fence unavailable»); qolgan hamma narsa ishlayveradi.
 
