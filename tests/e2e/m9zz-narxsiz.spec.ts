@@ -169,6 +169,8 @@ test('the counter hands it out without asking anybody, and the list then says it
   // button stayed grey here.
   await login(page, LOGIST);
   await page.goto('/issue');
+  // The list is in: choosing the warehouse that is already chosen must not empty it for good.
+  await expect(page.getByTestId('issue-refresh')).toBeEnabled({ timeout: 15_000 });
   await page.getByTestId('issue-warehouse').selectOption({ label: 'AND' });
   await page.getByTestId('issue-search').fill(code);
   await page.getByTestId('issue-party').filter({ hasText: code }).click();
