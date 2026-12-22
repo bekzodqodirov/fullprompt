@@ -1,4 +1,6 @@
 import type { PlanFactoryGood } from '../../platform/db/schema/wms';
+import { truckName } from '../../platform/text/truck-name';
+import { codeIdentity } from '../labels/code-identity';
 
 /**
  * Factory cargo in a plan (0155, docs/ZAVOD-PLANDA.md) — the half with no
@@ -79,4 +81,32 @@ export function addSums(sums: readonly FactorySum[]): FactorySum {
   out.kg = Math.round(out.kg * 1000) / 1000;
   out.m3 = Math.round(out.m3 * 10_000) / 10_000;
   return out;
+}
+
+export interface FactoryAwaited {
+  id: string;
+  /** Whose cargo, as the carton will say it. */
+  cargo: string;
+  boxes: number;
+  /** «ZR-00012 [01A123BC]» */
+  trip: string;
+}
+
+/** The loads a truck still waits for, as the loading screen and the truck card print them. */
+export function awaitedLines(
+  loads: readonly {
+    id: string;
+    marking: string | null;
+    clientCode: string | null;
+    tripCode: string;
+    tripPlate: string | null;
+    waiting: PlanFactoryGood[];
+  }[],
+): FactoryAwaited[] {
+  return loads.map((l) => ({
+    id: l.id,
+    cargo: codeIdentity(l.marking, l.clientCode).main,
+    boxes: sumGoods(l.waiting).boxes,
+    trip: truckName(l.tripCode, l.tripPlate),
+  }));
 }

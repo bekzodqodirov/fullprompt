@@ -815,6 +815,14 @@ export interface FactoryLoadView extends FactoryOwner {
   status: 'offered' | 'owed' | 'came' | 'missed';
   promised: number;
   came: number;
+  /**
+   * What is still to come, as the trip says it NOW: an offered plan's whole
+   * promise, an owed load's lines nobody has received. Empty once it came or
+   * was missed. Counted off the lines and not `promised - came`: a factory
+   * that sent more on its first line would read «0 awaited» while the second
+   * line is still on the road.
+   */
+  waiting: PlanFactoryGood[];
 }
 
 async function loadViews(exec: Db | Tx, where: SQL): Promise<FactoryLoadView[]> {
@@ -823,7 +831,12 @@ async function loadViews(exec: Db | Tx, where: SQL): Promise<FactoryLoadView[]> 
            (SELECT array_agg(f.name ORDER BY s.seq) FROM pickup_stops s JOIN factories f ON f.id = s.factory_id
              WHERE s.pickup_id = t.id AND EXISTS (SELECT 1 FROM pickup_lines pkl WHERE pkl.stop_id = s.id
                     AND ${lineOfOwnerSql('pkl', sql`fl.client_id`, sql`fl.marking`)})) AS factories,
-           fl.client_id, c.client_code, fl.marking, fl.goods, fl.status, fl.box_count, fl.came_boxes
+           fl.client_id, c.client_code, fl.marking, fl.goods, fl.status, fl.box_count, fl.came_boxes,
+           (SELECT jsonb_agg(jsonb_build_object('goods', pkl.goods, 'boxes', coalesce(pkl.driver_boxes, pkl.factory_boxes),
+                                                'kg', pkl.weight_kg, 'm3', pkl.volume_m3) ORDER BY s.seq, pkl.id)
+              FROM pickup_stops s JOIN pickup_lines pkl ON pkl.stop_id = s.id
+             WHERE fl.status = 'owed' AND s.pickup_id = t.id
+               AND ${lineOfOwnerSql('pkl', sql`fl.client_id`, sql`fl.marking`)} AND ${lineOpenSql('pkl')}) AS open_goods
       FROM plan_factory_loads fl
       JOIN load_plan_versions fv ON fv.id = fl.version_id
       JOIN load_plans fp ON fp.id = fv.plan_id
@@ -845,6 +858,7 @@ async function loadViews(exec: Db | Tx, where: SQL): Promise<FactoryLoadView[]> 
     status: FactoryLoadView['status'];
     box_count: number;
     came_boxes: number;
+    open_goods: PlanFactoryGood[] | null;
   }[];
   return rows.map((r) => ({
     id: r.id,
@@ -862,6 +876,10 @@ async function loadViews(exec: Db | Tx, where: SQL): Promise<FactoryLoadView[]> 
     status: r.status,
     promised: Number(r.box_count),
     came: Number(r.came_boxes),
+    waiting:
+      r.status === 'offered'
+        ? r.goods
+        : (r.open_goods ?? []).map((g) => ({ ...g, boxes: Number(g.boxes), kg: positive(g.kg), m3: positive(g.m3) })),
   }));
 }
 
@@ -894,4 +912,18 @@ export async function factoryAwaitedByTruck(
     out.set(truck, [...(out.get(truck) ?? []), v]);
   }
   return out;
+}
+
+/**
+ * Cartons a truck's loading ended without, as a value beside `batches` — the
+ * trucks' register counts them short, as it counts the road's (`roadMissedSql`).
+ */
+export function factoryMissedSql(factory: FactoryOn, batch: SQL): SQL {
+  if (!factory.on) return sql`0`;
+  return sql`coalesce((
+    SELECT sum(greatest(mfl.box_count - mfl.came_boxes, 0)) FROM plan_factory_loads mfl
+      JOIN load_plan_versions mfv ON mfv.id = mfl.version_id
+      JOIN load_plans mfp ON mfp.id = mfv.plan_id
+     WHERE mfp.batch_id = ${batch} AND mfl.status = 'missed'
+  ), 0)`;
 }

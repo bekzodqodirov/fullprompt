@@ -7417,7 +7417,6 @@
     "m3Partly": "m³ unknown for {n} cartons",
     "totalUnknown": "The factory cargo’s kg/m³ are incomplete — the total holds only what is known",
     "failed": "The factory trips did not load",
-    "total": "factories {n}",
     "cardTitle": "Coming from factories",
     "promised": "{n} cartons",
     "awaited": "{n} awaited",

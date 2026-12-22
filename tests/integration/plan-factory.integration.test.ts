@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { asc, eq, inArray, sql } from 'drizzle-orm';
+import ExcelJS from 'exceljs';
 import { v4 as uuidv4 } from 'uuid';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { db, pgClient } from '@/modules/platform/db/client';
@@ -17,9 +18,13 @@ import {
 import type { Actor } from '@/modules/platform/rbac/authorize';
 import { confirmReceipt, voidReceipt } from '@/modules/wms/receipts/service';
 import { editLot } from '@/modules/wms/receipts/edit';
+import { awaitedLines } from '@/modules/wms/planning/factory-view';
+import { buildAgentXlsx } from '@/modules/wms/documents/agent-xlsx';
+import { DOC } from '@/modules/wms/documents/labels';
 import { recordVerdict, submitPlan } from '@/modules/wms/planning/service';
 import {
   factoryAwaitedByTruck,
+  factoryMissedSql,
   factoryOffForTest,
   factoryOfVersion,
   openFactoryTrips,
@@ -489,6 +494,92 @@ describe('the loading ends without it', () => {
     await loadAll(truck.id, r.lotIds[0]!);
     const done = await finishLoading(truck.id, ctx());
     expect(done.factoryMissed).toContain(`${a.code} ×6`);
+    await departBatch(truck.id, ctx());
+  });
+});
+
+describe('what the screens and the agent read of it', () => {
+  /** The agent's sheet from the first factory heading down, as «text | text». */
+  async function sheetOf(planId: string, versionNo: number) {
+    const book = new ExcelJS.Workbook();
+    await book.xlsx.load((await buildAgentXlsx(planId, versionNo))! as never);
+    const out: string[] = [];
+    book.worksheets[0]!.eachRow((row) => {
+      const cells: string[] = [];
+      row.eachCell({ includeEmpty: false }, (c) => {
+        const v = String(c.value ?? '');
+        if (v && v !== cells.at(-1)) cells.push(v);
+      });
+      out.push(cells.join(' | '));
+    });
+    return out;
+  }
+
+  it('the agent’s sheet: a block of its own, one row per good, unknown figures blank and counted', async () => {
+    const a = await mkClient();
+    const trip = await mkTrip([
+      { owner: a.code, goods: 'Stul', boxes: 10, kg: 100, m3: 0.5 },
+      { owner: a.code, goods: 'Stol', boxes: 4 },
+    ]);
+    const sub = await submit([{ pickupId: trip.id, clientId: a.id, marking: null }]);
+    const rows = await sheetOf(sub.plan.id, 1);
+    const at = rows.findIndex((r) => r.startsWith(DOC.fromFactory));
+    expect(at).toBeGreaterThan(-1);
+    expect(rows[at]).toContain('14 ');
+    expect(rows[at]).toContain('100.0 кг (4 кор.: не указано)');
+    expect(rows[at]).toContain('0.500 м³ (4 кор.: не указано)');
+    expect(rows[at + 1]).toMatch(new RegExp(`^${a.code} \\| Stul \\| 10 \\| 100 \\| 0.5 \\| 200 \\| ${trip.code} `));
+    expect(rows[at + 1]).toContain(`Plan zavodi ${S}`);
+    // Blank cells, not zeros: the count is followed by the trip.
+    expect(rows[at + 2]).toMatch(new RegExp(`^${a.code} \\| Stol \\| 4 \\| ${trip.code} `));
+  });
+
+  it('a part received leaves only the open lines awaited, even when it came with more than promised', async () => {
+    const a = await mkClient();
+    const trip = await mkTrip([
+      { owner: a.code, goods: 'Birinchi', boxes: 4 },
+      { owner: a.code, goods: 'Ikkinchi', boxes: 6, kg: 60 },
+    ]);
+    const sub = await submit([{ pickupId: trip.id, clientId: a.id, marking: null }]);
+    const truck = await approve(sub.version.id);
+    // Twelve came on the first line alone: «promised − came» would say 0.
+    await receive({ clientId: a.id, counts: [12], stopId: trip.stopId, lineIds: [trip.lineIds[0]!] });
+    const waiting = async () =>
+      awaitedLines((await factoryAwaitedByTruck(db, await on(), [truck.id])).get(truck.id) ?? []);
+    expect(await waiting()).toMatchObject([{ cargo: a.code, boxes: 6, trip: expect.stringContaining(trip.code) }]);
+    const rows = await sheetOf(sub.plan.id, 1);
+    const at = rows.findIndex((r) => r.startsWith(DOC.fromFactory));
+    expect(rows[at + 1]).toContain('Ikkinchi | 6 | 60');
+    // What came stands above it as a received lot, once.
+    expect(rows.filter((r) => r.includes('Birinchi'))).toEqual([]);
+    expect(rows.slice(0, at).some((r) => r.includes('工厂货0') && r.includes('12'))).toBe(true);
+  });
+
+  it('what was missed: «Не пришло» on the sheet, short in the register, awaited nowhere', async () => {
+    const a = await mkClient();
+    const trip = await mkTrip([
+      { owner: a.code, goods: 'Birinchi', boxes: 4 },
+      { owner: a.code, goods: 'Ikkinchi', boxes: 6 },
+    ]);
+    const sub = await submit([{ pickupId: trip.id, clientId: a.id, marking: null }]);
+    const truck = await approve(sub.version.id);
+    const r = await receive({ clientId: a.id, counts: [4], stopId: trip.stopId, lineIds: [trip.lineIds[0]!] });
+    await loadAll(truck.id, r.lotIds[0]!);
+    await finishLoading(truck.id, ctx());
+    const missed = async (factory: Awaited<ReturnType<typeof on>>) => {
+      const [row] = (await db.execute(
+        sql`SELECT ${factoryMissedSql(factory, sql`${truck.id}::uuid`)} AS n`,
+      )) as unknown as { n: string | number }[];
+      return Number(row!.n);
+    };
+    expect(await missed(await on())).toBe(6);
+    expect(await missed(factoryOffForTest())).toBe(0);
+    expect((await factoryAwaitedByTruck(db, await on(), [truck.id])).get(truck.id) ?? []).toEqual([]);
+    const rows = await sheetOf(sub.plan.id, 1);
+    const at = rows.findIndex((x) => x.startsWith(DOC.notCame));
+    expect(at).toBeGreaterThan(-1);
+    expect(rows[at + 1]).toContain('Birinchi, Ikkinchi | 6');
+    expect(rows.some((x) => x.startsWith(DOC.fromFactory))).toBe(false);
     await departBatch(truck.id, ctx());
   });
 });

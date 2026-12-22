@@ -7417,7 +7417,6 @@
     "m3Partly": "{n} 箱体积未知",
     "totalUnknown": "工厂货物的重量/体积不完整——合计只含已知部分",
     "failed": "工厂车次列表未能加载",
-    "total": "工厂 {n}",
     "cardTitle": "工厂来货",
     "promised": "{n} 箱",
     "awaited": "待到 {n}",

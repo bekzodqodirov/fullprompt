@@ -38,6 +38,8 @@ import {
   TRUCK_CELL_JOIN,
   wrappedLines,
 } from './composition-cells';
+import { factoryOfVersion, planFactoryReady, type FactoryLoadView } from '../planning/factory';
+import { sumGoods, type FactorySum } from '../planning/factory-view';
 import { planRoadReady, roadOfVersion, roadTrucksByLot } from '../planning/road';
 import { taxRefundReady } from '../receipts/taxrefund-ready';
 import { papersTaxRefundSql } from './tax-refund-papers';
@@ -475,10 +477,89 @@ export async function buildAgentXlsx(planId: string, versionNo: number): Promise
     }
   }
 
+  // Factory cargo of this plan (0155, docs/ZAVOD-PLANDA.md) under its own
+  // headings: it was never received, so it has no lot, no letter and no
+  // photograph — only what the factory said of it, one row per good. What came
+  // is a lot by now and stands above among the received ones.
+  const loads = await factoryOfVersion(db, await planFactoryReady(), version.id);
+  const printLoads = (title: string, group: readonly { load: FactoryLoadView; goods: FactoryLoadView['goods'] }[]) => {
+    if (group.length === 0) return;
+    const heading = sheet.getCell(rowNo, 1);
+    heading.value = `${title} · ${factoryTotals(sumGoods(group.flatMap((g) => g.goods)))}`;
+    heading.font = { bold: true };
+    heading.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEFEFEF' } };
+    rowNo += 1;
+    for (const { load, goods } of group) {
+      const trip = [truckName(load.tripCode, load.tripPlate), load.factories.join(', ')].filter(Boolean).join(' · ');
+      for (const good of goods) {
+        const row = sheet.getRow(rowNo);
+        row.values = {
+          code: load.marking ?? load.clientCode ?? '?',
+          product: good.goods,
+          pieces: '',
+          boxCount: good.boxes,
+          // Blank, never 0: the factory did not say.
+          kg: good.kg ?? '',
+          m3: good.m3 ?? '',
+          density: good.kg !== null && good.m3 !== null ? Math.round(good.kg / good.m3) : '',
+          arrivalBatch: trip,
+          arrivedAt: '',
+        };
+        row.eachCell((each) => {
+          each.alignment = { ...each.alignment, vertical: 'top' };
+        });
+        for (const key of ['product', 'arrivalBatch']) {
+          row.getCell(key).alignment = { wrapText: true, vertical: 'top' };
+        }
+        row.height = Math.max(20, 15 * Math.max(wrappedLines(good.goods, PRODUCT_WIDTH), wrappedLines(trip, ARRIVAL_WIDTH)));
+        rowNo += 1;
+      }
+    }
+  };
+  printLoads(
+    DOC.fromFactory,
+    loads.filter((l) => l.waiting.length > 0).map((load) => ({ load, goods: load.waiting })),
+  );
+  printLoads(
+    DOC.notCame,
+    loads.filter((l) => l.status === 'missed' && l.promised > l.came).map((load) => ({ load, goods: missedGoods(load) })),
+  );
+
   // STORED, not deflated: JPEG does not shrink under deflate, and exceljs's
   // default ran pure-JS deflate over every photograph on the one Node process
   // — 9 s of CPU at 1,200 photos for ~1 % of size (the review).
   return Buffer.from(await workbook.xlsx.writeBuffer({ zip: { compression: 'STORE' } }));
+}
+
+/**
+ * What of a load never came. All of it is the promise as it was typed; of a
+ * part only the count is known — whose kilos those were, nobody said.
+ */
+function missedGoods(load: FactoryLoadView): FactoryLoadView['goods'] {
+  if (load.came === 0) return load.goods;
+  return [
+    {
+      goods: [...new Set(load.goods.map((g) => g.goods))].join(', '),
+      boxes: load.promised - load.came,
+      kg: null,
+      m3: null,
+    },
+  ];
+}
+
+/** A heading's totals; cartons nobody gave a weight or a volume for are counted, never added as 0. */
+function factoryTotals(sum: FactorySum): string {
+  const part = (value: string, unit: string, unknown: number) =>
+    unknown === 0
+      ? `${value} ${unit}`
+      : unknown === sum.boxes
+        ? `${unit}: ${DOC.unknownPart}`
+        : `${value} ${unit} (${unknown} кор.: ${DOC.unknownPart})`;
+  return [
+    `${sum.boxes} ${DOC.boxes}`,
+    part(sum.kg.toFixed(1), 'кг', sum.boxesWithoutKg),
+    part(sum.m3.toFixed(3), 'м³', sum.boxesWithoutM3),
+  ].join(' · ');
 }
 
 /** «Crosses a border», `crossesBorderSql` restated for a plan with no truck yet. */
