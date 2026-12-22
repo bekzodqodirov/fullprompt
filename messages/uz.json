@@ -4937,7 +4937,7 @@
     "copied": "{n} ta fayl ko‘chirilgan",
     "filesLocalOnly": "Rasmlar va qo‘ng‘iroq yozuvlarining nusxasi yo‘q — ular faqat shu serverda",
     "tgTitle": "📲 Baza har kuni 21:00 da Telegramga",
-    "tgLast": "Oxirgi yuborilgani",
+    "tgLast": "Telegramdagi oxirgi zaxira",
     "tgNever": "hali yuborilmagan",
     "tgNobody": "Kimga yuborilishi tanlanmagan — quyida tanlang",
     "tgWho": "Kimga",
@@ -4949,7 +4949,9 @@
     "tgForbidden": "Buni faqat super admin o‘zgartiradi",
     "tgNotCandidate": "Bu odam endi super admin emas — sahifani yangilang",
     "tgFailed": "Bajarilmadi — birozdan keyin qayta urinib ko‘ring",
-    "tgOpenNote": "Faylda butun baza bor va u parolsiz: mijozlar, pul, bitimlar. Boshqa odamga yubormang."
+    "tgOpenNote": "Faylda butun baza bor va u parolsiz: mijozlar, pul, bitimlar. Boshqa odamga yubormang.",
+    "tgIsOff": "O‘chirilgan — hech kimga yuborilmayapti",
+    "tgNobodyAsk": "Kimga yuborilishi tanlanmagan — buni super admin tanlaydi"
   },
   "kuzatuv": {
     "hubLabel": "Tizim xatolari",
@@ -5038,6 +5040,7 @@
     "backupOkDb": "✓ baza bor · rasmlar yo‘q",
     "backupWait": "birinchi fayl kutilmoqda",
     "backupUnsent": "⚠ Telegramga yuborilmayapti",
+    "backupCheck": "⚠ juda kichik — tekshiring",
     "unsent": "Yuborilmagan (7 kun)",
     "overdueTasks": "Kechikkan vazifalar",
     "dueTodayShort": "bugunga",

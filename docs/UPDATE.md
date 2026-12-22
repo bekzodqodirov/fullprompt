@@ -1184,11 +1184,17 @@ Ma'lumotni tiklash (faqat kerak bo'lsa — bu amal joriy bazani almashtiradi;
 avval yangi dump oling):
 
 ```bash
-docker compose cp backup:/backups/gsr-YYYYMMDD-HHMMSS.dump ./restore.dump
-docker compose cp ./restore.dump postgres:/tmp/restore.dump
-docker compose exec -T postgres pg_restore -U gsr -d gsr --clean --if-exists /tmp/restore.dump
-docker compose restart app
+docker compose --profile telegram stop app tg-listen
+docker compose cp backup:/backups/gsr-YYYYMMDD-HHMMSS.dump /tmp/restore.dump
+docker compose cp /tmp/restore.dump postgres:/tmp/restore.dump
+docker compose exec -T postgres psql -U gsr -d postgres -c 'DROP DATABASE gsr WITH (FORCE)' -c 'CREATE DATABASE gsr'
+docker compose exec -T postgres pg_restore -U gsr -d gsr --no-owner /tmp/restore.dump
+docker compose run --rm migrate
+docker compose --profile https --profile telegram up -d
 ```
+
+Ustidan tiklamang (`--clean`): nusxa hozirgi kodda bor jadvallardan eskiroq bo‘lsa, eski va yangi yozuvlar aralashib
+qoladi va `migrate` keyin umuman o‘tmaydi.
 
 ## Nima uchun xavfsiz
 

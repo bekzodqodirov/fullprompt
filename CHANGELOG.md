@@ -13,13 +13,17 @@ So'rovingiz: «har kuni kechga backup olib uni telegramda adminga tashlab qoyadg
   sanasi, soati va hajmi yozilgan. Ilgari zaxira faqat serverning o'zida turardi: server yo'qolsa, u ham ketardi.
 - **50 MB dan katta zaxira** bir nechta qism bo'lib keladi (`.001`, `.002`, …) — Telegram botga kattasini yuborgani
   qo'ymaydi. Tiklash uchun hammasi kerak, qanday birlashtirilishi `docs/BACKUP.md` da yozilgan.
-- **Kelmasa — xabar.** Zaxira olinmasa yoki fayl ketmasa, 21:45 dan keyin adminlarga «🆘 ZAXIRA FAYLI TELEGRAMGA
-  BORMADI!» keladi, sababi bilan. O'sha kungi zaxira olinmagan bo'lsa, undan oldingisi yuboriladi va qachon olingani
-  yoziladi.
+- **Kelmasa — xabar.** 21:45 dan keyin adminlarga sababi bilan keladi: zaxira olinmagan bo'lsa «🆘 21:00 DAGI ZAXIRA
+  OLINMADI!», olingan-u yetib bormagan bo'lsa «🆘 ZAXIRA FAYLI TELEGRAMGA BORMADI!». Bugungisi olinmasa, undan oldingisi
+  hali sizga kelmagan bo'lsa, o'sha yuboriladi; kelgan bo'lsa, xabarda oxirgisi qachon olingani yoziladi.
+- **Zaxira birdan ikki barobardan ko'proq kichraysa**, fayl baribir keladi, lekin ustida «⚠️ Juda kichik» yozuvi va alohida
+  xabar bilan: bo'shab qolgan baza ham «soz» zaxira beradi.
 - **Boshqaruv → «Zaxira nusxa»**: kimga borishi, oxirgi yuborilgani, xato bo'lsa sababi va «Hozir yuborish» tugmasi.
   Buni faqat super admin o'zgartiradi.
-- **Bosh sahifada** «Zaxira nusxa» qatori endi rost gapiradi: «✓ baza bor · rasmlar yo'q» yoki «⚠ Telegramga
-  yuborilmayapti».
+- **Bosh sahifada** «Zaxira nusxa» qatori: «✓ baza bor · rasmlar yo'q», «⚠ Telegramga yuborilmayapti» yoki
+  «⚠ OLINMAGAN».
+- **Tiklash qo'llanmasi tuzatildi** (`docs/BACKUP.md` → «Tiklash»): eskisi zaxira kodimizdan eskiroq bo'lsa oxirigacha
+  ishlamas edi — endi baza bo'sh joyga tiklanadi.
 
 ### Bilib qo'ying
 - **Faylda rasmlar va qo'ng'iroq yozuvlari yo'q** — ular juda katta, hali ham faqat serverda. Ularga alohida tashqi ombor

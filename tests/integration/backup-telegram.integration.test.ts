@@ -6,7 +6,7 @@ import path from 'node:path';
 import { and, eq, inArray, like, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { db } from '@/modules/platform/db/client';
-import { auditLog, backupObjects, roles, systemSignals, telegramLinks, userRoles, users } from '@/modules/platform/db/schema';
+import { auditLog, backupObjects, notifications, roles, systemSignals, telegramLinks, userRoles, users } from '@/modules/platform/db/schema';
 import {
   BACKUP_TELEGRAM_KEY,
   setBackupTarget,
@@ -248,7 +248,7 @@ describe('an evening that goes wrong', () => {
     expect(alerts).toHaveLength(1);
     expect(alerts[0]).toEqual({
       type: 'BackupFailed',
-      payload: { error: '21:00 dagi zaxira olinmadi — 14.03.2041 14:00 dagisi yuborildi', copy: 'telegram' },
+      payload: { error: '21:00 dagi zaxira olinmadi — 14.03.2041 14:00 dagisi yuborildi', copy: 'missing' },
     });
     await sweep(at('16:55'));
     // The natural reaction. The old file goes again; the evening is still missing.
@@ -256,7 +256,10 @@ describe('an evening that goes wrong', () => {
     await sweep(at('17:05'));
     expect(files()).toHaveLength(2);
     expect(alerts).toHaveLength(1);
-    expect((await telegramBackupView())!.trouble?.detail).toContain('21:00 dagi zaxira olinmadi');
+    expect((await telegramBackupView())!.trouble).toMatchObject({
+      fault: 'missing',
+      detail: expect.stringContaining('21:00 dagi zaxira olinmadi'),
+    });
     // The container came round: the evening's own goes too, and it is over.
     writeDump(NAME('171000'));
     expect(await sweep(at('17:15'))).toMatchObject({ state: 'sent', late: false });
@@ -287,11 +290,11 @@ describe('an evening that goes wrong', () => {
     expect(await sweep(at('07:00'), { force: true })).toMatchObject({ state: 'complained' });
     const view = await telegramBackupView();
     expect([view!.trouble, view!.pressTrouble?.detail]).toEqual([null, expect.stringContaining('yozolmayapti')]);
-    expect(await standing()).toEqual([`backup:telegram:${DAY}:qolda`]);
+    expect(await standing()).toEqual([`backup:telegram:${DAY}:press`]);
     writeDump(NAME('160002'));
     await sweep(at('16:05'));
     expect(alerts).toHaveLength(2);
-    expect(await standing()).toEqual([`backup:telegram:${DAY}`, `backup:telegram:${DAY}:qolda`]);
+    expect(await standing()).toEqual([`backup:telegram:${DAY}:press`, `backup:telegram:${DAY}:unsent`]);
     answer = () => null;
     await sweep(at('16:15'));
     expect(await standing()).toEqual([]);
@@ -300,7 +303,7 @@ describe('an evening that goes wrong', () => {
     answer = () => ({ status: 403, body: { description: 'Forbidden' } });
     await sweep(at('18:00'), { force: true });
     expect(await sweep(at('18:05'))).toEqual({ state: 'done' });
-    expect(await standing()).toEqual([`backup:telegram:${DAY}:qolda`]);
+    expect(await standing()).toEqual([`backup:telegram:${DAY}:press`]);
   });
 
   it('an error nobody foresaw is a word too, and never carries the token', async () => {
@@ -318,7 +321,74 @@ describe('an evening that goes wrong', () => {
     writeDump(NAME('160002'));
     answer = () => ({ status: 418, body: { description: `https://api.telegram.org/bot${TOKEN}/x` } });
     const refused = await sweep(at('17:00'));
+    expect(refused).toMatchObject({ error: expect.stringContaining('api.telegram.org/bot…') });
     expect(JSON.stringify([refused, await telegramBackupView()], (_, v) => (typeof v === 'bigint' ? String(v) : v))).not.toContain('TEST-Token');
+  });
+
+  it('one dropped connection at noon is not «the file did not go» about a file that went', async () => {
+    writeDump(NAME('160002'));
+    await sweep(at('16:05'));
+    // A dump that vanishes under the sweep's hands is the throw we can cause from here.
+    writeDump(NAME('163000', '2041-03-15'));
+    const vanish = () => {
+      answer = (method) => {
+        if (method === 'sendChatAction') rmSync(path.join(dir, NAME('163000', '2041-03-15')), { force: true });
+        return null;
+      };
+    };
+    vanish();
+    expect(await sweep(at('17:05', '2041-03-15'))).toMatchObject({ state: 'retrying' });
+    expect(alerts).toEqual([]);
+    // It went well in between, so the next one is a first one again.
+    answer = () => null;
+    writeDump(NAME('163000', '2041-03-15'));
+    expect(await sweep(at('17:15', '2041-03-15'))).toMatchObject({ state: 'sent' });
+    writeDump(NAME('163000', '2041-03-16'));
+    answer = (method) => {
+      if (method === 'sendChatAction') rmSync(path.join(dir, NAME('163000', '2041-03-16')), { force: true });
+      return null;
+    };
+    expect(await sweep(at('17:05', '2041-03-16'))).toMatchObject({ state: 'retrying' });
+    expect(alerts).toEqual([]);
+  });
+
+  it('a database that came up empty: the file goes with a warning on it, it is said once, and it stands until a good one', async () => {
+    writeDump(NAME('160002'), 60_000);
+    await sweep(at('16:05'));
+    writeDump(NAME('160002', '2041-03-15'), 9000);
+    expect(await sweep(at('16:05', '2041-03-15'))).toMatchObject({ state: 'sent' });
+    expect(htmlToPlain(files().at(-1)!.caption)).toContain('⚠️ Juda kichik');
+    expect(alerts).toEqual([{ type: 'BackupFailed', payload: { copy: 'small', error: expect.stringContaining('oldingisi') } }]);
+    await sweep(at('16:15', '2041-03-15'));
+    expect((await telegramBackupView())!.trouble?.fault).toBe('small');
+    writeDump(NAME('160002', '2041-03-16'), 9100);
+    await sweep(at('16:05', '2041-03-16'));
+    expect([alerts.length, await standing()]).toEqual([1, []]);
+  });
+
+  it('a press that failed yesterday is over when one works today', async () => {
+    writeDump(NAME('160002'));
+    await sweep(at('16:05'));
+    answer = () => ({ status: 403, body: { description: 'Forbidden' } });
+    await sweep(at('17:00'), { force: true });
+    answer = () => null;
+    expect(await sweep(at('04:00', '2041-03-15'), { force: true })).toMatchObject({ state: 'sent' });
+    expect(await standing()).toEqual([]);
+  });
+
+  it('with nobody listening for it here, the word lands in the admins’ Telegram queue', async () => {
+    await db.delete(notifications).where(and(eq(notifications.type, 'BackupFailed'), inArray(notifications.userId, [people.owner, people.plain])));
+    expect(await sweepTelegramBackup({ now: at('16:45'), dir })).toMatchObject({ state: 'complained' });
+    const rows = await db
+      .select({ userId: notifications.userId, channel: notifications.channel, status: notifications.status, payload: notifications.payload })
+      .from(notifications)
+      .where(and(eq(notifications.type, 'BackupFailed'), sql`${notifications.payload} ->> 'copy' = 'missing'`));
+    const mine = rows.filter((r) => r.userId === people.owner || r.userId === people.plain);
+    expect(mine.map((r) => [r.channel, r.status])).toEqual([
+      ['telegram', 'pending'],
+      ['telegram', 'pending'],
+    ]);
+    await db.delete(notifications).where(and(eq(notifications.type, 'BackupFailed'), sql`${notifications.payload} ->> 'copy' = 'missing'`));
   });
 
   it('a file that is no dump is not sent', async () => {
@@ -421,6 +491,20 @@ describe('the switches', () => {
     expect(await telegramBackupView()).toBeNull();
     process.env.TELEGRAM_BOT_TOKEN = TOKEN;
     expect([sent, alerts, await standing()]).toEqual([[], [], []]);
+  });
+
+  it('the wrong person corrected and pressed again at once: the right one gets it', async () => {
+    const now = new Date();
+    const stamp = new Date(now.getTime() - 7_200_000).toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+    writeDump(`gsr-${stamp}.dump`, 9000, new Date(now.getTime() - 7_100_000));
+    try {
+      await sweep(now, { force: true });
+      await setTarget(people.other);
+      expect(await sweep(new Date(now.getTime() + 40_000), { force: true })).toMatchObject({ state: 'sent' });
+      expect(files().map((f) => f.chat)).toEqual([String(chats.owner), String(chats.other)]);
+    } finally {
+      await db.delete(backupObjects).where(eq(backupObjects.storageKey, `dump/gsr-${stamp}.dump`));
+    }
   });
 
   it('«Hozir yuborish» pressed twice is one file', async () => {

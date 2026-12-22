@@ -86,14 +86,14 @@ test('a standing complaint is on the panel in words, long ones included', async 
   const sql = database();
   const detail = `${NAME}ga yuborilmadi — Telegram qabul qilmadi (418): ${'x'.repeat(120)}`;
   try {
-    await sql`INSERT INTO system_signals (key, detail) VALUES ('backup:telegram:2041-01-01', ${detail})`;
+    await sql`INSERT INTO system_signals (key, detail) VALUES ('backup:telegram:2041-01-01:unsent', ${detail})`;
     await login(page, OWNER);
     await expect(page.getByTestId('adm-backup')).toHaveText(/⚠/);
     await page.goto('/admin');
     await expect(page.getByTestId('backup-trouble')).toContainText('418');
     await fitsTheScreen(page);
   } finally {
-    await sql`DELETE FROM system_signals WHERE key = 'backup:telegram:2041-01-01'`;
+    await sql`DELETE FROM system_signals WHERE key = 'backup:telegram:2041-01-01:unsent'`;
     await sql.end();
   }
 });
@@ -101,7 +101,7 @@ test('a standing complaint is on the panel in words, long ones included', async 
 test('an admin who is no super admin reads it and changes nothing', async ({ page }) => {
   await login(page, ADMIN);
   await page.goto('/admin');
-  await expect(page.getByTestId('backup-telegram')).toBeVisible();
+  await expect(page.getByTestId('backup-person-name')).toHaveText(NAME);
   await expect(page.getByTestId('backup-person')).toHaveCount(0);
   await expect(page.getByTestId('backup-send-now')).toHaveCount(0);
 });
@@ -114,7 +114,29 @@ test('«Yuborilmasin» switches it off, and the old sentence about this one serv
   await page.getByTestId('backup-person').selectOption('off');
   await page.getByTestId('backup-person-save').click();
   await expect(page.getByTestId('backup-telegram-last')).toHaveCount(0);
+  await expect(page.getByTestId('backup-telegram-off')).toBeVisible();
   await expect(offsite).not.toHaveText(withTelegram);
+  // The title says «every day at 21:00»: somebody with no select under it must be told it is off.
+  await login(page, ADMIN);
+  await page.goto('/admin');
+  await expect(page.getByTestId('backup-telegram-off')).toBeVisible();
+});
+
+test('the chosen person is no super admin any more: the admin is not sent looking for a box that is not there', async ({ page }) => {
+  const sql = database();
+  try {
+    await sql`UPDATE settings SET value = to_jsonb(gen_random_uuid()::text) WHERE key = 'backup_telegram_to'`;
+  } finally {
+    await sql.end();
+  }
+  await login(page, ADMIN);
+  await page.goto('/admin');
+  const asked = await page.getByTestId('backup-nobody').innerText();
+  await fitsTheScreen(page);
+  await login(page, OWNER);
+  await page.goto('/admin');
+  await expect(page.getByTestId('backup-nobody')).not.toHaveText(asked);
+  await expect(page.getByTestId('backup-person')).toBeVisible();
 });
 
 test('cleanup: the setting as it was, the minted super admin gone from every list', async () => {

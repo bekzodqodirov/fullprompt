@@ -25,9 +25,12 @@ hajmi yozilgan bo'ladi.
 - **Katta fayl** — Telegram botga 50 MB dan katta faylni yuborgani qo'ymaydi, shuning
   uchun bunday zaxira `…dump.001`, `…dump.002` qismlarga bo'lib keladi. Tiklash uchun
   **hammasi** kerak.
-- **Kelmasa** — 21:45 gacha zaxira olinmasa yoki fayl ketmasa, adminlarga «🆘 ZAXIRA
-  FAYLI TELEGRAMGA BORMADI!» xabari keladi va sababi yoziladi. Boshqaruvda ham qizil
-  qatorda turadi.
+- **Kelmasa** — 21:45 dan keyin adminlarga xabar keladi, sababi bilan: «🆘 21:00 DAGI
+  ZAXIRA OLINMADI!» (serverda muammo) yoki «🆘 ZAXIRA FAYLI TELEGRAMGA BORMADI!» (zaxira
+  bor, Telegramga ketmagan). Boshqaruvda ham qizil qatorda turadi.
+- **«⚠️ Juda kichik»** — fayl oldingisidan ikki barobardan ko'proq kichik. Bojxona bazasini
+  o'chirgan bo'lsangiz, bu tabiiy; aks holda saytda mijozlar va prixodlar joyidaligini
+  darhol tekshiring.
 
 > ⚠️ Fayl **parolsiz** (sizning tanlovingiz). Ichida butun baza bor: mijozlar, pul,
 > bitimlar. Uni hech kimga yubormang; telefoningiz va Telegramingizga parol qo'ying.
@@ -266,8 +269,9 @@ Drive'da oxirgi **30 tasi**. Eskisi o'chiriladi — lekin **faqat yangisi
 muvaffaqiyatli yuklangandan keyin**. Yuklanmagan kechada hech narsa
 o'chirilmaydi.
 
-Serverda ham 30 kunlik nusxa qoladi (ikkita mustaqil mexanizm: biri ilova
-ichida, biri alohida konteynerda — ilova o'chib qolsa ham dump olinadi).
+Serverda ham 30 kunlik nusxa qoladi — ularni alohida `backup` konteyneri oladi,
+ilova o'chib qolsa ham. Telegramga kelgan fayllar o'chirilmaydi: ular sizning
+yozishmangizda qoladi.
 
 ## Xato bo'lsa nima bo'ladi
 
@@ -293,26 +297,36 @@ Server yo'qolgan holatda:
    - Windows: birinchi qism (`.001`) ustida o'ng tugma → 7-Zip → «Объединить файлы…»;
    - serverda yoki Mac'da: `cat gsr-baza-2026-12-22-2100.dump.0* > gsr-baza-2026-12-22-2100.dump`
 3. Serverga tashlang (`scp gsr-baza-2026-12-22-2100.dump root@<IP>:/root/gsr/`) va tiklang
-   — quyidagi fayl nomini o'zingiznikiga almashtiring:
+   — quyidagi fayl nomini o'zingiznikiga almashtiring. ⚠️ Bu amal serverdagi hozirgi
+   bazani **butunlay almashtiradi**:
 
 ```bash
-# Ilovani TO'XTATING — jonli ulanishlar bilan tiklash yarim qolishi mumkin
-docker compose stop app
+cd /root/gsr
+# Ilovani TO'XTATING — u ishlab tursa, tiklash yarim qoladi
+docker compose --profile telegram stop app tg-listen
 
-docker compose cp gsr-2026-07-27.dump postgres:/tmp/restore.dump
-docker compose exec -T postgres pg_restore -U gsr -d gsr --clean --if-exists /tmp/restore.dump
-
-docker compose start app
+docker compose cp gsr-baza-2026-12-22-2100.dump postgres:/tmp/restore.dump
+# Bo'sh bazaga tiklanadi: ustidan tiklansa, eski va yangi yozuvlar aralashib ketadi
+docker compose exec -T postgres psql -U gsr -d postgres -c 'DROP DATABASE gsr WITH (FORCE)' -c 'CREATE DATABASE gsr'
+docker compose exec -T postgres pg_restore -U gsr -d gsr --no-owner /tmp/restore.dump
 ```
 
-4. **Migratsiyani qayta yuriting** (yangi klasterda bu majburiy):
+   Oxirgi buyruq hech narsa yozmasligi kerak — jim tugasa, baza tiklandi.
+
+4. **Migratsiyani yuriting va yangi zaxira oling**, shundan keyingina ilovani yoqing:
 
 ```bash
 docker compose run --rm migrate
+# Yangi server o'zining BO'SH bazasidan olgan zaxiralarni chetga suring, tiklanganidan yangisini oling
+docker compose exec -T backup sh -c 'mkdir -p /backups/eski && mv /backups/gsr-*.dump /backups/eski/ 2>/dev/null; /backup.sh'
+docker compose --profile https --profile telegram up -d
+docker compose exec -T postgres rm -f /tmp/restore.dump
 ```
 
-5. **Suratlarni qaytaring** (baza tiklangandan KEYIN — fayl nomlari bazadagi
-   yozuvlar bilan bog'lanadi):
+   Tiklangach, `gsr-baza-….dump` faylini `/root/gsr` dan o'chirib tashlang.
+
+5. **Suratlarni qaytaring** — S3 yoki Drive sozlangan bo'lsa, va faqat baza
+   tiklangandan KEYIN (fayl nomlari bazadagi yozuvlar bilan bog'lanadi):
 
 ```bash
 docker compose run --rm migrate pnpm restore-objects --thumbs
@@ -322,11 +336,13 @@ docker compose run --rm migrate pnpm restore-objects --thumbs
 chunki asl rasmdan qayta yasaladi — shuning uchun zaxira ikki barobar
 kichik.
 
-> `--no-owner` bilan olingan dump har qanday postgres'ga tushadi — `gsr`
+> Tiklashdagi `--no-owner` tufayli dump har qanday postgres'ga tushadi — `gsr`
 > roli bo'lmagan mashinaga ham.
 
 > Dump ichida jadval huquqlari bor, lekin **`gsr_ai_reader` roli klasterga
-> tegishli** va dump bilan ko'chmaydi — 4-qadam usha rolni qayta yaratadi.
+> tegishli** va dump bilan ko'chmaydi — uni 1-qadam yaratadi (tizim birinchi marta
+> ko'tarilganda). 1-qadamsiz tiklansa, `role "gsr_ai_reader" does not exist` degan
+> qatorlar chiqadi: ma'lumotlar baribir to'liq tushadi.
 > U bo'lmasa AI yordamchining tahlil (SQL) qismi ishlamaydi va buni o'zi
 > halol aytadi («fence unavailable»); qolgan hamma narsa ishlayveradi.
 

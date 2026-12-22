@@ -407,7 +407,7 @@ function Head({
 }
 
 // A literal map — Tailwind compiles only classes it can see.
-type BackupWordKey = 'backupOk' | 'backupOkDb' | 'backupWait' | 'backupOff' | 'backupUnsent' | 'backupStale';
+type BackupWordKey = 'backupOk' | 'backupOkDb' | 'backupWait' | 'backupOff' | 'backupUnsent' | 'backupCheck' | 'backupStale';
 
 /** The backup row's word, tone and dot — literal keys, so a missing one is a red test and not a white home. */
 const BACKUP_FACE: Record<BackupWord, { dot: 'good' | 'warn' | 'bad'; tone: string; word: BackupWordKey }> = {
@@ -415,6 +415,7 @@ const BACKUP_FACE: Record<BackupWord, { dot: 'good' | 'warn' | 'bad'; tone: stri
   ok_db: { dot: 'good', tone: 'text-good', word: 'backupOkDb' },
   wait: { dot: 'warn', tone: 'text-ink-500', word: 'backupWait' },
   off: { dot: 'warn', tone: 'text-warn', word: 'backupOff' },
+  check: { dot: 'bad', tone: 'font-bold text-bad', word: 'backupCheck' },
   unsent: { dot: 'bad', tone: 'font-bold text-bad', word: 'backupUnsent' },
   stale: { dot: 'bad', tone: 'font-bold text-bad', word: 'backupStale' },
 };

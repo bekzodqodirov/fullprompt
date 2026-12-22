@@ -64,21 +64,25 @@ pnpm refresh       # install + db:migrate + build
 |---|---|---|
 | `notify.digest` | daily 09:00 | unclaimed/stale-stock digest to logists+admins |
 | `db.backup` | daily 02:00 | `pg_dump -Fc` to `BACKUP_DIR`, prune > `BACKUP_RETENTION_DAYS` |
+| `db.backup-telegram` | every 10 min | sends the 21:00 dump (`ops/backup.sh loop`) as a file to the super admin chosen on /admin; one alarm an evening when it cannot |
 | `db.restore_test` | Sunday 04:00 | restore the latest dump into a scratch DB; admins get a Telegram alert on failure |
 | `notify.telegram` / `events.process` | continuous | notification fan-out and Telegram sends with retry |
 | `costs.recompute` | on demand | rebuilds cost allocations after entry/FX/depart changes |
 
 ### Backups & restore
 
-- Nightly dump: `BACKUP_DIR` (default `.data/backups`), 30-day retention — **local
-  disk for now** (owner's decision, off-site to be revisited).
+- Dump: 21:00 Tashkent by the compose `backup` service into `BACKUP_DIR` (default
+  `.data/backups`), 30-day retention, then as a file to the owner's Telegram.
+  Photographs leave only through S3 or Drive — `docs/BACKUP.md`.
 - Weekly fire drill: the `db.restore_test` job (or `pnpm restore-test` by hand)
   restores the newest dump into a scratch database `gsr_restore_test`, checks that
   users/warehouses/clients/receipts/boxes/batches all came back, then drops it.
 - Manual restore to the live DB (destructive — take a fresh dump first):
 
 ```bash
-pg_restore -d gsr_dev --clean --if-exists .data/backups/gsr-YYYY-MM-DD.dump
+# Into an EMPTY database: `--clean` over a newer schema leaves the two mixed.
+dropdb --force gsr_dev && createdb gsr_dev
+pg_restore -d gsr_dev --no-owner .data/backups/gsr-YYYY-MM-DD.dump && pnpm db:migrate
 ```
 
 ### Telegram bot

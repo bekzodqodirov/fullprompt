@@ -22,10 +22,10 @@ function tool(name: string, body: string): void {
   chmodSync(file, 0o755);
 }
 /** A pg_dump that writes `bytes` to the file after `-f`, and exits with `code`. */
-const pgDump = (bytes: number, code = 0) =>
+const pgDump = (bytes: number, code = 0, seconds = 0) =>
   tool(
     'pg_dump',
-    `while [ "$1" != "-f" ]; do shift; done\nhead -c ${bytes} /dev/zero > "$2"\n[ -n "$CLOCK" ] && cat "$CLOCK" >> "$DUMPED_AT"\nexit ${code}`,
+    `while [ "$1" != "-f" ]; do shift; done\nhead -c ${bytes} /dev/zero > "$2"\n[ -n "$CLOCK" ] && cat "$CLOCK" >> "$DUMPED_AT" && echo $(($(cat "$CLOCK") + ${seconds})) > "$CLOCK"\nexit ${code}`,
   );
 const run = (args: string[] = [], env: Record<string, string> = {}) =>
   spawnSync('/bin/sh', [SCRIPT, ...args], {
@@ -153,6 +153,13 @@ describe('the clock', () => {
     const c = clock('2026-12-22T16:00:00Z', 2);
     run(['loop'], env());
     expect(c.dumpedAt()).toEqual(['2026-12-22T16:00:00.000Z', '2026-12-23T16:00:00.000Z']);
+  });
+
+  it('a dump that begins ten seconds before the hour does not cost the evening its own', () => {
+    pgDump(9000, 0, 20);
+    const c = clock('2026-12-22T15:59:50Z', 3);
+    run(['loop'], env());
+    expect(c.dumpedAt().map((iso) => iso.slice(0, 16))).toEqual(['2026-12-22T15:59', '2026-12-22T16:00', '2026-12-23T16:00']);
   });
 
   it('a failed night is tried again in ten minutes', () => {

@@ -118,7 +118,11 @@ async function TelegramCopy({ view, mayGovern }: { view: TelegramBackupView; may
   return (
     <div className="space-y-2 border-b border-line pb-3" data-testid="backup-telegram">
       <p className="text-sm font-semibold">{t('tgTitle')}</p>
-      {target.state !== 'off' && (
+      {target.state === 'off' ? (
+        <p className="text-sm text-warn" data-testid="backup-telegram-off">
+          {t('tgIsOff')}
+        </p>
+      ) : (
         <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
           <span className="text-ink-500">{t('tgLast')}</span>
           <span className="font-mono tabular-nums" data-testid="backup-telegram-last">
@@ -126,9 +130,18 @@ async function TelegramCopy({ view, mayGovern }: { view: TelegramBackupView; may
           </span>
         </p>
       )}
+      {/* «Quyida tanlang» only where there is something below to choose from. */}
       {(target.state === 'choose' || target.state === 'gone') && (
         <p className="text-sm font-bold text-bad" data-testid="backup-nobody">
-          {t('tgNobody')}
+          {t(mayGovern ? 'tgNobody' : 'tgNobodyAsk')}
+        </p>
+      )}
+      {!mayGovern && target.state === 'ready' && (
+        <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
+          <span className="text-ink-500">{t('tgWho')}</span>
+          <span className="min-w-0 [overflow-wrap:anywhere]" data-testid="backup-person-name">
+            {target.person.chatId === null ? `${target.person.name} — ${t('tgNoChat')}` : target.person.name}
+          </span>
         </p>
       )}
       {[view.trouble, view.pressTrouble].map(

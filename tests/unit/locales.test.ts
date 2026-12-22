@@ -179,16 +179,19 @@ describe('staff Telegram messages', () => {
     }
   });
 
-  it('a dump that did not reach Telegram never says the database was not saved', () => {
-    // The server HAS it (backup/telegram.ts): «Baza bugun saqlanmadi» under a
-    // refused send is a false alarm in four languages.
+  it('the evening’s file: each fault under its own headline, and none under another’s', () => {
     for (const locale of [...Object.keys(BUNDLES), 'xx', null]) {
-      const plain = renderTelegramTextSync('BackupFailed', { error: 'disk full' }, locale).split('\n');
-      const copy = renderTelegramTextSync('BackupFailed', { error: 'bot bloklangan', copy: 'telegram' }, locale);
-      expect(copy, String(locale)).toContain('bot bloklangan');
-      expect(copy.toLowerCase(), String(locale)).toContain('telegram');
-      expect(copy, String(locale)).not.toContain(plain[0]!);
-      expect(copy, String(locale)).not.toContain(plain[2]!);
+      const text = (copy?: string) => renderTelegramTextSync('BackupFailed', { error: 'sababi', copy }, locale);
+      const notSaved = text().split('\n')[2]!;
+      const faults = ['unsent', 'missing', 'small'];
+      for (const copy of faults) expect(text(copy), `${copy} / ${locale}`).toContain('sababi');
+      expect(new Set([undefined, ...faults].map((copy) => text(copy).split('\n')[0])).size, String(locale)).toBe(4);
+      // Taken and not sent: the server HAS it. Not taken: «not saved today» is the whole point,
+      // and «did not reach Telegram» would point him at the half that works.
+      expect(text('unsent').toLowerCase(), String(locale)).toContain('telegram');
+      expect(text('unsent'), String(locale)).not.toContain(notSaved);
+      expect(text('missing'), String(locale)).toContain(notSaved);
+      expect(text('missing').toLowerCase(), String(locale)).not.toContain('telegram');
     }
   });
 });

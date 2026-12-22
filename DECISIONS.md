@@ -11577,10 +11577,12 @@ complaint. A linked chat with a negative id is a GROUP (`/start <code>` in a gro
 this. The setting is not in `SETTING_DEFAULTS` (the AI seat's reason): the generic form's door is `admin.settings.manage`,
 this one is the super_admin role.
 
-1921. **An alarm must not lie about what it is an alarm OF.** Three sentences were wrong before the first test: «Baza bugun
-saqlanmadi» under a file that was taken and only not sent (`copy: 'telegram'` has words of its own); a red «OLINMAGAN» on the
-home for a failed press of «Hozir yuborish»; and a green «bor» for last week's dump sent today — `backupWord` judges a dump by
-when it was TAKEN, which is in its name. Each outlet that is on is judged by itself: his phone buzzing every evening must not
+1921. **An alarm must not lie about what it is an alarm OF.** «Baza bugun saqlanmadi» under a file that was taken and only not
+sent; then, after the first fix, «TELEGRAMGA BORMADI!» about an evening with no dump, seconds after the older file arrived. So
+the FAULT is a value (`BackupFault`: missing / unsent / small / press) and the ending of the signal's key: the alarm's
+headline, the home's word and what a later sweep may clear all follow it. A failed press of «Hozir yuborish» never reddens the
+home, and last week's dump sent today is not a green «bor» — `backupWord` judges a dump by when it was TAKEN, which is in its
+name. Each outlet that is on is judged by itself: his phone buzzing every evening must not
 hide a bucket nothing has reached for a month.
 
 1922. **Half-way is a state with an address.** A dump over the Bot API's 50 MB goes in parts, and each part that went is a ledger
@@ -11592,9 +11594,28 @@ and never as a function (`set -e` is off inside an `if`), and a dump that may no
 
 1923. **A thrown job is a silent job.** pg-boss files an exception in its own table and emits nothing, so an unforeseen error in the
 sweep would have been an evening with no file and no word — the one outcome he was promised could not happen. The sweep
-catches everything and turns it into the same complaint as a refusal.
+catches everything and turns it into the same complaint as a refusal — the SECOND time in a row: there are 140 sweeps a day
+outside the evening, and one dropped connection at noon said «the file did not go» about a file that had.
 
 1924. **A command that swallows its arguments is a trap for the next step list too** (#1917). The backup loop is compose's `command`
 now and not its `entrypoint`: `docker compose run backup <cmd>` runs <cmd>. The rule «documents say `exec`» stays, because a
 bare `run` still starts a second loop. And `m9i-update-banner` held its stand-in with `page.route`, which the service worker
 never consults (#1502): green while the worker lost the race to the reload, red on a faster start.
+
+1925. **An emptied database makes a perfectly valid dump.** The magic is right, the size is not zero, and the caption said «Butun
+baza shu faylda». Found by following the restore steps on a new server: its `backup` container dumps the seed-only database
+before anybody restores anything, and that file was the EARLIEST of the evening. A dump under half of the last one that went is
+passed over for a whole one standing behind it; when there is none it goes with «⚠️ Juda kichik» on it and one alarm — sent
+and not refused, because deleting a quarter's customs import halves the dump honestly, and the next evening is measured
+against the new size.
+
+1926. **Restore into an EMPTY database.** `pg_restore --clean` was the documented step, and it works only while the dump's schema
+equals the server's: one newer migration that references an old table and the old table cannot be dropped, the two
+companies are poured together (two users with one phone, the unique index gone) and `migrate` can never pass again. Executed in
+Docker to find it, and executed again to write the new one: DROP / CREATE, `pg_restore --no-owner`, migrate, a fresh dump, only
+then the app. RULE: a restore page is code run once, by a frightened person — run it word for word before it is shipped, on
+the state it will meet (a server NEWER than the dump), not on the state you have.
+
+1927. **The night's hour is counted from the dump's START.** The loop read the clock after the dump, so a container that came up at
+20:59:50 finished at 21:00:10, found 21:00 already past and slept until tomorrow. And a copied dump beside the project was
+inside the Docker build context: `COPY . .` put the company into the migrate image and the build cache (`.dockerignore`).

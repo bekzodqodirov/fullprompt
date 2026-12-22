@@ -4937,7 +4937,7 @@
     "copied": "{n} files copied",
     "filesLocalOnly": "Photos and call recordings have no copy — they are on this server only",
     "tgTitle": "📲 Database to Telegram every day at 21:00",
-    "tgLast": "Last sent",
+    "tgLast": "Newest copy in Telegram",
     "tgNever": "not sent yet",
     "tgNobody": "No recipient chosen — choose one below",
     "tgWho": "To whom",
@@ -4949,7 +4949,9 @@
     "tgForbidden": "Only a super admin can change this",
     "tgNotCandidate": "This person is no longer a super admin — refresh the page",
     "tgFailed": "It did not work — try again in a moment",
-    "tgOpenNote": "The file holds the whole database with no password: clients, money, deals. Do not forward it."
+    "tgOpenNote": "The file holds the whole database with no password: clients, money, deals. Do not forward it.",
+    "tgIsOff": "Switched off — sent to nobody",
+    "tgNobodyAsk": "No recipient chosen — a super admin chooses one"
   },
   "kuzatuv": {
     "hubLabel": "System errors",
@@ -5038,6 +5040,7 @@
     "backupOkDb": "✓ database · no photos",
     "backupWait": "waiting for the first file",
     "backupUnsent": "⚠ not reaching Telegram",
+    "backupCheck": "⚠ far too small — check",
     "unsent": "Undelivered (7 d)",
     "overdueTasks": "Overdue tasks",
     "dueTodayShort": "due today",

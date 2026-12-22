@@ -9,9 +9,9 @@
 #   backup.sh        one dump, now — the by-hand line in docs/UPDATE.md
 #   backup.sh loop   the service itself: a dump now, then one every 21:00
 #
-# --no-owner so the dump restores onto any postgres, not only one that already
-# has the `gsr` role. Without it a restore on a laptop or a new provider —
-# exactly the situation a backup exists for — throws on every object.
+# `--no-owner` belongs on the RESTORE as well: pg_dump ignores it for this format
+# (-Fc keeps the owners in the file), and on a laptop or a new provider with no
+# `gsr` role every object would throw. docs/BACKUP.md «Tiklash» has the line.
 set -e
 DIR="${BACKUP_DIR:-/backups}"
 
@@ -21,13 +21,16 @@ if [ "${1:-}" = "loop" ]; then
   # was whatever hour the last deploy happened at. 16:00 UTC = 21:00 Tashkent,
   # and Uzbekistan keeps no summer time.
   while true; do
+    # The next evening is counted from the START of this dump: one that begins
+    # at 20:59:50 and ends at 21:00:10 is not the evening's, and reading the
+    # clock after it would sleep past the evening's own until tomorrow.
+    now=$(date -u +%s)
+    next=$((now - now % 86400 + 57600))
+    [ "$next" -gt "$now" ] || next=$((next + 86400))
     # A CHILD, not a function: called inside an `if`, a function runs with
     # `set -e` switched off, and a pg_dump that died half-way would be renamed
     # below and sent to the owner as tonight's.
     if sh "$0"; then
-      now=$(date -u +%s)
-      next=$((now - now % 86400 + 57600))
-      [ "$next" -gt "$now" ] || next=$((next + 86400))
       # Asked every minute rather than slept through: one long sleep does not
       # move with the clock when the host pauses the machine.
       until [ "$(date -u +%s)" -ge "$next" ]; do sleep 60; done
