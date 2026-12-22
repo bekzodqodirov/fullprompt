@@ -7,7 +7,7 @@ import type { ScopedActor } from '../../platform/rbac/scope';
 import { mayOpenBatchCard, mayWriteBatchLenta } from './card-door';
 
 /**
- * The truck's notes — the ONE writer of `batch_notes` (0155, docs/PARTIYA-LENTA.md): typed to be remembered, so nobody
+ * The truck's notes — the ONE writer of `batch_notes` (0156, docs/PARTIYA-LENTA.md): typed to be remembered, so nobody
  * is messaged (his 1.3 a; the question that needs an answer is «Savol-javob», which does message). Every writer
  * re-asks the door itself: a page that hid the box proves nothing about a post.
  */

@@ -939,7 +939,8 @@
       "plate": "车牌号",
       "driverName": "司机",
       "driverPhone": "司机电话",
-      "issueReturned": "退回货物"
+      "issueReturned": "退回货物",
+      "clientInvoice": "客户自带发票"
     },
     "aiSeller": "AI 销售"
   },
@@ -7291,6 +7292,26 @@
     "todo": "🧾 退税",
     "line": "🧾 本车有 {n} 张退税收货单：{codes}。单据准备好了吗？",
     "moved": "刚刚有变化 —"
+  },
+  "clientInvoice": {
+    "label": "发票",
+    "no": "在我方发票中",
+    "chip": "客户自带发票",
+    "tick": "客户自己提供发票",
+    "untick": "取消标记",
+    "missing": "客户发票尚未上传",
+    "papersSent": "{code} 的单据已于 {day} 发给代理 — 如需更改，请重新下载发票并重新发送。",
+    "truckTitle": "客户自带的发票",
+    "truckHint": "这些入库由客户自行清关，不列入我方发票。",
+    "truckMissing": "📄 {n} 个入库尚未上传客户发票：{codes}",
+    "errors": {
+      "not_allowed": "该标记由物流、报关人员或该入库的销售设置（仓库不可设置），且仅限已确认、未作废的入库。",
+      "not_found": "找不到收货单。",
+      "server_behind": "服务器未更新 — 管理员需要运行迁移。",
+      "validation": "值无效。",
+      "forbidden": "无权限。",
+      "busy": "当前繁忙 — 请稍后再按。"
+    }
   },
   "bitimsiz": {
     "title": "无交易 / 无核算的货物",

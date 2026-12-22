@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import ExcelJS from 'exceljs';
 import { randomUUID } from 'node:crypto';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -99,6 +99,8 @@ const RUN = String(Date.now()).slice(-6);
 /** The client's code — «PA123456-A» is the lot as the warehouse says it aloud. */
 const CODE = `PA${RUN}`;
 const ZH_K = `键盘P2A${RUN}`;
+/** …and the tarkib's own Chinese name (0155), which every list prints instead. */
+const TZH_K = `机械键盘P2A${RUN}`;
 const ZH_P = `鼠标垫P2A${RUN}`;
 /** What the warehouse typed for the composed lot: no word of it is in the tarkib. */
 const OWN_K = `складское имя ${RUN}`;
@@ -267,6 +269,7 @@ beforeAll(async () => {
   await db
     .insert(lotCompositionLines)
     .values(LINES.map((name, i) => ({ lotId: lot.K, seq: i + 1, name, weightKg: '20.000', volumeM3: '0.2000' })));
+  await db.execute(sql`UPDATE lot_composition_lines SET name_zh = ${TZH_K}, name_zh_source = 'ai' WHERE lot_id = ${lot.K!}::uuid AND seq = 1`);
 
   // A plan out of the origin with a line for each lot's shelf cartons.
   const [p] = await db
@@ -319,7 +322,7 @@ afterAll(async () => {
 describe('the lists print the tarkib’s name; a lot with no tarkib keeps its own', () => {
   it('the plan editor’s shelf list (plannableStock) and its road half (roadStock)', async () => {
     const shelf = await plannableStock(wh.origin);
-    expect(of(shelf.lots, 'lotId', lot.K)).toMatchObject({ productNameZh: ZH_K, productNameRu: LABEL, available: 2 });
+    expect(of(shelf.lots, 'lotId', lot.K)).toMatchObject({ productNameZh: TZH_K, productNameRu: LABEL, available: 2 });
     expect(of(shelf.lots, 'lotId', lot.P)).toMatchObject({ productNameZh: ZH_P, productNameRu: OWN_P, available: 2 });
     const road = await roadStock(wh.dest);
     expect(of(road.lots, 'lotId', lot.K)).toMatchObject({ productNameRu: LABEL });
@@ -369,7 +372,7 @@ describe('the lists print the tarkib’s name; a lot with no tarkib keeps its ow
 
   it('the count-accept panel (countAcceptPanel): the Chinese name beside the SHOWN Russian one', async () => {
     const panel = await countAcceptPanel(truck.road);
-    expect(of(panel.lots, 'lotId', lot.K)).toMatchObject({ product: ZH_K, productRu: LABEL, awaiting: 2 });
+    expect(of(panel.lots, 'lotId', lot.K)).toMatchObject({ product: TZH_K, productRu: LABEL, awaiting: 2 });
   });
 
   it('the unload’s missing-lot lines (missingLotLines), inside a transaction', async () => {
@@ -410,7 +413,7 @@ describe('the lists print the tarkib’s name; a lot with no tarkib keeps its ow
 
   it('the Ostatka XLSX, through the route the download really runs', async () => {
     // Plain text, the whole name: no clip in a sheet's cell.
-    expect(await ostatkaProducts()).toEqual([`${ZH_K} (${LABEL})`, `${ZH_P} (${OWN_P})`].sort());
+    expect(await ostatkaProducts()).toEqual([`${TZH_K} (${LABEL})`, `${ZH_P} (${OWN_P})`].sort());
   });
 
   it('the handover counter’s lines — the waiting list and the opened person — and the crate builder’s boxes (their three routes)', async () => {
@@ -456,12 +459,12 @@ describe('the lists print the tarkib’s name; a lot with no tarkib keeps its ow
     const seeker: SearchActor = person();
     const byCode = await globalSearch(seeker, `${CODE}-a`);
     expect(byCode).toEqual([
-      { kind: 'lot', id: lot.K, code: `${CODE}-A`, label: `${ZH_K} · ${LABEL}`, href: `/stock?lot=${lot.K}` },
+      { kind: 'lot', id: lot.K, code: `${CODE}-A`, label: `${TZH_K} · ${LABEL}`, href: `/stock?lot=${lot.K}` },
     ]);
     const plain = await globalSearch(seeker, `${CODE}-B`);
     expect(plain.map((hit) => hit.label)).toEqual([`${ZH_P} · ${OWN_P}`]);
     const byGoods = (await globalSearch(seeker, ZH_K)).filter((hit) => hit.kind === 'lot');
-    expect(byGoods.map((hit) => [hit.id, hit.label])).toEqual([[lot.K, `${ZH_K} · ${LABEL}`]]);
+    expect(byGoods.map((hit) => [hit.id, hit.label])).toEqual([[lot.K, `${TZH_K} · ${LABEL}`]]);
   });
 
   it('…and the stored name of neither lot moved', async () => {

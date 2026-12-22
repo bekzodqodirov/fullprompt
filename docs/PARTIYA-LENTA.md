@@ -2,7 +2,7 @@
 
 His words: «partiyada ichidagilar bojxona mashina degan joylar bor, shular qatoriga lenta qoshishimiz kerak … historyni
 ushlab turishi uchun va filelarni saqlashimiz uchun … va note shu partiyaga tegishli notelar misol uchun yozib qoyib nima
-bolganini … keyin qarab eslab olgani». Answered «hammassi yulduzcha. ha sen taklifingni qosh». BUILT, migration 0155.
+bolganini … keyin qarab eslab olgani». Answered «hammassi yulduzcha. ha sen taklifingni qosh». BUILT, migration 0156.
 
 ## His answers — binding
 
@@ -30,9 +30,9 @@ bolganini … keyin qarab eslab olgani». Answered «hammassi yulduzcha. ha sen 
 - **Money**: the cost lines ask the «Xarajatlar» tab's door, the price lines the «Narx» tab's sight (`pricingSight`).
 - **Files** are ordinary attachments of the truck (`entity_type 'batch'`). The upload route now asks the tab's own writer
   (or `batches.vehicle_info`, whose panel already uploaded there); the read door asks for the tab or for «Bojxona».
+- **The clients' own invoices** (item 8, `docs/TARKIB-XITOYCHA.md`) stand between the truck's files and the prixods':
+  `papersAboard` (`batches/lenta-files.ts`) reads them through the riders and drops the prixods this reader may not open.
 
 ## Stated
 
 - A seller who could open a truck's file by its address since 0150 no longer can (1.1 a). One they uploaded stays theirs.
-- The client's own invoice (item 8 of the same message) joins the files section with that round
-  (`clientInvoicesOnTruck`): whichever of the two merges second wires it.

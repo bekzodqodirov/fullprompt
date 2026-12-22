@@ -98,6 +98,9 @@ async function decide(
     // Receipt cards add NO permission beyond login (receipts/[id]/page.tsx) —
     // ved_manager reads lot photos through the TNVED editor and the stock
     // screen — so the only line here is the warehouse scope.
+    // The client's own invoice hangs on the PRIXOD too (0155): whoever reads the
+    // cargo reads it — both ends of the truck it rides included.
+    case 'client_invoice':
     case 'receipt': {
       const row = await db.query.receipts.findFirst({
         where: eq(receipts.id, attachment.entityId),

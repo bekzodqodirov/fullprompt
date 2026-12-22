@@ -1,20 +1,20 @@
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { getFormatter, getTranslations } from 'next-intl/server';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { AttachmentsPanel } from '@/components/attachments-panel';
 import { Panel } from '@/components/panel';
+import { TruckClientInvoices } from '@/components/truck-client-invoices';
 import { auditFieldLabel, formatAuditValue } from '@/modules/platform/audit/fields';
 import { db } from '@/modules/platform/db/client';
-import { attachments, receipts } from '@/modules/platform/db/schema';
+import { attachments } from '@/modules/platform/db/schema';
 import { getActor } from '@/modules/platform/rbac/authorize';
 import { mayOpenBatchCard, mayOpenBatchLenta, mayWriteBatchLenta } from '@/modules/wms/batches/card-door';
 import { loadBatchHead } from '@/modules/wms/batches/card-head';
 import { batchHistory } from '@/modules/wms/batches/lenta';
 import type { LentaLine } from '@/modules/wms/batches/lenta-lines';
-import { batchLots } from '@/modules/wms/batches/lots';
+import { papersAboard } from '@/modules/wms/batches/lenta-files';
 import { batchNotesFor, mayDeleteNote, type BatchNote } from '@/modules/wms/batches/notes';
-import { receiptsReadableBy } from '@/modules/wms/receipts/read-door';
 import { roadHolds } from '@/modules/wms/tracking/eta';
 import { pinLabel, type CheckpointKey } from '@/modules/wms/tracking/map-data';
 import { BatchCard, batchTabMetadata } from '../batch-card';
@@ -51,7 +51,7 @@ export default async function BatchLentaPage({
 
   const show = tur === 'note' || tur === 'tarix' ? tur : 'hammasi';
   const canWrite = mayWriteBatchLenta(actor);
-  const [t, ta, tb, format, notes, history, files, receiptFiles] = await Promise.all([
+  const [t, ta, tb, format, notes, history, files, aboard] = await Promise.all([
     getTranslations('batchLenta'),
     getTranslations('audit'),
     getTranslations('batches'),
@@ -69,7 +69,7 @@ export default async function BatchLentaPage({
       .from(attachments)
       .where(and(eq(attachments.entityType, 'batch'), eq(attachments.entityId, id)))
       .orderBy(asc(attachments.createdAt)),
-    filesOfReceipts(id, actor),
+    papersAboard(id, actor),
   ]);
 
   const pinned = (notes ?? []).filter((note) => note.pinnedAt);
@@ -156,7 +156,7 @@ export default async function BatchLentaPage({
 
       <section className="card space-y-2" data-testid="lenta-files">
         <h2 className="section-title">{t('files')}</h2>
-        {files.length === 0 && !canWrite && <p className="text-sm text-ink-500">{t('filesEmpty')}</p>}
+        {files.length === 0 && aboard.clientInvoices.length === 0 && !canWrite && <p className="text-sm text-ink-500">{t('filesEmpty')}</p>}
         <TruckFiles
           batchId={id}
           initial={files}
@@ -164,14 +164,15 @@ export default async function BatchLentaPage({
           attachable={canWrite}
           removableIds={files.filter((file) => file.uploadedBy === actor.id).map((file) => file.id)}
         />
-        {receiptFiles.length > 0 && (
+        <TruckClientInvoices invoices={aboard.clientInvoices} />
+        {aboard.receipts.length > 0 && (
           <Panel
             title={`📎 ${t('receiptFiles')}`}
-            badge={String(receiptFiles.reduce((sum, receipt) => sum + receipt.files.length, 0))}
+            badge={String(aboard.receipts.reduce((sum, receipt) => sum + receipt.files.length, 0))}
             testId="lenta-receipt-files"
           >
             <div className="space-y-2 px-3 pb-3">
-              {receiptFiles.map((receipt) => (
+              {aboard.receipts.map((receipt) => (
                 <div key={receipt.id}>
                   <Link href={`/receipts/${receipt.id}`} className="text-sm font-semibold text-brand-700 underline">
                     {receipt.owner} · {receipt.number}
@@ -211,33 +212,4 @@ export default async function BatchLentaPage({
       </section>
     </BatchCard>
   );
-}
-
-/** The papers of the prixods aboard — only the prixods this reader may open: a file's NAME often carries a client. */
-async function filesOfReceipts(batchId: string, actor: NonNullable<Awaited<ReturnType<typeof getActor>>>) {
-  const lots = await batchLots(batchId);
-  const ownerOf = new Map(lots.map((lot) => [lot.receiptId, lot.marking ?? lot.clientCode ?? '?']));
-  if (ownerOf.size === 0) return [];
-  const rows = await db
-    .select({ id: receipts.id, warehouseId: receipts.warehouseId, number: receipts.number })
-    .from(receipts)
-    .where(inArray(receipts.id, [...ownerOf.keys()]))
-    .orderBy(asc(receipts.number));
-  const readable = await receiptsReadableBy(actor, rows);
-  const open = rows.filter((row) => readable.has(row.id));
-  if (open.length === 0) return [];
-  const files = await db
-    .select({
-      id: attachments.id,
-      fileName: attachments.fileName,
-      contentType: attachments.contentType,
-      kind: attachments.kind,
-      receiptId: attachments.entityId,
-    })
-    .from(attachments)
-    .where(and(eq(attachments.entityType, 'receipt'), inArray(attachments.entityId, open.map((row) => row.id))))
-    .orderBy(asc(attachments.createdAt));
-  return open
-    .map((row) => ({ ...row, owner: ownerOf.get(row.id) ?? '?', files: files.filter((file) => file.receiptId === row.id) }))
-    .filter((row) => row.files.length > 0);
 }

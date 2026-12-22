@@ -26,6 +26,7 @@ import { qrlessBoxSql, qrlessJoinedSql } from '../labels/qrless-sql';
 import { lotsCountedOutSql } from '../issue/counted-out';
 import { lastScanIsCountSql } from '../scanning/count-rules';
 import { truckName } from '../../platform/text/truck-name';
+import { lotZhLabelSql } from '../receipts/lot-name';
 
 export class InventoryError extends Error {
   constructor(public readonly code: string) {
@@ -98,7 +99,7 @@ export async function inventorySnapshot(warehouseId: string) {
       status: boxes.status,
       lotId: boxes.lotId,
       letter: receiptLots.letter,
-      productNameZh: receiptLots.productNameZh,
+      productNameZh: sql<string>`${lotZhLabelSql(sql`${receiptLots}`)}`,
       clientCode: clients.clientCode,
       marking: receipts.unclaimedMarking,
       crateCode: crates.code,
@@ -447,7 +448,7 @@ export async function acceptFoundBox(
     const [label] = await tx
       .select({
         letter: receiptLots.letter,
-        product: receiptLots.productNameZh,
+        product: sql<string>`${lotZhLabelSql(sql`${receiptLots}`)}`,
         clientCode: clients.clientCode,
         marking: receipts.unclaimedMarking,
       })
@@ -585,7 +586,7 @@ export async function binCandidate(input: {
       status: boxes.status,
       warehouseId: boxes.currentWarehouseId,
       letter: receiptLots.letter,
-      product: receiptLots.productNameZh,
+      product: sql<string>`${lotZhLabelSql(sql`${receiptLots}`)}`,
       clientCode: clients.clientCode,
       marking: receipts.unclaimedMarking,
     })

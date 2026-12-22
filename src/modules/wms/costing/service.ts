@@ -43,7 +43,7 @@ import {
   truckCarriesSql,
 } from '../batches/riders';
 import { bearsPriceSql, internalLegSql } from '../batches/internal';
-import { lotRuShownSql } from '../receipts/lot-name';
+import { lotRuShownSql, lotZhShownSql } from '../receipts/lot-name';
 import type { CostSight } from './cost-sight';
 import { CostError } from './errors';
 import { customsCostTypeIds } from './customs-ids';
@@ -881,7 +881,7 @@ export async function boxMeasures(boxIds: string[], handle: Db | Tx = db): Promi
       lotLetter: receiptLots.letter,
       lotSeq: receiptLots.seq,
       productNameRu: sql<string | null>`${lotRuShownSql(sql`${receiptLots}`)}`,
-      productNameZh: receiptLots.productNameZh,
+      productNameZh: sql<string>`${lotZhShownSql(sql`${receiptLots}`)}`,
       dimsMode: receiptLots.dimsMode,
       boxLengthCm: receiptLots.boxLengthCm,
       boxWidthCm: receiptLots.boxWidthCm,

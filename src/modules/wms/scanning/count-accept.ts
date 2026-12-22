@@ -37,7 +37,7 @@ import { doorOpens, type CountAcceptDoor, type CountDoor } from './count-door';
 import { planRoadReady, type RoadOn } from '../planning/road';
 import { notifyPricedCargoGrew, notifyPricedCargoTakenBack } from '../finance/off-truck';
 import { formerDestinationsFor } from '../batches/reroute';
-import { lotRuShownSql } from '../receipts/lot-name';
+import { lotRuShownSql, lotZhShownSql } from '../receipts/lot-name';
 import { truckName } from '../../platform/text/truck-name';
 
 /*
@@ -282,7 +282,7 @@ async function readLedger(
            coalesce(dep.n, 0) AS departed, coalesce(arr.n, 0) AS arrived,
            coalesce(phone.n, 0) AS phone, coalesce(aw.n, 0) AS awaiting,
            coalesce(spare.n, 0) AS spare,
-           rl.letter, rl.product_name_zh AS product_zh, ${lotRuShownSql(sql`rl`)} AS product_ru,
+           rl.letter, ${lotZhShownSql(sql`rl`)} AS product_zh, ${lotRuShownSql(sql`rl`)} AS product_ru,
            c.client_code, r.unclaimed_marking AS marking, r.client_id
       FROM lots l
       JOIN receipt_lots rl ON rl.id = l.lot_id

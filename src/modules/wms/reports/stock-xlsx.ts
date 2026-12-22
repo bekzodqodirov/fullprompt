@@ -11,6 +11,7 @@ import { STOCK_COLUMNS } from '../inventory/columns';
 import { reportLabels } from './labels';
 import { dayIn, OFFICE_TZ } from '@/modules/platform/time/tashkent';
 import { chipFace, type LotCheckState } from '../receipts/lot-check-sql';
+import { goodsPairText } from '../../platform/text/goods-pair';
 
 /**
  * The stock (Ostatka) sheet.
@@ -78,6 +79,8 @@ export interface StockSheetLine {
    * stored name, as before.
    */
   shownNameRu?: string | null;
+  /** The Chinese name the screen shows — a standing tarkib's, else the lot's own (`lotZhShownSql`). */
+  shownNameZh?: string;
   receivedAt: Date;
   marking: string | null;
   whCode: string;
@@ -491,12 +494,13 @@ export async function buildStockXlsx(input: {
     // carries one, else the lot's own. Plain text and no clip — a sheet's
     // cell holds the whole name, «+N» and all.
     const nameRu = line.shownNameRu ?? line.lot.productNameRu;
+    const nameZh = line.shownNameZh ?? line.lot.productNameZh;
     const batch = (arrivalLabels.get(`${line.lot.id}|${line.whId}`) ?? []).join(TRUCK_CELL_JOIN);
     const row = sheet.addRow({
       xyz,
       wh: line.whCode,
       code: `${line.clientCode ?? line.marking ?? '?'}-${line.lot.letter ?? ''}`,
-      product: `${line.lot.productNameZh}${nameRu ? ` (${nameRu})` : ''}`,
+      product: goodsPairText(nameZh, nameRu),
       boxCount: Number(line.inStock),
       perBoxKg: Math.round(perBoxKg * 10) / 10,
       totalKg: Math.round(stockKg * 10) / 10,
