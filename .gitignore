@@ -13,4 +13,8 @@ coverage/
 *.tsbuildinfo
 public/sw.js
 public/sw.js.map
-
+# Dumps and backups brought beside the project by hand (docs/BACKUP.md, UPDATE.md).
+/*.dump
+/*.dump.*
+/backup-*/
+/minio.tar.gz
