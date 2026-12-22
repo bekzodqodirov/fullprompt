@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
+import { PhotoOverlay } from './photo-overlay';
 
 /**
  * Attachment thumbnail that opens a full-screen overlay on tap instead of
@@ -80,30 +81,7 @@ export function LightboxImg({
           covered the opened photo. */}
       {open &&
         createPortal(
-          <button
-            type="button"
-            aria-label="Close"
-            className="fixed inset-0 z-50 flex cursor-zoom-out items-center justify-center bg-black/80 p-4"
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              setOpen(false);
-            }}
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={`/api/attachments/${attachmentId}?variant=thumb800`}
-              alt={alt}
-              className="max-h-full max-w-full rounded-lg"
-              onError={(e) => {
-                const img = e.currentTarget;
-                if (!img.dataset.retried) {
-                  img.dataset.retried = '1';
-                  img.src = `/api/attachments/${attachmentId}?variant=original`;
-                }
-              }}
-            />
-          </button>,
+          <PhotoOverlay attachmentId={attachmentId} alt={alt} onClose={() => setOpen(false)} />,
           document.body,
         )}
     </span>

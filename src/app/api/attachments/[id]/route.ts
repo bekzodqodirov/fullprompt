@@ -1,3 +1,4 @@
+import { contentDisposition } from '@/modules/platform/files/disposition';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '@/modules/platform/db/client';
@@ -35,14 +36,6 @@ function inlineDisposition(contentType: string): boolean {
     t.startsWith('video/') ||
     t === 'text/plain'
   );
-}
-
-/** RFC 5987 filename, so a Cyrillic or Chinese name survives the header. */
-function contentDisposition(fileName: string | null, inline: boolean): string {
-  const kind = inline ? 'inline' : 'attachment';
-  const name = (fileName ?? 'file').replace(/["\r\n]/g, '');
-  const ascii = name.replace(/[^\x20-\x7e]/g, '_');
-  return `${kind}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`;
 }
 
 /**

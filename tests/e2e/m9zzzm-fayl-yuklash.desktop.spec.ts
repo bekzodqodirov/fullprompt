@@ -54,13 +54,41 @@ test('a PDF on the prixod card downloads: no new window, the card stays', async 
   await link.click();
   const file = await download;
   expect(file.url()).toContain('/api/dl/');
-  expect(file.suggestedFilename()).toBe(NAME);
   expect(opened).toBe(0);
   expect(page.url()).toBe(before);
   await expect(link).toBeVisible();
 
   const signed = await page.request.get(file.url());
+  const disposition = signed.headers()['content-disposition'] ?? '';
+  expect(disposition).toMatch(/^attachment;/);
+  // Read off the header: a headless Chromium with no locale saves a Cyrillic
+  // name as «download», which says nothing about a person's browser.
+  expect(disposition).toContain(`filename*=UTF-8''${encodeURIComponent(NAME)}`);
+});
+
+test('an opened photo has a button that downloads the original, and the photo stays open', async ({ page, context }) => {
+  expect(cardUrl).not.toBe('');
+  await login(page);
+  await page.goto(cardUrl);
+  const thumb = page.locator('main img[src*="/api/attachments/"]').first();
+  await thumb.click();
+  const overlay = page.getByRole('button', { name: 'Close' });
+  await expect(overlay).toBeVisible();
+
+  let opened = 0;
+  context.on('page', () => (opened += 1));
+  const download = page.waitForEvent('download');
+  await page.getByTestId('photo-download').click();
+  const signed = await page.request.get((await download).url());
+  expect(signed.headers()['content-type']).toMatch(/^image\//);
   expect(signed.headers()['content-disposition']).toMatch(/^attachment;/);
+  expect(opened).toBe(0);
+  await expect(overlay).toBeVisible();
+  await expect(page).toHaveURL(cardUrl);
+
+  await overlay.click({ position: { x: 5, y: 5 } });
+  await expect(overlay).toHaveCount(0);
+  await expect(page.getByTestId('photo-download')).toHaveCount(0);
 });
 
 test('the file is taken off the prixod again', async ({ page }) => {

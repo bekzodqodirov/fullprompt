@@ -1,3 +1,4 @@
+import { contentDisposition } from '@/modules/platform/files/disposition';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
@@ -27,8 +28,7 @@ describe('the inline set', () => {
   });
 
   it('sends a UTF-8 filename so a Cyrillic or Chinese name survives the header', () => {
-    const fn = route.slice(route.indexOf('function contentDisposition'));
-    expect(fn).toContain("filename*=UTF-8''");
-    expect(fn).toContain('encodeURIComponent');
+    expect(route).toContain('contentDisposition(attachment.fileName, inline)');
+    expect(contentDisposition('акт.pdf', true)).toContain(`filename*=UTF-8''${encodeURIComponent('акт.pdf')}`);
   });
 });

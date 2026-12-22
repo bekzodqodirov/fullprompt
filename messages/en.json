@@ -1,6 +1,7 @@
 {
   "common": {
     "appName": "GSR LOGISTICS",
+    "downloadFile": "Download",
     "save": "Save",
     "cancel": "Cancel",
     "confirm": "Confirm",

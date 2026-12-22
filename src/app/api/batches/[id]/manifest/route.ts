@@ -1,5 +1,7 @@
 import { guardBatchDocument } from '@/modules/wms/documents/route-guard';
 import { buildManifestXlsx } from '@/modules/wms/documents/manifest-xlsx';
+import { contentDisposition } from '@/modules/platform/files/disposition';
+import { batchFileName } from '@/modules/wms/documents/file-name';
 
 /**
  * Actual manifest XLSX — what really departed (fact, not plan).
@@ -21,7 +23,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   return new Response(new Uint8Array(buffer), {
     headers: {
       'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      'content-disposition': 'attachment; filename="manifest.xlsx"',
+      'content-disposition': contentDisposition(await batchFileName(id, 'manifest', 'xlsx'), false),
     },
   });
 }

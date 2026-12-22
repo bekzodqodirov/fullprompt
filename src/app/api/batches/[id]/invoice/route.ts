@@ -1,6 +1,8 @@
 import { parseMergeParam } from '@/modules/wms/documents/invoice-rows';
 import { guardBatchDocument } from '@/modules/wms/documents/route-guard';
 import { buildInvoiceXlsx } from '@/modules/wms/documents/ved-xlsx';
+import { contentDisposition } from '@/modules/platform/files/disposition';
+import { batchFileName } from '@/modules/wms/documents/file-name';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,7 +25,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   return new Response(new Uint8Array(buffer), {
     headers: {
       'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      'content-disposition': 'attachment; filename="invoice-draft.xlsx"',
+      'content-disposition': contentDisposition(await batchFileName(id, 'invoys', 'xlsx'), false),
       // The rows follow the codes saved a minute ago: never yesterday's file.
       'cache-control': 'private, no-store',
     },

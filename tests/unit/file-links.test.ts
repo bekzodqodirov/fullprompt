@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { asDownload } from '@/modules/platform/files/disposition';
+import { asDownload, contentDisposition, documentFileName } from '@/modules/platform/files/disposition';
 
 /**
  * A file pressed in the app is DOWNLOADED and opens no window of its own (the
@@ -64,5 +64,34 @@ describe('a download link’s disposition', () => {
     expect(asDownload('attachment; filename="plan-v1.xlsx"')).toBe('attachment; filename="plan-v1.xlsx"');
     expect(asDownload('inline')).toBe('attachment');
     expect(asDownload(null)).toBe('attachment');
+  });
+});
+
+describe('a document’s file name', () => {
+  it('is what the paper is about, blank parts left out', () => {
+    expect(documentFileName(['TAS-012', '01A123BC', 'invoys'], 'xlsx')).toBe('TAS-012 01A123BC invoys.xlsx');
+    expect(documentFileName(['TAS-012', null, ' ', 'invoys'], 'xlsx')).toBe('TAS-012 invoys.xlsx');
+    expect(documentFileName([null], 'pdf')).toBe('file.pdf');
+  });
+
+  it('carries nothing a disk or a header refuses', () => {
+    expect(documentFileName(['A/B\\C:"d"\r\n*', 'akt'], 'pdf')).toBe('A B C d akt.pdf');
+  });
+
+  it('survives the header in Cyrillic and Chinese', () => {
+    expect(contentDisposition('唛头 акт.pdf', true)).toBe(
+      `inline; filename="__ ___.pdf"; filename*=UTF-8''${encodeURIComponent('唛头 акт.pdf')}`,
+    );
+  });
+
+  it('no truck, plan or handover route names every file alike', () => {
+    const routes = ['batches', 'plans', 'handovers'].flatMap((dir) =>
+      (readdirSync(join('src/app/api', dir), { recursive: true }) as string[])
+        .filter((path) => path.endsWith('route.ts'))
+        .map((path) => join('src/app/api', dir, path)),
+    );
+    const naming = routes.filter((file) => /content-disposition/i.test(readFileSync(file, 'utf8')));
+    expect(naming.length).toBeGreaterThanOrEqual(6);
+    expect(naming.filter((file) => /filename=/.test(readFileSync(file, 'utf8')))).toEqual([]);
   });
 });
