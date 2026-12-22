@@ -17,6 +17,7 @@ import {
   M3_SCALE,
   MAX_LINES,
   MIN_STORED_LINES,
+  nameKey,
   parseDraft,
   storedUnits,
   truckSegments,
@@ -27,6 +28,8 @@ import {
 } from './composition-math';
 import { lockReceiptShareNoWait } from './grow-lot';
 import { mayReadReceipt } from './read-door';
+import { carryChineseNames } from './tarkib-zh';
+import { productKeySql } from '../tnved/service';
 
 /**
  * Lot tarkibi — the ONE writer and the ONE reader of the composition tables
@@ -276,7 +279,7 @@ export async function saveComposition(
   // ON THE POOL, before the transaction (#714).
   await refuseVanishingCode(parsedInput.lotId, parsed.lines);
 
-  return db.transaction(async (tx) => {
+  const { rev, before: replaced } = await db.transaction(async (tx) => {
     await compositionLockTimeout(tx);
     // 5. The lot, compared with what the editor rendered.
     const lot = await lockCompositionLot(tx, parsedInput.lotId);
@@ -364,8 +367,11 @@ export async function saveComposition(
       before: { lotComposition: before ? compositionSummary({ id: lot.id, letter: lot.letter }, before) : null },
       after: { lotComposition: after ? compositionSummary({ id: lot.id, letter: lot.letter }, after) : null },
     });
-    return { rev: Number(saved!.rev) };
+    return { rev: Number(saved!.rev), before };
   });
+  // The Chinese names (0155) — after the commit, never the save's business.
+  await carryChineseNames(parsedInput.lotId, replaced?.lines ?? []);
+  return { rev };
 }
 
 /**
@@ -475,7 +481,8 @@ export interface CompositionView {
 const LINES_JSON = sql`
   SELECT json_agg(json_build_object(
            'id', g.id, 'seq', g.seq, 'name', g.name, 'pieces', g.pieces, 'cartons', g.cartons,
-           'kg', g.weight_kg::text, 'm3', g.volume_m3::text, 'tnvedCode', g.tnved_code)
+           'kg', g.weight_kg::text, 'm3', g.volume_m3::text, 'tnvedCode', g.tnved_code,
+           'nameZh', to_jsonb(g)->>'name_zh', 'nameZhSource', to_jsonb(g)->>'name_zh_source')
          ORDER BY g.seq) AS lines
     FROM lot_composition_lines g`;
 
@@ -493,6 +500,8 @@ function jsonLines(raw: unknown): JsonLine[] {
     kg: String(l.kg),
     m3: String(l.m3),
     tnvedCode: l.tnvedCode === null || l.tnvedCode === undefined ? null : String(l.tnvedCode),
+    ...(typeof l.nameZh === 'string' && l.nameZh.trim() ? { nameZh: l.nameZh } : {}),
+    ...(l.nameZhSource === 'ai' ? { nameZhChecked: true } : {}),
   }));
 }
 
@@ -742,7 +751,31 @@ export async function paperCompositionsFor(
       rev: Number(row.rev),
     });
   }
+  await nameFrozenInChinese([...out.values()].filter((c) => c.frozen).flatMap((c) => c.lines), exec);
   return out;
+}
+
+/**
+ * A frozen copy keeps the goods it was sent with; their CHINESE names are a
+ * translation of those same names (0155) and are read as they stand now — a
+ * truck ticked before the column existed, or minutes after the tarkib was
+ * typed, would otherwise go to the Chinese agent in Russian for ever.
+ */
+async function nameFrozenInChinese(lines: StoredLine[], exec: Db | Tx): Promise<void> {
+  if (lines.length === 0) return;
+  const keys = [...new Set(lines.map((l) => nameKey(l.name)))];
+  const rows = (await exec.execute(sql`
+    SELECT DISTINCT ON (1) ${productKeySql(sql`g.name`)} AS key, to_jsonb(g)->>'name_zh' AS zh
+      FROM lot_composition_lines g
+     WHERE ${productKeySql(sql`g.name`)} IN (${sql.join(keys.map((k) => sql`${k}`), sql`, `)})
+       AND to_jsonb(g)->>'name_zh' IS NOT NULL
+     ORDER BY 1, (to_jsonb(g)->>'name_zh_source' = 'ai') DESC, 2
+  `)) as unknown as { key: string; zh: string }[];
+  const zh = new Map(rows.map((r) => [r.key, r.zh]));
+  for (const line of lines) {
+    const known = zh.get(nameKey(line.name));
+    if (known) line.nameZh = known;
+  }
 }
 
 export interface LotTruckRow {
@@ -996,7 +1029,8 @@ async function copyCompositionsInTx(
       LEFT JOIN LATERAL (
         SELECT json_agg(json_build_object(
                  'seq', g.seq, 'name', g.name, 'pieces', g.pieces, 'cartons', g.cartons,
-                 'kg', g.weight_kg::text, 'm3', g.volume_m3::text, 'tnvedCode', g.tnved_code)
+                 'kg', g.weight_kg::text, 'm3', g.volume_m3::text, 'tnvedCode', g.tnved_code,
+                 'nameZh', to_jsonb(g)->>'name_zh')
                ORDER BY g.seq) AS lines
           FROM lot_composition_lines g WHERE g.lot_id = lc.lot_id
       ) ln ON lc.lot_id IS NOT NULL

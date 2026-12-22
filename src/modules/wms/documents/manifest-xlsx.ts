@@ -1,5 +1,5 @@
 import { DOC } from './labels';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import ExcelJS from 'exceljs';
 import { db } from '../../platform/db/client';
 import {
@@ -12,10 +12,15 @@ import {
   scanEvents,
   warehouses,
 } from '../../platform/db/schema';
-import { lotRuShownFor } from '../receipts/lot-name';
+import { lotNamesShownFor } from '../receipts/lot-name';
+import { taxRefundReady } from '../receipts/taxrefund-ready';
+import { clientInvoiceReady } from '../receipts/client-invoice-ready';
+import { withGoodsMarks } from './composition-cells';
+import { papersClientInvoiceSql, papersTaxRefundSql } from './tax-refund-papers';
 import { batchMemberFilter } from '../scanning/unload';
 import { dayIn, OFFICE_TZ } from '@/modules/platform/time/tashkent';
 import { truckName } from '../../platform/text/truck-name';
+import { goodsPairText } from '../../platform/text/goods-pair';
 
 /**
  * Actual manifest XLSX (W4/spec 6.4): what really departed — per-box list with
@@ -37,6 +42,8 @@ export async function buildManifestXlsx(batchId: string): Promise<Buffer | null>
       clientCode: clients.clientCode,
       marking: receipts.unclaimedMarking,
       crateCode: crates.code,
+      taxRefund: papersTaxRefundSql(await taxRefundReady(), sql`${receipts.id}`),
+      clientInvoice: papersClientInvoiceSql(await clientInvoiceReady(), sql`${receipts.id}`),
     })
     .from(boxes)
     .innerJoin(receiptLots, eq(boxes.lotId, receiptLots.id))
@@ -68,7 +75,7 @@ export async function buildManifestXlsx(batchId: string): Promise<Buffer | null>
   // The Russian name as the screens show it — a lot's tarkib while one stands.
   // LIVE, unlike the invoice: a truck's customs papers freeze at the «hujjat
   // yuborildi» tick and the manifest never did (stated to the owner).
-  const shownRu = await lotRuShownFor(rows.map((row) => row.lot.id));
+  const shown = await lotNamesShownFor(rows.map((row) => row.lot.id));
 
   const workbook = new ExcelJS.Workbook();
   const summary = workbook.addWorksheet(DOC.sheetSummary);
@@ -103,11 +110,14 @@ export async function buildManifestXlsx(batchId: string): Promise<Buffer | null>
 
   const byLot = new Map<string, { code: string; product: string; boxCount: number; kg: number; m3: number }>();
   let n = 0;
-  for (const { box, lot, clientCode, marking, crateCode } of rows) {
+  for (const { box, lot, clientCode, marking, crateCode, taxRefund, clientInvoice } of rows) {
     n += 1;
     const code = `${clientCode ?? marking ?? '?'}-${lot.letter ?? ''}`;
-    const ru = shownRu.get(lot.id) ?? lot.productNameRu;
-    const product = `${lot.productNameZh}${ru ? ` (${ru})` : ''}`;
+    const names = shown.get(lot.id);
+    const product = withGoodsMarks(goodsPairText(names?.zh ?? lot.productNameZh, names?.ru ?? lot.productNameRu), {
+      taxRefund: taxRefund === true,
+      clientInvoice: clientInvoice === true,
+    });
     const event = eventByBox.get(box.id);
     detail.addRow({
       n,

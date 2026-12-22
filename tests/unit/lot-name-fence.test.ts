@@ -202,7 +202,7 @@ describe('the lot’s shown name has one home', () => {
     for (const path of FILLED_THROUGH_HOME) {
       const file = FILES.find((f) => f.path === path);
       expect(file, path).toBeDefined();
-      expect(file!.src, path).toMatch(/\blot(RuShown|GoodsShown)(Sql|For)\(/);
+      expect(file!.src, path).toMatch(/\blot(RuShown|GoodsShown|NamesShown)(Sql|For)\(/);
       expect(file!.src, path).toMatch(/from '(@\/modules\/wms\/receipts|\.\.\/receipts|\.\.\/\.\.\/receipts|\.)\/lot-name'/);
     }
   });

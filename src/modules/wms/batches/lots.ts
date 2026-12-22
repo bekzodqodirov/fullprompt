@@ -4,7 +4,7 @@ import { db, type Db, type Tx } from '../../platform/db/client';
 import { boxes, clients, deals, receiptLots, receipts } from '../../platform/db/schema';
 import { leftBehindSql, riderFilter, riderRowsSql, rodeLaterSql } from './riders';
 import { dealCandidatesOf, type DealCandidates } from '../finance/truck-deal';
-import { lotGoodsKindsSql, lotRuShownSql } from '../receipts/lot-name';
+import { lotGoodsKindsSql, lotRuShownSql, lotZhShownSql } from '../receipts/lot-name';
 
 /**
  * What rode this truck, one row per LOT — the goods, not the client (owner,
@@ -42,7 +42,10 @@ import { lotGoodsKindsSql, lotRuShownSql } from '../receipts/lot-name';
 export interface BatchLot {
   lotId: string;
   letter: string | null;
+  /** The lot's OWN stored Chinese name — the TNVED memory's key. A screen draws `shownNameZh ?? productNameZh`. */
   productNameZh: string;
+  /** The Chinese name as the screens SHOW it: a standing tarkib's first good, never the warehouse's word (0155). */
+  shownNameZh?: string;
   /**
    * The lot's OWN stored Russian name: the price history's trigram needle
    * reads it off this row (`price-history.ts`), so it is never a label. A
@@ -129,6 +132,7 @@ export const batchLots = cache(async function batchLots(batchId: string): Promis
       lotId: receiptLots.id,
       letter: receiptLots.letter,
       productNameZh: receiptLots.productNameZh,
+      shownNameZh: sql<string>`${lotZhShownSql(sql`${receiptLots}`)}`,
       productNameRu: receiptLots.productNameRu,
       shownNameRu: sql<string | null>`${lotRuShownSql(sql`${receiptLots}`)}`,
       goodsKinds: sql<string[]>`${lotGoodsKindsSql(sql`${receiptLots}`)}`,
@@ -202,6 +206,7 @@ export const batchLots = cache(async function batchLots(batchId: string): Promis
       lotId: row.lotId,
       letter: row.letter,
       productNameZh: row.productNameZh,
+      shownNameZh: row.shownNameZh,
       productNameRu: row.productNameRu,
       shownNameRu: row.shownNameRu,
       goodsKinds: row.goodsKinds,

@@ -20,7 +20,7 @@ import {
   type LotCheckState,
 } from '@/modules/wms/receipts/lot-check-sql';
 import { lotChecksReady } from '@/modules/wms/receipts/lot-check-ready';
-import { lotRuShownSql } from '@/modules/wms/receipts/lot-name';
+import { lotRuShownSql, lotZhShownSql } from '@/modules/wms/receipts/lot-name';
 
 /**
  * Stock report XLSX (spec §9/§13 report 1) with the current stock-browser
@@ -98,6 +98,7 @@ export async function GET(request: Request) {
       shownNameRu: checksOn
         ? sql<string | null>`${lotRuShownSql(sql`${receiptLots}`)}`
         : receiptLots.productNameRu,
+      shownNameZh: checksOn ? sql<string>`${lotZhShownSql(sql`${receiptLots}`)}` : receiptLots.productNameZh,
       receivedAt: receipts.receivedAt,
       marking: receipts.unclaimedMarking,
       whCode: warehouses.code,

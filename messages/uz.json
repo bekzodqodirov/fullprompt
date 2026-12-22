@@ -943,7 +943,8 @@
       "plate": "Mashina raqami",
       "driverName": "Haydovchi",
       "driverPhone": "Haydovchi telefoni",
-      "issueReturned": "Qaytarilgan yuk"
+      "issueReturned": "Qaytarilgan yuk",
+      "clientInvoice": "Mijozning o‘z invoysi"
     },
     "aiSeller": "AI sotuvchi"
   },
@@ -7301,6 +7302,26 @@
     "todo": "🧾 Tax refund",
     "line": "🧾 Bu mashinada {n} ta tax refund prixod: {codes} — hujjatlari tayyormi?",
     "moved": "Hozirgina o‘zgardi —"
+  },
+  "clientInvoice": {
+    "label": "Invoys",
+    "no": "Bizning invoysda",
+    "chip": "Mijozning o‘z invoysi",
+    "tick": "Invoysni mijoz o‘zi beradi",
+    "untick": "Belgini olib tashlash",
+    "missing": "Mijoz invoysi hali yuklanmagan",
+    "papersSent": "{code} hujjatlari agentga {day} yuborilgan — o‘zgartirsangiz, invoysni qayta yuklab, qayta yuboring.",
+    "truckTitle": "Mijozlarning o‘z invoyslari",
+    "truckHint": "Bu prixodlarni mijozning o‘zi rastamojka qiladi, bizning invoysga kirmaydi.",
+    "truckMissing": "📄 {n} ta prixodda mijoz invoysi hali yuklanmagan: {codes}",
+    "errors": {
+      "not_allowed": "Bu belgini logist, VED yoki shu prixodning o‘z sotuvchisi qo‘yadi (sklad qo‘ymaydi), va faqat tasdiqlangan, bekor qilinmagan prixodga.",
+      "not_found": "Prixod topilmadi.",
+      "server_behind": "Server yangilanmagan — administrator migratsiyani ishga tushirsin.",
+      "validation": "Noto‘g‘ri qiymat.",
+      "forbidden": "Ruxsat yo‘q.",
+      "busy": "Hozir band — bir ozdan keyin qayta bosing."
+    }
   },
   "bitimsiz": {
     "title": "Bitimsiz / hisobsiz yuk",

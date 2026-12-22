@@ -24,14 +24,17 @@ import {
   packingBoxesCell,
   packingPiecesCell,
   packingProductCell,
+  withGoodsMarks,
   TAX_REFUND_FILL,
   TAX_REFUND_MARK,
   TRUCK_CELL_JOIN,
   wrappedLines,
 } from './composition-cells';
 import { taxRefundReady } from '../receipts/taxrefund-ready';
-import { papersTaxRefundSql } from './tax-refund-papers';
+import { papersClientInvoiceSql, papersTaxRefundSql } from './tax-refund-papers';
+import { clientInvoiceReady } from '../receipts/client-invoice-ready';
 import { truckName } from '../../platform/text/truck-name';
+import { goodsPairText } from '../../platform/text/goods-pair';
 
 /**
  * The «Партия прихода» column: every truck in it carries its plate since
@@ -67,6 +70,7 @@ export async function buildPackingPhotosXlsx(batchId: string): Promise<Buffer | 
   // per LOT, so the prixod is `receipt_lots.receipt_id` — functionally
   // dependent on the grouped key — never `receipts.id` (42803, §J2).
   const taxRefundOn = await taxRefundReady();
+  const clientInvoiceOn = await clientInvoiceReady();
   const rows = await db
     .select({
       lot: receiptLots,
@@ -75,6 +79,7 @@ export async function buildPackingPhotosXlsx(batchId: string): Promise<Buffer | 
       receivedAt: receipts.receivedAt,
       loaded: sql<number>`count(DISTINCT ${boxes.id})`,
       taxRefund: papersTaxRefundSql(taxRefundOn, sql`${receiptLots.receiptId}`),
+      clientInvoice: papersClientInvoiceSql(clientInvoiceOn, sql`${receiptLots.receiptId}`),
     })
     .from(boxes)
     .innerJoin(receiptLots, eq(boxes.lotId, receiptLots.id))
@@ -175,7 +180,8 @@ export async function buildPackingPhotosXlsx(batchId: string): Promise<Buffer | 
   ]);
 
   let rowNo = 3;
-  for (const { lot, clientCode, marking, receivedAt, loaded, taxRefund } of rows) {
+  for (const { lot, clientCode, marking, receivedAt, loaded, taxRefund, clientInvoice } of rows) {
+    const marks = { taxRefund, clientInvoice };
     const kg = (Number(lot.totalWeightKg) / lot.boxCount) * Number(loaded);
     const m3 = (Number(lot.totalVolumeM3) / lot.boxCount) * Number(loaded);
     const d = receivedAt;
@@ -222,7 +228,7 @@ export async function buildPackingPhotosXlsx(batchId: string): Promise<Buffer | 
         const row = sheet.getRow(rowNo);
         row.values = {
           code,
-          product: packingProductCell(line, { zh: lot.productNameZh, ru: lot.productNameRu }),
+          product: withGoodsMarks(packingProductCell(line), marks),
           pieces: packingPiecesCell(line),
           boxCount: packingBoxesCell(line, mode, i === 0, Number(loaded)),
           kg: line.kg,
@@ -242,7 +248,7 @@ export async function buildPackingPhotosXlsx(batchId: string): Promise<Buffer | 
     } else {
       sheet.getRow(rowNo).values = {
         code,
-        product: `${lot.productNameZh}${lot.productNameRu ? ` (${lot.productNameRu})` : ''}`,
+        product: withGoodsMarks(goodsPairText(lot.productNameZh, lot.productNameRu), marks),
         // An uncomposed lot states no count anywhere — blank, his 8.5.
         pieces: '',
         boxCount: Number(loaded),

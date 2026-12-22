@@ -11637,23 +11637,55 @@ of databases, and driven in Docker through a real terminal: interrupted, killed,
 20:59:50 finished at 21:00:10, found 21:00 already past and slept until tomorrow. And a copied dump beside the project was
 inside the Docker build context: `COPY . .` put the company into the migrate image and the build cache (`.dockerignore`).
 
-1935. **The seller's part of an upsale is a percent, and it lives inside the one fragment.** Until now the seller was
+1930. **A machine's word is DERIVED, so it is keyed by what it is derived from.** The owner wants the tarkib's Chinese name
+translated, checked by the AI and confirmed by nobody (his 5.1, 2026-12-22). Nobody confirming it means nobody owns it, so
+`name_zh` is a function of the line's NAME: one call serves every lot of that name, a save that replaces the lines carries
+the checked names back, and a sweep that asks «which names have none» is the retry and the backfill of every old tarkib in
+one sentence. Spec `docs/TARKIB-XITOYCHA.md`. (Numbered past #168's and #164's open rounds.)
+
+1931. **The translator's word is written BEFORE the check, marked as unchecked.** With the model down or the key missing the
+agent still gets a Chinese name; the mark (`translator`) is what keeps it on the list of owed checks. A try is counted only
+when the model ANSWERED and gave nothing usable: an outage must not spend a name's five tries, and an unanswerable name must
+not be asked for ever.
+
+1932. **«Ignore the warehouse's word» is a rule about what is SHOWN; identity keeps it.** `lotZhShownSql` joins
+`lotRuShownSql` in the one home and every list and paper reads the pair from there. The sticker on the carton, the TNVED
+memory, the price history, the client's ✅ snapshot and the search's stored arm go on using the stored names — each keys on
+them, and each would fail in silence on a label. This reverses his Q6 a of 2026-10-27 (the lot's Chinese name beside its own
+good) and the agent file's «На коробке» line.
+
+1933. **A pair that says one thing twice is printed once.** A good with no Chinese name yet hands its typed name to the
+Chinese half, so no reader has to know a translation is owed; `goodsPair` is the one place that sees the echo.
+
+1934. **A frozen paper keeps its goods and takes today's translation of them.** A truck ticked «hujjat yuborildi» prints the
+composition it was sent with; the Chinese names are looked up live by those same names. Frozen too, every truck ticked before
+0155 would have been Russian to its Chinese agent for ever.
+
+1935. **Cargo that is not on our invoice leaves BEFORE the places are counted.** «Invoysni mijoz o'zi beradi» filters the
+truck's cartons first: a pallet it shared with cargo that stays is then a place of the cargo that stays. And with every
+prixod taken out the four totals are 0 — a SUM over an empty range turns round and includes its own cell.
+
+1936. **The client's invoice stays on the prixod.** The truck's files READ it through the riders
+(`clientInvoicesOnTruck`), so cargo moved to another truck takes its paper along and nothing is ever copied. Its own
+attachment type, because «any file on the prixod» is the warehouse's carton photos too.
+
+1952. **The seller's part of an upsale is a percent, and it lives inside the one fragment.** Until now the seller was
 written the WHOLE difference between his price and the sealed floor. The owner, 2026-12-22: «upsale uchun ham biz 50% izini
 beramiz». `payableOffersSql` takes `share` as a REQUIRED argument (`readUpsaleShare`, read on the pool before the pay door's
 transaction, #714), so the screen, the tick, the Balans and the claim cannot name two amounts. The percent is a setting
 (`upsale_seller_pct`, 50) with a start day (`upsale_seller_pct_from`).
 
-1936. **Every unpaid share is half; what was paid stays as paid.** His pick among three («Hamma to'lanmaganiga 50%»), so the
+1953. **Every unpaid share is half; what was paid stays as paid.** His pick among three («Hamma to'lanmaganiga 50%»), so the
 start day ships EMPTY. Nothing is clawed back: `paid_on_request` still counts what was handed over at 100 %, so a higher
 re-offer of a paid sale owes only what HALF of the new upsale has above it, and is not listed until then. A paid row prints
 `payout_usd` and no percent, because its percent was that day's. Changing the setting later re-prices unpaid shares at once;
 give it a start day if the old ones must keep theirs (offers before that day read 100 %).
 
-1937. **A total a person is paid by opens onto its rows.** «Hojakbar 100 kub» had no list behind it anywhere.
+1954. **A total a person is paid by opens onto its rows.** «Hojakbar 100 kub» had no list behind it anywhere.
 `/upsale/yuklar` (`stampedReceipts`) groups the figure's own cartons by prixod, so «Jami» there IS the KPI's kub; LTL and FTL
 are two lists, and each LTL prixod says whether its cargo is paid (`paidM3ByReceipt`, the KPI's own walk; out of time = said,
 never «unpaid»). One's own is always open; a colleague's only where a screen already prints his kub (`maySeeSellerCargo`).
 
-1938. **A share names its deal and its prixods** (`upsaleSources`) — the ones the fragment's own cargo LATERAL counts, so
+1955. **A share names its deal and its prixods** (`upsaleSources`) — the ones the fragment's own cargo LATERAL counts, so
 their m³ add up to the row's. The seller still never reads the floor's column. The suites written before the percent pin 100
 (`tests/fixtures/upsale-share.ts`), because their sums state the whole difference.
