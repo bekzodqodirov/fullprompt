@@ -30,6 +30,7 @@ import { landedStatusFor } from '../warehouses/landed';
 import { ARRIVED_ON_A_TRUCK, notSentBackSql } from '../documents/arrivals';
 import { byShelf, shelfBefore } from '../boxes/shelf';
 import { claimLandedForRoadTx, closeRoadOwedTx, planRoadReady, type RoadOn } from '../planning/road';
+import { closeTruckLoads, planFactoryReady } from '../planning/factory';
 import { codeIdentity } from '../labels/code-identity';
 import { truckName } from '../../platform/text/truck-name';
 import { lotRuShownSql } from '../receipts/lot-name';
@@ -1595,6 +1596,7 @@ export async function cancelBatch(batchId: string, reason: string, ctx: AuditCon
   let cancelledTasks: string[] = [];
   // On the pool, before the transaction (#714).
   const road = await planRoadReady();
+  const factoryOn = await planFactoryReady();
   const out = await db.transaction(async (tx) => {
     // One loading change at a time per truck (0112): a count press must not
     // re-reserve cartons onto a truck this cancel is giving back to stock.
@@ -1646,6 +1648,7 @@ export async function cancelBatch(batchId: string, reason: string, ctx: AuditCon
     // before the cartons are read, so a landing that commits after this
     // claims nothing onto a cancelled truck (docs/YOLDAGI-YUK.md §8).
     await closeRoadOwedTx(tx, road, batchId);
+    await closeTruckLoads(tx, factoryOn, batchId);
 
     const memberBoxes = await tx
       .select()

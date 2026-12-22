@@ -1224,6 +1224,76 @@ export const planRoadClaims = pgTable(
   (t) => [primaryKey({ columns: [t.lineId, t.boxId] }), index('plan_road_claims_box_idx').on(t.boxId)],
 );
 
+/** One good of a factory load, as it stood when the plan was submitted. `null` = the factory never said. */
+export interface PlanFactoryGood {
+  goods: string;
+  boxes: number;
+  kg: number | null;
+  m3: number | null;
+}
+
+/**
+ * Factory cargo a plan takes before it is received (docs/ZAVOD-PLANDA.md):
+ * one owner's whole load on one pickup trip. Hangs off the VERSION because
+ * there is no lot yet; the plan line is written when the cargo is received and
+ * `planFactoryLots` ties the two. Written only by `wms/planning/factory.ts`;
+ * read behind `planFactoryReady()`.
+ */
+export const planFactoryLoads = pgTable(
+  'plan_factory_loads',
+  {
+    id: id(),
+    versionId: uuid('version_id')
+      .notNull()
+      .references(() => loadPlanVersions.id, { onDelete: 'cascade' }),
+    pickupId: uuid('pickup_id')
+      .notNull()
+      .references(() => pickups.id, { onDelete: 'cascade' }),
+    clientId: uuid('client_id').references(() => clients.id),
+    marking: text('marking'),
+    goods: jsonb('goods').$type<PlanFactoryGood[]>().notNull().default([]),
+    /** What the factory (or the driver's recount) said — the promise. */
+    boxCount: integer('box_count').notNull(),
+    status: text('status').$type<'offered' | 'owed' | 'came' | 'missed'>().notNull().default('offered'),
+    cameBoxes: integer('came_boxes').notNull().default(0),
+    /** The truck's loading ended or the truck was cancelled: nothing is claimed after. */
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('plan_factory_loads_status_check', sql`${t.status} IN ('offered', 'owed', 'came', 'missed')`),
+    check(
+      'plan_factory_loads_owner_check',
+      sql`(${t.clientId} IS NOT NULL) <> (nullif(btrim(${t.marking}), '') IS NOT NULL)`,
+    ),
+    check('plan_factory_loads_count_check', sql`${t.boxCount} > 0 AND ${t.cameBoxes} >= 0`),
+    index('plan_factory_loads_version_idx').on(t.versionId),
+    index('plan_factory_loads_pickup_idx').on(t.pickupId),
+  ],
+);
+
+/** Which plan lines a received prixod wrote for which factory load. */
+export const planFactoryLots = pgTable(
+  'plan_factory_lots',
+  {
+    lineId: uuid('line_id')
+      .primaryKey()
+      .references(() => loadPlanLines.id, { onDelete: 'cascade' }),
+    loadId: uuid('load_id')
+      .notNull()
+      .references(() => planFactoryLoads.id, { onDelete: 'cascade' }),
+    /** No FK on purpose: see 0155 (a void holds the prixod while it waits for the road lock). */
+    receiptId: uuid('receipt_id').notNull(),
+    boxes: integer('boxes').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('plan_factory_lots_boxes_check', sql`${t.boxes} > 0`),
+    index('plan_factory_lots_load_idx').on(t.loadId),
+    index('plan_factory_lots_receipt_idx').on(t.receiptId),
+  ],
+);
+
 /**
  * Scan facts (W4/W5/W8) — append-only. `clientEventUuid` is the offline
  * idempotency key; crate-scan fan-out rows get derived UUIDs (uuid5).

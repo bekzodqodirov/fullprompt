@@ -69,7 +69,8 @@ export function BatchActions({
         const roadMissed = res.roadMissed ?? 0;
         setSummary(
           t('finishSummary', { loaded: res.loaded ?? 0, short: res.shortLoaded ?? 0 }) +
-            (roadMissed > 0 ? ` · ${t('finishSummaryRoad', { n: roadMissed })}` : ''),
+            (roadMissed > 0 ? ` · ${t('finishSummaryRoad', { n: roadMissed })}` : '') +
+            (res.factoryMissed ? ` · ${t('finishSummaryFactory', { cargo: res.factoryMissed })}` : ''),
         );
         router.refresh();
       } else if (res.error === 'qrless_uncounted') {

@@ -32,6 +32,8 @@ import { priceControlOnReceipt } from '../deals/service';
 import { arrivalTotals } from '../../platform/notifications/receipt-arrival';
 import { receiptCalcPayload, receiptDealInTx } from './deal-state';
 import { calcStateOptions } from './calc-state';
+import { claimForReceipt, lockTripOrigins, planFactoryReady, releaseReceipt, settleTripLoads, type FactoryChange } from '../planning/factory';
+import { notifyFactoryChanges } from '../planning/factory-notice';
 import { stampCalcLink } from '../calc/link';
 import { computeLotTotals } from './math';
 import { costOrphanedByVoid, lockCostsTouchingLots } from '../costing/void-guard';
@@ -290,6 +292,11 @@ export async function confirmReceipt(
   // transaction (#714) — the state is read on the transaction's own handle
   // below, and one migration behind the seller's message is today's.
   const calcProbe = input.clientId ? await calcStateOptions() : null;
+
+  // A plan may already have promised this factory cargo to a truck (0155): a
+  // pool probe, before the transaction (#714).
+  const factoryOn = input.pickupStopId ? await planFactoryReady() : null;
+  let factoryChanges: FactoryChange[] = [];
 
   let pickupId: string | null = null;
   const result = await db.transaction(async (tx) => {
@@ -604,8 +611,15 @@ export async function confirmReceipt(
     // month (back-dated ≤ 7 days, a month closes on the 8th).
     if (ftlOn && ftlDoor) await inheritFromDealTx(tx, receipt!.id, ftlDoor, null, ctx);
 
+    // Last: the cartons go onto the truck a plan promised them to, by
+    // themselves (his 2.1a) — the trip is locked since the first line.
+    if (pickupId && factoryOn && ctx.actorId) {
+      factoryChanges = await claimForReceipt(tx, factoryOn, receipt!.id, pickupId, ctx.actorId);
+    }
+
     return { receiptId: receipt!.id, number: number, lots: summaries };
   });
+  await notifyFactoryChanges(factoryChanges);
 
   // The factory truck's cost re-splits over the cargo it has brought so far —
   // after the commit, for the same reason; the nightly sweep is the repair.
@@ -750,6 +764,8 @@ export async function voidReceipt(
   // base the way the engine would.
   const factor = Number(await getSetting('chargeable_weight_factor'));
   const voidedBoxIds: string[] = [];
+  const factoryOn = stopId ? await planFactoryReady() : null;
+  let factoryChanges: FactoryChange[] = [];
   const voidedLots = await db.transaction(async (tx): Promise<string[]> => {
     // LOCKED (0105): a compensation written against this prixod takes the
     // same lock first, so the two cannot pass each other.
@@ -773,6 +789,22 @@ export async function voidReceipt(
     // client money is never voided by a warehouse button (#852): the
     // accountant voids it first, on purpose.
     if (await receiptHasCompensation(tx, receiptId)) throw new VoidError('receipt_has_compensation');
+
+    // Cartons a plan took BY ITSELF from a factory trip (0155) come off their
+    // truck first — nobody loaded them, and a miscounted prixod must stay
+    // voidable. The road lock goes before the costs and the cartons.
+    const tripId =
+      factoryOn?.on && receipt.pickupStopId
+        ? (
+            (await tx.execute(
+              sql`SELECT pickup_id AS id FROM pickup_stops WHERE id = ${receipt.pickupStopId}::uuid`,
+            )) as unknown as { id: string }[]
+          )[0]?.id
+        : undefined;
+    if (tripId && factoryOn && ctx.actorId) {
+      await lockTripOrigins(tx, tripId);
+      await releaseReceipt(tx, factoryOn, receiptId, ctx.actorId);
+    }
 
     await tx
       .update(receipts)
@@ -826,8 +858,10 @@ export async function voidReceipt(
       action: 'void',
       after: { reason },
     });
+    if (tripId && factoryOn) factoryChanges = await settleTripLoads(tx, factoryOn, tripId);
     return lotIds;
   });
+  await notifyFactoryChanges(factoryChanges);
   // Every cost that was shared over the voided boxes — a crate's fee, the
   // truck's freight, an earlier leg's — re-splits onto the cargo that is
   // real (U20; editLot's precedent). Before this the void boxes KEPT their

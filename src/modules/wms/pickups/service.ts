@@ -23,6 +23,8 @@ import { markingOfCode, markingOfCodeSql, ownerLooselyMatches, type OwnerSide } 
 import { warehousePoint } from '../tracking/warehouse-point';
 import { fetchLeg, geocodeAddress } from './geo-fetch';
 import { gcj02ToWgs84, parsePastedPoint, type LngLat } from './geo';
+import { claimForReceipt, planFactoryReady, releaseReceipt, settleTripLoads, type FactoryChange } from '../planning/factory';
+import { notifyFactoryChanges } from '../planning/factory-notice';
 
 /**
  * «Zavod reysi» — a truck WE hire collects cargo from one to three factories
@@ -679,6 +681,8 @@ export async function closePickup(
   }
   if (noCost && noCost.length > 500) throw new PickupError('validation');
   if (noCost && !opts.mayMarkNoCost) throw new PickupError('forbidden');
+  const factoryOn = await planFactoryReady();
+  let changes: FactoryChange[] = [];
   await db.transaction(async (tx) => {
     const pickup = await lockPickup(tx, pickupId);
     if (pickup.status === 'closed') throw new PickupError('already_closed');
@@ -706,7 +710,10 @@ export async function closePickup(
       before: { status: pickup.status },
       after: { status: 'closed', closeKind: 'manual', closeReason: reason, noCostReason: noCost },
     });
+    // A plan that was promised this trip's cargo hears of it (0155).
+    changes = await settleTripLoads(tx, factoryOn, pickupId);
   });
+  await notifyFactoryChanges(changes);
 }
 
 /**
@@ -757,6 +764,8 @@ export async function updatePickupHeader(
   ctx: AuditContext,
 ): Promise<void> {
   const input = pickupHeaderSchema.parse(raw);
+  const factoryOn = await planFactoryReady();
+  let changes: FactoryChange[] = [];
   await db.transaction(async (tx) => {
     const pickup = await lockPickup(tx, pickupId);
     // A CLOSED trip still takes the truck's own facts — the plate, the
@@ -786,7 +795,10 @@ export async function updatePickupHeader(
       })
       .where(eq(pickups.id, pickupId));
     await writeAudit(tx, ctx, { entityType: 'pickup', entityId: pickupId, action: 'update', after: input });
+    // A plan that was promised this trip's cargo hears of it (0155).
+    changes = await settleTripLoads(tx, factoryOn, pickupId);
   });
+  await notifyFactoryChanges(changes);
   await refreshLegs(pickupId);
 }
 
@@ -812,6 +824,8 @@ export async function addStop(pickupId: string, factoryId: string, ctx: AuditCon
 
 /** A stop goes only while nothing happened at it: not collected, nothing received from it. */
 export async function removeStop(stopId: string, ctx: AuditContext): Promise<void> {
+  const factoryOn = await planFactoryReady();
+  let changes: FactoryChange[] = [];
   const pickupId = await db.transaction(async (tx) => {
     const stop = await tx.query.pickupStops.findFirst({ where: eq(pickupStops.id, stopId) });
     if (!stop) throw new PickupError('not_found');
@@ -839,8 +853,10 @@ export async function removeStop(stopId: string, ctx: AuditContext): Promise<voi
     // The stop that went may have held the only unanswered line: what is
     // left is all received, and «by itself» (his 1a) means here too.
     await closeIfAnsweredInTx(tx, stop.pickupId, { ...ctx, warehouseId: pickup.destWarehouseId });
+    changes = await settleTripLoads(tx, factoryOn, stop.pickupId);
     return stop.pickupId;
   });
+  await notifyFactoryChanges(changes);
   await refreshLegs(pickupId);
 }
 
@@ -854,6 +870,8 @@ export async function removeStop(stopId: string, ctx: AuditContext): Promise<voi
  */
 export async function saveStopLines(stopId: string, rawLines: LineInput[], ctx: AuditContext): Promise<void> {
   const lines = z.array(lineSchema).max(40).parse(rawLines);
+  const factoryOn = await planFactoryReady();
+  let changes: FactoryChange[] = [];
   await db.transaction(async (tx) => {
     const stop = await tx.query.pickupStops.findFirst({ where: eq(pickupStops.id, stopId) });
     if (!stop) throw new PickupError('not_found');
@@ -871,7 +889,10 @@ export async function saveStopLines(stopId: string, rawLines: LineInput[], ctx: 
     });
     // Removing the never-given line leaves the rest all received (his 1a).
     await closeIfAnsweredInTx(tx, stop.pickupId, { ...ctx, warehouseId: pickup.destWarehouseId });
+    // A plan that was promised this trip's cargo hears of it (0155).
+    changes = await settleTripLoads(tx, factoryOn, stop.pickupId);
   });
+  await notifyFactoryChanges(changes);
 }
 
 /** The kind of the client notice this module writes (client_notices.kind). */
@@ -990,6 +1011,8 @@ async function arriveInTx(tx: Tx, pickupId: string) {
  */
 export async function cancelPickup(pickupId: string, reason: string, ctx: AuditContext): Promise<void> {
   if (reason.trim().length < 3) throw new PickupError('reason_required');
+  const factoryOn = await planFactoryReady();
+  let changes: FactoryChange[] = [];
   await db.transaction(async (tx) => {
     const pickup = await lockPickup(tx, pickupId);
     if (pickup.status === 'cancelled') return;
@@ -1010,7 +1033,10 @@ export async function cancelPickup(pickupId: string, reason: string, ctx: AuditC
       .set({ status: 'cancelled', cancelledAt: new Date(), note: sql`concat_ws(E'\n', ${pickups.note}, ${`✖ ${reason.trim()}`}::text)`, updatedAt: new Date() })
       .where(eq(pickups.id, pickupId));
     await writeAudit(tx, ctx, { entityType: 'pickup', entityId: pickupId, action: 'void', after: { reason } });
+    // A plan that was promised this trip's cargo hears of it (0155).
+    changes = await settleTripLoads(tx, factoryOn, pickupId);
   });
+  await notifyFactoryChanges(changes);
 }
 
 /**
@@ -1111,6 +1137,8 @@ export async function linkReceiptToStop(
 ): Promise<void> {
   // On the pool, before the transaction (#714): the guard's splitter needs it.
   const factor = Number(await getSetting('chargeable_weight_factor'));
+  const factoryOn = await planFactoryReady();
+  const changes: FactoryChange[] = [];
   const { before, after } = await db.transaction(async (tx) => {
     const [receipt] = await tx.select().from(receipts).where(eq(receipts.id, receiptId)).for('update');
     if (!receipt) throw new PickupError('receipt_not_found');
@@ -1144,6 +1172,10 @@ export async function linkReceiptToStop(
     if (receipt.pickupStopId && receipt.pickupStopId !== stopId) {
       await tx.delete(pickupLineReceipts).where(eq(pickupLineReceipts.receiptId, receiptId));
     }
+    // …and gives back the cartons a plan took by itself for that trip (0155).
+    if (beforePickup && beforePickup !== targetPickup && ctx.actorId) {
+      await releaseReceipt(tx, factoryOn, receiptId, ctx.actorId);
+    }
     let afterPickup: string | null = null;
     let answered: string[] = [];
     if (stopId) {
@@ -1171,8 +1203,15 @@ export async function linkReceiptToStop(
       after: { pickupStopId: stopId, pickupLines: answered.length },
     });
     if (afterPickup) await closeIfAnsweredInTx(tx, afterPickup, { ...ctx, warehouseId: receipt.warehouseId });
+    if (beforePickup && beforePickup !== afterPickup) {
+      changes.push(...(await settleTripLoads(tx, factoryOn, beforePickup)));
+    }
+    if (afterPickup && ctx.actorId) {
+      changes.push(...(await claimForReceipt(tx, factoryOn, receiptId, afterPickup, ctx.actorId)));
+    }
     return { before: beforePickup, after: afterPickup };
   });
+  await notifyFactoryChanges(changes);
   await recomputePickupCosts(before);
   if (after !== before) await recomputePickupCosts(after);
 }

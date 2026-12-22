@@ -33,6 +33,8 @@ import { dayIn } from '../../platform/time/tashkent';
 import { stampFor } from '../staff/stamp';
 import { takeKpiSellerLocks } from '../staff/kpi-lock';
 import { dropFtlOnClientChangeTx, ftlReady } from '../ftl/service';
+import { factoryLotOf, lendLot, planFactoryReady, takeBackLot, type FactoryChange } from '../planning/factory';
+import { notifyFactoryChanges } from '../planning/factory-notice';
 
 export const editLotSchema = z.object({
   lotId: z.string().uuid(),
@@ -234,7 +236,18 @@ export async function editLot(
     (lot.dimsMode === 'mixed' &&
       (Number(input.totalWeightKg) !== Number(lot.totalWeightKg) ||
         Number(input.totalVolumeM3) !== Number(lot.totalVolumeM3)));
-  const boxesLeft = activeBoxes.some((b) => b.status !== 'in_stock');
+  // Cartons a plan took BY ITSELF from a factory trip (0155) have not left the
+  // shelf: nobody moved them, and the warehouse is still correcting what it
+  // typed a minute ago. The edit borrows them inside its transaction.
+  const factoryOn = await planFactoryReady();
+  const autoPlanned = activeBoxes.some((b) => b.status === 'planned')
+    ? await factoryLotOf(db, factoryOn, lot.id)
+    : null;
+  const boxesLeft = activeBoxes.some(
+    (b) =>
+      b.status !== 'in_stock' &&
+      !(autoPlanned && b.status === 'planned' && b.currentBatchId === autoPlanned.truck_id),
+  );
   /**
    * The structural lock, split in two (owner, 2026-08-25: «skladchi … kubi
    * bn kgmini hato kirgazgan shunday payit tuzatb bolmayabti», his 5b).
@@ -278,7 +291,11 @@ export async function editLot(
     chargeableFactor,
   );
 
+  let factoryChanges: FactoryChange[] = [];
   return db.transaction(async (tx) => {
+    // The plan's load row before the lot's (the claim's order).
+    const lent = autoPlanned ? await lendLot(tx, factoryOn, lot.id) : null;
+    if (autoPlanned && !lent) throw new EditError('lot_changed');
     // Every decision above was read on the pool. The lot row is taken first
     // (the count doors' order: lot, then cartons) and the lot re-read under
     // it: an office count that grew or shrank the prixod while this form was
@@ -298,6 +315,15 @@ export async function editLot(
       Number(live!.n) !== activeBoxes.length
     ) {
       throw new EditError('lot_changed');
+    }
+    if (lent && !boxesLeft) {
+      // A carton scanned onto the truck while this form was being decided.
+      const [gone] = await tx
+        .select({ id: boxes.id })
+        .from(boxes)
+        .where(and(eq(boxes.lotId, lot.id), ne(boxes.status, 'void'), ne(boxes.status, 'in_stock')))
+        .limit(1);
+      if (gone) throw new EditError('lot_changed');
     }
     const before = {
       productNameZh: lot.productNameZh,
@@ -447,8 +473,10 @@ export async function editLot(
         ...diff,
       });
     }
+    if (lent) factoryChanges = await takeBackLot(tx, lent, ctx.actorId!);
     return result;
   }).then(async (result) => {
+    await notifyFactoryChanges(factoryChanges);
     // The receipt's costs were shared over boxes that just changed: a shrink
     // voids the miscounted surplus, and its shares must move onto the real
     // boxes NOW, not at the next FX sweep — the batch pricing screen reads
