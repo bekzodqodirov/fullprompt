@@ -390,3 +390,32 @@ and an older sentence of «Verified references» or «Conformance» disagree, th
 whose frame is approved per language and whose quoted names are the customer's own (R5); the read-back counts
 toward the turn's message limit like every other part (R6); `agent.read` is a listed exception to «members of
 `agent.event`» in `STAGE-1B-1C.md` §4.0, because it has its own workers and deadline.
+
+## As built — 2a «Ko'radi» (2026-12-22, migration 0156)
+
+Built BEFORE 1c on his word («ha ovozli habar rasim va filelarni oqishi menga muhuim. exe filelarni ochmasin.»), on top
+of 1b. These lines override the sections above where they differ.
+
+- **What is never opened** (`platform/files/unsafe.ts`): a program, an archive, a workbook with macros — by the NAME
+  before a byte is loaded, and by the CONTENT once there are bytes («invoys.pdf» that is a program is a program). The
+  file is still KEPT, or there would be no row and nobody would be told; and a program is copied onto no VED job
+  (`calc-files.ts`, `programs`). A workbook is weighed unpacked before ANY reader opens it — everything but its pictures,
+  40 MB — because the exact table reader runs before `prepareFile`, whose own bound came too late.
+- **One reading per file, by its own queue** `agent.read` (2 workers). The run waits up to 30 s, then says «ko'rib
+  chiqyapman», records `refused/reading_wait` and is woken by `agent.event {kind: 'reading'}` when the last file settles.
+- **A simple spreadsheet is read with no model** (`read-file.ts readTable`); anything else by the fast model, and once
+  more by the heavy one when a row is unsure or the rows contradict the printed total.
+- **The figures are the customer's only after their «ha»**: `readbackBlock` is code, `confirmVerdict` is a closed list —
+  plus «ha, narxi qancha?», the commonest yes of all — and `saidText` (said.ts) is the one home of «what the customer
+  said»; `tests/unit/agent-said-text.test.ts` classifies every reader. The language readers ask `typedText`.
+- **A paper that names another destination** makes a price wait for a person (`papersGoTo`), like the customer's words.
+- **Every file nobody read** gets the one existing line («faylni oldim, lekin hozircha ocha olmayapman…»); WHY is on the
+  staff notice alone. A payment receipt is a person's, always.
+- **Persian and Chinese have no block** until he approves its words: such a chat is asked for the figures in text.
+- Ships OFF (`agent_read_files`); off, every road is stage 1a's.
+
+Red proofs, by paired string edits: both walls, the unpacked weight, the VED copy, the receipt, two asks at most, a «ha»
+after our next message, a «ha» as a caption, the day's limit, the confirmed line.
+
+Stated, not built: `scripts/agent-read-trial.ts` (a blind trial on real papers); a workbook that LIES about its unpacked
+size in the zip directory is bounded by the unzip library alone.
