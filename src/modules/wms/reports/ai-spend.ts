@@ -2,6 +2,7 @@ import { sql, type SQL } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
 import { approxMicroUsd } from '../../platform/ai/model';
 import { logger } from '../../platform/logger';
+import { agentSensesReady } from '../agent/config';
 
 /**
  * What the machine cost over a window — the evening summary's «🤖 AI» line
@@ -186,7 +187,35 @@ async function agentPart(from: Date, to: Date): Promise<AiSpendPart> {
        AND (${spent} > 0 OR outcome = 'error')
      GROUP BY model
   `)) as unknown as Row[];
-  return spendOf(groupsOf(rows));
+  return spendOf(groupsOf([...rows, ...(await readingRows(from, to))]));
+}
+
+/**
+ * The files the agent read (0156) — the same agent's money, so the same line. A table reader spends nothing. Read apart
+ * and caught: a server one migration behind, or this read failing, must not lose the runs' own figures.
+ */
+async function readingRows(from: Date, to: Date): Promise<Row[]> {
+  try {
+    if (!(await agentSensesReady())) return [];
+    return (await db.execute(sql`
+      SELECT model,
+             count(*)::int AS calls,
+             coalesce(sum(cost_usd), 0)::float8 AS frozen_usd,
+             0::int AS unrecorded,
+             count(*) FILTER (WHERE cost_usd IS NULL)::int AS token_calls,
+             coalesce(sum(input_tokens) FILTER (WHERE cost_usd IS NULL), 0)::bigint AS input_tokens,
+             coalesce(sum(output_tokens) FILTER (WHERE cost_usd IS NULL), 0)::bigint AS output_tokens,
+             0::bigint AS cache_read_tokens, 0::bigint AS cache_write_tokens
+        FROM agent_readings
+       WHERE ${inWindow(sql`settled_at`, from, to)}
+         AND reader IS DISTINCT FROM 'table'
+         AND (cost_usd IS NOT NULL OR coalesce(input_tokens, 0) + coalesce(output_tokens, 0) > 0)
+       GROUP BY model
+    `)) as unknown as Row[];
+  } catch (err) {
+    logger.warn({ err }, '[ai-spend] file readings not read');
+    return [];
+  }
 }
 
 async function assistantPart(from: Date, to: Date): Promise<AiSpendPart> {

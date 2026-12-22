@@ -46,6 +46,8 @@ export interface BubbleMessage {
    * reads as something a colleague typed.
    */
   agent?: boolean;
+  /** What the AI read in this message's files (stage 2a, `wms/agent/reading-lines.ts`) — staff only, derived at render. */
+  readings?: { attachmentId: string; text: string; mayMark: boolean; marked: boolean }[];
 }
 
 /** «1,4 MB» — a name with no size is not something anybody can decide to open. */
@@ -81,7 +83,7 @@ export function TelegramBubble({
    * dock, where a reply already has its own composer and a share sheet would
    * be a third overlay on a drawer — the thread screen is where they live.
    */
-  labels?: { reply: string; share: string; forwarded: string; hidden: string };
+  labels?: { reply: string; share: string; forwarded: string; hidden: string; readingBad: string; readingMarked: string };
   /** The 🤖's name for a screen reader and a hover («AI sotuvchi yubordi»). */
   agentLabel?: string;
 }) {
@@ -195,6 +197,26 @@ export function TelegramBubble({
             </a>
           ))}
         </div>
+      )}
+      {(message.readings?.length ?? 0) > 0 && (
+        <ul className="mb-1 space-y-0.5 text-xs text-ink-500" data-testid="tg-reading">
+          {message.readings!.map((reading) => (
+            <li key={reading.attachmentId} className="break-words">
+              {reading.text}
+              {labels && reading.marked && <span> · {labels.readingMarked}</span>}
+              {labels && reading.mayMark && (
+                <button
+                  type="button"
+                  className="ml-2 underline"
+                  data-reading-bad={reading.attachmentId}
+                  data-testid="tg-reading-bad"
+                >
+                  {labels.readingBad}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
       {message.body ? (
         <p className="whitespace-pre-wrap break-words">{message.body}</p>

@@ -25,6 +25,9 @@ import { ThreadManagers } from '@/components/thread-managers';
 import { TelegramShare } from '@/components/telegram-share';
 import { shareTargets } from '@/modules/wms/crm/share';
 import { mayEditDealTerms } from '@/modules/wms/deals/door';
+import { readingLinesFor } from '@/modules/wms/agent/reading-lines';
+import { mayRunAgent, readAgentConfig } from '@/modules/wms/agent/config';
+import { ReadingMark } from '@/components/reading-mark';
 import { agentSentIds, cancellable, waitingAgentReplies } from '@/modules/wms/agent/web-thread';
 import { AgentWaitingBubble, agentSendAtLabel } from '@/components/agent-waiting-bubble';
 import { AgentCancelButton } from '@/components/agent-cancel-button';
@@ -97,9 +100,10 @@ export default async function ConversationPage({
   // The AI sotuvchi's marks (0138): which of these bubbles it sent, and which
   // approved replies are still on their way — one statement each for the
   // page, never one per bubble.
-  const [agentSent, agentWaiting] = await Promise.all([
+  const [agentSent, agentWaiting, readings] = await Promise.all([
     agentSentIds(messages),
     waitingAgentReplies({ clientId }, viewer),
+    readingLinesFor(messages, { id: actor.id, all: mayRunAgent(actor, await readAgentConfig()) }),
   ]);
   const t = await getTranslations('crm');
   const tc = await getTranslations('common');
@@ -190,7 +194,7 @@ export default async function ConversationPage({
           {messages.map((msg) => (
             <TelegramBubble
               key={msg.id}
-              message={{ ...msg, agent: agentSent.has(msg.id) }}
+              message={{ ...msg, agent: agentSent.has(msg.id), readings: readings.get(msg.id) }}
               agentLabel={t('agentSent')}
               clientLabel={t('telegramClient')}
               mediaLabel={t('telegramMedia')}
@@ -203,6 +207,8 @@ export default async function ConversationPage({
                 share: t('bubbleShare'),
                 forwarded: t('bubbleForwarded'),
                 hidden: t('bubbleHidden'),
+                readingBad: t('readingBad'),
+                readingMarked: t('readingMarked'),
               }}
             />
           ))}
@@ -240,6 +246,7 @@ export default async function ConversationPage({
 
       {/* One sheet for every ➦ in the thread; it finds its button by
           delegation rather than being rendered inside each bubble. */}
+      <ReadingMark failed={t('readingMarkFailed')} />
       <TelegramShare
         people={people}
         labels={{

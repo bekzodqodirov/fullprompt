@@ -7,6 +7,7 @@ import {
   agentDesignationsAction,
   agentEscalateAction,
   agentHoldingAction,
+  agentReadSettingsAction,
   agentLivenessAction,
   agentSampleMarkAction,
   agentTurnPartsAction,
@@ -406,6 +407,85 @@ export function HoldingForm({ on, editable }: { on: boolean; editable: boolean }
           disabled={pending || value === on}
           onClick={() => run(() => agentHoldingAction(value))}
           data-testid="agent-holding-save"
+        >
+          {t('save')}
+        </button>
+      )}
+      <Feedback error={error} note={null} />
+    </div>
+  );
+}
+
+export interface ReadSettingsView {
+  on: boolean;
+  day: string;
+  heavy: string;
+  chat: string;
+  tier: string;
+}
+
+/** «Mijoz yuborgan fayllarni o‘qisin» and its daily limits (stage 2a) — one save. */
+export function ReadSettingsForm({ current, editable }: { current: ReadSettingsView; editable: boolean }) {
+  const t = useTranslations('agentAi');
+  const { pending, error, run } = useAction();
+  const [value, setValue] = useState(current);
+  const unchanged = (Object.keys(current) as (keyof ReadSettingsView)[]).every((key) => value[key] === current[key]);
+  const limits = [
+    { key: 'day', label: t('readDayLabel') },
+    { key: 'heavy', label: t('readHeavyLabel') },
+    { key: 'chat', label: t('readChatLabel') },
+  ] as const;
+  return (
+    <div className="space-y-2" data-testid="agent-read-form">
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={value.on}
+          disabled={!editable || pending}
+          onChange={(event) => setValue({ ...value, on: event.target.checked })}
+          data-testid="agent-read-on"
+        />
+        {t('readOnLabel')}
+      </label>
+      {limits.map(({ key, label }) => (
+        <div key={key} className="space-y-1">
+          <label className="label" htmlFor={`agent-read-${key}`}>
+            {label}
+          </label>
+          <input
+            id={`agent-read-${key}`}
+            className="input"
+            inputMode="numeric"
+            value={value[key]}
+            disabled={!editable || pending}
+            onChange={(event) => setValue({ ...value, [key]: event.target.value })}
+            data-testid={`agent-read-${key}`}
+          />
+        </div>
+      ))}
+      <div className="space-y-1">
+        <label className="label" htmlFor="agent-read-tier">
+          {t('readTierLabel')}
+        </label>
+        <select
+          id="agent-read-tier"
+          className="input"
+          value={value.tier}
+          disabled={!editable || pending}
+          onChange={(event) => setValue({ ...value, tier: event.target.value })}
+          data-testid="agent-read-tier"
+        >
+          <option value="fast">{t('readTierFast')}</option>
+          <option value="heavy">{t('readTierHeavy')}</option>
+        </select>
+      </div>
+      {editable && (
+        <button
+          type="button"
+          className="btn-secondary"
+          disabled={pending || unchanged}
+          onClick={() => run(() => agentReadSettingsAction(value))}
+          data-testid="agent-read-save"
         >
           {t('save')}
         </button>

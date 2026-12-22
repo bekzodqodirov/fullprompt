@@ -77,6 +77,8 @@ interface DockThread {
     quoted: { body: string | null; direction: string; hasMedia: boolean } | null;
     /** The AI sotuvchi sent it (0138). */
     agent?: boolean;
+    /** What the AI read in its files — absent when nothing was read. */
+    readings?: { attachmentId: string; text: string; mayMark: boolean; marked: boolean }[];
   }[];
   /** Approved AI replies still on their way (0138) — absent from a route one release behind. */
   agentWaiting?: { id: string; body: string; nextStepAt: string; mayCancel: boolean }[];

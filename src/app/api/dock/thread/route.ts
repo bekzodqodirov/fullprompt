@@ -15,6 +15,7 @@ import {
 } from '@/modules/wms/crm/outbox';
 import { canQueue } from '@/modules/wms/crm/telegram-send';
 import { templatesFor } from '@/modules/wms/crm/templates';
+import { readingLinesFor } from '@/modules/wms/agent/reading-lines';
 import { agentSentIds, cancellable, waitingAgentReplies } from '@/modules/wms/agent/web-thread';
 
 /**
@@ -58,9 +59,10 @@ export async function GET(request: Request) {
   ]);
   if (!client) return NextResponse.json({ error: 'not_found' }, { status: 404 });
   // The AI sotuvchi's marks, the page's own two statements (0138).
-  const [agentSent, agentWaiting] = await Promise.all([
+  const [agentSent, agentWaiting, readings] = await Promise.all([
     agentSentIds(messages),
     waitingAgentReplies({ clientId }, viewer),
+    readingLinesFor(messages),
   ]);
 
   let reason: string | null = null;
@@ -116,6 +118,7 @@ export async function GET(request: Request) {
       fwdFrom: m.fwdFrom,
       quoted: m.quoted,
       agent: agentSent.has(m.id),
+      readings: readings.get(m.id),
     })),
     agentWaiting: agentWaiting.map((row) => ({
       id: row.id,
