@@ -8,11 +8,13 @@ import { homeTileGroups } from '@/modules/platform/rbac/workspaces';
 import { hiddenHrefs } from '@/modules/platform/nav/usage';
 import { isAnalyst } from '@/modules/platform/ai/tools';
 import { AdminDashboard } from './admin-dashboard';
+import { IncomingTrucks } from './incoming-trucks';
 import { Icon, type IconName } from '@/components/ui/icon';
 import { Section } from '@/components/ui/page';
 import { myDay } from '@/modules/platform/tasks/service';
 import { endOfToday } from '@/modules/platform/tasks/view';
 import { type WarehouseFlowCounts } from '@/modules/wms/home/flow';
+import { homeIncomingTrucks, type HomeTruckGroup } from '@/modules/wms/home/incoming-trucks';
 import {
   buildHomeFlow,
   type LogistFlowCounts,
@@ -48,6 +50,14 @@ export default async function HomePage() {
     (await getTranslations(namespace as 'home'))(key as 'receiving');
 
   const flow = await buildHomeFlow(actor, tashkentDay());
+  // The most-opened screen of the app: a fault in this list costs the list, never the home.
+  const incoming =
+    flow?.kind === 'warehouse'
+      ? await homeIncomingTrucks(actor).catch((err: unknown) => {
+          console.error('[home] incoming trucks could not be read', err);
+          return [];
+        })
+      : [];
 
   const viewer = { permissions: actor.permissions, roles: actor.roles };
   // The tiles are grouped by WORKSPACE (2026-09-26) — the same job names the
@@ -147,7 +157,7 @@ export default async function HomePage() {
 
       {flow ? (
         flow.kind === 'warehouse' ? (
-          <WarehouseFlow flow={flow.counts} />
+          <WarehouseFlow flow={flow.counts} incoming={incoming} />
         ) : flow.kind === 'logist' ? (
           <LogistFlow flow={flow.counts} />
         ) : flow.kind === 'sales' ? (
@@ -195,7 +205,7 @@ export default async function HomePage() {
  * happen, each with the number that says whether it needs attention now.
  * A row that reads «Yuklash · 2» is an instruction; a bare tile is a door.
  */
-async function WarehouseFlow({ flow }: { flow: WarehouseFlowCounts }) {
+async function WarehouseFlow({ flow, incoming }: { flow: WarehouseFlowCounts; incoming: HomeTruckGroup[] }) {
   const t = await getTranslations('home');
   const tb = await getTranslations('batches');
 
@@ -224,6 +234,7 @@ async function WarehouseFlow({ flow }: { flow: WarehouseFlowCounts }) {
           count={0}
           sub={null}
         />
+        <IncomingTrucks groups={incoming} />
         <FlowRow
           href="/batches"
           icon="truck"

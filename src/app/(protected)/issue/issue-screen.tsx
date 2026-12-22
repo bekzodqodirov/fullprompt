@@ -220,10 +220,10 @@ export function IssueScreen({ warehouses }: { warehouses: WarehouseOption[] }) {
   const shown = [...byWords, ...byTruck];
   const unclaimed = searchMarkings(shelf?.unclaimed ?? [], query);
   const incoming = shelf?.incoming ?? [];
-  // …and a truck nobody accepted yet answers to its plate too.
+  // The list of trucks nobody accepted stands on the keeper's main screen (his
+  // 2026-12-22 message); here a plate that is TYPED still finds one, or the
+  // counter would answer «nothing found» about a lorry standing in the yard.
   const incomingNamed = searching ? searchTrucks(incoming, query) : [];
-  const near = searching ? incomingNamed : incoming.filter((truck) => truck.near);
-  const far = searching ? [] : incoming.filter((truck) => !truck.near);
   // The customer is at the counter and his cargo is still on a truck nobody
   // accepted: «nothing found» would send him home (judge K4).
   const aboard = searching
@@ -349,10 +349,10 @@ export function IssueScreen({ warehouses }: { warehouses: WarehouseOption[] }) {
           );
         })}
 
-      {near.length > 0 && (
+      {incomingNamed.length > 0 && (
         <section className="card space-y-1.5" data-testid="issue-incoming">
           <h2 className="section-title">🚚 {t('incomingTitle')}</h2>
-          {near.map((truck) => (
+          {incomingNamed.map((truck) => (
             <IncomingRow key={truck.id} truck={truck} mayAccept={shelf!.mayAccept} />
           ))}
         </section>
@@ -466,19 +466,6 @@ export function IssueScreen({ warehouses }: { warehouses: WarehouseOption[] }) {
             </Link>
           ))}
         </section>
-      )}
-
-      {far.length > 0 && (
-        <details className="card" data-testid="issue-far">
-          <summary className="cursor-pointer text-sm font-semibold text-ink-700">
-            {t('incomingFar', { n: far.length })}
-          </summary>
-          <div className="mt-2 space-y-1.5">
-            {far.map((truck) => (
-              <IncomingRow key={truck.id} truck={truck} mayAccept={shelf!.mayAccept} />
-            ))}
-          </div>
-        </details>
       )}
     </div>
   );

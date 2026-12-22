@@ -11547,3 +11547,19 @@ TAS1 reloaded the list under AND (#975 through a new door); a press refused afte
 «busy» on the second chunk of a big lot was read as «nothing was written», with a one-tap button to add the whole number
 again. The last is why «N ta — to'g'ri» is never drawn under a refusal, and why a cut press is finished by the service that
 knows how far it got, not by a keeper's arithmetic.
+
+## Qabul qilinmagan mashinalar — skladchining bosh ekranida (2026-12-22)
+
+1939. **The list of trucks nobody accepted stands where the keeper's day starts, not at the handover counter.** #1893's
+round put it on `/issue` because cargo has to be accepted before it is handed out: true of the cargo, wrong about the
+person. At the counter one looks for a CUSTOMER. His words: «uni skladchilarni glavni ekranida bolish kerak … yuklarni
+usha yerdan tushirib oladi». `homeIncomingTrucks` (`wms/home/incoming-trucks.ts`) reads the same `incomingTrucks`, for the
+keeper's own active warehouses; far trucks stay folded. A failed read is logged and draws nothing: the home never dies of it.
+
+1940. **Each lorry carries the one door this person has.** The count page answers 404 where the warehouse hands nothing out
+(or the person may not count), so there the row opens the scanner's unloading, and with neither right it only informs.
+Owners' names and phones are dropped on the server: the home draws none.
+
+1941. **The counter's search still finds an unaccepted truck and its owners.** A customer standing there is told «hali qabul
+qilinmagan» with the door beside it, instead of «topilmadi». The count page's way back is the home, or the counter when
+it was opened from the counter's search.

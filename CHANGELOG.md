@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 2026-12-22 — Qabul qilinmagan mashinalar skladchining bosh ekranida
+
+So'rovingiz: «yuk topshrishda nega qabul qilinmagan mashinalar royhati turibti uni skladchilarni glavni ekranida bolish
+kerak … yuklarni usha yerdan tushirib oladi».
+
+**Migratsiya yo'q.** Deploydan keyin `/api/version` bugungi vaqtni ko'rsatishi kerak.
+
+- Skladchining **bosh ekranida** «Qabul» ostida «🚚 Qabul qilinmagan mashinalar» turadi: partiya nomi, mashina raqami,
+  necha karobka. Bosadi va yukni shu yerdan tushirib oladi: mijozga yuk beradigan skladda sanab, boshqa skladda skaner
+  bilan. Faqat o'z skladiga kelayotgan mashinalar ko'rinadi, hali uzoqdagilari yig'ilgan holda.
+- **«Topshirish»dan ro'yxat olib tashlandi.** Qidiruvda qoldi: mijozning yuki hali qabul qilinmagan mashinada bo'lsa,
+  «topilmadi» emas, qaysi mashinada ekani chiqadi.
+
 ## 2026-12-22 — Yuk berish: taqiqsiz, sanab, mashina raqami bilan
 
 So'rovingiz: «yuk berishda hatolik chiqib qolyabti qarzga berish degan strickt rulelarni olib tashla va yuklarni
