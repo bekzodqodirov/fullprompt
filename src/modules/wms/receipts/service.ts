@@ -44,6 +44,7 @@ import { receivedAtFor, receivedDayRefusal, type ReceivedDayRefusal } from './re
 import { stampFor } from '../staff/stamp';
 import { ftlReady, inheritFromDealTx } from '../ftl/service';
 import type { FtlDoor } from '../ftl/door';
+import { lotZhLabelSql } from './lot-name';
 
 export const lotInputSchema = z
   .object({
@@ -965,7 +966,7 @@ export async function markBoxLost(
         receiptId: receipts.id,
         clientCode: clients.clientCode,
         salesManagerId: clients.salesManagerId,
-        product: receiptLots.productNameZh,
+        product: sql<string>`${lotZhLabelSql(sql`${receiptLots}`)}`,
         letter: receiptLots.letter,
       })
       .from(receiptLots)

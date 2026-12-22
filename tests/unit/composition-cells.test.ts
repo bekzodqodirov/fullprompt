@@ -6,6 +6,7 @@ import {
   packingBoxesCell,
   packingPiecesCell,
   packingProductCell,
+  withGoodsMarks,
   wrappedLines,
 } from '@/modules/wms/documents/composition-cells';
 import { DOC } from '@/modules/wms/documents/labels';
@@ -96,16 +97,20 @@ describe('the «шт» boundary through paperLines (owner 3a)', () => {
 });
 
 describe('the packing lists', () => {
-  it('the product cell carries the lot’s Chinese name beside the line that IS the lot’s good (Q6 a, judge product-8)', () => {
-    const lot = { zh: '键盘', ru: 'Клавиатура' };
-    expect(packingProductCell(pl({ name: 'Клавиатура', pieces: 500 }), lot)).toBe('Клавиатура (键盘)');
-    // The other good of a two-good lot: «Мышь (键盘)» named the wrong good.
-    expect(packingProductCell(pl({ name: 'Мышь', pieces: 1000 }), lot)).toBe('Мышь');
-    // A line that IS the Chinese name is not printed twice; spacing and case fold.
-    expect(packingProductCell(pl({ name: '键盘', pieces: null }), lot)).toBe('键盘');
-    expect(packingProductCell(pl({ name: 'клавиатура', pieces: null }), lot)).toBe('клавиатура (键盘)');
-    // The pieces have their own column now (8.5): never a second time here.
-    expect(packingProductCell(pl({ name: 'Клавиатура', pieces: 500 }), lot)).not.toMatch(/шт/);
+  it('the product cell is the TARKIB’s own two names — the warehouse’s word is not in it (his item 5, 2026-12-22)', () => {
+    expect(packingProductCell(pl({ name: 'Клавиатура', nameZh: '键盘', pieces: 500 }))).toBe('键盘 (Клавиатура)');
+    expect(packingProductCell(pl({ name: 'Мышь', nameZh: '鼠标' }))).toBe('鼠标 (Мышь)');
+    // No Chinese name yet: the typed one, once.
+    expect(packingProductCell(pl({ name: 'Мышь' }))).toBe('Мышь');
+    // Typed in Chinese: not printed twice.
+    expect(packingProductCell(pl({ name: '键盘', nameZh: '键盘' }))).toBe('键盘');
+  });
+
+  it('the marks are WORDS around the goods: tax refund before the name, the client’s own invoice after (items 6, 8)', () => {
+    expect(withGoodsMarks('键盘 (Клавиатура)', { taxRefund: true, clientInvoice: false })).toBe('退税 / Tax refund · 键盘 (Клавиатура)');
+    expect(withGoodsMarks('键盘', { taxRefund: false, clientInvoice: true })).toBe('键盘 · 客户自带发票 / Инвойс клиента / Client’s own invoice');
+    expect(withGoodsMarks('键盘', { taxRefund: true, clientInvoice: true })).toBe('退税 / Tax refund · 键盘 · 客户自带发票 / Инвойс клиента / Client’s own invoice');
+    expect(withGoodsMarks('键盘', { taxRefund: false, clientInvoice: false })).toBe('键盘');
   });
 
   it('the «шт» cell is the line’s pieces on this truck, or BLANK — never 0 (8.5)', () => {
@@ -123,18 +128,13 @@ describe('the packing lists', () => {
 });
 
 describe('the agent file — one row per tarkib line (his item 2, 2026-11-10)', () => {
-  const lot = { zh: '键盘', ru: 'клавиатура' };
-
   it('the packing lists’ product cell, then the line’s TNVED in brackets when one is stated', () => {
     const view = paperLines(SEP, LOT, { before: 0, cartons: 100, kg: 1000, m3: 2.5 });
-    expect(view.lines.map((l) => agentProductCell(l, lot, null))).toEqual(['Клавиатура (键盘) [8471607000]', 'Мышь']);
+    expect(view.lines.map((l) => agentProductCell(l))).toEqual(['Клавиатура [8471607000]', 'Мышь']);
   });
 
-  it('the Chinese name the sticker carries rides on a second line of the row it is handed to — and only there', () => {
-    const mouse = pl({ name: 'Мышь', tnvedCode: '8471606000' });
-    expect(agentProductCell(mouse, lot, '键盘')).toBe('Мышь [8471606000]\nНа коробке / On the carton: 键盘');
-    expect(agentProductCell(mouse, lot, null)).toBe('Мышь [8471606000]');
-    expect(DOC.onCarton).toBe('На коробке / On the carton');
+  it('a good’s Chinese name leads the row, its code ends it', () => {
+    expect(agentProductCell(pl({ name: 'Мышь', nameZh: '鼠标', tnvedCode: '8471606000' }))).toBe('鼠标 (Мышь) [8471606000]');
   });
 
   it('the old «Состав лота …» text and its label are gone — a composed lot is rows now, never a cell', () => {

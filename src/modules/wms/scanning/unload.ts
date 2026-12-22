@@ -33,7 +33,7 @@ import { claimLandedForRoadTx, closeRoadOwedTx, planRoadReady, type RoadOn } fro
 import { closeTruckLoads, planFactoryReady } from '../planning/factory';
 import { codeIdentity } from '../labels/code-identity';
 import { truckName } from '../../platform/text/truck-name';
-import { lotRuShownSql } from '../receipts/lot-name';
+import { lotRuShownSql, lotZhLabelSql } from '../receipts/lot-name';
 import { doorOpens, type CountDoor } from './count-door';
 import {
   BULK_ACCEPT_REASON,
@@ -794,7 +794,7 @@ export const batchMissingBoxes = cache(async function batchMissingBoxes(batchId:
       letter: receiptLots.letter,
       clientCode: clients.clientCode,
       marking: receipts.unclaimedMarking,
-      product: receiptLots.productNameZh,
+      product: sql<string>`${lotZhLabelSql(sql`${receiptLots}`)}`,
     })
     .from(boxes)
     .innerJoin(receiptLots, eq(boxes.lotId, receiptLots.id))
@@ -1418,7 +1418,7 @@ async function resolveOneMissingInTx(
       .select({
         clientCode: clients.clientCode,
         salesManagerId: clients.salesManagerId,
-        product: receiptLots.productNameZh,
+        product: sql<string>`${lotZhLabelSql(sql`${receiptLots}`)}`,
         letter: receiptLots.letter,
       })
       .from(receiptLots)

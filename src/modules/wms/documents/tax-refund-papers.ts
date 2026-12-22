@@ -1,4 +1,5 @@
 import { sql, type SQL } from 'drizzle-orm';
+import { clientInvoiceSql } from '../receipts/client-invoice-sql';
 import { taxRefundSql } from '../receipts/tax-refund-sql';
 
 /**
@@ -17,4 +18,9 @@ import { taxRefundSql } from '../receipts/tax-refund-sql';
  */
 export function papersTaxRefundSql(on: boolean, receiptIdExpr: SQL): SQL<boolean> {
   return on ? sql<boolean>`${taxRefundSql(receiptIdExpr)}` : sql<boolean>`false`;
+}
+
+/** «Is this row's prixod on its client's own invoice» (0155, item 8) — the same shape, behind its own probe. */
+export function papersClientInvoiceSql(on: boolean, receiptIdExpr: SQL): SQL<boolean> {
+  return on ? sql<boolean>`${clientInvoiceSql(receiptIdExpr)}` : sql<boolean>`false`;
 }

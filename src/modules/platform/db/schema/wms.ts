@@ -290,6 +290,13 @@ export const lotCompositions = pgTable(
   ],
 );
 
+/*
+ * Three more columns stand in the table and are NOT declared here on purpose
+ * (0155): `name_zh`, `name_zh_source`, `name_zh_tries` — the Chinese name a
+ * machine fills. `saveComposition` inserts through this object, so a declared
+ * column would refuse every save on a server one migration behind (#472).
+ * Written by wms/receipts/tarkib-zh.ts, read through `to_jsonb`.
+ */
 export const lotCompositionLines = pgTable(
   'lot_composition_lines',
   {
@@ -4149,7 +4156,7 @@ export const aiCalcPasses = pgTable(
       .where(sql`${t.intakeNoteId} IS NOT NULL`),
     check(
       'ai_calc_passes_kind_check',
-      sql`${t.kind} IN ('intake', 'grouping', 'pick', 'invoice', 'similar', 'tnved', 'tarkib')`,
+      sql`${t.kind} IN ('intake', 'grouping', 'pick', 'invoice', 'similar', 'tnved', 'tarkib', 'tarkib_zh')`,
     ),
     // One anchor per kind (0119's two rules, 0139's third: an intake reading
     // may stand on its note alone until the landing; 0144's two pressed kinds
@@ -4159,6 +4166,7 @@ export const aiCalcPasses = pgTable(
       'ai_calc_passes_anchor_check',
       sql`CASE ${t.kind}
         WHEN 'similar' THEN ${t.requestId} IS NULL AND ${t.intakeNoteId} IS NULL
+        WHEN 'tarkib_zh' THEN ${t.requestId} IS NULL AND ${t.intakeNoteId} IS NULL
         WHEN 'intake' THEN ${t.requestId} IS NOT NULL OR ${t.intakeNoteId} IS NOT NULL
         WHEN 'tnved' THEN "lot_id" IS NOT NULL AND ${t.requestId} IS NULL AND ${t.intakeNoteId} IS NULL
         WHEN 'tarkib' THEN "lot_id" IS NOT NULL AND ${t.requestId} IS NULL AND ${t.intakeNoteId} IS NULL
@@ -4542,6 +4550,22 @@ export const kpiPayouts = pgTable(
  * (wms/receipts/taxrefund-ready.ts). One writer: wms/receipts/tax-refund.ts.
  */
 export const receiptTaxRefund = pgTable('receipt_tax_refund', {
+  receiptId: uuid('receipt_id')
+    .primaryKey()
+    .references(() => receipts.id, { onDelete: 'cascade' }),
+  setBy: uuid('set_by').references(() => users.id, { onDelete: 'set null' }),
+  setAt: timestamp('set_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * «Invoysni mijozning o'zi beradi» (0155, the owner's item 8 of 2026-12-22): a
+ * row = this prixod's client clears it himself, on his own invoice, so its
+ * goods are not on ours. The tax-refund mark's own shape (#1381): a side
+ * table, read only behind `clientInvoiceReady()`, one writer
+ * (wms/receipts/client-invoice.ts). The files hang on the prixod as
+ * attachments of type 'client_invoice'.
+ */
+export const receiptClientInvoice = pgTable('receipt_client_invoice', {
   receiptId: uuid('receipt_id')
     .primaryKey()
     .references(() => receipts.id, { onDelete: 'cascade' }),

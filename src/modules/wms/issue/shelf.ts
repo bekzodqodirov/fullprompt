@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm';
 import type { Db, Tx } from '../../platform/db/client';
 import { boxMovements } from '../../platform/db/schema';
 import { ARRIVED_ON_A_TRUCK, landedHereSql, landingInstantSql } from '../documents/arrivals';
-import { lotRuShownSql } from '../receipts/lot-name';
+import { lotRuShownSql, lotZhShownSql } from '../receipts/lot-name';
 
 /**
  * What stands on a warehouse's shelf ready to be handed to a client — and
@@ -108,7 +108,7 @@ export async function issuableShelf(
         LEFT JOIN ${landedByLateral('sb.id', warehouseId)} ld ON true
        GROUP BY sb.client_id, sb.receipt_id, sb.lot_id, sb.crate_id, ld.truck_id
     )
-    SELECT s.*, s.landed_at::text AS landed, l.letter, l.product_name_zh, c.code AS crate_code,
+    SELECT s.*, s.landed_at::text AS landed, l.letter, ${lotZhShownSql(sql`l`)} AS product_name_zh, c.code AS crate_code,
            ${lotRuShownSql(sql`l`)} AS product_name_ru
       FROM s_line s
       JOIN receipt_lots l ON l.id = s.lot_id

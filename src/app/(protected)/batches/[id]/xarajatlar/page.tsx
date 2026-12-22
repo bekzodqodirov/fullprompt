@@ -16,6 +16,7 @@ import { BatchCard, batchTabMetadata } from '../batch-card';
 import { mayEnterBatchCost } from '@/modules/wms/costing/cost-door';
 import { costPanelOptions } from '@/modules/wms/costing/cost-entry';
 import { explainFreightBills } from '@/modules/wms/costing/freight-offer';
+import { goodsPairText } from '@/modules/platform/text/goods-pair';
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   return batchTabMetadata((await params).id, 'xarajat');
@@ -240,7 +241,7 @@ function groupLotsByReceipt(lots: Awaited<ReturnType<typeof batchLots>>): GridRe
     const nameRu = lot.shownNameRu ?? lot.productNameRu;
     row.lots.push({
       letter: lot.letter,
-      name: nameRu ? `${lot.productNameZh} · ${nameRu}` : lot.productNameZh,
+      name: goodsPairText(lot.shownNameZh ?? lot.productNameZh, nameRu),
       onBatch: lot.onBatch,
       lotBoxCount: lot.lotBoxCount,
     });
