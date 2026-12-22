@@ -525,8 +525,8 @@ describe('what the screens and the agent read of it', () => {
     const at = rows.findIndex((r) => r.startsWith(DOC.fromFactory));
     expect(at).toBeGreaterThan(-1);
     expect(rows[at]).toContain('14 ');
-    expect(rows[at]).toContain('100.0 кг (4 кор.: не указано)');
-    expect(rows[at]).toContain('0.500 м³ (4 кор.: не указано)');
+    expect(rows[at]).toContain('100.0 кг (4 кор.: не указано / not stated)');
+    expect(rows[at]).toContain('0.500 м³ (4 кор.: не указано / not stated)');
     expect(rows[at + 1]).toMatch(new RegExp(`^${a.code} \\| Stul \\| 10 \\| 100 \\| 0.5 \\| 200 \\| ${trip.code} `));
     expect(rows[at + 1]).toContain(`Plan zavodi ${S}`);
     // Blank cells, not zeros: the count is followed by the trip.
