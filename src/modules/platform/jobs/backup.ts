@@ -2,6 +2,7 @@ import type PgBoss from 'pg-boss';
 import { logger } from '../logger';
 
 export const JOB_NIGHTLY_BACKUP = 'db.backup';
+export const JOB_TELEGRAM_BACKUP = 'db.backup-telegram';
 
 /**
  * Nightly pg_dump at 02:00 Tashkent (21:00 UTC), then a copy somewhere the
@@ -62,6 +63,31 @@ export async function registerBackupWorker(boss: PgBoss): Promise<void> {
       }).catch((err) => logger.warn({ err }, 'could not record the dump upload'));
     }
   });
+}
+
+/**
+ * The evening's dump into ONE person's Telegram (backup/telegram.ts). Every ten
+ * minutes and not once at 21:05: the sweep itself knows whether this evening's
+ * file already went, and a tick that fell while the app was being deployed is a
+ * tick pg-boss never makes up for.
+ *
+ * No retries: the next sweep is the retry, and it resumes at the part that did
+ * not go. An hour to run in — several hundred megabytes on a slow evening.
+ */
+export async function registerTelegramBackupWorker(boss: PgBoss): Promise<void> {
+  const once = { retryLimit: 0, expireInSeconds: 3600 };
+  await boss.createQueue(JOB_TELEGRAM_BACKUP);
+  await boss.schedule(JOB_TELEGRAM_BACKUP, '5-59/10 * * * *', {}, once);
+  await boss.work<{ force?: boolean }>(JOB_TELEGRAM_BACKUP, async (jobs) => {
+    const { sweepTelegramBackup } = await import('../backup/telegram');
+    for (const job of jobs) await sweepTelegramBackup({ force: job.data?.force === true });
+  });
+}
+
+/** «Hozir yuborish» — the same worker, so a press and a sweep can never send side by side. */
+export async function sendBackupNow(): Promise<void> {
+  const { enqueue } = await import('./boss');
+  await enqueue(JOB_TELEGRAM_BACKUP, { force: true }, { retryLimit: 0, expireInSeconds: 3600 });
 }
 
 /**

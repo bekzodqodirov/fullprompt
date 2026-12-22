@@ -152,6 +152,9 @@ export function IssueScreen({ warehouses }: { warehouses: WarehouseOption[] }) {
   }, [load, warehouseId]);
 
   function switchWarehouse(id: string) {
+    // The same warehouse chosen again asks for nothing: emptied here, the list
+    // would never come back — the request follows the CHANGE of warehouse.
+    if (id === warehouseId) return;
     // Emptied BEFORE the request: people left standing under the new heading
     // are the previous warehouse's customers and phone numbers (#975).
     setShelf(null);

@@ -13,6 +13,49 @@ kerak … yuklarni usha yerdan tushirib oladi».
 - **«Topshirish»dan ro'yxat olib tashlandi.** Qidiruvda qoldi: mijozning yuki hali qabul qilinmagan mashinada bo'lsa,
   «topilmadi» emas, qaysi mashinada ekani chiqadi.
 
+## 2026-12-23 — Zaxira har kuni Telegramga
+
+So'rovingiz: «har kuni kechga backup olib uni telegramda adminga tashlab qoyadgan qila olasanmi», javobingiz:
+«2b qogani yulduzcha» (fayl faqat sizga, parolsiz).
+
+**Migratsiya yo'q.** Deploydan keyin `/api/version` bugungi vaqtni ko'rsatishi kerak. Qadamlar: `docs/UPDATE.md` →
+«Zaxira har kuni Telegramga».
+
+### Nima o'zgardi
+- **Har kuni soat 21:00 da** bazaning yangi zaxirasi olinadi va bot uni 5-15 daqiqada sizga fayl qilib yuboradi. Ostida
+  sanasi, soati va hajmi yozilgan. Ilgari zaxira faqat serverning o'zida turardi: server yo'qolsa, u ham ketardi.
+- **50 MB dan katta zaxira** bir nechta qism bo'lib keladi (`.001`, `.002`, …) — Telegram botga kattasini yuborgani
+  qo'ymaydi. Tiklash uchun hammasi kerak, qanday birlashtirilishi `docs/BACKUP.md` da yozilgan.
+- **Kelmasa — xabar.** 21:45 dan keyin adminlarga sababi bilan keladi: zaxira olinmagan bo'lsa «🆘 21:00 DAGI ZAXIRA
+  OLINMADI!», olingan-u yetib bormagan bo'lsa «🆘 ZAXIRA FAYLI TELEGRAMGA BORMADI!». Bugungisi olinmasa, xabarda
+  oxirgisi qachon olingani yoziladi; u hali sizga kelmagan bo'lsa, o'sha ham yuboriladi.
+- **Zaxira birdan ikki barobardan ko'proq kichraysa**, fayl baribir keladi, lekin ustida «⚠️ Juda kichik» yozuvi va alohida
+  xabar bilan: bo'shab qolgan baza ham «soz» zaxira beradi.
+- **Boshqaruv → «Zaxira nusxa»**: kimga borishi, oxirgi yuborilgani, xato bo'lsa sababi va «Hozir yuborish» tugmasi.
+  Buni faqat super admin o'zgartiradi.
+- **Bosh sahifada** «Zaxira nusxa» qatori: «✓ baza bor · rasmlar yo'q», «⚠ Telegramga yuborilmayapti» yoki
+  «⚠ OLINMAGAN».
+- **Tiklash endi bitta buyruq:** `sh ops/restore.sh FAYL-NOMI.dump`. Faylni oxirigacha tekshiradi va HA deb
+  yozishingizni kutadi. Hozirgi bazani o'chirmaydi, yonida saqlab qo'yadi: xato fayl tiklansa, `--ortga` bilan qaytariladi.
+  Nom xato yozilsa, fayl chala bo'lsa yoki o'rtada uzilib qolsa, hammasi avvalgidek qoladi. (`docs/BACKUP.md` dagi eski buyruqlar zaxira kodimizdan eskiroq bo'lsa oxirigacha ishlamas edi.)
+- **Yuk berish ekrani:** tanlab turilgan skladning o'zi yana tanlansa, ro'yxat bo'shab qolar edi. Tuzatildi.
+
+### Bilib qo'ying
+- **Faylda rasmlar va qo'ng'iroq yozuvlari yo'q** — ular juda katta, hali ham faqat serverda. Ularga alohida tashqi ombor
+  kerak (`docs/BACKUP.md`).
+- **Fayl parolsiz**, ichida butun baza bor. Uni hech kimga yubormang.
+- Fayl oladigan odam tizimdan ketsa, u **o'zidan-o'zi boshqaga o'tmaydi** — tizim kimni tanlashni so'raydi.
+- Diskda joy kam qolsa, zaxira olinmaydi va xabar keladi: baza ham shu diskda, disk to'lsa baza to'xtaydi.
+
+## 2026-12-22 — Yangilash qo'llanmasidagi zaxira buyrug'i tuzatildi
+
+Dasturning o'zida hech narsa o'zgarmadi, migratsiya yo'q — serverni yangilash shart emas.
+
+- Men bergan «zaxirani ko'rish» buyrug'i (`docker compose run … backup …`) noto'g'ri edi: ro'yxatni ko'rsatmasdan osilib
+  qolardi va serverda har kecha zaxira oladigan ortiqcha nusxani yoqib qo'yardi. Sizda shunday ikkita nusxa turibdi. Zaxiralar
+  buzilmagan, faqat diskda joy ko'proq band bo'lgan.
+- To'g'risi: `docker compose exec -T backup sh -c 'ls -lh /backups | tail -3'`. Qo'llanmaning hamma joyida almashtirildi.
+
 ## 2026-12-22 — Yuk berish: taqiqsiz, sanab, mashina raqami bilan
 
 So'rovingiz: «yuk berishda hatolik chiqib qolyabti qarzga berish degan strickt rulelarni olib tashla va yuklarni
@@ -69,7 +112,7 @@ qurilsin.** Qadamlar: `docs/UPDATE.md` → «Yuk berish — sanab, taqiqsiz».
   bergani bilan yoziladi.
 - **O'zgarmadi:** bitimdagi «muddat» va to'lov va'dasi, narxsiz yuklar ro'yxati, Balans.
 
-### Savollar (shoshilinch emas)
+### Savollar — javobingiz: «sen aytgandek» (1 a, 2 a — hozir shunday ishlaydi)
 1. Akt (PDF) da sanab berilgan yuk qanday yozilsin?
    - a) ⭐ bitta qatorda: «O'yinchoq × 45» — sanab berilganda aynan qaysi karobkalar ketganini tizim bilmaydi;
    - b) oldingidek har karobkaning kodi alohida yozilsin.

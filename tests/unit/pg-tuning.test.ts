@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -73,5 +73,31 @@ describe('the self-healing half of docker-compose.yml (B9)', () => {
     expect(names.length).toBeGreaterThan(5);
     for (const name of names) expect(blockOf(name), name).toMatch(/\n {4}logging: \*logging\n/);
     expect(compose).toMatch(/x-logging: &logging\n {2}driver: json-file\n {2}options:\n {4}max-size: '10m'/);
+  });
+});
+
+describe('the backup service: a dump at 21:00, and a step list may only `exec` in it (#1917)', () => {
+  const root = path.join(__dirname, '../..');
+  const compose = readFileSync(path.join(root, 'docker-compose.yml'), 'utf8');
+
+  it('the loop is the COMMAND, so `run backup <cmd>` runs <cmd>', () => {
+    const backup = /\n {2}backup:\n([\s\S]*?)(?=\n {2}\S|\n\S)/.exec(compose)?.[1] ?? '';
+    expect(backup).toContain("\n    command: ['/bin/sh', '/backup.sh', 'loop']\n");
+    // As an entrypoint it swallowed whatever it was given. A bare `run` is still
+    // a second loop, which is why the rule below stays.
+    expect(backup).not.toMatch(/\n {4}entrypoint:/);
+    expect(backup).toContain('      - ./ops/backup.sh:/backup.sh:ro\n      - backups:/backups\n');
+  });
+
+  it('no document tells the owner to `run` it', () => {
+    // It hung on his server and left two more nightly backups running for weeks.
+    const docs = readdirSync(path.join(root, 'docs'), { recursive: true, encoding: 'utf8' })
+      .filter((file) => file.endsWith('.md'))
+      .map((file) => path.join('docs', file));
+    expect(docs).toContain(path.join('docs', 'UPDATE.md'));
+    for (const file of docs) {
+      const text = readFileSync(path.join(root, file), 'utf8');
+      expect(text.match(/docker compose [^\n|&;`]*\brun\b[^\n|&;`]* backup\b(?!-)/g) ?? [], file).toEqual([]);
+    }
   });
 });
