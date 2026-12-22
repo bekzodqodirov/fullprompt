@@ -11547,3 +11547,24 @@ TAS1 reloaded the list under AND (#975 through a new door); a press refused afte
 «busy» on the second chunk of a big lot was read as «nothing was written», with a one-tap button to add the whole number
 again. The last is why «N ta — to'g'ri» is never drawn under a refusal, and why a cut press is finished by the service that
 knows how far it got, not by a keeper's arithmetic.
+
+## A file link downloads (2026-12-22, his item 7)
+
+1917. **A file is a DOWNLOAD, never a window.** His «filelarni alohida oynada ochadgan qilma». No link to `/api/*` carries
+`target="_blank"`; it carries `download`, and `DownloadLinks` takes every press, mouse or finger, through the signed link
+(#1481). `GET /api/dl/<token>` turns the route's `inline` into `attachment` (`asDownload`) only on a good answer, so an
+error is still read as a page. The routes themselves keep `inline`: the lightbox, the player and the print sheet read
+them directly. The print sheet's «open in the browser» stays a window: printing needs one. Fenced by
+`tests/unit/file-links.test.ts`.
+
+1918. **The opened photo has its own button.** `PhotoOverlay` is one component for both lightboxes. The button is a SIBLING
+of the closing area, not a child: a link inside a button is invalid and its press would close the photo. It names the
+original, not the thumbnail.
+
+1919. **A file is named by what it is about.** `documentFileName` is the one builder, `contentDisposition` the one header
+(ASCII fallback plus RFC 5987), `batchFileName` the truck's form: code, plate, word, without the brackets screens print,
+because he approved `TAS-012 01A123BC invoys.xlsx`. A truck named by its plate says it once (`truckNameParts`). An act is
+dated in its WAREHOUSE's zone, as its page is. The offer's name has one builder for the route and the Telegram attachment.
+
+1920. **A headless browser's file name is no oracle for Cyrillic.** Chromium under an empty locale saves
+`накладная-7.pdf` as «download»; under C.UTF-8 it is right. The spec reads the header instead.

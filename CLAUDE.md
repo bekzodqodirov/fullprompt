@@ -4184,6 +4184,13 @@ skips). Judged by four lenses, reviewed as built by three with a skeptic each (2
 reviewed (10 upheld), and those answers checked twice more (7 upheld, then nits only) — 0 refuted, all fixed. DEPLOY: `/api/version` today, tg-listen rebuilt, the accountant's Telegram linked, issuing
 warehouses ticked and keepers scoped. OPEN with him: the act «× N» or codes; codes joined by a shared phone.
 
+**Round — fayllar darhol yuklanadi (2026-12-22; DECISIONS #1917-#1920; NO migration, ledger 155).** His item 7 of eight,
+answered «yulduzcha»: no `/api/*` link opens a window — `download` + `DownloadLinks` for mouse AND finger, `asDownload` in
+`/api/dl/<token>` (the routes stay `inline` for the lightbox, player and print sheet); `PhotoOverlay` (one for both
+lightboxes) with «⬇️ Yuklab olish»; file names through `documentFileName` / `contentDisposition`
+(platform/files/disposition.ts) and `batchFileName` (wms/documents/file-name.ts) — a new document route uses them, never a
+typed `filename=`. Fence `tests/unit/file-links.test.ts`. DEPLOY: `/api/version` today, tg-listen rebuilt.
+
 **Latest migration: 0154** (`tariff_lists`, `when` …133; ledger must reach **155**). Before
 it: 0153 (`taxrefund_bitimsiz`, `when` …132). Before
 it: 0152 (`new_client_card`, `when` …131). Before
