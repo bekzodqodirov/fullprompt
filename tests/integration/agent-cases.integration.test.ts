@@ -27,7 +27,7 @@ vi.mock('@/modules/platform/jobs/boss', async (original) => ({
 }));
 
 import type { CallModel, ModelRequest, ModelResponse } from '@/modules/platform/ai/model';
-import { db } from '@/modules/platform/db/client';
+import { db, pgClient, type Tx } from '@/modules/platform/db/client';
 import {
   agentActs,
   agentAutoChats,
@@ -71,22 +71,28 @@ import {
   reopenStaleCaseAnswers,
   type CaseAnswerDeps,
 } from '@/modules/wms/agent/case-answer-job';
-import { caseLineWent, openCase, questionDedupeKey } from '@/modules/wms/agent/cases';
+import { caseCustomerTold, lockCases, openCase, questionDedupeKey, reopenAnsweredCase } from '@/modules/wms/agent/cases';
+import { takeCaseChat } from '@/modules/wms/agent/decide';
+import { ACT_LOST_MS, settleLostActs } from '@/modules/wms/agent/acts';
 import {
+  AUTO_OFF_CANCEL,
   __forgetAgentEngineReady,
   __forgetAgentToliq1aReady,
   __restoreAgentConfig,
+  disarmAutoInTx,
   readAgentConfig,
   type AgentConfig,
 } from '@/modules/wms/agent/config';
 import { loadContext } from '@/modules/wms/agent/context';
 import { morningFacts } from '@/modules/wms/agent/morning';
-import { holdingSentence } from '@/modules/wms/agent/holding';
+import { refreshCardForOutbox } from '@/modules/wms/agent/drafts';
+import { chatOpenCases, holdingSentence, queueHoldingLine } from '@/modules/wms/agent/holding';
+import { setHoldingOn } from '@/modules/wms/agent/signal-settings';
 import { partKindSql } from '@/modules/wms/agent/outbox-parts';
 import { ANSWER_RUN_STALE_MS } from '@/modules/wms/agent/owner-answer';
 import { rememberRecord } from '@/modules/wms/agent/record';
 import { NEXT_STEP_WORDS, SALE_STAGE_WORDS, storedClaims } from '@/modules/wms/agent/record-text';
-import { webCases } from '@/modules/wms/agent/web-cases';
+import { WEB_CASES_CAP, webCases } from '@/modules/wms/agent/web-cases';
 import { JOB_AGENT_EVENT, type AgentEventJob } from '@/modules/wms/agent/queues';
 import { handleInbound } from '@/modules/wms/agent/run';
 import { stampAgentPump } from '@/modules/wms/crm/account-guard';
@@ -431,7 +437,7 @@ describe('ask_owner — the case, the holding line, the card', () => {
     expect(held[0]!.policy).toMatchObject({ system: 'holding', caseId: kase.id });
     expect(kase.holdingDraftId).toBe(held[0]!.id);
     expect(await outboxOf(held[0]!.id)).toEqual([{ status: 'agent', body: SENTENCE, kind: 'holding' }]);
-    expect(await caseLineWent(kase.id)).toBe(true);
+    expect(await chatOpenCases(ownerId, PEER)).toMatchObject([{ id: kase.id, went: true, died: false }]);
 
     // ONE card, to him: the question, the customer's own line, and what the customer was told.
     const cards = await caseCards(kase.id);
@@ -442,7 +448,7 @@ describe('ask_owner — the case, the holding line, the card', () => {
     expect(text).toContain(`ℹ️ ${caseToldLine({ ok: true, withReply: false })}`);
     expect(text).toContain(Q);
     expect(text).toContain(ASKED);
-    expect(cards[0]!.payload).toMatchObject({ caseId: kase.id, live: true, told: { ok: true, withReply: false } });
+    expect(cards[0]!.payload).toMatchObject({ caseId: kase.id, live: true });
 
     // The morning line counts it (stage 1b P2, «Ochiq savollar: N»).
     expect((await morningFacts('2026-12-01', ownerId, T1, { since: null })).openQuestions).toBe(1);
@@ -461,13 +467,13 @@ describe('ask_owner — the case, the holding line, the card', () => {
     const kase = await onlyCase();
     expect(kase.holdingDraftId).toBe(draftId);
     expect(await holdingDrafts()).toHaveLength(0);
-    // Nobody pressed the reply: its line has not gone.
-    expect(await caseLineWent(kase.id)).toBe(false);
+    // Nobody pressed the reply: its line has not gone, and has not died either.
+    expect(await chatOpenCases(ownerId, PEER)).toMatchObject([{ id: kase.id, went: false, died: false }]);
 
     const cards = await caseCards(kase.id);
     expect(cards).toHaveLength(1);
     expect(textOf(cards[0]!.payload)).toContain(`ℹ️ ${caseToldLine({ ok: true, withReply: true })}`);
-    expect(cards[0]!.payload).toMatchObject({ told: { ok: true, withReply: true } });
+    expect(textOf(cards[0]!.payload)).toContain(`ℹ️ ${caseToldLine({ ok: true, withReply: true })}`);
   });
 
   it('a line the AI may not send is not sent — and the card says why: «o‘zi yuborish» off', async () => {
@@ -479,7 +485,8 @@ describe('ask_owner — the case, the holding line, the card', () => {
     expect(await holdingDrafts()).toHaveLength(0);
     const [card] = await caseCards(kase.id);
     expect(textOf(card!.payload)).toContain(`ℹ️ ${caseToldLine({ ok: false, refusal: 'not_armed' })}`);
-    expect(card!.payload).toMatchObject({ live: true, told: { ok: false, refusal: 'not_armed' } });
+    expect(card!.payload).toMatchObject({ live: true });
+    expect((await onlyCase()).toldRefusal).toBe('not_armed');
   });
 
   it('…and «Kutish xabari» switched off, in its own words', async () => {
@@ -565,11 +572,213 @@ describe('ask_owner — the case, the holding line, the card', () => {
     const cards = await caseCards(id);
     expect(cards).toHaveLength(1);
     expect(textOf(cards[0]!.payload)).not.toContain('kutish xabari');
-    expect(cards[0]!.payload).toMatchObject({ told: null, live: true });
+    expect(cards[0]!.payload).toMatchObject({ live: true });
+    expect(textOf(cards[0]!.payload)).not.toContain('kutish xabari');
     expect((await caseRow(id)).cardedAt).not.toBeNull();
 
     await cardMissingCases(new Date());
     expect(await caseCards(id)).toHaveLength(1);
+  });
+});
+
+describe('the flight’s address (his 17 c, review REG-1)', () => {
+  it('«Ok, Guanchjoudan avia bilan jo‘nataman» — no word list reads it as asking where to send, and the model’s own question is on the reply’s card with the cargo', async () => {
+    const anchor = await inbound('Ok, Guanchjoudan avia bilan jo‘nataman, 30 kg kiyim', T0);
+    const out = await handleInbound(
+      { managerUserId: ownerId, peerId: String(PEER), anchorTgMessageId: String(anchor), origin: 'live' },
+      { callModel: scripted([{ name: 'avia_address', input: {} }, compose(`Rahmat, ma’lumotlarni oldik ${TAG}.`)]), now: () => T0 },
+    );
+    if (out.outcome !== 'draft') throw new Error(j(out));
+    const d = await draftOf(out.draftId);
+    // His ✏️ writes the address: the reply waits for him, and no case opens — a case's answer may carry no address.
+    expect(d).toMatchObject({ status: 'pending', needsOwner: true });
+    expect(d.ownerQuestion).toBe('Avia: 30 kg, qayerdan: Guangzhou — mijozga avia manzilini yozing (✏️).');
+    expect((d.policy as { forcedQuestion?: string }).forcedQuestion).toBe('avia');
+    expect(await chatCases()).toEqual([]);
+    expect(await outboxOf(d.id)).toEqual([]);
+  });
+});
+
+/**
+ * What becomes of a holding line after it is written (review SEND-3, SEND-4, SEND-5): it is taken back with the layer
+ * and with his switch, a line that dies unsent is owed again and the card never goes on promising it, and the week is
+ * given for a sentence the customer HAS, not for one still waiting in the queue.
+ */
+describe('the holding line after it is written', () => {
+  const lineOf = async (draftId: string) => (await db.select().from(agentOutbox).where(eq(agentOutbox.draftId, draftId)))[0]!;
+  /** The row settles as the pump leaves it, and the pump's own hook runs (settle-hooks `refreshCardForOutbox`). */
+  async function settles(draftId: string, set: Partial<typeof agentOutbox.$inferInsert>) {
+    const o = await lineOf(draftId);
+    await db.update(agentOutbox).set(set).where(eq(agentOutbox.id, o.id));
+    await refreshCardForOutbox(o.id);
+  }
+  const cardSays = async (caseId: string) => textOf((await caseCards(caseId))[0]!.payload);
+
+  it('sent: the card says so — and only then is the customer told, so only then does an answer keep the week', async () => {
+    await asks();
+    const kase = await onlyCase();
+    // Queued, not sent: his answer now is an ordinary reply's, a day old at most (review SEND-5).
+    expect(await caseCustomerTold(kase.id)).toBe(false);
+    await settles(kase.holdingDraftId!, { status: 'sent', sentAt: T0, tgMessageId: 9_001n });
+    expect(await caseCustomerTold(kase.id)).toBe(true);
+    expect(await cardSays(kase.id)).toContain('ℹ️ Mijozga kutish xabari yuborildi.');
+  });
+
+  it('it dies in the queue: the card says the customer was not told, and the next run owes it again (review SEND-4)', async () => {
+    await asks();
+    const kase = await onlyCase();
+    const first = kase.holdingDraftId!;
+    await settles(first, { status: 'cancelled', lastError: 'anchor_superseded' });
+    expect(await cardSays(kase.id)).toContain('ℹ️ Mijozga kutish xabari ketmadi — yuborilmay to‘xtab qoldi.');
+    expect(await cardSays(kase.id)).not.toContain('yuboriladi');
+    expect(await chatOpenCases(ownerId, PEER)).toMatchObject([{ id: kase.id, went: false, died: true }]);
+
+    // He wrote again, and the AI has nothing else to say to him: the sentence goes now.
+    const again = await inbound(`Alo? ${TAG}`, new Date(T0.getTime() + 60_000));
+    await handleInbound(
+      { managerUserId: ownerId, peerId: String(PEER), anchorTgMessageId: String(again), origin: 'live' },
+      { callModel: scripted([compose('', { reply_needed: false, reply_parts: [] })]), now: () => new Date(T0.getTime() + 60_000) },
+    );
+    const now = await caseRow(kase.id);
+    expect(now.holdingDraftId).not.toBe(first);
+    expect(await outboxOf(now.holdingDraftId!)).toEqual([{ status: 'agent', body: SENTENCE, kind: 'holding' }]);
+  });
+
+  it('«o‘zi yuborish» off takes the lone line back with the machine’s own replies (review SEND-3)', async () => {
+    await asks();
+    const kase = await onlyCase();
+    const out = await db.transaction((tx) => disarmAutoInTx(tx, 'manual', ownerId, { takeBack: true }));
+    expect(out.takenBackDraftIds).toEqual([kase.holdingDraftId]);
+    expect(await lineOf(kase.holdingDraftId!)).toMatchObject({ status: 'cancelled', lastError: expect.stringContaining(AUTO_OFF_CANCEL) });
+  });
+
+  it('his switch off takes it back too — a line riding a reply stays with its reply — and the card says so', async () => {
+    await asks();
+    const kase = await onlyCase();
+    await setHoldingOn({ id: ownerId, roles: ['super_admin'] }, false, { actorId: ownerId });
+    expect((await lineOf(kase.holdingDraftId!)).status).toBe('cancelled');
+    expect(await cardSays(kase.id)).toContain('Mijozga kutish xabari ketmadi — yuborilmay to‘xtab qoldi.');
+  });
+});
+
+/**
+ * Two hands on one chat's questions at the same instant (review DATA-2, DATA-3, DATA-4). Each test holds a row lock on a
+ * connection of its own and lets the other writer run into it: what is asked is what stands once both have finished.
+ */
+describe('a chat’s questions under two writers at once', () => {
+  /** One more waiting question of the chat, straight into the table. */
+  async function waitingCase(over: Partial<typeof agentCases.$inferInsert> = {}): Promise<string> {
+    const anchor = await inbound(`Yana bir savol ${TAG} ${++extra}`, T0);
+    const [row] = await db
+      .insert(agentCases)
+      .values({ managerUserId: ownerId, peerId: PEER, clientId, topic: 'supervisor', question: `Savol ${extra}?`, anchorTgMessageId: anchor, dedupeKey: `own:${TAG}:${extra}`, ...over })
+      .returning({ id: agentCases.id });
+    return row!.id;
+  }
+  let extra = 0;
+  const his = { get id() { return ownerId; }, roles: [], permissions: new Set<string>() };
+  /** Until some backend waits for a lock another holds — the second writer has reached the row. */
+  async function untilBlocked(): Promise<void> {
+    for (let i = 0; i < 200; i += 1) {
+      const [row] = [...(await db.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`))];
+      if (Number(row?.n) > 0) return;
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    throw new Error('nobody waited for the lock');
+  }
+  /** `held` run inside a transaction of its own connection, committed only once `then` has run. */
+  async function while_(held: (tx: Tx) => Promise<void>, then: () => Promise<void>): Promise<void> {
+    await db.transaction(async (tx) => {
+      await held(tx);
+      await then();
+    });
+  }
+
+  it('🙋 while a holding line is being written: the line does not go into the chat he took', async () => {
+    const id = await waitingCase();
+    let taken!: ReturnType<typeof takeCaseChat>;
+    let draftId = '';
+    await while_(
+      async (tx) => {
+        // The holding write's own order: the case locked, then its draft and its row — not yet committed.
+        await lockCases(tx, [id]);
+        const [d] = await tx
+          .insert(agentDrafts)
+          .values({ managerUserId: ownerId, peerId: PEER, clientId, anchorTgMessageId: 1n, status: 'approved', decidedBy: ownerId, decidedAt: T0, proposedBody: SENTENCE, policy: { system: 'holding' } as never })
+          .returning({ id: agentDrafts.id });
+        draftId = d!.id;
+        await tx.insert(agentOutbox).values({ draftId, managerUserId: ownerId, peerId: PEER, clientId, body: SENTENCE, randomId: BigInt(Date.now()) * 1000n + 7n, answersTgMessageId: 1n, queuedBy: ownerId });
+      },
+      async () => {
+        taken = takeCaseChat(his, id, { actorId: ownerId });
+        await untilBlocked();
+      },
+    );
+    expect((await taken).ok).toBe(true);
+    expect(await outboxOf(draftId)).toMatchObject([{ status: 'cancelled' }]);
+    expect((await caseRow(id)).status).toBe('closed');
+  });
+
+  it('several questions are locked in one order, so a line and a 🙋 never wait for each other', async () => {
+    const [first, second] = [await waitingCase(), await waitingCase()].sort();
+    let line!: ReturnType<typeof queueHoldingLine>;
+    await while_(
+      (tx) => lockCases(tx, [first!]),
+      async () => {
+        // The line is for the LATER id, with the earlier among its others: it must stop at the earlier, holding nothing.
+        line = queueHoldingLine({ case: { id: second!, others: [first!] }, key: 'question', locale: 'uz' }, { now: T0 });
+        await untilBlocked();
+        const free = await db.transaction((tx) => tx.execute(sql`SELECT id FROM agent_cases WHERE id = ${second}::uuid FOR UPDATE SKIP LOCKED`));
+        expect([...free]).toHaveLength(1);
+      },
+    );
+    expect(await line).toMatchObject({ ok: true });
+  });
+
+  it('an answer handed back while the chat is being taken: closed with the rest, never left open', async () => {
+    const [open, answered] = [
+      await waitingCase(),
+      await waitingCase({ status: 'answered', answer: NO, answeredBy: ownerId, answeredAt: T0, answerMessageId: 88_001n }),
+    ];
+    let taken!: ReturnType<typeof takeCaseChat>;
+    await while_(
+      (tx) => lockCases(tx, [open]),
+      async () => {
+        taken = takeCaseChat(his, open, { actorId: ownerId });
+        await untilBlocked();
+        // The sweep's net reopens it in that very moment (its job died with its process).
+        expect(await reopenAnsweredCase(answered, 88_001n, T0)).toBe('reopened');
+      },
+    );
+    expect((await taken).ok).toBe(true);
+    expect([(await caseRow(open)).status, (await caseRow(answered)).status]).toEqual(['closed', 'closed']);
+  });
+});
+
+/** The ledger's net (review DATA-7): an act whose process died before its settle does not stand «being done» for ever. */
+describe('an act that died with its process', () => {
+  it('a question whose case it did open is done, with the case; anything else is lost; a fresh one is left alone', async () => {
+    const anchor = await inbound(`Savol bor ${TAG}`, T0);
+    const act = async (question: string, createdAt: Date) => {
+      const [a] = await db
+        .insert(agentActs)
+        .values({ managerUserId: ownerId, peerId: PEER, act: 'ask_owner', position: 'ozi', status: 'approved', idemKey: `lost:${TAG}:${question}`, input: { args: { question } }, createdAt })
+        .returning({ id: agentActs.id });
+      return a!.id;
+    };
+    const old = new Date(T0.getTime() - ACT_LOST_MS - 60_000);
+    const [ran, never, fresh] = [await act(Q, old), await act('Ombor ochiqmi?', old), await act('Narx qancha turadi?', new Date(T0.getTime() - 60_000))];
+    const opened = await openCase({
+      managerUserId: ownerId, peerId: PEER, clientId, leadId: null, kind: 'question', topic: 'supervisor', question: Q,
+      anchorTgMessageId: anchor, burstSeenAt: null, runId: null, dedupeKey: questionDedupeKey(Q),
+    });
+    if (!opened.ok) throw new Error(opened.refusal);
+    await settleLostActs(T0);
+    const rows = await db.select().from(agentActs).where(inArray(agentActs.id, [ran, never, fresh]));
+    const of = (id: string) => rows.find((r) => r.id === id)!;
+    expect(of(ran)).toMatchObject({ status: 'done', caseId: opened.caseId });
+    expect(of(never)).toMatchObject({ status: 'failed', error: 'lost', caseId: null });
+    expect(of(fresh).status).toBe('approved');
   });
 });
 
@@ -718,7 +927,8 @@ describe('the week', () => {
   it('a relay keeps the week when the holding line WENT: a two-day-old line is still answered', async () => {
     await asks();
     const kase = await onlyCase();
-    expect(await caseLineWent(kase.id)).toBe(true);
+    await db.update(agentOutbox).set({ status: 'sent', sentAt: T0, tgMessageId: 9_002n }).where(eq(agentOutbox.draftId, kase.holdingDraftId!));
+    expect(await caseCustomerTold(kase.id)).toBe(true);
     await inboundAgedBy(2 * DAY_MS);
 
     const job = await answers(kase.id, NO);
@@ -731,7 +941,7 @@ describe('the week', () => {
   it('…and without it a two-day-old line is no reply to write: the case expires, and he is told to write himself', async () => {
     await asks({ reply: HELLO });
     const kase = await onlyCase();
-    expect(await caseLineWent(kase.id)).toBe(false);
+    expect(await caseCustomerTold(kase.id)).toBe(false);
     await inboundAgedBy(2 * DAY_MS);
 
     const job = await answers(kase.id, NO);
@@ -867,6 +1077,32 @@ describe('SUHBAT YOZUVI — the record', () => {
 });
 
 describe('«Savollar» on the AI page (web-cases)', () => {
+  it('a backlog: the longest waiting are drawn, the rest are counted — and no card is looked for among the notifications (review DATA-1)', async () => {
+    await db.insert(agentCases).values(
+      Array.from({ length: WEB_CASES_CAP + 3 }, (_, i) => ({
+        managerUserId: ownerId,
+        peerId: PEER,
+        topic: 'supervisor',
+        question: `Savol ${i}?`,
+        anchorTgMessageId: BigInt(i + 1),
+        askedAt: new Date(T0.getTime() - (WEB_CASES_CAP + 3 - i) * 60_000),
+        dedupeKey: `cap:${TAG}:${i}`,
+      })),
+    );
+    const seen: string[] = [];
+    const real = pgClient.unsafe.bind(pgClient);
+    const spy = vi.spyOn(pgClient, 'unsafe').mockImplementation(((query: string, ...rest: never[]) => {
+      seen.push(query);
+      return (real as (q: string, ...r: never[]) => unknown)(query, ...rest);
+    }) as never);
+    const { cases, total } = await webCases({ id: ownerId, roles: [], permissions: new Set() });
+    spy.mockRestore();
+    expect([cases.length, total]).toEqual([WEB_CASES_CAP, WEB_CASES_CAP + 3]);
+    expect(cases[0]!.cardText).toContain('Savol 0?');
+    expect(seen.length).toBeGreaterThan(WEB_CASES_CAP);
+    expect(seen.filter((q) => /\bnotifications\b/u.test(q))).toEqual([]);
+  });
+
   const viewer = (id: string, roles: string[] = []) => ({ id, roles, permissions: new Set<string>() });
 
   it('lists the account’s waiting question in the bot’s own words, with the chat’s record; buttons for its speakers alone', async () => {
@@ -874,7 +1110,7 @@ describe('«Savollar» on the AI page (web-cases)', () => {
     const kase = await onlyCase();
     const [card] = await caseCards(kase.id);
 
-    const own = (await webCases(viewer(ownerId))).filter((c) => c.id === kase.id);
+    const own = (await webCases(viewer(ownerId))).cases.filter((c) => c.id === kase.id);
     expect(own).toHaveLength(1);
     expect(own[0]).toMatchObject({ status: 'open', answerable: true, takeable: true, answer: null });
     // The bot's card, less its link line — the page links the chat itself.
@@ -884,13 +1120,13 @@ describe('«Savollar» on the AI page (web-cases)', () => {
     expect(own[0]!.record).toMatchObject({ nextStep: NEXT_STEP_WORDS.qualify, claims: [] });
 
     // Another account's reader lists none of it; the supervision view lists it with no button (not its speaker).
-    expect((await webCases(viewer(colleagueId))).some((c) => c.id === kase.id)).toBe(false);
-    const supervised = (await webCases(viewer(colleagueId, ['super_admin']))).find((c) => c.id === kase.id);
+    expect((await webCases(viewer(colleagueId))).cases.some((c) => c.id === kase.id)).toBe(false);
+    const supervised = (await webCases(viewer(colleagueId, ['super_admin']))).cases.find((c) => c.id === kase.id);
     expect(supervised).toMatchObject({ answerable: false, takeable: false });
 
     // Answered, it stays listed until the relay — his words beside it, no ✍️ left.
     await answers(kase.id, NO);
-    const waiting = (await webCases(viewer(ownerId))).find((c) => c.id === kase.id);
+    const waiting = (await webCases(viewer(ownerId))).cases.find((c) => c.id === kase.id);
     expect(waiting).toMatchObject({ status: 'answered', answer: NO, answerable: false, takeable: true });
     expect(waiting!.cardText).toContain(CASE_STATUS_LINES.answered);
   });

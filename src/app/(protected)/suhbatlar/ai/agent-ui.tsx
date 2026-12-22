@@ -251,7 +251,18 @@ export function DraftActions({
  * The box is controlled and survives a refusal (#463); the page revalidates itself (#1242). A taken chat leaves the
  * list with its card — the card going is the outcome; an answer stays, drawn as answered, with the line saying so.
  */
-export function CaseActions({ caseId, answerable, takeable }: { caseId: string; answerable: boolean; takeable: boolean }) {
+export function CaseActions({
+  caseId,
+  answerable,
+  takeable,
+  takeHours,
+}: {
+  caseId: string;
+  answerable: boolean;
+  takeable: boolean;
+  /** How long a taken chat stays a person's (limits `HUMAN_TAKEOVER_HOURS`, the server's) — said once it is taken. */
+  takeHours: number;
+}) {
   const t = useTranslations('agentAi');
   const { pending, error, note, run } = useAction();
   const [text, setText] = useState('');
@@ -299,7 +310,7 @@ export function CaseActions({ caseId, answerable, takeable }: { caseId: string; 
             className="btn-secondary"
             disabled={pending}
             data-testid="agent-case-take"
-            onClick={() => run(() => agentCaseTakeAction(caseId), () => setDone(t('caseTaken')))}
+            onClick={() => run(() => agentCaseTakeAction(caseId), () => setDone(t('caseTaken', { hours: takeHours })))}
           >
             {t('caseTake')}
           </button>

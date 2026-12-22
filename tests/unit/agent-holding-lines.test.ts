@@ -150,7 +150,7 @@ describe('the map — what a key says in which language (his 12 ⭐ a)', () => {
       expect(holdingSentence(key, 'fa')).toBeNull();
       expect(holdingSentence(key, 'zh')).toBeNull();
     }
-    expect(HOLDING_REFUSAL_WORDS.locale).toMatch(/tasdiqlanmagan/u);
+    expect(HOLDING_REFUSAL_WORDS.locale).toBe('bu tilda kutish xabari hali yo‘q');
   });
 
   it('every refusal is said in his words on the card; the fuse names its own number', () => {

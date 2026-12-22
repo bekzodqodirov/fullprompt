@@ -1,3 +1,4 @@
+import { serverSecret } from '../../platform/auth/server-mac';
 import { db, type Db, type Tx } from '../../platform/db/client';
 import { kickTelegramDrain, queueStaffTelegram } from '../../platform/notifications/staff';
 import { MASKED_PRICE, maskMoney } from './numbers';
@@ -26,7 +27,7 @@ export interface SeatCardInput {
    * The words — one string for every reader, or drawn per reader: in his sight when the card carries a figure, and to
    * HIM when it tells what a person did (card-reader.ts — «javobingiz» is only ever the answerer's own copy's word).
    */
-  text: string | ((sight: CardSight, reader: SeatReader) => string);
+  text: string | ((sight: CardSight, reader: SeatReader) => string | Promise<string>);
   /**
    * The payload beside the words. Per RECIPIENT when a button names who the card was sent to — the tariff notice's
    * «✅ Tarif to'g'ri» confirms only from the chat it went to (`bot-door.ts tariffPress`).
@@ -58,7 +59,7 @@ export async function queueSeatCard(input: SeatCardInput, handle: Db | Tx = db):
     const text =
       typeof input.text === 'string'
         ? input.text
-        : input.text(await cardSightFor(userId, handle), { id: userId, sole: soleReader(speakers, userId) });
+        : await input.text(await cardSightFor(userId, handle), { id: userId, sole: soleReader(speakers, userId) });
     const extra = typeof input.extra === 'function' ? input.extra(userId) : input.extra;
     queued += await queueStaffTelegram(handle, { userIds: [userId], type: input.type, text, ...(extra ? { extra } : {}) });
   }
@@ -91,3 +92,17 @@ export function priceWordsFor(sight: CardSight, text: string): string {
 export function hidesPrice(sight: CardSight, text: string): boolean {
   return sight === 'none' && maskMoney(text, MASKED_PRICE) !== text;
 }
+
+/**
+ * Would the ✅'s own digest TELL this reader the figure his copy hides (review LEAK-2)? The digest is over the stored
+ * words — it has to be, a press approves what goes — and it travels in the button. Under the server's key nobody can
+ * compute it (card `cardDigest`); with no key worth the name (`SESSION_SECRET` unset, or the example file's own value)
+ * it is a public hash, and the hidden price is found by trying figures until one matches. Then a copy that hides a price
+ * carries no ✅ and says why; every other copy, and every card without a price, is as it was.
+ */
+export function digestTells(sight: CardSight, text: string): boolean {
+  return serverSecret() === null && hidesPrice(sight, text);
+}
+
+/** …and what that copy says instead of the ✅ — the cure is one line of the server's `.env`. */
+export const NO_KEY_LINE = '🔒 ✅ bu nusxada chiqmaydi: serverda SESSION_SECRET sozlanmagan — narxli javobni narxni ko‘radigan odam tasdiqlaydi.';

@@ -6,7 +6,7 @@ import { HAND_BACK_RETRY_S } from './calc-loop';
 import { doerFor, personNames } from './card-reader';
 import { refreshCaseCard } from './case-card';
 import {
-  caseLineWent,
+  caseCustomerTold,
   expireAnsweredCase,
   expireUnansweredCases,
   readCase,
@@ -175,8 +175,8 @@ export async function handleCaseAnswer(job: AgentEventJob, deps: CaseAnswerDeps 
   const answeredBy = c.answeredBy;
   const escalated = c.escalatedAt !== null;
   // The clock the relay keeps (decision 48): the week only when the customer was TOLD we are asking — the case's own
-  // holding line went (`caseLineWent`); without it a week-old silence is no reply to write.
-  const week = await caseLineWent(c.id);
+  // holding line was SENT (`caseCustomerTold`); without it a week-old silence is no reply to write.
+  const week = await caseCustomerTold(c.id);
   const maxAgeMs = ownerRunMaxAgeMs({ trigger: 'case_answer', caseRelay: { caseId: c.id, week } });
   const out: RunResult = await runOwnerTriggered(
     {

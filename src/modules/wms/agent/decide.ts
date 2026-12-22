@@ -855,18 +855,23 @@ async function takeChatInTx(
       target: [agentConversations.managerUserId, agentConversations.peerId],
       set: { humanUntil: until, updatedAt: now },
     });
-  const cancelled = await tx
-    .update(agentOutbox)
-    .set({ status: 'cancelled', lastError: 'taken_over: 🙋 he took the chat over for 24 hours' })
-    .where(
-      and(
-        eq(agentOutbox.managerUserId, chat.managerUserId),
-        eq(agentOutbox.peerId, chat.peerId),
-        inArray(agentOutbox.status, [...OUTBOX_WAITING]),
-      ),
-    )
-    .returning({ draftId: agentOutbox.draftId });
-  const held = draftsOf(cancelled);
+  const withdraw = () =>
+    tx
+      .update(agentOutbox)
+      .set({ status: 'cancelled', lastError: 'taken_over: 🙋 he took the chat over for 24 hours' })
+      .where(
+        and(
+          eq(agentOutbox.managerUserId, chat.managerUserId),
+          eq(agentOutbox.peerId, chat.peerId),
+          inArray(agentOutbox.status, [...OUTBOX_WAITING]),
+        ),
+      )
+      .returning({ draftId: agentOutbox.draftId });
+  const waiting = await withdraw();
+  const closedCases = await closeCasesOfTakenChat(tx, chat, now);
+  // Again, after the cases (review DATA-2): a holding line being written held a case's lock while the chat was taken,
+  // and its message was not there to withdraw a moment ago. Nothing the machine wrote goes into a chat he took.
+  const held = draftsOf([...waiting, ...(closedCases.length > 0 ? await withdraw() : [])]);
   let own = 0;
   if (held.length > 0) {
     const mine = await tx
@@ -875,7 +880,6 @@ async function takeChatInTx(
       .where(and(inArray(agentDrafts.id, held), or(isNotNull(agentDrafts.finalBody), eq(agentDrafts.kind, 'price'))));
     own = mine.length;
   }
-  const closedCases = await closeCasesOfTakenChat(tx, chat, now);
   for (const c of closedCases) {
     await writeAudit(tx, ctx, {
       entityType: 'agent_case',
@@ -1571,10 +1575,15 @@ export async function runDraftActions(draftId: string, actor: DeciderActor): Pro
   }
 }
 
+/** Who has this card open against `actorId` right now (hand.ts) — read fresh. */
+export async function colleagueHolding(draftId: string, actorId: string, now: Date = new Date()): Promise<DraftHand | null> {
+  const [d] = await db.select({ status: agentDrafts.status, policy: agentDrafts.policy }).from(agentDrafts).where(eq(agentDrafts.id, draftId));
+  return d ? heldByOther(d, actorId, now) : null;
+}
+
 /** Why a press's compare-and-set on a live draft lost: a colleague opened the card in the same second, or it is decided. */
 async function lostTo(draftId: string, actorId: string, now: Date = new Date()): Promise<{ ok: false; code: DecideRefusal; hand?: DraftHand }> {
-  const [d] = await db.select({ status: agentDrafts.status, policy: agentDrafts.policy }).from(agentDrafts).where(eq(agentDrafts.id, draftId));
-  const hand = d ? heldByOther(d, actorId, now) : null;
+  const hand = await colleagueHolding(draftId, actorId, now);
   return hand ? { ok: false, code: 'held_by_other', hand } : { ok: false, code: 'not_live' };
 }
 

@@ -286,9 +286,11 @@ export function morningLine(f: MorningFacts, withPage: boolean): string {
   if (f.caps.length > 0) lines.push(`⛔ Chegara tugadi: ${f.caps.map((g) => `${capWordOf(g.code)} — ${g.n} ta xabar`).join(', ')}.`);
   if (f.unanswered !== null) lines.push(`Javobsiz: ${f.unanswered}.`);
   // The questions the AI put to a person that still wait (stage 1b P2) — each a card on his phone and a row on the page.
-  if (f.openQuestions !== null && f.openQuestions > 0) lines.push(`Ochiq savollar: ${f.openQuestions}.`);
+  // …said with where they stand to a reader who has the page (J17: the deputy is never sent to a door that refuses him).
+  const asks = f.openQuestions !== null && f.openQuestions > 0;
+  if (asks) lines.push(`Ochiq savollar: ${f.openQuestions}${withPage ? ' — «AI sotuvchi» sahifasi, «Savollar» bo‘limi' : ''}.`);
   if (f.unmarkedSamples !== null && f.unmarkedSamples > 0) lines.push(`Belgilanmagan tekshiruv: ${f.unmarkedSamples} ta.`);
-  if (withPage) lines.push(agentPageUrl());
+  if (withPage) lines.push(agentPageUrl(asks ? 'savollar' : undefined));
   return lines.join('\n');
 }
 

@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, gte, sql } from 'drizzle-orm';
 import { isUuidShaped } from '../../platform/audit/fields';
 import { writeAudit, type AuditContext } from '../../platform/audit/service';
 import { db, type Db, type Tx } from '../../platform/db/client';
-import { agentActionRights, agentActs } from '../../platform/db/schema';
+import { agentActionRights, agentActs, agentCases } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
 import { caseQuestionRefusal, foldQuestion, openCase, questionDedupeKey, type OpenCaseRefusal } from './cases';
 import { AGENT_CONFIG_AUDIT_ID, agentEngineReady, agentEngineReadyOn, mayGovernAgent } from './config';
@@ -407,6 +407,49 @@ async function settle(actId: string, act: ParsedAct, chat: ActChat): Promise<Act
     .set({ status: 'failed', error: ran.refusal })
     .where(and(eq(agentActs.id, actId), eq(agentActs.status, 'approved')));
   return { ok: false, refusal: 'failed', actId, error: ran.refusal };
+}
+
+/** An act's own work is seconds, and the run that asked for it minutes: one still «being done» after this is lost. */
+export const ACT_LOST_MS = 15 * 60_000;
+
+/**
+ * The ledger's net (review DATA-7): an act whose process died between its row and its settle — a deploy, a kill — stood
+ * «being done» for ever, and nothing looked. The minute sweep settles it by what is there: a question whose case the
+ * act did open is `done`, with the case it opened (the case card reads the cited lines off it); anything else is
+ * `failed`, `lost`. Never run again from here: whether it ran is what nobody knows. Returns how many it settled.
+ */
+export async function settleLostActs(now: Date): Promise<number> {
+  if (!(await agentEngineReady())) return 0;
+  const cutoff = new Date(now.getTime() - ACT_LOST_MS).toISOString();
+  const lost = await db
+    .select()
+    .from(agentActs)
+    .where(and(eq(agentActs.status, 'approved'), sql`coalesce(${agentActs.decidedAt}, ${agentActs.createdAt}) < ${cutoff}::timestamptz`))
+    .limit(50);
+  for (const a of lost) {
+    const question = (a.input as { args?: { question?: unknown } } | null)?.args?.question;
+    const [opened] =
+      a.act === 'ask_owner' && typeof question === 'string'
+        ? await db
+            .select({ id: agentCases.id })
+            .from(agentCases)
+            .where(
+              and(
+                eq(agentCases.managerUserId, a.managerUserId),
+                eq(agentCases.peerId, a.peerId),
+                eq(agentCases.dedupeKey, questionDedupeKey(question)),
+                gte(agentCases.askedAt, a.createdAt),
+              ),
+            )
+            .limit(1)
+        : [];
+    await db
+      .update(agentActs)
+      .set(opened ? { status: 'done', caseId: opened.id, result: { caseId: opened.id }, doneAt: now } : { status: 'failed', error: 'lost' })
+      .where(and(eq(agentActs.id, a.id), eq(agentActs.status, 'approved')));
+  }
+  if (lost.length > 0) logger.warn({ n: lost.length }, '[agent] acts settled by the sweep — their process died with them');
+  return lost.length;
 }
 
 /** A person's move of an `asked` act, compare-and-set, audited in the same transaction. False = it was gone. */

@@ -5,11 +5,11 @@ import { agentCases, agentConversations, agentDrafts, agentOutbox, tgMessages } 
 import { getSetting, readAgentHoldingOn } from '../../platform/settings/service';
 import { tashkentDay, tashkentDayStart } from '../../platform/time/tashkent';
 import { autoPressStandsInTx, readAutoConfig, workAccountOf } from './auto-send';
-import { caseLineWentSql, pointCaseHolding } from './cases';
+import { caseLineDiedSql, caseLineWentSql, lockCases, pointCaseHolding } from './cases';
 import { agentEngineReady, agentRunning, readAgentConfig } from './config';
 import { AGENT_LIMITS } from './limits';
 import type { AgentLocale } from './locale';
-import { insertTurnRows, mintRandomId, partKindSql } from './outbox-parts';
+import { draftsOf, insertTurnRows, loneHoldingSql, mintRandomId, OUTBOX_WAITING, partKindSql } from './outbox-parts';
 import { releaseAt } from './send-step';
 import { sendWindowFor } from './send-window';
 import { OUTBOX_GOING } from './today';
@@ -84,7 +84,7 @@ export const HOLDING_REFUSAL_WORDS: Record<HoldingRefusal, string> = {
   sending_off: 'yuborish o‘chirilgan',
   taken_over: 'suhbatni odam olgan',
   muted: 'AI bu suhbatda o‘chirilgan',
-  locale: 'bu tildagi kutish xabari hali tasdiqlanmagan',
+  locale: 'bu tilda kutish xabari hali yo‘q',
   fuse: `bugun bu mijozga ${AGENT_LIMITS.holdingPerChatPerDay} ta kutish xabari ketdi`,
 };
 
@@ -176,6 +176,8 @@ export interface OpenCaseLine {
   holdingStatus: string | null;
   /** Its line is on its way or out (`caseLineWentSql`) — one line per case. */
   went: boolean;
+  /** Its line was written and died before it reached the customer (`caseLineDiedSql`) — he was told nothing. */
+  died: boolean;
 }
 
 /**
@@ -191,12 +193,13 @@ export async function chatOpenCases(managerUserId: string, peerId: bigint): Prom
       holdingDraftId: agentCases.holdingDraftId,
       holdingStatus: agentDrafts.status,
       went: sql<boolean>`${caseLineWentSql}`,
+      died: sql<boolean>`${caseLineDiedSql}`,
     })
     .from(agentCases)
     .leftJoin(agentDrafts, eq(agentDrafts.id, agentCases.holdingDraftId))
     .where(and(eq(agentCases.managerUserId, managerUserId), eq(agentCases.peerId, peerId), eq(agentCases.status, 'open')))
     .orderBy(desc(agentCases.askedAt), desc(agentCases.id));
-  return rows.map((r) => ({ ...r, went: r.went === true }));
+  return rows.map((r) => ({ ...r, went: r.went === true, died: r.died === true }));
 }
 
 /**
@@ -230,9 +233,10 @@ interface HoldingSubject {
  */
 export async function queueHoldingLine(
   input: HoldingFor & { key: HoldingKey; locale: AgentLocale },
-  opts: { now?: Date } = {},
+  // The RUN's own moment, required (review DATA-2): a 🙋 pressed while the run worked outranks what was queued before
+  // the press (send-step `approvedBeforePress`), and a write stamped with its own later second would outrank the press.
+  { now }: { now: Date },
 ): Promise<HoldingWrite> {
-  const now = opts.now ?? new Date();
   const subject = await subjectOf(input);
   if ('refusal' in subject) return { ok: false, refusal: subject.refusal };
   const decision = await holdingFor({ key: input.key, locale: input.locale, managerUserId: subject.managerUserId, peerId: subject.peerId, now });
@@ -244,6 +248,8 @@ export async function queueHoldingLine(
     // «O‘zi yuborish» FIRST, as the machine's press takes it (the layer's row FOR SHARE): a disarm committed since the
     // decision wins, one that comes after waits for this write.
     if (await autoPressStandsInTx(tx, subject.managerUserId)) return { ok: false, refusal: 'not_armed' };
+    // Every question the sentence answers for, in the one order all writers take them (cases `lockCases`).
+    if ('case' in input) await lockCases(tx, [input.case.id, ...(input.case.others ?? [])]);
     const still = await subjectStands(input, tx);
     if (still !== null) return { ok: false, refusal: still };
     const [draft] = await tx
@@ -301,6 +307,21 @@ export async function queueHoldingLine(
     });
     return { ok: true, draftId };
   });
+}
+
+/**
+ * His switch turned off (`agent_holding_on`): the lines written ALONE and not yet gone are withdrawn with it (review
+ * SEND-3) — «off» on the page and a sentence sent an hour later are two answers to one question. One riding a reply
+ * goes or stays with its reply, which somebody decided. Returns the drafts, for their cases' cards.
+ */
+export async function withdrawLoneHoldingLines(handle: Db | Tx = db): Promise<string[]> {
+  if (!(await agentEngineReady())) return [];
+  const rows = await handle
+    .update(agentOutbox)
+    .set({ status: 'cancelled', lastError: 'holding_off' })
+    .where(and(inArray(agentOutbox.status, [...OUTBOX_WAITING]), loneHoldingSql))
+    .returning({ draftId: agentOutbox.draftId });
+  return draftsOf(rows);
 }
 
 /** The subject as read before the write — or why it takes no holding line now. */
@@ -375,7 +396,8 @@ async function draftHeldBy(draftId: string, handle: Db | Tx = db): Promise<boole
   const rows = await handle.execute<{ held: boolean }>(sql`
     SELECT EXISTS (
       SELECT 1 FROM agent_drafts h
-       WHERE h.status = 'approved' AND h.policy ->> 'holdingFor' = ${draftId}
+       -- \`?\` first: the index is the few drafts that name one (0155 \`agent_drafts_holding_for_idx\`, review DATA-6).
+       WHERE h.policy ? 'holdingFor' AND h.policy ->> 'holdingFor' = ${draftId} AND h.status = 'approved'
          AND EXISTS (
            SELECT 1 FROM agent_outbox o
             WHERE o.draft_id = h.id AND o.status IN (${sql.join(OUTBOX_GOING.map((s) => sql`${s}`), sql`, `)})

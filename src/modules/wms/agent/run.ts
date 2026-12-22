@@ -32,10 +32,9 @@ import { chinaMentions, namedOrigins, originMentions } from './origin';
 import { asksIfBot, draftWorthy, mentionsRail, RAIL_OWNER_QUESTION } from './worthy';
 import { linesAfterOurSends, linesFirstJudged, systemLocaleOf, systemReasonOf, systemReplyFor } from './system-reply';
 import { burstSeenAt, customerLabel, draftFromRun, writeDraft, writeNotice, type CalcChainOver, type ComposedAction, type WriteDraftResult } from './drafts';
-import { chatOpenCases, holdingFor, liveHolding, queueHoldingLine, type HoldingDecision, type HoldingWrite, type OpenCaseLine } from './holding';
+import { chatOpenCases, holdingFor, liveHolding, queueHoldingLine, type HoldingDecision, type HoldingRefusal, type HoldingWrite, type OpenCaseLine } from './holding';
 import { rememberRecord } from './record';
 import { modelRecordOf, type ModelRecord } from './record-text';
-import type { CaseTold } from './case-card';
 import { knownNamesFor } from './chat-names';
 import { answerHoldsFigure, ownerPersonalOf } from './owner-answer';
 import type { AnswerMark, ForcedQuestion, NoteCode, SystemReplyReason } from './types';
@@ -1290,6 +1289,9 @@ export function withAviaRule(
   ctx: Pick<AgentContext, 'burst' | 'messages' | 'measures' | 'lastQuote'>,
   act: { priceArmed: boolean },
 ): ComposeReply {
+  // The model's own question for the address (tools `avia_address`, review REG-1): it stands in every chat, as its
+  // `needs_owner` always has — a rail question the rule before this one forced keeps its name, and both are asked.
+  if (loop.outcomes.some((o) => o.aviaAddress)) return withAviaQuestion(c, aviaCargoOf(loop, ctx));
   // A rail chat's question is the rail one — unless the CHAT chose the flight (#1540: «Poyezd kerak emas,
   // avia bilan»). Not this run's own avia figure: in a rail chat it never goes out (`memoryFor`).
   if (railChat(ctx, c) && chatRoadOf(ctx, { tools: [], outcomes: [] }) !== 'air') return c;
@@ -2007,19 +2009,6 @@ export function withTurn(c: ComposeReply, max: number, holding: string | null = 
 }
 
 /**
- * After a run's draft (or its «no reply»), what the chat's questions to a person still owe (stage 1b P2), read FRESH —
- * the write may have carried a line, pressed it, or found his ✏️ in the way:
- *
- * - a holding line goes ALONE for the open cases still owed (`owedAlone`), one line answering for all of them
- *   (`others`); a case closed since the read (`gone`) passes the turn to the next;
- * - else, for a draft a rule held for his ✏️ (rail's price, the flight's address — the customer waits for him too), the
- *   draft's own line — one line per turn: when a case's line was tried, it told the customer;
- * - and every case this run OPENED gets its card, saying whether the customer was told (`toldOf`).
- *
- * Logged, never thrown: the reply is written already, and the sweep writes a card a crash left out (case-card
- * `cardMissingCases`). A line write that THROWS reads «failed» on the card, never «told».
- */
-/**
  * The chat's record after a run (stage 1b P2, record `rememberRecord`): the step it named, and — from a run offered the
  * record — the goal and the claims it noted, each claim's line resolved here from the run's own history and only to a
  * CUSTOMER line. Nothing one migration behind (no record was read). Never throws: the writer swallows its own failure.
@@ -2041,6 +2030,20 @@ async function rememberRun(ctx: AgentContext, compose: ComposeReply, runId: stri
   });
 }
 
+/**
+ * After a run's draft (or its «no reply»), what the chat's questions to a person still owe (stage 1b P2), read FRESH —
+ * the write may have carried a line, pressed it, or found his ✏️ in the way:
+ *
+ * - a holding line goes ALONE for the open cases still owed (`owedAlone`), one line answering for all of them
+ *   (`others`); a case closed since the read (`gone`) passes the turn to the next;
+ * - else, for a draft a rule held for his ✏️ (rail's price, the flight's address — the customer waits for him too), the
+ *   draft's own line — one line per turn: when a case's line was tried, it told the customer;
+ * - and every case this run OPENED gets its card, which says what became of the line (case-card `toldFrom`) — or, when
+ *   none could be written, why (`refusalOfWrite`, kept on the case).
+ *
+ * Logged, never thrown: the reply is written already, and the sweep writes a card a crash left out (case-card
+ * `cardMissingCases`). A line write that THROWS reads «failed» on the card, never «told».
+ */
 async function afterQuestions(
   ctx: AgentContext,
   asked: readonly { id: string; created: boolean }[],
@@ -2053,7 +2056,7 @@ async function afterQuestions(
     const open = await chatOpenCases(ctx.managerUserId, ctx.peerId);
     const owed = open.filter((l) => owedAlone(l, askedIds));
     const locale = systemLocaleOf(customerLocaleOf(ctx).locale, ctx.customerScript);
-    let lone: CaseTold = null;
+    let refused: HoldingRefusal | 'failed' | null = null;
     let tried = false;
     const covered = new Set<string>();
     for (let i = 0; i < owed.length; i++) {
@@ -2062,7 +2065,7 @@ async function afterQuestions(
       const w = await lineAlone({ case: { id: head.id, others }, key: 'question', locale }, now, ctx);
       if (w !== 'failed' && !w.ok && w.refusal === 'gone') continue;
       tried = true;
-      lone = toldOfWrite(w);
+      refused = refusalOfWrite(w);
       for (const id of [head.id, ...others]) covered.add(id);
       break;
     }
@@ -2072,10 +2075,7 @@ async function afterQuestions(
     const opened = asked.filter((a) => a.created);
     if (opened.length > 0) {
       const { writeCaseCard } = await import('./case-card');
-      for (const a of opened) {
-        const line = open.find((l) => l.id === a.id);
-        await writeCaseCard(a.id, { told: toldOf(line, draft.draftId, covered.has(a.id) ? lone : null) });
-      }
+      for (const a of opened) await writeCaseCard(a.id, { refusal: covered.has(a.id) ? refused : null });
     }
   } catch (err) {
     logger.warn({ err, managerUserId: ctx.managerUserId }, '[agent] a question’s holding line or card not written');
@@ -2099,48 +2099,33 @@ async function lineAlone(
 /**
  * Does this open case owe a line ALONE, after the write (stage 1b P2)? Never once its line went (`went`: one line per
  * case). A question asked THIS run is owed unless a reply nobody has decided yet carries its line (`liveHolding` — the
- * write just pointed it there, or his ✏️ holds it); a case asked earlier only when the reply that carried its line was
- * replaced before it went (`superseded`). Nothing else re-owes a line: a reply he rejected or took over, a line that
- * failed or was cancelled, a case whose line was refused — the customer is not told twice of one question by a retry.
+ * write just pointed it there, or his ✏️ holds it); a case asked earlier only when the customer was told nothing by no
+ * decision of a person: the reply that carried its line was replaced before it went (`superseded`), or the line itself
+ * died in the queue (`died` — he wrote again before it left, it grew too old, Telegram refused it; review SEND-4).
+ * Nothing else re-owes a line: a reply he rejected or took over, one whose words he replaced, a case whose line was
+ * refused.
  */
-export function owedAlone(l: Pick<OpenCaseLine, 'id' | 'went' | 'holdingStatus'>, askedIds: ReadonlySet<string>): boolean {
+export function owedAlone(l: Pick<OpenCaseLine, 'id' | 'went' | 'died' | 'holdingStatus'>, askedIds: ReadonlySet<string>): boolean {
   if (l.went) return false;
-  return (askedIds.has(l.id) && !liveHolding(l.holdingStatus)) || l.holdingStatus === 'superseded';
+  return (askedIds.has(l.id) && !liveHolding(l.holdingStatus)) || l.holdingStatus === 'superseded' || l.died;
 }
 
 /**
  * Does this open case's line ride the reply about to be written (stage 1b P2, BEFORE the write)? A question asked this
  * run, or one whose line rode a reply the new one replaces — `superseded`, or the chat's `pending` reply, which
- * `createDraft` supersedes on this very write (at most one live reply per chat). Never a reply under his ✏️: the write
- * finds it and writes nothing (`editing`).
+ * `createDraft` supersedes on this very write (at most one live reply per chat) — and one whose line died before it
+ * reached the customer (`died`, `owedAlone`'s own). Never a reply under his ✏️: the write finds it and writes nothing
+ * (`editing`).
  */
-export function ridesNext(l: Pick<OpenCaseLine, 'id' | 'went' | 'holdingStatus'>, askedIds: ReadonlySet<string>): boolean {
+export function ridesNext(l: Pick<OpenCaseLine, 'id' | 'went' | 'died' | 'holdingStatus'>, askedIds: ReadonlySet<string>): boolean {
   if (l.went) return false;
-  return askedIds.has(l.id) || l.holdingStatus === 'superseded' || l.holdingStatus === 'pending';
+  return askedIds.has(l.id) || l.holdingStatus === 'superseded' || l.holdingStatus === 'pending' || l.died;
 }
 
-/** A lone line's write as the case's card says it: told (alone), why not — or nothing to say (`gone`). */
-export function toldOfWrite(w: HoldingWrite | 'failed'): CaseTold {
-  if (w === 'failed') return { ok: false, refusal: 'failed' };
-  if (w.ok || w.refusal === 'held') return { ok: true, withReply: false };
-  return w.refusal === 'gone' ? null : { ok: false, refusal: w.refusal };
-}
-
-/**
- * What a case's card says of the customer (stage 1b P2), from the case as the post-write read found it: its line rode
- * the reply this run WROTE (told with the reply); a lone line was tried for it (`lone`, that write's word); its line is
- * on its way or waits on an undecided reply (told); else nothing — the card says no word of a line (a case closed
- * meanwhile goes with its own status).
- */
-export function toldOf(
-  line: Pick<OpenCaseLine, 'holdingDraftId' | 'holdingStatus' | 'went'> | undefined,
-  writtenDraftId: string | null,
-  lone: CaseTold,
-): CaseTold {
-  if (!line) return null;
-  if (writtenDraftId !== null && line.holdingDraftId === writtenDraftId) return { ok: true, withReply: true };
-  if (lone !== null) return lone;
-  return line.went || liveHolding(line.holdingStatus) ? { ok: true, withReply: false } : null;
+/** Why a lone line was not written, for its case's card — null when one was, stands already (`held`), or has no case (`gone`). */
+export function refusalOfWrite(w: HoldingWrite | 'failed'): HoldingRefusal | 'failed' | null {
+  if (w === 'failed') return 'failed';
+  return w.ok || w.refusal === 'held' || w.refusal === 'gone' ? null : w.refusal;
 }
 
 /**

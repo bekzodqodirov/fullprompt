@@ -6,14 +6,14 @@ import { kickTelegramDrain, queueStaffTelegram } from '../../platform/notificati
 import { offerStandsSql, releasedOfferWhere } from '../calc/workspace';
 import { autoPayload } from './auto-card';
 import { countdownMayRide, recordAutoVerdictInTx, settleSupersededAuto, type AutoPlan } from './auto-send';
-import { cardAsks, cardDrawsSend, cardExtra, cardTeaches, digestBody } from './card';
+import { cardAsks, cardDrawsSend, cardExtra, cardTeaches, digestBody, joinedBody } from './card';
 import { deedsOf, renderDraftCardFull, type DraftRow } from './card-io';
 import { personNames, soleReader } from './card-reader';
 import { lockCaseForRelay, markCaseRelayed, pointCaseHolding } from './cases';
 import { bindMoved, chatIdentity, identityLabel, type AgentContext } from './context';
 import { cardSightFor, mayApprove, recipientsOf, seatSpeakers, type CardSight } from './speakers';
 import { estimatesStand } from './estimate-check';
-import { notifySeatCard, priceWordsFor } from './seat-cards';
+import { digestTells, notifySeatCard, priceWordsFor } from './seat-cards';
 import { draftsOf, OUTBOX_WAITING } from './outbox-parts';
 import type { PolicyMemory } from './policy-input';
 import type { PolicyResult } from './policy';
@@ -470,7 +470,7 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
       // A card too long to show what ✅ approves draws no ✅ — the text says so, and the keyboard agrees (card-io). The
       // length is the recipient's own: a figure masked for the VED is a longer text than the figure.
       const { text, tooLong } = renderDraftCardFull(row, null, [], { reader, deputyLine: deputy, auto, sight });
-      const sendable = cardDrawsSend({ blocked: row.blocked || tooLong, status: row.status, ownText: false });
+      const sendable = cardDrawsSend({ blocked: row.blocked || tooLong || digestTells(sight, joinedBody(row)), status: row.status, ownText: false });
       const extra = {
         ...cardExtra({
           id: row.id,

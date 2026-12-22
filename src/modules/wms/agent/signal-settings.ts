@@ -150,5 +150,11 @@ export async function setTurnMaxParts(actor: Actor, raw: string, ctx: AuditConte
 export async function setHoldingOn(actor: Actor, on: boolean, ctx: AuditContext): Promise<boolean> {
   await assertMayTune(actor);
   await writeChanged(actor, ctx, { agent_holding_on: on === true });
+  // Off takes back the sentences written alone and not yet gone (review SEND-3), and each question's card says so.
+  if (on !== true) {
+    const { withdrawLoneHoldingLines } = await import('./holding');
+    const { refreshCasesHeldBy } = await import('./case-card');
+    for (const draftId of await withdrawLoneHoldingLines()) await refreshCasesHeldBy(draftId);
+  }
   return on === true;
 }

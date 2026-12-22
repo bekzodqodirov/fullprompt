@@ -5,7 +5,7 @@ import { agentAutoConfig, agentAutoVerdicts, agentConfig, agentDrafts, agentOutb
 import { logger } from '../../platform/logger';
 import { canLogInSql } from '../../platform/users/login';
 import type { ForcedOffReason } from './forced-off';
-import { draftsOf, onePerDraft, OUTBOX_WAITING } from './outbox-parts';
+import { draftsOf, loneHoldingSql, onePerDraft, OUTBOX_WAITING } from './outbox-parts';
 
 /**
  * Whether the AI sotuvchi runs, from whose account, and who may say so.
@@ -379,7 +379,9 @@ export async function disarmAutoInTx(
       .where(
         and(
           inArray(agentOutbox.status, [...OUTBOX_WAITING]),
-          sql`EXISTS (SELECT 1 FROM agent_auto_verdicts v WHERE v.draft_id = ${agentOutbox}.draft_id AND v.state = 'pressed')`,
+          // …and the holding lines the code sent alone (stage 1b P2, review SEND-3): nobody pressed them and no verdict
+          // names them, but they go only while the layer is armed — the same machine, taken back with it.
+          sql`(EXISTS (SELECT 1 FROM agent_auto_verdicts v WHERE v.draft_id = ${agentOutbox}.draft_id AND v.state = 'pressed') OR ${loneHoldingSql})`,
         ),
       )
       .returning({ draftId: agentOutbox.draftId });
