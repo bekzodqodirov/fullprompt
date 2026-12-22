@@ -32,6 +32,7 @@ beforeAll(async () => {
     .values({
       clientId,
       warehouseId: wh!.id,
+      kind: 'issued_to_client',
       personName: 'x',
       personPhone: '',
       createdBy: user!.id,
