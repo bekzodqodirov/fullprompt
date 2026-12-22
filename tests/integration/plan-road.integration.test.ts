@@ -381,12 +381,11 @@ describe('the loading ends without the road part (4a)', () => {
     };
     const cameAt = goods.findIndex((r) => r[0]!.includes(first.code));
     const notCameAt = goods.findIndex((r) => r[0]!.startsWith('Не пришло / Did not come'));
-    // The lot's own (Chinese) name rides the first row of each block: no good
-    // is the name on the cartons, and the agent reads Chinese.
-    expect(under(cameAt)).toEqual([['Товар А\nНа коробке / On the carton: 路上的货', '2', '20', '0.12']]);
+    // The tarkib's goods alone: the warehouse's word is on no paper (2026-12-22).
+    expect(under(cameAt)).toEqual([['Товар А', '2', '20', '0.12']]);
     expect(goods[cameAt]![0]).toContain('2 Коробок / Boxes · 20.0 кг · 0.120 м³');
     expect(under(notCameAt)).toEqual([
-      ['Товар А\nНа коробке / On the carton: 路上的货', '1', '10', '0.06'],
+      ['Товар А', '1', '10', '0.06'],
       ['Товар Б', '1', '10', '0.06'],
       ['Товар В', '1', '10', '0.06'],
     ]);

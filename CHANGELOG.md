@@ -13,6 +13,37 @@ kerak … yuklarni usha yerdan tushirib oladi».
 - **«Topshirish»dan ro'yxat olib tashlandi.** Qidiruvda qoldi: mijozning yuki hali qabul qilinmagan mashinada bo'lsa,
   «topilmadi» emas, qaysi mashinada ekani chiqadi.
 
+## 2026-12-22 — Tarkib xitoycha ham, «tax refund» so'z bilan, mijozning o'z invoysi
+
+So'rovingiz: 5, 6 va 8-bandlar. Javoblaringiz: xitoycha nomni tarjimon qiladi, AI tekshiradi, odam shart emas (5.1);
+yuklash ekranida ham faqat tarkib (5.2); eski tarkiblarni ham AI tarjima qilsin; qolgani yulduzcha.
+
+**Bitta migratsiya: 0155** — deploydan keyin son **156** bo'lishi kerak. Qadamlar: `docs/UPDATE.md` → «Tarkib xitoycha,
+mijoz invoysi».
+
+### Tarkib
+- **Har bir tovarning xitoycha nomi o'zi yoziladi.** VED ruscha nomni saqlaydi, bir-ikki daqiqada xitoychasi chiqadi:
+  avval tarjimon, keyin AI tekshiradi va xatosini o'zi to'g'rilaydi. Hech narsa bosilmaydi.
+- **Eski tarkiblar ham** deploydan keyin o'zi tarjima bo'ladi (har 10 daqiqada 200 tagacha nom).
+- **Tarkib qo'yilgan lotda skladchi yozgan nom endi hech qayerda chiqmaydi**: ostatka, plan, yuklash va tushirish,
+  mashina, topshirish, hisobotlar, manifest, packing listlar, agent Exceli. Hammasida «键盘 (Клавиатура)».
+  Agent faylidagi «На коробке: …» qatori ham olib tashlandi.
+- Skladchining so'zi faqat uning o'z joylarida qoldi: karobka stikeri, lotni tahrirlash oynasi va qidiruv.
+- Xitoychasi hali tayyor bo'lmasa, tarkibning ruscha nomi bir o'zi turadi.
+
+### Tax refund
+- Agent Exceli, ikkala packing list va manifestda tovar nomidan oldin **«退税 / Tax refund»** yoziladi. Invoysda
+  hozirgidek alohida ustunda, tovar nomi toza qoladi.
+
+### «Invoysni mijoz o'zi beradi»
+- Prixod kartasida yangi belgi (logist, VED yoki shu prixodning o'z sotuvchisi qo'yadi) va mijoz invoysini yuklash joyi.
+- Belgili prixod **bizning invoysga kirmaydi**. Packing list va manifestda qoladi, yonida «客户自带发票 / Инвойс клиента».
+- Mijoz invoysi yuk qaysi mashinada bo'lsa, o'sha mashinaning «Bojxona» bo'limida ko'rinadi. Yuk boshqa mashinaga
+  o'tsa, invoys ham o'zi bilan o'tadi.
+- Invoys hali yuklanmagan bo'lsa, mashina kartasi va «Jo'natish» ogohlantiradi, lekin to'xtatmaydi.
+- Belgi hujjatlar agentga ketgandan keyin o'zgarsa, logist va VEDga Telegramda xabar boradi.
+- Belgi qo'yilganda «rastamojkani kim qiladi» ham o'zi «mijoz»ga o'tadi.
+
 ## 2026-12-23 — Zaxira har kuni Telegramga
 
 So'rovingiz: «har kuni kechga backup olib uni telegramda adminga tashlab qoyadgan qila olasanmi», javobingiz:

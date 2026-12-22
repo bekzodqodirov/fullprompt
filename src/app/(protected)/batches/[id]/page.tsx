@@ -191,7 +191,7 @@ export default async function BatchDetailPage({ params }: { params: Promise<{ id
                             while one stands — and the count never truncates
                             away (LotGoodsName). */}
                         <Link href={`/receipts/${lot.receiptId}`} className="block">
-                          <LotGoodsName zh={lot.productNameZh} ru={lot.shownNameRu ?? lot.productNameRu} />
+                          <LotGoodsName zh={lot.shownNameZh ?? lot.productNameZh} ru={lot.shownNameRu ?? lot.productNameRu} />
                         </Link>
                       </td>
                       <td className="p-2 text-right font-semibold">

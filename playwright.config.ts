@@ -76,6 +76,8 @@ export default defineConfig({
       // by the hour of the run (liveness `livenessOn`, #183). The spec that
       // draws the row puts it in and takes it out itself.
       AGENT_LIVENESS: 'off',
+      // No spec asks a public translator for a tarkib's Chinese name (0155).
+      TARKIB_ZH: 'off',
       // The evening's dump to Telegram: this server has a bot token and no dumps, so the sweep would complain by
       // the hour of the run (backup/telegram `backupTelegramOn`, #183).
       BACKUP_TELEGRAM: 'off',
