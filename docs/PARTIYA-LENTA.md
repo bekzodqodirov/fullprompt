@@ -2,7 +2,7 @@
 
 His words: «partiyada ichidagilar bojxona mashina degan joylar bor, shular qatoriga lenta qoshishimiz kerak … historyni
 ushlab turishi uchun va filelarni saqlashimiz uchun … va note shu partiyaga tegishli notelar misol uchun yozib qoyib nima
-bolganini … keyin qarab eslab olgani». Answered «hammassi yulduzcha. ha sen taklifingni qosh». BUILT, migration 0156.
+bolganini … keyin qarab eslab olgani». Answered «hammassi yulduzcha. ha sen taklifingni qosh». BUILT, migration 0157.
 
 ## His answers — binding
 

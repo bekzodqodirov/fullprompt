@@ -53,6 +53,8 @@ import { BackLink } from '@/components/back-link';
 import { compactUsd, num } from '@/components/charts/format';
 import { truckRoadWords } from '@/components/truck-road';
 import { BatchActions } from './batch-actions';
+import { factoryAwaitedByTruck, planFactoryReady } from '@/modules/wms/planning/factory';
+import { awaitedLines } from '@/modules/wms/planning/factory-view';
 import { planRoadReady, roadOwedForTruck } from '@/modules/wms/planning/road';
 import { countryKey } from '@/modules/wms/batches/country-key';
 import { clientInvoicesOnTruck } from '@/modules/wms/receipts/client-invoice';
@@ -213,6 +215,9 @@ export async function BatchCard({
   const roadOwed = loadingNow
     ? await roadOwedForTruck(db, await planRoadReady(), batch.id, batch.originWarehouseId)
     : { lots: [], codes: [], capped: false };
+  const factoryOwed = loadingNow
+    ? awaitedLines((await factoryAwaitedByTruck(db, await planFactoryReady(), [batch.id])).get(batch.id) ?? [])
+    : [];
   const unloadingNow = ['in_transit', 'arrived'].includes(batch.status);
   const departed = batch.departedAt !== null;
   const cancelled = batch.status === 'cancelled';
@@ -691,6 +696,16 @@ export async function BatchCard({
                   labels={lot.trucks}
                   empty="—"
                 />
+              </p>
+            ))}
+          </div>
+        )}
+        {/* Factory cargo of the plan, not received here yet (docs/ZAVOD-PLANDA.md). */}
+        {factoryOwed.length > 0 && (
+          <div className="rounded-lg border border-warn/40 bg-warn/10 p-2 text-sm" data-testid="batch-factory-owed">
+            {factoryOwed.map((load) => (
+              <p key={load.id} className="break-words">
+                🏭 {t('factoryOwedLine', { cargo: load.cargo, n: load.boxes, trip: load.trip })}
               </p>
             ))}
           </div>

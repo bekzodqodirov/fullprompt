@@ -1306,6 +1306,8 @@
       "validation": "请检查数据",
       "crate_not_available": "木箱不在此仓库或已被占用",
       "crate_on_another_plan": "木箱已在另一份未结计划中",
+      "factory_gone": "该工厂货物已不能列入计划（车次已结束或货物已到）——请刷新列表",
+      "factory_taken": "该工厂货物已在另一辆车的计划中",
       "plan_has_batch": "计划已批准，请取消其批次",
       "plan_not_cancellable": "此计划无法取消",
       "reason_required": "请填写原因"
@@ -1581,7 +1583,8 @@
       "batch_has_charges": "该批次已向客户计费",
       "batch_has_moved_boxes": "箱子已进入下一环节",
       "reason_required": "请填写原因",
-      "road_owed_open": "请先点“装车完成”——计划中的货物还在途中"
+      "road_owed_open": "请先点“装车完成”——计划中的货物还在途中",
+      "factory_owed_open": "请先点“装车完成”——计划中的工厂货物尚未到"
     },
     "startUnloading": "卸货（扫码）",
     "transitReport": "在途",
@@ -1762,10 +1765,13 @@
       "capped": "仅显示最早的 {n} 辆车。",
       "filters": "筛选",
       "loadedNoPlan": "已装 {boxes}箱 · {cargo}",
-      "roadOwed": "+{n} 在途"
+      "roadOwed": "+{n} 在途",
+      "factoryOwed": "+{n} 来自工厂"
     },
     "finishSummaryRoad": "{n} 箱在途未到",
+    "finishSummaryFactory": "工厂货物未到：{cargo}",
     "roadOwedLine": "在途待到：{lot} · {n} 箱（{trucks}）",
+    "factoryOwedLine": "等待工厂货物：{cargo} · {n} 箱（{trip}）",
     "number": {
       "stateReturned": "♻️ 编号 {number} 已收回 — 下一辆车将使用它",
       "stateReturnedTaken": "♻️ 编号 {number} 曾已收回，但之后车辆 {name} 在途中使用了它 — 不会再分配给其他车辆",
@@ -1846,7 +1852,8 @@
       "forbidden": "无权限。"
     },
     "roadNotLanded": "这箱还在 {truck} 车上——请先在卸车时收货",
-    "roadOwedLine": "在途待到：{lot} · {n} 箱（{trucks}）"
+    "roadOwedLine": "在途待到：{lot} · {n} 箱（{trucks}）",
+    "factoryOwedLine": "等待工厂货物：{cargo} · {n} 箱（{trip}）"
   },
   "unloading": {
     "title": "卸货",
@@ -7516,5 +7523,27 @@
       "priceVoided": "价格作废：{client} — {amount}",
       "other": "更改：{what}"
     }
+  },
+  "planFactory": {
+    "title": "工厂来货（{n}）",
+    "hint": "勾选后，货物在本仓库收货时会自动归入这辆车。",
+    "whole": "整个车次",
+    "notLeft": "尚未出发",
+    "onRoad": "在途",
+    "arrived": "已到达",
+    "taken": "已在 {truck} 计划中",
+    "kgUnknown": "重量未知",
+    "m3Unknown": "体积未知",
+    "bothUnknown": "重量/体积未知",
+    "kgPartly": "{n} 箱重量未知",
+    "m3Partly": "{n} 箱体积未知",
+    "totalUnknown": "工厂货物的重量/体积不完整——合计只含已知部分",
+    "failed": "工厂车次列表未能加载",
+    "cardTitle": "工厂来货",
+    "promised": "{n} 箱",
+    "awaited": "待到 {n}",
+    "came": "已到 {n}",
+    "missed": "未到 {n}",
+    "missedHint": "未到的货物可列入下一个计划。"
   }
 }

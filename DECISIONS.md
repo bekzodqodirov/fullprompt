@@ -11681,3 +11681,33 @@ of the page it comes from.
 1939. **A file is as private as the narrowest tab that lists it.** Sellers have opened the truck card since 0150, and the
 attachment door let whoever opens the card read its files by address. His 1.1 a («sotuvchilar ko'rmaydi») would have hidden
 a list whose every entry was one URL away, so the read door and the upload door ask the tab's question now.
+
+## Zavod reyslari planda (2026-12-22, migration 0156) — `docs/ZAVOD-PLANDA.md`
+
+(Numbered past the open pull requests, which hold #1917-#1938.)
+
+1940. **A plan may name cargo that has no carton yet, and the promise lives beside the plan's lines, not in them.** His
+2.1 a. A plan line names a lot, and a factory's load has none until a warehouse receives it — a line with a null lot would
+have been read by every reader of a plan. `plan_factory_loads` holds the promise per (version, trip, owner);
+`plan_factory_lots` remembers which ordinary line each received lot became. Reverses answer 2 a of 2026-10-27.
+
+1941. **The grain is the owner's whole load (2.3 a).** «60 of 100» would need somebody to say WHICH sixty at the receive
+door, on a phone, before the truck is loaded. Whole loads need nothing said there.
+
+1942. **Offering reserves nothing; approval does.** The shelf's own rule. Two plans may offer one trip to the agent, the
+first approval owes it, the second is refused by the name of the truck that has it.
+
+1943. **What is awaited is read off the trip's open lines, never subtracted.** «Promised − came» says «10 more» for ever
+about a factory that said 100 and sent 90.
+
+1944. **Everything that came goes (2.4 a), and a recount moves the truck.** The claim is bounded by the prixod, not by the
+factory's figure; the logists get one message per truck saying what the factory said and what came.
+
+1945. **An unsaid kilo is a word.** `sumGoods` carries how many cartons have no kg and no m³; every total that includes
+factory cargo says it is partial. A 0 there is how an overloaded truck looks half empty.
+
+1946. **Departure refuses while a load is owed; «Yuklash tugadi» is where a person says «it did not come».** Leaving would
+otherwise strand the promise on a truck that is gone, and the next plan could not take the cargo.
+
+1947. **A void takes the costs' lock before it gives the planned cartons back.** `releaseReceipt` locks cartons, and a
+re-split holds the cost and writes onto the carton: the other order is a deadlock (`lockCostsTouchingLots`' own reason).

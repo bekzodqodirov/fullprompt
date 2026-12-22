@@ -377,8 +377,8 @@ export interface CargoMeasure {
 export type CargoLine =
   | { kind: 'planNone' }
   | { kind: 'loadedNoPlan'; loaded: CargoMeasure }
-  | { kind: 'plan'; planned: CargoMeasure; road: number }
-  | { kind: 'loaded'; loaded: CargoMeasure; planned: CargoMeasure; all: boolean; road: number }
+  | { kind: 'plan'; planned: CargoMeasure; road: number; factory: number }
+  | { kind: 'loaded'; loaded: CargoMeasure; planned: CargoMeasure; all: boolean; road: number; factory: number }
   | { kind: 'rode'; rode: CargoMeasure }
   | { kind: 'unloaded'; off: number; rode: CargoMeasure };
 
@@ -394,22 +394,26 @@ export function cargoLineOf(card: {
    * «rejasiz»; a truck owed cartons is never «hammasi yuklandi».
    */
   roadOwed?: number;
+  /** The same for cargo a factory trip is bringing (docs/ZAVOD-PLANDA.md). */
+  factoryOwed?: number;
 }): CargoLine | null {
   if (card.status === 'forming' || card.status === 'loading') {
     const load = card.load;
     const road = card.roadOwed ?? 0;
+    const factory = card.factoryOwed ?? 0;
     if (!card.hasPlan) {
       return load && load.loaded.boxes > 0 ? { kind: 'loadedNoPlan', loaded: load.loaded } : { kind: 'planNone' };
     }
     const none = { boxes: 0, kg: 0, m3: 0 };
-    if ((!load || load.planned.boxes === 0) && road === 0) return { kind: 'planNone' };
-    if (card.status === 'forming' || !load) return { kind: 'plan', planned: load?.planned ?? none, road };
+    if ((!load || load.planned.boxes === 0) && road === 0 && factory === 0) return { kind: 'planNone' };
+    if (card.status === 'forming' || !load) return { kind: 'plan', planned: load?.planned ?? none, road, factory };
     return {
       kind: 'loaded',
       loaded: load.loaded,
       planned: load.planned,
-      all: road === 0 && load.loaded.boxes === load.planned.boxes,
+      all: road === 0 && factory === 0 && load.loaded.boxes === load.planned.boxes,
       road,
+      factory,
     };
   }
   if (!card.rode) return null;
