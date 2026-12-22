@@ -56,6 +56,7 @@ import {
   agentCalcLinks,
   agentConfig,
   agentConversations,
+  agentDesignations,
   agentDrafts,
   agentOffers,
   agentOutbox,
@@ -2231,5 +2232,96 @@ describe('fix pass 5 — the VED answer’s price is never dropped for good besi
     expect(said.text).toContain('VED narxini yozmadi');
     expect(said.text).toContain('Narxni o‘zingiz bering: 💵');
     expect(said.priceable).toBe(true);
+  });
+});
+
+describe('law 4 on the words a press and a seat card say (review LEAK-1)', () => {
+  // The VED's price and the markup rule are the owner's alone (his answer 17 «VED narxi va mijoz narxi birga — faqat
+  // sizda»): a seller (sight `own`) and the VED (`none`) read neither the figure NOR the words that name them — a
+  // refusal saying «VED javobi yoki ustama o‘zgardi» tells the seller there is a VED floor under his price and a
+  // markup on top of it. The holder here is a super_admin (`all`) and keeps every word.
+  const VED_WORDS = /ustama|VED\s+narx|VED\s+chegirma|VED\s+\d/iu;
+
+  /** The AI seat on the holder's account, the seller its only supervisor: every card of the seat reaches the seller. */
+  async function withColleagueSeat<T>(fn: () => Promise<T>): Promise<T> {
+    const before = await db.select().from(agentDesignations).where(eq(agentDesignations.topic, 'supervisor'));
+    await putSetting(AGENT_SEAT_KEY, holderId);
+    await db.delete(agentDesignations).where(eq(agentDesignations.topic, 'supervisor'));
+    await db.insert(agentDesignations).values({ topic: 'supervisor', userId: colleagueId, rank: 1 });
+    try {
+      return await fn();
+    } finally {
+      await db.delete(agentDesignations).where(eq(agentDesignations.topic, 'supervisor'));
+      if (before.length) await db.insert(agentDesignations).values(before);
+      await putSetting(AGENT_SEAT_KEY, null);
+    }
+  }
+
+  /** Every AgentCalcAnswered text one person was told about one job, oldest first. */
+  const saidTo = async (userId: string, requestId: string) =>
+    (
+      await db
+        .select({ payload: notifications.payload })
+        .from(notifications)
+        .where(and(eq(notifications.userId, userId), eq(notifications.type, 'AgentCalcAnswered'), sql`${notifications.payload}->>'requestId' = ${requestId}`))
+        .orderBy(notifications.createdAt)
+    ).map((n) => (n.payload as { text: string }).text);
+
+  it('his ✅ refused because the VED answer or the markup moved: the seller pressing it reads neither — the owner keeps his words', async () => {
+    const c = await answeredChain();
+    const id = await priceDraft(c);
+    await putSetting('agent_calc_markup_value', '12');
+    expect(await draftOfferStands(id)).toBe('calc_price_moved');
+    await withColleagueSeat(async () => {
+      const press = await agentPress(colleagueId, 's', id, await digestOf(id));
+      const said = [press.toast, press.reply ?? '', press.editClosed ?? ''].join('\n');
+      expect(said, said).not.toMatch(VED_WORDS);
+      expect(said).toMatch(/narx hisobi o‘zgardi/iu);
+      // The refusal moved nothing: the owner's own press on the same card still reads the words he set.
+      const own = await agentPress(holderId, 's', id, await digestOf(id));
+      expect(own.toast).toContain('VED javobi yoki ustama o‘zgardi');
+    });
+  });
+
+  it('the seat card the seller gets when the markup cannot be read: no markup word — the owner reads where to fix it', async () => {
+    await withColleagueSeat(async () => {
+      const c = await answeredChain();
+      await markup('percent', 'oops');
+      await announceAgentCalc(c.requestId, 'done', {}, { enqueue: async () => {}, now: T0 });
+      const said = await saidTo(colleagueId, c.requestId);
+      expect(said.length).toBeGreaterThan(0);
+      for (const text of said) expect(text, text).not.toMatch(VED_WORDS);
+      expect(said.join('\n')).toContain('AI narx aytmaydi');
+    });
+  });
+
+  it('the seat card the seller gets when the AI did not write the VED price: «narxni», never «VED narxini»', async () => {
+    await withColleagueSeat(async () => {
+      const c = await answeredChain();
+      await db
+        .insert(agentConversations)
+        .values({ managerUserId: holderId, peerId: c.chat.peer, humanUntil: new Date(Date.now() + DAY) })
+        .onConflictDoUpdate({ target: [agentConversations.managerUserId, agentConversations.peerId], set: { humanUntil: new Date(Date.now() + DAY) } });
+      const out = await handleCalcAnswer(
+        { managerUserId: holderId, peerId: String(c.chat.peer), requestId: c.requestId, sourceKey: `calc:${c.requestId}:answer` },
+        { callModel: scripted(PRICED('1359')), now: () => T0 },
+      );
+      expect(out).toMatchObject({ outcome: 'refused', reason: 'human_active' });
+      const said = (await saidTo(colleagueId, c.requestId)).filter((t) => t.includes('AI mijozga'));
+      expect(said.length).toBeGreaterThan(0);
+      for (const text of said) expect(text, text).not.toMatch(VED_WORDS);
+      expect(said.join('\n')).toContain('AI mijozga narxni yozmadi');
+    });
+  });
+
+  it('a VED note on the answer reaches the seller verbatim — the mapping rewords our sentences, never the VED’s own words', async () => {
+    await withColleagueSeat(async () => {
+      const c = await answeredChain();
+      await db.update(calcRequests).set({ answerNote: 'Mijoz bilan avval gaplashib oling, sertifikat kerak' }).where(eq(calcRequests.id, c.requestId));
+      await announceAgentCalc(c.requestId, 'done', { amountText: '160 $' }, { enqueue: async () => {}, now: T0 });
+      const said = (await saidTo(colleagueId, c.requestId)).join('\n');
+      expect(said).toContain('📝 VED izohi: «Mijoz bilan avval gaplashib oling, sertifikat kerak»');
+      expect(said).not.toMatch(VED_WORDS);
+    });
   });
 });

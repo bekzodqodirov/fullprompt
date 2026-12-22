@@ -21,6 +21,7 @@ import { outboxTurnRowFor } from './outbox-parts';
 import { MASKED_PRICE, maskMoney } from './numbers';
 import type { PolicyHit } from './policy';
 import { cardSightFor, mayApprove, seatSpeakers, type CardSight, type Speakers } from './speakers';
+import { sightWords } from './sight-words';
 
 /**
  * The card's IO: render a draft's card from its STORED row and put it where
@@ -86,8 +87,9 @@ export interface CardRenderOptions {
   /**
    * Law 4 (speakers `CardSight`, his answer 17): which figures THIS reader may see on the card. Absent = `all`, the
    * card as it always was — the server's own renders (the machine press's fit check, his own text's answer) and the
-   * account holder's copy. `own` draws no VED figure (`calcLine`); `none` no VED figure and no money figure anywhere
-   * (`sightedInput`). The keyboard and the ✅'s digest never read this: they are built from the stored draft.
+   * account holder's copy. `own` draws no VED figure (`calcLine`) and reads the server's sentences in words that name
+   * neither the VED's price nor the markup (`sightedInput`, sight-words `sightWords`); `none` reads the same words and no
+   * money figure anywhere. The keyboard and the ✅'s digest never read this: they are built from the stored draft.
    */
   sight?: CardSight;
   /**
@@ -112,7 +114,7 @@ function pauseWords(min: number): string {
   return min >= 60 && min % 60 === 0 ? `${min / 60} soat` : `${min} daqiqa`;
 }
 
-const CANCEL_WORDS: Record<string, string> = {
+export const CANCEL_WORDS: Record<string, string> = {
   agent_off: "AI o'chirildi",
   owner_changed: "akkaunt o'zgardi",
   sending_disabled: "yuborish o'chirilgan",
@@ -197,7 +199,7 @@ export function answeredNow(d: Pick<DraftRow, 'status' | 'policy'>): boolean {
  * approved a reply to as answered. Each said as itself — «Mijoz yana yozdi»
  * would send him looking for a message that is not there.
  */
-const STALE_WORDS: Record<
+export const STALE_WORDS: Record<
   | SupersededStale
   | 'recalc'
   | 'avia_rate'
@@ -536,30 +538,41 @@ function tryCard(c: CardInput): string | null {
 }
 
 /**
- * The card as a reader with sight `none` may read it (law 4, his answer 17 «VED narxi va mijoz narxi birga — faqat
- * sizda»): every money figure in every part of its text becomes «(narx — suhbatda)» — the reply he approves, the
- * numbers line, the notes («💳 Kartaga yozildi: …»), our last reply, the customer's own lines (a customer quoting our
- * price back is our price). WIDER than the plan's §5 sentence (which named `lastOut` alone): every other part carries
- * the same figure, and a mask on one of five is no mask. What is left is what he approves — the words, the goods, the
- * volume, the days; he may still press ✅ on it (answer 17 «ha»).
+ * The card as a reader below `all` may read it (law 4, his answer 17 «VED narxi va mijoz narxi birga — faqat sizda»).
  *
- * The figure is found by the policy's own reader (numbers.ts `maskMoney`), never a regex here. A `number_unsourced`
- * reason prints the ledger's raw figure, which may carry no currency of its own («480»): the money raws are matched
- * as written first, and only then is the rest of the reason masked. `all` and `own` return the input as it is —
- * `own` differs only by the VED's line, which `renderDraftCardFull` leaves out before this runs.
+ * WORDS, `own` and `none` alike (review LEAK-1): every sentence the server wrote — the title, the status line, the
+ * reasons, the notes, the ledger's sources, the actions, the question to him — is said by `sightWords`, which names
+ * what happened and never that the price is the VED's figure with a markup («🧮 VED narxi + ustama» reads «🧮 Narx
+ * javobi»). The parts somebody else wrote are never re-worded: the reply he approves and its gloss, our last reply, the
+ * customer's lines.
+ *
+ * FIGURES, `none` only: every money figure in every part of its text becomes «(narx — suhbatda)» — the reply he
+ * approves, the numbers line, the notes («💳 Kartaga yozildi: …»), our last reply, the customer's own lines (a customer
+ * quoting our price back is our price). WIDER than the plan's §5 sentence (which named `lastOut` alone): every other
+ * part carries the same figure, and a mask on one of five is no mask. What is left is what he approves — the words, the
+ * goods, the volume, the days; he may still press ✅ on it (answer 17 «ha»). The figure is found by the policy's own
+ * reader (numbers.ts `maskMoney`), never a regex here. A `number_unsourced` reason prints the ledger's raw figure,
+ * which may carry no currency of its own («480»): the money raws are matched as written first, and only then is the
+ * rest of the reason masked. `own` keeps every client figure — and loses the VED's line, which `renderDraftCardFull`
+ * leaves out before this runs.
  */
 export function sightedInput(input: CardInput, sight: CardSight): CardInput {
-  if (sight !== 'none') return input;
-  const mask = (t: string) => maskMoney(t, MASKED_PRICE);
-  const moneyRaws = input.ledger
-    .filter((e) => e.kind === 'money')
-    .map((e) => e.raw.trim())
-    .filter((r) => r !== '')
-    // The longest first: «1 480 $» is matched before «480».
-    .sort((a, b) => b.length - a.length);
+  if (sight === 'all') return input;
+  const said = (t: string) => sightWords(t, sight);
+  const saidInline = (t: string) => sightWords(t, sight, { inline: true });
+  const mask = sight === 'none' ? (t: string) => maskMoney(t, MASKED_PRICE) : (t: string) => t;
+  const moneyRaws =
+    sight !== 'none'
+      ? []
+      : input.ledger
+          .filter((e) => e.kind === 'money')
+          .map((e) => e.raw.trim())
+          .filter((r) => r !== '')
+          // The longest first: «1 480 $» is matched before «480».
+          .sort((a, b) => b.length - a.length);
   const maskHit = (h: PolicyHit): PolicyHit => {
     if (!h.detail) return h;
-    let detail = h.detail;
+    let detail = saidInline(h.detail);
     for (const raw of moneyRaws) {
       if (detail === raw || detail.startsWith(`${raw} `)) {
         detail = MASKED_PRICE + detail.slice(raw.length);
@@ -570,21 +583,23 @@ export function sightedInput(input: CardInput, sight: CardSight): CardInput {
   };
   return {
     ...input,
-    statusLine: input.statusLine === null ? null : mask(input.statusLine),
+    title: mask(said(input.title)),
+    statusLine: input.statusLine === null ? null : mask(said(input.statusLine)),
     blocks: input.blocks.map(maskHit),
     warnings: input.warnings.map(maskHit),
-    notes: input.notes.map(mask),
+    notes: input.notes.map((n) => mask(said(n))),
     reply: mask(input.reply),
     gloss: input.gloss === null ? null : mask(input.gloss),
     ledger: input.ledger.map((e) => ({
       ...e,
-      raw: e.kind === 'money' ? MASKED_PRICE : mask(e.raw),
-      source: e.source === null ? null : mask(e.source),
+      raw: sight === 'none' && e.kind === 'money' ? MASKED_PRICE : mask(e.raw),
+      source: e.source === null ? null : mask(saidInline(e.source)),
     })),
-    actions: input.actions.map(mask),
-    ownerQuestion: input.ownerQuestion === null ? null : mask(input.ownerQuestion),
+    actions: input.actions.map((a) => mask(said(a))),
+    ownerQuestion: input.ownerQuestion === null ? null : mask(said(input.ownerQuestion)),
     lastOut: input.lastOut === null ? null : mask(input.lastOut),
     customerLines: input.customerLines.map(mask),
+    ...(typeof input.remedy === 'string' ? { remedy: said(input.remedy) } : {}),
   };
 }
 
@@ -651,7 +666,8 @@ export function renderDraftCardFull(
   const p = (d.policy ?? {}) as Partial<DraftPolicyJson>;
   const card = p.card ?? { customerLabel: '—', lastOut: null, customerLines: [] };
   const live = d.status === 'pending' || d.status === 'editing';
-  // Law 4 (§5): the VED's line is the `all` reader's alone; `none` reads no money anywhere (`sightedInput`).
+  // Law 4 (§5): the VED's line is the `all` reader's alone; below it the server's words name no VED price and no markup,
+  // and `none` reads no money anywhere (`sightedInput`).
   const sight = opts.sight ?? 'all';
   const input = (sendable: boolean): CardInput => ({
     customerLabel: card.customerLabel,

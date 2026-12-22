@@ -34,6 +34,7 @@ import type { Ineligible } from './eligibility';
 import type { RunDeps, RunResult } from './run';
 import { notifySeatCard, priceWordsFor } from './seat-cards';
 import { cardReaders, maySpeakForSeat, type CardSight } from './speakers';
+import { sightWords } from './sight-words';
 
 /**
  * The calculation loop (his 8, regression-5, money-4, money-7).
@@ -511,7 +512,11 @@ async function queueCalcAnswer(
   deps: AnnounceDeps,
 ): Promise<SightText | null> {
   const { CALC_PRICE_REFUSAL_WORDS, calcPriceFor, readMarkupRule } = await import('./calc-price');
-  if ((await readMarkupRule()) === null) return same(`⚠️ AI narx aytmaydi: ${CALC_PRICE_REFUSAL_WORDS.markup_unreadable}. Narx bersangiz bo'ladi.`);
+  // Both refusals in each reader's words (law 4, review LEAK-1): below the owner they say the price stopped, never that
+  // the price is the VED's figure with a markup on it (sight-words `sightWords`). The VED's own note stays as he typed it.
+  if ((await readMarkupRule()) === null) {
+    return (sight) => `⚠️ AI narx aytmaydi: ${sightWords(CALC_PRICE_REFUSAL_WORDS.markup_unreadable, sight, { inline: true })}. Narx bersangiz bo'ladi.`;
+  }
   if (!agentRunning(config) || config.ownerUserId !== link.managerUserId) return null;
   // The submitting reply never went: the customer was promised nothing — the announcement alone. His ✏️ words went in
   // its place: the price below refuses `owner_words`, said in words with the 💵 door.
@@ -521,7 +526,9 @@ async function queueCalcAnswer(
   if (!priced.ok) {
     // The VED's note to the seller is what stopped the machine (fix pass 4): printed for HIM here, beside the refusal.
     const note = priced.reason === 'answer_noted' ? await answerNoteOf(requestId) : null;
-    return same(`🤖 AI narx aytmaydi: ${CALC_PRICE_REFUSAL_WORDS[priced.reason]}.${note ? `\n📝 VED izohi: «${note}»\n` : ' '}Narx bersangiz bo'ladi.`);
+    const reason = priced.reason;
+    return (sight) =>
+      `🤖 AI narx aytmaydi: ${sightWords(CALC_PRICE_REFUSAL_WORDS[reason], sight, { inline: true })}.${note ? `\n📝 VED izohi: «${note}»\n` : ' '}Narx bersangiz bo'ladi.`;
   }
   const mark = priced.prices.find((p) => p.requestId === requestId) ?? priced.prices[0]!;
   const job: AgentCalcAnswerJob = {
@@ -765,11 +772,13 @@ export function calcAnswerWhy(out: RunResult): string | null {
 /** The price is held behind another waiting reply (fix pass 5): said once, with when it comes and the 💵 door. */
 async function tellCalcAnswerHeld(job: AgentCalcAnswerJob): Promise<void> {
   const identity = await chatIdentity(job.managerUserId, BigInt(job.peerId));
+  const label = identityLabel(identity);
   await notifySeatCard({
     managerUserId: job.managerUserId,
     type: 'AgentCalcAnswered',
-    text:
-      `⏳ AI mijozga VED narxini hali yozmadi — ${identityLabel(identity)}\nSabab: ${OTHER_LIVE_WORDS}.\n` +
+    // The server's sentence in each reader's words (law 4, review LEAK-1); the customer's label is never reworded.
+    text: (sight) =>
+      `${sightWords('⏳ AI mijozga VED narxini hali yozmadi', sight)} — ${label}\nSabab: ${OTHER_LIVE_WORDS}.\n` +
       'U hal bo‘lgach AI narxni o‘zi yozadi (✅, ❌ yoki muddati o‘tgach). O‘zingiz bermoqchi bo‘lsangiz — 💵.',
     extra: { requestId: job.requestId, priceable: true, event: 'done' },
   });
@@ -778,10 +787,13 @@ async function tellCalcAnswerHeld(job: AgentCalcAnswerJob): Promise<void> {
 /** The VED answer's follow-up: no price was drafted for the customer, and why — with the 💵 door (`priceable`). */
 async function tellCalcAnswer(job: AgentCalcAnswerJob, why: string): Promise<void> {
   const identity = await chatIdentity(job.managerUserId, BigInt(job.peerId));
+  const label = identityLabel(identity);
   await notifySeatCard({
     managerUserId: job.managerUserId,
     type: 'AgentCalcAnswered',
-    text: `🤖 AI mijozga VED narxini yozmadi — ${identityLabel(identity)}\nSabab: ${why}.\nNarxni o‘zingiz bering: 💵.`,
+    // As the held notice above: the server's words per reader, the customer's label as it is.
+    text: (sight) =>
+      `${sightWords('🤖 AI mijozga VED narxini yozmadi', sight)} — ${label}\nSabab: ${sightWords(why, sight, { inline: true })}.\nNarxni o‘zingiz bering: 💵.`,
     extra: { requestId: job.requestId, priceable: true, event: 'done' },
   });
 }

@@ -65,6 +65,7 @@ import { priceDraftFromText, type PriceDraftResult } from './calc-loop';
 import { withdrawRepliesFor } from './drafts';
 import { notifySeatCard, priceWordsFor } from './seat-cards';
 import { cardReaders, cardSightOf, mayApproveKnowledge, maySpeakForSeat, type CardSight } from './speakers';
+import { sightWords } from './sight-words';
 import { editAgentCopies, type AgentCopy } from './purge';
 import { confirmTariff, TariffConfirmError, type TariffConfirmRefusal } from './tariff-watch';
 import type { PolicyHit } from './policy';
@@ -150,7 +151,7 @@ export interface AgentTextAnswer {
 export const PRICE_HIDDEN_WORDS =
   'Bu javobdagi narx sizga ko‘rinmaydi — matnni o‘zgartira olmaysiz, faqat ✅ yoki ❌. «(narx — suhbatda)» matnga qo‘shilmaydi.';
 
-const DECIDE_WORDS: Record<DecideRefusal, string> = {
+export const DECIDE_WORDS: Record<DecideRefusal, string> = {
   not_found: 'Qoralama topilmadi.',
   not_account_holder: 'Bu qoralamani faqat akkaunt egasi tasdiqlaydi (AI raqamida — «Kim javob beradi»dagi rahbar va o‘rinbosar).',
   agent_off: "AI sotuvchi o'chirilgan.",
@@ -301,6 +302,11 @@ export function humanTakeoverWords(withdrawn: { total: number; own: number } | u
 export async function agentPress(staffId: string, op: AgentOp, id: string, digest: string | undefined): Promise<PressAnswer> {
   const actor = await deciderFor(staffId);
   const ctx = { actorId: staffId };
+  // The answer is read by the PRESSER (law 4, his answer 17; review LEAK-1): below the owner's sight a refusal names
+  // what happened to the price and never that it was the VED's figure with a markup (sight-words `sightWords`). The
+  // sight is his stored grants — the one his card was drawn in (decide `price_hidden` asks the same).
+  const sight = cardSightOf(actor.permissions);
+  const refusal = (code: DecideRefusal) => sightWords(DECIDE_WORDS[code], sight);
   switch (op) {
     case 's': {
       const r = await decideDraft(actor, id, 'send', { digest: digest ?? null }, ctx);
@@ -311,8 +317,8 @@ export async function agentPress(staffId: string, op: AgentOp, id: string, diges
           const toast = r.code === 'budget_spent' ? '⛔ Chegara tugadi' : '⛔ Yuborish o‘chirilgan';
           // In the PRESSER's sight (law 4, stage 1b P3): the deputy who is the VED reads «(narx — suhbatda)» where a
           // client price stands — the text to send by hand is then the holder's, as the card he pressed already said.
-          const text = d ? priceWordsFor(cardSightOf(actor.permissions), joinedBody(d)) : '';
-          return { toast, reply: `${DECIDE_WORDS[r.code]}\n\n${text}`, quotes: { draftId: id, parts: ['reply'] } };
+          const text = d ? priceWordsFor(sight, joinedBody(d)) : '';
+          return { toast, reply: `${refusal(r.code)}\n\n${text}`, quotes: { draftId: id, parts: ['reply'] } };
         }
         if (r.code === 'stale_card') {
           // The press named a card that has changed since it was drawn — or one signed under a key that moved (the
@@ -323,10 +329,12 @@ export async function agentPress(staffId: string, op: AgentOp, id: string, diges
           await refreshAgentCard(id).catch((err: unknown) => logger.warn({ err, draftId: id }, '[agent] stale card not redrawn'));
         }
         const words =
-          r.code === 'superseded' ? (SUPERSEDED_WORDS[r.detail as SupersededDetail] ?? DECIDE_WORDS.superseded) : DECIDE_WORDS[r.code];
+          r.code === 'superseded'
+            ? sightWords(SUPERSEDED_WORDS[r.detail as SupersededDetail] ?? DECIDE_WORDS.superseded, sight)
+            : refusal(r.code);
         return {
           toast: words.slice(0, 190),
-          reply: r.code === 'listener_behind' ? DECIDE_WORDS.listener_behind : undefined,
+          reply: r.code === 'listener_behind' ? refusal('listener_behind') : undefined,
           ...(RETIRING.has(r.code) ? { dropEditOf: id, editClosed: `✏️ ${words} Endi shu botga yozganingiz bu kartaga qo‘yilmaydi.` } : {}),
         };
       }
@@ -336,7 +344,7 @@ export async function agentPress(staffId: string, op: AgentOp, id: string, diges
     }
     case 'e': {
       const r = await decideDraft(actor, id, 'edit', {}, ctx);
-      if (!r.ok) return { toast: DECIDE_WORDS[r.code].slice(0, 190) };
+      if (!r.ok) return { toast: refusal(r.code).slice(0, 190) };
       const [d] = await db.select({ finalBody: agentDrafts.finalBody, proposedBody: agentDrafts.proposedBody }).from(agentDrafts).where(eq(agentDrafts.id, id));
       // His words go as ONE message (turn `partsOf`): the box he copies from is the turn joined, never the card's
       // separator (stage 1b P1) — a separator pasted back would go to the customer as text.
@@ -354,7 +362,7 @@ export async function agentPress(staffId: string, op: AgentOp, id: string, diges
     case 'r':
     case 'h': {
       const r = await decideDraft(actor, id, op === 'r' ? 'reject' : 'human', {}, ctx);
-      if (!r.ok) return { toast: DECIDE_WORDS[r.code].slice(0, 190) };
+      if (!r.ok) return { toast: refusal(r.code).slice(0, 190) };
       // ❌ on a reply the machine approved took that reply back (decide `afterMachinePress`, fix pass A, C3).
       // …and a ✍️ armed for THIS draft is over too (spec §2.2): its question was decided.
       if (op === 'r') return { toast: r.status === 'cancelled' ? AUTO_TAKEN_BACK_TOAST : '❌ Rad etildi', drop: 'agent_edit', dropEditOf: id };
@@ -438,7 +446,7 @@ export async function agentPress(staffId: string, op: AgentOp, id: string, diges
       // its live drafts withdrawn and its open questions closed in one transaction (`takeCaseChat`). A case card has
       // no draft of its own, so there is no machine reply of THIS card to report (the draft door's `autoReply`).
       const r = await takeCaseChat(actor, id, ctx);
-      if (!r.ok) return { toast: caseTakeWords(r).slice(0, 190) };
+      if (!r.ok) return { toast: sightWords(caseTakeWords(r), sight).slice(0, 190) };
       const taken = humanTakeoverWords(r.withdrawn);
       return { toast: taken.toast.slice(0, 190), ...(taken.reply ? { reply: taken.reply } : {}), dropCaseOf: id.toLowerCase() };
     }
@@ -749,7 +757,7 @@ export async function agentText(
   if (target.kind === 'agent_edit') {
     const draftId = target.payload.draftId!;
     const r = await submitOwnText(actor, draftId, text, ctx);
-    if (!r.ok) return { text: r.code === 'not_live' ? OWN_TEXT_NOT_LIVE : DECIDE_WORDS[r.code] };
+    if (!r.ok) return { text: r.code === 'not_live' ? OWN_TEXT_NOT_LIVE : sightWords(DECIDE_WORDS[r.code], cardSightOf(actor.permissions)) };
     // A ✅ only where the card draws one (C9): «tekshirib ✅ bosing» promised it over a text
     // the owner subset had blocked, and the card's ✅ was an edited message somewhere above.
     if (r.blocked || !r.digest) return { text: ownTextBlocked(r.blocks ?? []) };

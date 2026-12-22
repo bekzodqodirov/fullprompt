@@ -13,6 +13,8 @@ import { agentOnSince, unansweredLines } from './liveness';
 import { turnReachedSql, turnStatusSql } from './outbox-parts';
 import { SAMPLE_UNMARKED } from './sample';
 import { agentPageReaders, agentPageUrl } from './signals';
+import { sightWords } from './sight-words';
+import { cardSightFor } from './speakers';
 import { capWordOf } from './today';
 
 /**
@@ -305,7 +307,10 @@ export async function sendMorningLine(now: Date = new Date()): Promise<number> {
   const recipients = await designated('supervisor');
   const readers = await agentPageReaders(recipients, config);
   for (const userId of recipients) {
-    await notifyStaffTelegram({ userIds: [userId], type: 'AgentMorning', text: morningLine(facts, readers.has(userId)) });
+    // In the reader's own words (law 4, his answer 17; review LEAK-1): a reply held because the VED's answer or the
+    // markup moved is counted for the deputy too, as «the price's calculation moved» — never as the VED's figure.
+    const text = sightWords(morningLine(facts, readers.has(userId)), await cardSightFor(userId));
+    await notifyStaffTelegram({ userIds: [userId], type: 'AgentMorning', text });
   }
   logger.info({ day: facts.day, drafts: facts.drafts, went: facts.went, recipients: recipients.length }, '[agent] morning line');
   return recipients.length;

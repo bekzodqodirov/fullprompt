@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -32,6 +32,7 @@ import { __restoreAgentConfig, readAgentConfig, type AgentConfig } from '@/modul
 import { createDraft } from '@/modules/wms/agent/drafts';
 import { MASKED_PRICE } from '@/modules/wms/agent/numbers';
 import type { PolicyMemory } from '@/modules/wms/agent/policy-input';
+import { CALC_PRICE_MANY } from '@/modules/wms/agent/run';
 import { cardSightFor, type CardSight } from '@/modules/wms/agent/speakers';
 
 /** The law, role by role, as he answered it — written out, never derived from the grants `cardSightFor` reads. */
@@ -82,10 +83,15 @@ let configSnapshot: AgentConfig | null = null;
 let designationSnapshot: (typeof agentDesignations.$inferSelect)[] = [];
 let seatSettingWas: unknown = null;
 
-async function minted(label: string, n: number, role: RoleCode | null): Promise<string> {
+/**
+ * The person is named by NUMBER, never by the role key: the users stay behind deactivated (the audit FK), the
+ * audit page's person filter lists them, and CI runs Playwright on this same database — a name carrying
+ * «warehouse_manager» was the first `getByText('warehouse')` on /admin/audit and turned the smoke spec red.
+ */
+async function minted(n: number, role: RoleCode | null): Promise<string> {
   const [u] = await db
     .insert(users)
-    .values({ phone: `+99833${SUFFIX}${n}`, fullName: `Ko‘rish ${label} ${SUFFIX}`, passwordHash: 'x' })
+    .values({ phone: `+99833${SUFFIX}${n}`, fullName: `Ko‘rish ${n} ${SUFFIX}`, passwordHash: 'x' })
     .returning({ id: users.id });
   if (role) {
     const r = await db.query.roles.findFirst({ where: eq(roles.code, role) });
@@ -108,7 +114,7 @@ const policy = () =>
   ({ blocks: [], warnings: [], ledger: [], memory: MEMORY, card: CARD, notes: ['💳 Kartaga yozildi: 1 380 $'] }) as never;
 
 /** A reply quoting a client price, on the card a VED answer drew — through the real writer of the first copy. */
-async function pricedDraft(manager: string): Promise<string> {
+async function pricedDraft(manager: string, pol: unknown = policy()): Promise<string> {
   peerSeq += 1n;
   anchorSeq += 1n;
   const written = await createDraft({
@@ -127,7 +133,7 @@ async function pricedDraft(manager: string): Promise<string> {
     category: 'price',
     confidence: 0.9,
     nextStep: null,
-    policy: policy(),
+    policy: pol as never,
     blocked: false,
     needsOwner: false,
     ownerQuestion: null,
@@ -176,9 +182,9 @@ beforeAll(async () => {
   const [seat] = await db.select({ value: settings.value }).from(settings).where(eq(settings.key, AGENT_SEAT_KEY));
   seatSettingWas = seat ? seat.value : null;
   let n = 10;
-  for (const role of ROLE_CODES) byRole.set(role, await minted(role, n++, role));
-  holderId = await minted('egasi', 30, null);
-  seatId = await minted('AI raqami', 31, null);
+  for (const role of ROLE_CODES) byRole.set(role, await minted(n++, role));
+  holderId = await minted(30, null);
+  seatId = await minted(31, null);
 });
 
 afterAll(async () => {
@@ -222,5 +228,117 @@ describe('law 4 on every card, over every shipped role', () => {
       expectSight(await copyOf(byRole.get(role)!, draft), LAW[role], `${role} (first copy)`);
       expect(await copyOf(seatId, draft), role).toBeUndefined();
     }
+  });
+});
+
+/** The words that name a VED price or a markup — `all`'s alone (law 4: the floor and its rule are the owner's). */
+const VED_WORDS = /ustama|VED\s+narx|VED\s+chegirma/iu;
+// Any fixed id: createDraft reads a quoted calc price only against a live draft of the SAME chat, and every draft here
+// is a chat of its own.
+const CALC_REQUEST = '0193f0aa-0000-7000-8000-00000000c001';
+
+/** A reply quoting a calculation's price (`calc_price`), with the provenance the run writes beside it. */
+const calcPolicy = (rule: 'none' | 'percent:10') =>
+  ({
+    blocks: [],
+    warnings: [],
+    ledger: [
+      {
+        raw: '1 359 $',
+        kind: 'money',
+        source: rule === 'none' ? 'VED narxi (ustamasiz)' : 'VED narxi (ustama bilan)',
+        currency: 'USD',
+        origin: 'tool',
+        tool: 'calc_price',
+        role: 'total',
+      },
+    ],
+    memory: {
+      ...MEMORY,
+      calcPrices: [{ requestId: CALC_REQUEST, section: 'yolkira', anchor: 'answer', anchorId: CALC_REQUEST, rule, total: 1359 }],
+    },
+    card: CARD,
+    notes: [CALC_PRICE_MANY],
+    noteCodes: ['calc_price_many'],
+  }) as never;
+
+/** Every role's copy of one draft, as the redraw writes it. */
+async function drawnForEveryRole(draft: string): Promise<Map<RoleCode, string>> {
+  await db.insert(notifications).values(
+    ROLE_CODES.map((role) => ({ userId: byRole.get(role)!, channel: 'telegram', type: 'AgentDraft', payload: { draftId: draft }, status: 'sent' })),
+  );
+  await refreshAgentCard(draft);
+  const texts = new Map<RoleCode, string>();
+  for (const role of ROLE_CODES) texts.set(role, (await copyOf(byRole.get(role)!, draft))?.text ?? '');
+  return texts;
+}
+
+/** `all` reads the provenance word for word; everyone else reads what happened, in words that name no VED figure. */
+function expectWords(texts: Map<RoleCode, string>, allMust: readonly string[], belowMust: readonly string[]): void {
+  for (const role of ROLE_CODES) {
+    const text = texts.get(role) ?? '';
+    if (LAW[role] === 'all') {
+      for (const w of allMust) expect(text, `${role}: ${w}`).toContain(w);
+      continue;
+    }
+    expect(text, role).not.toMatch(VED_WORDS);
+    for (const w of belowMust) expect(text, `${role}: ${w}`).toContain(w);
+  }
+}
+
+/** A raw jsonb merge onto the stored policy, as the writers do it. */
+const mergePolicy = (patch: Record<string, unknown>) =>
+  sql`coalesce(${agentDrafts.policy}, '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb`;
+
+describe('law 4 on the words: no «VED narxi» and no «ustama» below the owner’s sight', () => {
+  it.each(['percent:10', 'none'] as const)('a pending card quoting a VED price (rule %s)', async (rule) => {
+    const draft = await pricedDraft(holderId, calcPolicy(rule));
+    const texts = await drawnForEveryRole(draft);
+    expectWords(
+      texts,
+      [
+        rule === 'none' ? '🧮 VED narxi (ustamasiz)' : '🧮 VED narxi + ustama',
+        rule === 'none' ? 'VED narxi (ustamasiz)' : 'VED narxi (ustama bilan)',
+        CALC_PRICE_MANY,
+        VED_LINE,
+      ],
+      ['Toshkentgacha', 'mijozga har bir yukning o‘z narxi aytilganini tekshiring'],
+    );
+    for (const role of ROLE_CODES) {
+      const text = texts.get(role) ?? '';
+      if (LAW[role] === 'own') expect(text, role).toContain('1 359');
+      if (LAW[role] === 'none') {
+        expect(text, role).not.toContain('1 359');
+        expect(text, role).toContain(MASKED_PRICE);
+      }
+    }
+  });
+
+  it('a card a later message superseded', async () => {
+    const draft = await pricedDraft(holderId, calcPolicy('percent:10'));
+    await db.update(agentDrafts).set({ status: 'superseded' }).where(eq(agentDrafts.id, draft));
+    expectWords(await drawnForEveryRole(draft), ['↪️ VED narxi yuborilmadi — mijoz yana yozdi'], ['yuborilmadi — mijoz yana yozdi']);
+  });
+
+  it('a card the markup moved under', async () => {
+    const draft = await pricedDraft(holderId, calcPolicy('percent:10'));
+    await db
+      .update(agentDrafts)
+      .set({ status: 'superseded', policy: mergePolicy({ stale: 'markup' }) })
+      .where(eq(agentDrafts.id, draft));
+    expectWords(await drawnForEveryRole(draft), ['💱 Ustama o‘zgardi — bu narx yuborilmaydi'], ['bu narx yuborilmaydi']);
+  });
+
+  it('a sent card the price could not be written down from', async () => {
+    const draft = await pricedDraft(holderId, calcPolicy('percent:10'));
+    const offer = [
+      '💳 Kartaga yozilmadi: VED chegirma bergan — ustamali narx kartaga yozilmaydi',
+      '💳 Kartaga yozilmadi: narx VED narxidan past chiqdi',
+    ];
+    await db
+      .update(agentDrafts)
+      .set({ status: 'approved', policy: mergePolicy({ afterSent: { at: new Date().toISOString(), offer } }) })
+      .where(eq(agentDrafts.id, draft));
+    expectWords(await drawnForEveryRole(draft), offer, ['💳 Kartaga yozilmadi']);
   });
 });
