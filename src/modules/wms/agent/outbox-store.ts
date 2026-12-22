@@ -164,6 +164,8 @@ type ChatFactsRow = {
   human_pressed_ms: number | null;
   muted: boolean;
   excluded: boolean;
+  /** The parts of this row's own turn still parked behind it (stage 1b P1) — what the counts must also have room for. */
+  parked_left: number;
   chat_today: number;
   last_hour: number;
   today: number;
@@ -222,8 +224,8 @@ type ChatFactsRow = {
  *                   and it is the number the ✅ door and the page read
  *                   (`today.ts` sendsToday, agent rows only); counting the
  *                   people here as well would let the door accept a reply
- *                   this step then holds to the morning, where the six-hour
- *                   approval age cancels it. Not in the CHAT's two either:
+ *                   this step then holds until the day turns, where the
+ *                   approval's age or the night takes it. Not in the CHAT's two either:
  *                   those are the machine's own voice in one conversation,
  *                   and a person's reply there after the anchor already
  *                   cancels the row (`human_replied`). The human queue
@@ -232,10 +234,11 @@ type ChatFactsRow = {
  *                   account's gap count every MESSAGE — each part is one
  *                   more to Telegram — while the chat's two count TURNS and
  *                   leave this row's own turn out: the chat's day cap is
- *                   `perChatPerDay` replies, and a turn its first part was
- *                   admitted under finishes (a part held to the morning by
- *                   its own turn would be a reply cut in half); the chat's
- *                   gap is between replies, never between the parts of one.
+ *                   `perChatPerDay` replies, and the chat's gap is between
+ *                   replies, never between the parts of one. The hour and the
+ *                   day are asked for the whole turn at its first part
+ *                   (`parked_left`), and no count is asked of a later one: a
+ *                   turn that began finishes (review SEND-1).
  */
 async function chatFacts(row: AgentOutboxRow, now: Date): Promise<ChatFactsRow> {
   const m = sql`${row.managerUserId}::uuid`;
@@ -330,6 +333,7 @@ async function chatFacts(row: AgentOutboxRow, now: Date): Promise<ChatFactsRow> 
         SELECT 1 FROM tg_chat_rules r
          WHERE r.manager_user_id = ${m} AND r.peer_id = ${p} AND r.decision = 'exclude'
       ) AS excluded,
+      (SELECT count(*)::int FROM agent_outbox z WHERE z.draft_id = ${row.draftId}::uuid AND z.status = 'parked') AS parked_left,
       caps.chat_today, caps.last_hour, caps.today,
       ${msOf(sql`caps.last_chat`)} AS last_chat_ms,
       ${msOf(sql`caps.last_account`)} AS last_account_ms
@@ -498,6 +502,7 @@ export async function sendFactsFor(row: AgentOutboxRow, now: Date, ctx: StoreCon
     sentToChatToday: Number(chat.chat_today),
     sentLastHour: Number(chat.last_hour),
     sentToday: Number(chat.today),
+    partsLeft: 1 + Number(chat.parked_left),
     dailyCeiling: dailySendCeiling({ startedAt: config?.startedAt ?? null, ownAverage: average, now, dayCap: caps.dayCap }),
     dayCap: caps.dayCap,
     hourCap: caps.hourCap,
@@ -607,13 +612,18 @@ export async function applyAgentOutcome(
     }
     case 'wait': {
       if (outcome.reason !== 'night' && outcome.reason !== 'agent_window') {
+        // A count's hold is minutes or hours, so the choreography starts afresh when it ends, as after a night: a row
+        // left at 'typing' or 'send' would be the one in flight that no other approved reply may start behind
+        // (`dueAgentRow`) — every other chat silent until the day turned (review SEND-1). The approval's own clock is
+        // NOT moved: only the night promises a morning.
+        const capWait = outcome.reason === 'hour_cap' || outcome.reason === 'day_cap' || outcome.reason === 'chat_day_cap';
         const moved = await db
           .update(agentOutbox)
-          .set({ nextStepAt: outcome.nextStepAt })
+          .set({ nextStepAt: outcome.nextStepAt, ...(capWait ? { step: 'verify' as const, typingCount: 0 } : {}) })
           .where(and(eq(agentOutbox.id, row.id), eq(agentOutbox.status, 'agent')))
           .returning({ id: agentOutbox.id });
-        // A day cap or a send wait holds it to the morning, or for hours: the
-        // card says when it goes instead of «yuborilmoqda…» all night. A
+        // A day cap holds it until the day turns, a flood wait for hours: the
+        // card says when it goes instead of «yuborilmoqda…» meanwhile. A
         // seconds-long hold (the send slot's retry) touches no card.
         if (moved.length > 0 && heldPastCard(outcome.nextStepAt, now)) await settled(row);
         return quiet;
