@@ -101,6 +101,11 @@ import { TaxRefundChip } from '@/components/tax-refund-chip';
 import { TruckName } from '@/components/truck-name';
 import { truckName } from '@/modules/platform/text/truck-name';
 import { TaxRefundBlock } from './tax-refund-block';
+import { ClientInvoiceBlock } from './client-invoice-block';
+import { isClientInvoice } from '@/modules/wms/receipts/client-invoice';
+import { clientInvoiceReady } from '@/modules/wms/receipts/client-invoice-ready';
+import { CLIENT_INVOICE_TYPE } from '@/modules/wms/receipts/client-invoice-words';
+import { goodsPair } from '@/modules/platform/text/goods-pair';
 
 export default async function ReceiptDetailPage({
   params,
@@ -629,7 +634,28 @@ export default async function ReceiptDetailPage({
   // The cell's two sentences: the trucks whose papers already went to the
   // agent (said before AND after the press), and the China-leaving trucks an
   // untick names in its confirmation.
-  const trPapers = showTaxRefundRow
+  // «Invoysni mijozning o'zi beradi» (0155, his item 8 of 2026-12-22): the
+  // tax-refund door presses; every reader sees it, and opens the invoice,
+  // while it is marked.
+  const clientInvoiced = await isClientInvoice(id);
+  const canMarkClientInvoice =
+    (await clientInvoiceReady()) &&
+    mayMarkTaxRefund(actor, { ...refileFacts, status: receipt.status, voided: receipt.voidedAt !== null });
+  const showClientInvoiceRow = canMarkClientInvoice || clientInvoiced;
+  const clientInvoiceFiles = clientInvoiced
+    ? await db
+        .select({
+          id: attachments.id,
+          fileName: attachments.fileName,
+          contentType: attachments.contentType,
+          kind: attachments.kind,
+          uploadedBy: attachments.uploadedBy,
+        })
+        .from(attachments)
+        .where(and(eq(attachments.entityType, CLIENT_INVOICE_TYPE), eq(attachments.entityId, id)))
+        .orderBy(asc(attachments.createdAt))
+    : [];
+  const trPapers = showTaxRefundRow || canMarkClientInvoice
     ? (await trucksWithPapersSent(id)).map((truck) => ({
         code: truck.code,
         plate: truck.plate,
@@ -647,7 +673,7 @@ export default async function ReceiptDetailPage({
   // The tax-refund cell goes LAST on the right: the VED's «Bitim | Zavod
   // reysi» row stays aligned, and a reader with nothing else on the right
   // gets a right stack of its own (§J3).
-  const tiesRight = showLoadRow || showPickupRow || showTaxRefundRow;
+  const tiesRight = showLoadRow || showPickupRow || showTaxRefundRow || showClientInvoiceRow;
   // Who may ADD a file here: of the readers of a confirmed, live prixod, the
   // people who work prixods (warehouse, logist, VED, sellers, admins) — the
   // bot's «📎 Fayl qo‘shish» rule, ONE pair of predicates for both doors (the
@@ -976,6 +1002,17 @@ export default async function ReceiptDetailPage({
                   )}
                 </div>
               )}
+              {showClientInvoiceRow && (
+                <ClientInvoiceBlock
+                  receiptId={id}
+                  on={clientInvoiced}
+                  canMark={canMarkClientInvoice}
+                  files={clientInvoiceFiles.map(({ uploadedBy: _by, ...file }) => file)}
+                  ownFileIds={clientInvoiceFiles.filter((f) => f.uploadedBy === actor.id).map((f) => f.id)}
+                  canRemoveAll={actor.permissions.has('receipts.edit')}
+                  papers={trPapers}
+                />
+              )}
               {showTaxRefundRow && (
                 <TaxRefundBlock
                   receiptId={id}
@@ -995,7 +1032,13 @@ export default async function ReceiptDetailPage({
         {askFace && <ClientAskPanel receiptId={id} face={askFace} show={askShow} />}
         {lots.map((lot) => {
           const lotQr = qrState.get(lot.id);
-          const shownName = shownRu.get(lot.id) ?? lot.productNameRu;
+          // The tarkib's names, never the warehouse's, while one stands (the pure
+          // twin of `lotZhShownSql` / `lotRuShownSql` over the lines in hand).
+          const firstGood = compositions.get(lot.id)?.lines[0];
+          const names = goodsPair(
+            firstGood ? (firstGood.nameZh ?? firstGood.name) : lot.productNameZh,
+            shownRu.get(lot.id) ?? lot.productNameRu,
+          );
           const qrPrints = canPrint ? (lotQr?.printableAt ?? []) : [];
           const doors = palletDoors.filter((door) => door.lotId === lot.id);
           const lostOptions = lostOptionsByLot.get(lot.id) ?? [];
@@ -1016,11 +1059,11 @@ export default async function ReceiptDetailPage({
                 <span className="font-mono text-2xl font-extrabold leading-7 text-brand-700">{lot.letter}</span>
                 <p className="min-w-0 flex-1 font-semibold [overflow-wrap:anywhere]">
                   <span data-testid="lot-name">
-                    {lot.productNameZh}
+                    {names.zh}
                     {/* The Russian name SHOWN: the tarkib's, while one stands
                         (items 3-4 — the pure twin of `lotRuShownSql`, off the
                         compositions this page already holds); else the lot's own. */}
-                    {shownName && <span className="font-normal text-ink-700"> ({shownName})</span>}
+                    {names.ru && <span className="font-normal text-ink-700">{names.zh === null ? names.ru : ` (${names.ru})`}</span>}
                   </span>
                 </p>
                 {/* The lot's print keeps its place and its size: the

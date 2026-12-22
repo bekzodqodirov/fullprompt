@@ -38,7 +38,7 @@ import {
 } from '../receipts/grow-lot';
 import { likeNeedle } from '../search/query';
 import { withoutLabelCount } from '../../platform/text/label-count';
-import { lotRuShownSql, tarkibLineMatchSql } from '../receipts/lot-name';
+import { lotRuShownSql, lotZhLabelSql, tarkibLineMatchSql } from '../receipts/lot-name';
 import { notifyPricedCargoGrew, notifyPricedCargoTakenBack } from '../finance/off-truck';
 
 /*
@@ -198,7 +198,7 @@ async function planNumber(exec: Db | Tx, batchId: string, lotId: string, road: R
  */
 async function lotLabel(exec: Db | Tx, lotId: string) {
   const rows = (await exec.execute(sql`
-    SELECT l.id, l.receipt_id, l.letter, l.product_name_zh, ${lotRuShownSql(sql`l`)} AS product_name_ru,
+    SELECT l.id, l.receipt_id, l.letter, ${lotZhLabelSql(sql`l`)} AS product_name_zh, ${lotRuShownSql(sql`l`)} AS product_name_ru,
            r.unclaimed_marking AS marking, c.client_code
       FROM receipt_lots l
       JOIN receipts r ON r.id = l.receipt_id

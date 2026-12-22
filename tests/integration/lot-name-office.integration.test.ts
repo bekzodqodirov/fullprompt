@@ -74,6 +74,8 @@ const DAY = 86_400_000;
 const THREE = ['Клавиатура', 'Мышь', 'Наушники'];
 const LABEL = 'Клавиатура +2';
 const ZH = `键盘${RUN}`;
+/** The tarkib's own Chinese name for «Клавиатура» (0155) — what replaces the warehouse's word. */
+const TZH = `机械键盘${RUN}`;
 const PLAIN_RU = `Шнур ${RUN}`;
 /** A tarkib's names are invoice wording — long by nature. 102 characters, one space. */
 const LONG_FIRST = `Клавиатура ${'проводная-мембранная-'.repeat(4)}игровая`;
@@ -233,6 +235,8 @@ beforeAll(async () => {
   await compose(lot.long.lotId, [LONG_FIRST, 'Мышь', 'Наушники']);
   await compose(lot.handed.lotId, THREE);
   await compose(lot.lost.lotId, THREE);
+  await db.execute(sql`UPDATE lot_composition_lines SET name_zh = ${TZH}, name_zh_source = 'ai'
+    WHERE name = 'Клавиатура' AND lot_id IN (${lot.three.lotId}::uuid, ${lot.handed.lotId}::uuid, ${lot.lost.lotId}::uuid)`);
 
   // The composed lot landed first, so it is the one that has waited longest.
   await land(lot.three.boxIds, new Date(NOW - 9 * DAY));
@@ -384,6 +388,8 @@ describe('a deal’s cargo — ONE count, over goods kinds', () => {
       expect({ goods: cargo.goods, goodsExtra: cargo.goodsExtra }).toEqual({ goods: before!.first, goodsExtra: 1 });
     } finally {
       await compose(lot.three.lotId, THREE);
+      await db.execute(sql`UPDATE lot_composition_lines SET name_zh = ${TZH}, name_zh_source = 'ai'
+        WHERE name = 'Клавиатура' AND lot_id = ${lot.three.lotId}::uuid`);
     }
   });
 
@@ -407,18 +413,18 @@ describe('the office’s lists', () => {
 
   it('the reports: landed cost by lot, client history and stock aging (its page cell gets the two halves apart)', async () => {
     const landed = new Map((await landedCostByLot(clientId)).map((r) => [r.lotId, r]));
-    expect(landed.get(lot.three.lotId)).toMatchObject({ productNameZh: ZH, productNameRu: LABEL, boxCount: 3, totalUsd: 30 });
+    expect(landed.get(lot.three.lotId)).toMatchObject({ productNameZh: TZH, productNameRu: LABEL, boxCount: 3, totalUsd: 30 });
     expect(landed.get(lot.plain.lotId)).toMatchObject({ productNameRu: PLAIN_RU, boxCount: 2 });
 
     const history = new Map((await clientHistory(clientId)).map((r) => [r.lotId, r]));
-    expect(history.get(lot.three.lotId)).toMatchObject({ productNameZh: ZH, productNameRu: LABEL });
+    expect(history.get(lot.three.lotId)).toMatchObject({ productNameZh: TZH, productNameRu: LABEL });
     expect(history.get(lot.plain.lotId)).toMatchObject({ productNameRu: PLAIN_RU });
     // No Russian name of its own: the label stands where there was none.
     expect(history.get(lot.swapped.lotId)).toMatchObject({ productNameRu: 'Мышь +1' });
 
     const aging = (await stockAging([whUz.id])).filter((r) => r.code.startsWith(`${clientCode}-`));
     expect(aging.map((r) => [r.code, r.product, r.productNameZh, r.productNameRu]).sort()).toEqual([
-      [`${clientCode}-A`, `${ZH} (${LABEL})`, ZH, LABEL],
+      [`${clientCode}-A`, `${TZH} (${LABEL})`, TZH, LABEL],
       [`${clientCode}-B`, `线${RUN} (${PLAIN_RU})`, `线${RUN}`, PLAIN_RU],
     ]);
   });
@@ -473,24 +479,26 @@ describe('the office’s lists', () => {
       expect(list.rows[0]).toMatchObject({ goods: 'клавиатура', moreKinds: 1 });
     } finally {
       await compose(lot.three.lotId, THREE);
+      await db.execute(sql`UPDATE lot_composition_lines SET name_zh = ${TZH}, name_zh_source = 'ai'
+        WHERE name = 'Клавиатура' AND lot_id = ${lot.three.lotId}::uuid`);
     }
   });
 
   it('the three reports’ XLSX print what their screens print', async () => {
-    const named = (sheets: string[][]) => sheets.flat().filter((cell) => cell.startsWith(ZH));
-    expect(named(await cellsOf(await buildLandedCostXlsx(clientId)))).toEqual([`${ZH} (${LABEL})`]);
+    const named = (sheets: string[][]) => sheets.flat().filter((cell) => cell.startsWith(TZH));
+    expect(named(await cellsOf(await buildLandedCostXlsx(clientId)))).toEqual([`${TZH} (${LABEL})`]);
     expect(named(await cellsOf(await buildClientHistoryXlsx(clientId)))).toEqual(
       // `three`, `handed` and `lost` carry this Chinese name and the same tarkib.
-      [`${ZH} (${LABEL})`, `${ZH} (${LABEL})`, `${ZH} (${LABEL})`],
+      [`${TZH} (${LABEL})`, `${TZH} (${LABEL})`, `${TZH} (${LABEL})`],
     );
-    expect(named(await cellsOf(await buildStockAgingXlsx([whUz.id])))).toEqual([`${ZH} (${LABEL})`]);
+    expect(named(await cellsOf(await buildStockAgingXlsx([whUz.id])))).toEqual([`${TZH} (${LABEL})`]);
   });
 
   it('the manifest prints the live label beside the Chinese name, on both sheets', async () => {
     const [summary, detail] = await cellsOf((await buildManifestXlsx(batchId))!);
-    const products = (cells: string[]) => cells.filter((cell) => cell.startsWith(ZH));
-    expect(products(summary!)).toEqual([`${ZH} (${LABEL})`]);
-    expect(products(detail!)).toEqual([`${ZH} (${LABEL})`, `${ZH} (${LABEL})`]);
+    const products = (cells: string[]) => cells.filter((cell) => cell.startsWith(TZH));
+    expect(products(summary!)).toEqual([`${TZH} (${LABEL})`]);
+    expect(products(detail!)).toEqual([`${TZH} (${LABEL})`, `${TZH} (${LABEL})`]);
   });
 });
 
@@ -564,8 +572,8 @@ describe('what the customer reads', () => {
   it('the handover act reads the label in its own select — the font is subset from these strings', async () => {
     const rows = await handoverActRows(handoverId);
     expect(rows.map((r) => [r.letter, r.productNameZh, r.productNameRu])).toEqual([
-      ['E', ZH, LABEL],
-      ['E', ZH, LABEL],
+      ['E', TZH, LABEL],
+      ['E', TZH, LABEL],
     ]);
     // …and the paper itself is built from them (looked at through pdfium, not parsed here).
     expect((await buildHandoverAct(handoverId))!.byteLength).toBeGreaterThan(1000);
