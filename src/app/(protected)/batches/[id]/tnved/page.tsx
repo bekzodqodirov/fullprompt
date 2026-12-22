@@ -190,7 +190,7 @@ export default async function BatchTnvedPage({
           {/* The photo packing list replaced the draft one in practice
               (owner); the generator stays reachable at /api/batches/[id]/packing. */}
           {loaded && (
-            <a href={`/api/batches/${batch.id}/packing-photos`} target="_blank" className="btn-secondary flex-1 whitespace-nowrap px-3">
+            <a href={`/api/batches/${batch.id}/packing-photos`} download className="btn-secondary flex-1 whitespace-nowrap px-3">
               ⬇️ 📷 {t('packingPhotos')}
             </a>
           )}

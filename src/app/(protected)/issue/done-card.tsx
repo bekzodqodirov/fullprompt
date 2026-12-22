@@ -25,8 +25,7 @@ export function DoneCard({ warehouseId, done, onNext }: { warehouseId: string; d
           <span>{t('boxesN', { n: group.boxes })}</span>
           <a
             href={`/api/handovers/${group.handoverId}/act`}
-            target="_blank"
-            rel="noreferrer"
+            download
             className="btn-secondary btn-sm"
             data-testid="issue-act"
           >

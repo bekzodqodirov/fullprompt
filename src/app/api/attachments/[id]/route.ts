@@ -17,6 +17,10 @@ const variantSchema = z.enum(['original', 'thumb200', 'thumb800']).default('orig
  * by the browser and stays a download, which is the honest limit — showing it
  * would need a heavy viewer this does not carry.
  *
+ * That is the plain address: the lightbox, the players, a Ctrl-click. A press
+ * on a file link in the app DOWNLOADS since 2026-12-22 (his reversal) — the
+ * press goes through `/api/dl`, which turns every disposition into a download.
+ *
  * The disposition also matters for SAFETY: `inline` is only ever sent for
  * types that render as data, never for anything a browser might execute
  * (html/svg/xml), so a stored file cannot become a script running on our

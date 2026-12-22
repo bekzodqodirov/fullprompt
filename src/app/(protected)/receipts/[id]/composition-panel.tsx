@@ -365,8 +365,7 @@ export function CompositionPanel({
                 📎{' '}
                 <a
                   href={`/api/attachments/${composition.attachment.id}`}
-                  target="_blank"
-                  rel="noreferrer"
+                  download
                   className="text-brand-700 underline"
                 >
                   {composition.attachment.fileName}
@@ -1156,12 +1155,11 @@ function CompositionEditor({
               </button>
               <a
                 href={`/api/attachments/${d.id}`}
-                target="_blank"
-                rel="noreferrer"
+                download
                 className="text-xs text-brand-700 underline"
                 aria-label={d.fileName}
               >
-                ↗
+                ⬇️
               </a>
               {d.removable && d.id !== composition?.attachment?.id && (
                 <button

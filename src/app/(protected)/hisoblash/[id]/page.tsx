@@ -422,8 +422,7 @@ export default async function CalcRequestPage({ params }: { params: Promise<{ id
                     key={file.id}
                     href={`/api/attachments/${file.id}`}
                     className="chip chip-neutral"
-                    target="_blank"
-                    rel="noreferrer"
+                    download
                   >
                     📎 {file.name}
                   </a>

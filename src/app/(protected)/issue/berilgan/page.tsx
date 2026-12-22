@@ -119,8 +119,7 @@ export default async function HandedOverPage({
                 {mayReadHandoverAct(actor, wh.id) && row.boxes > row.returned && (
                   <a
                     href={`/api/handovers/${row.id}/act`}
-                    target="_blank"
-                    rel="noreferrer"
+                    download
                     className="btn-secondary btn-sm"
                   >
                     🖨 {t('act')}
