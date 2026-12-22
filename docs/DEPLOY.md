@@ -225,16 +225,13 @@ bash ops/bootstrap.sh              # .env bor — u tegmaydi, faqat Docker + bui
 Bootstrap tugagach baza bo'sh (demo bilan) turadi. Ustiga haqiqiysini yozamiz:
 
 ```bash
-# app va migrate to'xtasin, postgres bilan minio qolsin
-docker compose stop app
+# baza: faylni tekshiradi, HA deb yozishingizni kutadi, tiklaydi, migratsiyani o'tkazadi
+sh ops/restore.sh gsr.dump
+```
 
-# bazani tozalab, nusxadan tiklash
-docker compose exec -T postgres psql -U gsr -d postgres -c \
-  "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname='gsr';"
-docker compose exec -T postgres dropdb -U gsr gsr
-docker compose exec -T postgres createdb -U gsr gsr
-docker compose exec -T postgres pg_restore -U gsr -d gsr --no-owner < gsr.dump
+«✅ BAZA TIKLANDI» chiqqach:
 
+```bash
 # fotolar
 docker compose stop minio
 tar xzf minio.tar.gz -C /var/lib/docker/volumes/gsr_miniodata/_data

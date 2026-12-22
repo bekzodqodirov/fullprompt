@@ -17,7 +17,8 @@ import { decidedLeadCounts } from '@/modules/wms/crm/analytics';
 import { openDealsSummary } from '@/modules/wms/deals/service';
 import { taskPulse } from '@/modules/platform/tasks/analytics';
 import { notificationProblemCount } from '@/modules/platform/notifications/service';
-import { backupStatus, type BackupStatus } from '@/modules/platform/backup/objects';
+import { backupStatus } from '@/modules/platform/backup/objects';
+import { backupWord, buildInstant, telegramBackupView, type BackupWord } from '@/modules/platform/backup/telegram';
 import { SystemSignals } from '@/components/system-signals';
 import { addDays, tashkentDay, tashkentDayStart, tashkentMonth, tashkentMonthStart } from '@/modules/platform/time/tashkent';
 
@@ -101,7 +102,7 @@ export async function AdminDashboard({ actor }: { actor: Actor }) {
       perms.has('reports.all_warehouses') ? taskPulse(new Date()) : null,
       perms.has('admin.audit.browse') ? notificationProblemCount(7) : null,
       perms.has('admin.settings.manage')
-        ? backupStatus().catch((): BackupStatus | null => null)
+        ? Promise.all([backupStatus(), telegramBackupView()]).catch(() => null)
         : null,
       // His answer 5a: the month's plan beside the month's figure.
       money ? targetsFor([w.month]) : null,
@@ -145,16 +146,16 @@ export async function AdminDashboard({ actor }: { actor: Actor }) {
     .filter((row) => row.occupiedM3 > 0 || row.capacityM3 !== null)
     .sort((a, b) => (b.pct ?? -1) - (a.pct ?? -1) || b.occupiedM3 - a.occupiedM3);
 
-  // The zaxira signal has THREE states, and day one is the third: with no
-  // off-site destination configured the honest word is «sozlanmagan», not a
-  // permanent red about a backup that was never switched on (the compose
-  // dump still runs nightly; the panel on /admin says all of it).
-  const backupState: 'off' | 'ok' | 'stale' | null = backup
-    ? backup.destination === null
-      ? 'off'
-      : backup.lastDump && new Date().getTime() - backup.lastDump.at.getTime() < 26 * 3600_000
-        ? 'ok'
-        : 'stale'
+  // One word over every outlet that is ON — the bucket or the Drive, and the
+  // evening's file in the owner's Telegram (backup/telegram.ts `backupWord`).
+  const [offsite, telegram] = backup ?? [null, null];
+  const backupState: BackupWord | null = offsite
+    ? backupWord({
+        offsite: offsite.destination ? { lastAt: offsite.lastDump?.at ?? null } : null,
+        telegram,
+        builtAt: buildInstant(),
+        now: new Date(),
+      })
     : null;
 
   const blocks = [money, cargo, sales].filter(Boolean).length;
@@ -268,15 +269,11 @@ export async function AdminDashboard({ actor }: { actor: Actor }) {
                   <Row
                     href="/admin"
                     label={t('backup')}
-                    dot={backupState === 'ok' ? 'good' : backupState === 'off' ? 'warn' : 'bad'}
+                    dot={BACKUP_FACE[backupState].dot}
                   >
-                    {backupState === 'ok' ? (
-                      <span className="text-good">✓ {t('backupOk')}</span>
-                    ) : backupState === 'off' ? (
-                      <span className="text-warn">{t('backupOff')}</span>
-                    ) : (
-                      <span className="font-bold text-bad">⚠ {t('backupStale')}</span>
-                    )}
+                    <span className={BACKUP_FACE[backupState].tone} data-testid="adm-backup">
+                      {t(BACKUP_FACE[backupState].word)}
+                    </span>
                   </Row>
                 )}
                 {unsent !== null && (
@@ -410,6 +407,19 @@ function Head({
 }
 
 // A literal map — Tailwind compiles only classes it can see.
+type BackupWordKey = 'backupOk' | 'backupOkDb' | 'backupWait' | 'backupOff' | 'backupUnsent' | 'backupCheck' | 'backupStale';
+
+/** The backup row's word, tone and dot — literal keys, so a missing one is a red test and not a white home. */
+const BACKUP_FACE: Record<BackupWord, { dot: 'good' | 'warn' | 'bad'; tone: string; word: BackupWordKey }> = {
+  ok: { dot: 'good', tone: 'text-good', word: 'backupOk' },
+  ok_db: { dot: 'good', tone: 'text-good', word: 'backupOkDb' },
+  wait: { dot: 'warn', tone: 'text-ink-500', word: 'backupWait' },
+  off: { dot: 'warn', tone: 'text-warn', word: 'backupOff' },
+  check: { dot: 'bad', tone: 'font-bold text-bad', word: 'backupCheck' },
+  unsent: { dot: 'bad', tone: 'font-bold text-bad', word: 'backupUnsent' },
+  stale: { dot: 'bad', tone: 'font-bold text-bad', word: 'backupStale' },
+};
+
 const DOT: Record<'good' | 'warn' | 'bad', string> = {
   good: 'bg-good',
   warn: 'bg-warn',

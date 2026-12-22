@@ -41,7 +41,10 @@ test('no banner while the phone and the server agree', async ({ page }) => {
 test('the app says so when the server has moved on', async ({ page }) => {
   await login(page);
 
-  await page.route('**/api/version', (route) =>
+  // At the CONTEXT, not the page: once the service worker has taken the page
+  // over — a matter of milliseconds against the reload below — it is the worker
+  // that asks `/api/*`, and `page.route` never sees it (#1502).
+  await page.context().route('**/api/version', (route) =>
     route.fulfill({
       status: 200,
       contentType: 'application/json',

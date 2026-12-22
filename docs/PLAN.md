@@ -184,8 +184,8 @@ an API for partner agents, multi-company support.
    photograph. Needs an incremental sync (new files only) — a full nightly copy
    would fill a free 15 GB Drive in ten days. **Agreed with the owner: next.**
 2. **The Drive backup is built but not switched on** — three secrets have to be
-   entered on the server by him (`docs/BACKUP.md`). Until then the only copies
-   are on the VPS.
+   entered on the server by him (`docs/BACKUP.md`). Since 2026-12-23 the database
+   goes to his Telegram every evening; the photographs are still on the VPS only.
 3. **Open audit findings not yet fixed:** `scripts/import-clients.ts --update`
    overwrites corrected data (**do not run it**), voided costs still counted in
    the P&L, customs documents emptying during unload, receipt void with no state
