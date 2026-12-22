@@ -803,6 +803,11 @@ export async function voidReceipt(
         : undefined;
     if (tripId && factoryOn && ctx.actorId) {
       await lockTripOrigins(tx, tripId);
+      const planned = await tx
+        .select({ id: receiptLots.id })
+        .from(receiptLots)
+        .where(eq(receiptLots.receiptId, receiptId));
+      if (planned.length > 0) await lockCostsTouchingLots(planned.map((l) => l.id), tx);
       await releaseReceipt(tx, factoryOn, receiptId, ctx.actorId);
     }
 
