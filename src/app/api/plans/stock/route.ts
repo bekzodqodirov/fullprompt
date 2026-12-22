@@ -4,6 +4,8 @@ import { json } from '@/modules/platform/http/json';
 import { logger } from '@/modules/platform/logger';
 import { plannableStock, roadStock, withRoad } from '@/modules/wms/planning/stock';
 import { planRoadReady } from '@/modules/wms/planning/road';
+import { openFactoryTrips, planFactoryReady } from '@/modules/wms/planning/factory';
+import { db } from '@/modules/platform/db/client';
 
 const querySchema = z.object({ warehouseId: z.string().uuid() });
 
@@ -17,6 +19,12 @@ const querySchema = z.object({ warehouseId: z.string().uuid() });
  * list still arrives and says so (`roadFailed`), because the shelf list is the
  * screen the owner named. `roadOn` is whether this server has the road at all
  * — the editor draws the checkbox only then.
+ *
+ * Factory cargo (0156, docs/ZAVOD-PLANDA.md) is a third half with its own
+ * catch: `factory` = the open trips heading here whose loads a plan may take,
+ * sent whether or not the road is asked for; `factoryOn` = this server can
+ * take them, and then the road's read-only `factoryTrips` is not sent beside
+ * them (one cargo in two lists would read as two).
  */
 export async function GET(request: Request) {
   const url = new URL(request.url);
@@ -33,21 +41,37 @@ export async function GET(request: Request) {
   // warehouse's loadable stock every time it opens or the origin changes,
   // and it is the screen the owner named — «planlarni yuklayotgan paytda».
   const stock = await plannableStock(query.data.warehouseId);
-  const road = await planRoadReady();
+  const [road, factory] = await Promise.all([
+    planRoadReady(),
+    factoryHalf(query.data.warehouseId),
+  ]);
   if (!road.on || url.searchParams.get('road') !== '1') {
-    return json(request, { ...stock, roadOn: road.on });
+    return json(request, { ...stock, ...factory, roadOn: road.on });
   }
   try {
     const onRoad = await roadStock(query.data.warehouseId);
     return json(request, {
       ...stock,
+      ...factory,
       lots: withRoad(stock.lots, onRoad.lots),
       roadOn: true,
       road: true,
-      factoryTrips: onRoad.factoryTrips,
+      ...(factory.factoryOn ? {} : { factoryTrips: onRoad.factoryTrips }),
     });
   } catch (err) {
     logger.error({ err, warehouseId: query.data.warehouseId }, '[plan-road] road half failed');
-    return json(request, { ...stock, roadOn: true, roadFailed: true });
+    return json(request, { ...stock, ...factory, roadOn: true, roadFailed: true });
+  }
+}
+
+/** The factory half of the answer — never the reason the shelf list fails. */
+async function factoryHalf(warehouseId: string) {
+  const on = await planFactoryReady();
+  if (!on.on) return { factoryOn: false as const };
+  try {
+    return { factoryOn: true as const, factory: await openFactoryTrips(db, on, warehouseId) };
+  } catch (err) {
+    logger.error({ err, warehouseId }, '[plan-factory] factory half failed');
+    return { factoryOn: true as const, factoryFailed: true };
   }
 }

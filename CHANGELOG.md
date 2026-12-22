@@ -5,7 +5,7 @@
 So'rovingiz: «hojakbar 100 kub 20 tonna olib kelibti … qaysi yuklar bular … upsale ham qaysi nimada buning ulushu
 korinmayabti … upsale uchun ham biz 50% izini beramiz», tanlovingiz: «Hamma to'lanmaganiga 50%».
 
-**O'z migratsiyasi yo'q**, pastdagi 0155 bilan birga chiqadi: son **156**, `/api/version` bugungi vaqt.
+**O'z migratsiyasi yo'q**, pastdagi 0155 va 0156 bilan birga chiqadi: son **157**, `/api/version` bugungi vaqt.
 
 - **Kub bosiladi.** «Sotuvchi ulushi», «Hodimlar», «Sotuvchilar: natija» va sotuvchining profilida kub yoki «📦 Qaysi
   yuklar» bosilsa, o'sha davrdagi har bir prixod chiqadi: raqami, mijozi, tovari, kubi, kilosi, sanasi, puli
@@ -88,6 +88,30 @@ Dasturning o'zida hech narsa o'zgarmadi, migratsiya yo'q — serverni yangilash 
   qolardi va serverda har kecha zaxira oladigan ortiqcha nusxani yoqib qo'yardi. Sizda shunday ikkita nusxa turibdi. Zaxiralar
   buzilmagan, faqat diskda joy ko'proq band bo'lgan.
 - To'g'risi: `docker compose exec -T backup sh -c 'ls -lh /backups | tail -3'`. Qo'llanmaning hamma joyida almashtirildi.
+
+## 2026-12-22 — Zavod reyslari planda
+
+So'rovingiz: «planga zavotdan kelayotgan reylarni qoshish imkoni ham kerak», javobingiz: «2 hammassi yulduzcha. ha sen
+taklifingni qosh».
+
+**Migratsiya bor: 0156.** Tekshiruv tartibi: `docs/UPDATE.md` → «Zavod reyslari planda».
+
+### Nima o'zgardi
+- **Plan tuzishda «🏭 Zavoddan keladigan yuk».** Shu skladga keladigan hamma reys mashina raqami va zavodi bilan
+  turadi. Butun reysni yoki undagi bitta mijozning yukini belgilaysiz. Yo'lga chiqmagan reysda «hali chiqmagan» yozuvi bor.
+- **Yuk kelganda o'zi biriktiriladi.** Skladchi zavod reysini odatdagidek qabul qiladi, karobkalar plandagi mashinaga
+  o'zi yoziladi. Zavod aytganidan ko'p yoki kam kelsa, kelganining hammasi yoziladi va logistga farqi Telegramda boradi.
+- **Bitta yuk ikki mashinaga tushmaydi.** Agent tasdiqlagan plandagi yuk boshqa planda o'sha mashina nomi bilan yopiq
+  turadi.
+- **Kg yoki kub aytilmagan bo'lsa**, 0 emas, «noma'lum» deb yoziladi va jamida ogohlantirish chiqadi.
+- **Agent Excelida** zavod yuki alohida bo'limda.
+- **Mashina kartasi, yuklash ekrani va doskada** zavoddan nima kutilayotgani ko'rinadi.
+- **«Yuklash tugadi» bosilganda** kelib ulgurmagani «kelmadi» deb yoziladi va keyingi planga olinadi. Zavod yuki
+  kutilayotgan mashina jo'natilmaydi, avval «Yuklash tugadi» bosiladi.
+
+### Bilib qo'ying
+- Shunday biriktirilgan karobkalarni yashikka solib bo'lmaydi.
+- Reys yopilgandan keyin prixod bekor qilinib qayta qabul qilinsa, yukni mashinaga qo'lda qo'shasiz.
 
 ## 2026-12-22 — Yuk berish: taqiqsiz, sanab, mashina raqami bilan
 

@@ -1312,6 +1312,8 @@
       "validation": "Ma’lumotlarni tekshiring",
       "crate_not_available": "Yashik bu skladda emas yoki band",
       "crate_on_another_plan": "Yashik boshqa ochiq planda turibdi",
+      "factory_gone": "Bu zavod yuki endi rejaga olinmaydi (reys yopilgan yoki yuk keldi) — ro‘yxatni yangilang",
+      "factory_taken": "Bu zavod yuki boshqa mashina rejasida",
       "plan_has_batch": "Plan tasdiqlangan — partiyani bekor qiling",
       "plan_not_cancellable": "Bu planni bekor qilib bo‘lmaydi",
       "reason_required": "Sababni yozing"
@@ -1586,7 +1588,8 @@
       "batch_has_charges": "Bu partiya bo‘yicha mijozga hisob qo‘yilgan",
       "batch_has_moved_boxes": "Qutilar allaqachon oldinga ketgan",
       "reason_required": "Sababni yozing",
-      "road_owed_open": "Avval «Yuklash tugadi»ni bosing — rejadagi yuk hali yo‘lda"
+      "road_owed_open": "Avval «Yuklash tugadi»ni bosing — rejadagi yuk hali yo‘lda",
+      "factory_owed_open": "Avval «Yuklash tugadi»ni bosing — rejadagi zavod yuki hali kelmagan"
     },
     "startUnloading": "Razgruzka (skan)",
     "transitReport": "Yo‘lda",
@@ -1767,10 +1770,13 @@
       "capped": "Eng eski {n} ta mashina ko‘rsatilmoqda.",
       "filters": "Filtr",
       "loadedNoPlan": "Yuklandi {boxes} karobka · {cargo}",
-      "roadOwed": "+{n} yo‘ldan"
+      "roadOwed": "+{n} yo‘ldan",
+      "factoryOwed": "+{n} zavoddan"
     },
     "finishSummaryRoad": "{n} yo‘ldan kelmadi",
+    "finishSummaryFactory": "zavoddan kelmadi: {cargo}",
     "roadOwedLine": "Yo‘ldan kutilmoqda: {lot} · {n} karobka ({trucks})",
+    "factoryOwedLine": "Zavoddan kutilmoqda: {cargo} · {n} karobka ({trip})",
     "number": {
       "stateReturned": "♻️ {number} raqami qaytarildi — keyingi mashinaga beriladi",
       "stateReturnedTaken": "♻️ {number} raqami qaytarilgan edi, lekin keyin {name} mashinasi uni yo‘lda oldi — endi boshqa mashinaga berilmaydi",
@@ -1851,7 +1857,8 @@
       "forbidden": "Ruxsat yo'q."
     },
     "roadNotLanded": "Bu karobka hali {truck} mashinasida — avval tushirishda qabul qiling",
-    "roadOwedLine": "Yo‘ldan kutilmoqda: {lot} · {n} karobka ({trucks})"
+    "roadOwedLine": "Yo‘ldan kutilmoqda: {lot} · {n} karobka ({trucks})",
+    "factoryOwedLine": "Zavoddan kutilmoqda: {cargo} · {n} karobka ({trip})"
   },
   "unloading": {
     "title": "Razgruzka",
@@ -7463,5 +7470,27 @@
     "unmeasured": "kg yoki kub kiritilmagan",
     "paidUnknown": "Yuk puli to‘langanini tekshirishga vaqt yetmadi — sahifani yangilang.",
     "none": "Bu davrda yuk yo‘q"
+  },
+  "planFactory": {
+    "title": "Zavoddan keladigan yuk ({n})",
+    "hint": "Belgilasangiz, yuk shu skladga qabul qilinganda o‘zi shu mashinaga biriktiriladi.",
+    "whole": "Butun reys",
+    "notLeft": "hali chiqmagan",
+    "onRoad": "yo‘lda",
+    "arrived": "yetib kelgan",
+    "taken": "{truck} rejasida",
+    "kgUnknown": "kg noma’lum",
+    "m3Unknown": "kub noma’lum",
+    "bothUnknown": "kg/kub noma’lum",
+    "kgPartly": "{n} karobkaning kg si noma’lum",
+    "m3Partly": "{n} karobkaning kubi noma’lum",
+    "totalUnknown": "Zavod yukining kg/kubi to‘liq aytilmagan — hisobga faqat ma’lumi kirdi",
+    "failed": "Zavod reyslari ro‘yxati yuklanmadi",
+    "cardTitle": "Zavoddan keladigan yuk",
+    "promised": "{n} karobka",
+    "awaited": "{n} kutilmoqda",
+    "came": "{n} keldi",
+    "missed": "{n} kelmadi",
+    "missedHint": "Kelmagan yukni keyingi rejaga olsa bo‘ladi."
   }
 }
