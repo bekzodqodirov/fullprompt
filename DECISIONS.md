@@ -11548,6 +11548,95 @@ TAS1 reloaded the list under AND (#975 through a new door); a press refused afte
 again. The last is why «N ta — to'g'ri» is never drawn under a refusal, and why a cut press is finished by the service that
 knows how far it got, not by a keeper's arithmetic.
 
+1917. **`docker compose run … backup <command>` never runs the command.** The service's entrypoint is `/bin/sh -c 'while true; do
+/backup.sh; sleep 86400; done'`, so whatever follows becomes `$0`, `$1`… of that loop: the «look at the dump» line of
+docs/UPDATE.md, repeated in six step lists, printed nothing, hung, and left another nightly backup running for good. Seen in
+the owner's own `ps -a` after the 2026-12-22 deploy: `gsr-backup-run-…` ×2, two months and five weeks old, each writing its
+own dump every day into the same volume beside the real one. Nothing was lost; the disk paid. The line is `exec` now, and
+`pg-tuning.test.ts` refuses `run` on that service in any document. RULE: a step list is code nobody runs here — read a
+command against the service it names before writing it for him, and read the WHOLE `ps -a` he pastes, not the three rows asked
+about.
+
+1918. **The first copy that leaves the server needs no account.** The off-site halves (S3 since round 85, Drive since round 9) were
+built, documented and never switched on: each asks the owner for a bill or a console. «Har kuni kechga backup olib uni
+telegramda adminga tashlab qo'y» (2026-12-22, answered 1a — only him, 2b — no password) asks for neither: the bot already
+knows his chat. `platform/backup/telegram.ts` carries the FILE; the compose `backup` container still takes it, because the app
+image has no pg_dump (#717). Photographs do not go — they are tens of gigabytes — and three places say so rather than letting
+a green «bor» cover them: the caption, the panel, the home row («baza bor · rasmlar yo'q»).
+
+1919. **«Every evening» needs a clock in the container and none in the app.** `sleep 86400` counted from the container's own start,
+so the nightly dump's hour was whatever hour the last deploy happened at. `ops/backup.sh loop` waits for 16:00 UTC. The app
+does the opposite: a job at 21:05 would be lost for ever if the app was being deployed at 21:05 (pg-boss never makes up a
+tick), and he deploys in the evening — so it LOOKS every ten minutes, all day, for the first dump since the last 21:00 that has
+not gone. An app down until 02:00 sends it at 02:05.
+
+1920. **The company's database is never sent to «whoever is left».** «The only super admin» is worked out once, WRITTEN DOWN with
+an audit row before the first file, and never again: re-asked every evening it would hand everything to whoever is the only
+one after the owner's account is replaced. A person who left, lost the role or was never chosen stops the sending with a
+complaint. A linked chat with a negative id is a GROUP (`/start <code>` in a group linked it before 0134) and is no chat for
+this. The setting is not in `SETTING_DEFAULTS` (the AI seat's reason): the generic form's door is `admin.settings.manage`,
+this one is the super_admin role.
+
+1921. **An alarm must not lie about what it is an alarm OF.** «Baza bugun saqlanmadi» under a file that was taken and only not
+sent; then, after the first fix, «TELEGRAMGA BORMADI!» about an evening with no dump, seconds after the older file arrived. So
+the FAULT is a value (`BackupFault`: missing / unsent / small / press) and the ending of the signal's key: the alarm's
+headline, the home's word and what a later sweep may clear all follow it. A failed press of «Hozir yuborish» never reddens the
+home, and last week's dump sent today is not a green «bor» — `backupWord` judges a dump by when it was TAKEN, which is in its
+name. The review of THOSE fixes found the same lie one step on: with no dump tonight, the older file's own refusal was said
+first and the missing dump only once that file had gone or grown too old. A missing evening is now said before the older file
+is even tried, and what stops that file is a line in the log. Of several standing complaints the screens show the latest
+EVENING's, and in one evening the gravest (`worstOf`) — never the last one written, or yesterday's file sent again by the
+button paints over tonight's hole. Each outlet that is on is judged by itself: his phone buzzing every evening must not
+hide a bucket nothing has reached for a month.
+
+1922. **Half-way is a state with an address.** A dump over the Bot API's 50 MB goes in parts, and each part that went is a ledger
+row naming its CHAT: a recipient changed between two sweeps would otherwise leave one person with parts 1-2, another with
+part 3, and a ledger that says «sent». And a dump half WRITTEN is not under a dump's name at all (`.part`, renamed when
+whole) — the app reads that folder on its own clock. RULE for `ops/backup.sh`: nothing after the rename may fail the script
+(the loop retries a failure in ten minutes, i.e. 144 full dumps a day onto the database's own disk), each dump runs as a CHILD
+and never as a function (`set -e` is off inside an `if`), and a dump that may not fit is refused before the first byte.
+
+1923. **A thrown job is a silent job.** pg-boss files an exception in its own table and emits nothing, so an unforeseen error in the
+sweep would have been an evening with no file and no word — the one outcome he was promised could not happen. The sweep
+catches everything and turns it into the same complaint as a refusal — the SECOND time in a row: there are 140 sweeps a day
+outside the evening, and one dropped connection at noon said «the file did not go» about a file that had.
+
+1924. **A command that swallows its arguments is a trap for the next step list too** (#1917). The backup loop is compose's `command`
+now and not its `entrypoint`: `docker compose run backup <cmd>` runs <cmd>. The rule «documents say `exec`» stays, because a
+bare `run` still starts a second loop. And `m9i-update-banner` held its stand-in with `page.route`, which the service worker
+never consults (#1502): green while the worker lost the race to the reload, red on a faster start.
+
+1925. **An emptied database makes a perfectly valid dump.** The magic is right, the size is not zero, and the caption said «Butun
+baza shu faylda». Found by following the restore steps on a new server: its `backup` container dumps the seed-only database
+before anybody restores anything, and that file was the EARLIEST of the evening. A dump under half of the last one that went is
+passed over for a whole one standing behind it; when there is none it goes with «⚠️ Juda kichik» on it and one alarm,
+whichever road it took — a press or a late file used to skip the alarm while still becoming the size the next evening is
+measured against, so the shrinking was never said at all. It is keyed by the evening the dump was TAKEN, so one halving is one alarm, and the button
+ends it only with a file more than twice the last one: a second empty dump equals the first. Sent and not refused, because deleting a quarter's customs import halves the dump honestly, and the next evening is measured
+against the new size.
+
+1926. **Restore into an EMPTY database.** `pg_restore --clean` was the documented step, and it works only while the dump's schema
+equals the server's: one newer migration that references an old table and the old table cannot be dropped, the two
+companies are poured together (two users with one phone, the unique index gone) and `migrate` can never pass again. Executed in
+Docker to find it, and executed again to write the new one: DROP / CREATE, `pg_restore --no-owner`, migrate, a fresh dump, only
+then the app. RULE: a restore page is code run once, by a frightened person — run it word for word before it is shipped, on
+the state it will meet (a server NEWER than the dump), not on the state you have. And the first rewrite was WORSE than what it
+replaced: it dropped the live database on the line after a `cp` that nothing checked, so a mistyped file name — or the
+placeholder pasted as it stands — cost the whole company, where the old block had only failed. The next one held every line to
+the one before it with `&&`, and a terminal that sends a paste as keystrokes still fed the following lines to `docker compose
+exec`, which reads the keyboard. So it became a SCRIPT, `ops/restore.sh`, whose first version saved
+the live database into a file and then dropped it — and could not be used in the case it was for: a DAMAGED database can be
+neither counted (read as «0 clients, nothing to save») nor dumped («no room on the disk?», for ever). Now NOTHING is dropped but
+the script's own copy: the file goes into a new database beside the live one while the site works, the two change NAMES in one
+transaction, and the old one stays as `gsr_oldin_<hour>` (`--ortga` brings it back). Every failure, Ctrl-C and a closed window
+end where it began, and there is no half-way state to remember between two runs — four of that version's nine defects were such
+states. RULE: make the irreversible step a rename. Held by `tests/unit/restore-script.test.ts` with a `docker` that keeps a list
+of databases, and driven in Docker through a real terminal: interrupted, killed, and with a damaged page.
+
+1927. **The night's hour is counted from the dump's START.** The loop read the clock after the dump, so a container that came up at
+20:59:50 finished at 21:00:10, found 21:00 already past and slept until tomorrow. And a copied dump beside the project was
+inside the Docker build context: `COPY . .` put the company into the migrate image and the build cache (`.dockerignore`).
+
 1930. **A machine's word is DERIVED, so it is keyed by what it is derived from.** The owner wants the tarkib's Chinese name
 translated, checked by the AI and confirmed by nobody (his 5.1, 2026-12-22). Nobody confirming it means nobody owns it, so
 `name_zh` is a function of the line's NAME: one call serves every lot of that name, a save that replaces the lines carries

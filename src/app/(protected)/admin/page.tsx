@@ -57,7 +57,7 @@ export default async function AdminHubPage() {
       </div>
       {/* Only for whoever can act on it: a red line about backups on the
           screen of somebody with no way to fix it is noise, not information. */}
-      {actor.permissions.has('admin.settings.manage') && <BackupPanel />}
+      {actor.permissions.has('admin.settings.manage') && <BackupPanel actor={actor} />}
     </div>
   );
 }

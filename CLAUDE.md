@@ -189,6 +189,7 @@ pnpm build && pnpm e2e  # 44 e2e
 | «🧾 Tax refund» on a prixod (screens, papers, the China-leaving reminder) and «Bitimsiz / hisobsiz yuk» (the one sentence, the list, the morning message, «🧮 Hisoblatishga yuborish») | `docs/TAX-REFUND-BITIMSIZ.md` — his «1 b / 2 b / 5 b / 6 b / Qolganlari sen aytgandek» of 2026-12-03, BUILT; **§J is binding** (as judged), and DECISIONS #1863-#1866 override it where the as-built review changed it (`closed`, clause (iii) withdrawn, the papers-sent window) |
 | The yo'lkira tariff as dated LISTS — a zone's column from a date, the one writer, the editor, the deletes and the move of a mistyped zone; **Horgos reads Kashgar's column** | `docs/TARIF-ROYXAT.md` — his «2.5 b» of 2026-12-08 (the rest ⭐), BUILT; **§2 is binding** (as judged by four lenses and as built), **§6 = reviewed as built, §7 = the fixes reviewed, §8 = their independent check — all override §2 where they differ**, §4 the deploy; **§9 = Horgos follows Kashgar from 09.12.2026 (his «1 a», 2026-12-09), BUILT, no migration — binding** |
 | A truck's plate beside its name everywhere — Excel, screens, Telegram, the bot's plate lookup, factory trips too | `docs/MASHINA-RAQAMI.md` — his message of 2026-12-10, BUILT with the ⭐ (two questions out); its «As built» section and DECISIONS #1885-#1892 override the design above it |
+| The nightly database dump in the owner's Telegram; restoring from it; the off-site options for photographs | `docs/BACKUP.md` (first section and «Tiklash»), DECISIONS #1918-#1927 — his «2b qogani yulduzcha» of 2026-12-22, BUILT, no migration |
 | **Handing cargo out** — the counter by COUNT and by truck, no debt / price ban, «Qaytarish», the keeper counting his own truck in | `docs/YUK-BERISH.md` — his message and «1 b / 2 b / qolgani yulduzcha» of 2026-12-22, BUILT, no migration; **§7 is binding** (as judged and as built) |
 | The tarkib's Chinese names (translator + AI check, nobody confirms), the tarkib instead of the warehouse's word everywhere, «退税 / Tax refund» as words on the papers, «invoysni mijoz o'zi beradi» | `docs/TARKIB-XITOYCHA.md` — his items 5, 6, 8 and answers of 2026-12-22, BUILT; migration 0155 |
 
@@ -4182,8 +4183,26 @@ was the first review's blocker (#1903), and the counter re-reading its own expec
 digits retyped fire no change event, so a moved line has a one-tap «to'g'ri». A partial return is a count too, so it ends the
 trust in scanned names (`partCameBackSql`, #1915); a press over 200 cartons commits in chunks and is RESUMED by its own id. `client_notices.sent_at` of `arrived_uz` is a CLOCK now (moved by the re-arming landing, kept by
 skips). Judged by four lenses, reviewed as built by three with a skeptic each (25 upheld, 0 refuted), the FIXES
-reviewed (10 upheld), and those answers checked twice more (7 upheld, then nits only) — 0 refuted, all fixed. DEPLOY: `/api/version` today, tg-listen rebuilt, the accountant's Telegram linked, issuing
-warehouses ticked and keepers scoped. OPEN with him: the act «× N» or codes; codes joined by a shared phone.
+reviewed (10 upheld), and those answers checked twice more (7 upheld, then nits only) — 0 refuted, all fixed. His «sen aytgandek» to the two questions = 1a 2a, as shipped. DEPLOY: `/api/version` today, tg-listen rebuilt, the accountant's Telegram linked, issuing
+warehouses ticked and keepers scoped.
+
+**Round — zaxira har kuni Telegramga (2026-12-23; DECISIONS #1918-#1927; NO migration, ledger 155; `docs/BACKUP.md` first
+section).** His «har kuni kechga backup olib uni telegramda adminga tashlab qoyadgan», answered «2b qogani yulduzcha» = 1a only
+HIM, 2b no password. `ops/backup.sh loop` (compose `command`, not `entrypoint`) dumps at container start and at 16:00 UTC,
+into `.part` renamed when whole; nothing after the rename may fail it, a dump that may not fit is refused.
+`platform/backup/telegram.ts`: a sweep every ten minutes ALL DAY (`lastDue`, pure `pickDump`) sends the EARLIEST dump since
+the last 21:00 — a file-backed `fs.openAsBlob` slice through `sendDocument({blob})`, 45 MiB parts `.001…`, each part's ledger
+row (`backup_objects`, destinations `telegram-part` / `telegram`) naming its chat; from 21:45 the one before goes as «late» and
+ONE complaint per fault is raised (`system_signals` `backup:telegram:<day>:<fault>`, `BackupFault` missing / unsent / small /
+press — the alarm's headline and the home's word follow it; a press never reddens the home). A dump under half of the last one
+goes with a warning, a whole one behind it goes instead. Recipient = settings row `backup_telegram_to` (NOT a `SETTING_DEFAULTS` key; `setBackupTarget`, super_admin ROLE), pinned
+with an audit row before the first automatic file, never inherited, private chats only. `BackupFailed`'s `copy` = the fault; `backupWord` = the home's one word over every outlet that is on, by when the dump was TAKEN.
+`BACKUP_TELEGRAM=off` in vitest and the Playwright server. Judged by three lenses before code; drilled for real in Docker:
+the container's dump, sent in parts, joined, restored; reviewed as built (16 found, all upheld, all fixed — the restore page
+itself could not finish on a server newer than the dump) and the fixes three times more. **Restoring is ONE command,
+`sh ops/restore.sh <file>` (`--ortga` = back)**: the file goes into a new database beside the live one and the two change NAMES —
+never write a page of paste-in restore lines again (#1926: the first rewrite dropped the live base on a mistyped name). DEPLOY: `/api/version` today, the `backup` container must be recreated
+(`up -d` does it), he checks his name on Boshqaruv → «Zaxira nusxa».
 
 **Latest migration: 0155** (`tarkib_zh_client_invoice`, `when` …134; ledger must reach **156**). Before
 it: 0154 (`tariff_lists`, `when` …133). Before
@@ -4378,6 +4397,9 @@ must read **153** (0151 and 0152 together if 1a's deploy had not run) and `/api/
 refund + bitimsiz round (0153) must read **154** and `/api/version` today.
 **Then he CONFIRMED 154** («deploy qildim 154 chiqdi», 2026-12-04, after PR #160 — merged by me at his «ozing merge
 qil»), so everything through #1867 is LIVE. The tariff-lists round (0154) must read **155** and `/api/version` today.
+**Then he CONFIRMED 155** (2026-12-22, his paste after PR #167: count 155, `migrate` Exited (0), app healthy, tg-listen
+recreated, build 2026-12-22 17:52 UTC), so EVERYTHING through #1916 is LIVE. A step list looks at the dump with `docker
+compose exec -T backup …`, NEVER `run` (#1917: the entrypoint is a loop, `run` hangs and leaves a second nightly backup).
 Never carry this number over from a previous session: read it
 (`ls src/modules/platform/db/migrations/*.sql | wc -l`) before writing the
 owner a step list, because the count is the only check that separates «the
