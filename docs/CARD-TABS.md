@@ -11,6 +11,8 @@ boards 3 and 4):
 - **4a** — «Mijozning hisob varag'i mijoz kartasiga «Pul» bo'limi bo'lib
   kirsinmi? Kim pulni ko'radi, degan ruxsatlar o'zgarmaydi.» → **ha**.
 
+**Since 2026-12-22 there is a seventh truck tab, «Lenta»** (`/batches/<id>/lenta`): `docs/PARTIYA-LENTA.md`.
+
 The first draft of this file was judged by four adversarial lenses before any
 code: access and money sight, regressions and tests, the phone, and data truth
 and speed. Their findings are folded in below. The ones that changed the

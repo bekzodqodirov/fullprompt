@@ -11547,3 +11547,16 @@ TAS1 reloaded the list under AND (#975 through a new door); a press refused afte
 «busy» on the second chunk of a big lot was read as «nothing was written», with a one-tap button to add the whole number
 again. The last is why «N ta — to'g'ri» is never drawn under a refusal, and why a cut press is finished by the service that
 knows how far it got, not by a keeper's arithmetic.
+
+1929. **The truck's history is read from what already records it, never written beside it.** «Lenta» could have been a table
+of events every door appends to; every door written since M3 would then be missing from it, and each new one could forget.
+`batchHistory` reads the truck's audit rows, its files, its cost entries and its prices, so a truck of last year has its
+history the day this deploys. A row nobody named draws nothing: a raw key in a sentence is worse than a missing line.
+
+1930. **A tab's money is asked for by the tab that owns the money.** The history could have asked one «may see money»
+question and been wrong for the VED or for the logist, who see the costs and not the prices. Each kind of line asks the door
+of the page it comes from.
+
+1931. **A file is as private as the narrowest tab that lists it.** Sellers have opened the truck card since 0150, and the
+attachment door let whoever opens the card read its files by address. His 1.1 a («sotuvchilar ko'rmaydi») would have hidden
+a list whose every entry was one URL away, so the read door and the upload door ask the tab's question now.
