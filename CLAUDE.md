@@ -4185,7 +4185,7 @@ skips). Judged by four lenses, reviewed as built by three with a skeptic each (2
 reviewed (10 upheld), and those answers checked twice more (7 upheld, then nits only) — 0 refuted, all fixed. DEPLOY: `/api/version` today, tg-listen rebuilt, the accountant's Telegram linked, issuing
 warehouses ticked and keepers scoped. OPEN with him: the act «× N» or codes; codes joined by a shared phone.
 
-**Round — Sarflar: filtr tepada, kontragent pullari (2026-12-22; DECISIONS #1917-#1919; NO migration, ledger 155; spec
+**Round — Sarflar: filtr tepada, kontragent pullari (2026-12-22; DECISIONS #1928-#1930; NO migration, ledger 155; spec
 `docs/SARFLAR.md` §10).** His item 4 («harajatlarni umumiy 1 joyda … kontrakentlarga berilgan pullar ham va kelgan
 pullar ham va filterlash»), answered «4 hammassi yulduzcha». `/accounting/sarflar` filled in, no new page. The filter
 answers with its own total (`spendFiltered` over the register's own `registerWhere`) and never moves the company's
