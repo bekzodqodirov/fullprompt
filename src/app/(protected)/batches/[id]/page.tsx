@@ -89,8 +89,8 @@ export default async function BatchDetailPage({ params }: { params: Promise<{ id
 
   // «❓ Savol-javob» (round 2, 0129 — E6 c, E7 b): the truck's staff thread,
   // between the contents and the tasks. `cardLink('batch', id)` lands on THIS
-  // tab, so a ping's `#ichki` scrolls to it; no seventh tab (BATCH_TABS is a
-  // fenced contract). The thread's door, not the card's: the card admits
+  // tab, so a ping's `#ichki` scrolls to it: a question somebody must answer
+  // stays here, a note nobody is pinged about is the «Lenta» tab's. The thread's door, not the card's: the card admits
   // every seller and the accountant, the thread neither.
   const cargoRef = { kind: 'batch' as const, id };
   let cargoThread = false;

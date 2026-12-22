@@ -8,7 +8,7 @@ import { riderFilter } from './riders';
 
 /**
  * The truck card's head — the batch row and its two ends — read ONCE per
- * request by whichever of the card's six tab pages is rendering, its
+ * request by whichever of the card's seven tab pages is rendering, its
  * `generateMetadata`, and the card's own header (React `cache`, keyed by the
  * id). Null when there is no such truck.
  *

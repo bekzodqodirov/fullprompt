@@ -26,6 +26,7 @@ import { cargoNearActor } from '../inventory/near';
 import { handoverActRefusal } from '../issue/act-door';
 import { seesAllTg } from '../crm/conversations';
 import { calcCardExists, isCalcCardClient } from '../calc/card-door';
+import { mayOpenBatchLenta, mayOpenBatchVed } from '../batches/card-door';
 import { seesAllMoney } from '../finance/scope';
 import { mayReadPickup } from '../pickups/service';
 import { isStaffPartner, maySeeStaffMoney } from '../partners/staff';
@@ -279,9 +280,10 @@ async function decide(
         ? { allow: true, rule: 'custom-field' }
         : { allow: false, rule: 'custom_field-no-permission' };
     }
-    // The papers that ride with a truck. The batch card itself asks only for
-    // a login and the warehouse fence, so the files ask exactly that too — a
-    // declaration is not more secret than the manifest it belongs to.
+    // The papers that ride with a truck: the warehouse fence, and the door of
+    // a tab that LISTS them — «Lenta» or «Bojxona» (docs/PARTIYA-LENTA.md).
+    // The card itself is open to sellers since 0150, and his 1.1 a keeps the
+    // truck's files to the office and the truck's own two warehouses.
     case 'batch': {
       const row = await db.query.batches.findFirst({
         where: eq(batches.id, attachment.entityId),
@@ -290,9 +292,12 @@ async function decide(
       if (!row) return { allow: false, rule: 'orphan' };
       // Both ends, like the bot lookup (#411): a truck between two countries
       // belongs to nobody's floor and both ends legitimately care.
-      return inScope(actor, row.originWarehouseId) || inScope(actor, row.destWarehouseId)
+      if (!inScope(actor, row.originWarehouseId) && !inScope(actor, row.destWarehouseId)) {
+        return { allow: false, rule: 'batch-out-of-scope' };
+      }
+      return mayOpenBatchLenta(actor) || mayOpenBatchVed(actor.permissions)
         ? { allow: true, rule: 'batch-scope' }
-        : { allow: false, rule: 'batch-out-of-scope' };
+        : { allow: false, rule: 'batch-no-permission' };
     }
     // The proof behind a three-cornered settlement: a bank receipt naming a
     // client and a sum. Money eyes only — and an entry not yet saved has no
