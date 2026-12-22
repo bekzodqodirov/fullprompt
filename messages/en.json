@@ -1306,6 +1306,8 @@
       "validation": "Check the data",
       "crate_not_available": "The crate is in another warehouse or already taken",
       "crate_on_another_plan": "The crate is already on another open plan",
+      "factory_gone": "This factory cargo can no longer be planned (the trip is closed or the cargo came) — reload the list",
+      "factory_taken": "This factory cargo is already in another truck’s plan",
       "plan_has_batch": "The plan is approved — cancel its batch instead",
       "plan_not_cancellable": "This plan cannot be cancelled",
       "reason_required": "Give a reason"
@@ -1580,7 +1582,8 @@
       "batch_has_charges": "A client has already been charged for this batch",
       "batch_has_moved_boxes": "Its boxes have already moved on",
       "reason_required": "Give a reason",
-      "road_owed_open": "Press «Loading finished» first — the plan’s cargo is still on the road"
+      "road_owed_open": "Press «Loading finished» first — the plan’s cargo is still on the road",
+      "factory_owed_open": "Press «Loading finished» first — the plan’s factory cargo has not come yet"
     },
     "startUnloading": "Unloading (scan)",
     "transitReport": "In transit",
@@ -1761,10 +1764,13 @@
       "capped": "Showing the {n} oldest trucks.",
       "filters": "Filter",
       "loadedNoPlan": "Loaded {boxes} boxes · {cargo}",
-      "roadOwed": "+{n} from the road"
+      "roadOwed": "+{n} from the road",
+      "factoryOwed": "+{n} from factories"
     },
     "finishSummaryRoad": "{n} did not come from the road",
+    "finishSummaryFactory": "did not come from the factory: {cargo}",
     "roadOwedLine": "Awaited from the road: {lot} · {n} cartons ({trucks})",
+    "factoryOwedLine": "Awaited from the factory: {cargo} · {n} cartons ({trip})",
     "number": {
       "stateReturned": "♻️ Number {number} came back — the next truck gets it",
       "stateReturnedTaken": "♻️ Number {number} came back, but then truck {name} took it on the road — no other truck will get it now",
@@ -1845,7 +1851,8 @@
       "forbidden": "No access."
     },
     "roadNotLanded": "This carton is still on truck {truck} — receive it at the unloading first",
-    "roadOwedLine": "Awaited from the road: {lot} · {n} cartons ({trucks})"
+    "roadOwedLine": "Awaited from the road: {lot} · {n} cartons ({trucks})",
+    "factoryOwedLine": "Awaited from the factory: {cargo} · {n} cartons ({trip})"
   },
   "unloading": {
     "title": "Unloading",
@@ -7436,5 +7443,27 @@
       "lead_closed": "The lead is closed.",
       "error": "Error — try again."
     }
+  },
+  "planFactory": {
+    "title": "Coming from factories ({n})",
+    "hint": "Tick it, and when the cargo is received at this warehouse it is assigned to this truck by itself.",
+    "whole": "The whole trip",
+    "notLeft": "not left yet",
+    "onRoad": "on the road",
+    "arrived": "arrived",
+    "taken": "in the plan of {truck}",
+    "kgUnknown": "kg unknown",
+    "m3Unknown": "m³ unknown",
+    "bothUnknown": "kg/m³ unknown",
+    "kgPartly": "kg unknown for {n} cartons",
+    "m3Partly": "m³ unknown for {n} cartons",
+    "totalUnknown": "The factory cargo’s kg/m³ are incomplete — the total holds only what is known",
+    "failed": "The factory trips did not load",
+    "cardTitle": "Coming from factories",
+    "promised": "{n} cartons",
+    "awaited": "{n} awaited",
+    "came": "{n} came",
+    "missed": "{n} did not come",
+    "missedHint": "Cargo that did not come can go into the next plan."
   }
 }

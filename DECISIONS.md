@@ -11669,18 +11669,48 @@ prixod taken out the four totals are 0 — a SUM over an empty range turns round
 (`clientInvoicesOnTruck`), so cargo moved to another truck takes its paper along and nothing is ever copied. Its own
 attachment type, because «any file on the prixod» is the warehouse's carton photos too.
 
+## Zavod reyslari planda (2026-12-22, migration 0156) — `docs/ZAVOD-PLANDA.md`
+
+(Numbered past the open pull requests, which hold #1917-#1938.)
+
+1940. **A plan may name cargo that has no carton yet, and the promise lives beside the plan's lines, not in them.** His
+2.1 a. A plan line names a lot, and a factory's load has none until a warehouse receives it — a line with a null lot would
+have been read by every reader of a plan. `plan_factory_loads` holds the promise per (version, trip, owner);
+`plan_factory_lots` remembers which ordinary line each received lot became. Reverses answer 2 a of 2026-10-27.
+
+1941. **The grain is the owner's whole load (2.3 a).** «60 of 100» would need somebody to say WHICH sixty at the receive
+door, on a phone, before the truck is loaded. Whole loads need nothing said there.
+
+1942. **Offering reserves nothing; approval does.** The shelf's own rule. Two plans may offer one trip to the agent, the
+first approval owes it, the second is refused by the name of the truck that has it.
+
+1943. **What is awaited is read off the trip's open lines, never subtracted.** «Promised − came» says «10 more» for ever
+about a factory that said 100 and sent 90.
+
+1944. **Everything that came goes (2.4 a), and a recount moves the truck.** The claim is bounded by the prixod, not by the
+factory's figure; the logists get one message per truck saying what the factory said and what came.
+
+1945. **An unsaid kilo is a word.** `sumGoods` carries how many cartons have no kg and no m³; every total that includes
+factory cargo says it is partial. A 0 there is how an overloaded truck looks half empty.
+
+1946. **Departure refuses while a load is owed; «Yuklash tugadi» is where a person says «it did not come».** Leaving would
+otherwise strand the promise on a truck that is gone, and the next plan could not take the cargo.
+
+1947. **A void takes the costs' lock before it gives the planned cartons back.** `releaseReceipt` locks cartons, and a
+re-split holds the cost and writes onto the carton: the other order is a deadlock (`lockCostsTouchingLots`' own reason).
+
 ## Qabul qilinmagan mashinalar — skladchining bosh ekranida (2026-12-22)
 
-1939. **The list of trucks nobody accepted stands where the keeper's day starts, not at the handover counter.** #1893's
+1948. **The list of trucks nobody accepted stands where the keeper's day starts, not at the handover counter.** #1893's
 round put it on `/issue` because cargo has to be accepted before it is handed out: true of the cargo, wrong about the
 person. At the counter one looks for a CUSTOMER. His words: «uni skladchilarni glavni ekranida bolish kerak … yuklarni
 usha yerdan tushirib oladi». `homeIncomingTrucks` (`wms/home/incoming-trucks.ts`) reads the same `incomingTrucks`, for the
 keeper's own active warehouses; far trucks stay folded. A failed read is logged and draws nothing: the home never dies of it.
 
-1940. **Each lorry carries the one door this person has.** The count page answers 404 where the warehouse hands nothing out
+1949. **Each lorry carries the one door this person has.** The count page answers 404 where the warehouse hands nothing out
 (or the person may not count), so there the row opens the scanner's unloading, and with neither right it only informs.
 Owners' names and phones are dropped on the server: the home draws none.
 
-1941. **The counter's search still finds an unaccepted truck and its owners.** A customer standing there is told «hali qabul
+1950. **The counter's search still finds an unaccepted truck and its owners.** A customer standing there is told «hali qabul
 qilinmagan» with the door beside it, instead of «topilmadi». The count page's way back is the home, or the counter when
 it was opened from the counter's search.

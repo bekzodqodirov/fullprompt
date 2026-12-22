@@ -21,6 +21,14 @@ import { PLANNABLE_STATUSES } from '../boxes/shelf';
 import { nextBatchCode } from '../codes';
 import { mintBatchPairCode } from '../tracking/devices';
 import {
+  approveFactoryLoads,
+  offerFactoryLoads,
+  planFactoryReady,
+  readFactoryPicks,
+  type FactoryChange,
+} from './factory';
+import { notifyFactoryChanges } from './factory-notice';
+import {
   lotSplitAt,
   planRoadReady,
   roadLock,
@@ -62,6 +70,20 @@ export const submitPlanSchema = z.object({
    * only; the server splits each line shelf first.
    */
   road: z.boolean().optional(),
+  /**
+   * Cargo still at a factory (docs/ZAVOD-PLANDA.md): one owner's whole load on
+   * one trip. WHICH load only — what is in it the server reads itself.
+   */
+  factory: z
+    .array(
+      z.object({
+        pickupId: z.string().uuid(),
+        clientId: z.string().uuid().nullable(),
+        marking: z.string().trim().min(1).max(200).nullable(),
+      }),
+    )
+    .max(100)
+    .optional(),
 });
 export type SubmitPlanInput = z.infer<typeof submitPlanSchema>;
 
@@ -116,10 +138,13 @@ export async function submitPlan(input: SubmitPlanInput, ctx: AuditContext) {
   if (input.originWarehouseId === input.destWarehouseId) throw new PlanError('same_warehouse');
 
   const crateIds = [...new Set(input.crateIds ?? [])];
-  if (input.lines.length === 0 && crateIds.length === 0) throw new PlanError('validation');
+  if (input.lines.length === 0 && crateIds.length === 0 && !input.factory?.length) {
+    throw new PlanError('validation');
+  }
   // On the pool, before the transaction (#714): is the road part on this server?
   const road = await planRoadReady();
   const withRoad = road.on && input.road === true;
+  const factoryOn = await planFactoryReady();
 
   return db.transaction(async (tx) => {
     // Whole crates → per-lot lines carrying the crate id, so approval can
@@ -184,10 +209,9 @@ export async function submitPlan(input: SubmitPlanInput, ctx: AuditContext) {
     }
 
     const lotIds = [...new Set([...input.lines, ...crateLines].map((l) => l.lotId))];
-    const lots = await tx
-      .select()
-      .from(receiptLots)
-      .where(inArray(receiptLots.id, lotIds));
+    const lots = lotIds.length
+      ? await tx.select().from(receiptLots).where(inArray(receiptLots.id, lotIds))
+      : [];
     if (lots.length !== lotIds.length) throw new PlanError('lot_not_found');
     const lotById = new Map(lots.map((l) => [l.id, l]));
 
@@ -239,9 +263,20 @@ export async function submitPlan(input: SubmitPlanInput, ctx: AuditContext) {
         m3: Math.round(perBoxM3 * line.boxCount * 10_000) / 10_000,
       };
     });
-    const totalBoxes = computed.reduce((a, l) => a + l.boxCount, 0);
-    const totalKg = Math.round(computed.reduce((a, l) => a + l.kg, 0) * 1000) / 1000;
-    const totalM3 = Math.round(computed.reduce((a, l) => a + l.m3, 0) * 10_000) / 10_000;
+    // Cargo still at a factory: counted by what the trip says today, its
+    // unknown kilos and cubic metres left out and named on every screen.
+    const picked = await readFactoryPicks(tx, factoryOn, input.originWarehouseId, input.factory ?? []);
+    if ('refused' in picked) throw new PlanError(picked.refused, picked.detail);
+    const factoryBoxes = picked.loads.reduce((a, l) => a + l.sum.boxes, 0);
+    const totalBoxes = computed.reduce((a, l) => a + l.boxCount, 0) + factoryBoxes;
+    const totalKg =
+      Math.round(
+        (computed.reduce((a, l) => a + l.kg, 0) + picked.loads.reduce((a, l) => a + l.sum.kg, 0)) * 1000,
+      ) / 1000;
+    const totalM3 =
+      Math.round(
+        (computed.reduce((a, l) => a + l.m3, 0) + picked.loads.reduce((a, l) => a + l.sum.m3, 0)) * 10_000,
+      ) / 10_000;
 
     let preset = null;
     if (input.truckPresetId) {
@@ -300,19 +335,23 @@ export async function submitPlan(input: SubmitPlanInput, ctx: AuditContext) {
         totalM3: String(totalM3),
       })
       .returning();
-    const lineRows = await tx
-      .insert(loadPlanLines)
-      .values(
-        computed.map((line) => ({
-          versionId: version!.id,
-          lotId: line.lotId,
-          crateId: line.crateId ?? null,
-          plannedBoxCount: line.boxCount,
-          plannedKg: String(line.kg),
-          plannedM3: String(line.m3),
-        })),
-      )
-      .returning({ id: loadPlanLines.id, lotId: loadPlanLines.lotId, crateId: loadPlanLines.crateId });
+    // A plan may be factory cargo alone; its lines are written as it arrives.
+    const lineRows = computed.length
+      ? await tx
+          .insert(loadPlanLines)
+          .values(
+            computed.map((line) => ({
+              versionId: version!.id,
+              lotId: line.lotId,
+              crateId: line.crateId ?? null,
+              plannedBoxCount: line.boxCount,
+              plannedKg: String(line.kg),
+              plannedM3: String(line.m3),
+            })),
+          )
+          .returning({ id: loadPlanLines.id, lotId: loadPlanLines.lotId, crateId: loadPlanLines.crateId })
+      : [];
+    await offerFactoryLoads(tx, version!.id, picked.loads);
     // A crate line never has a road part (§1); only loose lines are in the map.
     await writeRoadParts(
       tx,
@@ -332,6 +371,7 @@ export async function submitPlan(input: SubmitPlanInput, ctx: AuditContext) {
         totalKg,
         totalM3,
         ...(roadBoxes > 0 ? { roadBoxes } : {}),
+        ...(factoryBoxes > 0 ? { factoryBoxes } : {}),
       },
     });
     return { plan: plan!, version: version! };
@@ -355,7 +395,9 @@ export async function recordVerdict(input: VerdictInput, ctx: AuditContext) {
   const actorId = ctx.actorId;
   // On the pool, before the transaction (#714): is the road part on this server?
   const road = await planRoadReady();
-  return db.transaction(async (tx) => {
+  const factory = await planFactoryReady();
+  let changes: FactoryChange[] = [];
+  const result = await db.transaction(async (tx) => {
     const version = await tx.query.loadPlanVersions.findFirst({
       where: eq(loadPlanVersions.id, input.versionId),
     });
@@ -437,7 +479,9 @@ export async function recordVerdict(input: VerdictInput, ctx: AuditContext) {
     // this plan still pending, this approval cannot see its uncommitted
     // carton on the shelf — and the line would owe a carton standing here.
     const roadParts = road.on ? await roadPartsOfVersion(tx, version.id) : new Map<string, number>();
-    if (roadParts.size > 0) await roadLock(tx, plan.originWarehouseId);
+    // The same lock covers the factory part: a prixod confirmed meanwhile is
+    // either seen here or claims for itself once this commits.
+    if (roadParts.size > 0 || factory.on) await roadLock(tx, plan.originWarehouseId);
     for (const line of lines) {
       const roadPart = roadParts.get(line.id) ?? 0;
       // Crate lines take the crate's exact boxes (the crate is one place);
@@ -498,6 +542,9 @@ export async function recordVerdict(input: VerdictInput, ctx: AuditContext) {
       .set({ status: 'approved', batchId: batch!.id })
       .where(eq(loadPlans.id, plan.id))
       .returning();
+    const loads = await approveFactoryLoads(tx, factory, { versionId: version.id, planId: plan.id, actorId });
+    if (loads.refused) throw new PlanError(loads.refused, loads.detail);
+    changes = loads.changes;
     await writeAudit(tx, { ...ctx, warehouseId: plan.originWarehouseId }, {
       entityType: 'load_plan',
       entityId: plan.id,
@@ -513,6 +560,8 @@ export async function recordVerdict(input: VerdictInput, ctx: AuditContext) {
     });
     return { plan: updatedPlan!, batch: batch! };
   });
+  await notifyFactoryChanges(changes);
+  return result;
 }
 
 /*
