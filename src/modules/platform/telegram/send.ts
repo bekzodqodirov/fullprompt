@@ -455,8 +455,12 @@ export async function sendAnimation(msg: AnimationMessage): Promise<SendResult &
 
 export interface DocumentMessage {
   chatId: ChatId;
-  /** Bytes WE made or read from our storage — uploaded, like a photo's. */
-  document: { bytes: Buffer | Uint8Array; filename: string; contentType: string };
+  /**
+   * Bytes WE made or read from our storage — uploaded, like a photo's. A `blob`
+   * is for a file too large to hold: backed by the disk (`fs.openAsBlob`), it is
+   * read as it is sent (the evening's database dump).
+   */
+  document: ({ bytes: Buffer | Uint8Array } | { blob: Blob }) & { filename: string; contentType: string };
   /** Safe HTML; its VISIBLE length must be ≤ 1024 — the caller checks. */
   captionHtml?: string;
   replyMarkup?: unknown;
@@ -486,8 +490,9 @@ export async function sendDocument(msg: DocumentMessage): Promise<SendResult> {
     for (const [key, value] of Object.entries(body)) {
       form.append(key, typeof value === 'object' ? JSON.stringify(value) : String(value));
     }
-    // Copied into a plain ArrayBuffer, as sendPhoto does.
-    form.append('document', new Blob([new Uint8Array(doc.bytes)], { type: doc.contentType }), doc.filename);
+    // Bytes are copied into a plain ArrayBuffer, as sendPhoto does; a blob goes as it is.
+    const file = 'blob' in doc ? doc.blob : new Blob([new Uint8Array(doc.bytes)], { type: doc.contentType });
+    form.append('document', file, doc.filename);
     return form;
   };
   const { answer, usedFallback } = await sendWithFallbacks('sendDocument', base, 'caption', msg.timeoutMs ?? 60_000, toForm);

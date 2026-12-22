@@ -127,6 +127,30 @@ const DICT = {
     'zh-CN': '数据库今天没有备份。请立即处理，不要拖到明天。',
     en: 'The database was NOT saved today. Deal with it now, not tomorrow.',
   },
+  backupNotSent: {
+    ru: 'КОПИЯ БАЗЫ НЕ УШЛА В TELEGRAM!',
+    uz: 'ZAXIRA FAYLI TELEGRAMGA BORMADI!',
+    'zh-CN': '数据库备份文件未发送到 Telegram！',
+    en: 'THE BACKUP FILE DID NOT REACH TELEGRAM!',
+  },
+  backupMissing: {
+    ru: 'БЭКАП В 21:00 НЕ СДЕЛАН!',
+    uz: '21:00 DAGI ZAXIRA OLINMADI!',
+    'zh-CN': '21:00 的备份未完成！',
+    en: 'THE 21:00 BACKUP WAS NOT TAKEN!',
+  },
+  backupSmall: {
+    ru: 'БЭКАП РЕЗКО УМЕНЬШИЛСЯ!',
+    uz: 'ZAXIRA BIRDAN KICHRAYIB QOLDI!',
+    'zh-CN': '备份突然变小！',
+    en: 'THE BACKUP HAS SUDDENLY SHRUNK!',
+  },
+  backupSmallCheck: {
+    ru: 'Проверьте сейчас, что клиенты и приходы на сайте на месте.',
+    uz: 'Saytda mijozlar va prixodlar joyidami — hozir tekshiring.',
+    'zh-CN': '请立即检查网站上的客户和收货是否都在。',
+    en: 'Check now that the clients and receipts are all there on the site.',
+  },
   restoreCheck: {
     ru: 'Проверьте бэкапы на сервере (BACKUP_DIR).',
     uz: 'Serverdagi zaxiralarni tekshiring (BACKUP_DIR).',
