@@ -6777,7 +6777,7 @@
     "caseAnswerSend": "✍️ Отправить ответ",
     "caseTake": "🙋 Чат беру на себя",
     "caseAnswerTaken": "Ответ принят — ИИ напишет клиенту.",
-    "caseTaken": "Чат ваш на {hours, plural, one {# час} few {# часа} many {# часов} other {# часа}} — в это время ИИ в него не пишет.",
+    "caseTaken": "Чат ваш на {hours} ч — в это время ИИ в него не пишет.",
     "caseAnswerWaiting": "Данный ответ ({name})",
     "caseRecordTitle": "Запись разговора",
     "caseRecordGoal": "Цель",
