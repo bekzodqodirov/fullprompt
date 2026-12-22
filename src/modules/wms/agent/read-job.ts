@@ -8,7 +8,7 @@ import { unsafeFile } from '../../platform/files/unsafe';
 import { enqueue } from '../../platform/jobs/boss';
 import { logger } from '../../platform/logger';
 import { getSetting } from '../../platform/settings/service';
-import { prepareFile, type FileRefusal } from '../receipts/tarkib-file';
+import { prepareFile, xlsxCellBytes, XLSX_ALL_BUT_MEDIA, XLSX_CELL_XML_MAX, type FileRefusal } from '../receipts/tarkib-file';
 import { JOB_AGENT_EVENT, type AgentReadingEvent, type AgentReadJob } from './queues';
 import { readPaper, worthEscalating, type EyesResult, type EyesTier } from './read-ai';
 import { readTable, type ReadingResult } from './read-file';
@@ -69,6 +69,11 @@ async function readOne(attachmentId: string, secondLook: boolean, deps: ReadDeps
   }
   const unsafe = unsafeFile({ fileName: row.fileName, contentType: row.contentType, body });
   if (unsafe) return skip(unsafe);
+  // A stranger's workbook is weighed UNPACKED before any reader opens it: a few kilobytes of zip can hold a gigabyte of
+  // cells, and the process that would unpack them serves every screen.
+  if (plan.kind === 'sheet' && (xlsxCellBytes(body, XLSX_ALL_BUT_MEDIA) ?? 0) > XLSX_CELL_XML_MAX) {
+    return { status: 'failed', reason: 'too_large', usage: [] };
+  }
   if (plan.kind === 'sheet' && !secondLook) {
     const exact = await readTable(body, row.contentType);
     if (exact) return { status: 'done', reader: 'table', result: exact, usage: [] };

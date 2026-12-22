@@ -155,13 +155,13 @@ describe('what a «ha» becomes', () => {
 });
 
 describe('the answer to «To‘g‘rimi?»', () => {
-  it.each(['ha', 'Ha.', 'ҳа', 'xa', 'To‘g‘ri', 'to`g`ri', 'ha, hammasi to‘g‘ri', 'Да', 'да, всё верно', 'верно!', 'yes', 'Yes, correct', '对', '是的', 'بله', '👍', '👍🏻', '+', 'ok', 'ha 👍'])('%s → yes', (t) => {
+  it.each(['ha', 'Ha.', 'ҳа', 'xa', 'To‘g‘ri', 'to`g`ri', 'ha, hammasi to‘g‘ri', 'Да', 'да, всё верно', 'верно!', 'yes', 'Yes, correct', '对', '是的', 'بله', '👍', '👍🏻', '+', 'ok', 'ha 👍', 'Ha, narxi qancha?', 'ha narxi qancha bo‘ladi', 'Да, сколько стоит?', 'ҳа, нархи қанча', 'Yes, how much?', '对，多少钱？'])('%s → yes', (t) => {
     expect(confirmVerdict(t)).toBe('yes');
   });
-  it.each(['ha, lekin 500 kg', 'ha 3 kub emas', 'yo‘q', 'йўқ', 'noto‘g‘ri', 'нет', 'да, но 500 кг', 'неверно', '500 kg', 'ikki kub', 'no', 'не так', '不对'])('%s → no', (t) => {
+  it.each(['ha, lekin 500 kg', 'ha 3 kub emas', 'yo‘q', 'йўқ', 'noto‘g‘ri', 'нет', 'да, но 500 кг', 'неверно', '500 kg', 'ikki kub', 'no', 'не так', '不对', 'ha, lekin narxi qancha', 'да, только сколько будет без первой?'])('%s → no', (t) => {
     expect(confirmVerdict(t)).toBe('no');
   });
-  it.each(['Narxi qancha?', 'сколько будет стоить?', 'salom', 'rahmat', '', 'ertaga gaplashamiz', 'to‘g‘rimi?', 'ha?'])('%s decides nothing', (t) => {
+  it.each(['Narxi qancha?', 'сколько будет стоить?', 'salom', 'rahmat', '', 'ertaga gaplashamiz', 'to‘g‘rimi?', 'ha?', 'ha, 500 kg narxi qancha?', 'ha, eski narxi 4 dollar edi-ku, qancha?'])('%s decides nothing', (t) => {
     expect(confirmVerdict(t)).toBe('undecided');
   });
 });

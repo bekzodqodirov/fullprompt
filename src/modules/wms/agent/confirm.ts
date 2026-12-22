@@ -38,6 +38,13 @@ const fold = (t: string): string =>
 
 const YES_FOLDED = new Set([...YES].map((s) => s.replace(/ё/gu, 'е')));
 
+/**
+ * «Ha, narxi qancha?» — the commonest yes of all: a plain «yes» word and then nothing but the question of price or
+ * time. The rest is judged too: a «no» word or a numeral in it, and it is no yes.
+ */
+const YES_THEN_ASKS =
+  /^(?:ha|xa|haa|togri|ҳа|ха|тўғри|тугри|да|верно|все верно|yes|correct|对|是的|بله)[ ]?(?:.{0,30} )?(?:narx\p{L}*|qancha\p{L}*|necha\p{L}*|qachon|нарх\p{L}*|қанча\p{L}*|канча\p{L}*|неча\p{L}*|қачон|цен\p{L}*|сколько|стоимост\p{L}*|почем|когда|price|cost|how much|how long|多少.*|价.*|قیمت\p{L}*|چند)(?: .{0,40})?$/iu;
+
 export function confirmVerdict(text: string): ConfirmVerdict {
   const t = fold(text);
   if (t === '') return 'undecided';
@@ -45,6 +52,7 @@ export function confirmVerdict(text: string): ConfirmVerdict {
   if (!numeral && (YES_FOLDED.has(t) || YES_SIGNS.test(t.replace(/ /gu, '')))) return 'yes';
   // «👍 верно», «ha 👍»: the list's word with a sign beside it.
   if (!numeral && YES_FOLDED.has(t.replace(/[👍✅👌🆗+]/gu, '').trim())) return 'yes';
+  if (!numeral && !NO.test(text) && YES_THEN_ASKS.test(t.replace(/ ?[?？؟]+/gu, ' ').trim())) return 'yes';
   if (/[?？؟]/u.test(text) && !NO.test(text)) return 'undecided';
   // A figure of theirs, or a spelled one beside what it counts («ikki kub»); «ertaga gaplashamiz» names a day, not a load.
   return /\p{N}/u.test(normalizeDigits(text)) || (numeral && MEASURED.test(text)) || NO.test(text) ? 'no' : 'undecided';

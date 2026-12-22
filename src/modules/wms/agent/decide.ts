@@ -603,7 +603,7 @@ async function landCalc(
   const notKept = (await missingChatFiles(d.managerUserId, d.peerId, d.id)).length;
   const material = [
     ...cited.filter((m) => (m.body ?? '').trim() !== '').map(dated),
-    ...filesMaterialLine(files.copied, notKept + files.failed),
+    ...filesMaterialLine(files.copied, notKept + files.failed, files.programs),
   ];
   const [me] = await db.select({ name: users.fullName }).from(users).where(eq(users.id, actor.id));
   const client = identity.clientId

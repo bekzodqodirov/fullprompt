@@ -5,6 +5,7 @@ import { attachments } from '../../platform/db/schema';
 import { violatedUnique } from '../../platform/db/errors';
 import { saveAttachment } from '../../platform/files/service';
 import { getStorage } from '../../platform/files/storage';
+import { unsafeByContent, unsafeByName } from '../../platform/files/unsafe';
 import { logger } from '../../platform/logger';
 import { tashkentDay } from '../../platform/time/tashkent';
 import { AGENT_LIMITS } from './limits';
@@ -134,16 +135,26 @@ export async function copyChatFilesToNote(input: {
   noteId: string;
   draftId: string;
   uploadedBy: string;
-}): Promise<{ copied: { id: string; fileName: string }[]; failed: number }> {
+}): Promise<{ copied: { id: string; fileName: string }[]; failed: number; programs: number }> {
   const files = await chatFilesForJob(input.managerUserId, input.peerId, input.draftId);
   const copied: { id: string; fileName: string }[] = [];
   let failed = 0;
+  let programs = 0;
   for (const f of files) {
+    // A program is never put in front of a colleague to press, under whatever name it came.
+    if (unsafeByName(f.fileName, f.contentType) === 'program') {
+      programs += 1;
+      continue;
+    }
     const id = calcFileCopyId(input.noteId, f.id);
     const exists = async () => (await db.select({ id: attachments.id }).from(attachments).where(eq(attachments.id, id)).limit(1)).length > 0;
     try {
       if (!(await exists())) {
         const body = await getStorage().get(f.storageKey);
+        if (unsafeByContent(body) === 'program') {
+          programs += 1;
+          continue;
+        }
         await saveAttachment(
           { entityType: 'crm_activity', entityId: input.noteId, fileName: f.fileName, contentType: f.contentType, body, uploadedBy: input.uploadedBy },
           // A deterministic key and id: a press whose row never landed after its put overwrites that object on the
@@ -162,16 +173,17 @@ export async function copyChatFilesToNote(input: {
       logger.warn({ err, noteId: input.noteId, file: f.id }, '[agent] a chat file not copied to the VED');
     }
   }
-  return { copied, failed };
+  return { copied, failed, programs };
 }
 
 /**
  * The note's material line for the copied files (SPEC-P2-v2 §1.4): «Chatdan N ta fayl VEDga biriktirildi: …», naming
  * them — and the ones that could not go, said as such. Null when the job carries none.
  */
-export function filesMaterialLine(copied: readonly { fileName: string }[], missing: number): string[] {
+export function filesMaterialLine(copied: readonly { fileName: string }[], missing: number, programs = 0): string[] {
   const out: string[] = [];
   if (copied.length > 0) out.push(`Chatdan ${copied.length} ta fayl VEDga biriktirildi: ${copied.map((f) => f.fileName).join(', ')}.`);
   if (missing > 0) out.push(`(Chatda yana ${missing} ta fayl/rasm saqlanmagan — Telegram suhbatida.)`);
+  if (programs > 0) out.push(`(Chatdagi ${programs} ta fayl dastur (exe va shunga o‘xshash) — biriktirilmadi, uni ochmang.)`);
   return out;
 }

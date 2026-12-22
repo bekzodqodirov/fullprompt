@@ -1,4 +1,6 @@
 import 'dotenv/config';
+import { randomUUID } from 'node:crypto';
+import ExcelJS from 'exceljs';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { dropDrainKicksSince } from './drain-kicks';
@@ -8,8 +10,10 @@ import {
   agentConfig, agentConversations, agentDrafts, agentOutbox, agentReadbacks, agentReadings, agentRuns, attachments, clients, notifications, roles, settings,
   tgAccountGuard, tgAccounts, tgMessageFlags, tgMessages, userRoles, users,
 } from '@/modules/platform/db/schema';
+import { getStorage } from '@/modules/platform/files/storage';
 import type { Actor } from '@/modules/platform/rbac/authorize';
 import { getSetting, setSetting } from '@/modules/platform/settings/service';
+import { copyChatFilesToNote, filesMaterialLine } from '@/modules/wms/agent/calc-files';
 import { autoFactsFor, type AutoDraftShape } from '@/modules/wms/agent/auto-send';
 import { __forgetAgentSensesReady, __pretendAgentSensesBehind, readAgentConfig, __restoreAgentConfig, type AgentConfig } from '@/modules/wms/agent/config';
 import { loadContext } from '@/modules/wms/agent/context';
@@ -386,6 +390,31 @@ describe('what is never opened', () => {
     expect(isSystemLine((await liveDraft())!.proposedBody)).toBe(true);
     const [n] = await notices();
     expect((n!.payload as { text: string }).text).toContain('dastur fayli');
+  });
+
+  it('a program goes to no VED job either, under its own name or another', async () => {
+    await inbound(null, EXE, { contentType: 'application/octet-stream', fileName: 'setup.exe' });
+    for (const [key, bytes] of bodies) if (key.includes(SUFFIX)) await getStorage().put(key, bytes, 'application/octet-stream');
+    const noteId = randomUUID();
+    const out = await copyChatFilesToNote({ managerUserId: ownerId, peerId: PEER, noteId, draftId: randomUUID(), uploadedBy: ownerId });
+    expect(out).toEqual({ copied: [], failed: 0, programs: 2 });
+    expect(filesMaterialLine(out.copied, 0, out.programs)).toEqual([expect.stringContaining('uni ochmang')]);
+  });
+
+  it('a workbook that unpacks into half a gigabyte is refused before any reader opens it', async () => {
+    const book = new ExcelJS.Workbook();
+    book.addWorksheet('A').addRow(['Tovar', 'Soni']);
+    const bytes = Buffer.from(await book.xlsx.writeBuffer());
+    // The central directory's entry of the styles: its unpacked size, as such a file declares it.
+    const at = bytes.lastIndexOf('xl/styles.xml') - 46;
+    expect(bytes.readUInt32LE(at)).toBe(0x02014b50);
+    bytes.writeUInt32LE(500 * 1024 * 1024, at + 24);
+    const anchor = await inbound(null, { contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', fileName: 'list.xlsx', bytes });
+    await handleInbound(job(anchor), deps(model()));
+    const d = eyes();
+    await readAll(d);
+    expect(d.tiers).toEqual([]);
+    expect((await readings())[0]).toMatchObject({ status: 'failed', reason: 'too_large' });
   });
 
   it.each([['setup.exe', 'application/octet-stream', 'program'], ['hujjat.zip', 'application/zip', 'archive'], ['list.xlsm', 'application/vnd.ms-excel.sheet.macroenabled.12', 'macro'], ['klip.mp4', 'video/mp4', 'unsupported']])(
