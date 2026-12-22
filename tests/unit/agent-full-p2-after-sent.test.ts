@@ -117,7 +117,7 @@ describe('the card’s «💳» lines (§2.4)', () => {
     expect(OFFER_WORDS.written(1359)).toBe('💳 Kartaga yozildi: 1 359 $');
     expect(OFFER_WORDS.written(12_500)).toBe('💳 Kartaga yozildi: 12 500 $');
     expect(OFFER_WORDS.notWritten(OFFER_WORDS.noSeat)).toBe('💳 Kartaga yozilmadi: AI o‘rni belgilanmagan');
-    expect(OFFER_WORDS.notWritten(OFFER_WORDS.ownText)).toBe('💳 Kartaga yozilmadi: narxni o‘zingiz yozdingiz — kartaga qo‘lda kiriting');
+    expect(OFFER_WORDS.notWritten(OFFER_WORDS.ownText)).toBe('💳 Kartaga yozilmadi: narx qo‘lda yozilgan (✏️) — kartaga ham qo‘lda kiriting');
   });
 
   it('drawn on an approved card only, and only strings', () => {

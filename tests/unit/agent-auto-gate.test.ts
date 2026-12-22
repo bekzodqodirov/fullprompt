@@ -299,9 +299,10 @@ describe('the gate', () => {
     expect(AUTO_REFUSAL_WORDS.tariff_unconfirmed).toBe('Xitoy tarifi o‘zgargan — birinchi narxni o‘zingiz tasdiqlang');
     expect(AUTO_REFUSAL_WORDS.foreign_destination).toBe('mijoz Toshkentdan boshqa shaharni aytgan');
     expect(AUTO_REFUSAL_WORDS.destination_unsaid).toBe('javobda «Toshkentgacha» deyilmagan');
-    expect(AUTO_REFUSAL_WORDS.owner_figure).toBe('javobda sizning raqamingiz bor — ko‘rib yuboring');
-    expect(AUTO_REFUSAL_WORDS.owner_personal).toBe('javobingizda boshqa mijoz ma’lumoti bor — ko‘rib yuboring');
-    expect(AUTO_REFUSAL_WORDS.answer_stale).toBe('savolingizdan keyin mijoz yana yozdi');
+    // …but for «siz»: two people read them on the AI's own number, and neither may be told he did it (review OWN-1).
+    expect(AUTO_REFUSAL_WORDS.owner_figure).toBe('javobda odam bergan raqam bor — ko‘rib yuboring');
+    expect(AUTO_REFUSAL_WORDS.owner_personal).toBe('savolga berilgan javobda boshqa mijoz ma’lumoti bor — ko‘rib yuboring');
+    expect(AUTO_REFUSAL_WORDS.answer_stale).toBe('AI savolidan keyin mijoz yana yozdi');
     expect(AUTO_REFUSAL_WORDS.language).toBe('mijoz tili aniq emas yoki javob boshqa tilda');
   });
 

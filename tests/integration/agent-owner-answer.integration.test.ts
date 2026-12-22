@@ -559,7 +559,9 @@ describe('the redraft from his answer (spec §2.2)', () => {
     expect(out, JSON.stringify(out)).toMatchObject({ outcome: 'draft', blocked: false });
     const r = await draftOf((out as { draftId: string }).draftId);
     expect(r.proposedBody).toBe(reply);
+    // …`by`: whose answer it was — «sizning» on his copy alone (review OWN-1).
     expect((r.policy as { fromAnswer?: unknown }).fromAnswer).toEqual({
+      by: ownerId,
       questionDraftId: q.id,
       questionAnchor: String(q.anchorTgMessageId),
       questionAnchorEditedAt: null,
@@ -619,7 +621,7 @@ describe('the redraft from his answer (spec §2.2)', () => {
     const out = await redraft(job, `Narxi taxminan 1200 $ bo‘ladi ${TAG}.`);
     expect(out, JSON.stringify(out)).toMatchObject({ outcome: 'draft', blocked: false });
     const r = await draftOf((out as { draftId: string }).draftId);
-    expect((r.policy as { ledger: unknown[] }).ledger).toEqual([expect.objectContaining({ kind: 'money', origin: 'owner', source: 'sizning javobingiz' })]);
+    expect((r.policy as { ledger: unknown[] }).ledger).toEqual([expect.objectContaining({ kind: 'money', origin: 'owner', source: 'savolga berilgan javob' })]);
     const v = await verdictOf(r.id);
     expect(v!.eligible).toBe(false);
     expect(v!.reasons).toContain('owner_figure');

@@ -6762,7 +6762,7 @@
     "casesHint": "AI 不知道答案或无权决定时，会向您提问。写下答案后，AI 会用客户的语言转达；地址或电话请通过「对话归我」亲自发给客户。",
     "caseAnswerLabel": "您的答案（只写事实——由 AI 回复客户）",
     "caseAnswerSend": "✍️ 发送答案",
-    "caseTake": "🙋 对话归我",
+    "caseTake": "🙋 这个对话我来",
     "caseAnswerTaken": "答案已收到——AI 将回复客户。",
     "caseTaken": "对话归您——AI 不再在此对话中回复。",
     "caseAnswerWaiting": "您的答案",
@@ -6822,7 +6822,7 @@
       "lead": "线索"
     },
     "source": {
-      "owner": "您的回答",
+      "owner": "对问题的回答",
       "site": "网站",
       "seed": "初始",
       "manual": "手动"
@@ -6916,7 +6916,7 @@
       "superseded_edited_no_draft": "客户修改了消息 — 这条回复不会发出。请亲自回复。",
       "superseded_edited_capped": "客户修改了消息 — 这条回复不会发出。今天的 AI 额度已用完，不会有新草稿 — 请亲自回复。",
       "superseded_answered": "客户最新消息的回复已确认 — 这条回复不会发出。",
-      "taken_over": "您已经亲自回复了。",
+      "taken_over": "已有人用此账号回复了客户。",
       "budget_spent": "今天 AI 发送上限已用完 — 请自己发送这段文字。",
       "calc_not_queued": "计算未进入队列 — 回复未发送。",
       "calc_in_flight": "计算正在进入队列 — 一分钟后再看。",
@@ -6987,9 +6987,10 @@
       "markup_changed": "加价在打开页面后已被更改 — 请刷新页面并确认新的加价。",
       "offer_gone": "报关部正在重新核算 — 此价格已不再有效，回复未发送。",
       "calc_price_moved": "报关部答复或加价已变更 — 此价格未发送。请用 💵 给出新价格。",
-      "calc_owner_priced": "您已用 💵 亲自给出此项目的价格 — 以您的价格为准，AI 的价格未发送。",
+      "calc_owner_priced": "此项目的价格已用 💵 给出 — 以该价格为准，AI 的价格未发送。",
       "calc_person_offer": "卡片上有销售员更新的价格 — 以该价格为准，AI 的价格未发送。",
       "price_hidden": "此回复中的价格对您隐藏——不能修改文字，只能 ✅ 或 ❌。「(narx — suhbatda)」不能写入文字。",
+      "held_by_other": "同事正在处理这条回复（✏️ 或 ✍️）——请等对方完成。如果紧急：「🙋 这个对话我来」。",
       "ai_price_sent": "AI 的价格已发给客户 — 是否发送您的价格？请再输入一次。",
       "bad_open_limit": "上限无效 — 请填写 1 至 200 的整数。",
       "designation_unknown_topic": "没有此主题 — 请刷新页面。",

@@ -1176,6 +1176,7 @@ const NAMED: Pins = {
   'wms/agent/outbox-store.ts::badgesToRestore': { is: ['COLUMN'], why: '${agentOutbox}.manager_user_id inside the account-guard subquery (#128-correct)' },
   'wms/agent/purge.ts::PURGED_TABLES': { is: ['NAME'], why: 'the chat purge’s table list' },
   'wms/agent/web-thread.ts::cancelAgentReply': { is: ['NAME'], why: 'an audit row’s entity type' },
+  'wms/agent/card-io.ts::takenBackByOf': { is: ['NAME'], why: 'an audit row’s entity type — who took the reply back, read off the two above' },
   'scripts/agent-stage0.ts::volume': { is: ['COLUMN', 'NAME'], why: 'tableExists(…) and a label naming agent_outbox.queued_at' },
 };
 

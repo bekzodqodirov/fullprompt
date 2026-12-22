@@ -6762,7 +6762,7 @@
     "casesHint": "When the AI does not know the answer, or the decision is not its own, it asks you. Write the answer and the AI passes it to the customer in their language; an address or a phone you write to the customer yourself with «The chat is mine».",
     "caseAnswerLabel": "Your answer (the fact only — the AI writes to the customer)",
     "caseAnswerSend": "✍️ Send the answer",
-    "caseTake": "🙋 The chat is mine",
+    "caseTake": "🙋 I take this chat",
     "caseAnswerTaken": "Answer taken — the AI will write to the customer.",
     "caseTaken": "The chat is yours — the AI does not write to it.",
     "caseAnswerWaiting": "Your answer",
@@ -6822,7 +6822,7 @@
       "lead": "Lead"
     },
     "source": {
-      "owner": "your answer",
+      "owner": "the answer given",
       "site": "website",
       "seed": "initial",
       "manual": "manual"
@@ -6916,7 +6916,7 @@
       "superseded_edited_no_draft": "The customer edited the message — this reply will not go. Answer it yourself.",
       "superseded_edited_capped": "The customer edited the message — this reply will not go. Today’s AI limit is used up, so no new draft is coming — answer it yourself.",
       "superseded_answered": "A reply to the customer’s latest message is already approved — this reply will not go.",
-      "taken_over": "You have already answered yourself.",
+      "taken_over": "Somebody has already answered the customer from this account.",
       "budget_spent": "Today’s AI sending ceiling is spent — send the text yourself.",
       "calc_not_queued": "The calculation did not reach the queue — the reply was not sent.",
       "calc_in_flight": "The calculation is being queued right now — look again in a minute.",
@@ -6987,9 +6987,10 @@
       "markup_changed": "The markup changed after this page was opened — reload the page and confirm the new markup.",
       "offer_gone": "The customs desk is recalculating this job — the price no longer stands and the reply was not sent.",
       "calc_price_moved": "The customs desk's answer or the markup changed — this price was not sent. Give the new price with 💵.",
-      "calc_owner_priced": "You gave this job's price yourself with 💵 — your price stands, the AI's price was not sent.",
+      "calc_owner_priced": "This job's price was given with 💵 — that price stands, the AI's price was not sent.",
       "calc_person_offer": "A seller's newer price is on the card — it stands, the AI's price was not sent.",
       "price_hidden": "The price in this reply is hidden from you — you cannot change the text, only ✅ or ❌. «(narx — suhbatda)» cannot go into a text.",
+      "held_by_other": "A colleague has this reply open (✏️ or ✍️) — wait until they finish. If it is urgent: «🙋 I take this chat».",
       "ai_price_sent": "The AI's price has already reached the customer — send yours? Type it once more.",
       "bad_open_limit": "Invalid limit — a whole number 1 to 200.",
       "designation_unknown_topic": "No such topic — reload the page.",

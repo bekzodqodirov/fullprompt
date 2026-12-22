@@ -1,7 +1,11 @@
 import { db, type Db, type Tx } from '../../platform/db/client';
 import { kickTelegramDrain, queueStaffTelegram } from '../../platform/notifications/staff';
 import { MASKED_PRICE, maskMoney } from './numbers';
-import { cardRecipients, cardSightFor, type CardSight } from './speakers';
+import { soleReader, type CardReader } from './card-reader';
+import { cardSightFor, recipientsOf, seatSpeakers, type CardSight } from './speakers';
+
+/** One recipient, as `card-reader.ts doerFor` reads him — the names of whoever the card tells about are the caller's. */
+export type SeatReader = Pick<CardReader, 'id' | 'sole'>;
 
 /**
  * Every agent card that is not a draft's own — a notice, a cap, a calc answer, a stranger, a code echo, a lesson's
@@ -11,15 +15,18 @@ import { cardRecipients, cardSightFor, type CardSight } from './speakers';
  * draft's card has its own writer (`drafts.ts createDraft`, which re-points rows); everything else comes through
  * here, and `tests/unit/agent-speakers-wire.test.ts` lists the sites that may still name a recipient by hand.
  *
- * Law 4 (§5, his answer 17): a card that carries money is drawn per reader's sight (`text` as a function); a card
- * that carries none passes one string and reads no grants at all.
+ * Law 4 (§5, his answer 17): a card that carries money is drawn per reader's sight (`text` as a function), and so is
+ * one that tells what a person did (review OWN-1); a card that does neither passes one string and reads no grants.
  */
 export interface SeatCardInput {
   /** The account the card is about: the chat's `managerUserId`, or the agent's holder for an account-wide card. */
   managerUserId: string;
   type: string;
-  /** The words — one string for every reader, or per reader's sight when the card carries a figure. */
-  text: string | ((sight: CardSight) => string);
+  /**
+   * The words — one string for every reader, or drawn per reader: in his sight when the card carries a figure, and to
+   * HIM when it tells what a person did (card-reader.ts — «javobingiz» is only ever the answerer's own copy's word).
+   */
+  text: string | ((sight: CardSight, reader: SeatReader) => string);
   /**
    * The payload beside the words. Per RECIPIENT when a button names who the card was sent to — the tariff notice's
    * «✅ Tarif to'g'ri» confirms only from the chat it went to (`bot-door.ts tariffPress`).
@@ -42,20 +49,16 @@ export interface SeatCardInput {
  * counted), exactly like `queueStaffTelegram`; never kicks the drain — the caller does, after its commit.
  */
 export async function queueSeatCard(input: SeatCardInput, handle: Db | Tx = db): Promise<number> {
-  const routed = await cardRecipients(input.managerUserId, { escalated: input.escalated === true }, handle);
+  const speakers = await seatSpeakers(input.managerUserId, handle);
+  // `cardRecipients`' own rule, over the speakers read once: they also say whose the card's one reader is.
+  const routed = recipientsOf(speakers, input.escalated === true);
   const recipients = input.alsoTo ? [...new Set([...routed, input.alsoTo.toLowerCase()])] : routed;
-  const texts = new Map<CardSight, string>();
   let queued = 0;
   for (const userId of recipients) {
-    let text: string;
-    if (typeof input.text === 'string') {
-      text = input.text;
-    } else {
-      const sight = await cardSightFor(userId, handle);
-      const drawn = texts.get(sight) ?? input.text(sight);
-      texts.set(sight, drawn);
-      text = drawn;
-    }
+    const text =
+      typeof input.text === 'string'
+        ? input.text
+        : input.text(await cardSightFor(userId, handle), { id: userId, sole: soleReader(speakers, userId) });
     const extra = typeof input.extra === 'function' ? input.extra(userId) : input.extra;
     queued += await queueStaffTelegram(handle, { userIds: [userId], type: input.type, text, ...(extra ? { extra } : {}) });
   }

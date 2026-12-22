@@ -69,7 +69,9 @@ describe('every direct staff send under agent/ is classified (stage 1b P3)', () 
   });
 
   it('the helper itself reads the card’s recipients from the one rule', () => {
-    const src = readFileSync(join(DIR, 'seat-cards.ts'), 'utf8');
-    expect(src).toMatch(/cardRecipients\(/u);
+    // Its code, not the sentence that explains it (#725): `cardRecipients`' own rule over the speakers it has read.
+    const src = readFileSync(join(DIR, 'seat-cards.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gmu, '');
+    expect(src).toMatch(/const speakers = await seatSpeakers\(input\.managerUserId, handle\);/u);
+    expect(src).toMatch(/recipientsOf\(speakers, input\.escalated === true\)/u);
   });
 });

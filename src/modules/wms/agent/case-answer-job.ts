@@ -3,6 +3,7 @@ import { logger } from '../../platform/logger';
 import { quietHour } from '../../platform/telegram/send';
 import { ownerRunMaxAgeMs } from './anchor-clock';
 import { HAND_BACK_RETRY_S } from './calc-loop';
+import { doerFor, personNames } from './card-reader';
 import { refreshCaseCard } from './case-card';
 import {
   caseLineWent,
@@ -21,7 +22,8 @@ import { ANSWER_RUN_STALE_MS, ownerAnswerInstruction } from './owner-answer';
 import { answerNoDraftWhy } from './owner-answer-job';
 import { JOB_AGENT_EVENT, type AgentEventJob } from './queues';
 import { passesByItself, runOwnerTriggered, type RunDeps, type RunResult } from './run';
-import { notifySeatCard, priceWordsFor } from './seat-cards';
+import { notifySeatCard, priceWordsFor, type SeatReader } from './seat-cards';
+import type { CardSight } from './speakers';
 
 /**
  * The worker's side of `JOB_AGENT_EVENT {case_answer}` (stage 1b P2, docs/ai-toliq/qurish/STAGE-1B-1C.md §4.2): the
@@ -51,10 +53,11 @@ export interface CaseAnswerDeps extends RunDeps {
 }
 
 /**
- * The relay waited behind the chat's own reply twice — one waiting for his ✅ or one he is editing: his answer cannot
- * go while that card stands (one reply per chat at a time), and the card is his to settle.
+ * The relay waited behind the chat's own reply twice — one waiting for a ✅ or one being edited: the answer cannot go
+ * while that card stands (one reply per chat at a time). Read by the pair (review OWN-20): whoever's card it is, it is
+ * the card that has to be settled first; what to do with the question itself is the notice's last line.
  */
-export const CASE_CHAT_BUSY_WORDS = 'chatda sizning ishingiz kutyapti — avval o‘sha kartani hal qiling, keyin savolga qayta javob yozing';
+export const CASE_CHAT_BUSY_WORDS = 'bu chat bo‘yicha boshqa karta qaror kutyapti — avval o‘shani hal qiling';
 
 /** The job died with its process (a deploy mid-run) and the sweep's net found the answer still waiting. */
 export const CASE_STALE_WORDS = 'AI javob yozolmadi (ish to‘xtab qoldi)';
@@ -121,10 +124,18 @@ async function tellCase(t: CaseTell): Promise<void> {
   await refreshCaseCard(t.caseId).catch((err: unknown) => logger.warn({ err, caseId: t.caseId }, '[agent] case card not redrawn'));
   try {
     const label = await chatLabel(t.managerUserId, t.peerId);
+    const names = await personNames([t.answeredBy]);
+    // «Javobingiz» on the answerer's own copy, his name on the other's (review OWN-1).
+    const text = (sight: CardSight, reader: SeatReader): string => {
+      const by = doerFor(t.answeredBy, { ...reader, names });
+      const whose = by === 'you' ? 'javobingizni' : by.name ? `${by.name} bergan javobni` : 'berilgan javobni';
+      const head = by === 'you' ? 'Javobingiz' : 'Berilgan javob';
+      return `✍️ AI ${whose} mijozga yetkazmadi — ${label}\nSabab: ${t.why}.\n${head}: «${priceWordsFor(sight, t.answer)}»\n${t.close}`;
+    };
     await notifySeatCard({
       managerUserId: t.managerUserId,
       type: 'AgentNotice',
-      text: (sight) => `✍️ AI javobingizni mijozga yetkazmadi — ${label}\nSabab: ${t.why}.\nJavobingiz: «${priceWordsFor(sight, t.answer)}»\n${t.close}`,
+      text,
       // The chat the purge finds a notice by (purge `chatCardsWhere`) — this one quotes his answer about it.
       extra: { peerId: String(t.peerId) },
       escalated: t.escalated,
@@ -181,6 +192,7 @@ export async function handleCaseAnswer(job: AgentEventJob, deps: CaseAnswerDeps 
         questionAnchor: c.anchorTgMessageId,
         burstSeenAt: c.burstSeenAt,
         text: answer,
+        by: answeredBy,
       },
     },
     deps,

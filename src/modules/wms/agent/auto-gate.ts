@@ -170,11 +170,12 @@ export const AUTO_REFUSAL_WORDS: Record<AutoRefusal, string> = {
   destination_unsaid: 'javobda «Toshkentgacha» deyilmagan',
   markup_unconfirmed: 'ustama o‘zgargan — birinchi VED narxini o‘zingiz tasdiqlang',
   calc_price_moved: 'VED javobi yoki ustama o‘zgardi — bu narx yuborilmadi',
-  calc_owner_priced: 'bu ishga narxni 💵 bilan o‘zingiz bergansiz — sizning narxingiz ustun',
+  // Who gave the 💵, answered or pressed 🙋 is not on the reasons — the pair reads them, so they name nobody (OWN-1).
+  calc_owner_priced: 'bu ishga narx 💵 bilan berilgan — o‘sha narx ustun',
   calc_person_offer: 'kartada sotuvchining yangiroq narxi turibdi — o‘sha narx ustun',
-  owner_figure: 'javobda sizning raqamingiz bor — ko‘rib yuboring',
-  owner_personal: 'javobingizda boshqa mijoz ma’lumoti bor — ko‘rib yuboring',
-  answer_stale: 'savolingizdan keyin mijoz yana yozdi',
+  owner_figure: 'javobda odam bergan raqam bor — ko‘rib yuboring',
+  owner_personal: 'savolga berilgan javobda boshqa mijoz ma’lumoti bor — ko‘rib yuboring',
+  answer_stale: 'AI savolidan keyin mijoz yana yozdi',
   // J33: the one sentence for it on the card, the page and the morning line.
   complaint: 'mijoz shikoyat yoki menejer so‘radi — sizga qoldi',
   status_unbacked: 'yuk holati tekshirilmagan',
@@ -186,7 +187,7 @@ export const AUTO_REFUSAL_WORDS: Record<AutoRefusal, string> = {
   stranger: 'chat mijoz yoki lidga bog‘lanmagan',
   prospect: 'bu lidni mijoz topuvchi agent topgan',
   chat_off: 'bu chatda o‘zi yuborish vaqtincha o‘chirilgan',
-  human_active: 'suhbatni 🙋 bilan o‘zingiz oldingiz',
+  human_active: 'suhbat 🙋 bilan odamga o‘tgan',
   chat_muted: 'bu suhbatda AI o‘chirilgan',
   not_work_account: 'raqam «Ish raqami» deb belgilanmagan',
   // J31: a reply the night alone held is judged again at the first working minute — never «yours in the morning».

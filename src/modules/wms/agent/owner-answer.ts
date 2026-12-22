@@ -18,9 +18,6 @@ import { isNudge } from './worthy';
  * owner-answer-job).
  */
 
-/** How long «✍️ Savolga javob» waits for his answer — the bot's one-text wait's own half hour (agent-bot). */
-export const ANSWER_WAIT_MS = 30 * 60_000;
-
 /**
  * An answer stored and still not drafted after this long is a worker that died with it (a deploy, a kill): the
  * sweep hands the question back and says so. Past the one retry's own wait (`HAND_BACK_RETRY_S`, five minutes) and a

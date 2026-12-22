@@ -109,7 +109,7 @@ describe('a card says why in words, never a code (K34, K26, K2)', () => {
     // The seat's own number when that is the holder's cap — and with no cap read, words with no second constant.
     expect(renderDraftCard(row({ actionStatus: 'failed', actionError: 'too_many_open' }), null, [], { openCalcCap: 100 })).toContain('100 ta ochiq so‘rov');
     const unread = renderDraftCard(row({ actionStatus: 'failed', actionError: 'too_many_open' }), null);
-    expect(unread).toContain('ochiq so‘rovlaringiz chegarasiga yetdi');
+    expect(unread).toContain('ochiq so‘rovlari chegaraga yetdi');
     expect(unread).not.toMatch(/\d+ ta ochiq/u);
     expect(approved).not.toContain('too_many_open');
     const thrown = renderDraftCard(row({ actionStatus: 'failed', actionError: 'relation "x" does not exist' }), null);

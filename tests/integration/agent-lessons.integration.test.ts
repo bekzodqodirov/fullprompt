@@ -467,7 +467,7 @@ describe('the press (spec §3.1)', () => {
     const press = await agentPress(ownerId, 'l', d.id, undefined);
     expect(press).toMatchObject({ reply: LESSON_PROMPT_LIVE, arm: { kind: 'agent_lesson' } });
     expect((await draftOf(d.id)).status).toBe('pending');
-    expect((await cardOf(d.id)).text).toContain('✏️ Tahrir bekor — tuzatish yozyapsiz.');
+    expect((await cardOf(d.id)).text).toContain('✏️ Tahrir to‘xtatildi — tuzatish yozilyapti.');
   });
 
   it('👎 arms NOTHING: the answer is a sentence and one button, and only THAT button’s press arms the lesson', async () => {
@@ -714,7 +714,7 @@ describe('the rewrite of a card still waiting for his ✅ (spec §3.4)', () => {
     const fresh = await draftOf((out as { draftId: string }).draftId);
     expect(fresh.id).not.toBe(d.id);
     expect(fresh).toMatchObject({ status: 'pending', kind: 'reply', proposedBody: REWRITE, finalBody: null, managerUserId: ownerId });
-    expect((fresh.policy as { fromLesson?: unknown }).fromLesson).toEqual({ lessonId: id, draftId: d.id });
+    expect((fresh.policy as { fromLesson?: unknown }).fromLesson).toEqual({ lessonId: id, draftId: d.id, by: ownerId });
     // The lesson is the run's INSTRUCTION, in its own turn — and the reply he judged wrong beside it.
     expect(JSON.stringify(seen[0]!.messages)).toContain(LESSON);
     expect(JSON.stringify(seen[0]!.messages)).toContain(REPLY);

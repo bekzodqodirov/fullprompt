@@ -42,7 +42,7 @@ export const AUTO_PRESS_WORDS: Record<DecideRefusal, string> = {
   listener_behind: 'Telegram ko‘prigi (tinglovchi) yangilanmagan',
   sending_disabled: 'CRM’dan Telegramga yuborish o‘chirilgan',
   superseded: 'mijoz yana yozdi',
-  taken_over: 'suhbatni o‘zingiz oldingiz',
+  taken_over: 'suhbat 🙋 bilan odamga o‘tgan',
   budget_spent: 'bugungi AI yuborish chegarasi tugagan',
   calc_not_queued: 'hisoblatish navbatga tushmadi',
   calc_in_flight: 'hisoblatish navbatga qo‘yilmoqda',
@@ -59,10 +59,12 @@ export const AUTO_PRESS_WORDS: Record<DecideRefusal, string> = {
   estimate_moved: 'narx jadvali o‘zgargan — narx qayta tekshirilmagan',
   offer_gone: 'VED qayta hisoblayapti — narx endi amal qilmaydi',
   calc_price_moved: 'VED javobi yoki ustama o‘zgardi — narx endi amal qilmaydi',
-  calc_owner_priced: 'bu ishga narxni 💵 bilan o‘zingiz bergansiz — sizning narxingiz ustun',
+  calc_owner_priced: 'bu ishga narx 💵 bilan berilgan — o‘sha narx ustun',
   calc_person_offer: 'kartada sotuvchining yangiroq narxi turibdi — o‘sha narx ustun',
   // A person's ✏️ only (law 4, stage 1b P3) — the machine's press never asks it.
   price_hidden: 'narx bosgan odamga ko‘rinmaydi',
+  // …and so does a colleague's open card (hand.ts): the machine presses a `pending` draft alone.
+  held_by_other: 'karta hamkasbda ochiq',
   empty: 'javob bo‘sh',
 };
 

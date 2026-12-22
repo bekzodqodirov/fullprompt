@@ -651,7 +651,7 @@ describe('his answer — the relay', () => {
     expect(out, j(out)).toMatchObject({ outcome: 'draft', blocked: false });
     const r = await draftOf((out as { draftId: string }).draftId);
     expect((r.policy as { ledger: unknown[] }).ledger).toEqual([
-      expect.objectContaining({ kind: 'money', origin: 'owner', source: 'sizning javobingiz' }),
+      expect.objectContaining({ kind: 'money', origin: 'owner', source: 'savolga berilgan javob' }),
     ]);
     expect(r.policy).toMatchObject({ fromAnswer: { caseId: kase.id, figures: true } });
     const v = await verdictOf(r.id);

@@ -170,7 +170,7 @@ async function escalateDraft(draftId: string, deputy: string, now: Date): Promis
   if (!drawer) return false;
   const { draft, speakers } = drawer;
   if (draft.status !== 'pending' || draft.ownerRemindedAt !== null || speakers.deputy !== deputy) return false;
-  const { text, ...extra } = drawer.draw(await cardSightFor(deputy), mayApprove(deputy, speakers), true);
+  const { text, ...extra } = drawer.draw(deputy, await cardSightFor(deputy), mayApprove(deputy, speakers), true);
   const queued = await db.transaction(async (tx) => {
     const [row] = await tx
       .select({ status: agentDrafts.status, ownerRemindedAt: agentDrafts.ownerRemindedAt, managerUserId: agentDrafts.managerUserId })

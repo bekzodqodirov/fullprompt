@@ -2405,6 +2405,8 @@ export interface OwnerAnswerInput {
   questionDraftedAt: Date | null;
   messageId: number;
   text: string;
+  /** Who answered — carried onto the redraft (`policy.fromAnswer.by`): its card says «sizning» to him alone. */
+  by?: string | null;
 }
 
 /** The holder's card line of the run's last answered `calc_price` call (SPEC-P2-v2 §2.2) — null when it made none. */
@@ -2441,7 +2443,7 @@ export function settleCalcPrices(memory: PolicyMemory, c: Pick<ComposeReply, 're
 
 /** The card's line on a redraft his answer could not make a reply of (a forcing rule asked him again). */
 export const ANSWER_STILL_HIS =
-  '✍️ Javobingiz olindi, lekin bu savolni AI o‘zi yozmaydi (temir yo‘l narxi yoki avia manzili) — «✏️ O‘zgartirish» bilan o‘zingiz yozing.';
+  '✍️ Javob olindi, lekin bu savolni AI o‘zi yozmaydi (temir yo‘l narxi yoki avia manzili) — «✏️ O‘zgartirish» bilan mijozga yozing.';
 
 /**
  * A run the OWNER's side starts — a VED hand-back's question for the customer
@@ -2471,7 +2473,7 @@ export async function runOwnerTriggered(
      * The lesson is the INSTRUCTION, never a source, and the rewrite carries NO «o'zi yuborish» plan: a reply he has
      * just judged wrong comes back as an ordinary card.
      */
-    lesson?: { draftId: string; lessonId: string } | null;
+    lesson?: { draftId: string; lessonId: string; by?: string } | null;
     /**
      * The VED answered a job this chat submitted (SPEC-P2-v2 §2.3, calc-loop `handleCalcAnswer`): the draft is marked
      * `policy.calcAnswer` (K2's week-long clock, K1's forgiven head) and carries an «o'zi yuborish» plan — the price
@@ -2506,6 +2508,8 @@ export async function runOwnerTriggered(
       questionAnchor: bigint;
       burstSeenAt: Date | null;
       text: string;
+      /** Who answered (`agent_cases.answered_by`) — as `OwnerAnswerInput.by`. */
+      by?: string | null;
     } | null;
   },
   deps: RunDeps = {},
@@ -2679,6 +2683,7 @@ export async function runOwnerTriggered(
     const fromAnswer = answer
       ? await markOf(answer.text, {
           questionDraftId: answer.questionDraftId,
+          ...(answer.by ? { by: answer.by } : {}),
           questionAnchor: String(answer.questionAnchor),
           // The question's OWN edit stamp, never this redraft's: the redraft anchors on the line as it is NOW, so an
           // edit made while he answered is its own stamp and no later check of the redraft could see it.
@@ -2692,6 +2697,7 @@ export async function runOwnerTriggered(
             // A case is no draft: '' names none, and `caseId` names the AI's question (stage 1b P2).
             questionDraftId: '',
             caseId: caseAnswer.caseId,
+            ...(caseAnswer.by ? { by: caseAnswer.by } : {}),
             questionAnchor: String(caseAnswer.questionAnchor),
             // Both stamps are the ASKING run's: how far it had read its burst (`agent_cases.burst_seen_at`) — the anchor
             // as it was then, and the burst as it was then. A change of either after it is a wording he never answered.
@@ -2731,8 +2737,9 @@ export async function runOwnerTriggered(
       {
         ...draftInput,
         autoPlan,
-        answers: answer ? { draftId: answer.questionDraftId, messageId: answer.messageId, decidedBy: input.managerUserId } : null,
-        redrafts: lesson ? { draftId: lesson.draftId, lessonId: lesson.lessonId, decidedBy: input.managerUserId } : null,
+        // Decided by the person whose answer, or lesson, it was — on the AI's own number one of the two, never the number.
+        answers: answer ? { draftId: answer.questionDraftId, messageId: answer.messageId, decidedBy: answer.by ?? input.managerUserId } : null,
+        redrafts: lesson ? { draftId: lesson.draftId, lessonId: lesson.lessonId, decidedBy: lesson.by ?? input.managerUserId } : null,
         calcChain: input.calcChain ?? null,
         relayCase: caseAnswer ? { caseId: caseAnswer.caseId, answerMessageId: caseAnswer.answerMessageId } : null,
       },
