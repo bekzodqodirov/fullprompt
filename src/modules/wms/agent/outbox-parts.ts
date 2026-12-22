@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { and, getTableColumns, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, eq, getTableColumns, inArray, sql, type SQL } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
 import { v7 as uuidv7 } from 'uuid';
 import { db, type Db, type Tx } from '../../platform/db/client';
@@ -44,6 +44,28 @@ export function holdingLineSql(msg: PgTable | SQL): SQL<boolean> {
        AND ${partKindSql(sql.raw('h'))} = 'holding')`;
 }
 
+/**
+ * «We have ANSWERED in this chat since that line» — an answer of ours (last-out `isAnswerOut`, in SQL) newer than
+ * `afterTg`: a holding line is not one, nor is the account's Business robot, a line deleted since, the relay of a
+ * person's answer to ANOTHER question (`policy.caseRelay`), or the code's own line («ovozli xabarni…», `policy.system`)
+ * — each leaves this question where it stood. Asked by the question a rule keeps for a person (rail's price, the
+ * flight's address), which lives on drafts and not in a case: has its customer had an answer (holding `forcedLineTold`,
+ * record `standingAviaQuestion`)? By Telegram's ids, never by time.
+ */
+export function answeredSinceSql(chat: { manager: SQL; peer: SQL; afterTg: SQL }): SQL<boolean> {
+  return sql<boolean>`EXISTS (SELECT 1 FROM tg_messages an
+     WHERE an.manager_user_id = ${chat.manager} AND an.peer_id = ${chat.peer}
+       AND an.direction = 'out' AND an.tg_message_id > ${chat.afterTg}
+       AND NOT ${holdingLineSql(sql.raw('an'))}
+       AND NOT EXISTS (
+         SELECT 1 FROM tg_message_flags af
+          WHERE af.message_id = an.id AND (af.deleted_at IS NOT NULL OR af.auto_sent))
+       AND NOT EXISTS (
+         SELECT 1 FROM agent_outbox ao
+          WHERE ao.manager_user_id = an.manager_user_id AND ao.peer_id = an.peer_id AND ao.tg_message_id = an.tg_message_id
+            AND EXISTS (SELECT 1 FROM agent_drafts ad WHERE ad.id = ao.draft_id AND (ad.policy ? 'caseRelay' OR ad.policy ? 'system'))))`;
+}
+
 /** A stored kind as the code's closed list — anything else (the reserved `file`/`first`, nobody's yet) reads as prose. */
 export function parsePartKind(value: unknown): PartKind {
   return (PART_KINDS as readonly unknown[]).includes(value) ? (value as PartKind) : 'prose';
@@ -63,6 +85,21 @@ export const OUTBOX_WAITING = ['agent', 'parked'] as const;
  */
 export const OUTBOX_UNSETTLED = [...OUTBOX_WAITING, 'sending'] as const;
 
+/**
+ * The statuses of a row whose words the customer HAS: being given to him this second, sent, or perhaps sent (a send
+ * that timed out). What «was he told already» asks of a holding line (cases `caseLineToldSql`) — a line still waiting
+ * told him nothing, and one that ended unsent never will.
+ */
+export const OUTBOX_TOLD = ['sending', 'sent', 'unknown'] as const;
+
+/**
+ * A person took the reply back before it left — the page's ✖ (web-thread `cancelAgentReply`) or his ❌ on a machine's
+ * press (decide.ts), the row's own `last_error`. What the card prints for it is card-io's word, keyed by this constant.
+ * It is also how the holding line knows WHO ended it (cases `caseLineDiedSql`): a sentence a person took back is not
+ * owed again, one the queue dropped is.
+ */
+export const CANCELLED_BY_HOLDER = 'o‘zingiz bekor qildingiz';
+
 /** Every outbox column the drizzle table declares, plus the part's place and kind — the select a turn is read with. */
 export const outboxPartColumns = {
   ...getTableColumns(agentOutbox),
@@ -78,6 +115,33 @@ export type OutboxPartRow = typeof agentOutbox.$inferSelect & { partNo: number; 
  * switch off (holding `withdrawLoneHoldingLines`). `${agentOutbox}.draft_id`, never the bare column (#128).
  */
 export const loneHoldingSql: SQL = sql`EXISTS (SELECT 1 FROM agent_drafts s WHERE s.id = ${agentOutbox}.draft_id AND s.policy ->> 'system' = 'holding')`;
+
+/**
+ * Take back the chat's holding lines that only WAIT (`OUTBOX_WAITING`, written alone) — the write that puts the
+ * sentence on the customer's NEWEST line, alone (holding `queueHoldingLine`) or as a reply's last part (drafts
+ * `createDraft`), asks for it first, in its own transaction. A line waiting on an older message of his can no longer
+ * tell him anything — the send step cancels it at its first look (`anchor_superseded`, the reason written here) — and
+ * until that look it holds a place in the chat's, the hour's and the day's counts. One already in Telegram's hands is
+ * not touched: the customer is being told. Returns its drafts.
+ */
+export async function withdrawWaitingLoneLines(
+  handle: Db | Tx,
+  chat: { managerUserId: string; peerId: bigint },
+): Promise<string[]> {
+  const rows = await handle
+    .update(agentOutbox)
+    .set({ status: 'cancelled', lastError: 'anchor_superseded' })
+    .where(
+      and(
+        eq(agentOutbox.managerUserId, chat.managerUserId),
+        eq(agentOutbox.peerId, chat.peerId),
+        inArray(agentOutbox.status, [...OUTBOX_WAITING]),
+        loneHoldingSql,
+      ),
+    )
+    .returning({ draftId: agentOutbox.draftId });
+  return draftsOf(rows);
+}
 
 /** The drafts some rows belong to, each once, in the order first met. */
 export function draftsOf(rows: readonly { draftId: string }[]): string[] {

@@ -18,6 +18,7 @@ import { chatForm, chatIdentity, identityLabel, mediaOf, type ChatMessage } from
 import { HOLDING_REFUSAL_WORDS, liveHolding, type HoldingRefusal } from './holding';
 import { MASKED_PRICE, maskMoney } from './numbers';
 import { OUTBOX_UNSETTLED, partKindSql, partNoSql } from './outbox-parts';
+import { personWroteSql } from './person-wrote';
 import { MEDIA_WORD, clipName } from './prompt';
 import { PURGED_CARD_TEXT, editAgentCopies, type AgentCopy } from './purge';
 import { cardReaders, cardRecipients, seatSpeakers } from './speakers';
@@ -60,13 +61,17 @@ export const CASE_STATUS_LINES: Record<Exclude<CaseStatus, 'open'>, string> = {
   answered: '✍️ Javob olindi — AI mijozga javob yozadi.',
   // Prepared, not sent (review OWN-21): the reply waits, or went, on a card of its own.
   relayed: '↪️ Javob asosida AI mijozga javob yozdi — u alohida kartada.',
-  // The one writer of `closed` is a 🙋 on the chat (cases `closeCasesOfTakenChat`); of `expired`, the week and the
-  // customer's line grown too old for the answer (`expireUnansweredCases`, `expireAnsweredCase`); of `cancelled`, an
-  // answer that could not be relayed while the same question was asked again on a newer card (`reopenAnsweredCase`).
+  // `closed` is a person's: a 🙋 on the chat (cases `closeCasesOfTakenChat`), or his own message to the customer
+  // (`CASE_BY_HAND_LINE` says that one); `expired` is written by the week and by the customer's line grown too old for the
+  // answer (`expireUnansweredCases`, `expireAnsweredCase`); `cancelled` by an answer that could not be relayed while the
+  // same question was asked again on a newer card (`reopenAnsweredCase`).
   closed: '🙋 Suhbatni xodim o‘z qo‘liga oldi — bu savolga AI javob yozmaydi.',
   expired: '⌛ Javob muddati o‘tdi — AI mijozga yozolmaydi, o‘zingiz yozing.',
   cancelled: '✖️ Shu savol yangi kartada turibdi — javobni o‘sha yerda yozing.',
 };
+
+/** Over because a person wrote to the customer himself — nobody pressed 🙋, and the 🙋 line would say somebody had. */
+export const CASE_BY_HAND_LINE = '✍️ Mijozga xodimning o‘zi yozdi — bu savolga AI javob yozmaydi.';
 
 export function caseToldLine(told: CaseTold): string | null {
   if (told === null) return null;
@@ -115,6 +120,8 @@ export interface CaseCardInput {
   label: string;
   question: string;
   status: CaseStatus;
+  /** How a state with two stories came about: the answer goes `again`, a person wrote `by_hand`; else the fixed line. */
+  story?: 'again' | 'by_hand' | null;
   /** This copy is the deputy's, and the case climbed to him (`escalated_at`). */
   deputy: boolean;
   /**
@@ -151,6 +158,8 @@ export function caseCardText(c: CaseCardInput): string {
     else head.push(`ℹ️ ${caseNextLine(c.next)}`);
     const told = caseToldLine(c.told);
     if (told) head.push(`ℹ️ ${told}`);
+  } else if (c.status === 'closed' && c.story === 'by_hand') {
+    head.push(CASE_BY_HAND_LINE);
   } else {
     head.push(CASE_STATUS_LINES[c.status]);
   }
@@ -184,6 +193,8 @@ export interface CaseFacts {
   managerUserId: string;
   peerId: bigint;
   status: CaseStatus;
+  /** `CaseCardInput.story`. */
+  story: 'again' | 'by_hand' | null;
   question: string;
   askedAt: Date;
   escalatedAt: Date | null;
@@ -220,6 +231,12 @@ export async function readCaseFacts(caseId: string): Promise<CaseFacts | null> {
       rowStatus: sql<string | null>`(SELECT o.status FROM agent_outbox o
         WHERE o.draft_id = ${agentCases}.holding_draft_id AND ${partKindSql(sql.raw('o'))} = 'holding'
         ORDER BY ${partNoSql(sql.raw('o'))} DESC LIMIT 1)`,
+      byHand: sql<boolean>`CASE WHEN ${agentCases}.status = 'closed' THEN ${personWroteSql({
+        manager: sql`${agentCases}.manager_user_id`,
+        peer: sql`${agentCases}.peer_id`,
+        afterTg: sql`${agentCases}.anchor_tg_message_id`,
+        afterAt: sql`${agentCases}.asked_at`,
+      })} ELSE false END`,
     })
     .from(agentCases)
     .leftJoin(agentDrafts, eq(agentDrafts.id, agentCases.holdingDraftId))
@@ -292,6 +309,7 @@ export async function readCaseFacts(caseId: string): Promise<CaseFacts | null> {
     managerUserId,
     peerId: row.peerId,
     status: row.status as CaseStatus,
+    story: read.byHand ? 'by_hand' : null,
     question: row.question,
     askedAt: row.askedAt,
     escalatedAt: row.escalatedAt,
@@ -352,6 +370,7 @@ export async function drawCaseCard(readerId: string, facts: CaseFacts, opts: { d
     label: facts.label,
     question: facts.question,
     status: facts.status,
+    story: facts.story,
     deputy: opts.deputy,
     next: facts.status === 'open' && !opts.deputy ? await caseNextFor(facts) : null,
     told: facts.told,
@@ -446,8 +465,13 @@ export async function refreshCaseCard(caseId: string): Promise<number> {
   return editAgentCopies(copies);
 }
 
-/** A draft whose turn holds a holding line settled, or was withdrawn: the questions it answers for say what became of it. */
+/**
+ * A draft that some question's card speaks of settled, or was withdrawn, or had its words replaced: the questions that
+ * point at it say what became of their line. Found by the question's own pointer and never by the draft's parts (review
+ * SEND-10): after his ✏️ the turn holds no line at all, and the card went on saying it goes with the reply.
+ */
 export async function refreshCasesHeldBy(draftId: string): Promise<void> {
+  if (!(await agentEngineReady())) return;
   const rows = await db
     .select({ id: agentCases.id })
     .from(agentCases)

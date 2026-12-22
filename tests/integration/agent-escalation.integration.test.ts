@@ -102,7 +102,7 @@ async function draftAt(
   manager: string,
   peer: bigint,
   createdAt: string,
-  opts: { body?: string; needsOwner?: boolean } = {},
+  opts: { body?: string; needsOwner?: boolean; supersedeStale?: 'owner_price'; relayCase?: { caseId: string; answerMessageId: bigint } } = {},
 ): Promise<string> {
   anchorSeq += 1n;
   const written = await createDraft({
@@ -135,6 +135,8 @@ async function draftAt(
     actions: [] as never,
     citedMessageIds: [],
     offerId: null,
+    supersedeStale: opts.supersedeStale ?? null,
+    relayCase: opts.relayCase ?? null,
   });
   if (written.kind !== 'written') throw new Error(`no draft written: ${written.kind}`);
   await db.update(agentDrafts).set({ createdAt: new Date(createdAt) }).where(eq(agentDrafts.id, written.draftId));
@@ -433,6 +435,90 @@ describe('a seat card climbs to the deputy after 15 working minutes', () => {
 
     expect(await escalateWaitingDrafts(new Date('2026-11-17T05:40:00.000Z'))).toBe(0);
     expect(await copies(ids.deputy, [first, second])).toHaveLength(1);
+  });
+
+  // Every line the customer adds while nobody answers him is a new draft (one live draft per chat). Counted from each
+  // draft's own writing, the minutes began again with every «Alo?», and the deputy heard of him the later the more he
+  // asked: written at 10:00, 10:12 and 10:24, at 10:40 (review ENG-2).
+  describe('the minutes are the customer’s: they began with the first card nobody answered', () => {
+    const at = (hhmm: string) => new Date(`2026-11-17T${hhmm}:00.000Z`);
+    const card = (peer: bigint, hhmm: string, opts: Parameters<typeof draftAt>[3] = {}) =>
+      draftAt(ids.seat, peer, `2026-11-17T${hhmm}:00.000Z`, { needsOwner: true, ...opts });
+    const verdict = async (draftId: string, peerId: bigint, state: 'waiting' | 'pressing') => {
+      // «Counting down» is a fact of the real clock where a reply is written: due two minutes from now.
+      const dueAt = new Date(Date.now() + 120_000);
+      await db.insert(agentAutoVerdicts).values({ draftId, managerUserId: ids.seat, peerId, eligible: true, state, dueAt });
+    };
+
+    it('three lines, twelve minutes apart: the deputy is asked fifteen minutes after the FIRST, and once', async () => {
+      const peer = nextPeer();
+      const first = await card(peer, '05:00');
+      const second = await card(peer, '05:12', { body: 'Tushunarli, aniqlashtiramiz.' });
+      expect(await escalateWaitingDrafts(at('05:14'))).toBe(0);
+      expect(await escalateWaitingDrafts(at('05:16'))).toBe(1);
+      const deputy = await copies(ids.deputy, [first, second]);
+      expect(deputy).toHaveLength(1);
+      expect(deputy[0]).toMatchObject({ draftId: second, live: true });
+      expect(deputy[0]!.text).toContain(DEPUTY_LINE);
+
+      // …and his third line is the deputy's too, with nothing climbing twice.
+      const third = await card(peer, '05:24', { body: 'Hozir javob beramiz.' });
+      for (const later of ['05:24', '05:36', '05:40', '05:54']) expect(await escalateWaitingDrafts(at(later))).toBe(0);
+      expect(await remindedAt(third)).toBe('2026-11-17T05:16:00.000Z');
+      expect((await copies(ids.deputy, [first, second, third])).map((c) => c.draftId)).toEqual([third]);
+    });
+
+    it('a card somebody decided, or a reply that went, ends his wait: the next one has fifteen minutes of its own', async () => {
+      const [refused, answered] = [nextPeer(), nextPeer()];
+      const wrong = await card(refused, '05:00');
+      const pressed = await decideDraft({ id: ids.boss, roles: ['super_admin'], permissions: new Set() }, wrong, 'reject', {}, { actorId: ids.boss });
+      expect(pressed).toMatchObject({ ok: true, status: 'rejected' });
+      const went = await card(answered, '05:00');
+      await db.update(agentDrafts).set({ status: 'approved', decidedBy: ids.boss, decidedAt: at('05:10') }).where(eq(agentDrafts.id, went));
+
+      const next = [await card(refused, '05:12'), await card(answered, '05:12')];
+      for (const early of ['05:16', '05:26']) expect(await escalateWaitingDrafts(at(early)), early).toBe(0);
+      expect(await escalateWaitingDrafts(at('05:28'))).toBe(2);
+      for (const id of next) expect(await remindedAt(id)).toBe('2026-11-17T05:28:00.000Z');
+    });
+
+    it('a reply on its way by itself waited for nobody — but it does not hide the card that waited before it', async () => {
+      for (const state of ['waiting', 'pressing'] as const) {
+        const alone = nextPeer();
+        await verdict(await draftAt(ids.seat, alone, TUE_10), alone, state);
+        const asked = await card(alone, '05:12');
+        // 10:00 a question to a person · 10:10 an ordinary reply counting down · 10:12 a question again.
+        const between = nextPeer();
+        await card(between, '05:00');
+        await verdict(await draftAt(ids.seat, between, at('05:10').toISOString()), between, state);
+        const again = await card(between, '05:12');
+
+        expect(await escalateWaitingDrafts(at('05:14')), state).toBe(0);
+        expect(await escalateWaitingDrafts(at('05:16')), state).toBe(1);
+        expect([await remindedAt(again), await remindedAt(asked)], state).toEqual(['2026-11-17T05:16:00.000Z', null]);
+        expect(await escalateWaitingDrafts(at('05:28')), state).toBe(1);
+        expect(await remindedAt(asked), state).toBe('2026-11-17T05:28:00.000Z');
+      }
+    });
+
+    it('a card written because a PERSON acted — his 💵, his answer relayed — counts from its own writing', async () => {
+      const [priced, relayed] = [nextPeer(), nextPeer()];
+      await card(priced, '05:00');
+      const caseId = await caseCardedAt(relayed, TUE_10);
+      await draftAt(ids.seat, relayed, TUE_10);
+      await db
+        .update(agentCases)
+        .set({ status: 'answered', answeredAt: at('05:12'), answeredBy: ids.boss, answer: 'Olamiz.', answerMessageId: 77n })
+        .where(eq(agentCases.id, caseId));
+
+      const his = [
+        await card(priced, '05:12', { supersedeStale: 'owner_price' }),
+        await card(relayed, '05:12', { relayCase: { caseId, answerMessageId: 77n } }),
+      ];
+      expect(await escalateWaitingDrafts(at('05:16'))).toBe(0);
+      expect(await escalateWaitingDrafts(at('05:28'))).toBe(2);
+      for (const id of his) expect(await remindedAt(id)).toBe('2026-11-17T05:28:00.000Z');
+    });
   });
 
   it('two sweeps at once queue one copy — the claim is re-read under the row lock, not the read before it (#599)', async () => {

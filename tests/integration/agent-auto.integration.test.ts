@@ -42,6 +42,7 @@ import { AUTO_BAD_DISARMED_TOAST, AUTO_BAD_TOAST, AUTO_BAD_WHY, AUTO_STOPPED_TOA
 import {
   AUTO_RECLAIM_MS,
   autoFeedback,
+  autoPlanFor,
   autoStepDownOnBlock,
   recordAutoVerdictInTx,
   stopAutoForEdit,
@@ -2189,7 +2190,7 @@ describe('the final check — the chat he took, and the card that never rang', (
       .onConflictDoUpdate({ target: [agentConversations.managerUserId, agentConversations.peerId], set: { ...patch, updatedAt: new Date() } });
   }
 
-  it('🙋 pressed while the next reply is being drafted: that reply never counts down — an ordinary card, nothing pressed', async () => {
+  it('🙋 pressed while the next reply is being drafted: it is not written into the chat he took, and nothing is pressed', async () => {
     const a = await drafted();
     expect(await verdictOf(a.id)).toMatchObject({ state: 'waiting' });
     const t1 = new Date(T0.getTime() + 10_000);
@@ -2203,17 +2204,18 @@ describe('the final check — the chat he took, and the card that never rang', (
     }) as CallModel;
     const out = await handleInbound(job(anchor), { callModel: model, now: () => t1 });
     expect(toast).toMatch(/^🙋 Suhbat 24 soat sizniki/u);
-    expect(out, JSON.stringify(out)).toMatchObject({ outcome: 'draft' });
-    const c = (out as { draftId: string }).draftId;
-    await shownAt(c, t1);
-    // Refused at the scheduling: the chat is his — the card is ordinary from its first second.
-    expect(await verdictOf(c)).toMatchObject({ eligible: false, state: null, dueAt: null, reasons: ['human_active'] });
-    const p = await payloadOf(c);
-    expect(p.autoAt ?? null).toBeNull();
-    expect(keys(p).flat()).not.toContain('⏸ To‘xtat');
+    // DELIBERATE EDIT (stage 1b, the review of the fixes, ENG-4): the reply used to be written all the same, one more live
+    // card about a chat already in a person's hands. The run looks once more before it writes, and the customer's line
+    // gets what a line that came after the press gets.
+    expect(out, JSON.stringify(out)).toEqual({ outcome: 'stood_down', reason: 'human_active' });
+    const chat = await db.select().from(agentDrafts).where(and(eq(agentDrafts.managerUserId, ownerId), eq(agentDrafts.peerId, PEER)));
+    expect(chat.map((d) => [d.id, d.status])).toEqual([[a.id, 'taken_over']]);
     expect(await pressDueAutos(new Date(t1.getTime() + HOLD_MS + 1_000))).toBe(0);
-    expect(await outboxOf(c)).toBeNull();
-    expect(await draftStatus(c)).toBe('pending');
+    expect(await outboxOf(a.id)).toBeNull();
+    // A card some other door still writes into it (the VED's price, for him to pass on) counts down for nobody: refused
+    // at the scheduling, before a second of it has run.
+    const plan = await autoPlanFor({ draft: { ...chat[0]!, status: 'pending' }, tools: [], now: t1 });
+    expect(plan).toMatchObject({ eligible: false, reasons: ['human_active'], dueAt: null });
   });
 
   it('a takeover or a mute written after the scheduling: the press is refused afresh, in words — nothing queued', async () => {

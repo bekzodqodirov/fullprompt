@@ -154,7 +154,7 @@ describe('the map — what a key says in which language (his 12 ⭐ a)', () => {
   });
 
   it('every refusal is said in his words on the card; the fuse names its own number', () => {
-    const refusals: HoldingRefusal[] = ['server_behind', 'off', 'agent_off', 'not_armed', 'sending_off', 'taken_over', 'muted', 'locale', 'fuse'];
+    const refusals: HoldingRefusal[] = ['server_behind', 'off', 'agent_off', 'not_armed', 'sending_off', 'taken_over', 'muted', 'locale', 'fuse', 'day_cap'];
     expect(Object.keys(HOLDING_REFUSAL_WORDS).sort()).toEqual([...refusals].sort());
     for (const r of refusals) expect(HOLDING_REFUSAL_WORDS[r].trim().length, r).toBeGreaterThan(5);
     expect(AGENT_LIMITS.holdingPerChatPerDay).toBe(3);

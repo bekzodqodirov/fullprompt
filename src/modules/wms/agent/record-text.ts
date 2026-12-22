@@ -167,8 +167,54 @@ export interface ChatRecord {
   /** The row's revision as read — the write's compare-and-set; null = no row yet. */
   rev: number | null;
   stage: SaleStage;
-  /** The chat's questions still waiting for a person (open, or answered and not yet relayed), oldest first. */
+  /**
+   * The chat's questions still waiting for a person (open, or answered and not yet relayed), oldest first — and among
+   * them the flight's address (`avia`), in the words the model reads (`aviaWaitingWords`).
+   */
   waiting: { question: string; askedAt: Date }[];
+  /**
+   * The flight's address, while nobody has given it (record `standingAviaQuestion`) — in the card's words, because
+   * every reply written meanwhile asks a person for it again (run `withStandingAvia`). Absent = no such question.
+   */
+  avia?: StandingAvia | null;
+}
+
+/** A question about the flight's address that waits for a person — the chat's, whichever draft it stands on now. */
+export interface StandingAvia {
+  question: string;
+  askedAt: Date;
+  /**
+   * The person's own reply to it still waits to leave, written to THIS line of the customer's — null when none does.
+   * Whether it will leave is the pump's question, and the customer's newer words decide it (run `withStandingAvia`).
+   */
+  queuedFor: bigint | null;
+}
+
+/**
+ * What the card's avia line asks of the PERSON (run `aviaOwnerQuestion`). One constant, because the model reads the
+ * same question among the waiting ones, and there an order in the second person would read as its own.
+ */
+export const AVIA_ADDRESS_ORDER = 'mijozga avia manzilini yozing (✏️)';
+
+/**
+ * The part of a draft's question that asks for the flight's address. A forced question is JOINED to what stood before
+ * it (« · », run `withAviaQuestion`): rail's «narxni siz ayting», a question the model had about that one reply. Those
+ * were that reply's — printed again a week later they would ask about something long settled, and «narxni siz ayting»
+ * in the model's own record would be an order to state a price. The model's own words FOR the address go on with the
+ * code's line (run `flightQuestionOf`): they say what the customer asked, the line says of which cargo.
+ */
+export function aviaPartOf(question: string): string {
+  const parts = question.split(' · ');
+  const line = parts.filter((p) => p.includes(AVIA_ADDRESS_ORDER));
+  const flight = (p: string) => /avia|авиа/iu.test(p);
+  if (line.length > 0) return parts.filter((p) => line.includes(p) || (flight(p) && /manzil|манзил|адрес|address/iu.test(p))).join(' · ');
+  const named = parts.filter(flight);
+  return named.length > 0 ? named.join(' · ') : question;
+}
+
+/** The standing avia question as the MODEL reads it: who answers it, never an order to answer it. */
+export function aviaWaitingWords(question: string): string {
+  return question.replaceAll(AVIA_ADDRESS_ORDER, 'avia manzilini xodim yozadi');
 }
 
 /** The goal a run wrote, as kept: one line under the bound, never money; empty = keep the old one. */
@@ -198,7 +244,8 @@ export const NEXT_STEP_WORDS: Readonly<Record<string, string>> = {
 /**
  * The chat block's «SUHBAT YOZUVI» section (plan §4.2): the derived stage, the goal, the customer's claims marked
  * «mijoz aytgan» with the line each came from when it is still in the history (`refOfTg`), the questions waiting for a
- * person («qayta so'rama»), and the step the last run named. The open calculations are printed above it already.
+ * person («qayta so'rama») — the flight's address among them —, and the step the last run named. The open calculations
+ * are printed above it already.
  */
 export function recordBlock(r: ChatRecord, refOfTg: (tgMessageId: string) => string | null): string {
   const claims = r.claims.length

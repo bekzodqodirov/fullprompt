@@ -401,7 +401,9 @@ async function refreshCardOf(draftId: string): Promise<void> {
 /**
  * He answered the chat himself (fit-3): the live draft is his no more —
  * `taken_over`, and its card says «o'zingiz javob berdingiz». An out row that
- * is the agent's own send (its echo) retires nothing.
+ * is the agent's own send (its echo) retires nothing. The AI's own questions
+ * about that chat are settled with it (case-by-hand.ts), in a catch of their
+ * own: a question's card never costs the draft its end.
  */
 export async function retireOnHumanReply(managerUserId: string, peerId: bigint, tgMessageId: bigint): Promise<number> {
   if (!(await agentTablesReady())) return 0;
@@ -423,6 +425,12 @@ export async function retireOnHumanReply(managerUserId: string, peerId: bigint, 
     )
     .returning({ id: agentDrafts.id });
   for (const r of retired) await refreshCardOf(r.id);
+  try {
+    const { settleCasesAnsweredByHand } = await import('./case-by-hand');
+    await settleCasesAnsweredByHand({ managerUserId, peerId });
+  } catch (err) {
+    logger.warn({ err, managerUserId }, '[agent] questions a person answered not settled');
+  }
   return retired.length;
 }
 
@@ -496,6 +504,14 @@ export async function agentSweep(
             AND NOT EXISTS (SELECT 1 FROM tg_message_flags f WHERE f.message_id = m.id AND f.deleted_at IS NOT NULL))
     RETURNING d.id`);
   for (const r of retired) await refreshCardOf(r.id);
+  //    …and the AI's own questions of those chats, by the hook's own rule (case-by-hand.ts) — BEFORE the climb below: a
+  //    question he has answered in the chat must not ring the deputy. Its own catch.
+  try {
+    const { settleCasesAnsweredByHand } = await import('./case-by-hand');
+    await settleCasesAnsweredByHand(null, now);
+  } catch (err) {
+    logger.error({ err }, '[agent] questions a person answered not settled');
+  }
 
   // 2a. A card of the seat unanswered for fifteen WORKING minutes climbs to the deputy (stage 1b P3, his 5 b;
   //     escalate.ts) — then a question to a person still unanswered after half an hour on an account that does not

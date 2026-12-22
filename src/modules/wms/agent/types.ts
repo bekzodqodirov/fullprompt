@@ -205,6 +205,13 @@ export interface DraftPolicyJson {
    * — every draft written before 1b, and every one-message turn after it.
    */
   parts?: TurnPart[];
+  /**
+   * Since when this customer has waited for a PERSON (ISO): the first card nobody answered, when this draft only took
+   * its place because he wrote again. The deputy's fifteen minutes are the customer's (escalate.ts), and counted from
+   * each draft's own writing they began anew with every «Alo?». Written by `createDraft` alone. Absent = his wait began
+   * with this card.
+   */
+  waitingSince?: string;
 }
 
 /**

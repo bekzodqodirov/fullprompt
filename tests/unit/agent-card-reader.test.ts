@@ -106,7 +106,8 @@ const SAID_TO_HIM: Readonly<Record<string, { n: number; why: string }>> = {
   'owner-answer.ts': { n: 3, why: 'the refusal of the words he has just typed, in his own chat' },
   'jobs.ts': { n: 1, why: 'the half-hour reminder asks whoever reads it to answer — an instruction, no deed' },
   'holding.ts': { n: 1, why: 'said to the CUSTOMER about the customer’s question' },
-  'web-thread.ts': { n: 1, why: 'a stored marker, never shown (card-io `CANCEL_WORDS` says it in words)' },
+  // Beside the statements that read it (moved from web-thread.ts, which still exports it).
+  'outbox-parts.ts': { n: 1, why: 'a stored marker, never shown (card-io `CANCEL_WORDS` says it in words)' },
 };
 
 function deedsIn(path: string): string[] {

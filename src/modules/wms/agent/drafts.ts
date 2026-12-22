@@ -5,16 +5,17 @@ import { logger } from '../../platform/logger';
 import { kickTelegramDrain, queueStaffTelegram } from '../../platform/notifications/staff';
 import { offerStandsSql, releasedOfferWhere } from '../calc/workspace';
 import { autoPayload } from './auto-card';
-import { countdownMayRide, recordAutoVerdictInTx, settleSupersededAuto, type AutoPlan } from './auto-send';
+import { countdownMayRide, countingDownSql, recordAutoVerdictInTx, settleSupersededAuto, type AutoPlan } from './auto-send';
 import { cardAsks, cardDrawsSend, cardExtra, cardTeaches, digestBody, joinedBody } from './card';
 import { deedsOf, renderDraftCardFull, type DraftRow } from './card-io';
 import { personNames, soleReader } from './card-reader';
-import { lockCaseForRelay, markCaseRelayed, pointCaseHolding } from './cases';
+import { lockCaseForRelay, lockCases, markCaseRelayed, pointCaseHolding } from './cases';
+import { agentAutoReady } from './config';
 import { bindMoved, chatIdentity, identityLabel, type AgentContext } from './context';
 import { cardSightFor, mayApprove, recipientsOf, seatSpeakers, type CardSight } from './speakers';
 import { estimatesStand } from './estimate-check';
 import { digestTells, notifySeatCard, priceWordsFor } from './seat-cards';
-import { draftsOf, OUTBOX_WAITING } from './outbox-parts';
+import { draftsOf, OUTBOX_WAITING, withdrawWaitingLoneLines } from './outbox-parts';
 import type { PolicyMemory } from './policy-input';
 import type { PolicyResult } from './policy';
 import { partsOfReply, partsToStore } from './turn';
@@ -277,6 +278,22 @@ const RELAY_HELD_MARKS = ['answering', 'ownerAnswer', 'fromAnswer', 'forcedQuest
 const CATEGORIES = ['greeting', 'status', 'faq', 'qualification', 'price', 'complaint', 'other'];
 
 /**
+ * Since when the customer has waited for a person, as the card his new line takes the place of hands it on
+ * (`DraftPolicyJson.waitingSince`; review ENG-2): the wait that card had taken over itself, or its own writing — and
+ * nothing of its own when it was going by itself (auto-send `countingDownSql`). Read under the chat's lock: no press
+ * of that card can finish between this answer and its `superseded`.
+ */
+async function waitHandedOn(tx: Tx, live: { id: string; policy: unknown; createdAt: Date }, autoReady: boolean): Promise<string | null> {
+  const since = (live.policy as DraftPolicyJson | null)?.waitingSince;
+  if (since) return since;
+  if (autoReady) {
+    const [v] = await tx.execute<{ going: boolean }>(sql`SELECT ${countingDownSql(sql`${live.id}::uuid`, new Date())} AS going`);
+    if (v?.going) return null;
+  }
+  return live.createdAt.toISOString();
+}
+
+/**
  * Write a draft and its card in ONE short transaction: the chat's live
  * draft is superseded (unless he is editing it), the new row inserted, and
  * the card either re-points the old card's row or is queued fresh. The drain
@@ -286,7 +303,11 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
   let superseded = null as string | null;
   // The superseded draft's own copy, left naming it because the new reply counts down and may not ride it.
   let closeOld = false as boolean;
+  // The verdicts' table may be one migration behind; asked on the pool, so before the transaction (#714).
+  const autoReady = await agentAutoReady();
   const out = await db.transaction(async (tx): Promise<WriteDraftResult> => {
+    // Since when the customer has waited for a person, when this draft only takes the place of a card nobody answered.
+    let waitingSince = null as string | null;
     const [live] = await tx
       .select({
         id: agentDrafts.id,
@@ -412,6 +433,10 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
         })
         .where(eq(agentDrafts.id, live.id));
       superseded = live.id;
+      // Nobody has answered him yet, so his wait goes on (`DraftPolicyJson.waitingSince`): the deputy's minutes are the
+      // customer's, not this draft's. His 💵 is a person at work, and a reply that was going by itself waited for
+      // nobody — it hands on only the wait it took over.
+      if (!n.supersedeStale) waitingSince = await waitHandedOn(tx, live, autoReady);
     }
     // Who is shown the card (stage 1b P3, §4.3), read on THIS transaction (#714). The deputy keeps a chat he was
     // brought into: a draft that takes the place of an escalated one inherits its escalation (`owner_reminded_at`, the
@@ -439,7 +464,7 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
         category: n.category && CATEGORIES.includes(n.category) ? n.category : 'other',
         confidence: n.confidence === null ? null : n.confidence.toFixed(2),
         nextStep: n.nextStep,
-        policy: n.policy,
+        policy: waitingSince ? { ...n.policy, waitingSince } : n.policy,
         blocked: n.blocked,
         needsOwner: n.needsOwner,
         ownerQuestion: n.ownerQuestion,
@@ -450,8 +475,15 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
       })
       .returning();
     const row = draft as DraftRow;
-    // The cases this turn's holding line is for (stage 1b P2): pointed at it in the draft's own transaction.
-    await pointCaseHolding(tx, n.holdingCaseIds ?? [], row.id, { openOnly: true });
+    // The cases this turn's holding line is for (stage 1b P2): pointed at it in the draft's own transaction. A line of
+    // theirs written ALONE that still waits is taken back with it (review SEND-5) — this reply says the same sentence,
+    // and he read it twice, the first behind his own next question. Cases first, then the rows: the order every writer
+    // of the two takes them in.
+    if (n.holdingCaseIds && n.holdingCaseIds.length > 0) {
+      await lockCases(tx, n.holdingCaseIds);
+      await withdrawWaitingLoneLines(tx, { managerUserId: n.managerUserId, peerId: n.peerId });
+      await pointCaseHolding(tx, n.holdingCaseIds, row.id, { openOnly: true });
+    }
     // …and the case his answer was for, relayed by THIS draft — one fact with it. It was locked `answered` above, so a
     // refusal here is no state the code can reach: the throw takes the draft back with it.
     if (n.relayCase && !(await markCaseRelayed(tx, n.relayCase.caseId, row.id))) throw new Error('agent case relay lost its lock');

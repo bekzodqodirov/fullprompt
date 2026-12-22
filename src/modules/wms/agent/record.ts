@@ -3,7 +3,21 @@ import { db } from '../../platform/db/client';
 import { agentCases, agentConversationRecord, receipts } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
 import { agentEngineReady } from './config';
-import { goalOf, mergeClaims, oneLine, readClaims, RECORD_LIMITS, saleStageOf, storedClaims, type ChatRecord, type ModelRecord } from './record-text';
+import { answeredSinceSql, OUTBOX_TOLD, OUTBOX_WAITING } from './outbox-parts';
+import {
+  aviaPartOf,
+  aviaWaitingWords,
+  goalOf,
+  mergeClaims,
+  oneLine,
+  readClaims,
+  RECORD_LIMITS,
+  saleStageOf,
+  storedClaims,
+  type ChatRecord,
+  type ModelRecord,
+  type StandingAvia,
+} from './record-text';
 
 /**
  * SUHBAT YOZUVI — the conversation's record (stage 1b P2, plan §4.2; 0155 `agent_conversation_record`, the «mijoz
@@ -12,8 +26,8 @@ import { goalOf, mergeClaims, oneLine, readClaims, RECORD_LIMITS, saleStageOf, s
  * AI page; written ONLY here (`rememberRecord`). The words and the rules over them are record-text.ts.
  *
  * Beside it, DERIVED and never stored: the sale stage (record-text `saleStageOf`, from the server's facts only — never
- * from the model) and the questions still waiting for a person (the chat's open cases). One migration behind (0155)
- * there is no record: the run reads none and writes none.
+ * from the model) and the questions still waiting for a person (the chat's open cases, and the flight's address —
+ * `standingAviaQuestion`). One migration behind (0155) there is no record: the run reads none and writes none.
  */
 
 /** Whether any of `clientIds` has cargo with us — a confirmed prixod. */
@@ -40,8 +54,58 @@ export interface RecordFacts {
 }
 
 /**
+ * THE FLIGHT'S ADDRESS, STILL NOT GIVEN (his 17 c; review ENG-1). A question a RULE keeps for a person stands on a
+ * DRAFT, and a draft ends with the customer's next line: «Xo‘p, rahmat» replaced the one card that asked, nothing in
+ * the new run had a reason to ask again, and nobody wrote him an address after he had been told that somebody is
+ * finding it out. So it is read as a fact of the CHAT: the newest draft of the week that carries the question (its own
+ * mark — alone, or joined to rail's), while its customer has had no answer.
+ *
+ * What answers it: a line of ours newer than the one it stood on (`answeredSinceSql`: a person's by hand, a reply that
+ * went), or that very draft approved and gone, by the person who read the question on its card. What does not:
+ * - ❌ — it says the REPLY was wrong. He has no address still, and the question goes on the next card, where ✅, ✏️ and
+ *   🙋 are each one press away;
+ * - an approved reply whose rows all died in the queue, and one still WAITING there (`queuedFor`), which is his answer
+ *   only if his newer words let it leave;
+ * - the code's own line (`system`: «ovozli xabarni…»), which carried the question on its card and not a word of it in
+ *   its text.
+ * 🙋 took the chat, and the question went with it.
+ *
+ * Every status is named in the read: with the date it is the index a chat's newest draft is found by.
+ */
+export async function standingAviaQuestion(managerUserId: string, peerId: bigint): Promise<StandingAvia | null> {
+  const [d] = await db.execute<{ question: string | null; asked_at: string; queued_for: string | null }>(sql`
+    SELECT d.owner_question AS question, coalesce((d.policy ->> 'waitingSince')::timestamptz, d.created_at) AS asked_at,
+           (SELECT max(coalesce(w.answers_tg_message_id, d.anchor_tg_message_id))::text FROM agent_outbox w
+             WHERE w.draft_id = d.id AND w.status IN (${sql.join(OUTBOX_WAITING.map((s) => sql`${s}`), sql`, `)})
+               AND NOT d.policy ? 'system') AS queued_for
+      FROM agent_drafts d
+     WHERE d.id = (
+         SELECT dr.id FROM agent_drafts dr
+          WHERE dr.status IN ('pending', 'editing', 'approved', 'rejected', 'superseded', 'expired', 'taken_over')
+            AND dr.created_at >= now() - interval '7 days'
+            AND dr.manager_user_id = ${managerUserId}::uuid AND dr.peer_id = ${peerId.toString()}::bigint
+            AND (dr.policy ->> 'forcedQuestion' = 'avia'
+                 OR (dr.policy ->> 'forcedQuestion' = 'rail' AND dr.owner_question ILIKE '%avia%' AND dr.owner_question ILIKE '%manzil%'))
+          ORDER BY dr.created_at DESC, dr.id DESC LIMIT 1)
+       AND d.status <> 'taken_over'
+       AND NOT EXISTS (
+         SELECT 1 FROM agent_drafts t
+          WHERE t.manager_user_id = d.manager_user_id AND t.peer_id = d.peer_id AND t.status = 'taken_over' AND t.created_at > d.created_at)
+       AND NOT (d.status = 'approved' AND NOT d.policy ? 'system' AND EXISTS (
+         SELECT 1 FROM agent_outbox o WHERE o.draft_id = d.id AND o.status IN (${sql.join(OUTBOX_TOLD.map((s) => sql`${s}`), sql`, `)})))
+       AND NOT ${answeredSinceSql({
+         manager: sql`d.manager_user_id`,
+         peer: sql`d.peer_id`,
+         afterTg: sql`coalesce(d.anchor_tg_message_id, 0)`,
+       })}`);
+  if (!d?.question) return null;
+  return { question: aviaPartOf(d.question), askedAt: new Date(d.asked_at), queuedFor: d.queued_for === null ? null : BigInt(d.queued_for) };
+}
+
+/**
  * The chat's record, its derived stage and its waiting questions — or null one migration behind (no table to read).
- * Three reads on the pool, each by an index: the record's primary key, the cases' chat index, a prixod of the codes.
+ * Four reads on the pool, each by an index: the record's primary key, the cases' chat index, the week's drafts by
+ * status and date, a prixod of the codes.
  */
 export async function loadRecord(managerUserId: string, peerId: bigint, facts: RecordFacts): Promise<ChatRecord | null> {
   if (!(await agentEngineReady())) return null;
@@ -60,6 +124,9 @@ export async function loadRecord(managerUserId: string, peerId: bigint, facts: R
       ),
     )
     .orderBy(asc(agentCases.askedAt), asc(agentCases.id));
+  const avia = await standingAviaQuestion(managerUserId, peerId);
+  if (avia) waiting.push({ question: aviaWaitingWords(avia.question), askedAt: avia.askedAt });
+  waiting.sort((a, b) => a.askedAt.getTime() - b.askedAt.getTime());
   const cargo = facts.client ? await clientsHaveCargo(facts.cargoClientIds) : false;
   return {
     goal: row?.goal ?? null,
@@ -69,6 +136,7 @@ export async function loadRecord(managerUserId: string, peerId: bigint, facts: R
     rev: row ? row.rev : null,
     stage: saleStageOf({ client: facts.client, cargo, calcOpen: facts.calcOpen, priced: facts.priced }),
     waiting,
+    avia,
   };
 }
 

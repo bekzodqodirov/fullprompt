@@ -1509,6 +1509,20 @@ export function afterPressOf(o: { status: string; readDone: boolean; partsSent?:
 }
 
 /**
+ * «This draft is going by itself»: its press is counting down, or being pressed. Such a card waits for nobody — the
+ * climb steps over it (escalate.ts), and it begins no wait of the customer's (`DraftPolicyJson.waitingSince`). A
+ * countdown past its due, one stopped or refused, and a draft with no verdict all wait for a person. Its table is one
+ * migration behind on an older server: ask `agentAutoReady()` first, and never inside a transaction (#714).
+ */
+export function countingDownSql(draftId: SQL, now: Date): SQL<boolean> {
+  return sql<boolean>`EXISTS (
+    SELECT 1 FROM agent_auto_verdicts v
+     WHERE v.draft_id = ${draftId}
+       AND ((v.state = 'waiting' AND v.outcome IS NULL AND v.due_at > ${now.toISOString()}::timestamptz)
+            OR v.state = 'pressing'))`;
+}
+
+/**
  * A draft the chat superseded leaves the layer (fix pass A, C4): its waiting
  * row is gone — never pressed, and never what ⏸ on an old card stops. Called by
  * `createDraft` after its commit (inside it would take the verdict after the

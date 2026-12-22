@@ -26,15 +26,17 @@ import { askedLocation, customerNumberSources, policyFor, splitUrls, type Policy
 import { chatBlock, runTail, stableHead } from './prompt';
 import { EDIT_ATTEMPT_BASE, JOB_AGENT_INBOUND, type AgentInboundJob } from './queues';
 import { capReached, dayRunCounts } from './today';
-import { addsALoadIn, belowTruckMinimumFacts, ourChinaPlaces, runTool, toolSpecsFor, TRUCK_SECTIONS, type AskChat, type ChecklistState, type ToolOutcome } from './tools';
+import { addsALoadIn, ASK_OWNER_TOOL, AVIA_ADDRESS_TOOL, belowTruckMinimumFacts, ourChinaPlaces, runTool, toolSpecsFor, TRUCK_SECTIONS, type AskChat, type ChecklistState, type ToolOutcome } from './tools';
 import { calcPricingFor, statedCalcMarks } from './calc-price';
+import { asksAnew } from './send-step';
 import { chinaMentions, namedOrigins, originMentions } from './origin';
-import { asksIfBot, draftWorthy, mentionsRail, RAIL_OWNER_QUESTION } from './worthy';
+import { asksIfBot, draftWorthy, isNudge, mentionsRail, RAIL_OWNER_QUESTION } from './worthy';
 import { linesAfterOurSends, linesFirstJudged, systemLocaleOf, systemReasonOf, systemReplyFor } from './system-reply';
 import { burstSeenAt, customerLabel, draftFromRun, writeDraft, writeNotice, type CalcChainOver, type ComposedAction, type WriteDraftResult } from './drafts';
+import { caseQuestionRefusal } from './cases';
 import { chatOpenCases, holdingFor, liveHolding, queueHoldingLine, type HoldingDecision, type HoldingRefusal, type HoldingWrite, type OpenCaseLine } from './holding';
 import { rememberRecord } from './record';
-import { modelRecordOf, type ModelRecord } from './record-text';
+import { AVIA_ADDRESS_ORDER, modelRecordOf, type ChatRecord, type ModelRecord } from './record-text';
 import { knownNamesFor } from './chat-names';
 import { answerHoldsFigure, ownerPersonalOf } from './owner-answer';
 import type { AnswerMark, ForcedQuestion, NoteCode, SystemReplyReason } from './types';
@@ -283,6 +285,13 @@ function parseCompose(input: Record<string, unknown>): ComposeReply {
   };
 }
 
+type ToolUse = Extract<ModelBlock, { type: 'tool_use' }>;
+/** The tools that put a question to a PERSON: nothing of their answer is something the reply waits for. */
+const ASKS_A_PERSON: ReadonlySet<string> = new Set([ASK_OWNER_TOOL, AVIA_ADDRESS_TOOL]);
+/** What the finished reply is answered when a question put beside it was refused: neither has gone anywhere yet. */
+const REPLY_NOT_TAKEN =
+  "Javob hali olinmadi: u bilan birga bergan savoling rad etildi. Savolni to'g'rilab qayta so'ra yoki savolsiz davom et, keyin compose_reply'ni yana chaqir.";
+
 /** The model loop: tools until `compose_reply`, at most `maxToolRounds`, inside a wall clock. */
 export async function runLoop(input: {
   ctx: AgentContext;
@@ -366,8 +375,26 @@ export async function runLoop(input: {
     aviaDays: input.aviaDays,
     ask: input.ask,
   };
+  /** One tool, run once: its line goes on the run's row, and its outcome vouches for the reply (`memoryFor`). */
+  const call = async (u: ToolUse): Promise<ToolOutcome> => {
+    let out: ToolOutcome;
+    const flight = input.ask && u.name === ASK_OWNER_TOOL ? flightQuestionOf(u.input) : null;
+    try {
+      out = await runTool(flight === null ? u.name : AVIA_ADDRESS_TOOL, flight === null ? u.input : {}, env);
+      if (flight !== null) out = { ...out, aviaAsked: flight };
+    } catch (err) {
+      logger.warn({ err, tool: u.name }, '[agent] tool failed');
+      out = { ok: false, text: input.ask ? "Vosita ishlamadi — buni aytma; kerak bo'lsa ask_owner." : 'Vosita ishlamadi — buni aytma, needs_owner.', sources: [] };
+    }
+    // The estimate flag is the TOOL's own (`ToolOutcome.estimate`: a priced yo'lkira or avia answer), never read
+    // off its text: `below_minimum` and every refusal carry false (spec §1.1).
+    tools.push({ name: u.name, ok: out.ok, text: out.text.slice(0, 500), estimate: out.estimate === true });
+    outcomes.push(out);
+    return out;
+  };
+  const late = () => input.now().getTime() - started > LOOP_WALL_MS;
   for (let round = 0; round < AGENT_LIMITS.maxToolRounds; round++) {
-    if (input.now().getTime() - started > LOOP_WALL_MS) throw new Error('wall_clock');
+    if (late()) throw new Error('wall_clock');
     const res = await input.callModel({
       model: STAFF_MODEL,
       systemCached: stableHead({
@@ -393,23 +420,31 @@ export async function runLoop(input: {
       usage.cacheWriteTokens += res.usage.cacheWriteTokens;
     }
     messages.push({ role: 'assistant', content: res.content });
-    const uses = res.content.filter((b): b is Extract<ModelBlock, { type: 'tool_use' }> => b.type === 'tool_use');
+    const uses = res.content.filter((b): b is ToolUse => b.type === 'tool_use');
     const compose = uses.find((u) => u.name === 'compose_reply');
-    if (compose) return { compose: parseCompose(compose.input), tools, outcomes, usage, aviaDays: input.aviaDays, turnParts: input.turnParts };
+    /** What was asked beside the finished reply, by the call's id. */
+    const asked = new Map<string, ToolOutcome>();
+    if (compose) {
+      // The API lets a model call several tools in ONE message, and a question to a person is just what it sends together
+      // with its reply: nothing in the answer is worth waiting for. Returning at the reply threw the question away — nobody
+      // was asked, the customer was not told, and no row said so (the review of the fixes, ENG 3). It is asked first,
+      // wherever it stands in the message. Refused (a price in it, an empty one), it goes back to the model as it does when
+      // it is asked alone, while a round is left; on the last one the reply stands without it.
+      for (const u of uses) if (input.ask && ASKS_A_PERSON.has(u.name)) asked.set(u.id, await call(u));
+      const refused = [...asked.values()].some((o) => !o.ok);
+      if (!refused || round + 1 >= AGENT_LIMITS.maxToolRounds || late()) {
+        // Any other tool beside a finished reply is not run: the model never saw its figure, and an outcome vouches for
+        // the figures of the reply. Said in the log, for nothing else would show that it was called.
+        const unread = uses.filter((u) => u.name !== 'compose_reply' && !asked.has(u.id)).map((u) => u.name);
+        if (unread.length > 0) logger.warn({ tools: unread, peer: String(ctx.peerId) }, '[agent] tools beside the finished reply were not run');
+        return { compose: parseCompose(compose.input), tools, outcomes, usage, aviaDays: input.aviaDays, turnParts: input.turnParts };
+      }
+    }
     if (uses.length === 0) throw new Error(res.stopReason === 'max_tokens' ? 'max_tokens' : 'no_compose');
+    // Every call of the message gets its result — the API refuses the next request over one left without.
     const results: ModelBlock[] = [];
     for (const u of uses) {
-      let out: ToolOutcome;
-      try {
-        out = await runTool(u.name, u.input, env);
-      } catch (err) {
-        logger.warn({ err, tool: u.name }, '[agent] tool failed');
-        out = { ok: false, text: input.ask ? "Vosita ishlamadi — buni aytma; kerak bo'lsa ask_owner." : 'Vosita ishlamadi — buni aytma, needs_owner.', sources: [] };
-      }
-      // The estimate flag is the TOOL's own (`ToolOutcome.estimate`: a priced yo'lkira or avia answer), never read
-      // off its text: `below_minimum` and every refusal carry false (spec §1.1).
-      tools.push({ name: u.name, ok: out.ok, text: out.text.slice(0, 500), estimate: out.estimate === true });
-      outcomes.push(out);
+      const out = u.name === 'compose_reply' ? { ok: false, text: REPLY_NOT_TAKEN } : (asked.get(u.id) ?? (await call(u)));
       results.push({ type: 'tool_result', tool_use_id: u.id, content: out.text, ...(out.ok ? {} : { is_error: true }) });
     }
     messages.push({ role: 'user', content: results });
@@ -669,6 +704,15 @@ async function writeReply(
   return written;
 }
 
+/** Whether a person holds this chat with 🙋 now — his twenty-four hours alone: a reply he typed by hand has the sweep. */
+async function chatTakenByNow(ctx: AgentContext, now: Date): Promise<boolean> {
+  const [conv] = await db
+    .select({ humanUntil: agentConversations.humanUntil })
+    .from(agentConversations)
+    .where(and(eq(agentConversations.managerUserId, ctx.managerUserId), eq(agentConversations.peerId, ctx.peerId)));
+  return conv?.humanUntil != null && conv.humanUntil.getTime() > now.getTime();
+}
+
 export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): Promise<RunResult> {
   const now = deps.now ?? (() => new Date());
   if (!(await agentTablesReady())) return { outcome: 'skipped', reason: 'not_ready' };
@@ -808,10 +852,14 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     await settleToolCalls(runId, settle);
     // «Botmisiz?» answered by code before anything judges the reply (his 1 b): the honest line in front of it — or, when
     // the model wrote nothing (the burst asked only that), as the reply itself. A tayyor matn is the code's whole reply:
-    // no road rule reads it («send it as text» is no hand-over in a flight's chat). Then the turn is put together
+    // no road rule reads it («send it as text» is no hand-over in a flight's chat). The flight's address, asked of a
+    // person earlier and still not given, stays on whatever draft this run writes. Then the turn is put together
     // (stage 1b P1): the parts fitted into the messages rule 3 allowed, the joined text made from them — and (P2) the
     // holding line the chat's open questions owe, as its last part, when it rides the model's words.
-    const composed = system ? loop.compose : withBotAnswer(withAviaRule(withRailRule(loop.compose, ctx), loop, ctx, act), ctx);
+    const composed = withStandingAvia(
+      system ? loop.compose : withBotAnswer(withAviaRule(withRailRule(loop.compose, ctx), loop, ctx, act), ctx),
+      ctx,
+    );
     // The questions this run put to a person (stage 1b P2, `ask_owner`): the cases it opened, or found open.
     const asked = loop.outcomes.flatMap((o) => (o.case ? [o.case] : []));
     // What this run noted about the chat (SUHBAT YOZUVI, rule 19) — before the reply's own fate: a run that writes no
@@ -820,11 +868,11 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     if (!composed.replyNeeded && !composed.needsOwner) {
       // Nothing for the customer but the question went: the holding line alone, then the case's card (stage 1b P2).
       // (The turn's parts change neither flag, so this is asked before anything about a line is read.)
-      await afterQuestions(ctx, asked, { draftId: null, forced: false }, t);
+      await afterQuestions(ctx, asked, { draftId: null, forced: false }, { now: t, anchor: anchorId });
       settle = { ...settle, outcome: 'no_reply', error: null };
       return { outcome: 'no_reply' };
     }
-    const holding = await holdingOwed(ctx, composed, asked, t);
+    const holding = await holdingOwed(ctx, composed, asked, t, loop.turnParts);
     const rides = holding !== null && holding.ride && holding.decision.ok;
     const drafted = withTurn(composed, loop.turnParts, rides && holding.decision.ok ? holding.decision.text : null);
 
@@ -905,6 +953,13 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
       notes.push(...autoPlan.cardNotes);
       noteCodes.push(...(autoPlan.cardNoteCodes ?? []));
     }
+    // 🙋 pressed while the model was thinking: the start of this run had asked whose the chat is, and the press has since
+    // retired every card and closed every question it had. Asked again on the last step before anything is written —
+    // the answer is the one a line that came after the press gets, and the customer is his to answer.
+    if (await chatTakenByNow(ctx, now())) {
+      settle = { ...settle, outcome: 'stood_down', error: 'human_active' };
+      return { outcome: 'stood_down', reason: 'human_active' };
+    }
     // The ONE site a reply of this run is written — the model's and the code's tayyor matn alike (J10): whatever
     // follows a write (P1's press of a reply that goes at once) follows every reply.
     const written = await writeReply({ ...input, autoPlan }, loop.tools, now);
@@ -923,7 +978,12 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     // address — never `needsOwner` alone: a question the model raised through the old field is the pre-1b ✍️ flow,
     // which told the customer nothing, and a run that offers `ask_owner` has no such field) — and each case it OPENED
     // gets its card. Never at the draft's cost.
-    await afterQuestions(ctx, asked, { draftId: written.kind === 'written' ? written.draftId : null, forced: c.forcedQuestion !== undefined }, t);
+    await afterQuestions(
+      ctx,
+      asked,
+      { draftId: written.kind === 'written' ? written.draftId : null, forced: c.forcedQuestion !== undefined },
+      { now: t, anchor: anchorId },
+    );
     // A big load tells the people he chose (stage 1a §4.5, his 3 b) — once the draft is written, «AI javob
     // tayyorladi», and never at the draft's cost: its own catch. Dynamic, like the sweep's steps: the signal's
     // modules are the job's, not every run's import.
@@ -1291,7 +1351,12 @@ export function withAviaRule(
 ): ComposeReply {
   // The model's own question for the address (tools `avia_address`, review REG-1): it stands in every chat, as its
   // `needs_owner` always has — a rail question the rule before this one forced keeps its name, and both are asked.
-  if (loop.outcomes.some((o) => o.aviaAddress)) return withAviaQuestion(c, aviaCargoOf(loop, ctx));
+  // The words it asked in go BEFORE the cargo's line, never in its place: they rarely say the kilos and where from.
+  if (loop.outcomes.some((o) => o.aviaAddress)) {
+    const q = withAviaQuestion(c, aviaCargoOf(loop, ctx));
+    const words = [...new Set(loop.outcomes.flatMap((o) => (o.aviaAsked ? [o.aviaAsked] : [])))];
+    return words.length > 0 ? { ...q, ownerQuestion: [...words, q.ownerQuestion].join(' · ') } : q;
+  }
   // A rail chat's question is the rail one — unless the CHAT chose the flight (#1540: «Poyezd kerak emas,
   // avia bilan»). Not this run's own avia figure: in a rail chat it never goes out (`memoryFor`).
   if (railChat(ctx, c) && chatRoadOf(ctx, { tools: [], outcomes: [] }) !== 'air') return c;
@@ -1313,6 +1378,36 @@ export function withAviaRule(
   }
   // A question the model raised itself is never cleared here — its own `needs_owner` stands.
   return c;
+}
+
+/**
+ * The flight's address, still waiting for a person (record `standingAviaQuestion`; review ENG-1): the draft that asked
+ * for it ends with the customer's next line, so the question is put on the draft that takes its place, in its own words.
+ * Without it «Xo‘p, rahmat» was the end of it: the card that asked was gone, the reply that replaced it asked nobody,
+ * and a customer who had read «javobini shu yerga yozaman» never got an address.
+ *
+ * Asked last, over whatever this run composed — a tayyor matn and the honest line too: they too take the card's place.
+ * What it leaves as it is:
+ * - a run that writes NO draft: nothing takes the old card's place, and the question stands on it;
+ * - this run's own question for the address, which names the cargo as it is now — with the words the model first asked in
+ *   before it, when this run brought none: they may ask more than the address, and nobody has answered them;
+ * - the person's own reply to it, still waiting to leave and not left behind by the customer's words since.
+ */
+export function withStandingAvia(
+  c: ComposeReply,
+  ctx: Pick<AgentContext, 'history'> & { record?: Pick<ChatRecord, 'avia'> | null },
+): ComposeReply {
+  const standing = ctx.record?.avia;
+  if (!standing || (!c.replyNeeded && !c.needsOwner)) return c;
+  if (standing.queuedFor !== null && !asksSinceIn(ctx)(standing.queuedFor)) return c;
+  const asked = c.ownerQuestion.trim();
+  const forcedQuestion = c.forcedQuestion ?? 'avia';
+  if (asksAviaAddress(asked)) {
+    const inWords = (q: string) => q.split(' · ').filter((p) => !p.includes(AVIA_ADDRESS_ORDER) && asksAviaAddress(p));
+    const words = inWords(asked).length > 0 ? [] : inWords(standing.question);
+    return { ...c, needsOwner: true, ownerQuestion: [...words, asked].join(' · '), forcedQuestion };
+  }
+  return { ...c, needsOwner: true, ownerQuestion: asked ? `${asked} · ${standing.question}` : standing.question, forcedQuestion };
 }
 
 /**
@@ -1929,10 +2024,25 @@ function asksAviaAddress(question: string): boolean {
   return namesMode(question, 'air') && ADDRESS_WORD.test(question);
 }
 
+/**
+ * A question for the flight's address that the model put through `ask_owner` — its words, or null (review ENG-5). It is
+ * `avia_address`'s question whatever the model called: the code asks it on the reply's card with the cargo (`withAviaRule`,
+ * `withStandingAvia`), the person answers it there in his own ✏️ words, and a case takes no address in its answer. Put as a
+ * case as well, it stood on two cards, and the one nobody could answer went on asking after the address had gone.
+ *
+ * Only where to SEND it (`asksWhereToSend`): «Avia yuk Toshkentda qaysi manzildan olinadi?» is a case like any other. And
+ * only a question a case would take: one that states a price, says nothing or runs on is refused by `ask_owner` as every
+ * question is, and the model writes it again.
+ */
+function flightQuestionOf(input: Record<string, unknown>): string | null {
+  const question = String(input.question ?? '').trim();
+  return asksAviaAddress(question) && asksWhereToSend([{ body: question }]) && caseQuestionRefusal(question) === null ? question : null;
+}
+
 /** The card's avia line: what he needs to give the address. */
 export function aviaOwnerQuestion(air: AviaCargo): string {
   const kg = air.kg === null ? "og'irligi aytilmagan" : `${air.kg} kg`;
-  return `Avia: ${kg}, qayerdan: ${air.origin ?? 'aytilmagan'} — mijozga avia manzilini yozing (✏️).`;
+  return `Avia: ${kg}, qayerdan: ${air.origin ?? 'aytilmagan'} — ${AVIA_ADDRESS_ORDER}.`;
 }
 
 /**
@@ -2035,11 +2145,13 @@ async function rememberRun(ctx: AgentContext, compose: ComposeReply, runId: stri
  * the write may have carried a line, pressed it, or found his ✏️ in the way:
  *
  * - a holding line goes ALONE for the open cases still owed (`owedAlone`), one line answering for all of them
- *   (`others`); a case closed since the read (`gone`) passes the turn to the next;
- * - else, for a draft a rule held for his ✏️ (rail's price, the flight's address — the customer waits for him too), the
- *   draft's own line — one line per turn: when a case's line was tried, it told the customer;
+ *   (`others`) and for the reply a rule held beside them; a case over since the read (`gone`) passes the turn to the
+ *   next;
+ * - when none was written for a case, a draft a rule held for his ✏️ (rail's price, the flight's address — the customer
+ *   waits for him too) gets its own line: a question that owes nothing any more never takes its place (review SEND-4);
  * - and every case this run OPENED gets its card, which says what became of the line (case-card `toldFrom`) — or, when
- *   none could be written, why (`refusalOfWrite`, kept on the case).
+ *   none could be written, why (`refusalOfWrite`, kept on the case). A card asked earlier is redrawn when this line
+ *   answers for it: it read that the line had stopped.
  *
  * Logged, never thrown: the reply is written already, and the sweep writes a card a crash left out (case-card
  * `cardMissingCases`). A line write that THROWS reads «failed» on the card, never «told».
@@ -2048,34 +2160,37 @@ async function afterQuestions(
   ctx: AgentContext,
   asked: readonly { id: string; created: boolean }[],
   draft: { draftId: string | null; forced: boolean },
-  now: Date,
+  // The run's own moment and the line it answers — the holding line is written on both (holding `queueHoldingLine`).
+  at: { now: Date; anchor: bigint },
 ): Promise<void> {
   try {
     if (!(await agentEngineReady())) return;
     const askedIds = new Set(asked.map((a) => a.id));
     const open = await chatOpenCases(ctx.managerUserId, ctx.peerId);
-    const owed = open.filter((l) => owedAlone(l, askedIds));
+    const run = { anchor: at.anchor, asksSince: asksSinceIn(ctx) };
+    const owed = open.filter((l) => owedAlone(l, askedIds, run));
     const locale = systemLocaleOf(customerLocaleOf(ctx).locale, ctx.customerScript);
+    const held = draft.forced ? draft.draftId : null;
     let refused: HoldingRefusal | 'failed' | null = null;
-    let tried = false;
+    let written = false;
     const covered = new Set<string>();
     for (let i = 0; i < owed.length; i++) {
       const head = owed[i]!;
       const others = owed.slice(i + 1).map((l) => l.id);
-      const w = await lineAlone({ case: { id: head.id, others }, key: 'question', locale }, now, ctx);
+      const w = await lineAlone({ case: { id: head.id, others, ...(held ? { draftId: held } : {}) }, key: 'question', locale }, at, ctx);
       if (w !== 'failed' && !w.ok && w.refusal === 'gone') continue;
-      tried = true;
+      written = w !== 'failed' && w.ok;
       refused = refusalOfWrite(w);
       for (const id of [head.id, ...others]) covered.add(id);
       break;
     }
-    if (!tried && draft.forced && draft.draftId) {
-      await lineAlone({ draft: { id: draft.draftId }, key: 'question', locale }, now, ctx);
-    }
-    const opened = asked.filter((a) => a.created);
-    if (opened.length > 0) {
-      const { writeCaseCard } = await import('./case-card');
-      for (const a of opened) await writeCaseCard(a.id, { refusal: covered.has(a.id) ? refused : null });
+    if (!written && held) await lineAlone({ draft: { id: held }, key: 'question', locale }, at, ctx);
+    const opened = new Set(asked.filter((a) => a.created).map((a) => a.id));
+    const redrawn = written ? [...covered].filter((id) => !opened.has(id)) : [];
+    if (opened.size > 0 || redrawn.length > 0) {
+      const { refreshCaseCard, writeCaseCard } = await import('./case-card');
+      for (const id of opened) await writeCaseCard(id, { refusal: covered.has(id) ? refused : null });
+      for (const id of redrawn) await refreshCaseCard(id);
     }
   } catch (err) {
     logger.warn({ err, managerUserId: ctx.managerUserId }, '[agent] a question’s holding line or card not written');
@@ -2085,11 +2200,11 @@ async function afterQuestions(
 /** One lone holding line, its throw kept to its own catch: «failed» — the card says the customer was not told. */
 async function lineAlone(
   input: Parameters<typeof queueHoldingLine>[0],
-  now: Date,
+  at: { now: Date; anchor: bigint },
   ctx: Pick<AgentContext, 'managerUserId'>,
 ): Promise<HoldingWrite | 'failed'> {
   try {
-    return await queueHoldingLine(input, { now });
+    return await queueHoldingLine(input, at);
   } catch (err) {
     logger.warn({ err, managerUserId: ctx.managerUserId }, '[agent] a holding line not written');
     return 'failed';
@@ -2097,29 +2212,57 @@ async function lineAlone(
 }
 
 /**
- * Does this open case owe a line ALONE, after the write (stage 1b P2)? Never once its line went (`went`: one line per
- * case). A question asked THIS run is owed unless a reply nobody has decided yet carries its line (`liveHolding` — the
- * write just pointed it there, or his ✏️ holds it); a case asked earlier only when the customer was told nothing by no
- * decision of a person: the reply that carried its line was replaced before it went (`superseded`), or the line itself
- * died in the queue (`died` — he wrote again before it left, it grew too old, Telegram refused it; review SEND-4).
- * Nothing else re-owes a line: a reply he rejected or took over, one whose words he replaced, a case whose line was
- * refused.
+ * Has the customer written anything of its own since that line, not only nudged («?», «rahmat»)? The pump's own rule for
+ * ending a reply his newer words left behind (send-step `asksAnew`), so what is asked here is what will happen there.
  */
-export function owedAlone(l: Pick<OpenCaseLine, 'id' | 'went' | 'died' | 'holdingStatus'>, askedIds: ReadonlySet<string>): boolean {
-  if (l.went) return false;
-  return (askedIds.has(l.id) && !liveHolding(l.holdingStatus)) || l.holdingStatus === 'superseded' || l.died;
+function asksSinceIn(ctx: Pick<AgentContext, 'history'>): (line: bigint) => boolean {
+  return (line) =>
+    ctx.history.some((m) => m.direction === 'in' && m.tgMessageId > line && asksAnew({ text: m.body, media: m.media !== null }, isNudge));
 }
 
 /**
- * Does this open case's line ride the reply about to be written (stage 1b P2, BEFORE the write)? A question asked this
- * run, or one whose line rode a reply the new one replaces — `superseded`, or the chat's `pending` reply, which
- * `createDraft` supersedes on this very write (at most one live reply per chat) — and one whose line died before it
- * reached the customer (`died`, `owedAlone`'s own). Never a reply under his ✏️: the write finds it and writes nothing
+ * Does this open case owe a line ALONE, after the write (stage 1b P2)? cases.ts' ONE question: told, or answered by a
+ * person of ours since → no; otherwise yes, on the customer's newest line. What «otherwise» leaves out is a line that
+ * already has its way to him, or a person's no to it:
+ *
+ * - it WAITS on the very line this run answers — it goes there. On an older one it is taken back and written anew, for
+ *   the pump would end it (review SEND-4) — except behind a reply he has only nudged since, whose last part it is: that
+ *   reply still goes, and the sentence with it;
+ * - a reply nobody has decided yet carries it, or is under his ✏️ (`liveHolding`);
+ * - the reply that carried it was rejected or taken over, his own words replaced it, or he took the line back — asked
+ *   AGAIN this run, the question is a new one and is owed its sentence.
+ */
+export function owedAlone(
+  l: Pick<OpenCaseLine, 'id' | 'told' | 'byHand' | 'waitingOn' | 'alone' | 'died' | 'holdingStatus'>,
+  askedIds: ReadonlySet<string>,
+  run: { anchor: bigint; asksSince: (line: bigint) => boolean },
+): boolean {
+  if (l.told || l.byHand) return false;
+  if (l.waitingOn !== null) return l.waitingOn < run.anchor && (l.alone || run.asksSince(l.waitingOn));
+  if (askedIds.has(l.id)) return !liveHolding(l.holdingStatus);
+  return l.died || UNDECIDED.has(l.holdingStatus);
+}
+
+/**
+ * No reply a person decided stands behind the question's line: it never had one (the write was refused — «o‘zi
+ * yuborish» off, the day full), or the reply that carried it was replaced, or grew old with nobody pressing it.
+ */
+const UNDECIDED: ReadonlySet<string | null> = new Set([null, 'superseded', 'expired']);
+
+/**
+ * Does this open case's line ride the reply about to be written (stage 1b P2, BEFORE the write)? The same ONE question,
+ * answered «as that reply's last part»: owed for a question asked this run, for a line that died or was never written,
+ * for one that only WAITS (`createDraft` takes a lone row back as it writes; review SEND-5 — two messages with one
+ * sentence between them), and for one riding the chat's `pending` reply, which `createDraft` supersedes on this very
+ * write (at most one live reply per chat). Never a reply under his ✏️: the write finds it and writes nothing
  * (`editing`).
  */
-export function ridesNext(l: Pick<OpenCaseLine, 'id' | 'went' | 'died' | 'holdingStatus'>, askedIds: ReadonlySet<string>): boolean {
-  if (l.went) return false;
-  return askedIds.has(l.id) || l.holdingStatus === 'superseded' || l.holdingStatus === 'pending' || l.died;
+export function ridesNext(
+  l: Pick<OpenCaseLine, 'id' | 'told' | 'byHand' | 'waitingOn' | 'died' | 'holdingStatus'>,
+  askedIds: ReadonlySet<string>,
+): boolean {
+  if (l.told || l.byHand) return false;
+  return askedIds.has(l.id) || l.waitingOn !== null || l.died || UNDECIDED.has(l.holdingStatus) || l.holdingStatus === 'pending';
 }
 
 /** Why a lone line was not written, for its case's card — null when one was, stands already (`held`), or has no case (`gone`). */
@@ -2133,21 +2276,26 @@ export function refusalOfWrite(w: HoldingWrite | 'failed'): HoldingRefusal | 'fa
  * rides it (`ridesNext`), in the language the reply is written in — or the chat's, as the tayyor matn reads it, when the
  * run writes no words of its own. `ride`: the line goes as the turn's last part — only on the model's words for the
  * customer, never on a forced question (his ✏️ replaces the whole turn, and would drop the line); otherwise what is
- * still owed goes alone after the write (`afterQuestions`). Null one migration behind or with nothing owed.
+ * still owed goes alone after the write (`afterQuestions`). The day must have a place for the whole turn, as `turnParts`
+ * will fold it (turn `composeTurn`): at the last place the reply goes without the sentence (review SEND-7). Null one
+ * migration behind or with nothing owed.
  */
 async function holdingOwed(
   ctx: AgentContext,
   c: ComposeReply,
   asked: readonly { id: string; created: boolean }[],
   now: Date,
+  turnParts: number,
 ): Promise<{ caseIds: string[]; ride: boolean; decision: HoldingDecision } | null> {
   if (!(await agentEngineReady())) return null;
   const askedIds = new Set(asked.map((a) => a.id));
   const caseIds = (await chatOpenCases(ctx.managerUserId, ctx.peerId)).filter((l) => ridesNext(l, askedIds)).map((l) => l.id);
   if (caseIds.length === 0) return null;
-  const ride = c.replyNeeded && !c.needsOwner && proseOf(partsOfReply(c)).some((p) => p.body.trim() !== '');
+  const prose = proseOf(partsOfReply(c)).filter((p) => p.body.trim() !== '');
+  const ride = c.replyNeeded && !c.needsOwner && prose.length > 0;
   const locale = ride ? c.language : systemLocaleOf(customerLocaleOf(ctx).locale, ctx.customerScript);
-  const decision = await holdingFor({ key: 'question', locale, managerUserId: ctx.managerUserId, peerId: ctx.peerId, now });
+  const beside = ride ? Math.min(prose.length, Math.max(0, turnParts - 1)) : 0;
+  const decision = await holdingFor({ key: 'question', locale, managerUserId: ctx.managerUserId, peerId: ctx.peerId, now, beside });
   return { caseIds, ride, decision };
 }
 
@@ -2611,8 +2759,17 @@ export async function runOwnerTriggered(
     // The step this run named goes on the chat's record (stage 1b P2) — its goal and claims are the inbound runs'.
     await rememberRun(ctx, loop.compose, runId, t);
     // «Botmisiz?» answered by code on this path too (his 1 b) — before the empty-reply test and the policy — and the
-    // turn put together the same way (stage 1b P1).
-    const drafted = withTurn(withBotAnswer(withAviaRule(withRailRule(loop.compose, ctx), loop, ctx, act), ctx), loop.turnParts);
+    // turn put together the same way (stage 1b P1). The flight's address, still not given, stays on a lesson's rewrite
+    // and a hand-back's card as on an inbound reply — never on a reply that CARRIES a person's answer or the VED's price
+    // (or a rewrite of one): it is what the customer is waiting for, and the question lives on in the chat for the next.
+    const carries = Boolean(input.answer || input.caseAnswer || input.caseRelay || input.calcAnswer);
+    const drafted = withTurn(
+      withStandingAvia(
+        withBotAnswer(withAviaRule(withRailRule(loop.compose, ctx), loop, ctx, act), ctx),
+        carries ? { history: ctx.history, record: null } : ctx,
+      ),
+      loop.turnParts,
+    );
     if (!drafted.replyNeeded && !drafted.needsOwner) {
       settle = { ...settle, outcome: 'no_reply', error: null };
       return { outcome: 'no_reply' };

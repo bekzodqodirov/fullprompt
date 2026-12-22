@@ -6,7 +6,8 @@ import { agentCases } from '../../platform/db/schema';
 import { agentEngineReadyOn } from './config';
 import { isAgentTopic, type AgentTopic } from './designations';
 import { statesMoney } from './lesson-money';
-import { partKindSql } from './outbox-parts';
+import { CANCELLED_BY_HOLDER, OUTBOX_TOLD, OUTBOX_WAITING, partKindSql } from './outbox-parts';
+import { personWroteSql } from './person-wrote';
 import { OUTBOX_GOING } from './today';
 
 /**
@@ -30,6 +31,7 @@ export type CaseKind = (typeof CASE_KINDS)[number];
  *   `answered` → `open` again — no reply could be written from it, or its job died (`reopenAnsweredCase`); or
  *     → `cancelled`, when a newer run already opened the same question in the same chat (one open per key);
  *   `open` | `answered` → `closed` — 🙋 took the chat (`closeCasesOfTakenChat`): a person speaks now;
+ *   `open` → `closed` — a person of ours wrote to the customer himself after he asked (`closeCasesPersonAnswered`);
  *   `open` → `expired` — a week and nobody answered (`expireUnansweredCases`); `answered` → `expired` — the customer's
  *     last line outgrew the run's clock before a reply could be written (`expireAnsweredCase`).
  * `relayed` stays — the reply it wrote is a draft like any other, with its own card and its own end.
@@ -152,26 +154,58 @@ export async function openCase(input: OpenCaseInput, handle: Db | Tx = db): Prom
 }
 
 /**
- * The SQL twin of «this case's line went»: the draft the case points at holds a holding part that is on its way or
- * out (`OUTBOX_GOING` — queued for the pump, parked for the morning, being sent, sent, or perhaps sent). A pending
- * draft has no outbox rows at all, so a line that merely rides a reply nobody has pressed has not gone.
+ * ONE QUESTION over an open case (the review of the fixes): is the customer still OWED the sentence that somebody is
+ * checking? Four readings answer it, for the run before and after its reply (holding `chatOpenCases`) and for the
+ * line's own write under its lock:
+ *   told  (`caseLineToldSql`)      → no: he has read it, or is being given it this second;
+ *   by hand (`casePersonWroteSql`) → no: a person of ours has written to him since he asked — and the question itself
+ *                                    is settled (`closeCasesPersonAnswered`);
+ *   otherwise yes, on his NEWEST line — and a row that only WAITS on an older one (`caseLineWaitingOnSql`) is taken
+ *                                    back by whoever writes it there (outbox-parts `withdrawWaitingLoneLines`).
+ * `told` is asked of the CHAT and not of the draft the case points at: one sentence answers for every question that
+ * stood when it went, whichever of them its draft was written for. A line on a message OLDER than the question told
+ * the customer nothing about it.
  */
-export const caseLineWentSql = sql`EXISTS (
+export const caseLineToldSql = sql<boolean>`EXISTS (
   SELECT 1 FROM agent_outbox o
+   WHERE o.manager_user_id = ${agentCases}.manager_user_id AND o.peer_id = ${agentCases}.peer_id
+     AND o.answers_tg_message_id >= ${agentCases}.anchor_tg_message_id
+     AND ${partKindSql(sql.raw('o'))} = 'holding'
+     AND o.status IN (${sql.join(OUTBOX_TOLD.map((s) => sql`${s}`), sql`, `)}))`;
+
+/** The customer line the case's own holding row still WAITS to answer — text (a bigint), null when none waits. */
+export const caseLineWaitingOnSql = sql<string | null>`(
+  SELECT max(o.answers_tg_message_id)::text FROM agent_outbox o
    WHERE o.draft_id = ${agentCases}.holding_draft_id
      AND ${partKindSql(sql.raw('o'))} = 'holding'
-     AND o.status IN (${sql.join(OUTBOX_GOING.map((s) => sql`${s}`), sql`, `)}))`;
+     AND o.status IN (${sql.join(OUTBOX_WAITING.map((s) => sql`${s}`), sql`, `)}))`;
 
 /**
- * The line was written and DIED before it reached the customer — cancelled, too old, refused by Telegram — and no
- * other row of that draft holds one on its way: the customer was told nothing (review SEND-4). A turn whose words he
+ * The line was written and DIED in the queue — cancelled, too old, refused by Telegram — with no other row of that
+ * draft on its way (review SEND-4). Not when a PERSON took it back (`CANCELLED_BY_HOLDER`): he has seen the sentence
+ * and said no to it. That is all `last_error` is asked for. «Somebody has answered him meanwhile» is asked of the chat
+ * (`casePersonWroteSql`), because the reason the pump writes then, `human_replied`, is also what a row dies of when the
+ * AI's own relay of ANOTHER question went out first — and there the sentence is still owed. A turn whose words he
  * replaced with ✏️ has no holding row at all, and is not this.
  */
-export const caseLineDiedSql = sql`(NOT ${caseLineWentSql} AND EXISTS (
+export const caseLineDiedSql = sql<boolean>`(EXISTS (
   SELECT 1 FROM agent_outbox o
    WHERE o.draft_id = ${agentCases}.holding_draft_id
      AND ${partKindSql(sql.raw('o'))} = 'holding'
-     AND o.status IN ('cancelled', 'expired', 'failed')))`;
+     AND o.status IN ('cancelled', 'expired', 'failed'))
+  AND NOT EXISTS (
+  SELECT 1 FROM agent_outbox o
+   WHERE o.draft_id = ${agentCases}.holding_draft_id
+     AND ${partKindSql(sql.raw('o'))} = 'holding'
+     AND (o.status IN (${sql.join(OUTBOX_GOING.map((s) => sql`${s}`), sql`, `)}) OR o.last_error = ${CANCELLED_BY_HOLDER})))`;
+
+/** A person of ours has written in the case's chat since the customer asked (person-wrote.ts — the one sentence for it). */
+export const casePersonWroteSql = personWroteSql({
+  manager: sql`${agentCases}.manager_user_id`,
+  peer: sql`${agentCases}.peer_id`,
+  afterTg: sql`${agentCases}.anchor_tg_message_id`,
+  afterAt: sql`${agentCases}.asked_at`,
+});
 
 /**
  * Was the customer TOLD we are asking — the case's holding line sent, or perhaps sent? Asked by the relay job
@@ -213,12 +247,11 @@ export async function lockCases(tx: Tx, caseIds: readonly string[]): Promise<voi
  * only an OPEN case is pointed: the line still goes, it was written for a question that stood when it was asked, and
  * an answered case's clock no longer needs it).
  *
- * Never OFF a draft whose line already went (`caseLineWentSql`): the case keeps pointing at the draft that really told
- * the customer, so the week clock (`anchor-clock.ts`) and «did its line go» (`caseLineWentSql`) read what happened. The
- * one way there: the earlier reply carrying the line is pressed while a later run writes the reply that replaces it —
- * the later reply keeps its holding part, and the pump's live head cancels it whole (the earlier reply's prose is an
- * out line newer than its anchor, which only this turn's own parts and holding rows are forgiven), so the customer
- * reads the line once.
+ * Never OFF a draft whose own line the customer was TOLD (`OUTBOX_TOLD`): the case keeps pointing at the draft that
+ * really told him, so the week (`caseCustomerTold`) and its card read what happened. A line that only waits is no
+ * reason to stay: the newer draft answers his newest line, and the older row is taken back in the same transaction
+ * (outbox-parts `withdrawWaitingLoneLines`) or — the last part of a reply he pressed — is ended by the pump, whichever
+ * of the two replies goes first: the other is no longer the newest word in the chat, so he reads the sentence once.
  */
 export async function pointCaseHolding(
   tx: Tx,
@@ -235,7 +268,11 @@ export async function pointCaseHolding(
       and(
         inArray(agentCases.id, [...caseIds]),
         opts.openOnly ? eq(agentCases.status, 'open') : undefined,
-        sql`NOT ${caseLineWentSql}`,
+        sql`NOT EXISTS (
+          SELECT 1 FROM agent_outbox o
+           WHERE o.draft_id = ${agentCases}.holding_draft_id
+             AND ${partKindSql(sql.raw('o'))} = 'holding'
+             AND o.status IN (${sql.join(OUTBOX_TOLD.map((s) => sql`${s}`), sql`, `)}))`,
       ),
     );
 }
@@ -541,4 +578,43 @@ export async function closeCasesOfTakenChat(
     .set({ status: 'closed', closedAt: now })
     .where(inArray(agentCases.id, waiting.map((c) => c.id)));
   return waiting.map((c) => ({ id: c.id, was: c.was as ClosedCase['was'] }));
+}
+
+/**
+ * A person of ours has written to the customer since he asked (`casePersonWroteSql`): the OPEN question is settled —
+ * `open` → `closed`, as a 🙋 on the chat does, only nobody pressed one. Without it the case kept calling: the deputy
+ * after fifteen minutes, the week's «Mijozga javob ketmadi» about a customer who had his answer the same morning
+ * (review SEND 9), and «Savolingizni aniqlashtiryapman» under the next reply (SEND 1). An `answered` case is left to
+ * its relay: a person's written answer waits there, and only the relay's own rules may drop it.
+ *
+ * `chat` null — every chat (the sweep's net under a hook that was lost). Locked in `lockCases`' order, one somebody is
+ * writing to this second left for the next minute, one statement. Returns what it closed, for their cards.
+ */
+export async function closeCasesPersonAnswered(
+  chat: { managerUserId: string; peerId: bigint } | null,
+  now: Date,
+): Promise<string[]> {
+  const rows = await db
+    .update(agentCases)
+    .set({ status: 'closed', closedAt: now })
+    .where(
+      inArray(
+        agentCases.id,
+        db
+          .select({ id: agentCases.id })
+          .from(agentCases)
+          .where(
+            and(
+              eq(agentCases.status, 'open'),
+              eq(agentCases.kind, 'question'),
+              chat === null ? undefined : and(eq(agentCases.managerUserId, chat.managerUserId), eq(agentCases.peerId, chat.peerId)),
+              casePersonWroteSql,
+            ),
+          )
+          .orderBy(asc(agentCases.id))
+          .for('update', { skipLocked: true }),
+      ),
+    )
+    .returning({ id: agentCases.id });
+  return rows.map((r) => r.id);
 }

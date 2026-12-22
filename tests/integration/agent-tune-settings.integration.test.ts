@@ -280,7 +280,7 @@ describe('what is written: only what moved, in one audit row', () => {
 describe('the holding gate obeys the switch the page shows (#513)', () => {
   // `holdingFor`'s second question is the switch; anyone but the agent's holder then stops at `agent_off`, so the
   // answer says which way the switch was read without arming anything.
-  const ask = () => ({ key: 'question' as const, locale: 'uz' as const, managerUserId: ids.plain, peerId: BigInt(`93${SUFFIX}01`), now: new Date() });
+  const ask = () => ({ key: 'question' as const, locale: 'uz' as const, managerUserId: ids.plain, peerId: BigInt(`93${SUFFIX}01`), now: new Date(), beside: 0 });
 
   it('off by the box: `off`', async () => {
     await setHoldingOn(holder(), false, ctxOf(holder()));

@@ -16,7 +16,6 @@ import { anchorAgeWords, anchorMaxAgeMsFor } from './anchor-clock';
 import { handOf } from './hand';
 import { HUMAN_TAKEOVER_HOURS } from './limits';
 import { systemCardLine, systemGlossUz } from './system-reply';
-import { partsOf } from './turn';
 import type { ComposedAction, DraftPolicyJson } from './types';
 import { CANCELLED_BY_HOLDER } from './web-thread';
 import { openCalcCapFor } from '../../platform/settings/calc-cap';
@@ -1019,11 +1018,9 @@ export async function refreshAgentCard(draftId: string, extraNotes: string[] = [
       })
       .where(and(eq(notifications.id, row.id), sql`${notifications.payload}->>'draftId' = ${draftId}`));
   }
-  // A turn that holds a holding line speaks for the questions it was written for (stage 1b P2): their own cards say
-  // what became of it (review SEND-4) — whoever settled it, the pump, a disarm, a cancel, a newer reply. A line sent
-  // alone has no card of its own, and only this.
-  if ((d.policy as { system?: unknown } | null)?.system === 'holding' || partsOf(d).some((part) => part.kind === 'holding')) {
-    const { refreshCasesHeldBy } = await import('./case-card');
-    await refreshCasesHeldBy(draftId);
-  }
+  // The questions whose line this reply carries, or carried (stage 1b P2): their own cards say what became of it (review
+  // SEND-4) — whoever settled it, the pump, a disarm, a cancel, a newer reply, his ✏️ (SEND-10). A line sent alone has no
+  // card of its own, and only this.
+  const { refreshCasesHeldBy } = await import('./case-card');
+  await refreshCasesHeldBy(draftId);
 }

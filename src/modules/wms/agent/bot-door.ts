@@ -1487,9 +1487,14 @@ export async function agentCommand(staffId: string, arg: string): Promise<string
   if (want === 'off' || want === 'on') {
     try {
       const r = await setAgentMode(actor, want === 'on' ? 'shadow' : 'off', { actorId: staffId });
-      if (want === 'off' && r.expiredDraftIds.length > 0) {
+      if (want === 'off' && (r.expiredDraftIds.length > 0 || r.cancelledOutboxIds.length > 0)) {
         const { refreshAgentCard } = await import('./card-io');
         for (const id of r.expiredDraftIds) await refreshAgentCard(id).catch(() => {});
+        // …and what the switch took off the queue, as the page's own «O‘chirish» does (web-actions `agentModeAction`): a
+        // reply's card would go on saying «yuborilmoqda», and a question's would go on promising the customer a
+        // sentence nobody will send (review SEND 11, ENG 6).
+        const { refreshCardForOutbox } = await import('./drafts');
+        for (const id of r.cancelledOutboxIds) await refreshCardForOutbox(id).catch(() => {});
       }
       return want === 'on'
         ? '🤖 AI sotuvchi yoqildi — har bir javobni o‘zingiz tasdiqlaysiz.'

@@ -1,18 +1,30 @@
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import { writeAudit } from '../../platform/audit/service';
 import { db, type Db, type Tx } from '../../platform/db/client';
 import { agentCases, agentConversations, agentDrafts, agentOutbox, tgMessages } from '../../platform/db/schema';
 import { getSetting, readAgentHoldingOn } from '../../platform/settings/service';
-import { tashkentDay, tashkentDayStart } from '../../platform/time/tashkent';
+import { addDays, tashkentDay, tashkentDayStart } from '../../platform/time/tashkent';
 import { autoPressStandsInTx, readAutoConfig, workAccountOf } from './auto-send';
-import { caseLineDiedSql, caseLineWentSql, lockCases, pointCaseHolding } from './cases';
+import { caseLineDiedSql, caseLineToldSql, caseLineWaitingOnSql, casePersonWroteSql, lockCases, pointCaseHolding } from './cases';
 import { agentEngineReady, agentRunning, readAgentConfig } from './config';
 import { AGENT_LIMITS } from './limits';
 import type { AgentLocale } from './locale';
-import { draftsOf, insertTurnRows, loneHoldingSql, mintRandomId, OUTBOX_WAITING, partKindSql } from './outbox-parts';
+import {
+  answeredSinceSql,
+  draftsOf,
+  insertTurnRows,
+  loneHoldingSql,
+  mintRandomId,
+  OUTBOX_TOLD,
+  OUTBOX_WAITING,
+  partKindSql,
+  withdrawWaitingLoneLines,
+} from './outbox-parts';
+import { personWroteSince } from './person-wrote';
+import { readSendCaps } from './send-caps';
 import { releaseAt } from './send-step';
 import { sendWindowFor } from './send-window';
-import { OUTBOX_GOING } from './today';
+import { OUTBOX_GOING, sendsToday } from './today';
 import type { TurnPart } from './turn';
 
 /**
@@ -29,7 +41,12 @@ import type { TurnPart } from './turn';
  *    held for his ✏️ (a forced question). It rides the ordinary send step — the night rule, the caps, the live head.
  * Only while «o‘zi yuborish» is armed on a work number (`autoPressStandsInTx`, asked again inside the write): in shadow
  * nothing is sent by itself, and the case card says the customer was told nothing. At most `holdingPerChatPerDay` a
- * chat a day, one per case.
+ * chat a day.
+ *
+ * ONE QUESTION decides who is owed it (the review of the fixes, cases.ts «told · by hand · otherwise yes»): a customer
+ * who was told, or whom a person of ours has written to since he asked, is owed nothing; anybody else is owed it on his
+ * NEWEST line, and a row that only waits on an older one is taken back by the write that puts it there. So the
+ * sentence goes once per question, never after his answer, and never twice in one breath.
  *
  * Built for the stages after it: the input is a small union (`{case}` · `{draft}`; stage 2 adds `{wait}`, a reading in
  * flight) and the sentence a KEY into ONE map (`question`; 1c adds `code`, stage 2 `reading`) — a later stage adds a
@@ -73,7 +90,8 @@ export type HoldingRefusal =
   | 'taken_over'
   | 'muted'
   | 'locale'
-  | 'fuse';
+  | 'fuse'
+  | 'day_cap';
 
 /** The card's reason, after «Mijozga kutish xabari ketmadi —». */
 export const HOLDING_REFUSAL_WORDS: Record<HoldingRefusal, string> = {
@@ -86,6 +104,8 @@ export const HOLDING_REFUSAL_WORDS: Record<HoldingRefusal, string> = {
   muted: 'AI bu suhbatda o‘chirilgan',
   locale: 'bu tilda kutish xabari hali yo‘q',
   fuse: `bugun bu mijozga ${AGENT_LIMITS.holdingPerChatPerDay} ta kutish xabari ketdi`,
+  // The words the ✅ door and «o‘zi yuborish» say of the same count (auto-gate `budget_spent`).
+  day_cap: 'bugungi AI yuborish chegarasi tugagan',
 };
 
 export interface HoldingAsk {
@@ -94,6 +114,8 @@ export interface HoldingAsk {
   managerUserId: string;
   peerId: bigint;
   now: Date;
+  /** The messages of the reply this line would ride, sent before it — 0 for a line alone (`day_cap`). */
+  beside: number;
 }
 
 export type HoldingDecision = { ok: true; text: string } | { ok: false; refusal: HoldingRefusal };
@@ -102,7 +124,8 @@ export type HoldingDecision = { ok: true; text: string } | { ok: false; refusal:
  * May a holding line go in this chat now, and in which words? Asked before either form is written — by the run for
  * the turn's last part, by `queueHoldingLine` for one alone. The machine's own conditions, all of them: the engine's
  * tables, his switch (`agent_holding_on`), the AI running on this account, «o‘zi yuborish» armed on a work number, the
- * send switch, the chat not his (🙋) nor muted, an approved wording in the chat's language, and the day's fuse.
+ * send switch, the chat not his (🙋) nor muted, an approved wording in the chat's language, the day's fuse, and a place
+ * in the account's day.
  */
 export async function holdingFor(ask: HoldingAsk): Promise<HoldingDecision> {
   const no = (refusal: HoldingRefusal): HoldingDecision => ({ ok: false, refusal });
@@ -123,13 +146,44 @@ export async function holdingFor(ask: HoldingAsk): Promise<HoldingDecision> {
   const text = holdingSentence(ask.key, ask.locale);
   if (text === null) return no('locale');
   if ((await holdingLinesToday(ask.managerUserId, ask.peerId, ask.now)) >= AGENT_LIMITS.holdingPerChatPerDay) return no('fuse');
+  // The account's day, counted as the ✅ door counts it (decide `budgetLeft`; review SEND-7). The send step counts it
+  // again at the send, but a line queued past the day's last place could only wait there and die of age, while its
+  // question's card promised it — and a reply already accepted may need that place for its second message.
+  const { used, ceiling } = await sendsToday(ask.managerUserId, config!.startedAt, ask.now, (await readSendCaps()).dayCap);
+  if (used - (await waitingLoneLines(ask)) + ask.beside + 1 > ceiling) return no('day_cap');
   return { ok: true, text };
 }
 
-/** The chat's holding lines of the Tashkent day that went or are going — an approved turn's part counts, a cancelled one not. */
-export async function holdingLinesToday(managerUserId: string, peerId: bigint, now: Date): Promise<number> {
+/**
+ * The chat's own lone lines still waiting for a place TODAY: the line being weighed is written in their stead
+ * (`withdrawWaitingLoneLines`), so the day is counted without them. One held for another day's morning is not taken off:
+ * whether today's count holds it at all is today.ts's to say, and taking off a row it never counted would find a place
+ * that is not there.
+ */
+async function waitingLoneLines(ask: Pick<HoldingAsk, 'managerUserId' | 'peerId' | 'now'>): Promise<number> {
+  const tomorrow = tashkentDayStart(addDays(tashkentDay(ask.now), 1)).toISOString();
   const [row] = await db
     .select({ n: sql<number>`count(*)::int`.mapWith(Number) })
+    .from(agentOutbox)
+    .where(
+      and(
+        eq(agentOutbox.managerUserId, ask.managerUserId),
+        eq(agentOutbox.peerId, ask.peerId),
+        inArray(agentOutbox.status, [...OUTBOX_WAITING]),
+        loneHoldingSql,
+        sql`(${agentOutbox.releaseAt} IS NULL OR ${agentOutbox.releaseAt} < ${tomorrow}::timestamptz)`,
+      ),
+    );
+  return Number(row?.n ?? 0);
+}
+
+/**
+ * The chat's holding lines of the Tashkent day that went or are going — an approved turn's part counts, a cancelled one
+ * not, nor a lone one that only waits: the next line is written in its place.
+ */
+export async function holdingLinesToday(managerUserId: string, peerId: bigint, now: Date): Promise<number> {
+  const rows = await db
+    .select({ status: agentOutbox.status, alone: sql<boolean>`${loneHoldingSql}` })
     .from(agentOutbox)
     .where(
       and(
@@ -140,29 +194,18 @@ export async function holdingLinesToday(managerUserId: string, peerId: bigint, n
         sql`${agentOutbox.queuedAt} >= ${tashkentDayStart(tashkentDay(now)).toISOString()}::timestamptz`,
       ),
     );
-  return Number(row?.n ?? 0);
-}
-
-/**
- * Did a draft's holding line GO (or is it on its way)? Its outbox row whose part is `holding` stands in a going state.
- * A turn he rewrote with ✏️ (his words are one part), one superseded before it went, or one cancelled, carried none —
- * so the case is still owed a line.
- */
-async function holdingWent(draftId: string, handle: Db | Tx = db): Promise<boolean> {
-  // The turn's parts (three at most), not «one row of the draft»: whichever of them is the holding part.
-  const rows = await handle
-    .select({ id: agentOutbox.id })
-    .from(agentOutbox)
-    .where(and(eq(agentOutbox.draftId, draftId), sql`${partKindSql()} = 'holding'`, inArray(agentOutbox.status, [...OUTBOX_GOING])));
-  return rows.length > 0;
+  return rows.filter((r) => !(r.alone && (OUTBOX_WAITING as readonly string[]).includes(r.status))).length;
 }
 
 /**
  * What a holding line is written FOR. 1b: a case — with the chat's other open cases the same sentence answers for
- * (`others`: one line tells the customer «I am checking», however many questions wait) — or a draft a rule held for his
- * ✏️. Stage 2 adds `{wait}`.
+ * (`others`: one line tells the customer «I am checking», however many questions wait), and the reply the same run held
+ * for a person beside it (`draftId`: its forced question has had its sentence too) — or, with no case, a draft a rule
+ * held for his ✏️. Stage 2 adds `{wait}`.
  */
-export type HoldingFor = { case: { id: string; others?: readonly string[] } } | { draft: { id: string } };
+export type HoldingFor =
+  | { case: { id: string; others?: readonly string[]; draftId?: string } }
+  | { draft: { id: string } };
 
 /** A draft that may still carry a line: the chat's one live reply, waiting for a ✅ or under his ✏️. */
 const LIVE_DRAFT = ['pending', 'editing'] as const;
@@ -174,10 +217,16 @@ export interface OpenCaseLine {
   /** The draft the case points at — the one its line rode or went in — and that draft's status; null = none yet. */
   holdingDraftId: string | null;
   holdingStatus: string | null;
-  /** Its line is on its way or out (`caseLineWentSql`) — one line per case. */
-  went: boolean;
-  /** Its line was written and died before it reached the customer (`caseLineDiedSql`) — he was told nothing. */
+  /** That draft is the sentence ALONE (`queueHoldingLine`), not a reply that carries it as its last part. */
+  alone: boolean;
+  /** He has read the sentence, or is being given it this second (`caseLineToldSql`) — whichever question it was written for. */
+  told: boolean;
+  /** It only WAITS, to answer this line of his (`caseLineWaitingOnSql`); null = no row of its own waits. */
+  waitingOn: bigint | null;
+  /** It died in the queue and no person took it back (`caseLineDiedSql`) — he was told nothing. */
   died: boolean;
+  /** A person of ours has written to him since he asked (`casePersonWroteSql`) — nothing is owed any more. */
+  byHand: boolean;
 }
 
 /**
@@ -192,14 +241,24 @@ export async function chatOpenCases(managerUserId: string, peerId: bigint): Prom
       askedAt: agentCases.askedAt,
       holdingDraftId: agentCases.holdingDraftId,
       holdingStatus: agentDrafts.status,
-      went: sql<boolean>`${caseLineWentSql}`,
-      died: sql<boolean>`${caseLineDiedSql}`,
+      alone: sql<boolean>`coalesce(${agentDrafts}.policy ->> 'system', '') = 'holding'`,
+      told: caseLineToldSql,
+      waitingOn: caseLineWaitingOnSql,
+      died: caseLineDiedSql,
+      byHand: casePersonWroteSql,
     })
     .from(agentCases)
     .leftJoin(agentDrafts, eq(agentDrafts.id, agentCases.holdingDraftId))
     .where(and(eq(agentCases.managerUserId, managerUserId), eq(agentCases.peerId, peerId), eq(agentCases.status, 'open')))
     .orderBy(desc(agentCases.askedAt), desc(agentCases.id));
-  return rows.map((r) => ({ ...r, went: r.went === true, died: r.died === true }));
+  return rows.map((r) => ({
+    ...r,
+    alone: r.alone === true,
+    told: r.told === true,
+    waitingOn: r.waitingOn === null ? null : BigInt(r.waitingOn),
+    died: r.died === true,
+    byHand: r.byHand === true,
+  }));
 }
 
 /**
@@ -215,43 +274,68 @@ export type HoldingWriteRefusal = HoldingRefusal | 'held' | 'gone';
 
 export type HoldingWrite = { ok: true; draftId: string } | { ok: false; refusal: HoldingWriteRefusal };
 
-/** The subject's chat and the customer's line the sentence answers — read once, re-checked under its lock. */
+/** The chat the sentence goes to, and whom it is bound to. */
 interface HoldingSubject {
   managerUserId: string;
   peerId: bigint;
   clientId: string | null;
   leadId: string | null;
-  anchorTgMessageId: bigint;
 }
 
 /**
- * A holding line ALONE — a draft of its own, born `approved` with ONE outbox row, in one transaction (§4.2): the
- * decision first (`holdingFor`), then, inside the write, «o‘zi yuborish» asked again (`autoPressStandsInTx` — a disarm
- * that landed meanwhile wins) and the subject locked and re-read: a case still open whose line has not gone, a draft
- * still waiting for his ✏️ with no line of its own yet. The holder is `decided_by` and `queued_by`; the audit row says
- * `via: 'system'` and names no actor — nobody pressed it. Returns the new draft, or why there is none.
+ * A holding line ALONE — a draft of its own, born `approved` with ONE outbox row, in one transaction (§4.2): is it still
+ * owed (`subjectStands`), may it go now (`holdingFor`), and then, inside the write, «o‘zi yuborish» asked again
+ * (`autoPressStandsInTx` — a disarm that landed meanwhile wins), the subject locked and re-read, and the chat's lines
+ * that only wait on an older message of his taken back (`withdrawWaitingLoneLines`): the sentence answers his NEWEST
+ * line or nothing — the pump ends one written on an older line at its first look (review SEND-4). The holder is
+ * `decided_by` and `queued_by`; the audit row says `via: 'system'` and names no actor — nobody pressed it. Returns the
+ * new draft, or why there is none.
  */
 export async function queueHoldingLine(
   input: HoldingFor & { key: HoldingKey; locale: AgentLocale },
-  // The RUN's own moment, required (review DATA-2): a 🙋 pressed while the run worked outranks what was queued before
-  // the press (send-step `approvedBeforePress`), and a write stamped with its own later second would outrank the press.
-  { now }: { now: Date },
+  run: {
+    /**
+     * The RUN's own moment, required (review DATA-2): a 🙋 pressed while the run worked outranks what was queued before
+     * the press (send-step `approvedBeforePress`), and a write stamped with its own later second would outrank it.
+     */
+    now: Date;
+    /** The customer's line the run answers, his newest — never the line his question was first asked on (SEND-4). */
+    anchor: bigint;
+  },
 ): Promise<HoldingWrite> {
+  const { now, anchor } = run;
   const subject = await subjectOf(input);
-  if ('refusal' in subject) return { ok: false, refusal: subject.refusal };
-  const decision = await holdingFor({ key: input.key, locale: input.locale, managerUserId: subject.managerUserId, peerId: subject.peerId, now });
+  if (!subject) return { ok: false, refusal: 'gone' };
+  // Before the decision: a customer who already has the sentence was not refused one («kutish xabari ketmadi»).
+  const owed = await subjectStands(input, subject, anchor);
+  if (owed !== null) return { ok: false, refusal: owed };
+  const decision = await holdingFor({
+    key: input.key,
+    locale: input.locale,
+    managerUserId: subject.managerUserId,
+    peerId: subject.peerId,
+    now,
+    beside: 0,
+  });
   if (!decision.ok) return decision;
   const sendAt = releaseAt(now, await lastInboundAt(subject), await sendWindowFor(subject));
   const parts: TurnPart[] = [{ kind: 'holding', body: decision.text }];
-  const marker = 'case' in input ? { caseId: input.case.id } : { holdingFor: input.draft.id };
+  const marker =
+    'case' in input
+      ? { caseId: input.case.id, ...(input.case.draftId ? { holdingFor: input.case.draftId } : {}) }
+      : { holdingFor: input.draft.id };
   return db.transaction(async (tx): Promise<HoldingWrite> => {
     // «O‘zi yuborish» FIRST, as the machine's press takes it (the layer's row FOR SHARE): a disarm committed since the
     // decision wins, one that comes after waits for this write.
     if (await autoPressStandsInTx(tx, subject.managerUserId)) return { ok: false, refusal: 'not_armed' };
     // Every question the sentence answers for, in the one order all writers take them (cases `lockCases`).
     if ('case' in input) await lockCases(tx, [input.case.id, ...(input.case.others ?? [])]);
-    const still = await subjectStands(input, tx);
+    const still = await subjectStands(input, subject, anchor, tx);
     if (still !== null) return { ok: false, refusal: still };
+    await withdrawWaitingLoneLines(tx, subject);
+    // Asked once more: a row the pump took a moment ago was not there to withdraw — he is being told this second.
+    const told = await subjectStands(input, subject, anchor, tx);
+    if (told !== null) return { ok: false, refusal: told };
     const [draft] = await tx
       .insert(agentDrafts)
       .values({
@@ -260,7 +344,7 @@ export async function queueHoldingLine(
         peerId: subject.peerId,
         clientId: subject.clientId,
         leadId: subject.leadId,
-        anchorTgMessageId: subject.anchorTgMessageId,
+        anchorTgMessageId: anchor,
         kind: 'reply',
         proposedBody: decision.text,
         language: input.locale,
@@ -281,7 +365,7 @@ export async function queueHoldingLine(
         peerId: subject.peerId,
         clientId: subject.clientId,
         leadId: subject.clientId ? null : subject.leadId,
-        answersTgMessageId: subject.anchorTgMessageId,
+        answersTgMessageId: anchor,
         queuedBy: subject.managerUserId,
         queuedAt: now,
         nextStepAt: sendAt,
@@ -292,7 +376,7 @@ export async function queueHoldingLine(
       mintRandomId,
     );
     // The case was locked and re-read open above (`subjectStands`): its line is this draft — and so is every other
-    // open case of the chat the same sentence answers for, where that one's line has not gone either.
+    // open case of the chat the same sentence answers for, where that one's own line has not told him.
     if ('case' in input) {
       await pointCaseHolding(tx, [input.case.id], draftId, { openOnly: false });
       const others = (input.case.others ?? []).filter((id) => id !== input.case.id);
@@ -324,8 +408,8 @@ export async function withdrawLoneHoldingLines(handle: Db | Tx = db): Promise<st
   return draftsOf(rows);
 }
 
-/** The subject as read before the write — or why it takes no holding line now. */
-async function subjectOf(input: HoldingFor): Promise<HoldingSubject | { refusal: HoldingWriteRefusal }> {
+/** The chat behind a question or a draft that may still take a line — null when it is over, or bound to nobody. */
+async function subjectOf(input: HoldingFor): Promise<HoldingSubject | null> {
   if ('case' in input) {
     const [c] = await db
       .select({
@@ -333,15 +417,11 @@ async function subjectOf(input: HoldingFor): Promise<HoldingSubject | { refusal:
         peerId: agentCases.peerId,
         clientId: agentCases.clientId,
         leadId: agentCases.leadId,
-        anchorTgMessageId: agentCases.anchorTgMessageId,
         status: agentCases.status,
-        holdingDraftId: agentCases.holdingDraftId,
       })
       .from(agentCases)
       .where(eq(agentCases.id, input.case.id));
-    if (!c || c.status !== 'open' || (!c.clientId && !c.leadId)) return { refusal: 'gone' };
-    if (c.holdingDraftId && (await caseHeldBy(c.holdingDraftId))) return { refusal: 'held' };
-    return c;
+    return c && c.status === 'open' && (c.clientId || c.leadId) ? c : null;
   }
   const [d] = await db
     .select({
@@ -349,61 +429,101 @@ async function subjectOf(input: HoldingFor): Promise<HoldingSubject | { refusal:
       peerId: agentDrafts.peerId,
       clientId: agentDrafts.clientId,
       leadId: agentDrafts.leadId,
-      anchorTgMessageId: agentDrafts.anchorTgMessageId,
       status: agentDrafts.status,
     })
     .from(agentDrafts)
     .where(eq(agentDrafts.id, input.draft.id));
-  if (!d || (d.status !== 'pending' && d.status !== 'editing') || (!d.clientId && !d.leadId)) return { refusal: 'gone' };
-  if (await draftHeldBy(input.draft.id)) return { refusal: 'held' };
-  return d;
+  return d && liveHolding(d.status) && (d.clientId || d.leadId) ? d : null;
 }
 
 /**
- * The subject under its lock — `queueHoldingLine` asks it inside the write, on the write's handle: a case still `open`
- * whose line has neither gone nor rides a live reply; a draft still waiting with no holding line of its own. Two
- * writers at once — the run's and a retry — find one line between them. The rows are locked only inside a
- * transaction; on the pool it is the same reading with no lock.
+ * Is the sentence still owed? null = yes. `gone`: nobody owes it any more — the question is over, or a person of ours
+ * has written to him since he asked (cases `casePersonWroteSql`). `held`: he has it, or it is on its way — told, riding
+ * the chat's live reply as its last part, or already waiting on this very message of his. A row that only waits on an
+ * OLDER message is neither: `queueHoldingLine` takes it back and writes the sentence here.
+ *
+ * Asked inside the write too, on the write's handle: two writers at once — the run's and a retry — find one line
+ * between them. The rows are locked only inside a transaction; on the pool it is the same reading with no lock.
  */
-async function subjectStands(input: HoldingFor, handle: Db | Tx = db): Promise<HoldingWriteRefusal | null> {
+async function subjectStands(
+  input: HoldingFor,
+  chat: { managerUserId: string; peerId: bigint },
+  anchor: bigint,
+  handle: Db | Tx = db,
+): Promise<'held' | 'gone' | null> {
   if ('case' in input) {
     const [c] = await handle
-      .select({ status: agentCases.status, holdingDraftId: agentCases.holdingDraftId })
+      .select({
+        status: agentCases.status,
+        holdingDraftId: agentCases.holdingDraftId,
+        told: caseLineToldSql,
+        byHand: casePersonWroteSql,
+      })
       .from(agentCases)
       .where(eq(agentCases.id, input.case.id))
       .for('update');
-    if (!c || c.status !== 'open') return 'gone';
-    if (c.holdingDraftId && (await caseHeldBy(c.holdingDraftId, handle))) return 'held';
-    return null;
+    if (!c || c.status !== 'open' || c.byHand === true) return 'gone';
+    if (c.told === true) return 'held';
+    if (c.holdingDraftId && (await draftLive(c.holdingDraftId, handle))) return 'held';
+  } else {
+    const [d] = await handle
+      .select({ status: agentDrafts.status, anchor: agentDrafts.anchorTgMessageId, createdAt: agentDrafts.createdAt })
+      .from(agentDrafts)
+      .where(eq(agentDrafts.id, input.draft.id))
+      .for('update');
+    if (!d || !liveHolding(d.status)) return 'gone';
+    if (await personWroteSince({ managerUserId: chat.managerUserId, peerId: chat.peerId, tgMessageId: d.anchor, at: d.createdAt }, handle)) {
+      return 'gone';
+    }
+    if (await forcedLineTold(chat, handle)) return 'held';
   }
-  const [d] = await handle.select({ status: agentDrafts.status }).from(agentDrafts).where(eq(agentDrafts.id, input.draft.id)).for('update');
-  if (!d || (d.status !== 'pending' && d.status !== 'editing')) return 'gone';
-  return (await draftHeldBy(input.draft.id, handle)) ? 'held' : null;
+  // Whichever question it was written for, a line on this very message of his says the same.
+  const beside = await handle
+    .select({ id: agentOutbox.id })
+    .from(agentOutbox)
+    .where(
+      and(
+        eq(agentOutbox.managerUserId, chat.managerUserId),
+        eq(agentOutbox.peerId, chat.peerId),
+        sql`${partKindSql()} = 'holding'`,
+        inArray(agentOutbox.status, [...OUTBOX_GOING]),
+        gte(agentOutbox.answersTgMessageId, anchor),
+      ),
+    )
+    .limit(1);
+  return beside.length > 0 ? 'held' : null;
+}
+
+/** The chat's live reply — it carries the line as its last part, and a second one beside it would say the same twice. */
+async function draftLive(draftId: string, handle: Db | Tx): Promise<boolean> {
+  const [d] = await handle.select({ status: agentDrafts.status }).from(agentDrafts).where(eq(agentDrafts.id, draftId));
+  return liveHolding(d?.status ?? null);
 }
 
 /**
- * A case already has its line: the draft it points at sent it or is sending it (`holdingWent`), or is the chat's live
- * reply still waiting — that reply carries it as its last part, and a second line beside it would say the same twice.
+ * The question a RULE keeps for a person (rail's price, the flight's address) has had its sentence in this chat: a line
+ * written for ANY of the chat's held replies told him, and we have answered nothing since (outbox-parts
+ * `answeredSinceSql`). The question stands on whichever draft is the newest — every message of his replaces it — so
+ * asked of ONE draft's id the same question sent him the sentence with each message, up to the day's fuse (ENG-2).
  */
-async function caseHeldBy(holdingDraftId: string, handle: Db | Tx = db): Promise<boolean> {
-  const [d] = await handle.select({ status: agentDrafts.status }).from(agentDrafts).where(eq(agentDrafts.id, holdingDraftId));
-  if (d && liveHolding(d.status)) return true;
-  return holdingWent(holdingDraftId, handle);
-}
-
-/** A draft held for his ✏️ already has its holding line — one born for it whose row went or is going. */
-async function draftHeldBy(draftId: string, handle: Db | Tx = db): Promise<boolean> {
-  const rows = await handle.execute<{ held: boolean }>(sql`
+async function forcedLineTold(chat: { managerUserId: string; peerId: bigint }, handle: Db | Tx): Promise<boolean> {
+  const rows = await handle.execute<{ told: boolean }>(sql`
     SELECT EXISTS (
       SELECT 1 FROM agent_drafts h
        -- \`?\` first: the index is the few drafts that name one (0155 \`agent_drafts_holding_for_idx\`, review DATA-6).
-       WHERE h.policy ? 'holdingFor' AND h.policy ->> 'holdingFor' = ${draftId} AND h.status = 'approved'
+       WHERE h.policy ? 'holdingFor' AND h.manager_user_id = ${chat.managerUserId}::uuid
+         AND h.peer_id = ${chat.peerId.toString()}::bigint AND h.status = 'approved'
          AND EXISTS (
            SELECT 1 FROM agent_outbox o
-            WHERE o.draft_id = h.id AND o.status IN (${sql.join(OUTBOX_GOING.map((s) => sql`${s}`), sql`, `)})
+            WHERE o.draft_id = h.id AND o.status IN (${sql.join(OUTBOX_TOLD.map((s) => sql`${s}`), sql`, `)})
+              AND NOT ${answeredSinceSql({
+                manager: sql`h.manager_user_id`,
+                peer: sql`h.peer_id`,
+                afterTg: sql`coalesce(o.tg_message_id, o.answers_tg_message_id)`,
+              })}
          )
-    ) AS held`);
-  return rows[0]?.held === true;
+    ) AS told`);
+  return rows[0]?.told === true;
 }
 
 /** The customer's newest line in the chat — the night rule's «he wrote just now» (send-step `releaseAt`). */

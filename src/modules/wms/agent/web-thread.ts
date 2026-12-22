@@ -4,7 +4,7 @@ import { db } from '../../platform/db/client';
 import { agentOutbox } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
 import { agentTablesReady } from './config';
-import { cancelDraftRows, partNoSql } from './outbox-parts';
+import { cancelDraftRows, CANCELLED_BY_HOLDER, partNoSql } from './outbox-parts';
 import { maySpeakForSeat } from './speakers';
 import { OUTBOX_PARTS_MAX, turnSend } from './turn';
 
@@ -171,8 +171,8 @@ export class AgentCancelError extends Error {
   }
 }
 
-/** What the card prints after a cancel (card-io prints an unknown reason verbatim). */
-export const CANCELLED_BY_HOLDER = 'o‘zingiz bekor qildingiz';
+/** The reason a person's cancel leaves on the row — outbox-parts.ts keeps it, beside the statements that read it. */
+export { CANCELLED_BY_HOLDER };
 
 /**
  * «Bekor qilish» on a waiting AI reply — whoever speaks for its account (a

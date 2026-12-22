@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { OUTBOX_UNSETTLED, OUTBOX_WAITING } from '@/modules/wms/agent/outbox-parts';
+import { OUTBOX_TOLD, OUTBOX_UNSETTLED, OUTBOX_WAITING } from '@/modules/wms/agent/outbox-parts';
 import { OUTBOX_GOING } from '@/modules/wms/agent/today';
 
 /**
@@ -62,7 +62,7 @@ const STATUSES = checkList('agent_outbox_status_check');
 const TERMINAL_UNSENT = STATUSES.values.filter((s) => !(OUTBOX_UNSETTLED as readonly string[]).includes(s) && s !== 'sent');
 
 /** The sets a reader or a writer may name by identifier — resolved to their values, never trusted by name. */
-const KNOWN_SETS: Record<string, readonly string[]> = { OUTBOX_WAITING, OUTBOX_UNSETTLED, OUTBOX_GOING };
+const KNOWN_SETS: Record<string, readonly string[]> = { OUTBOX_WAITING, OUTBOX_UNSETTLED, OUTBOX_TOLD, OUTBOX_GOING };
 
 const schemaTexts = readdirSync(schemaDir)
   .filter((f) => f.endsWith('.ts'))
@@ -106,7 +106,7 @@ const parse = (name: string, text: string) =>
   ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true, name.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
 
 const OUTBOX_WORDS =
-  /\bagentOutbox\b|\bagent_outbox\b|\b(?:insertTurnRows|releaseNextPart|cancelLaterParts|cancelDraftRows|partsNet|turnStatusSql|turnPartSentSql|turnReachedSql|turnTextSql|partNoOf|partNoSql|partKindSql|OUTBOX_WAITING|OUTBOX_UNSETTLED|OUTBOX_GOING|outboxTurnsFor|outboxTurnFor|outboxTurnRowsFor|outboxTurnRowFor|outboxPartColumns)\b/u;
+  /\bagentOutbox\b|\bagent_outbox\b|\b(?:insertTurnRows|releaseNextPart|cancelLaterParts|cancelDraftRows|partsNet|turnStatusSql|turnPartSentSql|turnReachedSql|turnTextSql|partNoOf|partNoSql|partKindSql|OUTBOX_WAITING|OUTBOX_UNSETTLED|OUTBOX_TOLD|OUTBOX_GOING|outboxTurnsFor|outboxTurnFor|outboxTurnRowsFor|outboxTurnRowFor|outboxPartColumns)\b/u;
 
 const tree = ['src', 'scripts']
   .flatMap((d) => sourceFiles(join(root, d)))
@@ -1187,13 +1187,19 @@ const RAW_READS: Pins = {
   'wms/agent/card-io.ts::humanReplyAt': { is: ['message'], why: 'is this stored message one of ours — per message' },
   'wms/agent/case-card.ts::readCaseFacts': { is: ['head'], why: 'where the case’s holding part stands — a turn holds one, the newest if ever two' },
   'wms/agent/cases.ts::caseCustomerTold': { is: ['turn'], why: 'the draft the case points at SENT its holding part (or perhaps did) — the week’s question' },
-  'wms/agent/cases.ts::caseLineDiedSql': { is: ['turn'], why: '…holds one that ended unsent, and none on its way or out — owed again' },
-  'wms/agent/cases.ts::caseLineWentSql': { is: ['turn'], why: 'the draft the case points at holds a holding part on its way or out' },
+  'wms/agent/cases.ts::caseLineDiedSql': {
+    is: ['turn', 'turn'],
+    why: 'the draft the case points at holds a holding part that ended unsent; none of them on its way, out, or taken back by a person',
+  },
+  'wms/agent/cases.ts::caseLineToldSql': { is: ['message'], why: 'any holding message of the CHAT with the customer since he asked — one sentence answers for every question' },
+  'wms/agent/cases.ts::caseLineWaitingOnSql': { is: ['turn'], why: 'the customer line the case’s own holding part still waits to answer' },
+  'wms/agent/cases.ts::pointCaseHolding': { is: ['turn'], why: 'a case stays on the draft whose holding part the customer has' },
   'wms/agent/context.ts::uncopiedSendsFor': { is: ['message'], why: 'each send not copied into the thread — per message' },
   'wms/agent/context.ts::lastQuoteFor': { is: ['turn'], why: 'the quote’s parts in part order' },
-  'wms/agent/holding.ts::draftHeldBy': { is: ['turn'], why: 'a lone holding turn born for this draft, any part of it on its way or out' },
+  'wms/agent/holding.ts::forcedLineTold': { is: ['turn'], why: 'a lone holding turn born for a held reply of this chat, its message with the customer' },
   'wms/agent/jobs.ts::agentSweep': { is: ['message'], why: 'is this outbound message one of ours — per message' },
   'wms/agent/loop.ts::loopFactsFor': { is: ['message', 'turn'], why: 'each send in the window; a turn’s prose parts joined' },
+  'wms/agent/outbox-parts.ts::answeredSinceSql': { is: ['message'], why: 'is this stored message the relay of another question’s answer, or the code’s own line — per message' },
   'wms/agent/outbox-parts.ts::holdingLineSql': { is: ['message'], why: 'is this stored message a holding line of ours — per message' },
   'wms/agent/outbox-parts.ts::turnStatusSql': { is: ['head'], why: 'the turn’s status, read as its head' },
   'wms/agent/outbox-parts.ts::turnPartSentSql': { is: ['turn'], why: 'any part of the turn sent' },
@@ -1201,6 +1207,11 @@ const RAW_READS: Pins = {
   'wms/agent/outbox-store.ts::chatFacts': { is: ['message', 'message', 'message', 'message', 'turn', 'turn'], why: 'own sends, a person’s press, the caps (each per message); this turn’s own sends and its parts still parked' },
   'wms/agent/outbox-store.ts::ownAverage': { is: ['message'], why: 'the pace of each own message' },
   'wms/agent/outbox-store.ts::blocksSince': { is: ['message'], why: 'each refused send' },
+  'wms/agent/person-wrote.ts::personWroteSql': { is: ['message'], why: 'is this stored message one of ours — per message' },
+  'wms/agent/record.ts::standingAviaQuestion': {
+    is: ['turn', 'turn'],
+    why: 'the draft that carries the flight’s question: any part of the reply a person approved went; the line its waiting parts answer',
+  },
   'wms/agent/run.ts::eligibilityFacts': { is: ['message'], why: 'is this outbound message one of ours — per message' },
   'wms/agent/style.ts::humanOutBodies': { is: ['message'], why: 'a person’s messages are the ones not ours — per message' },
   'wms/agent/today.ts::agentSendsSinceSql': { is: ['message'], why: 'each message counts (his 2026-11-21 ⭐: every message of a reply counts)' },
@@ -1215,8 +1226,9 @@ const DRIZZLE_READS: Pins = {
   'wms/agent/decide.ts::chatMoved': { is: ['message'], why: 'any waiting row of the chat' },
   'wms/agent/drafts.ts::withdrawMovedReplies': { is: ['message'], why: 'every waiting row of the moved chats' },
   'wms/agent/drafts.ts::refreshCardForOutbox': { is: ['row'], why: 'the row in hand' },
-  'wms/agent/holding.ts::holdingWent': { is: ['turn'], why: 'the turn’s parts, whichever of them is the holding part' },
   'wms/agent/holding.ts::holdingLinesToday': { is: ['message'], why: 'each holding line of the day counts — per message' },
+  'wms/agent/holding.ts::subjectStands': { is: ['message'], why: 'any holding message of the chat on this line of the customer’s or a newer one' },
+  'wms/agent/holding.ts::waitingLoneLines': { is: ['message'], why: 'each line of the chat the new one takes back — its place in the day is counted once' },
   'wms/agent/jobs.ts::retireOnHumanReply': { is: ['message'], why: 'is this message one of ours' },
   'wms/agent/outbox-parts.ts::outboxTurnsFor': { is: ['turn'], why: 'the turns of many drafts, every part' },
   'wms/agent/outbox-store.ts::agentRowById': { is: ['row'], why: 'the row in hand' },
@@ -1255,6 +1267,7 @@ const UPDATES: Pins = {
   'wms/agent/calc-loop.ts::retirePricesOf': { is: ['cancelled←agent,parked'], why: 'by draft' },
   'wms/agent/config.ts::disarmAutoInTx': { is: ['cancelled←agent,parked'], why: 'by draft' },
   'wms/agent/holding.ts::withdrawLoneHoldingLines': { is: ['cancelled←agent,parked'], why: 'by draft: a line alone is a turn of one part' },
+  'wms/agent/outbox-parts.ts::withdrawWaitingLoneLines': { is: ['cancelled←agent,parked'], why: 'by chat: a line alone is a turn of one part' },
   'wms/agent/config.ts::setAgentMode': { is: ['cancelled←agent,parked'], why: 'every waiting row' },
   'wms/agent/config.ts::setCalcMarkup': { is: ['cancelled←agent,parked'], why: 'by draft' },
   'wms/agent/config.ts::forceAgentOff': { is: ['cancelled←agent,parked'], why: 'every waiting row' },
