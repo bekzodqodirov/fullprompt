@@ -920,12 +920,11 @@ describe('lot tarkibi — the papers', () => {
     const label = `LT${SFX}-`;
     // Lot G's TWO plan rows (loose + crated) are ONE group of two line rows:
     // each good with its own cartons, kilos, cube and pieces — exact, the
-    // whole lot is planned. Lot G is typed in Chinese only and neither line
-    // is its own name, so the first row carries the sticker's name on a
-    // second line; the mouse's code rides in brackets.
+    // whole lot is planned. Lot G is typed in Chinese only, and
+    // that word of the warehouse is not on the paper (2026-12-22); the mouse's code rides in brackets.
     const g = full.filter((r) => r.product.startsWith('Клавиатура') || r.product.startsWith('Мышь'));
     expect(g.map((r) => [r.product, r.pieces, r.boxes, r.kg, r.m3])).toEqual([
-      [`Клавиатура\nНа коробке / On the carton: ${NAME_G}`, 50, 5, 60, 0.3],
+      ['Клавиатура', 50, 5, 60, 0.3],
       ['Мышь [8471606000]', 100, 5, 40, 0.2],
     ]);
     expect(g.every((r) => r.code.startsWith(label))).toBe(true);

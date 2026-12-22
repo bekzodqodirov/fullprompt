@@ -87,6 +87,7 @@ import { dealCalcSheets, type CalcAnswer, type CalcSheet as CalcSheetData } from
 import { CalcAnswers, CalcSheet } from '@/components/calc-sheet';
 import { PriceHistoryBody } from '@/components/price-history';
 import { calcWorkspaceHref } from '@/modules/wms/calc/card-door';
+import { goodsPair } from '@/modules/platform/text/goods-pair';
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   return batchTabMetadata((await params).id, 'narx');
@@ -651,6 +652,7 @@ export default async function BatchPricingPage({ params }: { params: Promise<{ i
     <ul className="divide-y divide-line rounded-lg border border-line" data-testid="pricing-lots">
       {list.map((lot) => {
         const cost = costOf(lot);
+        const pair = goodsPair(lot.shownNameZh ?? lot.productNameZh, lot.shownNameRu ?? lot.productNameRu);
         const id = codeIdentity(lot.marking, lot.clientCode);
         const photo = lot.goodsPhotoId ?? lot.boxPhotoId;
         const prev = cost ? Math.round((cost.totalUsd - cost.batchUsd - cost.laterUsd) * 100) / 100 : 0;
@@ -677,12 +679,15 @@ export default async function BatchPricingPage({ params }: { params: Promise<{ i
                   {id.main}
                   {lot.letter && `-${lot.letter}`}
                 </b>{' '}
-                <span className="text-ink-700">{lot.productNameZh}</span>
+                <span className="text-ink-700">{pair.zh}</span>
                 {/* As the lists show it: a tarkib's «first +N» while one
                     stands. The 📈 history below still asks by the lot's OWN
                     name (`productNameRu`). */}
-                {(lot.shownNameRu ?? lot.productNameRu) && (
-                  <span className="text-ink-500"> · {lot.shownNameRu ?? lot.productNameRu}</span>
+                {pair.ru && (
+                  <span className="text-ink-500">
+                    {pair.zh && ' · '}
+                    {pair.ru}
+                  </span>
                 )}
               </p>
               <p className="text-xs text-ink-500">

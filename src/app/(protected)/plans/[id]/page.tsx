@@ -137,7 +137,7 @@ export default async function PlanDetailPage({ params }: { params: Promise<{ id:
 
       <div className="card space-y-1">
         <h2 className="text-lg font-bold">{t('lines')}</h2>
-        {lines.map(({ line, lot, shownNameRu, clientCode, marking, crateCode, taxRefund }) => {
+        {lines.map(({ line, lot, shownNameRu, shownNameZh, clientCode, marking, crateCode, taxRefund }) => {
           const id = codeIdentity(marking, clientCode);
           return (
           <div key={line.id} className="flex items-baseline gap-2 border-b border-line py-1.5 text-sm last:border-0">
@@ -169,7 +169,7 @@ export default async function PlanDetailPage({ params }: { params: Promise<{ id:
                 🧰 {crateCode}
               </span>
             )}
-            <LotGoodsName className="min-w-0 flex-1" zh={lot.productNameZh} ru={shownNameRu} />
+            <LotGoodsName className="min-w-0 flex-1" zh={shownNameZh} ru={shownNameRu} />
             <span className="font-semibold">
               {line.plannedBoxCount}/{lot.boxCount} 📦
               {roadByLine.has(line.id) && (

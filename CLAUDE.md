@@ -191,6 +191,7 @@ pnpm build && pnpm e2e  # 44 e2e
 | A truck's plate beside its name everywhere — Excel, screens, Telegram, the bot's plate lookup, factory trips too | `docs/MASHINA-RAQAMI.md` — his message of 2026-12-10, BUILT with the ⭐ (two questions out); its «As built» section and DECISIONS #1885-#1892 override the design above it |
 | The nightly database dump in the owner's Telegram; restoring from it; the off-site options for photographs | `docs/BACKUP.md` (first section and «Tiklash»), DECISIONS #1918-#1927 — his «2b qogani yulduzcha» of 2026-12-22, BUILT, no migration |
 | **Handing cargo out** — the counter by COUNT and by truck, no debt / price ban, «Qaytarish», the keeper counting his own truck in | `docs/YUK-BERISH.md` — his message and «1 b / 2 b / qolgani yulduzcha» of 2026-12-22, BUILT, no migration; **§7 is binding** (as judged and as built) |
+| The tarkib's Chinese names (translator + AI check, nobody confirms), the tarkib instead of the warehouse's word everywhere, «退税 / Tax refund» as words on the papers, «invoysni mijoz o'zi beradi» | `docs/TARKIB-XITOYCHA.md` — his items 5, 6, 8 and answers of 2026-12-22, BUILT; migration 0155 |
 
 ## State — 2026-08-23
 
@@ -4203,14 +4204,15 @@ itself could not finish on a server newer than the dump) and the fixes three tim
 never write a page of paste-in restore lines again (#1926: the first rewrite dropped the live base on a mistyped name). DEPLOY: `/api/version` today, the `backup` container must be recreated
 (`up -d` does it), he checks his name on Boshqaruv → «Zaxira nusxa».
 
-**Round — fayllar darhol yuklanadi (2026-12-22; DECISIONS #1948-#1951; NO migration, ledger 155).** His item 7 of eight,
+**Round — fayllar darhol yuklanadi (2026-12-22; DECISIONS #1948-#1951; NO migration, it rides with 0155, ledger 156).** His item 7 of eight,
 answered «yulduzcha»: no `/api/*` link opens a window — `download` + `DownloadLinks` for mouse AND finger, `asDownload` in
 `/api/dl/<token>` (the routes stay `inline` for the lightbox, player and print sheet); `PhotoOverlay` (one for both
 lightboxes) with «⬇️ Yuklab olish»; file names through `documentFileName` / `contentDisposition`
 (platform/files/disposition.ts) and `batchFileName` (wms/documents/file-name.ts) — a new document route uses them, never a
 typed `filename=`. Fence `tests/unit/file-links.test.ts`. DEPLOY: `/api/version` today, tg-listen rebuilt.
 
-**Latest migration: 0154** (`tariff_lists`, `when` …133; ledger must reach **155**). Before
+**Latest migration: 0155** (`tarkib_zh_client_invoice`, `when` …134; ledger must reach **156**). Before
+it: 0154 (`tariff_lists`, `when` …133). Before
 it: 0153 (`taxrefund_bitimsiz`, `when` …132). Before
 it: 0152 (`new_client_card`, `when` …131). Before
 it: 0151 (`agent_toliq_1a`, `when` …130). Before

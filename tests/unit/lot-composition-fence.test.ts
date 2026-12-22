@@ -73,6 +73,8 @@ const MUST = [
   // the send: a STANDING tarkib's lines (name, pieces, the line's code — never its kg/m³, shares of the brutto), a
   // stale one named stale. The page and the action read it and name no composition token themselves.
   'src/modules/wms/receipts/calc-send.ts',
+  // The Chinese name of each line (0155, docs/TARKIB-XITOYCHA.md §1): the one writer of three SQL-only columns.
+  'src/modules/wms/receipts/tarkib-zh.ts',
 ];
 const ALLOWED = new Set([
   ...MUST,
@@ -315,7 +317,7 @@ describe('the owner’s answers of 2026-10-01 (1a 2a 3a) and the 1a reversal of 
     expect(action.match(/\bauthorize\(/g) ?? []).toHaveLength(1);
   });
 
-  it('2a. a composition line is the VED’s own words — no Chinese-name column on lot_composition_lines', () => {
+  it('2a. a composition line is the VED’s own words — the machine’s Chinese name (0155) is SQL-only, never a declared column', () => {
     const columns = getTableColumns(lotCompositionLines);
     expect(Object.keys(columns)).toEqual(['id', 'lotId', 'seq', 'name', 'pieces', 'cartons', 'weightKg', 'volumeM3', 'tnvedCode']);
     expect(Object.values(columns).map((c) => c.name)).toEqual([

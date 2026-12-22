@@ -375,7 +375,7 @@ Bu raundda migratsiya bor: **0136** — deploydan keyin son **137** bo‘ladi
 
 ## Fayllar darhol yuklanadi (2026-12-22, migratsiyasiz) — tekshiruv tartibi
 
-Migratsiya YO‘Q — son o‘zgarmaydi (**155**). Kod yangilanishi: `curl -s https://gsrwms.uz/api/version` BUGUNGI vaqtni
+O‘zining migratsiyasi YO‘Q; pastdagi 0155 bilan birga chiqsa son **156** bo‘ladi. Kod yangilanishi: `curl -s https://gsrwms.uz/api/version` BUGUNGI vaqtni
 ko‘rsatishi kerak. **tg-listen ham qayta qurilsin**
 (`docker compose --profile https --profile telegram up -d --build`).
 
@@ -383,6 +383,20 @@ ko‘rsatishi kerak. **tg-listen ham qayta qurilsin**
   «TAS-012 01A123BC invoys.xlsx» kabi nom bilan tushadi. Prixoddagi rasmni bosing — kattalashadi, pastida
   «⬇️ Yuklab olish» turadi.
 - Eski ekran ochiq turgan bo‘lsa, sahifani bir marta yangilang.
+
+## Tarkib xitoycha, mijoz invoysi (2026-12-22, 0155) — tekshiruv tartibi
+
+Bitta migratsiya: **0155** — deploydan keyin son **156** bo‘ladi, `curl -s https://gsrwms.uz/api/version` BUGUNGI vaqtni
+ko‘rsatishi kerak. **tg-listen ham qayta qurilsin.** Avval zaxira nusxa oling.
+
+1. Tarkibi bor prixodni oching: 10 daqiqa ichida tovar nomi oldida xitoychasi paydo bo‘ladi. Chiqmasa —
+   `docker compose logs app | grep tarkib-zh` va serverdagi `ANTHROPIC_API_KEY`ni tekshiring (kalitsiz tarjimonning
+   tekshirilmagan so‘zi turadi).
+2. Rejadan agent Excelini yuklang: qatorlar «键盘 (Клавиатура)», tax refund prixodda oldida «退税 / Tax refund».
+3. Prixod kartasida «Invoysni mijoz o‘zi beradi»ni bosing, faylni yuklang; mashinaning «Bojxona» bo‘limida o‘sha
+   invoys turishi, bizning invoysda esa bu yuk bo‘lmasligi kerak.
+
+Orqaga qaytish: eski kod yangi ustun va jadvalga tegmaydi, migratsiyani qaytarish shart emas.
 
 ## Zaxira har kuni Telegramga (2026-12-23, migratsiyasiz) — tekshiruv tartibi
 
@@ -418,7 +432,7 @@ Faylni tiklash tartibi — `docs/BACKUP.md` → «Tiklash».
 
 ## Yuk berish — sanab, taqiqsiz (2026-12-22, migratsiyasiz) — tekshiruv tartibi
 
-Migratsiya YO‘Q — son o‘zgarmaydi (**155**). Kod yangilanishi: `curl -s https://gsrwms.uz/api/version` BUGUNGI vaqtni
+O‘zining migratsiyasi YO‘Q; pastdagi 0155 bilan birga chiqsa son **156** bo‘ladi. Kod yangilanishi: `curl -s https://gsrwms.uz/api/version` BUGUNGI vaqtni
 ko‘rsatishi kerak. **tg-listen ham qayta qurilsin**
 (`docker compose --profile https --profile telegram up -d --build`) — xodimlarga boradigan xabarlar o‘zgardi.
 
