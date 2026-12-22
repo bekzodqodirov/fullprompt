@@ -14,8 +14,8 @@ So'rovingiz: «har kuni kechga backup olib uni telegramda adminga tashlab qoyadg
 - **50 MB dan katta zaxira** bir nechta qism bo'lib keladi (`.001`, `.002`, …) — Telegram botga kattasini yuborgani
   qo'ymaydi. Tiklash uchun hammasi kerak, qanday birlashtirilishi `docs/BACKUP.md` da yozilgan.
 - **Kelmasa — xabar.** 21:45 dan keyin adminlarga sababi bilan keladi: zaxira olinmagan bo'lsa «🆘 21:00 DAGI ZAXIRA
-  OLINMADI!», olingan-u yetib bormagan bo'lsa «🆘 ZAXIRA FAYLI TELEGRAMGA BORMADI!». Bugungisi olinmasa, undan oldingisi
-  hali sizga kelmagan bo'lsa, o'sha yuboriladi; kelgan bo'lsa, xabarda oxirgisi qachon olingani yoziladi.
+  OLINMADI!», olingan-u yetib bormagan bo'lsa «🆘 ZAXIRA FAYLI TELEGRAMGA BORMADI!». Bugungisi olinmasa, xabarda
+  oxirgisi qachon olingani yoziladi; u hali sizga kelmagan bo'lsa, o'sha ham yuboriladi.
 - **Zaxira birdan ikki barobardan ko'proq kichraysa**, fayl baribir keladi, lekin ustida «⚠️ Juda kichik» yozuvi va alohida
   xabar bilan: bo'shab qolgan baza ham «soz» zaxira beradi.
 - **Boshqaruv → «Zaxira nusxa»**: kimga borishi, oxirgi yuborilgani, xato bo'lsa sababi va «Hozir yuborish» tugmasi.
@@ -23,7 +23,10 @@ So'rovingiz: «har kuni kechga backup olib uni telegramda adminga tashlab qoyadg
 - **Bosh sahifada** «Zaxira nusxa» qatori: «✓ baza bor · rasmlar yo'q», «⚠ Telegramga yuborilmayapti» yoki
   «⚠ OLINMAGAN».
 - **Tiklash qo'llanmasi tuzatildi** (`docs/BACKUP.md` → «Tiklash»): eskisi zaxira kodimizdan eskiroq bo'lsa oxirigacha
-  ishlamas edi — endi baza bo'sh joyga tiklanadi.
+  ishlamas edi. Endi avval fayl butunligi tekshiriladi, keyingina baza almashtiriladi: nom xato yozilsa, hech narsa
+  o'chmaydi.
+
+- **Yuk berish ekrani:** tanlab turilgan skladning o'zi yana tanlansa, ro'yxat bo'shab qolar edi. Tuzatildi.
 
 ### Bilib qo'ying
 - **Faylda rasmlar va qo'ng'iroq yozuvlari yo'q** — ular juda katta, hali ham faqat serverda. Ularga alohida tashqi ombor

@@ -296,24 +296,31 @@ Server yo'qolgan holatda:
    bitta papkaga yuklab, birlashtiring:
    - Windows: birinchi qism (`.001`) ustida o'ng tugma → 7-Zip → «Объединить файлы…»;
    - serverda yoki Mac'da: `cat gsr-baza-2026-12-22-2100.dump.0* > gsr-baza-2026-12-22-2100.dump`
-3. Serverga tashlang (`scp gsr-baza-2026-12-22-2100.dump root@<IP>:/root/gsr/`) va tiklang
-   — quyidagi fayl nomini o'zingiznikiga almashtiring. ⚠️ Bu amal serverdagi hozirgi
-   bazani **butunlay almashtiradi**:
+3. **Faylni serverga tashlang va butunligini tekshiring.** Kompyuteringizdan:
+   `scp gsr-baza-2026-12-22-2100.dump root@<IP>:/root/gsr/`, keyin serverda — birinchi
+   qatorga **o'z faylingiz nomini** yozing:
 
 ```bash
 cd /root/gsr
-# Ilovani TO'XTATING — u ishlab tursa, tiklash yarim qoladi
-docker compose --profile telegram stop app tg-listen
-
-docker compose cp gsr-baza-2026-12-22-2100.dump postgres:/tmp/restore.dump
-# Bo'sh bazaga tiklanadi: ustidan tiklansa, eski va yangi yozuvlar aralashib ketadi
-docker compose exec -T postgres psql -U gsr -d postgres -c 'DROP DATABASE gsr WITH (FORCE)' -c 'CREATE DATABASE gsr'
-docker compose exec -T postgres pg_restore -U gsr -d gsr --no-owner /tmp/restore.dump
+FAYL=gsr-baza-2026-12-22-2100.dump
+docker compose exec -T postgres rm -f /tmp/restore.dump
+docker compose cp "$FAYL" postgres:/tmp/restore.dump && docker compose exec -T postgres pg_restore -f /dev/null /tmp/restore.dump && echo "FAYL BUTUN"
 ```
 
-   Oxirgi buyruq hech narsa yozmasligi kerak — jim tugasa, baza tiklandi.
+   **«FAYL BUTUN» chiqmasa, to'xtang**: nom noto'g'ri yozilgan yoki qismlardan biri
+   yetishmaydi. Bazaga hali hech narsa bo'lmadi.
 
-4. **Migratsiyani yuriting va yangi zaxira oling**, shundan keyingina ilovani yoqing:
+4. **Bazani almashtiring.** ⚠️ Serverdagi hozirgi baza **butunlay o'chadi**. Agar unda
+   kerakli narsa bo'lsa, avval undan zaxira oling: `docker compose exec -T backup /backup.sh`.
+
+```bash
+# Ilova to'xtaydi; fayl butun bo'lmasa, baza o'chirilmaydi; bo'sh bazaga tiklanadi —
+# ustidan tiklansa, eski va yangi yozuvlar aralashib ketadi
+docker compose --profile telegram stop app tg-listen
+docker compose exec -T postgres pg_restore -f /dev/null /tmp/restore.dump && docker compose exec -T postgres psql -U gsr -d postgres -c 'DROP DATABASE gsr WITH (FORCE)' -c 'CREATE DATABASE gsr' && docker compose exec -T postgres pg_restore -U gsr -d gsr --no-owner /tmp/restore.dump && echo "BAZA TIKLANDI"
+```
+
+   **Faqat «BAZA TIKLANDI» chiqsa**, davom eting: migratsiya, yangi zaxira, keyin ilova.
 
 ```bash
 docker compose run --rm migrate
@@ -342,7 +349,8 @@ kichik.
 > Dump ichida jadval huquqlari bor, lekin **`gsr_ai_reader` roli klasterga
 > tegishli** va dump bilan ko'chmaydi — uni 1-qadam yaratadi (tizim birinchi marta
 > ko'tarilganda). 1-qadamsiz tiklansa, `role "gsr_ai_reader" does not exist` degan
-> qatorlar chiqadi: ma'lumotlar baribir to'liq tushadi.
+> qatorlar chiqadi va «BAZA TIKLANDI» yozilmaydi: ma'lumotlar to'liq tushgan bo'ladi, lekin avval 1-qadamni
+> bajarib, 4-qadamni qaytadan qilgan ma'qul.
 > U bo'lmasa AI yordamchining tahlil (SQL) qismi ishlamaydi va buni o'zi
 > halol aytadi («fence unavailable»); qolgan hamma narsa ishlayveradi.
 

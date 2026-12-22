@@ -192,6 +192,8 @@ describe('staff Telegram messages', () => {
       expect(text('unsent'), String(locale)).not.toContain(notSaved);
       expect(text('missing'), String(locale)).toContain(notSaved);
       expect(text('missing').toLowerCase(), String(locale)).not.toContain('telegram');
+      // «It shrank» alone is a riddle: the third line says what to look at.
+      expect(text('small').split('\n').map((line) => line.trim() !== ''), String(locale)).toEqual([true, true, true]);
     }
   });
 });

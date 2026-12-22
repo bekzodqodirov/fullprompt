@@ -248,7 +248,7 @@ describe('an evening that goes wrong', () => {
     expect(alerts).toHaveLength(1);
     expect(alerts[0]).toEqual({
       type: 'BackupFailed',
-      payload: { error: '21:00 dagi zaxira olinmadi — 14.03.2041 14:00 dagisi yuborildi', copy: 'missing' },
+      payload: { error: '21:00 dagi zaxira olinmadi (oxirgisi: 14.03.2041 14:00)', copy: 'missing' },
     });
     await sweep(at('16:55'));
     // The natural reaction. The old file goes again; the evening is still missing.
@@ -366,6 +366,62 @@ describe('an evening that goes wrong', () => {
     expect([alerts.length, await standing()]).toEqual([1, []]);
   });
 
+  it('a halved dump is said whichever road it takes, once, and a whole one by the button ends it', async () => {
+    writeDump(NAME('160002'), 60_000);
+    await sweep(at('16:05'));
+    // Refused in the evening, then sent by the button: the next evening is measured against THIS one.
+    writeDump(NAME('160002', '2041-03-15'), 9000);
+    answer = () => ({ status: 403, body: { description: 'Forbidden' } });
+    await sweep(at('16:05', '2041-03-15'));
+    answer = () => null;
+    await sweep(at('16:09', '2041-03-15'), { force: true });
+    expect(alerts.map((a) => a.payload.copy)).toEqual(['unsent', 'small']);
+    // The file went, so the evening is no longer «unsent»; that it halved still stands.
+    expect(await sweep(at('16:15', '2041-03-15'))).toEqual({ state: 'done' });
+    expect(await standing()).toEqual(['backup:telegram:2041-03-15:small']);
+    writeDump(NAME('173000', '2041-03-15'), 60_000);
+    await sweep(at('17:40', '2041-03-15'), { force: true });
+    expect(await standing()).toEqual([]);
+    expect(alerts).toHaveLength(2);
+  });
+
+  it('a refused evening, the bot unblocked, the button: the red line goes with the next look', async () => {
+    writeDump(NAME('160002'));
+    answer = () => ({ status: 403, body: { description: 'Forbidden' } });
+    await sweep(at('16:05'));
+    answer = () => null;
+    await sweep(at('16:09'), { force: true });
+    expect(await standing()).toEqual([`backup:telegram:${DAY}:unsent`]);
+    await sweep(at('16:15'));
+    expect(await standing()).toEqual([]);
+  });
+
+  it('no dump tonight and yesterday’s cannot go either: the word is about the dump, not about Telegram', async () => {
+    writeDump(NAME('163000'));
+    await db.update(telegramLinks).set({ status: 'revoked' }).where(eq(telegramLinks.userId, people.owner));
+    try {
+      await sweep(at('16:45', '2041-03-15'));
+      await sweep(at('16:55', '2041-03-15'));
+      expect(alerts.map((a) => a.payload.copy)).toEqual(['missing']);
+    } finally {
+      await db.update(telegramLinks).set({ status: 'linked' }).where(eq(telegramLinks.userId, people.owner));
+    }
+    // Linked again: the older file goes, and nothing new is said.
+    expect(await sweep(at('17:05', '2041-03-15'))).toMatchObject({ state: 'sent', late: true });
+    expect([alerts.length, await standing()]).toEqual([1, ['backup:telegram:2041-03-15:missing']]);
+  });
+
+  it('a press that throws is said at once — somebody is waiting for the file', async () => {
+    writeDump(NAME('090000'));
+    answer = (method) => {
+      if (method === 'sendChatAction') rmSync(path.join(dir, NAME('090000')), { force: true });
+      return null;
+    };
+    expect(await sweep(at('10:00'), { force: true })).toMatchObject({ state: 'complained' });
+    expect(await standing()).toEqual([`backup:telegram:${DAY}:press`]);
+    expect(alerts).toHaveLength(1);
+  });
+
   it('a press that failed yesterday is over when one works today', async () => {
     writeDump(NAME('160002'));
     await sweep(at('16:05'));
@@ -396,6 +452,7 @@ describe('an evening that goes wrong', () => {
     utimesSync(path.join(dir, NAME('160002')), at('16:01'), at('16:01'));
     expect(await sweep(at('16:05'))).toMatchObject({ state: 'complained', error: expect.stringContaining('buzuq') });
     expect(files()).toEqual([]);
+    expect(alerts[0]!.payload.copy).toBe('missing');
   });
 });
 
@@ -406,6 +463,7 @@ describe('who receives', () => {
     try {
       expect(await sweep(at('16:05'))).toMatchObject({ state: 'complained', error: expect.stringContaining('ulanmagan') });
       expect(sent).toEqual([]);
+      expect(alerts[0]!.payload.copy).toBe('unsent');
     } finally {
       await db.update(telegramLinks).set({ telegramChatId: chats.owner }).where(eq(telegramLinks.userId, people.owner));
     }
@@ -450,6 +508,7 @@ describe('who receives', () => {
     writeDump(NAME('160002', '2041-03-15'));
     expect(await sweep(at('16:05', '2041-03-15'))).toMatchObject({ state: 'complained', error: expect.stringContaining('tanlanmagan') });
     expect(sent).toEqual([]);
+    expect(alerts.at(-1)!.payload.copy).toBe('unsent');
   });
 
   it('chosen by the super admin, among super admins, and written in the history', async () => {

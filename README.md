@@ -81,8 +81,9 @@ pnpm refresh       # install + db:migrate + build
 
 ```bash
 # Into an EMPTY database: `--clean` over a newer schema leaves the two mixed.
-dropdb --force gsr_dev && createdb gsr_dev
-pg_restore -d gsr_dev --no-owner .data/backups/gsr-YYYY-MM-DD.dump && pnpm db:migrate
+# The file is read through BEFORE anything is dropped.
+F=.data/backups/gsr-YYYY-MM-DD.dump
+pg_restore -f /dev/null "$F" && dropdb --force gsr_dev && createdb gsr_dev && pg_restore -d gsr_dev --no-owner "$F" && pnpm db:migrate
 ```
 
 ### Telegram bot

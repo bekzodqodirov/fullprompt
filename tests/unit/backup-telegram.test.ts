@@ -242,6 +242,9 @@ describe('the home’s word', () => {
   it('a standing complaint is named by its fault: not taken, not sent, or far too small', () => {
     const said = (fault: BackupFault) => word({ telegram: tg({ trouble: { fault, detail: 'x', since: now } }) });
     expect([said('missing'), said('unsent'), said('small')]).toEqual(['stale', 'unsent', 'check']);
+    // No dump AND nobody to send it to: the server is the half to look at first, as the alarm says.
+    const trouble = { fault: 'missing', detail: 'x', since: now } as const;
+    expect(word({ telegram: tg({ trouble, target: { state: 'gone' } }) })).toBe('stale');
     // A failed press is the panel's; the evening's backup is fine.
     expect(word({ telegram: tg({ pressTrouble: { fault: 'press', detail: 'x', since: now } }) })).toBe('ok_db');
   });

@@ -574,15 +574,9 @@ function backupDir(): string {
  * One word an evening about each fault, and one a day about the button — a press
  * that failed at noon must not use up the evening's.
  */
-async function complain(
-  error: string,
-  fault: Exclude<BackupFault, 'press'>,
-  now: Date,
-  force: boolean,
-  alert: Alert,
-): Promise<BackupSweep> {
+async function complain(error: string, fault: BackupFault, now: Date, alert: Alert): Promise<BackupSweep> {
   logger.error({ error, fault }, 'telegram backup FAILED');
-  const key = `${SIGNAL_PREFIX}${tashkentDay(force ? now : lastDue(now))}${ending(force ? 'press' : fault)}`;
+  const key = `${SIGNAL_PREFIX}${tashkentDay(fault === 'press' ? now : lastDue(now))}${ending(fault)}`;
   if (await raiseSignal(key, error)) await alert('BackupFailed', { error, copy: fault });
   return { state: 'complained', error };
 }
@@ -593,7 +587,7 @@ async function failed(error: string, permanent: boolean, now: Date, force: boole
     logger.warn({ error }, 'telegram backup: will try again');
     return { state: 'retrying', error };
   }
-  return complain(error, 'unsent', now, force, alert);
+  return complain(error, force ? 'press' : 'unsent', now, alert);
 }
 
 async function sweep(
@@ -603,7 +597,7 @@ async function sweep(
   alert: Alert,
   partBytes: number,
 ): Promise<BackupSweep> {
-  const say = (error: string, fault: Exclude<BackupFault, 'press'>) => complain(error, fault, now, force, alert);
+  const say = (error: string, fault: BackupFault) => complain(error, force ? 'press' : fault, now, alert);
   const target = targetOf(await storedTarget(), await backupCandidates());
   if (target.state === 'off') {
     await clearSignals(SIGNAL_PREFIX);
@@ -622,25 +616,36 @@ async function sweep(
     return { state: 'done' };
   }
 
-  if (pick.kind === 'missing') {
-    return say(
-      pick.latest
-        ? `21:00 dagi zaxira olinmadi (oxirgisi: ${takenAt(pick.latest.at)})`
-        : 'serverda bitta ham zaxira fayli yo‘q',
+  // An evening the server took no dump of is said FIRST, whatever becomes of the
+  // older file: that one is better than nothing, and while it could not go the
+  // only word used to be «Telegramga bormadi» — about the half that works.
+  const late = pick.kind === 'send' && pick.late;
+  if (pick.kind === 'missing' || late) {
+    const latest = pick.kind === 'send' ? pick.dump : pick.latest;
+    const said = await say(
+      latest ? `21:00 dagi zaxira olinmadi (oxirgisi: ${takenAt(latest.at)})` : 'serverda bitta ham zaxira fayli yo‘q',
       'missing',
     );
+    if (pick.kind === 'missing') return said;
   }
+  /** The file does not go. In an evening's place that is one more line in the log, not a second fault. */
+  const stop = async (error: string, permanent: boolean): Promise<BackupSweep> => {
+    if (!late) return failed(error, permanent, now, force, alert);
+    logger.warn({ error }, 'telegram backup: the older file did not go either');
+    return { state: 'complained', error };
+  };
+
   if (target.state !== 'ready') {
-    return say(
+    return stop(
       target.state === 'gone'
         ? 'zaxira yuboriladigan odam endi super admin emas — Boshqaruv sahifasida boshqasini tanlang'
         : 'zaxira kimga yuborilishi tanlanmagan — Boshqaruv sahifasida tanlang',
-      'unsent',
+      true,
     );
   }
   if (!target.chosen && !(await pinTarget(target.person))) return { state: 'wait' };
   if (target.person.chatId === null) {
-    return say(`${target.person.name}: Telegram boti ulanmagan — botni ochib /start bosing`, 'unsent');
+    return stop(`${target.person.name}: Telegram boti ulanmagan — botni ochib /start bosing`, true);
   }
 
   // A second press of the button inside two minutes is the same press — of the
@@ -653,9 +658,7 @@ async function sweep(
 
   const parts = dumpParts(pick.dump, now, { partBytes, before: pick.before });
   const result = await deliver(pick.dump, parts, target.person.chatId, force, now);
-  if (!result.ok) {
-    return failed(`${target.person.name}ga yuborilmadi — ${result.error}`, result.permanent, now, force, alert);
-  }
+  if (!result.ok) return stop(`${target.person.name}ga yuborilmadi — ${result.error}`, result.permanent);
 
   await recordDumpUpload({
     name: pick.dump.name,
@@ -670,15 +673,13 @@ async function sweep(
   // over — and nothing about the evening: a press on the day the dumps stopped
   // would otherwise turn the red line green.
   if (force) await clearSignals(SIGNAL_PREFIX, ending('press'));
-  else if (pick.late) {
-    // Better than nothing, and still a fault: the one he was promised was not taken.
-    await say(`21:00 dagi zaxira olinmadi — ${takenAt(pick.dump.at)} dagisi yuborildi`, 'missing');
-  } else {
-    await clearSignals(SIGNAL_PREFIX);
-    if (pick.before) {
-      await say(`zaxira ${formatBytes(pick.dump.bytes)}, oldingisi ${formatBytes(pick.before)} edi — fayl yuborildi`, 'small');
-    }
-  }
+  else if (!late) await clearSignals(SIGNAL_PREFIX);
+  // Whichever road it took: this size is what the next dump is measured against,
+  // so a halved one that went by the button unsaid would never be said at all.
+  if (pick.before) {
+    const error = `zaxira ${formatBytes(pick.dump.bytes)}, oldingisi ${formatBytes(pick.before)} edi — fayl yuborildi`;
+    await complain(error, 'small', now, alert);
+  } else await clearSignals(SIGNAL_PREFIX, ending('small'));
   return { state: 'sent', dump: pick.dump.name, parts: parts.length, late: pick.late };
 }
 
@@ -763,6 +764,8 @@ export function backupWord(input: {
   if (!offsite && !telegram) return 'off';
   if (offsite && !fresh(offsite.lastAt)) return 'stale';
   if (telegram) {
+    // The sweep's own order: a dump that was not taken outranks whoever it would have gone to.
+    if (telegram.trouble?.fault === 'missing') return 'stale';
     if (telegram.target.state !== 'ready' || telegram.target.person.chatId === null) return 'unsent';
     const word = { missing: 'stale', unsent: 'unsent', small: 'check', press: 'unsent' } as const;
     if (telegram.trouble) return word[telegram.trouble.fault];

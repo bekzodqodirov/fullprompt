@@ -1183,14 +1183,28 @@ docker compose exec -T postgres psql -U gsr -d gsr -tAc \
 Ma'lumotni tiklash (faqat kerak bo'lsa — bu amal joriy bazani almashtiradi;
 avval yangi dump oling):
 
+Ro‘yxatdan kerakli faylni toping (`docker compose exec -T backup sh -c 'ls -lh /backups'`) va birinchi qatorga uning
+nomini yozing:
+
+```bash
+FAYL=gsr-YYYYMMDD-HHMMSS.dump
+rm -f /tmp/restore.dump; docker compose exec -T postgres rm -f /tmp/restore.dump
+docker compose cp "backup:/backups/$FAYL" /tmp/restore.dump && docker compose cp /tmp/restore.dump postgres:/tmp/restore.dump && docker compose exec -T postgres pg_restore -f /dev/null /tmp/restore.dump && echo "FAYL BUTUN"
+```
+
+«FAYL BUTUN» chiqmasa, to‘xtang — nom noto‘g‘ri; bazaga hali hech narsa bo‘lmadi. Chiqsa:
+
 ```bash
 docker compose --profile telegram stop app tg-listen
-docker compose cp backup:/backups/gsr-YYYYMMDD-HHMMSS.dump /tmp/restore.dump
-docker compose cp /tmp/restore.dump postgres:/tmp/restore.dump
-docker compose exec -T postgres psql -U gsr -d postgres -c 'DROP DATABASE gsr WITH (FORCE)' -c 'CREATE DATABASE gsr'
-docker compose exec -T postgres pg_restore -U gsr -d gsr --no-owner /tmp/restore.dump
+docker compose exec -T postgres pg_restore -f /dev/null /tmp/restore.dump && docker compose exec -T postgres psql -U gsr -d postgres -c 'DROP DATABASE gsr WITH (FORCE)' -c 'CREATE DATABASE gsr' && docker compose exec -T postgres pg_restore -U gsr -d gsr --no-owner /tmp/restore.dump && echo "BAZA TIKLANDI"
+```
+
+Faqat «BAZA TIKLANDI» chiqsa:
+
+```bash
 docker compose run --rm migrate
 docker compose --profile https --profile telegram up -d
+rm -f /tmp/restore.dump; docker compose exec -T postgres rm -f /tmp/restore.dump
 ```
 
 Ustidan tiklamang (`--clean`): nusxa hozirgi kodda bor jadvallardan eskiroq bo‘lsa, eski va yangi yozuvlar aralashib
