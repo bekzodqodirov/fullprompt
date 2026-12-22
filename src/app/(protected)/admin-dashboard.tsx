@@ -51,7 +51,6 @@ import { addDays, tashkentDay, tashkentDayStart, tashkentMonth, tashkentMonthSta
  * round 107's «USD sum must name what it excludes».
  */
 
-const round2 = (value: number) => Math.round(value * 100) / 100;
 // Sign before the $: a drained kassa must read «−$1,875», never «$-1,875».
 // Call sites that write their own +/− pass magnitudes, so no sign doubles.
 const usd = (value: number) => {
@@ -126,10 +125,11 @@ export async function AdminDashboard({ actor }: { actor: Actor }) {
    * uses, and the two or three he actually asked about were somewhere in the
    * middle of it. So the home shows what has cargo or a capacity, fullest
    * first, then whatever is standing in the ones with no capacity typed in —
-his question, in his order.
+   * his question, in his order.
    *
    * China's warehouses alone since 2026-12-22 («toshkentdagilar kerak emas»):
-   * the card answers what is still to be shipped, and /dashboard keeps them all.   */
+   * the card answers what is still to be shipped, and /dashboard keeps them all.
+   */
   const fillRows = [...(fills ?? [])]
     .filter((row) => row.country === 'CN')
     .filter((row) => row.occupiedM3 > 0 || row.capacityM3 !== null)
@@ -339,6 +339,8 @@ his question, in his order.
                 rows={fillRows}
                 staleDays={staleDays}
                 canEditCapacity={perms.has('admin.warehouses.manage')}
+                layout="stacked"
+                toStock
               />
             </div>
           )}

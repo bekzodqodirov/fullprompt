@@ -11547,3 +11547,13 @@ TAS1 reloaded the list under AND (#975 through a new door); a press refused afte
 «busy» on the second chunk of a big lot was read as «nothing was written», with a one-tap button to add the whole number
 again. The last is why «N ta — to'g'ri» is never drawn under a refusal, and why a cut press is finished by the service that
 knows how far it got, not by a keeper's arithmetic.
+
+1928. **The home's «Yuk» is what still has to be shipped from China, and nothing else.** The card's headline was the cubic
+metres of every warehouse, Tashkent and Andijan included. His words (2026-12-22): «xtoyda turgan hali yuklanmagan yuklarni kub
+va kilos korinsin toshkentdagilar yokida toshkentga kelayotganlar kerak emas», then every ⭐. `chinaShelf` splits China's
+shelf by the carton's own status: `waiting` is the figure (a carton RESERVED by a plan is still on the floor, 3.1 a),
+`loading` is a row of its own that is drawn only while a truck is being loaded (3.2 a), and the two together are
+`cargoPipeline().cn`, so /dashboard and the home cannot disagree. A warehouse's line keeps the physical figure, a carton
+being loaded included, because it opens that warehouse's stock list and must equal it; the «Mashinaga ortilmoqda» row is
+the difference. The fill list on the home is China's alone (3.3 a); /dashboard keeps every warehouse and the whole
+journey. China is `warehouses.country`, so a new hub joins by data.
