@@ -48,6 +48,10 @@ export const DOC = {
    * (review numbers#4).
    */
   notCame: 'Не пришло / Did not come',
+  /** Over a plan's factory cargo (docs/ZAVOD-PLANDA.md): planned, not received here yet. */
+  fromFactory: 'С завода, в пути / From the factory, on the way',
+  /** Beside a heading's kilos when the factory has not said some of them — never a silent 0. */
+  unknownPart: 'не указано / not stated',
   barcode: 'Штрих-код / Barcode',
   boxes: 'Коробок / Boxes',
   code: 'Код / Code',

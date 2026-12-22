@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { aliasedTable } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
+import { factoryMissedSql, planFactoryReady } from '../planning/factory';
 import { planRoadReady, roadMissedSql } from '../planning/road';
 import { resolvePeriod } from '../accounting/period';
 import { riderLoad } from '../batches/riders';
@@ -581,6 +582,8 @@ export async function batchRegister(warehouseIds?: string[]) {
   // «as a short-loaded carton is today» — counted in ⤵️ beside the cartons
   // given back, from the line's durable `road_missed` (docs/YOLDAGI-YUK.md §9).
   const roadMissed = roadMissedSql(await planRoadReady(), sql`${batches.id}`);
+  // Factory cargo the loading ended without (0156) is short for the same reason.
+  const factoryMissed = factoryMissedSql(await planFactoryReady(), sql`${batches.id}`);
   const rows = await db
     .select({
       id: batches.id,
@@ -594,7 +597,7 @@ export async function batchRegister(warehouseIds?: string[]) {
       short: sql<number>`(
         SELECT count(DISTINCT bm.box_id) FROM box_movements bm
         WHERE bm.ref_type = 'batch' AND bm.ref_id = ${batches.id} AND bm.cause = 'short_loaded'
-      ) + ${roadMissed}`,
+      ) + ${roadMissed} + ${factoryMissed}`,
       // Cartons that went on beyond the plan AND ride it — distinct, over the
       // truck's real cargo (0112, decision 25): an office count dialled down
       // keeps its scan events, so the history alone counts cartons that came
