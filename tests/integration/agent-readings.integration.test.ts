@@ -8,7 +8,8 @@ import {
   agentConfig, agentConversations, agentDrafts, agentOutbox, agentReadbacks, agentReadings, agentRuns, attachments, clients, notifications, roles, settings,
   tgAccountGuard, tgAccounts, tgMessageFlags, tgMessages, userRoles, users,
 } from '@/modules/platform/db/schema';
-import { setSetting } from '@/modules/platform/settings/service';
+import type { Actor } from '@/modules/platform/rbac/authorize';
+import { getSetting, setSetting } from '@/modules/platform/settings/service';
 import { autoFactsFor, type AutoDraftShape } from '@/modules/wms/agent/auto-send';
 import { __forgetAgentSensesReady, __pretendAgentSensesBehind, readAgentConfig, __restoreAgentConfig, type AgentConfig } from '@/modules/wms/agent/config';
 import { loadContext } from '@/modules/wms/agent/context';
@@ -17,8 +18,10 @@ import { purgeAgentChat } from '@/modules/wms/agent/purge';
 import type { EyesResult } from '@/modules/wms/agent/read-ai';
 import type { ReadingResult } from '@/modules/wms/agent/read-file';
 import { handleRead, sweepReadings, type ReadDeps } from '@/modules/wms/agent/read-job';
-import { claimReading, readCounts, settleReadbacks } from '@/modules/wms/agent/read-store';
+import { claimReading, markReadingBad, readCounts, settleReadbacks } from '@/modules/wms/agent/read-store';
+import { readingLinesFor } from '@/modules/wms/agent/reading-lines';
 import { handleInbound, handleReadingWake } from '@/modules/wms/agent/run';
+import { setReadSettings } from '@/modules/wms/agent/signal-settings';
 import { isSystemLine } from '@/modules/wms/agent/system-reply';
 import { partsOf } from '@/modules/wms/agent/turn';
 import type { DraftPolicyJson } from '@/modules/wms/agent/types';
@@ -519,5 +522,53 @@ describe('off, behind, purged', () => {
     await purgeAgentChat(ownerId, PEER);
     expect(await readings()).toEqual([]);
     expect(await readbacks()).toEqual([]);
+  });
+});
+
+describe('what the staff see, and the switch', () => {
+  const lineOf = async (marker: { id: string; all: boolean } | null) => {
+    const [r] = await readings();
+    return [...(await readingLinesFor([{ id: 'm', files: [{ id: r!.attachmentId }] }], marker)).values()].flat()[0];
+  };
+
+  it('a read file says what was read; the holder may say «noto‘g‘ri» once, and that is the second look', async () => {
+    await handleInbound(job(await inbound(null, PDF)), deps(model()));
+    expect((await lineOf(null))!.text).toBe('👁 AI o‘qiyapti…');
+    await readAll(eyes());
+    // The figures of the paper, never its money: the invoice total is the customer's own.
+    const line = (await lineOf(null))!;
+    expect(line.text).toContain('450 kg');
+    expect(line.text).not.toContain('98');
+    expect(line.mayMark).toBe(false);
+    expect((await lineOf({ id: '00000000-0000-7000-8000-000000000000', all: false }))!.mayMark).toBe(false);
+    expect((await lineOf({ id: ownerId, all: false }))!.mayMark).toBe(true);
+
+    const id = (await readings())[0]!.attachmentId;
+    expect(await markReadingBad(id, ownerId)).toBe(true);
+    expect(await markReadingBad(id, ownerId)).toBe(false);
+    expect((await readings())[0]).toMatchObject({ feedback: 'bad', feedbackBy: ownerId });
+  });
+
+  it('a program is named as one and offers no mark', async () => {
+    await handleInbound(job(await inbound(null, EXE)), deps(model()));
+    const d = eyes();
+    await readAll(d);
+    expect(d.tiers).toEqual([]);
+    const line = (await lineOf({ id: ownerId, all: true }))!;
+    expect(line.text).toMatch(/^👁 o‘qilmadi — /);
+    expect(line.mayMark).toBe(false);
+  });
+
+  it('the settings refuse what is not a whole number or a known tier, write nothing then, and are a super admin’s', async () => {
+    const admin = { id: ownerId, permissions: new Set<string>(), roles: ['super_admin'], warehouseIds: [] } as unknown as Actor;
+    const ctx = { actorId: ownerId } as never;
+    const good = { on: true, day: '40', heavy: '5', chat: '6', tier: 'heavy' };
+    await setReadSettings(admin, good, ctx);
+    expect(await getSetting('agent_read_daily_limit')).toBe(40);
+    expect(await getSetting('agent_read_first_tier')).toBe('heavy');
+    await expect(setReadSettings(admin, { ...good, on: false, day: '4x' }, ctx)).rejects.toMatchObject({ code: 'bad_read_limit' });
+    await expect(setReadSettings(admin, { ...good, on: false, tier: 'huge' }, ctx)).rejects.toMatchObject({ code: 'bad_read_tier' });
+    expect(await getSetting('agent_read_files')).toBe(true);
+    await expect(setReadSettings({ ...admin, id: '00000000-0000-7000-8000-000000000000', roles: ['sales_manager'] } as Actor, good, ctx)).rejects.toThrow();
   });
 });

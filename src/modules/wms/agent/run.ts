@@ -35,6 +35,7 @@ import { addsALoadIn, belowTruckMinimumFacts, ourChinaPlaces, runTool, toolSpecs
 import { calcPricingFor, statedCalcMarks } from './calc-price';
 import { chinaMentions, namedOrigins, originMentions } from './origin';
 import { asksIfBot, draftWorthy, mentionsRail, RAIL_OWNER_QUESTION } from './worthy';
+import { saidText } from './said';
 import { linesAfterOurSends, linesFirstJudged, systemLocaleOf, systemReasonOf, systemReplyFor } from './system-reply';
 import { burstSeenAt, customerLabel, draftFromRun, writeDraft, writeNotice, type CalcChainOver, type ComposedAction, type WriteDraftResult } from './drafts';
 import { chatOpenCases, holdingFor, liveHolding, queueHoldingLine, type HoldingDecision, type HoldingWrite, type OpenCaseLine } from './holding';
@@ -1136,7 +1137,11 @@ export function memoryFor(ctx: AgentContext, loop: Omit<LoopResult, 'turnParts'>
     calcPrices: rail ? [] : loop.outcomes.flatMap((o) => (o.ok && o.calcPrices ? o.calcPrices : [])),
     // The table is China → Tashkent (spec §1.8): the customer named another city or region anywhere in what he
     // wrote — the window and the burst — and an estimate reply then waits for his ✅ (a gate fact, never a block).
-    foreignDestination: namesForeignPlace([...ctx.messages.filter((m) => m.direction === 'in'), ...ctx.burst].map((m) => m.body)),
+    // …or a paper of his names it as the place the goods go to, confirmed or not (stage 2a).
+    foreignDestination: namesForeignPlace([
+      ...[...ctx.messages.filter((m) => m.direction === 'in'), ...ctx.burst].map((m) => m.body),
+      ...papersGoTo(ctx),
+    ]),
     // What this run quoted, for the next run's `lastQuote` (review R1).
     quotedRoad: rail ? null : quotedRoadOf(loop),
     quotedAir: rail ? null : (loop.outcomes.find((o) => o.air)?.air ?? null),
@@ -1849,7 +1854,7 @@ function withAviaQuestion(c: ComposeReply, air: AviaCargo): ComposeReply {
  * not where it starts; a weight corrected («Kechirasiz, 35 kg ekan») keeps the
  * quote's origin, a load added («Yana yuk bor») does not (#1539).
  */
-function aviaCargoOf(loop: Pick<LoopResult, 'outcomes'>, ctx: Pick<AgentContext, 'messages' | 'measures' | 'lastQuote'>): AviaCargo {
+export function aviaCargoOf(loop: Pick<LoopResult, 'outcomes'>, ctx: Pick<AgentContext, 'messages' | 'measures' | 'lastQuote'>): AviaCargo {
   const now = loop.outcomes.find((o) => o.air)?.air;
   if (now) return now;
   const quoted = ctx.lastQuote?.air ?? null;
@@ -1861,20 +1866,25 @@ function aviaCargoOf(loop: Pick<LoopResult, 'outcomes'>, ctx: Pick<AgentContext,
       .filter((w) => w.kind === 'weight' && !w.ref.startsWith('d'))
       .filter((w) => {
         const m = bodyOf.get(w.messageRef);
-        return m !== undefined && (since === null || m.sentAt.getTime() > since) && shipmentWeightIn(m.body, { whatIfCounts: !quoted });
+        return m !== undefined && (since === null || m.sentAt.getTime() > since) && shipmentWeightIn(saidText(m), { whatIfCounts: !quoted });
       })
       .at(-1) ?? null;
   if (quoted && weight === null) return quoted;
   // The NEWEST place told is the shipment's: «… Shenzhendan» last week, «endi Guanchjoudan» today.
   const told = ctx.messages
     .filter((m) => m.direction === 'in' && (since === null || m.sentAt.getTime() > since))
-    .flatMap((m) => m.body.split(CLAUSE))
+    .flatMap((m) => saidText(m).split(CLAUSE))
     .filter((st) => !asksWhereToSend([{ body: st }]) && !WAREHOUSE_WORD.test(st))
     .reverse();
   const origin = told.map((st) => startsFrom(st)).find((o) => o !== null) ?? null;
   // A corrected weight is the same shipment, which starts where it did; a load ADDED starts where it is said to.
   const sameLoad = weight !== null && !addsALoadIn(bodyOf.get(weight.messageRef)?.body ?? '');
   return { kg: weight?.value ?? null, origin: origin?.place ?? (sameLoad ? (quoted?.origin ?? null) : null) };
+}
+
+/** Where the customer's own read papers say the goods go — a fact for the gate, never a destination we quote to. */
+export function papersGoTo(ctx: Pick<AgentContext, 'readings'>): string[] {
+  return (ctx.readings ?? []).flatMap((r) => (r.direction === 'in' && r.state !== 'corrected' && r.result?.toPlace ? [r.result.toPlace] : []));
 }
 
 /** A weight figure: digits, then a weight unit, in the six languages. */
