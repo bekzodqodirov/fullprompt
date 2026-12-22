@@ -158,7 +158,7 @@ export const MUTE_GROUPS = {
     // money-4). The accountant's to act on while the client can be billed.
     'PricedCargoGrew',
     // Factory cargo a plan took came in another number than the factory said
-    // (0155, his 2.4 a): it is on the truck, and the logist must see that the
+    // (0156, his 2.4 a): it is on the truck, and the logist must see that the
     // truck is fuller — or emptier — than he planned. A newcomer.
     'PlanFactoryDiffers',
     // 0105: a carton turned up on a prixod whose client was compensated for

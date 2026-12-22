@@ -236,7 +236,7 @@ export async function editLot(
     (lot.dimsMode === 'mixed' &&
       (Number(input.totalWeightKg) !== Number(lot.totalWeightKg) ||
         Number(input.totalVolumeM3) !== Number(lot.totalVolumeM3)));
-  // Cartons a plan took BY ITSELF from a factory trip (0155) have not left the
+  // Cartons a plan took BY ITSELF from a factory trip (0156) have not left the
   // shelf: nobody moved them, and the warehouse is still correcting what it
   // typed a minute ago. The edit borrows them inside its transaction.
   const factoryOn = await planFactoryReady();

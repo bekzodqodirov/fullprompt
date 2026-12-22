@@ -48,7 +48,7 @@ Dasturning o'zida hech narsa o'zgarmadi, migratsiya yo'q — serverni yangilash 
 So'rovingiz: «planga zavotdan kelayotgan reylarni qoshish imkoni ham kerak», javobingiz: «2 hammassi yulduzcha. ha sen
 taklifingni qosh».
 
-**Migratsiya bor: 0155.** Tekshiruv tartibi: `docs/UPDATE.md` → «Zavod reyslari planda».
+**Migratsiya bor: 0156.** Tekshiruv tartibi: `docs/UPDATE.md` → «Zavod reyslari planda».
 
 ### Nima o'zgardi
 - **Plan tuzishda «🏭 Zavoddan keladigan yuk».** Shu skladga keladigan hamma reys mashina raqami va zavodi bilan

@@ -144,7 +144,7 @@ export function PlanEditor({
     crateIds: string[];
     /** The version has a road part — it reopens with the box ticked. */
     road?: boolean;
-    /** The factory loads the version took (0155). */
+    /** The factory loads the version took (0156). */
     factory?: ({ pickupId: string } & FactoryOwner)[];
   };
   /** «🚚 Yo'ldagi yuklar ham» on at first: `?yol=1`, or a resubmit with a road part. */
@@ -203,7 +203,7 @@ export function PlanEditor({
   /**
    * Factory cargo a plan may take (docs/ZAVOD-PLANDA.md): asked with every
    * read, whatever the road box says. `factoryOn` = this server can take it;
-   * without it the road's read-only list stands, as before 0155.
+   * without it the road's read-only list stands, as before 0156.
    */
   const [factoryOn, setFactoryOn] = useState(false);
   const [factoryFailed, setFactoryFailed] = useState(false);
@@ -1001,8 +1001,8 @@ export function PlanEditor({
         )}
       </div>
 
-      {/* Factory cargo heading here (0155): taken as a promise, attached by
-          itself when it is received. A server without 0155 shows the trips
+      {/* Factory cargo heading here (0156): taken as a promise, attached by
+          itself when it is received. A server without 0156 shows the trips
           and plans none of them. */}
       {loaded && factoryOn && (
         <FactoryPicks trips={factory} failed={factoryFailed} picks={factoryPicks} onChange={setFactoryPicks} />

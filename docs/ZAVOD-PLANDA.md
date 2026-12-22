@@ -1,7 +1,7 @@
 # Zavod reyslari planda — planning cargo that is still at a factory
 
 Agreed 2026-12-22. The owner: «planga zavotdan kelayotgan reylarni qoshish imkoni ham kerak»; to the four questions
-and the three suggestions: **«2 hammassi yulduzcha. ha sen taklifingni qosh»**. BUILT, migration 0155 `plan_factory`.
+and the three suggestions: **«2 hammassi yulduzcha. ha sen taklifingni qosh»**. BUILT, migration 0156 `plan_factory`.
 
 ## 1. His answers
 
@@ -42,7 +42,7 @@ This reverses answer 2 a of `docs/YOLDAGI-YUK.md` (factory trips as information 
 
 - `planning/factory.ts` is the ONE writer of both tables (`tests/unit/factory-wire.test.ts`).
 - Locks: trip → `roadLock(origin)` → load rows → cartons; a prixod's costs before its cartons.
-- `planFactoryReady()` is asked on the pool, before the transaction (#714). A server without 0155 draws and does what it
+- `planFactoryReady()` is asked on the pool, before the transaction (#714). A server without 0156 draws and does what it
   did before.
 - The factory's own words stay beside a load as they were at submit; money, stickers and customs papers never read them.
 

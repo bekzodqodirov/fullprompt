@@ -1282,7 +1282,7 @@ export const planFactoryLots = pgTable(
     loadId: uuid('load_id')
       .notNull()
       .references(() => planFactoryLoads.id, { onDelete: 'cascade' }),
-    /** No FK on purpose: see 0155 (a void holds the prixod while it waits for the road lock). */
+    /** No FK on purpose: see 0156 (a void holds the prixod while it waits for the road lock). */
     receiptId: uuid('receipt_id').notNull(),
     boxes: integer('boxes').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

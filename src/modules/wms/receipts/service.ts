@@ -293,7 +293,7 @@ export async function confirmReceipt(
   // below, and one migration behind the seller's message is today's.
   const calcProbe = input.clientId ? await calcStateOptions() : null;
 
-  // A plan may already have promised this factory cargo to a truck (0155): a
+  // A plan may already have promised this factory cargo to a truck (0156): a
   // pool probe, before the transaction (#714).
   const factoryOn = input.pickupStopId ? await planFactoryReady() : null;
   let factoryChanges: FactoryChange[] = [];
@@ -790,7 +790,7 @@ export async function voidReceipt(
     // accountant voids it first, on purpose.
     if (await receiptHasCompensation(tx, receiptId)) throw new VoidError('receipt_has_compensation');
 
-    // Cartons a plan took BY ITSELF from a factory trip (0155) come off their
+    // Cartons a plan took BY ITSELF from a factory trip (0156) come off their
     // truck first — nobody loaded them, and a miscounted prixod must stay
     // voidable. The road lock goes before the costs and the cartons.
     const tripId =

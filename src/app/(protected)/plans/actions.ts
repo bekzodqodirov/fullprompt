@@ -146,7 +146,7 @@ export async function finishLoadingAction(
   shortLoaded?: number;
   /** Yo'ldagi yuk (4a): the road part that did not come before the loading ended. */
   roadMissed?: number;
-  /** 0155: the factory cargo that did not come, as one line («GS777 ×100 (ZR-…)»). */
+  /** 0156: the factory cargo that did not come, as one line («GS777 ×100 (ZR-…)»). */
   factoryMissed?: string;
   error?: string;
   lots?: string[];

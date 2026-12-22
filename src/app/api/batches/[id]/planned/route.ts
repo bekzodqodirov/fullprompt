@@ -255,7 +255,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     side === 'load' && hasPlan
       ? await roadOwedForTruck(db, await planRoadReady(), id, batch.originWarehouseId)
       : { lots: [], shelf: [], inbound: [], capped: false };
-  // Factory cargo the plan waits for (0155, docs/ZAVOD-PLANDA.md): it has no
+  // Factory cargo the plan waits for (0156, docs/ZAVOD-PLANDA.md): it has no
   // cartons and no codes until it is received here, so it is words alone.
   const factoryOwed =
     side === 'load' && hasPlan

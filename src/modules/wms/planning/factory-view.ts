@@ -3,7 +3,7 @@ import { truckName } from '../../platform/text/truck-name';
 import { codeIdentity } from '../labels/code-identity';
 
 /**
- * Factory cargo in a plan (0155, docs/ZAVOD-PLANDA.md) — the half with no
+ * Factory cargo in a plan (0156, docs/ZAVOD-PLANDA.md) — the half with no
  * database in it: whose cargo is one owner's, what is known of its weight, and
  * the shapes `/api/plans/stock` sends. The plan editor runs it in the browser,
  * so nothing here may import the server.

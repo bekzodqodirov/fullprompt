@@ -581,7 +581,7 @@ export async function batchRegister(warehouseIds?: string[]) {
   // «as a short-loaded carton is today» — counted in ⤵️ beside the cartons
   // given back, from the line's durable `road_missed` (docs/YOLDAGI-YUK.md §9).
   const roadMissed = roadMissedSql(await planRoadReady(), sql`${batches.id}`);
-  // Factory cargo the loading ended without (0155) is short for the same reason.
+  // Factory cargo the loading ended without (0156) is short for the same reason.
   const factoryMissed = factoryMissedSql(await planFactoryReady(), sql`${batches.id}`);
   const rows = await db
     .select({

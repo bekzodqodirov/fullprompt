@@ -28,7 +28,7 @@ export { ownerKeyOf, sumGoods, type FactoryOwner, type FactorySum, type OpenFact
  * also past what the factory said (2.4a).
  *
  * This module is the only writer of `plan_factory_loads` and
- * `plan_factory_lots` (0155) and the one home of what is still awaited.
+ * `plan_factory_lots` (0156) and the one home of what is still awaited.
  *
  * LOCKS: trip → `roadLock(origin)` → load rows → cartons. The approval reads a
  * trip without locking it; whoever changes a trip settles under the same road
@@ -40,7 +40,7 @@ export { ownerKeyOf, sumGoods, type FactoryOwner, type FactorySum, type OpenFact
 // ---------------------------------------------------------------------------
 
 declare const factoryBrand: unique symbol;
-/** Whether 0155 is on this server — minted by `planFactoryReady()` alone, asked on the POOL (#714). */
+/** Whether 0156 is on this server — minted by `planFactoryReady()` alone, asked on the POOL (#714). */
 export interface FactoryOn {
   readonly on: boolean;
   readonly [factoryBrand]: true;
@@ -57,7 +57,7 @@ export async function planFactoryReady(): Promise<FactoryOn> {
     )) as unknown as { ok: boolean }[];
     ready = rows[0]?.ok === true;
   } catch (err) {
-    logger.error({ err }, '[plan-factory] could not ask whether 0155 is here');
+    logger.error({ err }, '[plan-factory] could not ask whether 0156 is here');
     return mint(false);
   }
   return mint(ready);

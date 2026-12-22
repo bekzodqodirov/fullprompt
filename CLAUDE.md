@@ -191,7 +191,7 @@ pnpm build && pnpm e2e  # 44 e2e
 | A truck's plate beside its name everywhere — Excel, screens, Telegram, the bot's plate lookup, factory trips too | `docs/MASHINA-RAQAMI.md` — his message of 2026-12-10, BUILT with the ⭐ (two questions out); its «As built» section and DECISIONS #1885-#1892 override the design above it |
 | The nightly database dump in the owner's Telegram; restoring from it; the off-site options for photographs | `docs/BACKUP.md` (first section and «Tiklash»), DECISIONS #1918-#1927 — his «2b qogani yulduzcha» of 2026-12-22, BUILT, no migration |
 | **Handing cargo out** — the counter by COUNT and by truck, no debt / price ban, «Qaytarish», the keeper counting his own truck in | `docs/YUK-BERISH.md` — his message and «1 b / 2 b / qolgani yulduzcha» of 2026-12-22, BUILT, no migration; **§7 is binding** (as judged and as built) |
-| **Factory trips in a plan** — a load that has no carton yet, offered / owed / came / missed, the claim at the receive door | `docs/ZAVOD-PLANDA.md` — his «2 hammassi yulduzcha. ha sen taklifingni qosh» of 2026-12-22, BUILT, migration 0155; §4 = the rules a change must keep; reverses 2 a of `docs/YOLDAGI-YUK.md` |
+| **Factory trips in a plan** — a load that has no carton yet, offered / owed / came / missed, the claim at the receive door | `docs/ZAVOD-PLANDA.md` — his «2 hammassi yulduzcha. ha sen taklifingni qosh» of 2026-12-22, BUILT, migration 0156; §4 = the rules a change must keep; reverses 2 a of `docs/YOLDAGI-YUK.md` |
 
 ## State — 2026-08-23
 
@@ -4204,7 +4204,7 @@ itself could not finish on a server newer than the dump) and the fixes three tim
 never write a page of paste-in restore lines again (#1926: the first rewrite dropped the live base on a mistyped name). DEPLOY: `/api/version` today, the `backup` container must be recreated
 (`up -d` does it), he checks his name on Boshqaruv → «Zaxira nusxa».
 
-**Round — zavod reyslari planda (2026-12-22; DECISIONS #1940-#1947, numbered past the open pull requests; migration 0155
+**Round — zavod reyslari planda (2026-12-22; DECISIONS #1940-#1947, numbered past the open pull requests; migration 0156
 `plan_factory`, `when` …134 — ledger must reach 156; spec `docs/ZAVOD-PLANDA.md`).** His item 2 of eight, «planga zavotdan
 kelayotgan reylarni qoshish», answers 2.1 a-2.4 a + the three suggestions. The promise is per (plan version, trip, owner)
 in `plan_factory_loads`, never a plan line without a lot; ONE writer `planning/factory.ts` (fenced by `factory-wire`),
@@ -4216,7 +4216,7 @@ count unlike the factory's is one message per truck to the logists. Unknown kg /
 `batch-board`, e2e `m9zzzm-zavod-planda`. STATED: such cartons cannot be crated; a prixod re-received after its trip closed
 is planned by hand.
 
-**Latest migration: 0155** (`plan_factory`, `when` …134; ledger must reach **156**). Before
+**Latest migration: 0156** (`plan_factory`, `when` …135; ledger must reach **157**). Before
 it: 0154 (`tariff_lists`, `when` …133). Before
 it: 0153 (`taxrefund_bitimsiz`, `when` …132). Before
 it: 0152 (`new_client_card`, `when` …131). Before

@@ -20,7 +20,7 @@ const querySchema = z.object({ warehouseId: z.string().uuid() });
  * screen the owner named. `roadOn` is whether this server has the road at all
  * — the editor draws the checkbox only then.
  *
- * Factory cargo (0155, docs/ZAVOD-PLANDA.md) is a third half with its own
+ * Factory cargo (0156, docs/ZAVOD-PLANDA.md) is a third half with its own
  * catch: `factory` = the open trips heading here whose loads a plan may take,
  * sent whether or not the road is asked for; `factoryOn` = this server can
  * take them, and then the road's read-only `factoryTrips` is not sent beside

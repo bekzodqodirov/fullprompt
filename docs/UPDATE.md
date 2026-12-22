@@ -405,7 +405,7 @@ Keyinchalik faqat `ops/backup.sh` o‘zgargan bo‘lsa, `up -d` uni konteynerga 
 
 Faylni tiklash tartibi — `docs/BACKUP.md` → «Tiklash».
 
-## Zavod reyslari planda (2026-12-22, 0155) — tekshiruv tartibi
+## Zavod reyslari planda (2026-12-22, 0156) — tekshiruv tartibi
 
 1. Migratsiyalar soni repodagi fayllar soniga teng (4-bo'lim), `/api/version` bugungi vaqt.
 2. Reja → «+»: sklad tanlanganda pastda «🏭 Zavoddan keladigan yuk» chiqadi (shu skladga ochiq reys bo'lsa).

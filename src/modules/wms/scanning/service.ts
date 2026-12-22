@@ -625,7 +625,7 @@ export async function finishLoading(
     // after this finds nothing owed, and one that committed before left a
     // planned carton that is short-loaded below like any other.
     const roadMissed = await closeRoadOwedTx(tx, road, batchId);
-    // …and the factory cargo this truck was still promised (0155).
+    // …and the factory cargo this truck was still promised (0156).
     const factoryMissed = await closeTruckLoads(tx, factoryOn, batchId);
 
     const memberBoxes = await tx

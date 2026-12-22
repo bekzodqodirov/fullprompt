@@ -11637,7 +11637,7 @@ of databases, and driven in Docker through a real terminal: interrupted, killed,
 20:59:50 finished at 21:00:10, found 21:00 already past and slept until tomorrow. And a copied dump beside the project was
 inside the Docker build context: `COPY . .` put the company into the migrate image and the build cache (`.dockerignore`).
 
-## Zavod reyslari planda (2026-12-22, migration 0155) — `docs/ZAVOD-PLANDA.md`
+## Zavod reyslari planda (2026-12-22, migration 0156) — `docs/ZAVOD-PLANDA.md`
 
 (Numbered past the open pull requests, which hold #1917-#1938.)
 

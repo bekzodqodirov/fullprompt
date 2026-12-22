@@ -477,7 +477,7 @@ export async function buildAgentXlsx(planId: string, versionNo: number): Promise
     }
   }
 
-  // Factory cargo of this plan (0155, docs/ZAVOD-PLANDA.md) under its own
+  // Factory cargo of this plan (0156, docs/ZAVOD-PLANDA.md) under its own
   // headings: it was never received, so it has no lot, no letter and no
   // photograph — only what the factory said of it, one row per good. What came
   // is a lot by now and stands above among the received ones.

@@ -710,7 +710,7 @@ export async function closePickup(
       before: { status: pickup.status },
       after: { status: 'closed', closeKind: 'manual', closeReason: reason, noCostReason: noCost },
     });
-    // A plan that was promised this trip's cargo hears of it (0155).
+    // A plan that was promised this trip's cargo hears of it (0156).
     changes = await settleTripLoads(tx, factoryOn, pickupId);
   });
   await notifyFactoryChanges(changes);
@@ -795,7 +795,7 @@ export async function updatePickupHeader(
       })
       .where(eq(pickups.id, pickupId));
     await writeAudit(tx, ctx, { entityType: 'pickup', entityId: pickupId, action: 'update', after: input });
-    // A plan that was promised this trip's cargo hears of it (0155).
+    // A plan that was promised this trip's cargo hears of it (0156).
     changes = await settleTripLoads(tx, factoryOn, pickupId);
   });
   await notifyFactoryChanges(changes);
@@ -889,7 +889,7 @@ export async function saveStopLines(stopId: string, rawLines: LineInput[], ctx: 
     });
     // Removing the never-given line leaves the rest all received (his 1a).
     await closeIfAnsweredInTx(tx, stop.pickupId, { ...ctx, warehouseId: pickup.destWarehouseId });
-    // A plan that was promised this trip's cargo hears of it (0155).
+    // A plan that was promised this trip's cargo hears of it (0156).
     changes = await settleTripLoads(tx, factoryOn, stop.pickupId);
   });
   await notifyFactoryChanges(changes);
@@ -1033,7 +1033,7 @@ export async function cancelPickup(pickupId: string, reason: string, ctx: AuditC
       .set({ status: 'cancelled', cancelledAt: new Date(), note: sql`concat_ws(E'\n', ${pickups.note}, ${`✖ ${reason.trim()}`}::text)`, updatedAt: new Date() })
       .where(eq(pickups.id, pickupId));
     await writeAudit(tx, ctx, { entityType: 'pickup', entityId: pickupId, action: 'void', after: { reason } });
-    // A plan that was promised this trip's cargo hears of it (0155).
+    // A plan that was promised this trip's cargo hears of it (0156).
     changes = await settleTripLoads(tx, factoryOn, pickupId);
   });
   await notifyFactoryChanges(changes);
@@ -1172,7 +1172,7 @@ export async function linkReceiptToStop(
     if (receipt.pickupStopId && receipt.pickupStopId !== stopId) {
       await tx.delete(pickupLineReceipts).where(eq(pickupLineReceipts.receiptId, receiptId));
     }
-    // …and gives back the cartons a plan took by itself for that trip (0155).
+    // …and gives back the cartons a plan took by itself for that trip (0156).
     if (beforePickup && beforePickup !== targetPickup && ctx.actorId) {
       await releaseReceipt(tx, factoryOn, receiptId, ctx.actorId);
     }
