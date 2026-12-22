@@ -5,7 +5,17 @@ import { logger } from '../../platform/logger';
 import { truckName } from '../../platform/text/truck-name';
 import { shelfBefore } from '../boxes/shelf';
 import { ownerLooselyMatches } from '../pickups/owner-match';
+import {
+  foldMarking,
+  ownerKeyOf,
+  sumGoods,
+  type FactoryOwner,
+  type FactorySum,
+  type OpenFactoryTrip,
+} from './factory-view';
 import { roadLock, shelfCartonSql } from './road';
+
+export { ownerKeyOf, sumGoods, type FactoryOwner, type FactorySum, type OpenFactoryTrip } from './factory-view';
 
 /**
  * Zavod reyslari planda — a plan may take cargo that is still at a factory
@@ -65,42 +75,6 @@ export function factoryOffForTest(): FactoryOn {
 // Owners and figures
 // ---------------------------------------------------------------------------
 
-export interface FactoryOwner {
-  clientId: string | null;
-  marking: string | null;
-}
-
-const fold = (v: string | null | undefined) => (v ?? '').trim().toLowerCase();
-
-/** One owner on one trip, whatever case the marking was typed in. */
-export function ownerKeyOf(owner: FactoryOwner): string {
-  return owner.clientId ?? `m:${fold(owner.marking)}`;
-}
-
-export interface FactorySum {
-  boxes: number;
-  kg: number;
-  m3: number;
-  /** Cartons whose weight / volume nobody has said — never counted as 0. */
-  boxesWithoutKg: number;
-  boxesWithoutM3: number;
-}
-
-/** What is known of a load, and how many cartons it is NOT known of. */
-export function sumGoods(goods: readonly PlanFactoryGood[]): FactorySum {
-  const out: FactorySum = { boxes: 0, kg: 0, m3: 0, boxesWithoutKg: 0, boxesWithoutM3: 0 };
-  for (const g of goods) {
-    out.boxes += g.boxes;
-    if (g.kg === null) out.boxesWithoutKg += g.boxes;
-    else out.kg += g.kg;
-    if (g.m3 === null) out.boxesWithoutM3 += g.boxes;
-    else out.m3 += g.m3;
-  }
-  out.kg = Math.round(out.kg * 1000) / 1000;
-  out.m3 = Math.round(out.m3 * 10_000) / 10_000;
-  return out;
-}
-
 /** The lines of trip-line alias `line` that are owner (`client`, `marking`)'s. */
 function lineOfOwnerSql(line: string, client: SQL, marking: SQL): SQL {
   const l = sql.raw(line);
@@ -136,26 +110,6 @@ const LIVE_LOADS = sql`plan_factory_loads fl
 // ---------------------------------------------------------------------------
 // What can be planned
 // ---------------------------------------------------------------------------
-
-export interface OpenFactoryOwner extends FactoryOwner {
-  key: string;
-  clientCode: string | null;
-  goods: PlanFactoryGood[];
-  sum: FactorySum;
-  /** The truck another approved plan already promised this load to. */
-  takenBy: string | null;
-}
-
-export interface OpenFactoryTrip {
-  pickupId: string;
-  code: string;
-  plate: string | null;
-  /** `planned` = the trip has not set off yet (2.2a: offered, and named). */
-  status: 'planned' | 'on_road' | 'arrived';
-  plannedOn: string | null;
-  factories: string[];
-  owners: OpenFactoryOwner[];
-}
 
 /**
  * Every open trip bound for `warehouseId` with cargo nobody has received —
@@ -437,9 +391,9 @@ export function loadOfReceipt<L extends FactoryOwner & { clientCode: string | nu
     const keys = new Set(answered.map(ownerKeyOf));
     return loads.find((l) => keys.has(ownerKeyOf(l))) ?? null;
   }
-  const mark = fold(receipt.marking);
+  const mark = foldMarking(receipt.marking);
   const strict =
-    (mark ? loads.find((l) => !l.clientId && fold(l.marking) === mark) : undefined) ??
+    (mark ? loads.find((l) => !l.clientId && foldMarking(l.marking) === mark) : undefined) ??
     (receipt.clientId ? loads.find((l) => l.clientId === receipt.clientId) : undefined);
   if (strict) return strict;
   const loose = loads.filter((l) => ownerLooselyMatches(l, receipt));
