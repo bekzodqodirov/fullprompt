@@ -60,6 +60,8 @@ export interface WarehouseFillRow {
   oldestDays: number | null;
   /** How many of them are past `stale_stock_days` — one number is a dead signal. */
   staleCount: number;
+  /** ISO country, upper case — the owner's home draws China's rows alone. */
+  country: string;
 }
 
 /**
@@ -122,7 +124,7 @@ export async function warehouseFill(
   // copies this replaced, which ran with JIT on the dashboard every render.
   const rows = (await withoutJit((exec) =>
     exec.execute(sql`
-    SELECT w.id, w.code, w.capacity_m3,
+    SELECT w.id, w.code, w.capacity_m3, upper(w.country) AS country,
            coalesce(f.occupied, 0) AS occupied,
            (${today}::date - f.oldest_day) AS oldest_days,
            coalesce(f.stale, 0) AS stale
@@ -148,6 +150,7 @@ export async function warehouseFill(
     id: string;
     code: string;
     capacity_m3: string | null;
+    country: string;
     occupied: string | number;
     oldest_days: number | string | null;
     stale: number | string;
@@ -163,6 +166,7 @@ export async function warehouseFill(
       pct: capacityM3 && capacityM3 > 0 ? Math.round((occupiedM3 / capacityM3) * 100) : null,
       oldestDays: r.oldest_days === null ? null : Number(r.oldest_days),
       staleCount: Number(r.stale ?? 0),
+      country: r.country,
     };
   });
 }
