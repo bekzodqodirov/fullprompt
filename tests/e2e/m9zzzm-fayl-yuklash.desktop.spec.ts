@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
+import postgres from 'postgres';
+import sharp from 'sharp';
 
 /**
  * A file pressed on a card is DOWNLOADED and opens no window (the owner,
@@ -13,6 +15,7 @@ import { expect, test, type Page } from '@playwright/test';
 const OWNER = '+998900000001';
 const PASSWORD = 'demo1234';
 const NAME = 'накладная-7.pdf';
+const PHOTO = 'karobka-7.png';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -25,13 +28,24 @@ async function login(page: Page) {
   await expect(page).toHaveURL('/');
 }
 
+/** Chosen by what it needs, never «the newest»: the shared database ends with other specs' voided prixods, which take no file. */
+async function confirmedReceipt(): Promise<string> {
+  const sql = postgres(process.env.DATABASE_URL ?? 'postgres://postgres@localhost:5432/gsr_dev', { max: 1 });
+  try {
+    const [row] = await sql<{ id: string }[]>`
+      SELECT id FROM receipts WHERE status = 'confirmed' ORDER BY created_at, id LIMIT 1`;
+    expect(row, 'a confirmed prixod').toBeTruthy();
+    return row!.id;
+  } finally {
+    await sql.end();
+  }
+}
+
 let cardUrl = '';
 
 test('a PDF on the prixod card downloads: no new window, the card stays', async ({ page, context }) => {
   await login(page);
-  await page.goto('/receipts');
-  const href = await page.locator('main a[href^="/receipts/"]').first().getAttribute('href');
-  cardUrl = href!;
+  cardUrl = `/receipts/${await confirmedReceipt()}`;
   await page.goto(cardUrl);
 
   const panel = page.getByTestId('receipt-files');
@@ -70,7 +84,13 @@ test('an opened photo has a button that downloads the original, and the photo st
   expect(cardUrl).not.toBe('');
   await login(page);
   await page.goto(cardUrl);
-  const thumb = page.locator('main img[src*="/api/attachments/"]').first();
+  // Its own photo: a lot photo borrowed from the shared database may be a row with no bytes.
+  await page.getByTestId('receipt-files').locator('input[type="file"]').last().setInputFiles({
+    name: PHOTO,
+    mimeType: 'image/png',
+    buffer: await sharp({ create: { width: 1200, height: 900, channels: 3, background: '#8899aa' } }).png().toBuffer(),
+  });
+  const thumb = page.getByTestId('receipt-files').getByRole('img', { name: PHOTO });
   await thumb.click();
   const overlay = page.getByRole('button', { name: 'Close' });
   await expect(overlay).toBeVisible();
@@ -91,11 +111,16 @@ test('an opened photo has a button that downloads the original, and the photo st
   await expect(page.getByTestId('photo-download')).toHaveCount(0);
 });
 
-test('the file is taken off the prixod again', async ({ page }) => {
+test('both are taken off the prixod again', async ({ page }) => {
   expect(cardUrl).not.toBe('');
   await login(page);
   await page.goto(cardUrl);
-  const tile = page.locator('span:has(> a[href^="/api/attachments/"])', { hasText: NAME });
-  await tile.getByRole('button', { name: '✕' }).click();
-  await expect(tile).toHaveCount(0);
+  const panel = page.getByTestId('receipt-files');
+  for (const mine of [
+    panel.locator('span:has(> a[href^="/api/attachments/"])', { hasText: NAME }),
+    panel.locator('span', { has: page.getByRole('img', { name: PHOTO }) }),
+  ]) {
+    await mine.getByRole('button', { name: '✕' }).click();
+    await expect(mine).toHaveCount(0);
+  }
 });
