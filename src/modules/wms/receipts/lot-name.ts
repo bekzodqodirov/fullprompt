@@ -78,6 +78,36 @@ export function lotGoodsShownSql(lot: SQL): SQL {
   return sql`coalesce(nullif(btrim(${lotRuShownSql(lot)}), ''), ${lot}.product_name_zh)`;
 }
 
+/** A line's Chinese name — `to_jsonb`, so a server without 0155's column reads NULL — else the name it was typed under. */
+const LINE_ZH = sql`coalesce(to_jsonb(tarkib_line)->>'name_zh', tarkib_line.name)`;
+
+/**
+ * The CHINESE name to show (the owner's item 5, 2026-12-22: «tarkib qo'yilsa
+ * skladchi qo'ygan ma'lumotni ignore qilib»): while a tarkib stands, its FIRST
+ * good's Chinese name and never the warehouse's word; else the lot's own. No
+ * «+N»: it stands beside `lotRuShownSql`, which carries the count. A good the
+ * translator has not reached yet hands its own typed name, and the pair is
+ * then printed once (`goodsPairText`).
+ *
+ * The stored `product_name_zh` stays IDENTITY — the sticker, the TNVED memory,
+ * the price history, the search — exactly as the stored Russian name does.
+ */
+export function lotZhShownSql(lot: SQL): SQL {
+  return sql`coalesce((SELECT (array_agg(${LINE_ZH} ORDER BY tarkib_line.seq))[1]
+                         FROM lot_composition_lines tarkib_line
+                        WHERE tarkib_line.lot_id = ${lot}.id), ${lot}.product_name_zh)`;
+}
+
+/** The same name for a cell that prints ONLY the Chinese half (the scan screens): it carries the «+N» itself. */
+export function lotZhLabelSql(lot: SQL): SQL {
+  return sql`coalesce((SELECT CASE WHEN count(*) = 1 THEN min(${LINE_ZH})
+                                   ELSE (array_agg(${LINE_ZH} ORDER BY tarkib_line.seq))[1] || ' +' || (count(*) - 1)
+                              END
+                         FROM lot_composition_lines tarkib_line
+                        WHERE tarkib_line.lot_id = ${lot}.id
+                       HAVING count(*) >= ${MIN_STORED_LINES}), ${lot}.product_name_zh)`;
+}
+
 /**
  * The NAMES a lot's goods go by, as a `text[]`: the tarkib's line names in
  * their order while it has a label, else the one name a `ru || zh` reader
@@ -120,12 +150,27 @@ export function tarkibLineMatchSql(lot: SQL, like: string): SQL {
  */
 export async function lotRuShownFor(lotIds: readonly string[], exec: Db | Tx = db): Promise<Map<string, string>> {
   const out = new Map<string, string>();
+  for (const [id, names] of await lotNamesShownFor(lotIds, exec)) if (names.ru !== null) out.set(id, names.ru);
+  return out;
+}
+
+/**
+ * Both shown names of the lots that HAVE a tarkib, for a reader holding whole
+ * lot rows. `ru` null = the label only repeats the lot's Chinese name, and the
+ * lot's own Russian name stands (`labelHavingSql`); `zh` as `lotZhShownSql`.
+ */
+export async function lotNamesShownFor(
+  lotIds: readonly string[],
+  exec: Db | Tx = db,
+): Promise<Map<string, { ru: string | null; zh: string }>> {
+  const out = new Map<string, { ru: string | null; zh: string }>();
   const ids = [...new Set(lotIds)].filter((id) => UUID.test(id));
   if (ids.length === 0) return out;
-  let rows: { lot_id: string; label: string | null }[];
+  let rows: { lot_id: string; label: string | null; zh: string }[];
   try {
     rows = (await exec.execute(sql`
-      SELECT tarkib_line.lot_id, ${LABEL_AGG} AS label
+      SELECT tarkib_line.lot_id, CASE WHEN ${labelHavingSql(sql`tarkib_lot.product_name_zh`)} THEN ${LABEL_AGG} END AS label,
+             (array_agg(${LINE_ZH} ORDER BY tarkib_line.seq))[1] AS zh
         FROM lot_composition_lines tarkib_line
         JOIN receipt_lots tarkib_lot ON tarkib_lot.id = tarkib_line.lot_id
        WHERE tarkib_line.lot_id IN (${sql.join(
@@ -133,13 +178,12 @@ export async function lotRuShownFor(lotIds: readonly string[], exec: Db | Tx = d
          sql`, `,
        )})
        GROUP BY tarkib_line.lot_id, tarkib_lot.product_name_zh
-      HAVING ${labelHavingSql(sql`tarkib_lot.product_name_zh`)}
     `)) as unknown as typeof rows;
   } catch (err) {
     if (isServerBehind(err) && exec === db) return out;
     throw err;
   }
-  for (const row of rows) if (row.label !== null) out.set(row.lot_id, row.label);
+  for (const row of rows) out.set(row.lot_id, { ru: row.label, zh: row.zh });
   return out;
 }
 

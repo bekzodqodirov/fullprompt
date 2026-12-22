@@ -55,6 +55,7 @@ import { truckRoadWords } from '@/components/truck-road';
 import { BatchActions } from './batch-actions';
 import { planRoadReady, roadOwedForTruck } from '@/modules/wms/planning/road';
 import { countryKey } from '@/modules/wms/batches/country-key';
+import { clientInvoicesOnTruck } from '@/modules/wms/receipts/client-invoice';
 import { taxRefundOnTruck } from '@/modules/wms/receipts/tax-refund-sweep';
 import { taxRefundCodesText } from '@/modules/wms/receipts/tax-refund-words';
 import { BatchCodeForm } from './batch-code-form';
@@ -419,6 +420,18 @@ export async function BatchCard({
     taxRefund && taxRefund.count > 0
       ? ttr('line', { n: taxRefund.count, codes: taxRefundCodesText(taxRefund.codes) })
       : null;
+  // «Invoysni mijozning o'zi beradi» (0155, his 8.2): such a prixod with no
+  // invoice uploaded is said here and in the depart confirm — a warning, the
+  // truck may go (his answer).
+  const uninvoiced =
+    (loadingNow || batch.status === 'in_transit') && (vedDoor || canDepart)
+      ? ((await soft('client invoices', () => clientInvoicesOnTruck(id))) ?? []).filter((row) => row.files.length === 0)
+      : [];
+  const tci = await getTranslations('clientInvoice');
+  const uninvoicedLine =
+    uninvoiced.length > 0
+      ? tci('truckMissing', { n: uninvoiced.length, codes: taxRefundCodesText([...new Set(uninvoiced.map((row) => row.code))]) })
+      : null;
   // The todo links the Bojxona tab, where the papers are — so it asks that
   // tab's door and nothing else (truck-card.test's rule).
   if (mayOpenBatchVed(actor.permissions) && taxRefund && taxRefund.count > 0) {
@@ -692,6 +705,14 @@ export async function BatchCard({
             <p>{taxRefundLine}</p>
           </div>
         )}
+        {uninvoicedLine && (
+          <div
+            className="rounded-lg border border-warn/40 bg-warn/10 p-2 text-sm [overflow-wrap:anywhere]"
+            data-testid="batch-client-invoice-missing"
+          >
+            <p>{uninvoicedLine}</p>
+          </div>
+        )}
         {loadingNow && (canFinish || canDepart || canCancel) && (
           <BatchActions
             batchId={batch.id}
@@ -699,6 +720,7 @@ export async function BatchCard({
             canDepart={canDepart}
             canCancel={canCancel}
             taxRefund={canDepart && taxRefund ? { count: taxRefund.count, line: taxRefundLine } : null}
+            uninvoiced={canDepart ? uninvoicedLine : null}
           />
         )}
       </div>

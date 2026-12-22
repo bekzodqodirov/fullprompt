@@ -63,12 +63,6 @@ export const DOC = {
   netWeight: 'Вес нетто (кг) / Net weight (kg)',
   offPlan: 'Вне плана / Off-plan',
   /**
-   * The agent file, a lot whose tarkib lines are all goods other than the
-   * name on its cartons: the Chinese name the sticker carries, on a second
-   * line of the lot's first row — the agent finds the cartons by it.
-   */
-  onCarton: 'На коробке / On the carton',
-  /**
    * The invoice's column after «№» (the owner, 2026-11-10 — «shu TNVED kod
    * qaysi karobkalar, ya'ni qaysi klientni qaysi prixodiligini yozib ket»):
    * the stickers behind a position, client code + lot letter.
@@ -104,6 +98,15 @@ export const DOC = {
    */
   taxRefundAgent: '退税 / Tax refund',
   taxRefundCustoms: 'Возврат НДС (退税) / Tax refund',
+  /**
+   * The same two marks as WORDS in the goods cell (the owner's item 6,
+   * 2026-12-22: «oddiy belgi emas — tovar nomidan oldin tax refund yozuvi»):
+   * before the name on the agent's file, both packing lists and the manifest,
+   * never on the invoice, whose goods name goes to customs as it is.
+   */
+  taxRefundWord: '退税 / Tax refund',
+  /** The prixod's client clears it on his own invoice (item 8) — why it is on this truck and not on our invoice. */
+  clientInvoiceWord: '客户自带发票 / Инвойс клиента',
   /**
    * Sheet TAB names, not column headers: Excel rejects \ / ? * [ ] : in a
    * worksheet name, so these use a middle dot. (Slipping "Сводка / Summary"

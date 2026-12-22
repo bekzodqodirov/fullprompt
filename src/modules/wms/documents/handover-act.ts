@@ -15,7 +15,7 @@ import { getSetting } from '../../platform/settings/service';
 import { cjkSubsetFor, pdfTextCleaner } from '../labels/cjk-font';
 import { ISSUE_COUNT_REASON } from '../issue/counted-out';
 import { issueStandsSql } from '../issue/stands';
-import { lotRuShownSql } from '../receipts/lot-name';
+import { lotRuShownSql, lotZhShownSql } from '../receipts/lot-name';
 import { clipKeepingCount } from '@/modules/platform/text/label-count';
 import { OFFICE_TZ } from '@/modules/platform/time/tashkent';
 
@@ -63,7 +63,7 @@ export async function handoverActRows(handoverId: string) {
     .select({
       box: boxes,
       letter: receiptLots.letter,
-      productNameZh: receiptLots.productNameZh,
+      productNameZh: sql<string>`${lotZhShownSql(sql`${receiptLots}`)}`,
       productNameRu: sql<string | null>`${lotRuShownSql(sql`${receiptLots}`)}`,
       /** The keeper COUNTED this carton out: its code is the system's pick, nobody read it (2026-12-22). */
       counted: sql<boolean>`EXISTS (SELECT 1 FROM scan_events ase

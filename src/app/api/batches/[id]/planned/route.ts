@@ -20,6 +20,7 @@ import { codeIdentity } from '@/modules/wms/labels/code-identity';
 import { planRoadReady, roadOwedForTruck } from '@/modules/wms/planning/road';
 import { taxRefundReady } from '@/modules/wms/receipts/taxrefund-ready';
 import { taxRefundSql } from '@/modules/wms/receipts/tax-refund-sql';
+import { lotZhLabelSql } from '@/modules/wms/receipts/lot-name';
 
 /** Siblings shipped for count-only lots, over the whole snapshot (said when it bites). */
 const COUNT_ONLY_SIBLING_CAP = 2000;
@@ -62,7 +63,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       status: boxes.status,
       letter: receiptLots.letter,
       lotId: receiptLots.id,
-      productNameZh: receiptLots.productNameZh,
+      productNameZh: sql<string>`${lotZhLabelSql(sql`${receiptLots}`)}`,
       clientCode: clients.clientCode,
       marking: receipts.unclaimedMarking,
       // The loading list groups crated boxes under their crate so the
@@ -144,7 +145,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
           status: boxes.status,
           letter: receiptLots.letter,
           lotId: receiptLots.id,
-          productNameZh: receiptLots.productNameZh,
+          productNameZh: sql<string>`${lotZhLabelSql(sql`${receiptLots}`)}`,
           clientCode: clients.clientCode,
           marking: receipts.unclaimedMarking,
           crateCode: crates.code,

@@ -217,6 +217,10 @@ export interface StoredLine {
   kg: string;
   m3: string;
   tnvedCode: string | null;
+  /** The good's Chinese name (0155, `tarkib-zh.ts`); absent while no machine has given one. */
+  nameZh?: string;
+  /** The AI has checked it — a translator's bare word is not carried over a save. */
+  nameZhChecked?: boolean;
 }
 export type FrozenLine = StoredLine;
 
@@ -696,6 +700,8 @@ export interface PaperLine {
   m3: number | null;
   /** null when the portion has no places. */
   places: number | 'part' | null;
+  /** The good's Chinese name, when it has one. */
+  nameZh?: string;
 }
 export type PaperReason = 'share' | 'stale' | 'invalid' | 'pallet' | 'clamped';
 export interface PaperView {
@@ -806,6 +812,7 @@ export function paperLines(
     return {
       seq: l.seq,
       name: l.name,
+      ...(l.nameZh ? { nameZh: l.nameZh } : {}),
       tnvedCode: l.tnvedCode,
       pieces: piecesOn[i] ?? null,
       cartons: mode === 'separate' ? cOn[i]! : null,

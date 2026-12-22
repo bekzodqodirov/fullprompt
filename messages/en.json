@@ -939,7 +939,8 @@
       "plate": "Plate number",
       "driverName": "Driver",
       "driverPhone": "Driver's phone",
-      "issueReturned": "Cargo taken back"
+      "issueReturned": "Cargo taken back",
+      "clientInvoice": "Client’s own invoice"
     },
     "aiSeller": "AI seller"
   },
@@ -7269,6 +7270,26 @@
     "todo": "🧾 Tax refund",
     "line": "🧾 Tax refund prixods on this truck: {n} — {codes}. Are their papers ready?",
     "moved": "Changed just now —"
+  },
+  "clientInvoice": {
+    "label": "Invoice",
+    "no": "On our invoice",
+    "chip": "Client’s own invoice",
+    "tick": "Client gives the invoice",
+    "untick": "Remove the mark",
+    "missing": "The client’s invoice is not uploaded yet",
+    "papersSent": "{code} papers went to the agent on {day} — if you change this, download the invoice again and resend it.",
+    "truckTitle": "Clients’ own invoices",
+    "truckHint": "The client clears these receipts himself; they are not on our invoice.",
+    "truckMissing": "📄 Receipts without the client’s invoice: {n} — {codes}",
+    "errors": {
+      "not_allowed": "The logist, the customs manager or this receipt’s own seller sets this mark (not the warehouse), and only on a confirmed receipt that is not voided.",
+      "not_found": "Receipt not found.",
+      "server_behind": "The server is behind — an administrator must run the migrations.",
+      "validation": "Invalid value.",
+      "forbidden": "Not allowed.",
+      "busy": "Busy right now — press again in a moment."
+    }
   },
   "bitimsiz": {
     "title": "Cargo with no deal / no calculation",
