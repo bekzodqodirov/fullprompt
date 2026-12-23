@@ -32,13 +32,13 @@ export async function mirrorCustomsCase(caseId: string, token: string): Promise<
     const calc = await openCalcOf(facts.managerUserId, facts.peerId);
     if (!calc) return 0;
     const shown = (text: string) => lastFourOfCards(maskPhones(caseTextFor({ question: text, lines: [] }, { sight: 'none' }, 'colleague').question));
-    const notes = [
+    const lines = [
       { id: uuidv5(`${facts.caseId}:question`, MIRROR_NS), body: `❓ AI so‘radi: ${shown(facts.question)}` },
       { id: uuidv5(`${facts.caseId}:answer:${token}`, MIRROR_NS), body: `✍️ ${facts.answeredBy?.name ?? 'Hamkasb'}: ${shown(answer)}` },
     ];
     let written = 0;
     // A transaction each: two notes of one would share `created_at`, and the thread would draw them in either order.
-    for (const n of notes) {
+    for (const n of lines) {
       const [there] = await db.select({ id: crmActivities.id }).from(crmActivities).where(eq(crmActivities.id, n.id));
       if (there) continue;
       await db.transaction((tx) =>

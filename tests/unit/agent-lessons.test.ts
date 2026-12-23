@@ -630,7 +630,8 @@ describe('the wiring (spec §3.1, §3.2, §3.5, §6)', () => {
     // still no plan: the lesson is asked first (the behaviour is pinned in agent-full-p2-price.integration, seams-0 C).
     // DELIBERATE EDIT (stage 1b P2): his answer to the AI's own question (a case) is an answer too — its relay rides the
     // same plan, and a figure in his words still comes back as a card (`fromAnswer.figures`). A lesson still gets none.
-    expect(run).toMatch(/const autoPlan =\s*!lesson && \(answer \|\| calcAnswer \|\| caseAnswer\) \? await autoPlanFor\(/u);
+    // DELIBERATE EDIT (stage 3a P2, judged L8): neither does a card number, carried as typed — the pair's ✅ every time.
+    expect(run).toMatch(/const autoPlan =\s*!lesson && !verbatim && \(answer \|\| calcAnswer \|\| caseAnswer\) \? await autoPlanFor\(/u);
     expect(job).toMatch(/calcAnswer: calcAnswerMarkOf\(d\)/u);
     const jobs = strip(readFileSync('src/modules/wms/agent/jobs.ts', 'utf8'));
     expect(jobs).toMatch(/job\.data\.lessonId \? await handleLessonRedraft\(job\.data\) : await handleOwnerAnswer\(job\.data\)/u);

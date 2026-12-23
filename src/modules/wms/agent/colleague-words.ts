@@ -65,7 +65,8 @@ export function colleagueRefusalWords(r: CaseRefused, who: { mine: boolean; answ
   if (r.contact) return answerContactWords(r.contact, 'colleague');
   if (r.code === 'not_live') return goneWords(r.status, who);
   if (r.code === 'colleague_money') {
-    return `Javobingizda narx bor: «${r.read ?? ''}». Narxni bu yerda yozmang — hisoblashda «Готово» orqali bering (AI sotuvchi ustama bilan o‘zi aytadi). Javobni narxsiz qayta yozing.`;
+    // Never what the customer's price is made of: whoever prices is not told there is more in it (law 4, his answer 17).
+    return `Javobingizda narx bor: «${r.read ?? ''}». Narxni bu yerda yozmang — hisoblashda «Готово» orqali bering (mijozga narxni AI sotuvchi o‘zi aytadi). Javobni narxsiz qayta yozing.`;
   }
   return r.code === 'contact' ? answerContactWords({ code: 'contact', what: 'phone', read: '' }, 'colleague') : WORDS[r.code];
 }
