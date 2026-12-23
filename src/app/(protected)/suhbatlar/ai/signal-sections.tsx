@@ -1,10 +1,10 @@
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import { AGENT_1A_BOUNDS, AGENT_1B_BOUNDS } from '@/modules/platform/settings/service';
-import { AGENT_TOPICS, type DesignationSource } from '@/modules/wms/agent/designations';
+import { AGENT_TOPICS, isAgentTopic, type DesignationSource } from '@/modules/wms/agent/designations';
 import type { AgentConfig } from '@/modules/wms/agent/config';
 import { TOPIC_GROUPS, type TopicGroup } from '@/modules/wms/agent/designation-reach';
-import { sampleView } from '@/modules/wms/agent/sample';
+import { sampleView, type SampleBasis, type SampleRow } from '@/modules/wms/agent/sample';
 import { kimgaPanel, type KimgaTopic } from '@/modules/wms/agent/signal-page';
 import { AskForm, BigCargoForm, DesignationEditor, EscalateForm, LivenessForm, SampleMarkButtons, TestCardButton, WorkTimeForm } from './signal-ui';
 
@@ -217,6 +217,11 @@ export async function SampleSection({ viewer }: { viewer: { id: string; roles: r
     <div className="space-y-2" data-testid="agent-sample">
       <p className="text-sm text-ink-500">{t('sampleHint')}</p>
       {view.olderUnmarked > 0 && <p className="text-xs font-semibold text-warn">{t('sampleOlder', { n: view.olderUnmarked })}</p>}
+      {view.stale > 0 && (
+        <p className="card text-sm font-semibold text-bad" data-testid="agent-sample-stale">
+          ⚠️ {t('sampleStale', { n: view.stale })}
+        </p>
+      )}
       {view.rows.length === 0 ? (
         <p className="card text-center text-sm text-ink-500" data-testid="agent-sample-empty">
           {t('sampleEmpty')}
@@ -232,6 +237,7 @@ export async function SampleSection({ viewer }: { viewer: { id: string; roles: r
                 </Link>
               )}
             </div>
+            <SampleChips row={row} />
             <p className="whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">
               <span className="text-ink-500">{t('sampleCustomer')}: </span>
               {row.customer}
@@ -240,6 +246,7 @@ export async function SampleSection({ viewer }: { viewer: { id: string; roles: r
               <span className="font-normal text-ink-500">{t('sampleReply')}: </span>
               {row.reply}
             </p>
+            <SampleBasisLine basis={row.basis} />
             {row.mark === 'good' ? (
               <p className="text-sm font-semibold text-good" data-testid="agent-sample-marked" data-mark="good">
                 👍 {t('sampleMarkedGood')}
@@ -254,6 +261,67 @@ export async function SampleSection({ viewer }: { viewer: { id: string; roles: r
           </article>
         ))
       )}
+      {view.history.length > 0 && (
+        <details className="card" data-testid="agent-sample-history">
+          <summary className="cursor-pointer text-sm font-semibold">{t('sampleHistory')}</summary>
+          <ul className="mt-2 divide-y divide-line text-sm">
+            {view.history.map((h) => (
+              <li key={h.day} className="flex flex-wrap items-baseline justify-between gap-x-3 py-1.5">
+                <span className="font-mono tabular-nums">{h.day.split('-').reverse().join('.')}</span>
+                <span className="tabular-nums">
+                  👍 {h.good} · 👎 {h.bad}
+                  {h.unmarked > 0 && <span className="text-warn"> · {t('sampleHistoryUnmarked', { n: h.unmarked })}</span>}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
+
+/** What to look at first, before the words are read: a price was told, a colleague spoke through it, it was wrong. */
+async function SampleChips({ row }: { row: SampleRow }) {
+  const t = await getTranslations('agentAi');
+  const chips = [
+    row.money && { key: 'money', word: t('sampleChipMoney') },
+    row.basis.kind === 'colleague' && { key: 'colleague', word: t('sampleChipColleague') },
+    row.mark === 'bad' && { key: 'bad', word: `👎 ${t('sampleBad')}` },
+  ].filter((c): c is { key: string; word: string } => c !== false);
+  if (chips.length === 0) return null;
+  return (
+    <p className="flex flex-wrap gap-1.5">
+      {chips.map((c) => (
+        <span key={c.key} className="chip" data-testid={`agent-sample-chip-${c.key}`}>
+          {c.word}
+        </span>
+      ))}
+    </p>
+  );
+}
+
+/** «Nima asosida»: a mark given without knowing where the words came from blames the wrong one of two people. */
+async function SampleBasisLine({ basis }: { basis: SampleBasis }) {
+  const t = await getTranslations('agentAi');
+  const told = basis.kind === 'colleague' || basis.kind === 'owner' ? basis : null;
+  const line =
+    basis.kind === 'colleague'
+      ? t('sampleBasisColleague', { topic: isAgentTopic(basis.topic) ? t(AGENT_TOPICS[basis.topic].label as 'topic.supervisor') : basis.topic, who: basis.who })
+      : basis.kind === 'owner'
+        ? t('sampleBasisOwner', { who: basis.who ?? '—' })
+        : basis.kind === 'calc'
+          ? t('sampleBasisCalc')
+          : basis.kind === 'price'
+            ? t('sampleBasisPrice')
+            : t('sampleBasisTalk');
+  return (
+    <div className="rounded-lg bg-surface-sunken px-3 py-2 text-xs text-ink-500 [overflow-wrap:anywhere]" data-testid="agent-sample-basis" data-basis={basis.kind}>
+      <p>
+        {t('sampleBasis')}: <span className="font-semibold text-ink-700">{line}</span>
+      </p>
+      {told?.question && <p className="mt-1">❓ {told.question}</p>}
+      {told?.answer && <p className="mt-1 text-ink-900">✍️ {told.answer}</p>}
     </div>
   );
 }

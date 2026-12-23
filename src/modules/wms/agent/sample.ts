@@ -1,17 +1,20 @@
-import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
-import { agentDrafts, agentSamples, tgMessages } from '../../platform/db/schema';
+import { agentCases, agentDrafts, agentSamples, tgMessages, users } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
 import { notifyStaffTelegram } from '../../platform/notifications/staff';
 import { actorGrants } from '../../platform/rbac/authorize';
 import { clipText } from '../../platform/telegram/format';
 import { addDays, calendarDaysBetween, tashkentDay, tashkentDayStart } from '../../platform/time/tashkent';
 import { autoFeedback, mayArmAuto } from './auto-send';
+import { caseTextFor, readsCaseMoney } from './case-sight';
 import { lastFourOfCards } from './colleague';
-import { agentToliq1aReady, readAgentConfig, type AgentConfig } from './config';
+import { agentEngineReady, agentToliq1aReady, readAgentConfig, type AgentConfig } from './config';
 import { designated } from './designations';
+import { MASKED_PRICE, maskMoney } from './numbers';
 import { askedLineSql, turnPartSentSql, turnTextSql } from './outbox-parts';
 import { agentPageReaders, agentPageUrl } from './signals';
+import { cardSightFor, type CardSight } from './speakers';
 import { chatHrefOf, draftsSeenBy, type WebViewer } from './web-page';
 
 /**
@@ -223,6 +226,17 @@ export async function markSample(
   return marked.length > 0 ? { ok: true, disarmed } : { ok: false, code: 'already' };
 }
 
+/**
+ * What a sampled reply stands ON — the first thing whoever marks it asks. A colleague's answer names the colleague and
+ * shows both his words and the question they answered: «xato» there is about HIM as often as about the machine.
+ */
+export type SampleBasis =
+  | { kind: 'colleague'; topic: string; who: string; question: string; answer: string }
+  | { kind: 'owner'; who: string | null; question: string | null; answer: string | null }
+  | { kind: 'calc' }
+  | { kind: 'price' }
+  | { kind: 'talk' };
+
 /** One sampled reply as the page draws it. */
 export interface SampleRow {
   day: string;
@@ -236,6 +250,18 @@ export interface SampleRow {
   /** The reader may press 👍 / 👎 here (the arming rule). */
   mayMark: boolean;
   chatHref: string | null;
+  basis: SampleBasis;
+  /** A figure of money was told in it. */
+  money: boolean;
+}
+
+/** One evening of the last thirty days, as counts. */
+export interface SampleDay {
+  day: string;
+  n: number;
+  good: number;
+  bad: number;
+  unmarked: number;
 }
 
 export interface SampleView {
@@ -246,7 +272,16 @@ export interface SampleView {
   rows: SampleRow[];
   /** Unmarked rows of the days before the newest. */
   olderUnmarked: number;
+  /** …of which drawn more than 48 hours ago: a net nobody looks into catches nothing, and the page says so. */
+  stale: number;
+  history: SampleDay[];
 }
+
+/** A sample is drawn at 20:10, so the first day past 48 hours is three days on — the morning line's own rule. */
+const STALE_DAYS = 3;
+const HISTORY_DAYS = 30;
+
+const EMPTY_VIEW = { day: null, rows: [], olderUnmarked: 0, stale: 0, history: [] };
 
 /** How many older unmarked rows the page lists under the newest day's. */
 const OLDER_SHOWN = 30;
@@ -255,11 +290,11 @@ const OLDER_SHOWN = 30;
  * «Kunlik tekshiruv» as one reader sees it: rows only of the chats he may read (`draftsSeenBy` — the page's own sight,
  * K10), each with whether he may mark it. One migration behind 0151: `ready` false, nothing read.
  */
-export async function sampleView(viewer: WebViewer & { roles: readonly string[] }): Promise<SampleView> {
-  if (!(await agentToliq1aReady())) return { ready: false, day: null, rows: [], olderUnmarked: 0 };
+export async function sampleView(viewer: WebViewer & { roles: readonly string[] }, now: Date = new Date()): Promise<SampleView> {
+  if (!(await agentToliq1aReady())) return { ready: false, ...EMPTY_VIEW };
   const [newest] = await db.select({ day: sql<string | null>`max(${agentSamples.day})::text` }).from(agentSamples);
   const day = newest?.day ?? null;
-  if (!day) return { ready: true, day: null, rows: [], olderUnmarked: 0 };
+  if (!day) return { ready: true, ...EMPTY_VIEW };
   const seen = draftsSeenBy(viewer);
   const select = () =>
     db
@@ -271,6 +306,7 @@ export async function sampleView(viewer: WebViewer & { roles: readonly string[] 
         reply: turnTextSql(sql`${agentSamples}.draft_id`, { sentOnly: true }),
         customer: tgMessages.body,
         cardBad: sql<boolean>`${CARD_SAID_BAD}`,
+        money: sql<boolean>`${MONEY_REPLY}`,
       })
       .from(agentSamples)
       .innerJoin(agentDrafts, eq(agentDrafts.id, agentSamples.draftId))
@@ -283,36 +319,99 @@ export async function sampleView(viewer: WebViewer & { roles: readonly string[] 
           sql`${tgMessages.tgMessageId} = coalesce(${askedLineSql(agentDrafts)}, ${agentDrafts.anchorTgMessageId})`,
         ),
       );
-  const [today, older, olderCount] = await Promise.all([
+  const today0 = tashkentDay(now);
+  const [today, older, olderCount, history, sight] = await Promise.all([
     select().where(and(eq(agentSamples.day, day), seen)).orderBy(asc(agentSamples.pos)),
     select()
       .where(and(sql`${agentSamples.day} < ${day}::date`, SAMPLE_UNMARKED, seen))
       .orderBy(desc(agentSamples.day), asc(agentSamples.pos))
       .limit(OLDER_SHOWN),
     db
-      .select({ n: sql<number>`count(*)::int` })
+      .select({
+        n: sql<number>`count(*)::int`,
+        stale: sql<number>`(count(*) FILTER (WHERE ${agentSamples}.day <= ${addDays(today0, -STALE_DAYS)}::date))::int`,
+      })
       .from(agentSamples)
       .innerJoin(agentDrafts, eq(agentDrafts.id, agentSamples.draftId))
       .where(and(sql`${agentSamples.day} < ${day}::date`, SAMPLE_UNMARKED, seen)),
+    db
+      .select({
+        day: sql<string>`${agentSamples}.day::text`,
+        n: sql<number>`count(*)::int`,
+        good: sql<number>`(count(*) FILTER (WHERE ${agentSamples}.mark = 'good'))::int`,
+        bad: sql<number>`(count(*) FILTER (WHERE ${agentSamples}.mark = 'bad' OR (${agentSamples}.mark IS NULL AND ${CARD_SAID_BAD})))::int`,
+        unmarked: sql<number>`(count(*) FILTER (WHERE ${SAMPLE_UNMARKED}))::int`,
+      })
+      .from(agentSamples)
+      .innerJoin(agentDrafts, eq(agentDrafts.id, agentSamples.draftId))
+      .where(and(sql`${agentSamples.day} > ${addDays(today0, -HISTORY_DAYS)}::date`, seen))
+      .groupBy(agentSamples.day)
+      .orderBy(desc(agentSamples.day)),
+    cardSightFor(viewer.id),
   ]);
   const holders = [...new Set([...today, ...older].map((r) => r.s.managerUserId))];
   const marks = new Map<string, boolean>();
   for (const id of holders) marks.set(id, await mayArmAuto(viewer, id));
+  const relayed = await relayedCases([...today, ...older].map((r) => r.s.draftId));
+  // Law 4: a price in the reply — the VED's, or the client's — is read by whoever reads client prices, and by the
+  // person whose own Telegram said it. Everybody else judges the words around it.
+  const mask = (t: string, holderId: string) => (holderId === viewer.id || readsCaseMoney(sight, 'pair') ? t : maskMoney(t, MASKED_PRICE));
   const rows = [...today, ...older].map(
     (r): SampleRow => ({
       day: r.s.day,
       draftId: r.s.draftId,
       pos: r.s.pos,
-      customer: clipText((r.customer ?? '').trim() || '—', 500),
+      customer: mask(clipText((r.customer ?? '').trim() || '—', 500), r.s.managerUserId),
+      basis: basisOf(r.d.policy, relayed.get(r.s.draftId) ?? null, r.money === true, sight),
+      money: r.money === true,
       // A card number is read by its last four (judged L8): enough to tell WHICH card went.
-      reply: lastFourOfCards((r.reply ?? r.d.finalBody ?? r.d.proposedBody ?? '').trim()),
+      reply: mask(lastFourOfCards((r.reply ?? r.d.finalBody ?? r.d.proposedBody ?? '').trim()), r.s.managerUserId),
       // The card's 👎 is this row's «xato» too — drawn as marked, with no 👍 to contradict it.
       mark: r.s.mark === 'good' || r.s.mark === 'bad' ? r.s.mark : r.cardBad ? 'bad' : null,
       mayMark: marks.get(r.s.managerUserId) === true,
       chatHref: chatHrefOf(r.d),
     }),
   );
-  return { ready: true, day, rows, olderUnmarked: Number(olderCount[0]?.n ?? 0) };
+  return {
+    ready: true,
+    day,
+    rows,
+    olderUnmarked: Number(olderCount[0]?.n ?? 0),
+    stale: Number(olderCount[0]?.stale ?? 0),
+    history: history.map((h) => ({ day: h.day, n: Number(h.n), good: Number(h.good), bad: Number(h.bad), unmarked: Number(h.unmarked) })),
+  };
+}
+
+interface RelayedCase {
+  topic: string;
+  who: string | null;
+  question: string;
+  answer: string;
+}
+
+/** The question each relayed reply answers, by the reply's id: `relayed_draft_id` is the one link between the two. */
+async function relayedCases(draftIds: readonly string[]): Promise<Map<string, RelayedCase>> {
+  if (draftIds.length === 0 || !(await agentEngineReady())) return new Map();
+  const rows = await db
+    .select({ draftId: agentCases.relayedDraftId, topic: agentCases.topic, question: agentCases.question, answer: agentCases.answer, who: users.fullName })
+    .from(agentCases)
+    .leftJoin(users, eq(users.id, agentCases.answeredBy))
+    .where(inArray(agentCases.relayedDraftId, [...draftIds]));
+  return new Map(rows.map((r) => [r.draftId!, { topic: r.topic, who: r.who, question: r.question ?? '', answer: r.answer ?? '' }]));
+}
+
+/**
+ * Pure. A stored question and a stored answer are printed through `caseTextFor` in the READER's sight of now (judged
+ * L19, law 4): an accountant or the customer's own seller may have answered with a price, and nothing at that door
+ * takes the figure out of the row.
+ */
+export function basisOf(policy: unknown, c: RelayedCase | null, money: boolean, sight: CardSight): SampleBasis {
+  const p = (policy ?? {}) as { fromAnswer?: { colleague?: unknown } | null; calcAnswer?: unknown };
+  const say = (t: string) => clipText(lastFourOfCards(caseTextFor({ question: t, lines: [] }, { sight }, 'pair').question), 500);
+  if (p.fromAnswer?.colleague && c) return { kind: 'colleague', topic: c.topic, who: c.who ?? '—', question: say(c.question), answer: say(c.answer) };
+  if (p.fromAnswer) return { kind: 'owner', who: c?.who ?? null, question: c ? say(c.question) : null, answer: c ? say(c.answer) : null };
+  if (p.calcAnswer) return { kind: 'calc' };
+  return { kind: money ? 'price' : 'talk' };
 }
 
 /** Unmarked rows of the newest sample — the tab's badge. */
