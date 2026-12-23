@@ -40,6 +40,7 @@ export default async function TruckCountPage({
   if (!batch) notFound();
   const t = await getTranslations('issue');
   const ta = await getTranslations('issue.accept');
+  const tn = await getTranslations('nav');
   const dest = await issuingWarehouse(batch.destWarehouseId);
   if (!dest || !mayCountAccept(actor, dest)) {
     // Taken from this warehouse while the link sat on a phone: said, not a 404.
@@ -48,7 +49,7 @@ export default async function TruckCountPage({
     const tu = await getTranslations('unloading');
     return (
       <div className="mx-auto max-w-lg space-y-3">
-        <BackLink href="/issue" label={t('title')} />
+        <BackLink href="/" label={tn('home')} />
         <p role="alert" className="rounded-lg bg-bad/10 p-3 text-sm font-semibold text-bad">
           {tu('batchRerouted', { to: away.toCode })}
         </p>
@@ -64,10 +65,13 @@ export default async function TruckCountPage({
   const row = near ? null : await truckOnRoadRow(id).catch(() => null);
   const place = row ? (await truckRoadWords()).word(row) : null;
   const { q } = await searchParams;
+  // Back to where the truck was pressed: the main screen's list, or the
+  // counter, whose search is the one door that carries the customer's code.
+  const back = q ? { href: '/issue', label: t('title') } : { href: '/', label: tn('home') };
 
   return (
     <div className="mx-auto max-w-lg space-y-3 md:max-w-3xl">
-      <BackLink href="/issue" label={t('title')} />
+      <BackLink {...back} />
       <div>
         <h1 className="text-xl font-bold">🚚 {ta('title')}</h1>
         <p className="font-mono text-lg font-extrabold text-brand-700" data-testid="truck-count-name">
@@ -103,8 +107,8 @@ export default async function TruckCountPage({
         }))}
         crates={panel.crates}
       />
-      <Link href="/issue" className="btn-secondary w-full">
-        ← {t('title')}
+      <Link href={back.href} className="btn-secondary w-full">
+        ← {back.label}
       </Link>
     </div>
   );

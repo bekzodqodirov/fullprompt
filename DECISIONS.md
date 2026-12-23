@@ -11722,26 +11722,21 @@ otherwise strand the promise on a truck that is gone, and the next plan could no
 1947. **A void takes the costs' lock before it gives the planned cartons back.** `releaseReceipt` locks cartons, and a
 re-split holds the cost and writes onto the carton: the other order is a deadlock (`lockCostsTouchingLots`' own reason).
 
-## A file link downloads (2026-12-22, his item 7)
+## Qabul qilinmagan mashinalar — skladchining bosh ekranida (2026-12-22)
 
-1948. **A file is a DOWNLOAD, never a window.** His «filelarni alohida oynada ochadgan qilma». No link to `/api/*` carries
-`target="_blank"`; it carries `download`, and `DownloadLinks` takes every press, mouse or finger, through the signed link
-(#1481). `GET /api/dl/<token>` turns the route's `inline` into `attachment` (`asDownload`) only on a good answer, so an
-error is still read as a page. The routes themselves keep `inline`: the lightbox, the player and the print sheet read
-them directly. The print sheet's «open in the browser» stays a window: printing needs one. Fenced by
-`tests/unit/file-links.test.ts`.
+1948. **The list of trucks nobody accepted stands where the keeper's day starts, not at the handover counter.** #1893's
+round put it on `/issue` because cargo has to be accepted before it is handed out: true of the cargo, wrong about the
+person. At the counter one looks for a CUSTOMER. His words: «uni skladchilarni glavni ekranida bolish kerak … yuklarni
+usha yerdan tushirib oladi». `homeIncomingTrucks` (`wms/home/incoming-trucks.ts`) reads the same `incomingTrucks`, for the
+keeper's own active warehouses; far trucks stay folded. A failed read is logged and draws nothing: the home never dies of it.
 
-1949. **The opened photo has its own button.** `PhotoOverlay` is one component for both lightboxes. The button is a SIBLING
-of the closing area, not a child: a link inside a button is invalid and its press would close the photo. It names the
-original, not the thumbnail.
+1949. **Each lorry carries the one door this person has.** The count page answers 404 where the warehouse hands nothing out
+(or the person may not count), so there the row opens the scanner's unloading, and with neither right it only informs.
+Owners' names and phones are dropped on the server: the home draws none.
 
-1950. **A file is named by what it is about.** `documentFileName` is the one builder, `contentDisposition` the one header
-(ASCII fallback plus RFC 5987), `batchFileName` the truck's form: code, plate, word, without the brackets screens print,
-because he approved `TAS-012 01A123BC invoys.xlsx`. A truck named by its plate says it once (`truckNameParts`). An act is
-dated in its WAREHOUSE's zone, as its page is. The offer's name has one builder for the route and the Telegram attachment.
-
-1951. **A headless browser's file name is no oracle for Cyrillic.** Chromium under an empty locale saves
-`накладная-7.pdf` as «download»; under C.UTF-8 it is right. The spec reads the header instead.
+1950. **The counter's search still finds an unaccepted truck and its owners.** A customer standing there is told «hali qabul
+qilinmagan» with the door beside it, instead of «topilmadi». The count page's way back is the home, or the counter when
+it was opened from the counter's search.
 
 1952. **The seller's part of an upsale is a percent, and it lives inside the one fragment.** Until now the seller was
 written the WHOLE difference between his price and the sealed floor. The owner, 2026-12-22: «upsale uchun ham biz 50% izini
@@ -11778,3 +11773,24 @@ passed our kassa. The tests' oracles are two surfaces that existed before it —
 **Clients are one line on the spending page.** Every client payment already has its register; a second list of them would be
 a second place to be wrong (his 4.1). The line leaves out what a client paid straight to a firm, because that money stands in
 the block above it.
+
+## A file link downloads (2026-12-22, his item 7)
+
+1958. **A file is a DOWNLOAD, never a window.** His «filelarni alohida oynada ochadgan qilma». No link to `/api/*` carries
+`target="_blank"`; it carries `download`, and `DownloadLinks` takes every press, mouse or finger, through the signed link
+(#1481). `GET /api/dl/<token>` turns the route's `inline` into `attachment` (`asDownload`) only on a good answer, so an
+error is still read as a page. The routes themselves keep `inline`: the lightbox, the player and the print sheet read
+them directly. The print sheet's «open in the browser» stays a window: printing needs one. Fenced by
+`tests/unit/file-links.test.ts`.
+
+1959. **The opened photo has its own button.** `PhotoOverlay` is one component for both lightboxes. The button is a SIBLING
+of the closing area, not a child: a link inside a button is invalid and its press would close the photo. It names the
+original, not the thumbnail.
+
+1960. **A file is named by what it is about.** `documentFileName` is the one builder, `contentDisposition` the one header
+(ASCII fallback plus RFC 5987), `batchFileName` the truck's form: code, plate, word, without the brackets screens print,
+because he approved `TAS-012 01A123BC invoys.xlsx`. A truck named by its plate says it once (`truckNameParts`). An act is
+dated in its WAREHOUSE's zone, as its page is. The offer's name has one builder for the route and the Telegram attachment.
+
+1961. **A headless browser's file name is no oracle for Cyrillic.** Chromium under an empty locale saves
+`накладная-7.pdf` as «download»; under C.UTF-8 it is right. The spec reads the header instead.
