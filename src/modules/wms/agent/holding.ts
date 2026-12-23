@@ -571,7 +571,8 @@ async function subjectStands(
     if (!c || c.status !== 'open' || c.byHand === true) return 'gone';
     // The complaint's sentence is told by ITS OWN row alone: «aniqlashtiryapman», read a minute earlier or waiting on this
     // very message, does not say that his words reached the boss. A hand-over's the same.
-    if (ownLine(input.key)) return ownLineStands(c.holdingDraftId, anchor, handle);
+    const own = ownLine(input.key);
+    if (own) return ownLineStands(own, c.holdingDraftId, anchor, handle);
     if (c.told === true) return 'held';
     if (c.holdingDraftId && (await draftLive(c.holdingDraftId, handle))) return 'held';
   } else {
@@ -605,12 +606,14 @@ async function subjectStands(
 }
 
 /** …for a sentence that is news: its one row went, is on its way on this line of his, or a person took it back — else it is owed. */
-async function ownLineStands(draftId: string | null, anchor: bigint, handle: Db | Tx): Promise<'held' | null> {
+async function ownLineStands(line: 'complaint' | 'handover', draftId: string | null, anchor: bigint, handle: Db | Tx): Promise<'held' | null> {
   if (draftId === null) return null;
   const rows = await handle
     .select({ status: agentOutbox.status, answers: agentOutbox.answersTgMessageId, lastError: agentOutbox.lastError })
     .from(agentOutbox)
-    .where(eq(agentOutbox.draftId, draftId));
+    // A seller's question turned into his call (3a P4) still points at its «aniqlashtiryapman»: another sentence, and
+    // having read it the customer was not told that anybody will ring him.
+    .where(and(eq(agentOutbox.draftId, draftId), sql`EXISTS (SELECT 1 FROM agent_drafts s WHERE s.id = ${agentOutbox.draftId} AND s.policy ->> 'line' = ${line})`));
   const stands = rows.some(
     (r) =>
       (OUTBOX_TOLD as readonly string[]).includes(r.status) ||
