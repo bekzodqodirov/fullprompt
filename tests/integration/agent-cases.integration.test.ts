@@ -1662,6 +1662,7 @@ describe('his answer — the relay', () => {
     const kase = await onlyCase();
 
     const job = await answers(kase.id, NO);
+    if (job.kind !== 'case_answer') throw new Error(job.kind);
     expect(job).toMatchObject({ kind: 'case_answer', managerUserId: ownerId, peerId: String(PEER), caseId: kase.id });
     const answered = await caseRow(kase.id);
     expect(answered).toMatchObject({ status: 'answered', answeredBy: ownerId, answer: NO });

@@ -2,6 +2,7 @@ import { and, eq, gte, inArray, ne } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
 import { agentDrafts, agentOutbox, clients, users } from '../../platform/db/schema';
 import { aviaDays, getSetting, readAgentPersonaName } from '../../platform/settings/service';
+import { saidText } from './said';
 import { canLogInSql } from '../../platform/users/login';
 import { tashkentDay, tashkentDayStart } from '../../platform/time/tashkent';
 import type { StoredEstimate } from './auto-money';
@@ -115,9 +116,9 @@ export function askedLocation(texts: readonly string[]): boolean {
 }
 
 /** The customer's own figures as sources — what lets «5 kub» be repeated back. */
-export function customerNumberSources(messages: readonly { direction: string; body: string; ref: string }[]): NumberSource[] {
+export function customerNumberSources(messages: readonly { direction: string; body: string; ref: string; confirmed?: string | null }[]): NumberSource[] {
   return customerSources(
-    messages.filter((m) => m.direction === 'in').map((m) => ({ text: m.body, label: `mijoz ${m.ref}` })),
+    messages.filter((m) => m.direction === 'in').map((m) => ({ text: saidText(m), label: `mijoz ${m.ref}` })),
   );
 }
 

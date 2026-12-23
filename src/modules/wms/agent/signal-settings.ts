@@ -30,7 +30,9 @@ export type SignalSettingRefusal =
   | 'bad_turn_parts'
   | 'bad_quote_days'
   | 'bad_quote_keep'
-  | 'bad_quote_pdf';
+  | 'bad_quote_pdf'
+  | 'bad_read_limit'
+  | 'bad_read_tier';
 
 export class SignalSettingError extends Error {
   constructor(public readonly code: SignalSettingRefusal) {
@@ -77,7 +79,7 @@ export async function setLivenessMinutes(actor: Actor, raw: string, ctx: AuditCo
   return Number(value);
 }
 
-/** Stage 1b's and stage 4's tuning keys — the only keys `writeChanged` writes. */
+/** Stage 1b's and stage 4's tuning keys and stage 2a's reading keys — the only keys `writeChanged` writes. */
 type TuneKey = Extract<
   SettingKey,
   | 'agent_escalate_minutes'
@@ -89,6 +91,11 @@ type TuneKey = Extract<
   | 'agent_quote_valid_days'
   | 'agent_quote_pdf'
   | 'agent_low_quote_keep_usd'
+  | 'agent_read_files'
+  | 'agent_read_daily_limit'
+  | 'agent_read_heavy_daily_limit'
+  | 'agent_read_chat_daily_limit'
+  | 'agent_read_first_tier'
 >;
 
 /** The layer's tuning door — its holder or a super_admin (`mayTuneAuto`, the 1a holds' own). */
@@ -194,4 +201,34 @@ export async function setHoldingOn(actor: Actor, on: boolean, ctx: AuditContext)
     for (const draftId of await withdrawLoneHoldingLines()) await refreshCasesHeldBy(draftId);
   }
   return on === true;
+}
+
+/**
+ * «Mijoz yuborgan fayllarni o‘qisin» (stage 2a): the switch, the day's readings, how many of them may be the careful
+ * model's, one chat's own share, and which model looks first — one save, so a limit is never half-changed.
+ */
+export async function setReadSettings(
+  actor: Actor,
+  input: { on: boolean; day: string; heavy: string; chat: string; tier: string },
+  ctx: AuditContext,
+): Promise<void> {
+  await assertMayTune(actor);
+  const day = input.day.trim();
+  const heavy = input.heavy.trim();
+  const chat = input.chat.trim();
+  if (
+    !SETTING_VALIDATORS.agent_read_daily_limit!(day) ||
+    !SETTING_VALIDATORS.agent_read_heavy_daily_limit!(heavy) ||
+    !SETTING_VALIDATORS.agent_read_chat_daily_limit!(chat)
+  ) {
+    throw new SignalSettingError('bad_read_limit');
+  }
+  if (!SETTING_VALIDATORS.agent_read_first_tier!(input.tier)) throw new SignalSettingError('bad_read_tier');
+  await writeChanged(actor, ctx, {
+    agent_read_files: input.on === true,
+    agent_read_daily_limit: Number(day),
+    agent_read_heavy_daily_limit: Number(heavy),
+    agent_read_chat_daily_limit: Number(chat),
+    agent_read_first_tier: input.tier,
+  });
 }

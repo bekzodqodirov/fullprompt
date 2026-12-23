@@ -22,6 +22,7 @@ import { TelegramBubble } from './telegram-bubble';
 import { ThreadManagers } from './thread-managers';
 import { TelegramReply } from './telegram-reply';
 import { ThreadCalc } from './thread-calc';
+import { readingLinesFor } from '@/modules/wms/agent/reading-lines';
 import { agentSentIds, cancellable, waitingAgentReplies, type WaitingAgentReply } from '@/modules/wms/agent/web-thread';
 import { AgentWaitingBubble, agentWaitingText } from './agent-waiting-bubble';
 import { AgentCancelButton } from './agent-cancel-button';
@@ -161,9 +162,10 @@ export async function TelegramThread({
     if (rows.length === 0 && !chosen) return null;
     const pulse = await chatPulseForLead(actor, leadId);
     const newestIn = rows.find((row) => row.direction === 'in')?.id ?? null;
-    const [agentSent, agentWaiting] = await Promise.all([
+    const [agentSent, agentWaiting, readings] = await Promise.all([
       agentSentIds(rows),
       waitingAgentReplies({ leadId }, viewer),
+      readingLinesFor(rows),
     ]);
     return (
       <section
@@ -199,7 +201,7 @@ export async function TelegramThread({
           {rows.map((row) => (
             <TelegramBubble
               key={row.id}
-              message={{ ...row, agent: agentSent.has(row.id) }}
+              message={{ ...row, agent: agentSent.has(row.id), readings: readings.get(row.id) }}
               agentLabel={t('agentSent')}
               clientLabel={t('telegramClient')}
               mediaLabel={t('telegramMedia')}
@@ -240,9 +242,10 @@ export async function TelegramThread({
   // answered from this very panel must see that the answer is still waiting —
   // otherwise the panel looks exactly as it did before they typed.
   const queued = await pendingFor(threadClientId, viewer);
-  const [agentSent, agentWaiting] = await Promise.all([
+  const [agentSent, agentWaiting, readings] = await Promise.all([
     agentSentIds(rows),
     waitingAgentReplies({ clientId: threadClientId }, viewer),
+    readingLinesFor(rows),
   ]);
 
   // The baseline for the pulse, computed in the SAME render that drew the
@@ -305,7 +308,7 @@ export async function TelegramThread({
         {rows.map((row) => (
           <TelegramBubble
             key={row.id}
-            message={{ ...row, agent: agentSent.has(row.id) }}
+            message={{ ...row, agent: agentSent.has(row.id), readings: readings.get(row.id) }}
             agentLabel={t('agentSent')}
             clientLabel={t('telegramClient')}
             mediaLabel={t('telegramMedia')}

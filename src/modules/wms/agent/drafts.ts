@@ -11,7 +11,7 @@ import { deedsOf, renderDraftCardFull, type DraftRow } from './card-io';
 import { LOST_WORDS_NOTE, personNames, soleReader } from './card-reader';
 import { lockCaseForRelay, lockCases, markCaseRelayed, pointCaseHolding, pointCaseRelay } from './cases';
 import { agentAutoReady, agentRunning, readAgentConfig } from './config';
-import { bindMoved, chatIdentity, identityLabel, type AgentContext } from './context';
+import { bindMoved, chatIdentity, identityLabel, type AgentContext, type ChatReading } from './context';
 import { cardSightFor, mayApprove, recipientsOf, seatSpeakers, type CardSight } from './speakers';
 import { estimatesStand } from './estimate-check';
 import { quotedBy } from './after-sent';
@@ -23,6 +23,11 @@ import { carriesMoney } from './kb';
 import { extractNumbers } from './numbers';
 import type { PolicyMemory } from './policy-input';
 import type { PolicyResult } from './policy';
+import { clipName } from './prompt';
+import { readingCardLine } from './read-file';
+import { insertReadback } from './read-store';
+import { readReasonWords } from './read-reasons';
+import type { ReadSheet } from './read-sheet';
 import { aviaPartOf } from './record-text';
 import { partsOfReply, partsToStore } from './turn';
 import type { LessonSetMark } from './lesson-rules';
@@ -51,6 +56,19 @@ export function customerLabel(ctx: AgentContext): string {
   return identityLabel(ctx.identity);
 }
 
+/** What became of a line's files (stage 2a), under it on the card: what the AI read, or why it did not. */
+export function readingLines(ctx: Pick<AgentContext, 'readings'>, messageRef: string): string[] {
+  const STATE = { unconfirmed: 'mijoz hali tasdiqlamagan', confirmed: 'mijoz tasdiqladi', corrected: 'mijoz «noto‘g‘ri» dedi' } as const;
+  return (ctx.readings ?? [])
+    .filter((r) => r.messageRef === messageRef)
+    .map((r) => {
+      const name = clipName(r.fileName);
+      if (r.status === 'done' && r.result) return `📎 ${name} · 📝 AI o‘qigani: ${readingCardLine(r.result)} (${STATE[r.state]})`;
+      if (r.status === 'queued' || r.status === 'reading') return `📎 ${name} · ⏳ o‘qilyapti`;
+      return `📎 ${name} · ⚠️ o‘qilmadi: ${readReasonWords(r.reason)}`;
+    });
+}
+
 /**
  * What the card keeps of the chat it answers. `since`: the customer's line a person was asked about — his answer may be
  * written hours later, over a burst holding only the newest word («rahmat»), so the card he is asked to approve shows
@@ -66,7 +84,10 @@ function cardMemory(ctx: AgentContext, since: bigint | null = null): CardMemory 
   return {
     customerLabel: customerLabel(ctx),
     lastOut: ctx.lastOut?.body ?? null,
-    customerLines: lines.map((m) => `${when(m.sentAt)} ${m.body || (m.media ? `[${m.media}]` : '—')}`),
+    customerLines: lines.flatMap((m) => [
+      `${when(m.sentAt)} ${m.body || (m.media ? `[${m.media}]` : '—')}`,
+      ...readingLines(ctx, m.ref),
+    ]),
   };
 }
 
@@ -201,6 +222,8 @@ export interface NewDraft {
    * written (`other_live`, `editing`): the caller asks again later. The reply gets a card of its own, a push.
    */
   relayCase?: { caseId: string; answerMessageId: bigint } | null;
+  /** The «O‘qiganim» block this turn carries (stage 2a): its sheet, written beside the draft — one fact with it. */
+  readback?: { sheet: ReadSheet; md5: string } | null;
 }
 
 /** The run's key for one standing anchor of a chain (§2.3): a later seal is its own key, a redelivery is the same. */
@@ -644,6 +667,9 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
       await withdrawWaitingLoneLines(tx, { managerUserId: n.managerUserId, peerId: n.peerId });
       await pointCaseHolding(tx, n.holdingCaseIds, row.id, { openOnly: true });
     }
+    if (n.readback) {
+      await insertReadback(tx, { draftId: row.id, managerUserId: n.managerUserId, peerId: n.peerId, sheet: n.readback.sheet, md5: n.readback.md5 });
+    }
     // …and the case his answer was for, relayed by THIS draft — one fact with it. It was locked `answered` above, so a
     // refusal here is no state the code can reach: the throw takes the draft back with it.
     if (n.relayCase && !(await markCaseRelayed(tx, n.relayCase.caseId, row.id))) throw new Error('agent case relay lost its lock');
@@ -806,6 +832,8 @@ export interface RunDraftInput {
   system?: SystemReplyReason | null;
   /** The cases whose holding line this turn carries as its last part (stage 1b P2) — `NewDraft.holdingCaseIds`. */
   holdingCaseIds?: readonly string[];
+  /** The sheet this turn's read-back block printed (stage 2a) — `NewDraft.readback`. */
+  readback?: { sheet: ReadSheet; md5: string } | null;
   /** The case his answer to the AI's question relays, and whether its holding line went (stage 1b P2) — `policy.caseRelay`. */
   caseRelay?: CaseRelayMark | null;
   /** The customer's line a person was asked about, on the redraft or relay of his answer: the card shows the chat from it on. */
@@ -884,6 +912,7 @@ export function draftFromRun(input: RunDraftInput): NewDraft {
       .filter((x): x is string => typeof x === 'string'),
     offerId: null,
     ...(input.holdingCaseIds?.length ? { holdingCaseIds: input.holdingCaseIds } : {}),
+    ...(input.readback ? { readback: input.readback } : {}),
   };
 }
 
@@ -943,6 +972,22 @@ export async function writeNotice(ctx: AgentContext, reason: string): Promise<vo
     type: 'AgentNotice',
     text: (sight) =>
       [head, customerLabel(ctx), ...quoted.map((l) => `│ ${priceWordsFor(sight, l)}`)].join('\n'),
+    extra: { peerId: String(ctx.peerId) },
+  });
+}
+
+/**
+ * The customer's files a person has to see (stage 2a): a program or an archive nobody opened, a paper that could not be
+ * read, a payment receipt — each with its reason. The money on a receipt is a person's to check: nothing of it is told
+ * to the customer, and the card repeats no figure of it.
+ */
+export async function writeFilesNotice(ctx: AgentContext, files: readonly ChatReading[]): Promise<void> {
+  const receipt = files.some((f) => f.status === 'done');
+  const lines = files.map((f) => `📎 ${clipName(f.fileName)} — ${f.status === 'done' ? 'to‘lov cheki, pulni o‘zingiz tekshiring' : readReasonWords(f.reason)}`);
+  await notifySeatCard({
+    managerUserId: ctx.managerUserId,
+    type: 'AgentNotice',
+    text: [`${receipt ? '💳 Mijoz to‘lov cheki yubordi' : '📎 Mijoz fayli o‘qilmadi'} — o‘zingiz qarang.`, customerLabel(ctx), ...lines].join('\n'),
     extra: { peerId: String(ctx.peerId) },
   });
 }

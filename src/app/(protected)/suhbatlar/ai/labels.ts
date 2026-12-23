@@ -58,6 +58,8 @@ export type AgentErrorCode =
   | 'bad_quote_days'
   | 'bad_quote_keep'
   | 'bad_quote_pdf'
+  | 'bad_read_limit'
+  | 'bad_read_tier'
   | 'sample_not_found'
   | 'sample_already'
   | 'sample_forbidden'
@@ -126,6 +128,8 @@ export const ERROR_KEYS: Record<AgentErrorCode, string> = {
   bad_quote_days: 'errors.bad_quote_days',
   bad_quote_keep: 'errors.bad_quote_keep',
   bad_quote_pdf: 'errors.bad_quote_pdf',
+  bad_read_limit: 'errors.bad_read_limit',
+  bad_read_tier: 'errors.bad_read_tier',
   sample_not_found: 'errors.sample_not_found',
   sample_already: 'errors.sample_already',
   sample_forbidden: 'errors.sample_forbidden',

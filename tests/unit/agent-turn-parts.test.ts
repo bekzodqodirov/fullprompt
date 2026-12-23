@@ -39,8 +39,8 @@ const block = (body: string, factId = 'fact-1'): TurnPart => ({ kind: 'block', b
 const HOLD = 'Savolingizni aniqlashtiryapman — javobini shu yerga yozaman.';
 
 describe('the closed lists and the cap', () => {
-  it('a part is prose, block or holding — the column’s CHECK reserves file and first for stages 4 and 8', () => {
-    expect([...PART_KINDS]).toEqual(['prose', 'block', 'holding']);
+  it('a part is prose, block, holding or (stage 4) file — the column’s CHECK reserves first for stage 8', () => {
+    expect([...PART_KINDS]).toEqual(['prose', 'block', 'holding', 'file']);
   });
 
   it('the cap is his three — the setting’s ceiling and its default — and the outbox holds up to its CHECK’s nine', () => {

@@ -7,7 +7,7 @@ type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 type Handle = Db | Tx;
 
 /**
- * The prices the AI TOLD (0160, stage 4): the ledger's one writer and one reader.
+ * The prices the AI TOLD (0161, stage 4): the ledger's one writer and one reader.
  *
  * A row is written when the figure REACHED the customer, never when it was drafted, by the after-send job — so it is a
  * fact about a conversation and not a wish. It carries no floor and no cost: everything here was said to a customer,

@@ -44,6 +44,8 @@ const BAD_VALUE_TEXT: Partial<
     | 'badValueQuoteDays'
     | 'badValueQuotePdf'
     | 'badValueQuoteKeep'
+    | 'badValueReadLimit'
+    | 'badValueReadTier'
     | 'badValuePercent'
     | 'badValueDay'
   >
@@ -82,6 +84,11 @@ const BAD_VALUE_TEXT: Partial<
   agent_quote_valid_days: 'badValueQuoteDays',
   agent_quote_pdf: 'badValueQuotePdf',
   agent_low_quote_keep_usd: 'badValueQuoteKeep',
+  agent_read_files: 'badValueYesNo',
+  agent_read_daily_limit: 'badValueReadLimit',
+  agent_read_heavy_daily_limit: 'badValueReadLimit',
+  agent_read_chat_daily_limit: 'badValueReadLimit',
+  agent_read_first_tier: 'badValueReadTier',
   upsale_seller_pct: 'badValuePercent',
   upsale_seller_pct_from: 'badValueDay',
 };
