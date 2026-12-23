@@ -781,7 +781,7 @@
       "agent_turn_max_parts": "AI bitta javobda ko‘pi bilan nechta xabar yuboradi (AI matni, tayyor matn va kutish xabari birga sanaladi). 1 dan 3 gacha; 1 — har doim bitta xabar. /suhbatlar/ai da o‘zgartiriladi",
       "agent_holding_on": "Kutish xabari: AI xodimdan so‘raganda mijozga «Savolingizni aniqlashtiryapman — javobini shu yerga yozaman.» o‘zi borsinmi (faqat «O‘zi yuborish» yoqilgan ish raqamida; vaqt va’da qilinmaydi). /suhbatlar/ai da o‘zgartiriladi",
       "agent_won_ownership": "AI olib kelgan mijoz kimniki: seller — AI oddiy sotuvchidek hisoblanadi; company — kompaniyaniki (KPI, reyting va to‘lovga kirmaydi); handover — kompaniyaniki, birinchi prixoddan keyin mijoz tanlangan xodimga o‘tadi. /suhbatlar/ai/egalik da o‘zgartiriladi",
-      "agent_big_customer_m3_month": "Katta mijoz: AI mijozining shu oydagi yuki shuncha kub yoki ko‘p bo‘lsa, xodimga o‘tkazilsinmi deb so‘raladi; 0 — hajm bo‘yicha so‘ralmaydi. 0 dan 10000 gacha. /suhbatlar/ai/egalik da o‘zgartiriladi",
+      "agent_big_customer_m3_month": "Katta mijoz: AI mijozining shu oydagi yuki shuncha kub yoki ko‘p bo‘lsa, yoki butun fura bersa, xodimga o‘tkazilsinmi deb so‘raladi; 0 — hech qachon so‘ralmaydi. 0 dan 10000 gacha. /suhbatlar/ai/egalik da o‘zgartiriladi",
       "agent_seat_pay": "AI o‘rnining KPI si: pay — boshqa sotuvchilardek to‘lanadi; shown — hisoblanadi va ko‘rinadi, lekin to‘lanmaydi. /suhbatlar/ai/egalik da o‘zgartiriladi",
       "upsale_seller_pct": "Sotuvchiga upsalening necha foizi beriladi (1–100). O‘zgartirilsa, to‘lanmagan ulushlar yangi foiz bilan hisoblanadi, to‘langanlariga tegilmaydi.",
       "upsale_seller_pct_from": "Foiz qaysi kundan boshlanadi (YYYY-MM-DD). Shu kundan oldin berilgan takliflar 100% bilan qoladi. Bo‘sh — hamma to‘lanmagan takliflarga."
@@ -7299,14 +7299,19 @@
     "openLimitHint": "AI o‘rni belgilangan bo‘lsa amal qiladi (odamlarda 20 ta). {min} dan {max} gacha; oshirish — kengaytirish, shuning uchun faqat super admin.",
     "topic": {
       "supervisor": "Rahbar va o‘rinbosar",
-      "big_cargo": "Katta yuk signali"
+      "big_cargo": "Katta yuk signali",
+      "handover_seller": "AI mijozlari kimga beriladi",
+      "big_customer": "Katta mijoz kimga o‘tadi"
     },
     "topicHint": {
       "supervisor": "Ertalabki hisobot, kunlik tekshiruv va «AI javob bermayapti» ogohlantirishi shularga boradi. Birinchi — rahbar, ikkinchi — o‘rinbosar.",
-      "big_cargo": "Mijoz katta yuk desa (sozlamadagi kubdan ko‘p yoki «fura»), shularga xabar boradi — mijozning so‘zlarisiz."
+      "big_cargo": "Mijoz katta yuk desa (sozlamadagi kubdan ko‘p yoki «fura»), shularga xabar boradi — mijozning so‘zlarisiz.",
+      "handover_seller": "«AI mijozlari kimniki» da «Xodimga topshiriladi» tanlansa, AI olib kelgan mijoz birinchi yukidan keyin shulardan biriga navbat bilan o‘tadi.",
+      "big_customer": "AI mijozi katta bo‘lsa, rahbardan «birinchi odamga o‘tkazilsinmi?» deb so‘raladi."
     },
     "kimgaHint": "Har bir mavzu uchun xodimlarni tartib bilan tanlang — birinchi tanlangan birinchi o‘rinda. Hech kim tanlanmasa, xabar quyida yozilganlarga boradi.",
     "kimgaUnset": "belgilanmagan — hozir: {names} ({source})",
+    "kimgaNobody": "hech kim — mijoz AIda qoladi",
     "kimgaSource": {
       "supervisor": "rahbar va o‘rinbosar",
       "alarm": "AI egasi va super adminlar"

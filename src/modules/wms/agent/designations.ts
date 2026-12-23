@@ -32,9 +32,17 @@ import { AGENT_CONFIG_AUDIT_ID, agentToliq1aReady, agentToliq1aReadyOn, mayGover
 export const AGENT_TOPICS = {
   supervisor: { label: 'topic.supervisor', hint: 'topicHint.supervisor' },
   big_cargo: { label: 'topic.big_cargo', hint: 'topicHint.big_cargo' },
-} as const satisfies Record<string, { label: string; hint: string }>;
+  // Stage 5 P5 «Egalik»: both are read as the topic's OWN rows — who becomes a customer's seller is a right.
+  handover_seller: { label: 'topic.handover_seller', hint: 'topicHint.handover_seller', rowsOnly: true },
+  big_customer: { label: 'topic.big_customer', hint: 'topicHint.big_customer', rowsOnly: true },
+} as const satisfies Record<string, { label: string; hint: string; rowsOnly?: true }>;
 
 export type AgentTopic = keyof typeof AGENT_TOPICS;
+
+/** Read only as its own rows: with nobody named, nobody acts — the page must not draw a fallback for it. */
+export function topicRowsOnly(topic: AgentTopic): boolean {
+  return 'rowsOnly' in AGENT_TOPICS[topic];
+}
 
 export const AGENT_TOPIC_KEYS = Object.keys(AGENT_TOPICS) as AgentTopic[];
 

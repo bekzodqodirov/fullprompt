@@ -22,6 +22,7 @@ import {
   INBOUND_START_AFTER_S,
   isFirstAsk,
   JOB_AGENT_AFTER_SENT,
+  JOB_AGENT_BIG_CUSTOMER,
   JOB_AGENT_CALC_ANSWER,
   JOB_AGENT_EVENT,
   JOB_AGENT_HAND_BACK,
@@ -238,6 +239,17 @@ export async function registerAgentWorkers(boss: PgBoss): Promise<void> {
       await sendSample();
     } catch (err) {
       logger.error({ err }, '[agent] evening sample failed');
+    }
+  });
+  // Stage 5 P5: 09:20 Tashkent = 04:20 UTC.
+  await boss.createQueue(JOB_AGENT_BIG_CUSTOMER);
+  await boss.schedule(JOB_AGENT_BIG_CUSTOMER, '20 4 * * *');
+  await boss.work(JOB_AGENT_BIG_CUSTOMER, async () => {
+    try {
+      const { sweepBigCustomers } = await import('./big-customer');
+      await sweepBigCustomers();
+    } catch (err) {
+      logger.error({ err }, '[agent] big-customer sweep failed');
     }
   });
 }

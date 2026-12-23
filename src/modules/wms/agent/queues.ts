@@ -52,6 +52,8 @@ export const AFTER_SENT_RETRY_LIMIT = 3;
 export const JOB_AGENT_MORNING = 'agent.morning';
 /** …and the evening sample at 20:10 Tashkent (his 9 a): ten of the machine's replies to mark. */
 export const JOB_AGENT_SAMPLE = 'agent.sample';
+/** Stage 5 P5: «Katta mijoz» — whether an AI client grew big enough to ask about, at 09:20 Tashkent. */
+export const JOB_AGENT_BIG_CUSTOMER = 'agent.big_customer';
 
 /** A customer's message landed on the agent owner's account. */
 export interface AgentInboundJob {
