@@ -6,9 +6,7 @@ import { logger } from '../../platform/logger';
 import { writeAudit, type AuditContext } from '../../platform/audit/service';
 import { kickTelegramDrain, queueStaffTelegram } from '../../platform/notifications/staff';
 import { readAgentRouting, readAgentTakeoverAsk, readAgentWorkTime } from '../../platform/settings/service';
-import { caseLinkFor } from './case-card';
 import { agentInboxReady, agentInboxReadyOn, agentRunning, readAgentConfig } from './config';
-import { chatIdentity, identityLabel } from './context';
 import { AGENT_LIMITS, HUMAN_TAKEOVER_HOURS } from './limits';
 import { personWroteSince, personWroteSinceAt } from './person-wrote';
 import { editAgentCopies, PURGED_CARD_TEXT, type AgentCopy } from './purge';
@@ -334,7 +332,11 @@ interface ChatWho {
   leadOwnerId: string | null;
 }
 
+// `context` and `case-card` are reached when a card is written, never at load: `context` reads this module's return note
+// through `record`, and `case-card` stands over `auto-send` — a static import here closes the circle price → context →
+// takeover → auto-send, which auto-send's own late import of the price keeps open (tests/unit/agent-import-circle).
 async function chatWho(chat: ChatKey): Promise<ChatWho> {
+  const { chatIdentity, identityLabel } = await import('./context');
   const identity = await chatIdentity(chat.managerUserId, chat.peerId);
   const leadOwnerId =
     identity.leadId && !identity.clientId
@@ -343,7 +345,10 @@ async function chatWho(chat: ChatKey): Promise<ChatWho> {
   return { managerUserId: chat.managerUserId, label: identityLabel(identity), clientId: identity.clientId, leadId: identity.leadId, leadOwnerId };
 }
 
-const linkFor = (userId: string, who: ChatWho) => caseLinkFor(userId, who);
+async function linkFor(userId: string, who: ChatWho): Promise<string | null> {
+  const { caseLinkFor } = await import('./case-card');
+  return caseLinkFor(userId, who);
+}
 const withLink = (text: string, link: string | null) => (link ? `${text}\n${link}` : text);
 
 /** What a take-over card's row carries: `chatCardsWhere` (purge) finds it by the chat, the buttons by the ledger row. */
