@@ -37,7 +37,7 @@ describe('who reads what the customer said', () => {
     expect(now).toEqual(Object.fromEntries(Object.entries(BARE).map(([f, [n]]) => [f, n])));
   });
   it('the readers of facts ask saidText', () => {
-    for (const f of ['context.ts', 'policy-input.ts', 'tools.ts', 'run.ts']) expect(readFileSync(`${DIR}/${f}`, 'utf8'), f).toContain('saidText(');
+    for (const f of ['context.ts', 'policy-input.ts', 'tools.ts', 'run.ts', 'shadow.ts']) expect(readFileSync(`${DIR}/${f}`, 'utf8'), f).toContain('saidText(');
   });
 });
 

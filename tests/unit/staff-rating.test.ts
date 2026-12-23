@@ -151,6 +151,7 @@ describe('the words', () => {
     unstamped: { m3: 3.2, receipts: 2 },
     idleSellers: 2,
     ftl: [],
+    seat: null,
     ...over,
   });
 
@@ -196,6 +197,7 @@ describe('the words', () => {
         { userId: 'd', name: 'Dil', m3: 1, kg: 10, receipts: 1, rank: 4, hero: { name: 'Dil', telegramUserId: null } },
       ],
       team: { m3: 53.1, kg: 7810, receipts: 22 },
+      seat: null,
     });
     expect(html).toContain('Oy chempioni — Sentabr 2026');
     expect(html).toContain(nb('🥇 <b>Ali</b> — 52.1 kub · 7 800 kg · 21 prixod'));

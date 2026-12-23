@@ -13,6 +13,7 @@ import {
   windowLabel,
   type FtlLine,
   type RatingView,
+  type SeatLine,
 } from '@/modules/wms/staff/rating-text';
 import type { Standing } from '@/modules/wms/staff/rating-math';
 
@@ -88,6 +89,7 @@ function WeekCard({
   empty,
   goalWords,
   ftlTitle,
+  seatWords,
 }: {
   title: string;
   view: RatingView;
@@ -97,6 +99,8 @@ function WeekCard({
   empty: [string, string];
   goalWords: string | null;
   ftlTitle: string;
+  /** What the AI brought for the company — out of the table and of Σ; null while it is an ordinary seller. */
+  seatWords: string | null;
 }) {
   return (
     <section className="card space-y-2" data-testid={testId}>
@@ -114,6 +118,7 @@ function WeekCard({
       </p>
       {goalWords ? <p className="text-sm" data-testid={`${testId}-goal`}>{goalWords}</p> : null}
       <FtlList rows={view.ftl} me={me} title={ftlTitle} testId={`${testId}-ftl`} />
+      {seatWords ? <p className="text-sm" data-testid={`${testId}-seat`}>{seatWords}</p> : null}
     </section>
   );
 }
@@ -147,6 +152,8 @@ export default async function RatingPage() {
       : running.team.m3 >= goal
         ? t('goalDone', { goal: kub(goal) })
         : t('goalProgress', { done: kub(running.team.m3), goal: kub(goal) });
+  const seatWords = (seat: SeatLine | null) =>
+    seat ? t('seat', { kub: kub(seat.m3), kg: kgText(seat.kg), n: seat.receipts }) : null;
   const monthTeam = month.rows.reduce((s, r) => s + r.m3, 0);
 
   return (
@@ -161,6 +168,7 @@ export default async function RatingPage() {
         empty={[t('empty'), t('emptyLtl')]}
         goalWords={goalWords}
         ftlTitle={t('ftlTitle')}
+        seatWords={seatWords(running.seat)}
       />
       <WeekCard
         title={t('closed')}
@@ -170,6 +178,7 @@ export default async function RatingPage() {
         empty={[t('empty'), t('emptyLtl')]}
         goalWords={null}
         ftlTitle={t('ftlTitle')}
+        seatWords={seatWords(closed.seat)}
       />
       <section className="card space-y-2" data-testid="rating-month">
         <h2 className="section-title">{t('month', { month: monthName(month.month) })}</h2>
@@ -181,6 +190,11 @@ export default async function RatingPage() {
           <span className="font-semibold">Σ</span> <span className="font-mono tabular-nums">{kub(monthTeam)} kub</span>
         </p>
         <FtlList rows={month.ftl} me={actor.id} title={t('ftlTitle')} testId="rating-month-ftl" />
+        {month.seat ? (
+          <p className="text-sm" data-testid="rating-month-seat">
+            {seatWords(month.seat)}
+          </p>
+        ) : null}
       </section>
       <p className="text-xs text-ink-500">{t('footnote')}</p>
     </div>

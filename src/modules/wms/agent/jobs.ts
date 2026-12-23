@@ -23,6 +23,7 @@ import {
   INBOUND_START_AFTER_S,
   isFirstAsk,
   JOB_AGENT_AFTER_SENT,
+  JOB_AGENT_BIG_CUSTOMER,
   JOB_AGENT_CALC_ANSWER,
   JOB_AGENT_EVENT,
   JOB_AGENT_HAND_BACK,
@@ -32,8 +33,10 @@ import {
   JOB_AGENT_OWNER_ANSWER,
   JOB_AGENT_PRESS,
   JOB_AGENT_READ,
+  JOB_AGENT_REVIEW,
   JOB_AGENT_SAMPLE,
   JOB_AGENT_SWEEP,
+  JOB_AGENT_WEEKLY,
   REDRAFT_ATTEMPT_BASE,
   type AgentAfterSentJob,
   type AgentCalcAnswerJob,
@@ -44,6 +47,7 @@ import {
   type AgentOwnerAnswerJob,
   type AgentPressJob,
   type AgentReadJob,
+  type AgentReviewJob,
 } from './queues';
 
 /**
@@ -227,6 +231,19 @@ export async function registerAgentWorkers(boss: PgBoss): Promise<void> {
       }
     }
   });
+  // Stage 3b: the separate checker reads what the machine wrote. It only WATCHES — nothing waits for it.
+  await boss.createQueue(JOB_AGENT_REVIEW);
+  await boss.work<AgentReviewJob>(JOB_AGENT_REVIEW, async (jobs) => {
+    const { reviewDraft } = await import('./shadow');
+    for (const job of jobs) {
+      try {
+        const outcome = await reviewDraft(job.data);
+        logger.info({ draftId: job.data.draftId, outcome }, '[agent] checker');
+      } catch (err) {
+        logger.error({ err, draftId: job.data.draftId }, '[agent] checker failed');
+      }
+    }
+  });
   await boss.createQueue(JOB_AGENT_SWEEP);
   await boss.schedule(JOB_AGENT_SWEEP, '* * * * *');
   await boss.work(JOB_AGENT_SWEEP, async () => {
@@ -256,6 +273,29 @@ export async function registerAgentWorkers(boss: PgBoss): Promise<void> {
       await sendSample();
     } catch (err) {
       logger.error({ err }, '[agent] evening sample failed');
+    }
+  });
+  // Stage 9 P2: Monday 09:10 Tashkent = 04:10 UTC. The two later asks are for a deploy that fell on the first one; the
+  // week's row is the claim, so they send nothing once it went.
+  await boss.createQueue(JOB_AGENT_WEEKLY);
+  await boss.schedule(JOB_AGENT_WEEKLY, '10 4-6 * * 1');
+  await boss.work(JOB_AGENT_WEEKLY, async () => {
+    try {
+      const { sendWeeklyReport } = await import('./weekly');
+      await sendWeeklyReport();
+    } catch (err) {
+      logger.error({ err }, '[agent] weekly report failed');
+    }
+  });
+  // Stage 5 P5: 09:20 Tashkent = 04:20 UTC.
+  await boss.createQueue(JOB_AGENT_BIG_CUSTOMER);
+  await boss.schedule(JOB_AGENT_BIG_CUSTOMER, '20 4 * * *');
+  await boss.work(JOB_AGENT_BIG_CUSTOMER, async () => {
+    try {
+      const { sweepBigCustomers } = await import('./big-customer');
+      await sweepBigCustomers();
+    } catch (err) {
+      logger.error({ err }, '[agent] big-customer sweep failed');
     }
   });
 }

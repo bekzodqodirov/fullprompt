@@ -78,6 +78,8 @@ export type AgentErrorCode =
   | 'bad_liveness'
   // Stage 1b's tuning boxes (signal-settings.ts) — the deputy's minutes, the working time, the turn cap.
   | 'bad_escalate'
+  | 'bad_ownership'
+  | 'bad_big_customer'
   | 'bad_work_hours'
   | 'bad_work_days'
   | 'bad_turn_parts'
@@ -86,6 +88,10 @@ export type AgentErrorCode =
   | 'sample_not_found'
   | 'sample_already'
   | 'sample_forbidden'
+  // Stage 3b's «Huquqlar» (rights-actions.ts).
+  | 'right_unknown'
+  | 'right_fixed'
+  | 'right_not_allowed'
   | DecideRefusal
   | AgentConfigRefusal
   | KbRefusal
@@ -162,6 +168,8 @@ export const ERROR_KEYS: Record<AgentErrorCode, string> = {
   bad_liveness: 'errors.bad_liveness',
   // stage 1b (signal-settings.ts)
   bad_escalate: 'errors.bad_escalate',
+  bad_ownership: 'errors.bad_ownership',
+  bad_big_customer: 'errors.bad_big_customer',
   bad_work_hours: 'errors.bad_work_hours',
   bad_work_days: 'errors.bad_work_days',
   bad_turn_parts: 'errors.bad_turn_parts',
@@ -170,6 +178,10 @@ export const ERROR_KEYS: Record<AgentErrorCode, string> = {
   sample_not_found: 'errors.sample_not_found',
   sample_already: 'errors.sample_already',
   sample_forbidden: 'errors.sample_forbidden',
+  // stage 3b (rights-actions.ts)
+  right_unknown: 'errors.right_unknown',
+  right_fixed: 'errors.right_fixed',
+  right_not_allowed: 'errors.right_not_allowed',
   // decideDraft / submitOwnText
   not_found: 'errors.not_found',
   not_account_holder: 'errors.not_account_holder',

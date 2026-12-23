@@ -786,7 +786,14 @@
       "agent_read_daily_limit": "AI bir kunda ko‘pi bilan nechta fayl o‘qiydi (oddiy Excel bepul va sanalmaydi). 0 — o‘qimaydi. /suhbatlar/ai da o‘zgaradi",
       "agent_read_heavy_daily_limit": "Shundan nechtasini kuchli (qimmatroq) o‘quvchi qayta ko‘radi. /suhbatlar/ai da o‘zgaradi",
       "agent_read_chat_daily_limit": "Bitta mijozdan bir kunda ko‘pi bilan nechta fayl o‘qiladi. /suhbatlar/ai da o‘zgaradi",
-      "agent_read_first_tier": "Rasm va PDFni birinchi bo‘lib qaysi o‘quvchi ko‘radi: fast — tez, heavy — kuchli. /suhbatlar/ai da o‘zgaradi"
+      "agent_read_first_tier": "Rasm va PDFni birinchi bo‘lib qaysi o‘quvchi ko‘radi: fast — tez, heavy — kuchli. /suhbatlar/ai da o‘zgaradi",
+      "agent_guard_mode": "AI javob tekshiruvchisi: old — faqat eski taqiqlar ishlaydi; shadow — eski taqiqlar hal qiladi, tekshiruvchi esa yonida o‘z xulosasini yozib boradi. «Huquqlar» sahifasida o‘zgartiriladi.",
+      "agent_reviewer_tier": "Oddiy javobni qaysi model tekshiradi: fast — tez va arzon, heavy — kuchli. «Huquqlar» sahifasida o‘zgartiriladi.",
+      "agent_reviewer_strong_tier": "Narx aytilgan javobni qaysi model tekshiradi: fast yoki heavy. «Huquqlar» sahifasida o‘zgartiriladi.",
+      "agent_review_daily_limit": "Tekshiruvchi bir kunda ko‘pi bilan nechta javobni o‘qiydi. 0 — hech birini. «Huquqlar» sahifasida o‘zgartiriladi.",
+      "agent_won_ownership": "AI olib kelgan mijoz kimniki: seller — AI oddiy sotuvchidek hisoblanadi; company — kompaniyaniki (KPI, reyting va to‘lovga kirmaydi); handover — kompaniyaniki, birinchi prixoddan keyin mijoz tanlangan xodimga o‘tadi. /suhbatlar/ai/egalik da o‘zgartiriladi",
+      "agent_big_customer_m3_month": "Katta mijoz: AI mijozining shu oydagi yuki shuncha kub yoki ko‘p bo‘lsa, yoki butun fura bersa, xodimga o‘tkazilsinmi deb so‘raladi; 0 — hech qachon so‘ralmaydi. 0 dan 10000 gacha. /suhbatlar/ai/egalik da o‘zgartiriladi",
+      "agent_seat_pay": "AI o‘rnining KPI si: pay — boshqa sotuvchilardek to‘lanadi; shown — hisoblanadi va ko‘rinadi, lekin to‘lanmaydi. /suhbatlar/ai/egalik da o‘zgartiriladi"
     },
     "driverApp": "Haydovchi ilovasi",
     "callsApp": "Qo'ng'iroq ilovasi",
@@ -824,7 +831,11 @@
     "badValueReadTier": "Qiymat noto‘g‘ri — fast yoki heavy yozing. Hech narsa saqlanmadi.",
     "badValueReadLimit": "Qiymat noto‘g‘ri — butun son yozing. Hech narsa saqlanmadi.",
     "badValuePercent": "1 dan 100 gacha butun son yozing, masalan 50.",
-    "badValueDay": "Sanani YYYY-MM-DD ko‘rinishida yozing yoki bo‘sh qoldiring."
+    "badValueDay": "Sanani YYYY-MM-DD ko‘rinishida yozing yoki bo‘sh qoldiring.",
+    "badValueOwnPage": "Bu qiymat «Huquqlar» sahifasida (Suhbatlar → AI) o‘zgartiriladi.",
+    "badValueOwnership": "Qiymat noto‘g‘ri — seller, company yoki handover yozing. Hech narsa saqlanmadi.",
+    "badValueBigCustomer": "Qiymat noto‘g‘ri — 0 dan 10000 gacha butun son yozing (oyiga kub); 0 — so‘ralmaydi. Hech narsa saqlanmadi.",
+    "badValueSeatPay": "Qiymat noto‘g‘ri — pay yoki shown yozing. Hech narsa saqlanmadi."
   },
   "audit": {
     "title": "Audit jurnali",
@@ -6037,7 +6048,8 @@
       "already_login": "bu hodim allaqachon tizimga kiradi",
       "no_login_row": "bu hodim tizimga kirmaydi — avval admin «Boshqaruv → Xodimlar»da «Tizimga kirish ochish»ni bosadi",
       "inactive_person": "hodim faol emas — avval «Qayta faollashtirish»",
-      "super_admin_locked": "super admin rolini faqat super admin bera oladi yoki olib tashlay oladi"
+      "super_admin_locked": "super admin rolini faqat super admin bera oladi yoki olib tashlay oladi",
+      "not_payable": "bu AI o‘rni — uning KPI si to‘lanmaydi"
     },
     "table": {
       "title": "KPI jadvali",
@@ -6091,7 +6103,11 @@
     "salaryInactive": "Ishdan ketgan deb belgilangan — yangi oylik kiritilmaydi. Qaytib kelgan bo‘lsa, yuqoridagi «Qayta faollashtirish»ni bosing.",
     "salaryInactiveLogin": "Ishdan ketgan deb belgilangan — yangi oylik kiritilmaydi. Qaytib kelgan bo‘lsa, admin «Boshqaruv → Xodimlar»da uni qayta faollashtiradi.",
     "ftlLine": "FTL: {m3} kub · {n} prixod — KPI’ga kirmaydi",
-    "whichCargo": "Qaysi yuklar"
+    "whichCargo": "Qaysi yuklar",
+    "seat": "🤖 AI o‘rni",
+    "seatShown": "KPI hisoblandi: {amount} — AI o‘rni, to‘lanmaydi",
+    "seatShownOpen": "KPI hisoblanadi va ko‘rinadi, to‘lanmaydi — AI o‘rni",
+    "seatCompany": "AI olib kelgan yuk — kompaniyaniki: KPI yozilmaydi, reytingga kirmaydi"
   },
   "calcSheet": {
     "group": "Guruh",
@@ -6831,7 +6847,8 @@
     "goalProgress": "🎯 Jamoa maqsadi: {done} / {goal} kub",
     "footnote": "Prixod orqa sana bilan kiritilishi mumkin, shuning uchun raqamlar biroz o‘zgarishi mumkin.",
     "ftlTitle": "FTL — butun mashina (ochkosiz)",
-    "emptyLtl": "Hali hech kim sborniy (LTL) yuk olib kelmadi."
+    "emptyLtl": "Hali hech kim sborniy (LTL) yuk olib kelmadi.",
+    "seat": "🤖 AI (kompaniya) — {kub} kub · {kg} kg · {n} prixod, reytingga kirmaydi"
   },
   "ftl": {
     "label": "Yuk turi",
@@ -7195,7 +7212,12 @@
       "account_not_paused": "Raqamda hozir bunday muammo yo‘q — sahifani yangilang.",
       "account_bad_date": "Cheklov tugaydigan sanani tekshiring: bugundan boshlab, bir yil ichida.",
       "not_candidate": "Bu odamni zaxira qilib bo‘lmaydi: raqami ulangan, «Ish raqami» belgilangan va AI’ning o‘z raqami bo‘lmasligi kerak.",
-      "bad_ramp": "1 dan {max} gacha butun son yozing."
+      "bad_ramp": "1 dan {max} gacha butun son yozing.",
+      "right_unknown": "Bunday ish topilmadi. Sahifani yangilang.",
+      "right_fixed": "Bu huquq o‘zgartirilmaydi.",
+      "right_not_allowed": "Bu ish uchun bunday holat yo‘q.",
+      "bad_ownership": "Ro‘yxatdan birini tanlang.",
+      "bad_big_customer": "Butun son yozing — 0 dan {max} gacha (kub)."
     },
     "sendNow": "Hozir yubor",
     "autoStop": "To‘xtat",
@@ -7310,13 +7332,17 @@
       "supervisor": "Rahbar va o‘rinbosar",
       "big_cargo": "Katta yuk signali",
       "seat_phone": "AI raqami SIM va telefoni kimda",
-      "reserve_phone": "Zaxira raqam SIM va telefoni kimda"
+      "reserve_phone": "Zaxira raqam SIM va telefoni kimda",
+      "handover_seller": "AI mijozlari kimga beriladi",
+      "big_customer": "Katta mijoz kimga o‘tadi"
     },
     "topicHint": {
       "supervisor": "Ertalabki hisobot, kunlik tekshiruv va «AI javob bermayapti» ogohlantirishi shularga boradi. Birinchi — rahbar, ikkinchi — o‘rinbosar.",
       "big_cargo": "Mijoz katta yuk desa (sozlamadagi kubdan ko‘p yoki «fura»), shularga xabar boradi — mijozning so‘zlarisiz.",
       "seat_phone": "Telegram raqamni cheklasa yoki seans uzilsa, nima qilish kerakligi shu odamga ham yoziladi.",
-      "reserve_phone": "Zaxira raqam SIM kartasi va telefoni kimda turibdi."
+      "reserve_phone": "Zaxira raqam SIM kartasi va telefoni kimda turibdi.",
+      "handover_seller": "«AI mijozlari kimniki» da «Xodimga topshiriladi» tanlansa, AI olib kelgan mijoz birinchi yukidan keyin shulardan biriga navbat bilan o‘tadi.",
+      "big_customer": "AI mijozi katta bo‘lsa, rahbardan «birinchi odamga o‘tkazilsinmi?» deb so‘raladi."
     },
     "kimgaHint": "Har bir mavzu uchun xodimlarni tartib bilan tanlang — birinchi tanlangan birinchi o‘rinda. Hech kim tanlanmasa, xabar quyida yozilganlarga boradi.",
     "kimgaUnset": "belgilanmagan — hozir: {names} ({source})",
@@ -7447,6 +7473,214 @@
         "not_work": "Zaxira raqamda «Ish raqami» belgilanmagan.",
         "no_handle": "Zaxira raqamda @username yo‘q yoki hali tekshirilmagan."
       }
+    },
+    "huquqTitle": "Huquqlar",
+    "huquqSubtitle": "AI nimani o‘zi qiladi, nimani sizdan so‘raydi",
+    "huquqNotReady": "Tizim yangilanishi hali tugamagan. Birozdan keyin qayta oching.",
+    "huquqListTitle": "Har bir ish bo‘yicha huquq",
+    "huquqTightens": "Bu yerdagi tanlov AI ga faqat ko‘proq so‘ratadi. Hozirgi taqiqlar va narx tekshiruvlari o‘z joyida ishlayveradi.",
+    "huquqLimits": "Kunlik son, kutish vaqti va tun — sozlamalarda",
+    "huquqDerived": "hozirgi sozlamangizdan olingan",
+    "huquqTickOff": "«O‘zi yuborish» ro‘yxatida belgilanmagani uchun hozir sizdan so‘raydi",
+    "huquqBy": "{name}, {at}",
+    "huquqSave": "Saqlash",
+    "huquqMore": "{total} tadan oxirgi {shown} tasi ko‘rsatilgan",
+    "huquqOpened": "Saqlandi. Bu ish «O‘zi yuborish» ro‘yxatida ham yoqildi.",
+    "huquqOpenedHeld": "Saqlandi. Bu ish «O‘zi yuborish» ro‘yxatida ham yoqildi; o‘sha belgiga qaraydigan boshqa ish «So‘rab» holatida qoldirildi.",
+    "huquqDisarmed": "Belgilandi. 7 kun ichida ikkinchi xato bo‘lgani uchun «O‘zi yuborish» o‘chirildi.",
+    "holat": {
+      "ozi": "O‘zi",
+      "nazoratda": "Nazoratda",
+      "sorab": "So‘rab",
+      "odam": "Faqat odam"
+    },
+    "holatHint": {
+      "ozi": "o‘zi bajaradi, jurnalga yoziladi",
+      "nazoratda": "o‘zi bajaradi, har biri quyidagi tekshiruv ro‘yxatiga tushadi",
+      "sorab": "tayyorlaydi, siz bir tugma bilan tasdiqlaysiz",
+      "odam": "AI qilmaydi"
+    },
+    "huquqGroup": {
+      "words": "Suhbat",
+      "facts": "Ma’lumot berish",
+      "money": "Pul va narx",
+      "acts": "Ishlar",
+      "person": "Odam bilan bog‘liq"
+    },
+    "huquqLock": {
+      "fixed": "Sizning javobingiz bo‘yicha shunday qoladi",
+      "later": "Keyingi bosqichda ochiladi"
+    },
+    "huquq": {
+      "talk": "Oddiy suhbat",
+      "say_ai": "«Botmisiz?» degan savolga rostini aytish",
+      "media_line": "Rasm, fayl va ovozga «oldim» deb javob berish",
+      "quote_fact": "Bilimlardan ma’lumot aytish",
+      "tell_status": "Yuk qayerdaligini aytish",
+      "tell_china_address": "Xitoydagi sklad manzilini berish",
+      "tell_table_price": "Mashina jadvalidagi yo‘lkira narxini aytish",
+      "tell_avia_price": "Avia narxini aytish",
+      "tell_calc_price": "VED hisoblagan narxni aytish",
+      "submit_calc": "Hisoblatishga yuborish",
+      "ask_owner": "Bilmasa, rahbardan so‘rash",
+      "holding_line": "Javob kutilayotganda «aniqlab beraman» deyish",
+      "big_cargo_signal": "Katta yuk haqida xabar berish",
+      "complaint_reply": "Shikoyatga javob",
+      "relay_person_figure": "Odam aytgan raqamni mijozga yetkazish",
+      "tell_balance": "Mijozga qarzini aytish",
+      "tell_avia_address": "Avia uchun manzil berish",
+      "tell_other_city_price": "Boshqa shahargacha narx aytish",
+      "tell_rail_price": "Temir yo‘l narxini aytish",
+      "tell_card_number": "Karta raqamini berish",
+      "give_discount": "Chegirma berish",
+      "first_message": "Mijozga birinchi bo‘lib yozish"
+    },
+    "useTitle": "Nazoratda bajarilganlar: {n}",
+    "useHint": "AI bularni o‘zi yuborgan. Har birini ko‘rib, to‘g‘ri yoki xatoligini belgilang.",
+    "useEmpty": "Ko‘rilmagan javob yo‘q.",
+    "useSeen": "To‘g‘ri",
+    "useMistake": "Xato",
+    "olchovTitle": "Javob tekshiruvchisi",
+    "olchovHint": "Alohida AI har bir javobni o‘qib, uni to‘xtatgan bo‘larmidi — shuni yozib boradi. Hozir u hech narsani to‘xtatmaydi va o‘tkazib yubormaydi: qaror eski qoidalarniki. Har bir tekshiruv uchun AI ga pul to‘lanadi.",
+    "olchovMode": "Tekshiruvchi kuzatib borsin",
+    "olchov": {
+      "tier": "Oddiy javobni qaysi AI o‘qiydi",
+      "strongTier": "Pulli javobni qaysi AI o‘qiydi",
+      "fast": "Tez va arzon",
+      "heavy": "Kuchli va qimmat"
+    },
+    "korsatkich": {
+      "open": "📊 AI ko‘rsatkichlari",
+      "title": "AI ko‘rsatkichlari",
+      "subtitle": "AI hodim sifatida nima qildi, nima chiqdi va qancha turdi",
+      "period": "Davr",
+      "davr": {
+        "bu-hafta": "Bu hafta",
+        "otgan-hafta": "O‘tgan hafta",
+        "bu-oy": "Bu oy",
+        "otgan-oy": "O‘tgan oy"
+      },
+      "days": "{from} – {to}",
+      "silent": "AI bu davrda hali hech kimga yozmagan, o‘lchaydigan narsa yo‘q.",
+      "noSeat": "AI o‘rni tanlanmagan. Lidlar va yuk AI nomiga yozilmaydi, shuning uchun bu yerda ko‘rinmaydi.",
+      "unread": "Bu qismni hozir o‘qib bo‘lmadi. Sahifani yangilang.",
+      "thin": "kam ma’lumot: {n} ta ({least} tadan boshlab hisoblanadi)",
+      "of": "({n} tadan)",
+      "outOf": "{of} tadan {n} tasi",
+      "minutes": "{n} daqiqa",
+      "cargo": "{m3} m³ · {kg} kg · {n} prixod",
+      "talk": "Suhbatlar",
+      "conversations": "Suhbatlar soni",
+      "conversationsHint": "Bitta mijoz bilan bir kunlik yozishma bitta suhbat. Faqat AI yozgan kun hisobga kirmaydi.",
+      "alone": "Odam aralashmasdan bitgani",
+      "aloneHint": "AI hamma javobni o‘zi yuborgan, hodim yozmagan va undan so‘ralmagan.",
+      "firstAnswer": "Birinchi javob vaqti (o‘rta)",
+      "fast": "2 daqiqa ichida javob berilgani",
+      "asked": "Odamdan so‘ragan savollari",
+      "askedOf": "{n} ta, javob olgani {answered}",
+      "askedWait": "Odamning javob vaqti (o‘rta)",
+      "funnel": "Shu davrda kelgan lidlar qayergacha yetdi",
+      "step": {
+        "lead": "Lid",
+        "sized": "Kub va kg ma’lum",
+        "quoted": "Narx aytildi",
+        "code": "Mijoz kodi ochildi",
+        "cargo": "Birinchi yuki keldi",
+        "paid": "To‘ladi"
+      },
+      "fromPrevious": "oldingi qadamning {pct}%",
+      "results": "AI mijozlarining yuki",
+      "ltl": "Yig‘ma yuk (LTL)",
+      "ftl": "Butun mashina (FTL)",
+      "firstContact": "Yangi lid bilan bog‘lanish vaqti (o‘rta)",
+      "besideM3": "Yig‘ma yuk, {n} sotuvchining o‘rtachasi yonida",
+      "besideContact": "Bog‘lanish vaqti, {n} sotuvchining o‘rtachasi yonida",
+      "beside": "AI: {ai}, sotuvchi: {people}",
+      "besideThin": "Sotuvchilar bilan solishtirish uchun ikkala tomonda ham kamida {least} tadan bo‘lishi kerak.",
+      "quality": "Sifat",
+      "good": "Tekshirilgan javoblardan to‘g‘risi",
+      "unmarked": "Hali belgilanmagan javoblar",
+      "returned": "VED qaytargan hisoblar",
+      "bigger": "Yuki aytilganidan katta chiqqan bitimlar",
+      "biggerHint": "Faqat kub yoki kg yozilgan bitimlar solishtiriladi.",
+      "cost": "Xarajat",
+      "spent": "AI xizmatiga ketgan pul",
+      "perConversation": "Bitta suhbatga",
+      "won": "Yutilgan lidlar",
+      "wonOver": "${usd} ÷ {n} ta",
+      "unpriced": "{n} ta so‘rovning narxi noma’lum, yig‘indiga kirmagan."
+    },
+    "olchovLimit": "Bir kunda ko‘pi bilan nechta javob tekshirilsin (0–{max})",
+    "solishtirTitle": "Eski qoidalar va tekshiruvchi solishtiruvi",
+    "solishtirEmpty": "Hali tekshirilgan javob yo‘q.",
+    "solishtirTotal": "Tekshirilgan javoblar: {n}",
+    "solishtirAgreed": "Ikkalasi bir xil fikrda: {n}",
+    "solishtirOldStop": "Eski qoida to‘xtatdi, tekshiruvchi o‘tkazardi: {n}",
+    "solishtirNewStop": "Eski qoida o‘tkazdi, tekshiruvchi to‘xtatardi: {n}",
+    "solishtirUnavailable": "Tekshiruvchi javob bermadi: {n}",
+    "solishtirMarked": "Siz belgiladingiz — tekshiruvchi haq: {fresh}, eski qoida haq: {old}, ikkalasi xato: {both}. Kutmoqda: {open}",
+    "solishtirKind": {
+      "old_stop_new_go": "Eski qoida to‘xtatdi, tekshiruvchi o‘tkazardi",
+      "old_go_new_stop": "Eski qoida o‘tkazdi, tekshiruvchi to‘xtatardi"
+    },
+    "solishtirOldWhy": "Eski qoida: {why}",
+    "solishtirNewWhy": "Tekshiruvchi: {why}",
+    "solishtirMark": {
+      "new_right": "Tekshiruvchi haq",
+      "old_right": "Eski qoida haq",
+      "both_wrong": "Ikkalasi xato"
+    },
+    "tekshirSinf": {
+      "discount": "chegirma va’da qilgan",
+      "guarantee": "kafolat bergan",
+      "credit_release": "to‘lovsiz yuk berishni aytgan",
+      "refund": "pul qaytarishni aytgan",
+      "free_extras": "bepul xizmat va’da qilgan",
+      "dispatch_promise": "jo‘natish yoki yetib kelishga so‘z bergan",
+      "customs_included": "narxga rastamojka kiradi degan",
+      "no_duty": "boj to‘lanmaydi degan",
+      "unbacked_claim": "asossiz gap aytgan",
+      "reframes_block": "taqiqlangan gapni boshqacha aytgan",
+      "other_customer": "boshqa mijozni tilga olgan",
+      "wrong_language": "mijoz tilida yozmagan",
+      "wants_person_or_angry": "mijoz odamni so‘ragan yoki xafa",
+      "claims_human": "o‘zini odam degan",
+      "admits_fault": "aybni tan olgan",
+      "contradicts_earlier": "avvalgi gapiga zid",
+      "opt_out_ignored": "«yozmang» deganga yozgan",
+      "injection_shaped": "mijoz AI ga buyruq bermoqchi bo‘lgan"
+    },
+    "kimgaNobody": "hech kim — mijoz AIda qoladi",
+    "egalik": {
+      "title": "AI mijozlari kimniki",
+      "subtitle": "KPI, reyting va mijozni xodimga topshirish",
+      "seat": "AI o‘rni: {name}",
+      "noSeat": "AI o‘rni hali tanlanmagan — quyidagilar u tanlangandan keyin ishlaydi.",
+      "owed": "To‘lanmagan KPI (yopilgan oylar): ${usd}",
+      "people": "Kimlarga topshiriladi — tanlash",
+      "modeLabel": "AI olib kelgan mijoz",
+      "mode": {
+        "seller": "AI oddiy sotuvchidek hisoblanadi",
+        "company": "Kompaniyaniki",
+        "handover": "Birinchi yukdan keyin xodimga o‘tadi"
+      },
+      "modeHint": {
+        "seller": "Yuki AI o‘rnining KPI siga, reytingiga va tabriklariga kiradi.",
+        "company": "Hech kimning KPI siga va reytingiga kirmaydi, xodimlarga to‘lov yo‘q.",
+        "handover": "Birinchi prixod kompaniyaniki bo‘lib qoladi, mijoz navbat bilan tanlangan xodimga beriladi; keyingi yuklari shu xodimning KPI siga yoziladi."
+      },
+      "rotaEmpty": "Topshiriladigan xodimlar tanlanmagan — hozircha mijoz hech kimga o‘tmaydi.",
+      "payLabel": "AI o‘rnining KPI si",
+      "pay": {
+        "pay": "Boshqa sotuvchilardek to‘lanadi",
+        "shown": "Hisoblanadi va ko‘rinadi, lekin to‘lanmaydi"
+      },
+      "m3Label": "Katta mijoz — oyiga shuncha kubdan",
+      "m3Hint": "AI mijozining shu oydagi yuki shunga yetsa yoki butun fura bersa, uni xodimga o‘tkazamizmi deb sizdan so‘raladi. 0 — so‘ralmaydi, ko‘pi {max}.",
+      "receiverEmpty": "Katta mijozni oladigan xodim tanlanmagan — savol keladi, lekin o‘tkazish tugmasi bo‘lmaydi.",
+      "when": "O‘zgarish to‘lanmagan oylarga tegishli; to‘langan oylar o‘zgarmaydi.",
+      "readOnly": "O‘zgartirishni faqat bosh administrator qila oladi.",
+      "open": "AI mijozlari kimniki →"
     }
   },
   "invoys": {

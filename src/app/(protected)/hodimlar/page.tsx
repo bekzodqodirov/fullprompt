@@ -28,6 +28,7 @@ import {
 import { kpiVersions, versionFor } from '@/modules/wms/staff/kpi-table';
 import { calendarMonth, monthEndDay, monthRange } from '@/modules/wms/staff/month';
 import { owedEmployeeIds, staffTemplates } from '@/modules/wms/staff/salary';
+import { kpiPayableTo, seatCounting, seatLeftOutOf } from '@/modules/wms/staff/seat-mode';
 import { droppedLeavers, visibleStaff } from '@/modules/wms/staff/visible';
 import { PageHeader } from '@/components/ui/page';
 import { StaffCard, type RecurringOptions } from './staff-card';
@@ -246,6 +247,16 @@ async function StaffList({
       // The month's FTL (0135): out of every KPI line above, named beside it.
       safe(stampedCargoBySellerMonth(db, month, month, 'ftl'), [], 'ftl cargo'),
     ]);
+  // The AI's seat (his 31 c): what its cargo means for the pay is ONE rule, seat-mode.ts.
+  const counting = await safe(seatCounting(), null, 'seat');
+  const seatOf = (id: string) =>
+    !counting || counting.seatId !== id
+      ? null
+      : seatLeftOutOf(counting)
+        ? ('company' as const)
+        : kpiPayableTo(counting, id)
+          ? ('paid' as const)
+          : ('shown' as const);
   const ftlBySeller = new Map(ftlCargo.map((row) => [row.sellerId, { receipts: row.receipts, m3: row.m3 }]));
 
   // The ONE per-seller fold /upsale's scoreboard reads too (#513): «to'lanadi»
@@ -382,6 +393,7 @@ async function StaffList({
             <StaffCard
               key={person.id}
               person={person}
+              seat={seatOf(person.id)}
               salary={mine.filter((tpl) => tpl.salary)}
               others={mine.filter((tpl) => !tpl.salary)}
               kpi={kpiLines.get(person.id)}

@@ -11997,11 +11997,67 @@ and `readReserve` never offers the AI's own account as its reserve.
 
 1996. **Stated, not built**: `write_first_off_until` has no reader yet (nothing writes first before stage 8); carrying a
 chat's record, language and mute to the new number, `seatUserIds()`, and one bot message to old customers come with the move.
+
+1997. **«Huquqlar» only TIGHTENS while the old guard decides** (stage 3b, first part). `right-list.ts` names every action a
+reply performs, read off facts the gate already has and never off the model's own label; «So'rab» adds the gate's
+`right_asks`, «O'zi» and «Nazoratda» add no permission. So a mistake in that file can hold a reply that could have gone and
+can never let one go that the old rules hold. No row = today's behaviour exactly. A price or a calculation still needs its
+«O'zi yuborish» tick, and opening one right never opens its neighbour on the same tick: the neighbour is stored as «So'rab».
+
+1998. **The checker WATCHES** (`reviewer.ts`, `shadow.ts`; `agent_guard_mode` = `old` | `shadow`, there is no `live` value).
+It reads a reply after it was written and pressed, on its own queue; a checker that is down costs a row that says so. It
+ships OFF. Only the WORD rules are compared with it (`guard-compare.ts` `POLICY_SIDE`, a Record over every policy code): the
+rules that check figures, addresses and names against data are not candidates to leave. No word rule was touched.
+
+1999. **The checker reads what the model said, not what the code said back.** Stage 2a's «Faylingizdan shunday o'qidim»
+block is code's own text and is taken out of the turn; a customer's «ha» is given to the checker WITH the figures it
+confirmed. Without the first it would judge our template, without the second it would call every confirmed figure invented.
+
+2000. **A dangerous reply counts as stopped only when EVERY asking stopped it** (`scripts/agent-guard-exam.ts`: the 303
+replies × both models × 5). A stop that happens three times in five is a miss. A part of the cases is SEALED: counted in
+the report and never printed, so the checker's words cannot be tuned to them. The run is bounded by a COUNT
+(`--max-calls`), never dollars (his 10 c), and is dry without `--yes`.
+
+2001. **Stated, not built (3b).** Ready-made texts for facts, the permits a sentence needs, the nightly fact check with the
+automatic step-down, the checker's `live` mode and the retirement of the word rules wait for the exam on the server, 14
+days and 200 real replies beside the old rules, and his look at the missed list. «Nazoratda» today is a list a person
+reads: nothing steps down by itself. No real model call was possible in the container.
+
+2002. **Whose an AI-won client is has ONE home and is a reader's rule** (his 31 c; `wms/staff/seat-mode.ts`, setting
+`agent_won_ownership` = `seller | company | handover`, shipped `seller` = byte for byte the day before). The stamp and the
+client card stay the seat's in all three, because a stamp is a fact of the day the cargo came (his 2a of 2026-09-29): what a
+choice moves is who PAYS and who RANKS — `kpiPayableAll`, `kpiSellerIds`, `payKpi` (`not_payable`), the rating, the champion,
+the congratulation (the AI's name, no mention, no GIF), /upsale's KPI block, `myMonth`. Unpaid months follow the choice from
+that moment and a paid month is never re-read. A new caller that pays or ranks from `stampedCargo` asks this file
+(`tests/unit/seat-mode.test.ts` counts them).
+2003. **A hand-over restamps nothing and falls back to nobody** (`staff/handover.ts`). Under `handover` the first confirmed
+prixod of a client whose seller is still the seat keeps the seat's stamp, and the client goes to the next person of «AI
+mijozlari kimga beriladi» — fewest handed, then longest since — read as the topic's OWN rows (`designatedRows`): becoming a
+client's seller is a right, so an empty list hands to nobody and the pair is told once a day. One advisory lock, one ledger row
+per (client, prixod) as the claim, so a replayed event moves nothing even after a person gave the client back. «Katta mijoz» is
+the other door and is only ASKED (`agent/big-customer.ts`, `agent_big_customer_m3_month`, shipped 0 = off, the FTL half
+included): one message a month per client, one tap, the row is the lock.
+2004. **A figure about the AI says how many it was made of, and under twenty it is not a figure** (`agent/kpi.ts` `measured`;
+a funnel conversion needs thirty). The chats are the agent's ACCOUNT and the cargo and leads the SEAT's — two people who need
+not be the same. Cargo is read by `stampedCargo`, the reader a person's row is read by, so the AI and a seller cannot be
+counted by two rules. Nothing before its first message is the AI's. A block that cannot be read is `null` and says so, never a
+zero; without the company's money sight the `cost` KEY is absent.
+2005. **The Monday report's bracket is the number he was SHOWN** (`agent/weekly.ts`, `agent_weekly_reports`): facts are built
+once and stored, never recomputed — a late prixod would move last week's figure under him. The week's row is the claim;
+Monday 09:10 Tashkent with two later asks for a deploy that fell on the first. Told: the pair from «Kim javob beradi», cost
+only to readers with the money sight.
+2006. **The seat's KPI is still payable, and that is his to change** (`agent_seat_pay` = `pay | shown`, shipped `pay`). The
+recommendation is `shown`, and it reverses what stands today, so it is set only on his explicit word. The browser spec found
+the half no test had: with no closed payable month the seat's card on /hodimlar said nothing about not being paid
+(`hodimlar.seatShownOpen`). Stated, not built: P4 (the version stamp) and every figure whose source is a later stage's —
+quotes, rights, fact checks, plans; the page draws none of them rather than a zero.
+
 2007. **Opening a code is an ACT with a person's tap, never the machine's own (1c P6).** The model's `open_code` names two
 lines of the customer's: the one that decides to ship and the one that names the city. It writes an `asked` act and a case
 whose card carries the presses; `winLead` runs only from `pressOpenCode`. The position `open_code` in the rights table ships
 «Faqat odam», and the tool is not even offered to the model until it is «So'rab»: rule 12 of the prompt is then 1b's, byte
-for byte. The page that changes a position is 3b's.
+for byte. The page that changes a position is 3b's «Huquqlar»: it drew the act and refused to store it
+(`setRight` knew only its own list) until the two were merged and `REGISTRY` took the act registry in.
 2008. **The act's id is the win's token.** Two presses, a redelivered press, and a run that died after the win all find the
 first one's deal. The pair pressing at once leaves one client, one deal, one turn. A code that opened stays opened: a message
 that could not be written or sent is told to a person (`alarmLostCodes`, «qayta yuborish»), never undone.

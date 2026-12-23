@@ -6,6 +6,8 @@ import { inItsHour } from '../fixtures/story-clock';
 import type { CallModel, ModelRequest, ModelResponse } from '@/modules/platform/ai/model';
 import { db } from '@/modules/platform/db/client';
 import {
+  agentActionRights,
+  agentActionUses,
   agentAutoChats,
   agentAutoConfig,
   agentAutoVerdicts,
@@ -277,6 +279,7 @@ async function clearChats() {
     .catch(() => undefined);
   await db.delete(agentOutbox).where(inArray(agentOutbox.peerId, PEERS));
   await db.delete(agentDrafts).where(inArray(agentDrafts.peerId, PEERS));
+  await db.delete(agentActionUses).where(inArray(agentActionUses.peerId, PEERS));
   await db.delete(agentRuns).where(inArray(agentRuns.peerId, PEERS));
   await db.delete(agentConversations).where(inArray(agentConversations.peerId, PEERS));
   await db.delete(agentAutoChats).where(eq(agentAutoChats.managerUserId, ownerId));
@@ -411,6 +414,52 @@ describe('talk goes at once — the run presses its own reply (his 11 a, J3, J10
     const d = await quoted();
     expect(await pressNow(d.id, T0, [])).toBeNull();
     expect(await verdictOf(d.id)).toMatchObject({ state: 'waiting' });
+  });
+});
+
+describe('his choice on «Huquqlar» reaches the reply itself (stage 3b)', () => {
+  let before: (typeof agentActionRights.$inferSelect)[] = [];
+  beforeAll(async () => {
+    before = await db.select().from(agentActionRights);
+  });
+  beforeEach(async () => {
+    await db.delete(agentActionRights);
+  });
+  // The rows are CONFIGURATION every later file would read.
+  afterAll(async () => {
+    await db.delete(agentActionRights);
+    if (before.length > 0) await db.insert(agentActionRights).values(before);
+  });
+  const choose = (action: string, position: string) =>
+    db
+      .insert(agentActionRights)
+      .values({ action, position, updatedBy: ownerId })
+      .onConflictDoUpdate({ target: agentActionRights.action, set: { position } });
+
+  it('«So‘rab» on ordinary talk: the reply that went at once a line above stays for his ✅', async () => {
+    await choose('talk', 'sorab');
+    const d = await drafted();
+    expect(await verdictOf(d.id)).toMatchObject({ eligible: false, reasons: ['right_asks'] });
+    expect(await outboxOf(d.id)).toBeNull();
+  });
+
+  it('«So‘rab» chosen while a price counts down: the press reads the row as it is NOW and sends nothing', async () => {
+    const d = await quoted();
+    expect(await verdictOf(d.id)).toMatchObject({ eligible: true, state: 'waiting' });
+    const [card] = await cardsOf(d.id);
+    await sent(card!.id, T0, d.id);
+    await choose('tell_table_price', 'sorab');
+    expect(await pressDueAutos(DUE)).toBe(0);
+    expect((await verdictOf(d.id))!.state).toBe('refused');
+    expect(await outboxOf(d.id)).toBeNull();
+  });
+
+  it('«Nazoratda»: it goes, and stands on the list he checks', async () => {
+    await choose('talk', 'nazoratda');
+    const d = await drafted();
+    expect(await verdictOf(d.id)).toMatchObject({ state: 'pressed' });
+    const uses = await db.select().from(agentActionUses).where(eq(agentActionUses.draftId, d.id));
+    expect(uses.map((u) => [u.action, u.position, u.seenAt])).toEqual([['talk', 'nazoratda', null]]);
   });
 });
 

@@ -364,6 +364,28 @@ export const SETTING_DEFAULTS = {
   agent_read_chat_daily_limit: 10,
   /** Which reader sees a photo or a PDF first: `fast`, or `heavy` when the paper trial says the fast one misreads. */
   agent_read_first_tier: 'fast' as 'fast' | 'heavy',
+  /**
+   * The separate reply checker (stage 3b, docs/ai-toliq/qurish/STAGE-3B.md §3.3), an OWN-DOOR written on
+   * /suhbatlar/ai/huquqlar by `mayGovernAgent`. `old` = the code's bans alone; `shadow` = the bans still decide and
+   * the checker's verdict is only written down beside theirs. It ships `old`: nothing is asked and nothing is billed.
+   */
+  agent_guard_mode: 'old' as 'old' | 'shadow',
+  /** Which model reads an ordinary reply (`fast` / `heavy`), and which reads one that states money. */
+  agent_reviewer_tier: 'fast' as 'fast' | 'heavy',
+  agent_reviewer_strong_tier: 'heavy' as 'fast' | 'heavy',
+  /** At most this many replies a Tashkent day are read by the checker. 0 = none — a bill's cap fails closed. */
+  agent_review_daily_limit: 600,
+  /**
+   * Whose a client the AI won is (his 31 c, stage 5 P5 «Egalik»): `seller` — the seat is a seller like any other, as
+   * today; `company` — the seat stays the client's seller and the prixod's stamp, and the PAY and the RANKING leave it
+   * out; `handover` — `company`, and at the first confirmed prixod a named person becomes the client's seller. Ships
+   * `seller`: nothing moves until the super_admin chooses. Read through `wms/staff/seat-mode.ts` and nowhere else.
+   */
+  agent_won_ownership: 'seller' as 'seller' | 'company' | 'handover',
+  /** «Katta mijoz»: an AI-owned client whose stamped cargo this month reaches this many m³ is ASKED about; 0 = never by volume. */
+  agent_big_customer_m3_month: 0,
+  /** Stage 9 (C11 Q1): the seat's KPI is payable as today (`pay`), or counted and shown but never payable (`shown`). */
+  agent_seat_pay: 'pay' as 'pay' | 'shown',
   costing_base_currency: 'USD',
   client_code_prefix: 'GS',
   /**
@@ -526,6 +548,15 @@ export const SETTING_VALIDATORS: Partial<Record<SettingKey, (raw: string) => boo
   agent_read_heavy_daily_limit: (raw) => wholeIn(raw, 0, 1000),
   agent_read_chat_daily_limit: (raw) => wholeIn(raw, 0, 100),
   agent_read_first_tier: (raw) => raw === 'fast' || raw === 'heavy',
+  // Stage 3b: the checker's own four.
+  agent_guard_mode: (raw) => (GUARD_MODES as readonly string[]).includes(raw),
+  agent_reviewer_tier: (raw) => (REVIEWER_TIERS as readonly string[]).includes(raw),
+  agent_reviewer_strong_tier: (raw) => (REVIEWER_TIERS as readonly string[]).includes(raw),
+  agent_review_daily_limit: (raw) => wholeIn(raw, 0, REVIEW_DAILY_MAX),
+  // Stage 5 P5 + stage 9 P3: whose the AI's clients are, and whether its KPI is payable (`wms/staff/seat-mode.ts`).
+  agent_won_ownership: (raw) => (AGENT_OWNERSHIP_MODES as readonly string[]).includes(raw),
+  agent_big_customer_m3_month: (raw) => wholeIn(raw, 0, AGENT_BIG_CUSTOMER_M3_MAX),
+  agent_seat_pay: (raw) => (AGENT_SEAT_PAY as readonly string[]).includes(raw),
 };
 
 /**
@@ -563,6 +594,14 @@ export const OWN_DOOR_KEYS = {
   agent_read_heavy_daily_limit: 'agentAi',
   agent_read_chat_daily_limit: 'agentAi',
   agent_read_first_tier: 'agentAi',
+  agent_guard_mode: 'agentAi',
+  agent_reviewer_tier: 'agentAi',
+  agent_reviewer_strong_tier: 'agentAi',
+  agent_review_daily_limit: 'agentAi',
+  // Stage 5 P5 + stage 9 P3: «AI mijozlari kimniki».
+  agent_won_ownership: 'agentAi',
+  agent_big_customer_m3_month: 'agentAi',
+  agent_seat_pay: 'agentAi',
 } as const satisfies Partial<Record<SettingKey, 'agentAi' | 'crmSettings' | 'taqsimot'>>;
 
 export type OwnDoorKey = keyof typeof OWN_DOOR_KEYS;
@@ -644,6 +683,13 @@ export const AGENT_1A_BOUNDS = {
   personaMax: 40,
 } as const;
 
+/** The reply checker's modes and models (stage 3b). `live` is not a value yet: his choice after the measurement. */
+export const GUARD_MODES = ['old', 'shadow'] as const;
+export const REVIEWER_TIERS = ['fast', 'heavy'] as const;
+export type GuardMode = (typeof GUARD_MODES)[number];
+export type ReviewerTier = (typeof REVIEWER_TIERS)[number];
+export const REVIEW_DAILY_MAX = 5000;
+
 /** `agent_night_prices` — which prices go by themselves at night (his 4 a, question 1 ⭐ a: `table`). */
 export const AGENT_NIGHT_PRICES = ['none', 'table', 'all'] as const;
 export type AgentNightPrices = (typeof AGENT_NIGHT_PRICES)[number];
@@ -709,6 +755,14 @@ export async function aviaDays(): Promise<AviaDays> {
   const raw = await getSetting('agent_avia_days');
   return aviaDaysRange(String(raw)) ?? AVIA_DAYS_DEFAULT;
 }
+
+/** Whose a client the AI won is (`agent_won_ownership`). */
+export const AGENT_OWNERSHIP_MODES = ['seller', 'company', 'handover'] as const;
+export type AgentOwnershipMode = (typeof AGENT_OWNERSHIP_MODES)[number];
+/** Is the seat's KPI payable (`agent_seat_pay`). */
+export const AGENT_SEAT_PAY = ['pay', 'shown'] as const;
+/** `agent_big_customer_m3_month`'s ceiling — a truck holds ~120 m³, so ten thousand is «never» typed as a number. */
+export const AGENT_BIG_CUSTOMER_M3_MAX = 10_000;
 
 /**
  * Stage 1b's bounds (STAGE-1B-1C.md §3.4), ONE home like 1a's: the shapes above and the words that name them read
@@ -886,4 +940,29 @@ export async function setSetting(
     .insert(settings)
     .values({ key, value, updatedBy })
     .onConflictDoUpdate({ target: settings.key, set: { value, updatedBy, updatedAt: new Date() } });
+}
+
+/**
+ * The checker's settings, read together (stage 3b). A stored value that is not its shape reads as the SAFE side:
+ * mode `old` and limit 0 (nothing asked, nothing billed), and the stronger model.
+ */
+export async function reviewerSettings(): Promise<{
+  mode: GuardMode;
+  tier: ReviewerTier;
+  strongTier: ReviewerTier;
+  dailyLimit: number;
+}> {
+  const [mode, tier, strong, limit] = await Promise.all([
+    getSetting('agent_guard_mode'),
+    getSetting('agent_reviewer_tier'),
+    getSetting('agent_reviewer_strong_tier'),
+    getSetting('agent_review_daily_limit'),
+  ]);
+  const tierOf = (raw: unknown): ReviewerTier => (String(raw) === 'fast' ? 'fast' : 'heavy');
+  return {
+    mode: String(mode) === 'shadow' ? 'shadow' : 'old',
+    tier: tierOf(tier),
+    strongTier: tierOf(strong),
+    dailyLimit: SETTING_VALIDATORS.agent_review_daily_limit!(String(limit)) ? Number(limit) : 0,
+  };
 }

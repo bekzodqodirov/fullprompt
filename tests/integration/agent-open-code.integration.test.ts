@@ -25,9 +25,10 @@ vi.mock('@/modules/platform/telegram/bot', async (original) => ({
 import { db } from '@/modules/platform/db/client';
 import { agentActionRights, agentActs, clients, deals, kbFacts, leads, leadStages, notifications, users } from '@/modules/platform/db/schema';
 import { buttonsFor } from '@/modules/platform/telegram/staff-bot';
-import { ACT_LOST_MS, setActionRight, settleLostActs } from '@/modules/wms/agent/acts';
+import { ACT_LOST_MS, settleLostActs } from '@/modules/wms/agent/acts';
 import { agentPress } from '@/modules/wms/agent/bot-door';
 import { receivingAddressFacts } from '@/modules/wms/agent/kb';
+import { setRight } from '@/modules/wms/agent/rights';
 import { OPEN_CODE_REFUSED } from '@/modules/wms/agent/tools';
 import { agentStory, compose, plus, storyAt, storyDay } from '../fixtures/agent-story';
 
@@ -47,13 +48,17 @@ let phoneSeq = 0;
 // The story moves the clock to the same days every run, so a number built from it repeats on a database that lives on.
 const freshPhone = () => `+99893${randomInt(10_000, 100_000)}${String((phoneSeq += 1)).padStart(2, '0')}`;
 
+/** The choice as he makes it, through the «Huquqlar» page's own door — no box of the old layer moves with it. */
+const choose = (position: 'sorab' | 'odam') =>
+  setRight(s.boss, 'open_code', position, { actorId: s.ids.boss }, { categories: [], openTick: async () => expect.unreachable() });
+
 beforeAll(async () => {
   await s.setup();
   [rightWas = null] = await db.select().from(agentActionRights).where(eq(agentActionRights.action, 'open_code'));
   // Only this file's two warehouses are live while it runs: «which Yiwu» must have one answer.
   retired = (await receivingAddressFacts()).map((f) => f.id);
   if (retired.length) await db.update(kbFacts).set({ retiredAt: new Date() }).where(inArray(kbFacts.id, retired));
-  await setActionRight(s.boss, 'open_code', 'sorab', { actorId: s.ids.boss });
+  await choose('sorab');
 }, 60_000);
 afterEach(() => s.end());
 afterAll(async () => {
@@ -309,13 +314,13 @@ describe('what never goes', () => {
   }, 240_000);
 
   it('«Faqat odam»: the tool is not offered and a call of it opens nothing', async () => {
-    await setActionRight(s.boss, 'open_code', 'odam', { actorId: s.ids.boss });
+    await choose('odam');
     try {
       const { act } = await decides();
       expect(act).toBeUndefined();
       expect(s.seen[0]!.tools!.map((t) => t.name)).not.toContain('open_code');
     } finally {
-      await setActionRight(s.boss, 'open_code', 'sorab', { actorId: s.ids.boss });
+      await choose('sorab');
     }
   }, 120_000);
 });

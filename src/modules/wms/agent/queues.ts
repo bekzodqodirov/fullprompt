@@ -62,6 +62,10 @@ export interface AgentReadJob {
 export const JOB_AGENT_MORNING = 'agent.morning';
 /** …and the evening sample at 20:10 Tashkent (his 9 a): ten of the machine's replies to mark. */
 export const JOB_AGENT_SAMPLE = 'agent.sample';
+/** Stage 5 P5: «Katta mijoz» — whether an AI client grew big enough to ask about, at 09:20 Tashkent. */
+export const JOB_AGENT_BIG_CUSTOMER = 'agent.big_customer';
+/** Stage 9 P2: last week's report, Monday 09:10 Tashkent, asked again at 10:10 and 11:10 — sent once. */
+export const JOB_AGENT_WEEKLY = 'agent.weekly';
 
 /** A customer's message landed on the agent owner's account. */
 export interface AgentInboundJob {
@@ -231,6 +235,10 @@ export type AgentPressJob = {
   draftId: string;
   digest: string;
 };
+
+/** The checker's look at one written reply (stage 3b, shadow.ts): after the reply, never in its way. */
+export const JOB_AGENT_REVIEW = 'agent.review';
+export type AgentReviewJob = { draftId: string };
 
 /** Seconds of quiet before the worker looks (AGENT_LIMITS.debounceMs). */
 export const INBOUND_START_AFTER_S = 12;

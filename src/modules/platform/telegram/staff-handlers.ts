@@ -28,6 +28,7 @@ import {
   ownerSummaryFromBot,
   ZAMETKALAR,
   assistantFromBot,
+  closeBigCustomerMessage,
   closeLeadMessage,
   closeTaskMessage,
   completeTaskFromBot,
@@ -536,6 +537,27 @@ export function registerStaffBot(bot: Bot): void {
               ? `📞 Bog‘lanildi — ${by}`
               : '📞 Bog‘lanildi',
         ).catch((err: unknown) => logger.warn({ err }, 'lead press not settled'));
+      }
+      return;
+    }
+
+    // «Katta mijoz» (stage 5 P5): pass the AI's client to a person, or leave him. BEFORE the approval guard (#939).
+    if (parsed.kind === 'big_customer') {
+      const { answerBigCustomer } = await import('../../wms/agent/big-customer');
+      const { toast, line } = await answerBigCustomer(chatId, parsed.signalId, parsed.pass);
+      await answerPress(ctx, toast);
+      const pressed = ctx.callbackQuery.message;
+      if (line && pressed && 'text' in pressed && pressed.text) {
+        void closeBigCustomerMessage(
+          chatId,
+          {
+            messageId: pressed.message_id,
+            text: pressed.text,
+            markup: 'reply_markup' in pressed ? pressed.reply_markup : undefined,
+          },
+          parsed.signalId,
+          line,
+        ).catch((err: unknown) => logger.warn({ err }, 'big-customer press not settled'));
       }
       return;
     }

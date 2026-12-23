@@ -23,9 +23,57 @@ qurilsin** (kod va manzil xabarini o'sha yuboradi).
   bormaydi.
 - Ertalabki AI xabarida «Ochilgan kodlar: N» qatori bor.
 
-**Hozircha o'chiq.** «Kod ochish» huquqi «Faqat odam» holatida chiqadi. Uni «So'rab» ga o'tkazadigan «Huquqlar» sahifasi
-alohida bosqichda (3b) keladi. Ungacha faqat AI nomiga kelgan xabarlar qismi ishlaydi. Yoqmasa, qaytarish ham o'sha
-yerda: «Faqat odam».
+**Hozircha o'chiq.** «Kod ochish» huquqi «Faqat odam» holatida chiqadi. Uni Suhbatlar → AI sotuvchi → «Huquqlar»
+sahifasida «So'rab» ga o'tkazasiz. Ungacha faqat AI nomiga kelgan xabarlar qismi ishlaydi. Yoqmasa, qaytarish ham
+o'sha yerda: «Faqat odam».
+
+## 2026-12-23 — AI hodim sifatida o'lchanadi, AI mijozi kimniki (9-bosqich, 5-bosqichning bir qismi)
+
+So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil».
+
+**Migratsiya 0163**: son **164**. `/api/version` bugungi vaqtni ko'rsatishi shart. Hech narsa o'zi yoqilmaydi: hisob-kitob
+deploydan keyin ham bugungidek qoladi.
+
+- **AI ko'rsatkichlari** («AI sotuvchi» → «Ko'rsatkichlar»). Nechta suhbat olib borgani, nechtasi odamsiz bitgani, birinchi
+  javob necha daqiqada, lid qaysi qadamgacha yetgani (o'lcham → narx → kod → yuk → to'lov), yuki necha kub, 👍/👎 va VED
+  qaytargan hisoblar. Yonida sotuvchilarning o'rtachasi. AI xarajatini faqat kompaniya pulini ko'ra oladiganlar ko'radi.
+- **Kam ma'lumotda foiz chiqmaydi.** 20 tadan kam bo'lsa faqat soni yoziladi.
+- **Dushanba 09:10 da haftalik xabar.** O'tgan hafta va qavs ichida undan oldingisi. «Kim javob beradi»dagi rahbar va
+  o'rinbosarga boradi.
+- **AI olib kelgan mijoz kimniki** («AI mijozlari kimniki» sahifasi). Uchta tanlov: oddiy sotuvchidek (hozirgidek);
+  kompaniyaniki (KPI, reyting va to'lovga kirmaydi); birinchi yukdan keyin navbat bilan xodimga o'tadi. To'langan oylar
+  o'zgarmaydi.
+- **Katta mijoz.** Kub chegarasini yozsangiz, AI mijozi shunga yetganda yoki butun fura berganda bot sizdan «xodimga
+  o'tkazilsinmi?» deb so'raydi. 0 bo'lsa so'ramaydi.
+- **AI o'rnining KPI si** to'lansinmi yoki faqat ko'rinsinmi — o'sha sahifada tanlanadi. /hodimlar da AI kartasi buni aytadi.
+
+Qilinmadi: AI ning aytgan narxlari, huquqlari va rejasi bo'yicha raqamlar — ular boshqa bosqichlar bilan qo'shiladi.
+
+## 2026-12-23 — AI sotuvchi: «Huquqlar» sahifasi va javob tekshiruvchisi (3b, birinchi qism)
+
+So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil».
+
+**Migratsiya bor: 0162.** Deploydan keyin hisob **163** bo'lishi kerak. **tg-listen ham qayta qurilsin.**
+
+### Nima o'zgardi
+- **Yangi sahifa: Suhbatlar → AI sotuvchi → «Huquqlar».** AI qiladigan har bir ish alohida qatorda: gaplashish, narx
+  aytish, Xitoy manzilini berish, hisobga yuborish va boshqalar. Har biriga «O'zi», «Nazoratda» yoki «So'rab» tanlaysiz.
+  «So'rab» tanlansa, o'sha javob sizning ✅ ingizsiz ketmaydi.
+- **Hech narsani tanlamasangiz, AI bugungidek ishlaydi.** Bu sahifa hozircha AIni faqat ehtiyotkorroq qila oladi: eski
+  taqiqlar hammasi joyida.
+- **«Nazoratda» bajarilgan ishlar** o'sha sahifada ro'yxat bo'lib turadi, ko'rib chiqasiz.
+- **Javob tekshiruvchisi** — AI yozgan javobni ikkinchi AI o'qiydi. Hozircha faqat kuzatadi: javobni to'xtatmaydi ham,
+  o'zgartirmaydi ham. U eski taqiqlar bilan kelishmagan javoblar sahifada chiqadi, kim haqligini siz belgilaysiz.
+  **O'chiq** holda chiqadi. Kunlik chegarasi bor, sarfi kechki 20:00 xabaridagi AI sotuvchi qatoriga qo'shiladi.
+
+### Nega hali tugamagan
+Eski taqiqlar olib tashlanishi uchun avval tekshiruvchini serverda o'lchash kerak: 303 ta xavfli javob ustida, keyin kamida
+14 kun va 200 ta haqiqiy javobda. O'tkazib yuborganlarini siz ko'rasiz va har bir taqiq bo'yicha o'zingiz qaror qilasiz.
+
+### Deploydan keyin
+1. Yangilang (`docs/UPDATE.md`), hisob 163 ekanini tekshiring.
+2. «Huquqlar» sahifasida tekshiruvchini yoqing.
+3. O'lchovni ishga tushiring (`docs/UPDATE.md` da buyruqlari bor) va natijasini menga yuboring.
 
 ## 2026-12-23 — AI raqamining holati va zaxira raqam (7-bosqichning birinchi qismi)
 

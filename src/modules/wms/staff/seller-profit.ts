@@ -2,6 +2,8 @@ import { addDays, tashkentDayStart } from '../../platform/time/tashkent';
 import type { CompanyMoneySight } from '../finance/scope';
 import { sellerPerformanceAll } from '../crm/seller-report';
 import { earnedOf, upsaleRows } from '../calc/upsale-service';
+import { COMPANY_SEAT_NAME } from './celebrate-text';
+import { seatLeftOut } from './seat-mode';
 
 /**
  * «Hodimlar keltirgan foyda» (0117, his 9: «bizning dashboardda shu hodimlardan
@@ -47,7 +49,7 @@ export async function staffProfit(
   sight: CompanyMoneySight,
 ): Promise<{ rows: StaffProfitRow[]; upsaleTruncated: boolean }> {
   void sight;
-  const [report, upsale] = await Promise.all([
+  const [report, upsale, companySeat] = await Promise.all([
     sellerPerformanceAll({
       from: tashkentDayStart(period.from),
       to: tashkentDayStart(addDays(period.to, 1)),
@@ -57,6 +59,7 @@ export async function staffProfit(
     // Scope 'all' reads no actor id; the token above is the door. `earnedOf`
     // alone, so no paid-cargo walk (3a): the payable state is not read here.
     upsaleRows('all', '', { from: period.from, to: period.to, walk: 'skip' }),
+    seatLeftOut(),
   ]);
   const bySeller = new Map<string | null, StaffProfitRow>();
   for (const row of report.rows) {
@@ -71,7 +74,8 @@ export async function staffProfit(
   for (const offer of upsale.rows) {
     const row = bySeller.get(offer.sellerId) ?? {
       sellerId: offer.sellerId,
-      sellerName: offer.sellerName,
+      // The report above names the company's own seat this way; an upsale-only row has no report row to take it from.
+      sellerName: offer.sellerId === companySeat ? COMPANY_SEAT_NAME : offer.sellerName,
       sellerActive: null,
       cargoProfitUsd: 0,
       upsaleUsd: 0,

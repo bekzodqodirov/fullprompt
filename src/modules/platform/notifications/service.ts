@@ -1057,6 +1057,16 @@ async function processEventBatch(): Promise<{ created: number; full: boolean }> 
     } catch (err) {
       logger.error({ err, eventId: String(event.id) }, 'staff-group celebration failed');
     }
+    // An AI-won client passes to a person at his cargo's arrival, when the owner chose that (`agent_won_ownership`).
+    // After the celebration: this prixod is still the one the AI brought.
+    if (event.type === 'ReceiptConfirmed') {
+      try {
+        const { handOverOnReceipt } = await import('../../wms/staff/handover');
+        await handOverOnReceipt({ payload: event.payload as Record<string, unknown> });
+      } catch (err) {
+        logger.error({ err, eventId: String(event.id) }, 'AI client hand-over failed');
+      }
+    }
     // Already marked processed by the claim above — see `claimNextEvent`.
   }
   return { created, full: pending.length === 50 };

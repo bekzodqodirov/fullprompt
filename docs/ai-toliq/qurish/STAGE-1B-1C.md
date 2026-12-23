@@ -514,7 +514,8 @@ Overrides §4.6 and §4.7 where they differ. DECISIONS #2007-#2014. No migration
 - **P6 «Kod»**: `open-code.ts` (the act, its precheck, the win, the closing turn, the lost-code alarm), `closing.ts` (the three
   blocks, `warehouseFactFor`), `act-card.ts` (the card, its words, the presses). `cases.ts` / `acts.ts` stay the one writers
   of their tables. The tool is `open_code` in `tools.ts`, offered only on `ask && openCode`.
-- **Off at birth**: position «Faqat odam». The rights page is 3b's; 1c only added the act and its label.
+- **Off at birth**: position «Faqat odam». The rights page is 3b's; 1c added the act, its label and its place in
+  `rights.ts` `REGISTRY`, without which the page drew the row and refused to save it.
 - **P7 «Pochta»**: `platform/notifications/seat-mail.ts` `readdress`, called by `staff.ts`, `service.ts` and both morning digests.
 - **PR #156's three seams**: (a) the AI quotes the knowledge facts, never the ticked notes; (b) `addressCard: 'skip'`, so no
   staff card is written for a code the AI opened; (c) `agentSpeaksForCalc` is keyed on the request, not on the owner, so a win

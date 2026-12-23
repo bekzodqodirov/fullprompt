@@ -64,6 +64,13 @@ function managerWriters(): { path: string; chunk: string }[] {
   return out;
 }
 
+/**
+ * The one writer that must NOT stamp: the AI's seat hands a client to a colleague (stage 5 P5). It is always A → B —
+ * its UPDATE demands the seat as the present seller — so his 2a answers it: the cargo stays with whoever it is stamped to.
+ */
+const HAND_OVER = 'src/modules/wms/staff/handover.ts';
+const firstSellerWriters = () => managerWriters().filter((w) => w.path !== HAND_OVER);
+
 describe('naming a client’s first seller stamps his unattributed cargo', () => {
   it('finds both writers it guards', () => {
     const paths = managerWriters().map((w) => w.path);
@@ -71,15 +78,22 @@ describe('naming a client’s first seller stamps his unattributed cargo', () =>
     expect(paths).toContain('scripts/import-clients.ts');
   });
 
+  it('the hand-over is one function, only ever from the seat to somebody else, and stamps nothing', () => {
+    const [writer, ...more] = managerWriters().filter((w) => w.path === HAND_OVER);
+    expect(more).toEqual([]);
+    expect(writer!.chunk).toMatch(/eq\(clients\.salesManagerId, [\w.]*seatId\)/);
+    expect(writer!.chunk).not.toMatch(/stampUnattributedCargo\(/);
+  });
+
   it('every function that writes a client’s seller calls stampUnattributedCargo', () => {
-    const offenders = managerWriters()
+    const offenders = firstSellerWriters()
       .filter((w) => !/\bstampUnattributedCargo\(/.test(w.chunk))
       .map((w) => w.path);
     expect(offenders).toEqual([]);
   });
 
   it('only on NULL → someone: a move from A to B leaves A’s cargo with A (his 2a)', () => {
-    for (const w of managerWriters()) {
+    for (const w of firstSellerWriters()) {
       expect(w.chunk, w.path).toMatch(/!before\.salesManagerId && values\.salesManagerId/);
     }
   });
