@@ -37,3 +37,22 @@ export async function paidM3ByMonth(
   }
   return out;
 }
+
+/**
+ * The paid m³ of ONE seller's prixods — the per-prixod half of the figure
+ * above, over the same cartons, so the cargo list can say which prixod the
+ * KPI already counts as paid.
+ */
+export async function paidM3ByReceipt(
+  exec: Exec,
+  q: { sellerId: string; from: Date; to: Date },
+): Promise<Map<string, number>> {
+  const { cartons } = await paidCargo(
+    exec,
+    { kind: 'stamped', sellerId: q.sellerId, from: q.from, to: q.to, load: KPI_LOAD },
+    { elsewhere: false },
+  );
+  const out = new Map<string, number>();
+  for (const c of cartons) if (c.paid) out.set(c.receiptId, (out.get(c.receiptId) ?? 0) + c.m3);
+  return out;
+}

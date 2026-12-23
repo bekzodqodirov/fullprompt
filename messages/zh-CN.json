@@ -389,7 +389,7 @@
       "none": "该期间无数据。",
       "nobody": "无销售员",
       "cargo": "货物",
-      "upsale": "upsale",
+      "upsale": "加价提成",
       "note": "货物利润记在收货当天的销售员名下；upsale已包含在货价中，不再相加。",
       "truncated": "upsale不完整——该期间报价过多。",
       "inactive": "已停用"
@@ -773,7 +773,9 @@
       "agent_liveness_minutes": "客户在工作时间发消息后若这么多分钟未获回复，向负责人和副手发送一次提醒；0 — 关闭，否则 3 至 120。在 /suhbatlar/ai 修改",
       "agent_avia_days": "空运货物需要几天到达 — 格式如「3-5」；AI 向客户说明此期限（不是承诺）。1 至 60 天；在 /suhbatlar/ai 修改",
       "client_ai_contact": "向没有专属销售的客户显示 AI 销售的 Telegram（机器人里的经理按钮、Mini App）；有销售的客户永远看不到。仅超级管理员可在 /suhbatlar/ai 修改",
-      "lead_assign_ai": "网站咨询（「代购」除外）分配给谁：off — 销售，all — AI 销售（AI 无法接收时 — 给销售）。在线索分配页面修改"
+      "lead_assign_ai": "网站咨询（「代购」除外）分配给谁：off — 销售，all — AI 销售（AI 无法接收时 — 给销售）。在线索分配页面修改",
+      "upsale_seller_pct": "销售获得加价的百分比（1–100）。修改后未支付的提成会重新计算，已支付的不变。",
+      "upsale_seller_pct_from": "比例生效日期（YYYY-MM-DD）。此前的报价仍按 100%。留空表示适用于所有未支付的报价。"
     },
     "driverApp": "司机应用",
     "callsApp": "通话应用",
@@ -803,7 +805,9 @@
     "badValueYesNo": "值无效 — 请填写 true 或 false。未保存任何内容。",
     "badValueLiveness": "值无效 — 填 0（关闭）或 3 至 120 的整数（分钟）。未保存任何内容。",
     "badValueAviaDays": "值无效 — 请按「3-5」格式填写：1 至 60 天，前一个数较小。未保存任何内容。",
-    "badValueSiteAi": "值无效 — 请填写 off 或 all。未保存任何内容。"
+    "badValueSiteAi": "值无效 — 请填写 off 或 all。未保存任何内容。",
+    "badValuePercent": "请输入 1 到 100 的整数，例如 50。",
+    "badValueDay": "请按 YYYY-MM-DD 输入日期，或留空。"
   },
   "audit": {
     "title": "审计日志",
@@ -1012,7 +1016,9 @@
       "workLine": "入库：{receipts} · 已封存核算：{sealed} · 「完成」答复：{answered}",
       "advanceHint": "预支款及欠公司款项见下方「{panel}」。",
       "salaryNotDue": "本月尚未到付款期",
-      "ftlLine": "FTL：{m3} 立方 · {n} 张收货单 — 不计入 KPI"
+      "ftlLine": "FTL：{m3} 立方 · {n} 张收货单 — 不计入 KPI",
+      "whichCargo": "哪些货物",
+      "upsaleFrom": "来自哪些订单"
     },
     "notifMuteNewClient": "新客户地址消息",
     "notifMuteTaxRefund": "🧾 退税（离开中国前）"
@@ -5114,7 +5120,11 @@
     "fifoNotComputed": "核对超时——请刷新页面",
     "notComputedPage": "部分业务的货物付款未能及时核对——未列入待支付。请刷新页面。",
     "paidRule": "交易货物及记在交易上的价格付清后才支付提成。客户的付款从最早的欠款开始冲抵（KPI 规则）。",
-    "cargoFtl": "🚛 FTL"
+    "cargoFtl": "🚛 FTL",
+    "shareOf": "加价 {gross} × {pct}% = {share}",
+    "fromDeal": "订单：",
+    "fromCargo": "对应货物：{n} 个入库单",
+    "shareRule": "销售按设定比例获得加价提成（每行标明比例）。"
   },
   "sellerReport": {
     "title": "销售业绩",
@@ -6055,7 +6065,8 @@
     "salaryUnknown": "工资读取失败",
     "salaryInactive": "已标记为离职——不能设置新工资。如已回来，请点击上方的「重新启用」。",
     "salaryInactiveLogin": "已标记为离职——不能设置新工资。如已回来，由管理员在「管理 → 员工」中重新启用。",
-    "ftlLine": "FTL：{m3} 立方 · {n} 张收货单 — 不计入 KPI"
+    "ftlLine": "FTL：{m3} 立方 · {n} 张收货单 — 不计入 KPI",
+    "whichCargo": "哪些货物"
   },
   "calcSheet": {
     "group": "分组",
@@ -7443,6 +7454,22 @@
       "lead_closed": "线索已关闭。",
       "error": "出错了 — 请重试。"
     }
+  },
+  "sellerCargo": {
+    "title": "{name}：带来的货物",
+    "period": "入库日期",
+    "show": "显示",
+    "hint": "按仓库入库日期列出。合计与 KPI 的立方和公斤一致。“已付款”指客户已付款的货物，KPI 按此发放。",
+    "kpi": "计入 KPI 的货物",
+    "ftl": "🚛 FTL 整车（不计 KPI）",
+    "total": "合计：{n} 个入库单 · {m3} m³ · {kg} kg",
+    "boxes": "{n} 箱",
+    "paid": "已付款",
+    "unpaid": "未付款",
+    "paidPart": "部分已付：{m3} m³",
+    "unmeasured": "缺少公斤或立方",
+    "paidUnknown": "来不及核对货款，请刷新页面。",
+    "none": "此期间没有货物"
   },
   "batchLenta": {
     "filterAll": "全部",
