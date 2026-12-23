@@ -527,11 +527,12 @@ describe('a card his own words go out on counts the same text (final review K3)'
     return out;
   }
 
-  it('the two doors that WRITE a card name the chat; only the ✅ press, which asks the blocks alone, passes null', () => {
+  it('the three doors that WRITE a card name the chat; only the ✅ press, which asks the blocks alone, passes null', () => {
     const calls = ownerPolicyCalls();
     const byFn = new Map(calls.map((c) => [c.fn, c]));
-    // The 💵 draft from his typed figure, and his ✏️ text.
-    for (const door of ['priceDraftFromText', 'submitOwnText']) {
+    // The 💵 draft from his typed figure, his ✏️ text, and (stage 3a P2) a card number typed by a colleague — words no
+    // model wrote, on a card for the pair's ✅.
+    for (const door of ['priceDraftFromText', 'submitOwnText', 'runOwnerTriggered']) {
       const call = byFn.get(door);
       expect(call, door).toBeDefined();
       expect(call!.args, door).toMatch(/peerId/);
@@ -539,7 +540,7 @@ describe('a card his own words go out on counts the same text (final review K3)'
     }
     const nulls = calls.filter((c) => /,\s*null\s*$/.test(c.args.trim()));
     expect(nulls.map((c) => c.fn)).toEqual(['decideDraft']);
-    expect(calls.length).toBe(3);
+    expect(calls.length).toBe(4);
   });
 });
 

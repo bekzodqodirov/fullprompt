@@ -7190,6 +7190,9 @@
       "case_too_long": "Javob juda uzun — qisqaroq yozing.",
       "case_contact": "Javobda manzil yoki telefon bor — uni mijozga «Suhbat meniki» bilan o‘zingiz yozing.",
       "case_masked": "Javobda «(narx — suhbatda)» belgisi qoldi — narxning o‘zini yozing.",
+      "case_colleague_money": "Bu savolga javobda narx yozib bo‘lmaydi — narx hisobning o‘zida aytiladi.",
+      "case_colleague_long": "Javob juda uzun — 600 belgidan oshmasin.",
+      "case_verbatim_shape": "Bu yerga faqat karta raqamini (xohlasangiz egasining ismi bilan) yozing.",
       "case_answered": "Bu savolga javob allaqachon olingan — AI mijozga yozmoqda.",
       "case_over": "Bu savol endi faol emas."
     },

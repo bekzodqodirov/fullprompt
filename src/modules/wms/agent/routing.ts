@@ -61,6 +61,15 @@ export function asksOwnState(question: string): boolean {
   return OWN_STATE.test(question);
 }
 
+/**
+ * Does a colleague's answer speak of THIS customer's cargo or money (judged L4)? By the question's topic, and by the
+ * words of the question and of the answer: a question filed under another label («yukim qani?» as customs) is answered
+ * all the same. Such an answer never goes to a chat nobody proved — «Pulingiz tushdi» holds no figure for a rule to see.
+ */
+export function speaksOfTheirs(topic: AgentTopic, question: string, answer: string): boolean {
+  return topicSpec(topic).proof === 'cargo' || asksOwnState(question) || asksOwnState(answer);
+}
+
 export interface RoutePerson {
   userId: string;
   rank: number;

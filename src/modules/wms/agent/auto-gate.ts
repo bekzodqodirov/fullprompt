@@ -1,6 +1,7 @@
 import type { AgentNightPrices } from '../../platform/settings/service';
 import { destinationUnsaid, isEstimateTool } from './auto-money';
 import { claimsCalcSent } from './calc-claim';
+import { COLLEAGUE_HOLDS, type ColleagueHold } from './colleague';
 import { currencyBesideQuantity } from './digits';
 import type { CalcPriceGateFacts } from './calc-price';
 import type { PolicyCode } from './policy';
@@ -83,6 +84,8 @@ export const AUTO_REFUSALS = [
   'owner_figure',
   'owner_personal',
   'answer_stale',
+  // A colleague's answer (stage 3a P2, judged L4; auto-send `colleagueHoldsOf`).
+  ...COLLEAGUE_HOLDS,
   // The customer complains or asks for a person — the model's label, or the burst's own words (stage 1a, his «shikoyat
   // har doim sizga qoladi»): it takes the slot of the ticked label it replaces.
   'complaint',
@@ -176,6 +179,9 @@ export const AUTO_REFUSAL_WORDS: Record<AutoRefusal, string> = {
   owner_figure: 'javobda odam bergan raqam bor — ko‘rib yuboring',
   owner_personal: 'savolga berilgan javobda boshqa mijoz ma’lumoti bor — ko‘rib yuboring',
   answer_stale: 'AI savolidan keyin mijoz yana yozdi',
+  colleague_relay: 'hodim bergan javob — «Huquqlar»da «So‘rab» turibdi, sizning ✅ kerak',
+  colleague_unproven: 'javob mijozning yuki yoki puli haqida, lekin bu chat kimniki ekani isbotlanmagan',
+  colleague_for_pair: 'hodimning javobida avia, ombor manzili yoki boshqa shahar bor — o‘qib yuboring',
   // J33: the one sentence for it on the card, the page and the morning line.
   complaint: 'mijoz shikoyat yoki menejer so‘radi — sizga qoldi',
   status_unbacked: 'yuk holati tekshirilmagan',
@@ -414,6 +420,8 @@ export interface AutoGateInput {
      * carries is attributed to them, and the reply made of his figure went by itself.
      */
     ownerFigure: boolean;
+    /** What holds a COLLEAGUE's answer for the pair's ✅ (stage 3a P2, judged L4) — empty for every other reply. */
+    colleague: readonly ColleagueHold[];
   };
   /** The customer's burst carried a photo, a voice note or a file. */
   burstMedia: boolean;
@@ -613,6 +621,7 @@ export function autoVerdict(input: AutoGateInput): AutoVerdict {
   if (draft.ledger.some((l) => l.origin === 'owner') || input.money.ownerFigure) hit.add('owner_figure');
   if (input.money.ownerPersonal) hit.add('owner_personal');
   if (input.money.answerStale) hit.add('answer_stale');
+  for (const hold of input.money.colleague) hit.add(hold);
   // The label is free (stage 1a §4.2): what a reply DOES decides — its money by the clause above and his ticks, a
   // calculation by its act and his tick — so the four ordinary kinds are no longer read. One label still decides: a
   // complaint stays his (the arming words promise it: «shikoyat har doim sizga qoladi»), and so does a burst that

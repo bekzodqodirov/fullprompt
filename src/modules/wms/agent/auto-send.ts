@@ -64,6 +64,9 @@ import {
   readAgentConfig,
   type AutoDisarmReason,
 } from './config';
+import { positionOf } from './acts';
+import type { ColleagueHold } from './colleague';
+import { chatIdentity } from './context';
 import type { DecideRefusal } from './decide';
 import type { NewDraft } from './drafts';
 import { gateLoopFor, loopTextOf } from './loop';
@@ -72,10 +75,11 @@ import { readSendCaps } from './send-caps';
 import { isTashkentNight } from './send-step';
 import { sendWindowFor } from './send-window';
 import { cardRecipients, maySpeakForSeat } from './speakers';
+import { topicOfLabel } from './routing';
 import { sendsToday } from './today';
 import { partsOf, partTexts, readingsOf } from './turn';
 import { CATEGORIES } from './tools';
-import { SYSTEM_REPLY_REASONS, type AnswerMark, type DraftPolicyJson, type NoteCode, type SystemReplyReason } from './types';
+import { SYSTEM_REPLY_REASONS, type AnswerMark, type ColleagueMark, type DraftPolicyJson, type NoteCode, type SystemReplyReason } from './types';
 import { answerStale } from './owner-answer';
 
 /**
@@ -524,6 +528,7 @@ export async function autoFactsFor(
       answerStale: fromAnswer ? await answerStaleOf(d, fromAnswer) : false,
       // …and a figure in his answer, whoever the ledger says vouched for it in the reply (his Q2 a ⭐).
       ownerFigure: fromAnswer?.figures === true,
+      colleague: fromAnswer?.colleague ? await colleagueHoldsOf(d, fromAnswer.colleague) : [],
     },
     burstMedia: await burstHadMedia(d),
     calc: calcRead?.facts ?? null,
@@ -606,7 +611,36 @@ function answerMarkOf(raw: unknown): AnswerMark | null {
     questionDraftedAt: typeof m.questionDraftedAt === 'string' ? m.questionDraftedAt : null,
     personal,
     figures: m.figures !== false,
+    ...(m.colleague === undefined ? {} : { colleague: colleagueMarkOf(m.colleague) }),
   };
+}
+
+/** A colleague's mark that cannot be read is one the pair has to look at (fails closed). */
+function colleagueMarkOf(raw: unknown): ColleagueMark {
+  const m = (typeof raw === 'object' && raw !== null ? raw : {}) as Partial<ColleagueMark>;
+  return { topic: topicOfLabel(m.topic), theirs: m.theirs !== false, forPair: m.forPair !== false };
+}
+
+/**
+ * What keeps a colleague's answer from going by itself (stage 3a P2, judged L4), read at the scheduling AND at the press:
+ * the owner's «So‘rab» on the act, an answer about the customer's own cargo or money in a chat nobody has proved — the
+ * proof may be gone since the question was put —, and what only the pair says. Unreadable identity is unproven.
+ */
+async function colleagueHoldsOf(d: Pick<AutoDraftShape, 'managerUserId' | 'peerId'>, mark: ColleagueMark): Promise<ColleagueHold[]> {
+  const holds: ColleagueHold[] = [];
+  if ((await positionOf('relay_answer')) === 'sorab') holds.push('colleague_relay');
+  if (mark.theirs && !(await provenNow(d))) holds.push('colleague_unproven');
+  if (mark.forPair) holds.push('colleague_for_pair');
+  return holds;
+}
+
+async function provenNow(d: Pick<AutoDraftShape, 'managerUserId' | 'peerId'>): Promise<boolean> {
+  try {
+    return (await chatIdentity(d.managerUserId, d.peerId)).cargoAllowed;
+  } catch (err) {
+    logger.warn({ err }, '[agent] auto: the chat’s identity not read');
+    return false;
+  }
 }
 
 /** `answerStale` for a redraft — one that cannot be read is stale (fails closed): the redraft waits for his eye. */

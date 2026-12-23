@@ -7190,6 +7190,9 @@
       "case_too_long": "The answer is too long — write it shorter.",
       "case_contact": "The answer holds an address or a phone — write it to the customer yourself with «The chat is mine».",
       "case_masked": "The answer still holds the «(narx — suhbatda)» mark — write the price itself.",
+      "case_colleague_money": "A price cannot be written in the answer to this question — the calculation itself states it.",
+      "case_colleague_long": "The answer is too long — 600 characters at most.",
+      "case_verbatim_shape": "Write only the card number here (with the holder’s name if you like).",
       "case_answered": "This question is answered already — the AI is writing to the customer.",
       "case_over": "This question is no longer open."
     },

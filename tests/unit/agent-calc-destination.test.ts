@@ -353,7 +353,7 @@ function calcQuote(body: string, destinationTaken: boolean): AutoGateInput {
       unreadNumeral: false,
     },
     tools: [{ name: CALC_PRICE_TOOL, ok: true, estimate: false }],
-    money: { unnamed: false, moved: false, tariffUnconfirmed: false, foreignDestination: false, ownerPersonal: false, answerStale: false, ownerFigure: false },
+    money: { unnamed: false, moved: false, tariffUnconfirmed: false, foreignDestination: false, ownerPersonal: false, answerStale: false, ownerFigure: false, colleague: [] },
     burstMedia: false,
     calc: null,
     calcPrice: { unconfirmed: false, moved: false, foreign: false, media: false, ownerPriced: false, personOffer: false, destinationTaken },

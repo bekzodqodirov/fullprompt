@@ -318,7 +318,7 @@ export async function agentTextSlot(ctx: Context, chatId: bigint, msg: AgentSlot
   if (!plain && msg.replyToMessageId === null) return false;
   const staff = await staffForChat(chatId);
   if (!staff) return false;
-  const { agentCardFor, agentText, answerStillLive, caseStillLive, closedByColleague, editStillLive } = await import('../../wms/agent/bot-door');
+  const { agentCardFor, agentText, answerStillLive, caseStillLive, caseTypedRefusalWords, closedByColleague, editStillLive } = await import('../../wms/agent/bot-door');
   let target: { kind: AgentWait; payload: Record<string, string> } | null = null;
   if (msg.replyToMessageId !== null) {
     // A reply's target is the message it names — the agent prompt's too, newer task wait or not. A swipe-reply to
@@ -385,11 +385,10 @@ export async function agentTextSlot(ctx: Context, chatId: bigint, msg: AgentSlot
       dropWait(chatId, 'agent_case');
       return false;
     }
-    const { answerTextRefusal, answerContactWords } = await import('../../wms/agent/owner-answer');
-    const contact = live ? answerTextRefusal(msg.text) : null;
-    if (contact !== null) {
+    const refused = live ? await caseTypedRefusalWords(staff.id, target.payload.caseId, msg.text) : null;
+    if (refused !== null) {
       await markOnce(await messageKey(ctx, 'wait'));
-      await ctx.reply(answerContactWords(contact, 'take'));
+      await ctx.reply(refused);
       return true;
     }
   }

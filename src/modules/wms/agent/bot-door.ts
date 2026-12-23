@@ -42,9 +42,20 @@ import {
   type WithdrawnReplies,
 } from './decide';
 import type { DraftHand } from './hand';
-import { ANSWER_CONTACT_WORDS, CASE_CONTACT_WORDS, answerContactWords } from './owner-answer';
-import { caseAnswerable, storeCaseAnswer, type CaseAnswerRefusal } from './case-answer';
+import { ANSWER_CONTACT_WORDS, CASE_CONTACT_WORDS, answerContactWords, answerHoldsFigure } from './owner-answer';
+import { routeHoldersOf } from './routes';
+import { positionOf } from './acts';
+import { caseAnswerable, caseTypedRefusal, storeCaseAnswer, type CaseAnswerRefusal, type CaseRefused } from './case-answer';
 import { CASE_STATUS_LINES } from './case-card';
+import { goesVerbatim } from './colleague';
+import {
+  COLLEAGUE_TAKEN,
+  COLLEAGUE_TAKEN_FIGURE,
+  COLLEAGUE_TAKEN_PAIR_FIRST,
+  colleaguePrompt,
+  colleagueRefusalWords,
+  givenBack,
+} from './colleague-words';
 import { CASE_ANSWER_MAX, readCase, type CaseStatus } from './cases';
 import {
   LESSON_WORDS,
@@ -69,6 +80,7 @@ import { knownNamesFor } from './chat-names';
 import { priceDraftFromText, type PriceDraftResult } from './calc-loop';
 import { relayWaitsInChat, withdrawRepliesFor, type RelayBehind } from './drafts';
 import { digestTells, editHidesPrice, NO_KEY_LINE, notifySeatCard, priceWordsFor } from './seat-cards';
+import type { AgentTopic } from './designations';
 import { cardReaders, cardSightOf, mayApproveKnowledge, maySpeakForSeat, type CardSight } from './speakers';
 import { sightWords } from './sight-words';
 import { editAgentCopies, type AgentCopy } from './purge';
@@ -540,8 +552,9 @@ export async function agentPress(staffId: string, op: AgentOp, id: string, diges
       // «✍️ Javob yozish» on a CASE card (stage 1b P2): the press only arms the wait. The answer is the next text, and
       // `storeCaseAnswer` asks every door again when it arrives — the press is no permission for later.
       const r = await caseAnswerable(actor, id);
+      if (!r.ok && r.colleague) return { toast: (await colleagueGone(actor.id, id, r)).slice(0, 190) };
       if (!r.ok) return { toast: caseAnswerWords(r).slice(0, 190), ...(r.code === 'not_question' ? { reply: CASE_ANSWER_WORDS.not_question } : {}) };
-      return { toast: '✍️', reply: CASE_ANSWER_PROMPT, arm: { kind: 'agent_case', payload: { caseId: id.toLowerCase() } } };
+      return { toast: '✍️', reply: r.as === 'colleague' ? colleaguePrompt(r.topic) : CASE_ANSWER_PROMPT, arm: { kind: 'agent_case', payload: { caseId: id.toLowerCase() } } };
     }
     case 'm': {
       // «🙋 Suhbat meniki» on a CASE card: the chat is his for HUMAN_TAKEOVER_HOURS exactly as by the draft card's 🙋 —
@@ -690,6 +703,10 @@ export const CASE_ANSWER_WORDS: Record<CaseAnswerRefusal, string> = {
   empty: ANSWER_WORDS.empty,
   too_long: `Javob juda uzun — ${CASE_ANSWER_MAX} belgidan qisqaroq yozing.`,
   contact: CASE_CONTACT_WORDS,
+  // Said to a colleague only (`colleagueRefusalWords`, which names the figure); here because every code has its words.
+  colleague_money: 'Javobda narx bor — narx hisoblash orqali beriladi. Javobni narxsiz qayta yozing.',
+  colleague_long: 'Javob juda uzun — qisqaroq yozing.',
+  verbatim_shape: 'Faqat karta raqami va egasining ismini yozing.',
 };
 
 /**
@@ -723,6 +740,39 @@ export function caseAnswerWords(r: { code: CaseAnswerRefusal; status?: CaseStatu
   if (r.code === 'not_live' && r.status === 'answered') return CASE_ANSWERED_ALREADY;
   if (r.code === 'not_live' && r.status && r.status !== 'open') return CASE_STATUS_LINES[r.status];
   return CASE_ANSWER_WORDS[r.code];
+}
+
+/** Whose answer won the question, for the words of whoever came after. */
+async function winnerOf(staffId: string, caseId: string): Promise<{ mine: boolean; answeredBy: string | null }> {
+  const by = (await readCase(caseId.toLowerCase()))?.answeredBy ?? null;
+  if (by === null || by === staffId) return { mine: by !== null, answeredBy: null };
+  return { mine: false, answeredBy: (await personNames([by])).get(by) ?? null };
+}
+
+/** A COLLEAGUE's refusal at the case door (3a), with the winner named where the question was answered by somebody. */
+async function colleagueGone(staffId: string, caseId: string, r: CaseRefused): Promise<string> {
+  return colleagueRefusalWords(r, r.code === 'not_live' && r.status ? await winnerOf(staffId, caseId) : undefined);
+}
+
+/**
+ * What his text is refused for BEFORE the bot consumes the wait — a phone, an address, and for a colleague a price, a
+ * card number that is not one, too many words: he writes it again, and his next text is still the answer. Null: let
+ * the store decide.
+ */
+export async function caseTypedRefusalWords(staffId: string, caseId: string | undefined, text: string): Promise<string | null> {
+  if (!caseId) return null;
+  const r = await caseTypedRefusal(await deciderFor(staffId), caseId, text);
+  if (r === null) return null;
+  if (r.colleague) return colleagueRefusalWords(r);
+  return r.contact ? answerContactWords(r.contact, 'take') : null;
+}
+
+/** What a colleague hears for an answer that was taken: whether the head reads it first, and why. */
+async function colleagueTakenWords(topic: AgentTopic, text: string): Promise<string> {
+  if (goesVerbatim(topic, text)) return COLLEAGUE_TAKEN_PAIR_FIRST;
+  if (answerHoldsFigure(text)) return COLLEAGUE_TAKEN_FIGURE;
+  const { answerForPair } = await import('./run');
+  return answerForPair(text) || (await positionOf('relay_answer')) === 'sorab' ? COLLEAGUE_TAKEN_PAIR_FIRST : COLLEAGUE_TAKEN;
 }
 
 /**
@@ -815,6 +865,11 @@ export async function closedByColleague(staffId: string, wait: { draftId?: strin
   }
   const c = wait.caseId ? await readCase(wait.caseId) : null;
   if (!c || c.answeredBy === staffId) return false;
+  // A colleague's place in a question (3a) ends without a press of his own — the climb took it on, another answered,
+  // the chat was taken: whatever closed it, he is told, or his typed answer becomes a code lookup.
+  if (!(await maySpeakForSeat(staffId, c.managerUserId))) {
+    return (await routeHoldersOf(c.id, db)).some((h) => h.userId === staffId.toLowerCase() && !h.released);
+  }
   const by = (c.status === 'closed' ? await caseTakenBy(c.id) : null) ?? c.answeredBy;
   return by !== null && by !== staffId && (await maySpeakForSeat(staffId, c.managerUserId));
 }
@@ -933,9 +988,24 @@ export async function agentText(
     // His answer to a question the AI asked with `ask_owner` (stage 1b P2): stored on the CASE, its relay queued.
     const r = await storeCaseAnswer(actor, target.payload.caseId ?? '', text, messageId ?? null, ctx);
     if (!r.ok) {
+      const caseId = target.payload.caseId ?? '';
+      if (r.colleague) {
+        const own = r.code === 'not_live' && r.status ? (await winnerOf(staffId, caseId)).mine : false;
+        return { text: `${await colleagueGone(staffId, caseId, r)}${own ? '' : `\n\n${givenBack(text)}`}` };
+      }
       if (r.contact) return { text: answerContactWords(r.contact, 'take') };
-      return { text: `${caseAnswerWords(r)}${(await answerWasLost(staffId, target.payload.caseId ?? '', r)) ? ` ${CASE_ANSWER_LOST}` : ''}` };
+      const lost = await answerWasLost(staffId, caseId, r);
+      // A question that was put to colleagues may be won by one the pair has never seen on this card: his name, and
+      // the words back (judged P2-6). A question of 1b's keeps its own sentences.
+      if (r.code === 'not_live' && r.status === 'answered') {
+        const won = await winnerOf(staffId, caseId);
+        if (!won.mine && (await routeHoldersOf(caseId, db)).length > 0) {
+          return { text: `✍️ Bu savolga javob olingan — ${won.answeredBy ?? 'boshqa xodim'} javob berdi.\n\n${givenBack(text)}` };
+        }
+      }
+      return { text: `${caseAnswerWords(r)}${lost ? ` ${CASE_ANSWER_LOST}` : ''}` };
     }
+    if (r.as === 'colleague') return { text: await colleagueTakenWords(r.topic, text) };
     const behind = await relayWaitsInChat(r);
     if (behind !== null) return { text: CASE_ANSWER_WAITS_FOR[behind] };
     return { text: (await mayApproveKnowledge(staffId, r.managerUserId)) ? CASE_ANSWER_TAKEN : ANSWER_TAKEN_NO_KB };

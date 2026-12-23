@@ -7190,6 +7190,9 @@
       "case_too_long": "答案太长——请写短一些。",
       "case_contact": "答案中有地址或电话——请通过「对话归我」亲自发给客户。",
       "case_masked": "答案中仍有「(narx — suhbatda)」标记——请直接写价格。",
+      "case_colleague_money": "回答此问题时不能写价格——价格由计算结果给出。",
+      "case_colleague_long": "答案过长——不要超过 600 个字符。",
+      "case_verbatim_shape": "此处只写卡号（可附持卡人姓名）。",
       "case_answered": "该问题已有答案——AI 正在回复客户。",
       "case_over": "该问题已不再有效。"
     },

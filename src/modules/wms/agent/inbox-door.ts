@@ -31,6 +31,15 @@ const notMine: InboxHandler = async (userId, caseId, _digest, now) => {
     : { toast: 'Bu savol endi sizda emas', closeButtons: true };
 };
 
+/** «✅ Tekshirdim» on a signal: whoever it was sent to (signal-ack.ts). */
+const ack: InboxHandler = async (userId, signalId, _digest, now) => {
+  const { ackSignal } = await import('./signal-ack');
+  const done = await ackSignal(userId, signalId, now);
+  if (done === 'not_yours') return { toast: 'Bu xabar sizga emas' };
+  if (done === 'not_ready') return { toast: 'Server hali yangilanmagan — keyinroq bosing' };
+  return { toast: done === 'acked' ? '✅ Tekshirildi' : 'Allaqachon tekshirilgan', closeButtons: true };
+};
+
 /** Who fills which (docs/ai-toliq/qurish/STAGE-3A-KERNEL.md): P2 — nm, ak · P4 — sc · P5 — gb, ex, cx. */
 const HANDLERS: Record<InboxOp, InboxHandler> = {
   nm: notMine,
@@ -38,7 +47,7 @@ const HANDLERS: Record<InboxOp, InboxHandler> = {
   gb: notBuilt,
   ex: notBuilt,
   cx: notBuilt,
-  ak: notBuilt,
+  ak: ack,
 };
 
 export async function inboxPress(userId: string, op: InboxOp, id: string, digest?: string, now: Date = new Date()): Promise<InboxPressOut> {

@@ -8,7 +8,8 @@ import { isAgentTopic, type AgentTopic } from './designations';
 import { statesMoney } from './lesson-money';
 import { CANCELLED_BY_HOLDER, OUTBOX_TOLD, OUTBOX_UNSETTLED, OUTBOX_WAITING, partKindSql } from './outbox-parts';
 import { personWroteSql } from './person-wrote';
-import { caseRoutedSql, closeRoutes, reopenRoutes } from './routes';
+import { answeredByColleague, caseRoutedSql, climbRoutes, closeRoutes, openRoutesOf, reopenRoutes, routeHoldersOf } from './routes';
+import { seatSpeakers } from './speakers';
 import { OUTBOX_GOING } from './today';
 
 /**
@@ -744,7 +745,8 @@ export async function closeRelayedCase(caseId: string, token: bigint, now: Date)
   return rows.length > 0;
 }
 
-export type ReopenOutcome = 'reopened' | 'superseded' | 'gone';
+/** `handed`: a colleague's answer that could not go — the question is the PAIR's now, whoever it was put to first. */
+export type ReopenOutcome = 'reopened' | 'handed' | 'superseded' | 'gone';
 
 /**
  * An answer no reply could be written from goes back to him: `answered` → `open`, the answer cleared (an open case
@@ -753,10 +755,17 @@ export type ReopenOutcome = 'reopened' | 'superseded' | 'gone';
  * open case per question in a chat, so a run that asked the same while this one was answered has already opened the
  * next case: the reopen then breaks `agent_cases_open_unique`, and this case ends `cancelled` — the open one carries
  * the question (`superseded`). Pool only: that 23505 must not abort a caller's transaction.
+ *
+ * By routes (stage 3a, judged P2-2) an open case without an open place is one nobody is asked — the sweep's climb skips a
+ * case that climbed already. So a COLLEAGUE's answer does not go back to him, who cannot see why it failed: his place
+ * stays closed and the head and the deputy hold the question from here (`handed`, with the climb claimed). A pair's own
+ * answer opens the places it closed, and the pair's where none of them opened.
  */
 export async function reopenAnsweredCase(caseId: string, answerMessageId: bigint, now: Date): Promise<ReopenOutcome> {
   const pinned = () =>
     and(eq(agentCases.id, caseId), eq(agentCases.status, 'answered'), eq(agentCases.answerMessageId, answerMessageId));
+  // Read on the pool BEFORE the transaction; the pin says that the answer judged here is the one taken back.
+  const back = await handBackOf(caseId);
   try {
     return await db.transaction(async (tx) => {
       const rows = await tx
@@ -766,8 +775,14 @@ export async function reopenAnsweredCase(caseId: string, answerMessageId: bigint
         .returning({ id: agentCases.id });
       if (rows.length === 0) return 'gone';
       // The people the answer sent away are asked again (0160). A superseded case keeps them closed: the newer one has its own.
-      await reopenRoutes(caseId, tx);
-      return 'reopened';
+      if (back === null) return 'reopened';
+      if (!back.colleague) {
+        await reopenRoutes(caseId, tx);
+        if ((await openRoutesOf(caseId, tx)).length > 0) return 'reopened';
+      }
+      await climbRoutes(caseId, back.pair, now, tx, { called: false });
+      await claimRoutedEscalation(tx, caseId, now);
+      return back.colleague ? 'handed' : 'reopened';
     });
   } catch (err) {
     if (violatedUnique(err) !== 'agent_cases_open_unique') throw err;
@@ -778,6 +793,20 @@ export async function reopenAnsweredCase(caseId: string, answerMessageId: bigint
       .returning({ id: agentCases.id });
     return rows.length > 0 ? 'superseded' : 'gone';
   }
+}
+
+/** Who takes the question back — null for a case that never went by routes (1b's, whose pair holds its card already). */
+async function handBackOf(caseId: string): Promise<{ colleague: boolean; pair: string[] } | null> {
+  const holders = await routeHoldersOf(caseId, db);
+  if (holders.length === 0) return null;
+  const [row] = await db.select({ by: agentCases.answeredBy, managerUserId: agentCases.managerUserId }).from(agentCases).where(eq(agentCases.id, caseId));
+  if (!row) return null;
+  const s = await seatSpeakers(row.managerUserId);
+  const named = [s.supervisor, s.deputy].filter((x): x is string => x !== null);
+  return {
+    colleague: await answeredByColleague(caseId, row.by, [s.account, s.supervisor, s.deputy], db),
+    pair: named.length > 0 ? named : [s.account],
+  };
 }
 
 /**

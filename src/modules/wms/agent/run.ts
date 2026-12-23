@@ -23,7 +23,7 @@ import { AGENT_LIMITS } from './limits';
 import { loopFactsFor, loopNoticeOnce, loopVerdict, type LoopVerdict } from './loop';
 import { lastOutAny } from './last-out';
 import { detectLocale, dominantScript, greetingLean, uzbekEndingLean, type AgentLocale } from './locale';
-import { askedLocation, customerNumberSources, policyFor, splitUrls, type PolicyMemory } from './policy-input';
+import { askedLocation, customerNumberSources, ownerPolicyFor, policyFor, splitUrls, type PolicyMemory } from './policy-input';
 import { chatBlock, runTail, stableHead } from './prompt';
 import { EDIT_ATTEMPT_BASE, JOB_AGENT_INBOUND, type AgentInboundJob } from './queues';
 import { turnBeganAt } from './outbox-parts';
@@ -46,7 +46,10 @@ import type { AnswerMark, DraftPolicyJson, ForcedQuestion, NoteCode, SystemReply
 import { autoPlanFor, autoShapeOf, calcActArmed, pressNow, priceActArmed, queueHeldPress } from './auto-send';
 import { remindAviaWaits } from './avia-waits';
 import { judgedThroughOf, moveWaitingReply, waitingReplyWords } from './waiting-reply';
+import { CARD_LEAD, FLIGHT_WORD, goesVerbatim } from './colleague';
+import type { AgentTopic } from './designations';
 import { namesForeignPlace } from './destination';
+import { speaksOfTheirs } from './routing';
 import {
   airMentionIn,
   extractNumbers,
@@ -62,7 +65,7 @@ import {
   type NumberSource,
   type TravelMode,
 } from './numbers';
-import { AI_HONEST_LINE, CUSTOMS_OFFER_SENTENCE, hanOnly, nameWordsOf, type PolicyResult } from './policy';
+import { AI_HONEST_LINE, CUSTOMS_OFFER_SENTENCE, hanOnly, isReceivingAddressFact, nameWordsOf, type PolicyResult } from './policy';
 import { AGENT_LOCALES } from './locale';
 import { composeTurn, joinParts, partTexts, partsOfReply, proseOf, readingsOf, type TurnPart } from './turn';
 
@@ -1968,6 +1971,16 @@ export function addsHandOver(c: Pick<ComposeReply, 'replyText' | 'parts'>, hisWo
 }
 
 /**
+ * Must the pair read this colleague's answer before the customer does (stage 3a P2, judged L4)? What only the owner says,
+ * and what no figure gives away: the flight and where its cargo is handed over (his 17 c), one of our receiving
+ * addresses or any call to bring the cargo, a city other than Tashkent (his 19 c). Read off the ANSWER — the reply made
+ * of it is the model's wording, and may have softened the very word.
+ */
+export function answerForPair(text: string): boolean {
+  return FLIGHT_WORD.test(text) || isReceivingAddressFact(text) || addsHandOver({ replyText: text }, '') || namesForeignPlace([text]);
+}
+
+/**
  * After the policy (review R2): a draft the avia guard holds always carries
  * the question — the guard and the card's question are one rule, or a blocked
  * draft sits in «pending» and he is never asked for the address.
@@ -2167,6 +2180,44 @@ function systemLoop(ctx: AgentContext, reason: SystemReplyReason): LoopResult {
     usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
     aviaDays: null,
     turnParts: 1,
+  };
+}
+
+/**
+ * A card number as the person typed it (stage 3a P2, his 21; judged L8): two messages made by the code — what it is, and
+ * the number alone, so the customer copies one message. No model is called: a digit it changed would be somebody else's
+ * card. One message where the setting allows one.
+ */
+function verbatimLoop(ctx: AgentContext, text: string, maxParts: number): LoopResult {
+  const number = text.trim();
+  const turn: TurnPart[] =
+    maxParts >= 2
+      ? [
+          { kind: 'prose', body: CARD_LEAD },
+          { kind: 'prose', body: number },
+        ]
+      : [{ kind: 'prose', body: `${CARD_LEAD} ${number}` }];
+  return {
+    compose: {
+      replyNeeded: true,
+      replyText: joinParts(turn),
+      parts: turn,
+      language: systemLocaleOf(customerLocaleOf(ctx).locale, ctx.customerScript),
+      glossUz: '',
+      category: 'other',
+      confidence: null,
+      needsOwner: false,
+      ownerQuestion: '',
+      nextStep: 'wait',
+      actions: [],
+      usedFactIds: [],
+      citedMessageRefs: [],
+    },
+    tools: [],
+    outcomes: [],
+    usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
+    aviaDays: null,
+    turnParts: turn.length,
   };
 }
 
@@ -2758,6 +2809,10 @@ export async function runOwnerTriggered(
       by?: string | null;
       /** …and what he was asked — as `OwnerAnswerInput.question`. */
       question: string | null;
+      /** The case's topic (stage 3a) — a card number under `card_number` travels as typed. Absent = 1b's case. */
+      topic?: AgentTopic | null;
+      /** Asked by its route, not one of the pair (routes `answeredByColleague`): the reply carries `ColleagueMark`. */
+      colleague?: boolean;
     } | null;
   },
   deps: RunDeps = {},
@@ -2767,7 +2822,8 @@ export async function runOwnerTriggered(
   const config = await readAgentConfig();
   if (!agentRunning(config) || config.ownerUserId !== input.managerUserId) return { outcome: 'skipped', reason: 'agent_off' };
   const callModel = deps.callModel ?? (aiConfigured() ? realCallModel : null);
-  if (!callModel) return { outcome: 'skipped', reason: 'ai_not_configured' };
+  const verbatim = Boolean(input.caseAnswer?.topic && goesVerbatim(input.caseAnswer.topic, input.caseAnswer.text));
+  if (!callModel && !verbatim) return { outcome: 'skipped', reason: 'ai_not_configured' };
   const ctx = await loadContext(input.managerUserId, input.peerId, null);
   const t = now();
   // ONE clock (SPEC-P2-v2 K2): a VED answer's run may answer a line up to a week old, every other run 24 hours —
@@ -2824,7 +2880,8 @@ export async function runOwnerTriggered(
         trigger: input.trigger,
         anchorTgMessageId: ctx.anchor!.tgMessageId,
         sourceKey: input.sourceKey,
-        model: STAFF_MODEL,
+        // No model is called for a card number: the row says so, and bills nothing.
+        model: verbatim ? null : STAFF_MODEL,
       })
       .onConflictDoNothing()
       .returning({ id: agentRuns.id });
@@ -2842,7 +2899,7 @@ export async function runOwnerTriggered(
     const canary = `gsr-${randomBytes(4).toString('hex')}`;
     const act = { priceArmed: await priceActArmed() };
     const persona = await readAgentPersonaName();
-    const loop = await runLoop({
+    const loop = verbatim || !callModel ? verbatimLoop(ctx, input.caseAnswer!.text, await turnPartsAllowed()) : await runLoop({
       ctx,
       config,
       facts,
@@ -2889,7 +2946,8 @@ export async function runOwnerTriggered(
     const hisWords = [answeredQuestion, input.answer?.text, input.caseAnswer?.text].filter(Boolean).join('\n');
     const asHeSaid = hisAnswer && !keptForHim(answeredQuestion) && !addsHandOver(railed, hisWords);
     const ruled = asHeSaid ? railed : withAviaRule(railed, loop, ctx, act);
-    const drafted = withTurn(withStandingAvia(withBotAnswer(ruled, ctx), ctx, { carries }), loop.turnParts);
+    // A card number is no reply of the machine's: no rule rewrites it, adds a line to it or puts a question beside it.
+    const drafted = verbatim ? loop.compose : withTurn(withStandingAvia(withBotAnswer(ruled, ctx), ctx, { carries }), loop.turnParts);
     if (!drafted.replyNeeded && !drafted.needsOwner) {
       settle = { ...settle, outcome: 'no_reply', error: null };
       return { outcome: 'no_reply' };
@@ -2899,16 +2957,18 @@ export async function runOwnerTriggered(
     // his words, and every figure in it must stand on them.
     const caseAnswer = input.caseAnswer ?? null;
     const memory = memoryFor(ctx, loop, facts, canary, answer?.text ?? caseAnswer?.text ?? null);
-    const policy = await policyFor({ managerUserId: ctx.managerUserId, peerId: ctx.peerId, parts: partsOfReply(drafted), memory, strip: stripFor(ctx) });
+    const policy = verbatim
+      ? await ownerPolicyFor(joinParts(partsOfReply(drafted)), memory.ownCodes ?? [], { managerUserId: ctx.managerUserId, peerId: ctx.peerId, strip: stripFor(ctx) })
+      : await policyFor({ managerUserId: ctx.managerUserId, peerId: ctx.peerId, parts: partsOfReply(drafted), memory, strip: stripFor(ctx) });
     const noteCodes: NoteCode[] = [];
-    const c = withAviaGuard(drafted, policy, loop, ctx);
+    const c = verbatim ? drafted : withAviaGuard(drafted, policy, loop, ctx);
     const { actions, notes } = validateActions(c, ctx, loop.outcomes, t, noteCodes);
     const many = settleCalcPrices(memory, c);
     if (many) {
       notes.push(many);
       noteCodes.push('calc_price_many');
     }
-    const rail = railNote(ctx, c);
+    const rail = verbatim ? null : railNote(ctx, c);
     if (rail) {
       notes.push(rail);
       noteCodes.push('rail');
@@ -2966,6 +3026,15 @@ export async function runOwnerTriggered(
             // as it was then, and the burst as it was then. A change of either after it is a wording he never answered.
             questionAnchorEditedAt: caseAnswer.burstSeenAt?.toISOString() ?? null,
             questionDraftedAt: caseAnswer.burstSeenAt?.toISOString() ?? null,
+            ...(caseAnswer.colleague
+              ? {
+                  colleague: {
+                    topic: caseAnswer.topic ?? 'supervisor',
+                    theirs: speaksOfTheirs(caseAnswer.topic ?? 'supervisor', caseAnswer.question ?? '', caseAnswer.text),
+                    forPair: answerForPair(caseAnswer.text),
+                  },
+                }
+              : {}),
           })
         : null;
     const lesson = input.lesson ?? null;
@@ -2985,6 +3054,7 @@ export async function runOwnerTriggered(
       calcAnswer,
       calcCardLine: calcCardLineOf(loop.outcomes),
       caseRelay: input.caseRelay ?? null,
+      verbatim,
       cardSince: answer?.questionAnchor ?? caseAnswer?.questionAnchor ?? null,
     };
     // His answer's redraft carries a plan (§2.2), and the VED answer's price (SPEC-P2-v2 §2.3), and his answer to the
@@ -2992,7 +3062,8 @@ export async function runOwnerTriggered(
     // rewrite carries none (§3.4), and neither does a hand-back's question.
     // A lesson's rewrite never carries one, even of a VED answer's card (fix pass 4): he has just judged it wrong.
     const autoPlan =
-      !lesson && (answer || calcAnswer || caseAnswer) ? await autoPlanFor({ draft: autoShapeOf(draftFromRun(draftInput)), tools: loop.tools, now: now() }) : null;
+      // …and never a card number's (judged L8): the pair's ✅, every time.
+      !lesson && !verbatim && (answer || calcAnswer || caseAnswer) ? await autoPlanFor({ draft: autoShapeOf(draftFromRun(draftInput)), tools: loop.tools, now: now() }) : null;
     if (autoPlan?.cardNotes?.length) {
       notes.push(...autoPlan.cardNotes);
       noteCodes.push(...(autoPlan.cardNoteCodes ?? []));

@@ -76,16 +76,19 @@ export async function openRoutes(caseId: string, routes: readonly NewRoute[], tx
  * them. Unlike `openRoutes` a place that was CLOSED is opened again as a `climb` one — somebody who had given the question
  * back, or whose answer could not be used, is asked now as the head he is; a place still open is left alone, so nobody
  * who already holds the card is rung for it twice. Returns whom a card is owed to.
+ *
+ * `called: false` — the caller queues no card itself: a new place waits for `deliverCaseRoutes`, and one who was called
+ * before keeps his stamp (his copy is redrawn, and the notice that says why the question is back is the caller's).
  */
-export async function climbRoutes(caseId: string, userIds: readonly string[], now: Date, tx: Tx): Promise<string[]> {
+export async function climbRoutes(caseId: string, userIds: readonly string[], now: Date, tx: Tx, opts: { called: boolean } = { called: true }): Promise<string[]> {
   if (userIds.length === 0 || !(await agentInboxReadyOn(tx))) return [];
   if (!(await lockOpenCase(caseId, tx))) return [];
   const rows = await tx
     .insert(agentCaseRoutes)
-    .values([...new Set(userIds)].map((userId) => ({ caseId, userId, step: 'climb', notifyAfter: now, notifiedAt: now })))
+    .values([...new Set(userIds)].map((userId) => ({ caseId, userId, step: 'climb', notifyAfter: now, notifiedAt: opts.called ? now : null })))
     .onConflictDoUpdate({
       target: [agentCaseRoutes.caseId, agentCaseRoutes.userId],
-      set: { step: 'climb', notifyAfter: now, notifiedAt: now, closedAt: null, answeredAt: null, releasedAt: null },
+      set: { step: 'climb', notifyAfter: now, ...(opts.called ? { notifiedAt: now } : {}), closedAt: null, answeredAt: null, releasedAt: null },
       setWhere: isNotNull(agentCaseRoutes.closedAt),
     })
     .returning({ userId: agentCaseRoutes.userId });
@@ -285,6 +288,17 @@ export async function reopenRoutes(caseId: string, tx: Tx): Promise<void> {
     .update(agentCaseRoutes)
     .set({ closedAt: null, answeredAt: null })
     .where(and(eq(agentCaseRoutes.caseId, caseId), isNotNull(agentCaseRoutes.closedAt), isNull(agentCaseRoutes.releasedAt)));
+}
+
+/**
+ * Was the answer a COLLEAGUE's — somebody the question was put to, who does not speak for the account? Asked of the ROW:
+ * an answer given in the pair's own flow (no places at all) is never one, whoever has been taken off the pair since.
+ */
+export async function answeredByColleague(caseId: string, answeredBy: string | null, pair: readonly (string | null)[], handle: Db | Tx): Promise<boolean> {
+  if (answeredBy === null) return false;
+  const by = answeredBy.toLowerCase();
+  if (pair.some((p) => p?.toLowerCase() === by)) return false;
+  return (await routeHoldersOf(caseId, handle)).some((h) => h.userId.toLowerCase() === by);
 }
 
 /** This person's OPEN place in the case — what a door asks («may he press, may he answer?»). Null: none. */

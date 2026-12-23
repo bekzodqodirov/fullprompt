@@ -103,7 +103,7 @@ function input(kind: Kind, cats: string[], night: AgentNightPrices, at: Date, me
       unreadNumeral: false,
     },
     tools,
-    money: { unnamed: false, moved: false, tariffUnconfirmed: false, foreignDestination: false, ownerPersonal: false, answerStale: false, ownerFigure: false },
+    money: { unnamed: false, moved: false, tariffUnconfirmed: false, foreignDestination: false, ownerPersonal: false, answerStale: false, ownerFigure: false, colleague: [] },
     burstMedia: media !== 'none',
     calc: kind === 'calc' ? { unproven: false, foreign: false, refused: false, recent: false, fileMissing: false } : null,
     calcPrice: vedPriced ? { unconfirmed: false, moved: false, ownerPriced: false, personOffer: false, foreign: false, media: media === 'newer' } : null,

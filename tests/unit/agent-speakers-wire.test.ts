@@ -25,6 +25,7 @@ const DIRECT_SITES: Readonly<Record<string, { n: number; who: string }>> = {
   'case-card.ts': { n: 2, who: 'a question card: `cardRecipients` on the claim’s transaction; the deputy’s copy when it climbs' },
   // Stage 3a P1: the people of a TOPIC are no readers of the account's cards — each gets his own copy, by name.
   'case-route-job.ts': { n: 2, who: 'a question put to its topic’s people, one by one (their open places); the climb to the pair, whoever of the two is named' },
+  'case-answer-job.ts': { n: 1, who: 'one line to the COLLEAGUE whose answer did not reach the customer — no reader of the account’s cards; the pair hears it through the helper' },
   'escalate.ts': { n: 1, who: 'a draft card’s climb: the deputy’s own copy, after `seatSpeakers` names him under the lock' },
   'auto-send.ts': {
     n: 3,

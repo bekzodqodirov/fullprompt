@@ -62,7 +62,7 @@ function eligible(): AutoGateInput {
       unreadNumeral: false,
     },
     tools: [],
-    money: { unnamed: false, moved: false, tariffUnconfirmed: false, foreignDestination: false, ownerPersonal: false, answerStale: false, ownerFigure: false },
+    money: { unnamed: false, moved: false, tariffUnconfirmed: false, foreignDestination: false, ownerPersonal: false, answerStale: false, ownerFigure: false, colleague: [] },
     burstMedia: false,
     calc: null,
     calcPrice: null,
@@ -185,6 +185,10 @@ const ONE_CHANGE: Record<AutoRefusal, (i: AutoGateInput) => void> = {
   owner_figure: (i) => (i.draft.ledger = [{ kind: 'duration', origin: 'owner', tool: null, role: null }]),
   owner_personal: (i) => (i.money.ownerPersonal = true),
   answer_stale: (i) => (i.money.answerStale = true),
+  // A colleague's answer (stage 3a P2): the act on «So‘rab», an unproven chat, a word only the pair says.
+  colleague_relay: (i) => (i.money.colleague = [...i.money.colleague, 'colleague_relay']),
+  colleague_unproven: (i) => (i.money.colleague = [...i.money.colleague, 'colleague_unproven']),
+  colleague_for_pair: (i) => (i.money.colleague = [...i.money.colleague, 'colleague_for_pair']),
   // DELIBERATE EDIT (stage 1a §6.2): the ticked label is gone; a complaint — the model's own label — stays his.
   complaint: (i) => (i.draft.category = 'complaint'),
   status_unbacked: (i) => (i.draft.category = 'status'),

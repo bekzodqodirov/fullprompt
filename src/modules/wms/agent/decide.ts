@@ -1273,7 +1273,9 @@ export async function decideDraft(
   const p = (d.policy ?? {}) as Partial<DraftPolicyJson>;
   // His own words — typed, or the offer text made from his typed price — pass
   // the owner subset; the machine's pass the whole policy again.
-  const policy = d.finalBody || d.kind === 'price'
+  // So does a card number carried as a colleague typed it (stage 3a P2): sixteen digits no source vouches for, and the
+  // ✅ of the pair is the whole check.
+  const policy = d.finalBody || d.kind === 'price' || p.verbatim === true
     ? // The press asks only the blocks; the same-text warning was on the card he pressed.
       await ownerPolicyFor(body, p.memory?.ownCodes ?? [], null)
     : p.memory

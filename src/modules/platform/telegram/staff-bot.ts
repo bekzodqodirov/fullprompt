@@ -1047,6 +1047,11 @@ function agentButtons(type: string, payload: Record<string, unknown>): BotButton
       ],
     ];
   }
+  // A signal's one press (stage 3a): it leaves the inbox of everybody it was sent to.
+  if (type === 'AgentSignal') {
+    const signalId = typeof payload.signalId === 'string' && UUID.test(payload.signalId) ? payload.signalId.toLowerCase() : null;
+    return signalId && payload.ackable === true ? [[{ text: '✅ Tekshirdim', callback_data: `aq:ak:${signalId}` }]] : null;
+  }
   // The website table's 14-day notice (0148, spec §1.6): «✅ Tarif to'g'ri» vouches for the column it was sent with.
   if (type === 'AgentTariffNotice') {
     const holder = typeof payload.holderId === 'string' && UUID.test(payload.holderId) ? payload.holderId : null;

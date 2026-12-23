@@ -1,5 +1,6 @@
 import type { CalcFacts, CalcSection } from '../calc/intake';
 import type { CaseRelayMark } from './anchor-clock';
+import type { AgentTopic } from './designations';
 import type { LessonSetMark } from './lesson-rules';
 import type { PolicyMemory } from './policy-input';
 import type { PolicyResult } from './policy';
@@ -200,6 +201,11 @@ export interface DraftPolicyJson {
    */
   caseRelay?: CaseRelayMark;
   /**
+   * The reply is a card number carried exactly as a person typed it (stage 3a P2, judged L8): no model wrote or read it,
+   * and no rule about the machine's figures applies — the pair's ✅ is the check, every time. Code alone sets it.
+   */
+  verbatim?: true;
+  /**
    * What the reply settled on the card once it was SENT (SPEC-P2-v2 §2.4, §3.2; after-sent.ts) — the after-sent job's
    * last step writes it: its absence on a sent row is what the sweep's net re-queues. `offer` = the holder's card lines
    * («💳 Kartaga yozildi: 1 359 $» or why not), `stage` = the stage step's outcome code (for the record). Since stage 1b
@@ -333,7 +339,21 @@ export interface OwnerAnswer {
   by?: string;
 }
 
+/**
+ * A COLLEAGUE gave the answer — somebody asked by the case's route, not the pair (stage 3a P2, judged L4). Judged when
+ * the relay is written and again when it is about to go by itself.
+ */
+export interface ColleagueMark {
+  topic: AgentTopic;
+  /** The answer speaks of the customer's own cargo or money (routing `speaksOfTheirs`): only a proven chat hears it. */
+  theirs: boolean;
+  /** It names the flight, one of our addresses, a hand-over or another city — the pair reads it first (run `answerForPair`). */
+  forPair: boolean;
+}
+
 export interface AnswerMark {
+  /** Present when the answer is a colleague's; absent for the pair's own, and for every answer of stage 1b. */
+  colleague?: ColleagueMark;
   /** The question draft his ✍️ answer answered (§2.2) — '' when the question was a case (`caseId`), never a draft. */
   questionDraftId: string;
   /**
