@@ -29,6 +29,7 @@ import {
   type AgentNightPrices,
 } from '../../platform/settings/service';
 import { tashkentDay, tashkentDayStart } from '../../platform/time/tashkent';
+import { unreadOnlySql } from './read-store';
 import { AGENT_LIMITS } from './limits';
 import { listenerIsCurrent, readGuard } from '../crm/account-guard';
 import { ANSWER_STALE_NOTE, AUTO_DISARM_WORDS, autoTakeBackable } from './auto-card';
@@ -80,7 +81,7 @@ import { addressAnchorsOf, statesChinaAddress } from './policy';
 import { rightUsesOf, type RightUse } from './right-list';
 import { storedRights } from './rights';
 import { GS_REMINDER } from './seed-kb';
-import { partsOf, partTexts, readingsOf } from './turn';
+import { isReadback, partsOf, partTexts, readingsOf } from './turn';
 import { CATEGORIES } from './tools';
 import { SYSTEM_REPLY_REASONS, type AnswerMark, type DraftPolicyJson, type NoteCode, type SystemReplyReason } from './types';
 import { answerStale } from './owner-answer';
@@ -360,17 +361,19 @@ export async function autoPressedToday(managerUserId: string, now: Date): Promis
  * Did the customer's burst — his lines since our last ANSWER, up to the one
  * the draft answers — carry a photo, a voice note or a file? (§18.3: a message
  * that came with one never goes by itself.) Read from the stored chat, the
- * context's own measure (`has_media`), at the scheduling and at the press. A
+ * context's own measure (`has_media`), at the scheduling and at the press — less a line whose every file the AI READ
+ * (stage 2a, `unreadOnlySql`). A
  * holding line of ours answered nothing and ends no burst (stage 1b P2,
  * `burstStartSql` — the context's `burstSince` in SQL).
  */
 async function burstHadMedia(d: Pick<AutoDraftShape, 'managerUserId' | 'peerId' | 'anchorTgMessageId'>): Promise<boolean> {
+  const read = await unreadOnlySql();
   const rows = await db.execute<{ media: boolean }>(sql`
     SELECT EXISTS (
       SELECT 1 FROM tg_messages m
         LEFT JOIN tg_message_flags f ON f.message_id = m.id
        WHERE m.manager_user_id = ${d.managerUserId}::uuid AND m.peer_id = ${String(d.peerId)}::bigint
-         AND m.direction = 'in' AND m.has_media AND f.deleted_at IS NULL
+         AND m.direction = 'in' AND m.has_media AND f.deleted_at IS NULL ${read}
          AND m.tg_message_id <= ${String(d.anchorTgMessageId)}::bigint
          AND m.tg_message_id > ${burstStartSql(d)}
     ) AS media`);
@@ -500,6 +503,7 @@ export async function autoFactsFor(
       // messages it goes as, for the facts asked per money part (`destinationUnsaid`, stage 1b §6.2).
       body: joinedBody(d),
       parts: partTexts(partsOf(d)),
+      readbackChars: partsOf(d).filter(isReadback).reduce((n, p) => n + p.body.length, 0),
       confidence: confidenceOf(d.confidence),
       ledger: ledgerLinesOf(policy.ledger),
       hasEstimate: memory?.hasEstimate === true,
@@ -1560,7 +1564,7 @@ export async function settleAutoPressInTx(tx: Tx, draftId: string, at: Date, don
     .returning({ id: agentAutoVerdicts.draftId });
   if (rows.length === 0) return false;
   // «Nazoratda — har biri ro'yxatingizga tushadi» is a promise, so the row is written in the approval itself: a reply
-  // that went is on the list, and one that did not is not. An empty list writes nothing (0160 not there yet).
+  // that went is on the list, and one that did not is not. An empty list writes nothing (0161 not there yet).
   if (done && done.uses.length > 0) {
     await tx
       .insert(agentActionUses)

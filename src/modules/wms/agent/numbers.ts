@@ -91,8 +91,12 @@ export type MoneyRole = 'total' | 'rate' | 'balance';
  * fact (`companySaid`), read like a fact (`ownerAnswerSources`), and for ONE redraft only: it lives in that draft's
  * stored memory and nowhere else. A line it vouches for is the auto layer's `owner_figure` — his figure always comes
  * back to him as a card, never by itself.
+ *
+ * `read` / `heard` (stage 2, STAGE-2 §4.0): a figure read off the customer's file or heard in a voice note that the
+ * customer has NOT confirmed in text. The customer's side, never the company's word — and a guess: a reply stating one
+ * is a warning (`unconfirmed_reading`), so it never goes by itself, and no tool takes one.
  */
-export type SourceOrigin = 'tool' | 'kb' | 'customer' | 'owner';
+export type SourceOrigin = 'tool' | 'kb' | 'customer' | 'owner' | 'read' | 'heard';
 
 export interface NumberSource {
   value: number;

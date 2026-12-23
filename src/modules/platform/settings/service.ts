@@ -351,6 +351,20 @@ export const SETTING_DEFAULTS = {
    */
   agent_holding_on: true,
   /**
+   * The full AI seller's stage 2a «Ko'radi» (docs/ai-toliq/qurish/STAGE-2.md §3) — own-door keys of /suhbatlar/ai, as
+   * 1b's. Whether the AI reads the photos, PDFs and spreadsheets a customer sends. Ships OFF: he ticks it. Programs,
+   * archives and macro workbooks are never opened, whatever this says (platform/files/unsafe.ts).
+   */
+  agent_read_files: false,
+  /** Paid readings a Tashkent day; an exactly-read simple Excel is free and not counted. 0 or unreadable = none (a cap on a bill fails closed). */
+  agent_read_daily_limit: 100,
+  /** …of them, by the stronger and dearer reader (a second look). */
+  agent_read_heavy_daily_limit: 20,
+  /** …and in one chat: one customer cannot spend the day. */
+  agent_read_chat_daily_limit: 10,
+  /** Which reader sees a photo or a PDF first: `fast`, or `heavy` when the paper trial says the fast one misreads. */
+  agent_read_first_tier: 'fast' as 'fast' | 'heavy',
+  /**
    * The separate reply checker (stage 3b, docs/ai-toliq/qurish/STAGE-3B.md §3.3), an OWN-DOOR written on
    * /suhbatlar/ai/huquqlar by `mayGovernAgent`. `old` = the code's bans alone; `shadow` = the bans still decide and
    * the checker's verdict is only written down beside theirs. It ships `old`: nothing is asked and nothing is billed.
@@ -517,6 +531,12 @@ export const SETTING_VALIDATORS: Partial<Record<SettingKey, (raw: string) => boo
   agent_work_days: (raw) => workDaysRange(raw) !== null,
   agent_turn_max_parts: (raw) => wholeIn(raw, 1, AGENT_1B_BOUNDS.turnPartsMax),
   agent_holding_on: yesNoValid,
+  // Stage 2a (STAGE-2.md §3).
+  agent_read_files: yesNoValid,
+  agent_read_daily_limit: (raw) => wholeIn(raw, 0, 1000),
+  agent_read_heavy_daily_limit: (raw) => wholeIn(raw, 0, 1000),
+  agent_read_chat_daily_limit: (raw) => wholeIn(raw, 0, 100),
+  agent_read_first_tier: (raw) => raw === 'fast' || raw === 'heavy',
   // Stage 3b: the checker's own four.
   agent_guard_mode: (raw) => (GUARD_MODES as readonly string[]).includes(raw),
   agent_reviewer_tier: (raw) => (REVIEWER_TIERS as readonly string[]).includes(raw),
@@ -553,6 +573,12 @@ export const OWN_DOOR_KEYS = {
   agent_work_days: 'agentAi',
   agent_turn_max_parts: 'agentAi',
   agent_holding_on: 'agentAi',
+  // Stage 2a: the «O‘qilganlar» card's boxes.
+  agent_read_files: 'agentAi',
+  agent_read_daily_limit: 'agentAi',
+  agent_read_heavy_daily_limit: 'agentAi',
+  agent_read_chat_daily_limit: 'agentAi',
+  agent_read_first_tier: 'agentAi',
   agent_guard_mode: 'agentAi',
   agent_reviewer_tier: 'agentAi',
   agent_reviewer_strong_tier: 'agentAi',

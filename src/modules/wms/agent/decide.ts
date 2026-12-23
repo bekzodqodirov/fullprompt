@@ -680,7 +680,7 @@ async function landCalc(
   const notKept = (await missingChatFiles(d.managerUserId, d.peerId, d.id)).length;
   const material = [
     ...cited.filter((m) => (m.body ?? '').trim() !== '').map(dated),
-    ...filesMaterialLine(files.copied, notKept + files.failed),
+    ...filesMaterialLine(files.copied, notKept + files.failed, files.programs),
   ];
   const [me] = await db.select({ name: users.fullName }).from(users).where(eq(users.id, actor.id));
   const client = identity.clientId
@@ -716,6 +716,7 @@ async function landCalc(
       // His third set «3»: cargo from China or a place we have no warehouse in is priced from ours —
       // the VED reads what the customer was told. `=== true`: an action stored before it carries none.
       ...(action.fromOurWarehouse === true ? ['Narx Xitoydagi omborimizdan; zavoddan omborgacha olib kelish alohida.'] : []),
+      ...(action.fromFile === true ? ['Tovarlar mijoz yuborgan fayldan o‘qildi (AI o‘qidi, mijoz yozma tasdiqladi) — asl fayl ilovada, tekshiring.'] : []),
       // His «T a»: a truck job whose destination was not read took Tashkent — the VED reads that it was taken and is
       // sent to the customer's words; one that was read shows the words it was read from (the lead's ruling on the T
       // check: a wrong reading must be visible where the VED works).

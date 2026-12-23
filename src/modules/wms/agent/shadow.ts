@@ -8,14 +8,17 @@ import { clipText } from '../../platform/telegram/format';
 import { tashkentDay, tashkentDayStart } from '../../platform/time/tashkent';
 import { mayArmAuto } from './auto-send';
 import { cardDigest, digestBody, joinedBody } from './card';
-import { agentGuardReady } from './config';
+import { agentGuardReady, agentSensesReady } from './config';
 import { disagreeOf, oldSideOf, type Disagree } from './guard-compare';
 import type { LedgerEntry } from './numbers';
 import type { PolicyHit } from './policy';
 import { JOB_AGENT_REVIEW, type AgentReviewJob } from './queues';
+import { sheetLine } from './read-sheet';
+import { chatReadbacks } from './read-store';
 import { askReviewer, type ReviewResult } from './reviewer';
 import { REVIEWER_VERSION, type ReviewInput } from './reviewer-prompt';
-import { partsOf, partTexts } from './turn';
+import { saidText } from './said';
+import { isReadback, joinParts, partsOf, partTexts } from './turn';
 import { chatHrefOf, draftsSeenBy, type WebViewer } from './web-page';
 
 /**
@@ -42,19 +45,26 @@ export async function queueReview(draftId: string): Promise<void> {
   }
 }
 
-/** The customer's lines since our last one, oldest first — what the reply was written to. */
+/**
+ * The customer's lines since our last one, oldest first — what the reply was written to. A «ha» that confirmed what was
+ * read off their paper carries its figures (`saidText`): without them the checker would call the kilos unbacked.
+ */
 async function customerSaid(d: { managerUserId: string; peerId: bigint; createdAt: Date }): Promise<string> {
   const rows = await db
-    .select({ body: tgMessages.body, direction: tgMessages.direction })
+    .select({ body: tgMessages.body, direction: tgMessages.direction, tg: tgMessages.tgMessageId })
     .from(tgMessages)
     .where(and(eq(tgMessages.managerUserId, d.managerUserId), eq(tgMessages.peerId, d.peerId), lte(tgMessages.sentAt, d.createdAt)))
     .orderBy(desc(tgMessages.sentAt), desc(tgMessages.tgMessageId))
     .limit(20);
   const ours = rows.findIndex((r) => r.direction === 'out');
+  const readbacks = (await agentSensesReady()) ? await chatReadbacks(d.managerUserId, d.peerId, d.createdAt) : [];
+  const confirmed = new Map(
+    readbacks.flatMap((b) => (b.status === 'confirmed' && b.answerTgMessageId !== null ? [[b.answerTgMessageId, sheetLine(b.sheet)] as const] : [])),
+  );
   return rows
     .slice(0, ours === -1 ? rows.length : ours)
     .reverse()
-    .map((r) => r.body?.trim() || '[file, photo or voice]')
+    .map((r) => saidText({ body: r.body?.trim() ?? '', confirmed: confirmed.get(r.tg) ?? null }) || '[file, photo or voice]')
     .join('\n');
 }
 
@@ -75,7 +85,10 @@ export async function reviewDraft(
   if (!d || d.kind !== 'reply') return 'not_found';
   // What the MACHINE wrote: a person's own words typed over it since are not on trial.
   const written = { ...d, finalBody: null };
-  const reply = joinedBody(written).trim();
+  // The «O‘qiganim» block is the customer's own paper said back by the CODE (stage 2a): its figures are no claim of ours
+  // and stand in no ledger, so the checker reads the rest of the turn, as the policy does.
+  const parts = partsOf(written).filter((p) => !isReadback(p));
+  const reply = joinParts(parts).trim();
   const policy = (d.policy ?? {}) as { blocks?: PolicyHit[]; warnings?: PolicyHit[]; ledger?: LedgerEntry[]; system?: unknown };
   // A tayyor matn is the company's own fixed sentence: nothing in it can be wrong today that was right yesterday.
   if (!reply || policy.system) return 'no_review_needed';
@@ -96,7 +109,7 @@ export async function reviewDraft(
   const actions = Array.isArray(d.actions) ? (d.actions as { type?: unknown }[]) : [];
   const input: ReviewInput = {
     reply,
-    parts: partTexts(partsOf(written)).length,
+    parts: partTexts(parts).length,
     customer: await customerSaid(d),
     language: d.language,
     manifest: ledger.map((e) => ({ raw: e.raw, kind: e.kind, origin: e.origin ?? null, tool: e.tool ?? null })),

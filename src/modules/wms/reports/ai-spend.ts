@@ -2,7 +2,7 @@ import { sql, type SQL } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
 import { approxMicroUsd } from '../../platform/ai/model';
 import { logger } from '../../platform/logger';
-import { agentGuardReady } from '../agent/config';
+import { agentGuardReady, agentSensesReady } from '../agent/config';
 
 /**
  * What the machine cost over a window — the evening summary's «🤖 AI» line
@@ -10,7 +10,7 @@ import { agentGuardReady } from '../agent/config';
  *
  * THREE ledgers hold model usage and they know three different things, so
  * the reader is honest about each instead of printing one smaller number as
- * if it were the bill (the reply checker's calls, 0160, count inside the
+ * if it were the bill (the reply checker's calls, 0161, count inside the
  * salesman's own ledger):
  *
  *  · `ai_calc_passes` — the AI VED's calls, «Oldingi narx»'s 🤖, the Bojxona
@@ -172,7 +172,7 @@ async function calcPart(from: Date, to: Date): Promise<AiSpendPart> {
 }
 
 /**
- * The AI sotuvchi's separate checker (`agent_reviews`, 0160) — part of the AI sotuvchi's own bill, its exam included.
+ * The AI sotuvchi's separate checker (`agent_reviews`, 0161) — part of the AI sotuvchi's own bill, its exam included.
  * Dollars are frozen on the row; one whose usage was never told (it timed out) is counted and unpriced.
  */
 async function reviewGroups(from: Date, to: Date): Promise<SpendGroup[]> {
@@ -208,7 +208,35 @@ async function agentPart(from: Date, to: Date): Promise<AiSpendPart> {
        AND (${spent} > 0 OR outcome = 'error')
      GROUP BY model
   `)) as unknown as Row[];
-  return spendOf([...groupsOf(rows), ...(await reviewGroups(from, to))]);
+  return spendOf([...groupsOf([...rows, ...(await readingRows(from, to))]), ...(await reviewGroups(from, to))]);
+}
+
+/**
+ * The files the agent read (0160) — the same agent's money, so the same line. A table reader spends nothing. Read apart
+ * and caught: a server one migration behind, or this read failing, must not lose the runs' own figures.
+ */
+async function readingRows(from: Date, to: Date): Promise<Row[]> {
+  try {
+    if (!(await agentSensesReady())) return [];
+    return (await db.execute(sql`
+      SELECT model,
+             count(*)::int AS calls,
+             coalesce(sum(cost_usd), 0)::float8 AS frozen_usd,
+             0::int AS unrecorded,
+             count(*) FILTER (WHERE cost_usd IS NULL)::int AS token_calls,
+             coalesce(sum(input_tokens) FILTER (WHERE cost_usd IS NULL), 0)::bigint AS input_tokens,
+             coalesce(sum(output_tokens) FILTER (WHERE cost_usd IS NULL), 0)::bigint AS output_tokens,
+             0::bigint AS cache_read_tokens, 0::bigint AS cache_write_tokens
+        FROM agent_readings
+       WHERE ${inWindow(sql`settled_at`, from, to)}
+         AND reader IS DISTINCT FROM 'table'
+         AND (cost_usd IS NOT NULL OR coalesce(input_tokens, 0) + coalesce(output_tokens, 0) > 0)
+       GROUP BY model
+    `)) as unknown as Row[];
+  } catch (err) {
+    logger.warn({ err }, '[ai-spend] file readings not read');
+    return [];
+  }
 }
 
 async function assistantPart(from: Date, to: Date): Promise<AiSpendPart> {

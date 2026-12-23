@@ -55,7 +55,8 @@ export async function judgedThroughOf(
         eq(agentRuns.trigger, 'inbound'),
         lte(agentRuns.anchorTgMessageId, anchorId),
         notInArray(agentRuns.outcome, opts.finished ? ['reserved', 'error'] : ['stood_down', 'error']),
-        sql`NOT (${agentRuns.outcome} = 'refused' AND ${agentRuns.error} IS NOT DISTINCT FROM 'not_newest')`,
+        // …and not the row of a line that waits for its file to be read (stage 2a): the run it is woken for judges it.
+        sql`NOT (${agentRuns.outcome} = 'refused' AND coalesce(${agentRuns.error}, '') IN ('not_newest', 'reading_wait'))`,
       ),
     );
   return row?.anchor == null ? null : BigInt(row.anchor);

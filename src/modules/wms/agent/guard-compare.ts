@@ -91,6 +91,8 @@ export const POLICY_SIDE = {
   gloss_missing: 'data',
   avia_address: 'words',
   avia_maybe: 'data',
+  // A figure read off a file and not yet confirmed (stage 2a): where it came from is a fact, not a wording.
+  unconfirmed_reading: 'data',
 } as const satisfies Record<PolicyCode, Side>;
 
 export type Disagree = 'none' | 'old_stop_new_go' | 'old_go_new_stop';

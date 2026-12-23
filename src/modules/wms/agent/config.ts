@@ -316,6 +316,42 @@ export function __pretendAgentEngineBehind(): void {
   engineReady = false;
 }
 
+let sensesReady = false;
+let sensesBehind = false;
+
+/**
+ * Does 0160 exist — stage 2a «Ko'radi» (docs/ai-toliq/qurish/STAGE-2.md §3)? Its two tables: what was read off a file,
+ * and what the customer said of it. Cached TRUE only (the idiom of the probes above), chained after 0155's: the
+ * read-back is a PART of a turn and the wake an `agent.event`. Behind: no reading is made, a media burst meets stage
+ * 1a's tayyor matn, the gate asks `burstHadMedia` as before and the page draws no «O'qilganlar».
+ */
+export async function agentSensesReady(): Promise<boolean> {
+  if (sensesBehind) return false;
+  if (sensesReady) return true;
+  if (!(await agentEngineReady())) return false;
+  try {
+    const rows = await db.execute<{ ok: boolean }>(sql`
+      SELECT to_regclass('public.agent_readings') IS NOT NULL AND to_regclass('public.agent_readbacks') IS NOT NULL AS ok`);
+    sensesReady = [...rows][0]?.ok === true;
+  } catch (err) {
+    logger.warn({ err }, '[agent] 0160 not checked');
+    return false;
+  }
+  return sensesReady;
+}
+
+/** Tests: forget the cached answer (and any pretence below). */
+export function __forgetAgentSensesReady(): void {
+  sensesReady = false;
+  sensesBehind = false;
+}
+
+/** Tests: a server one migration behind 0160 — the probe answers «no» until forgotten (the P1 idiom). */
+export function __pretendAgentSensesBehind(): void {
+  sensesBehind = true;
+  sensesReady = false;
+}
+
 let guardReady = false;
 let guardBehind = false;
 
@@ -325,7 +361,7 @@ const guardSql = () => sql`
      AND to_regclass('public.agent_action_uses') IS NOT NULL AS ok`;
 
 /**
- * Does 0160 exist — stage 3b's tables (docs/ai-toliq/qurish/STAGE-3B.md §3.2)? Cached TRUE only, chained after
+ * Does 0161 exist — stage 3b's tables (docs/ai-toliq/qurish/STAGE-3B.md §3.2)? Cached TRUE only, chained after
  * 0159's. Behind: a right the owner stored still holds a reply back (that table is 0159's), but no use is written, the
  * checker reads nothing whatever its setting says, and the page says the server is waiting for its migration.
  */
@@ -336,7 +372,7 @@ export async function agentGuardReady(): Promise<boolean> {
   try {
     return await agentGuardReadyOn(db);
   } catch (err) {
-    logger.warn({ err }, '[agent] 0160 not checked');
+    logger.warn({ err }, '[agent] 0161 not checked');
     return false;
   }
 }
@@ -357,7 +393,7 @@ export function __forgetAgentGuardReady(): void {
   guardBehind = false;
 }
 
-/** Tests: a server one migration behind 0160 — the probe answers «no» until forgotten. */
+/** Tests: a server one migration behind 0161 — the probe answers «no» until forgotten. */
 export function __pretendAgentGuardBehind(): void {
   guardBehind = true;
   guardReady = false;

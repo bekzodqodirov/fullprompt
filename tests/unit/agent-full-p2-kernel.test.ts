@@ -151,7 +151,10 @@ describe('settings with a door of their own (K5) and their shapes', () => {
     // (`agent-work-clock.test.ts`, `agent-turn-parts.test.ts`, `agent-engine-reserved.test.ts`).
     const TOLIQ_1B_KEYS = ['agent_escalate_minutes', 'agent_work_hours', 'agent_work_days', 'agent_turn_max_parts', 'agent_holding_on'];
     const TOLIQ_3B_KEYS = ['agent_guard_mode', 'agent_reviewer_tier', 'agent_reviewer_strong_tier', 'agent_review_daily_limit'];
-    expect(KEYS.sort()).toEqual([...P2_KEYS, ...TOLIQ_1A_KEYS, ...TOLIQ_1B_KEYS, ...TOLIQ_3B_KEYS].sort());
+    // DELIBERATE EDIT (stage 2a kernel): the eyes' five boxes (`agent-readings.integration.test.ts` reads them).
+    const TOLIQ_2A_KEYS = ['agent_read_files', 'agent_read_daily_limit', 'agent_read_heavy_daily_limit', 'agent_read_chat_daily_limit', 'agent_read_first_tier'];
+    expect(KEYS.sort()).toEqual([...P2_KEYS, ...TOLIQ_1A_KEYS, ...TOLIQ_1B_KEYS, ...TOLIQ_2A_KEYS, ...TOLIQ_3B_KEYS].sort());
+    expect(SETTING_DEFAULTS.agent_read_files).toBe(false);
     // Ships watching nothing: the old rules decide and no reply is read twice until somebody turns it on.
     expect(SETTING_DEFAULTS.agent_guard_mode).toBe('old');
     expect(SETTING_DEFAULTS.agent_escalate_minutes).toBe(15);

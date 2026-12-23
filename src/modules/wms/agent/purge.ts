@@ -12,6 +12,8 @@ import {
   agentDrafts,
   agentGuardShadow,
   agentOutbox,
+  agentReadbacks,
+  agentReadings,
   agentReviews,
   agentRuns,
   agentSamples,
@@ -28,7 +30,7 @@ import { keyboardOf } from '../../platform/notifications/staff-html';
 import { h } from '../../platform/telegram/format';
 import { editText } from '../../platform/telegram/send';
 import { buttonsFor } from '../../platform/telegram/staff-bot';
-import { agentAutoReady, agentEngineReady, agentGuardReady, agentTablesReady, agentToliq1aReady } from './config';
+import { agentAutoReady, agentEngineReady, agentGuardReady, agentSensesReady, agentTablesReady, agentToliq1aReady } from './config';
 
 /**
  * Every agent row of one chat, removed (review leak-9) — called by
@@ -57,7 +59,10 @@ export const PURGED_TABLES = [
   'agent_cases',
   'agent_acts',
   'agent_conversation_record',
-  // Stage 3b (0160): the checker's note is about the customer's reply, and a used right names the chat it was used in.
+  // Stage 2a (0160): what was read off the customer's papers, and their answer to it.
+  'agent_readings',
+  'agent_readbacks',
+  // Stage 3b (0161): the checker's note is about the customer's reply, and a used right names the chat it was used in.
   'agent_reviews',
   'agent_guard_shadow',
   'agent_action_uses',
@@ -186,6 +191,7 @@ export async function purgeAgentChat(managerUserId: string, peerId: bigint): Pro
   const toliqReady = await agentToliq1aReady();
   // 0159's three chat-keyed tables, the same way and for the same reason.
   const engineReady = await agentEngineReady();
+  const sensesReady = await agentSensesReady();
   const guardReady = await agentGuardReady();
   const out = await db.transaction(async (tx) => {
     const drafts = await tx
@@ -272,6 +278,10 @@ export async function purgeAgentChat(managerUserId: string, peerId: bigint): Pro
       await tx
         .delete(agentConversationRecord)
         .where(and(eq(agentConversationRecord.managerUserId, managerUserId), eq(agentConversationRecord.peerId, peerId)));
+    }
+    if (sensesReady) {
+      await tx.delete(agentReadbacks).where(and(eq(agentReadbacks.managerUserId, managerUserId), eq(agentReadbacks.peerId, peerId)));
+      await tx.delete(agentReadings).where(and(eq(agentReadings.managerUserId, managerUserId), eq(agentReadings.peerId, peerId)));
     }
     if (ids.length > 0) await tx.delete(agentDrafts).where(inArray(agentDrafts.id, ids));
     await tx.delete(agentRuns).where(and(eq(agentRuns.managerUserId, managerUserId), eq(agentRuns.peerId, peerId)));

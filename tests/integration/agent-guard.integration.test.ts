@@ -3,7 +3,7 @@ import { eq, inArray, like } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { CallModel, ModelRequest } from '@/modules/platform/ai/model';
 import { db } from '@/modules/platform/db/client';
-import { agentActionUses, agentDrafts, agentGuardShadow, agentReviews, clients, settings, tgMessages, users } from '@/modules/platform/db/schema';
+import { agentActionUses, agentDrafts, agentGuardShadow, agentReadbacks, agentReviews, clients, settings, tgMessages, users } from '@/modules/platform/db/schema';
 import { setSetting } from '@/modules/platform/settings/service';
 import { __forgetAgentGuardReady, __pretendAgentGuardBehind } from '@/modules/wms/agent/config';
 import { setGuardSettings } from '@/modules/wms/agent/guard-settings';
@@ -104,6 +104,32 @@ describe('the checker watches a written reply', () => {
     expect(Number(r!.costUsd)).toBeGreaterThan(0);
     const [after] = await db.select().from(agentDrafts).where(eq(agentDrafts.id, d.id));
     expect(after).toEqual(d);
+  });
+
+  it('a paper the code said back is not the AI’s claim, and a «ha» carries the figures it confirmed (stage 2a)', async () => {
+    const block = 'Faylingizdan o‘qiganim: 777 kg.';
+    const md5 = 'a'.repeat(32);
+    const parts = [
+      { kind: 'block', body: block, blockRef: { readback: md5 } },
+      { kind: 'prose', body: 'Yukingizni hisoblab beraman.' },
+    ];
+    const text = `${block}\n\n${parts[1]!.body}`;
+    const d = await draft(text, { parts }, 'ha');
+    const sheet = { attachmentIds: [], rows: [], more: 0, cartons: 9, kg: 450, nettoKg: null, m3: null, from: null };
+    await db.insert(agentReadbacks).values({
+      managerUserId: holder, peerId: d.peerId, draftId: d.id, sense: 'read', attachmentIds: [], sheet, sheetMd5: md5,
+      status: 'confirmed', answerTgMessageId: 1n, answeredAt: AT, createdAt: AT,
+    });
+    const m = checker(PASS);
+    expect(await reviewDraft({ draftId: d.id }, { callModel: m.callModel, now: NOW })).toBe('recorded');
+    const asked = JSON.stringify(m.asked[0]!.messages);
+    expect(asked).toContain('450 kg');
+    expect(asked).toContain('Yukingizni hisoblab beraman.');
+    expect(asked).not.toContain('777');
+    // A reply that is the block alone leaves nothing to check.
+    const alone = await draft(block, { parts: [parts[0]] }, 'mana');
+    expect(await reviewDraft({ draftId: alone.id }, { callModel: m.callModel, now: NOW })).toBe('no_review_needed');
+    expect(m.asked).toHaveLength(1);
   });
 
   it('asks once per reply, and money goes to the strong checker', async () => {
