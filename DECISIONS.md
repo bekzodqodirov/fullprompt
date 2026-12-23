@@ -11811,3 +11811,135 @@ every amount until this round. `costLines` takes the sight as a required argumen
 
 1965. **A writer that replaces a whole row records what stood before.** The trip's header saved only its new values, so no reader
 could say what moved. Rows from before say that it was saved and nothing more.
+
+## To'liq AI sotuvchi, 1b «Suhbatni yuritish» (2026-12-09 → 12-23; migration 0159 `agent_engine`)
+
+1966. **1b lets the AI hold a conversation instead of answering a line.** A reply of one to three messages, a question to a
+person with a fixed sentence to the customer, cards to two people each in their own sight, and a held reply that leaves on
+its second. Plan: `docs/ai-toliq/qurish/STAGE-1B-1C.md`; his answers of 2026-11-21 («14 c / Qolgani sening taklifing») bind.
+Two pieces of the plan are not here: P5 «Sinov» (his 14 c, so no `agent_replays` table and no `replay` trigger), and the
+«Huquqlar» tab, which goes to 1c with the first act that needs a right. `ask_owner` is a fixed act until then.
+
+1967. **The migration adds or relaxes, and touches no stored choice of his.** `agent_outbox` gains `part_no` (1..9),
+`part_kind` and `block_ref`, its key becomes (draft, part), `parked` joins the statuses, and `answers_tg_message_id` may be
+empty for a `first` part alone. Born: `agent_cases`, `agent_conversation_record`, `agent_acts`, `agent_action_rights` (a
+missing right reads «Faqat odam»). The part columns are SQL-only this release and read through `to_jsonb(row)`; every new
+read asks `agentEngineReady()`, so one migration behind the AI behaves as 1a did. Minted as 0155 and moved twice, to 0158 and
+0159: rounds of main landed first, and the last one took 0158 while this branch was being merged. Applied in 0.8 s to a copy
+with 1.2 million notifications; the four partial indexes are used (EXPLAIN).
+
+1968. **A part is checked MORE than a whole, never less.** Splitting is how a refused sentence would get out: «Yetkazish $» |
+«900». `checkTurn` judges the joined text, the RUNNING reading (part after part, as the customer reads it) and each part
+alone; a refusal in any of them refuses the turn. Measured on both corpora: 3,176 reader and 1,290 safety cases cut in two,
+7,543 and 3,341 cut in three, all held. Before the running reading existed 256 of 1,745 word splits went as ordinary talk.
+The cost is stated: an ordinary reply cut in the middle of a sentence is held 152 times in 1,536, at a sentence's end never.
+
+1969. **One module owns a turn's rows** (`outbox-parts.ts`). The approval writes part 1 `agent` and the later parts `parked`; a
+part's `sent` releases the next; a part that ends unsent cancels the rest, and they are never sent later. The draft keeps ONE
+text, the parts joined, so the policy, the corpora, the digest and every list see what they always saw. The card draws the
+separator and the digest hashes it: a press approves the split he SAW.
+
+1970. **Every message counts, and a turn that has begun finishes.** His 13 a. The ✅ door counts the whole turn against the
+hour, the day and the chat; the send step asks one place for the head only, because half a reply is worse than one message
+over a cap (up to two over, stated). A flood wait can still tear a turn. When the day is spent the reply waits for the next
+Tashkent midnight inside his sending window and the card says that hour; the first version promised it and then let the
+hour's own rule cancel the row.
+
+1971. **A question to a person is a CASE** (`agent_cases`, one writer `cases.ts`). `ask_owner` opens it (money refused, one open
+case per question of the chat); it is carded once, climbs once, and is answered by «✍️ Javob yozish», a swipe-reply or the
+page's «Savollar» tab. The answer travels as its own job under a minted token: the relay is written only while the case is
+still answered by THAT token. A figure in his words always comes back as a card. A dead job hands the answer back after
+fifteen minutes and a week without an answer closes the case; both are told, never silent.
+
+1972. **The holding sentence is the code's, never the model's.** «Savolingizni aniqlashtiryapman — javobini shu yerga yozaman»,
+in four languages, no «menejer» and no time (his 12 a). One writer, `holding.ts`: the turn's last part, or alone when the run
+has nothing else to say; once per case, never in shadow mode, never on a chat a person holds. Persian and Chinese are refused
+until he approves the glossed text. When its own reply dies unsent the sentence is still owed and is written again
+(`caseLineDiedSql`): the customer was told nothing while the card said they were.
+
+1973. **Law 4 is drawn per COPY.** Cards go to «rahbar» and, after the climb, to «o‘rinbosar»; one sender (`queueSeatCard`), each
+copy rendered in its reader's sight (`all` / `own` / `none`), money the reader may not see drawn «(narx — suhbatda)». The
+deputy may approve a priced reply he cannot read whole (his 17 a), so the ✅ of such a copy vouches for a digest keyed under
+the server's secret; without a real `SESSION_SECRET` that copy has no ✅ and the log says why. The model's own sentences are
+the leak nobody lists: a line that speaks of a VED price or a markup is dropped WHOLE below the owner's sight.
+
+1974. **An act is the holder's, a press is the presser's.** What the machine does runs under the seat's holder; the audit row
+names who pressed. Who may speak for the seat and who may teach it are two predicates (`maySpeakForSeat`,
+`mayApproveKnowledge`), fenced by a derived test over every agent door. One draft is in one hand: ✏️ or ✍️ holds it for thirty
+minutes (`hand.ts`) and the colleague's copy says whose; ❌ and 🙋 are never held back.
+
+1975. **The climb counts WORKING minutes from the moment the card arrived.** Fifteen, Monday to Saturday 09:00-19:00 Tashkent (his
+11 a); a Sunday card waits for Monday. Not the arrivals' office day (`platform/time/office-hours.ts`): that one is every day
+and fixed, and the AI's hours are his to set. Only the seat climbs, only while both people exist; anybody else keeps the one
+half-hour reminder.
+
+1976. **A held reply leaves on its second.** A two-minute price used to wait for the next minute sweep. Its press is queued for the
+hold's end (`JOB_AGENT_PRESS`); the job, the sweep and the run all take the verdict row's ONE claim, so whichever comes first
+presses and the others find nothing. A re-planned card's old job presses nothing (the claim is keyed on the plan's digest).
+
+1977. **The chat's record is a note, never a source** (`agent_conversation_record`, SUHBAT YOZUVI). The goal, what the customer
+said about the cargo, the next step. The sale's stage beside it is DERIVED from the server's facts, never the model's word.
+Money is dropped (`statesMoney`), and a fence keeps the policy, the numbers and the tools from reading it. One writer, a
+compare-and-set on the revision the run read.
+
+1978. **A run that decides to say nothing must not throw away the reply that waits.** «ok» arrived while a priced reply stood on
+its card, the run chose silence, and the customer's line had already made the reply «not the newest»: nobody was answered.
+The waiting reply now MOVES to the line the run read (`waiting-reply.ts`), never past a person's line, never when the question
+was edited. A press in between is answered «AI o‘qiyapti, bir daqiqadan keyin yana bosing» instead of a refusal.
+
+1979. **An address still owed is a line on the card, not a lock on the chat.** While his avia address was awaited every reply of
+that chat was held for him, for up to a day. Only the reply that is about the hand-over waits now; the others go and their
+card carries «📍 Avia manzili hali berilmagan», with one reminder per chat per day for three days. Measured before
+and after on forty conversations read line by line. His rule stands (17 c): the address itself is still his alone.
+
+1980. **His answer to one question never costs the customer the answer to another.** The relay of a case used to replace the live
+draft. A draft that carries a price (`carriesPrice`), an offer or his own words is kept and the relay waits behind it,
+looked at every two minutes, at most a week; the receipt he gets says so. The lesson reader `statesMoney` was tried for this
+and refused: 17 of 50 ordinary lines read as a price; the chosen pair reads none.
+
+1981. **A person's words are never lost without a word.** The customer writes, the run writes a new draft, and what he typed on the
+old card is quoted on the new one (`own_words_replaced`, which also keeps it from leaving by itself). Finishing one card no
+longer closes the wait he opened on ANOTHER. A question a colleague took is told to whoever is still typing its answer. A
+relay that dies unsent goes back to `answered` once and is written again; after that he is told, once.
+
+1982. **A question card says whether somebody already wrote.** «Qo‘l bilan yozilgan» closes the case only when a person's line
+follows the question; a chat a person took over with the question still open tells the pair once. An AI send left `unknown`
+whose echo carries no id still reads as a person's line (stated).
+
+1983. **A card that names an hour keeps it.** A reply that would be too old, or out of its day's count, by the hour it may leave is
+refused at the PRESS (`too_old_by_then`, `budget_spent_then`), not in silence at 08:00. What waits says why and until when on
+the card and in the CRM thread, from one function (`waitingWords`).
+
+1984. **Three reviews, and each found regressions in the last one's fixes** (#1463, #1619 again). The first read the build (send,
+leak, owner, regression, data); the second read the fixes; the third played the product: about 220 random sessions of the
+queue on a movable clock, 2,714 people's scenarios, 2,200 cuts of the parts law, forty conversations read as the customer
+reads them. The third found what reading had not: 1978, 1979 and 1980 are all sentences a customer would have met on the
+first day. Its fixes were built as three packages on disjoint files, each with its own red proofs on worktree copies (39, 49
+and 107). A last look played 82 more conversations over the finished tree and found no regression, but four gaps in the
+round's older code, each now a story in `agent-answer-queue.integration.test.ts`: his SECOND ✍️ answer died behind the card of
+his first (`RelayBehind` gained `'card'`: a card of his own answer that waits for a ✅, or that he is editing, is waited for like a
+price, while the agent works — switched off, the run says so at once); «chegirma yo‘q», his commonest answer, was refused as a promise of a discount, so the request that carries it now hands
+over the words the rules already pass («narxlarimiz belgilangan») and no rule was loosened; the card of a relayed answer did
+not show the question it answers nor what the customer wrote since (`cardSince`); and a reply whose card said «o‘zi ketadi» and
+was then refused at the press changed the card in silence (`tellNotGone`, once per reply; a reply held only by the night is
+rung by the morning re-judge instead).
+
+1985. **What the building taught.** (a) The list of tests a package runs must hold the bundle fences: a red `locales` was pushed
+once because the list held only the agent's files. (b) A story that presses a line «about a day old» is green by day and red
+between 22:00 and 08:30 in Tashkent, because the press reads the real clock; `tests/fixtures/story-clock.ts` puts it in its
+hour. (c) Two branches appending to one journal renumber the later one; the number belongs in the merge, not in the plan.
+
+1986. **Stated, not built.** The model's own «aniqlab, shu yerga yozaman» written without `ask_owner` still goes by itself. «Yuklarni
+omborimizda qabul qilamiz» and «Mahsulotni olib keling» still go in a chat whose avia address is owed. A waiting price goes
+after the customer's «kerak emas» when the run chose silence. A price held by the night rule until 08:00 holds his answer to
+another question with it. A run his own press started is not told of the waiting reply. The same question in other words opens
+a second case. A holding sentence that is the last part of a reply is not withdrawn. After an ambiguous send only the reply's
+own card says «❓ … noma’lum». A Business robot's line two seconds after the customer's makes the run skip, so greeting and
+away messages must be off on the AI's phone. After one question about rail every later reply in that chat waits for his ✅,
+also once he has given the rail price, and an ordinary answer is held together with a rail question nobody has answered yet.
+✍️ again on a question whose answer was already relayed writes the correction nowhere. A customer who deletes the only line of
+an open question makes its answer refuse with «7 kundan eski». A counting price is superseded without a word when the run
+answers only a newer line. At a cap of one message an hour a holding sentence takes the slot of a reply promised for 08:30.
+The evening sample is drawn with its prices. The chat screens draw «Bekor qilish»
+only for the account's own user. The pair's notices outlive a purged chat on the seat's account. Persian and Chinese holding
+sentences, the timer trigger, colleagues other than the pair, a code without a tap: later stages.

@@ -138,7 +138,7 @@ function compose(text: string, extra: Record<string, unknown> = {}) {
     name: 'compose_reply',
     input: {
       reply_needed: true,
-      reply_text: text,
+      reply_parts: [text],
       language: 'uz',
       gloss_uz: '',
       category: 'price',
@@ -317,7 +317,7 @@ describe('«💵 Narx yozaman» — the price goes to the customer ONLY (his 6 b
     expect(d!.proposedBody).toBe(priceReplyText('ru', 'podklyuch', 1250));
     expect(d!.proposedBody).toContain('1 250');
     const sources = (d!.policy as { memory: { sources: { value: number; kind: string; label: string }[] } }).memory.sources;
-    expect(sources).toEqual([{ value: 1250, kind: 'money', label: 'sizning narxingiz', origin: 'tool' }]);
+    expect(sources).toEqual([{ value: 1250, kind: 'money', label: '💵 bilan berilgan narx', origin: 'tool' }]);
 
     // Nothing on the deal: no offer row, the card's price untouched.
     const [offersAfter] = await db.select({ n: sql<number>`count(*)::int` }).from(calcOffers).where(eq(calcOffers.entityId, deal.id));
@@ -547,7 +547,7 @@ describe('«💵 Narx yozaman» after the review — the language it answers, an
     await inbound('Narxi qancha?');
     const r = await priceDraftFromText(ownerId, requestId, '1.250');
     expect(r).toEqual({ ok: false, code: 'ambiguous_number', readings: { thousands: 1250, decimal: '1,25' } });
-    expect(priceRefusalText(r as never, '1.250')).toContain('1250 dollarmi yoki 1,25 dollarmi');
+    expect(priceRefusalText(r as never, '1.250', 'all')).toContain('1250 dollarmi yoki 1,25 dollarmi');
     expect(await liveDraft()).toBeNull();
   });
 });
@@ -661,7 +661,7 @@ describe('a hand-back that cannot draft now is tried again, or said (review A9)'
       .where(and(eq(notifications.userId, ownerId), eq(notifications.type, 'AgentCalcAnswered')));
     const texts = pings.map((p) => (p.payload as { text: string }).text);
     expect(texts.filter((t) => t.startsWith('🔁 AI mijozga savol yozmadi'))).toHaveLength(1);
-    expect(texts.join('\n')).toContain("Sabab: bu chatda o'zingiz yozayapsiz.");
+    expect(texts.join('\n')).toContain('Sabab: bu chatda odam yozishyapti.');
     expect(texts.join('\n')).toContain('VED sababi: Tovar nomi yetarli emas');
 
     // The retry of a deploy-minute refusal that meets the listener still behind: said, not queued again.

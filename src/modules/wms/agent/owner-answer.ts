@@ -4,6 +4,7 @@ import { tgMessageFlags, tgMessages } from '../../platform/db/schema';
 import { holdsNumeral, normalizeDigits } from './digits';
 import { personalBitsWithBook } from './kb';
 import { phonesIn, urlsIn } from './numbers';
+import { holdingLineSql } from './outbox-parts';
 import { keptFileSql } from './outbox-store';
 import { OWNER_WORD } from './persona';
 import { asksAnew } from './send-step';
@@ -16,9 +17,6 @@ import { isNudge } from './worthy';
  * judges the redraft. The press, the wait and the worker are their doors' own (decide `answerQuestion`, agent-bot,
  * owner-answer-job).
  */
-
-/** How long «✍️ Savolga javob» waits for his answer — the bot's one-text wait's own half hour (agent-bot). */
-export const ANSWER_WAIT_MS = 30 * 60_000;
 
 /**
  * An answer stored and still not drafted after this long is a worker that died with it (a deploy, a kill): the
@@ -58,6 +56,21 @@ export function answerTextRefusal(text: string): AnswerContact | null {
 /** The refusal's words where nothing was read to name (a door that holds only the code) — the wait stays armed. */
 export const ANSWER_CONTACT_WORDS = 'Manzil yoki telefonni ✏️ bilan yozing — AI uni qayta yozmaydi. Javobni manzil va telefonsiz qayta yozing.';
 
+/**
+ * Where the verbatim contact goes instead (stage 1b §4.2): a question DRAFT has ✏️ — he writes the reply himself and
+ * it goes as typed; a CASE has no draft to edit, so the way out is the case card's other button — «🙋 Suhbat meniki»,
+ * and he writes to the customer himself. Same refusal, same reader; only the door it points at differs.
+ */
+export type ContactDoor = 'edit' | 'take';
+
+const CONTACT_HEAD: Record<ContactDoor, string> = {
+  edit: 'Manzil yoki telefonni ✏️ bilan yozing — AI uni qayta yozmaydi.',
+  take: 'Manzil yoki telefonni AI qayta yozmaydi — «🙋 Suhbat meniki»ni bosib mijozga o‘zingiz yozing.',
+};
+
+/** `ANSWER_CONTACT_WORDS` for a case (door «take»). */
+export const CASE_CONTACT_WORDS = `${CONTACT_HEAD.take} Javobni manzil va telefonsiz qayta yozing.`;
+
 /** How much of what was read the refusal quotes back — a phone or a link, never a paragraph. */
 const READ_SHOWN_CHARS = 60;
 
@@ -65,8 +78,8 @@ const READ_SHOWN_CHARS = 60;
  * The refusal in words that NAME what was read, and the way out for a fact that is no contact: digits with no unit
  * beside them are a phone's shape, and «Narxi 9000-10000» is told to say its currency. Starts as the short words do.
  */
-export function answerContactWords(refused: AnswerContact): string {
-  const head = 'Manzil yoki telefonni ✏️ bilan yozing — AI uni qayta yozmaydi.';
+export function answerContactWords(refused: AnswerContact, door: ContactDoor = 'edit'): string {
+  const head = CONTACT_HEAD[door];
   const shown = [...refused.read].length > READ_SHOWN_CHARS ? `${[...refused.read].slice(0, READ_SHOWN_CHARS).join('')}…` : refused.read;
   if (refused.what === 'link') return `${head} Javobingizda havola bor: «${shown}». Javobni havolasiz qayta yozing.`;
   if (refused.what === 'han') return `${head} Javobingizda xitoycha matn bor: «${shown}». Javobni xitoycha matnsiz qayta yozing.`;
@@ -80,6 +93,17 @@ export function answerContactWords(refused: AnswerContact): string {
 /** How much of the AI's own question the redraft is shown — a question is a sentence, never the chat. */
 const QUESTION_SHOWN_CHARS = 400;
 
+/** Words that make a question, or his answer, one about a discount — in the six languages, inflected. */
+const DISCOUNT_TALK = /skid(?:k|ok)|скид(?:к|ок)|chegirma|чегирма|arzon|арзон|дешевле|discount|cheaper|折扣|优惠|便宜|تخفیف|ارزان/iu;
+
+/**
+ * His «yo'q» to a request for a discount (last look, F2). The promise rule refuses the very words («chegirma», «skidka»,
+ * «arzonroq»), denied or not, so a relay written with them was refused every time — and the question the AI itself had
+ * asked him could never be answered. The rule stays; the model is told the words that say the same and pass it. Only
+ * about the «no»: a discount he GAVE is worded as he gave it, and the policy holds it for his ✅.
+ */
+const NO_DISCOUNT_WORDING = ` Agar bu javob «chegirma yo'q» degani bo'lsa, «chegirma», «skidka», «arzon», «скидка», «дешевле», «discount» so'zlarini yozma — «narxlarimiz belgilangan» de.`;
+
 /**
  * The redraft's instruction (§2.2, judge learn): his words quoted VERBATIM, named as a source. Prompt rule 1 says a
  * figure in the task's answer may be used as it stands; the policy then holds every figure to his text
@@ -88,13 +112,13 @@ const QUESTION_SHOWN_CHARS = 400;
  * `question`: what the AI had asked him (`owner_question`). His «Ha, olamiz» answers THAT sentence — the model's
  * own wording of the customer's line, which the redraft's run would otherwise never see — so it is shown beside the
  * answer, named as no source: a figure in it is the model's own retelling, and a reply repeating it is held by the
- * policy like any other unsourced figure.
+ * policy like any other unsourced figure. Where either of the two speaks of a discount, `NO_DISCOUNT_WORDING` follows.
  */
 export function ownerAnswerInstruction(text: string, question: string | null = null): string {
   const asked = (question ?? '').replace(/\s+/gu, ' ').trim();
   const shown = [...asked].length > QUESTION_SHOWN_CHARS ? `${[...asked].slice(0, QUESTION_SHOWN_CHARS).join('')}…` : asked;
   const about = shown ? ` Bu — sening ${OWNER_WORD}ga bergan shu savolingga javob (savol manba emas, undagi sonni ishlatma): «${shown}».` : '';
-  return `Savolga ${OWNER_WORD}ning javobi (manba — undagi raqamni o'zgartirmay ishlat): «${text.trim()}».${about} Shu javob asosida mijozning so'nggi savoliga mijoz tilida va alifbosida qisqa javob yoz.`;
+  return `Savolga ${OWNER_WORD}ning javobi (manba — undagi raqamni o'zgartirmay ishlat): «${text.trim()}».${about} Shu javob asosida mijozning so'nggi savoliga mijoz tilida va alifbosida qisqa javob yoz.${DISCOUNT_TALK.test(`${text} ${asked}`) ? NO_DISCOUNT_WORDING : ''}`;
 }
 
 /**
@@ -159,8 +183,9 @@ export async function answerStale(
   anchorEditedAt: Date | null = null,
   questionDraftedAt: Date | null = null,
 ): Promise<boolean> {
-  // Where the question's burst starts: after our newest message before its line (a deleted one included — what the
-  // question saw is decided by the stamps below, never by what is left now).
+  // Where the question's burst starts: after our newest ANSWER before its line (a deleted one included — what the
+  // question saw is decided by the stamps below, never by what is left now). A holding line of ours answered nothing
+  // and starts no burst (stage 1b P2, the context's own `burstSince`).
   const before = await db
     .select({ id: sql<string | null>`max(${tgMessages.tgMessageId})::text` })
     .from(tgMessages)
@@ -170,6 +195,7 @@ export async function answerStale(
         eq(tgMessages.peerId, peerId),
         eq(tgMessages.direction, 'out'),
         lt(tgMessages.tgMessageId, questionAnchor),
+        sql`NOT ${holdingLineSql(tgMessages)}`,
       ),
     );
   const burstAfter = before[0]?.id ? BigInt(before[0].id) : null;

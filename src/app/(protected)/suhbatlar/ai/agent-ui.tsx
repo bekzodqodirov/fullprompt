@@ -15,8 +15,11 @@ import {
   agentAutoTalkHoldAction,
   agentAviaDaysAction,
   agentAviaRateAction,
+  agentCaseAnswerAction,
+  agentCaseTakeAction,
   agentDecideAction,
   agentEditFactAction,
+  agentEditCloseAction,
   agentEditOpenAction,
   agentLessonActiveAction,
   agentLessonDeleteAction,
@@ -52,7 +55,8 @@ import { CATEGORY_KEYS, errorKey } from './labels';
  * code; nothing here prints a code). Inputs are CONTROLLED and survive a
  * refusal: React resets an uncontrolled form after its action, and a typed
  * reply that vanished on «policy_block» is the round-49 complaint (#463).
- * No `router.refresh()`: every action revalidates the page itself (#1242).
+ * No `router.refresh()`: every action revalidates the page itself (#1242) — but for a press on a card that is over,
+ * whose sentence would leave the screen with the card (web-actions `run`).
  */
 
 /**
@@ -73,7 +77,7 @@ export function useAction(errorValues?: Record<string, number>) {
         onOk?.(res);
       } else {
         setNote(null);
-        const words = t(errorKey(res.error) as 'errors.unknown', errorValues);
+        const words = t(errorKey(res.error) as 'errors.unknown', { ...errorValues, name: res.name ?? '—' });
         // A money refusal names the number it read as a price (F7) — never «a price» about a text with none.
         setError(res.detail ? `${words} ${t('errors.figureRead', { figure: res.detail })}` : words);
       }
@@ -99,17 +103,20 @@ export function Feedback({ error, note }: { error: string | null; note: string |
 }
 
 /**
- * ✅ ✏️ ❌ 🙋 on one draft. Drawn for its ACCOUNT HOLDER only — a message
- * leaves a personal account only by its holder (leak-5); everyone else who
- * may open the page reads the card and is told whose decision it is. No ✅ on
- * a blocked draft (leak-3): ✏️ is the way through.
+ * ✅ ✏️ ❌ 🙋 on one draft. Drawn for whoever its press would take (`holder` — the page reads `WebDraft.speaks`,
+ * speakers `maySpeakForSeat`): a message leaves a personal account only by its holder (leak-5), the AI number by its
+ * pair — the head and the deputy (stage 1b P3). Everyone else who may open the page reads the card and is told
+ * whose decision it is (`refusal`). No ✅ on a blocked draft (leak-3): ✏️ is the way through — and ✏️ only for a
+ * reader who sees every figure of the reply (`canEdit`, law 4): a box would open on the figure his card masks, and
+ * `decideDraft` refuses his words anyway (`price_hidden`). He keeps ✅ ❌ 🙋 (his answer q7 a).
  */
 export function DraftActions({
   draftId,
   digest,
   body,
   holder,
-  holderName,
+  refusal,
+  canEdit,
   canSend,
   waitingInChat,
   autoWaiting = false,
@@ -118,7 +125,10 @@ export function DraftActions({
   digest: string;
   body: string;
   holder: boolean;
-  holderName: string;
+  /** The sentence drawn where the reader does not decide — whose decision it is. */
+  refusal: string;
+  /** The ✏️ box opens for this reader: he sees every figure of the reply (`WebDraft.canEdit`). */
+  canEdit: boolean;
   canSend: boolean;
   /** The chat's approved replies still waiting — 🙋 takes them back too, so it asks first (F10). */
   waitingInChat: number;
@@ -129,10 +139,13 @@ export function DraftActions({
   const { pending, error, note, run } = useAction();
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(body);
+  // The card's words the box was last filled with. While the text still equals them he has typed nothing of his own, and
+  // the box opens on the card as it stands; once he has, it is his — a refusal never costs him what he wrote (#463).
+  const [base, setBase] = useState(body);
   if (!holder) {
     return (
       <p className="text-xs text-ink-500" data-testid="agent-not-holder">
-        {t('notHolder', { name: holderName })}
+        {refusal}
       </p>
     );
   }
@@ -161,23 +174,35 @@ export function DraftActions({
             ✅ {autoWaiting ? t('sendNow') : t('send')}
           </button>
         )}
-        <button
-          type="button"
-          className="btn-secondary"
-          disabled={pending}
-          data-testid="agent-edit"
-          onClick={() => {
-            if (editing) {
-              setEditing(false);
-              return;
-            }
-            // The server FIRST (fix pass B, C1): a reply counting down to the machine's press stops before the box
-            // opens — never his typing while the AI's own text goes. «Kech» when the press already went: no box.
-            run(() => agentEditOpenAction(draftId), () => setEditing(true));
-          }}
-        >
-          ✏️ {t('edit')}
-        </button>
+        {canEdit && (
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={pending}
+            data-testid="agent-edit"
+            onClick={() => {
+              if (editing) {
+                // …and the reply is given back: it was held for this box alone (review F2a).
+                setEditing(false);
+                run(() => agentEditCloseAction(draftId));
+                return;
+              }
+              // The server FIRST (fix pass B, C1): a reply counting down to the machine's press stops before the box
+              // opens — never his typing while the AI's own text goes. «Kech» when the press already went: no box.
+              run(
+                () => agentEditOpenAction(draftId),
+                (res) => {
+                  const now = res.text ?? base;
+                  if (text === base) setText(now);
+                  setBase(now);
+                  setEditing(true);
+                },
+              );
+            }}
+          >
+            ✏️ {t('edit')}
+          </button>
+        )}
         <button
           type="button"
           className="btn-secondary"
@@ -200,7 +225,12 @@ export function DraftActions({
           🙋 {t('human')}
         </button>
       </div>
-      {editing && (
+      {!canEdit && (
+        <p className="text-xs text-ink-500" data-testid="agent-edit-hidden">
+          {t('errors.price_hidden')}
+        </p>
+      )}
+      {editing && canEdit && (
         <div className="space-y-2" data-testid="agent-edit-box">
           <label className="label" htmlFor={`own-${draftId}`}>
             {t('ownTextLabel')}
@@ -219,11 +249,112 @@ export function DraftActions({
             className="btn-primary"
             disabled={pending || text.trim() === ''}
             data-testid="agent-own-save"
-            onClick={() => run(() => agentOwnTextAction(draftId, text), () => setEditing(false))}
+            onClick={() =>
+              run(
+                () => agentOwnTextAction(draftId, text),
+                () => {
+                  // His words ARE the card's now: the next ✏️ opens on whatever the card holds then.
+                  setBase(text);
+                  setEditing(false);
+                },
+              )
+            }
           >
             {t('ownTextSave')}
           </button>
         </div>
+      )}
+      <Feedback error={error} note={note} />
+    </div>
+  );
+}
+
+/**
+ * «Savollar»'s two buttons on a question the AI put to a person (stage 1b P2) — the bot's own doors: ✍️ his answer
+ * (case-answer `storeCaseAnswer`, refused in the same words as in the bot) and 🙋 the chat (decide `takeCaseChat`).
+ * The box is controlled and survives a refusal (#463) — one with words in it stands even when the page draws the
+ * question answered meanwhile: a colleague was quicker, and what he typed is not thrown away. An answer stays, drawn as
+ * answered, with the line saying so. A chat taken closes the question, and the page is left as it is (web-actions
+ * `agentCaseTakeAction`): the line saying for how long the chat is his stands where the buttons were.
+ */
+export function CaseActions({
+  caseId,
+  answerable,
+  takeable,
+  takeHours,
+}: {
+  caseId: string;
+  answerable: boolean;
+  takeable: boolean;
+  /** How long a taken chat stays a person's (limits `HUMAN_TAKEOVER_HOURS`, the server's) — said once it is taken. */
+  takeHours: number;
+}) {
+  const t = useTranslations('agentAi');
+  const { pending, error, note, run } = useAction();
+  const [text, setText] = useState('');
+  const [done, setDone] = useState<string | null>(null);
+  const [taken, setTaken] = useState(false);
+  // The question closed with his 🙋, so the page would take neither button any more.
+  if (taken) {
+    return (
+      <p className="text-sm text-good" data-testid="agent-case-done">
+        {t('caseTaken', { hours: takeHours })}
+      </p>
+    );
+  }
+  return (
+    <div className="space-y-2" data-testid="agent-case-actions">
+      {(answerable || text !== '') && (
+        <>
+          <label className="label" htmlFor={`case-${caseId}`}>
+            {t('caseAnswerLabel')}
+          </label>
+          <textarea
+            id={`case-${caseId}`}
+            className="input h-28"
+            value={text}
+            maxLength={4096}
+            onChange={(event) => setText(event.target.value)}
+            data-testid="agent-case-answer"
+          />
+        </>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {answerable && (
+          <button
+            type="button"
+            className="btn-primary"
+            disabled={pending || text.trim() === ''}
+            data-testid="agent-case-send"
+            onClick={() =>
+              run(
+                () => agentCaseAnswerAction(caseId, text),
+                () => {
+                  setText('');
+                  setDone(t('caseAnswerTaken'));
+                },
+              )
+            }
+          >
+            {t('caseAnswerSend')}
+          </button>
+        )}
+        {takeable && (
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={pending}
+            data-testid="agent-case-take"
+            onClick={() => run(() => agentCaseTakeAction(caseId), () => setTaken(true))}
+          >
+            {t('caseTake')}
+          </button>
+        )}
+      </div>
+      {done && (
+        <p className="text-sm text-good" data-testid="agent-case-done">
+          {done}
+        </p>
       )}
       <Feedback error={error} note={note} />
     </div>

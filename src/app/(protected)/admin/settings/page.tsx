@@ -37,6 +37,10 @@ const BAD_VALUE_TEXT: Partial<
     | 'badValueLiveness'
     | 'badValueAviaDays'
     | 'badValueSiteAi'
+    | 'badValueEscalate'
+    | 'badValueWorkHours'
+    | 'badValueWorkDays'
+    | 'badValueTurnParts'
     | 'badValuePercent'
     | 'badValueDay'
   >
@@ -64,6 +68,12 @@ const BAD_VALUE_TEXT: Partial<
   agent_avia_days: 'badValueAviaDays',
   client_ai_contact: 'badValueYesNo',
   lead_assign_ai: 'badValueSiteAi',
+  // Stage 1b's own-door keys (STAGE-1B-1C.md §3.4), read-only here like 1a's.
+  agent_escalate_minutes: 'badValueEscalate',
+  agent_work_hours: 'badValueWorkHours',
+  agent_work_days: 'badValueWorkDays',
+  agent_turn_max_parts: 'badValueTurnParts',
+  agent_holding_on: 'badValueYesNo',
   upsale_seller_pct: 'badValuePercent',
   upsale_seller_pct_from: 'badValueDay',
 };

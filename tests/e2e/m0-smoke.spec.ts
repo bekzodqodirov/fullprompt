@@ -89,9 +89,13 @@ test('admin creates warehouse + client, sees them in audit', async ({ page }) =>
   await expect(page.locator('main').getByRole('alert')).toBeVisible();
 
   // Audit browser shows the creations
+  // In the TABLE: the person filter above it lists every user, and a name holding «warehouse» or «client» is a
+  // hidden <option> that `getByText(…).first()` takes before any row (CI runs this spec on the database the
+  // vitest run left its fixture people in).
   await page.goto('/admin/audit');
-  await expect(page.getByText('warehouse').first()).toBeVisible();
-  await expect(page.getByText('client').first()).toBeVisible();
+  const rows = page.locator('main table');
+  await expect(rows.getByText('warehouse').first()).toBeVisible();
+  await expect(rows.getByText('client').first()).toBeVisible();
 });
 
 test('warehouse-scoped operator sees no admin nav', async ({ page }) => {

@@ -18,7 +18,7 @@ vi.mock('@/modules/platform/rbac/authorize', async (original) => {
 });
 
 import { db, pgClient } from '@/modules/platform/db/client';
-import { clients, tgAccountGuard, tgAccounts, tgMessages, users } from '@/modules/platform/db/schema';
+import { agentDrafts, agentOutbox, clients, tgAccountGuard, tgAccounts, tgMessages, users } from '@/modules/platform/db/schema';
 import { getSetting, setSetting } from '@/modules/platform/settings/service';
 import { GET as dockThread } from '@/app/api/dock/thread/route';
 
@@ -64,6 +64,8 @@ beforeAll(async () => {
 afterAll(async () => {
   await setSetting('tg_sending_enabled', sendingBefore, managerId);
   await db.delete(tgAccountGuard).where(eq(tgAccountGuard.accountId, accountId));
+  await db.delete(agentOutbox).where(eq(agentOutbox.managerUserId, managerId));
+  await db.delete(agentDrafts).where(eq(agentDrafts.managerUserId, managerId));
   await db.delete(tgMessages).where(eq(tgMessages.managerUserId, managerId));
   await db.delete(tgAccounts).where(eq(tgAccounts.id, accountId));
   await db.delete(clients).where(eq(clients.id, clientId));
@@ -99,5 +101,40 @@ describe('the dock says why the account holds a reply (send review)', () => {
       .set({ pausedAt: new Date(), pausedKind: 'restricted', pauseReason: 'PEER_FLOOD' })
       .where(eq(tgAccountGuard.accountId, accountId));
     expect(await verdict()).toMatchObject({ canReply: false, reason: 'account_paused', floodUntil: null });
+  });
+});
+
+describe('the drawer names the hour a waiting AI reply was promised, and no other (the third check of the queue, 6)', () => {
+  it('a reply held to the morning comes as a promise; one that only waits for Telegram’s send wait does not', async () => {
+    const at = new Date(Date.now() + 6 * 3_600_000);
+    const waits = async (n: number, releaseAt: Date | null) => {
+      const [d] = await db
+        .insert(agentDrafts)
+        .values({ managerUserId: managerId, peerId: PEER, clientId, anchorTgMessageId: BigInt(n), proposedBody: `Javob ${n}`, status: 'approved', decidedBy: managerId, decidedAt: new Date() })
+        .returning({ id: agentDrafts.id });
+      const [o] = await db
+        .insert(agentOutbox)
+        .values({
+          draftId: d!.id,
+          managerUserId: managerId,
+          peerId: PEER,
+          clientId,
+          body: `Javob ${n}`,
+          randomId: BigInt(`8${STAMP}${n}`),
+          answersTgMessageId: BigInt(n),
+          queuedBy: managerId,
+          nextStepAt: at,
+          releaseAt,
+        })
+        .returning({ id: agentOutbox.id });
+      return o!.id;
+    };
+    const held = await waits(1, at);
+    const flooded = await waits(2, null);
+    const res = await dockThread(new Request(`http://localhost/api/dock/thread?client=${clientId}`));
+    const { agentWaiting } = (await res.json()) as { agentWaiting: { id: string; nextStepAt: string; promised: boolean }[] };
+    const drawn = new Map(agentWaiting.map((r) => [r.id, r]));
+    expect([held, flooded].map((id) => drawn.get(id)?.promised)).toEqual([true, false]);
+    expect(drawn.get(held)?.nextStepAt).toBe(at.toISOString());
   });
 });

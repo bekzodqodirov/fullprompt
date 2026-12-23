@@ -463,6 +463,50 @@ code-rendered «tayyor matn» part is not asked for script (R5); the pair at a d
 The queue rule is in §4.0's `agent/queues.ts` row: events about a conversation are members of `agent.event`;
 `agent.read` (2), `agent.block_text` (3b) and `agent.channel_inbound` (7) are the listed exceptions.
 
+## 1b as built (2026-12-23)
+
+Migration **0159 `agent_engine`** (minted as 0155, moved past main's own twice), ledger **160**, DECISIONS **#1966-#1986**,
+PR #164. Where this block and the plan above differ, this block is what stands.
+
+**Not built.**
+- P5 «Sinov»: his answer 14 c. No `agent_replays` table, no `replay` trigger, no `scripts/agent-replay.ts`, and nothing of it
+  in the deploy.
+- The «Huquqlar» tab: 1c, together with the first act that needs a right. `agent_action_rights` stands and is empty, a
+  missing row reads «Faqat odam», and `ask_owner` is 1b's one fixed act.
+
+**Built otherwise than written.**
+- **The turn is judged in three readings** (`checkTurn`): the joined text, every part alone, and the text as the customer has
+  it after each part. A part may only be refused more for being a part.
+- **`outbox-parts.ts`** is the one home of a turn's rows: the first `agent`, the later ones `parked`, each released by the
+  one before it; a part that ends unsent cancels those behind it. `part_no` and `part_kind` are SQL-only this release.
+- **A press on time**: a held reply is pressed when its hold ends (`JOB_AGENT_PRESS`) through the verdict row's one claim;
+  the minute sweep stays underneath as the net.
+- **Each copy of a card is drawn at its reader's own sight** and its ✅ vouches for what THAT copy showed: a masked copy
+  carries a digest keyed under `SESSION_SECRET`, and with a short or published secret it draws no ✅ and the log says so.
+- **`hand.ts`**: ✏️ and ✍️ hold a draft for one person for half an hour; ❌ and 🙋 are never held.
+- **`person-wrote.ts`**: the one sentence «a person of ours has written since that line», asked of the chat and never of a
+  row's last error.
+- **`case-by-hand.ts`**: his own message to the customer settles every question asked before it; a customer who asks again
+  inside the pause is told to the pair once.
+- **`case-relay.ts`**: an answer that died on its way goes once more, or somebody is told. It waits behind a reply that
+  carries a price, an offer or a person's own words (`carriesPrice`), and behind an address he still owes.
+- **`waiting-reply.ts`**: a run that read the customer's line and has nothing to answer moves the waiting reply onto that
+  line; until a run has read it, a press waits a minute instead of throwing the reply away.
+- **`avia-waits.ts`**: the flight's address he owes is a line on the card and one message a chat a day for three days, never
+  a lock on the chat.
+- **Settings**, on the page's «Sozlamalar»: `agent_escalate_minutes`, `agent_work_hours`, `agent_work_days`,
+  `agent_turn_max_parts`, `agent_holding_on`.
+
+**§9 as corrected.** ONE start with tg-listen (two steps leave the new app beside the old listener, and a customer gets the
+first message of three); nobody has to press /start again — the staff keyboard did not change — but both people of the pair
+must be linked to the staff bot; a rollback cancels the `parked` rows BEFORE the images change. The steps he is given are in
+`docs/UPDATE.md`.
+
+**Known limits** are DECISIONS #1986.
+
+**Left for 1c**, besides its own packages: «Huquqlar»; the bot's link in the code message (his answer to 15); the
+hidden-number customer's code with «📵» (16a).
+
 ## His answers (2026-11-21, to `COVERAGE.md` §E «1b va 1c dan oldin», questions 11-17 — sent after 1a's deploy)
 
 Verbatim: «Savollarga javob: 14 c / Qolgani sening taklifing» — every ⭐ except 14, with the ⚠ of question 13 (more

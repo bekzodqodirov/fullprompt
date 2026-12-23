@@ -2,6 +2,7 @@ import type { AutoDisarmKind } from '@/modules/wms/agent/auto-card';
 import { forcedKindOf } from '@/modules/wms/agent/forced-off';
 import type { AutoConfigRefusal, AutoFeedbackRefusal, StopAutoRefusal } from '@/modules/wms/agent/auto-send';
 import type { PriceRefusal } from '@/modules/wms/agent/calc-loop';
+import type { CaseAnswerRefusal } from '@/modules/wms/agent/case-answer';
 import type { AgentConfigRefusal } from '@/modules/wms/agent/config';
 import type { DecideRefusal } from '@/modules/wms/agent/decide';
 import type { KbRefusal } from '@/modules/wms/agent/kb';
@@ -49,6 +50,11 @@ export type AgentErrorCode =
   | 'designation_not_staff'
   | 'bad_big_cargo'
   | 'bad_liveness'
+  // Stage 1b's tuning boxes (signal-settings.ts) — the deputy's minutes, the working time, the turn cap.
+  | 'bad_escalate'
+  | 'bad_work_hours'
+  | 'bad_work_days'
+  | 'bad_turn_parts'
   | 'sample_not_found'
   | 'sample_already'
   | 'sample_forbidden'
@@ -61,6 +67,8 @@ export type AgentErrorCode =
   | PriceRefusal
   // «✅ Tarif to'g'ri» (0148, tariff-watch `confirmTariff`).
   | TariffConfirmRefusal
+  // `not_live` about a reply approved a moment ago and still on its way (web-actions `overAs`).
+  | 'not_live_going'
   // `superseded` as the press found it (decide `redraftNewest`) — web-actions `SUPERSEDED_ERROR`.
   | 'superseded_no_draft'
   | 'superseded_capped'
@@ -92,6 +100,12 @@ export type AgentErrorCode =
   // «📝 Tuzatish» (web-actions `agentLesson…`, lessons.ts): their own codes too — «empty» and «too long» there
   // speak of a lesson, not of a reply or a fact.
   | `lesson_${LessonRefusal}`
+  // «Savollar»'s ✍️ (stage 1b P2, web-actions `agentCaseAnswerAction`): an answer to the AI's question, its own codes —
+  // «empty» there is an answer's, and a question already answered is its own sentence, never «not live».
+  | `case_${CaseAnswerRefusal}`
+  | 'case_answered'
+  // Its 🙋 on a question that is over (web-actions `agentCaseTakeAction`) — the ✍️'s own words end with «javobingiz».
+  | 'case_over'
   | 'unknown';
 
 export const ERROR_KEYS: Record<AgentErrorCode, string> = {
@@ -101,6 +115,11 @@ export const ERROR_KEYS: Record<AgentErrorCode, string> = {
   designation_not_staff: 'errors.designation_not_staff',
   bad_big_cargo: 'errors.bad_big_cargo',
   bad_liveness: 'errors.bad_liveness',
+  // stage 1b (signal-settings.ts)
+  bad_escalate: 'errors.bad_escalate',
+  bad_work_hours: 'errors.bad_work_hours',
+  bad_work_days: 'errors.bad_work_days',
+  bad_turn_parts: 'errors.bad_turn_parts',
   sample_not_found: 'errors.sample_not_found',
   sample_already: 'errors.sample_already',
   sample_forbidden: 'errors.sample_forbidden',
@@ -109,6 +128,7 @@ export const ERROR_KEYS: Record<AgentErrorCode, string> = {
   not_account_holder: 'errors.not_account_holder',
   agent_off: 'errors.agent_off',
   not_live: 'errors.not_live',
+  not_live_going: 'errors.not_live_going',
   editing: 'errors.editing',
   stale_card: 'errors.stale_card',
   policy_block: 'errors.policy_block',
@@ -123,10 +143,12 @@ export const ERROR_KEYS: Record<AgentErrorCode, string> = {
   superseded_answered: 'errors.superseded_answered',
   taken_over: 'errors.taken_over',
   budget_spent: 'errors.budget_spent',
+  budget_spent_then: 'errors.budget_spent_then',
   calc_not_queued: 'errors.calc_not_queued',
   calc_in_flight: 'errors.calc_in_flight',
   identity_changed: 'errors.identity_changed',
   window_closed: 'errors.window_closed',
+  too_old_by_then: 'errors.too_old_by_then',
   auto_warning: 'errors.auto_warning',
   auto_stopped: 'errors.auto_stopped',
   auto_disarmed: 'errors.auto_disarmed',
@@ -138,6 +160,10 @@ export const ERROR_KEYS: Record<AgentErrorCode, string> = {
   calc_price_moved: 'errors.calc_price_moved',
   calc_owner_priced: 'errors.calc_owner_priced',
   calc_person_offer: 'errors.calc_person_offer',
+  price_hidden: 'errors.price_hidden',
+  held_by_other: 'errors.held_by_other',
+  colleague_words: 'errors.colleague_words',
+  being_read: 'errors.being_read',
   empty: 'errors.empty',
   // the config's writers
   not_ready: 'errors.not_ready',
@@ -211,6 +237,18 @@ export const ERROR_KEYS: Record<AgentErrorCode, string> = {
   lesson_personal: 'errors.lesson_personal',
   lesson_already: 'errors.lesson_already',
   lesson_confirmed: 'errors.lesson_confirmed',
+  // «Savollar»'s ✍️ (stage 1b P2)
+  case_not_ready: 'errors.not_ready',
+  case_not_found: 'errors.not_found',
+  case_agent_off: 'errors.agent_off',
+  case_not_live: 'errors.case_not_live',
+  case_not_question: 'errors.case_not_question',
+  case_empty: 'errors.case_empty',
+  case_too_long: 'errors.case_too_long',
+  case_contact: 'errors.case_contact',
+  case_masked: 'errors.case_masked',
+  case_answered: 'errors.case_answered',
+  case_over: 'errors.case_over',
   unknown: 'errors.unknown',
 };
 

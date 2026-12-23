@@ -16,11 +16,13 @@ import type { CalcPriceMark } from './calc-price';
 import { AVIA_DAYS_LABEL } from './avia-days';
 import { AVIA_RATE_LABEL } from './config';
 import { aviaEstimate, TRUCK_ZONE, truckEstimate, YOLKIRA_GUARDS } from './estimate';
+import { CASE_QUESTION_MAX } from './cases';
 import { AGENT_LIMITS } from './limits';
 import { AGENT_LOCALES } from './locale';
 import { jobDestination, thisJobLines } from './calc-destination';
 import { namedOrigin, namesKashgar, placesOf, quoteOrigin, type QuoteOrigin } from './origin';
 import { OWNER_WORD } from './persona';
+import { CLAIM_KINDS } from './record-text';
 import { KASHGAR_REFUSAL } from './prompt';
 import { customerSources, extractNumbers, factSources, type NumberSource } from './numbers';
 import { warehouseSentencesText } from './policy';
@@ -80,6 +82,19 @@ export interface ToolEnv {
    * `aviaDays`): what the avia tool says and writes as its day sources — the same pair as the head's rule 9.
    */
   aviaDays: AviaDays;
+  /**
+   * The chat a question to a person is opened in (stage 1b P2, acts `ask_owner`) — the run that asks, the customer's
+   * line it answers and how far it read its burst. Null where the run offers no `ask_owner` (an owner-started run, a
+   * database one migration behind): the tools then speak of `needs_owner` exactly as before, byte for byte.
+   */
+  ask?: AskChat | null;
+}
+
+/** What `ask_owner` opens its case in — the run's own facts, never the model's (acts `ActChat`). */
+export interface AskChat {
+  runId: string;
+  anchorTgMessageId: bigint;
+  burstSeenAt: Date | null;
 }
 
 /**
@@ -178,6 +193,18 @@ export interface ToolOutcome {
   calcPrices?: CalcPriceMark[];
   /** …and the holder's card line for them (calc-price `cardLine`) — kept on `policy.card`, never shown to the model. */
   calcCardLine?: string;
+  /**
+   * The question `ask_owner` put to a person (stage 1b P2): the case it opened — or found open under the same question
+   * (`created: false`). The run reads it for the holding line and the case's card.
+   */
+  case?: { id: string; created: boolean };
+  /**
+   * The model asked for the flight's address (`avia_address`, stage 1b): the run puts the question on the reply's card
+   * with the cargo, as the code's own avia rule does (run `withAviaRule`). No case: the address is his own ✏️ words.
+   */
+  aviaAddress?: true;
+  /** …and the words it asked in, when it asked through `ask_owner` (run `flightQuestionOf`): they stand before the cargo. */
+  aviaAsked?: string;
 }
 
 const obj = (properties: Record<string, unknown>, required: string[] = Object.keys(properties)) => ({
@@ -204,6 +231,20 @@ export function aviaToolSpec(days: AviaDays): ModelToolSpec {
 
 /** The tool that states a VED answer's client price (§2.3) — offered only while the run quotes them (`toolSpecsFor`). */
 export const CALC_PRICE_TOOL = 'calc_price';
+/**
+ * The model's question to a person (stage 1b P2, acts `ask_owner`) — «acts before speech»: the question is put while
+ * the run still runs, so the reply that follows may rely on it. Offered only where the run carries an `ask` chat
+ * (`toolSpecsFor`): the inbound run, on a database with the engine's tables.
+ */
+export const ASK_OWNER_TOOL = 'ask_owner';
+/**
+ * The model's own question for the flight's address (stage 1b, review REG-1), offered beside `ask_owner`. The address is
+ * his every time (his answer 17 c), and he writes it himself: a case's answer may carry no address, so this question
+ * goes on the REPLY's card, where ✏️ is. The code asks it too (run `withAviaRule`: a flight quoted, the customer asking
+ * where to send), but its word lists do not read every way a customer says he is sending the cargo — before `ask_owner`
+ * the model raised it with `needs_owner`, and that second net is this tool.
+ */
+export const AVIA_ADDRESS_TOOL = 'avia_address';
 export const CATEGORIES = ['greeting', 'status', 'faq', 'qualification', 'price', 'complaint', 'other'] as const;
 export const NEXT_STEPS = ['qualify', 'quote', 'calc', 'address', 'close', 'wait'] as const;
 export const ACTION_TYPES = ['calc_submit', 'set_followup', 'mute'] as const;
@@ -284,17 +325,42 @@ export const TOOL_SPECS: ModelToolSpec[] = [
     input_schema: obj({}),
   },
   {
+    name: ASK_OWNER_TOOL,
+    description:
+      `${OWNER_WORD}dan so'rash: bilmasang yoki qaror seniki bo'lmasa — savolni shu yerga yoz, ${OWNER_WORD} javob beradi va javobni keyin sen mijozga yozasan. ` +
+      "Javobni bilsang bu vositani chaqirma: bitta savolga ham javob yozib, ham so'rama. " +
+      `Savol qisqa va aniq bo'lsin: nima kerak va nima uchun. Savolda narx, summa yoki pul yozma — ${OWNER_WORD} suhbatni o'zi ko'radi. ` +
+      "cited_message_refs — savolga tegishli mijoz xabarlari (#n). Savol yuborilgach mijozga «so'rab beraman», vaqt yoki va'da YOZMA — kutish xabarini tizim o'zi yuboradi.",
+    input_schema: obj({
+      question: { type: 'string' },
+      cited_message_refs: { type: 'array', items: { type: 'string' } },
+    }),
+  },
+  {
+    name: AVIA_ADDRESS_TOOL,
+    description:
+      `Avia yukning manzilini ${OWNER_WORD}dan so'rash — qachonligi 9-qoidada. Avval tovar nomi, og'irligi (kg) va qayerdan jo'natilishini bil. ` +
+      `Savolni tizim yuk bilan birga o'zi yozadi, manzilni mijozga ${OWNER_WORD} o'zi beradi. Kirish yo'q.`,
+    input_schema: obj({}),
+  },
+  {
     name: 'compose_reply',
     description:
       "YAKUNIY javob — har run shu bilan tugaydi. reply_needed=false bo'lsa hech narsa yozilmaydi. Har bir son vositalardan yoki mijozning \"Suhbat\" qismidagi xabaridan bo'lsin. actions — faqat tasdiqlanganda bajariladi. " +
       "category — javob nima haqida: greeting — faqat salomlashish, minnatdorchilik yoki xayrlashish; status — mijozning o'z yuki qayerda yoki qachon keladi; " +
       "faq — kompaniya haqida umumiy savol (manzil, ish tartibi, qoidalar, taqiqlangan tovar); qualification — yuk haqida ma'lumot so'rash (nima, necha kub/kg, qayerdan, qayerga); " +
       "price — narx aytilgan yoki so'ralgan har qanday javob; complaint — shikoyat, norozilik, pul yoki zarar talabi; other — boshqasi. " +
-      `confidence — 0 dan 1 gacha son: ${OWNER_WORD} shu matnni HECH O'ZGARTIRMAY yuborish ehtimoli, sening bahoing (0.8 = shunday 10 ta javobdan 8 tasini o'zgartirmay yuboradi). Oshirib yuborma: shubha bo'lsa past qo'y.`,
+      `confidence — 0 dan 1 gacha son: ${OWNER_WORD} shu matnni HECH O'ZGARTIRMAY yuborish ehtimoli, sening bahoing (0.8 = shunday 10 ta javobdan 8 tasini o'zgartirmay yuboradi). Oshirib yuborma: shubha bo'lsa past qo'y. ` +
+      "reply_parts — mijozga ketadigan xabar(lar), har biri alohida Telegram xabari: odatda bitta; nechta bo'lishi mumkinligi 3-qoidada.",
     strict: true,
     input_schema: obj({
       reply_needed: { type: 'boolean' },
-      reply_text: { type: 'string' },
+      // The reply as its MESSAGES (stage 1b P1): one or more, each a Telegram message of its own. The schema carries
+      // the parts ALONE and never a `reply_text` beside them — two fields that must say the same thing are two
+      // answers the model may make disagree, and a strict schema can state neither the count (no maxItems) nor
+      // that equation. The count is the prompt's (rule 3, `agent_turn_max_parts`) and the code's (`composeTurn`
+      // folds anything past it); the joined text every pre-1b reader reads is made from them (`joinParts`).
+      reply_parts: { type: 'array', items: { type: 'string' } },
       language: { type: 'string', enum: [...AGENT_LOCALES] },
       gloss_uz: { type: 'string' },
       category: { type: 'string', enum: [...CATEGORIES] },
@@ -319,13 +385,53 @@ export const TOOL_SPECS: ModelToolSpec[] = [
 ];
 
 /**
- * The tools a run offers (SPEC-P2-v2 §2.3): `TOOL_SPECS` — the closed list the leak-11 fence pins — less `calc_price`
- * unless the run quotes VED answers (`calcPricing`), with the avia tool telling the run's own days (`aviaDays`, read
- * once per run — stage 1a P7). Every other entry is the list's own object, in its order.
+ * The record a run notes beside its reply (stage 1b P2, record-text — rule 19): the customer's goal in one sentence,
+ * and the facts the customer stated, each with its kind from the closed list and the customer line it came from (#n).
+ * Strict like the rest of `compose_reply`: every field present, nothing else.
  */
-export function toolSpecsFor(act: { calcPricing: boolean; aviaDays: AviaDays }): ModelToolSpec[] {
+const RECORD_SCHEMA = obj({
+  goal: { type: 'string' },
+  claims: {
+    type: 'array',
+    items: obj({ kind: { type: 'string', enum: [...CLAIM_KINDS] }, text: { type: 'string' }, message_ref: { type: 'string' } }),
+  },
+});
+const RECORD_DESCRIPTION =
+  " record — SUHBAT YOZUVI (19-qoida): goal — mijoz nima istayotgani bitta jumlada (bilmasang — bo'sh); claims — mijoz SHU suhbatda yangi aytgan faktlar: goods (tovar), weight (og'irlik), volume (hajm), from (qayerdan), to (qayerga), when (qachon), other (boshqasi) — har biri o'z xabari bilan (message_ref = #n); yozuvdagini takrorlash shart emas; narx yoki pul yozma.";
+
+/**
+ * `compose_reply` for a run that offers `ask_owner` (stage 1b P2): its schema has no `needs_owner` and no
+ * `owner_question` — a question the MODEL puts to a person is `ask_owner`'s, a case of its own beside the reply, and
+ * the reply is judged alone. A question a RULE forces (rail's price, the flight's address) is the code's and is set
+ * after the model (run `withRailRule`, `withAviaRule`), exactly as before. It carries the record the run notes
+ * (`record`, the same run's rule 19). Derived from the list's own entry, so the two differ in those three fields and
+ * nothing else.
+ */
+const COMPOSE_WITH_ASK: ModelToolSpec = (() => {
+  const base = TOOL_SPECS.find((t) => t.name === 'compose_reply')!;
+  const schema = base.input_schema as { properties: Record<string, unknown>; required: string[] };
+  const kept = Object.fromEntries(Object.entries(schema.properties).filter(([k]) => k !== 'needs_owner' && k !== 'owner_question'));
+  const properties = { ...kept, record: RECORD_SCHEMA };
+  return {
+    ...base,
+    description: `${base.description}${RECORD_DESCRIPTION}`,
+    input_schema: { ...schema, properties, required: [...schema.required.filter((k) => k in kept), 'record'] },
+  };
+})();
+
+/**
+ * The tools a run offers (SPEC-P2-v2 §2.3): `TOOL_SPECS` — the closed list the leak-11 fence pins — less `calc_price`
+ * unless the run quotes VED answers (`calcPricing`), less `ask_owner` and `avia_address` unless the run may ask a person
+ * (`ask`, stage 1b P2 — and then `compose_reply` without the model's own question), with the avia tool telling the run's own days
+ * (`aviaDays`, read once per run — stage 1a P7). Every other entry is the list's own object, in its order: with
+ * neither, the list a run was offered before 1b, byte for byte.
+ */
+export function toolSpecsFor(act: { calcPricing: boolean; aviaDays: AviaDays; ask: boolean }): ModelToolSpec[] {
   const avia = aviaToolSpec(act.aviaDays);
-  return TOOL_SPECS.filter((t) => act.calcPricing || t.name !== CALC_PRICE_TOOL).map((t) => (t.name === avia.name ? avia : t));
+  const asks = (name: string) => name === ASK_OWNER_TOOL || name === AVIA_ADDRESS_TOOL;
+  return TOOL_SPECS.filter((t) => (act.calcPricing || t.name !== CALC_PRICE_TOOL) && (act.ask || !asks(t.name))).map((t) =>
+    t.name === avia.name ? avia : act.ask && t.name === 'compose_reply' ? COMPOSE_WITH_ASK : t,
+  );
 }
 
 /** The customer's own figures — every number they wrote, as values a tool input must match. */
@@ -479,7 +585,13 @@ export async function runTool(name: string, input: Record<string, unknown>, env:
     }
     case 'kb_search': {
       const hits = await env.kb(String(input.query ?? ''));
-      if (hits.length === 0) return { ok: true, text: "Bilimlarda topilmadi — o'zingdan aytma, needs_owner.", sources: [] };
+      if (hits.length === 0) {
+        return {
+          ok: true,
+          text: env.ask ? "Bilimlarda topilmadi — o'zingdan aytma; kerak bo'lsa ask_owner bilan so'ra." : "Bilimlarda topilmadi — o'zingdan aytma, needs_owner.",
+          sources: [],
+        };
+      }
       const text = hits.map((h) => `${h.ref}: ${h.answer}`).join('\n');
       return {
         ok: true,
@@ -520,9 +632,75 @@ export async function runTool(name: string, input: Record<string, unknown>, env:
       return checklist(input, env);
     case CALC_PRICE_TOOL:
       return calcPrice(env);
+    case ASK_OWNER_TOOL:
+      return askOwner(input, env);
+    case AVIA_ADDRESS_TOOL:
+      return aviaAddress(env);
     default:
       return { ok: false, text: `Noma'lum vosita: ${name}`, sources: [] };
   }
+}
+
+/** What `ask_owner` answers the model (stage 1b P2) — the question went; no time and no promise to the customer. */
+export const ASK_OWNER_SENT =
+  `Savol ${OWNER_WORD}ga yuborildi. Mijozga o'zing «so'rab beraman», vaqt yoki va'da YOZMA — kutish xabarini tizim o'zi yuboradi; ` +
+  "javob kelgach mijozga sen yozasan. Javobingda boshqa foydali gap bo'lmasa — reply_needed=false.";
+/** …the same question is already open in this chat: one case, one card, one holding line. */
+export const ASK_OWNER_ALREADY =
+  `Bu savol ${OWNER_WORD}da allaqachon turibdi — qayta so'rama. Mijozga vaqt yoki va'da YOZMA; ` +
+  "javobingda boshqa foydali gap bo'lmasa — reply_needed=false.";
+/** …and why it did not go, in words the model rewrites from (acts `ask_owner`'s refusals; anything else is `failed`). */
+export const ASK_OWNER_REFUSED: Readonly<Record<'question_money' | 'question_empty' | 'question_too_long' | 'taken_over' | 'failed', string>> = {
+  question_money: `Savolda narx, summa yoki pul bo'lmasin — ${OWNER_WORD} suhbatni o'zi ko'radi. Savolni puldan holi qayta yoz.`,
+  question_empty: "Savol bo'sh — nima so'rashni aniq yoz.",
+  question_too_long: `Savol juda uzun — ${CASE_QUESTION_MAX} belgidan qisqa va aniq yoz.`,
+  taken_over: "Bu suhbatni hozirgina odam o'z qo'liga oldi — savol kerak emas, qayta so'rama. reply_needed=false.",
+  failed: "Savol yuborilmadi — mijozga va'da berma, bilmagan narsangni o'ylab topma.",
+};
+
+/**
+ * `ask_owner` (stage 1b P2): the model's question goes to a person through the act engine — the ONE executor of what the
+ * machine DOES (acts `performAct`, registry `ask_owner`: a case keyed by the folded question per chat, so asking twice is
+ * one case). Its chat is the run's own (`env.ask`), never the model's; the messages it cites are resolved by the server
+ * from the history refs, as a reply's are. Refused in words, never thrown — a question that states money (law 4 binds
+ * the case card), an empty or an overlong one: the model rewrites it, or answers without it.
+ */
+async function askOwner(input: Record<string, unknown>, env: ToolEnv): Promise<ToolOutcome> {
+  if (!env.ask) return { ok: false, text: `Noma'lum vosita: ${ASK_OWNER_TOOL}`, sources: [] };
+  const { ctx, ask } = env;
+  const refs = Array.isArray(input.cited_message_refs) ? input.cited_message_refs.map(String) : [];
+  const citedMessageIds = refs.map((r) => ctx.history.find((m) => m.ref === r)?.id).filter((x): x is string => typeof x === 'string');
+  const { performAct } = await import('./acts');
+  const out = await performAct(
+    'ask_owner',
+    {
+      managerUserId: ctx.managerUserId,
+      peerId: ctx.peerId,
+      clientId: ctx.identity.clientId,
+      leadId: ctx.identity.leadId,
+      anchorTgMessageId: ask.anchorTgMessageId,
+      burstSeenAt: ask.burstSeenAt,
+      runId: ask.runId,
+    },
+    { question: String(input.question ?? ''), citedMessageIds },
+  );
+  if (out.ok && out.status === 'done' && typeof out.result.caseId === 'string') {
+    const created = out.result.created === true;
+    return { ok: true, text: created ? ASK_OWNER_SENT : ASK_OWNER_ALREADY, sources: [], case: { id: out.result.caseId, created } };
+  }
+  const refusal = out.ok ? 'failed' : out.refusal;
+  const words = ASK_OWNER_REFUSED[refusal as keyof typeof ASK_OWNER_REFUSED] ?? ASK_OWNER_REFUSED.failed;
+  return { ok: false, text: words, sources: [] };
+}
+
+/** What `avia_address` answers the model: the question rides the reply's card — nothing of it is the customer's yet. */
+export const AVIA_ADDRESS_ASKED =
+  `Manzil savoli ${OWNER_WORD}ga yuk bilan birga boradi, javobing uning qarorini kutadi. ` +
+  "Mijozga manzil, omborga yuborish, vaqt yoki va'da YOZMA.";
+
+function aviaAddress(env: ToolEnv): ToolOutcome {
+  if (!env.ask) return { ok: false, text: `Noma'lum vosita: ${AVIA_ADDRESS_TOOL}`, sources: [] };
+  return { ok: true, text: AVIA_ADDRESS_ASKED, sources: [], aviaAddress: true };
 }
 
 /**
@@ -710,7 +888,9 @@ async function avia(input: Record<string, unknown>, env: ToolEnv): Promise<ToolO
   if (rate === null || !(rate > 0)) {
     return {
       ok: false,
-      text: `Avia narxi hozir belgilanmagan — narx AYTMA: needs_owner=true, owner_question'da ${OWNER_WORD}dan avia narxini so'ra.`,
+      text: env.ask
+        ? `Avia narxi hozir belgilanmagan — narx AYTMA: ask_owner bilan ${OWNER_WORD}dan avia narxini so'ra.`
+        : `Avia narxi hozir belgilanmagan — narx AYTMA: needs_owner=true, owner_question'da ${OWNER_WORD}dan avia narxini so'ra.`,
       sources: [],
     };
   }
@@ -741,6 +921,14 @@ async function avia(input: Record<string, unknown>, env: ToolEnv): Promise<ToolO
   // price alone and asks him only when the address is asked. Off, the words are today's, byte for byte.
   const origin = namedOrigin(inboundText(ctx))?.place ?? null;
   const ask = `owner_question="Avia: <tovar>, ${kg} kg, <qayerdan> — manzilni bering" — tovar va qayerdanni mijoz xabaridan yoz.`;
+  // A run that may ask a person (stage 1b P2): a flight quoted with his price act off is asked about by the RULE (run
+  // `withAviaRule` — the code asks him with the cargo); armed, the quote alone asks nothing, and the model raises the
+  // question when the customer does (`avia_address`). Never `ask_owner`, never «so'rab beraman»; without `ask`, today's words.
+  const asked = env.ask
+    ? env.priceArmed
+      ? `${AVIA_ADDRESS_TOOL} vositasini chaqir (ask_owner kerak emas).`
+      : `manzil savolini tizim o'zi ${OWNER_WORD}ga beradi — ask_owner kerak emas.`
+    : null;
   return {
     ok: true,
     text:
@@ -748,9 +936,9 @@ async function avia(input: Record<string, unknown>, env: ToolEnv): Promise<ToolO
       `— va'da emas. Boj va QQS bu narxga KIRMAYDI. ` +
       (env.priceArmed
         ? `Faqat narxni ayt: avia manzilini AYTMA, bilimdagi ombor manzilini ham, omborga yuborishni ham aytma — manzilni ${OWNER_WORD} beradi. ` +
-          `Mijoz manzilni yoki qayerga yuborishni so'rasa — needs_owner=true, ${ask}`
+          (asked ? `Mijoz manzilni yoki qayerga yuborishni so'rasa — ${asked}` : `Mijoz manzilni yoki qayerga yuborishni so'rasa — needs_owner=true, ${ask}`)
         : `Avia uchun manzilni AI aytmaydi — avia manzilini AYTMA, bilimdagi ombor manzilini ham: manzilni ${OWNER_WORD} beradi. ` +
-          `needs_owner=true, ${ask}`),
+          (asked ?? `needs_owner=true, ${ask}`)),
     estimate: true,
     air: { kg, origin },
     priced: { tool: 'avia_estimate', kg, m3: null, zone: null, day: env.day, total, rate: priced.rate, unit: 'kg' },

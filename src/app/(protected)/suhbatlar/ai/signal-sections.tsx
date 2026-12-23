@@ -1,11 +1,11 @@
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
-import { AGENT_1A_BOUNDS } from '@/modules/platform/settings/service';
+import { AGENT_1A_BOUNDS, AGENT_1B_BOUNDS } from '@/modules/platform/settings/service';
 import { AGENT_TOPICS } from '@/modules/wms/agent/designations';
 import type { AgentConfig } from '@/modules/wms/agent/config';
 import { sampleView } from '@/modules/wms/agent/sample';
 import { kimgaPanel, type KimgaTopic } from '@/modules/wms/agent/signal-page';
-import { BigCargoForm, DesignationEditor, LivenessForm, SampleMarkButtons } from './signal-ui';
+import { BigCargoForm, DesignationEditor, EscalateForm, LivenessForm, SampleMarkButtons, WorkTimeForm } from './signal-ui';
 
 /**
  * Stage 1a's two sections of /suhbatlar/ai (§4.5), server components of their own — the page file is shared by four
@@ -62,13 +62,21 @@ function TopicBlock({ t, topic, panel }: { t: T; topic: KimgaTopic; panel: Await
         </div>
       )}
       {topic.topic === 'supervisor' && (
-        <div className="border-t border-line pt-2">
+        <div className="space-y-3 border-t border-line pt-2">
           <LivenessForm
             minutes={panel.livenessMinutes}
-            editable={panel.livenessEditable}
+            editable={panel.tuneEditable}
             min={AGENT_1A_BOUNDS.livenessMin}
             max={AGENT_1A_BOUNDS.livenessMax}
           />
+          {/* Stage 1b: the deputy's minutes and the clock they count in — the pair's own settings, beside the pair. */}
+          <EscalateForm
+            minutes={panel.escalateMinutes}
+            editable={panel.tuneEditable}
+            min={AGENT_1B_BOUNDS.escalateMin}
+            max={AGENT_1B_BOUNDS.escalateMax}
+          />
+          <WorkTimeForm hours={panel.workTime.hours} days={panel.workTime.days} editable={panel.tuneEditable} />
         </div>
       )}
     </section>

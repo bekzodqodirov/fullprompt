@@ -266,6 +266,8 @@ export function isSystemLine(body: string | null | undefined): boolean {
 export interface UncopiedSend {
   at: Date;
   body: string;
+  /** A holding line of ours (an outbox `holding` part, stage 1b P2) — it answered nothing. Absent = not one. */
+  holding?: boolean;
 }
 
 /**
@@ -284,6 +286,11 @@ function sendStandsBefore(send: UncopiedSend, lineAt: Date): boolean {
   return Math.floor(send.at.getTime() / 1000) * 1000 <= lineAt.getTime();
 }
 
+/** A lost send as a line of ours in the walk — a holding one stays marked. */
+function sendLine(send: UncopiedSend): { direction: 'out'; body: string; holding?: boolean } {
+  return { direction: 'out', body: send.body, ...(send.holding === true ? { holding: true } : {}) };
+}
+
 /**
  * The tayyor matns already said in this SILENCE (§4.4 «once per silence»): our own lines read back from the newest, up
  * to the first that is not one — a reply of ours is where the silence began. The burst after them gets no second line
@@ -300,24 +307,29 @@ function sendStandsBefore(send: UncopiedSend, lineAt: Date): boolean {
  * thread) — and counts as what it is: a tayyor matn says it was told, any other reply begins the silence anew (its
  * words reached the customer as surely as the line did). The chat's lines keep the order they come in; only the
  * uncopied sends are slotted in.
+ *
+ * A HOLDING line of ours (stage 1b P2, last-out.ts) is walked over, never where the silence began: «…javobini shu
+ * yerga yozaman» answered nothing, so a customer told «I can't open this file, write it» earlier in the same silence
+ * is not told again after it — and the line itself is no tayyor matn, so it says nothing was told either. Only the
+ * three ACK reasons (`systemReasonOfLine`) count as told.
  */
 export function toldInSilence(
-  messages: readonly { direction: 'in' | 'out'; body: string | null; sentAt: Date }[],
+  messages: readonly { direction: 'in' | 'out'; body: string | null; sentAt: Date; holding?: boolean }[],
   uncopied: readonly UncopiedSend[] = [],
 ): ReadonlySet<SystemReplyReason> {
-  const lines: { direction: 'in' | 'out'; body: string | null }[] = [];
+  const lines: { direction: 'in' | 'out'; body: string | null; holding?: boolean }[] = [];
   const sends = [...uncopied].sort((a, b) => a.at.getTime() - b.at.getTime());
   let next = 0;
   for (const m of messages) {
     // Every uncopied send that stands before this line goes in before it.
-    while (next < sends.length && sendStandsBefore(sends[next]!, m.sentAt)) lines.push({ direction: 'out', body: sends[next++]!.body });
+    while (next < sends.length && sendStandsBefore(sends[next]!, m.sentAt)) lines.push(sendLine(sends[next++]!));
     lines.push(m);
   }
-  while (next < sends.length) lines.push({ direction: 'out', body: sends[next++]!.body });
+  while (next < sends.length) lines.push(sendLine(sends[next++]!));
   const told = new Set<SystemReplyReason>();
   for (let i = lines.length - 1; i >= 0; i -= 1) {
     const m = lines[i]!;
-    if (m.direction !== 'out') continue;
+    if (m.direction !== 'out' || m.holding === true) continue;
     const reason = systemReasonOfLine(m.body);
     if (reason === null) break;
     told.add(reason);
@@ -330,10 +342,13 @@ export function toldInSilence(
  * newest copied send — less those that stood before our newest send the thread LOST, placed exactly as `toldInSilence`
  * places it (`sendStandsBefore`: a line of an earlier second stands before it, a line of its own second after it). Our
  * lost media line told him about the photo before it; the voice note after it is what is owed. Only the tayyor matn's
- * choice reads this — the burst a model reply sees is the thread's, unchanged.
+ * choice reads this — the burst a model reply sees is the thread's, unchanged. A lost HOLDING line answered no line
+ * (stage 1b P2): it is never the send the lines are measured from.
  */
 export function linesAfterOurSends<T extends { sentAt: Date }>(burst: readonly T[], uncopied: readonly UncopiedSend[]): T[] {
-  const newest = uncopied.reduce<UncopiedSend | null>((a, s) => (a === null || s.at.getTime() > a.at.getTime() ? s : a), null);
+  const newest = uncopied
+    .filter((s) => s.holding !== true)
+    .reduce<UncopiedSend | null>((a, s) => (a === null || s.at.getTime() > a.at.getTime() ? s : a), null);
   if (newest === null) return [...burst];
   return burst.filter((m) => sendStandsBefore(newest, m.sentAt));
 }

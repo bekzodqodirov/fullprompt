@@ -19,6 +19,8 @@ import {
   users,
 } from '@/modules/platform/db/schema';
 import { getSetting, setSetting } from '@/modules/platform/settings/service';
+import { agentPress } from '@/modules/wms/agent/bot-door';
+import { cardDigest, digestBody } from '@/modules/wms/agent/card';
 import { __restoreAgentConfig, readAgentConfig, type AgentConfig } from '@/modules/wms/agent/config';
 import { decideDraft } from '@/modules/wms/agent/decide';
 import { agentRowById, sendFactsFor } from '@/modules/wms/agent/outbox-store';
@@ -224,7 +226,7 @@ describe('which listener a ✅ may be handed to (S11)', () => {
           name: 'compose_reply',
           input: {
             reply_needed: true,
-            reply_text: 'Tekshirib aytaman.',
+            reply_parts: ['Tekshirib aytaman.'],
             language: 'uz',
             gloss_uz: '',
             category: 'status',
@@ -276,6 +278,20 @@ describe('the night (his Q14 ⭐, S2)', () => {
     expect(o!.releaseAt?.getTime(), 'the approval’s age counts from the morning').toBe(morning.getTime());
   });
 
+  it('and the toast names the DAY with the hour — «08:30» read at 23:30 does not say which morning (third check)', async () => {
+    const night = new Date('2026-11-02T18:30:00Z'); // 23:30 Tashkent
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(night);
+    await db.update(tgAccountGuard).set({ agentPumpAt: night, caughtUpAt: night }).where(eq(tgAccountGuard.accountId, accountId));
+    await db.update(agentConfig).set({ startedAt: new Date(night.getTime() - 30 * 86_400_000) }).where(eq(agentConfig.id, 1));
+    const { tgId } = await inbound({ sentAt: new Date(night.getTime() - 3 * 3_600_000) });
+    const draftId = await pendingDraft(tgId);
+    const [d] = await db.select().from(agentDrafts).where(eq(agentDrafts.id, draftId));
+    const out = await agentPress(ownerId, 's', draftId, cardDigest(digestBody(d!), (d!.actions ?? []) as unknown[]));
+    expect(out.toast).toBe('✅ 03.11 08:30 da ketadi');
+    expect((await outboxOf(draftId))!.nextStepAt.toISOString()).toBe('2026-11-03T03:30:00.000Z');
+  });
+
   it('by day the press holds nothing and records no release', async () => {
     const { tgId } = await inbound();
     const draftId = await pendingDraft(tgId);
@@ -293,9 +309,10 @@ describe('what the chat did since the draft (S4)', () => {
     expect(await decideDraft(actor(), stickered, 'send', {}, ctx())).toMatchObject({ ok: true, status: 'approved' });
 
     await clearChat();
-    const asked = await inbound();
+    const asked = await inbound({ sentAt: new Date(Date.now() - 8 * 60_000) });
     const draftId = await pendingDraft(asked.tgId);
-    const photo = await inbound({ body: null, hasMedia: true, sentAt: new Date(Date.now() - 30_000) });
+    // Six minutes ago: past the wait for a run that reads it (third check, R1).
+    const photo = await inbound({ body: null, hasMedia: true, sentAt: new Date(Date.now() - 6 * 60_000) });
     const [file] = await db
       .insert(attachments)
       .values({
@@ -310,6 +327,11 @@ describe('what the chat did since the draft (S4)', () => {
       })
       .returning({ id: attachments.id });
     madeFiles.push(file!.id);
+    // A photo sent this minute is still being read: the ✅ decides nothing, and nothing on the reply changes.
+    const sentAt = async (ms: number) => void (await db.update(tgMessages).set({ sentAt: new Date(Date.now() - ms) }).where(eq(tgMessages.id, photo.rowId)));
+    await sentAt(30_000);
+    expect(await decideDraft(actor(), draftId, 'send', {}, ctx())).toEqual({ ok: false, code: 'being_read' });
+    await sentAt(6 * 60_000);
     expect(await decideDraft(actor(), draftId, 'send', {}, ctx())).toMatchObject({ ok: false, code: 'superseded' });
     expect(await outboxOf(draftId)).toBeNull();
   });

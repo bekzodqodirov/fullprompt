@@ -22,6 +22,12 @@
 /** The office's IANA zone — for SQL `AT TIME ZONE` and `Intl` alike. */
 export const OFFICE_TZ = 'Asia/Tashkent';
 
+/**
+ * Tashkent's distance from UTC, for the clocks that count in plain arithmetic (`tashkentMinute`, the AI seller's
+ * working clock): a constant for the reason above, so the arithmetic is exact.
+ */
+export const TASHKENT_OFFSET_MS = 5 * 3_600_000;
+
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
 function formatterFor(timeZone: string): Intl.DateTimeFormat {
@@ -108,7 +114,7 @@ export function parseDayOrInstant(raw: string): Date | 'empty' | null {
  * The fixed offset is exact for the reason above.
  */
 export function tashkentMinute(at: Date): string {
-  return new Date(at.getTime() + 5 * 3_600_000).toISOString().slice(0, 16).replace('T', ' ');
+  return new Date(at.getTime() + TASHKENT_OFFSET_MS).toISOString().slice(0, 16).replace('T', ' ');
 }
 
 /**

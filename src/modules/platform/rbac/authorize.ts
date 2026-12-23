@@ -1,6 +1,6 @@
 import { cache } from 'react';
 import { eq } from 'drizzle-orm';
-import { db } from '../db/client';
+import { db, type Db, type Tx } from '../db/client';
 import { permissions, rolePermissions, roles, userRoles, userWarehouses } from '../db/schema';
 import { getSessionUser, type SessionUser } from '../auth/session';
 import type { PermissionCode, RoleCode } from './catalog';
@@ -55,9 +55,12 @@ export async function loadUserRoles(
  * (permissions union, widest wins, #199); the one home of the join from a
  * person to what their roles were given. The staff bot's grant-only door
  * («Bajarildi») reads it alone: it needs the grants and none of the scope.
+ * `handle` is for a caller already inside a transaction (the AI card's sight
+ * is decided while the draft is written, #714): never the pool from inside
+ * one.
  */
-export async function userPermissions(userId: string): Promise<Set<string>> {
-  const rows = await db
+export async function userPermissions(userId: string, handle: Db | Tx = db): Promise<Set<string>> {
+  const rows = await handle
     .selectDistinct({ code: permissions.code })
     .from(userRoles)
     .innerJoin(rolePermissions, eq(userRoles.roleId, rolePermissions.roleId))

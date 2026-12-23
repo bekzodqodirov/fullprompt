@@ -2,6 +2,7 @@ import { asc, inArray } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
 import { users } from '../../platform/db/schema';
 import { reachOf } from '../../platform/notifications/staff';
+import { formatWorkTime, readAgentEscalateMinutes, readAgentWorkTime } from '../../platform/settings/service';
 import { canLogInSql } from '../../platform/users/login';
 import { mayTuneAuto } from './auto-send';
 import { readBigCargoSettings, type BigCargoSettings } from './big-cargo';
@@ -46,8 +47,12 @@ export interface KimgaPanel {
   holderReachable: boolean | null;
   bigCargo: BigCargoSettings;
   livenessMinutes: number;
-  /** Who may change the alarm's minutes (`mayTuneAuto`). */
-  livenessEditable: boolean;
+  /** Stage 1b: minutes of working time before the deputy also gets a card (`agent_escalate_minutes`). */
+  escalateMinutes: number;
+  /** Stage 1b: the colleagues' working time in its stored shapes («09:00-19:00», «1-6») — what the boxes start from. */
+  workTime: { hours: string; days: string };
+  /** Who may change the alarm's minutes, the deputy's minutes and the working time — the layer's tuning door (`mayTuneAuto`). */
+  tuneEditable: boolean;
   max: number;
 }
 
@@ -58,14 +63,21 @@ async function namesOf(ids: readonly string[]): Promise<Map<string, string>> {
 }
 
 export async function kimgaPanel(viewer: { id: string; roles: readonly string[] }, config: Pick<AgentConfig, 'ownerUserId'> | null): Promise<KimgaPanel> {
-  const [bigCargo, livenessMinutes] = await Promise.all([readBigCargoSettings(), readLivenessMinutes()]);
+  const [bigCargo, livenessMinutes, escalateMinutes, workTime] = await Promise.all([
+    readBigCargoSettings(),
+    readLivenessMinutes(),
+    readAgentEscalateMinutes(),
+    readAgentWorkTime(),
+  ]);
   const base = {
     candidates: [] as { id: string; name: string }[],
     editable: mayGovernAgent(viewer),
     holderReachable: null as boolean | null,
     bigCargo,
     livenessMinutes,
-    livenessEditable: mayTuneAuto(viewer, config?.ownerUserId ?? null),
+    escalateMinutes,
+    workTime: formatWorkTime(workTime),
+    tuneEditable: mayTuneAuto(viewer, config?.ownerUserId ?? null),
     max: DESIGNATION_MAX,
   };
   if (!(await agentToliq1aReady())) return { ready: false, topics: [], ...base };

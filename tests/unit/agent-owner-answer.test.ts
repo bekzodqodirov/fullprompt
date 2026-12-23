@@ -6,7 +6,7 @@ import { cardAsks, cardExtra } from '@/modules/wms/agent/card';
 import { ANSWER_STATUS_LINE, ANSWER_TAKEN_LINE, FROM_ANSWER_LINE, answeredNow, renderDraftCard, type DraftRow } from '@/modules/wms/agent/card-io';
 import { extractNumbers, numberLedger, ownerAnswerSources, phonesIn, type NumberSource } from '@/modules/wms/agent/numbers';
 import { ANSWER_CONTACT_WORDS, answerContactWords, answerHoldsFigure, answerTextRefusal, ownerAnswerInstruction } from '@/modules/wms/agent/owner-answer';
-import { foreignPhones } from '@/modules/wms/agent/policy';
+import { foreignPhones, promiseHits } from '@/modules/wms/agent/policy';
 import { answerNoDraftWhy, questionSeenAt } from '@/modules/wms/agent/owner-answer-job';
 import { burstSeenAt } from '@/modules/wms/agent/drafts';
 import { stableHead } from '@/modules/wms/agent/prompt';
@@ -21,6 +21,7 @@ import type { AgentContext, ChatMessage } from '@/modules/wms/agent/context';
  */
 
 const ID = '0f1e2d3c-4b5a-4968-8776-655443322110';
+const DAY_MS = 24 * 60 * 60_000;
 
 function compose(over: Partial<ComposeReply> = {}): ComposeReply {
   return {
@@ -112,7 +113,7 @@ describe('his answer is a source, read as a fact is — for one redraft (spec §
 
   it('a money figure with its currency WRITTEN vouches for the same money, as a total — and names him', () => {
     const [line] = ledger('Narxi taxminan 1200 $.', 'VED 1200$ hisobladi, mijozga ayting');
-    expect(line).toMatchObject({ kind: 'money', origin: 'owner', role: 'total', source: 'sizning javobingiz' });
+    expect(line).toMatchObject({ kind: 'money', origin: 'owner', role: 'total', source: 'savolga berilgan javob' });
   });
 
   it('…said per unit it is a rate, and vouches for a rate only', () => {
@@ -237,7 +238,11 @@ describe('«javobingizda raqam bo‘lsa — karta» is asked of HIS words, never
 
   it('the redraft’s mark carries it and the question’s own edit stamp — written where the redraft is (run `fromAnswer`)', () => {
     const src = readFileSync('src/modules/wms/agent/run.ts', 'utf8');
-    expect(src).toMatch(/figures: answerHoldsFigure\(answer\.text\)/u);
+    // DELIBERATE EDIT (stage 1b P2): ONE builder (`markOf`) reads the figure for both of his answers — his ✍️ to a
+    // draft's question and his answer to the AI's own question (a case) — and each passes HIS words, never the ledger's.
+    expect(src).toMatch(/figures: answerHoldsFigure\(text\)/u);
+    expect(src).toMatch(/markOf\(answer\.text, \{/u);
+    expect(src).toMatch(/markOf\(caseAnswer\.text, \{/u);
     expect(src).toMatch(/questionAnchorEditedAt: answer\.questionAnchorEditedAt\?\.toISOString\(\) \?\? null/u);
     // …and the job hands the QUESTION draft's stamp, never the redraft's.
     expect(readFileSync('src/modules/wms/agent/owner-answer-job.ts', 'utf8')).toMatch(/questionAnchorEditedAt: q\.anchorEditedAt/u);
@@ -428,18 +433,49 @@ describe('the redraft’s instruction (§2.2, judge learn)', () => {
     expect(long).toContain('…»');
   });
 
+  it.each([
+    ['Yo‘q, hozircha chegirma yo‘q', 'Mijoz arzonroq qilib berishni so‘rayapti'],
+    ['Yo‘q', 'Mijoz skidka so‘rayapti, nima deymiz?'],
+    ['Йўқ', 'Мижоз чегирма сўраяпти'],
+    ['Нет, скидок не даём', null],
+    ['No discounts', null],
+    ['不行', '客户要折扣'],
+    ['Yo‘q', 'مشتری تخفیف می‌خواهد'],
+  ])('«%s» about a discount (last look, F2): the words that say it and pass the promise rule ride along', (answer, question) => {
+    const i = ownerAnswerInstruction(answer, question);
+    expect(i).toContain('«narxlarimiz belgilangan»');
+    expect(i.length).toBeLessThan(800);
+  });
+
+  it('…and only there: every other answer keeps the instruction it had', () => {
+    for (const [answer, question] of [['Ha, olamiz', 'Mo‘rt yuk olamizmi?'], ['Yo‘q, dorivor o‘t olmaymiz', null], ['Ha', 'Karta orqali to‘lov qabul qilamizmi?']] as const) {
+      expect(ownerAnswerInstruction(answer, question)).toMatch(/qisqa javob yoz\.$/u);
+    }
+  });
+
+  it.each(['Narxlarimiz belgilangan.', 'Нархларимиз белгиланган.', 'Цены у нас фиксированные.', 'Our prices are fixed.', '我们的价格是固定的。', 'قیمت‌های ما ثابت است.'])(
+    '«%s» promises nothing — the wording the hint asks for',
+    (text) => expect(promiseHits(text)).toEqual([]),
+  );
+
+  it.each(['Hozircha chegirma yo‘q.', 'Скидки, к сожалению, нет.', 'Arzonroq qila olmaymiz.'])('«%s» is refused, denied or not — why the hint exists', (text) => {
+    expect(promiseHits(text)).toContain('discount');
+  });
+
   it('prompt rule 1 says the task’s answer is a source too — in the cached head, once', () => {
-    const head = stableHead({ styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT });
+    const head = stableHead({ askOwner: false, styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 });
     expect(head.split(`VAZIFAdagi ${OWNER_WORD}ning javobi ham manba`)).toHaveLength(2);
   });
 });
 
 describe('«✍️ Savolga javob» on the card (§2.2)', () => {
-  it('a question the MODEL raised offers it, first, and its callback parses', () => {
+  it('a question the MODEL raised offers it, first, and its callback parses — `j`, never stage 1b’s `q` (an act’s ✖)', () => {
     const rows = buttonsFor('AgentDraft', { draftId: ID, digest: 'a1b2c3d4', live: true, blocked: false, kind: 'reply', ask: true });
     expect(rows![0]).toEqual([{ text: '✍️ Savolga javob', callback_data: `ag:j:${ID}` }]);
     expect(parseCallback(`ag:j:${ID}`)).toEqual({ kind: 'agent', op: 'j', id: ID });
-    expect(parseCallback(`ag:q:${ID}`)).toBeNull();
+    // `q` is parsed since stage 1b (it refuses an act, 1c); a non-letter is the «unknown op» now.
+    expect(parseCallback(`ag:q:${ID}`)).toEqual({ kind: 'agent', op: 'q', id: ID });
+    expect(parseCallback(`ag:7:${ID}`)).toBeNull();
   });
 
   it('…no question, a dead card, or a forced one: none', () => {
@@ -457,6 +493,8 @@ describe('«✍️ Savolga javob» on the card (§2.2)', () => {
     expect(cardAsks(draft({ kind: 'hand_back' }))).toBe(false);
     expect(cardAsks(draft({ kind: 'price' }))).toBe(false);
     expect(cardAsks(draft({ status: 'editing' }))).toBe(true);
+    // A person has written the reply: ✍️ would have the AI write another one over it (review F6).
+    expect(cardAsks(draft({ finalBody: 'Rahbarning o‘z matni.' }))).toBe(false);
   });
 
   it('the avia guard records that it forced the question — and a rail question forced first keeps its name', () => {
@@ -524,8 +562,25 @@ describe('every way his answer makes no reply is said (§2.2)', () => {
       { outcome: 'no_reply' },
       { outcome: 'error', reason: 'wall_clock' },
     ];
-    for (const out of outcomes) expect(answerNoDraftWhy(out), JSON.stringify(out)).toMatch(/\S/u);
-    expect(answerNoDraftWhy({ outcome: 'draft', draftId: ID, blocked: false })).toBeNull();
+    for (const out of outcomes) expect(answerNoDraftWhy(out, DAY_MS), JSON.stringify(out)).toMatch(/\S/u);
+    expect(answerNoDraftWhy({ outcome: 'draft', draftId: ID, blocked: false }, DAY_MS)).toBeNull();
+  });
+
+  it('«too old» names the clock the run kept — a week for a rewrite that keeps the week, never «24 soatdan» about it', () => {
+    for (const out of [
+      { outcome: 'skipped', reason: 'no_fresh_inbound' },
+      { outcome: 'refused', reason: 'too_old' },
+    ] satisfies RunResult[]) {
+      expect(answerNoDraftWhy(out, DAY_MS), JSON.stringify(out)).toContain('24 soatdan');
+      expect(answerNoDraftWhy(out, 7 * DAY_MS), JSON.stringify(out)).toContain('7 kundan');
+      expect(answerNoDraftWhy(out, 7 * DAY_MS), JSON.stringify(out)).not.toContain('24 soat');
+    }
+    // Both jobs hand it the clock their run kept — the one home (`ownerRunMaxAgeMs`), never a number of their own.
+    for (const file of ['src/modules/wms/agent/owner-answer-job.ts', 'src/modules/wms/agent/lesson-job.ts']) {
+      const src = readFileSync(file, 'utf8');
+      expect(src, file).toMatch(/answerNoDraftWhy\(out, ownerRunMaxAgeMs\(input\)\)/u);
+      expect(src, file).toMatch(/runOwnerTriggered\(input, deps\)/u);
+    }
   });
 });
 

@@ -19,6 +19,10 @@ import { phoneFingerprint } from '../crm/peer-index';
 import { normalizeDigits } from './digits';
 import { AGENT_LIMITS } from './limits';
 import { dominantScript, type AgentLocale, type ScriptName } from './locale';
+import { burstSince, lastAnswerOut } from './last-out';
+import { holdingLineSql, partKindSql, partNoOf } from './outbox-parts';
+import { loadRecord } from './record';
+import type { ChatRecord } from './record-text';
 import { toldInSilence, type UncopiedSend } from './system-reply';
 import type { SystemReplyReason } from './types';
 
@@ -75,6 +79,12 @@ export interface ChatMessage {
   sentAt: Date;
   autoSent: boolean;
   editedAt: Date | null;
+  /**
+   * Our HOLDING line («…javobini shu yerga yozaman», stage 1b P2): the thread copy of an outbox row whose part is
+   * `holding`. It said the answer is coming and answered nothing, so every reader of «our last answer» steps over it
+   * (last-out.ts). Absent = not one — a context built by hand, or a database one migration behind, reads as before.
+   */
+  holding?: boolean;
 }
 
 export interface MeasureCandidate {
@@ -101,8 +111,9 @@ export interface AgentContext {
    */
   history: ChatMessage[];
   anchor: ChatMessage | null;
-  /** Inbound since our last out message, oldest first. */
+  /** Inbound since our last ANSWER, oldest first — a holding line between does not end it (last-out `burstSince`). */
   burst: ChatMessage[];
+  /** Our newest ANSWER — a holding line is not one (last-out `lastAnswerOut`); the echo clause alone reads the raw last out. */
   lastOut: ChatMessage | null;
   identity: ChatIdentity;
   storedLocale: AgentLocale | null;
@@ -125,6 +136,13 @@ export interface AgentContext {
    * never the lost reason. Absent/null: a client chat, or no lead. Optional, so a context built by hand is today's.
    */
   leadStage?: { name: string; kind: string } | null;
+  /**
+   * SUHBAT YOZUVI (stage 1b P2, record.ts): the chat's record — the goal and the customer's claims the earlier runs
+   * noted, the step they named — with the sale stage derived from the server's facts and the questions still waiting for
+   * a person. Printed in the chat block for the MODEL and read by nothing else of the run: a claim is no source and no
+   * tool input (record-text). Null one migration behind; absent in a context built by hand, whose block is as before.
+   */
+  record?: ChatRecord | null;
 }
 
 /** A road a run priced or asked: the flight, the truck, or both in one reply. */
@@ -136,19 +154,27 @@ export interface AviaCargo {
   origin: string | null;
 }
 
+/** One message a quote went out as — a part of its turn from stage 1b on (P1), the whole reply before. */
+export interface QuoteEcho {
+  /** Its words — the outbox row's body, else the draft's own (review #1538). */
+  text: string;
+  /** The Telegram id it went out as — its echo in the chat, by identity (#1539). Null until sent. */
+  tgMessageId: bigint | null;
+}
+
 export interface LastQuote {
   road: QuotedRoad;
   air: AviaCargo | null;
   at: Date;
   /**
-   * What went to the customer — the outbox row's body, else the draft's own
-   * (review #1538): the chat's copy of it is that quote's ECHO, and its road
-   * is the one stored here, not the one its words happen to name («Tikuv
-   * mashinasi 30 kg avia orqali …»).
+   * What went to the customer — every message of the turn, in part order
+   * (1b: a reply may be up to three messages, each its own chat line): the
+   * outbox rows' bodies, else the draft's own as one (review #1538). The
+   * chat's copy of EACH is that quote's echo, and its road is the one stored
+   * here, not the one its words happen to name («Tikuv mashinasi 30 kg avia
+   * orqali …»). Empty: nothing to recognise.
    */
-  text: string | null;
-  /** The Telegram id the quote's outbox row went out as — its echo in the chat, by identity (#1539). Null until sent. */
-  tgMessageId: bigint | null;
+  echoes: readonly QuoteEcho[];
   /**
    * He rewrote it with ✏️ (#1539): what went out is HIS text, whose road the
    * stored memory — the model's — does not know. Its echo is read by its words.
@@ -160,7 +186,7 @@ export interface LastQuote {
 export function lastQuoteOf(
   memory: unknown,
   at: Date,
-  sent: { text?: string | null; tgMessageId?: bigint | null; edited?: boolean } = {},
+  sent: { echoes?: readonly QuoteEcho[]; edited?: boolean } = {},
 ): LastQuote | null {
   const m = (memory ?? {}) as { quotedRoad?: unknown; quotedAir?: unknown };
   if (m.quotedRoad !== 'air' && m.quotedRoad !== 'road' && m.quotedRoad !== 'both') return null;
@@ -168,7 +194,7 @@ export function lastQuoteOf(
   const air = a && typeof a === 'object'
     ? { kg: typeof a.kg === 'number' ? a.kg : null, origin: typeof a.origin === 'string' ? a.origin : null }
     : null;
-  return { road: m.quotedRoad, air, at, text: sent.text ?? null, tgMessageId: sent.tgMessageId ?? null, edited: sent.edited === true };
+  return { road: m.quotedRoad, air, at, echoes: sent.echoes ?? [], edited: sent.edited === true };
 }
 
 export function mediaOf(contentType: string | null, fileName: string | null): ChatMessage['media'] {
@@ -278,6 +304,19 @@ export async function chatProof(
  * and carried a calculation approved later onto that client's deal (review
  * I1/I7).
  */
+/**
+ * The ONE way a card names the customer of a chat (#513): a client's codes — its phone siblings beside it, the chat's
+ * own first — and its name, or «Lid: name» for a lead. The reply card (`drafts.ts customerLabel`), the calc loop's
+ * cards and the case card (`case-card.ts`) all print it.
+ */
+export function identityLabel(identity: Pick<ChatIdentity, 'clientId' | 'codes' | 'customerName'>): string {
+  if (identity.clientId) {
+    const codes = identity.codes.map((c) => c.clientCode).join(', ');
+    return identity.customerName ? `${codes} · ${identity.customerName}` : codes;
+  }
+  return `Lid: ${identity.customerName ?? '—'}`;
+}
+
 export async function chatIdentity(managerUserId: string, peerId: bigint): Promise<ChatIdentity & { ruleDecision: string | null }> {
   const [newest] = await db
     .select({ clientId: tgMessages.clientId, leadId: tgMessages.leadId })
@@ -459,6 +498,8 @@ export async function chatMessages(managerUserId: string, peerId: bigint): Promi
       sentAt: tgMessages.sentAt,
       editedAt: tgMessages.editedAt,
       autoSent: tgMessageFlags.autoSent,
+      // Our holding line (stage 1b P2): an out row an outbox `holding` part sent — by its row, never by its words.
+      holding: sql<boolean>`(${tgMessages.direction} = 'out' AND ${holdingLineSql(tgMessages)})`.mapWith(Boolean),
     })
     .from(tgMessages)
     .leftJoin(tgMessageFlags, eq(tgMessageFlags.messageId, tgMessages.id))
@@ -496,6 +537,7 @@ export async function chatMessages(managerUserId: string, peerId: bigint): Promi
         sentAt: r.sentAt,
         autoSent: r.autoSent === true,
         editedAt: r.editedAt,
+        ...(r.holding === true ? { holding: true } : {}),
       };
     }),
   );
@@ -511,8 +553,9 @@ export async function chatMessages(managerUserId: string, peerId: bigint): Promi
  */
 export async function uncopiedSendsFor(managerUserId: string, peerId: bigint, since: Date | null): Promise<UncopiedSend[]> {
   const from = since === null ? sql`` : sql`AND coalesce(o.sent_at, o.step_claimed_at, o.queued_at) >= ${since.toISOString()}::timestamptz`;
-  const rows = await db.execute<{ ms: string | number; body: string }>(sql`
-    SELECT (extract(epoch FROM coalesce(o.sent_at, o.step_claimed_at, o.queued_at)) * 1000)::float8 AS ms, o.body
+  const rows = await db.execute<{ ms: string | number; body: string; holding: boolean }>(sql`
+    SELECT (extract(epoch FROM coalesce(o.sent_at, o.step_claimed_at, o.queued_at)) * 1000)::float8 AS ms, o.body,
+           (${partKindSql(sql.raw('o'))} = 'holding') AS holding
       FROM agent_outbox o
       LEFT JOIN tg_messages t
         ON t.manager_user_id = o.manager_user_id AND t.peer_id = o.peer_id AND t.tg_message_id = o.tg_message_id
@@ -520,7 +563,7 @@ export async function uncopiedSendsFor(managerUserId: string, peerId: bigint, si
        AND o.status IN ('sent', 'unknown') AND t.id IS NULL ${from}
      ORDER BY coalesce(o.sent_at, o.step_claimed_at, o.queued_at) DESC
      LIMIT ${AGENT_LIMITS.contextMessages}`);
-  return [...rows].map((r) => ({ at: new Date(Number(r.ms)), body: r.body }));
+  return [...rows].map((r) => ({ at: new Date(Number(r.ms)), body: r.body, ...(r.holding === true ? { holding: true } : {}) }));
 }
 
 /**
@@ -712,8 +755,10 @@ export async function lastQuoteFor(managerUserId: string, peerId: bigint): Promi
     .select({
       memory: sql<unknown>`${agentDrafts.policy}->'memory'`,
       at: agentDrafts.createdAt,
-      text: sql<string | null>`coalesce((SELECT o.body FROM agent_outbox o WHERE o.draft_id = ${agentDrafts}.id ORDER BY o.queued_at DESC LIMIT 1), ${agentDrafts.finalBody}, ${agentDrafts.proposedBody})`,
-      tgMessageId: sql<string | null>`(SELECT o.tg_message_id::text FROM agent_outbox o WHERE o.draft_id = ${agentDrafts}.id AND o.tg_message_id IS NOT NULL ORDER BY o.queued_at DESC LIMIT 1)`,
+      // Every part of the turn, in part order — each is its own chat line (1b). `${agentDrafts}.id`, never
+      // `agentDrafts.id`: inside the subquery an unqualified `"id"` is the outbox row's own (#128).
+      sent: sql<{ text: string; tg: string | null }[] | null>`(SELECT json_agg(json_build_object('text', o.body, 'tg', o.tg_message_id::text) ORDER BY ${partNoOf('o')}, o.queued_at) FROM agent_outbox o WHERE o.draft_id = ${agentDrafts}.id)`,
+      body: sql<string | null>`coalesce(${agentDrafts.finalBody}, ${agentDrafts.proposedBody})`,
       edited: sql<boolean>`(${agentDrafts.finalBody} IS NOT NULL AND ${agentDrafts.finalBody} IS DISTINCT FROM ${agentDrafts.proposedBody})`,
     })
     .from(agentDrafts)
@@ -728,22 +773,24 @@ export async function lastQuoteFor(managerUserId: string, peerId: bigint): Promi
     )
     .orderBy(desc(agentDrafts.createdAt))
     .limit(1);
-  return quoted
-    ? lastQuoteOf(quoted.memory, quoted.at, {
-        text: quoted.text,
-        tgMessageId: quoted.tgMessageId === null ? null : BigInt(quoted.tgMessageId),
-        edited: quoted.edited === true,
-      })
-    : null;
+  if (!quoted) return null;
+  // No outbox row (a draft approved before the outbox kept one): the draft's own words, as one message.
+  const echoes: QuoteEcho[] = quoted.sent?.length
+    ? quoted.sent.map((e) => ({ text: e.text, tgMessageId: e.tg === null ? null : BigInt(e.tg) }))
+    : quoted.body === null
+      ? []
+      : [{ text: quoted.body, tgMessageId: null }];
+  return lastQuoteOf(quoted.memory, quoted.at, { echoes, edited: quoted.edited === true });
 }
 
 export async function loadContext(managerUserId: string, peerId: bigint, anchorTgMessageId: bigint | null): Promise<AgentContext> {
   const [identity, windows] = await Promise.all([chatIdentity(managerUserId, peerId), chatMessages(managerUserId, peerId)]);
   // Every rule below counts the RECENT window; only the prompt and the citations read `history` (#1622).
   const { history, recent: messages } = windows;
-  const lastOutIndex = messages.map((m) => m.direction).lastIndexOf('out');
-  const lastOut = lastOutIndex >= 0 ? messages[lastOutIndex]! : null;
-  const burst = messages.slice(lastOutIndex + 1).filter((m) => m.direction === 'in');
+  // Our last ANSWER and the customer's lines since it (stage 1b P2): a holding line — «…javobini shu yerga yozaman» —
+  // answered nothing, so the run that finally answers still reads the question it stood after (last-out.ts).
+  const lastOut = lastAnswerOut(messages);
+  const burst = burstSince(messages);
   const anchor =
     anchorTgMessageId === null
       ? ([...messages].reverse().find((m) => m.direction === 'in') ?? null)
@@ -758,6 +805,13 @@ export async function loadContext(managerUserId: string, peerId: bigint, anchorT
   const lastQuote = await lastQuoteFor(managerUserId, peerId);
   // A lead chat's stage (§3.4): a client chat prints none — its lead is the won one.
   const leadStage = identity.clientId === null && identity.leadId !== null ? await leadStageOf(identity.leadId) : null;
+  // The record (stage 1b P2) and the stage it prints — derived from the facts above, never from the model.
+  const record = await loadRecord(managerUserId, peerId, {
+    client: identity.clientId !== null,
+    cargoClientIds: identity.cargoAllowed ? identity.codes.map((c) => c.id) : [],
+    calcOpen: calcs.some((c) => c.status === 'open'),
+    priced: lastQuote !== null || calcs.some((c) => c.status === 'answered'),
+  });
   return {
     managerUserId,
     peerId,
@@ -781,6 +835,7 @@ export async function loadContext(managerUserId: string, peerId: bigint, anchorT
     ruleDecision: identity.ruleDecision,
     lastQuote,
     leadStage,
+    record,
   };
 }
 

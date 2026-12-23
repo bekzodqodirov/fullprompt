@@ -6,12 +6,15 @@ import { quietHour } from '../../platform/telegram/send';
 import { addDays, tashkentDay, tashkentDayStart } from '../../platform/time/tashkent';
 import { AUTO_REFUSALS, COMING_REFUSALS, RETIRED_REFUSALS, refusalWordOf } from './auto-gate';
 import { NO_DRAFT_WORDS } from './calc-loop';
-import { agentAutoReady, agentRunning, agentToliq1aReady, readAgentConfig } from './config';
+import { agentAutoReady, agentEngineReady, agentRunning, agentToliq1aReady, readAgentConfig } from './config';
 import { designated } from './designations';
 import type { Ineligible } from './eligibility';
 import { agentOnSince, unansweredLines } from './liveness';
+import { turnReachedSql, turnStatusSql } from './outbox-parts';
 import { SAMPLE_UNMARKED } from './sample';
 import { agentPageReaders, agentPageUrl } from './signals';
+import { sightWords } from './sight-words';
+import { cardSightFor } from './speakers';
 import { capWordOf } from './today';
 
 /**
@@ -74,9 +77,15 @@ export function noDraftWordOf(code: string): string {
   return NO_DRAFT_EXTRA[code] ?? MORNING_WORDS.unknown!;
 }
 
-/** One reply draft of the day, with its verdict (0145) and its outbox row. */
+/** One reply draft of the day, with its verdict (0145) and where its reply is. */
 export interface MorningDraftRow {
   verdict: { eligible: boolean; reasons: readonly string[]; state: string | null; outcome: string | null } | null;
+  /**
+   * The reply's turn as ONE status — 'sent' when it reached the customer by the panel's rule (outbox-parts
+   * `turnReachedSql`: every part went, or it ended after some part did), else the turn's own (`turnStatusSql`); null
+   * with nothing approved. Since 0159 a reply is an outbox row per part (stage 1b P1), and a join on `draft_id` counted
+   * a turn of three as three replies.
+   */
   outbox: string | null;
 }
 
@@ -139,6 +148,11 @@ export interface MorningFacts {
   unanswered: number | null;
   /** Evening samples older than 48 h with no mark; null one migration behind 0151. */
   unmarkedSamples: number | null;
+  /**
+   * The AI's questions to a person still waiting this morning (stage 1b P2 — open, or answered and not yet relayed),
+   * the plan's «Ochiq savollar: N»; null one migration behind 0159.
+   */
+  openQuestions: number | null;
 }
 
 function counted(map: Map<string, number>): Counted[] {
@@ -163,17 +177,17 @@ export async function morningFacts(day: string, holderId: string, now: Date, wai
   const from = tashkentDayStart(day).toISOString();
   const to = tashkentDayStart(addDays(day, 1)).toISOString();
   const autoReady = await agentAutoReady();
+  // One row per DRAFT: the reply's turn read as one status (`MorningDraftRow.outbox`), never a join on its rows.
+  const outbox = sql`CASE WHEN ${turnReachedSql(sql.raw('d.id'))} THEN 'sent' ELSE ${turnStatusSql(sql.raw('d.id'))} END`;
   const drafts = autoReady
     ? await db.execute<{ eligible: boolean | null; reasons: string[] | null; state: string | null; outcome: string | null; verdict: boolean; outbox: string | null }>(sql`
-        SELECT v.eligible, v.reasons, v.state, v.outcome, (v.draft_id IS NOT NULL) AS verdict, o.status AS outbox
+        SELECT v.eligible, v.reasons, v.state, v.outcome, (v.draft_id IS NOT NULL) AS verdict, ${outbox} AS outbox
           FROM agent_drafts d
           LEFT JOIN agent_auto_verdicts v ON v.draft_id = d.id
-          LEFT JOIN agent_outbox o ON o.draft_id = d.id
          WHERE d.manager_user_id = ${holderId}::uuid AND d.kind = 'reply' AND d.created_at >= ${from}::timestamptz AND d.created_at < ${to}::timestamptz`)
     : await db.execute<{ eligible: boolean | null; reasons: string[] | null; state: string | null; outcome: string | null; verdict: boolean; outbox: string | null }>(sql`
-        SELECT NULL::boolean AS eligible, NULL::text[] AS reasons, NULL::text AS state, NULL::text AS outcome, false AS verdict, o.status AS outbox
+        SELECT NULL::boolean AS eligible, NULL::text[] AS reasons, NULL::text AS state, NULL::text AS outcome, false AS verdict, ${outbox} AS outbox
           FROM agent_drafts d
-          LEFT JOIN agent_outbox o ON o.draft_id = d.id
          WHERE d.manager_user_id = ${holderId}::uuid AND d.kind = 'reply' AND d.created_at >= ${from}::timestamptz AND d.created_at < ${to}::timestamptz`);
   const waited = new Map<string, number>();
   let went = 0;
@@ -218,6 +232,13 @@ export async function morningFacts(day: string, holderId: string, now: Date, wai
        WHERE manager_user_id = ${holderId}::uuid AND ${SAMPLE_UNMARKED} AND day <= ${addDays(tashkentDay(now), -3)}::date`);
     unmarkedSamples = Number(row?.n ?? 0);
   }
+  let openQuestions: number | null = null;
+  if (await agentEngineReady()) {
+    const [row] = await db.execute<{ n: number }>(sql`
+      SELECT count(*)::int AS n FROM agent_cases
+       WHERE manager_user_id = ${holderId}::uuid AND status IN ('open', 'answered')`);
+    openQuestions = Number(row?.n ?? 0);
+  }
   return {
     day,
     drafts: drafts.length,
@@ -227,6 +248,7 @@ export async function morningFacts(day: string, holderId: string, now: Date, wai
     caps: counted(caps),
     unanswered: unanswered ? unanswered.length : null,
     unmarkedSamples,
+    openQuestions,
   };
 }
 
@@ -238,7 +260,7 @@ export async function morningFacts(day: string, holderId: string, now: Date, wai
 export function morningEmpty(f: MorningFacts): boolean {
   if (f.drafts > 0 || f.notDrafted.length > 0 || f.caps.length > 0) return false;
   if (f.unanswered === null) return true;
-  return f.unanswered === 0 && (f.unmarkedSamples ?? 0) === 0;
+  return f.unanswered === 0 && (f.unmarkedSamples ?? 0) === 0 && (f.openQuestions ?? 0) === 0;
 }
 
 const groupsOf = (list: readonly Counted[], word: (code: string) => string) => list.map((g) => `${g.n} — ${word(g.code)}`).join(', ');
@@ -263,8 +285,12 @@ export function morningLine(f: MorningFacts, withPage: boolean): string {
   if (notDraftedN > 0) lines.push(`Javob yozilmagan xabarlar: ${notDraftedN} (${groupsOf(f.notDrafted, noDraftWordOf)}).`);
   if (f.caps.length > 0) lines.push(`⛔ Chegara tugadi: ${f.caps.map((g) => `${capWordOf(g.code)} — ${g.n} ta xabar`).join(', ')}.`);
   if (f.unanswered !== null) lines.push(`Javobsiz: ${f.unanswered}.`);
+  // The questions the AI put to a person that still wait (stage 1b P2) — each a card on his phone and a row on the page.
+  // …said with where they stand to a reader who has the page (J17: the deputy is never sent to a door that refuses him).
+  const asks = f.openQuestions !== null && f.openQuestions > 0;
+  if (asks) lines.push(`Ochiq savollar: ${f.openQuestions}${withPage ? ' — «AI sotuvchi» sahifasi, «Savollar» bo‘limi' : ''}.`);
   if (f.unmarkedSamples !== null && f.unmarkedSamples > 0) lines.push(`Belgilanmagan tekshiruv: ${f.unmarkedSamples} ta.`);
-  if (withPage) lines.push(agentPageUrl());
+  if (withPage) lines.push(agentPageUrl(asks ? 'savollar' : undefined));
   return lines.join('\n');
 }
 
@@ -283,7 +309,10 @@ export async function sendMorningLine(now: Date = new Date()): Promise<number> {
   const recipients = await designated('supervisor');
   const readers = await agentPageReaders(recipients, config);
   for (const userId of recipients) {
-    await notifyStaffTelegram({ userIds: [userId], type: 'AgentMorning', text: morningLine(facts, readers.has(userId)) });
+    // In the reader's own words (law 4, his answer 17; review LEAK-1): a reply held because the VED's answer or the
+    // markup moved is counted for the deputy too, as «the price's calculation moved» — never as the VED's figure.
+    const text = sightWords(morningLine(facts, readers.has(userId)), await cardSightFor(userId));
+    await notifyStaffTelegram({ userIds: [userId], type: 'AgentMorning', text });
   }
   logger.info({ day: facts.day, drafts: facts.drafts, went: facts.went, recipients: recipients.length }, '[agent] morning line');
   return recipients.length;

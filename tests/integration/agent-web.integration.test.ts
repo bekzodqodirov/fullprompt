@@ -68,7 +68,9 @@ async function userWithRole(code: string, not: string[] = []): Promise<string> {
 }
 
 /** An approved draft and its outbox row, the shape `decideDraft` writes. */
-async function waitingReply(over: { readDone?: boolean; status?: string; tgMessageId?: bigint | null } = {}) {
+async function waitingReply(
+  over: { readDone?: boolean; status?: string; tgMessageId?: bigint | null; nextStepAt?: Date; releaseAt?: Date | null } = {},
+) {
   const n = next();
   const peerId = BigInt(`9${SUFFIX}${String(n).padStart(3, '0')}`);
   const [draft] = await db
@@ -99,7 +101,8 @@ async function waitingReply(over: { readDone?: boolean; status?: string; tgMessa
       status,
       readDone: over.readDone ?? false,
       queuedBy: holderId,
-      nextStepAt: new Date(Date.now() + 6 * 3_600_000),
+      nextStepAt: over.nextStepAt ?? new Date(Date.now() + 6 * 3_600_000),
+      releaseAt: over.releaseAt ?? null,
       tgMessageId: over.tgMessageId ?? null,
       ...(status === 'sent' ? { sentAt: new Date() } : {}),
     })
@@ -181,6 +184,18 @@ describe('cancelAgentReply — the account holder only, a compare-and-set that l
     expect(all.map((r) => r.id)).toContain(outboxId);
     const theirs = await waitingAgentReplies({ clientId }, { id: otherId });
     expect(theirs.map((r) => r.id)).not.toContain(outboxId);
+  });
+
+  it('tells the hour a reply was held to from a wait nobody can date — in the thread and on the page (third check, 6)', async () => {
+    const at = new Date(Date.now() + 6 * 3_600_000);
+    const held = await waitingReply({ nextStepAt: at, releaseAt: at });
+    // Telegram's «wait N seconds» and a full hour move only the next step: the night's promise was kept, or never made.
+    const flooded = await waitingReply({ nextStepAt: at });
+    const after = await waitingReply({ nextStepAt: at, releaseAt: new Date(Date.now() - 3_600_000) });
+    const thread = new Map((await waitingAgentReplies({ clientId }, { id: holderId })).map((r) => [r.id, r.promised]));
+    expect([held, flooded, after].map((r) => thread.get(r.outboxId))).toEqual([true, false, false]);
+    const page = (await webDrafts({ id: holderId })).waiting;
+    expect([held, flooded, after].map((r) => page.find((d) => d.id === r.draftId)?.outbox?.promised)).toEqual([true, false, false]);
   });
 
   it('refuses a colleague, even a super_admin — a message leaves a personal account only by its holder', async () => {

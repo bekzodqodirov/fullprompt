@@ -83,6 +83,7 @@ function facts(over: Partial<MorningFacts> = {}): MorningFacts {
     caps: [],
     unanswered: 0,
     unmarkedSamples: 10,
+    openQuestions: 0,
     ...over,
   };
 }
@@ -121,7 +122,7 @@ describe('morningLine — counts only, and they add up', () => {
 
   it('the lines it wrote no reply to, by why', () => {
     const text = morningLine(facts({ notDrafted: [{ code: 'human_active', n: 2 }, { code: 'media_only', n: 1 }] }), false);
-    expect(text).toContain("Javob yozilmagan xabarlar: 3 (2 — bu chatda o'zingiz yozayapsiz, 1 — faqat rasm yoki fayl).");
+    expect(text).toContain('Javob yozilmagan xabarlar: 3 (2 — bu chatda odam yozishyapti, 1 — faqat rasm yoki fayl).');
   });
 
   it('the page’s link last, and only for a recipient the page admits (J17)', () => {
@@ -145,6 +146,17 @@ describe('morningLine — counts only, and they add up', () => {
     expect(morningEmpty(ranThenOff)).toBe(false);
     expect(morningLine(ranThenOff, false)).not.toMatch(/Javobsiz/u);
     expect(morningLine(facts({ unanswered: 0 }), false)).toContain('Javobsiz: 0.');
+  });
+
+  it('«Ochiq savollar: N» (stage 1b P2): the AI’s questions still waiting — said when there are any, a reason for the line by itself', () => {
+    expect(morningLine(facts({ openQuestions: 2 }), false)).toContain('Ochiq savollar: 2.');
+    expect(morningLine(facts({ openQuestions: 0 }), false)).not.toMatch(/Ochiq savollar/u);
+    expect(morningLine(facts({ openQuestions: null }), false)).not.toMatch(/Ochiq savollar/u);
+    const quiet = facts({ drafts: 0, went: 0, waited: [], unmarkedSamples: 0, unanswered: 0 });
+    expect(morningEmpty(quiet)).toBe(true);
+    expect(morningEmpty({ ...quiet, openQuestions: 1 })).toBe(false);
+    // …and an AI switched off greets nobody for them either: they are its own questions.
+    expect(morningEmpty({ ...quiet, unanswered: null, openQuestions: 1 })).toBe(true);
   });
 });
 

@@ -26,7 +26,7 @@ import { TelegramShare } from '@/components/telegram-share';
 import { shareTargets } from '@/modules/wms/crm/share';
 import { mayEditDealTerms } from '@/modules/wms/deals/door';
 import { agentSentIds, cancellable, waitingAgentReplies } from '@/modules/wms/agent/web-thread';
-import { AgentWaitingBubble, agentSendAtLabel } from '@/components/agent-waiting-bubble';
+import { AgentWaitingBubble, agentWaitingText } from '@/components/agent-waiting-bubble';
 import { AgentCancelButton } from '@/components/agent-cancel-button';
 
 /**
@@ -162,21 +162,18 @@ export default async function ConversationPage({
               purpose: a queued reply is not a delivered one, and a client
               waiting on an answer nobody sent is the worst thing this feature
               can produce. */}
-          {[...agentWaiting].reverse().map((row) => {
-            const at = agentSendAtLabel(row.nextStepAt);
-            return (
-              <AgentWaitingBubble
-                key={row.id}
-                body={row.body}
-                text={at ? t('agentWaitingAt', { time: at }) : t('agentSending')}
-                action={
-                  row.managerUserId === actor.id && cancellable(row) ? (
-                    <AgentCancelButton outboxId={row.id} />
-                  ) : undefined
-                }
-              />
-            );
-          })}
+          {[...agentWaiting].reverse().map((row) => (
+            <AgentWaitingBubble
+              key={row.id}
+              body={row.body}
+              text={agentWaitingText(row, t)}
+              action={
+                row.managerUserId === actor.id && cancellable(row) ? (
+                  <AgentCancelButton outboxId={row.id} />
+                ) : undefined
+              }
+            />
+          ))}
 
           {[...queued].reverse().map((row) => (
             <OutboxBubble

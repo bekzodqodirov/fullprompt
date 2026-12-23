@@ -2,13 +2,15 @@ import { eq } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
 import { agentDrafts } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
-import { notifyStaffTelegram } from '../../platform/notifications/staff';
-import { calcAnswerMarkOf } from './anchor-clock';
-import { HAND_BACK_RETRY_S, NO_DRAFT_WORDS } from './calc-loop';
+import { calcAnswerMarkOf, caseRelayMarkOf, ownerRunMaxAgeMs } from './anchor-clock';
+import { HAND_BACK_RETRY_S, NO_DRAFT_WORDS, tooOldWords } from './calc-loop';
+import { answerHead, doerFor, personNames } from './card-reader';
 import { releaseAnswering } from './decide';
 import { ownerAnswerInstruction } from './owner-answer';
 import { JOB_AGENT_OWNER_ANSWER, type AgentOwnerAnswerJob } from './queues';
 import { passesByItself, runOwnerTriggered, type RunDeps, type RunResult } from './run';
+import { notifySeatCard, priceWordsFor, writeYourselfWords, type SeatReader } from './seat-cards';
+import type { CardSight } from './speakers';
 import type { DraftPolicyJson, OwnerAnswer } from './types';
 
 /**
@@ -39,16 +41,21 @@ export function questionSeenAt(q: Pick<typeof agentDrafts.$inferSelect, 'policy'
   return seen === null ? null : new Date(seen);
 }
 
-/** The question was decided after his answer — ✅, ❌, 🙋, his ✏️, a newer answer, the sweep handing it back. */
-export const QUESTION_DECIDED_WORDS = 'savol kartasi javobingizdan keyin boshqacha hal qilingan (✅, ✏️, ❌ yoki 🙋)';
+/** The question was decided after the answer — ✅, ❌, 🙋, a ✏️, a newer answer, the sweep handing it back. Read by the pair: no «siz». */
+export const QUESTION_DECIDED_WORDS = 'savol kartasi javobdan keyin boshqacha hal qilingan (✅, ✏️, ❌ yoki 🙋)';
 
-/** Why his answer made no draft, in words — one for every outcome but a draft (exhaustive over `RunResult`). */
-export function answerNoDraftWhy(out: RunResult): string | null {
+/**
+ * Why his answer made no draft, in words — one for every outcome but a draft (exhaustive over `RunResult`).
+ * `maxAgeMs`: the clock the run kept (`ownerRunMaxAgeMs` over the run's own input) — «too old» says ITS age, a week
+ * for a rewrite of a VED answer's card or of a relay whose holding line went, never «24 soatdan» about a week.
+ * REQUIRED: a default would be the day, and a caller that forgot it would print the day about a week.
+ */
+export function answerNoDraftWhy(out: RunResult, maxAgeMs: number): string | null {
   switch (out.outcome) {
     case 'draft':
       return null;
     case 'refused':
-      return NO_DRAFT_WORDS[out.reason];
+      return out.reason === 'too_old' ? tooOldWords(maxAgeMs) : NO_DRAFT_WORDS[out.reason];
     case 'capped':
       // A cap is a guard against a runaway loop, never a money stop (stage 1a §4.6, his 10 c) — not «the budget».
       return 'bugungi AI chegarasi tugadi (xato halqasidan himoya, pul chegarasi emas)';
@@ -57,7 +64,7 @@ export function answerNoDraftWhy(out: RunResult): string | null {
     case 'no_reply':
       return 'AI mijozga javob kerak emas deb topdi';
     case 'skipped':
-      if (out.reason === 'no_fresh_inbound') return 'mijozning oxirgi xabari 24 soatdan eski';
+      if (out.reason === 'no_fresh_inbound') return tooOldWords(maxAgeMs);
       if (out.reason === 'agent_off') return "AI o'chirilgan";
       if (out.reason === 'ai_not_configured') return 'AI ulanmagan (kalit yo‘q)';
       if (out.reason === 'not_ready') return 'server hali yangilanmagan';
@@ -74,17 +81,25 @@ export function answerNoDraftWhy(out: RunResult): string | null {
 
 /** The notice beside his card: no reply was drafted, why, and his answer back so he can send it himself. */
 export async function tellNoAnswerDraft(
-  q: Pick<typeof agentDrafts.$inferSelect, 'managerUserId' | 'peerId' | 'policy'>,
-  answer: Pick<OwnerAnswer, 'text'>,
+  q: Pick<typeof agentDrafts.$inferSelect, 'id' | 'managerUserId' | 'peerId' | 'policy'>,
+  answer: Pick<OwnerAnswer, 'text' | 'by'>,
   why: string,
 ): Promise<void> {
   const label = ((q.policy ?? {}) as Partial<DraftPolicyJson>).card?.customerLabel ?? '—';
-  await notifyStaffTelegram({
-    userIds: [q.managerUserId],
+  const names = await personNames([answer.by]);
+  const way = await writeYourselfWords(q);
+  // The pair's card (stage 1b P3, `seat-cards.ts`). His answer may carry a figure, so a reader with sight `none` reads
+  // it masked, as every money figure on the draft's own card (law 4, card-io `sightedInput`). «Javobingiz» is the
+  // answerer's own copy's word (review OWN-1), and he hears of it whoever's turn the card is (`alsoTo`).
+  const text = (sight: CardSight, reader: SeatReader): string =>
+    `✍️ AI mijozga javob yozmadi — ${label}\nSabab: ${why}.\n${answerHead(doerFor(answer.by, { ...reader, names }))}: «${priceWordsFor(sight, answer.text)}»\n${way}`;
+  await notifySeatCard({
+    managerUserId: q.managerUserId,
     type: 'AgentNotice',
-    text: `✍️ AI mijozga javob yozmadi — ${label}\nSabab: ${why}.\nJavobingiz: «${answer.text}»\nKartadagi «✏️ O‘zgartirish» bilan mijozga o‘zingiz yozing.`,
+    text,
     // The chat the purge finds a notice by — this one quotes his answer about it.
     extra: { peerId: String(q.peerId) },
+    ...(answer.by ? { alsoTo: answer.by } : {}),
   });
 }
 
@@ -103,28 +118,31 @@ export async function handleOwnerAnswer(job: AgentOwnerAnswerJob, deps: OwnerAns
   }
   // A throw before the run has a row of its own (the chat's context not read, the database blinking) is an outcome
   // like any other: said now and the question handed back, never left for the sweep's quarter of an hour.
-  const out: RunResult = await runOwnerTriggered(
-    {
-      trigger: 'owner_edit',
-      managerUserId: job.managerUserId,
-      peerId: q.peerId,
-      sourceKey: `answer:${q.id}:${job.messageId}`,
-      instruction: ownerAnswerInstruction(answer.text, q.ownerQuestion),
-      // A question the VED answer's run asked (fix pass 4): the redraft keeps its mark — the week's clock and the
-      // forgiven head (K1, K2) — or our own «yubordim» cancels it as «he answered himself», and a request line older than
-      // a day refuses it outright.
-      calcAnswer: calcAnswerMarkOf(q),
-      answer: {
-        questionDraftId: q.id,
-        questionAnchor: q.anchorTgMessageId,
-        questionAnchorEditedAt: q.anchorEditedAt,
-        questionDraftedAt: questionSeenAt(q),
-        messageId: job.messageId,
-        text: answer.text,
-      },
+  const input: Parameters<typeof runOwnerTriggered>[0] = {
+    trigger: 'owner_edit',
+    managerUserId: job.managerUserId,
+    peerId: q.peerId,
+    sourceKey: `answer:${q.id}:${job.messageId}`,
+    instruction: ownerAnswerInstruction(answer.text, q.ownerQuestion),
+    // A question the VED answer's run asked (fix pass 4): the redraft keeps its mark — the week's clock and the
+    // forgiven head (K1, K2) — or our own «yubordim» cancels it as «he answered himself», and a request line older than
+    // a day refuses it outright.
+    calcAnswer: calcAnswerMarkOf(q),
+    // A question the relay of his answer to the AI's question asked (stage 1b P2 — a forcing rule turned the relay
+    // back into a question): the redraft keeps the relay's mark, its week and its forgiven head, the same way.
+    caseRelay: caseRelayMarkOf(q),
+    answer: {
+      questionDraftId: q.id,
+      questionAnchor: q.anchorTgMessageId,
+      questionAnchorEditedAt: q.anchorEditedAt,
+      questionDraftedAt: questionSeenAt(q),
+      messageId: job.messageId,
+      text: answer.text,
+      by: answer.by ?? null,
+      question: q.ownerQuestion,
     },
-    deps,
-  ).catch((err: unknown): RunResult => {
+  };
+  const out: RunResult = await runOwnerTriggered(input, deps).catch((err: unknown): RunResult => {
     logger.error({ err, draftId: q.id }, '[agent] owner answer run threw');
     return { outcome: 'error', reason: err instanceof Error ? err.message.slice(0, 300) : 'error' };
   });
@@ -141,7 +159,7 @@ export async function handleOwnerAnswer(job: AgentOwnerAnswerJob, deps: OwnerAns
     await send(next, HAND_BACK_RETRY_S);
     return out;
   }
-  const why = answerNoDraftWhy(out);
+  const why = answerNoDraftWhy(out, ownerRunMaxAgeMs(input));
   if (why === null) return out;
   // The question is his again — unless it was decided already, which is its own answer.
   if (!(out.outcome === 'stood_down' && out.reason === 'question_gone')) {

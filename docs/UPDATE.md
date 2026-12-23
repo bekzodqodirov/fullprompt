@@ -373,6 +373,40 @@ Bu raundda migratsiya bor: **0136** — deploydan keyin son **137** bo‘ladi
 5. Sinov: CRM’da bitta lidni mavjud mijoz kodiga «Yutildi» qiling — «bu kodda lid
    bor» demasligi va yangi bitim ochishi kerak.
 
+## AI sotuvchi suhbatni yuritadi (2026-12-23, 0159) — tekshiruv tartibi
+
+Migratsiya: **0159**. Zavod reysining «Lenta»si (0158) hali deploy qilinmagan bo‘lsa, u ham shu safar birga keladi. Ikkala
+holatda ham deploydan keyin son **160** bo‘ladi, `curl -s https://gsrwms.uz/api/version` BUGUNGI vaqtni ko‘rsatishi kerak.
+Avval zaxira nusxa oling (1-bo‘lim).
+
+**Bu safar hammasi BITTA buyruqda ko‘tariladi**, tg-listen bilan birga:
+
+```
+cd ~/gsr && git pull
+docker compose build migrate && docker compose --profile https --profile telegram up -d --build
+```
+
+Ilova yangilanib, tg-listen eski qolsa, mijozga uch xabardan faqat birinchisi boradi va sizning javoblaringiz ketmaydi;
+sahifa buni ko‘rsatmaydi.
+
+1. `.env` da `SESSION_SECRET` haqiqiy tasodifiy qiymat bo‘lsin: `grep -c '^SESSION_SECRET=generate-a-long-random-string' .env`
+   — **0** chiqishi kerak. Bo‘lmasa narxi yopiq kartada ✅ chiqmaydi.
+2. «AI sotuvchi» → «Kim javob beradi» → «Rahbar va o‘rinbosar»: avval o‘zingiz, keyin o‘rinbosar. Belgilanmaguncha
+   kartalar faqat AI egasiga boradi. Ikkalasi ham xodimlar botiga ulangan bo‘lishi kerak.
+3. AI telefonida Telegram’ning salomlashuv va «yo‘qman» avto-xabarlari o‘chiq bo‘lsin: yoqilgan bo‘lsa, AI o‘sha chatni
+   «odam javob berdi» deb o‘tkazib yuboradi.
+4. Birinchi kun qarang: to‘xtagan javob kartasida sababi yozilgan; «❓» karta «Savollar» da ham bor; mijozga «…javobini
+   shu yerga yozaman» ketgan bo‘lsa, o‘sha savol ro‘yxatda turishi shart.
+5. Deploydan oldin kelgan kartani bossangiz, bir marta «eskirgan» deydi va qayta chiziladi — yana bosing.
+
+Orqaga qaytish: avval botda **`/agent off`**. Eski versiyaga o‘tishdan OLDIN navbatda kutib turgan qismlar bekor qilinsin:
+
+```
+docker compose exec -T postgres psql -U gsr -d gsr -c "UPDATE agent_outbox SET status='cancelled', last_error='rollback' WHERE status='parked'"
+```
+
+0159 ni va uning jurnaldagi qatorini o‘chirmang: u faqat qo‘shadi, eski versiya uni ko‘rmaydi.
+
 ## Fayllar darhol yuklanadi (2026-12-22, migratsiyasiz) — tekshiruv tartibi
 
 O‘zining migratsiyasi YO‘Q; pastdagi 0155, 0156 va «Lenta»ning 0157 migratsiyasi bilan birga chiqadi, son **158** bo‘ladi. Kod yangilanishi: `curl -s https://gsrwms.uz/api/version` BUGUNGI vaqtni
