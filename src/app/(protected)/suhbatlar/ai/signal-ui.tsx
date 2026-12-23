@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import {
   agentBigCargoAction,
   agentDesignationsAction,
+  agentAskSettingsAction,
   agentEscalateAction,
   agentHoldingAction,
   agentLivenessAction,
@@ -240,6 +241,104 @@ export function EscalateForm({ minutes, editable, min, max }: { minutes: number;
           onClick={() => run(() => agentEscalateAction(value))}
           data-testid="agent-escalate-save"
         >
+          {t('save')}
+        </button>
+      )}
+      <Feedback error={error} note={null} />
+    </div>
+  );
+}
+
+/**
+ * «Savollar kimga boradi» (stage 3a) — whether a question goes to the topic's own people or to the pair, how many one
+ * colleague holds, and the three clocks around it. One save; every box is controlled, so a refusal keeps what was typed.
+ */
+export function AskForm({
+  routing,
+  openCap,
+  complaintRemind,
+  takeoverAsk,
+  sellerPriceDays,
+  editable,
+}: {
+  routing: 'pair' | 'topics';
+  openCap: number;
+  complaintRemind: number;
+  takeoverAsk: boolean;
+  sellerPriceDays: number;
+  editable: boolean;
+}) {
+  const t = useTranslations('agentAi');
+  const { pending, error, run } = useAction();
+  const stored = {
+    routing: routing as string,
+    openCap: String(openCap),
+    complaintRemind: String(complaintRemind),
+    takeoverAsk,
+    sellerPriceDays: String(sellerPriceDays),
+  };
+  const [values, setValues] = useState(stored);
+  const off = !editable || pending;
+  const changed = (Object.keys(stored) as (keyof typeof stored)[]).some((k) => values[k] !== stored[k]);
+  const number = (key: 'openCap' | 'complaintRemind' | 'sellerPriceDays', label: string) => (
+    <div className="space-y-1">
+      <label className="label" htmlFor={`agent-ask-${key}`}>
+        {label}
+      </label>
+      <input
+        id={`agent-ask-${key}`}
+        className="input"
+        inputMode="numeric"
+        value={values[key]}
+        disabled={off}
+        onChange={(event) => {
+          const next = event.target.value;
+          setValues((v) => ({ ...v, [key]: next }));
+        }}
+        data-testid={`agent-ask-${key}`}
+      />
+    </div>
+  );
+  return (
+    <div className="space-y-2" data-testid="agent-ask">
+      <div className="space-y-1">
+        <label className="label" htmlFor="agent-ask-routing">
+          {t('askRoutingLabel')}
+        </label>
+        <select
+          id="agent-ask-routing"
+          className="input"
+          value={values.routing}
+          disabled={off}
+          onChange={(event) => {
+            const next = event.target.value;
+            setValues((v) => ({ ...v, routing: next }));
+          }}
+          data-testid="agent-ask-routing"
+        >
+          <option value="pair">{t('askRouting.pair')}</option>
+          <option value="topics">{t('askRouting.topics')}</option>
+        </select>
+        <p className="text-xs text-ink-500">{t('askRoutingHint')}</p>
+      </div>
+      {number('openCap', t('askOpenCapLabel'))}
+      {number('complaintRemind', t('askComplaintLabel'))}
+      {number('sellerPriceDays', t('askSellerDaysLabel'))}
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={values.takeoverAsk}
+          disabled={off}
+          onChange={(event) => {
+            const next = event.target.checked;
+            setValues((v) => ({ ...v, takeoverAsk: next }));
+          }}
+          data-testid="agent-ask-takeover"
+        />
+        {t('askTakeoverLabel')}
+      </label>
+      {editable && (
+        <button type="button" className="btn-secondary" disabled={pending || !changed} onClick={() => run(() => agentAskSettingsAction(values))} data-testid="agent-ask-save">
           {t('save')}
         </button>
       )}

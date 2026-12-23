@@ -27,7 +27,11 @@ export type SignalSettingRefusal =
   | 'bad_escalate'
   | 'bad_work_hours'
   | 'bad_work_days'
-  | 'bad_turn_parts';
+  | 'bad_turn_parts'
+  | 'bad_routing'
+  | 'bad_open_cap'
+  | 'bad_complaint_remind'
+  | 'bad_seller_days';
 
 export class SignalSettingError extends Error {
   constructor(public readonly code: SignalSettingRefusal) {
@@ -75,7 +79,19 @@ export async function setLivenessMinutes(actor: Actor, raw: string, ctx: AuditCo
 }
 
 /** Stage 1b's tuning keys — the only keys `writeChanged` writes. */
-type TuneKey = Extract<SettingKey, 'agent_escalate_minutes' | 'agent_work_hours' | 'agent_work_days' | 'agent_turn_max_parts' | 'agent_holding_on'>;
+type TuneKey = Extract<
+  SettingKey,
+  | 'agent_escalate_minutes'
+  | 'agent_work_hours'
+  | 'agent_work_days'
+  | 'agent_turn_max_parts'
+  | 'agent_holding_on'
+  | 'agent_routing'
+  | 'agent_case_open_cap'
+  | 'agent_complaint_remind_minutes'
+  | 'agent_takeover_ask'
+  | 'agent_seller_price_days'
+>;
 
 /** The layer's tuning door — its holder or a super_admin (`mayTuneAuto`, the 1a holds' own). */
 async function assertMayTune(actor: Actor): Promise<void> {
@@ -157,4 +173,36 @@ export async function setHoldingOn(actor: Actor, on: boolean, ctx: AuditContext)
     for (const draftId of await withdrawLoneHoldingLines()) await refreshCasesHeldBy(draftId);
   }
   return on === true;
+}
+
+/**
+ * «Savollar kimga boradi» (stage 3a §3.2) — the mode, the cap and the three clocks, ONE save: they are one decision
+ * («ask the colleagues, and like this»), and a mode flipped without its cap would run the shipped cap in silence.
+ * Every half is judged before anything is written.
+ */
+export interface AskSettings {
+  routing: string;
+  openCap: string;
+  complaintRemind: string;
+  takeoverAsk: boolean;
+  sellerPriceDays: string;
+}
+
+export async function setAskSettings(actor: Actor, input: AskSettings, ctx: AuditContext): Promise<void> {
+  await assertMayTune(actor);
+  const routing = input.routing.trim();
+  const openCap = input.openCap.trim();
+  const complaintRemind = input.complaintRemind.trim();
+  const sellerPriceDays = input.sellerPriceDays.trim();
+  if (!SETTING_VALIDATORS.agent_routing!(routing)) throw new SignalSettingError('bad_routing');
+  if (!SETTING_VALIDATORS.agent_case_open_cap!(openCap)) throw new SignalSettingError('bad_open_cap');
+  if (!SETTING_VALIDATORS.agent_complaint_remind_minutes!(complaintRemind)) throw new SignalSettingError('bad_complaint_remind');
+  if (!SETTING_VALIDATORS.agent_seller_price_days!(sellerPriceDays)) throw new SignalSettingError('bad_seller_days');
+  await writeChanged(actor, ctx, {
+    agent_routing: routing,
+    agent_case_open_cap: Number(openCap),
+    agent_complaint_remind_minutes: Number(complaintRemind),
+    agent_takeover_ask: input.takeoverAsk === true,
+    agent_seller_price_days: Number(sellerPriceDays),
+  });
 }

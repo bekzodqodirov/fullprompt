@@ -780,6 +780,11 @@
       "agent_work_days": "工作日，格式为「1-6」：1 — 星期一 … 7 — 星期日。休息日的卡片立即发给负责人，副手则在下一个工作日收到；AI 每天都回复客户。在 /suhbatlar/ai 修改",
       "agent_turn_max_parts": "AI 一次回复最多发送几条消息（AI 正文、现成文本和等待消息一起计算）。1 至 3；1 — 始终一条消息。在 /suhbatlar/ai 修改",
       "agent_holding_on": "等待消息：AI 询问同事时，是否自动告诉客户正在确认、答案会写在这里（仅限已开启「自动发送」的工作号码；不承诺时间）。在 /suhbatlar/ai 修改",
+      "agent_routing": "AI 的问题发给谁：pair — 负责人和副手，topics — 在「谁来回答」中为该主题指定的员工。在 /suhbatlar/ai 修改",
+      "agent_case_open_cap": "一名员工同时最多持有几个未回答的 AI 问题；超过后转给下一位。1 至 20。在 /suhbatlar/ai 修改",
+      "agent_complaint_remind_minutes": "未关闭的投诉每隔多少工作分钟再次提醒负责人和副手。0 — 从不，否则 5 至 240。在 /suhbatlar/ai 修改",
+      "agent_takeover_ask": "「我来写」的 24 小时结束时，AI 回到聊天前是否先询问该员工一次。在 /suhbatlar/ai 修改",
+      "agent_seller_price_days": "销售写在卡片上的价格对其客户优先于价目表多少天。1 至 365。在 /suhbatlar/ai 修改",
       "upsale_seller_pct": "销售获得加价的百分比（1–100）。修改后未支付的提成会重新计算，已支付的不变。",
       "upsale_seller_pct_from": "比例生效日期（YYYY-MM-DD）。此前的报价仍按 100%。留空表示适用于所有未支付的报价。"
     },
@@ -816,6 +821,10 @@
     "badValueWorkHours": "值无效 — 请按「09:00-19:00」格式填写：开始早于结束，且在同一天内。未保存任何内容。",
     "badValueWorkDays": "值无效 — 请按「1-6」格式填写：1（星期一）至 7（星期日），第一个数不大于第二个。未保存任何内容。",
     "badValueTurnParts": "值无效 — 请填写 1 至 3 的整数。未保存任何内容。",
+    "badValueRouting": "值无效 — 请填写 pair 或 topics。未保存任何内容。",
+    "badValueOpenCap": "值无效 — 请填写 1 至 20 的整数。未保存任何内容。",
+    "badValueComplaintRemind": "值无效 — 请填写 0（从不）或 5 至 240 的整数（分钟）。未保存任何内容。",
+    "badValueSellerDays": "值无效 — 请填写 1 至 365 的整数（天）。未保存任何内容。",
     "badValuePercent": "请输入 1 到 100 的整数，例如 50。",
     "badValueDay": "请按 YYYY-MM-DD 输入日期，或留空。"
   },
@@ -7167,6 +7176,10 @@
       "bad_work_hours": "请按「09:00」和「19:00」格式选择工作时间 — 开始须早于结束。",
       "bad_work_days": "请选择工作日 — 第一天不能晚于最后一天。",
       "bad_turn_parts": "请选择 1 至 {max} 的数字。",
+      "bad_routing": "请选择问题发给谁。",
+      "bad_open_cap": "问题数量须为 1 至 20 的整数。",
+      "bad_complaint_remind": "投诉提醒须为 0（从不）或 5 至 240 分钟。",
+      "bad_seller_days": "销售价格有效期须为 1 至 365 天。",
       "sample_not_found": "此回复不在检查中。",
       "sample_already": "已标记。",
       "sample_forbidden": "只有 AI 账号持有人可以标记 — 或在该账号标记为 AI 销售时由超级管理员标记。",
@@ -7291,15 +7304,32 @@
     "openLimitHint": "设置 AI 席位后生效（员工为 20）。{min} 至 {max}；提高上限即扩大权限，因此仅超级管理员可改。",
     "topic": {
       "supervisor": "负责人和副手",
-      "big_cargo": "大货提醒"
+      "big_cargo": "大货提醒",
+      "customs": "清关问题（报关员）",
+      "logistics": "车辆在哪、为何延误（物流）",
+      "money": "款项是否到账、付款（会计）",
+      "warehouse": "提货、仓库（仓库主管）",
+      "card_number": "由谁提供银行卡号",
+      "callback": "由谁给客户回电",
+      "pickup": "工厂提货",
+      "buying": "代购"
     },
     "topicHint": {
       "supervisor": "他们会收到早间报告、每日检查和「AI 未回复」提醒。第一位是负责人，第二位是副手。",
-      "big_cargo": "客户提到大货（超过设置的立方数或「整车」）时通知他们 — 不含客户原话。"
+      "big_cargo": "客户提到大货（超过设置的立方数或「整车」）时通知他们 — 不含客户原话。",
+      "customs": "客户询问清关而 AI 不知道答案时，问题按轮次发给其中一人。未选任何人时，发给核价队列中的报关员。",
+      "logistics": "客户询问货物在哪或为何延误时，问题发给他们；以第一个回答为准。",
+      "money": "客户询问付款是否到账时，问题发给他们。仅限身份已确认的客户。",
+      "warehouse": "客户询问提货时，问题先发给货物所在仓库的员工。",
+      "card_number": "客户索要银行卡号时，只有他们能提供 — AI 逐字转发，绝不自己填写。",
+      "callback": "客户要求回电时，任务按名单顺序交给其中一人。",
+      "pickup": "客户要求到工厂提货时，任务按名单顺序交给其中一人。",
+      "buying": "客户要求代购时，任务按名单顺序交给其中一人。"
     },
     "kimgaHint": "为每个主题按顺序选择员工 — 先选的排第一。若未选任何人，消息发给下方列出的人。",
     "kimgaUnset": "未指定 — 当前：{names}（{source}）",
     "kimgaSource": {
+      "rota": "核价队列中的报关员",
       "supervisor": "负责人和副手",
       "alarm": "AI 账号持有人和超级管理员"
     },
@@ -7335,6 +7365,16 @@
     "livenessHint": "客户在 08:00–22:00（每天，包括周日）发消息后若这么多分钟未获回复，负责人和副手收到一条消息，首页显示红色提示行。0 — 关闭；否则 {min} 至 {max}。",
     "escalateLabel": "卡片无人回复时 — 经过这么多工作分钟后也发给副手",
     "escalateHint": "AI 号码的卡片（AI 的提问或等您处理的回复）若这么多工作分钟无人回复，副手也会收到；谁先按，以谁为准。仅在「负责人和副手」都已设置时生效。{min} 至 {max}。默认：15。",
+    "askRoutingLabel": "AI 的问题发给谁",
+    "askRouting": {
+      "pair": "负责人和副手",
+      "topics": "该主题的员工"
+    },
+    "askRoutingHint": "请先为下方主题指定员工，再选择「该主题的员工」。若无人回答，问题仍会转给负责人和副手。",
+    "askOpenCapLabel": "每名员工最多持有的未回答问题数",
+    "askComplaintLabel": "未关闭的投诉每隔多少工作分钟提醒（0 — 从不）",
+    "askSellerDaysLabel": "卡片上销售价格的有效天数",
+    "askTakeoverLabel": "「我来写」结束时，AI 先询问再返回",
     "workTimeLabel": "工作时间（塔什干时间）",
     "workStart": "开始",
     "workEnd": "结束",

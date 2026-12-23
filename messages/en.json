@@ -780,6 +780,11 @@
       "agent_work_days": "Working days as «1-6»: 1 — Monday … 7 — Sunday. A card of a day off goes to the head at once and to the deputy on the next working day; the AI answers customers every day. Changed on /suhbatlar/ai",
       "agent_turn_max_parts": "At most how many messages the AI sends in one reply (the AI’s text, a ready text and the waiting message count together). 1 to 3; 1 — always one message. Changed on /suhbatlar/ai",
       "agent_holding_on": "Waiting message: whether the customer is sent «I’m checking this for you — I’ll write the answer here.» when the AI asks a colleague (only on a work number with «Sends by itself» on; no time is promised). Changed on /suhbatlar/ai",
+      "agent_routing": "Who the AI’s questions go to: pair — the head and the deputy, topics — the people assigned to the topic under «Who answers». Changed on /suhbatlar/ai",
+      "agent_case_open_cap": "How many unanswered AI questions one colleague may hold at once; past it the question goes to the next person. 1 to 20. Changed on /suhbatlar/ai",
+      "agent_complaint_remind_minutes": "How often, in working minutes, an open complaint is shown to the head and the deputy again. 0 — never, else 5 to 240. Changed on /suhbatlar/ai",
+      "agent_takeover_ask": "When the 24 hours of «I’ll write myself» end, whether the AI asks that colleague once before it returns to the chat. Changed on /suhbatlar/ai",
+      "agent_seller_price_days": "For how many days a price the seller wrote on the card outranks the table for their customer. 1 to 365. Changed on /suhbatlar/ai",
       "upsale_seller_pct": "Percent of the upsale the seller gets (1–100). Changing it recomputes unpaid shares; paid ones are untouched.",
       "upsale_seller_pct_from": "Day the percent starts (YYYY-MM-DD). Offers made before it keep 100%. Empty = every unpaid offer."
     },
@@ -816,6 +821,10 @@
     "badValueWorkHours": "Invalid value — write it as «09:00-19:00»: the start before the end, within one day. Nothing was saved.",
     "badValueWorkDays": "Invalid value — write it as «1-6»: from 1 (Monday) to 7 (Sunday), the first number not above the second. Nothing was saved.",
     "badValueTurnParts": "Invalid value — a whole number 1 to 3. Nothing was saved.",
+    "badValueRouting": "Invalid value — write pair or topics. Nothing was saved.",
+    "badValueOpenCap": "Invalid value — a whole number 1 to 20. Nothing was saved.",
+    "badValueComplaintRemind": "Invalid value — 0 (never) or a whole number 5 to 240 (minutes). Nothing was saved.",
+    "badValueSellerDays": "Invalid value — a whole number 1 to 365 (days). Nothing was saved.",
     "badValuePercent": "Enter a whole number from 1 to 100, e.g. 50.",
     "badValueDay": "Enter a date as YYYY-MM-DD, or leave it empty."
   },
@@ -7167,6 +7176,10 @@
       "bad_work_hours": "Pick the working hours as «09:00» and «19:00» — the start before the end.",
       "bad_work_days": "Pick the working days — the first day not after the last.",
       "bad_turn_parts": "Pick a number from 1 to {max}.",
+      "bad_routing": "Choose who the questions go to.",
+      "bad_open_cap": "The number of questions is a whole number 1 to 20.",
+      "bad_complaint_remind": "The complaint reminder is 0 (never) or 5 to 240 minutes.",
+      "bad_seller_days": "The seller’s price lasts 1 to 365 days.",
       "sample_not_found": "This reply is not in the check.",
       "sample_already": "Already marked.",
       "sample_forbidden": "Only the AI’s holder marks these — or a super admin while the account is marked as the AI seller.",
@@ -7291,15 +7304,32 @@
     "openLimitHint": "Applies once the AI seat is set (people keep 20). {min} to {max}; raising it widens what a machine may open, so a super admin only.",
     "topic": {
       "supervisor": "Head and deputy",
-      "big_cargo": "Big cargo signal"
+      "big_cargo": "Big cargo signal",
+      "customs": "Customs question (VED)",
+      "logistics": "Where is the truck, why is it late (logist)",
+      "money": "Has the money arrived, payment (accountant)",
+      "warehouse": "Collecting cargo, warehouse (warehouse manager)",
+      "card_number": "Who gives the card number",
+      "callback": "Who calls the customer back",
+      "pickup": "Picking up from the factory",
+      "buying": "Buying goods for the customer"
     },
     "topicHint": {
       "supervisor": "They get the morning report, the daily check and the «AI is not answering» alarm. The first is the head, the second the deputy.",
-      "big_cargo": "When a customer names a big cargo (more cubic metres than the setting, or «full truck»), they are told — without the customer’s words."
+      "big_cargo": "When a customer names a big cargo (more cubic metres than the setting, or «full truck»), they are told — without the customer’s words.",
+      "customs": "When a customer asks about customs and the AI does not know, the question goes to one of them in turn. With nobody picked, to the calculators in the queue.",
+      "logistics": "When a customer asks where their cargo is or why it is late, the question goes to them; the first answer counts.",
+      "money": "When a customer asks whether a payment arrived, the question goes to them. Only for a customer whose identity is proven.",
+      "warehouse": "When a customer asks about collecting cargo, the question goes first to the staff of the warehouse where it stands.",
+      "card_number": "When a customer asks for a card number, only these people give it — the AI passes it on letter for letter and never writes one itself.",
+      "callback": "When a customer asks for a call, the task goes to one of them — in the order of the list.",
+      "pickup": "When a customer asks us to collect cargo from a factory, the task goes to one of them — in the order of the list.",
+      "buying": "When a customer asks us to buy goods, the task goes to one of them — in the order of the list."
     },
     "kimgaHint": "For each topic pick the staff in order — the first picked comes first. With nobody picked, the message goes to the people named below.",
     "kimgaUnset": "not set — now: {names} ({source})",
     "kimgaSource": {
+      "rota": "the calculators in the queue",
       "supervisor": "the head and deputy",
       "alarm": "the AI’s holder and the super admins"
     },
@@ -7335,6 +7365,16 @@
     "livenessHint": "When a customer who wrote between 08:00 and 22:00 (every day, Sunday too) stays unanswered this many minutes, the head and the deputy get one message and a red row shows on the home page. 0 — off; otherwise {min} to {max}.",
     "escalateLabel": "An unanswered card goes to the deputy too — after this many working minutes",
     "escalateHint": "When a card of the AI number (the AI’s question, or a reply waiting for you) stays unanswered this many working minutes, the deputy gets it too; whoever presses first decides. Works only while both «Head and deputy» are set. {min} to {max}. Default: 15.",
+    "askRoutingLabel": "Who the AI’s questions go to",
+    "askRouting": {
+      "pair": "The head and the deputy",
+      "topics": "The topic’s own people"
+    },
+    "askRoutingHint": "First assign people to the topics below, then choose «The topic’s own people». With no answer, the question still passes to the head and the deputy.",
+    "askOpenCapLabel": "Most unanswered questions one colleague holds",
+    "askComplaintLabel": "Remind about an open complaint every N working minutes (0 — never)",
+    "askSellerDaysLabel": "How many days the seller’s price on the card stands",
+    "askTakeoverLabel": "When «I’ll write myself» ends, the AI asks before it returns",
     "workTimeLabel": "Working time (Tashkent time)",
     "workStart": "Start",
     "workEnd": "End",

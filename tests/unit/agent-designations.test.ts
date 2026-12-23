@@ -72,8 +72,11 @@ function migrationText(): string {
 }
 
 describe('the topics registry (§3.2)', () => {
-  it('stage 1a’s two topics, each with a label and a hint in all four bundles — nothing about people', () => {
-    expect(AGENT_TOPIC_KEYS).toEqual(['supervisor', 'big_cargo']);
+  it('stage 1a’s two topics and 3a’s eight, each with a label and a hint in all four bundles — nothing about people', () => {
+    // DELIBERATE EDIT (stage 3a §3.3): the eight topics a colleague answers for joined 1a's two.
+    expect(AGENT_TOPIC_KEYS).toEqual([
+      'supervisor', 'big_cargo', 'customs', 'logistics', 'money', 'warehouse', 'card_number', 'callback', 'pickup', 'buying',
+    ]);
     for (const bundle of [uz, ru, en, zh] as unknown as { agentAi: Record<string, Record<string, string>> }[]) {
       for (const topic of AGENT_TOPIC_KEYS) {
         const [labelGroup, labelKey] = AGENT_TOPICS[topic].label.split('.') as [string, string];
@@ -87,7 +90,8 @@ describe('the topics registry (§3.2)', () => {
   });
 
   it('a topic the registry does not know is no topic — not even an inherited property name', () => {
-    for (const bad of ['', 'nazoratchi', 'callback', 'toString', '__proto__', 'constructor', 'SUPERVISOR']) expect(isAgentTopic(bad), bad).toBe(false);
+    // DELIBERATE EDIT (stage 3a): «callback» was the example of a topic nobody knew; it is one now.
+    for (const bad of ['', 'nazoratchi', 'call_back', 'toString', '__proto__', 'constructor', 'SUPERVISOR']) expect(isAgentTopic(bad), bad).toBe(false);
     for (const topic of AGENT_TOPIC_KEYS) expect(isAgentTopic(topic)).toBe(true);
   });
 });
@@ -95,7 +99,9 @@ describe('the topics registry (§3.2)', () => {
 describe('nobody is named in code (design §11.2)', () => {
   // The five files §3.2 names and the liveness alarm (lead, 2026-11-20): those a later package has not written yet
   // join the fence the day they exist.
-  const FILES = ['designations.ts', 'signals.ts', 'big-cargo.ts', 'morning.ts', 'sample.ts', 'liveness.ts']
+  const FILES = ['designations.ts', 'signals.ts', 'big-cargo.ts', 'morning.ts', 'sample.ts', 'liveness.ts',
+    // Stage 3a: the files that decide and record who a question goes to.
+    'routing.ts', 'routes.ts', 'case-sight.ts', 'inbox.ts', 'inbox-door.ts']
     .map((f) => join(AGENT, f))
     .filter((p) => existsSync(p));
   const names = demoFirstNames();

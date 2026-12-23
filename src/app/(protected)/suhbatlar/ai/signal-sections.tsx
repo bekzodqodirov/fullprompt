@@ -1,17 +1,25 @@
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import { AGENT_1A_BOUNDS, AGENT_1B_BOUNDS } from '@/modules/platform/settings/service';
-import { AGENT_TOPICS } from '@/modules/wms/agent/designations';
+import { AGENT_TOPICS, type DesignationSource } from '@/modules/wms/agent/designations';
 import type { AgentConfig } from '@/modules/wms/agent/config';
 import { sampleView } from '@/modules/wms/agent/sample';
 import { kimgaPanel, type KimgaTopic } from '@/modules/wms/agent/signal-page';
-import { BigCargoForm, DesignationEditor, EscalateForm, LivenessForm, SampleMarkButtons, WorkTimeForm } from './signal-ui';
+import { AskForm, BigCargoForm, DesignationEditor, EscalateForm, LivenessForm, SampleMarkButtons, WorkTimeForm } from './signal-ui';
 
 /**
  * Stage 1a's two sections of /suhbatlar/ai (§4.5), server components of their own — the page file is shared by four
  * packages, and a block of this one inside another's section would be a conflict in every merge. Read behind the
  * page's door (`mayRunAgent`); each control asks its own narrower one on the server.
  */
+
+/** The words beside a fallback's names. A Record, so a new source cannot fall through to another's words. */
+const FALLBACK_SOURCE = {
+  own: 'kimgaSource.supervisor',
+  rota: 'kimgaSource.rota',
+  supervisor: 'kimgaSource.supervisor',
+  alarm: 'kimgaSource.alarm',
+} as const satisfies Record<DesignationSource, string>;
 
 type T = Awaited<ReturnType<typeof getTranslations<'agentAi'>>>;
 
@@ -41,7 +49,7 @@ function TopicBlock({ t, topic, panel }: { t: T; topic: KimgaTopic; panel: Await
           <p className="text-sm text-warn [overflow-wrap:anywhere]" data-testid="agent-kimga-unset">
             {t('kimgaUnset', {
               names: topic.fallback.names.join(', ') || '—',
-              source: t(topic.fallback.source === 'supervisor' ? 'kimgaSource.supervisor' : 'kimgaSource.alarm'),
+              source: t(FALLBACK_SOURCE[topic.fallback.source]),
             })}
           </p>
         )
@@ -77,6 +85,8 @@ function TopicBlock({ t, topic, panel }: { t: T; topic: KimgaTopic; panel: Await
             max={AGENT_1B_BOUNDS.escalateMax}
           />
           <WorkTimeForm hours={panel.workTime.hours} days={panel.workTime.days} editable={panel.tuneEditable} />
+          {/* Stage 3a: whether the topics below are asked at all, and the clocks around it. */}
+          <AskForm {...panel.ask} editable={panel.tuneEditable} />
         </div>
       )}
     </section>

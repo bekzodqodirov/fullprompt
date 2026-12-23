@@ -24,15 +24,52 @@ import { AGENT_CONFIG_AUDIT_ID, agentToliq1aReady, agentToliq1aReadyOn, mayGover
  *    the alarm audience, which is wider by design.
  */
 
+/** How a topic's question finds its people (stage 3a §3.3) — never WHO they are. */
+export type TopicRoute =
+  /** The head first, the deputy after him: 1b's clock. */
+  | 'pair'
+  /** One of the calculators, the least loaded. */
+  | 'rota'
+  /** Everybody of the lowest rank present; the first answer wins. */
+  | 'all'
+  /** Rank order: the first who can be reached and is not full. */
+  | 'one'
+  /** No question at all: a message that something happened. */
+  | 'signal';
+
+/** What the machine may do with the answer: put it in its own words, pass it on letter for letter, or hand the person the customer. */
+export type TopicMode = 'rewrite' | 'verbatim' | 'handover';
+
+/** What must be known of the customer before a colleague is asked: nothing, who they are (the cabinet's own rule), or a phone. */
+export type TopicProof = 'none' | 'cargo' | 'phone';
+
+export interface TopicSpec {
+  /** The page's keys under `agentAi.*`, in all four bundles. */
+  label: string;
+  hint: string;
+  route: TopicRoute;
+  /** Null for a signal: nobody answers it. */
+  mode: TopicMode | null;
+  proof: TopicProof;
+}
+
 /**
- * The topics, as the code knows them: a key and the page's label and hint keys (`agentAi.*`, all four bundles).
- * Nothing about people. Stage 1a's two: the pair his 5 b names (rank 1 rahbar, rank 2 o'rinbosar) and the big-cargo
- * signal of his 3 b.
+ * The topics, as the code knows them: the page's label and hint keys and HOW a question about it travels. Nothing
+ * about people. 1a's two (the pair of his 5 b, the big-cargo signal of his 3 b) and 3a's eight (his 14 b, 15 a,
+ * 20 a, 21 a).
  */
 export const AGENT_TOPICS = {
-  supervisor: { label: 'topic.supervisor', hint: 'topicHint.supervisor' },
-  big_cargo: { label: 'topic.big_cargo', hint: 'topicHint.big_cargo' },
-} as const satisfies Record<string, { label: string; hint: string }>;
+  supervisor: { label: 'topic.supervisor', hint: 'topicHint.supervisor', route: 'pair', mode: 'rewrite', proof: 'none' },
+  big_cargo: { label: 'topic.big_cargo', hint: 'topicHint.big_cargo', route: 'signal', mode: null, proof: 'none' },
+  customs: { label: 'topic.customs', hint: 'topicHint.customs', route: 'rota', mode: 'rewrite', proof: 'none' },
+  logistics: { label: 'topic.logistics', hint: 'topicHint.logistics', route: 'all', mode: 'rewrite', proof: 'cargo' },
+  money: { label: 'topic.money', hint: 'topicHint.money', route: 'all', mode: 'rewrite', proof: 'cargo' },
+  warehouse: { label: 'topic.warehouse', hint: 'topicHint.warehouse', route: 'all', mode: 'rewrite', proof: 'cargo' },
+  card_number: { label: 'topic.card_number', hint: 'topicHint.card_number', route: 'all', mode: 'verbatim', proof: 'none' },
+  callback: { label: 'topic.callback', hint: 'topicHint.callback', route: 'one', mode: 'handover', proof: 'phone' },
+  pickup: { label: 'topic.pickup', hint: 'topicHint.pickup', route: 'one', mode: 'handover', proof: 'phone' },
+  buying: { label: 'topic.buying', hint: 'topicHint.buying', route: 'one', mode: 'handover', proof: 'phone' },
+} as const satisfies Record<string, TopicSpec>;
 
 export type AgentTopic = keyof typeof AGENT_TOPICS;
 
@@ -40,6 +77,11 @@ export const AGENT_TOPIC_KEYS = Object.keys(AGENT_TOPICS) as AgentTopic[];
 
 export function isAgentTopic(raw: string): raw is AgentTopic {
   return Object.hasOwn(AGENT_TOPICS, raw);
+}
+
+/** The topic's spec with its fields typed wide — `AGENT_TOPICS[x]` answers literals, which a switch cannot exhaust. */
+export function topicSpec(topic: AgentTopic): TopicSpec {
+  return AGENT_TOPICS[topic];
 }
 
 /** The most people one topic holds — 0151's rank CHECK (1..9). */
@@ -69,7 +111,7 @@ export async function designatedRows(topic: AgentTopic, handle: Db | Tx): Promis
 }
 
 /** Where `designated()` found its people — the screen says it beside the names (J18). */
-export type DesignationSource = 'own' | 'supervisor' | 'alarm';
+export type DesignationSource = 'own' | 'rota' | 'supervisor' | 'alarm';
 
 export interface Designation {
   userIds: string[];
@@ -78,7 +120,7 @@ export interface Designation {
 
 /**
  * Who is TOLD about this topic, with where the answer came from. Never «nobody» while anybody can be told: the
- * topic's rows → the supervisor pair's → the agent's alarm audience (its holder and every super_admin who can log
+ * topic's rows → for a `rota` topic the calculators the queue already knows → the supervisor pair's → the agent's alarm audience (its holder and every super_admin who can log
  * in, holder first). A read that fails falls to the alarm audience rather than to silence (a signal nobody
  * receives is the silent failure this table exists to end). Reads the pool: never inside a transaction.
  */
@@ -87,6 +129,13 @@ export async function designation(topic: AgentTopic): Promise<Designation> {
     if (await agentToliq1aReady()) {
       const own = await designatedRows(topic, db);
       if (own.length > 0) return { userIds: own.map((r) => r.userId), source: 'own' };
+      if (isAgentTopic(topic) && topicSpec(topic).route === 'rota') {
+        // The queue already knows who calculates (one predicate, calc/service.ts) — picking nobody on the screen
+        // must not send every customs question to the head. Dynamic: the calc module is not this reader's weight.
+        const { vedRotaPool } = await import('../calc/service');
+        const pool = await whoCanLogIn(await vedRotaPool(), null);
+        if (pool.length > 0) return { userIds: pool, source: 'rota' };
+      }
       if (topic !== 'supervisor') {
         const pair = await designatedRows('supervisor', db);
         if (pair.length > 0) return { userIds: pair.map((r) => r.userId), source: 'supervisor' };

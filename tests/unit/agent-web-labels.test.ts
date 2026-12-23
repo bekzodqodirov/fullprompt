@@ -88,6 +88,10 @@ describe('the AI sotuvchi page’s runtime labels', () => {
       bad_work_hours: true,
       bad_work_days: true,
       bad_turn_parts: true,
+      bad_routing: true,
+      bad_open_cap: true,
+      bad_complaint_remind: true,
+      bad_seller_days: true,
     };
     const unnamed = Object.keys(refusals).filter((code) => errorKey(code) === ERROR_KEYS.unknown);
     expect(unnamed).toEqual([]);

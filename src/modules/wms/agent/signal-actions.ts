@@ -11,6 +11,7 @@ import { DesignationError, setDesignations } from './designations';
 import { markSample } from './sample';
 import {
   SignalSettingError,
+  setAskSettings,
   setBigCargoSettings,
   setEscalateMinutes,
   setHoldingOn,
@@ -142,6 +143,30 @@ export async function agentTurnPartsAction(raw: string): Promise<AgentActionResu
 /** The holding line on or off (stage 1b). Anything but `true` is off — never a guess at «on». */
 export async function agentHoldingAction(on: boolean): Promise<AgentActionResult> {
   return tuned(({ actor, ctx }) => setHoldingOn(actor, on === true, ctx));
+}
+
+/** «Savollar kimga boradi» (stage 3a) — the mode, the cap and the clocks in one save. */
+export async function agentAskSettingsAction(values: {
+  routing: string;
+  openCap: string;
+  complaintRemind: string;
+  takeoverAsk: boolean;
+  sellerPriceDays: string;
+}): Promise<AgentActionResult> {
+  const text = (v: unknown) => (typeof v === 'string' ? v : '');
+  return tuned(({ actor, ctx }) =>
+    setAskSettings(
+      actor,
+      {
+        routing: text(values?.routing),
+        openCap: text(values?.openCap),
+        complaintRemind: text(values?.complaintRemind),
+        takeoverAsk: values?.takeoverAsk === true,
+        sellerPriceDays: text(values?.sellerPriceDays),
+      },
+      ctx,
+    ),
+  );
 }
 
 /** 👍 / 👎 on a sampled reply — 👎 is the card's own 👎 too (the service). */

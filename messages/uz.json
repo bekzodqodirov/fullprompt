@@ -780,6 +780,11 @@
       "agent_work_days": "Ish kunlari, «1-6» ko‘rinishida: 1 — dushanba … 7 — yakshanba. Dam olish kuni kelgan karta rahbarga darhol boradi, o‘rinbosarga esa keyingi ish kunida; AI mijozlarga har kuni javob beradi. /suhbatlar/ai da o‘zgartiriladi",
       "agent_turn_max_parts": "AI bitta javobda ko‘pi bilan nechta xabar yuboradi (AI matni, tayyor matn va kutish xabari birga sanaladi). 1 dan 3 gacha; 1 — har doim bitta xabar. /suhbatlar/ai da o‘zgartiriladi",
       "agent_holding_on": "Kutish xabari: AI xodimdan so‘raganda mijozga «Savolingizni aniqlashtiryapman — javobini shu yerga yozaman.» o‘zi borsinmi (faqat «O‘zi yuborish» yoqilgan ish raqamida; vaqt va’da qilinmaydi). /suhbatlar/ai da o‘zgartiriladi",
+      "agent_routing": "AI savollari kimga boradi: pair — rahbar va o‘rinbosarga, topics — «Kim javob beradi» bo‘limida mavzuga belgilangan xodimlarga. /suhbatlar/ai da o‘zgartiriladi",
+      "agent_case_open_cap": "Bitta xodimda bir vaqtda ko‘pi bilan nechta javobsiz AI savoli tursin; to‘lsa, savol navbatdagi xodimga o‘tadi. 1 dan 20 gacha. /suhbatlar/ai da o‘zgartiriladi",
+      "agent_complaint_remind_minutes": "Yopilmagan shikoyat rahbar va o‘rinbosarga ish vaqtida har necha daqiqada qayta ko‘rsatilsin. 0 — hech qachon, aks holda 5 dan 240 gacha. /suhbatlar/ai da o‘zgartiriladi",
+      "agent_takeover_ask": "«O‘zim yozaman» muddati (24 soat) tugaganda AI suhbatga qaytishdan oldin o‘sha xodimdan bir marta so‘rasinmi. /suhbatlar/ai da o‘zgartiriladi",
+      "agent_seller_price_days": "Sotuvchi kartaga yozgan narx o‘z mijozi uchun necha kun jadvaldan ustun tursin. 1 dan 365 gacha. /suhbatlar/ai da o‘zgartiriladi",
       "upsale_seller_pct": "Sotuvchiga upsalening necha foizi beriladi (1–100). O‘zgartirilsa, to‘lanmagan ulushlar yangi foiz bilan hisoblanadi, to‘langanlariga tegilmaydi.",
       "upsale_seller_pct_from": "Foiz qaysi kundan boshlanadi (YYYY-MM-DD). Shu kundan oldin berilgan takliflar 100% bilan qoladi. Bo‘sh — hamma to‘lanmagan takliflarga."
     },
@@ -816,6 +821,10 @@
     "badValueWorkHours": "Qiymat noto‘g‘ri — «09:00-19:00» ko‘rinishida yozing: boshlanishi tugashidan oldin, bir kun ichida. Hech narsa saqlanmadi.",
     "badValueWorkDays": "Qiymat noto‘g‘ri — «1-6» ko‘rinishida yozing: 1 (dushanba) dan 7 (yakshanba) gacha, birinchi son ikkinchisidan katta emas. Hech narsa saqlanmadi.",
     "badValueTurnParts": "Qiymat noto‘g‘ri — 1 dan 3 gacha butun son yozing. Hech narsa saqlanmadi.",
+    "badValueRouting": "Qiymat noto‘g‘ri — pair yoki topics yozing. Hech narsa saqlanmadi.",
+    "badValueOpenCap": "Qiymat noto‘g‘ri — 1 dan 20 gacha butun son yozing. Hech narsa saqlanmadi.",
+    "badValueComplaintRemind": "Qiymat noto‘g‘ri — 0 (hech qachon) yoki 5 dan 240 gacha butun son yozing (daqiqa). Hech narsa saqlanmadi.",
+    "badValueSellerDays": "Qiymat noto‘g‘ri — 1 dan 365 gacha butun son yozing (kun). Hech narsa saqlanmadi.",
     "badValuePercent": "1 dan 100 gacha butun son yozing, masalan 50.",
     "badValueDay": "Sanani YYYY-MM-DD ko‘rinishida yozing yoki bo‘sh qoldiring."
   },
@@ -7167,6 +7176,10 @@
       "bad_work_hours": "Ish vaqtini «09:00» va «19:00» ko‘rinishida tanlang — boshlanishi tugashidan oldin bo‘lsin.",
       "bad_work_days": "Ish kunlarini tanlang — birinchi kun oxirgisidan keyin bo‘lmasin.",
       "bad_turn_parts": "1 dan {max} gacha son tanlang.",
+      "bad_routing": "Savollar kimga borishini tanlang.",
+      "bad_open_cap": "Savollar soni — 1 dan 20 gacha butun son.",
+      "bad_complaint_remind": "Shikoyat eslatmasi — 0 (hech qachon) yoki 5 dan 240 gacha daqiqa.",
+      "bad_seller_days": "Sotuvchi narxi — 1 dan 365 gacha kun.",
       "sample_not_found": "Bu javob tekshiruvda yo‘q.",
       "sample_already": "Allaqachon belgilangan.",
       "sample_forbidden": "Belgilashni faqat AI egasi qiladi — yoki, akkaunt «AI sotuvchi» deb belgilangan bo‘lsa, super admin.",
@@ -7291,15 +7304,32 @@
     "openLimitHint": "AI o‘rni belgilangan bo‘lsa amal qiladi (odamlarda 20 ta). {min} dan {max} gacha; oshirish — kengaytirish, shuning uchun faqat super admin.",
     "topic": {
       "supervisor": "Rahbar va o‘rinbosar",
-      "big_cargo": "Katta yuk signali"
+      "big_cargo": "Katta yuk signali",
+      "customs": "Bojxona savoli (VED)",
+      "logistics": "Mashina qayerda, nega kechikdi (logist)",
+      "money": "Pul tushdimi, to‘lov (buxgalter)",
+      "warehouse": "Olib ketish, sklad (sklad mudiri)",
+      "card_number": "Karta raqamini kim beradi",
+      "callback": "Qo‘ng‘iroq qiladigan odam",
+      "pickup": "Zavoddan olib kelish",
+      "buying": "Sotib olib berish"
     },
     "topicHint": {
       "supervisor": "Ertalabki hisobot, kunlik tekshiruv va «AI javob bermayapti» ogohlantirishi shularga boradi. Birinchi — rahbar, ikkinchi — o‘rinbosar.",
-      "big_cargo": "Mijoz katta yuk desa (sozlamadagi kubdan ko‘p yoki «fura»), shularga xabar boradi — mijozning so‘zlarisiz."
+      "big_cargo": "Mijoz katta yuk desa (sozlamadagi kubdan ko‘p yoki «fura»), shularga xabar boradi — mijozning so‘zlarisiz.",
+      "customs": "Mijoz bojxona haqida so‘rasa va AI bilmasa, savol shulardan bittasiga boradi — navbat bilan. Hech kim tanlanmasa, hisob-kitob navbatidagi VED xodimlariga.",
+      "logistics": "Mijoz yuki qayerdaligini yoki nega kechikkanini so‘rasa, savol shularga boradi; birinchi javob bergani hisobga olinadi.",
+      "money": "Mijoz to‘lovi yetib kelganini so‘rasa, savol shularga boradi. Faqat kimligi tasdiqlangan mijoz bo‘yicha.",
+      "warehouse": "Mijoz yukini olib ketish haqida so‘rasa, savol avval yuk turgan sklad xodimlariga boradi.",
+      "card_number": "Mijoz karta raqamini so‘rasa, raqamni faqat shular beradi — AI uni harfma-harf uzatadi, o‘zi hech qachon yozmaydi.",
+      "callback": "Mijoz qo‘ng‘iroq qilishni so‘rasa, vazifa shulardan biriga tushadi — ro‘yxatdagi tartib bilan.",
+      "pickup": "Mijoz yukini zavoddan olib kelishni so‘rasa, vazifa shulardan biriga tushadi — ro‘yxatdagi tartib bilan.",
+      "buying": "Mijoz tovarni sotib olib berishni so‘rasa, vazifa shulardan biriga tushadi — ro‘yxatdagi tartib bilan."
     },
     "kimgaHint": "Har bir mavzu uchun xodimlarni tartib bilan tanlang — birinchi tanlangan birinchi o‘rinda. Hech kim tanlanmasa, xabar quyida yozilganlarga boradi.",
     "kimgaUnset": "belgilanmagan — hozir: {names} ({source})",
     "kimgaSource": {
+      "rota": "hisob-kitob navbatidagi VED xodimlari",
       "supervisor": "rahbar va o‘rinbosar",
       "alarm": "AI egasi va super adminlar"
     },
@@ -7335,6 +7365,16 @@
     "livenessHint": "08:00–22:00 oralig‘ida (har kuni, yakshanba ham) yozgan mijoz shuncha daqiqa javobsiz qolsa, rahbar va o‘rinbosarga bitta xabar boradi va bosh sahifada qizil qator chiqadi. 0 — o‘chiq; aks holda {min} dan {max} gacha.",
     "escalateLabel": "Javobsiz karta o‘rinbosarga ham — shuncha ish daqiqasidan keyin",
     "escalateHint": "AI raqamidagi karta (AI savoli yoki sizni kutayotgan javob) shuncha ish daqiqasi javobsiz qolsa, o‘rinbosarga ham boradi; kim birinchi bossa, o‘shaniki o‘tadi. «Rahbar va o‘rinbosar» ikkalasi belgilangan bo‘lsagina ishlaydi. {min} dan {max} gacha. Odatiy: 15.",
+    "askRoutingLabel": "AI savollari kimga boradi",
+    "askRouting": {
+      "pair": "Rahbar va o‘rinbosarga",
+      "topics": "Mavzuning o‘z xodimlariga"
+    },
+    "askRoutingHint": "Avval quyidagi mavzularga xodim belgilang, keyin «Mavzuning o‘z xodimlariga»ni tanlang. Javob bo‘lmasa, savol baribir rahbar va o‘rinbosarga o‘tadi.",
+    "askOpenCapLabel": "Bitta xodimda ko‘pi bilan nechta javobsiz savol",
+    "askComplaintLabel": "Yopilmagan shikoyat har necha ish daqiqasida eslatilsin (0 — hech qachon)",
+    "askSellerDaysLabel": "Sotuvchi kartaga yozgan narx necha kun amal qiladi",
+    "askTakeoverLabel": "«O‘zim yozaman» muddati tugaganda AI qaytishdan oldin so‘rasin",
     "workTimeLabel": "Ish vaqti (Toshkent vaqti bilan)",
     "workStart": "Boshlanishi",
     "workEnd": "Tugashi",
