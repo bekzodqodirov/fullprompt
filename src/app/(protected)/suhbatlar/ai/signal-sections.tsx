@@ -315,7 +315,7 @@ async function SampleChips({ row }: { row: SampleRow }) {
   return (
     <p className="flex flex-wrap gap-1.5">
       {chips.map((c) => (
-        <span key={c.key} className="chip" data-testid={`agent-sample-chip-${c.key}`}>
+        <span key={c.key} className="chip chip-neutral" data-testid={`agent-sample-chip-${c.key}`}>
           {c.word}
         </span>
       ))}
