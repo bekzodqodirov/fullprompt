@@ -320,7 +320,7 @@ let quotesReady = false;
 let quotesBehind = false;
 
 /**
- * Does 0162 exist — stage 4's ledger of told prices (`agent/quotes.ts`)? Cached TRUE only, chained after 0159's.
+ * Does 0164 exist — stage 4's ledger of told prices (`agent/quotes.ts`)? Cached TRUE only, chained after 0159's.
  * Behind: no price is remembered, nothing but a VED price reaches a card, no file part is queued and nothing is
  * compared with what was told — today's behaviour. ALWAYS read before a transaction (#714), or through the handle form.
  */
@@ -331,7 +331,7 @@ export async function agentQuotesReady(): Promise<boolean> {
   try {
     return await agentQuotesReadyOn(db);
   } catch (err) {
-    logger.warn({ err }, '[agent] 0162 not checked');
+    logger.warn({ err }, '[agent] 0164 not checked');
     return false;
   }
 }
@@ -351,7 +351,7 @@ export function __forgetAgentQuotesReady(): void {
   quotesBehind = false;
 }
 
-/** Tests: a server one migration behind 0162 — the probe answers «no» until forgotten (the P1 idiom). */
+/** Tests: a server one migration behind 0164 — the probe answers «no» until forgotten (the P1 idiom). */
 export function __pretendAgentQuotesBehind(): void {
   quotesBehind = true;
   quotesReady = false;

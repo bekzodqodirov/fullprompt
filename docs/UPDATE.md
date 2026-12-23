@@ -373,13 +373,13 @@ Bu raundda migratsiya bor: **0136** — deploydan keyin son **137** bo‘ladi
 5. Sinov: CRM’da bitta lidni mavjud mijoz kodiga «Yutildi» qiling — «bu kodda lid
    bor» demasligi va yangi bitim ochishi kerak.
 
-## AI sotuvchi narxni oxirigacha aytadi (2026-12-23, 0162) — tekshiruv tartibi
+## AI sotuvchi narxni oxirigacha aytadi (2026-12-23, 0164) — tekshiruv tartibi
 
-Migratsiya **0162**: deploydan keyin son **163**. **tg-listen albatta qayta qurilsin.**
+Migratsiya **0164**: deploydan keyin son **165**. **tg-listen albatta qayta qurilsin.**
 
 1. Yuqoridagi 1-4-qadamlar (zaxira, `git pull`, qurish, sanash), keyin:
    `docker compose --profile telegram --profile https up -d --build`
-2. Sanang: `docker compose exec -T postgres psql -U gsr -d gsr -tAc 'select count(*) from drizzle.__drizzle_migrations'` → **163**.
+2. Sanang: `docker compose exec -T postgres psql -U gsr -d gsr -tAc 'select count(*) from drizzle.__drizzle_migrations'` → **165**.
 3. «Suhbatlar → AI sotuvchi → Sozlamalar → Aytilgan narx» ni ko‘rib chiqing (kartaga yozish, PDF, necha kun, saqlanadigan farq).
 4. Boshqa raqamdan AI raqamiga narx so‘rang. Javob ketgach lid kartasida «AI aytgan narx» chiqishi kerak.
 

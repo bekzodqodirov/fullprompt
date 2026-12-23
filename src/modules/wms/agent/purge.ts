@@ -57,7 +57,7 @@ export const PURGED_TABLES = [
   'agent_cases',
   'agent_acts',
   'agent_conversation_record',
-  // 0162: what this chat was told as a price. The card keeps the figure it already carries.
+  // 0164: what this chat was told as a price. The card keeps the figure it already carries.
   'agent_quotes',
   // Stage 2a (0160): what was read off the customer's papers, and their answer to it.
   'agent_readings',
