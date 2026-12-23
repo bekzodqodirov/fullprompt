@@ -421,7 +421,10 @@ export function withHodim(href: string, managerUserId: string): string {
  * chat to (the page's door `canReadTg`, then the conversation's own fence — supervision `seesAllTg` or the account's
  * holder), a lead-only chat the reader may not open (`mayOpenLead`), a chat bound to nothing. Never the AI page (J17).
  */
-export async function caseLinkFor(readerId: string, facts: CaseFacts): Promise<string | null> {
+export async function caseLinkFor(
+  readerId: string,
+  facts: Pick<CaseFacts, 'managerUserId' | 'clientId' | 'leadId' | 'leadOwnerId'>,
+): Promise<string | null> {
   const base = (process.env.APP_URL ?? '').replace(/\/$/u, '');
   if (base === '') return null;
   const grants = await actorGrants(readerId);

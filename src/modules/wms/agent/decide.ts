@@ -74,6 +74,7 @@ import { cardTextOf, joinParts, partsOf } from './turn';
 import { MASKED_PRICE } from './numbers';
 import { editHidesPrice } from './seat-cards';
 import { cardSightFor, maySpeakForSeat } from './speakers';
+import { recordTakeoverInTx, tellTaker } from './takeover';
 import { closeCasesOfTakenChat, readCase, type ClosedCase } from './cases';
 import { refreshCaseCard } from './case-card';
 import { askedLineOf, cancelDraftRows, draftsOf, insertTurnRows, mintRandomId, OUTBOX_WAITING, rowPerPart, turnMessages, turnPartSentSql, turnStatusSql, withdrawWaitingLoneLines } from './outbox-parts';
@@ -901,9 +902,19 @@ async function takeChatInTx(
   actorId: string,
   autoReady: boolean,
   ctx: AuditContext,
-): Promise<{ held: string[]; own: number; others: WithdrawnReplies['others']; retired: string[]; closedCases: ClosedCase[] }> {
+  /** The question's card 🙋 was pressed on (stage 3a: the ledger remembers it); null from a draft card. */
+  caseId: string | null = null,
+): Promise<{
+  held: string[];
+  own: number;
+  others: WithdrawnReplies['others'];
+  retired: string[];
+  closedCases: ClosedCase[];
+  /** The press's row in the take-over ledger, null one migration behind. */
+  takeoverId: string | null;
+}> {
   const now = new Date();
-  const until = new Date(Date.now() + HUMAN_TAKEOVER_HOURS * 3_600_000);
+  const until = new Date(now.getTime() + HUMAN_TAKEOVER_HOURS * 3_600_000);
   const retired = (
     await tx
       .update(agentDrafts)
@@ -924,6 +935,8 @@ async function takeChatInTx(
       target: [agentConversations.managerUserId, agentConversations.peerId],
       set: { humanUntil: until, updatedAt: now },
     });
+  // Who holds it, beside until when: the same clock to the millisecond — a press on the card compares the two (L16).
+  const takeoverId = await recordTakeoverInTx(tx, { ...chat, takenBy: actorId, caseId, takenAt: now, until });
   const withdraw = () =>
     tx
       .update(agentOutbox)
@@ -965,7 +978,7 @@ async function takeChatInTx(
       after: { status: 'closed', takenOver: true },
     });
   }
-  return { held, own, others, retired, closedCases };
+  return { held, own, others, retired, closedCases, takeoverId };
 }
 
 /** The machine's press lost inside its approval transaction — thrown to roll the approval back. */
@@ -1052,6 +1065,7 @@ async function afterMachinePress(
   await refreshDraftCard(d.id);
   for (const id of new Set([...changed.held, ...changed.retired])) if (id !== d.id) await refreshDraftCard(id);
   await refreshCaseCards(changed.closedCases);
+  await tellTaker(changed.takeoverId);
   const gone = changed.held.includes(d.id) ? null : place === 'sending' || place === 'sent' ? place : null;
   return {
     ok: true,
@@ -1201,10 +1215,10 @@ export async function decideDraft(
         .returning({ id: agentDrafts.id });
       if (!row) return null;
       // 🙋 «the chat is mine for 24 h» — and the replies still waiting in it withdrawn (`takeChatInTx`).
-      const { held, own, others, closedCases } =
+      const { held, own, others, closedCases, takeoverId } =
         decision === 'human'
           ? await takeChatInTx(tx, d, actor.id, autoReady, ctx)
-          : { held: [] as string[], own: 0, others: [], closedCases: [] as ClosedCase[] };
+          : { held: [] as string[], own: 0, others: [], closedCases: [] as ClosedCase[], takeoverId: null };
       if (decision !== 'edit') {
         await writeAudit(tx, ctx, {
           entityType: 'agent_draft',
@@ -1218,7 +1232,7 @@ export async function decideDraft(
           },
         });
       }
-      return { held, own, others, closedCases };
+      return { held, own, others, closedCases, takeoverId };
     });
     if (!changed) return lostTo(draftId, actor.id);
     await refreshDraftCard(draftId);
@@ -1226,6 +1240,7 @@ export async function decideDraft(
     for (const held of changed.held) await refreshDraftCard(held);
     // …and each question the take closed, that the AI will not answer it (case-card `CASE_STATUS_LINES.closed`).
     await refreshCaseCards(changed.closedCases);
+  await tellTaker(changed.takeoverId);
     // ❌: a line that stood down for his ✏️ on this draft (or whose card this draft superseded) is asked
     // again — the customer's EDITED line itself when he edited it after the draft (`editedSince`,
     // chatMoved's own test), else a newer message; `redraftNewest('edited')` moves on to a newer message
@@ -1853,7 +1868,7 @@ export async function takeCaseChat(actor: DeciderActor, caseId: string, ctx: Aud
   let changed: Awaited<ReturnType<typeof takeChatInTx>>;
   try {
     changed = await db.transaction(async (tx) => {
-      const out = await takeChatInTx(tx, { managerUserId: c.managerUserId, peerId: c.peerId }, actor.id, autoReady, ctx);
+      const out = await takeChatInTx(tx, { managerUserId: c.managerUserId, peerId: c.peerId }, actor.id, autoReady, ctx, caseId);
       if (!out.closedCases.some((x) => x.id === c.id)) throw new CaseTakeLost();
       return out;
     });
@@ -1864,6 +1879,7 @@ export async function takeCaseChat(actor: DeciderActor, caseId: string, ctx: Aud
   }
   for (const id of new Set([...changed.held, ...changed.retired])) await refreshDraftCard(id);
   await refreshCaseCards(changed.closedCases);
+  await tellTaker(changed.takeoverId);
   return { ok: true, status: 'closed', withdrawn: { total: changed.held.length, own: changed.own, others: changed.others } };
 }
 

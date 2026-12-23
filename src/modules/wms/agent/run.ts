@@ -36,6 +36,7 @@ import { asksIfBot, draftWorthy, isNudge, mentionsRail, RAIL_OWNER_QUESTION } fr
 import { linesAfterOurSends, linesFirstJudged, systemLocaleOf, systemReasonOf, systemReplyFor } from './system-reply';
 import { burstSeenAt, customerLabel, draftFromRun, writeDraft, writeNotice, type CalcChainOver, type ComposedAction, type WriteDraftResult } from './drafts';
 import { caseQuestionRefusal } from './cases';
+import { chatReturnedAt, takeoverAwaitsAnswer } from './takeover';
 import { chatOpenCases, holdingFor, liveHolding, queueHoldingLine, type HoldingDecision, type HoldingRefusal, type HoldingWrite, type OpenCaseLine } from './holding';
 import { rememberRecord } from './record';
 import { AVIA_ADDRESS_ORDER, modelRecordOf, type ChatRecord, type ModelRecord } from './record-text';
@@ -496,7 +497,11 @@ async function eligibilityFacts(
   // account's robot is not a person»): reached over the whole pause now, it would stand the AI down exactly while he
   // is away (#1627).
   const pauseMs = config.humanPauseMin * 60_000;
-  const humanSince = new Date(now.getTime() - pauseMs);
+  const chat = { managerUserId: ctx.managerUserId, peerId: ctx.peerId };
+  // …and only since the chat was given back to the AI, when it was (stage 3a, takeover.ts): «keling, shunday qilamiz»
+  // and then «🤖 AI davom etsin» — his own last words must not keep out the AI he has just let in.
+  const returnedAt = await chatReturnedAt(chat);
+  const humanSince = new Date(Math.max(now.getTime() - pauseMs, returnedAt?.getTime() ?? 0));
   const [lastHuman] = await db
     .select({ sentAt: tgMessages.sentAt })
     .from(tgMessages)
@@ -522,7 +527,9 @@ async function eligibilityFacts(
   const humanActive =
     (conv?.humanUntil && conv.humanUntil.getTime() > now.getTime()) ||
     (lastHuman && now.getTime() - lastHuman.sentAt.getTime() < pauseMs) ||
-    queued !== undefined;
+    queued !== undefined ||
+    // The 24 hours are over and he has not said yet whether the AI may go on (stage 3a §4.5, `topics` only): still his.
+    (await takeoverAwaitsAnswer(chat, now));
 
   // A colleague's phone in the client book (leak-1).
   const phones: string[] = [];
@@ -808,7 +815,11 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     if (elig.reason === 'loop' && !eligFacts.loopVerdict.held) await sayLoop(ctx, eligFacts.loopVerdict, t);
     // …and a customer writing on under the pause a colleague's line started, when that line closed a question he was
     // promised an answer to: nobody would know of him (case-by-hand). Under 🙋 the chat is somebody's already.
-    if (elig.reason === 'human_active' && !(await chatTakenByNow(ctx, t))) {
+    if (
+      elig.reason === 'human_active' &&
+      !(await chatTakenByNow(ctx, t)) &&
+      !(await takeoverAwaitsAnswer({ managerUserId: ctx.managerUserId, peerId: ctx.peerId }, t))
+    ) {
       const { sayStillAsked } = await import('./case-by-hand');
       await sayStillAsked(ctx, t);
     }

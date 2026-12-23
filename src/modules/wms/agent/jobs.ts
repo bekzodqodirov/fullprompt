@@ -567,6 +567,16 @@ export async function agentSweep(
   }
   const reminded = await remindOwnerQuestions(now);
 
+  // 2a'. The chats people took with 🙋 (stage 3a, takeover.ts): a question ten working minutes old lets the AI go on —
+  //      before a new one is asked, and before 3b counts who waits. Each in its own catch.
+  try {
+    const { askTakeovers, resumeUnanswered } = await import('./takeover');
+    await resumeUnanswered(now);
+    await askTakeovers(now);
+  } catch (err) {
+    logger.error({ err }, '[agent] take-overs not asked');
+  }
+
   // 2c. «✍️ Savolga javob» (spec SPEC-P1-v2 §2.2), handed back when nothing will come of it: a press he forgot (the
   //     wait ran out with no answer), or an answer whose worker died with it (a deploy, a kill — never drafted,
   //     never said). Without it the question would sit `editing` until the 24-hour expiry and every line the

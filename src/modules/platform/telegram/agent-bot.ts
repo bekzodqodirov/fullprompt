@@ -379,7 +379,8 @@ export async function agentTextSlot(ctx: Context, chatId: bigint, msg: AgentSlot
   // down the ladder (a swipe-reply to its card, or any text once a colleague's answer was taken first — F13 — is told
   // where it went), and an address or a phone is refused in words with the wait kept — the card's other button,
   // «🙋 Suhbat meniki», is how those reach the customer.
-  if (target.kind === 'agent_case') {
+  // A take-over card's note (stage 3a, `takeoverId`) is no answer to a customer: its own door judges it.
+  if (target.kind === 'agent_case' && !target.payload.takeoverId) {
     const live = await caseStillLive(staff.id, target.payload.caseId);
     if (!live && msg.replyToMessageId === null && !(await closedByColleague(staff.id, target.payload))) {
       dropWait(chatId, 'agent_case');

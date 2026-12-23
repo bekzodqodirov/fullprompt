@@ -929,6 +929,10 @@ export async function agentText(
     if (!(await mayApproveKnowledge(staffId, r.managerUserId))) return { text: ANSWER_TAKEN_NO_KB };
     return { text: ANSWER_TAKEN, buttons: answerKbRow(draftId) };
   }
+  if (target.kind === 'agent_case' && target.payload.takeoverId) {
+    const { giveBackWithNote } = await import('./inbox-door');
+    return { text: await giveBackWithNote(staffId, target.payload.takeoverId, text) };
+  }
   if (target.kind === 'agent_case') {
     // His answer to a question the AI asked with `ask_owner` (stage 1b P2): stored on the CASE, its relay queued.
     const r = await storeCaseAnswer(actor, target.payload.caseId ?? '', text, messageId ?? null, ctx);
@@ -1070,6 +1074,11 @@ export async function agentCardFor(
   // takes it as his answer; one that moved on (answered, closed, expired) is told where it went
   // (`caseAnswerWords`), and a purged one «Savol topilmadi». Never falling through: the reply door would call the
   // card «not replyable», and a redelivered answer would hear that it was not taken.
+  // …and one to the card of a chat he took (stage 3a, takeover.ts) gives the chat back with that text as the note the AI
+  // reads (§4.5) — his own words about what was agreed while it was his.
+  if (row.type === 'AgentCase' && typeof p.takeoverId === 'string') {
+    return { kind: 'agent_case', payload: { takeoverId: p.takeoverId } };
+  }
   if (row.type === 'AgentCase' && typeof p.caseId === 'string') {
     return { kind: 'agent_case', payload: { caseId: p.caseId } };
   }
