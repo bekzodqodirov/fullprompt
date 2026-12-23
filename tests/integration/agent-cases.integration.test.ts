@@ -56,6 +56,7 @@ import { pressDueAutos, readAutoConfig, setAutoArmed, __restoreAutoConfig, type 
 import {
   CASE_ANSWER_PROMPT,
   CASE_ANSWER_TAKEN,
+  CASE_ANSWER_WAITS_CARD,
   CASE_ANSWER_WORDS,
   CASE_ANSWERED_ALREADY,
   agentCommand,
@@ -301,13 +302,13 @@ async function inboundAgedBy(ms: number) {
 }
 
 /** His press of the card's ✍️ and his words: the bot's own two doors, then the job the answer queued. */
-async function answers(caseId: string, text: string): Promise<AgentEventJob> {
+async function answers(caseId: string, text: string, receipt: string = CASE_ANSWER_TAKEN): Promise<AgentEventJob> {
   const press = await agentPress(ownerId, 'i', caseId, undefined);
   expect(press, j(press)).toMatchObject({ toast: '✍️', reply: CASE_ANSWER_PROMPT, arm: { kind: 'agent_case', payload: { caseId } } });
   botMsgSeq += 1;
   queued.jobs.length = 0;
   const reply = await agentText(ownerId, { kind: 'agent_case', payload: { caseId } }, text, botMsgSeq);
-  expect(reply?.text).toBe(CASE_ANSWER_TAKEN);
+  expect(reply?.text).toBe(receipt);
   const job = queued.jobs.find((x) => x.name === JOB_AGENT_EVENT);
   expect(job, 'his answer is queued for the relay').toBeDefined();
   return job!.data as AgentEventJob;
@@ -1712,12 +1713,16 @@ describe('his answer — the relay', () => {
     expect((await verdictOf(r.id))!.state).not.toBe('pressed');
   });
 
-  it('his own card in the way: one more try, then the question is his again — told why', async () => {
+  /** The card he is writing his own text into (✏️), and the same card once he has turned it down. */
+  const editing = (draftId: string) => db.update(agentDrafts).set({ status: 'editing' }).where(eq(agentDrafts.id, draftId));
+
+  // It used to be tried once more and handed back, and he wrote the same answer a second time (last look, F1).
+  it('a card he is rewriting stands in front: his answer waits, said, with no model paid — and goes once that card is decided', async () => {
     const first = await asks({ reply: HELLO });
     const a = (first.out as { draftId: string }).draftId;
     const kase = await onlyCase();
-    await db.update(agentDrafts).set({ status: 'editing' }).where(eq(agentDrafts.id, a));
-    const job = await answers(kase.id, NO);
+    await editing(a);
+    const job = await answers(kase.id, NO, CASE_ANSWER_WAITS_CARD);
 
     const requeued: AgentEventJob[] = [];
     const deps: Partial<CaseAnswerDeps> = {
@@ -1725,11 +1730,44 @@ describe('his answer — the relay', () => {
         requeued.push(data);
       },
     };
+    const unpaid: Partial<CaseAnswerDeps> = { ...deps, callModel: async () => expect.unreachable('no model is paid for an answer that waits') };
+    for (let look = 0; look < 3; look += 1) {
+      expect(await relays(job, RELAY, unpaid)).toEqual({ outcome: 'stood_down', reason: 'other_live' });
+    }
+    // The same job each time: a wait is no attempt, so it never runs out of them.
+    expect(requeued).toEqual([job, job, job]);
+    expect((await caseRow(kase.id)).status).toBe('answered');
+    expect(await notices()).toEqual([]);
+
+    await db.update(agentDrafts).set({ status: 'rejected', decidedBy: ownerId, decidedAt: T1 }).where(eq(agentDrafts.id, a));
+    expect(await relays(requeued[2]!, RELAY, deps)).toMatchObject({ outcome: 'draft' });
+    expect((await caseRow(kase.id)).status).toBe('relayed');
+  });
+
+  it('…and one he opens while the AI is writing, twice: one more try, then the question is his again — told why', async () => {
+    const first = await asks({ reply: HELLO });
+    const a = (first.out as { draftId: string }).draftId;
+    const kase = await onlyCase();
+    const job = await answers(kase.id, NO);
+
+    const requeued: AgentEventJob[] = [];
+    const writes = scripted([compose(RELAY)]);
+    const deps: Partial<CaseAnswerDeps> = {
+      requeue: async (data: AgentEventJob) => {
+        requeued.push(data);
+      },
+      // Nothing stood in front when the job began; he pressed ✏️ while the model was at it.
+      callModel: async (req) => {
+        await editing(a);
+        return writes(req);
+      },
+    };
     expect(await relays(job, RELAY, deps)).toEqual({ outcome: 'stood_down', reason: 'editing' });
     expect(requeued).toEqual([{ ...job, attempt: 1 }]);
     expect((await caseRow(kase.id)).status).toBe('answered');
     expect(await notices()).toEqual([]);
 
+    await db.update(agentDrafts).set({ status: 'pending' }).where(eq(agentDrafts.id, a));
     expect(await relays(requeued[0]!, RELAY, deps)).toEqual({ outcome: 'stood_down', reason: 'editing' });
     expect(requeued).toHaveLength(1);
     expect(await caseRow(kase.id)).toMatchObject({ status: 'open', answer: null, answeredBy: null, answerMessageId: null });

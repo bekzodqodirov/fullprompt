@@ -11898,7 +11898,14 @@ leak, owner, regression, data); the second read the fixes; the third played the 
 queue on a movable clock, 2,714 people's scenarios, 2,200 cuts of the parts law, forty conversations read as the customer
 reads them. The third found what reading had not: 1978, 1979 and 1980 are all sentences a customer would have met on the
 first day. Its fixes were built as three packages on disjoint files, each with its own red proofs on worktree copies (39, 49
-and 107).
+and 107). A last look played 82 more conversations over the finished tree and found no regression, but four gaps in the
+round's older code, each now a story in `agent-answer-queue.integration.test.ts`: his SECOND ✍️ answer died behind the card of
+his first (`RelayBehind` gained `'card'`: a card of his own answer that waits for a ✅, or that he is editing, is waited for like a
+price, while the agent works — switched off, the run says so at once); «chegirma yo‘q», his commonest answer, was refused as a promise of a discount, so the request that carries it now hands
+over the words the rules already pass («narxlarimiz belgilangan») and no rule was loosened; the card of a relayed answer did
+not show the question it answers nor what the customer wrote since (`cardSince`); and a reply whose card said «o‘zi ketadi» and
+was then refused at the press changed the card in silence (`tellNotGone`, once per reply; a reply held only by the night is
+rung by the morning re-judge instead).
 
 1985. **What the building taught.** (a) The list of tests a package runs must hold the bundle fences: a red `locales` was pushed
 once because the list held only the agent's files. (b) A story that presses a line «about a day old» is green by day and red
@@ -11911,6 +11918,11 @@ after the customer's «kerak emas» when the run chose silence. A price held by 
 another question with it. A run his own press started is not told of the waiting reply. The same question in other words opens
 a second case. A holding sentence that is the last part of a reply is not withdrawn. After an ambiguous send only the reply's
 own card says «❓ … noma’lum». A Business robot's line two seconds after the customer's makes the run skip, so greeting and
-away messages must be off on the AI's phone. The evening sample is drawn with its prices. The chat screens draw «Bekor qilish»
+away messages must be off on the AI's phone. After one question about rail every later reply in that chat waits for his ✅,
+also once he has given the rail price, and an ordinary answer is held together with a rail question nobody has answered yet.
+✍️ again on a question whose answer was already relayed writes the correction nowhere. A customer who deletes the only line of
+an open question makes its answer refuse with «7 kundan eski». A counting price is superseded without a word when the run
+answers only a newer line. At a cap of one message an hour a holding sentence takes the slot of a reply promised for 08:30.
+The evening sample is drawn with its prices. The chat screens draw «Bekor qilish»
 only for the account's own user. The pair's notices outlive a purged chat on the seat's account. Persian and Chinese holding
 sentences, the timer trigger, colleagues other than the pair, a code without a tap: later stages.

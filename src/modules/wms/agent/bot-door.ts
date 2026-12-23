@@ -67,7 +67,7 @@ import { extractNumbers } from './numbers';
 import { knownNamesForMask } from './style';
 import { knownNamesFor } from './chat-names';
 import { priceDraftFromText, type PriceDraftResult } from './calc-loop';
-import { relayWaitsInChat, withdrawRepliesFor } from './drafts';
+import { relayWaitsInChat, withdrawRepliesFor, type RelayBehind } from './drafts';
 import { digestTells, editHidesPrice, NO_KEY_LINE, notifySeatCard, priceWordsFor } from './seat-cards';
 import { cardReaders, cardSightOf, mayApproveKnowledge, maySpeakForSeat, type CardSight } from './speakers';
 import { sightWords } from './sight-words';
@@ -647,6 +647,16 @@ export const CASE_ANSWER_WAITS =
 export const CASE_ANSWER_WAITS_PRICE =
   '✅ Javobingiz olindi, lekin mijozga hali ketmaydi: undan oldin shu mijozga yozilgan narx javobi turibdi. U o‘zi ketadi yoki kartasida qaroringizni kutyapti — kartani ko‘rib qo‘ying. AI javobingizni shundan keyin o‘zi yozadi.';
 
+/** …and while any other card of the chat waits for a person — his own earlier answer, one he is rewriting (last look, F1). */
+export const CASE_ANSWER_WAITS_CARD =
+  '✅ Javobingiz olindi, lekin mijozga hali ketmaydi: undan oldin shu mijozga yozilgan boshqa javob turibdi. U o‘zi ketadi yoki kartasida qaroringizni kutyapti — kartani ko‘rib qo‘ying. AI javobingizni shundan keyin o‘zi yozadi.';
+
+const CASE_ANSWER_WAITS_FOR: Record<RelayBehind, string> = {
+  address: CASE_ANSWER_WAITS,
+  price: CASE_ANSWER_WAITS_PRICE,
+  card: CASE_ANSWER_WAITS_CARD,
+};
+
 /** A text that answered a ✍️ whose question is gone (§2.2 `answerStillLive`, a swipe-reply to its prompt). */
 export const ANSWER_NOT_LIVE = 'Savol endi faol emas — javobingiz yozilmadi.';
 
@@ -927,7 +937,7 @@ export async function agentText(
       return { text: `${caseAnswerWords(r)}${(await answerWasLost(staffId, target.payload.caseId ?? '', r)) ? ` ${CASE_ANSWER_LOST}` : ''}` };
     }
     const behind = await relayWaitsInChat(r);
-    if (behind !== null) return { text: behind === 'price' ? CASE_ANSWER_WAITS_PRICE : CASE_ANSWER_WAITS };
+    if (behind !== null) return { text: CASE_ANSWER_WAITS_FOR[behind] };
     return { text: (await mayApproveKnowledge(staffId, r.managerUserId)) ? CASE_ANSWER_TAKEN : ANSWER_TAKEN_NO_KB };
   }
   if (target.kind === 'agent_lesson') {

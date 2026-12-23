@@ -52,12 +52,13 @@ import type { CardSight } from './speakers';
  * on a card that is not coming):
  * - the customer's last line outgrew the run's clock (a day; the week once the case's own holding line went) → the case
  *   ends `expired` and he is told to write himself — no answer of his can reach that line through the AI any more;
- * - a refusal that passes by itself (a tg-listen rebuild), or a reply of the chat's own still waiting for him (or one he
- *   is editing) → tried ONCE more after `HAND_BACK_RETRY_S`, the hand-back's precedent; the run gave its source key
- *   back for exactly that (run.ts `giveBack`);
- * - the reply in front of it carries a price, or asks for the flight's address over a price or his own words (drafts
- *   `relayWaitsInChat`) → the answer comes after that reply, whether it goes by itself in two minutes or waits for a
- *   press all day: looked at again every couple of minutes with no model paid, inside the week an answer lives;
+ * - a refusal that passes by itself (a tg-listen rebuild), or a card of the chat that came in the way while the run was
+ *   writing (one he opened ✏️ on) → tried ONCE more after `HAND_BACK_RETRY_S`, the hand-back's precedent; the run gave
+ *   its source key back for exactly that (run.ts `giveBack`);
+ * - the reply in front of it carries a price, asks for the flight's address over a price or his own words, or is any
+ *   other card that waits for a person — his answer to the question before this one (drafts `relayWaitsInChat`) → the
+ *   answer comes after that reply, whether it goes by itself in two minutes or waits for a press all day: looked at
+ *   again every couple of minutes with no model paid, inside the week an answer lives;
  * - anything else → the case is his again (`reopenAnsweredCase`: ✍️ and 🙋 back on its card), or, when the AI asked
  *   the same question again meanwhile, it is `cancelled` and the open one carries it — unless a person of ours has
  *   written to the customer since he asked: then the question ends there (`closeAnsweredByHand`), as an open one does.

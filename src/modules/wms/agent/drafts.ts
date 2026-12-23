@@ -10,7 +10,7 @@ import { cardAsks, cardDrawsSend, cardExtra, cardTeaches, digestBody, joinedBody
 import { deedsOf, renderDraftCardFull, type DraftRow } from './card-io';
 import { LOST_WORDS_NOTE, personNames, soleReader } from './card-reader';
 import { lockCaseForRelay, lockCases, markCaseRelayed, pointCaseHolding, pointCaseRelay } from './cases';
-import { agentAutoReady } from './config';
+import { agentAutoReady, agentRunning, readAgentConfig } from './config';
 import { bindMoved, chatIdentity, identityLabel, type AgentContext } from './context';
 import { cardSightFor, mayApprove, recipientsOf, seatSpeakers, type CardSight } from './speakers';
 import { estimatesStand } from './estimate-check';
@@ -51,7 +51,14 @@ export function customerLabel(ctx: AgentContext): string {
   return identityLabel(ctx.identity);
 }
 
-function cardMemory(ctx: AgentContext): CardMemory {
+/**
+ * What the card keeps of the chat it answers. `since`: the customer's line a person was asked about — his answer may be
+ * written hours later, over a burst holding only the newest word («rahmat»), so the card he is asked to approve shows
+ * the chat from that line on: the question, and everything the customer has written after it (last look, F3).
+ */
+function cardMemory(ctx: AgentContext, since: bigint | null = null): CardMemory {
+  const from = since === null ? [] : ctx.history.filter((m) => m.direction === 'in' && m.tgMessageId >= since);
+  const lines = from.length > 0 ? from : ctx.burst;
   const when = (d: Date) => {
     const t = new Date(d.getTime() + 5 * 3_600_000);
     return `${String(t.getUTCHours()).padStart(2, '0')}:${String(t.getUTCMinutes()).padStart(2, '0')}`;
@@ -59,7 +66,7 @@ function cardMemory(ctx: AgentContext): CardMemory {
   return {
     customerLabel: customerLabel(ctx),
     lastOut: ctx.lastOut?.body ?? null,
-    customerLines: ctx.burst.map((m) => `${when(m.sentAt)} ${m.body || (m.media ? `[${m.media}]` : '—')}`),
+    customerLines: lines.map((m) => `${when(m.sentAt)} ${m.body || (m.media ? `[${m.media}]` : '—')}`),
   };
 }
 
@@ -331,18 +338,30 @@ function addressCard(live: LiveReplyShape): 'bare' | 'keep' | null {
   return untouched && !his && extractNumbers(live.proposedBody ?? '').length === 0 ? 'bare' : 'keep';
 }
 
-/** What his answer to another question comes after: the card that asks for the flight's address, or a reply with a price. */
-export type RelayBehind = 'address' | 'price';
+/**
+ * What his answer to another question comes after: the card that asks for the flight's address, a reply with a price, or
+ * another card of the chat that waits for a person — his own earlier answer asking for its ✅, one he is rewriting, a 💵
+ * price of his.
+ */
+export type RelayBehind = 'address' | 'price' | 'card';
 
 /**
  * Must his answer to another question come AFTER the reply that stands in this chat — the address card that must stay
- * (`addressCard`, `keep`), or one that carries a price (`carriesPrice`)? Which of the two, the address first: such a card
- * waits for HIM, whatever its price would do. Asked before the model is paid for a relay that could not be written
- * (case-answer-job), and by the receipt under his answer (bot-door), which tells him what goes first. On the pool: the
- * draft's own transaction asks `relayHeldBy` under the lock.
+ * (`addressCard`, `keep`), one that carries a price (`carriesPrice`), or any other card `relayHeldBy` keeps? Which of
+ * them, the address first: such a card waits for HIM, whatever its price would do. Asked before the model is paid for a
+ * relay that could not be written (case-answer-job), and by the receipt under his answer (bot-door), which tells him
+ * what goes first. On the pool: the draft's own transaction asks `relayHeldBy` under the lock.
  *
- * It cannot last: a price goes by itself, is decided on its card or runs out with it, and the job asks no longer than an
- * answer lives. Nor can two answers of his wait for each other — only one of them is a draft, the other is not written.
+ * The third is his own hand in front of itself (last look, F1): two questions answered a minute apart, the first answer
+ * written up as a card for his ✅ — the second was refused three times behind it, thrown back to him as «javob
+ * yozolmadi», and he wrote it again by hand. A card he is rewriting (`editing`) is kept by every run, whatever it holds.
+ *
+ * It cannot last: a price goes by itself, is decided on its card or runs out with it, his own card lives a day, and the
+ * job asks no longer than an answer lives. Nor can two answers of his wait for each other — only one of them is a
+ * draft, the other is not written.
+ *
+ * And only while the agent works for this account: switched off, nothing of the chat goes — not that card, not the
+ * answer — and the run says so at once. Waiting, he would hear it a day later, when the card in front ran out.
  */
 export async function relayWaitsInChat(chat: { managerUserId: string; peerId: bigint }): Promise<RelayBehind | null> {
   const [live] = await db
@@ -353,6 +372,7 @@ export async function relayWaitsInChat(chat: { managerUserId: string; peerId: bi
       proposedBody: agentDrafts.proposedBody,
       finalBody: agentDrafts.finalBody,
       offerId: agentDrafts.offerId,
+      needsOwner: agentDrafts.needsOwner,
       ownerQuestion: agentDrafts.ownerQuestion,
     })
     .from(agentDrafts)
@@ -364,10 +384,17 @@ export async function relayWaitsInChat(chat: { managerUserId: string; peerId: bi
       ),
     )
     .limit(1);
-  if (live === undefined) return null;
+  const behind = live === undefined ? null : relayBehind(live);
+  if (behind === null) return null;
+  const config = await readAgentConfig();
+  return agentRunning(config) && config.ownerUserId === chat.managerUserId ? behind : null;
+}
+
+function relayBehind(live: LiveReplyShape): RelayBehind | null {
   const address = addressCard(live);
   if (address !== null) return address === 'keep' ? 'address' : null;
-  return carriesPrice(live) ? 'price' : null;
+  if (carriesPrice(live)) return 'price';
+  return live.status === 'editing' || relayHeldBy(live) ? 'card' : null;
 }
 
 const CATEGORIES = ['greeting', 'status', 'faq', 'qualification', 'price', 'complaint', 'other'];
@@ -781,6 +808,8 @@ export interface RunDraftInput {
   holdingCaseIds?: readonly string[];
   /** The case his answer to the AI's question relays, and whether its holding line went (stage 1b P2) — `policy.caseRelay`. */
   caseRelay?: CaseRelayMark | null;
+  /** The customer's line a person was asked about, on the redraft or relay of his answer: the card shows the chat from it on. */
+  cardSince?: bigint | null;
 }
 
 /**
@@ -827,7 +856,7 @@ export function draftFromRun(input: RunDraftInput): NewDraft {
       warnings: policy.warnings,
       ledger: policy.ledger,
       memory: input.memory,
-      card: input.calcCardLine ? { ...cardMemory(ctx), calcLine: input.calcCardLine } : cardMemory(ctx),
+      card: { ...cardMemory(ctx, input.cardSince), ...(input.calcCardLine ? { calcLine: input.calcCardLine } : {}) },
       burstSeenAt: burstSeenAt(ctx),
       notes: input.notes,
       noteCodes: input.noteCodes,

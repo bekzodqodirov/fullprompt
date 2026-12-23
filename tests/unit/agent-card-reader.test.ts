@@ -138,7 +138,7 @@ const SAID_TO_HIM: Readonly<Record<string, { n: number; why: string }>> = {
   },
   'card-reader.ts': { n: 1, why: '`answerHead` for «you»' },
   'case-answer-job.ts': { n: 2, why: 'the answerer’s own copy of the notice (`doerFor`)' },
-  'bot-door.ts': { n: 9, why: 'the bot’s answer to the person who has just pressed or typed — in his own chat (the seventh, «Javobingiz yozilmadi.»: to whoever typed it over a case a colleague had closed, `answerWasLost`); the eighth and the ninth, «hali ketmaydi»: under the answer he has just typed, while the address card or a price stands in front of it' },
+  'bot-door.ts': { n: 10, why: 'the bot’s answer to the person who has just pressed or typed — in his own chat (the seventh, «Javobingiz yozilmadi.»: to whoever typed it over a case a colleague had closed, `answerWasLost`); the eighth to the tenth, «hali ketmaydi»: under the answer he has just typed, while the address card, a price or another card of the chat stands in front of it' },
   'owner-answer.ts': { n: 3, why: 'the refusal of the words he has just typed, in his own chat' },
   'jobs.ts': { n: 1, why: 'the half-hour reminder asks whoever reads it to answer — an instruction, no deed' },
   'holding.ts': { n: 1, why: 'said to the CUSTOMER about the customer’s question' },

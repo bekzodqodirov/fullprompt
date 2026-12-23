@@ -1256,12 +1256,19 @@ export async function queueHeldPress(draftId: string, digest: string, dueAt: Dat
  * The press, then — when it did not go and did not leave the layer — the card that was written silent rings (stage
  * 1a §4.2, J4): a hold-0 reply's card is queued without a sound because the plan said «goes at once»; if the press
  * then refuses it (a fresh fact moved, the ✅'s own refusal), defers it, or loses it to a stop, a reply now waits for
- * him on a card that never rang. Only what waits for him rings.
+ * him on a card that never rang. A card that DID ring and promised to go by itself is told too when it was refused
+ * (`tellNotGone`). Only what waits for him rings.
  */
 async function pressAndRing(row: { draftId: string; digest: string | null }, now: Date, tools?: readonly ToolCall[]): Promise<PressOutcome> {
   const out = await pressOne(row, now, tools);
   if (out !== 'pressed' && out !== 'gone' && out !== 'reading') {
-    await ringSilentCard(row.draftId).catch((err: unknown) => logger.warn({ err, draftId: row.draftId }, '[agent] silent card not rung'));
+    const rang = await ringSilentCard(row.draftId).catch((err: unknown) => {
+      logger.warn({ err, draftId: row.draftId }, '[agent] silent card not rung');
+      return 'none' as const;
+    });
+    if (out === 'refused' && rang === 'none') {
+      await tellNotGone(row.draftId).catch((err: unknown) => logger.warn({ err, draftId: row.draftId }, '[agent] refused countdown not told'));
+    }
   }
   return out;
 }
@@ -1285,7 +1292,7 @@ export async function ringSilentCard(draftId: string): Promise<'rang' | 'unsent'
   if (!d || d.status !== 'pending') return 'none';
   const rows = await db
     .update(notifications)
-    .set({ payload: sql`${notifications.payload} || '{"silent": false}'::jsonb` })
+    .set({ payload: sql`${notifications.payload} || jsonb_build_object('silent', false, 'toldNotGone', ${draftId}::text)` })
     .where(
       and(
         eq(notifications.type, 'AgentDraft'),
@@ -1299,14 +1306,48 @@ export async function ringSilentCard(draftId: string): Promise<'rang' | 'unsent'
   // whose copy already went out silently is the one told. A copy the drain gave up on (muted, failed) reached nobody.
   const told = [...new Set(rows.filter((r) => r.status === 'sent' || r.status === 'sending').map((r) => r.userId))];
   if (told.length === 0) return rows.every((r) => r.status === 'pending') ? 'unsent' : 'none';
+  await sayNotGone(d, told);
+  return 'rang';
+}
+
+/**
+ * The other card a refused press leaves behind (last look, F4): it rang when it arrived and said «HH:MM da o‘zi
+ * ketadi», a photo came in those two minutes, and its words now change by an EDIT, which rings nobody — whoever read
+ * the promise has no reason to come back. Each reader whose copy reached them is told, once a copy and draft. Not a
+ * reply held for the night alone: its morning re-judge sends a fresh copy that rings (`rejudgeNightHeld`).
+ */
+async function tellNotGone(draftId: string): Promise<void> {
+  const [d] = await db
+    .select({ status: agentDrafts.status, peerId: agentDrafts.peerId, policy: agentDrafts.policy, reasons: agentAutoVerdicts.reasons })
+    .from(agentDrafts)
+    .innerJoin(agentAutoVerdicts, eq(agentAutoVerdicts.draftId, agentDrafts.id))
+    .where(eq(agentDrafts.id, draftId));
+  if (!d || d.status !== 'pending' || (d.reasons.length === 1 && d.reasons[0] === 'night')) return;
+  const rows = await db
+    .update(notifications)
+    .set({ payload: sql`${notifications.payload} || jsonb_build_object('toldNotGone', ${draftId}::text)` })
+    .where(
+      and(
+        eq(notifications.type, 'AgentDraft'),
+        inArray(notifications.status, ['sent', 'sending']),
+        sql`${notifications.payload}->>'draftId' = ${draftId}`,
+        sql`${notifications.payload}->>'silent' IS DISTINCT FROM 'true'`,
+        sql`${notifications.payload}->>'toldNotGone' IS DISTINCT FROM ${draftId}`,
+      ),
+    )
+    .returning({ userId: notifications.userId });
+  if (rows.length > 0) await sayNotGone(d, [...new Set(rows.map((r) => r.userId))]);
+}
+
+/** One ringing line that names the chat whose reply stayed. */
+async function sayNotGone(d: { peerId: bigint; policy: unknown }, userIds: string[]): Promise<void> {
   const label = ((d.policy ?? {}) as Partial<DraftPolicyJson>).card?.customerLabel ?? null;
   await notifyStaffTelegram({
-    userIds: told,
+    userIds,
     type: 'AgentNotice',
     text: label ? `${AUTO_NOT_GONE_NOTICE}: ${label}` : `${AUTO_NOT_GONE_NOTICE}.`,
     extra: { peerId: String(d.peerId) },
   });
-  return 'rang';
 }
 
 /** 08:00 Tashkent of the day `now` falls in — the first working minute (send-step `isTashkentNight`'s own hours). */

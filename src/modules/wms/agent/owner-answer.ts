@@ -93,6 +93,17 @@ export function answerContactWords(refused: AnswerContact, door: ContactDoor = '
 /** How much of the AI's own question the redraft is shown — a question is a sentence, never the chat. */
 const QUESTION_SHOWN_CHARS = 400;
 
+/** Words that make a question, or his answer, one about a discount — in the six languages, inflected. */
+const DISCOUNT_TALK = /skid(?:k|ok)|скид(?:к|ок)|chegirma|чегирма|arzon|арзон|дешевле|discount|cheaper|折扣|优惠|便宜|تخفیف|ارزان/iu;
+
+/**
+ * His «yo'q» to a request for a discount (last look, F2). The promise rule refuses the very words («chegirma», «skidka»,
+ * «arzonroq»), denied or not, so a relay written with them was refused every time — and the question the AI itself had
+ * asked him could never be answered. The rule stays; the model is told the words that say the same and pass it. Only
+ * about the «no»: a discount he GAVE is worded as he gave it, and the policy holds it for his ✅.
+ */
+const NO_DISCOUNT_WORDING = ` Agar bu javob «chegirma yo'q» degani bo'lsa, «chegirma», «skidka», «arzon», «скидка», «дешевле», «discount» so'zlarini yozma — «narxlarimiz belgilangan» de.`;
+
 /**
  * The redraft's instruction (§2.2, judge learn): his words quoted VERBATIM, named as a source. Prompt rule 1 says a
  * figure in the task's answer may be used as it stands; the policy then holds every figure to his text
@@ -101,13 +112,13 @@ const QUESTION_SHOWN_CHARS = 400;
  * `question`: what the AI had asked him (`owner_question`). His «Ha, olamiz» answers THAT sentence — the model's
  * own wording of the customer's line, which the redraft's run would otherwise never see — so it is shown beside the
  * answer, named as no source: a figure in it is the model's own retelling, and a reply repeating it is held by the
- * policy like any other unsourced figure.
+ * policy like any other unsourced figure. Where either of the two speaks of a discount, `NO_DISCOUNT_WORDING` follows.
  */
 export function ownerAnswerInstruction(text: string, question: string | null = null): string {
   const asked = (question ?? '').replace(/\s+/gu, ' ').trim();
   const shown = [...asked].length > QUESTION_SHOWN_CHARS ? `${[...asked].slice(0, QUESTION_SHOWN_CHARS).join('')}…` : asked;
   const about = shown ? ` Bu — sening ${OWNER_WORD}ga bergan shu savolingga javob (savol manba emas, undagi sonni ishlatma): «${shown}».` : '';
-  return `Savolga ${OWNER_WORD}ning javobi (manba — undagi raqamni o'zgartirmay ishlat): «${text.trim()}».${about} Shu javob asosida mijozning so'nggi savoliga mijoz tilida va alifbosida qisqa javob yoz.`;
+  return `Savolga ${OWNER_WORD}ning javobi (manba — undagi raqamni o'zgartirmay ishlat): «${text.trim()}».${about} Shu javob asosida mijozning so'nggi savoliga mijoz tilida va alifbosida qisqa javob yoz.${DISCOUNT_TALK.test(`${text} ${asked}`) ? NO_DISCOUNT_WORDING : ''}`;
 }
 
 /**

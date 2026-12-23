@@ -2975,6 +2975,7 @@ export async function runOwnerTriggered(
       calcAnswer,
       calcCardLine: calcCardLineOf(loop.outcomes),
       caseRelay: input.caseRelay ?? null,
+      cardSince: answer?.questionAnchor ?? caseAnswer?.questionAnchor ?? null,
     };
     // His answer's redraft carries a plan (§2.2), and the VED answer's price (SPEC-P2-v2 §2.3), and his answer to the
     // AI's question (stage 1b P2) — judged on the very row about to be written, as the inbound run's. A lesson's

@@ -242,6 +242,13 @@ async function outboxOf(draftId: string) {
 }
 
 /** Every copy of a draft's card, newest first. */
+/** The ringing lines he was sent beside his cards. */
+async function notices() {
+  return db
+    .select({ payload: notifications.payload })
+    .from(notifications)
+    .where(and(eq(notifications.userId, ownerId), eq(notifications.type, 'AgentNotice')));
+}
 async function cardsOf(draftId: string) {
   return db
     .select({ id: notifications.id, status: notifications.status, payload: notifications.payload, createdAt: notifications.createdAt })
@@ -441,12 +448,6 @@ describe('a hold-0 press that does not go rings (§4.2)', () => {
       .values({ managerUserId: ownerId, peerId: PEER, humanUntil: new Date(Date.now() + 3_600_000) })
       .onConflictDoUpdate({ target: [agentConversations.managerUserId, agentConversations.peerId], set: { humanUntil: new Date(Date.now() + 3_600_000) } });
   };
-  const notices = () =>
-    db
-      .select({ payload: notifications.payload })
-      .from(notifications)
-      .where(and(eq(notifications.userId, ownerId), eq(notifications.type, 'AgentNotice')));
-
   it('refused while its card is still queued: the card loses `silent` — and no notice', async () => {
     forced.beforePress = takeChat;
     const d = await drafted();
@@ -469,6 +470,11 @@ describe('a hold-0 press that does not go rings (§4.2)', () => {
     expect(rows[0]!.payload).toMatchObject({ peerId: String(PEER) });
     expect(String((rows[0]!.payload as { text?: unknown }).text)).toContain(AUTO_NOT_GONE_NOTICE);
     expect(await ringSilentCard(d.id)).toBe('none');
+    expect(await notices()).toHaveLength(1);
+    // The press itself, refused again: this reply was told once (`toldNotGone`).
+    await db.update(agentAutoVerdicts).set({ state: 'waiting', claimedAt: null, dueAt: T0 }).where(eq(agentAutoVerdicts.draftId, d.id));
+    await pressDueAutos(new Date(T0.getTime() + 60_000));
+    expect(await verdictOf(d.id)).toMatchObject({ state: 'refused' });
     expect(await notices()).toHaveLength(1);
   });
 
@@ -588,6 +594,26 @@ describe('the night bars a class by his setting; the morning judges it again (hi
     await sent(copies[0]!.id, at(8, 0, 5), d.id, true);
     expect(await sweep(at(8, 3, 10))).toBe(1);
     expect(await outboxOf(d.id)).toMatchObject({ status: 'agent' });
+  });
+
+  // It promised «21:59 da o‘zi ketadi» and the night took it: the morning's fresh copy is the one that calls him.
+  it('a countdown the night caught: no «o‘zi ketmadi» at 22:01 — the morning’s fresh card rings instead', async () => {
+    await setSetting('agent_night_prices', 'none', ownerId);
+    const evening = (min: number, sec = 0) => at(-2, min, sec);
+    const d = await quoted({ now: evening(-3) });
+    expect(await verdictOf(d.id)).toMatchObject({ eligible: true, state: 'waiting' });
+    // The drain was slow: the card reached him a minute late, so its two minutes end after ten.
+    const [card] = await cardsOf(d.id);
+    await sent(card!.id, evening(-1, 10), d.id, true);
+    await db.update(agentAutoVerdicts).set({ createdAt: evening(-3) }).where(eq(agentAutoVerdicts.draftId, d.id));
+    expect(await sweep(evening(1, 30))).toBe(0);
+    expect(await verdictOf(d.id)).toMatchObject({ state: 'refused', reasons: ['night'] });
+    expect(await notices()).toHaveLength(0);
+    expect(await sweep(at(8, 0))).toBe(0);
+    expect(await verdictOf(d.id)).toMatchObject({ eligible: true, state: 'waiting' });
+    const copies = await cardsOf(d.id);
+    expect(copies).toHaveLength(2);
+    expect((copies[0]!.payload as { silent?: unknown }).silent).toBe(false);
   });
 
   it('re-judged, then the customer writes again: the night copy left naming the superseded draft is closed too — no countdown, no live ✅ for a reply that will never go', async () => {
