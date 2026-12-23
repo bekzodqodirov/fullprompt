@@ -5,6 +5,7 @@
 | | |
 |---|---|
 | Stage | **3a** «Hamkasblardan so'raydi» |
+| State | **BUILT 2026-12-23** (migration 0165, DECISIONS #2027-#2040). «Sen aytgandek bolsin» = every ⭐ of §11. As built: `STAGE-3A-KERNEL.md`; it and `STAGE-3A-JUDGED.md` override this file |
 | The owner stops | being the only person every AI question climbs to; forwarding «mashina qayerda?», «pul tushdimi?», «bu tovarni kiritsa bo'ladimi?» to the right colleague by hand and typing the answer back; taking call-back numbers, factory addresses and «sotib olib bering» details himself; guessing what the AI is waiting on and for whom |
 | Size | **M-L** (2-3 weeks with the reviews: a kernel + six packages) |
 | Depends on | **1a** deployed (designation table, `agent_signals`, `agent_samples`, the morning line, the complaint tripwire) · **1b** deployed (`agent_cases`, `agent_acts`, `agent_action_rights`, parts and the holding line, `speakers.ts`, the escalation step, the conversation record, `agent.event`) · **1c** deployed (P7 «Pochta»: the seat's own mail re-addressed to BOTH of «rahbar va o'rinbosar» by `readdress(handle, userIds, type)` in every writer of a person-addressed `notifications` row; an EXEMPT set of types, named there, stays the machine's inbox — this stage's new notification types that are addressed to a PERSON, `AgentCase` and the `agent`-origin `TaskAssigned`, pass that function like every other and need no line in it). Stage 2 is NOT a compile dependency: where a cited customer line is a file, the card prints ⟨2⟩'s stored reading when one exists, else `[fayl]` |
