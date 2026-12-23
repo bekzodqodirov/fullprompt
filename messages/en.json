@@ -826,6 +826,9 @@
     "badValueTurnParts": "Invalid value — a whole number 1 to 3. Nothing was saved.",
     "badValueReadTier": "Wrong value — type fast or heavy. Nothing was saved.",
     "badValueReadLimit": "Wrong value — type a whole number. Nothing was saved.",
+    "badValueOwnership": "Invalid value — write seller, company or handover. Nothing was saved.",
+    "badValueBigCustomer": "Invalid value — a whole number 0 to 10000 (cubic metres a month); 0 — never ask. Nothing was saved.",
+    "badValueSeatPay": "Invalid value — write pay or shown. Nothing was saved.",
     "badValuePercent": "Enter a whole number from 1 to 100, e.g. 50.",
     "badValueDay": "Enter a date as YYYY-MM-DD, or leave it empty."
   },

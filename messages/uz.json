@@ -826,6 +826,9 @@
     "badValueTurnParts": "Qiymat noto‘g‘ri — 1 dan 3 gacha butun son yozing. Hech narsa saqlanmadi.",
     "badValueReadTier": "Qiymat noto‘g‘ri — fast yoki heavy yozing. Hech narsa saqlanmadi.",
     "badValueReadLimit": "Qiymat noto‘g‘ri — butun son yozing. Hech narsa saqlanmadi.",
+    "badValueOwnership": "Qiymat noto‘g‘ri — seller, company yoki handover yozing. Hech narsa saqlanmadi.",
+    "badValueBigCustomer": "Qiymat noto‘g‘ri — 0 dan 10000 gacha butun son yozing (oyiga kub); 0 — so‘ralmaydi. Hech narsa saqlanmadi.",
+    "badValueSeatPay": "Qiymat noto‘g‘ri — pay yoki shown yozing. Hech narsa saqlanmadi.",
     "badValuePercent": "1 dan 100 gacha butun son yozing, masalan 50.",
     "badValueDay": "Sanani YYYY-MM-DD ko‘rinishida yozing yoki bo‘sh qoldiring."
   },

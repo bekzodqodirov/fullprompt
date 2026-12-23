@@ -152,7 +152,12 @@ describe('settings with a door of their own (K5) and their shapes', () => {
     const TOLIQ_1B_KEYS = ['agent_escalate_minutes', 'agent_work_hours', 'agent_work_days', 'agent_turn_max_parts', 'agent_holding_on'];
     // DELIBERATE EDIT (stage 2a kernel): the eyes' five boxes (`agent-readings.integration.test.ts` reads them).
     const TOLIQ_2A_KEYS = ['agent_read_files', 'agent_read_daily_limit', 'agent_read_heavy_daily_limit', 'agent_read_chat_daily_limit', 'agent_read_first_tier'];
-    expect(KEYS.sort()).toEqual([...P2_KEYS, ...TOLIQ_1A_KEYS, ...TOLIQ_1B_KEYS, ...TOLIQ_2A_KEYS].sort());
+    // DELIBERATE EDIT (stage 9 with 5's P5): whose an AI-won client is, the big customer's size, the seat's pay.
+    const TOLIQ_9_KEYS = ['agent_won_ownership', 'agent_big_customer_m3_month', 'agent_seat_pay'];
+    expect(KEYS.sort()).toEqual([...P2_KEYS, ...TOLIQ_1A_KEYS, ...TOLIQ_1B_KEYS, ...TOLIQ_2A_KEYS, ...TOLIQ_9_KEYS].sort());
+    expect(SETTING_DEFAULTS.agent_won_ownership).toBe('seller');
+    expect(SETTING_DEFAULTS.agent_big_customer_m3_month).toBe(0);
+    expect(SETTING_DEFAULTS.agent_seat_pay).toBe('pay');
     expect(SETTING_DEFAULTS.agent_read_files).toBe(false);
     expect(SETTING_DEFAULTS.agent_escalate_minutes).toBe(15);
     expect(SETTING_DEFAULTS.agent_work_hours).toBe('09:00-19:00');
@@ -202,6 +207,10 @@ describe('settings with a door of their own (K5) and their shapes', () => {
         'badValueLiveness',
         'badValueAviaDays',
         'badValueSiteAi',
+        // Stage 9's.
+        'badValueOwnership',
+        'badValueBigCustomer',
+        'badValueSeatPay',
       ]) {
         expect(typeof bundle.settings[k], k).toBe('string');
       }

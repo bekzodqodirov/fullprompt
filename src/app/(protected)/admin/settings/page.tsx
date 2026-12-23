@@ -45,6 +45,9 @@ const BAD_VALUE_TEXT: Partial<
     | 'badValueReadTier'
     | 'badValuePercent'
     | 'badValueDay'
+    | 'badValueOwnership'
+    | 'badValueBigCustomer'
+    | 'badValueSeatPay'
   >
 > = {
   agent_no_contact_reasons: 'badValueReasons',
@@ -81,6 +84,9 @@ const BAD_VALUE_TEXT: Partial<
   agent_read_heavy_daily_limit: 'badValueReadLimit',
   agent_read_chat_daily_limit: 'badValueReadLimit',
   agent_read_first_tier: 'badValueReadTier',
+  agent_won_ownership: 'badValueOwnership',
+  agent_big_customer_m3_month: 'badValueBigCustomer',
+  agent_seat_pay: 'badValueSeatPay',
   upsale_seller_pct: 'badValuePercent',
   upsale_seller_pct_from: 'badValueDay',
 };

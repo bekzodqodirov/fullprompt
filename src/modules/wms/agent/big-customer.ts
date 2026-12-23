@@ -7,7 +7,7 @@ import { agentSeatUserId } from '../../platform/settings/agent-seat';
 import { AGENT_BIG_CUSTOMER_M3_MAX, getSetting } from '../../platform/settings/service';
 import { botActorFor } from '../../platform/telegram/staff-bot';
 import { tashkentMonth } from '../../platform/time/tashkent';
-import { canLogIn } from '../../platform/users/login';
+import { canLogInSql } from '../../platform/users/login';
 import { ftlReady } from '../ftl/service';
 import { receiptIsFtlSql } from '../ftl/sql';
 import { stampedCartonsSql } from '../staff/cargo';
@@ -158,11 +158,11 @@ export async function answerBigCustomer(chatId: bigint, signalId: string, pass: 
     let settled: Settled = 'stayed';
     if (toId !== null) {
       const [person] = await tx
-        .select({ active: users.active, loginEnabled: users.loginEnabled })
+        .select({ id: users.id })
         .from(users)
-        .where(eq(users.id, toId));
+        .where(and(eq(users.id, toId), canLogInSql()));
       // Nothing is written: the question stands, and the client is not given to somebody who has left.
-      if (!person || !canLogIn(person)) return 'receiver_gone';
+      if (!person) return 'receiver_gone';
       const moved = await handClientInTx(tx, { clientId, seatId: signal.managerUserId, toId }, { actorId: actor.id });
       settled = moved.result === 'handed' ? 'handed' : 'moved_already';
       if (settled === 'handed') {

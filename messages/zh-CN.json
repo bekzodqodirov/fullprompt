@@ -826,6 +826,9 @@
     "badValueTurnParts": "值无效 — 请填写 1 至 3 的整数。未保存任何内容。",
     "badValueReadTier": "数值不正确 — 请输入 fast 或 heavy。未保存任何内容。",
     "badValueReadLimit": "数值不正确 — 请输入整数。未保存任何内容。",
+    "badValueOwnership": "值无效 — 请填写 seller、company 或 handover。未保存任何内容。",
+    "badValueBigCustomer": "值无效 — 请填写 0 至 10000 的整数（每月立方米）；0 表示不询问。未保存任何内容。",
+    "badValueSeatPay": "值无效 — 请填写 pay 或 shown。未保存任何内容。",
     "badValuePercent": "请输入 1 到 100 的整数，例如 50。",
     "badValueDay": "请按 YYYY-MM-DD 输入日期，或留空。"
   },
