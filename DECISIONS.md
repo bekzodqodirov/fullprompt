@@ -11997,33 +11997,33 @@ and `readReserve` never offers the AI's own account as its reserve.
 
 1996. **Stated, not built**: `write_first_off_until` has no reader yet (nothing writes first before stage 8); carrying a
 chat's record, language and mute to the new number, `seatUserIds()`, and one bot message to old customers come with the move.
-1997. **Opening a code is an ACT with a person's tap, never the machine's own (1c P6).** The model's `open_code` names two
+2007. **Opening a code is an ACT with a person's tap, never the machine's own (1c P6).** The model's `open_code` names two
 lines of the customer's: the one that decides to ship and the one that names the city. It writes an `asked` act and a case
 whose card carries the presses; `winLead` runs only from `pressOpenCode`. The position `open_code` in the rights table ships
 «Faqat odam», and the tool is not even offered to the model until it is «So'rab»: rule 12 of the prompt is then 1b's, byte
 for byte. The page that changes a position is 3b's.
-1998. **The act's id is the win's token.** Two presses, a redelivered press, and a run that died after the win all find the
+2008. **The act's id is the win's token.** Two presses, a redelivered press, and a run that died after the win all find the
 first one's deal. The pair pressing at once leaves one client, one deal, one turn. A code that opened stays opened: a message
 that could not be written or sent is told to a person (`alarmLostCodes`, «qayta yuborish»), never undone.
-1999. **A phone that already has a client is never minted over in silence.** The card names the clients on that number and the
+2009. **A phone that already has a client is never minted over in silence.** The card names the clients on that number and the
 attach is the first button. «Baribir yangi kod» carries a stamp of the SET the presser saw (`duplicatesTail`); one more client
 since then and the press is refused and the card redrawn. The callbacks carry the ids' random tails: `ag:o`, `ag:w`, `ag:q`,
 `ag:d`, all under 64 bytes.
-2000. **The customer's three blocks are the code's, not the model's.** The code line in four approved languages (fa and zh
+2010. **The customer's three blocks are the code's, not the model's.** The code line in four approved languages (fa and zh
 read English), the address byte for byte from the live knowledge fact with its md5, the bot link only where the client's card
 has a phone the bot can open for. The send step compares the md5 again: a fact edited after the press is `fact_gone` and the
 part does not go. A flight builds no address (his 17 c) and says so on the card. Kashgar, two cities, or none is a question to
 the customer and no act. The other copy of the addresses, the ticked company notes of #1807, is not read here, and `winLead`
 is told `addressCard: 'skip'`: the customer must not get the addresses twice.
-2001. **«✖ Yo'q» stands for a day.** The customer's next «ha, yuboraman» is not a second card for the same answer; the model is
+2011. **«✖ Yo'q» stands for a day.** The customer's next «ha, yuboraman» is not a second card for the same answer; the model is
 told a person refused and writes on without promising a code.
-2002. **Mail to the AI's seat goes to the pair, at the ONE place a row is written (1c P7).** `readdress`
+2012. **Mail to the AI's seat goes to the pair, at the ONE place a row is written (1c P7).** `readdress`
 (`platform/notifications/seat-mail.ts`) is called by the bell, Telegram and both morning lists. A seat reads no bot, so
 «Prixod keldi» for a client the AI won was lost. With nobody designated the row stays the seat's and nothing is lost. What the
 agent already says itself (its own cards, the VED's answer) stays out. A press works by the presser's own rights until stage 5.
-2003. **Whose the won client is did not change**: the lead's owner, or the seat when nobody was. It stays in the KPI and the
+2013. **Whose the won client is did not change**: the lead's owner, or the seat when nobody was. It stays in the KPI and the
 rating (his 31 c). The setting that moves it is minted by stage 9, not here.
-2004. **Stated, not built (1c).** No real Telegram send was possible in the container: the first real code is the proof, sent
+2014. **Stated, not built (1c).** No real Telegram send was possible in the container: the first real code is the proof, sent
 from a staff phone. The AI page shows the act's card and says that its buttons are in the bot. `SEVERAL_SEATS_READY`
 stays false: the move also owes `seatUserIds()` (stage 5's module), the chat's record, language and mute carried over, and the
 one bot message to old customers (`STAGE-7-9.md`, «P3, P4 as built»). Knowing two seats here alone would open it half-built.

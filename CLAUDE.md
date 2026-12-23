@@ -4281,7 +4281,7 @@ CLOSED: `SEVERAL_SEATS_READY = false`** — stage 1c left it closed; whoever car
 test over an old chat and a new one; no caller in `src` may pass the argument that opens it. P1 / P2 (the bot channel) wait
 for 3b.
 
-**Round — To'liq AI sotuvchi, stage 1c «Kod va manzil», «Pochta» (2026-12-23; DECISIONS #1997-#2004; NO migration).** The
+**Round — To'liq AI sotuvchi, stage 1c «Kod va manzil», «Pochta» (2026-12-23; DECISIONS #2007-#2014; NO migration).** The
 model's `open_code` asks; a person's tap opens (`agent/open-code.ts` over `winLead`, the act's id = the win's token), and the
 CODE writes the customer's three blocks (`agent/closing.ts`: code line, the address fact byte for byte with its md5 re-checked
 at the send step, the bot link only for a linkable phone). A duplicate phone is never minted over without the presser having
