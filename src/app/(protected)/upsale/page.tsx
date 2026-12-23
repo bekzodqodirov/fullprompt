@@ -31,6 +31,7 @@ import { db } from '@/modules/platform/db/client';
 import { stampedCargo, type StampedCargo } from '@/modules/wms/staff/cargo';
 import { KPI_LOAD } from '@/modules/wms/ftl/sql';
 import { ftlReady } from '@/modules/wms/ftl/service';
+import { seatLeftOut } from '@/modules/wms/staff/seat-mode';
 import { maySeeStaffMoney } from '@/modules/wms/staff/door';
 import { mayOpenClientLedger } from '@/modules/wms/finance/scope';
 
@@ -107,7 +108,9 @@ export default async function UpsalePage({
       stampedCargo(db, period, cargoScope, ftlOn ? KPI_LOAD : 'all'),
       ftlOn ? stampedCargo(db, period, cargoScope, 'ftl') : Promise.resolve([]),
     ]);
-    const keep = (row: { sellerId: string }) => scope === 'own' || !params.hodim || row.sellerId === params.hodim;
+    // The company's own seat is nobody's KPI (seat-mode.ts, his 31 c).
+    const leftOut = await seatLeftOut();
+    const keep = (row: { sellerId: string }) => row.sellerId !== leftOut && (scope === 'own' || !params.hodim || row.sellerId === params.hodim);
     cargo = ltlCargo.filter(keep);
     ftlBySeller = new Map(ftlCargo.filter(keep).map((row) => [row.sellerId, row]));
     // A seller who brought only FTL still gets his row (0 LTL, his FTL beside it).

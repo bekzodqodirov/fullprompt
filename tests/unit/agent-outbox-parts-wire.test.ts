@@ -1204,6 +1204,9 @@ const NAMED: Pins = {
 };
 
 const RAW_READS: Pins = {
+  'wms/agent/kpi.ts::firstSpokeOn': { is: ['message'], why: 'the first message of the machine’s that ever went' },
+  'wms/agent/kpi.ts::chatDays': { is: ['message', 'message', 'message'], why: 'the day’s messages that went; the last of ours before the first; is this stored message one of ours' },
+  'wms/agent/kpi.ts::funnel': { is: ['turn'], why: 'a priced reply counts as told once any part of it went' },
   'wms/agent/after-sent.ts::queueMissedAfterSent': { is: ['last', 'message', 'turn'], why: 'per sent part; the turn’s last send (DISTINCT ON … sent_at DESC); no part of it still unsettled' },
   'wms/agent/calc-loop.ts::aiPricesOnChain': { is: ['last', 'turn', 'turn'], why: 'any part waiting; the newest sent message; the turn’s newest send' },
   'wms/agent/card-io.ts::humanReplyAt': { is: ['message'], why: 'is this stored message one of ours — per message' },

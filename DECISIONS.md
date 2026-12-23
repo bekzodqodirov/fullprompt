@@ -12023,19 +12023,48 @@ automatic step-down, the checker's `live` mode and the retirement of the word ru
 days and 200 real replies beside the old rules, and his look at the missed list. «Nazoratda» today is a list a person
 reads: nothing steps down by itself. No real model call was possible in the container.
 
+2002. **Whose an AI-won client is has ONE home and is a reader's rule** (his 31 c; `wms/staff/seat-mode.ts`, setting
+`agent_won_ownership` = `seller | company | handover`, shipped `seller` = byte for byte the day before). The stamp and the
+client card stay the seat's in all three, because a stamp is a fact of the day the cargo came (his 2a of 2026-09-29): what a
+choice moves is who PAYS and who RANKS — `kpiPayableAll`, `kpiSellerIds`, `payKpi` (`not_payable`), the rating, the champion,
+the congratulation (the AI's name, no mention, no GIF), /upsale's KPI block, `myMonth`. Unpaid months follow the choice from
+that moment and a paid month is never re-read. A new caller that pays or ranks from `stampedCargo` asks this file
+(`tests/unit/seat-mode.test.ts` counts them).
+2003. **A hand-over restamps nothing and falls back to nobody** (`staff/handover.ts`). Under `handover` the first confirmed
+prixod of a client whose seller is still the seat keeps the seat's stamp, and the client goes to the next person of «AI
+mijozlari kimga beriladi» — fewest handed, then longest since — read as the topic's OWN rows (`designatedRows`): becoming a
+client's seller is a right, so an empty list hands to nobody and the pair is told once a day. One advisory lock, one ledger row
+per (client, prixod) as the claim, so a replayed event moves nothing even after a person gave the client back. «Katta mijoz» is
+the other door and is only ASKED (`agent/big-customer.ts`, `agent_big_customer_m3_month`, shipped 0 = off, the FTL half
+included): one message a month per client, one tap, the row is the lock.
+2004. **A figure about the AI says how many it was made of, and under twenty it is not a figure** (`agent/kpi.ts` `measured`;
+a funnel conversion needs thirty). The chats are the agent's ACCOUNT and the cargo and leads the SEAT's — two people who need
+not be the same. Cargo is read by `stampedCargo`, the reader a person's row is read by, so the AI and a seller cannot be
+counted by two rules. Nothing before its first message is the AI's. A block that cannot be read is `null` and says so, never a
+zero; without the company's money sight the `cost` KEY is absent.
+2005. **The Monday report's bracket is the number he was SHOWN** (`agent/weekly.ts`, `agent_weekly_reports`): facts are built
+once and stored, never recomputed — a late prixod would move last week's figure under him. The week's row is the claim;
+Monday 09:10 Tashkent with two later asks for a deploy that fell on the first. Told: the pair from «Kim javob beradi», cost
+only to readers with the money sight.
+2006. **The seat's KPI is still payable, and that is his to change** (`agent_seat_pay` = `pay | shown`, shipped `pay`). The
+recommendation is `shown`, and it reverses what stands today, so it is set only on his explicit word. The browser spec found
+the half no test had: with no closed payable month the seat's card on /hodimlar said nothing about not being paid
+(`hodimlar.seatShownOpen`). Stated, not built: P4 (the version stamp) and every figure whose source is a later stage's —
+quotes, rights, fact checks, plans; the page draws none of them rather than a zero.
+
 ## «💳 To'lov» when the cargo is ready (2026-12-23; stage 6 P3, his 25 b; no migration)
 
-2002. **The amount is said once per truck, by one of two doors.** `client_notices` kind `ready_amount`, keyed by the truck
+2007. **The amount is said once per truck, by one of two doors.** `client_notices` kind `ready_amount`, keyed by the truck
 (`wms/notices/ready-amount.ts`). The arrival push carries the line when the price is known, and writes the twin row
 `sent` BEFORE the arrival itself settles `sent`; the late door (`claimReadyAmount`, after `writeTruckCharges`' commit) asks
 for a `sent` arrival. So no moment exists at which both may speak. The gap the other way — a price written while an
 arrival WITHOUT the line is on its way — is closed by asking the late door again after the arrival has gone.
-2003. **Nothing is said while any of the client's cargo off that truck has no price** (`tripCoverageOn`). The plan said «the
+2008. **Nothing is said while any of the client's cargo off that truck has no price** (`tripCoverageOn`). The plan said «the
 code owes → say it»: an old $50 beside unpriced cargo reads as its bill and uses up the one time. The amount is the whole
 blocking debt (`blockingDebtOf`: balance less live deferrals), because that is what the counter names.
-2004. **The late message waits ten minutes and a SKIPPED row may be claimed again** (the plan said DO NOTHING). A mistyped
+2009. **The late message waits ten minutes and a SKIPPED row may be claimed again** (the plan said DO NOTHING). A mistyped
 price is voided and re-written within minutes; the amount is read at send time, a voided one is skipped as
 `nothing_owed`, and the corrected price must still be heard. A row that spoke, or is on its way, is never touched.
-2005. **Stated, not built.** Only the truck-price doors open the late message: a price on the client's ledger, on a deal or
+2010. **Stated, not built.** Only the truck-price doors open the late message: a price on the client's ledger, on a deal or
 moved onto the truck does not. Cargo that rides a second truck inside Uzbekistan can be told the amount per truck. The
 AI's number saying it to a customer with no linked bot (`ready_amount_seat`) waits for stage 3b.

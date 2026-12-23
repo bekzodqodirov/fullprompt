@@ -35,9 +35,17 @@ export const AGENT_TOPICS = {
   // Stage 7 (P3, P4): who holds the phone and the SIM of the AI's number, and of the reserve.
   seat_phone: { label: 'topic.seat_phone', hint: 'topicHint.seat_phone' },
   reserve_phone: { label: 'topic.reserve_phone', hint: 'topicHint.reserve_phone' },
-} as const satisfies Record<string, { label: string; hint: string }>;
+  // Stage 5 P5 «Egalik»: both are read as the topic's OWN rows — who becomes a customer's seller is a right.
+  handover_seller: { label: 'topic.handover_seller', hint: 'topicHint.handover_seller', rowsOnly: true },
+  big_customer: { label: 'topic.big_customer', hint: 'topicHint.big_customer', rowsOnly: true },
+} as const satisfies Record<string, { label: string; hint: string; rowsOnly?: true }>;
 
 export type AgentTopic = keyof typeof AGENT_TOPICS;
+
+/** Read only as its own rows: with nobody named, nobody acts — the page must not draw a fallback for it. */
+export function topicRowsOnly(topic: AgentTopic): boolean {
+  return 'rowsOnly' in AGENT_TOPICS[topic];
+}
 
 export const AGENT_TOPIC_KEYS = Object.keys(AGENT_TOPICS) as AgentTopic[];
 

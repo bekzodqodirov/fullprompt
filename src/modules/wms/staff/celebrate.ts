@@ -4,7 +4,8 @@ import { db } from '../../platform/db/client';
 import { logger } from '../../platform/logger';
 import { tashkentDayStart, tashkentMonthStart } from '../../platform/time/tashkent';
 import { queueGroupPost, type GroupPostKind } from '../../platform/telegram/staff-group-posts';
-import { clientMintedHtml, firstCargoHtml, leadWonHtml, type Hero, type WonFacts } from './celebrate-text';
+import { clientMintedHtml, firstCargoHtml, leadWonHtml, SEAT_HERO, type Hero, type WonFacts } from './celebrate-text';
+import { seatLeftOut } from './seat-mode';
 
 /**
  * Praise in front of everybody (0134, the owner, 2026-10-20: «client code
@@ -21,6 +22,8 @@ import { clientMintedHtml, firstCargoHtml, leadWonHtml, type Hero, type WonFacts
 
 /** The person, and their Telegram user when they have a linked staff chat (the mention). */
 async function heroOf(userId: string): Promise<Hero | null> {
+  // The company's own seat (his 31 c): the AI's name, no mention — `withMedia` below reads the same object.
+  if ((await seatLeftOut()) === userId) return SEAT_HERO;
   const rows = await db.execute<{ full_name: string; tg: string | null }>(sql`
     SELECT u.full_name,
            CASE WHEN l.status = 'linked' THEN l.telegram_chat_id::text END AS tg
@@ -65,7 +68,7 @@ export async function celebrateNewClient(clientId: string, minterId: string): Pr
        WHERE kind = 'client' AND subject_user_id = ${minterId}::uuid
          AND created_at >= ${monthStartIso()}::timestamptz AND dedupe_key <> ${`client:${clientId}`}`);
     const html = clientMintedHtml(hero, client.client_code, await rotationIndex('client'), Number(counted[0]?.n ?? 0) + 1);
-    await queueGroupPost({ kind: 'client', dedupeKey: `client:${clientId}`, html, subjectUserId: minterId, withMedia: true });
+    await queueGroupPost({ kind: 'client', dedupeKey: `client:${clientId}`, html, subjectUserId: minterId, withMedia: hero !== SEAT_HERO });
   } catch (err) {
     logger.error({ err, clientId }, '[staff-group] client celebration failed');
   }
@@ -112,7 +115,7 @@ export async function celebrateLeadWon(event: {
     const hero = await heroOf(heroId);
     if (!hero) return;
     const html = leadWonHtml(hero, await wonFacts(leadId, lead, ftlOn), await rotationIndex('won'));
-    await queueGroupPost({ kind: 'won', dedupeKey: `won:${leadId}`, html, subjectUserId: heroId, withMedia: true });
+    await queueGroupPost({ kind: 'won', dedupeKey: `won:${leadId}`, html, subjectUserId: heroId, withMedia: hero !== SEAT_HERO });
   } catch (err) {
     logger.error({ err, leadId }, '[staff-group] lead-won celebration failed');
   }
@@ -232,7 +235,7 @@ export async function celebrateFirstCargo(event: { payload: Record<string, unkno
       dedupeKey: `first_cargo:${clientId}`,
       html,
       subjectUserId: row.seller_id,
-      withMedia: true,
+      withMedia: hero !== SEAT_HERO,
     });
   } catch (err) {
     logger.error({ err, receiptId }, '[staff-group] first-cargo celebration failed');

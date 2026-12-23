@@ -14,6 +14,7 @@ import { firstKpiMonth, kpiVersions, versionFor } from './kpi-table';
 import { paidM3ByMonth } from './kpi-paid';
 import { kpiSellerLockSql } from './kpi-lock';
 import { KPI_LOAD } from '../ftl/sql';
+import { kpiPayableTo, seatCounting, seatExcludedSql, seatLeftOut } from './seat-mode';
 import { addMonths, monthRange, monthsBetween } from './month';
 
 /**
@@ -49,7 +50,9 @@ export type PayKpiError =
   | 'amount_moved'
   | 'kpi_month_refused'
   | 'month_open'
-  | 'category_clash';
+  | 'category_clash'
+  /** The AI's seat, where its cargo is the company's or its KPI is only shown (seat-mode.ts). */
+  | 'not_payable';
 
 export class KpiError extends Error {
   constructor(
@@ -252,7 +255,10 @@ export async function kpiPayableAll(exec: Exec, today: string): Promise<Map<stri
     }
     paid = paidAll;
   }
+  // The company's own seat takes no KPI (his 31 c): its cargo is not a payable, whatever the stamp says.
+  const leftOut = await seatLeftOut(exec);
   for (const sellerId of new Set([...cargoBySeller.keys(), ...payouts.keys()])) {
+    if (sellerId === leftOut) continue;
     const byMonth = cargoBySeller.get(sellerId) ?? new Map();
     const paidByMonth = paid.get(sellerId) ?? new Map<string, number>();
     const lines = months.map((month) =>
@@ -275,8 +281,9 @@ export async function kpiSellerIds(exec: Exec): Promise<Set<string>> {
     SELECT DISTINCT r.sales_manager_id AS id
       FROM receipts r
      WHERE r.status = 'confirmed' AND r.sales_manager_id IS NOT NULL
+       AND ${seatExcludedSql(sql`r.sales_manager_id`)}
     UNION
-    SELECT kp.seller_id FROM kpi_payouts kp`)) as unknown as { id: string }[];
+    SELECT kp.seller_id FROM kpi_payouts kp WHERE ${seatExcludedSql(sql`kp.seller_id`)}`)) as unknown as { id: string }[];
   return new Set([...rows].map((row) => row.id));
 }
 
@@ -316,6 +323,8 @@ export async function payKpi(
   if (account.currency !== input.currency) throw new KpiError('account_currency_mismatch');
   const [seller] = await db.select({ id: users.id }).from(users).where(eq(users.id, sellerId));
   if (!seller) throw new KpiError('not_found');
+  // The screen draws no button for the AI's seat; this is the same rule for a posted form (his 31 c, C11 Q1).
+  if (!kpiPayableTo(await seatCounting(), sellerId)) throw new KpiError('not_payable');
   const [category] = await db
     .select({ id: expenseCategories.id })
     .from(expenseCategories)

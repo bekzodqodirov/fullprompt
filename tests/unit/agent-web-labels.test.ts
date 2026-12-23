@@ -92,6 +92,8 @@ describe('the AI sotuvchi page’s runtime labels', () => {
       bad_big_cargo: true,
       bad_liveness: true,
       bad_escalate: true,
+      bad_ownership: true,
+      bad_big_customer: true,
       bad_work_hours: true,
       bad_work_days: true,
       bad_turn_parts: true,

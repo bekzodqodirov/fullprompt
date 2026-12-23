@@ -21,6 +21,28 @@ So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil»;
 Qilinmadi: Telegram botga ulanmagan mijozga summani AI sotuvchi aytishi (3b bosqichidan keyin); narx mashinada emas,
 mijoz hisobida yoki bitim orqali qo'yilsa, kechikkan xabar bormaydi.
 
+## 2026-12-23 — AI hodim sifatida o'lchanadi, AI mijozi kimniki (9-bosqich, 5-bosqichning bir qismi)
+
+So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil».
+
+**Migratsiya 0163**: son **164**. `/api/version` bugungi vaqtni ko'rsatishi shart. Hech narsa o'zi yoqilmaydi: hisob-kitob
+deploydan keyin ham bugungidek qoladi.
+
+- **AI ko'rsatkichlari** («AI sotuvchi» → «Ko'rsatkichlar»). Nechta suhbat olib borgani, nechtasi odamsiz bitgani, birinchi
+  javob necha daqiqada, lid qaysi qadamgacha yetgani (o'lcham → narx → kod → yuk → to'lov), yuki necha kub, 👍/👎 va VED
+  qaytargan hisoblar. Yonida sotuvchilarning o'rtachasi. AI xarajatini faqat kompaniya pulini ko'ra oladiganlar ko'radi.
+- **Kam ma'lumotda foiz chiqmaydi.** 20 tadan kam bo'lsa faqat soni yoziladi.
+- **Dushanba 09:10 da haftalik xabar.** O'tgan hafta va qavs ichida undan oldingisi. «Kim javob beradi»dagi rahbar va
+  o'rinbosarga boradi.
+- **AI olib kelgan mijoz kimniki** («AI mijozlari kimniki» sahifasi). Uchta tanlov: oddiy sotuvchidek (hozirgidek);
+  kompaniyaniki (KPI, reyting va to'lovga kirmaydi); birinchi yukdan keyin navbat bilan xodimga o'tadi. To'langan oylar
+  o'zgarmaydi.
+- **Katta mijoz.** Kub chegarasini yozsangiz, AI mijozi shunga yetganda yoki butun fura berganda bot sizdan «xodimga
+  o'tkazilsinmi?» deb so'raydi. 0 bo'lsa so'ramaydi.
+- **AI o'rnining KPI si** to'lansinmi yoki faqat ko'rinsinmi — o'sha sahifada tanlanadi. /hodimlar da AI kartasi buni aytadi.
+
+Qilinmadi: AI ning aytgan narxlari, huquqlari va rejasi bo'yicha raqamlar — ular boshqa bosqichlar bilan qo'shiladi.
+
 ## 2026-12-23 — AI sotuvchi: «Huquqlar» sahifasi va javob tekshiruvchisi (3b, birinchi qism)
 
 So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil».

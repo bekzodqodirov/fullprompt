@@ -10,6 +10,8 @@ import { mayRunAgent, readAgentConfig, type AgentConfig } from './config';
  */
 
 export const AGENT_PAGE = '/suhbatlar/ai';
+/** «AI ko'rsatkichlari» (stage 9 P1), behind the same door. */
+export const AGENT_KPI_PAGE = `${AGENT_PAGE}/korsatkichlar`;
 
 /** What the AI does itself and what it asks first (stage 3b). */
 export const RIGHTS_PAGE = '/suhbatlar/ai/huquqlar';

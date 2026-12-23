@@ -37,12 +37,16 @@ function TopicBlock({ t, topic, panel }: { t: T; topic: KimgaTopic; panel: Await
           ))}
         </ol>
       ) : (
-        topic.fallback && (
+        topic.fallback ? (
           <p className="text-sm text-warn [overflow-wrap:anywhere]" data-testid="agent-kimga-unset">
             {t('kimgaUnset', {
               names: topic.fallback.names.join(', ') || '—',
               source: t(topic.fallback.source === 'supervisor' ? 'kimgaSource.supervisor' : 'kimgaSource.alarm'),
             })}
+          </p>
+        ) : (
+          <p className="text-sm text-ink-500" data-testid="agent-kimga-nobody">
+            {t('kimgaNobody')}
           </p>
         )
       )}

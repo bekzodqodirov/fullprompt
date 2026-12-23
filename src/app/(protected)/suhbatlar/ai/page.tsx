@@ -28,7 +28,7 @@ import { readSendCaps, SEND_CAP_BOUNDS } from '@/modules/wms/agent/send-caps';
 import { SITE_TARIFF } from '@/modules/wms/agent/site-estimate';
 import { currentTariffFingerprint, nextTariffPrevouch, tariffUnconfirmed } from '@/modules/wms/agent/tariff-watch';
 import { unseenUses } from '@/modules/wms/agent/uses';
-import { AGENT_PAGE, RIGHTS_PAGE } from '@/modules/wms/agent/web-door';
+import { AGENT_KPI_PAGE, AGENT_PAGE, RIGHTS_PAGE } from '@/modules/wms/agent/web-door';
 import { cancellable } from '@/modules/wms/agent/web-thread';
 import { webCases, type WebCase } from '@/modules/wms/agent/web-cases';
 import {
@@ -333,6 +333,10 @@ export default async function AgentPage({ searchParams }: { searchParams: Promis
     <div className="mx-auto max-w-3xl space-y-3">
       {header(running ? t('stateRunning') : t('stateOff'))}
 
+      <Link href={AGENT_KPI_PAGE} className="btn-secondary btn-sm" data-testid="agent-kpi-door">
+        {t('korsatkich.open')}
+      </Link>
+
       {owner?.pausedAt && (
         <div className="card space-y-1 border-bad/40 bg-bad/10 text-bad" data-testid="agent-paused-banner">
           <p className="font-bold">⛔ {t('pausedTitle')}</p>
@@ -489,6 +493,11 @@ export default async function AgentPage({ searchParams }: { searchParams: Promis
           actor={actor}
           owner={owner}
         />
+      )}
+      {section === 'sozlamalar' && (
+        <Link href="/suhbatlar/ai/egalik" className="btn-secondary" data-testid="agent-egalik-door">
+          {t('egalik.open')}
+        </Link>
       )}
     </div>
   );
