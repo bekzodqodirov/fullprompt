@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import {
   agentBigCargoAction,
@@ -42,11 +42,14 @@ export function DesignationEditor({
   stored,
   candidates,
   max,
+  marks,
 }: {
   topic: string;
   stored: Person[];
   candidates: Person[];
   max: number;
+  /** Drawn on a SAVED person's row: reachability and the test card. A person just added has none until «Saqlash». */
+  marks: Record<string, ReactNode>;
 }) {
   const t = useTranslations('agentAi');
   const { pending, error, note, run } = useAction({ max });
@@ -58,11 +61,13 @@ export function DesignationEditor({
   return (
     <div className="space-y-2" data-testid={`agent-kimga-editor-${topic}`}>
       {list.length > 0 && (
-        <ol className="space-y-1">
+        <ol className="space-y-2" data-testid="agent-kimga-stored">
           {list.map((p, i) => (
             <li key={p.id} className="flex flex-wrap items-center gap-2 text-sm" data-testid="agent-kimga-draft-row">
               <span className="text-xs text-ink-500">{t('kimgaRank', { n: i + 1 })}</span>
-              <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{p.name}</span>
+              <span className="min-w-0 font-semibold [overflow-wrap:anywhere]" data-testid={marks[p.id] ? 'agent-kimga-person' : undefined}>
+                {p.name}
+              </span>
               <span className="ml-auto flex gap-1">
                 {i > 0 && (
                   <button type="button" className="btn-secondary min-h-9 px-2" disabled={pending} onClick={() => move(i)} aria-label={t('kimgaUp')}>
@@ -80,6 +85,11 @@ export function DesignationEditor({
                   ✕
                 </button>
               </span>
+              {marks[p.id] && (
+                <span className="flex basis-full flex-wrap items-center gap-x-2 gap-y-1">
+                  {marks[p.id]}
+                </span>
+              )}
             </li>
           ))}
         </ol>

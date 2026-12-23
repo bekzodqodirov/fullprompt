@@ -42,6 +42,7 @@ import {
 } from '@/modules/wms/agent/config';
 import { designatedPeople } from '@/modules/wms/agent/designation-reach';
 import { morningCases } from '@/modules/wms/agent/morning-cases';
+import { inboxFor } from '@/modules/wms/agent/inbox';
 import { sampleView } from '@/modules/wms/agent/sample';
 import { kimgaPanel } from '@/modules/wms/agent/signal-page';
 import { setAskSettings } from '@/modules/wms/agent/signal-settings';
@@ -277,5 +278,16 @@ describe('the evening sample says what a reply stands on', () => {
     const masked = deputy.rows.find((r) => r.reply.startsWith('Bojxona'))!;
     expect(JSON.stringify(masked)).not.toContain('1 200');
     expect(masked.basis.kind).toBe('colleague');
+  });
+
+  it('days later the box still holds the newest sample — the number on the tab is the list under it', async () => {
+    await relayed();
+    const left = (await sampleView(await viewerOf(ids.boss), NOW)).rows.filter((r) => r.reply.startsWith('Bojxona'));
+    const rows = await inboxFor(await viewerOf(ids.boss), { kind: 'tekshiruv' }, NOW);
+    const ours = rows.filter((r) => r.managerUserId === ids.seat);
+    expect(ours).toHaveLength(left.length);
+    expect(left).toHaveLength(1);
+    // It waits since the evening it was drawn, not since this morning.
+    expect(ours[0]!.since < new Date('2026-12-12T19:00:00Z')).toBe(true);
   });
 });

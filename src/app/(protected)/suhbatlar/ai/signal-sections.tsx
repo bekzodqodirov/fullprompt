@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import { AGENT_1A_BOUNDS, AGENT_1B_BOUNDS } from '@/modules/platform/settings/service';
@@ -56,59 +57,71 @@ function NowLine({ t, topic, panel }: { t: T; topic: KimgaTopic; panel: Awaited<
   );
 }
 
+/** What stands between the AI and this person: a login, a linked Telegram, and how much already waits on them. */
+function ReachMarks({ t, p, pair }: { t: T; p: KimgaTopic['stored'][number]; pair: boolean }) {
+  return (
+    <>
+      {p.noLogin ? (
+        <span className="text-xs font-semibold text-bad" data-testid="agent-kimga-no-login">
+          ⛔ {t('kimgaNoLogin')}
+        </span>
+      ) : p.unreachable ? (
+        <span className="text-xs font-semibold text-warn" data-testid="agent-kimga-no-chat">
+          📵 {t('ownerDisconnected')}
+        </span>
+      ) : (
+        <span className="text-xs text-good" data-testid="agent-kimga-reachable">
+          ✓ {t('kimgaReachable')}
+        </span>
+      )}
+      {p.open > 0 && (
+        <span className="text-xs text-ink-500" data-testid="agent-kimga-open">
+          {t('kimgaOpen', { n: p.open })}
+        </span>
+      )}
+      {p.noPage && pair && (
+        <span className="text-xs text-ink-500" data-testid="agent-kimga-no-page">
+          {t('kimgaNoPage')}
+        </span>
+      )}
+    </>
+  );
+}
+
 function TopicBlock({ t, topic, panel }: { t: T; topic: KimgaTopic; panel: Awaited<ReturnType<typeof kimgaPanel>> }) {
   const spec = AGENT_TOPICS[topic.topic];
   return (
     <section className="card space-y-2" data-testid={`agent-kimga-${topic.topic}`}>
       <h2 className="section-title">{t(spec.label as 'topic.supervisor')}</h2>
       <p className="text-xs text-ink-500">{t(spec.hint as 'topicHint.supervisor')}</p>
-      {topic.stored.length > 0 ? (
+      {/* Whoever may change the list reads it once, inside the editor; the marks ride on the same row there. */}
+      {!panel.editable && topic.stored.length > 0 && (
         <ol className="space-y-1 text-sm" data-testid="agent-kimga-stored">
           {topic.stored.map((p, i) => (
             <li key={p.id} className="flex flex-wrap items-center gap-x-2 gap-y-1" data-testid="agent-kimga-person">
               <span className="text-xs text-ink-500">{t('kimgaRank', { n: i + 1 })}</span>
               <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{p.name}</span>
-              {p.noLogin ? (
-                <span className="text-xs font-semibold text-bad" data-testid="agent-kimga-no-login">
-                  ⛔ {t('kimgaNoLogin')}
-                </span>
-              ) : p.unreachable ? (
-                <span className="text-xs font-semibold text-warn" data-testid="agent-kimga-no-chat">
-                  📵 {t('ownerDisconnected')}
-                </span>
-              ) : (
-                <span className="text-xs text-good" data-testid="agent-kimga-reachable">
-                  ✓ {t('kimgaReachable')}
-                </span>
-              )}
-              {p.open > 0 && (
-                <span className="text-xs text-ink-500" data-testid="agent-kimga-open">
-                  {t('kimgaOpen', { n: p.open })}
-                </span>
-              )}
-              {p.noPage && topic.group === 'pair' && (
-                <span className="text-xs text-ink-500" data-testid="agent-kimga-no-page">
-                  {t('kimgaNoPage')}
-                </span>
-              )}
-              {panel.editable && !p.noLogin && !p.unreachable && <TestCardButton topic={topic.topic} userId={p.id} />}
+              <ReachMarks t={t} p={p} pair={topic.group === 'pair'} />
             </li>
           ))}
         </ol>
-      ) : (
-        topic.fallback ? (
+      )}
+      {topic.stored.length === 0 &&
+        (topic.fallback ? (
           <p className="text-sm text-warn [overflow-wrap:anywhere]" data-testid="agent-kimga-unset">
-            {t('kimgaUnset', {
-              names: topic.fallback.names.join(', ') || '—',
-              source: t(FALLBACK_SOURCE[topic.fallback.source]),
-            })}
+            {/* An ask topic says who gets it in the line below; naming the pair twice read as two different answers. */}
+            {topic.now
+              ? t('kimgaUnsetShort')
+              : t('kimgaUnset', {
+                  names: topic.fallback.names.join(', ') || '—',
+                  source: t(FALLBACK_SOURCE[topic.fallback.source]),
+                })}
           </p>
         ) : (
           <p className="text-sm text-ink-500" data-testid="agent-kimga-nobody">
             {t('kimgaNobody')}
           </p>
-        )
-      )}
+        ))}
       {topic.now && <NowLine t={t} topic={topic} panel={panel} />}
       {panel.editable ? (
         <DesignationEditor
@@ -116,6 +129,15 @@ function TopicBlock({ t, topic, panel }: { t: T; topic: KimgaTopic; panel: Await
           stored={topic.stored.map((p) => ({ id: p.id, name: p.name }))}
           candidates={panel.candidates}
           max={panel.max}
+          marks={Object.fromEntries(
+            topic.stored.map((p) => [
+              p.id,
+              <Fragment key={p.id}>
+                <ReachMarks t={t} p={p} pair={topic.group === 'pair'} />
+                {!p.noLogin && !p.unreachable && <TestCardButton topic={topic.topic} userId={p.id} />}
+              </Fragment>,
+            ]),
+          )}
         />
       ) : (
         <p className="text-xs text-ink-500">{t('kimgaReadOnly')}</p>
