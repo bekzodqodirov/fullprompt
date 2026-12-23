@@ -537,7 +537,7 @@ export async function calcPriceFor(input: { managerUserId: string; peerId: bigin
  * (`memory.calcPrices`), what the card writes as an offer and what moves a lead to «AI narx aytdi»: a price the tool
  * merely OFFERED — a second job's, or one the reply chose not to say — reached nobody and settles nothing. Pure.
  */
-export function statedCalcMarks(body: string, marks: readonly CalcPriceMark[]): CalcPriceMark[] {
+export function statedCalcMarks<T extends { total: number } = CalcPriceMark>(body: string, marks: readonly T[]): T[] {
   const said = extractNumbers(body)
     .filter((f) => (f.kind === 'money' && f.currency === 'USD') || (f.kind === 'plain' && f.fixed !== true && f.perUnit !== true))
     .map((f) => f.value);

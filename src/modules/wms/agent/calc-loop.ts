@@ -985,17 +985,6 @@ async function customerWroteAfter(managerUserId: string, peerId: bigint, tgId: b
   return row !== undefined;
 }
 
-/** An AI offer stands on the card for this job (`agent_offers`, 0149 — written by the after-sent step). Never throws. */
-async function aiOfferOnRequest(requestId: string): Promise<boolean> {
-  try {
-    const rows = (await db.execute(sql`SELECT EXISTS (SELECT 1 FROM agent_offers WHERE request_id = ${requestId}::uuid) AS ok`)) as unknown as { ok: boolean }[];
-    return [...rows][0]?.ok === true;
-  } catch {
-    // One migration behind there is no table — and no AI offer.
-    return false;
-  }
-}
-
 /**
  * «💵 Narx yozaman»: his typed dollars → a price draft whose body is ONE
  * deterministic sentence in the customer's language carrying exactly his
@@ -1133,7 +1122,7 @@ export async function priceDraftFromText(staffId: string, requestId: string, tex
   // recalculation of its chain retires the draft (`retirePricesOf`), and the
   // send step asks the same of it before an approved one goes
   // (`draftOfferStands`).
-  const stored: DraftPolicyJson & { priceRequestId: string } = {
+  const stored: DraftPolicyJson & { priceRequestId: string; pricedBy: string } = {
     blocks: policy.blocks,
     warnings: policy.warnings,
     ledger: [],
@@ -1151,12 +1140,13 @@ export async function priceDraftFromText(staffId: string, requestId: string, tex
       canary: '',
     },
     card: { customerLabel: identityLabel(identity), lastOut: null, customerLines: [] },
-    // An AI offer already on the card for this job (SPEC-P2-v2 §2.4) stays there — said, so «nothing is written» is
-    // never read as «the card is empty».
-    notes: [(await aiOfferOnRequest(requestId)) ? 'Narx faqat mijozga ketadi — bitim kartasiga hech narsa yozilmaydi; AI yozgan narx kartada qoladi.' : 'Narx faqat mijozga ketadi — bitim kartasiga hech narsa yozilmaydi.'],
+    // Stage 4 reverses 6 b: his figure is the price the customer was told, so it stands on the card once it has gone.
+    notes: ['Narx mijozga yetgach kartaga ham yoziladi.'],
     noteCodes: ['price_only_customer'],
     ownText: { by: staffId, at: new Date().toISOString() },
     priceRequestId: requestId,
+    // Who gave the FIGURE: `ownText.by` becomes whoever last edited the words, and the below-floor right is asked of him.
+    pricedBy: staffId,
   };
   const written = await createDraft({
     runId: null,

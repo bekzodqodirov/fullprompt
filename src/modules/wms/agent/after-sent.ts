@@ -7,16 +7,19 @@ import { seatAndHolder } from '../../platform/settings/agent-seat';
 import { moveLeadByMachine, type MachineMoveResult } from '../crm/service';
 import { CalcError } from '../calc/service';
 import { recordOffer } from '../calc/workspace';
-import { dollarsWords } from './calc-markup';
 import { CALC_PRICE_REFUSAL_WORDS, calcPriceFor, newestReleasedOfferOn, statedCalcMarks, storedMarksOf, type CalcPriceMark } from './calc-price';
 import { statesEstimate } from './auto-money';
 import { agentFullP2Ready, agentTablesReady } from './config';
 import { chatCalcChains } from './context';
 import { storedEstimatesOf } from './estimate';
 import { machineMayTouch } from './machine-owner';
+import { estimateQuotes, noteCalcQuote, ownerPriceStep } from './quote-card';
+import { OFFER_REFUSAL_WORDS, OFFER_WORDS, offerLocaleOf, offerSkipped, offerWritten, type OfferLine } from './offer-words';
 import { OUTBOX_UNSETTLED, outboxPartColumns, partNoOf, parsePartKind, type OutboxPartRow } from './outbox-parts';
 import type { AgentAfterSentJob } from './queues';
 import type { AfterSentMark, DraftPolicyJson } from './types';
+
+export { OFFER_REFUSAL_WORDS, OFFER_WORDS, offerLocaleOf };
 
 /**
  * What a reply settles on the card once it REACHED the customer (SPEC-P2-v2 §2.4, §3.2) — the `agent.after_sent`
@@ -175,42 +178,6 @@ export function mergeMark(
   return { at: before?.at || add.at, offer, ...(stage === undefined ? {} : { stage }), parts };
 }
 
-/** recordOffer's own refusals, in his words — each a reason the price stayed off the card. */
-export const OFFER_REFUSAL_WORDS: Record<string, string> = {
-  quote_expired: 'VED muhrining muddati o‘tgan',
-  answer_expired: 'VED javobining muddati o‘tgan',
-  superseded: 'VED javobi endi amal qilmaydi (kartada yangiroq javob yoki muhr bor)',
-  discounted_no_upsale: 'VED chegirma bergan — ustamali narx kartaga yozilmaydi',
-  below_floor_reason_required: 'narx VED narxidan past chiqdi',
-  answer_not_usd: 'VED javobi dollarda emas',
-  answer_missing: 'VED javobi topilmadi',
-  not_found: 'hisob kartada topilmadi',
-  price_positive: 'narx noto‘g‘ri',
-};
-
-/** The card's «💳» words (§2.4). Pure — the integration test reads them back off the card. */
-export const OFFER_WORDS = {
-  written: (total: number) => `💳 Kartaga yozildi: ${dollars(total)} $`,
-  notWritten: (why: string) => `💳 Kartaga yozilmadi: ${why}`,
-  ownText: 'narx qo‘lda yozilgan (✏️) — kartaga ham qo‘lda kiriting',
-  noSeat: 'AI o‘rni belgilanmagan',
-  seatMoved: 'AI o‘rni boshqa foydalanuvchida',
-  behind: 'server hali yangilanmagan',
-  foreign: 'bu boshqa sotuvchining kartasi',
-  moved: 'VED javobi yoki ustama o‘zgardi — mijozga aytilgan narx endi turmaydi',
-  failed: 'kartaga yozib bo‘lmadi',
-} as const;
-
-/** «1 359» — whole dollars, the card line's own spelling (calc-markup `dollarsWords`). */
-const dollars = (n: number) => dollarsWords(BigInt(Math.round(n)));
-
-/** recordOffer's three stored locales — the agent's own six folded (§2.4: the stored offer text only). */
-export function offerLocaleOf(language: string | null): 'uz' | 'ru' | 'en' {
-  if (language === 'ru') return 'ru';
-  if (language === 'en' || language === 'fa' || language === 'zh') return 'en';
-  return 'uz';
-}
-
 type OutboxRow = OutboxPartRow;
 type DraftRow = typeof agentDrafts.$inferSelect;
 
@@ -233,16 +200,16 @@ async function requestCard(
 }
 
 /** This reply's mark already written for this request — a retry of the job, never a second offer. Its client price. */
-async function markedBefore(draftId: string, requestId: string): Promise<number | null> {
+async function markedBefore(draftId: string, requestId: string): Promise<{ price: number; offerId: string } | null> {
   const rows = (await db.execute(sql`
-    SELECT o.client_price_usd::text AS price
+    SELECT o.client_price_usd::text AS price, o.id::text AS id
       FROM agent_offers a
       JOIN calc_offers o ON o.id = a.offer_id
      WHERE a.draft_id = ${draftId}::uuid AND a.request_id = ${requestId}::uuid
      LIMIT 1
-  `)) as unknown as { price: string }[];
+  `)) as unknown as { price: string; id: string }[];
   const row = [...rows][0];
-  return row ? Number(row.price) : null;
+  return row ? { price: Number(row.price), offerId: row.id } : null;
 }
 
 /**
@@ -260,23 +227,24 @@ async function sameOfferStands(m: CalcPriceMark): Promise<boolean> {
 }
 
 /** One mark written as the card's offer — or the words why not. Throws only what is no refusal (a database error). */
-async function offerOne(o: OutboxRow, d: DraftRow, m: CalcPriceMark): Promise<string> {
+async function offerOne(o: OutboxRow, d: DraftRow, m: CalcPriceMark): Promise<OfferLine> {
   const before = await markedBefore(d.id, m.requestId);
-  if (before !== null) return OFFER_WORDS.written(before);
-  if (await sameOfferStands(m)) return OFFER_WORDS.written(m.total);
+  if (before !== null) return offerWritten(before.price, before.offerId);
+  if (await sameOfferStands(m)) return offerWritten(m.total, null);
   const again = await calcPriceFor({ managerUserId: o.managerUserId, peerId: o.peerId, requestId: m.requestId });
-  if (!again.ok) return OFFER_WORDS.notWritten(CALC_PRICE_REFUSAL_WORDS[again.reason]);
+  if (!again.ok) return offerSkipped(CALC_PRICE_REFUSAL_WORDS[again.reason]);
   const same = again.prices.find((p) => p.requestId === m.requestId && p.anchorId === m.anchorId && p.rule === m.rule && Math.abs(p.total - m.total) < 0.005);
-  if (!same) return OFFER_WORDS.notWritten(OFFER_WORDS.moved);
+  if (!same) return offerSkipped(OFFER_WORDS.moved);
   const card = await requestCard(m.requestId);
-  if (!card) return OFFER_WORDS.notWritten(OFFER_REFUSAL_WORDS.not_found!);
+  if (!card) return offerSkipped(OFFER_REFUSAL_WORDS.not_found!);
   const mayTouch =
     card.entityType === 'lead'
       ? machineMayTouch({ kind: 'lead', ownerId: card.leadOwner }, o.managerUserId)
       : machineMayTouch({ kind: 'deal', ownerId: card.dealOwner, clientSellerId: card.seller }, o.managerUserId);
-  if (!mayTouch) return OFFER_WORDS.notWritten(OFFER_WORDS.foreign);
+  if (!mayTouch) return offerSkipped(OFFER_WORDS.foreign);
+  let offerId: string;
   try {
-    await recordOffer(
+    const offer = await recordOffer(
       m.anchor === 'seal' ? { versionId: m.anchorId } : { requestId: m.requestId },
       {
         clientPriceUsd: m.total,
@@ -290,11 +258,12 @@ async function offerOne(o: OutboxRow, d: DraftRow, m: CalcPriceMark): Promise<st
       // `offered_by` is the seat the reply left from (K4 — checked by the caller).
       { actorId: o.managerUserId },
     );
+    offerId = offer.id;
   } catch (err) {
-    if (err instanceof CalcError) return OFFER_WORDS.notWritten(OFFER_REFUSAL_WORDS[err.code] ?? OFFER_WORDS.failed);
+    if (err instanceof CalcError) return offerSkipped(OFFER_REFUSAL_WORDS[err.code] ?? OFFER_WORDS.failed);
     throw err;
   }
-  return OFFER_WORDS.written(m.total);
+  return offerWritten(m.total, offerId);
 }
 
 /**
@@ -307,22 +276,45 @@ export async function offerStep(o: OutboxRow, d: DraftRow): Promise<string[]> {
   const memory = ((d.policy ?? {}) as Partial<DraftPolicyJson>).memory as { calcPrices?: unknown } | undefined;
   const stored = storedMarksOf(memory?.calcPrices);
   if (stored === null) return [];
-  // His ✏️ words went: the figure on the card would not be the one the customer read (money 6).
-  if (d.finalBody !== null) return [OFFER_WORDS.notWritten(OFFER_WORDS.ownText)];
   // Only a price the words that WENT state (fix pass 1, finding 3) — the card's offer is the figure the customer read,
   // never one the run was merely offered. The run keeps only those already (`settleCalcPrices`); asked again here of the
   // outbox body itself, the one text that reached the customer.
   const marks = statedCalcMarks(o.body, stored);
-  if (marks.length === 0) return [];
-  if (!(await agentFullP2Ready())) return [OFFER_WORDS.notWritten(OFFER_WORDS.behind)];
+  const all = await refusalForAll(o, d);
+  // Every stated price is TOLD, whatever became of its card: the ledger has it either way (stage 4).
+  if (all !== null) {
+    for (const m of marks) await noteCalcQuote(o, d, m, offerSkipped(all));
+    // His ✏️ words are said whatever they state: the figure on the card would not be the one the customer read (money 6).
+    return d.finalBody !== null || marks.length > 0 ? [OFFER_WORDS.notWritten(all)] : [];
+  }
+  const lines: string[] = [];
+  for (const m of marks) {
+    const out = await offerOne(o, d, m);
+    await noteCalcQuote(o, d, m, out);
+    lines.push(out.line);
+  }
+  return lines;
+}
+
+/** The refusal that holds for every VED price of this reply, or null. */
+async function refusalForAll(o: OutboxRow, d: DraftRow): Promise<string | null> {
+  if (d.finalBody !== null) return OFFER_WORDS.ownText;
+  if (!(await agentFullP2Ready())) return OFFER_WORDS.behind;
   // Only while the account the reply left from IS the AI seat AND still the holder (K4, hands 2): «never an offer a
   // person would be paid for», and never one written in the name of an account the AI no longer speaks from.
   const { seat, holder } = await seatAndHolder();
-  if (seat === null) return [OFFER_WORDS.notWritten(OFFER_WORDS.noSeat)];
-  if (seat !== holder || holder !== o.managerUserId.toLowerCase()) return [OFFER_WORDS.notWritten(OFFER_WORDS.seatMoved)];
-  const lines: string[] = [];
-  for (const m of marks) lines.push(await offerOne(o, d, m));
-  return lines;
+  if (seat === null) return OFFER_WORDS.noSeat;
+  if (seat !== holder || holder !== o.managerUserId.toLowerCase()) return OFFER_WORDS.seatMoved;
+  return null;
+}
+
+/**
+ * Every price this part told the customer (stage 4): the VED's (`offerStep`), the price table's or a flight's, and his
+ * 💵 — each a row in the ledger, each settled on its card or skipped with the reason. The VED's goes first: a card it
+ * locked is then read as locked by the others.
+ */
+export async function quoteStep(o: OutboxRow, d: DraftRow): Promise<string[]> {
+  return [...(await offerStep(o, d)), ...(await ownerPriceStep(o, d)), ...(await estimateQuotes(o, d))];
 }
 
 /**
@@ -387,7 +379,7 @@ export async function handleAfterSent(job: AgentAfterSentJob, now: () => Date = 
   const rows = await db.select(outboxPartColumns).from(agentOutbox).where(eq(agentOutbox.draftId, d.id));
   const settled = !rows.some((r) => (OUTBOX_UNSETTLED as readonly string[]).includes(r.status));
   if (recorded.part && !settled) return { outcome: 'recorded_before' };
-  const offer = recorded.part || parsePartKind(o.partKind) !== 'prose' ? [] : await offerStep(o, d);
+  const offer = recorded.part || parsePartKind(o.partKind) !== 'prose' ? [] : await quoteStep(o, d);
   const stage = recorded.stage || !settled ? null : await stageStep(o, d, turnWent(rows));
   await recordMark(d.id, { at: now().toISOString(), part: o.partNo, offer, stage });
   if (offer.length > 0) {

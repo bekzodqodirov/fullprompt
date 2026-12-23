@@ -154,8 +154,13 @@ export async function recordToldQuote(quote: ToldQuote): Promise<{ id: string; f
 }
 
 /** What became of the told price on its card: written, or why not (the card block's own words). */
-export async function settleQuoteCard(quoteId: string, outcome: { written: true } | { skip: string }): Promise<void> {
-  await db
+export async function settleQuoteCard(
+  quoteId: string,
+  outcome: { written: true } | { skip: string },
+  /** The card write's own transaction, so the price and «the machine wrote it» are one commit. */
+  handle: Handle = db,
+): Promise<void> {
+  await handle
     .update(agentQuotes)
     .set('written' in outcome ? { cardWritten: true, cardSkip: null } : { cardWritten: false, cardSkip: outcome.skip })
     .where(eq(agentQuotes.id, quoteId));
@@ -205,6 +210,11 @@ async function rowsWhere(handle: Handle, where: SQL, limit: number): Promise<Quo
     cardWritten: r.cardWritten,
     cardSkip: r.cardSkip,
   }));
+}
+
+/** Is the told price past the day it stood until? */
+export function quoteExpired(q: Pick<QuoteRow, 'validUntil'>, now: Date = new Date()): boolean {
+  return q.validUntil.getTime() < now.getTime();
 }
 
 /** The card's own list, newest first — the lead and deal cards' «🤖 AI aytgan narx». */
