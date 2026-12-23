@@ -7,6 +7,7 @@ import {
   agentDesignationsAction,
   agentEscalateAction,
   agentHoldingAction,
+  agentQuoteRulesAction,
   agentReadSettingsAction,
   agentLivenessAction,
   agentSampleMarkAction,
@@ -407,6 +408,63 @@ export function HoldingForm({ on, editable }: { on: boolean; editable: boolean }
           disabled={pending || value === on}
           onClick={() => run(() => agentHoldingAction(value))}
           data-testid="agent-holding-save"
+        >
+          {t('save')}
+        </button>
+      )}
+      <Feedback error={error} note={null} />
+    </div>
+  );
+}
+
+/** «Aytilgan narx» (stage 4): what happens to a price once the AI has told it — one save for the four of them. */
+export function QuoteRulesForm({
+  current,
+  editable,
+  validDaysMax,
+  keepUsdMax,
+}: {
+  current: { card: boolean; validDays: number; pdf: 'off' | 'calc'; keepUsd: number };
+  editable: boolean;
+  validDaysMax: number;
+  keepUsdMax: number;
+}) {
+  const t = useTranslations('agentAi');
+  const { pending, error, run } = useAction({ validDaysMax, keepUsdMax });
+  const [card, setCard] = useState(current.card);
+  const [days, setDays] = useState(String(current.validDays));
+  const [pdf, setPdf] = useState(current.pdf === 'calc');
+  const [keep, setKeep] = useState(String(current.keepUsd));
+  const same =
+    card === current.card && days === String(current.validDays) && pdf === (current.pdf === 'calc') && keep === String(current.keepUsd);
+  const off = !editable || pending;
+  return (
+    <div className="space-y-2" data-testid="agent-quote-rules">
+      <p className="label">{t('quoteRulesTitle')}</p>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={card} disabled={off} onChange={(e) => setCard(e.target.checked)} data-testid="agent-quote-card-on" />
+        {t('quoteCardLabel')}
+      </label>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={pdf} disabled={off} onChange={(e) => setPdf(e.target.checked)} data-testid="agent-quote-pdf-on" />
+        {t('quotePdfLabel')}
+      </label>
+      <label className="block text-sm">
+        {t('quoteDaysLabel')}
+        <input className="input" inputMode="numeric" value={days} disabled={off} onChange={(e) => setDays(e.target.value)} data-testid="agent-quote-days" />
+      </label>
+      <label className="block text-sm">
+        {t('quoteKeepLabel')}
+        <input className="input" inputMode="numeric" value={keep} disabled={off} onChange={(e) => setKeep(e.target.value)} data-testid="agent-quote-keep" />
+      </label>
+      <p className="text-xs text-ink-500">{t('quoteRulesHint')}</p>
+      {editable && (
+        <button
+          type="button"
+          className="btn-secondary"
+          disabled={pending || same}
+          onClick={() => run(() => agentQuoteRulesAction({ card, validDays: days, pdf: pdf ? 'calc' : 'off', keepUsd: keep }))}
+          data-testid="agent-quote-save"
         >
           {t('save')}
         </button>

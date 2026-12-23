@@ -67,6 +67,7 @@ import {
   __restoreAgentConfig,
   type AgentConfig,
 } from '@/modules/wms/agent/config';
+import { truckEstimate } from '@/modules/wms/agent/estimate';
 import { decideDraft, submitOwnText } from '@/modules/wms/agent/decide';
 import { agentSweep } from '@/modules/wms/agent/jobs';
 import { agentRowById, applyAgentOutcome, sendFactsFor } from '@/modules/wms/agent/outbox-store';
@@ -2667,6 +2668,26 @@ describe('the price that goes by itself — the figure still stands (0148, spec 
     const next = await quoted({ peer: PEER2, question: QUESTION[1] });
     const v = await verdictOf(next.id);
     expect(v, JSON.stringify(v?.reasons)).toMatchObject({ eligible: true, state: 'waiting' });
+  });
+
+  it('a Horgos price waits for him whatever the China column says, and his ✅ on it vouches for no China column', async () => {
+    // Whichever list the tariff page gives Horgos today — its own, or the one it follows.
+    const today = tashkentDay(T0);
+    const price = truckEstimate({ kg: 1000, m3: 5, day: today, bands: await tariffFor(today), zone: 'horgos' });
+    if (!price.ok) throw new Error(`the seeded tariff prices no Horgos load: ${price.reason}`);
+    expect(price.figure.total).not.toBe(800);
+    await vouch(null);
+    const d = await quoted({
+      question: "Xorgosdan Toshkentga 5 kub 1000 kg yuk bor, yo'lkira qancha bo'ladi?",
+      reply: `5 kub, 1000 kg yukingiz uchun Xorgosdan Toshkentgacha yo'lkira taxminan ${price.figure.total} $ bo'ladi. Boj va QQS alohida hisoblanadi.`,
+    });
+    expect((d.policy as { memory: { estimates: unknown } }).memory.estimates).toEqual([
+      expect.objectContaining({ tool: 'yolkira_estimate', zone: 'horgos', total: price.figure.total }),
+    ]);
+    expect((await verdictOf(d.id))!.reasons).toEqual(['west_price']);
+    const r = await decideDraft(actorOf(ownerId), d.id, 'send', { digest: await cardDigestOf(d.id) }, { actorId: ownerId });
+    expect(r).toMatchObject({ ok: true });
+    expect((await readSendCaps()).tariffConfirmedAt).toBeNull();
   });
 
   it('…and the machine’s own press never vouches: only a person’s ✅ does', async () => {

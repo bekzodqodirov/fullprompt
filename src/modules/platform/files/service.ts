@@ -295,6 +295,8 @@ export const DELETE_RULES = {
   // A prixod's file sent through the staff bot («📎 Fayl qo‘shish», 0146):
   // the web card's own rule — the uploader, or whoever may edit receipts.
   receipt: 'shared',
+  // The offer's PDF the AI sends (0164): what a customer was given is a record, never a person's to take off.
+  agent_outbox: 'own_screen',
 } as const satisfies Record<string, 'task_author' | 'own_screen' | 'shared'>;
 
 /**

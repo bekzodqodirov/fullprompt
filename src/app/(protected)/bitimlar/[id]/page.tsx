@@ -12,6 +12,7 @@ import { CardCols } from '@/components/card-cols';
 import { HistoryTab } from '@/components/history-tab';
 import { CustomFieldsPanel } from '@/components/custom-fields-panel';
 import { TasksPanel } from '@/components/tasks-panel';
+import { AiToldPrices } from '@/components/ai-told-prices';
 import { CalcPanel } from '@/components/calc-panel';
 import { ClientFeed } from '@/components/client-feed';
 import { TelegramThread } from '@/components/telegram-thread';
@@ -591,6 +592,7 @@ export default async function DealPage({
         clientLocale={row.clientLocale}
         readOnly={!terms}
       />
+      <AiToldPrices card={{ type: 'deal', id: row.deal.id }} />
       <TasksPanel
         entityType="deal"
         entityId={row.deal.id}

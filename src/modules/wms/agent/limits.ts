@@ -67,6 +67,8 @@ export const AGENT_LIMITS = {
    * while every message still counts in the account's hour and its day, which are about Telegram's view of the account.
    */
   perChatPerDay: 12,
+  /** The offer's PDFs to one chat in a day (stage 4, P3): the price is in the words — a paper per re-quote is noise. */
+  filesPerChatPerDay: 2,
   /**
    * HOLDING lines to one chat per Tashkent day (stage 1b P2, holding.ts): «…javobini shu yerga yozaman» is the same
    * bytes in every chat by construction — the opposite of what the same-text fuse (G10) exists for — so it is exempt

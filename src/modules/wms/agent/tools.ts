@@ -20,7 +20,7 @@ import { CASE_QUESTION_MAX } from './cases';
 import { AGENT_LIMITS } from './limits';
 import { AGENT_LOCALES } from './locale';
 import { jobDestination, thisJobLines } from './calc-destination';
-import { namedOrigin, namesKashgar, placesOf, quoteOrigin, type QuoteOrigin } from './origin';
+import { namedOrigin, namesKashgar, placesOf, pricedWesternZone, quoteOrigin, type QuoteOrigin, type TruckZone } from './origin';
 import { OWNER_WORD } from './persona';
 import { CLAIM_KINDS } from './record-text';
 import { KASHGAR_REFUSAL } from './prompt';
@@ -837,13 +837,17 @@ async function yolkira(input: Record<string, unknown>, env: ToolEnv): Promise<To
   // Kashgar receives no cargo for now (J24): no price and no job — never the western refusal's «send it to the VED».
   if (namesKashgar(inboundText(ctx))) return { ok: false, text: KASHGAR_REFUSAL, sources: [] };
   const origin = originZone(ctx, await env.chinaPlaces());
-  if (origin === 'western') return refuse("Qashqar/Urumchi/Xorgos yo'nalishi saytda narxlanmagan");
+  // Horgos has a column of its own (it reads Kashgar's), so cargo standing there is priced (stage 4 P1); Urumchi, a mix
+  // of places and Horgos as the border on the way are not.
+  const west = pricedWesternZone(inboundText(ctx));
+  if (origin === 'western' && west === null) return refuse("Qashqar/Urumchi/Xorgos yo'nalishi saytda narxlanmagan");
+  const zone: TruckZone = west ?? TRUCK_ZONE;
   if (origin === 'unknown') return refuse("qayerdan jo'natilishi aytilmagan — so'ra");
   // China, or a Chinese place we do not stand in, is priced on the same column FROM our warehouses.
   const fromOurWarehouse = origin === 'our_warehouse';
   // ONE arithmetic for the quote and for the re-price at every send (estimate.ts, spec §1.3): the website's
   // figure cross-checked against his table while the website's table is valid, his table after it (§1.6).
-  const priced = truckEstimate({ kg, m3, day: env.day, bands: await tariffFor(env.day) });
+  const priced = truckEstimate({ kg, m3, day: env.day, bands: await tariffFor(env.day), zone });
   if (!priced.ok) {
     if (priced.reason === 'size') return refuse('juda kichik yoki juda katta yuk');
     if (priced.reason === 'min_total') return refuse('$50 dan kichik');
@@ -853,9 +857,11 @@ async function yolkira(input: Record<string, unknown>, env: ToolEnv): Promise<To
   const e = priced.figure;
   const site = e.source === 'site';
   const text =
-    `Taxminiy yo'lkira (${site ? 'sayt kalkulyatori' : '/admin/tarif, Xitoy ustuni'}): ${e.total} $ — ${e.unit === 'kg' ? `${e.rate} $/kg` : `${e.rate} $/kub`}, ` +
-    `zichlik ${e.densityKgM3 ?? '—'} kg/kub, ${m3} kub, ${kg} kg; Toshkentgacha; muddat ${e.days[0]}-${e.days[1]} kun (va'da emas). ` +
+    `Taxminiy yo'lkira (${site ? 'sayt kalkulyatori' : west ? '/admin/tarif, Xorgos ustuni' : '/admin/tarif, Xitoy ustuni'}): ${e.total} $ — ${e.unit === 'kg' ? `${e.rate} $/kg` : `${e.rate} $/kub`}, ` +
+    `zichlik ${e.densityKgM3 ?? '—'} kg/kub, ${m3} kub, ${kg} kg; ${west ? 'Xorgosdan ' : ''}Toshkentgacha; ` +
+    (e.days ? `muddat ${e.days[0]}-${e.days[1]} kun (va'da emas). ` : `muddat ma'lum emas — kun AYTMA. `) +
     `Boj va QQS bu narxga KIRMAYDI. Narxni aytsang, shu jumlada yukning kubi va kg ini ham, «Toshkentgacha»ni ham ayt.` +
+    (west ? ` Bu narx yuk XORGOSDA turgani uchun: «Xorgosdan» deb ayt; Ivu yoki Guanchjou omborining manzilini BERMA, manzil so'ralsa faqat Xorgos omboriniki.` : '') +
     (fromOurWarehouse
       ? ` Mijoz faqat Xitoyni yoki omborimiz yo'q joyni aytdi — bu narx Xitoydagi OMBORIMIZDAN. Narxni aytsang, mijoz tilida ` +
         `ikkala jumla ham bo'lsin — har tilda aynan shu: ${warehouseSentencesText()}.`
@@ -865,7 +871,7 @@ async function yolkira(input: Record<string, unknown>, env: ToolEnv): Promise<To
     text,
     estimate: true,
     ...(fromOurWarehouse ? { fromOurWarehouse: true } : {}),
-    priced: { tool: 'yolkira_estimate', kg, m3, zone: TRUCK_ZONE, day: env.day, total: e.total, rate: e.rate, unit: e.unit },
+    priced: { tool: 'yolkira_estimate', kg, m3, zone, day: env.day, total: e.total, rate: e.rate, unit: e.unit },
     // Each source names this tool (spec §1.1): the auto layer asks which tool vouched for a money line.
     sources: [
       // Dollars, and which is the load's price and which the price of one unit (K16, K21).
@@ -881,8 +887,14 @@ async function yolkira(input: Record<string, unknown>, env: ToolEnv): Promise<To
       { value: e.rate, kind: 'money', label: site ? "yo'lkira tarifi (sayt)" : "yo'lkira tarifi (/admin/tarif)", origin: 'tool', tool: 'yolkira_estimate', currency: 'USD', role: 'rate' },
       // The truck's days — the website's while its table is valid, the company's rule after it (§1.6) — never a
       // flight's figure.
-      { value: e.days[0], kind: 'duration', label: site ? 'sayt muddati' : 'avto muddati', origin: 'tool', tool: 'yolkira_estimate', mode: 'road' },
-      { value: e.days[1], kind: 'duration', label: site ? 'sayt muddati' : 'avto muddati', origin: 'tool', tool: 'yolkira_estimate', mode: 'road' },
+      ...(e.days ?? []).map((value) => ({
+        value,
+        kind: 'duration' as const,
+        label: site ? 'sayt muddati' : 'avto muddati',
+        origin: 'tool' as const,
+        tool: 'yolkira_estimate',
+        mode: 'road' as const,
+      })),
       { value: m3, kind: 'measure', label: `mijoz ${volume.messageRef}`, origin: 'tool', tool: 'yolkira_estimate' },
       { value: kg, kind: 'measure', label: `mijoz ${weight.messageRef}`, origin: 'tool', tool: 'yolkira_estimate' },
       ...(e.densityKgM3

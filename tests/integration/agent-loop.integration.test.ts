@@ -977,14 +977,14 @@ describe('a «📵» lead with no title is named by a placeholder, not a person 
   });
 });
 
-describe('«💵 Narx yozaman» says what it does — his 6 b, nothing is recorded (answers review)', () => {
+describe('«💵 Narx yozaman» says what it does — the customer’s price reaches the card once it went (stage 4)', () => {
   it('the question and the answer speak of one sentence to the customer, never of an offer', async () => {
     const id = await request();
     await link(id);
     await storedInbound(clientId);
     const asked = await agentPress(ownerId, 'p', id, undefined);
     expect(asked.reply).toBe(PRICE_PROMPT);
-    expect(asked.reply).toContain('bitim kartasiga hech narsa yozilmaydi');
+    expect(asked.reply).toContain('Mijozga yetgach narx kartaga ham yoziladi');
     expect(asked.arm).toEqual({ kind: 'agent_price', payload: { requestId: id } });
     const answered = (await agentText(ownerId, { kind: 'agent_price', payload: { requestId: id } }, '1250'))?.text;
     expect(answered).toBe(PRICE_DRAFTED);

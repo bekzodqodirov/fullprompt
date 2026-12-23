@@ -825,7 +825,7 @@ export interface RunDraftInput {
   /** The lessons this run read (§3.7, lessons `promptLessons`) — null when it read none. */
   lessonSet?: LessonSetMark | null;
   /** The VED answered the job this reply is about (SPEC-P2-v2 §2.3) — kept as `policy.calcAnswer` (K2's clock, K1's head). */
-  calcAnswer?: { requestId: string } | null;
+  calcAnswer?: { requestId: string; corrects?: string } | null;
   /** The holder's card line for the VED prices the run's `calc_price` quoted (§2.2) — `policy.card.calcLine`. */
   calcCardLine?: string | null;
   /** The reply is the code's tayyor matn for this burst (stage 1a P3, system-reply.ts) — kept as `policy.system`. */

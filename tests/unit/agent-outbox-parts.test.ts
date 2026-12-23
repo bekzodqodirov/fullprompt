@@ -237,9 +237,9 @@ describe('the rows and the messages an approval costs', () => {
     expect(onePerDraft([])).toEqual([]);
   });
 
-  it('parsePartKind: the closed list — a reserved kind (`file`, `first`) or anything else reads as prose', () => {
+  it('parsePartKind: the closed list — a reserved kind (`first`) or anything else reads as prose', () => {
     for (const kind of PART_KINDS) expect(parsePartKind(kind)).toBe(kind);
-    for (const other of ['file', 'first', 'PROSE', '', null, undefined, 3, {}]) expect(parsePartKind(other)).toBe('prose' satisfies PartKind);
+    for (const other of ['first', 'PROSE', '', null, undefined, 3, {}]) expect(parsePartKind(other)).toBe('prose' satisfies PartKind);
   });
 });
 

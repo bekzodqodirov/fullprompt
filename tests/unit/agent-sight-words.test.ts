@@ -45,12 +45,17 @@ const BELOW_ALL: ReadonlySet<Reach> = new Set<Reach>(['card', 'press', 'seat', '
 
 /** Every declaration holding such a literal, keyed `file › declaration`, with how many it holds and where they reach. */
 const ALLOWED_LITERALS: Record<string, { count: number; reaches: readonly Reach[]; why: string }> = {
-  'after-sent.ts › OFFER_REFUSAL_WORDS': {
+  'offer-words.ts › OFFER_REFUSAL_WORDS': {
     count: 2,
     reaches: ['card'],
     why: 'why an offer was not written — stored on the draft (`afterSent.offer`) and drawn as a card note (`afterSentLines`)',
   },
-  'after-sent.ts › OFFER_WORDS': { count: 1, reaches: ['card'], why: 'the same offer notes, their frame' },
+  'offer-words.ts › OFFER_WORDS': { count: 1, reaches: ['card'], why: 'the same offer notes, their frame' },
+  'quote-card.ts › QUOTE_SKIP_WORDS': {
+    count: 1,
+    reaches: ['card'],
+    why: 'the same note for a told price; kept on `agent_quotes.card_skip` too, which the lead and deal cards say through `sightWords`',
+  },
   'auto-card.ts › AUTO_PRESS_WORDS': {
     count: 1,
     reaches: ['card'],
@@ -120,11 +125,22 @@ const ALLOWED_USES: Record<string, { count: number; into: 'result' | 'sink'; why
     into: 'sink',
     why: '«/agent» — the VED words only in «/agent auto on», which `setAutoArmed` lets the holder or a super_admin press',
   },
-  'src/modules/wms/agent/after-sent.ts › handleAfterSent › offerStep': {
+  'src/modules/wms/agent/after-sent.ts › handleAfterSent › quoteStep': {
     count: 1,
     into: 'sink',
     why: '`recordMark` stores it as `afterSent.offer`, drawn only as a card note; the job\'s outcome goes to the log alone',
   },
+  'src/modules/wms/agent/quote-card.ts › estimateQuotes › QUOTE_SKIP_WORDS': {
+    count: 2,
+    into: 'sink',
+    why: '`settleQuoteCard` keeps the reason on the ledger row (the cards say it through `sightWords`); the other is the card note',
+  },
+  'src/modules/wms/agent/told-low.ts › honourQuoteExecutor › carryToldPrice': {
+    count: 1,
+    into: 'sink',
+    why: 'the act\'s stored result; the signal prints the reason alone, and `OFFER_*` words of this door name no sum',
+  },
+  'src/modules/wms/agent/told-low.ts › carrySame › carryToldPrice': { count: 1, into: 'sink', why: 'the log alone' },
   'src/modules/wms/agent/calc-loop.ts › announceAgentCalc › queueCalcAnswer': {
     count: 1,
     into: 'sink',

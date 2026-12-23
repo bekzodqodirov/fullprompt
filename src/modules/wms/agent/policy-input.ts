@@ -13,7 +13,9 @@ import type { AgentLocale, ScriptName } from './locale';
 import { airMentionIn, customerSources, urlsIn, type NumberSource, type TravelMode } from './numbers';
 import { warehouseAddressTexts } from './kb';
 import { GS_REMINDER } from './seed-kb';
-import { addressAnchorsOf, checkOwnerReply, checkTurn, codeCandidatesIn, textFingerprint, type PolicyHit, type PolicyResult } from './policy';
+import { pricedFromWest } from './estimate';
+import { namedOrigins } from './origin';
+import { addressAnchorsOf, checkOwnerReply, checkTurn, codeCandidatesIn, textFingerprint, type AddressAnchors, type PolicyHit, type PolicyResult } from './policy';
 import { AGENT_LIMITS } from './limits';
 import { OUTBOX_GOING } from './today';
 import { joinParts, partTexts, readingsOf, type TurnPart } from './turn';
@@ -207,10 +209,19 @@ async function sendCounts(managerUserId: string, peerId: bigint, bodies: readonl
  * so asking the joined text alone would leave the check reading that turn with no addresses to find.
  */
 export function readsWarehouses(
-  memory: Pick<PolicyMemory, 'aviaOnly' | 'aviaMentioned'>,
+  memory: Pick<PolicyMemory, 'aviaOnly' | 'aviaMentioned' | 'estimates'>,
   readings: readonly string[],
 ): boolean {
-  return memory.aviaOnly === true || memory.aviaMentioned === true || readings.some((r) => airMentionIn(r));
+  return pricedFromWest(memory.estimates ?? []) || memory.aviaOnly === true || memory.aviaMentioned === true || readings.some((r) => airMentionIn(r));
+}
+
+/**
+ * The receiving warehouses that do not stand in Horgos (stage 4 P1) — the one western start a truck is priced from. What
+ * a Horgos fact says is taken out of the anchors, so a word both addresses carry never refuses Horgos's own.
+ */
+export function otherOriginAnchors(addresses: readonly string[]): AddressAnchors {
+  const horgos = addresses.filter((a) => namedOrigins(a).some((p) => p.zone === 'horgos'));
+  return addressAnchorsOf(addresses.filter((a) => !horgos.includes(a)), [GS_REMINDER, ...horgos]);
 }
 
 /**
@@ -278,6 +289,7 @@ export async function policyFor(input: {
     quotableHan: input.memory.quotableHan ?? '',
     // The GS reminder rides inside every warehouse's fact and is nobody's address.
     warehouseAddress: addressAnchorsOf(addresses, [GS_REMINDER]),
+    ...(pricedFromWest(input.memory.estimates ?? []) ? { otherOriginAddress: otherOriginAnchors(addresses) } : {}),
   });
 }
 

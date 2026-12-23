@@ -351,6 +351,17 @@ export const SETTING_DEFAULTS = {
    */
   agent_holding_on: true,
   /**
+   * Stage 4 (STAGE-4-6.md §4): what happens to a price once the AI has TOLD it (his 29 b, 22, 24). `card`: a truck price
+   * from the table is written on the lead or deal by the machine — a person's figure and a sealed one never move.
+   * `valid_days`: how long a table or flight price is said to hold (the list's own last day comes first). `pdf`: whose
+   * price brings the sheet — `calc` = a VED price only, `off` = nobody's. `keep_usd`: a corrected calculation dearer
+   * than the told price by no more than this keeps the told price (0 = keeps nothing).
+   */
+  agent_quote_card: true,
+  agent_quote_valid_days: 7,
+  agent_quote_pdf: 'calc',
+  agent_low_quote_keep_usd: 50,
+  /**
    * The full AI seller's stage 2a «Ko'radi» (docs/ai-toliq/qurish/STAGE-2.md §3) — own-door keys of /suhbatlar/ai, as
    * 1b's. Whether the AI reads the photos, PDFs and spreadsheets a customer sends. Ships OFF: he ticks it. Programs,
    * archives and macro workbooks are never opened, whatever this says (platform/files/unsafe.ts).
@@ -542,6 +553,11 @@ export const SETTING_VALIDATORS: Partial<Record<SettingKey, (raw: string) => boo
   agent_work_days: (raw) => workDaysRange(raw) !== null,
   agent_turn_max_parts: (raw) => wholeIn(raw, 1, AGENT_1B_BOUNDS.turnPartsMax),
   agent_holding_on: yesNoValid,
+  // Stage 4 (STAGE-4-6.md §4.6): the same ceremony.
+  agent_quote_card: yesNoValid,
+  agent_quote_valid_days: (raw) => wholeIn(raw, 1, AGENT_4_BOUNDS.validDaysMax),
+  agent_quote_pdf: (raw) => (AGENT_QUOTE_PDF_MODES as readonly string[]).includes(raw),
+  agent_low_quote_keep_usd: (raw) => wholeIn(raw, 0, AGENT_4_BOUNDS.keepUsdMax),
   // Stage 2a (STAGE-2.md §3).
   agent_read_files: yesNoValid,
   agent_read_daily_limit: (raw) => wholeIn(raw, 0, 1000),
@@ -588,6 +604,11 @@ export const OWN_DOOR_KEYS = {
   agent_work_days: 'agentAi',
   agent_turn_max_parts: 'agentAi',
   agent_holding_on: 'agentAi',
+  // Stage 4: the AI page's «Aytilgan narx» box.
+  agent_quote_card: 'agentAi',
+  agent_quote_valid_days: 'agentAi',
+  agent_quote_pdf: 'agentAi',
+  agent_low_quote_keep_usd: 'agentAi',
   // Stage 2a: the «O‘qilganlar» card's boxes.
   agent_read_files: 'agentAi',
   agent_read_daily_limit: 'agentAi',
@@ -774,6 +795,11 @@ export const AGENT_1B_BOUNDS = {
   turnPartsMax: 3,
 } as const;
 
+/** Stage 4's bounds and choices (STAGE-4-6.md §4.6), ONE home like 1b's. */
+export const AGENT_4_BOUNDS = { validDaysMax: 60, keepUsdMax: 1000 } as const;
+export const AGENT_QUOTE_PDF_MODES = ['off', 'calc'] as const;
+export type AgentQuotePdfMode = (typeof AGENT_QUOTE_PDF_MODES)[number];
+
 /** The colleagues' working hours, as `workHoursRange` reads them: minutes from Tashkent midnight, start below end. */
 export interface WorkHours {
   readonly startMin: number;
@@ -860,6 +886,25 @@ export async function readAgentTurnMaxParts(): Promise<number> {
 export async function readAgentHoldingOn(): Promise<boolean> {
   const raw = await getSetting('agent_holding_on');
   return SETTING_VALIDATORS.agent_holding_on!(String(raw)) ? String(raw) === 'true' : SETTING_DEFAULTS.agent_holding_on;
+}
+
+export type AgentQuoteRules = { card: boolean; validDays: number; pdf: AgentQuotePdfMode; keepUsd: number };
+
+/** The four rules of a told price (stage 4), each the default when its stored value is not its shape. On the pool. */
+export async function readAgentQuoteRules(): Promise<AgentQuoteRules> {
+  const [card, days, pdf, keep] = await Promise.all([
+    getSetting('agent_quote_card'),
+    getSetting('agent_quote_valid_days'),
+    getSetting('agent_quote_pdf'),
+    getSetting('agent_low_quote_keep_usd'),
+  ]);
+  const ok = (key: SettingKey, value: unknown) => SETTING_VALIDATORS[key]!(String(value));
+  return {
+    card: ok('agent_quote_card', card) ? String(card) === 'true' : SETTING_DEFAULTS.agent_quote_card,
+    validDays: ok('agent_quote_valid_days', days) ? Number(days) : SETTING_DEFAULTS.agent_quote_valid_days,
+    pdf: (ok('agent_quote_pdf', pdf) ? String(pdf) : SETTING_DEFAULTS.agent_quote_pdf) as AgentQuotePdfMode,
+    keepUsd: ok('agent_low_quote_keep_usd', keep) ? Number(keep) : SETTING_DEFAULTS.agent_low_quote_keep_usd,
+  };
 }
 
 export async function getSetting<K extends SettingKey>(key: K): Promise<SettingValue<K>> {

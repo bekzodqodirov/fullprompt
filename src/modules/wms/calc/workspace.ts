@@ -5600,7 +5600,13 @@ export async function recordOffer(
      * them: a crash between two separate writes would leave an unmarked machine offer, and an unmarked offer is
      * payable (fail open on money, refused). Commission is never paid on it (`payableOffersSql({ machineOffers })`).
      */
-    machine?: { draftId: string };
+    /**
+     * `owner`: the figure is a PERSON's (stage 4 — the 💵 he typed for this customer), the machine only carried it: a
+     * price below the floor is then allowed when that person may allow it (`mayApprove`), and waits for an approver —
+     * the row and its mark written, the card untouched — when they may not. Without it a below-floor machine price is
+     * refused outright.
+     */
+    machine?: { draftId: string; owner?: { approvedBy: string } };
   },
   ctx: AuditContext,
 ): Promise<OfferResult> {
@@ -5768,7 +5774,7 @@ export async function recordOffer(
     belowFloor,
     belowFloorReason: belowFloor ? reason : null,
     approvedAt: approved && belowFloor ? new Date() : null,
-    approvedBy: approved && belowFloor ? ctx.actorId : null,
+    approvedBy: approved && belowFloor ? (input.machine?.owner?.approvedBy ?? ctx.actorId) : null,
     locale: input.locale,
     text,
     offeredBy: ctx.actorId,
@@ -5789,21 +5795,26 @@ export async function recordOffer(
     },
   });
   if (machine) {
-    if (belowFloor) throw new CalcError('below_floor_reason_required');
+    if (belowFloor && !machine.owner) throw new CalcError('below_floor_reason_required');
     // The machine's offer is EVERY write of it in ONE transaction (§2.4a; review crm 0): the offer, its mark, its audit
     // row and the card's price. Its caller (the after-sent job) retries a database error and takes a mark it finds as
-    // «written» — so a retry must find everything or nothing, never an offer whose card was not written. A machine
-    // never allows a price below the floor (refused just above), so its offer is always released; and it pushes no
+    // «written» — so a retry must find everything or nothing, never an offer whose card was not written. A machine's
+    // own price is never below the floor (refused just above); a person's 💵 there writes the card only once allowed.
+    // It pushes no
     // second «offer» to the holder's chat (§2.4 — the customer already has the price). Every read above is on the
     // pool, before it (#714); nothing is read inside it.
     const saved = await db.transaction(async (tx) => {
       const [row] = await tx.insert(calcOffers).values(offerRow).returning({ id: calcOffers.id });
       await tx.insert(agentOffers).values({ offerId: row!.id, requestId: request.id, draftId: machine.draftId });
       await writeAudit(tx, ctx, auditEntry(row!.id));
-      await applyOfferToCard(row!.id, request, input.clientPriceUsd, tx);
+      if (approved) await applyOfferToCard(row!.id, request, input.clientPriceUsd, tx);
       return row!;
     });
     forgetUpsaleLiability();
+    if (!approved) {
+      await notifyApprovers(saved.id, input.clientPriceUsd, floorUsd, reason, ctx);
+      return { id: saved.id, text: null, belowFloor, delivered: false, pending: true };
+    }
     return { id: saved.id, text, belowFloor, delivered: false, pending: false };
   }
   const [saved] = await db.insert(calcOffers).values(offerRow).returning({ id: calcOffers.id });

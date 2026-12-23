@@ -83,6 +83,9 @@ export type AgentErrorCode =
   | 'bad_work_hours'
   | 'bad_work_days'
   | 'bad_turn_parts'
+  | 'bad_quote_days'
+  | 'bad_quote_keep'
+  | 'bad_quote_pdf'
   | 'bad_read_limit'
   | 'bad_read_tier'
   | 'sample_not_found'
@@ -173,6 +176,9 @@ export const ERROR_KEYS: Record<AgentErrorCode, string> = {
   bad_work_hours: 'errors.bad_work_hours',
   bad_work_days: 'errors.bad_work_days',
   bad_turn_parts: 'errors.bad_turn_parts',
+  bad_quote_days: 'errors.bad_quote_days',
+  bad_quote_keep: 'errors.bad_quote_keep',
+  bad_quote_pdf: 'errors.bad_quote_pdf',
   bad_read_limit: 'errors.bad_read_limit',
   bad_read_tier: 'errors.bad_read_tier',
   sample_not_found: 'errors.sample_not_found',
