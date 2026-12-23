@@ -176,7 +176,7 @@ export function systemReasonOf(
 
 /** The tayyor matn a line of his asks for by itself: a photo or a file → media, a voice note or audio → voice. */
 function kindOfLine(m: BurstMessage): 'media' | 'voice' | null {
-  if (m.media === 'photo' || m.media === 'document') return 'media';
+  if (m.media === 'photo' || m.media === 'document' || m.media === 'video') return 'media';
   if (m.media === 'voice' || m.media === 'audio') return 'voice';
   return null;
 }

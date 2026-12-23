@@ -48,6 +48,16 @@ export const JOB_AGENT_AFTER_SENT = 'agent.after_sent';
 /** Its retries — a database error only; a refusal by the steps' own rules completes the job (§3.2). */
 export const AFTER_SENT_RETRY_LIMIT = 3;
 
+/**
+ * One file of a customer to READ (stage 2a, docs/ai-toliq/qurish/STAGE-2.md §4.1) — its own queue and its own workers:
+ * a reading takes up to 150 seconds and must hold up no reply. A first reading's job id IS the attachment's id, so
+ * two runs over one burst queue one reading (pg-boss inserts ON CONFLICT DO NOTHING).
+ */
+export const JOB_AGENT_READ = 'agent.read';
+export interface AgentReadJob {
+  attachmentId: string;
+}
+
 /** Stage 1a §4.5: the morning line at 08:40 Tashkent (yesterday, by reason) to the «rahbar va o‘rinbosar» pair. */
 export const JOB_AGENT_MORNING = 'agent.morning';
 /** …and the evening sample at 20:10 Tashkent (his 9 a): ten of the machine's replies to mark. */
@@ -78,11 +88,12 @@ export interface AgentInboundJob {
    * says it waited — review: an edit rescheduled as 'typing_wait' lost both
    * its cause and its edit attempt, and stood down as a duplicate of the
    * very draft it was re-thinking). 'typing_wait' is only ever read now, on
-   * a job an older worker queued before the deploy.
+   * a job an older worker queued before the deploy. 'reading': the customer's
+   * file was read after they were told «ko'rib chiqyapman» (stage 2a).
    */
-  origin: 'live' | 'edit' | 'pull' | 'sweep' | 'typing_wait' | 'redraft';
-  /** The run looked once and waited (run `reschedule`): the customer was still typing, or the burst was a bare greeting. */
-  waited?: 'typing' | 'greeting';
+  origin: 'live' | 'edit' | 'pull' | 'sweep' | 'typing_wait' | 'redraft' | 'reading';
+  /** The run looked once and waited (run `reschedule`): the customer was still typing, or the burst was a bare greeting, a file of it was being read. */
+  waited?: 'typing' | 'greeting' | 'reading';
 }
 
 /**
@@ -96,12 +107,24 @@ export interface AgentInboundJob {
  *    errored was never tried again;
  *  - from `EDIT_ATTEMPT_BASE`, an edit of the anchor (run `attemptFor`).
  */
+/**
+ * From here to 49: a line asked again because its file has been read (stage 2a) — each ask on an even number, its one
+ * retry on the odd one after it, as a press-made ask.
+ */
+export const READING_ATTEMPT_BASE = 30;
 export const REDRAFT_ATTEMPT_BASE = 50;
 export const EDIT_ATTEMPT_BASE = 100;
 
 /** An attempt that is an ask of its own — the first look or a press — and so earns the sweep's one retry at `attempt + 1`. */
 export function isFirstAsk(attempt: number): boolean {
-  return attempt === 0 || (attempt >= REDRAFT_ATTEMPT_BASE && attempt < EDIT_ATTEMPT_BASE && attempt % 2 === 0);
+  return attempt === 0 || (attempt >= READING_ATTEMPT_BASE && attempt < EDIT_ATTEMPT_BASE && attempt % 2 === 0);
+}
+
+/** The next ask of a line whose files have been read, or null when the band is spent. */
+export function nextReadingAttempt(attempts: readonly number[]): number | null {
+  const top = Math.max(READING_ATTEMPT_BASE - 2, ...attempts.filter((a) => a >= READING_ATTEMPT_BASE && a < REDRAFT_ATTEMPT_BASE));
+  const next = top - (top % 2) + 2;
+  return next < REDRAFT_ATTEMPT_BASE ? next : null;
 }
 
 /** The next press-made ask of a line, past every ask (and retry) of the band already on it; null when the band is spent. */
@@ -182,7 +205,7 @@ export interface AgentOwnerAnswerJob {
  * token, so a job for an answer since replaced finds another token there and stands down. The run's source key is
  * `case:<caseId>:<token>`, so a job delivered twice drafts once.
  */
-export type AgentEventJob = {
+export interface AgentCaseAnswerEvent {
   kind: 'case_answer';
   managerUserId: string;
   /** bigints travel as strings through pg-boss's JSON. */
@@ -192,7 +215,17 @@ export type AgentEventJob = {
   token: string;
   /** 0 (absent) from the bot; 1 = the one retry after a refusal that passes by itself (run.ts `passesByItself`). */
   attempt?: number;
-};
+}
+
+/** The last file a customer line waited on has been read (stage 2a): the line is asked again. */
+export interface AgentReadingEvent {
+  kind: 'reading';
+  managerUserId: string;
+  peerId: string;
+  anchorTgMessageId: string;
+}
+
+export type AgentEventJob = AgentCaseAnswerEvent | AgentReadingEvent;
 
 /**
  * The press of one held reply (`JOB_AGENT_PRESS`): the draft, and the digest its plan was written with — compared with

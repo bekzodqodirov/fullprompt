@@ -1224,6 +1224,7 @@ const RAW_READS: Pins = {
   'wms/agent/cases.ts::relayHeardInPart': { is: ['turn'], why: 'any of its prose messages with the customer' },
   'wms/agent/context.ts::uncopiedSendsFor': { is: ['message'], why: 'each send not copied into the thread — per message' },
   'wms/agent/context.ts::lastQuoteFor': { is: ['turn'], why: 'the quote’s parts in part order' },
+  'wms/agent/holding.ts::waitHeld': { is: ['message', 'message'], why: 'a waiting line of ours went; any message of ours after it' },
   'wms/agent/holding.ts::forcedLineTold': { is: ['turn'], why: 'a lone holding turn born for a held reply of this chat, its message with the customer' },
   'wms/agent/jobs.ts::agentSweep': { is: ['message'], why: 'is this outbound message one of ours — per message' },
   'wms/agent/loop.ts::loopFactsFor': { is: ['message', 'turn'], why: 'each send in the window; a turn’s prose parts joined' },
@@ -1237,6 +1238,7 @@ const RAW_READS: Pins = {
   'wms/agent/outbox-store.ts::chatFacts': { is: ['message', 'message', 'message', 'message', 'turn'], why: 'own sends, a person’s press, the caps (each per message); this turn’s own sends' },
   'wms/agent/outbox-store.ts::ownAverage': { is: ['message'], why: 'the pace of each own message' },
   'wms/agent/outbox-store.ts::blocksSince': { is: ['message'], why: 'each refused send' },
+  'wms/agent/read-store.ts::settleReadbacks': { is: ['turn', 'turn'], why: 'the turn’s block part that reached him; which outbound lines are that same turn' },
   'wms/agent/person-wrote.ts::personLines': { is: ['message'], why: 'is this stored message one of ours — per message' },
   'wms/agent/record.ts::standingAviaQuestion': {
     is: ['turn', 'turn'],

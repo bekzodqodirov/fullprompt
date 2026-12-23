@@ -387,6 +387,19 @@ qanday sozlama o‘zi almashmaydi.
 Orqaga qaytish: eski versiya yangi jadvalni ko‘rmaydi, hech narsani o‘chirish shart emas. Tanlov «sotuvchidek» dan boshqa
 bo‘lgan bo‘lsa, eski versiya AI ni yana oddiy sotuvchidek hisoblaydi.
 
+## AI sotuvchi fayllarni o‘qiydi (2026-12-23, 0160) — tekshiruv tartibi
+
+Migratsiya **0160**: deploydan keyin son **161**. **tg-listen albatta qayta qurilsin.** O‘qish **o‘chiq** chiqadi.
+
+1. Yuqoridagi 1-4-qadamlar (zaxira, `git pull`, qurish, sanash), keyin:
+   `docker compose --profile telegram --profile https up -d --build`
+2. Sanang: `docker compose exec -T postgres psql -U gsr -d gsr -tAc 'select count(*) from drizzle.__drizzle_migrations'` → **161**.
+3. «Suhbatlar → AI sotuvchi → Sozlamalar → Fayllarni o‘qish»: «Mijoz yuborgan fayllarni AI o‘qisin» ni belgilang → «Saqlash».
+4. Boshqa raqamdan AI raqamiga bitta packing list yuboring. «Faylingizdan shunday o‘qidim…» kelishi kerak; «ha» deb yozing.
+5. Suhbatda fayl ostida «👁 packing list · …» chiqadi. Logda: `docker compose logs --since 10m app | grep agent-read`
+
+**O‘chirish:** 3-qadamdagi belgini olib tashlang — hammasi avvalgidek ishlaydi, hech narsa qaytarilmaydi.
+
 ## AI sotuvchi suhbatni yuritadi (2026-12-23, 0159) — tekshiruv tartibi
 
 Migratsiya: **0159**. Zavod reysining «Lenta»si (0158) hali deploy qilinmagan bo‘lsa, u ham shu safar birga keladi. Ikkala

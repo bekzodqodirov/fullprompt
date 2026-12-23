@@ -15,6 +15,7 @@ import {
   setBigCargoSettings,
   setEscalateMinutes,
   setHoldingOn,
+  setReadSettings,
   setLivenessMinutes,
   setTurnMaxParts,
   setWorkTime,
@@ -143,6 +144,18 @@ export async function agentTurnPartsAction(raw: string): Promise<AgentActionResu
 /** The holding line on or off (stage 1b). Anything but `true` is off — never a guess at «on». */
 export async function agentHoldingAction(on: boolean): Promise<AgentActionResult> {
   return tuned(({ actor, ctx }) => setHoldingOn(actor, on === true, ctx));
+}
+
+/** The file-reading switch and its daily limits (stage 2a) — every field's type is the browser's word, so each is checked. */
+export async function agentReadSettingsAction(input: { on: boolean; day: string; heavy: string; chat: string; tier: string }): Promise<AgentActionResult> {
+  const text = (raw: unknown) => (typeof raw === 'string' ? raw : '');
+  return tuned(({ actor, ctx }) =>
+    setReadSettings(
+      actor,
+      { on: input?.on === true, day: text(input?.day), heavy: text(input?.heavy), chat: text(input?.chat), tier: text(input?.tier) },
+      ctx,
+    ),
+  );
 }
 
 /** 👍 / 👎 on a sampled reply — 👎 is the card's own 👎 too (the service). */

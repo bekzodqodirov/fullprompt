@@ -28,6 +28,8 @@ export type SignalSettingRefusal =
   | 'bad_work_hours'
   | 'bad_work_days'
   | 'bad_turn_parts'
+  | 'bad_read_limit'
+  | 'bad_read_tier'
   | 'bad_ownership'
   | 'bad_big_customer';
 
@@ -76,8 +78,23 @@ export async function setLivenessMinutes(actor: Actor, raw: string, ctx: AuditCo
   return Number(value);
 }
 
-/** The keys `writeChanged` writes, and no other: stage 1b's tuning, and whose the AI's clients are (stage 5 P5). */
-type TuneKey = Extract<SettingKey, 'agent_escalate_minutes' | 'agent_work_hours' | 'agent_work_days' | 'agent_turn_max_parts' | 'agent_holding_on' | 'agent_won_ownership' | 'agent_big_customer_m3_month' | 'agent_seat_pay'>;
+/** Stage 1b's tuning keys and stage 2a's reading keys, and whose the AI's clients are (stage 5 P5) — the only keys `writeChanged` writes. */
+type TuneKey = Extract<
+  SettingKey,
+  | 'agent_escalate_minutes'
+  | 'agent_work_hours'
+  | 'agent_work_days'
+  | 'agent_turn_max_parts'
+  | 'agent_holding_on'
+  | 'agent_read_files'
+  | 'agent_read_daily_limit'
+  | 'agent_read_heavy_daily_limit'
+  | 'agent_read_chat_daily_limit'
+  | 'agent_read_first_tier'
+  | 'agent_won_ownership'
+  | 'agent_big_customer_m3_month'
+  | 'agent_seat_pay'
+>;
 
 /** The layer's tuning door — its holder or a super_admin (`mayTuneAuto`, the 1a holds' own). */
 async function assertMayTune(actor: Actor): Promise<void> {
@@ -159,6 +176,36 @@ export async function setHoldingOn(actor: Actor, on: boolean, ctx: AuditContext)
     for (const draftId of await withdrawLoneHoldingLines()) await refreshCasesHeldBy(draftId);
   }
   return on === true;
+}
+
+/**
+ * «Mijoz yuborgan fayllarni o‘qisin» (stage 2a): the switch, the day's readings, how many of them may be the careful
+ * model's, one chat's own share, and which model looks first — one save, so a limit is never half-changed.
+ */
+export async function setReadSettings(
+  actor: Actor,
+  input: { on: boolean; day: string; heavy: string; chat: string; tier: string },
+  ctx: AuditContext,
+): Promise<void> {
+  await assertMayTune(actor);
+  const day = input.day.trim();
+  const heavy = input.heavy.trim();
+  const chat = input.chat.trim();
+  if (
+    !SETTING_VALIDATORS.agent_read_daily_limit!(day) ||
+    !SETTING_VALIDATORS.agent_read_heavy_daily_limit!(heavy) ||
+    !SETTING_VALIDATORS.agent_read_chat_daily_limit!(chat)
+  ) {
+    throw new SignalSettingError('bad_read_limit');
+  }
+  if (!SETTING_VALIDATORS.agent_read_first_tier!(input.tier)) throw new SignalSettingError('bad_read_tier');
+  await writeChanged(actor, ctx, {
+    agent_read_files: input.on === true,
+    agent_read_daily_limit: Number(day),
+    agent_read_heavy_daily_limit: Number(heavy),
+    agent_read_chat_daily_limit: Number(chat),
+    agent_read_first_tier: input.tier,
+  });
 }
 
 /**

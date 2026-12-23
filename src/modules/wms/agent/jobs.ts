@@ -9,9 +9,10 @@ import { quietHour } from '../../platform/telegram/send';
 import { canLogInSql } from '../../platform/users/login';
 import { officialPeerSql } from '../crm/chat-rules';
 import { claimCaseReminders } from './cases';
-import { agentEngineReady, agentRunning, agentTablesReady, readAgentConfig } from './config';
+import { agentEngineReady, agentRunning, agentSensesReady, agentTablesReady, readAgentConfig } from './config';
 import { HAND_MS, handOf, handRanOut } from './hand';
 import { AGENT_LIMITS } from './limits';
+import { READ_LIMITS } from './read-limits';
 import { anchorMaxAgeMsSqlText } from './anchor-clock';
 import { ANSWER_RUN_STALE_MS } from './owner-answer';
 import { maySpeakForSeat } from './speakers';
@@ -31,6 +32,7 @@ import {
   JOB_AGENT_MORNING,
   JOB_AGENT_OWNER_ANSWER,
   JOB_AGENT_PRESS,
+  JOB_AGENT_READ,
   JOB_AGENT_SAMPLE,
   JOB_AGENT_SWEEP,
   JOB_AGENT_WEEKLY,
@@ -43,6 +45,7 @@ import {
   type AgentInboundJob,
   type AgentOwnerAnswerJob,
   type AgentPressJob,
+  type AgentReadJob,
 } from './queues';
 
 /**
@@ -187,8 +190,14 @@ export async function registerAgentWorkers(boss: PgBoss): Promise<void> {
   await boss.createQueue(JOB_AGENT_EVENT);
   await boss.work<AgentEventJob>(JOB_AGENT_EVENT, async (jobs) => {
     const { handleCaseAnswer } = await import('./case-answer-job');
+    const { handleReadingWake } = await import('./run');
     for (const job of jobs) {
       try {
+        if (job.data.kind === 'reading') {
+          const out = await handleReadingWake(job.data);
+          logger.info({ peer: job.data.peerId, anchor: job.data.anchorTgMessageId, ...out }, '[agent] reading wake');
+          continue;
+        }
         if (job.data.kind !== 'case_answer') continue;
         const out = await handleCaseAnswer(job.data);
         logger.info({ peer: job.data.peerId, caseId: job.data.caseId, ...(out ?? { outcome: 'none' }) }, '[agent] case answer');
@@ -197,6 +206,15 @@ export async function registerAgentWorkers(boss: PgBoss): Promise<void> {
       }
     }
   });
+  // Stage 2a: a customer's file read, two at a time — separate workers, because one is a serial loop (telegram/calc-read
+  // `READ_WORKERS`) and a slow scan must not hold the next customer's. Never retried: a second delivery is a second bill.
+  await boss.createQueue(JOB_AGENT_READ);
+  for (let i = 0; i < READ_LIMITS.workers; i += 1) {
+    await boss.work<AgentReadJob>(JOB_AGENT_READ, async (jobs) => {
+      const { handleRead } = await import('./read-job');
+      for (const job of jobs) await handleRead(job.data);
+    });
+  }
   // Stage 1b P4 «Darhol»: a held reply pressed when its hold ends — the verdict row's own claim (`pressNow`), the one
   // the run's press and the sweep take too, so whichever comes first presses and the others find nothing.
   await boss.createQueue(JOB_AGENT_PRESS);
@@ -617,6 +635,17 @@ export async function agentSweep(
     await expireWeekOldCases(now);
   } catch (err) {
     logger.error({ err }, '[agent] week-old cases not closed');
+  }
+
+  // 2f. A file whose reading died with its process (stage 2a): failed in words, and the customer it kept waiting is
+  //     answered. Its own catch.
+  try {
+    if (await agentSensesReady()) {
+      const { sweepReadings } = await import('./read-job');
+      await sweepReadings(now);
+    }
+  } catch (err) {
+    logger.error({ err }, '[agent] stalled readings not reaped');
   }
 
   // 2b. A run the process died inside (final review K24): `reserve` writes the
