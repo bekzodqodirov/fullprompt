@@ -170,6 +170,8 @@ type ChatFactsRow = {
   price_request: string | null;
   /** `policy.system = 'closing'` (stage 1c P6), and whether the fact this very message quotes still stands as quoted. */
   closing: boolean | null;
+  /** …and a sentence that is NEWS (`policy.line`: the complaint's, a hand-over's — outbox-parts `ownLineSql`). */
+  news: boolean | null;
   fact_gone: boolean | null;
   /** The case the draft relays (stage 1b P2, `policy.caseRelay`), and whether its holding line went (the week). */
   case_relay: string | null;
@@ -303,6 +305,7 @@ async function chatFacts(row: AgentOutboxRow, now: Date): Promise<ChatFactsRow> 
            THEN d.policy -> 'calcAnswer' ->> 'requestId' END AS calc_answer_request,
       CASE WHEN jsonb_typeof(d.policy -> 'priceRequestId') = 'string' THEN d.policy ->> 'priceRequestId' END AS price_request,
       coalesce(d.policy ->> 'system' = 'closing', false) AS closing,
+      coalesce(d.policy ->> 'line' IN ('complaint', 'handover'), false) AS news,
       -- block_ref is SQL-only (0159): read through the row's own json, so one migration behind it is simply absent.
       coalesce((
         SELECT NOT EXISTS (
@@ -506,9 +509,11 @@ export async function sendFactsFor(row: AgentOutboxRow, now: Date, ctx: StoreCon
   };
   // K1's set for an owner-started draft, and on every draft this turn's own earlier parts and the chat's holding
   // lines (stage 1b P1) — the live head's whole forgiveness, nothing else.
+  // …and «raqamingizni menejerimizga berdim» goes beside whatever the same run answered: no reply of ours says it instead
+  // (review of 3a: the run's own «Xo‘p» ended the sentence, and nothing wrote it again until his next line).
   const closing = chat.closing === true;
   const forgivenOut: ReadonlySet<bigint> = new Set([
-    ...(ownerStartedDraft(clocked) || closing ? (chat.own_sent ?? []) : []),
+    ...(ownerStartedDraft(clocked) || closing || chat.news === true ? (chat.own_sent ?? []) : []),
     ...(chat.turn_sent ?? []),
   ].map((id) => BigInt(id)));
   // The same sends on EVERY draft, forgiven or not: whose line the head is looking at (`agent_replied`, never «o'zingiz

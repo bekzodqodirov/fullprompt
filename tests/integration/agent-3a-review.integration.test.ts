@@ -14,7 +14,7 @@ vi.mock('@/modules/platform/jobs/boss', async (importOriginal) => ({
 
 import { eq, sql } from 'drizzle-orm';
 import { db } from '@/modules/platform/db/client';
-import { agentCases } from '@/modules/platform/db/schema';
+import { agentCases, tasks } from '@/modules/platform/db/schema';
 import { agentPress, agentText } from '@/modules/wms/agent/bot-door';
 import { inboxPress } from '@/modules/wms/agent/inbox-door';
 import { myQuestions } from '@/modules/wms/agent/my-questions';
@@ -98,5 +98,27 @@ describe('a customer writes into a colleague\'s card', () => {
     const card = (await s.casePhone((await only()).id, till1))!;
     expect(card.text).toContain('Savol: Mijozning to‘lovi tushdimi? ✅ Rahbar:');
     expect(card.text.split('\n').filter((l) => l.startsWith('✅'))).toEqual([]);
+  }, 120_000);
+});
+
+describe('a hand-over beside a reply', () => {
+  const CALLED = /menejerimizga berdim/u;
+  const handOver = { name: 'hand_over', input: { kind: 'callback', number_ref: '#1' } } as never;
+
+  it.each([
+    ['a reply of its own', [[handOver], [compose('Xo‘p bo‘ladi.')]]],
+    ['a question to a colleague', [[ask('Mijozning to‘lovi tushdimi?', '#1', 'money'), handOver], [compose('Hozir bilib beraman.')]]],
+  ])('beside %s the customer is told somebody will call him — once', async (_what, script) => {
+    await begin('10:00');
+    await s.designate('callback', [logist]);
+    try {
+      await s.customer(T('10:00'), `Menga telefon qiling: 90 123 45 67 ${s.tag}, pulim ham tushdimi?`, s.model(script as never));
+      await s.passes(T('10:10'));
+      expect(heard().length).toBeGreaterThan(1);
+      expect(heard().filter((b) => CALLED.test(b))).toHaveLength(1);
+    } finally {
+      await s.designate('callback', []);
+      await db.delete(tasks).where(eq(tasks.createdBy, s.ids.seat));
+    }
   }, 120_000);
 });
