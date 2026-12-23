@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { EYES_MAX_TOKENS } from '@/modules/wms/agent/read-ai';
-import { AGENT_MAX_TOKENS } from '@/modules/wms/agent/run';
+import { AGENT_MAX_TOKENS } from '@/modules/wms/agent/limits';
 
 /**
  * The AI sotuvchi's model rounds leave room for THINKING (2026-11-18 on his server: 4 of 10 runs ended `max_tokens`

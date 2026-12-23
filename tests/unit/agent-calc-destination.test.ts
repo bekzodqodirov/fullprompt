@@ -364,6 +364,7 @@ function calcQuote(body: string, destinationTaken: boolean): AutoGateInput {
     loop: false,
     complaint: false,
     nightPrices: 'table',
+    rights: [],
     pressedToday: 0,
     budgetLeft: 10,
     sendingEnabled: true,

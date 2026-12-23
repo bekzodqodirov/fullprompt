@@ -53,6 +53,7 @@ interface Site {
  * does not move the fence.
  */
 const ALLOWED: Record<string, { count: number; why: string }> = {
+  'guard-compare.ts › property › GATE_SIDE': { count: 1, why: 'the refusal CODE «notes» as a key of the comparison’s table (stage 3b), never a list of notes' },
   // The website estimate (`SiteEstimate.notes`: «min-m3-applied», «range» …) — a price page's footnotes, never a draft.
   'site-estimate.ts › signature › SiteEstimate': { count: 1, why: 'the website estimate’s own footnote list, never a draft' },
   'site-estimate.ts › variable › truck': { count: 1, why: 'the website estimate’s footnotes, built for the website' },

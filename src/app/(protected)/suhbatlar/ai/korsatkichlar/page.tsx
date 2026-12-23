@@ -24,24 +24,24 @@ export default async function AgentKpiPage({ searchParams }: { searchParams: Pro
   const period = kpiPeriod((await searchParams).davr);
   const kpi = await agentKpi(period, companyMoneySight(actor));
 
-  const unread = <p className="text-sm text-warn">{t('olchov.unread')}</p>;
+  const unread = <p className="text-sm text-warn">{t('korsatkich.unread')}</p>;
   const figure = (one: Measured, words: (value: number) => string) =>
     one.value === null ? (
       <span className="font-normal text-ink-500" data-testid="kpi-thin">
-        {t('olchov.thin', { n: one.n, least: MIN_N })}
+        {t('korsatkich.thin', { n: one.n, least: MIN_N })}
       </span>
     ) : (
       <>
-        {words(one.value)} <span className="font-normal text-ink-500">{t('olchov.of', { n: one.n })}</span>
+        {words(one.value)} <span className="font-normal text-ink-500">{t('korsatkich.of', { n: one.n })}</span>
       </>
     );
-  const cargo = (one: CargoFigure) => t('olchov.cargo', { m3: one.m3, kg: one.kg, n: one.receipts });
-  const minutes = (value: number) => t('olchov.minutes', { n: value });
+  const cargo = (one: CargoFigure) => t('korsatkich.cargo', { m3: one.m3, kg: one.kg, n: one.receipts });
+  const minutes = (value: number) => t('korsatkich.minutes', { n: value });
 
   return (
     <div className="mx-auto max-w-3xl space-y-3">
-      <PageHeader icon="chat" back={{ href: AGENT_PAGE, label: t('title') }} title={t('olchov.title')} subtitle={t('olchov.subtitle')} />
-      <nav className="flex flex-wrap gap-2" aria-label={t('olchov.period')}>
+      <PageHeader icon="chat" back={{ href: AGENT_PAGE, label: t('title') }} title={t('korsatkich.title')} subtitle={t('korsatkich.subtitle')} />
+      <nav className="flex flex-wrap gap-2" aria-label={t('korsatkich.period')}>
         {KPI_PERIODS.map((key) => (
           <Link
             key={key}
@@ -50,38 +50,38 @@ export default async function AgentKpiPage({ searchParams }: { searchParams: Pro
             className={key === period.key ? 'btn-primary btn-sm' : 'btn-secondary btn-sm'}
             data-testid={`kpi-davr-${key}`}
           >
-            {t(`olchov.davr.${key}`)}
+            {t(`korsatkich.davr.${key}`)}
           </Link>
         ))}
       </nav>
       <p className="text-sm text-ink-500" data-testid="kpi-days">
-        {t('olchov.days', { from: day(kpi.from), to: day(kpi.to) })}
+        {t('korsatkich.days', { from: day(kpi.from), to: day(kpi.to) })}
       </p>
       {kpi.since === null || kpi.since > kpi.to ? (
         <p className="card text-sm" data-testid="kpi-silent">
-          {t('olchov.silent')}
+          {t('korsatkich.silent')}
         </p>
       ) : (
         <>
-          <Block title={t('olchov.talk')} testid="kpi-talk">
+          <Block title={t('korsatkich.talk')} testid="kpi-talk">
             {kpi.conversations && kpi.firstAnswer ? (
               <>
-                <Row label={t('olchov.conversations')} hint={t('olchov.conversationsHint')}>
+                <Row label={t('korsatkich.conversations')} hint={t('korsatkich.conversationsHint')}>
                   {kpi.conversations.n}
                 </Row>
-                <Row label={t('olchov.alone')} hint={t('olchov.aloneHint')}>
+                <Row label={t('korsatkich.alone')} hint={t('korsatkich.aloneHint')}>
                   {figure(kpi.conversations.aloneShare, percent)}
                 </Row>
-                <Row label={t('olchov.firstAnswer')}>{figure(kpi.firstAnswer.medianMinutes, minutes)}</Row>
-                <Row label={t('olchov.fast')}>{figure(kpi.firstAnswer.fast, percent)}</Row>
+                <Row label={t('korsatkich.firstAnswer')}>{figure(kpi.firstAnswer.medianMinutes, minutes)}</Row>
+                <Row label={t('korsatkich.fast')}>{figure(kpi.firstAnswer.fast, percent)}</Row>
               </>
             ) : (
               unread
             )}
             {kpi.asked && (
               <>
-                <Row label={t('olchov.asked')}>{t('olchov.askedOf', { n: kpi.asked.n, answered: kpi.asked.answered })}</Row>
-                <Row label={t('olchov.askedWait')}>{figure(kpi.asked.answerMinutes, minutes)}</Row>
+                <Row label={t('korsatkich.asked')}>{t('korsatkich.askedOf', { n: kpi.asked.n, answered: kpi.asked.answered })}</Row>
+                <Row label={t('korsatkich.askedWait')}>{figure(kpi.asked.answerMinutes, minutes)}</Row>
               </>
             )}
           </Block>
@@ -90,18 +90,18 @@ export default async function AgentKpiPage({ searchParams }: { searchParams: Pro
             <SeatBlocks kpi={kpi} t={t} unread={unread} figure={figure} cargo={cargo} minutes={minutes} />
           ) : (
             <p className="card text-sm" data-testid="kpi-no-seat">
-              {t('olchov.noSeat')}
+              {t('korsatkich.noSeat')}
             </p>
           )}
 
-          <Block title={t('olchov.quality')} testid="kpi-quality">
+          <Block title={t('korsatkich.quality')} testid="kpi-quality">
             {kpi.quality ? (
               <>
-                <Row label={t('olchov.good')}>{figure(kpi.quality.goodShare, percent)}</Row>
-                <Row label={t('olchov.unmarked')}>{kpi.quality.unmarked}</Row>
-                <Row label={t('olchov.returned')}>{t('olchov.outOf', { n: kpi.quality.calcsReturned, of: kpi.quality.calcs })}</Row>
-                <Row label={t('olchov.bigger')} hint={t('olchov.biggerHint')}>
-                  {t('olchov.outOf', { n: kpi.quality.bigger, of: kpi.quality.compared })}
+                <Row label={t('korsatkich.good')}>{figure(kpi.quality.goodShare, percent)}</Row>
+                <Row label={t('korsatkich.unmarked')}>{kpi.quality.unmarked}</Row>
+                <Row label={t('korsatkich.returned')}>{t('korsatkich.outOf', { n: kpi.quality.calcsReturned, of: kpi.quality.calcs })}</Row>
+                <Row label={t('korsatkich.bigger')} hint={t('korsatkich.biggerHint')}>
+                  {t('korsatkich.outOf', { n: kpi.quality.bigger, of: kpi.quality.compared })}
                 </Row>
               </>
             ) : (
@@ -110,13 +110,13 @@ export default async function AgentKpiPage({ searchParams }: { searchParams: Pro
           </Block>
 
           {'cost' in kpi && (
-            <Block title={t('olchov.cost')} testid="kpi-cost">
+            <Block title={t('korsatkich.cost')} testid="kpi-cost">
               {kpi.cost ? (
                 <>
-                  <Row label={t('olchov.spent')}>${kpi.cost.usd.toFixed(2)}</Row>
-                  <Row label={t('olchov.perConversation')}>{figure(kpi.cost.perConversation, (usd) => `$${usd.toFixed(3)}`)}</Row>
-                  <Row label={t('olchov.won')}>{t('olchov.wonOver', { usd: kpi.cost.usd.toFixed(2), n: kpi.cost.won })}</Row>
-                  {kpi.cost.unpriced > 0 && <p className="text-sm text-warn">{t('olchov.unpriced', { n: kpi.cost.unpriced })}</p>}
+                  <Row label={t('korsatkich.spent')}>${kpi.cost.usd.toFixed(2)}</Row>
+                  <Row label={t('korsatkich.perConversation')}>{figure(kpi.cost.perConversation, (usd) => `$${usd.toFixed(3)}`)}</Row>
+                  <Row label={t('korsatkich.won')}>{t('korsatkich.wonOver', { usd: kpi.cost.usd.toFixed(2), n: kpi.cost.won })}</Row>
+                  {kpi.cost.unpriced > 0 && <p className="text-sm text-warn">{t('korsatkich.unpriced', { n: kpi.cost.unpriced })}</p>}
                 </>
               ) : (
                 unread
@@ -172,35 +172,35 @@ function SeatBlocks({
 }) {
   return (
     <>
-      <Block title={t('olchov.funnel')} testid="kpi-funnel">
+      <Block title={t('korsatkich.funnel')} testid="kpi-funnel">
         {kpi.funnel
           ? kpi.funnel.map((row) => (
-              <Row key={row.step} label={t(`olchov.step.${row.step}`)}>
+              <Row key={row.step} label={t(`korsatkich.step.${row.step}`)}>
                 {row.n}
                 {row.fromPrevious?.value != null && (
-                  <span className="font-normal text-ink-500"> {t('olchov.fromPrevious', { pct: row.fromPrevious.value })}</span>
+                  <span className="font-normal text-ink-500"> {t('korsatkich.fromPrevious', { pct: row.fromPrevious.value })}</span>
                 )}
               </Row>
             ))
           : unread}
       </Block>
-      <Block title={t('olchov.results')} testid="kpi-results">
+      <Block title={t('korsatkich.results')} testid="kpi-results">
         {kpi.results ? (
           <>
-            <Row label={t('olchov.ltl')}>{cargo(kpi.results.ltl)}</Row>
-            <Row label={t('olchov.ftl')}>{cargo(kpi.results.ftl)}</Row>
-            <Row label={t('olchov.firstContact')}>{figure(kpi.results.firstContactMinutes, minutes)}</Row>
+            <Row label={t('korsatkich.ltl')}>{cargo(kpi.results.ltl)}</Row>
+            <Row label={t('korsatkich.ftl')}>{cargo(kpi.results.ftl)}</Row>
+            <Row label={t('korsatkich.firstContact')}>{figure(kpi.results.firstContactMinutes, minutes)}</Row>
             {kpi.beside?.m3 && (
-              <Row label={t('olchov.besideM3', { n: kpi.beside.m3.sellers })}>
-                {t('olchov.beside', { ai: `${kpi.beside.m3.ai} m³`, people: `${kpi.beside.m3.people} m³` })}
+              <Row label={t('korsatkich.besideM3', { n: kpi.beside.m3.sellers })}>
+                {t('korsatkich.beside', { ai: `${kpi.beside.m3.ai} m³`, people: `${kpi.beside.m3.people} m³` })}
               </Row>
             )}
             {kpi.beside?.firstContactMinutes && (
-              <Row label={t('olchov.besideContact', { n: kpi.beside.firstContactMinutes.sellers })}>
-                {t('olchov.beside', { ai: minutes(kpi.beside.firstContactMinutes.ai), people: minutes(kpi.beside.firstContactMinutes.people) })}
+              <Row label={t('korsatkich.besideContact', { n: kpi.beside.firstContactMinutes.sellers })}>
+                {t('korsatkich.beside', { ai: minutes(kpi.beside.firstContactMinutes.ai), people: minutes(kpi.beside.firstContactMinutes.people) })}
               </Row>
             )}
-            {!kpi.beside?.m3 && !kpi.beside?.firstContactMinutes && <p className="text-sm text-ink-500">{t('olchov.besideThin', { least: MIN_N })}</p>}
+            {!kpi.beside?.m3 && !kpi.beside?.firstContactMinutes && <p className="text-sm text-ink-500">{t('korsatkich.besideThin', { least: MIN_N })}</p>}
           </>
         ) : (
           unread

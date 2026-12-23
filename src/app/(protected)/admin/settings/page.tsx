@@ -45,6 +45,7 @@ const BAD_VALUE_TEXT: Partial<
     | 'badValueReadTier'
     | 'badValuePercent'
     | 'badValueDay'
+    | 'badValueOwnPage'
     | 'badValueOwnership'
     | 'badValueBigCustomer'
     | 'badValueSeatPay'
@@ -84,6 +85,10 @@ const BAD_VALUE_TEXT: Partial<
   agent_read_heavy_daily_limit: 'badValueReadLimit',
   agent_read_chat_daily_limit: 'badValueReadLimit',
   agent_read_first_tier: 'badValueReadTier',
+  agent_guard_mode: 'badValueOwnPage',
+  agent_reviewer_tier: 'badValueOwnPage',
+  agent_reviewer_strong_tier: 'badValueOwnPage',
+  agent_review_daily_limit: 'badValueOwnPage',
   agent_won_ownership: 'badValueOwnership',
   agent_big_customer_m3_month: 'badValueBigCustomer',
   agent_seat_pay: 'badValueSeatPay',

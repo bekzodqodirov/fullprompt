@@ -394,6 +394,53 @@ export function __pretendAgentAccountsBehind(): void {
   accountsReady = false;
 }
 
+let guardReady = false;
+let guardBehind = false;
+
+const guardSql = () => sql`
+  SELECT to_regclass('public.agent_reviews') IS NOT NULL
+     AND to_regclass('public.agent_guard_shadow') IS NOT NULL
+     AND to_regclass('public.agent_action_uses') IS NOT NULL AS ok`;
+
+/**
+ * Does 0162 exist — stage 3b's tables (docs/ai-toliq/qurish/STAGE-3B.md §3.2)? Cached TRUE only, chained after
+ * 0159's. Behind: a right the owner stored still holds a reply back (that table is 0159's), but no use is written, the
+ * checker reads nothing whatever its setting says, and the page says the server is waiting for its migration.
+ */
+export async function agentGuardReady(): Promise<boolean> {
+  if (guardBehind) return false;
+  if (guardReady) return true;
+  if (!(await agentEngineReady())) return false;
+  try {
+    return await agentGuardReadyOn(db);
+  } catch (err) {
+    logger.warn({ err }, '[agent] 0162 not checked');
+    return false;
+  }
+}
+
+/** The same answer on the caller's handle (#714; the `agentEngineReadyOn` idiom). */
+export async function agentGuardReadyOn(handle: Db | Tx): Promise<boolean> {
+  if (guardBehind) return false;
+  if (guardReady) return true;
+  if (!(await agentEngineReadyOn(handle))) return false;
+  const rows = await handle.execute<{ ok: boolean }>(guardSql());
+  guardReady = [...rows][0]?.ok === true;
+  return guardReady;
+}
+
+/** Tests: forget the cached answer (and any pretence below). */
+export function __forgetAgentGuardReady(): void {
+  guardReady = false;
+  guardBehind = false;
+}
+
+/** Tests: a server one migration behind 0162 — the probe answers «no» until forgotten. */
+export function __pretendAgentGuardBehind(): void {
+  guardBehind = true;
+  guardReady = false;
+}
+
 let measureReady = false;
 let measureBehind = false;
 

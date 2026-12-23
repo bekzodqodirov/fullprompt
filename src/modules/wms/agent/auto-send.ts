@@ -4,6 +4,7 @@ import { db, type Db, type Tx } from '../../platform/db/client';
 import {
   agentAutoChats,
   agentAutoConfig,
+  agentActionUses,
   agentAutoVerdicts,
   agentConfig,
   agentConversations,
@@ -56,6 +57,7 @@ import { complaintIn } from './complaint';
 import { chatMessages, toldInSilenceOf } from './context';
 import {
   agentAutoReady,
+  agentGuardReady,
   agentEngineReady,
   agentFullP1Ready,
   agentFullP2Ready,
@@ -74,6 +76,11 @@ import { isTashkentNight } from './send-step';
 import { sendWindowFor } from './send-window';
 import { cardRecipients, maySpeakForSeat } from './speakers';
 import { sendsToday } from './today';
+import { warehouseAddressTexts } from './kb';
+import { addressAnchorsOf, statesChinaAddress } from './policy';
+import { rightUsesOf, type RightUse } from './right-list';
+import { storedRights } from './rights';
+import { GS_REMINDER } from './seed-kb';
 import { isReadback, partsOf, partTexts, readingsOf } from './turn';
 import { CATEGORIES } from './tools';
 import { SYSTEM_REPLY_REASONS, type AnswerMark, type DraftPolicyJson, type NoteCode, type SystemReplyReason } from './types';
@@ -551,6 +558,19 @@ export async function autoFactsFor(
     loop: await autoLoopFact(d, opts.at),
     // The customer complains or asks for a person in his own words (P3, complaint.ts) — the stored burst, read now.
     complaint: complaintIn(await burstTexts(d)),
+    // What the reply performs, at his positions (stage 3b, rights.ts) — read NOW, so a row he changed while a reply
+    // counted down holds it.
+    rights: rightUsesOf(
+      {
+        actionTypes: actions.map((a) => (typeof a?.type === 'string' ? a.type : '?')),
+        tools,
+        ledger: ledgerLinesOf(policy.ledger),
+        systemAck: systemAckOf(policy),
+        honestLine: honestLineOf(policy),
+        chinaAddress: await statesOurChinaAddress(readings),
+      },
+      await storedRights(),
+    ),
     // His night setting, on the pool like every fact here — never inside the transaction that records the verdict.
     nightPrices: await readAgentNightPrices(),
     pressedToday: (await autoPressedToday(d.managerUserId, opts.now)) + queued.turns,
@@ -563,6 +583,12 @@ export async function autoFactsFor(
     calcNotes: calcRead?.cardNotes ?? [],
     calcNoteCodes: calcRead?.cardNoteCodes ?? [],
   };
+}
+
+/** The reply states one of OUR receiving addresses — the avia rule's own anchors (policy-input `policyFor`), every reading. */
+async function statesOurChinaAddress(readings: readonly string[]): Promise<boolean> {
+  const anchors = addressAnchorsOf(await warehouseAddressTexts(), [GS_REMINDER]);
+  return readings.some((r) => statesChinaAddress(r, anchors));
 }
 
 /**
@@ -1121,11 +1147,13 @@ async function pressOne(row: { draftId: string; digest: string | null }, now: Da
     await deferForCard(d, shownAt, holdSec, now, row.digest);
     return 'deferred';
   }
+  // What this press performs, for his check list (stage 3b) — asked for on the pool, before the approval's transaction.
+  const autoUses = (await agentGuardReady()) ? facts.rights : [];
   const { decideDraft } = await import('./decide');
   // A machine press: no actor in the audit row (nobody pressed), `via: 'auto'` in its `after`; the
   // decider is the holder, so `decided_by` and the action replay read the person whose account speaks.
   // The verdict becomes 'pressed' INSIDE the approval, as its last statement (decide `auto`).
-  const r = await decideDraft(await holderActor(d.managerUserId), d.id, 'send', { digest: row.digest, auto: true, autoAt: now }, { actorId: null });
+  const r = await decideDraft(await holderActor(d.managerUserId), d.id, 'send', { digest: row.digest, auto: true, autoAt: now, autoUses }, { actorId: null });
   if (r.ok) {
     await refreshCard(d.id);
     return 'pressed';
@@ -1514,6 +1542,13 @@ export async function autoChatTakenInTx(tx: Tx, managerUserId: string, peerId: b
   return conv?.humanUntil != null && conv.humanUntil.getTime() > now.getTime();
 }
 
+/** What a machine press performed, and whose chat it was — the rows of `agent_action_uses`. */
+export interface PressUses {
+  uses: readonly RightUse[];
+  managerUserId: string;
+  peerId: bigint;
+}
+
 /**
  * The verdict pressed — the approval transaction's LAST statement, a
  * compare-and-set on 'pressing': false when a stop moved the row first (⏸, a
@@ -1521,13 +1556,33 @@ export async function autoChatTakenInTx(tx: Tx, managerUserId: string, peerId: b
  * approval back. Inside the approval, so «pressed» and «approved and queued»
  * are one fact, and a stop that waits on this row finds it 'pressed'.
  */
-export async function settleAutoPressInTx(tx: Tx, draftId: string, at: Date): Promise<boolean> {
+export async function settleAutoPressInTx(tx: Tx, draftId: string, at: Date, done?: PressUses): Promise<boolean> {
   const rows = await tx
     .update(agentAutoVerdicts)
     .set({ state: 'pressed', pressedAt: at, outcome: null })
     .where(and(eq(agentAutoVerdicts.draftId, draftId), eq(agentAutoVerdicts.state, 'pressing')))
     .returning({ id: agentAutoVerdicts.draftId });
-  return rows.length > 0;
+  if (rows.length === 0) return false;
+  // «Nazoratda — har biri ro'yxatingizga tushadi» is a promise, so the row is written in the approval itself: a reply
+  // that went is on the list, and one that did not is not. An empty list writes nothing (0162 not there yet).
+  if (done && done.uses.length > 0) {
+    await tx
+      .insert(agentActionUses)
+      .values(
+        done.uses.map((u) => ({
+          draftId,
+          action: u.action,
+          position: u.position,
+          managerUserId: done.managerUserId,
+          peerId: done.peerId,
+          releasedBy: 'machine',
+          usedAt: at,
+          day: tashkentDay(at),
+        })),
+      )
+      .onConflictDoNothing();
+  }
+  return true;
 }
 
 /**

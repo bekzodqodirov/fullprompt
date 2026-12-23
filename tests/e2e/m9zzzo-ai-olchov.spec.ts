@@ -26,7 +26,7 @@ const PEER = `88${runId}`;
 const KEYS = ['agent_seat_user_id', 'agent_won_ownership', 'agent_seat_pay', 'agent_big_customer_m3_month'];
 
 interface Bundle {
-  agentAi: { olchov: { thin: string } };
+  agentAi: { korsatkich: { thin: string } };
   hodimlar: { seatCompany: string; seatShown: string; seatShownOpen: string };
 }
 // Russian is what the demo people read (their stored locale; ru is also the default).
@@ -104,7 +104,7 @@ test('the owner reads the AI’s figures: too few chats are said in words, never
   await expect(page).toHaveURL(/\/suhbatlar\/ai\/korsatkichlar/);
   await expect(page.getByTestId('kpi-days')).toBeVisible();
   const talk = page.getByTestId('kpi-talk');
-  await expect(talk.getByTestId('kpi-thin').first()).toContainText(before(ru.agentAi.olchov.thin));
+  await expect(talk.getByTestId('kpi-thin').first()).toContainText(before(ru.agentAi.korsatkich.thin));
   await expect(talk).not.toContainText('%');
   for (const block of ['kpi-funnel', 'kpi-results', 'kpi-quality', 'kpi-cost']) {
     await expect(page.getByTestId(block)).toBeVisible();
