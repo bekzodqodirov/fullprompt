@@ -13,6 +13,7 @@ import {
   tgAccounts,
   users,
 } from '../../platform/db/schema';
+import { isUuidShaped } from '../../platform/audit/fields';
 import { canLogInSql } from '../../platform/users/login';
 import { tashkentDay, tashkentDayStart } from '../../platform/time/tashkent';
 import { openRequests } from '../calc/service';
@@ -315,6 +316,19 @@ export function factSeenBySql(viewer: WebViewer) {
     OR EXISTS (SELECT 1 FROM agent_config ac WHERE ac.id = 1 AND ac.owner_user_id = ${viewer.id}::uuid))`;
 }
 
+/** A draft nobody has decided yet: what a card with ✅ ✏️ ❌ 🙋 is drawn from. */
+const LIVE_DRAFT = ['pending', 'editing'] as const;
+
+/**
+ * The card still stands on the page with its buttons. A press redraws the page only while it does (web-actions `run`):
+ * redrawn without it, the page would take the card away together with what the press had just said on it.
+ */
+export async function draftStillLive(draftId: string): Promise<boolean> {
+  if (!isUuidShaped(draftId)) return false;
+  const [d] = await db.select({ status: agentDrafts.status }).from(agentDrafts).where(eq(agentDrafts.id, draftId));
+  return d !== undefined && (LIVE_DRAFT as readonly string[]).includes(d.status);
+}
+
 /**
  * The page's three draft lists. «Kutilmoqda» = live drafts that are not a
  * question to him; «Savollar» = live drafts that ARE one (`needs_owner`), plus
@@ -348,7 +362,7 @@ export async function webDrafts(viewer: WebViewer, now = new Date()): Promise<{
       FROM agent_outbox w WHERE w.draft_id = ${agentDrafts}.id AND w.status IN ('agent', 'sending', 'parked'))`;
   const [liveRows, waitingRows, rememberRows] = await Promise.all([
     drafts()
-      .where(and(seen, inArray(agentDrafts.status, ['pending', 'editing'])))
+      .where(and(seen, inArray(agentDrafts.status, [...LIVE_DRAFT])))
       .orderBy(desc(agentDrafts.createdAt))
       .limit(LIST_CAP),
     drafts()

@@ -112,6 +112,25 @@ describe('the AI sotuvchi page’s runtime labels', () => {
 });
 
 /**
+ * A reply somebody — or the machine — approved while his page showed the old card (third check, P4). The refusal is
+ * read on THAT card, so a button it sends him to has to be one he can find: the machine's reply is taken back by the
+ * card's own ❌, a colleague's by «Bekor qilish» in another list. Both are quoted by their labels in each language.
+ */
+describe('a reply approved meanwhile: the refusal names a button that is there to press', () => {
+  it.each(Object.keys(BUNDLES))('%s', (locale) => {
+    const say = (path: string) => String(lookup(BUNDLES[locale]!, path));
+    for (const code of ['auto_pressed', 'auto_stop_pressed']) {
+      const said = say(`agentAi.${errorKey(code)}`);
+      expect(said, code).toContain(say('agentAi.reject'));
+      expect(said, code).not.toContain(say('crm.agentCancel'));
+    }
+    const going = say(`agentAi.${errorKey('not_live_going')}`);
+    expect(going).toContain(say('agentAi.waitingTitle'));
+    expect(going).toContain(say('crm.agentCancel'));
+  });
+});
+
+/**
  * The account picker is where a super_admin learns whose Telegram the cards will come to, and it named the account
  * holder alone — while on the AI's own number the pair chosen in «Kim javob beradi» decides (review of the fixes,
  * F15). The panel is quoted by its own label in each language, so a renamed panel cannot leave the sentence behind.

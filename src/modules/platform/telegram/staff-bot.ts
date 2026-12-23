@@ -983,21 +983,25 @@ function agentButtons(type: string, payload: Record<string, unknown>): BotButton
     const digest = typeof payload.digest === 'string' && /^[0-9a-f]{8}$/.test(payload.digest) ? payload.digest : null;
     const send = payload.blocked !== true && digest ? digest : null;
     const lastRow: BotButton[] = [{ text: '❌ Kerak emas', callback_data: `ag:r:${id}` }, { text: '🙋 Suhbat meniki', callback_data: `ag:h:${id}` }];
+    // His own word for it (2026-10-29): «O‘zim yozaman» read as «I will answer the customer myself». Not on a copy that
+    // hides the price from its reader (payload `noEdit`, stage 1b): that press is only ever refused, as on the page.
+    const edit: BotButton[] = payload.noEdit === true ? [] : [{ text: '✏️ O‘zgartirish', callback_data: `ag:e:${id}` }];
+    // Such a copy of a blocked card has nothing for its first row: a row with no button in it is not sent.
+    const drawn = (rows: BotButton[][]) => rows.filter((r) => r.length > 0);
     // «O'zi yuborish» counting down (0145, payload `autoAt`): ⏸ first — the press that keeps the reply his —
     // then the same ✅ with its digest, named for what it does now. A card with no ✅ never counts down.
     if (typeof payload.autoAt === 'string' && payload.autoAt !== '') {
       const first: BotButton[] = [{ text: '⏸ To‘xtat', callback_data: `ag:a:${id}` }];
       if (send) first.push({ text: '✅ Hozir yubor', callback_data: `ag:s:${id}:${send}` });
-      return [first, [{ text: '✏️ O‘zgartirish', callback_data: `ag:e:${id}` }], ...teach, lastRow];
+      return drawn([first, edit, ...teach, lastRow]);
     }
     const first: BotButton[] = [];
     if (send) first.push({ text: '✅ Yuborish', callback_data: `ag:s:${id}:${send}` });
-    // His own word for it (2026-10-29): «O‘zim yozaman» read as «I will answer the customer myself».
-    first.push({ text: '✏️ O‘zgartirish', callback_data: `ag:e:${id}` });
+    first.push(...edit);
     // A question the AI raised itself (payload `ask`, spec SPEC-P1-v2 §2.2): he answers the FACT and the AI writes
     // the customer's words — never under a question a forcing rule put to him (rail's price, the flight's address).
-    if (payload.ask === true) return [[{ text: '✍️ Savolga javob', callback_data: `ag:j:${id}` }], first, ...teach, lastRow];
-    return [first, ...teach, lastRow];
+    if (payload.ask === true) return drawn([[{ text: '✍️ Savolga javob', callback_data: `ag:j:${id}` }], first, ...teach, lastRow]);
+    return drawn([first, ...teach, lastRow]);
   }
   // The AI's question to a person (stage 1b P2, `agent/case-card.ts`): «✍️ Javob yozish» arms the one-text wait his
   // answer arrives in, «🙋 Suhbat meniki» takes the chat — both only while the case waits (payload `live`); an

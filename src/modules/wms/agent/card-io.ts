@@ -6,22 +6,23 @@ import { composeStaffMessage } from '../../platform/notifications/service';
 import { keyboardOf, STAFF_TEXT_CAP } from '../../platform/notifications/staff-html';
 import { editText } from '../../platform/telegram/send';
 import { buttonsFor } from '../../platform/telegram/staff-bot';
+import { clipUnits } from '../../platform/text/clip';
 import { autoCountingDown, autoPayload, withAutoLine } from './auto-card';
 import { destinationNote } from './calc-destination';
 import type { AutoCardState } from './auto-send';
 import { agentCardText, BLOCK_REMEDY, cardAsks, cardDrawsSend, cardExtra, cardTeaches, CardTooLong, digestBody, joinedBody, lessonRewritingNow, type CardInput } from './card';
-import { clock, doerFor, heldLine, personNames, placedLine, soleReader, type CardReader } from './card-reader';
+import { clock, doerFor, heldLine, LOST_WORDS_NOTE, lostWordsLine, personNames, placedLine, soleReader, type CardReader } from './card-reader';
 import { AUTO_OFF_CANCEL, readAgentConfig } from './config';
 import { anchorAgeWords, anchorMaxAgeMsFor } from './anchor-clock';
 import { handOf, placedWords } from './hand';
 import { HUMAN_TAKEOVER_HOURS } from './limits';
 import { systemCardLine, systemGlossUz } from './system-reply';
 import type { ComposedAction, DraftPolicyJson } from './types';
-import { CANCELLED_BY_HOLDER } from './web-thread';
+import { cancellable, CANCELLED_BY_HOLDER } from './web-thread';
 import { openCalcCapFor } from '../../platform/settings/calc-cap';
 import { outboxTurnRowFor } from './outbox-parts';
 import { MASKED_PRICE, maskMoney } from './numbers';
-import { digestTells, NO_KEY_LINE, priceWordsFor } from './seat-cards';
+import { digestTells, editHidesPrice, NO_KEY_LINE, priceWordsFor } from './seat-cards';
 import type { PolicyHit } from './policy';
 import { cardSightFor, mayApprove, seatSpeakers, type CardSight, type Speakers } from './speakers';
 import { sightWords } from './sight-words';
@@ -35,6 +36,21 @@ import { sightWords } from './sight-words';
  */
 
 export type DraftRow = typeof agentDrafts.$inferSelect;
+
+/** What an approved reply's row says of its leaving: the pump's next step, and the hour it was held to, where it was. */
+type Leaving = { nextStepAt: Date; releaseAt: Date | null };
+
+/**
+ * The approved reply a person may still stop (web-thread `cancellable`) — null once it may not be stopped, or when
+ * nothing of the draft was approved. «Bu qoralama endi faol emas», the refusal of a card that is over, was said of a
+ * price waiting for 08:00 too: whoever pressed ❌ or 🙋 on the old card read that nothing was left to stop, and the
+ * words went in the morning (third check, P4 and nit 3). Both doors ask here before they say it.
+ */
+export async function stoppableReply(draftId: string): Promise<Leaving | null> {
+  const o = await outboxTurnRowFor(draftId);
+  return o && cancellable(o) ? o : null;
+}
+
 /**
  * The draft's reply as the card reads it: one outbox row — a turn of several parts read as ONE (outbox-parts
  * `outboxTurnRowFor`: its head, the turn's status, and how many of its parts went, of how many). A plain row (no
@@ -51,6 +67,17 @@ const SECTION_WORDS: Record<string, string> = {
 function hhmm(d: Date): string {
   const t = new Date(d.getTime() + 5 * 3_600_000);
   return `${String(t.getUTCDate()).padStart(2, '0')}.${String(t.getUTCMonth() + 1).padStart(2, '0')} ${String(t.getUTCHours()).padStart(2, '0')}:${String(t.getUTCMinutes()).padStart(2, '0')}`;
+}
+
+/**
+ * When an approved reply leaves, as the bot's answers say it: the day with the hour — «08:30» alone, read at 23:00, does
+ * not say which morning — and no hour for the next minute. An hour only where the reply was HELD to one (the ✅'s night,
+ * or a hold the pump made: each writes `release_at` with the step): under Telegram's «wait 40 minutes», or in an hour
+ * whose places are full, the step is only when the row is looked at again, and the reply goes when the wait ends.
+ */
+export function leavesWords(o: Leaving, now: Date = new Date()): string {
+  if (o.nextStepAt.getTime() <= now.getTime() + 60_000) return 'yuborilmoqda';
+  return o.releaseAt && o.nextStepAt.getTime() <= o.releaseAt.getTime() ? `${hhmm(o.nextStepAt)} da ketadi` : 'navbatda turibdi';
 }
 
 /** The time of day in Tashkent, «17:47» — what the line about his own reply names. */
@@ -365,8 +392,19 @@ function actionFailWords(code: string | null | undefined, cap: number | null): s
 }
 
 /** Their own ✏️, opened on the AI page: where the box is, on either surface — and that the bot waits for nothing. */
-const PAGE_EDIT_LINE_WEB = '✏️ Karta sizda ochiq — matnni shu sahifadagi oynaga yozing. «✏️ O‘zgartirish» oynani ochadi va yopadi; oyna yopilsa, karta bo‘shaydi.';
 const PAGE_EDIT_LINE_BOT = '✏️ Karta sizda «AI sotuvchi» sahifasida ochiq — matnni o‘sha yerda yozing.';
+
+/**
+ * …on the page itself, with what leaving the box does (third check, nit 5): its own button gives the card back at once,
+ * and a tab simply closed tells the server nothing — the card is theirs to the end of the half hour, the same minute
+ * their colleague is told to wait for (card-reader `heldLine`).
+ */
+function pageEditLineWeb(until: Date | undefined): string {
+  return (
+    '✏️ Karta sizda ochiq — matnni shu sahifadagi oynaga yozing. «✏️ O‘zgartirish» oynani ochadi va yopadi: shu tugma bilan yopsangiz, karta darrov bo‘shaydi. ' +
+    `Sahifadan shunchaki chiqib ketsangiz, karta ${until ? `${clock(until)} gacha` : 'yarim soat'} sizda band turadi.`
+  );
+}
 
 /**
  * A waiting card's own words, told by whose they are (review F2d). The AI's rewrite after a lesson, and its reply to a
@@ -413,7 +451,7 @@ function statusLine(d: DraftRow, o: OutboxRow | null, opts: CardRenderOptions, s
         return opts.surface === 'web' ? '✍️ Botda savolga javob kutilmoqda — javobni botga yozing.' : ANSWER_STATUS_LINE;
       }
       // Opened with the page's box (`on: 'page'`): the bot waits for no text of his, and must not ask for one.
-      if (open.editing?.on === 'page') return opts.surface === 'web' ? PAGE_EDIT_LINE_WEB : PAGE_EDIT_LINE_BOT;
+      if (open.editing?.on === 'page') return opts.surface === 'web' ? pageEditLineWeb(handOf(d)?.until) : PAGE_EDIT_LINE_BOT;
       // He pressed ✏️ in the BOT — the words say where the text goes, never «the
       // customer's chat». A draft whose machine text could still go says so: its ✅
       // sends it (decide `decideDraft`).
@@ -623,18 +661,57 @@ const TITLES: Record<string, string> = {
 /** How much of our last message a crowded card keeps — it is the context of the decision, not the decision. */
 const LAST_OUT_SHOWN = 300;
 
+/**
+ * Who a crowded card speaks to: a reader who can shorten the reply with ✏️, one whose copy hides its price — he has no
+ * ✏️ (seat-cards `editHidesPrice`), so he is told whose job it is — and anybody at all once the card is closed.
+ */
+type CutReader = 'editor' | 'blind' | 'closed';
+
 /** What a crowded card says about the part it could not show — each names the part, never only «too long». */
 const CUT_WORDS = {
   lastOut: 'Oxirgi javobimiz kartaga sig‘madi — boshi ko‘rsatildi (to‘liqi Telegram chatida).',
-  ledgerLive: 'Kartada joy yo‘q — raqamlarning manbasi ko‘rsatilmadi, shuning uchun ✅ yo‘q. Qisqaroq matnni «✏️ O‘zgartirish» bilan yozing.',
-  ledger: 'Kartada joy yo‘q — raqamlarning manbasi ko‘rsatilmadi.',
-  replyLive: 'Javob juda uzun — kartaga sig‘maydi, ✅ yo‘q. Qisqaroq matnni «✏️ O‘zgartirish» bilan yozing.',
-  reply: 'Javob juda uzun — kartaga sig‘madi.',
-} as const;
+  ledger: {
+    editor: 'Kartada joy yo‘q — raqamlarning manbasi ko‘rsatilmadi, shuning uchun ✅ yo‘q. Qisqaroq matnni «✏️ O‘zgartirish» bilan yozing.',
+    blind: 'Kartada joy yo‘q — raqamlarning manbasi ko‘rsatilmadi, shuning uchun ✅ yo‘q. Narxi sizga ko‘rinmagani uchun qisqaroq matnni narxni ko‘radigan odam yozadi.',
+    closed: 'Kartada joy yo‘q — raqamlarning manbasi ko‘rsatilmadi.',
+  },
+  reply: {
+    editor: 'Javob juda uzun — kartaga sig‘maydi, ✅ yo‘q. Qisqaroq matnni «✏️ O‘zgartirish» bilan yozing.',
+    blind: 'Javob juda uzun — kartaga sig‘maydi, ✅ yo‘q. Narxi sizga ko‘rinmagani uchun qisqaroq matnni narxni ko‘radigan odam yozadi.',
+    closed: 'Javob juda uzun — kartaga sig‘madi.',
+  },
+} as const satisfies { lastOut: string; ledger: Record<CutReader, string>; reply: Record<CutReader, string> };
 
+/** The way out of a blocked card for a reader who may not rewrite it (card.ts `BLOCK_REMEDY` is everybody else's). */
+const BLIND_REMEDY =
+  '👉 Narxi sizga ko‘rinmagani uchun bu matnni siz o‘zgartira olmaysiz — uni narxni ko‘radigan odam tuzatadi. Mijozga Telegramda o‘zingiz yozsangiz, bu qoralama yopiladi.';
+
+/**
+ * A text cut to its start — `clipUnits`, never `slice`: half an emoji is refused by jsonb, the card is a `payload.text`
+ * written inside `createDraft`'s transaction, and the reply to the customer was lost with it (third check, P3's quote).
+ */
 function clipped(text: string, max: number): string {
   const t = text.trim();
-  return t.length > max ? `${t.slice(0, Math.max(0, max)).trimEnd()}…` : t;
+  return t.length > max ? `${clipUnits(t, max).trimEnd()}…` : t;
+}
+
+/** How much of a person's lost words the next card quotes — the card they stood on, closed above it, keeps them whole. */
+const LOST_SHOWN = 160;
+
+/**
+ * The stored notes as THIS reader reads them. One of them is about a person: «… yozgan matn mijozga KETMADI» names them
+ * and quotes what they wrote (card-reader `lostWordsLine`; third check, P3) — masked by the reader's sight BEFORE the
+ * cut, because half of a price is no figure to the mask — and it goes once a person has written over the machine's
+ * words. Found by its own text and not by its place: an older row holds fewer codes than notes.
+ */
+function notesOf(d: DraftRow, opts: CardRenderOptions, sight: CardSight): string[] {
+  const p = (d.policy ?? {}) as Partial<DraftPolicyJson>;
+  const lost = p.lostWords;
+  return (p.notes ?? []).flatMap((n) => {
+    if (n !== LOST_WORDS_NOTE || !lost) return [n];
+    if (placedWords(d) !== null) return [];
+    return [lostWordsLine(doerFor(lost.by, opts.reader), lost.kind, clipped(priceWordsFor(sight, lost.text.replace(/\s+/gu, ' ')), LOST_SHOWN))];
+  });
 }
 
 function tryCard(c: CardInput): string | null {
@@ -728,7 +805,7 @@ export function sightedInput(input: CardInput, sight: CardSight): CardInput {
  *     `submitOwnText` after its write, and a card is not a reason for either
  *     to fail — the title, the status and the note, with what of the reply fits.
  */
-function fitCard(input: CardInput, live: boolean): { text: string; tooLong: boolean } {
+function fitCard(input: CardInput, reader: CutReader): { text: string; tooLong: boolean } {
   const whole = tryCard(input);
   if (whole !== null) return { text: whole, tooLong: false };
   const lastOutCut = input.lastOut !== null && input.lastOut.trim().length > LAST_OUT_SHOWN;
@@ -740,11 +817,11 @@ function fitCard(input: CardInput, live: boolean): { text: string; tooLong: bool
     if (text !== null) return { text, tooLong: false };
   }
   if (input.ledger.length > 0) {
-    const text = tryCard({ ...crowded, ledger: [], customerLines: [], notes: [...crowded.notes, live ? CUT_WORDS.ledgerLive : CUT_WORDS.ledger] });
+    const text = tryCard({ ...crowded, ledger: [], customerLines: [], notes: [...crowded.notes, CUT_WORDS.ledger[reader]] });
     if (text !== null) return { text, tooLong: true };
   }
   // The reply is ≤ 700 by G4 and his own ≤ 4 000; a card this long carries a reply nobody may send from it.
-  const note = live ? CUT_WORDS.replyLive : CUT_WORDS.reply;
+  const note = CUT_WORDS.reply[reader];
   const cut = tryCard({
     ...input,
     reply: clipped(input.reply, 1500),
@@ -756,7 +833,7 @@ function fitCard(input: CardInput, live: boolean): { text: string; tooLong: bool
   });
   if (cut !== null) return { text: cut, tooLong: true };
   const head = [`${input.title} — ${input.customerLabel}`, ...(input.statusLine ? [input.statusLine] : []), `ℹ️ ${note}`, '', '✉️ Javob:'].join('\n');
-  return { text: `${head}\n${clipped(input.reply, STAFF_TEXT_CAP - 200 - head.length)}`.slice(0, STAFF_TEXT_CAP - 200), tooLong: true };
+  return { text: clipUnits(`${head}\n${clipped(input.reply, STAFF_TEXT_CAP - 200 - head.length)}`, STAFF_TEXT_CAP - 200), tooLong: true };
 }
 
 /**
@@ -779,6 +856,9 @@ export function renderDraftCardFull(
   // and `none` reads no money anywhere (`sightedInput`).
   const sight = opts.sight ?? 'all';
   const acts = (d.actions ?? []) as ComposedAction[];
+  // A reader whose copy hides the reply's price has no ✏️ on it (the bot's keyboard, the page's `canEdit`) — so no
+  // sentence of the card may send him to one (stage 1b).
+  const blind = opts.reader ? editHidesPrice(sight, opts.reader.id, d) : false;
   const input = (sendable: boolean): CardInput => ({
     customerLabel: card.customerLabel,
     title: d.kind === 'reply' && quotesCalcPrice(d) ? calcPriceTitle(d) : (TITLES[d.kind] ?? TITLES.reply!),
@@ -806,7 +886,7 @@ export function renderDraftCardFull(
       ...(card.calcLine && sight === 'all' ? [card.calcLine] : []),
       ...systemLines(p, o),
       ...afterSentLines(d),
-      ...(p.notes ?? []),
+      ...notesOf(d, opts, sight),
       ...(digestTells(sight, joinedBody(d), acts) ? [NO_KEY_LINE] : []),
       ...extraNotes,
     ],
@@ -820,18 +900,19 @@ export function renderDraftCardFull(
     lastOut: card.lastOut,
     customerLines: card.customerLines,
     // An editing draft's status line already says where to write.
-    remedy: d.status === 'editing' ? null : BLOCK_REMEDY[opts.surface ?? 'bot'],
+    remedy: d.status === 'editing' ? null : blind ? BLIND_REMEDY : BLOCK_REMEDY[opts.surface ?? 'bot'],
   });
   const drawn = (tooLong: boolean) => cardDrawsSend({ blocked: d.blocked || tooLong, status: d.status, ownText: d.finalBody !== null });
   // The mask goes in BEFORE the fit: «(narx — suhbatda)» is longer than most figures, and the card that is measured
   // is the one this reader gets — so its `tooLong`, and the ✅ that follows it, are this reader's own. What ✅ also does
   // is masked act by act (`sightedActionLines`), never as finished lines.
   const seen = (sendable: boolean): CardInput => ({ ...sightedInput(input(sendable), sight), actions: sightedActionLines(acts, sight) });
-  const first = fitCard(seen(drawn(false)), live);
+  const cutReader: CutReader = !live ? 'closed' : blind ? 'blind' : 'editor';
+  const first = fitCard(seen(drawn(false)), cutReader);
   // The fit took the ✅ away: the editing line above it must not still offer one — and a card counting
   // down to the machine's press must not promise to send what it cannot show (auto-card `autoCountingDown`).
   return first.tooLong && drawn(false) && (d.status === 'editing' || autoCountingDown(opts.auto, d, true))
-    ? fitCard(seen(false), live)
+    ? fitCard(seen(false), cutReader)
     : first;
 }
 
@@ -968,6 +1049,8 @@ export async function agentCardDrawer(
         ask: cardAsks(d) && !answeredNow(d),
         // «📝 Tuzatish» wherever the words are the machine's (§3.1) — gone, like ✍️, once the AI is rewriting.
         teach: knows && cardTeaches(d) && !answeredNow(d),
+        // Law 4: whoever may not read the reply's price may not rewrite it — no ✏️ on that copy.
+        noEdit: editHidesPrice(sight, readerId, d),
       }),
       // After he answered the agent's question himself and it went out, the
       // card offers to REMEMBER the answer (spec §7.1.4) — once.
@@ -981,7 +1064,7 @@ export async function agentCardDrawer(
 /** Everybody a card's own row names as having done something it tells — the ids `personNames` reads. */
 export function deedsOf(d: Pick<DraftRow, 'decidedBy' | 'policy'>): (string | null | undefined)[] {
   const p = (d.policy ?? {}) as Partial<DraftPolicyJson>;
-  return [d.decidedBy, p.ownText?.by, p.editing?.by, p.answering?.by, p.ownerAnswer?.by, p.fromAnswer?.by, p.fromLesson?.by];
+  return [d.decidedBy, p.ownText?.by, p.editing?.by, p.answering?.by, p.ownerAnswer?.by, p.fromAnswer?.by, p.fromLesson?.by, p.lostWords?.by];
 }
 
 /**

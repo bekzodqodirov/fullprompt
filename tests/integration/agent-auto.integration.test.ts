@@ -667,6 +667,29 @@ describe('a person on the card', () => {
     expect(await pressDueAutos(DUE)).toBe(0);
   });
 
+  it('his own words were waiting for his ✅ when the customer wrote again: the AI’s reply never goes by itself, nor the one after it — until he decides a card (third check, P3)', async () => {
+    const d = await drafted();
+    expect(await submitOwnText(actorOf(ownerId), d.id, 'Ha, olib kelamiz. Yukingiz nima?', { actorId: ownerId })).toMatchObject({ ok: true });
+
+    const next = await drafted();
+    expect((await db.select().from(agentDrafts).where(eq(agentDrafts.id, d.id)))[0]!.status).toBe('superseded');
+    // The same reply in a chat nobody had written in counts down (the first test above): the loss alone holds it.
+    expect(await verdictOf(next.id)).toMatchObject({ eligible: false, reasons: ['notes'], state: null, dueAt: null });
+    expect(await pressDueAutos(DUE)).toBe(0);
+
+    const third = await drafted();
+    expect(await verdictOf(third.id)).toMatchObject({ eligible: false, reasons: ['notes'], state: null, dueAt: null });
+    expect(await agentSweep(new Date(DUE.getTime() + 60_000))).toMatchObject({ autoPressed: 0 });
+    // What the customer got of all this: nothing.
+    expect(await db.select().from(agentOutbox).where(eq(agentOutbox.peerId, PEER))).toEqual([]);
+
+    // He has seen it and decided: the layer is itself again.
+    expect(await decideDraft(actorOf(ownerId), third.id, 'reject', {}, { actorId: ownerId })).toMatchObject({ ok: true });
+    const after = await drafted();
+    expect(await verdictOf(after.id)).toMatchObject({ eligible: true, reasons: [], state: 'waiting' });
+    expect(await pressDueAutos(DUE)).toBe(1);
+  });
+
   it('a colleague’s press is not his decision — it stops nothing', async () => {
     const d = await drafted();
     expect(await decideDraft(actorOf(otherId), d.id, 'reject', {}, { actorId: otherId })).toEqual({ ok: false, code: 'not_account_holder' });

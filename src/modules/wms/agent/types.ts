@@ -221,6 +221,13 @@ export interface DraftPolicyJson {
    * with this card.
    */
   waitingSince?: string;
+  /**
+   * What a PERSON had placed on the card this draft took the place of, and what never reached the customer (third
+   * check, P3): whose it was (null — placed before anybody recorded it), their words or their 💵, and the text. Each
+   * copy says it to its own reader (card-io `notesOf`), and it goes on to the next card the machine writes until a
+   * person decides one (drafts `lostWordsOf`). Written by `createDraft` alone.
+   */
+  lostWords?: { by: string | null; kind: 'words' | 'price'; text: string };
 }
 
 /**
@@ -276,6 +283,8 @@ export const NOTE_CODES = [
   'calc_file',
   /** calc-loop — his 💵 price draft: the price goes to the customer only, nothing to the deal card. */
   'price_only_customer',
+  /** drafts `createDraft` — the card took the place of words or a price a person had placed, and they did not go. */
+  'own_words_replaced',
 ] as const;
 
 export type NoteCode = (typeof NOTE_CODES)[number];

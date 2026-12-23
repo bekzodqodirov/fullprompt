@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { and, desc, eq, getTableColumns, inArray, sql } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
-import { agentConversations, agentDrafts, clients, notifications, tgChatRules, tgPeerPulls } from '../../platform/db/schema';
+import { agentConversations, agentDrafts, auditLog, clients, notifications, tgChatRules, tgPeerPulls } from '../../platform/db/schema';
 import { seesAllClients } from '../../platform/clients/card-door';
 import { logger } from '../../platform/logger';
 import { actorGrants } from '../../platform/rbac/authorize';
@@ -9,9 +9,9 @@ import { readAgentNightPrices, readAgentTalkHoldSec, type AgentNightPrices } fro
 import type { AgentOp as BotAgentOp } from '../../platform/telegram/staff-bot';
 import { phoneSiblingClients } from '../client-cabinet/service';
 import { hitWords, joinedBody } from './card';
-import { sightedActionLines } from './card-io';
+import { leavesWords, sightedActionLines, stoppableReply } from './card-io';
 import { answeredByWords, doerFor, heldWords, personNames, placedWordsRefusal } from './card-reader';
-import { agentOwnerConnected, agentRunning, readAgentConfig, setAgentMode, AgentConfigError } from './config';
+import { agentOwnerConnected, agentRunning, mayRunAgent, readAgentConfig, setAgentMode, AgentConfigError } from './config';
 import {
   AUTO_CONFIG_WORDS,
   AUTO_FEEDBACK_WORDS,
@@ -68,7 +68,7 @@ import { knownNamesForMask } from './style';
 import { knownNamesFor } from './chat-names';
 import { priceDraftFromText, type PriceDraftResult } from './calc-loop';
 import { withdrawRepliesFor } from './drafts';
-import { digestTells, NO_KEY_LINE, notifySeatCard, priceWordsFor } from './seat-cards';
+import { digestTells, editHidesPrice, NO_KEY_LINE, notifySeatCard, priceWordsFor } from './seat-cards';
 import { cardReaders, cardSightOf, mayApproveKnowledge, maySpeakForSeat, type CardSight } from './speakers';
 import { sightWords } from './sight-words';
 import { editAgentCopies, type AgentCopy } from './purge';
@@ -110,11 +110,11 @@ export interface PressAnswer {
   followUp?: string;
   /** A one-text wait the shell arms (and drops the other agent waits). */
   arm?: { kind: AgentWaitKind; payload: Record<string, string> };
-  /** Drop this wait (the press answered it). */
-  drop?: AgentWaitKind;
   /**
    * Drop the ✏️ wait — and the ✍️ wait (spec SPEC-P1-v2 §2.2) — only if it names THIS draft: a ✅, ❌ or 🙋 ended
-   * the edit or the answer it was armed for (C7).
+   * the edit or the answer it was armed for (C7). A press that ENDS a card never drops a wait by its kind alone: ❌
+   * and 🙋 did, and the words he had been asked for on another customer's card went down the ladder — the code lookup,
+   * the paid assistant — with nothing said (third check, P1).
    */
   dropEditOf?: string;
   /**
@@ -205,6 +205,15 @@ export const DECIDE_WORDS: Record<DecideRefusal, string> = {
   empty: "Javob bo'sh.",
 };
 
+/**
+ * The two refusals that send the presser to «✏️ O‘zgartirish», for one whose copy hides the reply's price and so draws
+ * no ✏️ (`editHidesPrice`, third check, nit 2): the same fact, and whose job the words are. Whole within a toast.
+ */
+const PRICE_BLIND_WORDS: Partial<Record<DecideRefusal, string>> = {
+  policy_block: 'Bu matn shunday yuborilmaydi. Narxi sizga ko‘rinmagani uchun uni siz o‘zgartira olmaysiz — narxni ko‘radigan odam tuzatadi.',
+  estimate_moved: 'Narx jadvali o‘zgardi — bu narx eskirdi, javob yuborilmadi. Narxi sizga ko‘rinmagani uchun yangisini narxni ko‘radigan odam yozadi.',
+};
+
 /** ✅ refused because the customer wrote again and no run will draft the newer message — he answers it. */
 export const SUPERSEDED_NO_DRAFT = 'Mijoz yana yozdi — bu javob ketmaydi. Yangi xabariga o‘zingiz javob bering.';
 
@@ -284,11 +293,6 @@ export const PRICE_PROMPT =
   '💵 Mijozga beriladigan narxni dollarda yozing (masalan 1250). Men uni mijoz tilida bitta jumla qilib qoralama tayyorlayman — bitim kartasiga hech narsa yozilmaydi, siz ✅ bosasiz.';
 export const PRICE_DRAFTED = '💵 Narx javobi tayyor — kartani tekshirib ✅ bosing.';
 
-function hhmm(d: Date): string {
-  const t = new Date(d.getTime() + 5 * 3_600_000);
-  return `${String(t.getUTCHours()).padStart(2, '0')}:${String(t.getUTCMinutes()).padStart(2, '0')}`;
-}
-
 async function deciderFor(userId: string) {
   const grants = await actorGrants(userId);
   return { id: userId, roles: grants.roles, permissions: grants.permissions };
@@ -331,9 +335,36 @@ async function heldBy(hand: DraftHand): Promise<string> {
   return heldWords(hand, (await personNames([hand.by])).get(hand.by) ?? null);
 }
 
+/** `PRICE_BLIND_WORDS` where they are the true ones; null — this presser may rewrite the reply, and is told how. */
+async function priceBlindWords(code: DecideRefusal, sight: CardSight, staffId: string, draftId: string): Promise<string | null> {
+  const words = PRICE_BLIND_WORDS[code];
+  if (!words || sight !== 'none') return null;
+  const [d] = await db
+    .select({ proposedBody: agentDrafts.proposedBody, finalBody: agentDrafts.finalBody, policy: agentDrafts.policy, kind: agentDrafts.kind })
+    .from(agentDrafts)
+    .where(eq(agentDrafts.id, draftId));
+  return d && editHidesPrice(sight, staffId, d) ? words : null;
+}
+
 /** Whose words the card already holds, by name — the text that came for it without ✏️ was not kept. */
 async function wordsHeldBy(by: string): Promise<string> {
   return placedWordsRefusal((await personNames([by])).get(by) ?? null);
+}
+
+/**
+ * What a card that is over says while its approved reply has not left — a price for 08:30, a reply on its pace. «Faol
+ * emas» alone read as «nothing is left to stop» to whoever pressed ❌ or 🙋 on a copy whose buttons outlived the
+ * colleague's ✅, and the words went in the morning (third check, nit 3). So: when they leave, and where they can be
+ * stopped — the page's own «Bekor qilish», and for somebody the page does not open for (the deputy), whom to ask.
+ * Null: nothing of the card waits any more. Whole within a toast's 190 characters.
+ */
+async function stillLeaving(actor: { id: string; roles: readonly string[] }, draftId: string): Promise<string | null> {
+  const reply = await stoppableReply(draftId);
+  if (!reply) return null;
+  const where = mayRunAgent(actor, await readAgentConfig())
+    ? 'Ketmasin desangiz: «Suhbatlar → AI sotuvchi» sahifasida, «Tasdiqlangan, hali ketmagan» ro‘yxatida «Bekor qilish»ni bosing.'
+    : 'Ketmasin desangiz, «AI sotuvchi» sahifasini ocha oladigan odamga ayting: «Bekor qilish» o‘sha yerda.';
+  return `Bu javob allaqachon tasdiqlangan — ${leavesWords(reply)}. ${where}`;
 }
 
 /** One press of an agent button. `staffId` is the chat's linked person — never an id from the button. */
@@ -345,7 +376,17 @@ export async function agentPress(staffId: string, op: AgentOp, id: string, diges
   // sight is his stored grants — the one his card was drawn in (decide `price_hidden` asks the same).
   const sight = cardSightOf(actor.permissions);
   const refusal = (code: DecideRefusal) => sightWords(DECIDE_WORDS[code], sight);
-  const refused = async (r: { code: DecideRefusal; hand?: DraftHand }) => (r.hand ? await heldBy(r.hand) : refusal(r.code));
+  const refused = async (r: { code: DecideRefusal; hand?: DraftHand }): Promise<{ words: string; leaving: boolean }> => {
+    const leaving = r.code === 'not_live' ? await stillLeaving(actor, id) : null;
+    const words = leaving ?? (r.hand ? await heldBy(r.hand) : ((await priceBlindWords(r.code, sight, staffId, id)) ?? refusal(r.code)));
+    return { words, leaving: leaving !== null };
+  };
+  // ✏️, ❌ and 🙋 on a card whose reply is on its way are told a place to go to — so the words stay in the chat too,
+  // where a toast is gone in seconds.
+  const refusedPress = async (r: { code: DecideRefusal; hand?: DraftHand }): Promise<PressAnswer> => {
+    const { words, leaving } = await refused(r);
+    return { toast: words.slice(0, 190), ...(leaving ? { reply: words } : {}) };
+  };
   switch (op) {
     case 's': {
       const r = await decideDraft(actor, id, 'send', { digest: digest ?? null }, ctx);
@@ -370,7 +411,7 @@ export async function agentPress(staffId: string, op: AgentOp, id: string, diges
         const words =
           r.code === 'superseded'
             ? sightWords(SUPERSEDED_WORDS[r.detail as SupersededDetail] ?? DECIDE_WORDS.superseded, sight)
-            : await refused(r);
+            : (await refused(r)).words;
         return {
           toast: words.slice(0, 190),
           reply: r.code === 'listener_behind' ? refusal('listener_behind') : undefined,
@@ -379,11 +420,11 @@ export async function agentPress(staffId: string, op: AgentOp, id: string, diges
       }
       const soon = !r.sendAt || r.sendAt.getTime() <= Date.now() + 60_000;
       // An edit he armed for this draft and did not use is over: the ✅ sent the card's words.
-      return { toast: soon ? '✅ Yuborilmoqda' : `✅ ${hhmm(r.sendAt!)} da ketadi`, dropEditOf: id };
+      return { toast: soon ? '✅ Yuborilmoqda' : `✅ ${leavesWords({ nextStepAt: r.sendAt!, releaseAt: r.sendAt! })}`, dropEditOf: id };
     }
     case 'e': {
       const r = await decideDraft(actor, id, 'edit', {}, ctx);
-      if (!r.ok) return { toast: (await refused(r)).slice(0, 190) };
+      if (!r.ok) return refusedPress(r);
       const [d] = await db.select({ finalBody: agentDrafts.finalBody, proposedBody: agentDrafts.proposedBody }).from(agentDrafts).where(eq(agentDrafts.id, id));
       // His words go as ONE message (turn `partsOf`): the box he copies from is the turn joined, never the card's
       // separator (stage 1b P1) — a separator pasted back would go to the customer as text.
@@ -401,14 +442,14 @@ export async function agentPress(staffId: string, op: AgentOp, id: string, diges
     case 'r':
     case 'h': {
       const r = await decideDraft(actor, id, op === 'r' ? 'reject' : 'human', {}, ctx);
-      if (!r.ok) return { toast: refusal(r.code).slice(0, 190) };
+      if (!r.ok) return refusedPress(r);
       // ❌ on a reply the machine approved took that reply back (decide `afterMachinePress`, fix pass A, C3).
       // …and a ✍️ armed for THIS draft is over too (spec §2.2): its question was decided.
-      if (op === 'r') return { toast: r.status === 'cancelled' ? AUTO_TAKEN_BACK_TOAST : '❌ Rad etildi', drop: 'agent_edit', dropEditOf: id };
+      if (op === 'r') return { toast: r.status === 'cancelled' ? AUTO_TAKEN_BACK_TOAST : '❌ Rad etildi', dropEditOf: id };
       const taken = await takeoverWords(r.withdrawn);
       // 🙋 on a reply the machine approved and could no longer take back: the chat is his — and he hears where it is.
       const toast = r.autoReply ? `${taken.toast} — ${AUTO_REPLY_GONE[r.autoReply]}` : taken.toast;
-      return { toast: toast.slice(0, 190), ...(taken.reply ? { reply: taken.reply } : {}), drop: 'agent_edit', dropEditOf: id };
+      return { toast: toast.slice(0, 190), ...(taken.reply ? { reply: taken.reply } : {}), dropEditOf: id };
     }
     case 'p': {
       return {
@@ -619,6 +660,19 @@ export const CASE_ANSWER_WORDS: Record<CaseAnswerRefusal, string> = {
 export const CASE_ANSWERED_ALREADY =
   '✍️ Bu savolga javob berilgan — AI mijozga javob yozmoqda. O‘zgartirmoqchi bo‘lsangiz: AI javobining kartasi kelganda undagi «🙋 Suhbat meniki»ni bosing, keyin mijozga o‘zingiz yozing.';
 
+/** The second half of a TYPED answer's refusal: where the question went says nothing of the words he has just written. */
+const CASE_ANSWER_LOST = 'Javobingiz yozilmadi.';
+
+/**
+ * …said only of words that were lost. A question answered already may be answered by THIS person — the bot's backlog
+ * handing his own answer over a second time — and «yozilmadi» would be false of it (`CASE_ANSWERED_ALREADY`), also
+ * after the AI has written the reply from it.
+ */
+async function answerWasLost(staffId: string, caseId: string, r: { code: CaseAnswerRefusal; status?: CaseStatus }): Promise<boolean> {
+  if (r.code !== 'not_live' || !r.status || r.status === 'answered') return false;
+  return (await readCase(caseId))?.answeredBy !== staffId;
+}
+
 /**
  * The CASE door refused (the ✍️ press, his typed answer), in words. A case that moved on is told by WHERE it went —
  * the line its card reads now (the edit may not have reached his copy yet) — and `answered` apart
@@ -685,13 +739,30 @@ export async function caseStillLive(staffId: string, caseId: string | undefined)
 }
 
 /**
+ * Who took the chat with 🙋 while this question stood in it — on its own card, or on the reply's card beside it, which
+ * closes the chat's questions with it. The case row names whoever ANSWERED and nobody else; the press is on the closed
+ * case's audit row, `takenOver` with the actor (decide `takeChatInTx`), the record the send step dates a 🙋 by. Null: it
+ * was closed by a line written in the customer's chat, which names nobody.
+ */
+async function caseTakenBy(caseId: string): Promise<string | null> {
+  const [row] = await db
+    .select({ by: auditLog.actorId })
+    .from(auditLog)
+    .where(and(eq(auditLog.entityType, 'agent_case'), eq(auditLog.entityId, caseId), sql`${auditLog.after}->>'takenOver' = 'true'`))
+    .orderBy(desc(auditLog.createdAt), desc(auditLog.id))
+    .limit(1);
+  return row?.by ?? null;
+}
+
+/**
  * Was it the COLLEAGUE of the pair who closed what this person is writing into — the reply (their ❌, 🙋 or ✅) or the
- * question (their answer was taken first)? Asked by the text slot once the wait's draft or case is no longer live
- * (review of the fixes, F13). «A dead wait lets a plain text go on down the ladder» was written when one person alone
- * could close a card: they knew, and their next text was about something else. Since two answer for the AI's number the
- * writer knows nothing of it, and their words became a code lookup or a question to the assistant. So a plain text goes
- * on to the card's own door here, which says in words where it went — what a swipe-reply always heard. A press of
- * their own, a line written in the customer's chat, the day's expiry: no colleague is named, and the ladder has it.
+ * question (their answer was taken first, or their 🙋 took the chat — third check, P2)? Asked by the text slot once
+ * the wait's draft or case is no longer live (review of the fixes, F13). «A dead wait lets a plain text go on down the
+ * ladder» was written when one person alone could close a card: they knew, and their next text was about something
+ * else. Since two answer for the AI's number the writer knows nothing of it, and their words became a code lookup or a
+ * question to the assistant. So a plain text goes on to the card's own door here, which says in words where it went —
+ * what a swipe-reply always heard. A press of their own, a line written in the customer's chat, the day's expiry: no
+ * colleague is named, and the ladder has it.
  */
 export async function closedByColleague(staffId: string, wait: { draftId?: string; caseId?: string }): Promise<boolean> {
   if (wait.draftId) {
@@ -702,7 +773,9 @@ export async function closedByColleague(staffId: string, wait: { draftId?: strin
     return !!d && d.by !== null && d.by !== staffId && (await maySpeakForSeat(staffId, d.managerUserId));
   }
   const c = wait.caseId ? await readCase(wait.caseId) : null;
-  return !!c && c.answeredBy !== null && c.answeredBy !== staffId && (await maySpeakForSeat(staffId, c.managerUserId));
+  if (!c || c.answeredBy === staffId) return false;
+  const by = (c.status === 'closed' ? await caseTakenBy(c.id) : null) ?? c.answeredBy;
+  return by !== null && by !== staffId && (await maySpeakForSeat(staffId, c.managerUserId));
 }
 
 /** «✅ Tarif to'g'ri»'s answers (spec SPEC-P1-v2 §1.6, tariff-watch `confirmTariff`). */
@@ -788,6 +861,8 @@ export function ownTextPlaced(actions: readonly ComposedAction[], sight: CardSig
  * text went nowhere: «faol emas» alone left him wondering whether it was kept.
  */
 export const OWN_TEXT_NOT_LIVE = 'Bu qoralama endi faol emas — matningiz hech qayerga yozilmadi.';
+/** …the same after the hour a colleague's approved reply leaves at (`stillLeaving`). */
+const OWN_TEXT_NOWHERE = 'Matningiz hech qayerga yozilmadi.';
 
 /**
  * His typed text, for the agent: a reply (swipe) to an agent card names its
@@ -818,7 +893,7 @@ export async function agentText(
     const r = await storeCaseAnswer(actor, target.payload.caseId ?? '', text, messageId ?? null, ctx);
     if (!r.ok) {
       if (r.contact) return { text: answerContactWords(r.contact, 'take') };
-      return { text: caseAnswerWords(r) };
+      return { text: `${caseAnswerWords(r)}${(await answerWasLost(staffId, target.payload.caseId ?? '', r)) ? ` ${CASE_ANSWER_LOST}` : ''}` };
     }
     return { text: (await mayApproveKnowledge(staffId, r.managerUserId)) ? CASE_ANSWER_TAKEN : ANSWER_TAKEN_NO_KB };
   }
@@ -834,7 +909,11 @@ export async function agentText(
     // His text stays in his own chat — said, so he does not think it is on the card.
     if (!r.ok && r.hand) return { text: `${await heldBy(r.hand)} Matningiz kartaga qo‘yilmadi.` };
     if (!r.ok && r.wordsBy) return { text: await wordsHeldBy(r.wordsBy) };
-    if (!r.ok) return { text: r.code === 'not_live' ? OWN_TEXT_NOT_LIVE : sightWords(DECIDE_WORDS[r.code], cardSightOf(actor.permissions)) };
+    if (!r.ok && r.code === 'not_live') {
+      const going = await stillLeaving(actor, draftId);
+      return { text: going ? `${going} ${OWN_TEXT_NOWHERE}` : OWN_TEXT_NOT_LIVE };
+    }
+    if (!r.ok) return { text: sightWords(DECIDE_WORDS[r.code], cardSightOf(actor.permissions)) };
     // A ✅ only where the card draws one (C9): «tekshirib ✅ bosing» promised it over a text
     // the owner subset had blocked, and the card's ✅ was an edited message somewhere above.
     if (r.blocked || !r.digest) return { text: ownTextBlocked(r.blocks ?? []) };

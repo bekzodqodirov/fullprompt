@@ -214,6 +214,12 @@ describe('the payload the keyboard is drawn from (card `cardExtra`, auto-card `a
     });
   });
 
+  it('noEdit is written on every card, said or not: a payload is merged over the last one’s, so a key left out keeps ✏️ off the next draft too (third check, nit 2)', () => {
+    const card = { id: ID, body: 'x', actions: [], blocked: false, live: true, kind: 'reply' };
+    expect(cardExtra(card)).toHaveProperty('noEdit', false);
+    expect(cardExtra({ ...card, noEdit: true })).toHaveProperty('noEdit', true);
+  });
+
   it('autoSent once the machine pressed an approved reply, autoBad once he said 👎', () => {
     const approved = { status: 'approved', finalBody: null };
     expect(extra(auto({ state: 'pressed' }), approved, false)).toMatchObject({ autoAt: null, autoSent: true, autoBad: false });
@@ -267,6 +273,17 @@ describe('the keyboard per state (staff-bot `agentButtons`)', () => {
     const today = [['✅ Yuborish', '✏️ O‘zgartirish'], ['❌ Kerak emas', '🙋 Suhbat meniki']];
     expect(labels(buttonsFor('AgentDraft', { ...base, autoAt: null }))).toEqual(today);
     expect(labels(buttonsFor('AgentDraft', base))).toEqual(today);
+  });
+
+  it('a copy that hides the price from its reader (`noEdit`): every state without «✏️ O‘zgartirish», and no row left empty (third check, nit 2)', () => {
+    const blind = { ...base, noEdit: true };
+    const last = ['❌ Kerak emas', '🙋 Suhbat meniki'];
+    expect(labels(buttonsFor('AgentDraft', blind))).toEqual([['✅ Yuborish'], last]);
+    expect(labels(buttonsFor('AgentDraft', { ...blind, autoAt: DUE.toISOString() }))).toEqual([['⏸ To‘xtat', '✅ Hozir yubor'], last]);
+    expect(labels(buttonsFor('AgentDraft', { ...blind, ask: true }))).toEqual([['✍️ Savolga javob'], ['✅ Yuborish'], last]);
+    expect(labels(buttonsFor('AgentDraft', { ...blind, blocked: true }))).toEqual([last]);
+    expect(labels(buttonsFor('AgentDraft', { ...blind, blocked: true, ask: true }))).toEqual([['✍️ Savolga javob'], last]);
+    expect(labels(buttonsFor('AgentDraft', { ...base, noEdit: false }))[0]).toEqual(['✅ Yuborish', '✏️ O‘zgartirish']);
   });
 
   it('a closed card the machine sent: «👎 Xato edi», once — then nothing', () => {

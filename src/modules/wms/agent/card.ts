@@ -1,6 +1,7 @@
 import { serverMac } from '../../platform/auth/server-mac';
 import { logger } from '../../platform/logger';
 import { CUT_MARK, STAFF_TEXT_CAP } from '../../platform/notifications/staff-html';
+import { clipUnits } from '../../platform/text/clip';
 import type { UnverifiableNumeral } from './digits';
 import type { AgentLocale, ScriptName } from './locale';
 import type { LedgerEntry, NumberKind } from './numbers';
@@ -216,7 +217,8 @@ export function agentCardText(c: CardInput): string {
     const line = lines[i]!;
     if (used + line.length + 1 > room) {
       const left = room - used - CUT_MARK.length - 4;
-      if (left > 40) kept.unshift(`${line.slice(0, left)}…`);
+      // `clipUnits`, never `slice`: half an emoji is refused by jsonb, and the draft goes with its card (card-io `clipped`).
+      if (left > 40) kept.unshift(`${clipUnits(line, left)}…`);
       kept.unshift(`│ ${CUT_MARK}`);
       break;
     }
@@ -359,6 +361,8 @@ export function cardExtra(draft: {
   ask?: boolean;
   /** The card's words are the machine's (`cardTeaches`): it offers «📝 Tuzatish» (spec SPEC-P1-v2 §3.1). */
   teach?: boolean;
+  /** This reader's copy hides the reply's price, so he may not rewrite it (seat-cards `editHidesPrice`): no «✏️». */
+  noEdit?: boolean;
 }) {
   return {
     draftId: draft.id,
@@ -372,6 +376,8 @@ export function cardExtra(draft: {
     // Always written too (§3.1): 📝 is drawn on a card that is no longer live as well (a reply that went, the
     // «remember this answer» card), so it is its own key and never read off `live`.
     teach: draft.teach === true,
+    // …and this: the next draft's words may hide nothing, and its card takes this one's message over.
+    noEdit: draft.noEdit === true,
     autoAt: draft.auto?.autoAt ?? null,
     autoSent: draft.auto?.autoSent === true,
     autoBad: draft.auto?.autoBad === true,

@@ -67,6 +67,8 @@ export type AgentErrorCode =
   | PriceRefusal
   // «✅ Tarif to'g'ri» (0148, tariff-watch `confirmTariff`).
   | TariffConfirmRefusal
+  // `not_live` about a reply approved a moment ago and still on its way (web-actions `overAs`).
+  | 'not_live_going'
   // `superseded` as the press found it (decide `redraftNewest`) — web-actions `SUPERSEDED_ERROR`.
   | 'superseded_no_draft'
   | 'superseded_capped'
@@ -102,6 +104,8 @@ export type AgentErrorCode =
   // «empty» there is an answer's, and a question already answered is its own sentence, never «not live».
   | `case_${CaseAnswerRefusal}`
   | 'case_answered'
+  // Its 🙋 on a question that is over (web-actions `agentCaseTakeAction`) — the ✍️'s own words end with «javobingiz».
+  | 'case_over'
   | 'unknown';
 
 export const ERROR_KEYS: Record<AgentErrorCode, string> = {
@@ -124,6 +128,7 @@ export const ERROR_KEYS: Record<AgentErrorCode, string> = {
   not_account_holder: 'errors.not_account_holder',
   agent_off: 'errors.agent_off',
   not_live: 'errors.not_live',
+  not_live_going: 'errors.not_live_going',
   editing: 'errors.editing',
   stale_card: 'errors.stale_card',
   policy_block: 'errors.policy_block',
@@ -240,6 +245,7 @@ export const ERROR_KEYS: Record<AgentErrorCode, string> = {
   case_contact: 'errors.case_contact',
   case_masked: 'errors.case_masked',
   case_answered: 'errors.case_answered',
+  case_over: 'errors.case_over',
   unknown: 'errors.unknown',
 };
 

@@ -19,6 +19,8 @@ import {
   users,
 } from '@/modules/platform/db/schema';
 import { getSetting, setSetting } from '@/modules/platform/settings/service';
+import { agentPress } from '@/modules/wms/agent/bot-door';
+import { cardDigest, digestBody } from '@/modules/wms/agent/card';
 import { __restoreAgentConfig, readAgentConfig, type AgentConfig } from '@/modules/wms/agent/config';
 import { decideDraft } from '@/modules/wms/agent/decide';
 import { agentRowById, sendFactsFor } from '@/modules/wms/agent/outbox-store';
@@ -274,6 +276,20 @@ describe('the night (his Q14 ⭐, S2)', () => {
     expect(o!.queuedAt.getTime()).toBe(night.getTime());
     expect(o!.nextStepAt.getTime()).toBe(morning.getTime());
     expect(o!.releaseAt?.getTime(), 'the approval’s age counts from the morning').toBe(morning.getTime());
+  });
+
+  it('and the toast names the DAY with the hour — «08:30» read at 23:30 does not say which morning (third check)', async () => {
+    const night = new Date('2026-11-02T18:30:00Z'); // 23:30 Tashkent
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(night);
+    await db.update(tgAccountGuard).set({ agentPumpAt: night, caughtUpAt: night }).where(eq(tgAccountGuard.accountId, accountId));
+    await db.update(agentConfig).set({ startedAt: new Date(night.getTime() - 30 * 86_400_000) }).where(eq(agentConfig.id, 1));
+    const { tgId } = await inbound({ sentAt: new Date(night.getTime() - 3 * 3_600_000) });
+    const draftId = await pendingDraft(tgId);
+    const [d] = await db.select().from(agentDrafts).where(eq(agentDrafts.id, draftId));
+    const out = await agentPress(ownerId, 's', draftId, cardDigest(digestBody(d!), (d!.actions ?? []) as unknown[]));
+    expect(out.toast).toBe('✅ 03.11 08:30 da ketadi');
+    expect((await outboxOf(draftId))!.nextStepAt.toISOString()).toBe('2026-11-03T03:30:00.000Z');
   });
 
   it('by day the press holds nothing and records no release', async () => {

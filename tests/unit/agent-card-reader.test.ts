@@ -3,7 +3,18 @@ import { join } from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { AGENT_WAIT_TTL_MS } from '@/modules/platform/telegram/agent-bot';
-import { answerHead, answeredByWords, doerFor, heldLine, heldWords, placedLine, placedWordsRefusal, soleReader, type CardReader } from '@/modules/wms/agent/card-reader';
+import {
+  answerHead,
+  answeredByWords,
+  doerFor,
+  heldLine,
+  heldWords,
+  lostWordsLine,
+  placedLine,
+  placedWordsRefusal,
+  soleReader,
+  type CardReader,
+} from '@/modules/wms/agent/card-reader';
 import { HAND_MS, handMark, handOf, heldByOther } from '@/modules/wms/agent/hand';
 import { speakersOf } from '@/modules/wms/agent/speakers';
 
@@ -72,6 +83,16 @@ describe('who a line of the card names', () => {
     expect(answeredByWords({ name: 'Sardor' })).toContain('Sardor yozgan matn turibdi');
     expect(answeredByWords({ name: 'Q'.repeat(50) }).length).toBeLessThanOrEqual(190);
   });
+
+  it('what a person wrote and never went: whose, that it did NOT go, and how a price comes back (third check, P3)', () => {
+    expect(lostWordsLine('you', 'words', 'Ertaga yozamiz')).toBe('Siz yozgan matn mijozga KETMADI: «Ertaga yozamiz». Tasdiqlanib ulgurmadi — AI yangi javob yozdi.');
+    expect(lostWordsLine({ name: 'Sardor' }, 'words', 'Ertaga yozamiz')).toContain('Sardor yozgan matn mijozga KETMADI');
+    expect(lostWordsLine({ name: null }, 'words', 'Ertaga yozamiz')).toContain('Kartaga qo‘lda yozilgan matn mijozga KETMADI');
+    // 💵 stands under the card the VED's answer came on, and that card went to one of the pair: only its presser is told to press.
+    expect(lostWordsLine('you', 'price', '1 250 $')).toContain('«💵 Narx yozaman»ni qayta bosing');
+    expect(lostWordsLine({ name: 'Sardor' }, 'price', '1 250 $')).toContain('«💵 Narx yozaman» bilan qayta yoziladi');
+    expect(lostWordsLine({ name: 'Sardor' }, 'price', '1 250 $')).not.toContain('bosing');
+  });
 });
 
 describe('whose hands a draft is in', () => {
@@ -117,7 +138,7 @@ const SAID_TO_HIM: Readonly<Record<string, { n: number; why: string }>> = {
   },
   'card-reader.ts': { n: 1, why: '`answerHead` for «you»' },
   'case-answer-job.ts': { n: 2, why: 'the answerer’s own copy of the notice (`doerFor`)' },
-  'bot-door.ts': { n: 6, why: 'the bot’s answer to the person who has just pressed or typed — in his own chat' },
+  'bot-door.ts': { n: 7, why: 'the bot’s answer to the person who has just pressed or typed — in his own chat (the seventh, «Javobingiz yozilmadi.»: to whoever typed it over a case a colleague had closed, `answerWasLost`)' },
   'owner-answer.ts': { n: 3, why: 'the refusal of the words he has just typed, in his own chat' },
   'jobs.ts': { n: 1, why: 'the half-hour reminder asks whoever reads it to answer — an instruction, no deed' },
   'holding.ts': { n: 1, why: 'said to the CUSTOMER about the customer’s question' },

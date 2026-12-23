@@ -89,6 +89,29 @@ export function placedWordsRefusal(name: string | null): string {
   return `✋ Kartada ${name ?? 'hamkasbingiz'} yozgan matn turibdi — sizning matningiz uning ustiga yozilmadi. O‘zgartirmoqchi bo‘lsangiz: «✏️ O‘zgartirish»ni bosing, o‘sha matn keladi, keyin o‘zingiznikini yozing.`;
 }
 
+/** The stored note beside `policy.lostWords` — what the gate counts; every copy reads the sentence below in its place. */
+export const LOST_WORDS_NOTE = 'Kartaga qo‘lda yozilgan matn yoki narx mijozga ketmadi.';
+
+/**
+ * …and that sentence (third check, P3): the AI's newer reply took the place of a card a person had written on, so the
+ * new card says whose words or price it was, that they did NOT go, and what they were. The quote stands beside
+ * «KETMADI» and the AI's reply is named after it: the other way round the quoted words read as the AI's. The cause is
+ * the AI's reply and never «mijoz yana yozdi» — a price typed while the AI was still writing has no new line behind it.
+ * 💵 is a button of the bot, and of whoever the VED's answer went to: the other person is told how a price comes back,
+ * not told to press it.
+ */
+export function lostWordsLine(by: Doer, kind: 'words' | 'price', quote: string): string {
+  const what = kind === 'price' ? 'narx' : 'matn';
+  const whose = by === 'you' ? `Siz yozgan ${what}` : by.name ? `${by.name} yozgan ${what}` : `Kartaga qo‘lda yozilgan ${what}`;
+  const again =
+    kind !== 'price'
+      ? ''
+      : by === 'you'
+        ? ' Narx kerak bo‘lsa, botdagi «💵 Narx yozaman»ni qayta bosing.'
+        : ' Narx kerak bo‘lsa, u botdagi «💵 Narx yozaman» bilan qayta yoziladi.';
+  return `${whose} mijozga KETMADI: «${quote}». Tasdiqlanib ulgurmadi — AI yangi javob yozdi.${again}`;
+}
+
 /** …and of a ✍️ pressed on it from an older copy: there is nothing left for the AI to write (card `cardAsks`). */
 export function answeredByWords(by: Doer): string {
   const whose = by === 'you' ? 'o‘zingiz' : (by.name ?? 'odam');

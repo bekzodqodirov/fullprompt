@@ -285,6 +285,18 @@ describe('a crowded card leaves out what it can, in order, and never throws (rev
     expect(full.text.startsWith('🤖 Javob qoralamasi — GS777 · Ali Valiyev')).toBe(true);
   });
 
+  it('…and never through an emoji: half of one is refused by jsonb, so the writer would fail on that very card', () => {
+    // A reply longer than the room it is left, and the same one character later: the last cut halves one of the two.
+    for (const shift of ['', 'x']) {
+      const finalBody = `${shift}${'🙂'.repeat(1990)}`;
+      const full = renderDraftCardFull(crowded({ finalBody, notes: ['N'.repeat(3800)] }), null);
+      expect(full.tooLong).toBe(true);
+      expect(full.text).toContain(`✉️ Javob:\n${shift}🙂`);
+      expect(full.text).not.toContain(finalBody);
+      expect(full.text.isWellFormed(), JSON.stringify(shift)).toBe(true);
+    }
+  });
+
   it('an editing card the fit took the ✅ from does not offer the AI’s ✅ in its status line', () => {
     const text = renderDraftCard(row({ status: 'editing', proposedBody: 'Ш'.repeat(3800) }), null);
     expect(text).toContain('✏️ Matnni shu botga yozing (mijozning chatiga emas) — keyin ✅ chiqadi.');

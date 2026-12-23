@@ -55,7 +55,8 @@ import { CATEGORY_KEYS, errorKey } from './labels';
  * code; nothing here prints a code). Inputs are CONTROLLED and survive a
  * refusal: React resets an uncontrolled form after its action, and a typed
  * reply that vanished on «policy_block» is the round-49 complaint (#463).
- * No `router.refresh()`: every action revalidates the page itself (#1242).
+ * No `router.refresh()`: every action revalidates the page itself (#1242) — but for a press on a card that is over,
+ * whose sentence would leave the screen with the card (web-actions `run`).
  */
 
 /**
@@ -271,8 +272,10 @@ export function DraftActions({
 /**
  * «Savollar»'s two buttons on a question the AI put to a person (stage 1b P2) — the bot's own doors: ✍️ his answer
  * (case-answer `storeCaseAnswer`, refused in the same words as in the bot) and 🙋 the chat (decide `takeCaseChat`).
- * The box is controlled and survives a refusal (#463); the page revalidates itself (#1242). A taken chat leaves the
- * list with its card — the card going is the outcome; an answer stays, drawn as answered, with the line saying so.
+ * The box is controlled and survives a refusal (#463) — one with words in it stands even when the page draws the
+ * question answered meanwhile: a colleague was quicker, and what he typed is not thrown away. An answer stays, drawn as
+ * answered, with the line saying so. A chat taken closes the question, and the page is left as it is (web-actions
+ * `agentCaseTakeAction`): the line saying for how long the chat is his stands where the buttons were.
  */
 export function CaseActions({
   caseId,
@@ -290,9 +293,18 @@ export function CaseActions({
   const { pending, error, note, run } = useAction();
   const [text, setText] = useState('');
   const [done, setDone] = useState<string | null>(null);
+  const [taken, setTaken] = useState(false);
+  // The question closed with his 🙋, so the page would take neither button any more.
+  if (taken) {
+    return (
+      <p className="text-sm text-good" data-testid="agent-case-done">
+        {t('caseTaken', { hours: takeHours })}
+      </p>
+    );
+  }
   return (
     <div className="space-y-2" data-testid="agent-case-actions">
-      {answerable && (
+      {(answerable || text !== '') && (
         <>
           <label className="label" htmlFor={`case-${caseId}`}>
             {t('caseAnswerLabel')}
@@ -333,7 +345,7 @@ export function CaseActions({
             className="btn-secondary"
             disabled={pending}
             data-testid="agent-case-take"
-            onClick={() => run(() => agentCaseTakeAction(caseId), () => setDone(t('caseTaken', { hours: takeHours })))}
+            onClick={() => run(() => agentCaseTakeAction(caseId), () => setTaken(true))}
           >
             {t('caseTake')}
           </button>

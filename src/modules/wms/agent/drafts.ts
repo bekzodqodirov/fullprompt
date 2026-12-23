@@ -8,14 +8,14 @@ import { autoPayload } from './auto-card';
 import { countdownMayRide, countingDownSql, recordAutoVerdictInTx, settleSupersededAuto, type AutoPlan } from './auto-send';
 import { cardAsks, cardDrawsSend, cardExtra, cardTeaches, digestBody, joinedBody } from './card';
 import { deedsOf, renderDraftCardFull, type DraftRow } from './card-io';
-import { personNames, soleReader } from './card-reader';
+import { LOST_WORDS_NOTE, personNames, soleReader } from './card-reader';
 import { lockCaseForRelay, lockCases, markCaseRelayed, pointCaseHolding, pointCaseRelay } from './cases';
 import { agentAutoReady } from './config';
 import { bindMoved, chatIdentity, identityLabel, type AgentContext } from './context';
 import { cardSightFor, mayApprove, recipientsOf, seatSpeakers, type CardSight } from './speakers';
 import { estimatesStand } from './estimate-check';
-import { handRanOut } from './hand';
-import { digestTells, notifySeatCard, priceWordsFor } from './seat-cards';
+import { handRanOut, placedWords } from './hand';
+import { digestTells, editHidesPrice, notifySeatCard, priceWordsFor } from './seat-cards';
 import { draftsOf, OUTBOX_WAITING, partKindSql, withdrawWaitingLoneLines } from './outbox-parts';
 import type { PolicyMemory } from './policy-input';
 import type { PolicyResult } from './policy';
@@ -297,6 +297,25 @@ async function waitHandedOn(tx: Tx, live: { id: string; policy: unknown; created
 }
 
 /**
+ * What a person had placed on the card a MACHINE's draft takes the place of (third check, P3): their ✏️ words or their
+ * 💵 — replaced in silence they read as sent, and the person learned from the customer that they had not been. `fresh`
+ * = placed on that very card: the new one says so and RINGS, a message of its own. A card nobody decided that said it
+ * already hands the mark on without a second ring: the customer's next «alo?» replaces it too, and with the mark gone
+ * the machine would press over a sentence nobody has read.
+ */
+function lostWordsOf(live: {
+  kind: string;
+  finalBody: string | null;
+  proposedBody: string | null;
+  policy: unknown;
+}): { words: NonNullable<DraftPolicyJson['lostWords']>; fresh: boolean } | null {
+  const placed = placedWords(live);
+  if (placed) return { fresh: true, words: { by: placed.by, kind: live.kind === 'price' ? 'price' : 'words', text: joinedBody(live) } };
+  const told = ((live.policy ?? {}) as Partial<DraftPolicyJson>).lostWords;
+  return told ? { fresh: false, words: told } : null;
+}
+
+/**
  * Write a draft and its card in ONE short transaction: the chat's live
  * draft is superseded (unless he is editing it), the new row inserted, and
  * the card either re-points the old card's row or is queued fresh. The drain
@@ -311,12 +330,15 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
   const out = await db.transaction(async (tx): Promise<WriteDraftResult> => {
     // Since when the customer has waited for a person, when this draft only takes the place of a card nobody answered.
     let waitingSince = null as string | null;
+    // …and what a PERSON had written on that card, which this draft takes the place of unsent.
+    let lost = null as ReturnType<typeof lostWordsOf>;
     const [live] = await tx
       .select({
         id: agentDrafts.id,
         status: agentDrafts.status,
         kind: agentDrafts.kind,
         policy: agentDrafts.policy,
+        proposedBody: agentDrafts.proposedBody,
         finalBody: agentDrafts.finalBody,
         actions: agentDrafts.actions,
         needsOwner: agentDrafts.needsOwner,
@@ -443,6 +465,8 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
       // customer's, not this draft's. His 💵 is a person at work, and a reply that was going by itself waited for
       // nobody — it hands on only the wait it took over.
       if (!n.supersedeStale) waitingSince = await waitHandedOn(tx, live, autoReady);
+      // His newer 💵 over what stood there is a person's own act; every other draft here is the machine's.
+      if (!n.supersedeStale) lost = lostWordsOf(live);
     }
     // Who is shown the card (stage 1b P3, §4.3), read on THIS transaction (#714). The deputy keeps a chat he was
     // brought into: a draft that takes the place of an escalated one inherits its escalation (`owner_reminded_at`, the
@@ -470,7 +494,17 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
         category: n.category && CATEGORIES.includes(n.category) ? n.category : 'other',
         confidence: n.confidence === null ? null : n.confidence.toFixed(2),
         nextStep: n.nextStep,
-        policy: waitingSince ? { ...n.policy, waitingSince } : n.policy,
+        policy: {
+          ...n.policy,
+          ...(waitingSince ? { waitingSince } : {}),
+          ...(lost
+            ? {
+                lostWords: lost.words,
+                notes: [LOST_WORDS_NOTE, ...(n.policy.notes ?? [])],
+                noteCodes: ['own_words_replaced', ...(n.policy.noteCodes ?? [])],
+              }
+            : {}),
+        },
         blocked: n.blocked,
         needsOwner: n.needsOwner,
         ownerQuestion: n.ownerQuestion,
@@ -498,7 +532,11 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
     const relayed = n.relayCase ? null : caseRelayMarkOf(row);
     if (relayed) await pointCaseRelay(tx, relayed.caseId, row.id);
     // The auto verdict beside its draft, in a savepoint: a refused insert costs the plan, never the draft.
-    const auto = n.autoPlan ? await recordAutoVerdictInTx(tx, row, n.autoPlan) : null;
+    // …and over a person's lost words the machine waits for a person whatever its plan said: pressed at once, the reply
+    // would be on its way before the card that says so had rung — recorded as any note on a card is (auto-gate `notes`).
+    const plan: AutoPlan | null | undefined =
+      lost && n.autoPlan ? { ...n.autoPlan, eligible: false, reasons: [...new Set([...n.autoPlan.reasons, 'notes' as const])], dueAt: null } : n.autoPlan;
+    const auto = plan ? await recordAutoVerdictInTx(tx, row, plan) : null;
     // ONE card per person it is shown to (§4.3: the holder on a personal account; on the AI seat the supervisor and,
     // once escalated, the deputy), each drawn at THAT person's sight (law 4, §5: a VED never reads a price on it, a
     // seller never the VED's figure) and with THAT person's right to teach (`knows` — 📝 is knowledge, the
@@ -532,6 +570,8 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
           // The machine's words offer «📝 Tuzatish» (§3.1) — never a 💵 price, which is his own figure — to whoever
           // may teach on this account (a lesson reaches every chat: the account or its supervisor, stage 1b P3).
           teach: knows && cardTeaches(row),
+          // Law 4: whoever may not read the reply's price may not rewrite it — no ✏️ on that copy.
+          noEdit: editHidesPrice(sight, readerId, row),
         }),
         // A reply that goes at once arrives without a sound (stage 1a §4.2) — only what waits for him rings. Asked of
         // the verdict as RECORDED (J4): a plan whose row the savepoint refused has no press coming, and its card must
@@ -559,8 +599,9 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
       // A reply that counts down rides only a copy that rang within one hold (the final check, auto-send
       // `countdownMayRide`; a copy sent silently in the night never rang — the second check): an edit rings
       // nothing, so on an older copy it gets a card of its own — a push — and the old copy is closed after the
-      // commit, naming the draft it showed. Asked of each person's own copy.
-      const ride = !old || auto?.state !== 'waiting' || !n.autoPlan || countdownMayRide(old, n.autoPlan);
+      // commit, naming the draft it showed. Asked of each person's own copy. Nor does a reply that took the place of a
+      // person's own words (`lostWordsOf`): their card stays as they left it, closed, and the new one rings under it.
+      const ride = !old || (!lost?.fresh && (auto?.state !== 'waiting' || !n.autoPlan || countdownMayRide(old, n.autoPlan)));
       if (old && !ride) closeOld = true;
       if (old && ride) {
         // The old card becomes the new one: its row now names the new draft,

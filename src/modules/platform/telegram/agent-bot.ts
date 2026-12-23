@@ -168,7 +168,6 @@ export async function handleAgentPress(
         dropWait(chatId, kind);
       }
     }
-    if (out.drop) dropWait(chatId, out.drop);
     let closed: string | null = null;
     // The ✏️ or ✍️ armed for THIS draft is over (C7, §2.2): a ✅, ❌ or 🙋 decided it.
     for (const kind of ['agent_edit', 'agent_answer'] as const) {
@@ -236,6 +235,14 @@ export async function handleAgentPress(
     logger.error({ err, op: parsed.op }, '[agent] press failed');
     await answerPress(ctx, 'Xatolik — qayta urinib ko‘ring');
   }
+}
+
+/** What a wait may be waiting ABOUT — a draft, a job, a stranger's rule or a question; each kind names one of them. */
+const CARD_IDS = ['draftId', 'requestId', 'ruleId', 'caseId'] as const;
+
+/** Is the wait on the screen (undefined = none) about the very card this text answers? */
+function namesSameCard(wait: Record<string, string> | undefined, target: Record<string, string>): boolean {
+  return wait !== undefined && CARD_IDS.every((id) => wait[id] === target[id]);
 }
 
 export interface AgentSlotMessage {
@@ -371,12 +378,12 @@ export async function agentTextSlot(ctx: Context, chatId: bigint, msg: AgentSlot
     }
   }
   // The wait is consumed before the effect (the redelivery rule): a kill after
-  // the delete leaves nothing to answer twice. A question card's wait only by
-  // an answer to ITS case: a swipe-reply to another case's card answers that
-  // one, and the ✍️ he pressed on this one still stands.
-  if (target.kind !== 'agent_case' || readWait<{ caseId?: string }>(chatId, 'agent_case')?.payload.caseId === target.payload.caseId) {
-    dropWait(chatId, target.kind);
-  }
+  // the delete leaves nothing to answer twice. Only by the text it was armed
+  // FOR: a swipe-reply to another card — another customer's draft, another
+  // job's 💵, another question — answers that one, and what he pressed on this
+  // one still stands (stage 1b P2 for a question; every kind since the third
+  // check, P1: his next plain text went to the code lookup).
+  if (namesSameCard(readWait<Record<string, string>>(chatId, target.kind)?.payload, target.payload)) dropWait(chatId, target.kind);
   await flushWaitWrites();
   try {
     const answer = await agentText(staff.id, target, msg.text, ctx.message?.message_id);

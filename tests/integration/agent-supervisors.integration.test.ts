@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { readFileSync } from 'node:fs';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import postgres from 'postgres';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -34,9 +35,11 @@ vi.mock('@/modules/platform/auth/session', async (original) => ({
   ...(await original<typeof import('@/modules/platform/auth/session')>()),
   requestMeta: async () => ({ ip: null, userAgent: null }),
 }));
+/** The paths the page's actions refreshed: ONE of them, and the action's answer carries the page the person has open, drawn anew. */
+const refreshed: string[] = [];
 vi.mock('next/cache', async (original) => ({
   ...(await original<typeof import('next/cache')>()),
-  revalidatePath: () => {},
+  revalidatePath: (path: string) => void refreshed.push(path),
 }));
 
 import { db } from '@/modules/platform/db/client';
@@ -97,7 +100,7 @@ import {
   answerKbRow,
   releaseEdit,
 } from '@/modules/wms/agent/bot-door';
-import { cardDigest, digestBody } from '@/modules/wms/agent/card';
+import { BLOCK_REMEDY, cardDigest, digestBody } from '@/modules/wms/agent/card';
 import { __forgetAgentToliq1aReady, __restoreAgentConfig, readAgentConfig, type AgentConfig } from '@/modules/wms/agent/config';
 import { handleCaseAnswer } from '@/modules/wms/agent/case-answer-job';
 import { releaseEditing } from '@/modules/wms/agent/decide';
@@ -113,7 +116,21 @@ import { markSample } from '@/modules/wms/agent/sample';
 import { NO_KEY_LINE } from '@/modules/wms/agent/seat-cards';
 import { cardRecipients, mayApproveKnowledge, maySpeakForSeat } from '@/modules/wms/agent/speakers';
 import type { ComposedAction } from '@/modules/wms/agent/types';
-import { agentEditCloseAction, agentEditOpenAction, agentOwnTextAction } from '@/modules/wms/agent/web-actions';
+import {
+  agentAutoStopAction,
+  agentCaseAnswerAction,
+  agentCaseTakeAction,
+  agentDecideAction,
+  agentEditCloseAction,
+  agentEditOpenAction,
+  agentLessonOpenAction,
+  agentLessonSaveAction,
+  agentOwnTextAction,
+  type AgentActionResult,
+} from '@/modules/wms/agent/web-actions';
+import * as webCasesModule from '@/modules/wms/agent/web-cases';
+import { webCases } from '@/modules/wms/agent/web-cases';
+import { AGENT_PAGE } from '@/modules/wms/agent/web-door';
 import { webDrafts } from '@/modules/wms/agent/web-page';
 import { stampAgentPump } from '@/modules/wms/crm/account-guard';
 
@@ -224,20 +241,20 @@ async function draftOn(manager: string, clientId: string, over: Partial<typeof a
 }
 
 /** A draft through `createDraft`, so its card is written — never sent: no anchor stands behind it. */
-async function cardedDraft(manager: string, actions: ComposedAction[] = []): Promise<string> {
+async function cardedDraft(manager: string, actions: ComposedAction[] = [], over: { body?: string; onThePeerOf?: string } = {}): Promise<string> {
   peerSeq += 1n;
   anchorSeq += 1n;
   const written = await createDraft({
     runId: null,
     managerUserId: manager,
-    peerId: peerSeq,
+    peerId: over.onThePeerOf ? (await draftRow(over.onThePeerOf)).peerId : peerSeq,
     clientId: null,
     leadId: null,
     identityStrength: null,
     anchorTgMessageId: anchorSeq,
     anchorEditedAt: null,
     kind: 'reply',
-    body: 'Assalomu alaykum! Yukingiz qayerdan chiqadi?',
+    body: over.body ?? 'Assalomu alaykum! Yukingiz qayerdan chiqadi?',
     glossUz: null,
     language: 'uz',
     category: 'greeting',
@@ -311,6 +328,17 @@ async function draftRow(id: string) {
 /** The card as the page draws it for this person — their own grants, so a bare id does not hide the seat's cards. */
 async function pageOf(userId: string, draft: string) {
   return (await webDrafts({ id: userId, ...(await actorGrants(userId)) })).pending.find((d) => d.id === draft)!;
+}
+
+/** Signed in on the AI page as this person, with the grants they hold. */
+async function asPage(userId: string, work: () => Promise<void>): Promise<void> {
+  const grants = await actorGrants(userId);
+  page.actor = { id: userId, roles: [...grants.roles], permissions: grants.permissions as Set<string> };
+  try {
+    await work();
+  } finally {
+    page.actor = null;
+  }
 }
 
 /** The digest the card carries — what a ✅ under it posts back (card `cardDigest`). */
@@ -1147,16 +1175,6 @@ describe('a card two people read (review OWN-1)', () => {
       expect(said?.text).toContain(OWN_TEXT_PLACED);
       return draft;
     };
-    /** Signed in on the AI page as this person, with the grants they hold. */
-    const asPage = async (userId: string, work: () => Promise<void>) => {
-      const grants = await actorGrants(userId);
-      page.actor = { id: userId, roles: [...grants.roles], permissions: grants.permissions as Set<string> };
-      try {
-        await work();
-      } finally {
-        page.actor = null;
-      }
-    };
 
     it('a waiting card names whose words it carries — to the other reader only, and never the AI’s own', async () => {
       const draft = await machineDraft();
@@ -1263,6 +1281,26 @@ describe('a card two people read (review OWN-1)', () => {
         expect(await agentEditCloseAction(draft)).toEqual({ ok: true });
       });
       expect((await draftRow(draft)).status).toBe('editing');
+      expect((await agentPress(ids.deputy, 's', draft, await digestOf(draft))).toast).toMatch(/^✅/u);
+    });
+
+    it('his page says what leaving the box does: the button frees the card at once, a page simply closed keeps it until the minute his colleague is told (third check, nit 5)', async () => {
+      const draft = await machineDraft();
+      await asPage(ids.boss, async () => {
+        await agentEditOpenAction(draft);
+      });
+      // One end of the half hour on both screens — the colleague reads it as the time to wait for.
+      const until = / (\d{2}:\d{2}) gacha siz hech narsa bosmang/u.exec((await both(draft)).deputy)?.[1];
+      expect(until).toBeDefined();
+      const mine = (await pageOf(ids.boss, draft)).cardText;
+      expect(mine).toContain('«✏️ O‘zgartirish» oynani ochadi va yopadi: shu tugma bilan yopsangiz, karta darrov bo‘shaydi.');
+      expect(mine).toContain(`Sahifadan shunchaki chiqib ketsangiz, karta ${until} gacha sizda band turadi.`);
+
+      // The tab closed on an open box tells the server nothing: the card is his for the rest of the half hour…
+      expect((await agentPress(ids.deputy, 's', draft, await digestOf(draft))).toast).toContain(`${until} gacha kuting`);
+      expect(await outboxOf(draft)).toEqual([]);
+      // …and nobody's after it.
+      await runOut(draft);
       expect((await agentPress(ids.deputy, 's', draft, await digestOf(draft))).toast).toMatch(/^✅/u);
     });
 
@@ -1537,6 +1575,495 @@ describe('a card two people read (review OWN-1)', () => {
       }
     });
   });
+
+  /**
+   * A person's words or price stand on the card, and the AI writes once more (third check, P3): the customer added a
+   * line, or the run was already thinking when they were typed. Its reply takes the card's place — a ✅ on an answer to
+   * an older line is refused anyway — but never in silence: both readers are told whose words did not go and what they
+   * were, on a card that rings, and the machine does not press that reply by itself.
+   */
+  describe('words and prices a person placed are never replaced in silence (third check, P3)', () => {
+    const PLACED = 'Yukingiz yo‘lda, ertaga aniq yozamiz.';
+    const AI_TEXT = 'Assalomu alaykum! Yukingiz qaysi shahardan chiqadi?';
+    /** ✏️ and the words, as the bot takes them. */
+    const place = async (who: string, draft: string, text: string) => {
+      expect((await agentPress(who, 'e', draft, undefined)).toast).toBe('✏️');
+      expect((await agentText(who, { kind: 'agent_edit', payload: { draftId: draft } }, text))?.text).toContain(OWN_TEXT_PLACED);
+    };
+    /** The customer's next line and the AI's reply to it, as the run writes it — one the machine was ready to press at once. */
+    const goesOn = async (draft: string, line = 'alo?'): Promise<string> => {
+      const d = await draftRow(draft);
+      anchorSeq += 1n;
+      await db.insert(tgMessages).values({ clientId: client.seat, managerUserId: ids.seat, peerId: d.peerId, tgMessageId: anchorSeq, direction: 'in', body: line, sentAt: new Date() });
+      const written = await createDraft({
+        runId: null,
+        managerUserId: d.managerUserId,
+        peerId: d.peerId,
+        clientId: d.clientId,
+        leadId: null,
+        identityStrength: null,
+        anchorTgMessageId: anchorSeq,
+        anchorEditedAt: null,
+        kind: 'reply',
+        body: AI_TEXT,
+        glossUz: null,
+        language: 'uz',
+        category: 'greeting',
+        confidence: 0.95,
+        nextStep: null,
+        policy: { blocks: [], warnings: [], ledger: [], memory: MEMORY, card: { customerLabel: 'JF', lastOut: null, customerLines: [line] }, notes: [] } as never,
+        blocked: false,
+        needsOwner: false,
+        ownerQuestion: null,
+        actions: [] as never,
+        citedMessageIds: [],
+        offerId: null,
+        autoPlan: { eligible: true, reasons: [], category: 'greeting', confidence: 0.95, digest: cardDigest(AI_TEXT, []), dueAt: new Date(), holdSec: 0 },
+      });
+      if (written.kind !== 'written') throw new Error(`no draft written: ${written.kind}`);
+      return written.draftId;
+    };
+    /** Every reply card one person holds, oldest first: which draft it draws, whether it rang, whether it is open. */
+    const held = async (who: string) =>
+      (
+        await db
+          .select({ payload: notifications.payload })
+          .from(notifications)
+          .where(and(eq(notifications.userId, who), eq(notifications.type, 'AgentDraft')))
+          .orderBy(notifications.createdAt, notifications.id)
+      ).map((r) => {
+        const p = r.payload as { draftId?: string; silent?: boolean; live?: boolean };
+        return { draftId: p.draftId, silent: p.silent ?? false, live: p.live ?? true };
+      });
+    const flat = (text: string) => text.replace(/\s+/gu, ' ');
+
+    it.each(['alo?', 'Narxi nima bo‘ldi?', 'Yukim 4 kub bo‘ldi'])(
+      'his ✏️ words and the customer’s «%s»: a new card rings on both phones, says whose words did not go and quotes them, and the machine does not press it',
+      async (line) => {
+        const draft = await machineDraft();
+        await place(ids.boss, draft, PLACED);
+        const next = await goesOn(draft, line);
+
+        expect((await draftRow(draft)).status).toBe('superseded');
+        const t = await both(next);
+        expect(t.boss).toContain(`Siz yozgan matn mijozga KETMADI: «${PLACED}».`);
+        expect(t.deputy).toContain(`${name('rahbar')} yozgan matn mijozga KETMADI: «${PLACED}».`);
+        expect(t.deputy).not.toContain('Siz yozgan');
+        // The AI's own reply is still the one they decide.
+        for (const text of [t.boss, t.deputy]) expect(text).toContain(AI_TEXT);
+        // A message of its own on each phone, never a silent edit of the card his words stood on.
+        for (const who of [ids.boss, ids.deputy]) {
+          expect(await held(who)).toEqual([
+            { draftId: draft, silent: false, live: false },
+            { draftId: next, silent: false, live: true },
+          ]);
+          expect(await textOf(who, draft)).toContain(PLACED);
+        }
+        expect(await verdictOf(next)).toMatchObject({ eligible: false, state: null, dueAt: null, reasons: expect.arrayContaining(['notes']) });
+        expect(await outboxOf(next)).toEqual([]);
+      },
+    );
+
+    it('an emoji where the quote is cut: the reply to the customer is written all the same — half of one is refused by jsonb, and the draft went with its card', async () => {
+      // One character apart, so the cut — wherever it stands — falls inside an emoji of one of the two.
+      for (const hello of ['Rahmat', 'Rahmat!']) {
+        const draft = await machineDraft();
+        await place(ids.boss, draft, `${hello}${'🙂'.repeat(120)}`);
+        const next = await goesOn(draft);
+        expect((await draftRow(draft)).status).toBe('superseded');
+        const t = await both(next);
+        expect(t.boss).toContain(`Siz yozgan matn mijozga KETMADI: «${hello}🙂`);
+        expect(t.deputy).toContain(AI_TEXT);
+      }
+    });
+
+    it('…and «alo?» once more: the card still says it, the machine still waits for a person, and no phone rings again', async () => {
+      const draft = await machineDraft();
+      await place(ids.boss, draft, PLACED);
+      const first = await goesOn(draft);
+      const second = await goesOn(first);
+      const t = await both(second);
+      expect(t.boss).toContain(`Siz yozgan matn mijozga KETMADI: «${PLACED}».`);
+      expect(t.deputy).toContain(`${name('rahbar')} yozgan matn mijozga KETMADI: «${PLACED}».`);
+      expect(await verdictOf(second)).toMatchObject({ eligible: false, state: null });
+      for (const who of [ids.boss, ids.deputy]) expect((await held(who)).map((c) => c.draftId)).toEqual([draft, second]);
+    });
+
+    it('a person decided the card that said it: the next one says nothing of it, and the machine works on', async () => {
+      const draft = await machineDraft();
+      await place(ids.boss, draft, PLACED);
+      const told = await goesOn(draft);
+      expect((await agentPress(ids.deputy, 'r', told, undefined)).toast).toMatch(/^❌/u);
+      const after = await goesOn(told);
+      expect(Object.values(await both(after)).join('\n')).not.toContain('KETMADI');
+      expect(await verdictOf(after)).toMatchObject({ eligible: true, state: 'waiting' });
+    });
+
+    it('the AI’s own words under a newer reply of its own: nothing was lost, nothing is said, the machine may press', async () => {
+      const next = await goesOn(await machineDraft());
+      expect(Object.values(await both(next)).join('\n')).not.toContain('KETMADI');
+      expect(await verdictOf(next)).toMatchObject({ eligible: true, state: 'waiting' });
+    });
+
+    /** A VED job of this chat, and the price a person types on its answer (💵). */
+    const withJob = async (draft: string, work: (price: (who: string, figure: string) => Promise<string>) => Promise<void>) => {
+      const { peerId } = await draftRow(draft);
+      const [stage] = await db.select({ id: dealStages.id }).from(dealStages).orderBy(dealStages.sortOrder).limit(1);
+      const [deal] = await db
+        .insert(deals)
+        .values({ code: `JF-P3-${SUFFIX}`, clientId: client.seat, stageId: stage!.id, createdBy: ids.seat })
+        .returning({ id: deals.id });
+      const [req] = await db
+        .insert(calcRequests)
+        .values({ entityType: 'deal', entityId: deal!.id, requestedBy: ids.seat, itemCount: 1, section: 'podklyuch', dueAt: new Date(Date.now() + 3_600_000) })
+        .returning({ id: calcRequests.id });
+      await db.insert(agentCalcLinks).values({ requestId: req!.id, rootRequestId: req!.id, managerUserId: ids.seat, peerId });
+      try {
+        await work(async (who, figure) => String((await agentText(who, { kind: 'agent_price', payload: { requestId: req!.id } }, figure))?.text));
+      } finally {
+        await db.delete(agentCalcLinks).where(eq(agentCalcLinks.requestId, req!.id));
+        await db.delete(calcRequests).where(eq(calcRequests.id, req!.id));
+        await db.delete(deals).where(eq(deals.id, deal!.id));
+      }
+    };
+    /** The chat's live draft — a 💵 is found by it, the door answers in words. */
+    const liveOf = async (draft: string) => {
+      const { peerId } = await draftRow(draft);
+      const [d] = await db.select().from(agentDrafts).where(and(eq(agentDrafts.peerId, peerId), inArray(agentDrafts.status, ['pending', 'editing'])));
+      return d!;
+    };
+
+    it('his 💵: the price is quoted to him with the way to give it again, masked for whoever does not read prices — and a second 💵 stands', async () => {
+      await designate([ids.boss, ids.ved]);
+      const draft = await climbed(
+        await draftOn(ids.seat, client.seat, { finalBody: null, proposedBody: 'Assalomu alaykum! Yukingiz qayerdan chiqadi?', language: 'uz', policy: { blocks: [], warnings: [], ledger: [], memory: MEMORY, notes: [] } }),
+      );
+      await withJob(draft, async (price) => {
+        expect(await price(ids.boss, '1250')).toBe(PRICE_DRAFTED);
+        const priced = (await liveOf(draft)).id;
+        // Fifteen working minutes without a ✅: the deputy holds a copy too.
+        await climbed(priced);
+        const next = await goesOn(priced, 'Narxi nima bo‘ldi?');
+
+        const boss = flat(await textOf(ids.boss, next));
+        expect(boss).toMatch(/Siz yozgan narx mijozga KETMADI: «[^»]*1 250 \$/u);
+        expect(boss).toContain('«💵 Narx yozaman»');
+        const ved = flat(await textOf(ids.ved, next));
+        // (The fixture's surname is the run's number, and the mask reads any number on this copy as a figure.)
+        expect(ved).toMatch(/So‘zlovchi rahbar .+ yozgan narx mijozga KETMADI: «/u);
+        expect(ved).toContain(MASKED_PRICE);
+        expect(ved).not.toMatch(/1 ?250/u);
+        expect(await verdictOf(next)).toMatchObject({ eligible: false, state: null });
+
+        // The way the card names works on the first press, and that price goes.
+        expect(await price(ids.boss, '1300')).toBe(PRICE_DRAFTED);
+        const again = (await liveOf(draft)).id;
+        expect(await textOf(ids.boss, again)).not.toContain('KETMADI');
+        expect((await agentPress(ids.boss, 's', again, await digestOf(again))).toast).toMatch(/^✅/u);
+        expect((await outboxOf(again)).map((o) => flat(String(o.body)))).toEqual([expect.stringContaining('1 300 $')]);
+      });
+    });
+  });
+});
+
+/**
+ * A press on the page is answered on the card it was made on: the sentence — and the words typed under it — live in that
+ * card (agent-ui `useAction`). An action that refreshes hands back the page drawn anew in the same answer, so a refusal
+ * that means «this card is over» took itself off the screen, with whatever the person had typed: an empty list, exactly
+ * as after a ✅ that went (third check, P4). What a refresh takes away is measured here — the paths, and the page's own
+ * lists; that the browser keeps a card nobody refreshed is the browser's half.
+ */
+describe('the page: a refusal that ends the card is read on the card (third check, P4)', () => {
+  type DrawnAs = 'pending' | 'questions' | 'waiting' | 'case' | null;
+  const drawnAs = async (id: string): Promise<DrawnAs> => {
+    const d = await webDrafts(page.actor!);
+    for (const list of ['pending', 'questions', 'waiting'] as const) if (d[list].some((x) => x.id === id)) return list;
+    return (await webCases(page.actor!)).cases.some((c) => c.id === id) ? 'case' : null;
+  };
+  /** One press on the page: its answer, whether the open page was refreshed with it, and what the page would draw now. */
+  const press = async (who: string, id: string, work: () => Promise<AgentActionResult>) => {
+    let out: { res: AgentActionResult; paths: string[]; now: DrawnAs } | null = null;
+    await asPage(who, async () => {
+      refreshed.length = 0;
+      const res = await work();
+      out = { res, paths: [...refreshed], now: await drawnAs(id) };
+    });
+    return out!;
+  };
+  const decide = (who: string, id: string, decision: 'send' | 'reject' | 'human', digest: string | null = null) =>
+    press(who, id, () => agentDecideAction(id, decision, digest));
+  const writesAgain = async (draft: string) => {
+    const d = await draftRow(draft);
+    anchorSeq += 1n;
+    await db
+      .insert(tgMessages)
+      .values({ clientId: client.seat, managerUserId: ids.seat, peerId: d.peerId, tgMessageId: anchorSeq, direction: 'in', body: 'Alo, necha kunda keladi?', sentAt: new Date() });
+  };
+  /** «❓» — the AI's question about a chat, carded and open. */
+  const caseOn = async (): Promise<string> => {
+    const q = await draftRow(await draftOn(ids.seat, client.seat, { status: 'approved', decidedBy: ids.seat, decidedAt: new Date() }));
+    const [c] = await db
+      .insert(agentCases)
+      .values({
+        managerUserId: ids.seat,
+        peerId: q.peerId,
+        topic: 'other',
+        status: 'open',
+        question: 'Suyuqlik ham olamizmi deb so‘rayapti.',
+        anchorTgMessageId: q.anchorTgMessageId,
+        cardedAt: new Date(),
+        dedupeKey: `p4:${q.id}`,
+      })
+      .returning({ id: agentCases.id });
+    return c!.id;
+  };
+  const WORDS = 'Yukingiz yo‘lda, ertaga aniq yozamiz.';
+
+  it('✅ after the customer wrote again: «bu javob ketmaydi» stands on the card — the page is not swapped under it', async () => {
+    const draft = await draftOn(ids.seat, client.seat);
+    const digest = await digestOf(draft);
+    await writesAgain(draft);
+    const out = await decide(ids.boss, draft, 'send', digest);
+    expect(out.res.error).toMatch(/^superseded/u);
+    expect(out).toMatchObject({ paths: [], now: null });
+    expect(await outboxOf(draft)).toEqual([]);
+  });
+
+  it.each(['send', 'reject', 'human'] as const)('%s on a card a colleague has already closed: the refusal is read on it', async (decision) => {
+    const draft = await draftOn(ids.seat, client.seat);
+    const digest = await digestOf(draft);
+    expect((await agentPress(ids.deputy, 'h', draft, undefined)).toast).toMatch(/^🙋/u);
+    const out = await decide(ids.boss, draft, decision, digest);
+    expect(out).toEqual({ res: { ok: false, error: 'not_live' }, paths: [], now: null });
+  });
+
+  it('his own words, saved after a colleague took the chat: they stay in the box, under the sentence', async () => {
+    const draft = await draftOn(ids.seat, client.seat, { finalBody: null, proposedBody: 'Assalomu alaykum!' });
+    expect((await press(ids.boss, draft, () => agentEditOpenAction(draft))).res).toMatchObject({ ok: true });
+    expect((await agentPress(ids.deputy, 'h', draft, undefined)).toast).toMatch(/^🙋/u);
+    const out = await press(ids.boss, draft, () => agentOwnTextAction(draft, WORDS));
+    expect(out).toEqual({ res: { ok: false, error: 'not_live' }, paths: [], now: null });
+    // …and ✏️ on it says so on the card too, before a word is typed.
+    expect(await press(ids.boss, draft, () => agentEditOpenAction(draft))).toEqual({ res: { ok: false, error: 'not_live' }, paths: [], now: null });
+  });
+
+  it('⏸ on a reply that is with the customer already: «kech» is read, the page is not swapped', async () => {
+    const draft = await sentByMachine();
+    const out = await press(ids.boss, draft, () => agentAutoStopAction(draft));
+    expect(out.res.error).toMatch(/^auto_stop_/u);
+    expect(out).toMatchObject({ paths: [], now: null });
+  });
+
+  /** 📝 opens a box ON the card he pressed (agent-ui `LessonButton`): a refresh that takes the card takes the box he was given. */
+  it.each([
+    ['agent', 'waiting', { ok: true, message: STOP_AUTO_WORDS.pressed }],
+    ['sent', null, { ok: true }],
+  ] as const)('📝 on a card the machine has answered meanwhile (its reply: %s): the box it opened stays, «kech» over it', async (status, now, res) => {
+    const draft = await sentByMachine();
+    await db.update(agentDrafts).set({ finalBody: null, proposedBody: 'Ertaga yetib keladi.' }).where(eq(agentDrafts.id, draft));
+    const d = await draftRow(draft);
+    await db.insert(agentOutbox).values({
+      draftId: draft,
+      managerUserId: ids.seat,
+      peerId: d.peerId,
+      clientId: client.seat,
+      body: 'Ertaga yetib keladi.',
+      randomId: BigInt(Date.now()) * 10n + d.peerId % 10n,
+      answersTgMessageId: d.anchorTgMessageId,
+      status,
+      nextStepAt: new Date(Date.now() + 60_000),
+      sentAt: status === 'sent' ? new Date() : null,
+      queuedBy: ids.seat,
+    });
+    expect(await press(ids.boss, draft, () => agentLessonOpenAction(draft))).toEqual({ res, paths: [], now });
+    // …and so does a lesson the door refuses: what he typed is nowhere else.
+    expect(await press(ids.boss, draft, () => agentLessonSaveAction(draft, 'Narxni 900 $ deb ayt.'))).toMatchObject({
+      res: { ok: false, error: 'lesson_money' },
+      paths: [],
+      now,
+    });
+  });
+
+  it('an answer to the AI’s question, typed after a colleague took the chat: the words stay, the refusal over them', async () => {
+    const kase = await caseOn();
+    expect((await agentPress(ids.deputy, 'm', kase, undefined)).toast).toMatch(/^🙋/u);
+    const out = await press(ids.boss, kase, () => agentCaseAnswerAction(kase, 'Ha, suyuqlik ham olamiz.'));
+    expect(out).toEqual({ res: { ok: false, error: 'case_not_live' }, paths: [], now: null });
+    // Its other button speaks of the question too: «bu qoralama…» was said over a card that has no draft on it.
+    expect(await press(ids.boss, kase, () => agentCaseTakeAction(kase))).toEqual({ res: { ok: false, error: 'case_over' }, paths: [], now: null });
+  });
+
+  it('🙋 on a question: the chat is his, and the card stays to say for how long — the list draws it no more', async () => {
+    const kase = await caseOn();
+    const out = await press(ids.boss, kase, () => agentCaseTakeAction(kase));
+    expect(out).toEqual({ res: { ok: true }, paths: [], now: null });
+  });
+
+  it('a refusal that leaves the card standing refreshes it: the page draws what changed under the sentence', async () => {
+    const draft = await draftOn(ids.seat, client.seat, { finalBody: null, proposedBody: 'Assalomu alaykum!' });
+    const old = await digestOf(draft);
+    expect((await agentPress(ids.deputy, 'e', draft, undefined)).toast).toBe('✏️');
+    expect((await agentText(ids.deputy, { kind: 'agent_edit', payload: { draftId: draft } }, WORDS))?.text).toContain(OWN_TEXT_PLACED);
+    const stale = await decide(ids.boss, draft, 'send', old);
+    expect(stale).toMatchObject({ res: { ok: false }, now: 'pending' });
+    expect(stale.paths).toContain(AGENT_PAGE);
+    const over = await press(ids.boss, draft, () => agentOwnTextAction(draft, 'Yuk qayerda turibdi?'));
+    expect(over).toMatchObject({ res: { ok: false, error: 'colleague_words', name: expect.stringContaining('o‘rinbosar') }, now: 'pending' });
+    expect(over.paths).toContain(AGENT_PAGE);
+
+    // A question a colleague has answered is still on the page — with that answer under it.
+    const kase = await caseOn();
+    await asPage(ids.boss, async () => {
+      await agentCaseAnswerAction(kase, 'Ha, suyuqlik ham olamiz.');
+    });
+    const twice = await press(ids.boss, kase, () => agentCaseAnswerAction(kase, 'Yo‘q.'));
+    expect(twice).toMatchObject({ res: { ok: false, error: 'case_answered' }, now: 'case' });
+    expect(twice.paths).toContain(AGENT_PAGE);
+  });
+
+  /**
+   * A colleague's ✅ a moment ago, the reply not gone yet: it can still be stopped — from another list of the page
+   * («Tasdiqlangan, hali ketmagan»), which his card is not on. So the sentence says the words are going and where
+   * «Bekor qilish» stands; swapped for a fresh page, the card would go with the sentence and nothing would say either.
+   */
+  it('a colleague approved it and it has not left: the card says the words are going, and where they can be stopped', async () => {
+    const going = { res: { ok: false, error: 'not_live_going' }, paths: [], now: 'waiting' };
+    const draft = await draftOn(ids.seat, client.seat);
+    expect((await agentPress(ids.deputy, 's', draft, await digestOf(draft))).toast).toMatch(/^✅/u);
+    expect(await press(ids.boss, draft, () => agentOwnTextAction(draft, WORDS))).toEqual(going);
+    expect(await press(ids.boss, draft, () => agentEditOpenAction(draft))).toEqual(going);
+    expect(await decide(ids.boss, draft, 'reject')).toEqual(going);
+    expect(await decide(ids.boss, draft, 'human')).toEqual(going);
+
+    // The same of an answer he read on «Savollar»: the row that stops it stands on «Kutilmoqda».
+    const asked = await questionOn();
+    expect((await agentPress(ids.deputy, 'e', asked, undefined)).toast).toBe('✏️');
+    await agentText(ids.deputy, { kind: 'agent_edit', payload: { draftId: asked } }, WORDS);
+    expect((await agentPress(ids.deputy, 's', asked, await digestOf(asked))).toast).toMatch(/^✅/u);
+    expect(await decide(ids.boss, asked, 'reject')).toEqual(going);
+
+    // Once it is with the customer no button stops it, and none is promised.
+    await db.update(agentOutbox).set({ status: 'sent', readDone: true, sentAt: new Date() }).where(eq(agentOutbox.draftId, draft));
+    expect(await decide(ids.boss, draft, 'reject')).toEqual({ res: { ok: false, error: 'not_live' }, paths: [], now: null });
+  });
+
+  it('a press that did what it says refreshes, as before', async () => {
+    const draft = await draftOn(ids.seat, client.seat);
+    const out = await decide(ids.boss, draft, 'send', await digestOf(draft));
+    expect(out).toMatchObject({ res: { ok: true }, now: 'waiting' });
+    expect(out.paths).toContain(AGENT_PAGE);
+  });
+
+  it('whether the card still stands could not be read: a press that was done is answered as done, and the page is drawn anew', async () => {
+    const kase = await caseOn();
+    const read = vi.spyOn(webCasesModule, 'caseStillDrawn').mockRejectedValueOnce(new Error('the connection was terminated'));
+    try {
+      const out = await press(ids.boss, kase, () => agentCaseAnswerAction(kase, 'Ha, suyuqlik ham olamiz.'));
+      expect(read).toHaveBeenCalledTimes(1);
+      expect(out).toMatchObject({ res: { ok: true }, now: 'case' });
+      expect(out.paths).toContain(AGENT_PAGE);
+    } finally {
+      read.mockRestore();
+    }
+  });
+});
+
+/**
+ * «Faol emas» about a reply that still goes (third check, nit 3). A copy can keep its buttons past the colleague's ✅ —
+ * the edit that closes every copy was lost, or this press came a second before it — and ❌ or 🙋 there read «Bu qoralama
+ * endi faol emas.»: nothing is left to stop. The price left at 08:30. The press stops nothing, so it says when the words
+ * leave and where they can be stopped, in a message that stays: a place to go to is not for a toast alone.
+ */
+describe('the bot: the card is over and its reply has not left (third check, nit 3)', () => {
+  const uz = JSON.parse(readFileSync('messages/uz.json', 'utf8')) as { agentAi: { waitingTitle: string }; crm: { agentCancel: string } };
+  /** 08:30 in Tashkent on a day no run will see — so the stamp below is written out, never worked out by the test. */
+  const MORNING = new Date('2099-01-02T03:30:00Z');
+  const LEAVES = '02.01 08:30 da ketadi';
+  const WORDS = 'Yukingiz yo‘lda, ertaga aniq yozamiz.';
+  /** A reply this person approved, held to the morning — the hour it waits for and the hour it was promised, as the ✅ writes them. */
+  const heldToMorning = async (by: string): Promise<string> => {
+    const draft = await draftOn(ids.seat, client.seat);
+    expect((await agentPress(by, 's', draft, await digestOf(draft))).toast).toMatch(/^✅/u);
+    await db.update(agentOutbox).set({ nextStepAt: MORNING, releaseAt: MORNING }).where(eq(agentOutbox.draftId, draft));
+    return draft;
+  };
+
+  it.each(['r', 'h'] as const)('%s: when it leaves, and the button of the page that stops it', async (op) => {
+    const draft = await heldToMorning(ids.deputy);
+    const out = await agentPress(ids.boss, op, draft, undefined);
+    expect(out.reply).toContain(LEAVES);
+    expect(out.reply).toContain(`«${uz.agentAi.waitingTitle}»`);
+    expect(out.reply).toContain(`«${uz.crm.agentCancel}»`);
+    expect(out.reply).not.toContain('faol emas');
+    // Whole in the toast too — Telegram's limit is 200 characters.
+    expect(out.toast).toBe(out.reply);
+    // The press stopped nothing, and the button it names is there: on that list, his to press.
+    expect((await outboxOf(draft)).map((o) => o.status)).toEqual(['agent']);
+    await asPage(ids.boss, async () => {
+      const row = (await webDrafts(page.actor!)).waiting.find((d) => d.id === draft);
+      expect(row).toMatchObject({ speaks: true, outbox: { status: 'agent', readDone: false } });
+    });
+  });
+
+  it('the page does not open for the deputy: he is told whom to ask, never sent to a door that turns him away', async () => {
+    const draft = await heldToMorning(ids.boss);
+    for (const op of ['r', 'h', 'e'] as const) {
+      const out = await agentPress(ids.deputy, op, draft, undefined);
+      expect(out.reply, op).toContain(LEAVES);
+      expect(out.reply, op).toContain('sahifasini ocha oladigan odamga ayting');
+      expect(out.reply, op).not.toContain(uz.agentAi.waitingTitle);
+      expect(out.toast, op).toBe(out.reply);
+    }
+  });
+
+  it('✅ and ✏️ hear it too — and a text typed as a reply to that card, that it went nowhere', async () => {
+    const draft = await heldToMorning(ids.deputy);
+    expect((await agentPress(ids.boss, 's', draft, await digestOf(draft))).toast).toContain(LEAVES);
+    const opened = await agentPress(ids.boss, 'e', draft, undefined);
+    expect(opened.reply).toContain(LEAVES);
+    expect(opened.arm).toBeUndefined();
+    const typed = await agentText(ids.boss, { kind: 'agent_edit', payload: { draftId: draft } }, WORDS);
+    expect(typed?.text).toContain(LEAVES);
+    expect(typed?.text).toContain('Matningiz hech qayerga yozilmadi.');
+    expect((await outboxOf(draft)).map((o) => o.body)).toEqual(['Ertaga yetib keladi.']);
+  });
+
+  it('it leaves this minute: no hour is named', async () => {
+    const draft = await heldToMorning(ids.deputy);
+    await db.update(agentOutbox).set({ nextStepAt: new Date() }).where(eq(agentOutbox.draftId, draft));
+    const out = await agentPress(ids.boss, 'r', draft, undefined);
+    expect(out.reply).toContain('yuborilmoqda');
+    expect(out.reply).not.toContain('da ketadi');
+  });
+
+  // Telegram's «wait 40 minutes» and an hour whose places are full move the step alone (outbox-store `applyAgentOutcome`):
+  // it is when the row is looked at again, and the reply goes when the wait ends — next morning, if the night began first.
+  it.each([
+    { waits: 'Telegram said wait, or the hour is full', promised: null },
+    { waits: 'the morning came and it waits its turn', promised: new Date('2099-01-02T03:00:00Z') },
+  ])('$waits: it stands in the queue — the next look at its row is no hour to promise', async ({ promised }) => {
+    const draft = await heldToMorning(ids.deputy);
+    await db.update(agentOutbox).set({ releaseAt: promised }).where(eq(agentOutbox.draftId, draft));
+    for (const op of ['r', 'h', 'e'] as const) {
+      const out = await agentPress(ids.boss, op, draft, undefined);
+      expect(out.reply, op).toContain('navbatda turibdi');
+      expect(out.reply, op).not.toContain('da ketadi');
+      expect(out.reply, op).toContain(`«${uz.crm.agentCancel}»`);
+      expect(out.toast, op).toBe(out.reply);
+    }
+  });
+
+  it.each([
+    { was: 'with the customer', set: { status: 'sent', readDone: true, sentAt: new Date() } },
+    { was: 'stopped already', set: { status: 'cancelled', lastError: 'holder' } },
+  ])('$was: nothing is left to stop, and nothing is promised', async ({ set }) => {
+    const draft = await heldToMorning(ids.deputy);
+    await db.update(agentOutbox).set(set).where(eq(agentOutbox.draftId, draft));
+    for (const op of ['r', 'h', 'e'] as const) expect(await agentPress(ids.boss, op, draft, undefined), op).toEqual({ toast: 'Bu qoralama endi faol emas.' });
+    expect(await agentText(ids.boss, { kind: 'agent_edit', payload: { draftId: draft } }, WORDS)).toEqual({
+      text: 'Bu qoralama endi faol emas — matningiz hech qayerga yozilmadi.',
+    });
+  });
 });
 
 describe('law 4: a deputy who cannot read the price never rewrites it (his q7 a)', () => {
@@ -1641,6 +2168,9 @@ describe('law 4: a deputy who cannot read the price never rewrites it (his q7 a)
     return draft;
   }
   const cardOf = async (userId: string, draft: string): Promise<Record<string, unknown>> => ((await copies(userId, draft))[0] ?? {}) as Record<string, unknown>;
+  /** What a copy's keyboard offers, in its order: 's' ✅, 'e' ✏️, 'l' 📝 (the rahbar's, over the machine's words), 'r' ❌, 'h' 🙋. */
+  const pressesOn = (payload: Record<string, unknown>): string[] =>
+    (buttonsFor('AgentDraft', payload) ?? []).flat().map((b) => ('callback_data' in b ? String(b.callback_data).split(':')[1]! : ''));
   /** The page as that person opens it: their own grants, not a bare id — the list of a seat's drafts asks them. */
   const typeOver = async (who: string, draft: string, text: string) => {
     expect((await agentPress(who, 'e', draft, undefined)).toast).toBe('✏️');
@@ -1723,5 +2253,93 @@ describe('law 4: a deputy who cannot read the price never rewrites it (his q7 a)
     expect((await typeOver(ids.boss, draft, 'Yo‘lkira 700 $ bo‘ladi, 3 kunda chiqadi.'))?.text).toContain(OWN_TEXT_PLACED);
     expect((await agentPress(ids.ved, 'e', draft, undefined)).toast).toBe(PRICE_HIDDEN_WORDS.slice(0, 190));
     expect([(await onPage()).canEdit, (await onPage()).body]).toEqual([false, '']);
+    // …and the button follows whose words they are: none under the colleague's price (third check, nit 2).
+    expect([pressesOn(await cardOf(ids.ved, draft)), pressesOn(await cardOf(ids.boss, draft))]).toEqual([['s', 'r', 'h'], ['s', 'e', 'r', 'h']]);
+  });
+
+  /** A draft on both copies — the rahbar's and the VED's — drawn as it stands. */
+  async function onBoth(over: Partial<typeof agentDrafts.$inferInsert>): Promise<string> {
+    const draft = await draftOn(ids.seat, client.seat, over);
+    await db.insert(notifications).values(
+      [ids.boss, ids.ved].map((userId) => ({ userId, channel: 'telegram', type: 'AgentDraft', status: 'sent', payload: { draftId: draft, text: '—' } })),
+    );
+    const { refreshAgentCard } = await import('@/modules/wms/agent/card-io');
+    await refreshAgentCard(draft);
+    return draft;
+  }
+  const PRICED_REPLY = { finalBody: null, proposedBody: PRICED.proposedBody, language: 'uz' } as const;
+
+  it('a copy that hides the price offers no «✏️ O‘zgartirish»: that reader may not rewrite it, and the page hides it too (third check, nit 2)', async () => {
+    await designate([ids.boss, ids.ved]);
+    const priced = await onBoth(PRICED);
+    expect([pressesOn(await cardOf(ids.ved, priced)), pressesOn(await cardOf(ids.boss, priced))]).toEqual([['s', 'r', 'h'], ['s', 'e', 'r', 'h']]);
+    expect([(await pageOf(ids.ved, priced)).canEdit, (await pageOf(ids.boss, priced)).canEdit]).toEqual([false, true]);
+    // No price in the words: theirs to rewrite, as anybody's.
+    const free = await onBoth({ ...PRICED_REPLY, proposedBody: 'Assalomu alaykum! Yukingiz qayerdan chiqadi?' });
+    expect(pressesOn(await cardOf(ids.ved, free))).toEqual(['s', 'e', 'r', 'h']);
+  });
+
+  it('the card a priced reply is BORN with, and the next one that rides the same message: ✏️ goes and comes back with the price (third check, nit 2)', async () => {
+    await designate([ids.ved, ids.boss]);
+    const first = await cardedDraft(ids.seat, [], { body: PRICED.proposedBody });
+    expect(pressesOn(await cardOf(ids.ved, first))).toEqual(['s', 'l', 'r', 'h']);
+    // The customer goes on: the next draft of the same chat takes the same message, its payload merged into the old one.
+    const next = await cardedDraft(ids.seat, [], { onThePeerOf: first });
+    expect(await copies(ids.ved, first)).toEqual([]);
+    expect(pressesOn(await cardOf(ids.ved, next))).toEqual(['s', 'e', 'l', 'r', 'h']);
+  });
+
+  it('a priced reply the policy blocked: the copy that hides the price says who can correct it, and names no button that is not on it (third check, nit 2)', async () => {
+    await designate([ids.boss, ids.ved]);
+    const draft = await onBoth({
+      ...PRICED_REPLY,
+      blocked: true,
+      policy: { blocks: [{ rule: 'G9', code: 'memory_missing' }], warnings: [], ledger: [], memory: MEMORY, notes: [] } as never,
+    });
+    const [ved, boss] = [await cardOf(ids.ved, draft), await cardOf(ids.boss, draft)];
+    expect([pressesOn(ved), pressesOn(boss)]).toEqual([['r', 'h'], ['e', 'l', 'r', 'h']]);
+    expect(ved.text).toContain('⛔ Bu matn shunday yuborilmaydi');
+    expect(ved.text).not.toContain('✏️');
+    expect(ved.text).toContain('narxni ko‘radigan odam');
+    expect(boss.text).toContain(BLOCK_REMEDY.bot);
+    // The page of the same two people, whose ✏️ was already told apart.
+    expect((await pageOf(ids.ved, draft)).cardText).not.toContain('✏️');
+    expect((await pageOf(ids.boss, draft)).cardText).toContain(BLOCK_REMEDY.web);
+  });
+
+  it('his ✅ refused by the policy, or by a tariff that moved: nobody is sent to a button his card does not draw (third check, nit 2)', async () => {
+    await designate([ids.boss, ids.ved]);
+    const pressed = async (who: string, over: Partial<typeof agentDrafts.$inferInsert>) => {
+      const draft = await onBoth(over);
+      const { toast } = await agentPress(who, 's', draft, await digestOf(draft));
+      await db.update(agentDrafts).set({ status: 'expired' }).where(eq(agentDrafts.id, draft));
+      return toast;
+    };
+    // Nothing stored to check the words against: the policy refuses at the press.
+    const unchecked = { ...PRICED_REPLY, policy: { blocks: [], warnings: [], ledger: [], notes: [] } as never };
+    // An estimate no tariff of today answers with: «the price has moved».
+    const moved = {
+      ...PRICED,
+      policy: {
+        blocks: [],
+        warnings: [],
+        ledger: [],
+        memory: { ...MEMORY, estimates: [{ tool: 'yolkira_estimate', kg: 1000, m3: 5, zone: 'cn', day: '2026-11-20', total: 1, rate: 1, unit: 'm3' }] },
+        notes: [],
+      } as never,
+    };
+    for (const [over, says] of [
+      [unchecked, 'Bu matn shunday yuborilmaydi'],
+      [moved, 'Narx jadvali o‘zgardi'],
+    ] as const) {
+      const [toVed, toBoss] = [await pressed(ids.ved, over), await pressed(ids.boss, over)];
+      expect(toBoss).toContain(says);
+      expect(toBoss).toContain('✏️ O‘zgartirish');
+      expect(toVed).toContain(says);
+      expect(toVed).not.toContain('✏️');
+      expect(toVed).toContain('narxni ko‘radigan odam');
+      // The toast is all of it — Telegram cuts at 200 characters, and nothing else says the rest.
+      expect(toVed).toMatch(/\.$/u);
+    }
   });
 });
