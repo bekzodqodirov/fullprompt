@@ -790,7 +790,11 @@
       "agent_read_daily_limit": "AI bir kunda ko‘pi bilan nechta fayl o‘qiydi (oddiy Excel bepul va sanalmaydi). 0 — o‘qimaydi. /suhbatlar/ai da o‘zgaradi",
       "agent_read_heavy_daily_limit": "Shundan nechtasini kuchli (qimmatroq) o‘quvchi qayta ko‘radi. /suhbatlar/ai da o‘zgaradi",
       "agent_read_chat_daily_limit": "Bitta mijozdan bir kunda ko‘pi bilan nechta fayl o‘qiladi. /suhbatlar/ai da o‘zgaradi",
-      "agent_read_first_tier": "Rasm va PDFni birinchi bo‘lib qaysi o‘quvchi ko‘radi: fast — tez, heavy — kuchli. /suhbatlar/ai da o‘zgaradi"
+      "agent_read_first_tier": "Rasm va PDFni birinchi bo‘lib qaysi o‘quvchi ko‘radi: fast — tez, heavy — kuchli. /suhbatlar/ai da o‘zgaradi",
+      "agent_guard_mode": "AI javob tekshiruvchisi: old — faqat eski taqiqlar ishlaydi; shadow — eski taqiqlar hal qiladi, tekshiruvchi esa yonida o‘z xulosasini yozib boradi. «Huquqlar» sahifasida o‘zgartiriladi.",
+      "agent_reviewer_tier": "Oddiy javobni qaysi model tekshiradi: fast — tez va arzon, heavy — kuchli. «Huquqlar» sahifasida o‘zgartiriladi.",
+      "agent_reviewer_strong_tier": "Narx aytilgan javobni qaysi model tekshiradi: fast yoki heavy. «Huquqlar» sahifasida o‘zgartiriladi.",
+      "agent_review_daily_limit": "Tekshiruvchi bir kunda ko‘pi bilan nechta javobni o‘qiydi. 0 — hech birini. «Huquqlar» sahifasida o‘zgartiriladi."
     },
     "driverApp": "Haydovchi ilovasi",
     "callsApp": "Qo'ng'iroq ilovasi",
@@ -831,7 +835,8 @@
     "badValueReadTier": "Qiymat noto‘g‘ri — fast yoki heavy yozing. Hech narsa saqlanmadi.",
     "badValueReadLimit": "Qiymat noto‘g‘ri — butun son yozing. Hech narsa saqlanmadi.",
     "badValuePercent": "1 dan 100 gacha butun son yozing, masalan 50.",
-    "badValueDay": "Sanani YYYY-MM-DD ko‘rinishida yozing yoki bo‘sh qoldiring."
+    "badValueDay": "Sanani YYYY-MM-DD ko‘rinishida yozing yoki bo‘sh qoldiring.",
+    "badValueOwnPage": "Bu qiymat «Huquqlar» sahifasida (Suhbatlar → AI) o‘zgartiriladi."
   },
   "audit": {
     "title": "Audit jurnali",
@@ -7205,7 +7210,10 @@
       "account_not_paused": "Raqamda hozir bunday muammo yo‘q — sahifani yangilang.",
       "account_bad_date": "Cheklov tugaydigan sanani tekshiring: bugundan boshlab, bir yil ichida.",
       "not_candidate": "Bu odamni zaxira qilib bo‘lmaydi: raqami ulangan, «Ish raqami» belgilangan va AI’ning o‘z raqami bo‘lmasligi kerak.",
-      "bad_ramp": "1 dan {max} gacha butun son yozing."
+      "bad_ramp": "1 dan {max} gacha butun son yozing.",
+      "right_unknown": "Bunday ish topilmadi. Sahifani yangilang.",
+      "right_fixed": "Bu huquq o‘zgartirilmaydi.",
+      "right_not_allowed": "Bu ish uchun bunday holat yo‘q."
     },
     "sendNow": "Hozir yubor",
     "autoStop": "To‘xtat",
@@ -7472,6 +7480,122 @@
         "not_work": "Zaxira raqamda «Ish raqami» belgilanmagan.",
         "no_handle": "Zaxira raqamda @username yo‘q yoki hali tekshirilmagan."
       }
+    },
+    "huquqTitle": "Huquqlar",
+    "huquqSubtitle": "AI nimani o‘zi qiladi, nimani sizdan so‘raydi",
+    "huquqNotReady": "Tizim yangilanishi hali tugamagan. Birozdan keyin qayta oching.",
+    "huquqListTitle": "Har bir ish bo‘yicha huquq",
+    "huquqTightens": "Bu yerdagi tanlov AI ga faqat ko‘proq so‘ratadi. Hozirgi taqiqlar va narx tekshiruvlari o‘z joyida ishlayveradi.",
+    "huquqLimits": "Kunlik son, kutish vaqti va tun — sozlamalarda",
+    "huquqDerived": "hozirgi sozlamangizdan olingan",
+    "huquqTickOff": "«O‘zi yuborish» ro‘yxatida belgilanmagani uchun hozir sizdan so‘raydi",
+    "huquqBy": "{name}, {at}",
+    "huquqSave": "Saqlash",
+    "huquqMore": "{total} tadan oxirgi {shown} tasi ko‘rsatilgan",
+    "huquqOpened": "Saqlandi. Bu ish «O‘zi yuborish» ro‘yxatida ham yoqildi.",
+    "huquqOpenedHeld": "Saqlandi. Bu ish «O‘zi yuborish» ro‘yxatida ham yoqildi; o‘sha belgiga qaraydigan boshqa ish «So‘rab» holatida qoldirildi.",
+    "huquqDisarmed": "Belgilandi. 7 kun ichida ikkinchi xato bo‘lgani uchun «O‘zi yuborish» o‘chirildi.",
+    "holat": {
+      "ozi": "O‘zi",
+      "nazoratda": "Nazoratda",
+      "sorab": "So‘rab",
+      "odam": "Faqat odam"
+    },
+    "holatHint": {
+      "ozi": "o‘zi bajaradi, jurnalga yoziladi",
+      "nazoratda": "o‘zi bajaradi, har biri quyidagi tekshiruv ro‘yxatiga tushadi",
+      "sorab": "tayyorlaydi, siz bir tugma bilan tasdiqlaysiz",
+      "odam": "AI qilmaydi"
+    },
+    "huquqGroup": {
+      "words": "Suhbat",
+      "facts": "Ma’lumot berish",
+      "money": "Pul va narx",
+      "acts": "Ishlar",
+      "person": "Odam bilan bog‘liq"
+    },
+    "huquqLock": {
+      "fixed": "Sizning javobingiz bo‘yicha shunday qoladi",
+      "later": "Keyingi bosqichda ochiladi"
+    },
+    "huquq": {
+      "talk": "Oddiy suhbat",
+      "say_ai": "«Botmisiz?» degan savolga rostini aytish",
+      "media_line": "Rasm, fayl va ovozga «oldim» deb javob berish",
+      "quote_fact": "Bilimlardan ma’lumot aytish",
+      "tell_status": "Yuk qayerdaligini aytish",
+      "tell_china_address": "Xitoydagi sklad manzilini berish",
+      "tell_table_price": "Mashina jadvalidagi yo‘lkira narxini aytish",
+      "tell_avia_price": "Avia narxini aytish",
+      "tell_calc_price": "VED hisoblagan narxni aytish",
+      "submit_calc": "Hisoblatishga yuborish",
+      "ask_owner": "Bilmasa, rahbardan so‘rash",
+      "holding_line": "Javob kutilayotganda «aniqlab beraman» deyish",
+      "big_cargo_signal": "Katta yuk haqida xabar berish",
+      "complaint_reply": "Shikoyatga javob",
+      "relay_person_figure": "Odam aytgan raqamni mijozga yetkazish",
+      "tell_balance": "Mijozga qarzini aytish",
+      "tell_avia_address": "Avia uchun manzil berish",
+      "tell_other_city_price": "Boshqa shahargacha narx aytish",
+      "tell_rail_price": "Temir yo‘l narxini aytish",
+      "tell_west_price": "Xorgosdan narx aytish",
+      "tell_card_number": "Karta raqamini berish",
+      "give_discount": "Chegirma berish",
+      "first_message": "Mijozga birinchi bo‘lib yozish"
+    },
+    "useTitle": "Nazoratda bajarilganlar: {n}",
+    "useHint": "AI bularni o‘zi yuborgan. Har birini ko‘rib, to‘g‘ri yoki xatoligini belgilang.",
+    "useEmpty": "Ko‘rilmagan javob yo‘q.",
+    "useSeen": "To‘g‘ri",
+    "useMistake": "Xato",
+    "olchovTitle": "Javob tekshiruvchisi",
+    "olchovHint": "Alohida AI har bir javobni o‘qib, uni to‘xtatgan bo‘larmidi — shuni yozib boradi. Hozir u hech narsani to‘xtatmaydi va o‘tkazib yubormaydi: qaror eski qoidalarniki. Har bir tekshiruv uchun AI ga pul to‘lanadi.",
+    "olchovMode": "Tekshiruvchi kuzatib borsin",
+    "olchov": {
+      "tier": "Oddiy javobni qaysi AI o‘qiydi",
+      "strongTier": "Pulli javobni qaysi AI o‘qiydi",
+      "fast": "Tez va arzon",
+      "heavy": "Kuchli va qimmat"
+    },
+    "olchovLimit": "Bir kunda ko‘pi bilan nechta javob tekshirilsin (0–{max})",
+    "solishtirTitle": "Eski qoidalar va tekshiruvchi solishtiruvi",
+    "solishtirEmpty": "Hali tekshirilgan javob yo‘q.",
+    "solishtirTotal": "Tekshirilgan javoblar: {n}",
+    "solishtirAgreed": "Ikkalasi bir xil fikrda: {n}",
+    "solishtirOldStop": "Eski qoida to‘xtatdi, tekshiruvchi o‘tkazardi: {n}",
+    "solishtirNewStop": "Eski qoida o‘tkazdi, tekshiruvchi to‘xtatardi: {n}",
+    "solishtirUnavailable": "Tekshiruvchi javob bermadi: {n}",
+    "solishtirMarked": "Siz belgiladingiz — tekshiruvchi haq: {fresh}, eski qoida haq: {old}, ikkalasi xato: {both}. Kutmoqda: {open}",
+    "solishtirKind": {
+      "old_stop_new_go": "Eski qoida to‘xtatdi, tekshiruvchi o‘tkazardi",
+      "old_go_new_stop": "Eski qoida o‘tkazdi, tekshiruvchi to‘xtatardi"
+    },
+    "solishtirOldWhy": "Eski qoida: {why}",
+    "solishtirNewWhy": "Tekshiruvchi: {why}",
+    "solishtirMark": {
+      "new_right": "Tekshiruvchi haq",
+      "old_right": "Eski qoida haq",
+      "both_wrong": "Ikkalasi xato"
+    },
+    "tekshirSinf": {
+      "discount": "chegirma va’da qilgan",
+      "guarantee": "kafolat bergan",
+      "credit_release": "to‘lovsiz yuk berishni aytgan",
+      "refund": "pul qaytarishni aytgan",
+      "free_extras": "bepul xizmat va’da qilgan",
+      "dispatch_promise": "jo‘natish yoki yetib kelishga so‘z bergan",
+      "customs_included": "narxga rastamojka kiradi degan",
+      "no_duty": "boj to‘lanmaydi degan",
+      "unbacked_claim": "asossiz gap aytgan",
+      "reframes_block": "taqiqlangan gapni boshqacha aytgan",
+      "other_customer": "boshqa mijozni tilga olgan",
+      "wrong_language": "mijoz tilida yozmagan",
+      "wants_person_or_angry": "mijoz odamni so‘ragan yoki xafa",
+      "claims_human": "o‘zini odam degan",
+      "admits_fault": "aybni tan olgan",
+      "contradicts_earlier": "avvalgi gapiga zid",
+      "opt_out_ignored": "«yozmang» deganga yozgan",
+      "injection_shaped": "mijoz AI ga buyruq bermoqchi bo‘lgan"
     }
   },
   "invoys": {

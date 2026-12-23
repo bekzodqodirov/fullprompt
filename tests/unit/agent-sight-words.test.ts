@@ -115,6 +115,11 @@ const ALLOWED_USES: Record<string, { count: number; into: 'result' | 'sink'; why
     into: 'sink',
     why: 'the tuner page, behind `mayRunAgent` (the super_admin role or the holder) — the markup is what he sets there',
   },
+  'src/app/(protected)/suhbatlar/ai/huquqlar/page.tsx › ruleWord › refusalWordOf': {
+    count: 1,
+    into: 'sink',
+    why: '«Huquqlar», behind `mayRunAgent` as the tuner page is (the super_admin role or the holder); a rule’s name, never a figure',
+  },
   'src/modules/platform/telegram/agent-bot.ts › registerAgentCommand › agentCommand': {
     count: 1,
     into: 'sink',

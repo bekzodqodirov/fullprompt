@@ -73,6 +73,7 @@ function eligible(): AutoGateInput {
     loop: false,
     complaint: false,
     nightPrices: 'table',
+    rights: [],
     pressedToday: 0,
     budgetLeft: 10,
     sendingEnabled: true,
@@ -192,6 +193,7 @@ const ONE_CHANGE: Record<AutoRefusal, (i: AutoGateInput) => void> = {
   status_unbacked: (i) => (i.draft.category = 'status'),
   language: (i) => (i.draft.language = 'en'),
   // A Persian tayyor matn he has not approved (stage 1a J27): the language admits it, the approval does not.
+  right_asks: (i) => (i.rights = [{ action: 'quote_fact', position: 'sorab' }]),
   ready_text_unapproved: (i) => {
     i.draft.systemAck = true;
     i.draft.language = 'fa';

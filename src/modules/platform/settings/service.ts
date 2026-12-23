@@ -375,6 +375,17 @@ export const SETTING_DEFAULTS = {
   agent_read_chat_daily_limit: 10,
   /** Which reader sees a photo or a PDF first: `fast`, or `heavy` when the paper trial says the fast one misreads. */
   agent_read_first_tier: 'fast' as 'fast' | 'heavy',
+  /**
+   * The separate reply checker (stage 3b, docs/ai-toliq/qurish/STAGE-3B.md §3.3), an OWN-DOOR written on
+   * /suhbatlar/ai/huquqlar by `mayGovernAgent`. `old` = the code's bans alone; `shadow` = the bans still decide and
+   * the checker's verdict is only written down beside theirs. It ships `old`: nothing is asked and nothing is billed.
+   */
+  agent_guard_mode: 'old' as 'old' | 'shadow',
+  /** Which model reads an ordinary reply (`fast` / `heavy`), and which reads one that states money. */
+  agent_reviewer_tier: 'fast' as 'fast' | 'heavy',
+  agent_reviewer_strong_tier: 'heavy' as 'fast' | 'heavy',
+  /** At most this many replies a Tashkent day are read by the checker. 0 = none — a bill's cap fails closed. */
+  agent_review_daily_limit: 600,
   costing_base_currency: 'USD',
   client_code_prefix: 'GS',
   /**
@@ -542,6 +553,11 @@ export const SETTING_VALIDATORS: Partial<Record<SettingKey, (raw: string) => boo
   agent_read_heavy_daily_limit: (raw) => wholeIn(raw, 0, 1000),
   agent_read_chat_daily_limit: (raw) => wholeIn(raw, 0, 100),
   agent_read_first_tier: (raw) => raw === 'fast' || raw === 'heavy',
+  // Stage 3b: the checker's own four.
+  agent_guard_mode: (raw) => (GUARD_MODES as readonly string[]).includes(raw),
+  agent_reviewer_tier: (raw) => (REVIEWER_TIERS as readonly string[]).includes(raw),
+  agent_reviewer_strong_tier: (raw) => (REVIEWER_TIERS as readonly string[]).includes(raw),
+  agent_review_daily_limit: (raw) => wholeIn(raw, 0, REVIEW_DAILY_MAX),
 };
 
 /**
@@ -584,6 +600,10 @@ export const OWN_DOOR_KEYS = {
   agent_read_heavy_daily_limit: 'agentAi',
   agent_read_chat_daily_limit: 'agentAi',
   agent_read_first_tier: 'agentAi',
+  agent_guard_mode: 'agentAi',
+  agent_reviewer_tier: 'agentAi',
+  agent_reviewer_strong_tier: 'agentAi',
+  agent_review_daily_limit: 'agentAi',
 } as const satisfies Partial<Record<SettingKey, 'agentAi' | 'crmSettings' | 'taqsimot'>>;
 
 export type OwnDoorKey = keyof typeof OWN_DOOR_KEYS;
@@ -664,6 +684,13 @@ export const AGENT_1A_BOUNDS = {
   aviaDaysMax: 60,
   personaMax: 40,
 } as const;
+
+/** The reply checker's modes and models (stage 3b). `live` is not a value yet: his choice after the measurement. */
+export const GUARD_MODES = ['old', 'shadow'] as const;
+export const REVIEWER_TIERS = ['fast', 'heavy'] as const;
+export type GuardMode = (typeof GUARD_MODES)[number];
+export type ReviewerTier = (typeof REVIEWER_TIERS)[number];
+export const REVIEW_DAILY_MAX = 5000;
 
 /** `agent_night_prices` — which prices go by themselves at night (his 4 a, question 1 ⭐ a: `table`). */
 export const AGENT_NIGHT_PRICES = ['none', 'table', 'all'] as const;
@@ -931,4 +958,29 @@ export async function setSetting(
     .insert(settings)
     .values({ key, value, updatedBy })
     .onConflictDoUpdate({ target: settings.key, set: { value, updatedBy, updatedAt: new Date() } });
+}
+
+/**
+ * The checker's settings, read together (stage 3b). A stored value that is not its shape reads as the SAFE side:
+ * mode `old` and limit 0 (nothing asked, nothing billed), and the stronger model.
+ */
+export async function reviewerSettings(): Promise<{
+  mode: GuardMode;
+  tier: ReviewerTier;
+  strongTier: ReviewerTier;
+  dailyLimit: number;
+}> {
+  const [mode, tier, strong, limit] = await Promise.all([
+    getSetting('agent_guard_mode'),
+    getSetting('agent_reviewer_tier'),
+    getSetting('agent_reviewer_strong_tier'),
+    getSetting('agent_review_daily_limit'),
+  ]);
+  const tierOf = (raw: unknown): ReviewerTier => (String(raw) === 'fast' ? 'fast' : 'heavy');
+  return {
+    mode: String(mode) === 'shadow' ? 'shadow' : 'old',
+    tier: tierOf(tier),
+    strongTier: tierOf(strong),
+    dailyLimit: SETTING_VALIDATORS.agent_review_daily_limit!(String(limit)) ? Number(limit) : 0,
+  };
 }

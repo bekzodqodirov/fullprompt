@@ -48,6 +48,7 @@ const BAD_VALUE_TEXT: Partial<
     | 'badValueReadTier'
     | 'badValuePercent'
     | 'badValueDay'
+    | 'badValueOwnPage'
   >
 > = {
   agent_no_contact_reasons: 'badValueReasons',
@@ -89,6 +90,10 @@ const BAD_VALUE_TEXT: Partial<
   agent_read_heavy_daily_limit: 'badValueReadLimit',
   agent_read_chat_daily_limit: 'badValueReadLimit',
   agent_read_first_tier: 'badValueReadTier',
+  agent_guard_mode: 'badValueOwnPage',
+  agent_reviewer_tier: 'badValueOwnPage',
+  agent_reviewer_strong_tier: 'badValueOwnPage',
+  agent_review_daily_limit: 'badValueOwnPage',
   upsale_seller_pct: 'badValuePercent',
   upsale_seller_pct_from: 'badValueDay',
 };

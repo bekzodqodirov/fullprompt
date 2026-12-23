@@ -114,6 +114,7 @@ function input(kind: Kind, cats: string[], night: AgentNightPrices, at: Date, me
     loop: false,
     complaint: false,
     nightPrices: night,
+    rights: [],
     pressedToday: 0,
     budgetLeft: 10,
     sendingEnabled: true,

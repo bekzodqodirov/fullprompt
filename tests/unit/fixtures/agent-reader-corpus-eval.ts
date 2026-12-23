@@ -169,6 +169,7 @@ function eligibleInput(): AutoGateInput {
     loop: false,
     complaint: false,
     nightPrices: 'table',
+    rights: [],
     pressedToday: 0,
     budgetLeft: null,
     sendingEnabled: null,
