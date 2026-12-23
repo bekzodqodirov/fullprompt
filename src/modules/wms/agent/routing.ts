@@ -42,17 +42,31 @@ export function topicOfLabel(raw: unknown): AgentTopic {
 /**
  * Does the question ask about THIS customer's own cargo or money — «yuki yetib keldimi», «to'lovi tushdimi», «qarzi
  * qancha»? The topic is the model's label, and a label «other» took such a question past the proof (judged L1). Read
- * over the model's OWN sentence (Uzbek, or Russian when it copies the customer), so the list is short; a method of
- * paying, a price or a warehouse's hours is nobody's own and is not here.
+ * over the model's OWN sentence — and over a colleague's ANSWER, which says «-ingiz» («Pulingiz tushdi»), often in
+ * Cyrillic or Russian; a method of paying, a price or a warehouse's hours is nobody's own and is not here. A miss tells a
+ * stranger about somebody's money; a false hit in an unproven chat hands one answer to the pair.
  */
 const OWN_STATE = new RegExp(
   [
-    "(?<!\\p{L})(?:yuk|cargo)(?:im|imiz|i|lari|larim|ingiz)(?!\\p{L}).{0,60}?(?:qayer|qani|kel|yet|tayyor|chiq|holat|qachon)",
-    "(?<!\\p{L})(?:pul|to['‘’ʻ`]?lov)(?:im|imiz|i|lari)?(?!\\p{L}).{0,40}?(?:tush(?:di|gan)|kel(?:di|gan)|o['‘’ʻ`]?t(?:di|gan)|yet(?:di|gan)|qabul)",
-    "(?<!\\p{L})(?:qarz|balans)(?:im|imiz|i|lari)?(?!\\p{L})",
-    "(?<!\\p{L})(?:мой|моего|его|их|наш)\\s+груз",
-    "(?<!\\p{L})(?:оплат|плат[её]ж|деньги).{0,30}?(?:дош|поступ|приш|получ)",
+    // Uzbek, Latin: his cargo and where it is; a cargo that HAS come; his money and whether it came; his debt.
+    "(?<!\\p{L})(?:yuk|cargo)(?:im|imiz|i|lari|larim|ingiz|laringiz)(?!\\p{L}).{0,60}?(?:qayer|qani|kel|yet|tayyor|chiq|holat|qachon|ombor|yo['‘’ʻ`]?lda)",
+    "(?<!\\p{L})yuk(?:lar)?\\s+(?:\\p{L}+\\s+){0,2}?(?:kel(?:di|gan)|yet(?:di|gan)|chiq(?:di|gan)|tayyor)(?:mi)?(?!\\p{L})",
+    "(?<!\\p{L})(?:pul|to['‘’ʻ`]?lov)(?:im|imiz|i|lari|ingiz)?(?:ni)?(?!\\p{L}).{0,40}?(?:tush(?:di|gan|ma)|kel(?:di|gan|ma)|o['‘’ʻ`]?t(?:di|gan)|yet(?:di|gan|ma)|qabul\\s+qilin(?:di|gan|ma)|ol(?:dik|ganmiz|madik))",
+    "(?<!\\p{L})(?:qarz|balans)(?:im|imiz|i|lari|ingiz)?(?!\\p{L})",
+    // Uzbek, Cyrillic.
+    "(?<!\\p{L})юк(?:им|имиз|и|лари|ларим|ингиз|ларингиз)(?!\\p{L}).{0,60}?(?:қаер|каер|қани|кани|кел|ет|тайёр|чиқ|чик|ҳолат|қачон|качон|омбор|йўлда)",
+    "(?<!\\p{L})юк(?:лар)?\\s+(?:\\p{L}+\\s+){0,2}?(?:кел(?:ди|ган)|ет(?:ди|ган)|чи[қк](?:ди|ган|қан|кан)|тайёр)(?:ми)?(?!\\p{L})",
+    "(?<!\\p{L})(?:пул|т[ўу]лов)(?:им|имиз|и|лари|ингиз)?(?:ни)?(?!\\p{L}).{0,40}?(?:туш(?:ди|ган|ма)|кел(?:ди|ган|ма)|[ўу]т(?:ди|ган)|ет(?:ди|ган|ма)|[қк]абул\\s+[қк]илин|ол(?:дик|ганмиз|мадик))",
+    "(?<!\\p{L})[қк]арз(?:им|имиз|и|лари|ингиз)?(?!\\p{L})",
+    // Russian.
+    "(?<!\\p{L})(?:мой|моего|его|их|наш|ваш|вашего)\\s+груз",
+    "(?<!\\p{L})груз\\s+(?:\\p{L}+\\s+){0,2}?(?:приш[её]л|при(?:был|ехал)|готов|на\\s+складе|в\\s+пути)(?!\\p{L})",
+    "(?<!\\p{L})(?:оплат|плат[её]ж|деньги).{0,30}?(?:дош|поступ|приш|получен[аоы]?(?!\\p{L})|получили)",
     "(?<!\\p{L})(?:долг|баланс)(?!\\p{L})",
+    // English.
+    "(?<!\\p{L})(?:my|your|his|her|their)\\s+(?:cargo|goods|shipment)(?!\\p{L}).{0,40}?(?:where|arriv|ready|came|warehouse|on\\s+the\\s+way)",
+    "(?<!\\p{L})where\\s+(?:is|are)\\s+(?:my|his|her|their)\\s+(?:cargo|goods|shipment)",
+    "(?<!\\p{L})(?:receiv|got)\\p{L}*\\s+(?:my|your|his|her|their)\\s+(?:payment|money)|(?:payment|money)\\s+(?:has\\s+|was\\s+|is\\s+)?(?:arriv|receiv|came)",
   ].join('|'),
   'iu',
 );

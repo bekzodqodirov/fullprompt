@@ -6,6 +6,7 @@ import {
   peopleFor,
   routePlan,
   asksOwnState,
+  speaksOfTheirs,
   topicOfLabel,
   type RouteFacts,
   type RoutePerson,
@@ -144,6 +145,24 @@ describe('the order of the rules', () => {
     }
     for (const q of ['Yuk necha kunda keladi?', 'To‘lovni naqd qilsa bo‘ladimi?', 'Sklad nechagacha ishlaydi?', 'Chegirma bera olamizmi?', 'Sertifikat kerakmi?']) {
       expect(asksOwnState(q), q).toBe(false);
+    }
+  });
+
+  it('an ANSWER about this customer’s money or cargo is one however he types it: «your …», Cyrillic, Russian (review 1)', () => {
+    // «Pulingiz tushdi» is the sentence the rule was written for, and the possessive list had no «-ingiz» for money: under a
+    // wrong label it went by itself to a chat nobody proved.
+    for (const a of [
+      'Pulingiz tushdi', 'To‘lovingiz qabul qilindi', 'Qarzingiz yo‘q', 'Yukingiz omborda, tayyor', 'Yuk keldi', 'Pulingizni oldik',
+      'Пулингиз тушди', 'Тўловингиз тушган', 'Қарзингиз бор', 'Юкингиз келди', 'Юким қаерда?',
+      'Ваш груз пришёл', 'Груз уже на складе', 'Ваша оплата поступила', 'Your cargo has arrived', 'We received your payment',
+    ]) {
+      expect(speaksOfTheirs('customs', 'Sertifikat kerakmi?', a), a).toBe(true);
+    }
+    for (const a of [
+      'Ha, sertifikat kerak', 'Yuk necha kunda kelishi yo‘lga bog‘liq', 'To‘lovni naqd qilsa bo‘ladi', 'Yukni omborga topshirasiz',
+      'Груз принимаем каждый день', 'Оплата после получения', 'Юкни омборга топширасиз', 'We accept cargo every day',
+    ]) {
+      expect(speaksOfTheirs('customs', 'Sertifikat kerakmi?', a), a).toBe(false);
     }
   });
 
