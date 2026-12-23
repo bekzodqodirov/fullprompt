@@ -108,6 +108,22 @@ Dasturning o'zida hech narsa o'zgarmadi, migratsiya yo'q — serverni yangilash 
   buzilmagan, faqat diskda joy ko'proq band bo'lgan.
 - To'g'risi: `docker compose exec -T backup sh -c 'ls -lh /backups | tail -3'`. Qo'llanmaning hamma joyida almashtirildi.
 
+## 2026-12-22 — Bosh ekranda faqat Xitoyda turgan, yuklanmagan yuk
+
+So'rovingiz: «glavni ekranda yuk deb umumiy kuba turibti ushatda xtoyda turgan hali yuklanmagan yuklarni kub va kilos
+korinsin toshkentdagilar yokida toshkentga kelayotganlar kerak emas», javobingiz: «3 hammassi yulduzcha. ha sen
+taklifingni qosh».
+
+**Bu bandning o'z migratsiyasi yo'q.** Deploydan keyin `/api/version` bugungi vaqtni ko'rsatishi kerak.
+
+- **Katta raqam**: Xitoy skladlarida turgan, hali mashinaga ortilmagan yukning kubi va kilosi. Planga qo'yilgani ham
+  kiradi, chunki u hali skladda.
+- **«Mashinaga ortilmoqda»** alohida qatorda: mashinaga ortilgan, lekin mashina hali jo'namagan. Bunday yuk bo'lmasa,
+  qator chiqmaydi.
+- **Skladlar ro'yxatida faqat Xitoy skladlari.** Har birida kub, kilo va to'lganligi; bosilsa, o'sha skladning yuk
+  ro'yxati ochiladi. Bu raqam skladda turgan hamma yuk, ortilayotgani ham ichida.
+- Toshkent, Andijon va yo'ldagi yuk bu yerdan olindi. Ular «To'liq dashboard»da turibdi.
+
 ## 2026-12-22 — Zavod reyslari planda
 
 So'rovingiz: «planga zavotdan kelayotgan reylarni qoshish imkoni ham kerak», javobingiz: «2 hammassi yulduzcha. ha sen

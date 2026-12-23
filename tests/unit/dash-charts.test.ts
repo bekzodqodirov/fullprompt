@@ -463,6 +463,8 @@ describe('WarehouseFillRows stacked', () => {
     code,
     capacityM3: pct === null ? null : 100,
     occupiedM3: 42,
+    occupiedKg: 9100,
+    country: 'CN',
     pct,
     oldestDays,
     staleCount: 0,
@@ -491,6 +493,17 @@ describe('WarehouseFillRows stacked', () => {
       expect(bar('GZ'), layout).toBe('bg-warn');
       expect(bar('TAS'), layout).toBe('bg-bad');
     }
+  });
+
+  it('on the home each line opens its own stock list and carries the kilos', () => {
+    const html = render(
+      h(WarehouseFillView, { rows: [row('YW', 59)], staleDays: 30, canEditCapacity: true, layout: 'stacked', toStock: true, labels }),
+    );
+    expect(html).toMatch(/<a [^>]*href="\/stock\?wh=id-YW"/);
+    expect(html).toContain('42 m³ · 9,100 kg · 59%');
+    // The dashboard's own list is not asked for either.
+    expect(view('stacked')).not.toContain('/stock?wh=');
+    expect(view('stacked')).not.toContain(' kg');
   });
 
   it('leaves the one-line row as it was', () => {
