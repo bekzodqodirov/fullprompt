@@ -72,7 +72,7 @@ for (const [width, height] of [
     const panel = page.getByTestId('ai-told-prices');
     await expect(panel).toBeVisible();
     const rows = page.getByTestId('ai-told-price');
-    if (!(await rows.first().isVisible())) await panel.locator('summary').first().click();
+    if (!(await rows.first().isVisible())) await panel.click();
     await expect(rows).toHaveCount(2);
     await expect(rows.nth(0)).toHaveAttribute('data-status', 'told');
     await expect(rows.nth(0)).toContainText(/\$1.234.567\.89/);
