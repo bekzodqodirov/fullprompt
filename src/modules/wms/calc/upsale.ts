@@ -15,6 +15,26 @@ import { answerFloorStandsSql, currentVersionSql, notSupersededSql } from './ver
  * because a derived number can be paid twice.
  */
 
+/**
+ * What part of an upsale is the SELLER's (the owner, 2026-12-22: «upsale uchun
+ * ham biz 50% izini beramiz»). `from` is the Tashkent day the percent starts:
+ * an offer made before it keeps the whole difference, the rule it was made
+ * under; empty = every unpaid offer. A PAID row is never re-read by it: what
+ * was handed over is `payout_usd`.
+ */
+export interface UpsaleShare {
+  /** 1..100. */
+  pct: number;
+  /** `YYYY-MM-DD` or ''. */
+  from: string;
+}
+
+const sharePctSql = (share: UpsaleShare, offeredAt: SQL): SQL =>
+  share.from
+    ? sql`CASE WHEN (${offeredAt} AT TIME ZONE 'Asia/Tashkent')::date >= ${share.from}::date
+               THEN ${share.pct}::numeric ELSE 100::numeric END`
+    : sql`${share.pct}::numeric`;
+
 /** Two decimals, the way money is compared everywhere else in this module. */
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -70,7 +90,7 @@ export function upsaleEligible(facts: UpsaleFacts): boolean {
   return facts.bandOverrideMin >= facts.density - 0.0001;
 }
 
-/** The seller's share. Negative or a hair above zero is not a commission. */
+/** The upsale itself, before the seller's percent. Negative or a hair above zero is not a commission. */
 export function upsaleOf(input: { clientPriceUsd: number; totalUsd: number }): number | null {
   const { clientPriceUsd, totalUsd } = input;
   if (!Number.isFinite(clientPriceUsd) || !Number.isFinite(totalUsd)) return null;
@@ -113,6 +133,8 @@ export function payableOffersSql(opts: {
    * migration behind, which holds no machine offers): today's fragment, byte for byte.
    */
   machineOffers: boolean;
+  /** The seller's percent — REQUIRED, read on the pool before any transaction (`readUpsaleShare`, #714). */
+  share: UpsaleShare;
 }): SQL {
   // Phase 4: the LEFT JOIN carries the second anchor. Every version-only
   // clause is GUARDED by `o.version_id IS NOT NULL` — unguarded, each
@@ -170,6 +192,7 @@ export function payableOffersSql(opts: {
              o.payout_expense_id,
              o.payout_at,
              o.payout_usd,
+             ${sharePctSql(opts.share, sql`o.offered_at`)} AS share_pct,
              COALESCE(v.request_id, o.request_id) AS request_id,
              COALESCE(v.total_usd, r.answer_amount) AS total_usd,
              v.discount_usd,
@@ -267,7 +290,10 @@ export function payableOffersSql(opts: {
     )
     SELECT ranked.*,
            round(ranked.client_price_usd - ranked.total_usd, 2) AS promised_usd,
-           round((ranked.client_price_usd - ranked.total_usd) * ranked.cargo_factor, 2) AS upsale_usd,
+           -- The whole upsale on the cargo that arrived, then the seller's part of it.
+           round((ranked.client_price_usd - ranked.total_usd) * ranked.cargo_factor, 2) AS gross_usd,
+           round((ranked.client_price_usd - ranked.total_usd) * ranked.cargo_factor
+                   * ranked.share_pct / 100, 2) AS upsale_usd,
            -- The price the client owes for what arrived — what the invoice
            -- check compares the deal's charges with, so a deal priced on the
            -- cargo that came is not «no invoice» for ever.
@@ -277,7 +303,7 @@ export function payableOffersSql(opts: {
            -- never below zero. A paid row moves nothing more.
            CASE WHEN ranked.payout_expense_id IS NOT NULL THEN 0
                 ELSE GREATEST(0, round(
-                  (ranked.client_price_usd - ranked.total_usd) * ranked.cargo_factor
+                  (ranked.client_price_usd - ranked.total_usd) * ranked.cargo_factor * ranked.share_pct / 100
                     - ranked.paid_on_request, 2))
            END AS payable_usd
       FROM measured AS ranked
@@ -304,7 +330,7 @@ export function payableOffersSql(opts: {
               ))
           AND ranked.client_price_usd - ranked.total_usd > ${MONEY_EPSILON}
           -- Something is still owed on the job.
-          AND ranked.client_price_usd - ranked.total_usd - ranked.paid_on_request
+          AND (ranked.client_price_usd - ranked.total_usd) * ranked.share_pct / 100 - ranked.paid_on_request
               > ${MONEY_EPSILON}
         )
   `;

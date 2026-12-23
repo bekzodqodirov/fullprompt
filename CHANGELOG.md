@@ -1,5 +1,20 @@
 # CHANGELOG
 
+## 2026-12-23 — Sotuvchi KPI va ulushi: qaysi yukdan, qaysi bitimdan; ulush 50%
+
+So'rovingiz: «hojakbar 100 kub 20 tonna olib kelibti … qaysi yuklar bular … upsale ham qaysi nimada buning ulushu
+korinmayabti … upsale uchun ham biz 50% izini beramiz», tanlovingiz: «Hamma to'lanmaganiga 50%».
+
+**O'z migratsiyasi yo'q**, pastdagi 0155, 0156 va 0157 bilan birga chiqadi: son **158**, `/api/version` bugungi vaqt.
+
+- **Kub bosiladi.** «Sotuvchi ulushi», «Hodimlar», «Sotuvchilar: natija» va sotuvchining profilida kub yoki «📦 Qaysi
+  yuklar» bosilsa, o'sha davrdagi har bir prixod chiqadi: raqami, mijozi, tovari, kubi, kilosi, sanasi, puli
+  to'langan-to'lanmagani. Pastdagi «Jami» KPI'dagi kub bilan bir xil. FTL alohida ro'yxatda. Sotuvchi faqat o'zinikini ko'radi.
+- **Har bir ulush qayerdan kelgani yozilgan:** bitim raqami (bosilsa ochiladi) va ichida qaysi prixodlar.
+- **Sotuvchiga upsalening 50% i yoziladi** (ilgari 100% yozilardi). Har qatorda hisobi turadi: «Upsale $300 × 50% = $150».
+  Hamma to'lanmagan ulushlarga tegishli; to'lab berilganlari o'zgarmaydi. Foiz «Sozlamalar»da: «upsale_seller_pct».
+- Balansdagi «sotuvchilarga qarzimiz» ham shu 50% bo'yicha hisoblanadi, ya'ni kamayadi.
+
 ## 2026-12-22 — Partiyada «Lenta»: tarix, fayllar va notelar bitta joyda
 
 So'rovingiz: «partiyada ichidagilar bojxona mashina degan joylar bor, shular qatoriga lenta qoshishimiz kerak … history …

@@ -11722,6 +11722,27 @@ otherwise strand the promise on a truck that is gone, and the next plan could no
 1947. **A void takes the costs' lock before it gives the planned cartons back.** `releaseReceipt` locks cartons, and a
 re-split holds the cost and writes onto the carton: the other order is a deadlock (`lockCostsTouchingLots`' own reason).
 
+1952. **The seller's part of an upsale is a percent, and it lives inside the one fragment.** Until now the seller was
+written the WHOLE difference between his price and the sealed floor. The owner, 2026-12-22: «upsale uchun ham biz 50% izini
+beramiz». `payableOffersSql` takes `share` as a REQUIRED argument (`readUpsaleShare`, read on the pool before the pay door's
+transaction, #714), so the screen, the tick, the Balans and the claim cannot name two amounts. The percent is a setting
+(`upsale_seller_pct`, 50) with a start day (`upsale_seller_pct_from`).
+
+1953. **Every unpaid share is half; what was paid stays as paid.** His pick among three («Hamma to'lanmaganiga 50%»), so the
+start day ships EMPTY. Nothing is clawed back: `paid_on_request` still counts what was handed over at 100 %, so a higher
+re-offer of a paid sale owes only what HALF of the new upsale has above it, and is not listed until then. A paid row prints
+`payout_usd` and no percent, because its percent was that day's. Changing the setting later re-prices unpaid shares at once;
+give it a start day if the old ones must keep theirs (offers before that day read 100 %).
+
+1954. **A total a person is paid by opens onto its rows.** «Hojakbar 100 kub» had no list behind it anywhere.
+`/upsale/yuklar` (`stampedReceipts`) groups the figure's own cartons by prixod, so «Jami» there IS the KPI's kub; LTL and FTL
+are two lists, and each LTL prixod says whether its cargo is paid (`paidM3ByReceipt`, the KPI's own walk; out of time = said,
+never «unpaid»). One's own is always open; a colleague's only where a screen already prints his kub (`maySeeSellerCargo`).
+
+1955. **A share names its deal and its prixods** (`upsaleSources`) — the ones the fragment's own cargo LATERAL counts, so
+their m³ add up to the row's. The seller still never reads the floor's column. The suites written before the percent pin 100
+(`tests/fixtures/upsale-share.ts`), because their sums state the whole difference.
+
 1956. **A filter answers with its own total, and the page's figures do not move.** The register's filter stood at the bottom of
 «Pul qayerga ketdi» and answered only with rows, so «how much went on rent in Tashkent» was an addition done by hand. It stands on
 top now and prints its own sum, count and split by kind (`spendFiltered`), read through `registerWhere` — the register's one

@@ -2,7 +2,7 @@ import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db } from '@/modules/platform/db/client';
 import { calcOffers, expenseCategories, moneyAccounts } from '@/modules/platform/db/schema';
 import { writeAudit, type AuditContext } from '@/modules/platform/audit/service';
-import { getSetting } from '@/modules/platform/settings/service';
+import { getSetting, readUpsaleShare } from '@/modules/platform/settings/service';
 import { logger } from '@/modules/platform/logger';
 import { isBudgetMiss, withoutJit } from '@/modules/platform/db/no-jit';
 import { isQueryCanceled } from '@/modules/platform/db/errors';
@@ -11,6 +11,7 @@ import { rateFor } from '../costing/service';
 import { latestTxDate } from '../finance/dates';
 import { CalcError } from './service';
 import { MONEY_EPSILON, payableOffersSql } from './upsale';
+import { lotGoodsShownSql } from '../receipts/lot-name';
 import { agentFullP2Ready } from '../agent/config';
 import { forgetUpsaleLiability, rememberedLiability } from './liability-memo';
 import type { UpsaleScope } from './upsale-scope';
@@ -55,7 +56,11 @@ export interface UpsaleRow {
   section: string;
   clientPriceUsd: number;
   floorUsd: number;
-  /** The share on the cargo that ARRIVED (4b): `promisedUsd` × the cargo factor. */
+  /** The whole upsale on the cargo that ARRIVED (4b): `promisedUsd` × the cargo factor. */
+  grossUsd: number;
+  /** The seller's percent of it (2026-12-22). Says nothing about a PAID row — that one's figure is `paidUsd`. */
+  sharePct: number;
+  /** The seller's share: `grossUsd` × `sharePct`. */
   upsaleUsd: number;
   /** The promise's own difference, before the cargo — what the seller quoted. */
   promisedUsd: number;
@@ -63,7 +68,7 @@ export interface UpsaleRow {
   cargoReceipts: number;
   cargoM3: number;
   cargoKg: number;
-  /** What a payout would MOVE today: the promise's difference less whatever
+  /** What a payout would MOVE today: the seller's share less whatever
    * this job has already paid (audit A1). Equal to `upsaleUsd` on the
    * ordinary once-offered job; smaller after a re-offer on a paid one. */
   payableUsd: number;
@@ -89,6 +94,8 @@ interface RawRow extends Record<string, unknown> {
   client_price_usd: string;
   total_usd: string;
   upsale_usd: string;
+  gross_usd: string;
+  share_pct: string;
   promised_usd: string;
   due_price_usd: string;
   cargo_receipts: string | number;
@@ -333,7 +340,7 @@ export async function upsaleRows(
   if (opts.to) where.push(sql`p.offered_at < ((${opts.to}::date + 1)::timestamp AT TIME ZONE 'Asia/Tashkent')`);
 
   // The AI seller's offers are no seller's promise (SPEC-P2-v2 §2.4a) — once 0149 is there to mark them.
-  const machineOffers = await agentFullP2Ready();
+  const [machineOffers, share] = await Promise.all([agentFullP2Ready(), readUpsaleShare()]);
   const raw = await db.execute<RawRow>(sql`
     SELECT p.*,
            u.full_name AS seller_name,
@@ -343,7 +350,7 @@ export async function upsaleRows(
            c.sales_manager_id AS client_manager_id,
            inv.charged AS charged_usd,
            inv.compensated AS compensated_usd
-      FROM (${payableOffersSql({ machineOffers })}) p
+      FROM (${payableOffersSql({ machineOffers, share })}) p
       JOIN users u ON u.id = p.offered_by
       LEFT JOIN deals d   ON d.id = p.entity_id AND p.entity_type = 'deal'
       LEFT JOIN clients c ON c.id = d.client_id
@@ -380,6 +387,8 @@ export async function upsaleRows(
       section: r.section,
       clientPriceUsd,
       floorUsd: money(r.total_usd),
+      grossUsd: money(r.gross_usd),
+      sharePct: Number(r.share_pct),
       upsaleUsd: money(r.upsale_usd),
       promisedUsd: money(r.promised_usd),
       cargoReceipts: Number(r.cargo_receipts),
@@ -396,6 +405,73 @@ export async function upsaleRows(
   });
 
   return { rows, truncated };
+}
+
+/** What a share came FROM: the deal and the prixods whose cargo it is scaled by. */
+export interface UpsaleSource {
+  code: string;
+  title: string | null;
+  receipts: { id: string; number: string | null; warehouseId: string; goods: string; m3: number; kg: number }[];
+}
+
+/**
+ * The deals behind the rows, by deal id (the owner, 2026-12-22: «qaysi nimada
+ * buning ulushu korinmayabti»). Two grouped reads for the whole page. The
+ * prixods are the ones `payableOffersSql`'s own cargo LATERAL counts —
+ * confirmed, on the deal — so their m³ add up to the row's `cargoM3`.
+ */
+export async function upsaleSources(rows: readonly UpsaleRow[]): Promise<Map<string, UpsaleSource>> {
+  const out = new Map<string, UpsaleSource>();
+  const dealIds = [...new Set(rows.filter((r) => r.entityType === 'deal').map((r) => r.entityId))];
+  if (dealIds.length === 0) return out;
+  const idList = sql.join(
+    dealIds.map((id) => sql`${id}::uuid`),
+    sql`, `,
+  );
+  const [dealRows, receiptRows] = await Promise.all([
+    db.execute<{ id: string; code: string; title: string | null }>(
+      sql`SELECT id, code, title FROM deals WHERE id IN (${idList})`,
+    ),
+    db.execute<{
+      id: string;
+      deal_id: string;
+      number: string | null;
+      warehouse_id: string;
+      goods: string | null;
+      m3: string;
+      kg: string;
+    }>(sql`
+      SELECT rc.id, rc.deal_id, rc.number, rc.warehouse_id,
+             string_agg(DISTINCT ${lotGoodsShownSql(sql.raw('rl'))}, ', ') AS goods,
+             coalesce(sum(rl.total_volume_m3), 0) AS m3,
+             coalesce(sum(rl.total_weight_kg), 0) AS kg
+        FROM receipts rc
+        JOIN receipt_lots rl ON rl.receipt_id = rc.id
+       WHERE rc.deal_id IN (${idList})
+         AND rc.status = 'confirmed'
+       GROUP BY rc.id
+       ORDER BY rc.received_at, rc.number`),
+  ]);
+  for (const d of dealRows) out.set(d.id, { code: d.code, title: d.title, receipts: [] });
+  for (const r of receiptRows) {
+    out.get(r.deal_id)?.receipts.push({
+      id: r.id,
+      number: r.number,
+      warehouseId: r.warehouse_id,
+      goods: r.goods ?? '',
+      m3: Number(r.m3),
+      kg: Number(r.kg),
+    });
+  }
+  return out;
+}
+
+/**
+ * The share a row SHOWS: what was handed over on a paid row (the percent may
+ * have been another one that day), the seller's part of the upsale otherwise.
+ */
+export function shareShownOf(row: Pick<UpsaleRow, 'state' | 'paidUsd' | 'upsaleUsd'>): number {
+  return row.state === 'paid' ? (row.paidUsd ?? 0) : row.upsaleUsd;
 }
 
 /**
@@ -514,7 +590,7 @@ export async function upsaleLiability(budget: UpsaleWalkBudget): Promise<{
   unknownUsd: number;
 }> {
   // The AI seller's offers owe nobody a commission (SPEC-P2-v2 §2.4a) — never in the liability.
-  const machineOffers = await agentFullP2Ready();
+  const [machineOffers, share] = await Promise.all([agentFullP2Ready(), readUpsaleShare()]);
   const raw = await db.execute<{
     entity_type: string;
     entity_id: string;
@@ -531,7 +607,7 @@ export async function upsaleLiability(budget: UpsaleWalkBudget): Promise<{
            d.client_id,
            inv.charged AS charged_usd,
            inv.compensated AS compensated_usd
-      FROM (${payableOffersSql({ machineOffers })}) p
+      FROM (${payableOffersSql({ machineOffers, share })}) p
       LEFT JOIN deals d ON d.id = p.entity_id AND p.entity_type = 'deal'
       ${jobInvoiceSql()}
      WHERE p.payout_expense_id IS NULL
@@ -619,7 +695,7 @@ export async function payUpsale(
   );
   // Read on the pool BEFORE the transaction (#714): the AI seller's offers are never payable (SPEC-P2-v2 §2.4a), so
   // the read below and the claim's own UPDATE both leave them out — a posted id of one is `offer_not_payable`.
-  const machineOffers = await agentFullP2Ready();
+  const [machineOffers, share] = await Promise.all([agentFullP2Ready(), readUpsaleShare()]);
   try {
     const paid = await db.transaction(async (tx) => {
       // payKpi's pair (kpi-service.ts): a hung read must not hold the offers'
@@ -649,7 +725,7 @@ export async function payUpsale(
       }>(sql`
         SELECT p.id, p.payable_usd, p.offered_by, p.payout_at, p.entity_type, p.entity_id, p.due_price_usd,
                p.cargo_receipts, d.client_id, inv.charged AS charged_usd, inv.compensated AS compensated_usd
-          FROM (${payableOffersSql({ machineOffers })}) p
+          FROM (${payableOffersSql({ machineOffers, share })}) p
           LEFT JOIN deals d ON d.id = p.entity_id AND p.entity_type = 'deal'
           ${jobInvoiceSql()}
          WHERE p.id IN (${idList}) AND p.payout_expense_id IS NULL
@@ -708,7 +784,7 @@ export async function payUpsale(
                payout_at = now(),
                payout_by = ${ctx.actorId}::uuid,
                payout_usd = p.payable_usd
-          FROM (${payableOffersSql({ machineOffers })}) p
+          FROM (${payableOffersSql({ machineOffers, share })}) p
          WHERE o.id = p.id
            AND o.id IN (${idList})
            AND o.payout_expense_id IS NULL

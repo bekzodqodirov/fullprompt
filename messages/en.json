@@ -389,7 +389,7 @@
       "none": "No data for the period.",
       "nobody": "No seller",
       "cargo": "cargo",
-      "upsale": "upsale",
+      "upsale": "upsale share",
       "note": "Cargo profit goes to the seller on the day of the receipt; upsale is already inside the cargo price and is not added.",
       "truncated": "upsale is incomplete — too many offers in the period.",
       "inactive": "inactive"
@@ -773,7 +773,9 @@
       "agent_liveness_minutes": "When a customer who wrote in working hours stays unanswered this many minutes, one alarm goes to the head and the deputy; 0 — off, otherwise 3 to 120. Changed on /suhbatlar/ai",
       "agent_avia_days": "How many days an air shipment takes — as «3-5»; the AI tells customers this range (not a promise). 1 to 60 days; changed on /suhbatlar/ai",
       "client_ai_contact": "Show the AI seller’s Telegram to customers with no seller of their own (the bot’s manager button, the Mini App); a customer with a seller never sees it. Changed by a super admin only, on /suhbatlar/ai",
-      "lead_assign_ai": "Where website requests go (except «Purchasing»): off — to the sellers, all — to the AI seller (to the sellers whenever the AI cannot take one). Changed on the lead distribution page"
+      "lead_assign_ai": "Where website requests go (except «Purchasing»): off — to the sellers, all — to the AI seller (to the sellers whenever the AI cannot take one). Changed on the lead distribution page",
+      "upsale_seller_pct": "Percent of the upsale the seller gets (1–100). Changing it recomputes unpaid shares; paid ones are untouched.",
+      "upsale_seller_pct_from": "Day the percent starts (YYYY-MM-DD). Offers made before it keep 100%. Empty = every unpaid offer."
     },
     "driverApp": "Driver app",
     "callsApp": "Calls app",
@@ -803,7 +805,9 @@
     "badValueYesNo": "Invalid value — write true or false. Nothing was saved.",
     "badValueLiveness": "Invalid value — 0 (off) or a whole number 3 to 120 (minutes). Nothing was saved.",
     "badValueAviaDays": "Invalid value — write it as «3-5»: 1 to 60 days, the first number the smaller. Nothing was saved.",
-    "badValueSiteAi": "Invalid value — write off or all. Nothing was saved."
+    "badValueSiteAi": "Invalid value — write off or all. Nothing was saved.",
+    "badValuePercent": "Enter a whole number from 1 to 100, e.g. 50.",
+    "badValueDay": "Enter a date as YYYY-MM-DD, or leave it empty."
   },
   "audit": {
     "title": "Audit log",
@@ -1012,7 +1016,9 @@
       "workLine": "Receipts: {receipts} · calculations sealed: {sealed} · «Done» answers: {answered}",
       "advanceHint": "Advances and what you owe the company are in «{panel}» below.",
       "salaryNotDue": "not due this month yet",
-      "ftlLine": "FTL: {m3} m³ · {n} receipts — not in the KPI"
+      "ftlLine": "FTL: {m3} m³ · {n} receipts — not in the KPI",
+      "whichCargo": "Which cargo",
+      "upsaleFrom": "From which deals"
     },
     "notifMuteNewClient": "Address message for a new client",
     "notifMuteTaxRefund": "🧾 Tax refund (before leaving China)"
@@ -5115,7 +5121,11 @@
     "fifoNotComputed": "Ran out of time checking — reload the page",
     "notComputedPage": "For some jobs the cargo payment could not be checked in time — they are not offered for payout. Reload the page.",
     "paidRule": "A share is paid once the deal's cargo and the prices written on the deal are paid for. The client's money settles the oldest debt first (the KPI rule).",
-    "cargoFtl": "🚛 FTL"
+    "cargoFtl": "🚛 FTL",
+    "shareOf": "Upsale {gross} × {pct}% = {share}",
+    "fromDeal": "Deal:",
+    "fromCargo": "Which cargo: {n} receipts",
+    "shareRule": "The seller gets a set percent of the upsale (the percent is on each row)."
   },
   "sellerReport": {
     "title": "Sellers: results",
@@ -6056,7 +6066,8 @@
     "salaryUnknown": "the salary could not be read",
     "salaryInactive": "Marked as left — no new salary can be set. If they are back, press «Reactivate» above.",
     "salaryInactiveLogin": "Marked as left — no new salary can be set. If they are back, an admin reactivates them under «Administration → Employees».",
-    "ftlLine": "FTL: {m3} m³ · {n} receipts — not in the KPI"
+    "ftlLine": "FTL: {m3} m³ · {n} receipts — not in the KPI",
+    "whichCargo": "Which cargo"
   },
   "calcSheet": {
     "group": "Group",
@@ -7475,6 +7486,22 @@
       "lead_closed": "The lead is closed.",
       "error": "Error — try again."
     }
+  },
+  "sellerCargo": {
+    "title": "{name}: cargo brought",
+    "period": "Received",
+    "show": "Show",
+    "hint": "Receipts by the day the warehouse received them. The total equals the KPI's m³ and kg. “Paid” is cargo the client has paid for; the KPI is paid on it.",
+    "kpi": "Cargo the KPI counts",
+    "ftl": "🚛 FTL — whole truck (no KPI)",
+    "total": "Total: {n} receipts · {m3} m³ · {kg} kg",
+    "boxes": "{n} boxes",
+    "paid": "Paid",
+    "unpaid": "Not paid",
+    "paidPart": "Partly paid: {m3} m³",
+    "unmeasured": "kg or m³ missing",
+    "paidUnknown": "Ran out of time checking whether the cargo is paid for — refresh the page.",
+    "none": "No cargo in this period"
   },
   "batchLenta": {
     "filterAll": "All",
