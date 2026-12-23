@@ -8,6 +8,7 @@ import { CUT_MARK, STAFF_TEXT_CAP } from '../../platform/notifications/staff-htm
 import { actorGrants } from '../../platform/rbac/authorize';
 import { readAgentEscalateMinutes, readAgentWorkTime } from '../../platform/settings/service';
 import { clipText } from '../../platform/telegram/format';
+import { calcWorkspaceHref } from '../calc/card-door';
 import { canReadTg, seesAllTg } from '../crm/conversations';
 import { conversationHref } from '../crm/conversation-row';
 import { mayOpenLead } from '../crm/lead-door';
@@ -620,11 +621,13 @@ async function drawColleagueCard(readerId: string, facts: CaseFacts): Promise<Ca
   const base = (process.env.APP_URL ?? '').replace(/\/$/u, '');
   const calc =
     base !== '' && facts.topic === 'customs' && facts.status === 'open' ? await (await import('./routing')).openCalcOf(facts.managerUserId, facts.peerId) : null;
+  // Whoever is picked for customs need not hold `ved.docs`: he gets no link to a page that would send him home.
+  const calcHref = calc ? calcWorkspaceHref(await actorGrants(readerId), calc.id) : null;
   return {
     text: colleagueCardText({
       topic: facts.topic,
       ...seen,
-      calcUrl: calc ? `${base}/hisoblash/${calc.id}` : null,
+      calcUrl: calcHref ? `${base}${calcHref}` : null,
       end: colleagueEndFor(readerId, facts),
       link: base === '' ? null : `${base}/ai-savollar`,
     }),

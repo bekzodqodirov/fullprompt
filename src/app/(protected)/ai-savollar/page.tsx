@@ -6,6 +6,7 @@ import { getActor } from '@/modules/platform/rbac/authorize';
 import { agentInboxReady, mayRunAgent, readAgentConfig } from '@/modules/wms/agent/config';
 import { myQuestions, type MyQuestionEnd } from '@/modules/wms/agent/my-questions';
 import { maySpeakForSeat } from '@/modules/wms/agent/speakers';
+import { calcWorkspaceHref } from '@/modules/wms/calc/card-door';
 import { QuestionForm } from './question-form';
 
 /** Typed over the union: an end with no words is a compile error, never a key printed on the screen (#163). */
@@ -52,7 +53,10 @@ export default async function AiQuestionsPage() {
         </p>
       )}
 
-      {open.map((q) => (
+      {open.map((q) => {
+        // Whoever is picked for customs need not hold `ved.docs`: he gets no button to a page that sends him home.
+        const calcHref = calcWorkspaceHref(actor, q.calcId);
+        return (
         <section key={q.caseId} className="card space-y-2" data-testid="my-question">
           <div className="flex flex-wrap items-baseline justify-between gap-x-3">
             <h2 className="min-w-0 font-semibold [overflow-wrap:anywhere]">
@@ -70,14 +74,15 @@ export default async function AiQuestionsPage() {
               ))}
             </ul>
           )}
-          {q.calcId && (
-            <Link href={`/hisoblash/${q.calcId}`} className="btn-secondary btn-sm">
+          {calcHref && (
+            <Link href={calcHref} className="btn-secondary btn-sm">
               🧮 {t('openCalc')}
             </Link>
           )}
           <QuestionForm caseId={q.caseId} verbatim={q.verbatim} />
         </section>
-      ))}
+        );
+      })}
 
       {closed.length > 0 && (
         <details className="card" data-testid="my-questions-closed">
