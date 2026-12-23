@@ -316,6 +316,42 @@ export function __pretendAgentEngineBehind(): void {
   engineReady = false;
 }
 
+let sensesReady = false;
+let sensesBehind = false;
+
+/**
+ * Does 0160 exist — stage 2a «Ko'radi» (docs/ai-toliq/qurish/STAGE-2.md §3)? Its two tables: what was read off a file,
+ * and what the customer said of it. Cached TRUE only (the idiom of the probes above), chained after 0155's: the
+ * read-back is a PART of a turn and the wake an `agent.event`. Behind: no reading is made, a media burst meets stage
+ * 1a's tayyor matn, the gate asks `burstHadMedia` as before and the page draws no «O'qilganlar».
+ */
+export async function agentSensesReady(): Promise<boolean> {
+  if (sensesBehind) return false;
+  if (sensesReady) return true;
+  if (!(await agentEngineReady())) return false;
+  try {
+    const rows = await db.execute<{ ok: boolean }>(sql`
+      SELECT to_regclass('public.agent_readings') IS NOT NULL AND to_regclass('public.agent_readbacks') IS NOT NULL AS ok`);
+    sensesReady = [...rows][0]?.ok === true;
+  } catch (err) {
+    logger.warn({ err }, '[agent] 0160 not checked');
+    return false;
+  }
+  return sensesReady;
+}
+
+/** Tests: forget the cached answer (and any pretence below). */
+export function __forgetAgentSensesReady(): void {
+  sensesReady = false;
+  sensesBehind = false;
+}
+
+/** Tests: a server one migration behind 0160 — the probe answers «no» until forgotten (the P1 idiom). */
+export function __pretendAgentSensesBehind(): void {
+  sensesBehind = true;
+  sensesReady = false;
+}
+
 /** Why the layer was disarmed — the person's press, the agent's «off», or a step-down (§18.3). */
 export type AutoDisarmReason =
   | 'manual'

@@ -13,6 +13,11 @@ export interface BurstMessage {
   text: string | null;
   /** 'photo' | 'document' | 'voice' | 'audio' | 'video' | 'sticker' … — anything stored beside the text. */
   media: string | null;
+  /**
+   * What became of the line's file (stage 2a): `true` — it was READ, and the model answers it like a text; anything
+   * else is a medium nobody opened, as before the eyes. A payment receipt is never «read» here: money is a person's.
+   */
+  read?: boolean;
 }
 
 export type Worthiness =
@@ -150,9 +155,11 @@ export function draftWorthy(burst: readonly BurstMessage[], lastOutAsked: boolea
   const texts = burst.map((m) => clean(m.text)).filter((t) => t !== '');
   if (texts.some(isPashto)) return { worthy: false, reason: 'pashto', notice: true };
   if (texts.length === 0) {
+    // A burst of files alone, at least one of them read: there is something to say about it.
+    if (burst.some((m) => m.read === true)) return { worthy: true, greetingOnly: false };
     const voice = burst.every((m) => m.media === 'voice' || m.media === 'audio');
     return voice ? { worthy: false, reason: 'voice_only', notice: true } : { worthy: false, reason: 'media_only' };
   }
-  if (!lastOutAsked && texts.every(isClosing)) return { worthy: false, reason: 'closing' };
-  return { worthy: true, greetingOnly: texts.every(isGreeting) };
+  if (!lastOutAsked && texts.every(isClosing) && !burst.some((m) => m.read === true)) return { worthy: false, reason: 'closing' };
+  return { worthy: true, greetingOnly: texts.every(isGreeting) && !burst.some((m) => m.read === true) };
 }

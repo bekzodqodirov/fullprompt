@@ -44,6 +44,7 @@ async function sweep() {
   await db.execute(sql`DELETE FROM ai_calc_passes WHERE created_at >= '2019-03-01' AND created_at < '2019-03-14'`);
   await db.execute(sql`DELETE FROM agent_runs WHERE created_at >= '2019-03-01' AND created_at < '2019-03-14'`);
   await db.execute(sql`DELETE FROM ai_questions WHERE created_at >= '2019-03-01' AND created_at < '2019-03-14'`);
+  await db.execute(sql`DELETE FROM attachments WHERE storage_key LIKE 'ai-spend-test/%'`);
 }
 
 afterAll(async () => {
@@ -320,5 +321,25 @@ describe('the assistant records what a question cost', () => {
         FROM ai_questions WHERE user_id = ${userId}::uuid AND question = ${`xarajat ${STAMP}`}
     `)) as unknown as Record<string, unknown>[];
     expect(row).toEqual({ model: STAFF_MODEL, input_tokens: 2700, output_tokens: 120, cache_read_tokens: 300, cache_write_tokens: 0 });
+  });
+});
+
+describe('the files the agent read (0160)', () => {
+  it('are the agent’s own money: a frozen price as it stands, tokens priced, a table reader free, a failed call billed', async () => {
+    const day = '2019-03-08';
+    const before = await aiSpend(new Date(`${day}T00:00:00+05:00`), new Date('2019-03-09T00:00:00+05:00'));
+    const read = async (n: number, model: string | null, reader: string, status: string, tokens: [number, number] | null, cost: number | null) => {
+      const [file] = (await db.execute(sql`INSERT INTO attachments (id, entity_type, entity_id, kind, storage_key, file_name, content_type, size_bytes, uploaded_by)
+        VALUES (gen_random_uuid(), 'tg_message', gen_random_uuid(), 'file', ${`ai-spend-test/${STAMP}/${n}`}, 'f.pdf', 'application/pdf', 1, ${userId}::uuid) RETURNING id`)) as unknown as { id: string }[];
+      await db.execute(sql`INSERT INTO agent_readings (attachment_id, manager_user_id, peer_id, tg_message_id, sense, kind, status, reader, model, input_tokens, output_tokens, cost_usd, settled_at)
+        VALUES (${file!.id}::uuid, ${userId}::uuid, 9, ${n}, 'read', 'pdf', ${status}, ${reader}, ${model}, ${tokens?.[0] ?? 0}, ${tokens?.[1] ?? 0}, ${cost}, ${`${day}T12:00:00+05:00`}::timestamptz)`);
+    };
+    await read(1, STAFF_MODEL, 'fast', 'done', [10, 10], 0.25);
+    await read(2, STAFF_MODEL, 'fast', 'failed', [50000, 5000], null); // $0.10 + $0.05
+    await read(3, null, 'table', 'done', null, null);
+    const after = await aiSpend(new Date(`${day}T00:00:00+05:00`), new Date('2019-03-09T00:00:00+05:00'));
+    const agent = (s: unknown) => (s as { agent: { calls: number; usd: number } }).agent;
+    expect(agent(after).calls - (agent(before)?.calls ?? 0)).toBe(2);
+    expect(agent(after).usd - (agent(before)?.usd ?? 0)).toBeCloseTo(0.4, 6);
   });
 });
