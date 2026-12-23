@@ -33,6 +33,7 @@ function healthy(): SeatFacts {
     mode: 'shadow',
     sessionConfirmed: true,
     startedAt: ago(60 * 86_400_000),
+    rampPerDay: null,
     armed: true,
     workAccount: true,
     sendingEnabled: true,

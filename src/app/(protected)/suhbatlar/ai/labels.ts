@@ -1,3 +1,5 @@
+import type { AccountState } from '@/modules/wms/agent/account-state';
+import type { AccountsRefusal, SwitchRefusal } from '@/modules/wms/agent/accounts';
 import type { AutoDisarmKind } from '@/modules/wms/agent/auto-card';
 import { forcedKindOf } from '@/modules/wms/agent/forced-off';
 import type { AutoConfigRefusal, AutoFeedbackRefusal, StopAutoRefusal } from '@/modules/wms/agent/auto-send';
@@ -41,6 +43,30 @@ export const SECTION_KEYS: Record<AgentSection, string> = {
 export function sectionOf(raw: string | undefined): AgentSection {
   return (AGENT_SECTIONS as readonly string[]).includes(raw ?? '') ? (raw as AgentSection) : 'kutilmoqda';
 }
+
+/** «Raqam holati» and «Zaxira raqam» (stage 7): the state, what to do about it, and what still stands before a move. */
+export const ACCOUNT_STATE_KEYS: Record<AccountState, string> = {
+  ok: 'account.state.ok',
+  signed_out: 'account.state.signed_out',
+  limited: 'account.state.limited',
+  frozen: 'account.state.frozen',
+  banned: 'account.state.banned',
+};
+export const ACCOUNT_STEP_KEYS: Record<Exclude<AccountState, 'ok'>, string> = {
+  signed_out: 'account.step.signed_out',
+  limited: 'account.step.limited',
+  frozen: 'account.step.frozen',
+  banned: 'account.step.banned',
+};
+export const RESERVE_NEED_KEYS: Record<SwitchRefusal, string> = {
+  conversations_not_ready: 'reserve.need.conversations_not_ready',
+  no_reserve: 'reserve.need.no_reserve',
+  reserve_signed_out: 'reserve.need.signed_out',
+  reserve_quiet: 'reserve.need.quiet',
+  reserve_paused: 'reserve.need.paused',
+  reserve_not_work: 'reserve.need.not_work',
+  reserve_no_handle: 'reserve.need.no_handle',
+};
 
 /** Every refusal code an action on the page can return. */
 export type AgentErrorCode =
@@ -106,9 +132,26 @@ export type AgentErrorCode =
   | 'case_answered'
   // Its 🙋 on a question that is over (web-actions `agentCaseTakeAction`) — the ✍️'s own words end with «javobingiz».
   | 'case_over'
+  // «Raqam holati» and «Zaxira raqam» (stage 7, account-actions.ts).
+  | 'account_not_paused'
+  | 'account_bad_date'
+  | Exclude<AccountsRefusal, 'forbidden' | 'not_ready'>
   | 'unknown';
 
 export const ERROR_KEYS: Record<AgentErrorCode, string> = {
+  // stage 7 (account-actions.ts)
+  account_not_paused: 'errors.account_not_paused',
+  account_bad_date: 'errors.account_bad_date',
+  not_candidate: 'errors.not_candidate',
+  bad_ramp: 'errors.bad_ramp',
+  // What stands before a move is one list of sentences, on the panel and in a refusal alike.
+  conversations_not_ready: 'reserve.need.conversations_not_ready',
+  no_reserve: 'reserve.need.no_reserve',
+  reserve_signed_out: 'reserve.need.signed_out',
+  reserve_quiet: 'reserve.need.quiet',
+  reserve_paused: 'reserve.need.paused',
+  reserve_not_work: 'reserve.need.not_work',
+  reserve_no_handle: 'reserve.need.no_handle',
   // stage 1a (signal-actions.ts)
   designation_unknown_topic: 'errors.designation_unknown_topic',
   designation_too_many: 'errors.designation_too_many',

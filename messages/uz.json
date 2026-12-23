@@ -3194,7 +3194,8 @@
     "stageSettingBad": "Bunday sozlama yo'q.",
     "stageSettingNotOpen": "Faqat faol, ochiq bosqichni tanlash mumkin.",
     "stageSettingOrder": "«AI narx aytdi» bosqichi «AI birinchi javob berdi»dan keyin turishi kerak.",
-    "feedReturned": "hammasi qaytarildi"
+    "feedReturned": "hammasi qaytarildi",
+    "pauseClearFrozenConfirm": "Raqam MUZLATILGAN. Telegram’dagi murojaat (Appeal) qabul qilinib, muzlatish olib tashlanganini telefonda o‘zingiz ko‘rdingizmi? Hali olib tashlanmagan bo‘lsa, qayta yoqmang."
   },
   "navShort": {
     "home": "Bosh",
@@ -7178,7 +7179,11 @@
       "case_contact": "Javobda manzil yoki telefon bor — uni mijozga «Suhbat meniki» bilan o‘zingiz yozing.",
       "case_masked": "Javobda «(narx — suhbatda)» belgisi qoldi — narxning o‘zini yozing.",
       "case_answered": "Bu savolga javob allaqachon olingan — AI mijozga yozmoqda.",
-      "case_over": "Bu savol endi faol emas."
+      "case_over": "Bu savol endi faol emas.",
+      "account_not_paused": "Raqamda hozir bunday muammo yo‘q — sahifani yangilang.",
+      "account_bad_date": "Cheklov tugaydigan sanani tekshiring: bugundan boshlab, bir yil ichida.",
+      "not_candidate": "Bu odamni zaxira qilib bo‘lmaydi: raqami ulangan, «Ish raqami» belgilangan va AI’ning o‘z raqami bo‘lmasligi kerak.",
+      "bad_ramp": "1 dan {max} gacha butun son yozing."
     },
     "sendNow": "Hozir yubor",
     "autoStop": "To‘xtat",
@@ -7291,11 +7296,15 @@
     "openLimitHint": "AI o‘rni belgilangan bo‘lsa amal qiladi (odamlarda 20 ta). {min} dan {max} gacha; oshirish — kengaytirish, shuning uchun faqat super admin.",
     "topic": {
       "supervisor": "Rahbar va o‘rinbosar",
-      "big_cargo": "Katta yuk signali"
+      "big_cargo": "Katta yuk signali",
+      "seat_phone": "AI raqami SIM va telefoni kimda",
+      "reserve_phone": "Zaxira raqam SIM va telefoni kimda"
     },
     "topicHint": {
       "supervisor": "Ertalabki hisobot, kunlik tekshiruv va «AI javob bermayapti» ogohlantirishi shularga boradi. Birinchi — rahbar, ikkinchi — o‘rinbosar.",
-      "big_cargo": "Mijoz katta yuk desa (sozlamadagi kubdan ko‘p yoki «fura»), shularga xabar boradi — mijozning so‘zlarisiz."
+      "big_cargo": "Mijoz katta yuk desa (sozlamadagi kubdan ko‘p yoki «fura»), shularga xabar boradi — mijozning so‘zlarisiz.",
+      "seat_phone": "Telegram raqamni cheklasa yoki seans uzilsa, nima qilish kerakligi shu odamga ham yoziladi.",
+      "reserve_phone": "Zaxira raqam SIM kartasi va telefoni kimda turibdi."
     },
     "kimgaHint": "Har bir mavzu uchun xodimlarni tartib bilan tanlang — birinchi tanlangan birinchi o‘rinda. Hech kim tanlanmasa, xabar quyida yozilganlarga boradi.",
     "kimgaUnset": "belgilanmagan — hozir: {names} ({source})",
@@ -7371,6 +7380,49 @@
     "aviaDaysHint": "AI mijozga avia yuk shu muddatda yetib borishini aytadi (va’da emas). 1 dan {max} gacha kun, birinchi son kichikroq.",
     "acts": {
       "askOwner": "Rahbardan so‘rash"
+    },
+    "account": {
+      "title": "AI raqami holati",
+      "say": "Telefonda nima ko‘rdingiz?",
+      "pick": "— tanlang —",
+      "until": "Cheklov qaysi kungacha",
+      "quietUntil": "{day} gacha bu raqam yangi odamga birinchi bo‘lib yozmaydi.",
+      "state": {
+        "ok": "joyida",
+        "signed_out": "Telegram’dan chiqib ketgan",
+        "limited": "cheklangan",
+        "frozen": "muzlatilgan",
+        "banned": "yopilgan"
+      },
+      "step": {
+        "signed_out": "SIM turgan telefon yoqilganini tekshiring va «Suhbatlar → Ulash» orqali raqamni qayta ulang.",
+        "limited": "Telefonda Telegram’dagi @SpamBot’ga yozing, cheklov qachon tugashini ko‘ring va shu yerga yozing. Tugagach «Tekshirdim, qayta yoqish»ni bosing va AI’ni yoqing.",
+        "frozen": "Bu raqamdan yozib bo‘lmaydi. Telefonda Telegram ilovasini ochib, «Appeal» orqali murojaat qiling. Muzlatish olib tashlanmaguncha qayta yoqmang.",
+        "banned": "Raqamni Telegram yopgan, uni qayta ulab bo‘lmaydi. Mijozlarga sotuvchilar o‘z raqamidan yozsin."
+      }
+    },
+    "reserve": {
+      "title": "Zaxira raqam",
+      "hint": "AI raqamiga biror narsa bo‘lsa kerak bo‘ladigan ikkinchi raqam. Hozir u faqat kuzatiladi: mijozga yozmaydi va javob bermaydi.",
+      "pick": "Zaxira raqam kimda",
+      "nobody": "— hech kim —",
+      "noCandidates": "Hozir mos raqam yo‘q. Avval ikkinchi SIM’ni xodim sifatida «Suhbatlar → Ulash» orqali ulang va «Ish raqami»ni belgilang.",
+      "ramp": "Dastlabki 14 kun kuniga ko‘pi bilan nechta javob",
+      "rampHint": "Yangi raqam birdan ko‘p yozsa, Telegram uni cheklashi mumkin. 1 dan {max} gacha.",
+      "checked": "📱 Telefon yoqiq, SIM to‘langan",
+      "neverChecked": "Telefon va SIM hali tekshirilmagan.",
+      "checkedToday": "Telefon va SIM bugun tekshirilgan.",
+      "checkedAgo": "Telefon va SIM {days} kun oldin tekshirilgan.",
+      "needTitle": "AI’ni zaxira raqamga o‘tkazish hozircha yopiq:",
+      "need": {
+        "conversations_not_ready": "Tizim hali ikki raqamdagi suhbatlarni ajrata olmaydi. Bu keyingi bosqichda ochiladi.",
+        "no_reserve": "Zaxira raqam tanlanmagan.",
+        "signed_out": "Zaxira raqam Telegram’dan chiqib ketgan — qayta ulang.",
+        "quiet": "Zaxira raqamdan anchadan beri aloqa yo‘q.",
+        "paused": "Zaxira raqam Telegram tomonidan cheklangan.",
+        "not_work": "Zaxira raqamda «Ish raqami» belgilanmagan.",
+        "no_handle": "Zaxira raqamda @username yo‘q yoki hali tekshirilmagan."
+      }
     }
   },
   "invoys": {

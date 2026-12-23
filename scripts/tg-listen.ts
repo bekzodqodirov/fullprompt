@@ -93,6 +93,7 @@ import {
   accountRestricted,
   agentTelegramNotice,
   announceSessionDeadToOthers,
+  sessionDeadOwnText,
   type AlarmAccount,
 } from '../src/modules/wms/crm/account-alarm';
 import { markAutoSent, markDeleted, wasAutoSent } from '../src/modules/wms/crm/message-flags';
@@ -1158,10 +1159,7 @@ async function listenAccount(tgPhone: string): Promise<(why: string) => Promise<
       await notifyStaffTelegram({
         userIds: [account.managerUserId],
         type: 'TelegramSessionEnded',
-        text:
-          `⚠️ Telegram seansingiz tugatilgan (${reason}).\n` +
-          `Mijozlarga javob yuborib bo‘lmaydi. Saytda «Suhbatlar → Ulash» orqali ` +
-          `qayta ulaning.`,
+        text: sessionDeadOwnText({ reason }),
       });
     } catch (err) {
       console.error('ogohlantira olmadim:', err instanceof Error ? err.message : err);

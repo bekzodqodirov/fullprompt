@@ -90,6 +90,16 @@ What the code knows today: a SEND that answers `PEER_FLOOD` / `USER_RESTRICTED` 
 **A stated stub, so stage 7 leans on nothing stage 8 builds:** when this ships there is no write-first at all. `write_first_off_until` is WRITTEN here and has no reader until stage 8's `firstSendVerdict` (`write_first_off`); «⟨8⟩ initiative off» in the table is the line stage 8 adds to that row, not a call stage 7 makes.
 `setAccountState(actor, accountId, state, until?)` — holder or super_admin (`clearAccountPause`'s own rule); audited; `AgentAccountState` alarm per recipient to `designated('seat_phone')` ∪ the supervisor pair, through the BOT (an alarm about the seat never rides the seat — round 49's rule). UNVERIFIED: which error a spam-limited account gets on a REPLY — the code treats every `PEER_FLOOD` as account-wide; if a reply meets it again after his press, the pause returns (the existing first-pause logic).
 
+**P3, P4 as built (2026-12-23, migration 0160, DECISIONS #1987-#1991)** — overrides §A3, §A4.3, §A4.4 where they differ:
+only `agent_accounts` of §A3 exists, and it is created EMPTY (no backfilled «main» row); the ledgers' second anchor and the
+channel columns are P1 / P2's own migration. Names: `accountStateOf`, `setAccountState`, `tellAccountState`,
+`accountPanel` (`agent/account-state.ts`); `readReserve`, `setReserve`, `setReserveRamp`, `markReserveChecked`,
+`switchRefusals`, `switchToReserve` (`agent/accounts.ts`); `rampFor` (`agent/account-ramp.ts`); topics `seat_phone`,
+`reserve_phone`. The page draws NO switch button: `SEVERAL_SEATS_READY` is false until 1c. Whoever opens it also owes:
+`seatUserIds()`, the chat's record / language / mute carried over, the one bot message to old customers (question 5), and
+the confirm «Zaxira raqamga o'tasizmi? Eski suhbatlar ko'chmaydi. Yangi raqam hech kimga birinchi yozmaydi — mijozlar uni
+bot, sayt va sotuvchilardan biladi. Birinchi 14 kun kuniga ko'pi bilan {N} ta javob.»
+
 ### A4.4 P4 «Zaxira» — the reserve number (owns `agent/accounts.ts`, the page panel, `limits.ts dailySendCeiling`'s caller)
 - **A real SIM, never a virtual number** (Telegram's spam page: some virtual / VOIP numbers «trigger an overly harsh response»), registered on the official app on a phone HE keeps. **What the system stores:** the reserve's `tg_accounts` row — phone, the encrypted session, status, verified @username, `last_seen_at` — exactly as for any connected account, plus one `agent_accounts` row (`role 'reserve'`, `phone_checked_at`). Nothing else: no SIM data, no 2FA password, no login code.
 - **Why it is a second user:** `tg_accounts.manager_user_id` is UNIQUE and so is `tg_phone` (`schema/wms.ts:2574`, `:2582`); `/suhbatlar/ulash` connects only the signed-in person's own account; `tg_messages` is unique on (manager, peer, message id) (`:2520`), and two accounts' id spaces under one user would collide. So the reserve is connected under its own `users` row, chosen as the reserve on the page (super_admin; a connected «Ish raqami» account that is not the holder).

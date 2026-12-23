@@ -32,6 +32,7 @@ const DIRECT_SITES: Readonly<Record<string, { n: number; who: string }>> = {
   'morning.ts': { n: 1, who: 'the 08:40 line: its designated readers' },
   'sample.ts': { n: 1, who: 'the 20:10 sample: its designated readers' },
   'off-reminder.ts': { n: 1, who: 'the forced-off reminder: the designated pair' },
+  'account-state.ts': { n: 1, who: 'the number’s own trouble: `designated(seat_phone)` and the pair (+ `reserve_phone` once it is closed)' },
   'signals.ts': { n: 1, who: 'a signal (big cargo …): its topic’s designated people' },
 };
 

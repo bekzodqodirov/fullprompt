@@ -941,3 +941,35 @@ export const agentActionRights = pgTable(
     check('agent_action_rights_limits_check', sql`jsonb_typeof(${t.limits}) = 'object'`),
   ],
 );
+
+/**
+ * The AI's Telegram numbers (0160, STAGE-7-9.md §A3): which connected number is the RESERVE, a number's own ramp, and
+ * what a person said about its trouble. No row = the main number with the config's own ramp. `state` is a person's
+ * word, read only through `agent/account-state.ts`; `writeFirstOffUntil` is written and not yet read (nothing writes
+ * first). Written ONLY by `agent/accounts.ts`.
+ */
+export const agentAccounts = pgTable(
+  'agent_accounts',
+  {
+    managerUserId: uuid('manager_user_id')
+      .primaryKey()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    role: text('role').notNull().default('main'),
+    rampStartedAt: timestamp('ramp_started_at', { withTimezone: true }),
+    rampPerDay: smallint('ramp_per_day').notNull().default(20),
+    state: text('state'),
+    stateSetBy: uuid('state_set_by').references(() => users.id, { onDelete: 'set null' }),
+    stateSetAt: timestamp('state_set_at', { withTimezone: true }),
+    writeFirstOffUntil: date('write_first_off_until'),
+    phoneCheckedAt: timestamp('phone_checked_at', { withTimezone: true }),
+    retiredAt: timestamp('retired_at', { withTimezone: true }),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('agent_accounts_one_reserve').on(t.role).where(sql`${t.role} = 'reserve'`),
+    check('agent_accounts_role_check', sql`${t.role} IN ('main', 'reserve', 'retired')`),
+    check('agent_accounts_ramp_check', sql`${t.rampPerDay} BETWEEN 1 AND 80`),
+    check('agent_accounts_state_check', sql`${t.state} IS NULL OR ${t.state} IN ('limited', 'frozen', 'banned')`),
+    check('agent_accounts_state_dated_check', sql`${t.state} IS NULL OR ${t.stateSetAt} IS NOT NULL`),
+  ],
+);
