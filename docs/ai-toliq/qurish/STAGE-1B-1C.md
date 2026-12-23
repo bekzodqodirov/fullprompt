@@ -509,7 +509,7 @@ hidden-number customer's code with «📵» (16a).
 
 ## 1c as built (2026-12-23)
 
-Overrides §4.6 and §4.7 where they differ. DECISIONS #2007-#2014. No migration.
+Overrides §4.6 and §4.7 where they differ. DECISIONS #2015-#2022. No migration.
 
 - **P6 «Kod»**: `open-code.ts` (the act, its precheck, the win, the closing turn, the lost-code alarm), `closing.ts` (the three
   blocks, `warehouseFactFor`), `act-card.ts` (the card, its words, the presses). `cases.ts` / `acts.ts` stay the one writers

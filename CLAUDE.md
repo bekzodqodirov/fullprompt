@@ -4300,7 +4300,7 @@ nothing changes; `agent_seat_pay`, ships `pay`) — whoever PAYS or RANKS from `
 client on without restamping; `agent/big-customer.ts` only asks. Page `/suhbatlar/ai/egalik`. OPEN with him: `agent_seat_pay`
 «shown» only on his explicit word.
 
-**Round — To'liq AI sotuvchi, stage 1c «Kod va manzil», «Pochta» (2026-12-23; DECISIONS #2007-#2014; NO migration).** The
+**Round — To'liq AI sotuvchi, stage 1c «Kod va manzil», «Pochta» (2026-12-23; DECISIONS #2015-#2022; NO migration).** The
 model's `open_code` asks; a person's tap opens (`agent/open-code.ts` over `winLead`, the act's id = the win's token), and the
 CODE writes the customer's three blocks (`agent/closing.ts`: code line, the address fact byte for byte with its md5 re-checked
 at the send step, the bot link only for a linkable phone). A duplicate phone is never minted over without the presser having
