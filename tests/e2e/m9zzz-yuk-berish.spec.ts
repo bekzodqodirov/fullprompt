@@ -75,8 +75,13 @@ test('found by the lorry’s plate; two codes in one press, on debt and with no 
   }
   await login(page, r);
   await page.goto('/issue');
-  // The truck nobody accepted leads the page, and both lorries carry their plate.
+  // The truck nobody accepted is the main screen's (his 2026-12-22 message):
+  // the counter lists none, and still answers when its plate is typed.
+  await expect(page.getByTestId('issue-truck-chip').filter({ hasText: r.truckA.code })).toBeVisible();
+  await expect(page.getByTestId('issue-incoming')).toHaveCount(0);
+  await page.getByTestId('issue-search').fill(r.truckB.plate);
   await expect(page.getByTestId(`issue-incoming-${r.truckB.code}`)).toContainText(r.truckB.plate);
+  await page.getByTestId('issue-search').fill('');
   await expect(page.getByTestId('issue-truck-chip').filter({ hasText: r.truckA.code })).toContainText(r.truckA.plate);
   // Typed the way it is read off the lorry: small letters, a space.
   await page.getByTestId('issue-search').fill(`${r.truckA.plate.slice(0, 3)} ${r.truckA.plate.slice(3)}`.toLowerCase());
@@ -255,8 +260,12 @@ test('a truck nobody accepted: the keeper counts it in and hands it out at once'
   const r = await run();
   await login(page, r);
   const before = await handed(r.first);
-  await page.goto('/issue');
-  await page.getByTestId(`issue-incoming-${r.truckB.code}`).click();
+  // From his main screen, where the lorry waits under «Qabul qilish».
+  await page.goto('/');
+  const lorry = page.getByTestId(`home-incoming-${r.truckB.code}`);
+  await expect(lorry).toContainText(r.truckB.plate);
+  await fitsThePhone(page);
+  await lorry.click();
   await expect(page.getByTestId('truck-count-name')).toContainText(r.truckB.plate);
   const line = page.getByTestId('truck-count-line');
   await expect(line).toHaveCount(1);

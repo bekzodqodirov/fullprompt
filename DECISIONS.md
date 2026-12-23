@@ -11722,6 +11722,22 @@ otherwise strand the promise on a truck that is gone, and the next plan could no
 1947. **A void takes the costs' lock before it gives the planned cartons back.** `releaseReceipt` locks cartons, and a
 re-split holds the cost and writes onto the carton: the other order is a deadlock (`lockCostsTouchingLots`' own reason).
 
+## Qabul qilinmagan mashinalar — skladchining bosh ekranida (2026-12-22)
+
+1948. **The list of trucks nobody accepted stands where the keeper's day starts, not at the handover counter.** #1893's
+round put it on `/issue` because cargo has to be accepted before it is handed out: true of the cargo, wrong about the
+person. At the counter one looks for a CUSTOMER. His words: «uni skladchilarni glavni ekranida bolish kerak … yuklarni
+usha yerdan tushirib oladi». `homeIncomingTrucks` (`wms/home/incoming-trucks.ts`) reads the same `incomingTrucks`, for the
+keeper's own active warehouses; far trucks stay folded. A failed read is logged and draws nothing: the home never dies of it.
+
+1949. **Each lorry carries the one door this person has.** The count page answers 404 where the warehouse hands nothing out
+(or the person may not count), so there the row opens the scanner's unloading, and with neither right it only informs.
+Owners' names and phones are dropped on the server: the home draws none.
+
+1950. **The counter's search still finds an unaccepted truck and its owners.** A customer standing there is told «hali qabul
+qilinmagan» with the door beside it, instead of «topilmadi». The count page's way back is the home, or the counter when
+it was opened from the counter's search.
+
 1952. **The seller's part of an upsale is a percent, and it lives inside the one fragment.** Until now the seller was
 written the WHOLE difference between his price and the sealed floor. The owner, 2026-12-22: «upsale uchun ham biz 50% izini
 beramiz». `payableOffersSql` takes `share` as a REQUIRED argument (`readUpsaleShare`, read on the pool before the pay door's
