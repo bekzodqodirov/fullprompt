@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /**
- * 0158 `agent_engine` (stage 1b, docs/ai-toliq/qurish/STAGE-1B-1C.md §3) read as TEXT — the promise its header makes
+ * 0159 `agent_engine` (stage 1b, docs/ai-toliq/qurish/STAGE-1B-1C.md §3) read as TEXT — the promise its header makes
  * is «lists only WIDEN, so rolling the code back over this schema keeps working», and a promise about a migration is
  * checked against the migration, never restated beside it:
  *
@@ -24,7 +24,7 @@ import { describe, expect, it } from 'vitest';
 const root = join(__dirname, '..', '..');
 const DIR = join(root, 'src/modules/platform/db/migrations');
 const SCHEMA = join(root, 'src/modules/platform/db/schema');
-const TAG = '0158_agent_engine';
+const TAG = '0159_agent_engine';
 
 const journal = JSON.parse(readFileSync(join(DIR, 'meta/_journal.json'), 'utf8')) as {
   entries: { idx: number; when: number; tag: string }[];
@@ -166,7 +166,7 @@ function relaxes(previous: string, next: string): boolean {
   });
 }
 
-/** The last migration BEFORE 0158, in journal order, that defines CHECK `name` — its tag and its body. */
+/** The last migration BEFORE 0159, in journal order, that defines CHECK `name` — its tag and its body. */
 function previousDefinition(name: string): { tag: string; body: string } | null {
   for (const tag of tags.slice(0, tags.indexOf(TAG)).reverse()) {
     const body = checkOf(sqlOf(tag), name);
@@ -175,7 +175,7 @@ function previousDefinition(name: string): { tag: string; body: string } | null 
   return null;
 }
 
-/** What 0158 does that could refuse a row an older release writes or holds — empty for a migration that only relaxes. */
+/** What 0159 does that could refuse a row an older release writes or holds — empty for a migration that only relaxes. */
 function narrowings(text: string, remade: readonly string[], replaced: readonly string[]): string[] {
   const found: string[] = [];
   const statements = text.split('--> statement-breakpoint').map((s) => s.replace(/\s+/gu, ' ').trim()).filter(Boolean);
@@ -212,7 +212,7 @@ for (const file of schemaFiles) {
   }
 }
 
-// ── what 0158 does ────────────────────────────────────────────────────────────────────────────────────────────────
+// ── what 0159 does ────────────────────────────────────────────────────────────────────────────────────────────────
 
 const defined = checksDefined(SQL);
 const dropped = constraintsDropped(SQL);
@@ -222,7 +222,7 @@ const REPLACED: Record<string, string> = {
   agent_outbox_draft_id_key:
     'one outbox row per DRAFT becomes one per (draft, part): `UNIQUE (draft_id, part_no)` — every set of rows the old key admitted, the new one admits',
 };
-/** CHECKs 0158 adds to tables an older release already writes, each with why every row it can hold passes. */
+/** CHECKs 0159 adds to tables an older release already writes, each with why every row it can hold passes. */
 const NEW_ON_OLD_TABLES: Record<string, string> = {
   agent_drafts_anchor_check: 'the anchor was NOT NULL until this migration dropped that, so every old row has one',
   agent_outbox_part_no_check: 'the column is born here with DEFAULT 1',
@@ -241,7 +241,7 @@ describe('the readers of this file find what they are for — on the migrations 
     expect(SQL).toContain('--> statement-breakpoint');
   });
 
-  it('0158 re-makes exactly the six CHECKs the plan names, and drops one key it replaces', () => {
+  it('0159 re-makes exactly the six CHECKs the plan names, and drops one key it replaces', () => {
     expect([...remade].sort()).toEqual([
       'agent_drafts_kind_check',
       'agent_outbox_body_check',
@@ -297,7 +297,7 @@ describe('the readers of this file find what they are for — on the migrations 
   });
 });
 
-describe('0158 only relaxes — rolling the code back over it keeps working', () => {
+describe('0159 only relaxes — rolling the code back over it keeps working', () => {
   it.each(remade)('%s admits everything its previous definition admitted', (name) => {
     const previous = previousDefinition(name);
     expect(previous, `${name}: no definition before ${TAG}`).not.toBeNull();
@@ -359,7 +359,7 @@ describe('agent_action_rights ships EMPTY — a missing row is «Faqat odam», a
   });
 });
 
-describe('the drizzle declaration of every CHECK 0158 defines says what the SQL says', () => {
+describe('the drizzle declaration of every CHECK 0159 defines says what the SQL says', () => {
   it('the twin reader sees the declarations (and writes a column as the SQL names it)', () => {
     expect(twins.get('agent_drafts_anchor_check')?.[0]?.body).toContain('"anchor_tg_message_id" IS NOT NULL');
     expect(defined.length).toBeGreaterThan(30);

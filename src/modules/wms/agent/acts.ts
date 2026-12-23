@@ -11,7 +11,7 @@ import { maySpeakForSeat } from './speakers';
 
 /**
  * What the machine DOES — as opposed to what it says (stage 1b §4.0, «acts before speech»): one registry `ACTS`, one
- * ledger `agent_acts` (0158) and ONE executor, `performAct` for the machine and `decideAct` for a person's tap. Every
+ * ledger `agent_acts` (0159) and ONE executor, `performAct` for the machine and `decideAct` for a person's tap. Every
  * later stage adds an ENTRY here (1c `open_code`, 2b `hear_voice`, 3a `relay_answer`, part 4 `honour_quote`), never a
  * second list: what each act may do alone is its RIGHT, one row of `agent_action_rights` under the act's own key,
  * read by `positionOf` and written by `setActionRight` alone.

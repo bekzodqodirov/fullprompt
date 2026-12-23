@@ -30,12 +30,12 @@ export interface AgentOutboxRow {
   replyToTgMessageId: bigint | null;
   answersTgMessageId: bigint;
   /**
-   * `parked` (0158, stage 1b P1): a later part of a turn, waiting for the part before it to be SENT — invisible to the
+   * `parked` (0159, stage 1b P1): a later part of a turn, waiting for the part before it to be SENT — invisible to the
    * pump (`dueAgentRow` takes `agent` rows only) until the store releases it (`applyAgentOutcome`'s `sent`).
    */
   status: 'agent' | 'sending' | 'sent' | 'failed' | 'cancelled' | 'unknown' | 'expired' | 'parked';
   /**
-   * Which part of its turn this row is (0158 `part_no`, read through `to_jsonb` — 1 one migration behind): 1 for the
+   * Which part of its turn this row is (0159 `part_no`, read through `to_jsonb` — 1 one migration behind): 1 for the
    * turn's first message and for every one-part turn. A later part is released already READ (the first part read the
    * chat) and never gives a badge back (`readToGiveBack`).
    */

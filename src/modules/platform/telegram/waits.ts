@@ -42,7 +42,7 @@ export type WaitKind =
   // («✍️ Savolga javob»), and a lesson he gives the AI («📝 Tuzatish»).
   | 'agent_answer'
   | 'agent_lesson'
-  // «✍️ Javob yozish» under a case card (0158, stage 1b P2): the person's answer to the AI's question, keyed by the
+  // «✍️ Javob yozish» under a case card (0159, stage 1b P2): the person's answer to the AI's question, keyed by the
   // CASE — the question no longer lives on the reply draft.
   | 'agent_case';
 

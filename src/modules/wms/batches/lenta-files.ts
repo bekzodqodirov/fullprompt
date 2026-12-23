@@ -15,10 +15,18 @@ export async function papersAboard(batchId: string, actor: Parameters<typeof rec
   const ownerOf = new Map(lots.map((lot) => [lot.receiptId, lot.marking ?? lot.clientCode ?? '?']));
   const aboard = [...new Set([...ownerOf.keys(), ...invoices.map((row) => row.receiptId)])];
   if (aboard.length === 0) return { receipts: [], clientInvoices: [] };
+  const { open, papers } = await papersOf(aboard, ownerOf, actor);
+  const readable = new Set(open);
+  return { receipts: papers, clientInvoices: invoices.filter((row) => readable.has(row.receiptId)) };
+}
+
+/** The files of these prixods, those this reader may open: `open` is every readable one, `papers` the ones with a file. */
+export async function papersOf(receiptIds: string[], ownerOf: Map<string, string>, actor: Parameters<typeof receiptsReadableBy>[0]) {
+  if (receiptIds.length === 0) return { open: [], papers: [] };
   const rows = await db
     .select({ id: receipts.id, warehouseId: receipts.warehouseId, number: receipts.number })
     .from(receipts)
-    .where(inArray(receipts.id, aboard))
+    .where(inArray(receipts.id, receiptIds))
     .orderBy(asc(receipts.number));
   const readable = await receiptsReadableBy(actor, rows);
   const open = rows.filter((row) => readable.has(row.id));
@@ -37,9 +45,9 @@ export async function papersAboard(batchId: string, actor: Parameters<typeof rec
           .where(and(eq(attachments.entityType, 'receipt'), inArray(attachments.entityId, open.map((row) => row.id))))
           .orderBy(asc(attachments.createdAt));
   return {
-    receipts: open
+    open: open.map((row) => row.id),
+    papers: open
       .map((row) => ({ ...row, owner: ownerOf.get(row.id) ?? '?', files: files.filter((file) => file.receiptId === row.id) }))
       .filter((row) => row.files.length > 0),
-    clientInvoices: invoices.filter((row) => readable.has(row.receiptId)),
   };
 }

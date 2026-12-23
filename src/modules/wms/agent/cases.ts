@@ -11,14 +11,14 @@ import { personWroteSql } from './person-wrote';
 import { OUTBOX_GOING } from './today';
 
 /**
- * The ONE writer of `agent_cases` (0158; stage 1b §4.2): a question the machine puts to a PERSON lives here, beside
+ * The ONE writer of `agent_cases` (0159; stage 1b §4.2): a question the machine puts to a PERSON lives here, beside
  * the reply — the reply draft goes on (with a holding line) while the case waits for his answer, up to a week. Every
  * later stage opens its cases through this file (3a's complaint and hand-over, stage 2's second «noto‘g‘ri»), so the
  * rules of a case — one open per key per chat, no money in the question, the engine's probe first — are stated once.
  *
  * The kinds the code may WRITE: 1b writes `question`, 1c's act ledger `act`. The database admits two more —
  * `complaint` and `handover`, RESERVED for 3a — and they are absent here on purpose: `openCase` refuses them, and
- * `tests/unit/agent-engine-reserved.test.ts` holds this list against 0158's CHECK (the difference must be exactly the
+ * `tests/unit/agent-engine-reserved.test.ts` holds this list against 0159's CHECK (the difference must be exactly the
  * reserved pair), so the stage that takes one moves it here and off the test's list in the same change.
  */
 export const CASE_KINDS = ['question', 'act'] as const;

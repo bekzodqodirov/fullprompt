@@ -49,7 +49,7 @@ export const PURGED_TABLES = [
   // replies — both keyed by the chat; the marks also follow their drafts by cascade and are deleted here too.
   'agent_signals',
   'agent_samples',
-  // Stage 1b (0158): a question the machine put to a person quotes the customer and the answer is about him; the act
+  // Stage 1b (0159): a question the machine put to a person quotes the customer and the answer is about him; the act
   // ledger's input carries that question; the record holds what the customer CLAIMED. All three keyed by the chat.
   'agent_cases',
   'agent_acts',
@@ -177,7 +177,7 @@ export async function purgeAgentChat(managerUserId: string, peerId: bigint): Pro
   // 0151's two chat-keyed tables (J14): one migration behind they do not exist, and a DELETE on them would abort the
   // whole purge — «🚫 Shaxsiy» would then purge nothing at all.
   const toliqReady = await agentToliq1aReady();
-  // 0158's three chat-keyed tables, the same way and for the same reason.
+  // 0159's three chat-keyed tables, the same way and for the same reason.
   const engineReady = await agentEngineReady();
   const out = await db.transaction(async (tx) => {
     const drafts = await tx

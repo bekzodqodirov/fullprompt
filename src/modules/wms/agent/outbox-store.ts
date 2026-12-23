@@ -256,7 +256,7 @@ async function chatFacts(row: AgentOutboxRow, now: Date): Promise<ChatFactsRow> 
   const anchor = sql`${row.answersTgMessageId.toString()}::bigint`;
   const dayStart = sql`${tashkentDayStart(tashkentDay(now)).toISOString()}::timestamptz`;
   const hourAgo = sql`${new Date(now.getTime() - 3_600_000).toISOString()}::timestamptz`;
-  // A 🙋 on a question's card (stage 1b P2) is on record as the closed case's audit row — asked only once 0158's
+  // A 🙋 on a question's card (stage 1b P2) is on record as the closed case's audit row — asked only once 0159's
   // tables stand (a statement on a missing table would fail the whole tick's read).
   const caseTakes = (await agentEngineReady())
     ? sql`

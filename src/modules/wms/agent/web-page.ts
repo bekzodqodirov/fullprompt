@@ -346,7 +346,7 @@ export async function webDrafts(viewer: WebViewer, now = new Date()): Promise<{
 }> {
   const seen = draftsSeenBy(viewer);
   const reader = await pageReader(viewer.id);
-  // The drafts alone, and each one's reply as ONE row read after (outbox-parts `outboxTurnRowsFor`): since 0158 a
+  // The drafts alone, and each one's reply as ONE row read after (outbox-parts `outboxTurnRowsFor`): since 0159 a
   // reply is a row per PART, so a join on `draft_id` would list a turn of three three times (stage 1b P1).
   const drafts = () =>
     db
@@ -634,7 +634,7 @@ export async function webStats(now = new Date()): Promise<AgentStats> {
       kind: agentDrafts.kind,
       edited: sql<boolean>`${agentDrafts.finalBody} IS NOT NULL`,
       // The reply's status as ONE turn (outbox-parts `turnStatusSql`) — a join on `draft_id` counts a turn of three
-      // parts three times since 0158 (stage 1b P1).
+      // parts three times since 0159 (stage 1b P1).
       outboxStatus: turnStatusSql(sql`${agentDrafts}.id`),
       category: agentDrafts.category,
       autoSent,
@@ -819,7 +819,7 @@ export async function autoPanel(viewer: WebViewer, ownerUserId: string | null, n
   if (!config) return null;
   const dayStart = tashkentDayStart(tashkentDay(now));
   // The machine's approvals by where their reply is (fix pass B, C6) — read as ONE turn per draft (`turnStatusSql`):
-  // since 0158 a reply is an outbox row per PART, and a join on `draft_id` would count a turn of three three times
+  // since 0159 a reply is an outbox row per PART, and a join on `draft_id` would count a turn of three three times
   // (stage 1b P1). `deliveryOf`'s rule in SQL. A reply that never left (❌ «Bekor qilish», 🙋, a disarm, Telegram's
   // refusal — fix pass A) is his decision: counted with what was left to him, never listed.
   const pressed = eq(agentAutoVerdicts.state, 'pressed');

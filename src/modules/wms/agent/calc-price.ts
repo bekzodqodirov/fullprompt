@@ -156,7 +156,7 @@ export async function markupConfirmed(): Promise<string | null> {
  * went (a press that lost after the landing, his ❌, a row cancelled) or no draft at all. ONE rule for the VED answer's
  * job (calc-loop `calcLinkReplySent`), the `calc_price` tool and every re-price.
  *
- * Since 0158 a reply is an outbox row per PART (stage 1b P1), read here as ONE turn (outbox-parts `turnStatusSql`):
+ * Since 0159 a reply is an outbox row per PART (stage 1b P1), read here as ONE turn (outbox-parts `turnStatusSql`):
  * `sent` is the WHOLE turn gone. Which of its parts said «javob kelishi bilan aytaman» is not known here, so a turn that
  * ended after only some of its parts went is `unsent` — the price is then his to give, which is the side every other
  * doubt here falls on. A join on `draft_id` would hand back whichever part postgres read first.

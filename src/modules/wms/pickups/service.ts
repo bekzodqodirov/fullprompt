@@ -794,7 +794,21 @@ export async function updatePickupHeader(
         updatedAt: new Date(),
       })
       .where(eq(pickups.id, pickupId));
-    await writeAudit(tx, ctx, { entityType: 'pickup', entityId: pickupId, action: 'update', after: input });
+    await writeAudit(tx, ctx, {
+      entityType: 'pickup',
+      entityId: pickupId,
+      action: 'update',
+      // What stood before, so «Lenta» can say what MOVED (docs/PARTIYA-LENTA.md).
+      before: {
+        destWarehouseId: pickup.destWarehouseId,
+        vehiclePlate: pickup.vehiclePlate,
+        driverName: pickup.driverName,
+        driverPhone: pickup.driverPhone,
+        plannedOn: pickup.plannedOn,
+        note: pickup.note,
+      },
+      after: input,
+    });
     // A plan that was promised this trip's cargo hears of it (0156).
     changes = await settleTripLoads(tx, factoryOn, pickupId);
   });
@@ -849,7 +863,7 @@ export async function removeStop(stopId: string, ctx: AuditContext): Promise<voi
         FROM (SELECT id, row_number() OVER (ORDER BY -seq) AS rn FROM pickup_stops WHERE pickup_id = ${stop.pickupId}) ranked
        WHERE ps.id = ranked.id
     `);
-    await writeAudit(tx, ctx, { entityType: 'pickup', entityId: stop.pickupId, action: 'update', after: { removeStop: stopId } });
+    await writeAudit(tx, ctx, { entityType: 'pickup', entityId: stop.pickupId, action: 'update', after: { removeStop: stopId, factoryId: stop.factoryId } });
     // The stop that went may have held the only unanswered line: what is
     // left is all received, and «by itself» (his 1a) means here too.
     await closeIfAnsweredInTx(tx, stop.pickupId, { ...ctx, warehouseId: pickup.destWarehouseId });
@@ -1202,6 +1216,15 @@ export async function linkReceiptToStop(
       before: { pickupStopId: receipt.pickupStopId },
       after: { pickupStopId: stopId, pickupLines: answered.length },
     });
+    // The trip it LEFT keeps the line: once the link moves, nothing on the prixod leads back to that trip.
+    if (beforePickup && beforePickup !== afterPickup) {
+      await writeAudit(tx, { ...ctx, warehouseId: receipt.warehouseId }, {
+        entityType: 'pickup',
+        entityId: beforePickup,
+        action: 'update',
+        after: { receiptDetached: { id: receiptId, number: receipt.number } },
+      });
+    }
     if (afterPickup) await closeIfAnsweredInTx(tx, afterPickup, { ...ctx, warehouseId: receipt.warehouseId });
     if (beforePickup && beforePickup !== afterPickup) {
       changes.push(...(await settleTripLoads(tx, factoryOn, beforePickup)));

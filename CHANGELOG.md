@@ -13,11 +13,13 @@ Qadamlar `docs/UPDATE.md` da.
 - **AI bilmagan savol yo'qolmaydi.** U sizga «❓» karta bo'lib keladi va «AI sotuvchi» sahifasining «Savollar» bo'limida
   turadi. Mijozga darhol «Savolingizni aniqlashtiryapman — javobini shu yerga yozaman.» ketadi, vaqt va'da qilinmaydi.
   Kartaga javob yozsangiz, AI shu faktni mijozning tilida yozadi. O'zingiz chatga yozsangiz, savol o'zi yopiladi.
+  Birinchi javobingiz kartasi hali ✅ kutib tursa, ikkinchi savolga bergan javobingiz yo'qolmaydi: navbatini kutadi.
 - **Rahbar va o'rinbosar.** Karta avval rahbarga boradi; 15 ish daqiqasi javobsiz tursa, o'rinbosarga ham (dushanba-shanba,
   9:00-19:00). Kim birinchi bossa, o'shaniki o'tadi, ikkinchisining kartasida kim nima qilgani yoziladi.
 - **Har kim o'z huquqidagi narxni ko'radi.** VED narxi sotuvchiga, mijoz narxi VED xodimiga chiqmaydi: o'rnida
   «(narx — suhbatda)» turadi.
 - **Kutib turgan narx yo'qolmaydi.** Narx 2 daqiqa kutayotganda mijoz «ok» yoki «rahmat» desa ham narx o'z vaqtida ketadi.
+  Kartada «o'zi ketadi» deb turgan javob ketmay qolsa, sizga alohida xabar keladi.
 - **Suhbat yozuvi.** AI mijozning maqsadini, yuki haqida aytganini va keyingi qadamni yozib boradi.
 - **Avia manzili suhbatni to'xtatmaydi.** Manzil hali ham faqat sizniki; karta «📍 Avia manzili hali berilmagan» deb
   turadi, qolgan javoblar ketaveradi.
@@ -26,6 +28,20 @@ Qadamlar `docs/UPDATE.md` da.
 
 Qilinmadi: «Sinov» (javobingiz 14 c); «Huquqlar» bo'limi 1c bosqichida; fors va xitoy tilida kutish xabari siz matnini
 tasdiqlaguncha ketmaydi.
+
+## 2026-12-23 — Zavod reyslarida ham «Lenta»
+
+So'rovingiz: partiyadagi «Lenta», zavod reyslariga ham xuddi shunday.
+
+**Migratsiya 0158**: deploydan keyin son **159**, `/api/version` bugungi vaqt.
+
+- Zavod reysining kartasida ikki bo'lim bor: **«Reys» va «Lenta»**. «Lenta»da note yozasiz, 📌 qadaysiz, reys fayllarini
+  saqlaysiz va tarixni ko'rasiz: reys ochildi, zavod qo'shildi, yuk olindi, yetib keldi, qaysi prixod qilindi, yopildi.
+- Zavodlarda olingan fayllar va shu reysda kelgan prixodlarning fayllari ham o'sha yerda, yig'ilgan holda.
+- Kim ko'radi: ofis va yuk keladigan sklad. **Sotuvchi ko'rmaydi.** Xarajat faqat pulni ko'rishga haqli odamga chiqadi.
+- **Tuzatildi:** partiyaning «Lenta»sida VED boshqalar yozgan xarajatning summasini ko'rib qolardi. Endi u yerda ham,
+  «Xarajatlar»dagidek, faqat turini ko'radi; o'zi yozganining summasi ko'rinadi.
+- Eski reyslarda nima o'zgargani yozilmagan joylar «Reys ma'lumotlari saqlandi» deb chiqadi.
 
 ## 2026-12-22 — Qabul qilinmagan mashinalar skladchining bosh ekranida
 

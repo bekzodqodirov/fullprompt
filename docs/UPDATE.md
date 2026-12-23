@@ -375,8 +375,9 @@ Bu raundda migratsiya bor: **0136** — deploydan keyin son **137** bo‘ladi
 
 ## AI sotuvchi suhbatni yuritadi (2026-12-23, 0159) — tekshiruv tartibi
 
-Bitta migratsiya: **0159** — deploydan keyin son **160** bo‘ladi, `curl -s https://gsrwms.uz/api/version` BUGUNGI vaqtni
-ko‘rsatishi kerak. Avval zaxira nusxa oling (1-bo‘lim).
+Migratsiya: **0159**. Zavod reysining «Lenta»si (0158) hali deploy qilinmagan bo‘lsa, u ham shu safar birga keladi. Ikkala
+holatda ham deploydan keyin son **160** bo‘ladi, `curl -s https://gsrwms.uz/api/version` BUGUNGI vaqtni ko‘rsatishi kerak.
+Avval zaxira nusxa oling (1-bo‘lim).
 
 **Bu safar hammasi BITTA buyruqda ko‘tariladi**, tg-listen bilan birga:
 

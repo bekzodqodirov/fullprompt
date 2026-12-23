@@ -5439,7 +5439,9 @@
     "linesNotCame": "не пришло строк: {n}",
     "detachClosedConfirm": "Рейс закрыт. Отвязать приход? Привязать обратно можно только из карточки прихода в течение 30 дней.",
     "receivedShort": "принято",
-    "closeConfirmCandidates": "Закрыть рейс? Он не откроется снова. Останутся непривязанные приходы: {numbers} — их груз останется «принятым на складе»."
+    "closeConfirmCandidates": "Закрыть рейс? Он не откроется снова. Останутся непривязанные приходы: {numbers} — их груз останется «принятым на складе».",
+    "tabTrip": "Рейс",
+    "tabLenta": "Лента"
   },
   "unpriced": {
     "title": "Прибывший груз без цены",
@@ -7651,8 +7653,33 @@
       "costVoided": "Расход отменён: {type} — {amount}",
       "price": "Выставлена цена: {client} — {amount}",
       "priceVoided": "Цена отменена: {client} — {amount}",
+      "costHidden": "Записан расход: {type}",
+      "costHiddenVoided": "Расход отменён: {type}",
+      "tripOpened": "Рейс открыт: → {to}",
+      "tripCancelled": "Рейс отменён",
+      "tripClosed": "Рейс закрыт",
+      "tripClosedSelf": "Весь груз принят, рейс закрылся сам",
+      "stopAdded": "Добавлен завод: {factory}",
+      "stopRemoved": "Завод убран: {factory}",
+      "stopLines": "Записан список груза: {factory} — строк: {n}",
+      "collected": "Груз забран: {factory}",
+      "headerSaved": "Данные рейса сохранены",
+      "plannedOn": "Плановая дата: {date}",
+      "plannedOnOff": "Плановая дата убрана",
+      "tripNote": "Записан комментарий рейса",
+      "tripNoteOff": "Комментарий рейса убран",
+      "noCost": "Отмечено «расхода нет»",
+      "noCostOff": "Снята отметка «расхода нет»",
+      "received": "Оформлен приход: {owner} · {number}",
+      "receiptLinked": "Приход привязан к рейсу: {owner} · {number}",
+      "receiptDetached": "Приход отвязан от рейса: {number}",
+      "receiptVoided": "Приход отменён: {owner} · {number}",
       "other": "Изменено: {what}"
-    }
+    },
+    "tripNoteHint": "Уведомления никому не уходят: это для памяти.",
+    "tripFiles": "Файлы рейса",
+    "tripStopFiles": "Файлы с заводов",
+    "tripReceiptFiles": "Файлы приходов этого рейса"
   },
   "planFactory": {
     "title": "Груз с заводов ({n})",

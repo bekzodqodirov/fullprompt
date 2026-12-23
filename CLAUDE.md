@@ -176,7 +176,7 @@ pnpm build && pnpm e2e  # 44 e2e
 | A plan that takes cargo still on the road to its warehouse — the road part, owed, missed, the landing claim | `docs/YOLDAGI-YUK.md` — agreed 2026-10-27 (his 1a 2a 3a 4a 5a), BUILT; v2 is the design as judged |
 | Horgos and Yallama hold the truck until the logist's press — the wait as typed, the phone's arrival, the late warning once per wait | `docs/XORGOS-NAVBAT.md` — agreed 2026-11-08 (his 1a 2a 3a 4a 5a, code HOR), BUILT; §5 is the design as judged |
 | **AI sotuvchi** — the shadow salesperson on HIS personal Telegram session: drafts, his ✅, the ban fuses, the calc loop, strangers, the knowledge page | `docs/AI-SOTUVCHI.md` (§17 = phase 1 as built, §17.14 = his four sets of answers 2026-10-24, binding; **§18 = the road to an autonomous sales manager** — two context windows, «80 %» as a measured number, his six questions of 2026-11-10; **§18.3 = «o'zi yuborish», the auto-send layer AS BUILT** on his answer of 2026-11-11, migration 0145; **§18.8 = the FULL seller's part 1 AS BUILT** — the price act «Narx», «✍️ Savolga javob», «📝 Tuzatish» lessons, six languages, the account's limits, migration 0148, and **the reader corpus** every reader change runs first) + `docs/AI-SOTUVCHI-REVIEW.md` (the pre-code review); phase 1 SHIPPED and live; auto-send SHIPPED, armed only by him; full seller part 1 + 1b SHIPPED («Narx» may be ticked after 1b); **§18.9 = part 2 AS BUILT** (the calc sent by itself, the VED answer with his markup, the card and the funnel; migration 0149); part 3 next |
-| **To'liq AI sotuvchi** — the TARGET product (a fully autonomous sales agent): lifecycle, rights per action, the guard, channels, the road — and **the build handoff** | `docs/AI-SOTUVCHI-TOLIQ.md` — design v2 of 2026-11-19; **§11 = his answers of 2026-11-20, BINDING**. **Stage 0 and stage 1a are BUILT** (stage 0 + K1 in PR #157; 1a «To'siqlar olib tashlanadi» + «Hajm» + P7 «Avia kunlari», migration 0151, DECISIONS #1816-#1847 — `qurish/STAGE-0-1A.md` with its «as built» blocks and «Judged before code» J1-J35, binding); 1b onward NOT built. **A session that builds starts at `docs/AI-SOTUVCHI-TOLIQ-QURISH.md`** (the build contract: precedence, the rules no stage may undo, how a stage is run), then the next stage's plan in `docs/ai-toliq/qurish/` (`STAGE-1B-1C.md` next) and `qurish/COVERAGE.md` (§A every answer → its stage, §C the shared names, §E the questions still to ask him); the critics, the code maps and the 303 safety cases in `docs/ai-toliq/`; `critic-feasibility.md` §A = the 35 earlier answers it touches |
+| **To'liq AI sotuvchi** — the TARGET product (a fully autonomous sales agent): lifecycle, rights per action, the guard, channels, the road — and **the build handoff** | `docs/AI-SOTUVCHI-TOLIQ.md` — design v2 of 2026-11-19; **§11 = his answers of 2026-11-20, BINDING**. **Stage 0 and stage 1a are BUILT** (stage 0 + K1 in PR #157; 1a «To'siqlar olib tashlanadi» + «Hajm» + P7 «Avia kunlari», migration 0151, DECISIONS #1816-#1847 — `qurish/STAGE-0-1A.md` with its «as built» blocks and «Judged before code» J1-J35, binding); **stage 1b «Suhbatni yuritish» is BUILT** (migration 0159, DECISIONS #1966-#1986, `qurish/STAGE-1B-1C.md` «1b as built»); reading images, files and voice (2a, 2b) is built in its own thread, then 1c. **A session that builds starts at `docs/AI-SOTUVCHI-TOLIQ-QURISH.md`** (the build contract: precedence, the rules no stage may undo, how a stage is run), then the next stage's plan in `docs/ai-toliq/qurish/` (`STAGE-1B-1C.md`'s 1c next) and `qurish/COVERAGE.md` (§A every answer → its stage, §C the shared names, §E the questions still to ask him); the critics, the code maps and the 303 safety cases in `docs/ai-toliq/`; `critic-feasibility.md` §A = the 35 earlier answers it touches |
 | **Mijoz topuvchi agent** (the separate client-finding service — NOT the AI sotuvchi, though both say «agent»): its webhook door, the belt, the unreminded clock, the suppression and outcomes feeds; an agent lead's AI reply waits for the agent's playbook window | `docs/AGENT-FEED.md` (DECISIONS #1545-#1570; the lead source `agent`, `/api/agent/*`, `crm/agent-feed.ts` — while `agent_*` tables, `/agent on` and `wms/agent/**` are the AI sotuvchi's) |
 | A client's many deals priced on one truck in ONE table; a cancelled truck's number comes back; the destination fixed before departure | `docs/NARX-VA-RAQAM.md` — agreed 2026-11-08 (his «1a 2a 3a 4a 5a 6a 7a 8a»), BUILT; §3 binding, §4 as built |
 | «🧮 Hisoblatish» and «🤖 AI rastamojka» as two doors — no question per file, the plain summary and the VED's money-free note, the AI table without echo, one prompt kept last, one question per burst | `docs/IKKI-ESHIK.md` — agreed 2026-11-08 (his «sen aytgandek bolsin» = 1a-6a, every ⭐), SHIPPED; its «As built» bullets override the sections they sit in |
@@ -193,7 +193,7 @@ pnpm build && pnpm e2e  # 44 e2e
 | «Pul qayerga ketdi» — every cost and expense in one place, the twin alarm, the filter's own total, money with counterparties | `docs/SARFLAR.md` — §8 binding, §9 as built, §10 = the filter and the counterparties (2026-12-22) |
 | **Handing cargo out** — the counter by COUNT and by truck, no debt / price ban, «Qaytarish», the keeper counting his own truck in | `docs/YUK-BERISH.md` — his message and «1 b / 2 b / qolgani yulduzcha» of 2026-12-22, BUILT, no migration; **§7 is binding** (as judged and as built) |
 | The tarkib's Chinese names (translator + AI check, nobody confirms), the tarkib instead of the warehouse's word everywhere, «退税 / Tax refund» as words on the papers, «invoysni mijoz o'zi beradi» | `docs/TARKIB-XITOYCHA.md` — his items 5, 6, 8 and answers of 2026-12-22, BUILT; migration 0155 |
-| **The truck's «Lenta» tab** — its history, its files, notes that message nobody; who sees which money line; sellers see neither the tab nor the truck's files | `docs/PARTIYA-LENTA.md` — his «hammassi yulduzcha» of 2026-12-22, BUILT, migration 0157 (DECISIONS #1937-#1939) |
+| **The truck's «Lenta» tab** — its history, its files, notes that message nobody; who sees which money line; sellers see neither the tab nor the truck's files; the same tab on a factory trip | `docs/PARTIYA-LENTA.md` — his «hammassi yulduzcha» of 2026-12-22, BUILT, migrations 0157 and 0158 (DECISIONS #1937-#1939, #1962-#1965) |
 | **Factory trips in a plan** — a load that has no carton yet, offered / owed / came / missed, the claim at the receive door | `docs/ZAVOD-PLANDA.md` — his «2 hammassi yulduzcha. ha sen taklifingni qosh» of 2026-12-22, BUILT, migration 0156; §4 = the rules a change must keep; reverses 2 a of `docs/YOLDAGI-YUK.md` |
 
 ## State — 2026-08-23
@@ -4243,7 +4243,27 @@ lightboxes) with «⬇️ Yuklab olish»; file names through `documentFileName` 
 (platform/files/disposition.ts) and `batchFileName` (wms/documents/file-name.ts) — a new document route uses them, never a
 typed `filename=`. Fence `tests/unit/file-links.test.ts`. DEPLOY: `/api/version` today, tg-listen rebuilt.
 
-**Latest migration: 0157** (`batch_notes`, `when` …136; ledger must reach **158**). Before
+**Round — To'liq AI sotuvchi, stage 1b «Suhbatni yuritish» (2026-12-09 → 12-23; DECISIONS #1966-#1986; migration 0159
+`agent_engine`, `when` …138 — ledger must reach 160).** Built from `docs/ai-toliq/qurish/STAGE-1B-1C.md` on his «14 c /
+Qolgani sening taklifing». A reply is a TURN of 1-3 messages: `checkTurn` judges the joined text, the RUNNING reading and
+each part alone; `outbox-parts.ts` is the one owner of a turn's rows (part 1 `agent`, the later ones `parked`, released by
+the one before; a part that ends unsent cancels the rest); every message counts, a begun turn finishes. A question to a
+person is a CASE (`agent_cases`, one writer `cases.ts`): one «❓» card, the CODE's holding sentence (`holding.ts`), his fact
+relayed by its own run (`case-relay.ts`), which waits behind any live card that must stay (`relayHeldBy`, `carriesPrice`).
+Cards go to «rahbar» and after 15 WORKING minutes to «o‘rinbosar», each copy in its reader's sight
+(`queueSeatCard`; a masked copy's ✅ vouches for a digest keyed under `SESSION_SECRET`). A held reply is pressed when its
+hold ends (`JOB_AGENT_PRESS`, the verdict row's one claim). The chat's record is a NOTE the guard never reads.
+`person-wrote.ts` = the one «did a person write»; `waiting-reply.ts` = a silent run moves the waiting reply to the line it
+read; `avia-waits.ts` = an owed address is a line on the card, not a lock. Lock order: layer → live draft → cases by id →
+outbox rows. Reviewed three times, the last by PLAYING it (a movable database clock, `tests/fixtures/agent-story.ts`): the
+worst defects were sentences a customer meets on day one. TRAPS: a story that presses a line a day old is red by night
+(`tests/fixtures/story-clock.ts`); every new read asks `agentEngineReady()`. NOT built: P5 «Sinov» (14 c), «Huquqlar» (1c);
+limits in #1986. DEPLOY: ledger 160, ONE start with tg-listen (`docs/UPDATE.md`), the pair filled on «Kim javob beradi»,
+`SESSION_SECRET` real, auto-messages off on the AI's phone.
+
+**Latest migration: 0159** (`agent_engine`, `when` …138; ledger must reach **160**). Before
+it: 0158 (`trip_notes`, `when` …137). Before
+it: 0157 (`batch_notes`, `when` …136). Before
 it: 0156 (`plan_factory`, `when` …135). Before
 it: 0155 (`tarkib_zh_client_invoice`, `when` …134). Before
 it: 0154 (`tariff_lists`, `when` …133). Before
@@ -4405,7 +4425,7 @@ subscribed, app published, permanent token (`expires_at: 0`) in the server
 are `docs/ADS.md` §3 and DECISIONS #659.
 
 **Deploy note, still true for the next one:** migrations must reach the journal
-length — **158** since 0157 (157 since 0156, 156 since 0155, 155 since 0154, 154 since 0153, 153 since 0152, 152 since 0151, 151 since 0150, 150 since 0149, 149 since 0148, 148 since 0147, 147 since 0146, 146 since 0145, 145 since 0144, 144 since 0143, 143 since 0142, 142 since 0141, 141 since 0140, 140 since 0139, 139 since 0138, 138 since 0137, 137 since 0136, 136 since 0135, 135 since 0134, 134 since 0133, 133 since 0132, 132 since 0131, 131 since 0130, 130 since 0129, 129 since 0128, 128 since 0127, 127 since 0126, 126 since 0125, 125 since 0124, 124 since 0123, 123 since 0122, 122 since 0121, 121 since 0120, 117 since 0116). His server CONFIRMED **113** («deploy qildim
+length — **160** since 0159 (159 since 0158, 158 since 0157, 157 since 0156, 156 since 0155, 155 since 0154, 154 since 0153, 153 since 0152, 152 since 0151, 151 since 0150, 150 since 0149, 149 since 0148, 148 since 0147, 147 since 0146, 146 since 0145, 145 since 0144, 144 since 0143, 143 since 0142, 142 since 0141, 141 since 0140, 140 since 0139, 139 since 0138, 138 since 0137, 137 since 0136, 136 since 0135, 135 since 0134, 134 since 0133, 133 since 0132, 132 since 0131, 131 since 0130, 130 since 0129, 129 since 0128, 128 since 0127, 127 since 0126, 126 since 0125, 125 since 0124, 124 since 0123, 123 since 0122, 122 since 0121, 121 since 0120, 117 since 0116). His server CONFIRMED **113** («deploy qildim
 113 chiqdi», 2026-09-28, after PR #98 — the truck card and «Pul»), then took
 0113-0119 on 2026-09-29 («Ishladi yahwi hammasi» — working, count not quoted),
 and PRs #103-#105 on 2026-09-30 («deploy qildim ishladi»; `/api/version` read
@@ -4441,6 +4461,8 @@ qil»), so everything through #1867 is LIVE. The tariff-lists round (0154) must 
 **Then he CONFIRMED 155** (2026-12-22, his paste after PR #167: count 155, `migrate` Exited (0), app healthy, tg-listen
 recreated, build 2026-12-22 17:52 UTC), so EVERYTHING through #1916 is LIVE. A step list looks at the dump with `docker
 compose exec -T backup …`, NEVER `run` (#1917: the entrypoint is a loop, `run` hangs and leaves a second nightly backup).
+**Then he CONFIRMED 158** (2026-12-23, build 09:05 UTC), so everything through #1961 is LIVE. The trip «Lenta» (0158)
+and stage 1b of the AI seller (0159) must read **160** together, and `/api/version` today.
 Never carry this number over from a previous session: read it
 (`ls src/modules/platform/db/migrations/*.sql | wc -l`) before writing the
 owner a step list, because the count is the only check that separates «the

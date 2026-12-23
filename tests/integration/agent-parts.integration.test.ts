@@ -62,7 +62,7 @@ import { JOB_AGENT_AFTER_SENT } from '@/modules/wms/agent/queues';
 import type { AlarmAccount } from '@/modules/wms/crm/account-alarm';
 
 /**
- * A reply in PARTS (stage 1b P1, migration 0158) against a real database: the approval writes one outbox row per
+ * A reply in PARTS (stage 1b P1, migration 0159) against a real database: the approval writes one outbox row per
  * part, part 1 `agent` and the rest `parked`; the pump takes `agent` rows only, so a part goes only after the one
  * before it was SENT (`releaseNextPart`, inside the write that marks it sent); a part that ends unsent ends its turn
  * (`cancelLaterParts`); the sweep's net (`partsNet`) repairs what a listener built before parts leaves behind; and
@@ -208,7 +208,7 @@ interface RawPart {
 
 /**
  * A turn in a state the pump reaches only over time (a part sent, one sending, one failed…), written row by row in
- * raw SQL — the three part columns are SQL-only (0158).
+ * raw SQL — the three part columns are SQL-only (0159).
  */
 async function rawTurn(input: {
   manager: string;

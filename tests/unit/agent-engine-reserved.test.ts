@@ -9,7 +9,7 @@ import { DRAFT_KINDS } from '../../src/modules/wms/agent/drafts';
 import { PART_KINDS } from '../../src/modules/wms/agent/turn';
 
 /**
- * What later stages were PROMISED (docs/ai-toliq/qurish/STAGE-1B-1C.md §3.2, §7; COVERAGE.md §C.5): 0158 re-made
+ * What later stages were PROMISED (docs/ai-toliq/qurish/STAGE-1B-1C.md §3.2, §7; COVERAGE.md §C.5): 0159 re-made
  * every CHECK a later stage hits ONCE, so the database already admits values no code may write yet — a reserved run
  * trigger, draft kind, outbox part kind, case kind and the task origin `agent`. This file keeps `src/` and `scripts/`
  * from writing one before its stage; the stage that takes a value moves it from `RESERVED` into the code's own list in
@@ -182,7 +182,7 @@ const sorted = (xs: Iterable<string>) => [...xs].sort();
 describe('(1) the migration’s list minus the code’s is exactly what later stages were promised', () => {
   it.each(FENCES.map((f) => [`${f.table}.${f.column}`, f] as const))('%s', (_name, f) => {
     const { tag, values } = checkList(f.constraint);
-    expect(tag, 'the reserved values were born in 0158').toMatch(/^0158_/u);
+    expect(tag, 'the reserved values were born in 0159').toMatch(/^0159_/u);
     // The code never writes what the database refuses…
     for (const v of f.code) expect(values, `${v} is on the code’s list and not in ${f.constraint}`).toContain(v);
     // …a value is the code’s or reserved, never both…

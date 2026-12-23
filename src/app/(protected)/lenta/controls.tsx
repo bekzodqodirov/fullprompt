@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { AttachmentsPanel, type AttachmentItem } from '@/components/attachments-panel';
 import { autogrow } from '@/components/composer';
+import type { LentaOwner } from '@/modules/wms/lenta/notes';
 import { addNoteAction, deleteNoteAction, pinNoteAction, type LentaAnswer, type LentaRefusal } from './actions';
 
 /** One press at a time, and every refusal in words. */
@@ -44,7 +45,7 @@ function usePress() {
   return { t, pending, press, refusal };
 }
 
-export function NoteComposer({ batchId }: { batchId: string }) {
+export function NoteComposer({ owner, hint }: { owner: LentaOwner; hint: string }) {
   const { t, pending, press, refusal } = usePress();
   const [body, setBody] = useState('');
   // The same words pressed again after a lost answer are the same note; changed words are a new one.
@@ -53,7 +54,7 @@ export function NoteComposer({ batchId }: { batchId: string }) {
   async function save() {
     if (sent.current?.body !== body) sent.current = { id: crypto.randomUUID(), body };
     const { id } = sent.current;
-    if (await press(() => addNoteAction({ id, batchId, body }))) {
+    if (await press(() => addNoteAction({ id, owner, body }))) {
       sent.current = null;
       setBody('');
     }
@@ -86,14 +87,24 @@ export function NoteComposer({ batchId }: { batchId: string }) {
         >
           {t('save')}
         </button>
-        <p className="min-w-0 flex-1 text-xs text-ink-500">{t('noteHint')}</p>
+        <p className="min-w-0 flex-1 text-xs text-ink-500">{hint}</p>
       </div>
       {refusal}
     </div>
   );
 }
 
-export function NoteActions({ batchId, id, pinned, deletable }: { batchId: string; id: string; pinned: boolean; deletable: boolean }) {
+export function NoteActions({
+  owner,
+  id,
+  pinned,
+  deletable,
+}: {
+  owner: LentaOwner;
+  id: string;
+  pinned: boolean;
+  deletable: boolean;
+}) {
   const { t, pending, press, refusal } = usePress();
   const [asking, setAsking] = useState(false);
   return (
@@ -104,7 +115,7 @@ export function NoteActions({ batchId, id, pinned, deletable }: { batchId: strin
           className="btn-secondary btn-sm"
           data-testid="lenta-note-pin"
           disabled={pending}
-          onClick={() => press(() => pinNoteAction({ id, batchId, pinned: !pinned }))}
+          onClick={() => press(() => pinNoteAction({ id, owner, pinned: !pinned }))}
         >
           📌 {pinned ? t('unpin') : t('pin')}
         </button>
@@ -126,7 +137,7 @@ export function NoteActions({ batchId, id, pinned, deletable }: { batchId: strin
               className="btn-danger btn-sm"
               data-testid="lenta-note-delete-sure"
               disabled={pending}
-              onClick={() => press(() => deleteNoteAction({ id, batchId }))}
+              onClick={() => press(() => deleteNoteAction({ id, owner }))}
             >
               {t('deleteSure')}
             </button>
@@ -141,17 +152,17 @@ export function NoteActions({ batchId, id, pinned, deletable }: { batchId: strin
   );
 }
 
-/** The truck's files: an upload is a line of the history below, so the page is asked again after each. */
-export function TruckFiles(props: {
-  batchId: string;
+/** The truck's or the trip's own files: an upload is a line of the history below, so the page is asked again after each. */
+export function OwnFiles(props: {
+  owner: LentaOwner;
   initial: AttachmentItem[];
   editable: boolean;
   attachable: boolean;
   removableIds: string[];
 }) {
   const router = useRouter();
-  const { batchId, ...panel } = props;
+  const { owner, ...panel } = props;
   return (
-    <AttachmentsPanel entityType="batch" entityId={batchId} {...panel} onAdd={() => router.refresh()} onRemove={() => router.refresh()} />
+    <AttachmentsPanel entityType={owner.kind} entityId={owner.id} {...panel} onAdd={() => router.refresh()} onRemove={() => router.refresh()} />
   );
 }

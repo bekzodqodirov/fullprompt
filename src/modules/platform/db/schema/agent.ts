@@ -141,7 +141,7 @@ export const agentRuns = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    // 0158 re-made it (stage 1b): + `case_answer`, and the values later stages were promised — reserved, written by no
+    // 0159 re-made it (stage 1b): + `case_answer`, and the values later stages were promised — reserved, written by no
     // code before its stage (`tests/unit/agent-engine-reserved.test.ts`). No `replay` (his 14 c, 2026-11-21).
     check(
       'agent_runs_trigger_check',
@@ -182,7 +182,7 @@ export const agentDrafts = pgTable(
     leadId: uuid('lead_id').references(() => leads.id),
     identityStrength: text('identity_strength'),
     /**
-     * NOT NULL in the DATABASE only for the kinds that answer a customer line (0158 `agent_drafts_anchor_check`): the
+     * NOT NULL in the DATABASE only for the kinds that answer a customer line (0159 `agent_drafts_anchor_check`): the
      * reserved `followup` / `reminder` / `greeting` drafts of stage 8 answer none. Declared `.notNull()` until that
      * stage writes one, so no reader changes now.
      */
@@ -214,7 +214,7 @@ export const agentDrafts = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    // 0158: + the reserved `followup`, `reminder`, `greeting` (stage 8 / nobody), and the anchor rule beside them.
+    // 0159: + the reserved `followup`, `reminder`, `greeting` (stage 8 / nobody), and the anchor rule beside them.
     check(
       'agent_drafts_kind_check',
       sql`${t.kind} IN ('reply', 'price', 'hand_back', 'followup', 'reminder', 'greeting')`,
@@ -257,9 +257,9 @@ export const agentDrafts = pgTable(
  * listener that predates this table cannot see the row, so it cannot send it.
  * `step` is where the send choreography stands (verify → read → typing → send).
  *
- * One row per PART of a turn since 0158 (stage 1b P1): UNIQUE (draft_id, part_no), and a later part is born
+ * One row per PART of a turn since 0159 (stage 1b P1): UNIQUE (draft_id, part_no), and a later part is born
  * `parked` until the one before it is sent. `part_no`, `part_kind` and `block_ref` are SQL-ONLY this release — not
- * declared here, so a whole-row read by a listener ahead of or behind 0158 names exactly the columns it names
+ * declared here, so a whole-row read by a listener ahead of or behind 0159 names exactly the columns it names
  * today; their readers go through `to_jsonb(row)` (NULL → part 1, prose) and their writers through raw SQL.
  */
 export const agentOutbox = pgTable(
@@ -268,7 +268,7 @@ export const agentOutbox = pgTable(
     id: uuid('id')
       .primaryKey()
       .$defaultFn(() => uuidv7()),
-    /** Several rows per draft since 0158 — the UNIQUE is (draft_id, part_no) in SQL, `agent_outbox_draft_part_key`. */
+    /** Several rows per draft since 0159 — the UNIQUE is (draft_id, part_no) in SQL, `agent_outbox_draft_part_key`. */
     draftId: uuid('draft_id')
       .notNull()
       .references(() => agentDrafts.id),
@@ -282,7 +282,7 @@ export const agentOutbox = pgTable(
     /** Telegram's own dedup key, minted once: a resend after an unknown answer cannot become a second message. */
     randomId: bigint('random_id', { mode: 'bigint' }).notNull().unique(),
     replyToTgMessageId: bigint('reply_to_tg_message_id', { mode: 'bigint' }),
-    /** NULL in the DATABASE only for the reserved `first` part (stage 8, 0158 `agent_outbox_answers_check`). */
+    /** NULL in the DATABASE only for the reserved `first` part (stage 8, 0159 `agent_outbox_answers_check`). */
     answersTgMessageId: bigint('answers_tg_message_id', { mode: 'bigint' }).notNull(),
     status: text('status').notNull().default('agent'),
     step: text('step').notNull().default('verify'),
@@ -766,7 +766,7 @@ export const agentSamples = pgTable(
 );
 
 /**
- * A question the machine puts to a PERSON, apart from the reply draft (0158, stage 1b P2): the draft goes on with a
+ * A question the machine puts to a PERSON, apart from the reply draft (0159, stage 1b P2): the draft goes on with a
  * holding line while the case waits for his answer, up to a week. `kind` is born wide — `act` (1c's act ledger may
  * point at one), `complaint` and `handover` RESERVED for stage 3a. `runId` is nullable and `dedupeKey` is the opener's
  * own key: a later stage opens a case from code with no run behind it. ONE open case per key per chat
@@ -846,7 +846,7 @@ export const agentCases = pgTable(
 );
 
 /**
- * The conversation's own record (0158, stage 1b P2 — «SUHBAT YOZUVI»): what the customer is after, what was CLAIMED
+ * The conversation's own record (0159, stage 1b P2 — «SUHBAT YOZUVI»): what the customer is after, what was CLAIMED
  * in the chat (text marked «mijoz aytgan» — never a source, never a tool input) and the next step. A side table keyed
  * by the chat: `agent_conversations` gains no column. The sale stage and promises are DERIVED from facts, never stored
  * here. `rev` moves on every write (compare-and-set for two runs of one chat). Written ONLY by `agent/record.ts`.
@@ -876,7 +876,7 @@ export const agentConversationRecord = pgTable(
 );
 
 /**
- * The act ledger (0158, `agent/acts.ts`): every thing the machine DOES — asks a person, opens a code — with the
+ * The act ledger (0159, `agent/acts.ts`): every thing the machine DOES — asks a person, opens a code — with the
  * position it was done under and how it ended. `act` carries NO CHECK on purpose: the closed list is `ACTS` in code
  * (`tests/unit/agent-acts.test.ts`). `idemKey` makes a double tap one act. Written ONLY by `agent/acts.ts`.
  */
@@ -920,7 +920,7 @@ export const agentActs = pgTable(
 );
 
 /**
- * THE rights table of every stage (0158): what one act — or, from 3b, one right that is no act — may do alone, in four
+ * THE rights table of every stage (0159): what one act — or, from 3b, one right that is no act — may do alone, in four
  * positions (`ozi` O'zi · `nazoratda` Nazoratda · `sorab` So'rab · `odam` Faqat odam). Ships EMPTY: a missing row reads
  * `odam`, today's behaviour. A stored key is never renamed. ONE writer (`agent/acts.ts` `setActionRight`), audited.
  */

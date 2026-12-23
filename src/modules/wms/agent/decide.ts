@@ -1425,7 +1425,7 @@ export async function decideDraft(
   // A PERSON's ✅ on a truck figure priced on today's China column vouches for that column (§1.6
   // `tariff_unconfirmed`) — as of the moment its run began, so a tariff write during the run stays unconfirmed.
   const vouchesTariff = vouches && standing === 'stands' ? await tariffVouchOf(d, memory?.estimates) : null;
-  // One outbox row per part (stage 1b P1, plan §4.1) — where 0158 is there; one migration behind, the turn goes as ONE
+  // One outbox row per part (stage 1b P1, plan §4.1) — where 0159 is there; one migration behind, the turn goes as ONE
   // row with the joined text, exactly as every reply went before parts. Read on the pool, before the transaction (#714).
   const asParts = rowPerPart(parts) && (await agentEngineReady());
   // The day's ceiling counts every MESSAGE (plan §4.1), so a turn needs a message left for each of its parts — refused

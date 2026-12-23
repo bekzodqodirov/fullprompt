@@ -19,7 +19,7 @@ import { AVIA_DAYS_DEFAULT } from '../../src/modules/platform/settings/service';
 // `tests/integration/agent-engine-kernel.integration.test.ts`.
 
 const root = join(__dirname, '..', '..');
-const migration = readFileSync(join(root, 'src/modules/platform/db/migrations/0158_agent_engine.sql'), 'utf8');
+const migration = readFileSync(join(root, 'src/modules/platform/db/migrations/0159_agent_engine.sql'), 'utf8');
 const bundles = ['uz', 'ru', 'en', 'zh-CN'].map((locale) => ({
   locale,
   messages: JSON.parse(readFileSync(join(root, 'messages', `${locale}.json`), 'utf8')) as {

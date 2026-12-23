@@ -126,8 +126,10 @@ describe('zavod reysi yopiladi — who may end a trip and who reads its money', 
 
   it('the truck’s money on the card is for money readers only, never a receiver let in by the destination clause (money-9)', () => {
     const page = strip(read('src/app/(protected)/zavod/[id]/page.tsx'));
-    expect(page).toContain(
-      "const seesTripMoney = mayReadPickups(actor.permissions) || actor.permissions.has('reports.all_warehouses');",
+    expect(page).toContain('const seesTripMoney = mayReadTripMoney(actor.permissions);');
+    // One home for the card and the trip's «Lenta».
+    expect(strip(read('src/modules/wms/pickups/lenta.ts'))).toContain(
+      "return mayReadPickups(permissions) || permissions.has('reports.all_warehouses');",
     );
     expect(page).toMatch(/\{seesTripMoney && \(\s+<section className="card space-y-2" data-testid="pickup-costs">/);
     expect(page).toContain("{seesTripMoney && pickup.status === 'closed' && costCount > 0 && linkedCount === 0 && (");

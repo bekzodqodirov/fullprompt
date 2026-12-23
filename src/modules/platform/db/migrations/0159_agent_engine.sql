@@ -3,7 +3,7 @@
 -- him), one turn may be several messages (a PART per outbox row), what it did is an ACT in a ledger, and what each
 -- act may do alone is a RIGHT in one table. Stage 1c and every later stage build on these rows and re-make nothing.
 --
--- NUMBERED «the next after the journal's tail» (0154 `tariff_lists`, `when` …133). Another session's open PR may hold
+-- NUMBERED «the next after the journal's tail» (0158 `trip_notes`, `when` …137). Another session's open PR may hold
 -- this same number: whichever merges SECOND renumbers its file, its tag and its `when` to the tail it finds (#605,
 -- #1040 — a database migrated past a later `when` skips an earlier one in silence).
 --

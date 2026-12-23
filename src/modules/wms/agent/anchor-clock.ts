@@ -86,7 +86,7 @@ export function anchorMaxAgeMsFor(d: ClockedDraft): number {
 }
 
 /**
- * Every trigger a run may be WRITTEN with (`agent_runs.trigger`) — the code's closed list for that column. 0158 admits
+ * Every trigger a run may be WRITTEN with (`agent_runs.trigger`) — the code's closed list for that column. 0159 admits
  * more: the triggers a later stage was promised (`channel`, `followup`, `campaign`, and `reading`, `act_result`,
  * `staff_event`, `timer` with no writer planned), RESERVED until their stage — `tests/unit/agent-engine-reserved.test.ts`
  * holds this list against the migration's, and the difference must be exactly the reserved ones. `style` is 0138's

@@ -124,7 +124,7 @@ export async function escalateWaitingDrafts(now: Date = new Date()): Promise<num
  * One sweep's climb of the seat's CASE cards (stage 1b P2): every open case whose card has waited its working minutes
  * with no answer, oldest card first — the draft cards' rule above, one table over. The clock starts at the CARD
  * (`carded_at`), never at the question: a card the sweep wrote late (`cardMissingCases`) waits its own minutes on the
- * supervisor's phone before the deputy is brought in. Returns how many climbed. One migration behind (0158), there
+ * supervisor's phone before the deputy is brought in. Returns how many climbed. One migration behind (0159), there
  * is no case to climb.
  */
 export async function escalateWaitingCases(now: Date = new Date()): Promise<number> {

@@ -28,10 +28,10 @@ test.describe.configure({ mode: 'serial' });
 let pickupUrl = '';
 let destCode = '';
 
-async function login(page: import('@playwright/test').Page) {
+async function login(page: import('@playwright/test').Page, phone = OWNER) {
   await page.context().clearCookies();
   await page.goto('/login');
-  await page.locator('input[name="identifier"]').fill(OWNER);
+  await page.locator('input[name="identifier"]').fill(phone);
   await page.locator('input[name="password"]').fill(PASSWORD);
   await page.locator('main form button[type="submit"]').first().click();
   await expect(page).toHaveURL('/');
@@ -154,6 +154,36 @@ test('a trip that moved offers «Reysni yopish», and a close needs a sentence',
   await expect(close.getByTestId('pickup-close-error')).toBeVisible();
   // Refused: the trip is still open, and the cleanup below can still cancel it.
   await expect(page.getByTestId('pickup-cancel')).toBeVisible();
+});
+
+test('«Lenta»: the logist notes and files on the trip, the history tells it, and a seller has no such address', async ({ page }) => {
+  expect(pickupUrl, 'the trip from the first tests').not.toBe('');
+  const path = new URL(pickupUrl).pathname;
+  await login(page, '+998900000003');
+  await page.goto(path);
+  await page.getByTestId('trip-tab-lenta').click();
+  await expect(page).toHaveURL(new RegExp(`${path}/lenta$`));
+  await expect(page.locator('[data-testid="lenta-line"][data-key="tripOpened"]')).toBeVisible();
+  await expect(page.locator('[data-testid="lenta-line"][data-key="collected"]')).toContainText(FACTORY);
+  await expect(async () => {
+    await page.locator('#lenta-note').fill(`Zavod kechikdi ${STAMP}`);
+    await expect(page.getByTestId('lenta-note-save')).toBeEnabled({ timeout: 500 });
+  }).toPass({ timeout: 10_000 });
+  await page.getByTestId('lenta-note-save').click();
+  await expect(page.getByTestId('lenta-timeline').getByTestId('lenta-note')).toContainText(STAMP);
+  await page
+    .getByTestId('lenta-files')
+    .locator('input[type="file"]')
+    .setInputFiles({ name: `shartnoma-${STAMP}.pdf`, mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') });
+  await expect(page.locator('[data-testid="lenta-line"][data-key="fileAdded"]')).toContainText(`shartnoma-${STAMP}`, { timeout: 15_000 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+
+  await login(page, '+998900000009');
+  expect((await page.request.get(`${path}/lenta`, { maxRedirects: 0 })).status()).not.toBe(200);
+  const refused = await page.request.post('/api/files/upload', {
+    multipart: { entityType: 'pickup', entityId: path.split('/').pop()!, file: { name: 'x.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') } },
+  });
+  expect(refused.status()).toBe(403);
 });
 
 test('cleanup: the trip is cancelled and leaves /receive; the factory is deactivated', async ({ page }) => {
