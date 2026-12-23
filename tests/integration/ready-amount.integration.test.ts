@@ -202,15 +202,16 @@ afterAll(async () => {
   await pgClient.end();
 });
 
-describe('the price was known before the cargo landed', () => {
+describe('the price was known before the arrival was told', () => {
   it('the arrival itself says the amount, and a second price says nothing more', async () => {
     const chat = newChat();
     const client = await makeClient(chat);
     const truck = await truckFor(client.id);
-    await price(client.id, truck.batchId, 1250);
-    // Nothing has landed: the amount is the arrival's to say.
-    expect(await noticeOf(client.id, truck.batchId, NOTICE_READY_AMOUNT)).toBeUndefined();
     await truck.land(0);
+    await price(client.id, truck.batchId, 1250);
+    // Landed and not told yet: the amount is the arrival's to say.
+    expect(await noticeOf(client.id, truck.batchId, NOTICE_ARRIVED)).toMatchObject({ status: 'pending' });
+    expect(await noticeOf(client.id, truck.batchId, NOTICE_READY_AMOUNT)).toBeUndefined();
     await finishUnload(truck.batchId, ctx());
 
     const texts = await sweep(client.id, truck.batchId, NOTICE_ARRIVED, chat);
