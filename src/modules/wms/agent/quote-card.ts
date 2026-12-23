@@ -262,7 +262,7 @@ export async function ownerPriceStep(o: OutboxRow, d: DraftRow): Promise<string[
   });
   if (row?.settled) return [];
   const settle = async (out: OfferLine): Promise<string[]> => {
-    if (row) await settleQuoteCard(row.id, out.skip === null ? { written: true } : { skip: out.skip });
+    if (row) await settleQuoteCard(row.id, { ...(out.skip === null ? { written: true as const } : { skip: out.skip }), offerId: out.offerId });
     return [out.line];
   };
   if (!(await agentFullP2Ready())) return settle(offerSkipped(OFFER_WORDS.behind));

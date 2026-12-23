@@ -85,7 +85,7 @@ export const LEAD_STAGE_NAME_CHARS = 40;
  * Kashgar (stage 1a J24, his «HOZIRCHA qashqarda yuk qabul qilmaymiz»): what the truck tool and the checklist answer
  * when the customer's cargo would start there (tools `yolkira`, `checklist` — origin `namesKashgar`) and what rule 8
  * says, in ONE sentence. No price, no job: the customer is told, and offered the receiving warehouses the knowledge
- * names. Horgos and Urumchi keep the tool's own refusal («send it to the VED»).
+ * names. Horgos is priced from its own column (stage 4 P1); Urumchi keeps the tool's own refusal («send it to the VED»).
  */
 export const KASHGAR_REFUSAL =
   'Qashqarda hozircha yuk qabul qilmaymiz — narx aytma, hisoblatishga yuborma; mijozga shuni ayt va bilimdagi qabul omborlarini taklif qil.';

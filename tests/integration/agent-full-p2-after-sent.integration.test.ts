@@ -49,6 +49,7 @@ import { loadContext } from '@/modules/wms/agent/context';
 import { agentRowById, agentStepStore, applyAgentOutcome } from '@/modules/wms/agent/outbox-store';
 import { AFTER_SENT_RETRY_LIMIT, JOB_AGENT_AFTER_SENT } from '@/modules/wms/agent/queues';
 import { offersFor, recordOffer, releaseOffer } from '@/modules/wms/calc/workspace';
+import { quotesForCard } from '@/modules/wms/agent/quotes';
 import { quoteHistoryFor } from '@/modules/wms/calc/history';
 import { payableOffersSql } from '@/modules/wms/calc/upsale';
 import { payUpsale, upsaleRows } from '@/modules/wms/calc/upsale-service';
@@ -1208,7 +1209,7 @@ describe('his 💵 reaches the card (stage 4 reverses 6 b)', () => {
     expect(offer).toMatchObject({ clientPriceUsd: '1500.00', belowFloor: false });
     expect(await marksOn(c.requestId)).toHaveLength(1);
     expect((await leadOf(c.leadId)).quotedAmount).toBe('1500.00');
-    expect(await toldOn(c.chat.peer)).toEqual([expect.objectContaining({ kind: 'owner', toldUsd: '1500.00', requestId: c.requestId, offerId: null, cardWritten: true })]);
+    expect(await toldOn(c.chat.peer)).toEqual([expect.objectContaining({ kind: 'owner', toldUsd: '1500.00', requestId: c.requestId, offerId: offer!.id, cardWritten: true })]);
   });
 
   it('below the floor: approved in the name of whoever typed it when he may; waiting for an approver when he may not', async () => {
@@ -1219,6 +1220,12 @@ describe('his 💵 reaches the card (stage 4 reverses 6 b)', () => {
     expect((await ownerPrice(his, 1000, sellerId)).out).toMatchObject({ offer: [OFFER_WORDS.notWritten('narx VED narxidan past — ruxsat kutilmoqda')] });
     expect(await offersOn(his.requestId)).toEqual([expect.objectContaining({ belowFloor: true, approvedAt: null })]);
     expect((await leadOf(his.leadId)).quotedAmount).toBeNull();
+    // The approver's press puts it on the card, and the card's own list follows.
+    const card = { type: 'lead' as const, id: his.leadId };
+    expect((await quotesForCard(card))[0]).toMatchObject({ cardWritten: false, cardSkip: 'narx VED narxidan past — ruxsat kutilmoqda' });
+    await releaseOffer((await offersOn(his.requestId))[0]!.id, { actorId: holderId });
+    expect((await leadOf(his.leadId)).quotedAmount).toBe('1000.00');
+    expect((await quotesForCard(card))[0]).toMatchObject({ cardWritten: true, cardSkip: null });
   });
 
   it('a job answered without a figure: the plain amount on the card; ✏️ to another sum: nothing', async () => {

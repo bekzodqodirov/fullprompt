@@ -1204,7 +1204,8 @@ describe('written down for the model', () => {
     // DELIBERATE EDIT (stage 1b P1): the reply's own flight is looked for in every reading of the turn, not in its joined
     // text alone — a split may cut «空运» in two (`readsWarehouses`, pinned by agent-turn-check.test.ts).
     expect(src).toMatch(/readsWarehouses\(input\.memory, readingsOf\(partTexts\(input\.parts\), body\)\) \? warehouseAddressTexts\(\)/u);
-    expect(src).toMatch(/return memory\.aviaOnly === true \|\| memory\.aviaMentioned === true \|\| readings\.some\(\(r\) => airMentionIn\(r\)\);/u);
+    // DELIBERATE EDIT (stage 4 P1): a price from Horgos reads them too — the other warehouses' addresses are blocked beside it.
+    expect(src).toMatch(/return pricedFromWest\(memory\.estimates \?\? \[\]\) \|\| memory\.aviaOnly === true \|\| memory\.aviaMentioned === true \|\| readings\.some\(\(r\) => airMentionIn\(r\)\);/u);
     expect(src).toMatch(/quotableHan: input\.memory\.quotableHan \?\? '',/u);
   });
 });

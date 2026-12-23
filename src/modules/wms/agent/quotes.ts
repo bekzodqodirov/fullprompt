@@ -1,6 +1,6 @@
-import { and, desc, eq, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { db, type Db } from '../../platform/db/client';
-import { agentQuotes } from '../../platform/db/schema';
+import { agentQuotes, calcOffers } from '../../platform/db/schema';
 import { agentQuotesReady } from './config';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -156,13 +156,17 @@ export async function recordToldQuote(quote: ToldQuote): Promise<{ id: string; f
 /** What became of the told price on its card: written, or why not (the card block's own words). */
 export async function settleQuoteCard(
   quoteId: string,
-  outcome: { written: true } | { skip: string },
+  /** `offerId` — the offer that carried it, when that is known only now. */
+  outcome: ({ written: true } | { skip: string }) & { offerId?: string | null },
   /** The card write's own transaction, so the price and «the machine wrote it» are one commit. */
   handle: Handle = db,
 ): Promise<void> {
   await handle
     .update(agentQuotes)
-    .set('written' in outcome ? { cardWritten: true, cardSkip: null } : { cardWritten: false, cardSkip: outcome.skip })
+    .set({
+      ...('written' in outcome ? { cardWritten: true, cardSkip: null } : { cardWritten: false, cardSkip: outcome.skip }),
+      ...(outcome.offerId ? { offerId: outcome.offerId } : {}),
+    })
     .where(eq(agentQuotes.id, quoteId));
 }
 
@@ -227,7 +231,14 @@ export function quoteExpired(q: Pick<QuoteRow, 'validUntil'>, now: Date = new Da
 /** The card's own list, newest first — the lead and deal cards' «🤖 AI aytgan narx». */
 export async function quotesForCard(card: QuoteCard, limit = 6): Promise<QuoteRow[]> {
   if (!(await agentQuotesReady())) return [];
-  return rowsWhere(db, and(eq(agentQuotes.entityType, card.type), eq(agentQuotes.entityId, card.id))!, limit);
+  const rows = await rowsWhere(db, and(eq(agentQuotes.entityType, card.type), eq(agentQuotes.entityId, card.id))!, limit);
+  // A price that waited for an approver reaches the card at the approval (`releaseOffer`), long after this row settled.
+  const waiting = rows.flatMap((r) => (!r.cardWritten && r.offerId !== null ? [r.offerId] : []));
+  if (waiting.length === 0) return rows;
+  const approved = new Set(
+    (await db.select({ id: calcOffers.id }).from(calcOffers).where(and(inArray(calcOffers.id, waiting), isNotNull(calcOffers.approvedAt)))).map((o) => o.id),
+  );
+  return rows.map((r) => (r.offerId !== null && approved.has(r.offerId) ? { ...r, cardWritten: true, cardSkip: null } : r));
 }
 
 /**
