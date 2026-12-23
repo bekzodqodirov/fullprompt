@@ -53,6 +53,8 @@ const facts: SendFacts = {
   anchorMaxAgeMs: AGENT_LIMITS.anchorMaxAgeMs,
   forgivenOut: new Set<bigint>(),
   ownSent: new Set<bigint>(),
+  factGone: false,
+  closing: false,
   anchorDeleted: false,
   anchorEditedSinceDraft: false,
   humanReplied: false,
@@ -514,7 +516,7 @@ describe('the live head (ban-3)', () => {
   const head = (msgs: [bigint, boolean, string, boolean?][]) =>
     msgs.map(([id, out, text, media]) => ({ id, out, text, media: media ?? false }));
   /** Nothing of ours since the anchor: nothing forgiven (SPEC-P2-v2 K1), and nothing the agent itself sent. */
-  const NONE = { forgivenOut: new Set<bigint>(), ownSent: new Set<bigint>() };
+  const NONE = { forgivenOut: new Set<bigint>(), ownSent: new Set<bigint>(), question: null, closing: false };
   const LIMIT = AGENT_LIMITS.headMessages;
 
   it('passes when nothing newer than the anchor, or only a nudge', () => {
@@ -539,7 +541,7 @@ describe('the live head (ban-3)', () => {
    * cancelled still — the customer has been answered — and the reason says by whom.
    */
   it('a newer reply of the AI’s own ends an older one — as the AI’s, never as a person’s', () => {
-    const ours = (...ids: bigint[]) => ({ forgivenOut: new Set<bigint>(), ownSent: new Set(ids) });
+    const ours = (...ids: bigint[]) => ({ forgivenOut: new Set<bigint>(), ownSent: new Set(ids), question: null, closing: false });
     const byAgent = { ok: false, reason: 'agent_replied' };
     expect(liveHeadVerdict(head([[52n, true, 'Yukingiz yo‘lda.'], [51n, false, '??'], [50n, false, 'yukim?']]), 50n, isNudge, LIMIT, ours(52n))).toEqual(byAgent);
     // A person's line beside it, newer or older than the AI's: he answered, and that is what the card says.
@@ -557,7 +559,7 @@ describe('the live head (ban-3)', () => {
     });
     // What the head forgives it still forgives, the agent's or not (this turn's own earlier part).
     expect(
-      liveHeadVerdict(head([[51n, true, 'Salom!'], [50n, false, 'yukim?']]), 50n, isNudge, LIMIT, { forgivenOut: new Set([51n]), ownSent: new Set([51n]) }),
+      liveHeadVerdict(head([[51n, true, 'Salom!'], [50n, false, 'yukim?']]), 50n, isNudge, LIMIT, { forgivenOut: new Set([51n]), ownSent: new Set([51n]), question: null, closing: false }),
     ).toEqual({ ok: true });
   });
 

@@ -7402,7 +7402,8 @@
     "aviaDaysLabel": "Air transit time (days, e.g. 3-5)",
     "aviaDaysHint": "The AI tells customers an air shipment takes this long (not a promise). 1 to {max} days, the first number the smaller.",
     "acts": {
-      "askOwner": "Ask the head"
+      "askOwner": "Ask the head",
+      "openCode": "Open the client code and send the warehouse address"
     },
     "account": {
       "title": "The AI number's state",

@@ -827,6 +827,14 @@ export async function agentSweep(
     logger.error({ err }, '[agent] acts net failed');
   }
 
+  // 7e. A code that opened while its message never reached the customer (stage 1c P6): he is told by nobody else.
+  try {
+    const { alarmLostCodes } = await import('./open-code');
+    await alarmLostCodes(now);
+  } catch (err) {
+    logger.error({ err }, '[agent] lost codes net failed');
+  }
+
   // 8. The website table's 14-day notice (0148, spec SPEC-P1-v2 §1.6): once per `validThrough`, by day, to the
   //    holder — after it the truck's price is /admin/tarif's, and «✅ Tarif to'g'ri» vouches for the column. Its
   //    own catch: a notice must never cost the sweep's answers.

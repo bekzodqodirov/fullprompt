@@ -165,6 +165,9 @@ type ChatFactsRow = {
   draft_kind: string | null;
   calc_answer_request: string | null;
   price_request: string | null;
+  /** `policy.system = 'closing'` (stage 1c P6), and whether the fact this very message quotes still stands as quoted. */
+  closing: boolean | null;
+  fact_gone: boolean | null;
   /** The case the draft relays (stage 1b P2, `policy.caseRelay`), and whether its holding line went (the week). */
   case_relay: string | null;
   case_week: boolean | null;
@@ -296,6 +299,16 @@ async function chatFacts(row: AgentOutboxRow, now: Date): Promise<ChatFactsRow> 
       CASE WHEN jsonb_typeof(d.policy -> 'calcAnswer' -> 'requestId') = 'string'
            THEN d.policy -> 'calcAnswer' ->> 'requestId' END AS calc_answer_request,
       CASE WHEN jsonb_typeof(d.policy -> 'priceRequestId') = 'string' THEN d.policy ->> 'priceRequestId' END AS price_request,
+      coalesce(d.policy ->> 'system' = 'closing', false) AS closing,
+      -- block_ref is SQL-only (0159): read through the row's own json, so one migration behind it is simply absent.
+      coalesce((
+        SELECT NOT EXISTS (
+          SELECT 1 FROM kb_facts k
+           WHERE k.id::text = to_jsonb(me) -> 'block_ref' ->> 'factId'
+             AND k.retired_at IS NULL AND (k.approved_at IS NOT NULL OR k.source IN ('seed', 'site'))
+             AND md5(k.answer) = to_jsonb(me) -> 'block_ref' ->> 'md5')
+          FROM agent_outbox me
+         WHERE me.id = ${row.id}::uuid AND jsonb_typeof(to_jsonb(me) -> 'block_ref') = 'object'), false) AS fact_gone,
       CASE WHEN jsonb_typeof(d.policy -> 'caseRelay' -> 'caseId') = 'string'
            THEN d.policy -> 'caseRelay' ->> 'caseId' END AS case_relay,
       coalesce((d.policy -> 'caseRelay' -> 'week') = 'true'::jsonb, false) AS case_week,
@@ -490,8 +503,9 @@ export async function sendFactsFor(row: AgentOutboxRow, now: Date, ctx: StoreCon
   };
   // K1's set for an owner-started draft, and on every draft this turn's own earlier parts and the chat's holding
   // lines (stage 1b P1) — the live head's whole forgiveness, nothing else.
+  const closing = chat.closing === true;
   const forgivenOut: ReadonlySet<bigint> = new Set([
-    ...(ownerStartedDraft(clocked) ? (chat.own_sent ?? []) : []),
+    ...(ownerStartedDraft(clocked) || closing ? (chat.own_sent ?? []) : []),
     ...(chat.turn_sent ?? []),
   ].map((id) => BigInt(id)));
   // The same sends on EVERY draft, forgiven or not: whose line the head is looking at (`agent_replied`, never «o'zingiz
@@ -523,6 +537,8 @@ export async function sendFactsFor(row: AgentOutboxRow, now: Date, ctx: StoreCon
     conversationMuted: chat.muted,
     ruleExcluded: chat.excluded,
     identityChanged,
+    factGone: chat.fact_gone === true,
+    closing,
     offerStands,
     sentToChatToday: Number(chat.chat_today),
     sentLastHour: Number(chat.last_hour),

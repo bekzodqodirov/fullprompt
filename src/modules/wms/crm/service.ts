@@ -1099,7 +1099,7 @@ export interface WinLeadResult {
 }
 
 /** The win's deals, named by its token: the main deal, and one per other sale (by its oldest request). */
-function winDealId(token: string, leadId: string, sale: string): string {
+export function winDealId(token: string, leadId: string, sale: string): string {
   return uuidv5(`win:${leadId}:${sale}`, token);
 }
 
@@ -1116,6 +1116,8 @@ export async function winLead(
     salesManagerId?: string;
     /** One per opening of the dialog; absent = no convergence across presses. */
     token?: string;
+    /** The AI's «Kod ochish» sends the customer the code and the address itself: a seller's card to forward would be a second. */
+    addressCard?: 'skip';
   },
   ctx: AuditContext,
 ): Promise<WinLeadResult> {
@@ -1208,7 +1210,7 @@ export async function winLead(
     // false — and the card would never go. Right after the client lands on
     // the lead it goes exactly once, and on the pool (no transaction is held
     // here). It never throws. `convertLeadAction` reaches it through here too.
-    if (minted) {
+    if (minted && input.addressCard !== 'skip') {
       const { sendNewClientCard } = await import('../client-card/address-card');
       addressCard = await sendNewClientCard(clientId!, ctx.actorId);
     }

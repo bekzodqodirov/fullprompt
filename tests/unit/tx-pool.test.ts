@@ -277,7 +277,20 @@ function pooledFunctions(declared: Map<string, Declared[]>): {
       for (const reached of pooledNames) {
         if (reached === fn.name) continue;
         if (!new RegExp(`(?<![.\\w])${reached}\\s*\\(`).test(fn.body)) continue;
-        if (!resolve(declared, reached, fn.file).some((d) => found.has(keyOf(d)))) continue;
+        const meant = resolve(declared, reached, fn.file)
+          .map((d) => found.get(keyOf(d)))
+          .filter((p): p is Pooled => p !== undefined);
+        if (meant.length === 0) continue;
+        // A function that REQUIRES a handle and gives that very handle to every such call reaches no pool of its own:
+        // whoever calls it has already said which connection. One call without it, and it is pooled like any other.
+        const handle = /\b(\w+)\s*:\s*(?:Db\s*\|\s*Tx|Tx\s*\|\s*Db)\s*[,)\n]/.exec(fn.signature)?.[1];
+        if (
+          handle &&
+          meant.every((p) => p.kind === 'unlessGivenTx') &&
+          callsIn(fn.body, reached).every((args) => new RegExp(`\\b${handle}\\b`).test(args))
+        ) {
+          continue;
+        }
         found.set(keyOf(fn), { file: fn.file, kind: 'always' });
         added += 1;
         break;

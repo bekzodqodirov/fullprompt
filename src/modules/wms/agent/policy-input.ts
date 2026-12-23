@@ -199,6 +199,12 @@ async function sendCounts(managerUserId: string, peerId: bigint, bodies: readonl
   return { fingerprintPeers: peers.map((p) => p.size), urlsToChat7d, urlsToday };
 }
 
+/** The bot link's fuse (G10), for the one text that carries it without a policy run: the closing turn (1c). */
+export async function linkFuseOpen(managerUserId: string, peerId: bigint): Promise<boolean> {
+  const { urlsToChat7d, urlsToday } = await sendCounts(managerUserId, peerId, [], []);
+  return urlsToChat7d < 1 && urlsToday < AGENT_LIMITS.urlPerDay;
+}
+
 /**
  * Whether a turn's check needs our China warehouses' addresses — the anchors the avia block and its warning look for:
  * the chat's road is the flight or the flight was spoken of (the run's memory), or THIS reply speaks of it in any

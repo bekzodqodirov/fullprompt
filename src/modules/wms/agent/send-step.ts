@@ -138,6 +138,13 @@ export interface SendFacts {
    * on today's tariff (spec SPEC-P1-v2 §1.3); null when the draft carries none.
    */
   offerStands: 'stands' | 'offer_gone' | 'estimate_moved' | 'calc_price_moved' | 'calc_owner_priced' | 'calc_person_offer' | null;
+  /** The message is a warehouse's address (`block_ref`, stage 1c P6) and the fact it quotes was edited, retired or deleted since. */
+  factGone: boolean;
+  /**
+   * The code's CLOSING turn (`policy.system = 'closing'`, stage 1c P6): what a person's tap decided, not an answer to a
+   * question — a newer question of the customer's («tarozi qancha?») does not take his code back.
+   */
+  closing: boolean;
   /**
    * Caps, counted over agent_outbox rows handed to Telegram — 'sent' AND 'unknown' (S5). The hour and the
    * account's last send count the account's sent CRM replies as well (K5); the day and the chat's two are
@@ -181,6 +188,8 @@ export type FinalRefusal =
   | 'excluded'
   | 'identity_changed'
   | 'offer_gone'
+  /** The warehouse address this message quotes was edited or withdrawn after it was queued (stage 1c P6). */
+  | 'fact_gone'
   /** A machine estimate priced again today gives another figure, or the re-price refused (spec §1.3). */
   | 'estimate_moved'
   /** A VED answer's price priced again today gives another anchor, rule or figure, or is refused (SPEC-P2-v2 §2.5). */
@@ -246,7 +255,7 @@ export function agentSendVerdict(
   if (f.humanUntil && f.humanUntil.getTime() > now && approvedBeforePress(row, f.humanPressedAt)) {
     return fin('human_replied');
   }
-  if (f.newerSubstantiveInbound) return fin('anchor_superseded');
+  if (f.newerSubstantiveInbound && !f.closing) return fin('anchor_superseded');
   if (now - askedAt > f.anchorMaxAgeMs) return fin('anchor_too_old');
   // From the later of the press and the morning it was held to (S2) — or every night-held ✅ is cancelled
   // at the 08:30 it was promised for.
@@ -256,6 +265,7 @@ export function agentSendVerdict(
   if (f.conversationMuted) return fin('muted');
   if (f.ruleExcluded) return fin('excluded');
   if (f.identityChanged) return fin('identity_changed');
+  if (f.factGone) return fin('fact_gone');
   if (f.offerStands === 'offer_gone') return fin('offer_gone');
   if (f.offerStands === 'estimate_moved') return fin('estimate_moved');
   if (f.offerStands === 'calc_price_moved') return fin('calc_price_moved');
@@ -434,7 +444,7 @@ export function liveHeadVerdict(
   anchorId: bigint,
   isNudge: (text: string) => boolean,
   limit: number,
-  ours: Pick<SendFacts, 'forgivenOut' | 'ownSent' | 'question'>,
+  ours: Pick<SendFacts, 'forgivenOut' | 'ownSent' | 'question' | 'closing'>,
 ): HeadVerdict {
   let answeredByAgent = false;
   for (const m of head) {
@@ -445,7 +455,7 @@ export function liveHeadVerdict(
       continue;
     }
     if (m.out) return { ok: false, reason: 'human_replied' };
-    if (asksAnew(m, isNudge)) return { ok: false, reason: 'anchor_superseded' };
+    if (!ours.closing && asksAnew(m, isNudge)) return { ok: false, reason: 'anchor_superseded' };
   }
   if (answeredByAgent) return { ok: false, reason: 'agent_replied' };
   const question = ours.question ?? anchorId;

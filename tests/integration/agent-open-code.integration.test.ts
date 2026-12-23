@@ -1,0 +1,321 @@
+import { randomInt } from 'node:crypto';
+import 'dotenv/config';
+import { and, eq, inArray } from 'drizzle-orm';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+
+/**
+ * «✅ KOD OCHISH» (stage 1c P6): the customer decides to ship, the model names two of his lines, a PERSON presses, and
+ * the code wins the lead and writes the code, the warehouse's address and the bot's link itself. Told as whole
+ * conversations (`fixtures/agent-story.ts`): what the customer was sent, what the pair's card says, what the CRM holds.
+ */
+const queue = vi.hoisted(() => ({ jobs: [] as { name: string; data: unknown }[] }));
+vi.mock('@/modules/platform/jobs/boss', async (original) => ({
+  ...(await original<typeof import('@/modules/platform/jobs/boss')>()),
+  enqueue: vi.fn(async (name: string, data: unknown) => {
+    queue.jobs.push({ name, data });
+    return null;
+  }),
+}));
+const bot = vi.hoisted(() => ({ url: 'https://t.me/gsr_story_bot?start=mijoz' as string | null }));
+vi.mock('@/modules/platform/telegram/bot', async (original) => ({
+  ...(await original<typeof import('@/modules/platform/telegram/bot')>()),
+  mijozBotLink: async () => bot.url,
+}));
+
+import { db } from '@/modules/platform/db/client';
+import { agentActionRights, agentActs, clients, deals, kbFacts, leads, leadStages, notifications, users } from '@/modules/platform/db/schema';
+import { buttonsFor } from '@/modules/platform/telegram/staff-bot';
+import { ACT_LOST_MS, setActionRight, settleLostActs } from '@/modules/wms/agent/acts';
+import { agentPress } from '@/modules/wms/agent/bot-door';
+import { receivingAddressFacts } from '@/modules/wms/agent/kb';
+import { OPEN_CODE_REFUSED } from '@/modules/wms/agent/tools';
+import { agentStory, compose, plus, storyAt, storyDay } from '../fixtures/agent-story';
+
+const s = agentStory(queue, 'OC');
+const DAY = storyDay();
+const T = (clock: string, next = 0) => storyAt(DAY, clock, next);
+const SEC = 1000;
+const MIN = 60 * SEC;
+
+const YIWU = '义乌市北苑街道测试路 77 号 GSR 仓库\n收货人: GSR 13800001111';
+const GZ = '广州市白云区试验大道 5 号 GSR 仓库\n收货人: GSR 13900002222';
+const factIds = { yiwu: '', gz: '' };
+let retired: string[] = [];
+let rightWas: typeof agentActionRights.$inferSelect | null = null;
+const extraClients: string[] = [];
+let phoneSeq = 0;
+// The story moves the clock to the same days every run, so a number built from it repeats on a database that lives on.
+const freshPhone = () => `+99893${randomInt(10_000, 100_000)}${String((phoneSeq += 1)).padStart(2, '0')}`;
+
+beforeAll(async () => {
+  await s.setup();
+  [rightWas = null] = await db.select().from(agentActionRights).where(eq(agentActionRights.action, 'open_code'));
+  // Only this file's two warehouses are live while it runs: «which Yiwu» must have one answer.
+  retired = (await receivingAddressFacts()).map((f) => f.id);
+  if (retired.length) await db.update(kbFacts).set({ retiredAt: new Date() }).where(inArray(kbFacts.id, retired));
+  await setActionRight(s.boss, 'open_code', 'sorab', { actorId: s.ids.boss });
+}, 60_000);
+afterEach(() => s.end());
+afterAll(async () => {
+  s.end();
+  await db.delete(kbFacts).where(inArray(kbFacts.id, [factIds.yiwu, factIds.gz].filter(Boolean)));
+  if (retired.length) await db.update(kbFacts).set({ retiredAt: null }).where(inArray(kbFacts.id, retired));
+  await db.delete(agentActionRights).where(eq(agentActionRights.action, 'open_code'));
+  if (rightWas) await db.insert(agentActionRights).values(rightWas);
+  if (extraClients.length) await db.delete(clients).where(inArray(clients.id, extraClients));
+  await s.teardown();
+}, 60_000);
+
+async function warehouses(): Promise<void> {
+  await db.delete(kbFacts).where(inArray(kbFacts.id, [factIds.yiwu, factIds.gz].filter(Boolean)));
+  const fact = async (question: string, answer: string) => {
+    const [row] = await db
+      .insert(kbFacts)
+      .values({ scope: 'general', kind: 'fact', question, answer, source: 'owner', sourceRef: { seed: `china_address_test@1` }, approvedAt: new Date(), approvedBy: s.ids.boss })
+      .returning({ id: kbFacts.id });
+    return row!.id;
+  };
+  factIds.yiwu = await fact('Ivu (Yiwu) ombor manzili', YIWU);
+  factIds.gz = await fact('Guanchjou (Guangzhou) ombor manzili', GZ);
+}
+
+const openCode = (commit = '#1', city = '#1') => ({ name: 'open_code', input: { commit_ref: commit, city_ref: city } });
+const COMMIT = () => `Bo‘ldi, yukimni Yiwudan sizlar orqali jo‘nataman ${s.tag}`;
+
+/** The customer decides, the model asks for the code and says its own polite line. */
+async function decides(opts: { phone?: string | null; line?: string } = {}) {
+  await warehouses();
+  await s.begin(T('10:00'), { lead: { name: 'Kod Mijozi', phone: opts.phone === undefined ? freshPhone() : opts.phone } });
+  const said = await s.customer(T('10:00'), opts.line ?? COMMIT(), s.model([[openCode()], [compose(`Ajoyib, rahmat ${s.tag}!`)]]));
+  return { said, act: await actRow() };
+}
+const actRow = async () => (await db.select().from(agentActs).where(eq(agentActs.managerUserId, s.ids.seat)))[0];
+const texts = () => s.sent.map((m) => m.body);
+
+/** The case card a person holds now: its text, and every button's data. */
+async function card(userId = s.ids.boss): Promise<{ text: string; data: string[] }> {
+  const rows = await db
+    .select({ payload: notifications.payload })
+    .from(notifications)
+    .where(and(eq(notifications.userId, userId), eq(notifications.type, 'AgentCase')))
+    .orderBy(notifications.createdAt, notifications.id);
+  const payload = (rows.at(-1)?.payload ?? {}) as Record<string, unknown>;
+  const drawn = (buttonsFor('AgentCase', payload) ?? []) as { callback_data?: string }[][];
+  return { text: String(payload.text ?? ''), data: drawn.flat().flatMap((b) => (b.callback_data ? [b.callback_data] : [])) };
+}
+/** The press as the bot makes it, from the button's own data. */
+async function taps(data: string, by = s.ids.boss, at = plus(s.now, 30 * SEC)) {
+  await s.passes(at);
+  const [, op, id, tail] = data.split(':');
+  const out = await agentPress(by, op as never, id!, tail);
+  await s.restamp(at);
+  return out;
+}
+const lead = async () => (await db.select().from(leads).where(eq(leads.id, s.ids.lead)))[0]!;
+const leadKind = async () =>
+  (await db.select({ kind: leadStages.kind }).from(leads).innerJoin(leadStages, eq(leadStages.id, leads.stageId)).where(eq(leads.id, s.ids.lead)))[0]!.kind;
+const clientOf = async () => {
+  const l = await lead();
+  return l.clientId ? (await db.select().from(clients).where(eq(clients.id, l.clientId)))[0]! : null;
+};
+
+describe('«✅ Kod ochish»', () => {
+  it('one tap: the lead is won, and the customer gets the code, that warehouse’s address and the bot', async () => {
+    const phone = freshPhone();
+    const { act } = await decides({ phone });
+    expect(act).toMatchObject({ act: 'open_code', status: 'asked' });
+    expect(await leadKind()).toBe('open');
+    const before = await card();
+    expect(before.text).toContain('🆕 Kod ochishga tayyor · Kod Mijozi');
+    expect(before.text).toContain(phone);
+    expect(before.text).toContain('Yiwudan sizlar orqali');
+    expect(before.text).toContain(YIWU);
+    expect(before.data).toEqual([`ag:o:${act!.id}`, `ag:q:${act!.id}`, expect.stringMatching(/^ag:m:/)]);
+    // Nothing of it before the tap.
+    await s.passes(T('10:05'));
+    expect(texts().join('\n')).not.toMatch(/kodingiz:|义乌/);
+
+    const r = await taps(before.data[0]!);
+    const client = await clientOf();
+    expect(r.toast).toContain(client!.clientCode);
+    expect(await leadKind()).toBe('won');
+    expect(client).toMatchObject({ salesManagerId: s.ids.seat, active: true });
+    expect(await db.select().from(deals).where(eq(deals.clientId, client!.id))).toHaveLength(1);
+
+    const had = s.sent.length;
+    await s.passes(plus(s.now, 6 * MIN), { dense: 8 });
+    const turn = texts().slice(had);
+    expect(turn).toHaveLength(3);
+    expect(turn[0]).toContain(`Sizning kodingiz: ${client!.clientCode}.`);
+    expect(turn[1]).toBe(YIWU);
+    expect(turn[2]).toContain('t.me/gsr_story_bot');
+    const after = await card();
+    expect(after.text).toContain(`✅ Kod ochildi: ${client!.clientCode}`);
+    expect(after.data).toEqual([]);
+
+    // The card on an old phone screen, pressed again: nothing opens and nothing is written twice.
+    await taps(before.data[0]!, s.ids.deputy);
+    await s.passes(plus(s.now, 5 * MIN));
+    expect((await clientOf())!.id).toBe(client!.id);
+    expect(texts().slice(had)).toHaveLength(3);
+  }, 240_000);
+
+  it('a phone that already has a client: his code is offered first, and «yangi kod» only over the list he saw', async () => {
+    const phone = freshPhone();
+    const [old] = await db
+      .insert(clients)
+      .values({ clientCode: `OD${String(Date.now()).slice(-7)}`, name: 'Eski Mijoz', phones: [phone] })
+      .returning();
+    extraClients.push(old!.id);
+    const { act } = await decides({ phone });
+    const c = await card();
+    expect(c.text).toContain(`⚠️ Bu raqamda mijoz bor: ${old!.clientCode} — Eski Mijoz`);
+    expect(c.data[0]).toMatch(new RegExp(`^ag:w:${act!.id}:`));
+    expect(c.data[1]).toMatch(new RegExp(`^ag:o:${act!.id}:[0-9a-f]{8}$`));
+
+    // The plain button of a card drawn before he existed, and a list that has changed since: asked again, nothing opened.
+    for (const data of [`ag:o:${act!.id}`, `ag:o:${act!.id}:00000000`]) {
+      expect((await taps(data)).toast).toContain('Bu raqamda mijoz bor');
+      expect(await leadKind()).toBe('open');
+    }
+    const had = s.sent.length;
+    expect((await taps(c.data[0]!)).toast).toContain(old!.clientCode);
+    expect((await lead()).clientId).toBe(old!.id);
+    await s.passes(plus(s.now, 6 * MIN), { dense: 8 });
+    expect(texts().slice(had)[0]).toContain(old!.clientCode);
+    expect((await card()).text).toContain(`✅ ${old!.clientCode} ga biriktirildi`);
+    // He is the test's to delete, not the story's to put away.
+    await db.delete(deals).where(eq(deals.clientId, old!.id));
+    await db.update(leads).set({ clientId: null }).where(eq(leads.id, s.ids.lead));
+  }, 240_000);
+
+  it('«✖ Yo‘q»: the lead stays, the customer reads nothing of it, and his next «ha» is no second card', async () => {
+    const { act } = await decides();
+    expect((await taps(`ag:q:${act!.id}`)).toast).toContain('ochilmadi');
+    expect(await leadKind()).toBe('open');
+    await s.customer(plus(s.now, 2 * MIN), `Ha, Yiwudan jo‘nataman deyapman ${s.tag}`, s.model([[openCode('#3', '#3')], [openCode('#2', '#2')], [compose(`Tushunarli ${s.tag}.`)]]));
+    expect(await db.select().from(agentActs).where(eq(agentActs.managerUserId, s.ids.seat))).toHaveLength(1);
+    expect(texts().join('\n')).not.toMatch(/kodingiz:|义乌/);
+  }, 240_000);
+
+  it('a hidden number: the code opens with no phone, and no bot link goes — it could not open for him', async () => {
+    const { act } = await decides({ phone: null });
+    expect((await card()).text).toContain('📵 raqam yashirin');
+    await taps(`ag:o:${act!.id}`);
+    expect((await clientOf())!.phones).toEqual([]);
+    const had = s.sent.length;
+    await s.passes(plus(s.now, 6 * MIN), { dense: 8 });
+    expect(texts().slice(had)).toHaveLength(2);
+    expect(texts().join('\n')).not.toContain('t.me/');
+  }, 240_000);
+
+  it('a reply already on its way to the lead when the code is opened still goes (K25)', async () => {
+    const { act } = await decides();
+    expect(texts()).toHaveLength(0);
+    await taps(`ag:o:${act!.id}`, s.ids.boss, plus(s.now, SEC));
+    expect(await leadKind()).toBe('won');
+    await s.passes(plus(s.now, 8 * MIN), { dense: 10 });
+    expect(texts().filter((t) => t.includes('Ajoyib, rahmat'))).toHaveLength(1);
+    expect(texts().filter((t) => t.includes('Sizning kodingiz'))).toHaveLength(1);
+    expect(texts()).toContain(YIWU);
+  }, 240_000);
+
+  it('the pair press at once: one client, one deal, one turn', async () => {
+    const { act } = await decides();
+    await s.passes(plus(s.now, 5 * MIN));
+    await Promise.all([s.ids.boss, s.ids.deputy].map((by) => agentPress(by, 'o' as never, act!.id, undefined)));
+    await s.restamp(s.now);
+    const client = await clientOf();
+    expect(await db.select().from(deals).where(eq(deals.clientId, client!.id))).toHaveLength(1);
+    await s.passes(plus(s.now, 8 * MIN), { dense: 10 });
+    expect(texts().filter((t) => t.includes('Sizning kodingiz'))).toHaveLength(1);
+  }, 240_000);
+
+  it('a press whose process died after the code opened is found by its own deal, never «failed»', async () => {
+    const { act } = await decides();
+    await taps(`ag:o:${act!.id}`);
+    const client = await clientOf();
+    const [deal] = await db.select({ id: deals.id }).from(deals).where(eq(deals.clientId, client!.id));
+    // The act's own row as the deploy left it: pressed, not settled.
+    await db.update(agentActs).set({ status: 'approved', result: null, doneAt: null, decidedAt: s.now }).where(eq(agentActs.id, act!.id));
+    await settleLostActs(plus(s.now, ACT_LOST_MS + MIN));
+    const [row] = await db.select().from(agentActs).where(eq(agentActs.id, act!.id));
+    expect(row).toMatchObject({ status: 'done', result: { clientCode: client!.clientCode, dealId: deal!.id } });
+  }, 240_000);
+
+  it('the deputy may press; a colleague who is neither of the pair may not', async () => {
+    const { act } = await decides();
+    const [stranger] = await db
+      .insert(users)
+      .values({ phone: freshPhone(), fullName: 'Begona Xodim', passwordHash: 'x' })
+      .returning({ id: users.id });
+    expect((await taps(`ag:o:${act!.id}`, stranger!.id)).toast).toContain('⛔');
+    expect(await leadKind()).toBe('open');
+    await db.update(users).set({ active: false }).where(eq(users.id, stranger!.id));
+    await taps(`ag:o:${act!.id}`, s.ids.deputy);
+    expect(await leadKind()).toBe('won');
+  }, 240_000);
+});
+
+describe('what never goes', () => {
+  it('Kashgar, a city with no warehouse of ours and no city at all are questions to the customer, never a card', async () => {
+    for (const [line, why] of [
+      [`Qashqardan jo‘nataman ${s.tag}`, 'kashgar'],
+      [`Pekindan jo‘nataman ${s.tag}`, 'city'],
+      [`Bo‘ldi, sizlar orqali jo‘nataman ${s.tag}`, 'city'],
+    ] as const) {
+      const { act } = await decides({ line });
+      // The model was told WHY, so its next words are the question.
+      expect(s.request(), line).toContain(JSON.stringify(OPEN_CODE_REFUSED[why]!).slice(1, -1));
+      expect(act, line).toBeUndefined();
+      expect((await card()).text, line).toBe('');
+    }
+  }, 240_000);
+
+  it('an address edited after the card: the tap refuses, and nothing is opened on a stale warehouse', async () => {
+    const { act } = await decides();
+    await db.update(kbFacts).set({ retiredAt: new Date() }).where(eq(kbFacts.id, factIds.yiwu));
+    expect((await taps(`ag:o:${act!.id}`)).toast).toContain('manzili');
+    expect(await leadKind()).toBe('open');
+  }, 240_000);
+
+  it('an address edited while the messages are on their way is not sent; the pair are told and one press sends the new one', async () => {
+    const { act } = await decides();
+    await s.passes(T('10:05'));
+    await taps(`ag:o:${act!.id}`);
+    const had = s.sent.length;
+    const fresh = `${YIWU}\nYangi eshik 2`;
+    await db.update(kbFacts).set({ answer: fresh }).where(eq(kbFacts.id, factIds.yiwu));
+    await s.passes(plus(s.now, 8 * MIN), { dense: 10 });
+    expect(texts().slice(had).join('\n')).toContain('Sizning kodingiz');
+    expect(texts()).not.toContain(YIWU);
+    const alarm = await card();
+    expect(alarm.text).toContain('xabar mijozga yetmadi');
+    expect(alarm.data).toEqual([`ag:d:${act!.id}`]);
+    await taps(alarm.data[0]!);
+    await s.passes(plus(s.now, 8 * MIN), { dense: 10 });
+    expect(texts()).toContain(fresh);
+    // The code itself had reached him: said once.
+    expect(texts().filter((t) => t.includes('Sizning kodingiz'))).toHaveLength(1);
+  }, 240_000);
+
+  it('the flight: the code goes, the address is his to write', async () => {
+    const { act } = await decides({ line: `Yiwudan aviada jo‘nataman, bo‘ldi ${s.tag}` });
+    expect((await card()).text).toContain('✈️ Avia — manzil yuborilmaydi');
+    await taps(`ag:o:${act!.id}`);
+    await s.passes(plus(s.now, 6 * MIN), { dense: 8 });
+    expect(texts().join('\n')).toContain('Sizning kodingiz');
+    expect(texts().join('\n')).not.toContain('义乌');
+  }, 240_000);
+
+  it('«Faqat odam»: the tool is not offered and a call of it opens nothing', async () => {
+    await setActionRight(s.boss, 'open_code', 'odam', { actorId: s.ids.boss });
+    try {
+      const { act } = await decides();
+      expect(act).toBeUndefined();
+      expect(s.seen[0]!.tools!.map((t) => t.name)).not.toContain('open_code');
+    } finally {
+      await setActionRight(s.boss, 'open_code', 'sorab', { actorId: s.ids.boss });
+    }
+  }, 120_000);
+});

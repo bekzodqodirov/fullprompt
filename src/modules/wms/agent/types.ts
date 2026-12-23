@@ -320,9 +320,10 @@ export type SystemReplyReason = (typeof SYSTEM_REPLY_REASONS)[number];
 
 /**
  * Every mark a draft the CODE wrote may carry in `policy.system` (stage 1b P2): ⟨1a⟩'s three ACK reasons and the
- * holding line (`'holding'`, holding.ts — born approved, so it meets no gate and no person). 1c adds `'closing'`.
+ * holding line (`'holding'`, holding.ts — born approved, so it meets no gate and no person), and stage 1c's message that
+ * carries a new code and our address (`'closing'`, open-code.ts — born of a person's tap).
  */
-export const SYSTEM_DRAFT_MARKS = [...SYSTEM_REPLY_REASONS, 'holding'] as const;
+export const SYSTEM_DRAFT_MARKS = [...SYSTEM_REPLY_REASONS, 'holding', 'closing'] as const;
 export type SystemDraftMark = (typeof SYSTEM_DRAFT_MARKS)[number];
 
 export interface OwnerAnswer {

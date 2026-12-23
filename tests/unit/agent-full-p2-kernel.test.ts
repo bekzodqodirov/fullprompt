@@ -392,7 +392,7 @@ describe('the live head forgives our own send for an OWNER-started reply only (K
   ]);
 
   /** The agent sent 52 itself; `forgiven` is what the draft's own rule makes of it. */
-  const ours = (forgiven: bigint[]) => ({ forgivenOut: new Set(forgiven), ownSent: new Set([52n]) });
+  const ours = (forgiven: bigint[]) => ({ forgivenOut: new Set(forgiven), ownSent: new Set([52n]), question: null, closing: false });
 
   it('the judge’s probe: with our send not forgiven the price is cancelled — as our own newer reply; forgiven, it goes', () => {
     // «he answered himself» until the third check (7): nobody of ours had written, and the card said a person had.
@@ -432,7 +432,8 @@ describe('the live head forgives our own send for an OWNER-started reply only (K
     const store = strip(readFileSync('src/modules/wms/agent/outbox-store.ts', 'utf8'));
     // K1's set under `ownerStartedDraft` only; on every draft (stage 1b P1) the turn's own earlier parts — part 2 sees
     // part 1 newer than the anchor — and the holding lines, which answered nothing.
-    expect(store).toMatch(/const forgivenOut: ReadonlySet<bigint> = new Set\(\[\s*\.\.\.\(ownerStartedDraft\(clocked\) \? \(chat\.own_sent \?\? \[\]\) : \[\]\),\s*\.\.\.\(chat\.turn_sent \?\? \[\]\),\s*\]\.map\(\(id\) => BigInt\(id\)\)\);/u);
+    expect(store).toMatch(/const forgivenOut: ReadonlySet<bigint> = new Set\(\[\s*\.\.\.\(ownerStartedDraft\(clocked\) \|\| closing \? \(chat\.own_sent \?\? \[\]\) : \[\]\),\s*\.\.\.\(chat\.turn_sent \?\? \[\]\),\s*\]\.map\(\(id\) => BigInt\(id\)\)\);/u);
+    // `closing` (stage 1c P6): the message a person's tap wrote — it answers no line, so our newer send never ends it.
     // Named once more, and only to say WHOSE a line is: `ownSent` forgives nothing (`liveHeadVerdict` ends the reply).
     expect(store).toMatch(/const ownSent: ReadonlySet<bigint> = new Set\(\(chat\.own_sent \?\? \[\]\)\.map\(\(id\) => BigInt\(id\)\)\);/u);
     expect(store.match(/chat\.own_sent/gu)).toHaveLength(2);

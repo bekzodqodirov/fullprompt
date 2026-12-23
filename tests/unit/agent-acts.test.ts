@@ -66,8 +66,8 @@ describe('the code’s lists are the migration’s CHECKs — one vocabulary, st
 describe('ACTS — every entry is one the screens, the rights table and a tap can carry', () => {
   const entries = Object.entries(registry);
 
-  it('1b registers ask_owner alone (hear_voice is 2b’s, open_code 1c’s)', () => {
-    expect(Object.keys(registry)).toEqual(['ask_owner']);
+  it('ask_owner (1b) and open_code (1c); hear_voice is 2b’s', () => {
+    expect(Object.keys(registry)).toEqual(['ask_owner', 'open_code']);
   });
 
   it.each(entries)('%s: a key the rights table admits', (key) => {
@@ -79,6 +79,11 @@ describe('ACTS — every entry is one the screens, the rights table and a tap ca
     expect(new Set(spec.positions).size).toBe(spec.positions.length);
     for (const p of spec.positions) expect(ACT_POSITIONS).toContain(p);
     expect(spec.positions).toContain(spec.default);
+  });
+
+  it('open_code ships off and can never be the machine’s own: a code opens on a person’s tap', () => {
+    expect(registry.open_code!.default).toBe('odam');
+    expect([...registry.open_code!.positions]).toEqual(['sorab', 'odam']);
   });
 
   it.each(entries)('%s: a fixed entry allows its default alone', (_key, spec) => {
@@ -216,7 +221,7 @@ describe('ask_owner — answer OR ask, never both about one question (third chec
   // just answered, and his answer to the asked half was a third message saying the first again. Which question a reply
   // answers is a judgement no code here makes — so the model is told, in the rule and in the tool, in the run that may ask.
   const head = (askOwner: boolean) =>
-    stableHead({ askOwner, styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 });
+    stableHead({ askOwner, openCode: false, styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 });
 
   it('the rule says so, and names the one case both are right — another question, asked first', () => {
     expect(head(true)).toContain('Javobni bilsang — so\'rama, javob ber: bitta savolga ham javob yozib, ham ask_owner chaqirma');
@@ -226,7 +231,7 @@ describe('ask_owner — answer OR ask, never both about one question (third chec
   });
 
   it('the tool says so where the model chooses it', () => {
-    const spec = toolSpecsFor({ calcPricing: false, aviaDays: AVIA_DAYS_DEFAULT, ask: true }).find((t) => t.name === 'ask_owner');
+    const spec = toolSpecsFor({ calcPricing: false, aviaDays: AVIA_DAYS_DEFAULT, ask: true, openCode: false }).find((t) => t.name === 'ask_owner');
     expect(spec?.description).toContain('Javobni bilsang bu vositani chaqirma: bitta savolga ham javob yozib, ham so\'rama.');
   });
 });

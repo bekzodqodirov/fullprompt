@@ -171,6 +171,7 @@ export const CANCEL_WORDS: Record<string, string> = {
   identity_changed: "chat boshqa mijozga o'tdi",
   // His 🙋 on another card of the same chat, pressed while this one waited (final review K2, decide.ts).
   taken_over: "suhbatni o'zingizga oldingiz (🙋)",
+  fact_gone: 'ombor manzili o‘zgardi — bu manzil yuborilmadi',
   // Since his 6 b the one way a figure stops standing is a VED recalculation of its request (drafts `draftOfferStands`).
   offer_gone: 'VED qayta hisobladi — bu narx endi amal qilmaydi',
   // The machine's estimate priced again at the send gave another figure, or could not be priced (drafts `draftOfferStands`, §1.3).
