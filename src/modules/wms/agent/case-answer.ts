@@ -9,7 +9,7 @@ import { agentEngineReady, agentRunning, readAgentConfig } from './config';
 import type { DeciderActor } from './decide';
 import { MASKED_PRICE } from './numbers';
 import { answerTextRefusal, type AnswerContact } from './owner-answer';
-import { JOB_AGENT_EVENT, type AgentEventJob } from './queues';
+import { JOB_AGENT_EVENT, type AgentCaseAnswerJob } from './queues';
 import { maySpeakForSeat } from './speakers';
 
 /**
@@ -112,7 +112,7 @@ export async function storeCaseAnswer(
     logger.warn({ err, caseId: id }, '[agent] case card not refreshed');
   }
   // The relay runs on the case's account (case-answer-job guards on it), never on the presser's.
-  const job: AgentEventJob = { kind: 'case_answer', managerUserId: row.managerUserId, peerId: String(row.peerId), caseId: id, token: String(token) };
+  const job: AgentCaseAnswerJob = { kind: 'case_answer', managerUserId: row.managerUserId, peerId: String(row.peerId), caseId: id, token: String(token) };
   // retryLimit 0: a re-delivered model call is a second bill; the run's source key keeps one answer one draft.
   await enqueue(JOB_AGENT_EVENT, job, { retryLimit: 0 }).catch((err: unknown) => logger.error({ err, caseId: id }, '[agent] case answer not queued'));
   return { ok: true, managerUserId: row.managerUserId, peerId: row.peerId };

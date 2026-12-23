@@ -185,13 +185,22 @@ export async function registerAgentWorkers(boss: PgBoss): Promise<void> {
   await boss.createQueue(JOB_AGENT_EVENT);
   await boss.work<AgentEventJob>(JOB_AGENT_EVENT, async (jobs) => {
     const { handleCaseAnswer } = await import('./case-answer-job');
+    const { handleCaseClosed, handleCaseRoute } = await import('./case-route-job');
     for (const job of jobs) {
       try {
-        if (job.data.kind !== 'case_answer') continue;
-        const out = await handleCaseAnswer(job.data);
-        logger.info({ peer: job.data.peerId, caseId: job.data.caseId, ...(out ?? { outcome: 'none' }) }, '[agent] case answer');
+        const data = job.data;
+        // A kind this build does not know (a job queued by a newer one, before a rollback) is left, not guessed at.
+        const out =
+          data.kind === 'case_answer'
+            ? await handleCaseAnswer(data)
+            : data.kind === 'case_route'
+              ? await handleCaseRoute(data)
+              : data.kind === 'case_closed'
+                ? await handleCaseClosed(data)
+                : null;
+        logger.info({ kind: data.kind, peer: data.peerId, caseId: data.caseId, ...(out ?? { outcome: 'none' }) }, '[agent] case event');
       } catch (err) {
-        logger.error({ err }, '[agent] case answer job failed');
+        logger.error({ err, kind: job.data.kind }, '[agent] case event job failed');
       }
     }
   });

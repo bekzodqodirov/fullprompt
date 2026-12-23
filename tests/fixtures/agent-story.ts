@@ -43,7 +43,7 @@ import {
 import { decideDraft, submitOwnText } from '@/modules/wms/agent/decide';
 import { agentSweep, retireOnHumanReply } from '@/modules/wms/agent/jobs';
 import { agentStepStore, applyAgentOutcome, dueAgentRow } from '@/modules/wms/agent/outbox-store';
-import { JOB_AGENT_EVENT, JOB_AGENT_INBOUND, type AgentEventJob, type AgentInboundJob } from '@/modules/wms/agent/queues';
+import { JOB_AGENT_EVENT, JOB_AGENT_INBOUND, type AgentCaseAnswerJob, type AgentInboundJob } from '@/modules/wms/agent/queues';
 import { handleInbound } from '@/modules/wms/agent/run';
 import { __restoreSendCaps, readSendCaps, type SendCaps } from '@/modules/wms/agent/send-caps';
 import { runAgentStep, type AgentTelegram, type HeadMessage } from '@/modules/wms/agent/send-step';
@@ -499,7 +499,7 @@ export function agentStory(queue: StoryQueue, code: string) {
       const when = plus(at, 3_000);
       if (job.name === JOB_AGENT_EVENT && (job.data as { kind?: string }).kind === 'case_answer' && story.relayModel) {
         clock(when);
-        await handleCaseAnswer(job.data as AgentEventJob, { callModel: story.relayModel, now: () => when });
+        await handleCaseAnswer(job.data as AgentCaseAnswerJob, { callModel: story.relayModel, now: () => when });
       } else if (job.name === JOB_AGENT_INBOUND && story.inboundModel) {
         clock(when);
         await handleInbound(job.data as AgentInboundJob, { callModel: story.inboundModel, now: () => when });
@@ -632,7 +632,7 @@ export function agentStory(queue: StoryQueue, code: string) {
     queue.jobs.length = 0;
     const receipt = await agentText(by.id, { kind: 'agent_case', payload: { caseId } }, text, botSeq);
     await restamp(when);
-    const job = queue.jobs.find((x) => x.name === JOB_AGENT_EVENT)?.data as AgentEventJob | undefined;
+    const job = queue.jobs.find((x) => x.name === JOB_AGENT_EVENT)?.data as AgentCaseAnswerJob | undefined;
     if (!job || !m) return { press, receipt, job: job ?? null, out: null };
     queue.jobs.length = 0;
     at = plus(when, 5_000);

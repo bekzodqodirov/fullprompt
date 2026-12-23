@@ -33,7 +33,7 @@ import { AGENT_LIMITS } from './limits';
 import { MASKED_PRICE, maskMoney } from './numbers';
 import { ANSWER_RUN_STALE_MS, ownerAnswerInstruction } from './owner-answer';
 import { answerNoDraftWhy } from './owner-answer-job';
-import { JOB_AGENT_EVENT, type AgentEventJob } from './queues';
+import { JOB_AGENT_EVENT, type AgentCaseAnswerJob } from './queues';
 import { passesByItself, runOwnerTriggered, type RunDeps, type RunResult } from './run';
 import { notifySeatCard, priceWordsFor, type SeatReader } from './seat-cards';
 import type { CardSight } from './speakers';
@@ -67,7 +67,7 @@ import type { CardSight } from './speakers';
 
 export interface CaseAnswerDeps extends RunDeps {
   /** Tests: the retry's sender (pg-boss's `enqueue` otherwise). */
-  requeue?: (job: AgentEventJob, startAfterS: number) => Promise<void>;
+  requeue?: (job: AgentCaseAnswerJob, startAfterS: number) => Promise<void>;
 }
 
 /**
@@ -195,7 +195,7 @@ async function giveBackAndTell(t: Omit<CaseTell, 'close'>, token: bigint, now: D
 /** How soon a waiting answer looks again whether the reply in front of it has gone or been decided. */
 const BEHIND_CARD_S = 120;
 
-export async function handleCaseAnswer(job: AgentEventJob, deps: CaseAnswerDeps = {}): Promise<RunResult | null> {
+export async function handleCaseAnswer(job: AgentCaseAnswerJob, deps: CaseAnswerDeps = {}): Promise<RunResult | null> {
   if (job.kind !== 'case_answer' || !isUuidShaped(job.caseId)) return null;
   const c = await readCase(job.caseId.toLowerCase());
   // A job for an answer since replaced, reopened or relayed (whose own path speaks), a case purged with its chat, or a
@@ -215,7 +215,7 @@ export async function handleCaseAnswer(job: AgentEventJob, deps: CaseAnswerDeps 
   const token = c.answerMessageId;
   const requeue =
     deps.requeue ??
-    (async (data: AgentEventJob, startAfterS: number) =>
+    (async (data: AgentCaseAnswerJob, startAfterS: number) =>
       (await import('../../platform/jobs/boss')).enqueue(JOB_AGENT_EVENT, data, { startAfter: startAfterS, retryLimit: 0 }));
   const at = (deps.now ?? (() => new Date()))();
   const alive = at.getTime() - c.askedAt.getTime() < AGENT_LIMITS.calcAnswerMaxAgeMs;

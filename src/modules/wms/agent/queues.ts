@@ -178,7 +178,7 @@ export interface AgentOwnerAnswerJob {
  * token, so a job for an answer since replaced finds another token there and stands down. The run's source key is
  * `case:<caseId>:<token>`, so a job delivered twice drafts once.
  */
-export type AgentEventJob = {
+export type AgentCaseAnswerJob = {
   kind: 'case_answer';
   managerUserId: string;
   /** bigints travel as strings through pg-boss's JSON. */
@@ -189,6 +189,14 @@ export type AgentEventJob = {
   /** 0 (absent) from the bot; 1 = the one retry after a refusal that passes by itself (run.ts `passesByItself`). */
   attempt?: number;
 };
+
+/** A case's route is due now (3a): its people are called without waiting for the sweep. Handler: case-route-job.ts. */
+export type AgentCaseRouteJob = { kind: 'case_route'; managerUserId: string; peerId: string; caseId: string };
+
+/** A case ended (3a): the copies other people hold are redrawn. Handler: case-route-job.ts. */
+export type AgentCaseClosedJob = { kind: 'case_closed'; managerUserId: string; peerId: string; caseId: string };
+
+export type AgentEventJob = AgentCaseAnswerJob | AgentCaseRouteJob | AgentCaseClosedJob;
 
 /**
  * The press of one held reply (`JOB_AGENT_PRESS`): the draft, and the digest its plan was written with — compared with

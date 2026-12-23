@@ -8,7 +8,7 @@ import { refreshCaseCard } from './case-card';
 import { closeRelayedCase, readRelay, relayKeepsWeek, takeRelayBack, type RelayState } from './cases';
 import { agentEngineReady } from './config';
 import { AGENT_LIMITS } from './limits';
-import { JOB_AGENT_EVENT, type AgentEventJob } from './queues';
+import { JOB_AGENT_EVENT, type AgentCaseAnswerJob } from './queues';
 
 /**
  * A PERSON'S ANSWER REACHES THE CUSTOMER, OR SOMEBODY IS TOLD (stage 1b, the review of the fixes, SEND-2).
@@ -79,7 +79,7 @@ export async function settleRelay(caseId: string, now: Date): Promise<RelaySettl
   const token = await takeRelayBack(caseId, r.token, now);
   if (token === null) return 'stands';
   await redraw(caseId);
-  const job: AgentEventJob = { kind: 'case_answer', managerUserId: r.managerUserId, peerId: String(r.peerId), caseId, token: String(token) };
+  const job: AgentCaseAnswerJob = { kind: 'case_answer', managerUserId: r.managerUserId, peerId: String(r.peerId), caseId, token: String(token) };
   // retryLimit 0 like the door's own (case-answer.ts): a re-delivered model call is a second bill. A job that never
   // reaches the queue leaves the case `answered`, and the sweep hands it back to him in a quarter of an hour.
   await enqueue(JOB_AGENT_EVENT, job, { startAfter: RELAY_AGAIN_S, retryLimit: 0 }).catch((err: unknown) =>
