@@ -7,6 +7,7 @@ import { requestMeta } from '@/modules/platform/auth/session';
 import { crateContents } from '@/modules/wms/crates/service';
 import { renderCrateLabel } from '@/modules/wms/labels/renderer';
 import { warehouseLocalDate } from '@/modules/wms/codes';
+import { contentDisposition, documentFileName } from '@/modules/platform/files/disposition';
 
 /** 100×100 mm crate label PDF (spec 6.2). */
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -60,7 +61,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   return new Response(new Uint8Array(pdf), {
     headers: {
       'content-type': 'application/pdf',
-      'content-disposition': `inline; filename="${hit.crate.code}.pdf"`,
+      'content-disposition': contentDisposition(documentFileName([hit.clientCode, hit.crate.code], 'pdf'), true),
     },
   });
 }

@@ -128,7 +128,7 @@ export default async function PlanDetailPage({ params }: { params: Promise<{ id:
         <div className="flex flex-wrap gap-2">
           <a
             href={`/api/plans/${plan.id}/xlsx`}
-            target="_blank"
+            download
             className="btn-secondary flex-1 whitespace-nowrap px-3"
           >
             ⬇️ {t('agentXlsx')}

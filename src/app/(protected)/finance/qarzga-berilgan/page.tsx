@@ -156,8 +156,7 @@ export default async function DebtReleasesPage({
                     <a
                       href={`/api/handovers/${row.handoverId}/act`}
                       className="text-brand-700 underline"
-                      target="_blank"
-                      rel="noreferrer"
+                      download
                     >
                       {t('releases.act')}
                     </a>

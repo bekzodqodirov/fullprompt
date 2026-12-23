@@ -11773,3 +11773,24 @@ passed our kassa. The tests' oracles are two surfaces that existed before it —
 **Clients are one line on the spending page.** Every client payment already has its register; a second list of them would be
 a second place to be wrong (his 4.1). The line leaves out what a client paid straight to a firm, because that money stands in
 the block above it.
+
+## A file link downloads (2026-12-22, his item 7)
+
+1958. **A file is a DOWNLOAD, never a window.** His «filelarni alohida oynada ochadgan qilma». No link to `/api/*` carries
+`target="_blank"`; it carries `download`, and `DownloadLinks` takes every press, mouse or finger, through the signed link
+(#1481). `GET /api/dl/<token>` turns the route's `inline` into `attachment` (`asDownload`) only on a good answer, so an
+error is still read as a page. The routes themselves keep `inline`: the lightbox, the player and the print sheet read
+them directly. The print sheet's «open in the browser» stays a window: printing needs one. Fenced by
+`tests/unit/file-links.test.ts`.
+
+1959. **The opened photo has its own button.** `PhotoOverlay` is one component for both lightboxes. The button is a SIBLING
+of the closing area, not a child: a link inside a button is invalid and its press would close the photo. It names the
+original, not the thumbnail.
+
+1960. **A file is named by what it is about.** `documentFileName` is the one builder, `contentDisposition` the one header
+(ASCII fallback plus RFC 5987), `batchFileName` the truck's form: code, plate, word, without the brackets screens print,
+because he approved `TAS-012 01A123BC invoys.xlsx`. A truck named by its plate says it once (`truckNameParts`). An act is
+dated in its WAREHOUSE's zone, as its page is. The offer's name has one builder for the route and the Telegram attachment.
+
+1961. **A headless browser's file name is no oracle for Cyrillic.** Chromium under an empty locale saves
+`накладная-7.pdf` as «download»; under C.UTF-8 it is right. The spec reads the header instead.

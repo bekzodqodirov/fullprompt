@@ -31,8 +31,7 @@ export async function TruckClientInvoices({ invoices }: { invoices: TruckClientI
                   {i > 0 && ', '}
                   <a
                     href={`/api/attachments/${file.attachmentId}`}
-                    target="_blank"
-                    rel="noreferrer"
+                    download
                     className="text-brand-700 underline"
                   >
                     {file.fileName}

@@ -87,8 +87,7 @@ export async function ClientCargoHistory({
                 {actOpen.has(h.id) && (
                   <a
                     href={`/api/handovers/${h.id}/act`}
-                    target="_blank"
-                    rel="noreferrer"
+                    download
                     className="text-brand-700 underline"
                     data-testid="yuklar-act"
                   >

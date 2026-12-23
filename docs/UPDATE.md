@@ -373,6 +373,17 @@ Bu raundda migratsiya bor: **0136** — deploydan keyin son **137** bo‘ladi
 5. Sinov: CRM’da bitta lidni mavjud mijoz kodiga «Yutildi» qiling — «bu kodda lid
    bor» demasligi va yangi bitim ochishi kerak.
 
+## Fayllar darhol yuklanadi (2026-12-22, migratsiyasiz) — tekshiruv tartibi
+
+O‘zining migratsiyasi YO‘Q; pastdagi 0155, 0156 va «Lenta»ning 0157 migratsiyasi bilan birga chiqadi, son **158** bo‘ladi. Kod yangilanishi: `curl -s https://gsrwms.uz/api/version` BUGUNGI vaqtni
+ko‘rsatishi kerak. **tg-listen ham qayta qurilsin**
+(`docker compose --profile https --profile telegram up -d --build`).
+
+- **Sinov (2 daqiqa, telefonda va kompyuterda):** bitta partiyaning invoysini bosing — yangi oyna ochilmaydi, fayl
+  «TAS-012 01A123BC invoys.xlsx» kabi nom bilan tushadi. Prixoddagi rasmni bosing — kattalashadi, pastida
+  «⬇️ Yuklab olish» turadi.
+- Eski ekran ochiq turgan bo‘lsa, sahifani bir marta yangilang.
+
 ## Tarkib xitoycha, mijoz invoysi (2026-12-22, 0155) — tekshiruv tartibi
 
 Bitta migratsiya: **0155** — deploydan keyin son **156** bo‘ladi, `curl -s https://gsrwms.uz/api/version` BUGUNGI vaqtni

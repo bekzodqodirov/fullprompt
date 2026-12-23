@@ -4236,6 +4236,13 @@ count unlike the factory's is one message per truck to the logists. Unknown kg /
 `batch-board`, e2e `m9zzzm-zavod-planda`. STATED: such cartons cannot be crated; a prixod re-received after its trip closed
 is planned by hand.
 
+**Round — fayllar darhol yuklanadi (2026-12-22; DECISIONS #1958-#1961; NO migration, it rides with 0155-0157, ledger 158).** His item 7 of eight,
+answered «yulduzcha»: no `/api/*` link opens a window — `download` + `DownloadLinks` for mouse AND finger, `asDownload` in
+`/api/dl/<token>` (the routes stay `inline` for the lightbox, player and print sheet); `PhotoOverlay` (one for both
+lightboxes) with «⬇️ Yuklab olish»; file names through `documentFileName` / `contentDisposition`
+(platform/files/disposition.ts) and `batchFileName` (wms/documents/file-name.ts) — a new document route uses them, never a
+typed `filename=`. Fence `tests/unit/file-links.test.ts`. DEPLOY: `/api/version` today, tg-listen rebuilt.
+
 **Latest migration: 0157** (`batch_notes`, `when` …136; ledger must reach **158**). Before
 it: 0156 (`plan_factory`, `when` …135). Before
 it: 0155 (`tarkib_zh_client_invoice`, `when` …134). Before

@@ -28,6 +28,22 @@ korinmayabti … upsale uchun ham biz 50% izini beramiz», tanlovingiz: «Hamma 
   Hamma to'lanmagan ulushlarga tegishli; to'lab berilganlari o'zgarmaydi. Foiz «Sozlamalar»da: «upsale_seller_pct».
 - Balansdagi «sotuvchilarga qarzimiz» ham shu 50% bo'yicha hisoblanadi, ya'ni kamayadi.
 
+## 2026-12-22 — Fayllar darhol yuklanadi, nomida mashina yoki mijoz
+
+So'rovingiz: «filelarni alohida oynada ochadgan qilma togridan togri skachat qilib olinsa ham boladi», javobingiz:
+«qolgani sen aytgandek bolsin yulduzcha».
+
+**O'zining migratsiyasi yo'q** (son — pastdagi 158). Deploydan keyin `/api/version` bugungi vaqtni ko'rsatishi kerak. **tg-listen ham qayta qurilsin.**
+
+- **Yangi oyna ochilmaydi.** PDF, Excel, akt, narx taklifi, etiketka va yuklangan har qanday fayl bosilsa, darhol
+  yuklab olinadi, siz turgan sahifa joyida qoladi. Telefonda ham, kompyuterda ham.
+- **Rasm** hozirgidek sahifaning o'zida kattalashadi, pastida endi «⬇️ Yuklab olish» tugmasi bor — asl rasm tushadi.
+- **Fayl nomi** nima haqidaligini aytadi: `TAS-012 01A123BC invoys.xlsx`, `… packing list.xlsx`,
+  `… packing list rasmli.xlsx`, `… manifest.xlsx`, `… reja v2.xlsx`, `GS777 akt 22.12.2026.pdf`,
+  `GS777 stikerlar ….pdf`, `GSR-taklif-GS777-B-00123.pdf`. Mashina raqami yozilmagan bo'lsa, faqat partiya nomi turadi.
+- **O'zgarmagani**: etiketkani chop etish oynasidagi «Brauzerda ochish» tugmasi (chop etish uchun kerak) va mijozlar
+  ilovasidagi rasm.
+
 ## 2026-12-22 — Partiyada «Lenta»: tarix, fayllar va notelar bitta joyda
 
 So'rovingiz: «partiyada ichidagilar bojxona mashina degan joylar bor, shular qatoriga lenta qoshishimiz kerak … history …

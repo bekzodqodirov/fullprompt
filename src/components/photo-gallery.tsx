@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { PhotoOverlay } from './photo-overlay';
 
 export interface GalleryPhoto {
   id: string;
@@ -58,21 +59,7 @@ export function PhotoGallery({
           </span>
         ))}
       </div>
-      {openId && (
-        <button
-          type="button"
-          aria-label="Close"
-          className="fixed inset-0 z-50 flex cursor-zoom-out items-center justify-center bg-black/80 p-4"
-          onClick={() => setOpenId(null)}
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={`/api/attachments/${openId}?variant=thumb800`}
-            alt=""
-            className="max-h-full max-w-full rounded-lg"
-          />
-        </button>
-      )}
+      {openId && <PhotoOverlay attachmentId={openId} onClose={() => setOpenId(null)} />}
     </>
   );
 }

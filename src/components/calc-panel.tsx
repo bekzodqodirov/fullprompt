@@ -471,8 +471,7 @@ export async function CalcPanel({
                   <a
                     className="text-brand-700"
                     href={`/api/calc/offer/${o.id}/pdf?til=${o.locale}`}
-                    target="_blank"
-                    rel="noreferrer"
+                    download
                     data-testid="calc-offer-pdf"
                   >
                     PDF

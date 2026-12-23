@@ -1,6 +1,7 @@
 {
   "common": {
     "appName": "GSR LOGISTICS",
+    "downloadFile": "下载",
     "save": "保存",
     "cancel": "取消",
     "confirm": "确认",

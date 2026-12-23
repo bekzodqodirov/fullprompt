@@ -212,8 +212,7 @@ export function CalcOfferForm({
               <a
                 className="btn-secondary"
                 href={`/api/calc/offer/${result.id}/pdf?til=${locale}`}
-                target="_blank"
-                rel="noreferrer"
+                download
                 data-testid="offer-pdf"
               >
                 PDF

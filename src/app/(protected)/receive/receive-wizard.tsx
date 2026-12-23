@@ -1448,8 +1448,7 @@ export function ReceiveWizard({
             >
               <a
                 href={`/api/attachments/${file.id}`}
-                target="_blank"
-                rel="noreferrer"
+                download
                 className="flex min-w-0 items-center gap-1"
               >
                 📄 <span className="truncate">{file.fileName}</span>

@@ -1,6 +1,7 @@
 {
   "common": {
     "appName": "GSR LOGISTICS",
+    "downloadFile": "Yuklab olish",
     "save": "Saqlash",
     "cancel": "Bekor qilish",
     "confirm": "Tasdiqlash",

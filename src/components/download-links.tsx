@@ -15,6 +15,14 @@ import { followAddress, signedDownloadUrl } from './download-url';
  * follows THAT — which works with or without the cookie, in Chrome, in a
  * webview, in the download manager.
  *
+ * And the press DOWNLOADS, on every device, with no window of its own (the
+ * owner, 2026-12-22: «filelarni alohida oynada ochadgan qilma, togridan togri
+ * skachat qilib olinsa ham boladi» — it replaces the 2026-08 «opens by
+ * itself» for a file link; photographs still open in the lightbox). Whatever a
+ * link says about `target`, none is honoured here: no tab is opened, the screen
+ * under the press stays where it is, and a half-filled form on it is not
+ * navigated away from. A person who wants a tab still has Ctrl/⌘-click.
+ *
  * Delegation, in the capture phase, for the reason the chat bubble's buttons
  * use it (round 95): the links live in server components by the hundred, and
  * a client wrapper per link would be a hydration root per file. Anything the
@@ -35,19 +43,7 @@ export function DownloadLinks() {
       const url = new URL(anchor.href, window.location.href);
       if (url.origin !== window.location.origin) return null;
       if (!url.pathname.startsWith('/api/') || url.pathname.startsWith('/api/dl')) return null;
-      // A new-tab link under a MOUSE is a desktop browser's, where the cookie
-      // travels and the new tab is the point (a PDF beside the screen). Taken
-      // over, it would open a blank tab first and point it at the link — a
-      // tab some browsers leave standing when the answer is a download. The
-      // download manager's problem is a phone's.
-      if (anchor.target === '_blank' && window.matchMedia?.('(pointer: fine)').matches) return null;
       return anchor;
-    }
-
-    function follow(target: string, anchor: HTMLAnchorElement) {
-      // A one-off anchor carries the original's `download` name; marked, so
-      // this listener lets its own click through.
-      followAddress(target, anchor.hasAttribute('download') ? (anchor.getAttribute('download') ?? '') : null);
     }
 
     function onClick(event: MouseEvent) {
@@ -55,15 +51,8 @@ export function DownloadLinks() {
       if (!anchor) return;
       event.preventDefault();
       const url = new URL(anchor.href, window.location.href);
-      // A new tab must be opened INSIDE the press, or a browser's popup rule
-      // refuses it once the fetch has taken its time; it is pointed at the
-      // link when the link arrives. A webview that opens no window gets the
-      // same address in place.
-      const tab = anchor.target === '_blank' ? window.open('about:blank', '_blank') : null;
-      if (tab) tab.opener = null;
       void signedDownloadUrl(`${url.pathname}${url.search}`).then((target) => {
-        if (tab && !tab.closed) tab.location.href = target;
-        else follow(target, anchor);
+        followAddress(target, anchor.getAttribute('download') ?? '');
       });
     }
 

@@ -18,6 +18,8 @@ import { buildOfferPdf } from '@/modules/wms/calc/offer-pdf';
 import { releasedOfferWhere } from '@/modules/wms/calc/workspace';
 import { offerLocaleFor } from '@/modules/wms/calc/offer';
 import type { CalcSectionName } from '@/modules/wms/calc/pricing';
+import { contentDisposition } from '@/modules/platform/files/disposition';
+import { offerFileName } from '@/modules/wms/calc/offer-sheet-file';
 
 /**
  * The offer sheet a seller sends a customer.
@@ -192,7 +194,7 @@ export async function GET(
   return new Response(new Uint8Array(pdf), {
     headers: {
       'content-type': 'application/pdf',
-      'content-disposition': `inline; filename="offer-${versionId.slice(0, 8)}.pdf"`,
+      'content-disposition': contentDisposition(offerFileName(clientCode, docNo, locale), true),
       'cache-control': 'private, no-store',
     },
   });
