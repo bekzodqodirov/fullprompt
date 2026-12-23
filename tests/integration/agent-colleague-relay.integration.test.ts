@@ -14,6 +14,11 @@ vi.mock('@/modules/platform/jobs/boss', async (importOriginal) => ({
   },
 }));
 
+import { eq, sql } from 'drizzle-orm';
+import { db } from '@/modules/platform/db/client';
+import { agentCases } from '@/modules/platform/db/schema';
+import { caseAnswerable, storeCaseAnswer } from '@/modules/wms/agent/case-answer';
+import { releaseRoute } from '@/modules/wms/agent/routes';
 import { agentPress, agentText } from '@/modules/wms/agent/bot-door';
 import { inboxPress } from '@/modules/wms/agent/inbox-door';
 import { myQuestions } from '@/modules/wms/agent/my-questions';
@@ -289,6 +294,32 @@ describe('«↪️ Meniki emas» and «mening savollarim»', () => {
   }, 120_000);
 });
 
+describe('his place closes while his words are on their way', () => {
+  it('judged again under the case’s lock: the question stays open, and he is not told it was written', async () => {
+    await begin('10:00');
+    await s.customer(T('10:00'), `Pulim tushdimi ${s.tag}?`, asks('Mijozning to‘lovi tushdimi?', 'money'));
+    await s.passes(T('10:01'));
+    const c = await only();
+    // «↪️ Meniki emas» from his other phone holds the case; his text passed the door a moment before and now waits.
+    let store!: Promise<unknown>;
+    await db.transaction(async (tx) => {
+      await tx.select({ id: agentCases.id }).from(agentCases).where(eq(agentCases.id, c.id)).for('update');
+      store = storeCaseAnswer(who(till1), c.id, 'Ha, tushgan', 1, { actorId: till1 }, T('10:02'));
+      // Through the pool, not this transaction: pg_stat_activity is a snapshot inside one.
+      await vi.waitFor(
+        async () => {
+          const [w] = await db.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`);
+          expect(w!.n).toBeGreaterThan(0);
+        },
+        { timeout: 10_000, interval: 50 },
+      );
+      await releaseRoute(c.id, till1, T('10:02'), tx);
+    });
+    expect(await store).toEqual({ ok: false, code: 'not_live', colleague: true });
+    expect(await only()).toMatchObject({ status: 'open', answer: null });
+  }, 60_000);
+});
+
 describe('at night', () => {
   it('asked ten minutes before the day ends: the evening is not waiting — the head is called in the morning', async () => {
     await begin('18:40');
@@ -309,6 +340,8 @@ describe('at night', () => {
     await s.passes(T('08:55', 1));
     const c = await only();
     expect(await s.casePhone(c.id, till1)).toBeNull();
+    // A place his phone has not been told of answers nothing: no card, no ✍️.
+    expect(await caseAnswerable(who(till1), c.id)).toMatchObject({ ok: false, code: 'not_live', colleague: true });
     expect(await s.casePhone(c.id, s.ids.boss)).toBeNull();
     await s.passes(T('09:05', 1), { dense: 60 });
     expect((await s.casePhone(c.id, till1))?.status).toBe('sent');
