@@ -29,6 +29,7 @@ export default defineConfig({
     // working time: off here too, on in its own tests (escalate `escalateOn`).
     env: {
       GEO_NETWORK: 'off',
+      TARKIB_ZH: 'off',
       AGENT_TARIFF_NOTICE: 'off',
       AGENT_LIVENESS: 'off',
       AGENT_OFF_REMINDER: 'off',

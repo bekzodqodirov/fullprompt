@@ -59,8 +59,22 @@ export function mayOpenBatchVed(permissions: Grants): boolean {
   return permissions.has('ved.docs') || permissions.has('plans.manage');
 }
 
-/** The card's six tabs, in the strip's order. A key is also the testid suffix. */
-export const BATCH_TABS = ['tarkib', 'yuklash', 'xarajat', 'narx', 'bojxona', 'mashina'] as const;
+/**
+ * «Lenta» — the truck's notes, files and history (docs/PARTIYA-LENTA.md): the office, and the staff of the truck's two
+ * warehouses (whom the card's own door has already judged). A SELLER is not among them — the owner's 1.1 a of
+ * 2026-12-22 — so the list names office grants and `batches.view`, the seller's way onto a truck, is not one of them.
+ */
+export function mayOpenBatchLenta(actor: Pick<ScopedActor, 'warehouseScoped'> & { permissions: Grants }): boolean {
+  return mayWriteBatchLenta(actor) || ['finance.reports', 'reports.all_warehouses'].some((code) => actor.permissions.has(code));
+}
+
+/** Who writes there: every reader but one whose only grant is to read reports. */
+export function mayWriteBatchLenta(actor: Pick<ScopedActor, 'warehouseScoped'> & { permissions: Grants }): boolean {
+  return actor.warehouseScoped || ['plans.manage', 'ved.docs', 'finance.manage'].some((code) => actor.permissions.has(code));
+}
+
+/** The card's seven tabs, in the strip's order. A key is also the testid suffix. */
+export const BATCH_TABS = ['tarkib', 'yuklash', 'xarajat', 'narx', 'bojxona', 'mashina', 'lenta'] as const;
 export type BatchTab = (typeof BATCH_TABS)[number];
 
 /** Where each tab lives — the existing URLs keep their names (rule 1). */
@@ -79,6 +93,8 @@ export function batchTabHref(batchId: string, tab: BatchTab): string {
       return `${base}/tnved`;
     case 'mashina':
       return `${base}/mashina`;
+    case 'lenta':
+      return `${base}/lenta`;
   }
 }
 
@@ -103,6 +119,8 @@ export function batchTabsFor(
         return mayOpenBatchPricing(actor.permissions, internal);
       case 'bojxona':
         return mayOpenBatchVed(actor.permissions);
+      case 'lenta':
+        return mayOpenBatchLenta(actor);
     }
   });
 }

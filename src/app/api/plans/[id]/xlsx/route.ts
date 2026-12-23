@@ -3,6 +3,8 @@ import { db } from '@/modules/platform/db/client';
 import { loadPlans } from '@/modules/platform/db/schema';
 import { AuthError, authorize } from '@/modules/platform/rbac/authorize';
 import { buildAgentXlsx } from '@/modules/wms/documents/agent-xlsx';
+import { contentDisposition } from '@/modules/platform/files/disposition';
+import { batchFileName } from '@/modules/wms/documents/file-name';
 
 /** Agent approval Excel for a plan version (default: current version). */
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -21,7 +23,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   return new Response(new Uint8Array(buffer), {
     headers: {
       'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      'content-disposition': `attachment; filename="plan-v${versionNo}.xlsx"`,
+      'content-disposition': contentDisposition(await batchFileName(plan.batchId, `reja v${versionNo}`, 'xlsx'), false),
     },
   });
 }

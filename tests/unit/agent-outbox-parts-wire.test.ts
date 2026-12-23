@@ -1187,7 +1187,7 @@ const NAMED: Pins = {
   'platform/ai/schema-card.ts::EXCLUDED_TABLES': { is: ['NAME'], why: 'the AI assistant never reads the outbox' },
   'platform/db/schema/agent.ts::agentOutbox': { is: ['NAME'], why: 'the table’s own name' },
   'wms/agent/config.ts::agentTablesReady': { is: ['QUOTED'], why: 'to_regclass: is the table there' },
-  'wms/agent/config.ts::engineSql': { is: ['QUOTED'], why: 'to_regclass + pg_attribute: is 0155’s part number there' },
+  'wms/agent/config.ts::engineSql': { is: ['QUOTED'], why: 'to_regclass + pg_attribute: is 0158’s part number there' },
   'wms/agent/config.ts::disarmAutoInTx': { is: ['COLUMN'], why: '${agentOutbox}.draft_id in its cancel: the outer row’s own draft' },
   'wms/agent/decide.ts::afterMachinePress': { is: ['NAME'], why: 'an audit row’s entity type' },
   'wms/agent/outbox-parts.ts::olderReplyWaitsSql': {

@@ -15,9 +15,10 @@ import { getSetting } from '../../platform/settings/service';
 import { cjkSubsetFor, pdfTextCleaner } from '../labels/cjk-font';
 import { ISSUE_COUNT_REASON } from '../issue/counted-out';
 import { issueStandsSql } from '../issue/stands';
-import { lotRuShownSql } from '../receipts/lot-name';
+import { lotRuShownSql, lotZhShownSql } from '../receipts/lot-name';
 import { clipKeepingCount } from '@/modules/platform/text/label-count';
 import { OFFICE_TZ } from '@/modules/platform/time/tashkent';
+import { goodsPair } from '../../platform/text/goods-pair';
 
 /** Below this many characters a clipped name stops being one; the row is left to the sheet's edge. */
 const ACT_NAME_FLOOR = 8;
@@ -37,7 +38,9 @@ const ACT_ROW_ROOM = 595 - 60 - 20;
  * `fits` is the sheet's own measure, so the rule is testable with no font.
  */
 export function actRowText(head: string, zh: string, ru: string | null, fits: (text: string) => boolean): string {
-  const row = (name: string | null) => `${head}   ${zh}${name ? ` (${name})` : ''}`;
+  const pair = goodsPair(zh, ru);
+  const row = (name: string | null) =>
+    pair.zh === null ? `${head}   ${name ?? ''}` : `${head}   ${zh}${name ? ` (${name})` : ''}`;
   if (!ru || fits(row(ru))) return row(ru);
   // The longest clip that fits — widths only grow with the clip, so bisect.
   let low = ACT_NAME_FLOOR;
@@ -63,7 +66,7 @@ export async function handoverActRows(handoverId: string) {
     .select({
       box: boxes,
       letter: receiptLots.letter,
-      productNameZh: receiptLots.productNameZh,
+      productNameZh: sql<string>`${lotZhShownSql(sql`${receiptLots}`)}`,
       productNameRu: sql<string | null>`${lotRuShownSql(sql`${receiptLots}`)}`,
       /** The keeper COUNTED this carton out: its code is the system's pick, nobody read it (2026-12-22). */
       counted: sql<boolean>`EXISTS (SELECT 1 FROM scan_events ase

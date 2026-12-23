@@ -260,7 +260,7 @@ let engineReady = false;
 let engineBehind = false;
 
 /**
- * 0155's two marks, as one question: the case table, and the outbox's part number (a SQL-only column — the
+ * 0158's two marks, as one question: the case table, and the outbox's part number (a SQL-only column — the
  * listener reads it through `to_jsonb`, so its presence is the one thing that says «a draft may be several rows»).
  */
 const engineSql = () => sql`
@@ -271,7 +271,7 @@ const engineSql = () => sql`
                     AND NOT attisdropped) AS ok`;
 
 /**
- * Does 0155 exist — stage 1b «Suhbatni yuritish» (docs/ai-toliq/qurish/STAGE-1B-1C.md §3.3)? Cached TRUE only (the
+ * Does 0158 exist — stage 1b «Suhbatni yuritish» (docs/ai-toliq/qurish/STAGE-1B-1C.md §3.3)? Cached TRUE only (the
  * idiom of the probes above), and chained after 0151's: a server that has the engine has the designations it reads
  * the pair from. Behind: the `ask_owner` tool is not offered and the prompt keeps the old question rules, a turn is
  * ONE part, a card goes to the holder alone, no holding line is queued, and every writer of the new tables answers
@@ -284,7 +284,7 @@ export async function agentEngineReady(): Promise<boolean> {
   try {
     return await agentEngineReadyOn(db);
   } catch (err) {
-    logger.warn({ err }, '[agent] 0155 not checked');
+    logger.warn({ err }, '[agent] 0158 not checked');
     return false;
   }
 }
@@ -310,7 +310,7 @@ export function __forgetAgentEngineReady(): void {
   engineBehind = false;
 }
 
-/** Tests: a server one migration behind 0155 — the probe answers «no» until forgotten (the P1 idiom). */
+/** Tests: a server one migration behind 0158 — the probe answers «no» until forgotten (the P1 idiom). */
 export function __pretendAgentEngineBehind(): void {
   engineBehind = true;
   engineReady = false;

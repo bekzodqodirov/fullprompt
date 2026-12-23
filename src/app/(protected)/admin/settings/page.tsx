@@ -41,6 +41,8 @@ const BAD_VALUE_TEXT: Partial<
     | 'badValueWorkHours'
     | 'badValueWorkDays'
     | 'badValueTurnParts'
+    | 'badValuePercent'
+    | 'badValueDay'
   >
 > = {
   agent_no_contact_reasons: 'badValueReasons',
@@ -72,6 +74,8 @@ const BAD_VALUE_TEXT: Partial<
   agent_work_days: 'badValueWorkDays',
   agent_turn_max_parts: 'badValueTurnParts',
   agent_holding_on: 'badValueYesNo',
+  upsale_seller_pct: 'badValuePercent',
+  upsale_seller_pct_from: 'badValueDay',
 };
 
 /** The two pressed-AI ceilings and the kind each one caps (0144). */

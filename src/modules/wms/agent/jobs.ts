@@ -292,7 +292,7 @@ export function ownerQuestionReminderText(waiting: number): string {
  * its drafts are, and counted with the drafts in the one notice. Only a case
  * whose card went is reminded of — a reminder pointing at a card nobody has
  * would be the first word he hears of the question. One migration behind
- * (0155) there is no case.
+ * (0158) there is no case.
  */
 export async function remindOwnerQuestions(now: Date): Promise<number> {
   if (quietHour(now)) return 0;
@@ -776,7 +776,7 @@ export async function agentSweep(
 
   // 7c. The parts net (stage 1b P1): the pump releases a turn's next part in the very write that records the part
   //     before it sent, and cancels what is parked in the write that ends it unsent — so this finds only what a
-  //     listener built before 0155 left behind (it knows no `parked`), or a write that never ran. A part behind a
+  //     listener built before 0158 left behind (it knows no `parked`), or a write that never ran. A part behind a
   //     sent one is released at `verify` (its live head judged afresh — nothing says how long it waited), and as
   //     READ: part 1 reached the customer, so no take-back «nothing has gone» may stop it; one behind an unsent one
   //     is cancelled `part_cancelled`. Their cards are redrawn. Its own catch: the net is bookkeeping.

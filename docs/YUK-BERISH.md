@@ -123,7 +123,9 @@ Four lenses read the design before the code was finished (access, removal, the k
   leads to (two → it stands alone); the rest join by a directly shared number. A number on more than 8 codes of the active
   BOOK (not of the shelf) joins nobody. `sure` = one person record, or one phone AND one name; without it «Hammasi» exists
   per code only, with a sentence saying why.
-- **Trucks not accepted yet** (`issue/incoming.ts`): their owners are found by the search («KA-047 mashinasida 150 karobka —
+- **Trucks not accepted yet** — *since 2026-12-22 evening the LIST stands on the keeper's main screen, not on the counter
+  (his «uni skladchilarni glavni ekranida bolish kerak»; DECISIONS #1948-#1950); the counter keeps only what a search
+  finds.* (`issue/incoming.ts`): their owners are found by the search («KA-047 mashinasida 150 karobka —
   hali qabul qilinmagan»); trucks the system places far away fold under «Hali yo'ldagi mashinalar (N)». The place is an
   ESTIMATE, so counting such a truck in is not refused — it asks for a tick «hozir hovlida turibdi» first.
 - **The count page** says once what cannot be undone (an accepted number is never lowered), names every short lot in ONE

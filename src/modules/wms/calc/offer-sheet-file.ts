@@ -69,12 +69,12 @@ export async function offerSheetSource(offerId: string): Promise<OfferSheetSourc
 /**
  * The name the CUSTOMER reads under the file — ASCII on purpose (a Telegram
  * client and a phone's Downloads both keep it whole), in the offer's language,
- * with the deal's code when there is one: «GSR-taklif-B-00123.pdf».
+ * with the customer's and the deal's code when there are: «GSR-taklif-GS777-B-00123.pdf».
  */
-export function offerFileName(docNo: string | null, locale: ClientLocale): string {
+export function offerFileName(clientCode: string | null, docNo: string | null, locale: ClientLocale): string {
   const word = locale === 'ru' ? 'predlozhenie' : locale === 'en' ? 'offer' : 'taklif';
-  const code = (docNo ?? '').replace(/[^A-Za-z0-9-]/g, '');
-  return `GSR-${word}${code ? `-${code}` : ''}.pdf`;
+  const codes = [clientCode, docNo].map((code) => (code ?? '').replace(/[^A-Za-z0-9-]/g, '')).filter(Boolean);
+  return `${['GSR', word, ...codes].join('-')}.pdf`;
 }
 
 /** The sheet's bytes and its file name, in `locale`. */
@@ -177,7 +177,7 @@ export async function offerSheetPdf(
     },
     locale,
   );
-  return { bytes, fileName: offerFileName(docNo, locale) };
+  return { bytes, fileName: offerFileName(clientCode, docNo, locale) };
 }
 
 /**

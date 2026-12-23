@@ -96,6 +96,44 @@ export async function cargoPipeline(warehouseIds?: string[]): Promise<Pipeline> 
   return out;
 }
 
+/**
+ * The cargo standing in China, split by whether a truck already holds it
+ * (owner, 2026-12-22: «xitoyda turgan hali yuklanmagan yuklarni kub va kilosi
+ * ko'rinsin, toshkentdagilar yokida toshkentga kelayotganlar kerak emas»).
+ *
+ * `waiting` is what still has to be shipped: on a Chinese shelf, a carton
+ * RESERVED by a plan included — a plan moves nothing, the cargo is still on
+ * the floor. `loading` is what was scanned onto a truck that has not left yet;
+ * it is loaded, so it is not in his number, and it is returned beside it
+ * because /stock still counts it until the truck departs. The two together
+ * are exactly `cargoPipeline().cn`.
+ *
+ * A carton on the road between two Chinese warehouses is on a truck and in
+ * neither; landed at Horgos or Kashgar it is waiting again.
+ */
+export async function chinaShelf(
+  warehouseIds?: string[],
+): Promise<Record<'waiting' | 'loading', PipelineStage>> {
+  const scope = warehouseIds?.length
+    ? sql`AND b.current_warehouse_id IN (${idList(warehouseIds)})`
+    : sql``;
+  const rows = await db.execute<{ aboard: boolean; boxes: number; m3: string; kg: string }>(sql`
+    SELECT b.status = 'loading' AS aboard, count(*)::int AS boxes,
+           sum(rl.total_volume_m3 / rl.box_count) AS m3,
+           sum(rl.total_weight_kg / rl.box_count) AS kg
+      FROM boxes b
+      JOIN receipt_lots rl ON rl.id = b.lot_id
+      JOIN warehouses w ON w.id = b.current_warehouse_id
+     WHERE b.status IN ${ON_SHELF} AND upper(w.country) = 'CN' ${scope}
+     GROUP BY 1
+  `);
+  const stage = (aboard: boolean): PipelineStage => {
+    const row = rows.find((r) => r.aboard === aboard);
+    return { boxes: Number(row?.boxes ?? 0), m3: round(row?.m3, 3), kg: round(row?.kg, 1) };
+  };
+  return { waiting: stage(false), loading: stage(true) };
+}
+
 export type RiskKind = 'missing' | 'lost' | 'phantom' | 'undocumented';
 
 export interface RiskSummary {

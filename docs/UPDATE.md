@@ -373,6 +373,31 @@ Bu raundda migratsiya bor: **0136** — deploydan keyin son **137** bo‘ladi
 5. Sinov: CRM’da bitta lidni mavjud mijoz kodiga «Yutildi» qiling — «bu kodda lid
    bor» demasligi va yangi bitim ochishi kerak.
 
+## Fayllar darhol yuklanadi (2026-12-22, migratsiyasiz) — tekshiruv tartibi
+
+O‘zining migratsiyasi YO‘Q; pastdagi 0155, 0156 va «Lenta»ning 0157 migratsiyasi bilan birga chiqadi, son **158** bo‘ladi. Kod yangilanishi: `curl -s https://gsrwms.uz/api/version` BUGUNGI vaqtni
+ko‘rsatishi kerak. **tg-listen ham qayta qurilsin**
+(`docker compose --profile https --profile telegram up -d --build`).
+
+- **Sinov (2 daqiqa, telefonda va kompyuterda):** bitta partiyaning invoysini bosing — yangi oyna ochilmaydi, fayl
+  «TAS-012 01A123BC invoys.xlsx» kabi nom bilan tushadi. Prixoddagi rasmni bosing — kattalashadi, pastida
+  «⬇️ Yuklab olish» turadi.
+- Eski ekran ochiq turgan bo‘lsa, sahifani bir marta yangilang.
+
+## Tarkib xitoycha, mijoz invoysi (2026-12-22, 0155) — tekshiruv tartibi
+
+Bitta migratsiya: **0155** — deploydan keyin son **156** bo‘ladi, `curl -s https://gsrwms.uz/api/version` BUGUNGI vaqtni
+ko‘rsatishi kerak. **tg-listen ham qayta qurilsin.** Avval zaxira nusxa oling.
+
+1. Tarkibi bor prixodni oching: 10 daqiqa ichida tovar nomi oldida xitoychasi paydo bo‘ladi. Chiqmasa —
+   `docker compose logs app | grep tarkib-zh` va serverdagi `ANTHROPIC_API_KEY`ni tekshiring (kalitsiz tarjimonning
+   tekshirilmagan so‘zi turadi).
+2. Rejadan agent Excelini yuklang: qatorlar «键盘 (Клавиатура)», tax refund prixodda oldida «退税 / Tax refund».
+3. Prixod kartasida «Invoysni mijoz o‘zi beradi»ni bosing, faylni yuklang; mashinaning «Bojxona» bo‘limida o‘sha
+   invoys turishi, bizning invoysda esa bu yuk bo‘lmasligi kerak.
+
+Orqaga qaytish: eski kod yangi ustun va jadvalga tegmaydi, migratsiyani qaytarish shart emas.
+
 ## Zaxira har kuni Telegramga (2026-12-23, migratsiyasiz) — tekshiruv tartibi
 
 Migratsiya yo‘q: son o‘zgarmaydi, yangi kod ketganini `/api/version` ko‘rsatadi. Bu yangilanishda **`backup` konteyneri
@@ -404,6 +429,14 @@ Keyinchalik faqat `ops/backup.sh` o‘zgargan bo‘lsa, `up -d` uni konteynerga 
 `docker compose up -d --force-recreate backup`.
 
 Faylni tiklash tartibi — `docs/BACKUP.md` → «Tiklash».
+
+## Zavod reyslari planda (2026-12-22, 0156) — tekshiruv tartibi
+
+1. Migratsiyalar soni repodagi fayllar soniga teng (4-bo'lim), `/api/version` bugungi vaqt.
+2. Reja → «+»: sklad tanlanganda pastda «🏭 Zavoddan keladigan yuk» chiqadi (shu skladga ochiq reys bo'lsa).
+3. Bitta reysni belgilab yuboring, rejada u «Zavoddan keladigan yuk» bo'limida turadi; agent Excelini oching.
+4. Tasdiqlang: mashina kartasida «🏭 zavoddan kutilmoqda» qatori chiqadi.
+5. O'sha reys qabul qilingandan keyin karobkalar mashinaning rejasida o'zi paydo bo'ladi.
 
 ## Yuk berish — sanab, taqiqsiz (2026-12-22, migratsiyasiz) — tekshiruv tartibi
 

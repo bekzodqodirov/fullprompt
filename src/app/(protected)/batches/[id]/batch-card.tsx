@@ -53,8 +53,11 @@ import { BackLink } from '@/components/back-link';
 import { compactUsd, num } from '@/components/charts/format';
 import { truckRoadWords } from '@/components/truck-road';
 import { BatchActions } from './batch-actions';
+import { factoryAwaitedByTruck, planFactoryReady } from '@/modules/wms/planning/factory';
+import { awaitedLines } from '@/modules/wms/planning/factory-view';
 import { planRoadReady, roadOwedForTruck } from '@/modules/wms/planning/road';
 import { countryKey } from '@/modules/wms/batches/country-key';
+import { clientInvoicesOnTruck } from '@/modules/wms/receipts/client-invoice';
 import { taxRefundOnTruck } from '@/modules/wms/receipts/tax-refund-sweep';
 import { taxRefundCodesText } from '@/modules/wms/receipts/tax-refund-words';
 import { BatchCodeForm } from './batch-code-form';
@@ -63,7 +66,7 @@ import { truckName } from '@/modules/platform/text/truck-name';
 import { ProfitTracked } from './profit-tracked';
 
 /**
- * ONE card per truck (owner's 3a, docs/CARD-TABS.md): six tabs — six URLs,
+ * ONE card per truck (owner's 3a, docs/CARD-TABS.md): seven tabs — seven URLs,
  * each asking its own door — under one header that every tab page renders
  * around its body. A server component and not a Next layout: a layout would
  * also wrap the full-screen scan screens, would be KEPT (and go stale) across
@@ -130,11 +133,12 @@ async function tabLabels(head: BatchHead): Promise<Record<BatchTab, string>> {
     narx: head.internal ? tf('costLabel') : tf('priceLabel'),
     bojxona: tc('tabCustoms'),
     mashina: tc('tabTruck'),
+    lenta: tc('tabLenta'),
   };
 }
 
 /**
- * «B-00123 · Xarajatlar» — six browser tabs of one truck no longer all read
+ * «B-00123 · Xarajatlar» — seven browser tabs of one truck no longer all read
  * «GSR LOGISTICS», and the route announcer has a title that changes. Only
  * for someone the card admits: a code is not a title a stranger's 404 wears.
  * The truck is named with its plate (`truckName`, the owner's 2026-12-10
@@ -211,6 +215,9 @@ export async function BatchCard({
   const roadOwed = loadingNow
     ? await roadOwedForTruck(db, await planRoadReady(), batch.id, batch.originWarehouseId)
     : { lots: [], codes: [], capped: false };
+  const factoryOwed = loadingNow
+    ? awaitedLines((await factoryAwaitedByTruck(db, await planFactoryReady(), [batch.id])).get(batch.id) ?? [])
+    : [];
   const unloadingNow = ['in_transit', 'arrived'].includes(batch.status);
   const departed = batch.departedAt !== null;
   const cancelled = batch.status === 'cancelled';
@@ -418,6 +425,18 @@ export async function BatchCard({
   const taxRefundLine =
     taxRefund && taxRefund.count > 0
       ? ttr('line', { n: taxRefund.count, codes: taxRefundCodesText(taxRefund.codes) })
+      : null;
+  // «Invoysni mijozning o'zi beradi» (0155, his 8.2): such a prixod with no
+  // invoice uploaded is said here and in the depart confirm — a warning, the
+  // truck may go (his answer).
+  const uninvoiced =
+    (loadingNow || batch.status === 'in_transit') && (vedDoor || canDepart)
+      ? ((await soft('client invoices', () => clientInvoicesOnTruck(id))) ?? []).filter((row) => row.files.length === 0)
+      : [];
+  const tci = await getTranslations('clientInvoice');
+  const uninvoicedLine =
+    uninvoiced.length > 0
+      ? tci('truckMissing', { n: uninvoiced.length, codes: taxRefundCodesText([...new Set(uninvoiced.map((row) => row.code))]) })
       : null;
   // The todo links the Bojxona tab, where the papers are — so it asks that
   // tab's door and nothing else (truck-card.test's rule).
@@ -681,6 +700,24 @@ export async function BatchCard({
             ))}
           </div>
         )}
+        {/* Factory cargo of the plan, not received here yet (docs/ZAVOD-PLANDA.md). */}
+        {factoryOwed.length > 0 && (
+          <div className="rounded-lg border border-warn/40 bg-warn/10 p-2 text-sm" data-testid="batch-factory-owed">
+            {factoryOwed.map((load) => (
+              <p key={load.id} className="break-words">
+                🏭 {t('factoryOwedLine', { cargo: load.cargo, n: load.boxes, trip: load.trip })}
+              </p>
+            ))}
+          </div>
+        )}
+        {uninvoicedLine && (
+          <div
+            className="rounded-lg border border-warn/40 bg-warn/10 p-2 text-sm [overflow-wrap:anywhere]"
+            data-testid="batch-client-invoice-missing"
+          >
+            <p>{uninvoicedLine}</p>
+          </div>
+        )}
         {/* «🧾 Tax refund» (0153, §J6): the house's amber warning — a question
             about the papers, never «refused» — directly above the button that
             sends the truck, which asks the same sentence again (his 4a). */}
@@ -699,6 +736,7 @@ export async function BatchCard({
             canDepart={canDepart}
             canCancel={canCancel}
             taxRefund={canDepart && taxRefund ? { count: taxRefund.count, line: taxRefundLine } : null}
+            uninvoiced={canDepart ? uninvoicedLine : null}
           />
         )}
       </div>

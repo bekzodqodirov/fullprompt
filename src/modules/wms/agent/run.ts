@@ -678,7 +678,7 @@ type RunSettle = Partial<Omit<typeof agentRuns.$inferInsert, 'trigger'>>;
  * failure here only logs — the press of this very run holds the calls in its hand anyway.
  */
 /**
- * How many messages this run's reply may be (rule 3, `withTurn`): the setting where 0155 is there. One migration behind,
+ * How many messages this run's reply may be (rule 3, `withTurn`): the setting where 0158 is there. One migration behind,
  * the approval writes ONE row with the joined text (`turnMessages`), so the model is asked for the one message every
  * reply was before 1b — never parts that would go joined past the per-message limit each was checked against (G4).
  */

@@ -251,7 +251,7 @@ describe('the offer reaches the seller as ONE message: the sheet with the text u
     // The caption IS the offer text — the string the seller used to forward.
     expect(call!.fields.caption).toContain('Ali aka');
     expect(call!.fields.caption).toContain('Narx taklifi');
-    expect(call!.file).toEqual({ name: `GSR-taklif-${dealCode}.pdf`, type: 'application/pdf', head: '%PDF-' });
+    expect(call!.file).toEqual({ name: `GSR-taklif-OS${SUFFIX}-${dealCode}.pdf`, type: 'application/pdf', head: '%PDF-' });
 
     const [after] = await sellerRows();
     expect(after!.status).toBe('sent');
@@ -313,9 +313,9 @@ describe('the offer reaches the seller as ONE message: the sheet with the text u
 
 describe('the file name the customer reads', () => {
   it('is ASCII, in the offer’s language, with the deal code', () => {
-    expect(offerFileName('B-00123', 'uz')).toBe('GSR-taklif-B-00123.pdf');
-    expect(offerFileName('B-00123', 'ru')).toBe('GSR-predlozhenie-B-00123.pdf');
-    expect(offerFileName(null, 'en')).toBe('GSR-offer.pdf');
-    expect(offerFileName('Б/12 "x"', 'uz')).toBe('GSR-taklif-12x.pdf');
+    expect(offerFileName('GS777', 'B-00123', 'uz')).toBe('GSR-taklif-GS777-B-00123.pdf');
+    expect(offerFileName(null, 'B-00123', 'ru')).toBe('GSR-predlozhenie-B-00123.pdf');
+    expect(offerFileName(null, null, 'en')).toBe('GSR-offer.pdf');
+    expect(offerFileName(null, 'Б/12 "x"', 'uz')).toBe('GSR-taklif-12x.pdf');
   });
 });

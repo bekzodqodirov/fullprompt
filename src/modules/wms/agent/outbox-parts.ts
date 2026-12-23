@@ -7,7 +7,7 @@ import { agentOutbox } from '../../platform/db/schema';
 import { PART_JOIN, PART_KINDS, turnRowFields, turnSend, type PartKind, type TurnPart, type TurnRowFields, type TurnSend } from './turn';
 
 /**
- * A turn's outbox rows — one per PART since 0155 (stage 1b P1, `docs/ai-toliq/qurish/STAGE-1B-1C.md` §4.1) — the ONE
+ * A turn's outbox rows — one per PART since 0158 (stage 1b P1, `docs/ai-toliq/qurish/STAGE-1B-1C.md` §4.1) — the ONE
  * home of every statement that reads or moves them as a turn.
  *
  * The life of a turn in the outbox: the approval writes part 1 `agent` and every later part `parked` (decide.ts); the
@@ -21,12 +21,12 @@ import { PART_JOIN, PART_KINDS, turnRowFields, turnSend, type PartKind, type Tur
  * `to_jsonb(row)`: one migration behind they answer NULL, read as part 1, prose — and every turn there is one row.
  */
 
-/** The part a row is — `part_no` (0155) through `to_jsonb`, 1 when the column is not there. `row` = the drizzle table or a raw alias. */
+/** The part a row is — `part_no` (0158) through `to_jsonb`, 1 when the column is not there. `row` = the drizzle table or a raw alias. */
 export function partNoSql(row: PgTable | SQL = agentOutbox): SQL<number> {
   return sql<number>`coalesce((to_jsonb(${row}) ->> 'part_no')::int, 1)`.mapWith(Number);
 }
 
-/** The part's kind — `part_kind` (0155) through `to_jsonb`, 'prose' when the column is not there. */
+/** The part's kind — `part_kind` (0158) through `to_jsonb`, 'prose' when the column is not there. */
 export function partKindSql(row: PgTable | SQL = agentOutbox): SQL<string> {
   return sql<string>`coalesce(to_jsonb(${row}) ->> 'part_kind', 'prose')`;
 }
@@ -350,7 +350,7 @@ export function turnTextSql(draftId: SQL, opts: { sentOnly: boolean }): SQL<stri
 }
 
 /**
- * A turn the approval writes as one outbox row PER PART (`insertTurnRows`) where 0155 is there: more than one message,
+ * A turn the approval writes as one outbox row PER PART (`insertTurnRows`) where 0158 is there: more than one message,
  * or a part the code wrote (its `part_kind` is what the send step and the readers ask). One prose part is ONE row,
  * written exactly as every reply before 1b.
  */
@@ -359,7 +359,7 @@ export function rowPerPart(parts: readonly TurnPart[]): boolean {
 }
 
 /**
- * The messages a turn costs the day's ceiling — the outbox rows its approval writes: one per part where 0155 is there
+ * The messages a turn costs the day's ceiling — the outbox rows its approval writes: one per part where 0158 is there
  * (`engineReady`), one row with the joined text one migration behind or for a single prose part. The ✅'s
  * `budget_spent` (decide.ts) and the gate's, counted before the hold (auto-send `autoFactsFor`), both ask it (#513): a
  * turn of three needs three sends left — refused whole, never two sent and the third held by a cap the ✅ could read.
@@ -401,7 +401,7 @@ export interface TurnRowsBase {
  * (`releaseNextPart`). Never `agent` with a far clock — a clock is a guess about when part 1 will have gone, and a
  * guess that runs out sends part 2 first.
  *
- * Raw SQL, because the three part columns are SQL-only (0155). `part_kind` is BOUND from the code's closed list, never
+ * Raw SQL, because the three part columns are SQL-only (0158). `part_kind` is BOUND from the code's closed list, never
  * a literal in the statement (`tests/unit/agent-engine-reserved.test.ts` counts this writer); a `block` carries its
  * reference (`block_ref`, re-checked at its send — 1c), every other part none. Every row its own Telegram dedup key
  * (`random_id` UNIQUE): `mint` is the approval's own `mintRandomId`. An empty part is no message and is not written;

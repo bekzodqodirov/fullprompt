@@ -1,5 +1,6 @@
-import { lineIsLotGood, nameKey, type PaperLine, type PaperReason, type PaperView } from '../receipts/composition-math';
+import type { PaperLine, PaperReason, PaperView } from '../receipts/composition-math';
 import { DOC } from './labels';
+import { goodsPairText } from '../../platform/text/goods-pair';
 
 /**
  * The words the customs papers print about a lot's composition (lot
@@ -34,20 +35,29 @@ export function invoiceRowCells(line: PaperLine): {
   };
 }
 
+/** What a prixod's two marks put into its goods cells (items 6 and 8, 2026-12-22). */
+export interface GoodsMarks {
+  taxRefund: boolean;
+  clientInvoice: boolean;
+}
+
+/** «退税 / Tax refund · 键盘 (Клавиатура) · 客户自带发票 / Инвойс клиента» — the marks as words around the goods. */
+export function withGoodsMarks(goods: string, marks: GoodsMarks): string {
+  return [marks.taxRefund ? DOC.taxRefundWord : null, goods, marks.clientInvoice ? DOC.clientInvoiceWord : null]
+    .filter((part): part is string => part !== null)
+    .join(' · ');
+}
+
 /**
- * The product cell of a packing list's line row: the line's name and the
- * lot's Chinese name beside it (his Q6 a, 2026-10-27) — the warehouse finds
- * the cartons by the name on their sticker, which a tarkib never changes.
- * The pieces left this cell for their own column (`packingPiecesCell`); one
- * count printed twice is a count read twice.
+ * The product cell of a tarkib line on the packing lists: the good's Chinese
+ * name (`tarkib-zh.ts`) with the typed one in brackets — the order every
+ * uncomposed row has. The warehouse's word is NOT here (the owner's item 5,
+ * 2026-12-22, reversing his Q6 a of 2026-10-27): a good with no Chinese name
+ * yet prints its own name alone. The pieces have their own column
+ * (`packingPiecesCell`); one count printed twice is a count read twice.
  */
-export function packingProductCell(line: PaperLine, lot: { zh: string; ru: string | null }): string {
-  // The lot's Chinese name (his Q6 a) only beside the line that IS the lot's
-  // good: in a two-good lot it named one good on both lines, «Мышь (键盘)»,
-  // and on a lot that is wholly another good it named the wrong one (judge
-  // product-8). The vouch's own key decides (`lineIsLotGood`).
-  const zh = lot.zh.trim();
-  return zh && nameKey(zh) !== nameKey(line.name) && lineIsLotGood(line.name, lot) ? `${line.name} (${zh})` : line.name;
+export function packingProductCell(line: PaperLine): string {
+  return goodsPairText(line.nameZh ?? line.name, line.name);
 }
 
 /**
@@ -62,21 +72,13 @@ export function packingPiecesCell(line: PaperLine): number | '' {
 /**
  * The agent file's product cell of a tarkib LINE row (the owner's item 2,
  * 2026-11-10 — «yuklamada har bir tarkib alohida qatorlarga bo'linib
- * chiqsin»; docs/TARKIB-TUZATISH.md §4): the packing lists' own product cell
- * (one rule for «the line's name, with the lot's Chinese name beside the line
- * that IS the lot's good»), then the line's TNVED code in brackets when one
- * is stated — the code is language-neutral for a sheet read Chinese-first,
- * and is what the export declaration keys on.
- *
- * `onCarton`: the lot's Chinese name on a SECOND text line, for the first
- * row of a lot none of whose printed lines is the lot's own good. The agent
- * reads Chinese and finds the cartons by the name on their sticker; before
- * the rows were split that name always opened the cell, and a lot typed in
- * Chinese with Russian tarkib lines would otherwise show no Chinese at all.
+ * chiqsin»; docs/TARKIB-TUZATISH.md §4): the packing lists' own product cell,
+ * then the line's TNVED code in brackets when one is stated — the code is
+ * language-neutral for a sheet read Chinese-first, and is what the export
+ * declaration keys on.
  */
-export function agentProductCell(line: PaperLine, lot: { zh: string; ru: string | null }, onCarton: string | null): string {
-  const cell = `${packingProductCell(line, lot)}${line.tnvedCode ? ` [${line.tnvedCode}]` : ''}`;
-  return onCarton ? `${cell}\n${DOC.onCarton}: ${onCarton}` : cell;
+export function agentProductCell(line: PaperLine): string {
+  return `${packingProductCell(line)}${line.tnvedCode ? ` [${line.tnvedCode}]` : ''}`;
 }
 
 /**

@@ -23,7 +23,7 @@ import { batchTextMatchSql, formerCodeHitSql } from '../batches/former-codes';
 import { maySeeStaffMoney, staffPartnerSql } from '../partners/staff';
 import { roadLossBatchSql, roadLossInScope } from '../boxes/road-loss';
 import { withoutLabelCount } from '../../platform/text/label-count';
-import { lotRuShownSql, tarkibLineMatchSql } from '../receipts/lot-name';
+import { lotRuShownSql, lotZhShownSql, tarkibLineMatchSql } from '../receipts/lot-name';
 
 /**
  * One search box for the whole system.
@@ -89,7 +89,7 @@ export async function globalSearch(actor: SearchActor, raw: string): Promise<Sea
       .select({
         id: receiptLots.id,
         letter: receiptLots.letter,
-        zh: receiptLots.productNameZh,
+        zh: sql<string>`${lotZhShownSql(sql`${receiptLots}`)}`,
         // The Russian name as the lists show it (lot-name.ts) — a result row
         // must read like the screen it leads to.
         ru: sql<string | null>`${lotRuShownSql(sql`${receiptLots}`)}`,
@@ -410,7 +410,7 @@ async function searchLots(actor: SearchActor, like: string): Promise<SearchHit[]
     .select({
       id: receiptLots.id,
       letter: receiptLots.letter,
-      zh: receiptLots.productNameZh,
+      zh: sql<string>`${lotZhShownSql(sql`${receiptLots}`)}`,
       ru: sql<string | null>`${lotRuShownSql(sql`${receiptLots}`)}`,
       clientCode: clients.clientCode,
       marking: receipts.unclaimedMarking,

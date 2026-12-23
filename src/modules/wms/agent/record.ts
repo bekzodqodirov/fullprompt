@@ -21,14 +21,14 @@ import {
 } from './record-text';
 
 /**
- * SUHBAT YOZUVI — the conversation's record (stage 1b P2, plan §4.2; 0155 `agent_conversation_record`, the «mijoz
+ * SUHBAT YOZUVI — the conversation's record (stage 1b P2, plan §4.2; 0158 `agent_conversation_record`, the «mijoz
  * pasporti» seed): what the model keeps between runs about ONE chat — the customer's goal in one sentence, the facts
  * the customer stated, and the next step the last run named. Read here for the run's context (`loadRecord`) and the
  * AI page; written ONLY here (`rememberRecord`). The words and the rules over them are record-text.ts.
  *
  * Beside it, DERIVED and never stored: the sale stage (record-text `saleStageOf`, from the server's facts only — never
  * from the model) and the questions still waiting for a person (the chat's open cases, and the flight's address —
- * `standingAviaQuestion`). One migration behind (0155) there is no record: the run reads none and writes none.
+ * `standingAviaQuestion`). One migration behind (0158) there is no record: the run reads none and writes none.
  */
 
 /** Whether any of `clientIds` has cargo with us — a confirmed prixod. */

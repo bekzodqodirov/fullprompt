@@ -513,7 +513,7 @@ async function forcedLineTold(chat: { managerUserId: string; peerId: bigint }, h
   const rows = await handle.execute<{ told: boolean }>(sql`
     SELECT EXISTS (
       SELECT 1 FROM agent_drafts h
-       -- \`?\` first: the index is the few drafts that name one (0155 \`agent_drafts_holding_for_idx\`, review DATA-6).
+       -- \`?\` first: the index is the few drafts that name one (0158 \`agent_drafts_holding_for_idx\`, review DATA-6).
        WHERE h.policy ? 'holdingFor' AND h.manager_user_id = ${chat.managerUserId}::uuid
          AND h.peer_id = ${chat.peerId.toString()}::bigint AND h.status = 'approved'
          AND h.created_at >= now() - make_interval(days => ${RULE_QUESTION_DAYS}::int)

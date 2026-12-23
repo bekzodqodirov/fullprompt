@@ -157,6 +157,10 @@ export const MUTE_GROUPS = {
     // accountant priced it, so the price no longer covers the cargo (review
     // money-4). The accountant's to act on while the client can be billed.
     'PricedCargoGrew',
+    // Factory cargo a plan took came in another number than the factory said
+    // (0156, his 2.4 a): it is on the truck, and the logist must see that the
+    // truck is fuller — or emptier — than he planned. A newcomer.
+    'PlanFactoryDiffers',
     // 0105: a carton turned up on a prixod whose client was compensated for
     // it — the accountant and the seller must act before the cargo AND the
     // money leave. BoxLost's alarm, run backwards.
@@ -358,7 +362,7 @@ export const UNMUTABLE_TYPES = [
   'AgentMorning',
   'AgentSample',
   'AgentLiveness',
-  // Stage 1b (0155, docs/ai-toliq/qurish/STAGE-1B-1C.md §4.2): a question the AI put to the person who speaks for its
+  // Stage 1b (0158, docs/ai-toliq/qurish/STAGE-1B-1C.md §4.2): a question the AI put to the person who speaks for its
   // number. The customer was told «so'rab beraman» and waits on the answer; a muted card is a customer nobody answers.
   'AgentCase',
 ] as const;

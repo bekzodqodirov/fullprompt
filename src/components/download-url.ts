@@ -23,13 +23,16 @@ export async function signedDownloadUrl(path: string): Promise<string> {
 /**
  * Follow an address as a press would: a one-off anchor, marked so the layout's
  * download listener (`download-links.tsx`) lets its click through.
- * `downloadName` carries an original link's `download` attribute.
+ * Always with the `download` attribute, so the file is saved and the page stays:
+ * a plain navigation would ask «leave this page?» over unsaved work, and would
+ * replace the screen with a PDF the server could only send `inline`. An empty
+ * name leaves the naming to the server's own header.
  */
-export function followAddress(target: string, downloadName?: string | null): void {
+export function followAddress(target: string, downloadName = ''): void {
   const link = document.createElement('a');
   link.href = target;
   link.setAttribute('data-dl-done', '');
-  if (downloadName !== undefined && downloadName !== null) link.setAttribute('download', downloadName);
+  link.setAttribute('download', downloadName);
   link.rel = 'noreferrer';
   link.style.display = 'none';
   document.body.appendChild(link);

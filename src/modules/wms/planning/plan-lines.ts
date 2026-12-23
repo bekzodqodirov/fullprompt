@@ -1,7 +1,7 @@
 import { asc, eq, sql } from 'drizzle-orm';
 import { db } from '@/modules/platform/db/client';
 import { clients, crates, loadPlanLines, receiptLots, receipts } from '@/modules/platform/db/schema';
-import { lotRuShownSql } from '../receipts/lot-name';
+import { lotRuShownSql, lotZhShownSql } from '../receipts/lot-name';
 import { taxRefundSql } from '../receipts/tax-refund-sql';
 import { taxRefundReady } from '../receipts/taxrefund-ready';
 
@@ -31,6 +31,7 @@ export async function planLinesView(versionId: string) {
       // The Russian name as the lists show it (lot-name.ts): a standing
       // tarkib's «first +N», else the lot's own.
       shownNameRu: sql<string | null>`${lotRuShownSql(sql`${receiptLots}`)}`,
+      shownNameZh: sql<string>`${lotZhShownSql(sql`${receiptLots}`)}`,
       clientCode: clients.clientCode,
       marking: receipts.unclaimedMarking,
       crateCode: crates.code,

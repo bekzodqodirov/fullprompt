@@ -40,7 +40,7 @@ export interface RecordClaim {
 }
 
 /**
- * The record's bounds: the goal is one sentence (0155's CHECK holds 300), a claim a short note, and the list stays
+ * The record's bounds: the goal is one sentence (0158's CHECK holds 300), a claim a short note, and the list stays
  * short enough to sit in every run's chat block — one claim per kind (a newer one takes the older one's place, the
  * customer's correction), at most `other` notes of their own.
  */

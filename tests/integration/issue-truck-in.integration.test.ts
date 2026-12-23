@@ -58,6 +58,7 @@ import { createCrate } from '@/modules/wms/crates/service';
 import { handoverActRows } from '@/modules/wms/documents/handover-act';
 import { countedOutSql, lotsCountedOutSql } from '@/modules/wms/issue/counted-out';
 import { incomingTrucks } from '@/modules/wms/issue/incoming';
+import { homeIncomingTrucks, truckDoorHref } from '@/modules/wms/home/incoming-trucks';
 import { handedOver } from '@/modules/wms/issue/returns';
 import { arrivedSummary, claimNoticesForSending, NOTICE_ARRIVED, settleArrivalNotice } from '@/modules/wms/notices/arrival';
 import { emitArrivalStaffEvent } from '@/modules/wms/notices/arrival-staff';
@@ -553,6 +554,31 @@ describe('trucks nobody has accepted yet', () => {
     expect([during.status, during.awaiting, during.near, during.owners.map((o) => o.code)]).toEqual(['arrived', 2, true, [marking]]);
     await accept(truck, nobody, 2, 0);
     expect(await mine()).toBeUndefined();
+  });
+
+  it('stands on the main screen of whoever takes the cargo off, with the door that person really has', async () => {
+    const client = await mkClient();
+    const lot = await mkLot(client, 3);
+    const truck = await onTheRoad([{ lot, take: 3 }]);
+    const row = async (warehouseIds: string[], grants: string[], warehouseScoped = true) =>
+      (await homeIncomingTrucks({ warehouseScoped, warehouseIds, permissions: new Set(grants) }))
+        .flatMap((group) => group.trucks)
+        .find((t) => t.id === truck.id);
+
+    const keeper = (await row([W.here], ['scan.unload', 'scan.issue']))!;
+    expect([keeper.awaiting, truckDoorHref(keeper)]).toEqual([3, `/issue/mashina/${truck.id}`]);
+    // Names and phones of the owners stay on the server: the home draws none.
+    expect(keeper).not.toHaveProperty('owners');
+    // Unloads but never hands out: the scanner's page, not one that answers 404.
+    expect(truckDoorHref((await row([W.here], ['scan.unload']))!)).toBe(`/batches/${truck.id}/unload`);
+    expect(truckDoorHref((await row([W.here], ['receipts.create']))!)).toBeNull();
+    // Another warehouse's keeper, and a person with no warehouse of their own.
+    expect(await row([W.other], ['scan.unload', 'scan.issue'])).toBeUndefined();
+    expect(await row([], ['scan.unload', 'scan.issue'])).toBeUndefined();
+    expect(await row([W.here], ['scan.unload', 'scan.issue'], false)).toBeUndefined();
+
+    await accept(truck, lot, 3, 0);
+    expect(await row([W.here], ['scan.unload', 'scan.issue'])).toBeUndefined();
   });
 
   it('a truck the manager closed with cartons missing is not offered again: every count on it would be refused', async () => {

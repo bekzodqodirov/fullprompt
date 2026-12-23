@@ -11636,3 +11636,161 @@ of databases, and driven in Docker through a real terminal: interrupted, killed,
 1927. **The night's hour is counted from the dump's START.** The loop read the clock after the dump, so a container that came up at
 20:59:50 finished at 21:00:10, found 21:00 already past and slept until tomorrow. And a copied dump beside the project was
 inside the Docker build context: `COPY . .` put the company into the migrate image and the build cache (`.dockerignore`).
+
+1928. **The home's «Yuk» is what still has to be shipped from China, and nothing else.** The card's headline was the cubic
+metres of every warehouse, Tashkent and Andijan included. His words (2026-12-22): «xtoyda turgan hali yuklanmagan yuklarni kub
+va kilos korinsin toshkentdagilar yokida toshkentga kelayotganlar kerak emas», then every ⭐. `chinaShelf` splits China's
+shelf by the carton's own status: `waiting` is the figure (a carton RESERVED by a plan is still on the floor, 3.1 a),
+`loading` is a row of its own that is drawn only while a truck is being loaded (3.2 a), and the two together are
+`cargoPipeline().cn`, so /dashboard and the home cannot disagree. A warehouse's line keeps the physical figure, a carton
+being loaded included, because it opens that warehouse's stock list and must equal it; the «Mashinaga ortilmoqda» row is
+the difference. The fill list on the home is China's alone (3.3 a); /dashboard keeps every warehouse and the whole
+journey. China is `warehouses.country`, so a new hub joins by data.
+
+1930. **A machine's word is DERIVED, so it is keyed by what it is derived from.** The owner wants the tarkib's Chinese name
+translated, checked by the AI and confirmed by nobody (his 5.1, 2026-12-22). Nobody confirming it means nobody owns it, so
+`name_zh` is a function of the line's NAME: one call serves every lot of that name, a save that replaces the lines carries
+the checked names back, and a sweep that asks «which names have none» is the retry and the backfill of every old tarkib in
+one sentence. Spec `docs/TARKIB-XITOYCHA.md`. (Numbered past #168's and #164's open rounds.)
+
+1931. **The translator's word is written BEFORE the check, marked as unchecked.** With the model down or the key missing the
+agent still gets a Chinese name; the mark (`translator`) is what keeps it on the list of owed checks. A try is counted only
+when the model ANSWERED and gave nothing usable: an outage must not spend a name's five tries, and an unanswerable name must
+not be asked for ever.
+
+1932. **«Ignore the warehouse's word» is a rule about what is SHOWN; identity keeps it.** `lotZhShownSql` joins
+`lotRuShownSql` in the one home and every list and paper reads the pair from there. The sticker on the carton, the TNVED
+memory, the price history, the client's ✅ snapshot and the search's stored arm go on using the stored names — each keys on
+them, and each would fail in silence on a label. This reverses his Q6 a of 2026-10-27 (the lot's Chinese name beside its own
+good) and the agent file's «На коробке» line.
+
+1933. **A pair that says one thing twice is printed once.** A good with no Chinese name yet hands its typed name to the
+Chinese half, so no reader has to know a translation is owed; `goodsPair` is the one place that sees the echo.
+
+1934. **A frozen paper keeps its goods and takes today's translation of them.** A truck ticked «hujjat yuborildi» prints the
+composition it was sent with; the Chinese names are looked up live by those same names. Frozen too, every truck ticked before
+0155 would have been Russian to its Chinese agent for ever.
+
+1935. **Cargo that is not on our invoice leaves BEFORE the places are counted.** «Invoysni mijoz o'zi beradi» filters the
+truck's cartons first: a pallet it shared with cargo that stays is then a place of the cargo that stays. And with every
+prixod taken out the four totals are 0 — a SUM over an empty range turns round and includes its own cell.
+
+1936. **The client's invoice stays on the prixod.** The truck's files READ it through the riders
+(`clientInvoicesOnTruck`), so cargo moved to another truck takes its paper along and nothing is ever copied. Its own
+attachment type, because «any file on the prixod» is the warehouse's carton photos too.
+
+1937. **The truck's history is read from what already records it, never written beside it.** «Lenta» could have been a table
+of events every door appends to; every door written since M3 would then be missing from it, and each new one could forget.
+`batchHistory` reads the truck's audit rows, its files, its cost entries and its prices, so a truck of last year has its
+history the day this deploys. A row nobody named draws nothing: a raw key in a sentence is worse than a missing line.
+
+1938. **A tab's money is asked for by the tab that owns the money.** The history could have asked one «may see money»
+question and been wrong for the VED or for the logist, who see the costs and not the prices. Each kind of line asks the door
+of the page it comes from.
+
+1939. **A file is as private as the narrowest tab that lists it.** Sellers have opened the truck card since 0150, and the
+attachment door let whoever opens the card read its files by address. His 1.1 a («sotuvchilar ko'rmaydi») would have hidden
+a list whose every entry was one URL away, so the read door and the upload door ask the tab's question now.
+
+## Zavod reyslari planda (2026-12-22, migration 0156) — `docs/ZAVOD-PLANDA.md`
+
+(Numbered past the open pull requests, which hold #1917-#1938.)
+
+1940. **A plan may name cargo that has no carton yet, and the promise lives beside the plan's lines, not in them.** His
+2.1 a. A plan line names a lot, and a factory's load has none until a warehouse receives it — a line with a null lot would
+have been read by every reader of a plan. `plan_factory_loads` holds the promise per (version, trip, owner);
+`plan_factory_lots` remembers which ordinary line each received lot became. Reverses answer 2 a of 2026-10-27.
+
+1941. **The grain is the owner's whole load (2.3 a).** «60 of 100» would need somebody to say WHICH sixty at the receive
+door, on a phone, before the truck is loaded. Whole loads need nothing said there.
+
+1942. **Offering reserves nothing; approval does.** The shelf's own rule. Two plans may offer one trip to the agent, the
+first approval owes it, the second is refused by the name of the truck that has it.
+
+1943. **What is awaited is read off the trip's open lines, never subtracted.** «Promised − came» says «10 more» for ever
+about a factory that said 100 and sent 90.
+
+1944. **Everything that came goes (2.4 a), and a recount moves the truck.** The claim is bounded by the prixod, not by the
+factory's figure; the logists get one message per truck saying what the factory said and what came.
+
+1945. **An unsaid kilo is a word.** `sumGoods` carries how many cartons have no kg and no m³; every total that includes
+factory cargo says it is partial. A 0 there is how an overloaded truck looks half empty.
+
+1946. **Departure refuses while a load is owed; «Yuklash tugadi» is where a person says «it did not come».** Leaving would
+otherwise strand the promise on a truck that is gone, and the next plan could not take the cargo.
+
+1947. **A void takes the costs' lock before it gives the planned cartons back.** `releaseReceipt` locks cartons, and a
+re-split holds the cost and writes onto the carton: the other order is a deadlock (`lockCostsTouchingLots`' own reason).
+
+## Qabul qilinmagan mashinalar — skladchining bosh ekranida (2026-12-22)
+
+1948. **The list of trucks nobody accepted stands where the keeper's day starts, not at the handover counter.** #1893's
+round put it on `/issue` because cargo has to be accepted before it is handed out: true of the cargo, wrong about the
+person. At the counter one looks for a CUSTOMER. His words: «uni skladchilarni glavni ekranida bolish kerak … yuklarni
+usha yerdan tushirib oladi». `homeIncomingTrucks` (`wms/home/incoming-trucks.ts`) reads the same `incomingTrucks`, for the
+keeper's own active warehouses; far trucks stay folded. A failed read is logged and draws nothing: the home never dies of it.
+
+1949. **Each lorry carries the one door this person has.** The count page answers 404 where the warehouse hands nothing out
+(or the person may not count), so there the row opens the scanner's unloading, and with neither right it only informs.
+Owners' names and phones are dropped on the server: the home draws none.
+
+1950. **The counter's search still finds an unaccepted truck and its owners.** A customer standing there is told «hali qabul
+qilinmagan» with the door beside it, instead of «topilmadi». The count page's way back is the home, or the counter when
+it was opened from the counter's search.
+
+1952. **The seller's part of an upsale is a percent, and it lives inside the one fragment.** Until now the seller was
+written the WHOLE difference between his price and the sealed floor. The owner, 2026-12-22: «upsale uchun ham biz 50% izini
+beramiz». `payableOffersSql` takes `share` as a REQUIRED argument (`readUpsaleShare`, read on the pool before the pay door's
+transaction, #714), so the screen, the tick, the Balans and the claim cannot name two amounts. The percent is a setting
+(`upsale_seller_pct`, 50) with a start day (`upsale_seller_pct_from`).
+
+1953. **Every unpaid share is half; what was paid stays as paid.** His pick among three («Hamma to'lanmaganiga 50%»), so the
+start day ships EMPTY. Nothing is clawed back: `paid_on_request` still counts what was handed over at 100 %, so a higher
+re-offer of a paid sale owes only what HALF of the new upsale has above it, and is not listed until then. A paid row prints
+`payout_usd` and no percent, because its percent was that day's. Changing the setting later re-prices unpaid shares at once;
+give it a start day if the old ones must keep theirs (offers before that day read 100 %).
+
+1954. **A total a person is paid by opens onto its rows.** «Hojakbar 100 kub» had no list behind it anywhere.
+`/upsale/yuklar` (`stampedReceipts`) groups the figure's own cartons by prixod, so «Jami» there IS the KPI's kub; LTL and FTL
+are two lists, and each LTL prixod says whether its cargo is paid (`paidM3ByReceipt`, the KPI's own walk; out of time = said,
+never «unpaid»). One's own is always open; a colleague's only where a screen already prints his kub (`maySeeSellerCargo`).
+
+1955. **A share names its deal and its prixods** (`upsaleSources`) — the ones the fragment's own cargo LATERAL counts, so
+their m³ add up to the row's. The seller still never reads the floor's column. The suites written before the percent pin 100
+(`tests/fixtures/upsale-share.ts`), because their sums state the whole difference.
+
+1956. **A filter answers with its own total, and the page's figures do not move.** The register's filter stood at the bottom of
+«Pul qayerga ketdi» and answered only with rows, so «how much went on rent in Tashkent» was an addition done by hand. It stands on
+top now and prints its own sum, count and split by kind (`spendFiltered`), read through `registerWhere` — the register's one
+predicate, so the total and the rows it opens cannot disagree. Moving every block with the filter was offered and refused by
+him (4.3): a «Jami xarajat» that changes with a select is a number nobody can quote.
+
+1957. **Money handed to a counterparty is not spending.** The truck taken on credit became an expense the day it was written;
+its payment is the same money leaving a second time as cash. So `partner-money.ts` is a block of its own, says so in words, and
+nothing in it joins «Jami xarajat» (his 4.2). A client who pays the firm directly is a third figure, not «given»: it never
+passed our kassa. The tests' oracles are two surfaces that existed before it — the cash flow's counterparty rows and
+`listPartners`' balances.
+**Clients are one line on the spending page.** Every client payment already has its register; a second list of them would be
+a second place to be wrong (his 4.1). The line leaves out what a client paid straight to a firm, because that money stands in
+the block above it.
+
+## A file link downloads (2026-12-22, his item 7)
+
+1958. **A file is a DOWNLOAD, never a window.** His «filelarni alohida oynada ochadgan qilma». No link to `/api/*` carries
+`target="_blank"`; it carries `download`, and `DownloadLinks` takes every press, mouse or finger, through the signed link
+(#1481). `GET /api/dl/<token>` turns the route's `inline` into `attachment` (`asDownload`) only on a good answer, so an
+error is still read as a page. The routes themselves keep `inline`: the lightbox, the player and the print sheet read
+them directly. The print sheet's «open in the browser» stays a window: printing needs one. Fenced by
+`tests/unit/file-links.test.ts`.
+
+1959. **The opened photo has its own button.** `PhotoOverlay` is one component for both lightboxes. The button is a SIBLING
+of the closing area, not a child: a link inside a button is invalid and its press would close the photo. It names the
+original, not the thumbnail.
+
+1960. **A file is named by what it is about.** `documentFileName` is the one builder, `contentDisposition` the one header
+(ASCII fallback plus RFC 5987), `batchFileName` the truck's form: code, plate, word, without the brackets screens print,
+because he approved `TAS-012 01A123BC invoys.xlsx`. A truck named by its plate says it once (`truckNameParts`). An act is
+dated in its WAREHOUSE's zone, as its page is. The offer's name has one builder for the route and the Telegram attachment.
+
+1961. **A headless browser's file name is no oracle for Cyrillic.** Chromium under an empty locale saves
+`накладная-7.pdf` as «download»; under C.UTF-8 it is right. The spec reads the header instead.

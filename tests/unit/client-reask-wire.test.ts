@@ -102,7 +102,7 @@ describe('0147’s columns stay SQL-only and are named where they are probed', (
   const namers = (re: RegExp) => SRC.filter((file) => re.test(code(file))).sort();
 
   it('`asked_tag` / `asked_at` — the sweep writes them, the re-ask reads them, the probe asks for them', () => {
-    // `agent_cases.asked_at` (0155, stage 1b) is ANOTHER table's column, DECLARED in the agent schema and read by the
+    // `agent_cases.asked_at` (0158, stage 1b) is ANOTHER table's column, DECLARED in the agent schema and read by the
     // agent module — not 0147's. It is left out of the `asked_at` half only; `asked_tag` is 0147's alone everywhere.
     const agentCases = (file: string) => file === 'src/modules/platform/db/schema/agent.ts' || file.startsWith('src/modules/wms/agent/');
     expect(code('src/modules/platform/db/schema/agent.ts')).toMatch(/askedAt: timestamp\('asked_at'/);

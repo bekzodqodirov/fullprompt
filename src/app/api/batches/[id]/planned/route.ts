@@ -17,9 +17,12 @@ import { batchMemberFilter } from '@/modules/wms/scanning/unload';
 import { countOnlyLotsOnTruck } from '@/modules/wms/scanning/count-rules';
 import { countedOutSql } from '@/modules/wms/issue/counted-out';
 import { codeIdentity } from '@/modules/wms/labels/code-identity';
+import { factoryAwaitedByTruck, planFactoryReady } from '@/modules/wms/planning/factory';
+import { awaitedLines } from '@/modules/wms/planning/factory-view';
 import { planRoadReady, roadOwedForTruck } from '@/modules/wms/planning/road';
 import { taxRefundReady } from '@/modules/wms/receipts/taxrefund-ready';
 import { taxRefundSql } from '@/modules/wms/receipts/tax-refund-sql';
+import { lotZhLabelSql } from '@/modules/wms/receipts/lot-name';
 
 /** Siblings shipped for count-only lots, over the whole snapshot (said when it bites). */
 const COUNT_ONLY_SIBLING_CAP = 2000;
@@ -62,7 +65,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       status: boxes.status,
       letter: receiptLots.letter,
       lotId: receiptLots.id,
-      productNameZh: receiptLots.productNameZh,
+      productNameZh: sql<string>`${lotZhLabelSql(sql`${receiptLots}`)}`,
       clientCode: clients.clientCode,
       marking: receipts.unclaimedMarking,
       // The loading list groups crated boxes under their crate so the
@@ -144,7 +147,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
           status: boxes.status,
           letter: receiptLots.letter,
           lotId: receiptLots.id,
-          productNameZh: receiptLots.productNameZh,
+          productNameZh: sql<string>`${lotZhLabelSql(sql`${receiptLots}`)}`,
           clientCode: clients.clientCode,
           marking: receipts.unclaimedMarking,
           crateCode: crates.code,
@@ -253,6 +256,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     side === 'load' && hasPlan
       ? await roadOwedForTruck(db, await planRoadReady(), id, batch.originWarehouseId)
       : { lots: [], shelf: [], inbound: [], capped: false };
+  // Factory cargo the plan waits for (0156, docs/ZAVOD-PLANDA.md): it has no
+  // cartons and no codes until it is received here, so it is words alone.
+  const factoryOwed =
+    side === 'load' && hasPlan
+      ? awaitedLines((await factoryAwaitedByTruck(db, await planFactoryReady(), [id])).get(id) ?? [])
+      : [];
   // «🧾 Tax refund» (0153, docs/TAX-REFUND-BITIMSIZ.md §J4): the lots of the
   // snapshot whose prixod is marked — ONE top-level list of lot ids, never a
   // field on every carton (round 110's bytes: this is re-read every 15 s).
@@ -311,6 +320,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     roadOwed: road.lots,
     roadShelf: road.shelf,
     roadInbound: road.inbound,
+    ...(factoryOwed.length ? { factoryOwed } : {}),
     countedOut,
     ...(taxRefundLots ? { taxRefundLots } : {}),
   });

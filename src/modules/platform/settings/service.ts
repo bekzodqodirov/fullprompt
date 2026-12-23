@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { db } from '../db/client';
 import { settings } from '../db/schema';
-import { parseDayOrInstant } from '../time/tashkent';
+import { calendarDay, parseDayOrInstant } from '../time/tashkent';
 import { originsSettingValid } from '../http/origins';
 import { reasonListValid } from './reason-list';
 import { OPEN_CALC_CAP_SEAT_DEFAULT, readOpenCalcLimit } from './calc-cap';
@@ -212,6 +212,13 @@ export const SETTING_DEFAULTS = {
    * payout refuses with a sentence rather than guessing.
    */
   upsale_expense_category_id: '',
+  /**
+   * The seller's percent of an upsale (the owner, 2026-12-22: 50) and the
+   * Tashkent day it starts: an offer made before that day keeps 100 %. Empty =
+   * every unpaid offer. What was already paid is never recomputed.
+   */
+  upsale_seller_pct: 50,
+  upsale_seller_pct_from: '',
   /**
    * The expense category a KPI payout is written into (0117) — the upsale
    * category's rule for the same reason: mandatory, and refused in words while
@@ -466,6 +473,8 @@ export const SETTING_VALIDATORS: Partial<Record<SettingKey, (raw: string) => boo
   unpriced_gate_since: (raw) => parseDayOrInstant(raw) !== null,
   lead_assign_origins: originsSettingValid,
   agent_no_contact_reasons: reasonListValid,
+  upsale_seller_pct: (raw) => wholeIn(raw, 1, 100),
+  upsale_seller_pct_from: (raw) => raw === '' || calendarDay(raw) !== null,
   // The two pressed-AI ceilings (0144): 0 is «switched off for the whole
   // company», so the door must not let a typo BECOME 0 — an empty box is
   // `Number('') === 0`, «1 000» stored nothing and said nothing, «-5» and
@@ -777,6 +786,19 @@ export async function getSetting<K extends SettingKey>(key: K): Promise<SettingV
   const row = await db.query.settings.findFirst({ where: eq(settings.key, key) });
   if (!row) return SETTING_DEFAULTS[key];
   return row.value as SettingValue<K>;
+}
+
+/**
+ * The seller's part of an upsale as every reader uses it. On the pool: the pay
+ * door asks before its transaction (#714). A value typed into the table by hand
+ * that the shape refuses reads as the default, never as a guess.
+ */
+export async function readUpsaleShare(): Promise<{ pct: number; from: string }> {
+  const [pct, from] = await Promise.all([getSetting('upsale_seller_pct'), getSetting('upsale_seller_pct_from')]);
+  return {
+    pct: SETTING_VALIDATORS.upsale_seller_pct!(String(pct)) ? Number(pct) : SETTING_DEFAULTS.upsale_seller_pct,
+    from: SETTING_VALIDATORS.upsale_seller_pct_from!(String(from)) ? String(from) : SETTING_DEFAULTS.upsale_seller_pct_from,
+  };
 }
 
 /**

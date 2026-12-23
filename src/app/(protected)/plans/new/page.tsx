@@ -12,6 +12,7 @@ import {
 import { getActor } from '@/modules/platform/rbac/authorize';
 import { getSetting } from '@/modules/platform/settings/service';
 import { planRoadReady, roadPartsOfVersion } from '@/modules/wms/planning/road';
+import { factoryOfVersion, planFactoryReady } from '@/modules/wms/planning/factory';
 import { PlanEditor } from './plan-editor';
 
 export default async function NewPlanPage({
@@ -60,6 +61,7 @@ export default async function NewPlanPage({
       // editor#0): the URL alone said nothing, and the road part of a plan the
       // agent sent back was dropped from the resubmit without a word.
       const roadParts = version && road.on ? await roadPartsOfVersion(db, version.id) : new Map<string, number>();
+      const factoryLoads = version ? await factoryOfVersion(db, await planFactoryReady(), version.id) : [];
       resubmit = {
         planId: plan.id,
         originWarehouseId: plan.originWarehouseId,
@@ -70,6 +72,7 @@ export default async function NewPlanPage({
           .map((l) => ({ lotId: l.lotId, boxCount: l.plannedBoxCount })),
         crateIds: [...new Set(lines.map((l) => l.crateId).filter((id): id is string => !!id))],
         road: roadParts.size > 0,
+        factory: factoryLoads.map(({ pickupId, clientId, marking }) => ({ pickupId, clientId, marking })),
       };
     }
   }

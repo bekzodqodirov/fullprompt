@@ -1,6 +1,7 @@
 {
   "common": {
     "appName": "GSR LOGISTICS",
+    "downloadFile": "Download",
     "save": "Save",
     "cancel": "Cancel",
     "confirm": "Confirm",
@@ -389,7 +390,7 @@
       "none": "No data for the period.",
       "nobody": "No seller",
       "cargo": "cargo",
-      "upsale": "upsale",
+      "upsale": "upsale share",
       "note": "Cargo profit goes to the seller on the day of the receipt; upsale is already inside the cargo price and is not added.",
       "truncated": "upsale is incomplete — too many offers in the period.",
       "inactive": "inactive"
@@ -778,7 +779,9 @@
       "agent_work_hours": "Staff working hours (Tashkent time) as «09:00-19:00» — only the clock for passing a card to the deputy runs by them; the head always gets a card at once; the AI answers customers at any time. Changed on /suhbatlar/ai",
       "agent_work_days": "Working days as «1-6»: 1 — Monday … 7 — Sunday. A card of a day off goes to the head at once and to the deputy on the next working day; the AI answers customers every day. Changed on /suhbatlar/ai",
       "agent_turn_max_parts": "At most how many messages the AI sends in one reply (the AI’s text, a ready text and the waiting message count together). 1 to 3; 1 — always one message. Changed on /suhbatlar/ai",
-      "agent_holding_on": "Waiting message: whether the customer is sent «I’m checking this for you — I’ll write the answer here.» when the AI asks a colleague (only on a work number with «Sends by itself» on; no time is promised). Changed on /suhbatlar/ai"
+      "agent_holding_on": "Waiting message: whether the customer is sent «I’m checking this for you — I’ll write the answer here.» when the AI asks a colleague (only on a work number with «Sends by itself» on; no time is promised). Changed on /suhbatlar/ai",
+      "upsale_seller_pct": "Percent of the upsale the seller gets (1–100). Changing it recomputes unpaid shares; paid ones are untouched.",
+      "upsale_seller_pct_from": "Day the percent starts (YYYY-MM-DD). Offers made before it keep 100%. Empty = every unpaid offer."
     },
     "driverApp": "Driver app",
     "callsApp": "Calls app",
@@ -812,7 +815,9 @@
     "badValueEscalate": "Invalid value — a whole number 5 to 240 (minutes). Nothing was saved.",
     "badValueWorkHours": "Invalid value — write it as «09:00-19:00»: the start before the end, within one day. Nothing was saved.",
     "badValueWorkDays": "Invalid value — write it as «1-6»: from 1 (Monday) to 7 (Sunday), the first number not above the second. Nothing was saved.",
-    "badValueTurnParts": "Invalid value — a whole number 1 to 3. Nothing was saved."
+    "badValueTurnParts": "Invalid value — a whole number 1 to 3. Nothing was saved.",
+    "badValuePercent": "Enter a whole number from 1 to 100, e.g. 50.",
+    "badValueDay": "Enter a date as YYYY-MM-DD, or leave it empty."
   },
   "audit": {
     "title": "Audit log",
@@ -948,7 +953,8 @@
       "plate": "Plate number",
       "driverName": "Driver",
       "driverPhone": "Driver's phone",
-      "issueReturned": "Cargo taken back"
+      "issueReturned": "Cargo taken back",
+      "clientInvoice": "Client’s own invoice"
     },
     "aiSeller": "AI seller"
   },
@@ -1020,7 +1026,9 @@
       "workLine": "Receipts: {receipts} · calculations sealed: {sealed} · «Done» answers: {answered}",
       "advanceHint": "Advances and what you owe the company are in «{panel}» below.",
       "salaryNotDue": "not due this month yet",
-      "ftlLine": "FTL: {m3} m³ · {n} receipts — not in the KPI"
+      "ftlLine": "FTL: {m3} m³ · {n} receipts — not in the KPI",
+      "whichCargo": "Which cargo",
+      "upsaleFrom": "From which deals"
     },
     "notifMuteNewClient": "Address message for a new client",
     "notifMuteTaxRefund": "🧾 Tax refund (before leaving China)"
@@ -1314,6 +1322,8 @@
       "validation": "Check the data",
       "crate_not_available": "The crate is in another warehouse or already taken",
       "crate_on_another_plan": "The crate is already on another open plan",
+      "factory_gone": "This factory cargo can no longer be planned (the trip is closed or the cargo came) — reload the list",
+      "factory_taken": "This factory cargo is already in another truck’s plan",
       "plan_has_batch": "The plan is approved — cancel its batch instead",
       "plan_not_cancellable": "This plan cannot be cancelled",
       "reason_required": "Give a reason"
@@ -1553,7 +1563,8 @@
     "todoTnved": "No HS code",
     "tileContinuation": "continuation",
     "tileContinuationLine": "priced on {codes}",
-    "todoUnsplit": "Unsplit costs"
+    "todoUnsplit": "Unsplit costs",
+    "tabLenta": "Timeline"
   },
   "batches": {
     "title": "Batches",
@@ -1588,7 +1599,8 @@
       "batch_has_charges": "A client has already been charged for this batch",
       "batch_has_moved_boxes": "Its boxes have already moved on",
       "reason_required": "Give a reason",
-      "road_owed_open": "Press «Loading finished» first — the plan’s cargo is still on the road"
+      "road_owed_open": "Press «Loading finished» first — the plan’s cargo is still on the road",
+      "factory_owed_open": "Press «Loading finished» first — the plan’s factory cargo has not come yet"
     },
     "startUnloading": "Unloading (scan)",
     "transitReport": "In transit",
@@ -1769,10 +1781,13 @@
       "capped": "Showing the {n} oldest trucks.",
       "filters": "Filter",
       "loadedNoPlan": "Loaded {boxes} boxes · {cargo}",
-      "roadOwed": "+{n} from the road"
+      "roadOwed": "+{n} from the road",
+      "factoryOwed": "+{n} from factories"
     },
     "finishSummaryRoad": "{n} did not come from the road",
+    "finishSummaryFactory": "did not come from the factory: {cargo}",
     "roadOwedLine": "Awaited from the road: {lot} · {n} cartons ({trucks})",
+    "factoryOwedLine": "Awaited from the factory: {cargo} · {n} cartons ({trip})",
     "number": {
       "stateReturned": "♻️ Number {number} came back — the next truck gets it",
       "stateReturnedTaken": "♻️ Number {number} came back, but then truck {name} took it on the road — no other truck will get it now",
@@ -1853,7 +1868,8 @@
       "forbidden": "No access."
     },
     "roadNotLanded": "This carton is still on truck {truck} — receive it at the unloading first",
-    "roadOwedLine": "Awaited from the road: {lot} · {n} cartons ({trucks})"
+    "roadOwedLine": "Awaited from the road: {lot} · {n} cartons ({trucks})",
+    "factoryOwedLine": "Awaited from the factory: {cargo} · {n} cartons ({trip})"
   },
   "unloading": {
     "title": "Unloading",
@@ -2786,7 +2802,8 @@
     "gapFreightHeld": "{count, plural, one {# freight cost} other {# freight costs}} ({usd}) not split over the truck cargo by the tariff — in this report, but in no client's landed cost.",
     "gapFreightHeldHint": "Saved but not split by the tariff: once the lot is fixed or through «Split method» it splits and joins the clients' landed cost by itself — do not void it. The reason is on the truck's cost sheet.",
     "clientFreightHeldNote": "Of which {usd} ({count, plural, one {# cost} other {# costs}}) is freight not split by the tariff: once the lot is fixed or through «Split method» it splits onto the clients by itself; do not void it.",
-    "balUnpricedPickupClosed": "A closed factory trip's costs on no box ({count} of them, ${usd}) — its receipt was voided, or the trip closed with no cargo. Link the real receipt to the trip from the receipt card or, if no cargo came, void the cost; until then they lower the net position."
+    "balUnpricedPickupClosed": "A closed factory trip's costs on no box ({count} of them, ${usd}) — its receipt was voided, or the trip closed with no cargo. Link the real receipt to the trip from the receipt card or, if no cargo came, void the cost; until then they lower the net position.",
+    "sarflar": "Where the money went"
   },
   "lidChat": {
     "mark": "Lead",
@@ -5034,11 +5051,10 @@
     "clientsShort": "clients",
     "partnerDebt": "Partners",
     "monthMoney": "Month: charged / paid (net)",
-    "cargo": "Cargo",
-    "stock": "In stock",
-    "onRoad": "On the road",
+    "cargo": "Cargo in China, not loaded",
+    "chinaBoxes": "Boxes",
+    "chinaLoading": "Being loaded",
     "todayReceipts": "Today's receipts",
-    "trucksShort": "trucks",
     "sales": "Sales",
     "otherCurrency": "in other currencies",
     "monthDecided": "This month",
@@ -5116,7 +5132,11 @@
     "fifoNotComputed": "Ran out of time checking — reload the page",
     "notComputedPage": "For some jobs the cargo payment could not be checked in time — they are not offered for payout. Reload the page.",
     "paidRule": "A share is paid once the deal's cargo and the prices written on the deal are paid for. The client's money settles the oldest debt first (the KPI rule).",
-    "cargoFtl": "🚛 FTL"
+    "cargoFtl": "🚛 FTL",
+    "shareOf": "Upsale {gross} × {pct}% = {share}",
+    "fromDeal": "Deal:",
+    "fromCargo": "Which cargo: {n} receipts",
+    "shareRule": "The seller gets a set percent of the upsale (the percent is on each row)."
   },
   "sellerReport": {
     "title": "Sellers: results",
@@ -6057,7 +6077,8 @@
     "salaryUnknown": "the salary could not be read",
     "salaryInactive": "Marked as left — no new salary can be set. If they are back, press «Reactivate» above.",
     "salaryInactiveLogin": "Marked as left — no new salary can be set. If they are back, an admin reactivates them under «Administration → Employees».",
-    "ftlLine": "FTL: {m3} m³ · {n} receipts — not in the KPI"
+    "ftlLine": "FTL: {m3} m³ · {n} receipts — not in the KPI",
+    "whichCargo": "Which cargo"
   },
   "calcSheet": {
     "group": "Group",
@@ -6677,7 +6698,38 @@
       "forbidden": "The accountant marks this.",
       "notFound": "Record not found — reload the page.",
       "notATwin": "These records are no longer a pair — reload the page."
-    }
+    },
+    "pmTitle": "Money with counterparties",
+    "pmNote": "Not part of «Total cost»: a cost taken on credit is counted the day it is entered, so paying the debt is not a second one.",
+    "pmGave": "Paid out",
+    "pmGot": "Received",
+    "pmCharged": "New cost (on credit)",
+    "pmDirect": "Client paid directly",
+    "pmBalance": "Owed now",
+    "pmDebts": "Owed now",
+    "pmDebtsBoth": "we owe ${ours} · owed to us ${theirs}",
+    "pmWeOwe": "we owe ${amount}",
+    "pmTheyOwe": "owes us ${amount}",
+    "pmEven": "settled",
+    "pmMore": "{count} more counterparties",
+    "pmMoves": "Money entries",
+    "pmStaffHidden": "Staff accounts are not shown here and are not in the totals.",
+    "clientsIn": "Received from clients",
+    "clientsInCount": "{count} payments",
+    "clientsRefunds": "Returned to clients",
+    "clientsInNote": "Money a client paid straight to a counterparty is not in this figure — it stands apart above.",
+    "clientsInLink": "Payments register",
+    "fPartner": "Counterparty",
+    "found": "Found by the filter",
+    "foundCount": "{count} entries",
+    "foundRows": "Show the entries",
+    "foundNote": "The totals below are the whole period's; the filter does not change them.",
+    "xSheetPartners": "Counterparties",
+    "xSheetMoves": "Counterparty money",
+    "xDirection": "Direction",
+    "xKassa": "Till",
+    "xClient": "Client",
+    "xNote": "Note"
   },
   "staffGroup": {
     "title": "Team group",
@@ -7362,6 +7414,26 @@
     "line": "🧾 Tax refund prixods on this truck: {n} — {codes}. Are their papers ready?",
     "moved": "Changed just now —"
   },
+  "clientInvoice": {
+    "label": "Invoice",
+    "no": "On our invoice",
+    "chip": "Client’s own invoice",
+    "tick": "Client gives the invoice",
+    "untick": "Remove the mark",
+    "missing": "The client’s invoice is not uploaded yet",
+    "papersSent": "{code} papers went to the agent on {day} — if you change this, download the invoice again and resend it.",
+    "truckTitle": "Clients’ own invoices",
+    "truckHint": "The client clears these receipts himself; they are not on our invoice.",
+    "truckMissing": "📄 Receipts without the client’s invoice: {n} — {codes}",
+    "errors": {
+      "not_allowed": "The logist, the customs manager or this receipt’s own seller sets this mark (not the warehouse), and only on a confirmed receipt that is not voided.",
+      "not_found": "Receipt not found.",
+      "server_behind": "The server is behind — an administrator must run the migrations.",
+      "validation": "Invalid value.",
+      "forbidden": "Not allowed.",
+      "busy": "Busy right now — press again in a moment."
+    }
+  },
   "bitimsiz": {
     "title": "Cargo with no deal / no calculation",
     "hint": "Cargo in the warehouses: not attached to a deal (❌), or the deal’s price did not come from a VED calculation (⚠️). ⏳ — being calculated by the VED, not counted.",
@@ -7486,5 +7558,122 @@
       "lead_closed": "The lead is closed.",
       "error": "Error — try again."
     }
+  },
+  "sellerCargo": {
+    "title": "{name}: cargo brought",
+    "period": "Received",
+    "show": "Show",
+    "hint": "Receipts by the day the warehouse received them. The total equals the KPI's m³ and kg. “Paid” is cargo the client has paid for; the KPI is paid on it.",
+    "kpi": "Cargo the KPI counts",
+    "ftl": "🚛 FTL — whole truck (no KPI)",
+    "total": "Total: {n} receipts · {m3} m³ · {kg} kg",
+    "boxes": "{n} boxes",
+    "paid": "Paid",
+    "unpaid": "Not paid",
+    "paidPart": "Partly paid: {m3} m³",
+    "unmeasured": "kg or m³ missing",
+    "paidUnknown": "Ran out of time checking whether the cargo is paid for — refresh the page.",
+    "none": "No cargo in this period"
+  },
+  "batchLenta": {
+    "filterAll": "All",
+    "filterNotes": "Notes",
+    "filterHistory": "History",
+    "noteLabel": "Write a note",
+    "notePlaceholder": "What happened? Write it down to remember later…",
+    "noteHint": "Nobody is notified. If you need an answer, use the questions on the contents tab.",
+    "save": "Save",
+    "pinned": "Pinned notes",
+    "pin": "Pin",
+    "unpin": "Unpin",
+    "delete": "Delete",
+    "deleteSure": "Yes, delete",
+    "cancel": "No",
+    "files": "Truck files",
+    "filesEmpty": "No files yet",
+    "receiptFiles": "Files of the receipts aboard",
+    "empty": "Nothing yet",
+    "older": "Earlier ({n})",
+    "system": "System",
+    "behind": "Notes are unavailable: the server is updating",
+    "errors": {
+      "not_found": "Not found, refresh the page",
+      "forbidden": "You are not allowed to do this",
+      "empty": "Write something first",
+      "too_long": "Too long, up to 4000 characters",
+      "validation": "Invalid data, refresh the page",
+      "server_behind": "The server is updating, try again soon. Your text is kept.",
+      "offline": "No answer from the server, press again. Your text is kept.",
+      "unauthenticated": "Session expired, sign in again"
+    },
+    "lines": {
+      "opened": "Truck opened: {from} → {to}",
+      "arrived": "Arrived: {to}",
+      "plate": "Plate entered: {to}",
+      "plateChanged": "Plate changed: {from} → {to}",
+      "plateCleared": "Plate removed: {from}",
+      "driver": "Driver: {who}",
+      "driverCleared": "Driver details removed",
+      "loadRemoved": "{n} boxes taken off the truck",
+      "loadingDone": "Loading finished: {n} boxes{short, plural, =0 {} other {, # short}}",
+      "departed": "Departed: {n} boxes",
+      "unloaded": "Unloading finished{missing, plural, =0 {} other {, # boxes missing}}",
+      "closed": "Truck closed",
+      "cancelled": "Truck cancelled",
+      "countLoad": "Loaded by count: {lots}",
+      "crateLoad": "Crate loaded: {code}",
+      "countAccept": "Accepted by count: {lots}",
+      "countUndone": "Count acceptance undone: {lots}",
+      "crateAccept": "Crate accepted: {code}",
+      "bulkUnload": "{n} boxes accepted at once",
+      "missingFound": "Missing boxes found: {lot} — {n}",
+      "missingAtOrigin": "Missing boxes were at the origin: {lot} — {n}",
+      "missingLost": "Written off as lost on the road: {lot} — {n}",
+      "position": "Position set by hand",
+      "checkpoint": "Marked: {pin}",
+      "checkpointOff": "Place mark removed",
+      "renamed": "Renamed: {from} → {to}",
+      "numberReleased": "Number {code} released, now {to}",
+      "rerouted": "Destination changed: {from} → {to}",
+      "sentToAgent": "Papers sent to the agent",
+      "sentToAgentOff": "«Sent to the agent» mark removed",
+      "customsFirm": "Customs firm: {firm}",
+      "customsByClient": "The client clears customs",
+      "customsNone": "Customs firm removed",
+      "customsCleared": "Customs cleared",
+      "customsClearedOff": "«Customs cleared» mark removed",
+      "profitOn": "Added to truck profit",
+      "profitOff": "Removed from truck profit",
+      "noteDeleted": "A note by {author} was deleted",
+      "fileAdded": "File added: {name}",
+      "fileDeleted": "File deleted: {name}",
+      "cost": "Cost: {type} — {amount}",
+      "costVoided": "Cost voided: {type} — {amount}",
+      "price": "Price set: {client} — {amount}",
+      "priceVoided": "Price voided: {client} — {amount}",
+      "other": "Changed: {what}"
+    }
+  },
+  "planFactory": {
+    "title": "Coming from factories ({n})",
+    "hint": "Tick it, and when the cargo is received at this warehouse it is assigned to this truck by itself.",
+    "whole": "The whole trip",
+    "notLeft": "not left yet",
+    "onRoad": "on the road",
+    "arrived": "arrived",
+    "taken": "in the plan of {truck}",
+    "kgUnknown": "kg unknown",
+    "m3Unknown": "m³ unknown",
+    "bothUnknown": "kg/m³ unknown",
+    "kgPartly": "kg unknown for {n} cartons",
+    "m3Partly": "m³ unknown for {n} cartons",
+    "totalUnknown": "The factory cargo’s kg/m³ are incomplete — the total holds only what is known",
+    "failed": "The factory trips did not load",
+    "cardTitle": "Coming from factories",
+    "promised": "{n} cartons",
+    "awaited": "{n} awaited",
+    "came": "{n} came",
+    "missed": "{n} did not come",
+    "missedHint": "Cargo that did not come can go into the next plan."
   }
 }

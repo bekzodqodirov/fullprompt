@@ -106,7 +106,7 @@ export type WriteDraftResult =
   | { kind: 'already_priced'; draftId: string };
 
 /**
- * Every kind a draft may be WRITTEN with (`agent_drafts.kind`) — the code's closed list for that column. 0155 admits
+ * Every kind a draft may be WRITTEN with (`agent_drafts.kind`) — the code's closed list for that column. 0158 admits
  * three more a later stage was promised — `followup` and `greeting` (stage 8), `reminder` (no writer planned) —
  * RESERVED until their stage: `tests/unit/agent-engine-reserved.test.ts` holds this list against the migration's.
  */

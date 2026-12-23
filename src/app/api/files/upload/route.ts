@@ -1,9 +1,12 @@
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { requireActor, AuthError } from '@/modules/platform/rbac/authorize';
+import { mayOpenBatchCard, mayWriteBatchLenta } from '@/modules/wms/batches/card-door';
 import { db } from '@/modules/platform/db/client';
-import { broadcasts, pickupStops, receipts, staffNotes } from '@/modules/platform/db/schema';
+import { batches, broadcasts, pickupStops, receipts, staffNotes } from '@/modules/platform/db/schema';
 import { mayReadReceipt } from '@/modules/wms/receipts/read-door';
+import { mayAddClientInvoice } from '@/modules/wms/receipts/client-invoice';
+import { CLIENT_INVOICE_TYPE } from '@/modules/wms/receipts/client-invoice-words';
 import { mayAddReceiptFiles, recordReceiptFile } from '@/modules/wms/receipts/files-door';
 import { BROADCAST_ENTITY_TYPE, mayBroadcast } from '@/modules/platform/broadcast/service';
 import { PICKUP_WRITE } from '@/modules/wms/pickups/service';
@@ -43,6 +46,10 @@ import {
 const ATTACHABLE = [
   'receipt',
   'receipt_lot',
+  // 'client_invoice': the invoice a prixod's client gives himself (0155) —
+  // entityId is the PRIXOD. Per-record below: the mark's own door, and only
+  // while the mark stands.
+  CLIENT_INVOICE_TYPE,
   'crate',
   'handover',
   'custom_field',
@@ -124,6 +131,20 @@ export async function POST(request: Request) {
     }
   }
 
+  // A truck's files stand in its «Lenta» (docs/PARTIYA-LENTA.md): the card's
+  // own warehouse fence, then whoever writes there — or fills the truck's own
+  // «Mashina» data, who could attach from «Bojxona» before the tab existed.
+  if (meta.data.entityType === 'batch') {
+    const batch = await db.query.batches.findFirst({
+      where: eq(batches.id, meta.data.entityId),
+      columns: { originWarehouseId: true, destWarehouseId: true },
+    });
+    const may = mayWriteBatchLenta(actor) || actor.permissions.has('batches.vehicle_info');
+    if (!batch || !may || !mayOpenBatchCard(actor, batch)) {
+      return Response.json({ error: 'forbidden' }, { status: 403 });
+    }
+  }
+
   // A prixod's files now back the customs papers (lot tarkibi: the client's
   // packing list a composition cites), and any login could add one to any
   // prixod. A receipt that EXISTS asks the receipt card's own read door; one
@@ -160,6 +181,10 @@ export async function POST(request: Request) {
   // warehouse (`receipts.edit`) goes on adding a missed carton photo as a
   // photo (§3.3, the owner's «4 b»).
   const asPaper = receiptTarget?.confirmed === true && !actor.permissions.has('receipts.edit');
+
+  if (meta.data.entityType === CLIENT_INVOICE_TYPE && !(await mayAddClientInvoice(actor, meta.data.entityId))) {
+    return Response.json({ error: 'forbidden' }, { status: 403 });
+  }
 
   if (meta.data.entityType === 'pickup_stop') {
     const stop = await db.query.pickupStops.findFirst({

@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { aliasedTable } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
+import { factoryMissedSql, planFactoryReady } from '../planning/factory';
 import { planRoadReady, roadMissedSql } from '../planning/road';
 import { resolvePeriod } from '../accounting/period';
 import { riderLoad } from '../batches/riders';
@@ -18,9 +19,10 @@ import {
 import { COUNT_REASONS } from '../scanning/count-rules';
 import { landedHereDaySql } from '../documents/arrivals';
 import { heldFreightSql } from '../costing/service';
-import { lotRuShownSql } from '../receipts/lot-name';
+import { lotRuShownSql, lotZhShownSql } from '../receipts/lot-name';
 import { withoutJit } from '../../platform/db/no-jit';
 import { addDays, calendarDaysBetween, tashkentDay } from '../../platform/time/tashkent';
+import { goodsPairText } from '../../platform/text/goods-pair';
 
 /**
  * Read models for the M6 dashboard + §13 reports. Every query takes an
@@ -54,12 +56,16 @@ export interface WarehouseFillRow {
   /** NULL = nobody has entered one. A missing capacity is not a full one. */
   capacityM3: number | null;
   occupiedM3: number;
+  /** The same cartons in kilos. */
+  occupiedKg: number;
   /** null when there is no capacity to be a percentage OF. */
   pct: number | null;
   /** Days the OLDEST carton standing here has been standing here. */
   oldestDays: number | null;
   /** How many of them are past `stale_stock_days` — one number is a dead signal. */
   staleCount: number;
+  /** ISO country, upper case — the owner's home draws China's rows alone. */
+  country: string;
 }
 
 /**
@@ -122,18 +128,21 @@ export async function warehouseFill(
   // copies this replaced, which ran with JIT on the dashboard every render.
   const rows = (await withoutJit((exec) =>
     exec.execute(sql`
-    SELECT w.id, w.code, w.capacity_m3,
+    SELECT w.id, w.code, w.capacity_m3, upper(w.country) AS country,
            coalesce(f.occupied, 0) AS occupied,
+           coalesce(f.kg, 0) AS kg,
            (${today}::date - f.oldest_day) AS oldest_days,
            coalesce(f.stale, 0) AS stale
       FROM warehouses w
       LEFT JOIN LATERAL (
         SELECT count(*) AS cartons,
                sum(l.m3) AS occupied,
+               sum(l.kg) AS kg,
                min(l.landed_day) AS oldest_day,
                count(*) FILTER (WHERE l.landed_day <= ${staleOn}::date) AS stale
           FROM (
             SELECT rl.total_volume_m3 / rl.box_count AS m3,
+                   rl.total_weight_kg / rl.box_count AS kg,
                    ${landedHereDaySql('b')} AS landed_day
               FROM boxes b
               JOIN receipt_lots rl ON rl.id = b.lot_id
@@ -148,7 +157,9 @@ export async function warehouseFill(
     id: string;
     code: string;
     capacity_m3: string | null;
+    country: string;
     occupied: string | number;
+    kg: string | number;
     oldest_days: number | string | null;
     stale: number | string;
   }[];
@@ -160,9 +171,11 @@ export async function warehouseFill(
       code: r.code,
       capacityM3,
       occupiedM3,
+      occupiedKg: Math.round(Number(r.kg)),
       pct: capacityM3 && capacityM3 > 0 ? Math.round((occupiedM3 / capacityM3) * 100) : null,
       oldestDays: r.oldest_days === null ? null : Number(r.oldest_days),
       staleCount: Number(r.stale ?? 0),
+      country: r.country,
     };
   });
 }
@@ -438,7 +451,7 @@ export async function landedCostByLot(clientId: string | null) {
     .select({
       lotId: receiptLots.id,
       letter: receiptLots.letter,
-      productNameZh: receiptLots.productNameZh,
+      productNameZh: sql<string>`${lotZhShownSql(sql`${receiptLots}`)}`,
       productNameRu: sql<string | null>`${lotRuShownSql(sql`${receiptLots}`)}`,
       // What is written on the carton — how unclaimed cargo is told apart,
       // where the letter alone repeats from prixod to prixod.
@@ -510,7 +523,7 @@ export async function stockAging(warehouseIds?: string[], asOf: Date = new Date(
     async (exec) =>
       (await exec.execute(sql`
         SELECT w.code AS wh_code, c.client_code, r.unclaimed_marking AS marking,
-               rl.letter, rl.product_name_zh, ${lotRuShownSql(sql.raw('rl'))} AS shown_name_ru,
+               rl.letter, ${lotZhShownSql(sql.raw('rl'))} AS product_name_zh, ${lotRuShownSql(sql.raw('rl'))} AS shown_name_ru,
                count(*)::int AS box_count,
                sum(rl.total_weight_kg / rl.box_count) AS kg,
                sum(rl.total_volume_m3 / rl.box_count) AS m3,
@@ -543,7 +556,7 @@ export async function stockAging(warehouseIds?: string[], asOf: Date = new Date(
       return {
         whCode: r.wh_code,
         code: `${r.client_code ?? r.marking ?? '?'}-${r.letter ?? ''}`,
-        product: `${r.product_name_zh}${r.shown_name_ru ? ` (${r.shown_name_ru})` : ''}`,
+        product: goodsPairText(r.product_name_zh, r.shown_name_ru),
         // The two halves apart, for the page's cell: a `truncate` over the
         // joined string cuts the «+N» of a tarkib's label first.
         productNameZh: r.product_name_zh,
@@ -580,6 +593,8 @@ export async function batchRegister(warehouseIds?: string[]) {
   // «as a short-loaded carton is today» — counted in ⤵️ beside the cartons
   // given back, from the line's durable `road_missed` (docs/YOLDAGI-YUK.md §9).
   const roadMissed = roadMissedSql(await planRoadReady(), sql`${batches.id}`);
+  // Factory cargo the loading ended without (0156) is short for the same reason.
+  const factoryMissed = factoryMissedSql(await planFactoryReady(), sql`${batches.id}`);
   const rows = await db
     .select({
       id: batches.id,
@@ -593,7 +608,7 @@ export async function batchRegister(warehouseIds?: string[]) {
       short: sql<number>`(
         SELECT count(DISTINCT bm.box_id) FROM box_movements bm
         WHERE bm.ref_type = 'batch' AND bm.ref_id = ${batches.id} AND bm.cause = 'short_loaded'
-      ) + ${roadMissed}`,
+      ) + ${roadMissed} + ${factoryMissed}`,
       // Cartons that went on beyond the plan AND ride it — distinct, over the
       // truck's real cargo (0112, decision 25): an office count dialled down
       // keeps its scan events, so the history alone counts cartons that came
@@ -822,7 +837,7 @@ export async function clientHistory(clientId: string) {
     .select({
       lotId: receiptLots.id,
       letter: receiptLots.letter,
-      productNameZh: receiptLots.productNameZh,
+      productNameZh: sql<string>`${lotZhShownSql(sql`${receiptLots}`)}`,
       productNameRu: sql<string | null>`${lotRuShownSql(sql`${receiptLots}`)}`,
       boxCount: receiptLots.boxCount,
       receivedAt: receipts.receivedAt,

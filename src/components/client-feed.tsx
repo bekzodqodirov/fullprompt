@@ -438,8 +438,7 @@ export function FeedRow({
               <a
                 key={file.id}
                 href={`/api/attachments/${file.id}`}
-                target="_blank"
-                rel="noreferrer"
+                download
                 className="max-w-48 truncate rounded-lg bg-surface-raised px-2 py-1 text-xs font-semibold hover:underline"
               >
                 📎 {file.name}

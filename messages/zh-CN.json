@@ -1,6 +1,7 @@
 {
   "common": {
     "appName": "GSR LOGISTICS",
+    "downloadFile": "下载",
     "save": "保存",
     "cancel": "取消",
     "confirm": "确认",
@@ -389,7 +390,7 @@
       "none": "该期间无数据。",
       "nobody": "无销售员",
       "cargo": "货物",
-      "upsale": "upsale",
+      "upsale": "加价提成",
       "note": "货物利润记在收货当天的销售员名下；upsale已包含在货价中，不再相加。",
       "truncated": "upsale不完整——该期间报价过多。",
       "inactive": "已停用"
@@ -778,7 +779,9 @@
       "agent_work_hours": "员工工作时间（塔什干时间），格式为「09:00-19:00」——只有把卡片转给副手的计时按此进行；负责人总是立即收到卡片；AI 随时回复客户。在 /suhbatlar/ai 修改",
       "agent_work_days": "工作日，格式为「1-6」：1 — 星期一 … 7 — 星期日。休息日的卡片立即发给负责人，副手则在下一个工作日收到；AI 每天都回复客户。在 /suhbatlar/ai 修改",
       "agent_turn_max_parts": "AI 一次回复最多发送几条消息（AI 正文、现成文本和等待消息一起计算）。1 至 3；1 — 始终一条消息。在 /suhbatlar/ai 修改",
-      "agent_holding_on": "等待消息：AI 询问同事时，是否自动告诉客户正在确认、答案会写在这里（仅限已开启「自动发送」的工作号码；不承诺时间）。在 /suhbatlar/ai 修改"
+      "agent_holding_on": "等待消息：AI 询问同事时，是否自动告诉客户正在确认、答案会写在这里（仅限已开启「自动发送」的工作号码；不承诺时间）。在 /suhbatlar/ai 修改",
+      "upsale_seller_pct": "销售获得加价的百分比（1–100）。修改后未支付的提成会重新计算，已支付的不变。",
+      "upsale_seller_pct_from": "比例生效日期（YYYY-MM-DD）。此前的报价仍按 100%。留空表示适用于所有未支付的报价。"
     },
     "driverApp": "司机应用",
     "callsApp": "通话应用",
@@ -812,7 +815,9 @@
     "badValueEscalate": "值无效 — 请填写 5 至 240 的整数（分钟）。未保存任何内容。",
     "badValueWorkHours": "值无效 — 请按「09:00-19:00」格式填写：开始早于结束，且在同一天内。未保存任何内容。",
     "badValueWorkDays": "值无效 — 请按「1-6」格式填写：1（星期一）至 7（星期日），第一个数不大于第二个。未保存任何内容。",
-    "badValueTurnParts": "值无效 — 请填写 1 至 3 的整数。未保存任何内容。"
+    "badValueTurnParts": "值无效 — 请填写 1 至 3 的整数。未保存任何内容。",
+    "badValuePercent": "请输入 1 到 100 的整数，例如 50。",
+    "badValueDay": "请按 YYYY-MM-DD 输入日期，或留空。"
   },
   "audit": {
     "title": "审计日志",
@@ -948,7 +953,8 @@
       "plate": "车牌号",
       "driverName": "司机",
       "driverPhone": "司机电话",
-      "issueReturned": "退回货物"
+      "issueReturned": "退回货物",
+      "clientInvoice": "客户自带发票"
     },
     "aiSeller": "AI 销售"
   },
@@ -1020,7 +1026,9 @@
       "workLine": "入库：{receipts} · 已封存核算：{sealed} · 「完成」答复：{answered}",
       "advanceHint": "预支款及欠公司款项见下方「{panel}」。",
       "salaryNotDue": "本月尚未到付款期",
-      "ftlLine": "FTL：{m3} 立方 · {n} 张收货单 — 不计入 KPI"
+      "ftlLine": "FTL：{m3} 立方 · {n} 张收货单 — 不计入 KPI",
+      "whichCargo": "哪些货物",
+      "upsaleFrom": "来自哪些订单"
     },
     "notifMuteNewClient": "新客户地址消息",
     "notifMuteTaxRefund": "🧾 退税（离开中国前）"
@@ -1314,6 +1322,8 @@
       "validation": "请检查数据",
       "crate_not_available": "木箱不在此仓库或已被占用",
       "crate_on_another_plan": "木箱已在另一份未结计划中",
+      "factory_gone": "该工厂货物已不能列入计划（车次已结束或货物已到）——请刷新列表",
+      "factory_taken": "该工厂货物已在另一辆车的计划中",
       "plan_has_batch": "计划已批准，请取消其批次",
       "plan_not_cancellable": "此计划无法取消",
       "reason_required": "请填写原因"
@@ -1553,7 +1563,8 @@
     "todoTnved": "无海关编码",
     "tileContinuation": "续运",
     "tileContinuationLine": "价格在 {codes}",
-    "todoUnsplit": "未分摊费用"
+    "todoUnsplit": "未分摊费用",
+    "tabLenta": "动态"
   },
   "batches": {
     "title": "车次",
@@ -1588,7 +1599,8 @@
       "batch_has_charges": "该批次已向客户计费",
       "batch_has_moved_boxes": "箱子已进入下一环节",
       "reason_required": "请填写原因",
-      "road_owed_open": "请先点“装车完成”——计划中的货物还在途中"
+      "road_owed_open": "请先点“装车完成”——计划中的货物还在途中",
+      "factory_owed_open": "请先点“装车完成”——计划中的工厂货物尚未到"
     },
     "startUnloading": "卸货（扫码）",
     "transitReport": "在途",
@@ -1769,10 +1781,13 @@
       "capped": "仅显示最早的 {n} 辆车。",
       "filters": "筛选",
       "loadedNoPlan": "已装 {boxes}箱 · {cargo}",
-      "roadOwed": "+{n} 在途"
+      "roadOwed": "+{n} 在途",
+      "factoryOwed": "+{n} 来自工厂"
     },
     "finishSummaryRoad": "{n} 箱在途未到",
+    "finishSummaryFactory": "工厂货物未到：{cargo}",
     "roadOwedLine": "在途待到：{lot} · {n} 箱（{trucks}）",
+    "factoryOwedLine": "等待工厂货物：{cargo} · {n} 箱（{trip}）",
     "number": {
       "stateReturned": "♻️ 编号 {number} 已收回 — 下一辆车将使用它",
       "stateReturnedTaken": "♻️ 编号 {number} 曾已收回，但之后车辆 {name} 在途中使用了它 — 不会再分配给其他车辆",
@@ -1853,7 +1868,8 @@
       "forbidden": "无权限。"
     },
     "roadNotLanded": "这箱还在 {truck} 车上——请先在卸车时收货",
-    "roadOwedLine": "在途待到：{lot} · {n} 箱（{trucks}）"
+    "roadOwedLine": "在途待到：{lot} · {n} 箱（{trucks}）",
+    "factoryOwedLine": "等待工厂货物：{cargo} · {n} 箱（{trip}）"
   },
   "unloading": {
     "title": "卸货",
@@ -2786,7 +2802,8 @@
     "gapFreightHeld": "{count, plural, other {# 笔运费}}（{usd}）尚未按运价分摊到车辆货物——计入了本报表，但没有进入任何客户的成本。",
     "gapFreightHeldHint": "已保存但尚未按运价分摊：修正批次或通过「分摊方式」后会自动分摊并计入客户成本——请勿作废。原因见该车的费用页。",
     "clientFreightHeldNote": "其中 {usd}（{count, plural, other {# 笔}}）是未按运价分摊的运费：修正批次或通过「分摊方式」后会自动分摊到客户；请勿作废。",
-    "balUnpricedPickupClosed": "已关闭的工厂提货有 {count} 笔费用（${usd}）未落在任何箱子上——其入库单已作废，或提货关闭时没有货物。请在入库单卡片上把真正的入库单关联到该提货，若没有货物则作废该费用；在此之前它们会降低净头寸。"
+    "balUnpricedPickupClosed": "已关闭的工厂提货有 {count} 笔费用（${usd}）未落在任何箱子上——其入库单已作废，或提货关闭时没有货物。请在入库单卡片上把真正的入库单关联到该提货，若没有货物则作废该费用；在此之前它们会降低净头寸。",
+    "sarflar": "钱花到哪里了"
   },
   "lidChat": {
     "mark": "线索",
@@ -5034,11 +5051,10 @@
     "clientsShort": "客户",
     "partnerDebt": "合作方",
     "monthMoney": "本月：应收 / 已收（净额）",
-    "cargo": "货物",
-    "stock": "库存",
-    "onRoad": "在途",
+    "cargo": "中国仓库未装车货物",
+    "chinaBoxes": "箱数",
+    "chinaLoading": "正在装车",
     "todayReceipts": "今日入库",
-    "trucksShort": "辆",
     "sales": "销售",
     "otherCurrency": "其他币种",
     "monthDecided": "本月",
@@ -5116,7 +5132,11 @@
     "fifoNotComputed": "核对超时——请刷新页面",
     "notComputedPage": "部分业务的货物付款未能及时核对——未列入待支付。请刷新页面。",
     "paidRule": "交易货物及记在交易上的价格付清后才支付提成。客户的付款从最早的欠款开始冲抵（KPI 规则）。",
-    "cargoFtl": "🚛 FTL"
+    "cargoFtl": "🚛 FTL",
+    "shareOf": "加价 {gross} × {pct}% = {share}",
+    "fromDeal": "订单：",
+    "fromCargo": "对应货物：{n} 个入库单",
+    "shareRule": "销售按设定比例获得加价提成（每行标明比例）。"
   },
   "sellerReport": {
     "title": "销售业绩",
@@ -6057,7 +6077,8 @@
     "salaryUnknown": "工资读取失败",
     "salaryInactive": "已标记为离职——不能设置新工资。如已回来，请点击上方的「重新启用」。",
     "salaryInactiveLogin": "已标记为离职——不能设置新工资。如已回来，由管理员在「管理 → 员工」中重新启用。",
-    "ftlLine": "FTL：{m3} 立方 · {n} 张收货单 — 不计入 KPI"
+    "ftlLine": "FTL：{m3} 立方 · {n} 张收货单 — 不计入 KPI",
+    "whichCargo": "哪些货物"
   },
   "calcSheet": {
     "group": "分组",
@@ -6677,7 +6698,38 @@
       "forbidden": "由会计标记。",
       "notFound": "未找到记录——请刷新页面。",
       "notATwin": "这两条记录已不再配对——请刷新页面。"
-    }
+    },
+    "pmTitle": "与往来单位的资金",
+    "pmNote": "这些钱不计入「支出合计」：赊账费用在录入当天已计入，还款不是第二笔支出。",
+    "pmGave": "付出",
+    "pmGot": "收到",
+    "pmCharged": "新增费用（赊账）",
+    "pmDirect": "客户直接支付",
+    "pmBalance": "当前欠款",
+    "pmDebts": "当前欠款",
+    "pmDebtsBoth": "我方欠 ${ours} · 欠我方 ${theirs}",
+    "pmWeOwe": "我方欠 ${amount}",
+    "pmTheyOwe": "欠我方 ${amount}",
+    "pmEven": "无欠款",
+    "pmMore": "另有 {count} 个往来单位",
+    "pmMoves": "资金明细",
+    "pmStaffHidden": "员工账户不在此显示，也不计入合计。",
+    "clientsIn": "客户付款",
+    "clientsInCount": "{count} 笔付款",
+    "clientsRefunds": "退还客户",
+    "clientsInNote": "客户直接付给往来单位的钱不含在内——见上方单独一项。",
+    "clientsInLink": "付款明细",
+    "fPartner": "往来单位",
+    "found": "筛选结果",
+    "foundCount": "{count} 条记录",
+    "foundRows": "查看明细",
+    "foundNote": "下方总数为整个期间，不随筛选变化。",
+    "xSheetPartners": "往来单位",
+    "xSheetMoves": "往来单位资金",
+    "xDirection": "方向",
+    "xKassa": "现金账户",
+    "xClient": "客户",
+    "xNote": "备注"
   },
   "staffGroup": {
     "title": "团队群",
@@ -7362,6 +7414,26 @@
     "line": "🧾 本车有 {n} 张退税收货单：{codes}。单据准备好了吗？",
     "moved": "刚刚有变化 —"
   },
+  "clientInvoice": {
+    "label": "发票",
+    "no": "在我方发票中",
+    "chip": "客户自带发票",
+    "tick": "客户自己提供发票",
+    "untick": "取消标记",
+    "missing": "客户发票尚未上传",
+    "papersSent": "{code} 的单据已于 {day} 发给代理 — 如需更改，请重新下载发票并重新发送。",
+    "truckTitle": "客户自带的发票",
+    "truckHint": "这些入库由客户自行清关，不列入我方发票。",
+    "truckMissing": "📄 {n} 个入库尚未上传客户发票：{codes}",
+    "errors": {
+      "not_allowed": "该标记由物流、报关人员或该入库的销售设置（仓库不可设置），且仅限已确认、未作废的入库。",
+      "not_found": "找不到收货单。",
+      "server_behind": "服务器未更新 — 管理员需要运行迁移。",
+      "validation": "值无效。",
+      "forbidden": "无权限。",
+      "busy": "当前繁忙 — 请稍后再按。"
+    }
+  },
   "bitimsiz": {
     "title": "无交易 / 无核算的货物",
     "hint": "仓库中的货物：未关联交易（❌），或交易价格不是来自报关核算（⚠️）。⏳ —— 报关正在核算，不计入。",
@@ -7486,5 +7558,122 @@
       "lead_closed": "线索已关闭。",
       "error": "出错了 — 请重试。"
     }
+  },
+  "sellerCargo": {
+    "title": "{name}：带来的货物",
+    "period": "入库日期",
+    "show": "显示",
+    "hint": "按仓库入库日期列出。合计与 KPI 的立方和公斤一致。“已付款”指客户已付款的货物，KPI 按此发放。",
+    "kpi": "计入 KPI 的货物",
+    "ftl": "🚛 FTL 整车（不计 KPI）",
+    "total": "合计：{n} 个入库单 · {m3} m³ · {kg} kg",
+    "boxes": "{n} 箱",
+    "paid": "已付款",
+    "unpaid": "未付款",
+    "paidPart": "部分已付：{m3} m³",
+    "unmeasured": "缺少公斤或立方",
+    "paidUnknown": "来不及核对货款，请刷新页面。",
+    "none": "此期间没有货物"
+  },
+  "batchLenta": {
+    "filterAll": "全部",
+    "filterNotes": "备注",
+    "filterHistory": "历史",
+    "noteLabel": "写备注",
+    "notePlaceholder": "发生了什么？写下来方便以后查看…",
+    "noteHint": "不会通知任何人。需要答复请在货物页的问答中提问。",
+    "save": "保存",
+    "pinned": "置顶备注",
+    "pin": "置顶",
+    "unpin": "取消置顶",
+    "delete": "删除",
+    "deleteSure": "确认删除",
+    "cancel": "取消",
+    "files": "车次文件",
+    "filesEmpty": "暂无文件",
+    "receiptFiles": "车上入库单文件",
+    "empty": "暂无内容",
+    "older": "更早 ({n})",
+    "system": "系统",
+    "behind": "备注暂不可用：服务器更新中",
+    "errors": {
+      "not_found": "未找到，请刷新页面",
+      "forbidden": "您没有权限",
+      "empty": "请先输入内容",
+      "too_long": "内容过长，最多4000字",
+      "validation": "数据有误，请刷新页面",
+      "server_behind": "服务器更新中，请稍后再试。文字已保留。",
+      "offline": "服务器无响应，请重试。文字已保留。",
+      "unauthenticated": "会话已过期，请重新登录"
+    },
+    "lines": {
+      "opened": "创建车次：{from} → {to}",
+      "arrived": "已到达：{to}",
+      "plate": "登记车牌：{to}",
+      "plateChanged": "车牌更改：{from} → {to}",
+      "plateCleared": "车牌已删除：{from}",
+      "driver": "司机：{who}",
+      "driverCleared": "司机信息已删除",
+      "loadRemoved": "从车上卸下 {n} 箱",
+      "loadingDone": "装车完成：{n} 箱{short, plural, =0 {} other {，缺 # 箱}}",
+      "departed": "已发车：{n} 箱",
+      "unloaded": "卸车完成{missing, plural, =0 {} other {，缺 # 箱}}",
+      "closed": "车次已关闭",
+      "cancelled": "车次已取消",
+      "countLoad": "按数量装车：{lots}",
+      "crateLoad": "装入木箱：{code}",
+      "countAccept": "按数量收货：{lots}",
+      "countUndone": "撤销按数量收货：{lots}",
+      "crateAccept": "收到木箱：{code}",
+      "bulkUnload": "批量收货 {n} 箱",
+      "missingFound": "缺箱已找到：{lot} — {n}",
+      "missingAtOrigin": "缺箱仍在发货仓：{lot} — {n}",
+      "missingLost": "登记为途中丢失：{lot} — {n}",
+      "position": "手动标记车辆位置",
+      "checkpoint": "标记位置：{pin}",
+      "checkpointOff": "位置标记已取消",
+      "renamed": "名称更改：{from} → {to}",
+      "numberReleased": "编号 {code} 已释放，现为 {to}",
+      "rerouted": "目的地更改：{from} → {to}",
+      "sentToAgent": "单证已发给代理",
+      "sentToAgentOff": "取消“已发给代理”标记",
+      "customsFirm": "清关公司：{firm}",
+      "customsByClient": "客户自行清关",
+      "customsNone": "清关公司已移除",
+      "customsCleared": "清关完成",
+      "customsClearedOff": "取消“清关完成”标记",
+      "profitOn": "计入车次利润",
+      "profitOff": "移出车次利润",
+      "noteDeleted": "删除了 {author} 的备注",
+      "fileAdded": "添加文件：{name}",
+      "fileDeleted": "删除文件：{name}",
+      "cost": "费用：{type} — {amount}",
+      "costVoided": "费用作废：{type} — {amount}",
+      "price": "定价：{client} — {amount}",
+      "priceVoided": "价格作废：{client} — {amount}",
+      "other": "更改：{what}"
+    }
+  },
+  "planFactory": {
+    "title": "工厂来货（{n}）",
+    "hint": "勾选后，货物在本仓库收货时会自动归入这辆车。",
+    "whole": "整个车次",
+    "notLeft": "尚未出发",
+    "onRoad": "在途",
+    "arrived": "已到达",
+    "taken": "已在 {truck} 计划中",
+    "kgUnknown": "重量未知",
+    "m3Unknown": "体积未知",
+    "bothUnknown": "重量/体积未知",
+    "kgPartly": "{n} 箱重量未知",
+    "m3Partly": "{n} 箱体积未知",
+    "totalUnknown": "工厂货物的重量/体积不完整——合计只含已知部分",
+    "failed": "工厂车次列表未能加载",
+    "cardTitle": "工厂来货",
+    "promised": "{n} 箱",
+    "awaited": "待到 {n}",
+    "came": "已到 {n}",
+    "missed": "未到 {n}",
+    "missedHint": "未到的货物可列入下一个计划。"
   }
 }

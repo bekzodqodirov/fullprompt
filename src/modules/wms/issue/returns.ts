@@ -6,7 +6,7 @@ import { writeAudit, type AuditContext } from '../../platform/audit/service';
 import { isBusyError } from '../../platform/db/errors';
 import type { ScopedActor } from '../../platform/rbac/scope';
 import { addDays, tashkentDayStart } from '../../platform/time/tashkent';
-import { lotRuShownSql } from '../receipts/lot-name';
+import { lotRuShownSql, lotZhShownSql } from '../receipts/lot-name';
 import { rearmArrivalAfterReturn } from '../notices/arrival-staff';
 import { landedStatusFor } from '../warehouses/landed';
 import { lineKey } from './party';
@@ -298,7 +298,7 @@ export async function handedOver(
           FROM h_box hb LEFT JOIN ${landedByLateral('hb.id', warehouseId)} ld ON true
          GROUP BY hb.handover_id, hb.lot_id, ld.truck_id
       )
-      SELECT hl.*, l.letter, l.product_name_zh, ${lotRuShownSql(sql`l`)} AS product_name_ru, tb.code, tb.vehicle_plate
+      SELECT hl.*, l.letter, ${lotZhShownSql(sql`l`)} AS product_name_zh, ${lotRuShownSql(sql`l`)} AS product_name_ru, tb.code, tb.vehicle_plate
         FROM h_line hl
         JOIN receipt_lots l ON l.id = hl.lot_id
         LEFT JOIN ${batches} tb ON tb.id = hl.truck_id

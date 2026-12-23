@@ -11,6 +11,7 @@ import { reportLabels } from './labels';
 import { dayIn, OFFICE_TZ, tashkentDay, tashkentMinute } from '@/modules/platform/time/tashkent';
 import { truckName } from '@/modules/platform/text/truck-name';
 import { wrappedLines } from '../documents/composition-cells';
+import { goodsPairText } from '../../platform/text/goods-pair';
 
 /**
  * A truck column holding «TAS-012 [01A123BC]» (`truckName`, the one printed
@@ -73,7 +74,7 @@ export async function buildLandedCostXlsx(clientId: string | null | undefined, l
       sheet.addRow([
         // Unclaimed cargo is told apart by what is written on the carton.
         clientId === null ? `${lot.marking ?? '?'}-${lot.letter ?? ''}` : (lot.letter ?? ''),
-        `${lot.productNameZh}${lot.productNameRu ? ` (${lot.productNameRu})` : ''}`,
+        goodsPairText(lot.productNameZh, lot.productNameRu),
         lot.boxCount,
         lot.kg,
         lot.totalUsd,
@@ -259,7 +260,7 @@ export async function buildClientHistoryXlsx(clientId: string, locale?: string):
     // plate at the start of a line beside the NEXT truck's code.
     const trucks = row.trucks.map((truck) => truckName(truck.code, truck.plate)).join('\n');
     const added = sheet.addRow([
-      row.letter ?? '', `${row.productNameZh}${row.productNameRu ? ` (${row.productNameRu})` : ''}`,
+      row.letter ?? '', goodsPairText(row.productNameZh, row.productNameRu),
       dayIn(row.receivedAt, OFFICE_TZ), row.whCode, trucks,
       row.boxCount, row.inStock, row.inTransit, row.ready, row.issued, row.lostVoid,
     ]);

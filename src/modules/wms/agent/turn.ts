@@ -17,7 +17,7 @@
  */
 
 /**
- * The kinds a turn's part may be — the code's closed list for `agent_outbox.part_kind` (0155). The column's CHECK also
+ * The kinds a turn's part may be — the code's closed list for `agent_outbox.part_kind` (0158). The column's CHECK also
  * admits `file` (stage 4) and `first` (stage 8): reserved, written by nobody until their stage, and kept out of this
  * list on purpose — `tests/unit/agent-engine-reserved.test.ts` holds the difference to exactly those two.
  */
@@ -48,7 +48,7 @@ export interface TurnPart {
 export const TURN_PARTS_MAX = 3;
 
 /**
- * The most parts the outbox can HOLD for one draft — `agent_outbox_part_no_check` (0155, part_no 1…9). What a draft's
+ * The most parts the outbox can HOLD for one draft — `agent_outbox_part_no_check` (0158, part_no 1…9). What a draft's
  * stored parts are read back against (`storedParts`): a turn `composeTurn` made longer than `TURN_PARTS_MAX` (blocks
  * that alone fill it, its documented edge) is read back as written, never collapsed into one unchecked message.
  */
@@ -286,7 +286,7 @@ export function foldProse(parts: readonly string[], room: number): string[] {
   return [...parts.slice(0, room - 1), parts.slice(room - 1).join(PART_JOIN)];
 }
 
-/** One outbox row as the turn view reads it: its place in the turn (`part_no`, 0155) and its state. */
+/** One outbox row as the turn view reads it: its place in the turn (`part_no`, 0158) and its state. */
 export interface OutboxPartLike {
   partNo: number;
   status: string;
