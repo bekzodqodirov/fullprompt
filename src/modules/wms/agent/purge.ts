@@ -56,7 +56,7 @@ export const PURGED_TABLES = [
   'agent_cases',
   'agent_acts',
   'agent_conversation_record',
-  // Stage 2a (0156): what was read off the customer's papers, and their answer to it.
+  // Stage 2a (0160): what was read off the customer's papers, and their answer to it.
   'agent_readings',
   'agent_readbacks',
 ] as const;

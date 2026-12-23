@@ -63,7 +63,7 @@ export async function eyesOn(): Promise<boolean> {
   return (await agentSensesReady()) && (await getSetting('agent_read_files')) === true;
 }
 
-/** The AI page's reading card: the five settings as the form holds them and today's counts; null one migration behind 0156. */
+/** The AI page's reading card: the five settings as the form holds them and today's counts; null one migration behind 0160. */
 export async function readPanel(now = new Date()): Promise<{
   settings: { on: boolean; day: string; heavy: string; chat: string; tier: string };
   counts: ReadCounts;

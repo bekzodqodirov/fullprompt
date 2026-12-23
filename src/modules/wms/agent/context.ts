@@ -895,7 +895,7 @@ export async function loadContext(managerUserId: string, peerId: bigint, anchorT
 
 /**
  * The recent window's readings with what the customer said of each, and every confirmed sheet written onto the line
- * that confirmed it. Null one migration behind 0156. The windows share their objects, so the older part of the chat
+ * that confirmed it. Null one migration behind 0160. The windows share their objects, so the older part of the chat
  * the model reads carries the same line.
  */
 async function sensesOf(

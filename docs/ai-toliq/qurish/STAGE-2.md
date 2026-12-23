@@ -391,7 +391,7 @@ whose frame is approved per language and whose quoted names are the customer's o
 toward the turn's message limit like every other part (R6); `agent.read` is a listed exception to «members of
 `agent.event`» in `STAGE-1B-1C.md` §4.0, because it has its own workers and deadline.
 
-## As built — 2a «Ko'radi» (2026-12-22, migration 0156)
+## As built — 2a «Ko'radi» (2026-12-22, migration 0160)
 
 Built BEFORE 1c on his word («ha ovozli habar rasim va filelarni oqishi menga muhuim. exe filelarni ochmasin.»), on top
 of 1b. These lines override the sections above where they differ.

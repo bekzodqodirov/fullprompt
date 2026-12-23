@@ -941,7 +941,7 @@ export const agentActionRights = pgTable(
 );
 
 /**
- * What the AI READ off a customer's file — one row per ATTACHMENT (0156, stage 2a): the memo («read once») and the
+ * What the AI READ off a customer's file — one row per ATTACHMENT (0160, stage 2a): the memo («read once») and the
  * ledger of its cost, never `agent_runs` (those tokens and counts are the replies' day). `result` holds typed fields
  * alone (agent/read-file.ts `ReadingResult`) and `body` the words a run is shown; the file's raw text is stored
  * nowhere. A figure here is a guess until the customer types «ha» (`agentReadbacks`). Written ONLY by
@@ -997,7 +997,7 @@ export const agentReadings = pgTable(
 );
 
 /**
- * The «O'qiganim» block shown to a customer and their typed answer (0156, stage 2a): `sheet` is exactly what the block
+ * The «O'qiganim» block shown to a customer and their typed answer (0160, stage 2a): `sheet` is exactly what the block
  * printed, so a «ha» confirms what was SEEN and never a reading made since. One per draft. Whether it reached them is
  * its outbox part's own fact. Written ONLY by `agent/read-store.ts` and `createDraft`; purged with the chat.
  */

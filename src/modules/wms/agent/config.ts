@@ -320,7 +320,7 @@ let sensesReady = false;
 let sensesBehind = false;
 
 /**
- * Does 0156 exist — stage 2a «Ko'radi» (docs/ai-toliq/qurish/STAGE-2.md §3)? Its two tables: what was read off a file,
+ * Does 0160 exist — stage 2a «Ko'radi» (docs/ai-toliq/qurish/STAGE-2.md §3)? Its two tables: what was read off a file,
  * and what the customer said of it. Cached TRUE only (the idiom of the probes above), chained after 0155's: the
  * read-back is a PART of a turn and the wake an `agent.event`. Behind: no reading is made, a media burst meets stage
  * 1a's tayyor matn, the gate asks `burstHadMedia` as before and the page draws no «O'qilganlar».
@@ -334,7 +334,7 @@ export async function agentSensesReady(): Promise<boolean> {
       SELECT to_regclass('public.agent_readings') IS NOT NULL AND to_regclass('public.agent_readbacks') IS NOT NULL AS ok`);
     sensesReady = [...rows][0]?.ok === true;
   } catch (err) {
-    logger.warn({ err }, '[agent] 0156 not checked');
+    logger.warn({ err }, '[agent] 0160 not checked');
     return false;
   }
   return sensesReady;
@@ -346,7 +346,7 @@ export function __forgetAgentSensesReady(): void {
   sensesBehind = false;
 }
 
-/** Tests: a server one migration behind 0156 — the probe answers «no» until forgotten (the P1 idiom). */
+/** Tests: a server one migration behind 0160 — the probe answers «no» until forgotten (the P1 idiom). */
 export function __pretendAgentSensesBehind(): void {
   sensesBehind = true;
   sensesReady = false;

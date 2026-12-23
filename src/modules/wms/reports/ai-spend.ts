@@ -191,7 +191,7 @@ async function agentPart(from: Date, to: Date): Promise<AiSpendPart> {
 }
 
 /**
- * The files the agent read (0156) — the same agent's money, so the same line. A table reader spends nothing. Read apart
+ * The files the agent read (0160) — the same agent's money, so the same line. A table reader spends nothing. Read apart
  * and caught: a server one migration behind, or this read failing, must not lose the runs' own figures.
  */
 async function readingRows(from: Date, to: Date): Promise<Row[]> {

@@ -728,7 +728,7 @@ async function SettingsSection({
   // The nearest list dated AHEAD in the China column (stage 4 «Sana»): his ✅ for it now, so its first morning waits for nobody.
   const ahead = caps.ready ? await nextTariffPrevouch() : null;
   const aheadDay = ahead ? ahead.day.split('-').reverse().join('.') : '';
-  // Reading what customers send (stage 2a): drawn only where 0156 has landed.
+  // Reading what customers send (stage 2a): drawn only where 0160 has landed.
   const reading = await readPanel();
   const pct = (rate: number | null) => (rate === null ? '—' : `${Math.round(rate * 100)} %`);
   const holder = actor.id === config.ownerUserId;

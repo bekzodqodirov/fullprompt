@@ -4,7 +4,7 @@
 
 So'rovingiz: «ha ovozli habar rasim va filelarni oqishi menga muhuim. exe filelarni ochmasin».
 
-**Migratsiya bor: 0156.** Deploydan keyin hisob **157** bo'lishi kerak. **tg-listen ham qayta qurilsin.** Fayl o'qish
+**Migratsiya bor: 0160.** Deploydan keyin hisob **161** bo'lishi kerak. **tg-listen ham qayta qurilsin.** Fayl o'qish
 **o'chiq** holda chiqadi — o'zingiz yoqasiz: Suhbatlar → AI sotuvchi → Sozlamalar → «Fayllarni o'qish».
 
 ### Nima o'zgardi
@@ -20,7 +20,7 @@ So'rovingiz: «ha ovozli habar rasim va filelarni oqishi menga muhuim. exe filel
 - Faylda Toshkentdan boshqa manzil yozilgan bo'lsa, narx sizning ✅ ingizni kutadi.
 
 ### Deploydan keyin
-1. Zaxira oling va yangilang (`docs/UPDATE.md`), hisob 157 ekanini tekshiring.
+1. Zaxira oling va yangilang (`docs/UPDATE.md`), hisob 161 ekanini tekshiring.
 2. Sozlamada «Mijoz yuborgan fayllarni AI o'qisin» ni belgilab, saqlang.
 3. Boshqa raqamdan AI raqamiga bitta packing list yuborib ko'ring.
 4. Yoqmasa, belgini olib tashlang — hammasi avvalgidek bo'ladi.
