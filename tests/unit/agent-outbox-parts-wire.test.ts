@@ -1292,6 +1292,7 @@ const HELPER_CALLS: Pins = {
   'wms/agent/outbox-store.ts::recoverAgentInFlight': { is: ['cancelLaterParts'], why: 'a send lost in flight stops the rest' },
   'wms/agent/sample.ts::drawSample': { is: ['turnPartSentSql'], why: 'the evening sample is of what went' },
   'wms/agent/sample.ts::sampleView': { is: ['turnTextSql'], why: 'the sample shows the whole turn' },
+  'wms/agent/uses.ts::usesView': { is: ['turnTextSql'], why: '«Nazoratda bajarilganlar» shows the whole turn' },
   'wms/agent/web-page.ts::webStats': { is: ['turnStatusSql'], why: 'counted per turn' },
   'wms/agent/web-page.ts::autoPanel': { is: ['turnReachedSql', 'turnStatusSql'], why: 'counted per turn' },
   'wms/agent/web-thread.ts::cancelAgentReply': { is: ['cancelDraftRows'], why: 'after the head is taken back' },

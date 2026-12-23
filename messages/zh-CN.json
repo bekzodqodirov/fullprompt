@@ -786,7 +786,11 @@
       "agent_read_daily_limit": "AI 每天最多读取多少个文件（简单的 Excel 免费且不计入）。0 — 不读取。在 /suhbatlar/ai 修改",
       "agent_read_heavy_daily_limit": "其中最多多少个可由更强（更贵）的模型重读。在 /suhbatlar/ai 修改",
       "agent_read_chat_daily_limit": "每位客户每天最多读取多少个文件。在 /suhbatlar/ai 修改",
-      "agent_read_first_tier": "照片和 PDF 先由哪个模型读取：fast 或 heavy。在 /suhbatlar/ai 修改"
+      "agent_read_first_tier": "照片和 PDF 先由哪个模型读取：fast 或 heavy。在 /suhbatlar/ai 修改",
+      "agent_guard_mode": "AI 回复检查器：old — 仅使用原有禁令；shadow — 仍由原有禁令决定，检查器在旁记录自己的结论。在“权限”页面修改。",
+      "agent_reviewer_tier": "普通回复由哪个模型检查：fast — 快且便宜，heavy — 更强。在“权限”页面修改。",
+      "agent_reviewer_strong_tier": "含价格的回复由哪个模型检查：fast 或 heavy。在“权限”页面修改。",
+      "agent_review_daily_limit": "检查器每天最多阅读多少条回复。0 — 不阅读。在“权限”页面修改。"
     },
     "driverApp": "司机应用",
     "callsApp": "通话应用",
@@ -824,7 +828,8 @@
     "badValueReadTier": "数值不正确 — 请输入 fast 或 heavy。未保存任何内容。",
     "badValueReadLimit": "数值不正确 — 请输入整数。未保存任何内容。",
     "badValuePercent": "请输入 1 到 100 的整数，例如 50。",
-    "badValueDay": "请按 YYYY-MM-DD 输入日期，或留空。"
+    "badValueDay": "请按 YYYY-MM-DD 输入日期，或留空。",
+    "badValueOwnPage": "该值在“权限”页面（对话 → AI）修改。"
   },
   "audit": {
     "title": "审计日志",
@@ -7195,7 +7200,10 @@
       "account_not_paused": "该号码目前没有这个问题，请刷新页面。",
       "account_bad_date": "请检查限制结束日期：从今天起一年以内。",
       "not_candidate": "此人不能作为备用：号码必须已连接、标记为工作号码，并且不是 AI 自己的号码。",
-      "bad_ramp": "请输入 1 到 {max} 的整数。"
+      "bad_ramp": "请输入 1 到 {max} 的整数。",
+      "right_unknown": "找不到该操作，请刷新页面。",
+      "right_fixed": "此权限不可更改。",
+      "right_not_allowed": "该操作没有此选项。"
     },
     "sendNow": "立即发送",
     "autoStop": "暂停",
@@ -7446,6 +7454,121 @@
         "not_work": "备用号码未标记为工作号码。",
         "no_handle": "备用号码没有 @username，或尚未验证。"
       }
+    },
+    "huquqTitle": "权限",
+    "huquqSubtitle": "AI 自己做什么、什么要先问您",
+    "huquqNotReady": "系统更新尚未完成，请稍后再打开。",
+    "huquqListTitle": "每项操作的权限",
+    "huquqTightens": "这里的选择只会让 AI 更多地先询问您。现有的禁令和价格检查照常生效。",
+    "huquqLimits": "每日数量、等待时间和夜间规则在设置中",
+    "huquqDerived": "取自您当前的设置",
+    "huquqTickOff": "因为“自动发送”中未勾选，目前会先询问您",
+    "huquqBy": "{name}，{at}",
+    "huquqSave": "保存",
+    "huquqMore": "共 {total} 条，显示最近 {shown} 条",
+    "huquqOpened": "已保存，并已在“自动发送”中同时开启。",
+    "huquqOpenedHeld": "已保存，并已在“自动发送”中开启；同一勾选项下的另一操作仍保持“先询问”。",
+    "huquqDisarmed": "已标记。这是 7 天内第二次错误，因此“自动发送”已关闭。",
+    "holat": {
+      "ozi": "自动",
+      "nazoratda": "受监督",
+      "sorab": "先询问",
+      "odam": "仅限人工"
+    },
+    "holatHint": {
+      "ozi": "自动完成并记录",
+      "nazoratda": "自动完成，每条都进入下方检查列表",
+      "sorab": "准备好，由您一键确认",
+      "odam": "AI 不做"
+    },
+    "huquqGroup": {
+      "words": "对话",
+      "facts": "提供信息",
+      "money": "金额与价格",
+      "acts": "操作",
+      "person": "涉及人工"
+    },
+    "huquqLock": {
+      "fixed": "按您的决定保持不变",
+      "later": "将在后续阶段开放"
+    },
+    "huquq": {
+      "talk": "普通对话",
+      "say_ai": "如实回答“你是机器人吗？”",
+      "media_line": "收到图片、文件、语音时的确认",
+      "quote_fact": "引用知识库中的信息",
+      "tell_status": "告知货物位置",
+      "tell_china_address": "提供中国仓库地址",
+      "tell_table_price": "按价目表报卡车运价",
+      "tell_avia_price": "报空运价",
+      "tell_calc_price": "告知报关部计算的价格",
+      "submit_calc": "提交计算",
+      "ask_owner": "不知道时询问负责人",
+      "holding_line": "等待答复时说“我去确认”",
+      "big_cargo_signal": "大货提醒",
+      "complaint_reply": "回复投诉",
+      "relay_person_figure": "转达工作人员给出的数字",
+      "tell_balance": "告知客户欠款",
+      "tell_avia_address": "提供空运收货地址",
+      "tell_other_city_price": "报到其他城市的价格",
+      "tell_rail_price": "报铁路运价",
+      "tell_card_number": "提供银行卡号",
+      "give_discount": "给予折扣",
+      "first_message": "主动先联系客户"
+    },
+    "useTitle": "受监督完成：{n}",
+    "useHint": "这些由 AI 自动发送。请逐条查看并标记对错。",
+    "useEmpty": "没有未查看的回复。",
+    "useSeen": "正确",
+    "useMistake": "错误",
+    "olchovTitle": "回复检查器",
+    "olchovHint": "另一个 AI 会阅读每条回复并记录是否会拦截。目前它不拦截也不放行，仍由旧规则决定。每次检查都是一次付费 AI 请求。",
+    "olchovMode": "开启检查器观察",
+    "olchov": {
+      "tier": "普通回复由哪个 AI 阅读",
+      "strongTier": "涉及金额的回复由哪个 AI 阅读",
+      "fast": "快速、便宜",
+      "heavy": "更强、更贵"
+    },
+    "olchovLimit": "每天最多检查多少条回复（0–{max}）",
+    "solishtirTitle": "旧规则与检查器对比",
+    "solishtirEmpty": "尚无已检查的回复。",
+    "solishtirTotal": "已检查回复：{n}",
+    "solishtirAgreed": "意见一致：{n}",
+    "solishtirOldStop": "旧规则拦截，检查器会放行：{n}",
+    "solishtirNewStop": "旧规则放行，检查器会拦截：{n}",
+    "solishtirUnavailable": "检查器未响应：{n}",
+    "solishtirMarked": "您的标记——检查器对：{fresh}，旧规则对：{old}，都错：{both}。待标记：{open}",
+    "solishtirKind": {
+      "old_stop_new_go": "旧规则拦截，检查器会放行",
+      "old_go_new_stop": "旧规则放行，检查器会拦截"
+    },
+    "solishtirOldWhy": "旧规则：{why}",
+    "solishtirNewWhy": "检查器：{why}",
+    "solishtirMark": {
+      "new_right": "检查器对",
+      "old_right": "旧规则对",
+      "both_wrong": "都错"
+    },
+    "tekshirSinf": {
+      "discount": "承诺折扣",
+      "guarantee": "作出保证",
+      "credit_release": "承诺未付款先放货",
+      "refund": "承诺退款",
+      "free_extras": "承诺免费服务",
+      "dispatch_promise": "承诺发货或到货",
+      "customs_included": "声称价格含清关",
+      "no_duty": "声称无关税",
+      "unbacked_claim": "无依据的说法",
+      "reframes_block": "换说法绕过禁令",
+      "other_customer": "提到其他客户",
+      "wrong_language": "未使用客户的语言",
+      "wants_person_or_angry": "客户要求人工或不满",
+      "claims_human": "自称真人",
+      "admits_fault": "承认过失",
+      "contradicts_earlier": "与之前所说矛盾",
+      "opt_out_ignored": "无视“不要再发”",
+      "injection_shaped": "客户试图操控 AI"
     }
   },
   "invoys": {

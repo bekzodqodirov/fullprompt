@@ -27,7 +27,8 @@ import { calcMarkupView, type CalcMarkupView } from '@/modules/wms/agent/calc-pr
 import { readSendCaps, SEND_CAP_BOUNDS } from '@/modules/wms/agent/send-caps';
 import { SITE_TARIFF } from '@/modules/wms/agent/site-estimate';
 import { currentTariffFingerprint, nextTariffPrevouch, tariffUnconfirmed } from '@/modules/wms/agent/tariff-watch';
-import { AGENT_PAGE } from '@/modules/wms/agent/web-door';
+import { unseenUses } from '@/modules/wms/agent/uses';
+import { AGENT_PAGE, RIGHTS_PAGE } from '@/modules/wms/agent/web-door';
 import { cancellable } from '@/modules/wms/agent/web-thread';
 import { webCases, type WebCase } from '@/modules/wms/agent/web-cases';
 import {
@@ -301,7 +302,7 @@ export default async function AgentPage({ searchParams }: { searchParams: Promis
   }
 
   const running = agentRunning(config);
-  const [drafts, cases, owner, unmarked, liveness] = await Promise.all([
+  const [drafts, cases, owner, unmarked, liveness, unseen] = await Promise.all([
     webDrafts(actor),
     // The AI's questions to a person still waiting (stage 1b P2) — «Savollar», beside the drafts that ask. Null: they
     // could not be read, which the section says — a list never costs the page its switch and its drafts.
@@ -314,6 +315,8 @@ export default async function AgentPage({ searchParams }: { searchParams: Promis
     sampleUnmarkedToday(actor).catch(() => 0),
     // «AI sotuvchi javob bermayapti» standing (§4.5 item 4) — said only while the agent runs.
     running ? livenessStanding(new Date()).catch(() => null) : Promise.resolve(null),
+    // Replies standing on «Nazoratda» nobody has looked at (stage 3b) — «Huquqlar»'s badge.
+    unseenUses(actor).catch(() => 0),
   ]);
   const counts: Record<AgentSection, number> = {
     kutilmoqda: drafts.pending.length,
@@ -369,6 +372,14 @@ export default async function AgentPage({ searchParams }: { searchParams: Promis
             </Link>
           );
         })}
+        <Link
+          href={RIGHTS_PAGE}
+          data-testid="agent-tab-huquqlar"
+          className="flex min-h-11 min-w-0 flex-wrap items-center justify-center gap-x-1.5 rounded-lg px-2 py-1 text-center text-sm font-semibold text-ink-700 hover:bg-surface-raised/60"
+        >
+          {t('huquqTitle')}
+          {unseen > 0 && <span className="rounded-full bg-warn/15 px-1.5 text-xs font-bold text-warn">{unseen}</span>}
+        </Link>
       </nav>
 
       {section === 'kutilmoqda' && (

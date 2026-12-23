@@ -1,4 +1,5 @@
 import { and, desc, eq, gt, gte, inArray, isNull, lt, or, sql } from 'drizzle-orm';
+import type { RightUse } from './right-list';
 import { v5 as uuidv5 } from 'uuid';
 import { aiConfigured } from '../../platform/ai/model';
 import { isUuidShaped } from '../../platform/audit/fields';
@@ -1112,6 +1113,8 @@ export async function decideDraft(
     auto?: boolean;
     /** The machine's press: its moment, stamped as the verdict's `pressed_at` (the sweep's own clock). */
     autoAt?: Date;
+    /** What the machine's press performs (stage 3b) — written beside its verdict. */
+    autoUses?: readonly RightUse[];
     /** ✏️ from the AI page (`openPageEdit`): the text is typed in the page's box, so the bot waits for none. */
     onPage?: boolean;
   },
@@ -1628,7 +1631,7 @@ export async function decideDraft(
     if (vouchesTariff) await confirmTariffInTx(tx, vouchesTariff, actor.id);
     // Through the transaction's own handle, never `setSetting` on the pool (#714).
     if (markupVouched) await stampMarkupConfirmedInTx(tx, markupVouched, actor.id);
-    if (opts.auto && !(await settleAutoPressInTx(tx, draftId, opts.autoAt ?? now))) throw new AutoPressLost('auto_stopped');
+    if (opts.auto && !(await settleAutoPressInTx(tx, draftId, opts.autoAt ?? now, { uses: opts.autoUses ?? [], managerUserId: d.managerUserId, peerId: d.peerId }))) throw new AutoPressLost('auto_stopped');
     return true;
   }).catch((err: unknown) => {
     if (err instanceof AutoPressLost) return err.code;
