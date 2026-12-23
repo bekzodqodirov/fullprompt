@@ -759,6 +759,7 @@
       "tarkib_ai_daily_limit": "«🤖 Fayldan to‘ldirish» kuniga necha marta AI ga hujjat o‘qitishi mumkin — butun kompaniya bo‘yicha; PDF, rasm va Excel — har bir o‘qish bitta sanaladi (0 — o‘chirilgan)",
       "client_confirm_on_receipt": "Mijozga boradigan «yukingiz qabul qilindi» xabarida ✅ / ❌ tugmalari chiqsinmi (o‘chirilsa, xabar avvalgidek boradi; kartadagi «Mijozdan so‘rash» ishlayveradi)",
       "client_reask_on_reweigh": "Yuk qayta tortilganda (og‘irlik, hajm yoki quti soni o‘zgarganda) mijozga yuborilgan savol eskirgan bo‘lsa — mijozga yangi savol o‘zi borsinmi (oxirgi tuzatishdan 10 daqiqa keyin; o‘chirilsa, kartadagi «Mijozdan so‘rash» ishlayveradi)",
+      "client_ready_amount": "Yuk tayyor bo‘lganda mijozga to‘lov summasi ham aytilsinmi — «Yukingiz yetib keldi» xabarida, narx keyinroq yozilsa alohida bitta xabar bilan (har mashina uchun bir marta, eslatma yo‘q; narxi yozilmagan yuk haqida summa aytilmaydi)",
       "freight_tariff_cost_type_codes": "Mashina xarajatida «yo‘lkira tarifi bo‘yicha» o‘zi tanlanadigan xarajat turlari (kodlar ro‘yxati)",
       "staff_rating_goal_m3": "Jamoa guruhi uchun jamoaning haftalik maqsadi, kubda, faqat sborniy (LTL) yuk (0 — maqsad yo‘q). «Jamoa guruhi» sahifasida o‘zgartirish qulayroq.",
       "crm_ai_contacted_stage": "AI sotuvchi mijozga birinchi javobni yuborganda lid shu bosqichga o‘tadi (faqat oldinga, faqat ochiq bosqichlar orasida; bo‘sh — ko‘chirilmaydi). /crm/settings da o‘zgartiriladi",

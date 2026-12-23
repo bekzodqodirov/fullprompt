@@ -4319,6 +4319,12 @@ seen the list. Ships «Faqat odam»: the tool is not offered until «Huquqlar» 
 goes to the pair through ONE `readdress` (`platform/notifications/seat-mail.ts`) — a new notification writer calls it. DEPLOY:
 `/api/version` today AND tg-listen rebuilt.
 
+**Round — «💳 To'lov» when the cargo is ready (2026-12-23; DECISIONS #2023-#2026; NO migration; stage 6 P3 of the AI
+sotuvchi road, his 25 b).** Setting `client_ready_amount` ships OFF. `wms/notices/ready-amount.ts`: one message per truck,
+two doors never both — the arrival push's last line (twin row written in `beforeSettled`, before the arrival reads `sent`),
+or a `ready_amount` notice ten minutes after a truck price typed later. Silent while any of the client's cargo off that
+truck is unpriced, once collected, or with no linked chat. The rest of stage 6 waits for 3b.
+
 **Latest migration: 0164** (`agent_quotes`, `when` …143; ledger must reach **165**). Before
 it: 0163 (`agent_measure`, `when` …142). Before
 it: 0162 (`agent_guard`, `when` …141). Before

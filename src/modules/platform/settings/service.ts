@@ -151,6 +151,14 @@ export const SETTING_DEFAULTS = {
    */
   client_reask_on_reweigh: true,
   /**
+   * Say what the customer owes, once per truck, when the cargo is ready (the
+   * owner's 25 b of 2026-11-20 — `wms/notices/ready-amount.ts`): in the arrival
+   * push when the price is known, in one message of its own when it came later.
+   * Ships OFF: it is the first message that names a customer's money unasked,
+   * and he turns it on when he has read it.
+   */
+  client_ready_amount: false,
+  /**
    * Write the AI-VED's estimate onto the card's lenta as well as into the
    * seller's chat (his answer 2a). A switch because it is the only thing on
    * this path that writes where OTHER people read.

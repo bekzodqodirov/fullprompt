@@ -759,6 +759,7 @@
       "tarkib_ai_daily_limit": "How many times a day «🤖 Fill from file» may have the AI read a document — for the whole company; a PDF, a photo and a spreadsheet each count as one reading (0 — off)",
       "client_confirm_on_receipt": "Whether the customer's «your cargo was received» message carries the ✅ / ❌ buttons (off: the message goes out as before; «Ask the client» on the card still works)",
       "client_reask_on_reweigh": "When cargo is re-weighed (its weight, volume or box count changes) and the question the client holds is out of date — send the client a new question by itself (10 minutes after the last correction; off: «Ask the client» on the card still works)",
+      "client_ready_amount": "When cargo is ready, also tell the client what they owe — in the «Your cargo has arrived» message, or in one message of its own when the price was entered later (once per truck, no reminders; nothing is said while the cargo has no price)",
       "freight_tariff_cost_type_codes": "Truck cost types that preselect «by the freight tariff» (a list of codes)",
       "staff_rating_goal_m3": "The team’s weekly goal in m³ for the team group, groupage (LTL) cargo only (0 = no goal). Easier to change on the «Team group» page.",
       "crm_ai_contacted_stage": "When the AI seller has sent its first reply, the lead moves to this stage (forward only, between open stages; empty — not moved). Changed on /crm/settings",
