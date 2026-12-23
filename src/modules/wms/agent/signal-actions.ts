@@ -14,6 +14,7 @@ import {
   setBigCargoSettings,
   setEscalateMinutes,
   setHoldingOn,
+  setQuoteRules,
   setLivenessMinutes,
   setTurnMaxParts,
   setWorkTime,
@@ -137,6 +138,18 @@ export async function agentWorkTimeAction(values: { hours: string; days: string 
 /** «Bir javobda ko‘pi bilan nechta xabar» (stage 1b). */
 export async function agentTurnPartsAction(raw: string): Promise<AgentActionResult> {
   return tuned(({ actor, ctx }) => setTurnMaxParts(actor, typeof raw === 'string' ? raw : '', ctx));
+}
+
+/** «Aytilgan narx» — the card, the days, the sheet and the kept difference in one save (stage 4). */
+export async function agentQuoteRulesAction(values: { card: boolean; validDays: string; pdf: string; keepUsd: string }): Promise<AgentActionResult> {
+  const text = (value: unknown) => (typeof value === 'string' ? value : '');
+  return tuned(({ actor, ctx }) =>
+    setQuoteRules(
+      actor,
+      { card: values?.card === true, validDays: text(values?.validDays), pdf: text(values?.pdf), keepUsd: text(values?.keepUsd) },
+      ctx,
+    ),
+  );
 }
 
 /** The holding line on or off (stage 1b). Anything but `true` is off — never a guess at «on». */

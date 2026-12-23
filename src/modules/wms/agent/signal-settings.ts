@@ -27,7 +27,10 @@ export type SignalSettingRefusal =
   | 'bad_escalate'
   | 'bad_work_hours'
   | 'bad_work_days'
-  | 'bad_turn_parts';
+  | 'bad_turn_parts'
+  | 'bad_quote_days'
+  | 'bad_quote_keep'
+  | 'bad_quote_pdf';
 
 export class SignalSettingError extends Error {
   constructor(public readonly code: SignalSettingRefusal) {
@@ -74,8 +77,19 @@ export async function setLivenessMinutes(actor: Actor, raw: string, ctx: AuditCo
   return Number(value);
 }
 
-/** Stage 1b's tuning keys — the only keys `writeChanged` writes. */
-type TuneKey = Extract<SettingKey, 'agent_escalate_minutes' | 'agent_work_hours' | 'agent_work_days' | 'agent_turn_max_parts' | 'agent_holding_on'>;
+/** Stage 1b's and stage 4's tuning keys — the only keys `writeChanged` writes. */
+type TuneKey = Extract<
+  SettingKey,
+  | 'agent_escalate_minutes'
+  | 'agent_work_hours'
+  | 'agent_work_days'
+  | 'agent_turn_max_parts'
+  | 'agent_holding_on'
+  | 'agent_quote_card'
+  | 'agent_quote_valid_days'
+  | 'agent_quote_pdf'
+  | 'agent_low_quote_keep_usd'
+>;
 
 /** The layer's tuning door — its holder or a super_admin (`mayTuneAuto`, the 1a holds' own). */
 async function assertMayTune(actor: Actor): Promise<void> {
@@ -144,6 +158,29 @@ export async function setTurnMaxParts(actor: Actor, raw: string, ctx: AuditConte
   if (!SETTING_VALIDATORS.agent_turn_max_parts!(value)) throw new SignalSettingError('bad_turn_parts');
   await writeChanged(actor, ctx, { agent_turn_max_parts: Number(value) });
   return Number(value);
+}
+
+/**
+ * «Aytilgan narx» (stage 4): the card, the days, the sheet and what the company keeps — one box, one save. Each half
+ * refused in its own words, nothing written when any is refused.
+ */
+export async function setQuoteRules(
+  actor: Actor,
+  input: { card: boolean; validDays: string; pdf: string; keepUsd: string },
+  ctx: AuditContext,
+): Promise<void> {
+  await assertMayTune(actor);
+  const days = input.validDays.trim();
+  const keep = input.keepUsd.trim();
+  if (!SETTING_VALIDATORS.agent_quote_valid_days!(days)) throw new SignalSettingError('bad_quote_days');
+  if (!SETTING_VALIDATORS.agent_low_quote_keep_usd!(keep)) throw new SignalSettingError('bad_quote_keep');
+  if (!SETTING_VALIDATORS.agent_quote_pdf!(input.pdf)) throw new SignalSettingError('bad_quote_pdf');
+  await writeChanged(actor, ctx, {
+    agent_quote_card: input.card === true,
+    agent_quote_valid_days: Number(days),
+    agent_quote_pdf: input.pdf,
+    agent_low_quote_keep_usd: Number(keep),
+  });
 }
 
 /** The holding line on or off (`agent_holding_on`; his 2 ⭐ a — §6.3's sentence, no time promised). */

@@ -922,7 +922,7 @@ export const agentActs = pgTable(
 /**
  * What the AI told a customer as a price (0160, stage 4): one row per figure per reply. ONE home — `agent/quotes.ts`
  * writes and reads it. The card pair is both or neither: a price told where no single card stands is remembered by the
- * chat. The once-index (draft, kind, request, total) is an EXPRESSION index and lives in the migration alone.
+ * chat. The once-index (draft, kind, request, figure) is an EXPRESSION index and lives in the migration alone.
  */
 export const agentQuotes = pgTable(
   'agent_quotes',
@@ -941,7 +941,7 @@ export const agentQuotes = pgTable(
     entityId: uuid('entity_id'),
     requestId: uuid('request_id'),
     offerId: uuid('offer_id').references(() => calcOffers.id, { onDelete: 'set null' }),
-    totalUsd: numeric('total_usd', { precision: 14, scale: 2 }).notNull(),
+    toldUsd: numeric('told_usd', { precision: 14, scale: 2 }).notNull(),
     rateUsd: numeric('rate_usd', { precision: 14, scale: 4 }),
     unit: text('unit').$type<'m3' | 'kg'>(),
     kg: numeric('kg', { precision: 12, scale: 3 }),
@@ -964,7 +964,7 @@ export const agentQuotes = pgTable(
       'agent_quotes_entity_check',
       sql`(${t.entityType} IS NULL) = (${t.entityId} IS NULL) AND (${t.entityType} IS NULL OR ${t.entityType} IN ('lead', 'deal'))`,
     ),
-    check('agent_quotes_total_check', sql`${t.totalUsd} > 0 AND ${t.totalUsd} <> 'NaN'::numeric`),
+    check('agent_quotes_total_check', sql`${t.toldUsd} > 0 AND ${t.toldUsd} <> 'NaN'::numeric`),
     check('agent_quotes_unit_check', sql`${t.unit} IS NULL OR ${t.unit} IN ('m3', 'kg')`),
     check('agent_quotes_status_check', sql`${t.status} IN ('told', 'superseded', 'honoured', 'corrected', 'withdrawn')`),
     check('agent_quotes_carrier_check', sql`${t.carrier} IN ('seat', 'bot')`),

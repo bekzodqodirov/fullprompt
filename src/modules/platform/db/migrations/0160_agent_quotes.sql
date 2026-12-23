@@ -28,7 +28,7 @@ CREATE TABLE "agent_quotes" (
   "entity_id" uuid,
   "request_id" uuid,
   "offer_id" uuid REFERENCES "calc_offers"("id") ON DELETE SET NULL,
-  "total_usd" numeric(14, 2) NOT NULL,
+  "told_usd" numeric(14, 2) NOT NULL,
   "rate_usd" numeric(14, 4),
   "unit" text,
   "kg" numeric(12, 3),
@@ -48,7 +48,7 @@ CREATE TABLE "agent_quotes" (
     ("entity_type" IS NULL) = ("entity_id" IS NULL) AND ("entity_type" IS NULL OR "entity_type" IN ('lead', 'deal'))
   ),
   -- NaN answers TRUE to «> 0» in postgres (#777): it is excluded by name.
-  CONSTRAINT "agent_quotes_total_check" CHECK ("total_usd" > 0 AND "total_usd" <> 'NaN'::numeric),
+  CONSTRAINT "agent_quotes_total_check" CHECK ("told_usd" > 0 AND "told_usd" <> 'NaN'::numeric),
   CONSTRAINT "agent_quotes_unit_check" CHECK ("unit" IS NULL OR "unit" IN ('m3', 'kg')),
   CONSTRAINT "agent_quotes_status_check" CHECK ("status" IN ('told', 'superseded', 'honoured', 'corrected', 'withdrawn')),
   CONSTRAINT "agent_quotes_carrier_check" CHECK ("carrier" IN ('seat', 'bot'))
@@ -57,7 +57,7 @@ CREATE TABLE "agent_quotes" (
 -- A retried after-send job finds its row and writes no second one; two different figures of one kind in one reply are two
 -- rows. A purged draft (draft_id NULL) collides with nobody.
 CREATE UNIQUE INDEX "agent_quotes_once_idx" ON "agent_quotes" (
-  "draft_id", "kind", (coalesce("request_id", '00000000-0000-0000-0000-000000000000'::uuid)), "total_usd"
+  "draft_id", "kind", (coalesce("request_id", '00000000-0000-0000-0000-000000000000'::uuid)), "told_usd"
 );
 --> statement-breakpoint
 CREATE INDEX "agent_quotes_chat_idx" ON "agent_quotes" ("manager_user_id", "peer_id", "told_at");

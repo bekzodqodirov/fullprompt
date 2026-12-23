@@ -26,7 +26,7 @@ export type ToldQuote = {
   card: QuoteCard | null;
   requestId: string | null;
   offerId: string | null;
-  totalUsd: number;
+  toldUsd: number;
   rateUsd: number | null;
   unit: 'm3' | 'kg' | null;
   kg: number | null;
@@ -75,7 +75,7 @@ function sameSubject(quote: ToldQuote): SQL {
  */
 export async function recordToldQuote(quote: ToldQuote): Promise<{ id: string; fresh: boolean } | null> {
   if (!(await agentQuotesReady())) return null;
-  if (!(quote.totalUsd > 0) || !Number.isFinite(quote.totalUsd)) return null;
+  if (!(quote.toldUsd > 0) || !Number.isFinite(quote.toldUsd)) return null;
   return db.transaction(async (tx) => {
     const mine = and(eq(agentQuotes.managerUserId, quote.managerUserId), eq(agentQuotes.peerId, quote.peerId))!;
     const [before] = await tx
@@ -105,7 +105,7 @@ export async function recordToldQuote(quote: ToldQuote): Promise<{ id: string; f
         entityId: quote.card?.id ?? null,
         requestId: quote.requestId,
         offerId: quote.offerId,
-        totalUsd: quote.totalUsd.toFixed(2),
+        toldUsd: quote.toldUsd.toFixed(2),
         rateUsd: quote.rateUsd === null ? null : quote.rateUsd.toFixed(4),
         unit: quote.unit,
         kg: quote.kg === null ? null : quote.kg.toFixed(3),
@@ -126,7 +126,7 @@ export async function recordToldQuote(quote: ToldQuote): Promise<{ id: string; f
           and(
             eq(agentQuotes.draftId, quote.draftId),
             eq(agentQuotes.kind, quote.kind),
-            eq(agentQuotes.totalUsd, quote.totalUsd.toFixed(2)),
+            eq(agentQuotes.toldUsd, quote.toldUsd.toFixed(2)),
             quote.requestId === null ? sql`${agentQuotes.requestId} IS NULL` : eq(agentQuotes.requestId, quote.requestId),
           ),
         )
@@ -167,7 +167,7 @@ export type QuoteRow = {
   status: 'told' | 'superseded' | 'honoured' | 'corrected' | 'withdrawn';
   requestId: string | null;
   offerId: string | null;
-  totalUsd: number;
+  toldUsd: number;
   rateUsd: number | null;
   unit: 'm3' | 'kg' | null;
   kg: number | null;
@@ -194,7 +194,7 @@ async function rowsWhere(handle: Handle, where: SQL, limit: number): Promise<Quo
     status: r.status,
     requestId: r.requestId,
     offerId: r.offerId,
-    totalUsd: Number(r.totalUsd),
+    toldUsd: Number(r.toldUsd),
     rateUsd: num(r.rateUsd),
     unit: r.unit,
     kg: num(r.kg),

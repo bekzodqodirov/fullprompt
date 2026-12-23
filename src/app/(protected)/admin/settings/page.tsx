@@ -41,6 +41,9 @@ const BAD_VALUE_TEXT: Partial<
     | 'badValueWorkHours'
     | 'badValueWorkDays'
     | 'badValueTurnParts'
+    | 'badValueQuoteDays'
+    | 'badValueQuotePdf'
+    | 'badValueQuoteKeep'
     | 'badValuePercent'
     | 'badValueDay'
   >
@@ -74,6 +77,11 @@ const BAD_VALUE_TEXT: Partial<
   agent_work_days: 'badValueWorkDays',
   agent_turn_max_parts: 'badValueTurnParts',
   agent_holding_on: 'badValueYesNo',
+  // Stage 4's own-door keys.
+  agent_quote_card: 'badValueYesNo',
+  agent_quote_valid_days: 'badValueQuoteDays',
+  agent_quote_pdf: 'badValueQuotePdf',
+  agent_low_quote_keep_usd: 'badValueQuoteKeep',
   upsale_seller_pct: 'badValuePercent',
   upsale_seller_pct_from: 'badValueDay',
 };

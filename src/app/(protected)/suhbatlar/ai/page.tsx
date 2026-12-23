@@ -12,6 +12,9 @@ import {
   AGENT_NIGHT_PRICES,
   aviaDays,
   readAgentHoldingOn,
+  readAgentQuoteRules,
+  AGENT_4_BOUNDS,
+  type AgentQuoteRules,
   readAgentNightPrices,
   readAgentPersonaName,
   readAgentTalkHoldSec,
@@ -101,7 +104,7 @@ import type { PauseKind } from '@/modules/wms/crm/telegram-guard';
 import { livenessStanding } from '@/modules/wms/agent/liveness';
 import { sampleUnmarkedToday } from '@/modules/wms/agent/sample';
 import { KimgaSection, SampleSection } from './signal-sections';
-import { HoldingForm, TurnPartsForm } from './signal-ui';
+import { HoldingForm, QuoteRulesForm, TurnPartsForm } from './signal-ui';
 import { readClientAiContact } from '@/modules/wms/agent/seat-contact';
 import { ClientContactToggle } from './client-contact';
 
@@ -698,7 +701,7 @@ async function SettingsSection({
   owner: Awaited<ReturnType<typeof ownerAccountState>>;
 }) {
   const superAdmin = actor.roles.includes('super_admin');
-  const [today, calcs, mismatch, stats, ownerName, candidates, auto, caps, seat, talkHoldSec, nightPrices, turnParts, holdingOn] = await Promise.all([
+  const [today, calcs, mismatch, stats, ownerName, candidates, auto, caps, seat, talkHoldSec, nightPrices, turnParts, holdingOn, quoteRules] = await Promise.all([
     agentToday(config),
     openCalcsFor(config.ownerUserId),
     tariffMismatchSeen(),
@@ -717,6 +720,8 @@ async function SettingsSection({
     // Stage 1b's turn cap and holding-line switch (plan §3.4) — settings rows, read on any server.
     readAgentTurnMaxParts(),
     readAgentHoldingOn(),
+    // Stage 4: what becomes of a told price.
+    readAgentQuoteRules(),
   ]);
   // «AI raqamini ko'rsatish» (stage 1a «Hajm», his 7 b): a settings row, read for the one role that may tick it.
   const clientContact = superAdmin ? await readClientAiContact() : false;
@@ -791,6 +796,7 @@ async function SettingsSection({
           nightPrices={nightPrices}
           turnParts={turnParts}
           holdingOn={holdingOn}
+          quoteRules={quoteRules}
         />
       )}
 
@@ -1033,6 +1039,7 @@ function AutoSection({
   nightPrices,
   turnParts,
   holdingOn,
+  quoteRules,
 }: {
   t: T;
   auto: AutoPanel;
@@ -1056,6 +1063,8 @@ function AutoSection({
   turnParts: number;
   /** Whether the holding line goes while a question waits for him (stage 1b, `agent_holding_on`). */
   holdingOn: boolean;
+  /** «Aytilgan narx» (stage 4). */
+  quoteRules: AgentQuoteRules;
 }) {
   const c = auto.config;
   const off = autoDisarmKey(c.disarmReason);
@@ -1141,6 +1150,12 @@ function AutoSection({
             goes while a question waits for him — the same door as every number above. */}
         <TurnPartsForm current={turnParts} editable={mayTune} max={AGENT_1B_BOUNDS.turnPartsMax} />
         <HoldingForm on={holdingOn} editable={mayTune} />
+        <QuoteRulesForm
+          current={quoteRules}
+          editable={mayTune}
+          validDaysMax={AGENT_4_BOUNDS.validDaysMax}
+          keepUsdMax={AGENT_4_BOUNDS.keepUsdMax}
+        />
       </div>
       {auto.fullReady && (
         <div className="border-t border-line pt-2">

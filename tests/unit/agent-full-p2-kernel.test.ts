@@ -150,7 +150,13 @@ describe('settings with a door of their own (K5) and their shapes', () => {
     // and days, the messages a reply may carry, the holding line. Their shapes are pinned where they are read
     // (`agent-work-clock.test.ts`, `agent-turn-parts.test.ts`, `agent-engine-reserved.test.ts`).
     const TOLIQ_1B_KEYS = ['agent_escalate_minutes', 'agent_work_hours', 'agent_work_days', 'agent_turn_max_parts', 'agent_holding_on'];
-    expect(KEYS.sort()).toEqual([...P2_KEYS, ...TOLIQ_1A_KEYS, ...TOLIQ_1B_KEYS].sort());
+    // DELIBERATE EDIT (stage 4 kernel): the told price's four rules, one box on the AI page.
+    const TOLIQ_4_KEYS = ['agent_quote_card', 'agent_quote_valid_days', 'agent_quote_pdf', 'agent_low_quote_keep_usd'];
+    expect(KEYS.sort()).toEqual([...P2_KEYS, ...TOLIQ_1A_KEYS, ...TOLIQ_1B_KEYS, ...TOLIQ_4_KEYS].sort());
+    expect(SETTING_DEFAULTS.agent_quote_card).toBe(true);
+    expect(SETTING_DEFAULTS.agent_quote_valid_days).toBe(7);
+    expect(SETTING_DEFAULTS.agent_quote_pdf).toBe('calc');
+    expect(SETTING_DEFAULTS.agent_low_quote_keep_usd).toBe(50);
     expect(SETTING_DEFAULTS.agent_escalate_minutes).toBe(15);
     expect(SETTING_DEFAULTS.agent_work_hours).toBe('09:00-19:00');
     expect(SETTING_DEFAULTS.agent_work_days).toBe('1-6');
