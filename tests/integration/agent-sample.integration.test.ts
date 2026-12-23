@@ -67,9 +67,12 @@ async function reply(opts: {
   body?: string;
   /** A tayyor matn the code wrote (`policy.system`): no model rating, as the run stores it. */
   system?: 'voice' | 'media' | 'pashto';
+  /** What he wrote while the reply waited: a silent run read it, and the reply moved onto it (waiting-reply). */
+  then?: string;
 }): Promise<string> {
   anchorSeq += 1n;
   randomSeq += 1n;
+  const asked = anchorSeq;
   await db.insert(tgMessages).values({
     clientId: ids.client,
     managerUserId: ids.holder,
@@ -79,6 +82,18 @@ async function reply(opts: {
     body: `savol ${anchorSeq}`,
     sentAt: new Date((opts.at ?? PRESSED_AT).getTime() - 60_000),
   });
+  if (opts.then !== undefined) {
+    anchorSeq += 1n;
+    await db.insert(tgMessages).values({
+      clientId: ids.client,
+      managerUserId: ids.holder,
+      peerId: PEER,
+      tgMessageId: anchorSeq,
+      direction: 'in',
+      body: opts.then,
+      sentAt: new Date((opts.at ?? PRESSED_AT).getTime() - 30_000),
+    });
+  }
   const [d] = await db
     .insert(agentDrafts)
     .values({
@@ -89,7 +104,11 @@ async function reply(opts: {
       proposedBody: opts.body ?? `javob ${anchorSeq}`,
       status: 'approved',
       confidence: opts.confidence === undefined ? '0.90' : opts.confidence,
-      policy: { ledger: opts.money ? [{ raw: '800 $', kind: 'money', source: 'tool' }] : [], ...(opts.system ? { system: opts.system } : {}) },
+      policy: {
+        ledger: opts.money ? [{ raw: '800 $', kind: 'money', source: 'tool' }] : [],
+        ...(opts.system ? { system: opts.system } : {}),
+        ...(opts.then !== undefined ? { asked: String(asked) } : {}),
+      },
     })
     .returning({ id: agentDrafts.id });
   const at = opts.at ?? PRESSED_AT;
@@ -329,6 +348,15 @@ describe('the page’s view', () => {
     expect(view.rows[0]!.customer).toMatch(/^savol /u);
     // Another account's reader with no supervision sight sees none of this holder's chats.
     expect((await sampleView({ id: ids.plain, roles: [] })).rows).toEqual([]);
+  });
+
+  it('the customer’s line is the one the reply answers, not the «Xo‘p, kutaman» it moved onto (third check, R1)', async () => {
+    // Beside «Xo‘p, kutaman» the price reads as an answer to nothing, and he would mark a right reply «xato».
+    await reply({ body: 'Toshkentgacha taxminan 800 $', then: 'Xo‘p, kutaman' });
+    await drawSample(DAY, 'daily');
+    const [row] = (await sampleView({ id: ids.holder, roles: [] })).rows;
+    expect(row).toMatchObject({ reply: 'Toshkentgacha taxminan 800 $' });
+    expect(row!.customer).toMatch(/^savol /u);
   });
 });
 

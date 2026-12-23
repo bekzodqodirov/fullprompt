@@ -188,7 +188,10 @@ describe('one home per rule (review 5, #513)', () => {
     // The join is `userPermissions`' own, and the session's grants are read
     // through it — the per-role map (0126, DEBT-1) left with the counter's
     // debt tick, the one rule that asked what ONE role was given.
-    const join = authorize.slice(authorize.indexOf('export async function userPermissions('));
+    // Since AI sotuvchi 1b (P3) it carries the caller's handle — an AI card's
+    // sight is decided inside the draft's own transaction — and is still the
+    // same one join.
+    const join = authorize.slice(authorize.indexOf('export async function userPermissions(userId: string, handle: Db | Tx = db)'));
     expect(join.slice(0, join.indexOf('\n}'))).toContain('.innerJoin(rolePermissions');
     expect(authorize).toContain('const granted = await userPermissions(userId);');
     expect(authorize).toMatch(/permissions: granted,/);

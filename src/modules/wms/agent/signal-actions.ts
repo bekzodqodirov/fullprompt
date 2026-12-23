@@ -9,7 +9,15 @@ import { getActor, type Actor } from '@/modules/platform/rbac/authorize';
 import { mayRunAgent, readAgentConfig } from './config';
 import { DesignationError, setDesignations } from './designations';
 import { markSample } from './sample';
-import { SignalSettingError, setBigCargoSettings, setLivenessMinutes } from './signal-settings';
+import {
+  SignalSettingError,
+  setBigCargoSettings,
+  setEscalateMinutes,
+  setHoldingOn,
+  setLivenessMinutes,
+  setTurnMaxParts,
+  setWorkTime,
+} from './signal-settings';
 import { AGENT_PAGE } from './web-door';
 import type { AgentActionResult } from './web-actions';
 
@@ -18,7 +26,9 @@ import type { AgentActionResult } from './web-actions';
  * page's actions file is shared by four packages, and an action of this one there would be a conflict in every
  * merge. The same shape as its doors: the page's own gate first (`mayRunAgent`), then the ONE function that asks
  * its own narrower question (`setDesignations` — `mayGovernAgent`; the sample — the arming rule; the alarm's
- * minutes — `mayTuneAuto`), and a refusal back as a CODE the page turns into words (`labels.ts`).
+ * minutes — `mayTuneAuto`), and a refusal back as a CODE the page turns into words (`labels.ts`). Stage 1b's four
+ * tuning boxes (the deputy's minutes, the working time, the messages a reply may take, the holding line) live here
+ * for the same reason, each through its `signal-settings.ts` writer (`mayTuneAuto`).
  */
 
 type Gate = { actor: Actor; ctx: { actorId: string; ip: string | null; userAgent: string | null } };
@@ -98,6 +108,40 @@ export async function agentLivenessAction(raw: string): Promise<AgentActionResul
       throw err;
     }
   });
+}
+
+/** One of the tuning writers, its refusal back as the page's code (`labels.ts` — every `SignalSettingRefusal` is one). */
+async function tuned(work: (g: Gate) => Promise<unknown>): Promise<AgentActionResult> {
+  return run(async (g) => {
+    try {
+      await work(g);
+    } catch (err) {
+      if (err instanceof SignalSettingError) return { ok: false, error: err.code };
+      throw err;
+    }
+  });
+}
+
+/** «O‘rinbosarga ham — shuncha ish daqiqasidan keyin» (stage 1b; the service asks `mayTuneAuto`). */
+export async function agentEscalateAction(raw: string): Promise<AgentActionResult> {
+  return tuned(({ actor, ctx }) => setEscalateMinutes(actor, typeof raw === 'string' ? raw : '', ctx));
+}
+
+/** «Ish vaqti» — the hours and the days in one save (stage 1b). */
+export async function agentWorkTimeAction(values: { hours: string; days: string }): Promise<AgentActionResult> {
+  return tuned(({ actor, ctx }) =>
+    setWorkTime(actor, { hours: typeof values?.hours === 'string' ? values.hours : '', days: typeof values?.days === 'string' ? values.days : '' }, ctx),
+  );
+}
+
+/** «Bir javobda ko‘pi bilan nechta xabar» (stage 1b). */
+export async function agentTurnPartsAction(raw: string): Promise<AgentActionResult> {
+  return tuned(({ actor, ctx }) => setTurnMaxParts(actor, typeof raw === 'string' ? raw : '', ctx));
+}
+
+/** The holding line on or off (stage 1b). Anything but `true` is off — never a guess at «on». */
+export async function agentHoldingAction(on: boolean): Promise<AgentActionResult> {
+  return tuned(({ actor, ctx }) => setHoldingOn(actor, on === true, ctx));
 }
 
 /** 👍 / 👎 on a sampled reply — 👎 is the card's own 👎 too (the service). */

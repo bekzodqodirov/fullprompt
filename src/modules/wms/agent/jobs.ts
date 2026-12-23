@@ -5,14 +5,16 @@ import { db } from '../../platform/db/client';
 import { agentDrafts, agentOutbox, agentRuns, tgMessages } from '../../platform/db/schema';
 import { enqueue } from '../../platform/jobs/boss';
 import { logger } from '../../platform/logger';
-import { actorGrants } from '../../platform/rbac/authorize';
 import { quietHour } from '../../platform/telegram/send';
 import { canLogInSql } from '../../platform/users/login';
 import { officialPeerSql } from '../crm/chat-rules';
-import { agentRunning, agentTablesReady, readAgentConfig } from './config';
+import { claimCaseReminders } from './cases';
+import { agentEngineReady, agentRunning, agentTablesReady, readAgentConfig } from './config';
+import { HAND_MS, handOf, handRanOut } from './hand';
 import { AGENT_LIMITS } from './limits';
 import { anchorMaxAgeMsSqlText } from './anchor-clock';
 import { ANSWER_RUN_STALE_MS } from './owner-answer';
+import { maySpeakForSeat } from './speakers';
 import type { DraftPolicyJson } from './types';
 import {
   AFTER_SENT_RETRY_LIMIT,
@@ -21,20 +23,24 @@ import {
   isFirstAsk,
   JOB_AGENT_AFTER_SENT,
   JOB_AGENT_CALC_ANSWER,
+  JOB_AGENT_EVENT,
   JOB_AGENT_HAND_BACK,
   JOB_AGENT_HUMAN_REPLY,
   JOB_AGENT_INBOUND,
   JOB_AGENT_MORNING,
   JOB_AGENT_OWNER_ANSWER,
+  JOB_AGENT_PRESS,
   JOB_AGENT_SAMPLE,
   JOB_AGENT_SWEEP,
   REDRAFT_ATTEMPT_BASE,
   type AgentAfterSentJob,
   type AgentCalcAnswerJob,
+  type AgentEventJob,
   type AgentHandBackJob,
   type AgentHumanReplyJob,
   type AgentInboundJob,
   type AgentOwnerAnswerJob,
+  type AgentPressJob,
 } from './queues';
 
 /**
@@ -173,6 +179,36 @@ export async function registerAgentWorkers(boss: PgBoss): Promise<void> {
       }
     }
   });
+  // Stage 1b P2: his answer to the AI's own question (a case), relayed to the customer by the owner-triggered run. Sent
+  // with retryLimit 0 like the owner answer (a second delivery is a second model bill); a job that died with the answer
+  // is the sweep's to give back, in words (step 2e).
+  await boss.createQueue(JOB_AGENT_EVENT);
+  await boss.work<AgentEventJob>(JOB_AGENT_EVENT, async (jobs) => {
+    const { handleCaseAnswer } = await import('./case-answer-job');
+    for (const job of jobs) {
+      try {
+        if (job.data.kind !== 'case_answer') continue;
+        const out = await handleCaseAnswer(job.data);
+        logger.info({ peer: job.data.peerId, caseId: job.data.caseId, ...(out ?? { outcome: 'none' }) }, '[agent] case answer');
+      } catch (err) {
+        logger.error({ err }, '[agent] case answer job failed');
+      }
+    }
+  });
+  // Stage 1b P4 «Darhol»: a held reply pressed when its hold ends — the verdict row's own claim (`pressNow`), the one
+  // the run's press and the sweep take too, so whichever comes first presses and the others find nothing.
+  await boss.createQueue(JOB_AGENT_PRESS);
+  await boss.work<AgentPressJob>(JOB_AGENT_PRESS, async (jobs) => {
+    const { pressNow } = await import('./auto-send');
+    for (const job of jobs) {
+      try {
+        const out = await pressNow(job.data.draftId, new Date(), undefined, job.data.digest);
+        logger.info({ draftId: job.data.draftId, outcome: out ?? 'not_claimed' }, '[agent] held press');
+      } catch (err) {
+        logger.error({ err, draftId: job.data.draftId }, '[agent] held press failed');
+      }
+    }
+  });
   await boss.createQueue(JOB_AGENT_SWEEP);
   await boss.schedule(JOB_AGENT_SWEEP, '* * * * *');
   await boss.work(JOB_AGENT_SWEEP, async () => {
@@ -249,38 +285,60 @@ export function ownerQuestionReminderText(waiting: number): string {
  * (leak-13), and a purged chat takes the notice that pointed at it. The count
  * is every question still waiting on him, the newly crossed and the ones
  * already reminded alike. Returns how many questions it claimed.
+ *
+ * The AI's OWN questions (stage 1b P2 — `ask_owner` opens a CASE, case-card.ts)
+ * are reminded by the same rule on their own claim (`claimCaseReminders`,
+ * `agent_cases.escalated_at`), the climbing seat's left to the climb exactly as
+ * its drafts are, and counted with the drafts in the one notice. Only a case
+ * whose card went is reminded of — a reminder pointing at a card nobody has
+ * would be the first word he hears of the question. One migration behind
+ * (0159) there is no case.
  */
 export async function remindOwnerQuestions(now: Date): Promise<number> {
   if (quietHour(now)) return 0;
   const cutoff = new Date(now.getTime() - OWNER_QUESTION_WAIT_MS).toISOString();
   // `created_ms` as a number: a raw execute hands timestamps back as TEXT (history.ts's lesson).
+  // The seat whose cards CLIMB to the deputy (stage 1b P3, escalate.ts) is the climb's, never the reminder's: both
+  // claim this one column, and a reminder at 08:00 would take the draft the 09:15 climb exists to send.
+  const { escalatingSeat } = await import('./escalate');
+  const climbs = await escalatingSeat();
   const claimed = await db.execute<{ manager_user_id: string; peer_id: string; created_ms: number }>(sql`
     UPDATE agent_drafts SET owner_reminded_at = now()
      WHERE status = 'pending' AND needs_owner AND owner_reminded_at IS NULL
        AND created_at < ${cutoff}::timestamptz
+       ${climbs ? sql`AND manager_user_id <> ${climbs.seat}::uuid` : sql``}
     RETURNING manager_user_id::text, peer_id::text, (extract(epoch FROM created_at) * 1000)::float8 AS created_ms`);
-  if (claimed.length === 0) return 0;
-  const { notifyStaffTelegram } = await import('../../platform/notifications/staff');
+  const engine = await agentEngineReady();
+  const cases = engine ? await claimCaseReminders(new Date(cutoff), climbs?.seat ?? null) : [];
+  if (claimed.length === 0 && cases.length === 0) return 0;
+  // The pair's card (stage 1b P3, `seat-cards.ts`): a count and no figure, one text for every reader.
+  const { notifySeatCard } = await import('./seat-cards');
   // The newest claimed question per manager names the notice's chat.
   const newest = new Map<string, { peerId: string; at: number }>();
-  for (const r of claimed) {
-    const at = Number(r.created_ms);
-    const seen = newest.get(r.manager_user_id);
-    if (!seen || at > seen.at) newest.set(r.manager_user_id, { peerId: r.peer_id, at });
-  }
+  const note = (managerUserId: string, peerId: string, at: number) => {
+    const seen = newest.get(managerUserId);
+    if (!seen || at > seen.at) newest.set(managerUserId, { peerId, at });
+  };
+  for (const r of claimed) note(r.manager_user_id, r.peer_id, Number(r.created_ms));
+  for (const c of cases) note(c.managerUserId, String(c.peerId), c.askedAt.getTime());
   for (const [managerUserId, { peerId }] of newest) {
     const [row] = await db.execute<{ n: number }>(sql`
-      SELECT count(*)::int AS n FROM agent_drafts
-       WHERE manager_user_id = ${managerUserId}::uuid AND status = 'pending' AND needs_owner
-         AND created_at < ${cutoff}::timestamptz`);
-    await notifyStaffTelegram({
-      userIds: [managerUserId],
+      SELECT ((SELECT count(*) FROM agent_drafts
+                WHERE manager_user_id = ${managerUserId}::uuid AND status = 'pending' AND needs_owner
+                  AND created_at < ${cutoff}::timestamptz)
+              ${engine
+                ? sql`+ (SELECT count(*) FROM agent_cases
+                          WHERE manager_user_id = ${managerUserId}::uuid AND status = 'open' AND carded_at IS NOT NULL
+                            AND asked_at < ${cutoff}::timestamptz)`
+                : sql``})::int AS n`);
+    await notifySeatCard({
+      managerUserId,
       type: 'AgentNotice',
       text: ownerQuestionReminderText(Number(row?.n ?? 0)),
       extra: { peerId: String(peerId) },
     });
   }
-  return claimed.length;
+  return claimed.length + cases.length;
 }
 
 /**
@@ -345,7 +403,9 @@ async function refreshCardOf(draftId: string): Promise<void> {
 /**
  * He answered the chat himself (fit-3): the live draft is his no more —
  * `taken_over`, and its card says «o'zingiz javob berdingiz». An out row that
- * is the agent's own send (its echo) retires nothing.
+ * is the agent's own send (its echo) retires nothing. The AI's own questions
+ * about that chat are settled with it (case-by-hand.ts), in a catch of their
+ * own: a question's card never costs the draft its end.
  */
 export async function retireOnHumanReply(managerUserId: string, peerId: bigint, tgMessageId: bigint): Promise<number> {
   if (!(await agentTablesReady())) return 0;
@@ -367,6 +427,12 @@ export async function retireOnHumanReply(managerUserId: string, peerId: bigint, 
     )
     .returning({ id: agentDrafts.id });
   for (const r of retired) await refreshCardOf(r.id);
+  try {
+    const { settleCasesAnsweredByHand } = await import('./case-by-hand');
+    await settleCasesAnsweredByHand({ managerUserId, peerId });
+  } catch (err) {
+    logger.warn({ err, managerUserId }, '[agent] questions a person answered not settled');
+  }
   return retired.length;
 }
 
@@ -377,15 +443,22 @@ export async function retireOnHumanReply(managerUserId: string, peerId: bigint, 
  * next minute. Its cards are redrawn. Exported for the clock's tests.
  */
 export async function expireStaleDrafts(now: Date = new Date()): Promise<{ id: string }[]> {
-  const expired = await db.execute<{ id: string }>(sql`
+  const expired = await db.execute<{ id: string; manager: string; peer: string; asked: string | null }>(sql`
     UPDATE agent_drafts d SET status = 'expired', updated_at = now()
       FROM tg_messages m
      WHERE d.status IN ('pending', 'editing')
        AND m.manager_user_id = d.manager_user_id AND m.peer_id = d.peer_id AND m.tg_message_id = d.anchor_tg_message_id
        AND m.sent_at < ${now.toISOString()}::timestamptz - ${sql.raw(anchorMaxAgeMsSqlText('d'))} * interval '1 millisecond'
-    RETURNING d.id`);
+    RETURNING d.id, d.manager_user_id::text AS manager, d.peer_id::text AS peer, d.policy ->> 'forcedQuestion' AS asked`);
   for (const r of expired) await refreshCardOf(r.id);
-  return [...expired];
+  // A card that asked him for the flight's address ran out with nobody having given it (third check, D4): the customer
+  // has gone quiet, so no later reply will say it — the pair hear of it here. Dynamic like the sweep's other steps.
+  const flights = expired.filter((r) => r.asked !== null);
+  if (flights.length > 0) {
+    const { remindExpiredAvia } = await import('./avia-waits');
+    await remindExpiredAvia(flights.map((r) => ({ managerUserId: r.manager, peerId: BigInt(r.peer) })), now);
+  }
+  return expired.map((r) => ({ id: r.id }));
 }
 
 export async function agentSweep(
@@ -397,14 +470,31 @@ export async function agentSweep(
   retried: number;
   actions: number;
   reminded: number;
+  /** The seat's cards that climbed to the deputy this sweep (step 2a, stage 1b P3). */
+  escalated: number;
   interrupted: number;
   autoPressed: number;
   afterSent: number;
   /** Customers waiting unanswered (step 3b, the liveness alarm) — 0 when the step is off or did not run. */
   waiting: number;
+  /** A turn's later parts the net moved (step 7c): released behind a sent part, or cancelled behind an unsent one. */
+  parts: number;
 }> {
   if (!(await agentTablesReady())) {
-    return { expired: 0, retired: 0, gap: 0, retried: 0, actions: 0, reminded: 0, interrupted: 0, autoPressed: 0, afterSent: 0, waiting: 0 };
+    return {
+      expired: 0,
+      retired: 0,
+      gap: 0,
+      retried: 0,
+      actions: 0,
+      reminded: 0,
+      escalated: 0,
+      interrupted: 0,
+      autoPressed: 0,
+      afterSent: 0,
+      waiting: 0,
+      parts: 0,
+    };
   }
 
   // 1. A draft lives as long as its anchor's reply window (fit-3).
@@ -423,8 +513,49 @@ export async function agentSweep(
             AND NOT EXISTS (SELECT 1 FROM tg_message_flags f WHERE f.message_id = m.id AND f.deleted_at IS NOT NULL))
     RETURNING d.id`);
   for (const r of retired) await refreshCardOf(r.id);
+  //    …and the AI's own questions of those chats, by the hook's own rule (case-by-hand.ts) — BEFORE the climb below: a
+  //    question he has answered in the chat must not ring the deputy. Its own catch.
+  try {
+    const { settleCasesAnsweredByHand } = await import('./case-by-hand');
+    await settleCasesAnsweredByHand(null, now);
+  } catch (err) {
+    logger.error({ err }, '[agent] questions a person answered not settled');
+  }
 
-  // 2a. A question to him still unanswered after half an hour — reminded once (his 14, K30).
+  // 2. «✏️ O‘zgartirish» nobody finished — and any hand, ✏️ or ✍️, whose person no longer speaks for the number — goes
+  //    back to the queue BEFORE the climb below: an `editing` card never climbs (escalate.ts asks `pending` alone), so
+  //    a forgotten ✏️ used to keep the customer waiting to the 24-hour expiry with nobody else asked. Its own catch.
+  try {
+    await releaseForgottenEdits(now);
+  } catch (err) {
+    logger.error({ err }, '[agent] forgotten edits not handed back');
+  }
+
+  // 2a. A card of the seat unanswered for fifteen WORKING minutes climbs to the deputy (stage 1b P3, his 5 b;
+  //     escalate.ts) — then a question to a person still unanswered after half an hour on an account that does not
+  //     climb is reminded once (his 14, K30). The climb in its own catch: never the sweep's other answers. A CASE card
+  //     (stage 1b P2, the AI's own question) first: one whose run died before writing it gets it ten minutes on
+  //     (`cardMissingCases`), then the seat's cases climb by the drafts' rule (`escalateWaitingCases`), and the
+  //     reminder below covers the rest — each in its own catch.
+  try {
+    const { cardMissingCases } = await import('./case-card');
+    await cardMissingCases(now);
+  } catch (err) {
+    logger.error({ err }, '[agent] missing case cards not written');
+  }
+  let escalated = 0;
+  try {
+    const { escalateWaitingDrafts } = await import('./escalate');
+    escalated = await escalateWaitingDrafts(now);
+  } catch (err) {
+    logger.error({ err }, '[agent] escalation failed');
+  }
+  try {
+    const { escalateWaitingCases } = await import('./escalate');
+    escalated += await escalateWaitingCases(now);
+  } catch (err) {
+    logger.error({ err }, '[agent] case escalation failed');
+  }
   const reminded = await remindOwnerQuestions(now);
 
   // 2c. «✍️ Savolga javob» (spec SPEC-P1-v2 §2.2), handed back when nothing will come of it: a press he forgot (the
@@ -445,6 +576,22 @@ export async function agentSweep(
     await releaseStaleLessonRedrafts(now);
   } catch (err) {
     logger.error({ err }, '[agent] stale lesson rewrites not handed back');
+  }
+
+  // 2e. The AI's own questions (stage 1b P2, case-answer-job.ts): an answer whose relay job died with its process is
+  //     given back to the pair, said (the drafts' 2c in a case's clothes — any hour, the notice is night-silent), and
+  //     an open case nobody answered in a week ends, said in the morning. Each in its own catch.
+  try {
+    const { reopenStaleCaseAnswers } = await import('./case-answer-job');
+    await reopenStaleCaseAnswers(now);
+  } catch (err) {
+    logger.error({ err }, '[agent] stale case answers not given back');
+  }
+  try {
+    const { expireWeekOldCases } = await import('./case-answer-job');
+    await expireWeekOldCases(now);
+  } catch (err) {
+    logger.error({ err }, '[agent] week-old cases not closed');
   }
 
   // 2b. A run the process died inside (final review K24): `reserve` writes the
@@ -584,18 +731,20 @@ export async function agentSweep(
   //    peer, no message text, never for a colleague's phone (fit-7).
   if (agentRunning(config)) await strangerCards(config.ownerUserId, now);
 
-  // 6. Actions stuck after their commit (build-6).
+  // 6. Actions stuck after their commit (build-6) — replayed as the account's HOLDER, as the press ran them
+  //    (stage 1b P3, plan §4.3): the deputy who pressed decided the reply, the job and the follow-up are the
+  //    holder's. Never as `decided_by`, which since 1b may name the deputy.
   const stuck = await db
-    .select({ id: agentDrafts.id, decidedBy: agentDrafts.decidedBy })
+    .select({ id: agentDrafts.id, managerUserId: agentDrafts.managerUserId })
     .from(agentDrafts)
     .where(and(eq(agentDrafts.status, 'approved'), eq(agentDrafts.actionStatus, 'pending'), lt(agentDrafts.decidedAt, new Date(now.getTime() - 2 * 60_000))));
-  const { runDraftActions } = await import('./decide');
-  for (const s of stuck) {
-    if (!s.decidedBy) continue;
-    const grants = await actorGrants(s.decidedBy);
-    await runDraftActions(s.id, { id: s.decidedBy, roles: grants.roles, permissions: grants.permissions }).catch((err: unknown) =>
-      logger.warn({ err, draftId: s.id }, '[agent] stuck action still failing'),
-    );
+  if (stuck.length > 0) {
+    const [{ runDraftActions }, { holderActor }] = await Promise.all([import('./decide'), import('./auto-send')]);
+    for (const s of stuck) {
+      await runDraftActions(s.id, await holderActor(s.managerUserId)).catch((err: unknown) =>
+        logger.warn({ err, draftId: s.id }, '[agent] stuck action still failing'),
+      );
+    }
   }
 
   // 7. «O'zi yuborish» (§18.3): the replies whose ⏸ window ran out, pressed by the machine through the
@@ -610,17 +759,43 @@ export async function agentSweep(
     logger.error({ err }, '[agent] auto presses failed');
   }
 
-  // 7b. The after-sent net (SPEC-P2-v2 §2.4, §3.2): a reply sent in the last day whose card-side outcome was never
+  // 7b. The after-sent net (SPEC-P2-v2 §2.4, §3.2): a part sent in the last day whose card-side outcome was never
   //     recorded — the listener's enqueue lost, or a listener built before it — is queued again under its own job
-  //     id (one job, whatever is already queued). Its own catch: bookkeeping must never cost the sweep's answers.
+  //     id (one job, whatever is already queued); a turn that settled with no stage — its last part ended unsent,
+  //     so no job of its own ran after the parts that went (stage 1b) — under its stage job id. Its own catch:
+  //     bookkeeping must never cost the sweep's answers.
   let afterSent = 0;
   try {
     const { queueMissedAfterSent } = await import('./after-sent');
-    afterSent = await queueMissedAfterSent(now, (id) =>
-      enqueue(JOB_AGENT_AFTER_SENT, { outboxId: id } satisfies AgentAfterSentJob, { id, retryLimit: AFTER_SENT_RETRY_LIMIT }),
+    afterSent = await queueMissedAfterSent(now, (outboxId, jobId) =>
+      enqueue(JOB_AGENT_AFTER_SENT, { outboxId } satisfies AgentAfterSentJob, { id: jobId, retryLimit: AFTER_SENT_RETRY_LIMIT }),
     );
   } catch (err) {
     logger.error({ err }, '[agent] after-sent net failed');
+  }
+
+  // 7c. The parts net (stage 1b P1): the pump releases a turn's next part in the very write that records the part
+  //     before it sent, and cancels what is parked in the write that ends it unsent — so this finds only what a
+  //     listener built before 0159 left behind (it knows no `parked`), or a write that never ran. A part behind a
+  //     sent one is released at `verify` (its live head judged afresh — nothing says how long it waited), and as
+  //     READ: part 1 reached the customer, so no take-back «nothing has gone» may stop it; one behind an unsent one
+  //     is cancelled `part_cancelled`. Their cards are redrawn. Its own catch: the net is bookkeeping.
+  let parts = 0;
+  try {
+    const { partsNet } = await import('./outbox-parts');
+    const moved = await partsNet(now);
+    parts = moved.released.length + moved.cancelled.length;
+    for (const draftId of new Set([...moved.released, ...moved.cancelled])) await refreshCardOf(draftId);
+  } catch (err) {
+    logger.error({ err }, '[agent] parts net failed');
+  }
+
+  // 7d. The acts' net (stage 1b, review DATA-7): one whose process died before it was settled. Its own catch.
+  try {
+    const { settleLostActs } = await import('./acts');
+    await settleLostActs(now);
+  } catch (err) {
+    logger.error({ err }, '[agent] acts net failed');
   }
 
   // 8. The website table's 14-day notice (0148, spec SPEC-P1-v2 §1.6): once per `validThrough`, by day, to the
@@ -639,10 +814,12 @@ export async function agentSweep(
     retried,
     actions: stuck.length,
     reminded,
+    escalated,
     interrupted: interrupted.length,
     autoPressed,
     afterSent,
     waiting: unanswered,
+    parts,
   };
 }
 
@@ -680,6 +857,48 @@ export async function releaseForgottenAnswers(now: Date): Promise<number> {
     released += 1;
     const answer = ((before?.policy ?? {}) as Partial<DraftPolicyJson>).ownerAnswer;
     if (dead && before && answer) await tellNoAnswerDraft(before, answer, 'AI javob yozayotganda ish to‘xtab qoldi');
+  }
+  return released;
+}
+
+/**
+ * The sweep's step 2 (review of the fixes, F3 and F11): every ✏️ that will bring nothing more, handed back to
+ * `pending` — its half hour ran out (`handRanOut`; a row from before the mark: half an hour untouched, the same half
+ * hour the bot waits for a text), or its person may no longer speak for the number at all: taken off the pair,
+ * deactivated. While a card stands `editing` it climbs to nobody, a colleague's ✅ and ✏️ are refused, and every line
+ * the customer writes stands down for it, so a hand nobody holds costs the customer the rest of the day. A person who
+ * left is asked about under ✍️ as well (`releaseAnswering`); a ✍️ whose time is over has its own step below, and one
+ * already ANSWERED is let be — the AI is writing from words given while they still spoke for the number.
+ *
+ * Judged here, written there: `releaseEditing` moves the row only while it holds the very mark this pass read, so a ✏️
+ * pressed again a second ago keeps its own half hour. Returns how many were handed back.
+ */
+export async function releaseForgottenEdits(now: Date): Promise<number> {
+  const rows = await db
+    .select({
+      id: agentDrafts.id,
+      managerUserId: agentDrafts.managerUserId,
+      status: agentDrafts.status,
+      policy: agentDrafts.policy,
+      updatedAt: agentDrafts.updatedAt,
+    })
+    .from(agentDrafts)
+    .where(eq(agentDrafts.status, 'editing'));
+  if (rows.length === 0) return 0;
+  const { releaseAnswering, releaseEditing } = await import('./decide');
+  let released = 0;
+  for (const row of rows) {
+    const policy = (row.policy ?? {}) as Partial<DraftPolicyJson>;
+    const hand = handOf(row);
+    const left = hand !== null && hand.act !== 'answered' && !(await maySpeakForSeat(hand.by, row.managerUserId));
+    if (policy.answering) {
+      const note = '✍️ Javob yozayotgan odam endi bu raqamdan yozmaydi — savol yana sizda.';
+      if (left && (await releaseAnswering(row.id, { note, redraft: true, by: hand.by }))) released += 1;
+      continue;
+    }
+    const over = policy.editing ? handRanOut(row, now) : row.updatedAt.getTime() <= now.getTime() - HAND_MS;
+    if (!over && !left) continue;
+    if (await releaseEditing(row.id, { why: over ? 'ran_out' : 'left', seen: policy.editing ?? null })) released += 1;
   }
   return released;
 }
@@ -725,7 +944,8 @@ export async function strangerCards(ownerUserId: string, now: Date): Promise<num
                           AND right(regexp_replace(u.phone, '\\D', '', 'g'), 9) = right(regexp_replace(r.peer_phone, '\\D', '', 'g'), 9))
      ORDER BY r.created_at
      LIMIT 10`);
-  const { notifyStaffTelegram } = await import('../../platform/notifications/staff');
+  // The pair's card (stage 1b P3, `seat-cards.ts`): a name and a phone, no figure — one text for every reader.
+  const { notifySeatCard } = await import('./seat-cards');
   let sent = 0;
   for (const r of rows) {
     // The claim first: one card per peer even when two sweeps overlap — and
@@ -737,8 +957,8 @@ export async function strangerCards(ownerUserId: string, now: Date): Promise<num
         WHERE agent_conversations.stranger_card_at IS NULL AND agent_conversations.peer_contact IS NOT TRUE
       RETURNING peer_id::text`);
     if (claimed.length === 0) continue;
-    await notifyStaffTelegram({
-      userIds: [ownerUserId],
+    await notifySeatCard({
+      managerUserId: ownerUserId,
       type: 'AgentStranger',
       text: strangerCardText(r.peer_title, r.peer_phone),
       extra: { ruleId: r.id },

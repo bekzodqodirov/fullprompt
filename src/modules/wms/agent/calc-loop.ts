@@ -12,10 +12,10 @@ import {
 } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
 import { clipText } from '../../platform/telegram/format';
-import { notifyStaffTelegram } from '../../platform/notifications/staff';
 import { parseTypedMoney } from '../calc/money-input';
+import { clientCardLineOf } from './calc-markup';
 import { agentRunning, readAgentConfig } from './config';
-import { chatIdentity } from './context';
+import { chatIdentity, identityLabel } from './context';
 import { calcAnswerOverLive, calcAnswerSourceKey, createDraft, requestRecalculated, type CalcChainOver, type DraftPolicyJson } from './drafts';
 import { AGENT_LOCALES, detectLocale, type AgentLocale } from './locale';
 import { WAREHOUSE_SENTENCES } from './policy';
@@ -23,13 +23,19 @@ import { ownerPolicyFor } from './policy-input';
 import { priceReplyText } from './price-reply';
 import { editAgentCopies } from './purge';
 import { JOB_AGENT_CALC_ANSWER, JOB_AGENT_HAND_BACK, type AgentCalcAnswerJob, type AgentHandBackJob } from './queues';
+import { handRanOut, heldByOther, type DraftHand } from './hand';
 import { calcFromOurWarehouse } from './types';
 import { anchorAgeWords, anchorMaxAgeMsForTrigger } from './anchor-clock';
 import { isTashkentNight, nextTashkentMorning } from './send-step';
 import { AGENT_LIMITS } from './limits';
+import { cancelDraftRows, draftsOf, OUTBOX_WAITING, outboxTurnsFor, partNoSql, turnPartSentSql, turnStatusSql } from './outbox-parts';
+import { PART_JOIN } from './turn';
 import { AUTO_REFUSAL_WORDS } from './auto-gate';
 import type { Ineligible } from './eligibility';
 import type { RunDeps, RunResult } from './run';
+import { notifySeatCard, priceWordsFor } from './seat-cards';
+import { cardReaders, maySpeakForSeat, type CardSight } from './speakers';
+import { sightWords } from './sight-words';
 
 /**
  * The calculation loop (his 8, regression-5, money-4, money-7).
@@ -54,6 +60,10 @@ import type { RunDeps, RunResult } from './run';
 export type CalcEvent = 'done' | 'sealed' | 'returned' | 'recalc' | 'estimate';
 
 const SECTION_WORDS: Record<string, string> = { yolkira: "yo'lkira", rastamojka: 'rastamojka', podklyuch: 'podklyuch' };
+
+/** A card's words for one reader's sight (`announceAgentCalc`); `same` when no figure in them is sight-bound. */
+type SightText = (sight: CardSight) => string;
+const same = (text: string): SightText => () => text;
 
 /** The requests a correction replaces, nearest first: walk `supersedes_request_id` up (#923). */
 export async function chainAncestors(requestId: string): Promise<string[]> {
@@ -89,7 +99,7 @@ async function linkFor(requestId: string) {
 
 /**
  * How the reply that SUBMITTED this request's chain reached the customer (SPEC-P2-v2 §1.2) — calc-price
- * `submitReplyOf`, the ONE rule the tool and every re-price ask too. Read through the link's draft and its outbox row:
+ * `submitReplyOf`, the ONE rule the tool and every re-price ask too. Read through the link's draft and its turn:
  * the link is written by the landing, before the approval, so a press that lost after landing leaves a link whose
  * reply never went; and his ✏️ text in its place promised whatever he wrote, never the machine's price.
  */
@@ -105,14 +115,6 @@ async function linkReplyOf(requestId: string) {
  */
 export async function calcLinkReplySent(requestId: string): Promise<boolean> {
   return (await linkReplyOf(requestId)) === 'sent';
-}
-
-function labelOf(identity: Awaited<ReturnType<typeof chatIdentity>>): string {
-  if (identity.clientId) {
-    const codes = identity.codes.map((c) => c.clientCode).join(', ');
-    return identity.customerName ? `${codes} · ${identity.customerName}` : codes;
-  }
-  return `Lid: ${identity.customerName ?? '—'}`;
 }
 
 /**
@@ -163,7 +165,7 @@ export async function announceAgentCalc(
   const identity = await chatIdentity(link.managerUserId, link.peerId);
   const [req] = await db.select({ section: calcRequests.section }).from(calcRequests).where(eq(calcRequests.id, requestId));
   const section = SECTION_WORDS[req?.section ?? ''] ?? req?.section ?? '';
-  const who = labelOf(identity);
+  const who = identityLabel(identity);
   // A retirement that fails must not cost him the message itself — which
   // already says the old price no longer stands.
   const held =
@@ -184,24 +186,32 @@ export async function announceAgentCalc(
           return null;
         })
       : null;
-  const priceLine = price ?? "Narx bersangiz bo'ladi.";
-  const lines: Record<CalcEvent, string> = {
-    done: `💵 Hisob javobi keldi — ${who}\n${section}: ${detail.amountText ?? '—'}\n${priceLine}`,
-    sealed: `💵 Hisob muhrlandi — ${who}\n${section}: ${detail.amountText ?? '—'}\n${priceLine}`,
-    estimate: `🤖 AI-VED taxmini (rasmiy emas) — ${who}\n${section}: ${detail.amountText ?? '—'}\nVED javobini kuting yoki shu bilan narx bering.`,
-    returned: `🔁 VED hisobni qaytardi — ${who}\n${detail.reason ?? ''}`,
-    recalc:
+  const priceLine = price ?? same("Narx bersangiz bo'ladi.");
+  // One text per reader's sight (stage 1b P3, law 4 — his answer 17 a): the VED's figure (the answer, the seal, the
+  // AI-VED estimate) is read by the owner and by the VED's sight, never by a seller's; the client price on the price
+  // line the other way round (`queueCalcAnswer`); the two together by the owner alone. `vedFigure` is the sight that
+  // may read the VED's figure.
+  const vedFigure = (s: CardSight) => s !== 'own';
+  const figureLine = (s: CardSight) => (vedFigure(s) ? `${section}: ${detail.amountText ?? '—'}` : section);
+  const joinLines = (...ls: string[]) => ls.filter((l) => l !== '').join('\n');
+  const lines: Record<CalcEvent, SightText> = {
+    done: (s) => joinLines(`💵 Hisob javobi keldi — ${who}`, figureLine(s), priceLine(s)),
+    sealed: (s) => joinLines(`💵 Hisob muhrlandi — ${who}`, figureLine(s), priceLine(s)),
+    estimate: (s) =>
+      joinLines(
+        `🤖 AI-VED taxmini (rasmiy emas) — ${who}`,
+        figureLine(s),
+        vedFigure(s) ? 'VED javobini kuting yoki shu bilan narx bering.' : 'VED javobini kuting.',
+      ),
+    returned: same(`🔁 VED hisobni qaytardi — ${who}\n${detail.reason ?? ''}`),
+    recalc: (s) =>
       `🔄 Qayta hisoblanmoqda — ${who}\n${section}: eski narx endi amal qilmaydi.` +
-      held
-        .map((h) =>
-          h.ai
-            ? `\n⚠️ AI aytgan narx hali ketmagan edi — endi yuborilmaydi: «${h.body}». Yangi javob kelganda narx yana yoziladi.`
-            : `\n⚠️ Siz bergan narx hali ketmagan edi — endi yuborilmaydi: «${h.body}». Yangi javob kelganda narx bering.`,
-        )
-        .join(''),
+      held.map((h) => heldPriceLine(h, s)).join(''),
   };
-  await notifyStaffTelegram({
-    userIds: [link.managerUserId],
+  // The pair's card (stage 1b P3): the holder on a personal account, the supervisor (and later the deputy) on the AI
+  // seat — each its own row, each in its own sight.
+  await notifySeatCard({
+    managerUserId: link.managerUserId,
     type: 'AgentCalcAnswered',
     text: lines[event],
     extra: { requestId, priceable: event === 'done' || event === 'sealed' || event === 'estimate', event },
@@ -264,7 +274,7 @@ export const REPLACED_ANSWER_LINE = '🔄 VED qayta hisoblayapti — bu javobga 
 async function retirePricesOf(
   link: { managerUserId: string; peerId: bigint },
   requestId: string,
-): Promise<{ body: string; ai: boolean }[]> {
+): Promise<HeldPrice[]> {
   const replaced = await chainAncestors(requestId);
   if (replaced.length === 0) return [];
   const ids = sql.join(replaced.map((id) => sql`${id}`), sql`, `);
@@ -280,28 +290,37 @@ async function retirePricesOf(
     .set({ status: 'superseded', policy: sql`${agentDrafts.policy} || ${JSON.stringify({ stale: 'recalc' })}::jsonb`, updatedAt: new Date() })
     .where(and(mine, eq(agentDrafts.status, 'pending')))
     .returning({ id: agentDrafts.id });
+  // The whole waiting turn (stage 1b P1): its head and every part still parked behind it — a part already in Telegram's
+  // hands (`sending`) goes, as the one row in flight always did.
   const withdrawn = await db
     .update(agentOutbox)
     .set({ status: 'cancelled', lastError: 'offer_gone: the priced request was recalculated' })
     .where(
       and(
-        eq(agentOutbox.status, 'agent'),
+        inArray(agentOutbox.status, [...OUTBOX_WAITING]),
         inArray(
           agentOutbox.draftId,
           db.select({ id: agentDrafts.id }).from(agentDrafts).where(and(mine, eq(agentDrafts.status, 'approved'))),
         ),
       ),
     )
-    .returning({ draftId: agentOutbox.draftId, body: agentOutbox.body });
-  const kinds = withdrawn.length
-    ? await db.select({ id: agentDrafts.id, kind: agentDrafts.kind }).from(agentDrafts).where(inArray(agentDrafts.id, withdrawn.map((w) => w.draftId)))
+    .returning({ draftId: agentOutbox.draftId, body: agentOutbox.body, partNo: partNoSql() });
+  const stopped = draftsOf(withdrawn);
+  const kinds = stopped.length
+    ? await db.select({ id: agentDrafts.id, kind: agentDrafts.kind }).from(agentDrafts).where(inArray(agentDrafts.id, stopped))
     : [];
+  // How many parts each stopped turn has — a turn whose earlier parts went is said so (`heldPriceLine`).
+  const turns = await outboxTurnsFor(stopped);
   const { refreshAgentCard } = await import('./card-io');
-  for (const id of [...retired.map((r) => r.id), ...withdrawn.map((w) => w.draftId)]) {
+  for (const id of new Set([...retired.map((r) => r.id), ...stopped])) {
     await refreshAgentCard(id).catch((err: unknown) => logger.warn({ err, draftId: id }, '[agent] card not refreshed'));
   }
   // Only a card still offering the door: one closed by an earlier correction
-  // of the same chain says so once.
+  // of the same chain says so once. Every reader's copy (stage 1b P3, `cardReaders`): the holder's and the pair's —
+  // the deputy's too, whether or not this card ever reached him (a row he never got is simply not found). A supervisor
+  // replaced on the screen after the answer came keeps his copy's button — pressed, it is refused `recalculated` in
+  // words (the door re-reads the chain).
+  const readers = await cardReaders(link.managerUserId);
   const closed = await db
     .update(notifications)
     .set({
@@ -311,7 +330,7 @@ async function retirePricesOf(
     })
     .where(
       and(
-        eq(notifications.userId, link.managerUserId),
+        inArray(notifications.userId, readers),
         eq(notifications.type, 'AgentCalcAnswered'),
         sql`${notifications.payload}->>'requestId' IN (${sql.join(replaced.map((id) => sql`${id}`), sql`, `)})`,
         sql`(${notifications.payload}->>'priceable') = 'true'`,
@@ -322,7 +341,45 @@ async function retirePricesOf(
   await editAgentCopies(closed.map((c) => ({ ...c, payload: c.payload as Record<string, unknown> }))).catch((err: unknown) =>
     logger.warn({ err, requestId }, '[agent] replaced answer cards not edited'),
   );
-  return withdrawn.map((w) => ({ body: w.body, ai: kinds.find((k) => k.id === w.draftId)?.kind !== 'price' }));
+  return stopped.map((id) => {
+    const held = withdrawn.filter((w) => w.draftId === id).sort((a, b) => a.partNo - b.partNo);
+    return {
+      body: held.map((w) => w.body.trim()).filter((b) => b !== '').join(PART_JOIN),
+      ai: kinds.find((k) => k.id === id)?.kind !== 'price',
+      held: held.length,
+      of: Math.max(turns.get(id)?.of ?? held.length, held.length),
+    };
+  });
+}
+
+/**
+ * A price reply the recalculation stopped before the customer had all of it (`retirePricesOf`): the words that will not
+ * go now — the turn's parts still waiting, in order, joined — whose figure it was, and how many of the turn's `of`
+ * messages it stopped. `held < of`: the turn's first messages already went (or are going) — the price may be among them.
+ */
+export interface HeldPrice {
+  body: string;
+  ai: boolean;
+  held: number;
+  of: number;
+}
+
+/**
+ * The recalculation message's line for one held price (`announceAgentCalc`) — whose figure, and how much of it went.
+ * The held words are a reply to the customer, a client price in them: the VED's sight reads them masked (law 4,
+ * `priceWordsFor`); the owner and a seller read them whole.
+ */
+export function heldPriceLine(held: HeldPrice, sight: CardSight = 'all'): string {
+  const h = { ...held, body: priceWordsFor(sight, held.body) };
+  const next = h.ai ? 'Yangi javob kelganda narx yana yoziladi.' : 'Yangi javob kelganda narx bering.';
+  if (h.held < h.of) {
+    // A turn of parts (stage 1b P1) stopped part-way: the customer already has its first messages.
+    const whose = h.ai ? 'AI aytgan narxli javobning' : 'Siz bergan narxli javobning';
+    return `\n⚠️ ${whose} ${h.of - h.held}/${h.of} xabari ketgan edi — qolgani endi yuborilmaydi: «${h.body}». Narx ketgan xabarda bo'lsa, mijozga aniqlab yozing. ${next}`;
+  }
+  return h.ai
+    ? `\n⚠️ AI aytgan narx hali ketmagan edi — endi yuborilmaydi: «${h.body}». ${next}`
+    : `\n⚠️ Siz bergan narx hali ketmagan edi — endi yuborilmaydi: «${h.body}». ${next}`;
 }
 
 /** The hand-back run's instruction — the VED's reason is for the model, never for the customer word for word. */
@@ -338,13 +395,14 @@ export const NO_DRAFT_WORDS: Record<Ineligible, string> = {
   agent_off: "AI o'chirilgan",
   session_not_confirmed: 'eski serverdagi sessiya tasdiqlanmagan',
   listener_behind: "Telegram tinglovchisi (tg-listen) yangilanmagan",
-  account_paused: "Telegram akkauntingiz to'xtatilgan (cheklov)",
+  account_paused: "Telegram akkaunti to'xtatilgan (cheklov)",
   not_private_user: 'bu shaxsiy chat emas',
   no_owner: "chat mijoz yoki lidga bog'lanmagan",
   excluded: 'chat shaxsiy deb belgilangan',
   staff_peer: 'bu raqam hodimniki',
   muted: "bu chatda AI o'chirilgan",
-  human_active: "bu chatda o'zingiz yozayapsiz",
+  // The pair reads it, and nothing here says which of them is writing (review OWN-1).
+  human_active: 'bu chatda odam yozishyapti',
   not_newest: 'mijoz yangi xabar yozdi',
   // The ordinary run's clock; a run on another clock says ITS age (`noQuestionWhy`'s `maxAgeMs`, SPEC-P2-v2 K2).
   too_old: tooOldWords(AGENT_LIMITS.anchorMaxAgeMs),
@@ -430,10 +488,10 @@ export function noQuestionWhy(out: RunResult, maxAgeMs: number = AGENT_LIMITS.an
 /** The 🔁's follow-up: no question was drafted, and why. */
 async function tellNoQuestion(job: AgentHandBackJob, why: string): Promise<void> {
   const identity = await chatIdentity(job.managerUserId, BigInt(job.peerId));
-  await notifyStaffTelegram({
-    userIds: [job.managerUserId],
+  await notifySeatCard({
+    managerUserId: job.managerUserId,
     type: 'AgentCalcAnswered',
-    text: `🔁 AI mijozga savol yozmadi — ${labelOf(identity)}\nSabab: ${why}.\nVED sababi: ${job.reason}\nMijozdan o'zingiz so'rang.`,
+    text: `🔁 AI mijozga savol yozmadi — ${identityLabel(identity)}\nSabab: ${why}.\nVED sababi: ${job.reason}\nMijozdan o'zingiz so'rang.`,
     extra: { requestId: job.requestId, priceable: false, event: 'returned' },
   });
 }
@@ -454,9 +512,13 @@ async function queueCalcAnswer(
   requestId: string,
   config: Awaited<ReturnType<typeof readAgentConfig>>,
   deps: AnnounceDeps,
-): Promise<string | null> {
+): Promise<SightText | null> {
   const { CALC_PRICE_REFUSAL_WORDS, calcPriceFor, readMarkupRule } = await import('./calc-price');
-  if ((await readMarkupRule()) === null) return `⚠️ AI narx aytmaydi: ${CALC_PRICE_REFUSAL_WORDS.markup_unreadable}. Narx bersangiz bo'ladi.`;
+  // Both refusals in each reader's words (law 4, review LEAK-1): below the owner they say the price stopped, never that
+  // the price is the VED's figure with a markup on it (sight-words `sightWords`). The VED's own note stays as he typed it.
+  if ((await readMarkupRule()) === null) {
+    return (sight) => `⚠️ AI narx aytmaydi: ${sightWords(CALC_PRICE_REFUSAL_WORDS.markup_unreadable, sight, { inline: true })}. Narx bersangiz bo'ladi.`;
+  }
   if (!agentRunning(config) || config.ownerUserId !== link.managerUserId) return null;
   // The submitting reply never went: the customer was promised nothing — the announcement alone. His ✏️ words went in
   // its place: the price below refuses `owner_words`, said in words with the 💵 door.
@@ -466,7 +528,9 @@ async function queueCalcAnswer(
   if (!priced.ok) {
     // The VED's note to the seller is what stopped the machine (fix pass 4): printed for HIM here, beside the refusal.
     const note = priced.reason === 'answer_noted' ? await answerNoteOf(requestId) : null;
-    return `🤖 AI narx aytmaydi: ${CALC_PRICE_REFUSAL_WORDS[priced.reason]}.${note ? `\n📝 VED izohi: «${note}»\n` : ' '}Narx bersangiz bo'ladi.`;
+    const reason = priced.reason;
+    return (sight) =>
+      `🤖 AI narx aytmaydi: ${sightWords(CALC_PRICE_REFUSAL_WORDS[reason], sight, { inline: true })}.${note ? `\n📝 VED izohi: «${note}»\n` : ' '}Narx bersangiz bo'ladi.`;
   }
   const mark = priced.prices.find((p) => p.requestId === requestId) ?? priced.prices[0]!;
   const job: AgentCalcAnswerJob = {
@@ -481,12 +545,21 @@ async function queueCalcAnswer(
     await send(JOB_AGENT_CALC_ANSWER, job, { retryLimit: 0, ...(startAfter !== undefined ? { startAfter } : {}) });
   } catch (err) {
     logger.error({ err, requestId }, '[agent] calc answer not queued');
-    return "Narx bersangiz bo'ladi.";
+    return same("Narx bersangiz bo'ladi.");
   }
   const when = startAfter !== undefined ? ' (ertalab 08:30 dan keyin)' : '';
   // His §00 words: with the markup EMPTY nothing is added, and the line he reads before his ✅ says so (fix pass 4).
   const head = priced.prices.every((p) => p.rule === 'none') ? 'VED narxini (ustamasiz) aytadi' : 'ustama bilan narx aytadi';
-  return `🤖 AI mijozga ${head}${when}:\n${priced.cardLine}\nO‘zingiz bermoqchi bo‘lsangiz — 💵.`;
+  // Law 4 per reader (stage 1b P3, his answer 17 a «VED narxi va mijoz narxi birga — faqat sizda»): the owner reads the
+  // card line (the VED figure, the rule, the client price); a seller the client price alone (`clientCardLineOf`); the
+  // VED's sight neither. The head is the owner's too: «VED narxini (ustamasiz)» tells a seller the price IS the floor
+  // and the VED what the customer is told — both read the neutral «narx aytadi».
+  const clientLines = priced.prices.map((p) => clientCardLineOf(BigInt(p.total), SECTION_WORDS[p.section] ?? p.section)).join('\n');
+  return (sight) => {
+    if (sight === 'all') return `🤖 AI mijozga ${head}${when}:\n${priced.cardLine}\nO‘zingiz bermoqchi bo‘lsangiz — 💵.`;
+    if (sight === 'own') return `🤖 AI mijozga narx aytadi${when}:\n${clientLines}\nO‘zingiz bermoqchi bo‘lsangiz — 💵.`;
+    return `🤖 AI mijozga narx aytadi${when}. O‘zingiz bermoqchi bo‘lsangiz — 💵.`;
+  };
 }
 
 /** The VED's note to the seller on its «Готово» answer, as typed (trimmed, capped) — or null. */
@@ -560,13 +633,13 @@ export async function handleCalcAnswer(job: AgentCalcAnswerJob, deps: CalcAnswer
   const chain = (await chatCalcChains(job.managerUserId, peerId)).find((c) => c.memberIds.includes(job.requestId)) ?? null;
   const members = chain?.memberIds ?? [job.requestId];
   if (await ownerPriceOnChain(job.managerUserId, peerId, members)) {
-    await tellCalcAnswer(job, 'narxni o‘zingiz yozgansiz (💵) — sizning narxingiz ustun');
+    await tellCalcAnswer(job, 'bu ishga narx 💵 bilan berilgan — o‘sha narx ustun', null);
     return { outcome: 'stood_down', reason: 'owner_price' };
   }
   const over: CalcChainOver = { members, anchorKey: job.sourceKey, answeredAt: await answeredAtOf(job.requestId) };
   // The chat's live reply, asked before the model is paid; the draft's own transaction asks the same under the chat's
   // lock (drafts `NewDraft.calcChain`), for a reply drafted while the model worked.
-  const live = await liveReplyOver(job.managerUserId, peerId, over);
+  const live = await liveReplyOver(job.managerUserId, peerId, over, now);
   if (live === 'already_priced') return { outcome: 'stood_down', reason: 'already_priced' };
   if (live === 'held') return holdCalcAnswer(job, now, deps);
   if (live === 'editing') {
@@ -610,13 +683,15 @@ async function answeredAtOf(requestId: string): Promise<Date | null> {
 }
 
 /**
- * The chat's live reply, as the VED answer's run reads it (fix passes 4-5): `editing` (he is typing), or
+ * The chat's live reply, as the VED answer's run reads it (fix passes 4-5): `editing` (somebody is typing it — a ✏️
+ * whose half hour is over is a waiting reply again, hand.ts, so the price waits behind it instead of being dropped), or
  * `calcAnswerOverLive`'s answer for a reply waiting for his ✅; null = none.
  */
 async function liveReplyOver(
   managerUserId: string,
   peerId: bigint,
   over: CalcChainOver,
+  now: Date,
 ): Promise<'editing' | ReturnType<typeof calcAnswerOverLive> | null> {
   const [live] = await db
     .select({
@@ -633,7 +708,7 @@ async function liveReplyOver(
     .where(and(eq(agentDrafts.managerUserId, managerUserId), eq(agentDrafts.peerId, peerId), inArray(agentDrafts.status, ['pending', 'editing'])))
     .limit(1);
   if (!live) return null;
-  if (live.status === 'editing') return 'editing';
+  if (live.status === 'editing' && !handRanOut(live, now)) return 'editing';
   return calcAnswerOverLive(live, over);
 }
 
@@ -690,7 +765,7 @@ export const OTHER_LIVE_GAVE_UP_WORDS = 'bu chatdagi ✅ kutayotgan boshqa javob
  */
 export function calcAnswerWhy(out: RunResult): string | null {
   if (out.outcome === 'stood_down') {
-    if (out.reason === 'editing') return 'siz bu chatga javob yozayapsiz (✏️)';
+    if (out.reason === 'editing') return 'bu chatdagi javob hozir ✏️ bilan yozilyapti';
     if (out.reason === 'other_live') return OTHER_LIVE_WORDS;
     return null;
   }
@@ -701,23 +776,31 @@ export function calcAnswerWhy(out: RunResult): string | null {
 /** The price is held behind another waiting reply (fix pass 5): said once, with when it comes and the 💵 door. */
 async function tellCalcAnswerHeld(job: AgentCalcAnswerJob): Promise<void> {
   const identity = await chatIdentity(job.managerUserId, BigInt(job.peerId));
-  await notifyStaffTelegram({
-    userIds: [job.managerUserId],
+  const label = identityLabel(identity);
+  await notifySeatCard({
+    managerUserId: job.managerUserId,
     type: 'AgentCalcAnswered',
-    text:
-      `⏳ AI mijozga VED narxini hali yozmadi — ${labelOf(identity)}\nSabab: ${OTHER_LIVE_WORDS}.\n` +
+    // The server's sentence in each reader's words (law 4, review LEAK-1); the customer's label is never reworded.
+    text: (sight) =>
+      `${sightWords('⏳ AI mijozga VED narxini hali yozmadi', sight)} — ${label}\nSabab: ${OTHER_LIVE_WORDS}.\n` +
       'U hal bo‘lgach AI narxni o‘zi yozadi (✅, ❌ yoki muddati o‘tgach). O‘zingiz bermoqchi bo‘lsangiz — 💵.',
     extra: { requestId: job.requestId, priceable: true, event: 'done' },
   });
 }
 
-/** The VED answer's follow-up: no price was drafted for the customer, and why — with the 💵 door (`priceable`). */
-async function tellCalcAnswer(job: AgentCalcAnswerJob, why: string): Promise<void> {
+/**
+ * The VED answer's follow-up: no price was drafted for the customer, and why — with the 💵 door (`priceable`). `close`:
+ * what to do about it — nothing, where the price was given already.
+ */
+async function tellCalcAnswer(job: AgentCalcAnswerJob, why: string, close: string | null = 'Narxni o‘zingiz bering: 💵.'): Promise<void> {
   const identity = await chatIdentity(job.managerUserId, BigInt(job.peerId));
-  await notifyStaffTelegram({
-    userIds: [job.managerUserId],
+  const label = identityLabel(identity);
+  await notifySeatCard({
+    managerUserId: job.managerUserId,
     type: 'AgentCalcAnswered',
-    text: `🤖 AI mijozga VED narxini yozmadi — ${labelOf(identity)}\nSabab: ${why}.\nNarxni o‘zingiz bering: 💵.`,
+    // As the held notice above: the server's words per reader, the customer's label as it is.
+    text: (sight) =>
+      `${sightWords('🤖 AI mijozga VED narxini yozmadi', sight)} — ${label}\nSabab: ${sightWords(why, sight, { inline: true })}.${close ? `\n${close}` : ''}`,
     extra: { requestId: job.requestId, priceable: true, event: 'done' },
   });
 }
@@ -745,8 +828,9 @@ export async function announceAgentCalcSafe(
  *   bad_number        — not a price at all;
  *   ambiguous_number  — «1.250»: a thousand times apart by who typed it (the
  *                       two readings ride beside the code, `readings`);
- *   editing_open      — his own reply to this chat is being typed (an
- *                       'editing' draft is never superseded, drafts.ts);
+ *   editing_open      — a reply to this chat is being typed (an 'editing'
+ *                       draft is superseded only once its half hour is over,
+ *                       drafts.ts); a colleague's says whose (`hand`);
  *   no_anchor         — the chat holds no customer message to answer;
  *   recalculated      — a VED correction replaced the request (drafts
  *                       `requestRecalculated`): the card he pressed 💵 on
@@ -776,7 +860,9 @@ export interface PriceReadings {
 
 export type PriceDraftResult =
   | { ok: true; draftId: string }
-  | { ok: false; code: Exclude<PriceRefusal, 'ambiguous_number' | 'ai_price_sent'> }
+  | { ok: false; code: Exclude<PriceRefusal, 'ambiguous_number' | 'ai_price_sent' | 'editing_open'> }
+  /** `hand` only when it is the OTHER speaker's: whose the reply is and until when (hand.ts). */
+  | { ok: false; code: 'editing_open'; hand?: DraftHand }
   | { ok: false; code: 'ambiguous_number'; readings: PriceReadings }
   | { ok: false; code: 'ai_price_sent'; total: number; by: 'ai' | 'owner' };
 
@@ -820,25 +906,35 @@ function askedRecently(at: string | null): boolean {
 }
 
 /**
- * The prices already approved for this chain (§2.3) — the machine's VED-price replies and his own 💵 — with where
- * their outbox row stands, the Telegram id it went out under, and the client total each quoted (the AI's figure or
- * his, never the floor). Newest send first.
+ * The prices already approved for this chain (§2.3) — the machine's VED-price replies and his own 💵 — each read as
+ * its TURN (stage 1b P1: one outbox row per part): where the turn stands (`turnStatusSql`), whether any part of it
+ * reached the customer (`partSent`) and whether any still waits to go (`waiting`), the Telegram id its last sent part
+ * went out under, and the client total each quoted (the AI's figure or his, never the floor). Newest send first.
+ * Before parts this was a JOIN on `draft_id`, which on a turn of three answered three times.
  */
 async function aiPricesOnChain(
   managerUserId: string,
   peerId: bigint,
   requestId: string,
-): Promise<{ draftId: string; outbox: string | null; tgId: bigint | null; total: number; asked: string | null; by: 'ai' | 'owner' }[]> {
+): Promise<
+  { draftId: string; outbox: string | null; partSent: boolean; waiting: boolean; tgId: bigint | null; total: number; asked: string | null; by: 'ai' | 'owner' }[]
+> {
   const { chatCalcChains } = await import('./context');
   const members = (await chatCalcChains(managerUserId, peerId)).find((c) => c.memberIds.includes(requestId))?.memberIds ?? [requestId];
   const ids = sql.join(members.map((id) => sql`${id}`), sql`, `);
+  const draft = sql.raw('d.id');
   const rows = (await db.execute(sql`
-    SELECT d.id::text AS draft_id, o.status AS outbox, o.tg_message_id::text AS tg_id, d.policy->>'ownerPriceAsked' AS asked, d.kind,
+    SELECT d.id::text AS draft_id, ${turnStatusSql(draft)} AS outbox, ${turnPartSentSql(draft)} AS part_sent,
+           EXISTS (SELECT 1 FROM agent_outbox w WHERE w.draft_id = d.id AND w.status IN ('agent', 'parked')) AS waiting,
+           (SELECT s.tg_message_id::text FROM agent_outbox s
+             WHERE s.draft_id = d.id AND s.status = 'sent' AND s.tg_message_id IS NOT NULL
+             ORDER BY s.tg_message_id DESC LIMIT 1) AS tg_id,
+           (SELECT max(s.sent_at) FROM agent_outbox s WHERE s.draft_id = d.id AND s.status = 'sent') AS last_sent_at,
+           d.policy->>'ownerPriceAsked' AS asked, d.kind,
            CASE WHEN d.kind = 'price' THEN (d.policy->'memory'->'sources'->0->>'value')::numeric
                 ELSE (SELECT (e->>'total')::numeric FROM jsonb_array_elements(d.policy->'memory'->'calcPrices') e
                        WHERE e->>'requestId' IN (${ids}) LIMIT 1) END AS total
       FROM agent_drafts d
-      LEFT JOIN agent_outbox o ON o.draft_id = d.id
      WHERE d.manager_user_id = ${managerUserId}::uuid AND d.peer_id = ${String(peerId)}::bigint
        AND d.status = 'approved'
        AND (
@@ -846,11 +942,22 @@ async function aiPricesOnChain(
          OR (d.final_body IS NULL AND jsonb_typeof(d.policy->'memory'->'calcPrices') = 'array'
              AND EXISTS (SELECT 1 FROM jsonb_array_elements(d.policy->'memory'->'calcPrices') e WHERE e->>'requestId' IN (${ids})))
        )
-     ORDER BY o.sent_at DESC NULLS LAST
-  `)) as unknown as { draft_id: string; outbox: string | null; tg_id: string | null; asked: string | null; total: string | null; kind: string }[];
+     ORDER BY last_sent_at DESC NULLS LAST
+  `)) as unknown as {
+    draft_id: string;
+    outbox: string | null;
+    part_sent: boolean;
+    waiting: boolean;
+    tg_id: string | null;
+    asked: string | null;
+    total: string | null;
+    kind: string;
+  }[];
   return [...rows].map((r) => ({
     draftId: r.draft_id,
     outbox: r.outbox,
+    partSent: r.part_sent === true,
+    waiting: r.waiting === true,
     tgId: r.tg_id === null ? null : BigInt(r.tg_id),
     total: Number(r.total ?? 0),
     asked: r.asked,
@@ -896,15 +1003,16 @@ async function aiOfferOnRequest(requestId: string): Promise<boolean> {
  * card, no floor approval (his 6 b) — so it works the same on an AI-VED
  * «taxmin» card, which has no seal and no Готово to anchor an offer on.
  *
- * Every refusal is decided BEFORE anything is written: not linked, not the
- * account holder, a request a correction replaced, a number that is not a
- * price or reads two ways, no customer message to answer, his own reply to
- * this chat being typed.
+ * Every refusal is decided BEFORE anything is written: not linked, not one who
+ * speaks for the account (the pair, stage 1b P3 — speakers.ts
+ * `maySpeakForSeat`), a request a correction replaced, a number that is not a
+ * price or reads two ways, no customer message to answer, a reply to this
+ * chat being typed.
  */
 export async function priceDraftFromText(staffId: string, requestId: string, text: string): Promise<PriceDraftResult> {
   const link = await linkFor(requestId);
   if (!link) return { ok: false, code: 'not_linked' };
-  if (link.managerUserId !== staffId) return { ok: false, code: 'not_account_holder' };
+  if (!(await maySpeakForSeat(staffId, link.managerUserId))) return { ok: false, code: 'not_account_holder' };
   const [req] = await db
     .select({ section: calcRequests.section })
     .from(calcRequests)
@@ -941,7 +1049,8 @@ export async function priceDraftFromText(staffId: string, requestId: string, tex
   //    1, finding 11): a second 💵 then follows on the same line, and the live head forgives our own sends for an
   //    owner-started reply (K1), so both would go. Once the customer answered it — «qimmat ekan» — his next figure is
   //    the ordinary bargaining reply, drafted on the first press.
-  const went = ai.find((x) => x.outbox === 'sending') ?? ai.find((x) => x.outbox === 'sent');
+  // A turn of parts (stage 1b P1) reached the customer once ANY of its parts went — the price may be in the first.
+  const went = ai.find((x) => x.outbox === 'sending') ?? ai.find((x) => x.partSent);
   const askFirst =
     went !== undefined &&
     !askedRecently(went.asked) &&
@@ -953,17 +1062,9 @@ export async function priceDraftFromText(staffId: string, requestId: string, tex
       .where(eq(agentDrafts.id, went.draftId));
     return { ok: false, code: 'ai_price_sent', total: went.total, by: went.by };
   }
-  const [editing] = await db
-    .select({ id: agentDrafts.id })
-    .from(agentDrafts)
-    .where(
-      and(
-        eq(agentDrafts.managerUserId, link.managerUserId),
-        eq(agentDrafts.peerId, link.peerId),
-        eq(agentDrafts.status, 'editing'),
-      ),
-    );
-  if (editing) return { ok: false, code: 'editing_open' };
+  // A reply somebody opened and left is not being typed once its half hour is over: `createDraft` takes its place.
+  const editing = await editingReplyOf(link.managerUserId, link.peerId);
+  if (editing && !handRanOut(editing, new Date())) return editingOpen(editing, staffId);
 
   // The draft answers the chat's newest live inbound.
   const [anchor] = await db
@@ -989,13 +1090,11 @@ export async function priceDraftFromText(staffId: string, requestId: string, tex
   // the customer then had neither figure. It is taken back when THIS one is approved (decide `decideDraft`, inside the
   // approval), so exactly one of his figures goes (fix pass 1, finding 4: K1 forgives our own sends for an owner-started
   // reply, so his first 💵 no longer cancels his second at the live head).
-  for (const w of ai.filter((x) => x.outbox === 'agent' && x.by === 'ai')) {
-    const [gone] = await db
-      .update(agentOutbox)
-      .set({ status: 'cancelled', lastError: 'owner_price: his 💵 on the request the AI priced' })
-      .where(and(eq(agentOutbox.draftId, w.draftId), eq(agentOutbox.status, 'agent')))
-      .returning({ id: agentOutbox.id });
-    if (gone) {
+  // The whole waiting turn (stage 1b P1): every part of the AI's price still waiting — its head and the parts parked
+  // behind it, also behind a part already in flight; that one goes, as the one row in flight always did.
+  for (const w of ai.filter((x) => x.waiting && x.by === 'ai')) {
+    const gone = await cancelDraftRows(db, [w.draftId], 'owner_price: his 💵 on the request the AI priced');
+    if (gone.length > 0) {
       const { refreshAgentCard } = await import('./card-io');
       await refreshAgentCard(w.draftId).catch((err: unknown) => logger.warn({ err, draftId: w.draftId }, '[agent] card not refreshed'));
     }
@@ -1041,7 +1140,7 @@ export async function priceDraftFromText(staffId: string, requestId: string, tex
     memory: {
       language: locale,
       customerScript: null,
-      sources: [{ value: amount, kind: 'money', label: 'sizning narxingiz', origin: 'tool' }],
+      sources: [{ value: amount, kind: 'money', label: '💵 bilan berilgan narx', origin: 'tool' }],
       allowedPhones: [],
       allowedUrls: [],
       mapUrls: [],
@@ -1051,11 +1150,12 @@ export async function priceDraftFromText(staffId: string, requestId: string, tex
       managerName: identity.managerName,
       canary: '',
     },
-    card: { customerLabel: labelOf(identity), lastOut: null, customerLines: [] },
+    card: { customerLabel: identityLabel(identity), lastOut: null, customerLines: [] },
     // An AI offer already on the card for this job (SPEC-P2-v2 §2.4) stays there — said, so «nothing is written» is
     // never read as «the card is empty».
     notes: [(await aiOfferOnRequest(requestId)) ? 'Narx faqat mijozga ketadi — bitim kartasiga hech narsa yozilmaydi; AI yozgan narx kartada qoladi.' : 'Narx faqat mijozga ketadi — bitim kartasiga hech narsa yozilmaydi.'],
     noteCodes: ['price_only_customer'],
+    ownText: { by: staffId, at: new Date().toISOString() },
     priceRequestId: requestId,
   };
   const written = await createDraft({
@@ -1086,6 +1186,21 @@ export async function priceDraftFromText(staffId: string, requestId: string, tex
   });
   // The check above ran before the write; a ✏️ pressed in between still lands
   // here, and createDraft wrote nothing for it.
-  if (written.kind === 'editing') return { ok: false, code: 'editing_open' };
+  if (written.kind === 'editing') return editingOpen(await editingReplyOf(link.managerUserId, link.peerId), staffId);
   return { ok: true, draftId: written.draftId };
+}
+
+/** The chat's reply that is open for somebody's words — what 💵 never writes over. */
+async function editingReplyOf(managerUserId: string, peerId: bigint): Promise<{ status: string; policy: unknown } | undefined> {
+  const [d] = await db
+    .select({ status: agentDrafts.status, policy: agentDrafts.policy })
+    .from(agentDrafts)
+    .where(and(eq(agentDrafts.managerUserId, managerUserId), eq(agentDrafts.peerId, peerId), eq(agentDrafts.status, 'editing')));
+  return d;
+}
+
+/** 💵's refusal over it — naming the hand when it is not the presser's own (review of the fixes, F4). */
+function editingOpen(d: { status: string; policy: unknown } | undefined, staffId: string): PriceDraftResult {
+  const hand = d ? heldByOther(d, staffId, new Date()) : null;
+  return { ok: false, code: 'editing_open', ...(hand ? { hand } : {}) };
 }

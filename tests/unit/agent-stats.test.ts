@@ -16,6 +16,7 @@ const row = (over: Partial<StatsDraftRow>): StatsDraftRow => ({
   category: 'faq',
   autoSent: false,
   ownerTriggered: false,
+  systemBorn: false,
   ...over,
 });
 
@@ -90,5 +91,15 @@ describe('agentStats', () => {
     ]);
     expect(s.byCategory.status).toMatchObject({ sentUnchanged: 1, decided: 2, rate: 0.5 });
     expect(s.byCategory.other).toMatchObject({ sentUnchanged: 1, decided: 1, rate: 1 });
+  });
+
+  it('a line the code sent approved with nobody\'s press (a holding line, stage 1b P2) is counted APART — never «sent unchanged»', () => {
+    // Born approved, the holder as decided_by, no verdict row: read as his decision it would be a 100 % approval.
+    const s = agentStats([row({}), row({ status: 'rejected', outboxStatus: null }), row({ systemBorn: true }), row({ systemBorn: true })]);
+    expect(s.systemBorn).toBe(2);
+    expect(s.sentUnchanged).toBe(1);
+    expect(s.decided).toBe(2);
+    expect(s.rate).toBe(0.5);
+    expect(s.byCategory.faq).toMatchObject({ sentUnchanged: 1, decided: 2 });
   });
 });

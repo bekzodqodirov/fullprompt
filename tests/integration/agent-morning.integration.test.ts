@@ -258,6 +258,21 @@ describe('sendMorningLine — the pair, at 08:40, never at night', () => {
     expect(await morningOf(ids.holder)).toEqual([]);
   });
 
+  it('a reply held because the markup or the VED answer moved: the owner reads why, a reader below his sight reads neither word (review LEAK-1)', async () => {
+    // Law 4 (his answer 17): the VED's price and the markup rule are the owner's alone. The deputy here holds no
+    // role (sight `none`), the boss is a super_admin (`all`): the same count, said twice.
+    await draft({ reasons: ['markup_unconfirmed'] });
+    await draft({ reasons: ['calc_price_moved', 'night'] });
+    expect(await sendMorningLine(MORNING)).toBe(2);
+    const [boss] = await morningOf(ids.boss);
+    const [deputy] = await morningOf(ids.deputy);
+    expect(boss).toContain('1 — ustama o‘zgargan — birinchi VED narxini o‘zingiz tasdiqlang');
+    expect(boss).toContain('1 — VED javobi yoki ustama o‘zgardi — bu narx yuborilmadi');
+    expect(deputy, deputy).not.toMatch(/ustama|VED\s+narx|VED\s+chegirma|VED\s+\d/iu);
+    expect(deputy).toContain('1 — narx hisobi o‘zgargan — birinchi narxni o‘zingiz tasdiqlang');
+    expect(deputy).toContain('1 — narx hisobi o‘zgardi — bu narx yuborilmadi');
+  });
+
   it('with the AI switched off, a customer whose chat ends in his own «rahmat» is no reason to greet him every morning (the P4 review’s 2)', async () => {
     await db.update(agentConfig).set({ mode: 'off' }).where(eq(agentConfig.id, 1));
     peerSeq += 1n;

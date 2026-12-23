@@ -1,21 +1,35 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
+import { logger } from '@/modules/platform/logger';
 import { getActor } from '@/modules/platform/rbac/authorize';
 import { P2_CATEGORIES, TICKED_CATEGORIES, autoWaitsOf } from '@/modules/wms/agent/auto-categories';
 import { OPEN_CALC_CAP_SEAT_DEFAULT, OPEN_CALC_LIMIT_BOUNDS } from '@/modules/platform/settings/calc-cap';
 import { AUTO_PER_DAY_MAX, AUTO_PRICE_HOLD } from '@/modules/wms/agent/auto-send';
-import { AGENT_1A_BOUNDS, AGENT_NIGHT_PRICES, aviaDays, readAgentNightPrices, readAgentPersonaName, readAgentTalkHoldSec, type AgentNightPrices, type AviaDays } from '@/modules/platform/settings/service';
+import {
+  AGENT_1A_BOUNDS,
+  AGENT_1B_BOUNDS,
+  AGENT_NIGHT_PRICES,
+  aviaDays,
+  readAgentHoldingOn,
+  readAgentNightPrices,
+  readAgentPersonaName,
+  readAgentTalkHoldSec,
+  readAgentTurnMaxParts,
+  type AgentNightPrices,
+  type AviaDays,
+} from '@/modules/platform/settings/service';
 import { agentRunning, mayRunAgent, readAgentConfig, type AgentConfig } from '@/modules/wms/agent/config';
 import { LESSON_LIMITS } from '@/modules/wms/agent/lesson-rules';
 import { webLessons } from '@/modules/wms/agent/lessons';
-import { AGENT_LIMITS } from '@/modules/wms/agent/limits';
+import { AGENT_LIMITS, HUMAN_TAKEOVER_HOURS } from '@/modules/wms/agent/limits';
 import { calcMarkupView, type CalcMarkupView } from '@/modules/wms/agent/calc-price';
 import { readSendCaps, SEND_CAP_BOUNDS } from '@/modules/wms/agent/send-caps';
 import { SITE_TARIFF } from '@/modules/wms/agent/site-estimate';
 import { currentTariffFingerprint, nextTariffPrevouch, tariffUnconfirmed } from '@/modules/wms/agent/tariff-watch';
 import { AGENT_PAGE } from '@/modules/wms/agent/web-door';
 import { cancellable } from '@/modules/wms/agent/web-thread';
+import { webCases, type WebCase } from '@/modules/wms/agent/web-cases';
 import {
   agentRules,
   agentToday,
@@ -38,7 +52,7 @@ import {
 import { PageHeader } from '@/components/ui/page';
 import { AgentCancelButton } from '@/components/agent-cancel-button';
 import { ClearPauseButton } from '@/components/clear-pause-button';
-import { agentSendAtLabel } from '@/components/agent-waiting-bubble';
+import { agentWaitingText } from '@/components/agent-waiting-bubble';
 import {
   AutoArmButtons,
   AutoBadButton,
@@ -49,6 +63,7 @@ import {
   AutoTalkHoldForm,
   AviaDaysForm,
   AviaRateForm,
+  CaseActions,
   DraftActions,
   FactEditor,
   FactForm,
@@ -86,6 +101,7 @@ import type { PauseKind } from '@/modules/wms/crm/telegram-guard';
 import { livenessStanding } from '@/modules/wms/agent/liveness';
 import { sampleUnmarkedToday } from '@/modules/wms/agent/sample';
 import { KimgaSection, SampleSection } from './signal-sections';
+import { HoldingForm, TurnPartsForm } from './signal-ui';
 import { readClientAiContact } from '@/modules/wms/agent/seat-contact';
 import { ClientContactToggle } from './client-contact';
 
@@ -96,11 +112,16 @@ import { ClientContactToggle } from './client-contact';
  *
  * The door is `mayRunAgent` (fit-11): the configured owner — whose working
  * account is «bir admin va sotuvchi», not necessarily a super_admin — or the
- * super_admin ROLE. Inside, a draft is decided by its ACCOUNT HOLDER alone
- * (leak-5): a super_admin reads every card and is told whose decision it is,
- * and no ✅ is drawn for him. Reading another account's cards and customer
- * facts is the Telegram supervision view's (`seesAllTg`, final review K10) —
- * a configured owner without it reads his own account's only.
+ * super_admin ROLE. Being the AI number's head or deputy opens nothing here
+ * (his 1a answer, J17: the pair decides on its Telegram copies). Inside, a
+ * draft is decided by whoever its press would take (`maySpeakForSeat`, read
+ * per card as `WebDraft.speaks`): a personal account's by its holder alone
+ * (leak-5), the AI number's by its pair (stage 1b P3). Everyone else reads the
+ * card and is told whose decision it is, and no ✅ is drawn for him. Every
+ * card is drawn in the reader's own sight (law 4, `cardSightFor`). Reading
+ * another account's cards and customer facts is the Telegram supervision
+ * view's (`seesAllTg`, final review K10) — a configured owner without it reads
+ * his own account's only.
  *
  * A draft's card is the bot's card (`renderDraftCard` over the stored row),
  * so the two doors read the same words — in Uzbek, as the bot writes them.
@@ -123,7 +144,69 @@ const STRIP = 'grid grid-cols-3 gap-1 rounded-xl bg-surface-sunken p-1 sm:grid-c
 
 type T = Awaited<ReturnType<typeof getTranslations<'agentAi'>>>;
 
-function DraftCard({ d, viewerId, t }: { d: WebDraft; viewerId: string; t: T }) {
+/**
+ * Whose decision a card is, where the reader's is not (stage 1b P3): on the AI number its pair by name — the head
+ * alone for what writes to the knowledge (`approve`), both for a reply — or a sentence that nobody is set yet; on a
+ * personal account its holder (leak-5).
+ */
+function notDeciding(d: WebDraft, t: T, approve: boolean): string {
+  if (d.deciders.onSeat) {
+    const [head] = d.deciders.names;
+    if (head === undefined) return t('noPair', { section: t('section.kimga') });
+    return approve ? t('notApprover', { name: head }) : t('notSpeaker', { names: d.deciders.names.join(', ') });
+  }
+  return t('notHolder', { name: d.holderName });
+}
+
+/**
+ * A question the AI put to a person (stage 1b P2, web-cases): the bot's own card text — the same words in both doors —
+ * the chat's record beside it, his answer while it waits to be relayed, and the two buttons for whoever may press them.
+ */
+function CaseCard({ c, t }: { c: WebCase; t: T }) {
+  return (
+    <article className="card space-y-2" data-testid="agent-case" data-case-id={c.id}>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs text-ink-500">
+        <span className="min-w-0 [overflow-wrap:anywhere]">{t('holderLine', { name: c.holderName, when: tashkentWhen(c.askedAt) })}</span>
+        {c.chatHref && (
+          <Link href={c.chatHref} className="font-semibold text-brand-700 underline" data-testid="agent-case-chat">
+            {t('openChat')}
+          </Link>
+        )}
+      </div>
+      <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed text-ink-900 [overflow-wrap:anywhere]" data-testid="agent-case-text">
+        {c.cardText}
+      </pre>
+      {c.answer && (
+        <p className="text-sm [overflow-wrap:anywhere]" data-testid="agent-case-answer-text">
+          <span className="font-semibold">{t('caseAnswerWaiting', { name: c.answeredBy ?? '—' })}:</span> {c.answer}
+        </p>
+      )}
+      {c.record && (c.record.goal || c.record.nextStep || c.record.claims.length > 0) && (
+        <div className="space-y-1 rounded-lg bg-surface-sunken p-2 text-xs text-ink-700 [overflow-wrap:anywhere]" data-testid="agent-case-record">
+          <p className="font-semibold">{t('caseRecordTitle')}</p>
+          {c.record.goal && (
+            <p>
+              {t('caseRecordGoal')}: {c.record.goal}
+            </p>
+          )}
+          {c.record.claims.length > 0 && (
+            <p>
+              {t('caseRecordClaims')}: {c.record.claims.join('; ')}
+            </p>
+          )}
+          {c.record.nextStep && (
+            <p>
+              {t('caseRecordStep')}: {c.record.nextStep}
+            </p>
+          )}
+        </div>
+      )}
+      {(c.answerable || c.takeable) && <CaseActions caseId={c.id} answerable={c.answerable} takeable={c.takeable} takeHours={HUMAN_TAKEOVER_HOURS} />}
+    </article>
+  );
+}
+
+function DraftCard({ d, t }: { d: WebDraft; t: T }) {
   return (
     <article className="card space-y-2" data-testid="agent-draft" data-draft-id={d.id}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs text-ink-500">
@@ -146,19 +229,21 @@ function DraftCard({ d, viewerId, t }: { d: WebDraft; viewerId: string; t: T }) 
         draftId={d.id}
         digest={d.digest}
         body={d.body}
-        holder={d.managerUserId === viewerId}
-        holderName={d.holderName}
+        holder={d.speaks}
+        refusal={notDeciding(d, t, false)}
+        canEdit={d.canEdit}
         canSend={pageDrawsSend(d)}
         waitingInChat={d.waitingInChat}
         autoWaiting={d.autoWaiting}
       />
-      {/* «📝 Tuzatish» wherever the words are the machine's — for everybody the page admits; only the holder's
-          lesson on a reply still waiting also rewrites it (spec SPEC-P1-v2 §3.1, §3.4). ONE expression before and
+      {/* «📝 Tuzatish» wherever the words are the machine's — for everybody the page admits; a lesson also rewrites
+          the reply still waiting only where the server would take it (`lessonRewrites`, read for THIS reader — stage
+          1b P3: the AI number's head, never its deputy; spec SPEC-P1-v2 §3.1, §3.4). ONE expression before and
           after his save: the save marks the reply as being rewritten (`teach` false) and revalidates, and its answer
           — which older lesson fell out of the prompt — lives in this component's state: unmounted, it was on
           screen for a fifth of a second. While rewriting, the place stays and only the opener goes. */}
       {(d.teach || d.lessonRewriting) && (
-        <LessonButton draftId={d.id} teach={d.teach} rewrites={d.lessonRewrites && d.managerUserId === viewerId} />
+        <LessonButton draftId={d.id} teach={d.teach} rewrites={d.lessonRewrites} />
       )}
     </article>
   );
@@ -214,8 +299,14 @@ export default async function AgentPage({ searchParams }: { searchParams: Promis
   }
 
   const running = agentRunning(config);
-  const [drafts, owner, unmarked, liveness] = await Promise.all([
+  const [drafts, cases, owner, unmarked, liveness] = await Promise.all([
     webDrafts(actor),
+    // The AI's questions to a person still waiting (stage 1b P2) — «Savollar», beside the drafts that ask. Null: they
+    // could not be read, which the section says — a list never costs the page its switch and its drafts.
+    webCases(actor).catch((err: unknown) => {
+      logger.error({ err }, '[agent] savollar not read');
+      return null;
+    }),
     ownerAccountState(config.ownerUserId),
     // The evening sample's replies still to mark (stage 1a §4.5) — the tab's badge.
     sampleUnmarkedToday(actor).catch(() => 0),
@@ -224,7 +315,7 @@ export default async function AgentPage({ searchParams }: { searchParams: Promis
   ]);
   const counts: Record<AgentSection, number> = {
     kutilmoqda: drafts.pending.length,
-    savollar: drafts.questions.length + drafts.remember.length,
+    savollar: drafts.questions.length + drafts.remember.length + (cases?.total ?? 0),
     tekshiruv: unmarked,
     bilimlar: 0,
     saboqlar: 0,
@@ -284,19 +375,19 @@ export default async function AgentPage({ searchParams }: { searchParams: Promis
             {drafts.pending.length === 0 ? (
               <Empty text={running ? t('pendingEmpty') : t('pendingEmptyOff')} testId="agent-pending-empty" />
             ) : (
-              drafts.pending.map((d) => <DraftCard key={d.id} d={d} viewerId={actor.id} t={t} />)
+              drafts.pending.map((d) => <DraftCard key={d.id} d={d} t={t} />)
             )}
           </section>
           {drafts.waiting.length > 0 && (
             <section className="space-y-2" data-testid="agent-waiting-list">
               <h2 className="section-title">{t('waitingTitle')}</h2>
               {drafts.waiting.map((d) => {
-                const at = d.outbox ? agentSendAtLabel(d.outbox.nextStepAt) : null;
+                const says = d.outbox ? agentWaitingText(d.outbox, tcrm) : tcrm('agentSending');
                 return (
                   <article key={d.id} className="card space-y-2" data-testid="agent-waiting-draft">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold text-brand-700">
-                      <span>{at ? tcrm('agentWaitingAt', { time: at }) : tcrm('agentSending')}</span>
-                      {d.outbox && d.managerUserId === actor.id && cancellable(d.outbox) && (
+                      <span>{says}</span>
+                      {d.outbox && d.speaks && cancellable(d.outbox) && (
                         <AgentCancelButton outboxId={d.outbox.id} />
                       )}
                     </div>
@@ -314,14 +405,39 @@ export default async function AgentPage({ searchParams }: { searchParams: Promis
 
       {section === 'savollar' && (
         <>
-          <p className="text-sm text-ink-500">{t('questionsHint')}</p>
-          <section className="space-y-2" data-testid="agent-questions">
-            {drafts.questions.length === 0 ? (
-              <Empty text={t('questionsEmpty')} testId="agent-questions-empty" />
-            ) : (
-              drafts.questions.map((d) => <DraftCard key={d.id} d={d} viewerId={actor.id} t={t} />)
-            )}
-          </section>
+          {cases === null && (
+            <p className="card text-sm text-warn" data-testid="agent-cases-failed">
+              {t('casesFailed')}
+            </p>
+          )}
+          {cases !== null && cases.cases.length > 0 && (
+            <section className="space-y-2" data-testid="agent-cases">
+              <h2 className="section-title">{t('casesTitle')}</h2>
+              <p className="text-sm text-ink-500">{t('casesHint')}</p>
+              {cases.cases.map((c) => (
+                <CaseCard key={c.id} c={c} t={t} />
+              ))}
+              {cases.total > cases.cases.length && (
+                <p className="text-sm text-ink-500" data-testid="agent-cases-more">
+                  {t('casesMore', { n: cases.total - cases.cases.length })}
+                </p>
+              )}
+            </section>
+          )}
+          {/* «No questions» is said of both lists together (review OWN-3): over a list of the AI's questions it read as
+              if they were not there. The drafts that ask are the older kind — answered with ✏️, named so. */}
+          {cases !== null && cases.cases.length === 0 && drafts.questions.length === 0 && (
+            <Empty text={t('questionsEmpty')} testId="agent-questions-empty" />
+          )}
+          {drafts.questions.length > 0 && (
+            <section className="space-y-2" data-testid="agent-questions">
+              <h2 className="section-title">{t('questionsTitle')}</h2>
+              <p className="text-sm text-ink-500">{t('questionsHint')}</p>
+              {drafts.questions.map((d) => (
+                <DraftCard key={d.id} d={d} t={t} />
+              ))}
+            </section>
+          )}
           {drafts.remember.length > 0 && (
             <section className="space-y-2" data-testid="agent-remember">
               <h2 className="section-title">{t('rememberTitle')}</h2>
@@ -331,10 +447,10 @@ export default async function AgentPage({ searchParams }: { searchParams: Promis
                   <pre className="whitespace-pre-wrap font-sans text-sm text-ink-900 [overflow-wrap:anywhere]">
                     {d.cardText}
                   </pre>
-                  {d.managerUserId === actor.id ? (
+                  {d.knows ? (
                     <RememberButtons draftId={d.id} armToken={d.kbArmToken} />
                   ) : (
-                    <p className="text-xs text-ink-500">{t('notHolder', { name: d.holderName })}</p>
+                    <p className="text-xs text-ink-500">{notDeciding(d, t, true)}</p>
                   )}
                   {d.teach && <LessonButton draftId={d.id} teach rewrites={false} />}
                 </article>
@@ -582,7 +698,7 @@ async function SettingsSection({
   owner: Awaited<ReturnType<typeof ownerAccountState>>;
 }) {
   const superAdmin = actor.roles.includes('super_admin');
-  const [today, calcs, mismatch, stats, ownerName, candidates, auto, caps, seat, talkHoldSec, nightPrices] = await Promise.all([
+  const [today, calcs, mismatch, stats, ownerName, candidates, auto, caps, seat, talkHoldSec, nightPrices, turnParts, holdingOn] = await Promise.all([
     agentToday(config),
     openCalcsFor(config.ownerUserId),
     tariffMismatchSeen(),
@@ -598,6 +714,9 @@ async function SettingsSection({
     // Stage 1a's talk hold and night choice — settings rows too.
     readAgentTalkHoldSec(),
     readAgentNightPrices(),
+    // Stage 1b's turn cap and holding-line switch (plan §3.4) — settings rows, read on any server.
+    readAgentTurnMaxParts(),
+    readAgentHoldingOn(),
   ]);
   // «AI raqamini ko'rsatish» (stage 1a «Hajm», his 7 b): a settings row, read for the one role that may tick it.
   const clientContact = superAdmin ? await readClientAiContact() : false;
@@ -670,6 +789,8 @@ async function SettingsSection({
           running={running}
           talkHoldSec={talkHoldSec}
           nightPrices={nightPrices}
+          turnParts={turnParts}
+          holdingOn={holdingOn}
         />
       )}
 
@@ -684,7 +805,7 @@ async function SettingsSection({
       {superAdmin && (
         <section className="card space-y-2" data-testid="agent-owner">
           <h2 className="section-title">{t('ownerTitle')}</h2>
-          <p className="text-sm text-ink-500">{running ? t('ownerTurnOffFirst') : t('ownerHint')}</p>
+          <p className="text-sm text-ink-500">{running ? t('ownerTurnOffFirst') : t('ownerHint', { section: t('section.kimga') })}</p>
           {!running && (
             <OwnerPicker
               options={[
@@ -910,6 +1031,8 @@ function AutoSection({
   running,
   talkHoldSec,
   nightPrices,
+  turnParts,
+  holdingOn,
 }: {
   t: T;
   auto: AutoPanel;
@@ -929,6 +1052,10 @@ function AutoSection({
   talkHoldSec: number;
   /** Which prices go by themselves at night (stage 1a, `agent_night_prices`). */
   nightPrices: AgentNightPrices;
+  /** How many messages one reply may be (stage 1b, `agent_turn_max_parts`; his 3 a — at most 3). */
+  turnParts: number;
+  /** Whether the holding line goes while a question waits for him (stage 1b, `agent_holding_on`). */
+  holdingOn: boolean;
 }) {
   const c = auto.config;
   const off = autoDisarmKey(c.disarmReason);
@@ -1010,6 +1137,10 @@ function AutoSection({
           editable={mayTune}
           options={AGENT_NIGHT_PRICES.map((value) => ({ value, label: t(NIGHT_PRICE_KEYS[value] as 'autoNight.none') }))}
         />
+        {/* Stage 1b (plan §3.4, his 3 a and §6.3): how many messages one reply may be, and whether the holding line
+            goes while a question waits for him — the same door as every number above. */}
+        <TurnPartsForm current={turnParts} editable={mayTune} max={AGENT_1B_BOUNDS.turnPartsMax} />
+        <HoldingForm on={holdingOn} editable={mayTune} />
       </div>
       {auto.fullReady && (
         <div className="border-t border-line pt-2">

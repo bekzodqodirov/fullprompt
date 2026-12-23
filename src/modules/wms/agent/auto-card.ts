@@ -42,12 +42,14 @@ export const AUTO_PRESS_WORDS: Record<DecideRefusal, string> = {
   listener_behind: 'Telegram ko‘prigi (tinglovchi) yangilanmagan',
   sending_disabled: 'CRM’dan Telegramga yuborish o‘chirilgan',
   superseded: 'mijoz yana yozdi',
-  taken_over: 'suhbatni o‘zingiz oldingiz',
+  taken_over: 'suhbat 🙋 bilan odamga o‘tgan',
   budget_spent: 'bugungi AI yuborish chegarasi tugagan',
+  budget_spent_then: 'javob ketadigan kunning AI yuborish chegarasida joy yo‘q',
   calc_not_queued: 'hisoblatish navbatga tushmadi',
   calc_in_flight: 'hisoblatish navbatga qo‘yilmoqda',
   identity_changed: 'chat boshqa mijozga o‘tdi',
   window_closed: 'mijoz topuvchi agentning lidi — ish vaqti emas',
+  too_old_by_then: 'javob ertalab ketardi, unga qadar mijozning xabari juda eskiradi',
   auto_warning: 'kartada ogohlantirish bor',
   // The press lost inside its own approval (fix pass A, C2/C5): a stop or a disarm landed first.
   auto_stopped: 'to‘xtatildi',
@@ -59,10 +61,25 @@ export const AUTO_PRESS_WORDS: Record<DecideRefusal, string> = {
   estimate_moved: 'narx jadvali o‘zgargan — narx qayta tekshirilmagan',
   offer_gone: 'VED qayta hisoblayapti — narx endi amal qilmaydi',
   calc_price_moved: 'VED javobi yoki ustama o‘zgardi — narx endi amal qilmaydi',
-  calc_owner_priced: 'bu ishga narxni 💵 bilan o‘zingiz bergansiz — sizning narxingiz ustun',
+  calc_owner_priced: 'bu ishga narx 💵 bilan berilgan — o‘sha narx ustun',
   calc_person_offer: 'kartada sotuvchining yangiroq narxi turibdi — o‘sha narx ustun',
+  // A person's ✏️ only (law 4, stage 1b P3) — the machine's press never asks it.
+  price_hidden: 'narx bosgan odamga ko‘rinmaydi',
+  // …and so does a colleague's open card (hand.ts): the machine presses a `pending` draft alone.
+  held_by_other: 'karta hamkasbda ochiq',
+  // …and a text placed over a colleague's words: only a person's ✏️ or swipe-reply meets it.
+  colleague_words: 'kartada hamkasb yozgan matn turibdi',
+  // The machine's press meets it and waits (auto-send `pressOne`): no refused row carries it, and no card says it.
+  being_read: 'mijoz hozirgina yozdi — AI o‘qiyapti',
   empty: 'javob bo‘sh',
 };
+
+/**
+ * The card of a reply made of his ✍️ answer, when the customer wrote on between the question and the answer: the gate
+ * holds it (auto-gate `answer_stale` — his answer may be about what was asked before), and the card of a refused PLAN
+ * draws no reason at all, so he had answered and nobody told him that one more press was wanted (third check, R4).
+ */
+export const ANSWER_STALE_NOTE = 'Mijoz bu orada yana yozdi — ✅ bosing.';
 
 /**
  * A gate code a stored row may carry — today's, one stage 1a retired (its row was written before the deploy), or one a
@@ -122,6 +139,11 @@ export const AUTO_TAKEN_BACK_PREFIX = '🤖 AI o‘zi tasdiqlagan edi.';
  */
 export const AUTO_UNSEEN_LINE =
   '⏱ Karta Telegramingizga hali yetib bormadi — u yetib borgach, kutish vaqtidan keyin javob o‘zi ketadi. To‘xtatish uchun ⏸ bosing.';
+/**
+ * …and as the PAGE says it (review of the fixes, F14): it names nobody's Telegram, because its reader may be the
+ * deputy the card has not climbed to, or a super_admin outside the pair, to whom no card is coming at all.
+ */
+export const AUTO_UNSEEN_PAGE_LINE = '⏱ Karta Telegramga hali yetib bormadi — u yetib borgach, kutish vaqtidan keyin javob o‘zi ketadi.';
 /** His 👎 on it — the chat leaves the layer for 30 days (auto-send `autoFeedback`). */
 export const AUTO_BAD_LINE = '👎 Xato deb belgilandi — bu suhbatda AI 30 kun o‘zi yozmaydi.';
 
@@ -133,6 +155,11 @@ export function autoWaitingLine(dueAt: Date): string {
 /** «⏱ O‘zi ketmadi: <why> — o‘zingiz qaror qiling.» */
 export function autoRefusedLine(state: Pick<AutoCardState, 'outcome' | 'reasons'>): string {
   return `⏱ O‘zi ketmadi: ${autoRefusalWords(state)} — o‘zingiz qaror qiling.`;
+}
+
+/** One of these lines without what it asks of its reader: each reads «<what happened> — <what to press or decide>.» */
+function factOf(line: string): string {
+  return `${line.slice(0, line.lastIndexOf(' — '))}.`;
 }
 
 /**
@@ -156,10 +183,13 @@ const NEVER_LEFT: ReadonlySet<string> = new Set(['cancelled', 'expired', 'failed
 /**
  * The pressed card's prefix by where its reply is (fix pass B, C6): went → «O‘zi yuborildi»; never left → «AI o‘zi
  * tasdiqlagan edi»; anything else — on its way, Telegram's answer lost, no outbox row — «AI o‘zi tasdiqladi».
+ *
+ * A turn of several messages (stage 1b P1) of which `partsSent` went has LEFT whatever became of the rest: it ended
+ * unsent → «O‘zi yuborildi», and the status line beside it says «1/3 yuborildi». Still on its way → as before.
  */
-export function autoPressedPrefix(sendStatus: string | null): string {
+export function autoPressedPrefix(sendStatus: string | null, partsSent = 0): string {
   if (sendStatus === 'sent') return AUTO_SENT_PREFIX;
-  if (sendStatus !== null && NEVER_LEFT.has(sendStatus)) return AUTO_TAKEN_BACK_PREFIX;
+  if (sendStatus !== null && NEVER_LEFT.has(sendStatus)) return partsSent > 0 ? AUTO_SENT_PREFIX : AUTO_TAKEN_BACK_PREFIX;
   return AUTO_APPROVED_PREFIX;
 }
 
@@ -181,16 +211,29 @@ export function withAutoLine(
   sendable: boolean,
   /** The reply's outbox status, when it has one — only a reply that went is «yuborildi». */
   sendStatus: string | null = null,
+  /** How many messages of the reply's turn went (stage 1b P1) — 0 for a reply of one message not yet sent. */
+  partsSent = 0,
+  /**
+   * The page's reader; null on every bot copy, which goes to the people who decide it. Somebody whose press would be
+   * refused is told what happens and asked for nothing (review of the fixes, F14): the page draws them no ⏸ and no ✅,
+   * and names under the card who does decide.
+   */
+  page: { decides: boolean } | null = null,
 ): string | null {
   if (!auto) return base;
+  const said = (line: string) => (page !== null && !page.decides ? factOf(line) : line);
   const join = (...lines: (string | null)[]) => lines.filter((l): l is string => !!l).join('\n') || null;
   const live = d.status === 'pending' || d.status === 'editing';
-  if (autoCountingDown(auto, d, sendable)) return join(auto.outcome === 'unseen' ? AUTO_UNSEEN_LINE : autoWaitingLine(auto.dueAt!), base);
-  if (live && auto.state === 'refused') return join(autoRefusedLine(auto), base);
-  if (live && auto.state === 'stopped' && auto.outcome === 'pause') return join(AUTO_PAUSED_LINE, base);
-  if (live && auto.state === 'stopped' && auto.outcome === 'disarmed') return join(AUTO_DISARMED_LINE, base);
+  if (autoCountingDown(auto, d, sendable)) {
+    if (auto.outcome !== 'unseen') return join(said(autoWaitingLine(auto.dueAt!)), base);
+    if (page === null) return join(AUTO_UNSEEN_LINE, base);
+    return join(page.decides ? `${AUTO_UNSEEN_PAGE_LINE} To‘xtatish uchun ⏸ bosing.` : AUTO_UNSEEN_PAGE_LINE, base);
+  }
+  if (live && auto.state === 'refused') return join(said(autoRefusedLine(auto)), base);
+  if (live && auto.state === 'stopped' && auto.outcome === 'pause') return join(said(AUTO_PAUSED_LINE), base);
+  if (live && auto.state === 'stopped' && auto.outcome === 'disarmed') return join(said(AUTO_DISARMED_LINE), base);
   if (d.status === 'approved' && auto.state === 'pressed') {
-    const prefix = autoPressedPrefix(sendStatus);
+    const prefix = autoPressedPrefix(sendStatus, partsSent);
     return join(base ? `${prefix} ${base}` : prefix, auto.feedback === 'bad' ? AUTO_BAD_LINE : null);
   }
   return base;

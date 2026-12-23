@@ -19,6 +19,7 @@ import type { AgentContext, ChatMessage } from '@/modules/wms/agent/context';
 import { validateActions, type ComposeReply } from '@/modules/wms/agent/run';
 import type { ToolOutcome } from '@/modules/wms/agent/tools';
 import { NOTE_CODES, type NoteCode } from '@/modules/wms/agent/types';
+import { tashkentDay } from '@/modules/platform/time/tashkent';
 
 /**
  * Stage 1a's kernel, K5 + K6 (docs/ai-toliq/qurish/STAGE-0-1A.md §4.1, J5, J9, J19, J27): the gate reads a draft's
@@ -48,6 +49,7 @@ function eligible(): AutoGateInput {
       category: 'greeting',
       language: 'uz',
       body: 'Assalomu alaykum! Qanday yordam bera olaman?',
+      parts: ['Assalomu alaykum! Qanday yordam bera olaman?'],
       confidence: 0.9,
       ledger: [],
       hasEstimate: false,
@@ -289,6 +291,23 @@ describe('the run’s notes leave `validateActions` with their codes, in step (K
     const open = validateActions(compose([submit, followup]), ctx(true), [checklist(1200, 6)], at);
     expect(open.noteCodes).toEqual(['calc_open', 'followup_bad']);
     for (const r of [below, incomplete, open]) expect(r.noteCodes).toHaveLength(r.notes.length);
+  });
+
+  it('a note cut to its length never keeps half an emoji — jsonb refuses it, and the draft with it', () => {
+    const edge = `${'x'.repeat(299)}😀 ertaga`; // the emoji is UTF-16 units 299-300
+    const cut = validateActions(
+      compose([
+        { ...followup, date: tashkentDay(at), note: edge },
+        { type: 'mute', section: '', citedMessageRefs: [], date: '', note: edge },
+      ]),
+      ctx(false),
+      [],
+      at,
+    );
+    expect(cut.actions).toMatchObject([
+      { type: 'set_followup', note: 'x'.repeat(299) },
+      { type: 'mute', reason: 'x'.repeat(299) },
+    ]);
   });
 
   it('…into the run’s own array when it hands one in — the array every later note’s code follows into', () => {

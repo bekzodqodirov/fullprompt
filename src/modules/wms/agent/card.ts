@@ -1,9 +1,13 @@
+import { serverMac } from '../../platform/auth/server-mac';
+import { logger } from '../../platform/logger';
 import { CUT_MARK, STAFF_TEXT_CAP } from '../../platform/notifications/staff-html';
+import { clipUnits } from '../../platform/text/clip';
 import type { UnverifiableNumeral } from './digits';
 import type { AgentLocale, ScriptName } from './locale';
 import type { LedgerEntry, NumberKind } from './numbers';
 import type { PolicyCode, PolicyHit, PromiseCategory } from './policy';
 import type { AgentInboundJob } from './queues';
+import { cardTextOf, partsOf } from './turn';
 
 /**
  * The card he approves from (spec §17.7, review leak-3).
@@ -167,6 +171,11 @@ export interface CardInput {
   /** Human lines for what ✅ will also do. */
   actions: readonly string[];
   ownerQuestion: string | null;
+  /**
+   * A question of this chat's that THIS reply is not about and no card asks any more (third check, D4 — the flight's
+   * address, `DraftPolicyJson.aviaWaits`): the line that keeps it in front of whoever opens the card.
+   */
+  standing?: string | null;
   lastOut: string | null;
   /** The customer's recent lines, oldest first — the ONLY clippable part. */
   customerLines: readonly string[];
@@ -192,6 +201,7 @@ export function agentCardText(c: CardInput): string {
   }
   for (const w of c.warnings) fixed.push(`⚠️ ${hitWords(w)}`);
   if (c.ownerQuestion) fixed.push(`❓ Sizdan savol: ${c.ownerQuestion}`);
+  if (c.standing) fixed.push(`📍 ${c.standing}`);
   for (const a of c.actions) fixed.push(`➕ ${a}`);
   fixed.push('', '✉️ Javob:', c.reply.trim() === '' ? '—' : c.reply.trim());
   if (c.gloss && c.gloss.trim() !== '') fixed.push('', `🇺🇿 Tarjima: ${c.gloss.trim()}`);
@@ -213,7 +223,8 @@ export function agentCardText(c: CardInput): string {
     const line = lines[i]!;
     if (used + line.length + 1 > room) {
       const left = room - used - CUT_MARK.length - 4;
-      if (left > 40) kept.unshift(`${line.slice(0, left)}…`);
+      // `clipUnits`, never `slice`: half an emoji is refused by jsonb, and the draft goes with its card (card-io `clipped`).
+      if (left > 40) kept.unshift(`${clipUnits(line, left)}…`);
       kept.unshift(`│ ${CUT_MARK}`);
       break;
     }
@@ -224,13 +235,30 @@ export function agentCardText(c: CardInput): string {
 }
 
 /**
- * The words ✅ sends — the TRIMMED body, his own when he wrote one. The one
- * home for «the body the digest is over»: the card's button, the web page and
- * `decideDraft` all digest this, so a body stored with a trailing newline can
- * no longer draw a button whose digest the decision never matches (A12 — it
- * answered `stale_card` for ever).
+ * The words ✅ APPROVES, as the card draws them — the turn's parts with
+ * `PART_SEPARATOR` between them (turn `cardTextOf` over `partsOf`), his own
+ * words when he wrote them (always one part). The one home for «the text the
+ * digest is over»: the card's button, the web page and `decideDraft` all
+ * digest this, so a press approves the split he SAW (stage 1b P1), and a body
+ * stored with a trailing newline can no longer draw a button whose digest the
+ * decision never matches (A12 — it answered `stale_card` for ever). `policy`
+ * is REQUIRED: it is where the parts live, and a caller that left it out
+ * would digest a three-part turn as one text and refuse its own card. One
+ * part draws no separator, so a one-part turn's text is the trimmed body it
+ * always was — a card written before parts keeps its ✅ across the deploy.
  */
-export function digestBody(d: { finalBody: string | null; proposedBody: string | null }): string {
+export function digestBody(d: { finalBody: string | null; proposedBody: string | null; policy: unknown }): string {
+  return cardTextOf(partsOf(d));
+}
+
+/**
+ * The turn as ONE text — the stored body, his own when he wrote one: what the
+ * gate's facts, the loop detector, the policy's re-run and his ✏️ box read.
+ * Always `joinParts(partsOf(d))` (pinned by a unit test): `partsOf` sends the
+ * stored parts only while they make this very text. Never the press digest's
+ * text — that is `digestBody`, which draws the separator.
+ */
+export function joinedBody(d: { finalBody: string | null; proposedBody: string | null }): string {
   return (d.finalBody ?? d.proposedBody ?? '').trim();
 }
 
@@ -259,10 +287,29 @@ function canonicalJson(value: unknown): string {
  * changed card refuses the old press (leak-3). Over the trimmed body whatever
  * the caller passed (whitespace at the ends is not part of what is sent), and
  * over the actions' canonical JSON (key order is not part of what they say).
+ *
+ * KEYED (stage 1b P3). Since the AI seat's cards reach the pair, a deputy whose
+ * sight hides the price (law 4 — `cardSightFor` 'none') holds this digest on
+ * his ✅ while his copy reads «(narx — suhbatda)»; an unkeyed 32-bit hash over
+ * the REAL body was a price he could recover offline, by hashing candidate
+ * figures into the text he can see until one matched. Under the server's key
+ * (server-mac `serverMac`, purpose `agent-card`) nobody without the key can
+ * compute a digest at all, so it says «this card» and nothing about what the
+ * card hides. Without a key — a developer's machine, a unit test with no
+ * `SESSION_SECRET` — it is FNV-1a, which is what it always was: equality only.
+ * A server in that state says so in its log, and a copy that hides a price
+ * carries no digest at all (seat-cards `digestTells`, review LEAK-2).
  */
+let saidNoKey = false;
 export function cardDigest(body: string, actions: readonly unknown[]): string {
   const s = `${body.trim()}\u0000${canonicalJson(actions)}`;
-  // FNV-1a, 32 bits, as eight hex characters — the callback grammar's `[0-9a-f]{8}`.
+  // Eight hex characters either way — the callback grammar's `[0-9a-f]{8}`.
+  const keyed = serverMac('agent-card', s);
+  if (keyed) return keyed.subarray(0, 4).toString('hex');
+  if (process.env.NODE_ENV === 'production' && !saidNoKey) {
+    saidNoKey = true;
+    logger.error('[agent] SESSION_SECRET is unset or the example value — card digests are unkeyed; cards that hide a price draw no ✅');
+  }
   let hash = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) {
     hash ^= s.charCodeAt(i);
@@ -320,6 +367,8 @@ export function cardExtra(draft: {
   ask?: boolean;
   /** The card's words are the machine's (`cardTeaches`): it offers «📝 Tuzatish» (spec SPEC-P1-v2 §3.1). */
   teach?: boolean;
+  /** This reader's copy hides the reply's price, so he may not rewrite it (seat-cards `editHidesPrice`): no «✏️». */
+  noEdit?: boolean;
 }) {
   return {
     draftId: draft.id,
@@ -333,6 +382,8 @@ export function cardExtra(draft: {
     // Always written too (§3.1): 📝 is drawn on a card that is no longer live as well (a reply that went, the
     // «remember this answer» card), so it is its own key and never read off `live`.
     teach: draft.teach === true,
+    // …and this: the next draft's words may hide nothing, and its card takes this one's message over.
+    noEdit: draft.noEdit === true,
     autoAt: draft.auto?.autoAt ?? null,
     autoSent: draft.auto?.autoSent === true,
     autoBad: draft.auto?.autoBad === true,
@@ -345,12 +396,20 @@ export function cardExtra(draft: {
  * Does the card offer «✍️ Savolga javob» (spec SPEC-P1-v2 §2.2)? A live question the model raised itself on a REPLY —
  * never one a forcing rule put to him (rail's price, the flight's address: `policy.forcedQuestion`), whose answer is
  * his ✏️ text verbatim; and never on a hand-back or a price draft: the redraft is written from his answer and the
- * chat alone, and would lose the VED's reason (or his own figure) the draft it supersedes was made of. ONE rule for
- * `createDraft`, `refreshAgentCard` and the press that answers it (decide `answerQuestion`).
+ * chat alone, and would lose the VED's reason (or his own figure) the draft it supersedes was made of. And never once a
+ * person's own words stand on the card: they ARE the reply, and the redraft would take their place with nobody told —
+ * on the AI's number, one of its two people wiping what the other typed. ONE rule for `createDraft`,
+ * `refreshAgentCard` and the press that answers it (decide `answerQuestion`).
  */
-export function cardAsks(d: { status: string; kind: string; needsOwner: boolean; policy: unknown }): boolean {
+export function cardAsks(d: { status: string; kind: string; needsOwner: boolean; policy: unknown; finalBody: string | null }): boolean {
   const forced = ((d.policy ?? {}) as { forcedQuestion?: unknown }).forcedQuestion;
-  return (d.status === 'pending' || d.status === 'editing') && d.kind === 'reply' && d.needsOwner && (forced === undefined || forced === null);
+  return (
+    (d.status === 'pending' || d.status === 'editing') &&
+    d.kind === 'reply' &&
+    d.needsOwner &&
+    d.finalBody === null &&
+    (forced === undefined || forced === null)
+  );
 }
 
 /**

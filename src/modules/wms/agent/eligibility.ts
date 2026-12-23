@@ -38,12 +38,19 @@ export interface EligibilityFacts {
    */
   anchorMaxAgeMs: number;
   anchorAutoSent: boolean;
-  /** Our newest out message's time, for the echo window. */
+  /** Our newest out message's time, for the echo window — a holding line included (last-out `lastOutAny`). */
   lastOutAt: Date | null;
   /**
+   * When the reply that line ended BEGAN — its first message's time (outbox-parts `turnBeganAt`); null when no reply of
+   * ours sent it, and then the line stands for itself.
+   */
+  lastTurnAt: Date | null;
+  /**
    * The newest moment the listener saw the customer typing (`agent_conversations.peer_typing_at`) — REQUIRED, like
-   * every fact a refusal is lifted by: a stamp at or after our last line means a PERSON typed after it, and a line of
-   * his seconds later is his answer, never our own message echoed back (J8's principle — a robot never types).
+   * every fact a refusal is lifted by: a stamp at or after our last reply began means a PERSON was typing under it, and a
+   * line of his seconds later is his answer, never our own message echoed back (J8's principle — a robot never types).
+   * Began, not ended (review of the fixes, SEND-6): a reply's messages leave ten or twenty seconds apart, so who answers
+   * the first of them types before the last one lands — and his «5 kub, 800 kg» was dropped in silence.
    */
   peerTypingAt: Date | null;
   /**
@@ -91,7 +98,8 @@ export function eligibleForRun(f: EligibilityFacts): { ok: true } | { ok: false;
   if (f.anchorAutoSent) return no('auto_sent');
   // A line within seconds of ours is our own echo or a robot's — unless he was seen typing after ours (the merged-tree
   // seam review, finding 7): a quick «ha» or «5 kub» to our question is the commonest answer there is.
-  const typedSince = f.lastOutAt !== null && f.peerTypingAt !== null && f.peerTypingAt.getTime() >= f.lastOutAt.getTime();
+  const repliedAt = f.lastTurnAt ?? f.lastOutAt;
+  const typedSince = repliedAt !== null && f.peerTypingAt !== null && f.peerTypingAt.getTime() >= repliedAt.getTime();
   if (f.lastOutAt && f.anchorSentAt.getTime() - f.lastOutAt.getTime() < AGENT_LIMITS.echoWindowMs &&
       f.anchorSentAt.getTime() >= f.lastOutAt.getTime() && !typedSince) {
     return no('echo');

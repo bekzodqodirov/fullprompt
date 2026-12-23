@@ -27,8 +27,10 @@ import { DEFAULT_LIMITS } from '../crm/telegram-send';
  * its own sends only: that is his Q11 («the AI sends no more than I do»,
  * measured on his own sends, CRM ones included), and it is the very number
  * the ✅ door refuses on and the page prints (`today.ts` sendsToday). Counted
- * with the people, the door would accept a reply the step then held to the
- * morning, where the six-hour approval age cancels it. Its per-chat
+ * with the people, the door would accept a reply the step then held until the
+ * day turned, where the approval's age or the night takes it. The hour and the
+ * day are asked for ONE place, by a reply's first message (`send-step.ts`
+ * `agentSendVerdict`): one that began finishes. Its per-chat
  * numbers (`perChatGapMs`, `perChatPerDay`) count its own voice only — a
  * person's reply after the anchor cancels the row outright. The HUMAN queue's
  * `DEFAULT_LIMITS` count tg_outbox rows only, exactly as they always have: a
@@ -59,8 +61,25 @@ export const AGENT_LIMITS = {
   sendJitterMs: [10_000, 25_000] as const,
   perHour: 20,
   perDay: 80,
-  /** AI sends to one chat per Tashkent day (map P6). */
+  /**
+   * AI TURNS to one chat per Tashkent day (map P6). A turn of several messages (stage 1b P1, one row per part) counts
+   * ONCE here — the fuse is about how often the machine answers one person, and a second part is the same answer —
+   * while every message still counts in the account's hour and its day, which are about Telegram's view of the account.
+   */
   perChatPerDay: 12,
+  /**
+   * HOLDING lines to one chat per Tashkent day (stage 1b P2, holding.ts): «…javobini shu yerga yozaman» is the same
+   * bytes in every chat by construction — the opposite of what the same-text fuse (G10) exists for — so it is exempt
+   * from that fuse and bounded here instead (§6.2, §10). One per case besides.
+   */
+  holdingPerChatPerDay: 3,
+  /**
+   * A later part of a turn is released this soon after the part before it was sent (stage 1b P1): parked rows go to
+   * 'agent' at step 'typing' — the chat was read by the first part — and the account's own gap
+   * (`sendJitterMs`) still stands between the two messages, so the second comes the way a person's second message
+   * does: a few seconds of «typing…» after a pause, never in the same second.
+   */
+  partReleaseMs: [1_000, 2_000] as const,
   /** Inbound runs per chat per Tashkent day — one chatty customer cannot spend the day's budget (money-11). */
   runsPerChatPerDay: 12,
   /** The first days after the agent is first switched on: at most his own average daily sends (his Q11 ⭐). */
@@ -90,7 +109,8 @@ export const AGENT_LIMITS = {
    * `fastMs` / `fastSends`: an answer this soon after one of our sends, to this many DISTINCT sends (J8). The 10 s is
    * measured on his own chats in the first live week (stated) — a person who reads and answers that fast three times
    * in half an hour is rare, an away-message does it every time. `ownSends`: the reply about to go may not be word for
-   * word one of our last this-many sends. `clockSlackMs`: our send is stamped on our clock after Telegram took it, an
+   * word one of our last this-many sends — TURNS since stage 1b P1 (a reply sent as several messages is one, loop.ts
+   * `LoopTurn`). `clockSlackMs`: our send is stamped on our clock after Telegram took it, an
    * answer by Telegram's whole second — an away-message that answers in the same second can read this much BEFORE
    * the send it answers.
    */
@@ -206,6 +226,12 @@ export function dailySendCeiling(input: { startedAt: Date | null; ownAverage: nu
 /** A jitter draw, injectable for tests. */
 export function sendJitterMs(random: () => number = Math.random): number {
   const [lo, hi] = AGENT_LIMITS.sendJitterMs;
+  return Math.round(lo + (hi - lo) * Math.min(1, Math.max(0, random())));
+}
+
+/** How soon a released later part takes its first step (`AGENT_LIMITS.partReleaseMs`), injectable for tests. */
+export function partReleaseDelayMs(random: () => number = Math.random): number {
+  const [lo, hi] = AGENT_LIMITS.partReleaseMs;
   return Math.round(lo + (hi - lo) * Math.min(1, Math.max(0, random())));
 }
 

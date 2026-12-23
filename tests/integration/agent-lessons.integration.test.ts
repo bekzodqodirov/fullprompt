@@ -175,7 +175,7 @@ function compose(text = REPLY, extra: Record<string, unknown> = {}) {
     name: 'compose_reply',
     input: {
       reply_needed: true,
-      reply_text: text,
+      reply_parts: [text],
       language: 'uz',
       gloss_uz: '',
       category: 'faq',
@@ -467,7 +467,7 @@ describe('the press (spec §3.1)', () => {
     const press = await agentPress(ownerId, 'l', d.id, undefined);
     expect(press).toMatchObject({ reply: LESSON_PROMPT_LIVE, arm: { kind: 'agent_lesson' } });
     expect((await draftOf(d.id)).status).toBe('pending');
-    expect((await cardOf(d.id)).text).toContain('✏️ Tahrir bekor — tuzatish yozyapsiz.');
+    expect((await cardOf(d.id)).text).toContain('✏️ Tahrir to‘xtatildi — tuzatish yozilyapti.');
   });
 
   it('👎 arms NOTHING: the answer is a sentence and one button, and only THAT button’s press arms the lesson', async () => {
@@ -714,7 +714,7 @@ describe('the rewrite of a card still waiting for his ✅ (spec §3.4)', () => {
     const fresh = await draftOf((out as { draftId: string }).draftId);
     expect(fresh.id).not.toBe(d.id);
     expect(fresh).toMatchObject({ status: 'pending', kind: 'reply', proposedBody: REWRITE, finalBody: null, managerUserId: ownerId });
-    expect((fresh.policy as { fromLesson?: unknown }).fromLesson).toEqual({ lessonId: id, draftId: d.id });
+    expect((fresh.policy as { fromLesson?: unknown }).fromLesson).toEqual({ lessonId: id, draftId: d.id, by: ownerId });
     // The lesson is the run's INSTRUCTION, in its own turn — and the reply he judged wrong beside it.
     expect(JSON.stringify(seen[0]!.messages)).toContain(LESSON);
     expect(JSON.stringify(seen[0]!.messages)).toContain(REPLY);
@@ -806,7 +806,8 @@ describe('the rewrite of a card still waiting for his ✅ (spec §3.4)', () => {
     expect(await openLesson(actorOf(colleagueId), d.id, 'web')).toEqual({ ok: true, live: false, after: null, holder: false });
     const saved = await lessonFromPage(actorOf(colleagueId), { draftId: d.id, text: LESSON }, ctxOf(colleagueId));
     expect(saved).toMatchObject({ ok: true, redraft: 'not_holder' });
-    expect(lessonSavedWords(saved as never)).toContain('faqat akkaunt egasining tuzatishi');
+    // 1b P3: the sentence names the AI seat's supervisor beside the holder (never the deputy).
+    expect(lessonSavedWords(saved as never)).toContain('faqat akkaunt egasining (AI raqamida — uning rahbarining) tuzatishi');
     expect(queued.jobs.filter((j) => j.name === JOB_AGENT_OWNER_ANSWER)).toHaveLength(0);
     expect(await verdictOf(d.id)).toMatchObject({ state: 'waiting' });
     expect(await draftOf(d.id)).toMatchObject({ status: 'pending' });
@@ -865,6 +866,7 @@ describe('the rewrite of a card still waiting for his ✅ (spec §3.4)', () => {
     const told = await notices();
     expect(told).toHaveLength(1);
     expect(told[0]!.text).toContain('📝 AI javobni qayta yozmadi');
+    expect(told[0]!.text).toContain('Kartadagi «✏️ O‘zgartirish» bilan mijozga o‘zingiz yozing.');
     expect((await cardOf(d.id)).teach).toBe(true);
   });
 
@@ -881,6 +883,9 @@ describe('the rewrite of a card still waiting for his ✅ (spec §3.4)', () => {
     const told = await notices();
     expect(told).toHaveLength(1);
     expect(told[0]!.text).toContain(LESSON_CARD_MOVED_WORDS);
+    // …and is not sent to an «✏️ O‘zgartirish» the sent card no longer has (review of the fixes, F10).
+    expect(told[0]!.text).not.toContain('«✏️ O‘zgartirish»');
+    expect(told[0]!.text).toContain('Bu karta yopilgan — kerak bo‘lsa mijozga Telegramda o‘zingiz yozing.');
   });
 
   it('…and his ✅ landing WHILE the model writes: the rewrite’s own transaction finds the mark gone and writes nothing', async () => {
@@ -913,7 +918,10 @@ describe('the rewrite of a card still waiting for his ✅ (spec §3.4)', () => {
     expect((await draftOf(newer.id)).status).toBe('pending');
     const live = await db.select({ id: agentDrafts.id }).from(agentDrafts).where(and(eq(agentDrafts.peerId, PEER), eq(agentDrafts.status, 'pending')));
     expect(live.map((r) => r.id)).toEqual([newer.id]);
-    expect((await notices()).some((n) => n.text.includes(LESSON_CARD_MOVED_WORDS))).toBe(true);
+    const told = (await notices()).filter((n) => n.text.includes(LESSON_CARD_MOVED_WORDS));
+    expect(told).toHaveLength(1);
+    // The newer card is the one with an ✏️ on it (review of the fixes, F10).
+    expect(told[0]!.text).toContain('Bu karta yopilgan — mijozga shu chatning yangi kartasidan yozing.');
   });
 
   it('a NEWER lesson on the same card takes it: the older lesson’s job is silent, the newer one’s writes the reply', async () => {
@@ -1036,12 +1044,14 @@ describe('the page (spec §3.6) and the edges', () => {
     const viewer = { id: ownerId, roles: ['super_admin'], permissions: new Set<string>(['crm.leads.view_all']) };
     const live = (await webDrafts(viewer)).pending.find((w) => w.id === d.id);
     expect(live).toMatchObject({ teach: true, lessonRewrites: true });
-    // The colleague reads the same card and may teach on it; «rewrites» is the DRAFT's fact — the page promises the
-    // rewrite only to the draft's own account (`d.managerUserId === viewerId`), which he is not.
+    // The colleague reads the same card and may teach on it; «rewrites» is THIS reader's fact (stage 1b P3 — the
+    // service's own `teachesOn`): his lesson is kept and the reply stays as it is, because he is not the draft's
+    // account and not the AI number's head — so the page computes it per reader and draws it as it comes.
     const theirs = (await webDrafts({ ...viewer, id: colleagueId })).pending.find((w) => w.id === d.id);
-    expect(theirs).toMatchObject({ teach: true, lessonRewrites: true, managerUserId: ownerId });
+    expect(theirs).toMatchObject({ teach: true, lessonRewrites: false, knows: false, managerUserId: ownerId });
     const page = readFileSync('src/app/(protected)/suhbatlar/ai/page.tsx', 'utf8');
-    expect(page).toContain('rewrites={d.lessonRewrites && d.managerUserId === viewerId}');
+    expect(page).toContain('rewrites={d.lessonRewrites}');
+    expect(page).not.toContain('d.managerUserId === viewerId');
     const saved = await lessonFromPage(actorOf(ownerId), { draftId: d.id, text: LESSON }, ctxOf(ownerId));
     expect(saved).toMatchObject({ ok: true, redraft: 'queued' });
     // While the rewrite is on its way the row offers no second 📝.
@@ -1086,7 +1096,7 @@ describe('the page (spec §3.6) and the edges', () => {
     const page = readFileSync('src/app/(protected)/suhbatlar/ai/page.tsx', 'utf8');
     // The waiting reply's own card (the lists of sent replies are never rewritten — nothing unmounts theirs).
     const card = page.slice(page.indexOf('function DraftCard('), page.indexOf('function Empty('));
-    expect(card).toMatch(/\{\(d\.teach \|\| d\.lessonRewriting\) && \(\s*<LessonButton draftId=\{d\.id\} teach=\{d\.teach\} rewrites=\{d\.lessonRewrites && d\.managerUserId === viewerId\} \/>\s*\)\}/u);
+    expect(card).toMatch(/\{\(d\.teach \|\| d\.lessonRewriting\) && \(\s*<LessonButton draftId=\{d\.id\} teach=\{d\.teach\} rewrites=\{d\.lessonRewrites\} \/>\s*\)\}/u);
     expect(card).not.toMatch(/\{d\.teach && <LessonButton/u);
     const ui = readFileSync('src/app/(protected)/suhbatlar/ai/agent-ui.tsx', 'utf8');
     const button = ui.slice(ui.indexOf('export function LessonButton'), ui.indexOf('export function LessonEditor'));

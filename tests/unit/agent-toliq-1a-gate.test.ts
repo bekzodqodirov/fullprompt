@@ -50,6 +50,7 @@ function talk(): AutoGateInput {
       category: 'faq',
       language: 'uz',
       body: 'Ha, Xitoydan olib kelamiz. Qanday yuk?',
+      parts: ['Ha, Xitoydan olib kelamiz. Qanday yuk?'],
       confidence: 0.9,
       ledger: [],
       hasEstimate: false,

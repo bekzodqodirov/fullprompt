@@ -26,20 +26,26 @@ import { db, pgClient } from '@/modules/platform/db/client';
 import {
   agentAutoChats,
   agentAutoVerdicts,
+  agentCases,
   agentConfig,
   agentConversations,
+  agentDesignations,
   agentDrafts,
   agentLessons,
   agentSendCaps,
   clients,
   notifications,
   roles,
+  settings,
   tasks,
   telegramLinks,
   tgChatRules,
+  tgMessages,
   userRoles,
   users,
 } from '@/modules/platform/db/schema';
+import { actorGrants } from '@/modules/platform/rbac/authorize';
+import { AGENT_SEAT_KEY } from '@/modules/platform/settings/agent-seat';
 import { createTask } from '@/modules/platform/tasks/service';
 import { registerAgentCommand } from '@/modules/platform/telegram/agent-bot';
 import { __resetLifecycle, markBoot } from '@/modules/platform/telegram/lifecycle';
@@ -49,7 +55,12 @@ import { __resetPresses } from '@/modules/platform/telegram/press';
 import { __resetBacklog } from '@/modules/platform/telegram/backlog';
 import { __resetDrafts } from '@/modules/platform/telegram/task-draft';
 import { endIntake, HOLD_MS, startIntake, updateIntake } from '@/modules/platform/telegram/calc-store';
+import { ANSWER_NOT_LIVE, CASE_ANSWERED_ALREADY, OWN_TEXT_NOT_LIVE, OWN_TEXT_PLACED } from '@/modules/wms/agent/bot-door';
+import { storeCaseAnswer } from '@/modules/wms/agent/case-answer';
+import { settleCasesAnsweredByHand } from '@/modules/wms/agent/case-by-hand';
+import { openCase } from '@/modules/wms/agent/cases';
 import { readAgentConfig, __restoreAgentConfig, type AgentConfig } from '@/modules/wms/agent/config';
+import { decideDraft, takeCaseChat } from '@/modules/wms/agent/decide';
 import { retireOnHumanReply } from '@/modules/wms/agent/jobs';
 import { DEFAULT_SEND_CAPS, __restoreSendCaps, readSendCaps, type SendCaps } from '@/modules/wms/agent/send-caps';
 import { currentTariffFingerprint } from '@/modules/wms/agent/tariff-watch';
@@ -183,6 +194,7 @@ afterAll(async () => {
   await db.delete(notifications).where(inArray(notifications.userId, madeUsers));
   await db.delete(agentConversations).where(inArray(agentConversations.managerUserId, madeUsers));
   await db.delete(tgChatRules).where(inArray(tgChatRules.managerUserId, madeUsers));
+  await db.delete(tgMessages).where(inArray(tgMessages.managerUserId, madeUsers));
   if (madeTasks.length) await db.delete(tasks).where(inArray(tasks.id, madeTasks));
   await db.execute(sql`DELETE FROM telegram_once WHERE key LIKE ${`m:${PREFIX}%`} OR key LIKE ${`q:${PREFIX}%`}`);
   await db.execute(sql`DELETE FROM telegram_chat_waits WHERE chat_id::text LIKE ${`${PREFIX}%`}`);
@@ -367,6 +379,57 @@ describe('a ✏️ wait whose draft is gone does not eat his next text (C8)', ()
     await pressEdit(me, draftId);
     await h.handle(tg.text(me.chat, `Yuk yo‘lda ${STAMP}`));
     expect((await draftOf(draftId)).finalBody).toBe(`Yuk yo‘lda ${STAMP}`);
+  });
+});
+
+describe('finishing one card leaves the words he was asked for on ANOTHER (third check, P1)', () => {
+  const words = `Assalomu alaykum, yukingiz yo‘lda ${STAMP}`;
+  /** A second customer's live card on the same account. */
+  async function another(me: Person): Promise<string> {
+    const [d] = await db
+      .insert(agentDrafts)
+      .values({ managerUserId: me.id, peerId: BigInt(`${PREFIX}4${(peerSeq += 1)}`), clientId, anchorTgMessageId: 1n, proposedBody: 'Tekshirib aytaman.', status: 'pending' })
+      .returning({ id: agentDrafts.id });
+    return d!.id;
+  }
+
+  it.each([
+    ['❌', 'r', 'rejected'],
+    ['🙋', 'h', 'taken_over'],
+  ])('✏️ on one card, then %s on another: the text typed after it is the first card’s — not the lookup’s, not the assistant’s', async (_mark, letter, status) => {
+    const { me, draftId } = await owner();
+    const other = await another(me);
+    await pressEdit(me, draftId);
+    await h.handle(tg.callback(me.chat, nextMsg(), `ag:${letter}:${other}`));
+    expect((await draftOf(other)).status).toBe(status);
+    const m = h.mark();
+    await h.handle(tg.text(me.chat, words));
+    expect(h.textsTo(me.chat, m)).toEqual([OWN_TEXT_PLACED]);
+    expect((await draftOf(draftId)).finalBody).toBe(words);
+    expect((await draftOf(other)).finalBody).toBeNull();
+  });
+
+  it('✏️ on one card, then a swipe-reply to ANOTHER’s card: each text lands on its own card', async () => {
+    const { me, draftId } = await owner();
+    const other = await another(me);
+    const card = await sentCopy(me, 'AgentDraft', { draftId: other });
+    await pressEdit(me, draftId);
+    await h.handle(tg.text(me.chat, `Ha, bor ${STAMP}`, { replyTo: card }));
+    expect((await draftOf(other)).finalBody).toBe(`Ha, bor ${STAMP}`);
+    await h.handle(tg.text(me.chat, words));
+    expect((await draftOf(draftId)).finalBody).toBe(words);
+    expect((await draftOf(other)).finalBody).toBe(`Ha, bor ${STAMP}`);
+  });
+
+  it('…while ❌ on the card itself ends its own ✏️: the next text is a question of its own', async () => {
+    const { me, draftId } = await owner();
+    await pressEdit(me, draftId);
+    await h.handle(tg.callback(me.chat, nextMsg(), `ag:r:${draftId}`));
+    expect(readWait(BigInt(me.chat), 'agent_edit')).toBeNull();
+    const m = h.mark();
+    await h.handle(tg.text(me.chat, `ZP${STAMP.slice(-5)}`));
+    expect(h.textsTo(me.chat, m).some((t) => t.includes(`Zinapoya mijoz ${STAMP}`))).toBe(true);
+    expect((await draftOf(draftId)).finalBody).toBeNull();
   });
 });
 
@@ -939,6 +1002,186 @@ describe('«✅ Tarif to‘g‘ri» is answered where it stays (spec SPEC-P1-v2 
     expect(h.textsTo(me.chat, m)).toContain('Tarif xabardan keyin o‘zgardi — «/admin/tarif»ni qayta ko‘rib, «Suhbatlar → AI sotuvchi» sahifasida tasdiqlang.');
     expect(h.since(m).api.some((c) => c.method === 'editMessageReplyMarkup')).toBe(false);
     expect((await readSendCaps()).tariffConfirmedAt).toBeNull();
+  });
+});
+
+describe('a colleague of the pair closed the card this person was writing into (review of the fixes, F13)', () => {
+  let seatWas: unknown = null;
+  let pairWas: (typeof agentDesignations.$inferSelect)[] = [];
+  const put = async (seat: unknown, rows: { userId: string; rank: number }[]) => {
+    if (seat === null) await db.delete(settings).where(eq(settings.key, AGENT_SEAT_KEY));
+    else await db.insert(settings).values({ key: AGENT_SEAT_KEY, value: seat }).onConflictDoUpdate({ target: settings.key, set: { value: seat } });
+    await db.delete(agentDesignations).where(eq(agentDesignations.topic, 'supervisor'));
+    if (rows.length) await db.insert(agentDesignations).values(rows.map((r) => ({ ...r, topic: 'supervisor' })));
+  };
+  beforeAll(async () => {
+    const [row] = await db.select({ value: settings.value }).from(settings).where(eq(settings.key, AGENT_SEAT_KEY));
+    seatWas = row?.value ?? null;
+    pairWas = await db.select().from(agentDesignations).where(eq(agentDesignations.topic, 'supervisor'));
+  });
+  afterAll(async () => {
+    await db.delete(agentCases).where(inArray(agentCases.managerUserId, madeUsers));
+    // Who answers for the AI's number is CONFIGURATION (#183).
+    await put(seatWas, pairWas);
+  });
+
+  /** The AI's number with one live draft, and the two who answer for it. */
+  async function pair(): Promise<{ me: Person; colleague: Person; seat: Person; draftId: string }> {
+    const { me: seat, draftId } = await owner();
+    const [me, colleague] = [await person(), await person('sales_manager')];
+    await put(seat.id, [{ userId: me.id, rank: 1 }, { userId: colleague.id, rank: 2 }]);
+    return { me, colleague, seat, draftId };
+  }
+  /** …and a question card open beside it. */
+  async function questionCard(seat: Person, draftId: string): Promise<string> {
+    const opened = await openCase({
+      managerUserId: seat.id,
+      peerId: (await draftOf(draftId)).peerId,
+      clientId,
+      leadId: null,
+      kind: 'question',
+      topic: 'supervisor',
+      question: 'Suyuqlik olasizmi?',
+      anchorTgMessageId: 1n,
+      burstSeenAt: null,
+      runId: null,
+      dedupeKey: `ladder:${draftId}`,
+    });
+    if (!opened.ok) throw new Error(opened.refusal);
+    return opened.caseId;
+  }
+  const caseOf = async (id: string) => (await db.select().from(agentCases).where(eq(agentCases.id, id)))[0]!;
+  const lookup = `ZP${STAMP.slice(-5)}`;
+  const found = (texts: string[]) => texts.some((t) => t.includes(`Zinapoya mijoz ${STAMP}`));
+
+  it.each([
+    ['❌', 'r', 'rejected'],
+    ['🙋', 'h', 'taken_over'],
+  ])('✏️ open, the colleague’s %s: the typed words are told they went nowhere — never handed to the lookup or the assistant', async (_mark, letter, status) => {
+    const { me, colleague, draftId } = await pair();
+    await pressEdit(me, draftId);
+    await h.handle(tg.callback(colleague.chat, nextMsg(), `ag:${letter}:${draftId}`));
+    expect((await draftOf(draftId)).status).toBe(status);
+    const m = h.mark();
+    await h.handle(tg.text(me.chat, 'Assalomu alaykum, yukingiz yo‘lda.'));
+    expect(h.textsTo(me.chat, m)).toEqual([OWN_TEXT_NOT_LIVE]);
+    // Said once: the wait is gone, and the next text is a question of its own.
+    const next = h.mark();
+    await h.handle(tg.text(me.chat, lookup));
+    expect(found(h.textsTo(me.chat, next))).toBe(true);
+  });
+
+  it('…while their OWN ❌, given on the page, stays silent: the next text is about something else and goes on down the ladder', async () => {
+    const { me, draftId } = await pair();
+    await pressEdit(me, draftId);
+    const own = { id: me.id, ...(await actorGrants(me.id)) };
+    const r = await decideDraft(own, draftId, 'reject', {}, { actorId: me.id, ip: null, userAgent: 'agent-bot-ladder.integration' });
+    expect(r.ok).toBe(true);
+    const m = h.mark();
+    await h.handle(tg.text(me.chat, lookup));
+    expect(h.textsTo(me.chat, m)).not.toContain(OWN_TEXT_NOT_LIVE);
+    expect(found(h.textsTo(me.chat, m))).toBe(true);
+  });
+
+  it('✍️ armed on the question, the colleague takes the chat: the answer is told it was not taken', async () => {
+    const { me, colleague, draftId } = await pair();
+    await askOn(draftId);
+    await pressAnswer(me, draftId);
+    await h.handle(tg.callback(colleague.chat, nextMsg(), `ag:h:${draftId}`));
+    expect((await draftOf(draftId)).status).toBe('taken_over');
+    const m = h.mark();
+    await h.handle(tg.text(me.chat, 'Ha, suyuqlik ham olamiz.'));
+    expect(h.textsTo(me.chat, m)).toEqual([ANSWER_NOT_LIVE]);
+  });
+
+  it('✍️ armed on a question CARD the colleague answered first: told so — their answer stands, nobody’s words go to the assistant', async () => {
+    const { me, colleague, seat, draftId } = await pair();
+    const card = await questionCard(seat, draftId);
+    await h.handle(tg.callback(me.chat, nextMsg(), `ag:i:${card}`));
+    expect(readWait(BigInt(me.chat), 'agent_case')).not.toBeNull();
+    await h.handle(tg.callback(colleague.chat, nextMsg(), `ag:i:${card}`));
+    await h.handle(tg.text(colleague.chat, 'Yo‘q, suyuqlik olmaymiz.'));
+    expect(await caseOf(card)).toMatchObject({ status: 'answered', answeredBy: colleague.id });
+    const m = h.mark();
+    await h.handle(tg.text(me.chat, 'Ha, suyuqlik ham olamiz.'));
+    expect(h.textsTo(me.chat, m)).toEqual([CASE_ANSWERED_ALREADY]);
+    expect((await caseOf(card)).answer).toBe('Yo‘q, suyuqlik olmaymiz.');
+  });
+
+  it.each([
+    ['the question’s own card', 'm'],
+    ['the reply’s card beside it', 'h'],
+  ])('✍️ armed on a question CARD, the colleague takes the chat with 🙋 on %s: the answer is told it was not taken — never «Topilmadi» (third check, P2)', async (_where, letter) => {
+    const { me, colleague, seat, draftId } = await pair();
+    const card = await questionCard(seat, draftId);
+    await h.handle(tg.callback(me.chat, nextMsg(), `ag:i:${card}`));
+    expect(readWait(BigInt(me.chat), 'agent_case')).not.toBeNull();
+    await h.handle(tg.callback(colleague.chat, nextMsg(), `ag:${letter}:${letter === 'm' ? card : draftId}`));
+    expect((await caseOf(card)).status).toBe('closed');
+    const m = h.mark();
+    await h.handle(tg.text(me.chat, 'Ha, suyuqlik ham olamiz.'));
+    expect(h.textsTo(me.chat, m)).toEqual(['🙋 Suhbatni xodim o‘z qo‘liga oldi — bu savolga AI javob yozmaydi. Javobingiz yozilmadi.']);
+    expect((await caseOf(card)).answer).toBeNull();
+    // Said once: the wait is gone, and the next text is a question of its own.
+    const next = h.mark();
+    await h.handle(tg.text(me.chat, lookup));
+    expect(found(h.textsTo(me.chat, next))).toBe(true);
+  });
+
+  it.each([
+    [
+      'their OWN 🙋, given on the page',
+      async (me: Person, _seat: Person, card: string) => {
+        const own = { id: me.id, ...(await actorGrants(me.id)) };
+        expect(await takeCaseChat(own, card, { actorId: me.id, ip: null, userAgent: 'agent-bot-ladder.integration' })).toMatchObject({ ok: true });
+      },
+    ],
+    [
+      'a line written by hand in the customer’s chat',
+      async (_me: Person, seat: Person, card: string) => {
+        const { peerId } = await caseOf(card);
+        await db.insert(tgMessages).values({ clientId, managerUserId: seat.id, peerId, tgMessageId: 2n, direction: 'out', body: 'Olamiz, albatta.', sentAt: new Date() });
+        expect(await settleCasesAnsweredByHand({ managerUserId: seat.id, peerId })).toBe(1);
+      },
+    ],
+  ])('…while %s — nobody’s press but theirs, or nobody named — stays silent: the next text goes on down the ladder', async (_how, close) => {
+    const { me, seat, draftId } = await pair();
+    const card = await questionCard(seat, draftId);
+    await h.handle(tg.callback(me.chat, nextMsg(), `ag:i:${card}`));
+    await close(me, seat, card);
+    expect((await caseOf(card)).status).toBe('closed');
+    expect(readWait(BigInt(me.chat), 'agent_case')).not.toBeNull();
+    const m = h.mark();
+    await h.handle(tg.text(me.chat, lookup));
+    expect(h.textsTo(me.chat, m).some((t) => t.includes('bu savolga AI javob yozmaydi'))).toBe(false);
+    expect(found(h.textsTo(me.chat, m))).toBe(true);
+  });
+
+  it('…and their OWN answer, handed over once more after the colleague took the chat, is never told it was lost: it was written', async () => {
+    const { me, colleague, seat, draftId } = await pair();
+    const card = await questionCard(seat, draftId);
+    const replyTo = await sentCopy(me, 'AgentCase', { caseId: card });
+    await h.handle(tg.text(me.chat, 'Ha, suyuqlik ham olamiz.', { replyTo }));
+    expect(await caseOf(card)).toMatchObject({ status: 'answered', answeredBy: me.id });
+    await h.handle(tg.callback(colleague.chat, nextMsg(), `ag:m:${card}`));
+    expect((await caseOf(card)).status).toBe('closed');
+    const m = h.mark();
+    await h.handle(tg.text(me.chat, 'Ha, suyuqlik ham olamiz.', { replyTo }));
+    expect(h.textsTo(me.chat, m)).toEqual(['🙋 Suhbatni xodim o‘z qo‘liga oldi — bu savolga AI javob yozmaydi.']);
+  });
+
+  it('…while a question they answered THEMSELVES, on the page, stays silent: the next text goes on down the ladder', async () => {
+    const { me, seat, draftId } = await pair();
+    const card = await questionCard(seat, draftId);
+    await h.handle(tg.callback(me.chat, nextMsg(), `ag:i:${card}`));
+    expect(readWait(BigInt(me.chat), 'agent_case')).not.toBeNull();
+    const own = { id: me.id, ...(await actorGrants(me.id)) };
+    const r = await storeCaseAnswer(own, card, 'Yo‘q, suyuqlik olmaymiz.', null, { actorId: me.id, ip: null, userAgent: 'agent-bot-ladder.integration' });
+    expect(r.ok).toBe(true);
+    const m = h.mark();
+    await h.handle(tg.text(me.chat, lookup));
+    expect(h.textsTo(me.chat, m)).not.toContain(CASE_ANSWERED_ALREADY);
+    expect(found(h.textsTo(me.chat, m))).toBe(true);
   });
 });
 

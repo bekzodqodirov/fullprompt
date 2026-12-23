@@ -17,6 +17,7 @@ import {
   type PolicyInput,
 } from '@/modules/wms/agent/policy';
 import {
+  addsHandOver,
   askedModeOf,
   asksWhereToSend,
   aviaOwnerQuestion,
@@ -27,9 +28,11 @@ import {
   talksDelivery,
   withAviaGuard,
   withAviaRule,
+  withStandingAvia,
   type ComposeReply,
 } from '@/modules/wms/agent/run';
 import { chatForm } from '@/modules/wms/agent/context';
+import { joinParts, type TurnPart } from '@/modules/wms/agent/turn';
 import { WAREHOUSE_ADDRESS_SEED } from '@/modules/wms/agent/kb';
 import { GS_REMINDER, SEED_FACTS } from '@/modules/wms/agent/seed-kb';
 import type { ToolOutcome } from '@/modules/wms/agent/tools';
@@ -132,8 +135,8 @@ const rule = (c: ComposeReply, outcomes: ToolOutcome[], ctx: AgentContext, tools
 const ruleArmed = (c: ComposeReply, outcomes: ToolOutcome[], ctx: AgentContext, tools: ToolCall[] = []) =>
   withAviaRule(c, { outcomes, tools }, ctx, { priceArmed: true });
 /** The flight he approved a draft for, as `loadContext` reads it back. */
-const AIR_QUOTE: AgentContext['lastQuote'] = { road: 'air', air: { kg: 30, origin: 'Shenzhen' }, at: new Date(0), text: null, tgMessageId: null, edited: false };
-const ROAD_QUOTE: AgentContext['lastQuote'] = { road: 'road', air: null, at: new Date(0), text: null, tgMessageId: null, edited: false };
+const AIR_QUOTE: AgentContext['lastQuote'] = { road: 'air', air: { kg: 30, origin: 'Shenzhen' }, at: new Date(0), echoes: [], edited: false };
+const ROAD_QUOTE: AgentContext['lastQuote'] = { road: 'road', air: null, at: new Date(0), echoes: [], edited: false };
 
 /** The policy over a reply, on the memory a real run stores — as `policyFor` maps it. */
 function judge(
@@ -480,6 +483,21 @@ describe('an avia quote: the address is his (his fourth set «2»)', () => {
       expect(rule(compose(language, { replyText: reply }), [air], aviaChat)).toMatchObject({ needsOwner: true, ownerQuestion: line });
     });
 
+    // Stage 1b P1: the machine may cut a reply into messages anywhere, and the customer reads them one after another.
+    // «Yukni olib» and «keling.» are one hand-over — the paragraph reading alone ends a sentence between them and reads
+    // two halves that direct nothing.
+    it('armed: a hand-over cut across two messages asks HIM — read as the customer reads the turn (stage 1b P1)', () => {
+      const parts: TurnPart[] = [
+        { kind: 'prose', body: `${quoted} Yukni olib` },
+        { kind: 'prose', body: 'keling.' },
+      ];
+      const replyText = joinParts(parts);
+      expect(talksDelivery(replyText), 'the paragraph reading alone sees no hand-over').toBe(false);
+      expect(ruleArmed(compose('uz', { replyText, parts }), [air], aviaChat)).toMatchObject({ needsOwner: true, ownerQuestion: line });
+      // The same words as ONE message with a blank line in it are the paragraph reading only — what every pre-1b reply was.
+      expect(ruleArmed(compose('uz', { replyText }), [air], aviaChat)).toMatchObject({ needsOwner: false, ownerQuestion: '' });
+    });
+
     // Fix pass 3 — the check of that fix: its lists turned ordinary replies in a flight chat into his «avia manzilini
     // yozing» question, and ticking «Narx» took them from the layer — a request for INFORMATION read as a hand-over
     // («пришлите фото», «og‘irligini yozib yuboring», «send the weight»), a question where the cargo IS («Груз в
@@ -569,6 +587,20 @@ describe('an avia quote: the address is his (his fourth set «2»)', () => {
       expect(rule(compose('uz', { replyText: quoted }), [], ask).needsOwner).toBe(true);
     });
 
+    it('the address is OWED when the customer asked for it, by his own words or by the model’s tool — never for a flight merely quoted (third check, D3)', () => {
+      const flight = [said('Shenzhendan avia 30 kg qancha?', 1)];
+      const kilos: AgentContext['measures'] = [{ ref: 'w1', kind: 'weight', value: 30, messageRef: '#1' }];
+      const c = compose('uz', { replyText: 'Rahmat, ma’lumotlarni oldik.' });
+      // Words no list of ours holds: the tool is the model’s own word for it that he was asked.
+      const odd = ctxOf('Qay tomonga olib chiqib qo‘yay?', 'latin', flight, kilos);
+      expect(asksWhereToSend(odd.burst)).toBe(false);
+      expect(rule(c, [{ aviaAddress: true } as ToolOutcome], odd)).toMatchObject({ forcedQuestion: 'avia', aviaOwed: true });
+      expect(rule(c, [], ctxOf('Qayerga yuboray?', 'latin', flight, kilos))).toMatchObject({ forcedQuestion: 'avia', aviaOwed: true });
+      const priced = rule(c, [air], ctxOf('Qancha bo‘ladi?', 'latin', flight, kilos));
+      expect(priced).toMatchObject({ forcedQuestion: 'avia' });
+      expect(priced.aviaOwed).toBeUndefined();
+    });
+
     it('…a truck’s chat naming its warehouse asks nothing — the rule is the flight’s; a rail chat stays the rail one', () => {
       const road = ctxOf('Ivudan fura bilan 5 kub qancha?', 'latin');
       expect(ruleArmed(compose('uz', { replyText: `Ivu omborimizga yuboring. ${quoted}` }), [truck], road)).toMatchObject({ needsOwner: false });
@@ -582,6 +614,181 @@ describe('an avia quote: the address is his (his fourth set «2»)', () => {
         needsOwner: true,
         ownerQuestion: line,
       });
+    });
+  });
+
+  describe('the address nobody has given yet, on the replies written meanwhile (review ENG-1; third check R2, R6)', () => {
+    const ASKED = 'Avia: 30 kg, qayerdan: Shenzhen — mijozga avia manzilini yozing (✏️).';
+    type Standing = { question: string; askedAt: Date; queuedFor: bigint | null; owed: boolean; askedOn: bigint };
+    const chat = (...lines: ChatMessage[]) => ({ history: lines, record: null as { avia: Standing | null } | null });
+    const waiting = (queuedFor: bigint | null, ...lines: ChatMessage[]) => ({
+      ...chat(...lines),
+      record: { avia: { question: ASKED, askedAt: new Date(0), queuedFor, owed: true, askedOn: 1n } },
+    });
+    const MARK = { question: ASKED, since: new Date(0).toISOString(), owed: true };
+    const thanks = said('Xo‘p, rahmat', 2);
+
+    it('nothing stands: the reply is left as it was composed', () => {
+      const c = compose('uz');
+      expect(withStandingAvia(c, chat(thanks))).toBe(c);
+      expect(withStandingAvia(c, { history: [thanks], record: { avia: null } })).toBe(c);
+      // One migration behind there is no record at all.
+      expect(withStandingAvia(c, { history: [thanks] })).toBe(c);
+    });
+
+    it('a reply about something else is held by nobody: it goes by the ordinary rules and carries the question', () => {
+      const c = compose('uz', { replyText: 'Sizga ham rahmat!' });
+      const marked = withStandingAvia(c, waiting(null, thanks));
+      expect(marked).toEqual({ ...c, aviaWaits: MARK });
+      expect(marked).toMatchObject({ needsOwner: false });
+      expect(marked.forcedQuestion).toBeUndefined();
+      expect(marked.aviaOwed).toBeUndefined();
+    });
+
+    it('a run that writes no draft stays silent — the question stands on the card it is on', () => {
+      const silent = compose('uz', { replyNeeded: false, replyText: '' });
+      expect(withStandingAvia(silent, waiting(null, thanks))).toBe(silent);
+    });
+
+    it('beside another question of his the reply asks that one alone, and is marked like any other', () => {
+      const rail = compose('uz', { needsOwner: true, ownerQuestion: 'Temir yo‘l: narxni siz ayting.', forcedQuestion: 'rail' });
+      expect(withStandingAvia(rail, waiting(null, thanks))).toEqual({ ...rail, aviaWaits: MARK });
+    });
+
+    it('this run\'s own question for the address is held for him, once: the one that names the cargo as it is now', () => {
+      const now = 'Avia: 45 kg, qayerdan: Shenzhen — mijozga avia manzilini yozing (✏️).';
+      const asks = withStandingAvia(compose('uz', { needsOwner: true, ownerQuestion: now, forcedQuestion: 'avia' }), waiting(null, thanks));
+      expect(asks).toMatchObject({ needsOwner: true, ownerQuestion: now, forcedQuestion: 'avia', aviaOwed: true });
+      expect(asks.aviaWaits).toBeUndefined();
+      // …and the model\'s own words for it take the mark: the card says ✏️ and never «savolga javob».
+      const own = 'Mijoz avia yuk uchun manzil so‘rayapti, qaysi manzilni beray?';
+      expect(withStandingAvia(compose('uz', { needsOwner: true, ownerQuestion: own }), waiting(null, thanks))).toMatchObject({
+        ownerQuestion: own,
+        forcedQuestion: 'avia',
+        aviaOwed: true,
+      });
+    });
+
+    it('a flight only quoted again, where nobody has asked for the address, still ends with his ✅', () => {
+      const now = 'Avia: 45 kg, qayerdan: Shenzhen — mijozga avia manzilini yozing (✏️).';
+      const quoted = { history: [thanks], record: { avia: { question: ASKED, askedAt: new Date(0), queuedFor: null, owed: false, askedOn: 1n } } };
+      const asks = withStandingAvia(compose('uz', { needsOwner: true, ownerQuestion: now, forcedQuestion: 'avia' }), quoted);
+      expect(asks).toMatchObject({ needsOwner: true, forcedQuestion: 'avia' });
+      expect(asks.aviaOwed).toBeUndefined();
+    });
+
+    it('a reply that carries a person\'s answer is marked, and never held for this question', () => {
+      const c = compose('uz', { replyText: 'Ha, kartaga to‘lasangiz bo‘ladi.' });
+      expect(withStandingAvia(c, waiting(null, thanks), { carries: true })).toEqual({ ...c, aviaWaits: MARK });
+      const own = compose('uz', { needsOwner: true, ownerQuestion: 'Avia manzili qaysi, beraymi?' });
+      expect(withStandingAvia(own, waiting(null, thanks), { carries: true })).toBe(own);
+    });
+
+    /*
+     * «Manzilni bering» stays in the burst until a reply of ours goes, and the rule that reads the burst asked him again
+     * with every line after it: «yakshanba ishlaysizlarmi?» waited for a ✅ because of the line above it. He has been asked
+     * for that line; what holds a reply now is a new line that asks, or the reply\'s own words.
+     */
+    it('the line he has already been asked about holds no other reply — a new one does, and so does an address in the reply', () => {
+      const asked = said('Rahmat, manzilni bering', 3);
+      const next = said('Yakshanba ham ishlaysizlarmi?', 4);
+      const flight = [said('Shenzhendan avia 30 kg qancha?', 1), said("Avia bilan taxminan 510 $ bo'ladi.", 2, 'out')];
+      const standing: Standing = { question: ASKED, askedAt: new Date(0), queuedFor: null, owed: true, askedOn: 3n };
+      const at = (burst: ChatMessage[], avia: Standing | null): AgentContext =>
+        ({
+          ...ctxOf(burst.at(-1)!.body, 'latin', [...flight, ...burst.slice(0, -1)], [{ ref: 'w1', kind: 'weight', value: 30, messageRef: '#1' }], AIR_QUOTE),
+          burst,
+          record: { avia },
+        }) as unknown as AgentContext;
+      const hours = compose('uz', { replyText: 'Yakshanbadan tashqari har kuni ishlaymiz.' });
+      const HELD = { needsOwner: true, forcedQuestion: 'avia', aviaOwed: true };
+      // Nobody has been asked yet: the line holds the reply, as it always has.
+      expect(ruleArmed(hours, [], at([asked, next], null))).toMatchObject(HELD);
+      expect(ruleArmed(hours, [], at([asked, next], standing))).toBe(hours);
+      expect(ruleArmed(hours, [], at([asked, next, said('Manzilni yuboring', 5)], standing))).toMatchObject(HELD);
+      // A reply that speaks of an address, a place of ours or a hand-over is about it — his price act armed or not.
+      const directs = compose('uz', { replyText: 'Ivu omborimizga yuboring.' });
+      expect(talksDelivery(directs.replyText)).toBe(true);
+      for (const act of [rule, ruleArmed]) expect(act(directs, [], at([asked, next], standing))).toMatchObject(HELD);
+    });
+
+    it('his answer to ANOTHER question is held for the flight only when the model sends the cargo to a Chinese place of its own naming', () => {
+      const adds = (replyText: string, hisWords = 'Mijoz kartaga to‘lamoqchi, mumkinmi?\nHa, bo‘ladi') => addsHandOver(compose('uz', { replyText }), hisWords);
+      // What an answer about payment, papers or the hours says: seven of these ten read as talk of a hand-over, none is one.
+      const ordinary = [
+        'Ha, to‘lovni karta orqali yuborsangiz bo‘ladi.',
+        'Albatta, shartnoma tuzamiz. Firma rekvizitlarini yuboring, tayyorlab beramiz.',
+        'Ha, yakshanba kuni ham omborimiz ishlaydi.',
+        'Ha, omborga kelgandan keyin yukingizni qadoqlab beramiz.',
+        'Ha, yukingizni Andijondagi omborimizdan olib ketsangiz bo‘ladi.',
+        'Ha, yuk Guanchjoudan chiqqanda xabar beramiz.',
+        'Да, договор делаем, пришлите реквизиты.',
+        'Да, наш склад работает и в воскресенье.',
+        'Yes, our warehouse is open on Sunday too.',
+        '可以，您可以刷卡付款。',
+      ];
+      expect(ordinary.filter((r) => talksDelivery(r)).length).toBe(7);
+      for (const reply of ordinary) expect(adds(reply), reply).toBe(false);
+      for (const reply of [
+        'Ha, bo‘ladi. Yukni Ivu omborimizga topshiring.',
+        'Ha, bo‘ladi. Yukingizni Guanchjouda kutamiz.',
+        'Ha, bo‘ladi. Yukni Xitoydagi omborimizga topshiring.',
+        'Ҳа, бўлади. Юкни Иву омборимизга топширинг.',
+        'Да, можно. Отправляйте груз на наш склад в Иу.',
+        'Yes. Please send your goods to our Yiwu warehouse.',
+        '可以。货物发到我们义乌仓库。',
+      ]) {
+        expect(adds(reply), reply).toBe(true);
+        // His own word for the place, or the question’s, is no naming of the model’s.
+        expect(adds(reply, 'Yukni Ivuga topshirsinmi yoki Guanchjougami?\nIkkalasiga ham bo‘ladi'), reply).toBe(false);
+      }
+      expect(adds('Ha, bo‘ladi. Yukni Guanchjou omborimizga topshiring.', 'Yukni Ivuga topshirsinmi?\nHa')).toBe(true);
+      // A hand-over cut in two by the messages of one turn is one sentence to the customer.
+      const parts: TurnPart[] = [{ kind: 'prose', body: 'Ha, bo‘ladi. Yukni Xitoydagi' }, { kind: 'prose', body: 'xodimimizga topshiring.' }];
+      expect(adds(joinParts(parts), 'Ha'), 'the paragraph reading alone sees no hand-over').toBe(false);
+      expect(addsHandOver(compose('uz', { replyText: joinParts(parts), parts }), 'Ha')).toBe(true);
+    });
+
+    it('…and when the model sends the cargo to «our warehouse» with no place named: his words never spoke of handing it over', () => {
+      const PAYS = 'Mijoz kartaga to‘lamoqchi, mumkinmi?\nHa, bo‘ladi';
+      const adds = (replyText: string, hisWords = PAYS) => addsHandOver(compose('uz', { replyText }), hisWords);
+      for (const reply of [
+        'Ha, bor. Yukni omborimizga topshiring.',
+        'Ha, bor. Yukni omborimizga olib boring, qabul qilishadi.',
+        'Да, работаем. Везите груз на наш склад.',
+        'Ha, bo‘ladi. Yukni olib keling.',
+        'Ha, bo‘ladi. Yukni topshirsangiz bo‘ladi.',
+        // The cargo was named a sentence before; the place says what is sent.
+        'Ha, batareyali tovarni olamiz. Alohida qadoqlab, omborimizga topshiring.',
+      ]) {
+        expect(adds(reply), reply).toBe(true);
+        // Words that send only money or papers, or speak of the warehouse and not of the cargo's coming, are no hand-over.
+        for (const words of ['To‘lovni karta orqali yuborsa bo‘ladimi?\nHa, yuborsin', 'Deklaratsiyani o‘zi topshirsa bo‘ladimi?\nHa, topshirsin', 'Omborimiz yakshanba ishlaydimi?\nHa'])
+          expect(adds(reply, words), `${reply} ‹${words}›`).toBe(true);
+        // …while in his answer, or in the question he answered, the hand-over is HIS: the reply only says it again.
+        for (const words of ['Shanba kuni ishlaysizlarmi?\nHa, yukni omborga olib kelsin', 'Yukni shanba kuni omborga topshirsam bo‘ladimi?\nHa'])
+          expect(adds(reply, words), `${reply} ‹${words}›`).toBe(false);
+      }
+      // What WE do with the cargo, and what the customer sends that is no cargo, stays an answer.
+      for (const reply of [
+        'Ha, omborda yukingizni rasmga olib yuboramiz.',
+        'Yukingiz ombordan chiqqach, kuzatuv raqamini yuboramiz.',
+        'Hujjatlarni ofisimizga olib keling.',
+        'Ha, deklaratsiyani o‘zingiz topshirsangiz bo‘ladi.',
+        'Оплату отправьте на карту, чек пришлите сюда.',
+        'Да, груз застрахуем, один процент от стоимости.',
+        '可以，我们会给货物拍照发给您。',
+      ])
+        expect(adds(reply), reply).toBe(false);
+    });
+
+    it('a person\'s own reply to it still waits to leave: asked again only when the customer has asked something since', () => {
+      const c = compose('uz');
+      // It answers line 1; since then a nudge, which the reply survives (send-step `asksAnew`).
+      expect(withStandingAvia(c, waiting(1n, said('30 kg, Shenzhendan. Manzil?', 1), said('??', 2)))).toBe(c);
+      expect(withStandingAvia(c, waiting(1n, said('30 kg, Shenzhendan. Manzil?', 1), said('Yana 5 kg qo‘shildi', 2))).aviaWaits).toEqual(MARK);
+      // A line of ours, or one older than the reply\'s, is nothing said since.
+      expect(withStandingAvia(c, waiting(2n, said('Salom, avia bormi?', 1), said('30 kg, Shenzhendan. Manzil?', 2), said('Yana nima?', 3, 'out')))).toBe(c);
     });
   });
 });
@@ -602,7 +809,7 @@ describe('which chat is a flight\'s — the review of the follow-up (review R1-R
   });
 
   it('R1: a quote he approved AFTER our older priced line is the road — the newer of the two speaks', () => {
-    const later: AgentContext['lastQuote'] = { road: 'road', air: null, at: new Date(Date.now() + 60_000), text: null, tgMessageId: null, edited: false };
+    const later: AgentContext['lastQuote'] = { road: 'road', air: null, at: new Date(Date.now() + 60_000), echoes: [], edited: false };
     const ctx = ctxOf('Manzilni bering', 'latin', [said('Avia 20 kg qancha?', 1), said('Avia 340 $.', 2, 'out')], [], later);
     expect(blocked(ctx)).toBe(false);
     expect(rule(compose('uz'), [], ctx)).toMatchObject({ needsOwner: false, ownerQuestion: '' });
@@ -632,7 +839,7 @@ describe('which chat is a flight\'s — the review of the follow-up (review R1-R
       [said('Avia bilan 20 kg qancha?', 1), said('Avia 340 $.', 2, 'out'), said('Qimmat ekan', 3), said('3 kub kiyim bor, Ivudan Toshkentga qancha?', 4), said('Taxminan 640 $.', 5, 'out')],
       [],
       // The truck draft he approved, whose text went out as «Taxminan 640 $.» — its echo is that quote's road.
-      { ...ROAD_QUOTE!, text: 'Taxminan 640 $.' },
+      { ...ROAD_QUOTE!, echoes: [{ text: 'Taxminan 640 $.', tgMessageId: null }] },
     );
     expect(blocked(ctx)).toBe(false);
     expect(rule(compose('uz'), [], ctx)).toMatchObject({ needsOwner: false, ownerQuestion: '' });
@@ -766,7 +973,7 @@ describe('the road is what we quoted, whatever the words name — the third revi
   const blocked = (ctx: AgentContext) => judge(ctx, 'latin', 'uz', yiwu()).includes('avia_address');
   const asked = (ctx: AgentContext) => rule(compose('uz'), [], ctx).needsOwner;
   const kg30 = [{ ref: 'w1', kind: 'weight' as const, value: 30, messageRef: '#1' }];
-  const echoOf = (text: string): AgentContext['lastQuote'] => ({ ...AIR_QUOTE!, text });
+  const echoOf = (text: string): AgentContext['lastQuote'] => ({ ...AIR_QUOTE!, echoes: [{ text, tgMessageId: null }] });
 
   it('the approved quote\'s own echo is its stored road, though its words name the goods', () => {
     const sent = "Tikuv mashinasi 30 kg avia orqali taxminan 510 $ bo'ladi.";
@@ -780,7 +987,7 @@ describe('the road is what we quoted, whatever the words name — the third revi
 
   it('an echo whose words price one road while the draft quoted two is the draft\'s — the stored road, not the words', () => {
     const sent = 'Avia: 30 kg — taxminan 510 $, 2–5 kun. Mashina bilan arzonroq, 1 kubdan.';
-    const ctx = ctxOf('Yaxshi, manzilni yuboring', 'latin', [said('30 kg kiyim, avia va mashinada qancha?', 1), said(sent, 2, 'out')], kg30, { road: 'both', air: null, at: new Date(0), text: sent, tgMessageId: null, edited: false });
+    const ctx = ctxOf('Yaxshi, manzilni yuboring', 'latin', [said('30 kg kiyim, avia va mashinada qancha?', 1), said(sent, 2, 'out')], kg30, { road: 'both', air: null, at: new Date(0), echoes: [{ text: sent, tgMessageId: null }], edited: false });
     expect(pricedRoadOf(sent)).toBe('air');
     expect(blocked(ctx)).toBe(false);
     expect(asked(ctx)).toBe(false);
@@ -833,9 +1040,9 @@ describe('the road is what we quoted, whatever the words name — the third revi
     const battery = "Avia bilan 30 kg taxminan 510 $ boʻladi, 2–5 kun. Eslatma: power bank faqat avto bilan ketadi.";
     expect(blocked(ctxOf('Tushunarli, batareya yoʻq. Manzil qayerga?', 'latin', [said('Guanchjoudan avia bilan yuk yubormoqchiman', 1), said(battery, 2, 'out')], kg30))).toBe(true);
     const both = 'Avto (mashina) narxi: 3 kub — taxminan 640 $, 15–25 kun. Avia: 300 kg — taxminan 5100 $, 2–5 kun.';
-    expect(blocked(ctxOf('Yaxshi, manzilni yuboring', 'latin', [said('3 kub, 300 kg — avia va mashinada qancha?', 1), said(both, 2, 'out')], [], { road: 'both', air: null, at: new Date(0), text: both, tgMessageId: null, edited: false }))).toBe(false);
+    expect(blocked(ctxOf('Yaxshi, manzilni yuboring', 'latin', [said('3 kub, 300 kg — avia va mashinada qancha?', 1), said(both, 2, 'out')], [], { road: 'both', air: null, at: new Date(0), echoes: [{ text: both, tgMessageId: null }], edited: false }))).toBe(false);
     const truck = "Avto (mashina) bilan 3 kub — taxminan 640 $, 15–25 kun. Tezroq kerak bo'lsa avia ham bor.";
-    expect(blocked(ctxOf('Yaxshi, manzilni yuboring', 'latin', [said('3 kub kiyim, qancha?', 1), said(truck, 2, 'out')], [], { road: 'road', air: null, at: new Date(0), text: truck, tgMessageId: null, edited: false }))).toBe(false);
+    expect(blocked(ctxOf('Yaxshi, manzilni yuboring', 'latin', [said('3 kub kiyim, qancha?', 1), said(truck, 2, 'out')], [], { road: 'road', air: null, at: new Date(0), echoes: [{ text: truck, tgMessageId: null }], edited: false }))).toBe(false);
   });
 
   it('an avia chat with nothing quoted yet is still the flight\'s — the customer chose it', () => {
@@ -915,7 +1122,7 @@ describe('the road is what we quoted, whatever the words name — the third revi
 describe('written down for the model', () => {
   it('the prompt gives the warehouse address as the fact has it, and never a flight\'s', async () => {
     const { stableHead } = await import('@/modules/wms/agent/prompt');
-    const head = stableHead({ styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT });
+    const head = stableHead({ askOwner: false, styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 });
     expect(head).toMatch(/bilimdagidek, xitoycha qismini o'zgartirmay va tarjima qilmay, GS kod eslatmasi bilan/u);
     expect(head).toMatch(/avia manzilini HECH QACHON aytma/u);
     expect(head).toContain('owner_question="Avia: <tovar>, <kg> kg, <qayerdan> — manzilni bering"');
@@ -928,7 +1135,7 @@ describe('written down for the model', () => {
   it('nothing claims avia cargo is not received in China — he said only that he gives its address (review D7)', async () => {
     const { stableHead } = await import('@/modules/wms/agent/prompt');
     const { readFileSync } = await import('node:fs');
-    const head = stableHead({ styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT });
+    const head = stableHead({ askOwner: false, styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 });
     const tool = readFileSync('src/modules/wms/agent/tools.ts', 'utf8');
     for (const text of [head, tool, answer('china_points@4')]) {
       expect(text).not.toMatch(/YUBORILMAYDI|yuborilmaydi —|manzillar EMAS/u);
@@ -966,9 +1173,25 @@ describe('written down for the model', () => {
     // His price act is read once per run and given to the rule (spec SPEC-P1-v2 §1.2) — the same `act` on both paths.
     // DELIBERATE EDIT (stage 1a P3): the honest line (`withBotAnswer`) wraps the avia rule's draft on both paths, and the
     // inbound path's tayyor matn (`system`) takes none of the three — its reply is the code's, never a road's.
-    const path =
-      /const drafted = (?:system \? loop\.compose : )?withBotAnswer\(withAviaRule\(withRailRule\(loop\.compose, ctx\), loop, ctx, act\), ctx\);[\s\S]*?body: drafted\.replyText,[\s\S]*?const c = withAviaGuard\(drafted, policy, loop, ctx\);\s*const \{ actions, notes \} = validateActions\(c,/gu;
-    expect(src.match(path)?.length).toBe(2);
+    // DELIBERATE EDIT (stage 1b P1): the turn is put together around that draft (`withTurn`, the messages rule 3 allowed),
+    // and the policy judges the turn's parts (`partsOfReply`) — every message, and the whole in every reading.
+    // DELIBERATE EDIT (review ENG-1): the flight's address still waiting for a person (`withStandingAvia`) is asked
+    // last on both paths — a tayyor matn takes the card's place too. The hand-back of a person's own words, of a case's
+    // answer or of a VED price is not held for it: what a person said goes to the customer.
+    // DELIBERATE EDIT (third check, R3): his answer to ANOTHER question is held by the avia rule neither — it read the
+    // chat's own «manzilni bering» into an answer about payment. An answer to the address's own question, or to rail's
+    // price, still passes through it, and so does a relay in which the model itself sends the cargo to a Chinese place
+    // (`addsHandOver`); the guard after the policy is asked of every one.
+    const handBack =
+      /const carries = Boolean\(input\.answer \|\| input\.caseAnswer \|\| input\.caseRelay \|\| input\.calcAnswer\);\s*const railed = withRailRule\(loop\.compose, ctx\);\s*const answeredQuestion = input\.answer\?\.question \?\? input\.caseAnswer\?\.question \?\? null;\s*const hisAnswer = Boolean\(input\.answer \|\| input\.caseAnswer \|\| input\.caseRelay\);\s*const hisWords = \[answeredQuestion, input\.answer\?\.text, input\.caseAnswer\?\.text\]\.filter\(Boolean\)\.join\('\\n'\);\s*const asHeSaid = hisAnswer && !keptForHim\(answeredQuestion\) && !addsHandOver\(railed, hisWords\);\s*const ruled = asHeSaid \? railed : withAviaRule\(railed, loop, ctx, act\);\s*const drafted = withTurn\(withStandingAvia\(withBotAnswer\(ruled, ctx\), ctx, \{ carries \}\), loop\.turnParts\);[\s\S]*?parts: partsOfReply\(drafted\),[\s\S]*?const c = withAviaGuard\(drafted, policy, loop, ctx\);\s*const \{ actions, notes \} = validateActions\(c,/gu;
+    expect(src.match(handBack)?.length).toBe(1);
+    // DELIBERATE EDIT (stage 1b P2): on a customer's message the holding line his open questions owe is put in as the
+    // turn's last part, after the same three rules. The guard reads the turn its policy judged; a turn the guard forced
+    // only once the line was in is put together again WITHOUT it (`bare`) and judged again — so whichever turn goes on
+    // to the card was judged as itself, and the guard asked of it with its own judgment.
+    const inbound =
+      /const composed = withStandingAvia\(\s*system \? loop\.compose : withBotAnswer\(withAviaRule\(withRailRule\(loop\.compose, ctx\), loop, ctx, act\), ctx\),\s*ctx,\s*\);[\s\S]*?const drafted = withTurn\(composed, loop\.turnParts, [^;]*\);[\s\S]*?const judged = await policyFor\(\{[^}]*parts: partsOfReply\(drafted\),[^}]*\}\);[\s\S]*?const guarded = withAviaGuard\(drafted, judged, loop, ctx\);[\s\S]*?const bare = forcedLate \? withTurn\(composed, loop\.turnParts, null\) : null;\s*const policy = bare\s*\?\s*await policyFor\(\{[^}]*parts: partsOfReply\(bare\),[^}]*\}\)\s*:\s*judged;\s*const c = bare \? withAviaGuard\(bare, policy, loop, ctx\) : guarded;[\s\S]*?const \{ actions, notes \} = validateActions\(c,/gu;
+    expect(src.match(inbound)?.length).toBe(1);
   });
 
   it('the stored memory reaches the policy at the write AND at ✅ — policyFor passes both new fields', async () => {
@@ -977,7 +1200,10 @@ describe('written down for the model', () => {
     expect(src).toMatch(/aviaOnly: input\.memory\.aviaOnly === true,/u);
     expect(src).toMatch(/aviaMentioned: input\.memory\.aviaMentioned === true,/u);
     // …and the warehouses are read for the warning as well as the block.
-    expect(src).toMatch(/input\.memory\.aviaOnly === true \|\| input\.memory\.aviaMentioned === true \|\| airMentionIn\(input\.body\)\s*\? warehouseAddressTexts\(\)/u);
+    // DELIBERATE EDIT (stage 1b P1): the reply's own flight is looked for in every reading of the turn, not in its joined
+    // text alone — a split may cut «空运» in two (`readsWarehouses`, pinned by agent-turn-check.test.ts).
+    expect(src).toMatch(/readsWarehouses\(input\.memory, readingsOf\(partTexts\(input\.parts\), body\)\) \? warehouseAddressTexts\(\)/u);
+    expect(src).toMatch(/return memory\.aviaOnly === true \|\| memory\.aviaMentioned === true \|\| readings\.some\(\(r\) => airMentionIn\(r\)\);/u);
     expect(src).toMatch(/quotableHan: input\.memory\.quotableHan \?\? '',/u);
   });
 });
@@ -1030,23 +1256,47 @@ describe('the fourth review (#1539): the words that pick a road, our quote by it
     // The chat's copy reads as a truck at its price; it IS the flight's quote by its id.
     const echo = said('Mashina: 30 kg — taxminan 510 $.', 2, 'out');
     expect(pricedRoadOf(echo.body)).toBe('road');
-    expect(blocked(ctxOf('Manzil qayerga yuboraman?', 'latin', [said('Tikuv mashinasi 30 kg avia bilan qancha?', 1), echo], kg30, quote({ text: 'boshqa matn', tgMessageId: 2n })))).toBe(true);
+    expect(blocked(ctxOf('Manzil qayerga yuboraman?', 'latin', [said('Tikuv mashinasi 30 kg avia bilan qancha?', 1), echo], kg30, quote({ echoes: [{ text: 'boshqa matn', tgMessageId: 2n }] })))).toBe(true);
     // A long quote in Persian digits: the chat holds it digit-read and clipped.
     const long = `Mashina: 30 kg — taxminan ۵۱۰ $.${' Eslatma: batareyalar alohida.'.repeat(40)}`;
     expect([...long].length).toBeGreaterThan(1000);
     const held = said(chatForm(long), 2, 'out');
-    expect(blocked(ctxOf('Manzil qayerga yuboraman?', 'latin', [said('Tikuv mashinasi 30 kg avia bilan qancha?', 1), held], kg30, quote({ text: long })))).toBe(true);
+    expect(blocked(ctxOf('Manzil qayerga yuboraman?', 'latin', [said('Tikuv mashinasi 30 kg avia bilan qancha?', 1), held], kg30, quote({ echoes: [{ text: long, tgMessageId: null }] })))).toBe(true);
+  });
+
+  it('a quote that went as several messages (1b): EACH is its echo, by its id or by its words', () => {
+    // The flight's quote went out as three messages; the later two read as truck lines at their price. Each line
+    // carries its own minute: the reader orders evidence by time, and four `new Date()`s taken in a row can fall on
+    // two milliseconds in any order the fixture's construction happens to make.
+    const at = (m: ChatMessage, minute: number): ChatMessage => ({ ...m, sentAt: new Date(Date.UTC(2026, 10, 2, 9, minute)) });
+    const asked = at(said('Tikuv mashinasi 30 kg avia bilan qancha?', 1), 0);
+    const one = at(said('Assalomu alaykum!', 2, 'out'), 1);
+    const two = at(said('Mashina: 30 kg — taxminan 510 $.', 3, 'out'), 2);
+    const three = at(said('Mashinada 1 kub — 250 $.', 4, 'out'), 3);
+    expect(pricedRoadOf(two.body)).toBe('road');
+    expect(pricedRoadOf(three.body)).toBe('road');
+    const chat = [asked, one, two, three];
+    const ask = (q: AgentContext['lastQuote']) => ctxOf('Manzil qayerga yuboraman?', 'latin', chat, kg30, q);
+    // Part 2 by its Telegram id (its stored words differ), part 3 by its words: every part is the flight's.
+    const parts = quote({ echoes: [{ text: one.body, tgMessageId: 2n }, { text: 'boshqa matn', tgMessageId: 3n }, { text: three.body, tgMessageId: null }] });
+    expect(chatRoadOf(ask(parts), { tools: [], outcomes: [] })).toBe('air');
+    expect(blocked(ask(parts))).toBe(true);
+    // Read as the turn's first message alone (the reader before parts): the later parts outvote the quote.
+    expect(chatRoadOf(ask(quote({ echoes: [{ text: one.body, tgMessageId: 2n }] })), { tools: [], outcomes: [] })).toBe('road');
+    // An empty text is no echo of a bare media line.
+    const bare = said('', 5, 'out');
+    expect(chatRoadOf(ctxOf('Manzil?', 'latin', [said('Mashinada 3 kub qancha?', 1), said('Mashina 3 kub — 640 $.', 2, 'out'), bare], [], quote({ echoes: [{ text: '', tgMessageId: null }] })), { tools: [], outcomes: [] })).toBe('road');
   });
 
   it('a quote he rewrote with ✏️ is read at its price — his words, not the stored road', () => {
     const his = 'Mashina bilan 3 kub — taxminan 640 $.';
     const chat = [said('30 kg yoki 3 kub, qanday?', 1), said(his, 2, 'out')];
-    expect(blocked(ctxOf('Ivu manzilini bering', 'latin', chat, kg30, quote({ text: his, edited: true })))).toBe(false);
+    expect(blocked(ctxOf('Ivu manzilini bering', 'latin', chat, kg30, quote({ echoes: [{ text: his, tgMessageId: null }], edited: true })))).toBe(false);
     // Not rewritten: the stored road is the quote's, whatever its words.
-    expect(blocked(ctxOf('Ivu manzilini bering', 'latin', chat, kg30, quote({ text: his, edited: false })))).toBe(true);
+    expect(blocked(ctxOf('Ivu manzilini bering', 'latin', chat, kg30, quote({ echoes: [{ text: his, tgMessageId: null }], edited: false })))).toBe(true);
     // Rewritten into words that name no road: the stored road stands.
     const plain = 'Taxminan 640 $ bo‘ladi.';
-    expect(blocked(ctxOf('Ivu manzilini bering', 'latin', [said('30 kg, qancha?', 1), said(plain, 2, 'out')], kg30, quote({ text: plain, edited: true })))).toBe(true);
+    expect(blocked(ctxOf('Ivu manzilini bering', 'latin', [said('30 kg, qancha?', 1), said(plain, 2, 'out')], kg30, quote({ echoes: [{ text: plain, tgMessageId: null }], edited: true })))).toBe(true);
   });
 
   it('the card\'s kilos are the shipment\'s: never one piece\'s, never a what-if asked after the quote', () => {
@@ -1119,7 +1369,7 @@ describe('the fourth review (#1539): the words that pick a road, our quote by it
 
   it('avia spoken of, the road not the flight\'s: a China address WARNS — the ✅ stays, he looks', () => {
     const both = 'Avto (mashina) narxi: 3 kub — taxminan 640 $, 15–25 kun. Avia: 300 kg — taxminan 5100 $, 2–5 kun.';
-    const two = ctxOf('Yaxshi, manzilni yuboring', 'latin', [said('3 kub, 300 kg — avia va mashinada qancha?', 1), said(both, 2, 'out')], [], quote({ road: 'both', air: null, text: both }));
+    const two = ctxOf('Yaxshi, manzilni yuboring', 'latin', [said('3 kub, 300 kg — avia va mashinada qancha?', 1), said(both, 2, 'out')], [], quote({ road: 'both', air: null, echoes: [{ text: both, tgMessageId: null }] }));
     expect(blocked(two)).toBe(false);
     expect(warned(two)).toBe(true);
     // The customer turned the flight down after our avia quote: the truck's, and still a look.
@@ -1223,6 +1473,18 @@ describe('the fifth review (#1540): a question asks for the road, a concession c
     const reply = `Assalomu alaykum! Power bank avia bilan ketmaydi — faqat avto yoki temir yoʻl bilan ketadi. ${answer('china_address_yiwu@1')}`;
     expect(railChat(ctx, compose('uz', { replyText: reply }))).toBe(false);
     expect(verdictOfReply(ctx, reply).blocks.map((b) => b.code)).toContain('avia_address');
+  });
+
+  it('a rail quote cut across two messages is still a rail quote — read as the customer reads the turn (stage 1b P1)', () => {
+    const ctx = ctxOf('Salom, Ivudan 300 kg', 'latin');
+    const parts: TurnPart[] = [
+      { kind: 'prose', body: "Temir yo'l bilan taxminan" },
+      { kind: 'prose', body: "900 $ bo'ladi." },
+    ];
+    const replyText = joinParts(parts);
+    // As one message with a blank line in it, the rail word and the figure sit in two statements: no rail quote.
+    expect(railChat(ctx, compose('uz', { replyText }))).toBe(false);
+    expect(railChat(ctx, compose('uz', { replyText, parts }))).toBe(true);
   });
 
   it('the everyday ways to say «by air» are the flight\'s', () => {

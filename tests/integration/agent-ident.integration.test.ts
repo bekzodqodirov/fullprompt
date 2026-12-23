@@ -227,7 +227,7 @@ async function calcDraft(p: bigint, owner: { clientId?: string | null; leadId?: 
           name: 'compose_reply',
           input: {
             reply_needed: true,
-            reply_text: 'Hisoblatishga yubordim, javob kelishi bilan aytaman.',
+            reply_parts: ['Hisoblatishga yubordim, javob kelishi bilan aytaman.'],
             language: 'uz',
             gloss_uz: '',
             category: 'qualification',

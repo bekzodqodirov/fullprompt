@@ -190,3 +190,54 @@ describe('a refused 💵 says how to type the figure again — and both ways it 
     expect(d!.proposedBody).toBe(priceReplyText('uz', 'rastamojka', 1300));
   });
 });
+
+describe('a figure typed as a reply to ANOTHER job’s card leaves the 💵 he pressed waiting (third check, P1)', () => {
+  /** A second customer whose calculation came back too: his own request, his own card in the same chat. */
+  const OTHER = BigInt(`${PREFIX}8`);
+  let otherRequest: string;
+  let otherCard: number;
+
+  beforeAll(async () => {
+    const [req] = await db
+      .insert(calcRequests)
+      .values({
+        entityType: 'deal',
+        entityId: '00000000-0000-4000-8000-000000000138',
+        requestedBy: ownerId,
+        itemCount: 1,
+        section: 'rastamojka',
+        dueAt: new Date(Date.now() + 3_600_000),
+      })
+      .returning({ id: calcRequests.id });
+    otherRequest = req!.id;
+    await db.insert(agentCalcLinks).values({ requestId: otherRequest, rootRequestId: otherRequest, managerUserId: ownerId, peerId: OTHER });
+    await db.insert(tgMessages).values({ clientId, managerUserId: ownerId, peerId: OTHER, tgMessageId: 1n, direction: 'in', body: 'Narxi qancha?', sentAt: new Date() });
+    otherCard = (msgSeq += 1);
+    await db.insert(notifications).values({
+      userId: ownerId,
+      channel: 'telegram',
+      type: 'AgentCalcAnswered',
+      status: 'sent',
+      sentAt: new Date(),
+      payload: { text: '💵 Hisob javobi keldi', requestId: otherRequest, priceable: true, event: 'done', tg: { chatId: CHAT, messageId: otherCard } },
+    });
+  });
+
+  afterAll(async () => {
+    await db.delete(agentDrafts).where(eq(agentDrafts.managerUserId, ownerId));
+    await db.delete(tgMessages).where(and(eq(tgMessages.managerUserId, ownerId), eq(tgMessages.peerId, OTHER)));
+    await db.delete(agentCalcLinks).where(eq(agentCalcLinks.requestId, otherRequest));
+    await db.delete(calcRequests).where(eq(calcRequests.id, otherRequest));
+  });
+
+  it('💵 on one job, «1250» as a reply to another’s card, then a plain «1300»: each figure is its own job’s price', async () => {
+    await pressPrice();
+    expect(await say('1250', { replyTo: otherCard })).toContain(PRICE_DRAFTED);
+    expect(await say('1300')).toContain(PRICE_DRAFTED);
+    const drafts = await priceDrafts();
+    expect(Object.fromEntries(drafts.map((d) => [String(d.peerId), d.proposedBody]))).toEqual({
+      [String(OTHER)]: priceReplyText('uz', 'rastamojka', 1250),
+      [String(PEER)]: priceReplyText('uz', 'rastamojka', 1300),
+    });
+  });
+});
