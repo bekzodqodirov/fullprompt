@@ -33,6 +33,7 @@ import {
   JOB_AGENT_PRESS,
   JOB_AGENT_SAMPLE,
   JOB_AGENT_SWEEP,
+  JOB_AGENT_WEEKLY,
   REDRAFT_ATTEMPT_BASE,
   type AgentAfterSentJob,
   type AgentCalcAnswerJob,
@@ -239,6 +240,18 @@ export async function registerAgentWorkers(boss: PgBoss): Promise<void> {
       await sendSample();
     } catch (err) {
       logger.error({ err }, '[agent] evening sample failed');
+    }
+  });
+  // Stage 9 P2: Monday 09:10 Tashkent = 04:10 UTC. The two later asks are for a deploy that fell on the first one; the
+  // week's row is the claim, so they send nothing once it went.
+  await boss.createQueue(JOB_AGENT_WEEKLY);
+  await boss.schedule(JOB_AGENT_WEEKLY, '10 4-6 * * 1');
+  await boss.work(JOB_AGENT_WEEKLY, async () => {
+    try {
+      const { sendWeeklyReport } = await import('./weekly');
+      await sendWeeklyReport();
+    } catch (err) {
+      logger.error({ err }, '[agent] weekly report failed');
     }
   });
   // Stage 5 P5: 09:20 Tashkent = 04:20 UTC.

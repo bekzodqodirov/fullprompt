@@ -316,6 +316,38 @@ export function __pretendAgentEngineBehind(): void {
   engineReady = false;
 }
 
+let measureReady = false;
+let measureBehind = false;
+
+/**
+ * Does 0160 exist — the Monday report's table (stage 9 P2)? Cached TRUE only, like the probes above, and chained after
+ * none of them: the table names nothing of theirs. Behind: the page reads live and the Monday job does nothing.
+ */
+export async function agentMeasureReady(): Promise<boolean> {
+  if (measureBehind) return false;
+  if (measureReady) return true;
+  try {
+    const rows = await db.execute<{ ok: boolean }>(sql`SELECT to_regclass('public.agent_weekly_reports') IS NOT NULL AS ok`);
+    measureReady = [...rows][0]?.ok === true;
+    return measureReady;
+  } catch (err) {
+    logger.warn({ err }, '[agent] 0160 not checked');
+    return false;
+  }
+}
+
+/** Tests: forget the cached answer (and any pretence below). */
+export function __forgetAgentMeasureReady(): void {
+  measureReady = false;
+  measureBehind = false;
+}
+
+/** Tests: a server one migration behind 0160. */
+export function __pretendAgentMeasureBehind(): void {
+  measureBehind = true;
+  measureReady = false;
+}
+
 /** Why the layer was disarmed — the person's press, the agent's «off», or a step-down (§18.3). */
 export type AutoDisarmReason =
   | 'manual'

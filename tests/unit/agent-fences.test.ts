@@ -167,6 +167,7 @@ describe('a purged chat takes every agent copy with it (review leak-9)', () => {
       // (leak-13), so one text serves every recipient and no chat is quoted. `AgentSignal` names a chat's lead and is
       // blanked by the purge instead (J15).
       AgentMorning: 'yesterday’s counts by reason and a link to the page — no customer in it (stage 1a §4.5)',
+      AgentWeekly: 'last week in counts and a link to the page — no customer in it (stage 9 P2)',
       AgentSample: 'how many replies wait to be marked tonight and a link to the page — no customer in it (stage 1a §4.5)',
       AgentLiveness: 'how many customers wait and since when, and a link to the page — no customer in it (stage 1a §4.5)',
     };
@@ -216,7 +217,8 @@ describe('a purged chat takes every agent copy with it (review leak-9)', () => {
         continue;
       }
       if (!/\bmanagerUserId\b/u.test(extra)) out.push(`${file}: an AgentSignal without managerUserId`);
-      if (!/\bpeerId:\s*String\(/u.test(extra)) out.push(`${file}: an AgentSignal without peerId: String(…)`);
+      // `'0'` is «no chat»: a signal about a client handed over names his code and a card, never a chat's words.
+      if (!/\bpeerId:\s*(?:String\(|'0'(?=\s*(?:,|$)))/u.test(extra)) out.push(`${file}: an AgentSignal without peerId: String(…)`);
     }
     return out;
   }

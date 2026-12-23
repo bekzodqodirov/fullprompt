@@ -10,6 +10,8 @@ import { mayRunAgent, readAgentConfig, type AgentConfig } from './config';
  */
 
 export const AGENT_PAGE = '/suhbatlar/ai';
+/** «AI ko'rsatkichlari» (stage 9 P1), behind the same door. */
+export const AGENT_KPI_PAGE = `${AGENT_PAGE}/korsatkichlar`;
 
 /** The doors this viewer's AI-sotuvchi facts open — pure, for the tests and the shell alike. */
 export function agentDoorsFor(

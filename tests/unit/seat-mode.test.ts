@@ -82,6 +82,7 @@ describe('the readers of the seller stamp', () => {
   ];
   /** Reads, and neither pays nor ranks. */
   const RECORDS: Record<string, string> = {
+    'src/modules/wms/agent/kpi.ts': 'the AI measured by itself: its own cargo, whatever the counting mode',
     'src/modules/wms/staff/cargo.ts': 'the reader itself',
   };
   const files = (dir: string): string[] =>

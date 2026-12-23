@@ -101,37 +101,17 @@ export function firstAnswerOf(days: readonly ChatDay[]): FirstAnswer {
   };
 }
 
-export interface CaseRow {
-  kind: string;
-  topic: string;
-  /** Minutes until a person answered; null while nobody has. */
-  answerMinutes: number | null;
-}
-
 export interface AskedPeople {
   n: number;
   answered: number;
   /** Median minutes to a person's answer, one decimal. */
   answerMinutes: Measured;
-  /** The commonest first. */
-  topics: { kind: string; topic: string; n: number }[];
 }
 
-export function askedPeopleOf(rows: readonly CaseRow[]): AskedPeople {
-  const answered = rows.flatMap((row) => (row.answerMinutes === null ? [] : [row.answerMinutes]));
-  const topics = new Map<string, { kind: string; topic: string; n: number }>();
-  for (const { kind, topic } of rows) {
-    const key = `${kind}:${topic}`;
-    const held = topics.get(key) ?? { kind, topic, n: 0 };
-    held.n += 1;
-    topics.set(key, held);
-  }
-  return {
-    n: rows.length,
-    answered: answered.length,
-    answerMinutes: measured(answered.length, () => oneDecimal(medianOf(answered))),
-    topics: [...topics.values()].sort((a, b) => b.n - a.n || a.topic.localeCompare(b.topic)),
-  };
+/** Pure: `minutes` holds one entry per question, null while nobody has answered it. */
+export function askedPeopleOf(minutes: readonly (number | null)[]): AskedPeople {
+  const answered = minutes.flatMap((one) => (one === null ? [] : [one]));
+  return { n: minutes.length, answered: answered.length, answerMinutes: measured(answered.length, () => oneDecimal(medianOf(answered))) };
 }
 
 export const FUNNEL_STEPS = ['lead', 'sized', 'quoted', 'code', 'cargo', 'paid'] as const;
@@ -347,11 +327,11 @@ async function chatDays(holderId: string, span: Span): Promise<ChatDay[]> {
 
 async function askedPeople(holderId: string, span: Span): Promise<AskedPeople | null> {
   if (!(await agentEngineReady())) return null;
-  const rows = await db.execute<{ kind: string; topic: string; minutes: number | null }>(sql`
-    SELECT kind, topic, (extract(epoch FROM answered_at - asked_at) / 60)::float8 AS minutes
+  const rows = await db.execute<{ minutes: number | null }>(sql`
+    SELECT (extract(epoch FROM answered_at - asked_at) / 60)::float8 AS minutes
       FROM agent_cases
      WHERE manager_user_id = ${holderId}::uuid AND asked_at >= ${at(span.from)} AND asked_at < ${at(span.to)}`);
-  return askedPeopleOf([...rows].map((row) => ({ kind: row.kind, topic: row.topic, answerMinutes: row.minutes === null ? null : Number(row.minutes) })));
+  return askedPeopleOf([...rows].map((row) => (row.minutes === null ? null : Number(row.minutes))));
 }
 
 /**
@@ -551,6 +531,7 @@ export function agentKpiForReport(period: { dan: string; gacha: string }): Promi
 
 /** What a reader without the company's money is handed of stored facts: the same facts with no cost key. */
 export function withoutMoney(kpi: AgentKpi): AgentKpi {
-  const { cost: _cost, ...rest } = kpi;
+  const rest = { ...kpi };
+  delete rest.cost;
   return rest;
 }

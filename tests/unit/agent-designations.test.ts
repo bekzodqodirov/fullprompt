@@ -95,7 +95,7 @@ describe('the topics registry (§3.2)', () => {
 describe('nobody is named in code (design §11.2)', () => {
   // The five files §3.2 names and the liveness alarm (lead, 2026-11-20): those a later package has not written yet
   // join the fence the day they exist.
-  const FILES = ['designations.ts', 'signals.ts', 'big-cargo.ts', 'morning.ts', 'sample.ts', 'liveness.ts']
+  const FILES = ['designations.ts', 'signals.ts', 'big-cargo.ts', 'morning.ts', 'sample.ts', 'liveness.ts', 'big-customer.ts', 'kpi.ts', 'weekly.ts']
     .map((f) => join(AGENT, f))
     .filter((p) => existsSync(p));
   const names = demoFirstNames();
