@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { addDays, tashkentDay, tashkentDayStart } from '@/modules/platform/time/tashkent';
 import { arriveOnDeal, removeArrived } from '../fixtures/deal-cargo';
 import { receiveStamped, removeStamped } from '../fixtures/stamped-cargo';
-import { stampedCargo } from '@/modules/wms/staff/cargo';
+import { stampedCargo, stampedReceipts } from '@/modules/wms/staff/cargo';
 import { db, pgClient } from '@/modules/platform/db/client';
 import {
   batches,
@@ -38,8 +38,10 @@ import {
   bySeller,
   payUpsale,
   UPSALE_CAP,
+  shareShownOf,
   upsaleLiability,
   upsaleRows,
+  upsaleSources,
   upsaleStateOf,
   walkDealsWithin,
 } from '@/modules/wms/calc/upsale-service';
@@ -49,6 +51,8 @@ import { companyBalance } from '@/modules/wms/accounting/reports';
 import { forgetUpsaleLiability } from '@/modules/wms/calc/liability-memo';
 import { addTransaction } from '@/modules/wms/finance/service';
 import { sawRev } from '../fixtures/calc-saw-rev';
+import { pinUpsaleShare } from '../fixtures/upsale-share';
+import { paidM3ByReceipt, paidM3ByMonth } from '@/modules/wms/staff/kpi-paid';
 
 /**
  * VED phase D — the upsale, against a real database.
@@ -79,10 +83,11 @@ const madeRequests: string[] = [];
 const madeExpenses: string[] = [];
 const madeDeals: string[] = [];
 const madeReceipts: string[] = [];
-const stampedReceipts: string[] = [];
+const stampedMade: string[] = [];
 /** 3a's own clients and trucks: a client's whole ledger decides its jobs, so each case gets one. */
 const fifoClients: string[] = [];
 const fifoBatches: string[] = [];
+let restoreShare: () => Promise<void> = async () => {};
 let categoryBefore: unknown;
 let categoryExisted = false;
 let fxId = '';
@@ -90,6 +95,7 @@ const ctx = () => ({ actorId });
 const sellerCtx = () => ({ actorId: sellerId });
 
 beforeAll(async () => {
+  restoreShare = await pinUpsaleShare(100);
   const [a] = await db
     .insert(users)
     .values({ phone: `+99894${String(Date.now()).slice(-7)}`, fullName: `Upsale fixture ${SUFFIX}`, passwordHash: 'x' })
@@ -164,6 +170,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  await restoreShare();
   // The offers point AT the expenses (`calc_offers_payout_expense_id_fkey`),
   // so the pointer goes before the row it names — the cleanup found this
   // itself on its first run.
@@ -192,7 +199,7 @@ afterAll(async () => {
   if (fifoBatches.length > 0) await db.delete(batches).where(inArray(batches.id, fifoBatches));
   if (fifoClients.length > 0) await db.update(clients).set({ active: false }).where(inArray(clients.id, fifoClients));
   await removeArrived(madeReceipts);
-  await removeStamped(stampedReceipts);
+  await removeStamped(stampedMade);
   if (madeRequests.length > 0) {
     const vs = await db
       .select({ id: calcVersions.id })
@@ -1210,7 +1217,7 @@ describe('the share follows the cargo that arrived (4b)', () => {
     // /upsale block now reads the KPI's one reader, `stampedCargo`. The
     // cartons are the grain, so the fixture carries boxes.
     const { receiptId } = await receiveStamped({ clientId, actorId, sellerId, m3: 12.5, kg: 640, boxes: 5 });
-    stampedReceipts.push(receiptId);
+    stampedMade.push(receiptId);
     // The app's clock (R5): a Tashkent day, never a UTC one.
     const day = tashkentDay();
     const window = { from: tashkentDayStart(day), to: tashkentDayStart(addDays(day, 1)) };
@@ -1468,7 +1475,7 @@ describe('3a — the upsale waits on the KPI’s paid-cargo rule (FIFO)', () => 
       m3: 4,
       kg: 200,
     });
-    stampedReceipts.push(receiptId);
+    stampedMade.push(receiptId);
     await ledgerRow(client, 'charge', 400, dayAt(0), { dealId: dealA });
     const today0 = tashkentDay();
     const window = { from: tashkentDayStart(today0), to: tashkentDayStart(addDays(today0, 1)) };
@@ -1549,5 +1556,116 @@ describe('3a — the upsale waits on the KPI’s paid-cargo rule (FIFO)', () => 
     const row = (await mine(offer))!;
     expect(row.state).toBe('no_invoice');
     expect(row.cargoWalk).toMatchObject({ uncovered: 1, uncoveredElsewhere: 1 });
+  });
+});
+
+describe('the seller’s percent of the upsale (the owner, 2026-12-22: 50 %)', () => {
+  // A paid job of its own: 10 m³ quoted and arrived, floor $1000, sold at $1300.
+  async function paidJob(price = 1300, m3 = 10) {
+    const client = await ownClient();
+    const deal = await ownDeal(client);
+    const receiptId = await arriveOnDeal({ dealId: deal, clientId: client, actorId, m3, kg: 500 });
+    madeReceipts.push(receiptId);
+    const offerId = await answered(deal, 1000, price);
+    await ledgerRow(client, 'charge', price, dayAt(-1), { dealId: deal });
+    await ledgerRow(client, 'payment', price, dayAt(0));
+    return { client, deal, offerId, receiptId };
+  }
+  const pay = async (offerId: string) => {
+    const paid = await payUpsale([offerId], { accountId, currency: 'USD', expenseDate: tashkentDay() }, ctx());
+    madeExpenses.push(paid.expenseId);
+    return paid;
+  };
+  const under = async (pct: number, from: string, body: () => Promise<void>) => {
+    const undo = await pinUpsaleShare(pct, from);
+    try {
+      await body();
+    } finally {
+      await undo();
+    }
+  };
+
+  it('$300 of upsale is $150 on the screen AND out of the till', async () => {
+    const job = await paidJob();
+    await under(50, '', async () => {
+      expect(await mine(job.offerId)).toMatchObject({ state: 'payable', grossUsd: 300, sharePct: 50, upsaleUsd: 150, payableUsd: 150 });
+      expect((await pay(job.offerId)).paidUsd).toBe(150);
+    });
+  });
+
+  it('is taken of the cargo that arrived: 5 of 10 m³ → half of half', async () => {
+    const job = await paidJob(1300, 5);
+    await under(50, '', async () => {
+      expect(await mine(job.offerId)).toMatchObject({ promisedUsd: 300, grossUsd: 150, upsaleUsd: 75, payableUsd: 75 });
+    });
+  });
+
+  it('an offer made before the start day keeps 100 %, one made on it gets the percent', async () => {
+    const job = await paidJob();
+    await under(50, dayAt(1), async () => {
+      expect(await mine(job.offerId)).toMatchObject({ sharePct: 100, payableUsd: 300 });
+    });
+    await under(50, dayAt(0), async () => {
+      expect(await mine(job.offerId)).toMatchObject({ sharePct: 50, payableUsd: 150 });
+    });
+  });
+
+  it('a share paid at 100 % stays as paid, and a higher re-offer owes nothing until half of it passes that', async () => {
+    const job = await paidJob();
+    await pay(job.offerId);
+    await under(50, '', async () => {
+      const paid = (await mine(job.offerId))!;
+      expect(paid.state).toBe('paid');
+      expect(shareShownOf(paid)).toBe(300);
+      const request = (await db.query.calcOffers.findFirst({ where: eq(calcOffers.id, job.offerId) }))!.requestId!;
+      // $500 of upsale: half is $250, below the $300 already handed over.
+      const again = await recordOffer({ requestId: request }, { clientPriceUsd: 1500, locale: 'uz' }, sellerCtx());
+      expect(await mine(again.id)).toBeNull();
+      // $800: half is $400 — only the $100 above what was paid is owed.
+      const more = await recordOffer({ requestId: request }, { clientPriceUsd: 1800, locale: 'uz' }, sellerCtx());
+      expect(await mine(more.id)).toMatchObject({ upsaleUsd: 400, payableUsd: 100 });
+    });
+  });
+
+  it('names the deal and exactly the prixods the share is scaled by', async () => {
+    const job = await paidJob();
+    const row = (await mine(job.offerId))!;
+    const source = (await upsaleSources([row])).get(job.deal)!;
+    expect(source.code).toContain('UG-');
+    expect(source.receipts.map((r) => r.id)).toEqual([job.receiptId]);
+    expect(source.receipts.reduce((sum, r) => sum + r.m3, 0)).toBe(row.cargoM3);
+    expect(source.receipts[0]!.goods).toBe('测试');
+  });
+});
+
+describe('the prixods behind a seller’s kub', () => {
+  it('add up to the KPI’s own figure, one row a prixod, the paid part included', async () => {
+    const client = await ownClient();
+    const deal = await ownDeal(client);
+    // A private month nobody else writes into.
+    const from = tashkentDayStart('1719-03-01');
+    const to = tashkentDayStart('1719-04-01');
+    const at = tashkentDayStart('1719-03-10');
+    const first = await receiveStamped({ clientId: client, actorId, sellerId, m3: 7, kg: 900, boxes: 3, receivedAt: at });
+    const second = await receiveStamped({ clientId: client, actorId, sellerId, m3: 2.5, kg: 100, boxes: 2, receivedAt: at, dealId: deal });
+    const other = await receiveStamped({ clientId: client, actorId, sellerId: actorId, m3: 4, kg: 10, receivedAt: at });
+    stampedMade.push(first.receiptId, second.receiptId, other.receiptId);
+    // One carton lost: out of the kub, so out of the row too.
+    await db.execute(sql`UPDATE boxes SET status = 'lost' WHERE id = ${first.boxIds[0]!}::uuid`);
+    await ledgerRow(client, 'charge', 100, '1719-03-11', { dealId: deal });
+    await ledgerRow(client, 'payment', 100, '1719-03-12');
+
+    const rows = await stampedReceipts(db, { from, to }, sellerId, 'ltl');
+    const [total] = await stampedCargo(db, { from, to }, { kind: 'own', userId: sellerId }, 'ltl');
+    expect(new Set(rows.map((r) => r.receiptId))).toEqual(new Set([first.receiptId, second.receiptId]));
+    expect(rows.length).toBe(total!.receipts);
+    expect(rows.reduce((sum, r) => sum + r.m3, 0)).toBeCloseTo(total!.m3, 3);
+    expect(rows.reduce((sum, r) => sum + r.kg, 0)).toBeCloseTo(total!.kg, 2);
+    expect(rows.find((r) => r.receiptId === first.receiptId)).toMatchObject({ boxes: 2, goods: '测试' });
+
+    const byReceipt = await paidM3ByReceipt(db, { sellerId, from, to });
+    const byMonth = (await paidM3ByMonth(db, { sellerId, from, to })).get(sellerId);
+    expect([...byReceipt.keys()]).toEqual([second.receiptId]);
+    expect([...byReceipt.values()].reduce((a, b) => a + b, 0)).toBeCloseTo([...byMonth!.values()].reduce((a, b) => a + b, 0), 6);
   });
 });

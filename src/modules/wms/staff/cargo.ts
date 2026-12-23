@@ -3,6 +3,7 @@ import type { db } from '../../platform/db/client';
 import { CARGO_STATUSES } from '../finance/unpriced';
 import { monthRange } from './month';
 import { loadFilterSql, type LoadFilter } from '../ftl/sql';
+import { lotGoodsShownSql } from '../receipts/lot-name';
 
 /**
  * The cargo a seller BROUGHT (0117, the owner's 1a / 2a / 5b) — ONE reader for
@@ -189,6 +190,83 @@ export async function stampedCargoBySellerMonth(
       FROM (${stampedCartonsSql({ ...range, who: 'stamped', load })}) c
      GROUP BY c.month, c.seller_id`)) as unknown as (Row & { month: string })[];
   return [...rows].map((row) => ({ month: row.month, ...toCargo(row) }));
+}
+
+/** One prixod behind a seller's kub (the owner, 2026-12-22: «immeno qaysi yuklarni olib kelganini»). */
+export interface StampedReceipt {
+  receiptId: string;
+  number: string | null;
+  receivedAt: Date;
+  warehouseId: string;
+  warehouseCode: string;
+  clientId: string;
+  clientCode: string;
+  clientName: string;
+  /** Every good of the prixod, by the name the lists show. */
+  goods: string;
+  boxes: number;
+  m3: number;
+  kg: number;
+  unmeasured: boolean;
+}
+
+/**
+ * The prixods ONE seller's cargo figure is summed from — the same cartons
+ * (`stampedCartonsSql`), so the rows add up to `stampedCargo`'s own number.
+ * Uncapped for that reason: a month of one seller is tens of rows, and a cut
+ * list under a whole total would send the reader looking for cargo that is
+ * simply not drawn.
+ */
+export async function stampedReceipts(
+  exec: Exec,
+  q: { from: Date; to: Date },
+  sellerId: string,
+  load: LoadFilter,
+): Promise<StampedReceipt[]> {
+  const rows = (await exec.execute(sql`
+    SELECT g.*, r.received_at, r.warehouse_id, w.code AS warehouse_code, cl.client_code, cl.name AS client_name,
+           (SELECT string_agg(DISTINCT ${lotGoodsShownSql(sql.raw('gl'))}, ', ')
+              FROM receipt_lots gl WHERE gl.receipt_id = g.receipt_id) AS goods
+      FROM (SELECT c.receipt_id, c.number, c.client_id,
+                   count(*) AS boxes,
+                   coalesce(sum(c.kg), 0) AS kg,
+                   coalesce(sum(c.m3), 0) AS m3,
+                   bool_or(c.unmeasured) AS unmeasured
+              FROM (${stampedCartonsSql({ ...q, who: { sellerId }, load })}) c
+             GROUP BY c.receipt_id, c.number, c.client_id) g
+      JOIN receipts r ON r.id = g.receipt_id
+      JOIN warehouses w ON w.id = r.warehouse_id
+      JOIN clients cl ON cl.id = g.client_id
+     ORDER BY r.received_at DESC, g.number DESC`)) as unknown as {
+    receipt_id: string;
+    number: string | null;
+    received_at: string | Date;
+    warehouse_id: string;
+    warehouse_code: string;
+    client_id: string;
+    client_code: string;
+    client_name: string;
+    goods: string | null;
+    boxes: string | number;
+    kg: string;
+    m3: string;
+    unmeasured: boolean;
+  }[];
+  return [...rows].map((row) => ({
+    receiptId: row.receipt_id,
+    number: row.number,
+    receivedAt: new Date(row.received_at),
+    warehouseId: row.warehouse_id,
+    warehouseCode: row.warehouse_code,
+    clientId: row.client_id,
+    clientCode: row.client_code,
+    clientName: row.client_name,
+    goods: row.goods ?? '',
+    boxes: Number(row.boxes),
+    kg: round3(row.kg),
+    m3: round4(row.m3),
+    unmeasured: Boolean(row.unmeasured),
+  }));
 }
 
 export interface UnstampedClientCargo {

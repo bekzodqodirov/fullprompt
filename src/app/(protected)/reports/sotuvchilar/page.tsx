@@ -64,6 +64,8 @@ export default async function SellerReportPage({
     (nobody.revenueUsd !== 0 || nobody.costUsd !== 0 || nobody.receipts !== 0 || nobody.ftlReceipts !== 0);
 
   const money = (n: number) => `$${n.toFixed(2)}`;
+  // The prixods the kub is summed from (the owner, 2026-12-22).
+  const cargoHref = (id: string) => `/upsale/yuklar?hodim=${id}&dan=${period.dan}&gacha=${period.gacha}`;
   const size = (r: SellerOwnRow | SellerAllRow) =>
     `${r.volumeM3.toFixed(3)} m³ · ${r.weightKg.toFixed(1)} kg`;
   // LTL / FTL (0135): the kub columns are the KPI's (LTL); a whole truck is named apart.
@@ -124,7 +126,11 @@ export default async function SellerReportPage({
             </div>
             <div>
               <dt className="text-2xs uppercase text-ink-500">{t('cargo')}</dt>
-              <dd className="font-mono tabular-nums">{size(own)}</dd>
+              <dd className="font-mono tabular-nums">
+                <Link href={cargoHref(actor.id)} className="text-brand-700 underline" data-testid="seller-cargo-link">
+                  {size(own)}
+                </Link>
+              </dd>
             </div>
             <div>
               <dt className="text-2xs uppercase text-ink-500">{t('revenue')}</dt>
@@ -183,7 +189,15 @@ export default async function SellerReportPage({
                     </td>
                     <td className="p-2 text-right font-mono tabular-nums">{row.clients}</td>
                     <td className="p-2 text-right font-mono tabular-nums">{row.receipts}</td>
-                    <td className="p-2 text-right font-mono tabular-nums">{size(row)}</td>
+                    <td className="p-2 text-right font-mono tabular-nums">
+                      {row.managerId ? (
+                        <Link href={cargoHref(row.managerId)} className="text-brand-700 underline" data-testid="seller-cargo-link">
+                          {size(row)}
+                        </Link>
+                      ) : (
+                        size(row)
+                      )}
+                    </td>
                     <td className="p-2 text-right font-mono tabular-nums text-ink-500" data-testid="seller-ftl">
                       {ftl(row)}
                     </td>

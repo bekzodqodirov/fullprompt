@@ -37,6 +37,8 @@ const BAD_VALUE_TEXT: Partial<
     | 'badValueLiveness'
     | 'badValueAviaDays'
     | 'badValueSiteAi'
+    | 'badValuePercent'
+    | 'badValueDay'
   >
 > = {
   agent_no_contact_reasons: 'badValueReasons',
@@ -62,6 +64,8 @@ const BAD_VALUE_TEXT: Partial<
   agent_avia_days: 'badValueAviaDays',
   client_ai_contact: 'badValueYesNo',
   lead_assign_ai: 'badValueSiteAi',
+  upsale_seller_pct: 'badValuePercent',
+  upsale_seller_pct_from: 'badValueDay',
 };
 
 /** The two pressed-AI ceilings and the kind each one caps (0144). */

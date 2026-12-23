@@ -246,11 +246,11 @@ describe('the listener’s seam — the job is queued from the `sent` branch alo
 describe('the commission fence is REQUIRED at every consumer (§2.4a)', () => {
   it('upsale-service passes the probe to all four, read before any transaction', () => {
     const src = read('src/modules/wms/calc/upsale-service.ts');
-    expect(src.split('payableOffersSql({ machineOffers })')).toHaveLength(5);
+    expect(src.split('payableOffersSql({ machineOffers, share })')).toHaveLength(5);
     expect(src).not.toContain('payableOffersSql()');
     const pay = src.slice(src.indexOf('export async function payUpsale('));
-    expect(pay.indexOf('const machineOffers = await agentFullP2Ready()')).toBeLessThan(pay.indexOf('db.transaction('));
-    expect(pay.indexOf('const machineOffers = await agentFullP2Ready()')).toBeGreaterThan(0);
+    expect(pay.indexOf('const [machineOffers, share] = await Promise.all([agentFullP2Ready(), readUpsaleShare()])')).toBeLessThan(pay.indexOf('db.transaction('));
+    expect(pay.indexOf('const [machineOffers, share] = await Promise.all([agentFullP2Ready(), readUpsaleShare()])')).toBeGreaterThan(0);
   });
 
   it('the exclusion sits AFTER the per-request rank — never in `base`, where it would promote an older person’s offer', () => {

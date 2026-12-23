@@ -50,6 +50,7 @@ import { recordSettlement } from '@/modules/wms/partners/settlement';
 import { payRecurring } from '@/modules/wms/accounting/recurring';
 import { issueBoxes } from '../fixtures/issue';
 import { wholeLedger } from '../fixtures/money-actor';
+import { pinUpsaleShare } from '../fixtures/upsale-share';
 
 /**
  * The finance audit's money DOORS, proven through the services they call
@@ -98,7 +99,9 @@ async function mintTill(label: string, currency: string, openingBalance = 0) {
   return row.id;
 }
 
+let restoreShare: () => Promise<void> = async () => {};
 beforeAll(async () => {
+  restoreShare = await pinUpsaleShare(100);
   actorId = (await db.select().from(users).limit(1))[0]!.id;
   upsaleSetting = await getSetting('upsale_expense_category_id');
   const [a, b, c] = await db
@@ -123,6 +126,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  await restoreShare();
   try {
     for (const id of liveClientTx) {
       await voidTransaction(id, 'money-doors tozalash', ctx(), { mayMoveTill: true }).catch(() => undefined);
