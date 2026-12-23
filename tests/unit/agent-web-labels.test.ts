@@ -97,8 +97,11 @@ describe('the AI sotuvchi page’s runtime labels', () => {
       bad_work_hours: true,
       bad_work_days: true,
       bad_turn_parts: true,
-  bad_read_limit: true,
-  bad_read_tier: true,
+      bad_quote_days: true,
+      bad_quote_keep: true,
+      bad_quote_pdf: true,
+      bad_read_limit: true,
+      bad_read_tier: true,
     };
     const unnamed = Object.keys(refusals).filter((code) => errorKey(code) === ERROR_KEYS.unknown);
     expect(unnamed).toEqual([]);

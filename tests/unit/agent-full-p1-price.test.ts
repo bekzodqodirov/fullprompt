@@ -32,30 +32,30 @@ const AFTER = '2027-01-05';
 describe('one arithmetic for the quote and the re-price — the truck (spec §1.3, §1.6)', () => {
   it('while the website’s table is valid the figure is the website’s, cross-checked against his column', () => {
     // 5 kub, 1000 kg: 200 kg/kub — his «151–200» band, 160 $/kub, the website’s too.
-    const r = truckEstimate({ kg: 1000, m3: 5, day: BEFORE, bands: CN });
+    const r = truckEstimate({ kg: 1000, m3: 5, day: BEFORE, bands: CN, zone: 'cn' });
     expect(r).toEqual({ ok: true, figure: { total: 800, rate: 160, unit: 'm3', days: [15, 25], densityKgM3: 200, source: 'site' } });
     // Denser than water: per kg on both sheets.
-    const heavy = truckEstimate({ kg: 3000, m3: 2, day: BEFORE, bands: CN });
+    const heavy = truckEstimate({ kg: 3000, m3: 2, day: BEFORE, bands: CN, zone: 'cn' });
     expect(heavy).toMatchObject({ ok: true, figure: { total: 1650, rate: 0.55, unit: 'kg', source: 'site' } });
   });
 
   it('…and a column that stopped agreeing with the website refuses (money-3), never quotes either figure', () => {
     const edited = CN.map((b) => (b.minDensity === 151 ? { ...b, priceUsd: 170 } : b));
-    expect(truckEstimate({ kg: 1000, m3: 5, day: BEFORE, bands: edited })).toEqual({ ok: false, reason: 'tariff_mismatch' });
+    expect(truckEstimate({ kg: 1000, m3: 5, day: BEFORE, bands: edited, zone: 'cn' })).toEqual({ ok: false, reason: 'tariff_mismatch' });
     // A hole cut in the column.
-    expect(truckEstimate({ kg: 1000, m3: 5, day: BEFORE, bands: CN.filter((b) => b.minDensity !== 151) })).toEqual({ ok: false, reason: 'tariff_mismatch' });
+    expect(truckEstimate({ kg: 1000, m3: 5, day: BEFORE, bands: CN.filter((b) => b.minDensity !== 151), zone: 'cn' })).toEqual({ ok: false, reason: 'tariff_mismatch' });
   });
 
   it('after `validThrough` the website is SKIPPED — the price is his column’s list price, the days the company’s rule', () => {
     expect(siteStillValid(SITE_TARIFF.validThrough)).toBe(true);
     expect(siteStillValid('2027-01-01')).toBe(false);
-    const r = truckEstimate({ kg: 1000, m3: 5, day: AFTER, bands: CN });
+    const r = truckEstimate({ kg: 1000, m3: 5, day: AFTER, bands: CN, zone: 'cn' });
     expect(r).toEqual({ ok: true, figure: { total: 800, rate: 160, unit: 'm3', days: [15, 25], densityKgM3: 200, source: 'tariff' } });
     // His column moved after the expiry: its figure is the price (nothing independent checks it — §1.6's ✅ does).
     const edited = CN.map((b) => (b.minDensity === 151 ? { ...b, priceUsd: 170 } : b));
-    expect(truckEstimate({ kg: 1000, m3: 5, day: AFTER, bands: edited })).toMatchObject({ ok: true, figure: { total: 850, rate: 170 } });
+    expect(truckEstimate({ kg: 1000, m3: 5, day: AFTER, bands: edited, zone: 'cn' })).toMatchObject({ ok: true, figure: { total: 850, rate: 170 } });
     // A hole in it is refused in its own words.
-    expect(truckEstimate({ kg: 1000, m3: 5, day: AFTER, bands: CN.filter((b) => b.minDensity !== 151) })).toEqual({
+    expect(truckEstimate({ kg: 1000, m3: 5, day: AFTER, bands: CN.filter((b) => b.minDensity !== 151), zone: 'cn' })).toEqual({
       ok: false,
       reason: 'tariff_refused',
       detail: 'band_missing',
@@ -64,17 +64,17 @@ describe('one arithmetic for the quote and the re-price — the truck (spec §1.
 
   it('the $50 floor is on the list price after the expiry, as it was on the website’s figure before', () => {
     // 1 kub, 90 kg: band «1–100», 110 $ — above the floor on both sides.
-    expect(truckEstimate({ kg: 90, m3: 1, day: AFTER, bands: CN })).toMatchObject({ ok: true, figure: { total: 110 } });
+    expect(truckEstimate({ kg: 90, m3: 1, day: AFTER, bands: CN, zone: 'cn' })).toMatchObject({ ok: true, figure: { total: 110 } });
     // A column whose band reads 40 $/kub puts a 1-kub load under the floor: refused after the expiry…
     const cheap = CN.map((b) => (b.minDensity === 1 ? { ...b, priceUsd: 40 } : b));
-    expect(truckEstimate({ kg: 90, m3: 1, day: AFTER, bands: cheap })).toEqual({ ok: false, reason: 'min_total' });
+    expect(truckEstimate({ kg: 90, m3: 1, day: AFTER, bands: cheap, zone: 'cn' })).toEqual({ ok: false, reason: 'min_total' });
   });
 
   it('the size guards hold on both sides of the expiry', () => {
     for (const day of [BEFORE, AFTER]) {
-      expect(truckEstimate({ kg: 1000, m3: YOLKIRA_GUARDS.maxM3 + 1, day, bands: CN })).toEqual({ ok: false, reason: 'size' });
-      expect(truckEstimate({ kg: YOLKIRA_GUARDS.maxKg + 1, m3: 50, day, bands: CN })).toEqual({ ok: false, reason: 'size' });
-      expect(truckEstimate({ kg: Number.NaN, m3: 5, day, bands: CN })).toEqual({ ok: false, reason: 'size' });
+      expect(truckEstimate({ kg: 1000, m3: YOLKIRA_GUARDS.maxM3 + 1, day, bands: CN, zone: 'cn' })).toEqual({ ok: false, reason: 'size' });
+      expect(truckEstimate({ kg: YOLKIRA_GUARDS.maxKg + 1, m3: 50, day, bands: CN, zone: 'cn' })).toEqual({ ok: false, reason: 'size' });
+      expect(truckEstimate({ kg: Number.NaN, m3: 5, day, bands: CN, zone: 'cn' })).toEqual({ ok: false, reason: 'size' });
     }
   });
 

@@ -1243,10 +1243,15 @@ export async function winLead(
   if (!client) throw new CrmError('client_not_found');
   // `createDeal`'s own chain, resolved once for every deal of the win.
   const ownerId = lead.ownerId ?? ctx.actorId ?? client.salesManagerId ?? null;
-  const [jobs, writer, ftlOn] = await Promise.all([
+  const [{ agentQuotesReady }, { rekeyLeadQuotesTx }] = await Promise.all([
+    import('../agent/config'),
+    import('../agent/quotes'),
+  ]);
+  const [jobs, writer, ftlOn, quotesOn] = await Promise.all([
     split.leadJobsFor(db, id),
     quoteWriterFor('lead', id),
     ftlReady(),
+    agentQuotesReady(),
   ]);
   const plan = split.planWinSplit(jobs, writerWroteCard(writer, lead.quotedAmount) ? writer.requestId : null);
   const digest = split.jobsDigest(jobs);
@@ -1330,10 +1335,13 @@ export async function winLead(
         },
       );
     }
-    await rekeyLeadCalcJobsTx(tx, id, [
+    const routes = [
       { dealId: mainDealId, requestIds: plan.main.map((job) => job.id) },
       ...others.map((other) => ({ dealId: other.id, requestIds: other.requestIds })),
-    ]);
+    ];
+    await rekeyLeadCalcJobsTx(tx, id, routes);
+    // The prices the AI told on this lead follow the same split (0164).
+    if (quotesOn) await rekeyLeadQuotesTx(tx, id, routes, mainDealId);
     const moved = await writeLeadStageTx(
       tx,
       {

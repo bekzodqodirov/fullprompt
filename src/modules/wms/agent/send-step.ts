@@ -1,5 +1,6 @@
 import { AGENT_LIMITS, typingMs } from './limits';
 import type { TgErrorKind } from '../crm/telegram-guard';
+import type { FileRef } from './turn';
 
 /**
  * How an approved AI reply leaves his account (spec §17.8, review build-3).
@@ -40,6 +41,8 @@ export interface AgentOutboxRow {
    * chat) and never gives a badge back (`readToGiveBack`).
    */
   partNo: number;
+  /** The offer's PDF this row carries (stage 4, P3) with `body` as its caption; null for a message of words. */
+  file: FileRef | null;
   step: AgentStep;
   nextStepAt: Date;
   typingCount: number;
@@ -190,6 +193,8 @@ export type FinalRefusal =
   | 'offer_gone'
   /** The warehouse address this message quotes was edited or withdrawn after it was queued (stage 1c P6). */
   | 'fact_gone'
+  /** The PDF row's file is not in storage: nothing to send, and waiting would not bring it (stage 4, P3). */
+  | 'file_missing'
   /** A machine estimate priced again today gives another figure, or the re-price refused (spec §1.3). */
   | 'estimate_moved'
   /** A VED answer's price priced again today gives another anchor, rule or figure, or is refused (SPEC-P2-v2 §2.5). */
@@ -205,6 +210,8 @@ export type WaitReason =
   /** An agent-sourced lead's chat outside Monday-Saturday 10:00-17:00 (`AGENT_LIMITS.agentLeadWindow`). */
   | 'agent_window'
   | 'not_caught_up'
+  /** Telegram did not take the PDF's bytes this time; nothing was sent, so it is tried again (stage 4, P3). */
+  | 'file_not_uploaded'
   | 'chat_gap'
   | 'account_gap'
   | 'hour_cap'
@@ -529,6 +536,24 @@ export interface AgentTelegram {
   setTyping(peerId: bigint): Promise<void>;
   markUnread(peerId: bigint): Promise<void>;
   send(input: { peerId: bigint; body: string; randomId: bigint; replyTo: bigint | null }): Promise<{ tgMessageId: bigint | null }>;
+  /** Hand the bytes to Telegram without sending anything: safe to repeat, so it happens before the row is claimed. */
+  upload(file: OutgoingFile): Promise<unknown>;
+  /** One message carrying the uploaded file, `body` its caption — under the row's own random_id, like `send`. */
+  sendFile(input: {
+    peerId: bigint;
+    body: string;
+    randomId: bigint;
+    replyTo: bigint | null;
+    file: OutgoingFile;
+    uploaded: unknown;
+  }): Promise<{ tgMessageId: bigint | null }>;
+}
+
+/** A file about to be sent. */
+export interface OutgoingFile {
+  fileName: string;
+  contentType: string;
+  bytes: Buffer;
 }
 
 /**
@@ -548,6 +573,8 @@ export interface AgentStepStore {
   facts(row: AgentOutboxRow, now: Date): Promise<SendFacts>;
   /** 'agent' → 'sending' for this row; false when somebody else moved it (cancel, off). */
   claimSend(rowId: string): Promise<boolean>;
+  /** The bytes of a PDF row — or why it may no longer go: its offer was withdrawn, or the file is not in storage. */
+  fileFor(ref: FileRef): Promise<OutgoingFile | 'offer_gone' | 'file_missing'>;
 }
 
 /**
@@ -634,6 +661,23 @@ export async function runAgentStep(
       const headAt = now();
       const head = await checkHead();
       if (head) return head;
+      // A PDF is fetched and handed to Telegram before the claim and outside the slot: neither shows the customer
+      // anything, so a failure here is an ordinary retry — after the claim it would read as «maybe sent».
+      const file = row.file ? await deps.store.fileFor(row.file) : null;
+      if (typeof file === 'string') return { kind: 'cancel', reason: file, markUnread: readToGiveBack(row) };
+      let uploaded: unknown = null;
+      if (file) {
+        try {
+          uploaded = await deps.tg.upload(file);
+        } catch (err) {
+          const kind = deps.classify(err);
+          if (kind.kind === 'flood') return { kind: 'flooded', seconds: kind.seconds, method: 'upload.SaveFilePart' };
+          if (kind.kind === 'restricted' || kind.kind === 'session') {
+            return { kind: 'failed', reason: kind.code, error: kind, markUnread: readToGiveBack(row) };
+          }
+          return { kind: 'wait', nextStepAt: new Date(now().getTime() + 60_000), reason: 'file_not_uploaded' };
+        }
+      }
       // The claim and the send are one turn of the slot: a CRM reply to this chat, a wait or a
       // restriction met by the send queued ahead of this one is seen before the call (`slotHold`).
       return (deps.sendTurn ?? noSlot)({ peerId: row.peerId, headAt }, async () => {
@@ -641,12 +685,8 @@ export async function runAgentStep(
         // write already said why; this cancel matches no row and records nothing of its own.
         if (!(await deps.store.claimSend(row.id))) return { kind: 'cancel', reason: 'claim_lost', markUnread: readToGiveBack(row) };
         try {
-          const sent = await deps.tg.send({
-            peerId: row.peerId,
-            body: row.body,
-            randomId: row.randomId,
-            replyTo: row.replyToTgMessageId,
-          });
+          const message = { peerId: row.peerId, body: row.body, randomId: row.randomId, replyTo: row.replyToTgMessageId };
+          const sent = file ? await deps.tg.sendFile({ ...message, file, uploaded }) : await deps.tg.send(message);
           return { kind: 'sent', tgMessageId: sent.tgMessageId };
         } catch (err) {
           const kind = deps.classify(err);
@@ -654,7 +694,7 @@ export async function runAgentStep(
             case 'duplicate':
               return { kind: 'sent', tgMessageId: null };
             case 'flood':
-              return { kind: 'flooded', seconds: kind.seconds, method: 'messages.SendMessage' };
+              return { kind: 'flooded', seconds: kind.seconds, method: file ? 'messages.SendMedia' : 'messages.SendMessage' };
             case 'restricted':
             case 'session':
             case 'recipient_final':

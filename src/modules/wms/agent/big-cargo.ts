@@ -222,8 +222,20 @@ export async function signalBigCargo(
 ): Promise<boolean> {
   const cargo = bigCargoOf(ctx, outcomes, await readBigCargoSettings());
   if (!cargo) return false;
-  const leadId = ctx.identity.leadId;
-  const clientId = leadId ? null : ctx.identity.clientId;
+  return sayBigCargo({ managerUserId: ctx.managerUserId, peerId: ctx.peerId, leadId: ctx.identity.leadId, clientId: ctx.identity.clientId }, cargo, now);
+}
+
+/**
+ * The signal itself — the run's burst and a priced job (stage 4: the VED answered a load the chat never spelled out)
+ * say it under ONE weekly key, so a chat signals once whichever noticed first. The load only, never a price.
+ */
+export async function sayBigCargo(
+  ctx: { managerUserId: string; peerId: bigint; leadId: string | null; clientId: string | null },
+  cargo: BigCargo,
+  now: Date,
+): Promise<boolean> {
+  const leadId = ctx.leadId;
+  const clientId = leadId ? null : ctx.clientId;
   const [lead] = leadId
     ? await db.select({ id: leads.id, ownerId: leads.ownerId, name: leads.name }).from(leads).where(eq(leads.id, leadId))
     : [];

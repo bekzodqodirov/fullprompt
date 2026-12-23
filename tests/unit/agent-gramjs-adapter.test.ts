@@ -1,4 +1,5 @@
 import { Api, helpers } from 'telegram';
+import { CustomFile } from 'telegram/client/uploads';
 import { describe, expect, it } from 'vitest';
 import { agentTelegramOver, carriesContent, sentMessageId } from '@/modules/wms/agent/gramjs-adapter';
 
@@ -11,9 +12,15 @@ import { agentTelegramOver, carriesContent, sentMessageId } from '@/modules/wms/
 
 function recorder(answer: (request: Api.AnyRequest) => unknown = () => ({})) {
   const calls: Api.AnyRequest[] = [];
+  const uploads: { file: CustomFile; workers: number }[] = [];
   return {
     calls,
+    uploads,
     client: {
+      async uploadFile(params: { file: CustomFile; workers: number }) {
+        uploads.push(params);
+        return new Api.InputFile({ id: helpers.returnBigInt('9'), parts: 1, name: params.file.name, md5Checksum: '' });
+      },
       async invoke(request: Api.AnyRequest) {
         calls.push(request);
         return answer(request);
@@ -33,7 +40,7 @@ describe('the agent adapter', () => {
         new Api.Message({ id: 50, peerId: new Api.PeerUser({ userId: helpers.returnBigInt(PEER.toString()) }), date: 1, message: 'Salom', out: true }),
       ],
     }));
-    const tg = agentTelegramOver(client, { Api, helpers });
+    const tg = agentTelegramOver(client, { Api, helpers, CustomFile });
     const head = await tg.history(PEER, 3);
     expect(head).toEqual([
       { id: 52n, out: false, text: 'Narxi?', media: false },
@@ -73,7 +80,7 @@ describe('the agent adapter', () => {
         new Api.Message({ id: 52, peerId: user, date: 1, message: 'https://x.uz', media: new Api.MessageMediaWebPage({ webpage: new Api.WebPageEmpty({ id: helpers.returnBigInt('1') }) }) }),
       ],
     }));
-    const head = await agentTelegramOver(client, { Api, helpers }).history(PEER, 4);
+    const head = await agentTelegramOver(client, { Api, helpers, CustomFile }).history(PEER, 4);
     expect(head.map((m) => [m.id, m.media])).toEqual([
       [55n, false],
       [54n, true],
@@ -87,7 +94,7 @@ describe('the agent adapter', () => {
 
   it('reads exactly up to the anchor with ReadHistory — not the whole dialog', async () => {
     const { calls, client } = recorder();
-    await agentTelegramOver(client, { Api, helpers }).readHistory(PEER, 50n);
+    await agentTelegramOver(client, { Api, helpers, CustomFile }).readHistory(PEER, 50n);
     const req = calls[0] as Api.messages.ReadHistory;
     expect(req.className).toBe('messages.ReadHistory');
     expect(req.maxId).toBe(50);
@@ -95,7 +102,7 @@ describe('the agent adapter', () => {
 
   it('types with SetTyping and a typing action', async () => {
     const { calls, client } = recorder();
-    await agentTelegramOver(client, { Api, helpers }).setTyping(PEER);
+    await agentTelegramOver(client, { Api, helpers, CustomFile }).setTyping(PEER);
     const req = calls[0] as Api.messages.SetTyping;
     expect(req.className).toBe('messages.SetTyping');
     expect(req.action).toBeInstanceOf(Api.SendMessageTypingAction);
@@ -103,7 +110,7 @@ describe('the agent adapter', () => {
 
   it('gives the badge back with MarkDialogUnread', async () => {
     const { calls, client } = recorder();
-    await agentTelegramOver(client, { Api, helpers }).markUnread(PEER);
+    await agentTelegramOver(client, { Api, helpers, CustomFile }).markUnread(PEER);
     const req = calls[0] as Api.messages.MarkDialogUnread;
     expect(req.className).toBe('messages.MarkDialogUnread');
     expect(req.unread).toBe(true);
@@ -114,7 +121,7 @@ describe('the agent adapter', () => {
     const { calls, client } = recorder(
       () => new Api.UpdateShortSentMessage({ id: 77, pts: 1, ptsCount: 1, date: 1, out: true }),
     );
-    const sent = await agentTelegramOver(client, { Api, helpers }).send({
+    const sent = await agentTelegramOver(client, { Api, helpers, CustomFile }).send({
       peerId: PEER,
       body: 'Yukingiz keldi.',
       randomId,
@@ -134,7 +141,7 @@ describe('the agent adapter', () => {
 
   it('sends with no quote when the row has none', async () => {
     const { calls, client } = recorder(() => null);
-    await agentTelegramOver(client, { Api, helpers }).send({ peerId: PEER, body: 'x', randomId: 5n, replyTo: null });
+    await agentTelegramOver(client, { Api, helpers, CustomFile }).send({ peerId: PEER, body: 'x', randomId: 5n, replyTo: null });
     expect((calls[0] as Api.messages.SendMessage).replyTo).toBeUndefined();
   });
 });
@@ -161,5 +168,31 @@ describe('sentMessageId', () => {
   it('is null when Telegram took the message and named no id', () => {
     expect(sentMessageId(undefined, 1n)).toBeNull();
     expect(sentMessageId(new Api.Updates({ updates: [], users: [], chats: [], date: 1, seq: 0 }), 1n)).toBeNull();
+  });
+
+  it('uploads the PDF first, then sends it as one file message with its caption, under the row’s own random id', async () => {
+    const { calls, uploads, client } = recorder(
+      () => new Api.Updates({ updates: [new Api.UpdateMessageID({ id: 91, randomId: helpers.returnBigInt('555') })], users: [], chats: [], date: 1, seq: 0 }),
+    );
+    const tg = agentTelegramOver(client, { Api, helpers, CustomFile });
+    const file = { fileName: 'taklif.pdf', contentType: 'application/pdf', bytes: Buffer.from('%PDF-1.7') };
+    const uploaded = await tg.upload(file);
+    expect(calls).toEqual([]);
+    expect(uploads).toHaveLength(1);
+    expect(uploads[0]!.file).toMatchObject({ name: 'taklif.pdf', size: 8 });
+    expect(uploads[0]!.file.buffer?.toString()).toBe('%PDF-1.7');
+
+    expect(await tg.sendFile({ peerId: PEER, body: 'Narx taklifi', randomId: 555n, replyTo: null, file, uploaded })).toEqual({ tgMessageId: 91n });
+    const req = calls[0] as Api.messages.SendMedia;
+    expect(req.className).toBe('messages.SendMedia');
+    expect(req.message).toBe('Narx taklifi');
+    expect(String(req.randomId)).toBe('555');
+    const media = req.media as Api.InputMediaUploadedDocument;
+    expect(media.className).toBe('InputMediaUploadedDocument');
+    expect(media.file).toBe(uploaded);
+    // A document, never a picture Telegram re-encodes.
+    expect(media.forceFile).toBe(true);
+    expect(media.mimeType).toBe('application/pdf');
+    expect(media.attributes[0]).toMatchObject({ className: 'DocumentAttributeFilename', fileName: 'taklif.pdf' });
   });
 });

@@ -70,6 +70,7 @@ export type PolicyCode =
   | 'warehouse_condition'
   | 'gloss_missing'
   | 'avia_address'
+  | 'origin_address'
   | 'avia_maybe';
 
 export interface PolicyHit {
@@ -2321,6 +2322,12 @@ export interface PolicyInput {
    * `avia_address` recognises. Absent = none read, and no reply states one.
    */
   warehouseAddress?: AddressAnchors;
+  /**
+   * The reply's truck is priced from Horgos (stage 4 P1): the warehouses that are NOT there, so a price from Horgos never
+   * goes out beside the address of Yiwu or Guangzhou — the cargo would be sent to one place and billed from another.
+   * Absent = priced from China, or not priced.
+   */
+  otherOriginAddress?: AddressAnchors;
 }
 
 export interface PolicyResult {
@@ -2890,6 +2897,7 @@ export function checkAgentReply(input: PolicyInput): PolicyResult {
   else if ((input.aviaMentioned === true || airMentionIn(text)) && statesChinaAddress(text, anchors)) {
     warnings.push({ rule: 'G6', code: 'avia_maybe' });
   }
+  if (input.otherOriginAddress && statesChinaAddress(text, input.otherOriginAddress)) blocks.push({ rule: 'G6', code: 'origin_address' });
   staffNameHits(text, input.staffNames, input.customerNames ?? [], input.factNameWords ?? [], personaWordsOf(input.personaName ?? ''), blocks, warnings);
   if (input.canary && text.includes(input.canary)) blocks.push({ rule: 'G6', code: 'canary' });
   if (AI_DENIAL.some((re) => re.test(text))) blocks.push({ rule: 'G6', code: 'ai_denial' });

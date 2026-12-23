@@ -79,8 +79,8 @@ describe('the 01.01 rehearsal', () => {
     const { last, first } = rehearsalDays();
     for (const r of rehearse({ lastBands: CN, firstBands: CN, belowMinimum })) {
       if (r.verdict === 'minimum') continue;
-      expect(r.last).toEqual({ kind: 'priced', result: truckEstimate({ kg: r.kg, m3: r.m3, day: last, bands: CN }) });
-      expect(r.first).toEqual({ kind: 'priced', result: truckEstimate({ kg: r.kg, m3: r.m3, day: first, bands: CN }) });
+      expect(r.last).toEqual({ kind: 'priced', result: truckEstimate({ kg: r.kg, m3: r.m3, day: last, bands: CN, zone: 'cn' }) });
+      expect(r.first).toEqual({ kind: 'priced', result: truckEstimate({ kg: r.kg, m3: r.m3, day: first, bands: CN, zone: 'cn' }) });
     }
   });
 });

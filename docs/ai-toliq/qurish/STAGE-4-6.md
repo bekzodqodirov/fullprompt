@@ -134,6 +134,18 @@ Verbatim: «3 HOZIRCHA qashqarda yuk qabul qilmaymiz / qolgani sen aytgandek».
 
 ---
 
+## 4.12 As built (2026-12-23, migration 0164, DECISIONS #2007-#2014) — overrides the sections above
+
+- P6 «Sana» (PR 163) and P7 (stage 1a) had shipped; Horgos follows Kashgar's column since PR 162 — so `resolveBands`,
+  `calc/tariff-zones.ts`, `tariff_zone_follows`, the select on /admin/tarif and `agent_tariff_confirms` are NOT built.
+- K: `agent_quotes` (0164, probe `agentQuotesReady`), `quotes.ts` (ledger, pure verdict), four settings read by ONE
+  reader `readAgentQuoteRules`. P2: `quote-card.ts`, `offer-words.ts`, `quoteStep` in `after-sent.ts`. P3: `offer-file.ts`,
+  part kind `file`, `insertFileRow`. P4: `told-low.ts`, act `honour_quote`, `keptPriceOf`. P5: the big-cargo signal carries
+  the told price. P1: `origin.ts` (`pricedWesternZone`), REQUIRED `zone` in `estimate.ts`, policy `origin_address`, gate
+  `west_price`, `tariffVouchOf` (his ✅ on a Horgos price never vouches for the China column).
+- Owed with stage 3b: the rights `tell_west_price` and `correction` (both are a person's tap today), a tariff watch per zone.
+- §4.11 questions 3-6, 8 and 9 are built as their ⭐ and are asked with the result.
+
 # PART 5 — «Savdoni o'zi yopadi»
 
 ## 5.0 Header

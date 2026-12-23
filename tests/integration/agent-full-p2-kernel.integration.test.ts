@@ -224,6 +224,10 @@ function fakeTg(head: HeadMessage[]): AgentTelegram & { sent: number } {
     readHistory: async () => {},
     setTyping: async () => {},
     markUnread: async () => {},
+    upload: async () => ({}),
+    sendFile: async () => {
+      throw new Error('no file is sent in this suite');
+    },
     send: async () => {
       tg.sent += 1;
       return { tgMessageId: next() };
@@ -240,6 +244,7 @@ function step(row: AgentOutboxRow, tg: AgentTelegram) {
     tg,
     store: {
       facts: async (r, now) => ({ ...(await sendFactsFor(r, now, stepCtx())), agentOn: true, ownerUserId: holderId, sendingEnabled: true }),
+      fileFor: async () => 'file_missing' as const,
       claimSend: async (id) =>
         (await db.update(agentOutbox).set({ status: 'sending' }).where(and(eq(agentOutbox.id, id), eq(agentOutbox.status, 'agent'))).returning({ id: agentOutbox.id }))
           .length > 0,

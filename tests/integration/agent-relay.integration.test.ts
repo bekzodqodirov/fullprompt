@@ -430,6 +430,10 @@ async function pump(from: Date, to: Date, log: string[] = []): Promise<Date> {
     readHistory: async () => {},
     setTyping: async () => {},
     markUnread: async () => {},
+    upload: async () => ({}),
+    sendFile: async () => {
+      throw new Error('no file is sent in this suite');
+    },
     send: async ({ body, peerId }) => {
       if (telegramSays) throw telegramSays();
       msgSeq += 1n;

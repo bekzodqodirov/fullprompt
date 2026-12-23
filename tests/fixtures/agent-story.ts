@@ -508,6 +508,10 @@ export function agentStory(queue: StoryQueue, code: string) {
         readHistory: async () => {},
         setTyping: async () => {},
         markUnread: async () => {},
+        upload: async () => ({}),
+        sendFile: async () => {
+          throw new Error('no file is sent in this suite');
+        },
         send: async ({ body, peerId }) => {
           msgSeq += 1n;
           if (peerId === peer) story.sent.push({ at: now, body });

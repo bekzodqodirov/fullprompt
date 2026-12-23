@@ -204,6 +204,52 @@ export function zoneForOrigin(fromCity: string | null): OriginZone | null {
   return zones.size === 1 ? [...zones][0]! : null;
 }
 
+/** The zones a truck quote may be priced on (stage 4 P1): the China column, and Horgos — which reads Kashgar's. */
+export type TruckZone = 'cn' | 'horgos';
+
+/**
+ * «…orqali», «…через», «через …», «via …», «经…», «از طریق …»: Horgos named as the ROAD the truck takes and not as where
+ * the cargo stands. Read beside each mention — the word just after it, or the one just before.
+ */
+const THROUGH_AFTER = /^\p{L}*[\s,]*(?:orqali|orkali|орқали|оркали|o['’ʻ‘`]?t(?:ib|ad|kaz)|ўт(?:иб|ад|каз)|chegara|чегара|границ|border|post\b|пост(?!\p{L}))/iu;
+const THROUGH_BEFORE = /(?:через|чрез|via|through|経|经过?|經過?|通过|از\s*طریق|границ\p{L}*|border)[\s,«"]*$/iu;
+/**
+ * Horgos as where the cargo GOES, or where it is said NOT to be: «Xorgosga», «Xorgosgacha», «до Хоргоса», «в Хоргос» (never
+ * «в Хоргосе»), «to Horgos», «到霍尔果斯», «Xorgosda emas», «не в Хоргосе». Neither is a truck that starts there.
+ */
+const TOWARDS_WORD = /^\p{L}+(?:ga|gacha|га|гача)(?!\p{L})/iu;
+const TOWARDS_BEFORE = /(?:(?<!\p{L})(?:до|to|towards?)\s+|[到至去往]\s*|تا\s+)[«"]?$/iu;
+const INTO_WORD = /^\p{L}+с(?!\p{L})/iu;
+const INTO_BEFORE = /(?<!\p{L})(?:в|на)\s+[«"]?$/iu;
+const DENIED_AFTER = /^\p{L}*[\s,]*(?:emas|эмас|yo['’ʻ‘`]?q|йўқ|йук|нет)(?!\p{L})/iu;
+const DENIED_BEFORE = /(?:(?<!\p{L})(?:не|not)\s+(?:(?:в|из|from|in|at)\s+)?|不在|不是)[«"]?$/iu;
+
+/**
+ * The western zone this text may be PRICED from, or null (stage 4 P1): Horgos, when it is the one place named and every
+ * mention of it is a starting point. Kashgar receives nothing for now (`namesKashgar`), Urumchi has no column, a second
+ * place beside it leaves the start in doubt, and Horgos as the border the truck crosses is China's price — each of those
+ * keeps the refusal it always had (`quoteOrigin` 'western').
+ */
+export function pricedWesternZone(text: string | null): Extract<TruckZone, 'horgos'> | null {
+  const t = text ?? '';
+  if (zoneForOrigin(t) !== 'horgos') return null;
+  const elsewhere = originMentions(t).some((m) => {
+    const after = t.slice(m.index + m.match.length);
+    const before = t.slice(Math.max(0, m.index - 24), m.index);
+    const word = t.slice(m.index);
+    return (
+      THROUGH_AFTER.test(after) ||
+      THROUGH_BEFORE.test(before) ||
+      TOWARDS_WORD.test(word) ||
+      TOWARDS_BEFORE.test(before) ||
+      (INTO_WORD.test(word) && INTO_BEFORE.test(before)) ||
+      DENIED_AFTER.test(after) ||
+      DENIED_BEFORE.test(before)
+    );
+  });
+  return elsewhere ? null : 'horgos';
+}
+
 /**
  * Where a truck price starts (his third set «3», 2026-10-24: «agar skladimizga
  * jo'natib bersangiz skladlarimizdan narxi shuncha deb aytsin»):

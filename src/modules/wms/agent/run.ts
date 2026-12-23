@@ -7,11 +7,11 @@ import { enqueue } from '../../platform/jobs/boss';
 import { logger } from '../../platform/logger';
 import { clipUnits } from '../../platform/text/clip';
 import { tashkentDay, tashkentDayStart } from '../../platform/time/tashkent';
-import { aviaDays, readAgentPersonaName, readAgentTurnMaxParts, type AviaDays } from '../../platform/settings/service';
+import { aviaDays, readAgentPersonaName, readAgentQuoteRules, readAgentTurnMaxParts, type AviaDays } from '../../platform/settings/service';
 import { canLogInSql } from '../../platform/users/login';
 import { pumpIsFresh, readGuard } from '../crm/account-guard';
 import { lateNote } from './card';
-import { agentEngineReady, agentRunning, agentSensesReady, agentTablesReady, readAgentConfig, type AgentConfig } from './config';
+import { agentEngineReady, agentQuotesReady, agentRunning, agentSensesReady, agentTablesReady, readAgentConfig, type AgentConfig } from './config';
 import { chatForm, loadContext, papersIn, silenceOf, type AgentContext, type AviaCargo, type ChatMessage, type QuotedRoad } from './context';
 import { askForReadings, forPerson, lineRead, readbackFor, stillReading } from './eyes';
 import { readingBody } from './read-file';
@@ -696,6 +696,16 @@ async function turnPartsAllowed(): Promise<number> {
   return (await agentEngineReady()) ? readAgentTurnMaxParts() : 1;
 }
 
+/**
+ * The messages the reply itself may take: one fewer when a VED price was read in this run and its PDF follows the reply
+ * (stage 4, P3), so the customer still gets no more messages than the setting says. A setting of 1 stays 1 — the price
+ * has to be said — and the paper comes after it.
+ */
+async function turnRoomFor(loop: LoopResult): Promise<number> {
+  if (loop.turnParts <= 1 || !loop.outcomes.some((o) => o.ok && (o.calcPrices?.length ?? 0) > 0)) return loop.turnParts;
+  return (await agentQuotesReady()) && (await readAgentQuoteRules()).pdf === 'calc' ? loop.turnParts - 1 : loop.turnParts;
+}
+
 async function settleToolCalls(runId: string, settle: RunSettle): Promise<void> {
   const { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, toolCalls } = settle;
   await db
@@ -932,11 +942,12 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
       settle = { ...settle, outcome: 'no_reply', error: null };
       return { outcome: 'no_reply' };
     }
-    const holding = await holdingOwed(ctx, composed, asked, t, loop.turnParts);
+    const turnRoom = await turnRoomFor(loop);
+    const holding = await holdingOwed(ctx, composed, asked, t, turnRoom);
     const rides = holding !== null && holding.ride && holding.decision.ok;
     // What was read off the customer's file, said back until they type «ha» (stage 2a) — the code's block, never the
     // model's words. Not on a tayyor matn, nor on a reply his ✏️ will replace whole.
-    const drafted = withTurn(composed, loop.turnParts, rides && holding.decision.ok ? holding.decision.text : null, readback?.part ?? null);
+    const drafted = withTurn(composed, turnRoom, rides && holding.decision.ok ? holding.decision.text : null, readback?.part ?? null);
 
     const memory = memoryFor(ctx, loop, facts, canary);
     // Every message of the turn as its own, and the whole as one (`checkTurn`, stage 1b P1).
@@ -957,7 +968,7 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     // and the line goes alone after the write (`afterQuestions`: the case is still owed).
     const forcedLate = rides && guarded.needsOwner;
     // The read-back goes with it: his ✏️ would replace the block too, and a block nobody sent confirms nothing.
-    const bare = forcedLate ? withTurn(composed, loop.turnParts, null) : null;
+    const bare = forcedLate ? withTurn(composed, turnRoom, null) : null;
     const policy = bare
       ? await policyFor({ managerUserId: ctx.managerUserId, peerId: ctx.peerId, parts: partsOfReply(bare), memory, strip: stripFor(ctx) })
       : judged;
@@ -2762,6 +2773,9 @@ export function calcCardLineOf(outcomes: readonly ToolOutcome[]): string | null 
   return [...outcomes].reverse().find((o) => o.ok && (o.calcPrices?.length ?? 0) > 0 && o.calcCardLine)?.calcCardLine ?? null;
 }
 
+/** Beside a reply that takes back a told price (stage 4 P4): the machine never sends it alone. */
+export const PRICE_CORRECTION_NOTE = 'AI avval aytgan narxini tuzatyapti — o‘qib, ✅ bosing.';
+
 /** The card's note on a VED answer's reply that quotes no `calc_price` figure (SPEC-P2-v2 §2.3) — a note refuses the press. */
 export const CALC_PRICE_UNSAID = 'AI narxni aytmadi — 💵 bilan o‘zingiz bering.';
 
@@ -2831,7 +2845,7 @@ export async function runOwnerTriggered(
      * goes by itself only once he ticked «VED narxi» and every fact passes. A run that made no ok `calc_price` call
      * leaves a note on the card, which refuses the machine's press.
      */
-    calcAnswer?: { requestId: string } | null;
+    calcAnswer?: { requestId: string; corrects?: string } | null;
     /**
      * The VED answer's own run (`trigger: 'calc_answer'`): the chain it prices, its anchor and the answer's moment. The
      * draft then takes over only what `calcAnswerOverLive` allows (drafts `NewDraft.calcChain`, fix passes 4-5) — this
@@ -2995,7 +3009,7 @@ export async function runOwnerTriggered(
     const hisWords = [answeredQuestion, input.answer?.text, input.caseAnswer?.text].filter(Boolean).join('\n');
     const asHeSaid = hisAnswer && !keptForHim(answeredQuestion) && !addsHandOver(railed, hisWords);
     const ruled = asHeSaid ? railed : withAviaRule(railed, loop, ctx, act);
-    const drafted = withTurn(withStandingAvia(withBotAnswer(ruled, ctx), ctx, { carries }), loop.turnParts);
+    const drafted = withTurn(withStandingAvia(withBotAnswer(ruled, ctx), ctx, { carries }), await turnRoomFor(loop));
     if (!drafted.replyNeeded && !drafted.needsOwner) {
       settle = { ...settle, outcome: 'no_reply', error: null };
       return { outcome: 'no_reply' };
@@ -3032,6 +3046,10 @@ export async function runOwnerTriggered(
     if (calcAnswer && (memory.calcPrices ?? []).length === 0) {
       notes.push(CALC_PRICE_UNSAID);
       noteCodes.push('calc_price_unsaid');
+    }
+    if (calcAnswer?.corrects) {
+      notes.push(PRICE_CORRECTION_NOTE);
+      noteCodes.push('price_correction');
     }
     // What the gate reads of his words (spec §2.2) — ONE builder for both of his answers.
     const markOf = async (text: string, question: Omit<AnswerMark, 'figures' | 'personal'>): Promise<AnswerMark> => ({

@@ -9,6 +9,7 @@ import { caseQuestionRefusal, closeActCase, foldQuestion, openCase, questionDedu
 import { AGENT_CONFIG_AUDIT_ID, agentEngineReady, agentEngineReadyOn, mayGovernAgent } from './config';
 import { landedOpenCode, openCode } from './open-code';
 import { maySpeakForSeat } from './speakers';
+import { honourQuoteExecutor } from './told-low';
 
 /**
  * What the machine DOES — as opposed to what it says (stage 1b §4.0, «acts before speech»): one registry `ACTS`, one
@@ -178,6 +179,9 @@ const askOwner: ActExecutor = {
 export const ACTS = {
   ask_owner: { labelKey: 'askOwner', positions: ['ozi'], default: 'ozi', fixed: true, executor: askOwner },
   open_code: { labelKey: 'openCode', positions: ['sorab', 'odam'], default: 'odam', executor: { parse: (raw) => openCode.parse(raw) } },
+  // Stage 4 P4: a told price the recalculation passed by a few dollars is kept (told-low). Done and reported, or a
+  // person's — never `sorab`: the customer is told nothing, so there is nothing for a tap to hold back.
+  honour_quote: { labelKey: 'honourQuote', positions: ['ozi', 'nazoratda', 'odam'], default: 'nazoratda', executor: { parse: (raw) => honourQuoteExecutor.parse(raw) } },
 } as const satisfies ActRegistry;
 
 export type ActKey = keyof typeof ACTS;

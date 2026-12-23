@@ -316,6 +316,47 @@ export function __pretendAgentEngineBehind(): void {
   engineReady = false;
 }
 
+let quotesReady = false;
+let quotesBehind = false;
+
+/**
+ * Does 0164 exist — stage 4's ledger of told prices (`agent/quotes.ts`)? Cached TRUE only, chained after 0159's.
+ * Behind: no price is remembered, nothing but a VED price reaches a card, no file part is queued and nothing is
+ * compared with what was told — today's behaviour. ALWAYS read before a transaction (#714), or through the handle form.
+ */
+export async function agentQuotesReady(): Promise<boolean> {
+  if (quotesBehind) return false;
+  if (quotesReady) return true;
+  if (!(await agentEngineReady())) return false;
+  try {
+    return await agentQuotesReadyOn(db);
+  } catch (err) {
+    logger.warn({ err }, '[agent] 0164 not checked');
+    return false;
+  }
+}
+
+/** The same answer on the CALLER's handle (`winLead` stands inside its transaction). `to_regclass` never raises. */
+export async function agentQuotesReadyOn(handle: Db | Tx): Promise<boolean> {
+  if (quotesBehind) return false;
+  if (quotesReady) return true;
+  const rows = await handle.execute<{ ok: boolean }>(sql`SELECT to_regclass('public.agent_quotes') IS NOT NULL AS ok`);
+  quotesReady = [...rows][0]?.ok === true;
+  return quotesReady;
+}
+
+/** Tests: forget the cached answer (and any pretence below). */
+export function __forgetAgentQuotesReady(): void {
+  quotesReady = false;
+  quotesBehind = false;
+}
+
+/** Tests: a server one migration behind 0164 — the probe answers «no» until forgotten (the P1 idiom). */
+export function __pretendAgentQuotesBehind(): void {
+  quotesBehind = true;
+  quotesReady = false;
+}
+
 let sensesReady = false;
 let sensesBehind = false;
 
