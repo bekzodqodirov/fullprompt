@@ -55,7 +55,8 @@ import type { CalcSubmitAction } from './calc-submit';
 import type { CalcPriceGateFacts } from './calc-price';
 import { cardDigest, digestBody, joinedBody } from './card';
 import { lastComplaintClosedAt, openComplaintOf } from './cases';
-import { complaintIn } from './complaint';
+import { complaintIn, pressesComplaint } from './complaint';
+import { isNudge } from './worthy';
 import { chatMessages, toldInSilenceOf } from './context';
 import {
   agentAutoReady,
@@ -424,14 +425,14 @@ export async function burstTexts(d: Pick<AutoDraftShape, 'managerUserId' | 'peer
  *   · what «rahbarga yetkazdim» already answered, once he has written about something else after it.
  * No reply of ours ends his burst while a complaint stands, so without the two every later «ombor qayerda?» would wait
  * for a person — for ever, once closed with no word to him. The reply to the complaining line ITSELF is never let go
- * here: nothing newer stands behind it. With no complaint case in the chat (always so under `pair`) it is 1a's reading.
+ * here: nothing newer stands behind it, and «??», «tezroq», «rahbar qani» are no other subject (`pressesComplaint`). With no complaint case in the chat (always so under `pair`) it is 1a's reading.
  */
 async function complainsNow(d: AutoDraftShape, open: { toldUpTo: bigint | null } | null): Promise<boolean> {
   const lines = await burstTexts(d);
   if (!complaintIn(lines.map((l) => l.body))) return false;
   const closedAt = await lastComplaintClosedAt(d);
   const told = open?.toldUpTo ?? null;
-  const past = told !== null && lines.some((l) => l.id > told) ? told : null;
+  const past = told !== null && lines.some((l) => l.id > told && !isNudge(l.body) && !pressesComplaint(l.body)) ? told : null;
   return complaintIn(lines.filter((l) => (closedAt === null || l.at > closedAt.getTime()) && (past === null || l.id > past)).map((l) => l.body));
 }
 

@@ -173,6 +173,14 @@ describe('while it stands', () => {
     expect((await complaints()).map((x) => x.status)).toEqual(['closed']);
   }, 180_000);
 
+  it.each(['Tezroq javob bering', '??', 'Alo'])('«%s» after the sentence is still about the complaint: the machine’s own word for it waits', async (nudge) => {
+    await complains();
+    await s.passes(T('10:05'));
+    await s.customer(T('10:06'), nudge, says('Yukingiz topiladi, xavotir olmang'));
+    await s.passes(T('10:15'));
+    expect(texts()).toEqual([SORRY]);
+  }, 240_000);
+
   it('the reply to the complaining line itself waits for a person, also when the model called it an ordinary question', async () => {
     await s.begin(T('10:00'), { routing: 'topics' });
     const r = await s.customer(T('10:00'), `Yukim ikki haftadan beri yo‘q, shikoyat qilmoqchiman ${s.tag}!`, says('Hammasi joyida'));
