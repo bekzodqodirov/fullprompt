@@ -129,7 +129,8 @@ const FENCES: ColumnFence[] = [
     prop: 'kind',
     constraint: 'agent_cases_kind_check',
     code: CASE_KINDS,
-    reserved: { complaint: '3a', handover: '3a' },
+    // DELIBERATE EDIT (stage 3a kernel): 'complaint' and 'handover' left this list for `CASE_KINDS` with the stage that writes them.
+    reserved: {},
     typed: {
       'src/modules/wms/agent/cases.ts': { n: 1, why: '`openCase` writes `OpenCaseInput.kind: CaseKind`, checked again at run time' },
     },
@@ -143,7 +144,8 @@ const FENCES: ColumnFence[] = [
     prop: 'origin',
     constraint: 'tasks_origin_check',
     code: TASK_ORIGINS,
-    reserved: { agent: '3a' },
+    // DELIBERATE EDIT (stage 3a kernel): 'agent' is written since 3a (a call-back or a pickup the machine asked a person for).
+    reserved: {},
     typed: {
       'src/modules/platform/tasks/service.ts': {
         n: 2,

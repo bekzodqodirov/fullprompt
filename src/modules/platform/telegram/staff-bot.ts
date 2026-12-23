@@ -1070,6 +1070,9 @@ export type BotButton = CallbackButton | UrlButton;
  *   promise         [👀] [✅] / [💬] — no ⏰: the date IS the client's promise
  *   automation      [✅] [⏰] — the author wrote a rule, not this task: no 👀,
  *                   no 💬 to somebody who knows nothing about it
+ *   agent           [👀] [✅] / [⏰] — the AI handed the customer over (stage
+ *                   3a): the pair wants to know it was taken, and a 💬 would
+ *                   go to the AI's own account, where nobody reads it
  *
  * 👀 is gone once accepted, ⏰ on a repeating task (it would move the
  * series). Every press is re-checked on the server: a payload queued before
@@ -1084,7 +1087,7 @@ export function assigneeButtons(taskId: string, payload: Record<string, unknown>
   }
   const accept = payload.accepted !== true && origin !== 'automation';
   const wait = payload.repeats !== true && origin !== 'promise' && origin !== 'calc_return';
-  const ask = origin !== 'automation';
+  const ask = origin !== 'automation' && origin !== 'agent';
   const first: BotButton[] = [
     ...(accept ? [{ text: '👀 Qabul qildim', callback_data: `tk:${taskId}` }] : []),
     { text: '✅ Bajarildi', callback_data: `t:${taskId}` },

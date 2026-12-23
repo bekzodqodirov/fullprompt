@@ -143,7 +143,7 @@ export type TaskInput = z.infer<typeof taskSchema>;
  * compile error that names itself (#790's trick), and NULL is left for the
  * rows made before 0124.
  */
-export const TASK_ORIGINS = ['hand', 'calc', 'calc_return', 'promise', 'automation'] as const;
+export const TASK_ORIGINS = ['hand', 'calc', 'calc_return', 'promise', 'automation', 'agent'] as const;
 export type TaskOrigin = (typeof TASK_ORIGINS)[number];
 
 export interface TaskMaking {
@@ -340,14 +340,15 @@ async function linkLine(task: Parameters<typeof taskLinkFor>[0], userId: string)
  * The note under a fresh assignment — the words the person was given the
  * task WITH (his 3a), for a hand task only: a hand-back's reason is already
  * the message `CalcReturned` printed, and the machine's tasks have none worth
- * repeating. Capped, because four buttons under a 4 000-character wall read
+ * repeating — except the AI's («agent», stage 3a): its note IS the job, the
+ * customer's phone and what they asked for. Capped, because four buttons under a 4 000-character wall read
  * badly and `closeTaskMessage` rebuilds the whole text on every close.
  */
 export const ASSIGNED_NOTE_CAP = 600;
 export const NOTE_MORE = '… saytda';
 
 export function assignedNoteLine(note: string | null | undefined, origin: string | null): string {
-  if (origin !== null && origin !== 'hand') return '';
+  if (origin !== null && origin !== 'hand' && origin !== 'agent') return '';
   const text = (note ?? '').trim();
   if (!text) return '';
   return `\n📝 ${cutOnWord(text, ASSIGNED_NOTE_CAP, NOTE_MORE)}`;
@@ -373,9 +374,11 @@ export function cutOnWord(text: string, max: number, mark = ''): string {
  * rule's (review telegram-mechanics-20): `created_by` on an automation task
  * is whoever WROTE the rule, maybe months ago, who never gave this task and
  * knows nothing about it — every 👀 and ⏰ would be noise in an admin's chat.
+ * Nor when it is the AI's: the row's author is the account the AI speaks from,
+ * and what became of the job is told through its case (stage 3a).
  */
 export function authorHearsPresses(origin: string | null): boolean {
-  return origin !== 'automation';
+  return origin !== 'automation' && origin !== 'agent';
 }
 
 /**

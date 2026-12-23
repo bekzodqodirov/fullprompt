@@ -190,6 +190,10 @@ describe('the assignee’s buttons, by where the task came from (spec §2, mecha
     expect(flat(buttonsFor('TaskAssigned', p({ origin: 'automation' })))).toEqual(['✅ Bajarildi', '⏰ Muddatni surish']);
   });
 
+  it('a task the AI handed over (stage 3a): 👀 ✅ ⏰, and no 💬 — its author is the AI’s own account', () => {
+    expect(flat(buttonsFor('TaskAssigned', p({ origin: 'agent' })))).toEqual(['👀 Qabul qildim', '✅ Bajarildi', '⏰ Muddatni surish']);
+  });
+
   it('a reminder and an answer carry the same buttons as the assignment', () => {
     for (const type of ['TaskReminder', 'TaskAnswer']) {
       expect(buttonsFor(type, p({ origin: 'hand' }))).toEqual(buttonsFor('TaskAssigned', p({ origin: 'hand' })));
@@ -305,6 +309,8 @@ describe('the assignment’s note (spec §4)', () => {
       expect(assignedNoteLine('sabab', origin), origin).toBe('');
     }
     expect(assignedNoteLine('   ', 'hand')).toBe('');
+    // The AI's own task is the exception (stage 3a): its note is the job itself.
+    expect(assignedNoteLine('+998901234567, zavoddan olib kelish', 'agent')).toBe('\n📝 +998901234567, zavoddan olib kelish');
   });
 
   it('cuts on a word and never through an emoji', () => {
@@ -378,6 +384,7 @@ describe('the calc task’s one link, and who hears a press (telegram-mechanics-
 
   it('a rule’s author hears no press — they never gave this task', () => {
     expect(authorHearsPresses('automation')).toBe(false);
+    expect(authorHearsPresses('agent')).toBe(false);
     for (const origin of ['hand', null, 'calc', 'calc_return', 'promise']) {
       expect(authorHearsPresses(origin), String(origin)).toBe(true);
     }

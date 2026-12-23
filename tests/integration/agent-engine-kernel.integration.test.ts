@@ -750,7 +750,8 @@ describe('openCase — one open case per key per chat', () => {
 
     expect(await openCase(caseInput(peer, anchor, run, Q_MONEY))).toEqual({ ok: false, refusal: 'question_money' });
     expect(await openCase(caseInput(peer, anchor, run, '   '))).toEqual({ ok: false, refusal: 'question_empty' });
-    expect(await openCase(caseInput(peer, anchor, run, Q, { kind: 'complaint' } as unknown as Partial<OpenCaseInput>))).toEqual({
+    // DELIBERATE EDIT (stage 3a kernel): 'complaint' is a kind now — the refusal is pinned on one no list has.
+    expect(await openCase(caseInput(peer, anchor, run, Q, { kind: 'grievance' } as unknown as Partial<OpenCaseInput>))).toEqual({
       ok: false,
       refusal: 'bad_input',
     });

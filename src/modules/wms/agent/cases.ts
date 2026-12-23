@@ -16,12 +16,12 @@ import { OUTBOX_GOING } from './today';
  * later stage opens its cases through this file (3a's complaint and hand-over, stage 2's second «noto‘g‘ri»), so the
  * rules of a case — one open per key per chat, no money in the question, the engine's probe first — are stated once.
  *
- * The kinds the code may WRITE: 1b writes `question`, 1c's act ledger `act`. The database admits two more —
- * `complaint` and `handover`, RESERVED for 3a — and they are absent here on purpose: `openCase` refuses them, and
- * `tests/unit/agent-engine-reserved.test.ts` holds this list against 0159's CHECK (the difference must be exactly the
- * reserved pair), so the stage that takes one moves it here and off the test's list in the same change.
+ * The kinds the code may WRITE: 1b writes `question`, 1c's act ledger `act`, and stage 3a took the two 0159 had
+ * reserved for it — `complaint` (P5) and `handover` (P3). `tests/unit/agent-engine-reserved.test.ts` holds this list
+ * against the database's CHECK. Only a `question` is answered by words that go to the customer (`storeCaseAnswer`) and
+ * settled by a person's own line (`closeCasesPersonAnswered`): the other three end by their own doors.
  */
-export const CASE_KINDS = ['question', 'act'] as const;
+export const CASE_KINDS = ['question', 'act', 'complaint', 'handover'] as const;
 export type CaseKind = (typeof CASE_KINDS)[number];
 
 /**
