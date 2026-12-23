@@ -12,13 +12,11 @@ vi.mock('@/modules/platform/jobs/boss', async (importOriginal) => ({
   },
 }));
 
-import { eq, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { db } from '@/modules/platform/db/client';
-import { agentCases, tasks } from '@/modules/platform/db/schema';
-import { agentPress, agentText } from '@/modules/wms/agent/bot-door';
-import { inboxPress } from '@/modules/wms/agent/inbox-door';
-import { myQuestions } from '@/modules/wms/agent/my-questions';
-import { agentStory, ask, compose, silent, storyAt, storyDay } from '../fixtures/agent-story';
+import { tasks } from '@/modules/platform/db/schema';
+import { agentText } from '@/modules/wms/agent/bot-door';
+import { agentStory, ask, compose, storyAt, storyDay } from '../fixtures/agent-story';
 
 const s = agentStory(queued, 'R3');
 const DAY = storyDay();
@@ -57,7 +55,6 @@ const asks = (question: string, topic: string, tail = 'Hozir bilib beraman.') =>
 const says = (text: string, extra: Record<string, unknown> = {}) => s.model([[compose(text, extra)]]);
 const only = async () => (await s.cases())[0]!;
 const heard = () => s.sent.map((m) => m.body);
-const buttons = (p: { payload: Record<string, unknown> } | null) => JSON.stringify(p?.payload ?? {});
 
 
 describe('a colleague corrects himself', () => {
