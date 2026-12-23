@@ -8,9 +8,10 @@ import { clearPauseAction } from '@/modules/wms/agent/web-actions';
  * «Tekshirdim, qayta yoqish» (review regression-11, his Q13 ⭐): a paused
  * Telegram account sends nothing — human replies included — until a person
  * who looked says so. Drawn for that account's manager and the super_admin
- * role; the service asks the same door again.
+ * role; the service asks the same door again. A FROZEN account asks harder: Telegram lets it write nothing until the
+ * appeal is granted, and a number pressed on early only fails every customer again.
  */
-export function ClearPauseButton({ accountId }: { accountId: string }) {
+export function ClearPauseButton({ accountId, frozen = false }: { accountId: string; frozen?: boolean }) {
   const t = useTranslations('crm');
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -21,7 +22,7 @@ export function ClearPauseButton({ accountId }: { accountId: string }) {
         disabled={pending}
         data-testid="pause-clear"
         onClick={() => {
-          if (!window.confirm(t('pauseClearConfirm'))) return;
+          if (!window.confirm(frozen ? t('pauseClearFrozenConfirm') : t('pauseClearConfirm'))) return;
           start(async () => {
             const res = await clearPauseAction(accountId);
             setError(res.ok ? null : res.error === 'not_paused' ? t('pauseAlreadyCleared') : t('pauseClearRefused'));

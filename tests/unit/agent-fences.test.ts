@@ -162,6 +162,7 @@ describe('a purged chat takes every agent copy with it (review leak-9)', () => {
       AgentCapReached: "the day's cap — no customer in it",
       AgentForcedOff: 'the account switched itself off — no customer in it',
       TgAccountPaused: 'the account was limited — no customer in it',
+      AgentAccountState: 'the AI’s number is limited, frozen or gone and what to do about it — no customer in it (stage 7)',
       AgentTariffNotice: 'the website table runs out and the China column is his to vouch for (0148, §1.6) — no customer in it',
       // Stage 1a (0151, §4.5): three lines that count and link to the page — never a customer's name, text or phone
       // (leak-13), so one text serves every recipient and no chat is quoted. `AgentSignal` names a chat's lead and is

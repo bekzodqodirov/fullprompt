@@ -434,6 +434,17 @@ docker compose exec -T postgres psql -U gsr -d gsr -c "UPDATE agent_outbox SET s
 
 0159 ni va uning jurnaldagi qatorini o‘chirmang: u faqat qo‘shadi, eski versiya uni ko‘rmaydi.
 
+## AI raqamining holati va zaxira (2026-12-23, 0161) — tekshiruv tartibi
+
+Migratsiya: **0161**, son **162**; `/api/version` BUGUNGI vaqtni ko‘rsatsin. tg-listen ham qayta qurilsin (buyruq yuqoridagi bilan bir xil).
+
+1. «AI sotuvchi» → «Kim javob beradi»: «AI raqamining telefoni kimda» va «Zaxira telefoni kimda» qatorlarini to‘ldiring.
+   Bo‘sh tursa, xabar rahbar va o‘rinbosarga boradi.
+2. «AI sotuvchi» → «Sozlamalar»: «Raqam holati» va «Zaxira raqam» ko‘rinishi kerak. Raqam soz bo‘lsa, holat tugmalari chiqmaydi.
+3. Zaxira raqam faqat kuzatiladi: AI undan yozmaydi va o‘tkazish tugmasi hali yo‘q.
+
+Orqaga qaytish xavfsiz: eski versiya bu jadvalni o‘qimaydi. 0161 ni va uning jurnaldagi qatorini o‘chirmang.
+
 ## Fayllar darhol yuklanadi (2026-12-22, migratsiyasiz) — tekshiruv tartibi
 
 O‘zining migratsiyasi YO‘Q; pastdagi 0155, 0156 va «Lenta»ning 0157 migratsiyasi bilan birga chiqadi, son **158** bo‘ladi. Kod yangilanishi: `curl -s https://gsrwms.uz/api/version` BUGUNGI vaqtni

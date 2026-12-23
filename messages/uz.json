@@ -780,16 +780,16 @@
       "agent_work_days": "Ish kunlari, «1-6» ko‘rinishida: 1 — dushanba … 7 — yakshanba. Dam olish kuni kelgan karta rahbarga darhol boradi, o‘rinbosarga esa keyingi ish kunida; AI mijozlarga har kuni javob beradi. /suhbatlar/ai da o‘zgartiriladi",
       "agent_turn_max_parts": "AI bitta javobda ko‘pi bilan nechta xabar yuboradi (AI matni, tayyor matn va kutish xabari birga sanaladi). 1 dan 3 gacha; 1 — har doim bitta xabar. /suhbatlar/ai da o‘zgartiriladi",
       "agent_holding_on": "Kutish xabari: AI xodimdan so‘raganda mijozga «Savolingizni aniqlashtiryapman — javobini shu yerga yozaman.» o‘zi borsinmi (faqat «O‘zi yuborish» yoqilgan ish raqamida; vaqt va’da qilinmaydi). /suhbatlar/ai da o‘zgartiriladi",
-      "agent_won_ownership": "AI olib kelgan mijoz kimniki: seller — AI oddiy sotuvchidek hisoblanadi; company — kompaniyaniki (KPI, reyting va to‘lovga kirmaydi); handover — kompaniyaniki, birinchi prixoddan keyin mijoz tanlangan xodimga o‘tadi. /suhbatlar/ai/egalik da o‘zgartiriladi",
-      "agent_big_customer_m3_month": "Katta mijoz: AI mijozining shu oydagi yuki shuncha kub yoki ko‘p bo‘lsa, yoki butun fura bersa, xodimga o‘tkazilsinmi deb so‘raladi; 0 — hech qachon so‘ralmaydi. 0 dan 10000 gacha. /suhbatlar/ai/egalik da o‘zgartiriladi",
-      "agent_seat_pay": "AI o‘rnining KPI si: pay — boshqa sotuvchilardek to‘lanadi; shown — hisoblanadi va ko‘rinadi, lekin to‘lanmaydi. /suhbatlar/ai/egalik da o‘zgartiriladi",
       "upsale_seller_pct": "Sotuvchiga upsalening necha foizi beriladi (1–100). O‘zgartirilsa, to‘lanmagan ulushlar yangi foiz bilan hisoblanadi, to‘langanlariga tegilmaydi.",
       "upsale_seller_pct_from": "Foiz qaysi kundan boshlanadi (YYYY-MM-DD). Shu kundan oldin berilgan takliflar 100% bilan qoladi. Bo‘sh — hamma to‘lanmagan takliflarga.",
       "agent_read_files": "AI mijoz yuborgan rasm, PDF va Excelni o‘qisinmi. O‘qiganini mijozga ko‘rsatib «to‘g‘rimi?» deb so‘raydi, mijoz «ha» demaguncha raqamlar narxga ishlatilmaydi. Dastur (exe), arxiv va makrosli fayllar hech qachon ochilmaydi. /suhbatlar/ai da o‘zgaradi",
       "agent_read_daily_limit": "AI bir kunda ko‘pi bilan nechta fayl o‘qiydi (oddiy Excel bepul va sanalmaydi). 0 — o‘qimaydi. /suhbatlar/ai da o‘zgaradi",
       "agent_read_heavy_daily_limit": "Shundan nechtasini kuchli (qimmatroq) o‘quvchi qayta ko‘radi. /suhbatlar/ai da o‘zgaradi",
       "agent_read_chat_daily_limit": "Bitta mijozdan bir kunda ko‘pi bilan nechta fayl o‘qiladi. /suhbatlar/ai da o‘zgaradi",
-      "agent_read_first_tier": "Rasm va PDFni birinchi bo‘lib qaysi o‘quvchi ko‘radi: fast — tez, heavy — kuchli. /suhbatlar/ai da o‘zgaradi"
+      "agent_read_first_tier": "Rasm va PDFni birinchi bo‘lib qaysi o‘quvchi ko‘radi: fast — tez, heavy — kuchli. /suhbatlar/ai da o‘zgaradi",
+      "agent_won_ownership": "AI olib kelgan mijoz kimniki: seller — AI oddiy sotuvchidek hisoblanadi; company — kompaniyaniki (KPI, reyting va to‘lovga kirmaydi); handover — kompaniyaniki, birinchi prixoddan keyin mijoz tanlangan xodimga o‘tadi. /suhbatlar/ai/egalik da o‘zgartiriladi",
+      "agent_big_customer_m3_month": "Katta mijoz: AI mijozining shu oydagi yuki shuncha kub yoki ko‘p bo‘lsa, yoki butun fura bersa, xodimga o‘tkazilsinmi deb so‘raladi; 0 — hech qachon so‘ralmaydi. 0 dan 10000 gacha. /suhbatlar/ai/egalik da o‘zgartiriladi",
+      "agent_seat_pay": "AI o‘rnining KPI si: pay — boshqa sotuvchilardek to‘lanadi; shown — hisoblanadi va ko‘rinadi, lekin to‘lanmaydi. /suhbatlar/ai/egalik da o‘zgartiriladi"
     },
     "driverApp": "Haydovchi ilovasi",
     "callsApp": "Qo'ng'iroq ilovasi",
@@ -826,11 +826,11 @@
     "badValueTurnParts": "Qiymat noto‘g‘ri — 1 dan 3 gacha butun son yozing. Hech narsa saqlanmadi.",
     "badValueReadTier": "Qiymat noto‘g‘ri — fast yoki heavy yozing. Hech narsa saqlanmadi.",
     "badValueReadLimit": "Qiymat noto‘g‘ri — butun son yozing. Hech narsa saqlanmadi.",
+    "badValuePercent": "1 dan 100 gacha butun son yozing, masalan 50.",
+    "badValueDay": "Sanani YYYY-MM-DD ko‘rinishida yozing yoki bo‘sh qoldiring.",
     "badValueOwnership": "Qiymat noto‘g‘ri — seller, company yoki handover yozing. Hech narsa saqlanmadi.",
     "badValueBigCustomer": "Qiymat noto‘g‘ri — 0 dan 10000 gacha butun son yozing (oyiga kub); 0 — so‘ralmaydi. Hech narsa saqlanmadi.",
-    "badValueSeatPay": "Qiymat noto‘g‘ri — pay yoki shown yozing. Hech narsa saqlanmadi.",
-    "badValuePercent": "1 dan 100 gacha butun son yozing, masalan 50.",
-    "badValueDay": "Sanani YYYY-MM-DD ko‘rinishida yozing yoki bo‘sh qoldiring."
+    "badValueSeatPay": "Qiymat noto‘g‘ri — pay yoki shown yozing. Hech narsa saqlanmadi."
   },
   "audit": {
     "title": "Audit jurnali",
@@ -3210,7 +3210,8 @@
     "stageSettingBad": "Bunday sozlama yo'q.",
     "stageSettingNotOpen": "Faqat faol, ochiq bosqichni tanlash mumkin.",
     "stageSettingOrder": "«AI narx aytdi» bosqichi «AI birinchi javob berdi»dan keyin turishi kerak.",
-    "feedReturned": "hammasi qaytarildi"
+    "feedReturned": "hammasi qaytarildi",
+    "pauseClearFrozenConfirm": "Raqam MUZLATILGAN. Telegram’dagi murojaat (Appeal) qabul qilinib, muzlatish olib tashlanganini telefonda o‘zingiz ko‘rdingizmi? Hali olib tashlanmagan bo‘lsa, qayta yoqmang."
   },
   "navShort": {
     "home": "Bosh",
@@ -7203,6 +7204,10 @@
       "case_masked": "Javobda «(narx — suhbatda)» belgisi qoldi — narxning o‘zini yozing.",
       "case_answered": "Bu savolga javob allaqachon olingan — AI mijozga yozmoqda.",
       "case_over": "Bu savol endi faol emas.",
+      "account_not_paused": "Raqamda hozir bunday muammo yo‘q — sahifani yangilang.",
+      "account_bad_date": "Cheklov tugaydigan sanani tekshiring: bugundan boshlab, bir yil ichida.",
+      "not_candidate": "Bu odamni zaxira qilib bo‘lmaydi: raqami ulangan, «Ish raqami» belgilangan va AI’ning o‘z raqami bo‘lmasligi kerak.",
+      "bad_ramp": "1 dan {max} gacha butun son yozing.",
       "bad_ownership": "Ro‘yxatdan birini tanlang.",
       "bad_big_customer": "Butun son yozing — 0 dan {max} gacha (kub)."
     },
@@ -7318,18 +7323,21 @@
     "topic": {
       "supervisor": "Rahbar va o‘rinbosar",
       "big_cargo": "Katta yuk signali",
+      "seat_phone": "AI raqami SIM va telefoni kimda",
+      "reserve_phone": "Zaxira raqam SIM va telefoni kimda",
       "handover_seller": "AI mijozlari kimga beriladi",
       "big_customer": "Katta mijoz kimga o‘tadi"
     },
     "topicHint": {
       "supervisor": "Ertalabki hisobot, kunlik tekshiruv va «AI javob bermayapti» ogohlantirishi shularga boradi. Birinchi — rahbar, ikkinchi — o‘rinbosar.",
       "big_cargo": "Mijoz katta yuk desa (sozlamadagi kubdan ko‘p yoki «fura»), shularga xabar boradi — mijozning so‘zlarisiz.",
+      "seat_phone": "Telegram raqamni cheklasa yoki seans uzilsa, nima qilish kerakligi shu odamga ham yoziladi.",
+      "reserve_phone": "Zaxira raqam SIM kartasi va telefoni kimda turibdi.",
       "handover_seller": "«AI mijozlari kimniki» da «Xodimga topshiriladi» tanlansa, AI olib kelgan mijoz birinchi yukidan keyin shulardan biriga navbat bilan o‘tadi.",
       "big_customer": "AI mijozi katta bo‘lsa, rahbardan «birinchi odamga o‘tkazilsinmi?» deb so‘raladi."
     },
     "kimgaHint": "Har bir mavzu uchun xodimlarni tartib bilan tanlang — birinchi tanlangan birinchi o‘rinda. Hech kim tanlanmasa, xabar quyida yozilganlarga boradi.",
     "kimgaUnset": "belgilanmagan — hozir: {names} ({source})",
-    "kimgaNobody": "hech kim — mijoz AIda qoladi",
     "kimgaSource": {
       "supervisor": "rahbar va o‘rinbosar",
       "alarm": "AI egasi va super adminlar"
@@ -7414,6 +7422,50 @@
     "acts": {
       "askOwner": "Rahbardan so‘rash"
     },
+    "account": {
+      "title": "AI raqami holati",
+      "say": "Telefonda nima ko‘rdingiz?",
+      "pick": "— tanlang —",
+      "until": "Cheklov qaysi kungacha",
+      "quietUntil": "{day} gacha bu raqam yangi odamga birinchi bo‘lib yozmaydi.",
+      "state": {
+        "ok": "joyida",
+        "signed_out": "Telegram’dan chiqib ketgan",
+        "limited": "cheklangan",
+        "frozen": "muzlatilgan",
+        "banned": "yopilgan"
+      },
+      "step": {
+        "signed_out": "SIM turgan telefon yoqilganini tekshiring va «Suhbatlar → Ulash» orqali raqamni qayta ulang.",
+        "limited": "Telefonda Telegram’dagi @SpamBot’ga yozing, cheklov qachon tugashini ko‘ring va shu yerga yozing. Tugagach «Tekshirdim, qayta yoqish»ni bosing va AI’ni yoqing.",
+        "frozen": "Bu raqamdan yozib bo‘lmaydi. Telefonda Telegram ilovasini ochib, «Appeal» orqali murojaat qiling. Muzlatish olib tashlanmaguncha qayta yoqmang.",
+        "banned": "Raqamni Telegram yopgan, uni qayta ulab bo‘lmaydi. Mijozlarga sotuvchilar o‘z raqamidan yozsin."
+      }
+    },
+    "reserve": {
+      "title": "Zaxira raqam",
+      "hint": "AI raqamiga biror narsa bo‘lsa kerak bo‘ladigan ikkinchi raqam. Hozir u faqat kuzatiladi: mijozga yozmaydi va javob bermaydi.",
+      "pick": "Zaxira raqam kimda",
+      "nobody": "— hech kim —",
+      "noCandidates": "Hozir mos raqam yo‘q. Avval ikkinchi SIM’ni xodim sifatida «Suhbatlar → Ulash» orqali ulang va «Ish raqami»ni belgilang.",
+      "ramp": "Dastlabki 14 kun kuniga ko‘pi bilan nechta javob",
+      "rampHint": "Yangi raqam birdan ko‘p yozsa, Telegram uni cheklashi mumkin. 1 dan {max} gacha.",
+      "checked": "📱 Telefon yoqiq, SIM to‘langan",
+      "neverChecked": "Telefon va SIM hali tekshirilmagan.",
+      "checkedToday": "Telefon va SIM bugun tekshirilgan.",
+      "checkedAgo": "Telefon va SIM {days} kun oldin tekshirilgan.",
+      "needTitle": "AI’ni zaxira raqamga o‘tkazish hozircha yopiq:",
+      "need": {
+        "conversations_not_ready": "Tizim hali ikki raqamdagi suhbatlarni ajrata olmaydi. Bu keyingi bosqichda ochiladi.",
+        "no_reserve": "Zaxira raqam tanlanmagan.",
+        "signed_out": "Zaxira raqam Telegram’dan chiqib ketgan — qayta ulang.",
+        "quiet": "Zaxira raqamdan anchadan beri aloqa yo‘q.",
+        "paused": "Zaxira raqam Telegram tomonidan cheklangan.",
+        "not_work": "Zaxira raqamda «Ish raqami» belgilanmagan.",
+        "no_handle": "Zaxira raqamda @username yo‘q yoki hali tekshirilmagan."
+      }
+    },
+    "kimgaNobody": "hech kim — mijoz AIda qoladi",
     "egalik": {
       "title": "AI mijozlari kimniki",
       "subtitle": "KPI, reyting va mijozni xodimga topshirish",

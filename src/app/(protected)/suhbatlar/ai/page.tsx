@@ -19,7 +19,7 @@ import {
   type AgentNightPrices,
   type AviaDays,
 } from '@/modules/platform/settings/service';
-import { agentRunning, mayRunAgent, readAgentConfig, type AgentConfig } from '@/modules/wms/agent/config';
+import { agentAccountsReady, agentRunning, mayRunAgent, readAgentConfig, type AgentConfig } from '@/modules/wms/agent/config';
 import { LESSON_LIMITS } from '@/modules/wms/agent/lesson-rules';
 import { webLessons } from '@/modules/wms/agent/lessons';
 import { AGENT_LIMITS, HUMAN_TAKEOVER_HOURS } from '@/modules/wms/agent/limits';
@@ -105,6 +105,7 @@ import { HoldingForm, ReadSettingsForm, TurnPartsForm } from './signal-ui';
 import { readPanel } from '@/modules/wms/agent/read-store';
 import { readClientAiContact } from '@/modules/wms/agent/seat-contact';
 import { ClientContactToggle } from './client-contact';
+import { AccountStateSection, ReserveSection } from './account-section';
 
 /**
  * The AI sotuvchi's page (docs/AI-SOTUVCHI.md §17.12, review build-13): ONE
@@ -341,7 +342,7 @@ export default async function AgentPage({ searchParams }: { searchParams: Promis
             {owner.pauseReason ? ` — ${owner.pauseReason}` : ''} · {tashkentWhen(owner.pausedAt)}
           </p>
           {(actor.id === config.ownerUserId || actor.roles.includes('super_admin')) && (
-            <ClearPauseButton accountId={owner.accountId} />
+            <ClearPauseButton accountId={owner.accountId} frozen={owner.pausedKind === 'frozen'} />
           )}
         </div>
       )}
@@ -858,6 +859,8 @@ async function SettingsSection({
       )}
 
       <PersonaSection t={t} superAdmin={superAdmin} />
+      <AccountStateSection t={t} holderId={config.ownerUserId} mayState={superAdmin || actor.id === config.ownerUserId} />
+      {superAdmin && <ReserveSection t={t} ready={await agentAccountsReady()} now={new Date()} />}
 
       <section className="card space-y-2" data-testid="agent-today">
         <h2 className="section-title">{t('todayTitle')}</h2>

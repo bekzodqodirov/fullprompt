@@ -12,7 +12,10 @@ import {
   AGENT_SECTIONS,
   AUTO_DISARM_KEYS,
   CATEGORY_KEYS,
+  ACCOUNT_STATE_KEYS,
+  ACCOUNT_STEP_KEYS,
   ERROR_KEYS,
+  RESERVE_NEED_KEYS,
   NIGHT_PRICE_KEYS,
   PAUSE_KIND_KEYS,
   SCOPE_KEYS,
@@ -51,6 +54,10 @@ const MAPS: Record<string, Record<string, string>> = {
   SOURCE_KEYS,
   // Stage 1a: the night choice's three sentences (his 4 a).
   NIGHT_PRICE_KEYS,
+  // Stage 7: the number's state, its cure, and what stands before a move to the reserve.
+  ACCOUNT_STATE_KEYS,
+  ACCOUNT_STEP_KEYS,
+  RESERVE_NEED_KEYS,
 };
 
 describe('the AI sotuvchi page’s runtime labels', () => {

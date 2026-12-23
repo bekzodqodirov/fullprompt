@@ -780,16 +780,16 @@
       "agent_work_days": "工作日，格式为「1-6」：1 — 星期一 … 7 — 星期日。休息日的卡片立即发给负责人，副手则在下一个工作日收到；AI 每天都回复客户。在 /suhbatlar/ai 修改",
       "agent_turn_max_parts": "AI 一次回复最多发送几条消息（AI 正文、现成文本和等待消息一起计算）。1 至 3；1 — 始终一条消息。在 /suhbatlar/ai 修改",
       "agent_holding_on": "等待消息：AI 询问同事时，是否自动告诉客户正在确认、答案会写在这里（仅限已开启「自动发送」的工作号码；不承诺时间）。在 /suhbatlar/ai 修改",
-      "agent_won_ownership": "AI 带来的客户归谁：seller — AI 视同普通销售；company — 归公司（不计 KPI、排名和发放）；handover — 归公司，首次收货后转给指定员工。在 /suhbatlar/ai/egalik 修改",
-      "agent_big_customer_m3_month": "大客户：AI 客户当月货量达到该立方数或发整车时，会询问是否转给员工；0 — 从不询问。范围 0 至 10000。在 /suhbatlar/ai/egalik 修改",
-      "agent_seat_pay": "AI 岗位的 KPI：pay — 与其他销售一样发放；shown — 计算并显示，但不发放。在 /suhbatlar/ai/egalik 修改",
       "upsale_seller_pct": "销售获得加价的百分比（1–100）。修改后未支付的提成会重新计算，已支付的不变。",
       "upsale_seller_pct_from": "比例生效日期（YYYY-MM-DD）。此前的报价仍按 100%。留空表示适用于所有未支付的报价。",
       "agent_read_files": "AI 是否读取客户发送的照片、PDF 和 Excel。AI 会把读到的内容给客户确认，客户回复「是」之前，数字不会用于报价。程序（exe）、压缩包和带宏的文件永远不会打开。在 /suhbatlar/ai 修改",
       "agent_read_daily_limit": "AI 每天最多读取多少个文件（简单的 Excel 免费且不计入）。0 — 不读取。在 /suhbatlar/ai 修改",
       "agent_read_heavy_daily_limit": "其中最多多少个可由更强（更贵）的模型重读。在 /suhbatlar/ai 修改",
       "agent_read_chat_daily_limit": "每位客户每天最多读取多少个文件。在 /suhbatlar/ai 修改",
-      "agent_read_first_tier": "照片和 PDF 先由哪个模型读取：fast 或 heavy。在 /suhbatlar/ai 修改"
+      "agent_read_first_tier": "照片和 PDF 先由哪个模型读取：fast 或 heavy。在 /suhbatlar/ai 修改",
+      "agent_won_ownership": "AI 带来的客户归谁：seller — AI 视同普通销售；company — 归公司（不计 KPI、排名和发放）；handover — 归公司，首次收货后转给指定员工。在 /suhbatlar/ai/egalik 修改",
+      "agent_big_customer_m3_month": "大客户：AI 客户当月货量达到该立方数或发整车时，会询问是否转给员工；0 — 从不询问。范围 0 至 10000。在 /suhbatlar/ai/egalik 修改",
+      "agent_seat_pay": "AI 岗位的 KPI：pay — 与其他销售一样发放；shown — 计算并显示，但不发放。在 /suhbatlar/ai/egalik 修改"
     },
     "driverApp": "司机应用",
     "callsApp": "通话应用",
@@ -826,11 +826,11 @@
     "badValueTurnParts": "值无效 — 请填写 1 至 3 的整数。未保存任何内容。",
     "badValueReadTier": "数值不正确 — 请输入 fast 或 heavy。未保存任何内容。",
     "badValueReadLimit": "数值不正确 — 请输入整数。未保存任何内容。",
+    "badValuePercent": "请输入 1 到 100 的整数，例如 50。",
+    "badValueDay": "请按 YYYY-MM-DD 输入日期，或留空。",
     "badValueOwnership": "值无效 — 请填写 seller、company 或 handover。未保存任何内容。",
     "badValueBigCustomer": "值无效 — 请填写 0 至 10000 的整数（每月立方米）；0 表示不询问。未保存任何内容。",
-    "badValueSeatPay": "值无效 — 请填写 pay 或 shown。未保存任何内容。",
-    "badValuePercent": "请输入 1 到 100 的整数，例如 50。",
-    "badValueDay": "请按 YYYY-MM-DD 输入日期，或留空。"
+    "badValueSeatPay": "值无效 — 请填写 pay 或 shown。未保存任何内容。"
   },
   "audit": {
     "title": "审计日志",
@@ -3210,7 +3210,8 @@
     "stageSettingBad": "没有这个设置。",
     "stageSettingNotOpen": "只能选择启用的开放阶段。",
     "stageSettingOrder": "「AI 已报价」必须在「AI 首次回复」之后。",
-    "feedReturned": "已全部退回"
+    "feedReturned": "已全部退回",
+    "pauseClearFrozenConfirm": "该号码已被冻结。您是否已在手机上确认申诉（Appeal）通过且冻结已解除？如果还没有，请不要重新启用。"
   },
   "navShort": {
     "home": "首页",
@@ -7203,6 +7204,10 @@
       "case_masked": "答案中仍有「(narx — suhbatda)」标记——请直接写价格。",
       "case_answered": "该问题已有答案——AI 正在回复客户。",
       "case_over": "该问题已不再有效。",
+      "account_not_paused": "该号码目前没有这个问题，请刷新页面。",
+      "account_bad_date": "请检查限制结束日期：从今天起一年以内。",
+      "not_candidate": "此人不能作为备用：号码必须已连接、标记为工作号码，并且不是 AI 自己的号码。",
+      "bad_ramp": "请输入 1 到 {max} 的整数。",
       "bad_ownership": "请选择一个选项。",
       "bad_big_customer": "请输入整数 — 0 至 {max}（立方米）。"
     },
@@ -7318,18 +7323,21 @@
     "topic": {
       "supervisor": "负责人和副手",
       "big_cargo": "大货提醒",
+      "seat_phone": "AI 号码的 SIM 卡和手机由谁保管",
+      "reserve_phone": "备用号码的 SIM 卡和手机由谁保管",
       "handover_seller": "AI 的客户转给谁",
       "big_customer": "大客户转给谁"
     },
     "topicHint": {
       "supervisor": "他们会收到早间报告、每日检查和「AI 未回复」提醒。第一位是负责人，第二位是副手。",
       "big_cargo": "客户提到大货（超过设置的立方数或「整车」）时通知他们 — 不含客户原话。",
+      "seat_phone": "如果 Telegram 限制该号码或会话中断，也会通知此人该怎么做。",
+      "reserve_phone": "备用号码的 SIM 卡和手机在谁那里。",
       "handover_seller": "当“AI 的客户归谁”选择“转给员工”时，AI 带来的客户在首批货物到仓后，轮流转给其中一人。",
       "big_customer": "AI 的客户变成大客户时，会询问负责人是否转给名单中的第一位。"
     },
     "kimgaHint": "为每个主题按顺序选择员工 — 先选的排第一。若未选任何人，消息发给下方列出的人。",
     "kimgaUnset": "未指定 — 当前：{names}（{source}）",
-    "kimgaNobody": "无人 — 客户仍归 AI",
     "kimgaSource": {
       "supervisor": "负责人和副手",
       "alarm": "AI 账号持有人和超级管理员"
@@ -7414,6 +7422,50 @@
     "acts": {
       "askOwner": "询问负责人"
     },
+    "account": {
+      "title": "AI 号码状态",
+      "say": "您在手机上看到了什么？",
+      "pick": "— 请选择 —",
+      "until": "限制到哪一天",
+      "quietUntil": "在 {day} 之前，该号码不会主动给新客户发消息。",
+      "state": {
+        "ok": "正常",
+        "signed_out": "已退出 Telegram",
+        "limited": "受限制",
+        "frozen": "已冻结",
+        "banned": "已关闭"
+      },
+      "step": {
+        "signed_out": "请确认装有 SIM 卡的手机已开机，并通过“聊天 → 连接”重新连接该号码。",
+        "limited": "请在手机上给 Telegram 的 @SpamBot 发消息，查看限制何时结束并填在这里。之后点击“已检查，重新开启”，再打开 AI。",
+        "frozen": "该号码无法发消息。请在手机上打开 Telegram 并通过“Appeal”申诉。冻结解除前请勿重新启用。",
+        "banned": "Telegram 已关闭该号码，无法重新连接。请销售用自己的号码联系客户。"
+      }
+    },
+    "reserve": {
+      "title": "备用号码",
+      "hint": "AI 号码出问题时使用的第二个号码。目前只监控它：不会给客户发消息，也不会回复。",
+      "pick": "备用号码在谁那里",
+      "nobody": "— 无 —",
+      "noCandidates": "目前没有合适的号码。请先以员工身份连接第二张 SIM 卡（聊天 → 连接），并标记为工作号码。",
+      "ramp": "前 14 天每天最多回复数",
+      "rampHint": "新号码突然发送太多消息，Telegram 可能会限制它。1 到 {max}。",
+      "checked": "📱 手机已开机，SIM 已缴费",
+      "neverChecked": "手机和 SIM 卡尚未检查。",
+      "checkedToday": "手机和 SIM 卡今天检查过。",
+      "checkedAgo": "手机和 SIM 卡在 {days} 天前检查过。",
+      "needTitle": "暂时不能把 AI 切换到备用号码：",
+      "need": {
+        "conversations_not_ready": "系统还不能区分两个号码上的聊天，下一阶段才会开放。",
+        "no_reserve": "尚未选择备用号码。",
+        "signed_out": "备用号码已退出 Telegram，请重新连接。",
+        "quiet": "备用号码已有一段时间没有响应。",
+        "paused": "备用号码被 Telegram 限制。",
+        "not_work": "备用号码未标记为工作号码。",
+        "no_handle": "备用号码没有 @username，或尚未验证。"
+      }
+    },
+    "kimgaNobody": "无人 — 客户仍归 AI",
     "egalik": {
       "title": "AI 的客户归谁",
       "subtitle": "KPI、排名以及把客户交给员工",

@@ -22,6 +22,23 @@ deploydan keyin ham bugungidek qoladi.
 
 Qilinmadi: AI ning aytgan narxlari, huquqlari va rejasi bo'yicha raqamlar — ular boshqa bosqichlar bilan qo'shiladi.
 
+## 2026-12-23 — AI raqamining holati va zaxira raqam (7-bosqichning birinchi qismi)
+
+So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil».
+
+**Migratsiya 0161**: son **162**. `/api/version` bugungi vaqtni ko'rsatishi va **tg-listen qayta qurilishi** shart.
+
+- **Telegram AI raqamini cheklasa, muzlatsa yoki yopsa**, xabarda endi nima bo'lgani va nima qilish kerakligi qadamma-qadam
+  yoziladi. Xabar SIM turgan telefon egasiga ham boradi. Bitta voqea haqida bir odamga bitta xabar.
+- **«AI sotuvchi → Sozlamalar → Raqam holati»**: telefonda @SpamBot aytgan sanani yozib qo'yasiz. Sahifa raqam qaysi
+  kungacha notanishlarga birinchi yozmasligini ko'rsatadi (cheklov tugagach yana bir hafta).
+- **«Zaxira raqam»**: ikkinchi raqamni tanlaysiz, sistema uning ulanib turganini kuzatadi va telefoni oxirgi marta qachon
+  tekshirilganini yozib boradi. Zaxira raqam hech kimga yozmaydi va javob bermaydi.
+- **«Kim javob beradi»** bo'limiga ikkita yangi qator qo'shildi: AI raqamining telefoni kimda va zaxira telefoni kimda.
+
+Qilinmadi: AI'ni zaxira raqamga o'tkazish tugmasi. U 1c bosqichi tayyor bo'lgach ochiladi, chunki hozir AI ikki raqamdagi
+suhbatlarni farqlay olmaydi. Sistema raqamni hech qachon o'zi almashtirmaydi.
+
 ## 2026-12-23 — AI sotuvchi rasm, PDF va Excelni o'qiydi
 
 So'rovingiz: «ha ovozli habar rasim va filelarni oqishi menga muhuim. exe filelarni ochmasin».

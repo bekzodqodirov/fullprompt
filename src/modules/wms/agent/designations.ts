@@ -32,6 +32,9 @@ import { AGENT_CONFIG_AUDIT_ID, agentToliq1aReady, agentToliq1aReadyOn, mayGover
 export const AGENT_TOPICS = {
   supervisor: { label: 'topic.supervisor', hint: 'topicHint.supervisor' },
   big_cargo: { label: 'topic.big_cargo', hint: 'topicHint.big_cargo' },
+  // Stage 7 (P3, P4): who holds the phone and the SIM of the AI's number, and of the reserve.
+  seat_phone: { label: 'topic.seat_phone', hint: 'topicHint.seat_phone' },
+  reserve_phone: { label: 'topic.reserve_phone', hint: 'topicHint.reserve_phone' },
   // Stage 5 P5 «Egalik»: both are read as the topic's OWN rows — who becomes a customer's seller is a right.
   handover_seller: { label: 'topic.handover_seller', hint: 'topicHint.handover_seller', rowsOnly: true },
   big_customer: { label: 'topic.big_customer', hint: 'topicHint.big_customer', rowsOnly: true },
