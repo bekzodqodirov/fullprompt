@@ -1,3 +1,5 @@
+import { COMPANY_SEAT_NAME } from '../staff/celebrate-text';
+import { seatLeftOut } from '../staff/seat-mode';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '@/modules/platform/db/client';
 import { withoutJit } from '@/modules/platform/db/no-jit';
@@ -227,6 +229,10 @@ export async function sellerPerformanceAll(period: {
         row.managerActive = n.active;
       }
     }
+    // Under «kompaniyaniki» / «topshiriladi» the seat's cargo is nobody's result (his 31 c): the money stays where it
+    // was stamped, or the totals would lose it, and the row says whose it is.
+    const company = byManager.get((await seatLeftOut()) ?? null);
+    if (company?.managerId) company.managerName = COMPANY_SEAT_NAME;
   }
 
   const rows = [...byManager.values()]

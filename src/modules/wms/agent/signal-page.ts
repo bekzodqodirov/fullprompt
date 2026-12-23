@@ -7,7 +7,7 @@ import { canLogInSql } from '../../platform/users/login';
 import { mayTuneAuto } from './auto-send';
 import { readBigCargoSettings, type BigCargoSettings } from './big-cargo';
 import { agentToliq1aReady, mayGovernAgent, type AgentConfig } from './config';
-import { AGENT_TOPIC_KEYS, DESIGNATION_MAX, designatedRows, designation, type AgentTopic, type DesignationSource } from './designations';
+import { AGENT_TOPIC_KEYS, DESIGNATION_MAX, designatedRows, designation, topicRowsOnly, type AgentTopic, type DesignationSource } from './designations';
 import { readLivenessMinutes } from './liveness';
 import { agentPageReaders } from './signals';
 
@@ -84,7 +84,7 @@ export async function kimgaPanel(viewer: { id: string; roles: readonly string[] 
   const stored = new Map<AgentTopic, string[]>();
   for (const topic of AGENT_TOPIC_KEYS) stored.set(topic, (await designatedRows(topic, db)).map((r) => r.userId));
   const fallbacks = new Map<AgentTopic, { userIds: string[]; source: DesignationSource }>();
-  for (const topic of AGENT_TOPIC_KEYS) if (stored.get(topic)!.length === 0) fallbacks.set(topic, await designation(topic));
+  for (const topic of AGENT_TOPIC_KEYS) if (stored.get(topic)!.length === 0 && !topicRowsOnly(topic)) fallbacks.set(topic, await designation(topic));
   const everybody = [...new Set([...[...stored.values()].flat(), ...[...fallbacks.values()].flatMap((f) => f.userIds)])];
   const holderId = config?.ownerUserId ?? null;
   const [names, reach, readers, candidates, holderReach] = await Promise.all([

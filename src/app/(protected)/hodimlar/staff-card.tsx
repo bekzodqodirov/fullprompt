@@ -54,6 +54,7 @@ export async function StaffCard({
   bandLabel,
   closesOn,
   ftl,
+  seat,
 }: {
   person: { id: string; name: string; active: boolean; loginEnabled: boolean; phone: string | null };
   salary: StaffTemplate[];
@@ -93,6 +94,11 @@ export async function StaffCard({
   bandLabel: (top: number | null) => string;
   /** `DD.MM` the chosen month closes on. */
   closesOn: string;
+  /**
+   * The AI's own seat (seat-mode.ts): 'paid' = an ordinary seller's card, named; 'shown' = its KPI is counted and
+   * never paid; 'company' = its cargo is the company's, no KPI at all. null = a person.
+   */
+  seat: 'paid' | 'shown' | 'company' | null;
 }) {
   const t = await getTranslations('hodimlar');
   const stateText = {
@@ -118,6 +124,11 @@ export async function StaffCard({
       <div className="flex flex-wrap items-baseline gap-2">
         <span className="min-w-0 [overflow-wrap:anywhere] font-semibold">{person.name}</span>
         {!person.active ? <span className="chip chip-neutral">{t('inactive')}</span> : null}
+        {seat ? (
+          <span className="chip chip-neutral" data-testid="staff-seat">
+            {t('seat')}
+          </span>
+        ) : null}
         {/* A person who never signs in (0120, his 2b): paid here, a colleague
             nowhere else. The way to a login is the admin's, on /admin/users. */}
         {!person.loginEnabled ? (
@@ -246,6 +257,7 @@ export async function StaffCard({
                   {tierLabel(kpi.result.tierMaxM3)} / {bandLabel(kpi.result.bandMaxDensity)} ·{' '}
                   <span className="font-mono tabular-nums">{money(kpi.result.rate)}</span>/{t('m3')}
                 </p>
+                {seat !== 'company' ? (
                 <p className="text-sm">
                   {t('earned')}: <span className="font-mono font-bold tabular-nums">{money(kpi.result.earnedUsd)}</span>
                   {' · '}
@@ -254,6 +266,7 @@ export async function StaffCard({
                     {money(kpi.earnedPaidUsd)}
                   </span>
                 </p>
+                ) : null}
               </>
             ) : kpi.result.reason === 'no_cargo' ? (
               <p className="text-sm text-ink-500">{t('noCargo')}</p>
@@ -275,7 +288,16 @@ export async function StaffCard({
             </Link>
           ) : null}
           {kpi && !kpi.closed ? <p className="text-2xs text-ink-500">{t('monthOpen', { day: closesOn })}</p> : null}
-          {payable ? (
+          {seat === 'company' ? (
+            <p className="text-sm text-ink-600" data-testid="staff-kpi-seat">
+              {t('seatCompany')}
+            </p>
+          ) : seat === 'shown' ? (
+            // No closed month with cargo yet: the figures above still need the sentence, only without a sum.
+            <p className="text-sm text-ink-600" data-testid="staff-kpi-seat">
+              {payable ? t('seatShown', { amount: money(payable.payableUsd) }) : t('seatShownOpen')}
+            </p>
+          ) : payable ? (
             <>
               {payable.overpaidUsd > 0 ? (
                 <p className="text-sm text-warn" data-testid="staff-kpi-overpaid">

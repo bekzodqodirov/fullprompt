@@ -55,6 +55,10 @@ export interface SignalInput {
   facts: Record<string, unknown>;
   /** Once per this key, ever (e.g. `big_cargo:<manager>:<peer>:<Monday>` — once per chat per week). */
   dedupeKey: string;
+  /** Whom it is said to, when that is not the topic's own people («Katta mijoz» is ASKED of the pair). */
+  audience?: AgentTopic;
+  /** What the Telegram row must carry for its buttons. The claimed row's id rides beside it as `signalId`. */
+  extra?: Record<string, unknown>;
 }
 
 /**
@@ -71,7 +75,7 @@ export async function sendSignal(
     logger.info({ topic: input.topic }, '[agent] signal not sent — the server is one migration behind');
     return { claimed: false, queued: 0 };
   }
-  const recipients = await designated(input.topic);
+  const recipients = await designated(input.audience ?? input.topic);
   const copies: { userId: string; text: string }[] = [];
   for (const userId of recipients) copies.push({ userId, text: await textFor(userId) });
   const out = await db.transaction(async (tx) => {
@@ -95,7 +99,12 @@ export async function sendSignal(
         userIds: [copy.userId],
         type: 'AgentSignal',
         text: copy.text,
-        extra: { managerUserId: input.managerUserId, peerId: String(input.peerId) },
+        extra: {
+          ...input.extra,
+          managerUserId: input.managerUserId,
+          peerId: String(input.peerId),
+          signalId: claim[0]!.id,
+        },
       });
     }
     return { claimed: true, queued };
