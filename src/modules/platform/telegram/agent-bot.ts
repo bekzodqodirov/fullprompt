@@ -237,6 +237,34 @@ export async function handleAgentPress(
   }
 }
 
+/**
+ * One `aq:` press (stage 3a K6): the wms door decides it and answers in words. No text wait is armed from here — ✍️ on
+ * a case is `ag:i`, above — so nothing competes with a live collector.
+ */
+export async function handleInboxPress(
+  ctx: Context,
+  chatId: bigint,
+  parsed: Extract<BotCallback, { kind: 'agent_inbox' }>,
+): Promise<void> {
+  const staff = await staffForChat(chatId);
+  if (!staff) {
+    await answerPress(ctx, 'Ulanmagan');
+    return;
+  }
+  try {
+    const { inboxPress } = await import('../../wms/agent/inbox-door');
+    const out = await inboxPress(staff.id, parsed.op, parsed.id, parsed.digest);
+    await answerPress(ctx, out.toast);
+    if (out.closeButtons) {
+      await ctx.editMessageReplyMarkup({ reply_markup: { inline_keyboard: [] } }).catch((err: unknown) => logger.warn({ err }, '[agent] buttons not closed'));
+    }
+    if (out.reply) await ctx.reply(out.reply);
+  } catch (err) {
+    logger.error({ err, op: parsed.op }, '[agent] inbox press failed');
+    await answerPress(ctx, 'Xatolik — qayta urinib ko‘ring');
+  }
+}
+
 /** What a wait may be waiting ABOUT — a draft, a job, a stranger's rule or a question; each kind names one of them. */
 const CARD_IDS = ['draftId', 'requestId', 'ruleId', 'caseId'] as const;
 

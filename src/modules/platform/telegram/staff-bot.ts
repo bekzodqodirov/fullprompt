@@ -408,6 +408,8 @@ export type BotCallback =
    * `ag:` collides with nothing: `a:` is anchored to `[01]:`.
    */
   | { kind: 'agent'; op: AgentOp; id: string; digest?: string }
+  /** «AI qutisi»'s buttons — `aq:` (0160, stage 3a). */
+  | { kind: 'agent_inbox'; op: InboxOp; id: string; digest?: string }
   /**
    * «📎 Fayl qo‘shish» under a prixod's message — `pf:<receipt>` — and the
    * collection's own «✅ Bo‘ldi» and «↩️ Bekor qilish», `pf:ok:<receipt>` /
@@ -436,6 +438,18 @@ export const AGENT_OPS = [
   'i', 'm', 'o', 'q', 'w', 'd',
 ] as const;
 export type AgentOp = (typeof AGENT_OPS)[number];
+
+/**
+ * «AI qutisi»'s own grammar, `aq:<two letters>:<uuid>[:<8 hex>]` (stage 3a K6) — `ag:`'s alphabet is spent, so this is
+ * the home of every later STAFF-side button of the AI. A closed list: an op of a stage not built yet is answered by
+ * nobody here, and a button that draws one is red in `agent-inbox-callbacks.test.ts`.
+ *   nm — «Menga tegishli emas» (a case) · sc — «📞 O'zim bog'lanaman», the customer's own seller (a case) ·
+ *   cx — close a complaint (a case) · gb — «🤖 AI davom etsin» · ex — «🙋 Yana 24 soat» (a take-over) ·
+ *   ak — «👍 Tekshirdim» (a signal).
+ * Taken by later stages, never to be reused: `kt kw kr ky kn` (5), `da db dn dw` (6), `fd` (8).
+ */
+export const INBOX_OPS = ['nm', 'gb', 'ex', 'sc', 'cx', 'ak'] as const;
+export type InboxOp = (typeof INBOX_OPS)[number];
 
 /**
  * What a REPEAT of each press does (Q5 a, judge T14) — a Record over the
@@ -494,6 +508,9 @@ export const PRESS_REPEAT: Record<BotCallback['kind'], 'cas' | 'keyed' | 'prompt
   // and queues no second rewrite — and «✖ Bekor» (v) deletes an unconfirmed
   // lesson once.
   agent: 'cas',
+  // «AI qutisi»: every op settles one row by a compare-and-set (a place given back, a take-over ended, a complaint
+  // closed, a signal ticked) — a second press finds it settled and says so.
+  agent_inbox: 'cas',
   // Opening a prixod's file collection only ASKS (a second press re-sends the
   // prompt and keeps what it took); «✅ Bo‘ldi» and «↩️ Bekor qilish» end it
   // once — a second press finds nothing of that prixod's open and says so.
@@ -826,6 +843,10 @@ export function parseCallback(data: string): BotCallback | null {
       id: agent[2]!,
       ...(agent[3] ? { digest: agent[3] } : {}),
     };
+  }
+  const inbox = /^aq:([a-z]{2}):([0-9a-f-]{36})(?::([0-9a-f]{8}))?$/.exec(data);
+  if (inbox && (INBOX_OPS as readonly string[]).includes(inbox[1]!)) {
+    return { kind: 'agent_inbox', op: inbox[1] as InboxOp, id: inbox[2]!, ...(inbox[3] ? { digest: inbox[3] } : {}) };
   }
   // A prixod's file collection (0146). Lowercase hex only — the row is drawn
   // lowercased (`buttonsFor`), so nothing drawn is refused here (#939).

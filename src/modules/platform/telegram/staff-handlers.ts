@@ -7,7 +7,7 @@ import { sendStaffMessage } from '../notifications/service';
 import { offerStaffCommands } from './commands';
 import { editMarkup, editText, sendText, sendTextBriefRetry, sendTyping } from './send';
 import { answerPress } from './press';
-import { agentTextSlot, handleAgentPress } from './agent-bot';
+import { agentTextSlot, handleAgentPress, handleInboxPress } from './agent-bot';
 import { isBacklog } from './lifecycle';
 import { HANDLED_SENTENCE, tellBacklogOnce } from './backlog';
 import { claimOnce, handledAlready, markOnce, messageKey, pressKey, type OnceKey } from './once';
@@ -388,6 +388,11 @@ export function registerStaffBot(bot: Bot): void {
     // The AI sotuvchi's cards (0138) — every op answered by its own shell.
     if (parsed.kind === 'agent') {
       await handleAgentPress(ctx, chatId, parsed);
+      return;
+    }
+    // «AI qutisi»'s (0160) — BEFORE the approval guard below, which returns on every kind it does not name (#939).
+    if (parsed.kind === 'agent_inbox') {
+      await handleInboxPress(ctx, chatId, parsed);
       return;
     }
 
