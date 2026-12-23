@@ -3,6 +3,7 @@ import { db, type Db, type Tx } from '../db/client';
 import { notifications, users } from '../db/schema';
 import { enqueue, JOB_SEND_TELEGRAM } from '../jobs/boss';
 import { isTelegramMuted } from './mutes';
+import { readdress } from './seat-mail';
 import { canLogInSql } from '../users/login';
 import { claimOnce, type OnceKey } from '../telegram/once';
 
@@ -44,7 +45,10 @@ export const LATE_FORWARD_MS = 5 * 60_000;
  * commit, never from inside it.
  */
 export async function queueStaffTelegram(dbOrTx: Db | Tx, input: StaffTelegramInput): Promise<number> {
-  const ids = [...new Set(input.userIds)].filter((id) => id && id !== input.exceptUserId);
+  const named = [...new Set(input.userIds)].filter((id) => id && id !== input.exceptUserId);
+  if (named.length === 0) return 0;
+  // The AI seat's post goes to its pair (1c). The presser is left out AGAIN: they may be one of the two.
+  const ids = (await readdress(dbOrTx, named, input.type)).filter((id) => id !== input.exceptUserId);
   if (ids.length === 0) return 0;
 
   const rows = await dbOrTx
@@ -135,13 +139,19 @@ export async function notifyStaffTelegramOnce(
  * author's «⚠ … topshiriqni faqat saytda ko'radi» after a pick, and the
  * sentence a 💬 sender is told when the other side will not hear it.
  * One query for the lot.
+ *
+ * Asked about the AI seat it answers for the pair that reads the seat's post (1c), under the id it was ASKED about:
+ * the best of the two, because one of them hearing it is the message heard.
  */
 export type Reach = 'ok' | 'no_chat' | 'muted';
 
+const REACH_ORDER: readonly Reach[] = ['ok', 'muted', 'no_chat'];
+
 export async function reachOf(userIds: string[], type: string): Promise<Map<string, Reach>> {
-  const ids = [...new Set(userIds)].filter(Boolean);
+  const asked = [...new Set(userIds)].filter(Boolean);
   const out = new Map<string, Reach>();
-  if (ids.length === 0) return out;
+  if (asked.length === 0) return out;
+  const ids = await readdress(db, asked, type);
   const rows = await db
     .select({
       id: users.id,
@@ -159,6 +169,11 @@ export async function reachOf(userIds: string[], type: string): Promise<Map<stri
     out.set(row.id, !row.live || !row.linked ? 'no_chat' : isTelegramMuted(row.muted, type) ? 'muted' : 'ok');
   }
   for (const id of ids) if (!out.has(id)) out.set(id, 'no_chat');
+  const seat = asked.find((id) => !ids.includes(id));
+  if (seat) {
+    const pair = await readdress(db, [seat], type);
+    out.set(seat, REACH_ORDER.find((reach) => pair.some((id) => out.get(id) === reach)) ?? 'no_chat');
+  }
   return out;
 }
 

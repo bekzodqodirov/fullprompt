@@ -784,8 +784,8 @@ export async function expireAnsweredCase(caseId: string, answerMessageId: bigint
 export async function expireUnansweredCases(
   cutoff: Date,
   now: Date,
-): Promise<{ id: string; managerUserId: string; peerId: bigint; question: string; escalatedAt: Date | null }[]> {
-  return db
+): Promise<{ id: string; kind: string; managerUserId: string; peerId: bigint; question: string; escalatedAt: Date | null }[]> {
+  const expired = await db
     .update(agentCases)
     .set({ status: 'expired', closedAt: now })
     // Locked in `lockCases`' order; one somebody is writing to this second is next minute's.
@@ -802,12 +802,15 @@ export async function expireUnansweredCases(
     )
     .returning({
       id: agentCases.id,
+      kind: agentCases.kind,
       managerUserId: agentCases.managerUserId,
       peerId: agentCases.peerId,
       question: agentCases.question,
       // The notice goes where the card went: a case that climbed is the deputy's to hear about too.
       escalatedAt: agentCases.escalatedAt,
     });
+  await cancelActsOfCases(db, expired.map((c) => c.id), 'expired');
+  return expired;
 }
 
 /**
@@ -851,6 +854,21 @@ export async function staleAnsweredCases(cutoff: Date): Promise<
   return rows.flatMap((r) => (r.answer !== null && r.answerMessageId !== null ? [{ ...r, answer: r.answer, answerMessageId: r.answerMessageId }] : []));
 }
 
+/**
+ * The acts behind cases a 🙋 or the week's end closed («Kod ochish»): there is no card left to press them on. Case row
+ * first, act second, as at a tap. (`acts.ts` reads this file at load, so its writer is asked for here, not imported.)
+ */
+async function cancelActsOfCases(handle: Db | Tx, caseIds: readonly string[], error: 'taken_over' | 'expired'): Promise<void> {
+  if (caseIds.length === 0) return;
+  const { cancelAskedActs } = await import('./acts');
+  await cancelAskedActs(handle, { caseIds }, error);
+}
+
+/** A «Kod ochish» case a tap decided: its card is answered. The caller holds the row's lock (`acts.ts moveAsked`). */
+export async function closeActCase(tx: Tx, caseId: string): Promise<void> {
+  await tx.update(agentCases).set({ status: 'closed', closedAt: sql`now()` }).where(eq(agentCases.id, caseId));
+}
+
 /** A case a 🙋 closed, and the status it was closed from (its audit row's `before`). */
 export type ClosedCase = { id: string; was: 'open' | 'answered' | 'relayed' };
 
@@ -890,6 +908,7 @@ export async function closeCasesOfTakenChat(
     .update(agentCases)
     .set({ status: 'closed', closedAt: now })
     .where(inArray(agentCases.id, waiting.map((c) => c.id)));
+  await cancelActsOfCases(tx, waiting.map((c) => c.id), 'taken_over');
   return waiting.map((c) => ({ id: c.id, was: c.was as ClosedCase['was'] }));
 }
 

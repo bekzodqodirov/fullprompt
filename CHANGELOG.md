@@ -1,5 +1,31 @@
 # CHANGELOG
 
+## 2026-12-23 — AI sotuvchi: kod va sklad manzili bitta tugmada, AI nomiga kelgan xabarlar sizga (1c)
+
+So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil».
+
+**Migratsiya yo'q** — son o'zgarmaydi. Tekshiruv: `/api/version` bugungi vaqtni ko'rsatsin va **tg-listen ham qayta
+qurilsin** (kod va manzil xabarini o'sha yuboradi).
+
+- **Mijoz «bo'ldi, jo'nataman» desa, kod so'rash uchun karta keladi.** Kartada mijozning ismi, raqami, o'z gapi, qaysi
+  sklad va mijozga aynan nima ketishi yozilgan bo'ladi. «🆕 Kod ochish» ni bossangiz: kod ochiladi, lid yutiladi, bitim
+  ochiladi va AI mijozga kodni, sklad manzilini va bot ssilkasini o'zi yuboradi. Kartalar sizga, 15 ish daqiqasi ichida
+  javob bo'lmasa o'rinbosarga ham boradi. Ikkalangiz birga bossangiz ham kod bitta.
+- **Shu raqamda mijoz bo'lsa**, karta aytadi va birinchi tugma «🔗 GS… ga biriktirish» bo'ladi. Yangi kod faqat «Baribir
+  yangi kod» bilan ochiladi.
+- **Manzil so'zma-so'z ketadi** — «Bilimlar» sahifasidagi manzilning o'zi. Manzil o'zgargan yoki o'chirilgan bo'lsa,
+  eskisi ketmaydi, sizga xabar keladi. **Aviada manzil yuborilmaydi**, o'zingiz yozasiz. Qashqar yoki noma'lum shahar
+  bo'lsa, AI mijozdan qaysi skladga topshirishini so'raydi.
+- **Raqami yashirin mijoz**: kod telefonsiz ochiladi, kartada «📵» turadi, bot ssilkasi yuborilmaydi.
+- **Xabar mijozga yetmasa**, sizga aytiladi va kartada qayta yuborish tugmasi bo'ladi. Kod ikkinchi marta ochilmaydi.
+- **AI nomiga kelgan xabarlar** («Prixod keldi», vazifalar, ertalabki ro'yxat va boshqalar) endi sizga va o'rinbosarga
+  boradi. Ilgari ular AI ning o'zida qolib ketardi, chunki AI bot xabarini o'qimaydi. Boshqa hech kimga
+  bormaydi.
+- Ertalabki AI xabarida «Ochilgan kodlar: N» qatori bor.
+
+**Hozircha o'chiq.** «Kod ochish» huquqi «Faqat odam» holatida chiqadi. Uni Suhbatlar → AI sotuvchi → «Huquqlar»
+sahifasida «So'rab» ga o'tkazasiz. Ungacha faqat AI nomiga kelgan xabarlar qismi ishlaydi. Yoqmasa, qaytarish ham
+o'sha yerda: «Faqat odam».
 ## 2026-12-23 — AI sotuvchi narxni oxirigacha aytadi (4-bosqich)
 
 So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil».

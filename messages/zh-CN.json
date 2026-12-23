@@ -7454,6 +7454,7 @@
     "aviaDaysHint": "AI 向客户说明空运的这个时效（不是承诺）。1 至 {max} 天，前一个数较小。",
     "acts": {
       "askOwner": "询问负责人",
+      "openCode": "开通客户编号并发送仓库地址",
       "honourQuote": "保留已告知的价格"
     },
     "account": {

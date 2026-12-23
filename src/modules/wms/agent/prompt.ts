@@ -46,7 +46,7 @@ function aviaAddressRule(priceArmed: boolean, askOwner: boolean): string {
  * sentence is the code's («…javobini shu yerga yozaman», holding.ts) — the model never says «so'rab beraman», a time or
  * a promise; a question a RULE forces (rail's price, the flight's address) the code asks by itself.
  */
-function askRules(askOwner: boolean): { avia: string; rail: string; code: string; complaint: string; unknown: string } {
+function askRules(askOwner: boolean, openCode: boolean): { avia: string; rail: string; code: string; complaint: string; unknown: string } {
   if (!askOwner) {
     return {
       avia: "Avia narxi belgilanmagan bo'lsa — narx aytma, needs_owner.",
@@ -59,7 +59,9 @@ function askRules(askOwner: boolean): { avia: string; rail: string; code: string
   return {
     avia: "Avia narxi belgilanmagan bo'lsa — narx aytma, ask_owner bilan so'ra.",
     rail: `narxni ${OWNER_WORD} aytadi — savolni tizim o'zi beradi (ask_owner kerak emas)`,
-    code: `kod so'ralsa ask_owner bilan "kod ochib bering" deb so'ra`,
+    code: openCode
+      ? "mijoz yukini jo'natishga aniq qaror qilsa yoki kod so'rasa va kodi yo'q bo'lsa — open_code. Kod ochilganini sen aytmaysan: kod va manzil xabarini tizim yuboradi"
+      : `kod so'ralsa ask_owner bilan "kod ochib bering" deb so'ra`,
     complaint: "tinch, qisqa javob va ask_owner (nima bo'lganini qisqa, pulsiz yoz).",
     unknown: `Bilmasang yoki qaror seniki bo'lmasa — o'ylab topma: ask_owner bilan ${OWNER_WORD}dan so'ra. Javobni bilsang — so'rama, javob ber: bitta savolga ham javob yozib, ham ask_owner chaqirma; ikkalasi kerak bo'lsa (biri boshqa savol) — avval ask_owner, keyin compose_reply. Mijozga "so'rab beraman", "bir daqiqa", "tez orada" DEMA — kutish xabarini tizim o'zi yuboradi; javobingda boshqa foydali gap bo'lmasa — reply_needed=false.`,
   };
@@ -197,10 +199,12 @@ export function stableHead(input: {
    * `turnParts` precedent: the head says the tools the run is offered, never one it is not.
    */
   askOwner: boolean;
+  /** The run offers `open_code` (stage 1c P6, run `openCode`): rule 12 names it. False: rule 12 is 1b's, byte for byte. */
+  openCode: boolean;
   /** The chat holds a file the AI read, or tried to (stage 2a): rule 18 is `EYES_RULE`. Absent or false: `MEDIA_RULE`. */
   eyes?: boolean;
 }): string {
-  const ask = askRules(input.askOwner);
+  const ask = askRules(input.askOwner, input.openCode);
   // The goal line (§6.1): one next step a reply, in the order a sale moves — sharpening ⟨1a⟩'s own sentence, not a second.
   const goal = input.askOwner ? "har javobda bitta keyingi qadam: yuk ma'lumoti → narx → qaror" : 'har javob keyingi qadamni aytsin';
   const facts = input.facts.length

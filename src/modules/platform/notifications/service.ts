@@ -20,6 +20,7 @@ import { buttonsFor, type BotButton } from '../telegram/staff-bot';
 import { fillCount, notificationLabels, textLocaleOf } from './labels';
 import { isTelegramMuted } from './mutes';
 import { sendsSilently } from './night';
+import { readdress } from './seat-mail';
 import { arrivalAlertOf, arrivalOpensDealPicker, isReceiptArrival, receiptArrivalText } from './receipt-arrival';
 import { calcPingOpenLabel } from './calc-ping';
 import {
@@ -939,6 +940,23 @@ async function claimNextEvent(): Promise<typeof events.$inferSelect | null> {
   } as typeof events.$inferSelect;
 }
 
+/**
+ * The AI seat's rows go to its pair (1c, `seat-mail.ts`) — the bell and Telegram alike. Somebody of the pair who is a
+ * recipient of this event in their own right keeps their OWN row: it carries their buttons and their words.
+ */
+async function forTheSeatsPair(recipients: RecipientNotification[]): Promise<RecipientNotification[]> {
+  const named = new Set(recipients.map((recipient) => recipient.userId));
+  const out: RecipientNotification[] = [];
+  for (const recipient of recipients) {
+    const ids = await readdress(db, [recipient.userId], recipient.type);
+    for (const userId of ids) {
+      if (userId === recipient.userId) out.push(recipient);
+      else if (!named.has(userId)) out.push({ ...recipient, userId });
+    }
+  }
+  return out;
+}
+
 async function processEventBatch(): Promise<{ created: number; full: boolean }> {
   // Claimed one at a time and processed as they come, so this loop is a work
   // QUEUE rather than a snapshot: a second drain running beside it takes the
@@ -952,10 +970,12 @@ async function processEventBatch(): Promise<{ created: number; full: boolean }> 
 
   let created = 0;
   for (const event of pending) {
-    const recipients = await buildRecipients({
-      type: event.type,
-      payload: event.payload as Record<string, unknown>,
-    });
+    const recipients = await forTheSeatsPair(
+      await buildRecipients({
+        type: event.type,
+        payload: event.payload as Record<string, unknown>,
+      }),
+    );
     for (const recipient of recipients) {
       const user = await db.query.users.findFirst({
         columns: { mutedNotificationTypes: true },

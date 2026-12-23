@@ -140,6 +140,8 @@ export async function loadRecord(managerUserId: string, peerId: bigint, facts: R
   const avia = await standingAviaQuestion(managerUserId, peerId);
   if (avia) waiting.push({ question: aviaWaitingWords(avia.question), askedAt: avia.askedAt });
   waiting.sort((a, b) => a.askedAt.getTime() - b.askedAt.getTime());
+  const { openedCodeOf } = await import('./open-code');
+  const code = facts.client ? await openedCodeOf(managerUserId, peerId) : null;
   const cargo = facts.client ? await clientsHaveCargo(facts.cargoClientIds) : false;
   return {
     goal: row?.goal ?? null,
@@ -150,6 +152,7 @@ export async function loadRecord(managerUserId: string, peerId: bigint, facts: R
     stage: saleStageOf({ client: facts.client, cargo, calcOpen: facts.calcOpen, priced: facts.priced }),
     waiting,
     avia,
+    code,
   };
 }
 

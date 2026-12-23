@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { writeAudit, type AuditContext } from '../../platform/audit/service';
-import { db } from '../../platform/db/client';
+import { db, type Db, type Tx } from '../../platform/db/client';
 import { clients, kbFacts } from '../../platform/db/schema';
 import { normalizeDigits } from './digits';
 import { extractNumbers, PHONE_RE, phonesIn, urlsIn } from './numbers';
@@ -100,21 +100,38 @@ export async function generalFacts(limit = 60): Promise<KbHit[]> {
  */
 export const WAREHOUSE_ADDRESS_SEED = 'china_address_';
 
+/** One live receiving-warehouse fact: what the closing turn (closing.ts) quotes to a new customer, by its id. */
+export interface ReceivingFact {
+  id: string;
+  question: string | null;
+  answer: string;
+}
+
 /**
- * The live receiving-warehouse facts, as text — what `avia_address` is
- * anchored on (review D3): the seed's own, by their key, and any warehouse he
- * added or re-typed on the page, by what it says (`isReceivingAddressFact`,
- * review R9). The company's general facts are a short list, so the reading is
- * done here rather than in SQL.
+ * The live receiving-warehouse facts: the seed's own, by their key, and any warehouse he added or re-typed on the
+ * page, by what it says (`isReceivingAddressFact`, review R9). The company's general facts are a short list, so the
+ * reading is done here rather than in SQL. The ONE list of «our China addresses» for the agent: `avia_address` is
+ * anchored on it and «Kod ochish» quotes from it.
  */
-export async function warehouseAddressTexts(): Promise<string[]> {
-  const rows = await db
-    .select({ answer: kbFacts.answer, question: kbFacts.question, seed: sql<string | null>`${kbFacts.sourceRef}->>'seed'` })
+export async function receivingAddressFacts(handle: Db | Tx = db): Promise<ReceivingFact[]> {
+  const rows = await handle
+    .select({
+      id: kbFacts.id,
+      answer: kbFacts.answer,
+      question: kbFacts.question,
+      seed: sql<string | null>`${kbFacts.sourceRef}->>'seed'`,
+    })
     .from(kbFacts)
-    .where(and(live, eq(kbFacts.scope, 'general')));
+    .where(and(live, eq(kbFacts.scope, 'general')))
+    .orderBy(kbFacts.id);
   return rows
     .filter((r) => (r.seed ?? '').startsWith(WAREHOUSE_ADDRESS_SEED) || isReceivingAddressFact(servedText(r.question, r.answer)))
-    .map((r) => r.answer);
+    .map(({ id, question, answer }) => ({ id, question, answer }));
+}
+
+/** Those facts as text — what `avia_address` is anchored on (review D3). */
+export async function warehouseAddressTexts(): Promise<string[]> {
+  return (await receivingAddressFacts()).map((r) => r.answer);
 }
 
 /**

@@ -136,7 +136,13 @@ const SENTENCES = HOLDING_KEYS.flatMap((key) =>
 
 describe('the map — what a key says in which language (his 12 ⭐ a)', () => {
   it('1b writes the question’s sentence in the four languages he reads or approved, as §6.3 words them', () => {
-    expect([...HOLDING_KEYS]).toEqual(['question', 'reading']);
+    expect([...HOLDING_KEYS]).toEqual(['question', 'code', 'reading']);
+    expect(HOLDING_LINES.code).toEqual({
+      uz: 'Buyurtmangizni rasmiylashtiryapman — kod va manzilni shu yerga yuboraman.',
+      uz_cyrl: 'Буюртмангизни расмийлаштиряпман — код ва манзилни шу ерга юбораман.',
+      ru: 'Оформляю ваш заказ — код и адрес отправлю сюда.',
+      en: "I'm registering your order — I'll send the code and the address here.",
+    });
     expect(HOLDING_LINES.question).toEqual({
       uz: 'Savolingizni aniqlashtiryapman — javobini shu yerga yozaman.',
       uz_cyrl: 'Саволингизни аниқлаштиряпман — жавобини шу ерга ёзаман.',
