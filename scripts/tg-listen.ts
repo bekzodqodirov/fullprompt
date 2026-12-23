@@ -1316,7 +1316,8 @@ async function listenAccount(tgPhone: string): Promise<(why: string) => Promise<
     return next;
   };
 
-  const agentTg = agentTelegramOver(client, { Api, helpers });
+  const { CustomFile: AgentFile } = await import('telegram/client/uploads');
+  const agentTg = agentTelegramOver(client, { Api, helpers, CustomFile: AgentFile });
 
   /**
    * The agent's send step's turn of the slot: its claim and its SendMessage

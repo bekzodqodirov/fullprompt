@@ -68,7 +68,7 @@ function askRules(askOwner: boolean): { avia: string; rail: string; code: string
  * Rule 11's sentence while the run quotes VED answers (SPEC-P2-v2 §2.3): the price is the tool's, never the model's.
  * Exported for the render test that pins today's rule 11 byte for byte when it is off.
  */
-export const CALC_PRICE_RULE = " VED javobi kelgan bo'lsa — narxni faqat calc_price'dan ayt (umumiy narx, dollarda), boshqa raqam yozma; calc_price rad etsa — narx aytma.";
+export const CALC_PRICE_RULE = " VED javobi kelgan bo'lsa — narxni faqat calc_price'dan ayt (umumiy narx, dollarda), boshqa raqam yozma; calc_price rad etsa — narx aytma. Narx taklifi PDF'ini tizim o'zi yuboradi — \"PDF yuboraman\" deb YOZMA.";
 
 /**
  * Rule 5's last sentence (SPEC-P2-v2 §3.4): the lead's funnel stage the chat block prints is an INTERNAL label — the

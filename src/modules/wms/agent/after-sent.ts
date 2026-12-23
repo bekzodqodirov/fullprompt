@@ -15,7 +15,8 @@ import { storedEstimatesOf } from './estimate';
 import { machineMayTouch } from './machine-owner';
 import { estimateQuotes, noteCalcQuote, ownerPriceStep } from './quote-card';
 import { OFFER_REFUSAL_WORDS, OFFER_WORDS, offerLocaleOf, offerSkipped, offerWritten, type OfferLine } from './offer-words';
-import { OUTBOX_UNSETTLED, outboxPartColumns, partNoOf, parsePartKind, type OutboxPartRow } from './outbox-parts';
+import { queueOfferFile } from './offer-file';
+import { OUTBOX_UNSETTLED, outboxPartColumns, partNoOf, parsePartKind, wordsOnly, wordsOnlySql, type OutboxPartRow } from './outbox-parts';
 import type { AgentAfterSentJob } from './queues';
 import type { AfterSentMark, DraftPolicyJson } from './types';
 
@@ -292,6 +293,8 @@ export async function offerStep(o: OutboxRow, d: DraftRow): Promise<string[]> {
     const out = await offerOne(o, d, m);
     await noteCalcQuote(o, d, m, out);
     lines.push(out.line);
+    // The card carries it, so its paper may follow (stage 4, P3) — never a reason to lose the price's own line.
+    if (out.skip === null && out.offerId !== null) await queueOfferFile(o, d, out.offerId);
   }
   return lines;
 }
@@ -376,7 +379,12 @@ export async function handleAfterSent(job: AgentAfterSentJob, now: () => Date = 
   if (!d) return { outcome: 'gone' };
   const recorded = markRecords(markOf(policyOf(d).afterSent), o.partNo);
   if (recorded.part && recorded.stage) return { outcome: 'recorded_before' };
-  const rows = await db.select(outboxPartColumns).from(agentOutbox).where(eq(agentOutbox.draftId, d.id));
+  // The offer's PDF is no message of the reply: it tells no price and answers nothing, so its own run only records it.
+  if (o.partKind === 'file') {
+    await recordMark(d.id, { at: now().toISOString(), part: o.partNo, offer: [], stage: null });
+    return { outcome: 'done', offer: [], stage: null };
+  }
+  const rows = wordsOnly(await db.select(outboxPartColumns).from(agentOutbox).where(eq(agentOutbox.draftId, d.id)));
   const settled = !rows.some((r) => (OUTBOX_UNSETTLED as readonly string[]).includes(r.status));
   if (recorded.part && !settled) return { outcome: 'recorded_before' };
   const offer = recorded.part || parsePartKind(o.partKind) !== 'prose' ? [] : await quoteStep(o, d);
@@ -443,11 +451,11 @@ export async function queueMissedAfterSent(
       FROM (SELECT DISTINCT ON (o.draft_id) o.id::text AS id, o.draft_id::text AS draft_id, o.sent_at
               FROM agent_outbox o
               JOIN agent_drafts d ON d.id = o.draft_id
-             WHERE o.status = 'sent'
+             WHERE o.status = 'sent' AND ${wordsOnlySql(sql.raw('o'))}
                AND o.sent_at > ${horizon}::timestamptz
                AND jsonb_typeof(d.policy -> 'afterSent' -> 'parts') = 'array'
                AND NOT ((d.policy -> 'afterSent') ? 'stage')
-               AND NOT EXISTS (SELECT 1 FROM agent_outbox u WHERE u.draft_id = o.draft_id AND u.status IN (${unsettled}))
+               AND NOT EXISTS (SELECT 1 FROM agent_outbox u WHERE u.draft_id = o.draft_id AND u.status IN (${unsettled}) AND ${wordsOnlySql(sql.raw('u'))})
              ORDER BY o.draft_id, o.sent_at DESC) t
      WHERE t.sent_at <= ${grace}::timestamptz
      ORDER BY t.sent_at

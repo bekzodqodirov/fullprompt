@@ -11,6 +11,7 @@ import {
   agentOffers,
   agentOutbox,
   agentQuotes,
+  attachments,
   auditLog,
   calcGroups,
   calcOffers,
@@ -37,13 +38,15 @@ import {
   users,
 } from '@/modules/platform/db/schema';
 import { enqueue, getBoss } from '@/modules/platform/jobs/boss';
+import type { Actor } from '@/modules/platform/rbac/authorize';
+import { decideAttachmentRead } from '@/modules/wms/attachments/access';
 import { AGENT_SEAT_KEY } from '@/modules/platform/settings/agent-seat';
 import { handleAfterSent, OFFER_WORDS, queueMissedAfterSent } from '@/modules/wms/agent/after-sent';
 import { CALC_PRICE_REFUSAL_WORDS, calcPriceFor, MARKUP_CONFIRMED_KEY, type CalcPriceMark } from '@/modules/wms/agent/calc-price';
 import { renderDraftCard } from '@/modules/wms/agent/card-io';
 import { __forgetAgentFullP2Ready, __pretendAgentFullP2Behind, __restoreAgentConfig, readAgentConfig, type AgentConfig } from '@/modules/wms/agent/config';
 import { loadContext } from '@/modules/wms/agent/context';
-import { agentRowById, applyAgentOutcome } from '@/modules/wms/agent/outbox-store';
+import { agentRowById, agentStepStore, applyAgentOutcome } from '@/modules/wms/agent/outbox-store';
 import { AFTER_SENT_RETRY_LIMIT, JOB_AGENT_AFTER_SENT } from '@/modules/wms/agent/queues';
 import { offersFor, recordOffer, releaseOffer } from '@/modules/wms/calc/workspace';
 import { quoteHistoryFor } from '@/modules/wms/calc/history';
@@ -442,6 +445,7 @@ afterAll(async () => {
       .from(calcOffers)
       .where(madeRequests.length ? inArray(calcOffers.requestId, madeRequests) : sql`false`);
     const expenseIds = paid.map((p) => p.expenseId).filter((e): e is string => e !== null);
+    if (madeOutbox.length) await db.delete(attachments).where(and(eq(attachments.entityType, 'agent_outbox'), eq(attachments.uploadedBy, holderId)));
     if (peers.length) await db.delete(agentQuotes).where(inArray(agentQuotes.peerId, peers));
     if (madeRequests.length) {
       await db.update(calcOffers).set({ payoutExpenseId: null, payoutAt: null, payoutBy: null, payoutUsd: null }).where(inArray(calcOffers.requestId, madeRequests));
@@ -1230,5 +1234,117 @@ describe('his 💵 reaches the card (stage 4 reverses 6 b)', () => {
     expect(r.out).toMatchObject({ offer: [OFFER_WORDS.notWritten(OFFER_WORDS.ownText)] });
     expect(await toldOn(c.chat.peer)).toHaveLength(0);
     expect((await leadOf(c.leadId)).quotedAmount).toBeNull();
+  });
+});
+
+/** The PDF rows of a chat, oldest first — the part columns are SQL-only (0159). */
+const filesOn = async (peer: bigint) =>
+  [
+    ...(await db.execute<{ id: string; draft: string; status: string; part: number; body: string; ref: { offerId: string; attachmentId: string }; answers: string }>(sql`
+      SELECT id::text, draft_id::text AS draft, status, part_no::int AS part, body, block_ref AS ref, answers_tg_message_id::text AS answers
+        FROM agent_outbox WHERE peer_id = ${String(peer)}::bigint AND part_kind = 'file' ORDER BY queued_at, id`)),
+  ];
+
+describe('the offer’s PDF follows the price (stage 4, P3)', () => {
+  const store = () => agentStepStore({ accountId, caughtUp: () => true });
+
+  it('one PDF behind the reply, in the customer’s language, on the reply’s own anchor; a retry queues no second one', async () => {
+    const c = await pricedChain();
+    const r = await reply(c.chat, { memory: calcMemory(c.marks), language: 'ru' });
+    expect(await handleAfterSent({ outboxId: r.outboxId })).toMatchObject({ outcome: 'done' });
+    const [offer] = await offersOn(c.requestId);
+    const files = await filesOn(c.chat.peer);
+    expect(files).toEqual([
+      expect.objectContaining({ draft: r.draftId, status: 'agent', part: 2, body: 'Коммерческое предложение', answers: String(c.chat.anchor) }),
+    ]);
+    expect(files[0]!.ref.offerId).toBe(offer!.id);
+    const [paper] = await db.select().from(attachments).where(eq(attachments.id, files[0]!.ref.attachmentId));
+    expect(paper).toMatchObject({ entityType: 'agent_outbox', entityId: files[0]!.id, contentType: 'application/pdf' });
+
+    await db.update(agentDrafts).set({ policy: sql`${agentDrafts.policy} - 'afterSent'` }).where(eq(agentDrafts.id, r.draftId));
+    await handleAfterSent({ outboxId: r.outboxId });
+    expect(await filesOn(c.chat.peer)).toHaveLength(1);
+  });
+
+  it('at the send the file is the stored paper; once the offer no longer stands it is not handed out', async () => {
+    const c = await pricedChain();
+    const r = await reply(c.chat, { memory: calcMemory(c.marks) });
+    await handleAfterSent({ outboxId: r.outboxId });
+    const [f] = await filesOn(c.chat.peer);
+    const row = await agentRowById(f!.id);
+    expect(row).toMatchObject({ partNo: 2, file: f!.ref });
+    const file = await store().fileFor(row!.file!);
+    if (typeof file === 'string') throw new Error(file);
+    expect(file.contentType).toBe('application/pdf');
+    expect(Buffer.from(file.bytes).subarray(0, 5).toString()).toBe('%PDF-');
+    // The VED recalculates: the job is superseded, so the figure on the paper is no longer the company's word.
+    await db.insert(calcRequests).values({
+      ...(await db.select().from(calcRequests).where(eq(calcRequests.id, c.requestId)).then(([q]) => ({ ...q!, id: undefined, supersedesRequestId: c.requestId, completedAt: new Date(), answerAmount: '1500.00', answerCurrency: 'USD' }))),
+    }).returning({ id: calcRequests.id }).then(([q]) => madeRequests.unshift(q!.id));
+    expect(await store().fileFor(row!.file!)).toBe('offer_gone');
+  });
+
+  it('the stored paper opens for the account it goes from and a supervisor — not for a colleague', async () => {
+    const c = await pricedChain();
+    await handleAfterSent({ outboxId: (await reply(c.chat, { memory: calcMemory(c.marks) })).outboxId });
+    const [f] = await filesOn(c.chat.peer);
+    const paper = (await db.select().from(attachments).where(eq(attachments.id, f!.ref.attachmentId)))[0]!;
+    const as = (id: string, permissions: string[], roles: string[] = []) => ({ id, permissions: new Set(permissions), roles, warehouseScoped: false, warehouseIds: [] }) as unknown as Actor;
+    expect(await decideAttachmentRead(as(holderId, ['crm.leads']), paper)).toMatchObject({ allow: true });
+    expect(await decideAttachmentRead(as(colleagueId, ['crm.leads']), paper)).toMatchObject({ allow: false, enforce: true });
+    expect(await decideAttachmentRead(as(colleagueId, []), paper)).toMatchObject({ allow: false, enforce: true });
+    expect(await decideAttachmentRead(as(colleagueId, ['crm.leads'], ['super_admin']), paper)).toMatchObject({ allow: true });
+  });
+
+  it('the PDF of the machine’s own offer is not stopped by that offer', async () => {
+    const c = await pricedChain();
+    const r = await reply(c.chat, { memory: calcMemory(c.marks) });
+    await handleAfterSent({ outboxId: r.outboxId });
+    const [f] = await filesOn(c.chat.peer);
+    const facts = await store().facts((await agentRowById(f!.id))!, new Date());
+    expect(facts.offerStands).toBe('stands');
+  });
+
+  it('switched off, or a price that did not reach the card — the words alone', async () => {
+    const before = await rawSetting('agent_quote_pdf');
+    try {
+      await putSetting('agent_quote_pdf', 'off');
+      const c = await pricedChain();
+      await handleAfterSent({ outboxId: (await reply(c.chat, { memory: calcMemory(c.marks) })).outboxId });
+      expect(await offersOn(c.requestId)).toHaveLength(1);
+      expect(await filesOn(c.chat.peer)).toHaveLength(0);
+    } finally {
+      await putSetting('agent_quote_pdf', before);
+    }
+    const his = await pricedChain();
+    await handleAfterSent({ outboxId: (await reply(his.chat, { memory: calcMemory(his.marks), finalBody: 'Rastamojka 1 400 $ bo‘ladi.' })).outboxId });
+    expect(await filesOn(his.chat.peer)).toHaveLength(0);
+  });
+
+  it('the same price told again brings no second paper', async () => {
+    const c = await pricedChain();
+    for (let i = 0; i < 2; i++) await handleAfterSent({ outboxId: (await reply(c.chat, { memory: calcMemory(c.marks) })).outboxId });
+    expect(await filesOn(c.chat.peer)).toHaveLength(1);
+  });
+
+  it('at most two papers a day in one chat, however many prices; a sent PDF only records itself', async () => {
+    const c = await pricedChain();
+    for (const markup of ['10', '20', '30']) {
+      await putSetting('agent_calc_markup_value', markup);
+      await putSetting(MARKUP_CONFIRMED_KEY, `percent:${markup}`);
+      const priced = await calcPriceFor({ managerUserId: holderId, peerId: c.chat.peer });
+      if (!priced.ok) throw new Error(priced.reason);
+      const r = await reply(c.chat, { memory: calcMemory(priced.prices) });
+      await db.update(agentOutbox).set({ body: `Rastamojka narxi ${priced.prices[0]!.total} $ bo‘ladi.` }).where(eq(agentOutbox.id, r.outboxId));
+      expect(await handleAfterSent({ outboxId: r.outboxId })).toMatchObject({ outcome: 'done' });
+      for (const f of await filesOn(c.chat.peer)) {
+        if (f.status === 'sent') continue;
+        await db.update(agentOutbox).set({ status: 'sent', sentAt: new Date(), tgMessageId: next() }).where(eq(agentOutbox.id, f.id));
+        expect(await handleAfterSent({ outboxId: f.id })).toEqual({ outcome: 'done', offer: [], stage: null });
+      }
+    }
+    expect(await offersOn(c.requestId)).toHaveLength(3);
+    expect(await filesOn(c.chat.peer)).toHaveLength(2);
+    expect((await toldOn(c.chat.peer)).filter((q) => q.status === 'told')).toHaveLength(1);
   });
 });

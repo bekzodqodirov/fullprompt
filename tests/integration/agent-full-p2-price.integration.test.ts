@@ -408,6 +408,10 @@ function fakeTg(head: HeadMessage[]): AgentTelegram & { sent: number } {
     readHistory: async () => {},
     setTyping: async () => {},
     markUnread: async () => {},
+    upload: async () => ({}),
+    sendFile: async () => {
+      throw new Error('no file is sent in this suite');
+    },
     send: async () => {
       tg.sent += 1;
       return { tgMessageId: next() };
@@ -738,6 +742,7 @@ describe('the machine’s price — drafted, pressed and sent past our own «yub
     ]);
     const store = {
       facts: async (r: typeof row, now: Date) => ({ ...(await sendFactsFor(r, now, stepCtx())), agentOn: true, ownerUserId: holderId, sendingEnabled: true }),
+      fileFor: async () => 'file_missing' as const,
       claimSend: async (id: string) =>
         (await db.update(agentOutbox).set({ status: 'sending' }).where(and(eq(agentOutbox.id, id), eq(agentOutbox.status, 'agent'))).returning({ id: agentOutbox.id })).length > 0,
     };
@@ -1500,6 +1505,7 @@ async function stepThrough(draftId: string, head: HeadMessage[]) {
       lastAccountSendAt: null,
       sentLastHour: 0,
     }),
+    fileFor: async () => 'file_missing' as const,
     claimSend: async (id: string) =>
       (await db.update(agentOutbox).set({ status: 'sending' }).where(and(eq(agentOutbox.id, id), eq(agentOutbox.status, 'agent'))).returning({ id: agentOutbox.id })).length > 0,
   };

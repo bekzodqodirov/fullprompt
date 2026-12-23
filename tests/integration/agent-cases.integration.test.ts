@@ -772,6 +772,10 @@ describe('the sentence is owed once — and never after a person has answered', 
         readHistory: async () => {},
         setTyping: async () => {},
         markUnread: async () => {},
+        upload: async () => ({}),
+        sendFile: async () => {
+          throw new Error('no file is sent in this suite');
+        },
         send: async ({ body, peerId }) => {
           msgSeq += 1n;
           wentOut.push({ at: now, body, peer: String(peerId) });

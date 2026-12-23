@@ -7,11 +7,11 @@ import { enqueue } from '../../platform/jobs/boss';
 import { logger } from '../../platform/logger';
 import { clipUnits } from '../../platform/text/clip';
 import { tashkentDay, tashkentDayStart } from '../../platform/time/tashkent';
-import { aviaDays, readAgentPersonaName, readAgentTurnMaxParts, type AviaDays } from '../../platform/settings/service';
+import { aviaDays, readAgentPersonaName, readAgentQuoteRules, readAgentTurnMaxParts, type AviaDays } from '../../platform/settings/service';
 import { canLogInSql } from '../../platform/users/login';
 import { pumpIsFresh, readGuard } from '../crm/account-guard';
 import { lateNote } from './card';
-import { agentEngineReady, agentRunning, agentTablesReady, readAgentConfig, type AgentConfig } from './config';
+import { agentEngineReady, agentQuotesReady, agentRunning, agentTablesReady, readAgentConfig, type AgentConfig } from './config';
 import { chatForm, loadContext, silenceOf, type AgentContext, type AviaCargo, type ChatMessage, type QuotedRoad } from './context';
 import { eligibleForRun, type EligibilityFacts, type Ineligible } from './eligibility';
 import { anchorMaxAgeMsForTrigger, ownerRunMaxAgeMs, type CaseRelayMark, type OwnerTrigger } from './anchor-clock';
@@ -686,6 +686,16 @@ async function turnPartsAllowed(): Promise<number> {
   return (await agentEngineReady()) ? readAgentTurnMaxParts() : 1;
 }
 
+/**
+ * The messages the reply itself may take: one fewer when a VED price was read in this run and its PDF follows the reply
+ * (stage 4, P3), so the customer still gets no more messages than the setting says. A setting of 1 stays 1 — the price
+ * has to be said — and the paper comes after it.
+ */
+async function turnRoomFor(loop: LoopResult): Promise<number> {
+  if (loop.turnParts <= 1 || !loop.outcomes.some((o) => o.ok && (o.calcPrices?.length ?? 0) > 0)) return loop.turnParts;
+  return (await agentQuotesReady()) && (await readAgentQuoteRules()).pdf === 'calc' ? loop.turnParts - 1 : loop.turnParts;
+}
+
 async function settleToolCalls(runId: string, settle: RunSettle): Promise<void> {
   const { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, toolCalls } = settle;
   await db
@@ -902,9 +912,10 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
       settle = { ...settle, outcome: 'no_reply', error: null };
       return { outcome: 'no_reply' };
     }
-    const holding = await holdingOwed(ctx, composed, asked, t, loop.turnParts);
+    const turnRoom = await turnRoomFor(loop);
+    const holding = await holdingOwed(ctx, composed, asked, t, turnRoom);
     const rides = holding !== null && holding.ride && holding.decision.ok;
-    const drafted = withTurn(composed, loop.turnParts, rides && holding.decision.ok ? holding.decision.text : null);
+    const drafted = withTurn(composed, turnRoom, rides && holding.decision.ok ? holding.decision.text : null);
 
     const memory = memoryFor(ctx, loop, facts, canary);
     // Every message of the turn as its own, and the whole as one (`checkTurn`, stage 1b P1).
@@ -924,7 +935,7 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     // drop it. So the turn is put together again without the line and judged again — what is judged is what is written —
     // and the line goes alone after the write (`afterQuestions`: the case is still owed).
     const forcedLate = rides && guarded.needsOwner;
-    const bare = forcedLate ? withTurn(composed, loop.turnParts, null) : null;
+    const bare = forcedLate ? withTurn(composed, turnRoom, null) : null;
     const policy = bare
       ? await policyFor({ managerUserId: ctx.managerUserId, peerId: ctx.peerId, parts: partsOfReply(bare), memory, strip: stripFor(ctx) })
       : judged;
@@ -2879,7 +2890,7 @@ export async function runOwnerTriggered(
     const hisWords = [answeredQuestion, input.answer?.text, input.caseAnswer?.text].filter(Boolean).join('\n');
     const asHeSaid = hisAnswer && !keptForHim(answeredQuestion) && !addsHandOver(railed, hisWords);
     const ruled = asHeSaid ? railed : withAviaRule(railed, loop, ctx, act);
-    const drafted = withTurn(withStandingAvia(withBotAnswer(ruled, ctx), ctx, { carries }), loop.turnParts);
+    const drafted = withTurn(withStandingAvia(withBotAnswer(ruled, ctx), ctx, { carries }), await turnRoomFor(loop));
     if (!drafted.replyNeeded && !drafted.needsOwner) {
       settle = { ...settle, outcome: 'no_reply', error: null };
       return { outcome: 'no_reply' };
