@@ -458,8 +458,10 @@ describe('the live head forgives our own send for an OWNER-started reply only (K
     const store = strip(readFileSync('src/modules/wms/agent/outbox-store.ts', 'utf8'));
     // K1's set under `ownerStartedDraft` only; on every draft (stage 1b P1) the turn's own earlier parts — part 2 sees
     // part 1 newer than the anchor — and the holding lines, which answered nothing.
-    expect(store).toMatch(/const forgivenOut: ReadonlySet<bigint> = new Set\(\[\s*\.\.\.\(ownerStartedDraft\(clocked\) \|\| closing \? \(chat\.own_sent \?\? \[\]\) : \[\]\),\s*\.\.\.\(chat\.turn_sent \?\? \[\]\),\s*\]\.map\(\(id\) => BigInt\(id\)\)\);/u);
+    expect(store).toMatch(/const forgivenOut: ReadonlySet<bigint> = new Set\(\[\s*\.\.\.\(ownerStartedDraft\(clocked\) \|\| closing \|\| chat\.news === true \? \(chat\.own_sent \?\? \[\]\) : \[\]\),\s*\.\.\.\(chat\.turn_sent \?\? \[\]\),\s*\]\.map\(\(id\) => BigInt\(id\)\)\);/u);
     // `closing` (stage 1c P6): the message a person's tap wrote — it answers no line, so our newer send never ends it.
+    // `news` (stage 3a): the complaint's and the hand-over's sentence, which no reply of ours says instead — those two only.
+    expect(store).toMatch(/coalesce\(d\.policy ->> 'line' IN \('complaint', 'handover'\), false\) AS news/u);
     // Named once more, and only to say WHOSE a line is: `ownSent` forgives nothing (`liveHeadVerdict` ends the reply).
     expect(store).toMatch(/const ownSent: ReadonlySet<bigint> = new Set\(\(chat\.own_sent \?\? \[\]\)\.map\(\(id\) => BigInt\(id\)\)\);/u);
     expect(store.match(/chat\.own_sent/gu)).toHaveLength(2);
