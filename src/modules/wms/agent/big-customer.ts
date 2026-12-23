@@ -16,7 +16,6 @@ import { monthRange } from '../staff/month';
 import { mayGovernAgent } from './config';
 import { designatedRows } from './designations';
 import { agentPageUrl, sendSignal } from './signals';
-import { maySpeakForSeat } from './speakers';
 
 /**
  * «Katta mijoz» (stage 5 P5): an AI client who grew big is ASKED about, never moved by the machine. The pair from
@@ -131,7 +130,11 @@ export interface BigCustomerAnswer {
 
 type Settled = 'handed' | 'stayed' | 'moved_already' | 'already' | 'receiver_gone';
 
-/** One press. The presser comes from the CHAT, never from the button; whoever may speak for the seat, or a super admin. */
+/**
+ * One press. The presser comes from the CHAT, never from the button: the people the question goes to (the topic's OWN
+ * rows — not `maySpeakForSeat`, which asks whether the seat holds the agent today, and a client can be passed on while
+ * it does not), or whoever governs the agent.
+ */
 export async function answerBigCustomer(chatId: bigint, signalId: string, pass: boolean): Promise<BigCustomerAnswer> {
   const actor = await botActorFor(chatId);
   if (!actor) return { toast: 'Ulanmagan', line: null };
@@ -140,7 +143,7 @@ export async function answerBigCustomer(chatId: bigint, signalId: string, pass: 
     .from(agentSignals)
     .where(and(eq(agentSignals.id, signalId), eq(agentSignals.topic, 'big_customer')));
   if (!signal || signal.clientId === null) return { toast: 'Topilmadi', line: null };
-  if (!mayGovernAgent(actor) && !(await maySpeakForSeat(actor.id, signal.managerUserId))) {
+  if (!mayGovernAgent(actor) && !(await designatedRows('supervisor', db)).some((row) => row.userId === actor.id)) {
     return { toast: 'Bu sizning huquqingizda emas', line: null };
   }
   const facts = signal.facts as { to?: string | null; code?: string };
