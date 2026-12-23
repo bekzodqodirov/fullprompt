@@ -11968,3 +11968,32 @@ holds nothing — the pump ends it unsent, so the write says it again on the new
 packing list after the deploy is the proof. Persian and Chinese chats get no block until their words are approved. A
 workbook that lies about its unpacked size in the zip directory is bounded by the unzip library alone. Voice (2b) waits for
 the trial on 25 real notes (critic-stt.md §4).
+
+## Stage 7 P3, P4 — the AI's number and its reserve (2026-12-23, migration 0161)
+
+1992. **A number's state is a fact refined by a word, and the word expires with the fact.** Telegram tells the listener
+that something is wrong and never until when: the last day is read by a person from @SpamBot. So `accountStateOf`
+(agent/account-state.ts, pure) starts from the pause (`tg_account_guard`) or the dead session and takes a person's word
+(`agent_accounts.state`) only when it was given AT OR AFTER the pause began — «Cheklangan» typed in May would otherwise
+describe the pause of September. `setAccountState` refuses a word about a number nothing is wrong with (`not_paused`),
+never pauses, clears or sends. `USER_DEACTIVATED` closes OUR number; `INPUT_USER_DEACTIVATED` is a customer who left.
+
+1993. **One message per person per trouble.** The pause's alarm carries the steps for the holder; `tellAccountState` adds
+the people who hold the phone (`seat_phone`), the pair, and `reserve_phone` once the number is closed, MINUS those the
+alarm already reached. Two new designation topics, no person named in code; empty falls back to the pair (#1816's rule).
+
+1994. **No row means today's behaviour.** 0161 inserts nothing: a number with no `agent_accounts` row is the main one and
+its ramp counts from `agent_config.started_at`. One migration behind, the alarms print the old words and the panels are not
+drawn. `dailySendCeiling` takes `rampPerDay` as REQUIRED: a number that takes over has no thirty days of its own to
+average, so it carries a figure a person chose (1..80, 20 by default) for its own fourteen days.
+
+1995. **The move to the reserve is written, tested and CLOSED** (`SEVERAL_SEATS_READY = false`, agent/accounts.ts). A
+conversation belongs to the account it was held on, while the code that hands a customer over and the one that asks «may the
+machine touch this chat» read one seat: moved today, the AI would answer an old customer from a number he does not know.
+Stage 1c opens it with a test over an old chat and a new one. A unit fence refuses any caller in `src` that passes the
+argument which opens it, and the page draws no button: it lists what stands before a move. Nothing moves by itself, ever.
+The move writes the ramp's start first and the roles last, so one that dies half way leaves a slow number, never a fast one,
+and `readReserve` never offers the AI's own account as its reserve.
+
+1996. **Stated, not built**: `write_first_off_until` has no reader yet (nothing writes first before stage 8); carrying a
+chat's record, language and mute to the new number, `seatUserIds()`, and one bot message to old customers come with the move.

@@ -3,6 +3,7 @@ import { usersWithRoles } from '../../platform/notifications/service';
 import type { UnmutableType } from '../../platform/notifications/mutes';
 import { agentRunning, forceAgentOff, readAgentConfig } from '../agent/config';
 import type { ForcedOffReason } from '../agent/forced-off';
+import { ACCOUNT_STATE_STEPS, isAgentNumber, numberGone, stateOfPause, tellAccountState } from '../agent/account-state';
 import { AGENT_LIMITS } from '../agent/limits';
 import type { TelegramNoticeKind } from '../agent/listener-hooks';
 import { onAgentDraftsRetired, onAgentOutboxSettled } from '../agent/settle-hooks';
@@ -42,6 +43,8 @@ export function pausedAlarmText(input: {
   pause: PauseKind;
   code: string;
   agentOff: boolean;
+  /** The AI's own number: what to do beyond the button (`ACCOUNT_STATE_STEPS`), in the same message. */
+  steps?: string;
 }): string {
   return (
     `⚠️ Telegram ${input.managerName} akkauntini chekladi: ${PAUSE_WORDS[input.pause]} (${input.code}).\n` +
@@ -50,7 +53,8 @@ export function pausedAlarmText(input: {
     // The button's own words (`crm.pauseClear`), and where it is: the red
     // «⛔ To‘xtatilgan» line on «Suhbatlar» opens to it.
     `Telegram ilovasida akkaunt holatini tekshiring, so‘ng saytda «Suhbatlar» bo‘limida qizil ` +
-    `«⛔ To‘xtatilgan» qatorini oching va «Tekshirdim, qayta yoqish» tugmasini bosing.`
+    `«⛔ To‘xtatilgan» qatorini oching va «Tekshirdim, qayta yoqish» tugmasini bosing.` +
+    (input.steps ? `\n${input.steps}` : '')
   );
 }
 
@@ -85,11 +89,23 @@ export function agentOffAlarmText(input: { managerName: string; reason: AgentOff
   );
 }
 
+/** Pure: the session-dead alarm as the account's own MANAGER reads it. A number Telegram closed cannot be re-connected. */
+export function sessionDeadOwnText(input: { reason: string }): string {
+  return (
+    `⚠️ Telegram seansingiz tugatilgan (${input.reason}).\n` +
+    (numberGone(input.reason)
+      ? `Bu raqam Telegram tomonidan yopilgan — undan mijozlarga javob yuborib bo‘lmaydi.`
+      : `Mijozlarga javob yuborib bo‘lmaydi. Saytda «Suhbatlar → Ulash» orqali qayta ulaning.`)
+  );
+}
+
 /** Pure: the session-dead alarm as a COLLEAGUE reads it — the manager keeps his own sentence. */
 export function sessionDeadOthersText(input: { managerName: string; reason: string }): string {
   return (
     `⚠️ ${input.managerName} ning Telegram seansi tugatilgan (${input.reason}).\n` +
-    `Uning mijozlariga javob yuborib bo‘lmaydi — u saytda «Suhbatlar → Ulash» orqali qayta ulanishi kerak.`
+    (numberGone(input.reason)
+      ? `Bu raqam Telegram tomonidan yopilgan — uning mijozlariga undan javob yuborib bo‘lmaydi.`
+      : `Uning mijozlariga javob yuborib bo‘lmaydi — u saytda «Suhbatlar → Ulash» orqali qayta ulanishi kerak.`)
   );
 }
 
@@ -99,9 +115,10 @@ async function alarm(
   account: AlarmAccount,
   type: Extract<UnmutableType, 'TgAccountPaused' | 'AgentForcedOff'>,
   text: string,
-): Promise<void> {
-  const supers = await usersWithRoles(['super_admin']);
-  await notifyStaffTelegram({ userIds: [account.managerUserId, ...supers], type, text });
+): Promise<string[]> {
+  const userIds = [account.managerUserId, ...(await usersWithRoles(['super_admin']))];
+  await notifyStaffTelegram({ userIds, type, text });
+  return userIds;
 }
 
 /**
@@ -111,12 +128,17 @@ async function alarm(
  */
 export async function announceSessionDeadToOthers(account: AlarmAccount, reason: string): Promise<void> {
   const others = (await usersWithRoles(['super_admin'])).filter((id) => id !== account.managerUserId);
-  if (others.length === 0) return;
-  await notifyStaffTelegram({
-    userIds: others,
-    type: 'TelegramSessionEnded',
-    text: sessionDeadOthersText({ managerName: account.managerName, reason }),
-  });
+  if (others.length > 0) {
+    await notifyStaffTelegram({
+      userIds: others,
+      type: 'TelegramSessionEnded',
+      text: sessionDeadOthersText({ managerName: account.managerName, reason }),
+    });
+  }
+  // The AI's own number: whoever holds its phone is told too, unless one of the two messages above reached him.
+  if (await isAgentNumber(account.managerUserId)) {
+    await tellAccountState(numberGone(reason) ? 'banned' : 'signed_out', [account.managerUserId, ...others]);
+  }
 }
 
 /**
@@ -151,11 +173,15 @@ export async function accountRestricted(
   const fresh = await pauseAccount(account.id, kind.pause, kind.code);
   const agentOff = await agentOffFor(account, 'account_paused');
   if (fresh) {
-    await alarm(
+    const state = stateOfPause(kind.pause);
+    const agents = await isAgentNumber(account.managerUserId);
+    const told = await alarm(
       account,
       'TgAccountPaused',
-      pausedAlarmText({ managerName: account.managerName, pause: kind.pause, code: kind.code, agentOff }),
+      pausedAlarmText({ managerName: account.managerName, pause: kind.pause, code: kind.code, agentOff, steps: agents ? ACCOUNT_STATE_STEPS[state] : undefined }),
     );
+    // One message a person: the holder of the phone who is neither the manager nor a super_admin gets his own.
+    if (agents) await tellAccountState(state, told);
   }
   return { fresh, agentOff };
 }
