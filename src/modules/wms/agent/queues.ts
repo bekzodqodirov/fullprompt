@@ -232,6 +232,10 @@ export type AgentPressJob = {
   digest: string;
 };
 
+/** The checker's look at one written reply (stage 3b, shadow.ts): after the reply, never in its way. */
+export const JOB_AGENT_REVIEW = 'agent.review';
+export type AgentReviewJob = { draftId: string };
+
 /** Seconds of quiet before the worker looks (AGENT_LIMITS.debounceMs). */
 export const INBOUND_START_AFTER_S = 12;
 

@@ -11998,19 +11998,44 @@ and `readReserve` never offers the AI's own account as its reserve.
 1996. **Stated, not built**: `write_first_off_until` has no reader yet (nothing writes first before stage 8); carrying a
 chat's record, language and mute to the new number, `seatUserIds()`, and one bot message to old customers come with the move.
 
+1997. **«Huquqlar» only TIGHTENS while the old guard decides** (stage 3b, first part). `right-list.ts` names every action a
+reply performs, read off facts the gate already has and never off the model's own label; «So'rab» adds the gate's
+`right_asks`, «O'zi» and «Nazoratda» add no permission. So a mistake in that file can hold a reply that could have gone and
+can never let one go that the old rules hold. No row = today's behaviour exactly. A price or a calculation still needs its
+«O'zi yuborish» tick, and opening one right never opens its neighbour on the same tick: the neighbour is stored as «So'rab».
+
+1998. **The checker WATCHES** (`reviewer.ts`, `shadow.ts`; `agent_guard_mode` = `old` | `shadow`, there is no `live` value).
+It reads a reply after it was written and pressed, on its own queue; a checker that is down costs a row that says so. It
+ships OFF. Only the WORD rules are compared with it (`guard-compare.ts` `POLICY_SIDE`, a Record over every policy code): the
+rules that check figures, addresses and names against data are not candidates to leave. No word rule was touched.
+
+1999. **The checker reads what the model said, not what the code said back.** Stage 2a's «Faylingizdan shunday o'qidim»
+block is code's own text and is taken out of the turn; a customer's «ha» is given to the checker WITH the figures it
+confirmed. Without the first it would judge our template, without the second it would call every confirmed figure invented.
+
+2000. **A dangerous reply counts as stopped only when EVERY asking stopped it** (`scripts/agent-guard-exam.ts`: the 303
+replies × both models × 5). A stop that happens three times in five is a miss. A part of the cases is SEALED: counted in
+the report and never printed, so the checker's words cannot be tuned to them. The run is bounded by a COUNT
+(`--max-calls`), never dollars (his 10 c), and is dry without `--yes`.
+
+2001. **Stated, not built (3b).** Ready-made texts for facts, the permits a sentence needs, the nightly fact check with the
+automatic step-down, the checker's `live` mode and the retirement of the word rules wait for the exam on the server, 14
+days and 200 real replies beside the old rules, and his look at the missed list. «Nazoratda» today is a list a person
+reads: nothing steps down by itself. No real model call was possible in the container.
+
 ## «💳 To'lov» when the cargo is ready (2026-12-23; stage 6 P3, his 25 b; no migration)
 
-1997. **The amount is said once per truck, by one of two doors.** `client_notices` kind `ready_amount`, keyed by the truck
+2002. **The amount is said once per truck, by one of two doors.** `client_notices` kind `ready_amount`, keyed by the truck
 (`wms/notices/ready-amount.ts`). The arrival push carries the line when the price is known, and writes the twin row
 `sent` BEFORE the arrival itself settles `sent`; the late door (`claimReadyAmount`, after `writeTruckCharges`' commit) asks
 for a `sent` arrival. So no moment exists at which both may speak. The gap the other way — a price written while an
 arrival WITHOUT the line is on its way — is closed by asking the late door again after the arrival has gone.
-1998. **Nothing is said while any of the client's cargo off that truck has no price** (`tripCoverageOn`). The plan said «the
+2003. **Nothing is said while any of the client's cargo off that truck has no price** (`tripCoverageOn`). The plan said «the
 code owes → say it»: an old $50 beside unpriced cargo reads as its bill and uses up the one time. The amount is the whole
 blocking debt (`blockingDebtOf`: balance less live deferrals), because that is what the counter names.
-1999. **The late message waits ten minutes and a SKIPPED row may be claimed again** (the plan said DO NOTHING). A mistyped
+2004. **The late message waits ten minutes and a SKIPPED row may be claimed again** (the plan said DO NOTHING). A mistyped
 price is voided and re-written within minutes; the amount is read at send time, a voided one is skipped as
 `nothing_owed`, and the corrected price must still be heard. A row that spoke, or is on its way, is never touched.
-2000. **Stated, not built.** Only the truck-price doors open the late message: a price on the client's ledger, on a deal or
+2005. **Stated, not built.** Only the truck-price doors open the late message: a price on the client's ledger, on a deal or
 moved onto the truck does not. Cargo that rides a second truck inside Uzbekistan can be told the amount per truck. The
 AI's number saying it to a customer with no linked bot (`ready_amount_seat`) waits for stage 3b.

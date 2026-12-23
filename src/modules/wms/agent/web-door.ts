@@ -11,6 +11,9 @@ import { mayRunAgent, readAgentConfig, type AgentConfig } from './config';
 
 export const AGENT_PAGE = '/suhbatlar/ai';
 
+/** What the AI does itself and what it asks first (stage 3b). */
+export const RIGHTS_PAGE = '/suhbatlar/ai/huquqlar';
+
 /** The doors this viewer's AI-sotuvchi facts open — pure, for the tests and the shell alike. */
 export function agentDoorsFor(
   actor: { id: string; roles: readonly string[] },

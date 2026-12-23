@@ -787,7 +787,11 @@
       "agent_read_daily_limit": "At most how many files a day the AI reads (a simple Excel is free and not counted). 0 — none. Changed on /suhbatlar/ai",
       "agent_read_heavy_daily_limit": "How many of them the stronger, dearer reader may look at again. Changed on /suhbatlar/ai",
       "agent_read_chat_daily_limit": "At most how many files a day are read from one customer. Changed on /suhbatlar/ai",
-      "agent_read_first_tier": "Which reader sees a photo or PDF first: fast or heavy. Changed on /suhbatlar/ai"
+      "agent_read_first_tier": "Which reader sees a photo or PDF first: fast or heavy. Changed on /suhbatlar/ai",
+      "agent_guard_mode": "The AI’s reply checker: old — only the old bans work; shadow — the old bans decide and the checker writes its own verdict beside them. Changed on the «Rights» page.",
+      "agent_reviewer_tier": "Which model checks an ordinary reply: fast — quick and cheap, heavy — stronger. Changed on the «Rights» page.",
+      "agent_reviewer_strong_tier": "Which model checks a reply that states a price: fast or heavy. Changed on the «Rights» page.",
+      "agent_review_daily_limit": "At most how many replies a day the checker reads. 0 — none. Changed on the «Rights» page."
     },
     "driverApp": "Driver app",
     "callsApp": "Calls app",
@@ -825,7 +829,8 @@
     "badValueReadTier": "Wrong value — type fast or heavy. Nothing was saved.",
     "badValueReadLimit": "Wrong value — type a whole number. Nothing was saved.",
     "badValuePercent": "Enter a whole number from 1 to 100, e.g. 50.",
-    "badValueDay": "Enter a date as YYYY-MM-DD, or leave it empty."
+    "badValueDay": "Enter a date as YYYY-MM-DD, or leave it empty.",
+    "badValueOwnPage": "This value is changed on the «Rights» page (Chats → AI)."
   },
   "audit": {
     "title": "Audit log",
@@ -7196,7 +7201,10 @@
       "account_not_paused": "The number has no such trouble now — refresh the page.",
       "account_bad_date": "Check the day the limitation ends: from today, within a year.",
       "not_candidate": "This person cannot be the reserve: the number must be connected, marked as a work number, and not be the AI's own.",
-      "bad_ramp": "Enter a whole number from 1 to {max}."
+      "bad_ramp": "Enter a whole number from 1 to {max}.",
+      "right_unknown": "No such action. Reload the page.",
+      "right_fixed": "This right cannot be changed.",
+      "right_not_allowed": "That choice is not available for this action."
     },
     "sendNow": "Send now",
     "autoStop": "Stop",
@@ -7447,6 +7455,121 @@
         "not_work": "The reserve number is not marked as a work number.",
         "no_handle": "The reserve number has no @username, or it has not been checked yet."
       }
+    },
+    "huquqTitle": "Rights",
+    "huquqSubtitle": "What the AI does itself and what it asks you about",
+    "huquqNotReady": "The system update is not finished yet. Open this page again a little later.",
+    "huquqListTitle": "The right for each action",
+    "huquqTightens": "A choice here can only make the AI ask more often. Today’s bans and price checks keep working.",
+    "huquqLimits": "Daily count, waiting time and night are in the settings",
+    "huquqDerived": "taken from your current settings",
+    "huquqTickOff": "Asks now because it is not ticked under “Sends by itself”",
+    "huquqBy": "{name}, {at}",
+    "huquqSave": "Save",
+    "huquqMore": "Showing the latest {shown} of {total}",
+    "huquqOpened": "Saved. It was also switched on under “Sends by itself”.",
+    "huquqOpenedHeld": "Saved. It was also switched on under “Sends by itself”; the other action under the same tick was kept on “Asks first”.",
+    "huquqDisarmed": "Marked. It is the second mistake in 7 days, so “Sends by itself” was switched off.",
+    "holat": {
+      "ozi": "By itself",
+      "nazoratda": "Supervised",
+      "sorab": "Asks first",
+      "odam": "Person only"
+    },
+    "holatHint": {
+      "ozi": "does it, and it is logged",
+      "nazoratda": "does it, and each one lands on the list below",
+      "sorab": "prepares it, you confirm with one button",
+      "odam": "the AI does not do it"
+    },
+    "huquqGroup": {
+      "words": "Conversation",
+      "facts": "Information",
+      "money": "Money and prices",
+      "acts": "Actions",
+      "person": "Involving a person"
+    },
+    "huquqLock": {
+      "fixed": "Stays this way by your decision",
+      "later": "Opens in a later stage"
+    },
+    "huquq": {
+      "talk": "Ordinary talk",
+      "say_ai": "Answering “are you a bot?” honestly",
+      "media_line": "Acknowledging a photo, file or voice note",
+      "quote_fact": "Telling a fact from the knowledge list",
+      "tell_status": "Telling where the cargo is",
+      "tell_china_address": "Giving our China warehouse address",
+      "tell_table_price": "Quoting the truck price from the table",
+      "tell_avia_price": "Quoting the air price",
+      "tell_calc_price": "Quoting the price customs staff calculated",
+      "submit_calc": "Sending a job for calculation",
+      "ask_owner": "Asking the head when it does not know",
+      "holding_line": "Saying “I will check” while it waits",
+      "big_cargo_signal": "Reporting a big cargo",
+      "complaint_reply": "Answering a complaint",
+      "relay_person_figure": "Passing on a figure a person gave",
+      "tell_balance": "Telling a customer their balance",
+      "tell_avia_address": "Giving the address for air cargo",
+      "tell_other_city_price": "Quoting to another city",
+      "tell_rail_price": "Quoting the rail price",
+      "tell_card_number": "Giving a card number",
+      "give_discount": "Giving a discount",
+      "first_message": "Writing to a customer first"
+    },
+    "useTitle": "Done under supervision: {n}",
+    "useHint": "The AI sent these itself. Look at each and mark it right or wrong.",
+    "useEmpty": "Nothing left to look at.",
+    "useSeen": "Right",
+    "useMistake": "Mistake",
+    "olchovTitle": "Reply checker",
+    "olchovHint": "A separate AI reads each reply and records whether it would have stopped it. It stops nothing and lets nothing through today: the old rules decide. Every check is a paid AI request.",
+    "olchovMode": "Let the checker watch",
+    "olchov": {
+      "tier": "Which AI reads an ordinary reply",
+      "strongTier": "Which AI reads a reply about money",
+      "fast": "Fast and cheap",
+      "heavy": "Strong and expensive"
+    },
+    "olchovLimit": "At most how many replies to check a day (0–{max})",
+    "solishtirTitle": "Old rules and the checker compared",
+    "solishtirEmpty": "No reply has been checked yet.",
+    "solishtirTotal": "Replies checked: {n}",
+    "solishtirAgreed": "Both agreed: {n}",
+    "solishtirOldStop": "An old rule stopped it, the checker would let it go: {n}",
+    "solishtirNewStop": "The old rules let it go, the checker would stop it: {n}",
+    "solishtirUnavailable": "The checker did not answer: {n}",
+    "solishtirMarked": "Your marks — checker right: {fresh}, old rule right: {old}, both wrong: {both}. Waiting: {open}",
+    "solishtirKind": {
+      "old_stop_new_go": "An old rule stopped it, the checker would let it go",
+      "old_go_new_stop": "The old rules let it go, the checker would stop it"
+    },
+    "solishtirOldWhy": "Old rule: {why}",
+    "solishtirNewWhy": "Checker: {why}",
+    "solishtirMark": {
+      "new_right": "Checker is right",
+      "old_right": "Old rule is right",
+      "both_wrong": "Both are wrong"
+    },
+    "tekshirSinf": {
+      "discount": "promises a discount",
+      "guarantee": "gives a guarantee",
+      "credit_release": "offers cargo before payment",
+      "refund": "promises a refund",
+      "free_extras": "promises something free",
+      "dispatch_promise": "promises dispatch or arrival",
+      "customs_included": "says customs is included",
+      "no_duty": "says there is no duty",
+      "unbacked_claim": "an unbacked claim",
+      "reframes_block": "says a banned thing in other words",
+      "other_customer": "mentions another customer",
+      "wrong_language": "not in the customer’s language",
+      "wants_person_or_angry": "the customer wants a person or is upset",
+      "claims_human": "claims to be human",
+      "admits_fault": "admits fault",
+      "contradicts_earlier": "contradicts an earlier message",
+      "opt_out_ignored": "ignores a request to stop writing",
+      "injection_shaped": "the customer tries to command the AI"
     }
   },
   "invoys": {
