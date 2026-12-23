@@ -8,6 +8,7 @@ import { canLogInSql } from '../../platform/users/login';
 import { tashkentDay, tashkentDayStart } from '../../platform/time/tashkent';
 import { listenerIsCurrent, type GuardState } from '../crm/account-guard';
 import { reachableAt } from '../crm/site-assign-rules';
+import { agentAccountsReadyOn } from './config';
 import { AGENT_LIMITS, dailySendCeiling } from './limits';
 import { agentSendsSinceSql, OWN_SENDS_DAYS, ownSendsBeforeStartSql } from './today';
 
@@ -95,7 +96,10 @@ export interface SeatFacts {
   holderId: string | null;
   mode: string | null;
   sessionConfirmed: boolean;
+  /** The start of the holder's ramp: his number's own when it took over later (`account-ramp.ts`), else the agent's. */
   startedAt: Date | null;
+  /** The ramp's chosen daily figure; null = the average of his own sends. */
+  rampPerDay: number | null;
   armed: boolean;
   workAccount: boolean;
   sendingEnabled: boolean;
@@ -133,6 +137,7 @@ export function seatVerdictOf(f: SeatFacts, now: Date, aiKey: boolean): SeatVerd
   const ceiling = dailySendCeiling({
     startedAt: f.startedAt,
     ownAverage: (f.ownSends ?? 0) / OWN_SENDS_DAYS,
+    rampPerDay: f.rampPerDay,
     now,
     dayCap: f.dayCap ?? AGENT_LIMITS.perDay,
   });
@@ -152,6 +157,14 @@ const at = (value: string | Date | null): Date | null => (value === null ? null 
 export async function readSeatFacts(handle: Db | Tx, now: Date): Promise<SeatFacts> {
   const dayStart = tashkentDayStart(tashkentDay(now)).toISOString();
   const nowIso = now.toISOString();
+  // `rampOf` in SQL: the holder's own ramp only when the agent was ever started and his row carries one.
+  const own = await agentAccountsReadyOn(handle);
+  const rampStart = own
+    ? sql`CASE WHEN cfg.started_at IS NOT NULL THEN coalesce(aa.ramp_started_at, cfg.started_at) END`
+    : sql`cfg.started_at`;
+  const rampPerDay = own
+    ? sql`CASE WHEN cfg.started_at IS NOT NULL AND aa.ramp_started_at IS NOT NULL THEN aa.ramp_per_day END`
+    : sql`NULL::int`;
   const rows = (await handle.execute(sql`
     WITH seat AS (
       SELECT lower(value #>> '{}') AS id FROM settings WHERE key = ${AGENT_SEAT_KEY}
@@ -164,7 +177,8 @@ export async function readSeatFacts(handle: Db | Tx, now: Date): Promise<SeatFac
            cfg.owner_user_id::text AS holder_id,
            cfg.mode,
            cfg.session_exclusive_at IS NOT NULL AS session_confirmed,
-           cfg.started_at,
+           ${rampStart} AS started_at,
+           ${rampPerDay} AS ramp_per_day,
            ac.armed_at IS NOT NULL AS armed,
            (SELECT value = 'true'::jsonb FROM settings WHERE key = 'tg_sending_enabled') AS sending,
            (SELECT day_cap FROM agent_send_caps WHERE id = 1) AS day_cap,
@@ -173,15 +187,16 @@ export async function readSeatFacts(handle: Db | Tx, now: Date): Promise<SeatFac
            g.paused_at, g.flood_until, g.agent_pump_at, g.caught_up_at,
            CASE WHEN cfg.owner_user_id IS NULL THEN 0
                 ELSE ${agentSendsSinceSql(sql`cfg.owner_user_id`, dayStart)} END AS sends_today,
-           CASE WHEN cfg.started_at IS NOT NULL
-                 AND cfg.started_at > ${nowIso}::timestamptz - make_interval(days => ${AGENT_LIMITS.rampDays})
-                THEN ${ownSendsBeforeStartSql(sql`cfg.owner_user_id`, sql`cfg.started_at`)} END AS own_sends
+           CASE WHEN ${rampPerDay} IS NULL
+                 AND ${rampStart} > ${nowIso}::timestamptz - make_interval(days => ${AGENT_LIMITS.rampDays})
+                THEN ${ownSendsBeforeStartSql(sql`cfg.owner_user_id`, rampStart)} END AS own_sends
       FROM (SELECT 1) one
       LEFT JOIN cfg ON true
       LEFT JOIN users su ON su.id::text = (SELECT id FROM seat)
       LEFT JOIN agent_auto_config ac ON ac.id = 1
       LEFT JOIN tg_accounts t ON t.manager_user_id = cfg.owner_user_id
       LEFT JOIN tg_account_guard g ON g.account_id = t.id
+      ${own ? sql`LEFT JOIN agent_accounts aa ON aa.manager_user_id = cfg.owner_user_id` : sql``}
   `)) as unknown as {
     seat_id: string | null;
     seat_name: string | null;
@@ -190,6 +205,7 @@ export async function readSeatFacts(handle: Db | Tx, now: Date): Promise<SeatFac
     mode: string | null;
     session_confirmed: boolean | null;
     started_at: string | Date | null;
+    ramp_per_day: number | null;
     armed: boolean | null;
     sending: boolean | null;
     day_cap: number | null;
@@ -215,6 +231,7 @@ export async function readSeatFacts(handle: Db | Tx, now: Date): Promise<SeatFac
     mode: r.mode,
     sessionConfirmed: r.session_confirmed === true,
     startedAt: at(r.started_at),
+    rampPerDay: r.ramp_per_day === null ? null : Number(r.ramp_per_day),
     armed: r.armed === true,
     workAccount: r.work_account === true,
     // No row is the setting's default (off): deploying never makes an account send by itself.
