@@ -35,6 +35,11 @@ vi.mock('@/modules/wms/agent/send-window', async (original) => {
   return { ...real, sendWindowFor: async (...args: Parameters<typeof real.sendWindowFor>) => (await once('window'), real.sendWindowFor(...args)) };
 });
 
+import { asc, eq, inArray } from 'drizzle-orm';
+import { db } from '@/modules/platform/db/client';
+import { agentCalcLinks, calcRequests, deals, dealStages } from '@/modules/platform/db/schema';
+import { announceAgentCalc, handleHandBack, priceDraftFromText } from '@/modules/wms/agent/calc-loop';
+import { priceReplyText } from '@/modules/wms/agent/price-reply';
 import { agentStory, ask, compose, plus, silent, storyAt, storyDay } from '../fixtures/agent-story';
 
 const s = agentStory(queue, 'KU');
@@ -392,6 +397,323 @@ describe('what still ends the reply', () => {
     await s.runs(mended.wait.anchor, plus(T('23:20'), 12 * SEC), quiet(), 100);
     await s.passes(T('08:45', 1), { coarse: 60 });
     expect(s.sent).toHaveLength(1);
+  }, 240_000);
+});
+
+/**
+ * The question goes to a person, and the customer goes on: he asks the price, and the priced reply counts its two minutes
+ * down or waits for a ✅. The person's answer to the QUESTION, given at that moment, used to take the priced reply's place —
+ * the price was thrown away, and the answer itself then waited for a ✅: the customer had nothing at all.
+ */
+describe('his answer to another question, while a price waits', () => {
+  const asks = (clock: string) =>
+    s.customer(T(clock), `Deklaratsiyani o‘zim topshirsam bo‘ladimi ${s.tag}?`, s.model([[ask('Mijoz deklaratsiyani o‘zi topshirmoqchi, mumkinmi?')], [silent()]]));
+  const RELAYED = 'o‘zingiz topshirsangiz bo‘ladi';
+  const relays = () => says(`Ha, ${RELAYED} ${s.tag}.`);
+  /** What the customer was sent, in order: the holding line, the price, his answer. */
+  const got = () => s.sent.map((m) => (/\$/.test(m.body) ? 'price' : m.body.includes(RELAYED) ? 'answer' : 'holding'));
+  /** His answer, typed at `clock`: nothing is written yet, and nothing of what waits is gone. */
+  async function answers(clock: string, price: string) {
+    const [c] = await s.cases();
+    const said = await s.answersCase(c!.id, 'Ha, o‘zi topshirsa bo‘ladi', s.boss, T(clock), relays());
+    s.relayModel = relays();
+    expect((await s.draft(price)).status).toBe('pending');
+    expect((await s.cases())[0]!.status).toBe('answered');
+    return JSON.stringify(said.receipt);
+  }
+
+  it.each([null, 'Xo‘p, kutaman'])('the price goes at its own hour, then his answer is written by itself: neither is lost, and the receipt says so (the customer meanwhile: %s)', async (meanwhile) => {
+    await s.begin(T('10:00'));
+    await asks('10:00');
+    await s.passes(T('10:05'));
+    const price = await s.customer(T('10:20'), ASKS_PRICE, prices());
+    const receipt = await answers('10:21', price.draftId!);
+    // A line that asks nothing, read past while both wait: the price goes on standing over it.
+    if (meanwhile) await s.customer(plus(T('10:21'), 20 * SEC), meanwhile, quiet());
+    // What stands in front, in words both of a price that leaves by itself and of one on a card — and no figure: whoever
+    // answers may be blind to it (law 4).
+    expect(receipt).toContain('narx javobi');
+    expect(receipt).not.toMatch(/\d/);
+
+    await s.passes(T('10:30'), { dense: 9 });
+    expect(got()).toEqual(['holding', 'price']);
+    const went = s.sent.find((m) => /\$/.test(m.body))!.at.getTime() - T('10:20').getTime();
+    expect(went).toBeLessThan(4 * MIN);
+    // Written over the customer's newer question, his answer asks for a look, as it always did — and its card says why.
+    const relay = (await s.live())!;
+    expect(relay.proposedBody).toContain(RELAYED);
+    expect(await s.cardOf(relay.id)).toContain('Mijoz bu orada yana yozdi — ✅ bosing');
+    expect(await s.presses('send', relay.id, s.boss, T('10:31'))).toMatchObject({ ok: true });
+    await s.passes(T('10:40'));
+    expect(got()).toEqual(['holding', 'price', 'answer']);
+    expect((await s.cases())[0]!.status).toBe('relayed');
+  }, 240_000);
+
+  it('a price that waits for a ✅, asked before the question: it goes with the ✅, and his answer after it with no press', async () => {
+    await s.begin(T('10:00'), { tariff: false });
+    const price = await s.customer(T('10:00'), ASKS_PRICE, prices());
+    await asks('10:05');
+    await s.passes(T('10:10'));
+    expect(await answers('10:12', price.draftId!)).toContain('narx javobi');
+    // An «ok» while both wait: the price stands, and so does the answer behind it.
+    await s.customer(T('10:15'), 'ok', quiet());
+    await s.passes(T('10:40'), { dense: 20 });
+    expect(got()).toEqual(['holding']);
+
+    expect(await s.presses('send', price.draftId!, s.boss, T('10:41'))).toMatchObject({ ok: true });
+    await s.passes(T('10:50'), { dense: 10 });
+    expect(got()).toEqual(['holding', 'price', 'answer']);
+    expect((await s.cases())[0]!.status).toBe('relayed');
+  }, 240_000);
+
+  it('…and with the price ❌-ed, his answer goes alone', async () => {
+    await s.begin(T('10:00'), { tariff: false });
+    const price = await s.customer(T('10:00'), ASKS_PRICE, prices());
+    await asks('10:05');
+    await s.passes(T('10:10'));
+    await answers('10:12', price.draftId!);
+    expect(await s.presses('reject', price.draftId!, s.boss, T('10:20'))).toMatchObject({ ok: true });
+    await s.passes(T('10:30'), { dense: 10 });
+    expect(got()).toEqual(['holding', 'answer']);
+    expect((await s.cases())[0]!.status).toBe('relayed');
+  }, 240_000);
+
+  it('both asked in one breath — the turn that asks the question carries the price: the price goes, then his answer by itself', async () => {
+    await s.begin(T('10:00'));
+    let usd = '0';
+    const both = await s.customer(
+      T('10:00'),
+      `${ASKS_PRICE} Deklaratsiyani o‘zim topshirsam bo‘ladimi ${s.tag}?`,
+      s.model((n, req) => {
+        if (n === 0) return [{ name: 'yolkira_estimate', input: { weight_ref: 'w1', volume_ref: 'v1' } }];
+        const last = JSON.stringify(req.messages.at(-1), (_k, v: unknown) => (typeof v === 'bigint' ? String(v) : v));
+        usd = /(\d[\d\s,]*) ?\$/.exec(last)?.[1]?.trim() ?? usd;
+        if (n === 1) return [ask('Mijoz deklaratsiyani o‘zi topshirmoqchi, mumkinmi?')];
+        return [compose(`5 kub, 1000 kg yukingiz uchun Toshkentgacha yo‘lkira taxminan ${usd} $ bo‘ladi. Boj va QQS alohida.`, { category: 'price' })];
+      }),
+    );
+    expect(await answers('10:01', both.draftId!)).toContain('narx javobi');
+    await s.passes(T('10:12'), { dense: 12 });
+    // Nobody pressed anything: the customer wrote nothing after the question, so his answer needs no look either.
+    expect(got().filter((x) => x !== 'holding')).toEqual(['price', 'answer']);
+    expect((await s.cases())[0]!.status).toBe('relayed');
+  }, 240_000);
+
+  it('the price is written while his answer is being written up: the answer steps back, and comes after it', async () => {
+    await s.begin(T('10:00'));
+    await asks('10:00');
+    await s.passes(T('10:05'));
+    const [c] = await s.cases();
+    let price: string | null = null;
+    const said = await s.answersCase(
+      c!.id,
+      'Ha, o‘zi topshirsa bo‘ladi',
+      s.boss,
+      T('10:20'),
+      s.model(async () => {
+        price = (await s.customer(plus(s.now, 2 * SEC), ASKS_PRICE, prices())).draftId;
+        return [compose(`Ha, ${RELAYED} ${s.tag}.`)];
+      }),
+    );
+    expect(said.out).toMatchObject({ outcome: 'stood_down', reason: 'other_live' });
+    expect((await s.draft(price!)).status).toBe('pending');
+    s.relayModel = relays();
+    await s.passes(T('10:40'), { dense: 20 });
+    expect(got()).toEqual(['holding', 'price']);
+    expect((await s.live())!.proposedBody).toContain(RELAYED);
+  }, 240_000);
+
+  it('somebody retypes the price while another answers the question: his words wait for his ✅, and the answer behind them', async () => {
+    await s.begin(T('10:00'), { tariff: false });
+    const price = await s.customer(T('10:00'), ASKS_PRICE, prices());
+    await asks('10:05');
+    await s.passes(T('10:10'));
+    expect(await s.presses('edit', price.draftId!, s.boss, T('10:11'))).toMatchObject({ ok: true });
+    const [c] = await s.cases();
+    const said = await s.answersCase(c!.id, 'Ha, o‘zi topshirsa bo‘ladi', s.deputy, T('10:12'), relays());
+    s.relayModel = relays();
+    expect(JSON.stringify(said.receipt)).toContain('narx javobi');
+    // Far past the one more try an answer had behind a card under somebody's hand.
+    expect(await s.rewrites(price.draftId!, 'Kelishdik, Toshkentgacha 1 100 $ qilamiz', s.boss, T('10:21'))).toMatchObject({ ok: true });
+    expect(await s.presses('send', price.draftId!, s.boss, T('10:27'))).toMatchObject({ ok: true });
+    await s.passes(T('10:35'), { dense: 8 });
+    expect(got()).toEqual(['holding', 'price', 'answer']);
+    expect(s.sent[1]!.body).toBe('Kelishdik, Toshkentgacha 1 100 $ qilamiz');
+    expect(await s.noticesOf(s.ids.deputy)).toEqual([]);
+  }, 240_000);
+
+  it('a price card nobody decides runs out with its day, and his answer goes then — it never waits for ever', async () => {
+    await s.begin(T('10:00'), { tariff: false });
+    const price = await s.customer(T('10:00'), ASKS_PRICE, prices());
+    await asks('10:05');
+    await s.passes(T('10:10'));
+    await answers('10:12', price.draftId!);
+    await s.passes(T('10:30', 1), { dense: 3, coarse: 14 });
+    expect((await s.draft(price.draftId!)).status).toBe('expired');
+    expect(got()).toEqual(['holding', 'answer']);
+    expect(await s.noticesOf()).toEqual([]);
+  }, 240_000);
+
+  it('at night both wait for the morning, and still leave in order: the price he ✅-ed, then his answer', async () => {
+    await s.begin(T('19:00'), { tariff: false });
+    const price = await s.customer(T('19:00'), ASKS_PRICE, prices());
+    await asks('19:05');
+    await s.passes(T('22:20'), { dense: 5, coarse: 60 });
+    await answers('22:30', price.draftId!);
+    expect(await s.presses('send', price.draftId!, s.boss, T('22:31'))).toMatchObject({ ok: true });
+    await s.passes(T('08:20', 1), { dense: 19, coarse: 60 });
+    expect(got()).toEqual(['holding']);
+    await s.passes(T('08:40', 1), { dense: 20 });
+    expect(got()).toEqual(['holding', 'price', 'answer']);
+  }, 240_000);
+
+  it('the other way round — his answer waits and the customer asks the price: the price first, his answer again after it', async () => {
+    await s.begin(T('10:00'));
+    await asks('10:00');
+    await s.passes(T('10:05'));
+    // One more line of the customer's: his answer, written over it, waits for a ✅.
+    await s.customer(T('10:10'), `Yana bir savol: ombor yakshanba ishlaydimi ${s.tag}?`, says(`Yakshanbadan tashqari har kuni ishlaymiz ${s.tag}.`));
+    await s.passes(T('10:15'));
+    const [c] = await s.cases();
+    const said = await s.answersCase(c!.id, 'Ha, o‘zi topshirsa bo‘ladi', s.boss, T('10:20'), relays());
+    const first = (said.out as { draftId?: string }).draftId!;
+    expect((await s.draft(first)).status).toBe('pending');
+
+    s.relayModel = relays();
+    const price = await s.customer(T('10:21'), ASKS_PRICE, prices());
+    expect((await s.draft(first)).status).toBe('superseded');
+    expect((await s.draft(price.draftId!)).status).toBe('pending');
+    await s.passes(T('10:30'), { dense: 9 });
+    expect(s.sent.filter((m) => /\$/.test(m.body))).toHaveLength(1);
+    const relay = (await s.live())!;
+    expect(relay.proposedBody).toContain(RELAYED);
+    expect(await s.presses('send', relay.id, s.boss, T('10:31'))).toMatchObject({ ok: true });
+    await s.passes(T('10:40'));
+    expect(got().at(-1)).toBe('answer');
+    expect(got().filter((x) => x === 'answer')).toHaveLength(1);
+  }, 240_000);
+});
+
+/**
+ * Two cards a person started: his own 💵 — a figure he typed, waiting for his ✅ — and the question the AI asks after the
+ * VED sends a calculation back. «Xo‘p, kutaman» ended both, as it once ended the AI's own replies: the run read the line,
+ * found nothing to answer, and the ✅ pressed after it was told «mijoz yana yozdi». His figure then stood in the way of the
+ * machine's as well (`ownerPricedChain`), so the customer had neither until he typed it again.
+ */
+describe('a card a person started outlives the same line', () => {
+  const made = { requests: [] as string[], deals: [] as string[] };
+  afterEach(async () => {
+    await db.delete(agentCalcLinks).where(eq(agentCalcLinks.managerUserId, s.ids.seat));
+    if (made.requests.length) await db.delete(calcRequests).where(inArray(calcRequests.id, made.requests.splice(0).reverse()));
+    if (made.deals.length) await db.delete(deals).where(inArray(deals.id, made.deals.splice(0)));
+  });
+
+  const request = async (dealId: string, over: Partial<typeof calcRequests.$inferInsert> = {}) => {
+    const [r] = await db
+      .insert(calcRequests)
+      .values({ entityType: 'deal', entityId: dealId, requestedBy: s.ids.seat, itemCount: 1, section: 'podklyuch', dueAt: s.now, ...over })
+      .returning({ id: calcRequests.id });
+    made.requests.push(r!.id);
+    return r!.id;
+  };
+
+  /** The customer waits for his calculation, which the AI sent to the VED from this chat. */
+  async function waitsForTheCalc() {
+    const asked = await s.customer(T('10:00'), `Hisob qachon tayyor bo‘ladi ${s.tag}?`, quiet());
+    const [stage] = await db.select({ id: dealStages.id }).from(dealStages).orderBy(asc(dealStages.sortOrder)).limit(1);
+    const [deal] = await db
+      .insert(deals)
+      .values({ code: `KU-${s.tag}-${made.deals.length}`, clientId: s.ids.client, stageId: stage!.id, createdBy: s.ids.seat })
+      .returning({ id: deals.id });
+    made.deals.push(deal!.id);
+    const requestId = await request(deal!.id);
+    await db.insert(agentCalcLinks).values({ requestId, rootRequestId: requestId, managerUserId: s.ids.seat, peerId: s.peer });
+    await s.passes(T('10:05'));
+    return { asked: asked.anchor, dealId: deal!.id, requestId };
+  }
+  const FIGURE = priceReplyText('uz', 'podklyuch', 1250);
+  const QUESTION = 'Yukingizdagi tovar nomini aniqroq yozib bera olasizmi?';
+
+  /** The card of either kind, waiting for his ✅ at 10:05. */
+  async function card(kind: 'price' | 'hand_back', requestId: string) {
+    const out =
+      kind === 'price'
+        ? await priceDraftFromText(s.ids.boss, requestId, '1250')
+        : await handleHandBack(
+            { managerUserId: s.ids.seat, peerId: String(s.peer), requestId, reason: 'Tovar nomi yetarli emas' },
+            { callModel: says(QUESTION), now: () => s.now },
+          );
+    expect(out).toHaveProperty('draftId');
+    await s.restamp(s.now);
+    const { draftId } = out as { draftId: string };
+    expect(await s.draft(draftId)).toMatchObject({ kind, status: 'pending' });
+    return draftId;
+  }
+
+  it.each([
+    ['his 💵', 'price', FIGURE],
+    ['the hand-back’s question', 'hand_back', QUESTION],
+  ] as const)('%s goes with the ✅ pressed after «Xo‘p, kutaman», once — its card shows the line, and the AI is told nothing of it', async (_what, kind, words) => {
+    await s.begin(T('10:00'));
+    const { requestId } = await waitsForTheCalc();
+    const id = await card(kind, requestId);
+    const read = await s.customer(T('10:06'), 'Xo‘p, kutaman', quiet());
+    expect(read.out).toMatchObject({ outcome: 'no_reply' });
+    // What a person started is his until he has ✅-ed it: the AI is not told his figure, nor that it waits.
+    expect(s.request()).not.toContain(TOLD);
+    expect(s.request()).not.toMatch(/1[ ,.]?250/);
+    expect(await s.cardOf(id)).toContain('Xo‘p, kutaman');
+    expect(s.sent).toHaveLength(0);
+
+    expect(await s.presses('send', id, s.boss, T('10:15'))).toMatchObject({ ok: true });
+    await s.passes(T('10:20'));
+    expect(s.sent.map((m) => m.body)).toEqual([words]);
+  }, 120_000);
+
+  it.each([
+    ['his 💵', 'price'],
+    ['the hand-back’s question', 'hand_back'],
+  ] as const)('…and everything that ended %s before the line still ends it after', async (_what, kind) => {
+    const waits = async () => {
+      await s.begin(T('10:00'));
+      const calc = await waitsForTheCalc();
+      const id = await card(kind, calc.requestId);
+      const line = await s.customer(T('10:06'), 'Xo‘p, kutaman', quiet());
+      expect((await s.draft(id)).anchorTgMessageId).toBe(line.anchor);
+      return { ...calc, id };
+    };
+    const refused = async (id: string) => {
+      expect(await s.presses('send', id, s.boss, T('10:15'))).toMatchObject({ ok: false });
+      await s.passes(T('10:20'));
+    };
+
+    // What he waits over is no longer what he asked.
+    const changed = await waits();
+    await s.edits(changed.asked, `Hisob kerak emas, yukni bekor qildim ${s.tag}`, T('10:08'));
+    await refused(changed.id);
+    expect(s.sent).toHaveLength(0);
+
+    // He asks something else: the reply to THAT is the chat's one waiting reply (over his own figure it waits for him,
+    // its card saying the figure never went).
+    const over = await waits();
+    const next = await s.customer(T('10:08'), 'Omboringiz qayerda joylashgan?', says('Yukingizni qaysi shahardan olamiz?'));
+    await refused(over.id);
+    expect(s.sent.map((m) => m.body)).toEqual(kind === 'price' ? [] : ['Yukingizni qaysi shahardan olamiz?']);
+    if (kind === 'price') expect(await s.cardOf(next.draftId!)).toContain('Siz yozgan narx mijozga KETMADI');
+
+    // A colleague answered him by hand.
+    const taken = await waits();
+    await s.byHand('Buni o‘zim hal qilaman', T('10:08'));
+    await refused(taken.id);
+    expect(s.sent).toHaveLength(0);
+
+    if (kind === 'hand_back') return;
+    // The VED corrected the calculation his figure was for.
+    const stale = await waits();
+    await announceAgentCalc(await request(stale.dealId, { supersedesRequestId: stale.requestId }), 'recalc');
+    expect(await s.draft(stale.id)).toMatchObject({ status: 'superseded', policy: { stale: 'recalc' } });
+    await refused(stale.id);
+    expect(s.sent).toHaveLength(0);
   }, 240_000);
 });
 

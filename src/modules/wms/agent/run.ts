@@ -1906,16 +1906,36 @@ function sentencesOf(text: string): { said: string; question: boolean }[] {
   return (text.match(/[^.!?\n。！？؟]+[.!?\n。！？؟]*/gu) ?? []).map((s) => ({ said: s, question: /[?？؟]/u.test(s) }));
 }
 
+/** A sentence without its end, nor the politeness between its commas. */
+const bareSentence = (said: string): string => said.replace(/[.!?\n。！？؟]+$/u, '').trim().replace(POLITE_COMMAS, ' ').replace(POLITE_TAIL, '');
+/** The cargo itself is named in it — never only as the information's own («yuk rasmi»). */
+const namesCargo = (sentence: string): boolean => CARGO_NOUN.test(sentence.replace(CARGO_OF_INFO, ' '));
+
+/** A clause of the sentence asks for a hand-over. */
+function asksHandOver(sentence: string): boolean {
+  const sentenceInfo = INFO_NOUN.test(sentence) && !namesCargo(sentence);
+  return sentence.split(SUB_CLAUSE).some((clause) => handsOver(clause, sentenceInfo));
+}
+
+/**
+ * …of the CARGO: named in the sentence, or a place of ours is where it goes. The verbs alone are not enough beside a
+ * person's answer — «to‘lovni kartaga yuborsangiz bo‘ladi», «deklaratsiyani o‘zingiz topshirsangiz bo‘ladi» ask for money
+ * and papers with the same ones.
+ */
+function asksForTheCargo(said: string): boolean {
+  const sentence = bareSentence(said);
+  return asksHandOver(sentence) && (namesCargo(sentence) || REPLY_PLACE_ANY.test(sentence));
+}
+
 /** The reply directs the cargo: a place of ours, an address, where we receive it, or a hand-over asked of the customer (§1.2, armed only). */
 export function talksDelivery(replyText: string): boolean {
   return sentencesOf(replyText).some(({ said, question }) => {
-    const sentence = said.replace(/[.!?\n。！？؟]+$/u, '').trim().replace(POLITE_COMMAS, ' ').replace(POLITE_TAIL, '');
+    const sentence = bareSentence(said);
     if (addressDirects(sentence) || sendsToChina(sentence) || receivesThere(sentence) || handsInAtChina(sentence)) return true;
     if (!question && namesChinaPlace(sentence)) return true;
     // A place of ours in a sentence about Tashkent, naming no Chinese place, is the pickup (fix pass 3).
     if (placeDirects(sentence) && !(TASHKENT.test(sentence) && originMentions(sentence).length === 0)) return true;
-    const sentenceInfo = INFO_NOUN.test(sentence) && !CARGO_NOUN.test(sentence.replace(CARGO_OF_INFO, ' '));
-    return sentence.split(SUB_CLAUSE).some((clause) => handsOver(clause, sentenceInfo));
+    return asksHandOver(sentence);
   });
 }
 
@@ -1923,13 +1943,18 @@ export function talksDelivery(replyText: string): boolean {
  * The MODEL's own hand-over beside a person's answer (third check, R3): a sentence that directs the cargo to a Chinese
  * place — or to China itself — which neither his answer nor the question he was asked names. His answer to another
  * question is not held by the flight's rule; «Yukni Ivu omborimizga topshiring» put beside it is, as in every flight chat:
- * it states no phone, no Han street and no house number, so the guard after the policy does not see it. A place has to be
- * named: «rekvizitlaringizni yuboring», «omborimiz yakshanba ham ishlaydi» are what an answer says.
+ * it states no phone, no Han street and no house number, so the guard after the policy does not see it. And with no place
+ * named at all: «Yukni omborimizga topshiring», «Yukni olib keling» send the cargo to a warehouse of ours just the same,
+ * so the cargo's hand-over (`asksForTheCargo`) is his only when his words spoke of one. «Rekvizitlaringizni yuboring»,
+ * «omborimiz yakshanba ham ishlaydi» are what an answer says.
  */
 export function addsHandOver(c: Pick<ComposeReply, 'replyText' | 'parts'>, hisWords: string): boolean {
   const named = (t: string): string[] => [...originMentions(t).map((m) => m.place), ...(chinaMentions(t).length > 0 ? ['China'] : [])];
   const his = new Set(named(hisWords));
-  return readingsOfReply(c).some((r) => sentencesOf(r).some(({ said }) => talksDelivery(said) && named(said).some((place) => !his.has(place))));
+  const hisHandOver = sentencesOf(hisWords).some(({ said }) => asksForTheCargo(said));
+  return readingsOfReply(c).some((r) =>
+    sentencesOf(r).some(({ said }) => (talksDelivery(said) && named(said).some((place) => !his.has(place))) || (!hisHandOver && asksForTheCargo(said))),
+  );
 }
 
 /**
@@ -2847,7 +2872,7 @@ export async function runOwnerTriggered(
     // …and neither does the avia rule hold HIS answer to another question (third check, R3): it reads the whole chat — a
     // flight's, where the customer has asked for the address — and turned an answer about payment into a question for
     // the address that he had not been asked. The guard after the policy still stops a reply that states one, and the
-    // rule itself a reply in which the model sends the cargo to a warehouse of its own naming (`addsHandOver`).
+    // rule itself a reply in which the model sends the cargo anywhere his words did not (`addsHandOver`).
     const railed = withRailRule(loop.compose, ctx);
     const answeredQuestion = input.answer?.question ?? input.caseAnswer?.question ?? null;
     const hisAnswer = Boolean(input.answer || input.caseAnswer || input.caseRelay);

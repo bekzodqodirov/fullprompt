@@ -336,6 +336,40 @@ describe('his answer to ANOTHER question, beside the address', () => {
     expect((await s.cases())[0]!.status).toBe('relayed');
   }, 180_000);
 
+  it('…and so does «our warehouse» with no city named, when his answer spoke of nothing but the payment', async () => {
+    await wantsTheAddress();
+    await asksCard('10:45');
+    await s.passes(T('10:50'));
+    const [c] = await s.cases();
+    const said = await s.answersCase(c!.id, ANSWER, s.boss, T('11:00'), says('Ha, kartaga to‘lasangiz bo‘ladi. Yukni omborimizga topshiring'));
+    await s.passes(T('11:10'));
+    const relay = (said.out as { draftId?: string }).draftId!;
+    expect(texts().some((t) => t.includes('omborimizga'))).toBe(false);
+    expect((await s.draft(relay)).status).toBe('pending');
+    expect((await policyOf(relay)).forcedQuestion).toBe('avia');
+    expect(await s.presses('send', relay, s.boss, T('11:11'))).toMatchObject({ ok: true });
+    await s.passes(T('11:15'));
+    expect(texts().at(-1)).toContain('omborimizga topshiring');
+    expect((await s.cases())[0]!.status).toBe('relayed');
+  }, 180_000);
+
+  it('…while the hand-over HE spoke of, and what we do with the cargo ourselves, go by themselves', async () => {
+    await wantsTheAddress();
+    for (const [clock, his, relay] of [
+      ['11:00', 'Ha, omborga o‘zi olib kelsa ham bo‘ladi.', 'Ha, yukni omborimizga o‘zingiz olib kelsangiz ham bo‘ladi'],
+      ['12:00', 'Ha, rasmini yuboramiz.', 'Ha, yukingiz omborga kelgach, rasmini yuboramiz'],
+    ] as const) {
+      await asksCard(clock);
+      await s.passes(T(clock.replace(':00', ':05')));
+      const [c] = (await s.cases()).filter((x) => x.status === 'open');
+      const said = await s.answersCase(c!.id, his, s.boss, T(clock.replace(':00', ':10')), says(relay));
+      await s.passes(T(clock.replace(':00', ':15')));
+      expect(texts().at(-1)).toContain(relay);
+      expect((await policyOf((said.out as { draftId?: string }).draftId!)).forcedQuestion).toBeUndefined();
+    }
+    expect((await s.cases()).map((x) => x.status)).toEqual(['relayed', 'relayed']);
+  }, 240_000);
+
   it('with that card ❌-ed or run out, his answer goes by itself and no card says the AI will not write it', async () => {
     const asking = await wantsTheAddress();
     expect(await s.presses('reject', asking, s.boss, T('10:25'))).toMatchObject({ ok: true });

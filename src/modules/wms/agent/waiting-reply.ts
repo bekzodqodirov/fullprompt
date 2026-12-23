@@ -115,8 +115,11 @@ interface WaitingReply {
  * question it answers has since been changed or taken back: it answers what is not asked any more.
  *
  * An older approved reply a newer draft has overtaken is not looked for: it stays on its line and dies there, as before.
- * His own 💵 card and the hand-back's question (`kind` price / hand_back) are cards a person started, not the reply this
- * customer waits for a run to finish — they keep their line; an APPROVED one of any kind moves with its messages.
+ *
+ * A reply of ANY kind: his own 💵 and the hand-back's question (`kind` price / hand_back) once kept their line here, so
+ * «xo‘p, kutaman» ended them at his next ✅ — and his figure, dead with its card, still stood in the way of the machine's
+ * (`ownerPricedChain`). What ends them besides is read off their calculation and not off this line, so it ends them after
+ * the move as before; and no machine ever presses either — his ✅ comes on a card redrawn with what the customer wrote.
  */
 async function waitingReplyFor(ctx: AgentContext, handle: Db | Tx, lock: boolean): Promise<WaitingReply | null> {
   if (!ctx.anchor) return null;
@@ -136,7 +139,7 @@ async function waitingReplyFor(ctx: AgentContext, handle: Db | Tx, lock: boolean
   const [d] = lock ? await newest.for('update') : await newest;
   if (!d || d.anchorTgMessageId > ctx.anchor.tgMessageId) return null;
   const live = d.status === 'pending' || d.status === 'editing';
-  if (live ? d.kind !== 'reply' : d.status !== 'approved') return null;
+  if (!live && d.status !== 'approved') return null;
 
   const asked = askedLineOf(d.policy) ?? d.anchorTgMessageId;
   const lines = await handle
@@ -156,13 +159,15 @@ async function waitingReplyFor(ctx: AgentContext, handle: Db | Tx, lock: boolean
 /**
  * The words of the chat's reply that has not gone — what the run is told before it decides (prompt `chatBlock`): silence
  * lets them go, a new reply stands in their place. Null when nothing waits, when what waits would not go past this run's
- * line anyway, and while a person is changing the words by hand (his to finish — the run stands down for him).
+ * line anyway, and while a person is changing the words by hand (his to finish — the run stands down for him). Null for a
+ * card a person started, too: the figure he typed is nobody's until he ✅-es it, and a model that had read it could say it.
  */
 export async function waitingReplyWords(ctx: AgentContext): Promise<string | null> {
   const waiting = await waitingReplyFor(ctx, db, false);
   if (!waiting) return null;
   const { draft, live } = waiting;
-  if (live) return draft.status === 'pending' ? clipUnits((draft.finalBody ?? draft.proposedBody ?? '').trim(), 900) || null : null;
+  if (live && (draft.kind !== 'reply' || draft.status !== 'pending')) return null;
+  if (live) return clipUnits((draft.finalBody ?? draft.proposedBody ?? '').trim(), 900) || null;
   return clipUnits((await waitingPartBodies(draft.id)).map((b) => b.trim()).join('\n'), 900) || null;
 }
 

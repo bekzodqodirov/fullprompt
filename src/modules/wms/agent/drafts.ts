@@ -14,9 +14,12 @@ import { agentAutoReady } from './config';
 import { bindMoved, chatIdentity, identityLabel, type AgentContext } from './context';
 import { cardSightFor, mayApprove, recipientsOf, seatSpeakers, type CardSight } from './speakers';
 import { estimatesStand } from './estimate-check';
+import { quotedBy } from './after-sent';
 import { handRanOut, placedWords } from './hand';
 import { digestTells, editHidesPrice, notifySeatCard, priceWordsFor } from './seat-cards';
 import { draftsOf, OUTBOX_WAITING, partKindSql, withdrawWaitingLoneLines } from './outbox-parts';
+import { currencyBesideQuantity } from './digits';
+import { carriesMoney } from './kb';
 import { extractNumbers } from './numbers';
 import type { PolicyMemory } from './policy-input';
 import type { PolicyResult } from './policy';
@@ -96,7 +99,7 @@ export type WriteDraftResult =
    * The VED answer's run (`calcChain`) found ANOTHER reply live in the chat that it may not take over (fix pass 4;
    * `calcAnswerOverLive` 'held'): nothing written over it. The caller re-queues the price for when that reply is
    * decided (fix pass 5) and tells him once, with the 💵 door. His answer to the AI's question (`relayCase`) meets
-   * the same when the live reply is his own work (`relayHeldBy`).
+   * the same when the live reply is his own work or carries a price (`relayHeldBy`).
    */
   | { kind: 'other_live'; draftId: string }
   /** …or a live reply that already states this very anchor's price (fix pass 5): nothing written, nothing to say. */
@@ -186,9 +189,9 @@ export interface NewDraft {
    * while it is still `answered` by THIS answer, on this chat — is locked after the chat's live draft (takeChatInTx's
    * order: drafts → cases) and marked `relayed` with the new draft (`markCaseRelayed`); anything else (🙋, a newer
    * answer of his, the week's end) and nothing is written (`question_gone`). The chat's live reply is taken over only
-   * while it is plainly the machine's words (`relayHeldBy`), with words of its own (`stale: 'case_answer'`) — never
-   * «Mijoz yana yozdi», which nobody wrote; his own work stands and nothing is written (`other_live`, `editing`): the
-   * caller asks again later. The reply gets a card of its own, a push.
+   * while it is plainly the machine's words with no price in them (`relayHeldBy`), with words of its own (`stale:
+   * 'case_answer'`) — never «Mijoz yana yozdi», which nobody wrote; his own work and a price stand and nothing is
+   * written (`other_live`, `editing`): the caller asks again later. The reply gets a card of its own, a push.
    */
   relayCase?: { caseId: string; answerMessageId: bigint } | null;
 }
@@ -217,7 +220,7 @@ export interface LiveReplyShape {
   needsOwner?: boolean | null;
   offerId?: string | null;
   createdAt?: Date | null;
-  /** The two the address card's rule reads beside them (`addressCard`). */
+  /** What the address card's rule and the price's read beside them (`addressCard`, `carriesPrice`). */
   status?: string | null;
   proposedBody?: string | null;
   ownerQuestion?: string | null;
@@ -268,7 +271,8 @@ export function calcAnswerOverLive(live: LiveReplyShape, over: CalcChainOver): '
  * Whether his answer to the AI's question (stage 1b P2, `NewDraft.relayCase`) must WAIT for the chat's live reply
  * instead of taking its place. His answer is about the customer's burst, so the reply it becomes answers that burst:
  * it takes the place of the machine's own words only — the asking turn itself («so'rab beraman»), or an ordinary reply
- * drafted since (its acts and estimates are the machine's too, and its run read no more than his answer's run reads).
+ * drafted since (its run read no more than his answer's run reads) — and only while they carry no PRICE
+ * (`carriesPrice`): what the customer asked the price of stands in words his answer knows nothing about.
  * Anything of HIS stands: a 💵 price or a hand-back (not a `reply`), his ✏️ text, a question to him (`needsOwner`), an
  * offer, his ✍️ answer waiting or written up, a rule's question to him (`forcedQuestion`), the VED's answer written up
  * (`calcAnswer`), another answer of his to an AI question (`caseRelay`). A lesson's rewrite is the machine's words and
@@ -286,11 +290,31 @@ export function relayHeldBy(live: LiveReplyShape): boolean {
   const policy = live.policy !== null && typeof live.policy === 'object' ? (live.policy as Record<string, unknown>) : {};
   if (live.kind !== 'reply' || (live.finalBody ?? null) !== null) return true;
   if (live.needsOwner === true || (live.offerId ?? null) !== null) return true;
+  if (carriesPrice(live)) return true;
   return RELAY_HELD_MARKS.some((k) => policy[k] !== undefined && policy[k] !== null);
 }
 
 /** The marks of his own work `relayHeldBy` waits for — HIS_MARKS without the lesson's (a lesson rewrite is replaced). */
 const RELAY_HELD_MARKS = ['answering', 'ownerAnswer', 'fromAnswer', 'forcedQuestion', 'calcAnswer', 'caseRelay'] as const;
+
+/**
+ * Does the chat's live reply carry a PRICE — whoever's: the machine's own figure (a truck or avia estimate, a VED price
+ * it quotes), his 💵, an offer, his ✏️ words? The customer asked for it and it stands nowhere else: the relay's run reads
+ * the question he answered, not the price asked after it, so a price it replaced was gone for good (`superseded`), and
+ * the relay itself then waited for a ✅ — the customer got neither.
+ *
+ * Two readers, both the house's own. What the draft STORED (`quotedBy`, the reader that moves a lead to «AI narx aytdi»):
+ * it knows a tool's figure however the words spell it. And the words that stand — his ✏️ ones, else the machine's — by
+ * the same two that file a reply under «Narx» at the gate (auto-gate `autoClassOf`). Never lesson-money's `statesMoney`:
+ * that one keeps a price out of the shared prompt and takes «narxni aytishim uchun necha kub?» for one, and an ordinary
+ * question to the customer would then hold his answer back. Pure.
+ */
+export function carriesPrice(live: LiveReplyShape): boolean {
+  const own = live.finalBody ?? null;
+  if (quotedBy({ kind: live.kind ?? '', offerId: live.offerId ?? null, finalBody: own, policy: live.policy }) !== null) return true;
+  const words = own ?? live.proposedBody ?? '';
+  return carriesMoney(words) || currencyBesideQuantity(words);
+}
 
 /**
  * A live card that asks him for the flight's address and nothing else (run `withAviaQuestion`), as the relay meets it:
@@ -307,12 +331,20 @@ function addressCard(live: LiveReplyShape): 'bare' | 'keep' | null {
   return untouched && !his && extractNumbers(live.proposedBody ?? '').length === 0 ? 'bare' : 'keep';
 }
 
+/** What his answer to another question comes after: the card that asks for the flight's address, or a reply with a price. */
+export type RelayBehind = 'address' | 'price';
+
 /**
- * Must his answer to another question come AFTER the card that stands in this chat (`addressCard`, `keep`)? Asked before
- * the model is paid for a relay that could not be written (case-answer-job), and by the receipt under his answer
- * (bot-door), which tells him what goes first. On the pool: the draft's own transaction asks `relayHeldBy` under the lock.
+ * Must his answer to another question come AFTER the reply that stands in this chat — the address card that must stay
+ * (`addressCard`, `keep`), or one that carries a price (`carriesPrice`)? Which of the two, the address first: such a card
+ * waits for HIM, whatever its price would do. Asked before the model is paid for a relay that could not be written
+ * (case-answer-job), and by the receipt under his answer (bot-door), which tells him what goes first. On the pool: the
+ * draft's own transaction asks `relayHeldBy` under the lock.
+ *
+ * It cannot last: a price goes by itself, is decided on its card or runs out with it, and the job asks no longer than an
+ * answer lives. Nor can two answers of his wait for each other — only one of them is a draft, the other is not written.
  */
-export async function relayWaitsInChat(chat: { managerUserId: string; peerId: bigint }): Promise<boolean> {
+export async function relayWaitsInChat(chat: { managerUserId: string; peerId: bigint }): Promise<RelayBehind | null> {
   const [live] = await db
     .select({
       status: agentDrafts.status,
@@ -332,7 +364,10 @@ export async function relayWaitsInChat(chat: { managerUserId: string; peerId: bi
       ),
     )
     .limit(1);
-  return live !== undefined && addressCard(live) === 'keep';
+  if (live === undefined) return null;
+  const address = addressCard(live);
+  if (address !== null) return address === 'keep' ? 'address' : null;
+  return carriesPrice(live) ? 'price' : null;
 }
 
 const CATEGORIES = ['greeting', 'status', 'faq', 'qualification', 'price', 'complaint', 'other'];

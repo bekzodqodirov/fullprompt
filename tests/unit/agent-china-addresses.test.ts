@@ -744,9 +744,42 @@ describe('an avia quote: the address is his (his fourth set «2»)', () => {
       }
       expect(adds('Ha, bo‘ladi. Yukni Guanchjou omborimizga topshiring.', 'Yukni Ivuga topshirsinmi?\nHa')).toBe(true);
       // A hand-over cut in two by the messages of one turn is one sentence to the customer.
-      const parts: TurnPart[] = [{ kind: 'prose', body: 'Ha, bo‘ladi. Yukni Xitoydagi' }, { kind: 'prose', body: 'omborimizga topshiring.' }];
+      const parts: TurnPart[] = [{ kind: 'prose', body: 'Ha, bo‘ladi. Yukni Xitoydagi' }, { kind: 'prose', body: 'xodimimizga topshiring.' }];
       expect(adds(joinParts(parts), 'Ha'), 'the paragraph reading alone sees no hand-over').toBe(false);
       expect(addsHandOver(compose('uz', { replyText: joinParts(parts), parts }), 'Ha')).toBe(true);
+    });
+
+    it('…and when the model sends the cargo to «our warehouse» with no place named: his words never spoke of handing it over', () => {
+      const PAYS = 'Mijoz kartaga to‘lamoqchi, mumkinmi?\nHa, bo‘ladi';
+      const adds = (replyText: string, hisWords = PAYS) => addsHandOver(compose('uz', { replyText }), hisWords);
+      for (const reply of [
+        'Ha, bor. Yukni omborimizga topshiring.',
+        'Ha, bor. Yukni omborimizga olib boring, qabul qilishadi.',
+        'Да, работаем. Везите груз на наш склад.',
+        'Ha, bo‘ladi. Yukni olib keling.',
+        'Ha, bo‘ladi. Yukni topshirsangiz bo‘ladi.',
+        // The cargo was named a sentence before; the place says what is sent.
+        'Ha, batareyali tovarni olamiz. Alohida qadoqlab, omborimizga topshiring.',
+      ]) {
+        expect(adds(reply), reply).toBe(true);
+        // Words that send only money or papers, or speak of the warehouse and not of the cargo's coming, are no hand-over.
+        for (const words of ['To‘lovni karta orqali yuborsa bo‘ladimi?\nHa, yuborsin', 'Deklaratsiyani o‘zi topshirsa bo‘ladimi?\nHa, topshirsin', 'Omborimiz yakshanba ishlaydimi?\nHa'])
+          expect(adds(reply, words), `${reply} ‹${words}›`).toBe(true);
+        // …while in his answer, or in the question he answered, the hand-over is HIS: the reply only says it again.
+        for (const words of ['Shanba kuni ishlaysizlarmi?\nHa, yukni omborga olib kelsin', 'Yukni shanba kuni omborga topshirsam bo‘ladimi?\nHa'])
+          expect(adds(reply, words), `${reply} ‹${words}›`).toBe(false);
+      }
+      // What WE do with the cargo, and what the customer sends that is no cargo, stays an answer.
+      for (const reply of [
+        'Ha, omborda yukingizni rasmga olib yuboramiz.',
+        'Yukingiz ombordan chiqqach, kuzatuv raqamini yuboramiz.',
+        'Hujjatlarni ofisimizga olib keling.',
+        'Ha, deklaratsiyani o‘zingiz topshirsangiz bo‘ladi.',
+        'Оплату отправьте на карту, чек пришлите сюда.',
+        'Да, груз застрахуем, один процент от стоимости.',
+        '可以，我们会给货物拍照发给您。',
+      ])
+        expect(adds(reply), reply).toBe(false);
     });
 
     it('a person\'s own reply to it still waits to leave: asked again only when the customer has asked something since', () => {

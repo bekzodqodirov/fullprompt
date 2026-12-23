@@ -55,9 +55,9 @@ import type { CardSight } from './speakers';
  * - a refusal that passes by itself (a tg-listen rebuild), or a reply of the chat's own still waiting for him (or one he
  *   is editing) → tried ONCE more after `HAND_BACK_RETRY_S`, the hand-back's precedent; the run gave its source key
  *   back for exactly that (run.ts `giveBack`);
- * - the card in front of it asks for the flight's address and carries its price, or his own words (drafts
- *   `relayWaitsInChat`) → the answer comes after that card, however long he takes over it: looked at again every couple of
- *   minutes with no model paid, inside the week an answer lives;
+ * - the reply in front of it carries a price, or asks for the flight's address over a price or his own words (drafts
+ *   `relayWaitsInChat`) → the answer comes after that reply, whether it goes by itself in two minutes or waits for a
+ *   press all day: looked at again every couple of minutes with no model paid, inside the week an answer lives;
  * - anything else → the case is his again (`reopenAnsweredCase`: ✍️ and 🙋 back on its card), or, when the AI asked
  *   the same question again meanwhile, it is `cancelled` and the open one carries it — unless a person of ours has
  *   written to the customer since he asked: then the question ends there (`closeAnsweredByHand`), as an open one does.
@@ -191,7 +191,7 @@ async function giveBackAndTell(t: Omit<CaseTell, 'close'>, token: bigint, now: D
   return true;
 }
 
-/** How soon a waiting answer looks again whether the card in front of it has been decided. */
+/** How soon a waiting answer looks again whether the reply in front of it has gone or been decided. */
 const BEHIND_CARD_S = 120;
 
 export async function handleCaseAnswer(job: AgentEventJob, deps: CaseAnswerDeps = {}): Promise<RunResult | null> {
@@ -217,7 +217,8 @@ export async function handleCaseAnswer(job: AgentEventJob, deps: CaseAnswerDeps 
     (async (data: AgentEventJob, startAfterS: number) =>
       (await import('../../platform/jobs/boss')).enqueue(JOB_AGENT_EVENT, data, { startAfter: startAfterS, retryLimit: 0 }));
   const at = (deps.now ?? (() => new Date()))();
-  if (at.getTime() - c.askedAt.getTime() < AGENT_LIMITS.calcAnswerMaxAgeMs && (await relayWaitsInChat(c)) && (await keepAnswerWaiting(c.id, token, at))) {
+  const alive = at.getTime() - c.askedAt.getTime() < AGENT_LIMITS.calcAnswerMaxAgeMs;
+  if (alive && (await relayWaitsInChat(c)) !== null && (await keepAnswerWaiting(c.id, token, at))) {
     // Not queued — the net gives the case back in a quarter of an hour, said: never an answer that waits on nothing.
     await requeue(job, BEHIND_CARD_S).catch((err: unknown) => logger.error({ err, caseId: c.id }, '[agent] waiting case answer not queued again'));
     return { outcome: 'stood_down', reason: 'other_live' };

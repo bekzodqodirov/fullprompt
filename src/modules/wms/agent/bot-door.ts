@@ -639,6 +639,14 @@ export const CASE_ANSWER_TAKEN = `${ANSWER_TAKEN_LINE}\n\nBilimga saqlash kerak 
 export const CASE_ANSWER_WAITS =
   '✅ Javobingiz olindi, lekin mijozga hali ketmaydi: shu mijozning avia manzilini so‘ragan kartasi qaroringizni kutyapti. Avval o‘sha kartani hal qiling (✅, ✏️ yoki ❌) — AI javobingizni shundan keyin o‘zi yozadi.';
 
+/**
+ * …and while a reply with a PRICE stands in front of it. One sentence for both of its states, because the receipt is read
+ * after either may have changed: the price goes by itself when its two minutes are over, or its card waits for a press —
+ * never «✅ kutyapti», which a card the rules hold back does not draw. No figure: whoever answered may be blind to prices.
+ */
+export const CASE_ANSWER_WAITS_PRICE =
+  '✅ Javobingiz olindi, lekin mijozga hali ketmaydi: undan oldin shu mijozga yozilgan narx javobi turibdi. U o‘zi ketadi yoki kartasida qaroringizni kutyapti — kartani ko‘rib qo‘ying. AI javobingizni shundan keyin o‘zi yozadi.';
+
 /** A text that answered a ✍️ whose question is gone (§2.2 `answerStillLive`, a swipe-reply to its prompt). */
 export const ANSWER_NOT_LIVE = 'Savol endi faol emas — javobingiz yozilmadi.';
 
@@ -918,7 +926,8 @@ export async function agentText(
       if (r.contact) return { text: answerContactWords(r.contact, 'take') };
       return { text: `${caseAnswerWords(r)}${(await answerWasLost(staffId, target.payload.caseId ?? '', r)) ? ` ${CASE_ANSWER_LOST}` : ''}` };
     }
-    if (await relayWaitsInChat(r)) return { text: CASE_ANSWER_WAITS };
+    const behind = await relayWaitsInChat(r);
+    if (behind !== null) return { text: behind === 'price' ? CASE_ANSWER_WAITS_PRICE : CASE_ANSWER_WAITS };
     return { text: (await mayApproveKnowledge(staffId, r.managerUserId)) ? CASE_ANSWER_TAKEN : ANSWER_TAKEN_NO_KB };
   }
   if (target.kind === 'agent_lesson') {
