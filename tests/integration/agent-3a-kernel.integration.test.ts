@@ -86,6 +86,7 @@ let configWas: AgentConfig | null = null;
 let designationsWas: (typeof agentDesignations.$inferSelect)[] = [];
 const settingsWas = new Map<string, unknown>();
 
+/** Labels are nobody's words: an active colleague called «birinchi» makes that word a staff name (G6) in every other suite. */
 async function minted(label: string, n: number, role: string | null): Promise<string> {
   const [u] = await db
     .insert(users)
@@ -156,10 +157,10 @@ beforeAll(async () => {
   for (const k of [...ASK_KEYS, AGENT_SEAT_KEY]) settingsWas.set(k, await rawSetting(k));
   ids.seat = await minted('AI raqami', 81, null);
   ids.boss = await minted('rahbar', 82, 'super_admin');
-  ids.a = await minted('birinchi', 83, null);
-  ids.b = await minted('ikkinchi', 84, null);
-  ids.c = await minted('uchinchi', 85, null);
-  ids.outsider = await minted('begona', 86, null);
+  ids.a = await minted('qutila', 83, null);
+  ids.b = await minted('qutilb', 84, null);
+  ids.c = await minted('qutilc', 85, null);
+  ids.outsider = await minted('qutilx', 86, null);
 });
 
 beforeEach(async () => {
@@ -418,7 +419,7 @@ describe('«AI qutisi»', () => {
     expect(new Set(boss.map((r) => r.id))).toEqual(mine);
     expect(boss.find((r) => r.id === complaint.id)!.kind).toBe('shikoyat');
     expect(boss.find((r) => r.id === his.id)!.text).toContain('1 200 $');
-    expect(boss.find((r) => r.id === his.id)!.waitsOn[0]).toContain('birinchi');
+    expect(boss.find((r) => r.id === his.id)!.waitsOn[0]).toContain('qutila');
 
     const a = await inboxFor(await viewerOf(ids.a), {}, LATER);
     expect(a.map((r) => r.id)).toEqual([his.id]);

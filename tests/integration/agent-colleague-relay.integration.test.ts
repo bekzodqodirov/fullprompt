@@ -35,8 +35,8 @@ let logist = '';
 
 beforeAll(async () => {
   await s.setup();
-  till1 = await s.colleague('Birinchi kassir', 'accountant');
-  till2 = await s.colleague('Ikkinchi kassir', 'accountant');
+  till1 = await s.colleague('Kassirbek', 'accountant');
+  till2 = await s.colleague('Kassirjon', 'accountant');
   ved = await s.colleague('Bojxona xodimi', 'ved_manager');
   logist = await s.colleague('Logist xodim', 'logist');
 }, 60_000);
@@ -91,10 +91,10 @@ describe('«pulim tushdimi?» — the money question', () => {
 
     // The other cashier's card says whose answer it was, and its ✍️ is gone.
     const other = await s.casePhone(c.id, till1);
-    expect(other?.text).toContain('Ikkinchi kassir');
+    expect(other?.text).toContain('Kassirjon');
     expect(buttons(other)).not.toContain(`ag:i:${c.id}`);
     const late = await agentText(till1, { kind: 'agent_case', payload: { caseId: c.id } }, 'Ha tushgan', 999_001);
-    expect((late as { text?: string } | null)?.text).toContain('Ikkinchi kassir');
+    expect((late as { text?: string } | null)?.text).toContain('Kassirjon');
     expect((await only()).answer).toBe('Ha, to‘lov tushgan');
   }, 120_000);
 

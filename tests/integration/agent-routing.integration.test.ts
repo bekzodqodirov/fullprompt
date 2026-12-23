@@ -51,12 +51,12 @@ const made = { lead: '', calcs: [] as string[], whA: '', whB: '', receipt: '' };
 
 beforeAll(async () => {
   await s.setup();
-  people.ved1 = await s.colleague('Bojxonachi bir', 'ved_manager');
-  people.ved2 = await s.colleague('Bojxonachi ikki', 'ved_manager');
+  people.ved1 = await s.colleague('Bojxonachi Qulmat', 'ved_manager');
+  people.ved2 = await s.colleague('Bojxonachi Sulmat', 'ved_manager');
   people.till = await s.colleague('Kassir', 'accountant');
   people.logist = await s.colleague('Logist', 'logist');
-  people.keeperA = await s.colleague('Skladchi bir', 'warehouse_operator');
-  people.keeperB = await s.colleague('Skladchi ikki', 'warehouse_operator');
+  people.keeperA = await s.colleague('Skladchi Hulmat', 'warehouse_operator');
+  people.keeperB = await s.colleague('Skladchi Tulmat', 'warehouse_operator');
   people.seller = await s.colleague('Sotuvchi', 'sales_manager');
   const stage = await db.query.leadStages.findFirst({ where: eq(leadStages.kind, 'open') });
   const [lead] = await db.insert(leads).values({ name: `Yo‘naltirish ${s.tag}`, stageId: stage!.id, ownerId: s.ids.seat }).returning({ id: leads.id });
@@ -92,16 +92,21 @@ afterEach(async () => {
   }
 });
 afterAll(async () => {
-  // The configuration first: a set-up that died half way must still give it back.
-  await s.teardown().catch(() => {});
-  if (!made.receipt) return;
-  const lots = await db.select({ id: receiptLots.id }).from(receiptLots).where(eq(receiptLots.receiptId, made.receipt));
-  await db.delete(boxes).where(inArray(boxes.lotId, lots.map((l) => l.id)));
-  await db.delete(receiptLots).where(eq(receiptLots.receiptId, made.receipt));
-  await db.delete(receipts).where(eq(receipts.id, made.receipt));
-  await db.delete(userWarehouses).where(inArray(userWarehouses.warehouseId, [made.whA, made.whB]));
-  await db.delete(warehouses).where(inArray(warehouses.id, [made.whA, made.whB]));
-  await db.delete(leads).where(eq(leads.id, made.lead));
+  // The cargo stands on the story's customer, so it goes first; the configuration is given back whatever happens to it,
+  // and nothing is swallowed — a teardown that failed in silence left its people active and the routing on (#183).
+  try {
+    if (made.receipt) {
+      const lots = await db.select({ id: receiptLots.id }).from(receiptLots).where(eq(receiptLots.receiptId, made.receipt));
+      await db.delete(boxes).where(inArray(boxes.lotId, lots.map((l) => l.id)));
+      await db.delete(receiptLots).where(eq(receiptLots.receiptId, made.receipt));
+      await db.delete(receipts).where(eq(receipts.id, made.receipt));
+      await db.delete(userWarehouses).where(inArray(userWarehouses.warehouseId, [made.whA, made.whB]));
+      await db.delete(warehouses).where(inArray(warehouses.id, [made.whA, made.whB]));
+      await db.delete(leads).where(eq(leads.id, made.lead));
+    }
+  } finally {
+    await s.teardown();
+  }
 }, 60_000);
 
 async function begin(clock: string) {

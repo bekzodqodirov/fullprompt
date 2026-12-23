@@ -81,7 +81,9 @@ export function isAgentTopic(raw: string): raw is AgentTopic {
 
 /** The topic's spec with its fields typed wide — `AGENT_TOPICS[x]` answers literals, which a switch cannot exhaust. */
 export function topicSpec(topic: AgentTopic): TopicSpec {
-  return AGENT_TOPICS[topic];
+  // A stored question may name a topic this build does not list (0159's CHECK is a shape, and a rollback meets the newer
+  // build's rows): it is the pair's, never an exception under his answer.
+  return AGENT_TOPICS[topic] ?? AGENT_TOPICS.supervisor;
 }
 
 /** The most people one topic holds — 0151's rank CHECK (1..9). */
