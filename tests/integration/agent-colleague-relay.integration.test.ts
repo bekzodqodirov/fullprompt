@@ -36,11 +36,15 @@ beforeAll(async () => {
   logist = await s.colleague('Logist xodim', 'logist');
 }, 60_000);
 afterEach(() => s.end());
-afterAll(() => s.teardown(), 60_000);
+afterAll(async () => {
+  await s.putSetting('agent_talk_hold_sec', null);
+  await s.teardown();
+}, 60_000);
 
 async function begin(clock: string, routing: 'topics' | 'pair' = 'topics') {
   await s.begin(T(clock));
   await s.putSetting('agent_routing', routing);
+  await s.putSetting('agent_talk_hold_sec', null);
   await s.designate('money', [[till1, till2]]);
   await s.designate('customs', [ved]);
   await s.designate('logistics', [logist]);
@@ -70,6 +74,10 @@ describe('«pulim tushdimi?» — the money question', () => {
 
     const r = await s.answersCase(c.id, 'Ha, to‘lov tushgan', who(till2), T('10:04'), says(`Ha, to‘lovingiz tushgan ${s.tag}.`));
     expect(r.out).toMatchObject({ outcome: 'draft' });
+    // His answer ended both places in the same step, and only his says «answered» — nothing later tidies them.
+    const places = await s.routes(c.id);
+    expect(places.map((p) => p.closedAt === null)).toEqual([false, false]);
+    expect(places.filter((p) => p.answeredAt !== null).map((p) => p.userId)).toEqual([till2]);
     await s.passes(T('10:10'));
     expect(heard().at(-1)).toBe(`Ha, to‘lovingiz tushgan ${s.tag}.`);
     expect((await only()).status).toBe('relayed');
@@ -166,6 +174,43 @@ describe('a colleague’s answer with a figure waits for the pair', () => {
     expect(heard().at(-1)).toContain('40 ta karobkangiz');
   }, 120_000);
 
+  it('a figure the AI dropped still waits: the head reads what was said, not only what was written', async () => {
+    await begin('10:00');
+    await s.customer(T('10:00'), `Yukim skladdami ${s.tag}?`, asks('Mijozning yuki skladdami?', 'logistics'));
+    await s.passes(T('10:01'));
+    const c = await only();
+    await s.answersCase(c.id, 'Ha, 40 karobka turibdi', who(logist), T('10:05'), says(`Ha, yukingiz skladda ${s.tag}.`));
+    await s.passes(T('10:30'));
+    expect(heard().join('\n')).not.toContain('yukingiz skladda');
+    expect((await s.verdict((await s.live())!.id))?.reasons).toEqual(['owner_figure']);
+  }, 120_000);
+
+  it('the flight named by a clerk waits, though the AI left the word out (his 17 c)', async () => {
+    await begin('10:00');
+    await s.customer(T('10:00'), `Yukim yo‘lga chiqdimi ${s.tag}?`, asks('Mijozning yuki yo‘lga chiqdimi?', 'logistics'));
+    await s.passes(T('10:01'));
+    const c = await only();
+    await s.answersCase(c.id, 'Ha, avia bilan chiqdi', who(logist), T('10:05'), says(`Ha, yukingiz yo‘lga chiqdi ${s.tag}.`));
+    await s.passes(T('10:30'));
+    expect(heard().join('\n')).not.toContain('yo‘lga chiqdi');
+    expect((await s.verdict((await s.live())!.id))?.reasons).toEqual(['colleague_for_pair']);
+  }, 120_000);
+
+  it('a chat that loses its proof while the reply counts down: the press reads it again', async () => {
+    await begin('10:00');
+    await s.putSetting('agent_talk_hold_sec', 300);
+    await s.customer(T('10:00'), `Pulim tushdimi ${s.tag}?`, asks('Mijozning to‘lovi tushdimi?', 'money'));
+    await s.passes(T('10:10'));
+    const c = await only();
+    await s.answersCase(c.id, 'Ha, tushgan', who(till1), T('10:11'), says(`Ha, to‘lovingiz tushdi ${s.tag}.`));
+    expect((await s.verdict((await s.live())!.id))?.state).toBe('waiting');
+    await s.presents(false);
+    await s.passes(T('10:30'));
+    expect(heard().join('\n')).not.toContain('to‘lovingiz tushdi');
+    expect(await s.verdict((await s.live())!.id)).toMatchObject({ state: 'refused' });
+    expect((await s.verdict((await s.live())!.id))?.reasons).toContain('colleague_unproven');
+  }, 120_000);
+
   /** The promise rule (G2) binds every writer: a day named for the road is nobody's ✅ — the head types it himself, or takes the chat. */
   it('«3 kunda keladi» never goes by itself, and not on a bare ✅ either', async () => {
     await begin('10:00');
@@ -245,6 +290,19 @@ describe('«↪️ Meniki emas» and «mening savollarim»', () => {
 });
 
 describe('at night', () => {
+  it('asked ten minutes before the day ends: the evening is not waiting — the head is called in the morning', async () => {
+    await begin('18:40');
+    await s.customer(T('18:50'), `Pulim tushdimi ${s.tag}?`, asks('Mijozning to‘lovi tushdimi?', 'money'));
+    await s.passes(T('19:30'), { dense: 60 });
+    const c = await only();
+    expect((await s.casePhone(c.id, till1))?.status).toBe('sent');
+    expect(await s.casePhone(c.id, s.ids.boss)).toBeNull();
+    await s.passes(T('09:03', 1));
+    expect(await s.casePhone(c.id, s.ids.boss)).toBeNull();
+    await s.passes(T('09:08', 1), { dense: 60 });
+    expect(await s.casePhone(c.id, s.ids.boss)).not.toBeNull();
+  }, 180_000);
+
   it('asked at 23:00: the cashier’s phone is silent till nine, nobody climbs before he was called, and then the clock runs', async () => {
     await begin('22:50');
     await s.customer(T('23:00'), `Pulim tushdimi ${s.tag}?`, asks('Mijozning to‘lovi tushdimi?', 'money'));
