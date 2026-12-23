@@ -8,6 +8,7 @@ import { isAgentTopic, type AgentTopic } from './designations';
 import { statesMoney } from './lesson-money';
 import { CANCELLED_BY_HOLDER, OUTBOX_TOLD, OUTBOX_UNSETTLED, OUTBOX_WAITING, partKindSql } from './outbox-parts';
 import { personWroteSql } from './person-wrote';
+import { closeRoutes, reopenRoutes } from './routes';
 import { OUTBOX_GOING } from './today';
 
 /**
@@ -390,6 +391,9 @@ export async function readCase(caseId: string, handle: Db | Tx = db): Promise<ty
  * Null when the case is no longer open (the other of the pair answered a moment earlier, 🙋 closed it, the week ran
  * out) — or when the text cannot be stored; the caller refuses those in words first (`storeCaseAnswer`). No
  * `carded_at` is asked: an answer is an answer wherever he typed it.
+ *
+ * The places other people held in the case close with it (0160, `closeRoutes`) — in this transaction, or the inbox would
+ * go on asking three people a question the fourth has answered.
  */
 export async function answerCase(
   caseId: string,
@@ -398,12 +402,16 @@ export async function answerCase(
 ): Promise<{ managerUserId: string; peerId: bigint; question: string } | null> {
   const text = answer.text.trim();
   if (text.length === 0 || [...text].length > CASE_ANSWER_MAX) return null;
-  const [row] = await handle
-    .update(agentCases)
-    .set({ status: 'answered', answeredAt: answer.now, answeredBy: answer.by, answer: text, answerMessageId: answer.token })
-    .where(and(eq(agentCases.id, caseId), eq(agentCases.status, 'open')))
-    .returning({ managerUserId: agentCases.managerUserId, peerId: agentCases.peerId, question: agentCases.question });
-  return row ?? null;
+  return handle.transaction(async (tx) => {
+    const [row] = await tx
+      .update(agentCases)
+      .set({ status: 'answered', answeredAt: answer.now, answeredBy: answer.by, answer: text, answerMessageId: answer.token })
+      .where(and(eq(agentCases.id, caseId), eq(agentCases.status, 'open')))
+      .returning({ managerUserId: agentCases.managerUserId, peerId: agentCases.peerId, question: agentCases.question });
+    if (!row) return null;
+    await closeRoutes([caseId], answer.now, { answeredBy: answer.by }, tx);
+    return row;
+  });
 }
 
 /**
@@ -722,12 +730,17 @@ export async function reopenAnsweredCase(caseId: string, answerMessageId: bigint
   const pinned = () =>
     and(eq(agentCases.id, caseId), eq(agentCases.status, 'answered'), eq(agentCases.answerMessageId, answerMessageId));
   try {
-    const rows = await db
-      .update(agentCases)
-      .set({ status: 'open', answeredAt: null, answeredBy: null, answer: null, answerMessageId: null, relayedDraftId: null })
-      .where(pinned())
-      .returning({ id: agentCases.id });
-    return rows.length > 0 ? 'reopened' : 'gone';
+    return await db.transaction(async (tx) => {
+      const rows = await tx
+        .update(agentCases)
+        .set({ status: 'open', answeredAt: null, answeredBy: null, answer: null, answerMessageId: null, relayedDraftId: null })
+        .where(pinned())
+        .returning({ id: agentCases.id });
+      if (rows.length === 0) return 'gone';
+      // The people the answer sent away are asked again (0160). A superseded case keeps them closed: the newer one has its own.
+      await reopenRoutes(caseId, tx);
+      return 'reopened';
+    });
   } catch (err) {
     if (violatedUnique(err) !== 'agent_cases_open_unique') throw err;
     const rows = await db
@@ -785,29 +798,33 @@ export async function expireUnansweredCases(
   cutoff: Date,
   now: Date,
 ): Promise<{ id: string; managerUserId: string; peerId: bigint; question: string; escalatedAt: Date | null }[]> {
-  return db
-    .update(agentCases)
-    .set({ status: 'expired', closedAt: now })
-    // Locked in `lockCases`' order; one somebody is writing to this second is next minute's.
-    .where(
-      inArray(
-        agentCases.id,
-        db
-          .select({ id: agentCases.id })
-          .from(agentCases)
-          .where(and(eq(agentCases.status, 'open'), lt(agentCases.askedAt, cutoff)))
-          .orderBy(asc(agentCases.id))
-          .for('update', { skipLocked: true }),
-      ),
-    )
-    .returning({
-      id: agentCases.id,
-      managerUserId: agentCases.managerUserId,
-      peerId: agentCases.peerId,
-      question: agentCases.question,
-      // The notice goes where the card went: a case that climbed is the deputy's to hear about too.
-      escalatedAt: agentCases.escalatedAt,
-    });
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .update(agentCases)
+      .set({ status: 'expired', closedAt: now })
+      // Locked in `lockCases`' order; one somebody is writing to this second is next minute's.
+      .where(
+        inArray(
+          agentCases.id,
+          tx
+            .select({ id: agentCases.id })
+            .from(agentCases)
+            .where(and(eq(agentCases.status, 'open'), lt(agentCases.askedAt, cutoff)))
+            .orderBy(asc(agentCases.id))
+            .for('update', { skipLocked: true }),
+        ),
+      )
+      .returning({
+        id: agentCases.id,
+        managerUserId: agentCases.managerUserId,
+        peerId: agentCases.peerId,
+        question: agentCases.question,
+        // The notice goes where the card went: a case that climbed is the deputy's to hear about too.
+        escalatedAt: agentCases.escalatedAt,
+      });
+    await closeRoutes(rows.map((r) => r.id), now, null, tx);
+    return rows;
+  });
 }
 
 /**
@@ -890,6 +907,7 @@ export async function closeCasesOfTakenChat(
     .update(agentCases)
     .set({ status: 'closed', closedAt: now })
     .where(inArray(agentCases.id, waiting.map((c) => c.id)));
+  await closeRoutes(waiting.map((c) => c.id), now, null, tx);
   return waiting.map((c) => ({ id: c.id, was: c.was as ClosedCase['was'] }));
 }
 
@@ -907,29 +925,33 @@ export async function closeCasesPersonAnswered(
   chat: { managerUserId: string; peerId: bigint } | null,
   now: Date,
 ): Promise<string[]> {
-  const rows = await db
-    .update(agentCases)
-    .set({ status: 'closed', closedAt: now })
-    .where(
-      inArray(
-        agentCases.id,
-        db
-          .select({ id: agentCases.id })
-          .from(agentCases)
-          .where(
-            and(
-              eq(agentCases.status, 'open'),
-              eq(agentCases.kind, 'question'),
-              chat === null ? undefined : and(eq(agentCases.managerUserId, chat.managerUserId), eq(agentCases.peerId, chat.peerId)),
-              casePersonWroteSql,
-            ),
-          )
-          .orderBy(asc(agentCases.id))
-          .for('update', { skipLocked: true }),
-      ),
-    )
-    .returning({ id: agentCases.id });
-  return rows.map((r) => r.id);
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .update(agentCases)
+      .set({ status: 'closed', closedAt: now })
+      .where(
+        inArray(
+          agentCases.id,
+          tx
+            .select({ id: agentCases.id })
+            .from(agentCases)
+            .where(
+              and(
+                eq(agentCases.status, 'open'),
+                eq(agentCases.kind, 'question'),
+                chat === null ? undefined : and(eq(agentCases.managerUserId, chat.managerUserId), eq(agentCases.peerId, chat.peerId)),
+                casePersonWroteSql,
+              ),
+            )
+            .orderBy(asc(agentCases.id))
+            .for('update', { skipLocked: true }),
+        ),
+      )
+      .returning({ id: agentCases.id });
+    const ids = rows.map((r) => r.id);
+    await closeRoutes(ids, now, null, tx);
+    return ids;
+  });
 }
 
 /**
