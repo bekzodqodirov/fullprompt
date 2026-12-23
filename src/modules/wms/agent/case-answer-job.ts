@@ -1,6 +1,7 @@
 import { isUuidShaped } from '../../platform/audit/fields';
 import { db } from '../../platform/db/client';
 import { logger } from '../../platform/logger';
+import { clipText } from '../../platform/telegram/format';
 import { quietHour } from '../../platform/telegram/send';
 import { ownerRunMaxAgeMs } from './anchor-clock';
 import { HAND_BACK_RETRY_S } from './calc-loop';
@@ -225,6 +226,33 @@ async function giveBackAndTell(t: Omit<CaseTell, 'close'>, token: bigint, now: D
   if (outcome === 'handed') await deliverCaseRoutes(t.caseId, now).catch((err: unknown) => logger.warn({ err, caseId: t.caseId }, '[agent] handed case not delivered'));
   await tellCase({ ...t, close: CASE_REOPEN_LINES[outcome] }, COLLEAGUE_ANSWER_FAILED);
   return true;
+}
+
+/**
+ * A colleague writes AGAIN on a question his own answer already ended — «adashibman, tushmagan ekan». The first answer
+ * is with the customer or on its way, so nothing here may write a second one by itself; the pair read both and set it
+ * right. Returns how many of them were queued the notice: 0, and he must not be told that anybody will see it.
+ */
+export async function reportSecondAnswer(caseId: string, by: string, text: string): Promise<number> {
+  try {
+    const c = await readCase(caseId.toLowerCase());
+    if (!c || c.answeredBy !== by || c.answer === null || c.answer.trim() === text.trim() || text.trim() === '') return 0;
+    const answer = c.answer;
+    const label = await chatLabel(c.managerUserId, c.peerId);
+    const name = (await personNames([by])).get(by) ?? 'Hamkasb';
+    const shown = (sight: CardSight, t: string) => clipText(lastFourOfCards(priceWordsFor(sight, t)).replace(/\s*\n\s*/gu, ' '), 700);
+    return await notifySeatCard({
+      managerUserId: c.managerUserId,
+      type: 'AgentNotice',
+      text: (sight: CardSight) =>
+        `⚠️ ${name} javobidan keyin yana yozdi — ${label}\nBirinchi javobi: «${shown(sight, answer)}»\nKeyin yozgani: «${shown(sight, text)}»\nBu ikkinchi matn mijozga ketmadi. Birinchi javob xato bo‘lsa: kutayotgan karta bo‘lsa yubormang, mijozga o‘zingiz yozing.`,
+      extra: { peerId: String(c.peerId) },
+      escalated: true,
+    });
+  } catch (err) {
+    logger.warn({ err, caseId }, '[agent] second answer not reported');
+    return 0;
+  }
 }
 
 /** Is the chat proved to be this customer's right now? A read that failed proves nothing. */

@@ -50,6 +50,7 @@ import { caseAnswerable, caseTypedRefusal, storeCaseAnswer, type CaseAnswerRefus
 import { CASE_STATUS_LINES } from './case-card';
 import { goesVerbatim } from './colleague';
 import {
+  COLLEAGUE_SECOND_SEEN,
   COLLEAGUE_TAKEN,
   COLLEAGUE_TAKEN_FIGURE,
   COLLEAGUE_TAKEN_PAIR_FIRST,
@@ -1002,7 +1003,9 @@ export async function agentText(
       const caseId = target.payload.caseId ?? '';
       if (r.colleague) {
         const own = r.code === 'not_live' && r.status ? (await winnerOf(staffId, caseId)).mine : false;
-        return { text: `${await colleagueGone(staffId, caseId, r)}${own ? '' : `\n\n${givenBack(text)}`}` };
+        // A second text on his own answered question is mostly a correction: the pair read it, or he is told it went nowhere.
+        const heard = own ? await (await import('./case-answer-job')).reportSecondAnswer(caseId, staffId, text) : 0;
+        return { text: `${await colleagueGone(staffId, caseId, r)}${heard > 0 ? ` ${COLLEAGUE_SECOND_SEEN}` : own ? '' : `\n\n${givenBack(text)}`}` };
       }
       if (r.contact) return { text: answerContactWords(r.contact, 'take') };
       const lost = await answerWasLost(staffId, caseId, r);

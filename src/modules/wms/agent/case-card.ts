@@ -707,7 +707,8 @@ export function colleagueText(
   );
   const phones = role === 'seller' || topicSpec(facts.topic).proof === 'phone';
   const hide = (t: string) => (phones ? t : maskPhones(t));
-  return { label: hide(facts.label), question: hide(seen.question), lines: seen.lines.map((l) => hide(l.text)) };
+  // The question is the model's, written off the customer's words: on one line, or a line he dictated reads as ours.
+  return { label: hide(facts.label), question: hide(seen.question.trim().replace(/\s*[\n\r\u2028\u2029]\s*/gu, ' ')), lines: seen.lines.map((l) => hide(l.text)) };
 }
 
 /** Whose the stored answer is: a colleague the question was put to, never one of the pair (whose own answer they know). */

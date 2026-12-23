@@ -30,6 +30,9 @@ export const COLLEAGUE_ANSWER_FAILED = 'Javobingiz mijozga ketmadi — rahbar ko
 /** …and when the question is over: a person of ours has written, or the customer's line is too old for any reply. */
 export const COLLEAGUE_ANSWER_ENDED = 'Javobingiz mijozga ketmadi — savol yopildi.';
 
+/** He wrote again after his answer was taken: the pair were sent both texts, the customer neither of the second. */
+export const COLLEAGUE_SECOND_SEEN = 'Bu matningiz mijozga ketmadi — rahbarga yuborildi.';
+
 export const RELEASED_WORDS = '↪️ Qaytarildi — savol boshqa xodimga yoki rahbarga o‘tadi.';
 
 const WORDS: Record<Exclude<CaseAnswerRefusal, 'contact' | 'colleague_money' | 'not_live'>, string> = {
