@@ -11943,3 +11943,31 @@ answers only a newer line. At a cap of one message an hour a holding sentence ta
 The evening sample is drawn with its prices. The chat screens draw «Bekor qilish»
 only for the account's own user. The pair's notices outlive a purged chat on the seat's account. Persian and Chinese holding
 sentences, the timer trigger, colleagues other than the pair, a code without a tap: later stages.
+1992. **Whose an AI-won client is has ONE home and is a reader's rule** (his 31 c; `wms/staff/seat-mode.ts`, setting
+`agent_won_ownership` = `seller | company | handover`, shipped `seller` = byte for byte the day before). The stamp and the
+client card stay the seat's in all three, because a stamp is a fact of the day the cargo came (his 2a of 2026-09-29): what a
+choice moves is who PAYS and who RANKS — `kpiPayableAll`, `kpiSellerIds`, `payKpi` (`not_payable`), the rating, the champion,
+the congratulation (the AI's name, no mention, no GIF), /upsale's KPI block, `myMonth`. Unpaid months follow the choice from
+that moment and a paid month is never re-read. A new caller that pays or ranks from `stampedCargo` asks this file
+(`tests/unit/seat-mode.test.ts` counts them).
+1993. **A hand-over restamps nothing and falls back to nobody** (`staff/handover.ts`). Under `handover` the first confirmed
+prixod of a client whose seller is still the seat keeps the seat's stamp, and the client goes to the next person of «AI
+mijozlari kimga beriladi» — fewest handed, then longest since — read as the topic's OWN rows (`designatedRows`): becoming a
+client's seller is a right, so an empty list hands to nobody and the pair is told once a day. One advisory lock, one ledger row
+per (client, prixod) as the claim, so a replayed event moves nothing even after a person gave the client back. «Katta mijoz» is
+the other door and is only ASKED (`agent/big-customer.ts`, `agent_big_customer_m3_month`, shipped 0 = off, the FTL half
+included): one message a month per client, one tap, the row is the lock.
+1994. **A figure about the AI says how many it was made of, and under twenty it is not a figure** (`agent/kpi.ts` `measured`;
+a funnel conversion needs thirty). The chats are the agent's ACCOUNT and the cargo and leads the SEAT's — two people who need
+not be the same. Cargo is read by `stampedCargo`, the reader a person's row is read by, so the AI and a seller cannot be
+counted by two rules. Nothing before its first message is the AI's. A block that cannot be read is `null` and says so, never a
+zero; without the company's money sight the `cost` KEY is absent.
+1995. **The Monday report's bracket is the number he was SHOWN** (`agent/weekly.ts`, `agent_weekly_reports`): facts are built
+once and stored, never recomputed — a late prixod would move last week's figure under him. The week's row is the claim;
+Monday 09:10 Tashkent with two later asks for a deploy that fell on the first. Told: the pair from «Kim javob beradi», cost
+only to readers with the money sight.
+1996. **The seat's KPI is still payable, and that is his to change** (`agent_seat_pay` = `pay | shown`, shipped `pay`). The
+recommendation is `shown`, and it reverses what stands today, so it is set only on his explicit word. The browser spec found
+the half no test had: with no closed payable month the seat's card on /hodimlar said nothing about not being paid
+(`hodimlar.seatShownOpen`). Stated, not built: P4 (the version stamp) and every figure whose source is a later stage's —
+quotes, rights, fact checks, plans; the page draws none of them rather than a zero.

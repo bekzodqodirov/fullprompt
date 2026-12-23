@@ -4261,6 +4261,15 @@ worst defects were sentences a customer meets on day one. TRAPS: a story that pr
 limits in #1986. DEPLOY: ledger 160, ONE start with tg-listen (`docs/UPDATE.md`), the pair filled on «Kim javob beradi»,
 `SESSION_SECRET` real, auto-messages off on the AI's phone.
 
+**Round — To'liq AI sotuvchi, stage 9 P1-P3 + stage 5 P5 (2026-12-23; DECISIONS #1992-#1996; migration 0161
+`agent_measure`, `when` …140 — ledger must reach 162).** Built in parallel with 1c-7 on his «paralel boshlasa boladgan etaplarini
+boshlab qil». The AI as an employee: `agent/kpi.ts` (every share says its n; under 20 no figure; a block unread is null; the
+`cost` key absent without the money sight), `/suhbatlar/ai/korsatkichlar`, the Monday 09:10 message from STORED weeks
+(`agent/weekly.ts`). Whose an AI-won client is: `staff/seat-mode.ts` is the ONE home (`agent_won_ownership`, ships `seller` =
+nothing changes; `agent_seat_pay`, ships `pay`) — whoever PAYS or RANKS from `stampedCargo` asks it; `staff/handover.ts` hands a
+client on without restamping; `agent/big-customer.ts` only asks. Page `/suhbatlar/ai/egalik`. OPEN with him: `agent_seat_pay`
+«shown» only on his explicit word.
+
 **Latest migration: 0159** (`agent_engine`, `when` …138; ledger must reach **160**). Before
 it: 0158 (`trip_notes`, `when` …137). Before
 it: 0157 (`batch_notes`, `when` …136). Before
