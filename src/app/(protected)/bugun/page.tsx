@@ -11,6 +11,7 @@ import {
   taskTypeOptions,
   toTaskViews,
 } from '@/modules/platform/tasks/view';
+import { myOpenQuestionCount } from '@/modules/wms/agent/my-questions';
 import { dayCalls } from '@/modules/wms/crm/day';
 import { DayCallsView } from '@/components/day-calls-view';
 import { NewTaskForm, TaskList } from '@/components/task-list';
@@ -43,11 +44,13 @@ export default async function TodayPage({
   const showOthers = params.hammasi === '1';
   const t = await getTranslations('tasks');
 
-  const [day, people, types] = await Promise.all([
+  const [day, people, types, asked] = await Promise.all([
     myDay(actor.id, endOfToday()),
     assignablePeople(),
     taskTypeOptions(),
+    myOpenQuestionCount(actor.id),
   ]);
+  const ta = await getTranslations('aiSavollar');
 
   /**
    * Only a sales manager has follow-ups; everyone else simply has none. The
@@ -74,7 +77,7 @@ export default async function TodayPage({
   ]);
 
   const myCalls = (calls?.mine.length ?? 0) + (calls?.stale.length ?? 0);
-  const nothing = overdue.length + today.length + undated.length + myCalls === 0;
+  const nothing = overdue.length + today.length + undated.length + myCalls + asked === 0;
   /**
    * The heading counts the REAL total and the list may be a slice of it — say
    * so when it is. A screen that shows forty of a hundred and eighty and
@@ -91,6 +94,13 @@ export default async function TodayPage({
           <p className="text-2xl">🎉</p>
           <p>{t('allClear')}</p>
         </div>
+      )}
+
+      {asked > 0 && (
+        <Link href="/ai-savollar" className="card flex items-center justify-between gap-3 font-semibold" data-testid="day-ai-questions">
+          <span>❓ {ta('today', { n: asked })}</span>
+          <span aria-hidden>→</span>
+        </Link>
       )}
 
       {overdue.length > 0 && (

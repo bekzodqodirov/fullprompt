@@ -976,14 +976,7 @@ function agentButtons(type: string, payload: Record<string, unknown>): BotButton
     // «📝 Tuzatish»: he tells the AI where it was wrong (0148). Its own row on every card that carries it.
     const teach: BotButton[][] = payload.teach === true ? [[{ text: '📝 Tuzatish', callback_data: `ag:l:${id}` }]] : [];
     if (payload.kbAsk === true) {
-      return [
-        [
-          { text: '📌 Umumiy qoida', callback_data: `ag:g:${id}` },
-          { text: '👤 Faqat shu mijoz', callback_data: `ag:u:${id}` },
-        ],
-        [{ text: '✖ Saqlamaslik', callback_data: `ag:z:${id}` }],
-        ...teach,
-      ];
+      return [...keepAnswerRow(id), ...teach];
     }
     if (payload.live !== true) {
       // A reply he approved himself, as the machine wrote it: nothing left to press but the lesson.
@@ -1029,7 +1022,11 @@ function agentButtons(type: string, payload: Record<string, unknown>): BotButton
   // answered, closed or expired card keeps its link alone. The case's id lowercased: the parser's only shape.
   if (type === 'AgentCase') {
     const caseId = typeof payload.caseId === 'string' && UUID.test(payload.caseId) ? payload.caseId.toLowerCase() : null;
-    if (!caseId || payload.live !== true) return null;
+    if (!caseId) return null;
+    // A colleague's answer carried to the customer (stage 3a): whoever approves knowledge may keep it — the draft
+    // card's own three presses, by the reply that carried it.
+    if (payload.live !== true && typeof payload.kb === 'string' && UUID.test(payload.kb)) return keepAnswerRow(payload.kb.toLowerCase());
+    if (payload.live !== true) return null;
     // A colleague the question was put to (stage 3a): he answers it or gives it back — the chat is not his to take.
     if (payload.colleague === true) {
       return [
@@ -2395,6 +2392,17 @@ export function givenListText(list: { rows: GivenTask[]; total: number }, now: D
     `📤 Siz bergan ochiq vazifalar (${list.total})\n\n${lines.join('\n')}${more}\n\n` +
       '🔴 kechikkan · 👀 qabul qilingan · ⏳ hali ko‘rilmagan',
   );
+}
+
+/** «📌/👤/✖»: what becomes of an answer that reached a customer — the draft's own presses, wherever they are drawn. */
+function keepAnswerRow(draftId: string): BotButton[][] {
+  return [
+    [
+      { text: '📌 Umumiy qoida', callback_data: `ag:g:${draftId}` },
+      { text: '👤 Faqat shu mijoz', callback_data: `ag:u:${draftId}` },
+    ],
+    [{ text: '✖ Saqlamaslik', callback_data: `ag:z:${draftId}` }],
+  ];
 }
 
 /** How much of a title one «📤 Men bergan» line carries. */

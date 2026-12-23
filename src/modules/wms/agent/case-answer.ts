@@ -198,5 +198,6 @@ export async function storeCaseAnswer(
   const job: AgentCaseAnswerJob = { kind: 'case_answer', managerUserId: row.managerUserId, peerId: String(row.peerId), caseId: id, token: String(token) };
   // retryLimit 0: a re-delivered model call is a second bill; the run's source key keeps one answer one draft.
   await enqueue(JOB_AGENT_EVENT, job, { retryLimit: 0 }).catch((err: unknown) => logger.error({ err, caseId: id }, '[agent] case answer not queued'));
+  if (may.topic === 'customs') await (await import('./case-mirror')).mirrorCustomsCase(id, String(token));
   return { ok: true, managerUserId: row.managerUserId, peerId: row.peerId, topic: may.topic, as: may.as };
 }

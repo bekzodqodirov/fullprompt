@@ -7194,7 +7194,8 @@
       "case_colleague_long": "The answer is too long — 600 characters at most.",
       "case_verbatim_shape": "Write only the card number here (with the holder’s name if you like).",
       "case_answered": "This question is answered already — the AI is writing to the customer.",
-      "case_over": "This question is no longer open."
+      "case_over": "This question is no longer open.",
+      "right_not_allowed": "This action has no such choice — refresh the page."
     },
     "sendNow": "Send now",
     "autoStop": "Stop",
@@ -7415,6 +7416,12 @@
     "acts": {
       "askOwner": "Ask the head",
       "relayAnswer": "Pass a colleague’s answer to the customer"
+    },
+    "relayLabel": "Pass a colleague’s answer to the customer",
+    "relayHint": "A colleague’s answer with a price or a term waits for ✅ whichever is chosen.",
+    "relayPos": {
+      "nazoratda": "Supervised — the AI sends it, you see it in the evening check",
+      "sorab": "Ask me every time (✅)"
     }
   },
   "invoys": {
@@ -7746,5 +7753,37 @@
     "came": "{n} came",
     "missed": "{n} did not come",
     "missedHint": "Cargo that did not come can go into the next plan."
+  },
+  "aiSavollar": {
+    "title": "AI questions",
+    "hint": "The AI seller asks you here what it does not know. You write the answer, and it passes it to the customer in their language.",
+    "empty": "No question is waiting for you.",
+    "openCalc": "Open the calculation",
+    "closed": "Finished questions: {n}",
+    "answer": "Your answer — the fact only, no price and no phone",
+    "answerCard": "Only the card number and the holder’s name",
+    "send": "✍️ Send the answer",
+    "release": "Not mine",
+    "today": "The AI seller is asking you: {n}",
+    "end": {
+      "mine": "you answered",
+      "released": "you gave it back",
+      "moved": "passed to the head",
+      "other": "{name} answered",
+      "status": "the question is closed"
+    },
+    "errors": {
+      "not_ready": "The server is not updated yet — write later.",
+      "not_found": "Question not found — refresh the page.",
+      "agent_off": "The AI seller is off — your answer would not reach the customer.",
+      "not_live": "This question is no longer yours: it was answered or passed on.",
+      "empty": "The answer is empty — write the fact.",
+      "too_long": "The answer is too long — keep it under 600 characters.",
+      "contact": "The answer holds a phone, a link or an address: “{read}”. Write it without them.",
+      "masked": "The mark “(narx — suhbatda)” is still in the answer — remove it.",
+      "money": "The answer holds a price: “{read}”. Prices come from the calculation — write it without one.",
+      "verbatim": "Write only the card number (16–19 digits) and the holder’s name.",
+      "unknown": "It did not work — try again."
+    }
   }
 }

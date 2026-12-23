@@ -57,6 +57,7 @@ export type AgentErrorCode =
   | 'bad_turn_parts'
   // Stage 3a's (signal-settings.ts setAskSettings).
   | 'bad_routing'
+  | 'right_not_allowed'
   | 'bad_open_cap'
   | 'bad_complaint_remind'
   | 'bad_seller_days'
@@ -126,6 +127,7 @@ export const ERROR_KEYS: Record<AgentErrorCode, string> = {
   bad_work_days: 'errors.bad_work_days',
   bad_turn_parts: 'errors.bad_turn_parts',
   bad_routing: 'errors.bad_routing',
+  right_not_allowed: 'errors.right_not_allowed',
   bad_open_cap: 'errors.bad_open_cap',
   bad_complaint_remind: 'errors.bad_complaint_remind',
   bad_seller_days: 'errors.bad_seller_days',

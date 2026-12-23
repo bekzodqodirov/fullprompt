@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { and, desc, eq, getTableColumns, inArray, sql } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
-import { agentConversations, agentDrafts, auditLog, clients, notifications, tgChatRules, tgPeerPulls } from '../../platform/db/schema';
+import { agentCases, agentConversations, agentDrafts, auditLog, clients, notifications, tgChatRules, tgPeerPulls } from '../../platform/db/schema';
 import { seesAllClients } from '../../platform/clients/card-door';
 import { logger } from '../../platform/logger';
 import { actorGrants } from '../../platform/rbac/authorize';
@@ -11,7 +11,7 @@ import { phoneSiblingClients } from '../client-cabinet/service';
 import { hitWords, joinedBody } from './card';
 import { leavesWords, sightedActionLines, stoppableReply } from './card-io';
 import { answeredByWords, doerFor, heldWords, personNames, placedWordsRefusal } from './card-reader';
-import { agentOwnerConnected, agentRunning, mayRunAgent, readAgentConfig, setAgentMode, AgentConfigError } from './config';
+import { agentInboxReady, agentOwnerConnected, agentRunning, mayRunAgent, readAgentConfig, setAgentMode, AgentConfigError } from './config';
 import {
   AUTO_CONFIG_WORDS,
   AUTO_FEEDBACK_WORDS,
@@ -43,7 +43,7 @@ import {
 } from './decide';
 import type { DraftHand } from './hand';
 import { ANSWER_CONTACT_WORDS, CASE_CONTACT_WORDS, answerContactWords, answerHoldsFigure } from './owner-answer';
-import { routeHoldersOf } from './routes';
+import { answeredByColleague, routeHoldersOf } from './routes';
 import { positionOf } from './acts';
 import { caseAnswerable, caseTypedRefusal, storeCaseAnswer, type CaseAnswerRefusal, type CaseRefused } from './case-answer';
 import { CASE_STATUS_LINES } from './case-card';
@@ -81,7 +81,7 @@ import { priceDraftFromText, type PriceDraftResult } from './calc-loop';
 import { relayWaitsInChat, withdrawRepliesFor, type RelayBehind } from './drafts';
 import { digestTells, editHidesPrice, NO_KEY_LINE, notifySeatCard, priceWordsFor } from './seat-cards';
 import type { AgentTopic } from './designations';
-import { cardReaders, cardSightOf, mayApproveKnowledge, maySpeakForSeat, type CardSight } from './speakers';
+import { cardReaders, cardSightOf, mayApproveKnowledge, maySpeakForSeat, seatSpeakers, type CardSight } from './speakers';
 import { sightWords } from './sight-words';
 import { editAgentCopies, type AgentCopy } from './purge';
 import { confirmTariff, TariffConfirmError, type TariffConfirmRefusal } from './tariff-watch';
@@ -1146,6 +1146,19 @@ export async function agentCardFor(
   return null;
 }
 
+/** The question a colleague answered and this very reply carries — null for a draft that carries none (1b's own flow). */
+async function carriedAnswerOf(draftId: string): Promise<{ caseId: string; question: string; answer: string; answeredBy: string } | null> {
+  if (!(await agentInboxReady())) return null;
+  const [c] = await db
+    .select({ id: agentCases.id, question: agentCases.question, answer: agentCases.answer, answeredBy: agentCases.answeredBy, topic: agentCases.topic, managerUserId: agentCases.managerUserId })
+    .from(agentCases)
+    .where(and(eq(agentCases.relayedDraftId, draftId), eq(agentCases.status, 'relayed')));
+  if (!c?.answer || !c.answeredBy || goesVerbatim(c.topic as AgentTopic, c.answer)) return null;
+  const pair = await seatSpeakers(c.managerUserId);
+  if (!(await answeredByColleague(c.id, c.answeredBy, [pair.supervisor, pair.deputy], db))) return null;
+  return { caseId: c.id, question: c.question, answer: c.answer, answeredBy: c.answeredBy };
+}
+
 async function kbPress(staffId: string, op: 'g' | 'u' | 'z', draftId: string, digest: string | undefined): Promise<PressAnswer> {
   const [d] = await db.select().from(agentDrafts).where(eq(agentDrafts.id, draftId));
   // Knowledge is the supervisor's, never the deputy's (stage 1b P3, `mayApproveKnowledge`): a fact is read in every
@@ -1157,7 +1170,10 @@ async function kbPress(staffId: string, op: 'g' | 'u' | 'z', draftId: string, di
   // answer he typed is the fact). A forged press on anything else is refused.
   const ownWords = d.status === 'approved' && d.needsOwner && d.finalBody ? d.finalBody : null;
   const answered = typeof p.ownerAnswer?.text === 'string' && p.ownerAnswer.text.trim() !== '' ? p.ownerAnswer.text : null;
-  const factText = ownWords ?? answered;
+  // …or a colleague's answer this reply carried (stage 3a): his words as the case holds them, offered on the case's card.
+  const routed = ownWords ?? answered ? null : await carriedAnswerOf(d.id);
+  const factText = ownWords ?? answered ?? routed?.answer ?? null;
+  const askedAs = routed ? routed.question : d.ownerQuestion;
   if (factText === null) return { toast: 'Topilmadi' };
   if (p.kb === 'saved' || p.kb === 'skipped') return { toast: 'Allaqachon hal qilingan' };
   // MERGED into the stored policy, never written over it from the read above: the question his ✍️ answer was for is
@@ -1170,6 +1186,7 @@ async function kbPress(staffId: string, op: 'g' | 'u' | 'z', draftId: string, di
       .where(eq(agentDrafts.id, draftId));
     const { refreshAgentCard } = await import('./card-io');
     await refreshAgentCard(draftId);
+    if (routed) await (await import('./case-card')).refreshCaseCard(routed.caseId);
   };
   if (op === 'z') {
     await setKb('skipped');
@@ -1199,11 +1216,11 @@ async function kbPress(staffId: string, op: 'g' | 'u' | 'z', draftId: string, di
     // A GENERAL fact is checked against EVERY name the client book and the
     // staff hold, as the page's own add form checks (`addGeneralFact`): his
     // answer to one customer can name another — and so can the model's question.
-    const lowered = `${d.ownerQuestion ?? ''}\n${answer}`.toLowerCase();
+    const lowered = `${askedAs ?? ''}\n${answer}`.toLowerCase();
     const bookNames =
       op === 'g' ? (await knownNamesForMask(false)).filter((n) => lowered.includes(n.toLowerCase())) : [];
-    const question = await keptQuestion(op, d.ownerQuestion, answer, [...chatNames, ...bookNames]);
-    dropped = Boolean(d.ownerQuestion?.trim()) && question === null;
+    const question = await keptQuestion(op, askedAs, answer, [...chatNames, ...bookNames]);
+    dropped = Boolean(askedAs?.trim()) && question === null;
     await writeKbFact(
       {
         scope: op === 'g' ? 'general' : d.clientId ? 'client' : 'lead',
@@ -1212,7 +1229,7 @@ async function kbPress(staffId: string, op: 'g' | 'u' | 'z', draftId: string, di
         question,
         answer,
         locale: d.language,
-        sourceRef: { draftId },
+        sourceRef: routed ? { draftId, caseId: routed.caseId, answeredBy: routed.answeredBy } : { draftId },
         knownNames: [...chatNames, ...bookNames],
       },
       { actorId: staffId },

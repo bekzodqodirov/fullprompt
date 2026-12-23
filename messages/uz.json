@@ -7194,7 +7194,8 @@
       "case_colleague_long": "Javob juda uzun — 600 belgidan oshmasin.",
       "case_verbatim_shape": "Bu yerga faqat karta raqamini (xohlasangiz egasining ismi bilan) yozing.",
       "case_answered": "Bu savolga javob allaqachon olingan — AI mijozga yozmoqda.",
-      "case_over": "Bu savol endi faol emas."
+      "case_over": "Bu savol endi faol emas.",
+      "right_not_allowed": "Bu amal uchun bunday tanlov yo‘q — sahifani yangilang."
     },
     "sendNow": "Hozir yubor",
     "autoStop": "To‘xtat",
@@ -7415,6 +7416,12 @@
     "acts": {
       "askOwner": "Rahbardan so‘rash",
       "relayAnswer": "Hamkasb javobini mijozga yetkazish"
+    },
+    "relayLabel": "Hamkasb javobini mijozga yetkazish",
+    "relayHint": "Hamkasb yozgan javobda narx yoki muddat bo‘lsa, u bu tanlovdan qat’i nazar ✅ kutadi.",
+    "relayPos": {
+      "nazoratda": "Nazoratda — AI o‘zi yuboradi, siz kechki tekshiruvda ko‘rasiz",
+      "sorab": "Har safar mendan so‘rasin (✅)"
     }
   },
   "invoys": {
@@ -7746,5 +7753,37 @@
     "came": "{n} keldi",
     "missed": "{n} kelmadi",
     "missedHint": "Kelmagan yukni keyingi rejaga olsa bo‘ladi."
+  },
+  "aiSavollar": {
+    "title": "AI savollari",
+    "hint": "AI sotuvchi bilmagan narsasini shu yerda sizdan so‘raydi. Javob yozsangiz, mijozga uning tilida o‘zi yetkazadi.",
+    "empty": "Sizdan javob kutayotgan savol yo‘q.",
+    "openCalc": "Hisobni ochish",
+    "closed": "Tugagan savollar: {n}",
+    "answer": "Javobingiz — faqat fakt, narxsiz va telefonsiz",
+    "answerCard": "Faqat karta raqami va egasining ismi",
+    "send": "✍️ Javobni yuborish",
+    "release": "Meniki emas",
+    "today": "AI sotuvchi sizdan so‘rayapti: {n}",
+    "end": {
+      "mine": "siz javob berdingiz",
+      "released": "siz qaytardingiz",
+      "moved": "rahbarga o‘tdi",
+      "other": "{name} javob berdi",
+      "status": "savol yopildi"
+    },
+    "errors": {
+      "not_ready": "Server hali yangilanmagan — keyinroq yozing.",
+      "not_found": "Savol topilmadi — sahifani yangilang.",
+      "agent_off": "AI sotuvchi hozir o‘chiq — javobingiz mijozga yozilmaydi.",
+      "not_live": "Bu savol endi sizda emas — javob olingan yoki savol boshqaga o‘tgan.",
+      "empty": "Javob bo‘sh — faktni yozing.",
+      "too_long": "Javob juda uzun — 600 belgidan qisqaroq yozing.",
+      "contact": "Javobda telefon, havola yoki manzil bor: «{read}». Uni olib tashlab yozing.",
+      "masked": "Javobda «(narx — suhbatda)» belgisi qoldi — uni olib tashlab yozing.",
+      "money": "Javobda narx bor: «{read}». Narx hisoblash orqali beriladi — javobni narxsiz yozing.",
+      "verbatim": "Faqat karta raqami (16–19 raqam) va egasining ismini yozing.",
+      "unknown": "Bo‘lmadi — qayta urinib ko‘ring."
+    }
   }
 }

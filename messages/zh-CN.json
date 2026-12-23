@@ -7194,7 +7194,8 @@
       "case_colleague_long": "答案过长——不要超过 600 个字符。",
       "case_verbatim_shape": "此处只写卡号（可附持卡人姓名）。",
       "case_answered": "该问题已有答案——AI 正在回复客户。",
-      "case_over": "该问题已不再有效。"
+      "case_over": "该问题已不再有效。",
+      "right_not_allowed": "该操作没有此选项——请刷新页面。"
     },
     "sendNow": "立即发送",
     "autoStop": "暂停",
@@ -7415,6 +7416,12 @@
     "acts": {
       "askOwner": "询问负责人",
       "relayAnswer": "把同事的答复转告客户"
+    },
+    "relayLabel": "把同事的答复转告客户",
+    "relayHint": "同事答复里若有价格或期限，无论如何都会等待 ✅。",
+    "relayPos": {
+      "nazoratda": "受监督——AI 自行发送，您在晚间抽查中看到",
+      "sorab": "每次都问我（✅）"
     }
   },
   "invoys": {
@@ -7746,5 +7753,37 @@
     "came": "已到 {n}",
     "missed": "未到 {n}",
     "missedHint": "未到的货物可列入下一个计划。"
+  },
+  "aiSavollar": {
+    "title": "AI 的问题",
+    "hint": "AI 销售不知道的事会在这里问您。您写答复，它会用客户的语言转告客户。",
+    "empty": "没有等待您答复的问题。",
+    "openCalc": "打开核算",
+    "closed": "已结束的问题：{n}",
+    "answer": "您的答复——只写事实，不写价格和电话",
+    "answerCard": "只写卡号和持卡人姓名",
+    "send": "✍️ 发送答复",
+    "release": "不归我管",
+    "today": "AI 销售在问您：{n}",
+    "end": {
+      "mine": "您已答复",
+      "released": "您已退回",
+      "moved": "已转给负责人",
+      "other": "{name} 已答复",
+      "status": "问题已关闭"
+    },
+    "errors": {
+      "not_ready": "服务器尚未更新——请稍后再写。",
+      "not_found": "找不到该问题——请刷新页面。",
+      "agent_off": "AI 销售已关闭——答复不会发给客户。",
+      "not_live": "该问题已不在您这里：已有答复或已转给他人。",
+      "empty": "答复为空——请写事实。",
+      "too_long": "答复太长——请不超过 600 字。",
+      "contact": "答复里有电话、链接或地址：“{read}”。请去掉后再写。",
+      "masked": "答复里还有“(narx — suhbatda)”标记——请删除。",
+      "money": "答复里有价格：“{read}”。价格由核算给出——请不写价格。",
+      "verbatim": "只写卡号（16–19 位）和持卡人姓名。",
+      "unknown": "没有成功——请重试。"
+    }
   }
 }

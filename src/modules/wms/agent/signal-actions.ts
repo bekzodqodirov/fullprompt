@@ -6,6 +6,7 @@ import { requestMeta } from '@/modules/platform/auth/session';
 import { isServerBehind } from '@/modules/platform/db/errors';
 import { logger } from '@/modules/platform/logger';
 import { getActor, type Actor } from '@/modules/platform/rbac/authorize';
+import { ActionRightError, setActionRight } from './acts';
 import { mayRunAgent, readAgentConfig } from './config';
 import { DesignationError, setDesignations } from './designations';
 import { markSample } from './sample';
@@ -167,6 +168,18 @@ export async function agentAskSettingsAction(values: {
       ctx,
     ),
   );
+}
+
+/** Who a colleague's answer waits for (judged L7) — `setActionRight`'s own door and refusals. */
+export async function agentRelayRightAction(position: string): Promise<AgentActionResult> {
+  return run(async ({ actor, ctx }) => {
+    try {
+      await setActionRight(actor, 'relay_answer', typeof position === 'string' ? position : '', ctx);
+    } catch (err) {
+      if (!(err instanceof ActionRightError)) throw err;
+      return { ok: false, error: err.code === 'not_ready' || err.code === 'forbidden' ? err.code : 'right_not_allowed' };
+    }
+  });
 }
 
 /** 👍 / 👎 on a sampled reply — 👎 is the card's own 👎 too (the service). */

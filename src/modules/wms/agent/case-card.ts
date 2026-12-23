@@ -13,19 +13,21 @@ import { conversationHref } from '../crm/conversation-row';
 import { mayOpenLead } from '../crm/lead-door';
 import { DEPUTY_LINE } from './card-io';
 import { caseTextFor, type CaseRole } from './case-sight';
+import { goesVerbatim, lastFourOfCards } from './colleague';
 import { claimCaseCard, claimCaseEscalation, noteToldRefusal, type CaseKind, type CaseStatus } from './cases';
 import { agentEngineReady, agentInboxReady } from './config';
 import { chatForm, chatIdentity, identityLabel, mediaOf, type ChatMessage } from './context';
 import { topicSpec, type AgentTopic } from './designations';
 import { normalizeDigits } from './digits';
 import { HOLDING_REFUSAL_WORDS, liveHolding, type HoldingRefusal } from './holding';
+import { carriesMoney } from './kb';
 import { MASKED_PRICE, maskMoney, phonesIn } from './numbers';
 import { OUTBOX_UNSETTLED, partKindSql, partNoSql } from './outbox-parts';
 import { personLinesSince, personWroteSql, type PersonLine } from './person-wrote';
 import { MEDIA_WORD, clipName } from './prompt';
 import { PURGED_CARD_TEXT, editAgentCopies, type AgentCopy } from './purge';
 import { caseRoutedSql, routeHoldersOf, type RouteHolder } from './routes';
-import { cardReaders, cardRecipients, cardSightFor, seatSpeakers, type CardSight } from './speakers';
+import { cardReaders, cardRecipients, cardSightFor, mayApproveKnowledge, seatSpeakers, type CardSight } from './speakers';
 import { workMinutesBetween } from './work-clock';
 
 /**
@@ -182,6 +184,8 @@ export interface CaseCardInput {
   told: CaseTold;
   /** The question goes by ROUTES (3a): what this copy's reader is told of the others, in place of the two lines above. */
   routed?: string | null;
+  /** A colleague's answer as this reader may read it, named (3a) — null where the case never went to one. */
+  answered?: string | null;
   quotes: readonly CaseQuote[];
   /** What a person wrote to the customer by hand, oldest first — printed on a card closed over it (`by_hand`). */
   hand?: readonly CaseQuote[];
@@ -240,6 +244,7 @@ export function caseCardText(c: CaseCardInput): string {
     head.push(CASE_STATUS_LINES[c.status]);
   }
   head.push('', maskMoney(c.question.trim(), MASKED_PRICE));
+  if (c.answered) head.push(`✍️ ${c.answered}`);
   const fixed = head.join('\n');
   const tail = c.link ? `\n\n🔗 ${c.link}` : '';
 
@@ -348,6 +353,10 @@ export interface CaseFacts {
   topic: AgentTopic;
   /** Whoever's answer the case holds, by name — a colleague's copy says who settled it. */
   answeredBy: { userId: string; name: string | null } | null;
+  /** The stored answer, raw — read only for a routed question; every drawer passes it through its reader's sight. */
+  answer: string | null;
+  /** The reply that carries it. */
+  relayedDraftId: string | null;
   /** Everybody the question was put to (3a); empty: 1b's case, the pair's alone. */
   routes: (RouteHolder & { name: string | null })[];
 }
@@ -489,6 +498,8 @@ export async function readCaseFacts(caseId: string): Promise<CaseFacts | null> {
     kind: row.kind as CaseKind,
     topic: row.topic as AgentTopic,
     answeredBy: row.answeredBy ? { userId: row.answeredBy, name: names.get(row.answeredBy) ?? null } : null,
+    answer: holders.length > 0 ? row.answer : null,
+    relayedDraftId: row.relayedDraftId,
     routes: holders.map((h) => ({ ...h, name: names.get(h.userId) ?? null })),
     caseId: row.id,
     managerUserId,
@@ -644,6 +655,26 @@ export function colleagueText(
   return { label: hide(facts.label), question: hide(seen.question), lines: seen.lines.map((l) => hide(l.text)) };
 }
 
+/** Whose the stored answer is: a colleague the question was put to, never one of the pair (whose own answer they know). */
+function colleaguesAnswer(facts: Pick<CaseFacts, 'answeredBy' | 'routes'>, pair: { supervisor: string | null; deputy: string | null }): boolean {
+  const by = facts.answeredBy?.userId.toLowerCase();
+  if (!by || by === pair.supervisor?.toLowerCase() || by === pair.deputy?.toLowerCase()) return false;
+  return facts.routes.some((r) => r.userId === by);
+}
+
+/**
+ * The reply whose answer this reader may put into the knowledge (stage 3a P2, plan §4.2) — the draft's id, since the
+ * press, its arm and its «saved» are the draft card's own (bot-door `kbPress`). Offered once the answer was carried;
+ * never a card number, never a text the knowledge refuses for its money, never twice.
+ */
+async function kbOfferOf(readerId: string, facts: CaseFacts): Promise<string | null> {
+  if (facts.status !== 'relayed' || facts.relayedDraftId === null || facts.answer === null) return null;
+  if (goesVerbatim(facts.topic, facts.answer) || carriesMoney(facts.answer)) return null;
+  if (!(await mayApproveKnowledge(readerId, facts.managerUserId))) return null;
+  const [d] = await db.select({ kb: sql<string | null>`${agentDrafts.policy}->>'kb'` }).from(agentDrafts).where(eq(agentDrafts.id, facts.relayedDraftId));
+  return d && d.kb !== 'saved' && d.kb !== 'skipped' ? facts.relayedDraftId : null;
+}
+
 /** `calling`: the copy of somebody the climb is putting on the case this very moment — his place is written with it. */
 export async function drawCaseCard(readerId: string, facts: CaseFacts, opts: { deputy: boolean; calling?: boolean }): Promise<CaseCopy> {
   if (facts.routes.length > 0 && opts.calling !== true && !(await cardReaders(facts.managerUserId)).includes(readerId.toLowerCase())) {
@@ -656,7 +687,13 @@ export async function drawCaseCard(readerId: string, facts: CaseFacts, opts: { d
     routed = routedLineFor(readerId, facts, { minutes, calling: opts.calling, waited: (from) => workMinutesBetween(from, until, work) });
   }
   const link = await caseLinkFor(readerId, facts);
+  const said = facts.answer !== null && colleaguesAnswer(facts, (await seatSpeakers(facts.managerUserId)));
+  const answered = said
+    ? `${facts.answeredBy?.name ?? 'Hamkasb'}: ${clipText(lastFourOfCards(caseTextFor({ question: facts.answer!, lines: [] }, { sight: await cardSightFor(readerId) }, 'pair').question), 600)}`
+    : null;
+  const kb = said ? await kbOfferOf(readerId, facts) : null;
   const text = caseCardText({
+    answered,
     label: facts.label,
     question: facts.question,
     status: facts.status,
@@ -678,6 +715,9 @@ export async function drawCaseCard(readerId: string, facts: CaseFacts, opts: { d
       peerId: String(facts.peerId),
       // The buttons are drawn only while the case waits (`agentButtons`); an answered card keeps its link alone.
       live: facts.status === 'open',
+      // «📌/👤/✖» under a colleague's answer — on a copy whose reader approves knowledge, and always said: a copy
+      // drawn again after the choice loses the row.
+      ...(facts.routes.length > 0 ? { kb } : {}),
       // A complaint is no question to type an answer to: its card offers the chat alone.
       ...(facts.kind === 'question' ? {} : { noAnswer: true }),
     },
@@ -755,7 +795,7 @@ export async function refreshCaseCard(caseId: string): Promise<number> {
     const { text, extra } = await drawCaseCard(r.userId, facts, {
       deputy: deputy !== null && r.userId.toLowerCase() === deputy.toLowerCase(),
     });
-    if (payload.text === text && payload.live === extra.live) continue;
+    if (payload.text === text && payload.live === extra.live && (payload.kb ?? null) === (extra.kb ?? null)) continue;
     const [updated] = await db
       .update(notifications)
       .set({ payload: sql`${notifications.payload} || ${JSON.stringify({ ...extra, text })}::jsonb` })

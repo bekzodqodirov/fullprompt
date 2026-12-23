@@ -5,7 +5,7 @@ import { AGENT_TOPICS, type DesignationSource } from '@/modules/wms/agent/design
 import type { AgentConfig } from '@/modules/wms/agent/config';
 import { sampleView } from '@/modules/wms/agent/sample';
 import { kimgaPanel, type KimgaTopic } from '@/modules/wms/agent/signal-page';
-import { AskForm, BigCargoForm, DesignationEditor, EscalateForm, LivenessForm, SampleMarkButtons, WorkTimeForm } from './signal-ui';
+import { AskForm, BigCargoForm, DesignationEditor, EscalateForm, LivenessForm, RelayRightForm, SampleMarkButtons, WorkTimeForm } from './signal-ui';
 
 /**
  * Stage 1a's two sections of /suhbatlar/ai (§4.5), server components of their own — the page file is shared by four
@@ -87,6 +87,7 @@ function TopicBlock({ t, topic, panel }: { t: T; topic: KimgaTopic; panel: Await
           <WorkTimeForm hours={panel.workTime.hours} days={panel.workTime.days} editable={panel.tuneEditable} />
           {/* Stage 3a: whether the topics below are asked at all, and the clocks around it. */}
           <AskForm {...panel.ask} editable={panel.tuneEditable} />
+          <RelayRightForm position={panel.relay} editable={panel.editable} />
         </div>
       )}
     </section>

@@ -9,6 +9,7 @@ import {
   agentEscalateAction,
   agentHoldingAction,
   agentLivenessAction,
+  agentRelayRightAction,
   agentSampleMarkAction,
   agentTurnPartsAction,
   agentWorkTimeAction,
@@ -339,6 +340,34 @@ export function AskForm({
       </label>
       {editable && (
         <button type="button" className="btn-secondary" disabled={pending || !changed} onClick={() => run(() => agentAskSettingsAction(values))} data-testid="agent-ask-save">
+          {t('save')}
+        </button>
+      )}
+      <Feedback error={error} note={null} />
+    </div>
+  );
+}
+
+/**
+ * «Hamkasb javobini mijozga yetkazish» (judged L7) — the one act of stage 3a a person sets before the rights page
+ * exists. Offered are the places the registry allows it; the door is `setActionRight`'s own, not the tuning boxes'.
+ */
+export function RelayRightForm({ position, editable }: { position: string; editable: boolean }) {
+  const t = useTranslations('agentAi');
+  const { pending, error, run } = useAction();
+  const [value, setValue] = useState(position);
+  return (
+    <div className="space-y-1">
+      <label className="label" htmlFor="agent-relay-right">
+        {t('relayLabel')}
+      </label>
+      <select id="agent-relay-right" className="input" value={value} disabled={!editable || pending} onChange={(event) => setValue(event.target.value)} data-testid="agent-relay-right">
+        <option value="nazoratda">{t('relayPos.nazoratda')}</option>
+        <option value="sorab">{t('relayPos.sorab')}</option>
+      </select>
+      <p className="text-xs text-ink-500">{t('relayHint')}</p>
+      {editable && (
+        <button type="button" className="btn-secondary" disabled={pending || value === position} onClick={() => run(() => agentRelayRightAction(value))} data-testid="agent-relay-right-save">
           {t('save')}
         </button>
       )}
