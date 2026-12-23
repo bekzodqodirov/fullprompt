@@ -130,6 +130,12 @@ const ALLOWED_USES: Record<string, { count: number; into: 'result' | 'sink'; why
     into: 'sink',
     why: '`settleQuoteCard` keeps the reason on the ledger row (the cards say it through `sightWords`); the other is the card note',
   },
+  'src/modules/wms/agent/told-low.ts › honourQuoteExecutor › carryToldPrice': {
+    count: 1,
+    into: 'sink',
+    why: 'the act\'s stored result; the signal prints the reason alone, and `OFFER_*` words of this door name no sum',
+  },
+  'src/modules/wms/agent/told-low.ts › carrySame › carryToldPrice': { count: 1, into: 'sink', why: 'the log alone' },
   'src/modules/wms/agent/calc-loop.ts › announceAgentCalc › queueCalcAnswer': {
     count: 1,
     into: 'sink',

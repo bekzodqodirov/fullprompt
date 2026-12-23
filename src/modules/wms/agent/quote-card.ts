@@ -19,7 +19,7 @@ import type { StoredEstimate } from './auto-money';
 import { machineMayTouch } from './machine-owner';
 import { OFFER_REFUSAL_WORDS, OFFER_WORDS, offerLocaleOf, offerSkipped, offerWritten, type OfferLine } from './offer-words';
 import type { OutboxPartRow } from './outbox-parts';
-import { estimateValidUntil, lastWrittenOnCard, recordToldQuote, sameTold, settleQuoteCard, type QuoteCard, type QuoteKind } from './quotes';
+import { estimateValidUntil, honourQuote, lastWrittenOnCard, markQuote, recordToldQuote, sameTold, settleQuoteCard, standingCustomerQuote, type QuoteCard, type QuoteKind } from './quotes';
 import { SITE_TARIFF } from './site-estimate';
 
 /**
@@ -148,7 +148,7 @@ export async function writeMachineQuote(
   return out.write ? offerWritten(quote.toldUsd, null) : skip(out.skip);
 }
 
-async function dealSeller(dealId: string): Promise<string | null> {
+export async function dealSeller(dealId: string): Promise<string | null> {
   const [row] = await db.select({ seller: clients.salesManagerId }).from(deals).innerJoin(clients, eq(clients.id, deals.clientId)).where(eq(deals.id, dealId));
   return row?.seller ?? null;
 }
@@ -210,6 +210,8 @@ export async function estimateQuotes(o: OutboxRow, d: DraftRow): Promise<string[
 export async function noteCalcQuote(o: OutboxRow, d: DraftRow, m: CalcPriceMark, out: OfferLine): Promise<void> {
   const req = await requestFacts(m.requestId);
   if (!req) return;
+  const chain = await chainIdsOf(m.requestId);
+  const before = await standingCustomerQuote({ managerUserId: o.managerUserId, peerId: o.peerId }, chain);
   const row = await note(o, d, {
     kind: 'calc',
     card: req.card,
@@ -218,8 +220,15 @@ export async function noteCalcQuote(o: OutboxRow, d: DraftRow, m: CalcPriceMark,
     toldUsd: m.total,
     ...req.load,
     validUntil: await validUntilOf(m.anchor === 'seal' ? m.anchorId : null, req.completedAt, o),
-    chainRequestIds: await chainIdsOf(m.requestId),
+    chainRequestIds: chain,
   });
+  if (row !== null && before !== null && before.id !== row.id) {
+    // A kept price said again is still the kept one, or the next question would be answered with the calculation's own.
+    if (before.status === 'honoured' && before.requestId === m.requestId && sameTold(before.toldUsd, m.total)) await honourQuote(row.id, m.requestId);
+    // P4: this reply apologised for that figure — the ledger says corrected, not merely followed by another.
+    const corrects = (d.policy as { calcAnswer?: { corrects?: unknown } } | null)?.calcAnswer?.corrects;
+    if (corrects === before.id) await markQuote(before.id, 'corrected');
+  }
   if (row !== null && !row.settled) await settleQuoteCard(row.id, out.skip === null ? { written: true } : { skip: out.skip });
   await signalBigJob(o, m.requestId, req).catch((err: unknown) => logger.warn({ err, draftId: d.id }, '[agent] big job signal failed'));
 }
@@ -340,7 +349,7 @@ interface RequestFacts {
 }
 
 /** The job's card and load — never one of its amounts (law 4: those are calc-price's alone). */
-async function requestFacts(requestId: string): Promise<RequestFacts | null> {
+export async function requestFacts(requestId: string): Promise<RequestFacts | null> {
   const rows = (await db.execute(sql`
     SELECT r.entity_type, r.entity_id::text AS entity_id, r.volume_m3::text AS m3, r.weight_kg::text AS kg, r.completed_at::text AS completed_at,
            coalesce(l.owner_id, d.owner_id)::text AS owner,
@@ -368,7 +377,7 @@ async function newestVersion(requestId: string): Promise<string | null> {
   return [...rows][0]?.id ?? null;
 }
 
-async function offerOfDraft(draftId: string, requestId: string): Promise<{ id: string; pending: boolean } | null> {
+export async function offerOfDraft(draftId: string, requestId: string): Promise<{ id: string; pending: boolean } | null> {
   const rows = (await db.execute(sql`
     SELECT o.id::text AS id, (o.below_floor AND o.approved_at IS NULL) AS pending
       FROM agent_offers a JOIN calc_offers o ON o.id = a.offer_id
@@ -389,7 +398,7 @@ async function validUntilOf(versionId: string | null, completedAt: Date | null, 
 }
 
 /** Every request of the job's chain: a corrected calculation's price takes its predecessor's place in the ledger. */
-async function chainIdsOf(requestId: string): Promise<string[]> {
+export async function chainIdsOf(requestId: string): Promise<string[]> {
   const ids = (await chainLinksOf(requestId)).map((l) => l.requestId);
   return [...new Set([requestId, ...ids])];
 }

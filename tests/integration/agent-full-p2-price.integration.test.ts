@@ -60,6 +60,7 @@ import {
   agentDrafts,
   agentOffers,
   agentOutbox,
+  agentQuotes,
   agentRuns,
   agentSendCaps,
   auditLog,
@@ -477,6 +478,7 @@ afterAll(async () => {
   try {
     if (peers.length) {
       await db.delete(agentCalcLinks).where(inArray(agentCalcLinks.peerId, peers));
+      await db.delete(agentQuotes).where(inArray(agentQuotes.peerId, peers));
       await db.delete(agentOutbox).where(inArray(agentOutbox.peerId, peers));
       await db.delete(agentDrafts).where(inArray(agentDrafts.peerId, peers));
       await db.delete(agentRuns).where(inArray(agentRuns.peerId, peers));
@@ -1256,12 +1258,24 @@ describe('fix pass 1 — what goes by itself (the VED price)', () => {
     expect(await db.select().from(calcOffers).where(eq(calcOffers.requestId, c.requestId))).toHaveLength(0);
     // Two replies that each state the same figure on the same answer: ONE offer row, never two.
     const twice = await answeredChain();
+    let asked = 0n;
+    const restated = async (chat: Chat, steps: ReturnType<typeof PRICED>) => {
+      const out = await handleInbound(
+        { managerUserId: holderId, peerId: String(chat.peer), anchorTgMessageId: String(asked), origin: 'live' },
+        { callModel: scripted(steps), now: () => T0 },
+      );
+      expect(out, JSON.stringify(out)).toMatchObject({ outcome: 'draft' });
+      const { draftId } = out as { draftId: string };
+      await shown(draftId, T0);
+      return draftId;
+    };
     for (let i = 0; i < 2; i++) {
-      if (i === 1) await customerSays(twice.chat, `Yana bir bor ayting-chi ${letters(i)}?`, new Date(T0.getTime() - 60_000));
-      const id = await priceDraft(twice, PRICED('1359'));
+      if (i === 1) asked = await customerSays(twice.chat, `Yana bir bor ayting-chi ${letters(i)}?`, new Date(T0.getTime() - 60_000));
+      // DELIBERATE EDIT (stage 4 P4): the VED's answer says a told price once — a restatement is the customer's asking.
+      const id = i === 0 ? await priceDraft(twice, PRICED('1359')) : await restated(twice.chat, PRICED('1359'));
       expect(await decideDraft(person(), id, 'send', { digest: await digestOf(id) }, { actorId: holderId })).toMatchObject({ ok: true });
       const [row] = await outboxOf(id);
-      await wentOut(id, new Date(Date.now() + i * 1000));
+      await wentOut(id, new Date(T0.getTime() - (1 - i) * 120_000));
       expect(await handleAfterSent({ outboxId: row!.id })).toMatchObject({ outcome: 'done', offer: ['💳 Kartaga yozildi: 1 359 $'] });
       await db.update(agentRuns).set({ sourceKey: null }).where(eq(agentRuns.sourceKey, `calc:${twice.requestId}:answer`));
     }
@@ -2355,5 +2369,138 @@ describe('law 4 on the words a press and a seat card say (review LEAK-1)', () =>
       expect(said).toContain('📝 VED izohi: «Mijoz bilan avval gaplashib oling, sertifikat kerak»');
       expect(said).not.toMatch(VED_WORDS);
     });
+  });
+});
+
+/**
+ * Stage 4 P4 «Farq»: the VED prices the job again after the AI told the customer. Every sum below is a literal: the
+ * markup is a flat 100 $, the first answer 1 000 → 1 100 told.
+ */
+describe('a price already told, and the VED’s recalculation (stage 4, P4)', () => {
+  /** 1 100 $ told: drafted, his ✅, gone, recorded — the ledger row and the card's offer behind it. */
+  async function told() {
+    await markup('fixed', '100', 'fixed:100');
+    await putSetting(AGENT_SEAT_KEY, holderId);
+    const c = await answeredChain('1000');
+    const draftId = await priceDraft(c, PRICED('1100'));
+    expect(await decideDraft(person(), draftId, 'send', { digest: await digestOf(draftId) }, { actorId: holderId })).toMatchObject({ ok: true });
+    await wentOut(draftId, new Date(T0.getTime() - 60_000));
+    const [o] = await outboxOf(draftId);
+    expect(await handleAfterSent({ outboxId: o!.id })).toMatchObject({ outcome: 'done' });
+    const [q] = await quotesOf(c.chat.peer);
+    expect(q).toMatchObject({ kind: 'calc', status: 'told', toldUsd: '1100.00' });
+    return { ...c, quoteId: q!.id };
+  }
+  const quotesOf = (peer: bigint) => db.select().from(agentQuotes).where(eq(agentQuotes.peerId, peer)).orderBy(agentQuotes.createdAt);
+  const draftsOf = (peer: bigint) => db.select().from(agentDrafts).where(eq(agentDrafts.peerId, peer));
+  const offersOf = (requestId: string) => db.select().from(calcOffers).where(eq(calcOffers.requestId, requestId));
+  const signalsOf = async (quoteId: string) =>
+    db.execute<{ dedupe_key: string }>(sql`SELECT dedupe_key FROM agent_signals WHERE dedupe_key LIKE ${`told_low:${quoteId}:%`}`);
+
+  /** The VED's correction: a new request over the old one, answered. */
+  async function recalculated(c: { chat: Chat; requestId: string }, amount: string) {
+    const fix = await request(c.chat.leadId, 'rastamojka', null, { supersedes: c.requestId, requestedAt: new Date(Date.now() - 20 * 60_000) });
+    expect(await announceAgentCalc(fix, 'recalc')).toBe(true);
+    await answered(fix, amount, { ago: 10 * 60_000 });
+    return fix;
+  }
+  const rerun = (c: { chat: Chat }, requestId: string, steps: { name: string; input: Record<string, unknown> }[], seen: ModelRequest[] = []) =>
+    handleCalcAnswer(
+      { managerUserId: holderId, peerId: String(c.chat.peer), requestId, sourceKey: `calc:${requestId}:answer` },
+      { callModel: scripted(steps, seen), now: () => T0 },
+    );
+
+  it('the same sum: no model call, no message, the card gets the price on the new calculation', async () => {
+    const c = await told();
+    const fix = await recalculated(c, '1000');
+    const before = (await draftsOf(c.chat.peer)).length;
+    const seen: ModelRequest[] = [];
+    expect(await rerun(c, fix, PRICED('1100'), seen)).toMatchObject({ outcome: 'stood_down', reason: 'told_same' });
+    expect(seen).toHaveLength(0);
+    expect(await draftsOf(c.chat.peer)).toHaveLength(before);
+    expect((await offersOf(fix)).map((o) => Number(o.clientPriceUsd))).toEqual([1100]);
+    expect(await signalsOf(c.quoteId)).toHaveLength(0);
+  });
+
+  it('exactly 50 $ dearer: the told price is kept — approved on the card, no message, one signal, however often the job runs', async () => {
+    const c = await told();
+    const fix = await recalculated(c, '1050');
+    const seen: ModelRequest[] = [];
+    for (let i = 0; i < 2; i++) await rerun(c, fix, PRICED('1150'), seen);
+    expect(seen).toHaveLength(0);
+    const offers = await offersOf(fix);
+    expect(offers.map((o) => Number(o.clientPriceUsd))).toEqual([1100]);
+    const [q] = await quotesOf(c.chat.peer);
+    expect(q).toMatchObject({ id: c.quoteId, status: 'honoured', requestId: fix });
+    expect(await signalsOf(c.quoteId)).toHaveLength(1);
+    // The customer who asks again hears what he was told, not the figure nobody told him of.
+    const priced = await calcPriceFor({ managerUserId: holderId, peerId: c.chat.peer, requestId: fix, now: T0 });
+    expect(priced).toMatchObject({ ok: true });
+    expect(priced.ok && priced.prices[0]!.total).toBe(1100);
+    expect(priced.ok && priced.cardLine).toContain('Saqlangan narx: $1100');
+  });
+
+  it('51 $ dearer: one apologising draft that no machine press sends; sent by his ✅, the old price is «corrected»', async () => {
+    const c = await told();
+    const fix = await recalculated(c, '1051');
+    const seen: ModelRequest[] = [];
+    const out = await rerun(c, fix, PRICED('1151'), seen);
+    expect(out, JSON.stringify(out)).toMatchObject({ outcome: 'draft' });
+    const draftId = (out as { draftId: string }).draftId;
+    const d = await draftOf(draftId);
+    expect(d.policy).toMatchObject({ calcAnswer: { requestId: fix, corrects: c.quoteId } });
+    expect(JSON.stringify(seen)).toContain('qisqa uzr so‘ra');
+    expect((await verdictOf(draftId))!.reasons).toContain('notes');
+    expect(await offersOf(fix)).toHaveLength(0);
+    await shown(draftId, T0);
+    expect(await decideDraft(person(), draftId, 'send', { digest: await digestOf(draftId) }, { actorId: holderId })).toMatchObject({ ok: true });
+    await wentOut(draftId, new Date());
+    const [o] = await outboxOf(draftId);
+    expect(await handleAfterSent({ outboxId: o!.id })).toMatchObject({ outcome: 'done' });
+    const byId = new Map((await quotesOf(c.chat.peer)).map((q) => [q.id, q]));
+    expect(byId.get(c.quoteId)!.status).toBe('corrected');
+    expect([...byId.values()].filter((q) => q.status === 'told').map((q) => q.toldUsd)).toEqual(['1151.00']);
+    expect(await signalsOf(c.quoteId)).toHaveLength(1);
+  });
+
+  it('cheaper: the ordinary price reply, no correction', async () => {
+    const c = await told();
+    const fix = await recalculated(c, '900');
+    const out = await rerun(c, fix, PRICED('1000'));
+    expect(out, JSON.stringify(out)).toMatchObject({ outcome: 'draft' });
+    const d = await draftOf((out as { draftId: string }).draftId);
+    expect((d.policy as { calcAnswer?: { corrects?: string } }).calcAnswer?.corrects).toBeUndefined();
+    expect(await signalsOf(c.quoteId)).toHaveLength(0);
+  });
+
+  it('a colleague’s card: the price is kept for the customer, the card is not written and the signal says so', async () => {
+    const c = await told();
+    const fix = await recalculated(c, '1020');
+    await db.update(leads).set({ ownerId: colleagueId }).where(eq(leads.id, c.chat.leadId));
+    expect(await rerun(c, fix, PRICED('1120'))).toMatchObject({ outcome: 'stood_down' });
+    expect(await offersOf(fix)).toHaveLength(0);
+  });
+});
+
+describe('a big job the chat never spelled out (stage 4, P5)', () => {
+  const bigSignals = async (peer: bigint) =>
+    db.execute<{ dedupe_key: string }>(sql`SELECT dedupe_key FROM agent_signals WHERE dedupe_key LIKE ${`big_cargo:${holderId}:${String(peer)}:%`}`);
+
+  /** A VED price that reached the customer, on a job whose load is `load`. */
+  async function pricedJob(load: Partial<typeof calcRequests.$inferInsert>) {
+    await markup('percent', '10', 'percent:10');
+    const c = await answeredChain();
+    await db.update(calcRequests).set(load).where(eq(calcRequests.id, c.requestId));
+    const draftId = await priceDraft(c);
+    expect(await decideDraft(person(), draftId, 'send', { digest: await digestOf(draftId) }, { actorId: holderId })).toMatchObject({ ok: true });
+    await wentOut(draftId, new Date());
+    const [o] = await outboxOf(draftId);
+    expect(await handleAfterSent({ outboxId: o!.id })).toMatchObject({ outcome: 'done' });
+    return c.chat.peer;
+  }
+
+  it('20 m³ is told once this week; 19.9 m³ is not', async () => {
+    expect(await bigSignals(await pricedJob({ volumeM3: '20.000' }))).toHaveLength(1);
+    expect(await bigSignals(await pricedJob({ volumeM3: '19.900' }))).toHaveLength(0);
   });
 });

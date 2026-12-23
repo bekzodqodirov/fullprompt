@@ -66,8 +66,9 @@ describe('the code’s lists are the migration’s CHECKs — one vocabulary, st
 describe('ACTS — every entry is one the screens, the rights table and a tap can carry', () => {
   const entries = Object.entries(registry);
 
-  it('1b registers ask_owner alone (hear_voice is 2b’s, open_code 1c’s)', () => {
-    expect(Object.keys(registry)).toEqual(['ask_owner']);
+  // DELIBERATE EDIT (stage 4 P4): `honour_quote`, the told price kept over a small rise.
+  it('1b registers ask_owner, stage 4 honour_quote (hear_voice is 2b’s, open_code 1c’s)', () => {
+    expect(Object.keys(registry)).toEqual(['ask_owner', 'honour_quote']);
   });
 
   it.each(entries)('%s: a key the rights table admits', (key) => {

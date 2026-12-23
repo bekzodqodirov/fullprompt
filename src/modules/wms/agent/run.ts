@@ -2772,6 +2772,9 @@ export function calcCardLineOf(outcomes: readonly ToolOutcome[]): string | null 
   return [...outcomes].reverse().find((o) => o.ok && (o.calcPrices?.length ?? 0) > 0 && o.calcCardLine)?.calcCardLine ?? null;
 }
 
+/** Beside a reply that takes back a told price (stage 4 P4): the machine never sends it alone. */
+export const PRICE_CORRECTION_NOTE = 'AI avval aytgan narxini tuzatyapti — o‘qib, ✅ bosing.';
+
 /** The card's note on a VED answer's reply that quotes no `calc_price` figure (SPEC-P2-v2 §2.3) — a note refuses the press. */
 export const CALC_PRICE_UNSAID = 'AI narxni aytmadi — 💵 bilan o‘zingiz bering.';
 
@@ -2841,7 +2844,7 @@ export async function runOwnerTriggered(
      * goes by itself only once he ticked «VED narxi» and every fact passes. A run that made no ok `calc_price` call
      * leaves a note on the card, which refuses the machine's press.
      */
-    calcAnswer?: { requestId: string } | null;
+    calcAnswer?: { requestId: string; corrects?: string } | null;
     /**
      * The VED answer's own run (`trigger: 'calc_answer'`): the chain it prices, its anchor and the answer's moment. The
      * draft then takes over only what `calcAnswerOverLive` allows (drafts `NewDraft.calcChain`, fix passes 4-5) — this
@@ -3041,6 +3044,10 @@ export async function runOwnerTriggered(
     if (calcAnswer && (memory.calcPrices ?? []).length === 0) {
       notes.push(CALC_PRICE_UNSAID);
       noteCodes.push('calc_price_unsaid');
+    }
+    if (calcAnswer?.corrects) {
+      notes.push(PRICE_CORRECTION_NOTE);
+      noteCodes.push('price_correction');
     }
     // What the gate reads of his words (spec §2.2) — ONE builder for both of his answers.
     const markOf = async (text: string, question: Omit<AnswerMark, 'figures' | 'personal'>): Promise<AnswerMark> => ({

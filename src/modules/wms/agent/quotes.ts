@@ -168,6 +168,10 @@ export async function settleQuoteCard(
 
 export type QuoteRow = {
   id: string;
+  managerUserId: string;
+  peerId: bigint;
+  /** The reply that said it; null once that draft is gone. */
+  draftId: string | null;
   kind: QuoteKind;
   status: 'told' | 'superseded' | 'honoured' | 'corrected' | 'withdrawn';
   requestId: string | null;
@@ -195,6 +199,9 @@ async function rowsWhere(handle: Handle, where: SQL, limit: number): Promise<Quo
     .limit(limit);
   return rows.map((r) => ({
     id: r.id,
+    managerUserId: r.managerUserId,
+    peerId: r.peerId,
+    draftId: r.draftId,
     kind: r.kind,
     status: r.status,
     requestId: r.requestId,
@@ -254,6 +261,19 @@ export async function standingCustomerQuote(
     1,
   );
   return row ?? null;
+}
+
+export async function quoteById(id: string): Promise<QuoteRow | null> {
+  if (!(await agentQuotesReady())) return null;
+  return (await rowsWhere(db, eq(agentQuotes.id, id), 1))[0] ?? null;
+}
+
+/**
+ * The told price is KEPT over a newer calculation. The row moves to that calculation's request: `calc_price` answers
+ * the kept sum there and nowhere else, so a third calculation is compared against it afresh.
+ */
+export async function honourQuote(quoteId: string, requestId: string): Promise<void> {
+  await db.update(agentQuotes).set({ status: 'honoured', requestId }).where(eq(agentQuotes.id, quoteId));
 }
 
 export async function markQuote(quoteId: string, status: 'honoured' | 'corrected' | 'withdrawn'): Promise<void> {

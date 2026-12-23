@@ -547,6 +547,9 @@ async function queueCalcAnswer(
     logger.error({ err, requestId }, '[agent] calc answer not queued');
     return same("Narx bersangiz bo'ladi.");
   }
+  const { compareTold, toldAnnouncement } = await import('./told-low');
+  const told = await compareTold(link, mark, now);
+  if (told && told.verdict !== 'lower') return (sight) => toldAnnouncement(told, sight)!;
   const when = startAfter !== undefined ? ' (ertalab 08:30 dan keyin)' : '';
   // His §00 words: with the markup EMPTY nothing is added, and the line he reads before his ✅ says so (fix pass 4).
   const head = priced.prices.every((p) => p.rule === 'none') ? 'VED narxini (ustamasiz) aytadi' : 'ustama bilan narx aytadi';
@@ -636,6 +639,21 @@ export async function handleCalcAnswer(job: AgentCalcAnswerJob, deps: CalcAnswer
     await tellCalcAnswer(job, 'bu ishga narx 💵 bilan berilgan — o‘sha narx ustun', null);
     return { outcome: 'stood_down', reason: 'owner_price' };
   }
+  // Stage 4 P4: this customer was told a price on this chain already — the same sum or a small rise is not said again.
+  const { calcPriceFor } = await import('./calc-price');
+  const { CORRECTION_INSTRUCTION, carrySame, compareTold, honourTold, signalToldLow } = await import('./told-low');
+  const chat = { managerUserId: job.managerUserId, peerId };
+  const priced = await calcPriceFor({ ...chat, requestId: job.requestId, now });
+  const told = priced.ok ? await compareTold(chat, priced.prices[0]!, now) : null;
+  if (told?.verdict === 'same') {
+    await carrySame(chat, told);
+    return { outcome: 'stood_down', reason: 'told_same' };
+  }
+  if (told?.verdict === 'honour') {
+    await honourTold(chat, told);
+    return { outcome: 'stood_down', reason: 'told_kept' };
+  }
+  const corrects = told?.verdict === 'correct' ? told : null;
   const over: CalcChainOver = { members, anchorKey: job.sourceKey, answeredAt: await answeredAtOf(job.requestId) };
   // The chat's live reply, asked before the model is paid; the draft's own transaction asks the same under the chat's
   // lock (drafts `NewDraft.calcChain`), for a reply drafted while the model worked.
@@ -647,7 +665,7 @@ export async function handleCalcAnswer(job: AgentCalcAnswerJob, deps: CalcAnswer
     return { outcome: 'stood_down', reason: 'editing' };
   }
   const { passesByItself, runOwnerTriggered } = await import('./run');
-  const instruction = calcAnswerInstruction(chain?.section ?? null);
+  const instruction = corrects ? CORRECTION_INSTRUCTION : calcAnswerInstruction(chain?.section ?? null);
   const out = await runOwnerTriggered(
     {
       trigger: 'calc_answer',
@@ -655,11 +673,12 @@ export async function handleCalcAnswer(job: AgentCalcAnswerJob, deps: CalcAnswer
       peerId,
       sourceKey: job.sourceKey,
       instruction: live === 'takes_over' ? `${instruction} ${CALC_TAKES_OVER_INSTRUCTION}` : instruction,
-      calcAnswer: { requestId: job.requestId },
+      calcAnswer: { requestId: job.requestId, ...(corrects ? { corrects: corrects.quote.id } : {}) },
       calcChain: over,
     },
     deps,
   );
+  if (corrects && out.outcome === 'draft') await signalToldLow(chat, corrects, { outcome: 'corrected' });
   // A reply drafted while the model worked: written over by nothing, the run's key handed back (run.ts) — held.
   if (out.outcome === 'stood_down' && out.reason === 'other_live') return holdCalcAnswer(job, now, deps);
   if (out.outcome === 'refused' && passesByItself(out.reason) && (job.attempt ?? 0) < 1) {
