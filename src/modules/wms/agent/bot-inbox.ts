@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
 import { agentCaseRoutes, agentCases, agentDesignations } from '../../platform/db/schema';
 import { clipText } from '../../platform/telegram/format';
@@ -61,7 +61,7 @@ export async function hasAgentInbox(actor: { id: string; roles: readonly string[
     .select({ one: sql`1` })
     .from(agentCaseRoutes)
     .innerJoin(agentCases, eq(agentCases.id, agentCaseRoutes.caseId))
-    .where(and(eq(agentCaseRoutes.userId, actor.id), isNull(agentCaseRoutes.closedAt), eq(agentCases.status, 'open')))
+    .where(and(eq(agentCaseRoutes.userId, actor.id), isNull(agentCaseRoutes.closedAt), isNotNull(agentCaseRoutes.notifiedAt), eq(agentCases.status, 'open')))
     .limit(1);
   return mine.length > 0;
 }

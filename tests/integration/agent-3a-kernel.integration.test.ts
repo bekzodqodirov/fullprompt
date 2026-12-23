@@ -401,6 +401,8 @@ describe('the settings of stage 3a', () => {
 });
 
 describe('«AI qutisi»', () => {
+  // A colleague's place is in his box once his card was sent, never before: until then the answer door refuses him.
+  const called = (caseId: string) => db.update(agentCaseRoutes).set({ notifiedAt: NOW }).where(eq(agentCaseRoutes.caseId, caseId));
   const signal = async (managerUserId: string, n: number) => {
     const [s] = await db
       .insert(agentSignals)
@@ -411,6 +413,7 @@ describe('«AI qutisi»', () => {
 
   it('the pair reads the whole of the account; a colleague his own place, its money masked; a stranger nothing', async () => {
     const his = await caseWith([ids.a]);
+    await called(his.id);
     // `openCase` refuses a figure in the question; the mask is the second lock, for a row some other door stored.
     await db.update(agentCases).set({ question: 'Rastamojka 1 200 $ chiqadimi?' }).where(eq(agentCases.id, his.id));
     const other = await caseWith([ids.b]);
@@ -437,8 +440,8 @@ describe('«AI qutisi»', () => {
   });
 
   it('the counts are the lists’ own, kind by kind; a ticked signal leaves both', async () => {
-    await caseWith([ids.a]);
-    await caseWith([ids.a, ids.b], { kind: 'complaint' });
+    await called((await caseWith([ids.a])).id);
+    await called((await caseWith([ids.a, ids.b], { kind: 'complaint' })).id);
     const sig = await signal(ids.seat, 2);
     // The seat's own holder: one account, so nothing another file left behind is in either number.
     const seat = await viewerOf(ids.seat);

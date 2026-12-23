@@ -101,6 +101,20 @@ const overdueSql = (now: Date) => sql`t.returned_at IS NULL
                     WHERE o.manager_user_id = t.manager_user_id AND o.peer_id = t.peer_id
                       AND o.status = 'sent' AND o.sent_at > t.until)`;
 
+/**
+ * The customer spoke last, and after the 🙋. `askOne` asks this again with its exact reading (flags, a person's own
+ * line); here it only keeps the fifty places for chats that CAN be asked about: a chat gone quiet stays overdue for a
+ * week, and fifty of them stood in front of the one whose customer was waiting.
+ */
+const owedLineSql = sql`EXISTS (SELECT 1 FROM tg_messages m
+                    WHERE m.manager_user_id = t.manager_user_id AND m.peer_id = t.peer_id
+                      AND m.direction = 'in' AND m.sent_at > t.taken_at
+                      AND NOT EXISTS (SELECT 1 FROM tg_messages o
+                                       WHERE o.manager_user_id = m.manager_user_id AND o.peer_id = m.peer_id
+                                         AND o.direction = 'out' AND o.sent_at > m.sent_at
+                                         AND NOT EXISTS (SELECT 1 FROM tg_message_flags f WHERE f.message_id = o.id
+                                                          AND (f.deleted_at IS NOT NULL OR f.auto_sent))))`;
+
 /** Does the chat wait for that answer now? The run stands down (`human_active`), and so does the liveness alarm. */
 export async function takeoverAwaitsAnswer(chat: ChatKey, now: Date): Promise<boolean> {
   if (!(await takeoverAskOn())) return false;
@@ -427,6 +441,7 @@ export async function askTakeovers(now: Date): Promise<number> {
   const rows = await db.execute<{ id: string }>(sql`
     SELECT t.id::text AS id FROM agent_takeovers t
      WHERE t.manager_user_id = ${config.ownerUserId}::uuid AND t.asked_at IS NULL AND ${overdueSql(now)}
+       AND ${owedLineSql}
      ORDER BY t.until LIMIT 50`);
   let asked = 0;
   for (const { id } of rows) {
@@ -478,7 +493,19 @@ export async function resumeUnanswered(now: Date): Promise<number> {
   const rows = await db
     .select()
     .from(agentTakeovers)
-    .where(and(eq(agentTakeovers.managerUserId, config.ownerUserId), isNotNull(agentTakeovers.askedAt), isNull(agentTakeovers.returnedAt)))
+    .where(
+      and(
+        eq(agentTakeovers.managerUserId, config.ownerUserId),
+        isNotNull(agentTakeovers.askedAt),
+        isNull(agentTakeovers.returnedAt),
+        // A chat taken AGAIN after the question leaves the old row asked for ever; nothing ends it, and fifty of those
+        // would fill the places of every later question.
+        sql`NOT EXISTS (SELECT 1 FROM agent_takeovers x
+                         WHERE x.manager_user_id = agent_takeovers.manager_user_id AND x.peer_id = agent_takeovers.peer_id
+                           AND (x.taken_at, x.id) > (agent_takeovers.taken_at, agent_takeovers.id))`,
+      ),
+    )
+    .orderBy(agentTakeovers.askedAt)
     .limit(50);
   if (rows.length === 0) return 0;
   const wt = await readAgentWorkTime();
