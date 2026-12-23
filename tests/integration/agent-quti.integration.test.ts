@@ -284,7 +284,8 @@ describe('the evening sample says what a reply stands on', () => {
     await relayed();
     const left = (await sampleView(await viewerOf(ids.boss), NOW)).rows.filter((r) => r.reply.startsWith('Bojxona'));
     const rows = await inboxFor(await viewerOf(ids.boss), { kind: 'tekshiruv' }, NOW);
-    const ours = rows.filter((r) => r.managerUserId === ids.seat);
+    const [drawn] = await db.select({ id: agentSamples.draftId }).from(agentSamples).where(eq(agentSamples.managerUserId, ids.seat));
+    const ours = rows.filter((r) => r.id === drawn!.id);
     expect(ours).toHaveLength(left.length);
     expect(left).toHaveLength(1);
     // It waits since the evening it was drawn, not since this morning.
