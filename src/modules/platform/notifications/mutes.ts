@@ -365,7 +365,7 @@ export const UNMUTABLE_TYPES = [
   // Stage 1b (0159, docs/ai-toliq/qurish/STAGE-1B-1C.md §4.2): a question the AI put to the person who speaks for its
   // number. The customer was told «so'rab beraman» and waits on the answer; a muted card is a customer nobody answers.
   'AgentCase',
-  // Stage 9 P2 (0161): the Monday report on the AI — only the people HE designated, once a week.
+  // Stage 9 P2 (0163): the Monday report on the AI — only the people HE designated, once a week.
   'AgentWeekly',
 ] as const;
 

@@ -373,9 +373,9 @@ Bu raundda migratsiya bor: **0136** — deploydan keyin son **137** bo‘ladi
 5. Sinov: CRM’da bitta lidni mavjud mijoz kodiga «Yutildi» qiling — «bu kodda lid
    bor» demasligi va yangi bitim ochishi kerak.
 
-## AI hodim sifatida o‘lchanadi (2026-12-23, 0161) — tekshiruv tartibi
+## AI hodim sifatida o‘lchanadi (2026-12-23, 0163) — tekshiruv tartibi
 
-Migratsiya: **0161**, son **162** bo‘ladi; `curl -s https://gsrwms.uz/api/version` BUGUNGI vaqtni ko‘rsatishi kerak. Hech
+Migratsiya: **0163**, son **164** bo‘ladi; `curl -s https://gsrwms.uz/api/version` BUGUNGI vaqtni ko‘rsatishi kerak. Hech
 qanday sozlama o‘zi almashmaydi.
 
 1. «AI sotuvchi» → «Ko‘rsatkichlar» ochilsin. AI hali kam gaplashgan bo‘lsa «kam ma’lumot» deyishi to‘g‘ri.

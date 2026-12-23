@@ -4,7 +4,7 @@
 
 So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil».
 
-**Migratsiya 0161**: son **162**. `/api/version` bugungi vaqtni ko'rsatishi shart. Hech narsa o'zi yoqilmaydi: hisob-kitob
+**Migratsiya 0163**: son **164**. `/api/version` bugungi vaqtni ko'rsatishi shart. Hech narsa o'zi yoqilmaydi: hisob-kitob
 deploydan keyin ham bugungidek qoladi.
 
 - **AI ko'rsatkichlari** («AI sotuvchi» → «Ko'rsatkichlar»). Nechta suhbat olib borgani, nechtasi odamsiz bitgani, birinchi

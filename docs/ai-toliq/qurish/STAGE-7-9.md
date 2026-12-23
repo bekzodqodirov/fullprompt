@@ -271,7 +271,7 @@ Ledger = the journal's length. **tg-listen MUST be rebuilt** (the first-row verd
 
 # PART C — STAGE 9 «Hodim sifatida o'lchanadi»
 
-> **As built (2026-12-23, P1-P3; DECISIONS #1994-#1996, migration 0161 `agent_measure`).** Built before stages 3a-8, so only
+> **As built (2026-12-23, P1-P3; DECISIONS #2004-#2006, migration 0163 `agent_measure`).** Built before stages 3a-8, so only
 > what exists is drawn: `agent/kpi.ts` (pure rules + one read per block), `agent/kpi-period.ts`, `agent/weekly.ts`, the page
 > `/suhbatlar/ai/korsatkichlar`. `agent_versions` and P4 are NOT built. A stage whose figure belongs here adds a nullable block
 > to `AgentKpi` — the stored week is that same object, so an old week simply lacks the key. `agent_seat_pay` lives in

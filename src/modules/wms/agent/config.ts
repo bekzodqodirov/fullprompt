@@ -356,7 +356,7 @@ let measureReady = false;
 let measureBehind = false;
 
 /**
- * Does 0161 exist — the Monday report's table (stage 9 P2)? Cached TRUE only, like the probes above, and chained after
+ * Does 0163 exist — the Monday report's table (stage 9 P2)? Cached TRUE only, like the probes above, and chained after
  * none of them: the table names nothing of theirs. Behind: the page reads live and the Monday job does nothing.
  */
 export async function agentMeasureReady(): Promise<boolean> {
@@ -367,7 +367,7 @@ export async function agentMeasureReady(): Promise<boolean> {
     measureReady = [...rows][0]?.ok === true;
     return measureReady;
   } catch (err) {
-    logger.warn({ err }, '[agent] 0161 not checked');
+    logger.warn({ err }, '[agent] 0163 not checked');
     return false;
   }
 }
@@ -378,7 +378,7 @@ export function __forgetAgentMeasureReady(): void {
   measureBehind = false;
 }
 
-/** Tests: a server one migration behind 0161. */
+/** Tests: a server one migration behind 0163. */
 export function __pretendAgentMeasureBehind(): void {
   measureBehind = true;
   measureReady = false;
