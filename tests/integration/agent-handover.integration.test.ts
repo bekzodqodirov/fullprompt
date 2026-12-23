@@ -21,8 +21,9 @@ import { setActionRight } from '@/modules/wms/agent/acts';
 import { expireWeekOldCases } from '@/modules/wms/agent/case-answer-job';
 import { settleCasesAnsweredByHand } from '@/modules/wms/agent/case-by-hand';
 import { takeCaseChat } from '@/modules/wms/agent/decide';
-import { recordHandovers, repairHandovers } from '@/modules/wms/agent/handover';
+import { handoverAllowed, recordHandovers, repairHandovers } from '@/modules/wms/agent/handover';
 import { inboxPress } from '@/modules/wms/agent/inbox-door';
+import { HAND_OVER_REFUSED } from '@/modules/wms/agent/tools';
 import { agentStory, compose, silent, storyAt, storyDay, type Step } from '../fixtures/agent-story';
 
 const s = agentStory(queued, 'HV');
@@ -245,7 +246,10 @@ describe('when nothing is handed over', () => {
     await begin();
     await s.customer(T('10:00'), `Shikoyatim bor, yukim yo‘qoldi ${s.tag}!`, s.model([[compose(`Tushunaman ${s.tag}`, { category: 'complaint' })]]));
     expect((await s.cases()).map((c) => c.kind)).toEqual(['complaint']);
-    await s.customer(T('10:05'), `Telefon qiling 90 123 45 67 ${s.tag}`, calls({ number_ref: '#2' }));
+    await s.customer(T('10:05'), `Telefon qiling 90 123 45 67 ${s.tag}`, calls({ number_ref: '#3' }));
+    // The act's own refusal, not a missing number: the same words would otherwise open nothing for another reason.
+    expect(await handoverAllowed(chat(), db)).toEqual({ ok: false, refusal: 'complaint' });
+    expect(toolSaid()).toContain(HAND_OVER_REFUSED.complaint!);
     expect(await handovers()).toEqual([]);
     expect(await myTasks()).toEqual([]);
     expect(await db.select().from(agentActs).where(and(eq(agentActs.managerUserId, s.ids.seat), eq(agentActs.act, 'hand_over'), eq(agentActs.status, 'done')))).toEqual([]);

@@ -215,7 +215,7 @@ describe('the «Nazoratda» list', () => {
 describe('«Huquqlar» stores what it draws — the acts beside the rights', () => {
   it('a choice on every drawn act is kept and read back; a fixed act is refused', async () => {
     const acts = drawnActs();
-    expect(acts).toEqual(expect.arrayContaining(['relay_answer', 'honour_quote']));
+    expect(acts).toEqual(expect.arrayContaining(['relay_answer', 'honour_quote', 'hand_over']));
     // The rows are CONFIGURATION (#183): put back exactly as found.
     const before = await db.select().from(agentActionRights).where(inArray(agentActionRights.action, acts));
     const box = { categories: [], openTick: async () => undefined };
