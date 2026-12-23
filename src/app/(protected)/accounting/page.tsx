@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { getActor } from '@/modules/platform/rbac/authorize';
+import { companyMoneySight } from '@/modules/wms/finance/scope';
 import { accountBalances, countedAccount } from '@/modules/wms/accounting/service';
 import { Icon, type IconName } from '@/components/ui/icon';
 import { Section } from '@/components/ui/page';
@@ -18,6 +19,8 @@ export default async function AccountingPage() {
     // Balans first: it is the one number the owner reads before anything
     // else, and since round 39 it is finally a whole one.
     { href: '/accounting/balance', icon: 'wallet', label: t('balance') },
+    // «Pul qayerga ketdi» behind its own, stricter door (§10).
+    ...(companyMoneySight(actor) ? [{ href: '/accounting/sarflar', icon: 'wallet' as const, label: t('sarflar') }] : []),
     { href: '/accounting/pnl', icon: 'chart', label: t('pnl') },
     { href: '/accounting/cashflow', icon: 'exchange', label: t('cashflow') },
     { href: '/accounting/receivables', icon: 'clock', label: t('receivables') },

@@ -61,6 +61,10 @@ const MONEY_READERS = [
   // «Pul qayerga ketdi» (docs/SARFLAR.md §8.4): each takes the
   // CompanyMoneySight brand as a required argument too.
   'spendMap',
+  'spendFiltered',
+  'partnerMoney',
+  'partnerMoves',
+  'clientMoneyIn',
   'spendTrucks',
   'spendRegister',
   'uncheckedTwinRows',

@@ -108,6 +108,25 @@ Dasturning o'zida hech narsa o'zgarmadi, migratsiya yo'q — serverni yangilash 
   buzilmagan, faqat diskda joy ko'proq band bo'lgan.
 - To'g'risi: `docker compose exec -T backup sh -c 'ls -lh /backups | tail -3'`. Qo'llanmaning hamma joyida almashtirildi.
 
+## 2026-12-22 — Xarajatlar bir joyda: kontragent pullari va tepada filtr
+
+So'rovingiz: «menga harajatlarni umumiy 1 joyda toplangan joyi kerak bolyabti nimaga qancha harajat boldi
+kontrakentlarga berilgan pullar ham va kelgan pullar ham va filterlash imkoni bolishi kerak», javobingiz: «4 hammassi
+yulduzcha. ha sen taklifingni qosh».
+
+**Migratsiya yo'q.** Deploydan keyin `/api/version` bugungi vaqtni ko'rsatishi kerak.
+
+Hammasi **Pul → Sarflar** sahifasida («Buxgalteriya»da ham tugmasi bor):
+
+- **Filtr tepada.** Tanlaganingizning jami summasi, nechta yozuv ekani va nimaga ketgani darrov chiqadi. Pastdagi
+  umumiy raqamlar o'zgarmaydi. Filtrga «Kontragent» qo'shildi.
+- **Kontragentlar bilan pul.** Har biri bitta qatorda: berildi, keldi, qarzga olingan yangi xarajat, mijoz to'g'ridan
+  to'g'ri to'lagani va hozir kim kimga qancha qarz. Pastida har bir pul yozuvi.
+- **Bu pullar «Jami xarajat»ga qo'shilmaydi.** Qarzga olingan fura yozilgan kuni xarajat bo'lgan, qarzni to'lash ikkinchi
+  xarajat emas.
+- **Mijozlardan kelgan pul** bitta qatorda, to'lovlar ro'yxatiga ssilka bilan.
+- **Excel**da ikkita yangi varaq: kontragentlar va ularning pul yozuvlari.
+
 ## 2026-12-22 — Bosh ekranda faqat Xitoyda turgan, yuklanmagan yuk
 
 So'rovingiz: «glavni ekranda yuk deb umumiy kuba turibti ushatda xtoyda turgan hali yuklanmagan yuklarni kub va kilos

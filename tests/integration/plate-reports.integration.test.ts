@@ -298,6 +298,10 @@ describe('Sarflar', () => {
       kassa: 'Kassa',
       sliced: (shown: number, total: number) => `${shown} / ${total}`,
       payerWord: () => '—',
+      partners: { sheet: 'Kontragentlar', name: 'Kontragent', gave: 'Berildi', got: 'Keldi', charged: 'Qarzga', direct: 'To‘g‘ridan', balance: 'Qarz' },
+      moves: { sheet: 'Kontragent pullari', direction: 'Yo‘nalish', kassa: 'Kassa', client: 'Mijoz', note: 'Izoh' },
+      balanceWord: () => '—',
+      directionWord: () => '—',
     };
     const { sheet, rows: cells } = await sheetOf(
       await buildSpendXlsx(sight, { from: FROM, to: TO }, readSpendFilters({}, reader), { ...reader, id: actorId, permissions: new Set() }, labels),
@@ -306,6 +310,8 @@ describe('Sarflar', () => {
     expect(where).toContain(`PL${S}-001 [01A123BC]`);
     expect(where).toContain(`ZR-PL${S} [40B777AA]`);
     expect(sheet.getColumn(7).width).toBe(30);
+    // The counterparties ride in the same file, each on its own sheet (§10).
+    expect(sheet.workbook.worksheets.map((s) => s.name)).toEqual(['Sarflar', 'Kontragentlar', 'Kontragent pullari']);
   });
 
   it('the «Partiyalar» fold', async () => {
