@@ -23,13 +23,16 @@ export async function storedRights(handle: Db | Tx = db): Promise<Map<RightKey, 
   return out;
 }
 
-/** Everything the page draws with a select: the act registry's entries (1c `open_code`) and this list's rights. */
-const REGISTRY: ActRegistry = {
+/**
+ * Everything the page draws with a select: the act registry's entries (1c `open_code`) and this list's rights. Built
+ * at the CALL: `acts.ts` can be half loaded when this module runs, and a registry spread then has no act in it.
+ */
+const registry = (): ActRegistry => ({
   ...ACTS,
   ...Object.fromEntries(
     RIGHT_KEYS.map((k) => [k, { labelKey: k, positions: RIGHTS[k].positions, default: RIGHTS[k].default }]),
   ),
-};
+});
 
 /**
  * His choice, stored through the ONE writer. Opening an action whose box is off also ticks the box — he pressed «O'zi»
@@ -54,11 +57,11 @@ export async function setRight(
     const stored = await storedRights();
     for (const sibling of siblingsOf(key as RightKey)) {
       if (stored.has(sibling)) continue;
-      await setActionRight(actor, sibling, 'sorab', ctx, REGISTRY);
+      await setActionRight(actor, sibling, 'sorab', ctx, registry());
       held.push(sibling);
     }
   }
-  const saved = await setActionRight(actor, key, position, ctx, REGISTRY);
+  const saved = await setActionRight(actor, key, position, ctx, registry());
   if (opens !== null) await box.openTick(opens);
   return { position: saved, opened: opens, heldSiblings: held };
 }

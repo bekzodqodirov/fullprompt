@@ -171,11 +171,13 @@ const askOwner: ActExecutor = {
 
 /**
  * THE registry. 1b's one entry; 1c adds `open_code`, 2b `hear_voice` (no executor), 3a `relay_answer`. A stored key
- * is never renamed (`agent_acts.act` and `agent_action_rights.action` hold it).
+ * is never renamed (`agent_acts.act` and `agent_action_rights.action` hold it). An executor of ANOTHER module is reached
+ * at the call, never read here: open-code.ts → cases.ts → … → this file is a circle, and whoever loads it from that side
+ * met `openCode` before it existed (`tests/unit/agent-acts-load.test.ts`).
  */
 export const ACTS = {
   ask_owner: { labelKey: 'askOwner', positions: ['ozi'], default: 'ozi', fixed: true, executor: askOwner },
-  open_code: { labelKey: 'openCode', positions: ['sorab', 'odam'], default: 'odam', executor: openCode },
+  open_code: { labelKey: 'openCode', positions: ['sorab', 'odam'], default: 'odam', executor: { parse: (raw) => openCode.parse(raw) } },
 } as const satisfies ActRegistry;
 
 export type ActKey = keyof typeof ACTS;
