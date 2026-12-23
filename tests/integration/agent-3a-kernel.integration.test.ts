@@ -351,12 +351,15 @@ describe('whose turn, and the facts of a plan', () => {
     }
   });
 
-  it('a topic standing open in the chat is «already asked»; a stranger’s money question asks nobody', async () => {
+  // Judged P1-3: the kernel refused a second question of an open topic; it is now asked of the person who has the first.
+  it('a second question of an open topic goes to whoever holds it, over his cap; a stranger’s money question asks nobody', async () => {
     await putSetting('agent_routing', 'topics');
-    await designate('customs', [ids.a]);
+    await putSetting('agent_case_open_cap', 1);
+    await designate('customs', [ids.b, ids.a]);
     await designate('money', [ids.b]);
     const c = await caseWith([ids.a]);
-    expect(routePlan(await routeFacts(ask({ peerId: c.peerId }), NOW))).toMatchObject({ kind: 'refused', reason: 'already_asked' });
+    expect(routePlan(await routeFacts(ask({ peerId: c.peerId }), NOW))).toMatchObject({ kind: 'routes', rota: null, first: [{ userId: ids.a }] });
+    expect(routePlan(await routeFacts(ask({}), NOW))).toMatchObject({ kind: 'routes', first: [{ userId: ids.b }] });
     expect(routePlan(await routeFacts(ask({ topic: 'money' }), NOW))).toMatchObject({ kind: 'refused', reason: 'identity' });
   });
 });

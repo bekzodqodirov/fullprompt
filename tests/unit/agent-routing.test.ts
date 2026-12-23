@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { AGENT_TOPIC_KEYS, topicSpec, type AgentTopic } from '@/modules/wms/agent/designations';
 import {
-  ALREADY_ASKED_WORDS,
   IDENTITY_WORDS,
   notifyAfterFor,
   peopleFor,
   routePlan,
+  asksOwnState,
   topicOfLabel,
   type RouteFacts,
   type RoutePerson,
@@ -28,6 +28,7 @@ const person = (userId: string, over: Partial<RoutePerson> = {}): RoutePerson =>
   openRoutes: 0,
   reachable: true,
   holdsReady: false,
+  scoped: false,
   ...over,
 });
 
@@ -37,7 +38,8 @@ const facts = (over: Partial<RouteFacts> & { topic: AgentTopic }): RouteFacts =>
   complaint: false,
   colleague: null,
   cargoAllowed: true,
-  openTopics: new Set(),
+  holding: new Map(),
+  nearOnly: over.topic === 'warehouse',
   people: [person('a')],
   calcAssignee: null,
   pair: [HEAD, DEPUTY],
@@ -54,7 +56,7 @@ describe('off is stage 1b, whatever else is true', () => {
   it('every topic, complaining, a colleague’s, unproven, asked twice → the pair’s plain question', () => {
     for (const topic of AGENT_TOPIC_KEYS) {
       const p = routePlan(
-        facts({ topic, on: false, complaint: true, colleague: person('s'), cargoAllowed: false, openTopics: new Set([topic]), question: '100 dollarmi?' }),
+        facts({ topic, on: false, complaint: true, colleague: person('s'), cargoAllowed: false, holding: new Map([[topic, [person('a')]]]), question: '100 dollarmi?' }),
       );
       expect(p, topic).toEqual({ kind: 'pair', caseKind: 'question', topic: 'supervisor', allSkipped: false });
     }
@@ -64,7 +66,7 @@ describe('off is stage 1b, whatever else is true', () => {
 describe('the order of the rules', () => {
   it('1 — a complaint is the head’s before the money, the seller, the identity and the open topic are asked', () => {
     const p = routePlan(
-      facts({ topic: 'money', complaint: true, question: 'Pulim qani, 500 dollar?', colleague: person('s'), cargoAllowed: false, openTopics: new Set(['money']) }),
+      facts({ topic: 'money', complaint: true, question: 'Pulim qani, 500 dollar?', colleague: person('s'), cargoAllowed: false, holding: new Map([['money', [person('a')]]]) }),
     );
     expect(p).toEqual({ kind: 'pair', caseKind: 'complaint', topic: 'supervisor', allSkipped: false });
   });
@@ -101,21 +103,44 @@ describe('the order of the rules', () => {
 
   it('4 before 5 — every topic with a cargo proof refuses an unproven chat, and only those', () => {
     for (const topic of AGENT_TOPIC_KEYS) {
-      const p = routePlan(facts({ topic, cargoAllowed: false, openTopics: new Set([topic]) }));
+      const p = routePlan(facts({ topic, cargoAllowed: false, holding: new Map([[topic, [person('a')]]]) }));
       const spec = topicSpec(topic);
       const pairs = spec.route === 'pair' || spec.route === 'signal';
       expect(p.kind === 'refused' && p.reason === 'identity', topic).toBe(!pairs && spec.proof === 'cargo');
     }
   });
 
-  it('5 — one question per topic at a time; the head’s «boshqa» is never refused for it', () => {
-    expect(routePlan(facts({ topic: 'customs', openTopics: new Set(['customs']) }))).toEqual({
-      kind: 'refused',
-      reason: 'already_asked',
-      words: ALREADY_ASKED_WORDS,
-    });
-    expect(called(routePlan(facts({ topic: 'customs', openTopics: new Set(['money']) })))).toEqual(['a']);
-    expect(routePlan(facts({ topic: 'supervisor', openTopics: new Set(['supervisor']) })).kind).toBe('pair');
+  /**
+   * Judged P1-3 reverses the kernel's «already_asked»: refusing a second, DIFFERENT question of an open topic left the
+   * customer's new question with nobody. The same question twice is still one case — by its folded key, not here.
+   */
+  it('5 — a second question of an open topic goes to whoever holds the first, his cap not counted', () => {
+    const held = new Map([['customs', [person('b', { openRoutes: 9 })]]]);
+    expect(routePlan(facts({ topic: 'customs', holding: held }))).toMatchObject({ kind: 'routes', step: 'first', rota: null, first: [{ userId: 'b' }] });
+    expect(called(routePlan(facts({ topic: 'logistics', holding: held })))).toEqual(['a']);
+    // …unless a card can no longer reach him: then the topic's people as for any question.
+    expect(called(routePlan(facts({ topic: 'logistics', holding: new Map([['logistics', [person('b', { reachable: false })]]]) })))).toEqual(['a']);
+    expect(routePlan(facts({ topic: 'supervisor', holding: new Map([['supervisor', [person('b')]]]) })).kind).toBe('pair');
+  });
+
+  it('the proof is asked of the QUESTION as well as of the label (L1), and of the head’s topics too', () => {
+    const own = 'Yuki Yiwudan chiqdimi, qachon keladi?';
+    expect(routePlan(facts({ topic: 'supervisor', question: own, cargoAllowed: false }))).toMatchObject({ kind: 'refused', reason: 'identity' });
+    expect(routePlan(facts({ topic: 'supervisor', question: own }))).toMatchObject({ kind: 'pair' });
+    for (const q of ['Yukim yetib keldimi?', 'Puli tushdimi?', 'To‘lovi qabul qilindimi?', 'Qarzi qancha?', 'Где мой груз?', 'Оплата дошла?']) {
+      expect(asksOwnState(q), q).toBe(true);
+    }
+    for (const q of ['Yuk necha kunda keladi?', 'To‘lovni naqd qilsa bo‘ladimi?', 'Sklad nechagacha ishlaydi?', 'Chegirma bera olamizmi?', 'Sertifikat kerakmi?']) {
+      expect(asksOwnState(q), q).toBe(false);
+    }
+  });
+
+  it('a warehouse question reaches the keepers of THAT warehouse, else only people no warehouse limits (L2)', () => {
+    const near = person('n', { scoped: true, holdsReady: true });
+    const far = person('f', { scoped: true });
+    expect(called(routePlan(facts({ topic: 'warehouse', people: [far, near] })))).toEqual(['n']);
+    expect(called(routePlan(facts({ topic: 'warehouse', people: [far, person('o')] })))).toEqual(['o']);
+    expect(routePlan(facts({ topic: 'warehouse', people: [far] }))).toMatchObject({ kind: 'pair', topic: 'warehouse' });
   });
 
   it('6 — nobody designated is the pair in silence; everybody unreachable or full is the pair, said', () => {
@@ -142,8 +167,8 @@ describe('the order of the rules', () => {
 });
 
 describe('whom, among the topic’s people', () => {
-  const pick = (route: RouteFacts['route'], people: RoutePerson[], calcAssignee: RoutePerson | null = null) =>
-    peopleFor({ ...facts({ topic: 'customs' }), route, people, calcAssignee });
+  const pick = (route: RouteFacts['route'], people: RoutePerson[], calcAssignee: RoutePerson | null = null, nearOnly = false) =>
+    peopleFor({ ...facts({ topic: 'customs' }), route, people, calcAssignee, nearOnly });
 
   it('all — everybody of the lowest rank LEFT, so a first rank without Telegram does not hide the second', () => {
     expect(pick('all', [person('a'), person('b'), person('c', { rank: 2 })])).toEqual({ ok: true, userIds: ['a', 'b'], rota: false });
@@ -151,9 +176,9 @@ describe('whom, among the topic’s people', () => {
   });
 
   it('the warehouse that holds the ready cargo comes before the rank', () => {
-    expect(pick('all', [person('a'), person('b', { rank: 2, holdsReady: true })])).toMatchObject({ userIds: ['b'] });
+    expect(pick('all', [person('a'), person('b', { rank: 2, holdsReady: true })], null, true)).toMatchObject({ userIds: ['b'] });
     // …and is no reason to call nobody when its own keeper cannot be called.
-    expect(pick('all', [person('a'), person('b', { holdsReady: true, reachable: false })])).toMatchObject({ userIds: ['a'] });
+    expect(pick('all', [person('a'), person('b', { holdsReady: true, reachable: false })], null, true)).toMatchObject({ userIds: ['a'] });
   });
 
   it('one — the first by rank', () => {
@@ -189,6 +214,6 @@ describe('when', () => {
 describe('the label the model gives', () => {
   it('knows the five, and anything else is the head’s', () => {
     expect(['customs', 'logistics', 'money', 'warehouse', 'card_number'].map(topicOfLabel)).toEqual(['customs', 'logistics', 'money', 'warehouse', 'card_number']);
-    for (const raw of ['other', 'pickup', 'supervisor', 'toString', '', null, 7]) expect(topicOfLabel(raw)).toBe('supervisor');
+    for (const raw of ['other', 'complaint', 'pickup', 'supervisor', 'toString', '', null, 7]) expect(topicOfLabel(raw)).toBe('supervisor');
   });
 });

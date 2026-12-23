@@ -227,7 +227,10 @@ export async function openRouteCounts(userIds: readonly string[], handle: Db | T
   const rows = await handle
     .select({ userId: agentCaseRoutes.userId, n: count() })
     .from(agentCaseRoutes)
-    .where(and(inArray(agentCaseRoutes.userId, [...userIds]), isNull(agentCaseRoutes.closedAt)))
+    // Through the case (judged P2-5): a place is open while its QUESTION is. Seven writers end a case, and one that forgot
+    // the places would have filled a colleague's cap with dead questions until nobody asked him anything.
+    .innerJoin(agentCases, eq(agentCases.id, agentCaseRoutes.caseId))
+    .where(and(inArray(agentCaseRoutes.userId, [...userIds]), isNull(agentCaseRoutes.closedAt), eq(agentCases.status, 'open')))
     .groupBy(agentCaseRoutes.userId);
   for (const r of rows) out.set(r.userId, r.n);
   return out;

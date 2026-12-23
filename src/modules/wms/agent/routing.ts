@@ -1,8 +1,9 @@
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db, type Tx } from '../../platform/db/client';
-import { agentCases, boxes, calcRequests, receiptLots, receipts, userWarehouses } from '../../platform/db/schema';
+import { agentCaseRoutes, agentCases, boxes, calcRequests, receiptLots, receipts, roles, userRoles, users, userWarehouses } from '../../platform/db/schema';
 import { reachOf } from '../../platform/notifications/staff';
 import { readAgentCaseOpenCap, readAgentRouting, readAgentWorkTime, type AgentWorkTime } from '../../platform/settings/service';
+import { canLogInSql } from '../../platform/users/login';
 import { tashkentDay, tashkentDayStart } from '../../platform/time/tashkent';
 import { ISSUABLE_STATUSES } from '../issue/shelf';
 import { complaintIn } from './complaint';
@@ -24,12 +25,40 @@ import { nextWorkMoment } from './work-clock';
  * server one migration behind → step 0: 1b's case to the pair, and not one rule below is asked.
  */
 
-/** What the model may say the question is about. `other`, and anything unread, is the head's. */
-export const ROUTE_LABELS = ['customs', 'logistics', 'money', 'warehouse', 'card_number', 'other'] as const;
+/**
+ * What the model may say the question is about. `other`, and anything unread, is the head's; so is `complaint` — not a
+ * topic of its own but the model's word that the customer is angry (judged L3: the closed list of `complaintIn` misses
+ * a complaint worded another way, and the label of the REPLY is known only after the question has already gone).
+ */
+export const ROUTE_LABELS = ['customs', 'logistics', 'money', 'warehouse', 'card_number', 'complaint', 'other'] as const;
 export type RouteLabel = (typeof ROUTE_LABELS)[number];
 
 export function topicOfLabel(raw: unknown): AgentTopic {
-  return ROUTE_LABELS.includes(raw as RouteLabel) && raw !== 'other' ? (raw as Exclude<RouteLabel, 'other'>) : 'supervisor';
+  return ROUTE_LABELS.includes(raw as RouteLabel) && raw !== 'other' && raw !== 'complaint'
+    ? (raw as Exclude<RouteLabel, 'other' | 'complaint'>)
+    : 'supervisor';
+}
+
+/**
+ * Does the question ask about THIS customer's own cargo or money — «yuki yetib keldimi», «to'lovi tushdimi», «qarzi
+ * qancha»? The topic is the model's label, and a label «other» took such a question past the proof (judged L1). Read
+ * over the model's OWN sentence (Uzbek, or Russian when it copies the customer), so the list is short; a method of
+ * paying, a price or a warehouse's hours is nobody's own and is not here.
+ */
+const OWN_STATE = new RegExp(
+  [
+    "(?<!\\p{L})(?:yuk|cargo)(?:im|imiz|i|lari|larim|ingiz)(?!\\p{L}).{0,60}?(?:qayer|qani|kel|yet|tayyor|chiq|holat|qachon)",
+    "(?<!\\p{L})(?:pul|to['‘’ʻ`]?lov)(?:im|imiz|i|lari)?(?!\\p{L}).{0,40}?(?:tush(?:di|gan)|kel(?:di|gan)|o['‘’ʻ`]?t(?:di|gan)|yet(?:di|gan)|qabul)",
+    "(?<!\\p{L})(?:qarz|balans)(?:im|imiz|i|lari)?(?!\\p{L})",
+    "(?<!\\p{L})(?:мой|моего|его|их|наш)\\s+груз",
+    "(?<!\\p{L})(?:оплат|плат[её]ж|деньги).{0,30}?(?:дош|поступ|приш|получ)",
+    "(?<!\\p{L})(?:долг|баланс)(?!\\p{L})",
+  ].join('|'),
+  'iu',
+);
+
+export function asksOwnState(question: string): boolean {
+  return OWN_STATE.test(question);
 }
 
 export interface RoutePerson {
@@ -41,6 +70,8 @@ export interface RoutePerson {
   reachable: boolean;
   /** One of his warehouses holds this customer's cargo ready to hand out (asked for `warehouse` alone). */
   holdsReady: boolean;
+  /** His role is tied to his own warehouses (`roles.warehouse_scoped`): another warehouse's cargo is not his to be told of. */
+  scoped: boolean;
 }
 
 /** The people a topic could go to, and the clock — everything `peopleFor` judges (a hand-over, P3, asks it directly). */
@@ -53,6 +84,8 @@ export interface PeopleFacts {
   /** The pair, head first — never empty in the seat's account, empty in a person's own. */
   pair: readonly string[];
   cap: number;
+  /** `warehouse`: the question is about cargo standing somewhere, so the place decides before the rank does. */
+  nearOnly: boolean;
   now: Date;
   work: AgentWorkTime;
 }
@@ -68,8 +101,8 @@ export interface RouteFacts extends PeopleFacts {
   colleague: RoutePerson | null;
   /** The chat itself proves who the customer is (`ChatIdentity.cargoAllowed`). */
   cargoAllowed: boolean;
-  /** Topics with a case standing open in this chat. */
-  openTopics: ReadonlySet<string>;
+  /** Who already holds an open question of each topic in this chat (judged P1-3): a second one is the same person's. */
+  holding: ReadonlyMap<string, readonly RoutePerson[]>;
 }
 
 export type RoutePlan =
@@ -78,11 +111,10 @@ export type RoutePlan =
   /** Route rows. `rota` non-null: exactly ONE of `first` is called, chosen inside the transaction. */
   | { kind: 'routes'; topic: AgentTopic; step: RouteStep; first: NewRoute[]; rota: string[] | null; climbTo: string[] }
   /** No case at all: the tool's answer to the model. */
-  | { kind: 'refused'; reason: 'identity' | 'already_asked'; words: string };
+  | { kind: 'refused'; reason: 'identity'; words: string };
 
 export const IDENTITY_WORDS =
   'mijoz kimligi tasdiqlanmagan — yuk va pul haqida so‘rov yuborilmaydi; kabinet havolasini taklif qil';
-export const ALREADY_ASKED_WORDS = 'bu savol yuborilgan, javob kutilmoqda';
 
 export type PeoplePick =
   | { ok: true; userIds: string[]; rota: boolean }
@@ -92,8 +124,8 @@ export type PeoplePick =
 /**
  * Pure: who of the topic's people is called. Skipped: whoever cannot be reached, and whoever holds `cap` open cases
  * already. Of the rest — `all`: everybody of the lowest rank LEFT (a first rank with no Telegram must not hide a second
- * who has it); for cargo ready to collect, the people of the warehouses that hold it before anybody else; `one`: the
- * first by rank; `rota`: the calculator of the chat's open request, or the whole pool for the transaction to choose from.
+ * who has it); `one`: the first by rank; `rota`: the calculator of the chat's open request, or the whole pool for the
+ * transaction to choose from.
  */
 export function peopleFor(f: PeopleFacts): PeoplePick {
   const free = (p: RoutePerson) => p.reachable && p.openRoutes < f.cap;
@@ -104,11 +136,22 @@ export function peopleFor(f: PeopleFacts): PeoplePick {
   const left = f.people.filter(free);
   if (left.length === 0) return { ok: false, why: 'all_skipped' };
   if (f.route === 'rota') return { ok: true, userIds: left.map((p) => p.userId), rota: true };
-  const near = left.filter((p) => p.holdsReady);
-  const from = near.length > 0 ? near : left;
+  const from = f.nearOnly ? nearOf(left) : left;
+  // Somebody could be called, and none of them may be told of THIS cargo: that is «nobody is designated for it».
+  if (from.length === 0) return { ok: false, why: 'none' };
   const lowest = Math.min(...from.map((p) => p.rank));
   const first = from.filter((p) => p.rank === lowest).map((p) => p.userId);
   return { ok: true, userIds: f.route === 'one' ? first.slice(0, 1) : first, rota: false };
+}
+
+/**
+ * The keepers a customer's cargo may be spoken of with: those of the warehouses that hold it ready — and when none of
+ * them can be called, only people no warehouse limits (judged L2). A keeper of another city is not asked: the
+ * customer's name and his question are not his warehouse's.
+ */
+function nearOf(left: readonly RoutePerson[]): readonly RoutePerson[] {
+  const near = left.filter((p) => p.holdsReady);
+  return near.length > 0 ? near : left.filter((p) => !p.scoped);
 }
 
 /**
@@ -125,14 +168,18 @@ export function routePlan(f: RouteFacts): RoutePlan {
   if (!f.on) return toPair('supervisor');
   // 1. An angry customer is the head's, whatever the model thought it was asking about.
   if (f.complaint) return { kind: 'pair', caseKind: 'complaint', topic: 'supervisor', allSkipped: false };
-  // 2. A question that names money is a price question: it never lands on a colleague by a label.
+  // 2. Cargo and money are spoken of only to a proven customer (judged L1): asked of the label AND of the question's own
+  //    words, before anybody — the seller and the head included — is chosen. An answer has nowhere to go but this chat.
+  if (!f.cargoAllowed && (topicSpec(f.topic).proof === 'cargo' || asksOwnState(f.question))) {
+    return { kind: 'refused', reason: 'identity', words: IDENTITY_WORDS };
+  }
+  // 3. A question that names money is a price question: it never lands on a colleague by a label.
   const topic: AgentTopic = namesMoney(f.question) ? 'supervisor' : f.topic;
-  // 3. A colleague's own customer, and what would go to the head or the cashier: his seller first.
+  // 4. A colleague's own customer, and what would go to the head or the cashier: his seller first.
   if (f.colleague && (topic === 'supervisor' || topic === 'money')) {
     if (f.pair.includes(f.colleague.userId)) return toPair('supervisor');
-    if (topic === 'money' && !f.cargoAllowed) return { kind: 'refused', reason: 'identity', words: IDENTITY_WORDS };
-    if (f.openTopics.has(topic) && topic === 'money') return { kind: 'refused', reason: 'already_asked', words: ALREADY_ASKED_WORDS };
-    if (!f.colleague.reachable || f.colleague.openRoutes >= f.cap) return toPair(topic, true);
+    const holds = (f.holding.get(topic) ?? []).some((p) => p.userId === f.colleague!.userId);
+    if (!f.colleague.reachable || (!holds && f.colleague.openRoutes >= f.cap)) return toPair(topic, true);
     return {
       kind: 'routes',
       topic,
@@ -144,12 +191,12 @@ export function routePlan(f: RouteFacts): RoutePlan {
   }
   const spec = topicSpec(topic);
   if (spec.route === 'pair' || spec.route === 'signal') return toPair('supervisor');
-  // 4. Cargo and money are spoken of only to a proven customer — a colleague is not asked for a stranger.
-  if (spec.proof === 'cargo' && !f.cargoAllowed) return { kind: 'refused', reason: 'identity', words: IDENTITY_WORDS };
-  // 5. One question per topic at a time. Not the head's: «boshqa» is every subject there is, and 1b's key already
-  //    keeps the same question from being asked twice.
-  if (f.openTopics.has(topic)) return { kind: 'refused', reason: 'already_asked', words: ALREADY_ASKED_WORDS };
-  const pick = peopleFor({ ...f, route: spec.route });
+  // 5. A second question of a topic already open goes to whoever holds the first, his load not counted (judged P1-3):
+  //    he is on this customer now, and a refusal «already asked» would have left the new question with nobody. The SAME
+  //    question never gets here twice — 1b's folded key finds the open case (`questionDedupeKey`).
+  const same = (f.holding.get(topic) ?? []).filter((p) => p.reachable);
+  const pick: PeoplePick =
+    same.length > 0 ? { ok: true, userIds: same.map((p) => p.userId), rota: false } : peopleFor({ ...f, route: spec.route });
   if (!pick.ok) return toPair(topic, pick.why === 'all_skipped');
   return {
     kind: 'routes',
@@ -166,21 +213,23 @@ export interface RouteQuestion {
   peerId: bigint;
   topic: AgentTopic;
   question: string;
-  /** The customer's lines this run answers. */
+  /** Every line a complaint is looked for in: the burst this run answers and the lines the question cites (L3). */
   burst: readonly (string | null)[];
+  /** The model said the customer is complaining (`ROUTE_LABELS` `complaint`). */
+  complaint?: boolean;
   identity: Pick<ChatIdentity, 'cargoAllowed' | 'codes'>;
   /** P4's `colleagueOf(identity, holderId)`; null until it is asked. */
   colleagueUserId: string | null;
 }
 
-/** Each person's load, reach and warehouses — three grouped reads for the lot, in the order the rows were given. */
+/** Each person's load, reach, warehouses and scope — four grouped reads for the lot, in the order the rows were given. */
 export async function peopleOf(
   rows: readonly { userId: string; rank: number }[],
   readyAt: ReadonlySet<string> = new Set(),
 ): Promise<RoutePerson[]> {
   if (rows.length === 0) return [];
   const ids = [...new Set(rows.map((r) => r.userId))];
-  const [reach, load, near] = await Promise.all([
+  const [reach, load, near, scoped] = await Promise.all([
     reachOf(ids, 'AgentCase'),
     openRouteCounts(ids, db),
     readyAt.size === 0
@@ -189,8 +238,14 @@ export async function peopleOf(
           .select({ userId: userWarehouses.userId })
           .from(userWarehouses)
           .where(and(inArray(userWarehouses.userId, ids), inArray(userWarehouses.warehouseId, [...readyAt]))),
+    db
+      .selectDistinct({ userId: userRoles.userId })
+      .from(userRoles)
+      .innerJoin(roles, eq(roles.id, userRoles.roleId))
+      .where(and(inArray(userRoles.userId, ids), eq(roles.warehouseScoped, true))),
   ]);
   const holds = new Set(near.map((r) => r.userId));
+  const limited = new Set(scoped.map((r) => r.userId));
   return rows.map((r) => ({
     userId: r.userId,
     rank: r.rank,
@@ -198,6 +253,7 @@ export async function peopleOf(
     // A mute is his own choice about noise; the card still stands in his chat and his inbox.
     reachable: reach.get(r.userId) !== 'no_chat',
     holdsReady: holds.has(r.userId),
+    scoped: limited.has(r.userId),
   }));
 }
 
@@ -237,16 +293,17 @@ async function openCalcAssignee(managerUserId: string, peerId: bigint): Promise<
   return row?.id ?? null;
 }
 
-const OFF = { people: [], calcAssignee: null, pair: [], colleague: null, openTopics: new Set<string>() } as const;
+const OFF = { people: [], calcAssignee: null, pair: [], colleague: null, holding: new Map<string, RoutePerson[]>() } as const;
 
 /** Everything `routePlan` judges, read on the POOL — call it before the transaction that opens the case. */
 export async function routeFacts(q: RouteQuestion, now: Date): Promise<RouteFacts> {
   const base = {
     topic: q.topic,
     question: q.question,
-    complaint: complaintIn(q.burst),
+    complaint: q.complaint === true || complaintIn([...q.burst, q.question]),
     cargoAllowed: q.identity.cargoAllowed,
     route: topicSpec(q.topic).route,
+    nearOnly: q.topic === 'warehouse',
     now,
   };
   const [ready, mode, cap, work] = await Promise.all([agentInboxReady(), readAgentRouting(), readAgentCaseOpenCap(), readAgentWorkTime()]);
@@ -257,11 +314,27 @@ export async function routeFacts(q: RouteQuestion, now: Date): Promise<RouteFact
     seatSpeakers(q.managerUserId),
     topicPeople(q.topic, readyAt),
     q.topic === 'customs' ? openCalcAssignee(q.managerUserId, q.peerId) : Promise.resolve(null),
+    // Whoever was asked FIRST: a case that has climbed is still the topic's person's to answer, and the pair hears of
+    // the second question by its own clock.
     db
-      .select({ topic: agentCases.topic })
+      .selectDistinct({ topic: agentCases.topic, userId: agentCaseRoutes.userId })
       .from(agentCases)
-      .where(and(eq(agentCases.managerUserId, q.managerUserId), eq(agentCases.peerId, q.peerId), eq(agentCases.status, 'open'))),
+      .innerJoin(agentCaseRoutes, eq(agentCaseRoutes.caseId, agentCases.id))
+      .innerJoin(users, eq(users.id, agentCaseRoutes.userId))
+      .where(
+        and(
+          eq(agentCases.managerUserId, q.managerUserId),
+          eq(agentCases.peerId, q.peerId),
+          eq(agentCases.status, 'open'),
+          isNull(agentCaseRoutes.closedAt),
+          inArray(agentCaseRoutes.step, ['first', 'seller']),
+          canLogInSql(),
+        ),
+      ),
   ]);
+  const holders = new Map((await peopleOf([...new Set(open.map((o) => o.userId))].map((userId) => ({ userId, rank: 1 })))).map((p) => [p.userId, p]));
+  const holding = new Map<string, RoutePerson[]>();
+  for (const o of open) holding.set(o.topic, [...(holding.get(o.topic) ?? []), holders.get(o.userId)!]);
   const one = async (userId: string | null) => (userId ? ((await peopleOf([{ userId, rank: 1 }]))[0] ?? null) : null);
   return {
     ...base,
@@ -272,7 +345,7 @@ export async function routeFacts(q: RouteQuestion, now: Date): Promise<RouteFact
     calcAssignee: await one(assignee),
     colleague: await one(q.colleagueUserId),
     pair: speakers.supervisor ? [speakers.supervisor, ...(speakers.deputy ? [speakers.deputy] : [])] : [speakers.account],
-    openTopics: new Set(open.map((c) => c.topic)),
+    holding,
   };
 }
 
@@ -290,9 +363,10 @@ export async function nextCaseAssigneeInTx(tx: Tx, pool: readonly string[]): Pro
     SELECT u.id::text AS id
       FROM users u
       LEFT JOIN agent_case_routes r ON r.user_id = u.id
+      LEFT JOIN agent_cases c ON c.id = r.case_id
      WHERE u.id IN (${sql.join(pool.map((id) => sql`${id}::uuid`), sql`, `)})
      GROUP BY u.id
-     ORDER BY count(r.id) FILTER (WHERE r.closed_at IS NULL) ASC,
+     ORDER BY count(r.id) FILTER (WHERE r.closed_at IS NULL AND c.status = 'open') ASC,
               count(r.id) FILTER (WHERE r.created_at >= ${dayStart}::timestamptz) ASC,
               max(r.created_at) ASC NULLS FIRST,
               u.id ASC
