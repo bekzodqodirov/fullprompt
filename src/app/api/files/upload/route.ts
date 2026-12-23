@@ -3,12 +3,13 @@ import { z } from 'zod';
 import { requireActor, AuthError } from '@/modules/platform/rbac/authorize';
 import { mayOpenBatchCard, mayWriteBatchLenta } from '@/modules/wms/batches/card-door';
 import { db } from '@/modules/platform/db/client';
-import { batches, broadcasts, pickupStops, receipts, staffNotes } from '@/modules/platform/db/schema';
+import { batches, broadcasts, pickups, pickupStops, receipts, staffNotes } from '@/modules/platform/db/schema';
 import { mayReadReceipt } from '@/modules/wms/receipts/read-door';
 import { mayAddClientInvoice } from '@/modules/wms/receipts/client-invoice';
 import { CLIENT_INVOICE_TYPE } from '@/modules/wms/receipts/client-invoice-words';
 import { mayAddReceiptFiles, recordReceiptFile } from '@/modules/wms/receipts/files-door';
 import { BROADCAST_ENTITY_TYPE, mayBroadcast } from '@/modules/platform/broadcast/service';
+import { mayWritePickupLenta } from '@/modules/wms/pickups/lenta-door';
 import { PICKUP_WRITE } from '@/modules/wms/pickups/service';
 import { FileValidationError, saveAttachment } from '@/modules/platform/files/service';
 import { NOTE_ENTITY_TYPE, canShareNotes } from '@/modules/platform/notes/service';
@@ -73,6 +74,9 @@ const ATTACHABLE = [
   // photographed. Per-record below: the stop must exist and the uploader
   // must be the one who writes trips.
   'pickup_stop',
+  // 'pickup': the trip's own papers, kept in its «Lenta» (0158). Per-record
+  // below: whoever writes in that «Lenta».
+  'pickup',
   // 'broadcast': a photo or a file the office sends to its clients (0109).
   // Per-record below: only the one who may broadcast, and only before the
   // message went — a file added to a sent broadcast would sit in its record
@@ -184,6 +188,16 @@ export async function POST(request: Request) {
 
   if (meta.data.entityType === CLIENT_INVOICE_TYPE && !(await mayAddClientInvoice(actor, meta.data.entityId))) {
     return Response.json({ error: 'forbidden' }, { status: 403 });
+  }
+
+  if (meta.data.entityType === 'pickup') {
+    const trip = await db.query.pickups.findFirst({
+      where: eq(pickups.id, meta.data.entityId),
+      columns: { destWarehouseId: true },
+    });
+    if (!trip || !mayWritePickupLenta(actor, trip.destWarehouseId)) {
+      return Response.json({ error: 'forbidden' }, { status: 403 });
+    }
   }
 
   if (meta.data.entityType === 'pickup_stop') {

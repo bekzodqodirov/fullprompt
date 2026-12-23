@@ -193,7 +193,7 @@ pnpm build && pnpm e2e  # 44 e2e
 | «Pul qayerga ketdi» — every cost and expense in one place, the twin alarm, the filter's own total, money with counterparties | `docs/SARFLAR.md` — §8 binding, §9 as built, §10 = the filter and the counterparties (2026-12-22) |
 | **Handing cargo out** — the counter by COUNT and by truck, no debt / price ban, «Qaytarish», the keeper counting his own truck in | `docs/YUK-BERISH.md` — his message and «1 b / 2 b / qolgani yulduzcha» of 2026-12-22, BUILT, no migration; **§7 is binding** (as judged and as built) |
 | The tarkib's Chinese names (translator + AI check, nobody confirms), the tarkib instead of the warehouse's word everywhere, «退税 / Tax refund» as words on the papers, «invoysni mijoz o'zi beradi» | `docs/TARKIB-XITOYCHA.md` — his items 5, 6, 8 and answers of 2026-12-22, BUILT; migration 0155 |
-| **The truck's «Lenta» tab** — its history, its files, notes that message nobody; who sees which money line; sellers see neither the tab nor the truck's files | `docs/PARTIYA-LENTA.md` — his «hammassi yulduzcha» of 2026-12-22, BUILT, migration 0157 (DECISIONS #1937-#1939) |
+| **The truck's «Lenta» tab** — its history, its files, notes that message nobody; who sees which money line; sellers see neither the tab nor the truck's files; the same tab on a factory trip | `docs/PARTIYA-LENTA.md` — his «hammassi yulduzcha» of 2026-12-22, BUILT, migrations 0157 and 0158 (DECISIONS #1937-#1939, #1962-#1965) |
 | **Factory trips in a plan** — a load that has no carton yet, offered / owed / came / missed, the claim at the receive door | `docs/ZAVOD-PLANDA.md` — his «2 hammassi yulduzcha. ha sen taklifingni qosh» of 2026-12-22, BUILT, migration 0156; §4 = the rules a change must keep; reverses 2 a of `docs/YOLDAGI-YUK.md` |
 
 ## State — 2026-08-23
@@ -4243,7 +4243,8 @@ lightboxes) with «⬇️ Yuklab olish»; file names through `documentFileName` 
 (platform/files/disposition.ts) and `batchFileName` (wms/documents/file-name.ts) — a new document route uses them, never a
 typed `filename=`. Fence `tests/unit/file-links.test.ts`. DEPLOY: `/api/version` today, tg-listen rebuilt.
 
-**Latest migration: 0157** (`batch_notes`, `when` …136; ledger must reach **158**). Before
+**Latest migration: 0158** (`trip_notes`, `when` …137; ledger must reach **159**). Before
+it: 0157 (`batch_notes`, `when` …136). Before
 it: 0156 (`plan_factory`, `when` …135). Before
 it: 0155 (`tarkib_zh_client_invoice`, `when` …134). Before
 it: 0154 (`tariff_lists`, `when` …133). Before
@@ -4405,7 +4406,7 @@ subscribed, app published, permanent token (`expires_at: 0`) in the server
 are `docs/ADS.md` §3 and DECISIONS #659.
 
 **Deploy note, still true for the next one:** migrations must reach the journal
-length — **158** since 0157 (157 since 0156, 156 since 0155, 155 since 0154, 154 since 0153, 153 since 0152, 152 since 0151, 151 since 0150, 150 since 0149, 149 since 0148, 148 since 0147, 147 since 0146, 146 since 0145, 145 since 0144, 144 since 0143, 143 since 0142, 142 since 0141, 141 since 0140, 140 since 0139, 139 since 0138, 138 since 0137, 137 since 0136, 136 since 0135, 135 since 0134, 134 since 0133, 133 since 0132, 132 since 0131, 131 since 0130, 130 since 0129, 129 since 0128, 128 since 0127, 127 since 0126, 126 since 0125, 125 since 0124, 124 since 0123, 123 since 0122, 122 since 0121, 121 since 0120, 117 since 0116). His server CONFIRMED **113** («deploy qildim
+length — **159** since 0158 (158 since 0157, 157 since 0156, 156 since 0155, 155 since 0154, 154 since 0153, 153 since 0152, 152 since 0151, 151 since 0150, 150 since 0149, 149 since 0148, 148 since 0147, 147 since 0146, 146 since 0145, 145 since 0144, 144 since 0143, 143 since 0142, 142 since 0141, 141 since 0140, 140 since 0139, 139 since 0138, 138 since 0137, 137 since 0136, 136 since 0135, 135 since 0134, 134 since 0133, 133 since 0132, 132 since 0131, 131 since 0130, 130 since 0129, 129 since 0128, 128 since 0127, 127 since 0126, 126 since 0125, 125 since 0124, 124 since 0123, 123 since 0122, 122 since 0121, 121 since 0120, 117 since 0116). His server CONFIRMED **113** («deploy qildim
 113 chiqdi», 2026-09-28, after PR #98 — the truck card and «Pul»), then took
 0113-0119 on 2026-09-29 («Ishladi yahwi hammasi» — working, count not quoted),
 and PRs #103-#105 on 2026-09-30 («deploy qildim ishladi»; `/api/version` read
@@ -4441,6 +4442,7 @@ qil»), so everything through #1867 is LIVE. The tariff-lists round (0154) must 
 **Then he CONFIRMED 155** (2026-12-22, his paste after PR #167: count 155, `migrate` Exited (0), app healthy, tg-listen
 recreated, build 2026-12-22 17:52 UTC), so EVERYTHING through #1916 is LIVE. A step list looks at the dump with `docker
 compose exec -T backup …`, NEVER `run` (#1917: the entrypoint is a loop, `run` hangs and leaves a second nightly backup).
+**Then he CONFIRMED 158** (2026-12-23, build 09:05 UTC), so everything through #1961 is LIVE.
 Never carry this number over from a previous session: read it
 (`ls src/modules/platform/db/migrations/*.sql | wc -l`) before writing the
 owner a step list, because the count is the only check that separates «the

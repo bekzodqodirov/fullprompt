@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## 2026-12-23 — Zavod reyslarida ham «Lenta»
+
+So'rovingiz: partiyadagi «Lenta», zavod reyslariga ham xuddi shunday.
+
+**Migratsiya 0158**: deploydan keyin son **159**, `/api/version` bugungi vaqt.
+
+- Zavod reysining kartasida ikki bo'lim bor: **«Reys» va «Lenta»**. «Lenta»da note yozasiz, 📌 qadaysiz, reys fayllarini
+  saqlaysiz va tarixni ko'rasiz: reys ochildi, zavod qo'shildi, yuk olindi, yetib keldi, qaysi prixod qilindi, yopildi.
+- Zavodlarda olingan fayllar va shu reysda kelgan prixodlarning fayllari ham o'sha yerda, yig'ilgan holda.
+- Kim ko'radi: ofis va yuk keladigan sklad. **Sotuvchi ko'rmaydi.** Xarajat faqat pulni ko'rishga haqli odamga chiqadi.
+- **Tuzatildi:** partiyaning «Lenta»sida VED boshqalar yozgan xarajatning summasini ko'rib qolardi. Endi u yerda ham,
+  «Xarajatlar»dagidek, faqat turini ko'radi; o'zi yozganining summasi ko'rinadi.
+- Eski reyslarda nima o'zgargani yozilmagan joylar «Reys ma'lumotlari saqlandi» deb chiqadi.
+
 ## 2026-12-22 — Qabul qilinmagan mashinalar skladchining bosh ekranida
 
 So'rovingiz: «yuk topshrishda nega qabul qilinmagan mashinalar royhati turibti uni skladchilarni glavni ekranida bolish

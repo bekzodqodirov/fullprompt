@@ -3358,16 +3358,16 @@ export const calcTariffLists = pgTable(
 );
 
 /**
- * Notes about ONE truck — the «Lenta» tab (0157, docs/PARTIYA-LENTA.md). Written only by `wms/batches/notes.ts`. The id
+ * Notes about ONE truck or ONE factory trip — the «Lenta» tab (0157, 0158; docs/PARTIYA-LENTA.md). Written only by
+ * `wms/lenta/notes.ts`. The id
  * comes from the form (a repeated press is one note); a deletion keeps the row and hides the text.
  */
 export const batchNotes = pgTable(
   'batch_notes',
   {
     id: uuid('id').primaryKey(),
-    batchId: uuid('batch_id')
-      .notNull()
-      .references(() => batches.id, { onDelete: 'cascade' }),
+    batchId: uuid('batch_id').references(() => batches.id, { onDelete: 'cascade' }),
+    pickupId: uuid('pickup_id').references((): AnyPgColumn => pickups.id, { onDelete: 'cascade' }),
     body: text('body').notNull(),
     pinnedAt: timestamp('pinned_at', { withTimezone: true }),
     pinnedBy: uuid('pinned_by').references(() => users.id),
@@ -3380,7 +3380,9 @@ export const batchNotes = pgTable(
   },
   (t) => [
     check('batch_notes_body_check', sql`length(btrim(${t.body})) BETWEEN 1 AND 4000`),
+    check('batch_notes_owner_check', sql`num_nonnulls(${t.batchId}, ${t.pickupId}) = 1`),
     index('batch_notes_batch_idx').on(t.batchId, t.createdAt),
+    index('batch_notes_pickup_idx').on(t.pickupId, t.createdAt).where(sql`${t.pickupId} IS NOT NULL`),
   ],
 );
 

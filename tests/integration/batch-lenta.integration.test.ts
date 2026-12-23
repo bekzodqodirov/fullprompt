@@ -8,7 +8,7 @@ import { attachments, batches, batchNotes, clients, clientTransactions, costEntr
 import { decideAttachmentRead } from '@/modules/wms/attachments/access';
 import { loadBatchHead } from '@/modules/wms/batches/card-head';
 import { batchHistory } from '@/modules/wms/batches/lenta';
-import { addBatchNote, batchNotesFor, deleteBatchNote, pinBatchNote, type NoteActor } from '@/modules/wms/batches/notes';
+import { addNote, deleteNote, notesFor, pinNote, type NoteActor } from '@/modules/wms/lenta/notes';
 
 /** «Lenta» against a real database (docs/PARTIYA-LENTA.md): who writes, who deletes, and whose money the history tells. */
 
@@ -76,11 +76,13 @@ afterAll(async () => {
   await pgClient.end();
 });
 
-const history = async (...permissions: string[]) => batchHistory((await loadBatchHead(made.truck))!, new Set(permissions));
+const truck = () => ({ kind: 'batch' as const, id: made.truck });
+const historyFor = async (id: string, ...permissions: string[]) => batchHistory((await loadBatchHead(made.truck))!, { id, permissions: new Set(permissions) });
+const history = (...permissions: string[]) => historyFor(ids.author, ...permissions);
 
 describe('a note', () => {
   it('is written by the office and by both warehouses; a third warehouse, a seller and a reader of reports are refused', async () => {
-    const note = (who: NoteActor, body = 'yozuv') => addBatchNote(who, { id: randomUUID(), batchId: made.truck, body });
+    const note = (who: NoteActor, body = 'yozuv') => addNote(who, { id: randomUUID(), owner: truck(), body });
     expect(await note(logist())).toEqual({ ok: true });
     expect(await note(keeper(wh.origin))).toEqual({ ok: true });
     expect(await note(keeper(wh.dest))).toEqual({ ok: true });
@@ -89,25 +91,25 @@ describe('a note', () => {
     expect(await note(actor(ids.colleague, ['finance.reports', 'reports.all_warehouses']))).toMatchObject({ ok: false });
     expect(await note(logist(), '  \n ')).toEqual({ ok: false, error: 'empty' });
     expect(await note(logist(), 'a'.repeat(4001))).toEqual({ ok: false, error: 'too_long' });
-    expect(await batchNotesFor(made.truck)).toHaveLength(3);
+    expect(await notesFor(truck())).toHaveLength(3);
   });
 
   it('pressed twice over a lost answer stands once', async () => {
     const id = randomUUID();
-    const press = () => addBatchNote(logist(), { id, batchId: made.truck, body: 'ikki marta' });
+    const press = () => addNote(logist(), { id, owner: truck(), body: 'ikki marta' });
     expect(await press()).toEqual({ ok: true });
     expect(await press()).toEqual({ ok: true });
-    expect((await batchNotesFor(made.truck))!.filter((n) => n.body === 'ikki marta')).toHaveLength(1);
+    expect((await notesFor(truck()))!.filter((n) => n.body === 'ikki marta')).toHaveLength(1);
   });
 
   it('is pinned by a colleague, deleted only by its author or an admin, and the deletion leaves who and never what', async () => {
     const id = randomUUID();
-    await addBatchNote(logist(), { id, batchId: made.truck, body: `maxfiy ${SFX}` });
-    expect(await pinBatchNote(keeper(wh.origin), { id, pinned: true })).toEqual({ ok: true });
-    expect((await batchNotesFor(made.truck))!.find((n) => n.id === id)!.pinnedAt).not.toBeNull();
-    expect(await deleteBatchNote(keeper(wh.origin), id, {})).toEqual({ ok: false, error: 'forbidden' });
-    expect(await deleteBatchNote(actor(ids.colleague, ['plans.manage'], { roles: ['admin'] }), id, {})).toEqual({ ok: true });
-    expect((await batchNotesFor(made.truck))!.some((n) => n.id === id)).toBe(false);
+    await addNote(logist(), { id, owner: truck(), body: `maxfiy ${SFX}` });
+    expect(await pinNote(keeper(wh.origin), { id, pinned: true })).toEqual({ ok: true });
+    expect((await notesFor(truck()))!.find((n) => n.id === id)!.pinnedAt).not.toBeNull();
+    expect(await deleteNote(keeper(wh.origin), id, {})).toEqual({ ok: false, error: 'forbidden' });
+    expect(await deleteNote(actor(ids.colleague, ['plans.manage'], { roles: ['admin'] }), id, {})).toEqual({ ok: true });
+    expect((await notesFor(truck()))!.some((n) => n.id === id)).toBe(false);
     const lines = await history();
     expect(lines.find((l) => l.key === 'noteDeleted')).toMatchObject({ actorName: `Lenta colleague ${SFX}`, params: { author: `Lenta author ${SFX}` } });
     expect(JSON.stringify(lines)).not.toContain(`maxfiy ${SFX}`);
@@ -132,6 +134,15 @@ describe('the history', () => {
     expect(await keys('finance.manage', 'finance.view', 'finance.reports', 'costs.enter_batch')).toEqual(['cost', 'price']);
     // The two rows of one press are one line with their sum.
     expect((await history('costs.enter_batch')).find((l) => l.key === 'cost')!.params.amount).toBe('150.5 USD');
+  });
+
+  it('a VED reads the sum he typed and only the TYPE of a colleague’s bill, as on «Xarajatlar»', async () => {
+    const ved = ['ved.docs', 'costs.enter_batch', 'finance.manage'];
+    const foreign = await historyFor(ids.colleague, ...ved);
+    expect(foreign.filter((l) => l.key === 'cost')).toEqual([]);
+    expect(foreign.find((l) => l.key === 'costHidden')).toBeDefined();
+    expect(JSON.stringify(foreign)).not.toContain('150.5');
+    expect((await historyFor(ids.author, ...ved)).find((l) => l.key === 'cost')!.params.amount).toBe('150.5 USD');
   });
 });
 
