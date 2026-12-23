@@ -11944,6 +11944,31 @@ The evening sample is drawn with its prices. The chat screens draw «Bekor qilis
 only for the account's own user. The pair's notices outlive a purged chat on the seat's account. Persian and Chinese holding
 sentences, the timer trigger, colleagues other than the pair, a code without a tap: later stages.
 
+1987. **What the AI never opens is one file** (`platform/files/unsafe.ts`; the owner, 2026-12-22: «exe filelarni
+ochmasin»): programs, archives, workbooks with macros — by the NAME before a byte is loaded and by the CONTENT after, so
+«invoys.pdf» that is a program is a program. The file is still kept and named to a person: refused at the download there
+would be no row and nobody would be told. A program is copied onto no VED job either (`calc-files.ts`).
+
+1988. **A stranger's workbook is weighed unpacked before ANY reader opens it** (`xlsxCellBytes`, everything but its
+pictures, 40 MB). `prepareFile` had that bound, and the exact table reader ran before `prepareFile`: a few kilobytes of zip
+could have taken the one process every screen shares. A guard inside the second reader does not guard the first.
+
+1989. **A machine's reading is nobody's figure until the customer types «ha»** (stage 2a). The block that shows it is code
+(`readbackBlock`), the yes is a closed list (`confirmVerdict`) plus «ha, narxi qancha?» — the commonest yes of all, which
+the closed list alone read as a question and asked again — and `saidText` is the one home of «what the customer said»,
+fenced by a count of every bare `.body` read under `agent/`. A «ha» after our next message, or as a caption under a new
+file, confirms nothing.
+
+1990. **A paper is read by its own job, and the run does not wait for it past 30 s**: «ko'rib chiqyapman» goes, the run's row
+says `refused/reading_wait`, and the reading's end wakes the same line. Two seams met 1b's code in the merge:
+`judgedThroughOf` must not count that row as judged (waiting-reply.ts), and a waiting line that stands on an OLDER message
+holds nothing — the pump ends it unsent, so the write says it again on the newest (holding.ts `waitHeld`).
+
+1991. **Stated, not built (2a).** No real model call and no real Telegram message was possible in the container: the first
+packing list after the deploy is the proof. Persian and Chinese chats get no block until their words are approved. A
+workbook that lies about its unpacked size in the zip directory is bounded by the unzip library alone. Voice (2b) waits for
+the trial on 25 real notes (critic-stt.md §4).
+
 ## «💳 To'lov» when the cargo is ready (2026-12-23; stage 6 P3, his 25 b; no migration)
 
 1992. **The amount is said once per truck, by one of two doors.** `client_notices` kind `ready_amount`, keyed by the truck

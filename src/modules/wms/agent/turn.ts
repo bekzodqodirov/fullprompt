@@ -29,9 +29,25 @@ export type PartKind = (typeof PART_KINDS)[number];
  * What a `block` part quotes (1c, P6): the fact it was copied from and that fact's text as quoted — the send step
  * re-reads the fact and cancels the part when it no longer stands as quoted. Stored in `agent_outbox.block_ref`.
  */
-export interface BlockRef {
+export interface FactRef {
   factId: string;
   md5: string;
+}
+
+/**
+ * …or the «O‘qiganim» block of stage 2a: the customer's own paper said back to them (read-sheet.ts), known by the md5 of
+ * the sheet it printed. It quotes no fact — nothing re-reads it at the send step — and its figures are the paper's, so
+ * the whole-turn checks are not asked of it (policy `checkTurn`).
+ */
+export interface ReadbackRef {
+  readback: string;
+}
+
+export type BlockRef = FactRef | ReadbackRef;
+
+/** Is this part the read-back of a customer's paper? */
+export function isReadback(part: Pick<TurnPart, 'kind' | 'blockRef'>): boolean {
+  return part.kind === 'block' && part.blockRef !== undefined && 'readback' in part.blockRef;
 }
 
 export interface TurnPart {
@@ -177,6 +193,7 @@ export function cardTextOf(parts: readonly TurnPart[]): string {
 function isBlockRef(v: unknown): v is BlockRef {
   if (v === null || typeof v !== 'object') return false;
   const r = v as Record<string, unknown>;
+  if (typeof r.readback === 'string') return /^[0-9a-f]{32}$/.test(r.readback);
   return typeof r.factId === 'string' && r.factId !== '' && typeof r.md5 === 'string' && /^[0-9a-f]{32}$/.test(r.md5);
 }
 
@@ -196,7 +213,7 @@ export function storedParts(raw: unknown): TurnPart[] | null {
     if (!kind || typeof p.body !== 'string' || p.body.trim() === '') return null;
     if (kind === 'block') {
       if (!isBlockRef(p.blockRef)) return null;
-      out.push({ kind, body: p.body, blockRef: { factId: p.blockRef.factId, md5: p.blockRef.md5 } });
+      out.push({ kind, body: p.body, blockRef: 'readback' in p.blockRef ? { readback: p.blockRef.readback } : { factId: p.blockRef.factId, md5: p.blockRef.md5 } });
     } else {
       out.push({ kind, body: p.body });
     }

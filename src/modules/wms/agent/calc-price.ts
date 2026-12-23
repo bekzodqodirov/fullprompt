@@ -1,4 +1,5 @@
 import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import { unreadOnlySql } from './read-store';
 import { db } from '../../platform/db/client';
 import { agentCalcLinks, agentDrafts, calcRequests } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
@@ -680,12 +681,13 @@ export async function calcPriceGateFacts(raw: unknown, chat: { managerUserId: st
 }
 
 async function mediaSince(chat: { managerUserId: string; peerId: bigint }, since: Date): Promise<boolean> {
+  const read = await unreadOnlySql();
   const rows = (await db.execute(sql`
     SELECT EXISTS (
       SELECT 1 FROM tg_messages m
         LEFT JOIN tg_message_flags f ON f.message_id = m.id
        WHERE m.manager_user_id = ${chat.managerUserId}::uuid AND m.peer_id = ${String(chat.peerId)}::bigint
-         AND m.direction = 'in' AND m.has_media AND f.deleted_at IS NULL
+         AND m.direction = 'in' AND m.has_media AND f.deleted_at IS NULL ${read}
          AND m.sent_at > ${since.toISOString()}::timestamptz
     ) AS media
   `)) as unknown as { media: boolean }[];

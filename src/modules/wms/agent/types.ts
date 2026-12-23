@@ -20,6 +20,8 @@ export type ComposedAction =
        * action stored before it has none, which reads as false.
        */
       fromOurWarehouse: boolean;
+      /** The goods were read off the customer's file and confirmed by them in text (stage 2a) — the VED's note says so. */
+      fromFile?: boolean;
       /**
        * No destination was read and the truck job took Tashkent (his «T a», 2026-11-21): the landing's note says
        * «Manzil o‘qilmadi — Toshkent deb olindi, mijoz so‘zlarini tekshiring» to the VED. Absent — an action stored

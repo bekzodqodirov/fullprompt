@@ -21,6 +21,31 @@ So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil»;
 Qilinmadi: Telegram botga ulanmagan mijozga summani AI sotuvchi aytishi (3b bosqichidan keyin); narx mashinada emas,
 mijoz hisobida yoki bitim orqali qo'yilsa, kechikkan xabar bormaydi.
 
+## 2026-12-23 — AI sotuvchi rasm, PDF va Excelni o'qiydi
+
+So'rovingiz: «ha ovozli habar rasim va filelarni oqishi menga muhuim. exe filelarni ochmasin».
+
+**Migratsiya bor: 0160.** Deploydan keyin hisob **161** bo'lishi kerak. **tg-listen ham qayta qurilsin.** Fayl o'qish
+**o'chiq** holda chiqadi — o'zingiz yoqasiz: Suhbatlar → AI sotuvchi → Sozlamalar → «Fayllarni o'qish».
+
+### Nima o'zgardi
+- **AI mijoz yuborgan rasm, PDF va Excelni o'qiydi** va mijozga ko'rsatadi: «Faylingizdan shunday o'qidim: … To'g'rimi?».
+  Mijoz «ha» deb yozmaguncha bu raqamlar narxga ham, VEDga ham ketmaydi. «Yo'q» desa, AI sinchkov model bilan yana bir
+  marta qaraydi. Mijoz raqamni o'zi yozsa, o'shanisi olinadi.
+- **Hech qachon ochilmaydi:** dastur (exe, apk, bat va boshqalar), arxiv (zip, rar, 7z), makrosli Excel. Nomi «invoys.pdf»
+  qilib o'zgartirilgan exe ham ochilmaydi. Bunday fayl haqida sizga xabar keladi, dastur VEDga ham biriktirilmaydi.
+- **To'lov cheki** kelsa, AI pul haqida hech narsa demaydi — chek sizga boradi.
+- **Suhbatda fayl ostida** AI nimani o'qigani yoziladi: «👁 packing list · 3 qator · 450 kg». Noto'g'ri bo'lsa bosasiz,
+  AI qayta qaraydi.
+- **Kunlik chegaralar** o'sha sozlamada, sarflangan pul kechki 20:00 xabarida.
+- Faylda Toshkentdan boshqa manzil yozilgan bo'lsa, narx sizning ✅ ingizni kutadi.
+
+### Deploydan keyin
+1. Zaxira oling va yangilang (`docs/UPDATE.md`), hisob 161 ekanini tekshiring.
+2. Sozlamada «Mijoz yuborgan fayllarni AI o'qisin» ni belgilab, saqlang.
+3. Boshqa raqamdan AI raqamiga bitta packing list yuborib ko'ring.
+4. Yoqmasa, belgini olib tashlang — hammasi avvalgidek bo'ladi.
+
 ## 2026-12-23 — AI sotuvchi suhbatni o'zi yuritadi (1b)
 
 So'rovingiz: «ai salesni davom ettir keyingi etaplariga otaver»; javoblaringiz: «14 c / Qolgani sening taklifing».
