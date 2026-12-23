@@ -61,6 +61,24 @@ export function asksOwnState(question: string): boolean {
   return OWN_STATE.test(question);
 }
 
+/** What a price, a tariff or a discount is called: whoever is asked for one, only the head may name it. */
+const PRICE_ASKED =
+  /(?<!\p{L})(?:narx|нарх|tarif|тариф|yo['‘’ʻ`]?lkira|йўлкира|chegirma|чегирма|skidka|скидк|arzon|арзон|цен[аеуыо]|стоим|дешевл|стоит|price|discount|rate|qancha\s+(?:turadi|bo['‘’ʻ`]?ladi)|kub(?:i)?ga|kilo(?:si)?ga|per\s+(?:kg|cbm|m3))|价格|价钱|报价|优惠|多少钱/iu;
+/** What a payment is called — the cashiers' own work, which `namesMoney` reads as money like any price. */
+const PAYMENT_NAMED =
+  /(?<!\p{L})(?:to['‘’ʻ`]?l[aoi]|тўл[аои]|pul|пул|qarz|қарз|balans|баланс|karta|карт|hisob\s*raqam|o['‘’ʻ`]?tkaz|ўтказ|оплат|плат[её]ж|деньг|долг|перев[её]?[лд]|payment|paid|transfer|debt|balance)|付款|转账|欠/iu;
+
+/**
+ * Is this a question about a PRICE — which goes to the head whatever its label? Money named anywhere is one, except
+ * under the cashiers' two topics when it is a PAYMENT that is named: «to'lovi tushdimi», «500 dollar o'tkazdim, keldimi»
+ * name money as surely as «narxi qancha», and sending them to the head too would leave the cashiers with no question
+ * they are ever asked (the plan's §4.1 reads the two alike; its own §7 asks the cashiers).
+ */
+export function asksPrice(topic: AgentTopic, question: string): boolean {
+  if (topic !== 'money' && topic !== 'card_number') return namesMoney(question);
+  return PRICE_ASKED.test(question) || (namesMoney(question) && !PAYMENT_NAMED.test(question));
+}
+
 /**
  * Does a colleague's answer speak of THIS customer's cargo or money (judged L4)? By the question's topic, and by the
  * words of the question and of the answer: a question filed under another label («yukim qani?» as customs) is answered
@@ -187,8 +205,8 @@ export function routePlan(f: RouteFacts): RoutePlan {
   if (!f.cargoAllowed && (topicSpec(f.topic).proof === 'cargo' || asksOwnState(f.question))) {
     return { kind: 'refused', reason: 'identity', words: IDENTITY_WORDS };
   }
-  // 3. A question that names money is a price question: it never lands on a colleague by a label.
-  const topic: AgentTopic = namesMoney(f.question) ? 'supervisor' : f.topic;
+  // 3. A price question is the head's: it never lands on a colleague by a label.
+  const topic: AgentTopic = asksPrice(f.topic, f.question) ? 'supervisor' : f.topic;
   // 4. A colleague's own customer, and what would go to the head or the cashier: his seller first.
   if (f.colleague && (topic === 'supervisor' || topic === 'money')) {
     if (f.pair.includes(f.colleague.userId)) return toPair('supervisor');

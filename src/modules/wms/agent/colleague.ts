@@ -28,10 +28,10 @@ const NAME = String.raw`[\p{L}][\p{L}'’‘ʻʼ\x60.\-]*(?:[ \t]+[\p{L}][\p{L}'
 // Printed in fours, whatever stands between them: a loose «sixteen digits with spaces» read a density list
 // («100 150 200 250 300 350») as a card and hid our own tariff from the model's window.
 const PAN = String.raw`\d{4}[ \t-]?\d{4}[ \t-]?\d{4}[ \t-]?\d{4}(?:[ \t-]?\d{1,3})?`;
-const CARD_SHAPE = new RegExp(String.raw`^(?:${NAME}[\s,:—–-]+)?${PAN}(?:[\s,:—–-]+${NAME})?$`, 'u');
+const CARD_SHAPE = new RegExp(String.raw`^(?:(?:${NAME}[\s,:—–-]+)?${PAN}|${PAN}[\s,:—–-]+${NAME})$`, 'u');
 
 /**
- * A card number and, at most, its holder's name (up to four words, either side): 16-19 digits, spaces or dashes between
+ * A card number and, at most, its holder's name (up to four words, before it or after it — words on BOTH sides are a sentence): 16-19 digits, spaces or dashes between
  * them. Nothing else — a sentence beside the number would go to the customer as typed, read by no rule at all.
  */
 export function cardShape(text: string): boolean {

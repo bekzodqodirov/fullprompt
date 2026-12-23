@@ -702,7 +702,9 @@ async function askOwner(input: Record<string, unknown>, env: ToolEnv): Promise<T
     const created = out.result.created === true;
     return { ok: true, text: created ? ASK_OWNER_SENT : ASK_OWNER_ALREADY, sources: [], case: { id: out.result.caseId, created } };
   }
-  const refusal = out.ok ? 'failed' : out.refusal;
+  // An executor's own refusal is kept as the act's ERROR (acts `runAct`): «this chat is nobody's proven» is learned there,
+  // and the generic «yuborilmadi» would leave the customer without the cabinet link the model is to offer.
+  const refusal = out.ok ? 'failed' : out.refusal === 'failed' ? (out.error ?? 'failed') : out.refusal;
   const words = ASK_OWNER_REFUSED[refusal as keyof typeof ASK_OWNER_REFUSED] ?? ASK_OWNER_REFUSED.failed;
   return { ok: false, text: words, sources: [] };
 }

@@ -78,6 +78,18 @@ describe('the order of the rules', () => {
     }
   });
 
+  it('2 — …but a PAYMENT names money too, and it is the cashiers’ own question; a price asked of them is the head’s', () => {
+    for (const q of ['Mijozning to‘lovi tushdimi?', 'Pulim keldimi?', 'Mijoz 500 dollar o‘tkazdim deyapti, tushdimi?', 'Оплата 300$ дошла?', 'Qarzi qancha qoldi?']) {
+      expect(called(routePlan(facts({ topic: 'money', question: q }))), q).toEqual(['a']);
+    }
+    expect(called(routePlan(facts({ topic: 'card_number', question: 'Karta raqamiga pul o‘tkazsa bo‘ladimi?' })))).toEqual(['a']);
+    for (const q of ['Rastamojkasi 300 dollar bo‘ladimi?', 'Narxi qancha?', 'Kubiga necha pul?', 'To‘lovdan chegirma bormi?', 'Цена какая, оплата картой?']) {
+      expect(routePlan(facts({ topic: 'money', question: q })), q).toMatchObject({ kind: 'pair', topic: 'supervisor' });
+    }
+    // Under any other label money is money.
+    expect(routePlan(facts({ topic: 'customs', question: 'To‘lovi tushdimi?' }))).toMatchObject({ kind: 'pair' });
+  });
+
   it('3 — a colleague’s customer: price and money go to his seller, everything else to its topic', () => {
     const s = person('s');
     const priced = routePlan(facts({ topic: 'supervisor', colleague: s }));

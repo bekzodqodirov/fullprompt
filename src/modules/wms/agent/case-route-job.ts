@@ -54,7 +54,9 @@ export async function deliverCaseRoutes(caseId: string, now: Date = new Date()):
     if (!facts || facts.status !== 'open' || !isQuestion(facts)) return queued;
     const reach = await reachOf(due.map((r) => r.userId), 'AgentCase');
     for (const route of due) {
-      if (reach.get(route.userId) === 'no_chat' || !(await cardTo(route, facts, now))) await passOver(route, now);
+      // The head and the deputy are never passed over: behind them there is nobody, and a question handed to them while
+      // neither has a linked chat still stands on the AI's page — their place closed, it would have stood with no one.
+      if ((route.step !== 'climb' && reach.get(route.userId) === 'no_chat') || !(await cardTo(route, facts, now))) await passOver(route, now);
       else queued++;
     }
     // Somebody was called, or somebody is waiting for his morning: the question has a person.
@@ -78,7 +80,7 @@ async function cardTo(route: CaseRoute, facts: CaseFacts, now: Date): Promise<bo
       if (row?.status !== 'open' || !(await claimRoute(route.id, now, tx))) return;
       const n = await queueStaffTelegram(tx, { userIds: [route.userId], type: 'AgentCase', text: copy.text, extra: copy.extra });
       // «Called» is a card in his chat, never a row nobody will send (judged P1-5): the claim goes with the rollback.
-      if (n === 0) {
+      if (n === 0 && route.step !== 'climb') {
         refused = true;
         throw new NobodyCalled();
       }
