@@ -1,4 +1,4 @@
-import { b, h } from '@/modules/platform/telegram/format';
+import { b, h, usd } from '@/modules/platform/telegram/format';
 import { clientLabels } from '@/modules/platform/telegram/client-labels';
 import { milestoneOf } from '../client-cabinet/stages';
 import type { ArrivedSummary } from './arrival';
@@ -32,6 +32,8 @@ export function arrivalText(
     cleared?: boolean;
     /** The day it landed; absent prints no date. */
     date?: Date | null;
+    /** What they owe, when it is this push that says it (`ready-amount.ts`). */
+    amountUsd?: number | null;
   } = {},
 ): string {
   const t = clientLabels(locale);
@@ -56,7 +58,18 @@ export function arrivalText(
       stepLine(milestoneOf('ready'), locale),
       h(opts.cleared ? t.pushReadyCleared : t.readyNote),
     ],
+    opts.amountUsd ? readyAmountText(opts.amountUsd, clientCode, locale) : '',
   );
+}
+
+/**
+ * «💳 To'lov: $1 250.00 (GS777)» — one wording for both doors of the amount:
+ * the arrival's last block, or a message of its own when the price came later.
+ * The code is named because one chat often holds several; the truck never is.
+ */
+export function readyAmountText(amountUsd: number, clientCode: string, locale?: string | null): string {
+  const t = clientLabels(locale);
+  return `💳 ${b(`${h(t.payment)}: ${usd(amountUsd)}`)} (${h(clientCode)})\n${h(t.payTashkentFirst)}`;
 }
 
 /**

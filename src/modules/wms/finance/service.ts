@@ -3,6 +3,7 @@ import { and, desc, eq, gte, inArray, isNull, lte, sql, type SQL } from 'drizzle
 import { latestTxDate } from './dates';
 import { fxResidueAllowance, exceedsRowUsd, nativeAmount } from './money-bounds';
 import { z } from 'zod';
+import { logger } from '../../platform/logger';
 import { db } from '../../platform/db/client';
 import {
   batches,
@@ -387,7 +388,7 @@ export async function prepareTruckCharges(input: {
 export async function writeTruckCharges(plan: TruckChargePlan, ctx: AuditContext) {
   if (!ctx.actorId) throw new FinanceError('unauthenticated');
   const createdBy = ctx.actorId;
-  return db.transaction(async (tx) => {
+  const written = await db.transaction(async (tx) => {
     await lockOwnersTx(tx, { clientIds: [plan.clientId] });
     await lockTruckForPriceTx(tx, plan.batchId);
     const now = await cargoAboard(plan.batchId, plan.clientId, tx);
@@ -475,6 +476,17 @@ export async function writeTruckCharges(plan: TruckChargePlan, ctx: AuditContext
     }
     return inserted;
   });
+  // The cargo may be standing here already, its arrival told without a price:
+  // the customer hears the amount now. After the commit, and never the price's
+  // problem — the money is written whatever Telegram's queue says. Imported
+  // here because the notice reads this module's balance.
+  try {
+    const { claimReadyAmount } = await import('../notices/ready-amount');
+    await claimReadyAmount(plan.clientId, plan.batchId);
+  } catch (err) {
+    logger.warn({ err, batchId: plan.batchId }, 'the late price’s amount was not queued for the client');
+  }
+  return written;
 }
 
 /**

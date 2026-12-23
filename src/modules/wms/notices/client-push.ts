@@ -57,6 +57,12 @@ export interface PreparedPush {
   } | null;
   photo: PhotoRef | null;
   /**
+   * What must be written after the message went and BEFORE the notice reads
+   * `sent` — the amount the arrival carried (`ready-amount.ts`), so no writer
+   * asking «was it told?» can answer yes and miss it. Never fails the notice.
+   */
+  beforeSettled?: () => Promise<void>;
+  /**
    * What follows a delivery the sweep settled as sent — the automatic
    * re-ask's History line (`client-reask.ts`). Absent for every other kind.
    * Never allowed to fail the notice: the message went.

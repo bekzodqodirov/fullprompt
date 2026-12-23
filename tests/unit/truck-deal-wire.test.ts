@@ -271,7 +271,7 @@ describe('ONE write body for every truck price, deciding twice on the same state
   it('the write body: the client lock, the truck locked and judged, the cargo and the decision again, the prices drawn — then one reconcile', () => {
     const body = fn(service, 'export async function writeTruckCharges(');
     const order = [
-      'return db.transaction(async (tx) => {',
+      'const written = await db.transaction(async (tx) => {',
       'await lockOwnersTx(tx, { clientIds: [plan.clientId] });',
       'await lockTruckForPriceTx(tx, plan.batchId);',
       'await cargoAboard(plan.batchId, plan.clientId, tx);',
@@ -284,6 +284,9 @@ describe('ONE write body for every truck price, deciding twice on the same state
       '.insert(clientTransactions)',
       'await reconcileFxResidueTx(tx, { clientIds: [plan.clientId] }, ctx);',
       'await writeAudit(tx, ctx, {',
+      // After the commit: the customer's amount due is never part of the money.
+      'await claimReadyAmount(plan.clientId, plan.batchId);',
+      'return written;',
     ];
     let at = -1;
     for (const step of order) {

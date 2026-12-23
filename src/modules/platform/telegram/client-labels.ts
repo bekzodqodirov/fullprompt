@@ -308,6 +308,12 @@ const DICT = {
   entryClient: { uz: '📦 Mijoz', ru: '📦 Клиент', en: '📦 Client' },
   photoSending: { uz: '📷 Rasmlar yuborilmoqda…', ru: '📷 Отправляю фото…', en: '📷 Sending photos…' },
   balanceTotal: { uz: 'Jami qarzingiz', ru: 'Всего вы должны', en: 'In total you owe' },
+  payment: { uz: 'To‘lov', ru: 'К оплате', en: 'To pay' },
+  payTashkentFirst: {
+    uz: 'To‘lov Toshkentda, yukni olishdan oldin.',
+    ru: 'Оплата в Ташкенте, до получения груза.',
+    en: 'Payment is made in Tashkent, before you collect the cargo.',
+  },
   selfPhoneMismatch: {
     uz: '❌ Bu sizning raqamingiz emas. O‘z raqamingizni pastdagi tugma bilan yuboring.',
     ru: '❌ Это не ваш номер. Отправьте свой номер кнопкой ниже.',

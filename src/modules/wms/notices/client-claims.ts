@@ -45,7 +45,7 @@ export const SKIP_CLIENT_CHANGED = 'client_changed';
 type Exec = Db | Tx;
 
 /** Does this client have a Telegram chat to be told in? Asked on the caller's tx. */
-async function hasLinkedChat(tx: Exec, clientId: string): Promise<boolean> {
+export async function hasLinkedChat(tx: Exec, clientId: string): Promise<boolean> {
   const [row] = await tx
     .select({ one: sql<number>`1` })
     .from(clientTelegramLinks)

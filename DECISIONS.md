@@ -12119,3 +12119,20 @@ rating (his 31 c). The setting that moves it is minted by stage 9, not here.
 from a staff phone. The AI page shows the act's card and says that its buttons are in the bot. `SEVERAL_SEATS_READY`
 stays false: the move also owes `seatUserIds()` (stage 5's module), the chat's record, language and mute carried over, and the
 one bot message to old customers (`STAGE-7-9.md`, «P3, P4 as built»). Knowing two seats here alone would open it half-built.
+
+## «💳 To'lov» when the cargo is ready (2026-12-23; stage 6 P3, his 25 b; no migration)
+
+2023. **The amount is said once per truck, by one of two doors.** `client_notices` kind `ready_amount`, keyed by the truck
+(`wms/notices/ready-amount.ts`). The arrival push carries the line when the price is known, and writes the twin row
+`sent` BEFORE the arrival itself settles `sent`; the late door (`claimReadyAmount`, after `writeTruckCharges`' commit) asks
+for a `sent` arrival. So no moment exists at which both may speak. The gap the other way — a price written while an
+arrival WITHOUT the line is on its way — is closed by asking the late door again after the arrival has gone.
+2024. **Nothing is said while any of the client's cargo off that truck has no price** (`tripCoverageOn`). The plan said «the
+code owes → say it»: an old $50 beside unpriced cargo reads as its bill and uses up the one time. The amount is the whole
+blocking debt (`blockingDebtOf`: balance less live deferrals), because that is what the counter names.
+2025. **The late message waits ten minutes and a SKIPPED row may be claimed again** (the plan said DO NOTHING). A mistyped
+price is voided and re-written within minutes; the amount is read at send time, a voided one is skipped as
+`nothing_owed`, and the corrected price must still be heard. A row that spoke, or is on its way, is never touched.
+2026. **Stated, not built.** Only the truck-price doors open the late message: a price on the client's ledger, on a deal or
+moved onto the truck does not. Cargo that rides a second truck inside Uzbekistan can be told the amount per truck. The
+AI's number saying it to a customer with no linked bot (`ready_amount_seat`) waits for stage 3b.

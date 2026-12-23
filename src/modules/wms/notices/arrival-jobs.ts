@@ -20,7 +20,7 @@ import {
   settleArrivalNotice,
 } from './arrival';
 import { emitArrivalStaffEvent, staffPendingNotices } from './arrival-staff';
-import { arrivalCleared, arrivalText } from './arrival-text';
+import { arrivalCleared, arrivalText, readyAmountText } from './arrival-text';
 import { NOTICE_ISSUED, NOTICE_RECEIVED, SKIP_CLIENT_CHANGED } from './client-claims';
 import {
   firstLotPhoto,
@@ -38,6 +38,7 @@ import {
   type Skip,
 } from './client-push';
 import { issuedFacts, receivedFacts } from './client-summary';
+import { claimReadyAmount, markReadyAmountTold, NOTICE_READY_AMOUNT, readyAmountFor, readyAmountSpoken } from './ready-amount';
 import { issuedText, pushLotName, receivedText } from './client-text';
 import { clientAskFacts, clientAskOffer, NOTICE_LOT_ASK, NOTICE_LOT_REASK } from '../receipts/client-confirm';
 import { askFits, askText } from '../receipts/client-confirm-text';
@@ -88,9 +89,10 @@ async function prepareArrival(notice: NoticeRow, client: ClientRow): Promise<Pre
   // 23:50 is told after midnight, and a queue held by a dead bot token drains
   // days later, and both printed a landing day that never happened.
   const landedOn = summary.landedAt ?? notice.createdAt;
+  const amountUsd = await arrivalAmount(notice);
   return {
     render: (locale) => {
-      const text = arrivalText(full, client.clientCode, locale, { cleared, date: landedOn });
+      const text = arrivalText(full, client.clientCode, locale, { cleared, date: landedOn, amountUsd });
       // The photograph was taken when the cargo was RECEIVED, in China; under
       // the arrival it must not read as a picture of its condition today
       // (judge CX-15), so the caption says so.
@@ -98,6 +100,39 @@ async function prepareArrival(notice: NoticeRow, client: ClientRow): Promise<Pre
     },
     keyboard: { lotId: lotIds[0] ?? null },
     photo: await firstLotPhoto(lotIds),
+    ...(amountUsd === null
+      ? // A price written while this push was on its way found it untold and
+        // left the amount to it; asked again now that it has gone.
+        { afterSent: async () => void (await claimReadyAmount(notice.clientId, notice.refId)) }
+      : { beforeSettled: () => markReadyAmountTold(notice.clientId, notice.refId) }),
+  };
+}
+
+/** The amount this arrival says, or null — a failed read never costs the customer the arrival. */
+async function arrivalAmount(notice: NoticeRow): Promise<number | null> {
+  try {
+    const { usd } = await readyAmountFor(notice.clientId, notice.refId);
+    return usd !== null && !(await readyAmountSpoken(notice.clientId, notice.refId)) ? usd : null;
+  } catch (err) {
+    logger.warn({ err, noticeId: notice.id }, 'the arrival’s amount was not read');
+    return null;
+  }
+}
+
+/** «💳 To'lov» on its own — the price came after the arrival was told (ready-amount.ts). */
+async function prepareReadyAmount(notice: NoticeRow, client: ClientRow): Promise<PreparedPush | Skip> {
+  const batch = await db.query.batches.findFirst({ where: (b, { eq: is }) => is(b.id, notice.refId) });
+  if (!batch) return { skip: 'batch_gone' };
+  // «Pay before you collect» is a sentence about cargo still at the counter.
+  const summary = await arrivedSummary(notice.clientId, notice.refId, batch.destWarehouseId);
+  if (!summary || summary.standing === 0) return { skip: 'nothing_landed' };
+  const amount = await readyAmountFor(notice.clientId, notice.refId);
+  if (amount.usd === null) return { skip: amount.why };
+  const { usd } = amount;
+  return {
+    render: (locale) => ({ text: readyAmountText(usd, client.clientCode, locale), caption: null }),
+    keyboard: { lotId: summary.lines[0]?.lotId ?? null },
+    photo: null,
   };
 }
 
@@ -208,6 +243,7 @@ const PREPARERS: Record<string, Preparer> = {
   [NOTICE_ISSUED]: prepareIssued,
   [NOTICE_LOT_ASK]: prepareLotAsk,
   [NOTICE_LOT_REASK]: prepareLotReask,
+  [NOTICE_READY_AMOUNT]: prepareReadyAmount,
 };
 
 /** The kinds this sweep claims — exactly the ones it can render. */
@@ -219,6 +255,7 @@ export const SWEPT_NOTICE_KINDS = Object.keys(PREPARERS);
  */
 type Delivery = ({ kind: 'skipped'; reason: string } | PushVerdict) & {
   askedTag?: string | null;
+  beforeSettled?: () => Promise<void>;
   afterSent?: () => Promise<void>;
 };
 
@@ -271,8 +308,21 @@ async function deliverNotice(notice: NoticeRow, now: Date, photos: PhotoBreaker)
   return {
     ...pushVerdict(results),
     askedTag: prepared.keyboard?.confirm?.tag ?? null,
+    ...(prepared.beforeSettled ? { beforeSettled: prepared.beforeSettled } : {}),
     ...(prepared.afterSent ? { afterSent: prepared.afterSent } : {}),
   };
+}
+
+/**
+ * A delivery, settled: what must stand BEFORE anybody can read this row as
+ * `sent` first, then the status, then what follows. Neither step throws.
+ */
+async function settleDelivered(notice: NoticeRow, delivery: Delivery): Promise<void> {
+  if (delivery.beforeSettled) {
+    await delivery.beforeSettled().catch((err) => logger.warn({ err, noticeId: notice.id }, 'before-settled step failed'));
+  }
+  await settleArrivalNotice(notice.id, 'sent', undefined, claimOf(notice));
+  await afterDelivered(notice, delivery);
 }
 
 /**
@@ -382,8 +432,7 @@ export async function sendDueArrivalNotices(now = new Date()): Promise<number> {
         await settleArrivalNotice(notice.id, 'skipped', delivery.reason, claimOf(notice));
         break;
       case 'sent':
-        await settleArrivalNotice(notice.id, 'sent', undefined, claimOf(notice));
-        await afterDelivered(notice, delivery);
+        await settleDelivered(notice, delivery);
         sent += 1;
         break;
       case 'failed':
@@ -410,8 +459,7 @@ export async function sendDueArrivalNotices(now = new Date()): Promise<number> {
          * until the token is fixed (judge REL-1).
          */
         if (delivery.delivered) {
-          await settleArrivalNotice(notice.id, 'sent', undefined, claimOf(notice));
-          await afterDelivered(notice, delivery);
+          await settleDelivered(notice, delivery);
           sent += 1;
         }
         await releaseNotices(due.slice(delivery.delivered ? i + 1 : i).map((row) => row.id));
