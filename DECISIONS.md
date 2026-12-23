@@ -11637,20 +11637,15 @@ of databases, and driven in Docker through a real terminal: interrupted, killed,
 20:59:50 finished at 21:00:10, found 21:00 already past and slept until tomorrow. And a copied dump beside the project was
 inside the Docker build context: `COPY . .` put the company into the migrate image and the build cache (`.dockerignore`).
 
-1928. **A filter answers with its own total, and the page's figures do not move.** The register's filter stood at the bottom of
-«Pul qayerga ketdi» and answered only with rows, so «how much went on rent in Tashkent» was an addition done by hand. It stands on
-top now and prints its own sum, count and split by kind (`spendFiltered`), read through `registerWhere` — the register's one
-predicate, so the total and the rows it opens cannot disagree. Moving every block with the filter was offered and refused by
-him (4.3): a «Jami xarajat» that changes with a select is a number nobody can quote.
-
-1929. **Money handed to a counterparty is not spending.** The truck taken on credit became an expense the day it was written;
-its payment is the same money leaving a second time as cash. So `partner-money.ts` is a block of its own, says so in words, and
-nothing in it joins «Jami xarajat» (his 4.2). A client who pays the firm directly is a third figure, not «given»: it never
-passed our kassa. The tests' oracles are two surfaces that existed before it — the cash flow's counterparty rows and
-`listPartners`' balances.
-**Clients are one line on the spending page.** Every client payment already has its register; a second list of them would be
-a second place to be wrong (his 4.1). The line leaves out what a client paid straight to a firm, because that money stands in
-the block above it.
+1928. **The home's «Yuk» is what still has to be shipped from China, and nothing else.** The card's headline was the cubic
+metres of every warehouse, Tashkent and Andijan included. His words (2026-12-22): «xtoyda turgan hali yuklanmagan yuklarni kub
+va kilos korinsin toshkentdagilar yokida toshkentga kelayotganlar kerak emas», then every ⭐. `chinaShelf` splits China's
+shelf by the carton's own status: `waiting` is the figure (a carton RESERVED by a plan is still on the floor, 3.1 a),
+`loading` is a row of its own that is drawn only while a truck is being loaded (3.2 a), and the two together are
+`cargoPipeline().cn`, so /dashboard and the home cannot disagree. A warehouse's line keeps the physical figure, a carton
+being loaded included, because it opens that warehouse's stock list and must equal it; the «Mashinaga ortilmoqda» row is
+the difference. The fill list on the home is China's alone (3.3 a); /dashboard keeps every warehouse and the whole
+journey. China is `warehouses.country`, so a new hub joins by data.
 
 1930. **A machine's word is DERIVED, so it is keyed by what it is derived from.** The owner wants the tarkib's Chinese name
 translated, checked by the AI and confirmed by nobody (his 5.1, 2026-12-22). Nobody confirming it means nobody owns it, so
@@ -11684,6 +11679,19 @@ prixod taken out the four totals are 0 — a SUM over an empty range turns round
 (`clientInvoicesOnTruck`), so cargo moved to another truck takes its paper along and nothing is ever copied. Its own
 attachment type, because «any file on the prixod» is the warehouse's carton photos too.
 
+1937. **The truck's history is read from what already records it, never written beside it.** «Lenta» could have been a table
+of events every door appends to; every door written since M3 would then be missing from it, and each new one could forget.
+`batchHistory` reads the truck's audit rows, its files, its cost entries and its prices, so a truck of last year has its
+history the day this deploys. A row nobody named draws nothing: a raw key in a sentence is worse than a missing line.
+
+1938. **A tab's money is asked for by the tab that owns the money.** The history could have asked one «may see money»
+question and been wrong for the VED or for the logist, who see the costs and not the prices. Each kind of line asks the door
+of the page it comes from.
+
+1939. **A file is as private as the narrowest tab that lists it.** Sellers have opened the truck card since 0150, and the
+attachment door let whoever opens the card read its files by address. His 1.1 a («sotuvchilar ko'rmaydi») would have hidden
+a list whose every entry was one URL away, so the read door and the upload door ask the tab's question now.
+
 ## Zavod reyslari planda (2026-12-22, migration 0156) — `docs/ZAVOD-PLANDA.md`
 
 (Numbered past the open pull requests, which hold #1917-#1938.)
@@ -11713,3 +11721,18 @@ otherwise strand the promise on a truck that is gone, and the next plan could no
 
 1947. **A void takes the costs' lock before it gives the planned cartons back.** `releaseReceipt` locks cartons, and a
 re-split holds the cost and writes onto the carton: the other order is a deadlock (`lockCostsTouchingLots`' own reason).
+
+1956. **A filter answers with its own total, and the page's figures do not move.** The register's filter stood at the bottom of
+«Pul qayerga ketdi» and answered only with rows, so «how much went on rent in Tashkent» was an addition done by hand. It stands on
+top now and prints its own sum, count and split by kind (`spendFiltered`), read through `registerWhere` — the register's one
+predicate, so the total and the rows it opens cannot disagree. Moving every block with the filter was offered and refused by
+him (4.3): a «Jami xarajat» that changes with a select is a number nobody can quote.
+
+1957. **Money handed to a counterparty is not spending.** The truck taken on credit became an expense the day it was written;
+its payment is the same money leaving a second time as cash. So `partner-money.ts` is a block of its own, says so in words, and
+nothing in it joins «Jami xarajat» (his 4.2). A client who pays the firm directly is a third figure, not «given»: it never
+passed our kassa. The tests' oracles are two surfaces that existed before it — the cash flow's counterparty rows and
+`listPartners`' balances.
+**Clients are one line on the spending page.** Every client payment already has its register; a second list of them would be
+a second place to be wrong (his 4.1). The line leaves out what a client paid straight to a firm, because that money stands in
+the block above it.

@@ -1,5 +1,24 @@
 # CHANGELOG
 
+## 2026-12-22 — Partiyada «Lenta»: tarix, fayllar va notelar bitta joyda
+
+So'rovingiz: «partiyada ichidagilar bojxona mashina degan joylar bor, shular qatoriga lenta qoshishimiz kerak … history …
+filelarni saqlashimiz uchun … note», javobingiz: «hammassi yulduzcha. ha sen taklifingni qosh».
+
+**Migratsiya bor: 0157.** Deploydan keyin son **158** bo'lishi va `/api/version` bugungi vaqtni ko'rsatishi kerak.
+
+- **Yangi «Lenta» bo'limi** — «Mashina» yonida.
+- **Note yozish.** Hech kimga xabar bormaydi, eslab qolish uchun. Javob kerak bo'lsa, «Ichidagilar»dagi «Savol-javob»
+  avvalgidek xabar yuboradi. Muhimini 📌 bilan tepaga qadab qo'yasiz. Yozgan odam va admin o'chiradi, kim o'chirgani
+  tarixda qoladi.
+- **Fayllar.** Partiyaning o'z fayllari, ostida mashinadagi prixodlarning fayllari — qayta yuklash kerak emas.
+  Mijozning o'z invoysi ham shu yerda chiqadi.
+- **Tarix.** Ochildi, yuklandi, jo'nadi, nomi, raqami yoki yo'nalishi o'zgardi, tushirildi, yopildi — kim va qachon. Eski
+  partiyalarda ham ko'rinadi. Xarajat va narx qatorlari faqat o'sha pulni hozir ham ko'radigan odamga chiqadi.
+- **Kim ko'radi:** ofis va shu mashinaning ikki skladi. Sotuvchi bo'limni ham, partiya fayllarini ham ko'rmaydi.
+
+Keyinroq: zavod reyslariga ham shunday «Lenta».
+
 ## 2026-12-22 — Tarkib xitoycha ham, «tax refund» so'z bilan, mijozning o'z invoysi
 
 So'rovingiz: 5, 6 va 8-bandlar. Javoblaringiz: xitoycha nomni tarjimon qiladi, AI tekshiradi, odam shart emas (5.1);
@@ -92,6 +111,22 @@ Hammasi **Pul → Sarflar** sahifasida («Buxgalteriya»da ham tugmasi bor):
   xarajat emas.
 - **Mijozlardan kelgan pul** bitta qatorda, to'lovlar ro'yxatiga ssilka bilan.
 - **Excel**da ikkita yangi varaq: kontragentlar va ularning pul yozuvlari.
+
+## 2026-12-22 — Bosh ekranda faqat Xitoyda turgan, yuklanmagan yuk
+
+So'rovingiz: «glavni ekranda yuk deb umumiy kuba turibti ushatda xtoyda turgan hali yuklanmagan yuklarni kub va kilos
+korinsin toshkentdagilar yokida toshkentga kelayotganlar kerak emas», javobingiz: «3 hammassi yulduzcha. ha sen
+taklifingni qosh».
+
+**Bu bandning o'z migratsiyasi yo'q.** Deploydan keyin `/api/version` bugungi vaqtni ko'rsatishi kerak.
+
+- **Katta raqam**: Xitoy skladlarida turgan, hali mashinaga ortilmagan yukning kubi va kilosi. Planga qo'yilgani ham
+  kiradi, chunki u hali skladda.
+- **«Mashinaga ortilmoqda»** alohida qatorda: mashinaga ortilgan, lekin mashina hali jo'namagan. Bunday yuk bo'lmasa,
+  qator chiqmaydi.
+- **Skladlar ro'yxatida faqat Xitoy skladlari.** Har birida kub, kilo va to'lganligi; bosilsa, o'sha skladning yuk
+  ro'yxati ochiladi. Bu raqam skladda turgan hamma yuk, ortilayotgani ham ichida.
+- Toshkent, Andijon va yo'ldagi yuk bu yerdan olindi. Ular «To'liq dashboard»da turibdi.
 
 ## 2026-12-22 — Zavod reyslari planda
 

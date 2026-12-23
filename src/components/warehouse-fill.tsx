@@ -48,6 +48,7 @@ export async function WarehouseFillRows({
   staleDays,
   canEditCapacity,
   layout = 'row',
+  toStock = false,
 }: {
   rows: WarehouseFillRow[];
   staleDays: number;
@@ -61,6 +62,12 @@ export async function WarehouseFillRows({
    * parts and leaves the bar nothing.
    */
   layout?: 'row' | 'stacked';
+  /**
+   * The owner's home (2026-12-22): kilos beside the cubes, and the line opens
+   * that warehouse's stock list. Stacked only — the one-line row has no room
+   * for a third figure at 360 px.
+   */
+  toStock?: boolean;
 }) {
   const t = await getTranslations('adminHome');
   return (
@@ -69,6 +76,7 @@ export async function WarehouseFillRows({
       staleDays={staleDays}
       canEditCapacity={canEditCapacity}
       layout={layout}
+      toStock={toStock}
       labels={{
         noCapacity: t('fillNoCapacity'),
         oldestTitle: t('oldestTitle'),
@@ -89,12 +97,14 @@ export function WarehouseFillView({
   staleDays,
   canEditCapacity,
   layout,
+  toStock = false,
   labels,
 }: {
   rows: WarehouseFillRow[];
   staleDays: number;
   canEditCapacity: boolean;
   layout: 'row' | 'stacked';
+  toStock?: boolean;
   labels: { noCapacity: string; oldestTitle: string; daysShort: string; oldestNote: string };
 }) {
   if (rows.length === 0) return <p className="text-xs text-ink-500">—</p>;
@@ -123,6 +133,7 @@ export function WarehouseFillView({
         const figure = (
           <span className={`shrink-0 whitespace-nowrap font-mono font-bold ${INK[tone]}`}>
             {row.occupiedM3} m³
+            {toStock ? ` · ${row.occupiedKg.toLocaleString('en-US')} kg` : ''}
             {row.pct !== null ? ` · ${row.pct}%` : ''}
           </span>
         );
@@ -138,12 +149,26 @@ export function WarehouseFillView({
         );
 
         if (layout === 'stacked') {
+          const head = 'flex items-baseline justify-between gap-2';
           return (
             <div key={row.code} className="space-y-1 text-xs" data-testid="wh-fill-row">
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="min-w-0 truncate font-mono text-sm font-extrabold">{row.code}</span>
-                {figure}
-              </div>
+              {toStock ? (
+                // Same cartons as the page it opens: /stock lists what stands
+                // in the warehouse, a carton being loaded included.
+                <Link
+                  href={`/stock?wh=${row.id}`}
+                  className={`${head} flex-wrap rounded-lg py-1 hover:bg-surface-sunken`}
+                  data-testid="wh-fill-stock"
+                >
+                  <span className="min-w-0 truncate font-mono text-sm font-extrabold">{row.code}</span>
+                  {figure}
+                </Link>
+              ) : (
+                <div className={head}>
+                  <span className="min-w-0 truncate font-mono text-sm font-extrabold">{row.code}</span>
+                  {figure}
+                </div>
+              )}
               <div className="flex min-w-0">{bar || noCapacity}</div>
               {ageMark && <div>{ageMark}</div>}
             </div>
