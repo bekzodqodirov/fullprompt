@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 /**
- * A won lead takes the prices the AI told on it to its deal (0161) — `calc-rekey.test.ts`'s sentence, one module over.
+ * A won lead takes the prices the AI told on it to its deal (0162) — `calc-rekey.test.ts`'s sentence, one module over.
  * The set is DERIVED from the schema: an `agent_*` table that starts carrying the card pair turns this red the day it
  * is added, and a table that means something else by the pair is excused here with its reason.
  */

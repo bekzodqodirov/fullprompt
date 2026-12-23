@@ -4,7 +4,7 @@
 
 So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil».
 
-**Migratsiya bor: 0161.** Deploydan keyin hisob **162** bo'lishi kerak. **tg-listen ham qayta qurilsin.**
+**Migratsiya bor: 0162.** Deploydan keyin hisob **163** bo'lishi kerak. **tg-listen ham qayta qurilsin.**
 
 ### Nima o'zgardi
 - **AI mijozga aytgan har bir narx saqlanadi.** Lid va bitim kartasida «AI aytgan narx» bloki: qancha, qachon, qachongacha
@@ -19,7 +19,7 @@ So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil».
   Qashqarda hozircha yuk qabul qilinmasligi o'zgarmadi.
 
 ### Deploydan keyin
-1. Zaxira oling va yangilang (`docs/UPDATE.md`), hisob 162 ekanini tekshiring.
+1. Zaxira oling va yangilang (`docs/UPDATE.md`), hisob 163 ekanini tekshiring.
 2. Suhbatlar → AI sotuvchi → Sozlamalar: «Aytilgan narx kartaga yozilsin», amal kuni (7), PDF, saqlanadigan farq (50 $).
 3. Boshqa raqamdan AI raqamiga narx so'rab yozing va kartadagi blokni ko'ring.
 4. Yoqmasa, kartaga yozish va PDF ni o'sha yerdan o'chiring.

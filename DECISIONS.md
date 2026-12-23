@@ -11968,7 +11968,7 @@ holds nothing — the pump ends it unsent, so the write says it again on the new
 packing list after the deploy is the proof. Persian and Chinese chats get no block until their words are approved. A
 workbook that lies about its unpacked size in the zip directory is bounded by the unzip library alone. Voice (2b) waits for
 the trial on 25 real notes (critic-stt.md §4).
-1997. **Stage 4 of the full AI seller: a price the AI tells has a memory (migration 0161 `agent_quotes`).** Until now a
+1997. **Stage 4 of the full AI seller: a price the AI tells has a memory (migration 0162 `agent_quotes`).** Until now a
 figure told to a customer lived only in the message. `agent_quotes` holds one row per price per reply — kind `truck` /
 `avia` / `calc` / `owner` (his 💵), the sum told, its anchor, until when it holds (`agent_quote_valid_days`, 7), and what
 became of it on the card (`written`, or `skip` in words). It is written by the after-sent job, AFTER Telegram accepted the

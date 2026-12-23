@@ -134,11 +134,11 @@ Verbatim: «3 HOZIRCHA qashqarda yuk qabul qilmaymiz / qolgani sen aytgandek».
 
 ---
 
-## 4.12 As built (2026-12-23, migration 0161, DECISIONS #1997-#2004) — overrides the sections above
+## 4.12 As built (2026-12-23, migration 0162, DECISIONS #1997-#2004) — overrides the sections above
 
 - P6 «Sana» (PR 163) and P7 (stage 1a) had shipped; Horgos follows Kashgar's column since PR 162 — so `resolveBands`,
   `calc/tariff-zones.ts`, `tariff_zone_follows`, the select on /admin/tarif and `agent_tariff_confirms` are NOT built.
-- K: `agent_quotes` (0161, probe `agentQuotesReady`), `quotes.ts` (ledger, pure verdict), four settings read by ONE
+- K: `agent_quotes` (0162, probe `agentQuotesReady`), `quotes.ts` (ledger, pure verdict), four settings read by ONE
   reader `readAgentQuoteRules`. P2: `quote-card.ts`, `offer-words.ts`, `quoteStep` in `after-sent.ts`. P3: `offer-file.ts`,
   part kind `file`, `insertFileRow`. P4: `told-low.ts`, act `honour_quote`, `keptPriceOf`. P5: the big-cargo signal carries
   the told price. P1: `origin.ts` (`pricedWesternZone`), REQUIRED `zone` in `estimate.ts`, policy `origin_address`, gate

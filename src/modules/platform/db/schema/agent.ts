@@ -921,7 +921,7 @@ export const agentActs = pgTable(
 );
 
 /**
- * What the AI told a customer as a price (0161, stage 4): one row per figure per reply. ONE home — `agent/quotes.ts`
+ * What the AI told a customer as a price (0162, stage 4): one row per figure per reply. ONE home — `agent/quotes.ts`
  * writes and reads it. The card pair is both or neither: a price told where no single card stands is remembered by the
  * chat. The once-index (draft, kind, request, figure) is an EXPRESSION index and lives in the migration alone.
  */
