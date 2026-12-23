@@ -137,14 +137,20 @@ test('whose the AI’s clients are: each choice pressed on its page is what /hod
     await page.goto('/suhbatlar/ai/egalik');
     await page.getByTestId(testid).check();
     await page.getByTestId('egalik-save').click();
-    // Saved: the page re-read the stored choice, so there is nothing left to save.
+    // «Saqlash» is grey WHILE it saves too, and a reload then cuts the save short: the choice opens again only once the
+    // answer is in, and a page that re-read what was stored has nothing left to save.
+    await expect(page.getByTestId('egalik-save')).toBeDisabled();
+    await expect(page.getByTestId(testid)).toBeEnabled();
     await expect(page.getByTestId('egalik-save')).toBeDisabled();
     await page.reload();
     await expect(page.getByTestId(testid)).toBeChecked();
   };
 
+  // The page opens on the last CLOSED month; m1's cargo came in this one (the Tashkent month, as the page counts it).
+  const thisMonth = new Date(Date.now() + 5 * 3_600_000).toISOString().slice(0, 7);
+
   await choose('egalik-pay-shown');
-  await page.goto('/hodimlar');
+  await page.goto(`/hodimlar?oy=${thisMonth}`);
   await expect(seatCard.getByTestId('staff-seat')).toBeVisible();
   await expect(seatCard.getByTestId('staff-kpi-seat')).toHaveText(
     new RegExp(`^(${before(ru.hodimlar.seatShown)}|${ru.hodimlar.seatShownOpen})`),
@@ -152,7 +158,7 @@ test('whose the AI’s clients are: each choice pressed on its page is what /hod
   await fits(page);
 
   await choose('egalik-mode-company');
-  await page.goto('/hodimlar');
+  await page.goto(`/hodimlar?oy=${thisMonth}`);
   await expect(seatCard.getByTestId('staff-kpi-seat')).toHaveText(ru.hodimlar.seatCompany);
   await fits(page);
 
