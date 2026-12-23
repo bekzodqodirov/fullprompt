@@ -1,0 +1,45 @@
+import { and, asc, eq, inArray } from 'drizzle-orm';
+import { db } from '../../platform/db/client';
+import { attachments, receipts } from '../../platform/db/schema';
+import { clientInvoicesOnTruck } from '../receipts/client-invoice';
+import { receiptsReadableBy } from '../receipts/read-door';
+import { batchLots } from './lots';
+
+/**
+ * The papers of the prixods aboard, for the «Lenta» tab's files: each prixod's own files, and the invoices of the
+ * clients who give their own (`clientInvoicesOnTruck`). Only the prixods this reader may open: a file's NAME often
+ * carries a client, and a link the attachment door refuses is worse than no line.
+ */
+export async function papersAboard(batchId: string, actor: Parameters<typeof receiptsReadableBy>[0]) {
+  const [lots, invoices] = await Promise.all([batchLots(batchId), clientInvoicesOnTruck(batchId)]);
+  const ownerOf = new Map(lots.map((lot) => [lot.receiptId, lot.marking ?? lot.clientCode ?? '?']));
+  const aboard = [...new Set([...ownerOf.keys(), ...invoices.map((row) => row.receiptId)])];
+  if (aboard.length === 0) return { receipts: [], clientInvoices: [] };
+  const rows = await db
+    .select({ id: receipts.id, warehouseId: receipts.warehouseId, number: receipts.number })
+    .from(receipts)
+    .where(inArray(receipts.id, aboard))
+    .orderBy(asc(receipts.number));
+  const readable = await receiptsReadableBy(actor, rows);
+  const open = rows.filter((row) => readable.has(row.id));
+  const files =
+    open.length === 0
+      ? []
+      : await db
+          .select({
+            id: attachments.id,
+            fileName: attachments.fileName,
+            contentType: attachments.contentType,
+            kind: attachments.kind,
+            receiptId: attachments.entityId,
+          })
+          .from(attachments)
+          .where(and(eq(attachments.entityType, 'receipt'), inArray(attachments.entityId, open.map((row) => row.id))))
+          .orderBy(asc(attachments.createdAt));
+  return {
+    receipts: open
+      .map((row) => ({ ...row, owner: ownerOf.get(row.id) ?? '?', files: files.filter((file) => file.receiptId === row.id) }))
+      .filter((row) => row.files.length > 0),
+    clientInvoices: invoices.filter((row) => readable.has(row.receiptId)),
+  };
+}

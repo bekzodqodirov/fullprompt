@@ -3358,6 +3358,33 @@ export const calcTariffLists = pgTable(
 );
 
 /**
+ * Notes about ONE truck — the «Lenta» tab (0157, docs/PARTIYA-LENTA.md). Written only by `wms/batches/notes.ts`. The id
+ * comes from the form (a repeated press is one note); a deletion keeps the row and hides the text.
+ */
+export const batchNotes = pgTable(
+  'batch_notes',
+  {
+    id: uuid('id').primaryKey(),
+    batchId: uuid('batch_id')
+      .notNull()
+      .references(() => batches.id, { onDelete: 'cascade' }),
+    body: text('body').notNull(),
+    pinnedAt: timestamp('pinned_at', { withTimezone: true }),
+    pinnedBy: uuid('pinned_by').references(() => users.id),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    deletedBy: uuid('deleted_by').references(() => users.id),
+  },
+  (t) => [
+    check('batch_notes_body_check', sql`length(btrim(${t.body})) BETWEEN 1 AND 4000`),
+    index('batch_notes_batch_idx').on(t.batchId, t.createdAt),
+  ],
+);
+
+/**
  * The groups a calculation is made of.
  *
  * A group carries what is genuinely per-CODE: the code, its rates, and the
