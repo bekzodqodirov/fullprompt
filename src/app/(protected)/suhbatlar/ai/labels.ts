@@ -58,6 +58,10 @@ export type AgentErrorCode =
   | 'sample_not_found'
   | 'sample_already'
   | 'sample_forbidden'
+  // Stage 3b's «Huquqlar» (rights-actions.ts).
+  | 'right_unknown'
+  | 'right_fixed'
+  | 'right_not_allowed'
   | DecideRefusal
   | AgentConfigRefusal
   | KbRefusal
@@ -123,6 +127,10 @@ export const ERROR_KEYS: Record<AgentErrorCode, string> = {
   sample_not_found: 'errors.sample_not_found',
   sample_already: 'errors.sample_already',
   sample_forbidden: 'errors.sample_forbidden',
+  // stage 3b (rights-actions.ts)
+  right_unknown: 'errors.right_unknown',
+  right_fixed: 'errors.right_fixed',
+  right_not_allowed: 'errors.right_not_allowed',
   // decideDraft / submitOwnText
   not_found: 'errors.not_found',
   not_account_holder: 'errors.not_account_holder',

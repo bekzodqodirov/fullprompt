@@ -30,6 +30,7 @@ import {
   JOB_AGENT_MORNING,
   JOB_AGENT_OWNER_ANSWER,
   JOB_AGENT_PRESS,
+  JOB_AGENT_REVIEW,
   JOB_AGENT_SAMPLE,
   JOB_AGENT_SWEEP,
   REDRAFT_ATTEMPT_BASE,
@@ -41,6 +42,7 @@ import {
   type AgentInboundJob,
   type AgentOwnerAnswerJob,
   type AgentPressJob,
+  type AgentReviewJob,
 } from './queues';
 
 /**
@@ -206,6 +208,19 @@ export async function registerAgentWorkers(boss: PgBoss): Promise<void> {
         logger.info({ draftId: job.data.draftId, outcome: out ?? 'not_claimed' }, '[agent] held press');
       } catch (err) {
         logger.error({ err, draftId: job.data.draftId }, '[agent] held press failed');
+      }
+    }
+  });
+  // Stage 3b: the separate checker reads what the machine wrote. It only WATCHES — nothing waits for it.
+  await boss.createQueue(JOB_AGENT_REVIEW);
+  await boss.work<AgentReviewJob>(JOB_AGENT_REVIEW, async (jobs) => {
+    const { reviewDraft } = await import('./shadow');
+    for (const job of jobs) {
+      try {
+        const outcome = await reviewDraft(job.data);
+        logger.info({ draftId: job.data.draftId, outcome }, '[agent] checker');
+      } catch (err) {
+        logger.error({ err, draftId: job.data.draftId }, '[agent] checker failed');
       }
     }
   });

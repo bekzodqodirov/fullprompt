@@ -40,6 +40,7 @@ import { chatOpenCases, holdingFor, liveHolding, queueHoldingLine, type HoldingD
 import { rememberRecord } from './record';
 import { AVIA_ADDRESS_ORDER, modelRecordOf, type ChatRecord, type ModelRecord } from './record-text';
 import { knownNamesFor } from './chat-names';
+import { queueReview } from './shadow';
 import { answerHoldsFigure, ownerPersonalOf } from './owner-answer';
 import type { AnswerMark, DraftPolicyJson, ForcedQuestion, NoteCode, SystemReplyReason } from './types';
 import { autoPlanFor, autoShapeOf, calcActArmed, pressNow, priceActArmed, queueHeldPress } from './auto-send';
@@ -720,6 +721,7 @@ async function writeReply(
   } else if (written.kind === 'written' && plan?.eligible === true && plan.dueAt) {
     await queueHeldPress(written.draftId, plan.digest, plan.dueAt, now());
   }
+  if (written.kind === 'written') await queueReview(written.draftId);
   return written;
 }
 

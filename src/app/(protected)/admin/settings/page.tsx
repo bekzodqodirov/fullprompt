@@ -43,6 +43,7 @@ const BAD_VALUE_TEXT: Partial<
     | 'badValueTurnParts'
     | 'badValuePercent'
     | 'badValueDay'
+    | 'badValueOwnPage'
   >
 > = {
   agent_no_contact_reasons: 'badValueReasons',

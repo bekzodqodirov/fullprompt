@@ -2,6 +2,7 @@ import { sql, type SQL } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
 import { approxMicroUsd } from '../../platform/ai/model';
 import { logger } from '../../platform/logger';
+import { agentGuardReady } from '../agent/config';
 
 /**
  * What the machine cost over a window — the evening summary's «🤖 AI» line
@@ -9,7 +10,8 @@ import { logger } from '../../platform/logger';
  *
  * THREE ledgers hold model usage and they know three different things, so
  * the reader is honest about each instead of printing one smaller number as
- * if it were the bill:
+ * if it were the bill (the reply checker's calls, 0160, count inside the
+ * salesman's own ledger):
  *
  *  · `ai_calc_passes` — the AI VED's calls, «Oldingi narx»'s 🤖, the Bojxona
  *    🤖 and the tarkib's file reading. The two PRESSED kinds freeze their
@@ -62,7 +64,7 @@ export type AiLedger = 'calc' | 'agent' | 'assistant';
 export interface AiSpend {
   /** The calculation side: AI VED, «Oldingi narx», Bojxona 🤖, the tarkib's file reading. */
   calc: AiSpendPart;
-  /** The AI sotuvchi. */
+  /** The AI sotuvchi, its separate checker included. */
   agent: AiSpendPart;
   /** The staff AI yordamchi (bot and /ai). */
   assistant: AiSpendPart;
@@ -169,6 +171,26 @@ async function calcPart(from: Date, to: Date): Promise<AiSpendPart> {
   return spendOf(groupsOf(rows));
 }
 
+/**
+ * The AI sotuvchi's separate checker (`agent_reviews`, 0160) — part of the AI sotuvchi's own bill, its exam included.
+ * Dollars are frozen on the row; one whose usage was never told (it timed out) is counted and unpriced.
+ */
+async function reviewGroups(from: Date, to: Date): Promise<SpendGroup[]> {
+  if (!(await agentGuardReady())) return [];
+  const rows = (await db.execute(sql`
+    SELECT NULL::text AS model,
+           count(*)::int AS calls,
+           coalesce(sum(cost_usd), 0)::float8 AS frozen_usd,
+           count(*) FILTER (WHERE cost_usd IS NULL)::int AS unrecorded,
+           0::int AS token_calls,
+           0::bigint AS input_tokens, 0::bigint AS output_tokens,
+           0::bigint AS cache_read_tokens, 0::bigint AS cache_write_tokens
+      FROM agent_reviews
+     WHERE ${inWindow(sql`created_at`, from, to)}
+  `)) as unknown as Row[];
+  return groupsOf(rows);
+}
+
 async function agentPart(from: Date, to: Date): Promise<AiSpendPart> {
   const spent = sql`(input_tokens + output_tokens + cache_read_tokens + cache_write_tokens)`;
   const rows = (await db.execute(sql`
@@ -186,7 +208,7 @@ async function agentPart(from: Date, to: Date): Promise<AiSpendPart> {
        AND (${spent} > 0 OR outcome = 'error')
      GROUP BY model
   `)) as unknown as Row[];
-  return spendOf(groupsOf(rows));
+  return spendOf([...groupsOf(rows), ...(await reviewGroups(from, to))]);
 }
 
 async function assistantPart(from: Date, to: Date): Promise<AiSpendPart> {
