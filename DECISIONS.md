@@ -11969,19 +11969,48 @@ packing list after the deploy is the proof. Persian and Chinese chats get no blo
 workbook that lies about its unpacked size in the zip directory is bounded by the unzip library alone. Voice (2b) waits for
 the trial on 25 real notes (critic-stt.md §4).
 
+## Stage 7 P3, P4 — the AI's number and its reserve (2026-12-23, migration 0161)
+
+1992. **A number's state is a fact refined by a word, and the word expires with the fact.** Telegram tells the listener
+that something is wrong and never until when: the last day is read by a person from @SpamBot. So `accountStateOf`
+(agent/account-state.ts, pure) starts from the pause (`tg_account_guard`) or the dead session and takes a person's word
+(`agent_accounts.state`) only when it was given AT OR AFTER the pause began — «Cheklangan» typed in May would otherwise
+describe the pause of September. `setAccountState` refuses a word about a number nothing is wrong with (`not_paused`),
+never pauses, clears or sends. `USER_DEACTIVATED` closes OUR number; `INPUT_USER_DEACTIVATED` is a customer who left.
+
+1993. **One message per person per trouble.** The pause's alarm carries the steps for the holder; `tellAccountState` adds
+the people who hold the phone (`seat_phone`), the pair, and `reserve_phone` once the number is closed, MINUS those the
+alarm already reached. Two new designation topics, no person named in code; empty falls back to the pair (#1816's rule).
+
+1994. **No row means today's behaviour.** 0161 inserts nothing: a number with no `agent_accounts` row is the main one and
+its ramp counts from `agent_config.started_at`. One migration behind, the alarms print the old words and the panels are not
+drawn. `dailySendCeiling` takes `rampPerDay` as REQUIRED: a number that takes over has no thirty days of its own to
+average, so it carries a figure a person chose (1..80, 20 by default) for its own fourteen days.
+
+1995. **The move to the reserve is written, tested and CLOSED** (`SEVERAL_SEATS_READY = false`, agent/accounts.ts). A
+conversation belongs to the account it was held on, while the code that hands a customer over and the one that asks «may the
+machine touch this chat» read one seat: moved today, the AI would answer an old customer from a number he does not know.
+Stage 1c opens it with a test over an old chat and a new one. A unit fence refuses any caller in `src` that passes the
+argument which opens it, and the page draws no button: it lists what stands before a move. Nothing moves by itself, ever.
+The move writes the ramp's start first and the roles last, so one that dies half way leaves a slow number, never a fast one,
+and `readReserve` never offers the AI's own account as its reserve.
+
+1996. **Stated, not built**: `write_first_off_until` has no reader yet (nothing writes first before stage 8); carrying a
+chat's record, language and mute to the new number, `seatUserIds()`, and one bot message to old customers come with the move.
+
 ## «💳 To'lov» when the cargo is ready (2026-12-23; stage 6 P3, his 25 b; no migration)
 
-1992. **The amount is said once per truck, by one of two doors.** `client_notices` kind `ready_amount`, keyed by the truck
+1997. **The amount is said once per truck, by one of two doors.** `client_notices` kind `ready_amount`, keyed by the truck
 (`wms/notices/ready-amount.ts`). The arrival push carries the line when the price is known, and writes the twin row
 `sent` BEFORE the arrival itself settles `sent`; the late door (`claimReadyAmount`, after `writeTruckCharges`' commit) asks
 for a `sent` arrival. So no moment exists at which both may speak. The gap the other way — a price written while an
 arrival WITHOUT the line is on its way — is closed by asking the late door again after the arrival has gone.
-1993. **Nothing is said while any of the client's cargo off that truck has no price** (`tripCoverageOn`). The plan said «the
+1998. **Nothing is said while any of the client's cargo off that truck has no price** (`tripCoverageOn`). The plan said «the
 code owes → say it»: an old $50 beside unpriced cargo reads as its bill and uses up the one time. The amount is the whole
 blocking debt (`blockingDebtOf`: balance less live deferrals), because that is what the counter names.
-1994. **The late message waits ten minutes and a SKIPPED row may be claimed again** (the plan said DO NOTHING). A mistyped
+1999. **The late message waits ten minutes and a SKIPPED row may be claimed again** (the plan said DO NOTHING). A mistyped
 price is voided and re-written within minutes; the amount is read at send time, a voided one is skipped as
 `nothing_owed`, and the corrected price must still be heard. A row that spoke, or is on its way, is never touched.
-1995. **Stated, not built.** Only the truck-price doors open the late message: a price on the client's ledger, on a deal or
+2000. **Stated, not built.** Only the truck-price doors open the late message: a price on the client's ledger, on a deal or
 moved onto the truck does not. Cargo that rides a second truck inside Uzbekistan can be told the amount per truck. The
 AI's number saying it to a customer with no linked bot (`ready_amount_seat`) waits for stage 3b.

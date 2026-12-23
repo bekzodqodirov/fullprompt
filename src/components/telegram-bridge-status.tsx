@@ -158,7 +158,7 @@ export async function TelegramBridgeStatus({
                     ⛔ {t('bridgePaused')}
                     {pause.pauseReason ? `: ${pause.pauseReason}` : ''}
                   </span>
-                  {mayClear(account.managerUserId) && <ClearPauseButton accountId={account.id} />}
+                  {mayClear(account.managerUserId) && <ClearPauseButton accountId={account.id} frozen={pause.pausedKind === 'frozen'} />}
                 </div>
               )}
             </div>

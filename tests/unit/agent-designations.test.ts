@@ -72,8 +72,8 @@ function migrationText(): string {
 }
 
 describe('the topics registry (§3.2)', () => {
-  it('stage 1a’s two topics, each with a label and a hint in all four bundles — nothing about people', () => {
-    expect(AGENT_TOPIC_KEYS).toEqual(['supervisor', 'big_cargo']);
+  it('stage 1a’s two topics and stage 7’s two phones, each with a label and a hint in all four bundles — nothing about people', () => {
+    expect(AGENT_TOPIC_KEYS).toEqual(['supervisor', 'big_cargo', 'seat_phone', 'reserve_phone']);
     for (const bundle of [uz, ru, en, zh] as unknown as { agentAi: Record<string, Record<string, string>> }[]) {
       for (const topic of AGENT_TOPIC_KEYS) {
         const [labelGroup, labelKey] = AGENT_TOPICS[topic].label.split('.') as [string, string];

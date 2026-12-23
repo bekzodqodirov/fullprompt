@@ -1,6 +1,7 @@
 import { sql, type SQL } from 'drizzle-orm';
 import { db, type Db, type Tx } from '../../platform/db/client';
 import { tashkentDay, tashkentDayStart } from '../../platform/time/tashkent';
+import { rampFor } from './account-ramp';
 import { AGENT_LIMITS, dailySendCeiling } from './limits';
 import { OUTBOX_UNSETTLED } from './outbox-parts';
 
@@ -128,12 +129,16 @@ export async function sendsToday(
   const [used] = await db.execute<{ n: number }>(sql`SELECT ${agentSendsSinceSql(sql`${managerUserId}`, dayStart)} AS n`);
   // His own average daily sends over the 30 days before the agent started (his Q11 ⭐).
   let ownAverage: number = dayCap;
-  if (startedAt) {
+  const ramp = await rampFor(managerUserId, startedAt);
+  if (ramp.startedAt && ramp.perDay === null) {
     const [own] = await db.execute<{ n: number }>(sql`
-      SELECT ${ownSendsBeforeStartSql(sql`${managerUserId}`, sql`${startedAt.toISOString()}::timestamptz`)} AS n`);
+      SELECT ${ownSendsBeforeStartSql(sql`${managerUserId}`, sql`${ramp.startedAt.toISOString()}::timestamptz`)} AS n`);
     ownAverage = Number(own?.n ?? 0) / OWN_SENDS_DAYS;
   }
-  return { used: Number(used?.n ?? 0), ceiling: dailySendCeiling({ startedAt, ownAverage, now, dayCap }) };
+  return {
+    used: Number(used?.n ?? 0),
+    ceiling: dailySendCeiling({ startedAt: ramp.startedAt, ownAverage, rampPerDay: ramp.perDay, now, dayCap }),
+  };
 }
 
 /** The days of his own sending the ramp averages over (his Q11 ⭐: the 30 days before the agent started). */

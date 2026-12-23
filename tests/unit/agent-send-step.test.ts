@@ -134,18 +134,18 @@ describe('the fuses (ban-11)', () => {
   it('ramps to his own average for 14 days, then to 80 (his Q11 ⭐)', () => {
     const started = new Date(now.getTime() - 3 * 86_400_000);
     const dayCap = AGENT_LIMITS.perDay;
-    expect(dailySendCeiling({ startedAt: started, ownAverage: 23.7, now, dayCap })).toBe(23);
-    expect(dailySendCeiling({ startedAt: started, ownAverage: 0, now, dayCap })).toBe(1);
-    expect(dailySendCeiling({ startedAt: started, ownAverage: 500, now, dayCap })).toBe(80);
-    expect(dailySendCeiling({ startedAt: new Date(now.getTime() - 15 * 86_400_000), ownAverage: 5, now, dayCap })).toBe(80);
-    expect(dailySendCeiling({ startedAt: null, ownAverage: 5, now, dayCap })).toBe(0);
+    expect(dailySendCeiling({ startedAt: started, ownAverage: 23.7, rampPerDay: null, now, dayCap })).toBe(23);
+    expect(dailySendCeiling({ startedAt: started, ownAverage: 0, rampPerDay: null, now, dayCap })).toBe(1);
+    expect(dailySendCeiling({ startedAt: started, ownAverage: 500, rampPerDay: null, now, dayCap })).toBe(80);
+    expect(dailySendCeiling({ startedAt: new Date(now.getTime() - 15 * 86_400_000), ownAverage: 5, rampPerDay: null, now, dayCap })).toBe(80);
+    expect(dailySendCeiling({ startedAt: null, ownAverage: 5, rampPerDay: null, now, dayCap })).toBe(0);
   });
 
   it('…to HIS day cap when he typed one (0148): the ramp tops out at it, and after the ramp it IS the ceiling', () => {
     const started = new Date(now.getTime() - 3 * 86_400_000);
-    expect(dailySendCeiling({ startedAt: started, ownAverage: 500, now, dayCap: 150 })).toBe(150);
-    expect(dailySendCeiling({ startedAt: started, ownAverage: 500, now, dayCap: 40 })).toBe(40);
-    expect(dailySendCeiling({ startedAt: new Date(now.getTime() - 15 * 86_400_000), ownAverage: 5, now, dayCap: 150 })).toBe(150);
+    expect(dailySendCeiling({ startedAt: started, ownAverage: 500, rampPerDay: null, now, dayCap: 150 })).toBe(150);
+    expect(dailySendCeiling({ startedAt: started, ownAverage: 500, rampPerDay: null, now, dayCap: 40 })).toBe(40);
+    expect(dailySendCeiling({ startedAt: new Date(now.getTime() - 15 * 86_400_000), ownAverage: 5, rampPerDay: null, now, dayCap: 150 })).toBe(150);
   });
 });
 
