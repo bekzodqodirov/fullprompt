@@ -156,8 +156,7 @@ export function AttachmentsPanel({
             <span key={item.id} className="relative inline-block">
               <a
                 href={`/api/attachments/${item.id}`}
-                target="_blank"
-                rel="noreferrer"
+                download
                 className="flex h-16 w-16 flex-col items-center justify-center rounded-lg bg-surface-sunken p-1 text-center text-2xl"
                 title={item.fileName}
               >

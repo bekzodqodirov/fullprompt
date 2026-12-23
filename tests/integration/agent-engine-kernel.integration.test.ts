@@ -47,7 +47,7 @@ import {
 
 /**
  * Stage 1b's kernel against a real database (docs/ai-toliq/qurish/STAGE-1B-1C.md §3, §4.2, §7 «agent-engine-kernel»):
- * what 0155 admits and refuses — each CHECK by its NAME, one violation per statement, so a refusal can only be the
+ * what 0159 admits and refuses — each CHECK by its NAME, one violation per statement, so a refusal can only be the
  * constraint the line names; the probe both ways and a server one migration behind; `openCase` (one open case per key
  * per chat, the fold, the money rule, a race of five); the act engine (`performAct` / `decideAct`: a double call is one
  * act, the ledger answers before any fact is judged again, the tap is compare-and-set — two taps at once run it once
@@ -301,7 +301,7 @@ afterAll(async () => {
   }
 });
 
-describe('0155 — the probe', () => {
+describe('0159 — the probe', () => {
   it('finds the engine on the pool and on a caller’s transaction', async () => {
     expect(await agentEngineReady()).toBe(true);
     __forgetAgentEngineReady();
@@ -337,7 +337,7 @@ describe('0155 — the probe', () => {
   });
 });
 
-describe('0155 — what the CHECKs admit and refuse (one violation per statement)', () => {
+describe('0159 — what the CHECKs admit and refuse (one violation per statement)', () => {
   it('agent_runs: the new trigger is admitted, the reserved ones too, «replay» never (his 14 c)', async () => {
     const run = (trigger: string, anchor: bigint | null) =>
       sql`INSERT INTO agent_runs (manager_user_id, peer_id, trigger, anchor_tg_message_id)

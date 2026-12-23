@@ -1,5 +1,7 @@
 import { guardBatchDocument } from '@/modules/wms/documents/route-guard';
 import { buildPackingXlsx } from '@/modules/wms/documents/ved-xlsx';
+import { contentDisposition } from '@/modules/platform/files/disposition';
+import { batchFileName } from '@/modules/wms/documents/file-name';
 
 /** Packing list draft XLSX (W6). */
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -13,7 +15,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   return new Response(new Uint8Array(buffer), {
     headers: {
       'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      'content-disposition': 'attachment; filename="packing-list-draft.xlsx"',
+      'content-disposition': contentDisposition(await batchFileName(id, 'packing list', 'xlsx'), false),
     },
   });
 }

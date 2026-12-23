@@ -72,6 +72,10 @@ export async function TruckCard({ card }: { card: BoardTruck }) {
 
   // ONE box count per card (§3), chosen by `cargoLineOf` (a table test).
   const line = cargoLineOf({ ...card, awaitingUnload: card.road?.awaitingUnload ?? null });
+  // What the plan still waits for: from another truck, from a factory.
+  const owed = (l: { road: number; factory: number }) =>
+    (l.road > 0 ? ` · 🚚 ${tb('roadOwed', { n: l.road })}` : '') +
+    (l.factory > 0 ? ` · 🏭 ${tb('factoryOwed', { n: l.factory })}` : '');
   const cargo = (() => {
     if (!line) return null;
     switch (line.kind) {
@@ -81,7 +85,7 @@ export async function TruckCard({ card }: { card: BoardTruck }) {
         return tb('loadedNoPlan', { boxes: line.loaded.boxes, cargo: measureLine(line.loaded.m3, line.loaded.kg) });
       case 'plan': {
         const text = tb('plan', { boxes: line.planned.boxes, cargo: measureLine(line.planned.m3, line.planned.kg) });
-        return line.road > 0 ? `${text} · 🚚 ${tb('roadOwed', { n: line.road })}` : text;
+        return text + owed(line);
       }
       case 'loaded': {
         const text = tb('loaded', {
@@ -92,8 +96,7 @@ export async function TruckCard({ card }: { card: BoardTruck }) {
           kga: Math.round(line.loaded.kg),
           kgb: Math.round(line.planned.kg),
         });
-        if (line.road > 0) return `${text} · 🚚 ${tb('roadOwed', { n: line.road })}`;
-        return line.all ? `${text} · ${tb('loadedAll')}` : text;
+        return line.all ? `${text} · ${tb('loadedAll')}` : text + owed(line);
       }
       case 'rode':
         return tb('rode', { boxes: line.rode.boxes, cargo: measureLine(line.rode.m3, line.rode.kg) });

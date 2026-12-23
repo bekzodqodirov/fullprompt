@@ -278,6 +278,17 @@ describe('the card (leak-3)', () => {
     expect(text).not.toContain('xabar 0 ');
   });
 
+  it('…and never through an emoji of his: jsonb refuses half of one, and the reply was lost with its card', () => {
+    // Pairs from the first character on, and the same one character later: wherever the cut stands, it halves one of the two.
+    for (const shift of ['', 'x']) {
+      const text = agentCardText({ ...card, customerLines: [`${shift}${'🙂'.repeat(2500)}`] });
+      expect(text).toContain('qisqartirildi');
+      expect(text).toContain(`${shift}🙂`);
+      expect(text.length).toBeLessThanOrEqual(3900);
+      expect(text.isWellFormed()).toBe(true);
+    }
+  });
+
   it('refuses a card whose fixed part cannot be shown whole', () => {
     expect(() => agentCardText({ ...card, reply: 'R'.repeat(3800) })).toThrow(CardTooLong);
   });

@@ -82,6 +82,7 @@ const TRAPS = `Правила этой базы — запрос, который
 - Аннулированные строки исключай ВСЕГДА: cost_entries.voided_at IS NULL, client_transactions.voided_at IS NULL, partner_transactions.voided_at IS NULL.
 - client_transactions.type: charge и refund поднимают долг, payment и compensation снижают, fx_diff — курсовая разница со своим знаком; выручка = charge − compensation (компенсация за потерянный груз, денег не двигает; receipt_id — приход потерянного груза).
 - Что ехало в машине (batches) — через box_movements (ref_type='batch', ref_id=batches.id, cause='batch_departed'), НИКОГДА через boxes.current_batch_id: разгрузка обнуляет его, у прибывшей машины он пуст.
+- handovers — нажатия «выдать»; какие коробки выданы — box_movements (ref_type='handover', ref_id=handovers.id, cause='issued'), КРОМЕ отменённых: более поздняя запись (больший id) той же коробки с тем же ref_id и cause='issue_returned' (вернули на склад) или 'issue_swapped' (в учёте указали не ту коробку) означает, что она не выдана.
 - leads/deals: справочники стадий lead_stages/deal_stages несут kind ('open'/'won'/'lost'); created_at — когда обратился, closed_at — когда решили; месяц продаж считают по closed_at.
 - numeric приходит СТРОКОЙ — приводи ::numeric при арифметике в выводе не нужно, но сравнивай числа в SQL, не в голове.
 - users и lead_sources: выбирай ТОЛЬКО именованные колонки (SELECT * там запрещён правами).

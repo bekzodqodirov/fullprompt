@@ -18,7 +18,7 @@ export interface TranslationHit {
 }
 
 interface TranslationProvider {
-  translate(zh: string): Promise<string | null>;
+  translate(text: string, from: 'zh' | 'ru', to: 'zh' | 'ru'): Promise<string | null>;
 }
 
 async function fetchJson(url: string, init: RequestInit, timeoutMs = 3500): Promise<unknown> {
@@ -39,14 +39,14 @@ async function fetchJson(url: string, init: RequestInit, timeoutMs = 3500): Prom
 class LibreTranslateProvider implements TranslationProvider {
   constructor(private readonly url: string) {}
 
-  async translate(zh: string): Promise<string | null> {
+  async translate(text: string, from: 'zh' | 'ru', to: 'zh' | 'ru'): Promise<string | null> {
     const data = (await fetchJson(this.url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        q: zh,
-        source: 'zh',
-        target: 'ru',
+        q: text,
+        source: from,
+        target: to,
         format: 'text',
         ...(process.env.TRANSLATE_API_KEY ? { api_key: process.env.TRANSLATE_API_KEY } : {}),
       }),
@@ -55,17 +55,19 @@ class LibreTranslateProvider implements TranslationProvider {
   }
 }
 
+const MYMEMORY_LANG = { zh: 'zh-CN', ru: 'ru-RU' } as const;
+
 /** MyMemory — free keyless fallback; keeps translation alive when the public LibreTranslate instance is rate-limited. */
 class MyMemoryProvider implements TranslationProvider {
-  async translate(zh: string): Promise<string | null> {
+  async translate(text: string, from: 'zh' | 'ru', to: 'zh' | 'ru'): Promise<string | null> {
     const data = (await fetchJson(
-      `https://api.mymemory.translated.net/get?q=${encodeURIComponent(zh)}&langpair=zh-CN|ru-RU`,
+      `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${MYMEMORY_LANG[from]}|${MYMEMORY_LANG[to]}`,
       { method: 'GET' },
     )) as { responseData?: { translatedText?: string } } | null;
-    const text = data?.responseData?.translatedText?.trim();
+    const answer = data?.responseData?.translatedText?.trim();
     // MyMemory sometimes echoes the source or returns upper-cased noise on failure.
-    if (!text || text === zh || /NO QUERY|INVALID/i.test(text)) return null;
-    return text;
+    if (!answer || answer === text || /NO QUERY|INVALID/i.test(answer)) return null;
+    return answer;
   }
 }
 
@@ -106,7 +108,7 @@ export async function translateZh(zh: string): Promise<TranslationHit> {
   // 3. Provider chain — first answer wins, cached as unverified
   for (const provider of getProviders()) {
     try {
-      const ru = await provider.translate(trimmed);
+      const ru = await provider.translate(trimmed, 'zh', 'ru');
       if (ru) {
         await db
           .insert(productDictionary)
@@ -122,6 +124,41 @@ export async function translateZh(zh: string): Promise<TranslationHit> {
     }
   }
   return { ru: null, source: 'none' };
+}
+
+/** Has this text a Chinese character in it? */
+export function hasChinese(text: string): boolean {
+  return /\p{Script=Han}/u.test(text);
+}
+
+/**
+ * The same translator turned round, ru→zh (the owner's 5.1, 2026-12-22:
+ * «hozirgi xitoychani ruschaga qilayotgan, faqat teskari usulda»): a pair the
+ * warehouse's own dictionary already holds — a verified one first — else the
+ * provider chain. No fuzzy hit: «мышь» 0.4-similar to «мышьяк» is a poison on
+ * a packing list. Nothing is cached here: the dictionary is keyed by the
+ * CHINESE word and feeds the receive wizard's suggestions, where a machine's
+ * Chinese has no business. An answer with no Chinese character in it is no
+ * translation. Never throws.
+ */
+export async function translateRuToZh(name: string): Promise<string | null> {
+  const trimmed = name.trim();
+  if (!trimmed) return null;
+  try {
+    const [known] = (await db.execute(sql`
+      SELECT zh FROM product_dictionary
+       WHERE lower(btrim(ru)) = lower(${trimmed})
+       ORDER BY verified DESC, usage_count DESC, zh LIMIT 1
+    `)) as unknown as { zh: string }[];
+    if (known && hasChinese(known.zh)) return known.zh.trim();
+    for (const provider of getProviders()) {
+      const zh = await provider.translate(trimmed, 'ru', 'zh');
+      if (zh && hasChinese(zh)) return zh;
+    }
+  } catch (err) {
+    logger.warn({ err }, 'ru→zh translation failed');
+  }
+  return null;
 }
 
 /** Autocomplete for the zh input (most-used first). */

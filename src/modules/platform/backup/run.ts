@@ -21,7 +21,7 @@ export type DumpSource = 'own' | 'compose';
 
 /** Both naming schemes: the app writes gsr-YYYY-MM-DD, ops/backup.sh writes
  *  gsr-YYYYMMDD-HHMMSS. They share a volume, so both land in one directory. */
-const DUMP_NAME = /^gsr-[\d-]+\.dump$/;
+export const DUMP_NAME = /^gsr-[\d-]+\.dump$/;
 
 /** How old a dump taken by somebody else may be and still be tonight's. */
 const ADOPT_MAX_AGE_MS = 26 * 3600 * 1000;

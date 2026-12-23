@@ -42,6 +42,7 @@ import { AUTO_BAD_DISARMED_TOAST, AUTO_BAD_TOAST, AUTO_BAD_WHY, AUTO_STOPPED_TOA
 import {
   AUTO_RECLAIM_MS,
   autoFeedback,
+  autoPlanFor,
   autoStepDownOnBlock,
   recordAutoVerdictInTx,
   stopAutoForEdit,
@@ -96,6 +97,7 @@ import { SITE_TARIFF } from '@/modules/wms/agent/site-estimate';
 import { tashkentDay } from '@/modules/platform/time/tashkent';
 import { EXCLUSION_SENTENCE } from '@/modules/wms/agent/policy';
 import { SEED_FACTS } from '@/modules/wms/agent/seed-kb';
+import { inItsHour } from '../fixtures/story-clock';
 
 /**
  * A seam in the press (fix pass A): `sendWindowFor` is asked by the gate's facts AND by `decideDraft` before its
@@ -664,6 +666,29 @@ describe('a person on the card', () => {
     expect(await submitOwnText(actorOf(ownerId), d.id, 'Ha, olib kelamiz. Yukingiz nima?', { actorId: ownerId })).toMatchObject({ ok: true });
     expect(await verdictOf(d.id)).toMatchObject({ state: 'stopped', outcome: 'owner_edit', stoppedBy: ownerId });
     expect(await pressDueAutos(DUE)).toBe(0);
+  });
+
+  it('his own words were waiting for his ✅ when the customer wrote again: the AI’s reply never goes by itself, nor the one after it — until he decides a card (third check, P3)', async () => {
+    const d = await drafted();
+    expect(await submitOwnText(actorOf(ownerId), d.id, 'Ha, olib kelamiz. Yukingiz nima?', { actorId: ownerId })).toMatchObject({ ok: true });
+
+    const next = await drafted();
+    expect((await db.select().from(agentDrafts).where(eq(agentDrafts.id, d.id)))[0]!.status).toBe('superseded');
+    // The same reply in a chat nobody had written in counts down (the first test above): the loss alone holds it.
+    expect(await verdictOf(next.id)).toMatchObject({ eligible: false, reasons: ['notes'], state: null, dueAt: null });
+    expect(await pressDueAutos(DUE)).toBe(0);
+
+    const third = await drafted();
+    expect(await verdictOf(third.id)).toMatchObject({ eligible: false, reasons: ['notes'], state: null, dueAt: null });
+    expect(await agentSweep(new Date(DUE.getTime() + 60_000))).toMatchObject({ autoPressed: 0 });
+    // What the customer got of all this: nothing.
+    expect(await db.select().from(agentOutbox).where(eq(agentOutbox.peerId, PEER))).toEqual([]);
+
+    // He has seen it and decided: the layer is itself again.
+    expect(await decideDraft(actorOf(ownerId), third.id, 'reject', {}, { actorId: ownerId })).toMatchObject({ ok: true });
+    const after = await drafted();
+    expect(await verdictOf(after.id)).toMatchObject({ eligible: true, reasons: [], state: 'waiting' });
+    expect(await pressDueAutos(DUE)).toBe(1);
   });
 
   it('a colleague’s press is not his decision — it stops nothing', async () => {
@@ -1568,7 +1593,11 @@ describe('fix pass B — what he sees and presses (C1 C6 C7 C9 C10)', () => {
   it('C1: the page’s ✏️ button asks the server first and opens its box only on «ok» (agent-ui wire)', () => {
     const ui = readFileSync('src/app/(protected)/suhbatlar/ai/agent-ui.tsx', 'utf8');
     const edit = ui.slice(ui.indexOf('data-testid="agent-edit"'), ui.indexOf('data-testid="agent-reject"'));
-    expect(edit).toMatch(/run\(\(\) => agentEditOpenAction\(draftId\), \(\) => setEditing\(true\)\)/u);
+    // The box is opened by the server's «ok» alone — on the card's words as the server read them — and its closing
+    // tells the server too: the half hour it held the reply for is over (review F2a).
+    expect(edit).toMatch(/run\(\s*\(\) => agentEditOpenAction\(draftId\),\s*\(res\) => \{[^}]*setEditing\(true\);\s*\}/u);
+    expect(edit.match(/setEditing\(true\)/gu)).toHaveLength(1);
+    expect(edit).toMatch(/setEditing\(false\);\s*run\(\(\) => agentEditCloseAction\(draftId\)\);/u);
     expect(edit).not.toMatch(/setEditing\(\(was\) => !was\)/u);
     const actions = readFileSync('src/modules/wms/agent/web-actions.ts', 'utf8');
     const open = actions.slice(actions.indexOf('export async function agentEditOpenAction'));
@@ -2189,7 +2218,7 @@ describe('the final check — the chat he took, and the card that never rang', (
       .onConflictDoUpdate({ target: [agentConversations.managerUserId, agentConversations.peerId], set: { ...patch, updatedAt: new Date() } });
   }
 
-  it('🙋 pressed while the next reply is being drafted: that reply never counts down — an ordinary card, nothing pressed', async () => {
+  it('🙋 pressed while the next reply is being drafted: it is not written into the chat he took, and nothing is pressed', async () => {
     const a = await drafted();
     expect(await verdictOf(a.id)).toMatchObject({ state: 'waiting' });
     const t1 = new Date(T0.getTime() + 10_000);
@@ -2203,17 +2232,18 @@ describe('the final check — the chat he took, and the card that never rang', (
     }) as CallModel;
     const out = await handleInbound(job(anchor), { callModel: model, now: () => t1 });
     expect(toast).toMatch(/^🙋 Suhbat 24 soat sizniki/u);
-    expect(out, JSON.stringify(out)).toMatchObject({ outcome: 'draft' });
-    const c = (out as { draftId: string }).draftId;
-    await shownAt(c, t1);
-    // Refused at the scheduling: the chat is his — the card is ordinary from its first second.
-    expect(await verdictOf(c)).toMatchObject({ eligible: false, state: null, dueAt: null, reasons: ['human_active'] });
-    const p = await payloadOf(c);
-    expect(p.autoAt ?? null).toBeNull();
-    expect(keys(p).flat()).not.toContain('⏸ To‘xtat');
+    // DELIBERATE EDIT (stage 1b, the review of the fixes, ENG-4): the reply used to be written all the same, one more live
+    // card about a chat already in a person's hands. The run looks once more before it writes, and the customer's line
+    // gets what a line that came after the press gets.
+    expect(out, JSON.stringify(out)).toEqual({ outcome: 'stood_down', reason: 'human_active' });
+    const chat = await db.select().from(agentDrafts).where(and(eq(agentDrafts.managerUserId, ownerId), eq(agentDrafts.peerId, PEER)));
+    expect(chat.map((d) => [d.id, d.status])).toEqual([[a.id, 'taken_over']]);
     expect(await pressDueAutos(new Date(t1.getTime() + HOLD_MS + 1_000))).toBe(0);
-    expect(await outboxOf(c)).toBeNull();
-    expect(await draftStatus(c)).toBe('pending');
+    expect(await outboxOf(a.id)).toBeNull();
+    // A card some other door still writes into it (the VED's price, for him to pass on) counts down for nobody: refused
+    // at the scheduling, before a second of it has run.
+    const plan = await autoPlanFor({ draft: { ...chat[0]!, status: 'pending' }, tools: [], now: t1 });
+    expect(plan).toMatchObject({ eligible: false, reasons: ['human_active'], dueAt: null });
   });
 
   it('a takeover or a mute written after the scheduling: the press is refused afresh, in words — nothing queued', async () => {
@@ -2995,6 +3025,9 @@ describe('the price that goes by itself — the figure still stands (0148, spec 
       const first = await drafted();
       const r = await decideDraft(actorOf(ownerId), first.id, 'send', { digest: await cardDigestOf(first.id) }, { actorId: ownerId });
       expect(r, JSON.stringify(r)).toMatchObject({ ok: true });
+      // «Today» is `T0`'s: pressed under the real clock between 22:00 and midnight the row is born held for the morning,
+      // and the day it is counted in is the one it leaves in (today.ts).
+      await db.update(agentOutbox).set({ queuedAt: T0, nextStepAt: T0, releaseAt: null }).where(eq(agentOutbox.draftId, first.id));
     }
 
     it('his ✅: a typed cap of 1 and one AI send today → `budget_spent`, nothing queued — and with the box empty the same ✅ goes', async () => {
@@ -3002,7 +3035,9 @@ describe('the price that goes by itself — the figure still stands (0148, spec 
       await oneSendToday();
       const second = await drafted({ peer: PEER2 });
       const digest = await cardDigestOf(second.id);
-      expect(await decideDraft(actorOf(ownerId), second.id, 'send', { digest }, { actorId: ownerId })).toEqual({ ok: false, code: 'budget_spent' });
+      // Pressed in the day whose count it is: at 23:00 the same press asks the morning's room, and says so by its own word.
+      const pressed = await inItsHour(T0, () => decideDraft(actorOf(ownerId), second.id, 'send', { digest }, { actorId: ownerId }));
+      expect(pressed).toEqual({ ok: false, code: 'budget_spent' });
       expect(await outboxOf(second.id)).toBeNull();
       await dayCap(null);
       expect(await decideDraft(actorOf(ownerId), second.id, 'send', { digest }, { actorId: ownerId })).toMatchObject({ ok: true });

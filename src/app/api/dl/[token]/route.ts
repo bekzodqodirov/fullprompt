@@ -1,3 +1,4 @@
+import { asDownload } from '@/modules/platform/files/disposition';
 import { logger } from '@/modules/platform/logger';
 import {
   DELEGATED_USER_HEADER,
@@ -64,6 +65,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ toke
   for (const name of PASSED) {
     const value = upstream.headers.get(name);
     if (value) headers.set(name, value);
+  }
+  // A download link downloads. Several file routes answer `inline` (a PDF, a
+  // picture), which a webview that ignores the `download` attribute would open
+  // over the screen; a refusal keeps its own headers, so it is read, not saved.
+  if (upstream.ok) {
+    headers.set('content-disposition', asDownload(upstream.headers.get('content-disposition')));
   }
   // A link is single-person and short-lived: no shared cache may keep its bytes.
   headers.set('cache-control', 'private, no-store');

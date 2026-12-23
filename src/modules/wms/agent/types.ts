@@ -141,11 +141,20 @@ export interface DraftPolicyJson {
    */
   forcedQuestion?: ForcedQuestion;
   /**
-   * «✏️ O‘zgartirish» pressed in the bot: WHO is changing the words, and until when his press holds the draft for him
-   * (ISO; hand.ts — the bot's own wait, half an hour). Read only while the draft is `editing`. Absent on one opened
-   * before stage 1b: then nobody is held, as before.
+   * «✏️ O‘zgartirish» pressed: WHO is changing the words, and until when his press holds the draft for him (ISO;
+   * hand.ts — the bot's own wait, half an hour). `on: 'page'`: the box is open on the AI page, so the bot waits for
+   * no text and no line may send them to it. Read only while the draft is `editing`. Absent on one opened before stage
+   * 1b: then nobody is held, as before.
    */
-  editing?: { by: string; until: string };
+  editing?: { by: string; until: string; on?: 'page' };
+  /**
+   * Whose words the draft holds now: a person typed them — ✏️ in the bot, the page's box, a 💵 price — `by` whom and
+   * when (ISO). Written in the statement that places the words (decide `submitOwnText`, calc-loop
+   * `priceDraftFromText`), read through hand.ts `placedWords` alone: the AI's number has two people, and until this
+   * mark only the audit log knew which of them a card was quoting. Absent = the AI's own words, or a person's from
+   * before the mark: those name nobody and hold nobody.
+   */
+  ownText?: { by: string; at: string };
   /**
    * «✍️ Savolga javob» pressed: the draft is `editing`, waiting for his answer from `since` until `until` (ISO) —
    * §2.2. An `ownerAnswer` older than `since` belongs to an earlier press. `by`: who pressed (stage 1b — the AI's
@@ -207,6 +216,40 @@ export interface DraftPolicyJson {
    * — every draft written before 1b, and every one-message turn after it.
    */
   parts?: TurnPart[];
+  /**
+   * Since when this customer has waited for a PERSON (ISO): the first card nobody answered, when this draft only took
+   * its place because he wrote again. The deputy's fifteen minutes are the customer's (escalate.ts), and counted from
+   * each draft's own writing they began anew with every «Alo?». Written by `createDraft` alone. Absent = his wait began
+   * with this card.
+   */
+  waitingSince?: string;
+  /**
+   * What a PERSON had placed on the card this draft took the place of, and what never reached the customer (third
+   * check, P3): whose it was (null — placed before anybody recorded it), their words or their 💵, and the text. Each
+   * copy says it to its own reader (card-io `notesOf`), and it goes on to the next card the machine writes until a
+   * person decides one (drafts `lostWordsOf`). Written by `createDraft` alone.
+   */
+  lostWords?: { by: string | null; kind: 'words' | 'price'; text: string };
+  /**
+   * The line whose question this reply answers (a Telegram message id), once the reply's anchor has moved past it
+   * (third check, R1 — waiting-reply.ts `moveWaitingReply`: the customer wrote on, and the run that read it found
+   * nothing to answer). An edit or a deletion of THAT line still ends the reply, however far the chat has been read
+   * since (decide `chatMoved`, outbox-store `chatFacts`). Absent = the anchor itself is the question.
+   */
+  asked?: string;
+  /**
+   * This reply's forced question for the flight's address was the CUSTOMER's own (third check, D3; run `withAviaRule`,
+   * `withStandingAvia`): he asked where to send the cargo, and the reply under the question only promises the address. So
+   * a bare ✅ — the words as they stand — does not answer it (record `standingAviaQuestion`). Absent: nobody asked — a
+   * flight merely quoted — and his ✅ on that card is the end of the question.
+   */
+  aviaOwed?: true;
+  /**
+   * The flight's address is still waited for by this customer while this reply goes by itself (third check, D1; run
+   * `withStandingAvia`): the question in its own words, since when (ISO), and whether the customer asked it (`aviaOwed` of
+   * the card that did). It holds nothing back; the card says it (card-io) and the pair are reminded (avia-waits.ts).
+   */
+  aviaWaits?: { question: string; since: string; owed: boolean };
 }
 
 /**
@@ -262,6 +305,10 @@ export const NOTE_CODES = [
   'calc_file',
   /** calc-loop — his 💵 price draft: the price goes to the customer only, nothing to the deal card. */
   'price_only_customer',
+  /** drafts `createDraft` — the card took the place of words or a price a person had placed, and they did not go. */
+  'own_words_replaced',
+  /** auto-send `autoPlanFor` — the reply made of his ✍️ answer waits for a ✅: the customer wrote on meanwhile. */
+  'answer_stale',
 ] as const;
 
 export type NoteCode = (typeof NOTE_CODES)[number];

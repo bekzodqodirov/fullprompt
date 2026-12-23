@@ -168,14 +168,6 @@ export const NAV: NavGroupSpec[] = [
         primary: 5,
       },
       {
-        // Phase 6: the deciders' queue for "may I issue to this debtor".
-        href: '/approvals',
-        labelKey: 'approvalsTitle',
-        namespace: 'issue',
-        icon: 'check',
-        permissions: ['finance.debt_override'],
-      },
-      {
         href: '/crates',
         labelKey: 'title',
         namespace: 'crates',
@@ -584,7 +576,7 @@ export const MENU_BY_ROLE: Record<string, string[]> = {
   logist: [
     '/', '/bugun', '/kalendar', '/bitimlar', '/plans', '/batches', '/arrivals', '/trucks', '/receive',
     '/zavod', '/map', '/stock', '/receipts', '/admin/clients', '/dashboard', '/reports',
-    '/suhbatlar', '/approvals', '/ai', '/zametkalar',
+    '/suhbatlar', '/ai', '/zametkalar',
   ],
   // Customs papers hang off the batch; the rest is reference. The deal board
   // is here because recalculating a job the client was mis-quoted for is a VED
@@ -607,7 +599,7 @@ export const MENU_BY_ROLE: Record<string, string[]> = {
   // and /stock already answer faster than a model would.
   sales_manager: [
     '/', '/bugun', '/kalendar', '/bitimlar', '/crm', '/suhbatlar', '/my-clients',
-    '/finance', '/pipeline', '/arrivals', '/approvals', '/ai',
+    '/finance', '/pipeline', '/arrivals', '/ai',
     // What they earned. It is the one screen on this list that is about them
     // rather than about a customer.
     '/upsale',
@@ -626,7 +618,7 @@ export const MENU_BY_ROLE: Record<string, string[]> = {
   ],
   accountant: [
     '/', '/bugun', '/kalendar', '/accounting', '/accounting/expenses', '/finance', '/kontragentlar', '/reports',
-    '/dashboard', '/receipts', '/stock', '/approvals', '/ai',
+    '/dashboard', '/receipts', '/stock', '/ai',
     // They pay the factory truck, on its card (0100).
     '/zavod',
     // They are the one who pays it (law 4).

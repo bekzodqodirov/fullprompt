@@ -1,9 +1,10 @@
-import { and, asc, eq, isNull, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, lte, not, sql } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
 import { agentCases, agentDrafts } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
 import { kickTelegramDrain, queueStaffTelegram } from '../../platform/notifications/staff';
 import { readAgentEscalateMinutes, readAgentWorkTime } from '../../platform/settings/service';
+import { countingDownSql } from './auto-send';
 import { agentCardDrawer, refreshAgentCard } from './card-io';
 import { climbCaseCard } from './case-card';
 import { agentAutoReady, agentEngineReady } from './config';
@@ -31,6 +32,13 @@ import { isWorkMoment, workMinutesBetween } from './work-clock';
  * WHEN: the clock runs only in working time (4 a: «the 15-minute clock does not run at night»; q1 a: Monday-Saturday
  * 09:00-19:00) — a card written at 18:55 climbs at 09:10, and nothing climbs while the clock is stopped (the sweep
  * outside working time does nothing at all). Sunday's cards wait for Monday.
+ *
+ * SINCE WHEN: the minutes are the CUSTOMER's (review ENG-2). Every line he adds is a new draft, and counted from each
+ * draft's own writing they began again with it: he wrote at 10:00, 10:12 and 10:24, each time in front of a person who
+ * did not answer, and the deputy heard of him at 10:40. So a card that waited for a person hands the start of the wait
+ * to the one that takes its place (`policy.waitingSince`, drafts.ts), and `waitStart` below reads it. A card a person
+ * decided, a reply that went, and a card written because a person acted (his 💵, his ✍️ answer, his answer relayed)
+ * begin a new one.
  *
  * The draft that takes an escalated draft's place INHERITS the climb inside `createDraft`'s transaction (drafts.ts):
  * the deputy keeps a chat he was brought into.
@@ -66,8 +74,13 @@ export async function escalatingSeat(): Promise<{ seat: string; deputy: string }
   return s.supervisor !== null && s.deputy !== null ? { seat: s.account, deputy: s.deputy } : null;
 }
 
+/** Since when the card's customer has waited for a person: the first card nobody answered, or this one's own writing. */
+const waitStart = sql<Date>`coalesce((${agentDrafts.policy} ->> 'waitingSince')::timestamptz, ${agentDrafts.createdAt})`.mapWith(
+  agentDrafts.createdAt,
+);
+
 /**
- * One sweep's climb: every card of the seat that has waited its working minutes, oldest first. Returns how many
+ * One sweep's climb: every card of the seat that has waited its working minutes, longest first. Returns how many
  * reached the deputy. Outside working time — or with nobody to climb to — nothing is read beyond the settings.
  */
 export async function escalateWaitingDrafts(now: Date = new Date()): Promise<number> {
@@ -78,33 +91,26 @@ export async function escalateWaitingDrafts(now: Date = new Date()): Promise<num
   const minutes = await readAgentEscalateMinutes();
   // «O'zi yuborish»'s table one migration behind (0145) holds no countdown to step over.
   const autoReady = await agentAutoReady();
-  const nowIso = now.toISOString();
   const candidates = await db
-    .select({ id: agentDrafts.id, createdAt: agentDrafts.createdAt })
+    .select({ id: agentDrafts.id, since: waitStart })
     .from(agentDrafts)
     .where(
       and(
         eq(agentDrafts.managerUserId, climbs.seat),
         eq(agentDrafts.status, 'pending'),
         isNull(agentDrafts.ownerRemindedAt),
-        // Working minutes are never more than wall minutes: a draft younger than the setting in wall time cannot have
-        // waited it in working time — the index-friendly half; the working half is asked below.
-        lte(agentDrafts.createdAt, new Date(now.getTime() - minutes * 60_000)),
-        autoReady
-          ? sql`NOT EXISTS (
-              SELECT 1 FROM agent_auto_verdicts v
-               WHERE v.draft_id = ${agentDrafts.id}
-                 AND ((v.state = 'waiting' AND v.outcome IS NULL AND v.due_at > ${nowIso}::timestamptz)
-                      OR v.state = 'pressing'))`
-          : undefined,
+        // Working minutes are never more than wall minutes: a wait shorter than the setting in wall time cannot have
+        // reached it in working time — the cheap half; the working half is asked below.
+        sql`${waitStart} <= ${new Date(now.getTime() - minutes * 60_000).toISOString()}::timestamptz`,
+        autoReady ? not(countingDownSql(sql`${agentDrafts}.id`, now)) : undefined,
       ),
     )
-    .orderBy(asc(agentDrafts.createdAt))
+    .orderBy(asc(waitStart))
     .limit(ESCALATE_PER_SWEEP);
   let escalated = 0;
   for (const c of candidates) {
-    // Oldest first, and working minutes never grow as a draft gets younger: the first one too young ends the list.
-    if (workMinutesBetween(c.createdAt, now, wt) < minutes) break;
+    // Longest first, and working minutes never grow as a wait gets shorter: the first one too short ends the list.
+    if (workMinutesBetween(c.since, now, wt) < minutes) break;
     try {
       if (await escalateDraft(c.id, climbs.deputy, now)) escalated += 1;
     } catch (err) {
@@ -118,7 +124,7 @@ export async function escalateWaitingDrafts(now: Date = new Date()): Promise<num
  * One sweep's climb of the seat's CASE cards (stage 1b P2): every open case whose card has waited its working minutes
  * with no answer, oldest card first — the draft cards' rule above, one table over. The clock starts at the CARD
  * (`carded_at`), never at the question: a card the sweep wrote late (`cardMissingCases`) waits its own minutes on the
- * supervisor's phone before the deputy is brought in. Returns how many climbed. One migration behind (0155), there
+ * supervisor's phone before the deputy is brought in. Returns how many climbed. One migration behind (0159), there
  * is no case to climb.
  */
 export async function escalateWaitingCases(now: Date = new Date()): Promise<number> {

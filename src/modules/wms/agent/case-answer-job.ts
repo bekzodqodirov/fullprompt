@@ -3,19 +3,32 @@ import { logger } from '../../platform/logger';
 import { quietHour } from '../../platform/telegram/send';
 import { ownerRunMaxAgeMs } from './anchor-clock';
 import { HAND_BACK_RETRY_S } from './calc-loop';
+import { sendFailWords } from './card-io';
 import { doerFor, personNames } from './card-reader';
+import { questionTold } from './case-by-hand';
 import { refreshCaseCard } from './case-card';
+import { settleRelay } from './case-relay';
 import {
+  answerWasHeard,
   caseCustomerTold,
+  closeAnsweredByHand,
+  closeRelayedCase,
   expireAnsweredCase,
   expireUnansweredCases,
+  keepAnswerWaiting,
+  lostRelays,
   readCase,
+  readRelay,
+  relayHeardInPart,
   reopenAnsweredCase,
   staleAnsweredCases,
+  takeRelayBack,
+  type RelayState,
   type ReopenOutcome,
 } from './cases';
 import { agentEngineReady } from './config';
 import { chatIdentity, identityLabel } from './context';
+import { relayWaitsInChat } from './drafts';
 import { AGENT_LIMITS } from './limits';
 import { MASKED_PRICE, maskMoney } from './numbers';
 import { ANSWER_RUN_STALE_MS, ownerAnswerInstruction } from './owner-answer';
@@ -39,11 +52,16 @@ import type { CardSight } from './speakers';
  * on a card that is not coming):
  * - the customer's last line outgrew the run's clock (a day; the week once the case's own holding line went) → the case
  *   ends `expired` and he is told to write himself — no answer of his can reach that line through the AI any more;
- * - a refusal that passes by itself (a tg-listen rebuild), or a reply of the chat's own still waiting for him (or one he
- *   is editing) → tried ONCE more after `HAND_BACK_RETRY_S`, the hand-back's precedent; the run gave its source key
- *   back for exactly that (run.ts `giveBack`);
+ * - a refusal that passes by itself (a tg-listen rebuild), or a card of the chat that came in the way while the run was
+ *   writing (one he opened ✏️ on) → tried ONCE more after `HAND_BACK_RETRY_S`, the hand-back's precedent; the run gave
+ *   its source key back for exactly that (run.ts `giveBack`);
+ * - the reply in front of it carries a price, asks for the flight's address over a price or his own words, or is any
+ *   other card that waits for a person — his answer to the question before this one (drafts `relayWaitsInChat`) → the
+ *   answer comes after that reply, whether it goes by itself in two minutes or waits for a press all day: looked at
+ *   again every couple of minutes with no model paid, inside the week an answer lives;
  * - anything else → the case is his again (`reopenAnsweredCase`: ✍️ and 🙋 back on its card), or, when the AI asked
- *   the same question again meanwhile, it is `cancelled` and the open one carries it.
+ *   the same question again meanwhile, it is `cancelled` and the open one carries it — unless a person of ours has
+ *   written to the customer since he asked: then the question ends there (`closeAnsweredByHand`), as an open one does.
  * A case decided since (🙋, the sweep's own reopen, another delivery's relay) is that decision's to speak about: silent.
  */
 
@@ -62,11 +80,22 @@ export const CASE_CHAT_BUSY_WORDS = 'bu chat bo‘yicha boshqa karta qaror kutya
 /** The job died with its process (a deploy mid-run) and the sweep's net found the answer still waiting. */
 export const CASE_STALE_WORDS = 'AI javob yozolmadi (ish to‘xtab qoldi)';
 
+/** What the run is told beside the answer when the customer has read some of the reply it made before. */
+const HEARD_IN_PART_NOTE =
+  "Shu javobdan bir qismi mijozga yuborilgan — u suhbatda turibdi; mijoz yozib qolgani uchun davomi ketmagan. Faqat aytilmay qolganini yoz, aytilganini takrorlama; hammasi aytilgan bo'lsa, reply_needed=false.";
+
 /** Where the case stands after a reopen, said as the notice's last line (`reopenAnsweredCase`'s outcomes). */
 export const CASE_REOPEN_LINES: Record<Exclude<ReopenOutcome, 'gone'>, string> = {
   reopened: 'Savol yana sizda: kartadagi «✍️ Javob yozish» bilan qayta javob bering yoki «🙋 Suhbat meniki» bilan o‘zingiz yozing.',
   superseded: 'Savol yangi kartada turibdi — javobni o‘sha yerda yozing yoki «🙋 Suhbat meniki» bilan o‘zingiz yozing.',
 };
+
+/**
+ * …and when it is not handed back, because a person of ours has written to the customer himself: what became of the
+ * question, and whose move it is if that line was no answer. No button is named — a closed card has none.
+ */
+export const CASE_ENDED_BY_HAND_LINE =
+  'Savol yopildi: mijozga shu akkauntdan qo‘lda yozilgan. Qo‘lda yozilgani javob bo‘lmasa, mijozga o‘zingiz yozing.';
 
 /**
  * An expired card keeps no button (case-card `drawCaseCard`: ✍️ and 🙋 are an OPEN case's), and its «🔗 Suhbat» exists
@@ -118,9 +147,9 @@ interface CaseTell {
 
 /**
  * The card first (its buttons follow the case's new status), then the notice. Each in its own catch: neither may
- * stop the other, and the job never throws over a word.
+ * stop the other, and the job never throws over a word. Returns how many were queued the notice.
  */
-async function tellCase(t: CaseTell): Promise<void> {
+async function tellCase(t: CaseTell): Promise<number> {
   await refreshCaseCard(t.caseId).catch((err: unknown) => logger.warn({ err, caseId: t.caseId }, '[agent] case card not redrawn'));
   try {
     const label = await chatLabel(t.managerUserId, t.peerId);
@@ -132,7 +161,7 @@ async function tellCase(t: CaseTell): Promise<void> {
       const head = by === 'you' ? 'Javobingiz' : 'Berilgan javob';
       return `✍️ AI ${whose} mijozga yetkazmadi — ${label}\nSabab: ${t.why}.\n${head}: «${priceWordsFor(sight, t.answer)}»\n${t.close}`;
     };
-    await notifySeatCard({
+    return await notifySeatCard({
       managerUserId: t.managerUserId,
       type: 'AgentNotice',
       text,
@@ -143,15 +172,28 @@ async function tellCase(t: CaseTell): Promise<void> {
     });
   } catch (err) {
     logger.warn({ err, caseId: t.caseId }, '[agent] case notice not queued');
+    return 0;
   }
 }
 
-/** The case goes back to him (or to the newer case asking the same), and he hears why; a case decided since stays silent. */
-async function reopenAndTell(t: Omit<CaseTell, 'close'>, token: bigint, now: Date): Promise<void> {
+/**
+ * The case goes back to him (or to the newer case asking the same), and he hears why — or ends, where a person of ours
+ * has written to the customer since. A case decided since stays silent (false).
+ */
+async function giveBackAndTell(t: Omit<CaseTell, 'close'>, token: bigint, now: Date): Promise<boolean> {
+  if (await closeAnsweredByHand(t.caseId, token, now)) {
+    // Said once: a customer who writes on over the same line is not reported a second time (case-by-hand).
+    if ((await tellCase({ ...t, close: CASE_ENDED_BY_HAND_LINE })) > 0) await questionTold(t.caseId, t, now);
+    return true;
+  }
   const outcome = await reopenAnsweredCase(t.caseId, token, now);
-  if (outcome === 'gone') return;
+  if (outcome === 'gone') return false;
   await tellCase({ ...t, close: CASE_REOPEN_LINES[outcome] });
+  return true;
 }
+
+/** How soon a waiting answer looks again whether the reply in front of it has gone or been decided. */
+const BEHIND_CARD_S = 120;
 
 export async function handleCaseAnswer(job: AgentEventJob, deps: CaseAnswerDeps = {}): Promise<RunResult | null> {
   if (job.kind !== 'case_answer' || !isUuidShaped(job.caseId)) return null;
@@ -171,12 +213,25 @@ export async function handleCaseAnswer(job: AgentEventJob, deps: CaseAnswerDeps 
   }
   const answer = c.answer;
   const token = c.answerMessageId;
+  const requeue =
+    deps.requeue ??
+    (async (data: AgentEventJob, startAfterS: number) =>
+      (await import('../../platform/jobs/boss')).enqueue(JOB_AGENT_EVENT, data, { startAfter: startAfterS, retryLimit: 0 }));
+  const at = (deps.now ?? (() => new Date()))();
+  const alive = at.getTime() - c.askedAt.getTime() < AGENT_LIMITS.calcAnswerMaxAgeMs;
+  if (alive && (await relayWaitsInChat(c)) !== null && (await keepAnswerWaiting(c.id, token, at))) {
+    // Not queued — the net gives the case back in a quarter of an hour, said: never an answer that waits on nothing.
+    await requeue(job, BEHIND_CARD_S).catch((err: unknown) => logger.error({ err, caseId: c.id }, '[agent] waiting case answer not queued again'));
+    return { outcome: 'stood_down', reason: 'other_live' };
+  }
   // Read BEFORE the run: a reopen clears who answered, and the notice must still reach him.
   const answeredBy = c.answeredBy;
   const escalated = c.escalatedAt !== null;
   // The clock the relay keeps (decision 48): the week only when the customer was TOLD we are asking — the case's own
   // holding line was SENT (`caseCustomerTold`); without it a week-old silence is no reply to write.
   const week = await caseCustomerTold(c.id);
+  // Written again after a reply the customer cut in two (review SEND-2, `case-relay.ts`): some of it he has read.
+  const heardInPart = await relayHeardInPart(c.id);
   const maxAgeMs = ownerRunMaxAgeMs({ trigger: 'case_answer', caseRelay: { caseId: c.id, week } });
   const out: RunResult = await runOwnerTriggered(
     {
@@ -184,7 +239,7 @@ export async function handleCaseAnswer(job: AgentEventJob, deps: CaseAnswerDeps 
       managerUserId: c.managerUserId,
       peerId: c.peerId,
       sourceKey: `case:${c.id}:${job.token}`,
-      instruction: ownerAnswerInstruction(answer, c.question),
+      instruction: `${ownerAnswerInstruction(answer, c.question)}${heardInPart ? ` ${HEARD_IN_PART_NOTE}` : ''}`,
       caseRelay: { caseId: c.id, week },
       caseAnswer: {
         caseId: c.id,
@@ -193,6 +248,7 @@ export async function handleCaseAnswer(job: AgentEventJob, deps: CaseAnswerDeps 
         burstSeenAt: c.burstSeenAt,
         text: answer,
         by: answeredBy,
+        question: c.question,
       },
     },
     deps,
@@ -207,13 +263,13 @@ export async function handleCaseAnswer(job: AgentEventJob, deps: CaseAnswerDeps 
   if (out.outcome === 'stood_down' && (out.reason === 'duplicate' || out.reason === 'question_gone')) return out;
   const tell = { caseId: c.id, managerUserId: c.managerUserId, peerId: c.peerId, answer, escalated, answeredBy };
   try {
+    // The rest needed no saying: the messages that went were the answer, and nobody is told that it did not arrive.
+    if (heardInPart && out.outcome === 'no_reply') {
+      if (await answerWasHeard(c.id, token)) await refreshCaseCard(c.id);
+      return out;
+    }
     if (worthOneRetry(out) && (job.attempt ?? 0) < 1) {
-      const next: AgentEventJob = { ...job, attempt: (job.attempt ?? 0) + 1 };
-      const send =
-        deps.requeue ??
-        (async (data: AgentEventJob, startAfterS: number) =>
-          (await import('../../platform/jobs/boss')).enqueue(JOB_AGENT_EVENT, data, { startAfter: startAfterS, retryLimit: 0 }));
-      await send(next, HAND_BACK_RETRY_S);
+      await requeue({ ...job, attempt: (job.attempt ?? 0) + 1 }, HAND_BACK_RETRY_S);
       return out;
     }
     const why = caseNoDraftWhy(out, maxAgeMs) ?? 'AI hozir yozolmadi';
@@ -222,7 +278,7 @@ export async function handleCaseAnswer(job: AgentEventJob, deps: CaseAnswerDeps 
       if (await expireAnsweredCase(c.id, token, new Date())) await tellCase({ ...tell, why, close: CASE_EXPIRED_LINE });
       return out;
     }
-    await reopenAndTell({ ...tell, why }, token, new Date());
+    await giveBackAndTell({ ...tell, why }, token, new Date());
   } catch (err) {
     // The retry not queued, the case not moved: the sweep's net (`reopenStaleCaseAnswers`) gives the case back in a
     // quarter of an hour, said — never a job that throws into pg-boss's retries.
@@ -239,28 +295,95 @@ export async function handleCaseAnswer(job: AgentEventJob, deps: CaseAnswerDeps 
  */
 export async function reopenStaleCaseAnswers(now: Date): Promise<number> {
   if (!(await agentEngineReady())) return 0;
+  await settleLostRelays(now);
   const stale = await staleAnsweredCases(new Date(now.getTime() - ANSWER_RUN_STALE_MS));
-  let reopened = 0;
+  let settled = 0;
   for (const s of stale) {
     try {
-      const outcome = await reopenAnsweredCase(s.id, s.answerMessageId, now);
-      if (outcome === 'gone') continue;
-      reopened += 1;
-      await tellCase({
+      const tell = {
         caseId: s.id,
         managerUserId: s.managerUserId,
         peerId: s.peerId,
         answer: s.answer,
         why: CASE_STALE_WORDS,
-        close: CASE_REOPEN_LINES[outcome],
         escalated: s.escalatedAt !== null,
         answeredBy: s.answeredBy,
-      });
+      };
+      if (await giveBackAndTell(tell, s.answerMessageId, now)) settled += 1;
     } catch (err) {
       logger.warn({ err, caseId: s.id }, '[agent] stale case answer not reopened');
     }
   }
-  return reopened;
+  return settled;
+}
+
+/**
+ * …and the net under the REPLY his answer went into (review SEND-2, `case-relay.ts`): one that died unsent through a door
+ * that never asked — the agent switched off, «o‘zi yuborish» taken back, a card nobody pressed for its day — is found here
+ * within the minute, and goes again; what stands in its way now the run says in its own words. Where another try would
+ * only end the same way, this is the one place he hears of it: the question is his again, with his words and the reason.
+ * The case's own move is the claim, so two sweeps tell him once; and one that dies between the take-back and the notice
+ * leaves the case `answered`, which the quarter of an hour above gives back.
+ */
+async function settleLostRelays(now: Date): Promise<void> {
+  const week = AGENT_LIMITS.calcAnswerMaxAgeMs;
+  // Two weeks back: past the case's own week there is nothing left to carry, only to tell, and he is told once.
+  for (const caseId of await lostRelays(new Date(now.getTime() - 2 * week))) {
+    try {
+      if ((await settleRelay(caseId, now)) !== 'for_good') continue;
+      const r = await readRelay(caseId);
+      if (r?.end !== 'lost') continue;
+      const tell = {
+        caseId,
+        managerUserId: r.managerUserId,
+        peerId: r.peerId,
+        answer: r.answer,
+        why: lostWords(r),
+        escalated: r.escalatedAt !== null,
+        answeredBy: r.answeredBy,
+      };
+      if (r.handSinceLine) {
+        // Asked again, the question would only take one more answer the AI cannot carry: the words are his to send.
+        if (await closeRelayedCase(caseId, r.token, now)) await tellCase({ ...tell, close: CASE_EXPIRED_LINE });
+        continue;
+      }
+      const token = await takeRelayBack(caseId, r.token, now);
+      if (token === null) continue;
+      if (now.getTime() - r.askedAt.getTime() <= week) await giveBackAndTell(tell, token, now);
+      else if (await expireAnsweredCase(caseId, token, now)) await tellCase({ ...tell, close: CASE_EXPIRED_LINE });
+    } catch (err) {
+      logger.warn({ err, caseId }, '[agent] lost relay not settled');
+    }
+  }
+}
+
+/**
+ * Why the answer could not go, for whoever gave it — the reasons that come from nobody's press, so «siz» is said to no one
+ * who did none of it. Its own few words and not the card's whole list (`CANCEL_WORDS`): that one also tells of prices,
+ * which each reader hears in his own sight's words (sight-words.ts), and none of them can end an answer.
+ */
+const LOST_WORDS: Record<string, string> = {
+  agent_off: 'AI o‘chirilgan',
+  owner_changed: 'AI boshqa akkauntga o‘tkazilgan',
+  sending_disabled: 'yuborish o‘chirilgan',
+  account_paused: 'akkaunt to‘xtatilgan',
+  anchor_gone: 'mijoz xabarini o‘chirib tashlagan',
+  anchor_edited: 'mijoz xabarini o‘zgartirgan',
+  approval_too_old: 'tasdiqdan keyin 6 soatdan ko‘p o‘tdi',
+  // Held past the customer's line's age (send-step `hold`): cut at the hold, so this is what he hears of it.
+  too_old_by_then: 'ketadigan vaqtigacha mijozning xabari juda eskirardi',
+  muted: 'bu chatda AI o‘chirilgan',
+  excluded: 'chat shaxsiy deb belgilangan',
+  identity_changed: 'chat boshqa mijozga o‘tgan',
+};
+
+function lostWords(r: RelayState): string {
+  if (r.handSinceLine) return 'mijozga shu akkauntdan qo‘lda yozilgan — AI uning ketidan javob yubormaydi';
+  if (r.failed) return `AI yozgan javob ketmadi — ${sendFailWords(r.diedOf)}`;
+  const code = (r.diedOf ?? '').split(':')[0]!.trim();
+  if (r.draftStatus === 'superseded' || code === 'anchor_superseded') return 'AI yozgan javob ketmadi — mijoz har safar yana yozdi';
+  const words = LOST_WORDS[code];
+  return words ? `AI yozgan javob ketmadi — ${words}` : 'AI yozgan javob mijozga ketmadi';
 }
 
 /**

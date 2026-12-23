@@ -1,6 +1,7 @@
 import { serverMac } from '../../platform/auth/server-mac';
 import { logger } from '../../platform/logger';
 import { CUT_MARK, STAFF_TEXT_CAP } from '../../platform/notifications/staff-html';
+import { clipUnits } from '../../platform/text/clip';
 import type { UnverifiableNumeral } from './digits';
 import type { AgentLocale, ScriptName } from './locale';
 import type { LedgerEntry, NumberKind } from './numbers';
@@ -171,6 +172,11 @@ export interface CardInput {
   /** Human lines for what ✅ will also do. */
   actions: readonly string[];
   ownerQuestion: string | null;
+  /**
+   * A question of this chat's that THIS reply is not about and no card asks any more (third check, D4 — the flight's
+   * address, `DraftPolicyJson.aviaWaits`): the line that keeps it in front of whoever opens the card.
+   */
+  standing?: string | null;
   lastOut: string | null;
   /** The customer's recent lines, oldest first — the ONLY clippable part. */
   customerLines: readonly string[];
@@ -196,6 +202,7 @@ export function agentCardText(c: CardInput): string {
   }
   for (const w of c.warnings) fixed.push(`⚠️ ${hitWords(w)}`);
   if (c.ownerQuestion) fixed.push(`❓ Sizdan savol: ${c.ownerQuestion}`);
+  if (c.standing) fixed.push(`📍 ${c.standing}`);
   for (const a of c.actions) fixed.push(`➕ ${a}`);
   fixed.push('', '✉️ Javob:', c.reply.trim() === '' ? '—' : c.reply.trim());
   if (c.gloss && c.gloss.trim() !== '') fixed.push('', `🇺🇿 Tarjima: ${c.gloss.trim()}`);
@@ -217,7 +224,8 @@ export function agentCardText(c: CardInput): string {
     const line = lines[i]!;
     if (used + line.length + 1 > room) {
       const left = room - used - CUT_MARK.length - 4;
-      if (left > 40) kept.unshift(`${line.slice(0, left)}…`);
+      // `clipUnits`, never `slice`: half an emoji is refused by jsonb, and the draft goes with its card (card-io `clipped`).
+      if (left > 40) kept.unshift(`${clipUnits(line, left)}…`);
       kept.unshift(`│ ${CUT_MARK}`);
       break;
     }
@@ -360,6 +368,8 @@ export function cardExtra(draft: {
   ask?: boolean;
   /** The card's words are the machine's (`cardTeaches`): it offers «📝 Tuzatish» (spec SPEC-P1-v2 §3.1). */
   teach?: boolean;
+  /** This reader's copy hides the reply's price, so he may not rewrite it (seat-cards `editHidesPrice`): no «✏️». */
+  noEdit?: boolean;
 }) {
   return {
     draftId: draft.id,
@@ -373,6 +383,8 @@ export function cardExtra(draft: {
     // Always written too (§3.1): 📝 is drawn on a card that is no longer live as well (a reply that went, the
     // «remember this answer» card), so it is its own key and never read off `live`.
     teach: draft.teach === true,
+    // …and this: the next draft's words may hide nothing, and its card takes this one's message over.
+    noEdit: draft.noEdit === true,
     autoAt: draft.auto?.autoAt ?? null,
     autoSent: draft.auto?.autoSent === true,
     autoBad: draft.auto?.autoBad === true,
@@ -385,12 +397,20 @@ export function cardExtra(draft: {
  * Does the card offer «✍️ Savolga javob» (spec SPEC-P1-v2 §2.2)? A live question the model raised itself on a REPLY —
  * never one a forcing rule put to him (rail's price, the flight's address: `policy.forcedQuestion`), whose answer is
  * his ✏️ text verbatim; and never on a hand-back or a price draft: the redraft is written from his answer and the
- * chat alone, and would lose the VED's reason (or his own figure) the draft it supersedes was made of. ONE rule for
- * `createDraft`, `refreshAgentCard` and the press that answers it (decide `answerQuestion`).
+ * chat alone, and would lose the VED's reason (or his own figure) the draft it supersedes was made of. And never once a
+ * person's own words stand on the card: they ARE the reply, and the redraft would take their place with nobody told —
+ * on the AI's number, one of its two people wiping what the other typed. ONE rule for `createDraft`,
+ * `refreshAgentCard` and the press that answers it (decide `answerQuestion`).
  */
-export function cardAsks(d: { status: string; kind: string; needsOwner: boolean; policy: unknown }): boolean {
+export function cardAsks(d: { status: string; kind: string; needsOwner: boolean; policy: unknown; finalBody: string | null }): boolean {
   const forced = ((d.policy ?? {}) as { forcedQuestion?: unknown }).forcedQuestion;
-  return (d.status === 'pending' || d.status === 'editing') && d.kind === 'reply' && d.needsOwner && (forced === undefined || forced === null);
+  return (
+    (d.status === 'pending' || d.status === 'editing') &&
+    d.kind === 'reply' &&
+    d.needsOwner &&
+    d.finalBody === null &&
+    (forced === undefined || forced === null)
+  );
 }
 
 /**

@@ -31,7 +31,7 @@ import { tashkentDay, tashkentDayStart } from '../../platform/time/tashkent';
 import { unreadOnlySql } from './read-store';
 import { AGENT_LIMITS } from './limits';
 import { listenerIsCurrent, readGuard } from '../crm/account-guard';
-import { AUTO_DISARM_WORDS, autoTakeBackable } from './auto-card';
+import { ANSWER_STALE_NOTE, AUTO_DISARM_WORDS, autoTakeBackable } from './auto-card';
 import { AUTO_SEND_CATEGORIES, ORDINARY_CATEGORIES, P2_CATEGORIES } from './auto-categories';
 import { estimateUnnamed, numeralUnread } from './auto-money';
 import { estimatesStand } from './estimate-check';
@@ -747,6 +747,13 @@ export async function autoPlanFor(input: { draft: AutoDraftShape; tools: readonl
     const dueAt = new Date(input.now.getTime() + holdSec * 1000);
     await atDue(facts, draft, dueAt);
     const verdict = autoVerdict(facts);
+    const cardNotes = [...facts.calcNotes];
+    const cardNoteCodes = [...facts.calcNoteCodes];
+    // …on a card that draws the ✅ it asks for.
+    if (facts.money.answerStale && !draft.blocked) {
+      cardNotes.push(ANSWER_STALE_NOTE);
+      cardNoteCodes.push('answer_stale');
+    }
     return {
       eligible: verdict.eligible,
       reasons: verdict.reasons,
@@ -755,8 +762,8 @@ export async function autoPlanFor(input: { draft: AutoDraftShape; tools: readonl
       digest: cardDigest(digestBody(draft), Array.isArray(draft.actions) ? draft.actions : []),
       dueAt: verdict.eligible ? dueAt : null,
       holdSec,
-      cardNotes: [...facts.calcNotes],
-      cardNoteCodes: [...facts.calcNoteCodes],
+      cardNotes,
+      cardNoteCodes,
     };
   } catch (err) {
     logger.error({ err, peer: String(input.draft.peerId) }, '[agent] auto plan not computed');
@@ -1047,7 +1054,8 @@ async function deferForCard(
   if (moved.length > 0) await refreshCard(d.id, now);
 }
 
-export type PressOutcome = 'pressed' | 'refused' | 'gone' | 'deferred' | 'stopped';
+/** `reading`: the customer has just written on and nobody has judged it yet — the row waits for the next sweep. */
+export type PressOutcome = 'pressed' | 'refused' | 'gone' | 'deferred' | 'stopped' | 'reading';
 
 /**
  * One claimed row: the row and the draft read afresh, the gate asked afresh,
@@ -1125,6 +1133,13 @@ async function pressOne(row: { draftId: string; digest: string | null }, now: Da
   const code: DecideRefusal = r.code;
   // Lost to a stop inside the approval: the stop already wrote the row (and redrew the card).
   if (code === 'auto_stopped') return 'stopped';
+  // The customer wrote a moment ago and a run is reading it (third check, R1): this reply is neither right nor wrong
+  // yet. The row waits with its own due hour, so the next sweep presses again — by then the run has left the reply
+  // standing or put another in its place; `BEING_READ_MS` after the line the press answers as it always did.
+  if (code === 'being_read') {
+    await db.update(agentAutoVerdicts).set({ state: 'waiting', claimedAt: null }).where(where);
+    return 'reading';
+  }
   await db
     .update(agentAutoVerdicts)
     .set(code === 'not_live' ? { state: 'gone', outcome: code } : { state: 'refused', outcome: (r.detail ? `${code}:${r.detail}` : code).slice(0, 300) })
@@ -1245,12 +1260,19 @@ export async function queueHeldPress(draftId: string, digest: string, dueAt: Dat
  * The press, then — when it did not go and did not leave the layer — the card that was written silent rings (stage
  * 1a §4.2, J4): a hold-0 reply's card is queued without a sound because the plan said «goes at once»; if the press
  * then refuses it (a fresh fact moved, the ✅'s own refusal), defers it, or loses it to a stop, a reply now waits for
- * him on a card that never rang. Only what waits for him rings.
+ * him on a card that never rang. A card that DID ring and promised to go by itself is told too when it was refused
+ * (`tellNotGone`). Only what waits for him rings.
  */
 async function pressAndRing(row: { draftId: string; digest: string | null }, now: Date, tools?: readonly ToolCall[]): Promise<PressOutcome> {
   const out = await pressOne(row, now, tools);
-  if (out !== 'pressed' && out !== 'gone') {
-    await ringSilentCard(row.draftId).catch((err: unknown) => logger.warn({ err, draftId: row.draftId }, '[agent] silent card not rung'));
+  if (out !== 'pressed' && out !== 'gone' && out !== 'reading') {
+    const rang = await ringSilentCard(row.draftId).catch((err: unknown) => {
+      logger.warn({ err, draftId: row.draftId }, '[agent] silent card not rung');
+      return 'none' as const;
+    });
+    if (out === 'refused' && rang === 'none') {
+      await tellNotGone(row.draftId).catch((err: unknown) => logger.warn({ err, draftId: row.draftId }, '[agent] refused countdown not told'));
+    }
   }
   return out;
 }
@@ -1274,7 +1296,7 @@ export async function ringSilentCard(draftId: string): Promise<'rang' | 'unsent'
   if (!d || d.status !== 'pending') return 'none';
   const rows = await db
     .update(notifications)
-    .set({ payload: sql`${notifications.payload} || '{"silent": false}'::jsonb` })
+    .set({ payload: sql`${notifications.payload} || jsonb_build_object('silent', false, 'toldNotGone', ${draftId}::text)` })
     .where(
       and(
         eq(notifications.type, 'AgentDraft'),
@@ -1288,14 +1310,48 @@ export async function ringSilentCard(draftId: string): Promise<'rang' | 'unsent'
   // whose copy already went out silently is the one told. A copy the drain gave up on (muted, failed) reached nobody.
   const told = [...new Set(rows.filter((r) => r.status === 'sent' || r.status === 'sending').map((r) => r.userId))];
   if (told.length === 0) return rows.every((r) => r.status === 'pending') ? 'unsent' : 'none';
+  await sayNotGone(d, told);
+  return 'rang';
+}
+
+/**
+ * The other card a refused press leaves behind (last look, F4): it rang when it arrived and said «HH:MM da o‘zi
+ * ketadi», a photo came in those two minutes, and its words now change by an EDIT, which rings nobody — whoever read
+ * the promise has no reason to come back. Each reader whose copy reached them is told, once a copy and draft. Not a
+ * reply held for the night alone: its morning re-judge sends a fresh copy that rings (`rejudgeNightHeld`).
+ */
+async function tellNotGone(draftId: string): Promise<void> {
+  const [d] = await db
+    .select({ status: agentDrafts.status, peerId: agentDrafts.peerId, policy: agentDrafts.policy, reasons: agentAutoVerdicts.reasons })
+    .from(agentDrafts)
+    .innerJoin(agentAutoVerdicts, eq(agentAutoVerdicts.draftId, agentDrafts.id))
+    .where(eq(agentDrafts.id, draftId));
+  if (!d || d.status !== 'pending' || (d.reasons.length === 1 && d.reasons[0] === 'night')) return;
+  const rows = await db
+    .update(notifications)
+    .set({ payload: sql`${notifications.payload} || jsonb_build_object('toldNotGone', ${draftId}::text)` })
+    .where(
+      and(
+        eq(notifications.type, 'AgentDraft'),
+        inArray(notifications.status, ['sent', 'sending']),
+        sql`${notifications.payload}->>'draftId' = ${draftId}`,
+        sql`${notifications.payload}->>'silent' IS DISTINCT FROM 'true'`,
+        sql`${notifications.payload}->>'toldNotGone' IS DISTINCT FROM ${draftId}`,
+      ),
+    )
+    .returning({ userId: notifications.userId });
+  if (rows.length > 0) await sayNotGone(d, [...new Set(rows.map((r) => r.userId))]);
+}
+
+/** One ringing line that names the chat whose reply stayed. */
+async function sayNotGone(d: { peerId: bigint; policy: unknown }, userIds: string[]): Promise<void> {
   const label = ((d.policy ?? {}) as Partial<DraftPolicyJson>).card?.customerLabel ?? null;
   await notifyStaffTelegram({
-    userIds: told,
+    userIds,
     type: 'AgentNotice',
     text: label ? `${AUTO_NOT_GONE_NOTICE}: ${label}` : `${AUTO_NOT_GONE_NOTICE}.`,
     extra: { peerId: String(d.peerId) },
   });
-  return 'rang';
 }
 
 /** 08:00 Tashkent of the day `now` falls in — the first working minute (send-step `isTashkentNight`'s own hours). */
@@ -1513,6 +1569,20 @@ export function afterPressOf(o: { status: string; readDone: boolean; partsSent?:
 }
 
 /**
+ * «This draft is going by itself»: its press is counting down, or being pressed. Such a card waits for nobody — the
+ * climb steps over it (escalate.ts), and it begins no wait of the customer's (`DraftPolicyJson.waitingSince`). A
+ * countdown past its due, one stopped or refused, and a draft with no verdict all wait for a person. Its table is one
+ * migration behind on an older server: ask `agentAutoReady()` first, and never inside a transaction (#714).
+ */
+export function countingDownSql(draftId: SQL, now: Date): SQL<boolean> {
+  return sql<boolean>`EXISTS (
+    SELECT 1 FROM agent_auto_verdicts v
+     WHERE v.draft_id = ${draftId}
+       AND ((v.state = 'waiting' AND v.outcome IS NULL AND v.due_at > ${now.toISOString()}::timestamptz)
+            OR v.state = 'pressing'))`;
+}
+
+/**
  * A draft the chat superseded leaves the layer (fix pass A, C4): its waiting
  * row is gone — never pressed, and never what ⏸ on an old card stops. Called by
  * `createDraft` after its commit (inside it would take the verdict after the
@@ -1647,17 +1717,15 @@ async function notStoppedWhy(draftId: string): Promise<AfterPress | 'not_waiting
 }
 
 /**
- * The page's ✏️, BEFORE its box opens (fix pass B, C1). The bot's ✏️ is a
- * decision (`decideDraft` 'edit') and stops the countdown there; the page's is
- * a box that writes nothing until «Saqlash» — so his typing would race the
- * machine, which presses the AI's own text at its due minute and leaves his
- * «Saqlash» «faol emas». The countdown stops HERE, on the server, as his ✏️
- * («owner_edit»), and only then does the box open: a row the sweep claimed
- * stops too (its press loses inside its approval, fix pass A). A reply the
- * machine already approved answers «kech» in ⏸'s own words, and the box stays
- * shut. A card that never counted down — every card while the layer was never
- * armed, one migration behind — opens its box as it always did, nothing
- * written.
+ * The page's ✏️, BEFORE its box opens (fix pass B, C1): his typing must never
+ * race the machine, which presses the AI's own text at its due minute and
+ * leaves his «Saqlash» «faol emas». The countdown stops HERE, on the server, as
+ * his ✏️ («owner_edit»), and only then is the reply opened for him (decide
+ * `openPageEdit`, the bot's own press): a row the sweep claimed stops too (its
+ * press loses inside its approval, fix pass A). A reply the machine already
+ * approved answers «kech» in ⏸'s own words, and the box stays shut. A card that
+ * never counted down — every card while the layer was never armed, one
+ * migration behind — has nothing to stop here.
  */
 export async function stopAutoForEdit(
   staffId: string,

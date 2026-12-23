@@ -1,942 +1,516 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
-import { v4 as uuidv4 } from 'uuid';
-import { Scanner } from '@/components/scan/scanner';
-import { armScanAudio, scanFeedback } from '@/components/scan/feedback';
-import { approvalCovers } from '@/modules/wms/issue/approval-covers';
-import { LotGoodsName } from '@/components/lot-goods-name';
-import { issueBoxesAction, requestIssueApprovalAction } from './actions';
-import { TRUCKS_SLOT, WithTruckLabels } from '@/components/truck-labels';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useFormatter, useTranslations } from 'next-intl';
+import { TruckName } from '@/components/truck-name';
 import { truckName } from '@/modules/platform/text/truck-name';
+import {
+  dropPending,
+  keepPending,
+  readPending,
+  searchMarkings,
+  searchOwners,
+  searchParties,
+  searchTrucks,
+  type PendingPress,
+} from '@/modules/wms/issue/counter-state';
+import type { IncomingTruck } from '@/modules/wms/issue/incoming';
+import type { IssueParties } from '@/modules/wms/issue/parties';
+import type { IssueParty } from '@/modules/wms/issue/party';
+import type { IssuedGroup } from '@/modules/wms/issue/service';
+import { CounterPerson } from './counter-person';
+import { DoneCard } from './done-card';
+import { pressKey, readSession, travelling, writeSession } from './press-store';
 
 interface WarehouseOption {
   id: string;
   code: string;
 }
-interface ClientHit {
-  id: string;
-  clientCode: string;
-  name: string;
-}
-/**
- * Who is waiting at this warehouse — his own shape: «yolchi GS555 700boxes
- * gs777 400 boxes». A party is one human being when the codes have been
- * grouped under a person, and one code when they have not.
- */
-interface IssueParty {
-  personId: string | null;
-  name: string;
-  phones: string[];
-  codes: { clientId: string; code: string; name: string; boxes: number }[];
-  boxes: number;
-}
-interface UnclaimedParty {
-  receiptId: string;
-  marking: string;
-  boxes: number;
-}
-interface IssuableBox {
-  boxId: string;
-  shortCode: string;
-  seqInLot: number;
-  lotId: string;
-  receiptId: string;
-  letter: string | null;
-  productNameZh: string;
-  /** As the lists show it: a standing tarkib's «first +N», else the lot's own (`/api/issue/list`). */
-  productNameRu: string | null;
-  /** No price covers it (`finance/unpriced.ts`). */
-  uncovered?: boolean;
-  /** …and the ban stops it: it landed by road after the ban's instant. */
-  gated?: boolean;
-}
-/** A prixod at this counter with cartons that have no price (0104). */
-interface UnpricedHere {
-  receiptId: string;
-  number: string | null;
-  /**
-   * `plate` beside each code (2026-12-10): optional on the WIRE — the
-   * counter's list (`/api/issue/list` over `finance/unpriced.ts`) carries it
-   * once that reader does, and an answer without it prints the bare code.
-   */
-  arrivalTrucks: { batchId: string; code: string; plate?: string | null }[];
-  elsewhere: { batchId: string; code: string; plate?: string | null; usd: number }[];
-  walkIn: boolean;
-  boxesHere: number;
-  gatedHere: number;
-}
-interface ApprovalState {
-  id: string;
-  status: string;
-  expiresAt: string | null;
-  blockingDebtUsd: number;
-  unpricedBoxIds: string[];
+
+/** `/api/issue/parties`, whole. */
+interface Shelf extends IssueParties {
+  incoming: IncomingTruck[];
+  mayAccept: boolean;
+  at: string;
 }
 
+/** Rows drawn before «yana»: the search covers everybody whatever is drawn. */
+const FIRST_ROWS = 60;
+
+/** Truck chips drawn before «yana»: newest first, and a warehouse keeps leftovers of forty old trucks. */
+const FIRST_TRUCKS = 8;
+
+/** Lost answers asked about at once; the rest on the next look. */
+const PENDING_ASKED = 5;
+
+/** The chip for cargo that came on no truck of ours. */
+const NO_TRUCK = 'none';
+
 /**
- * W7 issue mode (spec 6.7): pick warehouse + client → issuable boxes grouped
- * by lot → tap or scan out → receiver name/phone (+ debt-OK slot, no logic) →
- * issued. Partial pickup just leaves the rest.
+ * «Yuk berish» (docs/YUK-BERISH.md §3; the owner, 2026-12-22): which trucks
+ * stand here by their numbers, who is waiting off each, and — a tap away — the
+ * person's cargo to be COUNTED out. The whole warehouse is read once and
+ * searched on the phone, so a name typed at the counter costs no request.
  */
 export function IssueScreen({ warehouses }: { warehouses: WarehouseOption[] }) {
   const t = useTranslations('issue');
-  const tc = useTranslations('common');
-  /** The release-on-debt comment's words (0126, the owner's D4a/D5a). */
-  const tq = useTranslations('qarzIzoh');
+  const format = useFormatter();
   const [warehouseId, setWarehouseId] = useState(warehouses[0]?.id ?? '');
-  const [clientQuery, setClientQuery] = useState('');
-  const [clientHits, setClientHits] = useState<ClientHit[]>([]);
-  const [client, setClient] = useState<ClientHit | null>(null);
-  const [parties, setParties] = useState<IssueParty[] | null>(null);
-  const [unclaimed, setUnclaimed] = useState<UnclaimedParty[]>([]);
-  const [partiesMore, setPartiesMore] = useState(0);
-  /**
-   * Why the waiting list is not on screen: an HTTP status the server answered
-   * with, or 'offline' when the request never got there. `null` = no failure.
-   */
-  const [partiesFailed, setPartiesFailed] = useState<string | null>(null);
-  const [list, setList] = useState<IssuableBox[]>([]);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [personName, setPersonName] = useState('');
-  const [personPhone, setPersonPhone] = useState('');
-  const [debtOk, setDebtOk] = useState(false);
-  /**
-   * WHY the debt tick lets this cargo go (D4a) — mandatory for whoever ticks,
-   * and never printed on the act. Controlled: a refusal keeps it (#463).
-   */
-  const [debtNote, setDebtNote] = useState('');
-  /** Where the bar's debt hint takes the person (DEBT-2): the tick, then its reason. */
-  const debtTickRef = useRef<HTMLInputElement>(null);
-  const debtNoteRef = useRef<HTMLInputElement>(null);
-  /** The «Ruxsat so'rash» reason (D5a) — the decider reads it in Telegram. */
-  const [askNote, setAskNote] = useState('');
-  /** The price half of the holder's tick (0104) — its own box, its own words. */
-  const [priceOk, setPriceOk] = useState(false);
-  const [unpriced, setUnpriced] = useState<UnpricedHere[]>([]);
-  const [compensated, setCompensated] = useState<{ receiptNumber: string }[]>([]);
-  const [gate, setGate] = useState<{ state: 'on' | 'off' | 'invalid'; since: string | null }>({
-    state: 'off',
-    since: null,
-  });
-  const [debtUsd, setDebtUsd] = useState(0);
-  /** The slice of that debt the client was deliberately given more time for. */
-  const [deferredUsd, setDeferredUsd] = useState(0);
-  /**
-   * What the gate actually decides on. The client's real debt still shows in
-   * full — a screen that quietly hid the deferred part would be lying about
-   * what is owed — but only the undeferred remainder blocks the handover.
-   */
-  const blockingDebt = debtUsd - deferredUsd;
-  const [canOverrideDebt, setCanOverrideDebt] = useState(false);
-  // The price tick's own rule (`mayOverridePrice`) — not the debt's since 0114.
-  const [canOverridePrice, setCanOverridePrice] = useState(false);
-  /** Phase 6: the live request/approval for this client at this warehouse. */
-  const [approval, setApproval] = useState<ApprovalState | null>(null);
-  const [asking, setAsking] = useState(false);
-  const [refreshTick, setRefreshTick] = useState(0);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [doneHandover, setDoneHandover] = useState<string | null>(null);
-
+  const [shelf, setShelf] = useState<Shelf | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [query, setQuery] = useState('');
+  const [picked, setChip] = useState<string | null>(null);
+  const [allChips, setAllChips] = useState(false);
+  const [rows, setRows] = useState(FIRST_ROWS);
+  const [open, setOpen] = useState<IssueParty | null>(null);
+  /** Presses nobody answered, and what became of each: written (its groups), or never written (none). */
+  const [late, setLate] = useState<{ id: string; at: string; press: PendingPress; groups: IssuedGroup[] }[]>([]);
+  const asked = useRef(0);
+  const inside = useRef(false);
+  const [nudge, setNudge] = useState(0);
+  /** Gone to «Berilganlar» while an answer travels: what is said here now nobody reads. */
+  const gone = useRef(false);
   useEffect(() => {
-    if (!clientQuery.trim() || client) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setClientHits([]);
-      return;
-    }
-    const timer = setTimeout(async () => {
-      const res = await fetch(`/api/clients/search?q=${encodeURIComponent(clientQuery)}`);
-      if (res.ok) setClientHits(((await res.json()) as { results: ClientHit[] }).results);
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [clientQuery, client]);
+    gone.current = false;
+    return () => {
+      gone.current = true;
+    };
+  }, []);
+  /** The warehouse on the screen NOW: an answer about the one before it is not drawn under this one. */
+  const here = useRef(warehouses[0]?.id ?? '');
 
   /**
-   * The waiting list. Re-read when the warehouse changes and after a
-   * handover, because the counts are what the operator checks against the
-   * pile in front of them — a stale «700 karobka» beside 300 boxes is worse
-   * than no number. Aborted on switch for the same reason the box list is.
+   * «Hammasi», «Berish», no answer, «Orqaga» — and the person is gone from the
+   * list, because everything of theirs was handed over: nothing here said so.
+   * Or the press never reached the server, the cartons are in the car, and the
+   * list looked as if nobody had pressed. While a person is open their own
+   * screen asks.
    */
-  useEffect(() => {
-    /**
-     * CLEARED FIRST, and that is the fix for what shipped: the comment above
-     * claimed the list was «aborted on switch for the same reason the box list
-     * is», and `abort()` cancels the REQUEST while leaving the previous
-     * warehouse's people rendered. So a failed refresh — `!res.ok` returned
-     * silently, and a thrown fetch was swallowed as «aborted» — kept the OLD
-     * warehouse's customers, their phone numbers and their box counts under
-     * the NEW warehouse's heading. On this screen that is the worst shape a
-     * bug can take: the operator reads a name off it and hands cargo over.
-     *
-     * `null` is «not loaded yet» and renders neither the list nor
-     * «no cargo here» — the distinction the empty state needs.
-     */
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setParties(null);
-    setPartiesMore(0);
-    setUnclaimed([]);
-    setPartiesFailed(null);
-    if (!warehouseId) return;
-    const controller = new AbortController();
-    void (async () => {
+  const settle = useCallback(async (at: string) => {
+    for (const press of readPending(readSession(pressKey(at))).slice(0, PENDING_ASKED)) {
+      const elsewhere = () => gone.current || inside.current || here.current !== at;
+      if (elsewhere()) return;
+      const party = press.party.join(',');
       try {
-        const res = await fetch(`/api/issue/parties?warehouseId=${warehouseId}`, {
-          signal: controller.signal,
-        });
-        if (!res.ok) {
-          // The Kashgar round's rule (#846): «the server answered and refused»
-          // is a different problem from «there is no network», and a warehouse
-          // phone needs to be told which one it has.
-          setPartiesFailed(`${res.status}`);
-          return;
+        const res = await fetch(`/api/issue/list?warehouseId=${at}&clientIds=${party}&press=${press.id}&party=${party}`);
+        if (!res.ok) return;
+        const { wrote } = (await res.json()) as { wrote: IssuedGroup[] };
+        if (elsewhere()) return;
+        if (wrote.length === 0) {
+          // Not written. The id is kept: the same press again is still one press.
+          if (press.told || travelling.has(press.id)) continue;
+        } else {
+          const left = dropPending(readPending(readSession(pressKey(at))), press.id);
+          writeSession(pressKey(at), left.length > 0 ? JSON.stringify(left) : null);
         }
-        const data = (await res.json()) as {
-          parties: IssueParty[];
-          more: number;
-          unclaimed: UnclaimedParty[];
-        };
-        setParties(data.parties);
-        setPartiesMore(data.more);
-        setUnclaimed(data.unclaimed);
-      } catch (err) {
-        // An abort is this effect's own cleanup and says nothing to anybody.
-        if ((err as Error)?.name === 'AbortError') return;
-        setPartiesFailed('offline');
-      }
-    })();
-    return () => controller.abort();
-  }, [warehouseId, doneHandover]);
-
-  /**
-   * A new client or a new counter starts clean — the selection, both ticks
-   * and the last refusal belong to the previous pair. Nothing else clears
-   * them: a refusal, an approval request or a refresh must never cost the
-   * operator the scan (#463's rule — a form that can be refused holds its
-   * inputs).
-   */
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setSelected(new Set());
-    setDebtOk(false);
-    setDebtNote('');
-    setAskNote('');
-    setPriceOk(false);
-    setError(null);
-  }, [client?.id, warehouseId]);
-
-  useEffect(() => {
-    if (!client || !warehouseId) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setList([]);
-      setUnpriced([]);
-      return;
-    }
-    // Abort on client/warehouse switch — a stale slow response must not
-    // overwrite the fresh list and wipe the selection (UX audit).
-    const controller = new AbortController();
-    void (async () => {
-      try {
-        const res = await fetch(`/api/issue/list?warehouseId=${warehouseId}&clientId=${client.id}`, {
-          signal: controller.signal,
-        });
-        if (res.ok) {
-          const data = (await res.json()) as {
-            boxes: IssuableBox[];
-            debtUsd: number;
-            deferredUsd: number;
-            canOverrideDebt: boolean;
-            canOverridePrice?: boolean;
-            approval: ApprovalState | null;
-            unpriced?: UnpricedHere[];
-            compensated?: { receiptNumber: string }[];
-            gate?: { state: 'on' | 'off' | 'invalid'; since: string | null };
-          };
-          setList(data.boxes);
-          setDebtUsd(data.debtUsd);
-          setDeferredUsd(data.deferredUsd ?? 0);
-          setCanOverrideDebt(data.canOverrideDebt);
-          setCanOverridePrice(data.canOverridePrice ?? false);
-          setApproval(data.approval ?? null);
-          setUnpriced(data.unpriced ?? []);
-          setCompensated(data.compensated ?? []);
-          setGate(data.gate ?? { state: 'off', since: null });
-          // What is still here stays selected: a box handed over leaves the
-          // list and the selection by the same rule, a refresh keeps the rest.
-          const still = new Set(data.boxes.map((box) => box.boxId));
-          setSelected((prev) => new Set([...prev].filter((id) => still.has(id))));
-        }
+        setLate((now) => [...now.filter((row) => row.id !== press.id), { id: press.id, at, press, groups: wrote }]);
       } catch {
-        /* aborted */
+        return;
       }
-    })();
-    return () => controller.abort();
-  }, [client, warehouseId, doneHandover, refreshTick]);
-
-  async function askApproval() {
-    if (!client || asking) return;
-    setAsking(true);
-    const result = await requestIssueApprovalAction({ clientId: client.id, warehouseId, note: askNote });
-    setAsking(false);
-    if (result.ok) setAskNote('');
-    if (!result.ok && result.error !== 'already_requested') {
-      setError(
-        result.error === 'nothing_to_approve'
-          ? t('nothingToApprove')
-          : result.error === 'already_approved'
-            ? t('alreadyApproved')
-            : result.error === 'note_required'
-              ? tq('askNoteRequired')
-              : tc('error'),
-      );
     }
-    setRefreshTick((n) => n + 1);
-  }
+  }, []);
 
-  function toggle(boxId: string) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(boxId)) next.delete(boxId);
-      else next.add(boxId);
-      return next;
-    });
-  }
-
-  // iOS unlocks the beep only inside a user gesture — arm on mount.
-  useEffect(() => armScanAudio(), []);
-
-  function onScan(code: string) {
-    const hit = list.find((b) => b.shortCode === code);
-    if (hit && !selected.has(hit.boxId)) {
-      setError(null);
-      toggle(hit.boxId);
-      scanFeedback('ok');
-    } else {
-      // Unknown code or already selected — buzz so a silent no-op never
-      // reads as "scanned fine" (UX audit leftover).
-      scanFeedback(hit ? 'dup' : 'bad');
-    }
-  }
-
-  async function submit() {
-    if (!client) return;
-    setSubmitting(true);
-    setError(null);
+  const load = useCallback(async (at: string) => {
+    if (!at) return;
+    // «Yozilmagan» holds only while the press is still owed: written since from
+    // the person's own screen, the card must not contradict it.
+    const owed = new Set(readPending(readSession(pressKey(at))).flatMap((press) => (press.told ? [] : [press.id])));
+    setLate((now) => now.filter((row) => row.at !== at || row.groups.length > 0 || owed.has(row.id)));
+    // A slow answer about the PREVIOUS warehouse must not land under the new one.
+    const mine = ++asked.current;
+    setLoading(true);
     try {
-      const res = await issueBoxesAction({
-        handoverId: uuidv4(),
-        clientId: client.id,
-        warehouseId,
-        boxIds: [...selected],
-        personName,
-        personPhone,
-        // Only a tick the screen still DRAWS is posted: a re-read that took
-        // the right away leaves `debtOk` true in state with no box to untick.
-        debtOk: debtTicked,
-        debtNote,
-        priceOk,
-      });
-      if (res.ok) {
-        setDoneHandover(res.handoverId!);
-        setPersonName('');
-        setPersonPhone('');
-        setDebtOk(false);
-        setDebtNote('');
-        setPriceOk(false);
-      } else {
-        // Every refusal is a sentence (#472): a raw code at a counter is a
-        // call to the office.
-        const words: Record<string, string> = {
-          debt_block: t('debtBlocked'),
-          debt_override_forbidden: t('debtNeedsManager'),
-          price_block: t('priceBlocked'),
-          price_elsewhere: t('priceElsewhereBlocked'),
-          debt_price_block: t('debtPriceBlocked'),
-          price_override_forbidden: t('priceNeedsManager'),
-          debt_note_required: tq('debtNoteRequired'),
-          server_behind: tq('serverBehind'),
-        };
-        setError(words[res.error ?? ''] ?? tc('error'));
-        // The permission on screen may be stale — re-read it, keeping the scan.
-        setRefreshTick((n) => n + 1);
-      }
+      const res = await fetch(`/api/issue/parties?warehouseId=${at}`);
+      const data = res.ok ? ((await res.json()) as Shelf) : null;
+      if (mine !== asked.current) return;
+      setFailed(data ? null : String(res.status));
+      if (data) setShelf(data);
+      if (data && !inside.current) void settle(at);
+    } catch {
+      if (mine === asked.current) setFailed('offline');
     } finally {
-      setSubmitting(false);
+      if (mine === asked.current) setLoading(false);
     }
+  }, [settle]);
+
+  useEffect(() => {
+    // The list is fetched, so «loading» begins here: the same request again on
+    // a retry and on coming back to the tab.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load(warehouseId);
+  }, [load, warehouseId]);
+
+  // The phone comes out of the pocket: a colleague has been handing cargo out.
+  useEffect(() => {
+    const again = () => {
+      if (document.visibilityState === 'visible') void load(warehouseId);
+    };
+    document.addEventListener('visibilitychange', again);
+    return () => document.removeEventListener('visibilitychange', again);
+  }, [load, warehouseId]);
+
+  function switchWarehouse(id: string) {
+    // The same warehouse chosen again asks for nothing: emptied here, the list
+    // would never come back — the request follows the CHANGE of warehouse.
+    if (id === warehouseId) return;
+    // Emptied BEFORE the request: people left standing under the new heading
+    // are the previous warehouse's customers and phone numbers (#975).
+    setShelf(null);
+    setFailed(null);
+    setChip(null);
+    setQuery('');
+    setOpen(null);
+    here.current = id;
+    setWarehouseId(id);
   }
 
-  const lots = new Map<string, IssuableBox[]>();
-  for (const box of list) lots.set(box.lotId, [...(lots.get(box.lotId) ?? []), box]);
-
-  // 0104: the price question, asked the way the server asks it.
-  const gatedIds = new Set(list.filter((box) => box.gated).map((box) => box.boxId));
-  const selectedGated = [...selected].filter((id) => gatedIds.has(id));
-  const gatedReceipts = unpriced.filter((row) => row.gatedHere > 0);
-  const gatedCount = gatedReceipts.reduce((sum, row) => sum + row.gatedHere, 0);
-  const oldReceipts = unpriced.filter((row) => row.gatedHere === 0 && !row.walkIn);
-  const walkIns = unpriced.filter((row) => row.gatedHere === 0 && row.walkIn);
-  // The debt tick is drawn only where the server will honour it (the list
-  // route asks `counterDebtRelease`), and a tick counts only while it is
-  // drawn — the judge's #12: if a post-refusal re-read takes the right away,
-  // the box vanishes, and the screen must neither post a stale `true` nor
-  // freeze the confirm on a note nobody can type. `needDebt` then reads «not
-  // ticked» and the strip offers «Ruxsat so'rash».
-  const debtTickShown = canOverrideDebt && blockingDebt > 0.009;
-  const debtTicked = debtTickShown && debtOk;
-  const needDebt = blockingDebt > 0.009 && !debtTicked;
-  const needPrice = selectedGated.length > 0 && !priceOk;
-  const covers = (question: { debtUsd: number | null; boxIds: string[] }) =>
-    approval !== null && approvalCovers(approval, question);
-  // What the confirm press needs a permission for, and whether the recorded
-  // one answers it — the server re-checks every word of this.
-  const pressCovered = covers({
-    debtUsd: needDebt ? blockingDebt : null,
-    boxIds: needPrice ? selectedGated : [],
-  });
-  // The strip asks about the whole counter — the selection when there is one,
-  // every gated carton here when nothing is picked yet — and only about what
-  // THIS person cannot tick: since 0114 the two ticks answer to different
-  // rules, so a warehouse manager clears the price and still asks about debt.
-  const askDebt = blockingDebt > 0.009 && !canOverrideDebt;
-  const askPrice = gatedIds.size > 0 && !canOverridePrice;
-  const stripQuestion = {
-    debtUsd: askDebt ? blockingDebt : null,
-    boxIds: askPrice ? (selectedGated.length ? selectedGated : [...gatedIds]) : [],
-  };
-  const showStrip = client !== null && (askDebt || askPrice);
-  const money = (usd: number) => `$${usd.toFixed(2)}`;
-  const untilText = (at: string | null) =>
-    at
-      ? new Date(at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
-      : '—';
-  // The debt tick left the fixed bar for the page flow (D4a's comment and its
-  // hint would not fit under it at 360 px) — so the bar says, in one line
-  // above «Topshirish», when it is the DEBT that keeps the button grey (the
-  // review's DEBT-2): a tick holder who has scrolled past the banner sees a
-  // grey button and a reason beside it, not a grey button alone. Shown when
-  // the drawn tick is unticked and no recorded approval answers the DEBT, or
-  // ticked with no reason yet (the button waits for one whatever an approval
-  // covers). The debt question alone, never the whole press: when an
-  // approval answers the debt and a newly gated carton is what keeps the
-  // button grey, a hint saying «tick the debt» would talk the person into a
-  // needless release (a stored reason and a «🔓» message) and leave the
-  // approval unspent — it is the PRICE they must answer (the review's verify).
-  const debtCovered = covers({ debtUsd: blockingDebt, boxIds: [] });
-  const barHintShown =
-    debtTickShown && ((debtOk && debtNote.trim() === '') || (!debtOk && !debtCovered));
-  // Each line the bar grows by is paid for below the last lot, so the page's
-  // end never hides under it: measured at 1280×900, the refusal AND the hint
-  // together put the bar's top 17 px below where `pb-40` ends the last lot.
-  // Literal classes — Tailwind compiles only what it can read. The hint's
-  // `py-1` is its thumb's 24 px, not decoration.
-  const barLines = (error !== null ? 1 : 0) + (barHintShown ? 1 : 0);
-  const barPad = barLines === 2 ? 'pb-52' : barLines === 1 ? 'pb-40' : 'pb-28';
-  function goToDebt() {
-    const target = debtOk ? debtNoteRef.current : debtTickRef.current;
-    if (!target) return;
-    target.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    target.focus({ preventScroll: true });
+  function enter(party: IssueParty) {
+    inside.current = true;
+    setOpen(party);
+    window.scrollTo(0, 0);
   }
+
+  const parties = shelf?.parties ?? [];
+  const noTruckBoxes = parties.reduce(
+    (sum, party) => sum + party.codes.reduce((s, c) => s + c.lines.reduce((x, l) => x + (l.truckId ? 0 : l.n), 0), 0),
+    0,
+  );
+  // The truck chosen, while something of it still stands here: its last
+  // customer served, the list goes back to everybody instead of to an empty
+  // «bu skladda yuk yo'q» with no chip lit.
+  const chip =
+    picked !== null && (picked === NO_TRUCK ? noTruckBoxes > 0 : (shelf?.trucks ?? []).some((truck) => truck.id === picked))
+      ? picked
+      : null;
+
+  if (open) {
+    return (
+      <CounterPerson
+        key={`${warehouseId}|${open.key}`}
+        warehouseId={warehouseId}
+        party={open}
+        firstTruck={chip}
+        nudge={nudge}
+        onLate={() => {
+          setNudge((n) => n + 1);
+          void load(here.current);
+        }}
+        onLeave={() => {
+          inside.current = false;
+          setOpen(null);
+          setQuery('');
+          void load(warehouseId);
+          window.scrollTo(0, 0);
+        }}
+      />
+    );
+  }
+
+  const searching = query.trim() !== '';
+  // A plate typed into the search is a truck, exactly as its chip is.
+  const named = searching ? searchTrucks(shelf?.trucks ?? [], query) : [];
+  const onTruck = (party: IssueParty, truckId: string) =>
+    party.codes.some((code) => code.lines.some((line) => (line.truckId ?? NO_TRUCK) === truckId));
+  // Words are asked of EVERYBODY: the customer at the counter does not know
+  // which truck is lit, and «topilmadi» about somebody standing here sends him home.
+  const inChip = chip && !searching ? parties.filter((party) => onTruck(party, chip)) : parties;
+  const byWords = searchParties(inChip, query);
+  const byTruck = named.length
+    ? inChip.filter((party) => !byWords.includes(party) && named.some((truck) => onTruck(party, truck.id)))
+    : [];
+  const shown = [...byWords, ...byTruck];
+  const unclaimed = searchMarkings(shelf?.unclaimed ?? [], query);
+  const incoming = shelf?.incoming ?? [];
+  // The list of trucks nobody accepted stands on the keeper's main screen (his
+  // 2026-12-22 message); here a plate that is TYPED still finds one, or the
+  // counter would answer «nothing found» about a lorry standing in the yard.
+  const incomingNamed = searching ? searchTrucks(incoming, query) : [];
+  // The customer is at the counter and his cargo is still on a truck nobody
+  // accepted: «nothing found» would send him home (judge K4).
+  const aboard = searching
+    ? incoming.flatMap((truck) => searchOwners(truck.owners, query).map((owner) => ({ truck, owner })))
+    : [];
+  const boxesOf = (party: IssueParty) =>
+    chip && !searching
+      ? party.codes.reduce((s, c) => s + c.lines.reduce((x, l) => x + ((l.truckId ?? NO_TRUCK) === chip ? l.n : 0), 0), 0)
+      : party.boxes;
 
   return (
-    <div className={`space-y-3 ${barPad}`}>
-      <div className="card space-y-2 !p-3">
-        <div className="flex gap-2">
-          <select
-            data-testid="issue-wh"
-            aria-label={t('warehouse')}
-            className="input !w-24 shrink-0 font-mono font-bold"
-            value={warehouseId}
-            onChange={(e) => setWarehouseId(e.target.value)}
-          >
-            {warehouses.map((wh) => (
-              <option key={wh.id} value={wh.id}>
-                {wh.code}
-              </option>
-            ))}
-          </select>
-          <div className="min-w-0 flex-1">
-            {client ? (
-              <div className="flex min-h-12 items-center gap-2 rounded-lg border border-good/30 bg-good/10 px-3">
-                <span className="truncate font-mono font-extrabold text-good">
-                  {client.clientCode} — {client.name}
-                </span>
-                <button type="button" aria-label={tc('cancel')} className="ml-auto flex h-10 w-10 shrink-0 items-center justify-center text-lg" onClick={() => setClient(null)}>
-                  ✕
-                </button>
-              </div>
-            ) : (
-              <input
-                id="issueClientQuery"
-                className="input font-mono uppercase"
-                value={clientQuery}
-                onChange={(e) => setClientQuery(e.target.value)}
-                placeholder={t('clientCode')}
-                autoComplete="off"
-              />
-            )}
-            {clientHits.length > 0 && !client && (
-              <ul className="absolute z-20 mt-1 w-72 divide-y divide-line rounded-lg border border-line bg-surface-raised shadow-lg">
-                {clientHits.map((hit) => (
-                  <li key={hit.id}>
-                    <button
-                      type="button"
-                      className="flex w-full items-baseline gap-2 p-3 text-left hover:bg-surface-sunken"
-                      onClick={() => {
-                        setClient(hit);
-                        setClientQuery('');
-                        setDoneHandover(null);
-                      }}
-                    >
-                      <span className="font-mono font-extrabold text-brand-700">{hit.clientCode}</span>
-                      <span className="truncate">{hit.name}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
+    <div className="space-y-3 pb-6">
+      <div className="flex flex-wrap items-center gap-2">
+        {warehouses.length > 1 && (
+          <div className="w-28 shrink-0">
+            <select
+              className="input"
+              aria-label={t('warehouse')}
+              data-testid="issue-warehouse"
+              value={warehouseId}
+              onChange={(e) => switchWarehouse(e.target.value)}
+            >
+              {warehouses.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.code}
+                </option>
+              ))}
+            </select>
           </div>
+        )}
+        <div className="min-w-0 flex-1">
+          <input
+            className="input"
+            type="search"
+            enterKeyHint="search"
+            autoComplete="off"
+            placeholder={t('search')}
+            aria-label={t('search')}
+            data-testid="issue-search"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setRows(FIRST_ROWS);
+            }}
+          />
         </div>
       </div>
 
-      {/**
-        * The waiting list — the owner's item 3. Only while no client is
-        * chosen: once one is, the boxes below are what the operator is
-        * working through and a list of other customers is noise on a
-        * scanning screen.
-        *
-        * A CODE is the tap target, never the person, because everything after
-        * this point is per code — the boxes, the debt, the manager's
-        * permission and the act that gets signed. The person is the heading
-        * that puts «yolchi's» two codes next to each other.
-        */}
-      {!client && (
-        <section className="space-y-2" data-testid="issue-parties">
-          <h2 className="text-xs font-bold uppercase text-ink-500">👥 {t('waitingHere')}</h2>
-          {partiesFailed !== null && (
-            <p className="card text-sm text-warn" data-testid="issue-parties-failed">
-              ⚠️{' '}
-              {partiesFailed === 'offline'
-                ? t('partiesOffline')
-                : t('partiesFailed', { code: partiesFailed })}
-            </p>
-          )}
-          {partiesFailed === null && parties?.length === 0 && unclaimed.length === 0 && (
-            <p className="card text-sm text-ink-500">{t('partiesEmpty')}</p>
-          )}
-          {(parties ?? []).map((party) => (
-            <div
-              key={party.personId ?? party.codes[0]!.clientId}
-              className="card space-y-1.5 !p-3"
-              data-testid="issue-party"
-            >
-              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                <span className="font-semibold">{party.name}</span>
-                {/* His 3.3a. The number is read by the person about to hand
-                    the cargo over, and the list is built from what stands on
-                    THIS shelf, so no other customer's phone is on screen. */}
-                {party.phones.map((phone) => (
-                  <a
-                    key={phone}
-                    href={`tel:${phone}`}
-                    className="font-mono text-xs text-ink-700 underline decoration-dotted"
-                  >
-                    {phone}
-                  </a>
-                ))}
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {party.codes.map((code) => (
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-500">
+        <button
+          type="button"
+          className="btn-ghost btn-sm"
+          data-testid="issue-refresh"
+          disabled={loading}
+          onClick={() => void load(warehouseId)}
+        >
+          🔄{' '}
+          {shelf
+            ? t('listAt', { time: format.dateTime(new Date(shelf.at), { hour: '2-digit', minute: '2-digit' }) })
+            : t('refresh')}
+        </button>
+        <Link href={`/issue/berilgan?wh=${warehouseId}`} className="btn-secondary btn-sm" data-testid="issue-handed">
+          🕘 {t('handedLink')}
+        </Link>
+      </div>
+
+      {failed && (
+        <div className="card space-y-2 border-bad/40" role="alert" data-testid="issue-list-failed">
+          <p className="text-sm font-semibold text-bad">
+            {failed === 'offline' ? t('listOffline') : t('listFailed', { code: failed })}
+          </p>
+          <button type="button" className="btn-secondary btn-sm" onClick={() => void load(warehouseId)}>
+            🔄 {t('retry')}
+          </button>
+        </div>
+      )}
+      {!shelf && loading && <p className="p-2 text-sm text-ink-500">{t('loading')}</p>}
+
+      {late
+        .filter((row) => row.at === warehouseId)
+        .map((row) => {
+          const dismiss = () => {
+            setLate((now) => now.filter((other) => other.id !== row.id));
+            if (row.groups.length > 0) return;
+            // Read, and it need not come back with the next refresh.
+            const kept = keepPending(readPending(readSession(pressKey(row.at))), { ...row.press, told: true });
+            writeSession(pressKey(row.at), JSON.stringify(kept));
+          };
+          if (row.groups.length > 0) {
+            const boxes = row.groups.reduce((sum, group) => sum + group.boxes, 0);
+            return <DoneCard key={row.id} warehouseId={row.at} done={{ replay: true, groups: row.groups, boxes }} onNext={dismiss} />;
+          }
+          const party = parties.find((candidate) => candidate.codes.some((code) => row.press.party.includes(code.clientId)));
+          return (
+            <div key={row.id} className="card space-y-2 border-bad/40" role="alert" data-testid="issue-press-lost">
+              <p className="text-sm font-semibold text-bad">
+                ⚠ {t(party ? 'pressLost' : 'pressLostGone', { who: row.press.who ?? '—' })}
+              </p>
+              <div className="flex gap-2">
+                {party && (
                   <button
-                    key={code.clientId}
                     type="button"
-                    data-testid="issue-party-code"
-                    className="flex items-baseline gap-1.5 rounded-lg border border-line bg-surface-sunken px-2 py-1.5 text-left"
+                    className="btn-primary btn-sm"
+                    data-testid="issue-press-lost-open"
                     onClick={() => {
-                      setClient({ id: code.clientId, clientCode: code.code, name: code.name });
-                      setClientQuery('');
-                      setDoneHandover(null);
+                      dismiss();
+                      enter(party);
                     }}
                   >
-                    <span className="font-mono font-extrabold text-brand-700">{code.code}</span>
-                    <span className="text-xs text-ink-600">{t('boxesN', { n: code.boxes })}</span>
+                    {t('pressLostOpen')}
                   </button>
-                ))}
+                )}
+                {!party && (
+                  <Link href={`/issue/berilgan?wh=${row.at}`} className="btn-secondary btn-sm">
+                    🕘 {t('handedLink')}
+                  </Link>
+                )}
+                <button type="button" className="btn-secondary btn-sm" onClick={dismiss}>
+                  ✕
+                </button>
               </div>
             </div>
-          ))}
-          {partiesMore > 0 && (
-            <p className="text-xs text-ink-500">{t('partiesMore', { n: partiesMore })}</p>
-          )}
+          );
+        })}
 
-          {/**
-            * Cargo whose owner is not known yet (his 3.2a). It is a LINK and
-            * not a choice: there is no client to sign for it or to bill, so
-            * the prixod is where somebody names one first.
-            */}
-          {unclaimed.length > 0 && (
-            <>
-              <h2 className="pt-1 text-xs font-bold uppercase text-ink-500">
-                ❓ {t('unclaimedHere')}
-              </h2>
-              {unclaimed.map((row) => (
-                <a
-                  key={row.receiptId}
-                  href={`/receipts/${row.receiptId}`}
-                  className="card block space-y-1 !p-3"
-                  data-testid="issue-unclaimed"
+      {incomingNamed.length > 0 && (
+        <section className="card space-y-1.5" data-testid="issue-incoming">
+          <h2 className="section-title">🚚 {t('incomingTitle')}</h2>
+          {incomingNamed.map((truck) => (
+            <IncomingRow key={truck.id} truck={truck} mayAccept={shelf!.mayAccept} />
+          ))}
+        </section>
+      )}
+
+      {shelf && !searching && (shelf.trucks.length > 0 || noTruckBoxes > 0) && (
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('trucks')} data-testid="issue-trucks">
+          <TruckChip on={chip === null} onClick={() => setChip(null)}>
+            {t('allTrucks')}
+          </TruckChip>
+          {shelf.trucks
+            .filter((truck, at) => allChips || at < FIRST_TRUCKS || truck.id === chip)
+            .map((truck) => (
+              <TruckChip key={truck.id} on={chip === truck.id} onClick={() => setChip(chip === truck.id ? null : truck.id)}>
+                🚚 <TruckName code={truck.code} plate={truck.plate} /> · {truck.boxes}
+              </TruckChip>
+            ))}
+          {noTruckBoxes > 0 && (
+            <TruckChip on={chip === NO_TRUCK} onClick={() => setChip(chip === NO_TRUCK ? null : NO_TRUCK)}>
+              {t('noTruck')} · {noTruckBoxes}
+            </TruckChip>
+          )}
+          {!allChips && shelf.trucks.length > FIRST_TRUCKS && (
+            <TruckChip on={false} onClick={() => setAllChips(true)}>
+              {t('showMore', { n: shelf.trucks.length - FIRST_TRUCKS })}
+            </TruckChip>
+          )}
+        </div>
+      )}
+
+      {aboard.length > 0 && (
+        <ul className="space-y-1.5" data-testid="issue-aboard">
+          {aboard.slice(0, 8).map(({ truck, owner }) => (
+            <li key={`${truck.id}|${owner.clientId ?? owner.code}`} className="card border-warn/40 text-sm">
+              <p>
+                <span className="font-mono font-extrabold text-brand-700">{owner.code}</span>{' '}
+                {t('aboard', { truck: truckName(truck.code, truck.plate), n: owner.n })}
+              </p>
+              {shelf!.mayAccept ? (
+                <Link
+                  href={`/issue/mashina/${truck.id}?q=${encodeURIComponent(owner.code)}`}
+                  className="btn-secondary btn-sm mt-1.5"
+                  data-testid="issue-aboard-accept"
                 >
-                  {/* The marking WRAPS and is never truncated. It is the only
-                      thing identifying this cargo, it is hand-written on the
-                      carton, and his markings differ in the TAIL
-                      («GS500MANIKEN-AL») — «GS500MA…» names nothing. Seen in
-                      the round's own 360 px screenshot, not by a test. */}
-                  <span className="block break-all font-mono font-bold">{row.marking}</span>
-                  <span className="flex items-baseline gap-2 text-xs">
-                    <span className="text-ink-600">{t('boxesN', { n: row.boxes })}</span>
-                    <span className="text-brand-700 underline">{t('openReceipt')}</span>
+                  🔢 {t('incomingAccept')}
+                </Link>
+              ) : (
+                <p className="text-xs text-ink-500">{t('incomingOffice')}</p>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {shelf && (
+        <section className="space-y-1.5">
+          {shown.length > 0 && (
+            <h2 className="section-title">
+              {t('waitingHere')} · {shown.length}
+            </h2>
+          )}
+          {shown.length === 0 && aboard.length === 0 && unclaimed.length === 0 && incomingNamed.length === 0 && (
+            <p className="card text-sm text-ink-500" data-testid="issue-empty">
+              {searching ? t('notFound', { q: query.trim() }) : t('empty')}
+            </p>
+          )}
+          {shown.slice(0, rows).map((party) => (
+            <button
+              key={party.key}
+              type="button"
+              data-testid="issue-party"
+              className="card-tap block w-full text-left"
+              onClick={() => enter(party)}
+            >
+              <span className="flex items-baseline gap-2">
+                <span className="min-w-0 flex-1 truncate font-semibold">{party.name}</span>
+                <span className="shrink-0 font-mono text-lg font-extrabold">{boxesOf(party)}</span>
+                <span className="shrink-0 text-xs text-ink-500">📦</span>
+              </span>
+              <span className="flex flex-wrap gap-x-3 text-sm text-ink-500">
+                {party.codes.map((code) => (
+                  <span key={code.clientId} className="whitespace-nowrap">
+                    <span className="font-mono font-bold text-brand-700">{code.code}</span>
+                    {party.codes.length > 1 && ` ${code.boxes}`}
                   </span>
-                </a>
-              ))}
-            </>
+                ))}
+                {party.phones[0] && <span className="whitespace-nowrap">{party.phones[0]}</span>}
+              </span>
+            </button>
+          ))}
+          {shown.length > rows && (
+            <button type="button" className="btn-secondary w-full" onClick={() => setRows(rows + FIRST_ROWS)}>
+              {t('showMore', { n: shown.length - rows })}
+            </button>
           )}
         </section>
       )}
 
-      {doneHandover && (
-        <div className="space-y-2 rounded-lg border border-good/30 bg-good/10 p-3">
-          <p className="font-semibold">✅ {t('issued')}</p>
-          <a
-            href={`/api/handovers/${doneHandover}/act`}
-            target="_blank"
-            className="btn-secondary w-full"
-            data-testid="act-link"
-          >
-            📄 {t('act')}
-          </a>
-        </div>
-      )}
-
-      {client && debtUsd > 0.009 && (
-        <div
-          className={`rounded-lg border p-3 text-sm ${
-            blockingDebt > 0.009
-              ? 'border-bad/30 bg-bad/10'
-              : 'border-warn/30 bg-warn/10'
-          }`}
-        >
-          <p className={`font-bold ${blockingDebt > 0.009 ? 'text-bad' : 'text-warn'}`}>
-            ⚠️ {t('debtBanner', { amount: debtUsd.toFixed(2) })}
-          </p>
-          {/* An open gate beside a real debt reads as a bug unless the screen
-              says why (docs/DEALS.md). */}
-          {deferredUsd > 0.009 && (
-            <p className="mt-1 font-semibold text-warn">
-              ⏳ {t('debtDeferred', { amount: deferredUsd.toFixed(2) })}
-            </p>
-          )}
-          {/* The debt tick lives HERE, in the page flow, beside the debt it
-              lets through — the twin price tick's rule below: the words that
-              explain it sit beside it, and a 360 px screen never hides them
-              under the fixed bar. Ticking asks WHY (the owner's D4a, for
-              everybody who ticks); the reason goes to the owner and the
-              accountant and NEVER onto the act a driver signs. */}
-          {debtTickShown && (
-            <>
-              <label className="mt-2 flex items-center gap-2 font-semibold text-bad">
-                <input
-                  ref={debtTickRef}
-                  type="checkbox"
-                  className="h-5 w-5"
-                  data-testid="issue-debt-ok"
-                  checked={debtOk}
-                  onChange={(e) => setDebtOk(e.target.checked)}
-                />
-                {t('debtOk')}
-              </label>
-              {debtOk && (
-                <>
-                  <input
-                    ref={debtNoteRef}
-                    data-testid="issue-debt-note"
-                    className="input mt-2"
-                    maxLength={500}
-                    placeholder={tq('debtNotePlaceholder')}
-                    value={debtNote}
-                    onChange={(e) => setDebtNote(e.target.value)}
-                  />
-                  <p className="mt-1 text-xs text-ink-700">{tq('debtNoteHint')}</p>
-                </>
-              )}
-            </>
-          )}
-        </div>
-      )}
-
-      {/**
-        * 0104, the owner's Q3b: «ruxsat berilmasa olib ketolmasin, taqiq
-        * tursin». Cargo with no price, landed by one of our trucks after the
-        * ban's instant, goes out only with a permission. In the page flow and
-        * not in the fixed bar, so the words that explain the tick sit beside
-        * it and a 360 px screen never hides them under the bar.
-        */}
-      {client && gatedReceipts.length > 0 && (
-        <div className="rounded-lg border border-bad/30 bg-bad/10 p-3 text-sm" data-testid="issue-unpriced">
-          <p className="font-bold text-bad">
-            {t('unpricedBanner', { boxes: gatedCount, receipts: gatedReceipts.length })}
-          </p>
-          <ul className="mt-1 space-y-1">
-            {gatedReceipts.slice(0, 5).map((row) => (
-              <li key={row.receiptId}>
-                {/* The trucks as nowrap units with their plates
-                    (truck-labels.tsx): a wrap between a code and its plate
-                    would hand the plate to the next truck in the list. */}
-                <span className="font-mono text-xs">
-                  <WithTruckLabels
-                    text={t('unpricedRow', { number: row.number ?? '—', truck: TRUCKS_SLOT, boxes: row.gatedHere })}
-                    labels={row.arrivalTrucks.map((truck) => truckName(truck.code, truck.plate ?? null))}
-                    empty="—"
-                  />
-                </span>
-                {row.elsewhere.length > 0 && (
-                  <span className="block text-xs text-warn">
-                    <WithTruckLabels
-                      text={t('unpricedElsewhere', {
-                        codes: TRUCKS_SLOT,
-                        usd: money(row.elsewhere.reduce((sum, e) => sum + e.usd, 0)),
-                      })}
-                      labels={row.elsewhere.map((e) => truckName(e.code, e.plate ?? null))}
-                    />
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-          <p className="mt-1 text-xs text-ink-700">{t('unpricedRule')}</p>
-          {canOverridePrice && selectedGated.length > 0 && (
-            <label className="mt-2 flex items-center gap-2 font-semibold text-bad">
-              <input
-                type="checkbox"
-                className="h-5 w-5"
-                data-testid="issue-price-ok"
-                checked={priceOk}
-                onChange={(e) => setPriceOk(e.target.checked)}
-              />
-              {t('priceOk')}
-            </label>
-          )}
-        </div>
-      )}
-      {/* 0105: a carton found after its loss was compensated. A warning and
-          not a gate — the cargo is the client's; the money is the
-          accountant's, who has been told. No amount on a warehouse screen. */}
-      {client && compensated.length > 0 && (
-        <p
-          className="rounded-lg border border-warn/30 bg-warn/10 p-3 text-sm font-semibold text-warn"
-          data-testid="issue-compensated"
-        >
-          {t('compensatedFound', { receipts: compensated.map((row) => row.receiptNumber).join(', ') })}
-        </p>
-      )}
-      {client && gate.state === 'invalid' && (
-        <p className="rounded-lg border border-warn/30 bg-warn/10 p-3 text-sm font-semibold text-warn">
-          ⚠️ {t('gateInvalid')}
-        </p>
-      )}
-      {client && gate.state === 'on' && oldReceipts.length > 0 && (
-        <p className="text-xs text-ink-500" data-testid="issue-unpriced-old">
-          {t('unpricedOld', { date: gate.since ? new Date(gate.since).toLocaleDateString('en-GB') : '—' })}
-        </p>
-      )}
-      {client &&
-        walkIns.map((row) => (
-          <p key={row.receiptId} className="text-xs text-ink-500">
-            {t('unpricedWalkIn', { number: row.number ?? '—' })}
-          </p>
-        ))}
-
-      {/* Phase 6: the escalation lives ON the screen, not in a phone call.
-          Ask → the deciders' Telegram buzzes → the answer shows here, with its
-          expiry. ONE strip for both questions, because one approval answers
-          both; «granted» only when it covers what is asked NOW. */}
-      {showStrip && (
-        <div className="rounded-lg border border-line p-3 text-sm" data-testid="issue-permission">
-          {approval?.status === 'approved' && covers(stripQuestion) ? (
-            <p className="font-semibold text-good" data-testid="approval-granted">
-              ✅ {t('debtApprovalGranted', { until: untilText(approval.expiresAt) })}
-            </p>
-          ) : approval?.status === 'pending' ? (
-            <p className="font-semibold text-warn" data-testid="approval-pending">
-              ⏳ {t('debtApprovalPending')}
-            </p>
-          ) : (
-            <>
-              <p className="text-bad">
-                {approval?.status === 'approved'
-                  ? t('approvalStale')
-                  : askDebt
-                    ? t('debtNeedsManager')
-                    : t('priceNeedsManager')}
-              </p>
-              {/* D5a: the request says WHY — the decider reads it in Telegram
-                  and on /approvals before answering. */}
-              <input
-                data-testid="ask-approval-note"
-                className="input mt-2"
-                maxLength={500}
-                placeholder={tq('askNotePlaceholder')}
-                value={askNote}
-                onChange={(e) => setAskNote(e.target.value)}
-              />
-              <button
-                type="button"
-                data-testid="ask-approval"
-                onClick={() => void askApproval()}
-                disabled={asking || askNote.trim() === ''}
-                className="btn-secondary mt-2 w-full disabled:opacity-50"
-              >
-                {asking ? tc('loading') : `🔐 ${t('debtAskApproval')}`}
-              </button>
-            </>
-          )}
-        </div>
-      )}
-
-      {client && (
-        <>
-          <Scanner active onCode={onScan} />
-          <div className="card space-y-2 !p-3" id="issuable-boxes">
-            {lots.size === 0 && <p className="text-sm text-ink-500">{t('noBoxes')}</p>}
-            {[...lots.entries()].map(([lotId, lotBoxes]) => {
-              const first = lotBoxes[0]!;
-              const allIn = lotBoxes.every((b) => selected.has(b.boxId));
-              const lotGated = lotBoxes.some((b) => b.gated);
-              return (
-                <div key={lotId} className="rounded-lg border border-line p-2">
-                  <button
-                    type="button"
-                    className="flex w-full items-center gap-2 text-left"
-                    onClick={() => {
-                      // A pick answers whatever the bar last said — a stale
-                      // refusal must not stay above «Topshirish» reading as
-                      // a refusal of this choice (ui2-5).
-                      setError(null);
-                      setSelected((prev) => {
-                        const next = new Set(prev);
-                        for (const b of lotBoxes) {
-                          if (allIn) next.delete(b.boxId);
-                          else next.add(b.boxId);
-                        }
-                        return next;
-                      });
-                    }}
-                  >
-                    <span className={`flex h-6 w-6 items-center justify-center rounded border text-sm font-bold ${allIn ? 'border-blue-700 bg-brand-600 text-white' : 'border-line-strong'}`}>
-                      {allIn ? '✓' : ''}
-                    </span>
-                    <span className="font-mono text-lg font-extrabold text-brand-700">{first.letter ?? '·'}</span>
-                    <LotGoodsName zh={first.productNameZh} ru={first.productNameRu} />
-                    {lotGated && (
-                      <span className="chip shrink-0 bg-bad/10 text-xs text-bad" data-testid="lot-unpriced">
-                        {t('lotUnpriced')}
-                      </span>
-                    )}
-                    <span className="ml-auto whitespace-nowrap text-sm font-semibold">
-                      {lotBoxes.filter((b) => selected.has(b.boxId)).length}/{lotBoxes.length} 📦
-                    </span>
-                  </button>
-                  <div className="mt-1.5 flex flex-wrap gap-1.5">
-                    {lotBoxes.map((box) => (
-                      <button
-                        key={box.boxId}
-                        type="button"
-                        className={`min-h-10 rounded-md border px-3 py-1.5 font-mono text-sm font-semibold ${
-                          selected.has(box.boxId)
-                            ? 'border-blue-700 bg-brand-50 text-brand-700'
-                            : 'border-line text-ink-700'
-                        }`}
-                        onClick={() => toggle(box.boxId)}
-                      >
-                        {box.seqInLot}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </>
-      )}
-
-      {error && !client && (
-        <p role="alert" className="rounded-lg bg-bad/10 p-3 text-sm font-semibold text-bad">
-          {error}
-        </p>
-      )}
-
-      {client && (
-        <div className="pb-safe fixed inset-x-0 bottom-0 z-10 border-t border-line bg-surface-raised shadow-[0_-2px_8px_rgba(0,0,0,0.06)]">
-          <div className="mx-auto max-w-4xl space-y-2 px-4 py-2.5">
-            {/* The refusal sits IN the bar, above the button it answers — as a
-                last in-flow paragraph it fell under this fixed bar at 360 px. */}
-            {error && (
-              <p role="alert" className="rounded-lg bg-bad/10 p-2 text-sm font-semibold text-bad" data-testid="issue-error">
-                {error}
-              </p>
-            )}
-            <div className="flex gap-2">
-              <input
-                data-testid="receiver-name"
-                className="input flex-1"
-                placeholder={t('personName')}
-                value={personName}
-                onChange={(e) => setPersonName(e.target.value)}
-              />
-              <input
-                data-testid="receiver-phone"
-                className="input flex-1"
-                inputMode="tel"
-                placeholder={t('personPhone')}
-                value={personPhone}
-                onChange={(e) => setPersonPhone(e.target.value)}
-              />
-            </div>
-            {/* Why «Topshirish» is grey, when it is the debt (DEBT-2) — a press
-                takes the person to the tick, or to its reason once ticked. */}
-            {barHintShown && (
-              <button
-                type="button"
-                data-testid="issue-debt-hint"
-                className="block w-full py-1 text-left text-xs font-semibold text-bad"
-                onClick={goToDebt}
-              >
-                {tq('barHint')}
-              </button>
-            )}
-            <button
-              type="button"
-              data-testid="confirm-issue"
-              className="btn-primary w-full disabled:opacity-50"
-              disabled={
-                submitting ||
-                selected.size === 0 ||
-                personName.trim().length < 2 ||
-                personPhone.trim().length < 5 ||
-                // A recorded approval that COVERS the press opens both gates
-                // without the ticks; the server re-checks and CONSUMES it.
-                ((needDebt || needPrice) && !pressCovered) ||
-                // A USED tick says why (D4a) — the server refuses a blank one
-                // as `debt_note_required` anyway; the button waits for it.
-                (debtTickShown && debtOk && debtNote.trim() === '')
-              }
-              onClick={submit}
+      {unclaimed.length > 0 && (
+        <section className="card space-y-1" data-testid="issue-unclaimed">
+          <h2 className="section-title">❓ {t('unclaimedHere')}</h2>
+          <p className="text-xs text-ink-500">{t('unclaimedHint')}</p>
+          {unclaimed.map((row) => (
+            <Link
+              key={row.receiptId}
+              href={`/receipts/${row.receiptId}`}
+              className="flex min-h-11 items-center justify-between gap-2 border-t border-line py-1.5 text-sm"
             >
-              {submitting ? tc('loading') : `🤝 ${t('confirm')} (${selected.size} 📦)`}
-            </button>
-          </div>
-        </div>
+              <span className="min-w-0 break-words font-mono font-bold">{row.marking}</span>
+              <span className="shrink-0 text-ink-500">{t('boxesN', { n: row.boxes })} →</span>
+            </Link>
+          ))}
+        </section>
       )}
     </div>
+  );
+}
+
+function TruckChip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      data-testid="issue-truck-chip"
+      className={`btn-sm max-w-full ${on ? 'btn-primary' : 'btn-secondary'}`}
+      onClick={onClick}
+    >
+      <span className="min-w-0">{children}</span>
+    </button>
+  );
+}
+
+function IncomingRow({ truck, mayAccept }: { truck: IncomingTruck; mayAccept: boolean }) {
+  const t = useTranslations('issue');
+  const words = (
+    <>
+      {/* As wide as its name: a long plate sends the link to a line of its own. */}
+      <span className="max-w-full">
+        <span className="font-mono font-extrabold">
+          <TruckName code={truck.code} plate={truck.plate} />
+        </span>{' '}
+        <span className="whitespace-nowrap text-ink-500">· {t('boxesN', { n: truck.awaiting })}</span>
+      </span>
+      <span className="ml-auto font-semibold text-brand-700">{mayAccept ? `${t('incomingAccept')} →` : ''}</span>
+    </>
+  );
+  return mayAccept ? (
+    <Link
+      href={`/issue/mashina/${truck.id}`}
+      className="flex min-h-11 flex-wrap items-center gap-x-2 border-t border-line py-1.5 text-sm first-of-type:border-t-0"
+      data-testid={`issue-incoming-${truck.code}`}
+    >
+      {words}
+    </Link>
+  ) : (
+    <div className="flex min-h-11 flex-wrap items-center gap-x-2 border-t border-line py-1.5 text-sm">{words}</div>
   );
 }

@@ -348,6 +348,9 @@ export async function runAutomationRules(event: {
   entityId: string | null;
   actorId: string | null;
 }): Promise<number> {
+  // «Yuk tayyor» about cargo its owner already carried away: a rule on it
+  // would open «qo'ng'iroq qiling, olib ketsin» for an empty shelf.
+  if (event.type === 'ReadyForPickup' && event.payload.standing === 0) return 0;
   const rules = (await db
     .select()
     .from(automationRules)

@@ -63,7 +63,9 @@ describe('colour tokens', () => {
   it('has a scale for every colour class written in src/', () => {
     const bad: string[] = [];
     for (const file of sourceFiles(SRC)) {
-      const text = readFileSync(file, 'utf8');
+      // A testid is a name, not a class: `issue-line-problem` contains the
+      // family word «line» and asks the theme for nothing.
+      const text = readFileSync(file, 'utf8').replace(/data-testid="[^"]*"/g, '');
       for (const match of text.matchAll(CLASS_RE)) {
         const [whole, family, suffix] = match;
         // `text-surface`-style utilities where the FAMILY is also a Tailwind

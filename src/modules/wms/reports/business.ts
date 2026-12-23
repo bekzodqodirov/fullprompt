@@ -6,7 +6,7 @@ import { CLIENT_ACTIVE_STATUSES } from '../boxes/active';
 import { declaredMissingSql, roadLossBatchSql } from '../boxes/road-loss';
 import { customsCostTypeIds } from '../costing/service';
 import { withoutJit } from '../../platform/db/no-jit';
-import { GATE_OFF, unpricedReceiptsOn } from '../finance/unpriced';
+import { unpricedReceiptsOn } from '../finance/unpriced';
 import { daysBetween } from './dashboard-math';
 
 /**
@@ -94,6 +94,44 @@ export async function cargoPipeline(warehouseIds?: string[]): Promise<Pipeline> 
     if (key in out) out[key] = { boxes: Number(row.boxes), m3: round(row.m3, 3), kg: round(row.kg, 1) };
   }
   return out;
+}
+
+/**
+ * The cargo standing in China, split by whether a truck already holds it
+ * (owner, 2026-12-22: «xitoyda turgan hali yuklanmagan yuklarni kub va kilosi
+ * ko'rinsin, toshkentdagilar yokida toshkentga kelayotganlar kerak emas»).
+ *
+ * `waiting` is what still has to be shipped: on a Chinese shelf, a carton
+ * RESERVED by a plan included — a plan moves nothing, the cargo is still on
+ * the floor. `loading` is what was scanned onto a truck that has not left yet;
+ * it is loaded, so it is not in his number, and it is returned beside it
+ * because /stock still counts it until the truck departs. The two together
+ * are exactly `cargoPipeline().cn`.
+ *
+ * A carton on the road between two Chinese warehouses is on a truck and in
+ * neither; landed at Horgos or Kashgar it is waiting again.
+ */
+export async function chinaShelf(
+  warehouseIds?: string[],
+): Promise<Record<'waiting' | 'loading', PipelineStage>> {
+  const scope = warehouseIds?.length
+    ? sql`AND b.current_warehouse_id IN (${idList(warehouseIds)})`
+    : sql``;
+  const rows = await db.execute<{ aboard: boolean; boxes: number; m3: string; kg: string }>(sql`
+    SELECT b.status = 'loading' AS aboard, count(*)::int AS boxes,
+           sum(rl.total_volume_m3 / rl.box_count) AS m3,
+           sum(rl.total_weight_kg / rl.box_count) AS kg
+      FROM boxes b
+      JOIN receipt_lots rl ON rl.id = b.lot_id
+      JOIN warehouses w ON w.id = b.current_warehouse_id
+     WHERE b.status IN ${ON_SHELF} AND upper(w.country) = 'CN' ${scope}
+     GROUP BY 1
+  `);
+  const stage = (aboard: boolean): PipelineStage => {
+    const row = rows.find((r) => r.aboard === aboard);
+    return { boxes: Number(row?.boxes ?? 0), m3: round(row?.m3, 3), kg: round(row?.kg, 1) };
+  };
+  return { waiting: stage(false), loading: stage(true) };
 }
 
 export type RiskKind = 'missing' | 'lost' | 'phantom' | 'undocumented';
@@ -529,13 +567,13 @@ export interface UnbilledClient {
  * Tashkent leg covered cargo that came from China (Q1), and a landed carton
  * vanished from the list for the day it rode that local leg.
  *
- * The gate's instant does not matter to these figures (nothing here counts
- * gated cartons), so the ban's setting is not read.
+ * The day unpriced cargo counts from does not matter to these figures, so
+ * the setting is not read.
  */
 export async function unbilledArrived(warehouseIds?: string[]): Promise<UnbilledClient[]> {
   // Every carton the company holds: past JIT's cost line by shape (no-jit.ts).
   const receipts = await withoutJit((exec) =>
-    unpricedReceiptsOn(exec, { kind: 'company', warehouseIds, ownerId: undefined, landedFrom: undefined }, GATE_OFF),
+    unpricedReceiptsOn(exec, { kind: 'company', warehouseIds, ownerId: undefined, landedFrom: undefined }),
   );
   const byClient = new Map<string, UnbilledClient>();
   for (const row of receipts) {

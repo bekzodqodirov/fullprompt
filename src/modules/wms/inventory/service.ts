@@ -23,8 +23,10 @@ import { claimLandedForRoadTx, planRoadReady } from '../planning/road';
 import { isUuidShaped } from '../../platform/audit/fields';
 import { PRESENT_STATUSES } from './present';
 import { qrlessBoxSql, qrlessJoinedSql } from '../labels/qrless-sql';
+import { lotsCountedOutSql } from '../issue/counted-out';
 import { lastScanIsCountSql } from '../scanning/count-rules';
 import { truckName } from '../../platform/text/truck-name';
+import { lotZhLabelSql } from '../receipts/lot-name';
 
 export class InventoryError extends Error {
   constructor(public readonly code: string) {
@@ -97,7 +99,7 @@ export async function inventorySnapshot(warehouseId: string) {
       status: boxes.status,
       lotId: boxes.lotId,
       letter: receiptLots.letter,
-      productNameZh: receiptLots.productNameZh,
+      productNameZh: sql<string>`${lotZhLabelSql(sql`${receiptLots}`)}`,
       clientCode: clients.clientCode,
       marking: receipts.unclaimedMarking,
       crateCode: crates.code,
@@ -105,7 +107,7 @@ export async function inventorySnapshot(warehouseId: string) {
       // one with no sticker of ours, and one the office counted onto or off a
       // truck without a per-carton witness. Neither is ever written off here.
       qrless: sql<boolean>`${qrlessJoinedSql()}`,
-      countMoved: sql<boolean>`${lastScanIsCountSql(sql`${boxes}`)}`,
+      countMoved: sql<boolean>`(${lastScanIsCountSql(sql`${boxes}`)} OR ${boxes.lotId} IN ${lotsCountedOutSql(warehouseId)})`,
     })
     .from(boxes)
     .innerJoin(receiptLots, eq(boxes.lotId, receiptLots.id))
@@ -261,6 +263,9 @@ export async function reconcileInventory(
        * and this refuses them even when their ids ARE posted, naming what it
        * kept rather than silently dropping the tick.
        */
+      // …nor against one whose neighbours left by a bare count at the counter
+      // (2026-12-22): which numbers remain of such a lot is nobody's knowledge.
+      const noWitness = sql`(${lastScanIsCountSql(sql`${boxes}`)} OR ${boxes.lotId} IN ${lotsCountedOutSql(input.warehouseId)})`;
       const posted = and(
         inArray(boxes.id, input.lostBoxIds),
         eq(boxes.currentWarehouseId, input.warehouseId),
@@ -272,7 +277,7 @@ export async function reconcileInventory(
           qrless: sql<boolean>`${qrlessBoxSql()}`,
         })
         .from(boxes)
-        .where(and(posted, sql`(${qrlessBoxSql()} OR ${lastScanIsCountSql(sql`${boxes}`)})`));
+        .where(and(posted, sql`(${qrlessBoxSql()} OR ${noWitness})`));
       for (const row of kept) (row.qrless ? qrlessKept : countKept).push(row.shortCode);
       const lost = await tx
         .select()
@@ -281,7 +286,7 @@ export async function reconcileInventory(
           and(
             posted,
             sql`NOT ${qrlessBoxSql()}`,
-            sql`NOT ${lastScanIsCountSql(sql`${boxes}`)}`,
+            sql`NOT ${noWitness}`,
           ),
         )
         .for('update');
@@ -443,7 +448,7 @@ export async function acceptFoundBox(
     const [label] = await tx
       .select({
         letter: receiptLots.letter,
-        product: receiptLots.productNameZh,
+        product: sql<string>`${lotZhLabelSql(sql`${receiptLots}`)}`,
         clientCode: clients.clientCode,
         marking: receipts.unclaimedMarking,
       })
@@ -581,7 +586,7 @@ export async function binCandidate(input: {
       status: boxes.status,
       warehouseId: boxes.currentWarehouseId,
       letter: receiptLots.letter,
-      product: receiptLots.productNameZh,
+      product: sql<string>`${lotZhLabelSql(sql`${receiptLots}`)}`,
       clientCode: clients.clientCode,
       marking: receipts.unclaimedMarking,
     })

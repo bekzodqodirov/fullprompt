@@ -9,7 +9,7 @@ import { releaseAnswering } from './decide';
 import { ownerAnswerInstruction } from './owner-answer';
 import { JOB_AGENT_OWNER_ANSWER, type AgentOwnerAnswerJob } from './queues';
 import { passesByItself, runOwnerTriggered, type RunDeps, type RunResult } from './run';
-import { notifySeatCard, priceWordsFor, type SeatReader } from './seat-cards';
+import { notifySeatCard, priceWordsFor, writeYourselfWords, type SeatReader } from './seat-cards';
 import type { CardSight } from './speakers';
 import type { DraftPolicyJson, OwnerAnswer } from './types';
 
@@ -81,17 +81,18 @@ export function answerNoDraftWhy(out: RunResult, maxAgeMs: number): string | nul
 
 /** The notice beside his card: no reply was drafted, why, and his answer back so he can send it himself. */
 export async function tellNoAnswerDraft(
-  q: Pick<typeof agentDrafts.$inferSelect, 'managerUserId' | 'peerId' | 'policy'>,
+  q: Pick<typeof agentDrafts.$inferSelect, 'id' | 'managerUserId' | 'peerId' | 'policy'>,
   answer: Pick<OwnerAnswer, 'text' | 'by'>,
   why: string,
 ): Promise<void> {
   const label = ((q.policy ?? {}) as Partial<DraftPolicyJson>).card?.customerLabel ?? '—';
   const names = await personNames([answer.by]);
+  const way = await writeYourselfWords(q);
   // The pair's card (stage 1b P3, `seat-cards.ts`). His answer may carry a figure, so a reader with sight `none` reads
   // it masked, as every money figure on the draft's own card (law 4, card-io `sightedInput`). «Javobingiz» is the
   // answerer's own copy's word (review OWN-1), and he hears of it whoever's turn the card is (`alsoTo`).
   const text = (sight: CardSight, reader: SeatReader): string =>
-    `✍️ AI mijozga javob yozmadi — ${label}\nSabab: ${why}.\n${answerHead(doerFor(answer.by, { ...reader, names }))}: «${priceWordsFor(sight, answer.text)}»\nKartadagi «✏️ O‘zgartirish» bilan mijozga o‘zingiz yozing.`;
+    `✍️ AI mijozga javob yozmadi — ${label}\nSabab: ${why}.\n${answerHead(doerFor(answer.by, { ...reader, names }))}: «${priceWordsFor(sight, answer.text)}»\n${way}`;
   await notifySeatCard({
     managerUserId: q.managerUserId,
     type: 'AgentNotice',
@@ -138,6 +139,7 @@ export async function handleOwnerAnswer(job: AgentOwnerAnswerJob, deps: OwnerAns
       messageId: job.messageId,
       text: answer.text,
       by: answer.by ?? null,
+      question: q.ownerQuestion,
     },
   };
   const out: RunResult = await runOwnerTriggered(input, deps).catch((err: unknown): RunResult => {

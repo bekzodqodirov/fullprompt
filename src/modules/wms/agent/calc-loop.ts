@@ -23,6 +23,7 @@ import { ownerPolicyFor } from './policy-input';
 import { priceReplyText } from './price-reply';
 import { editAgentCopies } from './purge';
 import { JOB_AGENT_CALC_ANSWER, JOB_AGENT_HAND_BACK, type AgentCalcAnswerJob, type AgentHandBackJob } from './queues';
+import { handRanOut, heldByOther, type DraftHand } from './hand';
 import { calcFromOurWarehouse } from './types';
 import { anchorAgeWords, anchorMaxAgeMsForTrigger } from './anchor-clock';
 import { isTashkentNight, nextTashkentMorning } from './send-step';
@@ -638,7 +639,7 @@ export async function handleCalcAnswer(job: AgentCalcAnswerJob, deps: CalcAnswer
   const over: CalcChainOver = { members, anchorKey: job.sourceKey, answeredAt: await answeredAtOf(job.requestId) };
   // The chat's live reply, asked before the model is paid; the draft's own transaction asks the same under the chat's
   // lock (drafts `NewDraft.calcChain`), for a reply drafted while the model worked.
-  const live = await liveReplyOver(job.managerUserId, peerId, over);
+  const live = await liveReplyOver(job.managerUserId, peerId, over, now);
   if (live === 'already_priced') return { outcome: 'stood_down', reason: 'already_priced' };
   if (live === 'held') return holdCalcAnswer(job, now, deps);
   if (live === 'editing') {
@@ -682,13 +683,15 @@ async function answeredAtOf(requestId: string): Promise<Date | null> {
 }
 
 /**
- * The chat's live reply, as the VED answer's run reads it (fix passes 4-5): `editing` (he is typing), or
+ * The chat's live reply, as the VED answer's run reads it (fix passes 4-5): `editing` (somebody is typing it — a ✏️
+ * whose half hour is over is a waiting reply again, hand.ts, so the price waits behind it instead of being dropped), or
  * `calcAnswerOverLive`'s answer for a reply waiting for his ✅; null = none.
  */
 async function liveReplyOver(
   managerUserId: string,
   peerId: bigint,
   over: CalcChainOver,
+  now: Date,
 ): Promise<'editing' | ReturnType<typeof calcAnswerOverLive> | null> {
   const [live] = await db
     .select({
@@ -705,7 +708,7 @@ async function liveReplyOver(
     .where(and(eq(agentDrafts.managerUserId, managerUserId), eq(agentDrafts.peerId, peerId), inArray(agentDrafts.status, ['pending', 'editing'])))
     .limit(1);
   if (!live) return null;
-  if (live.status === 'editing') return 'editing';
+  if (live.status === 'editing' && !handRanOut(live, now)) return 'editing';
   return calcAnswerOverLive(live, over);
 }
 
@@ -825,8 +828,9 @@ export async function announceAgentCalcSafe(
  *   bad_number        — not a price at all;
  *   ambiguous_number  — «1.250»: a thousand times apart by who typed it (the
  *                       two readings ride beside the code, `readings`);
- *   editing_open      — his own reply to this chat is being typed (an
- *                       'editing' draft is never superseded, drafts.ts);
+ *   editing_open      — a reply to this chat is being typed (an 'editing'
+ *                       draft is superseded only once its half hour is over,
+ *                       drafts.ts); a colleague's says whose (`hand`);
  *   no_anchor         — the chat holds no customer message to answer;
  *   recalculated      — a VED correction replaced the request (drafts
  *                       `requestRecalculated`): the card he pressed 💵 on
@@ -856,7 +860,9 @@ export interface PriceReadings {
 
 export type PriceDraftResult =
   | { ok: true; draftId: string }
-  | { ok: false; code: Exclude<PriceRefusal, 'ambiguous_number' | 'ai_price_sent'> }
+  | { ok: false; code: Exclude<PriceRefusal, 'ambiguous_number' | 'ai_price_sent' | 'editing_open'> }
+  /** `hand` only when it is the OTHER speaker's: whose the reply is and until when (hand.ts). */
+  | { ok: false; code: 'editing_open'; hand?: DraftHand }
   | { ok: false; code: 'ambiguous_number'; readings: PriceReadings }
   | { ok: false; code: 'ai_price_sent'; total: number; by: 'ai' | 'owner' };
 
@@ -1056,17 +1062,9 @@ export async function priceDraftFromText(staffId: string, requestId: string, tex
       .where(eq(agentDrafts.id, went.draftId));
     return { ok: false, code: 'ai_price_sent', total: went.total, by: went.by };
   }
-  const [editing] = await db
-    .select({ id: agentDrafts.id })
-    .from(agentDrafts)
-    .where(
-      and(
-        eq(agentDrafts.managerUserId, link.managerUserId),
-        eq(agentDrafts.peerId, link.peerId),
-        eq(agentDrafts.status, 'editing'),
-      ),
-    );
-  if (editing) return { ok: false, code: 'editing_open' };
+  // A reply somebody opened and left is not being typed once its half hour is over: `createDraft` takes its place.
+  const editing = await editingReplyOf(link.managerUserId, link.peerId);
+  if (editing && !handRanOut(editing, new Date())) return editingOpen(editing, staffId);
 
   // The draft answers the chat's newest live inbound.
   const [anchor] = await db
@@ -1157,6 +1155,7 @@ export async function priceDraftFromText(staffId: string, requestId: string, tex
     // never read as «the card is empty».
     notes: [(await aiOfferOnRequest(requestId)) ? 'Narx faqat mijozga ketadi — bitim kartasiga hech narsa yozilmaydi; AI yozgan narx kartada qoladi.' : 'Narx faqat mijozga ketadi — bitim kartasiga hech narsa yozilmaydi.'],
     noteCodes: ['price_only_customer'],
+    ownText: { by: staffId, at: new Date().toISOString() },
     priceRequestId: requestId,
   };
   const written = await createDraft({
@@ -1187,6 +1186,21 @@ export async function priceDraftFromText(staffId: string, requestId: string, tex
   });
   // The check above ran before the write; a ✏️ pressed in between still lands
   // here, and createDraft wrote nothing for it.
-  if (written.kind === 'editing') return { ok: false, code: 'editing_open' };
+  if (written.kind === 'editing') return editingOpen(await editingReplyOf(link.managerUserId, link.peerId), staffId);
   return { ok: true, draftId: written.draftId };
+}
+
+/** The chat's reply that is open for somebody's words — what 💵 never writes over. */
+async function editingReplyOf(managerUserId: string, peerId: bigint): Promise<{ status: string; policy: unknown } | undefined> {
+  const [d] = await db
+    .select({ status: agentDrafts.status, policy: agentDrafts.policy })
+    .from(agentDrafts)
+    .where(and(eq(agentDrafts.managerUserId, managerUserId), eq(agentDrafts.peerId, peerId), eq(agentDrafts.status, 'editing')));
+  return d;
+}
+
+/** 💵's refusal over it — naming the hand when it is not the presser's own (review of the fixes, F4). */
+function editingOpen(d: { status: string; policy: unknown } | undefined, staffId: string): PriceDraftResult {
+  const hand = d ? heldByOther(d, staffId, new Date()) : null;
+  return { ok: false, code: 'editing_open', ...(hand ? { hand } : {}) };
 }

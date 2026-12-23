@@ -73,10 +73,9 @@ export function promiseVerdict(input: {
 /**
  * What the live deferrals excuse, in total — the jobs summed UNROUNDED and
  * rounded once (rounding each job first could move the total by a cent).
- * The ONE arithmetic behind `deferredBalanceUsd` (the counter screen, the
- * approval's snapshot) and the gate inside `issueBoxes` (#513): with two
- * copies, a drift of one cent was the screen saying «no tick needed» while
- * the service refused, or an approval's ceiling a cent short of the gate.
+ * The ONE arithmetic behind `deferredBalanceUsd` (what the counter prints as
+ * «muddati kelmagan») and the figures a handover stores (#513): with two
+ * copies the screen and the register would disagree by a cent.
  */
 export function deferredTotal(deals: { owedUsd: number }[]): number {
   return Math.round(deals.reduce((sum, deal) => sum + deal.owedUsd, 0) * 100) / 100;

@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, lte, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import { db } from '@/modules/platform/db/client';
 import type { Db, Tx } from '@/modules/platform/db/client';
 import {
@@ -111,12 +111,43 @@ export async function claimArrivalNotice(
 export async function releaseArrivalNotices(tx: Exec, batchId: string): Promise<void> {
   await tx
     .update(clientNotices)
-    .set({ sendAfter: new Date() })
+    // Never pushed OUT: the handover of a client already served made his due a
+    // second before its own «berildi» (`releaseArrivalNoticesFor`), and moved
+    // to this minute it was read after it.
+    .set({ sendAfter: sql`least(${clientNotices.sendAfter}, now())` })
     .where(
       and(
         eq(clientNotices.kind, NOTICE_ARRIVED),
         eq(clientNotices.refType, 'batch'),
         eq(clientNotices.refId, batchId),
+        eq(clientNotices.status, 'pending'),
+      ),
+    );
+}
+
+/**
+ * This client's cargo off these trucks is being HANDED OVER, so the «yetib
+ * keldi» still waiting for its window waits for nothing any more (2026-12-22):
+ * the keeper counts a truck and hands it out in the same quarter of an hour,
+ * and an arrival told ninety minutes later follows «yukingiz berildi». The
+ * sweep then speaks at once; what it says is `arrivedSummary`'s business.
+ *
+ * A second in the PAST, so it is due before the «berildi» of the same press
+ * (whose `send_after` is now): the sweep says a client's news in that order,
+ * and «45 berildi, 405 qoldi» before «450 yetib keldi» is two true sentences
+ * that read as a lie (review money-1).
+ */
+export async function releaseArrivalNoticesFor(tx: Exec, clientId: string, batchIds: readonly string[]): Promise<void> {
+  if (batchIds.length === 0) return;
+  await tx
+    .update(clientNotices)
+    .set({ sendAfter: sql`least(${clientNotices.sendAfter}, now() - interval '1 second')` })
+    .where(
+      and(
+        eq(clientNotices.kind, NOTICE_ARRIVED),
+        eq(clientNotices.clientId, clientId),
+        eq(clientNotices.refType, 'batch'),
+        inArray(clientNotices.refId, [...batchIds]),
         eq(clientNotices.status, 'pending'),
       ),
     );
@@ -132,6 +163,12 @@ export type ArrivedLine = PushLot;
 export interface ArrivedSummary {
   lines: ArrivedLine[];
   boxCount: number;
+  /**
+   * …of which still stand on the shelf. The rest were handed over before this
+   * was said: the seller still hears that the truck came, the customer — who
+   * is holding all of it — is told nothing when this is 0.
+   */
+  standing: number;
   weightKg: number;
   volumeM3: number;
   /**
@@ -173,6 +210,14 @@ export async function arrivedSummary(
   batchId: string,
   warehouseId: string,
   exec: Exec = db,
+  /**
+   * From when this arrival is unspoken: the notice's `sent_at` — written when
+   * it is said, moved to the landing that RE-ARMS it, and left alone by every
+   * other outcome (`settleArrivalNotice`); null = nothing was ever said. A
+   * carton already handed over counts only when it landed since then: a second
+   * day's 50 cartons are «50 keldi», not 50 and the 400 taken yesterday.
+   */
+  unsaidSince: Date | null = null,
 ): Promise<ArrivedSummary | null> {
   // The cartons this notice is about — counted below, and dated by the same set.
   const counted = and(
@@ -204,7 +249,19 @@ export async function arrivedSummary(
         AND bm.ref_type = 'batch' AND bm.ref_id = ${batchId}
         AND bm.cause IN ('batch_departed', 'unload_scan', 'undocumented_transfer', 'found_here')
     )`,
-    inArray(boxes.status, ['ready_for_pickup', 'in_stock']),
+    or(
+      inArray(boxes.status, ['ready_for_pickup', 'in_stock']),
+      // Counted in at 10:00 and handed out at 10:20 — before the arrival was
+      // told. It came all the same: «450 keldi», never «405» (judge K6).
+      and(
+        eq(boxes.status, 'issued'),
+        sql`EXISTS (
+          SELECT 1 FROM box_movements lm
+           WHERE lm.box_id = ${boxes.id} AND lm.ref_type = 'batch' AND lm.ref_id = ${batchId}
+             AND lm.cause IN ('unload_scan', 'undocumented_transfer', 'found_here')
+             ${unsaidSince ? sql`AND lm.created_at >= ${unsaidSince.toISOString()}::timestamptz` : sql``})`,
+      ),
+    ),
     isNull(receipts.voidedAt),
   );
   const rows = await exec
@@ -217,6 +274,7 @@ export async function arrivedSummary(
       lotKg: receiptLots.totalWeightKg,
       lotM3: receiptLots.totalVolumeM3,
       landed: sql<number>`count(${boxes.id})`,
+      standing: sql<number>`count(${boxes.id}) FILTER (WHERE ${boxes.status} <> 'issued')`,
     })
     .from(boxes)
     .innerJoin(receiptLots, eq(boxes.lotId, receiptLots.id))
@@ -263,6 +321,7 @@ export async function arrivedSummary(
   return {
     lines,
     boxCount: lines.reduce((sum, line) => sum + line.boxCount, 0),
+    standing: rows.reduce((sum, row) => sum + Number(row.standing), 0),
     weightKg: sumRounded(lines.map((line) => line.weightKg), roundKg),
     volumeM3: sumRounded(lines.map((line) => line.volumeM3), roundM3),
     landedAt: landing?.at ? new Date(landing.at) : null,
@@ -348,7 +407,9 @@ export async function claimNoticesForSending(
       )`,
     )
     .returning();
-  return rows;
+  // RETURNING keeps no order, and one client's «yetib keldi» and «berildi» are
+  // two sentences of one story (review money-1).
+  return rows.sort((a, b) => a.sendAfter.getTime() - b.sendAfter.getTime());
 }
 
 /**
@@ -463,6 +524,12 @@ export function isPermanentNoticeFailure(status: number): boolean {
  * as telling the customer nothing, for ever. That is the defect this
  * argument exists to prevent: the burst where every truck lands at once is
  * exactly when Telegram throttles.
+ *
+ * `sent_at` of an ARRIVAL is a clock, not only a stamp: `arrivedSummary` reads
+ * it to know which handed-over cartons were already spoken of, so an outcome
+ * that said nothing must not wipe it (review cargo-3 — a client with no chat
+ * was «skipped» every day, and his second truckload was announced with the
+ * first one added). The questions' kinds do rely on a later skip clearing it.
  */
 export async function settleArrivalNotice(
   id: string,
@@ -474,7 +541,10 @@ export async function settleArrivalNotice(
     .update(clientNotices)
     .set({
       status: outcome,
-      sentAt: outcome === 'sent' ? new Date() : null,
+      sentAt:
+        outcome === 'sent'
+          ? new Date()
+          : sql`CASE WHEN ${clientNotices.kind} = ${NOTICE_ARRIVED} THEN ${clientNotices.sentAt} END`,
       attempts: sql`${clientNotices.attempts} + 1`,
       lastError: error?.slice(0, 500) ?? null,
     })

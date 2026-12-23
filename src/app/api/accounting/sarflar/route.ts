@@ -7,6 +7,7 @@ import { db } from '@/modules/platform/db/client';
 import { costSightFor } from '@/modules/wms/costing/cost-sight';
 import { maySeeStaffMoney } from '@/modules/wms/partners/staff';
 import { readSpendFilters, sarflarPeriod, type SpendPayer } from '@/modules/wms/accounting/sarflar';
+import { readPartnerDirection, type PartnerDirection } from '@/modules/wms/accounting/partner-money';
 import { buildSpendXlsx } from '@/modules/wms/accounting/sarflar-xlsx';
 
 const PAYER_LABEL: Record<SpendPayer, string> = {
@@ -18,6 +19,8 @@ const PAYER_LABEL: Record<SpendPayer, string> = {
   history: 'payer.history',
   noKassa: 'payer.noKassa',
 };
+
+const DIRECTION: Record<PartnerDirection, string> = { berildi: 'pmGave', keldi: 'pmGot', togridan: 'pmDirect' };
 
 /**
  * «Pul qayerga ketdi»'s register as XLSX (docs/SARFLAR.md §8.4) — its own
@@ -36,6 +39,8 @@ export async function GET(request: Request) {
   const expenseRows = seesStaff;
   const filters = readSpendFilters(params, { seesStaff, expenseRows });
   const t = await getTranslations({ locale: actor.locale, namespace: 'sarflar' });
+  const usd = (value: number) => value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const direction = readPartnerDirection(params.yonalish);
   const xlsx = await buildSpendXlsx(
     sight,
     period,
@@ -57,7 +62,31 @@ export async function GET(request: Request) {
       kassa: t('payer.kassa'),
       sliced: (shown, total) => t('registerCount', { shown, total }),
       payerWord: (row) => t(PAYER_LABEL[row.payer]),
+      partners: {
+        sheet: t('xSheetPartners'),
+        name: t('fPartner'),
+        gave: t('pmGave'),
+        got: t('pmGot'),
+        charged: t('pmCharged'),
+        direct: t('pmDirect'),
+        balance: t('pmBalance'),
+      },
+      moves: {
+        sheet: t('xSheetMoves'),
+        direction: t('xDirection'),
+        kassa: t('xKassa'),
+        client: t('xClient'),
+        note: t('xNote'),
+      },
+      balanceWord: (row) =>
+        row.balanceUsd > 0
+          ? t('pmWeOwe', { amount: usd(row.balanceUsd) })
+          : row.balanceUsd < 0
+            ? t('pmTheyOwe', { amount: usd(-row.balanceUsd) })
+            : t('pmEven'),
+      directionWord: (way) => t(DIRECTION[way]),
     },
+    direction,
   );
   const meta = await requestMeta();
   await writeAudit(db, { actorId: actor.id, ...meta }, {

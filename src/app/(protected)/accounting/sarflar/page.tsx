@@ -2,7 +2,18 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { getActor } from '@/modules/platform/rbac/authorize';
-import { companyMoneySight } from '@/modules/wms/finance/scope';
+import { companyMoneySight, seesAllMoney } from '@/modules/wms/finance/scope';
+import { listPartners } from '@/modules/wms/partners/service';
+import {
+  clientMoneyIn,
+  PARTNER_DIRECTIONS,
+  PARTNER_MOVES_PAGE,
+  partnerMoney,
+  partnerMoves,
+  readPartnerDirection,
+  type PartnerDirection,
+} from '@/modules/wms/accounting/partner-money';
+import { moneyHidden } from '@/modules/platform/rbac/money-sight';
 import { pnlGaps, profitAndLoss } from '@/modules/wms/accounting/reports';
 import { pnlParts } from '@/modules/wms/reports/dashboard-math';
 import { isContinuationTrip } from '@/modules/wms/reports/dashboard-math';
@@ -24,6 +35,7 @@ import {
   readSpendFilters,
   REGISTER_PAGE,
   sarflarPeriod,
+  spendFiltered,
   spendMap,
   spendRegister,
   spendTruckChip,
@@ -83,6 +95,13 @@ const TWIN_SHAPE = {
   debt_paid: 'twinShape.debt_paid',
   mergeable: 'twinShape.mergeable',
 } as const;
+const DIRECTION: Record<PartnerDirection, string> = {
+  berildi: 'pmGave',
+  keldi: 'pmGot',
+  togridan: 'pmDirect',
+};
+const PARTNERS_SHOWN = 12;
+const FOUND_TYPES_SHOWN = 8;
 const TRUCKS_SHOWN = 10;
 const TWIN_PAIRS_SHOWN = 30;
 const TRUCKS_PAGE = 50;
@@ -112,9 +131,13 @@ export default async function SarflarPage({ searchParams }: { searchParams: Prom
   const page = pageOf(params.bet);
   const allTrucks = params.partiyalar === 'hammasi';
   const truckPage = pageOf(params.pbet);
+  const filtered = Object.values(filters).some((v) => v);
+  const direction = readPartnerDirection(params.yonalish);
+  const movesPage = pageOf(params.kbet);
+  const reader = { id: actor.id, seesStaff, expenseRows, costs: costSightFor(actor) };
   const today = tashkentDay();
 
-  const [pnl, priorPnl, gaps, map, priorMap, trucks, register, twins, arrears, requests, typeOptions, categoryOptions, places] =
+  const [pnl, priorPnl, gaps, map, priorMap, trucks, register, twins, arrears, requests, typeOptions, categoryOptions, places, partners, moves, clientsIn, found, partnerOptions] =
     await Promise.all([
       profitAndLoss(period.from, period.to),
       profitAndLoss(prior.from, prior.to),
@@ -129,7 +152,7 @@ export default async function SarflarPage({ searchParams }: { searchParams: Prom
         sight,
         period,
         filters,
-        { id: actor.id, seesStaff, expenseRows, costs: costSightFor(actor) },
+        reader,
         { limit: REGISTER_PAGE, offset: (page - 1) * REGISTER_PAGE },
       ),
       uncheckedTwinRows(sight, period.from, period.to),
@@ -140,6 +163,17 @@ export default async function SarflarPage({ searchParams }: { searchParams: Prom
         ? db.select({ id: expenseCategories.id, name: expenseCategories.name }).from(expenseCategories).orderBy(asc(expenseCategories.sortOrder))
         : Promise.resolve([]),
       db.select({ id: warehouses.id, name: warehouses.name }).from(warehouses).where(eq(warehouses.active, true)).orderBy(asc(warehouses.name)),
+      partnerMoney(sight, period, { seesStaff }),
+      partnerMoves(
+        sight,
+        period,
+        { seesStaff, seesKassa: kassaSide, partnerId: filters.partnerId, direction },
+        { limit: PARTNER_MOVES_PAGE, offset: (movesPage - 1) * PARTNER_MOVES_PAGE },
+      ),
+      clientMoneyIn(sight, period),
+      filtered ? spendFiltered(sight, period, filters, reader) : Promise.resolve(null),
+      // The counterparty filter is staff sight's alone, like the names.
+      seesStaff ? listPartners({ includeInactive: true, includeStaff: true }) : Promise.resolve([]),
     ]);
 
   const parts = pnlParts(pnl, 'total');
@@ -168,7 +202,7 @@ export default async function SarflarPage({ searchParams }: { searchParams: Prom
   // the preset word gives way to the dates it resolved to, and a filter
   // change starts the register on its first page.
   const base: Record<string, string> = {
-    ...Object.fromEntries(Object.entries(current).filter(([key]) => key !== 'davr' && key !== 'bet')),
+    ...Object.fromEntries(Object.entries(current).filter(([key]) => key !== 'davr' && key !== 'bet' && key !== 'kbet')),
     from: period.from,
     to: period.to,
   };
@@ -237,6 +271,56 @@ export default async function SarflarPage({ searchParams }: { searchParams: Prom
   );
   const pages = Math.max(1, Math.ceil(register.total / REGISTER_PAGE));
   const exportHref = `/api/accounting/sarflar${hrefWith(base, {})}`;
+  const foundType = (row: NonNullable<typeof found>['types'][number]) => (
+    <li key={`${row.book}:${row.id}`} className="flex flex-wrap items-baseline justify-between gap-x-2 py-1.5 [overflow-wrap:anywhere]" data-testid="sarf-found-type">
+      <Link href={filterHref({ turi: `${row.book === 'cost' ? 't' : 'c'}:${row.id}` })} className="underline">
+        {row.name}
+      </Link>
+      <span className="flex flex-wrap items-baseline gap-x-2 font-mono tabular-nums">
+        <span>{money(row.usd, row.unconverted)}</span>
+        <span className="text-ink-500">{pct(row.usd, found?.usd ?? 0)}</span>
+        {unconverted(row.unconverted)}
+      </span>
+    </li>
+  );
+  const movesPages = Math.max(1, Math.ceil(moves.total / PARTNER_MOVES_PAGE));
+  // The register of client payments and the counterparty's card, each behind
+  // its own door — a link that bounces is worse than no link.
+  const paymentsDoor =
+    (actor.permissions.has('finance.view') || actor.permissions.has('finance.manage')) &&
+    !moneyHidden('kassa', actor.permissions);
+  const partnerCard = seesAllMoney(actor);
+  const chosenPartner = filters.partnerId ? partnerOptions.find((option) => option.id === filters.partnerId) : undefined;
+  const chosenMoney = partners.rows.find((row) => row.id === filters.partnerId);
+  const balanceWord = (value: number) =>
+    value > 0 ? t('pmWeOwe', { amount: usd(value) }) : value < 0 ? t('pmTheyOwe', { amount: usd(-value) }) : t('pmEven');
+  const moneyCell = (label: string, value: number) => (
+    <span className={`${value ? 'flex' : 'hidden'} justify-between gap-2 md:block md:text-right`}>
+      <span className="text-xs text-ink-500 md:hidden">{label}</span>
+      <span className="font-mono tabular-nums">{value ? `$${usd(value)}` : '—'}</span>
+    </span>
+  );
+  const partnerRow = (row: (typeof partners.rows)[number]) => (
+    <li key={row.id} className="grid gap-x-3 gap-y-0.5 py-2 text-sm md:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))_minmax(0,1.5fr)] md:items-baseline [overflow-wrap:anywhere]" data-testid="sarf-partner">
+      <span className="min-w-0">
+        {partnerCard ? (
+          <Link href={`/kontragentlar/${row.id}`} className="font-semibold underline">
+            {row.name}
+          </Link>
+        ) : (
+          <span className="font-semibold">{row.name}</span>
+        )}{' '}
+        <span className="text-xs text-ink-500">{row.typeName}</span>
+      </span>
+      {moneyCell(t('pmGave'), row.gaveUsd)}
+      {moneyCell(t('pmGot'), row.gotUsd)}
+      {moneyCell(t('pmCharged'), row.chargedUsd)}
+      {moneyCell(t('pmDirect'), row.offsetUsd)}
+      <span className={`text-xs md:text-right ${row.balanceUsd > 0 ? 'font-semibold text-warn' : 'text-ink-700'}`}>
+        {balanceWord(row.balanceUsd)}
+      </span>
+    </li>
+  );
   const mayEnter = actor.permissions.has('costs.enter_batch');
 
   return (
@@ -285,6 +369,148 @@ export default async function SarflarPage({ searchParams }: { searchParams: Prom
           </button>
         </form>
         <p className="text-xs text-ink-500">{t('clock')}</p>
+      </section>
+
+      {/* The filter stands at the top (§10, his 4.3): what it FOUND is said
+          here, and the whole period's figures below never move with it. */}
+      <section className="space-y-2" data-testid="sarf-filter">
+        <details className="card" open={filtered}>
+          <summary className="cursor-pointer text-sm font-semibold">⚲ {t('filters')}</summary>
+          {/* Keyed by the filters it shows: a filter LINK on this page is a soft
+              navigation that keeps the page mounted, and an uncontrolled select
+              keeps its old value — «Qo'llash» then posted a filter the page no
+              longer showed, or dropped the one it did (the review's screen-1). */}
+          <form key={JSON.stringify(filters)} method="get" className="mt-2 grid gap-2 sm:grid-cols-2">
+            <input type="hidden" name="from" value={period.from} />
+            <input type="hidden" name="to" value={period.to} />
+            {filters.batchId && <input type="hidden" name="partiya" value={filters.batchId} />}
+            <select name="kitob" defaultValue={filters.book ?? ''} aria-label={t('fBook')} className="input">
+              <option value="">{t('fBook')}: {t('any')}</option>
+              <option value="cost">{t('bookCost')}</option>
+              {expenseRows && <option value="expense">{t('bookExpense')}</option>}
+            </select>
+            <select name="turi" defaultValue={filters.type ?? ''} aria-label={t('fType')} className="input">
+              <option value="">{t('fType')}: {t('any')}</option>
+              <optgroup label={t('bookCost')}>
+                {typeOptions.map((option) => (
+                  <option key={option.id} value={`t:${option.id}`}>
+                    {option.name}
+                  </option>
+                ))}
+              </optgroup>
+              {categoryOptions.length > 0 && (
+                <optgroup label={t('bookExpense')}>
+                  {categoryOptions.map((option) => (
+                    <option key={option.id} value={`c:${option.id}`}>
+                      {option.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+            <select name="sklad" defaultValue={filters.warehouseId ?? ''} aria-label={t('fWarehouse')} className="input">
+              <option value="">{t('fWarehouse')}: {t('any')}</option>
+              {places.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.name}
+                </option>
+              ))}
+            </select>
+            <select name="joy" defaultValue={filters.kind ?? ''} aria-label={t('fKind')} className="input">
+              <option value="">{t('fKind')}: {t('any')}</option>
+              {(Object.keys(KINDS) as SpendKind[]).map((kind) => (
+                <option key={kind} value={kind}>
+                  {t(KINDS[kind])}
+                </option>
+              ))}
+              {expenseRows && <option value="expense">{t('bookExpense')}</option>}
+            </select>
+            <select name="payer" defaultValue={filters.payer ?? ''} aria-label={t('fPayer')} className="input">
+              <option value="">{t('fPayer')}: {t('any')}</option>
+              {/* A reader without expense rows is offered the cost book's payers
+                  alone — an expense-only bucket would filter to nothing. */}
+              {(expenseRows ? (Object.keys(PAYER_LABEL) as SpendPayer[]) : [...COST_PAYERS])
+                .filter((payer) => payer !== 'own' || seesStaff)
+                .map((payer) => (
+                  <option key={payer} value={payer}>
+                    {t(PAYER_LABEL[payer])}
+                  </option>
+                ))}
+            </select>
+            {partnerOptions.length > 0 && (
+              <select name="kontragent" defaultValue={filters.partnerId ?? ''} aria-label={t('fPartner')} className="input">
+                <option value="">{t('fPartner')}: {t('any')}</option>
+                {partnerOptions.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {option.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" name="men" value="1" defaultChecked={filters.mine} />
+              {t('fMine')}
+            </label>
+            <div className="flex gap-2 sm:col-span-2">
+              <button type="submit" className="btn-primary flex-1">
+                {t('apply')}
+              </button>
+              <Link href={hrefWith({ from: period.from, to: period.to }, {})} className="btn-secondary">
+                {t('clear')}
+              </Link>
+            </div>
+          </form>
+        </details>
+        {filters.batchId && (
+          <p className="text-sm">
+            <Link href={filterHref({ partiya: undefined })} className="chip">
+              🚛{' '}
+              {register.rows[0]?.batchCode ? (
+                <TruckName code={register.rows[0].batchCode} plate={register.rows[0].batchPlate} />
+              ) : (
+                t('truck')
+              )}{' '}
+              ✕
+            </Link>
+          </p>
+        )}
+        {found && (
+          <div className="card space-y-2 border-brand-600" data-testid="sarf-found">
+            <p className="text-xs font-bold uppercase text-ink-500">{t('found')}</p>
+            <p className="flex flex-wrap items-baseline gap-x-3">
+              <span className="font-mono text-2xl font-bold tabular-nums" data-testid="sarf-found-total">
+                {money(found.usd, found.unconverted)}
+              </span>
+              <span className="text-sm text-ink-700" data-testid="sarf-found-count">
+                {t('foundCount', { count: found.count })}
+              </span>
+              {unconverted(found.unconverted)}
+              {found.count > 0 && (
+                <a href="#royxat" className="text-sm underline">
+                  {t('foundRows')} ↓
+                </a>
+              )}
+            </p>
+            {found.types.length > 0 && (
+              <ul className="divide-y divide-line text-sm">{found.types.slice(0, FOUND_TYPES_SHOWN).map(foundType)}</ul>
+            )}
+            {found.types.length > FOUND_TYPES_SHOWN && (
+              <details className="text-sm">
+                <summary className="cursor-pointer text-ink-700">
+                  {t('moreCategories', { count: found.types.length - FOUND_TYPES_SHOWN })}
+                </summary>
+                <ul className="divide-y divide-line">{found.types.slice(FOUND_TYPES_SHOWN).map(foundType)}</ul>
+              </details>
+            )}
+            {chosenPartner && (
+              <p className="border-t border-line pt-2 text-sm [overflow-wrap:anywhere]" data-testid="sarf-found-partner">
+                🤝 <span className="font-semibold">{chosenPartner.name}</span>: {t('pmGave')} ${usd(chosenMoney?.gaveUsd ?? 0)} ·{' '}
+                {t('pmGot')} ${usd(chosenMoney?.gotUsd ?? 0)} · {balanceWord(chosenMoney?.balanceUsd ?? 0)}
+              </p>
+            )}
+            <p className="text-xs text-ink-500">{t('foundNote')}</p>
+          </div>
+        )}
       </section>
 
       {/* 2. The hero — the dashboard's own «Xarajat», in parts that add up. */}
@@ -343,6 +569,142 @@ export default async function SarflarPage({ searchParams }: { searchParams: Prom
             </ul>
           )}
         </div>
+      </section>
+
+      {/* 3a. The counterparties and the clients' money (§10): money that MOVED,
+          never added to the spending above (his 4.2). */}
+      <section id="kontragentlar" className="card scroll-mt-20 space-y-2" data-testid="sarf-partners">
+        <h2 className="text-sm font-bold uppercase text-ink-500">🤝 {t('pmTitle')}</h2>
+        <p className="text-xs text-ink-500">{t('pmNote')}</p>
+        <ul className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+          {(
+            [
+              ['berildi', partners.totals.gaveUsd],
+              ['keldi', partners.totals.gotUsd],
+              ['togridan', partners.totals.offsetUsd],
+            ] as const
+          ).map(([way, value]) => (
+            <li key={way} className="flex flex-wrap justify-between gap-x-2">
+              <Link href={`${filterHref({ yonalish: way })}#kontragent-yozuvlari`} className="underline">
+                {t(DIRECTION[way])}
+              </Link>
+              <span className="font-mono font-semibold tabular-nums" data-testid={`sarf-partners-${way}`}>
+                ${usd(value)}
+              </span>
+            </li>
+          ))}
+          <li className="flex flex-wrap justify-between gap-x-2">
+            <span>{t('pmDebts')}</span>
+            <span className="font-mono tabular-nums">
+              {t('pmDebtsBoth', { ours: usd(partners.totals.owedByUs), theirs: usd(partners.totals.owedToUs) })}
+            </span>
+          </li>
+        </ul>
+        {partners.rows.length === 0 ? (
+          <p className="text-sm text-ink-500">{t('empty')}</p>
+        ) : (
+          <>
+            <div className="hidden gap-x-3 border-b border-line pb-1 text-xs text-ink-500 md:grid md:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))_minmax(0,1.5fr)]">
+              <span>{t('fPartner')}</span>
+              <span className="text-right">{t('pmGave')}</span>
+              <span className="text-right">{t('pmGot')}</span>
+              <span className="text-right">{t('pmCharged')}</span>
+              <span className="text-right">{t('pmDirect')}</span>
+              <span className="text-right">{t('pmBalance')}</span>
+            </div>
+            <ul className="divide-y divide-line">{partners.rows.slice(0, PARTNERS_SHOWN).map(partnerRow)}</ul>
+            {partners.rows.length > PARTNERS_SHOWN && (
+              <details>
+                <summary className="cursor-pointer text-sm text-ink-700">
+                  {t('pmMore', { count: partners.rows.length - PARTNERS_SHOWN })}
+                </summary>
+                <ul className="divide-y divide-line">{partners.rows.slice(PARTNERS_SHOWN).map(partnerRow)}</ul>
+              </details>
+            )}
+          </>
+        )}
+        {!seesStaff && <p className="text-xs text-ink-500">{t('pmStaffHidden')}</p>}
+        <details
+          id="kontragent-yozuvlari"
+          key={`${filters.partnerId ?? ''}:${direction ?? ''}`}
+          className="scroll-mt-20 border-t border-line pt-2"
+          open={Boolean(filters.partnerId || direction || movesPage > 1)}
+          data-testid="sarf-partner-moves"
+        >
+          <summary className="cursor-pointer text-sm font-semibold">
+            {t('pmMoves')} · {moves.total}
+          </summary>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {[null, ...PARTNER_DIRECTIONS].map((way) => (
+              <Link
+                key={way ?? 'all'}
+                href={`${filterHref({ yonalish: way ?? undefined })}#kontragent-yozuvlari`}
+                className={direction === way ? 'chip bg-brand-600 text-white' : 'chip'}
+                aria-current={direction === way ? 'true' : undefined}
+              >
+                {way ? t(DIRECTION[way]) : t('any')}
+              </Link>
+            ))}
+          </div>
+          <ul className="mt-2 divide-y divide-line">
+            {moves.rows.map((row) => (
+              <li key={row.id} className="space-y-0.5 py-2 text-sm [overflow-wrap:anywhere]" data-testid="sarf-partner-move">
+                <div className="flex flex-wrap items-baseline gap-x-2">
+                  <span className="text-ink-500">{row.day}</span>
+                  <span className="font-semibold">{row.partnerName}</span>
+                  <span className="chip text-xs">{t(DIRECTION[row.direction])}</span>
+                  <span className="ml-auto font-mono tabular-nums">
+                    {row.amount} {row.currency}
+                    <span className="text-ink-500"> ≈ ${usd(row.usd)}</span>
+                  </span>
+                </div>
+                {(row.accountName || row.clientCode || row.note) && (
+                  <div className="flex flex-wrap gap-x-2 text-xs text-ink-700">
+                    {row.accountName && <span>🏦 {row.accountName}</span>}
+                    {row.clientCode && <span>👤 {row.clientCode}</span>}
+                    {row.note && <span>{row.note}</span>}
+                  </div>
+                )}
+              </li>
+            ))}
+            {moves.rows.length === 0 && <li className="py-2 text-sm text-ink-500">{t('empty')}</li>}
+          </ul>
+          {movesPages > 1 && (
+            <div className="flex items-center gap-3 text-sm">
+              {movesPage > 1 && (
+                <Link href={`${hrefWith(base, { kbet: String(movesPage - 1) })}#kontragent-yozuvlari`}>← {t('prev')}</Link>
+              )}
+              <span>
+                {movesPage} / {movesPages}
+              </span>
+              {movesPage < movesPages && (
+                <Link href={`${hrefWith(base, { kbet: String(movesPage + 1) })}#kontragent-yozuvlari`}>{t('next')} →</Link>
+              )}
+            </div>
+          )}
+        </details>
+      </section>
+      <section className="card space-y-1 text-sm" data-testid="sarf-clients-in">
+        <p className="flex flex-wrap items-baseline justify-between gap-x-2">
+          <span className="font-semibold">
+            👥 {t('clientsIn')} <span className="font-normal text-ink-500">· {t('clientsInCount', { count: clientsIn.count })}</span>
+          </span>
+          <span className="font-mono font-semibold tabular-nums" data-testid="sarf-clients-in-total">
+            ${usd(clientsIn.usd)}
+          </span>
+        </p>
+        {clientsIn.refundsUsd > 0 && (
+          <p className="flex flex-wrap justify-between gap-x-2 text-ink-700">
+            <span>{t('clientsRefunds')}</span>
+            <span className="font-mono tabular-nums">−${usd(clientsIn.refundsUsd)}</span>
+          </p>
+        )}
+        <p className="text-xs text-ink-500">{t('clientsInNote')}</p>
+        {paymentsDoor && (
+          <Link href={`/finance/reestr?from=${period.from}&to=${period.to}`} className="text-sm underline">
+            {t('clientsInLink')} →
+          </Link>
+        )}
       </section>
 
       {/* 4. The folds. */}
@@ -603,103 +965,13 @@ export default async function SarflarPage({ searchParams }: { searchParams: Prom
       </section>
 
       {/* 6. The register. */}
-      <section className="space-y-2" data-testid="sarf-register">
+      <section id="royxat" className="scroll-mt-20 space-y-2" data-testid="sarf-register">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-bold">{t('register')}</h2>
           <a href={exportHref} className="btn-secondary px-3" data-testid="sarf-xlsx">
             ⬇️ XLSX
           </a>
         </div>
-        <details className="card" open={Object.values(filters).some((v) => v)}>
-          <summary className="cursor-pointer text-sm font-semibold">{t('filters')}</summary>
-          {/* Keyed by the filters it shows: a filter LINK on this page is a soft
-              navigation that keeps the page mounted, and an uncontrolled select
-              keeps its old value — «Qo'llash» then posted a filter the page no
-              longer showed, or dropped the one it did (the review's screen-1). */}
-          <form key={JSON.stringify(filters)} method="get" className="mt-2 grid gap-2 sm:grid-cols-2">
-            <input type="hidden" name="from" value={period.from} />
-            <input type="hidden" name="to" value={period.to} />
-            {filters.batchId && <input type="hidden" name="partiya" value={filters.batchId} />}
-            <select name="kitob" defaultValue={filters.book ?? ''} aria-label={t('fBook')} className="input">
-              <option value="">{t('fBook')}: {t('any')}</option>
-              <option value="cost">{t('bookCost')}</option>
-              {expenseRows && <option value="expense">{t('bookExpense')}</option>}
-            </select>
-            <select name="turi" defaultValue={filters.type ?? ''} aria-label={t('fType')} className="input">
-              <option value="">{t('fType')}: {t('any')}</option>
-              <optgroup label={t('bookCost')}>
-                {typeOptions.map((option) => (
-                  <option key={option.id} value={`t:${option.id}`}>
-                    {option.name}
-                  </option>
-                ))}
-              </optgroup>
-              {categoryOptions.length > 0 && (
-                <optgroup label={t('bookExpense')}>
-                  {categoryOptions.map((option) => (
-                    <option key={option.id} value={`c:${option.id}`}>
-                      {option.name}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-            </select>
-            <select name="sklad" defaultValue={filters.warehouseId ?? ''} aria-label={t('fWarehouse')} className="input">
-              <option value="">{t('fWarehouse')}: {t('any')}</option>
-              {places.map((option) => (
-                <option key={option.id} value={option.id}>
-                  {option.name}
-                </option>
-              ))}
-            </select>
-            <select name="joy" defaultValue={filters.kind ?? ''} aria-label={t('fKind')} className="input">
-              <option value="">{t('fKind')}: {t('any')}</option>
-              {(Object.keys(KINDS) as SpendKind[]).map((kind) => (
-                <option key={kind} value={kind}>
-                  {t(KINDS[kind])}
-                </option>
-              ))}
-              {expenseRows && <option value="expense">{t('bookExpense')}</option>}
-            </select>
-            <select name="payer" defaultValue={filters.payer ?? ''} aria-label={t('fPayer')} className="input">
-              <option value="">{t('fPayer')}: {t('any')}</option>
-              {/* A reader without expense rows is offered the cost book's payers
-                  alone — an expense-only bucket would filter to nothing. */}
-              {(expenseRows ? (Object.keys(PAYER_LABEL) as SpendPayer[]) : [...COST_PAYERS])
-                .filter((payer) => payer !== 'own' || seesStaff)
-                .map((payer) => (
-                  <option key={payer} value={payer}>
-                    {t(PAYER_LABEL[payer])}
-                  </option>
-                ))}
-            </select>
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" name="men" value="1" defaultChecked={filters.mine} />
-              {t('fMine')}
-            </label>
-            <div className="flex gap-2 sm:col-span-2">
-              <button type="submit" className="btn-primary flex-1">
-                {t('apply')}
-              </button>
-              <Link href={hrefWith({ from: period.from, to: period.to }, {})} className="btn-secondary">
-                {t('clear')}
-              </Link>
-            </div>
-          </form>
-        </details>
-        {filters.batchId && (
-          <p className="text-sm">
-            <Link href={filterHref({ partiya: undefined })} className="chip">
-              🚛{' '}
-              {register.rows[0]?.batchCode ? (
-                <TruckName code={register.rows[0].batchCode} plate={register.rows[0].batchPlate} />
-              ) : (
-                t('truck')
-              )}{' '}
-              ✕
-            </Link>
-          </p>
-        )}
         {!expenseRows && <p className="text-xs text-ink-500">{t('expenseRowsHidden')}</p>}
         <p className="text-xs text-ink-500" data-testid="sarf-register-count">
           {t('registerCount', { shown: register.rows.length, total: register.total })}

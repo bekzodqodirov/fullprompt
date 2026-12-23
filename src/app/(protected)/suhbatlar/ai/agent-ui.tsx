@@ -19,6 +19,7 @@ import {
   agentCaseTakeAction,
   agentDecideAction,
   agentEditFactAction,
+  agentEditCloseAction,
   agentEditOpenAction,
   agentLessonActiveAction,
   agentLessonDeleteAction,
@@ -54,7 +55,8 @@ import { CATEGORY_KEYS, errorKey } from './labels';
  * code; nothing here prints a code). Inputs are CONTROLLED and survive a
  * refusal: React resets an uncontrolled form after its action, and a typed
  * reply that vanished on «policy_block» is the round-49 complaint (#463).
- * No `router.refresh()`: every action revalidates the page itself (#1242).
+ * No `router.refresh()`: every action revalidates the page itself (#1242) — but for a press on a card that is over,
+ * whose sentence would leave the screen with the card (web-actions `run`).
  */
 
 /**
@@ -75,7 +77,7 @@ export function useAction(errorValues?: Record<string, number>) {
         onOk?.(res);
       } else {
         setNote(null);
-        const words = t(errorKey(res.error) as 'errors.unknown', errorValues);
+        const words = t(errorKey(res.error) as 'errors.unknown', { ...errorValues, name: res.name ?? '—' });
         // A money refusal names the number it read as a price (F7) — never «a price» about a text with none.
         setError(res.detail ? `${words} ${t('errors.figureRead', { figure: res.detail })}` : words);
       }
@@ -137,6 +139,9 @@ export function DraftActions({
   const { pending, error, note, run } = useAction();
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(body);
+  // The card's words the box was last filled with. While the text still equals them he has typed nothing of his own, and
+  // the box opens on the card as it stands; once he has, it is his — a refusal never costs him what he wrote (#463).
+  const [base, setBase] = useState(body);
   if (!holder) {
     return (
       <p className="text-xs text-ink-500" data-testid="agent-not-holder">
@@ -177,12 +182,22 @@ export function DraftActions({
             data-testid="agent-edit"
             onClick={() => {
               if (editing) {
+                // …and the reply is given back: it was held for this box alone (review F2a).
                 setEditing(false);
+                run(() => agentEditCloseAction(draftId));
                 return;
               }
               // The server FIRST (fix pass B, C1): a reply counting down to the machine's press stops before the box
               // opens — never his typing while the AI's own text goes. «Kech» when the press already went: no box.
-              run(() => agentEditOpenAction(draftId), () => setEditing(true));
+              run(
+                () => agentEditOpenAction(draftId),
+                (res) => {
+                  const now = res.text ?? base;
+                  if (text === base) setText(now);
+                  setBase(now);
+                  setEditing(true);
+                },
+              );
             }}
           >
             ✏️ {t('edit')}
@@ -234,7 +249,16 @@ export function DraftActions({
             className="btn-primary"
             disabled={pending || text.trim() === ''}
             data-testid="agent-own-save"
-            onClick={() => run(() => agentOwnTextAction(draftId, text), () => setEditing(false))}
+            onClick={() =>
+              run(
+                () => agentOwnTextAction(draftId, text),
+                () => {
+                  // His words ARE the card's now: the next ✏️ opens on whatever the card holds then.
+                  setBase(text);
+                  setEditing(false);
+                },
+              )
+            }
           >
             {t('ownTextSave')}
           </button>
@@ -248,8 +272,10 @@ export function DraftActions({
 /**
  * «Savollar»'s two buttons on a question the AI put to a person (stage 1b P2) — the bot's own doors: ✍️ his answer
  * (case-answer `storeCaseAnswer`, refused in the same words as in the bot) and 🙋 the chat (decide `takeCaseChat`).
- * The box is controlled and survives a refusal (#463); the page revalidates itself (#1242). A taken chat leaves the
- * list with its card — the card going is the outcome; an answer stays, drawn as answered, with the line saying so.
+ * The box is controlled and survives a refusal (#463) — one with words in it stands even when the page draws the
+ * question answered meanwhile: a colleague was quicker, and what he typed is not thrown away. An answer stays, drawn as
+ * answered, with the line saying so. A chat taken closes the question, and the page is left as it is (web-actions
+ * `agentCaseTakeAction`): the line saying for how long the chat is his stands where the buttons were.
  */
 export function CaseActions({
   caseId,
@@ -267,9 +293,18 @@ export function CaseActions({
   const { pending, error, note, run } = useAction();
   const [text, setText] = useState('');
   const [done, setDone] = useState<string | null>(null);
+  const [taken, setTaken] = useState(false);
+  // The question closed with his 🙋, so the page would take neither button any more.
+  if (taken) {
+    return (
+      <p className="text-sm text-good" data-testid="agent-case-done">
+        {t('caseTaken', { hours: takeHours })}
+      </p>
+    );
+  }
   return (
     <div className="space-y-2" data-testid="agent-case-actions">
-      {answerable && (
+      {(answerable || text !== '') && (
         <>
           <label className="label" htmlFor={`case-${caseId}`}>
             {t('caseAnswerLabel')}
@@ -310,7 +345,7 @@ export function CaseActions({
             className="btn-secondary"
             disabled={pending}
             data-testid="agent-case-take"
-            onClick={() => run(() => agentCaseTakeAction(caseId), () => setDone(t('caseTaken', { hours: takeHours })))}
+            onClick={() => run(() => agentCaseTakeAction(caseId), () => setTaken(true))}
           >
             {t('caseTake')}
           </button>

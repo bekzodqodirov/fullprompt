@@ -16,7 +16,7 @@ import { expect, test, type Page } from '@playwright/test';
  * Telegram.
  *
  * Its OWN lead (the m9zta-ved-karta template). It sorts after
- * m9zzz-baza-statistika and m9zzz-hisoblash-telefon and before m9zzz-qarz-izoh
+ * m9zzz-baza-statistika and m9zzz-hisoblash-telefon and before m9zzz-yuk-berish
  * and m9zzz-ved-bitim (b < h < i < q < v) — and ved-bitim logs in as the SAME
  * VED, so this spec leaves no open job (the VED answers it as a TEST), no
  * configuration, the VED's language exactly as it found it, and its lead

@@ -176,7 +176,7 @@ pnpm build && pnpm e2e  # 44 e2e
 | A plan that takes cargo still on the road to its warehouse — the road part, owed, missed, the landing claim | `docs/YOLDAGI-YUK.md` — agreed 2026-10-27 (his 1a 2a 3a 4a 5a), BUILT; v2 is the design as judged |
 | Horgos and Yallama hold the truck until the logist's press — the wait as typed, the phone's arrival, the late warning once per wait | `docs/XORGOS-NAVBAT.md` — agreed 2026-11-08 (his 1a 2a 3a 4a 5a, code HOR), BUILT; §5 is the design as judged |
 | **AI sotuvchi** — the shadow salesperson on HIS personal Telegram session: drafts, his ✅, the ban fuses, the calc loop, strangers, the knowledge page | `docs/AI-SOTUVCHI.md` (§17 = phase 1 as built, §17.14 = his four sets of answers 2026-10-24, binding; **§18 = the road to an autonomous sales manager** — two context windows, «80 %» as a measured number, his six questions of 2026-11-10; **§18.3 = «o'zi yuborish», the auto-send layer AS BUILT** on his answer of 2026-11-11, migration 0145; **§18.8 = the FULL seller's part 1 AS BUILT** — the price act «Narx», «✍️ Savolga javob», «📝 Tuzatish» lessons, six languages, the account's limits, migration 0148, and **the reader corpus** every reader change runs first) + `docs/AI-SOTUVCHI-REVIEW.md` (the pre-code review); phase 1 SHIPPED and live; auto-send SHIPPED, armed only by him; full seller part 1 + 1b SHIPPED («Narx» may be ticked after 1b); **§18.9 = part 2 AS BUILT** (the calc sent by itself, the VED answer with his markup, the card and the funnel; migration 0149); part 3 next |
-| **To'liq AI sotuvchi** — the TARGET product (a fully autonomous sales agent): lifecycle, rights per action, the guard, channels, the road — and **the build handoff** | `docs/AI-SOTUVCHI-TOLIQ.md` — design v2 of 2026-11-19; **§11 = his answers of 2026-11-20, BINDING**. **Stage 0 and stage 1a are BUILT** (stage 0 + K1 in PR #157; 1a «To'siqlar olib tashlanadi» + «Hajm» + P7 «Avia kunlari», migration 0151, DECISIONS #1816-#1847 — `qurish/STAGE-0-1A.md` with its «as built» blocks and «Judged before code» J1-J35, binding); 1b onward NOT built. **A session that builds starts at `docs/AI-SOTUVCHI-TOLIQ-QURISH.md`** (the build contract: precedence, the rules no stage may undo, how a stage is run), then the next stage's plan in `docs/ai-toliq/qurish/` (`STAGE-1B-1C.md` next) and `qurish/COVERAGE.md` (§A every answer → its stage, §C the shared names, §E the questions still to ask him); the critics, the code maps and the 303 safety cases in `docs/ai-toliq/`; `critic-feasibility.md` §A = the 35 earlier answers it touches |
+| **To'liq AI sotuvchi** — the TARGET product (a fully autonomous sales agent): lifecycle, rights per action, the guard, channels, the road — and **the build handoff** | `docs/AI-SOTUVCHI-TOLIQ.md` — design v2 of 2026-11-19; **§11 = his answers of 2026-11-20, BINDING**. **Stage 0 and stage 1a are BUILT** (stage 0 + K1 in PR #157; 1a «To'siqlar olib tashlanadi» + «Hajm» + P7 «Avia kunlari», migration 0151, DECISIONS #1816-#1847 — `qurish/STAGE-0-1A.md` with its «as built» blocks and «Judged before code» J1-J35, binding); **stage 1b «Suhbatni yuritish» is BUILT** (migration 0159, DECISIONS #1966-#1986, `qurish/STAGE-1B-1C.md` «1b as built»); reading images, files and voice (2a, 2b) is built in its own thread, then 1c. **A session that builds starts at `docs/AI-SOTUVCHI-TOLIQ-QURISH.md`** (the build contract: precedence, the rules no stage may undo, how a stage is run), then the next stage's plan in `docs/ai-toliq/qurish/` (`STAGE-1B-1C.md`'s 1c next) and `qurish/COVERAGE.md` (§A every answer → its stage, §C the shared names, §E the questions still to ask him); the critics, the code maps and the 303 safety cases in `docs/ai-toliq/`; `critic-feasibility.md` §A = the 35 earlier answers it touches |
 | **Mijoz topuvchi agent** (the separate client-finding service — NOT the AI sotuvchi, though both say «agent»): its webhook door, the belt, the unreminded clock, the suppression and outcomes feeds; an agent lead's AI reply waits for the agent's playbook window | `docs/AGENT-FEED.md` (DECISIONS #1545-#1570; the lead source `agent`, `/api/agent/*`, `crm/agent-feed.ts` — while `agent_*` tables, `/agent on` and `wms/agent/**` are the AI sotuvchi's) |
 | A client's many deals priced on one truck in ONE table; a cancelled truck's number comes back; the destination fixed before departure | `docs/NARX-VA-RAQAM.md` — agreed 2026-11-08 (his «1a 2a 3a 4a 5a 6a 7a 8a»), BUILT; §3 binding, §4 as built |
 | «🧮 Hisoblatish» and «🤖 AI rastamojka» as two doors — no question per file, the plain summary and the VED's money-free note, the AI table without echo, one prompt kept last, one question per burst | `docs/IKKI-ESHIK.md` — agreed 2026-11-08 (his «sen aytgandek bolsin» = 1a-6a, every ⭐), SHIPPED; its «As built» bullets override the sections they sit in |
@@ -189,6 +189,12 @@ pnpm build && pnpm e2e  # 44 e2e
 | «🧾 Tax refund» on a prixod (screens, papers, the China-leaving reminder) and «Bitimsiz / hisobsiz yuk» (the one sentence, the list, the morning message, «🧮 Hisoblatishga yuborish») | `docs/TAX-REFUND-BITIMSIZ.md` — his «1 b / 2 b / 5 b / 6 b / Qolganlari sen aytgandek» of 2026-12-03, BUILT; **§J is binding** (as judged), and DECISIONS #1863-#1866 override it where the as-built review changed it (`closed`, clause (iii) withdrawn, the papers-sent window) |
 | The yo'lkira tariff as dated LISTS — a zone's column from a date, the one writer, the editor, the deletes and the move of a mistyped zone; **Horgos reads Kashgar's column** | `docs/TARIF-ROYXAT.md` — his «2.5 b» of 2026-12-08 (the rest ⭐), BUILT; **§2 is binding** (as judged by four lenses and as built), **§6 = reviewed as built, §7 = the fixes reviewed, §8 = their independent check — all override §2 where they differ**, §4 the deploy; **§9 = Horgos follows Kashgar from 09.12.2026 (his «1 a», 2026-12-09), BUILT, no migration — binding** |
 | A truck's plate beside its name everywhere — Excel, screens, Telegram, the bot's plate lookup, factory trips too | `docs/MASHINA-RAQAMI.md` — his message of 2026-12-10, BUILT with the ⭐ (two questions out); its «As built» section and DECISIONS #1885-#1892 override the design above it |
+| The nightly database dump in the owner's Telegram; restoring from it; the off-site options for photographs | `docs/BACKUP.md` (first section and «Tiklash»), DECISIONS #1918-#1927 — his «2b qogani yulduzcha» of 2026-12-22, BUILT, no migration |
+| «Pul qayerga ketdi» — every cost and expense in one place, the twin alarm, the filter's own total, money with counterparties | `docs/SARFLAR.md` — §8 binding, §9 as built, §10 = the filter and the counterparties (2026-12-22) |
+| **Handing cargo out** — the counter by COUNT and by truck, no debt / price ban, «Qaytarish», the keeper counting his own truck in | `docs/YUK-BERISH.md` — his message and «1 b / 2 b / qolgani yulduzcha» of 2026-12-22, BUILT, no migration; **§7 is binding** (as judged and as built) |
+| The tarkib's Chinese names (translator + AI check, nobody confirms), the tarkib instead of the warehouse's word everywhere, «退税 / Tax refund» as words on the papers, «invoysni mijoz o'zi beradi» | `docs/TARKIB-XITOYCHA.md` — his items 5, 6, 8 and answers of 2026-12-22, BUILT; migration 0155 |
+| **The truck's «Lenta» tab** — its history, its files, notes that message nobody; who sees which money line; sellers see neither the tab nor the truck's files; the same tab on a factory trip | `docs/PARTIYA-LENTA.md` — his «hammassi yulduzcha» of 2026-12-22, BUILT, migrations 0157 and 0158 (DECISIONS #1937-#1939, #1962-#1965) |
+| **Factory trips in a plan** — a load that has no carton yet, offered / owed / came / missed, the claim at the receive door | `docs/ZAVOD-PLANDA.md` — his «2 hammassi yulduzcha. ha sen taklifingni qosh» of 2026-12-22, BUILT, migration 0156; §4 = the rules a change must keep; reverses 2 a of `docs/YOLDAGI-YUK.md` |
 
 ## State — 2026-08-23
 
@@ -4160,7 +4166,107 @@ the same vitest count, Playwright 566 + 1 skipped, m9z-nav-progress red in the f
 database). One GitHub build before it could not render the client card (manifest fault, NOT reproduced here at two
 paths, #1892) — the deploy opens a client card before it is believed.
 
-**Latest migration: 0154** (`tariff_lists`, `when` …133; ledger must reach **155**). Before
+**Round — yuk berish: sanab, mashina bo'yicha, taqiqsiz (2026-12-22; DECISIONS #1893-#1916; NO migration, ledger 155;
+spec `docs/YUK-BERISH.md`, §7 binding, its LAST block — «After the review of those fixes» — overriding the two above it).** His «yuk berishda hatolik … qarzga
+berish degan strickt rulelarni olib tashla … partiya mashina nomerlari … odatda sanab tarqatyabti», answered «1 b / 2 b /
+qolgani yulduzcha». The error was `boxIds.max(500)` + a screen printing any unknown code as «Xatolik». **The debt ban and
+the price ban are DELETED** (approvals, tick, reason, «🔓» message, two settings, `Actor.roleGrants`); what a client owed is
+still stored on the handover for the register (kind `free`), and cargo with no price is told to the ACCOUNTANT alone
+(`unpricedIssuedAudience`; an empty `unpriced_gate_since` = always told). `issueCargo` (issue/service.ts) is the one door
+out: groups per CODE of one person, lines per lot · truck · crate with `n` + `seen` (compare-and-set) + optional scanned
+`boxIds`, `pressId` + `party` = one press however often it is sent (`replay`, `press_undone`). `/issue` = truck chips with
+plates → person (`groupParties`: person record, then phone; `sure` gates «Hammasi») → counts; `/issue/berilgan` =
+«Qaytarish» (his day → himself, after → admin; `issue_returned` movement, `issueStandsSql` the one sentence);
+`/issue/mashina/[id]` = the keeper counts HIS truck in (`CountAcceptDoor`, never `CountDoor`). **A count makes the books
+guess WHICH cartons left**: the act prints «× N», the stocktake never writes such a lot off (`lotsCountedOutSql`), and the
+loading phone EXCHANGES a counted-out carton it meets (`counted-out-swap.ts`, `issue_swapped`) — a returned carton may stand
+in, so one box can hold TWO `issued` rows under one handover: every reader asks `issueStandsSql` / `issueRealSql` (#1912).
+**An increment carries the number it was added to**, on BOTH screens (`Typed.base`, `DraftLine.base`): a lost answer re-added
+was the first review's blocker (#1903), and the counter re-reading its own expected shelf the second's (#1911); the same
+digits retyped fire no change event, so a moved line has a one-tap «to'g'ri». A partial return is a count too, so it ends the
+trust in scanned names (`partCameBackSql`, #1915); a press over 200 cartons commits in chunks and is RESUMED by its own id. `client_notices.sent_at` of `arrived_uz` is a CLOCK now (moved by the re-arming landing, kept by
+skips). Judged by four lenses, reviewed as built by three with a skeptic each (25 upheld, 0 refuted), the FIXES
+reviewed (10 upheld), and those answers checked twice more (7 upheld, then nits only) — 0 refuted, all fixed. His «sen aytgandek» to the two questions = 1a 2a, as shipped. DEPLOY: `/api/version` today, tg-listen rebuilt, the accountant's Telegram linked, issuing
+warehouses ticked and keepers scoped.
+
+**Round — zaxira har kuni Telegramga (2026-12-23; DECISIONS #1918-#1927; NO migration, ledger 155; `docs/BACKUP.md` first
+section).** His «har kuni kechga backup olib uni telegramda adminga tashlab qoyadgan», answered «2b qogani yulduzcha» = 1a only
+HIM, 2b no password. `ops/backup.sh loop` (compose `command`, not `entrypoint`) dumps at container start and at 16:00 UTC,
+into `.part` renamed when whole; nothing after the rename may fail it, a dump that may not fit is refused.
+`platform/backup/telegram.ts`: a sweep every ten minutes ALL DAY (`lastDue`, pure `pickDump`) sends the EARLIEST dump since
+the last 21:00 — a file-backed `fs.openAsBlob` slice through `sendDocument({blob})`, 45 MiB parts `.001…`, each part's ledger
+row (`backup_objects`, destinations `telegram-part` / `telegram`) naming its chat; from 21:45 the one before goes as «late» and
+ONE complaint per fault is raised (`system_signals` `backup:telegram:<day>:<fault>`, `BackupFault` missing / unsent / small /
+press — the alarm's headline and the home's word follow it; a press never reddens the home). A dump under half of the last one
+goes with a warning, a whole one behind it goes instead. Recipient = settings row `backup_telegram_to` (NOT a `SETTING_DEFAULTS` key; `setBackupTarget`, super_admin ROLE), pinned
+with an audit row before the first automatic file, never inherited, private chats only. `BackupFailed`'s `copy` = the fault; `backupWord` = the home's one word over every outlet that is on, by when the dump was TAKEN.
+`BACKUP_TELEGRAM=off` in vitest and the Playwright server. Judged by three lenses before code; drilled for real in Docker:
+the container's dump, sent in parts, joined, restored; reviewed as built (16 found, all upheld, all fixed — the restore page
+itself could not finish on a server newer than the dump) and the fixes three times more. **Restoring is ONE command,
+`sh ops/restore.sh <file>` (`--ortga` = back)**: the file goes into a new database beside the live one and the two change NAMES —
+never write a page of paste-in restore lines again (#1926: the first rewrite dropped the live base on a mistyped name). DEPLOY: `/api/version` today, the `backup` container must be recreated
+(`up -d` does it), he checks his name on Boshqaruv → «Zaxira nusxa».
+
+**Round — Sarflar: filtr tepada, kontragent pullari (2026-12-22; DECISIONS #1956-#1957; NO migration of its own; it deploys with 0155-0157, ledger 158; spec
+`docs/SARFLAR.md` §10).** His item 4 («harajatlarni umumiy 1 joyda … kontrakentlarga berilgan pullar ham va kelgan
+pullar ham va filterlash»), answered «4 hammassi yulduzcha». `/accounting/sarflar` filled in, no new page. The filter
+answers with its own total (`spendFiltered` over the register's own `registerWhere`) and never moves the company's
+figures; `kontragent` joined it. `accounting/partner-money.ts` = one row per counterparty (given / received / on credit
+/ client paid the firm directly / balance now), never added to «Jami xarajat»; clients are one line. Two more XLSX
+sheets, a tile on «Buxgalteriya».
+
+**Round — sotuvchi KPI va ulushi (2026-12-22; DECISIONS #1952-#1955; NO migration of its own, ledger 158).** His «qaysi yuklar
+bular … upsale ham qaysi nimada … 50% izini beramiz», then «Hamma to'lanmaganiga 50%». The seller's share is
+`(price − floor) × arrived cargo × upsale_seller_pct` (setting, 50; `upsale_seller_pct_from` ships empty = every unpaid
+offer), applied ONLY inside `payableOffersSql` whose `share` argument is REQUIRED; paid rows read `payout_usd`
+(`shareShownOf`), nothing is clawed back. `/upsale/yuklar?hodim=&dan=&gacha=` = the prixods behind a seller's kub
+(`stampedReceipts`, the figure's own cartons; `paidM3ByReceipt`; door `maySeeSellerCargo`), linked from /upsale, /hodimlar,
+/reports/sotuvchilar and the profile. Each /upsale row names its deal and prixods (`upsaleSources`). Old suites pin 100 %
+through `tests/fixtures/upsale-share.ts`.
+
+**Round — zavod reyslari planda (2026-12-22; DECISIONS #1940-#1947, numbered past the open pull requests; migration 0156
+`plan_factory`, `when` …135 — ledger must reach 157; spec `docs/ZAVOD-PLANDA.md`).** His item 2 of eight, «planga zavotdan
+kelayotgan reylarni qoshish», answers 2.1 a-2.4 a + the three suggestions. The promise is per (plan version, trip, owner)
+in `plan_factory_loads`, never a plan line without a lot; ONE writer `planning/factory.ts` (fenced by `factory-wire`),
+pure half `factory-view.ts`. Offered reserves nothing → approval owes → the receive door (or a tie on the card) claims
+every loose carton of that owner onto the truck, one ordinary plan line per lot (`plan_factory_lots`) → «Yuklash tugadi» /
+cancel writes «kelmadi». Awaited = the trip's OPEN lines, never promised − came. Departure refuses `factory_owed_open`. A
+count unlike the factory's is one message per truck to the logists. Unknown kg / m³ is a word on every total. Locks: trip →
+`roadLock` → load rows → cartons, costs before cartons. Pinned by `plan-factory.integration` (18), `factory-wire`,
+`batch-board`, e2e `m9zzzm-zavod-planda`. STATED: such cartons cannot be crated; a prixod re-received after its trip closed
+is planned by hand.
+
+**Round — fayllar darhol yuklanadi (2026-12-22; DECISIONS #1958-#1961; NO migration, it rides with 0155-0157, ledger 158).** His item 7 of eight,
+answered «yulduzcha»: no `/api/*` link opens a window — `download` + `DownloadLinks` for mouse AND finger, `asDownload` in
+`/api/dl/<token>` (the routes stay `inline` for the lightbox, player and print sheet); `PhotoOverlay` (one for both
+lightboxes) with «⬇️ Yuklab olish»; file names through `documentFileName` / `contentDisposition`
+(platform/files/disposition.ts) and `batchFileName` (wms/documents/file-name.ts) — a new document route uses them, never a
+typed `filename=`. Fence `tests/unit/file-links.test.ts`. DEPLOY: `/api/version` today, tg-listen rebuilt.
+
+**Round — To'liq AI sotuvchi, stage 1b «Suhbatni yuritish» (2026-12-09 → 12-23; DECISIONS #1966-#1986; migration 0159
+`agent_engine`, `when` …138 — ledger must reach 160).** Built from `docs/ai-toliq/qurish/STAGE-1B-1C.md` on his «14 c /
+Qolgani sening taklifing». A reply is a TURN of 1-3 messages: `checkTurn` judges the joined text, the RUNNING reading and
+each part alone; `outbox-parts.ts` is the one owner of a turn's rows (part 1 `agent`, the later ones `parked`, released by
+the one before; a part that ends unsent cancels the rest); every message counts, a begun turn finishes. A question to a
+person is a CASE (`agent_cases`, one writer `cases.ts`): one «❓» card, the CODE's holding sentence (`holding.ts`), his fact
+relayed by its own run (`case-relay.ts`), which waits behind any live card that must stay (`relayHeldBy`, `carriesPrice`).
+Cards go to «rahbar» and after 15 WORKING minutes to «o‘rinbosar», each copy in its reader's sight
+(`queueSeatCard`; a masked copy's ✅ vouches for a digest keyed under `SESSION_SECRET`). A held reply is pressed when its
+hold ends (`JOB_AGENT_PRESS`, the verdict row's one claim). The chat's record is a NOTE the guard never reads.
+`person-wrote.ts` = the one «did a person write»; `waiting-reply.ts` = a silent run moves the waiting reply to the line it
+read; `avia-waits.ts` = an owed address is a line on the card, not a lock. Lock order: layer → live draft → cases by id →
+outbox rows. Reviewed three times, the last by PLAYING it (a movable database clock, `tests/fixtures/agent-story.ts`): the
+worst defects were sentences a customer meets on day one. TRAPS: a story that presses a line a day old is red by night
+(`tests/fixtures/story-clock.ts`); every new read asks `agentEngineReady()`. NOT built: P5 «Sinov» (14 c), «Huquqlar» (1c);
+limits in #1986. DEPLOY: ledger 160, ONE start with tg-listen (`docs/UPDATE.md`), the pair filled on «Kim javob beradi»,
+`SESSION_SECRET` real, auto-messages off on the AI's phone.
+
+**Latest migration: 0159** (`agent_engine`, `when` …138; ledger must reach **160**). Before
+it: 0158 (`trip_notes`, `when` …137). Before
+it: 0157 (`batch_notes`, `when` …136). Before
+it: 0156 (`plan_factory`, `when` …135). Before
+it: 0155 (`tarkib_zh_client_invoice`, `when` …134). Before
+it: 0154 (`tariff_lists`, `when` …133). Before
 it: 0153 (`taxrefund_bitimsiz`, `when` …132). Before
 it: 0152 (`new_client_card`, `when` …131). Before
 it: 0151 (`agent_toliq_1a`, `when` …130). Before
@@ -4319,7 +4425,7 @@ subscribed, app published, permanent token (`expires_at: 0`) in the server
 are `docs/ADS.md` §3 and DECISIONS #659.
 
 **Deploy note, still true for the next one:** migrations must reach the journal
-length — **155** since 0154 (154 since 0153, 153 since 0152, 152 since 0151, 151 since 0150, 150 since 0149, 149 since 0148, 148 since 0147, 147 since 0146, 146 since 0145, 145 since 0144, 144 since 0143, 143 since 0142, 142 since 0141, 141 since 0140, 140 since 0139, 139 since 0138, 138 since 0137, 137 since 0136, 136 since 0135, 135 since 0134, 134 since 0133, 133 since 0132, 132 since 0131, 131 since 0130, 130 since 0129, 129 since 0128, 128 since 0127, 127 since 0126, 126 since 0125, 125 since 0124, 124 since 0123, 123 since 0122, 122 since 0121, 121 since 0120, 117 since 0116). His server CONFIRMED **113** («deploy qildim
+length — **160** since 0159 (159 since 0158, 158 since 0157, 157 since 0156, 156 since 0155, 155 since 0154, 154 since 0153, 153 since 0152, 152 since 0151, 151 since 0150, 150 since 0149, 149 since 0148, 148 since 0147, 147 since 0146, 146 since 0145, 145 since 0144, 144 since 0143, 143 since 0142, 142 since 0141, 141 since 0140, 140 since 0139, 139 since 0138, 138 since 0137, 137 since 0136, 136 since 0135, 135 since 0134, 134 since 0133, 133 since 0132, 132 since 0131, 131 since 0130, 130 since 0129, 129 since 0128, 128 since 0127, 127 since 0126, 126 since 0125, 125 since 0124, 124 since 0123, 123 since 0122, 122 since 0121, 121 since 0120, 117 since 0116). His server CONFIRMED **113** («deploy qildim
 113 chiqdi», 2026-09-28, after PR #98 — the truck card and «Pul»), then took
 0113-0119 on 2026-09-29 («Ishladi yahwi hammasi» — working, count not quoted),
 and PRs #103-#105 on 2026-09-30 («deploy qildim ishladi»; `/api/version` read
@@ -4352,6 +4458,11 @@ must read **153** (0151 and 0152 together if 1a's deploy had not run) and `/api/
 refund + bitimsiz round (0153) must read **154** and `/api/version` today.
 **Then he CONFIRMED 154** («deploy qildim 154 chiqdi», 2026-12-04, after PR #160 — merged by me at his «ozing merge
 qil»), so everything through #1867 is LIVE. The tariff-lists round (0154) must read **155** and `/api/version` today.
+**Then he CONFIRMED 155** (2026-12-22, his paste after PR #167: count 155, `migrate` Exited (0), app healthy, tg-listen
+recreated, build 2026-12-22 17:52 UTC), so EVERYTHING through #1916 is LIVE. A step list looks at the dump with `docker
+compose exec -T backup …`, NEVER `run` (#1917: the entrypoint is a loop, `run` hangs and leaves a second nightly backup).
+**Then he CONFIRMED 158** (2026-12-23, build 09:05 UTC), so everything through #1961 is LIVE. The trip «Lenta» (0158)
+and stage 1b of the AI seller (0159) must read **160** together, and `/api/version` today.
 Never carry this number over from a previous session: read it
 (`ls src/modules/platform/db/migrations/*.sql | wc -l`) before writing the
 owner a step list, because the count is the only check that separates «the

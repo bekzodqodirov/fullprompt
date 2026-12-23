@@ -43,6 +43,8 @@ const BAD_VALUE_TEXT: Partial<
     | 'badValueTurnParts'
     | 'badValueReadLimit'
     | 'badValueReadTier'
+    | 'badValuePercent'
+    | 'badValueDay'
   >
 > = {
   agent_no_contact_reasons: 'badValueReasons',
@@ -79,6 +81,8 @@ const BAD_VALUE_TEXT: Partial<
   agent_read_heavy_daily_limit: 'badValueReadLimit',
   agent_read_chat_daily_limit: 'badValueReadLimit',
   agent_read_first_tier: 'badValueReadTier',
+  upsale_seller_pct: 'badValuePercent',
+  upsale_seller_pct_from: 'badValueDay',
 };
 
 /** The two pressed-AI ceilings and the kind each one caps (0144). */

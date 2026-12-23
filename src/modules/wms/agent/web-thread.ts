@@ -4,14 +4,15 @@ import { db } from '../../platform/db/client';
 import { agentOutbox } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
 import { agentTablesReady } from './config';
-import { cancelDraftRows, partNoSql } from './outbox-parts';
+import { cancelDraftRows, CANCELLED_BY_HOLDER, partNoSql, promisedHour } from './outbox-parts';
 import { maySpeakForSeat } from './speakers';
 import { OUTBOX_PARTS_MAX, turnSend } from './turn';
 
 /**
  * The AI sotuvchi on the conversation screens (spec §17.12): a 🤖 on every
  * bubble the agent sent, and an approved reply still waiting to leave drawn
- * in the thread as «🤖 08:30 da ketadi» — cancellable by its account holder.
+ * in the thread as «🤖 08:30 da ketadi» — or with no hour, where none was
+ * promised — cancellable by its account holder.
  *
  * The customer never sees the 🤖: it is derived here, from `agent_outbox`,
  * at render — nothing is written onto the message. ONE query per surface,
@@ -76,6 +77,8 @@ export interface WaitingAgentReply {
   status: 'agent' | 'sending' | 'parked';
   /** When the turn's next step is due — the night rule's 08:30, or a gap. A parked part shows its head's. */
   nextStepAt: Date;
+  /** …and is it an HOUR the reply was held to (outbox-parts `promisedHour`), or only the next look at the row? */
+  promised: boolean;
   /** The read step is done: past it, a cancel would leave his phone's unread badge cleared (regression-12). */
   readDone: boolean;
   step: string;
@@ -110,6 +113,7 @@ export async function waitingAgentReplies(
         body: agentOutbox.body,
         status: agentOutbox.status,
         nextStepAt: agentOutbox.nextStepAt,
+        releaseAt: agentOutbox.releaseAt,
         readDone: agentOutbox.readDone,
         step: agentOutbox.step,
         partNo: partNoSql(),
@@ -144,6 +148,7 @@ export async function waitingAgentReplies(
         body: r.body,
         status: r.status === 'sending' ? 'sending' : r.status === 'parked' ? 'parked' : 'agent',
         nextStepAt: r.status === 'parked' ? head.nextStepAt : r.nextStepAt,
+        promised: promisedHour(r.status === 'parked' ? head : r) !== null,
         readDone: r.readDone,
         step: r.step,
       })),
@@ -171,8 +176,8 @@ export class AgentCancelError extends Error {
   }
 }
 
-/** What the card prints after a cancel (card-io prints an unknown reason verbatim). */
-export const CANCELLED_BY_HOLDER = 'o‘zingiz bekor qildingiz';
+/** The reason a person's cancel leaves on the row — outbox-parts.ts keeps it, beside the statements that read it. */
+export { CANCELLED_BY_HOLDER };
 
 /**
  * «Bekor qilish» on a waiting AI reply — whoever speaks for its account (a

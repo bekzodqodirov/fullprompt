@@ -98,12 +98,7 @@ export const MUTE_GROUPS = {
     'DealDeferralEnded',
     // A promise landed at a different size to the one the client stated.
     'ArrivalDiff',
-    // A debtor is standing at the counter: the ask and the answer are both
-    // only worth anything while they are still standing there.
-    'DebtApprovalRequested',
-    'DebtApprovalDecided',
-    // 0104: cargo with no price went out of the warehouse (by a tick or an
-    // approval), and a truck finished loading with a price on cargo that
+    // 0104: cargo with no price went out of the warehouse, and a truck finished loading with a price on cargo that
     // stayed behind — both are the accountant's to act on while the client
     // can still be billed.
     'UnpricedIssued',
@@ -162,6 +157,10 @@ export const MUTE_GROUPS = {
     // accountant priced it, so the price no longer covers the cargo (review
     // money-4). The accountant's to act on while the client can be billed.
     'PricedCargoGrew',
+    // Factory cargo a plan took came in another number than the factory said
+    // (0156, his 2.4 a): it is on the truck, and the logist must see that the
+    // truck is fuller — or emptier — than he planned. A newcomer.
+    'PlanFactoryDiffers',
     // 0105: a carton turned up on a prixod whose client was compensated for
     // it — the accountant and the seller must act before the cargo AND the
     // money leave. BoxLost's alarm, run backwards.
@@ -251,15 +250,6 @@ export const MUTE_GROUPS = {
   // warehouse svodka is not silencing the company's day, and neither is a
   // reason to lose the other.
   owner: ['OwnerSummary'],
-  // «🔓 Qarzga yuk berildi» (the owner's D6a, 2026-10-07) — to the owner and
-  // the accountant, for every release on debt: the control that replaced the
-  // request he took away from the warehouse manager (D2). A group of its OWN:
-  // NOT `alerts`, which is muted for anybody holding its founders — the file
-  // above says admins silenced that group's noise long ago, so this would be
-  // born MUTED for exactly the owner; NOT `owner`, because muting the evening
-  // summary must not silence debt releases (that is the accident). Its own box
-  // means muting it is a deliberate tick; «all» still mutes.
-  debt: ['DebtReleased'],
   // «Ichki yozishmalar» (the owner's E8 a, 2026-10-07): colleagues' thread
   // messages — a note on a card you are in, a colleague naming YOU with @, a
   // question under a calculation — are a group of their OWN, so muting «ish
@@ -334,8 +324,6 @@ export const FOUNDERS: Readonly<Record<MuteGroup, readonly string[]>> = {
   system: ['TelegramListenerQuiet', 'TelegramListenerBack', 'DiskFilling'],
   // Born 2026-09-28 with its one member — its birth list, not an addition.
   owner: ['OwnerSummary'],
-  // Born whole on 2026-10-07 with its one member (0126).
-  debt: ['DebtReleased'],
   // Born whole on 2026-10-07 (0127, E8 a): every list that ticks it from now
   // on holds all three.
   chat: ['InternalNote', 'MentionedInNote', 'CalcThread'],
@@ -374,7 +362,7 @@ export const UNMUTABLE_TYPES = [
   'AgentMorning',
   'AgentSample',
   'AgentLiveness',
-  // Stage 1b (0155, docs/ai-toliq/qurish/STAGE-1B-1C.md §4.2): a question the AI put to the person who speaks for its
+  // Stage 1b (0159, docs/ai-toliq/qurish/STAGE-1B-1C.md §4.2): a question the AI put to the person who speaks for its
   // number. The customer was told «so'rab beraman» and waits on the answer; a muted card is a customer nobody answers.
   'AgentCase',
 ] as const;

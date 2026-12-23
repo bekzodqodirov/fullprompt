@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, gte, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import { v5 as uuidv5 } from 'uuid';
 import { aiConfigured } from '../../platform/ai/model';
 import { isUuidShaped } from '../../platform/audit/fields';
@@ -35,7 +35,7 @@ import {
   stopAutoForPerson,
   type AutoPressLoss,
 } from './auto-send';
-import { cardAsks, cardDigest, digestBody } from './card';
+import { cardAsks, cardDigest, digestBody, joinedBody } from './card';
 import { LANDED_UNSENT, LANDING_CLAIM, renderDraftCardFull, type SupersededStale } from './card-io';
 import { agentAutoReady, agentEngineReady, agentFullP1Ready, agentRunning, mayRunAgent, readAgentConfig } from './config';
 import { ASSUMED_DESTINATION_NOTE, saidDestinationNote } from './calc-destination';
@@ -46,7 +46,7 @@ import { zoneForOrigin } from './origin';
 import { ownerPolicyFor, policyFor } from './policy-input';
 import { AFTER_AUTO, keptFileSql } from './outbox-store';
 import { CANCELLED_BY_HOLDER } from './web-thread';
-import { anchorMaxAgeMsFor } from './anchor-clock';
+import { anchorMaxAgeMsFor, caseRelayMarkOf } from './anchor-clock';
 import { asksAnew, releaseAt } from './send-step';
 import { sendWindowFor } from './send-window';
 import { readSendCaps } from './send-caps';
@@ -54,18 +54,29 @@ import { confirmTariffInTx } from './tariff-watch';
 import { capReached, dayRunCounts, OUTBOX_GOING, sendsToday } from './today';
 import { HUMAN_TAKEOVER_HOURS } from './limits';
 import { isFirstAsk, JOB_AGENT_INBOUND, JOB_AGENT_OWNER_ANSWER, nextRedraftAttempt, type AgentInboundJob, type AgentOwnerAnswerJob } from './queues';
-import { handIsNotAnothers, handMark, heldByOther, notHeldByOther, type DraftHand } from './hand';
+import {
+  handIsNotAnothers,
+  handMark,
+  handRanOut,
+  heldByOther,
+  notHeldByOther,
+  placedWords,
+  wordsNotAnothers,
+  wordsOfOther,
+  type DraftHand,
+} from './hand';
 import { answerTextRefusal, type AnswerContact } from './owner-answer';
 import { isNudge } from './worthy';
+import { lineBeingRead } from './waiting-reply';
 import type { PolicyHit } from './policy';
 import type { ComposedAction, DraftPolicyJson } from './types';
 import { cardTextOf, joinParts, partsOf } from './turn';
 import { MASKED_PRICE } from './numbers';
-import { hidesPrice } from './seat-cards';
+import { editHidesPrice } from './seat-cards';
 import { cardSightFor, maySpeakForSeat } from './speakers';
 import { closeCasesOfTakenChat, readCase, type ClosedCase } from './cases';
 import { refreshCaseCard } from './case-card';
-import { cancelDraftRows, draftsOf, insertTurnRows, mintRandomId, OUTBOX_WAITING, rowPerPart, turnMessages, turnPartSentSql, turnStatusSql } from './outbox-parts';
+import { askedLineOf, cancelDraftRows, draftsOf, insertTurnRows, mintRandomId, OUTBOX_WAITING, rowPerPart, turnMessages, turnPartSentSql, turnStatusSql, withdrawWaitingLoneLines } from './outbox-parts';
 
 /**
  * His decision on a draft (spec §17.7) — ONE function for the bot's buttons
@@ -105,16 +116,26 @@ export type DecideRefusal =
   | 'superseded'
   | 'taken_over'
   | 'budget_spent'
+  /** …and the day without room is not today but the one the reply is held to (a night's morning, a lead's Monday). */
+  | 'budget_spent_then'
   | 'calc_not_queued'
   | 'calc_in_flight'
   | 'identity_changed'
   /**
    * An agent-sourced lead's chat (`sendWindowFor`): the playbook's next open
    * window is more than a day after the customer's message, so the send step
-   * would only cancel the reply as `anchor_too_old` — said at the press, and
+   * would only cancel the reply as `too_old_by_then` — said at the press, and
    * nothing is queued (a ✅ on Saturday evening; Sunday is no window).
    */
   | 'window_closed'
+  /**
+   * …and the same in any other chat, of a reply the NIGHT holds (the third
+   * check of the queue, 3): a question of 08:05 approved at 22:50 drew «✅ 08:30
+   * da ketadi» over a reply the morning was certain to cancel, and the job it
+   * carried was already the VED's. Asked only of a held one: a reply that
+   * leaves now is judged by the send step within seconds, and its card says so.
+   */
+  | 'too_old_by_then'
   /**
    * «O'zi yuborish»'s press (§18.3) found a WARNING on the fresh policy re-run:
    * a person may press past a warning he has read, the machine may not. Nothing
@@ -159,8 +180,9 @@ export type DecideRefusal =
   | 'calc_person_offer'
   /**
    * Law 4 at the press (stage 1b P3, his answer 17): ✏️ or «his own words» by a speaker whose sight hides a money
-   * figure (seat-cards `hidesPrice` — the VED's `none`) on a reply that carries one: the box would hand him the very
-   * figure his card masks, and words typed over a figure he cannot read would replace it blind. His ✅ and ❌ stand —
+   * figure (seat-cards `editHidesPrice` — the VED's `none`) on a reply that carries one he did not type himself: the
+   * box would hand him the very figure his card masks, and words typed over a figure he cannot read would replace it
+   * blind. His ✅ and ❌ stand —
    * he approves or refuses the words he was shown (answer 17 «ha»). Also any text carrying the mask's own placeholder
    * (`MASKED_PRICE`): «(narx — suhbatda)» copied off a masked card never reaches a customer.
    */
@@ -171,6 +193,18 @@ export type DecideRefusal =
    * ❌ and 🙋 are never refused so.
    */
   | 'held_by_other'
+  /**
+   * The card already carries the other person's words (hand.ts `wordsOfOther`), and this text came without ✏️ — off a
+   * page box opened before they were placed, or typed under the bot's question after its half hour. It is not written
+   * over them; `wordsBy` names whose they are.
+   */
+  | 'colleague_words'
+  /**
+   * The customer wrote on a moment ago and the AI is still reading it (third check, R1 — waiting-reply.ts): nothing is
+   * decided yet, by a person's ✅ or by the machine's own press, and nothing on the reply changes. Within a minute or
+   * two the run either leaves the reply standing (the next ✅ sends it) or writes another in its place.
+   */
+  | 'being_read'
   | 'empty';
 
 export type DecideResult =
@@ -194,9 +228,10 @@ export type DecideResult =
        * 🙋's withdrawals, said on the press (ident fix F10): the approved
        * replies still waiting that it cancelled, and how many of them were HIS
        * OWN words (a ✏️ text, a 💵 price) — the one kind he would not expect a
-       * «the chat is mine» to take back.
+       * «the chat is mine» to take back. On the AI's number they may be the
+       * other person's (stage 1b): `others` counts those by whose they are.
        */
-      withdrawn?: { total: number; own: number };
+      withdrawn?: WithdrawnReplies;
       /**
        * 🙋 on a reply the MACHINE approved that could no longer be taken back
        * (fix pass A, C3): the chat is his all the same, and the press says
@@ -204,7 +239,20 @@ export type DecideResult =
        */
       autoReply?: 'sending' | 'sent';
     }
-  | { ok: false; code: DecideRefusal; detail?: string; hand?: DraftHand };
+  | {
+      ok: false;
+      code: DecideRefusal;
+      detail?: string;
+      hand?: DraftHand;
+      /** `colleague_words`: whose words stand on the card. */
+      wordsBy?: string;
+    };
+
+export interface WithdrawnReplies {
+  total: number;
+  own: number;
+  others: { by: string; n: number }[];
+}
 
 export interface DeciderActor {
   id: string;
@@ -250,12 +298,20 @@ async function anchorEditedNow(d: typeof agentDrafts.$inferSelect): Promise<bool
  * a photo from a sticker here.
  */
 async function chatMoved(d: typeof agentDrafts.$inferSelect): Promise<'superseded' | 'taken_over' | 'anchor_edited' | null> {
-  const [anchor] = await db
-    .select({ sentAt: tgMessages.sentAt, editedAt: tgMessages.editedAt })
+  // The anchor, and the line whose question the reply answers when the anchor has moved past it (`moveWaitingReply`):
+  // «5 kub» corrected to «8 kub» after his «Xo‘p, kutaman» is a changed question like any other.
+  const lines = await db
+    .select({ tgMessageId: tgMessages.tgMessageId, editedAt: tgMessages.editedAt })
     .from(tgMessages)
-    .where(and(eq(tgMessages.managerUserId, d.managerUserId), eq(tgMessages.peerId, d.peerId), eq(tgMessages.tgMessageId, d.anchorTgMessageId)));
-  if (!anchor) return 'superseded';
-  if (editedSince(d, anchor.editedAt)) return 'anchor_edited';
+    .where(
+      and(
+        eq(tgMessages.managerUserId, d.managerUserId),
+        eq(tgMessages.peerId, d.peerId),
+        inArray(tgMessages.tgMessageId, [d.anchorTgMessageId, askedLineOf(d.policy) ?? d.anchorTgMessageId]),
+      ),
+    );
+  if (!lines.some((l) => l.tgMessageId === d.anchorTgMessageId)) return 'superseded';
+  if (lines.some((l) => editedSince(d, l.editedAt))) return 'anchor_edited';
   const newer = await db
     .select({
       id: tgMessages.id,
@@ -284,6 +340,19 @@ async function chatMoved(d: typeof agentDrafts.$inferSelect): Promise<'supersede
 }
 
 /**
+ * Is what stands in this reply's way only a line the AI is still READING (third check, R1)? The customer wrote on, and
+ * the run of that line will either leave this reply standing (`moveWaitingReply`) or write another in its place: until
+ * then a press decides nothing — it neither sends a reply that may be out of date nor throws away one that is not.
+ * False where nobody is reading (the AI off, a line past `BEING_READ_MS`) and where something else ended the reply (a
+ * person's own line, an edited question): those presses answer as they always did.
+ */
+async function newerLineBeingRead(d: typeof agentDrafts.$inferSelect, now: Date): Promise<boolean> {
+  const config = await readAgentConfig();
+  if (!agentRunning(config) || config.ownerUserId !== d.managerUserId) return false;
+  return (await lineBeingRead(d, now)) && (await chatMoved(d)) === 'superseded';
+}
+
+/**
  * Is the chat no longer the customer this draft was written for? Asked of the
  * server's identity NOW, by the one rule the tray's withdrawal asks too
  * (context `bindMoved`).
@@ -302,7 +371,7 @@ async function budgetLeft(managerUserId: string, startedAt: Date | null, now: Da
   return ceiling - used;
 }
 
-/** When the customer's question this draft answers was sent — the clock `anchor_too_old` reads at the send. */
+/** When the customer's question this draft answers was sent — the clock every age rule here and at the send reads. */
 async function anchorSentAt(d: typeof agentDrafts.$inferSelect): Promise<Date | null> {
   const [row] = await db
     .select({ sentAt: tgMessages.sentAt })
@@ -817,9 +886,9 @@ async function requeueLanded(
  * The chat's open questions go with it (stage 1b P2): a case still asked, or
  * answered and not yet relayed, is closed — the AI will not write the answer
  * into a chat that is his, and its card says so (case-card `CASE_STATUS_LINES.closed`).
- * A case already relayed stays relayed: its reply is a draft, and the drafts
- * above are this body's to retire. The cases LAST, after the drafts and the
- * outbox: the relay (`createDraft`) locks the chat's live draft before its case,
+ * A case already relayed stays relayed once its reply has gone; one whose reply
+ * this very body has just retired is closed too — that answer goes nowhere.
+ * The cases LAST, after the drafts and the outbox: the relay (`createDraft`) locks the chat's live draft before its case,
  * so the two writers take the rows in one order. Each closed case gets its own
  * audit row in this transaction, `takenOver` with the actor — the row the send
  * step dates a 🙋 pressed on a CASE card by (outbox-store `human_pressed_ms`),
@@ -833,7 +902,7 @@ async function takeChatInTx(
   actorId: string,
   autoReady: boolean,
   ctx: AuditContext,
-): Promise<{ held: string[]; own: number; retired: string[]; closedCases: ClosedCase[] }> {
+): Promise<{ held: string[]; own: number; others: WithdrawnReplies['others']; retired: string[]; closedCases: ClosedCase[] }> {
   const now = new Date();
   const until = new Date(Date.now() + HUMAN_TAKEOVER_HOURS * 3_600_000);
   const retired = (
@@ -874,13 +943,20 @@ async function takeChatInTx(
   // and its message was not there to withdraw a moment ago. Nothing the machine wrote goes into a chat he took.
   const held = draftsOf([...waiting, ...(closedCases.length > 0 ? await withdraw() : [])]);
   let own = 0;
+  const theirs = new Map<string, number>();
   if (held.length > 0) {
-    const mine = await tx
-      .select({ id: agentDrafts.id })
+    const replies = await tx
+      .select({ finalBody: agentDrafts.finalBody, policy: agentDrafts.policy, kind: agentDrafts.kind })
       .from(agentDrafts)
-      .where(and(inArray(agentDrafts.id, held), or(isNotNull(agentDrafts.finalBody), eq(agentDrafts.kind, 'price'))));
-    own = mine.length;
+      .where(inArray(agentDrafts.id, held));
+    for (const words of replies.map(placedWords)) {
+      if (!words) continue;
+      // Words nobody signed (placed before the mark) are read as the presser's, as they were on a one-person number.
+      if (words.by === null || words.by === actorId.toLowerCase()) own += 1;
+      else theirs.set(words.by, (theirs.get(words.by) ?? 0) + 1);
+    }
   }
+  const others = [...theirs].map(([by, n]) => ({ by, n }));
   for (const c of closedCases) {
     await writeAudit(tx, ctx, {
       entityType: 'agent_case',
@@ -890,7 +966,7 @@ async function takeChatInTx(
       after: { status: 'closed', takenOver: true },
     });
   }
-  return { held, own, retired, closedCases };
+  return { held, own, others, retired, closedCases };
 }
 
 /** The machine's press lost inside its approval transaction — thrown to roll the approval back. */
@@ -981,7 +1057,7 @@ async function afterMachinePress(
   return {
     ok: true,
     status: d.status,
-    withdrawn: { total: changed.held.length, own: changed.own },
+    withdrawn: { total: changed.held.length, own: changed.own, others: changed.others },
     ...(gone ? { autoReply: gone } : {}),
   };
 }
@@ -1036,6 +1112,8 @@ export async function decideDraft(
     auto?: boolean;
     /** The machine's press: its moment, stamped as the verdict's `pressed_at` (the sweep's own clock). */
     autoAt?: Date;
+    /** ✏️ from the AI page (`openPageEdit`): the text is typed in the page's box, so the bot waits for none. */
+    onPage?: boolean;
   },
   ctx: AuditContext,
 ): Promise<DecideResult> {
@@ -1047,8 +1125,13 @@ export async function decideDraft(
   // ✏️ by a speaker whose sight hides the reply's figure (law 4): refused before anything moves — the machine's
   // waiting press is not stood down by a press that does nothing. The sight is the one his card was DRAWN in
   // (`cardSightFor`, his stored grants), never the actor object's copy: the refusal and the drawing ask one question.
-  if (!opts.auto && decision === 'edit' && hidesPrice(await cardSightFor(actor.id), joinParts(partsOf(read)))) {
+  if (!opts.auto && decision === 'edit' && editHidesPrice(await cardSightFor(actor.id), actor.id, read)) {
     return { ok: false, code: 'price_hidden' };
+  }
+  // The customer's newest line is still being read: his ✅ is asked for again in a minute — before anything moves, so the
+  // countdown of a reply that may still go by itself is not stopped by a press that decided nothing.
+  if (!opts.auto && decision === 'send' && read.status === 'pending' && (await newerLineBeingRead(read, new Date()))) {
+    return { ok: false, code: 'being_read' };
   }
   // His own press on the card is his decision: the machine's waiting press stands down before anything else
   // (a row already being pressed is the draft's compare-and-set's to decide). A stop that found nothing to stop
@@ -1062,7 +1145,10 @@ export async function decideDraft(
       : [read];
   if (!d) return { ok: false, code: 'not_found' };
   const config = await readAgentConfig();
-  if (decision !== 'reject' && decision !== 'human' && (!agentRunning(config) || config.ownerUserId !== d.managerUserId)) {
+  // The page's box opens with the AI off as well: words saved there wait on the card for the day it runs
+  // (`submitOwnText` takes them), and ✅ is what needs it running.
+  const needsTheAi = decision === 'send' || (decision === 'edit' && !opts.onPage);
+  if (needsTheAi && (!agentRunning(config) || config.ownerUserId !== d.managerUserId)) {
     return { ok: false, code: 'agent_off' };
   }
   // A reply the MACHINE approved (fix pass A, C3): his 🙋 and ❌ still mean something, and ✅/✏️ say «kech».
@@ -1087,7 +1173,7 @@ export async function decideDraft(
     const status = decision === 'reject' ? 'rejected' : decision === 'human' ? 'taken_over' : 'editing';
     const autoReady = decision === 'human' && (await agentAutoReady());
     const pressedAt = new Date();
-    const changed = await db.transaction(async (tx): Promise<{ held: string[]; own: number; closedCases: ClosedCase[] } | null> => {
+    const changed = await db.transaction(async (tx): Promise<{ held: string[]; own: number; others: WithdrawnReplies['others']; closedCases: ClosedCase[] } | null> => {
       const [row] = await tx
         .update(agentDrafts)
         .set({
@@ -1101,7 +1187,7 @@ export async function decideDraft(
           ...(decision === 'edit'
             ? {
                 policy: sql`coalesce(${agentDrafts.policy}, '{}'::jsonb) - 'answering' - 'lessonRedraft'
-                  || ${JSON.stringify({ editing: handMark(actor.id, pressedAt) })}::jsonb`,
+                  || ${JSON.stringify({ editing: handMark(actor.id, pressedAt, opts.onPage ? 'page' : undefined) })}::jsonb`,
               }
             : { decidedBy: actor.id, decidedAt: pressedAt }),
         })
@@ -1116,10 +1202,10 @@ export async function decideDraft(
         .returning({ id: agentDrafts.id });
       if (!row) return null;
       // 🙋 «the chat is mine for 24 h» — and the replies still waiting in it withdrawn (`takeChatInTx`).
-      const { held, own, closedCases } =
+      const { held, own, others, closedCases } =
         decision === 'human'
           ? await takeChatInTx(tx, d, actor.id, autoReady, ctx)
-          : { held: [] as string[], own: 0, closedCases: [] as ClosedCase[] };
+          : { held: [] as string[], own: 0, others: [], closedCases: [] as ClosedCase[] };
       if (decision !== 'edit') {
         await writeAudit(tx, ctx, {
           entityType: 'agent_draft',
@@ -1133,7 +1219,7 @@ export async function decideDraft(
           },
         });
       }
-      return { held, own, closedCases };
+      return { held, own, others, closedCases };
     });
     if (!changed) return lostTo(draftId, actor.id);
     await refreshDraftCard(draftId);
@@ -1149,14 +1235,19 @@ export async function decideDraft(
     // down while it was open is still drafted by nobody. The ledger decides, as on ✅ — a draft nothing
     // stood down for asks nothing (a line still in its run, or one its run answered, is that run's).
     if (decision === 'reject') await redraftQuietly(d, (await anchorEditedNow(d)) ? 'edited' : 'newer');
-    return { ok: true, status, ...(decision === 'human' ? { withdrawn: { total: changed.held.length, own: changed.own } } : {}) };
+    return {
+      ok: true,
+      status,
+      ...(decision === 'human' ? { withdrawn: { total: changed.held.length, own: changed.own, others: changed.others } } : {}),
+    };
   }
 
   // ✅ — on an `editing` draft too, while he has written nothing for it (2026-10-29): ✏️ pressed and
   // thought better of is the machine's text exactly as if ✏️ had not been pressed — the same digest,
   // the same policy, the same CAS below on the status read here. His own words, once typed, are
-  // the body; a second ✏️ over them means he is changing them, and ✅ waits for the new ones.
-  if (d.status === 'editing' && d.finalBody !== null) return { ok: false, code: 'editing' };
+  // the body; a second ✏️ over them means he is changing them, and ✅ waits for the new ones — for as long as
+  // anybody can still be typing them: past the half hour the card is what it shows (hand.ts), whoever's ✅ it is.
+  if (d.status === 'editing' && d.finalBody !== null && !handRanOut(d, new Date())) return { ok: false, code: 'editing' };
   // The turn as it goes (stage 1b P1): its parts — one outbox row each, below — and their joined text, which is the
   // stored body itself and what the policy re-runs on. The press digest is over the CARD's text of them (card
   // `digestBody`, the separator between parts): a press approves the split he saw.
@@ -1201,11 +1292,21 @@ export async function decideDraft(
     // so it cannot go — written as a block like any other, so the card loses its ✅ and SAYS why,
     // instead of a button that answers «policy» to every press and shows nothing.
     const blocks: PolicyHit[] = policy ? policy.blocks : [{ rule: 'G1', code: 'memory_missing' }];
-    await db
+    // The block is true of the words judged here and of no others: a colleague's, placed while this press was judging,
+    // have their own check and their own name on them — then the card has changed, and he is told to read it again. And
+    // it is ADDED to the policy as it stands: the hand a colleague took meanwhile is theirs still (hand.ts).
+    const found = { blocks, ...(policy ? { ledger: policy.ledger } : {}) };
+    const [judged] = await db
       .update(agentDrafts)
-      .set({ blocked: true, policy: { ...p, blocks, ...(policy ? { ledger: policy.ledger } : {}) }, updatedAt: new Date() })
-      .where(eq(agentDrafts.id, draftId));
+      .set({
+        blocked: true,
+        policy: sql`coalesce(${agentDrafts.policy}, '{}'::jsonb) || ${JSON.stringify(found)}::jsonb`,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(agentDrafts.id, draftId), sql`${agentDrafts.finalBody} IS NOT DISTINCT FROM ${d.finalBody}`))
+      .returning({ id: agentDrafts.id });
     await refreshDraftCard(draftId);
+    if (!judged) return { ok: false, code: 'stale_card' };
     return { ok: false, code: 'policy_block', detail: blocks.map((b) => b.code).join(',') };
   }
   // A person presses past a warning he has read on the card; the machine never does — and writes nothing. Except a
@@ -1217,12 +1318,22 @@ export async function decideDraft(
   }
 
   const moved = await chatMoved(d);
+  // A line that landed since the first look, or the machine's own press over one: nobody has read it yet, so nothing is
+  // retired — the machine's press waits for the next sweep (auto-send `pressOne`), a person's for a minute.
+  if (moved === 'superseded' && (await lineBeingRead(d, now))) return { ok: false, code: 'being_read' };
   if (moved) {
     const status = moved === 'taken_over' ? 'taken_over' : 'superseded';
     const [retired] = await db
       .update(agentDrafts)
       .set({ status, updatedAt: new Date() })
-      .where(and(eq(agentDrafts.id, draftId), eq(agentDrafts.status, d.status)))
+      .where(
+        and(
+          eq(agentDrafts.id, draftId),
+          eq(agentDrafts.status, d.status),
+          // …and still tied to the line judged here: a silent run that moved it meanwhile found nothing newer to answer.
+          ...(moved === 'taken_over' ? [] : [eq(agentDrafts.anchorTgMessageId, d.anchorTgMessageId)]),
+        ),
+      )
       .returning({ id: agentDrafts.id });
     if (moved === 'taken_over') {
       await refreshDraftCard(draftId);
@@ -1233,8 +1344,13 @@ export async function decideDraft(
     // card and must not answer «o‘zingiz javob bering» beside the winner's redraft. The approval's own
     // lost compare-and-set below, verbatim: still live is a changed card (his words landed), else gone.
     if (!retired) {
-      const [after] = await db.select({ status: agentDrafts.status }).from(agentDrafts).where(eq(agentDrafts.id, draftId));
-      return { ok: false, code: after?.status === 'pending' || after?.status === 'editing' ? 'stale_card' : 'not_live' };
+      const [after] = await db
+        .select({ status: agentDrafts.status, anchor: agentDrafts.anchorTgMessageId })
+        .from(agentDrafts)
+        .where(eq(agentDrafts.id, draftId));
+      if (after?.status !== 'pending' && after?.status !== 'editing') return { ok: false, code: 'not_live' };
+      // The run read the line between the two: the reply stands on it now, and the next press is asked of that.
+      return { ok: false, code: after.anchor === d.anchorTgMessageId ? 'stale_card' : 'being_read' };
     }
     // «Yangi qoralama tayyorlanadi» only where one is coming (`redraftNewest`); otherwise the press AND
     // the card tell him to answer — and an edit is said as an edit (card-io STALE_WORDS).
@@ -1267,15 +1383,19 @@ export async function decideDraft(
     return { ok: false, code: 'identity_changed' };
   }
   // Which quiet hours this chat obeys (the merge review): an agent-sourced
-  // lead's reply waits for the agent's playbook window, and one that would
-  // reach it only after its question is a day old is refused here, before a
-  // calculation is landed for a reply that cannot go.
+  // lead's reply waits for the agent's playbook window, any other the night
+  // caught for the morning — and one that would reach that hour only after its
+  // question is too old is refused here, before a calculation is landed for a
+  // reply that cannot go (the send step asks the same of every hour it names).
   const chatWindow = await sendWindowFor(d);
   const sendAt = releaseAt(now, await lastInboundAt(d), chatWindow);
-  if (chatWindow === 'agent_lead') {
+  if (chatWindow === 'agent_lead' || sendAt.getTime() > now.getTime()) {
     const asked = await anchorSentAt(d);
-    // The draft's own clock (SPEC-P2-v2 K2): a 💵 or a VED answer's reply may answer a line up to a week old.
-    if (asked && sendAt.getTime() - asked.getTime() > anchorMaxAgeMsFor(d)) return { ok: false, code: 'window_closed' };
+    // The draft's own clock (SPEC-P2-v2 K2): a 💵 or a VED answer's reply may answer a line up to a week old, and so may
+    // the answer to a question whose customer was told it will come.
+    if (asked && sendAt.getTime() - asked.getTime() > anchorMaxAgeMsFor(d)) {
+      return { ok: false, code: chatWindow === 'agent_lead' ? 'window_closed' : 'too_old_by_then' };
+    }
   }
   // The draft's figure asked again at THIS press — his ✅ and the machine's alike, before anything is landed or queued:
   // asked at one end only, the door queued a reply the send step was certain to cancel. ONE question, the send step's
@@ -1306,12 +1426,16 @@ export async function decideDraft(
   // A PERSON's ✅ on a truck figure priced on today's China column vouches for that column (§1.6
   // `tariff_unconfirmed`) — as of the moment its run began, so a tariff write during the run stays unconfirmed.
   const vouchesTariff = vouches && standing === 'stands' ? await tariffVouchOf(d, memory?.estimates) : null;
-  // One outbox row per part (stage 1b P1, plan §4.1) — where 0155 is there; one migration behind, the turn goes as ONE
+  // One outbox row per part (stage 1b P1, plan §4.1) — where 0159 is there; one migration behind, the turn goes as ONE
   // row with the joined text, exactly as every reply went before parts. Read on the pool, before the transaction (#714).
   const asParts = rowPerPart(parts) && (await agentEngineReady());
   // The day's ceiling counts every MESSAGE (plan §4.1), so a turn needs a message left for each of its parts — refused
-  // whole at the press, never two of three sent and the third held by a cap the ✅ could have read.
-  if ((await budgetLeft(d.managerUserId, config!.startedAt, now)) < turnMessages(parts, asParts)) return { ok: false, code: 'budget_spent' };
+  // whole at the press, never two of three sent and the third held by a cap the ✅ could have read. The day is the one the
+  // reply LEAVES in (`sendAt`): pressed at 23:00 for the morning, it is the morning's day that must have the room — and
+  // the words name that day («bugungi chegara tugadi» was said on evenings when nothing had gone; the third check, 8).
+  if ((await budgetLeft(d.managerUserId, config!.startedAt, sendAt)) < turnMessages(parts, asParts)) {
+    return { ok: false, code: tashkentDay(sendAt) === tashkentDay(now) ? 'budget_spent' : 'budget_spent_then' };
+  }
 
   // WHO the acts run as (stage 1b P3, plan §4.3): the account's HOLDER, whoever pressed. The press is the presser's —
   // the door above, `decided_by`, `queued_by`, the audit row, the vouches — while the job, the follow-up and the files
@@ -1381,6 +1505,8 @@ export async function decideDraft(
         actions: agentDrafts.actions,
         // Where the parts live (card `digestBody`): a writer that re-split the turn since the read changed the card.
         policy: agentDrafts.policy,
+        // The line it answers up to: a silent run may have moved it since the read (`moveWaitingReply`).
+        anchor: agentDrafts.anchorTgMessageId,
       })
       .from(agentDrafts)
       .where(eq(agentDrafts.id, draftId))
@@ -1414,13 +1540,18 @@ export async function decideDraft(
       peerId: d.peerId,
       clientId: d.clientId,
       leadId: d.clientId ? null : d.leadId,
-      answersTgMessageId: d.anchorTgMessageId,
+      answersTgMessageId: held.anchor,
       queuedBy: actor.id,
       queuedAt: now,
       nextStepAt: sendAt,
       // The night held it (his Q14 ⭐): the approval's age counts from the morning it was promised for (S2).
       releaseAt: sendAt.getTime() > now.getTime() ? sendAt : null,
     };
+    // The answer to a question the customer was to be told about: the sentence «aniqlashtiryapman» still waiting to go
+    // is taken back beside it, or it would leave first (outbox-parts `withdrawWaitingLoneLines`). Not when the answer is
+    // held to a morning: a customer who writes meanwhile is told the sentence at night, and his answer at half past eight.
+    const relayed = queued.releaseAt === null ? caseRelayMarkOf(d) : null;
+    if (relayed) await withdrawWaitingLoneLines(tx, { managerUserId: d.managerUserId, peerId: d.peerId }, relayed.caseId);
     // A turn of parts (stage 1b P1): part 1 goes as every reply went, the parts behind it wait `parked` for it to go.
     if (asParts) await insertTurnRows(tx, queued, parts, mintRandomId);
     else await tx.insert(agentOutbox).values({ ...queued, body, randomId: mintRandomId() });
@@ -1576,17 +1707,22 @@ export async function runDraftActions(draftId: string, actor: DeciderActor): Pro
   }
 }
 
-/** Who has this card open against `actorId` right now (hand.ts) — read fresh. */
-export async function colleagueHolding(draftId: string, actorId: string, now: Date = new Date()): Promise<DraftHand | null> {
-  const [d] = await db.select({ status: agentDrafts.status, policy: agentDrafts.policy }).from(agentDrafts).where(eq(agentDrafts.id, draftId));
-  return d ? heldByOther(d, actorId, now) : null;
+/**
+ * Why a press's compare-and-set on a live draft lost: a colleague opened the card in the same second, put their own
+ * words on it (`placing` — a text or an answer asks that too), or it is decided.
+ */
+async function lostTo(draftId: string, actorId: string, now: Date = new Date(), placing = false): Promise<LostPress> {
+  const [d] = await db
+    .select({ status: agentDrafts.status, policy: agentDrafts.policy, finalBody: agentDrafts.finalBody })
+    .from(agentDrafts)
+    .where(eq(agentDrafts.id, draftId));
+  const hand = d ? heldByOther(d, actorId, now) : null;
+  if (hand) return { ok: false, code: 'held_by_other', hand };
+  const wordsBy = placing && d && (d.status === 'pending' || d.status === 'editing') ? wordsOfOther(d, actorId) : null;
+  return wordsBy ? { ok: false, code: 'colleague_words', wordsBy } : { ok: false, code: 'not_live' };
 }
 
-/** Why a press's compare-and-set on a live draft lost: a colleague opened the card in the same second, or it is decided. */
-async function lostTo(draftId: string, actorId: string, now: Date = new Date()): Promise<{ ok: false; code: DecideRefusal; hand?: DraftHand }> {
-  const hand = await colleagueHolding(draftId, actorId, now);
-  return hand ? { ok: false, code: 'held_by_other', hand } : { ok: false, code: 'not_live' };
-}
+type LostPress = { ok: false; code: 'held_by_other' | 'colleague_words' | 'not_live'; hand?: DraftHand; wordsBy?: string };
 
 /**
  * His own words for a draft (✏️): they become the body, the card comes back
@@ -1607,15 +1743,18 @@ export async function submitOwnText(actor: DeciderActor, draftId: string, text: 
   if (!body) return { ok: false, code: 'empty' };
   // Law 4 (stage 1b P3): words over a reply whose figure this speaker's sight hides — the ✏️ press refuses the same —
   // and, in ANY sight, words still carrying the mask's placeholder (copied off a masked card) never become the body.
-  if (body.includes(MASKED_PRICE) || hidesPrice(await cardSightFor(actor.id), joinParts(partsOf(d)))) {
+  if (body.includes(MASKED_PRICE) || editHidesPrice(await cardSightFor(actor.id), actor.id, d)) {
     return { ok: false, code: 'price_hidden' };
   }
   // A colleague has the card open (hand.ts): two people's words never land on one card over each other.
   const hand = heldByOther(d, actor.id, new Date());
   if (hand) return { ok: false, code: 'held_by_other', hand };
-  // His words on the card are his decision — a waiting machine press stands down. The page's ✏️ is a box, no
-  // `edit`: it stopped the countdown already, before the box opened (auto-send `stopAutoForEdit`, fix pass B, C1);
-  // this is the net for words that reach here any other way. Nothing stopped: the machine's ✅ may have
+  // …nor are a colleague's PLACED words written over by a text that came without ✏️: its writer has not read them.
+  const wordsBy = wordsOfOther(d, actor.id);
+  if (wordsBy) return { ok: false, code: 'colleague_words', wordsBy };
+  // His words on the card are his decision — a waiting machine press stands down. Either ✏️ stopped the countdown
+  // already (the page's before its box opened: auto-send `stopAutoForEdit`, fix pass B, C1); this is the net for
+  // words that reach here without one. Nothing stopped: the machine's ✅ may have
   // committed since the read above (fix pass C, FIX-SEND-2) — then «kech», and his words are not dropped
   // behind a «faol emas» while the AI's own text goes.
   if (!(await stopAutoForPerson(draftId, actor.id, 'owner_edit'))) {
@@ -1627,7 +1766,7 @@ export async function submitOwnText(actor: DeciderActor, draftId: string, text: 
   }
   const p = (d.policy ?? {}) as Partial<DraftPolicyJson>;
   // His own words end a ✍️ he had pressed (spec SPEC-P1-v2 §2.2): a redraft from his answer still on its way finds no
-  // mark and writes nothing over them (drafts `createDraft`). The page's ✏️ box writes here without a ✏️ press.
+  // mark and writes nothing over them (drafts `createDraft`). A page box whose half hour is over writes here too.
   const kept: Partial<DraftPolicyJson> = { ...p };
   delete kept.answering;
   // …and his ✏️ is over: his words are on the card, waiting for a ✅ from either of them.
@@ -1640,18 +1779,34 @@ export async function submitOwnText(actor: DeciderActor, draftId: string, text: 
     peerId: d.peerId,
     strip: p.card?.customerLabel ? p.card.customerLabel.split(/[\s,·]+/u) : [],
   });
+  const placedAt = new Date();
   const [row] = await db
     .update(agentDrafts)
     .set({
       finalBody: body,
       status: 'pending',
       blocked: !policy.ok,
-      policy: { ...kept, blocks: policy.blocks, warnings: policy.warnings, ledger: [] },
-      updatedAt: new Date(),
+      policy: {
+        ...kept,
+        // Whose words the card holds from here on (hand.ts `placedWords`): the other person of the AI's number reads
+        // the name on his copy, and nobody writes over them, answers past them or is told they were his own.
+        ownText: { by: actor.id, at: placedAt.toISOString() },
+        blocks: policy.blocks,
+        warnings: policy.warnings,
+        ledger: [],
+      },
+      updatedAt: placedAt,
     })
-    .where(and(eq(agentDrafts.id, draftId), inArray(agentDrafts.status, ['editing', 'pending']), notHeldByOther(actor.id, new Date())))
+    .where(
+      and(
+        eq(agentDrafts.id, draftId),
+        inArray(agentDrafts.status, ['editing', 'pending']),
+        notHeldByOther(actor.id, placedAt),
+        wordsNotAnothers(actor.id),
+      ),
+    )
     .returning();
-  if (!row) return lostTo(draftId, actor.id);
+  if (!row) return lostTo(draftId, actor.id, placedAt, true);
   await writeAudit(db, ctx, { entityType: 'agent_draft', entityId: draftId, action: 'update', after: { finalBody: true } });
   await refreshDraftCard(draftId);
   // What the bot answers him (C9): a ✅ only where the card draws one — the policy passed AND the
@@ -1710,7 +1865,7 @@ export async function takeCaseChat(actor: DeciderActor, caseId: string, ctx: Aud
   }
   for (const id of new Set([...changed.held, ...changed.retired])) await refreshDraftCard(id);
   await refreshCaseCards(changed.closedCases);
-  return { ok: true, status: 'closed', withdrawn: { total: changed.held.length, own: changed.own } };
+  return { ok: true, status: 'closed', withdrawn: { total: changed.held.length, own: changed.own, others: changed.others } };
 }
 
 // ── «✍️ Savolga javob» (spec SPEC-P1-v2 §2.2) ───────────────────────────────────
@@ -1719,13 +1874,28 @@ export async function takeCaseChat(actor: DeciderActor, caseId: string, ctx: Aud
  * `masked`: his answer still carries the placeholder a masked card shows instead of a price (numbers `MASKED_PRICE`,
  * stage 1b P3 law 4) — copied off the card, it would reach the redraft as if it were his word.
  */
-export type AnswerRefusal = 'not_ready' | 'not_found' | 'agent_off' | 'not_live' | 'not_question' | 'empty' | 'contact' | 'masked' | 'held_by_other';
+export type AnswerRefusal =
+  | 'not_ready'
+  | 'not_found'
+  | 'agent_off'
+  | 'not_live'
+  | 'not_question'
+  | 'empty'
+  | 'contact'
+  | 'masked'
+  | 'held_by_other'
+  /**
+   * A person's own words already stand on the card — typed over the AI's question instead of answering it (✏️). The
+   * AI writes from an answer by drafting ANEW, and that draft replaced this one: the words were gone without a line.
+   */
+  | 'person_words';
 
 /**
  * His press of «✍️ Savolga javob» on a question the AI put to him: the account's speakers alone (stage 1b P3 — the
  * holder, and the pair while the account is the AI seat), on the AGENT's account only (callback data can be forged,
  * so anybody else hears «Topilmadi»), only a live question the model raised
- * (`cardAsks`: a forced one is his ✏️ text). The draft's waiting auto stops first (`owner_answer`), then the ✏️
+ * (`cardAsks`: a forced one is his ✏️ text), and only while the card still holds the AI's own words — a person's
+ * typed over the question are the reply (`person_words`). The draft's waiting auto stops first (`owner_answer`), then the ✏️
  * compare-and-set moves it to `editing` with `policy.answering` — a customer's next line stands down (drafts
  * `createDraft`) instead of superseding the very card he is answering, until his answer or `until`.
  */
@@ -1733,7 +1903,7 @@ export async function answerQuestion(
   actor: DeciderActor,
   draftId: string,
   now: Date = new Date(),
-): Promise<{ ok: true; until: Date } | { ok: false; code: AnswerRefusal; hand?: DraftHand }> {
+): Promise<{ ok: true; until: Date } | { ok: false; code: AnswerRefusal; hand?: DraftHand; wordsBy?: string | null }> {
   if (!(await agentFullP1Ready())) return { ok: false, code: 'not_ready' };
   const [d] = await db.select().from(agentDrafts).where(eq(agentDrafts.id, draftId));
   if (!d || !(await maySpeakForSeat(actor.id, d.managerUserId))) return { ok: false, code: 'not_found' };
@@ -1741,10 +1911,12 @@ export async function answerQuestion(
   if (!config || config.ownerUserId !== d.managerUserId) return { ok: false, code: 'not_found' };
   if (!agentRunning(config)) return { ok: false, code: 'agent_off' };
   if (d.status !== 'pending' && d.status !== 'editing') return { ok: false, code: 'not_live' };
-  if (!cardAsks(d)) return { ok: false, code: 'not_question' };
   // The other person of the AI's number is answering it, or changing its words (hand.ts, review OWN-1).
   const hand = heldByOther(d, actor.id, now);
   if (hand) return { ok: false, code: 'held_by_other', hand };
+  const words = placedWords(d);
+  if (words) return { ok: false, code: 'person_words', wordsBy: words.by };
+  if (!cardAsks(d)) return { ok: false, code: 'not_question' };
   await stopAutoForPerson(draftId, actor.id, 'owner_answer');
   const mark = handMark(actor.id, now);
   const answering = { since: now.toISOString(), ...mark };
@@ -1761,13 +1933,16 @@ export async function answerQuestion(
         eq(agentDrafts.managerUserId, d.managerUserId),
         inArray(agentDrafts.status, ['pending', 'editing']),
         eq(agentDrafts.needsOwner, true),
+        // Words placed since the read above are kept too (`person_words`).
+        isNull(agentDrafts.finalBody),
         notHeldByOther(actor.id, now),
       ),
     )
     .returning({ id: agentDrafts.id });
   if (!row) {
-    const lost = await lostTo(draftId, actor.id, now);
-    return lost.hand ? { ok: false, code: 'held_by_other', hand: lost.hand } : { ok: false, code: 'not_live' };
+    const lost = await lostTo(draftId, actor.id, now, true);
+    if (lost.hand) return { ok: false, code: 'held_by_other', hand: lost.hand };
+    return lost.wordsBy ? { ok: false, code: 'person_words', wordsBy: lost.wordsBy } : { ok: false, code: 'not_live' };
   }
   await refreshDraftCard(draftId);
   return { ok: true, until: new Date(mark.until) };
@@ -1851,6 +2026,67 @@ export async function releaseAnswering(draftId: string, opts: { note: string | n
   await refreshDraftCard(draftId, opts.note ? [opts.note] : []);
   if (opts.redraft) await redraftQuietly(row, (await anchorEditedNow(row)) ? 'edited' : 'newer');
   return true;
+}
+
+/** Why an open ✏️ was closed without a new text — the first half of the card's sentence (`releaseEditing`). */
+const EDIT_CLOSED = {
+  closed: '✏️ Tahrir to‘xtatildi',
+  ran_out: '✏️ Yarim soatda yangi matn kelmadi',
+  left: '✏️ Matnni o‘zgartirayotgan odam endi bu raqamdan yozmaydi',
+} as const;
+
+/**
+ * ✏️ closed without a new text: `editing` → `pending`, its mark gone. The person moved on (`by`: only their own ✏️ —
+ * hand.ts), or nobody can be typing any more and the sweep says so (`seen`: the very mark it judged, so a ✏️ pressed
+ * since keeps its half hour). A draft left `editing` never climbs to the deputy and stands every new line of the
+ * customer down, so what stood down while it was open is asked again, exactly as after ✍️ (`releaseAnswering`).
+ * The card says what waits for a decision now — the AI's text, or the words a person had already placed there.
+ */
+export async function releaseEditing(
+  draftId: string,
+  opts: { why: keyof typeof EDIT_CLOSED; by: string } | { why: keyof typeof EDIT_CLOSED; seen: unknown },
+): Promise<boolean> {
+  const open =
+    'by' in opts
+      ? handIsNotAnothers(opts.by)
+      : sql`(${agentDrafts.policy}->'editing') IS NOT DISTINCT FROM ${opts.seen ? JSON.stringify(opts.seen) : null}::jsonb`;
+  const [row] = await db
+    .update(agentDrafts)
+    .set({ status: 'pending', updatedAt: new Date(), policy: sql`coalesce(${agentDrafts.policy}, '{}'::jsonb) - 'editing'` })
+    // Never a ✍️: a question waiting for its answer has its own way back (`releaseAnswering`).
+    .where(and(eq(agentDrafts.id, draftId), eq(agentDrafts.status, 'editing'), sql`NOT coalesce(${agentDrafts.policy} ? 'answering', false)`, open))
+    .returning();
+  if (!row) return false;
+  await refreshDraftCard(draftId, [`${EDIT_CLOSED[opts.why]} — ${placedWords(row) ? 'kartadagi matn' : 'AI matni'} yana qaror kutmoqda.`]);
+  await redraftQuietly(row, (await anchorEditedNow(row)) ? 'edited' : 'newer');
+  return true;
+}
+
+/**
+ * The page's ✏️ (review F2a): the bot's own press — the same half hour, the same refusals, the other person's copy
+ * saying whose hands the reply is in — for a text that is typed in the page's box. The box used to write nothing until
+ * «Saqlash», and a colleague's ✅ sent the very text being corrected. Answers the card's words as they stand NOW: the
+ * page may have been drawn before a colleague changed them, and a box opened on the older text would put it back.
+ */
+export async function openPageEdit(actor: DeciderActor, draftId: string, ctx: AuditContext): Promise<DecideResult & { text?: string }> {
+  const r = await decideDraft(actor, draftId, 'edit', { onPage: true }, ctx);
+  if (!r.ok) return r;
+  // Read after the press: from here on nobody else's words can land on it.
+  const [d] = await db.select().from(agentDrafts).where(eq(agentDrafts.id, draftId));
+  return { ...r, ...(d ? { text: joinedBody(d) } : {}) };
+}
+
+/**
+ * The page's box closed without «Saqlash»: the hand THAT box took is given back, and no other — a ✏️ pressed in the bot
+ * since is a wait of its own, and a colleague's is not this person's to close. Nothing to give back (the half hour ran
+ * out, the words are saved) is no refusal: the box is shut either way. A tab closed on an open box tells nobody
+ * anything; that hand ends by itself (jobs `releaseForgottenEdits`).
+ */
+export async function closePageEdit(draftId: string, actorId: string): Promise<void> {
+  const [d] = await db.select({ status: agentDrafts.status, policy: agentDrafts.policy }).from(agentDrafts).where(eq(agentDrafts.id, draftId));
+  const open = ((d?.policy ?? {}) as Partial<DraftPolicyJson>).editing;
+  if (d?.status !== 'editing' || open?.on !== 'page' || open.by.toLowerCase() !== actorId.toLowerCase()) return;
+  await releaseEditing(draftId, { why: 'closed', seen: open });
 }
 
 async function refreshDraftCard(draftId: string, notes: string[] = []): Promise<void> {

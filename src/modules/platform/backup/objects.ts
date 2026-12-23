@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db } from '../db/client';
 import { attachments, backupObjects } from '../db/schema';
 import { getStorage } from '../files/storage';
@@ -325,7 +325,7 @@ export async function runObjectBackup(
  */
 export async function recordDumpUpload(input: {
   name: string;
-  destination: 'drive' | 's3';
+  destination: 'drive' | 's3' | 'telegram';
   bytes: number;
   remoteRef: string;
 }): Promise<void> {
@@ -368,7 +368,16 @@ export async function backupStatus(env: Env = process.env): Promise<BackupStatus
   const [dump] = await db
     .select()
     .from(backupObjects)
-    .where(sql`${backupObjects.storageKey} LIKE 'dump/%'`)
+    // THIS outlet's, not «whatever went last»: the evening's copy to the owner's
+    // Telegram has rows of its own here (backup/telegram.ts reads them), and a
+    // file in his phone every evening must not hide a bucket nothing has been
+    // written to for a month.
+    .where(
+      and(
+        sql`${backupObjects.storageKey} LIKE 'dump/%'`,
+        destination ? eq(backupObjects.destination, destination) : inArray(backupObjects.destination, ['drive', 's3']),
+      ),
+    )
     .orderBy(sql`${backupObjects.uploadedAt} DESC`)
     .limit(1);
 

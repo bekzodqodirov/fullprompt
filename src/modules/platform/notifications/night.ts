@@ -42,7 +42,7 @@ export const NIGHT_SILENT_TYPES: ReadonlySet<string> = new Set([
   // one alarm of 1a whose silence costs a customer), and `AgentMorning` is scheduled at 08:40 and never sent at night.
   'AgentSignal',
   'AgentSample',
-  // Stage 1b (0155, STAGE-1B-1C.md §4.2, his 4 a): the AI's question to the supervisor. A customer writing at 03:00 is
+  // Stage 1b (0159, STAGE-1B-1C.md §4.2, his 4 a): the AI's question to the supervisor. A customer writing at 03:00 is
   // answered, the holding line tells him the answer will come here, and the question waits for the morning without
   // waking anybody — and no clock runs at night (the climb to the deputy counts working minutes only).
   'AgentCase',

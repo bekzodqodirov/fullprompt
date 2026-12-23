@@ -33,11 +33,11 @@ import {
   lockLotOnTruck,
   setCountLockTimeout,
 } from './count-rules';
-import { doorOpens, type CountDoor } from './count-door';
+import { doorOpens, type CountAcceptDoor, type CountDoor } from './count-door';
 import { planRoadReady, type RoadOn } from '../planning/road';
 import { notifyPricedCargoGrew, notifyPricedCargoTakenBack } from '../finance/off-truck';
 import { formerDestinationsFor } from '../batches/reroute';
-import { lotRuShownSql } from '../receipts/lot-name';
+import { lotRuShownSql, lotZhShownSql } from '../receipts/lot-name';
 import { truckName } from '../../platform/text/truck-name';
 
 /*
@@ -137,7 +137,7 @@ export class CountError extends Error {
  * on the pool, and only on the refusal path, before any transaction (#714).
  */
 async function reroutedOrForbidden(
-  door: CountDoor | null | undefined,
+  door: CountDoor | CountAcceptDoor | null | undefined,
   actorId: string,
   batchId: string,
 ): Promise<CountAcceptRefusal> {
@@ -160,7 +160,7 @@ async function reroutedCountError(q: Pick<Tx, 'select'>, liveDestId: string): Pr
 
 /** The pre-check's refusal: «rerouted» with where, or the plain door refusal. */
 async function preCheckRefusal(
-  door: CountDoor | null | undefined,
+  door: CountDoor | CountAcceptDoor | null | undefined,
   actorId: string,
   batch: { id: string; destWarehouseId: string },
 ): Promise<CountError> {
@@ -171,8 +171,9 @@ async function preCheckRefusal(
 /**
  * Cartons per transaction. A press of up to this many is atomic; a bigger
  * one commits in chunks, each re-checking the lot (`count_stale`) — a crash
- * between two leaves a partial count the refreshed panel shows and a second
- * press completes. Measured: see DECISIONS (#1135).
+ * between two leaves a partial count the refreshed panel shows; the SAME press
+ * sent again goes on from there (`pressWrote`), and a new one completes it.
+ * Measured: see DECISIONS (#1135).
  */
 export const COUNT_CHUNK = 200;
 /** What an audit row or an alarm carries of a code list — the rest is counted. */
@@ -281,7 +282,7 @@ async function readLedger(
            coalesce(dep.n, 0) AS departed, coalesce(arr.n, 0) AS arrived,
            coalesce(phone.n, 0) AS phone, coalesce(aw.n, 0) AS awaiting,
            coalesce(spare.n, 0) AS spare,
-           rl.letter, rl.product_name_zh AS product_zh, ${lotRuShownSql(sql`rl`)} AS product_ru,
+           rl.letter, ${lotZhShownSql(sql`rl`)} AS product_zh, ${lotRuShownSql(sql`rl`)} AS product_ru,
            c.client_code, r.unclaimed_marking AS marking, r.client_id
       FROM lots l
       JOIN receipt_lots rl ON rl.id = l.lot_id
@@ -373,6 +374,15 @@ export interface CountAcceptResult {
   shortfall: number;
   /** Nothing to do: the lot already stood at this number. No write, no audit. */
   replay: boolean;
+  /**
+   * …and it was THIS press that put it there (its audit row says so), or the
+   * number is the one the person was looking at. The office types a TOTAL, so
+   * «already 40» answers it whoever wrote it; the keeper types «40 came off
+   * now», and a colleague's equal 40 is not his (review KEEP-6).
+   */
+  mine: boolean;
+  /** Not mine, and yet this many of it were: the press was cut between two chunks. */
+  written?: number;
 }
 
 interface PressState {
@@ -395,7 +405,20 @@ interface PressState {
 export async function countAcceptLot(
   input: CountAcceptInput,
   ctx: AuditContext,
-  doors: { dest: CountDoor; origin: CountDoor | null },
+  /**
+   * `dest`: the office's door, or the keeper's own (`countAcceptDoorFor`, his
+   * 6a of 2026-12-22) — the truck's own cargo is all it opens. `origin` stays
+   * the OFFICE's brand: cartons beyond the truck come off the origin's books.
+   */
+  doors: { dest: CountDoor | CountAcceptDoor; origin: CountDoor | null },
+  /**
+   * `later`: the shortfall of this lot is not said by this press — the page
+   * counts a whole truck, line after line, and says them in ONE message at the
+   * end (`sayTruckShortfalls`), or ten half-unloaded lots would be ten alarms
+   * out of one press (judge ACC-6). REQUIRED to be spelled by the caller that
+   * wants it; every other press speaks at once, as before.
+   */
+  shortfalls: 'now' | 'later' = 'now',
 ): Promise<CountAcceptResult> {
   if (!ctx.actorId) throw new ScanError('unauthenticated');
   const actorId = ctx.actorId;
@@ -436,7 +459,7 @@ export async function countAcceptLot(
   try {
     for (let chunk = 0; ; chunk += 1) {
       const step = await db.transaction((tx) =>
-        countChunk(tx, { input, ctx, actorId, doors, overReason, need, chunk, state, rogueTrucks, road }),
+        countChunk(tx, { input, ctx, actorId, doors, overReason, need, chunk, state, rogueTrucks, road, shortfalls }),
       );
       if (step.grew) grew = true;
       if (step.result) {
@@ -539,10 +562,10 @@ async function undoOver(
   }
   // Its own word: «to accept MORE, write the reason» named the opposite of
   // what a person lowering the number is doing (review of the fixes, ui2-2).
-  if (a.overReason.length < 3) throw new CountError('undo_needs_reason', { arrived: led.arrived });
   if (!doorOpens(a.doors.origin, batch.originWarehouseId, actorId)) {
     throw new CountError('over_needs_origin_scope', { max: led.arrived });
   }
+  if (a.overReason.length < 3) throw new CountError('undo_needs_reason', { arrived: led.arrived });
   const [lotRow] = await tx
     .select({ receiptId: receiptLots.receiptId })
     .from(receiptLots)
@@ -639,6 +662,7 @@ async function undoOver(
       undone: n,
       shortfall,
       replay: false,
+      mine: true,
     },
   };
 }
@@ -649,7 +673,8 @@ async function countChunk(
     input: CountAcceptInput;
     ctx: AuditContext;
     actorId: string;
-    doors: { dest: CountDoor; origin: CountDoor | null };
+    doors: { dest: CountDoor | CountAcceptDoor; origin: CountDoor | null };
+    shortfalls: 'now' | 'later';
     overReason: string;
     need: number;
     chunk: number;
@@ -726,7 +751,12 @@ async function countChunk(
     // nothing at all (a double press, a retry); a press made against a lot
     // that moved since the person looked is refused with what it is now;
     // and nothing is ever un-landed.
-    if (input.target === led.arrived) {
+    // A press sent AGAIN after its answer was lost is known by its own rows:
+    // it wrote its number and a colleague counted on since, so «o'zgargan»
+    // would be said about a line that may be off the screen by now.
+    const before = input.seenArrived === led.arrived ? null : await pressWrote(tx, T, L, input);
+    const written = before ? before.landed.length + before.over.length : 0;
+    if (input.target === led.arrived || before?.whole) {
       return {
         grew: false,
         result: {
@@ -741,18 +771,35 @@ async function countChunk(
           grown: 0,
           shortfall: Math.max(0, led.departed - led.arrived),
           replay: true,
+          // Cut in half, and a colleague's own ten made up the number: his ten
+          // are not the ten this press still owes.
+          mine: input.seenArrived === led.arrived || before?.whole === true,
+          ...(before && !before.whole ? { written } : {}),
         },
       };
     }
-    if (led.arrived !== input.seenArrived) throw new CountError('count_stale', { arrived: led.arrived });
+    const cut = before && led.arrived === input.seenArrived + written ? before : null;
+    if (cut) {
+      // 200 of its 250 were written, then the truck was held too long: the
+      // fifty that are left, and never the 250 once more.
+      state.landed = written;
+      state.landedCodes.push(...cut.landed);
+      state.overCodes.push(...cut.over);
+      state.grownCodes.push(...cut.grown);
+    } else if (led.arrived !== input.seenArrived) {
+      throw new CountError('count_stale', { arrived: led.arrived, ...(written > 0 ? { written } : {}) });
+    }
     if (input.target < led.arrived) return undoOver(tx, a, batch, led, wasInTransit);
-    const overTotal = a.need - led.awaiting;
+    const overTotal = a.need - state.landed - led.awaiting;
     if (overTotal > 0) {
-      if (a.overReason.length < 3) {
-        throw new CountError('over_needs_reason', { max: led.arrived + led.awaiting });
-      }
+      // The door before the reason (judge W9): asked the other way round, a
+      // person with no door was told to write a reason, wrote it, and was then
+      // refused anyway.
       if (!doorOpens(a.doors.origin, batch.originWarehouseId, actorId)) {
         throw new CountError('over_needs_origin_scope', { max: led.arrived + led.awaiting });
+      }
+      if (a.overReason.length < 3) {
+        throw new CountError('over_needs_reason', { max: led.arrived + led.awaiting });
       }
       // Q3 b: the only refusal left beyond the truck is the size of one
       // press's growth.
@@ -762,7 +809,7 @@ async function countChunk(
         });
       }
     }
-    state.first = led;
+    state.first = { ...led, arrived: input.seenArrived };
   } else if (led.arrived !== input.seenArrived + state.landed) {
     // Somebody else's hand touched the lot between two chunks; what landed
     // so far stays landed and the panel shows it.
@@ -782,10 +829,10 @@ async function countChunk(
   const takeGrow = overLeft > 0 && room > 0 && takeOrigin === led.spare ? Math.min(overLeft, room) : 0;
   if (takeOrigin + takeGrow > 0) {
     // Re-said for every chunk that reaches beyond the truck (#531).
-    if (a.overReason.length < 3) throw new CountError('over_needs_reason', { max: led.arrived + led.awaiting });
     if (!doorOpens(a.doors.origin, batch.originWarehouseId, actorId)) {
       throw new CountError('over_needs_origin_scope', { max: led.arrived + led.awaiting });
     }
+    if (a.overReason.length < 3) throw new CountError('over_needs_reason', { max: led.arrived + led.awaiting });
   }
   if (takeAwait + takeOrigin + takeGrow === 0) throw new CountError('count_conflict');
 
@@ -864,7 +911,9 @@ async function countChunk(
   let shortfall = Math.max(0, after.departed - after.arrived);
   let alertedShortfall = await lastAlertedShortfall(tx, T, L);
   if (last) {
-    ({ shortfall, alertedShortfall } = await sayShortfall(tx, { batch, after, actorId, destCode: destWh.code }));
+    if (a.shortfalls === 'now') {
+      ({ shortfall, alertedShortfall } = await sayShortfall(tx, { batch, after, actorId, destCode: destWh.code }));
+    }
     // ONE alarm for the cartons beyond the truck, not one per carton — and
     // it says how many the prixod itself grew by (Q3 b).
     if (state.overCodes.length > 0) {
@@ -937,7 +986,41 @@ async function countChunk(
       grown: state.grownCodes.length,
       shortfall,
       replay: false,
+      mine: true,
     },
+  };
+}
+
+/**
+ * Did this very press already write this number for this lot on this truck? Its
+ * audit rows are the record, one per chunk; `whole` = the last of them was
+ * written too, else what its chunks landed. Null = nothing of it. The number is asked as well as the id: a
+ * panel keeps one id after a lost answer while its box stays editable, and
+ * «50» sent under the id of a written «40» is not written.
+ */
+async function pressWrote(
+  tx: Tx,
+  batchId: string,
+  lotId: string,
+  press: { pressId: string; target: number },
+): Promise<{ whole: boolean; landed: string[]; over: string[]; grown: string[] } | null> {
+  // A chunk holds at most `COUNT_CHUNK` codes, so its row carries every one.
+  const rows = (await tx.execute(sql`
+    SELECT a.after->'countAccept'->>'last' = 'true' AS last, a.after->'countAccept'->'landed' AS landed,
+           a.after->'countAccept'->'over' AS over, a.after->'countAccept'->'grown' AS grown
+      FROM audit_log a
+     WHERE a.entity_type = 'batch' AND a.entity_id = ${batchId}::uuid
+       AND a.after->'countAccept'->>'lotId' = ${lotId}
+       AND a.after->'countAccept'->>'pressId' = ${press.pressId}
+       AND a.after->'countAccept'->>'target' = ${String(press.target)}
+     ORDER BY a.id
+  `)) as unknown as { last: boolean | null; landed: string[] | null; over: string[] | null; grown: string[] | null }[];
+  if (rows.length === 0) return null;
+  return {
+    whole: rows.some((row) => row.last === true),
+    landed: rows.flatMap((row) => row.landed ?? []),
+    over: rows.flatMap((row) => row.over ?? []),
+    grown: rows.flatMap((row) => row.grown ?? []),
   };
 }
 
@@ -984,6 +1067,97 @@ async function sayShortfall(
     });
   }
   return { shortfall, alertedShortfall };
+}
+
+/**
+ * The shortfalls of a whole truck counted in one go, in ONE message (his 6a;
+ * judge ACC-6): the keeper's page presses the lots one after another with
+ * `later` and calls this when the run is over. Same de-duplication as a single
+ * press — against what was last said about each lot — and the same audit fact
+ * (`alertedShortfall`), so the next press of either page knows what is said.
+ *
+ * WHICH lots is the server's to find, never the phone's to remember (review
+ * KEEP-5): every lot of this truck somebody has COUNTED. A run the yard's
+ * wifi cut in half forgot the short lots of its first half, and nobody was
+ * told until the truck closed.
+ */
+export async function sayTruckShortfalls(
+  input: { batchId: string },
+  ctx: AuditContext,
+  door: CountDoor | CountAcceptDoor,
+): Promise<{ short: number }> {
+  if (!ctx.actorId) throw new ScanError('unauthenticated');
+  const actorId = ctx.actorId;
+  return db.transaction(async (tx) => {
+    await setCountLockTimeout(tx);
+    const [batch] = await tx.select().from(batches).where(eq(batches.id, input.batchId)).for('no key update');
+    if (!batch) throw new CountError('batch_not_found');
+    if (!doorOpens(door, batch.destWarehouseId, actorId)) throw await reroutedCountError(tx, batch.destWarehouseId);
+    const ledger = await readLedger(tx, { batchId: batch.id, originId: batch.originWarehouseId, lotId: null });
+    const lastSaid = await lastAlertedOfTruck(tx, batch.id);
+    const short: { lot: LotLedger; n: number }[] = [];
+    const closed: LotLedger[] = [];
+    for (const lot of ledger) {
+      const said = lastSaid.get(lot.lotId);
+      // Never counted = the phone is still scanning it, and the close says it.
+      if (said === undefined || lot.arrived === 0) continue;
+      const n = Math.max(0, lot.departed - lot.arrived);
+      if (n > 0 && n > said) short.push({ lot, n });
+      else if (n === 0 && said > 0) closed.push(lot);
+    }
+    if (short.length + closed.length === 0) return { short: 0 };
+    const [origin, dest] = await Promise.all([
+      tx.query.warehouses.findFirst({ where: eq(warehouses.id, batch.originWarehouseId) }),
+      tx.query.warehouses.findFirst({ where: eq(warehouses.id, batch.destWarehouseId) }),
+    ]);
+    const lines = [
+      ...short.map(({ lot, n }) => `${lot.label} · ${alarmProduct(lot)}: ${lot.arrived}/${lot.departed} — yetmaydi ${n}`),
+      ...closed.map((lot) => `✅ ${lot.label} · ${alarmProduct(lot)}: endi ${lot.arrived}/${lot.departed}`),
+    ];
+    const total = short.reduce((sum, row) => sum + row.n, 0);
+    const truck = `${truckName(batch.code, batch.vehiclePlate)} (${origin?.code ?? '?'}→${dest?.code ?? '?'})`;
+    await emitEvent(tx, {
+      type: 'CountShortfall',
+      payload: {
+        batchId: batch.id,
+        batchCode: batch.code,
+        presserId: actorId,
+        text:
+          (total > 0 ? `⚠️ ${truck} — sanab qabul: kamomad, jami ${total}\n` : `✅ ${truck} — kamomad yopildi\n`) +
+          lines.slice(0, 15).join('\n') +
+          (lines.length > 15 ? `\n… +${lines.length - 15}` : '') +
+          `\nSanadi: ${await presserName(tx, actorId)}\n` +
+          `${process.env.APP_URL ?? ''}${batchTabHref(batch.id, 'yuklash')}#count-accept`,
+      },
+      entityType: 'batch',
+      entityId: batch.id,
+      actorId,
+    });
+    for (const { lot, n } of [...short, ...closed.map((lot) => ({ lot, n: 0 }))]) {
+      await writeAudit(tx, { ...ctx, warehouseId: batch.destWarehouseId }, {
+        entityType: 'batch',
+        entityId: batch.id,
+        action: 'update',
+        after: {
+          countAccept: { lotId: lot.lotId, lot: lot.label, arrived: lot.arrived, departed: lot.departed, shortfall: n, alertedShortfall: n },
+        },
+      });
+    }
+    return { short: total };
+  });
+}
+
+/** …and the same answer for every counted lot of the truck, in one read. A lot nobody counted is absent. */
+async function lastAlertedOfTruck(tx: Tx, batchId: string): Promise<Map<string, number>> {
+  const rows = (await tx.execute(sql`
+    SELECT DISTINCT ON (a.after->'countAccept'->>'lotId')
+           a.after->'countAccept'->>'lotId' AS lot_id, a.after->'countAccept'->>'alertedShortfall' AS alerted
+      FROM audit_log a
+     WHERE a.entity_type = 'batch' AND a.entity_id = ${batchId}::uuid
+       AND a.after->'countAccept'->>'lotId' IS NOT NULL
+     ORDER BY a.after->'countAccept'->>'lotId', a.id DESC
+  `)) as unknown as { lot_id: string; alerted: string | null }[];
+  return new Map(rows.map((row) => [row.lot_id, Math.max(0, Number(row.alerted ?? 0) || 0)]));
 }
 
 /**
@@ -1063,7 +1237,7 @@ async function closedText(
 export async function countAcceptCrate(
   input: CountAcceptCrateInput,
   ctx: AuditContext,
-  doors: { dest: CountDoor },
+  doors: { dest: CountDoor | CountAcceptDoor },
 ): Promise<{ code: string; landed: number; notArrived: string[]; replay: boolean }> {
   if (!ctx.actorId) throw new ScanError('unauthenticated');
   const actorId = ctx.actorId;
@@ -1177,9 +1351,12 @@ export interface CountPanelLot extends LotLedger {
 export const countAcceptPanel = cache(async function countAcceptPanel(batchId: string): Promise<{
   lots: CountPanelLot[];
   crates: { crateId: string; code: string; n: number }[];
+  /** This server's clock BEFORE the read: a press answered later than this is newer than these numbers. */
+  readAt: number;
 }> {
+  const readAt = Date.now();
   const batch = await db.query.batches.findFirst({ where: eq(batches.id, batchId) });
-  if (!batch) return { lots: [], crates: [] };
+  if (!batch) return { lots: [], crates: [], readAt };
   const [ledger, modes, lastRows, crateRows, takeRows] = await Promise.all([
     readLedger(db, { batchId, originId: batch.originWarehouseId, lotId: null }),
     countOnlyLotsOnTruck(db, { batchId, side: 'unload', countedSide: 'any', quickOriginId: null }),
@@ -1232,5 +1409,5 @@ export const countAcceptPanel = cache(async function countAcceptPanel(batchId: s
       const rank = (l: CountPanelLot) => (l.awaiting > 0 ? (l.mode ? 0 : 1) : 2);
       return rank(x) - rank(y) || x.label.localeCompare(y.label);
     });
-  return { lots, crates: crateRows.map((c) => ({ ...c, n: Number(c.n) })) };
+  return { lots, crates: crateRows.map((c) => ({ ...c, n: Number(c.n) })), readAt };
 });

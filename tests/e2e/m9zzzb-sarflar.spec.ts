@@ -103,6 +103,10 @@ test('the map renders its blocks and fits the phone', async ({ page }) => {
   await expect(page.getByTestId('sarf-kinds')).toBeVisible();
   await expect(page.getByTestId('sarf-categories')).toBeVisible();
   await expect(page.getByTestId('sarf-register')).toBeVisible();
+  await expect(page.getByTestId('sarf-partners')).toBeVisible();
+  await expect(page.getByTestId('sarf-clients-in-total')).toBeVisible();
+  // Nothing is filtered yet, so nothing claims to have been found (§10).
+  await expect(page.getByTestId('sarf-found')).toHaveCount(0);
   await fitsThePhone(page);
 });
 
@@ -156,7 +160,10 @@ test('a filter link on the map keeps the register’s form in step — no stale 
   // A soft navigation to the same page: the bar's link only changes the query.
   await page.getByTestId('spend-bar-batch').getByRole('link').click();
   await expect(page).toHaveURL(/joy=batch/);
-  await expect(page.getByTestId('sarf-register').locator('select[name="joy"]')).toHaveValue('batch');
+  await expect(page.getByTestId('sarf-filter').locator('select[name="joy"]')).toHaveValue('batch');
+  // The filter's own total and the register it opens count the same rows (§10).
+  await expect(page.getByTestId('sarf-found-total')).toBeVisible();
+  await expect(page.getByTestId('sarf-found-type').first()).toBeVisible();
   await fitsThePhone(page);
 });
 

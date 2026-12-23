@@ -16,8 +16,8 @@ import {
   warehouses,
 } from '@/modules/platform/db/schema';
 import { cashFlow, cashFlowByMonth } from '@/modules/wms/accounting/reports';
-import { cargoPipeline, intakeByMonth, unbilledArrived } from '@/modules/wms/reports/business';
-import { receiptsJournalTotals, stockByWarehouse } from '@/modules/wms/reports/queries';
+import { cargoPipeline, chinaShelf, intakeByMonth, unbilledArrived } from '@/modules/wms/reports/business';
+import { receiptsJournalTotals, stockByWarehouse, warehouseFill } from '@/modules/wms/reports/queries';
 
 /**
  * The dashboard draws the reports' OWN numbers (#513). These fences hold the
@@ -189,6 +189,70 @@ describe('where the cargo stands', () => {
     // The stock table rounds per warehouse; a cent of m³ per row is the most
     // the two can differ by.
     expect(Math.abs(shelfM3 - stockM3)).toBeLessThanOrEqual(0.01 * Math.max(1, stock.length));
+  });
+
+  it("the home's figure is China's floor: planned in, loading apart, Tashkent and the road out", async () => {
+    // One lot of 10 cartons (10 kg, 0.1 m³ each): 3 on the shelf, 2 reserved by
+    // a plan, 1 on a truck still at the dock, 1 on the road, 3 in Uzbekistan.
+    const [receipt] = await db
+      .insert(receipts)
+      .values({ warehouseId: whCnId, clientId, status: 'confirmed', createdBy: actorId })
+      .returning({ id: receipts.id });
+    madeReceipts.push(receipt!.id);
+    const [lot] = await db
+      .insert(receiptLots)
+      .values({
+        receiptId: receipt!.id,
+        seq: 1,
+        productNameZh: `架${STAMP}`,
+        boxCount: 10,
+        dimsMode: 'mixed',
+        totalWeightKg: '100',
+        totalVolumeM3: '1',
+      })
+      .returning({ id: receiptLots.id });
+    const before = await chinaShelf();
+    const at: [string | null, 'in_stock' | 'planned' | 'loading' | 'in_transit' | 'ready_for_pickup'][] = [
+      [whCnId, 'in_stock'],
+      [whCnId, 'in_stock'],
+      [whCnId, 'in_stock'],
+      [whCnId, 'planned'],
+      [whCnId, 'planned'],
+      [whCnId, 'loading'],
+      [null, 'in_transit'],
+      [whId, 'in_stock'],
+      [whId, 'ready_for_pickup'],
+      [whId, 'planned'],
+    ];
+    const rows = await db
+      .insert(boxes)
+      .values(
+        at.map(([currentWarehouseId, status], i) => ({
+          lotId: lot!.id,
+          shortCode: `DS${STAMP}${i}`,
+          seqInLot: i + 1,
+          currentWarehouseId,
+          status,
+        })),
+      )
+      .returning({ id: boxes.id });
+    madeBoxes.push(...rows.map((row) => row.id));
+
+    expect(await chinaShelf([whCnId, whId])).toEqual({
+      waiting: { boxes: 5, m3: 0.5, kg: 50 },
+      loading: { boxes: 1, m3: 0.1, kg: 10 },
+    });
+    // Unscoped, exactly those cartons joined whatever the database held.
+    const [after, pipeline] = await Promise.all([chinaShelf(), cargoPipeline()]);
+    expect(after.waiting.boxes - before.waiting.boxes).toBe(5);
+    expect(after.loading.boxes - before.loading.boxes).toBe(1);
+    // The two halves are the pipeline's China, which /dashboard draws.
+    expect(after.waiting.boxes + after.loading.boxes).toBe(pipeline.cn.boxes);
+
+    // The row beside it: what the warehouse's own stock list holds.
+    const fill = await warehouseFill([whCnId, whId]);
+    expect(fill.find((row) => row.id === whCnId)).toMatchObject({ country: 'CN', occupiedM3: 0.6, occupiedKg: 60 });
+    expect(fill.find((row) => row.id === whId)).toMatchObject({ country: 'UZ', occupiedKg: 30 });
   });
 });
 

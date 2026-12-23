@@ -3,7 +3,18 @@ import { join } from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { AGENT_WAIT_TTL_MS } from '@/modules/platform/telegram/agent-bot';
-import { answerHead, doerFor, heldLine, heldWords, soleReader, type CardReader } from '@/modules/wms/agent/card-reader';
+import {
+  answerHead,
+  answeredByWords,
+  doerFor,
+  heldLine,
+  heldWords,
+  lostWordsLine,
+  placedLine,
+  placedWordsRefusal,
+  soleReader,
+  type CardReader,
+} from '@/modules/wms/agent/card-reader';
 import { HAND_MS, handMark, handOf, heldByOther } from '@/modules/wms/agent/hand';
 import { speakersOf } from '@/modules/wms/agent/speakers';
 
@@ -47,15 +58,40 @@ describe('who a line of the card names', () => {
 
   it('the words: who has it open, until when, and the way past him — nobody’s name is «siz»', () => {
     const hand = { by: BOSS, until: new Date('2026-11-17T10:40:00Z'), act: 'edit' as const };
-    expect(heldLine(hand, 'edit', 'Bekzod')).toBe('✏️ Bekzod AI matnini o‘zgartirmoqda — 15:40 gacha siz hech narsa bosmang.');
-    expect(heldLine(hand, 'answer', 'Bekzod')).toBe('✍️ Bekzod savolga javob yozmoqda — 15:40 gacha siz hech narsa bosmang.');
-    expect(heldLine(hand, 'answered', 'Bekzod')).toBe('✍️ Bekzodning javobi olindi — AI mijozga javob yozmoqda.');
-    expect(heldLine(null, 'edit', null)).toBe('✏️ Hamkasbingiz AI matnini o‘zgartirmoqda — siz hech narsa bosmang.');
+    expect(heldLine(hand, 'edit', 'Bekzod', true)).toBe('✏️ Bekzod AI matnini o‘zgartirmoqda — 15:40 gacha siz hech narsa bosmang.');
+    // Over words a person had already placed: never «AI matnini» (review F7).
+    expect(heldLine(hand, 'edit', 'Bekzod', false)).toBe('✏️ Bekzod kartadagi matnni o‘zgartirmoqda — 15:40 gacha siz hech narsa bosmang.');
+    expect(heldLine(hand, 'answer', 'Bekzod', true)).toBe('✍️ Bekzod savolga javob yozmoqda — 15:40 gacha siz hech narsa bosmang.');
+    expect(heldLine(hand, 'answered', 'Bekzod', true)).toBe('✍️ Bekzodning javobi olindi — AI mijozga javob yozmoqda.');
+    expect(heldLine(null, 'edit', null, true)).toBe('✏️ Hamkasbingiz AI matnini o‘zgartirmoqda — siz hech narsa bosmang.');
     expect(heldWords(hand, 'Bekzod')).toBe('✏️ Bekzod bu javobni o‘zgartirmoqda — 15:40 gacha kuting. Shoshilinch bo‘lsa: «🙋 Suhbat meniki».');
     expect(heldWords({ ...hand, act: 'answer' }, 'Bekzod')).toContain('savolga javob yozmoqda — 15:40 gacha kuting');
     // Each fits the toast Telegram shows (200 characters), a long name included.
     for (const act of ['edit', 'answer', 'answered'] as const) expect(heldWords({ ...hand, act }, 'Q'.repeat(50)).length).toBeLessThanOrEqual(190);
     expect([answerHead('you'), answerHead({ name: 'Sardor' }), answerHead({ name: null })]).toEqual(['Javobingiz', 'Sardorning javobi', 'Berilgan javob']);
+  });
+
+  it('whose words stand on the card: the colleague by name, a price as a price, and the way to change them', () => {
+    expect(placedLine('Sardor', 'reply')).toBe('✏️ Bu matnni Sardor yozgan — AI emas.');
+    expect(placedLine('Sardor', 'price')).toBe('💵 Bu narxni Sardor yozgan.');
+    // A text that came without ✏️ over somebody's words: who wrote them, and that ✏️ brings them.
+    expect(placedWordsRefusal('Sardor')).toContain('Sardor yozgan matn turibdi — sizning matningiz uning ustiga yozilmadi');
+    expect(placedWordsRefusal('Sardor')).toContain('«✏️ O‘zgartirish»');
+    expect(placedWordsRefusal(null)).toContain('hamkasbingiz yozgan matn');
+    // ✍️ on such a card: it asks for words the card already holds.
+    expect(answeredByWords('you')).toContain('o‘zingiz yozgan matn turibdi');
+    expect(answeredByWords({ name: 'Sardor' })).toContain('Sardor yozgan matn turibdi');
+    expect(answeredByWords({ name: 'Q'.repeat(50) }).length).toBeLessThanOrEqual(190);
+  });
+
+  it('what a person wrote and never went: whose, that it did NOT go, and how a price comes back (third check, P3)', () => {
+    expect(lostWordsLine('you', 'words', 'Ertaga yozamiz')).toBe('Siz yozgan matn mijozga KETMADI: «Ertaga yozamiz». Tasdiqlanib ulgurmadi — AI yangi javob yozdi.');
+    expect(lostWordsLine({ name: 'Sardor' }, 'words', 'Ertaga yozamiz')).toContain('Sardor yozgan matn mijozga KETMADI');
+    expect(lostWordsLine({ name: null }, 'words', 'Ertaga yozamiz')).toContain('Kartaga qo‘lda yozilgan matn mijozga KETMADI');
+    // 💵 stands under the card the VED's answer came on, and that card went to one of the pair: only its presser is told to press.
+    expect(lostWordsLine('you', 'price', '1 250 $')).toContain('«💵 Narx yozaman»ni qayta bosing');
+    expect(lostWordsLine({ name: 'Sardor' }, 'price', '1 250 $')).toContain('«💵 Narx yozaman» bilan qayta yoziladi');
+    expect(lostWordsLine({ name: 'Sardor' }, 'price', '1 250 $')).not.toContain('bosing');
   });
 });
 
@@ -102,11 +138,12 @@ const SAID_TO_HIM: Readonly<Record<string, { n: number; why: string }>> = {
   },
   'card-reader.ts': { n: 1, why: '`answerHead` for «you»' },
   'case-answer-job.ts': { n: 2, why: 'the answerer’s own copy of the notice (`doerFor`)' },
-  'bot-door.ts': { n: 6, why: 'the bot’s answer to the person who has just pressed or typed — in his own chat' },
+  'bot-door.ts': { n: 10, why: 'the bot’s answer to the person who has just pressed or typed — in his own chat (the seventh, «Javobingiz yozilmadi.»: to whoever typed it over a case a colleague had closed, `answerWasLost`); the eighth to the tenth, «hali ketmaydi»: under the answer he has just typed, while the address card, a price or another card of the chat stands in front of it' },
   'owner-answer.ts': { n: 3, why: 'the refusal of the words he has just typed, in his own chat' },
   'jobs.ts': { n: 1, why: 'the half-hour reminder asks whoever reads it to answer — an instruction, no deed' },
   'holding.ts': { n: 1, why: 'said to the CUSTOMER about the customer’s question' },
-  'web-thread.ts': { n: 1, why: 'a stored marker, never shown (card-io `CANCEL_WORDS` says it in words)' },
+  // Beside the statements that read it (moved from web-thread.ts, which still exports it).
+  'outbox-parts.ts': { n: 1, why: 'a stored marker, never shown (card-io `CANCEL_WORDS` says it in words)' },
 };
 
 function deedsIn(path: string): string[] {

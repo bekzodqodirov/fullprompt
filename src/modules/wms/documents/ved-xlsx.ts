@@ -27,9 +27,12 @@ import {
   packingProductCell,
   TAX_REFUND_FILL,
   TAX_REFUND_MARK,
+  withGoodsMarks,
+  type GoodsMarks,
 } from './composition-cells';
 import { taxRefundReady } from '../receipts/taxrefund-ready';
-import { papersTaxRefundSql } from './tax-refund-papers';
+import { papersClientInvoiceSql, papersTaxRefundSql } from './tax-refund-papers';
+import { clientInvoiceReady } from '../receipts/client-invoice-ready';
 import { tashkentDay } from '@/modules/platform/time/tashkent';
 import { truckName } from '../../platform/text/truck-name';
 import { effectiveCustoms } from '../partners/customs';
@@ -42,6 +45,7 @@ import {
   type InvoiceMergeAnswer,
   type InvoiceSourceRow,
 } from './invoice-rows';
+import { goodsPairText } from '../../platform/text/goods-pair';
 
 /**
  * The truck's cartons as the customs papers read them. `taxRefundOn` is
@@ -61,6 +65,7 @@ async function batchLines(batchId: string, taxRefundOn: boolean) {
       customsPartnerId: receipts.customsPartnerId,
       customsByClient: receipts.customsByClient,
       taxRefund: papersTaxRefundSql(taxRefundOn, sql`${receipts.id}`),
+      clientInvoice: papersClientInvoiceSql(await clientInvoiceReady(), sql`${receipts.id}`),
     })
     .from(boxes)
     .innerJoin(receiptLots, eq(boxes.lotId, receiptLots.id))
@@ -109,6 +114,7 @@ async function batchLines(batchId: string, taxRefundOn: boolean) {
       customsPartnerId: row.customsPartnerId,
       customsByClient: row.customsByClient,
       taxRefund: row.taxRefund === true,
+      clientInvoice: row.clientInvoice === true,
       crateCode: crate ? (crateById.get(crate)?.code ?? null) : null,
       crateId: crate,
       crateKind: crate ? (crateById.get(crate)?.kind ?? null) : null,
@@ -270,7 +276,11 @@ export async function invoiceSourceRows(batchId: string): Promise<InvoiceSource 
   const batch = await db.query.batches.findFirst({ where: eq(batches.id, batchId) });
   if (!batch) return null;
   const taxRefundOn = await taxRefundReady();
-  const rows = await batchLines(batchId, taxRefundOn);
+  // «Invoysni mijozning o'zi beradi» (0155, item 8): such a prixod is cleared
+  // on its client's own invoice, so nothing of it is on ours. Taken out FIRST:
+  // a pallet it shares with cargo that stays is then a place of the cargo that
+  // stays.
+  const rows = (await batchLines(batchId, taxRefundOn)).filter((row) => !row.clientInvoice);
   const placeRows = rows.map(({ lot, crateId, crateKind }) => ({ lotId: lot.id, letter: lot.letter, crateId, crateKind }));
   const places = invoicePlaces(placeRows);
   const placeParts = invoicePlaceParts(placeRows);
@@ -553,10 +563,13 @@ export async function buildInvoiceXlsx(batchId: string, answer: InvoiceMergeAnsw
   }
   const total = sheet.getRow(rowNo + 1);
   total.font = { bold: true };
-  total.getCell(7).value = { formula: `SUM(G${head.number + 1}:G${rowNo})` };
-  total.getCell(8).value = { formula: `SUM(H${head.number + 1}:H${rowNo})` };
-  total.getCell(9).value = { formula: `SUM(I${head.number + 1}:I${rowNo})` };
-  total.getCell(11).value = { formula: `SUM(K${head.number + 1}:K${rowNo})` };
+  // No row at all — every prixod aboard is on its client's own invoice: a SUM
+  // over the empty range would turn round and take in its own cell.
+  const sumOf = (col: string) => (n > 0 ? { formula: `SUM(${col}${head.number + 1}:${col}${rowNo})` } : 0);
+  total.getCell(7).value = sumOf('G');
+  total.getCell(8).value = sumOf('H');
+  total.getCell(9).value = sumOf('I');
+  total.getCell(11).value = sumOf('K');
 
   sheet.eachRow((row) => {
     row.eachCell((cell) => {
@@ -606,22 +619,22 @@ export async function buildPackingXlsx(batchId: string): Promise<Buffer | null> 
     boxCount: number;
     kg: number;
     m3: number;
-    taxRefund: boolean;
+    marks: GoodsMarks;
   };
   const byKey = new Map<string, Group>();
   const lotsById = new Map<string, typeof receiptLots.$inferSelect>();
-  for (const { lot, clientCode, marking, crateCode, taxRefund } of rows) {
+  for (const { lot, clientCode, marking, crateCode, taxRefund, clientInvoice } of rows) {
     lotsById.set(lot.id, lot);
     const key = `${lot.id}:${crateCode ?? ''}`;
     const agg = byKey.get(key) ?? {
       lotId: lot.id,
       code: `${clientCode ?? marking ?? '?'}-${lot.letter ?? ''}`,
-      product: `${lot.productNameZh}${lot.productNameRu ? ` / ${lot.productNameRu}` : ''}`,
+      product: goodsPairText(lot.productNameZh, lot.productNameRu),
       pack: crateCode ?? 'короб',
       boxCount: 0,
       kg: 0,
       m3: 0,
-      taxRefund,
+      marks: { taxRefund, clientInvoice },
     };
     agg.boxCount += 1;
     agg.kg += Number(lot.totalWeightKg) / lot.boxCount;
@@ -665,24 +678,24 @@ export async function buildPackingXlsx(batchId: string): Promise<Buffer | null> 
       view.lines.forEach((line, i) => {
         n += 1;
         const row = sheet.addRow([
-          n, agg.code, packingProductCell(line, { zh: lot.productNameZh, ru: lot.productNameRu }), pack, packingPiecesCell(line),
+          n, agg.code, withGoodsMarks(packingProductCell(line), agg.marks), pack, packingPiecesCell(line),
           packingBoxesCell(line, mode, i === 0, cartons), line.kg, line.m3 ?? '',
         ]);
         if (view.estimate) {
           row.getCell(3).note = estimateNote(view, cartons, lot.boxCount);
           row.getCell(3).fill = ESTIMATE_FILL;
         }
-        markTaxRefund(row, agg.taxRefund);
+        markTaxRefund(row, agg.marks.taxRefund);
       });
       continue;
     }
     n += 1;
     markTaxRefund(
       sheet.addRow([
-        n, agg.code, agg.product, agg.pack, '', agg.boxCount,
+        n, agg.code, withGoodsMarks(agg.product, agg.marks), agg.pack, '', agg.boxCount,
         Math.round(agg.kg * 10) / 10, Math.round(agg.m3 * 1000) / 1000,
       ]),
-      agg.taxRefund,
+      agg.marks.taxRefund,
     );
   }
   const total = sheet.addRow([

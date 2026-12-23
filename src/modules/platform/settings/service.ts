@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { db } from '../db/client';
 import { settings } from '../db/schema';
-import { parseDayOrInstant } from '../time/tashkent';
+import { calendarDay, parseDayOrInstant } from '../time/tashkent';
 import { originsSettingValid } from '../http/origins';
 import { reasonListValid } from './reason-list';
 import { OPEN_CALC_CAP_SEAT_DEFAULT, readOpenCalcLimit } from './calc-cap';
@@ -46,12 +46,6 @@ export const SETTING_DEFAULTS = {
    * A setting rather than a constant because the owner asked for it to be one.
    */
   deal_deviation_threshold_pct: 10,
-  /**
-   * How long an approved "issue to this debtor" stays usable (phase 6).
-   * Long enough for the client to reach the warehouse the same day; short
-   * enough that last week's permission never opens today's bigger debt.
-   */
-  debt_approval_ttl_hours: 24,
   /**
    * How long a client may wait for an answer before their manager is
    * reminded (staff bot, round 36). A setting because the honest number is
@@ -218,6 +212,13 @@ export const SETTING_DEFAULTS = {
    * payout refuses with a sentence rather than guessing.
    */
   upsale_expense_category_id: '',
+  /**
+   * The seller's percent of an upsale (the owner, 2026-12-22: 50) and the
+   * Tashkent day it starts: an offer made before that day keeps 100 %. Empty =
+   * every unpaid offer. What was already paid is never recomputed.
+   */
+  upsale_seller_pct: 50,
+  upsale_seller_pct_from: '',
   /**
    * The expense category a KPI payout is written into (0117) — the upsale
    * category's rule for the same reason: mandatory, and refused in words while
@@ -386,15 +387,15 @@ export const SETTING_DEFAULTS = {
    */
   cost_kassa_since: '',
   /**
-   * From which moment cargo with no price is handed over only with a
-   * permission (0104, the owner's Q3b: «ruxsat berilmasa olib ketolmasin,
-   * taqiq tursin»). Written by the migration as the deploy instant, Tashkent
-   * wall clock with its offset, so an admin reads it; cargo standing in the
-   * warehouses before it was never priced through the system and is listed,
-   * not stopped. A day (`YYYY-MM-DD`) or an instant WITH an offset; EMPTY
-   * switches the ban off. Anything else is refused at the save
-   * (`SETTING_VALIDATORS`) and, if it reaches the table by hand, FAILS CLOSED
-   * (`finance/unpriced.ts` `parseGateSince`).
+   * From which moment cargo with no price is COUNTED as somebody's oversight
+   * (0104; since 2026-12-22 it stops nothing — docs/YUK-BERISH.md §6). The
+   * Balans asks it which handed-over cartons to name, /finance/narxsiz which
+   * prixods are new, and «narxsiz yuk berildi» which cartons the accountant is
+   * told about. Written by the migration as its deploy instant, Tashkent wall
+   * clock with its offset. A day (`YYYY-MM-DD`) or an instant WITH an offset;
+   * EMPTY = no first day: the accountant is told about every unpriced carton,
+   * the Balans names none. Anything else is refused at the save
+   * (`SETTING_VALIDATORS`).
    */
   unpriced_gate_since: '',
   /**
@@ -402,7 +403,7 @@ export const SETTING_DEFAULTS = {
    * firm's or staff account reaches zero in its own currency (0103, the
    * owner's Q14 A). The kill-switch: «no» writes no NEW «kurs farqi» row, but
    * the rows already written go on being maintained — a stale one would
-   * corrupt a balance the handover gate reads. Its partner twin
+   * corrupt a balance the counter prints. Its partner twin
    * `fx_residue_since` is written by the migration and is deliberately NOT
    * here: no screen may move it (moving it back would post every hand-closed
    * residue a second time).
@@ -412,7 +413,6 @@ export const SETTING_DEFAULTS = {
   translation_provider: 'libretranslate',
   default_locale: 'ru' as 'ru' | 'uz' | 'zh-CN' | 'en',
   pin_relock: false,
-  block_issue_if_unpaid: false,
   // VED document header (spec W6) — owner supplies real values (open Q4).
   company_name: 'GSR LOGISTICS',
   company_address: '—',
@@ -480,13 +480,15 @@ export type SettingValue<K extends SettingKey> = (typeof SETTING_DEFAULTS)[K];
  * What a typed value must look like before the settings screen stores it.
  * `updateSettingAction` asks this before `setSetting`, and a refusal writes
  * NOTHING and says so in words (#472). The map exists so the next key that
- * needs a shape needs no second mechanism; today one key does — the
- * unpriced-cargo ban, where a typo would otherwise be read as «off».
+ * needs a shape needs no second mechanism — the first was the unpriced-cargo
+ * day, where a typo would otherwise be read as «off».
  */
 export const SETTING_VALIDATORS: Partial<Record<SettingKey, (raw: string) => boolean>> = {
   unpriced_gate_since: (raw) => parseDayOrInstant(raw) !== null,
   lead_assign_origins: originsSettingValid,
   agent_no_contact_reasons: reasonListValid,
+  upsale_seller_pct: (raw) => wholeIn(raw, 1, 100),
+  upsale_seller_pct_from: (raw) => raw === '' || calendarDay(raw) !== null,
   // The two pressed-AI ceilings (0144): 0 is «switched off for the whole
   // company», so the door must not let a typo BECOME 0 — an empty box is
   // `Number('') === 0`, «1 000» stored nothing and said nothing, «-5» and
@@ -810,6 +812,19 @@ export async function getSetting<K extends SettingKey>(key: K): Promise<SettingV
   const row = await db.query.settings.findFirst({ where: eq(settings.key, key) });
   if (!row) return SETTING_DEFAULTS[key];
   return row.value as SettingValue<K>;
+}
+
+/**
+ * The seller's part of an upsale as every reader uses it. On the pool: the pay
+ * door asks before its transaction (#714). A value typed into the table by hand
+ * that the shape refuses reads as the default, never as a guess.
+ */
+export async function readUpsaleShare(): Promise<{ pct: number; from: string }> {
+  const [pct, from] = await Promise.all([getSetting('upsale_seller_pct'), getSetting('upsale_seller_pct_from')]);
+  return {
+    pct: SETTING_VALIDATORS.upsale_seller_pct!(String(pct)) ? Number(pct) : SETTING_DEFAULTS.upsale_seller_pct,
+    from: SETTING_VALIDATORS.upsale_seller_pct_from!(String(from)) ? String(from) : SETTING_DEFAULTS.upsale_seller_pct_from,
+  };
 }
 
 /**

@@ -4,6 +4,8 @@ import { AVIA_DAYS_DEFAULT } from '@/modules/platform/settings/service';
 import type { AgentContext } from '@/modules/wms/agent/context';
 import { RECORD_RULE, chatBlock, stableHead } from '@/modules/wms/agent/prompt';
 import {
+  aviaPartOf,
+  aviaWaitingWords,
   CLAIM_KINDS,
   CLAIM_KIND_WORDS,
   NEXT_STEP_WORDS,
@@ -176,6 +178,28 @@ describe('recordBlock — the chat block’s section', () => {
   });
 });
 
+describe('the flight’s address among the waiting questions (review ENG-1)', () => {
+  const ASK = 'Avia: 30 kg, qayerdan: Guangzhou — mijozga avia manzilini yozing (✏️).';
+
+  it('only the address is asked again: what stood beside it was that one reply’s', () => {
+    expect(aviaPartOf(ASK)).toBe(ASK);
+    expect(aviaPartOf(`Temir yo‘l so‘ralgan: narxni siz ayting. · ${ASK}`)).toBe(ASK);
+    expect(aviaPartOf(`${ASK} · Muddatni ayting.`)).toBe(ASK);
+    // The model’s own words for it, joined to rail’s: the part that names the flight.
+    expect(aviaPartOf('Narxni siz ayting. · Mijozga avia uchun manzil kerak.')).toBe('Mijozga avia uchun manzil kerak.');
+    // The model’s words beside the code’s line (asked through `ask_owner`, run `flightQuestionOf`): both go on, rail’s does not.
+    expect(aviaPartOf(`Mijoz avia uchun manzil so‘rayapti. · Narxni siz ayting. · ${ASK}`)).toBe(`Mijoz avia uchun manzil so‘rayapti. · ${ASK}`);
+    // Nothing names it apart: the whole question, never an empty one.
+    expect(aviaPartOf('Mijozga manzil kerak.')).toBe('Mijozga manzil kerak.');
+  });
+
+  it('the model reads WHO writes the address — the card’s order to the person is not repeated to it', () => {
+    expect(aviaWaitingWords(ASK)).toBe('Avia: 30 kg, qayerdan: Guangzhou — avia manzilini xodim yozadi.');
+    // Words of its own are left as they are.
+    expect(aviaWaitingWords('Mijozga avia uchun manzil kerak.')).toBe('Mijozga avia uchun manzil kerak.');
+  });
+});
+
 describe('the wiring — offered beside ask_owner, read by the model alone', () => {
   const schemaOf = (spec: { input_schema: unknown }) => spec.input_schema as { properties: Record<string, unknown>; required: string[] };
 
@@ -230,6 +254,11 @@ describe('the wiring — offered beside ask_owner, read by the model alone', () 
   it('a claim is never a source: nothing that judges or quotes a reply reads the record', () => {
     // The readers of the context's record are the prompt's chat block and the run's own writer — nothing in the policy,
     // the numbers, the tools or the memory a reply is judged against.
+    // DELIBERATE EDIT (review ENG-1): the run reads one thing more — the flight's address still waiting for a person
+    // (`ctx.record?.avia`), which is a question a RULE put on a card, never a word the customer said. The claims stay
+    // where they were: the run hands the record to its writer and opens none of it.
+    // DELIBERATE EDIT (third check, D1): the avia rule reads the same question once more — which line of the customer's it
+    // has been put to a person on, so that line does not hold every later reply.
     for (const file of ['policy.ts', 'numbers.ts', 'digits.ts', 'tools.ts', 'policy-input.ts', 'auto-gate.ts', 'auto-money.ts']) {
       const src = readFileSync(`src/modules/wms/agent/${file}`, 'utf8');
       expect(src, file).not.toMatch(/\bctx\.record\b|\.record\?\.|from '\.\/record'/u);
@@ -239,6 +268,6 @@ describe('the wiring — offered beside ask_owner, read by the model alone', () 
     const memory = run.slice(start, run.indexOf('\n}\n', start));
     expect(memory.length, 're-anchor: memoryFor').toBeGreaterThan(500);
     expect(memory).not.toMatch(/\.record\b/u);
-    expect(run.match(/\bctx\.record\b/gu) ?? []).toHaveLength(2);
+    expect(run.match(/\bctx\.record\b(?:\?\.\w+)?/gu)?.sort()).toEqual(['ctx.record', 'ctx.record', 'ctx.record?.avia', 'ctx.record?.avia']);
   });
 });

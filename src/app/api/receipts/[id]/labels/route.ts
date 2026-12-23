@@ -6,6 +6,8 @@ import { AuthError, authorize } from '@/modules/platform/rbac/authorize';
 import { requestMeta } from '@/modules/platform/auth/session';
 import { labelRenderer } from '@/modules/wms/labels/renderer';
 import { labelsForReceipt, recordLabelPrint } from '@/modules/wms/labels/sheet';
+import { contentDisposition, documentFileName } from '@/modules/platform/files/disposition';
+import { clientCodeOf } from '@/modules/wms/documents/file-name';
 
 const querySchema = z.object({
   lotId: z.string().uuid().optional(),
@@ -58,7 +60,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   return new Response(new Uint8Array(pdf), {
     headers: {
       'content-type': 'application/pdf',
-      'content-disposition': `inline; filename="labels-${sheet.receiptNumber}.pdf"`,
+      'content-disposition': contentDisposition(
+        documentFileName(
+          [receipt.unclaimedMarking ?? (await clientCodeOf(receipt.clientId)), 'stikerlar', sheet.receiptNumber],
+          'pdf',
+        ),
+        true,
+      ),
     },
   });
 }

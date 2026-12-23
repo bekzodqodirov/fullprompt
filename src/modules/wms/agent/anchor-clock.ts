@@ -3,9 +3,10 @@ import { AGENT_LIMITS } from './limits';
 /**
  * How old the customer's line a reply answers may be (SPEC-P2-v2 K2) — ONE clock, asked at all five places that
  * decide it: the owner-triggered run (`runOwnerTriggered`, by its trigger), the eligibility rule
- * (`eligibleForRun`'s REQUIRED `anchorMaxAgeMs`), his ✅ on an agent-sourced lead's chat (`decideDraft`'s
- * `window_closed`), the send step (`SendFacts.anchorMaxAgeMs`) and the sweep's expiry (`anchorMaxAgeMsSqlText`, the
- * same rule in SQL — a unit test holds the two to one grid).
+ * (`eligibleForRun`'s REQUIRED `anchorMaxAgeMs`), his ✅ at the hour the reply would leave (`decideDraft`: a lead's
+ * playbook window is `window_closed`, any other chat's morning `too_old_by_then`), the send step — of the send, and of
+ * the hour a hold would end at (`SendFacts.anchorMaxAgeMs`) — and the sweep's expiry (`anchorMaxAgeMsSqlText`, the same
+ * rule in SQL — a unit test holds the two to one grid).
  *
  * A reply the OWNER's side started on a VED answer — his 💵 (a price draft carrying its request,
  * `policy.priceRequestId`) or the machine's VED-answer reply (`policy.calcAnswer = {requestId}`, written by a
@@ -14,8 +15,9 @@ import { AGENT_LIMITS } from './limits';
  *
  * A reply HIS answer to an AI question made (stage 1b P2, `policy.caseRelay = {caseId, week}`, written by a
  * `case_answer` run) keeps the week only when the customer was TOLD he would get the answer — the case's holding
- * line went (`week`, decided at the relay from what the outbox holds): «javobini shu yerga yozaman» is a promise the
- * week keeps, while a question nobody told the customer about is an ordinary reply, 24 hours.
+ * line went (`week`, decided at the relay from what the outbox holds, and raised when the line goes after it — cases
+ * `relayKeepsWeek`): «javobini shu yerga yozaman» is a promise the week keeps, while a question nobody told the customer
+ * about is an ordinary reply, 24 hours.
  *
  * Every other reply keeps the 24 hours.
  *
@@ -84,7 +86,7 @@ export function anchorMaxAgeMsFor(d: ClockedDraft): number {
 }
 
 /**
- * Every trigger a run may be WRITTEN with (`agent_runs.trigger`) — the code's closed list for that column. 0155 admits
+ * Every trigger a run may be WRITTEN with (`agent_runs.trigger`) — the code's closed list for that column. 0159 admits
  * more: the triggers a later stage was promised (`channel`, `followup`, `campaign`, and `reading`, `act_result`,
  * `staff_event`, `timer` with no writer planned), RESERVED until their stage — `tests/unit/agent-engine-reserved.test.ts`
  * holds this list against the migration's, and the difference must be exactly the reserved ones. `style` is 0138's

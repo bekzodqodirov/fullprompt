@@ -1,5 +1,5 @@
 import { DOC, docDate } from './labels';
-import { asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import fontkit from '@pdf-lib/fontkit';
 import { PDFDocument, rgb } from 'pdf-lib';
 import { db } from '../../platform/db/client';
@@ -7,15 +7,18 @@ import {
   clients,
   handovers,
   receiptLots,
-  scanEvents,
   boxes,
+  boxMovements,
   warehouses,
 } from '../../platform/db/schema';
 import { getSetting } from '../../platform/settings/service';
 import { cjkSubsetFor, pdfTextCleaner } from '../labels/cjk-font';
-import { lotRuShownSql } from '../receipts/lot-name';
+import { ISSUE_COUNT_REASON } from '../issue/counted-out';
+import { issueStandsSql } from '../issue/stands';
+import { lotRuShownSql, lotZhShownSql } from '../receipts/lot-name';
 import { clipKeepingCount } from '@/modules/platform/text/label-count';
 import { OFFICE_TZ } from '@/modules/platform/time/tashkent';
+import { goodsPair } from '../../platform/text/goods-pair';
 
 /** Below this many characters a clipped name stops being one; the row is left to the sheet's edge. */
 const ACT_NAME_FLOOR = 8;
@@ -35,7 +38,9 @@ const ACT_ROW_ROOM = 595 - 60 - 20;
  * `fits` is the sheet's own measure, so the rule is testable with no font.
  */
 export function actRowText(head: string, zh: string, ru: string | null, fits: (text: string) => boolean): string {
-  const row = (name: string | null) => `${head}   ${zh}${name ? ` (${name})` : ''}`;
+  const pair = goodsPair(zh, ru);
+  const row = (name: string | null) =>
+    pair.zh === null ? `${head}   ${name ?? ''}` : `${head}   ${zh}${name ? ` (${name})` : ''}`;
   if (!ru || fits(row(ru))) return row(ru);
   // The longest clip that fits — widths only grow with the clip, so bisect.
   let low = ACT_NAME_FLOOR;
@@ -57,22 +62,58 @@ export function actRowText(head: string, zh: string, ru: string | null, fits: (t
  * what the paper prints without parsing a PDF.
  */
 export async function handoverActRows(handoverId: string) {
-  const scans = await db
-    .select({ boxId: scanEvents.boxId })
-    .from(scanEvents)
-    .where(eq(scanEvents.handoverId, handoverId));
-  if (scans.length === 0) return [];
   return db
     .select({
       box: boxes,
       letter: receiptLots.letter,
-      productNameZh: receiptLots.productNameZh,
+      productNameZh: sql<string>`${lotZhShownSql(sql`${receiptLots}`)}`,
       productNameRu: sql<string | null>`${lotRuShownSql(sql`${receiptLots}`)}`,
+      /** The keeper COUNTED this carton out: its code is the system's pick, nobody read it (2026-12-22). */
+      counted: sql<boolean>`EXISTS (SELECT 1 FROM scan_events ase
+        WHERE ase.box_id = ${boxes}.id AND ase.handover_id = ${boxMovements}.ref_id
+          AND ase.type = 'issue' AND ase.manual_reason = ${ISSUE_COUNT_REASON})`,
     })
-    .from(boxes)
+    .from(boxMovements)
+    .innerJoin(boxes, eq(boxMovements.boxId, boxes.id))
     .innerJoin(receiptLots, eq(boxes.lotId, receiptLots.id))
-    .where(inArray(boxes.id, scans.map((s) => s.boxId)))
-    .orderBy(asc(receiptLots.letter), asc(boxes.seqInLot));
+    // From the handover's own movements and not its scan events: a carton that
+    // came back («Qaytarish») is not on the paper any more.
+    .where(
+      and(
+        eq(boxMovements.refType, 'handover'),
+        eq(boxMovements.refId, handoverId),
+        eq(boxMovements.cause, 'issued'),
+        issueStandsSql('box_movements'),
+      ),
+    )
+    .orderBy(asc(receiptLots.letter), asc(receiptLots.id), asc(boxes.seqInLot));
+}
+
+type ActBox = Awaited<ReturnType<typeof handoverActRows>>[number];
+
+/**
+ * What the paper lists: a carton by its code when somebody held it, and one
+ * line «× 450» for the cartons of a lot that left by a count (docs/YUK-BERISH
+ * .md §1). Both sides sign this sheet, and four hundred codes nobody read
+ * are four hundred claims nobody can stand behind.
+ */
+export function actLines(rows: readonly ActBox[]): { code: string | null; n: number; row: ActBox }[] {
+  const lines: { code: string | null; n: number; row: ActBox }[] = [];
+  const byLot = new Map<string, { code: null; n: number; row: ActBox }>();
+  for (const row of rows) {
+    if (!row.counted) {
+      lines.push({ code: row.box.shortCode, n: 1, row });
+      continue;
+    }
+    const line = byLot.get(row.box.lotId);
+    if (line) line.n += 1;
+    else {
+      const fresh = { code: null, n: 1, row };
+      byLot.set(row.box.lotId, fresh);
+      lines.push(fresh);
+    }
+  }
+  return lines;
 }
 
 /** Handover act PDF (spec 6.7, optional per issue): who took what, signatures. */
@@ -132,7 +173,7 @@ export async function buildHandoverAct(handoverId: string): Promise<Uint8Array |
   // UTC a handover before 05:00 was signed with yesterday's date (R5).
   line(`Дата: ${docDate(handover.createdAt, wh?.timezone ?? OFFICE_TZ)}    Склад: ${wh?.code ?? ''}`);
   line(`Клиент: ${client ? `${client.clientCode} — ${client.name}` : '—'}`);
-  line(`Получил: ${handover.personName}   тел: ${handover.personPhone}`);
+  line(`Получил: ${handover.personName}${handover.personPhone ? `   тел: ${handover.personPhone}` : ''}`);
   if (handover.note) line(`Примечание: ${handover.note}`);
   y -= 8;
   line(`Передано коробок: ${boxRows.length}`, 12);
@@ -142,11 +183,12 @@ export async function buildHandoverAct(handoverId: string): Promise<Uint8Array |
   // both sides signed an incomplete list. 137 = the 120pt signature floor
   // plus one 17pt row, so a row never invades the signature zone.
   const fits = (text: string) => font.widthOfTextAtSize(clean(text), 10) <= ACT_ROW_ROOM;
-  for (const row of boxRows) {
+  for (const { code, n, row } of actLines(boxRows)) {
     if (y < 137) newPage();
+    const lot = `${client?.clientCode ?? ''}-${row.letter ?? ''}`;
     line(
       actRowText(
-        `${row.box.shortCode}   ${client?.clientCode ?? ''}-${row.letter ?? ''}`,
+        code ? `${code}   ${lot}` : `${lot}   × ${n} кор.`,
         row.productNameZh,
         row.productNameRu,
         fits,

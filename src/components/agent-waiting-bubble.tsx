@@ -4,8 +4,9 @@ import type { ReactNode } from 'react';
  * An approved AI sotuvchi reply that has not left yet — drawn in the thread
  * like a queued human reply (`OutboxBubble`), because to the person reading
  * the chat it is the same fact: words he decided on, on their way. It says
- * WHEN («🤖 08:30 da ketadi» — the night rule holds a late ✅ to the morning,
- * his Q14 ⭐), and only its account holder is handed the cancel.
+ * WHEN where there is a WHEN («🤖 08:30 da ketadi» — the night rule holds a
+ * late ✅ to the morning, his Q14 ⭐ — `agentWaitingText`), and only its account
+ * holder is handed the cancel.
  *
  * Plain markup with no hooks: the thread and the card panel render it on the
  * server and the dock in the browser, from the same component.
@@ -31,13 +32,29 @@ export function agentSendAtLabel(at: Date, now: Date = new Date()): string | nul
   return sameDay ? time : `${two(t.getUTCDate())}.${two(t.getUTCMonth() + 1)} ${time}`;
 }
 
+/**
+ * What the bubble says about its leaving, in the reader's language. The hour is printed only when the reply was held to
+ * one (`promised` — outbox-parts `promisedHour`): under Telegram's «wait N seconds», or in an hour whose places are
+ * full, `nextStepAt` is only when the row is looked at again, and it went hours after the time the screen had named (the
+ * third check, 6). The bot's card says the same two things (card-io `waitingWords`).
+ */
+export function agentWaitingText(
+  row: { nextStepAt: Date; promised: boolean },
+  t: (key: string, values?: Record<string, string>) => string,
+  now: Date = new Date(),
+): string {
+  const at = agentSendAtLabel(row.nextStepAt, now);
+  if (!at) return t('agentSending');
+  return row.promised ? t('agentWaitingAt', { time: at }) : t('agentQueued');
+}
+
 export function AgentWaitingBubble({
   body,
   text,
   action,
 }: {
   body: string;
-  /** «🤖 08:30 da ketadi» / «🤖 yuborilmoqda…», composed by the caller in the reader's language. */
+  /** `agentWaitingText`, composed by the caller in the reader's language. */
   text: string;
   /** The cancel — only for the account holder, only while it may still be taken back. */
   action?: ReactNode;

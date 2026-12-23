@@ -83,7 +83,7 @@ export interface MorningDraftRow {
   /**
    * The reply's turn as ONE status — 'sent' when it reached the customer by the panel's rule (outbox-parts
    * `turnReachedSql`: every part went, or it ended after some part did), else the turn's own (`turnStatusSql`); null
-   * with nothing approved. Since 0155 a reply is an outbox row per part (stage 1b P1), and a join on `draft_id` counted
+   * with nothing approved. Since 0159 a reply is an outbox row per part (stage 1b P1), and a join on `draft_id` counted
    * a turn of three as three replies.
    */
   outbox: string | null;
@@ -150,7 +150,7 @@ export interface MorningFacts {
   unmarkedSamples: number | null;
   /**
    * The AI's questions to a person still waiting this morning (stage 1b P2 — open, or answered and not yet relayed),
-   * the plan's «Ochiq savollar: N»; null one migration behind 0155.
+   * the plan's «Ochiq savollar: N»; null one migration behind 0159.
    */
   openQuestions: number | null;
 }

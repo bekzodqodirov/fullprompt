@@ -13,6 +13,8 @@ import { maySeeStaffMoney } from '@/modules/wms/partners/staff';
 import { batchTnvedProducts } from '@/modules/wms/tnved/batch-lots';
 import { paperStampFor } from '@/modules/wms/receipts/lot-composition';
 import { receiptsReadableBy } from '@/modules/wms/receipts/read-door';
+import { TruckClientInvoices } from '@/components/truck-client-invoices';
+import { clientInvoicesOnTruck } from '@/modules/wms/receipts/client-invoice';
 import { AttachmentsPanel } from '@/components/attachments-panel';
 import { Panel } from '@/components/panel';
 import { setSentToAgentAction } from '../../batch-actions-server';
@@ -175,6 +177,7 @@ export default async function BatchTnvedPage({
     .map((r) => ({ ...r, files: receiptDocs.filter((d) => d.receiptId === r.id) }))
     .filter((r) => r.files.length > 0);
   const labelOfReceipt = new Map(products.flatMap((row) => row.lots.map((chip) => [chip.receiptId, chip.label.split('-')[0]] as const)));
+  const clientInvoices = await clientInvoicesOnTruck(id);
   const tk = await getTranslations('tarkib');
   const stamp = !batch.sentToAgentAt ? await paperStampFor(batch.id) : '';
   const loaded = batch.departedAt !== null || batch.status === 'loading';
@@ -190,7 +193,7 @@ export default async function BatchTnvedPage({
           {/* The photo packing list replaced the draft one in practice
               (owner); the generator stays reachable at /api/batches/[id]/packing. */}
           {loaded && (
-            <a href={`/api/batches/${batch.id}/packing-photos`} target="_blank" className="btn-secondary flex-1 whitespace-nowrap px-3">
+            <a href={`/api/batches/${batch.id}/packing-photos`} download className="btn-secondary flex-1 whitespace-nowrap px-3">
               ⬇️ 📷 {t('packingPhotos')}
             </a>
           )}
@@ -206,6 +209,9 @@ export default async function BatchTnvedPage({
             editable={actor.permissions.has('ved.docs') || canVehicle}
           />
         </div>
+        {/* …and the invoices the clients give themselves (his item 8): their
+            cargo is not on ours above, and this says whose. */}
+        <TruckClientInvoices invoices={clientInvoices} />
         {tarkib === 'yangilandi' && !batch.sentToAgentAt && (
           <p className="rounded-lg bg-warn/10 p-2 text-sm font-semibold text-warn" data-testid="tnved-paper-moved">
             ⚠ {tk('paperMoved')}

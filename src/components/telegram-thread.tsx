@@ -24,7 +24,7 @@ import { TelegramReply } from './telegram-reply';
 import { ThreadCalc } from './thread-calc';
 import { readingLinesFor } from '@/modules/wms/agent/reading-lines';
 import { agentSentIds, cancellable, waitingAgentReplies, type WaitingAgentReply } from '@/modules/wms/agent/web-thread';
-import { AgentWaitingBubble, agentSendAtLabel } from './agent-waiting-bubble';
+import { AgentWaitingBubble, agentWaitingText } from './agent-waiting-bubble';
 import { AgentCancelButton } from './agent-cancel-button';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -40,17 +40,14 @@ function agentWaitingBubbles(
   viewerId: string,
   t: (key: string, values?: Record<string, string>) => string,
 ) {
-  return [...rows].reverse().map((row) => {
-    const at = agentSendAtLabel(row.nextStepAt);
-    return (
-      <AgentWaitingBubble
-        key={row.id}
-        body={row.body}
-        text={at ? t('agentWaitingAt', { time: at }) : t('agentSending')}
-        action={row.managerUserId === viewerId && cancellable(row) ? <AgentCancelButton outboxId={row.id} /> : undefined}
-      />
-    );
-  });
+  return [...rows].reverse().map((row) => (
+    <AgentWaitingBubble
+      key={row.id}
+      body={row.body}
+      text={agentWaitingText(row, t)}
+      action={row.managerUserId === viewerId && cancellable(row) ? <AgentCancelButton outboxId={row.id} /> : undefined}
+    />
+  ));
 }
 
 /**

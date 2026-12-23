@@ -509,10 +509,10 @@ describe('the live head forgives our own «yubordim» for an owner-started reply
     expect(tg.sent).toBe(0);
   });
 
-  it('an ordinary inbound reply keeps today’s rule: an earlier send of ours after its anchor cancels it (two replies to one burst never both go)', async () => {
+  it('an ordinary inbound reply keeps today’s rule: an earlier send of ours after its anchor cancels it (two replies to one burst never both go) — as the AI’s own, no person’s', async () => {
     const c = await chat({ kind: 'reply', ourSendAfter: true });
     const tg = fakeTg(headOf([[c.ours!, true, 'yubordim'], [c.anchor, false, 'Rastamojka?']]));
-    expect(await step(c.row!, tg)).toEqual({ kind: 'cancel', reason: 'human_replied', markUnread: false });
+    expect(await step(c.row!, tg)).toEqual({ kind: 'cancel', reason: 'agent_replied', markUnread: false });
   });
 });
 

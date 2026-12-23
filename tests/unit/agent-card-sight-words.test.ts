@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AutoCardState } from '@/modules/wms/agent/auto-send';
 import { renderDraftCardFull, type DraftRow } from '@/modules/wms/agent/card-io';
+import { LOST_WORDS_NOTE } from '@/modules/wms/agent/card-reader';
 import type { CardSight } from '@/modules/wms/agent/speakers';
 
 /**
@@ -138,5 +139,88 @@ describe('law 4 on the card’s words — nothing below the owner’s sight says
     ).text;
     expect(text).toContain(customer);
     expect(text).toContain('Ustama haqida keyinroq aytaman.');
+  });
+});
+
+describe('what a person had written and never went, as the next card quotes it (third check, P3)', () => {
+  const BOSS = '0193f0aa-0000-7000-8000-00000000000a';
+  const DEPUTY = '0193f0aa-0000-7000-8000-00000000000b';
+  const reader = (id: string, sole = false) => ({ id, sole, names: new Map([[BOSS, 'Bekzod'], [DEPUTY, 'Sardor']]) });
+  const lost = (text: string, over: Record<string, unknown> = {}) => ({
+    lostWords: { by: BOSS, kind: 'price', text, ...over },
+    notes: [LOST_WORDS_NOTE],
+    noteCodes: ['own_words_replaced'],
+  });
+  const said = (d: DraftRow, opts: Parameters<typeof renderDraftCardFull>[3]) =>
+    renderDraftCardFull(d, null, [], opts)
+      .text.split('\n')
+      .filter((l) => l.includes('KETMADI'));
+
+  it('a price the cut runs through is masked before it — half a figure is still a figure (law 4)', () => {
+    // The 160th character falls inside «1 250 $» of his ✏️ words: cut first, «… 1 2…» is no money the mask would know.
+    const text = `${'Yukingiz bo‘yicha '.repeat(9).slice(0, 156)} 1 250 $ bo‘ladi, ertaga jo‘natamiz.`;
+    const d = row({}, lost(text, { kind: 'words' }));
+    expect(said(d, { sight: 'all', reader: reader(BOSS) })[0]).toMatch(/Siz yozgan matn mijozga KETMADI: «.* 1 2…»/u);
+    const [ved] = said(d, { sight: 'none', reader: reader(DEPUTY) });
+    expect(ved).toContain('Bekzod yozgan matn mijozga KETMADI: «');
+    expect(ved).not.toMatch(/\d/u);
+  });
+
+  it('an emoji the cut runs through is left out whole: jsonb refuses half of one, and the AI’s reply would go with its card', () => {
+    // Pairs from the first character on, and the same one character later: wherever the cut stands, it halves one of the two.
+    for (const shift of ['', 'x']) {
+      const d = row({}, lost(`${shift}${'🙂'.repeat(200)}`, { kind: 'words' }));
+      const { text } = renderDraftCardFull(d, null, [], { reader: reader(BOSS) });
+      expect(text).toContain(`Siz yozgan matn mijozga KETMADI: «${shift}🙂`);
+      expect(text.isWellFormed()).toBe(true);
+    }
+  });
+
+  it('it stands on the card until a person writes over the AI’s words — and is never the bare note the gate counts', () => {
+    const waiting = row({}, lost('Ertaga aniq yozamiz.', { kind: 'words' }));
+    expect(said(waiting, { reader: reader(DEPUTY) })).toEqual([
+      'ℹ️ Bekzod yozgan matn mijozga KETMADI: «Ertaga aniq yozamiz.». Tasdiqlanib ulgurmadi — AI yangi javob yozdi.',
+    ]);
+    expect(renderDraftCardFull(waiting, null, [], { reader: reader(DEPUTY) }).text).not.toContain(LOST_WORDS_NOTE);
+    const own = { ...lost('Ertaga aniq yozamiz.', { kind: 'words' }), ownText: { by: DEPUTY, at: '2026-12-16T09:30:00.000Z' } };
+    expect(said(row({ finalBody: 'Assalomu alaykum, ertaga yozamiz.' }, own), { reader: reader(BOSS) })).toEqual([]);
+  });
+});
+
+describe('a crowded card whose price its reader may not see: whose job the shorter text is (third check, nit 2)', () => {
+  const DEPUTY = '0193f0aa-0000-7000-8000-00000000000b';
+  const reader = { id: DEPUTY, sole: false, names: new Map([[DEPUTY, 'Sardor']]) };
+  const FILLER = 'Yukingiz Yiwu omborida turibdi. '.repeat(140);
+  const PRICED = { proposedBody: `Narxi 1 359 $. ${FILLER}` };
+  const why = (d: DraftRow, sight: CardSight) =>
+    renderDraftCardFull(d, null, [], { sight, reader })
+      .text.split('\n')
+      .filter((l) => l.includes('sig‘ma') || l.includes('Kartada joy yo‘q'));
+
+  it('a reply that does not fit: «✏️» is named to who has it, and to the other — who writes it', () => {
+    expect(why(row(PRICED), 'all')).toEqual([
+      'ℹ️ Javob juda uzun — kartaga sig‘maydi, ✅ yo‘q. Qisqaroq matnni «✏️ O‘zgartirish» bilan yozing.',
+    ]);
+    expect(why(row(PRICED), 'none')).toEqual([
+      'ℹ️ Javob juda uzun — kartaga sig‘maydi, ✅ yo‘q. Narxi sizga ko‘rinmagani uchun qisqaroq matnni narxni ko‘radigan odam yozadi.',
+    ]);
+    // No price in it: nothing is hidden from him, and the reply is his to shorten like anybody's.
+    expect(why(row({ proposedBody: FILLER }), 'none')[0]).toContain('«✏️ O‘zgartirish» bilan yozing');
+    // A closed card asks nobody for anything.
+    expect(why(row({ ...PRICED, status: 'rejected' }), 'none')).toEqual(['ℹ️ Javob juda uzun — kartaga sig‘madi.']);
+  });
+
+  it('figures whose sources do not fit: the same two readers, the same two sentences', () => {
+    const figures = Array.from({ length: 45 }, (_, i) => `${100 + i} $`);
+    const d = row(
+      { proposedBody: `Narxlar: ${figures.join(', ')}.` },
+      { ledger: figures.map((raw) => ({ raw, kind: 'money', source: 'tool:freight_quote — sayt narxi, 151-200 kg/m³ zonasi, Yiwu → Toshkent' })) },
+    );
+    expect(why(d, 'all')).toEqual([
+      'ℹ️ Kartada joy yo‘q — raqamlarning manbasi ko‘rsatilmadi, shuning uchun ✅ yo‘q. Qisqaroq matnni «✏️ O‘zgartirish» bilan yozing.',
+    ]);
+    expect(why(d, 'none')).toEqual([
+      'ℹ️ Kartada joy yo‘q — raqamlarning manbasi ko‘rsatilmadi, shuning uchun ✅ yo‘q. Narxi sizga ko‘rinmagani uchun qisqaroq matnni narxni ko‘radigan odam yozadi.',
+    ]);
   });
 });

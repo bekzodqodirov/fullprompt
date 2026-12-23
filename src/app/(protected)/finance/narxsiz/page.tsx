@@ -53,11 +53,12 @@ export default async function UnpricedCargoPage({
   const gate = await unpricedGate();
   // The whole book: past JIT's cost line by shape (platform/db/no-jit.ts).
   const rows = await withoutJit((exec) =>
-    unpricedReceiptsOn(
-      exec,
-      { kind: 'company', warehouseIds: undefined, ownerId: moneyOwnerFilter(actor), landedFrom: from },
-      gate,
-    ),
+    unpricedReceiptsOn(exec, {
+      kind: 'company',
+      warehouseIds: undefined,
+      ownerId: moneyOwnerFilter(actor),
+      landedFrom: from,
+    }),
   );
   // The money most at risk first — cargo already handed over — then the
   // longest waiting.
@@ -99,7 +100,7 @@ export default async function UnpricedCargoPage({
         data-testid="unpriced-gate"
       >
         {gate.state === 'on'
-          ? `🔒 ${t('gateLine', { when: tashkentMinute(gate.since) })}`
+          ? t('gateLine', { when: tashkentMinute(gate.since) })
           : gate.state === 'off'
             ? t('gateOff')
             : `⚠️ ${t('gateInvalid')}`}
@@ -177,11 +178,6 @@ export default async function UnpricedCargoPage({
                     {row.issuedBoxes > 0 && (
                       <span className="chip bg-bad/10 text-xs text-bad" data-testid="unpriced-issued">
                         {t('issued', { n: row.issuedBoxes })}
-                      </span>
-                    )}
-                    {row.gatedBoxes > 0 && (
-                      <span className="chip bg-bad/10 text-xs text-bad" data-testid="unpriced-blocked">
-                        {t('blocked')}
                       </span>
                     )}
                     {row.elsewhere.map((e) => (

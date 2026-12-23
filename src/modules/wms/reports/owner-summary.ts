@@ -163,7 +163,7 @@ export async function composeOwnerSummary(
     trucksP,
     balanceP,
     seesOutcome ? loadLeadFlow(period.from, period.to) : null,
-    readAttentionSources(gates, scopeKey, now, actor, { balance: balanceP, trucks: trucksP }),
+    readAttentionSources(gates, scopeKey, now, { balance: balanceP, trucks: trucksP }),
     // The machine's own bill (his «8 ha»): never a throw — a ledger that
     // cannot be read is named on the line, and one that cannot be asked at
     // all leaves the line out rather than the message.

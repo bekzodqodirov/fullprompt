@@ -48,7 +48,7 @@ describe('the closed lists and the cap', () => {
     expect(AGENT_1B_BOUNDS.turnPartsMax).toBe(TURN_PARTS_MAX);
     expect(SETTING_DEFAULTS.agent_turn_max_parts).toBe(TURN_PARTS_MAX);
     const migration = readFileSync(
-      join(__dirname, '..', '..', 'src/modules/platform/db/migrations/0155_agent_engine.sql'),
+      join(__dirname, '..', '..', 'src/modules/platform/db/migrations/0159_agent_engine.sql'),
       'utf8',
     );
     expect(migration).toMatch(new RegExp(`"part_no" BETWEEN 1 AND ${OUTBOX_PARTS_MAX}\\b`, 'u'));

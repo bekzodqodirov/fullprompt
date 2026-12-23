@@ -207,6 +207,8 @@ export interface ToolOutcome {
    * with the cargo, as the code's own avia rule does (run `withAviaRule`). No case: the address is his own ✏️ words.
    */
   aviaAddress?: true;
+  /** …and the words it asked in, when it asked through `ask_owner` (run `flightQuestionOf`): they stand before the cargo. */
+  aviaAsked?: string;
 }
 
 const obj = (properties: Record<string, unknown>, required: string[] = Object.keys(properties)) => ({
@@ -330,6 +332,7 @@ export const TOOL_SPECS: ModelToolSpec[] = [
     name: ASK_OWNER_TOOL,
     description:
       `${OWNER_WORD}dan so'rash: bilmasang yoki qaror seniki bo'lmasa — savolni shu yerga yoz, ${OWNER_WORD} javob beradi va javobni keyin sen mijozga yozasan. ` +
+      "Javobni bilsang bu vositani chaqirma: bitta savolga ham javob yozib, ham so'rama. " +
       `Savol qisqa va aniq bo'lsin: nima kerak va nima uchun. Savolda narx, summa yoki pul yozma — ${OWNER_WORD} suhbatni o'zi ko'radi. ` +
       "cited_message_refs — savolga tegishli mijoz xabarlari (#n). Savol yuborilgach mijozga «so'rab beraman», vaqt yoki va'da YOZMA — kutish xabarini tizim o'zi yuboradi.",
     input_schema: obj({
@@ -676,10 +679,11 @@ export const ASK_OWNER_ALREADY =
   `Bu savol ${OWNER_WORD}da allaqachon turibdi — qayta so'rama. Mijozga vaqt yoki va'da YOZMA; ` +
   "javobingda boshqa foydali gap bo'lmasa — reply_needed=false.";
 /** …and why it did not go, in words the model rewrites from (acts `ask_owner`'s refusals; anything else is `failed`). */
-export const ASK_OWNER_REFUSED: Readonly<Record<'question_money' | 'question_empty' | 'question_too_long' | 'failed', string>> = {
+export const ASK_OWNER_REFUSED: Readonly<Record<'question_money' | 'question_empty' | 'question_too_long' | 'taken_over' | 'failed', string>> = {
   question_money: `Savolda narx, summa yoki pul bo'lmasin — ${OWNER_WORD} suhbatni o'zi ko'radi. Savolni puldan holi qayta yoz.`,
   question_empty: "Savol bo'sh — nima so'rashni aniq yoz.",
   question_too_long: `Savol juda uzun — ${CASE_QUESTION_MAX} belgidan qisqa va aniq yoz.`,
+  taken_over: "Bu suhbatni hozirgina odam o'z qo'liga oldi — savol kerak emas, qayta so'rama. reply_needed=false.",
   failed: "Savol yuborilmadi — mijozga va'da berma, bilmagan narsangni o'ylab topma.",
 };
 

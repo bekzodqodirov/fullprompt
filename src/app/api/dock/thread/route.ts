@@ -124,6 +124,7 @@ export async function GET(request: Request) {
       id: row.id,
       body: row.body,
       nextStepAt: row.nextStepAt.toISOString(),
+      promised: row.promised,
       // The cancel is its holder's alone — the action asks again.
       mayCancel: row.managerUserId === actor.id && cancellable(row),
     })),

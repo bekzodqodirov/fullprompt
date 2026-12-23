@@ -610,6 +610,29 @@ describe('the landing race (§1.2)', () => {
     expect(await db.select().from(agentCalcLinks).where(eq(agentCalcLinks.draftId, d.id))).toHaveLength(0);
     expect((await verdictOf(d.id))!.state).toBe('stopped');
   });
+
+  it('a ✅ at night whose reply could leave only a day after the customer’s line: refused BEFORE the landing — the VED gets no job for a reply that cannot go', async () => {
+    const peer = newPeer();
+    const clientId = await freshClient();
+    // Hours of the Tashkent day before T0's: written at 08:05, pressed at 22:50 — the night ends at 08:30, 25 minutes late.
+    const midnight = Math.floor((T0.getTime() + 5 * 3_600_000) / 86_400_000) * 86_400_000 - 5 * 3_600_000 - 86_400_000;
+    const at = (hour: number, minute: number) => new Date(midnight + (hour * 60 + minute) * 60_000);
+    vi.useFakeTimers({ toFake: ['Date'], now: at(8, 5) });
+    let draftId = '';
+    try {
+      const { d } = await drafted(peer, { clientId }, { now: at(8, 5) });
+      draftId = d.id;
+      vi.setSystemTime(at(22, 50));
+      expect(await decideDraft(person(), d.id, 'send', { digest: await digestOf(d.id) }, { actorId: holderId })).toEqual({ ok: false, code: 'too_old_by_then' });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(await requestsOn(noteIdFor(draftId))).toHaveLength(0);
+    expect(await db.select().from(crmActivities).where(eq(crmActivities.id, noteIdFor(draftId)))).toHaveLength(0);
+    expect(await db.select().from(agentCalcLinks).where(eq(agentCalcLinks.draftId, draftId))).toHaveLength(0);
+    expect(await outboxOf(draftId)).toHaveLength(0);
+    expect((await draftOf(draftId)).status).toBe('pending');
+  });
 });
 
 describe('the gate’s five facts (§1.1)', () => {

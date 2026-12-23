@@ -12,8 +12,10 @@ import postgres from 'postgres';
  *     360 px phone, in Russian;
  *  2. the owner (the super_admin ROLE, the supervision view) reads the same question with NO button: the account is a
  *     person's own, and only its holder speaks from it (answer 15);
- *  3. cleanup, a FINAL TEST (#183): agent_config is a singleton CONFIGURATION row every later spec and the app's
- *     sweep read — put back exactly; the fixture's case, chat line and the cards the run behind the answer wrote are
+ *  3. 🙋 «the chat is mine» on another question: the press says for how long the AI stays silent, its buttons are gone,
+ *     and the question has left the page the next time it is opened;
+ *  4. cleanup, a FINAL TEST (#183): agent_config is a singleton CONFIGURATION row every later spec and the app's
+ *     sweep read — put back exactly; the fixtures' cases, chat lines and the cards the run behind the answer wrote are
  *     deleted. The same restore runs in afterAll as a net, because a serial run skips the final test once an earlier
  *     one fails.
  *
@@ -25,12 +27,16 @@ const OWNER = '+998900000001';
 const SELLER = '+998900000009';
 const PASSWORD = 'demo1234';
 const runId = String(Date.now()).slice(-6);
-const QUESTION = `Suyuq atir olib kelamizmi (sinov ${runId.replace(/\d/g, (d) => 'abcdefghij'[Number(d)]!)})?`;
+const tag = runId.replace(/\d/g, (d) => 'abcdefghij'[Number(d)]!);
+const QUESTION = `Suyuq atir olib kelamizmi (sinov ${tag})?`;
 const ANSWER = 'Yo‘q, suyuqlik olmaymiz.';
 const PEER = `86${runId}`;
+/** The chat he takes over (🙋), beside the one whose question he answers. */
+const TAKEN_PEER = `87${runId}`;
+const TAKEN_QUESTION = `Mijoz bilan o‘zingiz gaplashasizmi (sinov ${tag})?`;
 
 interface Bundle {
-  agentAi: { casesTitle: string; caseAnswerTaken: string };
+  agentAi: { casesTitle: string; caseAnswerTaken: string; caseTaken: string };
 }
 // Russian is what the demo people read (their stored locale; ru is also the default).
 const ru = JSON.parse(readFileSync('messages/ru.json', 'utf8')) as Bundle;
@@ -63,6 +69,7 @@ async function fitsThePhone(page: Page) {
 type ConfigRow = Record<string, unknown>;
 let snapshot: ConfigRow | null = null;
 let caseId = '';
+let takenCaseId = '';
 let sellerId = '';
 let restored = false;
 
@@ -81,17 +88,20 @@ test.beforeAll(async () => {
       UPDATE agent_config SET owner_user_id = ${sellerId}, mode = 'shadow', session_exclusive_at = now(),
              session_exclusive_by = ${sellerId}
        WHERE id = 1`;
-    await sql`
-      INSERT INTO tg_messages (manager_user_id, peer_id, tg_message_id, direction, body, sent_at, client_id)
-      VALUES (${sellerId}, ${PEER}::bigint, ${`9${runId}`}::bigint, 'in', 'Salom, suyuq atir ham olib kelasizlarmi?',
-              now() - interval '5 minutes', ${client!.id})`;
-    const [row] = await sql<{ id: string }[]>`
-      INSERT INTO agent_cases (manager_user_id, peer_id, client_id, kind, topic, status, question, anchor_tg_message_id,
-                               dedupe_key, carded_at)
-      VALUES (${sellerId}, ${PEER}::bigint, ${client!.id}, 'question', 'supervisor', 'open', ${QUESTION},
-              ${`9${runId}`}::bigint, ${`q:e2e-${runId}`}, now())
-      RETURNING id`;
-    caseId = row!.id;
+    const asked = async (peer: string, line: string, question: string) => {
+      await sql`
+        INSERT INTO tg_messages (manager_user_id, peer_id, tg_message_id, direction, body, sent_at, client_id)
+        VALUES (${sellerId}, ${peer}::bigint, ${`9${runId}`}::bigint, 'in', ${line}, now() - interval '5 minutes', ${client!.id})`;
+      const [row] = await sql<{ id: string }[]>`
+        INSERT INTO agent_cases (manager_user_id, peer_id, client_id, kind, topic, status, question, anchor_tg_message_id,
+                                 dedupe_key, carded_at)
+        VALUES (${sellerId}, ${peer}::bigint, ${client!.id}, 'question', 'supervisor', 'open', ${question},
+                ${`9${runId}`}::bigint, ${`q:e2e-${peer}`}, now())
+        RETURNING id`;
+      return row!.id;
+    };
+    caseId = await asked(PEER, 'Salom, suyuq atir ham olib kelasizlarmi?', QUESTION);
+    takenCaseId = await asked(TAKEN_PEER, 'Rahbar bilan gaplashsam bo‘ladimi?', TAKEN_QUESTION);
   } finally {
     await sql.end();
   }
@@ -138,6 +148,31 @@ test('the owner reads the same question with no button — the account is a pers
   await fitsThePhone(page);
 });
 
+test('🙋 on a question: the press says how long the AI stays silent, and the question leaves the page', async ({ page }) => {
+  await login(page, SELLER);
+  await page.goto('/suhbatlar/ai?bolim=savollar');
+  const card = page.locator(`[data-testid="agent-case"][data-case-id="${takenCaseId}"]`);
+  await expect(card.getByTestId('agent-case-text')).toContainText(TAKEN_QUESTION);
+  await card.getByTestId('agent-case-take').click();
+  await expect(card.getByTestId('agent-case-done')).toHaveText(ru.agentAi.caseTaken.replace('{hours}', '24'));
+  await expect(card.getByTestId('agent-case-take')).toHaveCount(0);
+  await fitsThePhone(page);
+
+  const sql = database();
+  try {
+    const [row] = await sql<{ status: string }[]>`SELECT status FROM agent_cases WHERE id = ${takenCaseId}`;
+    expect(row!.status).toBe('closed');
+  } finally {
+    await sql.end();
+  }
+
+  // Opened again: the page still stands (the list, or its empty word), and this question is not on it.
+  await page.reload();
+  await expect(page.getByTestId('agent-cases').or(page.getByTestId('agent-questions-empty')).first()).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await fitsThePhone(page);
+});
+
 async function restore() {
   if (restored || !snapshot) return;
   const sql = database();
@@ -150,12 +185,17 @@ async function restore() {
         session_exclusive_at = ${(s.session_exclusive_at as Date | null) ?? null},
         session_exclusive_by = ${(s.session_exclusive_by as string | null) ?? null}
       WHERE id = 1`;
-    // The question, its chat line and every card the run behind the answer wrote about this chat.
-    if (caseId) await sql`DELETE FROM agent_cases WHERE id = ${caseId}`;
-    await sql`DELETE FROM agent_runs WHERE peer_id = ${PEER}::bigint`;
-    await sql`DELETE FROM agent_conversation_record WHERE peer_id = ${PEER}::bigint`;
-    await sql`DELETE FROM tg_messages WHERE peer_id = ${PEER}::bigint`;
-    await sql`DELETE FROM notifications WHERE type LIKE 'Agent%' AND (payload->>'peerId' = ${PEER} OR payload->>'caseId' = ${caseId || '-'})`;
+    // The questions, their chat lines and every card the run behind the answer wrote about these chats.
+    const peers = [PEER, TAKEN_PEER];
+    const cases = [caseId, takenCaseId].filter(Boolean);
+    await sql`DELETE FROM agent_cases WHERE peer_id IN ${sql(peers)}`;
+    await sql`DELETE FROM agent_runs WHERE peer_id IN ${sql(peers)}`;
+    await sql`DELETE FROM agent_conversation_record WHERE peer_id IN ${sql(peers)}`;
+    await sql`DELETE FROM agent_conversations WHERE peer_id IN ${sql(peers)}`;
+    await sql`DELETE FROM tg_messages WHERE peer_id IN ${sql(peers)}`;
+    await sql`
+      DELETE FROM notifications WHERE type LIKE 'Agent%'
+         AND (payload->>'peerId' IN ${sql(peers)} OR payload->>'caseId' IN ${sql(cases.length ? cases : ['-'])})`;
     restored = true;
   } finally {
     await sql.end();
@@ -176,10 +216,12 @@ test('cleanup: agent_config is back as it was, and the fixture rows are gone', a
     for (const key of ['mode', 'owner_user_id', 'session_exclusive_at', 'session_exclusive_by']) {
       expect(String(config![key]), key).toBe(String(s[key]));
     }
+    const peers = [PEER, TAKEN_PEER];
     const [left] = await sql<{ n: number }[]>`
-      SELECT (SELECT count(*) FROM agent_cases WHERE peer_id = ${PEER}::bigint)::int
-           + (SELECT count(*) FROM tg_messages WHERE peer_id = ${PEER}::bigint)::int
-           + (SELECT count(*) FROM notifications WHERE type LIKE 'Agent%' AND payload->>'peerId' = ${PEER})::int AS n`;
+      SELECT (SELECT count(*) FROM agent_cases WHERE peer_id IN ${sql(peers)})::int
+           + (SELECT count(*) FROM agent_conversations WHERE peer_id IN ${sql(peers)})::int
+           + (SELECT count(*) FROM tg_messages WHERE peer_id IN ${sql(peers)})::int
+           + (SELECT count(*) FROM notifications WHERE type LIKE 'Agent%' AND payload->>'peerId' IN ${sql(peers)})::int AS n`;
     expect(left!.n).toBe(0);
   } finally {
     await sql.end();

@@ -11,7 +11,7 @@ import {
   type LotCheckState,
 } from '../receipts/lot-check-sql';
 import { lotChecksReady } from '../receipts/lot-check-ready';
-import { lotRuShownSql } from '../receipts/lot-name';
+import { lotRuShownSql, lotZhShownSql } from '../receipts/lot-name';
 import { taxRefundSql } from '../receipts/tax-refund-sql';
 import { taxRefundReady } from '../receipts/taxrefund-ready';
 import { lotSplitAt, roadCartonSql } from './road';
@@ -62,7 +62,7 @@ export async function plannableStock(warehouseId: string) {
     .select({
       lotId: receiptLots.id,
       letter: receiptLots.letter,
-      productNameZh: receiptLots.productNameZh,
+      productNameZh: checksOn ? sql<string>`${lotZhShownSql(sql`${receiptLots}`)}` : receiptLots.productNameZh,
       // As SHOWN (the owner's items 3-4, 2026-11-10): a standing tarkib's
       // «first +N», else the lot's own word — `receipts/lot-name.ts`. The
       // planner reads a name here and nothing keys on it. Behind the probe
@@ -240,7 +240,7 @@ export async function roadStock(warehouseId: string) {
     .select({
       lotId: receiptLots.id,
       letter: receiptLots.letter,
-      productNameZh: receiptLots.productNameZh,
+      productNameZh: checksOn ? sql<string>`${lotZhShownSql(sql`${receiptLots}`)}` : receiptLots.productNameZh,
       // The shelf list's own row shape — the shown name too (lot-name.ts),
       // behind the same probe.
       productNameRu: checksOn

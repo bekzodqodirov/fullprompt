@@ -40,3 +40,12 @@ export function maySeeStaffUpsale(actor: Actor): boolean {
 export function mayEditKpiTable(actor: Actor): boolean {
   return actor.permissions.has('admin.settings.manage');
 }
+
+/**
+ * Whose cargo list (`/upsale/yuklar`) this person may open: their OWN always,
+ * a colleague's when a screen that already prints that colleague's kub is
+ * theirs — /hodimlar or /upsale and the seller report for the whole company.
+ */
+export function maySeeSellerCargo(actor: { id: string; permissions: ReadonlySet<string> }, sellerId: string): boolean {
+  return actor.id === sellerId || maySeeStaffMoney(actor.permissions) || upsaleScopeFor(actor) === 'all';
+}

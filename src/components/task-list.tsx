@@ -3,6 +3,7 @@
 import { useActionState, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
+import { LightboxImg } from '@/components/lightbox-img';
 import {
   cancelTaskAction,
   completeTaskAction,
@@ -66,23 +67,19 @@ function TaskFiles({ files, taskId }: { files: TaskFileView[]; taskId: string })
     <div className="flex flex-wrap items-center gap-2" data-testid={`task-files-${taskId}`}>
       {files.map((file) =>
         file.kind === 'image' ? (
-          <a key={file.id} href={`/api/attachments/${file.id}`} target="_blank" rel="noreferrer">
-            {/* eslint-disable-next-line @next/next/no-img-element -- a private, streamed thumbnail */}
-            <img
-              src={`/api/attachments/${file.id}?variant=thumb200`}
-              alt={file.name}
-              className="h-16 w-16 shrink-0 rounded-lg object-cover"
-              loading="lazy"
-            />
-          </a>
+          <LightboxImg
+            key={file.id}
+            attachmentId={file.id}
+            alt={file.name}
+            className="h-16 w-16 rounded-lg object-cover"
+          />
         ) : file.kind === 'audio' ? (
           <audio key={file.id} controls preload="none" src={`/api/attachments/${file.id}`} className="h-9 max-w-full" />
         ) : (
           <a
             key={file.id}
             href={`/api/attachments/${file.id}`}
-            target="_blank"
-            rel="noreferrer"
+            download
             className="chip max-w-full truncate [overflow-wrap:anywhere]"
           >
             {file.kind === 'video' ? '🎬' : '📎'} {file.name}

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createTranslator } from 'next-intl';
 import { describe, expect, it } from 'vitest';
 import { AUTO_SEND_CATEGORIES, OUTCOME_CATEGORIES } from '@/modules/wms/agent/auto-categories';
 import type { SignalSettingRefusal } from '@/modules/wms/agent/signal-settings';
@@ -109,5 +110,58 @@ describe('the AI sotuvchi page’s runtime labels', () => {
     expect(Object.keys(SCOPE_KEYS).sort()).toEqual(listOf('kb_facts_scope_check').sort());
     expect(Object.keys(SOURCE_KEYS).sort()).toEqual(listOf('kb_facts_source_check').sort());
     expect(Object.keys(PAUSE_KIND_KEYS).sort()).toEqual(listOf('tg_account_guard_kind_check').sort());
+  });
+});
+
+/**
+ * A reply somebody — or the machine — approved while his page showed the old card (third check, P4). The refusal is
+ * read on THAT card, so a button it sends him to has to be one he can find: the machine's reply is taken back by the
+ * card's own ❌, a colleague's by «Bekor qilish» in another list. Both are quoted by their labels in each language.
+ */
+describe('a reply approved meanwhile: the refusal names a button that is there to press', () => {
+  it.each(Object.keys(BUNDLES))('%s', (locale) => {
+    const say = (path: string) => String(lookup(BUNDLES[locale]!, path));
+    for (const code of ['auto_pressed', 'auto_stop_pressed']) {
+      const said = say(`agentAi.${errorKey(code)}`);
+      expect(said, code).toContain(say('agentAi.reject'));
+      expect(said, code).not.toContain(say('crm.agentCancel'));
+    }
+    const going = say(`agentAi.${errorKey('not_live_going')}`);
+    expect(going).toContain(say('agentAi.waitingTitle'));
+    expect(going).toContain(say('crm.agentCancel'));
+  });
+});
+
+/**
+ * The account picker is where a super_admin learns whose Telegram the cards will come to, and it named the account
+ * holder alone — while on the AI's own number the pair chosen in «Kim javob beradi» decides (review of the fixes,
+ * F15). The panel is quoted by its own label in each language, so a renamed panel cannot leave the sentence behind.
+ */
+describe('who decides on the drafts, as the account picker says it', () => {
+  const OFFICES: Record<string, [string, string]> = {
+    ru: ['руководитель', 'заместитель'],
+    uz: ['rahbar', 'o‘rinbosar'],
+    'zh-CN': ['负责人', '副手'],
+    en: ['head', 'deputy'],
+  };
+
+  it.each(Object.keys(BUNDLES))('%s: the holder of a person’s account — and on the AI’s number the pair, with the panel that names it', (locale) => {
+    const t = createTranslator({
+      locale,
+      messages: BUNDLES[locale] as never,
+      namespace: 'agentAi' as never,
+      onError: (error) => {
+        throw error;
+      },
+    }) as unknown as (key: string, values?: Record<string, string>) => string;
+    const section = t('section.kimga');
+    const said = t('ownerHint', { section });
+    expect(said).toContain(locale === 'zh-CN' ? `「${section}」` : `«${section}»`);
+    for (const office of OFFICES[locale]!) expect(said).toContain(office);
+  });
+
+  it('the page hands the sentence that panel’s own label', () => {
+    const page = readFileSync(join(__dirname, '../../src/app/(protected)/suhbatlar/ai/page.tsx'), 'utf8');
+    expect(page).toContain("t('ownerHint', { section: t('section.kimga') })");
   });
 });

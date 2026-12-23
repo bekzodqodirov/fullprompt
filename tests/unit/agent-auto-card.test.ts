@@ -152,6 +152,27 @@ describe('the status line per state (auto-card `withAutoLine`)', () => {
     expect(AUTO_UNSEEN_LINE).toContain('⏸');
   });
 
+  it('on the page each of these lines asks its reader only for what that reader can do (review of the fixes, F14)', () => {
+    // The card goes to the pair's Telegram; the page is read by others too, and it draws them neither ⏸ nor ✅.
+    const page = (decides: boolean, over: Partial<AutoCardState>) => withAutoLine(null, auto(over), pending, true, null, 0, { decides });
+    const unseen = page(false, { outcome: 'unseen' })!;
+    expect(unseen).toContain('hali yetib bormadi');
+    expect(unseen).not.toMatch(/Telegramingizga|⏸|\d\d:\d\d/u);
+    expect(page(true, { outcome: 'unseen' })).toBe(`${unseen} To‘xtatish uchun ⏸ bosing.`);
+    expect(page(true, {})).toBe('⏱ 14:32 da o‘zi ketadi — to‘xtatish uchun ⏸ bosing.');
+    expect(page(false, {})).toBe('⏱ 14:32 da o‘zi ketadi.');
+    for (const over of [
+      { state: 'refused', reasons: ['night'], outcome: 'night' },
+      { state: 'stopped', outcome: 'pause' },
+      { state: 'stopped', outcome: 'disarmed' },
+    ] satisfies Partial<AutoCardState>[]) {
+      expect(page(true, over), over.outcome).toBe(withAutoLine(null, auto(over), pending, true));
+      expect(page(true, over), over.outcome).toContain('o‘zingiz qaror qil');
+      expect(page(false, over), over.outcome).toMatch(/^[⏱⏸] O‘zi ketmadi: .+\.$|^⏸ To‘xtatildi\.$|^⏸ O‘zi yuborish o‘chirildi\.$/u);
+      expect(page(false, over), over.outcome).not.toContain('o‘zingiz qaror qil');
+    }
+  });
+
   it('no state (no row, an ineligible one, one migration behind): the line is the draft’s own', () => {
     expect(withAutoLine('x', null, pending, true)).toBe('x');
     expect(withAutoLine(null, undefined, pending, true)).toBeNull();
@@ -191,6 +212,12 @@ describe('the payload the keyboard is drawn from (card `cardExtra`, auto-card `a
       autoBad: false,
       autoCancel: false,
     });
+  });
+
+  it('noEdit is written on every card, said or not: a payload is merged over the last one’s, so a key left out keeps ✏️ off the next draft too (third check, nit 2)', () => {
+    const card = { id: ID, body: 'x', actions: [], blocked: false, live: true, kind: 'reply' };
+    expect(cardExtra(card)).toHaveProperty('noEdit', false);
+    expect(cardExtra({ ...card, noEdit: true })).toHaveProperty('noEdit', true);
   });
 
   it('autoSent once the machine pressed an approved reply, autoBad once he said 👎', () => {
@@ -246,6 +273,17 @@ describe('the keyboard per state (staff-bot `agentButtons`)', () => {
     const today = [['✅ Yuborish', '✏️ O‘zgartirish'], ['❌ Kerak emas', '🙋 Suhbat meniki']];
     expect(labels(buttonsFor('AgentDraft', { ...base, autoAt: null }))).toEqual(today);
     expect(labels(buttonsFor('AgentDraft', base))).toEqual(today);
+  });
+
+  it('a copy that hides the price from its reader (`noEdit`): every state without «✏️ O‘zgartirish», and no row left empty (third check, nit 2)', () => {
+    const blind = { ...base, noEdit: true };
+    const last = ['❌ Kerak emas', '🙋 Suhbat meniki'];
+    expect(labels(buttonsFor('AgentDraft', blind))).toEqual([['✅ Yuborish'], last]);
+    expect(labels(buttonsFor('AgentDraft', { ...blind, autoAt: DUE.toISOString() }))).toEqual([['⏸ To‘xtat', '✅ Hozir yubor'], last]);
+    expect(labels(buttonsFor('AgentDraft', { ...blind, ask: true }))).toEqual([['✍️ Savolga javob'], ['✅ Yuborish'], last]);
+    expect(labels(buttonsFor('AgentDraft', { ...blind, blocked: true }))).toEqual([last]);
+    expect(labels(buttonsFor('AgentDraft', { ...blind, blocked: true, ask: true }))).toEqual([['✍️ Savolga javob'], last]);
+    expect(labels(buttonsFor('AgentDraft', { ...base, noEdit: false }))[0]).toEqual(['✅ Yuborish', '✏️ O‘zgartirish']);
   });
 
   it('a closed card the machine sent: «👎 Xato edi», once — then nothing', () => {

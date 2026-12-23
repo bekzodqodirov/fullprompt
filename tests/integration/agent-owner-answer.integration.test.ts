@@ -102,7 +102,7 @@ import { ANSWER_STATUS_LINE, ANSWER_TAKEN_LINE, FROM_ANSWER_LINE } from '@/modul
 import { pressDueAutos, readAutoConfig, __restoreAutoConfig, type AutoConfig } from '@/modules/wms/agent/auto-send';
 import { readAgentConfig, __forgetAgentFullP1Ready, __pretendAgentFullP1Behind, __restoreAgentConfig, type AgentConfig } from '@/modules/wms/agent/config';
 import { decideDraft, submitOwnText } from '@/modules/wms/agent/decide';
-import { agentSweep, releaseForgottenAnswers } from '@/modules/wms/agent/jobs';
+import { agentSweep, releaseForgottenAnswers, releaseForgottenEdits } from '@/modules/wms/agent/jobs';
 import { ANSWER_CONTACT_WORDS, answerContactWords, ownerPersonalOf } from '@/modules/wms/agent/owner-answer';
 import { __restoreSendCaps, readSendCaps } from '@/modules/wms/agent/send-caps';
 import { markDeleted } from '@/modules/wms/crm/message-flags';
@@ -238,12 +238,12 @@ async function shownAt(draftId: string, at: Date) {
 }
 
 /** The AI's question to him: the customer asked, the model did not know and asked HIM (`needs_owner`). */
-async function question(ask = `Salom, suyuq atir ham olib kelasizlarmi ${TAG}?`) {
+async function question(ask = `Salom, suyuq atir ham olib kelasizlarmi ${TAG}?`, toHim = 'Suyuqlik olamizmi?') {
   const anchor = await inbound(ask);
   const out = await handleInbound(
     { managerUserId: ownerId, peerId: String(PEER), anchorTgMessageId: String(anchor), origin: 'live' },
     {
-      callModel: scripted([compose('Aniqlab aytaman.', { needs_owner: true, owner_question: 'Suyuqlik olamizmi?', category: 'other' })]),
+      callModel: scripted([compose('Aniqlab aytaman.', { needs_owner: true, owner_question: toHim, category: 'other' })]),
       now: () => T0,
     },
   );
@@ -1228,7 +1228,7 @@ describe('the redraft from his answer (spec §2.2)', () => {
     expect(out).toMatchObject({ outcome: 'draft' });
   });
 
-  it('a redraft a forcing rule turns back into a question (the customer asked for rail meanwhile): ✏️ only, and said — never a loop', async () => {
+  it('a redraft a forcing rule turns back into a question (the customer asked for rail meanwhile): ✏️ only — never a loop', async () => {
     const q = await question();
     await agentPress(ownerId, 'j', q.id, undefined);
     await inbound(`Temir yo'l bilan qancha bo'ladi ${TAG}?`);
@@ -1240,12 +1240,26 @@ describe('the redraft from his answer (spec §2.2)', () => {
     const r = await draftOf((out as { draftId: string }).draftId);
     expect(r.needsOwner).toBe(true);
     expect(r.policy).toMatchObject({ forcedQuestion: 'rail' });
-    expect((r.policy as { notes: string[] }).notes).toContain(ANSWER_STILL_HIS);
+    // His answer was to ANOTHER question, and it is in the reply: the card asks him for rail's price in the rule's own
+    // words, and never that the AI will not write what he answered (third check, R3).
+    expect((r.policy as { notes: string[] }).notes).not.toContain(ANSWER_STILL_HIS);
+    expect(r.proposedBody).toContain('suyuq yuk olmaymiz');
+    expect(r.ownerQuestion).toMatch(/temir yo/iu);
     const [card] = await cardRows(r.id);
     expect((card!.payload as { ask?: unknown }).ask).toBe(false);
     expect((await verdictOf(r.id))!.eligible).toBe(false);
     const press = await agentPress(ownerId, 'j', r.id, undefined);
     expect(press.arm).toBeUndefined();
+  });
+
+  it('…and an answer to the rule’s own question — rail’s price — is told so: the AI does not write it, his ✏️ does', async () => {
+    const q = await question(`Temir yo'l bilan olib kelasizlarmi ${TAG}?`, 'Mijoz poyezdda jo‘natmoqchi, narxi qancha bo‘ladi?');
+    // A card written before the rule left its mark has a ✍️ on it (one from before the deploy that brought the mark).
+    await db.update(agentDrafts).set({ policy: sql`${agentDrafts.policy} - 'forcedQuestion'` }).where(eq(agentDrafts.id, q.id));
+    const out = await redraft(await answered(q.id, 'Ha, olib kelamiz'), `Ha, temir yo'l bilan ham olib kelamiz ${TAG}.`);
+    const r = await draftOf((out as { draftId: string }).draftId);
+    expect(r.policy).toMatchObject({ forcedQuestion: 'rail' });
+    expect((r.policy as { notes: string[] }).notes).toContain(ANSWER_STILL_HIS);
   });
 
   it('a ✅ on the answered card sends the card’s words, never his answer — and the worker then writes nothing', async () => {
@@ -1483,6 +1497,42 @@ describe('the sweep hands back a ✍️ nothing will come of (spec §2.2)', () =
     expect(await releaseForgottenAnswers(new Date(Date.now() + 16 * 60_000))).toBe(1);
     expect((await draftOf(q.id)).status).toBe('pending');
     expect((await notices()).some((n) => n.text.includes('ish to‘xtab qoldi') && n.text.includes('«Ha, suyuqlik olmaymiz»'))).toBe(true);
+  });
+});
+
+describe('the sweep hands back a ✏️ nobody finished (review of the fixes, F3)', () => {
+  it('inside its half hour it is left alone; after it the reply waits for him again and the line that stood down is asked again', async () => {
+    const q = await question();
+    await agentPress(ownerId, 'e', q.id, undefined);
+    const next = await inbound(`Va qachon jo'natasiz ${TAG}?`);
+    await handleInbound(
+      { managerUserId: ownerId, peerId: String(PEER), anchorTgMessageId: String(next), origin: 'live' },
+      { callModel: scripted([compose(`Tez orada ${TAG}.`)]), now: () => T0 },
+    );
+    const asked = () => queued.jobs.filter((j) => j.name === JOB_AGENT_INBOUND && (j.data as { peerId: string }).peerId === String(PEER));
+    queued.jobs.length = 0;
+    await withModelKey(() => releaseForgottenEdits(new Date(Date.now() + 29 * 60_000)));
+    expect([(await draftOf(q.id)).status, asked().length]).toEqual(['editing', 0]);
+
+    await withModelKey(() => releaseForgottenEdits(new Date(Date.now() + 31 * 60_000)));
+    const back = await draftOf(q.id);
+    expect(back.status).toBe('pending');
+    expect(back.policy).not.toHaveProperty('editing');
+    expect(asked()).toHaveLength(1);
+    expect(asked()[0]!.data).toMatchObject({ anchorTgMessageId: String(next), origin: 'redraft' });
+  });
+
+  it('a ✏️ from before the mark ends half an hour after it was last touched', async () => {
+    const q = await question();
+    const touched = new Date();
+    await db
+      .update(agentDrafts)
+      .set({ status: 'editing', updatedAt: touched, policy: sql`${agentDrafts.policy} - 'editing' - 'answering'` })
+      .where(eq(agentDrafts.id, q.id));
+    await releaseForgottenEdits(new Date(touched.getTime() + 29 * 60_000));
+    expect((await draftOf(q.id)).status).toBe('editing');
+    await releaseForgottenEdits(new Date(touched.getTime() + 30 * 60_000));
+    expect((await draftOf(q.id)).status).toBe('pending');
   });
 });
 

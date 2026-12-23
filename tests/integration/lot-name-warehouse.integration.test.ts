@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import ExcelJS from 'exceljs';
 import { randomUUID } from 'node:crypto';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -33,7 +33,7 @@ vi.mock('@/modules/platform/auth/session', async (original) => ({
   ...(await original<typeof import('@/modules/platform/auth/session')>()),
   requestMeta: async () => ({ ip: null, userAgent: 'lot-name-warehouse.integration' }),
 }));
-// The three routes below ask for their person through these two; everything
+// The four routes below ask for their person through these two; everything
 // else the module exports stays real.
 vi.mock('@/modules/platform/rbac/authorize', async (original) => {
   const real = await original<typeof import('@/modules/platform/rbac/authorize')>();
@@ -79,6 +79,7 @@ import {
 } from '@/modules/platform/db/schema';
 import { GET as stockXlsx } from '@/app/api/reports/stock/route';
 import { GET as issueList } from '@/app/api/issue/list/route';
+import { GET as issuePartiesRoute } from '@/app/api/issue/parties/route';
 import { GET as cratableBoxes } from '@/app/api/crates/boxes/route';
 import { audienceChats } from '@/modules/platform/broadcast/service';
 import { batchLots } from '@/modules/wms/batches/lots';
@@ -98,6 +99,8 @@ const RUN = String(Date.now()).slice(-6);
 /** The client's code — «PA123456-A» is the lot as the warehouse says it aloud. */
 const CODE = `PA${RUN}`;
 const ZH_K = `键盘P2A${RUN}`;
+/** …and the tarkib's own Chinese name (0155), which every list prints instead. */
+const TZH_K = `机械键盘P2A${RUN}`;
 const ZH_P = `鼠标垫P2A${RUN}`;
 /** What the warehouse typed for the composed lot: no word of it is in the tarkib. */
 const OWN_K = `складское имя ${RUN}`;
@@ -120,7 +123,6 @@ const person = () => ({
   id: actorId,
   permissions: new Set(['plans.manage', 'scan.issue', 'crates.manage']),
   roles: [] as string[],
-  roleGrants: new Map<string, Set<string>>(),
   warehouseScoped: false,
   warehouseIds: [] as string[],
 });
@@ -267,6 +269,7 @@ beforeAll(async () => {
   await db
     .insert(lotCompositionLines)
     .values(LINES.map((name, i) => ({ lotId: lot.K, seq: i + 1, name, weightKg: '20.000', volumeM3: '0.2000' })));
+  await db.execute(sql`UPDATE lot_composition_lines SET name_zh = ${TZH_K}, name_zh_source = 'ai' WHERE lot_id = ${lot.K!}::uuid AND seq = 1`);
 
   // A plan out of the origin with a line for each lot's shelf cartons.
   const [p] = await db
@@ -319,7 +322,7 @@ afterAll(async () => {
 describe('the lists print the tarkib’s name; a lot with no tarkib keeps its own', () => {
   it('the plan editor’s shelf list (plannableStock) and its road half (roadStock)', async () => {
     const shelf = await plannableStock(wh.origin);
-    expect(of(shelf.lots, 'lotId', lot.K)).toMatchObject({ productNameZh: ZH_K, productNameRu: LABEL, available: 2 });
+    expect(of(shelf.lots, 'lotId', lot.K)).toMatchObject({ productNameZh: TZH_K, productNameRu: LABEL, available: 2 });
     expect(of(shelf.lots, 'lotId', lot.P)).toMatchObject({ productNameZh: ZH_P, productNameRu: OWN_P, available: 2 });
     const road = await roadStock(wh.dest);
     expect(of(road.lots, 'lotId', lot.K)).toMatchObject({ productNameRu: LABEL });
@@ -369,7 +372,7 @@ describe('the lists print the tarkib’s name; a lot with no tarkib keeps its ow
 
   it('the count-accept panel (countAcceptPanel): the Chinese name beside the SHOWN Russian one', async () => {
     const panel = await countAcceptPanel(truck.road);
-    expect(of(panel.lots, 'lotId', lot.K)).toMatchObject({ product: ZH_K, productRu: LABEL, awaiting: 2 });
+    expect(of(panel.lots, 'lotId', lot.K)).toMatchObject({ product: TZH_K, productRu: LABEL, awaiting: 2 });
   });
 
   it('the unload’s missing-lot lines (missingLotLines), inside a transaction', async () => {
@@ -410,35 +413,58 @@ describe('the lists print the tarkib’s name; a lot with no tarkib keeps its ow
 
   it('the Ostatka XLSX, through the route the download really runs', async () => {
     // Plain text, the whole name: no clip in a sheet's cell.
-    expect(await ostatkaProducts()).toEqual([`${ZH_K} (${LABEL})`, `${ZH_P} (${OWN_P})`].sort());
+    expect(await ostatkaProducts()).toEqual([`${TZH_K} (${LABEL})`, `${ZH_P} (${OWN_P})`].sort());
   });
 
-  it('the handover screen’s boxes and the crate builder’s (their two routes)', async () => {
-    const names = async (res: Response) => {
-      expect(res.status).toBe(200);
-      const body = (await res.json()) as { boxes: { lotId: string; productNameRu: string | null }[] };
-      return {
-        K: new Set(body.boxes.filter((b) => b.lotId === lot.K).map((b) => b.productNameRu)),
-        P: new Set(body.boxes.filter((b) => b.lotId === lot.P).map((b) => b.productNameRu)),
-      };
-    };
-    const query = `warehouseId=${wh.origin}&clientId=${clientId}`;
-    const issue = await asPerson(async () => names(await issueList(new Request(`http://local/api/issue/list?${query}`))));
-    expect(issue).toEqual({ K: new Set([LABEL]), P: new Set([OWN_P]) });
-    const crate = await asPerson(async () => names(await cratableBoxes(new Request(`http://local/api/crates/boxes?${query}`))));
-    expect(crate).toEqual({ K: new Set([LABEL]), P: new Set([OWN_P]) });
+  it('the handover counter’s lines — the waiting list and the opened person — and the crate builder’s boxes (their three routes)', async () => {
+    const said = (rows: { lotId: string; ru: string | null }[]) => ({
+      K: new Set(rows.filter((row) => row.lotId === lot.K).map((row) => row.ru)),
+      P: new Set(rows.filter((row) => row.lotId === lot.P).map((row) => row.ru)),
+    });
+    const ask = <T,>(get: (request: Request) => Promise<Response>, path: string) =>
+      asPerson(async () => {
+        const res = await get(new Request(`http://local/api/${path}`));
+        expect(res.status).toBe(200);
+        return (await res.json()) as T;
+      });
+    interface Line {
+      lotId: string;
+      ru: string | null;
+    }
+    const both = { K: new Set([LABEL]), P: new Set([OWN_P]) };
+
+    const waiting = await ask<{ parties: { codes: { clientId: string; lines: Line[] }[] }[] }>(
+      issuePartiesRoute,
+      `issue/parties?warehouseId=${wh.origin}`,
+    );
+    const codes = waiting.parties.flatMap((party) => party.codes).filter((code) => code.clientId === clientId);
+    expect(codes).toHaveLength(1);
+    expect(said(codes[0]!.lines)).toEqual(both);
+
+    const person = await ask<{ codes: { clientId: string; lines: Line[] }[] }>(
+      issueList,
+      `issue/list?warehouseId=${wh.origin}&clientIds=${clientId}`,
+    );
+    expect(person.codes.map((code) => code.clientId)).toEqual([clientId]);
+    expect(said(person.codes[0]!.lines)).toEqual(both);
+
+    const crate = await ask<{ boxes: { lotId: string; productNameRu: string | null }[] }>(
+      cratableBoxes,
+      `crates/boxes?warehouseId=${wh.origin}&clientId=${clientId}`,
+    );
+    expect(said(crate.boxes.map((box) => ({ lotId: box.lotId, ru: box.productNameRu })))).toEqual(both);
   });
 
   it('⌘K: a lot found by its code-letter and by its goods reads like the row it leads to', async () => {
     const seeker: SearchActor = person();
     const byCode = await globalSearch(seeker, `${CODE}-a`);
     expect(byCode).toEqual([
-      { kind: 'lot', id: lot.K, code: `${CODE}-A`, label: `${ZH_K} · ${LABEL}`, href: `/stock?lot=${lot.K}` },
+      { kind: 'lot', id: lot.K, code: `${CODE}-A`, label: `${TZH_K} · ${LABEL}`, href: `/stock?lot=${lot.K}` },
     ]);
     const plain = await globalSearch(seeker, `${CODE}-B`);
     expect(plain.map((hit) => hit.label)).toEqual([`${ZH_P} · ${OWN_P}`]);
     const byGoods = (await globalSearch(seeker, ZH_K)).filter((hit) => hit.kind === 'lot');
-    expect(byGoods.map((hit) => [hit.id, hit.label])).toEqual([[lot.K, `${ZH_K} · ${LABEL}`]]);
+    expect(byGoods.map((hit) => [hit.id, hit.label])).toEqual([[lot.K, `${TZH_K} · ${LABEL}`]]);
   });
 
   it('…and the stored name of neither lot moved', async () => {

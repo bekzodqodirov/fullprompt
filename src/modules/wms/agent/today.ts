@@ -149,7 +149,9 @@ const OUTBOX_WENT = ['sent', 'unknown'] as const;
  * and `startedAt` are SQL expressions in the caller's row: a bound value, or a column of its own.
  *
  * A message belongs to the day it LEAVES the account — the send step's own rule (outbox-store `chatFacts`): one that
- * went today counts whenever it was approved, and one still waiting counts now, because it can only go today or later.
+ * went today counts whenever it was approved, and one still waiting counts now, because it may go at any moment. Except
+ * a reply held for a morning that is not this day's (`release_at`): between 22:00 and midnight it was counted in both
+ * days, and a ✅ refused «chegara tugadi» at 23:00 passed after midnight. Its parked parts go with its first message.
  * Counted by the day it was QUEUED, the replies the night held (approved in the evening, sent at 08:30) were in the
  * step's day and not in this one, so a ✅ could take in a two-message reply the step had room for only half of
  * (review SEND-1).
@@ -157,10 +159,13 @@ const OUTBOX_WENT = ['sent', 'unknown'] as const;
 export function agentSendsSinceSql(manager: SQL, dayStartIso: string): SQL<number> {
   return sql<number>`(SELECT count(*)::int FROM agent_outbox ao
      WHERE ao.manager_user_id = ${manager}
-       AND (ao.status IN (${sql.join(
+       AND ((ao.status IN (${sql.join(
          OUTBOX_UNSETTLED.map((s) => sql`${s}`),
          sql`, `,
-       )})
+       )}) AND NOT EXISTS (
+           SELECT 1 FROM agent_outbox held
+            WHERE held.draft_id = ao.draft_id AND held.status = 'agent'
+              AND held.release_at >= ${dayStartIso}::timestamptz + interval '24 hours'))
          OR (ao.status IN (${sql.join(
            OUTBOX_WENT.map((s) => sql`${s}`),
            sql`, `,

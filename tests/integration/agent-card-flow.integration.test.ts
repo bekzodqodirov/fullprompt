@@ -102,6 +102,7 @@ import { JOB_AGENT_INBOUND, type AgentInboundJob } from '@/modules/wms/agent/que
 import { AGENT_LIMITS } from '@/modules/wms/agent/limits';
 import { CANCELLED_BY_HOLDER } from '@/modules/wms/agent/web-thread';
 import { handleInbound } from '@/modules/wms/agent/run';
+import { BEING_READ_MS } from '@/modules/wms/agent/waiting-reply';
 import { agentAutoCategoriesAction, agentAutoPerDayAction, agentDecideAction, agentSendCapsAction } from '@/modules/wms/agent/web-actions';
 import { AUTO_PER_DAY_MAX, readAutoConfig, __restoreAutoConfig } from '@/modules/wms/agent/auto-send';
 import { SEND_CAP_BOUNDS, readSendCaps, __restoreSendCaps } from '@/modules/wms/agent/send-caps';
@@ -329,6 +330,9 @@ async function withModelKey<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 /** The customer's newer line, `agoMs` old (after the anchor, a minute old, by default — as the customer wrote it). */
+/** Older than the minutes a ✅ waits for the run that reads a newer line — before them it answers «being_read». */
+const PAST_READING_MS = BEING_READ_MS + 30_000;
+
 async function newerLine(me: Owner, agoMs = 30_000): Promise<bigint> {
   const newer = BigInt(nextMsg());
   await db.insert(tgMessages).values({
@@ -989,7 +993,8 @@ describe('the press promises only the card that is coming, and asks as itself (r
 
   it('the newer message’s run began BEFORE this draft was written (a hand-back lands on its own worker) and is still in its model call: that run is the card — no second bill', async () => {
     const me = await owner();
-    const newer = await newerLine(me);
+    // Past the minutes a press waits for the line to be read (third check, R1 — `BEING_READ_MS`): the press speaks again.
+    const newer = await newerLine(me, PAST_READING_MS);
     await db.insert(agentRuns).values({
       managerUserId: me.id,
       peerId: me.peer,
@@ -1335,7 +1340,7 @@ describe('the press promises only the card that is coming, and asks as itself (r
   it('…and an errored first look the sweep would retry, on a chat at its cap, is no card either — the retry is refused the same way', async () => {
     const me = await owner();
     const a = await draftFor(me);
-    const newer = await newerLine(me);
+    const newer = await newerLine(me, PAST_READING_MS);
     await db.insert(agentRuns).values({
       managerUserId: me.id,
       peerId: me.peer,
@@ -1382,7 +1387,7 @@ describe('the press promises only the card that is coming, and asks as itself (r
   it('an errored first look the sweep will retry is the card too — promised, and not asked a second time beside the retry', async () => {
     const me = await owner();
     const a = await draftFor(me);
-    const newer = await newerLine(me);
+    const newer = await newerLine(me, PAST_READING_MS);
     await db.insert(agentRuns).values({
       managerUserId: me.id,
       peerId: me.peer,
@@ -1468,7 +1473,7 @@ describe('the confirmation names what its ✅ also does (review of C9)', () => {
     await h.handle(tg.callback(me.chat, nextMsg(), `ag:e:${draftId}`));
     const m = h.mark();
     await h.handle(tg.text(me.chat, `Yukingiz necha kub? ${STAMP}`));
-    const expected = ownTextPlaced([{ type: 'mute', reason: 'conversation_closed' }] as never);
+    const expected = ownTextPlaced([{ type: 'mute', reason: 'conversation_closed' }] as never, 'all');
     expect(expected).toContain('➕ 🔕 Bu chatda AI o‘chiriladi');
     const answer = h.since(m).api.find((c) => c.method === 'sendMessage' && c.payload.text === expected);
     expect(answer, 'the confirmation with the mute named').toBeDefined();
@@ -1672,10 +1677,11 @@ describe('a wrong NUMBER on the settings page is said as a number (review of 014
 
   it('the two forms hand their bounds to the refusal’s words (agent-ui wire)', () => {
     const ui = readFileSync('src/app/(protected)/suhbatlar/ai/agent-ui.tsx', 'utf8');
-    // The hook hands what it was given to the translator — a sentence with «{max}» and no value throws at render.
+    // The hook hands what it was given to the translator — a sentence with «{max}» and no value throws at render —
+    // and the name a refusal carries of its own («{name}», whose words the card holds).
     const hook = ui.slice(ui.indexOf('function useAction('), ui.indexOf('function Feedback('));
     expect(hook).toMatch(/function useAction\(errorValues\?: Record<string, number>\)/u);
-    expect(hook).toMatch(/t\(errorKey\(res\.error\) as 'errors\.unknown', errorValues\)/u);
+    expect(hook).toMatch(/t\(errorKey\(res\.error\) as 'errors\.unknown', \{ \.\.\.errorValues, name: res\.name \?\? '—' \}\)/u);
     const perDay = ui.slice(ui.indexOf('export function AutoPerDayForm'), ui.indexOf('export function SendCapsForm'));
     expect(perDay).toMatch(/useAction\(\{ max \}\)/u);
     const caps = ui.slice(ui.indexOf('export function SendCapsForm'), ui.indexOf('export function TariffConfirmButton'));

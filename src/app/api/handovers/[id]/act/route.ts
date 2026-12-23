@@ -4,6 +4,8 @@ import { handovers } from '@/modules/platform/db/schema';
 import { AuthError, requireActor } from '@/modules/platform/rbac/authorize';
 import { mayReadHandoverAct } from '@/modules/wms/issue/act-door';
 import { buildHandoverAct } from '@/modules/wms/documents/handover-act';
+import { contentDisposition } from '@/modules/platform/files/disposition';
+import { handoverActFileName } from '@/modules/wms/documents/file-name';
 
 /**
  * Handover act PDF (optional per issue, spec 6.7).
@@ -41,7 +43,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   return new Response(new Uint8Array(pdf), {
     headers: {
       'content-type': 'application/pdf',
-      'content-disposition': 'inline; filename="handover-act.pdf"',
+      'content-disposition': contentDisposition(await handoverActFileName(id), true),
     },
   });
 }

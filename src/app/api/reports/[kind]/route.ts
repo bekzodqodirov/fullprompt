@@ -17,6 +17,8 @@ import {
 import { tashkentDay } from '@/modules/platform/time/tashkent';
 import { readJournalWindow, UNCLAIMED_KEY } from '@/modules/wms/reports/queries';
 import { reportBaseIds, reportScope, warehouseOptions } from '@/modules/wms/reports/report-scope';
+import { contentDisposition, documentFileName } from '@/modules/platform/files/disposition';
+import { clientCodeOf } from '@/modules/wms/documents/file-name';
 
 const kindSchema = z.enum([
   'landed-cost',
@@ -141,7 +143,17 @@ export async function GET(request: Request, { params }: { params: Promise<{ kind
   return new Response(new Uint8Array(xlsx), {
     headers: {
       'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      'content-disposition': `attachment; filename="${kind.data}-${tashkentDay()}.xlsx"`,
+      'content-disposition': contentDisposition(
+        // One client's history says whose; the other reports are the company's.
+        documentFileName(
+          [
+            kind.data === 'client-history' && clientId.success ? await clientCodeOf(clientId.data) : null,
+            `${kind.data}-${tashkentDay()}`,
+          ],
+          'xlsx',
+        ),
+        false,
+      ),
     },
   });
 }

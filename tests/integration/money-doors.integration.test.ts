@@ -36,8 +36,7 @@ import { payUpsale, setUpsaleCategory } from '@/modules/wms/calc/upsale-service'
 import { createDeal, deferPayment } from '@/modules/wms/deals/service';
 import { latestTxDate } from '@/modules/wms/finance/dates';
 import { addTransaction, deferredBalanceUsd, voidTransaction } from '@/modules/wms/finance/service';
-import { blockingDebtUsd } from '@/modules/wms/issue/approvals';
-import { issueBoxes } from '@/modules/wms/issue/service';
+import { counterDebt } from '@/modules/wms/issue/counter';
 import {
   addPartnerTx,
   firmDebtVoidRefusal,
@@ -49,7 +48,9 @@ import {
 } from '@/modules/wms/partners/service';
 import { recordSettlement } from '@/modules/wms/partners/settlement';
 import { payRecurring } from '@/modules/wms/accounting/recurring';
+import { issueBoxes } from '../fixtures/issue';
 import { wholeLedger } from '../fixtures/money-actor';
+import { pinUpsaleShare } from '../fixtures/upsale-share';
 
 /**
  * The finance audit's money DOORS, proven through the services they call
@@ -70,7 +71,7 @@ let actorId: string;
 const ctx = () => ({ actorId });
 let clientId: string;
 let otherClientId: string;
-/** U30's own client: its gate arithmetic must see no other test's money. */
+/** U30's own client: its debt arithmetic must see no other test's money. */
 let deferClientId: string;
 let cashCategoryId: string;
 let nonCashCategoryId: string;
@@ -85,6 +86,7 @@ const templates: string[] = [];
 const retiredCategories: { id: string; name: string; cash: boolean }[] = [];
 const madeCosts: string[] = [];
 const madeBatches: string[] = [];
+const madeReceipts: string[] = [];
 let upsaleSetting: unknown;
 
 async function mintTill(label: string, currency: string, openingBalance = 0) {
@@ -97,7 +99,9 @@ async function mintTill(label: string, currency: string, openingBalance = 0) {
   return row.id;
 }
 
+let restoreShare: () => Promise<void> = async () => {};
 beforeAll(async () => {
+  restoreShare = await pinUpsaleShare(100);
   actorId = (await db.select().from(users).limit(1))[0]!.id;
   upsaleSetting = await getSetting('upsale_expense_category_id');
   const [a, b, c] = await db
@@ -122,6 +126,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  await restoreShare();
   try {
     for (const id of liveClientTx) {
       await voidTransaction(id, 'money-doors tozalash', ctx(), { mayMoveTill: true }).catch(() => undefined);
@@ -150,6 +155,25 @@ afterAll(async () => {
     for (const id of madeBatches) await db.update(batches).set({ status: 'cancelled' }).where(eq(batches.id, id));
     for (const category of retiredCategories) {
       await saveCategory({ ...category, sortOrder: 900, active: false }, ctx()).catch(() => undefined);
+    }
+    // The walk-in stood at a SHARED warehouse and was handed out today: left
+    // behind, it is a row in that counter's «Bugun berilgan» for every later
+    // spec (#154).
+    for (const id of madeReceipts) {
+      const lots = sql`(SELECT rl.id FROM receipt_lots rl WHERE rl.receipt_id = ${id}::uuid)`;
+      const cartons = sql`(SELECT b.id FROM boxes b WHERE b.lot_id IN ${lots})`;
+      const gone = (await db.execute(sql`
+        SELECT DISTINCT m.ref_id::text AS id FROM box_movements m
+         WHERE m.ref_type = 'handover' AND m.box_id IN ${cartons}`)) as unknown as { id: string }[];
+      await db.execute(sql`DELETE FROM scan_events WHERE box_id IN ${cartons}`);
+      await db.execute(sql`DELETE FROM box_movements WHERE box_id IN ${cartons}`);
+      for (const handover of gone) {
+        await db.execute(sql`DELETE FROM events WHERE entity_type = 'handover' AND entity_id = ${handover.id}::uuid`);
+        await db.execute(sql`DELETE FROM handovers WHERE id = ${handover.id}::uuid`);
+      }
+      await db.execute(sql`DELETE FROM boxes WHERE lot_id IN ${lots}`);
+      await db.execute(sql`DELETE FROM receipt_lots WHERE receipt_id = ${id}::uuid`);
+      await db.delete(receipts).where(eq(receipts.id, id));
     }
     await setPartnerActive(partnerId, false, ctx()).catch(() => undefined);
     await setSetting('upsale_expense_category_id', upsaleSetting ?? '', actorId);
@@ -596,6 +620,8 @@ describe('U30 — a settlement can name the deferred job it pays', () => {
     liveClientTx.push(deferredCharge.id, otherDebt.id);
     await deferPayment(dealId, { reason: 'hammasi kelganda', untilAllArrived: true }, ctx(), wholeLedger(actorId));
     expect(await deferredBalanceUsd(deferClientId)).toBeCloseTo(1000, 2);
+    // What the counter prints: $500 in red, and the thousand he was given time for beside it, muted.
+    expect(await counterDebt(deferClientId)).toEqual({ debtUsd: 500, deferredUsd: 1000 });
 
     const settled = await recordSettlement(
       {
@@ -618,19 +644,19 @@ describe('U30 — a settlement can name the deferred job it pays', () => {
       .from(clientTransactions)
       .where(eq(clientTransactions.id, settled.clientTxId));
     expect(row?.dealId).toBe(dealId);
-    // The job is paid; the $500 is genuinely owed and the gate must see it.
+    // The job is paid; the $500 is genuinely owed and no «muddat» excuses it.
     expect(await deferredBalanceUsd(deferClientId)).toBeCloseTo(0, 2);
-    expect(await blockingDebtUsd(deferClientId)).toBeCloseTo(500, 2);
-    // A REAL issuable box. The handover validates its boxes before it asks
-    // the approval question since 0104 (the price question is about those
-    // boxes), so a random id now answers box_not_found first. A walk-in —
-    // received straight onto this shelf, no landing by any truck of ours — is
-    // never gated for price, so debt_block stays the only refusal it can meet
-    // and this remains a test of the deferral netting.
+    expect((await counterDebt(deferClientId)).debtUsd).toBeCloseTo(500, 2);
+    // …and the handover stores exactly that (0114): the register «Qarzga
+    // berilgan yuklar» lists the $500, where a settlement that did not name
+    // the job left $1000 of «muddat» standing over $500 of debt and the
+    // register listed nothing. A walk-in carton, so nothing about a truck or a
+    // price is in the way of the figure.
     const [walkIn] = await db
       .insert(receipts)
       .values({ warehouseId, clientId: deferClientId, status: 'confirmed', createdBy: actorId })
       .returning({ id: receipts.id });
+    madeReceipts.push(walkIn!.id);
     const [walkInLot] = await db
       .insert(receiptLots)
       .values({ receiptId: walkIn!.id, seq: 1, productNameZh: '步入', boxCount: 1, totalWeightKg: '5', totalVolumeM3: '0.05' })
@@ -639,22 +665,16 @@ describe('U30 — a settlement can name the deferred job it pays', () => {
       .insert(boxes)
       .values({ lotId: walkInLot!.id, shortCode: `UW${SUFFIX}`.slice(0, 20), seqInLot: 1, status: 'in_stock', currentWarehouseId: warehouseId })
       .returning({ id: boxes.id });
-    await expect(
-      issueBoxes(
-        {
-          handoverId: uuidv4(),
-          clientId: deferClientId,
-          warehouseId,
-          boxIds: [walkInBox!.id],
-          personName: 'Test Person',
-          personPhone: '+998901112233',
-          debtOk: false,
-          note: '',
-        },
-        ctx(),
-        wholeLedger(actorId),
-      ),
-    ).rejects.toMatchObject({ code: 'debt_block' });
+    const handover = await issueBoxes(
+      { clientId: deferClientId, warehouseId, boxIds: [walkInBox!.id], personName: 'Test Person' },
+      ctx(),
+    );
+    expect(handover).toMatchObject({
+      owedUsd: '500.00',
+      blockingUsd: '500.00',
+      deferredUsd: '0.00',
+      deferrals: null,
+    });
   });
 
   it("another client's deal is refused before anything is written", async () => {

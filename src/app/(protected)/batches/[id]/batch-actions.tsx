@@ -23,6 +23,7 @@ export function BatchActions({
   canDepart,
   canCancel,
   taxRefund = null,
+  uninvoiced = null,
 }: {
   batchId: string;
   /**
@@ -41,6 +42,8 @@ export function BatchActions({
    * leave China.
    */
   taxRefund?: { count: number; line: string | null } | null;
+  /** The prixods whose client gives his own invoice and has not yet (0155) — said in the depart confirm. */
+  uninvoiced?: string | null;
 }) {
   const t = useTranslations('batches');
   const ttr = useTranslations('taxRefundTruck');
@@ -69,7 +72,8 @@ export function BatchActions({
         const roadMissed = res.roadMissed ?? 0;
         setSummary(
           t('finishSummary', { loaded: res.loaded ?? 0, short: res.shortLoaded ?? 0 }) +
-            (roadMissed > 0 ? ` · ${t('finishSummaryRoad', { n: roadMissed })}` : ''),
+            (roadMissed > 0 ? ` · ${t('finishSummaryRoad', { n: roadMissed })}` : '') +
+            (res.factoryMissed ? ` · ${t('finishSummaryFactory', { cargo: res.factoryMissed })}` : ''),
         );
         router.refresh();
       } else if (res.error === 'qrless_uncounted') {
@@ -92,7 +96,8 @@ export function BatchActions({
     let moved = false;
     for (let round = 0; round < 5; round += 1) {
       const sentence = asked?.line ? `\n\n${moved ? `${ttr('moved')} ` : ''}${asked.line}` : '';
-      if (!window.confirm(`${t('departConfirm')}${sentence}`)) return;
+      const missing = uninvoiced ? `\n\n${uninvoiced}` : '';
+      if (!window.confirm(`${t('departConfirm')}${sentence}${missing}`)) return;
       setPending(true);
       setError(null);
       try {

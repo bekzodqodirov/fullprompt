@@ -32,7 +32,7 @@ import { reachOf, type Reach } from '../notifications/staff';
 import type { DraftFile } from './task-draft';
 import { DAY_BUTTONS } from '../tasks/digest';
 import { logger } from '../logger';
-import { approvalVerdictLine, notificationLabels, textLocaleOf } from '../notifications/labels';
+import { notificationLabels, textLocaleOf } from '../notifications/labels';
 import {
   arrivalWantsHisob,
   isReceiptArrival,
@@ -878,14 +878,6 @@ export function buttonsFor(type: string, payload: Record<string, unknown>): BotB
   }
   const agentRows = agentButtons(type, payload);
   if (agentRows) return agentRows;
-  if (type === 'DebtApprovalRequested' && typeof payload.approvalId === 'string') {
-    return [
-      [
-        { text: '✅ Ruxsat', callback_data: `a:1:${payload.approvalId}` },
-        { text: '⛔ Yo‘q', callback_data: `a:0:${payload.approvalId}` },
-      ],
-    ];
-  }
   // An advert lead (0113): the one press that says «I reached them» from a
   // phone the system cannot see — a personal Telegram, a call with no app.
   if (type === 'InboundLeadArrived' && typeof payload.leadId === 'string') {
@@ -991,21 +983,25 @@ function agentButtons(type: string, payload: Record<string, unknown>): BotButton
     const digest = typeof payload.digest === 'string' && /^[0-9a-f]{8}$/.test(payload.digest) ? payload.digest : null;
     const send = payload.blocked !== true && digest ? digest : null;
     const lastRow: BotButton[] = [{ text: '❌ Kerak emas', callback_data: `ag:r:${id}` }, { text: '🙋 Suhbat meniki', callback_data: `ag:h:${id}` }];
+    // His own word for it (2026-10-29): «O‘zim yozaman» read as «I will answer the customer myself». Not on a copy that
+    // hides the price from its reader (payload `noEdit`, stage 1b): that press is only ever refused, as on the page.
+    const edit: BotButton[] = payload.noEdit === true ? [] : [{ text: '✏️ O‘zgartirish', callback_data: `ag:e:${id}` }];
+    // Such a copy of a blocked card has nothing for its first row: a row with no button in it is not sent.
+    const drawn = (rows: BotButton[][]) => rows.filter((r) => r.length > 0);
     // «O'zi yuborish» counting down (0145, payload `autoAt`): ⏸ first — the press that keeps the reply his —
     // then the same ✅ with its digest, named for what it does now. A card with no ✅ never counts down.
     if (typeof payload.autoAt === 'string' && payload.autoAt !== '') {
       const first: BotButton[] = [{ text: '⏸ To‘xtat', callback_data: `ag:a:${id}` }];
       if (send) first.push({ text: '✅ Hozir yubor', callback_data: `ag:s:${id}:${send}` });
-      return [first, [{ text: '✏️ O‘zgartirish', callback_data: `ag:e:${id}` }], ...teach, lastRow];
+      return drawn([first, edit, ...teach, lastRow]);
     }
     const first: BotButton[] = [];
     if (send) first.push({ text: '✅ Yuborish', callback_data: `ag:s:${id}:${send}` });
-    // His own word for it (2026-10-29): «O‘zim yozaman» read as «I will answer the customer myself».
-    first.push({ text: '✏️ O‘zgartirish', callback_data: `ag:e:${id}` });
+    first.push(...edit);
     // A question the AI raised itself (payload `ask`, spec SPEC-P1-v2 §2.2): he answers the FACT and the AI writes
     // the customer's words — never under a question a forcing rule put to him (rail's price, the flight's address).
-    if (payload.ask === true) return [[{ text: '✍️ Savolga javob', callback_data: `ag:j:${id}` }], first, ...teach, lastRow];
-    return [first, ...teach, lastRow];
+    if (payload.ask === true) return drawn([[{ text: '✍️ Savolga javob', callback_data: `ag:j:${id}` }], first, ...teach, lastRow]);
+    return drawn([first, ...teach, lastRow]);
   }
   // The AI's question to a person (stage 1b P2, `agent/case-card.ts`): «✍️ Javob yozish» arms the one-text wait his
   // answer arrives in, «🙋 Suhbat meniki» takes the chat — both only while the case waits (payload `live`); an
@@ -2056,87 +2052,26 @@ export async function refusalFor(taskId: string, result: Exclude<BotTaskResult, 
   }
 }
 
-/**
- * How a request stands, in the words its deciders read — for the button that
- * was pressed on it. Null while it is still pending (or not found).
- */
-export async function approvalOutcomeLine(
-  approvalId: string,
-  locale?: string | null,
-): Promise<string | null> {
-  const { approvalVerdict } = await import('../../wms/issue/approvals');
-  const verdict = await approvalVerdict(approvalId);
-  if (!verdict) return null;
-  return approvalVerdictLine(verdict, locale);
-}
+/** What an old «✅ Ruxsat / ⛔ Yo‘q» is answered with: the ban it asked about is gone (2026-12-22). */
+export const NO_APPROVAL_NEEDED = 'Endi ruxsat kerak emas — yuk ruxsatsiz beriladi';
 
 /**
- * The approval message a decider pressed, settled in place (round C): its
- * text, the verdict under it, the «Ruxsat / Yo‘q» gone and the link kept.
- * Done on `already_decided` too — that press is exactly the one that proves a
- * stale copy was still asking.
+ * An old permission request a decider pressed: its text, the sentence under
+ * it, and no buttons left. Whoever presses and whatever became of the request
+ * — nothing is decided any more, so nothing is looked up. The link goes too:
+ * the page it opened is gone.
  */
-export async function settlePressedApproval(
+export async function settleRetiredApproval(
   chatId: bigint,
-  pressed: { messageId: number; text: string; markup: unknown },
-  approvalId: string,
-  locale?: string | null,
+  pressed: { messageId: number; text: string },
 ): Promise<void> {
-  const line = await approvalOutcomeLine(approvalId, locale);
-  if (!line) return;
   const res = await editText({
     chatId,
     messageId: pressed.messageId,
-    html: appendLine(staffTextHtml(pressed.text, 'DebtApprovalRequested'), line),
-    replyMarkup: keyboardOf(urlRowsOf(pressed.markup)),
+    html: appendLine(staffTextHtml(pressed.text, 'DebtApprovalRequested'), `ℹ️ ${NO_APPROVAL_NEEDED}`),
+    replyMarkup: keyboardOf(null),
   });
-  if (!res.ok) logger.warn({ description: res.description }, 'approval message not updated');
-}
-
-export type BotApprovalResult =
-  | 'decided'
-  | 'not_linked'
-  | 'forbidden'
-  | 'already_decided'
-  | 'not_found'
-  // 0114: the presser holds the grant but this client is not in his book (a
-  // seller pressing on a colleague's client, from an old copy) — refused by
-  // the service, answered in words.
-  | 'not_your_client';
-
-/**
- * Decide a debtor-issue request from the button. The permission is checked
- * HERE because the service trusts its callers to have authorized (the web
- * action does) — a chat id is not a session, so the bot must ask the grants
- * itself before lending the chat a decision.
- */
-export async function decideApprovalFromBot(
-  chatId: bigint,
-  approvalId: string,
-  verdict: 'approved' | 'refused',
-): Promise<BotApprovalResult> {
-  const staff = await staffForChat(chatId);
-  if (!staff) return 'not_linked';
-  const grants = await permissionsOf(staff.id);
-  if (!grants.has('finance.debt_override')) return 'forbidden';
-  const { decideIssueApproval, ApprovalError } = await import('../../wms/issue/approvals');
-  try {
-    await decideIssueApproval(
-      { approvalId, verdict, note: 'Telegram bot orqali' },
-      { actorId: staff.id },
-      // WHICH clients this chat's person may decide is the service's answer
-      // (0114): the same grants, as the actor the web page passes.
-      { id: staff.id, permissions: grants },
-    );
-    return 'decided';
-  } catch (err) {
-    if (err instanceof ApprovalError) {
-      if (err.code === 'already_decided') return 'already_decided';
-      if (err.code === 'not_found') return 'not_found';
-      if (err.code === 'not_your_client') return 'not_your_client';
-    }
-    throw err;
-  }
+  if (!res.ok) logger.warn({ description: res.description }, 'retired approval message not updated');
 }
 
 // ---------------------------------------------------------------------------

@@ -100,66 +100,8 @@ const DICT = {
     en: 'Handed over to client',
   },
   receivedBy: { ru: 'Получил', uz: 'Oldi', 'zh-CN': '领取人', en: 'Received by' },
-  // Phase 6: the debtor-issue approval chain.
-  debtApprovalRequested: {
-    ru: 'Запрос: выдать груз должнику',
-    uz: 'So‘rov: qarzdorga yuk berish',
-    'zh-CN': '请求：向欠款客户放货',
-    en: 'Request: issue cargo to a debtor',
-  },
-  debtLine: { ru: 'Долг', uz: 'Qarz', 'zh-CN': '欠款', en: 'Debt' },
-  // 0104: the same approval chain asking about cargo with no price.
-  unpricedApprovalRequested: {
-    ru: 'Запрос: выдать груз без цены',
-    uz: 'So‘rov: narxsiz yukni berish',
-    'zh-CN': '请求：交付未定价货物',
-    en: 'Request: hand over unpriced cargo',
-  },
-  issueApprovalRequested: {
-    ru: 'Запрос: разрешение на выдачу (долг + груз без цены)',
-    uz: 'So‘rov: yuk berishga ruxsat (qarz + narxsiz yuk)',
-    'zh-CN': '请求：交付许可（欠款 + 未定价货物）',
-    en: 'Request: permission to hand over (debt + unpriced cargo)',
-  },
-  unpricedLine: { ru: 'Без цены', uz: 'Narx qo‘yilmagan', 'zh-CN': '未定价', en: 'No price' },
-  priceApprovalYes: {
-    ru: 'Выдача груза без цены РАЗРЕШЕНА',
-    uz: 'Narxsiz yukni berishga RUXSAT berildi',
-    'zh-CN': '已批准交付未定价货物',
-    en: 'Handing over unpriced cargo was APPROVED',
-  },
-  priceApprovalNo: {
-    ru: 'Выдача груза без цены ОТКЛОНЕНА',
-    uz: 'Narxsiz yukni berish RAD etildi',
-    'zh-CN': '已拒绝交付未定价货物',
-    en: 'Handing over unpriced cargo was REFUSED',
-  },
-  issueApprovalYes: {
-    ru: 'Выдача РАЗРЕШЕНА',
-    uz: 'Yuk berishga RUXSAT berildi',
-    'zh-CN': '已批准交付',
-    en: 'The handover was APPROVED',
-  },
-  issueApprovalNo: {
-    ru: 'Выдача ОТКЛОНЕНА',
-    uz: 'Yuk berish RAD etildi',
-    'zh-CN': '已拒绝交付',
-    en: 'The handover was REFUSED',
-  },
   requestedByWord: { ru: 'Просит', uz: 'So‘ramoqda', 'zh-CN': '请求人', en: 'Requested by' },
-  debtApprovalYes: {
-    ru: 'Выдача должнику РАЗРЕШЕНА',
-    uz: 'Qarzdorga berishga RUXSAT berildi',
-    'zh-CN': '已批准向欠款客户放货',
-    en: 'Issuing to the debtor was APPROVED',
-  },
-  debtApprovalNo: {
-    ru: 'Выдача должнику ОТКЛОНЕНА',
-    uz: 'Qarzdorga berish RAD etildi',
-    'zh-CN': '已拒绝向欠款客户放货',
-    en: 'Issuing to the debtor was REFUSED',
-  },
-  decidedByWord: { ru: 'Решил(а)', uz: 'Qaror qildi', 'zh-CN': '决定人', en: 'Decided by' },
+  allHandedOver: { ru: 'уже выдан клиенту', uz: 'mijozga berib bo‘lindi', 'zh-CN': '已全部交付客户', en: 'already handed to the client' },
   leftInStock: {
     ru: 'Осталось на складе',
     uz: 'Skladda qoldi',
@@ -184,6 +126,30 @@ const DICT = {
     uz: 'Baza bugun saqlanmadi. Ertaga emas, hozir tekshiring.',
     'zh-CN': '数据库今天没有备份。请立即处理，不要拖到明天。',
     en: 'The database was NOT saved today. Deal with it now, not tomorrow.',
+  },
+  backupNotSent: {
+    ru: 'КОПИЯ БАЗЫ НЕ УШЛА В TELEGRAM!',
+    uz: 'ZAXIRA FAYLI TELEGRAMGA BORMADI!',
+    'zh-CN': '数据库备份文件未发送到 Telegram！',
+    en: 'THE BACKUP FILE DID NOT REACH TELEGRAM!',
+  },
+  backupMissing: {
+    ru: 'БЭКАП В 21:00 НЕ СДЕЛАН!',
+    uz: '21:00 DAGI ZAXIRA OLINMADI!',
+    'zh-CN': '21:00 的备份未完成！',
+    en: 'THE 21:00 BACKUP WAS NOT TAKEN!',
+  },
+  backupSmall: {
+    ru: 'БЭКАП РЕЗКО УМЕНЬШИЛСЯ!',
+    uz: 'ZAXIRA BIRDAN KICHRAYIB QOLDI!',
+    'zh-CN': '备份突然变小！',
+    en: 'THE BACKUP HAS SUDDENLY SHRUNK!',
+  },
+  backupSmallCheck: {
+    ru: 'Проверьте сейчас, что клиенты и приходы на сайте на месте.',
+    uz: 'Saytda mijozlar va prixodlar joyidami — hozir tekshiring.',
+    'zh-CN': '请立即检查网站上的客户和收货是否都在。',
+    en: 'Check now that the clients and receipts are all there on the site.',
   },
   restoreCheck: {
     ru: 'Проверьте бэкапы на сервере (BACKUP_DIR).',
@@ -563,30 +529,4 @@ export function fillVars(template: string, vars: Record<string, string | number>
 /** «… yana 12 ta» — a count spliced into its sentence. */
 export function fillCount(template: string, n: number): string {
   return template.replace('{n}', String(n));
-}
-
-/**
- * The line that closes a debtor/unpriced request — «✅ Qarzdorga berishga
- * RUXSAT berildi — Aziz» — in the reader's language.
- *
- * The same words the requester's own DebtApprovalDecided message opens with,
- * so the deciders' copies and the answer say one thing. Round C writes it
- * under every decider's copy once the question is settled, which is what
- * stops a second person pressing a button on a question that is already
- * answered.
- */
-export function approvalVerdictLine(
-  input: { verdict: 'approved' | 'refused'; reasons?: string | null; decidedByName?: string | null },
-  locale?: string | null,
-): string {
-  const L = notificationLabels(locale);
-  const [yes, no] =
-    input.reasons === 'price'
-      ? [L.priceApprovalYes, L.priceApprovalNo]
-      : input.reasons === 'both'
-        ? [L.issueApprovalYes, L.issueApprovalNo]
-        : [L.debtApprovalYes, L.debtApprovalNo];
-  const head = input.verdict === 'approved' ? `✅ ${yes}` : `⛔ ${no}`;
-  const who = input.decidedByName?.trim();
-  return who ? `${head} — ${who}` : head;
 }

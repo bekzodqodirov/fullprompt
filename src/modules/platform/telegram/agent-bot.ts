@@ -168,7 +168,6 @@ export async function handleAgentPress(
         dropWait(chatId, kind);
       }
     }
-    if (out.drop) dropWait(chatId, out.drop);
     let closed: string | null = null;
     // The ✏️ or ✍️ armed for THIS draft is over (C7, §2.2): a ✅, ❌ or 🙋 decided it.
     for (const kind of ['agent_edit', 'agent_answer'] as const) {
@@ -238,6 +237,14 @@ export async function handleAgentPress(
   }
 }
 
+/** What a wait may be waiting ABOUT — a draft, a job, a stranger's rule or a question; each kind names one of them. */
+const CARD_IDS = ['draftId', 'requestId', 'ruleId', 'caseId'] as const;
+
+/** Is the wait on the screen (undefined = none) about the very card this text answers? */
+function namesSameCard(wait: Record<string, string> | undefined, target: Record<string, string>): boolean {
+  return wait !== undefined && CARD_IDS.every((id) => wait[id] === target[id]);
+}
+
 export interface AgentSlotMessage {
   text: string;
   dateSec: number;
@@ -283,7 +290,7 @@ export async function agentTextSlot(ctx: Context, chatId: bigint, msg: AgentSlot
   if (!plain && msg.replyToMessageId === null) return false;
   const staff = await staffForChat(chatId);
   if (!staff) return false;
-  const { agentCardFor, agentText, answerStillLive, caseStillLive, editStillLive } = await import('../../wms/agent/bot-door');
+  const { agentCardFor, agentText, answerStillLive, caseStillLive, closedByColleague, editStillLive } = await import('../../wms/agent/bot-door');
   let target: { kind: AgentWait; payload: Record<string, string> } | null = null;
   if (msg.replyToMessageId !== null) {
     // A reply's target is the message it names — the agent prompt's too, newer task wait or not. A swipe-reply to
@@ -311,15 +318,22 @@ export async function agentTextSlot(ctx: Context, chatId: bigint, msg: AgentSlot
   // more (2026-10-29): it would eat his next text here (a code lookup, a
   // question) with «faol emas». Dropped, and a PLAIN text goes on down the
   // ladder; a swipe-reply still names the draft and is told it is closed.
-  if (target.kind === 'agent_edit' && msg.replyToMessageId === null && !(await editStillLive(staff.id, target.payload.draftId))) {
+  // So is a plain text when a COLLEAGUE closed the card under the writer
+  // (review of the fixes, F13): nothing else tells them the words went nowhere.
+  if (
+    target.kind === 'agent_edit' &&
+    msg.replyToMessageId === null &&
+    !(await editStillLive(staff.id, target.payload.draftId)) &&
+    !(await closedByColleague(staff.id, target.payload))
+  ) {
     dropWait(chatId, 'agent_edit');
     return false;
   }
   // A ✍️ wait whose question is no longer waiting (spec §2.2, the same rule): a plain text goes on down the ladder;
-  // a swipe-reply still names the question and is told its answer was not taken.
+  // a swipe-reply — and a plain text over a colleague's press (F13) — is told its answer was not taken.
   if (target.kind === 'agent_answer') {
     const live = await answerStillLive(staff.id, target.payload.draftId);
-    if (!live && msg.replyToMessageId === null) {
+    if (!live && msg.replyToMessageId === null && !(await closedByColleague(staff.id, target.payload))) {
       dropWait(chatId, 'agent_answer');
       return false;
     }
@@ -334,11 +348,12 @@ export async function agentTextSlot(ctx: Context, chatId: bigint, msg: AgentSlot
     }
   }
   // A ✍️ wait on a question CARD (stage 1b P2), the same two rules: a question no longer open lets a plain text go on
-  // down the ladder (a swipe-reply to its card is told where it went), and an address or a phone is refused in words
-  // with the wait kept — the card's other button, «🙋 Suhbat meniki», is how those reach the customer.
+  // down the ladder (a swipe-reply to its card, or any text once a colleague's answer was taken first — F13 — is told
+  // where it went), and an address or a phone is refused in words with the wait kept — the card's other button,
+  // «🙋 Suhbat meniki», is how those reach the customer.
   if (target.kind === 'agent_case') {
     const live = await caseStillLive(staff.id, target.payload.caseId);
-    if (!live && msg.replyToMessageId === null) {
+    if (!live && msg.replyToMessageId === null && !(await closedByColleague(staff.id, target.payload))) {
       dropWait(chatId, 'agent_case');
       return false;
     }
@@ -363,12 +378,12 @@ export async function agentTextSlot(ctx: Context, chatId: bigint, msg: AgentSlot
     }
   }
   // The wait is consumed before the effect (the redelivery rule): a kill after
-  // the delete leaves nothing to answer twice. A question card's wait only by
-  // an answer to ITS case: a swipe-reply to another case's card answers that
-  // one, and the ✍️ he pressed on this one still stands.
-  if (target.kind !== 'agent_case' || readWait<{ caseId?: string }>(chatId, 'agent_case')?.payload.caseId === target.payload.caseId) {
-    dropWait(chatId, target.kind);
-  }
+  // the delete leaves nothing to answer twice. Only by the text it was armed
+  // FOR: a swipe-reply to another card — another customer's draft, another
+  // job's 💵, another question — answers that one, and what he pressed on this
+  // one still stands (stage 1b P2 for a question; every kind since the third
+  // check, P1: his next plain text went to the code lookup).
+  if (namesSameCard(readWait<Record<string, string>>(chatId, target.kind)?.payload, target.payload)) dropWait(chatId, target.kind);
   await flushWaitWrites();
   try {
     const answer = await agentText(staff.id, target, msg.text, ctx.message?.message_id);

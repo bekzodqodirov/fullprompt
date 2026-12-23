@@ -866,6 +866,7 @@ describe('the rewrite of a card still waiting for his ✅ (spec §3.4)', () => {
     const told = await notices();
     expect(told).toHaveLength(1);
     expect(told[0]!.text).toContain('📝 AI javobni qayta yozmadi');
+    expect(told[0]!.text).toContain('Kartadagi «✏️ O‘zgartirish» bilan mijozga o‘zingiz yozing.');
     expect((await cardOf(d.id)).teach).toBe(true);
   });
 
@@ -882,6 +883,9 @@ describe('the rewrite of a card still waiting for his ✅ (spec §3.4)', () => {
     const told = await notices();
     expect(told).toHaveLength(1);
     expect(told[0]!.text).toContain(LESSON_CARD_MOVED_WORDS);
+    // …and is not sent to an «✏️ O‘zgartirish» the sent card no longer has (review of the fixes, F10).
+    expect(told[0]!.text).not.toContain('«✏️ O‘zgartirish»');
+    expect(told[0]!.text).toContain('Bu karta yopilgan — kerak bo‘lsa mijozga Telegramda o‘zingiz yozing.');
   });
 
   it('…and his ✅ landing WHILE the model writes: the rewrite’s own transaction finds the mark gone and writes nothing', async () => {
@@ -914,7 +918,10 @@ describe('the rewrite of a card still waiting for his ✅ (spec §3.4)', () => {
     expect((await draftOf(newer.id)).status).toBe('pending');
     const live = await db.select({ id: agentDrafts.id }).from(agentDrafts).where(and(eq(agentDrafts.peerId, PEER), eq(agentDrafts.status, 'pending')));
     expect(live.map((r) => r.id)).toEqual([newer.id]);
-    expect((await notices()).some((n) => n.text.includes(LESSON_CARD_MOVED_WORDS))).toBe(true);
+    const told = (await notices()).filter((n) => n.text.includes(LESSON_CARD_MOVED_WORDS));
+    expect(told).toHaveLength(1);
+    // The newer card is the one with an ✏️ on it (review of the fixes, F10).
+    expect(told[0]!.text).toContain('Bu karta yopilgan — mijozga shu chatning yangi kartasidan yozing.');
   });
 
   it('a NEWER lesson on the same card takes it: the older lesson’s job is silent, the newer one’s writes the reply', async () => {

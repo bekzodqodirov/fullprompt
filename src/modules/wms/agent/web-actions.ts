@@ -7,6 +7,7 @@ import { logger } from '@/modules/platform/logger';
 import { isServerBehind } from '@/modules/platform/db/errors';
 import { GuardError, clearAccountPause } from '../crm/account-guard';
 import { agentPress } from './bot-door';
+import { stoppableReply } from './card-io';
 import {
   AgentConfigError,
   confirmCalcMarkup,
@@ -23,13 +24,16 @@ import {
   setCalcMarkup,
   setCalcOpenLimit,
 } from './config';
+import { personNames } from './card-reader';
 import { storeCaseAnswer } from './case-answer';
-import { colleagueHolding, decideDraft, submitOwnText, takeCaseChat, type DraftDecision, type SupersededDetail } from './decide';
+import { closePageEdit, decideDraft, openPageEdit, submitOwnText, takeCaseChat, type DraftDecision, type SupersededDetail } from './decide';
 import { KbError } from './kb';
 import { approveStyleGuide } from './style';
 import { AgentCancelError, cancelAgentReply } from './web-thread';
+import { caseStillDrawn } from './web-cases';
 import { RetireError, addGeneralFact, assertFactSeen, editKbFact, retireKbFact } from './web-kb';
 import { AGENT_PAGE } from './web-door';
+import { draftStillLive } from './web-page';
 import {
   AutoConfigError,
   STOP_AUTO_WORDS,
@@ -75,6 +79,10 @@ export interface AgentActionResult {
   detail?: string;
   /** For a ✅: when the reply will leave, ISO. */
   sendAt?: string;
+  /** Whom a refusal is about, for the sentence that has room for a name (`colleague_words`). */
+  name?: string;
+  /** ✏️ opened: the card's words as they stand now — what the box opens on. */
+  text?: string;
 }
 
 type Gate = { actor: Actor; ctx: { actorId: string; ip: string | null; userAgent: string | null } };
@@ -111,19 +119,46 @@ function codeOf(err: unknown): string | null {
   return null;
 }
 
-async function run(work: (g: Gate) => Promise<AgentActionResult | void>): Promise<AgentActionResult> {
+/**
+ * One press of the page: the door, the work, its answer — and the page redrawn with it, unless `redraw` says the card
+ * it was pressed on is over (third check, P4). A refresh inside an action hands back the open page drawn anew in the
+ * SAME answer (#1865), and a card the lists no longer hold is unmounted with everything it held: «bu javob ketmaydi»,
+ * «savol endi faol emas» and the words typed under them were on nobody's screen, and what he saw was the empty list a ✅
+ * that went leaves too. Without the refresh the card stands with its sentence until he leaves it — another section, a
+ * reload, or his next press that does refresh.
+ */
+async function run(
+  work: (g: Gate) => Promise<AgentActionResult | void>,
+  redraw: (out: AgentActionResult) => Promise<boolean> = async () => true,
+): Promise<AgentActionResult> {
   const g = await gate();
   if ('error' in g) return { ok: false, error: g.error };
   try {
-    const out = await work(g);
-    refreshPage();
-    return out ?? { ok: true };
+    const out = (await work(g)) ?? { ok: true };
+    // The press is done by now: whether its card still stands may fail to be read, never turn it into a failure.
+    if (await redraw(out).catch(() => true)) refreshPage();
+    return out;
   } catch (err) {
     const code = codeOf(err);
     if (code) return { ok: false, error: code, ...detailOf(err) };
     logger.error({ err }, '[agent] web action failed');
     throw err;
   }
+}
+
+/**
+ * A press about ONE draft redraws the page when it did what it says — the card going is then the outcome — or while the
+ * card still stands, whose sentence stays above it. A refusal, or a sentence of its own, on a card that is over does not.
+ */
+const unlessOver = (draftId: string) => async (out: AgentActionResult) => (out.ok && out.message === undefined) || (await draftStillLive(draftId));
+
+/**
+ * A refusal of a card that is over, as this page says it. «Faol emas» is true only of a reply that is with the customer
+ * or never went; one a colleague approved a moment ago is still on its way, and is stopped from another list of this
+ * page — said, with the list and its button named, because the card he pressed on carries neither.
+ */
+async function overAs(draftId: string, code: string): Promise<string> {
+  return code === 'not_live' && (await stoppableReply(draftId)) !== null ? 'not_live_going' : code;
 }
 
 /**
@@ -152,10 +187,10 @@ export async function agentDecideAction(
   return run(async ({ actor, ctx }) => {
     const r = await decideDraft(actor, draftId, decision, { digest: decision === 'send' ? digest : undefined }, ctx);
     // The chat moved: «a new draft is coming» only when one is (`SUPERSEDED_ERROR`).
-    if (!r.ok) return { ok: false, error: r.code === 'superseded' ? (SUPERSEDED_ERROR[r.detail as SupersededDetail] ?? r.code) : r.code };
+    if (!r.ok) return { ok: false, error: r.code === 'superseded' ? (SUPERSEDED_ERROR[r.detail as SupersededDetail] ?? r.code) : await overAs(draftId, r.code) };
     revalidatePath('/suhbatlar', 'layout');
     return { ok: true, sendAt: r.sendAt?.toISOString() };
-  });
+  }, unlessOver(draftId));
 }
 
 /**
@@ -170,17 +205,22 @@ export async function agentCaseAnswerAction(caseId: string, text: string): Promi
     if (!r.ok) return { ok: false, error: r.code === 'not_live' && r.status === 'answered' ? 'case_answered' : `case_${r.code}` };
     revalidatePath('/suhbatlar', 'layout');
     return { ok: true };
-  });
+  }, () => caseStillDrawn(caseId));
 }
 
-/** 🙋 on a question — the chat is his, the bot's own press (decide `takeCaseChat`): the question closes with it. */
+/**
+ * 🙋 on a question — the chat is his, the bot's own press (decide `takeCaseChat`): the question closes with it. So the
+ * page is NOT redrawn: how long the chat is his (`caseTaken`) is said on the card he pressed, and a page without that
+ * card had never once shown it.
+ */
 export async function agentCaseTakeAction(caseId: string): Promise<AgentActionResult> {
   return run(async ({ actor, ctx }) => {
     const r = await takeCaseChat(actor, caseId, ctx);
-    if (!r.ok) return { ok: false, error: r.code };
-    revalidatePath('/suhbatlar', 'layout');
-    return { ok: true };
-  });
+    if (r.ok) return { ok: true };
+    if (r.code !== 'not_live') return { ok: false, error: r.code };
+    // «Bu qoralama…» is a draft's word: what is over here is the question. One still standing only lost a race.
+    return { ok: false, error: r.detail === 'open' || r.detail === 'answered' ? 'unknown' : 'case_over' };
+  }, () => caseStillDrawn(caseId));
 }
 
 /**
@@ -188,25 +228,35 @@ export async function agentCaseTakeAction(caseId: string): Promise<AgentActionRe
  * the machine's press stops here, on the server, as his ✏️ (auto-send
  * `stopAutoForEdit`), so the AI's own text cannot go while he types his
  * correction. «Kech» once the machine pressed; the box opens only on `ok`.
- * A reply a colleague has open keeps it shut too (review OWN-1): «Saqlash»
- * would refuse the words, and the person learns it before he writes them.
+ * Then the bot's own ✏️ (decide `openPageEdit`): the reply is in this person's
+ * hands for half an hour, so nobody sends or opens the text being corrected,
+ * and one a colleague has open keeps the box shut (review OWN-1) — said before
+ * he writes a word, never at «Saqlash».
  */
 export async function agentEditOpenAction(draftId: string): Promise<AgentActionResult> {
-  return run(async ({ actor }) => {
-    const r = await stopAutoForEdit(actor.id, draftId);
-    if (!r.ok) return { ok: false, error: `auto_stop_${r.code}` };
-    if (await colleagueHolding(draftId, actor.id)) return { ok: false, error: 'held_by_other' };
-    if (r.stopped) revalidatePath('/suhbatlar', 'layout');
-  });
+  return run(async ({ actor, ctx }) => {
+    const auto = await stopAutoForEdit(actor.id, draftId);
+    if (!auto.ok) return { ok: false, error: `auto_stop_${auto.code}` };
+    const r = await openPageEdit(actor, draftId, ctx);
+    if (!r.ok) return { ok: false, error: await overAs(draftId, r.code) };
+    if (auto.stopped) revalidatePath('/suhbatlar', 'layout');
+    return { ok: true, text: r.text };
+  }, unlessOver(draftId));
+}
+
+/** ✏️ pressed again: the box is shut and the reply given back at once — a colleague need not wait the half hour out. */
+export async function agentEditCloseAction(draftId: string): Promise<AgentActionResult> {
+  return run(async ({ actor }) => closePageEdit(draftId, actor.id));
 }
 
 /** ✏️ — his own words become the body; the card comes back with ✅ (never sent on its own). */
 export async function agentOwnTextAction(draftId: string, text: string): Promise<AgentActionResult> {
   return run(async ({ actor, ctx }) => {
     const r = await submitOwnText(actor, draftId, text, ctx);
-    if (!r.ok) return { ok: false, error: r.code };
+    if (!r.ok && r.wordsBy) return { ok: false, error: r.code, name: (await personNames([r.wordsBy])).get(r.wordsBy) ?? '—' };
+    if (!r.ok) return { ok: false, error: await overAs(draftId, r.code) };
     return { ok: true };
-  });
+  }, unlessOver(draftId));
 }
 
 /**
@@ -621,7 +671,7 @@ export async function agentAutoStopAction(draftId: string): Promise<AgentActionR
     const r = await stopAuto(actor.id, draftId);
     if (!r.ok) return { ok: false, error: r.code === 'not_ready' ? 'auto_not_ready' : `auto_stop_${r.code}` };
     revalidatePath('/suhbatlar', 'layout');
-  });
+  }, unlessOver(draftId));
 }
 
 /** 👎 «Xato edi» on a reply the machine sent — the bot's op `f`. */
@@ -649,15 +699,17 @@ function lessonRefused(r: Exclude<LessonResult, { ok: true }>): AgentActionResul
 /**
  * 📝 pressed — BEFORE the box opens (§3.1, the `agentEditOpenAction` precedent): a press whose lesson would rewrite
  * the reply (lessons `teachesOn`) stops a countdown on the server, so the AI's own text cannot go while he types why
- * it is wrong. «Kech» once the machine pressed — said, and the box opens all the same: the lesson still teaches.
+ * it is wrong. «Kech» once the machine pressed — said, and the box opens all the same: the lesson still teaches. The
+ * box opens ON the card pressed, so a card that is over is left where it stands.
  */
 export async function agentLessonOpenAction(draftId: string): Promise<AgentActionResult> {
   return run(async ({ actor }) => {
     const r = await openLesson(actor, draftId, 'web');
     if (!r.ok) return { ok: false, error: `lesson_${r.code}` };
-    if (r.holder) revalidatePath('/suhbatlar', 'layout');
+    // The chat's own screens draw the countdown this press stops; on a card that is over there was none.
+    if (r.holder && (await draftStillLive(draftId))) revalidatePath('/suhbatlar', 'layout');
     if (r.after === 'pressed' || r.after === 'sending') return { ok: true, message: STOP_AUTO_WORDS[r.after] };
-  });
+  }, () => draftStillLive(draftId));
 }
 
 /**
@@ -670,7 +722,7 @@ export async function agentLessonSaveAction(draftId: string, text: string): Prom
     if (!r.ok) return lessonRefused(r);
     if (r.redraft === 'queued') revalidatePath('/suhbatlar', 'layout');
     return { ok: true, message: lessonSavedWords(r) };
-  });
+  }, unlessOver(draftId));
 }
 
 /** «Saboqlar»: a lesson's words corrected — the same refusals as a new one; saving an unconfirmed one confirms it. */

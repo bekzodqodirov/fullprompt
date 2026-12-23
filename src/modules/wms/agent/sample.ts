@@ -9,7 +9,7 @@ import { addDays, calendarDaysBetween, tashkentDay, tashkentDayStart } from '../
 import { autoFeedback, mayArmAuto } from './auto-send';
 import { agentToliq1aReady, readAgentConfig, type AgentConfig } from './config';
 import { designated } from './designations';
-import { turnPartSentSql, turnTextSql } from './outbox-parts';
+import { askedLineSql, turnPartSentSql, turnTextSql } from './outbox-parts';
 import { agentPageReaders, agentPageUrl } from './signals';
 import { chatHrefOf, draftsSeenBy, type WebViewer } from './web-page';
 
@@ -90,7 +90,7 @@ const TAYYOR_MATN = sql`(${agentDrafts}.policy->>'system') IS NOT NULL`;
 /**
  * Draw the sample of `day`, once: under one lock per day, nothing is drawn when the day already has one (a second
  * run of the job draws no second ten). The replies: pressed by the machine (`agent_auto_verdicts.state = 'pressed'`),
- * whose turn reached the customer — some part of it `sent` (`turnPartSentSql`: since 0155 a reply is one outbox row
+ * whose turn reached the customer — some part of it `sent` (`turnPartSentSql`: since 0159 a reply is one outbox row
  * per part, and a JOIN drew a turn of three three times) — in the span, never one drawn before, never a tayyor matn;
  * money first, then the lowest stored confidence (an unknown one first), then a hash of (day, id): fair, and the same
  * on a re-read. Returns how many it drew. One migration behind 0151: none.
@@ -267,7 +267,8 @@ export async function sampleView(viewer: WebViewer & { roles: readonly string[] 
         and(
           eq(tgMessages.managerUserId, agentDrafts.managerUserId),
           eq(tgMessages.peerId, agentDrafts.peerId),
-          eq(tgMessages.tgMessageId, agentDrafts.anchorTgMessageId),
+          // The question the reply answered — not the «Xo‘p, kutaman» its anchor moved onto since.
+          sql`${tgMessages.tgMessageId} = coalesce(${askedLineSql(agentDrafts)}, ${agentDrafts.anchorTgMessageId})`,
         ),
       );
   const [today, older, olderCount] = await Promise.all([

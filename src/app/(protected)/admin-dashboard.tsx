@@ -5,19 +5,19 @@ import { seesCompanyMoney } from '@/modules/wms/finance/scope';
 import { mayReadBatches } from '@/modules/wms/batches/read-door';
 import { cashFlow, companyBalanceParts } from '@/modules/wms/accounting/reports';
 import { moneySnapshot, todaySnapshot } from '@/modules/wms/reports/overview';
-import { inTransitBatches, stockByWarehouse, warehouseFill } from '@/modules/wms/reports/queries';
-import { cargoPipeline } from '@/modules/wms/reports/business';
+import { warehouseFill } from '@/modules/wms/reports/queries';
+import { chinaShelf } from '@/modules/wms/reports/business';
 import { targetsFor } from '@/modules/wms/accounting/targets';
 import { dashboardWindows, planProgress } from '@/modules/wms/reports/dashboard-math';
 import { PlanMeter } from '@/components/charts/plan-meter';
-import { StackBar } from '@/components/charts/stack-bar';
 import { getSetting } from '@/modules/platform/settings/service';
 import { WarehouseFillRows } from '@/components/warehouse-fill';
 import { decidedLeadCounts } from '@/modules/wms/crm/analytics';
 import { openDealsSummary } from '@/modules/wms/deals/service';
 import { taskPulse } from '@/modules/platform/tasks/analytics';
 import { notificationProblemCount } from '@/modules/platform/notifications/service';
-import { backupStatus, type BackupStatus } from '@/modules/platform/backup/objects';
+import { backupStatus } from '@/modules/platform/backup/objects';
+import { backupWord, buildInstant, telegramBackupView, type BackupWord } from '@/modules/platform/backup/telegram';
 import { SystemSignals } from '@/components/system-signals';
 import { addDays, tashkentDay, tashkentDayStart, tashkentMonth, tashkentMonthStart } from '@/modules/platform/time/tashkent';
 
@@ -41,7 +41,7 @@ import { addDays, tashkentDay, tashkentDayStart, tashkentMonth, tashkentMonthSta
  * round-45 discipline).
  *
  * Shape (his «chroyliroq ihcham»): each block's HEADER is itself a link
- * carrying the block's headline figure — the kassa total, the stock m³, the
+ * carrying the block's headline figure — the kassa total, the
  * open-deals pair — pointing at the exact screen whose exported function
  * produced it, so the two rows that only restated a header are gone. Values
  * never wrap (label truncates instead — a nowrap value wider than the card
@@ -52,7 +52,6 @@ import { addDays, tashkentDay, tashkentDayStart, tashkentMonth, tashkentMonthSta
  * round 107's «USD sum must name what it excludes».
  */
 
-const round2 = (value: number) => Math.round(value * 100) / 100;
 // Sign before the $: a drained kassa must read «−$1,875», never «$-1,875».
 // Call sites that write their own +/− pass magnitudes, so no sign doubles.
 const usd = (value: number) => {
@@ -60,6 +59,7 @@ const usd = (value: number) => {
   return `${rounded < 0 ? '−' : ''}$${Math.abs(rounded).toLocaleString('en-US')}`;
 };
 const num = (value: number) => Math.round(value).toLocaleString('en-US');
+const num1 = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 1 });
 
 export async function AdminDashboard({ actor }: { actor: Actor }) {
   const t = await getTranslations('adminHome');
@@ -83,7 +83,7 @@ export async function AdminDashboard({ actor }: { actor: Actor }) {
   const whScope = actor.warehouseScoped ? actor.warehouseIds : undefined;
 
   const w = dashboardWindows(today);
-  const [balance, flowToday, moneySnap, cargoToday, stock, transit, fills, deals, decided, tasks, unsent, backup, targets, pipeline] =
+  const [balance, flowToday, moneySnap, cargoToday, china, fills, deals, decided, tasks, unsent, backup, targets] =
     await Promise.all([
       // The parts: this home prints the kassa and the partner figures and no
       // net, so it must not wait for the Balans line's company-wide read (U03).
@@ -91,8 +91,7 @@ export async function AdminDashboard({ actor }: { actor: Actor }) {
       money ? cashFlow(today, today) : null,
       money ? moneySnapshot() : null,
       cargo ? todaySnapshot() : null,
-      cargo ? stockByWarehouse() : null,
-      cargo ? inTransitBatches() : null,
+      cargo ? chinaShelf(whScope) : null,
       cargo ? warehouseFill(whScope, staleDays) : null,
       sales ? openDealsSummary() : null,
       sales
@@ -101,12 +100,10 @@ export async function AdminDashboard({ actor }: { actor: Actor }) {
       perms.has('reports.all_warehouses') ? taskPulse(new Date()) : null,
       perms.has('admin.audit.browse') ? notificationProblemCount(7) : null,
       perms.has('admin.settings.manage')
-        ? backupStatus().catch((): BackupStatus | null => null)
+        ? Promise.all([backupStatus(), telegramBackupView()]).catch(() => null)
         : null,
       // His answer 5a: the month's plan beside the month's figure.
       money ? targetsFor([w.month]) : null,
-      // The journey in one bar — the /dashboard's own read (#513).
-      cargo ? cargoPipeline() : null,
     ]);
   const plan = moneySnap
     ? planProgress(moneySnap.revenueMonth, targets?.get(w.month)?.revenueUsd, w.dom, w.daysInMonth)
@@ -117,16 +114,6 @@ export async function AdminDashboard({ actor }: { actor: Actor }) {
   // travels with it. The Balans's own list (U14), so the two screens ask one
   // predicate and an EMPTY unrated till raises nothing on either.
   const unratedTill = (balance?.unratedTills.length ?? 0) > 0;
-
-  const stockTotals = (stock ?? []).reduce(
-    (acc, row) => ({
-      boxes: acc.boxes + Number(row.boxCount),
-      kg: acc.kg + Number(row.kg),
-      m3: acc.m3 + Number(row.m3),
-    }),
-    { boxes: 0, kg: 0, m3: 0 },
-  );
-  const transitBoxes = (transit ?? []).reduce((acc, row) => acc + Number(row.boxCount), 0);
 
   /*
    * Which warehouses belong on the OWNER's home, and in what order — found by
@@ -140,21 +127,25 @@ export async function AdminDashboard({ actor }: { actor: Actor }) {
    * middle of it. So the home shows what has cargo or a capacity, fullest
    * first, then whatever is standing in the ones with no capacity typed in —
    * his question, in his order.
+   *
+   * China's warehouses alone since 2026-12-22 («toshkentdagilar kerak emas»):
+   * the card answers what is still to be shipped, and /dashboard keeps them all.
    */
   const fillRows = [...(fills ?? [])]
+    .filter((row) => row.country === 'CN')
     .filter((row) => row.occupiedM3 > 0 || row.capacityM3 !== null)
     .sort((a, b) => (b.pct ?? -1) - (a.pct ?? -1) || b.occupiedM3 - a.occupiedM3);
 
-  // The zaxira signal has THREE states, and day one is the third: with no
-  // off-site destination configured the honest word is «sozlanmagan», not a
-  // permanent red about a backup that was never switched on (the compose
-  // dump still runs nightly; the panel on /admin says all of it).
-  const backupState: 'off' | 'ok' | 'stale' | null = backup
-    ? backup.destination === null
-      ? 'off'
-      : backup.lastDump && new Date().getTime() - backup.lastDump.at.getTime() < 26 * 3600_000
-        ? 'ok'
-        : 'stale'
+  // One word over every outlet that is ON — the bucket or the Drive, and the
+  // evening's file in the owner's Telegram (backup/telegram.ts `backupWord`).
+  const [offsite, telegram] = backup ?? [null, null];
+  const backupState: BackupWord | null = offsite
+    ? backupWord({
+        offsite: offsite.destination ? { lastAt: offsite.lastDump?.at ?? null } : null,
+        telegram,
+        builtAt: buildInstant(),
+        now: new Date(),
+      })
     : null;
 
   const blocks = [money, cargo, sales].filter(Boolean).length;
@@ -268,15 +259,11 @@ export async function AdminDashboard({ actor }: { actor: Actor }) {
                   <Row
                     href="/admin"
                     label={t('backup')}
-                    dot={backupState === 'ok' ? 'good' : backupState === 'off' ? 'warn' : 'bad'}
+                    dot={BACKUP_FACE[backupState].dot}
                   >
-                    {backupState === 'ok' ? (
-                      <span className="text-good">✓ {t('backupOk')}</span>
-                    ) : backupState === 'off' ? (
-                      <span className="text-warn">{t('backupOff')}</span>
-                    ) : (
-                      <span className="font-bold text-bad">⚠ {t('backupStale')}</span>
-                    )}
+                    <span className={BACKUP_FACE[backupState].tone} data-testid="adm-backup">
+                      {t(BACKUP_FACE[backupState].word)}
+                    </span>
                   </Row>
                 )}
                 {unsent !== null && (
@@ -308,36 +295,33 @@ export async function AdminDashboard({ actor }: { actor: Actor }) {
         </div>
       )}
 
-      {cargo && cargoToday && (
+      {cargoToday && china && (
         <section className="card order-2 min-w-0 !p-3 sm:order-2" data-testid="adm-yuk">
-          <Head href="/stock" icon="📦" title={t('cargo')}>
-            {round2(stockTotals.m3)} m³
-          </Head>
-          {pipeline && (
-            <div className="mt-2" data-testid="adm-pipeline">
-              <StackBar
-                height="h-1.5"
-                parts={[
-                  { key: 'ord1', value: pipeline.cn.m3 },
-                  { key: 'ord2', value: pipeline.road.m3 },
-                  { key: 'ord3', value: pipeline.uz.m3 },
-                  { key: 'muted', value: pipeline.other.m3 },
-                ]}
-              />
-            </div>
-          )}
+          <Head href="/stock" icon="📦" title={t('cargo')} />
+          {/* The owner, 2026-12-22: only what stands in China and is not on a
+              truck yet, in cubes AND kilos. Tashkent's cargo and the road left
+              this card — /dashboard's pipeline still draws the whole journey.
+              `flex-wrap`, each figure nowrap: at 360 px a six-digit weight
+              takes the next line instead of widening the page (#400). */}
+          <Link
+            href="/stock"
+            className="mt-1 flex flex-wrap items-baseline gap-x-3 rounded-lg font-mono text-xl font-bold tabular-nums hover:bg-surface-sunken"
+            data-testid="adm-china-waiting"
+          >
+            <span className="whitespace-nowrap">{num1(china.waiting.m3)} m³</span>
+            <span className="whitespace-nowrap">{num(china.waiting.kg)} kg</span>
+          </Link>
           <div className="mt-1 space-y-0.5 text-xs">
-            <Row href="/stock" label={t('stock')}>
-              {num(stockTotals.boxes)} 📦 · {num(stockTotals.kg)} kg
+            <Row href="/stock" label={t('chinaBoxes')}>
+              {num(china.waiting.boxes)} 📦
             </Row>
-            {/* The boxes still ON the road (the pipeline's own count), not
-                what departed: a truck being unloaded drains box by box, and
-                the home must agree with /dashboard and /transit meanwhile
-                (#440). */}
-            <Row href="/transit" label={t('onRoad')}>
-              {(transit ?? []).length} {t('trucksShort')} ·{' '}
-              {num(pipeline?.road.boxes ?? transitBoxes)} 📦
-            </Row>
+            {/* On a truck that has not left: not in the figure above, still on
+                /stock — so the difference between the two is named here. */}
+            {china.loading.boxes > 0 && (
+              <Row href="/batches" label={t('chinaLoading')}>
+                {num1(china.loading.m3)} m³ · {num(china.loading.kg)} kg
+              </Row>
+            )}
             <Row href="/receipts" label={t('todayReceipts')}>
               {cargoToday.receipts}
             </Row>
@@ -352,6 +336,8 @@ export async function AdminDashboard({ actor }: { actor: Actor }) {
                 rows={fillRows}
                 staleDays={staleDays}
                 canEditCapacity={perms.has('admin.warehouses.manage')}
+                layout="stacked"
+                toStock
               />
             </div>
           )}
@@ -410,6 +396,19 @@ function Head({
 }
 
 // A literal map — Tailwind compiles only classes it can see.
+type BackupWordKey = 'backupOk' | 'backupOkDb' | 'backupWait' | 'backupOff' | 'backupUnsent' | 'backupCheck' | 'backupStale';
+
+/** The backup row's word, tone and dot — literal keys, so a missing one is a red test and not a white home. */
+const BACKUP_FACE: Record<BackupWord, { dot: 'good' | 'warn' | 'bad'; tone: string; word: BackupWordKey }> = {
+  ok: { dot: 'good', tone: 'text-good', word: 'backupOk' },
+  ok_db: { dot: 'good', tone: 'text-good', word: 'backupOkDb' },
+  wait: { dot: 'warn', tone: 'text-ink-500', word: 'backupWait' },
+  off: { dot: 'warn', tone: 'text-warn', word: 'backupOff' },
+  check: { dot: 'bad', tone: 'font-bold text-bad', word: 'backupCheck' },
+  unsent: { dot: 'bad', tone: 'font-bold text-bad', word: 'backupUnsent' },
+  stale: { dot: 'bad', tone: 'font-bold text-bad', word: 'backupStale' },
+};
+
 const DOT: Record<'good' | 'warn' | 'bad', string> = {
   good: 'bg-good',
   warn: 'bg-warn',

@@ -1,23 +1,24 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { and, asc, eq, inArray, isNotNull, isNull, lt, lte, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 import { db, type Db, type Tx } from '../../platform/db/client';
 import { violatedUnique } from '../../platform/db/errors';
-import { agentCases } from '../../platform/db/schema';
+import { agentCases, agentConversations, agentDrafts } from '../../platform/db/schema';
 import { agentEngineReadyOn } from './config';
 import { isAgentTopic, type AgentTopic } from './designations';
 import { statesMoney } from './lesson-money';
-import { partKindSql } from './outbox-parts';
+import { CANCELLED_BY_HOLDER, OUTBOX_TOLD, OUTBOX_UNSETTLED, OUTBOX_WAITING, partKindSql } from './outbox-parts';
+import { personWroteSql } from './person-wrote';
 import { OUTBOX_GOING } from './today';
 
 /**
- * The ONE writer of `agent_cases` (0155; stage 1b §4.2): a question the machine puts to a PERSON lives here, beside
+ * The ONE writer of `agent_cases` (0159; stage 1b §4.2): a question the machine puts to a PERSON lives here, beside
  * the reply — the reply draft goes on (with a holding line) while the case waits for his answer, up to a week. Every
  * later stage opens its cases through this file (3a's complaint and hand-over, stage 2's second «noto‘g‘ri»), so the
  * rules of a case — one open per key per chat, no money in the question, the engine's probe first — are stated once.
  *
  * The kinds the code may WRITE: 1b writes `question`, 1c's act ledger `act`. The database admits two more —
  * `complaint` and `handover`, RESERVED for 3a — and they are absent here on purpose: `openCase` refuses them, and
- * `tests/unit/agent-engine-reserved.test.ts` holds this list against 0155's CHECK (the difference must be exactly the
+ * `tests/unit/agent-engine-reserved.test.ts` holds this list against 0159's CHECK (the difference must be exactly the
  * reserved pair), so the stage that takes one moves it here and off the test's list in the same change.
  */
 export const CASE_KINDS = ['question', 'act'] as const;
@@ -29,10 +30,16 @@ export type CaseKind = (typeof CASE_KINDS)[number];
  *   `answered` → `relayed` — a reply draft carried it (`markCaseRelayed`, inside `createDraft`'s transaction);
  *   `answered` → `open` again — no reply could be written from it, or its job died (`reopenAnsweredCase`); or
  *     → `cancelled`, when a newer run already opened the same question in the same chat (one open per key);
+ *   `relayed` → `answered` again — the reply died before it reached the customer (`takeRelayBack`): the answer is kept
+ *     and goes once more, or he is told; `relayed` → `closed`, when a person has written there himself (`closeRelayedCase`);
  *   `open` | `answered` → `closed` — 🙋 took the chat (`closeCasesOfTakenChat`): a person speaks now;
+ *   `open` → `closed` — a person of ours wrote to the customer himself after he asked (`closeCasesPersonAnswered`);
+ *     `answered` → `closed` — the same, where the answer could not go under that person's line (`closeAnsweredByHand`);
  *   `open` → `expired` — a week and nobody answered (`expireUnansweredCases`); `answered` → `expired` — the customer's
  *     last line outgrew the run's clock before a reply could be written (`expireAnsweredCase`).
- * `relayed` stays — the reply it wrote is a draft like any other, with its own card and its own end.
+ * `relayed` is «a reply was written from it», never «he has read it»: what became of that reply is read off the reply
+ * (`RELAY_END`), and one that never went is put right by `case-relay.ts` — a person's answer reaches the customer, or
+ * somebody is told (review SEND-2).
  */
 export const CASE_STATUSES = ['open', 'answered', 'relayed', 'closed', 'expired', 'cancelled'] as const;
 export type CaseStatus = (typeof CASE_STATUSES)[number];
@@ -152,26 +159,58 @@ export async function openCase(input: OpenCaseInput, handle: Db | Tx = db): Prom
 }
 
 /**
- * The SQL twin of «this case's line went»: the draft the case points at holds a holding part that is on its way or
- * out (`OUTBOX_GOING` — queued for the pump, parked for the morning, being sent, sent, or perhaps sent). A pending
- * draft has no outbox rows at all, so a line that merely rides a reply nobody has pressed has not gone.
+ * ONE QUESTION over an open case (the review of the fixes): is the customer still OWED the sentence that somebody is
+ * checking? Four readings answer it, for the run before and after its reply (holding `chatOpenCases`) and for the
+ * line's own write under its lock:
+ *   told  (`caseLineToldSql`)      → no: he has read it, or is being given it this second;
+ *   by hand (`casePersonWroteSql`) → no: a person of ours has written to him since he asked — and the question itself
+ *                                    is settled (`closeCasesPersonAnswered`);
+ *   otherwise yes, on his NEWEST line — and a row that only WAITS on an older one (`caseLineWaitingOnSql`) is taken
+ *                                    back by whoever writes it there (outbox-parts `withdrawWaitingLoneLines`).
+ * `told` is asked of the CHAT and not of the draft the case points at: one sentence answers for every question that
+ * stood when it went, whichever of them its draft was written for. A line on a message OLDER than the question told
+ * the customer nothing about it.
  */
-export const caseLineWentSql = sql`EXISTS (
+export const caseLineToldSql = sql<boolean>`EXISTS (
   SELECT 1 FROM agent_outbox o
+   WHERE o.manager_user_id = ${agentCases}.manager_user_id AND o.peer_id = ${agentCases}.peer_id
+     AND o.answers_tg_message_id >= ${agentCases}.anchor_tg_message_id
+     AND ${partKindSql(sql.raw('o'))} = 'holding'
+     AND o.status IN (${sql.join(OUTBOX_TOLD.map((s) => sql`${s}`), sql`, `)}))`;
+
+/** The customer line the case's own holding row still WAITS to answer — text (a bigint), null when none waits. */
+export const caseLineWaitingOnSql = sql<string | null>`(
+  SELECT max(o.answers_tg_message_id)::text FROM agent_outbox o
    WHERE o.draft_id = ${agentCases}.holding_draft_id
      AND ${partKindSql(sql.raw('o'))} = 'holding'
-     AND o.status IN (${sql.join(OUTBOX_GOING.map((s) => sql`${s}`), sql`, `)}))`;
+     AND o.status IN (${sql.join(OUTBOX_WAITING.map((s) => sql`${s}`), sql`, `)}))`;
 
 /**
- * The line was written and DIED before it reached the customer — cancelled, too old, refused by Telegram — and no
- * other row of that draft holds one on its way: the customer was told nothing (review SEND-4). A turn whose words he
- * replaced with ✏️ has no holding row at all, and is not this.
+ * The line was written and DIED in the queue — cancelled, too old, refused by Telegram — with no other row of that
+ * draft on its way (review SEND-4). Not when a PERSON took it back (`CANCELLED_BY_HOLDER`): he has seen the sentence
+ * and said no to it. That is all `last_error` is asked for. «Somebody has answered him meanwhile» is asked of the chat
+ * (`casePersonWroteSql`) and never read off the reason: a line the AI's own relay of ANOTHER question went past dies of
+ * a name of its own (`agent_replied`) and is owed still, and a person can write after a row had died of anything. A turn
+ * whose words he replaced with ✏️ has no holding row at all, and is not this.
  */
-export const caseLineDiedSql = sql`(NOT ${caseLineWentSql} AND EXISTS (
+export const caseLineDiedSql = sql<boolean>`(EXISTS (
   SELECT 1 FROM agent_outbox o
    WHERE o.draft_id = ${agentCases}.holding_draft_id
      AND ${partKindSql(sql.raw('o'))} = 'holding'
-     AND o.status IN ('cancelled', 'expired', 'failed')))`;
+     AND o.status IN ('cancelled', 'expired', 'failed'))
+  AND NOT EXISTS (
+  SELECT 1 FROM agent_outbox o
+   WHERE o.draft_id = ${agentCases}.holding_draft_id
+     AND ${partKindSql(sql.raw('o'))} = 'holding'
+     AND (o.status IN (${sql.join(OUTBOX_GOING.map((s) => sql`${s}`), sql`, `)}) OR o.last_error = ${CANCELLED_BY_HOLDER})))`;
+
+/** A person of ours has written in the case's chat since the customer asked (person-wrote.ts — the one sentence for it). */
+export const casePersonWroteSql = personWroteSql({
+  manager: sql`${agentCases}.manager_user_id`,
+  peer: sql`${agentCases}.peer_id`,
+  afterTg: sql`${agentCases}.anchor_tg_message_id`,
+  afterAt: sql`${agentCases}.asked_at`,
+});
 
 /**
  * Was the customer TOLD we are asking — the case's holding line sent, or perhaps sent? Asked by the relay job
@@ -213,12 +252,11 @@ export async function lockCases(tx: Tx, caseIds: readonly string[]): Promise<voi
  * only an OPEN case is pointed: the line still goes, it was written for a question that stood when it was asked, and
  * an answered case's clock no longer needs it).
  *
- * Never OFF a draft whose line already went (`caseLineWentSql`): the case keeps pointing at the draft that really told
- * the customer, so the week clock (`anchor-clock.ts`) and «did its line go» (`caseLineWentSql`) read what happened. The
- * one way there: the earlier reply carrying the line is pressed while a later run writes the reply that replaces it —
- * the later reply keeps its holding part, and the pump's live head cancels it whole (the earlier reply's prose is an
- * out line newer than its anchor, which only this turn's own parts and holding rows are forgiven), so the customer
- * reads the line once.
+ * Never OFF a draft whose own line the customer was TOLD (`OUTBOX_TOLD`): the case keeps pointing at the draft that
+ * really told him, so the week (`caseCustomerTold`) and its card read what happened. A line that only waits is no
+ * reason to stay: the newer draft answers his newest line, and the older row is taken back in the same transaction
+ * (outbox-parts `withdrawWaitingLoneLines`) or — the last part of a reply he pressed — is ended by the pump, whichever
+ * of the two replies goes first: the other is no longer the newest word in the chat, so he reads the sentence once.
  */
 export async function pointCaseHolding(
   tx: Tx,
@@ -235,7 +273,11 @@ export async function pointCaseHolding(
       and(
         inArray(agentCases.id, [...caseIds]),
         opts.openOnly ? eq(agentCases.status, 'open') : undefined,
-        sql`NOT ${caseLineWentSql}`,
+        sql`NOT EXISTS (
+          SELECT 1 FROM agent_outbox o
+           WHERE o.draft_id = ${agentCases}.holding_draft_id
+             AND ${partKindSql(sql.raw('o'))} = 'holding'
+             AND o.status IN (${sql.join(OUTBOX_TOLD.map((s) => sql`${s}`), sql`, `)}))`,
       ),
     );
 }
@@ -281,7 +323,10 @@ export async function claimCaseEscalation(tx: Tx, caseId: string, now: Date): Pr
  * The half-hour reminder's claim over CASES (his 14, beside the drafts' own in jobs `remindOwnerQuestions`): every
  * open, carded case asked before `cutoff` and not yet called again — on every account but the one whose cards climb
  * (`exceptManager`: the seat, which the deputy's copy calls instead). One statement, so two sweeps at once claim each
- * case once. Returns what it claimed, for the reminder's count and the chat its notice names.
+ * case once — locked in `lockCases`' order, like every write of more than one case (review DATA-3): without it the claim
+ * took them as the table lay, and a 🙋 closing the same chat's cases in their ids' order could wait for it while it waited
+ * for the 🙋. One somebody is writing to this second is next minute's. Returns what it claimed, for the reminder's count
+ * and the chat its notice names.
  */
 export async function claimCaseReminders(
   cutoff: Date,
@@ -291,12 +336,22 @@ export async function claimCaseReminders(
     .update(agentCases)
     .set({ escalatedAt: sql`now()` })
     .where(
-      and(
-        eq(agentCases.status, 'open'),
-        isNull(agentCases.escalatedAt),
-        sql`${agentCases.cardedAt} IS NOT NULL`,
-        lt(agentCases.askedAt, cutoff),
-        exceptManager === null ? undefined : ne(agentCases.managerUserId, exceptManager),
+      inArray(
+        agentCases.id,
+        db
+          .select({ id: agentCases.id })
+          .from(agentCases)
+          .where(
+            and(
+              eq(agentCases.status, 'open'),
+              isNull(agentCases.escalatedAt),
+              sql`${agentCases.cardedAt} IS NOT NULL`,
+              lt(agentCases.askedAt, cutoff),
+              exceptManager === null ? undefined : ne(agentCases.managerUserId, exceptManager),
+            ),
+          )
+          .orderBy(asc(agentCases.id))
+          .for('update', { skipLocked: true }),
       ),
     )
     .returning({ managerUserId: agentCases.managerUserId, peerId: agentCases.peerId, askedAt: agentCases.askedAt });
@@ -389,6 +444,270 @@ export async function markCaseRelayed(tx: Tx, caseId: string, draftId: string): 
   return rows.length > 0;
 }
 
+/**
+ * The relay rewritten on its own card — his ✍️ to the draft's question, a 📝 lesson: the newer draft carries the same
+ * mark (`policy.caseRelay`) and the case follows it, inside that draft's transaction. Otherwise the rewrite itself would
+ * read as «the reply was lost» and the answer would be written a second time beside it.
+ */
+export async function pointCaseRelay(tx: Tx, caseId: string, draftId: string): Promise<void> {
+  await tx
+    .update(agentCases)
+    .set({ relayedDraftId: draftId })
+    .where(and(eq(agentCases.id, caseId), eq(agentCases.status, 'relayed')));
+}
+
+/**
+ * What became of the reply a person's answer went into — read off the draft the case points at and its messages, never
+ * stored (review SEND-2):
+ *   `waiting` — on its card, or one of its messages is still to go (a countdown, the queue, the night);
+ *   `went`    — every message of it is in Telegram, or may be (`unknown`: nothing is ever sent twice);
+ *   `his`     — a person took it back: ❌ on the card, ✖ on the reply. His decision, and it stands;
+ *   `lost`    — none of these: a newer reply took its card, the pump or Telegram refused a message, the card ran out,
+ *               a press about something else took it away. The customer has not read the answer, or read a piece of it —
+ *               while the person who wrote it believes he has.
+ */
+export type RelayEnd = 'waiting' | 'went' | 'his' | 'lost';
+
+/** NULL where the case points at none — purged, or the answer heard already (`answerWasHeard`): nothing is owed on it. */
+const RELAY_END = sql<RelayEnd | null>`(
+  SELECT CASE
+      WHEN d.status IN ('pending', 'editing') THEN 'waiting'
+      WHEN d.status = 'rejected' THEN 'his'
+      WHEN EXISTS (
+        SELECT 1 FROM agent_outbox o
+         WHERE o.draft_id = d.id AND o.status IN (${sql.join(OUTBOX_UNSETTLED.map((x) => sql`${x}`), sql`, `)})) THEN 'waiting'
+      WHEN EXISTS (SELECT 1 FROM agent_outbox o WHERE o.draft_id = d.id AND o.last_error = ${CANCELLED_BY_HOLDER}) THEN 'his'
+      WHEN (
+        SELECT bool_and(o.status IN ('sent', 'unknown')) FROM agent_outbox o
+         WHERE o.draft_id = d.id AND ${partKindSql(sql.raw('o'))} <> 'holding') THEN 'went'
+      ELSE 'lost'
+    END
+    FROM agent_drafts d WHERE d.id = ${agentCases}.relayed_draft_id)`;
+
+/** The answer has not reached the customer: its reply still to go, or lost and about to be put right. */
+export const RELAY_UNREAD = sql<boolean>`(${agentCases}.status = 'relayed' AND ${RELAY_END} IN ('waiting', 'lost'))`;
+
+const RELAY_LOST = sql<boolean>`(${agentCases}.status = 'relayed' AND ${RELAY_END} = 'lost')`;
+
+/** The replies written from this case's answer, `anchored` where asked (a scan of one table, asked only of a lost one). */
+const relaysWritten = (anchored: ReturnType<typeof sql>) => sql<number>`(
+  SELECT count(*)::int FROM agent_drafts t
+   WHERE t.manager_user_id = ${agentCases}.manager_user_id AND t.peer_id = ${agentCases}.peer_id
+     AND t.policy -> 'caseRelay' ->> 'caseId' = ${agentCases}.id::text AND ${anchored})`;
+
+/**
+ * The customer's newest line the run can SEE — the one a next try would answer. A line he deleted is nobody's anchor, and
+ * counted here it would make every try look like the first one.
+ */
+const NEWEST_LINE = sql`(
+  SELECT max(n.tg_message_id) FROM tg_messages n
+   WHERE n.manager_user_id = ${agentCases}.manager_user_id AND n.peer_id = ${agentCases}.peer_id AND n.direction = 'in'
+     AND NOT EXISTS (SELECT 1 FROM tg_message_flags f WHERE f.message_id = n.id AND f.deleted_at IS NOT NULL))`;
+
+/** A relayed case and the reply its answer went into — everything `case-relay.ts` decides from. */
+export interface RelayState {
+  caseId: string;
+  managerUserId: string;
+  peerId: bigint;
+  /** The answer's token: both moves out of `relayed` are pinned on it. */
+  token: bigint;
+  answer: string;
+  answeredBy: string | null;
+  escalatedAt: Date | null;
+  askedAt: Date;
+  end: RelayEnd;
+  draftStatus: string;
+  /** A person holds the chat until then. */
+  humanUntil: Date | null;
+  /** A person wrote to the customer AFTER the answer was given: he speaks there himself now, and the answer is his own. */
+  handSinceAnswer: boolean;
+  /**
+   * …or before it, and under the customer's newest line: he wrote «1 daqiqa» by hand and answered on the card later. That
+   * answer is owed — and can never go by itself: neither the ✅ nor the pump lets a reply pass under a person's own line.
+   */
+  handSinceLine: boolean;
+  /** Telegram itself refused a message of it. */
+  failed: boolean;
+  /** Why its first unsent message died, as the pump or the door wrote it. */
+  diedOf: string | null;
+  /** Replies already written from this answer to the customer's newest line — 0 once he has written on. */
+  triesOnNewest: number;
+  /** …and to any line of his. */
+  written: number;
+}
+
+/** The state of one relay, or null: no such case, not `relayed` any more, or its draft purged. */
+export async function readRelay(caseId: string): Promise<RelayState | null> {
+  const [row] = await db
+    .select({
+      caseId: agentCases.id,
+      managerUserId: agentCases.managerUserId,
+      peerId: agentCases.peerId,
+      token: agentCases.answerMessageId,
+      answer: agentCases.answer,
+      answeredBy: agentCases.answeredBy,
+      escalatedAt: agentCases.escalatedAt,
+      askedAt: agentCases.askedAt,
+      end: RELAY_END,
+      draftStatus: agentDrafts.status,
+      humanUntil: agentConversations.humanUntil,
+      // Telegram numbers a chat's lines in their order, so «since the answer» is «after the last line sent by then».
+      handSinceAnswer: personWroteSql({
+        manager: sql`${agentCases}.manager_user_id`,
+        peer: sql`${agentCases}.peer_id`,
+        afterTg: sql`greatest(${agentDrafts}.anchor_tg_message_id, (
+          SELECT max(w.tg_message_id) FROM tg_messages w
+           WHERE w.manager_user_id = ${agentCases}.manager_user_id AND w.peer_id = ${agentCases}.peer_id
+             AND w.sent_at <= ${agentCases}.answered_at))`,
+        afterAt: sql`${agentCases}.answered_at`,
+      }),
+      handSinceLine: personWroteSql({
+        manager: sql`${agentCases}.manager_user_id`,
+        peer: sql`${agentCases}.peer_id`,
+        afterTg: sql`greatest(${agentDrafts}.anchor_tg_message_id, ${NEWEST_LINE})`,
+        afterAt: sql`${agentCases}.answered_at`,
+      }),
+      failed: sql<boolean>`EXISTS (
+        SELECT 1 FROM agent_outbox o WHERE o.draft_id = ${agentDrafts}.id AND o.status = 'failed')`,
+      diedOf: sql<string | null>`(
+        SELECT o.last_error FROM agent_outbox o
+         WHERE o.draft_id = ${agentDrafts}.id AND o.status NOT IN ('sent', 'unknown') AND o.last_error IS NOT NULL
+         ORDER BY o.part_no LIMIT 1)`,
+      triesOnNewest: relaysWritten(sql`t.anchor_tg_message_id >= ${NEWEST_LINE}`),
+      written: relaysWritten(sql`true`),
+    })
+    .from(agentCases)
+    .innerJoin(agentDrafts, eq(agentDrafts.id, agentCases.relayedDraftId))
+    .leftJoin(
+      agentConversations,
+      and(eq(agentConversations.managerUserId, agentCases.managerUserId), eq(agentConversations.peerId, agentCases.peerId)),
+    )
+    .where(and(eq(agentCases.id, caseId), eq(agentCases.status, 'relayed')))
+    .limit(1);
+  if (!row || row.end === null || row.token === null || row.answer === null) return null;
+  return {
+    ...row,
+    end: row.end,
+    token: row.token,
+    answer: row.answer,
+    triesOnNewest: Number(row.triesOnNewest),
+    written: Number(row.written),
+  };
+}
+
+/**
+ * The answers whose reply was lost, asked since `since` — the sweep's net over every door that can end a reply without
+ * knowing it carried one (the disarm, the agent switched off, a hand-back). A read; `case-relay.ts` settles each.
+ */
+export async function lostRelays(since: Date): Promise<string[]> {
+  const rows = await db
+    .select({ id: agentCases.id })
+    .from(agentCases)
+    .where(and(eq(agentCases.status, 'relayed'), gte(agentCases.askedAt, since), RELAY_LOST))
+    .orderBy(asc(agentCases.id))
+    .limit(50);
+  return rows.map((r) => r.id);
+}
+
+/** «This answer, still relayed, and its reply still lost» — the pin of both moves below, so two settles make one. */
+const lostUnder = (caseId: string, token: bigint) => and(eq(agentCases.id, caseId), eq(agentCases.answerMessageId, token), RELAY_LOST);
+
+/**
+ * The answer taken back from a reply that never reached the customer: `relayed` → `answered`, the words and whoever wrote
+ * them kept, under a NEW token (the run's source key is the token's, and the old one has made its draft). Returned for the
+ * job that carries it again; null when the reply came back to life or another settle was first. `answered_at` starts
+ * again — it is the clock of the net under a job that dies (`staleAnsweredCases`), and this answer's job starts now. The
+ * case goes on pointing at the reply that was lost: an answer with one behind it goes AGAIN, and its card says so.
+ */
+export async function takeRelayBack(caseId: string, token: bigint, now: Date): Promise<bigint | null> {
+  const next = mintAnswerToken();
+  const rows = await db
+    .update(agentCases)
+    .set({ status: 'answered', answeredAt: now, answerMessageId: next })
+    .where(lostUnder(caseId, token))
+    .returning({ id: agentCases.id });
+  return rows.length > 0 ? next : null;
+}
+
+/**
+ * The answer still waits its turn behind a card of the chat's (case-answer-job, third check R3): `answered_at` starts
+ * again, so the net under a job that died (`staleAnsweredCases`) does not hand back an answer whose job is only waiting.
+ * False — the case has moved on (🙋, another delivery), and there is nothing left to wait with.
+ */
+export async function keepAnswerWaiting(caseId: string, token: bigint, now: Date): Promise<boolean> {
+  const rows = await db
+    .update(agentCases)
+    .set({ answeredAt: now })
+    .where(and(eq(agentCases.id, caseId), eq(agentCases.status, 'answered'), eq(agentCases.answerMessageId, token)))
+    .returning({ id: agentCases.id });
+  return rows.length > 0;
+}
+
+/**
+ * The case's holding line has just gone, and the reply to its answer was already written (a person quicker than the
+ * queue): from here the customer reads «javobini shu yerga yozaman», so that reply keeps the week the line promises.
+ * Its mark was decided as it was written, with the line still waiting (`caseCustomerTold`), and a card left for the
+ * morning died of an ordinary reply's 24 hours. One statement on the reply the case points at; a second time changes
+ * nothing.
+ */
+export async function relayKeepsWeek(holdingDraftId: string): Promise<void> {
+  await db
+    .update(agentDrafts)
+    .set({ policy: sql`jsonb_set(${agentDrafts.policy}, '{caseRelay,week}', 'true'::jsonb)` })
+    .where(
+      and(
+        inArray(
+          agentDrafts.id,
+          db
+            .select({ id: agentCases.relayedDraftId })
+            .from(agentCases)
+            .where(and(eq(agentCases.holdingDraftId, holdingDraftId), eq(agentCases.status, 'relayed'))),
+        ),
+        sql`${agentDrafts}.policy -> 'caseRelay' ->> 'week' = 'false'`,
+      ),
+    );
+}
+
+/**
+ * Of the reply an `answered` case lost, some messages are with the customer: he wrote between two of them, and the rest
+ * was not sent under his new line. The next run is told so (`handleCaseAnswer`), or he reads the same answer twice.
+ */
+export async function relayHeardInPart(caseId: string): Promise<boolean> {
+  const [row] = await db
+    .select({
+      heard: sql<boolean>`EXISTS (
+        SELECT 1 FROM agent_outbox o
+         WHERE o.draft_id = ${agentCases}.relayed_draft_id AND ${partKindSql(sql.raw('o'))} <> 'holding'
+           AND o.status IN ('sent', 'unknown'))`,
+    })
+    .from(agentCases)
+    .where(and(eq(agentCases.id, caseId), eq(agentCases.status, 'answered')));
+  return row?.heard === true;
+}
+
+/**
+ * …and nothing is left to say: the messages that went were the answer. `answered` → `relayed` with no reply to point at —
+ * what is with the customer is with him, and `RELAY_END` has nothing more to ask.
+ */
+export async function answerWasHeard(caseId: string, token: bigint): Promise<boolean> {
+  const rows = await db
+    .update(agentCases)
+    .set({ status: 'relayed', relayedDraftId: null })
+    .where(and(eq(agentCases.id, caseId), eq(agentCases.status, 'answered'), eq(agentCases.answerMessageId, token)))
+    .returning({ id: agentCases.id });
+  return rows.length > 0;
+}
+
+/** A person has written to the customer himself since: the answer is not carried after him, and the case is over. */
+export async function closeRelayedCase(caseId: string, token: bigint, now: Date): Promise<boolean> {
+  const rows = await db
+    .update(agentCases)
+    .set({ status: 'closed', closedAt: now })
+    .where(lostUnder(caseId, token))
+    .returning({ id: agentCases.id });
+  return rows.length > 0;
+}
+
 export type ReopenOutcome = 'reopened' | 'superseded' | 'gone';
 
 /**
@@ -405,7 +724,7 @@ export async function reopenAnsweredCase(caseId: string, answerMessageId: bigint
   try {
     const rows = await db
       .update(agentCases)
-      .set({ status: 'open', answeredAt: null, answeredBy: null, answer: null, answerMessageId: null })
+      .set({ status: 'open', answeredAt: null, answeredBy: null, answer: null, answerMessageId: null, relayedDraftId: null })
       .where(pinned())
       .returning({ id: agentCases.id });
     return rows.length > 0 ? 'reopened' : 'gone';
@@ -418,6 +737,29 @@ export async function reopenAnsweredCase(caseId: string, answerMessageId: bigint
       .returning({ id: agentCases.id });
     return rows.length > 0 ? 'superseded' : 'gone';
   }
+}
+
+/**
+ * …and asked before the reopen: a person of ours has written to the customer since he asked, so the question an answer
+ * could not be carried for is SETTLED, not his again. Handed back it stood open until the next pass of
+ * `closeCasesPersonAnswered`, a second later — and the notice sent him to a ✍️ its card no longer had (the third check
+ * of the queue, 5). One statement, pinned like the reopen; false — nobody has written, or the case was decided since.
+ */
+export async function closeAnsweredByHand(caseId: string, answerMessageId: bigint, now: Date): Promise<boolean> {
+  const rows = await db
+    .update(agentCases)
+    .set({ status: 'closed', closedAt: now })
+    .where(
+      and(
+        eq(agentCases.id, caseId),
+        eq(agentCases.status, 'answered'),
+        eq(agentCases.answerMessageId, answerMessageId),
+        eq(agentCases.kind, 'question'),
+        casePersonWroteSql,
+      ),
+    )
+    .returning({ id: agentCases.id });
+  return rows.length > 0;
 }
 
 /**
@@ -510,14 +852,16 @@ export async function staleAnsweredCases(cutoff: Date): Promise<
 }
 
 /** A case a 🙋 closed, and the status it was closed from (its audit row's `before`). */
-export type ClosedCase = { id: string; was: 'open' | 'answered' };
+export type ClosedCase = { id: string; was: 'open' | 'answered' | 'relayed' };
 
 /**
  * 🙋 took the chat — from a case card or a draft card, on the pressed one's chat: every case still waiting there,
- * `open` or `answered`, ends `closed` (a person speaks now; the AI asks nothing and relays nothing). `relayed` stays:
- * its reply is a draft, and the same press retired it. LAST in `takeChatInTx`, after the drafts — the order a relay
+ * `open` or `answered`, ends `closed` (a person speaks now; the AI asks nothing and relays nothing) — and so does a
+ * `relayed` one whose reply this very press took off its card or out of the queue: the answer is not going, and a card
+ * left saying «AI mijozga javob yozdi» would say it did (review SEND-2). A relay that went, or is in Telegram's hands,
+ * stays `relayed`. LAST in `takeChatInTx`, after the drafts — the order a relay
  * takes them in (`lockCaseForRelay`): a relay that locked first finishes and the take finds the case `relayed`; one that
- * comes after finds it `closed` and writes nothing (`question_gone`). Both statuses are read and locked in ONE
+ * comes after finds it `closed` and writes nothing (`question_gone`). The statuses are read and locked in ONE
  * statement, in `lockCases`' order, before the one write: an UPDATE per status let an answer handed back between the two
  * (`reopenAnsweredCase`) slip through open in a chat a person had taken (review DATA-4). The audit wants the status it
  * was closed FROM, which is the one read. The probe asks the caller's handle (a missing table would abort its transaction) — one migration
@@ -532,7 +876,13 @@ export async function closeCasesOfTakenChat(
   const waiting = await tx
     .select({ id: agentCases.id, was: agentCases.status })
     .from(agentCases)
-    .where(and(eq(agentCases.managerUserId, chat.managerUserId), eq(agentCases.peerId, chat.peerId), inArray(agentCases.status, ['open', 'answered'])))
+    .where(
+      and(
+        eq(agentCases.managerUserId, chat.managerUserId),
+        eq(agentCases.peerId, chat.peerId),
+        or(inArray(agentCases.status, ['open', 'answered']), RELAY_LOST),
+      ),
+    )
     .orderBy(asc(agentCases.id))
     .for('update');
   if (waiting.length === 0) return [];
@@ -541,4 +891,70 @@ export async function closeCasesOfTakenChat(
     .set({ status: 'closed', closedAt: now })
     .where(inArray(agentCases.id, waiting.map((c) => c.id)));
   return waiting.map((c) => ({ id: c.id, was: c.was as ClosedCase['was'] }));
+}
+
+/**
+ * A person of ours has written to the customer since he asked (`casePersonWroteSql`): the OPEN question is settled —
+ * `open` → `closed`, as a 🙋 on the chat does, only nobody pressed one. Without it the case kept calling: the deputy
+ * after fifteen minutes, the week's «Mijozga javob ketmadi» about a customer who had his answer the same morning
+ * (review SEND 9), and «Savolingizni aniqlashtiryapman» under the next reply (SEND 1). An `answered` case is left to
+ * its relay: a person's written answer waits there, and only the relay's own rules may drop it.
+ *
+ * `chat` null — every chat (the sweep's net under a hook that was lost). Locked in `lockCases`' order, one somebody is
+ * writing to this second left for the next minute, one statement. Returns what it closed, for their cards.
+ */
+export async function closeCasesPersonAnswered(
+  chat: { managerUserId: string; peerId: bigint } | null,
+  now: Date,
+): Promise<string[]> {
+  const rows = await db
+    .update(agentCases)
+    .set({ status: 'closed', closedAt: now })
+    .where(
+      inArray(
+        agentCases.id,
+        db
+          .select({ id: agentCases.id })
+          .from(agentCases)
+          .where(
+            and(
+              eq(agentCases.status, 'open'),
+              eq(agentCases.kind, 'question'),
+              chat === null ? undefined : and(eq(agentCases.managerUserId, chat.managerUserId), eq(agentCases.peerId, chat.peerId)),
+              casePersonWroteSql,
+            ),
+          )
+          .orderBy(asc(agentCases.id))
+          .for('update', { skipLocked: true }),
+      ),
+    )
+    .returning({ id: agentCases.id });
+  return rows.map((r) => r.id);
+}
+
+/**
+ * …and the questions of one chat a person's own line closed since `since`, whose asker had READ that we are finding out
+ * (`caseLineToldSql`), oldest first: what the pair hear of when he writes on and the AI keeps out of the chat
+ * (case-by-hand `sayStillAsked`). A question he was promised nothing about is not among them. With the line each was
+ * asked over — only what he writes AFTER it is writing on.
+ */
+export async function casesClosedByHand(
+  chat: { managerUserId: string; peerId: bigint },
+  since: Date,
+): Promise<{ id: string; anchorTgMessageId: bigint }[]> {
+  return db
+    .select({ id: agentCases.id, anchorTgMessageId: agentCases.anchorTgMessageId })
+    .from(agentCases)
+    .where(
+      and(
+        eq(agentCases.managerUserId, chat.managerUserId),
+        eq(agentCases.peerId, chat.peerId),
+        eq(agentCases.kind, 'question'),
+        eq(agentCases.status, 'closed'),
+        gte(agentCases.closedAt, since),
+        casePersonWroteSql,
+        caseLineToldSql,
+      ),
+    )
+    .orderBy(asc(agentCases.askedAt), asc(agentCases.id));
 }

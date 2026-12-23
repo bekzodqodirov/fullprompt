@@ -30,12 +30,12 @@ export interface AgentOutboxRow {
   replyToTgMessageId: bigint | null;
   answersTgMessageId: bigint;
   /**
-   * `parked` (0155, stage 1b P1): a later part of a turn, waiting for the part before it to be SENT — invisible to the
+   * `parked` (0159, stage 1b P1): a later part of a turn, waiting for the part before it to be SENT — invisible to the
    * pump (`dueAgentRow` takes `agent` rows only) until the store releases it (`applyAgentOutcome`'s `sent`).
    */
   status: 'agent' | 'sending' | 'sent' | 'failed' | 'cancelled' | 'unknown' | 'expired' | 'parked';
   /**
-   * Which part of its turn this row is (0155 `part_no`, read through `to_jsonb` — 1 one migration behind): 1 for the
+   * Which part of its turn this row is (0159 `part_no`, read through `to_jsonb` — 1 one migration behind): 1 for the
    * turn's first message and for every one-part turn. A later part is released already READ (the first part read the
    * chat) and never gives a badge back (`readToGiveBack`).
    */
@@ -83,10 +83,21 @@ export interface SendFacts {
    *    line and its own «yubordim» — or the asking turn's prose and holding line — came after it;
    *  - on EVERY draft (stage 1b P1), this turn's own earlier parts and the chat's holding lines — part 2 sees part 1
    *    as an out line after the anchor, and a part of the same reply is not a person answering.
-   * Another turn's prose is NOT here for an ordinary draft: it is a reply the customer has had (`human_replied`'s
-   * own rule leaves agent sends out of «a person answered», never out of «the chat moved on»).
+   * Another turn's prose is NOT here for an ordinary draft: it is a reply the customer has had, and it ends this one
+   * (`agent_replied` — `ownSent` tells the head whose line it is).
    */
   forgivenOut: ReadonlySet<bigint>;
+  /**
+   * EVERY line of the agent's own newer than the anchor, by Telegram id — on every draft, forgiven or not. The live head
+   * knows a line only as «out»; without this set the AI's own newer reply ended an older one as «o'zingiz javob
+   * berdingiz», said to a person who had written nothing (the third check of the queue, 7).
+   */
+  ownSent: ReadonlySet<bigint>;
+  /**
+   * The customer's line this reply answers, when its anchor has moved past it over lines that asked nothing
+   * (waiting-reply `moveWaitingReply`): the line the head must still hold (S6). Null or absent — the anchor is that line.
+   */
+  question?: bigint | null;
   anchorDeleted: boolean;
   anchorEditedSinceDraft: boolean;
   /** An out row in this chat after the anchor that is not this outbox row (his phone, a CRM reply). */
@@ -135,12 +146,6 @@ export interface SendFacts {
   sentToChatToday: number;
   sentLastHour: number;
   sentToday: number;
-  /**
-   * The messages this row's turn still has to send, this one included — 1 + the parts parked behind it (stage 1b P1).
-   * The hour and the day are asked for ALL of them at the turn's first part: a turn let out one short would be a reply
-   * cut in half, and the half in flight holds every other chat's (review SEND-1).
-   */
-  partsLeft: number;
   /** The day's ceiling (`dailySendCeiling` over the effective day cap — the ramp, then the cap). */
   dailyCeiling: number;
   /**
@@ -163,8 +168,13 @@ export type FinalRefusal =
   | 'anchor_gone'
   | 'anchor_edited'
   | 'anchor_superseded'
+  /** A person answered: his phone, a CRM reply, a 🙋 pressed after the approval. */
   | 'human_replied'
+  /** A NEWER reply of the agent's own went after the line this one answers — nobody of ours wrote (the third check, 7). */
+  | 'agent_replied'
   | 'anchor_too_old'
+  /** Held to an hour the customer's line will be too old at: refused when the hold is made, not at its end (`hold`). */
+  | 'too_old_by_then'
   | 'approval_too_old'
   | 'never_wrote'
   | 'muted'
@@ -217,6 +227,14 @@ export function agentSendVerdict(
   if (!f.sendingEnabled) return fin('sending_disabled');
   if (f.accountPaused) return fin('account_paused');
   if (f.anchorSentAt === null || f.anchorDeleted) return fin('anchor_gone');
+  // A hold to a NAMED hour — the night, a lead's own window, a day whose places are spent — is a promise the card
+  // prints («08:30 da ketadi»), and the clock on the customer's line runs through it: a line of 08:05 is past its day at
+  // the next 08:30. Such a hold is a «no» now, while he can still write himself, never a cancel at the hour he was told
+  // (the third check, 3). The ✅ asks the same of the hour it promises (decide.ts `too_old_by_then`). A flood wait and a
+  // full hour name no hour, and are waited out.
+  const askedAt = f.anchorSentAt.getTime();
+  const hold = (reason: WaitReason, until: Date): SendVerdict =>
+    until.getTime() - askedAt > f.anchorMaxAgeMs ? fin('too_old_by_then') : wait(reason, until);
   if (f.anchorEditedSinceDraft) return fin('anchor_edited');
   if (f.humanReplied) return fin('human_replied');
   // 🙋 is the same promise as a reply of his own, made a moment before he types it — so the same refusal
@@ -229,7 +247,7 @@ export function agentSendVerdict(
     return fin('human_replied');
   }
   if (f.newerSubstantiveInbound) return fin('anchor_superseded');
-  if (now - f.anchorSentAt.getTime() > f.anchorMaxAgeMs) return fin('anchor_too_old');
+  if (now - askedAt > f.anchorMaxAgeMs) return fin('anchor_too_old');
   // From the later of the press and the morning it was held to (S2) — or every night-held ✅ is cancelled
   // at the 08:30 it was promised for.
   const approvedAt = Math.max(row.queuedAt.getTime(), row.releaseAt?.getTime() ?? 0);
@@ -256,7 +274,7 @@ export function agentSendVerdict(
   // a reply carried past 17:00 by a gap or a flood waits for the next working morning.
   if (!finishingChoreography(row, now)) {
     const release = releaseAt(f.now, f.lastInboundAt, f.sendWindow);
-    if (release.getTime() > now) return wait(f.sendWindow === 'agent_lead' ? 'agent_window' : 'night', release);
+    if (release.getTime() > now) return hold(f.sendWindow === 'agent_lead' ? 'agent_window' : 'night', release);
   }
   if (!f.caughtUp) return wait('not_caught_up', new Date(now + 10_000));
   if (f.lastChatSendAt && now - f.lastChatSendAt.getTime() < AGENT_LIMITS.perChatGapMs) {
@@ -265,18 +283,21 @@ export function agentSendVerdict(
   if (f.lastAccountSendAt && now - f.lastAccountSendAt.getTime() < f.accountGapMs) {
     return wait('account_gap', new Date(f.lastAccountSendAt.getTime() + f.accountGapMs));
   }
-  // The counts judge the TURN, whole, at its first part (review SEND-1, SEND-2). A later part of a turn that began is
-  // never held by one: the customer has read half a reply, and the half in flight holds every other chat's.
+  // The counts are asked once a turn, by its first message, for ONE place (review of the fixes, SEND-3). Asked for the
+  // whole reply at once, a reply of two was passed by every one-message reply that came after it — 145 minutes behind a
+  // steady trickle — and by the answer to the very question it asked, which then read as a person's hand and killed it.
+  // A later part is never held by a count: the customer has read half a reply, and the half in flight holds every other
+  // chat's. So a turn may end one or two messages over the hour or the day, never more — and hardly ever over the day,
+  // whose ✅ door has counted the whole reply already.
   if (row.partNo > 1) return { ok: true };
-  if (f.sentToChatToday >= AGENT_LIMITS.perChatPerDay) return wait('chat_day_cap', nextTashkentMorning(f.now));
-  // The hour is a pacing brake: a turn longer than a cap he set very low goes into an empty hour rather than never.
-  // The day is his figure to the message — the ✅ door has already refused a turn the day has no room for.
-  const hourNeeds = Math.max(1, Math.min(f.partsLeft, f.hourCap));
-  if (f.sentLastHour + hourNeeds > f.hourCap) return wait('hour_cap', new Date(now + 5 * 60_000));
-  // Until the day turns, not until the morning: the count is a Tashkent day's, and at 08:30 the approval of any
-  // ordinary afternoon was already past its six hours — the wait ended in «eskirdi» almost every time. At midnight the
-  // night's own hold takes the row over and prints the morning on the card.
-  if (f.sentToday + f.partsLeft > Math.min(f.dailyCeiling, f.dayCap)) return wait('day_cap', nextTashkentMidnight(f.now));
+  if (f.sentToChatToday >= AGENT_LIMITS.perChatPerDay) return hold('chat_day_cap', nextTashkentMorning(f.now));
+  if (f.sentLastHour >= f.hourCap) return wait('hour_cap', new Date(now + 5 * 60_000));
+  // Until the day turns — the count is a Tashkent day's — and from that midnight the night's own rule is asked at once:
+  // the card prints this moment, and «00:00 da ketadi» was true only of a customer who wrote after 22:00. The approval's
+  // clock moves with it (`applyAgentOutcome`), or what was approved before 18:00 died of age at the hour it was promised.
+  if (f.sentToday >= Math.min(f.dailyCeiling, f.dayCap)) {
+    return hold('day_cap', releaseAt(nextTashkentMidnight(f.now), f.lastInboundAt, f.sendWindow));
+  }
   return { ok: true };
 }
 
@@ -372,46 +393,64 @@ export function asksAnew(m: { text: string; media: boolean }, isNudge: (text: st
   return m.media || !isNudge(m.text);
 }
 
-export type HeadVerdict = { ok: true } | { ok: false; reason: 'human_replied' | 'anchor_superseded' | 'anchor_gone' };
+export type HeadVerdict =
+  | { ok: true }
+  | { ok: false; reason: 'human_replied' | 'agent_replied' | 'anchor_superseded' | 'anchor_gone' };
 
 /**
  * The LIVE head of the chat, not the stored one (ban-3): gramjs never
  * recovers an update gap, so tg_messages can miss what the customer — or he,
  * on his phone — wrote while the connection blinked. Every message newer than
- * the anchor decides: one of OURS (not this row's own echo) means a person
- * already answered; one of THEIRS that asks anew (`asksAnew`) means the reply
- * answers a question that is no longer the last one.
+ * the anchor decides: a line a PERSON of ours typed means he already answered;
+ * one of THEIRS that asks anew (`asksAnew`) means the reply answers a question
+ * that is no longer the last one; and with neither, a line of the AGENT's own
+ * that is not forgiven means the customer has had a newer reply of the AI's.
  *
- * `forgiven` (SPEC-P2-v2 K1, REQUIRED): our own AGENT sends the stored checks
- * already forgive (outbox-store `chatFacts`), passed only for an OWNER-started
- * draft — his 💵, the hand-back's question, the VED-answer reply and the relay
- * of his answer to an AI question (stage 1b P2) anchor on the customer's newest
- * inbound line, and the AI's own «hisoblatishga yubordim» (or the asking turn's
- * prose and holding line) sent after it is not him answering. A hand-typed message of his still
- * cancels, and so does a newer line of the customer's; for every other draft
- * the set is empty and the rule is exactly what it was.
+ * `ours.forgivenOut` (SPEC-P2-v2 K1): our own AGENT sends this reply may follow
+ * (outbox-store `sendFactsFor`) — every one of them for an OWNER-started draft:
+ * his 💵, the hand-back's question, the VED-answer reply and the relay of his
+ * answer to an AI question (stage 1b P2) anchor on the customer's newest inbound
+ * line, and the AI's own «hisoblatishga yubordim» (or the asking turn's prose
+ * and holding line) sent after it is not him answering; for every other draft
+ * this turn's own earlier parts and the chat's holding lines alone.
+ *
+ * `ours.ownSent`: every line the agent sent, forgiven or not — the only thing
+ * that tells it from a person's here, where a message is just «out». A reply
+ * approved at 22:30 and held to the morning was ended by the AI's own newer one
+ * and told him «o'zingiz javob berdingiz» (the third check, 7). A person's line
+ * and the customer's own question outrank it wherever they stand in the head:
+ * they are why the reply is not sent, whatever else of ours went.
  *
  * And the anchor itself (S6): a customer who deleted the question leaves no
  * line newer than it, so the loop above found nothing. When the head reaches
  * back to the anchor's place — it holds an older line, or it is shorter than
  * asked, i.e. the chat's whole history fit — the anchor's own id must be in
  * it. A full head of newer lines cannot see that far, and has decided above.
+ * A reply moved over lines that asked nothing answers the line BEFORE them
+ * (`ours.question`): that one is looked for, not the «Xo‘p, kutaman» it rests on.
  */
 export function liveHeadVerdict(
   head: readonly HeadMessage[],
   anchorId: bigint,
   isNudge: (text: string) => boolean,
   limit: number,
-  forgiven: ReadonlySet<bigint>,
+  ours: Pick<SendFacts, 'forgivenOut' | 'ownSent' | 'question'>,
 ): HeadVerdict {
+  let answeredByAgent = false;
   for (const m of head) {
     if (m.id <= anchorId) continue;
-    if (m.out && forgiven.has(m.id)) continue;
+    if (m.out && ours.forgivenOut.has(m.id)) continue;
+    if (m.out && ours.ownSent.has(m.id)) {
+      answeredByAgent = true;
+      continue;
+    }
     if (m.out) return { ok: false, reason: 'human_replied' };
     if (asksAnew(m, isNudge)) return { ok: false, reason: 'anchor_superseded' };
   }
-  const reachesBack = head.length < limit || head.some((m) => m.id < anchorId);
-  if (reachesBack && !head.some((m) => m.id === anchorId)) return { ok: false, reason: 'anchor_gone' };
+  if (answeredByAgent) return { ok: false, reason: 'agent_replied' };
+  const question = ours.question ?? anchorId;
+  const reachesBack = head.length < limit || head.some((m) => m.id < question);
+  if (reachesBack && !head.some((m) => m.id === question)) return { ok: false, reason: 'anchor_gone' };
   return { ok: true };
 }
 
@@ -554,7 +593,7 @@ export async function runAgentStep(
       // Unknown live head: try again shortly rather than send blind.
       return { kind: 'wait', nextStepAt: new Date(t.getTime() + 15_000), reason: 'not_caught_up' };
     }
-    const v = liveHeadVerdict(head, row.answersTgMessageId, deps.isNudge, AGENT_LIMITS.headMessages, facts.forgivenOut);
+    const v = liveHeadVerdict(head, row.answersTgMessageId, deps.isNudge, AGENT_LIMITS.headMessages, facts);
     return v.ok ? null : { kind: 'cancel', reason: v.reason, markUnread: readToGiveBack(row) };
   };
 

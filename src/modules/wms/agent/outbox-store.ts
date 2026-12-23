@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, not, sql, type SQL } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
 import { agentOutbox } from '../../platform/db/schema';
 import { getSetting } from '../../platform/settings/service';
@@ -11,8 +11,10 @@ import { anchorMaxAgeMsFor, ownerStartedDraft } from './anchor-clock';
 import { agentEngineReady, agentRunning, readAgentConfig } from './config';
 import { AGENT_LIMITS, dailySendCeiling, partReleaseDelayMs, sendJitterMs } from './limits';
 import {
+  askedLineSql,
   cancelLaterParts,
   draftsOf,
+  olderReplyWaitsSql,
   outboxPartColumns,
   partKindSql,
   partNoSql,
@@ -20,7 +22,7 @@ import {
   type OutboxPartRow,
 } from './outbox-parts';
 import { readSendCaps } from './send-caps';
-import { asksAnew, type AgentOutboxRow, type AgentStepStore, type SendFacts, type StepOutcome } from './send-step';
+import { asksAnew, type AgentOutboxRow, type AgentStepStore, type SendFacts, type StepOutcome, type WaitReason } from './send-step';
 import { sendWindowFor } from './send-window';
 import { offerStandsFor, onAgentOutboxSettled, onAgentReplySent } from './settle-hooks';
 import { isNudge } from './worthy';
@@ -82,6 +84,14 @@ export async function agentRowById(id: string): Promise<AgentOutboxRow | null> {
  * so it is the row in flight: the turn's messages follow one another and no
  * other reply starts between them (stage 1b P1). A `parked` part is never due —
  * only the send of the part before it moves it.
+ *
+ * And within ONE chat the replies leave in the order they were approved (review
+ * of the fixes, SEND-3): each waits for a place on a clock of its own, so the
+ * answer to a question went before the reply that asked it — read by the customer
+ * the wrong way round, and the older one refused at its turn, a newer message of
+ * ours standing where a person's would. Only a reply held for a morning lets a
+ * newer one past (outbox-parts `olderReplyWaitsSql`): at 23:00 the answer to his
+ * next line does not wait for 08:30.
  */
 export async function dueAgentRow(managerUserId: string, now: Date): Promise<AgentOutboxRow | null> {
   const [inFlight] = await db
@@ -105,6 +115,7 @@ export async function dueAgentRow(managerUserId: string, now: Date): Promise<Age
         eq(agentOutbox.managerUserId, managerUserId),
         eq(agentOutbox.status, 'agent'),
         sql`${agentOutbox.nextStepAt} <= ${now.toISOString()}::timestamptz`,
+        not(olderReplyWaitsSql(now)),
       ),
     )
     .orderBy(agentOutbox.nextStepAt, agentOutbox.queuedAt)
@@ -145,6 +156,8 @@ export function keptFileSql(messageId: SQL): SQL<boolean> {
 type ChatFactsRow = {
   anchor_sent_ms: number | null;
   anchor_deleted: boolean;
+  /** The line the reply answers when its anchor moved past it (`DraftPolicyJson.asked`), if it is still stored. */
+  question_id: string | null;
   anchor_edited: boolean;
   human_replied: boolean;
   /** The row's draft — its kind and its marks, for the anchor clock and the live head's forgiveness (K1, K2). */
@@ -164,8 +177,6 @@ type ChatFactsRow = {
   human_pressed_ms: number | null;
   muted: boolean;
   excluded: boolean;
-  /** The parts of this row's own turn still parked behind it (stage 1b P1) — what the counts must also have room for. */
-  parked_left: number;
   chat_today: number;
   last_hour: number;
   today: number;
@@ -235,10 +246,9 @@ type ChatFactsRow = {
  *                   more to Telegram — while the chat's two count TURNS and
  *                   leave this row's own turn out: the chat's day cap is
  *                   `perChatPerDay` replies, and the chat's gap is between
- *                   replies, never between the parts of one. The hour and the
- *                   day are asked for the whole turn at its first part
- *                   (`parked_left`), and no count is asked of a later one: a
- *                   turn that began finishes (review SEND-1).
+ *                   replies, never between the parts of one. The counts are
+ *                   asked by a turn's first part alone, for one place: a turn
+ *                   that began finishes (send-step `agentSendVerdict`).
  */
 async function chatFacts(row: AgentOutboxRow, now: Date): Promise<ChatFactsRow> {
   const m = sql`${row.managerUserId}::uuid`;
@@ -246,7 +256,7 @@ async function chatFacts(row: AgentOutboxRow, now: Date): Promise<ChatFactsRow> 
   const anchor = sql`${row.answersTgMessageId.toString()}::bigint`;
   const dayStart = sql`${tashkentDayStart(tashkentDay(now)).toISOString()}::timestamptz`;
   const hourAgo = sql`${new Date(now.getTime() - 3_600_000).toISOString()}::timestamptz`;
-  // A 🙋 on a question's card (stage 1b P2) is on record as the closed case's audit row — asked only once 0155's
+  // A 🙋 on a question's card (stage 1b P2) is on record as the closed case's audit row — asked only once 0159's
   // tables stand (a statement on a missing table would fail the whole tick's read).
   const caseTakes = (await agentEngineReady())
     ? sql`
@@ -259,8 +269,12 @@ async function chatFacts(row: AgentOutboxRow, now: Date): Promise<ChatFactsRow> 
   const rows = await db.execute<ChatFactsRow>(sql`
     SELECT
       ${msOf(sql`a.sent_at`)} AS anchor_sent_ms,
-      (f.deleted_at IS NOT NULL) AS anchor_deleted,
-      (a.edited_at IS NOT NULL AND (d.anchor_edited_at IS NULL OR a.edited_at > d.anchor_edited_at)) AS anchor_edited,
+      -- A reply whose anchor moved over lines that asked nothing (waiting-reply moveWaitingReply) still answers the line
+      -- before them: THAT question withdrawn or changed ends it, and a «Xo'p, kutaman» taken back ends nothing.
+      CASE WHEN aq.id IS NULL THEN f.deleted_at IS NOT NULL ELSE aqf.deleted_at IS NOT NULL END AS anchor_deleted,
+      (greatest(a.edited_at, aq.edited_at) IS NOT NULL
+        AND (d.anchor_edited_at IS NULL OR greatest(a.edited_at, aq.edited_at) > d.anchor_edited_at)) AS anchor_edited,
+      aq.tg_message_id::text AS question_id,
       (EXISTS (
         SELECT 1 FROM tg_messages o
          WHERE o.manager_user_id = ${m} AND o.peer_id = ${p}
@@ -285,7 +299,8 @@ async function chatFacts(row: AgentOutboxRow, now: Date): Promise<ChatFactsRow> 
            THEN d.policy -> 'caseRelay' ->> 'caseId' END AS case_relay,
       coalesce((d.policy -> 'caseRelay' -> 'week') = 'true'::jsonb, false) AS case_week,
       -- The very set human_replied forgives, newer than the anchor (SPEC-P2-v2 K1): the live head skips these for an
-      -- owner-started draft only (sendFactsFor), whose anchor is the customer's newest inbound line. EVERY own send, his
+      -- owner-started draft only (sendFactsFor), whose anchor is the customer's newest inbound line; on every other
+      -- draft they end the reply as what they are, a newer reply of the AI's (agent_replied). EVERY own send, his
       -- ✏️ words included (fix pass 3): his 💵 and the hand-back question — the very replies K1 exists for — answer the
       -- customer's line past his own ✏️ «yubordim», the machine's reply to a VED answer goes past an ordinary ✏️
       -- tweak as it went before, and the relay of his answer to an AI question (stage 1b P2) goes past the asking
@@ -333,7 +348,6 @@ async function chatFacts(row: AgentOutboxRow, now: Date): Promise<ChatFactsRow> 
         SELECT 1 FROM tg_chat_rules r
          WHERE r.manager_user_id = ${m} AND r.peer_id = ${p} AND r.decision = 'exclude'
       ) AS excluded,
-      (SELECT count(*)::int FROM agent_outbox z WHERE z.draft_id = ${row.draftId}::uuid AND z.status = 'parked') AS parked_left,
       caps.chat_today, caps.last_hour, caps.today,
       ${msOf(sql`caps.last_chat`)} AS last_chat_ms,
       ${msOf(sql`caps.last_account`)} AS last_account_ms
@@ -342,6 +356,10 @@ async function chatFacts(row: AgentOutboxRow, now: Date): Promise<ChatFactsRow> 
       ON a.manager_user_id = ${m} AND a.peer_id = ${p} AND a.tg_message_id = ${anchor}
     LEFT JOIN tg_message_flags f ON f.message_id = a.id
     LEFT JOIN agent_drafts d ON d.id = ${row.draftId}::uuid
+    LEFT JOIN tg_messages aq
+      ON aq.manager_user_id = ${m} AND aq.peer_id = ${p}
+     AND aq.tg_message_id = ${askedLineSql(sql.raw('d'))}
+    LEFT JOIN tg_message_flags aqf ON aqf.message_id = aq.id
     CROSS JOIN LATERAL (
       -- The chat's two count TURNS and leave this row's own turn out; the hour, the day and the account's gap
       -- count every message (stage 1b P1).
@@ -474,6 +492,9 @@ export async function sendFactsFor(row: AgentOutboxRow, now: Date, ctx: StoreCon
     ...(ownerStartedDraft(clocked) ? (chat.own_sent ?? []) : []),
     ...(chat.turn_sent ?? []),
   ].map((id) => BigInt(id)));
+  // The same sends on EVERY draft, forgiven or not: whose line the head is looking at (`agent_replied`, never «o'zingiz
+  // javob berdingiz» — the third check, 7).
+  const ownSent: ReadonlySet<bigint> = new Set((chat.own_sent ?? []).map((id) => BigInt(id)));
 
   return {
     now,
@@ -486,6 +507,8 @@ export async function sendFactsFor(row: AgentOutboxRow, now: Date, ctx: StoreCon
     anchorSentAt: dateOf(chat.anchor_sent_ms),
     anchorMaxAgeMs: anchorMaxAgeMsFor(clocked),
     forgivenOut,
+    ownSent,
+    question: chat.question_id === null ? null : BigInt(chat.question_id),
     anchorDeleted: chat.anchor_deleted,
     anchorEditedSinceDraft: chat.anchor_edited,
     humanReplied: chat.human_replied,
@@ -502,7 +525,6 @@ export async function sendFactsFor(row: AgentOutboxRow, now: Date, ctx: StoreCon
     sentToChatToday: Number(chat.chat_today),
     sentLastHour: Number(chat.last_hour),
     sentToday: Number(chat.today),
-    partsLeft: 1 + Number(chat.parked_left),
     dailyCeiling: dailySendCeiling({ startedAt: config?.startedAt ?? null, ownAverage: average, now, dayCap: caps.dayCap }),
     dayCap: caps.dayCap,
     hourCap: caps.hourCap,
@@ -576,7 +598,13 @@ async function settled(row: AgentOutboxRow): Promise<void> {
 
 const LIVE = ['agent', 'sending'] as const;
 
-/** A hold the card names by its time — card-io's statusLine prints «yuborilmoqda…» for a minute or less ahead. */
+/**
+ * The waits that end at a named hour, which the card prints as «HH:MM da ketadi» — the approval's age counts from there.
+ * Writing `release_at` with the step IS the promise (outbox-parts `promisedHour`): every other wait names no hour.
+ */
+const HELD_TO_A_PROMISED_HOUR: ReadonlySet<WaitReason> = new Set(['night', 'agent_window', 'chat_day_cap', 'day_cap']);
+
+/** A wait the card has other words for — card-io's `waitingWords` prints «yuborilmoqda…» for a minute or less ahead. */
 const heldPastCard = (until: Date, now: Date) => until.getTime() > now.getTime() + 60_000;
 
 /**
@@ -611,25 +639,25 @@ export async function applyAgentOutcome(
       return quiet;
     }
     case 'wait': {
-      if (outcome.reason !== 'night' && outcome.reason !== 'agent_window') {
-        // A count's hold is minutes or hours, so the choreography starts afresh when it ends, as after a night: a row
-        // left at 'typing' or 'send' would be the one in flight that no other approved reply may start behind
-        // (`dueAgentRow`) — every other chat silent until the day turned (review SEND-1). The approval's own clock is
-        // NOT moved: only the night promises a morning.
-        const capWait = outcome.reason === 'hour_cap' || outcome.reason === 'day_cap' || outcome.reason === 'chat_day_cap';
+      if (!HELD_TO_A_PROMISED_HOUR.has(outcome.reason)) {
+        // The hour's hold is asked again every five minutes and promises no time, so the approval's own clock is NOT
+        // moved. But the choreography starts afresh when it ends, as after a night: a row left at 'typing' or 'send'
+        // would be the one in flight that no other approved reply may start behind (`dueAgentRow`) — every other chat
+        // silent for as long as the hour is full (review SEND-1).
         const moved = await db
           .update(agentOutbox)
-          .set({ nextStepAt: outcome.nextStepAt, ...(capWait ? { step: 'verify' as const, typingCount: 0 } : {}) })
+          .set({ nextStepAt: outcome.nextStepAt, ...(outcome.reason === 'hour_cap' ? { step: 'verify' as const, typingCount: 0 } : {}) })
           .where(and(eq(agentOutbox.id, row.id), eq(agentOutbox.status, 'agent')))
           .returning({ id: agentOutbox.id });
-        // A day cap holds it until the day turns, a flood wait for hours: the
-        // card says when it goes instead of «yuborilmoqda…» meanwhile. A
-        // seconds-long hold (the send slot's retry) touches no card.
+        // A flood wait can hold it for hours: the card says it waits its turn
+        // instead of «yuborilmoqda…» meanwhile — and no hour, which nobody could
+        // keep. A seconds-long hold (the send slot's retry) touches no card.
         if (moved.length > 0 && heldPastCard(outcome.nextStepAt, now)) await settled(row);
         return quiet;
       }
-      // A night hold — and an agent lead's window hold, the same shape — moves the approval's own clock with
-      // it (S2, S3): the reply waits for the morning it is
+      // A night hold — and an agent lead's window hold, a chat's thirteenth reply of the day, a day whose places are
+      // spent, the same shape — moves the approval's own clock with it (S2, S3; review of the fixes, SEND-8: the card
+      // said «08:30 da ketadi» and at 08:30 the reply was refused as too old): the reply waits for the morning it is
       // now promised for, and its six hours count from there. And the morning starts the choreography
       // afresh — verify, read, type, send — because hours have passed since any of it, and a row left at
       // 'typing' or 'send' would be the one in flight that no other approved reply may start behind

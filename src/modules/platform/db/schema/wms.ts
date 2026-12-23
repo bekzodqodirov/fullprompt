@@ -290,6 +290,13 @@ export const lotCompositions = pgTable(
   ],
 );
 
+/*
+ * Three more columns stand in the table and are NOT declared here on purpose
+ * (0155): `name_zh`, `name_zh_source`, `name_zh_tries` — the Chinese name a
+ * machine fills. `saveComposition` inserts through this object, so a declared
+ * column would refuse every save on a server one migration behind (#472).
+ * Written by wms/receipts/tarkib-zh.ts, read through `to_jsonb`.
+ */
 export const lotCompositionLines = pgTable(
   'lot_composition_lines',
   {
@@ -1222,6 +1229,76 @@ export const planRoadClaims = pgTable(
     claimedAt: timestamp('claimed_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.lineId, t.boxId] }), index('plan_road_claims_box_idx').on(t.boxId)],
+);
+
+/** One good of a factory load, as it stood when the plan was submitted. `null` = the factory never said. */
+export interface PlanFactoryGood {
+  goods: string;
+  boxes: number;
+  kg: number | null;
+  m3: number | null;
+}
+
+/**
+ * Factory cargo a plan takes before it is received (docs/ZAVOD-PLANDA.md):
+ * one owner's whole load on one pickup trip. Hangs off the VERSION because
+ * there is no lot yet; the plan line is written when the cargo is received and
+ * `planFactoryLots` ties the two. Written only by `wms/planning/factory.ts`;
+ * read behind `planFactoryReady()`.
+ */
+export const planFactoryLoads = pgTable(
+  'plan_factory_loads',
+  {
+    id: id(),
+    versionId: uuid('version_id')
+      .notNull()
+      .references(() => loadPlanVersions.id, { onDelete: 'cascade' }),
+    pickupId: uuid('pickup_id')
+      .notNull()
+      .references(() => pickups.id, { onDelete: 'cascade' }),
+    clientId: uuid('client_id').references(() => clients.id),
+    marking: text('marking'),
+    goods: jsonb('goods').$type<PlanFactoryGood[]>().notNull().default([]),
+    /** What the factory (or the driver's recount) said — the promise. */
+    boxCount: integer('box_count').notNull(),
+    status: text('status').$type<'offered' | 'owed' | 'came' | 'missed'>().notNull().default('offered'),
+    cameBoxes: integer('came_boxes').notNull().default(0),
+    /** The truck's loading ended or the truck was cancelled: nothing is claimed after. */
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('plan_factory_loads_status_check', sql`${t.status} IN ('offered', 'owed', 'came', 'missed')`),
+    check(
+      'plan_factory_loads_owner_check',
+      sql`(${t.clientId} IS NOT NULL) <> (nullif(btrim(${t.marking}), '') IS NOT NULL)`,
+    ),
+    check('plan_factory_loads_count_check', sql`${t.boxCount} > 0 AND ${t.cameBoxes} >= 0`),
+    index('plan_factory_loads_version_idx').on(t.versionId),
+    index('plan_factory_loads_pickup_idx').on(t.pickupId),
+  ],
+);
+
+/** Which plan lines a received prixod wrote for which factory load. */
+export const planFactoryLots = pgTable(
+  'plan_factory_lots',
+  {
+    lineId: uuid('line_id')
+      .primaryKey()
+      .references(() => loadPlanLines.id, { onDelete: 'cascade' }),
+    loadId: uuid('load_id')
+      .notNull()
+      .references(() => planFactoryLoads.id, { onDelete: 'cascade' }),
+    /** No FK on purpose: see 0156 (a void holds the prixod while it waits for the road lock). */
+    receiptId: uuid('receipt_id').notNull(),
+    boxes: integer('boxes').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('plan_factory_lots_boxes_check', sql`${t.boxes} > 0`),
+    index('plan_factory_lots_load_idx').on(t.loadId),
+    index('plan_factory_lots_receipt_idx').on(t.receiptId),
+  ],
 );
 
 /**
@@ -3281,6 +3358,35 @@ export const calcTariffLists = pgTable(
 );
 
 /**
+ * Notes about ONE truck or ONE factory trip — the «Lenta» tab (0157, 0158; docs/PARTIYA-LENTA.md). Written only by
+ * `wms/lenta/notes.ts`. The id
+ * comes from the form (a repeated press is one note); a deletion keeps the row and hides the text.
+ */
+export const batchNotes = pgTable(
+  'batch_notes',
+  {
+    id: uuid('id').primaryKey(),
+    batchId: uuid('batch_id').references(() => batches.id, { onDelete: 'cascade' }),
+    pickupId: uuid('pickup_id').references((): AnyPgColumn => pickups.id, { onDelete: 'cascade' }),
+    body: text('body').notNull(),
+    pinnedAt: timestamp('pinned_at', { withTimezone: true }),
+    pinnedBy: uuid('pinned_by').references(() => users.id),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    deletedBy: uuid('deleted_by').references(() => users.id),
+  },
+  (t) => [
+    check('batch_notes_body_check', sql`length(btrim(${t.body})) BETWEEN 1 AND 4000`),
+    check('batch_notes_owner_check', sql`num_nonnulls(${t.batchId}, ${t.pickupId}) = 1`),
+    index('batch_notes_batch_idx').on(t.batchId, t.createdAt),
+    index('batch_notes_pickup_idx').on(t.pickupId, t.createdAt).where(sql`${t.pickupId} IS NOT NULL`),
+  ],
+);
+
+/**
  * The groups a calculation is made of.
  *
  * A group carries what is genuinely per-CODE: the code, its rates, and the
@@ -4079,7 +4185,7 @@ export const aiCalcPasses = pgTable(
       .where(sql`${t.intakeNoteId} IS NOT NULL`),
     check(
       'ai_calc_passes_kind_check',
-      sql`${t.kind} IN ('intake', 'grouping', 'pick', 'invoice', 'similar', 'tnved', 'tarkib')`,
+      sql`${t.kind} IN ('intake', 'grouping', 'pick', 'invoice', 'similar', 'tnved', 'tarkib', 'tarkib_zh')`,
     ),
     // One anchor per kind (0119's two rules, 0139's third: an intake reading
     // may stand on its note alone until the landing; 0144's two pressed kinds
@@ -4089,6 +4195,7 @@ export const aiCalcPasses = pgTable(
       'ai_calc_passes_anchor_check',
       sql`CASE ${t.kind}
         WHEN 'similar' THEN ${t.requestId} IS NULL AND ${t.intakeNoteId} IS NULL
+        WHEN 'tarkib_zh' THEN ${t.requestId} IS NULL AND ${t.intakeNoteId} IS NULL
         WHEN 'intake' THEN ${t.requestId} IS NOT NULL OR ${t.intakeNoteId} IS NOT NULL
         WHEN 'tnved' THEN "lot_id" IS NOT NULL AND ${t.requestId} IS NULL AND ${t.intakeNoteId} IS NULL
         WHEN 'tarkib' THEN "lot_id" IS NOT NULL AND ${t.requestId} IS NULL AND ${t.intakeNoteId} IS NULL
@@ -4472,6 +4579,22 @@ export const kpiPayouts = pgTable(
  * (wms/receipts/taxrefund-ready.ts). One writer: wms/receipts/tax-refund.ts.
  */
 export const receiptTaxRefund = pgTable('receipt_tax_refund', {
+  receiptId: uuid('receipt_id')
+    .primaryKey()
+    .references(() => receipts.id, { onDelete: 'cascade' }),
+  setBy: uuid('set_by').references(() => users.id, { onDelete: 'set null' }),
+  setAt: timestamp('set_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * «Invoysni mijozning o'zi beradi» (0155, the owner's item 8 of 2026-12-22): a
+ * row = this prixod's client clears it himself, on his own invoice, so its
+ * goods are not on ours. The tax-refund mark's own shape (#1381): a side
+ * table, read only behind `clientInvoiceReady()`, one writer
+ * (wms/receipts/client-invoice.ts). The files hang on the prixod as
+ * attachments of type 'client_invoice'.
+ */
+export const receiptClientInvoice = pgTable('receipt_client_invoice', {
   receiptId: uuid('receipt_id')
     .primaryKey()
     .references(() => receipts.id, { onDelete: 'cascade' }),

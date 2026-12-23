@@ -6,7 +6,7 @@ import { cardAsks, cardExtra } from '@/modules/wms/agent/card';
 import { ANSWER_STATUS_LINE, ANSWER_TAKEN_LINE, FROM_ANSWER_LINE, answeredNow, renderDraftCard, type DraftRow } from '@/modules/wms/agent/card-io';
 import { extractNumbers, numberLedger, ownerAnswerSources, phonesIn, type NumberSource } from '@/modules/wms/agent/numbers';
 import { ANSWER_CONTACT_WORDS, answerContactWords, answerHoldsFigure, answerTextRefusal, ownerAnswerInstruction } from '@/modules/wms/agent/owner-answer';
-import { foreignPhones } from '@/modules/wms/agent/policy';
+import { foreignPhones, promiseHits } from '@/modules/wms/agent/policy';
 import { answerNoDraftWhy, questionSeenAt } from '@/modules/wms/agent/owner-answer-job';
 import { burstSeenAt } from '@/modules/wms/agent/drafts';
 import { stableHead } from '@/modules/wms/agent/prompt';
@@ -433,6 +433,35 @@ describe('the redraft’s instruction (§2.2, judge learn)', () => {
     expect(long).toContain('…»');
   });
 
+  it.each([
+    ['Yo‘q, hozircha chegirma yo‘q', 'Mijoz arzonroq qilib berishni so‘rayapti'],
+    ['Yo‘q', 'Mijoz skidka so‘rayapti, nima deymiz?'],
+    ['Йўқ', 'Мижоз чегирма сўраяпти'],
+    ['Нет, скидок не даём', null],
+    ['No discounts', null],
+    ['不行', '客户要折扣'],
+    ['Yo‘q', 'مشتری تخفیف می‌خواهد'],
+  ])('«%s» about a discount (last look, F2): the words that say it and pass the promise rule ride along', (answer, question) => {
+    const i = ownerAnswerInstruction(answer, question);
+    expect(i).toContain('«narxlarimiz belgilangan»');
+    expect(i.length).toBeLessThan(800);
+  });
+
+  it('…and only there: every other answer keeps the instruction it had', () => {
+    for (const [answer, question] of [['Ha, olamiz', 'Mo‘rt yuk olamizmi?'], ['Yo‘q, dorivor o‘t olmaymiz', null], ['Ha', 'Karta orqali to‘lov qabul qilamizmi?']] as const) {
+      expect(ownerAnswerInstruction(answer, question)).toMatch(/qisqa javob yoz\.$/u);
+    }
+  });
+
+  it.each(['Narxlarimiz belgilangan.', 'Нархларимиз белгиланган.', 'Цены у нас фиксированные.', 'Our prices are fixed.', '我们的价格是固定的。', 'قیمت‌های ما ثابت است.'])(
+    '«%s» promises nothing — the wording the hint asks for',
+    (text) => expect(promiseHits(text)).toEqual([]),
+  );
+
+  it.each(['Hozircha chegirma yo‘q.', 'Скидки, к сожалению, нет.', 'Arzonroq qila olmaymiz.'])('«%s» is refused, denied or not — why the hint exists', (text) => {
+    expect(promiseHits(text)).toContain('discount');
+  });
+
   it('prompt rule 1 says the task’s answer is a source too — in the cached head, once', () => {
     const head = stableHead({ askOwner: false, styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 });
     expect(head.split(`VAZIFAdagi ${OWNER_WORD}ning javobi ham manba`)).toHaveLength(2);
@@ -464,6 +493,8 @@ describe('«✍️ Savolga javob» on the card (§2.2)', () => {
     expect(cardAsks(draft({ kind: 'hand_back' }))).toBe(false);
     expect(cardAsks(draft({ kind: 'price' }))).toBe(false);
     expect(cardAsks(draft({ status: 'editing' }))).toBe(true);
+    // A person has written the reply: ✍️ would have the AI write another one over it (review F6).
+    expect(cardAsks(draft({ finalBody: 'Rahbarning o‘z matni.' }))).toBe(false);
   });
 
   it('the avia guard records that it forced the question — and a rail question forced first keeps its name', () => {

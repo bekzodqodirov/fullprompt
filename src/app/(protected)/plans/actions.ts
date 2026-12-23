@@ -146,6 +146,8 @@ export async function finishLoadingAction(
   shortLoaded?: number;
   /** Yo'ldagi yuk (4a): the road part that did not come before the loading ended. */
   roadMissed?: number;
+  /** 0156: the factory cargo that did not come, as one line («GS777 ×100 (ZR-…)»). */
+  factoryMissed?: string;
   error?: string;
   lots?: string[];
   canDrop?: boolean;
@@ -169,7 +171,7 @@ export async function finishLoadingAction(
       { dropQrless: opts.dropQrless === true },
     );
     revalidatePath(`/batches/${batchId}`);
-    return { ok: true, loaded: summary.loaded, shortLoaded: summary.shortLoaded, roadMissed: summary.roadMissed };
+    return { ok: true, loaded: summary.loaded, shortLoaded: summary.shortLoaded, roadMissed: summary.roadMissed, factoryMissed: summary.factoryMissed };
   } catch (err) {
     if (err instanceof ScanError) {
       return { ok: false, error: err.code, lots: err.detail?.lots, canDrop };

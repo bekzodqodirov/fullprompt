@@ -97,7 +97,7 @@ describe('export labels', () => {
     // ONE exception, by name: the agent's OWN file's «退税 / Tax refund»
     // (0153, docs/TAX-REFUND-BITIMSIZ.md §J5) — read by the Chinese export
     // agent and by no customs officer, so Chinese leads and English follows.
-    const CHINESE_FIRST = new Set(['taxRefundAgent']);
+    const CHINESE_FIRST = new Set(['taxRefundAgent', 'taxRefundWord']);
     const oneSided = Object.entries(DOC).filter(([key, value]) =>
       CHINESE_FIRST.has(key)
         ? !/\p{Script=Han}/u.test(value) || !/[A-Za-z]/.test(value)
@@ -176,6 +176,24 @@ describe('staff Telegram messages', () => {
         expect(text, `${type} / ${locale}`).toContain('disk full');
         expect(text, `${type} / ${locale}`).not.toContain('undefined');
       }
+    }
+  });
+
+  it('the evening’s file: each fault under its own headline, and none under another’s', () => {
+    for (const locale of [...Object.keys(BUNDLES), 'xx', null]) {
+      const text = (copy?: string) => renderTelegramTextSync('BackupFailed', { error: 'sababi', copy }, locale);
+      const notSaved = text().split('\n')[2]!;
+      const faults = ['unsent', 'missing', 'small'];
+      for (const copy of faults) expect(text(copy), `${copy} / ${locale}`).toContain('sababi');
+      expect(new Set([undefined, ...faults].map((copy) => text(copy).split('\n')[0])).size, String(locale)).toBe(4);
+      // Taken and not sent: the server HAS it. Not taken: «not saved today» is the whole point,
+      // and «did not reach Telegram» would point him at the half that works.
+      expect(text('unsent').toLowerCase(), String(locale)).toContain('telegram');
+      expect(text('unsent'), String(locale)).not.toContain(notSaved);
+      expect(text('missing'), String(locale)).toContain(notSaved);
+      expect(text('missing').toLowerCase(), String(locale)).not.toContain('telegram');
+      // «It shrank» alone is a riddle: the third line says what to look at.
+      expect(text('small').split('\n').map((line) => line.trim() !== ''), String(locale)).toEqual([true, true, true]);
     }
   });
 });

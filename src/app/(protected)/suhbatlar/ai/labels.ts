@@ -69,6 +69,8 @@ export type AgentErrorCode =
   | PriceRefusal
   // «✅ Tarif to'g'ri» (0148, tariff-watch `confirmTariff`).
   | TariffConfirmRefusal
+  // `not_live` about a reply approved a moment ago and still on its way (web-actions `overAs`).
+  | 'not_live_going'
   // `superseded` as the press found it (decide `redraftNewest`) — web-actions `SUPERSEDED_ERROR`.
   | 'superseded_no_draft'
   | 'superseded_capped'
@@ -104,6 +106,8 @@ export type AgentErrorCode =
   // «empty» there is an answer's, and a question already answered is its own sentence, never «not live».
   | `case_${CaseAnswerRefusal}`
   | 'case_answered'
+  // Its 🙋 on a question that is over (web-actions `agentCaseTakeAction`) — the ✍️'s own words end with «javobingiz».
+  | 'case_over'
   | 'unknown';
 
 export const ERROR_KEYS: Record<AgentErrorCode, string> = {
@@ -128,6 +132,7 @@ export const ERROR_KEYS: Record<AgentErrorCode, string> = {
   not_account_holder: 'errors.not_account_holder',
   agent_off: 'errors.agent_off',
   not_live: 'errors.not_live',
+  not_live_going: 'errors.not_live_going',
   editing: 'errors.editing',
   stale_card: 'errors.stale_card',
   policy_block: 'errors.policy_block',
@@ -142,10 +147,12 @@ export const ERROR_KEYS: Record<AgentErrorCode, string> = {
   superseded_answered: 'errors.superseded_answered',
   taken_over: 'errors.taken_over',
   budget_spent: 'errors.budget_spent',
+  budget_spent_then: 'errors.budget_spent_then',
   calc_not_queued: 'errors.calc_not_queued',
   calc_in_flight: 'errors.calc_in_flight',
   identity_changed: 'errors.identity_changed',
   window_closed: 'errors.window_closed',
+  too_old_by_then: 'errors.too_old_by_then',
   auto_warning: 'errors.auto_warning',
   auto_stopped: 'errors.auto_stopped',
   auto_disarmed: 'errors.auto_disarmed',
@@ -159,6 +166,8 @@ export const ERROR_KEYS: Record<AgentErrorCode, string> = {
   calc_person_offer: 'errors.calc_person_offer',
   price_hidden: 'errors.price_hidden',
   held_by_other: 'errors.held_by_other',
+  colleague_words: 'errors.colleague_words',
+  being_read: 'errors.being_read',
   empty: 'errors.empty',
   // the config's writers
   not_ready: 'errors.not_ready',
@@ -243,6 +252,7 @@ export const ERROR_KEYS: Record<AgentErrorCode, string> = {
   case_contact: 'errors.case_contact',
   case_masked: 'errors.case_masked',
   case_answered: 'errors.case_answered',
+  case_over: 'errors.case_over',
   unknown: 'errors.unknown',
 };
 

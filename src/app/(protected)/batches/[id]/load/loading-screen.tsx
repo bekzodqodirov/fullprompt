@@ -62,9 +62,18 @@ interface Snapshot {
    * an older snapshot — `?? []`.
    */
   roadOwed?: { lotId: string; label: string; owed: number; trucks: string[] }[];
+  /** Factory cargo the plan still waits for (docs/ZAVOD-PLANDA.md); absent = none. */
+  factoryOwed?: { id: string; cargo: string; boxes: number; trip: string }[];
   roadShelf?: { code: string; lotId: string }[];
   /** `plate` (2026-12-10) is absent from a snapshot cached before it. */
   roadInbound?: { code: string; truck: string; plate?: string | null }[];
+  /**
+   * Cartons of the plan's lots the books handed out by a COUNT (2026-12-22):
+   * the numbers are a guess, so one of them standing here is sent to the
+   * server, which puts it right — never the red «not on plan». Absent from an
+   * older snapshot — `?? []`.
+   */
+  countedOut?: string[];
   /**
    * «🧾 Tax refund» (0153, docs/TAX-REFUND-BITIMSIZ.md §J4): the snapshot's
    * lots whose prixod is marked — ONE top-level list, never a per-carton
@@ -181,6 +190,8 @@ export function LoadingScreen({
           return tr('qr_less_count_only', { lot });
         case 'reserved_reason':
           return tr('reserved_reason');
+        case 'box_issued':
+          return tr('box_issued', { lot });
       }
     },
     [tr],
@@ -599,6 +610,10 @@ export function LoadingScreen({
       setToast(`🚚 ${t('roadNotLanded', { truck: truckName(roadScan.truck, plateOfInbound(snapshot, roadScan.truck)) })}`);
       return;
     }
+    if ((snapshot.countedOut ?? []).some((c) => c.toUpperCase() === code.trim().toUpperCase())) {
+      void accept([code], { code, method, manualReason });
+      return;
+    }
     // Nothing on this batch's plan — red confirm flow.
     feedback('bad');
     setConfirmCode(code);
@@ -862,6 +877,17 @@ export function LoadingScreen({
                 labels={lot.trucks}
                 empty="—"
               />
+            </p>
+          ))}
+        </div>
+      )}
+
+      {/* Factory cargo of this truck's plan, not received here yet. */}
+      {(snapshot.factoryOwed ?? []).length > 0 && (
+        <div className="rounded-lg border border-warn/40 bg-warn/10 p-2 text-sm" data-testid="factory-owed">
+          {(snapshot.factoryOwed ?? []).map((load) => (
+            <p key={load.id} className="break-words">
+              🏭 {t('factoryOwedLine', { cargo: load.cargo, n: load.boxes, trip: load.trip })}
             </p>
           ))}
         </div>

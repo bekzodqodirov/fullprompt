@@ -1741,6 +1741,32 @@ describe('fix pass 4 — the VED answer’s run never takes over another reply; 
     expect(await decideDraft(person(), ordinary, 'send', { digest: await digestOf(ordinary) }, { actorId: holderId })).toMatchObject({ ok: true });
   });
 
+  it('a ✏️ nobody finished holds the VED’s price like any waiting reply once its half hour is over — it is not dropped', async () => {
+    for (const [ends, reason, again] of [
+      [new Date(T0.getTime() + 60_000), 'editing', 0],
+      [new Date(T0.getTime() - 1_000), 'other_live', 1],
+    ] as const) {
+      const c = await answeredChain();
+      const q = await customerSays(c.chat, 'Ombor manzilingiz qayerda?', new Date(T0.getTime() - 5 * 60_000));
+      await db.insert(agentDrafts).values({
+        managerUserId: holderId,
+        peerId: c.chat.peer,
+        leadId: c.chat.leadId,
+        anchorTgMessageId: q,
+        status: 'editing',
+        kind: 'reply',
+        proposedBody: 'Omborimiz Ivuda.',
+        policy: { blocks: [], warnings: [], ledger: [], editing: { by: holderId, until: ends.toISOString() } } as never,
+      });
+      queued.length = 0;
+      const out = await handleCalcAnswer(
+        { managerUserId: holderId, peerId: String(c.chat.peer), requestId: c.requestId, sourceKey: `calc:${c.requestId}:answer` },
+        { callModel: scripted(PRICED('1359')), now: () => T0 },
+      );
+      expect([out, queued.filter((x) => x.name === JOB_AGENT_CALC_ANSWER).length]).toEqual([{ outcome: 'stood_down', reason }, again]);
+    }
+  });
+
   it('a reply drafted WHILE the model worked: the price is not written over it — the transaction’s own fence (check send-0)', async () => {
     const c = await answeredChain();
     const q = await customerSays(c.chat, 'Ombor manzilingiz qayerda?', new Date(T0.getTime() - 5 * 60_000));

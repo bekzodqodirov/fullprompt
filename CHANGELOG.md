@@ -25,6 +25,308 @@ So'rovingiz: «ha ovozli habar rasim va filelarni oqishi menga muhuim. exe filel
 3. Boshqa raqamdan AI raqamiga bitta packing list yuborib ko'ring.
 4. Yoqmasa, belgini olib tashlang — hammasi avvalgidek bo'ladi.
 
+## 2026-12-23 — AI sotuvchi suhbatni o'zi yuritadi (1b)
+
+So'rovingiz: «ai salesni davom ettir keyingi etaplariga otaver»; javoblaringiz: «14 c / Qolgani sening taklifing».
+
+**Migratsiya 0159**: son **160**. `/api/version` bugungi vaqtni ko'rsatishi va **tg-listen qayta qurilishi** shart.
+Qadamlar `docs/UPDATE.md` da.
+
+- **Bitta javob 2-3 xabar bo'lib ketadi.** Har bir xabar alohida tekshiriladi, biri ketmasa keyingilari ham ketmaydi.
+  Har biri soatlik va kunlik chegaraga kiradi. Mijoz orada yozib qo'ysa, qolgan qismi to'xtaydi va AI yangi gapga javob
+  beradi.
+- **AI bilmagan savol yo'qolmaydi.** U sizga «❓» karta bo'lib keladi va «AI sotuvchi» sahifasining «Savollar» bo'limida
+  turadi. Mijozga darhol «Savolingizni aniqlashtiryapman — javobini shu yerga yozaman.» ketadi, vaqt va'da qilinmaydi.
+  Kartaga javob yozsangiz, AI shu faktni mijozning tilida yozadi. O'zingiz chatga yozsangiz, savol o'zi yopiladi.
+  Birinchi javobingiz kartasi hali ✅ kutib tursa, ikkinchi savolga bergan javobingiz yo'qolmaydi: navbatini kutadi.
+- **Rahbar va o'rinbosar.** Karta avval rahbarga boradi; 15 ish daqiqasi javobsiz tursa, o'rinbosarga ham (dushanba-shanba,
+  9:00-19:00). Kim birinchi bossa, o'shaniki o'tadi, ikkinchisining kartasida kim nima qilgani yoziladi.
+- **Har kim o'z huquqidagi narxni ko'radi.** VED narxi sotuvchiga, mijoz narxi VED xodimiga chiqmaydi: o'rnida
+  «(narx — suhbatda)» turadi.
+- **Kutib turgan narx yo'qolmaydi.** Narx 2 daqiqa kutayotganda mijoz «ok» yoki «rahmat» desa ham narx o'z vaqtida ketadi.
+  Kartada «o'zi ketadi» deb turgan javob ketmay qolsa, sizga alohida xabar keladi.
+- **Suhbat yozuvi.** AI mijozning maqsadini, yuki haqida aytganini va keyingi qadamni yozib boradi.
+- **Avia manzili suhbatni to'xtatmaydi.** Manzil hali ham faqat sizniki; karta «📍 Avia manzili hali berilmagan» deb
+  turadi, qolgan javoblar ketaveradi.
+- **Sozlamalar** «AI sotuvchi → Sozlamalar» da: o'rinbosarga necha daqiqadan keyin, ish vaqti, bitta javobda nechtagacha
+  xabar, kutish xabari.
+
+Qilinmadi: «Sinov» (javobingiz 14 c); «Huquqlar» bo'limi 1c bosqichida; fors va xitoy tilida kutish xabari siz matnini
+tasdiqlaguncha ketmaydi.
+
+## 2026-12-23 — Zavod reyslarida ham «Lenta»
+
+So'rovingiz: partiyadagi «Lenta», zavod reyslariga ham xuddi shunday.
+
+**Migratsiya 0158**: deploydan keyin son **159**, `/api/version` bugungi vaqt.
+
+- Zavod reysining kartasida ikki bo'lim bor: **«Reys» va «Lenta»**. «Lenta»da note yozasiz, 📌 qadaysiz, reys fayllarini
+  saqlaysiz va tarixni ko'rasiz: reys ochildi, zavod qo'shildi, yuk olindi, yetib keldi, qaysi prixod qilindi, yopildi.
+- Zavodlarda olingan fayllar va shu reysda kelgan prixodlarning fayllari ham o'sha yerda, yig'ilgan holda.
+- Kim ko'radi: ofis va yuk keladigan sklad. **Sotuvchi ko'rmaydi.** Xarajat faqat pulni ko'rishga haqli odamga chiqadi.
+- **Tuzatildi:** partiyaning «Lenta»sida VED boshqalar yozgan xarajatning summasini ko'rib qolardi. Endi u yerda ham,
+  «Xarajatlar»dagidek, faqat turini ko'radi; o'zi yozganining summasi ko'rinadi.
+- Eski reyslarda nima o'zgargani yozilmagan joylar «Reys ma'lumotlari saqlandi» deb chiqadi.
+
+## 2026-12-22 — Qabul qilinmagan mashinalar skladchining bosh ekranida
+
+So'rovingiz: «yuk topshrishda nega qabul qilinmagan mashinalar royhati turibti uni skladchilarni glavni ekranida bolish
+kerak … yuklarni usha yerdan tushirib oladi».
+
+**O'z migratsiyasi yo'q**, pastdagi 0155, 0156 va 0157 bilan birga chiqadi: son **158**. Deploydan keyin `/api/version` bugungi vaqtni ko'rsatishi kerak.
+
+- Skladchining **bosh ekranida** «Qabul» ostida «🚚 Qabul qilinmagan mashinalar» turadi: partiya nomi, mashina raqami,
+  necha karobka. Bosadi va yukni shu yerdan tushirib oladi: mijozga yuk beradigan skladda sanab, boshqa skladda skaner
+  bilan. Faqat o'z skladiga kelayotgan mashinalar ko'rinadi, hali uzoqdagilari yig'ilgan holda.
+- **«Topshirish»dan ro'yxat olib tashlandi.** Qidiruvda qoldi: mijozning yuki hali qabul qilinmagan mashinada bo'lsa,
+  «topilmadi» emas, qaysi mashinada ekani chiqadi.
+
+## 2026-12-23 — Sotuvchi KPI va ulushi: qaysi yukdan, qaysi bitimdan; ulush 50%
+
+So'rovingiz: «hojakbar 100 kub 20 tonna olib kelibti … qaysi yuklar bular … upsale ham qaysi nimada buning ulushu
+korinmayabti … upsale uchun ham biz 50% izini beramiz», tanlovingiz: «Hamma to'lanmaganiga 50%».
+
+**O'z migratsiyasi yo'q**, pastdagi 0155, 0156 va 0157 bilan birga chiqadi: son **158**, `/api/version` bugungi vaqt.
+
+- **Kub bosiladi.** «Sotuvchi ulushi», «Hodimlar», «Sotuvchilar: natija» va sotuvchining profilida kub yoki «📦 Qaysi
+  yuklar» bosilsa, o'sha davrdagi har bir prixod chiqadi: raqami, mijozi, tovari, kubi, kilosi, sanasi, puli
+  to'langan-to'lanmagani. Pastdagi «Jami» KPI'dagi kub bilan bir xil. FTL alohida ro'yxatda. Sotuvchi faqat o'zinikini ko'radi.
+- **Har bir ulush qayerdan kelgani yozilgan:** bitim raqami (bosilsa ochiladi) va ichida qaysi prixodlar.
+- **Sotuvchiga upsalening 50% i yoziladi** (ilgari 100% yozilardi). Har qatorda hisobi turadi: «Upsale $300 × 50% = $150».
+  Hamma to'lanmagan ulushlarga tegishli; to'lab berilganlari o'zgarmaydi. Foiz «Sozlamalar»da: «upsale_seller_pct».
+- Balansdagi «sotuvchilarga qarzimiz» ham shu 50% bo'yicha hisoblanadi, ya'ni kamayadi.
+
+## 2026-12-22 — Fayllar darhol yuklanadi, nomida mashina yoki mijoz
+
+So'rovingiz: «filelarni alohida oynada ochadgan qilma togridan togri skachat qilib olinsa ham boladi», javobingiz:
+«qolgani sen aytgandek bolsin yulduzcha».
+
+**O'zining migratsiyasi yo'q** (son — pastdagi 158). Deploydan keyin `/api/version` bugungi vaqtni ko'rsatishi kerak. **tg-listen ham qayta qurilsin.**
+
+- **Yangi oyna ochilmaydi.** PDF, Excel, akt, narx taklifi, etiketka va yuklangan har qanday fayl bosilsa, darhol
+  yuklab olinadi, siz turgan sahifa joyida qoladi. Telefonda ham, kompyuterda ham.
+- **Rasm** hozirgidek sahifaning o'zida kattalashadi, pastida endi «⬇️ Yuklab olish» tugmasi bor — asl rasm tushadi.
+- **Fayl nomi** nima haqidaligini aytadi: `TAS-012 01A123BC invoys.xlsx`, `… packing list.xlsx`,
+  `… packing list rasmli.xlsx`, `… manifest.xlsx`, `… reja v2.xlsx`, `GS777 akt 22.12.2026.pdf`,
+  `GS777 stikerlar ….pdf`, `GSR-taklif-GS777-B-00123.pdf`. Mashina raqami yozilmagan bo'lsa, faqat partiya nomi turadi.
+- **O'zgarmagani**: etiketkani chop etish oynasidagi «Brauzerda ochish» tugmasi (chop etish uchun kerak) va mijozlar
+  ilovasidagi rasm.
+
+## 2026-12-22 — Partiyada «Lenta»: tarix, fayllar va notelar bitta joyda
+
+So'rovingiz: «partiyada ichidagilar bojxona mashina degan joylar bor, shular qatoriga lenta qoshishimiz kerak … history …
+filelarni saqlashimiz uchun … note», javobingiz: «hammassi yulduzcha. ha sen taklifingni qosh».
+
+**Migratsiya bor: 0157.** Deploydan keyin son **158** bo'lishi va `/api/version` bugungi vaqtni ko'rsatishi kerak.
+
+- **Yangi «Lenta» bo'limi** — «Mashina» yonida.
+- **Note yozish.** Hech kimga xabar bormaydi, eslab qolish uchun. Javob kerak bo'lsa, «Ichidagilar»dagi «Savol-javob»
+  avvalgidek xabar yuboradi. Muhimini 📌 bilan tepaga qadab qo'yasiz. Yozgan odam va admin o'chiradi, kim o'chirgani
+  tarixda qoladi.
+- **Fayllar.** Partiyaning o'z fayllari, ostida mashinadagi prixodlarning fayllari — qayta yuklash kerak emas.
+  Mijozning o'z invoysi ham shu yerda chiqadi.
+- **Tarix.** Ochildi, yuklandi, jo'nadi, nomi, raqami yoki yo'nalishi o'zgardi, tushirildi, yopildi — kim va qachon. Eski
+  partiyalarda ham ko'rinadi. Xarajat va narx qatorlari faqat o'sha pulni hozir ham ko'radigan odamga chiqadi.
+- **Kim ko'radi:** ofis va shu mashinaning ikki skladi. Sotuvchi bo'limni ham, partiya fayllarini ham ko'rmaydi.
+
+Keyinroq: zavod reyslariga ham shunday «Lenta».
+
+## 2026-12-22 — Tarkib xitoycha ham, «tax refund» so'z bilan, mijozning o'z invoysi
+
+So'rovingiz: 5, 6 va 8-bandlar. Javoblaringiz: xitoycha nomni tarjimon qiladi, AI tekshiradi, odam shart emas (5.1);
+yuklash ekranida ham faqat tarkib (5.2); eski tarkiblarni ham AI tarjima qilsin; qolgani yulduzcha.
+
+**Bitta migratsiya: 0155** — deploydan keyin son **156** bo'lishi kerak. Qadamlar: `docs/UPDATE.md` → «Tarkib xitoycha,
+mijoz invoysi».
+
+### Tarkib
+- **Har bir tovarning xitoycha nomi o'zi yoziladi.** VED ruscha nomni saqlaydi, bir-ikki daqiqada xitoychasi chiqadi:
+  avval tarjimon, keyin AI tekshiradi va xatosini o'zi to'g'rilaydi. Hech narsa bosilmaydi.
+- **Eski tarkiblar ham** deploydan keyin o'zi tarjima bo'ladi (har 10 daqiqada 200 tagacha nom).
+- **Tarkib qo'yilgan lotda skladchi yozgan nom endi hech qayerda chiqmaydi**: ostatka, plan, yuklash va tushirish,
+  mashina, topshirish, hisobotlar, manifest, packing listlar, agent Exceli. Hammasida «键盘 (Клавиатура)».
+  Agent faylidagi «На коробке: …» qatori ham olib tashlandi.
+- Skladchining so'zi faqat uning o'z joylarida qoldi: karobka stikeri, lotni tahrirlash oynasi va qidiruv.
+- Xitoychasi hali tayyor bo'lmasa, tarkibning ruscha nomi bir o'zi turadi.
+
+### Tax refund
+- Agent Exceli, ikkala packing list va manifestda tovar nomidan oldin **«退税 / Tax refund»** yoziladi. Invoysda
+  hozirgidek alohida ustunda, tovar nomi toza qoladi.
+
+### «Invoysni mijoz o'zi beradi»
+- Prixod kartasida yangi belgi (logist, VED yoki shu prixodning o'z sotuvchisi qo'yadi) va mijoz invoysini yuklash joyi.
+- Belgili prixod **bizning invoysga kirmaydi**. Packing list va manifestda qoladi, yonida «客户自带发票 / Инвойс клиента».
+- Mijoz invoysi yuk qaysi mashinada bo'lsa, o'sha mashinaning «Bojxona» bo'limida ko'rinadi. Yuk boshqa mashinaga
+  o'tsa, invoys ham o'zi bilan o'tadi.
+- Invoys hali yuklanmagan bo'lsa, mashina kartasi va «Jo'natish» ogohlantiradi, lekin to'xtatmaydi.
+- Belgi hujjatlar agentga ketgandan keyin o'zgarsa, logist va VEDga Telegramda xabar boradi.
+- Belgi qo'yilganda «rastamojkani kim qiladi» ham o'zi «mijoz»ga o'tadi.
+
+## 2026-12-23 — Zaxira har kuni Telegramga
+
+So'rovingiz: «har kuni kechga backup olib uni telegramda adminga tashlab qoyadgan qila olasanmi», javobingiz:
+«2b qogani yulduzcha» (fayl faqat sizga, parolsiz).
+
+**Migratsiya yo'q.** Deploydan keyin `/api/version` bugungi vaqtni ko'rsatishi kerak. Qadamlar: `docs/UPDATE.md` →
+«Zaxira har kuni Telegramga».
+
+### Nima o'zgardi
+- **Har kuni soat 21:00 da** bazaning yangi zaxirasi olinadi va bot uni 5-15 daqiqada sizga fayl qilib yuboradi. Ostida
+  sanasi, soati va hajmi yozilgan. Ilgari zaxira faqat serverning o'zida turardi: server yo'qolsa, u ham ketardi.
+- **50 MB dan katta zaxira** bir nechta qism bo'lib keladi (`.001`, `.002`, …) — Telegram botga kattasini yuborgani
+  qo'ymaydi. Tiklash uchun hammasi kerak, qanday birlashtirilishi `docs/BACKUP.md` da yozilgan.
+- **Kelmasa — xabar.** 21:45 dan keyin adminlarga sababi bilan keladi: zaxira olinmagan bo'lsa «🆘 21:00 DAGI ZAXIRA
+  OLINMADI!», olingan-u yetib bormagan bo'lsa «🆘 ZAXIRA FAYLI TELEGRAMGA BORMADI!». Bugungisi olinmasa, xabarda
+  oxirgisi qachon olingani yoziladi; u hali sizga kelmagan bo'lsa, o'sha ham yuboriladi.
+- **Zaxira birdan ikki barobardan ko'proq kichraysa**, fayl baribir keladi, lekin ustida «⚠️ Juda kichik» yozuvi va alohida
+  xabar bilan: bo'shab qolgan baza ham «soz» zaxira beradi.
+- **Boshqaruv → «Zaxira nusxa»**: kimga borishi, oxirgi yuborilgani, xato bo'lsa sababi va «Hozir yuborish» tugmasi.
+  Buni faqat super admin o'zgartiradi.
+- **Bosh sahifada** «Zaxira nusxa» qatori: «✓ baza bor · rasmlar yo'q», «⚠ Telegramga yuborilmayapti» yoki
+  «⚠ OLINMAGAN».
+- **Tiklash endi bitta buyruq:** `sh ops/restore.sh FAYL-NOMI.dump`. Faylni oxirigacha tekshiradi va HA deb
+  yozishingizni kutadi. Hozirgi bazani o'chirmaydi, yonida saqlab qo'yadi: xato fayl tiklansa, `--ortga` bilan qaytariladi.
+  Nom xato yozilsa, fayl chala bo'lsa yoki o'rtada uzilib qolsa, hammasi avvalgidek qoladi. (`docs/BACKUP.md` dagi eski buyruqlar zaxira kodimizdan eskiroq bo'lsa oxirigacha ishlamas edi.)
+- **Yuk berish ekrani:** tanlab turilgan skladning o'zi yana tanlansa, ro'yxat bo'shab qolar edi. Tuzatildi.
+
+### Bilib qo'ying
+- **Faylda rasmlar va qo'ng'iroq yozuvlari yo'q** — ular juda katta, hali ham faqat serverda. Ularga alohida tashqi ombor
+  kerak (`docs/BACKUP.md`).
+- **Fayl parolsiz**, ichida butun baza bor. Uni hech kimga yubormang.
+- Fayl oladigan odam tizimdan ketsa, u **o'zidan-o'zi boshqaga o'tmaydi** — tizim kimni tanlashni so'raydi.
+- Diskda joy kam qolsa, zaxira olinmaydi va xabar keladi: baza ham shu diskda, disk to'lsa baza to'xtaydi.
+
+## 2026-12-22 — Yangilash qo'llanmasidagi zaxira buyrug'i tuzatildi
+
+Dasturning o'zida hech narsa o'zgarmadi, migratsiya yo'q — serverni yangilash shart emas.
+
+- Men bergan «zaxirani ko'rish» buyrug'i (`docker compose run … backup …`) noto'g'ri edi: ro'yxatni ko'rsatmasdan osilib
+  qolardi va serverda har kecha zaxira oladigan ortiqcha nusxani yoqib qo'yardi. Sizda shunday ikkita nusxa turibdi. Zaxiralar
+  buzilmagan, faqat diskda joy ko'proq band bo'lgan.
+- To'g'risi: `docker compose exec -T backup sh -c 'ls -lh /backups | tail -3'`. Qo'llanmaning hamma joyida almashtirildi.
+
+## 2026-12-22 — Xarajatlar bir joyda: kontragent pullari va tepada filtr
+
+So'rovingiz: «menga harajatlarni umumiy 1 joyda toplangan joyi kerak bolyabti nimaga qancha harajat boldi
+kontrakentlarga berilgan pullar ham va kelgan pullar ham va filterlash imkoni bolishi kerak», javobingiz: «4 hammassi
+yulduzcha. ha sen taklifingni qosh».
+
+**Migratsiya yo'q.** Deploydan keyin `/api/version` bugungi vaqtni ko'rsatishi kerak.
+
+Hammasi **Pul → Sarflar** sahifasida («Buxgalteriya»da ham tugmasi bor):
+
+- **Filtr tepada.** Tanlaganingizning jami summasi, nechta yozuv ekani va nimaga ketgani darrov chiqadi. Pastdagi
+  umumiy raqamlar o'zgarmaydi. Filtrga «Kontragent» qo'shildi.
+- **Kontragentlar bilan pul.** Har biri bitta qatorda: berildi, keldi, qarzga olingan yangi xarajat, mijoz to'g'ridan
+  to'g'ri to'lagani va hozir kim kimga qancha qarz. Pastida har bir pul yozuvi.
+- **Bu pullar «Jami xarajat»ga qo'shilmaydi.** Qarzga olingan fura yozilgan kuni xarajat bo'lgan, qarzni to'lash ikkinchi
+  xarajat emas.
+- **Mijozlardan kelgan pul** bitta qatorda, to'lovlar ro'yxatiga ssilka bilan.
+- **Excel**da ikkita yangi varaq: kontragentlar va ularning pul yozuvlari.
+
+## 2026-12-22 — Bosh ekranda faqat Xitoyda turgan, yuklanmagan yuk
+
+So'rovingiz: «glavni ekranda yuk deb umumiy kuba turibti ushatda xtoyda turgan hali yuklanmagan yuklarni kub va kilos
+korinsin toshkentdagilar yokida toshkentga kelayotganlar kerak emas», javobingiz: «3 hammassi yulduzcha. ha sen
+taklifingni qosh».
+
+**Bu bandning o'z migratsiyasi yo'q.** Deploydan keyin `/api/version` bugungi vaqtni ko'rsatishi kerak.
+
+- **Katta raqam**: Xitoy skladlarida turgan, hali mashinaga ortilmagan yukning kubi va kilosi. Planga qo'yilgani ham
+  kiradi, chunki u hali skladda.
+- **«Mashinaga ortilmoqda»** alohida qatorda: mashinaga ortilgan, lekin mashina hali jo'namagan. Bunday yuk bo'lmasa,
+  qator chiqmaydi.
+- **Skladlar ro'yxatida faqat Xitoy skladlari.** Har birida kub, kilo va to'lganligi; bosilsa, o'sha skladning yuk
+  ro'yxati ochiladi. Bu raqam skladda turgan hamma yuk, ortilayotgani ham ichida.
+- Toshkent, Andijon va yo'ldagi yuk bu yerdan olindi. Ular «To'liq dashboard»da turibdi.
+
+## 2026-12-22 — Zavod reyslari planda
+
+So'rovingiz: «planga zavotdan kelayotgan reylarni qoshish imkoni ham kerak», javobingiz: «2 hammassi yulduzcha. ha sen
+taklifingni qosh».
+
+**Migratsiya bor: 0156.** Tekshiruv tartibi: `docs/UPDATE.md` → «Zavod reyslari planda».
+
+### Nima o'zgardi
+- **Plan tuzishda «🏭 Zavoddan keladigan yuk».** Shu skladga keladigan hamma reys mashina raqami va zavodi bilan
+  turadi. Butun reysni yoki undagi bitta mijozning yukini belgilaysiz. Yo'lga chiqmagan reysda «hali chiqmagan» yozuvi bor.
+- **Yuk kelganda o'zi biriktiriladi.** Skladchi zavod reysini odatdagidek qabul qiladi, karobkalar plandagi mashinaga
+  o'zi yoziladi. Zavod aytganidan ko'p yoki kam kelsa, kelganining hammasi yoziladi va logistga farqi Telegramda boradi.
+- **Bitta yuk ikki mashinaga tushmaydi.** Agent tasdiqlagan plandagi yuk boshqa planda o'sha mashina nomi bilan yopiq
+  turadi.
+- **Kg yoki kub aytilmagan bo'lsa**, 0 emas, «noma'lum» deb yoziladi va jamida ogohlantirish chiqadi.
+- **Agent Excelida** zavod yuki alohida bo'limda.
+- **Mashina kartasi, yuklash ekrani va doskada** zavoddan nima kutilayotgani ko'rinadi.
+- **«Yuklash tugadi» bosilganda** kelib ulgurmagani «kelmadi» deb yoziladi va keyingi planga olinadi. Zavod yuki
+  kutilayotgan mashina jo'natilmaydi, avval «Yuklash tugadi» bosiladi.
+
+### Bilib qo'ying
+- Shunday biriktirilgan karobkalarni yashikka solib bo'lmaydi.
+- Reys yopilgandan keyin prixod bekor qilinib qayta qabul qilinsa, yukni mashinaga qo'lda qo'shasiz.
+
+## 2026-12-22 — Yuk berish: taqiqsiz, sanab, mashina raqami bilan
+
+So'rovingiz: «yuk berishda hatolik chiqib qolyabti qarzga berish degan strickt rulelarni olib tashla va yuklarni
+berishda partiya mashina nomerlari korinadgan yuk tarqatishga skladchiga oson interface qilib ber odatda sanab
+tarqatyabti», javobingiz: «1 b / 2 b / qolgani yulduzcha».
+
+**Migratsiya yo'q.** Deploydan keyin `/api/version` bugungi vaqtni ko'rsatishi kerak. **tg-listen ham qayta
+qurilsin.** Qadamlar: `docs/UPDATE.md` → «Yuk berish — sanab, taqiqsiz».
+
+### Xato nimada edi
+- **Bir marta bosishda 500 tadan ko'p karobka berib bo'lmas edi**: 700 karobkali mijozda «Topshirish» bosilsa, sababi
+  yozilmagan «Xatolik» chiqardi. Endi chegara yo'q (bir bosishda 20 000 tagacha) va har bir rad javobi sababi bilan
+  yoziladi.
+
+### Nima o'zgardi
+- **Taqiqlar olib tashlandi.** Qarzdor mijozga ham, narxi yozilmagan yukka ham ruxsat, belgi va sabab so'ralmaydi.
+  Qarz skladchi ekranida bitta qizil qatorda ko'rinadi, xolos; bitimda «muddat» berilgan qismi alohida, qizil emas:
+  «⏳ Muddati kelmagan qarz: $5 000». «🔓 Qarzga yuk berildi» xabari ham bormaydi (1 b).
+  Narxsiz yuk berilsa, faqat **buxgalterga** «💰 Narxsiz yuk berildi» xabari boradi (2 b).
+- **Ekran mashina bo'yicha.** Tepada mashinalar raqami bilan: «KA-041 [01A123BC] · 1037». Bosilsa, faqat o'sha mashinadagi
+  mijozlar qoladi. Qidiruvga ism, kod, telefon yoki mashina raqamini yozsa bo'ladi.
+- **Sanab berish.** Mijoz ochiladi, yuki mashinalar bo'yicha turadi: «GS555-A O'yinchoq — 450 ta bor». Skladchi sonini
+  yozadi yoki «Hammasi»ni bosadi. Yashik bitta joy: butunlay beriladi yoki ichidan sanaladi. 1, 2, 3… tugmalar yo'q,
+  kamera «📷 Skaner» ostida — kerak bo'lsa ochiladi.
+- **Bir odamning hamma kodi bitta ekranda, bitta bosishda** (4 a). Telefon bir xil, lekin ism boshqa bo'lsa, «Hammasi»
+  tugmasi har kodga alohida — birovning yuki adashib ketmasin deb.
+- **Kim olgani tayyor yozilib turadi** (3 a) — mijozning ismi va telefoni; haydovchi olsa, ✏️ bosib o'zgartiriladi.
+  Telefon majburiy emas.
+- **Ikki marta yozilib ketmaydi.** Internet uzilib javob kelmasa, shu tugmani yana bossa bo'ladi — yuk ikkinchi marta
+  yozilmaydi. Boshqa skladchi shu lotdan berib qo'ygan bo'lsa: «GS555-A: Sardor 14:10 da 45 ta bergan — endi 405 ta bor».
+  Siz sonni yozib turganda shu lotdan kimdir berib yuborsa, qator qizaradi: «Avval 450 ta edi, endi 405 ta bor» —
+  sonni to'g'rilaysiz yoki «✓ 45 ta — to'g'ri»ni bosasiz. Javob kelmay orqaga qaytsangiz ham, ro'yxatning o'zida
+  «bu bosish yozilgan: 45 karobka berilgan» (akti yonida) yoki qizil «bosilgan, lekin yozilmagan» deb turadi.
+- **«↩️ Qaytarish»** (5 a). «Berilganlar» sahifasida kun bo'yicha kim nimani olgani turadi. Adashib ko'p yozilsa,
+  skladchi shu kunning o'zida sababini yozib qaytaradi, keyingi kunlarda faqat admin. Yuk yana «berishga tayyor»
+  bo'ladi, akt va tarix ham to'g'rilanadi.
+- **Mashinani skladchining o'zi sanab qabul qiladi** (6 a). «Qabul qilinmagan mashinalar» ro'yxatidan ochadi, har lotdan
+  nechta tushganini yozadi, bitta tasdiqda kamomad ko'rinadi, keyin darhol tarqatadi. Mijozi mashinada turgan bo'lsa,
+  qidiruvda «KA-047 mashinasida 150 karobka — hali qabul qilinmagan» deb chiqadi. Bu faqat mijozga yuk beradigan
+  omborlarda (sozlamada belgisi bor) va faqat o'z omboriga kelgan mashinada. Hovlida internet uzilsa, yozilgan sonlar
+  telefonda qoladi; javob kelmagan qator «🔄 Qayta yuborish» bilan yuboriladi va ikki marta yozilmaydi. Mashinadagidan ko'p sonni, yuklashni va
+  boshqa omborni oldingidek ofis sanaydi.
+- **Qolgan yukni keyingi mashinaga yuklash.** 100 tadan «45 ta» deb berilsa, tizim qaysi karobkalar ketganini bilmaydi.
+  Andijondan Toshkentga ichki reysga yuklaganda skaner bunday karobkani endi rad etmaydi, ro'yxatni o'zi to'g'rilaydi. Bir qismi
+  «Qaytarish» bilan qaytgan yukda ham, skanerlab berilgan yukda ham shunday.
+  Inventarizatsiya ham bunday lotning karobkalarini «yo'qolgan» deb yozmaydi.
+- **Sotuvchiga xabar.** Yuk tushirilgan zahoti berib yuborilgan bo'lsa, sotuvchiga «keldi, mijozga berib bo'lindi» deb
+  boradi — mijozga «olib keting» degan tayyor matn qo'shilmaydi.
+- **Bilib qo'ying:** qabul qilingan son keyin kamaytirilmaydi; mashina qisman kelgan bo'lsa, uni sklad mudiri yoki
+  logist yopadi.
+- **Olib tashlandi:** «Ruxsatlar» sahifasi, botdagi «Ruxsat / Yo'q» tugmalari (eski xabarda bosilsa «Endi ruxsat kerak
+  emas» deb javob beradi), bosh sahifadagi ruxsat so'rovlari qatori, profildagi «qarzga berildi» belgisi va ikkita
+  sozlama. «Qarzga berilgan yuklar» sahifasi qoldi: eski ruxsatlar o'z nomi bilan, yangilari «taqiqsiz» deb va kim
+  bergani bilan yoziladi.
+- **O'zgarmadi:** bitimdagi «muddat» va to'lov va'dasi, narxsiz yuklar ro'yxati, Balans.
+
+### Savollar — javobingiz: «sen aytgandek» (1 a, 2 a — hozir shunday ishlaydi)
+1. Akt (PDF) da sanab berilgan yuk qanday yozilsin?
+   - a) ⭐ bitta qatorda: «O'yinchoq × 45» — sanab berilganda aynan qaysi karobkalar ketganini tizim bilmaydi;
+   - b) oldingidek har karobkaning kodi alohida yozilsin.
+2. Telefoni bir xil, ismi har xil kodlar bitta ekranda chiqsinmi?
+   - a) ⭐ ha, lekin har kod alohida belgilanadi;
+   - b) yo'q, faqat siz «bir odam» deb birlashtirgan kodlar birga chiqsin.
 
 ## 2026-12-10 — Partiya nomi yonida mashina raqami (Excelda ham, zavod reyslarida ham)
 

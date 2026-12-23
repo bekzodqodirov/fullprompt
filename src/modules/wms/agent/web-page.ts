@@ -13,6 +13,7 @@ import {
   tgAccounts,
   users,
 } from '../../platform/db/schema';
+import { isUuidShaped } from '../../platform/audit/fields';
 import { canLogInSql } from '../../platform/users/login';
 import { tashkentDay, tashkentDayStart } from '../../platform/time/tashkent';
 import { openRequests } from '../calc/service';
@@ -29,11 +30,11 @@ import { agentAutoReady, agentFullP1Ready, agentFullP2Ready, agentOwnerConnected
 import { AGENT_LIMITS } from './limits';
 import { agentStats, type AgentStats } from './stats';
 import { readSendCaps } from './send-caps';
-import { OUTBOX_WAITING, outboxTurnRowsFor, turnReachedSql, turnStatusSql, type OutboxTurnRow } from './outbox-parts';
+import { OUTBOX_WAITING, outboxTurnRowsFor, promisedHour, turnReachedSql, turnStatusSql, type OutboxTurnRow } from './outbox-parts';
 import { dayRunCounts, sendsToday } from './today';
 import type { ComposedAction } from './types';
 import { redraftable } from './lessons';
-import { digestTells, hidesPrice, priceWordsFor } from './seat-cards';
+import { digestTells, editHidesPrice, priceWordsFor } from './seat-cards';
 import {
   cardSightFor,
   mayApprove,
@@ -44,7 +45,6 @@ import {
   type CardSight,
   type SeatFacts,
 } from './speakers';
-import { joinParts, partsOf } from './turn';
 
 /**
  * What `/suhbatlar/ai` reads (spec §17.12). One module so the page stays a
@@ -78,7 +78,8 @@ export interface WebDraft {
   /** Where the conversation is read: the thread, or the lead card's chat. */
   chatHref: string | null;
   createdAt: Date;
-  outbox: { id: string; status: string; nextStepAt: Date; readDone: boolean; step: string } | null;
+  /** `promised`: the next step is an hour the reply was held to, not only the next look at it (`promisedHour`). */
+  outbox: { id: string; status: string; nextStepAt: Date; promised: boolean; readDone: boolean; step: string } | null;
   /** The «remember this answer» question is open (spec §7.1.4) — and armed for a general fact. */
   kbAsk: boolean;
   kbArmed: boolean;
@@ -208,6 +209,7 @@ function toWeb(
   const speakers = speakersOf(d.managerUserId, reader.facts);
   // …and «siz» only where the reader did the thing himself (review OWN-1) — a super_admin supervising is told by name.
   const cardReader = { id: reader.id, sole: soleReader(speakers, reader.id), names: deeds.names };
+  const speaks = maySpeak(reader.id, speakers);
   // Drawn in the reader's own sight (stage 1b P3, law 4): the bot's copy of this card to him says the same words.
   const card = renderDraftCardFull(d, o, [], {
     surface: 'web',
@@ -216,17 +218,17 @@ function toWeb(
     landedLabel: reads.landedLabel,
     reader: cardReader,
     takenBackBy: o ? (deeds.takenBack.get(o.id) ?? null) : null,
+    decides: speaks,
     sight: reader.sight,
   });
   // A ✅ whose digest would tell this reader the figure his card hides is not drawn (review LEAK-2, no server key).
-  const tells = digestTells(reader.sight, joinedBody(d));
+  const tells = digestTells(reader.sight, joinedBody(d), (d.actions ?? []) as unknown[]);
   const blocked = d.blocked || card.tooLong || tells;
   const sendable = cardDrawsSend({ blocked, status: d.status, ownText: d.finalBody !== null });
-  const speaks = maySpeak(reader.id, speakers);
   const knows = mayApprove(reader.id, speakers);
   const onSeat = seatSpeaksFor(d.managerUserId, reader.facts);
   // `decideDraft` and `submitOwnText` ask exactly this before a ✏️ (`price_hidden`).
-  const canEdit = !hidesPrice(reader.sight, joinParts(partsOf(d)));
+  const canEdit = !editHidesPrice(reader.sight, reader.id, d);
   return {
     id: d.id,
     managerUserId: d.managerUserId,
@@ -245,7 +247,9 @@ function toWeb(
     cardText: answered ? `${card.text}\n\n✍️ ${answerHead(doerFor(ownerAnswer?.by, cardReader))}: «${priceWordsFor(reader.sight, answered)}»` : card.text,
     chatHref: chatHrefOf(d),
     createdAt: d.createdAt,
-    outbox: o ? { id: o.id, status: o.status, nextStepAt: o.nextStepAt, readDone: o.readDone, step: o.step } : null,
+    outbox: o
+      ? { id: o.id, status: o.status, nextStepAt: o.nextStepAt, promised: promisedHour(o) !== null, readDone: o.readDone, step: o.step }
+      : null,
     // The «remember» question writes to the knowledge, so it is drawn for whoever may (`knows` — the page's buttons
     // press through the bot door's own `mayApproveKnowledge`), and its arm's token travels to nobody else.
     kbAsk:
@@ -315,6 +319,19 @@ export function factSeenBySql(viewer: WebViewer) {
     OR EXISTS (SELECT 1 FROM agent_config ac WHERE ac.id = 1 AND ac.owner_user_id = ${viewer.id}::uuid))`;
 }
 
+/** A draft nobody has decided yet: what a card with ✅ ✏️ ❌ 🙋 is drawn from. */
+const LIVE_DRAFT = ['pending', 'editing'] as const;
+
+/**
+ * The card still stands on the page with its buttons. A press redraws the page only while it does (web-actions `run`):
+ * redrawn without it, the page would take the card away together with what the press had just said on it.
+ */
+export async function draftStillLive(draftId: string): Promise<boolean> {
+  if (!isUuidShaped(draftId)) return false;
+  const [d] = await db.select({ status: agentDrafts.status }).from(agentDrafts).where(eq(agentDrafts.id, draftId));
+  return d !== undefined && (LIVE_DRAFT as readonly string[]).includes(d.status);
+}
+
 /**
  * The page's three draft lists. «Kutilmoqda» = live drafts that are not a
  * question to him; «Savollar» = live drafts that ARE one (`needs_owner`), plus
@@ -329,7 +346,7 @@ export async function webDrafts(viewer: WebViewer, now = new Date()): Promise<{
 }> {
   const seen = draftsSeenBy(viewer);
   const reader = await pageReader(viewer.id);
-  // The drafts alone, and each one's reply as ONE row read after (outbox-parts `outboxTurnRowsFor`): since 0155 a
+  // The drafts alone, and each one's reply as ONE row read after (outbox-parts `outboxTurnRowsFor`): since 0159 a
   // reply is a row per PART, so a join on `draft_id` would list a turn of three three times (stage 1b P1).
   const drafts = () =>
     db
@@ -348,7 +365,7 @@ export async function webDrafts(viewer: WebViewer, now = new Date()): Promise<{
       FROM agent_outbox w WHERE w.draft_id = ${agentDrafts}.id AND w.status IN ('agent', 'sending', 'parked'))`;
   const [liveRows, waitingRows, rememberRows] = await Promise.all([
     drafts()
-      .where(and(seen, inArray(agentDrafts.status, ['pending', 'editing'])))
+      .where(and(seen, inArray(agentDrafts.status, [...LIVE_DRAFT])))
       .orderBy(desc(agentDrafts.createdAt))
       .limit(LIST_CAP),
     drafts()
@@ -617,7 +634,7 @@ export async function webStats(now = new Date()): Promise<AgentStats> {
       kind: agentDrafts.kind,
       edited: sql<boolean>`${agentDrafts.finalBody} IS NOT NULL`,
       // The reply's status as ONE turn (outbox-parts `turnStatusSql`) — a join on `draft_id` counts a turn of three
-      // parts three times since 0155 (stage 1b P1).
+      // parts three times since 0159 (stage 1b P1).
       outboxStatus: turnStatusSql(sql`${agentDrafts}.id`),
       category: agentDrafts.category,
       autoSent,
@@ -802,7 +819,7 @@ export async function autoPanel(viewer: WebViewer, ownerUserId: string | null, n
   if (!config) return null;
   const dayStart = tashkentDayStart(tashkentDay(now));
   // The machine's approvals by where their reply is (fix pass B, C6) — read as ONE turn per draft (`turnStatusSql`):
-  // since 0155 a reply is an outbox row per PART, and a join on `draft_id` would count a turn of three three times
+  // since 0159 a reply is an outbox row per PART, and a join on `draft_id` would count a turn of three three times
   // (stage 1b P1). `deliveryOf`'s rule in SQL. A reply that never left (❌ «Bekor qilish», 🙋, a disarm, Telegram's
   // refusal — fix pass A) is his decision: counted with what was left to him, never listed.
   const pressed = eq(agentAutoVerdicts.state, 'pressed');

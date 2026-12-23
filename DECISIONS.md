@@ -11388,3 +11388,558 @@ context — `date > .qayta-qurish` — re-runs `COPY . .` and `pnpm build` on to
 #1228), never `--no-cache`. Same day, a fixture flake in `thread-reply.integration.test.ts`: its phones shared
 `+99898` with eight files and machine-cas fills that prefix with the clock's last seven digits, so `users_phone_unique`
 refused the whole `beforeAll` once; the file now owns `+99874` + one random five-digit block per run.
+
+---
+
+## Yuk berish — by count, by truck, with no ban (2026-12-22, #1893-#1910)
+
+His message: «yuk berishda hatolik chiqib qolyabti qarzga berish degan strickt rulelarni olib tashla va yuklarni
+berishda partiya mashina nomerlari korinadgan yuk tarqatishga skladchiga oson interface qilib ber odatda sanab
+tarqatyabti», answered «1 b / 2 b / qolgani yulduzcha». Spec: `docs/YUK-BERISH.md`, §7 binding. NO migration.
+
+1893. **The error was a limit nobody had written down as one: `boxIds … .max(500)`.** A press over 500 cartons answered
+`validation`, and the screen printed every code outside a map of eight as the bare word «Xatolik». Reproduced with a
+700-carton client before anything was changed. Both halves are the defect: a cap that a consolidation company meets
+every week, and a refusal that names nothing. The new press carries COUNTS, so its size is the number of lots; the words
+map is a `switch` over the service's own union with no default, so a new refusal does not compile until it has a
+sentence.
+
+1894. **The debt ban and the price ban are GONE, not switched off — and what they recorded stays.** 1b/2b: no tick, no
+reason, no request, no «🔓» message; the accountant alone hears «💰 narxsiz yuk berildi». Deleted rather than hidden
+(round 70's rule): `issue/approvals.ts`, `approval-covers.ts`, `debt-release.ts`, `counterDebtRelease`,
+`mayOverridePrice`, `Actor.roleGrants`, the bot's verdict buttons, the dashboard rows, the mute group, two settings. What
+the client OWED at the moment is still written on every handover, because «Qarzga berilgan yuklar» is read from it — a
+release nobody was asked about is kind `free`, «taqiqsiz», with who GAVE it. `mayGrantDebt` stays: the deal's «muddat»
+and the payment promise say when money is due, not whether cargo goes. Three things that could have acted from the
+grave: a queued `DebtApprovalRequested` is muted at the drain (`RETIRED_TYPES`), an old «✅ Ruxsat» answers «endi ruxsat
+kerak emas» and loses its buttons, `/approvals` redirects home (its address is in years of Telegram messages). And an
+EMPTY `unpriced_gate_since` flips its meaning — it used to switch the ban off, it must not switch the one remaining
+message off.
+
+1895. **A count at the counter is a compare-and-set, twice.** The old press posted carton ids, so sending it twice was
+harmless; «45 of this lot» sent twice is ninety cartons. (a) `pressId` lives until an answer comes (sessionStorage, not
+state — a reload is the commonest thing a person does to a screen that hangs); the server recognises the press by ANY
+handover it made for ANY code of the opened person, because a retry edited meanwhile may name other codes; a replay moves
+nothing and says so in words. (b) every line posts `seen`, and a shelf holding fewer is refused with who took how many
+and when — the press id knows nothing of a colleague's phone.
+
+1896. **A line at the counter is lot · truck · crate.** The truck because that is how he sorts the yard (and because one lot
+rides two trucks), read from the carton's newest landing here (`landedByLateral`, the arrival rules' own fragments, #513);
+the crate because it is ONE place to the hands that carry it — the first draft let a loose count reach into a crate and
+write «issued» on cartons nailed shut inside it.
+
+1897. **One person, one screen, one press — but «Hammasi» needs to be sure.** Codes are joined by the person record, then by a
+shared phone; a phone on more than eight codes of the active BOOK is a placeholder and joins nobody (counted over the
+shelf, a broker's number looked like a person every quiet morning). Where only the phone joins two different NAMES, the
+screen shows both and fills neither at once: the cost of a wrong join is a stranger's cargo in somebody's lorry.
+
+1898. **«Qaytarish» deletes nothing and nine readers learned it at once.** An `issue_returned` movement of the same handover
+answers the `issued` one; `issueStandsSql` / `handoverGoneSql` are the one sentence, asked by the act, the customer's
+message, his history, the funnel, the register, the lenta, the «last pickup» clock. The carton goes back to the status it
+LEFT, same warehouse at both ends, so it is no landing and keeps its truck and its day.
+
+1899. **The keeper's count door is a brand of its own.** 6a lets him count HIS truck in; 0112's Q3 («faqat admin va logist»)
+still governs everything else. Widening `mayCountMove` would have handed him loading by count, cartons beyond the truck,
+declaring lots missing and stickerless printing, so `CountAcceptDoor` is a second nominal type and only the accept service
+takes it. The estimate of where a truck stands never refuses him — he is looking at the lorry — it asks for a tick.
+
+1900. **An accepted number cannot come down, so the screen says it before the press and never fills it for him.** The box is
+empty beside «jo'natilgan: 450»; one confirm names every short lot; the shortfalls of a run are ONE message; the truck
+closes itself only when nothing is aboard.
+
+1901. **The page that swaps itself, a second time (#1865).** Accepting the last carton closes the truck, the action's refresh
+redrew the page as «bu mashina yopilgan», and the «✅ to'liq qabul qilindi — tarqating» the keeper was waiting for was
+unmounted with the form. Found by WALKING it in a browser; every service test was green. The component is mounted whatever
+the state and is told `open`.
+
+1902. **At 360 px the number and the words need two lines.** Side by side the box and «Hammasi» left 115 px, and «200 ta bor» was
+drawn underneath the input — the one figure the keeper compares his count with. Seen in the first screenshot; pinned in
+the browser by rectangles, not by a class name.
+
+1903. **The as-built review found twenty-five and refuted none; the blocker was a number with no BASE.** On the count page a
+number means «this many MORE came off». Pressed over «5 qabul qilingan», its answer lost, the page refreshed to 7 and the
+same «2» still in its box, the second press posted 9: two cartons that never came off the truck, and an accepted number
+cannot be lowered. The compare-and-set could not see it — the press took `seenArrived` from the refreshed page, so it
+always agreed. A draft line now keeps the figure it was typed over (`{text, base}`), an unanswered press is kept whole
+(`sent`) and repeated word for word before anything new, and a line whose lot moved under it is asked again, never added
+up. The general rule: **an increment must carry what it was added to; a compare-and-set whose expected value is re-read
+is not one.**
+
+1904. **«Already at that number» is an answer only to whoever put it there.** The office types a TOTAL, so a second identical
+press is a replay; the keeper types an increment, and two men at the tail-gate typing the same 40 over 0 are two times
+forty cartons or one — nobody can tell, so the second is told `count_stale` unless its own press id is on the audit row
+(`mine`). The page also wiped what was typed for the next pallet while a run was being answered (a copy taken at the
+press written back sixty times): every step is over `latest.current` now, and the lines of the run are locked.
+
+1905. **What a person's phone remembers is not where a company's alarm lives.** The shortfalls of a run were the browser's own
+list of lots, so a run the yard's wifi cut in half forgot its first half for ever. `sayTruckShortfalls` asks the audit
+rows: every lot of the truck somebody has COUNTED whose shortfall is above the last one said.
+
+1906. **A count at the counter makes the books guess WHICH cartons left, and three doors met the guess.** «45 ta» takes №1-45,
+the client takes whichever stood in front, and forty-five real cartons then answer «issued» for ever. (a) The loading
+phone at Andijan refused them (`box_issued`, a raw code on the screen): `takeBackCountedOut` corrects the guess — the
+carton in the loader's hand goes back to its shelf (or its plan) and another of the same lot and truck, one nobody has
+shown to be here, is written out in its place under the SAME handover; the number never moves and repeated scans
+converge. The skeptic's point decided the shape: letting a standing carton «stand in» without the exchange makes the real
+one a duplicate later. (b) The stocktake's list of lots named a status no carton has (`reserved`) and forgot `planned`, so
+a lot half handed out and half planned had its customers' cartons written off as lost: built from `PRESENT_STATUSES`.
+(c) A named carton a colleague's count took on paper refused the same press for ever; it goes out as a number, without
+its name, and any other missing carton is NAMED in the refusal and dropped from the phone's list.
+
+1907. **`sent_at` of an arrival is a clock, and every outcome but «sent» was wiping it.** The rule «a carton already handed over
+counts as arrived» needs «since when is this unspoken», and it read `client_notices.sent_at` — null for a client with no
+chat, a skipped notice, a failed send. The second day of a truck then told the seller «6 keldi» about two. An arrival's
+`sent_at` moves to the landing that re-arms the notice and is left alone by every other settle (kind-scoped: the
+questions' kinds rely on a later skip clearing theirs). And «yetib keldi» is due a second BEFORE the «berildi» of the same
+press, claimed rows sorted: «45 berildi, 405 qoldi» before «450 yetib keldi» is two true sentences that read as a lie.
+
+1908. **Cargo its owner is already holding is not «ready».** The seller's «yuk keldi» carried a customer's draft («olib ketish
+vaqtini kelishamiz») and fired «ReadyForPickup» rules about cartons that left an hour before. The event says `standing`; at
+0 the line is «keldi · mijozga berib bo'lindi», no draft, no rule. «Qaytarish» re-arms the customer's arrival when it had
+been dropped as `nothing_landed` — the cargo stands there again and nobody would ever have said so.
+
+1909. **A return answers the press, and a scanned carton is the last to come back.** A press whose handover was returned whole is
+spent (`press_undone`), or a retry says «5 karobka berilgan» about cartons on the shelf and sends the customer home
+without them. And «Qaytarish» takes the COUNTED cartons first: the act prints a scanned carton by its code, so taking
+that one back leaves a signed paper naming a carton that is standing here.
+
+1910. **The red debt honours the muddat; the search honours nobody's chip.** `counterDebt` prints what is due NOW in red and the
+deferred part muted — the 2024-style «$5,000» over a customer given till the 25th is a quarrel at the counter. Words typed
+into the search are asked of everybody whatever truck is lit, trucks nobody accepted answer to their plate, and a chip
+whose truck was emptied goes out by itself: three ways the screen said «topilmadi» about somebody standing in front of it.
+
+1911. **#1903's rule was written for one screen and broken on its neighbour.** «An increment carries the number it was added to»
+went into the count page; the counter kept posting `seen: line.n` — the shelf at the PRESS. Eight typed over twenty, the
+phone asleep, a colleague hands those eight out, the list refreshes, and the same eight leave twice: the compare-and-set was
+fed its own fresh value. `Typed.base` now, on every way a number is made (typed, filled, scanned, moved to another truck).
+What the first remedy missed, measured in a browser: the SAME digits typed over themselves fire no change event, so «type it
+again» can be an order nobody can obey — hence one tap that says the number stands. And a refresh between two keystrokes is
+not an answer: «4» → «45» keeps its first shelf, or 45 became a silent 5.
+
+1912. **One carton can leave under one handover twice, and «any return of this handover» was a sentence about once.** Ten typed for
+three, seven returned: which seven came back is the same guess as which ten left, and every carton of the lot had been in
+that handover's hands — so the exchange (#1906) found nobody to stand in and the three real cartons were refused at the
+truck for ever, by a message recommending a return that gave back a different one. A returned carton may stand in; a return
+answers the issue it FOLLOWS in the ledger's own order (`id` — `created_at` is a transaction's start, and one that waited
+for a lock writes later than it began).
+
+1913. **«Try later» is not an answer, and a repeated press is known by its number.** The end of a run cleared «owed» before reading
+whether it was refused, so a truck row held for ten seconds lost a shortfall for good. A press repeated after a colleague
+counted on was told «this line changed, type it again» about four cartons already in the books — KEEP-1's blocker through a
+false sentence. `pressWrote` answers it, but by id AND target: the office's panel keeps one id while its box stays editable,
+and «50» under the id of a written «40» was swallowed as a replay.
+
+1914. **Two rows that lock each other need the weaker lock, not an order.** A return took the handover and then the cartons; a phone
+exchanging a carton holds it and key-shares the handover through its scan event. `FOR NO KEY UPDATE` queues two returns and
+lets the foreign key through. The cartons a swap wrote out between the return's two reads are not locked by it: busy, asked
+again.
+
+1915. **A return is a count, so it spoils the scanner's names as well.** #1906 trusted a carton the counter's scanner had read out:
+it is in somebody's hands. True until «Qaytarish 3» is typed for №2, №5 and №7 and the books put №8-10 on the shelf — then the
+three real ones are refused at the truck for ever, the refusal's advice returns a fourth, and the stocktake writes №8-10 off
+as lost. `partCameBackSql` ends the trust for that lot under that handover, in the one sentence all three doors ask
+(`countedOutSql`). And «shown to be standing here» is a fact with a date: the mark a swap leaves holds until somebody carries
+cartons of the lot out again (a handover created since — never a later `issued` row, which the swap itself writes).
+
+1916. **An answer has an address: which sending, which warehouse, which screen.** Four of the check's five findings were one
+mistake. A repeated press was told about its FIRST sending and cleared what was typed for the second; a late answer about
+TAS1 reloaded the list under AND (#975 through a new door); a press refused after «Orqaga» spoke to an unmounted screen; and
+«busy» on the second chunk of a big lot was read as «nothing was written», with a one-tap button to add the whole number
+again. The last is why «N ta — to'g'ri» is never drawn under a refusal, and why a cut press is finished by the service that
+knows how far it got, not by a keeper's arithmetic.
+
+1917. **`docker compose run … backup <command>` never runs the command.** The service's entrypoint is `/bin/sh -c 'while true; do
+/backup.sh; sleep 86400; done'`, so whatever follows becomes `$0`, `$1`… of that loop: the «look at the dump» line of
+docs/UPDATE.md, repeated in six step lists, printed nothing, hung, and left another nightly backup running for good. Seen in
+the owner's own `ps -a` after the 2026-12-22 deploy: `gsr-backup-run-…` ×2, two months and five weeks old, each writing its
+own dump every day into the same volume beside the real one. Nothing was lost; the disk paid. The line is `exec` now, and
+`pg-tuning.test.ts` refuses `run` on that service in any document. RULE: a step list is code nobody runs here — read a
+command against the service it names before writing it for him, and read the WHOLE `ps -a` he pastes, not the three rows asked
+about.
+
+1918. **The first copy that leaves the server needs no account.** The off-site halves (S3 since round 85, Drive since round 9) were
+built, documented and never switched on: each asks the owner for a bill or a console. «Har kuni kechga backup olib uni
+telegramda adminga tashlab qo'y» (2026-12-22, answered 1a — only him, 2b — no password) asks for neither: the bot already
+knows his chat. `platform/backup/telegram.ts` carries the FILE; the compose `backup` container still takes it, because the app
+image has no pg_dump (#717). Photographs do not go — they are tens of gigabytes — and three places say so rather than letting
+a green «bor» cover them: the caption, the panel, the home row («baza bor · rasmlar yo'q»).
+
+1919. **«Every evening» needs a clock in the container and none in the app.** `sleep 86400` counted from the container's own start,
+so the nightly dump's hour was whatever hour the last deploy happened at. `ops/backup.sh loop` waits for 16:00 UTC. The app
+does the opposite: a job at 21:05 would be lost for ever if the app was being deployed at 21:05 (pg-boss never makes up a
+tick), and he deploys in the evening — so it LOOKS every ten minutes, all day, for the first dump since the last 21:00 that has
+not gone. An app down until 02:00 sends it at 02:05.
+
+1920. **The company's database is never sent to «whoever is left».** «The only super admin» is worked out once, WRITTEN DOWN with
+an audit row before the first file, and never again: re-asked every evening it would hand everything to whoever is the only
+one after the owner's account is replaced. A person who left, lost the role or was never chosen stops the sending with a
+complaint. A linked chat with a negative id is a GROUP (`/start <code>` in a group linked it before 0134) and is no chat for
+this. The setting is not in `SETTING_DEFAULTS` (the AI seat's reason): the generic form's door is `admin.settings.manage`,
+this one is the super_admin role.
+
+1921. **An alarm must not lie about what it is an alarm OF.** «Baza bugun saqlanmadi» under a file that was taken and only not
+sent; then, after the first fix, «TELEGRAMGA BORMADI!» about an evening with no dump, seconds after the older file arrived. So
+the FAULT is a value (`BackupFault`: missing / unsent / small / press) and the ending of the signal's key: the alarm's
+headline, the home's word and what a later sweep may clear all follow it. A failed press of «Hozir yuborish» never reddens the
+home, and last week's dump sent today is not a green «bor» — `backupWord` judges a dump by when it was TAKEN, which is in its
+name. The review of THOSE fixes found the same lie one step on: with no dump tonight, the older file's own refusal was said
+first and the missing dump only once that file had gone or grown too old. A missing evening is now said before the older file
+is even tried, and what stops that file is a line in the log. Of several standing complaints the screens show the latest
+EVENING's, and in one evening the gravest (`worstOf`) — never the last one written, or yesterday's file sent again by the
+button paints over tonight's hole. Each outlet that is on is judged by itself: his phone buzzing every evening must not
+hide a bucket nothing has reached for a month.
+
+1922. **Half-way is a state with an address.** A dump over the Bot API's 50 MB goes in parts, and each part that went is a ledger
+row naming its CHAT: a recipient changed between two sweeps would otherwise leave one person with parts 1-2, another with
+part 3, and a ledger that says «sent». And a dump half WRITTEN is not under a dump's name at all (`.part`, renamed when
+whole) — the app reads that folder on its own clock. RULE for `ops/backup.sh`: nothing after the rename may fail the script
+(the loop retries a failure in ten minutes, i.e. 144 full dumps a day onto the database's own disk), each dump runs as a CHILD
+and never as a function (`set -e` is off inside an `if`), and a dump that may not fit is refused before the first byte.
+
+1923. **A thrown job is a silent job.** pg-boss files an exception in its own table and emits nothing, so an unforeseen error in the
+sweep would have been an evening with no file and no word — the one outcome he was promised could not happen. The sweep
+catches everything and turns it into the same complaint as a refusal — the SECOND time in a row: there are 140 sweeps a day
+outside the evening, and one dropped connection at noon said «the file did not go» about a file that had.
+
+1924. **A command that swallows its arguments is a trap for the next step list too** (#1917). The backup loop is compose's `command`
+now and not its `entrypoint`: `docker compose run backup <cmd>` runs <cmd>. The rule «documents say `exec`» stays, because a
+bare `run` still starts a second loop. And `m9i-update-banner` held its stand-in with `page.route`, which the service worker
+never consults (#1502): green while the worker lost the race to the reload, red on a faster start.
+
+1925. **An emptied database makes a perfectly valid dump.** The magic is right, the size is not zero, and the caption said «Butun
+baza shu faylda». Found by following the restore steps on a new server: its `backup` container dumps the seed-only database
+before anybody restores anything, and that file was the EARLIEST of the evening. A dump under half of the last one that went is
+passed over for a whole one standing behind it; when there is none it goes with «⚠️ Juda kichik» on it and one alarm,
+whichever road it took — a press or a late file used to skip the alarm while still becoming the size the next evening is
+measured against, so the shrinking was never said at all. It is keyed by the evening the dump was TAKEN, so one halving is one alarm, and the button
+ends it only with a file more than twice the last one: a second empty dump equals the first. Sent and not refused, because deleting a quarter's customs import halves the dump honestly, and the next evening is measured
+against the new size.
+
+1926. **Restore into an EMPTY database.** `pg_restore --clean` was the documented step, and it works only while the dump's schema
+equals the server's: one newer migration that references an old table and the old table cannot be dropped, the two
+companies are poured together (two users with one phone, the unique index gone) and `migrate` can never pass again. Executed in
+Docker to find it, and executed again to write the new one: DROP / CREATE, `pg_restore --no-owner`, migrate, a fresh dump, only
+then the app. RULE: a restore page is code run once, by a frightened person — run it word for word before it is shipped, on
+the state it will meet (a server NEWER than the dump), not on the state you have. And the first rewrite was WORSE than what it
+replaced: it dropped the live database on the line after a `cp` that nothing checked, so a mistyped file name — or the
+placeholder pasted as it stands — cost the whole company, where the old block had only failed. The next one held every line to
+the one before it with `&&`, and a terminal that sends a paste as keystrokes still fed the following lines to `docker compose
+exec`, which reads the keyboard. So it became a SCRIPT, `ops/restore.sh`, whose first version saved
+the live database into a file and then dropped it — and could not be used in the case it was for: a DAMAGED database can be
+neither counted (read as «0 clients, nothing to save») nor dumped («no room on the disk?», for ever). Now NOTHING is dropped but
+the script's own copy: the file goes into a new database beside the live one while the site works, the two change NAMES in one
+transaction, and the old one stays as `gsr_oldin_<hour>` (`--ortga` brings it back). Every failure, Ctrl-C and a closed window
+end where it began, and there is no half-way state to remember between two runs — four of that version's nine defects were such
+states. RULE: make the irreversible step a rename. Held by `tests/unit/restore-script.test.ts` with a `docker` that keeps a list
+of databases, and driven in Docker through a real terminal: interrupted, killed, and with a damaged page.
+
+1927. **The night's hour is counted from the dump's START.** The loop read the clock after the dump, so a container that came up at
+20:59:50 finished at 21:00:10, found 21:00 already past and slept until tomorrow. And a copied dump beside the project was
+inside the Docker build context: `COPY . .` put the company into the migrate image and the build cache (`.dockerignore`).
+
+1928. **The home's «Yuk» is what still has to be shipped from China, and nothing else.** The card's headline was the cubic
+metres of every warehouse, Tashkent and Andijan included. His words (2026-12-22): «xtoyda turgan hali yuklanmagan yuklarni kub
+va kilos korinsin toshkentdagilar yokida toshkentga kelayotganlar kerak emas», then every ⭐. `chinaShelf` splits China's
+shelf by the carton's own status: `waiting` is the figure (a carton RESERVED by a plan is still on the floor, 3.1 a),
+`loading` is a row of its own that is drawn only while a truck is being loaded (3.2 a), and the two together are
+`cargoPipeline().cn`, so /dashboard and the home cannot disagree. A warehouse's line keeps the physical figure, a carton
+being loaded included, because it opens that warehouse's stock list and must equal it; the «Mashinaga ortilmoqda» row is
+the difference. The fill list on the home is China's alone (3.3 a); /dashboard keeps every warehouse and the whole
+journey. China is `warehouses.country`, so a new hub joins by data.
+
+1930. **A machine's word is DERIVED, so it is keyed by what it is derived from.** The owner wants the tarkib's Chinese name
+translated, checked by the AI and confirmed by nobody (his 5.1, 2026-12-22). Nobody confirming it means nobody owns it, so
+`name_zh` is a function of the line's NAME: one call serves every lot of that name, a save that replaces the lines carries
+the checked names back, and a sweep that asks «which names have none» is the retry and the backfill of every old tarkib in
+one sentence. Spec `docs/TARKIB-XITOYCHA.md`. (Numbered past #168's and #164's open rounds.)
+
+1931. **The translator's word is written BEFORE the check, marked as unchecked.** With the model down or the key missing the
+agent still gets a Chinese name; the mark (`translator`) is what keeps it on the list of owed checks. A try is counted only
+when the model ANSWERED and gave nothing usable: an outage must not spend a name's five tries, and an unanswerable name must
+not be asked for ever.
+
+1932. **«Ignore the warehouse's word» is a rule about what is SHOWN; identity keeps it.** `lotZhShownSql` joins
+`lotRuShownSql` in the one home and every list and paper reads the pair from there. The sticker on the carton, the TNVED
+memory, the price history, the client's ✅ snapshot and the search's stored arm go on using the stored names — each keys on
+them, and each would fail in silence on a label. This reverses his Q6 a of 2026-10-27 (the lot's Chinese name beside its own
+good) and the agent file's «На коробке» line.
+
+1933. **A pair that says one thing twice is printed once.** A good with no Chinese name yet hands its typed name to the
+Chinese half, so no reader has to know a translation is owed; `goodsPair` is the one place that sees the echo.
+
+1934. **A frozen paper keeps its goods and takes today's translation of them.** A truck ticked «hujjat yuborildi» prints the
+composition it was sent with; the Chinese names are looked up live by those same names. Frozen too, every truck ticked before
+0155 would have been Russian to its Chinese agent for ever.
+
+1935. **Cargo that is not on our invoice leaves BEFORE the places are counted.** «Invoysni mijoz o'zi beradi» filters the
+truck's cartons first: a pallet it shared with cargo that stays is then a place of the cargo that stays. And with every
+prixod taken out the four totals are 0 — a SUM over an empty range turns round and includes its own cell.
+
+1936. **The client's invoice stays on the prixod.** The truck's files READ it through the riders
+(`clientInvoicesOnTruck`), so cargo moved to another truck takes its paper along and nothing is ever copied. Its own
+attachment type, because «any file on the prixod» is the warehouse's carton photos too.
+
+1937. **The truck's history is read from what already records it, never written beside it.** «Lenta» could have been a table
+of events every door appends to; every door written since M3 would then be missing from it, and each new one could forget.
+`batchHistory` reads the truck's audit rows, its files, its cost entries and its prices, so a truck of last year has its
+history the day this deploys. A row nobody named draws nothing: a raw key in a sentence is worse than a missing line.
+
+1938. **A tab's money is asked for by the tab that owns the money.** The history could have asked one «may see money»
+question and been wrong for the VED or for the logist, who see the costs and not the prices. Each kind of line asks the door
+of the page it comes from.
+
+1939. **A file is as private as the narrowest tab that lists it.** Sellers have opened the truck card since 0150, and the
+attachment door let whoever opens the card read its files by address. His 1.1 a («sotuvchilar ko'rmaydi») would have hidden
+a list whose every entry was one URL away, so the read door and the upload door ask the tab's question now.
+
+## Zavod reyslari planda (2026-12-22, migration 0156) — `docs/ZAVOD-PLANDA.md`
+
+(Numbered past the open pull requests, which hold #1917-#1938.)
+
+1940. **A plan may name cargo that has no carton yet, and the promise lives beside the plan's lines, not in them.** His
+2.1 a. A plan line names a lot, and a factory's load has none until a warehouse receives it — a line with a null lot would
+have been read by every reader of a plan. `plan_factory_loads` holds the promise per (version, trip, owner);
+`plan_factory_lots` remembers which ordinary line each received lot became. Reverses answer 2 a of 2026-10-27.
+
+1941. **The grain is the owner's whole load (2.3 a).** «60 of 100» would need somebody to say WHICH sixty at the receive
+door, on a phone, before the truck is loaded. Whole loads need nothing said there.
+
+1942. **Offering reserves nothing; approval does.** The shelf's own rule. Two plans may offer one trip to the agent, the
+first approval owes it, the second is refused by the name of the truck that has it.
+
+1943. **What is awaited is read off the trip's open lines, never subtracted.** «Promised − came» says «10 more» for ever
+about a factory that said 100 and sent 90.
+
+1944. **Everything that came goes (2.4 a), and a recount moves the truck.** The claim is bounded by the prixod, not by the
+factory's figure; the logists get one message per truck saying what the factory said and what came.
+
+1945. **An unsaid kilo is a word.** `sumGoods` carries how many cartons have no kg and no m³; every total that includes
+factory cargo says it is partial. A 0 there is how an overloaded truck looks half empty.
+
+1946. **Departure refuses while a load is owed; «Yuklash tugadi» is where a person says «it did not come».** Leaving would
+otherwise strand the promise on a truck that is gone, and the next plan could not take the cargo.
+
+1947. **A void takes the costs' lock before it gives the planned cartons back.** `releaseReceipt` locks cartons, and a
+re-split holds the cost and writes onto the carton: the other order is a deadlock (`lockCostsTouchingLots`' own reason).
+
+## Qabul qilinmagan mashinalar — skladchining bosh ekranida (2026-12-22)
+
+1948. **The list of trucks nobody accepted stands where the keeper's day starts, not at the handover counter.** #1893's
+round put it on `/issue` because cargo has to be accepted before it is handed out: true of the cargo, wrong about the
+person. At the counter one looks for a CUSTOMER. His words: «uni skladchilarni glavni ekranida bolish kerak … yuklarni
+usha yerdan tushirib oladi». `homeIncomingTrucks` (`wms/home/incoming-trucks.ts`) reads the same `incomingTrucks`, for the
+keeper's own active warehouses; far trucks stay folded. A failed read is logged and draws nothing: the home never dies of it.
+
+1949. **Each lorry carries the one door this person has.** The count page answers 404 where the warehouse hands nothing out
+(or the person may not count), so there the row opens the scanner's unloading, and with neither right it only informs.
+Owners' names and phones are dropped on the server: the home draws none.
+
+1950. **The counter's search still finds an unaccepted truck and its owners.** A customer standing there is told «hali qabul
+qilinmagan» with the door beside it, instead of «topilmadi». The count page's way back is the home, or the counter when
+it was opened from the counter's search.
+
+1952. **The seller's part of an upsale is a percent, and it lives inside the one fragment.** Until now the seller was
+written the WHOLE difference between his price and the sealed floor. The owner, 2026-12-22: «upsale uchun ham biz 50% izini
+beramiz». `payableOffersSql` takes `share` as a REQUIRED argument (`readUpsaleShare`, read on the pool before the pay door's
+transaction, #714), so the screen, the tick, the Balans and the claim cannot name two amounts. The percent is a setting
+(`upsale_seller_pct`, 50) with a start day (`upsale_seller_pct_from`).
+
+1953. **Every unpaid share is half; what was paid stays as paid.** His pick among three («Hamma to'lanmaganiga 50%»), so the
+start day ships EMPTY. Nothing is clawed back: `paid_on_request` still counts what was handed over at 100 %, so a higher
+re-offer of a paid sale owes only what HALF of the new upsale has above it, and is not listed until then. A paid row prints
+`payout_usd` and no percent, because its percent was that day's. Changing the setting later re-prices unpaid shares at once;
+give it a start day if the old ones must keep theirs (offers before that day read 100 %).
+
+1954. **A total a person is paid by opens onto its rows.** «Hojakbar 100 kub» had no list behind it anywhere.
+`/upsale/yuklar` (`stampedReceipts`) groups the figure's own cartons by prixod, so «Jami» there IS the KPI's kub; LTL and FTL
+are two lists, and each LTL prixod says whether its cargo is paid (`paidM3ByReceipt`, the KPI's own walk; out of time = said,
+never «unpaid»). One's own is always open; a colleague's only where a screen already prints his kub (`maySeeSellerCargo`).
+
+1955. **A share names its deal and its prixods** (`upsaleSources`) — the ones the fragment's own cargo LATERAL counts, so
+their m³ add up to the row's. The seller still never reads the floor's column. The suites written before the percent pin 100
+(`tests/fixtures/upsale-share.ts`), because their sums state the whole difference.
+
+1956. **A filter answers with its own total, and the page's figures do not move.** The register's filter stood at the bottom of
+«Pul qayerga ketdi» and answered only with rows, so «how much went on rent in Tashkent» was an addition done by hand. It stands on
+top now and prints its own sum, count and split by kind (`spendFiltered`), read through `registerWhere` — the register's one
+predicate, so the total and the rows it opens cannot disagree. Moving every block with the filter was offered and refused by
+him (4.3): a «Jami xarajat» that changes with a select is a number nobody can quote.
+
+1957. **Money handed to a counterparty is not spending.** The truck taken on credit became an expense the day it was written;
+its payment is the same money leaving a second time as cash. So `partner-money.ts` is a block of its own, says so in words, and
+nothing in it joins «Jami xarajat» (his 4.2). A client who pays the firm directly is a third figure, not «given»: it never
+passed our kassa. The tests' oracles are two surfaces that existed before it — the cash flow's counterparty rows and
+`listPartners`' balances.
+**Clients are one line on the spending page.** Every client payment already has its register; a second list of them would be
+a second place to be wrong (his 4.1). The line leaves out what a client paid straight to a firm, because that money stands in
+the block above it.
+
+## A file link downloads (2026-12-22, his item 7)
+
+1958. **A file is a DOWNLOAD, never a window.** His «filelarni alohida oynada ochadgan qilma». No link to `/api/*` carries
+`target="_blank"`; it carries `download`, and `DownloadLinks` takes every press, mouse or finger, through the signed link
+(#1481). `GET /api/dl/<token>` turns the route's `inline` into `attachment` (`asDownload`) only on a good answer, so an
+error is still read as a page. The routes themselves keep `inline`: the lightbox, the player and the print sheet read
+them directly. The print sheet's «open in the browser» stays a window: printing needs one. Fenced by
+`tests/unit/file-links.test.ts`.
+
+1959. **The opened photo has its own button.** `PhotoOverlay` is one component for both lightboxes. The button is a SIBLING
+of the closing area, not a child: a link inside a button is invalid and its press would close the photo. It names the
+original, not the thumbnail.
+
+1960. **A file is named by what it is about.** `documentFileName` is the one builder, `contentDisposition` the one header
+(ASCII fallback plus RFC 5987), `batchFileName` the truck's form: code, plate, word, without the brackets screens print,
+because he approved `TAS-012 01A123BC invoys.xlsx`. A truck named by its plate says it once (`truckNameParts`). An act is
+dated in its WAREHOUSE's zone, as its page is. The offer's name has one builder for the route and the Telegram attachment.
+
+1961. **A headless browser's file name is no oracle for Cyrillic.** Chromium under an empty locale saves
+`накладная-7.pdf` as «download»; under C.UTF-8 it is right. The spec reads the header instead.
+
+## «Lenta» on a factory trip (2026-12-23)
+
+1962. **One table, one writer, one screen for the truck's «Lenta» and the trip's.** `batch_notes` gained `pickup_id` with an
+exactly-one-owner check instead of a twin table: the rules (who deletes, what a deletion leaves, one note per press) are the
+owner's and must not be able to drift. What differs — the doors, the history's sources, the words — is handed in.
+
+1963. **The trip's «Lenta» asks the destination as well as the trip card's door.** `mayReadPickup` admits every holder of
+`costs.enter_batch` company-wide; the owner's answer was «ofis va shu mashinaning skladlari», so a scoped person is judged by
+the warehouse too.
+
+1964. **A history of money asks the money card's SIGHT, not only its door.** `mayOpenBatchCosts` lets the VED in, and the card
+then shows him his own amounts and the types of the rest (`costSightFor`). The truck's «Lenta» asked the door alone and printed
+every amount until this round. `costLines` takes the sight as a required argument; a colleague's bill reads «Xarajat yozildi: <turi>».
+
+1965. **A writer that replaces a whole row records what stood before.** The trip's header saved only its new values, so no reader
+could say what moved. Rows from before say that it was saved and nothing more.
+
+## To'liq AI sotuvchi, 1b «Suhbatni yuritish» (2026-12-09 → 12-23; migration 0159 `agent_engine`)
+
+1966. **1b lets the AI hold a conversation instead of answering a line.** A reply of one to three messages, a question to a
+person with a fixed sentence to the customer, cards to two people each in their own sight, and a held reply that leaves on
+its second. Plan: `docs/ai-toliq/qurish/STAGE-1B-1C.md`; his answers of 2026-11-21 («14 c / Qolgani sening taklifing») bind.
+Two pieces of the plan are not here: P5 «Sinov» (his 14 c, so no `agent_replays` table and no `replay` trigger), and the
+«Huquqlar» tab, which goes to 1c with the first act that needs a right. `ask_owner` is a fixed act until then.
+
+1967. **The migration adds or relaxes, and touches no stored choice of his.** `agent_outbox` gains `part_no` (1..9),
+`part_kind` and `block_ref`, its key becomes (draft, part), `parked` joins the statuses, and `answers_tg_message_id` may be
+empty for a `first` part alone. Born: `agent_cases`, `agent_conversation_record`, `agent_acts`, `agent_action_rights` (a
+missing right reads «Faqat odam»). The part columns are SQL-only this release and read through `to_jsonb(row)`; every new
+read asks `agentEngineReady()`, so one migration behind the AI behaves as 1a did. Minted as 0155 and moved twice, to 0158 and
+0159: rounds of main landed first, and the last one took 0158 while this branch was being merged. Applied in 0.8 s to a copy
+with 1.2 million notifications; the four partial indexes are used (EXPLAIN).
+
+1968. **A part is checked MORE than a whole, never less.** Splitting is how a refused sentence would get out: «Yetkazish $» |
+«900». `checkTurn` judges the joined text, the RUNNING reading (part after part, as the customer reads it) and each part
+alone; a refusal in any of them refuses the turn. Measured on both corpora: 3,176 reader and 1,290 safety cases cut in two,
+7,543 and 3,341 cut in three, all held. Before the running reading existed 256 of 1,745 word splits went as ordinary talk.
+The cost is stated: an ordinary reply cut in the middle of a sentence is held 152 times in 1,536, at a sentence's end never.
+
+1969. **One module owns a turn's rows** (`outbox-parts.ts`). The approval writes part 1 `agent` and the later parts `parked`; a
+part's `sent` releases the next; a part that ends unsent cancels the rest, and they are never sent later. The draft keeps ONE
+text, the parts joined, so the policy, the corpora, the digest and every list see what they always saw. The card draws the
+separator and the digest hashes it: a press approves the split he SAW.
+
+1970. **Every message counts, and a turn that has begun finishes.** His 13 a. The ✅ door counts the whole turn against the
+hour, the day and the chat; the send step asks one place for the head only, because half a reply is worse than one message
+over a cap (up to two over, stated). A flood wait can still tear a turn. When the day is spent the reply waits for the next
+Tashkent midnight inside his sending window and the card says that hour; the first version promised it and then let the
+hour's own rule cancel the row.
+
+1971. **A question to a person is a CASE** (`agent_cases`, one writer `cases.ts`). `ask_owner` opens it (money refused, one open
+case per question of the chat); it is carded once, climbs once, and is answered by «✍️ Javob yozish», a swipe-reply or the
+page's «Savollar» tab. The answer travels as its own job under a minted token: the relay is written only while the case is
+still answered by THAT token. A figure in his words always comes back as a card. A dead job hands the answer back after
+fifteen minutes and a week without an answer closes the case; both are told, never silent.
+
+1972. **The holding sentence is the code's, never the model's.** «Savolingizni aniqlashtiryapman — javobini shu yerga yozaman»,
+in four languages, no «menejer» and no time (his 12 a). One writer, `holding.ts`: the turn's last part, or alone when the run
+has nothing else to say; once per case, never in shadow mode, never on a chat a person holds. Persian and Chinese are refused
+until he approves the glossed text. When its own reply dies unsent the sentence is still owed and is written again
+(`caseLineDiedSql`): the customer was told nothing while the card said they were.
+
+1973. **Law 4 is drawn per COPY.** Cards go to «rahbar» and, after the climb, to «o‘rinbosar»; one sender (`queueSeatCard`), each
+copy rendered in its reader's sight (`all` / `own` / `none`), money the reader may not see drawn «(narx — suhbatda)». The
+deputy may approve a priced reply he cannot read whole (his 17 a), so the ✅ of such a copy vouches for a digest keyed under
+the server's secret; without a real `SESSION_SECRET` that copy has no ✅ and the log says why. The model's own sentences are
+the leak nobody lists: a line that speaks of a VED price or a markup is dropped WHOLE below the owner's sight.
+
+1974. **An act is the holder's, a press is the presser's.** What the machine does runs under the seat's holder; the audit row
+names who pressed. Who may speak for the seat and who may teach it are two predicates (`maySpeakForSeat`,
+`mayApproveKnowledge`), fenced by a derived test over every agent door. One draft is in one hand: ✏️ or ✍️ holds it for thirty
+minutes (`hand.ts`) and the colleague's copy says whose; ❌ and 🙋 are never held back.
+
+1975. **The climb counts WORKING minutes from the moment the card arrived.** Fifteen, Monday to Saturday 09:00-19:00 Tashkent (his
+11 a); a Sunday card waits for Monday. Not the arrivals' office day (`platform/time/office-hours.ts`): that one is every day
+and fixed, and the AI's hours are his to set. Only the seat climbs, only while both people exist; anybody else keeps the one
+half-hour reminder.
+
+1976. **A held reply leaves on its second.** A two-minute price used to wait for the next minute sweep. Its press is queued for the
+hold's end (`JOB_AGENT_PRESS`); the job, the sweep and the run all take the verdict row's ONE claim, so whichever comes first
+presses and the others find nothing. A re-planned card's old job presses nothing (the claim is keyed on the plan's digest).
+
+1977. **The chat's record is a note, never a source** (`agent_conversation_record`, SUHBAT YOZUVI). The goal, what the customer
+said about the cargo, the next step. The sale's stage beside it is DERIVED from the server's facts, never the model's word.
+Money is dropped (`statesMoney`), and a fence keeps the policy, the numbers and the tools from reading it. One writer, a
+compare-and-set on the revision the run read.
+
+1978. **A run that decides to say nothing must not throw away the reply that waits.** «ok» arrived while a priced reply stood on
+its card, the run chose silence, and the customer's line had already made the reply «not the newest»: nobody was answered.
+The waiting reply now MOVES to the line the run read (`waiting-reply.ts`), never past a person's line, never when the question
+was edited. A press in between is answered «AI o‘qiyapti, bir daqiqadan keyin yana bosing» instead of a refusal.
+
+1979. **An address still owed is a line on the card, not a lock on the chat.** While his avia address was awaited every reply of
+that chat was held for him, for up to a day. Only the reply that is about the hand-over waits now; the others go and their
+card carries «📍 Avia manzili hali berilmagan», with one reminder per chat per day for three days. Measured before
+and after on forty conversations read line by line. His rule stands (17 c): the address itself is still his alone.
+
+1980. **His answer to one question never costs the customer the answer to another.** The relay of a case used to replace the live
+draft. A draft that carries a price (`carriesPrice`), an offer or his own words is kept and the relay waits behind it,
+looked at every two minutes, at most a week; the receipt he gets says so. The lesson reader `statesMoney` was tried for this
+and refused: 17 of 50 ordinary lines read as a price; the chosen pair reads none.
+
+1981. **A person's words are never lost without a word.** The customer writes, the run writes a new draft, and what he typed on the
+old card is quoted on the new one (`own_words_replaced`, which also keeps it from leaving by itself). Finishing one card no
+longer closes the wait he opened on ANOTHER. A question a colleague took is told to whoever is still typing its answer. A
+relay that dies unsent goes back to `answered` once and is written again; after that he is told, once.
+
+1982. **A question card says whether somebody already wrote.** «Qo‘l bilan yozilgan» closes the case only when a person's line
+follows the question; a chat a person took over with the question still open tells the pair once. An AI send left `unknown`
+whose echo carries no id still reads as a person's line (stated).
+
+1983. **A card that names an hour keeps it.** A reply that would be too old, or out of its day's count, by the hour it may leave is
+refused at the PRESS (`too_old_by_then`, `budget_spent_then`), not in silence at 08:00. What waits says why and until when on
+the card and in the CRM thread, from one function (`waitingWords`).
+
+1984. **Three reviews, and each found regressions in the last one's fixes** (#1463, #1619 again). The first read the build (send,
+leak, owner, regression, data); the second read the fixes; the third played the product: about 220 random sessions of the
+queue on a movable clock, 2,714 people's scenarios, 2,200 cuts of the parts law, forty conversations read as the customer
+reads them. The third found what reading had not: 1978, 1979 and 1980 are all sentences a customer would have met on the
+first day. Its fixes were built as three packages on disjoint files, each with its own red proofs on worktree copies (39, 49
+and 107). A last look played 82 more conversations over the finished tree and found no regression, but four gaps in the
+round's older code, each now a story in `agent-answer-queue.integration.test.ts`: his SECOND ✍️ answer died behind the card of
+his first (`RelayBehind` gained `'card'`: a card of his own answer that waits for a ✅, or that he is editing, is waited for like a
+price, while the agent works — switched off, the run says so at once); «chegirma yo‘q», his commonest answer, was refused as a promise of a discount, so the request that carries it now hands
+over the words the rules already pass («narxlarimiz belgilangan») and no rule was loosened; the card of a relayed answer did
+not show the question it answers nor what the customer wrote since (`cardSince`); and a reply whose card said «o‘zi ketadi» and
+was then refused at the press changed the card in silence (`tellNotGone`, once per reply; a reply held only by the night is
+rung by the morning re-judge instead).
+
+1985. **What the building taught.** (a) The list of tests a package runs must hold the bundle fences: a red `locales` was pushed
+once because the list held only the agent's files. (b) A story that presses a line «about a day old» is green by day and red
+between 22:00 and 08:30 in Tashkent, because the press reads the real clock; `tests/fixtures/story-clock.ts` puts it in its
+hour. (c) Two branches appending to one journal renumber the later one; the number belongs in the merge, not in the plan.
+
+1986. **Stated, not built.** The model's own «aniqlab, shu yerga yozaman» written without `ask_owner` still goes by itself. «Yuklarni
+omborimizda qabul qilamiz» and «Mahsulotni olib keling» still go in a chat whose avia address is owed. A waiting price goes
+after the customer's «kerak emas» when the run chose silence. A price held by the night rule until 08:00 holds his answer to
+another question with it. A run his own press started is not told of the waiting reply. The same question in other words opens
+a second case. A holding sentence that is the last part of a reply is not withdrawn. After an ambiguous send only the reply's
+own card says «❓ … noma’lum». A Business robot's line two seconds after the customer's makes the run skip, so greeting and
+away messages must be off on the AI's phone. After one question about rail every later reply in that chat waits for his ✅,
+also once he has given the rail price, and an ordinary answer is held together with a rail question nobody has answered yet.
+✍️ again on a question whose answer was already relayed writes the correction nowhere. A customer who deletes the only line of
+an open question makes its answer refuse with «7 kundan eski». A counting price is superseded without a word when the run
+answers only a newer line. At a cap of one message an hour a holding sentence takes the slot of a reply promised for 08:30.
+The evening sample is drawn with its prices. The chat screens draw «Bekor qilish»
+only for the account's own user. The pair's notices outlive a purged chat on the seat's account. Persian and Chinese holding
+sentences, the timer trigger, colleagues other than the pair, a code without a tap: later stages.

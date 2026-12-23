@@ -17,6 +17,7 @@ import {
   type PolicyInput,
 } from '@/modules/wms/agent/policy';
 import {
+  addsHandOver,
   askedModeOf,
   asksWhereToSend,
   aviaOwnerQuestion,
@@ -27,6 +28,7 @@ import {
   talksDelivery,
   withAviaGuard,
   withAviaRule,
+  withStandingAvia,
   type ComposeReply,
 } from '@/modules/wms/agent/run';
 import { chatForm } from '@/modules/wms/agent/context';
@@ -585,6 +587,20 @@ describe('an avia quote: the address is his (his fourth set «2»)', () => {
       expect(rule(compose('uz', { replyText: quoted }), [], ask).needsOwner).toBe(true);
     });
 
+    it('the address is OWED when the customer asked for it, by his own words or by the model’s tool — never for a flight merely quoted (third check, D3)', () => {
+      const flight = [said('Shenzhendan avia 30 kg qancha?', 1)];
+      const kilos: AgentContext['measures'] = [{ ref: 'w1', kind: 'weight', value: 30, messageRef: '#1' }];
+      const c = compose('uz', { replyText: 'Rahmat, ma’lumotlarni oldik.' });
+      // Words no list of ours holds: the tool is the model’s own word for it that he was asked.
+      const odd = ctxOf('Qay tomonga olib chiqib qo‘yay?', 'latin', flight, kilos);
+      expect(asksWhereToSend(odd.burst)).toBe(false);
+      expect(rule(c, [{ aviaAddress: true } as ToolOutcome], odd)).toMatchObject({ forcedQuestion: 'avia', aviaOwed: true });
+      expect(rule(c, [], ctxOf('Qayerga yuboray?', 'latin', flight, kilos))).toMatchObject({ forcedQuestion: 'avia', aviaOwed: true });
+      const priced = rule(c, [air], ctxOf('Qancha bo‘ladi?', 'latin', flight, kilos));
+      expect(priced).toMatchObject({ forcedQuestion: 'avia' });
+      expect(priced.aviaOwed).toBeUndefined();
+    });
+
     it('…a truck’s chat naming its warehouse asks nothing — the rule is the flight’s; a rail chat stays the rail one', () => {
       const road = ctxOf('Ivudan fura bilan 5 kub qancha?', 'latin');
       expect(ruleArmed(compose('uz', { replyText: `Ivu omborimizga yuboring. ${quoted}` }), [truck], road)).toMatchObject({ needsOwner: false });
@@ -598,6 +614,181 @@ describe('an avia quote: the address is his (his fourth set «2»)', () => {
         needsOwner: true,
         ownerQuestion: line,
       });
+    });
+  });
+
+  describe('the address nobody has given yet, on the replies written meanwhile (review ENG-1; third check R2, R6)', () => {
+    const ASKED = 'Avia: 30 kg, qayerdan: Shenzhen — mijozga avia manzilini yozing (✏️).';
+    type Standing = { question: string; askedAt: Date; queuedFor: bigint | null; owed: boolean; askedOn: bigint };
+    const chat = (...lines: ChatMessage[]) => ({ history: lines, record: null as { avia: Standing | null } | null });
+    const waiting = (queuedFor: bigint | null, ...lines: ChatMessage[]) => ({
+      ...chat(...lines),
+      record: { avia: { question: ASKED, askedAt: new Date(0), queuedFor, owed: true, askedOn: 1n } },
+    });
+    const MARK = { question: ASKED, since: new Date(0).toISOString(), owed: true };
+    const thanks = said('Xo‘p, rahmat', 2);
+
+    it('nothing stands: the reply is left as it was composed', () => {
+      const c = compose('uz');
+      expect(withStandingAvia(c, chat(thanks))).toBe(c);
+      expect(withStandingAvia(c, { history: [thanks], record: { avia: null } })).toBe(c);
+      // One migration behind there is no record at all.
+      expect(withStandingAvia(c, { history: [thanks] })).toBe(c);
+    });
+
+    it('a reply about something else is held by nobody: it goes by the ordinary rules and carries the question', () => {
+      const c = compose('uz', { replyText: 'Sizga ham rahmat!' });
+      const marked = withStandingAvia(c, waiting(null, thanks));
+      expect(marked).toEqual({ ...c, aviaWaits: MARK });
+      expect(marked).toMatchObject({ needsOwner: false });
+      expect(marked.forcedQuestion).toBeUndefined();
+      expect(marked.aviaOwed).toBeUndefined();
+    });
+
+    it('a run that writes no draft stays silent — the question stands on the card it is on', () => {
+      const silent = compose('uz', { replyNeeded: false, replyText: '' });
+      expect(withStandingAvia(silent, waiting(null, thanks))).toBe(silent);
+    });
+
+    it('beside another question of his the reply asks that one alone, and is marked like any other', () => {
+      const rail = compose('uz', { needsOwner: true, ownerQuestion: 'Temir yo‘l: narxni siz ayting.', forcedQuestion: 'rail' });
+      expect(withStandingAvia(rail, waiting(null, thanks))).toEqual({ ...rail, aviaWaits: MARK });
+    });
+
+    it('this run\'s own question for the address is held for him, once: the one that names the cargo as it is now', () => {
+      const now = 'Avia: 45 kg, qayerdan: Shenzhen — mijozga avia manzilini yozing (✏️).';
+      const asks = withStandingAvia(compose('uz', { needsOwner: true, ownerQuestion: now, forcedQuestion: 'avia' }), waiting(null, thanks));
+      expect(asks).toMatchObject({ needsOwner: true, ownerQuestion: now, forcedQuestion: 'avia', aviaOwed: true });
+      expect(asks.aviaWaits).toBeUndefined();
+      // …and the model\'s own words for it take the mark: the card says ✏️ and never «savolga javob».
+      const own = 'Mijoz avia yuk uchun manzil so‘rayapti, qaysi manzilni beray?';
+      expect(withStandingAvia(compose('uz', { needsOwner: true, ownerQuestion: own }), waiting(null, thanks))).toMatchObject({
+        ownerQuestion: own,
+        forcedQuestion: 'avia',
+        aviaOwed: true,
+      });
+    });
+
+    it('a flight only quoted again, where nobody has asked for the address, still ends with his ✅', () => {
+      const now = 'Avia: 45 kg, qayerdan: Shenzhen — mijozga avia manzilini yozing (✏️).';
+      const quoted = { history: [thanks], record: { avia: { question: ASKED, askedAt: new Date(0), queuedFor: null, owed: false, askedOn: 1n } } };
+      const asks = withStandingAvia(compose('uz', { needsOwner: true, ownerQuestion: now, forcedQuestion: 'avia' }), quoted);
+      expect(asks).toMatchObject({ needsOwner: true, forcedQuestion: 'avia' });
+      expect(asks.aviaOwed).toBeUndefined();
+    });
+
+    it('a reply that carries a person\'s answer is marked, and never held for this question', () => {
+      const c = compose('uz', { replyText: 'Ha, kartaga to‘lasangiz bo‘ladi.' });
+      expect(withStandingAvia(c, waiting(null, thanks), { carries: true })).toEqual({ ...c, aviaWaits: MARK });
+      const own = compose('uz', { needsOwner: true, ownerQuestion: 'Avia manzili qaysi, beraymi?' });
+      expect(withStandingAvia(own, waiting(null, thanks), { carries: true })).toBe(own);
+    });
+
+    /*
+     * «Manzilni bering» stays in the burst until a reply of ours goes, and the rule that reads the burst asked him again
+     * with every line after it: «yakshanba ishlaysizlarmi?» waited for a ✅ because of the line above it. He has been asked
+     * for that line; what holds a reply now is a new line that asks, or the reply\'s own words.
+     */
+    it('the line he has already been asked about holds no other reply — a new one does, and so does an address in the reply', () => {
+      const asked = said('Rahmat, manzilni bering', 3);
+      const next = said('Yakshanba ham ishlaysizlarmi?', 4);
+      const flight = [said('Shenzhendan avia 30 kg qancha?', 1), said("Avia bilan taxminan 510 $ bo'ladi.", 2, 'out')];
+      const standing: Standing = { question: ASKED, askedAt: new Date(0), queuedFor: null, owed: true, askedOn: 3n };
+      const at = (burst: ChatMessage[], avia: Standing | null): AgentContext =>
+        ({
+          ...ctxOf(burst.at(-1)!.body, 'latin', [...flight, ...burst.slice(0, -1)], [{ ref: 'w1', kind: 'weight', value: 30, messageRef: '#1' }], AIR_QUOTE),
+          burst,
+          record: { avia },
+        }) as unknown as AgentContext;
+      const hours = compose('uz', { replyText: 'Yakshanbadan tashqari har kuni ishlaymiz.' });
+      const HELD = { needsOwner: true, forcedQuestion: 'avia', aviaOwed: true };
+      // Nobody has been asked yet: the line holds the reply, as it always has.
+      expect(ruleArmed(hours, [], at([asked, next], null))).toMatchObject(HELD);
+      expect(ruleArmed(hours, [], at([asked, next], standing))).toBe(hours);
+      expect(ruleArmed(hours, [], at([asked, next, said('Manzilni yuboring', 5)], standing))).toMatchObject(HELD);
+      // A reply that speaks of an address, a place of ours or a hand-over is about it — his price act armed or not.
+      const directs = compose('uz', { replyText: 'Ivu omborimizga yuboring.' });
+      expect(talksDelivery(directs.replyText)).toBe(true);
+      for (const act of [rule, ruleArmed]) expect(act(directs, [], at([asked, next], standing))).toMatchObject(HELD);
+    });
+
+    it('his answer to ANOTHER question is held for the flight only when the model sends the cargo to a Chinese place of its own naming', () => {
+      const adds = (replyText: string, hisWords = 'Mijoz kartaga to‘lamoqchi, mumkinmi?\nHa, bo‘ladi') => addsHandOver(compose('uz', { replyText }), hisWords);
+      // What an answer about payment, papers or the hours says: seven of these ten read as talk of a hand-over, none is one.
+      const ordinary = [
+        'Ha, to‘lovni karta orqali yuborsangiz bo‘ladi.',
+        'Albatta, shartnoma tuzamiz. Firma rekvizitlarini yuboring, tayyorlab beramiz.',
+        'Ha, yakshanba kuni ham omborimiz ishlaydi.',
+        'Ha, omborga kelgandan keyin yukingizni qadoqlab beramiz.',
+        'Ha, yukingizni Andijondagi omborimizdan olib ketsangiz bo‘ladi.',
+        'Ha, yuk Guanchjoudan chiqqanda xabar beramiz.',
+        'Да, договор делаем, пришлите реквизиты.',
+        'Да, наш склад работает и в воскресенье.',
+        'Yes, our warehouse is open on Sunday too.',
+        '可以，您可以刷卡付款。',
+      ];
+      expect(ordinary.filter((r) => talksDelivery(r)).length).toBe(7);
+      for (const reply of ordinary) expect(adds(reply), reply).toBe(false);
+      for (const reply of [
+        'Ha, bo‘ladi. Yukni Ivu omborimizga topshiring.',
+        'Ha, bo‘ladi. Yukingizni Guanchjouda kutamiz.',
+        'Ha, bo‘ladi. Yukni Xitoydagi omborimizga topshiring.',
+        'Ҳа, бўлади. Юкни Иву омборимизга топширинг.',
+        'Да, можно. Отправляйте груз на наш склад в Иу.',
+        'Yes. Please send your goods to our Yiwu warehouse.',
+        '可以。货物发到我们义乌仓库。',
+      ]) {
+        expect(adds(reply), reply).toBe(true);
+        // His own word for the place, or the question’s, is no naming of the model’s.
+        expect(adds(reply, 'Yukni Ivuga topshirsinmi yoki Guanchjougami?\nIkkalasiga ham bo‘ladi'), reply).toBe(false);
+      }
+      expect(adds('Ha, bo‘ladi. Yukni Guanchjou omborimizga topshiring.', 'Yukni Ivuga topshirsinmi?\nHa')).toBe(true);
+      // A hand-over cut in two by the messages of one turn is one sentence to the customer.
+      const parts: TurnPart[] = [{ kind: 'prose', body: 'Ha, bo‘ladi. Yukni Xitoydagi' }, { kind: 'prose', body: 'xodimimizga topshiring.' }];
+      expect(adds(joinParts(parts), 'Ha'), 'the paragraph reading alone sees no hand-over').toBe(false);
+      expect(addsHandOver(compose('uz', { replyText: joinParts(parts), parts }), 'Ha')).toBe(true);
+    });
+
+    it('…and when the model sends the cargo to «our warehouse» with no place named: his words never spoke of handing it over', () => {
+      const PAYS = 'Mijoz kartaga to‘lamoqchi, mumkinmi?\nHa, bo‘ladi';
+      const adds = (replyText: string, hisWords = PAYS) => addsHandOver(compose('uz', { replyText }), hisWords);
+      for (const reply of [
+        'Ha, bor. Yukni omborimizga topshiring.',
+        'Ha, bor. Yukni omborimizga olib boring, qabul qilishadi.',
+        'Да, работаем. Везите груз на наш склад.',
+        'Ha, bo‘ladi. Yukni olib keling.',
+        'Ha, bo‘ladi. Yukni topshirsangiz bo‘ladi.',
+        // The cargo was named a sentence before; the place says what is sent.
+        'Ha, batareyali tovarni olamiz. Alohida qadoqlab, omborimizga topshiring.',
+      ]) {
+        expect(adds(reply), reply).toBe(true);
+        // Words that send only money or papers, or speak of the warehouse and not of the cargo's coming, are no hand-over.
+        for (const words of ['To‘lovni karta orqali yuborsa bo‘ladimi?\nHa, yuborsin', 'Deklaratsiyani o‘zi topshirsa bo‘ladimi?\nHa, topshirsin', 'Omborimiz yakshanba ishlaydimi?\nHa'])
+          expect(adds(reply, words), `${reply} ‹${words}›`).toBe(true);
+        // …while in his answer, or in the question he answered, the hand-over is HIS: the reply only says it again.
+        for (const words of ['Shanba kuni ishlaysizlarmi?\nHa, yukni omborga olib kelsin', 'Yukni shanba kuni omborga topshirsam bo‘ladimi?\nHa'])
+          expect(adds(reply, words), `${reply} ‹${words}›`).toBe(false);
+      }
+      // What WE do with the cargo, and what the customer sends that is no cargo, stays an answer.
+      for (const reply of [
+        'Ha, omborda yukingizni rasmga olib yuboramiz.',
+        'Yukingiz ombordan chiqqach, kuzatuv raqamini yuboramiz.',
+        'Hujjatlarni ofisimizga olib keling.',
+        'Ha, deklaratsiyani o‘zingiz topshirsangiz bo‘ladi.',
+        'Оплату отправьте на карту, чек пришлите сюда.',
+        'Да, груз застрахуем, один процент от стоимости.',
+        '可以，我们会给货物拍照发给您。',
+      ])
+        expect(adds(reply), reply).toBe(false);
+    });
+
+    it('a person\'s own reply to it still waits to leave: asked again only when the customer has asked something since', () => {
+      const c = compose('uz');
+      // It answers line 1; since then a nudge, which the reply survives (send-step `asksAnew`).
+      expect(withStandingAvia(c, waiting(1n, said('30 kg, Shenzhendan. Manzil?', 1), said('??', 2)))).toBe(c);
+      expect(withStandingAvia(c, waiting(1n, said('30 kg, Shenzhendan. Manzil?', 1), said('Yana 5 kg qo‘shildi', 2))).aviaWaits).toEqual(MARK);
+      // A line of ours, or one older than the reply\'s, is nothing said since.
+      expect(withStandingAvia(c, waiting(2n, said('Salom, avia bormi?', 1), said('30 kg, Shenzhendan. Manzil?', 2), said('Yana nima?', 3, 'out')))).toBe(c);
     });
   });
 });
@@ -984,15 +1175,22 @@ describe('written down for the model', () => {
     // inbound path's tayyor matn (`system`) takes none of the three — its reply is the code's, never a road's.
     // DELIBERATE EDIT (stage 1b P1): the turn is put together around that draft (`withTurn`, the messages rule 3 allowed),
     // and the policy judges the turn's parts (`partsOfReply`) — every message, and the whole in every reading.
+    // DELIBERATE EDIT (review ENG-1): the flight's address still waiting for a person (`withStandingAvia`) is asked
+    // last on both paths — a tayyor matn takes the card's place too. The hand-back of a person's own words, of a case's
+    // answer or of a VED price is not held for it: what a person said goes to the customer.
+    // DELIBERATE EDIT (third check, R3): his answer to ANOTHER question is held by the avia rule neither — it read the
+    // chat's own «manzilni bering» into an answer about payment. An answer to the address's own question, or to rail's
+    // price, still passes through it, and so does a relay in which the model itself sends the cargo to a Chinese place
+    // (`addsHandOver`); the guard after the policy is asked of every one.
     const handBack =
-      /const drafted = withTurn\(\s*(?:system \? loop\.compose : )?withBotAnswer\(withAviaRule\(withRailRule\(loop\.compose, ctx\), loop, ctx, act\), ctx\),\s*loop\.turnParts,?\s*\);[\s\S]*?parts: partsOfReply\(drafted\),[\s\S]*?const c = withAviaGuard\(drafted, policy, loop, ctx\);\s*const \{ actions, notes \} = validateActions\(c,/gu;
+      /const carries = Boolean\(input\.answer \|\| input\.caseAnswer \|\| input\.caseRelay \|\| input\.calcAnswer\);\s*const railed = withRailRule\(loop\.compose, ctx\);\s*const answeredQuestion = input\.answer\?\.question \?\? input\.caseAnswer\?\.question \?\? null;\s*const hisAnswer = Boolean\(input\.answer \|\| input\.caseAnswer \|\| input\.caseRelay\);\s*const hisWords = \[answeredQuestion, input\.answer\?\.text, input\.caseAnswer\?\.text\]\.filter\(Boolean\)\.join\('\\n'\);\s*const asHeSaid = hisAnswer && !keptForHim\(answeredQuestion\) && !addsHandOver\(railed, hisWords\);\s*const ruled = asHeSaid \? railed : withAviaRule\(railed, loop, ctx, act\);\s*const drafted = withTurn\(withStandingAvia\(withBotAnswer\(ruled, ctx\), ctx, \{ carries \}\), loop\.turnParts\);[\s\S]*?parts: partsOfReply\(drafted\),[\s\S]*?const c = withAviaGuard\(drafted, policy, loop, ctx\);\s*const \{ actions, notes \} = validateActions\(c,/gu;
     expect(src.match(handBack)?.length).toBe(1);
     // DELIBERATE EDIT (stage 1b P2): on a customer's message the holding line his open questions owe is put in as the
     // turn's last part, after the same three rules. The guard reads the turn its policy judged; a turn the guard forced
     // only once the line was in is put together again WITHOUT it (`bare`) and judged again — so whichever turn goes on
     // to the card was judged as itself, and the guard asked of it with its own judgment.
     const inbound =
-      /const composed = system \? loop\.compose : withBotAnswer\(withAviaRule\(withRailRule\(loop\.compose, ctx\), loop, ctx, act\), ctx\);[\s\S]*?const drafted = withTurn\(composed, loop\.turnParts, [^;]*\);[\s\S]*?const judged = await policyFor\(\{[^}]*parts: partsOfReply\(drafted\),[^}]*\}\);[\s\S]*?const guarded = withAviaGuard\(drafted, judged, loop, ctx\);[\s\S]*?const bare = forcedLate \? withTurn\(composed, loop\.turnParts, null\) : null;\s*const policy = bare\s*\?\s*await policyFor\(\{[^}]*parts: partsOfReply\(bare\),[^}]*\}\)\s*:\s*judged;\s*const c = bare \? withAviaGuard\(bare, policy, loop, ctx\) : guarded;[\s\S]*?const \{ actions, notes \} = validateActions\(c,/gu;
+      /const composed = withStandingAvia\(\s*system \? loop\.compose : withBotAnswer\(withAviaRule\(withRailRule\(loop\.compose, ctx\), loop, ctx, act\), ctx\),\s*ctx,\s*\);[\s\S]*?const drafted = withTurn\(composed, loop\.turnParts, [^;]*\);[\s\S]*?const judged = await policyFor\(\{[^}]*parts: partsOfReply\(drafted\),[^}]*\}\);[\s\S]*?const guarded = withAviaGuard\(drafted, judged, loop, ctx\);[\s\S]*?const bare = forcedLate \? withTurn\(composed, loop\.turnParts, null\) : null;\s*const policy = bare\s*\?\s*await policyFor\(\{[^}]*parts: partsOfReply\(bare\),[^}]*\}\)\s*:\s*judged;\s*const c = bare \? withAviaGuard\(bare, policy, loop, ctx\) : guarded;[\s\S]*?const \{ actions, notes \} = validateActions\(c,/gu;
     expect(src.match(inbound)?.length).toBe(1);
   });
 

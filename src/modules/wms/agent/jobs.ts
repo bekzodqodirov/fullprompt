@@ -10,10 +10,12 @@ import { canLogInSql } from '../../platform/users/login';
 import { officialPeerSql } from '../crm/chat-rules';
 import { claimCaseReminders } from './cases';
 import { agentEngineReady, agentRunning, agentSensesReady, agentTablesReady, readAgentConfig } from './config';
+import { HAND_MS, handOf, handRanOut } from './hand';
 import { AGENT_LIMITS } from './limits';
 import { READ_LIMITS } from './read-limits';
 import { anchorMaxAgeMsSqlText } from './anchor-clock';
 import { ANSWER_RUN_STALE_MS } from './owner-answer';
+import { maySpeakForSeat } from './speakers';
 import type { DraftPolicyJson } from './types';
 import {
   AFTER_SENT_RETRY_LIMIT,
@@ -308,7 +310,7 @@ export function ownerQuestionReminderText(waiting: number): string {
  * its drafts are, and counted with the drafts in the one notice. Only a case
  * whose card went is reminded of — a reminder pointing at a card nobody has
  * would be the first word he hears of the question. One migration behind
- * (0155) there is no case.
+ * (0159) there is no case.
  */
 export async function remindOwnerQuestions(now: Date): Promise<number> {
   if (quietHour(now)) return 0;
@@ -419,7 +421,9 @@ async function refreshCardOf(draftId: string): Promise<void> {
 /**
  * He answered the chat himself (fit-3): the live draft is his no more —
  * `taken_over`, and its card says «o'zingiz javob berdingiz». An out row that
- * is the agent's own send (its echo) retires nothing.
+ * is the agent's own send (its echo) retires nothing. The AI's own questions
+ * about that chat are settled with it (case-by-hand.ts), in a catch of their
+ * own: a question's card never costs the draft its end.
  */
 export async function retireOnHumanReply(managerUserId: string, peerId: bigint, tgMessageId: bigint): Promise<number> {
   if (!(await agentTablesReady())) return 0;
@@ -441,6 +445,12 @@ export async function retireOnHumanReply(managerUserId: string, peerId: bigint, 
     )
     .returning({ id: agentDrafts.id });
   for (const r of retired) await refreshCardOf(r.id);
+  try {
+    const { settleCasesAnsweredByHand } = await import('./case-by-hand');
+    await settleCasesAnsweredByHand({ managerUserId, peerId });
+  } catch (err) {
+    logger.warn({ err, managerUserId }, '[agent] questions a person answered not settled');
+  }
   return retired.length;
 }
 
@@ -451,15 +461,22 @@ export async function retireOnHumanReply(managerUserId: string, peerId: bigint, 
  * next minute. Its cards are redrawn. Exported for the clock's tests.
  */
 export async function expireStaleDrafts(now: Date = new Date()): Promise<{ id: string }[]> {
-  const expired = await db.execute<{ id: string }>(sql`
+  const expired = await db.execute<{ id: string; manager: string; peer: string; asked: string | null }>(sql`
     UPDATE agent_drafts d SET status = 'expired', updated_at = now()
       FROM tg_messages m
      WHERE d.status IN ('pending', 'editing')
        AND m.manager_user_id = d.manager_user_id AND m.peer_id = d.peer_id AND m.tg_message_id = d.anchor_tg_message_id
        AND m.sent_at < ${now.toISOString()}::timestamptz - ${sql.raw(anchorMaxAgeMsSqlText('d'))} * interval '1 millisecond'
-    RETURNING d.id`);
+    RETURNING d.id, d.manager_user_id::text AS manager, d.peer_id::text AS peer, d.policy ->> 'forcedQuestion' AS asked`);
   for (const r of expired) await refreshCardOf(r.id);
-  return [...expired];
+  // A card that asked him for the flight's address ran out with nobody having given it (third check, D4): the customer
+  // has gone quiet, so no later reply will say it — the pair hear of it here. Dynamic like the sweep's other steps.
+  const flights = expired.filter((r) => r.asked !== null);
+  if (flights.length > 0) {
+    const { remindExpiredAvia } = await import('./avia-waits');
+    await remindExpiredAvia(flights.map((r) => ({ managerUserId: r.manager, peerId: BigInt(r.peer) })), now);
+  }
+  return expired.map((r) => ({ id: r.id }));
 }
 
 export async function agentSweep(
@@ -514,6 +531,23 @@ export async function agentSweep(
             AND NOT EXISTS (SELECT 1 FROM tg_message_flags f WHERE f.message_id = m.id AND f.deleted_at IS NOT NULL))
     RETURNING d.id`);
   for (const r of retired) await refreshCardOf(r.id);
+  //    …and the AI's own questions of those chats, by the hook's own rule (case-by-hand.ts) — BEFORE the climb below: a
+  //    question he has answered in the chat must not ring the deputy. Its own catch.
+  try {
+    const { settleCasesAnsweredByHand } = await import('./case-by-hand');
+    await settleCasesAnsweredByHand(null, now);
+  } catch (err) {
+    logger.error({ err }, '[agent] questions a person answered not settled');
+  }
+
+  // 2. «✏️ O‘zgartirish» nobody finished — and any hand, ✏️ or ✍️, whose person no longer speaks for the number — goes
+  //    back to the queue BEFORE the climb below: an `editing` card never climbs (escalate.ts asks `pending` alone), so
+  //    a forgotten ✏️ used to keep the customer waiting to the 24-hour expiry with nobody else asked. Its own catch.
+  try {
+    await releaseForgottenEdits(now);
+  } catch (err) {
+    logger.error({ err }, '[agent] forgotten edits not handed back');
+  }
 
   // 2a. A card of the seat unanswered for fifteen WORKING minutes climbs to the deputy (stage 1b P3, his 5 b;
   //     escalate.ts) — then a question to a person still unanswered after half an hour on an account that does not
@@ -771,7 +805,7 @@ export async function agentSweep(
 
   // 7c. The parts net (stage 1b P1): the pump releases a turn's next part in the very write that records the part
   //     before it sent, and cancels what is parked in the write that ends it unsent — so this finds only what a
-  //     listener built before 0155 left behind (it knows no `parked`), or a write that never ran. A part behind a
+  //     listener built before 0159 left behind (it knows no `parked`), or a write that never ran. A part behind a
   //     sent one is released at `verify` (its live head judged afresh — nothing says how long it waited), and as
   //     READ: part 1 reached the customer, so no take-back «nothing has gone» may stop it; one behind an unsent one
   //     is cancelled `part_cancelled`. Their cards are redrawn. Its own catch: the net is bookkeeping.
@@ -852,6 +886,48 @@ export async function releaseForgottenAnswers(now: Date): Promise<number> {
     released += 1;
     const answer = ((before?.policy ?? {}) as Partial<DraftPolicyJson>).ownerAnswer;
     if (dead && before && answer) await tellNoAnswerDraft(before, answer, 'AI javob yozayotganda ish to‘xtab qoldi');
+  }
+  return released;
+}
+
+/**
+ * The sweep's step 2 (review of the fixes, F3 and F11): every ✏️ that will bring nothing more, handed back to
+ * `pending` — its half hour ran out (`handRanOut`; a row from before the mark: half an hour untouched, the same half
+ * hour the bot waits for a text), or its person may no longer speak for the number at all: taken off the pair,
+ * deactivated. While a card stands `editing` it climbs to nobody, a colleague's ✅ and ✏️ are refused, and every line
+ * the customer writes stands down for it, so a hand nobody holds costs the customer the rest of the day. A person who
+ * left is asked about under ✍️ as well (`releaseAnswering`); a ✍️ whose time is over has its own step below, and one
+ * already ANSWERED is let be — the AI is writing from words given while they still spoke for the number.
+ *
+ * Judged here, written there: `releaseEditing` moves the row only while it holds the very mark this pass read, so a ✏️
+ * pressed again a second ago keeps its own half hour. Returns how many were handed back.
+ */
+export async function releaseForgottenEdits(now: Date): Promise<number> {
+  const rows = await db
+    .select({
+      id: agentDrafts.id,
+      managerUserId: agentDrafts.managerUserId,
+      status: agentDrafts.status,
+      policy: agentDrafts.policy,
+      updatedAt: agentDrafts.updatedAt,
+    })
+    .from(agentDrafts)
+    .where(eq(agentDrafts.status, 'editing'));
+  if (rows.length === 0) return 0;
+  const { releaseAnswering, releaseEditing } = await import('./decide');
+  let released = 0;
+  for (const row of rows) {
+    const policy = (row.policy ?? {}) as Partial<DraftPolicyJson>;
+    const hand = handOf(row);
+    const left = hand !== null && hand.act !== 'answered' && !(await maySpeakForSeat(hand.by, row.managerUserId));
+    if (policy.answering) {
+      const note = '✍️ Javob yozayotgan odam endi bu raqamdan yozmaydi — savol yana sizda.';
+      if (left && (await releaseAnswering(row.id, { note, redraft: true, by: hand.by }))) released += 1;
+      continue;
+    }
+    const over = policy.editing ? handRanOut(row, now) : row.updatedAt.getTime() <= now.getTime() - HAND_MS;
+    if (!over && !left) continue;
+    if (await releaseEditing(row.id, { why: over ? 'ran_out' : 'left', seen: policy.editing ?? null })) released += 1;
   }
   return released;
 }

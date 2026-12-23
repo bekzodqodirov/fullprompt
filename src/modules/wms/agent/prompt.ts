@@ -61,7 +61,7 @@ function askRules(askOwner: boolean): { avia: string; rail: string; code: string
     rail: `narxni ${OWNER_WORD} aytadi — savolni tizim o'zi beradi (ask_owner kerak emas)`,
     code: `kod so'ralsa ask_owner bilan "kod ochib bering" deb so'ra`,
     complaint: "tinch, qisqa javob va ask_owner (nima bo'lganini qisqa, pulsiz yoz).",
-    unknown: `Bilmasang yoki qaror seniki bo'lmasa — o'ylab topma: ask_owner bilan ${OWNER_WORD}dan so'ra. Mijozga "so'rab beraman", "bir daqiqa", "tez orada" DEMA — kutish xabarini tizim o'zi yuboradi; javobingda boshqa foydali gap bo'lmasa — reply_needed=false.`,
+    unknown: `Bilmasang yoki qaror seniki bo'lmasa — o'ylab topma: ask_owner bilan ${OWNER_WORD}dan so'ra. Javobni bilsang — so'rama, javob ber: bitta savolga ham javob yozib, ham ask_owner chaqirma; ikkalasi kerak bo'lsa (biri boshqa savol) — avval ask_owner, keyin compose_reply. Mijozga "so'rab beraman", "bir daqiqa", "tez orada" DEMA — kutish xabarini tizim o'zi yuboradi; javobingda boshqa foydali gap bo'lmasa — reply_needed=false.`,
   };
 }
 
@@ -319,10 +319,26 @@ function readingsBlock(ctx: Pick<AgentContext, 'readings'>): string[] {
 }
 
 /**
- * The chat as the model reads it — this chat only. `calcPricing` (SPEC-P2-v2 §2.3): an answered calculation's line says
- * the price comes from `calc_price`; absent or false, the line is today's, byte for byte.
+ * Our own reply that has not gone yet (third check, R1) — the chat below cannot show it, it holds only what was said.
+ * What the model decides about the customer's new line decides about that reply too: silence leaves it standing (run
+ * `moveWaitingReply`), a new reply takes its place, and a price nobody said again would be lost with it. Its words are
+ * shown whole: a figure copied from here has no source and the policy stops it, where a masked one would go out as a hole.
  */
-export function chatBlock(ctx: AgentContext, opts: { calcPricing?: boolean; record?: boolean } = {}): string {
+function waitingReplyLines(words: string): string[] {
+  return [
+    '',
+    `HALI KETMAGAN JAVOBING (mijoz uni ko'rmagan — navbatda yoki ${OWNER_WORD} tasdig'ida turibdi):`,
+    `«${words}»`,
+    "Mijozning yangi xabari javob talab qilmasa (reply_needed = false), o'sha javob o'z kuchida qoladi. Yangi javob yozsang, u o'sha javobning O'RNIGA o'tadi: undagi hali kerak bo'lgan gapni yangi javobda qayta ayt — narxni vositani yana chaqirib ol, raqamni bu yerdan ko'chirma.",
+  ];
+}
+
+/**
+ * The chat as the model reads it — this chat only. `calcPricing` (SPEC-P2-v2 §2.3): an answered calculation's line says
+ * the price comes from `calc_price`; absent or false, the line is today's, byte for byte. `waiting`: the words of our
+ * reply that still waits, only while one does.
+ */
+export function chatBlock(ctx: AgentContext, opts: { calcPricing?: boolean; record?: boolean; waiting?: string | null } = {}): string {
   const id = ctx.identity;
   const who = id.clientId
     ? `Mijoz: ${id.codes.map((c) => c.clientCode).join(', ')}${id.customerName ? ` · ${id.customerName}` : ''}${
@@ -363,6 +379,7 @@ export function chatBlock(ctx: AgentContext, opts: { calcPricing?: boolean; reco
     `O'lchovlar (yolkira_estimate uchun havolalar): ${measures}`,
     ...readingsBlock(ctx),
     ...record,
+    ...(opts.waiting ? waitingReplyLines(opts.waiting) : []),
     '',
     ...(older.length ? [OLDER_CHAT_HEADING, ...older.map(line), ''] : []),
     'Suhbat (eski → yangi):',

@@ -46,12 +46,14 @@ const WHO = (name: string | null) => name ?? 'Hamkasbingiz';
 /**
  * The line on the OTHER person's copy of a card in somebody's hands (hand.ts): who, and until when he is waited for.
  * `hand` null: the draft was opened before stage 1b — nothing names the person or his end, and nobody is held.
+ * `machineWords`: the text under the ✏️ is the AI's own (hand.ts `placedWords`) — a person correcting what they typed
+ * a minute ago, or what a colleague typed, is not «changing the AI's text».
  */
-export function heldLine(hand: Pick<DraftHand, 'until'> | null, act: DraftHand['act'], name: string | null): string {
+export function heldLine(hand: Pick<DraftHand, 'until'> | null, act: DraftHand['act'], name: string | null, machineWords: boolean): string {
   const wait = hand ? `${clock(hand.until)} gacha siz hech narsa bosmang` : 'siz hech narsa bosmang';
   switch (act) {
     case 'edit':
-      return `✏️ ${WHO(name)} AI matnini o‘zgartirmoqda — ${wait}.`;
+      return `✏️ ${WHO(name)} ${machineWords ? 'AI matnini' : 'kartadagi matnni'} o‘zgartirmoqda — ${wait}.`;
     case 'answer':
       return `✍️ ${WHO(name)} savolga javob yozmoqda — ${wait}.`;
     case 'answered':
@@ -70,6 +72,50 @@ export function heldWords(hand: DraftHand, name: string | null): string {
     case 'answered':
       return `✍️ ${WHO(name)} bu savolga javob berdi — AI hozir mijozga yozmoqda, yangi karta keladi.`;
   }
+}
+
+/**
+ * The line on a WAITING card whose words a colleague typed: the card draws them where the AI's stood, and nothing on it
+ * said they were not the AI's — so the other person pressed ✅ under, or typed over, a colleague's sentence believing
+ * it was the machine's. A 💵 card carries the figure the colleague typed in a sentence the code wrote.
+ */
+export function placedLine(name: string | null, kind: string): string {
+  const who = name ?? 'hamkasbingiz';
+  return kind === 'price' ? `💵 Bu narxni ${who} yozgan.` : `✏️ Bu matnni ${who} yozgan — AI emas.`;
+}
+
+/** …and what the bot says of a text that came for it without ✏️ (hand.ts `wordsOfOther`): not kept, and the way in. */
+export function placedWordsRefusal(name: string | null): string {
+  return `✋ Kartada ${name ?? 'hamkasbingiz'} yozgan matn turibdi — sizning matningiz uning ustiga yozilmadi. O‘zgartirmoqchi bo‘lsangiz: «✏️ O‘zgartirish»ni bosing, o‘sha matn keladi, keyin o‘zingiznikini yozing.`;
+}
+
+/** The stored note beside `policy.lostWords` — what the gate counts; every copy reads the sentence below in its place. */
+export const LOST_WORDS_NOTE = 'Kartaga qo‘lda yozilgan matn yoki narx mijozga ketmadi.';
+
+/**
+ * …and that sentence (third check, P3): the AI's newer reply took the place of a card a person had written on, so the
+ * new card says whose words or price it was, that they did NOT go, and what they were. The quote stands beside
+ * «KETMADI» and the AI's reply is named after it: the other way round the quoted words read as the AI's. The cause is
+ * the AI's reply and never «mijoz yana yozdi» — a price typed while the AI was still writing has no new line behind it.
+ * 💵 is a button of the bot, and of whoever the VED's answer went to: the other person is told how a price comes back,
+ * not told to press it.
+ */
+export function lostWordsLine(by: Doer, kind: 'words' | 'price', quote: string): string {
+  const what = kind === 'price' ? 'narx' : 'matn';
+  const whose = by === 'you' ? `Siz yozgan ${what}` : by.name ? `${by.name} yozgan ${what}` : `Kartaga qo‘lda yozilgan ${what}`;
+  const again =
+    kind !== 'price'
+      ? ''
+      : by === 'you'
+        ? ' Narx kerak bo‘lsa, botdagi «💵 Narx yozaman»ni qayta bosing.'
+        : ' Narx kerak bo‘lsa, u botdagi «💵 Narx yozaman» bilan qayta yoziladi.';
+  return `${whose} mijozga KETMADI: «${quote}». Tasdiqlanib ulgurmadi — AI yangi javob yozdi.${again}`;
+}
+
+/** …and of a ✍️ pressed on it from an older copy: there is nothing left for the AI to write (card `cardAsks`). */
+export function answeredByWords(by: Doer): string {
+  const whose = by === 'you' ? 'o‘zingiz' : (by.name ?? 'odam');
+  return `✍️ kerak emas: kartada ${whose} yozgan matn turibdi — uni ✅ bilan yuboring yoki «✏️ O‘zgartirish» bilan o‘zgartiring.`;
 }
 
 /** «Javobingiz» / «Bekzodning javobi» / «Berilgan javob» — the head of an answer quoted back, by whose it was. */

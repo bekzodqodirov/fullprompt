@@ -1,4 +1,5 @@
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { isUuidShaped } from '../../platform/audit/fields';
 import { db } from '../../platform/db/client';
 import { agentCases, agentConversationRecord, users } from '../../platform/db/schema';
 import { seesAllTg } from '../crm/conversations';
@@ -53,6 +54,16 @@ export interface WebCase {
   record: WebCaseRecord | null;
 }
 
+/** The questions the page draws: open, or answered and the answer not with the customer yet. */
+const DRAWN_CASE = ['open', 'answered'] as const satisfies readonly CaseStatus[];
+
+/** The question still stands on the page — `draftStillLive`'s twin (web-page), asked by its two presses for the same reason. */
+export async function caseStillDrawn(caseId: string): Promise<boolean> {
+  if (!isUuidShaped(caseId) || !(await agentEngineReady())) return false;
+  const [c] = await db.select({ status: agentCases.status }).from(agentCases).where(eq(agentCases.id, caseId));
+  return c !== undefined && (DRAWN_CASE as readonly string[]).includes(c.status);
+}
+
 export async function webCases(viewer: WebViewer): Promise<{ cases: WebCase[]; total: number }> {
   if (!(await agentEngineReady())) return { cases: [], total: 0 };
   const all = seesAllTg(viewer);
@@ -60,7 +71,7 @@ export async function webCases(viewer: WebViewer): Promise<{ cases: WebCase[]; t
     .select({ c: agentCases, holder: users.fullName, total: sql<number>`count(*) OVER ()`.mapWith(Number) })
     .from(agentCases)
     .innerJoin(users, eq(users.id, agentCases.managerUserId))
-    .where(and(all ? undefined : eq(agentCases.managerUserId, viewer.id), inArray(agentCases.status, ['open', 'answered'])))
+    .where(and(all ? undefined : eq(agentCases.managerUserId, viewer.id), inArray(agentCases.status, [...DRAWN_CASE])))
     .orderBy(asc(agentCases.askedAt), asc(agentCases.id))
     .limit(WEB_CASES_CAP);
   if (rows.length === 0) return { cases: [], total: 0 };
@@ -101,6 +112,7 @@ export async function webCases(viewer: WebViewer): Promise<{ cases: WebCase[]; t
         label: facts.label,
         question: facts.question,
         status: facts.status,
+        story: facts.story,
         deputy: false,
         next: next !== null && facts.escalatedAt ? 'climbed' : next,
         told: facts.told,

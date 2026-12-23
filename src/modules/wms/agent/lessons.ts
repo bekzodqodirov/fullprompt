@@ -16,7 +16,7 @@ import { lessonShapeRefusal } from './lesson-money';
 import { ANSWER_RUN_STALE_MS } from './owner-answer';
 import { OWNER_WORD } from './persona';
 import { JOB_AGENT_OWNER_ANSWER, type AgentOwnerAnswerJob } from './queues';
-import { notifySeatCard, priceWordsFor } from './seat-cards';
+import { notifySeatCard, priceWordsFor, writeYourselfWords } from './seat-cards';
 import { mayApproveKnowledge } from './speakers';
 import { knownNamesForMask } from './style';
 import type { DraftPolicyJson } from './types';
@@ -549,13 +549,14 @@ export async function clearLessonRedraft(draftId: string, lessonId: string, note
  * the card went (stage 1b P3, `notifySeatCard`), and the lesson is HIS words — a figure in it is a client price the
  * VED's sight reads masked (law 4, `priceWordsFor`); `why` is the closed set of `answerNoDraftWhy` and carries none.
  */
-export async function tellNoLessonDraft(d: Pick<DraftRow, 'managerUserId' | 'peerId' | 'policy'>, lesson: string, why: string): Promise<void> {
+export async function tellNoLessonDraft(d: Pick<DraftRow, 'id' | 'managerUserId' | 'peerId' | 'policy'>, lesson: string, why: string): Promise<void> {
   const label = ((d.policy ?? {}) as Partial<DraftPolicyJson>).card?.customerLabel ?? '—';
+  const way = await writeYourselfWords(d);
   await notifySeatCard({
     managerUserId: d.managerUserId,
     type: 'AgentNotice',
     text: (sight) =>
-      `📝 AI javobni qayta yozmadi — ${label}\nSabab: ${why}.\nSaboq saqlangan: «${priceWordsFor(sight, lesson)}» — keyingi javoblarda qo‘llanadi. Bu mijozga kartadagi «✏️ O‘zgartirish» bilan o‘zingiz yozing.`,
+      `📝 AI javobni qayta yozmadi — ${label}\nSabab: ${why}.\nSaboq saqlangan: «${priceWordsFor(sight, lesson)}» — keyingi javoblarda qo‘llanadi. ${way}`,
     // The chat the purge finds a notice by — this one names the customer.
     extra: { peerId: String(d.peerId) },
   });

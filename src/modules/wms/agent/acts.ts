@@ -3,7 +3,7 @@ import { and, eq, gte, sql } from 'drizzle-orm';
 import { isUuidShaped } from '../../platform/audit/fields';
 import { writeAudit, type AuditContext } from '../../platform/audit/service';
 import { db, type Db, type Tx } from '../../platform/db/client';
-import { agentActionRights, agentActs, agentCases } from '../../platform/db/schema';
+import { agentActionRights, agentActs, agentCases, agentConversations } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
 import { caseQuestionRefusal, foldQuestion, openCase, questionDedupeKey, type OpenCaseRefusal } from './cases';
 import { AGENT_CONFIG_AUDIT_ID, agentEngineReady, agentEngineReadyOn, mayGovernAgent } from './config';
@@ -11,7 +11,7 @@ import { maySpeakForSeat } from './speakers';
 
 /**
  * What the machine DOES — as opposed to what it says (stage 1b §4.0, «acts before speech»): one registry `ACTS`, one
- * ledger `agent_acts` (0155) and ONE executor, `performAct` for the machine and `decideAct` for a person's tap. Every
+ * ledger `agent_acts` (0159) and ONE executor, `performAct` for the machine and `decideAct` for a person's tap. Every
  * later stage adds an ENTRY here (1c `open_code`, 2b `hear_voice`, 3a `relay_answer`, part 4 `honour_quote`), never a
  * second list: what each act may do alone is its RIGHT, one row of `agent_action_rights` under the act's own key,
  * read by `positionOf` and written by `setActionRight` alone.
@@ -94,7 +94,8 @@ export type ActRegistry = Readonly<Record<string, ActSpec>>;
 /** The cap of message ids an act carries in its arguments (a citation list, never a transcript). */
 const CITED_MAX = 20;
 
-export type AskOwnerRefusal = Exclude<OpenCaseRefusal, 'server_behind'>;
+/** `taken_over`: a person took the chat with 🙋 — what it lacks is his to know now, and he is asked nothing about it. */
+export type AskOwnerRefusal = Exclude<OpenCaseRefusal, 'server_behind'> | 'taken_over';
 
 /**
  * `ask_owner` — the model's question to a person (§4 P2), a TOOL inside the run whose result the reply may rely on.
@@ -118,7 +119,17 @@ const askOwner: ActExecutor = {
         args,
         idemKey: (chat) =>
           `ask_owner:${chat.managerUserId}:${chat.peerId}:${chat.runId ?? `a${chat.anchorTgMessageId}`}:${md5(foldQuestion(question))}`,
-        precheck: () => Promise.resolve({ ok: true }),
+        // The run asked «is this chat a person's» before its first call to the model; the 🙋 that came while the model was
+        // thinking has already closed the chat's questions (cases `closeCasesOfTakenChat`). One opened after it stood
+        // open for ever: its card in the hands of whoever took the chat, and with the deputy fifteen minutes later.
+        async precheck(chat, handle): Promise<{ ok: true } | { ok: false; refusal: AskOwnerRefusal }> {
+          const [conv] = await handle
+            .select({ humanUntil: agentConversations.humanUntil })
+            .from(agentConversations)
+            .where(and(eq(agentConversations.managerUserId, chat.managerUserId), eq(agentConversations.peerId, chat.peerId)));
+          const taken = conv?.humanUntil != null && conv.humanUntil.getTime() > Date.now();
+          return taken ? { ok: false, refusal: 'taken_over' } : { ok: true };
+        },
         async execute(chat) {
           const opened = await openCase({
             managerUserId: chat.managerUserId,

@@ -61,6 +61,7 @@ const lessonText = `Salomga avval salom bilan javob ber, keyin bitta savol ber (
 // The words come from the bundles, so a missing or renamed key (which renders the key itself) cannot pass (#163).
 interface Bundle {
   agentAi: {
+    errors: { not_live: string };
     autoCategoriesTitle: string;
     autoTalkHoldLabel: string;
     autoPriceHoldLabel: string;
@@ -364,6 +365,23 @@ test('the account holder is offered the page by its door, gets the ✅, and is t
   await fitsThePhone(page);
   await card.getByTestId('agent-edit').click();
   await expect(card.getByTestId('agent-edit-box')).toHaveCount(0);
+
+  // A card a colleague closed meanwhile (stage 1b, the third check): the press says so in words, and the card stays
+  // under his finger with the words on it — it used to vanish with nothing said, which reads as «done». The last ✏️ is
+  // let to finish first: its answer redraws the page, and a card decided under it leaves before the press.
+  await expect(card.getByTestId('agent-reject')).toBeEnabled();
+  const over = database();
+  try {
+    await over`
+      UPDATE agent_drafts SET status = 'taken_over', decided_by = ${sellerId}, decided_at = now() WHERE id = ${draftId}`;
+    await card.getByTestId('agent-reject').click();
+    await expect(card.getByTestId('agent-error')).toContainText(ru.agentAi.errors.not_live);
+    await expect(card).toHaveCount(1);
+    await fitsThePhone(page);
+  } finally {
+    await over`UPDATE agent_drafts SET status = 'pending', decided_by = NULL, decided_at = NULL WHERE id = ${draftId}`;
+    await over.end();
+  }
 
   await card.getByTestId('agent-reject').click();
   await expect(page.locator(`[data-testid="agent-draft"][data-draft-id="${draftId}"]`)).toHaveCount(0);
