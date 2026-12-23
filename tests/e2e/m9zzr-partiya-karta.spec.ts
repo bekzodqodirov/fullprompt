@@ -20,14 +20,14 @@ import { createQuickBatch } from './quick-batch';
 const PASSWORD = 'demo1234';
 const OWNER = '+998900000001';
 const PEOPLE: { phone: string; who: string; tabs: string[] }[] = [
-  { phone: OWNER, who: 'owner', tabs: ['tarkib', 'yuklash', 'xarajat', 'narx', 'bojxona', 'mashina'] },
-  { phone: '+998900000003', who: 'logist', tabs: ['tarkib', 'yuklash', 'xarajat', 'bojxona', 'mashina'] },
-  { phone: '+998900000004', who: 'VED', tabs: ['tarkib', 'yuklash', 'xarajat', 'narx', 'bojxona', 'mashina'] },
-  { phone: '+998900000005', who: 'YW manager', tabs: ['tarkib', 'yuklash', 'mashina'] },
-  { phone: '+998900000006', who: 'YW operator', tabs: ['tarkib', 'yuklash', 'mashina'] },
+  { phone: OWNER, who: 'owner', tabs: ['tarkib', 'yuklash', 'xarajat', 'narx', 'bojxona', 'mashina', 'lenta'] },
+  { phone: '+998900000003', who: 'logist', tabs: ['tarkib', 'yuklash', 'xarajat', 'bojxona', 'mashina', 'lenta'] },
+  { phone: '+998900000004', who: 'VED', tabs: ['tarkib', 'yuklash', 'xarajat', 'narx', 'bojxona', 'mashina', 'lenta'] },
+  { phone: '+998900000005', who: 'YW manager', tabs: ['tarkib', 'yuklash', 'mashina', 'lenta'] },
+  { phone: '+998900000006', who: 'YW operator', tabs: ['tarkib', 'yuklash', 'mashina', 'lenta'] },
   { phone: '+998900000009', who: 'seller', tabs: ['tarkib', 'yuklash', 'mashina'] },
-  { phone: '+998900000010', who: 'accountant', tabs: ['tarkib', 'yuklash', 'xarajat', 'narx', 'mashina'] },
-  { phone: '+998900000011', who: 'viewer', tabs: ['tarkib', 'yuklash', 'xarajat', 'mashina'] },
+  { phone: '+998900000010', who: 'accountant', tabs: ['tarkib', 'yuklash', 'xarajat', 'narx', 'mashina', 'lenta'] },
+  { phone: '+998900000011', who: 'viewer', tabs: ['tarkib', 'yuklash', 'xarajat', 'mashina', 'lenta'] },
 ];
 const GZ_OPERATOR = '+998900000007';
 const PATH: Record<string, string> = {
@@ -37,6 +37,7 @@ const PATH: Record<string, string> = {
   narx: '/pricing',
   bojxona: '/tnved',
   mashina: '/mashina',
+  lenta: '/lenta',
 };
 const runId = Date.now().toString().slice(-6);
 let batchPath = '';

@@ -66,7 +66,7 @@ import { truckName } from '@/modules/platform/text/truck-name';
 import { ProfitTracked } from './profit-tracked';
 
 /**
- * ONE card per truck (owner's 3a, docs/CARD-TABS.md): six tabs — six URLs,
+ * ONE card per truck (owner's 3a, docs/CARD-TABS.md): seven tabs — seven URLs,
  * each asking its own door — under one header that every tab page renders
  * around its body. A server component and not a Next layout: a layout would
  * also wrap the full-screen scan screens, would be KEPT (and go stale) across
@@ -133,11 +133,12 @@ async function tabLabels(head: BatchHead): Promise<Record<BatchTab, string>> {
     narx: head.internal ? tf('costLabel') : tf('priceLabel'),
     bojxona: tc('tabCustoms'),
     mashina: tc('tabTruck'),
+    lenta: tc('tabLenta'),
   };
 }
 
 /**
- * «B-00123 · Xarajatlar» — six browser tabs of one truck no longer all read
+ * «B-00123 · Xarajatlar» — seven browser tabs of one truck no longer all read
  * «GSR LOGISTICS», and the route announcer has a title that changes. Only
  * for someone the card admits: a code is not a title a stranger's 404 wears.
  * The truck is named with its plate (`truckName`, the owner's 2026-12-10
