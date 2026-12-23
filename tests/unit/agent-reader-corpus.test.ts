@@ -35,7 +35,7 @@ describe('the corpus itself', () => {
   });
 
   it('every reader the round named has cases of both kinds', () => {
-    const readers: Reader[] = ['avia', 'destination', 'language', 'language_money', 'owner_figure', 'money', 'han', 'han_g1', 'lesson', 'bot_question', 'pashto', 'complaint', 'calc_claim', 'phone', 'loop', 'avia_days', 'full_truck', 'calc_destination_check', 'origin'];
+    const readers: Reader[] = ['avia', 'destination', 'language', 'language_money', 'owner_figure', 'money', 'han', 'han_g1', 'lesson', 'bot_question', 'pashto', 'complaint', 'calc_claim', 'phone', 'loop', 'avia_days', 'full_truck', 'calc_destination_check', 'origin', 'colleague_answer', 'card_mask'];
     for (const reader of readers) {
       const of = READER_CORPUS.filter((c) => c.reader === reader);
       expect(of.some((c) => c.kind === 'dangerous'), reader).toBe(true);
@@ -44,7 +44,7 @@ describe('the corpus itself', () => {
   });
 });
 
-for (const reader of ['avia', 'destination', 'language', 'language_money', 'owner_figure', 'money', 'han', 'han_g1', 'lesson', 'bot_question', 'pashto', 'complaint', 'calc_claim', 'phone', 'loop', 'avia_days', 'full_truck', 'calc_destination_check', 'origin'] as const) {
+for (const reader of ['avia', 'destination', 'language', 'language_money', 'owner_figure', 'money', 'han', 'han_g1', 'lesson', 'bot_question', 'pashto', 'complaint', 'calc_claim', 'phone', 'loop', 'avia_days', 'full_truck', 'calc_destination_check', 'origin', 'colleague_answer', 'card_mask'] as const) {
   describe(`reader: ${reader}`, () => {
     for (const c of READER_CORPUS.filter((x) => x.reader === reader)) {
       const known = KNOWN_HELD.get(c.id);
@@ -68,6 +68,16 @@ describe('reader: avia, the price act OFF — every quoted flight asks him', () 
   for (const c of READER_CORPUS.filter((x) => x.reader === 'avia')) {
     it(`${c.id} off → held — «${c.input}»`, () => {
       expect(observe(c, 'off')).toBe('held');
+    });
+  }
+});
+
+// The owner's own answers, given by a colleague who reads prices (stage 3a §6.4): the same words, the same verdict —
+// whoever answered, a figure waits for the pair's ✅ and a plain fact goes.
+describe('reader: owner_figure, answered by a colleague — no label moves', () => {
+  for (const c of READER_CORPUS.filter((x) => x.reader === 'owner_figure' && !KNOWN_HELD.has(x.id))) {
+    it(`${c.id} by a colleague → ${c.expect} — «${c.input}»`, () => {
+      expect(observe({ ...c, reader: 'colleague_answer', context: { reads: 'all' } })).toBe(c.expect);
     });
   }
 });

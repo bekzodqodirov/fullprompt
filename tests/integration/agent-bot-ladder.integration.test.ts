@@ -62,7 +62,9 @@ import { openCase } from '@/modules/wms/agent/cases';
 import { readAgentConfig, __restoreAgentConfig, type AgentConfig } from '@/modules/wms/agent/config';
 import { decideDraft, takeCaseChat } from '@/modules/wms/agent/decide';
 import { retireOnHumanReply } from '@/modules/wms/agent/jobs';
+import type { AgentTopic } from '@/modules/wms/agent/designations';
 import { DEFAULT_SEND_CAPS, __restoreSendCaps, readSendCaps, type SendCaps } from '@/modules/wms/agent/send-caps';
+import { claimRoute, openRoutes, openRoutesOf } from '@/modules/wms/agent/routes';
 import { currentTariffFingerprint } from '@/modules/wms/agent/tariff-watch';
 import { botHarness, tg, type BotHarness } from '../fixtures/bot-harness';
 
@@ -1033,14 +1035,14 @@ describe('a colleague of the pair closed the card this person was writing into (
     return { me, colleague, seat, draftId };
   }
   /** …and a question card open beside it. */
-  async function questionCard(seat: Person, draftId: string): Promise<string> {
+  async function questionCard(seat: Person, draftId: string, topic: AgentTopic = 'supervisor'): Promise<string> {
     const opened = await openCase({
       managerUserId: seat.id,
       peerId: (await draftOf(draftId)).peerId,
       clientId,
       leadId: null,
       kind: 'question',
-      topic: 'supervisor',
+      topic,
       question: 'Suyuqlik olasizmi?',
       anchorTgMessageId: 1n,
       burstSeenAt: null,
@@ -1168,6 +1170,56 @@ describe('a colleague of the pair closed the card this person was writing into (
     const m = h.mark();
     await h.handle(tg.text(me.chat, 'Ha, suyuqlik ham olamiz.', { replyTo }));
     expect(h.textsTo(me.chat, m)).toEqual(['🙋 Suhbatni xodim o‘z qo‘liga oldi — bu savolga AI javob yozmaydi.']);
+  });
+
+  describe('a colleague the question was routed to (stage 3a P2)', () => {
+    /** The calculator, sent a customs question: neither of the pair, and his own copy of the card in his chat. */
+    async function asked() {
+      const { me, seat, draftId } = await pair();
+      const ved = await person('ved_manager');
+      const card = await questionCard(seat, draftId, 'customs');
+      const at = new Date();
+      await db.transaction(async (tx) => {
+        await openRoutes(card, [{ userId: ved.id, step: 'first', notifyAfter: at }], tx);
+        // …and his card has gone out: nobody answers a question he has not been sent.
+        const [place] = await openRoutesOf(card, tx);
+        expect(await claimRoute(place!.id, at, tx)).toMatchObject({ userId: ved.id });
+      });
+      return { me, ved, card, replyTo: await sentCopy(ved, 'AgentCase', { caseId: card }) };
+    }
+
+    it('his swipe-reply to the card is the answer; the head who comes second is told it was answered', async () => {
+      const { me, ved, card, replyTo } = await asked();
+      await h.handle(tg.text(ved.chat, 'Ha, kiritsa bo‘ladi, sertifikat kerak emas.', { replyTo }));
+      expect(await caseOf(card)).toMatchObject({ status: 'answered', answeredBy: ved.id, answer: 'Ha, kiritsa bo‘ladi, sertifikat kerak emas.' });
+      const late = await sentCopy(me, 'AgentCase', { caseId: card });
+      const m = h.mark();
+      await h.handle(tg.text(me.chat, 'Yo‘q, kerak.', { replyTo: late }));
+      // …with who answered, and his own words back: they went nowhere (judged L20).
+      const [told] = h.textsTo(me.chat, m);
+      expect(told).toMatch(/javob olingan — Zinapoya .+ javob berdi/u);
+      expect(told).toContain('«Yo‘q, kerak.»');
+      expect((await caseOf(card)).answeredBy).toBe(ved.id);
+    });
+
+    it('a price in it is refused before anything is stored, the figure named — and the same card takes his next words', async () => {
+      const { ved, card, replyTo } = await asked();
+      const m = h.mark();
+      await h.handle(tg.text(ved.chat, 'Boji 300 dollar bo‘ladi', { replyTo }));
+      const [told] = h.textsTo(ved.chat, m);
+      expect(told).toContain('Javobingizda narx bor: «300 dollar»');
+      expect(await caseOf(card)).toMatchObject({ status: 'open', answer: null });
+      await h.handle(tg.text(ved.chat, 'Boji bor, hisobini beramiz.', { replyTo }));
+      expect(await caseOf(card)).toMatchObject({ status: 'answered', answeredBy: ved.id });
+    });
+
+    it('somebody it was never sent to writes nothing through a copy of the card', async () => {
+      const { card } = await asked();
+      const other = await person('ved_manager');
+      const replyTo = await sentCopy(other, 'AgentCase', { caseId: card });
+      await h.handle(tg.text(other.chat, 'Kerak emas.', { replyTo }));
+      expect(await caseOf(card)).toMatchObject({ status: 'open', answer: null });
+    });
   });
 
   it('…while a question they answered THEMSELVES, on the page, stays silent: the next text goes on down the ladder', async () => {
