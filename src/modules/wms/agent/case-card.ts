@@ -1,3 +1,5 @@
+import { openCodeCardText, openCodeExtra } from './act-card';
+import { openCodeFactsOf, type OpenCodeFacts } from './open-code';
 import { and, asc, eq, inArray, isNull, lte, sql } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
 import { agentActs, agentCases, agentDrafts, attachments, leads, notifications, tgMessageFlags, tgMessages } from '../../platform/db/schema';
@@ -258,6 +260,8 @@ export interface CaseFacts {
   clientId: string | null;
   leadId: string | null;
   leadOwnerId: string | null;
+  /** The act this card is pressed for (kind `act`, stage 1c) — null on a question. */
+  act: OpenCodeFacts | null;
 }
 
 /** The cited lines one case may print — the tool's own cap (acts.ts `CITED_MAX`). */
@@ -405,6 +409,7 @@ export async function readCaseFacts(caseId: string): Promise<CaseFacts | null> {
     clientId: identity.clientId,
     leadId: identity.leadId,
     leadOwnerId,
+    act: row.kind === 'act' ? await openCodeFactsOf(row.id) : null,
   };
 }
 
@@ -451,6 +456,13 @@ export async function caseNextFor(facts: Pick<CaseFacts, 'managerUserId' | 'esca
 
 export async function drawCaseCard(readerId: string, facts: CaseFacts, opts: { deputy: boolean }): Promise<CaseCopy> {
   const link = await caseLinkFor(readerId, facts);
+  if (facts.act) {
+    const open = facts.status === 'open' && facts.act.status === 'asked';
+    return {
+      text: openCodeCardText({ act: facts.act, note: !open ? null : opts.deputy ? DEPUTY_LINE : caseNextLine(await caseNextFor(facts)), link }),
+      extra: { ...openCodeExtra(facts.act), caseId: facts.caseId, managerUserId: facts.managerUserId, peerId: String(facts.peerId), live: open },
+    };
+  }
   const text = caseCardText({
     label: facts.label,
     question: facts.question,

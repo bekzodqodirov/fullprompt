@@ -11,6 +11,7 @@ import {
 import { getSetting } from '../../platform/settings/service';
 import { logger } from '../../platform/logger';
 import { isTelegramMuted } from '../../platform/notifications/mutes';
+import { readdress, SEAT_DIGEST_HEAD } from '../../platform/notifications/seat-mail';
 import { dayCalls, othersLine } from './day';
 import { dormantClients } from './service';
 import { tashkentDay } from '@/modules/platform/time/tashkent';
@@ -45,7 +46,14 @@ async function crmRecipients() {
   return [...byUser.entries()].map(([userId, seesAll]) => ({ userId, seesAll }));
 }
 
+/** The AI seat's list is read by its pair (1c), under a heading: it lands beside their own. */
 async function deliver(userId: string, type: string, text: string) {
+  for (const readerId of await readdress(db, [userId], type)) {
+    await deliverTo(readerId, type, readerId === userId ? text : `${SEAT_DIGEST_HEAD}\n\n${text}`);
+  }
+}
+
+async function deliverTo(userId: string, type: string, text: string) {
   await db.insert(notifications).values({
     userId,
     channel: 'in_app',

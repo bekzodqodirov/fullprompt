@@ -15,7 +15,7 @@ import { withBotAnswer, type ComposeReply } from '@/modules/wms/agent/run';
  * paths, even when the model wrote nothing; and the persona's own name is no colleague named.
  */
 
-const head = (persona: string) => stableHead({ askOwner: false, styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona, aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 });
+const head = (persona: string) => stableHead({ askOwner: false, openCode: false, styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona, aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 });
 
 /** A file's source with comments taken out (#725: a fence must never match the sentence explaining itself). */
 function code(path: string): ts.SourceFile {
@@ -63,7 +63,8 @@ const AGENT = 'src/modules/wms/agent';
 const OWNER_SITES: Record<string, number> = {
   'prompt.ts': 11,
   // …`avia_address` names him three times (review REG-1).
-  'tools.ts': 16,
+  // …and `open_code` twice since stage 1c: whom it asks, and who has just said no.
+  'tools.ts': 18,
   'owner-answer.ts': 2,
   'lessons.ts': 3,
   'lesson-rules.ts': 1,
@@ -96,7 +97,7 @@ describe('the persona: its name is the setting\'s, through the head\'s argument 
 describe('the person above the AI: ONE exported word at every site the model reads', () => {
   it('every site interpolates `OWNER_WORD` — counted with TypeScript\'s parser, comments never counted', () => {
     for (const [file, n] of Object.entries(OWNER_SITES)) expect(uses(code(`${AGENT}/${file}`), 'OWNER_WORD'), file).toBe(n);
-    expect(Object.values(OWNER_SITES).reduce((a, b) => a + b, 0)).toBe(34);
+    expect(Object.values(OWNER_SITES).reduce((a, b) => a + b, 0)).toBe(36);
   });
 
   it('…and none of those files spells the word itself: an inlined site would leave the count and still read the same', () => {

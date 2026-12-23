@@ -7455,6 +7455,7 @@
     "aviaDaysHint": "AI mijozga avia yuk shu muddatda yetib borishini aytadi (va’da emas). 1 dan {max} gacha kun, birinchi son kichikroq.",
     "acts": {
       "askOwner": "Rahbardan so‘rash",
+      "openCode": "Mijoz kodi va ombor manzilini yuborish",
       "honourQuote": "Aytilgan narxni saqlash"
     },
     "account": {

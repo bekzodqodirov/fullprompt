@@ -7455,6 +7455,7 @@
     "aviaDaysHint": "The AI tells customers an air shipment takes this long (not a promise). 1 to {max} days, the first number the smaller.",
     "acts": {
       "askOwner": "Ask the head",
+      "openCode": "Open the client code and send the warehouse address",
       "honourQuote": "Keep the price already told"
     },
     "account": {

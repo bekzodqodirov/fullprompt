@@ -58,8 +58,8 @@ import type { TurnPart } from './turn';
  * record counts a system-born draft apart (stats `systemBorn`) — nobody decided it.
  */
 
-/** The sentences' keys. 1b writes `question`; 1c adds `code`, stage 2 `reading`. */
-export const HOLDING_KEYS = ['question', 'reading'] as const;
+/** The sentences' keys. 1b writes `question`, 1c `code` (the customer decided; a person opens his code), 2a `reading`. */
+export const HOLDING_KEYS = ['question', 'code', 'reading'] as const;
 export type HoldingKey = (typeof HOLDING_KEYS)[number];
 
 /**
@@ -74,6 +74,12 @@ export const HOLDING_LINES: Readonly<Record<HoldingKey, Readonly<Partial<Record<
     ru: 'Уточняю ваш вопрос — ответ напишу сюда.',
     en: "I'm checking this for you — I'll write the answer here.",
   },
+  code: {
+    uz: 'Buyurtmangizni rasmiylashtiryapman — kod va manzilni shu yerga yuboraman.',
+    uz_cyrl: 'Буюртмангизни расмийлаштиряпман — код ва манзилни шу ерга юбораман.',
+    ru: 'Оформляю ваш заказ — код и адрес отправлю сюда.',
+    en: "I'm registering your order — I'll send the code and the address here.",
+  },
   // Stage 2a: the customer's file is still being read. Neutral («получен», never «получил»: the persona may be a woman).
   reading: {
     uz: 'Faylingizni oldim, ko‘rib chiqyapman — javobini shu yerga yozaman.',
@@ -82,6 +88,11 @@ export const HOLDING_LINES: Readonly<Record<HoldingKey, Readonly<Partial<Record<
     en: "I got your file and I'm going through it — I'll write the answer here.",
   },
 };
+
+/** Which sentence the chat's open cases owe: one that waits for a code speaks of the code, any other of the question. */
+export function holdingKeyFor(cases: readonly { kind: string }[]): HoldingKey {
+  return cases.some((c) => c.kind === 'act') ? 'code' : 'question';
+}
 
 /** The sentence for a key in a chat's language — null where no approved wording exists. */
 export function holdingSentence(key: HoldingKey, locale: AgentLocale): string | null {
@@ -229,6 +240,8 @@ const LIVE_DRAFT = ['pending', 'editing'] as const;
 /** One open case of a chat as the run weighs its line (`chatOpenCases`). */
 export interface OpenCaseLine {
   id: string;
+  /** `question` · `act` (1c: a code to open) — which sentence it owes (`holdingKeyFor`). */
+  kind: string;
   askedAt: Date;
   /** The draft the case points at — the one its line rode or went in — and that draft's status; null = none yet. */
   holdingDraftId: string | null;
@@ -254,6 +267,7 @@ export async function chatOpenCases(managerUserId: string, peerId: bigint): Prom
   const rows = await db
     .select({
       id: agentCases.id,
+      kind: agentCases.kind,
       askedAt: agentCases.askedAt,
       holdingDraftId: agentCases.holdingDraftId,
       holdingStatus: agentDrafts.status,
@@ -577,7 +591,7 @@ async function waitHeld(chat: { managerUserId: string; peerId: bigint }, anchor:
 }
 
 /** The customer's newest line in the chat — the night rule's «he wrote just now» (send-step `releaseAt`). */
-async function lastInboundAt(chat: { managerUserId: string; peerId: bigint }): Promise<Date | null> {
+export async function lastInboundAt(chat: { managerUserId: string; peerId: bigint }): Promise<Date | null> {
   const [row] = await db
     .select({ sentAt: tgMessages.sentAt })
     .from(tgMessages)

@@ -642,7 +642,7 @@ export async function webStats(now = new Date()): Promise<AgentStats> {
       // is counted apart (stats `ownerTriggered`, spec §3.7). A draft with no run (his 💵 price) is not one.
       ownerTriggered: sql<boolean>`coalesce(${agentRuns.trigger}, 'inbound') <> 'inbound'`,
       // A holding line the code sent with nobody's press (stats `systemBorn`, stage 1b P2).
-      systemBorn: sql<boolean>`(${agentDrafts.policy} ->> 'system') = 'holding'`,
+      systemBorn: sql<boolean>`(${agentDrafts.policy} ->> 'system') IN ('holding', 'closing')`,
     })
     .from(agentDrafts)
     .leftJoin(agentRuns, eq(agentRuns.id, agentDrafts.runId))

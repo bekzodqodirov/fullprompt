@@ -84,11 +84,18 @@ function facts(over: Partial<MorningFacts> = {}): MorningFacts {
     unanswered: 0,
     unmarkedSamples: 10,
     openQuestions: 0,
+    openedCodes: 0,
     ...over,
   };
 }
 
 describe('morningLine — counts only, and they add up', () => {
+  it('the codes a person opened yesterday are counted, never named; none — no word of it', () => {
+    expect(morningLine(facts({ openedCodes: 2 }), false)).toContain('Ochilgan kodlar: 2.');
+    for (const n of [0, null]) expect(morningLine(facts({ openedCodes: n }), false)).not.toContain('Ochilgan kodlar');
+    expect(morningEmpty(facts({ drafts: 0, went: 0, waited: [], unmarkedSamples: 0, openedCodes: 1 }))).toBe(false);
+  });
+
   it('the plan’s shape: «N javobdan M tasi o‘zi ketdi. K tasi tasdiq kutdi: …» — never «sizni kutdi» (J17)', () => {
     const text = morningLine(facts(), false);
     expect(text.split('\n')[0]).toBe(

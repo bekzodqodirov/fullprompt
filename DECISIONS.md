@@ -12088,19 +12088,51 @@ price and never the floor. Fenced by `agent-quote-sight.test.ts`.
 proof of the card, the first VED price of the PDF. No days from Horgos. No «taxminiy» sheet for a truck-table price. A
 tariff watch per zone and the right `tell_west_price` come with stage 3b.
 
+2015. **Opening a code is an ACT with a person's tap, never the machine's own (1c P6).** The model's `open_code` names two
+lines of the customer's: the one that decides to ship and the one that names the city. It writes an `asked` act and a case
+whose card carries the presses; `winLead` runs only from `pressOpenCode`. The position `open_code` in the rights table ships
+«Faqat odam», and the tool is not even offered to the model until it is «So'rab»: rule 12 of the prompt is then 1b's, byte
+for byte. The page that changes a position is 3b's «Huquqlar»: it drew the act and refused to store it
+(`setRight` knew only its own list) until the two were merged and `REGISTRY` took the act registry in.
+2016. **The act's id is the win's token.** Two presses, a redelivered press, and a run that died after the win all find the
+first one's deal. The pair pressing at once leaves one client, one deal, one turn. A code that opened stays opened: a message
+that could not be written or sent is told to a person (`alarmLostCodes`, «qayta yuborish»), never undone.
+2017. **A phone that already has a client is never minted over in silence.** The card names the clients on that number and the
+attach is the first button. «Baribir yangi kod» carries a stamp of the SET the presser saw (`duplicatesTail`); one more client
+since then and the press is refused and the card redrawn. The callbacks carry the ids' random tails: `ag:o`, `ag:w`, `ag:q`,
+`ag:d`, all under 64 bytes.
+2018. **The customer's three blocks are the code's, not the model's.** The code line in four approved languages (fa and zh
+read English), the address byte for byte from the live knowledge fact with its md5, the bot link only where the client's card
+has a phone the bot can open for. The send step compares the md5 again: a fact edited after the press is `fact_gone` and the
+part does not go. A flight builds no address (his 17 c) and says so on the card. Kashgar, two cities, or none is a question to
+the customer and no act. The other copy of the addresses, the ticked company notes of #1807, is not read here, and `winLead`
+is told `addressCard: 'skip'`: the customer must not get the addresses twice.
+2019. **«✖ Yo'q» stands for a day.** The customer's next «ha, yuboraman» is not a second card for the same answer; the model is
+told a person refused and writes on without promising a code.
+2020. **Mail to the AI's seat goes to the pair, at the ONE place a row is written (1c P7).** `readdress`
+(`platform/notifications/seat-mail.ts`) is called by the bell, Telegram and both morning lists. A seat reads no bot, so
+«Prixod keldi» for a client the AI won was lost. With nobody designated the row stays the seat's and nothing is lost. What the
+agent already says itself (its own cards, the VED's answer) stays out. A press works by the presser's own rights until stage 5.
+2021. **Whose the won client is did not change**: the lead's owner, or the seat when nobody was. It stays in the KPI and the
+rating (his 31 c). The setting that moves it is minted by stage 9, not here.
+2022. **Stated, not built (1c).** No real Telegram send was possible in the container: the first real code is the proof, sent
+from a staff phone. The AI page shows the act's card and says that its buttons are in the bot. `SEVERAL_SEATS_READY`
+stays false: the move also owes `seatUserIds()` (stage 5's module), the chat's record, language and mute carried over, and the
+one bot message to old customers (`STAGE-7-9.md`, «P3, P4 as built»). Knowing two seats here alone would open it half-built.
+
 ## «💳 To'lov» when the cargo is ready (2026-12-23; stage 6 P3, his 25 b; no migration)
 
-2015. **The amount is said once per truck, by one of two doors.** `client_notices` kind `ready_amount`, keyed by the truck
+2023. **The amount is said once per truck, by one of two doors.** `client_notices` kind `ready_amount`, keyed by the truck
 (`wms/notices/ready-amount.ts`). The arrival push carries the line when the price is known, and writes the twin row
 `sent` BEFORE the arrival itself settles `sent`; the late door (`claimReadyAmount`, after `writeTruckCharges`' commit) asks
 for a `sent` arrival. So no moment exists at which both may speak. The gap the other way — a price written while an
 arrival WITHOUT the line is on its way — is closed by asking the late door again after the arrival has gone.
-2016. **Nothing is said while any of the client's cargo off that truck has no price** (`tripCoverageOn`). The plan said «the
+2024. **Nothing is said while any of the client's cargo off that truck has no price** (`tripCoverageOn`). The plan said «the
 code owes → say it»: an old $50 beside unpriced cargo reads as its bill and uses up the one time. The amount is the whole
 blocking debt (`blockingDebtOf`: balance less live deferrals), because that is what the counter names.
-2017. **The late message waits ten minutes and a SKIPPED row may be claimed again** (the plan said DO NOTHING). A mistyped
+2025. **The late message waits ten minutes and a SKIPPED row may be claimed again** (the plan said DO NOTHING). A mistyped
 price is voided and re-written within minutes; the amount is read at send time, a voided one is skipped as
 `nothing_owed`, and the corrected price must still be heard. A row that spoke, or is on its way, is never touched.
-2018. **Stated, not built.** Only the truck-price doors open the late message: a price on the client's ledger, on a deal or
+2026. **Stated, not built.** Only the truck-price doors open the late message: a price on the client's ledger, on a deal or
 moved onto the truck does not. Cargo that rides a second truck inside Uzbekistan can be told the amount per truck. The
 AI's number saying it to a customer with no linked bot (`ready_amount_seat`) waits for stage 3b.

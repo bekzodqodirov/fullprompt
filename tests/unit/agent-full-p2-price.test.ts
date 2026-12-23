@@ -14,7 +14,7 @@ import { calcCardLineOf, memoryFor, settleCalcPrices, type ComposeReply } from '
 import { joinParts, type TurnPart } from '@/modules/wms/agent/turn';
 import {
   ASK_OWNER_TOOL,
-  AVIA_ADDRESS_TOOL,
+  AVIA_ADDRESS_TOOL, OPEN_CODE_TOOL,
   CALC_PRICE_TOOL,
   TOOL_SPECS,
   toolSpecsFor,
@@ -456,7 +456,7 @@ describe('the run’s memory of a VED price (§2.3) and G11 on it', () => {
 });
 
 describe('the prompt and the tools with the VED price off — byte for byte (§2.3, §4.3)', () => {
-  const head = (calcPricing: boolean) => stableHead({ askOwner: false, styleGuide: null, facts: [], priceArmed: false, calcPricing, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 });
+  const head = (calcPricing: boolean) => stableHead({ askOwner: false, openCode: false, styleGuide: null, facts: [], priceArmed: false, calcPricing, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 });
 
   it('rule 11 gains ONE sentence when on; off, today’s rule 11 ends where it always did', () => {
     expect(head(false)).not.toContain(CALC_PRICE_RULE);
@@ -484,12 +484,13 @@ describe('the prompt and the tools with the VED price off — byte for byte (§2
     // DELIBERATE EDIT (stage 1b P2): the list holds `ask_owner` too, offered only to a run that may ask a person — this
     // test's runs may not (`ask: false`), so today's list is the closed list less both — and less `avia_address`, the
     // flight's own question, offered beside it (review REG-1).
-    const today = TOOL_SPECS.filter((t) => t.name !== ASK_OWNER_TOOL && t.name !== AVIA_ADDRESS_TOOL);
-    const off = toolSpecsFor({ calcPricing: false, aviaDays: AVIA_DAYS_DEFAULT, ask: false });
+    // … and less `open_code` (stage 1c P6), offered only where the act stands above «Faqat odam».
+    const today = TOOL_SPECS.filter((t) => t.name !== ASK_OWNER_TOOL && t.name !== AVIA_ADDRESS_TOOL && t.name !== OPEN_CODE_TOOL);
+    const off = toolSpecsFor({ calcPricing: false, aviaDays: AVIA_DAYS_DEFAULT, ask: false, openCode: false });
     expect(off.map((t) => t.name)).not.toContain(CALC_PRICE_TOOL);
     expect(off).toEqual(today.filter((t) => t.name !== CALC_PRICE_TOOL));
     expect(off.every((t, i) => t.name === 'avia_estimate' || t === today.filter((x) => x.name !== CALC_PRICE_TOOL)[i])).toBe(true);
-    const on = toolSpecsFor({ calcPricing: true, aviaDays: AVIA_DAYS_DEFAULT, ask: false });
+    const on = toolSpecsFor({ calcPricing: true, aviaDays: AVIA_DAYS_DEFAULT, ask: false, openCode: false });
     expect(on).toEqual(today);
     expect(on.every((t, i) => t.name === 'avia_estimate' || t === today[i])).toBe(true);
     const spec = TOOL_SPECS.find((t) => t.name === CALC_PRICE_TOOL)!;

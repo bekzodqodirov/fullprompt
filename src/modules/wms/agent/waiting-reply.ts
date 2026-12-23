@@ -131,8 +131,9 @@ async function waitingReplyFor(ctx: AgentContext, handle: Db | Tx, lock: boolean
       and(
         eq(agentDrafts.managerUserId, ctx.managerUserId),
         eq(agentDrafts.peerId, ctx.peerId),
-        // A holding line is no reply: it says one is coming.
-        sql`${agentDrafts.policy}->>'system' IS DISTINCT FROM 'holding'`,
+        // A holding line is no reply: it says one is coming. Nor is the message that carries a new code (stage 1c): it
+        // answers the TAP, goes on whatever he writes meanwhile, and has no line to follow.
+        sql`coalesce(${agentDrafts.policy}->>'system', '') NOT IN ('holding', 'closing')`,
       ),
     )
     .orderBy(desc(agentDrafts.createdAt), desc(agentDrafts.id))

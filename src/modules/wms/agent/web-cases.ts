@@ -3,6 +3,7 @@ import { isUuidShaped } from '../../platform/audit/fields';
 import { db } from '../../platform/db/client';
 import { agentCases, agentConversationRecord, users } from '../../platform/db/schema';
 import { seesAllTg } from '../crm/conversations';
+import { openCodeCardText } from './act-card';
 import { caseCardText, caseNextFor, readCaseFacts, type CaseCardInput } from './case-card';
 import { personNames } from './card-reader';
 import type { CaseStatus } from './cases';
@@ -29,6 +30,9 @@ import { chatHrefOf, type WebViewer } from './web-page';
 export const WEB_CASES_CAP = 30;
 /** The page's share of the pool while it reads the cards (ten connections serve every screen). */
 const READ_AT_ONCE = 4;
+
+/** Where a code is opened: the bot's card carries the presses. */
+export const OPEN_CODE_IN_BOT = 'Tugmalar Telegramda: «🆕 Kod ochish» shu kartaning botdagi nusxasida.';
 
 export interface WebCaseRecord {
   goal: string | null;
@@ -108,17 +112,20 @@ export async function webCases(viewer: WebViewer): Promise<{ cases: WebCase[]; t
       holderName: holder,
       status: facts.status,
       askedAt: c.askedAt,
-      cardText: caseCardText({
-        label: facts.label,
-        question: facts.question,
-        status: facts.status,
-        story: facts.story,
-        deputy: false,
-        next: next !== null && facts.escalatedAt ? 'climbed' : next,
-        told: facts.told,
-        quotes: facts.quotes,
-        link: null,
-      }),
+      // A code to open is decided on the bot's card (its three presses); the page shows the same words and says where.
+      cardText: facts.act
+        ? openCodeCardText({ act: facts.act, note: facts.act.status === 'asked' ? OPEN_CODE_IN_BOT : null, link: null })
+        : caseCardText({
+            label: facts.label,
+            question: facts.question,
+            status: facts.status,
+            story: facts.story,
+            deputy: false,
+            next: next !== null && facts.escalatedAt ? 'climbed' : next,
+            told: facts.told,
+            quotes: facts.quotes,
+            link: null,
+          }),
       answer: c.status === 'answered' && c.answer ? (sight === 'none' ? maskMoney(c.answer, MASKED_PRICE) : c.answer) : null,
       answeredBy: c.answeredBy ? (names.get(c.answeredBy.toLowerCase()) ?? null) : null,
       chatHref: chatHrefOf({ clientId: facts.clientId, leadId: facts.leadId }),

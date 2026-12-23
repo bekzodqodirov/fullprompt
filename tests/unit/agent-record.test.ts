@@ -206,9 +206,9 @@ describe('the wiring — offered beside ask_owner, read by the model alone', () 
   it('compose_reply carries `record` only in the run that may ask a person, and it is required there (strict)', () => {
     const base = TOOL_SPECS.find((t) => t.name === 'compose_reply')!;
     expect(Object.keys(schemaOf(base).properties)).not.toContain('record');
-    const off = toolSpecsFor({ calcPricing: false, aviaDays: AVIA_DAYS_DEFAULT, ask: false }).find((t) => t.name === 'compose_reply')!;
+    const off = toolSpecsFor({ calcPricing: false, aviaDays: AVIA_DAYS_DEFAULT, ask: false, openCode: false }).find((t) => t.name === 'compose_reply')!;
     expect(off).toBe(base);
-    const on = toolSpecsFor({ calcPricing: false, aviaDays: AVIA_DAYS_DEFAULT, ask: true }).find((t) => t.name === 'compose_reply')!;
+    const on = toolSpecsFor({ calcPricing: false, aviaDays: AVIA_DAYS_DEFAULT, ask: true, openCode: false }).find((t) => t.name === 'compose_reply')!;
     expect(schemaOf(on).properties).toHaveProperty('record');
     expect(schemaOf(on).required).toContain('record');
     const record = schemaOf(on).properties.record as { properties: Record<string, unknown>; additionalProperties: boolean };
@@ -221,7 +221,7 @@ describe('the wiring — offered beside ask_owner, read by the model alone', () 
 
   it('rule 19 is in the head that offers ask_owner and in no other', () => {
     const head = (askOwner: boolean) =>
-      stableHead({ askOwner, styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 });
+      stableHead({ askOwner, openCode: false, styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 });
     expect(head(true)).toContain(RECORD_RULE);
     expect(head(false)).not.toContain('19.');
     expect(head(false)).not.toContain('SUHBAT YOZUVI');

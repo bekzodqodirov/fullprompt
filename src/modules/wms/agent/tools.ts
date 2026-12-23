@@ -18,7 +18,7 @@ import { AVIA_RATE_LABEL } from './config';
 import { aviaEstimate, TRUCK_ZONE, truckEstimate, YOLKIRA_GUARDS } from './estimate';
 import { CASE_QUESTION_MAX } from './cases';
 import { AGENT_LIMITS } from './limits';
-import { AGENT_LOCALES } from './locale';
+import { AGENT_LOCALES, type AgentLocale } from './locale';
 import { jobDestination, thisJobLines } from './calc-destination';
 import { namedOrigin, namesKashgar, placesOf, pricedWesternZone, quoteOrigin, type QuoteOrigin, type TruckZone } from './origin';
 import { OWNER_WORD } from './persona';
@@ -90,6 +90,12 @@ export interface ToolEnv {
    * database one migration behind): the tools then speak of `needs_owner` exactly as before, byte for byte.
    */
   ask?: AskChat | null;
+  /** The run offers `open_code` (stage 1c P6) — never true without `ask`. */
+  openCode?: boolean;
+  /** The chat is a flight's, or the flight was spoken of in it (run `aviaSpokenOf`): the closing then carries no address (17 c). */
+  flightSpoken?: () => boolean;
+  /** The language the code writes this chat in (system-reply `systemLocaleOf`) — the closing's own (closing `closingLocaleOf`). */
+  chatLocale?: () => AgentLocale;
 }
 
 /** What `ask_owner` opens its case in — the run's own facts, never the model's (acts `ActChat`). */
@@ -249,6 +255,13 @@ export const ASK_OWNER_TOOL = 'ask_owner';
  * the model raised it with `needs_owner`, and that second net is this tool.
  */
 export const AVIA_ADDRESS_TOOL = 'avia_address';
+/**
+ * «Kod ochilsin» (stage 1c P6, act `open_code`): the customer DECIDED to ship and has no code of his own yet. The model
+ * says which line decided it and which one names the city he ships from; the code resolves both, picks the warehouse
+ * and puts one card with one button in front of a person. It opens nothing: the code, the address and the whole closing
+ * message are written after a person's tap, never by the model. Offered only while «Kod ochish» stands on «So'rab».
+ */
+export const OPEN_CODE_TOOL = 'open_code';
 export const CATEGORIES = ['greeting', 'status', 'faq', 'qualification', 'price', 'complaint', 'other'] as const;
 export const NEXT_STEPS = ['qualify', 'quote', 'calc', 'address', 'close', 'wait'] as const;
 export const ACTION_TYPES = ['calc_submit', 'set_followup', 'mute'] as const;
@@ -348,6 +361,14 @@ export const TOOL_SPECS: ModelToolSpec[] = [
     input_schema: obj({}),
   },
   {
+    name: OPEN_CODE_TOOL,
+    description:
+      `Mijoz yukini biz bilan jo'natishga ANIQ qaror qilganda (narx so'rash yoki «o'ylab ko'raman» — qaror emas) va uning kodi hali yo'q bo'lsa: ${OWNER_WORD}dan kod ochishni so'raydi. ` +
+      "commit_ref — mijozning qaror qilgan xabari (#n), city_ref — yukini Xitoyning qaysi shahridan yoki omboridan jo'natishini aytgan xabari (#n; bitta xabar bo'lsa — o'sha). Ikkalasi ham mijozning o'z xabari. " +
+      "Kod va manzilni mijozga tizim o'zi yozadi — sen ikkalasini ham YOZMA, vaqt va'da qilma.",
+    input_schema: obj({ commit_ref: { type: 'string' }, city_ref: { type: 'string' } }),
+  },
+  {
     name: 'compose_reply',
     description:
       "YAKUNIY javob — har run shu bilan tugaydi. reply_needed=false bo'lsa hech narsa yozilmaydi. Har bir son vositalardan yoki mijozning \"Suhbat\" qismidagi xabaridan bo'lsin. actions — faqat tasdiqlanganda bajariladi. " +
@@ -438,7 +459,8 @@ const CHECKLIST_WITH_READINGS: ModelToolSpec = (() => {
 
 /**
  * The tools a run offers (SPEC-P2-v2 §2.3): `TOOL_SPECS` — the closed list the leak-11 fence pins — less `calc_price`
- * unless the run quotes VED answers (`calcPricing`), less `ask_owner` and `avia_address` unless the run may ask a person
+ * unless the run quotes VED answers (`calcPricing`), less `open_code` unless «Kod ochish» stands on
+ * «So'rab» (`openCode`, stage 1c P6), less `ask_owner` and `avia_address` unless the run may ask a person
  * (`ask`, stage 1b P2 — and then `compose_reply` without the model's own question), with the avia tool telling the run's own days
  * (`aviaDays`, read once per run — stage 1a P7). Every other entry is the list's own object, in its order: with
  * neither, the list a run was offered before 1b, byte for byte.
@@ -447,12 +469,16 @@ export function toolSpecsFor(act: {
   calcPricing: boolean;
   aviaDays: AviaDays;
   ask: boolean;
+  /** «Kod ochish» stands on «So'rab» (stage 1c P6) — read with `ask`: the act's card needs somebody to press it. */
+  openCode: boolean;
   /** The chat holds a file the AI read (stage 2a): the checklist may take its confirmed rows. Off, the list is as before. */
   readings?: boolean;
 }): ModelToolSpec[] {
   const avia = aviaToolSpec(act.aviaDays);
   const asks = (name: string) => name === ASK_OWNER_TOOL || name === AVIA_ADDRESS_TOOL;
-  return TOOL_SPECS.filter((t) => (act.calcPricing || t.name !== CALC_PRICE_TOOL) && (act.ask || !asks(t.name))).map((t) =>
+  const offered = (name: string) =>
+    (act.calcPricing || name !== CALC_PRICE_TOOL) && (act.ask || !asks(name)) && ((act.ask && act.openCode) || name !== OPEN_CODE_TOOL);
+  return TOOL_SPECS.filter((t) => offered(t.name)).map((t) =>
     t.name === avia.name
       ? avia
       : act.ask && t.name === 'compose_reply'
@@ -665,6 +691,8 @@ export async function runTool(name: string, input: Record<string, unknown>, env:
       return askOwner(input, env);
     case AVIA_ADDRESS_TOOL:
       return aviaAddress(env);
+    case OPEN_CODE_TOOL:
+      return openCodeAsk(input, env);
     default:
       return { ok: false, text: `Noma'lum vosita: ${name}`, sources: [] };
   }
@@ -730,6 +758,60 @@ export const AVIA_ADDRESS_ASKED =
 function aviaAddress(env: ToolEnv): ToolOutcome {
   if (!env.ask) return { ok: false, text: `Noma'lum vosita: ${AVIA_ADDRESS_TOOL}`, sources: [] };
   return { ok: true, text: AVIA_ADDRESS_ASKED, sources: [], aviaAddress: true };
+}
+
+/** What `open_code` answers the model once a person is asked: nothing is open yet, and nothing of it is the model's to say. */
+export const OPEN_CODE_ASKED =
+  "So'rov yuborildi. Kod hali OCHILMAGAN: kod ham, manzil ham yozma, «ochildi» dema, vaqt va'da qilma — ikkalasini tizim o'zi yuboradi.";
+
+/** Why no request went, for the model — what it may still do for the customer. */
+export const OPEN_CODE_REFUSED: Readonly<Record<string, string>> = {
+  commit: "commit_ref mijozning «Suhbat» qismidagi o'z xabari bo'lsin (#n) — aynan qaror qilgani.",
+  city: "Qaysi ombor ekani aniq emas — mijozdan yukini Xitoyning qaysi shahridan jo'natishini so'ra, keyin qayta chaqir.",
+  kashgar: KASHGAR_REFUSAL,
+  has_client: "Bu mijozning kodi bor — yangi kod kerak emas. Qabul manzilini bilimdan ayt.",
+  refused: `${OWNER_WORD} yaqinda kod ochmaslikni aytgan — qayta so'rama va kod va'da qilma.`,
+  failed: `Kod so'rovi ketmadi — buni mijozga aytma; kerak bo'lsa ${ASK_OWNER_TOOL}.`,
+};
+
+/**
+ * `open_code` (stage 1c P6): the model names two of the customer's lines, the code reads them. The decision must be a
+ * line of the customer's own in the window the rules read («Suhbat» — an old order is no decision about this cargo).
+ * The warehouse is the ONE receiving fact its city names; none or two — the customer is asked, never guessed. Where the
+ * flight is spoken of, no address goes with the code: his to write, every time (17 c).
+ */
+async function openCodeAsk(input: Record<string, unknown>, env: ToolEnv): Promise<ToolOutcome> {
+  if (!env.ask || env.openCode !== true) return { ok: false, text: `Noma'lum vosita: ${OPEN_CODE_TOOL}`, sources: [] };
+  const no = (why: string): ToolOutcome => ({ ok: false, text: OPEN_CODE_REFUSED[why] ?? OPEN_CODE_REFUSED.failed!, sources: [] });
+  const { ctx, ask } = env;
+  const line = (ref: unknown) => ctx.messages.find((m) => m.ref === String(ref ?? '') && m.direction === 'in') ?? null;
+  const commit = line(input.commit_ref);
+  // The city may stand on the paper he confirmed («ha» under a packing list from Guangzhou): the fact, not two letters.
+  const cityLine = line(input.city_ref);
+  if (!commit) return no('commit');
+  const air = env.flightSpoken?.() === true;
+  let factId: string | null = null;
+  if (!air) {
+    const [{ warehouseFactFor }, { receivingAddressFacts }] = await Promise.all([import('./closing'), import('./kb')]);
+    const found = warehouseFactFor(cityLine ? saidText(cityLine) : null, await receivingAddressFacts());
+    if (!found.ok) return no(found.why === 'kashgar' ? 'kashgar' : 'city');
+    factId = found.fact.id;
+  }
+  const { askToOpenCode } = await import('./open-code');
+  const out = await askToOpenCode(
+    {
+      managerUserId: ctx.managerUserId,
+      peerId: ctx.peerId,
+      clientId: ctx.identity.clientId,
+      leadId: ctx.identity.leadId,
+      anchorTgMessageId: ask.anchorTgMessageId,
+      burstSeenAt: ask.burstSeenAt,
+      runId: ask.runId,
+    },
+    { commitMessageId: commit.id, factId, air, locale: env.chatLocale?.() ?? 'uz' },
+  );
+  if (!out.ok) return no(out.refusal);
+  return { ok: true, text: OPEN_CODE_ASKED, sources: [], case: { id: out.caseId, created: out.created } };
 }
 
 /**
