@@ -177,6 +177,14 @@ export interface ChatRecord {
    * for it: every reply written meanwhile carries them (run `withStandingAvia`). Absent = no such question.
    */
   avia?: StandingAvia | null;
+  /**
+   * What the person who gave the chat back to the AI left for it («🤖 AI davom etsin» → «📝 Eslatma», stage 3a P5) — the
+   * person's own words, so its figures are sources of the OWNER's (run `memoryFor`): a reply that says one comes back as
+   * a card. Absent = none.
+   */
+  returnNote?: string | null;
+  /** When the chat's open complaint was put to the pair (stage 3a P5) — absent while none stands. */
+  complaintSince?: Date | null;
 }
 
 /** A question about the flight's address that waits for a person — the chat's, whichever draft it stands on now. */
@@ -276,5 +284,10 @@ export function recordBlock(r: ChatRecord, refOfTg: (tgMessageId: string) => str
     `- Mijoz aytgan (manba emas): ${claims}`,
     `- Javob kutilayotgan savollar (qayta so'rama): ${waiting}`,
     `- Oldingi keyingi qadam: ${r.nextStep ? (NEXT_STEP_WORDS[r.nextStep] ?? r.nextStep) : '—'}`,
+    // Only when there is one: a chat nobody gave back and nobody complained in reads word for word as it did in 1b.
+    ...(r.complaintSince
+      ? [`- SHIKOYAT ochiq (${day(r.complaintSince)}): rahbarga yetkazilgan, qarorini u aytadi — va'da, narx va chegirma aytma, muhokama qilma`]
+      : []),
+    ...(r.returnNote ? [`- RAHBAR ESLATMASI (suhbatni senga qaytargan kishi yozgan): ${oneLine(r.returnNote, 300)}`] : []),
   ].join('\n');
 }

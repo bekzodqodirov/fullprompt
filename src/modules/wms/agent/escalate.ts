@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, lte, not, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, lte, ne, not, sql } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
 import { agentCases, agentDrafts } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
@@ -144,6 +144,8 @@ export async function escalateWaitingCases(now: Date = new Date()): Promise<numb
       and(
         eq(agentCases.managerUserId, climbs.seat),
         eq(agentCases.status, 'open'),
+        // A complaint has been the whole pair's from its first card, and calls by its own clock (stage 3a P5).
+        ne(agentCases.kind, 'complaint'),
         isNull(agentCases.escalatedAt),
         // The wall-time half (working minutes never exceed wall minutes); a case with no card has none to climb.
         lte(agentCases.cardedAt, new Date(now.getTime() - minutes * 60_000)),

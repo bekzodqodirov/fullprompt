@@ -3,8 +3,10 @@ import { getTranslations } from 'next-intl/server';
 import { db } from '@/modules/platform/db/client';
 import { clients } from '@/modules/platform/db/schema';
 import { getActor } from '@/modules/platform/rbac/authorize';
+import { tgViewerFor } from '@/modules/wms/crm/conversations';
 import { templatesFor } from '@/modules/wms/crm/templates';
-import { conversationManagers, replyAccountFor, sendContextFor } from '@/modules/wms/crm/outbox';
+import { conversationManagers, sendContextFor } from '@/modules/wms/crm/outbox';
+import { replyDoorFor } from '@/modules/wms/crm/reply-door';
 import { canQueue } from '@/modules/wms/crm/telegram-send';
 import { agentSendAtLabel } from './agent-waiting-bubble';
 import { TelegramReplyBox } from './telegram-reply-box';
@@ -42,7 +44,9 @@ export async function TelegramReply({
   }
 
   const t = await getTranslations('crm');
-  const account = await replyAccountFor(clientId, actor.id);
+  const door = await replyDoorFor(clientId, actor.id);
+  // The AI's number only under its own conversation: a person the thread is hidden from would be writing blind.
+  const account = door?.seat && !tgViewerFor(actor).all ? null : door;
 
   // No conversation with ANYBODY is a different fact from "somebody else's
   // conversation", and the card was stating the second when the truth was
@@ -128,6 +132,7 @@ export async function TelegramReply({
   return (
     <TelegramReplyBox
       clientId={clientId}
+      account={account.managerUserId}
       compact={compact}
       templates={templates}
       labels={{
@@ -135,6 +140,8 @@ export async function TelegramReply({
         send: t('replySend'),
         sending: t('replySending'),
         attach: t('replyAttach'),
+        // Said on the box itself: these words reach the customer from the AI's number, not the writer's.
+        from: account.seat ? t('replyFromSeat') : null,
         templates: t('templates'),
         errors: reasons,
       }}

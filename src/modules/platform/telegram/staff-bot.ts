@@ -1020,6 +1020,20 @@ function agentButtons(type: string, payload: Record<string, unknown>): BotButton
   // The AI's question to a person (stage 1b P2, `agent/case-card.ts`): «✍️ Javob yozish» arms the one-text wait his
   // answer arrives in, «🙋 Suhbat meniki» takes the chat — both only while the case waits (payload `live`); an
   // answered, closed or expired card keeps its link alone. The case's id lowercased: the parser's only shape.
+  if (type === 'AgentCase' && payload.takeoverId !== undefined) {
+    // A chat somebody took with 🙋 (stage 3a, `agent/takeover.ts`): the card that stays gives it back; the question at
+    // the end of the 24 hours has two answers. The id is the LEDGER ROW's, never the chat's.
+    const id = typeof payload.takeoverId === 'string' && UUID.test(payload.takeoverId) ? payload.takeoverId.toLowerCase() : null;
+    if (!id || payload.live !== true) return null;
+    return payload.takeoverStage === 'ask'
+      ? [
+          [
+            { text: '🤖 Ha, davom etsin', callback_data: `aq:gb:${id}` },
+            { text: '🙋 Yana 24 soat', callback_data: `aq:ex:${id}` },
+          ],
+        ]
+      : [[{ text: '🤖 AI davom etsin', callback_data: `aq:gb:${id}` }]];
+  }
   if (type === 'AgentCase') {
     const caseId = typeof payload.caseId === 'string' && UUID.test(payload.caseId) ? payload.caseId.toLowerCase() : null;
     if (!caseId) return null;
@@ -1033,6 +1047,15 @@ function agentButtons(type: string, payload: Record<string, unknown>): BotButton
         [
           { text: '✍️ Javob yozish', callback_data: `ag:i:${caseId}` },
           { text: '↪️ Meniki emas', callback_data: `aq:nm:${caseId}` },
+        ],
+      ];
+    }
+    // A complaint is closed, not answered (stage 3a P5): the pair settle it with the customer themselves.
+    if (payload.complaint === true) {
+      return [
+        [
+          { text: '🙋 Suhbat meniki', callback_data: `ag:m:${caseId}` },
+          { text: '✅ Yopildi', callback_data: `aq:cx:${caseId}` },
         ],
       ];
     }

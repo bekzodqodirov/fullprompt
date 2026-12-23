@@ -57,6 +57,10 @@ interface DockTask {
 interface DockThread {
   client: { id: string; code: string; name: string };
   canReply: boolean;
+  /** Whose number the box writes from — absent from a route one release behind, and then it is the reader's own. */
+  account?: string | null;
+  /** That number is the AI's. */
+  fromSeat?: boolean;
   reason: string | null;
   /** When Telegram's send wait ends (ISO), beside a `flood_wait` reason — absent from a route one release behind. */
   floodUntil?: string | null;
@@ -287,6 +291,7 @@ export function Dock({
     form.set('clientId', target);
     form.set('body', body);
     form.set('path', pathname);
+    if (thread?.account) form.set('account', thread.account);
     if (photo) form.set('attachmentId', photo.id);
     const result = await sendReplyAction({}, form);
     setSending(false);
@@ -552,6 +557,7 @@ export function Dock({
                     <div className="border-t border-line p-2">
                       {thread.canReply ? (
                         <div className="space-y-1">
+                          {thread.fromSeat && <p className="text-xs text-ink-500">🤖 {t('replyFromSeat')}</p>}
                           {photo && (
                             <div className="flex items-center gap-1.5">
                               <span className="max-w-48 truncate rounded-lg bg-surface-sunken px-2 py-1 text-xs font-semibold">

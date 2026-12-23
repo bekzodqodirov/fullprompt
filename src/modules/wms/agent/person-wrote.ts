@@ -74,6 +74,17 @@ export async function personWroteSince(point: ChatPoint, handle: Db | Tx): Promi
   return row?.wrote === true;
 }
 
+/** The same question since a MOMENT and not a line — a card was sent, a chat was asked about (stage 3a, takeover.ts). */
+export async function personWroteSinceAt(chat: { managerUserId: string; peerId: bigint }, at: Date, handle: Db | Tx): Promise<boolean> {
+  const manager = sql`${chat.managerUserId}::uuid`;
+  const peer = sql`${chat.peerId.toString()}::bigint`;
+  const afterAt = sql`${at.toISOString()}::timestamptz`;
+  const afterTg = sql`coalesce((SELECT max(b.tg_message_id) FROM tg_messages b
+    WHERE b.manager_user_id = ${manager} AND b.peer_id = ${peer} AND b.sent_at <= ${afterAt}), 0)`;
+  const [row] = await handle.execute<{ wrote: boolean }>(sql`SELECT ${personWroteSql({ manager, peer, afterTg, afterAt })} AS wrote`);
+  return row?.wrote === true;
+}
+
 /** One line of a person's own: his words, or a medium whose file is found by the message (or by the queue's own id). */
 export interface PersonLine {
   /** The stored message; null for a CRM reply still on its way. */

@@ -363,6 +363,7 @@ function calcQuote(body: string, destinationTaken: boolean): AutoGateInput {
     now: new Date('2026-11-12T07:00:00Z'),
     loop: false,
     complaint: false,
+    complaintOpen: false,
     nightPrices: 'table',
     pressedToday: 0,
     budgetLeft: 10,

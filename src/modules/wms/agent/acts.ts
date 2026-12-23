@@ -135,6 +135,11 @@ const askOwner: ActExecutor = {
           return taken ? { ok: false, refusal: 'taken_over' } : { ok: true };
         },
         async execute(chat) {
+          // A complaining chat asks no colleague (stage 3a P5-7): the model hears the complaint is with the pair.
+          // Dynamic, like every step whose modules are not this one's to load.
+          const { complaintForQuestion } = await import('./complaint-case');
+          const complaint = await complaintForQuestion(chat, { question, citedMessageIds: cited });
+          if (complaint) return { ok: true, result: { ...complaint }, caseId: complaint.caseId };
           // Whom it goes to is judged there (stage 3a P1); with the routing off it is 1b's case, to the pair.
           const { openAskedCase } = await import('./case-open');
           const opened = await openAskedCase(chat, { question, label: label ?? 'other', citedMessageIds: cited });

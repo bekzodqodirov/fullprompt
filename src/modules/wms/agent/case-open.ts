@@ -84,7 +84,7 @@ async function planFor(chat: ActChat, asked: AskedQuestion, now: Date): Promise<
         peerId: chat.peerId,
         topic: topicOfLabel(asked.label),
         question: asked.question,
-        burst: [...burst, ...cited.map((c) => c.body)],
+        burst: [...burst.map((b) => b.body), ...cited.map((c) => c.body)],
         complaint: asked.label === 'complaint',
         identity,
         colleagueUserId: null,

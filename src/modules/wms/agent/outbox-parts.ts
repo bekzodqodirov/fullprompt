@@ -148,6 +148,12 @@ export function promisedHour(o: { releaseAt?: Date | null; nextStepAt: Date }): 
  */
 export const loneHoldingSql: SQL = sql`EXISTS (SELECT 1 FROM agent_drafts s WHERE s.id = ${agentOutbox}.draft_id AND s.policy ->> 'system' = 'holding')`;
 
+/**
+ * …and is it the COMPLAINT sentence (stage 3a P5)? «Rahbarga yetkazdim» is news, not a promise to answer here: nothing
+ * written later speaks for it, so the doors that take a waiting «aniqlashtiryapman» back leave it on its way.
+ */
+export const complaintLineSql: SQL = sql`EXISTS (SELECT 1 FROM agent_drafts s WHERE s.id = ${agentOutbox}.draft_id AND s.policy ->> 'line' = 'complaint')`;
+
 /** …and does its sentence speak for ANOTHER question than this one, still waiting for its own answer? Asked of a lone line. */
 const speaksForAnotherSql = (caseId: string): SQL => sql`EXISTS (SELECT 1 FROM agent_cases c
   WHERE c.holding_draft_id = ${agentOutbox}.draft_id AND c.id::text <> ${caseId} AND c.status IN ('open', 'answered'))`;
@@ -186,11 +192,15 @@ export async function moveWaitingParts(tx: Tx, draftId: string, line: bigint): P
  * 4). «…aniqlashtiryapman — javobini shu yerga yozaman» has nothing left to say then, yet in an hour whose places are
  * full it was the older row: it took the place that came free and the answer left half an hour behind it. A line that
  * speaks for another question still waiting for its own answer stays — nobody has written that one yet.
+ *
+ * `complaintToo`: the complaint's own sentence moving onto a newer line of his (stage 3a P5) — the one write that takes
+ * an older copy of ITSELF back; every other caller leaves it (`complaintLineSql`).
  */
 export async function withdrawWaitingLoneLines(
   handle: Db | Tx,
   chat: { managerUserId: string; peerId: bigint },
   answering: string | null = null,
+  complaintToo = false,
 ): Promise<string[]> {
   const rows = await handle
     .update(agentOutbox)
@@ -202,6 +212,7 @@ export async function withdrawWaitingLoneLines(
         inArray(agentOutbox.status, [...OUTBOX_WAITING]),
         loneHoldingSql,
         answering === null ? undefined : not(speaksForAnotherSql(answering)),
+        complaintToo ? undefined : not(complaintLineSql),
       ),
     )
     .returning({ draftId: agentOutbox.draftId });

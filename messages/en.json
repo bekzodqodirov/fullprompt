@@ -2976,6 +2976,8 @@
     "replyAccountPaused": "Telegram has restricted this account — sending is stopped. Check the account in the Telegram app, then press «Checked — switch back on» in Conversations.",
     "replyFloodWait": "Telegram ordered a wait — nothing can be sent from this account until {when}.",
     "replyFloodWaitUnknown": "Telegram ordered a wait — nothing can be sent from this account right now. Reload the page to see until when.",
+    "replyFromSeat": "Sent from the AI’s number — the client receives it from that number.",
+    "replySeatPhone": "This conversation is on the AI’s number. A lead cannot be written to from here — write from the phone that number is on.",
     "replyNotYours": "This conversation is on another manager’s account — only they can reply.",
     "replyTooLong": "Message is too long.",
     "replyAttach": "Attach a photo",

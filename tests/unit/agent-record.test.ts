@@ -259,6 +259,9 @@ describe('the wiring — offered beside ask_owner, read by the model alone', () 
     // where they were: the run hands the record to its writer and opens none of it.
     // DELIBERATE EDIT (third check, D1): the avia rule reads the same question once more — which line of the customer's it
     // has been put to a person on, so that line does not hold every later reply.
+    // DELIBERATE EDIT (stage 3a P5): `memoryFor` reads one field, `returnNote` — the words a PERSON gave with the chat
+    // when he handed it back to the AI, read by the very reader of an owner's answer. Not one word of it is a claim, and
+    // the line below refuses every other field.
     for (const file of ['policy.ts', 'numbers.ts', 'digits.ts', 'tools.ts', 'policy-input.ts', 'auto-gate.ts', 'auto-money.ts']) {
       const src = readFileSync(`src/modules/wms/agent/${file}`, 'utf8');
       expect(src, file).not.toMatch(/\bctx\.record\b|\.record\?\.|from '\.\/record'/u);
@@ -267,7 +270,14 @@ describe('the wiring — offered beside ask_owner, read by the model alone', () 
     const start = run.indexOf('export function memoryFor(');
     const memory = run.slice(start, run.indexOf('\n}\n', start));
     expect(memory.length, 're-anchor: memoryFor').toBeGreaterThan(500);
-    expect(memory).not.toMatch(/\.record\b/u);
-    expect(run.match(/\bctx\.record\b(?:\?\.\w+)?/gu)?.sort()).toEqual(['ctx.record', 'ctx.record', 'ctx.record?.avia', 'ctx.record?.avia']);
+    expect(memory.replaceAll('ctx.record?.returnNote', '').replaceAll('ctx.record.returnNote', '')).not.toMatch(/\.record\b/u);
+    expect(run.match(/\bctx\.record\b(?:\?\.\w+)?/gu)?.sort()).toEqual([
+      'ctx.record',
+      'ctx.record',
+      'ctx.record',
+      'ctx.record?.avia',
+      'ctx.record?.avia',
+      'ctx.record?.returnNote',
+    ]);
   });
 });

@@ -51,6 +51,7 @@ import {
 import type { CalcSubmitAction } from './calc-submit';
 import type { CalcPriceGateFacts } from './calc-price';
 import { cardDigest, digestBody, joinedBody } from './card';
+import { lastComplaintClosedAt, openComplaintOf } from './cases';
 import { complaintIn } from './complaint';
 import { chatMessages, toldInSilenceOf } from './context';
 import {
@@ -393,16 +394,34 @@ function burstStartSql(d: Pick<AutoDraftShape, 'managerUserId' | 'peerId' | 'anc
  * answers: the rows `burstHadMedia` reads, their text. The complaint tripwire reads them (stage 1a P3, complaint.ts), at
  * the scheduling and again at the press.
  */
-export async function burstTexts(d: Pick<AutoDraftShape, 'managerUserId' | 'peerId' | 'anchorTgMessageId'>): Promise<string[]> {
-  const rows = await db.execute<{ body: string | null }>(sql`
-    SELECT m.body FROM tg_messages m
+export async function burstTexts(d: Pick<AutoDraftShape, 'managerUserId' | 'peerId' | 'anchorTgMessageId'>): Promise<{ id: bigint; at: number; body: string }[]> {
+  const rows = await db.execute<{ id: string; at: string; body: string | null }>(sql`
+    SELECT m.tg_message_id::text AS id, extract(epoch FROM m.sent_at)::text AS at, m.body FROM tg_messages m
       LEFT JOIN tg_message_flags f ON f.message_id = m.id
      WHERE m.manager_user_id = ${d.managerUserId}::uuid AND m.peer_id = ${String(d.peerId)}::bigint
        AND m.direction = 'in' AND f.deleted_at IS NULL
        AND m.tg_message_id <= ${String(d.anchorTgMessageId)}::bigint
        AND m.tg_message_id > ${burstStartSql(d)}
      ORDER BY m.tg_message_id`);
-  return rows.map((r) => r.body ?? '');
+  return rows.map((r) => ({ id: BigInt(r.id), at: Number(r.at) * 1000, body: r.body ?? '' }));
+}
+
+/**
+ * Does he complain in what this reply answers? The words themselves (stage 1a P3) — less the complaints that are no
+ * longer this reply's (stage 3a P5, P5-8 «a complaint must not trap an ordinary answer»):
+ *   · what he wrote before the pair last closed his complaint: they settled it;
+ *   · what «rahbarga yetkazdim» already answered, once he has written about something else after it.
+ * No reply of ours ends his burst while a complaint stands, so without the two every later «ombor qayerda?» would wait
+ * for a person — for ever, once closed with no word to him. The reply to the complaining line ITSELF is never let go
+ * here: nothing newer stands behind it. With no complaint case in the chat (always so under `pair`) it is 1a's reading.
+ */
+async function complainsNow(d: AutoDraftShape, open: { toldUpTo: bigint | null } | null): Promise<boolean> {
+  const lines = await burstTexts(d);
+  if (!complaintIn(lines.map((l) => l.body))) return false;
+  const closedAt = await lastComplaintClosedAt(d);
+  const told = open?.toldUpTo ?? null;
+  const past = told !== null && lines.some((l) => l.id > told) ? told : null;
+  return complaintIn(lines.filter((l) => (closedAt === null || l.at > closedAt.getTime()) && (past === null || l.id > past)).map((l) => l.body));
 }
 
 /**
@@ -435,6 +454,7 @@ export async function autoFactsFor(
     .select({ id: tgAccounts.id, work: tgAccounts.workAccount })
     .from(tgAccounts)
     .where(eq(tgAccounts.managerUserId, d.managerUserId));
+  const openComplaint = await openComplaintOf(d);
   const queued = opts.scheduling ? await autoQueued(d.managerUserId, d.peerId) : { turns: 0, messages: 0 };
   // The ✅'s own refusals that are already facts at the scheduling (decide `decideDraft`): a card must never count
   // down to them. At the press the ✅ asks them itself.
@@ -551,7 +571,9 @@ export async function autoFactsFor(
     // The ONE fact read at `opts.at`: a caller that learns the due time only from these facts reads it again there.
     loop: await autoLoopFact(d, opts.at),
     // The customer complains or asks for a person in his own words (P3, complaint.ts) — the stored burst, read now.
-    complaint: complaintIn(await burstTexts(d)),
+    complaint: await complainsNow(d, openComplaint),
+    // …or his complaint stands with the pair, whatever he writes about now (stage 3a P5).
+    complaintOpen: openComplaint !== null,
     // His night setting, on the pool like every fact here — never inside the transaction that records the verdict.
     nightPrices: await readAgentNightPrices(),
     pressedToday: (await autoPressedToday(d.managerUserId, opts.now)) + queued.turns,

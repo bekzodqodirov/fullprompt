@@ -12,6 +12,7 @@ import {
   queueReply,
   replyAccountFor,
 } from './outbox';
+import { mayWithdrawReply, replyDoorOn } from './reply-door';
 import { excludeAndPurgeChat } from './chat-rules';
 import { addActivity } from './service';
 import { announceNote } from './internal-chat';
@@ -48,7 +49,8 @@ function revalidateChatSurfaces(clientId: string, path?: string | null): void {
  *
  * Two checks the screen also makes, repeated here because a screen is a view
  * and an action is a door:
- *  - the actor may only send through their OWN account (`replyAccountFor`);
+ *  - the actor sends through their OWN account, or — the AI's pair alone — through
+ *    the seat's, and only through the one the box was drawn for (`replyDoorOn`);
  *  - every rule in `telegram-send.ts` is re-applied inside `queueReply`,
  *    including the one that matters — never message somebody who has not
  *    written to us first.
@@ -89,7 +91,10 @@ export async function sendReplyAction(_prev: ReplyState, form: FormData): Promis
   // still have to reach the customer.
   const rawReply = String(form.get('replyToTgMessageId') ?? '');
   const replyToTgMessageId = /^[0-9]{1,18}$/.test(rawReply) ? BigInt(rawReply) : null;
-  const account = await replyAccountFor(clientId, who.id);
+  // Whose number the box was drawn for (judged L17). A value that is not an id is a forged post, never «my own».
+  const postedAccount = String(form.get('account') ?? '');
+  if (postedAccount && !UUID.test(postedAccount)) return { error: 'not_your_conversation' };
+  const account = await replyDoorOn(clientId, who.id, postedAccount || null);
   if (!account) return { error: 'not_your_conversation' };
 
   const meta = await requestMeta();
@@ -118,7 +123,9 @@ export async function cancelReplyAction(_prev: ReplyState, form: FormData): Prom
   const clientId = String(form.get('clientId') ?? '');
   // Same ownership rule: you may withdraw what would have gone out under your
   // own name, not somebody else's.
-  if (!(await replyAccountFor(clientId, who.id))) return { error: 'not_your_conversation' };
+  if (!UUID.test(id) || !UUID.test(clientId) || !(await mayWithdrawReply(id, clientId, who.id))) {
+    return { error: 'not_your_conversation' };
+  }
 
   const meta = await requestMeta();
   try {
@@ -154,7 +161,9 @@ export async function dismissFailedAction(
   }
   const id = String(form.get('id') ?? '');
   const clientId = String(form.get('clientId') ?? '');
-  if (!(await replyAccountFor(clientId, who.id))) return { error: 'not_your_conversation' };
+  if (!UUID.test(id) || !UUID.test(clientId) || !(await mayWithdrawReply(id, clientId, who.id))) {
+    return { error: 'not_your_conversation' };
+  }
 
   const meta = await requestMeta();
   try {

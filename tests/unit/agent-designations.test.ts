@@ -101,7 +101,9 @@ describe('nobody is named in code (design §11.2)', () => {
   // join the fence the day they exist.
   const FILES = ['designations.ts', 'signals.ts', 'big-cargo.ts', 'morning.ts', 'sample.ts', 'liveness.ts',
     // Stage 3a: the files that decide and record who a question goes to.
-    'routing.ts', 'routes.ts', 'case-sight.ts', 'inbox.ts', 'inbox-door.ts']
+    'routing.ts', 'routes.ts', 'case-sight.ts', 'inbox.ts', 'inbox-door.ts',
+    // …and who holds a chat, who hears a complaint (P5).
+    'takeover.ts', 'complaint-case.ts']
     .map((f) => join(AGENT, f))
     .filter((p) => existsSync(p));
   const names = demoFirstNames();

@@ -35,6 +35,8 @@ const DIRECT_SITES: Readonly<Record<string, { n: number; who: string }>> = {
   'morning.ts': { n: 1, who: 'the 08:40 line: its designated readers' },
   'sample.ts': { n: 1, who: 'the 20:10 sample: its designated readers' },
   'off-reminder.ts': { n: 1, who: 'the forced-off reminder: the designated pair' },
+  'takeover.ts': { n: 2, who: 'stage 3a P5: the one who took the chat with 🙋, alone — his hand-back card, and «AI davom ettirsinmi?» (one text, or none, per person)' },
+  'complaint-case.ts': { n: 1, who: 'stage 3a P5: a complaint rung again — `cardRecipients({ escalated: true })`, each copy in its own reader’s sight, on the claim’s transaction' },
   'signals.ts': { n: 1, who: 'a signal (big cargo …): its topic’s designated people' },
 };
 

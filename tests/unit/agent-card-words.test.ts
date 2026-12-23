@@ -194,7 +194,10 @@ describe('his own Telegram reply is not 🙋 (C6)', () => {
 
   it('the 🙋 press writes the hours the card promises — one constant (decide.ts)', () => {
     const src = readFileSync('src/modules/wms/agent/decide.ts', 'utf8');
-    expect(src).toContain('new Date(Date.now() + HUMAN_TAKEOVER_HOURS * 3_600_000)');
+    // DELIBERATE EDIT (stage 3a P5): the hours are counted from the press's one `now` — the take-over ledger's `until`
+    // and the chat's `human_until` are compared by its buttons, and two readings of the clock never agreed. The constant,
+    // which is what this test is about, stands.
+    expect(src).toContain('new Date(now.getTime() + HUMAN_TAKEOVER_HOURS * 3_600_000)');
   });
 });
 

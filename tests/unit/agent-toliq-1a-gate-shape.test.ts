@@ -70,6 +70,7 @@ function eligible(): AutoGateInput {
     now: NOON,
     loop: false,
     complaint: false,
+    complaintOpen: false,
     nightPrices: 'table',
     pressedToday: 0,
     budgetLeft: null,

@@ -11,6 +11,7 @@ import type { Ineligible } from './eligibility';
 import { INTERRUPTED_RUN_MS } from './jobs';
 import { AGENT_LIMITS } from './limits';
 import { agentPageReaders, agentPageUrl } from './signals';
+import { chatsHeldByPeople } from './takeover';
 
 /**
  * «AI sotuvchi javob bermayapti» (stage 1a §4.5, lead ruling R9 — `critic-guard.md` §D.1 made it the condition for
@@ -157,7 +158,11 @@ export async function unansweredLines(
        AND (n.client_id IS NOT NULL OR n.lead_id IS NOT NULL)
        AND n.sent_at <= ${window.to.toISOString()}::timestamptz`);
   const out: WaitingLine[] = [];
+  // A chat a person holds is his to answer, and so is one whose holder is being asked whether the AI may go on (stage
+  // 3a, P6-1): the alarm would name the AI for a silence it was told to keep. It ends the moment the chat comes back.
+  const held = rows.length > 0 ? await chatsHeldByPeople(holderId, now) : new Set<string>();
   for (const row of rows) {
+    if (held.has(row.peer_id)) continue;
     const sentAt = new Date(Number(row.sent_ms));
     if (window.workingHours && quietHour(sentAt)) continue;
     const run = row.outcome === null ? null : { outcome: row.outcome, error: row.error, createdAt: new Date(Number(row.run_ms)) };
