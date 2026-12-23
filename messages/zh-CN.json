@@ -780,6 +780,10 @@
       "agent_work_days": "工作日，格式为「1-6」：1 — 星期一 … 7 — 星期日。休息日的卡片立即发给负责人，副手则在下一个工作日收到；AI 每天都回复客户。在 /suhbatlar/ai 修改",
       "agent_turn_max_parts": "AI 一次回复最多发送几条消息（AI 正文、现成文本和等待消息一起计算）。1 至 3；1 — 始终一条消息。在 /suhbatlar/ai 修改",
       "agent_holding_on": "等待消息：AI 询问同事时，是否自动告诉客户正在确认、答案会写在这里（仅限已开启「自动发送」的工作号码；不承诺时间）。在 /suhbatlar/ai 修改",
+      "agent_guard_mode": "AI 回复检查器：old — 仅使用原有禁令；shadow — 仍由原有禁令决定，检查器在旁记录自己的结论。在“权限”页面修改。",
+      "agent_reviewer_tier": "普通回复由哪个模型检查：fast — 快且便宜，heavy — 更强。在“权限”页面修改。",
+      "agent_reviewer_strong_tier": "含价格的回复由哪个模型检查：fast 或 heavy。在“权限”页面修改。",
+      "agent_review_daily_limit": "检查器每天最多阅读多少条回复。0 — 不阅读。在“权限”页面修改。",
       "upsale_seller_pct": "销售获得加价的百分比（1–100）。修改后未支付的提成会重新计算，已支付的不变。",
       "upsale_seller_pct_from": "比例生效日期（YYYY-MM-DD）。此前的报价仍按 100%。留空表示适用于所有未支付的报价。"
     },
@@ -809,6 +813,7 @@
     "badValueNightPrices": "值无效 — 请填写 none、table 或 all。未保存任何内容。",
     "badValueBigCargo": "值无效 — 请填写 0 至 200 的整数（立方米）；0 表示不按体积提醒。未保存任何内容。",
     "badValueYesNo": "值无效 — 请填写 true 或 false。未保存任何内容。",
+    "badValueOwnPage": "该值在“权限”页面（对话 → AI）修改。",
     "badValueLiveness": "值无效 — 填 0（关闭）或 3 至 120 的整数（分钟）。未保存任何内容。",
     "badValueAviaDays": "值无效 — 请按「3-5」格式填写：1 至 60 天，前一个数较小。未保存任何内容。",
     "badValueSiteAi": "值无效 — 请填写 off 或 all。未保存任何内容。",

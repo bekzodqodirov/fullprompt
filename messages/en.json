@@ -780,6 +780,10 @@
       "agent_work_days": "Working days as «1-6»: 1 — Monday … 7 — Sunday. A card of a day off goes to the head at once and to the deputy on the next working day; the AI answers customers every day. Changed on /suhbatlar/ai",
       "agent_turn_max_parts": "At most how many messages the AI sends in one reply (the AI’s text, a ready text and the waiting message count together). 1 to 3; 1 — always one message. Changed on /suhbatlar/ai",
       "agent_holding_on": "Waiting message: whether the customer is sent «I’m checking this for you — I’ll write the answer here.» when the AI asks a colleague (only on a work number with «Sends by itself» on; no time is promised). Changed on /suhbatlar/ai",
+      "agent_guard_mode": "The AI’s reply checker: old — only the old bans work; shadow — the old bans decide and the checker writes its own verdict beside them. Changed on the «Rights» page.",
+      "agent_reviewer_tier": "Which model checks an ordinary reply: fast — quick and cheap, heavy — stronger. Changed on the «Rights» page.",
+      "agent_reviewer_strong_tier": "Which model checks a reply that states a price: fast or heavy. Changed on the «Rights» page.",
+      "agent_review_daily_limit": "At most how many replies a day the checker reads. 0 — none. Changed on the «Rights» page.",
       "upsale_seller_pct": "Percent of the upsale the seller gets (1–100). Changing it recomputes unpaid shares; paid ones are untouched.",
       "upsale_seller_pct_from": "Day the percent starts (YYYY-MM-DD). Offers made before it keep 100%. Empty = every unpaid offer."
     },
@@ -809,6 +813,7 @@
     "badValueNightPrices": "Invalid value — write none, table or all. Nothing was saved.",
     "badValueBigCargo": "Invalid value — a whole number 0 to 200 (cubic metres); 0 — no signal by volume. Nothing was saved.",
     "badValueYesNo": "Invalid value — write true or false. Nothing was saved.",
+    "badValueOwnPage": "This value is changed on the «Rights» page (Chats → AI).",
     "badValueLiveness": "Invalid value — 0 (off) or a whole number 3 to 120 (minutes). Nothing was saved.",
     "badValueAviaDays": "Invalid value — write it as «3-5»: 1 to 60 days, the first number the smaller. Nothing was saved.",
     "badValueSiteAi": "Invalid value — write off or all. Nothing was saved.",

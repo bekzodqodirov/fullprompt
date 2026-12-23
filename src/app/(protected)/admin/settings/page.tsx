@@ -74,6 +74,10 @@ const BAD_VALUE_TEXT: Partial<
   agent_work_days: 'badValueWorkDays',
   agent_turn_max_parts: 'badValueTurnParts',
   agent_holding_on: 'badValueYesNo',
+  agent_guard_mode: 'badValueOwnPage',
+  agent_reviewer_tier: 'badValueOwnPage',
+  agent_reviewer_strong_tier: 'badValueOwnPage',
+  agent_review_daily_limit: 'badValueOwnPage',
   upsale_seller_pct: 'badValuePercent',
   upsale_seller_pct_from: 'badValueDay',
 };

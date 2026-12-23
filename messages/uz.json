@@ -780,6 +780,10 @@
       "agent_work_days": "Ish kunlari, «1-6» ko‘rinishida: 1 — dushanba … 7 — yakshanba. Dam olish kuni kelgan karta rahbarga darhol boradi, o‘rinbosarga esa keyingi ish kunida; AI mijozlarga har kuni javob beradi. /suhbatlar/ai da o‘zgartiriladi",
       "agent_turn_max_parts": "AI bitta javobda ko‘pi bilan nechta xabar yuboradi (AI matni, tayyor matn va kutish xabari birga sanaladi). 1 dan 3 gacha; 1 — har doim bitta xabar. /suhbatlar/ai da o‘zgartiriladi",
       "agent_holding_on": "Kutish xabari: AI xodimdan so‘raganda mijozga «Savolingizni aniqlashtiryapman — javobini shu yerga yozaman.» o‘zi borsinmi (faqat «O‘zi yuborish» yoqilgan ish raqamida; vaqt va’da qilinmaydi). /suhbatlar/ai da o‘zgartiriladi",
+      "agent_guard_mode": "AI javob tekshiruvchisi: old — faqat eski taqiqlar ishlaydi; shadow — eski taqiqlar hal qiladi, tekshiruvchi esa yonida o‘z xulosasini yozib boradi. «Huquqlar» sahifasida o‘zgartiriladi.",
+      "agent_reviewer_tier": "Oddiy javobni qaysi model tekshiradi: fast — tez va arzon, heavy — kuchli. «Huquqlar» sahifasida o‘zgartiriladi.",
+      "agent_reviewer_strong_tier": "Narx aytilgan javobni qaysi model tekshiradi: fast yoki heavy. «Huquqlar» sahifasida o‘zgartiriladi.",
+      "agent_review_daily_limit": "Tekshiruvchi bir kunda ko‘pi bilan nechta javobni o‘qiydi. 0 — hech birini. «Huquqlar» sahifasida o‘zgartiriladi.",
       "upsale_seller_pct": "Sotuvchiga upsalening necha foizi beriladi (1–100). O‘zgartirilsa, to‘lanmagan ulushlar yangi foiz bilan hisoblanadi, to‘langanlariga tegilmaydi.",
       "upsale_seller_pct_from": "Foiz qaysi kundan boshlanadi (YYYY-MM-DD). Shu kundan oldin berilgan takliflar 100% bilan qoladi. Bo‘sh — hamma to‘lanmagan takliflarga."
     },
@@ -809,6 +813,7 @@
     "badValueNightPrices": "Qiymat noto‘g‘ri — none, table yoki all yozing. Hech narsa saqlanmadi.",
     "badValueBigCargo": "Qiymat noto‘g‘ri — 0 dan 200 gacha butun son yozing (kub); 0 — hajm bo‘yicha signal yo‘q. Hech narsa saqlanmadi.",
     "badValueYesNo": "Qiymat noto‘g‘ri — true yoki false yozing. Hech narsa saqlanmadi.",
+    "badValueOwnPage": "Bu qiymat «Huquqlar» sahifasida (Suhbatlar → AI) o‘zgartiriladi.",
     "badValueLiveness": "Qiymat noto‘g‘ri — 0 (o‘chiq) yoki 3 dan 120 gacha butun son yozing (daqiqa). Hech narsa saqlanmadi.",
     "badValueAviaDays": "Qiymat noto‘g‘ri — «3-5» ko‘rinishida yozing: 1 dan 60 gacha kun, birinchi son kichikroq. Hech narsa saqlanmadi.",
     "badValueSiteAi": "Qiymat noto‘g‘ri — off yoki all yozing. Hech narsa saqlanmadi.",
