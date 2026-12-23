@@ -373,6 +373,19 @@ Bu raundda migratsiya bor: **0136** — deploydan keyin son **137** bo‘ladi
 5. Sinov: CRM’da bitta lidni mavjud mijoz kodiga «Yutildi» qiling — «bu kodda lid
    bor» demasligi va yangi bitim ochishi kerak.
 
+## AI sotuvchi fayllarni o‘qiydi (2026-12-23, 0160) — tekshiruv tartibi
+
+Migratsiya **0160**: deploydan keyin son **161**. **tg-listen albatta qayta qurilsin.** O‘qish **o‘chiq** chiqadi.
+
+1. Yuqoridagi 1-4-qadamlar (zaxira, `git pull`, qurish, sanash), keyin:
+   `docker compose --profile telegram --profile https up -d --build`
+2. Sanang: `docker compose exec -T postgres psql -U gsr -d gsr -tAc 'select count(*) from drizzle.__drizzle_migrations'` → **161**.
+3. «Suhbatlar → AI sotuvchi → Sozlamalar → Fayllarni o‘qish»: «Mijoz yuborgan fayllarni AI o‘qisin» ni belgilang → «Saqlash».
+4. Boshqa raqamdan AI raqamiga bitta packing list yuboring. «Faylingizdan shunday o‘qidim…» kelishi kerak; «ha» deb yozing.
+5. Suhbatda fayl ostida «👁 packing list · …» chiqadi. Logda: `docker compose logs --since 10m app | grep agent-read`
+
+**O‘chirish:** 3-qadamdagi belgini olib tashlang — hammasi avvalgidek ishlaydi, hech narsa qaytarilmaydi.
+
 ## AI sotuvchi suhbatni yuritadi (2026-12-23, 0159) — tekshiruv tartibi
 
 Migratsiya: **0159**. Zavod reysining «Lenta»si (0158) hali deploy qilinmagan bo‘lsa, u ham shu safar birga keladi. Ikkala
@@ -407,16 +420,16 @@ docker compose exec -T postgres psql -U gsr -d gsr -c "UPDATE agent_outbox SET s
 
 0159 ni va uning jurnaldagi qatorini o‘chirmang: u faqat qo‘shadi, eski versiya uni ko‘rmaydi.
 
-## AI raqamining holati va zaxira (2026-12-23, 0160) — tekshiruv tartibi
+## AI raqamining holati va zaxira (2026-12-23, 0161) — tekshiruv tartibi
 
-Migratsiya: **0160**, son **161**; `/api/version` BUGUNGI vaqtni ko‘rsatsin. tg-listen ham qayta qurilsin (buyruq yuqoridagi bilan bir xil).
+Migratsiya: **0161**, son **162**; `/api/version` BUGUNGI vaqtni ko‘rsatsin. tg-listen ham qayta qurilsin (buyruq yuqoridagi bilan bir xil).
 
 1. «AI sotuvchi» → «Kim javob beradi»: «AI raqamining telefoni kimda» va «Zaxira telefoni kimda» qatorlarini to‘ldiring.
    Bo‘sh tursa, xabar rahbar va o‘rinbosarga boradi.
 2. «AI sotuvchi» → «Sozlamalar»: «Raqam holati» va «Zaxira raqam» ko‘rinishi kerak. Raqam soz bo‘lsa, holat tugmalari chiqmaydi.
 3. Zaxira raqam faqat kuzatiladi: AI undan yozmaydi va o‘tkazish tugmasi hali yo‘q.
 
-Orqaga qaytish xavfsiz: eski versiya bu jadvalni o‘qimaydi. 0160 ni va uning jurnaldagi qatorini o‘chirmang.
+Orqaga qaytish xavfsiz: eski versiya bu jadvalni o‘qimaydi. 0161 ni va uning jurnaldagi qatorini o‘chirmang.
 
 ## Fayllar darhol yuklanadi (2026-12-22, migratsiyasiz) — tekshiruv tartibi
 

@@ -11944,25 +11944,50 @@ The evening sample is drawn with its prices. The chat screens draw «Bekor qilis
 only for the account's own user. The pair's notices outlive a purged chat on the seat's account. Persian and Chinese holding
 sentences, the timer trigger, colleagues other than the pair, a code without a tap: later stages.
 
-## Stage 7 P3, P4 — the AI's number and its reserve (2026-12-23, migration 0160)
+1987. **What the AI never opens is one file** (`platform/files/unsafe.ts`; the owner, 2026-12-22: «exe filelarni
+ochmasin»): programs, archives, workbooks with macros — by the NAME before a byte is loaded and by the CONTENT after, so
+«invoys.pdf» that is a program is a program. The file is still kept and named to a person: refused at the download there
+would be no row and nobody would be told. A program is copied onto no VED job either (`calc-files.ts`).
 
-1987. **A number's state is a fact refined by a word, and the word expires with the fact.** Telegram tells the listener
+1988. **A stranger's workbook is weighed unpacked before ANY reader opens it** (`xlsxCellBytes`, everything but its
+pictures, 40 MB). `prepareFile` had that bound, and the exact table reader ran before `prepareFile`: a few kilobytes of zip
+could have taken the one process every screen shares. A guard inside the second reader does not guard the first.
+
+1989. **A machine's reading is nobody's figure until the customer types «ha»** (stage 2a). The block that shows it is code
+(`readbackBlock`), the yes is a closed list (`confirmVerdict`) plus «ha, narxi qancha?» — the commonest yes of all, which
+the closed list alone read as a question and asked again — and `saidText` is the one home of «what the customer said»,
+fenced by a count of every bare `.body` read under `agent/`. A «ha» after our next message, or as a caption under a new
+file, confirms nothing.
+
+1990. **A paper is read by its own job, and the run does not wait for it past 30 s**: «ko'rib chiqyapman» goes, the run's row
+says `refused/reading_wait`, and the reading's end wakes the same line. Two seams met 1b's code in the merge:
+`judgedThroughOf` must not count that row as judged (waiting-reply.ts), and a waiting line that stands on an OLDER message
+holds nothing — the pump ends it unsent, so the write says it again on the newest (holding.ts `waitHeld`).
+
+1991. **Stated, not built (2a).** No real model call and no real Telegram message was possible in the container: the first
+packing list after the deploy is the proof. Persian and Chinese chats get no block until their words are approved. A
+workbook that lies about its unpacked size in the zip directory is bounded by the unzip library alone. Voice (2b) waits for
+the trial on 25 real notes (critic-stt.md §4).
+
+## Stage 7 P3, P4 — the AI's number and its reserve (2026-12-23, migration 0161)
+
+1992. **A number's state is a fact refined by a word, and the word expires with the fact.** Telegram tells the listener
 that something is wrong and never until when: the last day is read by a person from @SpamBot. So `accountStateOf`
 (agent/account-state.ts, pure) starts from the pause (`tg_account_guard`) or the dead session and takes a person's word
 (`agent_accounts.state`) only when it was given AT OR AFTER the pause began — «Cheklangan» typed in May would otherwise
 describe the pause of September. `setAccountState` refuses a word about a number nothing is wrong with (`not_paused`),
 never pauses, clears or sends. `USER_DEACTIVATED` closes OUR number; `INPUT_USER_DEACTIVATED` is a customer who left.
 
-1988. **One message per person per trouble.** The pause's alarm carries the steps for the holder; `tellAccountState` adds
+1993. **One message per person per trouble.** The pause's alarm carries the steps for the holder; `tellAccountState` adds
 the people who hold the phone (`seat_phone`), the pair, and `reserve_phone` once the number is closed, MINUS those the
 alarm already reached. Two new designation topics, no person named in code; empty falls back to the pair (#1816's rule).
 
-1989. **No row means today's behaviour.** 0160 inserts nothing: a number with no `agent_accounts` row is the main one and
+1994. **No row means today's behaviour.** 0161 inserts nothing: a number with no `agent_accounts` row is the main one and
 its ramp counts from `agent_config.started_at`. One migration behind, the alarms print the old words and the panels are not
 drawn. `dailySendCeiling` takes `rampPerDay` as REQUIRED: a number that takes over has no thirty days of its own to
 average, so it carries a figure a person chose (1..80, 20 by default) for its own fourteen days.
 
-1990. **The move to the reserve is written, tested and CLOSED** (`SEVERAL_SEATS_READY = false`, agent/accounts.ts). A
+1995. **The move to the reserve is written, tested and CLOSED** (`SEVERAL_SEATS_READY = false`, agent/accounts.ts). A
 conversation belongs to the account it was held on, while the code that hands a customer over and the one that asks «may the
 machine touch this chat» read one seat: moved today, the AI would answer an old customer from a number he does not know.
 Stage 1c opens it with a test over an old chat and a new one. A unit fence refuses any caller in `src` that passes the
@@ -11970,5 +11995,5 @@ argument which opens it, and the page draws no button: it lists what stands befo
 The move writes the ramp's start first and the roles last, so one that dies half way leaves a slow number, never a fast one,
 and `readReserve` never offers the AI's own account as its reserve.
 
-1991. **Stated, not built**: `write_first_off_until` has no reader yet (nothing writes first before stage 8); carrying a
+1996. **Stated, not built**: `write_first_off_until` has no reader yet (nothing writes first before stage 8); carrying a
 chat's record, language and mute to the new number, `seatUserIds()`, and one bot message to old customers come with the move.

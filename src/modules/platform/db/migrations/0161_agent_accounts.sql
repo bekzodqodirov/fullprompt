@@ -1,4 +1,4 @@
--- 0160 — the AI's Telegram numbers (docs/ai-toliq/qurish/STAGE-7-9.md §A3, §A4.3, §A4.4): what a person knows about
+-- 0161 — the AI's Telegram numbers (docs/ai-toliq/qurish/STAGE-7-9.md §A3, §A4.3, §A4.4): what a person knows about
 -- a number that the system cannot read from Telegram (its limitation ends on such a day, it is frozen, it is gone),
 -- and which connected number is kept in RESERVE. Additive: one new table and nothing else, no row inserted — a
 -- missing row reads as «the main number, its ramp counted from agent_config.started_at», which is today's behaviour.

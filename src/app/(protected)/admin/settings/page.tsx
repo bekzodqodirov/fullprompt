@@ -41,6 +41,8 @@ const BAD_VALUE_TEXT: Partial<
     | 'badValueWorkHours'
     | 'badValueWorkDays'
     | 'badValueTurnParts'
+    | 'badValueReadLimit'
+    | 'badValueReadTier'
     | 'badValuePercent'
     | 'badValueDay'
   >
@@ -74,6 +76,11 @@ const BAD_VALUE_TEXT: Partial<
   agent_work_days: 'badValueWorkDays',
   agent_turn_max_parts: 'badValueTurnParts',
   agent_holding_on: 'badValueYesNo',
+  agent_read_files: 'badValueYesNo',
+  agent_read_daily_limit: 'badValueReadLimit',
+  agent_read_heavy_daily_limit: 'badValueReadLimit',
+  agent_read_chat_daily_limit: 'badValueReadLimit',
+  agent_read_first_tier: 'badValueReadTier',
   upsale_seller_pct: 'badValuePercent',
   upsale_seller_pct_from: 'badValueDay',
 };

@@ -33,7 +33,7 @@ import {
  */
 export const SEVERAL_SEATS_READY = false;
 
-/** 0160's own CHECK. */
+/** 0161's own CHECK. */
 export const RAMP_PER_DAY_MAX = 80;
 export const RAMP_PER_DAY_DEFAULT = 20;
 

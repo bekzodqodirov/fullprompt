@@ -101,7 +101,8 @@ import type { PauseKind } from '@/modules/wms/crm/telegram-guard';
 import { livenessStanding } from '@/modules/wms/agent/liveness';
 import { sampleUnmarkedToday } from '@/modules/wms/agent/sample';
 import { KimgaSection, SampleSection } from './signal-sections';
-import { HoldingForm, TurnPartsForm } from './signal-ui';
+import { HoldingForm, ReadSettingsForm, TurnPartsForm } from './signal-ui';
+import { readPanel } from '@/modules/wms/agent/read-store';
 import { readClientAiContact } from '@/modules/wms/agent/seat-contact';
 import { ClientContactToggle } from './client-contact';
 import { AccountStateSection, ReserveSection } from './account-section';
@@ -728,6 +729,8 @@ async function SettingsSection({
   // The nearest list dated AHEAD in the China column (stage 4 «Sana»): his ✅ for it now, so its first morning waits for nobody.
   const ahead = caps.ready ? await nextTariffPrevouch() : null;
   const aheadDay = ahead ? ahead.day.split('-').reverse().join('.') : '';
+  // Reading what customers send (stage 2a): drawn only where 0160 has landed.
+  const reading = await readPanel();
   const pct = (rate: number | null) => (rate === null ? '—' : `${Math.round(rate * 100)} %`);
   const holder = actor.id === config.ownerUserId;
   const proposal = config.styleGuideProposed?.trim() ?? '';
@@ -932,6 +935,18 @@ async function SettingsSection({
               </div>
             )}
           </div>
+        </section>
+      )}
+
+      {reading && (
+        <section className="card space-y-2" data-testid="agent-read">
+          <h2 className="section-title">{t('readTitle')}</h2>
+          <p className="text-xs text-ink-500">{t('readHint')}</p>
+          <Line
+            label={t('readToday')}
+            value={<span data-testid="agent-read-today">{t('readTodayValue', { day: reading.counts.day, heavy: reading.counts.heavy })}</span>}
+          />
+          <ReadSettingsForm current={reading.settings} editable={holder || superAdmin} />
         </section>
       )}
 

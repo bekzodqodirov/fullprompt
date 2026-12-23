@@ -16,7 +16,7 @@ type T = Awaited<ReturnType<typeof getTranslations<'agentAi'>>>;
 /** After this many days nobody can say the reserve's SIM is still paid (the operators take a silent number back). */
 const CHECK_EVERY_DAYS = 30;
 
-/** The state of the number the AI speaks from, and what a person has to do about it. Nothing before 0160's table. */
+/** The state of the number the AI speaks from, and what a person has to do about it. Nothing before 0161's table. */
 export async function AccountStateSection({
   t,
   holderId,
