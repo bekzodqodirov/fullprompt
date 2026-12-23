@@ -11637,6 +11637,16 @@ of databases, and driven in Docker through a real terminal: interrupted, killed,
 20:59:50 finished at 21:00:10, found 21:00 already past and slept until tomorrow. And a copied dump beside the project was
 inside the Docker build context: `COPY . .` put the company into the migrate image and the build cache (`.dockerignore`).
 
+1928. **The home's «Yuk» is what still has to be shipped from China, and nothing else.** The card's headline was the cubic
+metres of every warehouse, Tashkent and Andijan included. His words (2026-12-22): «xtoyda turgan hali yuklanmagan yuklarni kub
+va kilos korinsin toshkentdagilar yokida toshkentga kelayotganlar kerak emas», then every ⭐. `chinaShelf` splits China's
+shelf by the carton's own status: `waiting` is the figure (a carton RESERVED by a plan is still on the floor, 3.1 a),
+`loading` is a row of its own that is drawn only while a truck is being loaded (3.2 a), and the two together are
+`cargoPipeline().cn`, so /dashboard and the home cannot disagree. A warehouse's line keeps the physical figure, a carton
+being loaded included, because it opens that warehouse's stock list and must equal it; the «Mashinaga ortilmoqda» row is
+the difference. The fill list on the home is China's alone (3.3 a); /dashboard keeps every warehouse and the whole
+journey. China is `warehouses.country`, so a new hub joins by data.
+
 1930. **A machine's word is DERIVED, so it is keyed by what it is derived from.** The owner wants the tarkib's Chinese name
 translated, checked by the AI and confirmed by nobody (his 5.1, 2026-12-22). Nobody confirming it means nobody owns it, so
 `name_zh` is a function of the line's NAME: one call serves every lot of that name, a save that replaces the lines carries
