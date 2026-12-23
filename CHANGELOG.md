@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## 2026-12-22 — AI sotuvchi rasm, PDF va Excelni o'qiydi
+## 2026-12-23 — AI sotuvchi rasm, PDF va Excelni o'qiydi
 
 So'rovingiz: «ha ovozli habar rasim va filelarni oqishi menga muhuim. exe filelarni ochmasin».
 
