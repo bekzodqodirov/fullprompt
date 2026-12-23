@@ -11943,3 +11943,20 @@ answers only a newer line. At a cap of one message an hour a holding sentence ta
 The evening sample is drawn with its prices. The chat screens draw «Bekor qilish»
 only for the account's own user. The pair's notices outlive a purged chat on the seat's account. Persian and Chinese holding
 sentences, the timer trigger, colleagues other than the pair, a code without a tap: later stages.
+
+## «💳 To'lov» when the cargo is ready (2026-12-23; stage 6 P3, his 25 b; no migration)
+
+1987. **The amount is said once per truck, by one of two doors.** `client_notices` kind `ready_amount`, keyed by the truck
+(`wms/notices/ready-amount.ts`). The arrival push carries the line when the price is known, and writes the twin row
+`sent` BEFORE the arrival itself settles `sent`; the late door (`claimReadyAmount`, after `writeTruckCharges`' commit) asks
+for a `sent` arrival. So no moment exists at which both may speak. The gap the other way — a price written while an
+arrival WITHOUT the line is on its way — is closed by asking the late door again after the arrival has gone.
+1988. **Nothing is said while any of the client's cargo off that truck has no price** (`tripCoverageOn`). The plan said «the
+code owes → say it»: an old $50 beside unpriced cargo reads as its bill and uses up the one time. The amount is the whole
+blocking debt (`blockingDebtOf`: balance less live deferrals), because that is what the counter names.
+1989. **The late message waits ten minutes and a SKIPPED row may be claimed again** (the plan said DO NOTHING). A mistyped
+price is voided and re-written within minutes; the amount is read at send time, a voided one is skipped as
+`nothing_owed`, and the corrected price must still be heard. A row that spoke, or is on its way, is never touched.
+1990. **Stated, not built.** Only the truck-price doors open the late message: a price on the client's ledger, on a deal or
+moved onto the truck does not. Cargo that rides a second truck inside Uzbekistan can be told the amount per truck. The
+AI's number saying it to a customer with no linked bot (`ready_amount_seat`) waits for stage 3b.

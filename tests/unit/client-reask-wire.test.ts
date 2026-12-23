@@ -133,10 +133,14 @@ describe('0147’s columns stay SQL-only and are named where they are probed', (
     expect(held).toContain("eq(clientNotices.status, 'sending'),");
     const jobs = code('src/modules/wms/notices/arrival-jobs.ts');
     expect(jobs).toContain('const claimOf = (notice: NoticeRow): Date | null => (notice.kind === NOTICE_LOT_REASK ? notice.claimedAt : null);');
-    // Every settle and defer in the sweep passes it.
-    const sweep = jobs.slice(jobs.indexOf('export async function sendDueArrivalNotices('), jobs.indexOf('export async function registerClientNoticeWorker('));
+    // Every settle and defer passes it: the sweep's own, and the delivered one
+    // in `settleDelivered` just above it.
+    expect(jobs).toContain('async function settleDelivered(');
+    const sweep = jobs.slice(jobs.indexOf('async function settleDelivered('), jobs.indexOf('export async function registerClientNoticeWorker('));
     const settles = [...sweep.matchAll(/settleArrivalNotice\(([\s\S]*?)\)(?:\.catch|;)/g)].map((m) => m[1]!);
-    expect(settles.length).toBeGreaterThanOrEqual(6);
+    expect(settles.length).toBeGreaterThanOrEqual(5);
+    // Both ways a push reads as delivered go through the one helper.
+    expect(sweep.match(/await settleDelivered\(notice, delivery\);/g)).toHaveLength(2);
     for (const args of settles) expect(args).toContain('claimOf(notice)');
     expect(sweep).toContain('deferNotice(notice.id, delivery.retryAfter, delivery.detail, claimOf(notice))');
   });

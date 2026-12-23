@@ -283,7 +283,7 @@ describe('the price came after the arrival was told', () => {
     await sweep(client.id, truck.batchId, NOTICE_ARRIVED, chat);
 
     const wrong = await price(client.id, truck.batchId, 48000);
-    await voidTransaction(wrong.id, 'xato', ctx(), { mayPickTill: true });
+    await voidTransaction(wrong.id, 'xato', ctx(), { mayMoveTill: true });
     expect(await sweep(client.id, truck.batchId, NOTICE_READY_AMOUNT, chat)).toEqual([]);
     expect(await noticeOf(client.id, truck.batchId, NOTICE_READY_AMOUNT)).toMatchObject({ status: 'skipped' });
 

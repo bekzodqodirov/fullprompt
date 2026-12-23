@@ -1,5 +1,26 @@
 # CHANGELOG
 
+## 2026-12-23 — Yuk tayyor bo'lganda mijozga to'lov summasi aytiladi
+
+So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil»; javobingiz 25 b (2026-11-20).
+
+**Migratsiya yo'q**: deploydan keyin `/api/version` bugungi vaqtni ko'rsatishi kerak.
+
+**Hozir o'chiq.** Yoqish: Boshqaruv → Sozlamalar → `client_ready_amount`. Yoqmaguningizcha mijozlar xabari o'zgarmaydi.
+
+- Mijozning «yukingiz yetib keldi» xabari oxirida bir qator qo'shiladi: «💳 To'lov: $480 (GS777). To'lov Toshkentda, yukni
+  olishdan oldin.» Mijoz tilida: o'zbek, rus, ingliz.
+- Narx yuk kelgandan keyin qo'yilsa, summa narxdan 10 daqiqa keyin alohida bitta xabar bo'lib boradi. Shu 10 daqiqada
+  xato narxni bekor qilsangiz, mijoz uni ko'rmaydi.
+- **Bir mashina uchun bir marta.** Eslatib turilmaydi, ikkala xabar birga bormaydi.
+- Summa — mijoz kodining hamma to'lanmagan qarzi, muddat berilgan qismidan tashqari.
+- Shu mashinadagi yukining narxi hali qo'yilmagan mijozga hech narsa aytilmaydi: eski $50 qarz yangi yukning narxi bo'lib
+  ko'rinmasin.
+- Yukini olib ketgan mijozga keyin qo'yilgan narx haqida xabar bormaydi.
+
+Qilinmadi: Telegram botga ulanmagan mijozga summani AI sotuvchi aytishi (3b bosqichidan keyin); narx mashinada emas,
+mijoz hisobida yoki bitim orqali qo'yilsa, kechikkan xabar bormaydi.
+
 ## 2026-12-23 — AI sotuvchi suhbatni o'zi yuritadi (1b)
 
 So'rovingiz: «ai salesni davom ettir keyingi etaplariga otaver»; javoblaringiz: «14 c / Qolgani sening taklifing».

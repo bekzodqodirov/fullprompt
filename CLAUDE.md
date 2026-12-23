@@ -4261,6 +4261,12 @@ worst defects were sentences a customer meets on day one. TRAPS: a story that pr
 limits in #1986. DEPLOY: ledger 160, ONE start with tg-listen (`docs/UPDATE.md`), the pair filled on «Kim javob beradi»,
 `SESSION_SECRET` real, auto-messages off on the AI's phone.
 
+**Round — «💳 To'lov» when the cargo is ready (2026-12-23; DECISIONS #1987-#1990; NO migration; stage 6 P3 of the AI
+sotuvchi road, his 25 b).** Setting `client_ready_amount` ships OFF. `wms/notices/ready-amount.ts`: one message per truck,
+two doors never both — the arrival push's last line (twin row written in `beforeSettled`, before the arrival reads `sent`),
+or a `ready_amount` notice ten minutes after a truck price typed later. Silent while any of the client's cargo off that
+truck is unpriced, once collected, or with no linked chat. The rest of stage 6 waits for 3b.
+
 **Latest migration: 0159** (`agent_engine`, `when` …138; ledger must reach **160**). Before
 it: 0158 (`trip_notes`, `when` …137). Before
 it: 0157 (`batch_notes`, `when` …136). Before
