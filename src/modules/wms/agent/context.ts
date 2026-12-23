@@ -16,6 +16,7 @@ import {
 import { phoneSiblingClients } from '../client-cabinet/service';
 import { parseManualFacts } from '../calc/intake-manual';
 import { phoneFingerprint } from '../crm/peer-index';
+import { hideCardNumbers } from './colleague';
 import { normalizeDigits } from './digits';
 import { AGENT_LIMITS } from './limits';
 import { dominantScript, type AgentLocale, type ScriptName } from './locale';
@@ -531,7 +532,9 @@ export async function chatMessages(managerUserId: string, peerId: bigint): Promi
         id: r.id,
         tgMessageId: r.tgMessageId,
         direction: r.direction === 'out' ? 'out' : 'in',
-        body: chatForm(r.body ?? ''),
+        // A card number WE sent is no fact for the model (stage 3a, judged L8): it reads that it went, and the next
+        // one asks for it afresh from whoever keeps it. The customer's own lines are his words, as he wrote them.
+        body: r.direction === 'out' ? hideCardNumbers(chatForm(r.body ?? '')) : chatForm(r.body ?? ''),
         media: r.hasMedia ? (mediaOf(f?.contentType ?? null, f?.fileName ?? null) ?? 'other') : null,
         fileName: f?.fileName ?? null,
         sentAt: r.sentAt,

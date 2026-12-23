@@ -6,6 +6,7 @@ import { seesAllTg } from '../crm/conversations';
 import { caseCardText, caseNextFor, readCaseFacts, type CaseCardInput } from './case-card';
 import { personNames } from './card-reader';
 import type { CaseStatus } from './cases';
+import { lastFourOfCards } from './colleague';
 import { agentEngineReady } from './config';
 import { MASKED_PRICE, maskMoney } from './numbers';
 import { CLAIM_KIND_WORDS, NEXT_STEP_WORDS, storedClaims } from './record-text';
@@ -119,7 +120,7 @@ export async function webCases(viewer: WebViewer): Promise<{ cases: WebCase[]; t
         quotes: facts.quotes,
         link: null,
       }),
-      answer: c.status === 'answered' && c.answer ? (sight === 'none' ? maskMoney(c.answer, MASKED_PRICE) : c.answer) : null,
+      answer: c.status === 'answered' && c.answer ? lastFourOfCards(sight === 'none' ? maskMoney(c.answer, MASKED_PRICE) : c.answer) : null,
       answeredBy: c.answeredBy ? (names.get(c.answeredBy.toLowerCase()) ?? null) : null,
       chatHref: chatHrefOf({ clientId: facts.clientId, leadId: facts.leadId }),
       answerable: may && facts.status === 'open' && c.kind === 'question',

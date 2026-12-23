@@ -28,7 +28,7 @@ import {
   type RelayState,
   type ReopenOutcome,
 } from './cases';
-import { colleagueAnswerInstruction, goesVerbatim } from './colleague';
+import { lastFourOfCards, colleagueAnswerInstruction, goesVerbatim } from './colleague';
 import { COLLEAGUE_ANSWER_ENDED, COLLEAGUE_ANSWER_FAILED } from './colleague-words';
 import { agentEngineReady } from './config';
 import { chatIdentity, identityLabel } from './context';
@@ -192,7 +192,7 @@ async function tellCase(t: CaseTell, colleagueWords: string = COLLEAGUE_ANSWER_E
       const by = doerFor(t.answeredBy, { ...reader, names });
       const whose = by === 'you' ? 'javobingizni' : by.name ? `${by.name} bergan javobni` : 'berilgan javobni';
       const head = by === 'you' ? 'Javobingiz' : 'Berilgan javob';
-      return `✍️ AI ${whose} mijozga yetkazmadi — ${label}\nSabab: ${t.why}.\n${head}: «${priceWordsFor(sight, t.answer)}»\n${t.close}`;
+      return `✍️ AI ${whose} mijozga yetkazmadi — ${label}\nSabab: ${t.why}.\n${head}: «${lastFourOfCards(priceWordsFor(sight, t.answer))}»\n${t.close}`;
     };
     return await notifySeatCard({
       managerUserId: t.managerUserId,

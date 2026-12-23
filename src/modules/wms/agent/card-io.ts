@@ -12,6 +12,7 @@ import { destinationNote } from './calc-destination';
 import type { AutoCardState } from './auto-send';
 import { agentCardText, BLOCK_REMEDY, cardAsks, cardDrawsSend, cardExtra, cardTeaches, CardTooLong, digestBody, joinedBody, lessonRewritingNow, type CardInput } from './card';
 import { clock, doerFor, heldLine, LOST_WORDS_NOTE, lostWordsLine, personNames, placedLine, soleReader, type CardReader } from './card-reader';
+import { lastFourOfCards } from './colleague';
 import { AUTO_OFF_CANCEL, readAgentConfig } from './config';
 import { anchorAgeWords, anchorMaxAgeMsFor } from './anchor-clock';
 import { handOf, placedWords } from './hand';
@@ -926,7 +927,8 @@ export function renderDraftCardFull(
     ],
     // The turn as the press approves it (card `digestBody`): its parts with the separator between them — he sees
     // the split he approves (stage 1b P1); one part draws the body as it always was.
-    reply: digestBody(d),
+    // A card number is whole on the card he approves it from, and four digits on every redraw after (judged L8).
+    reply: live ? digestBody(d) : lastFourOfCards(digestBody(d)),
     gloss: d.finalBody ? null : d.glossUz,
     ledger: d.finalBody ? [] : (p.ledger ?? []),
     actions: actionLines(acts),

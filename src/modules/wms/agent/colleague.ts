@@ -25,7 +25,9 @@ export const CARD_SENT_WORDS = '(karta raqami yuborildi)';
 export type ColleagueTextRefusal = { code: 'colleague_money'; read: string } | { code: 'colleague_long' } | { code: 'verbatim_shape' };
 
 const NAME = String.raw`[\p{L}][\p{L}'’‘ʻʼ\x60.\-]*(?:[ \t]+[\p{L}][\p{L}'’‘ʻʼ\x60.\-]*){0,3}`;
-const PAN = String.raw`\d(?:[ \t-]?\d){15,18}`;
+// Printed in fours, whatever stands between them: a loose «sixteen digits with spaces» read a density list
+// («100 150 200 250 300 350») as a card and hid our own tariff from the model's window.
+const PAN = String.raw`\d{4}[ \t-]?\d{4}[ \t-]?\d{4}[ \t-]?\d{4}(?:[ \t-]?\d{1,3})?`;
 const CARD_SHAPE = new RegExp(String.raw`^(?:${NAME}[\s,:—–-]+)?${PAN}(?:[\s,:—–-]+${NAME})?$`, 'u');
 
 /**
@@ -36,7 +38,7 @@ export function cardShape(text: string): boolean {
   return CARD_SHAPE.test(normalizeDigits(text).trim());
 }
 
-const PAN_ANYWHERE = /(?<!\d)\d(?:[ \t-]?\d){15,18}(?!\d)/gu;
+const PAN_ANYWHERE = new RegExp(String.raw`(?<!\d)${PAN}(?!\d)`, 'gu');
 
 /** A card number in OUR line, for the model's window and every list: the fact that it went, never the number. */
 export function hideCardNumbers(text: string): string {

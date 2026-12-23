@@ -3,6 +3,7 @@ import { writeAudit, type AuditContext } from '../../platform/audit/service';
 import { db } from '../../platform/db/client';
 import { agentOutbox } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
+import { lastFourOfCards } from './colleague';
 import { agentTablesReady } from './config';
 import { cancelDraftRows, CANCELLED_BY_HOLDER, partNoSql, promisedHour } from './outbox-parts';
 import { maySpeakForSeat } from './speakers';
@@ -145,7 +146,7 @@ export async function waitingAgentReplies(
         id: r.id,
         draftId: r.draftId,
         managerUserId: r.managerUserId,
-        body: r.body,
+        body: lastFourOfCards(r.body),
         status: r.status === 'sending' ? 'sending' : r.status === 'parked' ? 'parked' : 'agent',
         nextStepAt: r.status === 'parked' ? head.nextStepAt : r.nextStepAt,
         promised: promisedHour(r.status === 'parked' ? head : r) !== null,

@@ -7,6 +7,7 @@ import { actorGrants } from '../../platform/rbac/authorize';
 import { clipText } from '../../platform/telegram/format';
 import { addDays, calendarDaysBetween, tashkentDay, tashkentDayStart } from '../../platform/time/tashkent';
 import { autoFeedback, mayArmAuto } from './auto-send';
+import { lastFourOfCards } from './colleague';
 import { agentToliq1aReady, readAgentConfig, type AgentConfig } from './config';
 import { designated } from './designations';
 import { askedLineSql, turnPartSentSql, turnTextSql } from './outbox-parts';
@@ -26,6 +27,8 @@ import { chatHrefOf, draftsSeenBy, type WebViewer } from './web-page';
 
 /** At most this many a sample (his 9 a, «10 tasini»). */
 export const SAMPLE_SIZE = 10;
+/** The most one evening can hold when colleagues' answers alone fill it — a bound on the read, never a cap he set. */
+const SAMPLE_PLACES_MAX = 100;
 
 /** Daily for the first month, then weekly (his 9 a). */
 export const SAMPLE_DAILY_DAYS = 30;
@@ -95,24 +98,33 @@ const TAYYOR_MATN = sql`(${agentDrafts}.policy->>'system') IS NOT NULL`;
  * money first, then the lowest stored confidence (an unknown one first), then a hash of (day, id): fair, and the same
  * on a re-read. Returns how many it drew. One migration behind 0151: none.
  */
-export async function drawSample(day: string, cadence: SampleCadence): Promise<number> {
+/** An answer a COLLEAGUE gave, carried by the machine with nobody's ✅ (stage 3a P2): the evening's net is its only reader. */
+const COLLEAGUE_RELAY = sql`(${agentDrafts}.policy->'fromAnswer'->'colleague') IS NOT NULL`;
+
+/**
+ * …and every one of them is in that evening's sample (his 2 a, «nazoratda» = named that evening): first, over the ten
+ * places when they are more, and on an evening the weekly sample does not fall on they are drawn by themselves
+ * (`relaysOnly`) — a wrong word a clerk gave would otherwise be read a week later, or never.
+ */
+export async function drawSample(day: string, cadence: SampleCadence, opts: { relaysOnly?: boolean } = {}): Promise<number> {
   if (!(await agentToliq1aReady())) return 0;
   const { from, to } = sampleSpan(day, cadence);
   return db.transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`agent_samples:${day}`}))`);
     const [already] = await tx.select({ n: sql<number>`count(*)::int` }).from(agentSamples).where(eq(agentSamples.day, day));
     if (Number(already?.n ?? 0) > 0) return 0;
-    const picked = await tx.execute<{ id: string; manager_user_id: string; peer_id: string }>(sql`
-      SELECT ${agentDrafts}.id::text AS id, ${agentDrafts}.manager_user_id::text AS manager_user_id, ${agentDrafts}.peer_id::text AS peer_id
+    const picked = await tx.execute<{ id: string; manager_user_id: string; peer_id: string; colleague: boolean }>(sql`
+      SELECT ${COLLEAGUE_RELAY} AS colleague, ${agentDrafts}.id::text AS id, ${agentDrafts}.manager_user_id::text AS manager_user_id, ${agentDrafts}.peer_id::text AS peer_id
         FROM agent_auto_verdicts v
         JOIN ${agentDrafts} ON ${agentDrafts}.id = v.draft_id
        WHERE v.state = 'pressed' AND ${turnPartSentSql(sql.raw('v.draft_id'))}
          AND v.pressed_at >= ${from.toISOString()}::timestamptz AND v.pressed_at < ${to.toISOString()}::timestamptz
          AND NOT EXISTS (SELECT 1 FROM agent_samples s WHERE s.draft_id = v.draft_id)
          AND NOT ${TAYYOR_MATN}
-       ORDER BY ${MONEY_REPLY} DESC, ${agentDrafts}.confidence ASC NULLS FIRST, md5(${day} || ${agentDrafts}.id::text)
-       LIMIT ${SAMPLE_SIZE}`);
-    const rows = [...picked];
+         ${opts.relaysOnly ? sql`AND ${COLLEAGUE_RELAY}` : sql``}
+       ORDER BY ${COLLEAGUE_RELAY} DESC, ${MONEY_REPLY} DESC, ${agentDrafts}.confidence ASC NULLS FIRST, md5(${day} || ${agentDrafts}.id::text)
+       LIMIT ${SAMPLE_PLACES_MAX}`);
+    const rows = [...picked].filter((r, i) => i < SAMPLE_SIZE || r.colleague === true);
     if (rows.length === 0) return 0;
     await tx.insert(agentSamples).values(
       rows.map((r, i) => ({ day, draftId: r.id, managerUserId: r.manager_user_id, peerId: BigInt(r.peer_id), pos: i + 1 })),
@@ -148,9 +160,9 @@ export async function sendSample(now: Date = new Date()): Promise<number> {
   if (!config?.ownerUserId) return 0;
   const today = tashkentDay(now);
   const [first] = await db.select({ day: sql<string | null>`min(${agentSamples.day})::text` }).from(agentSamples);
-  const cadence = sampleDue(today, first?.day ?? null);
-  if (!cadence) return 0;
-  const drawn = await drawSample(today, cadence);
+  const due = sampleDue(today, first?.day ?? null);
+  const cadence = due ?? 'daily';
+  const drawn = await drawSample(today, cadence, { relaysOnly: due === null });
   if (drawn === 0) return 0;
   await tellSample(config, drawn, cadence);
   logger.info({ day: today, drawn, cadence }, '[agent] evening sample');
@@ -292,7 +304,8 @@ export async function sampleView(viewer: WebViewer & { roles: readonly string[] 
       draftId: r.s.draftId,
       pos: r.s.pos,
       customer: clipText((r.customer ?? '').trim() || '—', 500),
-      reply: (r.reply ?? r.d.finalBody ?? r.d.proposedBody ?? '').trim(),
+      // A card number is read by its last four (judged L8): enough to tell WHICH card went.
+      reply: lastFourOfCards((r.reply ?? r.d.finalBody ?? r.d.proposedBody ?? '').trim()),
       // The card's 👎 is this row's «xato» too — drawn as marked, with no 👍 to contradict it.
       mark: r.s.mark === 'good' || r.s.mark === 'bad' ? r.s.mark : r.cardBad ? 'bad' : null,
       mayMark: marks.get(r.s.managerUserId) === true,
