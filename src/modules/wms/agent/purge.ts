@@ -7,6 +7,7 @@ import {
   agentCalcLinks,
   agentCases,
   agentConversationRecord,
+  agentQuotes,
   agentConversations,
   agentDrafts,
   agentOutbox,
@@ -25,7 +26,7 @@ import { keyboardOf } from '../../platform/notifications/staff-html';
 import { h } from '../../platform/telegram/format';
 import { editText } from '../../platform/telegram/send';
 import { buttonsFor } from '../../platform/telegram/staff-bot';
-import { agentAutoReady, agentEngineReady, agentTablesReady, agentToliq1aReady } from './config';
+import { agentAutoReady, agentEngineReady, agentQuotesReady, agentTablesReady, agentToliq1aReady } from './config';
 
 /**
  * Every agent row of one chat, removed (review leak-9) — called by
@@ -54,6 +55,8 @@ export const PURGED_TABLES = [
   'agent_cases',
   'agent_acts',
   'agent_conversation_record',
+  // 0160: what this chat was told as a price. The card keeps the figure it already carries.
+  'agent_quotes',
 ] as const;
 
 /** What a purged chat's card says instead of what it quoted. */
@@ -179,6 +182,7 @@ export async function purgeAgentChat(managerUserId: string, peerId: bigint): Pro
   const toliqReady = await agentToliq1aReady();
   // 0159's three chat-keyed tables, the same way and for the same reason.
   const engineReady = await agentEngineReady();
+  const quotesReady = await agentQuotesReady();
   const out = await db.transaction(async (tx) => {
     const drafts = await tx
       .select({ id: agentDrafts.id })
@@ -259,6 +263,9 @@ export async function purgeAgentChat(managerUserId: string, peerId: bigint): Pro
       await tx
         .delete(agentConversationRecord)
         .where(and(eq(agentConversationRecord.managerUserId, managerUserId), eq(agentConversationRecord.peerId, peerId)));
+    }
+    if (quotesReady) {
+      await tx.delete(agentQuotes).where(and(eq(agentQuotes.managerUserId, managerUserId), eq(agentQuotes.peerId, peerId)));
     }
     if (ids.length > 0) await tx.delete(agentDrafts).where(inArray(agentDrafts.id, ids));
     await tx.delete(agentRuns).where(and(eq(agentRuns.managerUserId, managerUserId), eq(agentRuns.peerId, peerId)));

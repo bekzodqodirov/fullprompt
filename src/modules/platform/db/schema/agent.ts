@@ -920,6 +920,61 @@ export const agentActs = pgTable(
 );
 
 /**
+ * What the AI told a customer as a price (0160, stage 4): one row per figure per reply. ONE home — `agent/quotes.ts`
+ * writes and reads it. The card pair is both or neither: a price told where no single card stands is remembered by the
+ * chat. The once-index (draft, kind, request, total) is an EXPRESSION index and lives in the migration alone.
+ */
+export const agentQuotes = pgTable(
+  'agent_quotes',
+  {
+    id: uuid('id')
+      .primaryKey()
+      .$defaultFn(() => uuidv7()),
+    managerUserId: uuid('manager_user_id')
+      .notNull()
+      .references(() => users.id),
+    peerId: bigint('peer_id', { mode: 'bigint' }).notNull(),
+    draftId: uuid('draft_id').references(() => agentDrafts.id, { onDelete: 'set null' }),
+    outboxId: uuid('outbox_id'),
+    kind: text('kind').$type<'table' | 'avia' | 'calc' | 'owner'>().notNull(),
+    entityType: text('entity_type').$type<'lead' | 'deal'>(),
+    entityId: uuid('entity_id'),
+    requestId: uuid('request_id'),
+    offerId: uuid('offer_id').references(() => calcOffers.id, { onDelete: 'set null' }),
+    totalUsd: numeric('total_usd', { precision: 14, scale: 2 }).notNull(),
+    rateUsd: numeric('rate_usd', { precision: 14, scale: 4 }),
+    unit: text('unit').$type<'m3' | 'kg'>(),
+    kg: numeric('kg', { precision: 12, scale: 3 }),
+    m3: numeric('m3', { precision: 12, scale: 4 }),
+    zone: text('zone'),
+    originPlace: text('origin_place'),
+    toldAt: timestamp('told_at', { withTimezone: true }).notNull(),
+    validUntil: timestamp('valid_until', { withTimezone: true }).notNull(),
+    status: text('status').$type<'told' | 'superseded' | 'honoured' | 'corrected' | 'withdrawn'>().notNull().default('told'),
+    supersedesId: uuid('supersedes_id'),
+    cardWritten: boolean('card_written').notNull().default(false),
+    /** Why the price is not on the card, in the card's own words — null when it is, or nobody asked yet. */
+    cardSkip: text('card_skip'),
+    carrier: text('carrier').$type<'seat' | 'bot'>().notNull().default('seat'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('agent_quotes_kind_check', sql`${t.kind} IN ('table', 'avia', 'calc', 'owner')`),
+    check(
+      'agent_quotes_entity_check',
+      sql`(${t.entityType} IS NULL) = (${t.entityId} IS NULL) AND (${t.entityType} IS NULL OR ${t.entityType} IN ('lead', 'deal'))`,
+    ),
+    check('agent_quotes_total_check', sql`${t.totalUsd} > 0 AND ${t.totalUsd} <> 'NaN'::numeric`),
+    check('agent_quotes_unit_check', sql`${t.unit} IS NULL OR ${t.unit} IN ('m3', 'kg')`),
+    check('agent_quotes_status_check', sql`${t.status} IN ('told', 'superseded', 'honoured', 'corrected', 'withdrawn')`),
+    check('agent_quotes_carrier_check', sql`${t.carrier} IN ('seat', 'bot')`),
+    index('agent_quotes_chat_idx').on(t.managerUserId, t.peerId, t.toldAt),
+    index('agent_quotes_card_idx').on(t.entityType, t.entityId).where(sql`${t.entityId} IS NOT NULL`),
+    index('agent_quotes_request_idx').on(t.requestId).where(sql`${t.requestId} IS NOT NULL`),
+  ],
+);
+
+/**
  * THE rights table of every stage (0159): what one act — or, from 3b, one right that is no act — may do alone, in four
  * positions (`ozi` O'zi · `nazoratda` Nazoratda · `sorab` So'rab · `odam` Faqat odam). Ships EMPTY: a missing row reads
  * `odam`, today's behaviour. A stored key is never renamed. ONE writer (`agent/acts.ts` `setActionRight`), audited.
