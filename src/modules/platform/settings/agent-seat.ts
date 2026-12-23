@@ -20,7 +20,7 @@ export const AGENT_SEAT_KEY = 'agent_seat_user_id';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
 /** The designated seat's user id, or null — none named, or a stored value that is no user id (fails closed). */
-export async function agentSeatUserId(handle: Db | Tx = db): Promise<string | null> {
+export async function agentSeatUserId(handle: Pick<Db, 'execute'> = db): Promise<string | null> {
   const rows = (await handle.execute(sql`
     SELECT value #>> '{}' AS v FROM settings WHERE key = ${AGENT_SEAT_KEY}
   `)) as unknown as { v: string | null }[];

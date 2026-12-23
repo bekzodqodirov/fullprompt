@@ -49,6 +49,8 @@ export const GATE_SIDE = {
   right_asks: 'circumstance',
   // A price from Horgos waits for a person whatever its words are (stage 4 P1).
   west_price: 'data',
+  // A price from Horgos waits for a person whatever its words are (stage 4 P1).
+  west_price: 'data',
   status_unbacked: 'data',
   language: 'words',
   ready_text_unapproved: 'data',

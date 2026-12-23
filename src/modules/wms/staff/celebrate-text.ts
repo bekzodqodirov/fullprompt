@@ -25,6 +25,11 @@ export interface Hero {
  * it as a mention only to someone who has contacted the bot, which is exactly
  * what a linked staff chat is. Anybody else gets their name in bold.
  */
+/** The name the AI's row wears where the company owns its clients (the group's posts are Uzbek). */
+/** The AI as the hero of a post whose client is the company's: a name, never a mention, never a GIF (Q7). */
+export const SEAT_HERO: Hero = { name: '🤖 AI sotuvchi', telegramUserId: null };
+export const COMPANY_SEAT_NAME = '🤖 AI (kompaniya)';
+
 export function heroHtml(hero: Hero): string {
   const name = b(h(hero.name));
   return hero.telegramUserId ? a(`tg://user?id=${hero.telegramUserId}`, name) : name;

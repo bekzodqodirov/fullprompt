@@ -386,6 +386,17 @@ export const SETTING_DEFAULTS = {
   agent_reviewer_strong_tier: 'heavy' as 'fast' | 'heavy',
   /** At most this many replies a Tashkent day are read by the checker. 0 = none — a bill's cap fails closed. */
   agent_review_daily_limit: 600,
+  /**
+   * Whose a client the AI won is (his 31 c, stage 5 P5 «Egalik»): `seller` — the seat is a seller like any other, as
+   * today; `company` — the seat stays the client's seller and the prixod's stamp, and the PAY and the RANKING leave it
+   * out; `handover` — `company`, and at the first confirmed prixod a named person becomes the client's seller. Ships
+   * `seller`: nothing moves until the super_admin chooses. Read through `wms/staff/seat-mode.ts` and nowhere else.
+   */
+  agent_won_ownership: 'seller' as 'seller' | 'company' | 'handover',
+  /** «Katta mijoz»: an AI-owned client whose stamped cargo this month reaches this many m³ is ASKED about; 0 = never by volume. */
+  agent_big_customer_m3_month: 0,
+  /** Stage 9 (C11 Q1): the seat's KPI is payable as today (`pay`), or counted and shown but never payable (`shown`). */
+  agent_seat_pay: 'pay' as 'pay' | 'shown',
   costing_base_currency: 'USD',
   client_code_prefix: 'GS',
   /**
@@ -558,6 +569,10 @@ export const SETTING_VALIDATORS: Partial<Record<SettingKey, (raw: string) => boo
   agent_reviewer_tier: (raw) => (REVIEWER_TIERS as readonly string[]).includes(raw),
   agent_reviewer_strong_tier: (raw) => (REVIEWER_TIERS as readonly string[]).includes(raw),
   agent_review_daily_limit: (raw) => wholeIn(raw, 0, REVIEW_DAILY_MAX),
+  // Stage 5 P5 + stage 9 P3: whose the AI's clients are, and whether its KPI is payable (`wms/staff/seat-mode.ts`).
+  agent_won_ownership: (raw) => (AGENT_OWNERSHIP_MODES as readonly string[]).includes(raw),
+  agent_big_customer_m3_month: (raw) => wholeIn(raw, 0, AGENT_BIG_CUSTOMER_M3_MAX),
+  agent_seat_pay: (raw) => (AGENT_SEAT_PAY as readonly string[]).includes(raw),
 };
 
 /**
@@ -604,6 +619,10 @@ export const OWN_DOOR_KEYS = {
   agent_reviewer_tier: 'agentAi',
   agent_reviewer_strong_tier: 'agentAi',
   agent_review_daily_limit: 'agentAi',
+  // Stage 5 P5 + stage 9 P3: «AI mijozlari kimniki».
+  agent_won_ownership: 'agentAi',
+  agent_big_customer_m3_month: 'agentAi',
+  agent_seat_pay: 'agentAi',
 } as const satisfies Partial<Record<SettingKey, 'agentAi' | 'crmSettings' | 'taqsimot'>>;
 
 export type OwnDoorKey = keyof typeof OWN_DOOR_KEYS;
@@ -757,6 +776,14 @@ export async function aviaDays(): Promise<AviaDays> {
   const raw = await getSetting('agent_avia_days');
   return aviaDaysRange(String(raw)) ?? AVIA_DAYS_DEFAULT;
 }
+
+/** Whose a client the AI won is (`agent_won_ownership`). */
+export const AGENT_OWNERSHIP_MODES = ['seller', 'company', 'handover'] as const;
+export type AgentOwnershipMode = (typeof AGENT_OWNERSHIP_MODES)[number];
+/** Is the seat's KPI payable (`agent_seat_pay`). */
+export const AGENT_SEAT_PAY = ['pay', 'shown'] as const;
+/** `agent_big_customer_m3_month`'s ceiling — a truck holds ~120 m³, so ten thousand is «never» typed as a number. */
+export const AGENT_BIG_CUSTOMER_M3_MAX = 10_000;
 
 /**
  * Stage 1b's bounds (STAGE-1B-1C.md §3.4), ONE home like 1a's: the shapes above and the words that name them read

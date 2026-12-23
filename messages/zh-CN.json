@@ -794,7 +794,10 @@
       "agent_guard_mode": "AI 回复检查器：old — 仅使用原有禁令；shadow — 仍由原有禁令决定，检查器在旁记录自己的结论。在“权限”页面修改。",
       "agent_reviewer_tier": "普通回复由哪个模型检查：fast — 快且便宜，heavy — 更强。在“权限”页面修改。",
       "agent_reviewer_strong_tier": "含价格的回复由哪个模型检查：fast 或 heavy。在“权限”页面修改。",
-      "agent_review_daily_limit": "检查器每天最多阅读多少条回复。0 — 不阅读。在“权限”页面修改。"
+      "agent_review_daily_limit": "检查器每天最多阅读多少条回复。0 — 不阅读。在“权限”页面修改。",
+      "agent_won_ownership": "AI 带来的客户归谁：seller — AI 视同普通销售；company — 归公司（不计 KPI、排名和发放）；handover — 归公司，首次收货后转给指定员工。在 /suhbatlar/ai/egalik 修改",
+      "agent_big_customer_m3_month": "大客户：AI 客户当月货量达到该立方数或发整车时，会询问是否转给员工；0 — 从不询问。范围 0 至 10000。在 /suhbatlar/ai/egalik 修改",
+      "agent_seat_pay": "AI 岗位的 KPI：pay — 与其他销售一样发放；shown — 计算并显示，但不发放。在 /suhbatlar/ai/egalik 修改"
     },
     "driverApp": "司机应用",
     "callsApp": "通话应用",
@@ -836,7 +839,10 @@
     "badValueReadLimit": "数值不正确 — 请输入整数。未保存任何内容。",
     "badValuePercent": "请输入 1 到 100 的整数，例如 50。",
     "badValueDay": "请按 YYYY-MM-DD 输入日期，或留空。",
-    "badValueOwnPage": "该值在“权限”页面（对话 → AI）修改。"
+    "badValueOwnPage": "该值在“权限”页面（对话 → AI）修改。",
+    "badValueOwnership": "值无效 — 请填写 seller、company 或 handover。未保存任何内容。",
+    "badValueBigCustomer": "值无效 — 请填写 0 至 10000 的整数（每月立方米）；0 表示不询问。未保存任何内容。",
+    "badValueSeatPay": "值无效 — 请填写 pay 或 shown。未保存任何内容。"
   },
   "audit": {
     "title": "审计日志",
@@ -6049,7 +6055,8 @@
       "already_login": "该员工已经可以登录",
       "no_login_row": "该员工没有登录——需先由管理员在「管理 → 员工」中「开通登录」",
       "inactive_person": "该员工已停用——请先「重新启用」",
-      "super_admin_locked": "只有超级管理员可以授予或撤销超级管理员角色"
+      "super_admin_locked": "只有超级管理员可以授予或撤销超级管理员角色",
+      "not_payable": "这是 AI 岗位 — 其 KPI 不发放"
     },
     "table": {
       "title": "KPI表",
@@ -6103,7 +6110,11 @@
     "salaryInactive": "已标记为离职——不能设置新工资。如已回来，请点击上方的「重新启用」。",
     "salaryInactiveLogin": "已标记为离职——不能设置新工资。如已回来，由管理员在「管理 → 员工」中重新启用。",
     "ftlLine": "FTL：{m3} 立方 · {n} 张收货单 — 不计入 KPI",
-    "whichCargo": "哪些货物"
+    "whichCargo": "哪些货物",
+    "seat": "🤖 AI 岗位",
+    "seatShown": "KPI 已计算：{amount} — AI 岗位，不发放",
+    "seatShownOpen": "KPI 只计算和显示，不发放（AI 席位）",
+    "seatCompany": "AI 带来的货归公司：不计 KPI，不进排名"
   },
   "calcSheet": {
     "group": "分组",
@@ -6843,7 +6854,8 @@
     "goalProgress": "🎯 团队目标：{done} / {goal} 立方",
     "footnote": "收货单可能补录日期，因此数字可能略有变化。",
     "ftlTitle": "FTL — 整车（不计分）",
-    "emptyLtl": "还没有人带来拼车（LTL）货物。"
+    "emptyLtl": "还没有人带来拼车（LTL）货物。",
+    "seat": "🤖 AI（公司）— {kub} 方 · {kg} 公斤 · {n} 次收货，不计入排名"
   },
   "ftl": {
     "label": "货物类型",
@@ -7213,7 +7225,9 @@
       "bad_ramp": "请输入 1 到 {max} 的整数。",
       "right_unknown": "找不到该操作，请刷新页面。",
       "right_fixed": "此权限不可更改。",
-      "right_not_allowed": "该操作没有此选项。"
+      "right_not_allowed": "该操作没有此选项。",
+      "bad_ownership": "请选择一个选项。",
+      "bad_big_customer": "请输入整数 — 0 至 {max}（立方米）。"
     },
     "sendNow": "立即发送",
     "autoStop": "暂停",
@@ -7328,13 +7342,17 @@
       "supervisor": "负责人和副手",
       "big_cargo": "大货提醒",
       "seat_phone": "AI 号码的 SIM 卡和手机由谁保管",
-      "reserve_phone": "备用号码的 SIM 卡和手机由谁保管"
+      "reserve_phone": "备用号码的 SIM 卡和手机由谁保管",
+      "handover_seller": "AI 的客户转给谁",
+      "big_customer": "大客户转给谁"
     },
     "topicHint": {
       "supervisor": "他们会收到早间报告、每日检查和「AI 未回复」提醒。第一位是负责人，第二位是副手。",
       "big_cargo": "客户提到大货（超过设置的立方数或「整车」）时通知他们 — 不含客户原话。",
       "seat_phone": "如果 Telegram 限制该号码或会话中断，也会通知此人该怎么做。",
-      "reserve_phone": "备用号码的 SIM 卡和手机在谁那里。"
+      "reserve_phone": "备用号码的 SIM 卡和手机在谁那里。",
+      "handover_seller": "当“AI 的客户归谁”选择“转给员工”时，AI 带来的客户在首批货物到仓后，轮流转给其中一人。",
+      "big_customer": "AI 的客户变成大客户时，会询问负责人是否转给名单中的第一位。"
     },
     "kimgaHint": "为每个主题按顺序选择员工 — 先选的排第一。若未选任何人，消息发给下方列出的人。",
     "kimgaUnset": "未指定 — 当前：{names}（{source}）",
@@ -7557,6 +7575,67 @@
       "fast": "快速、便宜",
       "heavy": "更强、更贵"
     },
+    "korsatkich": {
+      "open": "📊 AI 指标",
+      "title": "AI 指标",
+      "subtitle": "AI 作为员工做了什么、结果如何、花费多少",
+      "period": "时间段",
+      "davr": {
+        "bu-hafta": "本周",
+        "otgan-hafta": "上周",
+        "bu-oy": "本月",
+        "otgan-oy": "上月"
+      },
+      "days": "{from} – {to}",
+      "silent": "此期间 AI 尚未给任何人发消息，没有可衡量的数据。",
+      "noSeat": "尚未为 AI 选择席位。线索和货物不会记在 AI 名下，因此此处不显示。",
+      "unread": "暂时无法读取此部分，请刷新页面。",
+      "thin": "数据太少：{n}（满 {least} 才计算）",
+      "of": "（共 {n}）",
+      "outOf": "{of} 中的 {n}",
+      "minutes": "{n} 分钟",
+      "cargo": "{m3} m³ · {kg} kg · {n} 票入库",
+      "talk": "对话",
+      "conversations": "对话数",
+      "conversationsHint": "与一位客户一天的往来算一次对话，只有 AI 发言的日子不计。",
+      "alone": "无人工介入",
+      "aloneHint": "所有回复均由 AI 自行发送，员工未发言也未被询问。",
+      "firstAnswer": "首次回复时间（中位数）",
+      "fast": "2 分钟内回复",
+      "asked": "向人工提问",
+      "askedOf": "{n} 个，已答 {answered} 个",
+      "askedWait": "人工回答时间（中位数）",
+      "funnel": "本期线索进展",
+      "step": {
+        "lead": "线索",
+        "sized": "体积重量已知",
+        "quoted": "已报价",
+        "code": "已开客户代码",
+        "cargo": "首批货物到达",
+        "paid": "已付款"
+      },
+      "fromPrevious": "上一步的 {pct}%",
+      "results": "AI 客户的货物",
+      "ltl": "拼车（LTL）",
+      "ftl": "整车（FTL）",
+      "firstContact": "联系新线索时间（中位数）",
+      "besideM3": "拼车货量与 {n} 名销售的中位数对比",
+      "besideContact": "联系时间与 {n} 名销售的中位数对比",
+      "beside": "AI：{ai}，销售：{people}",
+      "besideThin": "与销售对比需双方各至少 {least} 条。",
+      "quality": "质量",
+      "good": "已评回复中的正确率",
+      "unmarked": "尚未评价的回复",
+      "returned": "报关退回的计算",
+      "bigger": "实际货量大于报价的交易",
+      "biggerHint": "仅比较填写了体积或重量的交易。",
+      "cost": "费用",
+      "spent": "AI 花费",
+      "perConversation": "每次对话",
+      "won": "赢得的线索",
+      "wonOver": "${usd} ÷ {n}",
+      "unpriced": "{n} 次请求价格未知，未计入总额。"
+    },
     "olchovLimit": "每天最多检查多少条回复（0–{max}）",
     "solishtirTitle": "旧规则与检查器对比",
     "solishtirEmpty": "尚无已检查的回复。",
@@ -7596,6 +7675,38 @@
       "contradicts_earlier": "与之前所说矛盾",
       "opt_out_ignored": "无视“不要再发”",
       "injection_shaped": "客户试图操控 AI"
+    },
+    "kimgaNobody": "无人 — 客户仍归 AI",
+    "egalik": {
+      "title": "AI 的客户归谁",
+      "subtitle": "KPI、排名以及把客户交给员工",
+      "seat": "AI 的账号：{name}",
+      "noSeat": "尚未选择 AI 的账号，选择后以下设置才会生效。",
+      "owed": "未支付的 KPI（已结月份）：${usd}",
+      "people": "选择接收客户的员工",
+      "modeLabel": "AI 带来的客户",
+      "mode": {
+        "seller": "AI 按普通销售计算",
+        "company": "归公司所有",
+        "handover": "首批货到后交给员工"
+      },
+      "modeHint": {
+        "seller": "其货物计入 AI 账号的 KPI、排名和祝贺。",
+        "company": "不计入任何人的 KPI 和排名，也不支付提成。",
+        "handover": "首次收货归公司，客户按顺序交给选定员工，之后的货物计入该员工的 KPI。"
+      },
+      "rotaEmpty": "尚未选择接收员工，目前不会移交客户。",
+      "payLabel": "AI 账号的 KPI",
+      "pay": {
+        "pay": "与其他销售一样支付",
+        "shown": "计算并显示，但不支付"
+      },
+      "m3Label": "大客户：每月达到多少立方米",
+      "m3Hint": "当 AI 的客户当月货量达到该数或包整车时，会问您是否交给员工。0 表示不询问，最多 {max}。",
+      "receiverEmpty": "尚未选择接收大客户的员工，会收到提问，但没有移交按钮。",
+      "when": "更改适用于未支付的月份，已支付的月份不变。",
+      "readOnly": "只有主管理员可以更改。",
+      "open": "AI 的客户归谁 →"
     }
   },
   "invoys": {

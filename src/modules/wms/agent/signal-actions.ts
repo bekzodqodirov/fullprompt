@@ -11,6 +11,7 @@ import { DesignationError, setDesignations } from './designations';
 import { markSample } from './sample';
 import {
   SignalSettingError,
+  setAgentOwnership,
   setBigCargoSettings,
   setEscalateMinutes,
   setHoldingOn,
@@ -180,5 +181,19 @@ export async function agentSampleMarkAction(day: string, draftId: string, mark: 
     if (!r.ok) return { ok: false, error: r.code === 'not_ready' ? 'not_ready' : `sample_${r.code}` };
     // A 👎 that disarmed the layer changes the auto panel too.
     if (r.disarmed) revalidatePath('/suhbatlar', 'layout');
+  });
+}
+
+/** «AI mijozlari kimniki» — its own page beside the AI page, so both are redrawn. */
+export async function agentOwnershipAction(values: { ownership: string; bigCustomerM3: string; pay: string }): Promise<AgentActionResult> {
+  const text = (value: unknown) => (typeof value === 'string' ? value : '');
+  return run(async ({ actor, ctx }) => {
+    try {
+      await setAgentOwnership(actor, { ownership: text(values?.ownership), bigCustomerM3: text(values?.bigCustomerM3), pay: text(values?.pay) }, ctx);
+    } catch (err) {
+      if (err instanceof SignalSettingError) return { ok: false, error: err.code };
+      throw err;
+    }
+    revalidatePath(`${AGENT_PAGE}/egalik`);
   });
 }

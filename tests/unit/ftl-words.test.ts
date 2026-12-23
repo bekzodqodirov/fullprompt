@@ -115,6 +115,7 @@ describe('the rating’s FTL line (3b)', () => {
     unstamped: { m3: 0, receipts: 0 },
     idleSellers: 0,
     ftl: [],
+    seat: null,
     ...over,
   });
 

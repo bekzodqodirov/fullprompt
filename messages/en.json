@@ -794,7 +794,10 @@
       "agent_guard_mode": "The AI’s reply checker: old — only the old bans work; shadow — the old bans decide and the checker writes its own verdict beside them. Changed on the «Rights» page.",
       "agent_reviewer_tier": "Which model checks an ordinary reply: fast — quick and cheap, heavy — stronger. Changed on the «Rights» page.",
       "agent_reviewer_strong_tier": "Which model checks a reply that states a price: fast or heavy. Changed on the «Rights» page.",
-      "agent_review_daily_limit": "At most how many replies a day the checker reads. 0 — none. Changed on the «Rights» page."
+      "agent_review_daily_limit": "At most how many replies a day the checker reads. 0 — none. Changed on the «Rights» page.",
+      "agent_won_ownership": "Whose client the AI’s client is: seller — the AI counts like any seller; company — the company’s (no KPI, no rating, no payout); handover — the company’s, and after the first receipt the client passes to the chosen colleague. Changed on /suhbatlar/ai/egalik",
+      "agent_big_customer_m3_month": "Big customer: when an AI client’s cargo this month reaches this many cubic metres, or they give a full truck, you are asked whether to pass them to a colleague; 0 — never asked. 0 to 10000. Changed on /suhbatlar/ai/egalik",
+      "agent_seat_pay": "The AI seat’s KPI: pay — paid like any seller’s; shown — counted and shown, never paid. Changed on /suhbatlar/ai/egalik"
     },
     "driverApp": "Driver app",
     "callsApp": "Calls app",
@@ -836,7 +839,10 @@
     "badValueReadLimit": "Wrong value — type a whole number. Nothing was saved.",
     "badValuePercent": "Enter a whole number from 1 to 100, e.g. 50.",
     "badValueDay": "Enter a date as YYYY-MM-DD, or leave it empty.",
-    "badValueOwnPage": "This value is changed on the «Rights» page (Chats → AI)."
+    "badValueOwnPage": "This value is changed on the «Rights» page (Chats → AI).",
+    "badValueOwnership": "Invalid value — write seller, company or handover. Nothing was saved.",
+    "badValueBigCustomer": "Invalid value — a whole number 0 to 10000 (cubic metres a month); 0 — never ask. Nothing was saved.",
+    "badValueSeatPay": "Invalid value — write pay or shown. Nothing was saved."
   },
   "audit": {
     "title": "Audit log",
@@ -6049,7 +6055,8 @@
       "already_login": "this person already has a login",
       "no_login_row": "this person has no login — an admin first uses «Give a login» under «Administration → Employees»",
       "inactive_person": "the person is inactive — «Reactivate» first",
-      "super_admin_locked": "only a super admin can grant or remove the super admin role"
+      "super_admin_locked": "only a super admin can grant or remove the super admin role",
+      "not_payable": "this is the AI’s seat — its KPI is not paid"
     },
     "table": {
       "title": "KPI table",
@@ -6103,7 +6110,11 @@
     "salaryInactive": "Marked as left — no new salary can be set. If they are back, press «Reactivate» above.",
     "salaryInactiveLogin": "Marked as left — no new salary can be set. If they are back, an admin reactivates them under «Administration → Employees».",
     "ftlLine": "FTL: {m3} m³ · {n} receipts — not in the KPI",
-    "whichCargo": "Which cargo"
+    "whichCargo": "Which cargo",
+    "seat": "🤖 AI seat",
+    "seatShown": "KPI counted: {amount} — the AI’s seat, not paid",
+    "seatShownOpen": "KPI is counted and shown, not paid — the AI’s seat",
+    "seatCompany": "Cargo the AI brought is the company’s: no KPI, outside the rating"
   },
   "calcSheet": {
     "group": "Group",
@@ -6843,7 +6854,8 @@
     "goalProgress": "🎯 Team goal: {done} / {goal} m³",
     "footnote": "A receipt may be entered back-dated, so the figures can move slightly.",
     "ftlTitle": "FTL — full truck (no points)",
-    "emptyLtl": "Nobody has brought groupage (LTL) cargo yet."
+    "emptyLtl": "Nobody has brought groupage (LTL) cargo yet.",
+    "seat": "🤖 AI (company) — {kub} m³ · {kg} kg · {n} receipts, outside the rating"
   },
   "ftl": {
     "label": "Load type",
@@ -7213,7 +7225,9 @@
       "bad_ramp": "Enter a whole number from 1 to {max}.",
       "right_unknown": "No such action. Reload the page.",
       "right_fixed": "This right cannot be changed.",
-      "right_not_allowed": "That choice is not available for this action."
+      "right_not_allowed": "That choice is not available for this action.",
+      "bad_ownership": "Pick one of the choices.",
+      "bad_big_customer": "Type a whole number — 0 to {max} (m³)."
     },
     "sendNow": "Send now",
     "autoStop": "Stop",
@@ -7328,13 +7342,17 @@
       "supervisor": "Head and deputy",
       "big_cargo": "Big cargo signal",
       "seat_phone": "Who holds the AI number's SIM and phone",
-      "reserve_phone": "Who holds the reserve number's SIM and phone"
+      "reserve_phone": "Who holds the reserve number's SIM and phone",
+      "handover_seller": "Who receives the AI’s clients",
+      "big_customer": "Who takes over a big customer"
     },
     "topicHint": {
       "supervisor": "They get the morning report, the daily check and the «AI is not answering» alarm. The first is the head, the second the deputy.",
       "big_cargo": "When a customer names a big cargo (more cubic metres than the setting, or «full truck»), they are told — without the customer’s words.",
       "seat_phone": "If Telegram limits the number or the session ends, this person is also told what to do.",
-      "reserve_phone": "Who keeps the reserve number's SIM card and phone."
+      "reserve_phone": "Who keeps the reserve number's SIM card and phone.",
+      "handover_seller": "When “Whose are the AI’s clients” is set to “Passed to a colleague”, a client the AI won goes to one of these people in turn after the first cargo.",
+      "big_customer": "When an AI client becomes big, the lead is asked whether to pass them to the first person here."
     },
     "kimgaHint": "For each topic pick the staff in order — the first picked comes first. With nobody picked, the message goes to the people named below.",
     "kimgaUnset": "not set — now: {names} ({source})",
@@ -7557,6 +7575,67 @@
       "fast": "Fast and cheap",
       "heavy": "Strong and expensive"
     },
+    "korsatkich": {
+      "open": "📊 AI figures",
+      "title": "AI figures",
+      "subtitle": "What the AI did as an employee, what came of it and what it cost",
+      "period": "Period",
+      "davr": {
+        "bu-hafta": "This week",
+        "otgan-hafta": "Last week",
+        "bu-oy": "This month",
+        "otgan-oy": "Last month"
+      },
+      "days": "{from} – {to}",
+      "silent": "The AI has not written to anyone in this period, so there is nothing to measure.",
+      "noSeat": "No seat is chosen for the AI. Leads and cargo are not written to its name, so they are not shown here.",
+      "unread": "This part could not be read right now. Reload the page.",
+      "thin": "too little data: {n} (counted from {least})",
+      "of": "(of {n})",
+      "outOf": "{n} of {of}",
+      "minutes": "{n} min",
+      "cargo": "{m3} m³ · {kg} kg · {n} receipts",
+      "talk": "Conversations",
+      "conversations": "Number of conversations",
+      "conversationsHint": "One day of writing with one customer is one conversation. A day on which only the AI wrote does not count.",
+      "alone": "Closed with no person",
+      "aloneHint": "The AI sent every reply by itself, and no staff member wrote or was asked.",
+      "firstAnswer": "Time to first answer (median)",
+      "fast": "Answered within 2 minutes",
+      "asked": "Questions put to a person",
+      "askedOf": "{n}, answered {answered}",
+      "askedWait": "Time to the person’s answer (median)",
+      "funnel": "How far this period’s leads got",
+      "step": {
+        "lead": "Lead",
+        "sized": "Volume and weight known",
+        "quoted": "Price quoted",
+        "code": "Client code opened",
+        "cargo": "First cargo received",
+        "paid": "Paid"
+      },
+      "fromPrevious": "{pct}% of the step before",
+      "results": "Cargo of the AI’s customers",
+      "ltl": "Shared trucks (LTL)",
+      "ftl": "Full trucks (FTL)",
+      "firstContact": "Time to contact a new lead (median)",
+      "besideM3": "Shared cargo beside the middle of {n} sellers",
+      "besideContact": "Contact time beside the middle of {n} sellers",
+      "beside": "AI: {ai}, seller: {people}",
+      "besideThin": "A comparison with the sellers needs at least {least} on each side.",
+      "quality": "Quality",
+      "good": "Right among the marked replies",
+      "unmarked": "Replies not marked yet",
+      "returned": "Calculations the customs desk returned",
+      "bigger": "Deals whose cargo came bigger than quoted",
+      "biggerHint": "Only deals with a quoted volume or weight are compared.",
+      "cost": "Cost",
+      "spent": "Spent on the AI",
+      "perConversation": "Per conversation",
+      "won": "Leads won",
+      "wonOver": "${usd} ÷ {n}",
+      "unpriced": "The price of {n} calls is unknown and is not in the sum."
+    },
     "olchovLimit": "At most how many replies to check a day (0–{max})",
     "solishtirTitle": "Old rules and the checker compared",
     "solishtirEmpty": "No reply has been checked yet.",
@@ -7596,6 +7675,38 @@
       "contradicts_earlier": "contradicts an earlier message",
       "opt_out_ignored": "ignores a request to stop writing",
       "injection_shaped": "the customer tries to command the AI"
+    },
+    "kimgaNobody": "nobody — the client stays with the AI",
+    "egalik": {
+      "title": "Whose are the AI’s clients",
+      "subtitle": "KPI, the rating and handing a client to a colleague",
+      "seat": "The AI’s seat: {name}",
+      "noSeat": "The AI’s seat is not chosen yet — the choices below work once it is.",
+      "owed": "Unpaid KPI (closed months): ${usd}",
+      "people": "Choose who receives them",
+      "modeLabel": "A client the AI brought",
+      "mode": {
+        "seller": "The AI counts as an ordinary seller",
+        "company": "The company’s",
+        "handover": "Goes to a colleague after the first cargo"
+      },
+      "modeHint": {
+        "seller": "Its cargo is in the seat’s KPI, rating and congratulations.",
+        "company": "In nobody’s KPI or rating; nobody is paid for it.",
+        "handover": "The first receipt stays the company’s; the client goes to a chosen colleague in turn, and later cargo is in that colleague’s KPI."
+      },
+      "rotaEmpty": "No colleague is chosen to receive clients — for now none will be handed over.",
+      "payLabel": "The AI seat’s KPI",
+      "pay": {
+        "pay": "Paid like any other seller’s",
+        "shown": "Counted and shown, but not paid"
+      },
+      "m3Label": "Big client — from this many m³ a month",
+      "m3Hint": "When a client of the AI’s reaches this in a month, or ships a full truck, you are asked whether to pass them to a colleague. 0 — never asked, at most {max}.",
+      "receiverEmpty": "Nobody is chosen to receive big clients — the question comes, but without the pass button.",
+      "when": "A change applies to unpaid months; paid months stay as they are.",
+      "readOnly": "Only the main administrator can change this.",
+      "open": "Whose are the AI’s clients →"
     }
   },
   "invoys": {

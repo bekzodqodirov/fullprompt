@@ -1227,3 +1227,19 @@ export const agentAccounts = pgTable(
     check('agent_accounts_state_dated_check', sql`${t.state} IS NULL OR ${t.stateSetAt} IS NOT NULL`),
   ],
 );
+
+/**
+ * The Monday report AS IT WAS REPORTED (0163, stage 9 P2): one row per Tashkent week, keyed by its Monday. `facts` is an
+ * `AgentKpi` (agent/kpi.ts) with the cost inside it — a reader without the company's money is handed it through
+ * `withoutMoney`, never the row. `sentAt` is the claim.
+ */
+export const agentWeeklyReports = pgTable(
+  'agent_weekly_reports',
+  {
+    week: date('week').primaryKey(),
+    facts: jsonb('facts').notNull(),
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [check('agent_weekly_reports_monday', sql`extract(isodow FROM ${t.week}) = 1`)],
+);

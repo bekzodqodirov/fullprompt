@@ -124,6 +124,8 @@ export const LOCKED_RIGHTS = {
   tell_rail_price: { position: 'odam', group: 'money', lock: 'fixed' },
   /** A truck priced from Horgos: the gate's `west_price` keeps every one for a person's press. */
   tell_west_price: { position: 'sorab', group: 'money', lock: 'later' },
+  /** A truck priced from Horgos: the gate's `west_price` keeps every one for a person's press. */
+  tell_west_price: { position: 'sorab', group: 'money', lock: 'later' },
   tell_card_number: { position: 'odam', group: 'money', lock: 'later' },
   give_discount: { position: 'odam', group: 'money', lock: 'later' },
   first_message: { position: 'odam', group: 'acts', lock: 'later' },
