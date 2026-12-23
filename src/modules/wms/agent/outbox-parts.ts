@@ -4,7 +4,7 @@ import type { PgTable } from 'drizzle-orm/pg-core';
 import { v7 as uuidv7 } from 'uuid';
 import { db, type Db, type Tx } from '../../platform/db/client';
 import { agentOutbox } from '../../platform/db/schema';
-import { PART_JOIN, PART_KINDS, turnRowFields, turnSend, type PartKind, type TurnPart, type TurnRowFields, type TurnSend } from './turn';
+import { OUTBOX_PARTS_MAX, PART_JOIN, PART_KINDS, turnRowFields, turnSend, type FileRef, type PartKind, type TurnPart, type TurnRowFields, type TurnSend } from './turn';
 
 /**
  * A turn's outbox rows — one per PART since 0159 (stage 1b P1, `docs/ai-toliq/qurish/STAGE-1B-1C.md` §4.1) — the ONE
@@ -29,6 +29,11 @@ export function partNoSql(row: PgTable | SQL = agentOutbox): SQL<number> {
 /** The part's kind — `part_kind` (0159) through `to_jsonb`, 'prose' when the column is not there. */
 export function partKindSql(row: PgTable | SQL = agentOutbox): SQL<string> {
   return sql<string>`coalesce(to_jsonb(${row}) ->> 'part_kind', 'prose')`;
+}
+
+/** What a block part carries (0159 `block_ref`; `turn.ts` reads it) — null when the column is not there. */
+function blockRefSql(row: PgTable | SQL = agentOutbox): SQL<unknown> {
+  return sql<unknown>`to_jsonb(${row}) -> 'block_ref'`;
 }
 
 /**
@@ -87,7 +92,7 @@ export function askedLineSql(row: PgTable | SQL): SQL<string | null> {
   return sql<string | null>`(CASE WHEN ${row}.policy ->> 'asked' ~ '^[0-9]+$' THEN (${row}.policy ->> 'asked')::bigint END)`;
 }
 
-/** A stored kind as the code's closed list — anything else (the reserved `file`/`first`, nobody's yet) reads as prose. */
+/** A stored kind as the code's closed list — anything else (the reserved `first`, nobody's yet) reads as prose. */
 export function parsePartKind(value: unknown): PartKind {
   return (PART_KINDS as readonly unknown[]).includes(value) ? (value as PartKind) : 'prose';
 }
@@ -126,9 +131,24 @@ export const outboxPartColumns = {
   ...getTableColumns(agentOutbox),
   partNo: partNoSql(),
   partKind: partKindSql(),
+  blockRef: blockRefSql(),
 };
 
-export type OutboxPartRow = typeof agentOutbox.$inferSelect & { partNo: number; partKind: string };
+export type OutboxPartRow = typeof agentOutbox.$inferSelect & { partNo: number; partKind: string; blockRef: unknown };
+
+/**
+ * The reply's own MESSAGES — every row but the offer's PDF (`file`, stage 4). The PDF goes after the reply has told its
+ * price, so a reader of «what did the reply say, and did it reach him» must not see it: a PDF still waiting would turn
+ * a delivered reply back into «navbatda», and one that failed would call a price the customer has read unsent.
+ */
+export function wordsOnly<R extends { partKind: string }>(rows: readonly R[]): R[] {
+  return rows.filter((r) => r.partKind !== 'file');
+}
+
+/** `wordsOnly` in SQL, for an alias of `agent_outbox` in hand-written SQL. */
+export function wordsOnlySql(row: PgTable | SQL = agentOutbox): SQL<boolean> {
+  return sql<boolean>`${partKindSql(row)} <> 'file'`;
+}
 
 /**
  * The hour a waiting reply was PROMISED for: the approval's own hold, or one the pump made (outbox-store
@@ -158,9 +178,9 @@ export const complaintLineSql: SQL = sql`EXISTS (SELECT 1 FROM agent_drafts s WH
 const speaksForAnotherSql = (caseId: string): SQL => sql`EXISTS (SELECT 1 FROM agent_cases c
   WHERE c.holding_draft_id = ${agentOutbox}.draft_id AND c.id::text <> ${caseId} AND c.status IN ('open', 'answered'))`;
 
-/** The turn's messages that have not left — its head still queued, the parts parked behind it — less a holding part. */
+/** The turn's messages that have not left — its head still queued, the parts parked behind it — less a holding part and the PDF. */
 const waitingProse = (draftId: string) =>
-  and(eq(agentOutbox.draftId, draftId), inArray(agentOutbox.status, [...OUTBOX_WAITING]), sql`${partKindSql()} <> 'holding'`);
+  and(eq(agentOutbox.draftId, draftId), inArray(agentOutbox.status, [...OUTBOX_WAITING]), sql`${partKindSql()} NOT IN ('holding', 'file')`);
 
 /** …in the customer's order: what of an approved reply he has not had yet (waiting-reply `waitingReplyWords`). */
 export async function waitingPartBodies(draftId: string): Promise<string[]> {
@@ -265,7 +285,7 @@ export async function outboxTurnsFor(
   if (ids.length === 0) return out;
   const rows: OutboxPartRow[] = await handle.select(outboxPartColumns).from(agentOutbox).where(inArray(agentOutbox.draftId, ids));
   const byDraft = new Map<string, OutboxPartRow[]>();
-  for (const r of rows) {
+  for (const r of wordsOnly(rows)) {
     const list = byDraft.get(r.draftId);
     if (list) list.push(r);
     else byDraft.set(r.draftId, [r]);
@@ -325,14 +345,14 @@ export async function outboxTurnRowFor(draftId: string, handle: Db | Tx = db): P
 export function turnStatusSql(draftId: SQL): SQL<string | null> {
   return sql<string | null>`(SELECT CASE WHEN h.status = 'parked' THEN 'agent' ELSE h.status END
       FROM agent_outbox h
-     WHERE h.draft_id = ${draftId}
+     WHERE h.draft_id = ${draftId} AND ${wordsOnlySql(sql.raw('h'))}
      ORDER BY (h.status = 'sent'), CASE WHEN h.status = 'sent' THEN -${partNoOf('h')} ELSE ${partNoOf('h')} END
      LIMIT 1)`;
 }
 
 /** Some part of the draft's turn went (`TurnSend.sent > 0`) — `turnStatusSql`'s companion, `draftId` as there (#128). */
 export function turnPartSentSql(draftId: SQL): SQL<boolean> {
-  return sql<boolean>`EXISTS (SELECT 1 FROM agent_outbox s WHERE s.draft_id = ${draftId} AND s.status = 'sent')`;
+  return sql<boolean>`EXISTS (SELECT 1 FROM agent_outbox s WHERE s.draft_id = ${draftId} AND s.status = 'sent' AND ${wordsOnlySql(sql.raw('s'))})`;
 }
 
 /**
@@ -357,7 +377,7 @@ export function turnReachedSql(draftId: SQL): SQL<boolean> {
 export function turnTextSql(draftId: SQL, opts: { sentOnly: boolean }): SQL<string | null> {
   return sql<string | null>`(SELECT string_agg(t.body, ${PART_JOIN} ORDER BY ${partNoOf('t')})
       FROM agent_outbox t
-     WHERE t.draft_id = ${draftId}${opts.sentOnly ? sql` AND t.status = 'sent'` : sql``})`;
+     WHERE t.draft_id = ${draftId} AND ${wordsOnlySql(sql.raw('t'))}${opts.sentOnly ? sql` AND t.status = 'sent'` : sql``})`;
 }
 
 /**
@@ -443,6 +463,60 @@ export async function insertTurnRows(
     ids.push(id);
   }
   return ids;
+}
+
+/** How long after the reply's last message its PDF may still follow at once — later, it goes by the night rule afresh. */
+const FILE_FOLLOWS_MS = 10 * 60_000;
+
+export type FileRowOutcome = { id: string } | { skipped: 'already' | 'turn_ended' | 'no_room' };
+
+/**
+ * The offer's PDF, queued behind the reply that told its price (stage 4, P3) — the reply's draft gains one more row,
+ * after its last. Asked by the after-sent job, so part of the reply has already gone; where the rest stands decides:
+ *
+ *   - a later message is still on its way → born `parked`, and the send of that message releases it (`releaseNextPart`);
+ *   - everything went → `agent`, read already. A reply that has just gone is a conversation still running, so the PDF
+ *     finishes it (`typing`, `step_claimed_at` set); one that went a while ago — a job that ran late — starts from
+ *     `verify`, so the night rule is asked as of now;
+ *   - the reply ended on the way (a door, a newer line, an answer that was lost) → no PDF: what stopped the words
+ *     stops their paper.
+ *
+ * ONE per draft, however often the job runs. The reply's rows are locked first and in order, so the listener's «sent»
+ * of the last message either happened before this look (and the row is born going) or waits for this commit and then
+ * finds the row to release.
+ */
+export async function insertFileRow(
+  tx: Tx,
+  input: { id: string; draftId: string; ref: FileRef; caption: string; now: Date; delayMs: number },
+  mint: () => bigint,
+): Promise<FileRowOutcome> {
+  const rows: OutboxPartRow[] = await tx
+    .select(outboxPartColumns)
+    .from(agentOutbox)
+    .where(eq(agentOutbox.draftId, input.draftId))
+    .orderBy(partNoSql(), agentOutbox.id)
+    .for('update');
+  if (rows.some((r) => r.partKind === 'file')) return { skipped: 'already' };
+  const last = rows.at(-1);
+  if (!last || rows.some((r) => r.status !== 'sent' && !(OUTBOX_UNSETTLED as readonly string[]).includes(r.status))) {
+    return { skipped: 'turn_ended' };
+  }
+  if (last.partNo >= OUTBOX_PARTS_MAX) return { skipped: 'no_room' };
+  const gone = last.status === 'sent';
+  const sentAt = last.sentAt ?? input.now;
+  const follows = gone && input.now.getTime() - sentAt.getTime() < FILE_FOLLOWS_MS;
+  const kind: PartKind = 'file';
+  await tx.execute(sql`
+    INSERT INTO agent_outbox
+      (id, draft_id, manager_user_id, peer_id, client_id, lead_id, body, random_id, answers_tg_message_id,
+       status, step, read_done, next_step_at, step_claimed_at, queued_by, queued_at, release_at, part_no, part_kind, block_ref)
+    SELECT ${input.id}::uuid, l.draft_id, l.manager_user_id, l.peer_id, l.client_id, l.lead_id, ${input.caption},
+           ${String(mint())}::bigint, l.answers_tg_message_id, ${gone ? 'agent' : 'parked'}, ${follows ? 'typing' : 'verify'},
+           ${gone}, ${new Date(input.now.getTime() + input.delayMs).toISOString()}::timestamptz,
+           ${follows ? input.now.toISOString() : null}::timestamptz, l.queued_by, l.queued_at,
+           greatest(l.release_at, l.sent_at), ${last.partNo + 1}, ${kind}, ${JSON.stringify(input.ref)}::jsonb
+      FROM agent_outbox l WHERE l.id = ${last.id}::uuid`);
+  return { id: input.id };
 }
 
 /** The raw fragment for an alias in hand-written SQL — `partNoOf('o')` → the part `o` is. */

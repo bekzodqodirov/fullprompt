@@ -21,6 +21,8 @@ export type ComposedAction =
        * action stored before it has none, which reads as false.
        */
       fromOurWarehouse: boolean;
+      /** The goods were read off the customer's file and confirmed by them in text (stage 2a) — the VED's note says so. */
+      fromFile?: boolean;
       /**
        * No destination was read and the truck job took Tashkent (his «T a», 2026-11-21): the landing's note says
        * «Manzil o‘qilmadi — Toshkent deb olindi, mijoz so‘zlarini tekshiring» to the VED. Absent — an action stored
@@ -192,7 +194,8 @@ export interface DraftPolicyJson {
    * The reply a `calc_answer` run wrote on the VED's answer (SPEC-P2-v2 §2.3) — K2's week-long anchor clock and K1's
    * forgiven head read it (anchor-clock, outbox-store `chatFacts`). Absent = an ordinary reply.
    */
-  calcAnswer?: { requestId: string };
+  /** `corrects`: the told quote this reply apologises for (stage 4 P4, `agent_quotes.id`). */
+  calcAnswer?: { requestId: string; corrects?: string };
   /**
    * The reply HIS answer to an AI question made (stage 1b P2, a `case_answer` run — case-answer-job): which case it
    * relays, and whether the case's holding line went to the customer (`week`). K2's anchor clock gives the week only
@@ -313,6 +316,8 @@ export const NOTE_CODES = [
   'own_words_replaced',
   /** auto-send `autoPlanFor` — the reply made of his ✍️ answer waits for a ✅: the customer wrote on meanwhile. */
   'answer_stale',
+  /** run `PRICE_CORRECTION_NOTE` — the reply takes back a price the customer was told: a person taps it. */
+  'price_correction',
 ] as const;
 
 export type NoteCode = (typeof NOTE_CODES)[number];

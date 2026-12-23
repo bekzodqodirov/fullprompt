@@ -48,10 +48,24 @@ export const JOB_AGENT_AFTER_SENT = 'agent.after_sent';
 /** Its retries — a database error only; a refusal by the steps' own rules completes the job (§3.2). */
 export const AFTER_SENT_RETRY_LIMIT = 3;
 
+/**
+ * One file of a customer to READ (stage 2a, docs/ai-toliq/qurish/STAGE-2.md §4.1) — its own queue and its own workers:
+ * a reading takes up to 150 seconds and must hold up no reply. A first reading's job id IS the attachment's id, so
+ * two runs over one burst queue one reading (pg-boss inserts ON CONFLICT DO NOTHING).
+ */
+export const JOB_AGENT_READ = 'agent.read';
+export interface AgentReadJob {
+  attachmentId: string;
+}
+
 /** Stage 1a §4.5: the morning line at 08:40 Tashkent (yesterday, by reason) to the «rahbar va o‘rinbosar» pair. */
 export const JOB_AGENT_MORNING = 'agent.morning';
 /** …and the evening sample at 20:10 Tashkent (his 9 a): ten of the machine's replies to mark. */
 export const JOB_AGENT_SAMPLE = 'agent.sample';
+/** Stage 5 P5: «Katta mijoz» — whether an AI client grew big enough to ask about, at 09:20 Tashkent. */
+export const JOB_AGENT_BIG_CUSTOMER = 'agent.big_customer';
+/** Stage 9 P2: last week's report, Monday 09:10 Tashkent, asked again at 10:10 and 11:10 — sent once. */
+export const JOB_AGENT_WEEKLY = 'agent.weekly';
 
 /** A customer's message landed on the agent owner's account. */
 export interface AgentInboundJob {
@@ -74,11 +88,12 @@ export interface AgentInboundJob {
    * says it waited — review: an edit rescheduled as 'typing_wait' lost both
    * its cause and its edit attempt, and stood down as a duplicate of the
    * very draft it was re-thinking). 'typing_wait' is only ever read now, on
-   * a job an older worker queued before the deploy.
+   * a job an older worker queued before the deploy. 'reading': the customer's
+   * file was read after they were told «ko'rib chiqyapman» (stage 2a).
    */
-  origin: 'live' | 'edit' | 'pull' | 'sweep' | 'typing_wait' | 'redraft';
-  /** The run looked once and waited (run `reschedule`): the customer was still typing, or the burst was a bare greeting. */
-  waited?: 'typing' | 'greeting';
+  origin: 'live' | 'edit' | 'pull' | 'sweep' | 'typing_wait' | 'redraft' | 'reading';
+  /** The run looked once and waited (run `reschedule`): the customer was still typing, or the burst was a bare greeting, a file of it was being read. */
+  waited?: 'typing' | 'greeting' | 'reading';
 }
 
 /**
@@ -92,12 +107,24 @@ export interface AgentInboundJob {
  *    errored was never tried again;
  *  - from `EDIT_ATTEMPT_BASE`, an edit of the anchor (run `attemptFor`).
  */
+/**
+ * From here to 49: a line asked again because its file has been read (stage 2a) — each ask on an even number, its one
+ * retry on the odd one after it, as a press-made ask.
+ */
+export const READING_ATTEMPT_BASE = 30;
 export const REDRAFT_ATTEMPT_BASE = 50;
 export const EDIT_ATTEMPT_BASE = 100;
 
 /** An attempt that is an ask of its own — the first look or a press — and so earns the sweep's one retry at `attempt + 1`. */
 export function isFirstAsk(attempt: number): boolean {
-  return attempt === 0 || (attempt >= REDRAFT_ATTEMPT_BASE && attempt < EDIT_ATTEMPT_BASE && attempt % 2 === 0);
+  return attempt === 0 || (attempt >= READING_ATTEMPT_BASE && attempt < EDIT_ATTEMPT_BASE && attempt % 2 === 0);
+}
+
+/** The next ask of a line whose files have been read, or null when the band is spent. */
+export function nextReadingAttempt(attempts: readonly number[]): number | null {
+  const top = Math.max(READING_ATTEMPT_BASE - 2, ...attempts.filter((a) => a >= READING_ATTEMPT_BASE && a < REDRAFT_ATTEMPT_BASE));
+  const next = top - (top % 2) + 2;
+  return next < REDRAFT_ATTEMPT_BASE ? next : null;
 }
 
 /** The next press-made ask of a line, past every ask (and retry) of the band already on it; null when the band is spent. */
@@ -190,13 +217,21 @@ export type AgentCaseAnswerJob = {
   attempt?: number;
 };
 
+/** The last file a customer line waited on has been read (stage 2a): the line is asked again. */
+export interface AgentReadingEvent {
+  kind: 'reading';
+  managerUserId: string;
+  peerId: string;
+  anchorTgMessageId: string;
+}
+
 /** A case's route is due now (3a): its people are called without waiting for the sweep. Handler: case-route-job.ts. */
 export type AgentCaseRouteJob = { kind: 'case_route'; managerUserId: string; peerId: string; caseId: string };
 
 /** A case ended (3a): the copies other people hold are redrawn. Handler: case-route-job.ts. */
 export type AgentCaseClosedJob = { kind: 'case_closed'; managerUserId: string; peerId: string; caseId: string };
 
-export type AgentEventJob = AgentCaseAnswerJob | AgentCaseRouteJob | AgentCaseClosedJob;
+export type AgentEventJob = AgentCaseAnswerJob | AgentCaseRouteJob | AgentCaseClosedJob | AgentReadingEvent;
 
 /**
  * The press of one held reply (`JOB_AGENT_PRESS`): the draft, and the digest its plan was written with — compared with
@@ -206,6 +241,10 @@ export type AgentPressJob = {
   draftId: string;
   digest: string;
 };
+
+/** The checker's look at one written reply (stage 3b, shadow.ts): after the reply, never in its way. */
+export const JOB_AGENT_REVIEW = 'agent.review';
+export type AgentReviewJob = { draftId: string };
 
 /** Seconds of quiet before the worker looks (AGENT_LIMITS.debounceMs). */
 export const INBOUND_START_AFTER_S = 12;

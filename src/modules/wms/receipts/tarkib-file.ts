@@ -273,6 +273,9 @@ export function sheetsToText(all: readonly SheetRows[]): { text: string; rows: n
  * list with photographs is large in its PICTURES, which this does not count.
  */
 export const XLSX_CELL_XML_MAX = 40 * MB;
+const CELL_XML = /^xl\/(?:worksheets\/[^/]+\.xml|sharedStrings\.xml)$/i;
+/** Every part but the pictures — what a stranger's workbook is weighed by: styles and drawings are unpacked too. */
+export const XLSX_ALL_BUT_MEDIA = /^(?!xl\/media\/)/i;
 
 /**
  * Σ uncompressed bytes of an .xlsx's cell XML, read from the zip's central
@@ -280,7 +283,7 @@ export const XLSX_CELL_XML_MAX = 40 * MB;
  * directory cannot be found (not a zip this code understands: the workbook
  * reader decides); `Infinity` for a zip64 archive, which no packing list is.
  */
-export function xlsxCellBytes(body: Buffer): number | null {
+export function xlsxCellBytes(body: Buffer, counted: RegExp = CELL_XML): number | null {
   const EOCD = 0x06054b50;
   const ENTRY = 0x02014b50;
   // The end record is the last 22 bytes, or sits before a comment of ≤ 65,535.
@@ -301,7 +304,7 @@ export function xlsxCellBytes(body: Buffer): number | null {
     const size = body.readUInt32LE(at + 24);
     const nameLength = body.readUInt16LE(at + 28);
     const name = body.toString('utf8', at + 46, Math.min(body.length, at + 46 + nameLength));
-    if (/^xl\/(?:worksheets\/[^/]+\.xml|sharedStrings\.xml)$/i.test(name)) {
+    if (counted.test(name)) {
       if (size === 0xffffffff) return Number.POSITIVE_INFINITY;
       sum += size;
     }

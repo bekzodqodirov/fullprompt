@@ -19,11 +19,15 @@ import { phoneFingerprint } from '../crm/peer-index';
 import { hideCardNumbers } from './colleague';
 import { normalizeDigits } from './digits';
 import { AGENT_LIMITS } from './limits';
+import { saidText } from './said';
 import { dominantScript, type AgentLocale, type ScriptName } from './locale';
 import { burstSince, lastAnswerOut } from './last-out';
 import { holdingLineSql, partKindSql, partNoOf } from './outbox-parts';
 import { loadRecord } from './record';
 import type { ChatRecord } from './record-text';
+import { sheetLine, type SheetPaper } from './read-sheet';
+import { chatReadbacks, readingsOf, type KeptFile, type ReadbackView, type ReadingView } from './read-store';
+import { agentSensesReady } from './config';
 import { toldInSilence, type UncopiedSend } from './system-reply';
 import type { SystemReplyReason } from './types';
 
@@ -75,7 +79,7 @@ export interface ChatMessage {
   tgMessageId: bigint;
   direction: 'in' | 'out';
   body: string;
-  media: 'photo' | 'voice' | 'audio' | 'document' | 'other' | null;
+  media: 'photo' | 'voice' | 'audio' | 'video' | 'document' | 'other' | null;
   fileName: string | null;
   sentAt: Date;
   autoSent: boolean;
@@ -86,6 +90,23 @@ export interface ChatMessage {
    * (last-out.ts). Absent = not one — a context built by hand, or a database one migration behind, reads as before.
    */
   holding?: boolean;
+  /** The files kept beside this line (stage 2a). Absent = none, or a context built by hand. */
+  files?: KeptFile[];
+  /**
+   * The figures this line's «ha» confirmed (stage 2a, read-sheet `sheetLine`) — a line the CODE wrote. Readers of facts
+   * ask `saidText`, readers of language and tone `typedText` (said.ts).
+   */
+  confirmed?: string | null;
+}
+
+/** One reading as the run weighs it (stage 2a): what was read, on which line, and what the customer said of it. */
+export interface ChatReading extends ReadingView {
+  /** «R1» — how the prompt names it. */
+  ref: string;
+  messageRef: string;
+  fileName: string;
+  direction: 'in' | 'out';
+  state: 'unconfirmed' | 'confirmed' | 'corrected';
 }
 
 export interface MeasureCandidate {
@@ -144,6 +165,13 @@ export interface AgentContext {
    * tool input (record-text). Null one migration behind; absent in a context built by hand, whose block is as before.
    */
   record?: ChatRecord | null;
+  /**
+   * What was read off the files of the RECENT window (stage 2a), oldest first — an old shipment's paper is not this
+   * request. Null when the eyes' tables are not there; absent in a context built by hand.
+   */
+  readings?: ChatReading[] | null;
+  /** The chat's read-backs of the week — how often a set of figures was shown, and what came back. */
+  readbacks?: ReadbackView[];
 }
 
 /** A road a run priced or asked: the flight, the truck, or both in one reply. */
@@ -201,6 +229,7 @@ export function lastQuoteOf(
 export function mediaOf(contentType: string | null, fileName: string | null): ChatMessage['media'] {
   if (!contentType) return null;
   if (contentType.startsWith('image/')) return 'photo';
+  if (contentType.startsWith('video/')) return 'video';
   if (contentType.startsWith('audio/')) return /voice/iu.test(fileName ?? '') || contentType.includes('ogg') ? 'voice' : 'audio';
   return 'document';
 }
@@ -516,12 +545,20 @@ export async function chatMessages(managerUserId: string, peerId: bigint): Promi
   const ids = rows.filter((r) => r.hasMedia).map((r) => r.id);
   const files = ids.length
     ? await db
-        .select({ entityId: attachments.entityId, contentType: attachments.contentType, fileName: attachments.fileName })
+        .select({
+          id: attachments.id,
+          entityId: attachments.entityId,
+          contentType: attachments.contentType,
+          fileName: attachments.fileName,
+          sizeBytes: attachments.sizeBytes,
+        })
         .from(attachments)
         .where(and(eq(attachments.entityType, 'tg_message'), inArray(attachments.entityId, ids)))
         .orderBy(asc(attachments.createdAt))
     : [];
   const fileOf = new Map(files.map((f) => [f.entityId, f]));
+  const keptOf = new Map<string, (typeof files)[number][]>();
+  for (const f of files) keptOf.set(f.entityId, [...(keptOf.get(f.entityId) ?? []), f]);
 
   // Newest first, as read: the windows keep the newest when the chat is longer than their budgets.
   return chatWindows(
@@ -541,6 +578,17 @@ export async function chatMessages(managerUserId: string, peerId: bigint): Promi
         autoSent: r.autoSent === true,
         editedAt: r.editedAt,
         ...(r.holding === true ? { holding: true } : {}),
+        ...(keptOf.has(r.id)
+          ? {
+              files: keptOf.get(r.id)!.map((k) => ({
+                attachmentId: k.id,
+                tgMessageId: r.tgMessageId,
+                fileName: k.fileName,
+                contentType: k.contentType,
+                sizeBytes: k.sizeBytes,
+              })),
+            }
+          : {}),
       };
     }),
   );
@@ -603,8 +651,9 @@ export function measureCandidates(messages: readonly ChatMessage[]): MeasureCand
   let w = 0;
   let v = 0;
   for (const m of messages) {
-    if (m.direction !== 'in' || !m.body) continue;
-    const facts = parseManualFacts(m.body);
+    const said = saidText(m);
+    if (m.direction !== 'in' || !said) continue;
+    const facts = parseManualFacts(said);
     if (Number(facts.weightKg) > 0) out.push({ ref: `w${++w}`, kind: 'weight', value: Number(facts.weightKg), messageRef: m.ref });
     if (Number(facts.volumeM3) > 0) out.push({ ref: `v${++v}`, kind: 'volume', value: Number(facts.volumeM3), messageRef: m.ref });
   }
@@ -790,6 +839,9 @@ export async function loadContext(managerUserId: string, peerId: bigint, anchorT
   const [identity, windows] = await Promise.all([chatIdentity(managerUserId, peerId), chatMessages(managerUserId, peerId)]);
   // Every rule below counts the RECENT window; only the prompt and the citations read `history` (#1622).
   const { history, recent: messages } = windows;
+  // What was read off this window's files, and the figures a «ha» confirmed put on that very line (stage 2a) — before
+  // any rule below reads what the customer said.
+  const senses = await sensesOf(managerUserId, peerId, messages);
   // Our last ANSWER and the customer's lines since it (stage 1b P2): a holding line — «…javobini shu yerga yozaman» —
   // answered nothing, so the run that finally answers still reads the question it stood after (last-out.ts).
   const lastOut = lastAnswerOut(messages);
@@ -839,7 +891,55 @@ export async function loadContext(managerUserId: string, peerId: bigint, anchorT
     lastQuote,
     leadStage,
     record,
+    readings: senses?.readings ?? null,
+    readbacks: senses?.readbacks ?? [],
   };
+}
+
+/**
+ * The recent window's readings with what the customer said of each, and every confirmed sheet written onto the line
+ * that confirmed it. Null one migration behind 0160. The windows share their objects, so the older part of the chat
+ * the model reads carries the same line.
+ */
+async function sensesOf(
+  managerUserId: string,
+  peerId: bigint,
+  messages: readonly ChatMessage[],
+): Promise<{ readings: ChatReading[]; readbacks: ReadbackView[] } | null> {
+  if (!(await agentSensesReady())) return null;
+  const kept = messages.flatMap((m) => (m.files ?? []).map((f) => ({ m, f })));
+  const [views, readbacks] = await Promise.all([readingsOf(kept.map((k) => k.f.attachmentId)), chatReadbacks(managerUserId, peerId)]);
+  for (const b of readbacks) {
+    if (b.status !== 'confirmed') continue;
+    const line = messages.find((m) => m.direction === 'in' && m.tgMessageId === b.answerTgMessageId);
+    if (line) line.confirmed = sheetLine(b.sheet) || null;
+  }
+  let n = 0;
+  const readings = kept.flatMap(({ m, f }): ChatReading[] => {
+    const v = views.get(f.attachmentId);
+    if (!v) return [];
+    // The newest answer about this file; a second look made since is a new set of figures nobody has answered.
+    const said = readbacks.filter((b) => b.attachmentIds.includes(f.attachmentId) && (b.status === 'confirmed' || b.status === 'corrected')).at(-1);
+    const answered = said && !(said.status === 'corrected' && v.escalated && said.answeredAt !== null && v.createdAt.getTime() >= said.answeredAt.getTime());
+    return [
+      {
+        ...v,
+        ref: `R${++n}`,
+        messageRef: m.ref,
+        fileName: f.fileName,
+        direction: m.direction,
+        state: answered ? (said.status as 'confirmed' | 'corrected') : 'unconfirmed',
+      },
+    ];
+  });
+  return { readings, readbacks };
+}
+
+/** The customer's read papers in one state — what a sheet is made of. */
+export function papersIn(ctx: Pick<AgentContext, 'readings'>, state: ChatReading['state']): (SheetPaper & { exact: boolean })[] {
+  return (ctx.readings ?? [])
+    .filter((r) => r.direction === 'in' && r.status === 'done' && r.result !== null && r.state === state)
+    .map((r) => ({ attachmentId: r.attachmentId, result: r.result!, exact: r.exact }));
 }
 
 /** The lead's stage — its name and kind, nothing else (never the lost reason). Null for a lead that is gone. */

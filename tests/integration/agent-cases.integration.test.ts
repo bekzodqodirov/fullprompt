@@ -772,6 +772,10 @@ describe('the sentence is owed once — and never after a person has answered', 
         readHistory: async () => {},
         setTyping: async () => {},
         markUnread: async () => {},
+        upload: async () => ({}),
+        sendFile: async () => {
+          throw new Error('no file is sent in this suite');
+        },
         send: async ({ body, peerId }) => {
           msgSeq += 1n;
           wentOut.push({ at: now, body, peer: String(peerId) });
@@ -1658,6 +1662,7 @@ describe('his answer — the relay', () => {
     const kase = await onlyCase();
 
     const job = await answers(kase.id, NO);
+    if (job.kind !== 'case_answer') throw new Error(job.kind);
     expect(job).toMatchObject({ kind: 'case_answer', managerUserId: ownerId, peerId: String(PEER), caseId: kase.id });
     const answered = await caseRow(kase.id);
     expect(answered).toMatchObject({ status: 'answered', answeredBy: ownerId, answer: NO });

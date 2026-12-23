@@ -108,7 +108,7 @@ const mineSql = (userId: string) => sql`EXISTS (
   SELECT 1 FROM agent_case_routes mr
    WHERE mr.case_id = ${agentCases}.id AND mr.user_id = ${userId}::uuid AND mr.closed_at IS NULL)`;
 
-/** Open cases this viewer reads. `routes` false: 0160 has not landed — 1b's cases, and nobody has a place. */
+/** Open cases this viewer reads. `routes` false: 0165 has not landed — 1b's cases, and nobody has a place. */
 function casesWhere(viewer: WebViewer, s: Scope, routes: boolean): SQL | undefined {
   const own = s.accounts === null ? undefined : inArray(agentCases.managerUserId, s.accounts);
   return and(eq(agentCases.status, 'open'), own && routes ? or(own, mineSql(viewer.id)) : own);

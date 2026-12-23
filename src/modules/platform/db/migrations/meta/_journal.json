@@ -1126,7 +1126,42 @@
       "idx": 160,
       "version": "7",
       "when": 1785190000139,
-      "tag": "0160_agent_inbox",
+      "tag": "0160_agent_senses",
+      "breakpoints": true
+    },
+    {
+      "idx": 161,
+      "version": "7",
+      "when": 1785190000140,
+      "tag": "0161_agent_accounts",
+      "breakpoints": true
+    },
+    {
+      "idx": 162,
+      "version": "7",
+      "when": 1785190000141,
+      "tag": "0162_agent_guard",
+      "breakpoints": true
+    },
+    {
+      "idx": 163,
+      "version": "7",
+      "when": 1785190000142,
+      "tag": "0163_agent_measure",
+      "breakpoints": true
+    },
+    {
+      "idx": 164,
+      "version": "7",
+      "when": 1785190000143,
+      "tag": "0164_agent_quotes",
+      "breakpoints": true
+    },
+    {
+      "idx": 165,
+      "version": "7",
+      "when": 1785190000144,
+      "tag": "0165_agent_inbox",
       "breakpoints": true
     }
   ]

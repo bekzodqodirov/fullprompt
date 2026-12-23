@@ -161,6 +161,11 @@ export const TOPIC_WORDS: Record<AgentTopic, string> = {
   buying: 'xarid',
   supervisor: 'boshqa savol',
   big_cargo: 'katta yuk',
+  // Signals: nobody is ASKED about these, but a stored case may name any topic and a card must still have a head.
+  seat_phone: 'AI raqami telefoni',
+  reserve_phone: 'zaxira raqam telefoni',
+  handover_seller: 'mijozni topshirish',
+  big_customer: 'katta mijoz',
 };
 
 export interface CaseQuote {

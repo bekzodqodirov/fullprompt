@@ -343,6 +343,8 @@ export type BotCallback =
   | { kind: 'note'; step: NoteStep; noteId?: string; page?: number }
   /** «📞 Bog'landim» under an advert lead's push (0113). */
   | { kind: 'lead_contacted'; leadId: string }
+  /** Stage 5 P5: «Katta mijoz» — pass the AI's client on, or leave him. */
+  | { kind: 'big_customer'; signalId: string; pass: boolean }
   /**
    * ✅/❌ on a calc↔prixod guess (0119). `requestTag` is the LAST 8 hex of
    * the request the message named (`linkAskTag`), so a press can never land
@@ -408,7 +410,7 @@ export type BotCallback =
    * `ag:` collides with nothing: `a:` is anchored to `[01]:`.
    */
   | { kind: 'agent'; op: AgentOp; id: string; digest?: string }
-  /** «AI qutisi»'s buttons — `aq:` (0160, stage 3a). */
+  /** «AI qutisi»'s buttons — `aq:` (0165, stage 3a). */
   | { kind: 'agent_inbox'; op: InboxOp; id: string; digest?: string }
   /**
    * «📎 Fayl qo‘shish» under a prixod's message — `pf:<receipt>` — and the
@@ -477,6 +479,7 @@ export const PRESS_REPEAT: Record<BotCallback['kind'], 'cas' | 'keyed' | 'prompt
   calc: 'prompt',
   note: 'read',
   lead_contacted: 'cas',
+  big_customer: 'cas',
   calc_link: 'cas',
   task_accept: 'cas',
   task_wait: 'prompt',
@@ -817,6 +820,9 @@ export function parseCallback(data: string): BotCallback | null {
   // none of the cabinet's own three (`lang:`, `ph:`, `mg`).
   const contacted = /^lc:([0-9a-f-]{36})$/.exec(data);
   if (contacted) return { kind: 'lead_contacted', leadId: contacted[1]! };
+  // Stage 5 P5: `bc:` collides with nothing — no other prefix here ends in «bc».
+  const bigCustomer = /^bc:([yn]):([0-9a-f-]{36})$/.exec(data);
+  if (bigCustomer) return { kind: 'big_customer', signalId: bigCustomer[2]!, pass: bigCustomer[1] === 'y' };
   // 0119: the VED's answer about one guess. `cl:` collides with nothing —
   // `c:` is anchored to one word, and `lc:` starts with its own letter.
   const calcLink = /^cl:([01]):([0-9a-f-]{36}):([0-9a-f]{8})$/.exec(data);
@@ -896,6 +902,13 @@ export function buttonsFor(type: string, payload: Record<string, unknown>): BotB
   // says so (access-money-12).
   if (type === 'TaskReassigned' && taskId && payload.offerSources === true) {
     return [[{ text: '📤 Manbani yangi odamga yuborish', callback_data: `tf:${taskId}` }]];
+  }
+  // «Katta mijoz» (stage 5 P5): «O'tkazish» only when somebody is named to receive him.
+  if (type === 'AgentSignal' && payload.ask === 'big_customer') {
+    const signalId = typeof payload.signalId === 'string' && UUID.test(payload.signalId) ? payload.signalId : null;
+    if (!signalId) return null;
+    const stay: BotButton = { text: '🤖 AIda qolsin', callback_data: `bc:n:${signalId}` };
+    return payload.canPass === true ? [[{ text: '🤝 O‘tkazish', callback_data: `bc:y:${signalId}` }, stay]] : [[stay]];
   }
   const agentRows = agentButtons(type, payload);
   if (agentRows) return agentRows;
@@ -1540,6 +1553,23 @@ export async function closeLeadMessage(
     replyMarkup: keyboardOf(withoutCallback(origin.markup, `lc:${leadId}`)),
   });
   if (!res.ok) logger.warn({ description: res.description }, 'lead message not updated');
+}
+
+/** Settle one copy of «Katta mijoz»: the question keeps its words and gains the answer; both buttons go, the link stays. */
+export async function closeBigCustomerMessage(
+  chatId: bigint,
+  origin: { messageId: number; text: string; markup: unknown },
+  signalId: string,
+  line: string,
+): Promise<void> {
+  const left = withoutCallback({ inline_keyboard: withoutCallback(origin.markup, `bc:y:${signalId}`) }, `bc:n:${signalId}`);
+  const res = await editText({
+    chatId,
+    messageId: origin.messageId,
+    html: appendLine(staffTextHtml(origin.text, 'AgentSignal'), line),
+    replyMarkup: keyboardOf(left),
+  });
+  if (!res.ok) logger.warn({ description: res.description }, 'big-customer message not updated');
 }
 
 /**

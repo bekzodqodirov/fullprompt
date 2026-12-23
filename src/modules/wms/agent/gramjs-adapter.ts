@@ -1,4 +1,5 @@
 import type { Api as GramApi, helpers as GramHelpers } from 'telegram';
+import type { CustomFile as GramCustomFile } from 'telegram/client/uploads';
 import type { AgentTelegram, HeadMessage } from './send-step';
 
 /**
@@ -24,14 +25,17 @@ import type { AgentTelegram, HeadMessage } from './send-step';
  * loaded (the tg-import discipline — nothing else should pull it in).
  */
 
-/** The one method of TelegramClient the adapter uses. */
+/** The methods of TelegramClient the adapter uses. */
 export interface InvokingClient {
   invoke(request: GramApi.AnyRequest): Promise<unknown>;
+  /** The parts of a file, handed over under a file id — no message is made of them yet. */
+  uploadFile(params: { file: GramCustomFile; workers: number }): Promise<unknown>;
 }
 
 export interface GramModule {
   Api: typeof GramApi;
   helpers: Pick<typeof GramHelpers, 'returnBigInt'>;
+  CustomFile: typeof GramCustomFile;
 }
 
 interface RawMessageLike {
@@ -90,7 +94,7 @@ export function sentMessageId(result: unknown, randomId: bigint): bigint | null 
 }
 
 export function agentTelegramOver(client: InvokingClient, gram: GramModule): AgentTelegram {
-  const { Api, helpers } = gram;
+  const { Api, helpers, CustomFile } = gram;
   // Through the library's own big integer: a JS bigint is not an EntityLike,
   // and Number() on a Telegram id is a silent wrong recipient. The id
   // resolves out of the entity cache the conversation itself filled.
@@ -153,6 +157,28 @@ export function agentTelegramOver(client: InvokingClient, gram: GramModule): Age
           message: body,
           randomId: helpers.returnBigInt(randomId.toString()),
           noWebpage: true,
+          replyTo: replyTo !== null ? new Api.InputReplyToMessage({ replyToMsgId: Number(replyTo) }) : undefined,
+        }),
+      );
+      return { tgMessageId: sentMessageId(result, randomId) };
+    },
+
+    async upload(file) {
+      return client.uploadFile({ file: new CustomFile(file.fileName, file.bytes.length, '', file.bytes), workers: 1 });
+    },
+
+    async sendFile({ peerId, body, randomId, replyTo, file, uploaded }) {
+      const result = await client.invoke(
+        new Api.messages.SendMedia({
+          peer: peerOf(peerId),
+          media: new Api.InputMediaUploadedDocument({
+            file: uploaded as GramApi.TypeInputFile,
+            mimeType: file.contentType,
+            attributes: [new Api.DocumentAttributeFilename({ fileName: file.fileName })],
+            forceFile: true,
+          }),
+          message: body,
+          randomId: helpers.returnBigInt(randomId.toString()),
           replyTo: replyTo !== null ? new Api.InputReplyToMessage({ replyToMsgId: Number(replyTo) }) : undefined,
         }),
       );

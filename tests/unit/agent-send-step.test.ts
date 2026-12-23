@@ -90,6 +90,7 @@ const row: AgentOutboxRow = {
   answersTgMessageId: 50n,
   status: 'agent',
   partNo: 1,
+  file: null,
   step: 'verify',
   nextStepAt: now,
   typingCount: 0,
@@ -134,18 +135,18 @@ describe('the fuses (ban-11)', () => {
   it('ramps to his own average for 14 days, then to 80 (his Q11 ⭐)', () => {
     const started = new Date(now.getTime() - 3 * 86_400_000);
     const dayCap = AGENT_LIMITS.perDay;
-    expect(dailySendCeiling({ startedAt: started, ownAverage: 23.7, now, dayCap })).toBe(23);
-    expect(dailySendCeiling({ startedAt: started, ownAverage: 0, now, dayCap })).toBe(1);
-    expect(dailySendCeiling({ startedAt: started, ownAverage: 500, now, dayCap })).toBe(80);
-    expect(dailySendCeiling({ startedAt: new Date(now.getTime() - 15 * 86_400_000), ownAverage: 5, now, dayCap })).toBe(80);
-    expect(dailySendCeiling({ startedAt: null, ownAverage: 5, now, dayCap })).toBe(0);
+    expect(dailySendCeiling({ startedAt: started, ownAverage: 23.7, rampPerDay: null, now, dayCap })).toBe(23);
+    expect(dailySendCeiling({ startedAt: started, ownAverage: 0, rampPerDay: null, now, dayCap })).toBe(1);
+    expect(dailySendCeiling({ startedAt: started, ownAverage: 500, rampPerDay: null, now, dayCap })).toBe(80);
+    expect(dailySendCeiling({ startedAt: new Date(now.getTime() - 15 * 86_400_000), ownAverage: 5, rampPerDay: null, now, dayCap })).toBe(80);
+    expect(dailySendCeiling({ startedAt: null, ownAverage: 5, rampPerDay: null, now, dayCap })).toBe(0);
   });
 
   it('…to HIS day cap when he typed one (0148): the ramp tops out at it, and after the ramp it IS the ceiling', () => {
     const started = new Date(now.getTime() - 3 * 86_400_000);
-    expect(dailySendCeiling({ startedAt: started, ownAverage: 500, now, dayCap: 150 })).toBe(150);
-    expect(dailySendCeiling({ startedAt: started, ownAverage: 500, now, dayCap: 40 })).toBe(40);
-    expect(dailySendCeiling({ startedAt: new Date(now.getTime() - 15 * 86_400_000), ownAverage: 5, now, dayCap: 150 })).toBe(150);
+    expect(dailySendCeiling({ startedAt: started, ownAverage: 500, rampPerDay: null, now, dayCap: 150 })).toBe(150);
+    expect(dailySendCeiling({ startedAt: started, ownAverage: 500, rampPerDay: null, now, dayCap: 40 })).toBe(40);
+    expect(dailySendCeiling({ startedAt: new Date(now.getTime() - 15 * 86_400_000), ownAverage: 5, rampPerDay: null, now, dayCap: 150 })).toBe(150);
   });
 });
 
@@ -699,10 +700,18 @@ describe('runAgentStep', () => {
         calls.push('send');
         return { tgMessageId: 77n };
       },
+      upload: async () => {
+        calls.push('upload');
+        return 'handle';
+      },
+      sendFile: async () => {
+        calls.push('sendFile');
+        return { tgMessageId: 78n };
+      },
       ...over,
     };
   }
-  const store = (claim = true) => ({ facts: async () => facts, claimSend: async () => claim });
+  const store = (claim = true) => ({ facts: async () => facts, fileFor: async () => 'file_missing' as const, claimSend: async () => claim });
   const deps = (tg: AgentTelegram, claim = true) => ({
     tg,
     store: store(claim),
@@ -748,7 +757,7 @@ describe('runAgentStep', () => {
         { id: 50n, out: false, text: 'yukim?', media: false },
       ],
     });
-    const d = { ...deps(tg), store: { facts: async () => ({ ...facts, ownSent: new Set([51n]) }), claimSend: async () => true } };
+    const d = { ...deps(tg), store: { facts: async () => ({ ...facts, ownSent: new Set([51n]) }), fileFor: async () => 'file_missing' as const, claimSend: async () => true } };
     expect(await runAgentStep(row, d)).toEqual({ kind: 'cancel', reason: 'agent_replied', markUnread: false });
     expect(tg.calls).not.toContain('send');
   });
@@ -779,7 +788,7 @@ describe('runAgentStep', () => {
     };
     const d = {
       ...deps(tg),
-      store: { facts: async () => facts, claimSend: async () => (order.push('claim'), true) },
+      store: { facts: async () => facts, fileFor: async () => 'file_missing' as const, claimSend: async () => (order.push('claim'), true) },
       sendTurn: turn,
       now: () => new Date((clock += 1000)),
     };
@@ -797,7 +806,7 @@ describe('runAgentStep', () => {
     const held: SendTurn = async () => ({ kind: 'wait', nextStepAt: until, reason: 'slot_held' });
     const d = {
       ...deps(tg),
-      store: { facts: async () => facts, claimSend: async () => (claimed = true) },
+      store: { facts: async () => facts, fileFor: async () => 'file_missing' as const, claimSend: async () => (claimed = true) },
       sendTurn: held,
     };
     expect(await runAgentStep({ ...row, step: 'send', readDone: true }, d)).toEqual({
@@ -817,6 +826,48 @@ describe('runAgentStep', () => {
     const flood = new FloodWaitError({ request: new Api.messages.SendMessage({ peer: 'me', message: 'x' }), capture: 30 });
     expect(await send(flood)).toMatchObject({ kind: 'flooded', seconds: 30 });
     expect(await send(new Error('Request timed out'))).toMatchObject({ kind: 'unknown' });
+  });
+
+  describe('a PDF part (stage 4)', () => {
+    const pdf = { fileName: 'taklif.pdf', contentType: 'application/pdf', bytes: Buffer.from('%PDF-') };
+    const fileRow = { ...row, step: 'send' as const, readDone: true, body: 'Narx taklifi', file: { offerId: 'o', attachmentId: 'a' } };
+    const withFile = (tg: AgentTelegram, got: typeof pdf | 'offer_gone' | 'file_missing' = pdf, onClaim: () => void = () => {}) => ({
+      ...deps(tg),
+      store: {
+        facts: async () => facts,
+        fileFor: async () => got,
+        claimSend: async () => {
+          onClaim();
+          return true;
+        },
+      },
+    });
+
+    it('is uploaded before the claim, then sent as a file — never as a text', async () => {
+      const tg = fakeTg();
+      expect(await runAgentStep(fileRow, withFile(tg, pdf, () => tg.calls.push('claim')))).toEqual({ kind: 'sent', tgMessageId: 78n });
+      expect(tg.calls).toEqual(['history', 'upload', 'claim', 'sendFile']);
+    });
+
+    it('a paper whose offer no longer stands, or whose bytes are gone, is not sent', async () => {
+      for (const reason of ['offer_gone', 'file_missing'] as const) {
+        const tg = fakeTg();
+        expect(await runAgentStep(fileRow, withFile(tg, reason))).toMatchObject({ kind: 'cancel', reason });
+        expect(tg.calls).toEqual(['history']);
+      }
+    });
+
+    it('an upload that failed is an ordinary retry — never «maybe sent»; a flood is the account’s', async () => {
+      const upload = (err: Error) => {
+        let claimed = false;
+        const tg = fakeTg({ upload: async () => Promise.reject(err) });
+        return runAgentStep(fileRow, withFile(tg, pdf, () => (claimed = true))).then((out) => ({ out, claimed }));
+      };
+      expect(await upload(new Error('Request timed out'))).toMatchObject({ out: { kind: 'wait', reason: 'file_not_uploaded' }, claimed: false });
+      const flood = new FloodWaitError({ request: new Api.messages.SendMessage({ peer: 'me', message: 'x' }), capture: 30 });
+      expect(await upload(flood)).toMatchObject({ out: { kind: 'flooded', seconds: 30, method: 'upload.SaveFilePart' }, claimed: false });
+      expect(await upload(tgError('PEER_FLOOD'))).toMatchObject({ out: { kind: 'failed' }, claimed: false });
+    });
   });
 });
 

@@ -67,6 +67,8 @@ export const AGENT_LIMITS = {
    * while every message still counts in the account's hour and its day, which are about Telegram's view of the account.
    */
   perChatPerDay: 12,
+  /** The offer's PDFs to one chat in a day (stage 4, P3): the price is in the words — a paper per re-quote is noise. */
+  filesPerChatPerDay: 2,
   /**
    * HOLDING lines to one chat per Tashkent day (stage 1b P2, holding.ts): «…javobini shu yerga yozaman» is the same
    * bytes in every chat by construction — the opposite of what the same-text fuse (G10) exists for — so it is exempt
@@ -213,13 +215,22 @@ export function typingMs(chars: number): number {
  * `dayCap` is the EFFECTIVE day cap (`send-caps.ts readSendCaps`: his stored
  * number, else `AGENT_LIMITS.perDay`) — REQUIRED, so no caller can quietly use
  * the constant while the others use his number (spec §5.2: one number everywhere).
+ *
+ * `rampPerDay` is a chosen figure in place of the average, for a number that took over with no history of its own
+ * (`account-ramp.ts`); null = the average. REQUIRED for the same reason.
  */
-export function dailySendCeiling(input: { startedAt: Date | null; ownAverage: number; now: Date; dayCap: number }): number {
-  const { startedAt, ownAverage, now, dayCap } = input;
+export function dailySendCeiling(input: {
+  startedAt: Date | null;
+  ownAverage: number;
+  rampPerDay: number | null;
+  now: Date;
+  dayCap: number;
+}): number {
+  const { startedAt, ownAverage, rampPerDay, now, dayCap } = input;
   if (!startedAt) return 0;
   const days = (now.getTime() - startedAt.getTime()) / 86_400_000;
   if (days >= AGENT_LIMITS.rampDays) return dayCap;
-  const own = Number.isFinite(ownAverage) ? Math.floor(ownAverage) : 0;
+  const own = rampPerDay ?? (Number.isFinite(ownAverage) ? Math.floor(ownAverage) : 0);
   return Math.max(1, Math.min(dayCap, own));
 }
 
@@ -241,3 +252,17 @@ export function partReleaseDelayMs(random: () => number = Math.random): number {
  * the words that promise it — the card's status line and the press's toast.
  */
 export const HUMAN_TAKEOVER_HOURS = 24;
+
+/**
+ * One model round's output ceiling — what the model may WRITE before the API cuts it off, thinking included. The
+ * call sends no thinking parameter, and the model then thinks adaptively by default: those tokens count inside
+ * `max_tokens`. At 1 500 the ceiling was spent on thinking before `compose_reply` was written — on his server 4 of 10
+ * runs of 2026-11-18 ended `max_tokens` and the customer got nothing. Billing is per token GENERATED, so a ceiling
+ * costs nothing unused; the call stays non-streaming (with the client's own deadline set the SDK asks no
+ * streaming-size question, and 16 000 is under its ten-minute estimate besides). `LOOP_WALL_MS` is a check at the
+ * START of a round, as it always was: one round may still take the seam's 60-second deadline twice (the client's one
+ * retry), so a run can outlive its wall. A per-round budget that cut this was taken back — it also cut the retry that
+ * carries a transient 429/529, and made a second round finishing at 95 s a billed timeout. Every agent model call
+ * passes THIS (a fence reads the sources).
+ */
+export const AGENT_MAX_TOKENS = 16_000;

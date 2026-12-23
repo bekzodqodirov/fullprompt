@@ -162,11 +162,13 @@ describe('a purged chat takes every agent copy with it (review leak-9)', () => {
       AgentCapReached: "the day's cap — no customer in it",
       AgentForcedOff: 'the account switched itself off — no customer in it',
       TgAccountPaused: 'the account was limited — no customer in it',
+      AgentAccountState: 'the AI’s number is limited, frozen or gone and what to do about it — no customer in it (stage 7)',
       AgentTariffNotice: 'the website table runs out and the China column is his to vouch for (0148, §1.6) — no customer in it',
       // Stage 1a (0151, §4.5): three lines that count and link to the page — never a customer's name, text or phone
       // (leak-13), so one text serves every recipient and no chat is quoted. `AgentSignal` names a chat's lead and is
       // blanked by the purge instead (J15).
       AgentMorning: 'yesterday’s counts by reason and a link to the page — no customer in it (stage 1a §4.5)',
+      AgentWeekly: 'last week in counts and a link to the page — no customer in it (stage 9 P2)',
       AgentSample: 'how many replies wait to be marked tonight and a link to the page — no customer in it (stage 1a §4.5)',
       AgentLiveness: 'how many customers wait and since when, and a link to the page — no customer in it (stage 1a §4.5)',
     };
@@ -216,7 +218,8 @@ describe('a purged chat takes every agent copy with it (review leak-9)', () => {
         continue;
       }
       if (!/\bmanagerUserId\b/u.test(extra)) out.push(`${file}: an AgentSignal without managerUserId`);
-      if (!/\bpeerId:\s*String\(/u.test(extra)) out.push(`${file}: an AgentSignal without peerId: String(…)`);
+      // `'0'` is «no chat»: a signal about a client handed over names his code and a card, never a chat's words.
+      if (!/\bpeerId:\s*(?:String\(|'0'(?=\s*(?:,|$)))/u.test(extra)) out.push(`${file}: an AgentSignal without peerId: String(…)`);
     }
     return out;
   }

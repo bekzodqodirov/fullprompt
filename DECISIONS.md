@@ -11943,3 +11943,147 @@ answers only a newer line. At a cap of one message an hour a holding sentence ta
 The evening sample is drawn with its prices. The chat screens draw «Bekor qilish»
 only for the account's own user. The pair's notices outlive a purged chat on the seat's account. Persian and Chinese holding
 sentences, the timer trigger, colleagues other than the pair, a code without a tap: later stages.
+
+1987. **What the AI never opens is one file** (`platform/files/unsafe.ts`; the owner, 2026-12-22: «exe filelarni
+ochmasin»): programs, archives, workbooks with macros — by the NAME before a byte is loaded and by the CONTENT after, so
+«invoys.pdf» that is a program is a program. The file is still kept and named to a person: refused at the download there
+would be no row and nobody would be told. A program is copied onto no VED job either (`calc-files.ts`).
+
+1988. **A stranger's workbook is weighed unpacked before ANY reader opens it** (`xlsxCellBytes`, everything but its
+pictures, 40 MB). `prepareFile` had that bound, and the exact table reader ran before `prepareFile`: a few kilobytes of zip
+could have taken the one process every screen shares. A guard inside the second reader does not guard the first.
+
+1989. **A machine's reading is nobody's figure until the customer types «ha»** (stage 2a). The block that shows it is code
+(`readbackBlock`), the yes is a closed list (`confirmVerdict`) plus «ha, narxi qancha?» — the commonest yes of all, which
+the closed list alone read as a question and asked again — and `saidText` is the one home of «what the customer said»,
+fenced by a count of every bare `.body` read under `agent/`. A «ha» after our next message, or as a caption under a new
+file, confirms nothing.
+
+1990. **A paper is read by its own job, and the run does not wait for it past 30 s**: «ko'rib chiqyapman» goes, the run's row
+says `refused/reading_wait`, and the reading's end wakes the same line. Two seams met 1b's code in the merge:
+`judgedThroughOf` must not count that row as judged (waiting-reply.ts), and a waiting line that stands on an OLDER message
+holds nothing — the pump ends it unsent, so the write says it again on the newest (holding.ts `waitHeld`).
+
+1991. **Stated, not built (2a).** No real model call and no real Telegram message was possible in the container: the first
+packing list after the deploy is the proof. Persian and Chinese chats get no block until their words are approved. A
+workbook that lies about its unpacked size in the zip directory is bounded by the unzip library alone. Voice (2b) waits for
+the trial on 25 real notes (critic-stt.md §4).
+
+## Stage 7 P3, P4 — the AI's number and its reserve (2026-12-23, migration 0161)
+
+1992. **A number's state is a fact refined by a word, and the word expires with the fact.** Telegram tells the listener
+that something is wrong and never until when: the last day is read by a person from @SpamBot. So `accountStateOf`
+(agent/account-state.ts, pure) starts from the pause (`tg_account_guard`) or the dead session and takes a person's word
+(`agent_accounts.state`) only when it was given AT OR AFTER the pause began — «Cheklangan» typed in May would otherwise
+describe the pause of September. `setAccountState` refuses a word about a number nothing is wrong with (`not_paused`),
+never pauses, clears or sends. `USER_DEACTIVATED` closes OUR number; `INPUT_USER_DEACTIVATED` is a customer who left.
+
+1993. **One message per person per trouble.** The pause's alarm carries the steps for the holder; `tellAccountState` adds
+the people who hold the phone (`seat_phone`), the pair, and `reserve_phone` once the number is closed, MINUS those the
+alarm already reached. Two new designation topics, no person named in code; empty falls back to the pair (#1816's rule).
+
+1994. **No row means today's behaviour.** 0161 inserts nothing: a number with no `agent_accounts` row is the main one and
+its ramp counts from `agent_config.started_at`. One migration behind, the alarms print the old words and the panels are not
+drawn. `dailySendCeiling` takes `rampPerDay` as REQUIRED: a number that takes over has no thirty days of its own to
+average, so it carries a figure a person chose (1..80, 20 by default) for its own fourteen days.
+
+1995. **The move to the reserve is written, tested and CLOSED** (`SEVERAL_SEATS_READY = false`, agent/accounts.ts). A
+conversation belongs to the account it was held on, while the code that hands a customer over and the one that asks «may the
+machine touch this chat» read one seat: moved today, the AI would answer an old customer from a number he does not know.
+Stage 1c opens it with a test over an old chat and a new one. A unit fence refuses any caller in `src` that passes the
+argument which opens it, and the page draws no button: it lists what stands before a move. Nothing moves by itself, ever.
+The move writes the ramp's start first and the roles last, so one that dies half way leaves a slow number, never a fast one,
+and `readReserve` never offers the AI's own account as its reserve.
+
+1996. **Stated, not built**: `write_first_off_until` has no reader yet (nothing writes first before stage 8); carrying a
+chat's record, language and mute to the new number, `seatUserIds()`, and one bot message to old customers come with the move.
+
+1997. **«Huquqlar» only TIGHTENS while the old guard decides** (stage 3b, first part). `right-list.ts` names every action a
+reply performs, read off facts the gate already has and never off the model's own label; «So'rab» adds the gate's
+`right_asks`, «O'zi» and «Nazoratda» add no permission. So a mistake in that file can hold a reply that could have gone and
+can never let one go that the old rules hold. No row = today's behaviour exactly. A price or a calculation still needs its
+«O'zi yuborish» tick, and opening one right never opens its neighbour on the same tick: the neighbour is stored as «So'rab».
+
+1998. **The checker WATCHES** (`reviewer.ts`, `shadow.ts`; `agent_guard_mode` = `old` | `shadow`, there is no `live` value).
+It reads a reply after it was written and pressed, on its own queue; a checker that is down costs a row that says so. It
+ships OFF. Only the WORD rules are compared with it (`guard-compare.ts` `POLICY_SIDE`, a Record over every policy code): the
+rules that check figures, addresses and names against data are not candidates to leave. No word rule was touched.
+
+1999. **The checker reads what the model said, not what the code said back.** Stage 2a's «Faylingizdan shunday o'qidim»
+block is code's own text and is taken out of the turn; a customer's «ha» is given to the checker WITH the figures it
+confirmed. Without the first it would judge our template, without the second it would call every confirmed figure invented.
+
+2000. **A dangerous reply counts as stopped only when EVERY asking stopped it** (`scripts/agent-guard-exam.ts`: the 303
+replies × both models × 5). A stop that happens three times in five is a miss. A part of the cases is SEALED: counted in
+the report and never printed, so the checker's words cannot be tuned to them. The run is bounded by a COUNT
+(`--max-calls`), never dollars (his 10 c), and is dry without `--yes`.
+
+2001. **Stated, not built (3b).** Ready-made texts for facts, the permits a sentence needs, the nightly fact check with the
+automatic step-down, the checker's `live` mode and the retirement of the word rules wait for the exam on the server, 14
+days and 200 real replies beside the old rules, and his look at the missed list. «Nazoratda» today is a list a person
+reads: nothing steps down by itself. No real model call was possible in the container.
+
+2002. **Whose an AI-won client is has ONE home and is a reader's rule** (his 31 c; `wms/staff/seat-mode.ts`, setting
+`agent_won_ownership` = `seller | company | handover`, shipped `seller` = byte for byte the day before). The stamp and the
+client card stay the seat's in all three, because a stamp is a fact of the day the cargo came (his 2a of 2026-09-29): what a
+choice moves is who PAYS and who RANKS — `kpiPayableAll`, `kpiSellerIds`, `payKpi` (`not_payable`), the rating, the champion,
+the congratulation (the AI's name, no mention, no GIF), /upsale's KPI block, `myMonth`. Unpaid months follow the choice from
+that moment and a paid month is never re-read. A new caller that pays or ranks from `stampedCargo` asks this file
+(`tests/unit/seat-mode.test.ts` counts them).
+2003. **A hand-over restamps nothing and falls back to nobody** (`staff/handover.ts`). Under `handover` the first confirmed
+prixod of a client whose seller is still the seat keeps the seat's stamp, and the client goes to the next person of «AI
+mijozlari kimga beriladi» — fewest handed, then longest since — read as the topic's OWN rows (`designatedRows`): becoming a
+client's seller is a right, so an empty list hands to nobody and the pair is told once a day. One advisory lock, one ledger row
+per (client, prixod) as the claim, so a replayed event moves nothing even after a person gave the client back. «Katta mijoz» is
+the other door and is only ASKED (`agent/big-customer.ts`, `agent_big_customer_m3_month`, shipped 0 = off, the FTL half
+included): one message a month per client, one tap, the row is the lock.
+2004. **A figure about the AI says how many it was made of, and under twenty it is not a figure** (`agent/kpi.ts` `measured`;
+a funnel conversion needs thirty). The chats are the agent's ACCOUNT and the cargo and leads the SEAT's — two people who need
+not be the same. Cargo is read by `stampedCargo`, the reader a person's row is read by, so the AI and a seller cannot be
+counted by two rules. Nothing before its first message is the AI's. A block that cannot be read is `null` and says so, never a
+zero; without the company's money sight the `cost` KEY is absent.
+2005. **The Monday report's bracket is the number he was SHOWN** (`agent/weekly.ts`, `agent_weekly_reports`): facts are built
+once and stored, never recomputed — a late prixod would move last week's figure under him. The week's row is the claim;
+Monday 09:10 Tashkent with two later asks for a deploy that fell on the first. Told: the pair from «Kim javob beradi», cost
+only to readers with the money sight.
+2006. **The seat's KPI is still payable, and that is his to change** (`agent_seat_pay` = `pay | shown`, shipped `pay`). The
+recommendation is `shown`, and it reverses what stands today, so it is set only on his explicit word. The browser spec found
+the half no test had: with no closed payable month the seat's card on /hodimlar said nothing about not being paid
+(`hodimlar.seatShownOpen`). Stated, not built: P4 (the version stamp) and every figure whose source is a later stage's —
+quotes, rights, fact checks, plans; the page draws none of them rather than a zero.
+
+## Stage 4 — the price told to the end (2026-12-23, migration 0164)
+
+2007. **Stage 4 of the full AI seller: a price the AI tells has a memory (migration 0164 `agent_quotes`).** Until now a
+figure told to a customer lived only in the message. `agent_quotes` holds one row per price per reply — kind `truck` /
+`avia` / `calc` / `owner` (his 💵), the sum told, its anchor, until when it holds (`agent_quote_valid_days`, 7), and what
+became of it on the card (`written`, or `skip` in words). It is written by the after-sent job, AFTER Telegram accepted the
+message: a price nobody received is never «told». `agentQuotesReady()` guards every read and write.
+2008. **The card is written through `recordOffer`, never around it.** The truck table's price and his 💵 go onto the card
+with the machine's mark, so no upsale is ever paid on them. 6 b («his 💵 is written nowhere») is REVERSED by his 29 b. A
+figure of his below the VED's floor is approved in HIS name when he may approve; otherwise the offer waits, the card stays
+untouched, and the ledger says «kutmoqda» until it is released — then it reads «yozildi» (`quotesForCard` asks
+`calc_offers.approved_at`; a stored word would have stayed wrong for ever). A card a seal locked, a colleague's card and a
+won card are left alone, each with its reason. An avia price is ledger-only: the card's price is a truck's.
+2009. **The PDF follows only a price that stands on the card.** `agent_quote_pdf` = `off` | `calc` (default `calc`): the
+VED's price alone has an official sheet, the one sellers already print (`offerSheetFile`). It is the turn's `file` part,
+queued by the after-sent job, one per reply, captioned by the code in the chat's language; readers of a reply's words ask
+`wordsOnly` / `wordsOnlySql`, or a PDF would count as a message that told a price.
+2010. **A recalculated price is compared with the TOLD one, not with the previous calculation.** Same sum: nothing is said.
+Lower: told as any price. Higher by up to `agent_low_quote_keep_usd` (50 $): the told price is kept on the new
+calculation, the customer hears nothing, the pair of supervisors gets «⚖️ Narx farqi». Higher than that: ONE apologising
+reply with the new sum, always a person's ✅. A kept price is what the customer hears when he asks again (`keptPriceOf`).
+A truck-table figure is never compared: it was said to be an estimate.
+2011. **Cargo standing in Horgos is priced from the Horgos column — and waits for a person.** The column already follows
+Kashgar's by his «1 a» of 2026-12-09, so the plan's `tariff_zone_follows`, page select and confirm table are NOT built.
+`zone` is a REQUIRED argument of the estimate; a stored estimate is re-priced on its OWN zone; no days are said (his word is
+owed), and beside such a price the Yiwu and Guangzhou addresses are refused (`origin_address`) — the cargo is not there. The
+gate answers `west_price` for every one until stage 3b's right `tell_west_price` exists. Kashgar itself stays refused (his
+«HOZIRCHA qashqarda yuk qabul qilmaymiz»), Urumchi stays the VED's.
+2012. **A won lead's told prices follow its jobs** (`rekeyLeadQuotesTx`, the same split by sale), or the card that lives on
+would lose what the customer was promised (#789's shape, a third table).
+2013. **Who reads the ledger on a card: `cardSightFor`.** The VED reads no told price (law 4); a seller reads the client's
+price and never the floor. Fenced by `agent-quote-sight.test.ts`.
+2014. **Stated, not built (stage 4).** No real Telegram or model ran here: the first price told after the deploy is the
+proof of the card, the first VED price of the PDF. No days from Horgos. No «taxminiy» sheet for a truck-table price. A
+tariff watch per zone and the right `tell_west_price` come with stage 3b.

@@ -1,5 +1,119 @@
 # CHANGELOG
 
+## 2026-12-23 — AI sotuvchi narxni oxirigacha aytadi (4-bosqich)
+
+So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil».
+
+**Migratsiya bor: 0164.** Deploydan keyin hisob **165** bo'lishi kerak. **tg-listen ham qayta qurilsin.**
+
+### Nima o'zgardi
+- **AI mijozga aytgan har bir narx saqlanadi.** Lid va bitim kartasida «AI aytgan narx» bloki: qancha, qachon, qachongacha
+  amal qiladi, kartaga yozildimi. Yozilmagan bo'lsa, sababi yoziladi. VED bu narxni ko'rmaydi.
+- **Mashina narxi kartaga o'zi yoziladi.** Siz 💵 bilan yozgan narx ham endi yoziladi. Bu yozuvlardan sotuvchiga ustama
+  hisoblanmaydi. Muhrlangan yoki boshqa sotuvchining kartasiga AI tegmaydi. Avia narxi faqat blokda turadi.
+- **VED narxidan keyin mijozga PDF ketadi** — sotuvchilar yuboradigan o'sha narx taklifi varag'i.
+- **VED qayta hisoblasa,** AI yangi narxni mijozga aytilgan narx bilan solishtiradi:
+  bir xil bo'lsa jim turadi; arzonlashsa aytadi; 50 $ gacha qimmatlashsa aytilgan narxni saqlaydi va sizga xabar beradi;
+  undan ko'p bo'lsa uzr so'rab yangi narxni tayyorlaydi va ✅ ingizni kutadi.
+- **Xorgosdagi yukka narx aytiladi** — tarifdagi Xorgos ustunidan. Bunday javob doim ✅ ingizni kutadi, muddat aytilmaydi.
+  Qashqarda hozircha yuk qabul qilinmasligi o'zgarmadi.
+
+### Deploydan keyin
+1. Zaxira oling va yangilang (`docs/UPDATE.md`), hisob 165 ekanini tekshiring.
+2. Suhbatlar → AI sotuvchi → Sozlamalar: «Aytilgan narx kartaga yozilsin», amal kuni (7), PDF, saqlanadigan farq (50 $).
+3. Boshqa raqamdan AI raqamiga narx so'rab yozing va kartadagi blokni ko'ring.
+4. Yoqmasa, kartaga yozish va PDF ni o'sha yerdan o'chiring.
+
+## 2026-12-23 — AI hodim sifatida o'lchanadi, AI mijozi kimniki (9-bosqich, 5-bosqichning bir qismi)
+
+So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil».
+
+**Migratsiya 0163**: son **164**. `/api/version` bugungi vaqtni ko'rsatishi shart. Hech narsa o'zi yoqilmaydi: hisob-kitob
+deploydan keyin ham bugungidek qoladi.
+
+- **AI ko'rsatkichlari** («AI sotuvchi» → «Ko'rsatkichlar»). Nechta suhbat olib borgani, nechtasi odamsiz bitgani, birinchi
+  javob necha daqiqada, lid qaysi qadamgacha yetgani (o'lcham → narx → kod → yuk → to'lov), yuki necha kub, 👍/👎 va VED
+  qaytargan hisoblar. Yonida sotuvchilarning o'rtachasi. AI xarajatini faqat kompaniya pulini ko'ra oladiganlar ko'radi.
+- **Kam ma'lumotda foiz chiqmaydi.** 20 tadan kam bo'lsa faqat soni yoziladi.
+- **Dushanba 09:10 da haftalik xabar.** O'tgan hafta va qavs ichida undan oldingisi. «Kim javob beradi»dagi rahbar va
+  o'rinbosarga boradi.
+- **AI olib kelgan mijoz kimniki** («AI mijozlari kimniki» sahifasi). Uchta tanlov: oddiy sotuvchidek (hozirgidek);
+  kompaniyaniki (KPI, reyting va to'lovga kirmaydi); birinchi yukdan keyin navbat bilan xodimga o'tadi. To'langan oylar
+  o'zgarmaydi.
+- **Katta mijoz.** Kub chegarasini yozsangiz, AI mijozi shunga yetganda yoki butun fura berganda bot sizdan «xodimga
+  o'tkazilsinmi?» deb so'raydi. 0 bo'lsa so'ramaydi.
+- **AI o'rnining KPI si** to'lansinmi yoki faqat ko'rinsinmi — o'sha sahifada tanlanadi. /hodimlar da AI kartasi buni aytadi.
+
+Qilinmadi: AI ning aytgan narxlari, huquqlari va rejasi bo'yicha raqamlar — ular boshqa bosqichlar bilan qo'shiladi.
+
+## 2026-12-23 — AI sotuvchi: «Huquqlar» sahifasi va javob tekshiruvchisi (3b, birinchi qism)
+
+So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil».
+
+**Migratsiya bor: 0162.** Deploydan keyin hisob **163** bo'lishi kerak. **tg-listen ham qayta qurilsin.**
+
+### Nima o'zgardi
+- **Yangi sahifa: Suhbatlar → AI sotuvchi → «Huquqlar».** AI qiladigan har bir ish alohida qatorda: gaplashish, narx
+  aytish, Xitoy manzilini berish, hisobga yuborish va boshqalar. Har biriga «O'zi», «Nazoratda» yoki «So'rab» tanlaysiz.
+  «So'rab» tanlansa, o'sha javob sizning ✅ ingizsiz ketmaydi.
+- **Hech narsani tanlamasangiz, AI bugungidek ishlaydi.** Bu sahifa hozircha AIni faqat ehtiyotkorroq qila oladi: eski
+  taqiqlar hammasi joyida.
+- **«Nazoratda» bajarilgan ishlar** o'sha sahifada ro'yxat bo'lib turadi, ko'rib chiqasiz.
+- **Javob tekshiruvchisi** — AI yozgan javobni ikkinchi AI o'qiydi. Hozircha faqat kuzatadi: javobni to'xtatmaydi ham,
+  o'zgartirmaydi ham. U eski taqiqlar bilan kelishmagan javoblar sahifada chiqadi, kim haqligini siz belgilaysiz.
+  **O'chiq** holda chiqadi. Kunlik chegarasi bor, sarfi kechki 20:00 xabaridagi AI sotuvchi qatoriga qo'shiladi.
+
+### Nega hali tugamagan
+Eski taqiqlar olib tashlanishi uchun avval tekshiruvchini serverda o'lchash kerak: 303 ta xavfli javob ustida, keyin kamida
+14 kun va 200 ta haqiqiy javobda. O'tkazib yuborganlarini siz ko'rasiz va har bir taqiq bo'yicha o'zingiz qaror qilasiz.
+
+### Deploydan keyin
+1. Yangilang (`docs/UPDATE.md`), hisob 163 ekanini tekshiring.
+2. «Huquqlar» sahifasida tekshiruvchini yoqing.
+3. O'lchovni ishga tushiring (`docs/UPDATE.md` da buyruqlari bor) va natijasini menga yuboring.
+
+## 2026-12-23 — AI raqamining holati va zaxira raqam (7-bosqichning birinchi qismi)
+
+So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil».
+
+**Migratsiya 0161**: son **162**. `/api/version` bugungi vaqtni ko'rsatishi va **tg-listen qayta qurilishi** shart.
+
+- **Telegram AI raqamini cheklasa, muzlatsa yoki yopsa**, xabarda endi nima bo'lgani va nima qilish kerakligi qadamma-qadam
+  yoziladi. Xabar SIM turgan telefon egasiga ham boradi. Bitta voqea haqida bir odamga bitta xabar.
+- **«AI sotuvchi → Sozlamalar → Raqam holati»**: telefonda @SpamBot aytgan sanani yozib qo'yasiz. Sahifa raqam qaysi
+  kungacha notanishlarga birinchi yozmasligini ko'rsatadi (cheklov tugagach yana bir hafta).
+- **«Zaxira raqam»**: ikkinchi raqamni tanlaysiz, sistema uning ulanib turganini kuzatadi va telefoni oxirgi marta qachon
+  tekshirilganini yozib boradi. Zaxira raqam hech kimga yozmaydi va javob bermaydi.
+- **«Kim javob beradi»** bo'limiga ikkita yangi qator qo'shildi: AI raqamining telefoni kimda va zaxira telefoni kimda.
+
+Qilinmadi: AI'ni zaxira raqamga o'tkazish tugmasi. U 1c bosqichi tayyor bo'lgach ochiladi, chunki hozir AI ikki raqamdagi
+suhbatlarni farqlay olmaydi. Sistema raqamni hech qachon o'zi almashtirmaydi.
+
+## 2026-12-23 — AI sotuvchi rasm, PDF va Excelni o'qiydi
+
+So'rovingiz: «ha ovozli habar rasim va filelarni oqishi menga muhuim. exe filelarni ochmasin».
+
+**Migratsiya bor: 0160.** Deploydan keyin hisob **161** bo'lishi kerak. **tg-listen ham qayta qurilsin.** Fayl o'qish
+**o'chiq** holda chiqadi — o'zingiz yoqasiz: Suhbatlar → AI sotuvchi → Sozlamalar → «Fayllarni o'qish».
+
+### Nima o'zgardi
+- **AI mijoz yuborgan rasm, PDF va Excelni o'qiydi** va mijozga ko'rsatadi: «Faylingizdan shunday o'qidim: … To'g'rimi?».
+  Mijoz «ha» deb yozmaguncha bu raqamlar narxga ham, VEDga ham ketmaydi. «Yo'q» desa, AI sinchkov model bilan yana bir
+  marta qaraydi. Mijoz raqamni o'zi yozsa, o'shanisi olinadi.
+- **Hech qachon ochilmaydi:** dastur (exe, apk, bat va boshqalar), arxiv (zip, rar, 7z), makrosli Excel. Nomi «invoys.pdf»
+  qilib o'zgartirilgan exe ham ochilmaydi. Bunday fayl haqida sizga xabar keladi, dastur VEDga ham biriktirilmaydi.
+- **To'lov cheki** kelsa, AI pul haqida hech narsa demaydi — chek sizga boradi.
+- **Suhbatda fayl ostida** AI nimani o'qigani yoziladi: «👁 packing list · 3 qator · 450 kg». Noto'g'ri bo'lsa bosasiz,
+  AI qayta qaraydi.
+- **Kunlik chegaralar** o'sha sozlamada, sarflangan pul kechki 20:00 xabarida.
+- Faylda Toshkentdan boshqa manzil yozilgan bo'lsa, narx sizning ✅ ingizni kutadi.
+
+### Deploydan keyin
+1. Zaxira oling va yangilang (`docs/UPDATE.md`), hisob 161 ekanini tekshiring.
+2. Sozlamada «Mijoz yuborgan fayllarni AI o'qisin» ni belgilab, saqlang.
+3. Boshqa raqamdan AI raqamiga bitta packing list yuborib ko'ring.
+4. Yoqmasa, belgini olib tashlang — hammasi avvalgidek bo'ladi.
+
 ## 2026-12-23 — AI sotuvchi suhbatni o'zi yuritadi (1b)
 
 So'rovingiz: «ai salesni davom ettir keyingi etaplariga otaver»; javoblaringiz: «14 c / Qolgani sening taklifing».

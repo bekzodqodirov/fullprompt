@@ -35,12 +35,13 @@ import { kimgaPanel } from '@/modules/wms/agent/signal-page';
  *  - what the page's boxes start from is what the machine obeys: the holding gate reads the switch through the page's
  *    own reader (#513), so a hand-typed "true" the box shows ticked is ticked for `holdingFor` too.
  *
- * The five keys and agent_config are CONFIGURATION (#183): put back in afterAll. Fixture users are deactivated, never
+ * The nine keys and agent_config are CONFIGURATION (#183): put back in afterAll. Fixture users are deactivated, never
  * deleted (the audit FK). Every audit read is bound to a user minted by this run (#1883).
  */
 
 const SUFFIX = String(Date.now()).slice(-6);
-const KEYS = ['agent_escalate_minutes', 'agent_work_hours', 'agent_work_days', 'agent_turn_max_parts', 'agent_holding_on'] as const;
+const KEYS = ['agent_escalate_minutes', 'agent_work_hours', 'agent_work_days', 'agent_turn_max_parts', 'agent_holding_on',
+  'agent_quote_card', 'agent_quote_valid_days', 'agent_quote_pdf', 'agent_low_quote_keep_usd'] as const;
 
 const ids = { holder: '', boss: '', plain: '' };
 let superRoleId = '';

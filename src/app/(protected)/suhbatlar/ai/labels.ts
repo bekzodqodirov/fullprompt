@@ -1,3 +1,5 @@
+import type { AccountState } from '@/modules/wms/agent/account-state';
+import type { AccountsRefusal, SwitchRefusal } from '@/modules/wms/agent/accounts';
 import type { AutoDisarmKind } from '@/modules/wms/agent/auto-card';
 import { forcedKindOf } from '@/modules/wms/agent/forced-off';
 import type { AutoConfigRefusal, AutoFeedbackRefusal, StopAutoRefusal } from '@/modules/wms/agent/auto-send';
@@ -42,6 +44,30 @@ export function sectionOf(raw: string | undefined): AgentSection {
   return (AGENT_SECTIONS as readonly string[]).includes(raw ?? '') ? (raw as AgentSection) : 'kutilmoqda';
 }
 
+/** «Raqam holati» and «Zaxira raqam» (stage 7): the state, what to do about it, and what still stands before a move. */
+export const ACCOUNT_STATE_KEYS: Record<AccountState, string> = {
+  ok: 'account.state.ok',
+  signed_out: 'account.state.signed_out',
+  limited: 'account.state.limited',
+  frozen: 'account.state.frozen',
+  banned: 'account.state.banned',
+};
+export const ACCOUNT_STEP_KEYS: Record<Exclude<AccountState, 'ok'>, string> = {
+  signed_out: 'account.step.signed_out',
+  limited: 'account.step.limited',
+  frozen: 'account.step.frozen',
+  banned: 'account.step.banned',
+};
+export const RESERVE_NEED_KEYS: Record<SwitchRefusal, string> = {
+  conversations_not_ready: 'reserve.need.conversations_not_ready',
+  no_reserve: 'reserve.need.no_reserve',
+  reserve_signed_out: 'reserve.need.signed_out',
+  reserve_quiet: 'reserve.need.quiet',
+  reserve_paused: 'reserve.need.paused',
+  reserve_not_work: 'reserve.need.not_work',
+  reserve_no_handle: 'reserve.need.no_handle',
+};
+
 /** Every refusal code an action on the page can return. */
 export type AgentErrorCode =
   // Stage 1a's «Kim javob beradi» and «Kunlik tekshiruv» (signal-actions.ts) — their own codes, each its words.
@@ -52,18 +78,28 @@ export type AgentErrorCode =
   | 'bad_liveness'
   // Stage 1b's tuning boxes (signal-settings.ts) — the deputy's minutes, the working time, the turn cap.
   | 'bad_escalate'
+  | 'bad_ownership'
+  | 'bad_big_customer'
   | 'bad_work_hours'
   | 'bad_work_days'
   | 'bad_turn_parts'
   // Stage 3a's (signal-settings.ts setAskSettings).
   | 'bad_routing'
-  | 'right_not_allowed'
   | 'bad_open_cap'
   | 'bad_complaint_remind'
   | 'bad_seller_days'
+  | 'bad_quote_days'
+  | 'bad_quote_keep'
+  | 'bad_quote_pdf'
+  | 'bad_read_limit'
+  | 'bad_read_tier'
   | 'sample_not_found'
   | 'sample_already'
   | 'sample_forbidden'
+  // Stage 3b's «Huquqlar» (rights-actions.ts).
+  | 'right_unknown'
+  | 'right_fixed'
+  | 'right_not_allowed'
   | DecideRefusal
   | AgentConfigRefusal
   | KbRefusal
@@ -112,9 +148,26 @@ export type AgentErrorCode =
   | 'case_answered'
   // Its 🙋 on a question that is over (web-actions `agentCaseTakeAction`) — the ✍️'s own words end with «javobingiz».
   | 'case_over'
+  // «Raqam holati» and «Zaxira raqam» (stage 7, account-actions.ts).
+  | 'account_not_paused'
+  | 'account_bad_date'
+  | Exclude<AccountsRefusal, 'forbidden' | 'not_ready'>
   | 'unknown';
 
 export const ERROR_KEYS: Record<AgentErrorCode, string> = {
+  // stage 7 (account-actions.ts)
+  account_not_paused: 'errors.account_not_paused',
+  account_bad_date: 'errors.account_bad_date',
+  not_candidate: 'errors.not_candidate',
+  bad_ramp: 'errors.bad_ramp',
+  // What stands before a move is one list of sentences, on the panel and in a refusal alike.
+  conversations_not_ready: 'reserve.need.conversations_not_ready',
+  no_reserve: 'reserve.need.no_reserve',
+  reserve_signed_out: 'reserve.need.signed_out',
+  reserve_quiet: 'reserve.need.quiet',
+  reserve_paused: 'reserve.need.paused',
+  reserve_not_work: 'reserve.need.not_work',
+  reserve_no_handle: 'reserve.need.no_handle',
   // stage 1a (signal-actions.ts)
   designation_unknown_topic: 'errors.designation_unknown_topic',
   designation_too_many: 'errors.designation_too_many',
@@ -123,17 +176,27 @@ export const ERROR_KEYS: Record<AgentErrorCode, string> = {
   bad_liveness: 'errors.bad_liveness',
   // stage 1b (signal-settings.ts)
   bad_escalate: 'errors.bad_escalate',
+  bad_ownership: 'errors.bad_ownership',
+  bad_big_customer: 'errors.bad_big_customer',
   bad_work_hours: 'errors.bad_work_hours',
   bad_work_days: 'errors.bad_work_days',
   bad_turn_parts: 'errors.bad_turn_parts',
   bad_routing: 'errors.bad_routing',
-  right_not_allowed: 'errors.right_not_allowed',
   bad_open_cap: 'errors.bad_open_cap',
   bad_complaint_remind: 'errors.bad_complaint_remind',
   bad_seller_days: 'errors.bad_seller_days',
+  bad_quote_days: 'errors.bad_quote_days',
+  bad_quote_keep: 'errors.bad_quote_keep',
+  bad_quote_pdf: 'errors.bad_quote_pdf',
+  bad_read_limit: 'errors.bad_read_limit',
+  bad_read_tier: 'errors.bad_read_tier',
   sample_not_found: 'errors.sample_not_found',
   sample_already: 'errors.sample_already',
   sample_forbidden: 'errors.sample_forbidden',
+  // stage 3b (rights-actions.ts)
+  right_unknown: 'errors.right_unknown',
+  right_fixed: 'errors.right_fixed',
+  right_not_allowed: 'errors.right_not_allowed',
   // decideDraft / submitOwnText
   not_found: 'errors.not_found',
   not_account_holder: 'errors.not_account_holder',

@@ -423,7 +423,7 @@ export async function readCase(caseId: string, handle: Db | Tx = db): Promise<ty
  * out) — or when the text cannot be stored; the caller refuses those in words first (`storeCaseAnswer`). No
  * `carded_at` is asked: an answer is an answer wherever he typed it.
  *
- * The places other people held in the case close with it (0160, `closeRoutes`) — in this transaction, or the inbox would
+ * The places other people held in the case close with it (0165, `closeRoutes`) — in this transaction, or the inbox would
  * go on asking three people a question the fourth has answered.
  */
 export async function answerCase(
@@ -780,7 +780,7 @@ export async function reopenAnsweredCase(caseId: string, answerMessageId: bigint
         .where(pinned())
         .returning({ id: agentCases.id });
       if (rows.length === 0) return 'gone';
-      // The people the answer sent away are asked again (0160). A superseded case keeps them closed: the newer one has its own.
+      // The people the answer sent away are asked again (0165). A superseded case keeps them closed: the newer one has its own.
       if (back === null) return 'reopened';
       if (!back.colleague) {
         await reopenRoutes(caseId, tx);
@@ -1106,33 +1106,6 @@ export async function lastComplaintClosedAt(chat: { managerUserId: string; peerI
     .orderBy(sql`${agentCases.closedAt} DESC`)
     .limit(1);
   return row?.closedAt ?? null;
-}
-
-/**
- * The chat's questions still waiting for somebody, closed because the customer complained (L3): a colleague asked
- * about his cargo is asked no more — the pair speak now, and an answer relayed beside «rahbarga yetkazdim» would be two
- * voices. An `answered` one is left to its relay: that person's words are already on their way. In the caller's
- * transaction, locked in `lockCases`' order. Returns what it closed, for their cards.
- */
-export async function closeOpenQuestionsInTx(tx: Tx, chat: { managerUserId: string; peerId: bigint }, now: Date): Promise<string[]> {
-  const waiting = await tx
-    .select({ id: agentCases.id })
-    .from(agentCases)
-    .where(
-      and(
-        eq(agentCases.managerUserId, chat.managerUserId),
-        eq(agentCases.peerId, chat.peerId),
-        eq(agentCases.kind, 'question'),
-        eq(agentCases.status, 'open'),
-      ),
-    )
-    .orderBy(asc(agentCases.id))
-    .for('update');
-  const ids = waiting.map((c) => c.id);
-  if (ids.length === 0) return ids;
-  await tx.update(agentCases).set({ status: 'closed', closedAt: now }).where(inArray(agentCases.id, ids));
-  await closeRoutes(ids, now, null, tx);
-  return ids;
 }
 
 /** «✅ Yopildi»: the complaint ends — once; a second press, or one racing it, finds nothing open. The door asked who. */

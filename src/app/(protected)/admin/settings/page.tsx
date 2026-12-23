@@ -45,8 +45,17 @@ const BAD_VALUE_TEXT: Partial<
     | 'badValueOpenCap'
     | 'badValueComplaintRemind'
     | 'badValueSellerDays'
+    | 'badValueQuoteDays'
+    | 'badValueQuotePdf'
+    | 'badValueQuoteKeep'
+    | 'badValueReadLimit'
+    | 'badValueReadTier'
     | 'badValuePercent'
     | 'badValueDay'
+    | 'badValueOwnPage'
+    | 'badValueOwnership'
+    | 'badValueBigCustomer'
+    | 'badValueSeatPay'
   >
 > = {
   agent_no_contact_reasons: 'badValueReasons',
@@ -84,6 +93,23 @@ const BAD_VALUE_TEXT: Partial<
   agent_complaint_remind_minutes: 'badValueComplaintRemind',
   agent_takeover_ask: 'badValueYesNo',
   agent_seller_price_days: 'badValueSellerDays',
+  // Stage 4's own-door keys.
+  agent_quote_card: 'badValueYesNo',
+  agent_quote_valid_days: 'badValueQuoteDays',
+  agent_quote_pdf: 'badValueQuotePdf',
+  agent_low_quote_keep_usd: 'badValueQuoteKeep',
+  agent_read_files: 'badValueYesNo',
+  agent_read_daily_limit: 'badValueReadLimit',
+  agent_read_heavy_daily_limit: 'badValueReadLimit',
+  agent_read_chat_daily_limit: 'badValueReadLimit',
+  agent_read_first_tier: 'badValueReadTier',
+  agent_guard_mode: 'badValueOwnPage',
+  agent_reviewer_tier: 'badValueOwnPage',
+  agent_reviewer_strong_tier: 'badValueOwnPage',
+  agent_review_daily_limit: 'badValueOwnPage',
+  agent_won_ownership: 'badValueOwnership',
+  agent_big_customer_m3_month: 'badValueBigCustomer',
+  agent_seat_pay: 'badValueSeatPay',
   upsale_seller_pct: 'badValuePercent',
   upsale_seller_pct_from: 'badValueDay',
 };

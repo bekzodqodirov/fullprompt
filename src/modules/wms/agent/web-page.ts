@@ -30,7 +30,7 @@ import { agentAutoReady, agentFullP1Ready, agentFullP2Ready, agentOwnerConnected
 import { AGENT_LIMITS } from './limits';
 import { agentStats, type AgentStats } from './stats';
 import { readSendCaps } from './send-caps';
-import { OUTBOX_WAITING, outboxTurnRowsFor, promisedHour, turnReachedSql, turnStatusSql, type OutboxTurnRow } from './outbox-parts';
+import { OUTBOX_WAITING, outboxTurnRowsFor, promisedHour, turnReachedSql, turnStatusSql, wordsOnlySql, type OutboxTurnRow } from './outbox-parts';
 import { dayRunCounts, sendsToday } from './today';
 import type { ComposedAction } from './types';
 import { redraftable } from './lessons';
@@ -360,9 +360,9 @@ export async function webDrafts(viewer: WebViewer, now = new Date()): Promise<{
   // there `draft_id = id` would bind to the subquery's own row. In this WHERE and ORDER BY it is qualified either way
   // — the rule is for wherever the fragment moves next.
   const onItsWay = sql`EXISTS (SELECT 1 FROM agent_outbox w
-     WHERE w.draft_id = ${agentDrafts}.id AND w.status IN ('agent', 'sending', 'parked'))`;
+     WHERE w.draft_id = ${agentDrafts}.id AND w.status IN ('agent', 'sending', 'parked') AND ${wordsOnlySql(sql.raw('w'))})`;
   const movesAt = sql`(SELECT coalesce(min(w.next_step_at) FILTER (WHERE w.status <> 'parked'), min(w.next_step_at))
-      FROM agent_outbox w WHERE w.draft_id = ${agentDrafts}.id AND w.status IN ('agent', 'sending', 'parked'))`;
+      FROM agent_outbox w WHERE w.draft_id = ${agentDrafts}.id AND w.status IN ('agent', 'sending', 'parked') AND ${wordsOnlySql(sql.raw('w'))})`;
   const [liveRows, waitingRows, rememberRows] = await Promise.all([
     drafts()
       .where(and(seen, inArray(agentDrafts.status, [...LIVE_DRAFT])))
@@ -402,7 +402,7 @@ export async function webDrafts(viewer: WebViewer, now = new Date()): Promise<{
           n: sql<number>`count(DISTINCT ${agentOutbox.draftId})::int`,
         })
         .from(agentOutbox)
-        .where(and(inArray(agentOutbox.status, [...OUTBOX_WAITING]), inArray(agentOutbox.peerId, peers)))
+        .where(and(inArray(agentOutbox.status, [...OUTBOX_WAITING]), inArray(agentOutbox.peerId, peers), wordsOnlySql()))
         .groupBy(agentOutbox.managerUserId, agentOutbox.peerId)
     : [];
   const waitingIn = new Map(waitingCounts.map((w) => [`${w.managerUserId}:${String(w.peerId)}`, Number(w.n)]));

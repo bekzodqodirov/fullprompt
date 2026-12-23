@@ -1,7 +1,7 @@
 # Stage 3a — the kernel as built (for the builders of P1-P6)
 
 K1-K8 of `STAGE-3A.md` §4.0. Read this instead of re-reading the kernel; the file headers say why.
-**As shipped nothing changes**: `agent_routing = 'pair'`, or 0160 not there = stage 1b, word for word.
+**As shipped nothing changes**: `agent_routing = 'pair'`, or 0165 not there = stage 1b, word for word.
 
 ## The rules every package keeps
 - `agentInboxReady()` on the pool BEFORE any transaction, `agentInboxReadyOn(tx)` inside one. Tests: `__pretendAgentInboxBehind()`, `__forgetAgentInboxReady()` (config.ts).
@@ -49,7 +49,7 @@ INBOX_KINDS = savol | ruxsat | shikoyat | tekshiruv | signal;  inboxKindOf, butt
 - `aq:<op>:<id>[:<8 hex>]` (staff-bot.ts `INBOX_OPS`, kind `agent_inbox`, repeat rule `'cas'`) → `agent/inbox-door.ts` `inboxPress(userId, op, id, digest?, now?)` → `HANDLERS[op]: (userId, id, digest, now) => {toast, reply?, closeButtons?}`. `nm` and `ak` are built (P2, `signal-ack.ts` — `payload.signalId`); `sc gb ex cx` still answer `NOT_BUILT_WORDS`; replace your own entry. No keyboard draws an op before its handler exists (`agent-inbox-callbacks.test.ts`).
 - `AGENT_EVENT` jobs `case_route {caseId}` / `case_closed {caseId}` → `case-route-job.ts` `handleCaseRoute` (rings the due places, asks the pair when nobody is left) / `handleCaseClosed` (redraws everybody's copy).
 - `CASE_KINDS` = question, act, complaint, handover. `TASK_ORIGINS` += `agent` (0159's CHECK already admits it).
-- Topics: `AGENT_TOPICS` in `designations.ts`, ten keys (`topicSpec(key)`: route, mode, proof). Customs with nobody picked is told to `vedRotaPool()`; the DOOR (`designatedRows`) still answers only the picked.
+- Topics: `AGENT_TOPICS` in `designations.ts`, fourteen keys since the merge — ten of 3a, `seat_phone` and `reserve_phone` of 7, `handover_seller` and `big_customer` of 4/9 (those two `rowsOnly`: nobody picked = nobody asked) (`topicSpec(key)`: route, mode, proof). Customs with nobody picked is told to `vedRotaPool()`; the DOOR (`designatedRows`) still answers only the picked.
 - Settings: `readAgentRouting`, `readAgentCaseOpenCap`, `readAgentComplaintRemindMinutes` (0 = never), `readAgentTakeoverAsk`, `readAgentSellerPriceDays`; the panel's writer `setAskSettings`.
 
 ## Who fills what
@@ -83,3 +83,21 @@ A new sentence for a colleague may name neither «VED narxi» nor «ustama» (`a
 **Tests**: `tests/fixtures/agent-story.ts` gained `colleague(name, role)`, `designate(topic, [ids | [together]])`, `presents(false)` (the chat loses its proof), `answersCase(...)`, `routes(caseId)`, `casePhone(caseId, userId)`, `jobsRun(only?)`; `putSetting` outlives `end()` — put it back in your `begin`.
 
 **Open for P5**: a complaint opens a PAIR case (`kind 'complaint'`, key `COMPLAINT_DEDUPE_KEY`) whose card offers 🙋 alone; reminders, the give-back and its week are P5's.
+
+## Merged with stages 2a, 3b, 4, 5, 7 and 9 (2026-12-23)
+
+- **Migration 0165** (was minted 0160). Main's 0160-0164 came first; it re-makes none of their CHECKs.
+- **«Yetkazish» lives on «Huquqlar».** `relay_answer` is chosen on 3b's page beside the other rights; 3a's own small
+  form is gone. The page drew every non-fixed act but its save knew the rights alone, so `honour_quote` was refused
+  `right_unknown` and a stored choice never showed: `rights.ts` `REGISTRY` now holds both, `storedActs()` reads them back.
+- **The separate checker never sees a card number**: `shadow.ts` hides it in the reply and the manifest, and a verbatim
+  reply (`policy.verbatim`) is not reviewed. The waiting reply's words given to the model hide it too.
+- **A verbatim answer is never cut into a turn** (`withTurn` is for the model's words); it passes the policy and the loop
+  detector like the rest.
+- **A complaint beside an unread file does not wait for the file**: `sayReading` tends the complaint first, and says no
+  «ko'rib chiqyapman» beside a complaint that stands.
+- Figures read from a file stay unconfirmed whoever answers: a colleague's answer proves only what it says itself.
+- **Still assumed**: 1c (the seat's own mail readdressed, «open_code») is not in main; a message addressed to the seat
+  goes through 3a's own routes until it lands.
+- **A complaint hands the open questions to the head, it does not close them.** P1 handed them over, P5 closed them, and
+  the P5 merge left both (the played routing test went red). One rule now: `handOpenQuestionsToPair`, at both openers.

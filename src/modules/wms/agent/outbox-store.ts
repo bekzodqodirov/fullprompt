@@ -1,14 +1,17 @@
 import { and, eq, inArray, not, sql, type SQL } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
-import { agentOutbox } from '../../platform/db/schema';
+import { agentOutbox, calcOffers } from '../../platform/db/schema';
 import { getSetting } from '../../platform/settings/service';
 import { tashkentDay, tashkentDayStart } from '../../platform/time/tashkent';
 import { accountFlooded, accountRestricted, agentBlocked, type AlarmAccount } from '../crm/account-alarm';
 import { readGuard } from '../crm/account-guard';
-import { recordSent } from '../crm/outbox';
+import { loadOutboxFile, recordSent } from '../crm/outbox';
+import { offerStandsSql, releasedOfferWhere } from '../calc/workspace';
+import { fileRefOf, type FileRef } from './turn';
 import { floodEnds } from '../crm/telegram-guard';
 import { anchorMaxAgeMsFor, ownerStartedDraft } from './anchor-clock';
 import { agentEngineReady, agentRunning, readAgentConfig } from './config';
+import { rampFor } from './account-ramp';
 import { AGENT_LIMITS, dailySendCeiling, partReleaseDelayMs, sendJitterMs } from './limits';
 import {
   askedLineSql,
@@ -22,7 +25,7 @@ import {
   type OutboxPartRow,
 } from './outbox-parts';
 import { readSendCaps } from './send-caps';
-import { asksAnew, type AgentOutboxRow, type AgentStepStore, type SendFacts, type StepOutcome, type WaitReason } from './send-step';
+import { asksAnew, type AgentOutboxRow, type AgentStepStore, type OutgoingFile, type SendFacts, type StepOutcome, type WaitReason } from './send-step';
 import { sendWindowFor } from './send-window';
 import { offerStandsFor, onAgentOutboxSettled, onAgentReplySent } from './settle-hooks';
 import { isNudge } from './worthy';
@@ -44,6 +47,7 @@ function toRow(r: OutboxPartRow): AgentOutboxRow {
     id: r.id,
     draftId: r.draftId,
     partNo: r.partNo,
+    file: r.partKind === 'file' ? fileRefOf(r.blockRef) : null,
     managerUserId: r.managerUserId,
     peerId: r.peerId,
     clientId: r.clientId,
@@ -460,7 +464,8 @@ export async function sendFactsFor(row: AgentOutboxRow, now: Date, ctx: StoreCon
   const chat = await chatFacts(row, now);
   const substantive = await newerSubstantiveInbound(row);
   const offerStands = await offerStandsFor(row.draftId, now);
-  const average = config?.startedAt ? await ownAverage(row.managerUserId, config.startedAt) : 0;
+  const ramp = await rampFor(row.managerUserId, config?.startedAt ?? null);
+  const average = ramp.startedAt && ramp.perDay === null ? await ownAverage(row.managerUserId, ramp.startedAt) : 0;
   // His caps, read at THIS tick like every other fact (spec §5.2) — the listener's copy of the number the ✅ uses.
   const caps = await readSendCaps();
 
@@ -525,7 +530,13 @@ export async function sendFactsFor(row: AgentOutboxRow, now: Date, ctx: StoreCon
     sentToChatToday: Number(chat.chat_today),
     sentLastHour: Number(chat.last_hour),
     sentToday: Number(chat.today),
-    dailyCeiling: dailySendCeiling({ startedAt: config?.startedAt ?? null, ownAverage: average, now, dayCap: caps.dayCap }),
+    dailyCeiling: dailySendCeiling({
+      startedAt: ramp.startedAt,
+      ownAverage: average,
+      rampPerDay: ramp.perDay,
+      now,
+      dayCap: caps.dayCap,
+    }),
     dayCap: caps.dayCap,
     hourCap: caps.hourCap,
     lastChatSendAt: dateOf(chat.last_chat_ms),
@@ -548,10 +559,24 @@ export async function claimAgentSend(rowId: string): Promise<boolean> {
   return rows.length > 0;
 }
 
+/**
+ * The PDF of a `file` row, asked again at the moment it goes (stage 4, P3): the offer it prints must still be the one
+ * the card stands on — a price the VED recalculated since is not handed out on paper.
+ */
+async function offerFileFor(ref: FileRef): Promise<OutgoingFile | 'offer_gone' | 'file_missing'> {
+  const [offer] = await db
+    .select({ id: calcOffers.id })
+    .from(calcOffers)
+    .where(and(eq(calcOffers.id, ref.offerId), releasedOfferWhere(), offerStandsSql()));
+  if (!offer) return 'offer_gone';
+  return (await loadOutboxFile(ref.attachmentId)) ?? 'file_missing';
+}
+
 export function agentStepStore(ctx: StoreContext): AgentStepStore {
   return {
     facts: (row, now) => sendFactsFor(row, now, ctx),
     claimSend: claimAgentSend,
+    fileFor: offerFileFor,
   };
 }
 
@@ -709,6 +734,7 @@ export async function applyAgentOutcome(
           peerId: row.peerId,
           tgMessageId: outcome.tgMessageId,
           body: row.body,
+          attachmentId: row.file?.attachmentId ?? null,
           replyToTgMessageId: row.replyToTgMessageId,
           sentAt: now,
         });

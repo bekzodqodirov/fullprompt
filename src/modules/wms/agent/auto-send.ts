@@ -4,6 +4,7 @@ import { db, type Db, type Tx } from '../../platform/db/client';
 import {
   agentAutoChats,
   agentAutoConfig,
+  agentActionUses,
   agentAutoVerdicts,
   agentConfig,
   agentConversations,
@@ -28,12 +29,14 @@ import {
   type AgentNightPrices,
 } from '../../platform/settings/service';
 import { tashkentDay, tashkentDayStart } from '../../platform/time/tashkent';
+import { unreadOnlySql } from './read-store';
 import { AGENT_LIMITS } from './limits';
 import { listenerIsCurrent, readGuard } from '../crm/account-guard';
 import { ANSWER_STALE_NOTE, AUTO_DISARM_WORDS, autoTakeBackable } from './auto-card';
 import { AUTO_SEND_CATEGORIES, ORDINARY_CATEGORIES, P2_CATEGORIES } from './auto-categories';
 import { estimateUnnamed, numeralUnread } from './auto-money';
 import { estimatesStand } from './estimate-check';
+import { pricedFromWest, pricedOnChina } from './estimate';
 import { tariffUnconfirmed } from './tariff-watch';
 import {
   CALC_FACTS_UNREAD,
@@ -56,6 +59,7 @@ import { complaintIn } from './complaint';
 import { chatMessages, toldInSilenceOf } from './context';
 import {
   agentAutoReady,
+  agentGuardReady,
   agentEngineReady,
   agentFullP1Ready,
   agentFullP2Ready,
@@ -78,7 +82,12 @@ import { sendWindowFor } from './send-window';
 import { cardRecipients, maySpeakForSeat } from './speakers';
 import { topicOfLabel } from './routing';
 import { sendsToday } from './today';
-import { partsOf, partTexts, readingsOf } from './turn';
+import { warehouseAddressTexts } from './kb';
+import { addressAnchorsOf, statesChinaAddress } from './policy';
+import { rightUsesOf, type RightUse } from './right-list';
+import { storedRights } from './rights';
+import { GS_REMINDER } from './seed-kb';
+import { isReadback, partsOf, partTexts, readingsOf } from './turn';
 import { CATEGORIES } from './tools';
 import { SYSTEM_REPLY_REASONS, type AnswerMark, type ColleagueMark, type DraftPolicyJson, type NoteCode, type SystemReplyReason } from './types';
 import { answerStale } from './owner-answer';
@@ -358,17 +367,19 @@ export async function autoPressedToday(managerUserId: string, now: Date): Promis
  * Did the customer's burst — his lines since our last ANSWER, up to the one
  * the draft answers — carry a photo, a voice note or a file? (§18.3: a message
  * that came with one never goes by itself.) Read from the stored chat, the
- * context's own measure (`has_media`), at the scheduling and at the press. A
+ * context's own measure (`has_media`), at the scheduling and at the press — less a line whose every file the AI READ
+ * (stage 2a, `unreadOnlySql`). A
  * holding line of ours answered nothing and ends no burst (stage 1b P2,
  * `burstStartSql` — the context's `burstSince` in SQL).
  */
 async function burstHadMedia(d: Pick<AutoDraftShape, 'managerUserId' | 'peerId' | 'anchorTgMessageId'>): Promise<boolean> {
+  const read = await unreadOnlySql();
   const rows = await db.execute<{ media: boolean }>(sql`
     SELECT EXISTS (
       SELECT 1 FROM tg_messages m
         LEFT JOIN tg_message_flags f ON f.message_id = m.id
        WHERE m.manager_user_id = ${d.managerUserId}::uuid AND m.peer_id = ${String(d.peerId)}::bigint
-         AND m.direction = 'in' AND m.has_media AND f.deleted_at IS NULL
+         AND m.direction = 'in' AND m.has_media AND f.deleted_at IS NULL ${read}
          AND m.tg_message_id <= ${String(d.anchorTgMessageId)}::bigint
          AND m.tg_message_id > ${burstStartSql(d)}
     ) AS media`);
@@ -517,6 +528,7 @@ export async function autoFactsFor(
       // messages it goes as, for the facts asked per money part (`destinationUnsaid`, stage 1b §6.2).
       body: joinedBody(d),
       parts: partTexts(partsOf(d)),
+      readbackChars: partsOf(d).filter(isReadback).reduce((n, p) => n + p.body.length, 0),
       confidence: confidenceOf(d.confidence),
       ledger: ledgerLinesOf(policy.ledger),
       hasEstimate: memory?.hasEstimate === true,
@@ -538,7 +550,8 @@ export async function autoFactsFor(
       // send step asks: a tariff edit or a new avia rate during the hold never lets the old figure out by itself.
       moved: quoted ? (await estimatesStand(estimates, opts.now)) === 'estimate_moved' : false,
       // The China column written since his last ✅ on it (§1.6) — asked of a TRUCK figure only: the flight is his rate.
-      tariffUnconfirmed: quoted && estimates.some((e) => e?.tool === 'yolkira_estimate') ? await tariffUnconfirmed(opts.now) : false,
+      tariffUnconfirmed: quoted && pricedOnChina(estimates) ? await tariffUnconfirmed(opts.now) : false,
+      westPrice: quoted && pricedFromWest(estimates),
       // The customer named another city or region (§1.8), read by the run over the whole window. A memory that does
       // not say (none such carries estimates) reads as named.
       foreignDestination: quoted ? memory?.foreignDestination !== false : false,
@@ -574,6 +587,23 @@ export async function autoFactsFor(
     complaint: await complainsNow(d, openComplaint),
     // …or his complaint stands with the pair, whatever he writes about now (stage 3a P5).
     complaintOpen: openComplaint !== null,
+    // What the reply performs, at his positions (stage 3b, rights.ts) — read NOW, so a row he changed while a reply
+    // counted down holds it.
+    rights: [
+      ...rightUsesOf(
+        {
+          actionTypes: actions.map((a) => (typeof a?.type === 'string' ? a.type : '?')),
+          tools,
+          ledger: ledgerLinesOf(policy.ledger),
+          systemAck: systemAckOf(policy),
+          honestLine: honestLineOf(policy),
+          chinaAddress: await statesOurChinaAddress(readings),
+        },
+        await storedRights(),
+      ),
+      // …and carrying a colleague's answer (stage 3a): what went «Nazoratda» is on that list like everything else.
+      ...(fromAnswer?.colleague ? [{ action: 'relay_answer' as const, position: await positionOf('relay_answer') }] : []),
+    ],
     // His night setting, on the pool like every fact here — never inside the transaction that records the verdict.
     nightPrices: await readAgentNightPrices(),
     pressedToday: (await autoPressedToday(d.managerUserId, opts.now)) + queued.turns,
@@ -586,6 +616,12 @@ export async function autoFactsFor(
     calcNotes: calcRead?.cardNotes ?? [],
     calcNoteCodes: calcRead?.cardNoteCodes ?? [],
   };
+}
+
+/** The reply states one of OUR receiving addresses — the avia rule's own anchors (policy-input `policyFor`), every reading. */
+async function statesOurChinaAddress(readings: readonly string[]): Promise<boolean> {
+  const anchors = addressAnchorsOf(await warehouseAddressTexts(), [GS_REMINDER]);
+  return readings.some((r) => statesChinaAddress(r, anchors));
 }
 
 /**
@@ -1173,11 +1209,13 @@ async function pressOne(row: { draftId: string; digest: string | null }, now: Da
     await deferForCard(d, shownAt, holdSec, now, row.digest);
     return 'deferred';
   }
+  // What this press performs, for his check list (stage 3b) — asked for on the pool, before the approval's transaction.
+  const autoUses = (await agentGuardReady()) ? facts.rights : [];
   const { decideDraft } = await import('./decide');
   // A machine press: no actor in the audit row (nobody pressed), `via: 'auto'` in its `after`; the
   // decider is the holder, so `decided_by` and the action replay read the person whose account speaks.
   // The verdict becomes 'pressed' INSIDE the approval, as its last statement (decide `auto`).
-  const r = await decideDraft(await holderActor(d.managerUserId), d.id, 'send', { digest: row.digest, auto: true, autoAt: now }, { actorId: null });
+  const r = await decideDraft(await holderActor(d.managerUserId), d.id, 'send', { digest: row.digest, auto: true, autoAt: now, autoUses }, { actorId: null });
   if (r.ok) {
     await refreshCard(d.id);
     return 'pressed';
@@ -1566,6 +1604,13 @@ export async function autoChatTakenInTx(tx: Tx, managerUserId: string, peerId: b
   return conv?.humanUntil != null && conv.humanUntil.getTime() > now.getTime();
 }
 
+/** What a machine press performed, and whose chat it was — the rows of `agent_action_uses`. */
+export interface PressUses {
+  uses: readonly RightUse[];
+  managerUserId: string;
+  peerId: bigint;
+}
+
 /**
  * The verdict pressed — the approval transaction's LAST statement, a
  * compare-and-set on 'pressing': false when a stop moved the row first (⏸, a
@@ -1573,13 +1618,33 @@ export async function autoChatTakenInTx(tx: Tx, managerUserId: string, peerId: b
  * approval back. Inside the approval, so «pressed» and «approved and queued»
  * are one fact, and a stop that waits on this row finds it 'pressed'.
  */
-export async function settleAutoPressInTx(tx: Tx, draftId: string, at: Date): Promise<boolean> {
+export async function settleAutoPressInTx(tx: Tx, draftId: string, at: Date, done?: PressUses): Promise<boolean> {
   const rows = await tx
     .update(agentAutoVerdicts)
     .set({ state: 'pressed', pressedAt: at, outcome: null })
     .where(and(eq(agentAutoVerdicts.draftId, draftId), eq(agentAutoVerdicts.state, 'pressing')))
     .returning({ id: agentAutoVerdicts.draftId });
-  return rows.length > 0;
+  if (rows.length === 0) return false;
+  // «Nazoratda — har biri ro'yxatingizga tushadi» is a promise, so the row is written in the approval itself: a reply
+  // that went is on the list, and one that did not is not. An empty list writes nothing (0162 not there yet).
+  if (done && done.uses.length > 0) {
+    await tx
+      .insert(agentActionUses)
+      .values(
+        done.uses.map((u) => ({
+          draftId,
+          action: u.action,
+          position: u.position,
+          managerUserId: done.managerUserId,
+          peerId: done.peerId,
+          releasedBy: 'machine',
+          usedAt: at,
+          day: tashkentDay(at),
+        })),
+      )
+      .onConflictDoNothing();
+  }
+  return true;
 }
 
 /**

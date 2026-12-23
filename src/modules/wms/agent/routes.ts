@@ -4,7 +4,7 @@ import { agentCaseRoutes, agentCases } from '../../platform/db/schema';
 import { agentInboxReadyOn } from './config';
 
 /**
- * The ONE writer of `agent_case_routes` (0160, stage 3a): WHO a case waits on. The case itself stays one row with one
+ * The ONE writer of `agent_case_routes` (0165, stage 3a): WHO a case waits on. The case itself stays one row with one
  * answer (cases.ts); a route is one person's place in it — called or not yet, answered, given back, or closed because
  * somebody else settled it. Whether a colleague may press or answer is read off his row here (`openRouteOf`) and never
  * off the designations: a row taken off «Kim javob beradi» at noon does not take away a question already on his phone.
@@ -12,7 +12,7 @@ import { agentInboxReadyOn } from './config';
  * LOCK ORDER: the case, then its routes. Every function that needs both takes the case first, so an answer (case →
  * routes, inside `answerCase`) and a «Menga tegishli emas» on the same card wait for one another instead of deadlocking.
  *
- * Every function takes the caller's handle LAST and asks the 0160 probe on it: one migration behind it reads nothing and
+ * Every function takes the caller's handle LAST and asks the 0165 probe on it: one migration behind it reads nothing and
  * writes nothing, and a case lives exactly as in 1b.
  */
 

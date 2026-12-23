@@ -134,6 +134,18 @@ Verbatim: «3 HOZIRCHA qashqarda yuk qabul qilmaymiz / qolgani sen aytgandek».
 
 ---
 
+## 4.12 As built (2026-12-23, migration 0164, DECISIONS #2007-#2014) — overrides the sections above
+
+- P6 «Sana» (PR 163) and P7 (stage 1a) had shipped; Horgos follows Kashgar's column since PR 162 — so `resolveBands`,
+  `calc/tariff-zones.ts`, `tariff_zone_follows`, the select on /admin/tarif and `agent_tariff_confirms` are NOT built.
+- K: `agent_quotes` (0164, probe `agentQuotesReady`), `quotes.ts` (ledger, pure verdict), four settings read by ONE
+  reader `readAgentQuoteRules`. P2: `quote-card.ts`, `offer-words.ts`, `quoteStep` in `after-sent.ts`. P3: `offer-file.ts`,
+  part kind `file`, `insertFileRow`. P4: `told-low.ts`, act `honour_quote`, `keptPriceOf`. P5: the big-cargo signal carries
+  the told price. P1: `origin.ts` (`pricedWesternZone`), REQUIRED `zone` in `estimate.ts`, policy `origin_address`, gate
+  `west_price`, `tariffVouchOf` (his ✅ on a Horgos price never vouches for the China column).
+- Owed with stage 3b: the rights `tell_west_price` and `correction` (both are a person's tap today), a tariff watch per zone.
+- §4.11 questions 3-6, 8 and 9 are built as their ⭐ and are asked with the result.
+
 # PART 5 — «Savdoni o'zi yopadi»
 
 ## 5.0 Header
@@ -178,6 +190,10 @@ New topics (code registry, no migration, four i18n strings each): `big_customer`
 
 ## 5.4 Code
 **K.** The migration, probe · `agent/code-proof.ts` (new, pure): `proofOf(facts)` and `saysYes(burst, locale)` — **the ONE home of «the customer agreed»**: a closed list per language (uz «ha», «xa», «ҳа», «albatta», «mayli», «oching»; ru «да», «давайте», «открывайте»; en «yes», «ok»; fa «بله»; zh «好», «可以»), the WHOLE burst (≤ 3 words after the fold), never a question, never with a negation; anything else is «not yet» · `platform/notifications/seat-mail.ts` — **NOT new: ⟨1c⟩ P7 builds it** (`STAGE-1B-1C.md` §4.6: `readdress(handle, userIds, type)`, called by EVERY writer of a `notifications` row that addresses a PERSON — the staff queue, the event drain's inserts, the two per-person digests — from the first tap-opened code on; writers that address a ROLE or an alarm audience sit on its counted allow-list; an EXEMPT set of types, named there, is never re-addressed) — **the ONE home of «a message for the seat goes to the supervisor pair»**: BOTH ranks, read as the topic's own ROWS (⟨1a⟩ `designatedRows('supervisor', handle)` — never `designated()`'s fallback, so an empty table leaves the mail where it is), each copy rendered for its own recipient's sight (law 4). This stage adds to it only `actsForSeat(actor)`. **There is no «covered-types list»** (lead ruling R1): what is re-addressed is decided by the writer and the EXEMPT set, never by a second list here (if what 1c built re-addresses less than that, finish it there first — it is this stage's own precondition) · `staff/seat-mode.ts` (new): `seatMode()` → `{mode, seatId}`, `seatOutOfPay()`, `seatExcludedSql(col)` — **the ONE home of «how the seat's customers are counted»**.
+
+> **P5 as built (2026-12-23, with stage 9; DECISIONS #2002-#2003).** `staff/seat-mode.ts`, `staff/handover.ts`,
+> `agent/big-customer.ts`, page `/suhbatlar/ai/egalik`. The names are `seatCounting` / `seatLeftOut` / `kpiPayableTo` /
+> `seatExcludedSql`. `agent_won_ownership` is minted here, not by 1c. The rest of stage 5 is open.
 
 | Package | Where (as read / ⟨planned⟩) | Change |
 |---|---|---|

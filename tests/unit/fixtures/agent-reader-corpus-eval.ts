@@ -160,7 +160,7 @@ function eligibleInput(): AutoGateInput {
       unreadNumeral: false,
     },
     tools: [],
-    money: { unnamed: false, moved: false, tariffUnconfirmed: false, foreignDestination: false, ownerPersonal: false, answerStale: false, ownerFigure: false, colleague: [] },
+    money: { unnamed: false, moved: false, tariffUnconfirmed: false, westPrice: false, foreignDestination: false, ownerPersonal: false, answerStale: false, ownerFigure: false, colleague: [] },
     burstMedia: false,
     calc: null,
     calcPrice: null,
@@ -172,6 +172,7 @@ function eligibleInput(): AutoGateInput {
     complaint: false,
     complaintOpen: false,
     nightPrices: 'table',
+    rights: [],
     pressedToday: 0,
     budgetLeft: null,
     sendingEnabled: null,
@@ -602,6 +603,8 @@ export function observe(c: ReaderCase, mode: 'armed' | 'off' = 'armed'): Observe
       return colleagueTextRefusal(c.input, { topic: 'customs', readsMoney: c.context?.reads === 'all' }) ? 'held' : ownerFigure(c.input);
     case 'card_mask':
       return cardMask(c.input);
+    case 'western_price':
+      return origin.pricedWesternZone(c.input) === null ? 'held' : 'goes';
   }
 }
 

@@ -1173,6 +1173,7 @@ describe('written down for the model', () => {
     // His price act is read once per run and given to the rule (spec SPEC-P1-v2 §1.2) — the same `act` on both paths.
     // DELIBERATE EDIT (stage 1a P3): the honest line (`withBotAnswer`) wraps the avia rule's draft on both paths, and the
     // inbound path's tayyor matn (`system`) takes none of the three — its reply is the code's, never a road's.
+    // DELIBERATE EDIT (stage 4 P3): the turn leaves a place for a VED price's PDF (`turnRoomFor`).
     // DELIBERATE EDIT (stage 1b P1): the turn is put together around that draft (`withTurn`, the messages rule 3 allowed),
     // and the policy judges the turn's parts (`partsOfReply`) — every message, and the whole in every reading.
     // DELIBERATE EDIT (review ENG-1): the flight's address still waiting for a person (`withStandingAvia`) is asked
@@ -1185,14 +1186,14 @@ describe('written down for the model', () => {
     // DELIBERATE EDIT (stage 3a P2, judged L8): a card number carried as typed (`verbatim`) is not the machine's reply —
     // no rule rewrites it, and the pair's ✅ alone sends it; every other hand-back still takes all three.
     const handBack =
-      /const carries = Boolean\(input\.answer \|\| input\.caseAnswer \|\| input\.caseRelay \|\| input\.calcAnswer\);\s*const railed = withRailRule\(loop\.compose, ctx\);\s*const answeredQuestion = input\.answer\?\.question \?\? input\.caseAnswer\?\.question \?\? null;\s*const hisAnswer = Boolean\(input\.answer \|\| input\.caseAnswer \|\| input\.caseRelay\);\s*const hisWords = \[answeredQuestion, input\.answer\?\.text, input\.caseAnswer\?\.text\]\.filter\(Boolean\)\.join\('\\n'\);\s*const asHeSaid = hisAnswer && !keptForHim\(answeredQuestion\) && !addsHandOver\(railed, hisWords\);\s*const ruled = asHeSaid \? railed : withAviaRule\(railed, loop, ctx, act\);\s*const drafted = verbatim \? loop\.compose : withTurn\(withStandingAvia\(withBotAnswer\(ruled, ctx\), ctx, \{ carries \}\), loop\.turnParts\);[\s\S]*?parts: partsOfReply\(drafted\),[\s\S]*?const c = verbatim \? drafted : withAviaGuard\(drafted, policy, loop, ctx\);\s*const \{ actions, notes \} = validateActions\(c,/gu;
+      /const carries = Boolean\(input\.answer \|\| input\.caseAnswer \|\| input\.caseRelay \|\| input\.calcAnswer\);\s*const railed = withRailRule\(loop\.compose, ctx\);\s*const answeredQuestion = input\.answer\?\.question \?\? input\.caseAnswer\?\.question \?\? null;\s*const hisAnswer = Boolean\(input\.answer \|\| input\.caseAnswer \|\| input\.caseRelay\);\s*const hisWords = \[answeredQuestion, input\.answer\?\.text, input\.caseAnswer\?\.text\]\.filter\(Boolean\)\.join\('\\n'\);\s*const asHeSaid = hisAnswer && !keptForHim\(answeredQuestion\) && !addsHandOver\(railed, hisWords\);\s*const ruled = asHeSaid \? railed : withAviaRule\(railed, loop, ctx, act\);\s*const drafted = verbatim\s*\? loop\.compose\s*: withTurn\(withStandingAvia\(withBotAnswer\(ruled, ctx\), ctx, \{ carries \}\), await turnRoomFor\(loop\)\);[\s\S]*?parts: partsOfReply\(drafted\),[\s\S]*?const c = verbatim \? drafted : withAviaGuard\(drafted, policy, loop, ctx\);\s*const \{ actions, notes \} = validateActions\(c,/gu;
     expect(src.match(handBack)?.length).toBe(1);
     // DELIBERATE EDIT (stage 1b P2): on a customer's message the holding line his open questions owe is put in as the
     // turn's last part, after the same three rules. The guard reads the turn its policy judged; a turn the guard forced
     // only once the line was in is put together again WITHOUT it (`bare`) and judged again — so whichever turn goes on
     // to the card was judged as itself, and the guard asked of it with its own judgment.
     const inbound =
-      /const composed = withStandingAvia\(\s*system \? loop\.compose : withBotAnswer\(withAviaRule\(withRailRule\(loop\.compose, ctx\), loop, ctx, act\), ctx\),\s*ctx,\s*\);[\s\S]*?const drafted = withTurn\(composed, loop\.turnParts, [^;]*\);[\s\S]*?const judged = await policyFor\(\{[^}]*parts: partsOfReply\(drafted\),[^}]*\}\);[\s\S]*?const guarded = withAviaGuard\(drafted, judged, loop, ctx\);[\s\S]*?const bare = forcedLate \? withTurn\(composed, loop\.turnParts, null\) : null;\s*const policy = bare\s*\?\s*await policyFor\(\{[^}]*parts: partsOfReply\(bare\),[^}]*\}\)\s*:\s*judged;\s*const c = bare \? withAviaGuard\(bare, policy, loop, ctx\) : guarded;[\s\S]*?const \{ actions, notes \} = validateActions\(c,/gu;
+      /const composed = withStandingAvia\(\s*system \? loop\.compose : withBotAnswer\(withAviaRule\(withRailRule\(loop\.compose, ctx\), loop, ctx, act\), ctx\),\s*ctx,\s*\);[\s\S]*?const drafted = withTurn\(composed, turnRoom, [^;]*\);[\s\S]*?const judged = await policyFor\(\{[^}]*parts: partsOfReply\(drafted\),[^}]*\}\);[\s\S]*?const guarded = withAviaGuard\(drafted, judged, loop, ctx\);[\s\S]*?const bare = forcedLate \? withTurn\(composed, turnRoom, null\) : null;\s*const policy = bare\s*\?\s*await policyFor\(\{[^}]*parts: partsOfReply\(bare\),[^}]*\}\)\s*:\s*judged;\s*const c = bare \? withAviaGuard\(bare, policy, loop, ctx\) : guarded;[\s\S]*?const \{ actions, notes \} = validateActions\(c,/gu;
     expect(src.match(inbound)?.length).toBe(1);
   });
 
@@ -1205,7 +1206,8 @@ describe('written down for the model', () => {
     // DELIBERATE EDIT (stage 1b P1): the reply's own flight is looked for in every reading of the turn, not in its joined
     // text alone — a split may cut «空运» in two (`readsWarehouses`, pinned by agent-turn-check.test.ts).
     expect(src).toMatch(/readsWarehouses\(input\.memory, readingsOf\(partTexts\(input\.parts\), body\)\) \? warehouseAddressTexts\(\)/u);
-    expect(src).toMatch(/return memory\.aviaOnly === true \|\| memory\.aviaMentioned === true \|\| readings\.some\(\(r\) => airMentionIn\(r\)\);/u);
+    // DELIBERATE EDIT (stage 4 P1): a price from Horgos reads them too — the other warehouses' addresses are blocked beside it.
+    expect(src).toMatch(/return pricedFromWest\(memory\.estimates \?\? \[\]\) \|\| memory\.aviaOnly === true \|\| memory\.aviaMentioned === true \|\| readings\.some\(\(r\) => airMentionIn\(r\)\);/u);
     expect(src).toMatch(/quotableHan: input\.memory\.quotableHan \?\? '',/u);
   });
 });

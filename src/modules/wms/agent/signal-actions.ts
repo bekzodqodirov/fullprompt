@@ -6,16 +6,18 @@ import { requestMeta } from '@/modules/platform/auth/session';
 import { isServerBehind } from '@/modules/platform/db/errors';
 import { logger } from '@/modules/platform/logger';
 import { getActor, type Actor } from '@/modules/platform/rbac/authorize';
-import { ActionRightError, setActionRight } from './acts';
 import { mayRunAgent, readAgentConfig } from './config';
 import { DesignationError, setDesignations } from './designations';
 import { markSample } from './sample';
 import {
   SignalSettingError,
   setAskSettings,
+  setAgentOwnership,
   setBigCargoSettings,
   setEscalateMinutes,
   setHoldingOn,
+  setQuoteRules,
+  setReadSettings,
   setLivenessMinutes,
   setTurnMaxParts,
   setWorkTime,
@@ -141,6 +143,18 @@ export async function agentTurnPartsAction(raw: string): Promise<AgentActionResu
   return tuned(({ actor, ctx }) => setTurnMaxParts(actor, typeof raw === 'string' ? raw : '', ctx));
 }
 
+/** «Aytilgan narx» — the card, the days, the sheet and the kept difference in one save (stage 4). */
+export async function agentQuoteRulesAction(values: { card: boolean; validDays: string; pdf: string; keepUsd: string }): Promise<AgentActionResult> {
+  const text = (value: unknown) => (typeof value === 'string' ? value : '');
+  return tuned(({ actor, ctx }) =>
+    setQuoteRules(
+      actor,
+      { card: values?.card === true, validDays: text(values?.validDays), pdf: text(values?.pdf), keepUsd: text(values?.keepUsd) },
+      ctx,
+    ),
+  );
+}
+
 /** The holding line on or off (stage 1b). Anything but `true` is off — never a guess at «on». */
 export async function agentHoldingAction(on: boolean): Promise<AgentActionResult> {
   return tuned(({ actor, ctx }) => setHoldingOn(actor, on === true, ctx));
@@ -170,16 +184,16 @@ export async function agentAskSettingsAction(values: {
   );
 }
 
-/** Who a colleague's answer waits for (judged L7) — `setActionRight`'s own door and refusals. */
-export async function agentRelayRightAction(position: string): Promise<AgentActionResult> {
-  return run(async ({ actor, ctx }) => {
-    try {
-      await setActionRight(actor, 'relay_answer', typeof position === 'string' ? position : '', ctx);
-    } catch (err) {
-      if (!(err instanceof ActionRightError)) throw err;
-      return { ok: false, error: err.code === 'not_ready' || err.code === 'forbidden' ? err.code : 'right_not_allowed' };
-    }
-  });
+/** The file-reading switch and its daily limits (stage 2a) — every field's type is the browser's word, so each is checked. */
+export async function agentReadSettingsAction(input: { on: boolean; day: string; heavy: string; chat: string; tier: string }): Promise<AgentActionResult> {
+  const text = (raw: unknown) => (typeof raw === 'string' ? raw : '');
+  return tuned(({ actor, ctx }) =>
+    setReadSettings(
+      actor,
+      { on: input?.on === true, day: text(input?.day), heavy: text(input?.heavy), chat: text(input?.chat), tier: text(input?.tier) },
+      ctx,
+    ),
+  );
 }
 
 /** 👍 / 👎 on a sampled reply — 👎 is the card's own 👎 too (the service). */
@@ -192,5 +206,19 @@ export async function agentSampleMarkAction(day: string, draftId: string, mark: 
     if (!r.ok) return { ok: false, error: r.code === 'not_ready' ? 'not_ready' : `sample_${r.code}` };
     // A 👎 that disarmed the layer changes the auto panel too.
     if (r.disarmed) revalidatePath('/suhbatlar', 'layout');
+  });
+}
+
+/** «AI mijozlari kimniki» — its own page beside the AI page, so both are redrawn. */
+export async function agentOwnershipAction(values: { ownership: string; bigCustomerM3: string; pay: string }): Promise<AgentActionResult> {
+  const text = (value: unknown) => (typeof value === 'string' ? value : '');
+  return run(async ({ actor, ctx }) => {
+    try {
+      await setAgentOwnership(actor, { ownership: text(values?.ownership), bigCustomerM3: text(values?.bigCustomerM3), pay: text(values?.pay) }, ctx);
+    } catch (err) {
+      if (err instanceof SignalSettingError) return { ok: false, error: err.code };
+      throw err;
+    }
+    revalidatePath(`${AGENT_PAGE}/egalik`);
   });
 }

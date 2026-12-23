@@ -14,11 +14,10 @@ import {
   type AgentRouting,
 } from '../../platform/settings/service';
 import { canLogInSql } from '../../platform/users/login';
-import { positionOf, type ActPosition } from './acts';
 import { mayTuneAuto } from './auto-send';
 import { readBigCargoSettings, type BigCargoSettings } from './big-cargo';
 import { agentToliq1aReady, mayGovernAgent, type AgentConfig } from './config';
-import { AGENT_TOPIC_KEYS, DESIGNATION_MAX, designatedRows, designation, type AgentTopic, type DesignationSource } from './designations';
+import { AGENT_TOPIC_KEYS, DESIGNATION_MAX, designatedRows, designation, topicRowsOnly, type AgentTopic, type DesignationSource } from './designations';
 import { readLivenessMinutes } from './liveness';
 import { agentPageReaders } from './signals';
 
@@ -63,8 +62,6 @@ export interface KimgaPanel {
   /** Stage 1b: the colleagues' working time in its stored shapes («09:00-19:00», «1-6») — what the boxes start from. */
   workTime: { hours: string; days: string };
   /** Stage 3a: who the AI's questions go to and the clocks around it (`signal-settings.ts` `setAskSettings`). */
-  /** `relay_answer`'s place (judged L7): a colleague's answer goes by itself, or past the head every time. */
-  relay: ActPosition;
   ask: { routing: AgentRouting; openCap: number; complaintRemind: number; takeoverAsk: boolean; sellerPriceDays: number };
   /** Who may change the alarm's minutes, the deputy's minutes and the working time — the layer's tuning door (`mayTuneAuto`). */
   tuneEditable: boolean;
@@ -78,7 +75,7 @@ async function namesOf(ids: readonly string[]): Promise<Map<string, string>> {
 }
 
 export async function kimgaPanel(viewer: { id: string; roles: readonly string[] }, config: Pick<AgentConfig, 'ownerUserId'> | null): Promise<KimgaPanel> {
-  const [bigCargo, livenessMinutes, escalateMinutes, workTime, routing, openCap, complaintRemind, takeoverAsk, sellerPriceDays, relay] = await Promise.all([
+  const [bigCargo, livenessMinutes, escalateMinutes, workTime, routing, openCap, complaintRemind, takeoverAsk, sellerPriceDays] = await Promise.all([
     readBigCargoSettings(),
     readLivenessMinutes(),
     readAgentEscalateMinutes(),
@@ -88,7 +85,6 @@ export async function kimgaPanel(viewer: { id: string; roles: readonly string[] 
     readAgentComplaintRemindMinutes(),
     readAgentTakeoverAsk(),
     readAgentSellerPriceDays(),
-    positionOf('relay_answer'),
   ]);
   const base = {
     candidates: [] as { id: string; name: string }[],
@@ -98,7 +94,6 @@ export async function kimgaPanel(viewer: { id: string; roles: readonly string[] 
     livenessMinutes,
     escalateMinutes,
     workTime: formatWorkTime(workTime),
-    relay,
     ask: { routing, openCap, complaintRemind, takeoverAsk, sellerPriceDays },
     tuneEditable: mayTuneAuto(viewer, config?.ownerUserId ?? null),
     max: DESIGNATION_MAX,
@@ -107,7 +102,7 @@ export async function kimgaPanel(viewer: { id: string; roles: readonly string[] 
   const stored = new Map<AgentTopic, string[]>();
   for (const topic of AGENT_TOPIC_KEYS) stored.set(topic, (await designatedRows(topic, db)).map((r) => r.userId));
   const fallbacks = new Map<AgentTopic, { userIds: string[]; source: DesignationSource }>();
-  for (const topic of AGENT_TOPIC_KEYS) if (stored.get(topic)!.length === 0) fallbacks.set(topic, await designation(topic));
+  for (const topic of AGENT_TOPIC_KEYS) if (stored.get(topic)!.length === 0 && !topicRowsOnly(topic)) fallbacks.set(topic, await designation(topic));
   const everybody = [...new Set([...[...stored.values()].flat(), ...[...fallbacks.values()].flatMap((f) => f.userIds)])];
   const holderId = config?.ownerUserId ?? null;
   const [names, reach, readers, candidates, holderReach] = await Promise.all([

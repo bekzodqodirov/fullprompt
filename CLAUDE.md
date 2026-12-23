@@ -4261,7 +4261,61 @@ worst defects were sentences a customer meets on day one. TRAPS: a story that pr
 limits in #1986. DEPLOY: ledger 160, ONE start with tg-listen (`docs/UPDATE.md`), the pair filled on «Kim javob beradi»,
 `SESSION_SECRET` real, auto-messages off on the AI's phone.
 
-**Latest migration: 0159** (`agent_engine`, `when` …138; ledger must reach **160**). Before
+**Round — To'liq AI sotuvchi, stage 2a «Ko'radi» (2026-12-22 → 12-23; DECISIONS #1987-#1991; migration 0160
+`agent_senses`, `when` …139 — ledger must reach 161; plan + «As built — 2a» in `docs/ai-toliq/qurish/STAGE-2.md`).** Built
+before 1c on his «ha ovozli habar rasim va filelarni oqishi menga muhuim. exe filelarni ochmasin». The AI reads a
+customer's pictures, PDFs and spreadsheets: one reading per file on its own queue `agent.read` (`read-job.ts`; a simple
+spreadsheet exactly, with no model), said back by a code-written block, and the figures are the customer's only after a
+typed «ha» (`confirm.ts`, `said.ts` `saidText` — any new reader of a customer's line picks `saidText` for facts or the
+body for language, counted by `agent-said-text.test.ts`). NEVER opened: programs, archives, macro workbooks
+(`platform/files/unsafe.ts`, name AND content). A payment receipt and every unread file are a person's. Ships OFF
+(`agent_read_files`, /suhbatlar/ai → Sozlamalar). tg-listen must be rebuilt. 2b (voice) waits for the speech trial on 25
+real notes.
+
+**Round — To'liq AI sotuvchi, stage 7 P3 + P4: the number's state and its reserve (2026-12-23; DECISIONS #1992-#1996;
+migration 0161 `agent_accounts`, `when` …140 — ledger must reach 162; plan `docs/ai-toliq/qurish/STAGE-7-9.md` §A, «P3, P4 as
+built»).** One table, no row inserted (no row = today's behaviour). `agent/account-state.ts` = the state (a pause or a dead
+session, refined by a person's word that stands only for the pause it was given in), its steps, who is told;
+`agent/accounts.ts` = the reserve, WATCHED only; `agent/account-ramp.ts` = a number's own fourteen days. **The move is
+CLOSED: `SEVERAL_SEATS_READY = false`** — stage 1c flips it once `readdress` / `machineMayTouch` know several seats, with a
+test over an old chat and a new one; no caller in `src` may pass the argument that opens it. P1 / P2 (the bot channel) wait
+for 3b.
+
+**Round — To'liq AI sotuvchi, stage 3b «Huquqlar» + the checker, FIRST PART (2026-12-23; DECISIONS #1997-#2001; migration
+0162 `agent_guard`, `when` …141 — ledger must reach 163; «As built» in `docs/ai-toliq/qurish/STAGE-3B.md`).** Beside the old
+guard, which decides everything still. `/suhbatlar/ai/huquqlar`: one row per ACTION (`right-list.ts`, pure), positions
+O'zi / Nazoratda / So'rab; a stored row only TIGHTENS (gate `right_asks`); uses under «Nazoratda» are a list
+(`agent_action_uses`), no automatic step-down. The checker (`reviewer.ts`, `shadow.ts`, setting `agent_guard_mode` old |
+shadow, ships `old`) reads a written reply afterwards and stops nothing; the word rules it disagrees with are listed for
+his mark. A new policy code must name its side in `guard-compare.ts` `POLICY_SIDE`; a new thing the machine does gets a
+right. NO word rule may leave before `scripts/agent-guard-exam.ts` ran on the server, 14 days and 200 real replies, and he
+saw the missed list. NOT built: ready texts, permits, nightly check + step-down, `live`, the retirement.
+
+**Round — To'liq AI sotuvchi, stage 9 P1-P3 + stage 5 P5 (2026-12-23; DECISIONS #2002-#2006; migration 0163
+`agent_measure`, `when` …142 — ledger must reach 164).** Built in parallel with 1c-7 on his «paralel boshlasa boladgan etaplarini
+boshlab qil». The AI as an employee: `agent/kpi.ts` (every share says its n; under 20 no figure; a block unread is null; the
+`cost` key absent without the money sight), `/suhbatlar/ai/korsatkichlar`, the Monday 09:10 message from STORED weeks
+(`agent/weekly.ts`). Whose an AI-won client is: `staff/seat-mode.ts` is the ONE home (`agent_won_ownership`, ships `seller` =
+nothing changes; `agent_seat_pay`, ships `pay`) — whoever PAYS or RANKS from `stampedCargo` asks it; `staff/handover.ts` hands a
+client on without restamping; `agent/big-customer.ts` only asks. Page `/suhbatlar/ai/egalik`. OPEN with him: `agent_seat_pay`
+«shown» only on his explicit word.
+
+**Round — To'liq AI sotuvchi, stage 4 «Narxni oxirigacha aytadi» (2026-12-23; DECISIONS #2007-#2014; migration 0164
+`agent_quotes`, `when` …143 — ledger must reach 165; plan `docs/ai-toliq/qurish/STAGE-4-6.md`, §4.12 as built, overrides
+PART 4).** Every price the AI tells is a row of `agent_quotes`, written AFTER Telegram accepted it, by the after-sent job
+(`quoteStep`). Truck prices and his 💵 (6 b reversed) reach the card through `recordOffer` with the machine's mark; avia
+stays in the ledger; a below-floor 💵 its giver may not allow waits (`calc_offers.approved_at` is asked at read). The VED's
+price is followed by the offer PDF (part kind `file` — a reader of a reply's WORDS uses `wordsOnly`/`wordsOnlySql`).
+A recalculation is compared with the TOLD price (`told-low.ts`): same = silence, up to `agent_low_quote_keep_usd` (50) =
+kept + one message, more = an apologising reply that waits for ✅. Horgos is priced on its own column, no days, no
+Yiwu/Guangzhou address beside it (`origin_address`), always a person's ✅ (`west_price`) until stage 3b's right.
+
+**Latest migration: 0164** (`agent_quotes`, `when` …143; ledger must reach **165**). Before
+it: 0163 (`agent_measure`, `when` …142). Before
+it: 0162 (`agent_guard`, `when` …141). Before
+it: 0161 (`agent_accounts`, `when` …140). Before
+it: 0160 (`agent_senses`, `when` …139). Before
+it: 0159 (`agent_engine`, `when` …138). Before
 it: 0158 (`trip_notes`, `when` …137). Before
 it: 0157 (`batch_notes`, `when` …136). Before
 it: 0156 (`plan_factory`, `when` …135). Before
@@ -4425,7 +4479,7 @@ subscribed, app published, permanent token (`expires_at: 0`) in the server
 are `docs/ADS.md` §3 and DECISIONS #659.
 
 **Deploy note, still true for the next one:** migrations must reach the journal
-length — **160** since 0159 (159 since 0158, 158 since 0157, 157 since 0156, 156 since 0155, 155 since 0154, 154 since 0153, 153 since 0152, 152 since 0151, 151 since 0150, 150 since 0149, 149 since 0148, 148 since 0147, 147 since 0146, 146 since 0145, 145 since 0144, 144 since 0143, 143 since 0142, 142 since 0141, 141 since 0140, 140 since 0139, 139 since 0138, 138 since 0137, 137 since 0136, 136 since 0135, 135 since 0134, 134 since 0133, 133 since 0132, 132 since 0131, 131 since 0130, 130 since 0129, 129 since 0128, 128 since 0127, 127 since 0126, 126 since 0125, 125 since 0124, 124 since 0123, 123 since 0122, 122 since 0121, 121 since 0120, 117 since 0116). His server CONFIRMED **113** («deploy qildim
+length — **165** since 0164 (164 since 0163, 163 since 0162, 162 since 0161, 161 since 0160, 160 since 0159, 159 since 0158, 158 since 0157, 157 since 0156, 156 since 0155, 155 since 0154, 154 since 0153, 153 since 0152, 152 since 0151, 151 since 0150, 150 since 0149, 149 since 0148, 148 since 0147, 147 since 0146, 146 since 0145, 145 since 0144, 144 since 0143, 143 since 0142, 142 since 0141, 141 since 0140, 140 since 0139, 139 since 0138, 138 since 0137, 137 since 0136, 136 since 0135, 135 since 0134, 134 since 0133, 133 since 0132, 132 since 0131, 131 since 0130, 130 since 0129, 129 since 0128, 128 since 0127, 127 since 0126, 126 since 0125, 125 since 0124, 124 since 0123, 123 since 0122, 122 since 0121, 121 since 0120, 117 since 0116). His server CONFIRMED **113** («deploy qildim
 113 chiqdi», 2026-09-28, after PR #98 — the truck card and «Pul»), then took
 0113-0119 on 2026-09-29 («Ishladi yahwi hammasi» — working, count not quoted),
 and PRs #103-#105 on 2026-09-30 («deploy qildim ishladi»; `/api/version` read
@@ -4462,7 +4516,8 @@ qil»), so everything through #1867 is LIVE. The tariff-lists round (0154) must 
 recreated, build 2026-12-22 17:52 UTC), so EVERYTHING through #1916 is LIVE. A step list looks at the dump with `docker
 compose exec -T backup …`, NEVER `run` (#1917: the entrypoint is a loop, `run` hangs and leaves a second nightly backup).
 **Then he CONFIRMED 158** (2026-12-23, build 09:05 UTC), so everything through #1961 is LIVE. The trip «Lenta» (0158)
-and stage 1b of the AI seller (0159) must read **160** together, and `/api/version` today.
+and stage 1b of the AI seller (0159) must read **160** together, and `/api/version` today; with stage 2a (0160) **161**. Stage 7 P3 + P4 (0161) reads **162**. Stage 3b's first part (0162) reads **163**. With the
+AI's measurement (0163) **164**. Stage 4 (0164) reads **165**.
 Never carry this number over from a previous session: read it
 (`ls src/modules/platform/db/migrations/*.sql | wc -l`) before writing the
 owner a step list, because the count is the only check that separates «the

@@ -363,6 +363,204 @@ export function __pretendAgentInboxBehind(): void {
   inboxReady = false;
 }
 
+let quotesReady = false;
+let quotesBehind = false;
+
+/**
+ * Does 0164 exist — stage 4's ledger of told prices (`agent/quotes.ts`)? Cached TRUE only, chained after 0159's.
+ * Behind: no price is remembered, nothing but a VED price reaches a card, no file part is queued and nothing is
+ * compared with what was told — today's behaviour. ALWAYS read before a transaction (#714), or through the handle form.
+ */
+export async function agentQuotesReady(): Promise<boolean> {
+  if (quotesBehind) return false;
+  if (quotesReady) return true;
+  if (!(await agentEngineReady())) return false;
+  try {
+    return await agentQuotesReadyOn(db);
+  } catch (err) {
+    logger.warn({ err }, '[agent] 0164 not checked');
+    return false;
+  }
+}
+
+/** The same answer on the CALLER's handle (`winLead` stands inside its transaction). `to_regclass` never raises. */
+export async function agentQuotesReadyOn(handle: Db | Tx): Promise<boolean> {
+  if (quotesBehind) return false;
+  if (quotesReady) return true;
+  const rows = await handle.execute<{ ok: boolean }>(sql`SELECT to_regclass('public.agent_quotes') IS NOT NULL AS ok`);
+  quotesReady = [...rows][0]?.ok === true;
+  return quotesReady;
+}
+
+/** Tests: forget the cached answer (and any pretence below). */
+export function __forgetAgentQuotesReady(): void {
+  quotesReady = false;
+  quotesBehind = false;
+}
+
+/** Tests: a server one migration behind 0164 — the probe answers «no» until forgotten (the P1 idiom). */
+export function __pretendAgentQuotesBehind(): void {
+  quotesBehind = true;
+  quotesReady = false;
+}
+
+let sensesReady = false;
+let sensesBehind = false;
+
+/**
+ * Does 0160 exist — stage 2a «Ko'radi» (docs/ai-toliq/qurish/STAGE-2.md §3)? Its two tables: what was read off a file,
+ * and what the customer said of it. Cached TRUE only (the idiom of the probes above), chained after 0155's: the
+ * read-back is a PART of a turn and the wake an `agent.event`. Behind: no reading is made, a media burst meets stage
+ * 1a's tayyor matn, the gate asks `burstHadMedia` as before and the page draws no «O'qilganlar».
+ */
+export async function agentSensesReady(): Promise<boolean> {
+  if (sensesBehind) return false;
+  if (sensesReady) return true;
+  if (!(await agentEngineReady())) return false;
+  try {
+    const rows = await db.execute<{ ok: boolean }>(sql`
+      SELECT to_regclass('public.agent_readings') IS NOT NULL AND to_regclass('public.agent_readbacks') IS NOT NULL AS ok`);
+    sensesReady = [...rows][0]?.ok === true;
+  } catch (err) {
+    logger.warn({ err }, '[agent] 0160 not checked');
+    return false;
+  }
+  return sensesReady;
+}
+
+/** Tests: forget the cached answer (and any pretence below). */
+export function __forgetAgentSensesReady(): void {
+  sensesReady = false;
+  sensesBehind = false;
+}
+
+/** Tests: a server one migration behind 0160 — the probe answers «no» until forgotten (the P1 idiom). */
+export function __pretendAgentSensesBehind(): void {
+  sensesBehind = true;
+  sensesReady = false;
+}
+
+let accountsReady = false;
+let accountsBehind = false;
+
+/**
+ * Does 0161 exist — the AI's numbers (docs/ai-toliq/qurish/STAGE-7-9.md §A3)? Cached TRUE only, the idiom of the
+ * probes above, chained after 0159's. Behind: the ramp is the config's own, the restriction alarm says what it said
+ * before, and the two panels are not drawn.
+ */
+export async function agentAccountsReady(): Promise<boolean> {
+  if (accountsBehind) return false;
+  if (accountsReady) return true;
+  if (!(await agentEngineReady())) return false;
+  try {
+    return await agentAccountsReadyOn(db);
+  } catch (err) {
+    logger.warn({ err }, '[agent] 0161 not checked');
+    return false;
+  }
+}
+
+/** The same answer on the CALLER's handle (#714) — `to_regclass` never raises, so it aborts no transaction. */
+export async function agentAccountsReadyOn(handle: Db | Tx): Promise<boolean> {
+  if (accountsBehind) return false;
+  if (accountsReady) return true;
+  if (!(await agentEngineReadyOn(handle))) return false;
+  const rows = await handle.execute<{ ok: boolean }>(sql`SELECT to_regclass('public.agent_accounts') IS NOT NULL AS ok`);
+  accountsReady = [...rows][0]?.ok === true;
+  return accountsReady;
+}
+
+/** Tests: forget the cached answer (and any pretence below). */
+export function __forgetAgentAccountsReady(): void {
+  accountsReady = false;
+  accountsBehind = false;
+}
+
+/** Tests: a server one migration behind 0161. */
+export function __pretendAgentAccountsBehind(): void {
+  accountsBehind = true;
+  accountsReady = false;
+}
+
+let guardReady = false;
+let guardBehind = false;
+
+const guardSql = () => sql`
+  SELECT to_regclass('public.agent_reviews') IS NOT NULL
+     AND to_regclass('public.agent_guard_shadow') IS NOT NULL
+     AND to_regclass('public.agent_action_uses') IS NOT NULL AS ok`;
+
+/**
+ * Does 0162 exist — stage 3b's tables (docs/ai-toliq/qurish/STAGE-3B.md §3.2)? Cached TRUE only, chained after
+ * 0159's. Behind: a right the owner stored still holds a reply back (that table is 0159's), but no use is written, the
+ * checker reads nothing whatever its setting says, and the page says the server is waiting for its migration.
+ */
+export async function agentGuardReady(): Promise<boolean> {
+  if (guardBehind) return false;
+  if (guardReady) return true;
+  if (!(await agentEngineReady())) return false;
+  try {
+    return await agentGuardReadyOn(db);
+  } catch (err) {
+    logger.warn({ err }, '[agent] 0162 not checked');
+    return false;
+  }
+}
+
+/** The same answer on the caller's handle (#714; the `agentEngineReadyOn` idiom). */
+export async function agentGuardReadyOn(handle: Db | Tx): Promise<boolean> {
+  if (guardBehind) return false;
+  if (guardReady) return true;
+  if (!(await agentEngineReadyOn(handle))) return false;
+  const rows = await handle.execute<{ ok: boolean }>(guardSql());
+  guardReady = [...rows][0]?.ok === true;
+  return guardReady;
+}
+
+/** Tests: forget the cached answer (and any pretence below). */
+export function __forgetAgentGuardReady(): void {
+  guardReady = false;
+  guardBehind = false;
+}
+
+/** Tests: a server one migration behind 0162 — the probe answers «no» until forgotten. */
+export function __pretendAgentGuardBehind(): void {
+  guardBehind = true;
+  guardReady = false;
+}
+
+let measureReady = false;
+let measureBehind = false;
+
+/**
+ * Does 0163 exist — the Monday report's table (stage 9 P2)? Cached TRUE only, like the probes above, and chained after
+ * none of them: the table names nothing of theirs. Behind: the page reads live and the Monday job does nothing.
+ */
+export async function agentMeasureReady(): Promise<boolean> {
+  if (measureBehind) return false;
+  if (measureReady) return true;
+  try {
+    const rows = await db.execute<{ ok: boolean }>(sql`SELECT to_regclass('public.agent_weekly_reports') IS NOT NULL AS ok`);
+    measureReady = [...rows][0]?.ok === true;
+    return measureReady;
+  } catch (err) {
+    logger.warn({ err }, '[agent] 0163 not checked');
+    return false;
+  }
+}
+
+/** Tests: forget the cached answer (and any pretence below). */
+export function __forgetAgentMeasureReady(): void {
+  measureReady = false;
+  measureBehind = false;
+}
+
+/** Tests: a server one migration behind 0163. */
+export function __pretendAgentMeasureBehind(): void {
+  measureBehind = true;
+  measureReady = false;
+}
+
 /** Why the layer was disarmed — the person's press, the agent's «off», or a step-down (§18.3). */
 export type AutoDisarmReason =
   | 'manual'

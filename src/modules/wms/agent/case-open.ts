@@ -16,7 +16,7 @@ import { nextCaseAssigneeInTx, routeFacts, routePlan, topicOfLabel, type RouteLa
  * places would be read by 1b's sweep as the pair's own and rung to them. Nobody is called here: the card is the run's to
  * write beside its reply (`run.ts afterQuestions` → `case-route-job.ts`), or the minute's sweep's.
  *
- * With the routing off (`agent_routing = 'pair'`, as shipped) or 0160 not there, the plan is «the pair» with the topic
+ * With the routing off (`agent_routing = 'pair'`, as shipped) or 0165 not there, the plan is «the pair» with the topic
  * `supervisor` — the very row 1b wrote.
  */
 

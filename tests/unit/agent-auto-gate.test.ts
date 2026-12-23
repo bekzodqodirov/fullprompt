@@ -62,7 +62,7 @@ function eligible(): AutoGateInput {
       unreadNumeral: false,
     },
     tools: [],
-    money: { unnamed: false, moved: false, tariffUnconfirmed: false, foreignDestination: false, ownerPersonal: false, answerStale: false, ownerFigure: false, colleague: [] },
+    money: { unnamed: false, moved: false, tariffUnconfirmed: false, westPrice: false, foreignDestination: false, ownerPersonal: false, answerStale: false, ownerFigure: false, colleague: [] },
     burstMedia: false,
     calc: null,
     calcPrice: null,
@@ -74,6 +74,7 @@ function eligible(): AutoGateInput {
     complaint: false,
     complaintOpen: false,
     nightPrices: 'table',
+    rights: [],
     pressedToday: 0,
     budgetLeft: 10,
     sendingEnabled: true,
@@ -143,6 +144,7 @@ const QUOTE_ONLY: ReadonlySet<AutoRefusal> = new Set([
   'estimate_unnamed',
   'estimate_moved',
   'tariff_unconfirmed',
+  'west_price',
   'foreign_destination',
   'destination_unsaid',
 ]);
@@ -174,6 +176,7 @@ const ONE_CHANGE: Record<AutoRefusal, (i: AutoGateInput) => void> = {
   estimate_unnamed: (i) => (quote(i).money.unnamed = true),
   estimate_moved: (i) => (quote(i).money.moved = true),
   tariff_unconfirmed: (i) => (quote(i).money.tariffUnconfirmed = true),
+  west_price: (i) => (quote(i).money.westPrice = true),
   foreign_destination: (i) => (quote(i).money.foreignDestination = true),
   destination_unsaid: (i) => (quote(i).draft.body = '5 kub, 800 kg yukingiz uchun taxminan 960 $. Boj va QQS alohida hisoblanadi.'),
   markup_unconfirmed: (i) => (calcQuote(i).calcPrice!.unconfirmed = true),
@@ -195,6 +198,7 @@ const ONE_CHANGE: Record<AutoRefusal, (i: AutoGateInput) => void> = {
   status_unbacked: (i) => (i.draft.category = 'status'),
   language: (i) => (i.draft.language = 'en'),
   // A Persian tayyor matn he has not approved (stage 1a J27): the language admits it, the approval does not.
+  right_asks: (i) => (i.rights = [{ action: 'quote_fact', position: 'sorab' }]),
   ready_text_unapproved: (i) => {
     i.draft.systemAck = true;
     i.draft.language = 'fa';
@@ -271,6 +275,7 @@ describe('the gate', () => {
     q.money.unnamed = true;
     q.money.moved = true;
     q.money.tariffUnconfirmed = true;
+    q.money.westPrice = true;
     q.money.foreignDestination = true;
     q.draft.body = '5 kub, 800 kg yukingiz uchun taxminan 960 $.';
     expect(autoVerdict(q).reasons).toEqual(AUTO_REFUSALS.filter((r) => QUOTE_ONLY.has(r)));

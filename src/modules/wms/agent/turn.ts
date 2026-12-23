@@ -18,10 +18,14 @@
 
 /**
  * The kinds a turn's part may be — the code's closed list for `agent_outbox.part_kind` (0159). The column's CHECK also
- * admits `file` (stage 4) and `first` (stage 8): reserved, written by nobody until their stage, and kept out of this
- * list on purpose — `tests/unit/agent-engine-reserved.test.ts` holds the difference to exactly those two.
+ * admits `first` (stage 8): reserved, written by nobody until its stage, and kept out of this list on purpose —
+ * `tests/unit/agent-engine-reserved.test.ts` holds the difference to exactly that one.
+ *
+ * `file` (stage 4) is the offer's PDF sent AFTER the reply that told its price. It is a row of the reply's draft so
+ * every door that stops the reply stops it too, but never one of the reply's own messages: `composeTurn` writes none,
+ * and the readers of a turn's words and state leave it out (outbox-parts `wordsOnly`).
  */
-export const PART_KINDS = ['prose', 'block', 'holding'] as const;
+export const PART_KINDS = ['prose', 'block', 'holding', 'file'] as const;
 
 export type PartKind = (typeof PART_KINDS)[number];
 
@@ -29,9 +33,39 @@ export type PartKind = (typeof PART_KINDS)[number];
  * What a `block` part quotes (1c, P6): the fact it was copied from and that fact's text as quoted — the send step
  * re-reads the fact and cancels the part when it no longer stands as quoted. Stored in `agent_outbox.block_ref`.
  */
-export interface BlockRef {
+export interface FactRef {
   factId: string;
   md5: string;
+}
+
+/** What a `file` part carries (stage 4, P3): the released offer its PDF was drawn from, and the stored bytes. */
+export interface FileRef {
+  offerId: string;
+  attachmentId: string;
+}
+
+/** A stored `block_ref` read back as a `file`'s reference — null when it is not one (a block's, or none). */
+export function fileRefOf(value: unknown): FileRef | null {
+  const ref = value as Partial<FileRef> | null;
+  return ref && typeof ref === 'object' && typeof ref.offerId === 'string' && typeof ref.attachmentId === 'string'
+    ? { offerId: ref.offerId, attachmentId: ref.attachmentId }
+    : null;
+}
+
+/**
+ * …or the «O‘qiganim» block of stage 2a: the customer's own paper said back to them (read-sheet.ts), known by the md5 of
+ * the sheet it printed. It quotes no fact — nothing re-reads it at the send step — and its figures are the paper's, so
+ * the whole-turn checks are not asked of it (policy `checkTurn`).
+ */
+export interface ReadbackRef {
+  readback: string;
+}
+
+export type BlockRef = FactRef | ReadbackRef;
+
+/** Is this part the read-back of a customer's paper? */
+export function isReadback(part: Pick<TurnPart, 'kind' | 'blockRef'>): boolean {
+  return part.kind === 'block' && part.blockRef !== undefined && 'readback' in part.blockRef;
 }
 
 export interface TurnPart {
@@ -177,6 +211,7 @@ export function cardTextOf(parts: readonly TurnPart[]): string {
 function isBlockRef(v: unknown): v is BlockRef {
   if (v === null || typeof v !== 'object') return false;
   const r = v as Record<string, unknown>;
+  if (typeof r.readback === 'string') return /^[0-9a-f]{32}$/.test(r.readback);
   return typeof r.factId === 'string' && r.factId !== '' && typeof r.md5 === 'string' && /^[0-9a-f]{32}$/.test(r.md5);
 }
 
@@ -193,10 +228,11 @@ export function storedParts(raw: unknown): TurnPart[] | null {
     if (item === null || typeof item !== 'object') return null;
     const p = item as Record<string, unknown>;
     const kind = PART_KINDS.find((k) => k === p.kind);
-    if (!kind || typeof p.body !== 'string' || p.body.trim() === '') return null;
+    // The PDF is queued after the reply went, never written into the reply (`file`'s docblock).
+    if (!kind || kind === 'file' || typeof p.body !== 'string' || p.body.trim() === '') return null;
     if (kind === 'block') {
       if (!isBlockRef(p.blockRef)) return null;
-      out.push({ kind, body: p.body, blockRef: { factId: p.blockRef.factId, md5: p.blockRef.md5 } });
+      out.push({ kind, body: p.body, blockRef: 'readback' in p.blockRef ? { readback: p.blockRef.readback } : { factId: p.blockRef.factId, md5: p.blockRef.md5 } });
     } else {
       out.push({ kind, body: p.body });
     }

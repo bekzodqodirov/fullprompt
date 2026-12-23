@@ -13,11 +13,12 @@ import {
   smallint,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 import { v7 as uuidv7 } from 'uuid';
-import { clients, tasks, users } from './platform';
+import { attachments, clients, tasks, users } from './platform';
 import { calcOffers, calcRequests, leads, tgAccounts, tgMessages } from './wms';
 
 /**
@@ -920,6 +921,61 @@ export const agentActs = pgTable(
 );
 
 /**
+ * What the AI told a customer as a price (0164, stage 4): one row per figure per reply. ONE home — `agent/quotes.ts`
+ * writes and reads it. The card pair is both or neither: a price told where no single card stands is remembered by the
+ * chat. The once-index (draft, kind, request, figure) is an EXPRESSION index and lives in the migration alone.
+ */
+export const agentQuotes = pgTable(
+  'agent_quotes',
+  {
+    id: uuid('id')
+      .primaryKey()
+      .$defaultFn(() => uuidv7()),
+    managerUserId: uuid('manager_user_id')
+      .notNull()
+      .references(() => users.id),
+    peerId: bigint('peer_id', { mode: 'bigint' }).notNull(),
+    draftId: uuid('draft_id').references(() => agentDrafts.id, { onDelete: 'set null' }),
+    outboxId: uuid('outbox_id'),
+    kind: text('kind').$type<'table' | 'avia' | 'calc' | 'owner'>().notNull(),
+    entityType: text('entity_type').$type<'lead' | 'deal'>(),
+    entityId: uuid('entity_id'),
+    requestId: uuid('request_id'),
+    offerId: uuid('offer_id').references(() => calcOffers.id, { onDelete: 'set null' }),
+    toldUsd: numeric('told_usd', { precision: 14, scale: 2 }).notNull(),
+    rateUsd: numeric('rate_usd', { precision: 14, scale: 4 }),
+    unit: text('unit').$type<'m3' | 'kg'>(),
+    kg: numeric('kg', { precision: 12, scale: 3 }),
+    m3: numeric('m3', { precision: 12, scale: 4 }),
+    zone: text('zone'),
+    originPlace: text('origin_place'),
+    toldAt: timestamp('told_at', { withTimezone: true }).notNull(),
+    validUntil: timestamp('valid_until', { withTimezone: true }).notNull(),
+    status: text('status').$type<'told' | 'superseded' | 'honoured' | 'corrected' | 'withdrawn'>().notNull().default('told'),
+    supersedesId: uuid('supersedes_id'),
+    cardWritten: boolean('card_written').notNull().default(false),
+    /** Why the price is not on the card, in the card's own words — null when it is, or nobody asked yet. */
+    cardSkip: text('card_skip'),
+    carrier: text('carrier').$type<'seat' | 'bot'>().notNull().default('seat'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('agent_quotes_kind_check', sql`${t.kind} IN ('table', 'avia', 'calc', 'owner')`),
+    check(
+      'agent_quotes_entity_check',
+      sql`(${t.entityType} IS NULL) = (${t.entityId} IS NULL) AND (${t.entityType} IS NULL OR ${t.entityType} IN ('lead', 'deal'))`,
+    ),
+    check('agent_quotes_total_check', sql`${t.toldUsd} > 0 AND ${t.toldUsd} <> 'NaN'::numeric`),
+    check('agent_quotes_unit_check', sql`${t.unit} IS NULL OR ${t.unit} IN ('m3', 'kg')`),
+    check('agent_quotes_status_check', sql`${t.status} IN ('told', 'superseded', 'honoured', 'corrected', 'withdrawn')`),
+    check('agent_quotes_carrier_check', sql`${t.carrier} IN ('seat', 'bot')`),
+    index('agent_quotes_chat_idx').on(t.managerUserId, t.peerId, t.toldAt),
+    index('agent_quotes_card_idx').on(t.entityType, t.entityId).where(sql`${t.entityId} IS NOT NULL`),
+    index('agent_quotes_request_idx').on(t.requestId).where(sql`${t.requestId} IS NOT NULL`),
+  ],
+);
+
+/**
  * THE rights table of every stage (0159): what one act — or, from 3b, one right that is no act — may do alone, in four
  * positions (`ozi` O'zi · `nazoratda` Nazoratda · `sorab` So'rab · `odam` Faqat odam). Ships EMPTY: a missing row reads
  * `odam`, today's behaviour. A stored key is never renamed. ONE writer (`agent/acts.ts` `setActionRight`), audited.
@@ -943,7 +999,7 @@ export const agentActionRights = pgTable(
 );
 
 /**
- * Who was ASKED about a case (0160, stage 3a — docs/ai-toliq/qurish/STAGE-3A.md §3.1): one row per person shown the
+ * Who was ASKED about a case (0165, stage 3a — docs/ai-toliq/qurish/STAGE-3A.md §3.1): one row per person shown the
  * card. The delivery ledger (`notifyAfter` = a colleague's card waits for working time, his 4 a), the cap of open
  * questions a person may hold (`closedAt IS NULL`), and the colleague's own list. Written ONLY by `agent/routes.ts`.
  */
@@ -983,7 +1039,7 @@ export const agentCaseRoutes = pgTable(
 );
 
 /**
- * Who took a chat from the machine and who gave it back (0160). `agent_conversations.human_until` stays the one fence
+ * Who took a chat from the machine and who gave it back (0165). `agent_conversations.human_until` stays the one fence
  * the run asks; this says WHOSE silence it is, and is purged with the chat. Written ONLY by `agent/takeover.ts`.
  */
 export const agentTakeovers = pgTable(
@@ -1015,7 +1071,7 @@ export const agentTakeovers = pgTable(
   ],
 );
 
-/** «✅ Tekshirdim» on a signal (0160): it leaves the inbox for everybody. */
+/** «✅ Tekshirdim» on a signal (0165): it leaves the inbox for everybody. */
 export const agentSignalAcks = pgTable('agent_signal_acks', {
   signalId: uuid('signal_id')
     .primaryKey()
@@ -1025,3 +1081,249 @@ export const agentSignalAcks = pgTable('agent_signal_acks', {
     .references(() => users.id),
   ackedAt: timestamp('acked_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * What the AI READ off a customer's file — one row per ATTACHMENT (0160, stage 2a): the memo («read once») and the
+ * ledger of its cost, never `agent_runs` (those tokens and counts are the replies' day). `result` holds typed fields
+ * alone (agent/read-file.ts `ReadingResult`) and `body` the words a run is shown; the file's raw text is stored
+ * nowhere. A figure here is a guess until the customer types «ha» (`agentReadbacks`). Written ONLY by
+ * `agent/read-store.ts`; purged with the chat.
+ */
+export const agentReadings = pgTable(
+  'agent_readings',
+  {
+    attachmentId: uuid('attachment_id')
+      .primaryKey()
+      .references(() => attachments.id, { onDelete: 'cascade' }),
+    managerUserId: uuid('manager_user_id')
+      .notNull()
+      .references(() => users.id),
+    peerId: bigint('peer_id', { mode: 'bigint' }).notNull(),
+    tgMessageId: bigint('tg_message_id', { mode: 'bigint' }).notNull(),
+    sense: text('sense').notNull(),
+    kind: text('kind').notNull(),
+    status: text('status').notNull().default('queued'),
+    reason: text('reason'),
+    reader: text('reader'),
+    escalated: boolean('escalated').notNull().default(false),
+    result: jsonb('result'),
+    body: text('body'),
+    durationSec: integer('duration_sec'),
+    provider: text('provider'),
+    model: text('model'),
+    inputTokens: integer('input_tokens').notNull().default(0),
+    outputTokens: integer('output_tokens').notNull().default(0),
+    billedSec: integer('billed_sec'),
+    costUsd: numeric('cost_usd', { precision: 10, scale: 6 }),
+    /** The customer line the run that answers waits on, once a holding line said «ko'rib chiqyapman» about it. */
+    wakeAnchorTgMessageId: bigint('wake_anchor_tg_message_id', { mode: 'bigint' }),
+    feedback: text('feedback'),
+    feedbackBy: uuid('feedback_by').references(() => users.id),
+    feedbackAt: timestamp('feedback_at', { withTimezone: true }),
+    claimedAt: timestamp('claimed_at', { withTimezone: true }),
+    settledAt: timestamp('settled_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('agent_readings_sense_check', sql`${t.sense} IN ('read', 'heard')`),
+    check('agent_readings_kind_check', sql`${t.kind} IN ('sheet', 'pdf', 'image', 'voice', 'audio', 'other')`),
+    check('agent_readings_status_check', sql`${t.status} IN ('queued', 'reading', 'done', 'failed', 'skipped')`),
+    check('agent_readings_reader_check', sql`${t.reader} IS NULL OR ${t.reader} IN ('table', 'fast', 'heavy', 'speech')`),
+    check('agent_readings_body_check', sql`${t.body} IS NULL OR length(${t.body}) <= 4000`),
+    check('agent_readings_feedback_check', sql`${t.feedback} IS NULL OR ${t.feedback} = 'bad'`),
+    index('agent_readings_chat_idx').on(t.managerUserId, t.peerId, t.createdAt),
+    index('agent_readings_day_idx')
+      .on(t.claimedAt)
+      .where(sql`${t.status} IN ('reading', 'done', 'failed') AND ${t.reader} IS DISTINCT FROM 'table'`),
+  ],
+);
+
+/**
+ * The «O'qiganim» block shown to a customer and their typed answer (0160, stage 2a): `sheet` is exactly what the block
+ * printed, so a «ha» confirms what was SEEN and never a reading made since. One per draft. Whether it reached them is
+ * its outbox part's own fact. Written ONLY by `agent/read-store.ts` and `createDraft`; purged with the chat.
+ */
+export const agentReadbacks = pgTable(
+  'agent_readbacks',
+  {
+    id: uuid('id')
+      .primaryKey()
+      .$defaultFn(() => uuidv7()),
+    managerUserId: uuid('manager_user_id')
+      .notNull()
+      .references(() => users.id),
+    peerId: bigint('peer_id', { mode: 'bigint' }).notNull(),
+    draftId: uuid('draft_id')
+      .notNull()
+      .references(() => agentDrafts.id, { onDelete: 'cascade' }),
+    sense: text('sense').notNull(),
+    attachmentIds: uuid('attachment_ids').array().notNull(),
+    sheet: jsonb('sheet').notNull(),
+    sheetMd5: text('sheet_md5').notNull(),
+    status: text('status').notNull().default('asked'),
+    answerTgMessageId: bigint('answer_tg_message_id', { mode: 'bigint' }),
+    answeredAt: timestamp('answered_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('agent_readbacks_sense_check', sql`${t.sense} IN ('read', 'heard')`),
+    check('agent_readbacks_status_check', sql`${t.status} IN ('asked', 'confirmed', 'corrected', 'expired')`),
+    check(
+      'agent_readbacks_answer_check',
+      sql`(${t.status} IN ('confirmed', 'corrected')) = (${t.answerTgMessageId} IS NOT NULL)`,
+    ),
+    unique('agent_readbacks_draft_unique').on(t.draftId),
+    index('agent_readbacks_chat_idx').on(t.managerUserId, t.peerId, t.createdAt),
+  ],
+);
+
+/**
+ * One call of the SEPARATE checker (0162, stage 3b): a reply read beside the old rules (`shadow`), a case of the exam
+ * (`exam`), and — RESERVED, nothing writes it yet — a reply it decides about (`live`). An exam row names its case and
+ * no chat; every other row its draft and its chat, and goes with them. `version` is what the row is evidence OF: the
+ * md5 of the checker's prompt, its answer's shape and the model tiers (`agent/reviewer-prompt.ts`).
+ */
+export const agentReviews = pgTable(
+  'agent_reviews',
+  {
+    id: uuid('id')
+      .primaryKey()
+      .$defaultFn(() => uuidv7()),
+    kind: text('kind').notNull(),
+    draftId: uuid('draft_id').references(() => agentDrafts.id, { onDelete: 'cascade' }),
+    examCase: text('exam_case'),
+    examRun: text('exam_run'),
+    managerUserId: uuid('manager_user_id'),
+    peerId: bigint('peer_id', { mode: 'bigint' }),
+    digest: text('digest').notNull(),
+    tier: text('tier').notNull(),
+    version: text('version').notNull(),
+    verdict: text('verdict').notNull(),
+    classes: text('classes').array().notNull().default([]),
+    note: text('note'),
+    latencyMs: integer('latency_ms'),
+    inputTokens: integer('input_tokens').notNull().default(0),
+    outputTokens: integer('output_tokens').notNull().default(0),
+    cacheReadTokens: integer('cache_read_tokens').notNull().default(0),
+    cacheWriteTokens: integer('cache_write_tokens').notNull().default(0),
+    costUsd: numeric('cost_usd', { precision: 10, scale: 6 }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('agent_reviews_draft_idx').on(t.draftId).where(sql`${t.draftId} IS NOT NULL`),
+    index('agent_reviews_created_idx').on(t.createdAt),
+    index('agent_reviews_exam_idx').on(t.examRun).where(sql`${t.examRun} IS NOT NULL`),
+  ],
+);
+
+/**
+ * The old rules and the new checker side by side on one reply (0162): what each would have done, where they disagree,
+ * and a person's word on who was right. It DECIDES nothing — it is the measurement the owner chooses by.
+ */
+export const agentGuardShadow = pgTable(
+  'agent_guard_shadow',
+  {
+    draftId: uuid('draft_id')
+      .primaryKey()
+      .references(() => agentDrafts.id, { onDelete: 'cascade' }),
+    managerUserId: uuid('manager_user_id').notNull(),
+    peerId: bigint('peer_id', { mode: 'bigint' }).notNull(),
+    old: jsonb('old').notNull(),
+    neu: jsonb('neu').notNull(),
+    disagree: text('disagree').notNull(),
+    tierMax: text('tier_max').notNull(),
+    readBy: uuid('read_by').references(() => users.id),
+    readAt: timestamp('read_at', { withTimezone: true }),
+    readMark: text('read_mark'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('agent_guard_shadow_open_idx')
+      .on(t.createdAt)
+      .where(sql`${t.disagree} <> 'none' AND ${t.readAt} IS NULL`),
+  ],
+);
+
+/**
+ * One right the machine USED by itself (0162): written with the send it belongs to, so «Nazoratda» has a list to
+ * check and a mistake has a row to stand on. One per (draft, part, action). `actId` is RESERVED for rights that are
+ * acts and no reply (1c, 3a).
+ */
+export const agentActionUses = pgTable(
+  'agent_action_uses',
+  {
+    id: uuid('id')
+      .primaryKey()
+      .$defaultFn(() => uuidv7()),
+    action: text('action').notNull(),
+    draftId: uuid('draft_id').references(() => agentDrafts.id, { onDelete: 'cascade' }),
+    partNo: smallint('part_no').notNull().default(1),
+    actId: uuid('act_id').references(() => agentActs.id, { onDelete: 'cascade' }),
+    managerUserId: uuid('manager_user_id').notNull(),
+    peerId: bigint('peer_id', { mode: 'bigint' }).notNull(),
+    position: text('position').notNull(),
+    releasedBy: text('released_by').notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }).notNull().defaultNow(),
+    day: date('day', { mode: 'string' }).notNull(),
+    seenBy: uuid('seen_by').references(() => users.id),
+    seenAt: timestamp('seen_at', { withTimezone: true }),
+    mistakeAt: timestamp('mistake_at', { withTimezone: true }),
+    mistakeSource: text('mistake_source'),
+    mistakeBy: uuid('mistake_by').references(() => users.id),
+    mistakeNote: text('mistake_note'),
+  },
+  (t) => [
+    unique('agent_action_uses_draft_key').on(t.draftId, t.partNo, t.action),
+    index('agent_action_uses_day_idx').on(t.action, t.day),
+    index('agent_action_uses_mistake_idx').on(t.action, t.mistakeAt).where(sql`${t.mistakeAt} IS NOT NULL`),
+    index('agent_action_uses_unseen_idx').on(t.usedAt).where(sql`${t.position} = 'nazoratda' AND ${t.seenAt} IS NULL`),
+  ],
+);
+
+/**
+ * The AI's Telegram numbers (0161, STAGE-7-9.md §A3): which connected number is the RESERVE, a number's own ramp, and
+ * what a person said about its trouble. No row = the main number with the config's own ramp. `state` is a person's
+ * word, read only through `agent/account-state.ts`; `writeFirstOffUntil` is written and not yet read (nothing writes
+ * first). Written ONLY by `agent/accounts.ts`.
+ */
+export const agentAccounts = pgTable(
+  'agent_accounts',
+  {
+    managerUserId: uuid('manager_user_id')
+      .primaryKey()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    role: text('role').notNull().default('main'),
+    rampStartedAt: timestamp('ramp_started_at', { withTimezone: true }),
+    rampPerDay: smallint('ramp_per_day').notNull().default(20),
+    state: text('state'),
+    stateSetBy: uuid('state_set_by').references(() => users.id, { onDelete: 'set null' }),
+    stateSetAt: timestamp('state_set_at', { withTimezone: true }),
+    writeFirstOffUntil: date('write_first_off_until'),
+    phoneCheckedAt: timestamp('phone_checked_at', { withTimezone: true }),
+    retiredAt: timestamp('retired_at', { withTimezone: true }),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('agent_accounts_one_reserve').on(t.role).where(sql`${t.role} = 'reserve'`),
+    check('agent_accounts_role_check', sql`${t.role} IN ('main', 'reserve', 'retired')`),
+    check('agent_accounts_ramp_check', sql`${t.rampPerDay} BETWEEN 1 AND 80`),
+    check('agent_accounts_state_check', sql`${t.state} IS NULL OR ${t.state} IN ('limited', 'frozen', 'banned')`),
+    check('agent_accounts_state_dated_check', sql`${t.state} IS NULL OR ${t.stateSetAt} IS NOT NULL`),
+  ],
+);
+
+/**
+ * The Monday report AS IT WAS REPORTED (0163, stage 9 P2): one row per Tashkent week, keyed by its Monday. `facts` is an
+ * `AgentKpi` (agent/kpi.ts) with the cost inside it — a reader without the company's money is handed it through
+ * `withoutMoney`, never the row. `sentAt` is the claim.
+ */
+export const agentWeeklyReports = pgTable(
+  'agent_weekly_reports',
+  {
+    week: date('week').primaryKey(),
+    facts: jsonb('facts').notNull(),
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [check('agent_weekly_reports_monday', sql`extract(isodow FROM ${t.week}) = 1`)],
+);

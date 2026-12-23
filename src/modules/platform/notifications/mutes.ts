@@ -365,6 +365,11 @@ export const UNMUTABLE_TYPES = [
   // Stage 1b (0159, docs/ai-toliq/qurish/STAGE-1B-1C.md §4.2): a question the AI put to the person who speaks for its
   // number. The customer was told «so'rab beraman» and waits on the answer; a muted card is a customer nobody answers.
   'AgentCase',
+  // Stage 7 (P3): Telegram limited, froze or closed the AI's number, told to whoever holds its phone and its SIM.
+  // Every customer of the AI is waiting while it stands, and the phone in that person's hand is the only cure.
+  'AgentAccountState',
+  // Stage 9 P2 (0163): the Monday report on the AI — only the people HE designated, once a week.
+  'AgentWeekly',
 ] as const;
 
 export type UnmutableType = (typeof UNMUTABLE_TYPES)[number];

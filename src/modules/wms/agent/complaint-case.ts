@@ -10,7 +10,6 @@ import {
   CASE_ANSWER_MAX,
   claimComplaintReminder,
   closeComplaintInTx,
-  closeOpenQuestionsInTx,
   COMPLAINT_KEY,
   lastComplaintClosedAt,
   openCase,
@@ -58,13 +57,18 @@ async function complaintsOpen(): Promise<boolean> {
   return (await agentInboxReady()) && (await readAgentRouting()) === 'topics';
 }
 
-/** The chat's complaint: the one that stands, or a new one with the chat's waiting questions closed beside it (L3). */
+/**
+ * The chat's complaint: the one that stands, or a new one. The questions of this chat that stand with colleagues leave
+ * them for the head in the same transaction (L3) and stay OPEN there: he complained, he did not stop asking — a
+ * question closed here would be answered by nobody. The one hand-over, `handOpenQuestionsToPair`, is the one `openAskedCase` uses too.
+ */
 async function openComplaint(
   chat: ComplaintChat,
   at: { runId: string | null; anchor: bigint; burstSeenAt: Date | null; now: Date },
 ): Promise<{ caseId: string; created: boolean } | null> {
+  const { handOpenQuestionsToPair } = await import('./case-open');
   const out = await db.transaction(async (tx) => {
-    const closed = await closeOpenQuestionsInTx(tx, chat, at.now);
+    const handed = await handOpenQuestionsToPair(chat, at.now, tx);
     const opened = await openCase(
       {
         ...chat,
@@ -79,14 +83,18 @@ async function openComplaint(
       tx,
     );
     if (!opened.ok) return null;
-    // «Aniqlashtiryapman — javobini shu yerga yozaman», still waiting for its turn, would follow «rahbarga yetkazdim»
-    // about a question nobody is asked any more.
+    // «Aniqlashtiryapman — javobini shu yerga yozaman», still waiting for its turn, would follow «rahbarga yetkazdim»:
+    // two promises in a row, where the pair's own word is what he waits for now.
     if (opened.created) await withdrawWaitingLoneLines(tx, chat);
-    return { opened, closed };
+    return { opened, handed };
   });
   if (!out) return null;
-  for (const id of out.closed) {
-    await refreshCaseCard(id).catch((err: unknown) => logger.warn({ err, caseId: id }, '[agent] a closed question’s card not redrawn'));
+  // The colleagues' cards say so and the pair gets the questions now, not at the sweep's next minute.
+  if (out.handed.length > 0) {
+    const { climbRoutedCase } = await import('./case-route-job');
+    for (const id of out.handed) {
+      await climbRoutedCase(id, at.now).catch((err: unknown) => logger.warn({ err, caseId: id }, '[agent] question not handed to the pair'));
+    }
   }
   return { caseId: out.opened.caseId, created: out.opened.created };
 }
@@ -107,7 +115,7 @@ async function unsettled<T extends { sentAt: Date }>(chat: ComplaintChat, lines:
  */
 export async function tendComplaint(
   ctx: ComplaintChat & { burst: readonly ChatMessage[] },
-  run: { runId: string; now: Date; anchor: bigint; locale: AgentLocale; labelled: boolean },
+  run: { runId: string | null; now: Date; anchor: bigint; locale: AgentLocale; labelled: boolean },
 ): Promise<boolean> {
   const chat: ComplaintChat = { managerUserId: ctx.managerUserId, peerId: ctx.peerId, clientId: ctx.clientId, leadId: ctx.leadId };
   try {

@@ -45,9 +45,11 @@ export const POLICY_WORDS: Record<PolicyCode, string> = {
   map_unasked: 'xarita havolasi so‘ralmagan',
   fingerprint: 'bir xil matn ko‘p mijozga ketgan',
   url_cap: 'havola juda tez-tez',
+  unconfirmed_reading: 'fayldan o‘qilgan, mijoz hali tasdiqlamagan raqam',
   estimate_unhedged: '«taxminan» yoki «boj va QQS alohida» yo‘q',
   warehouse_condition: '«Xitoydagi omborimizdan» sharti yoki «zavoddan omborgacha alohida» yo‘q',
   gloss_missing: 'o‘zbekcha tarjimasi yo‘q — ✏️ bilan o‘zingiz yozing yoki ❌',
+  origin_address: 'narx Xorgosdan, lekin javobda boshqa omborning manzili yozilgan (✏️)',
   avia_address: 'avia yukka Xitoy omborining manzili yozilgan — avia manzilini siz berasiz (✏️)',
   avia_maybe: 'avia ham gapirilgan va javobda Xitoy omborimizning manzili bor — yuk avia bo‘lsa, manzilni o‘zingiz yozing (✏️)',
 };

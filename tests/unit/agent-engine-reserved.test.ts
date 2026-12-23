@@ -112,13 +112,13 @@ const FENCES: ColumnFence[] = [
     sqlOnly: true,
     constraint: 'agent_outbox_part_kind_check',
     code: PART_KINDS,
-    reserved: { file: '4', first: '8' },
+    reserved: { first: '8' },
     typed: {},
     opaque: {},
     raw: {
       'src/modules/wms/agent/outbox-parts.ts': {
-        n: 1,
-        why: '`insertTurnRows` binds each part’s kind through `parsePartKind` (the code’s list) — never a literal',
+        n: 2,
+        why: '`insertTurnRows` binds each part’s kind through `parsePartKind` (the code’s list); `insertFileRow` binds its own, typed `PartKind`',
       },
     },
   },

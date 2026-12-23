@@ -196,7 +196,7 @@ function eligible(): AutoGateInput {
       unreadNumeral: false,
     },
     tools: [{ name: CALC_PRICE_TOOL, ok: true, estimate: false }],
-    money: { unnamed: false, moved: false, tariffUnconfirmed: false, foreignDestination: false, ownerPersonal: false, answerStale: false, ownerFigure: false, colleague: [] },
+    money: { unnamed: false, moved: false, tariffUnconfirmed: false, westPrice: false, foreignDestination: false, ownerPersonal: false, answerStale: false, ownerFigure: false, colleague: [] },
     burstMedia: false,
     calc: null,
     calcPrice: { unconfirmed: false, moved: false, foreign: false, media: false, ownerPriced: false, personOffer: false },
@@ -208,6 +208,7 @@ function eligible(): AutoGateInput {
     complaint: false,
     complaintOpen: false,
     nightPrices: 'table',
+    rights: [],
     pressedToday: 0,
     budgetLeft: 10,
     sendingEnabled: true,
@@ -270,7 +271,7 @@ describe('the money clause’s second branch — a VED answer’s price (§2.3)'
 
   it('the truck-only facts are never asked of a calc line — no «Toshkentgacha», no table, no destination', () => {
     const i = ticked(eligible(), 'calc_price');
-    i.money = { unnamed: true, moved: true, tariffUnconfirmed: true, foreignDestination: true, ownerPersonal: false, answerStale: false, ownerFigure: false, colleague: [] };
+    i.money = { unnamed: true, moved: true, tariffUnconfirmed: true, westPrice: false, foreignDestination: true, ownerPersonal: false, answerStale: false, ownerFigure: false, colleague: [] };
     expect(autoVerdict(i)).toEqual({ eligible: true, reasons: [] });
   });
 

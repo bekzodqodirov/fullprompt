@@ -1,4 +1,5 @@
 import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import { unreadOnlySql } from './read-store';
 import { db } from '../../platform/db/client';
 import { agentCalcLinks, agentDrafts, calcRequests } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
@@ -300,6 +301,16 @@ function cardIsTheChats(row: Pick<AnchorRow, 'entity_type' | 'entity_id'>, chain
   return false;
 }
 
+/**
+ * The price this customer was told and the company KEEPS on this calculation (stage 4 P4, his up-to-$50 rule): the
+ * customer who asks again hears the figure he was given, not the recalculated one nobody told him of. Null = none.
+ */
+async function keptPriceOf(chat: { managerUserId: string; peerId: bigint }, requestId: string, now: Date): Promise<number | null> {
+  const { quoteExpired, standingCustomerQuote } = await import('./quotes');
+  const quote = await standingCustomerQuote(chat, [requestId]);
+  return quote && quote.kind === 'calc' && quote.status === 'honoured' && !quoteExpired(quote, now) ? quote.toldUsd : null;
+}
+
 /** One chain priced, or its refusal. */
 async function priceChain(
   chat: { managerUserId: string; peerId: bigint },
@@ -336,11 +347,12 @@ async function priceChain(
     const base = centsOf(row.total_usd ?? '');
     if (base === null || base <= 0n) return { ok: false, reason: 'not_standing' };
     if (await personOfferOn({ versionId: row.version_id })) return { ok: false, reason: 'person_offer' };
+    const kept = await keptPriceOf(chat, row.id, now);
     const { clientDollars } = markupPrice({ baseCents: base, rule });
     return {
       ok: true,
       baseCents: base,
-      mark: { requestId: row.id, section, anchor: 'seal', anchorId: row.version_id, rule: ruleText, total: Number(clientDollars) },
+      mark: { requestId: row.id, section, anchor: 'seal', anchorId: row.version_id, rule: ruleText, total: kept ?? Number(clientDollars) },
     };
   }
   if (row.answer_amount === null) return { ok: false, reason: 'not_standing' };
@@ -355,11 +367,12 @@ async function priceChain(
   const base = centsOf(row.answer_amount);
   if (base === null || base <= 0n) return { ok: false, reason: 'not_standing' };
   if (await personOfferOn({ requestId: row.id })) return { ok: false, reason: 'person_offer' };
+  const kept = await keptPriceOf(chat, row.id, now);
   const { clientDollars } = markupPrice({ baseCents: base, rule });
   return {
     ok: true,
     baseCents: base,
-    mark: { requestId: row.id, section, anchor: 'answer', anchorId: row.id, rule: ruleText, total: Number(clientDollars) },
+    mark: { requestId: row.id, section, anchor: 'answer', anchorId: row.id, rule: ruleText, total: kept ?? Number(clientDollars) },
   };
 }
 
@@ -522,7 +535,10 @@ export async function calcPriceFor(input: { managerUserId: string; peerId: bigin
       continue;
     }
     prices.push(priced.mark);
-    lines.push(cardLineOf(priced.baseCents, rule, SECTION_WORDS[priced.mark.section] ?? priced.mark.section));
+    const line = cardLineOf(priced.baseCents, rule, SECTION_WORDS[priced.mark.section] ?? priced.mark.section);
+    // A kept price is not the rule's product: the line says which figure the customer hears.
+    const byRule = Number(markupPrice({ baseCents: priced.baseCents, rule }).clientDollars) === priced.mark.total;
+    lines.push(byRule ? line : `${line}\nSaqlangan narx: $${priced.mark.total}`);
     goods.push(await chainGoods(chain.memberIds));
     if (await chainFromOurWarehouse(chain)) ours = true;
     if (await chainDestinationTaken(chain)) taken = true;
@@ -537,7 +553,7 @@ export async function calcPriceFor(input: { managerUserId: string; peerId: bigin
  * (`memory.calcPrices`), what the card writes as an offer and what moves a lead to «AI narx aytdi»: a price the tool
  * merely OFFERED — a second job's, or one the reply chose not to say — reached nobody and settles nothing. Pure.
  */
-export function statedCalcMarks(body: string, marks: readonly CalcPriceMark[]): CalcPriceMark[] {
+export function statedCalcMarks<T extends { total: number } = CalcPriceMark>(body: string, marks: readonly T[]): T[] {
   const said = extractNumbers(body)
     .filter((f) => (f.kind === 'money' && f.currency === 'USD') || (f.kind === 'plain' && f.fixed !== true && f.perUnit !== true))
     .map((f) => f.value);
@@ -680,12 +696,13 @@ export async function calcPriceGateFacts(raw: unknown, chat: { managerUserId: st
 }
 
 async function mediaSince(chat: { managerUserId: string; peerId: bigint }, since: Date): Promise<boolean> {
+  const read = await unreadOnlySql();
   const rows = (await db.execute(sql`
     SELECT EXISTS (
       SELECT 1 FROM tg_messages m
         LEFT JOIN tg_message_flags f ON f.message_id = m.id
        WHERE m.manager_user_id = ${chat.managerUserId}::uuid AND m.peer_id = ${String(chat.peerId)}::bigint
-         AND m.direction = 'in' AND m.has_media AND f.deleted_at IS NULL
+         AND m.direction = 'in' AND m.has_media AND f.deleted_at IS NULL ${read}
          AND m.sent_at > ${since.toISOString()}::timestamptz
     ) AS media
   `)) as unknown as { media: boolean }[];

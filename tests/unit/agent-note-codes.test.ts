@@ -53,6 +53,7 @@ interface Site {
  * does not move the fence.
  */
 const ALLOWED: Record<string, { count: number; why: string }> = {
+  'guard-compare.ts › property › GATE_SIDE': { count: 1, why: 'the refusal CODE «notes» as a key of the comparison’s table (stage 3b), never a list of notes' },
   // The website estimate (`SiteEstimate.notes`: «min-m3-applied», «range» …) — a price page's footnotes, never a draft.
   'site-estimate.ts › signature › SiteEstimate': { count: 1, why: 'the website estimate’s own footnote list, never a draft' },
   'site-estimate.ts › variable › truck': { count: 1, why: 'the website estimate’s footnotes, built for the website' },
@@ -75,6 +76,12 @@ const ALLOWED: Record<string, { count: number; why: string }> = {
   'lessons.ts › parameter › refreshCard': { count: 1, why: 'a line drawn on the refreshed card (card-io `refreshAgentCard` extras), never stored' },
   // Readers and words.
   'calibration.ts › signature › CalibrationDraftRow': { count: 1, why: 'a COUNT of a stored draft’s notes, read for the calibration table' },
+  // Stage 2a: the reader's remark about a customer's PAPER («qator kesilgan») — a reading's own field, never a draft's.
+  'read-ai.ts › property › ANSWER_SCHEMA': { count: 1, why: 'the reading’s own remark about the paper, never a draft’s note' },
+  'read-ai.ts › property › answerSchema': { count: 1, why: 'the reading’s own remark about the paper, never a draft’s note' },
+  'read-ai.ts › property › resultOf': { count: 1, why: 'the reading’s own remark about the paper, never a draft’s note' },
+  'read-file.ts › signature › ReadingResult': { count: 1, why: 'the reading’s own remark about the paper, never a draft’s note' },
+  'read-file.ts › property › readTable': { count: 1, why: 'the reading’s own remark about the paper, never a draft’s note' },
   'auto-gate.ts › property › AUTO_REFUSAL_WORDS': { count: 1, why: 'the `notes` refusal’s own word, not a note' },
 };
 

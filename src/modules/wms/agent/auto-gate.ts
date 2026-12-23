@@ -1,4 +1,5 @@
 import type { AgentNightPrices } from '../../platform/settings/service';
+import { asksFirst, type RightUse } from './right-list';
 import { destinationUnsaid, isEstimateTool } from './auto-money';
 import { claimsCalcSent } from './calc-claim';
 import { COLLEAGUE_HOLDS, type ColleagueHold } from './colleague';
@@ -72,6 +73,7 @@ export const AUTO_REFUSALS = [
   'estimate_unnamed',
   'estimate_moved',
   'tariff_unconfirmed',
+  'west_price',
   'foreign_destination',
   'destination_unsaid',
   // A VED answer's price (SPEC-P2-v2 §2.3, §2.5) — asked of a calc-price line only.
@@ -89,6 +91,8 @@ export const AUTO_REFUSALS = [
   // The customer complains or asks for a person — the model's label, or the burst's own words (stage 1a, his «shikoyat
   // har doim sizga qoladi»): it takes the slot of the ticked label it replaces.
   'complaint',
+  // His own choice on «Huquqlar» (stage 3b, rights.ts): the reply performs an action he set to «So‘rab».
+  'right_asks',
   'status_unbacked',
   'language',
   // A Persian or Chinese tayyor matn he has not approved (stage 1a, J27) — the language's own refusal, beside it.
@@ -169,6 +173,7 @@ export const AUTO_REFUSAL_WORDS: Record<AutoRefusal, string> = {
   estimate_unnamed: 'narx qaysi yuk uchunligi (kub, kg) aytilmagan',
   estimate_moved: 'narx jadvali o‘zgargan — narx qayta tekshirilmagan',
   tariff_unconfirmed: 'Xitoy tarifi o‘zgargan — birinchi narxni o‘zingiz tasdiqlang',
+  west_price: 'narx Xorgosdan hisoblangan — uni siz tasdiqlaysiz',
   foreign_destination: 'mijoz Toshkentdan boshqa shaharni aytgan',
   destination_unsaid: 'javobda «Toshkentgacha» deyilmagan',
   markup_unconfirmed: 'ustama o‘zgargan — birinchi VED narxini o‘zingiz tasdiqlang',
@@ -187,8 +192,9 @@ export const AUTO_REFUSAL_WORDS: Record<AutoRefusal, string> = {
   status_unbacked: 'yuk holati tekshirilmagan',
   language: 'mijoz tili aniq emas yoki javob boshqa tilda',
   // J27: a Persian or Chinese tayyor matn goes by itself only once he approved it.
+  right_asks: '«Huquqlar»da bu ishni «So‘rab» qilgansiz',
   ready_text_unapproved: 'fors/xitoy tayyor matni hali tasdiqlanmagan',
-  media: 'mijoz rasm, ovozli xabar yoki fayl yuborgan',
+  media: 'mijoz yuborgan rasm, ovoz yoki faylni AI o‘qimagan',
   too_long: 'javob juda uzun',
   stranger: 'chat mijoz yoki lidga bog‘lanmagan',
   prospect: 'bu lidni mijoz topuvchi agent topgan',
@@ -375,6 +381,8 @@ export interface AutoGateInput {
      * the turn — the messages one after another too, as the customer reads them (turn.ts `readingsOf`).
      */
     parts: readonly string[];
+    /** Characters of `body` that are the «O‘qiganim» block (stage 2a) — the code's message, not the model's. Absent = none. */
+    readbackChars?: number;
     /** The model's own rating, as stored — read by nothing here since stage 1a (the evening sample weighs by it). */
     confidence: number | null;
     /** The policy ledger's lines (`policy.ledger`) — each with who vouched for it. */
@@ -408,6 +416,8 @@ export interface AutoGateInput {
     moved: boolean;
     /** The China column was written after his last ✅ on it (§1.6). */
     tariffUnconfirmed: boolean;
+    /** A truck priced from Horgos (stage 4 P1) — a person's press until the right for a western price says otherwise. */
+    westPrice: boolean;
     /** The customer named a city or region other than Tashkent (§1.8). */
     foreignDestination: boolean;
     /** His ✍️ answer behind this redraft names another customer, or this chat's code to a chat not proven (§2.2). */
@@ -486,6 +496,11 @@ export interface AutoGateInput {
    * asked — the night bars a class by it (`nightBars`).
    */
   nightPrices: AgentNightPrices;
+  /**
+   * What the reply performs, each at the position he gave it (stage 3b, rights.ts `rightUsesOf`; read fresh at the
+   * scheduling and at the press). REQUIRED: a caller that forgot it would press what he said to ask about.
+   */
+  rights: readonly RightUse[];
   /**
    * Auto presses this Tashkent day — at the scheduling, with the replies still
    * counting down (waiting or being pressed): each of those is a press the cap
@@ -603,6 +618,7 @@ export function autoVerdict(input: AutoGateInput): AutoVerdict {
   if (quote && input.money.unnamed) hit.add('estimate_unnamed');
   if (quote && input.money.moved) hit.add('estimate_moved');
   if (quote && input.money.tariffUnconfirmed) hit.add('tariff_unconfirmed');
+  if (quote && input.money.westPrice) hit.add('west_price');
   if (quote && input.money.foreignDestination) hit.add('foreign_destination');
   // The table is China → Tashkent (§1.8): a reply with an estimate says so, in addition to the city check — in the very
   // message that carries the price when the turn is several (stage 1b §6.2, `destinationUnsaid`).
@@ -633,6 +649,11 @@ export function autoVerdict(input: AutoGateInput): AutoVerdict {
   // complains or asks for a person in its own words (`complaint`, P3's reader), whatever the reply does.
   const label = draft.category ?? '';
   if (label === 'complaint' || input.complaint) hit.add('complaint');
+  // His «So'rab» on an action the reply performs (stage 3b). It only ever ADDS a refusal: «O'zi» here opens nothing
+  // the rules around it hold — a price still needs its tick, an address still its own checks.
+  // A colleague's answer on «So'rab» already says so in its own words (`colleague_relay`): one choice, one line on the card.
+  const said = input.money.colleague.includes('colleague_relay');
+  if (input.rights.some((u) => asksFirst(u.position) && !(said && u.action === 'relay_answer'))) hit.add('right_asks');
   // The label must agree with the facts: «where is my cargo» answered without reading the cargo is a guess —
   // asked of the model's OWN label, so a status claim riding an admitted quote is still asked for its reading.
   if (label === 'status' && !input.tools.some((t) => t.name === STATUS_TOOL && t.ok)) hit.add('status_unbacked');
@@ -659,7 +680,9 @@ export function autoVerdict(input: AutoGateInput): AutoVerdict {
   // Never asked of a tayyor matn the code wrote (stage 1a, `systemAck`): THAT reply is the answer to the photo or the
   // voice note — «yozib yuboring» — and it reads nothing of it.
   if ((calcQuote ? cp!.media : input.burstMedia) && !calc && !draft.systemAck) hit.add('media');
-  if (draft.body.length > config.maxChars) hit.add('too_long');
+  // The read-back of the customer's own paper (stage 2a) is the code's message, bounded by its own limit: his ceiling
+  // is on what the AI WROTE.
+  if (draft.body.length - (draft.readbackChars ?? 0) > config.maxChars) hit.add('too_long');
   if (!input.chat.hasOwner) hit.add('stranger');
   if (input.chat.prospect) hit.add('prospect');
   if (input.chat.offUntil !== null && input.chat.offUntil.getTime() > input.now.getTime()) hit.add('chat_off');

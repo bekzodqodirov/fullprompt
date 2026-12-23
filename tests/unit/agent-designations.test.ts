@@ -72,10 +72,11 @@ function migrationText(): string {
 }
 
 describe('the topics registry (§3.2)', () => {
-  it('stage 1a’s two topics and 3a’s eight, each with a label and a hint in all four bundles — nothing about people', () => {
+  it('the topics, each with a label and a hint in all four bundles — nothing about people', () => {
     // DELIBERATE EDIT (stage 3a §3.3): the eight topics a colleague answers for joined 1a's two.
     expect(AGENT_TOPIC_KEYS).toEqual([
       'supervisor', 'big_cargo', 'customs', 'logistics', 'money', 'warehouse', 'card_number', 'callback', 'pickup', 'buying',
+      'seat_phone', 'reserve_phone', 'handover_seller', 'big_customer',
     ]);
     for (const bundle of [uz, ru, en, zh] as unknown as { agentAi: Record<string, Record<string, string>> }[]) {
       for (const topic of AGENT_TOPIC_KEYS) {
@@ -99,7 +100,7 @@ describe('the topics registry (§3.2)', () => {
 describe('nobody is named in code (design §11.2)', () => {
   // The five files §3.2 names and the liveness alarm (lead, 2026-11-20): those a later package has not written yet
   // join the fence the day they exist.
-  const FILES = ['designations.ts', 'signals.ts', 'big-cargo.ts', 'morning.ts', 'sample.ts', 'liveness.ts',
+  const FILES = ['designations.ts', 'signals.ts', 'big-cargo.ts', 'morning.ts', 'sample.ts', 'liveness.ts', 'big-customer.ts', 'kpi.ts', 'weekly.ts',
     // Stage 3a: the files that decide and record who a question goes to.
     'routing.ts', 'routes.ts', 'case-sight.ts', 'inbox.ts', 'inbox-door.ts',
     // …and who holds a chat, who hears a complaint (P5).

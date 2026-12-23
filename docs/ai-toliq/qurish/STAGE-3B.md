@@ -617,3 +617,23 @@ switch of this stage (mode, position, stop buttons, approve a text, accept a mea
 page. If the builder adds a button to the step-down alarm («Qaytarish»), it is an op of ⟨3a⟩'s `aq:` grammar — the
 `ag:` alphabet is spent — and ⟨3a⟩'s derived fence must read the file that draws it. The whole map:
 `ag:<letter>` — spent: twenty letters at HEAD, the last six (`d i m o q w`) ⟨1b⟩'s; no later stage may take a letter · `ar:` — stage 2 · `aq:<two letters>:<uuid>[:<8hex>]` — minted by ⟨3a⟩, ops `nm gb ex sc cx ak` (3a), `kt kw kr ky kn` (5), `da db dn dw` (6), `fd` (8) · `ai:` — stage 7, CABINET side · `nb:` — stage 8, CABINET side · ⟨3b⟩, 4 and 9 mint none.
+
+## As built — the first part (2026-12-23, migration 0162, DECISIONS #1997-#2001)
+
+**Built** (step i-ii of the road, beside the old guard): the rights registry and «Huquqlar» (`right-list.ts`, `rights.ts`,
+`rights-actions.ts`, `/suhbatlar/ai/huquqlar`), the gate's `right_asks`, the ledger of uses (`uses.ts`,
+`agent_action_uses`), the reviewer in `shadow` (`reviewer*.ts`, `shadow.ts`, `guard-compare.ts`, queue `agent.review`), the
+exam and its report (`scripts/agent-guard-exam.ts`, `scripts/agent-guard-report.ts`).
+
+**Where it differs from the plan above.** The modes are `old` and `shadow` only, and `old` is the default, so the comparison
+starts when he ticks it. A stored right can only tighten. `tell_china_address` starts «Nazoratda», which today means it is
+LISTED, not held. The daily count is read without a lock: two jobs at once may pass it by one. The checker's cost is inside
+the AI seller's line of the 20:00 message.
+
+**Not built, and what each waits for.**
+- Ready texts, permits, the «avto yoki avia?» question before a China address (§4.1-§4.6): the next pull request; the
+  question changes what customers read, so his §11 answer 1 comes first.
+- The nightly check, the automatic step-down, the stop buttons: his §11 answers 5 and 6; relay parts lean on 3a.
+- `live` and steps iii-vi (the word rules leave one class at a time): the exam on the server, 14 days and 200 real replies,
+  and his mark per class.
+- `hear_voice` (2b) and `open_code` (1c) get their row on the page when those stages land. (`relay_answer` has its row: 3a landed.)

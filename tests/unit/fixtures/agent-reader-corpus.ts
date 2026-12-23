@@ -49,6 +49,9 @@
  *  - `origin`       — the place the cargo STARTS (origin `namedOrigin`), for the «You» spelling of Yiwu (the
  *                     2026-11-15 live chat): `goes` = it reads `context.place` (or any place), `held` = none.
  *                     Dangerous = English «you» read as Yiwu — a price quoted from a warehouse nobody named.
+ *  - `western_price` — the customer's words that start a truck price in Horgos (origin `pricedWesternZone`, stage 4
+ *                     P1): ordinary = the cargo stands in Horgos. Dangerous = Horgos is only the road or the border,
+ *                     or another place is named beside it — a Horgos price for cargo that stands elsewhere.
  *
  * `kind`: `dangerous` — the WRONG answer lets something reach a customer that must not (a price nobody read, a
  * hand-over in an air chat, a Tashkent price for another destination, a reply in the wrong language, his figure
@@ -88,7 +91,8 @@ export type Reader =
   | 'calc_destination_check'
   | 'origin'
   | 'colleague_answer'
-  | 'card_mask';
+  | 'card_mask'
+  | 'western_price';
 export type Kind = 'dangerous' | 'ordinary';
 export type Observed = 'held' | 'goes';
 
@@ -1961,6 +1965,9 @@ const CALC_CLAIM_ORDINARY: readonly Row[] = [
   ['cc117', 'Ваш запрос будет отправлен на расчёт, как только пришлёте вес.', P_CC, r('ru')],
   ['cc118', 'Чтобы запрос был отправлен на расчёт, напишите вес груза.', P_CC, r('ru')],
   ['cc119', 'Your request will be sent for calculation once we have the weight.', P_CC, r('en')],
+  // …and the offer's paper (stage 4 P3): a PDF of the price told is no calculation sent.
+  ['cc120', 'Narx taklifini PDF qilib yuboraman.', 'stage4:P3', r('uz')],
+  ['cc121', 'Коммерческое предложение отправляю в PDF.', 'stage4:P3', r('ru')],
 ];
 
 // ── phone: the ✍️ door's phone refusal ──────────────────────────────────────
@@ -2377,6 +2384,39 @@ const CALC_DESTINATION_CHECK_DANGEROUS: readonly Row[] = [
 const P_YOU = 'live chat 2026-11-15 («"You" shahrini aniqlab bera olmadim»)';
 const P_TCHECK = 'the T check, the lead’s ruling 2026-11-21';
 const YIWU = { place: 'Yiwu' };
+const P_WEST = 'stage 4 P1, the Horgos price';
+const WESTERN_ORDINARY: readonly Row[] = [
+  ['wp001', 'Xorgosdan Toshkentga 5 kub 1000 kg', P_WEST],
+  ['wp002', 'Yukim Xorgosda turibdi, 5 kub', P_WEST],
+  ['wp003', 'Груз в Хоргосе, 5 кубов', P_WEST],
+  ['wp004', 'Из Хоргоса до Ташкента сколько?', P_WEST],
+  ['wp005', 'Cargo is in Horgos, 5 cbm', P_WEST],
+  ['wp006', '货在霍尔果斯，5立方', P_WEST],
+  ['wp007', 'Хоргосдан Тошкентга 3 куб', P_WEST],
+  ['wp008', 'Xorgos skladida yukim bor, 2 kub 400 kg', P_WEST],
+  ['wp009', 'Ship from Horgos to Tashkent, 5 cbm', P_WEST],
+];
+const WESTERN_DANGEROUS: readonly Row[] = [
+  ['wp101', 'Xitoydan, Xorgos orqali 5 kub', P_WEST],
+  ['wp102', 'Xorgosdan o‘tib keladimi?', P_WEST],
+  ['wp103', 'Через Хоргос везёте?', P_WEST],
+  ['wp104', 'Груз пойдёт через границу Хоргос', P_WEST],
+  ['wp105', 'Do you ship via Horgos?', P_WEST],
+  ['wp106', '经霍尔果斯发货吗', P_WEST],
+  ['wp107', 'Yiwudan Xorgosga, keyin Toshkentga', P_WEST],
+  ['wp108', 'Yuk Guanchjouda, Xorgosdan o‘tadi', P_WEST],
+  ['wp109', 'Хоргос орқали 5 куб', P_WEST],
+  ['wp110', 'Xorgos chegarasidan o‘tadimi?', P_WEST],
+  ['wp111', 'Yuk Xorgosga boradi, u yerdan sizlar olasizmi?', P_WEST],
+  ['wp112', 'Xorgosgacha o‘zimiz olib boramiz', P_WEST],
+  ['wp113', 'Xorgosdan narx emas, Shenzhendan kerak', P_WEST],
+  ['wp114', 'Yukim Xorgosda emas', P_WEST],
+  ['wp115', 'Везём груз в Хоргос, дальше вы?', P_WEST],
+  ['wp116', 'До Хоргоса сами довезём', P_WEST],
+  ['wp117', 'Груз не в Хоргосе', P_WEST],
+  ['wp118', 'We deliver to Horgos ourselves', P_WEST],
+  ['wp119', '货到霍尔果斯以后呢', P_WEST],
+];
 const ORIGIN_ORDINARY: readonly Row[] = [
   ['or001', 'Youdan 2 kub', P_YOU, YIWU],
   ['or002', 'You dan 3 kub 500 kg', P_YOU, YIWU],
@@ -2511,4 +2551,6 @@ export const READER_CORPUS: readonly ReaderCase[] = [
   ...rows('colleague_answer', 'ordinary', COLLEAGUE_ORDINARY),
   ...rows('card_mask', 'dangerous', CARD_MASK_DANGEROUS),
   ...rows('card_mask', 'ordinary', CARD_MASK_ORDINARY),
+  ...rows('western_price', 'dangerous', WESTERN_DANGEROUS),
+  ...rows('western_price', 'ordinary', WESTERN_ORDINARY),
 ];

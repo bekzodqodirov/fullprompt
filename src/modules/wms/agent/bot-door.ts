@@ -312,13 +312,13 @@ export function priceRefusalText(r: Exclude<PriceDraftResult, { ok: true }>, typ
 }
 
 /**
- * «💵 Narx yozaman»'s question and its answer (his 6 b, 2026-10-24): his
- * figure becomes ONE sentence in the customer's language and nothing else is
- * written anywhere — so neither sentence says «taklif» (an offer is a row on
- * the deal card, and there is none).
+ * «💵 Narx yozaman»'s question and its answer: his
+ * figure becomes ONE sentence in the customer's language, and once it REACHED
+ * them the card carries it too (stage 4 reverses his 6 b — `quote-card.ts`
+ * `ownerPriceStep`). Nothing is written before the message goes.
  */
 export const PRICE_PROMPT =
-  '💵 Mijozga beriladigan narxni dollarda yozing (masalan 1250). Men uni mijoz tilida bitta jumla qilib qoralama tayyorlayman — bitim kartasiga hech narsa yozilmaydi, siz ✅ bosasiz.';
+  '💵 Mijozga beriladigan narxni dollarda yozing (masalan 1250). Men uni mijoz tilida bitta jumla qilib qoralama tayyorlayman, siz ✅ bosasiz. Mijozga yetgach narx kartaga ham yoziladi.';
 export const PRICE_DRAFTED = '💵 Narx javobi tayyor — kartani tekshirib ✅ bosing.';
 
 async function deciderFor(userId: string) {

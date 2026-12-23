@@ -12,6 +12,9 @@ import {
   AGENT_NIGHT_PRICES,
   aviaDays,
   readAgentHoldingOn,
+  readAgentQuoteRules,
+  AGENT_4_BOUNDS,
+  type AgentQuoteRules,
   readAgentNightPrices,
   readAgentPersonaName,
   readAgentTalkHoldSec,
@@ -19,7 +22,7 @@ import {
   type AgentNightPrices,
   type AviaDays,
 } from '@/modules/platform/settings/service';
-import { agentRunning, mayRunAgent, readAgentConfig, type AgentConfig } from '@/modules/wms/agent/config';
+import { agentAccountsReady, agentRunning, mayRunAgent, readAgentConfig, type AgentConfig } from '@/modules/wms/agent/config';
 import { LESSON_LIMITS } from '@/modules/wms/agent/lesson-rules';
 import { webLessons } from '@/modules/wms/agent/lessons';
 import { AGENT_LIMITS, HUMAN_TAKEOVER_HOURS } from '@/modules/wms/agent/limits';
@@ -27,7 +30,8 @@ import { calcMarkupView, type CalcMarkupView } from '@/modules/wms/agent/calc-pr
 import { readSendCaps, SEND_CAP_BOUNDS } from '@/modules/wms/agent/send-caps';
 import { SITE_TARIFF } from '@/modules/wms/agent/site-estimate';
 import { currentTariffFingerprint, nextTariffPrevouch, tariffUnconfirmed } from '@/modules/wms/agent/tariff-watch';
-import { AGENT_PAGE } from '@/modules/wms/agent/web-door';
+import { unseenUses } from '@/modules/wms/agent/uses';
+import { AGENT_KPI_PAGE, AGENT_PAGE, RIGHTS_PAGE } from '@/modules/wms/agent/web-door';
 import { cancellable } from '@/modules/wms/agent/web-thread';
 import { webCases, type WebCase } from '@/modules/wms/agent/web-cases';
 import {
@@ -101,9 +105,11 @@ import type { PauseKind } from '@/modules/wms/crm/telegram-guard';
 import { livenessStanding } from '@/modules/wms/agent/liveness';
 import { sampleUnmarkedToday } from '@/modules/wms/agent/sample';
 import { KimgaSection, SampleSection } from './signal-sections';
-import { HoldingForm, TurnPartsForm } from './signal-ui';
+import { HoldingForm, QuoteRulesForm, ReadSettingsForm, TurnPartsForm } from './signal-ui';
+import { readPanel } from '@/modules/wms/agent/read-store';
 import { readClientAiContact } from '@/modules/wms/agent/seat-contact';
 import { ClientContactToggle } from './client-contact';
+import { AccountStateSection, ReserveSection } from './account-section';
 
 /**
  * The AI sotuvchi's page (docs/AI-SOTUVCHI.md §17.12, review build-13): ONE
@@ -299,7 +305,7 @@ export default async function AgentPage({ searchParams }: { searchParams: Promis
   }
 
   const running = agentRunning(config);
-  const [drafts, cases, owner, unmarked, liveness] = await Promise.all([
+  const [drafts, cases, owner, unmarked, liveness, unseen] = await Promise.all([
     webDrafts(actor),
     // The AI's questions to a person still waiting (stage 1b P2) — «Savollar», beside the drafts that ask. Null: they
     // could not be read, which the section says — a list never costs the page its switch and its drafts.
@@ -312,6 +318,8 @@ export default async function AgentPage({ searchParams }: { searchParams: Promis
     sampleUnmarkedToday(actor).catch(() => 0),
     // «AI sotuvchi javob bermayapti» standing (§4.5 item 4) — said only while the agent runs.
     running ? livenessStanding(new Date()).catch(() => null) : Promise.resolve(null),
+    // Replies standing on «Nazoratda» nobody has looked at (stage 3b) — «Huquqlar»'s badge.
+    unseenUses(actor).catch(() => 0),
   ]);
   const counts: Record<AgentSection, number> = {
     kutilmoqda: drafts.pending.length,
@@ -328,6 +336,10 @@ export default async function AgentPage({ searchParams }: { searchParams: Promis
     <div className="mx-auto max-w-3xl space-y-3">
       {header(running ? t('stateRunning') : t('stateOff'))}
 
+      <Link href={AGENT_KPI_PAGE} className="btn-secondary btn-sm" data-testid="agent-kpi-door">
+        {t('korsatkich.open')}
+      </Link>
+
       {owner?.pausedAt && (
         <div className="card space-y-1 border-bad/40 bg-bad/10 text-bad" data-testid="agent-paused-banner">
           <p className="font-bold">⛔ {t('pausedTitle')}</p>
@@ -336,7 +348,7 @@ export default async function AgentPage({ searchParams }: { searchParams: Promis
             {owner.pauseReason ? ` — ${owner.pauseReason}` : ''} · {tashkentWhen(owner.pausedAt)}
           </p>
           {(actor.id === config.ownerUserId || actor.roles.includes('super_admin')) && (
-            <ClearPauseButton accountId={owner.accountId} />
+            <ClearPauseButton accountId={owner.accountId} frozen={owner.pausedKind === 'frozen'} />
           )}
         </div>
       )}
@@ -367,6 +379,14 @@ export default async function AgentPage({ searchParams }: { searchParams: Promis
             </Link>
           );
         })}
+        <Link
+          href={RIGHTS_PAGE}
+          data-testid="agent-tab-huquqlar"
+          className="flex min-h-11 min-w-0 flex-wrap items-center justify-center gap-x-1.5 rounded-lg px-2 py-1 text-center text-sm font-semibold text-ink-700 hover:bg-surface-raised/60"
+        >
+          {t('huquqTitle')}
+          {unseen > 0 && <span className="rounded-full bg-warn/15 px-1.5 text-xs font-bold text-warn">{unseen}</span>}
+        </Link>
       </nav>
 
       {section === 'kutilmoqda' && (
@@ -476,6 +496,11 @@ export default async function AgentPage({ searchParams }: { searchParams: Promis
           actor={actor}
           owner={owner}
         />
+      )}
+      {section === 'sozlamalar' && (
+        <Link href="/suhbatlar/ai/egalik" className="btn-secondary" data-testid="agent-egalik-door">
+          {t('egalik.open')}
+        </Link>
       )}
     </div>
   );
@@ -698,7 +723,7 @@ async function SettingsSection({
   owner: Awaited<ReturnType<typeof ownerAccountState>>;
 }) {
   const superAdmin = actor.roles.includes('super_admin');
-  const [today, calcs, mismatch, stats, ownerName, candidates, auto, caps, seat, talkHoldSec, nightPrices, turnParts, holdingOn] = await Promise.all([
+  const [today, calcs, mismatch, stats, ownerName, candidates, auto, caps, seat, talkHoldSec, nightPrices, turnParts, holdingOn, quoteRules] = await Promise.all([
     agentToday(config),
     openCalcsFor(config.ownerUserId),
     tariffMismatchSeen(),
@@ -717,6 +742,8 @@ async function SettingsSection({
     // Stage 1b's turn cap and holding-line switch (plan §3.4) — settings rows, read on any server.
     readAgentTurnMaxParts(),
     readAgentHoldingOn(),
+    // Stage 4: what becomes of a told price.
+    readAgentQuoteRules(),
   ]);
   // «AI raqamini ko'rsatish» (stage 1a «Hajm», his 7 b): a settings row, read for the one role that may tick it.
   const clientContact = superAdmin ? await readClientAiContact() : false;
@@ -727,6 +754,8 @@ async function SettingsSection({
   // The nearest list dated AHEAD in the China column (stage 4 «Sana»): his ✅ for it now, so its first morning waits for nobody.
   const ahead = caps.ready ? await nextTariffPrevouch() : null;
   const aheadDay = ahead ? ahead.day.split('-').reverse().join('.') : '';
+  // Reading what customers send (stage 2a): drawn only where 0160 has landed.
+  const reading = await readPanel();
   const pct = (rate: number | null) => (rate === null ? '—' : `${Math.round(rate * 100)} %`);
   const holder = actor.id === config.ownerUserId;
   const proposal = config.styleGuideProposed?.trim() ?? '';
@@ -791,6 +820,7 @@ async function SettingsSection({
           nightPrices={nightPrices}
           turnParts={turnParts}
           holdingOn={holdingOn}
+          quoteRules={quoteRules}
         />
       )}
 
@@ -846,6 +876,8 @@ async function SettingsSection({
       )}
 
       <PersonaSection t={t} superAdmin={superAdmin} />
+      <AccountStateSection t={t} holderId={config.ownerUserId} mayState={superAdmin || actor.id === config.ownerUserId} />
+      {superAdmin && <ReserveSection t={t} ready={await agentAccountsReady()} now={new Date()} />}
 
       <section className="card space-y-2" data-testid="agent-today">
         <h2 className="section-title">{t('todayTitle')}</h2>
@@ -929,6 +961,18 @@ async function SettingsSection({
               </div>
             )}
           </div>
+        </section>
+      )}
+
+      {reading && (
+        <section className="card space-y-2" data-testid="agent-read">
+          <h2 className="section-title">{t('readTitle')}</h2>
+          <p className="text-xs text-ink-500">{t('readHint')}</p>
+          <Line
+            label={t('readToday')}
+            value={<span data-testid="agent-read-today">{t('readTodayValue', { day: reading.counts.day, heavy: reading.counts.heavy })}</span>}
+          />
+          <ReadSettingsForm current={reading.settings} editable={holder || superAdmin} />
         </section>
       )}
 
@@ -1033,6 +1077,7 @@ function AutoSection({
   nightPrices,
   turnParts,
   holdingOn,
+  quoteRules,
 }: {
   t: T;
   auto: AutoPanel;
@@ -1056,6 +1101,8 @@ function AutoSection({
   turnParts: number;
   /** Whether the holding line goes while a question waits for him (stage 1b, `agent_holding_on`). */
   holdingOn: boolean;
+  /** «Aytilgan narx» (stage 4). */
+  quoteRules: AgentQuoteRules;
 }) {
   const c = auto.config;
   const off = autoDisarmKey(c.disarmReason);
@@ -1141,6 +1188,12 @@ function AutoSection({
             goes while a question waits for him — the same door as every number above. */}
         <TurnPartsForm current={turnParts} editable={mayTune} max={AGENT_1B_BOUNDS.turnPartsMax} />
         <HoldingForm on={holdingOn} editable={mayTune} />
+        <QuoteRulesForm
+          current={quoteRules}
+          editable={mayTune}
+          validDaysMax={AGENT_4_BOUNDS.validDaysMax}
+          keepUsdMax={AGENT_4_BOUNDS.keepUsdMax}
+        />
       </div>
       {auto.fullReady && (
         <div className="border-t border-line pt-2">

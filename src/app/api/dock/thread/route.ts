@@ -15,6 +15,7 @@ import {
 import { replyDoorFor } from '@/modules/wms/crm/reply-door';
 import { canQueue } from '@/modules/wms/crm/telegram-send';
 import { templatesFor } from '@/modules/wms/crm/templates';
+import { readingLinesFor } from '@/modules/wms/agent/reading-lines';
 import { agentSentIds, cancellable, waitingAgentReplies } from '@/modules/wms/agent/web-thread';
 
 /**
@@ -60,9 +61,10 @@ export async function GET(request: Request) {
   // The card composer's own rule: the AI's number only under its own conversation, never blind.
   const account = door?.seat && !viewer.all ? null : door;
   // The AI sotuvchi's marks, the page's own two statements (0138).
-  const [agentSent, agentWaiting] = await Promise.all([
+  const [agentSent, agentWaiting, readings] = await Promise.all([
     agentSentIds(messages),
     waitingAgentReplies({ clientId }, viewer),
+    readingLinesFor(messages),
   ]);
 
   let reason: string | null = null;
@@ -121,6 +123,7 @@ export async function GET(request: Request) {
       fwdFrom: m.fwdFrom,
       quoted: m.quoted,
       agent: agentSent.has(m.id),
+      readings: readings.get(m.id),
     })),
     agentWaiting: agentWaiting.map((row) => ({
       id: row.id,

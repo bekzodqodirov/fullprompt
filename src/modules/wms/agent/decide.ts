@@ -1,4 +1,5 @@
 import { and, desc, eq, gt, gte, inArray, isNull, lt, or, sql } from 'drizzle-orm';
+import type { RightUse } from './right-list';
 import { v5 as uuidv5 } from 'uuid';
 import { aiConfigured } from '../../platform/ai/model';
 import { isUuidShaped } from '../../platform/audit/fields';
@@ -43,6 +44,7 @@ import { ASSUMED_DESTINATION_NOTE, saidDestinationNote } from './calc-destinatio
 import { bindMoved, chatCalcChains, chatIdentity } from './context';
 import { stopsMachine } from './auto-gate';
 import { approvedLocale } from './locale';
+import { pricedOnChina } from './estimate';
 import { zoneForOrigin } from './origin';
 import { ownerPolicyFor, policyFor } from './policy-input';
 import { AFTER_AUTO, keptFileSql } from './outbox-store';
@@ -681,7 +683,7 @@ async function landCalc(
   const notKept = (await missingChatFiles(d.managerUserId, d.peerId, d.id)).length;
   const material = [
     ...cited.filter((m) => (m.body ?? '').trim() !== '').map(dated),
-    ...filesMaterialLine(files.copied, notKept + files.failed),
+    ...filesMaterialLine(files.copied, notKept + files.failed, files.programs),
   ];
   const [me] = await db.select({ name: users.fullName }).from(users).where(eq(users.id, actor.id));
   const client = identity.clientId
@@ -717,6 +719,7 @@ async function landCalc(
       // His third set «3»: cargo from China or a place we have no warehouse in is priced from ours —
       // the VED reads what the customer was told. `=== true`: an action stored before it carries none.
       ...(action.fromOurWarehouse === true ? ['Narx Xitoydagi omborimizdan; zavoddan omborgacha olib kelish alohida.'] : []),
+      ...(action.fromFile === true ? ['Tovarlar mijoz yuborgan fayldan o‘qildi (AI o‘qidi, mijoz yozma tasdiqladi) — asl fayl ilovada, tekshiring.'] : []),
       // His «T a»: a truck job whose destination was not read took Tashkent — the VED reads that it was taken and is
       // sent to the customer's words; one that was read shows the words it was read from (the lead's ruling on the T
       // check: a wrong reading must be visible where the VED works).
@@ -1083,7 +1086,7 @@ async function afterMachinePress(
  * must stay unconfirmed. null: nothing to vouch for.
  */
 async function tariffVouchOf(d: Pick<typeof agentDrafts.$inferSelect, 'runId'>, estimates: unknown): Promise<Date | null> {
-  if (!Array.isArray(estimates) || !estimates.some((e) => (e as { tool?: unknown })?.tool === 'yolkira_estimate')) return null;
+  if (!Array.isArray(estimates) || !pricedOnChina(estimates)) return null;
   if (!d.runId || !(await agentFullP1Ready())) return null;
   const [run] = await db.select({ createdAt: agentRuns.createdAt }).from(agentRuns).where(eq(agentRuns.id, d.runId));
   return run?.createdAt ?? null;
@@ -1126,6 +1129,8 @@ export async function decideDraft(
     auto?: boolean;
     /** The machine's press: its moment, stamped as the verdict's `pressed_at` (the sweep's own clock). */
     autoAt?: Date;
+    /** What the machine's press performs (stage 3b) — written beside its verdict. */
+    autoUses?: readonly RightUse[];
     /** ✏️ from the AI page (`openPageEdit`): the text is typed in the page's box, so the bot waits for none. */
     onPage?: boolean;
   },
@@ -1645,7 +1650,7 @@ export async function decideDraft(
     if (vouchesTariff) await confirmTariffInTx(tx, vouchesTariff, actor.id);
     // Through the transaction's own handle, never `setSetting` on the pool (#714).
     if (markupVouched) await stampMarkupConfirmedInTx(tx, markupVouched, actor.id);
-    if (opts.auto && !(await settleAutoPressInTx(tx, draftId, opts.autoAt ?? now))) throw new AutoPressLost('auto_stopped');
+    if (opts.auto && !(await settleAutoPressInTx(tx, draftId, opts.autoAt ?? now, { uses: opts.autoUses ?? [], managerUserId: d.managerUserId, peerId: d.peerId }))) throw new AutoPressLost('auto_stopped');
     return true;
   }).catch((err: unknown) => {
     if (err instanceof AutoPressLost) return err.code;

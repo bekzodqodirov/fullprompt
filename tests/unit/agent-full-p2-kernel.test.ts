@@ -152,7 +152,24 @@ describe('settings with a door of their own (K5) and their shapes', () => {
     const TOLIQ_1B_KEYS = ['agent_escalate_minutes', 'agent_work_hours', 'agent_work_days', 'agent_turn_max_parts', 'agent_holding_on'];
     // DELIBERATE EDIT (stage 3a kernel, STAGE-3A.md §3.2): who the AI asks, how many one colleague holds, three clocks.
     const TOLIQ_3A_KEYS = ['agent_routing', 'agent_case_open_cap', 'agent_complaint_remind_minutes', 'agent_takeover_ask', 'agent_seller_price_days'];
-    expect(KEYS.sort()).toEqual([...P2_KEYS, ...TOLIQ_1A_KEYS, ...TOLIQ_1B_KEYS, ...TOLIQ_3A_KEYS].sort());
+    const TOLIQ_3B_KEYS = ['agent_guard_mode', 'agent_reviewer_tier', 'agent_reviewer_strong_tier', 'agent_review_daily_limit'];
+    // DELIBERATE EDIT (stage 4 kernel): the told price's four rules, one box on the AI page.
+    const TOLIQ_4_KEYS = ['agent_quote_card', 'agent_quote_valid_days', 'agent_quote_pdf', 'agent_low_quote_keep_usd'];
+    expect(SETTING_DEFAULTS.agent_quote_card).toBe(true);
+    expect(SETTING_DEFAULTS.agent_quote_valid_days).toBe(7);
+    expect(SETTING_DEFAULTS.agent_quote_pdf).toBe('calc');
+    expect(SETTING_DEFAULTS.agent_low_quote_keep_usd).toBe(50);
+    // DELIBERATE EDIT (stage 2a kernel): the eyes' five boxes (`agent-readings.integration.test.ts` reads them).
+    const TOLIQ_2A_KEYS = ['agent_read_files', 'agent_read_daily_limit', 'agent_read_heavy_daily_limit', 'agent_read_chat_daily_limit', 'agent_read_first_tier'];
+    // DELIBERATE EDIT (stage 9 with 5's P5): whose an AI-won client is, the big customer's size, the seat's pay.
+    const TOLIQ_9_KEYS = ['agent_won_ownership', 'agent_big_customer_m3_month', 'agent_seat_pay'];
+    expect(KEYS.sort()).toEqual([...P2_KEYS, ...TOLIQ_1A_KEYS, ...TOLIQ_1B_KEYS, ...TOLIQ_2A_KEYS, ...TOLIQ_3A_KEYS, ...TOLIQ_3B_KEYS, ...TOLIQ_4_KEYS, ...TOLIQ_9_KEYS].sort());
+    expect(SETTING_DEFAULTS.agent_won_ownership).toBe('seller');
+    expect(SETTING_DEFAULTS.agent_big_customer_m3_month).toBe(0);
+    expect(SETTING_DEFAULTS.agent_seat_pay).toBe('pay');
+    expect(SETTING_DEFAULTS.agent_read_files).toBe(false);
+    // Ships watching nothing: the old rules decide and no reply is read twice until somebody turns it on.
+    expect(SETTING_DEFAULTS.agent_guard_mode).toBe('old');
     // `pair` ships: the deploy changes nobody's inbox until he fills the screen and flips it.
     expect(SETTING_DEFAULTS.agent_routing).toBe('pair');
     expect(SETTING_DEFAULTS.agent_case_open_cap).toBe(5);
@@ -207,6 +224,10 @@ describe('settings with a door of their own (K5) and their shapes', () => {
         'badValueLiveness',
         'badValueAviaDays',
         'badValueSiteAi',
+        // Stage 9's.
+        'badValueOwnership',
+        'badValueBigCustomer',
+        'badValueSeatPay',
       ]) {
         expect(typeof bundle.settings[k], k).toBe('string');
       }

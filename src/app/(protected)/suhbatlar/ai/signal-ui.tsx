@@ -8,8 +8,9 @@ import {
   agentAskSettingsAction,
   agentEscalateAction,
   agentHoldingAction,
+  agentQuoteRulesAction,
+  agentReadSettingsAction,
   agentLivenessAction,
-  agentRelayRightAction,
   agentSampleMarkAction,
   agentTurnPartsAction,
   agentWorkTimeAction,
@@ -349,34 +350,6 @@ export function AskForm({
 }
 
 /**
- * «Hamkasb javobini mijozga yetkazish» (judged L7) — the one act of stage 3a a person sets before the rights page
- * exists. Offered are the places the registry allows it; the door is `setActionRight`'s own, not the tuning boxes'.
- */
-export function RelayRightForm({ position, editable }: { position: string; editable: boolean }) {
-  const t = useTranslations('agentAi');
-  const { pending, error, run } = useAction();
-  const [value, setValue] = useState(position);
-  return (
-    <div className="space-y-1">
-      <label className="label" htmlFor="agent-relay-right">
-        {t('relayLabel')}
-      </label>
-      <select id="agent-relay-right" className="input" value={value} disabled={!editable || pending} onChange={(event) => setValue(event.target.value)} data-testid="agent-relay-right">
-        <option value="nazoratda">{t('relayPos.nazoratda')}</option>
-        <option value="sorab">{t('relayPos.sorab')}</option>
-      </select>
-      <p className="text-xs text-ink-500">{t('relayHint')}</p>
-      {editable && (
-        <button type="button" className="btn-secondary" disabled={pending || value === position} onClick={() => run(() => agentRelayRightAction(value))} data-testid="agent-relay-right-save">
-          {t('save')}
-        </button>
-      )}
-      <Feedback error={error} note={null} />
-    </div>
-  );
-}
-
-/**
  * «Ish vaqti» — the colleagues' hours and days (stage 1b), one save for both. The page hands them in the stored
  * shapes («09:00-19:00», «1-6»); the boxes are two clock inputs and two day pickers, and the save posts the same
  * shapes back (the service folds and refuses — a cleared clock is refused in words, never read as midnight).
@@ -534,6 +507,142 @@ export function HoldingForm({ on, editable }: { on: boolean; editable: boolean }
           disabled={pending || value === on}
           onClick={() => run(() => agentHoldingAction(value))}
           data-testid="agent-holding-save"
+        >
+          {t('save')}
+        </button>
+      )}
+      <Feedback error={error} note={null} />
+    </div>
+  );
+}
+
+/** «Aytilgan narx» (stage 4): what happens to a price once the AI has told it — one save for the four of them. */
+export function QuoteRulesForm({
+  current,
+  editable,
+  validDaysMax,
+  keepUsdMax,
+}: {
+  current: { card: boolean; validDays: number; pdf: 'off' | 'calc'; keepUsd: number };
+  editable: boolean;
+  validDaysMax: number;
+  keepUsdMax: number;
+}) {
+  const t = useTranslations('agentAi');
+  const { pending, error, run } = useAction({ validDaysMax, keepUsdMax });
+  const [card, setCard] = useState(current.card);
+  const [days, setDays] = useState(String(current.validDays));
+  const [pdf, setPdf] = useState(current.pdf === 'calc');
+  const [keep, setKeep] = useState(String(current.keepUsd));
+  const same =
+    card === current.card && days === String(current.validDays) && pdf === (current.pdf === 'calc') && keep === String(current.keepUsd);
+  const off = !editable || pending;
+  return (
+    <div className="space-y-2" data-testid="agent-quote-rules">
+      <p className="label">{t('quoteRulesTitle')}</p>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={card} disabled={off} onChange={(e) => setCard(e.target.checked)} data-testid="agent-quote-card-on" />
+        {t('quoteCardLabel')}
+      </label>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={pdf} disabled={off} onChange={(e) => setPdf(e.target.checked)} data-testid="agent-quote-pdf-on" />
+        {t('quotePdfLabel')}
+      </label>
+      <label className="block text-sm">
+        {t('quoteDaysLabel')}
+        <input className="input" inputMode="numeric" value={days} disabled={off} onChange={(e) => setDays(e.target.value)} data-testid="agent-quote-days" />
+      </label>
+      <label className="block text-sm">
+        {t('quoteKeepLabel')}
+        <input className="input" inputMode="numeric" value={keep} disabled={off} onChange={(e) => setKeep(e.target.value)} data-testid="agent-quote-keep" />
+      </label>
+      <p className="text-xs text-ink-500">{t('quoteRulesHint')}</p>
+      {editable && (
+        <button
+          type="button"
+          className="btn-secondary"
+          disabled={pending || same}
+          onClick={() => run(() => agentQuoteRulesAction({ card, validDays: days, pdf: pdf ? 'calc' : 'off', keepUsd: keep }))}
+          data-testid="agent-quote-save"
+        >
+          {t('save')}
+        </button>
+      )}
+      <Feedback error={error} note={null} />
+    </div>
+  );
+}
+
+export interface ReadSettingsView {
+  on: boolean;
+  day: string;
+  heavy: string;
+  chat: string;
+  tier: string;
+}
+
+/** «Mijoz yuborgan fayllarni o‘qisin» and its daily limits (stage 2a) — one save. */
+export function ReadSettingsForm({ current, editable }: { current: ReadSettingsView; editable: boolean }) {
+  const t = useTranslations('agentAi');
+  const { pending, error, run } = useAction();
+  const [value, setValue] = useState(current);
+  const unchanged = (Object.keys(current) as (keyof ReadSettingsView)[]).every((key) => value[key] === current[key]);
+  const limits = [
+    { key: 'day', label: t('readDayLabel') },
+    { key: 'heavy', label: t('readHeavyLabel') },
+    { key: 'chat', label: t('readChatLabel') },
+  ] as const;
+  return (
+    <div className="space-y-2" data-testid="agent-read-form">
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={value.on}
+          disabled={!editable || pending}
+          onChange={(event) => setValue({ ...value, on: event.target.checked })}
+          data-testid="agent-read-on"
+        />
+        {t('readOnLabel')}
+      </label>
+      {limits.map(({ key, label }) => (
+        <div key={key} className="space-y-1">
+          <label className="label" htmlFor={`agent-read-${key}`}>
+            {label}
+          </label>
+          <input
+            id={`agent-read-${key}`}
+            className="input"
+            inputMode="numeric"
+            value={value[key]}
+            disabled={!editable || pending}
+            onChange={(event) => setValue({ ...value, [key]: event.target.value })}
+            data-testid={`agent-read-${key}`}
+          />
+        </div>
+      ))}
+      <div className="space-y-1">
+        <label className="label" htmlFor="agent-read-tier">
+          {t('readTierLabel')}
+        </label>
+        <select
+          id="agent-read-tier"
+          className="input"
+          value={value.tier}
+          disabled={!editable || pending}
+          onChange={(event) => setValue({ ...value, tier: event.target.value })}
+          data-testid="agent-read-tier"
+        >
+          <option value="fast">{t('readTierFast')}</option>
+          <option value="heavy">{t('readTierHeavy')}</option>
+        </select>
+      </div>
+      {editable && (
+        <button
+          type="button"
+          className="btn-secondary"
+          disabled={pending || unchanged}
+          onClick={() => run(() => agentReadSettingsAction(value))}
+          data-testid="agent-read-save"
         >
           {t('save')}
         </button>

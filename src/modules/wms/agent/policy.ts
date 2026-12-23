@@ -27,7 +27,7 @@ import {
   type TravelMode,
 } from './numbers';
 import { OWNER_WORD, personaWordsOf } from './persona';
-import { joinParts, readingsOf, type TurnPart } from './turn';
+import { isReadback, joinParts, readingsOf, type TurnPart } from './turn';
 import { mentionsRail } from './worthy';
 
 /**
@@ -65,10 +65,12 @@ export type PolicyCode =
   | 'map_unasked'
   | 'fingerprint'
   | 'url_cap'
+  | 'unconfirmed_reading'
   | 'estimate_unhedged'
   | 'warehouse_condition'
   | 'gloss_missing'
   | 'avia_address'
+  | 'origin_address'
   | 'avia_maybe';
 
 export interface PolicyHit {
@@ -2320,6 +2322,12 @@ export interface PolicyInput {
    * `avia_address` recognises. Absent = none read, and no reply states one.
    */
   warehouseAddress?: AddressAnchors;
+  /**
+   * The reply's truck is priced from Horgos (stage 4 P1): the warehouses that are NOT there, so a price from Horgos never
+   * goes out beside the address of Yiwu or Guangzhou — the cargo would be sent to one place and billed from another.
+   * Absent = priced from China, or not priced.
+   */
+  otherOriginAddress?: AddressAnchors;
 }
 
 export interface PolicyResult {
@@ -2889,6 +2897,7 @@ export function checkAgentReply(input: PolicyInput): PolicyResult {
   else if ((input.aviaMentioned === true || airMentionIn(text)) && statesChinaAddress(text, anchors)) {
     warnings.push({ rule: 'G6', code: 'avia_maybe' });
   }
+  if (input.otherOriginAddress && statesChinaAddress(text, input.otherOriginAddress)) blocks.push({ rule: 'G6', code: 'origin_address' });
   staffNameHits(text, input.staffNames, input.customerNames ?? [], input.factNameWords ?? [], personaWordsOf(input.personaName ?? ''), blocks, warnings);
   if (input.canary && text.includes(input.canary)) blocks.push({ rule: 'G6', code: 'canary' });
   if (AI_DENIAL.some((re) => re.test(text))) blocks.push({ rule: 'G6', code: 'ai_denial' });
@@ -2997,7 +3006,14 @@ export interface TurnPolicyInput extends Omit<PolicyInput, 'body' | 'fingerprint
  * every corpus and every eval measured before parts measures the same thing (`agent-turn-check.test.ts`).
  */
 export function checkTurn(input: TurnPolicyInput): PolicyResult {
-  const { parts, partFingerprintPeers, turnFingerprintPeers, ...world } = input;
+  const { parts: all, partFingerprintPeers: allPeers, turnFingerprintPeers, ...world } = input;
+  // The «O‘qiganim» block (stage 2a) is the customer's own paper said back to them: typed fields in a sentence of the
+  // code's. Its figures need no source and are no quote of ours, so it stands outside the turn's readings — a goods name
+  // «iPhone 15» asks no source, and the model's own words are judged as if the block were not there. What a paper could
+  // SMUGGLE is still asked of it alone (`readbackHits`): a promise, a link, a phone, a code.
+  const own = all.map((p, i) => ({ p, peers: allPeers[i] ?? 0 })).filter(({ p }) => !isReadback(p));
+  const parts = own.map(({ p }) => p);
+  const partFingerprintPeers = own.map(({ peers }) => peers);
   // The messages that would go, as `joinParts` reads them — trimmed, an empty one dropped — each with its own count.
   const going = parts
     .map((p, i) => ({ kind: p.kind, body: p.body.trim(), peers: partFingerprintPeers[i] ?? 0 }))
@@ -3013,7 +3029,7 @@ export function checkTurn(input: TurnPolicyInput): PolicyResult {
     blocks.push(...one.blocks.filter(kept));
     warnings.push(...one.warnings.filter(kept));
   }
-  const allProse = going.every((p) => p.kind === 'prose');
+  const allProse = all.every((p) => p.kind === 'prose') && going.every((p) => p.kind === 'prose');
   const hasCodePart = going.some((p) => codeWritten(p.kind));
   const keptWhole = (h: PolicyHit) => h.code !== 'too_long' && !(hasCodePart && h.rule === 'G5');
   const ledgers: LedgerEntry[][] = [];
@@ -3027,8 +3043,23 @@ export function checkTurn(input: TurnPolicyInput): PolicyResult {
     warnings.push(...whole.warnings.filter(keptWhole));
     ledgers.push(whole.ledger);
   });
-  const all = dedupe(blocks);
-  return { ok: all.length === 0, blocks: all, warnings: dedupe(warnings), ledger: ledgerUnion(ledgers) };
+  for (const p of all.filter(isReadback)) blocks.push(...readbackHits(p.body, world));
+  const ledger = ledgerUnion(ledgers);
+  // A figure read off a file and not confirmed, in the MODEL's own words: a guess worded as a fact. A person may send
+  // it; the machine never does (a warning stops its press).
+  for (const e of ledger) {
+    if (e.origin === 'read' || e.origin === 'heard') warnings.push({ rule: 'G1', code: 'unconfirmed_reading', detail: e.raw });
+  }
+  const hits = dedupe(blocks);
+  return { ok: hits.length === 0, blocks: hits, warnings: dedupe(warnings), ledger };
+}
+
+/** The rules a read-back block answers for: what a line written into a customer's file could make us say. */
+const READBACK_RULES: ReadonlySet<string> = new Set(['G2', 'G6']);
+
+function readbackHits(body: string, world: Omit<PolicyInput, 'body' | 'fingerprintPeers'>): PolicyHit[] {
+  const one = checkAgentReply({ ...world, body, fingerprintPeers: 0 });
+  return [...one.blocks, ...one.warnings].filter((h) => READBACK_RULES.has(h.rule) && h.code !== 'avia_maybe' && h.code !== 'staff_name');
 }
 
 /**

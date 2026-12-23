@@ -20,14 +20,16 @@ import { CASE_QUESTION_MAX } from './cases';
 import { AGENT_LIMITS } from './limits';
 import { AGENT_LOCALES } from './locale';
 import { jobDestination, thisJobLines } from './calc-destination';
-import { namedOrigin, namesKashgar, placesOf, quoteOrigin, type QuoteOrigin } from './origin';
+import { namedOrigin, namesKashgar, placesOf, pricedWesternZone, quoteOrigin, type QuoteOrigin, type TruckZone } from './origin';
 import { OWNER_WORD } from './persona';
 import { CLAIM_KINDS } from './record-text';
 import { KASHGAR_REFUSAL } from './prompt';
 import { customerSources, extractNumbers, factSources, type NumberSource } from './numbers';
 import { warehouseSentencesText } from './policy';
 import { IDENTITY_WORDS, ROUTE_LABELS } from './routing';
-import type { AgentContext, MeasureCandidate } from './context';
+import { papersIn, type AgentContext, type MeasureCandidate } from './context';
+import { goodsOf } from './read-sheet';
+import { saidText } from './said';
 import type { KbHit } from './kb';
 
 /**
@@ -130,6 +132,8 @@ export interface ChecklistState {
    * card and the VED's screens show beside the city. Absent when taken or none read.
    */
   toCityEvidence?: string;
+  /** The goods rows came from the customer's file, which they confirmed in text (stage 2a). */
+  fromFile?: boolean;
 }
 
 /**
@@ -422,6 +426,19 @@ const COMPOSE_WITH_ASK: ModelToolSpec = (() => {
   };
 })();
 
+/** `calc_checklist` in a chat with a read file (stage 2a): the list's own entry and one more field. */
+const CHECKLIST_WITH_READINGS: ModelToolSpec = (() => {
+  const base = TOOL_SPECS.find((t) => t.name === 'calc_checklist')!;
+  const schema = base.input_schema as { properties: Record<string, unknown>; required: string[] };
+  return {
+    ...base,
+    description:
+      `${base.description} use_readings — mijoz o'qilgan faylni yozma TASDIQLAGAN bo'lsa true: tovar qatorlarini vosita fayldan o'zi oladi, ` +
+      "goods bo'sh qoladi (faqat faylda yo'q tovar bo'lsa yozasan). Tasdiqlanmagan bo'lsa false.",
+    input_schema: { ...schema, properties: { ...schema.properties, use_readings: { type: 'boolean' } }, required: [...schema.required, 'use_readings'] },
+  };
+})();
+
 /**
  * The tools a run offers (SPEC-P2-v2 §2.3): `TOOL_SPECS` — the closed list the leak-11 fence pins — less `calc_price`
  * unless the run quotes VED answers (`calcPricing`), less `ask_owner` and `avia_address` unless the run may ask a person
@@ -429,11 +446,27 @@ const COMPOSE_WITH_ASK: ModelToolSpec = (() => {
  * (`aviaDays`, read once per run — stage 1a P7). Every other entry is the list's own object, in its order: with
  * neither, the list a run was offered before 1b, byte for byte.
  */
-export function toolSpecsFor(act: { calcPricing: boolean; aviaDays: AviaDays; ask: boolean; topics?: boolean }): ModelToolSpec[] {
+export function toolSpecsFor(act: {
+  calcPricing: boolean;
+  aviaDays: AviaDays;
+  ask: boolean;
+  /** Questions go to colleagues by topic (stage 3a): `ask_owner` names one. */
+  topics?: boolean;
+  /** The chat holds a file the AI read (stage 2a): the checklist may take its confirmed rows. Off, the list is as before. */
+  readings?: boolean;
+}): ModelToolSpec[] {
   const avia = aviaToolSpec(act.aviaDays);
   const asks = (name: string) => name === ASK_OWNER_TOOL || name === AVIA_ADDRESS_TOOL;
   return TOOL_SPECS.filter((t) => (act.calcPricing || t.name !== CALC_PRICE_TOOL) && (act.ask || !asks(t.name))).map((t) =>
-    t.name === avia.name ? avia : act.ask && t.name === 'compose_reply' ? COMPOSE_WITH_ASK : act.topics && t.name === ASK_OWNER_TOOL ? withTopic(t) : t,
+    t.name === avia.name
+      ? avia
+      : act.ask && t.name === 'compose_reply'
+        ? COMPOSE_WITH_ASK
+        : act.topics && t.name === ASK_OWNER_TOOL
+          ? withTopic(t)
+          : act.readings && t.name === 'calc_checklist'
+            ? CHECKLIST_WITH_READINGS
+            : t,
   );
 }
 
@@ -449,7 +482,7 @@ function withTopic(spec: ModelToolSpec): ModelToolSpec {
 
 /** The customer's own figures — every number they wrote, as values a tool input must match. */
 function customerFigures(ctx: AgentContext): number[] {
-  return customerSources(ctx.messages.filter((m) => m.direction === 'in').map((m) => ({ text: m.body, label: m.ref }))).map(
+  return customerSources(ctx.messages.filter((m) => m.direction === 'in').map((m) => ({ text: saidText(m), label: m.ref }))).map(
     (s) => s.value,
   );
 }
@@ -554,7 +587,7 @@ export function originZone(ctx: AgentContext, ours: ReadonlySet<string>): QuoteO
 
 /** Everything the customer wrote in the chat's window — where the places he named are read from. */
 function inboundText(ctx: AgentContext): string {
-  return ctx.messages.filter((m) => m.direction === 'in').map((m) => m.body).join('\n');
+  return ctx.messages.filter((m) => m.direction === 'in').map((m) => saidText(m)).join('\n');
 }
 
 /**
@@ -824,13 +857,17 @@ async function yolkira(input: Record<string, unknown>, env: ToolEnv): Promise<To
   // Kashgar receives no cargo for now (J24): no price and no job — never the western refusal's «send it to the VED».
   if (namesKashgar(inboundText(ctx))) return { ok: false, text: KASHGAR_REFUSAL, sources: [] };
   const origin = originZone(ctx, await env.chinaPlaces());
-  if (origin === 'western') return refuse("Qashqar/Urumchi/Xorgos yo'nalishi saytda narxlanmagan");
+  // Horgos has a column of its own (it reads Kashgar's), so cargo standing there is priced (stage 4 P1); Urumchi, a mix
+  // of places and Horgos as the border on the way are not.
+  const west = pricedWesternZone(inboundText(ctx));
+  if (origin === 'western' && west === null) return refuse("Qashqar/Urumchi/Xorgos yo'nalishi saytda narxlanmagan");
+  const zone: TruckZone = west ?? TRUCK_ZONE;
   if (origin === 'unknown') return refuse("qayerdan jo'natilishi aytilmagan — so'ra");
   // China, or a Chinese place we do not stand in, is priced on the same column FROM our warehouses.
   const fromOurWarehouse = origin === 'our_warehouse';
   // ONE arithmetic for the quote and for the re-price at every send (estimate.ts, spec §1.3): the website's
   // figure cross-checked against his table while the website's table is valid, his table after it (§1.6).
-  const priced = truckEstimate({ kg, m3, day: env.day, bands: await tariffFor(env.day) });
+  const priced = truckEstimate({ kg, m3, day: env.day, bands: await tariffFor(env.day), zone });
   if (!priced.ok) {
     if (priced.reason === 'size') return refuse('juda kichik yoki juda katta yuk');
     if (priced.reason === 'min_total') return refuse('$50 dan kichik');
@@ -840,9 +877,11 @@ async function yolkira(input: Record<string, unknown>, env: ToolEnv): Promise<To
   const e = priced.figure;
   const site = e.source === 'site';
   const text =
-    `Taxminiy yo'lkira (${site ? 'sayt kalkulyatori' : '/admin/tarif, Xitoy ustuni'}): ${e.total} $ — ${e.unit === 'kg' ? `${e.rate} $/kg` : `${e.rate} $/kub`}, ` +
-    `zichlik ${e.densityKgM3 ?? '—'} kg/kub, ${m3} kub, ${kg} kg; Toshkentgacha; muddat ${e.days[0]}-${e.days[1]} kun (va'da emas). ` +
+    `Taxminiy yo'lkira (${site ? 'sayt kalkulyatori' : west ? '/admin/tarif, Xorgos ustuni' : '/admin/tarif, Xitoy ustuni'}): ${e.total} $ — ${e.unit === 'kg' ? `${e.rate} $/kg` : `${e.rate} $/kub`}, ` +
+    `zichlik ${e.densityKgM3 ?? '—'} kg/kub, ${m3} kub, ${kg} kg; ${west ? 'Xorgosdan ' : ''}Toshkentgacha; ` +
+    (e.days ? `muddat ${e.days[0]}-${e.days[1]} kun (va'da emas). ` : `muddat ma'lum emas — kun AYTMA. `) +
     `Boj va QQS bu narxga KIRMAYDI. Narxni aytsang, shu jumlada yukning kubi va kg ini ham, «Toshkentgacha»ni ham ayt.` +
+    (west ? ` Bu narx yuk XORGOSDA turgani uchun: «Xorgosdan» deb ayt; Ivu yoki Guanchjou omborining manzilini BERMA, manzil so'ralsa faqat Xorgos omboriniki.` : '') +
     (fromOurWarehouse
       ? ` Mijoz faqat Xitoyni yoki omborimiz yo'q joyni aytdi — bu narx Xitoydagi OMBORIMIZDAN. Narxni aytsang, mijoz tilida ` +
         `ikkala jumla ham bo'lsin — har tilda aynan shu: ${warehouseSentencesText()}.`
@@ -852,7 +891,7 @@ async function yolkira(input: Record<string, unknown>, env: ToolEnv): Promise<To
     text,
     estimate: true,
     ...(fromOurWarehouse ? { fromOurWarehouse: true } : {}),
-    priced: { tool: 'yolkira_estimate', kg, m3, zone: TRUCK_ZONE, day: env.day, total: e.total, rate: e.rate, unit: e.unit },
+    priced: { tool: 'yolkira_estimate', kg, m3, zone, day: env.day, total: e.total, rate: e.rate, unit: e.unit },
     // Each source names this tool (spec §1.1): the auto layer asks which tool vouched for a money line.
     sources: [
       // Dollars, and which is the load's price and which the price of one unit (K16, K21).
@@ -868,8 +907,14 @@ async function yolkira(input: Record<string, unknown>, env: ToolEnv): Promise<To
       { value: e.rate, kind: 'money', label: site ? "yo'lkira tarifi (sayt)" : "yo'lkira tarifi (/admin/tarif)", origin: 'tool', tool: 'yolkira_estimate', currency: 'USD', role: 'rate' },
       // The truck's days — the website's while its table is valid, the company's rule after it (§1.6) — never a
       // flight's figure.
-      { value: e.days[0], kind: 'duration', label: site ? 'sayt muddati' : 'avto muddati', origin: 'tool', tool: 'yolkira_estimate', mode: 'road' },
-      { value: e.days[1], kind: 'duration', label: site ? 'sayt muddati' : 'avto muddati', origin: 'tool', tool: 'yolkira_estimate', mode: 'road' },
+      ...(e.days ?? []).map((value) => ({
+        value,
+        kind: 'duration' as const,
+        label: site ? 'sayt muddati' : 'avto muddati',
+        origin: 'tool' as const,
+        tool: 'yolkira_estimate',
+        mode: 'road' as const,
+      })),
       { value: m3, kind: 'measure', label: `mijoz ${volume.messageRef}`, origin: 'tool', tool: 'yolkira_estimate' },
       { value: kg, kind: 'measure', label: `mijoz ${weight.messageRef}`, origin: 'tool', tool: 'yolkira_estimate' },
       ...(e.densityKgM3
@@ -1016,12 +1061,12 @@ async function checklist(input: Record<string, unknown>, env: ToolEnv): Promise<
       sources: [],
     };
   }
-  const inbound = ctx.messages.filter((m) => m.direction === 'in' && m.body);
+  const inbound = ctx.messages.filter((m) => m.direction === 'in' && saidText(m));
   // The newest statement of each total wins: a customer who corrects «5 kub»
   // to «6 kub» means six.
   const facts: CalcFacts = { fromCity: null, toCity: null, weightKg: null, volumeM3: null, goods: [] };
   for (const m of inbound) {
-    const f = parseManualFacts(m.body);
+    const f = parseManualFacts(saidText(m));
     if (f.fromCity) facts.fromCity = f.fromCity;
     if (Number(f.weightKg) > 0) facts.weightKg = Number(f.weightKg);
     if (Number(f.volumeM3) > 0) facts.volumeM3 = Number(f.volumeM3);
@@ -1051,7 +1096,7 @@ async function checklist(input: Record<string, unknown>, env: ToolEnv): Promise<
   // landing can choose a podklyuch zone the way the bot's buttons do
   // (`zoneForOrigin`); a bare «Xitoy» names no zone of its own.
   const origin = originZone(ctx, await env.chinaPlaces());
-  if (!facts.fromCity) facts.fromCity = namedOrigin(inbound.map((m) => m.body).join('\n'))?.place ?? null;
+  if (!facts.fromCity) facts.fromCity = namedOrigin(inbound.map((m) => saidText(m)).join('\n'))?.place ?? null;
   if (!facts.fromCity && (origin === 'warehouse' || origin === 'our_warehouse')) facts.fromCity = 'Xitoy';
   // A truck job that starts at none of our warehouses is priced FROM them (his
   // third set «3»): the landing takes the China column and tells the VED the
@@ -1063,11 +1108,22 @@ async function checklist(input: Record<string, unknown>, env: ToolEnv): Promise<
     return { ...belowTruckMinimum(), checklist: { section, facts, complete: false, fromOurWarehouse, toCityAssumed, ...evidenceField(toCityEvidence) } };
   }
   // …and neither does a truck job from Kashgar (J24), answered the way the minimum is: never complete, so no job lands.
-  if (TRUCK_SECTIONS.includes(section) && (namesKashgar(inbound.map((m) => m.body).join('\n')) || namesKashgar(facts.fromCity))) {
+  if (TRUCK_SECTIONS.includes(section) && (namesKashgar(inbound.map((m) => saidText(m)).join('\n')) || namesKashgar(facts.fromCity))) {
     return { ok: true, text: KASHGAR_REFUSAL, sources: [], checklist: { section, facts, complete: false, fromOurWarehouse, toCityAssumed, ...evidenceField(toCityEvidence) } };
   }
   const goodsIn = Array.isArray(input.goods) ? (input.goods as Record<string, unknown>[]) : [];
   const goods: CalcGoodsFact[] = [];
+  // The confirmed file's rows (stage 2a), by code from what was stored — never retyped by the model, so no figure of
+  // theirs is asked a source. Only after the customer's typed «ha».
+  let fromFile = false;
+  if (input.use_readings === true) {
+    const papers = papersIn(ctx, 'confirmed');
+    if (papers.length === 0) {
+      return { ok: false, text: "Mijoz o'qilgan faylni hali yozma tasdiqlamagan (yoki tasdiqlangan fayl yo'q) — fayldagi qatorlar ishga yozilmaydi. Tasdiqlashini so'ra yoki ma'lumotni yozib yuborishini so'ra.", sources: [] };
+    }
+    goods.push(...goodsOf(papers));
+    fromFile = goods.length > 0;
+  }
   const lineGross: (number | null)[] = [];
   for (const g of goodsIn) {
     const name = String(g.name ?? '').trim();
@@ -1084,6 +1140,7 @@ async function checklist(input: Record<string, unknown>, env: ToolEnv): Promise<
     lineGross.push(grossKg !== null && grossStated(ctx, grossKg) ? grossKg : null);
   }
   facts.goods = goods;
+  if (fromFile) lineGross.length = 0;
   // The brutto the lines give, when no total was typed (2026-12-14): a line's kilos are NETTO and never summed
   // (line-totals.ts), but a figure the customer himself labelled brutto on that line IS the line's share of the truck's
   // weight — so ALL lines carrying one sum to the shipment's brutto. All or nothing: one line without makes a smaller
@@ -1121,7 +1178,7 @@ async function checklist(input: Record<string, unknown>, env: ToolEnv): Promise<
     ok: true,
     text,
     sources: [],
-    checklist: { section, facts, complete, fromOurWarehouse, toCityAssumed, ...evidenceField(toCityEvidence) },
+    checklist: { section, facts, complete, fromOurWarehouse, toCityAssumed, ...evidenceField(toCityEvidence), ...(fromFile ? { fromFile } : {}) },
   };
 }
 

@@ -51,12 +51,14 @@ export interface TopicSpec {
   /** Null for a signal: nobody answers it. */
   mode: TopicMode | null;
   proof: TopicProof;
+  /** Read only as its own rows, never through a fallback (stage 5 P5): naming nobody means nobody. */
+  rowsOnly?: true;
 }
 
 /**
  * The topics, as the code knows them: the page's label and hint keys and HOW a question about it travels. Nothing
- * about people. 1a's two (the pair of his 5 b, the big-cargo signal of his 3 b) and 3a's eight (his 14 b, 15 a,
- * 20 a, 21 a).
+ * about people. 1a's two (the pair of his 5 b, the big-cargo signal of his 3 b), 3a's eight (his 14 b, 15 a, 20 a,
+ * 21 a), and the four signals stages 7 and 5 tell somebody.
  */
 export const AGENT_TOPICS = {
   supervisor: { label: 'topic.supervisor', hint: 'topicHint.supervisor', route: 'pair', mode: 'rewrite', proof: 'none' },
@@ -69,9 +71,20 @@ export const AGENT_TOPICS = {
   callback: { label: 'topic.callback', hint: 'topicHint.callback', route: 'one', mode: 'handover', proof: 'phone' },
   pickup: { label: 'topic.pickup', hint: 'topicHint.pickup', route: 'one', mode: 'handover', proof: 'phone' },
   buying: { label: 'topic.buying', hint: 'topicHint.buying', route: 'one', mode: 'handover', proof: 'phone' },
+  // Stage 7 (P3, P4): who holds the phone and the SIM of the AI's number, and of the reserve. They are TOLD things.
+  seat_phone: { label: 'topic.seat_phone', hint: 'topicHint.seat_phone', route: 'signal', mode: null, proof: 'none' },
+  reserve_phone: { label: 'topic.reserve_phone', hint: 'topicHint.reserve_phone', route: 'signal', mode: null, proof: 'none' },
+  // Stage 5 P5 «Egalik»: both are read as the topic's OWN rows — who becomes a customer's seller is a right.
+  handover_seller: { label: 'topic.handover_seller', hint: 'topicHint.handover_seller', route: 'signal', mode: null, proof: 'none', rowsOnly: true },
+  big_customer: { label: 'topic.big_customer', hint: 'topicHint.big_customer', route: 'signal', mode: null, proof: 'none', rowsOnly: true },
 } as const satisfies Record<string, TopicSpec>;
 
 export type AgentTopic = keyof typeof AGENT_TOPICS;
+
+/** Read only as its own rows: with nobody named, nobody acts — the page must not draw a fallback for it. */
+export function topicRowsOnly(topic: AgentTopic): boolean {
+  return 'rowsOnly' in AGENT_TOPICS[topic];
+}
 
 export const AGENT_TOPIC_KEYS = Object.keys(AGENT_TOPICS) as AgentTopic[];
 

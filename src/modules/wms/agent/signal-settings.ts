@@ -1,6 +1,6 @@
 import { writeAudit, type AuditContext } from '../../platform/audit/service';
 import { db } from '../../platform/db/client';
-import { getSetting, SETTINGS_AUDIT_ID, SETTING_VALIDATORS, setSetting, type SettingKey } from '../../platform/settings/service';
+import { AGENT_OWNERSHIP_MODES, AGENT_SEAT_PAY, getSetting, SETTINGS_AUDIT_ID, SETTING_VALIDATORS, setSetting, type SettingKey } from '../../platform/settings/service';
 import { mayTuneAuto } from './auto-send';
 import { mayGovernAgent, readAgentConfig } from './config';
 
@@ -31,7 +31,14 @@ export type SignalSettingRefusal =
   | 'bad_routing'
   | 'bad_open_cap'
   | 'bad_complaint_remind'
-  | 'bad_seller_days';
+  | 'bad_seller_days'
+  | 'bad_quote_days'
+  | 'bad_quote_keep'
+  | 'bad_quote_pdf'
+  | 'bad_read_limit'
+  | 'bad_read_tier'
+  | 'bad_ownership'
+  | 'bad_big_customer';
 
 export class SignalSettingError extends Error {
   constructor(public readonly code: SignalSettingRefusal) {
@@ -78,7 +85,7 @@ export async function setLivenessMinutes(actor: Actor, raw: string, ctx: AuditCo
   return Number(value);
 }
 
-/** Stage 1b's tuning keys — the only keys `writeChanged` writes. */
+/** Stage 1b's, 3a's and 4's tuning keys, stage 2a's reading keys, and whose the AI's clients are (stage 5 P5) — the only keys `writeChanged` writes. */
 type TuneKey = Extract<
   SettingKey,
   | 'agent_escalate_minutes'
@@ -86,6 +93,18 @@ type TuneKey = Extract<
   | 'agent_work_days'
   | 'agent_turn_max_parts'
   | 'agent_holding_on'
+  | 'agent_quote_card'
+  | 'agent_quote_valid_days'
+  | 'agent_quote_pdf'
+  | 'agent_low_quote_keep_usd'
+  | 'agent_read_files'
+  | 'agent_read_daily_limit'
+  | 'agent_read_heavy_daily_limit'
+  | 'agent_read_chat_daily_limit'
+  | 'agent_read_first_tier'
+  | 'agent_won_ownership'
+  | 'agent_big_customer_m3_month'
+  | 'agent_seat_pay'
   | 'agent_routing'
   | 'agent_case_open_cap'
   | 'agent_complaint_remind_minutes'
@@ -162,6 +181,29 @@ export async function setTurnMaxParts(actor: Actor, raw: string, ctx: AuditConte
   return Number(value);
 }
 
+/**
+ * «Aytilgan narx» (stage 4): the card, the days, the sheet and what the company keeps — one box, one save. Each half
+ * refused in its own words, nothing written when any is refused.
+ */
+export async function setQuoteRules(
+  actor: Actor,
+  input: { card: boolean; validDays: string; pdf: string; keepUsd: string },
+  ctx: AuditContext,
+): Promise<void> {
+  await assertMayTune(actor);
+  const days = input.validDays.trim();
+  const keep = input.keepUsd.trim();
+  if (!SETTING_VALIDATORS.agent_quote_valid_days!(days)) throw new SignalSettingError('bad_quote_days');
+  if (!SETTING_VALIDATORS.agent_low_quote_keep_usd!(keep)) throw new SignalSettingError('bad_quote_keep');
+  if (!SETTING_VALIDATORS.agent_quote_pdf!(input.pdf)) throw new SignalSettingError('bad_quote_pdf');
+  await writeChanged(actor, ctx, {
+    agent_quote_card: input.card === true,
+    agent_quote_valid_days: Number(days),
+    agent_quote_pdf: input.pdf,
+    agent_low_quote_keep_usd: Number(keep),
+  });
+}
+
 /** The holding line on or off (`agent_holding_on`; his 2 ⭐ a — §6.3's sentence, no time promised). */
 export async function setHoldingOn(actor: Actor, on: boolean, ctx: AuditContext): Promise<boolean> {
   await assertMayTune(actor);
@@ -204,5 +246,58 @@ export async function setAskSettings(actor: Actor, input: AskSettings, ctx: Audi
     agent_complaint_remind_minutes: Number(complaintRemind),
     agent_takeover_ask: input.takeoverAsk === true,
     agent_seller_price_days: Number(sellerPriceDays),
+  });
+}
+
+/**
+ * «Mijoz yuborgan fayllarni o‘qisin» (stage 2a): the switch, the day's readings, how many of them may be the careful
+ * model's, one chat's own share, and which model looks first — one save, so a limit is never half-changed.
+ */
+export async function setReadSettings(
+  actor: Actor,
+  input: { on: boolean; day: string; heavy: string; chat: string; tier: string },
+  ctx: AuditContext,
+): Promise<void> {
+  await assertMayTune(actor);
+  const day = input.day.trim();
+  const heavy = input.heavy.trim();
+  const chat = input.chat.trim();
+  if (
+    !SETTING_VALIDATORS.agent_read_daily_limit!(day) ||
+    !SETTING_VALIDATORS.agent_read_heavy_daily_limit!(heavy) ||
+    !SETTING_VALIDATORS.agent_read_chat_daily_limit!(chat)
+  ) {
+    throw new SignalSettingError('bad_read_limit');
+  }
+  if (!SETTING_VALIDATORS.agent_read_first_tier!(input.tier)) throw new SignalSettingError('bad_read_tier');
+  await writeChanged(actor, ctx, {
+    agent_read_files: input.on === true,
+    agent_read_daily_limit: Number(day),
+    agent_read_heavy_daily_limit: Number(heavy),
+    agent_read_chat_daily_limit: Number(chat),
+    agent_read_first_tier: input.tier,
+  });
+}
+
+/**
+ * «AI mijozlari kimniki» (`/suhbatlar/ai/egalik`): whose a client the AI won is, from how many cubic metres a month a
+ * client is asked about, and whether the seat's KPI is payable. One save, one audit row holding only what moved. The
+ * door is the seat's own (`mayGovernAgent`): these three decide what people are paid and ranked against.
+ */
+export async function setAgentOwnership(
+  actor: Actor,
+  input: { ownership: string; bigCustomerM3: string; pay: string },
+  ctx: AuditContext,
+): Promise<boolean> {
+  if (!mayGovernAgent(actor)) throw new SignalSettingError('forbidden');
+  const m3 = input.bigCustomerM3.trim();
+  const ownership = AGENT_OWNERSHIP_MODES.find((mode) => mode === input.ownership);
+  const pay = AGENT_SEAT_PAY.find((mode) => mode === input.pay);
+  if (!ownership || !pay) throw new SignalSettingError('bad_ownership');
+  if (!SETTING_VALIDATORS.agent_big_customer_m3_month!(m3)) throw new SignalSettingError('bad_big_customer');
+  return writeChanged(actor, ctx, {
+    agent_won_ownership: ownership,
+    agent_big_customer_m3_month: Number(m3),
+    agent_seat_pay: pay,
   });
 }

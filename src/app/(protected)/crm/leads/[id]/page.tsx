@@ -25,6 +25,7 @@ import { LeadFacts } from './facts';
 import { ConvertForm } from './convert-form';
 import { StageMover } from './stage-mover';
 import { TasksPanel } from '@/components/tasks-panel';
+import { AiToldPrices } from '@/components/ai-told-prices';
 import { CalcPanel } from '@/components/calc-panel';
 import { HistoryTab } from '@/components/history-tab';
 import { ClientFeed } from '@/components/client-feed';
@@ -356,6 +357,7 @@ export default async function LeadPage({
         clientName={lead.company || lead.name}
         takesJobs={takesJobs}
       />
+      <AiToldPrices card={{ type: 'lead', id }} />
       <TasksPanel
         entityType="lead"
         entityId={id}

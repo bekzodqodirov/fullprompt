@@ -373,6 +373,63 @@ Bu raundda migratsiya bor: **0136** — deploydan keyin son **137** bo‘ladi
 5. Sinov: CRM’da bitta lidni mavjud mijoz kodiga «Yutildi» qiling — «bu kodda lid
    bor» demasligi va yangi bitim ochishi kerak.
 
+## AI sotuvchi narxni oxirigacha aytadi (2026-12-23, 0164) — tekshiruv tartibi
+
+Migratsiya **0164**: deploydan keyin son **165**. **tg-listen albatta qayta qurilsin.**
+
+1. Yuqoridagi 1-4-qadamlar (zaxira, `git pull`, qurish, sanash), keyin:
+   `docker compose --profile telegram --profile https up -d --build`
+2. Sanang: `docker compose exec -T postgres psql -U gsr -d gsr -tAc 'select count(*) from drizzle.__drizzle_migrations'` → **165**.
+3. «Suhbatlar → AI sotuvchi → Sozlamalar → Aytilgan narx» ni ko‘rib chiqing (kartaga yozish, PDF, necha kun, saqlanadigan farq).
+4. Boshqa raqamdan AI raqamiga narx so‘rang. Javob ketgach lid kartasida «AI aytgan narx» chiqishi kerak.
+
+**O‘chirish:** 3-qadamdagi «Jadval narxini … yozsin» va «PDF ham borsin» belgilarini olib tashlang.
+
+## AI hodim sifatida o‘lchanadi (2026-12-23, 0163) — tekshiruv tartibi
+
+Migratsiya: **0163**, son **164** bo‘ladi; `curl -s https://gsrwms.uz/api/version` BUGUNGI vaqtni ko‘rsatishi kerak. Hech
+qanday sozlama o‘zi almashmaydi.
+
+1. «AI sotuvchi» → «Ko‘rsatkichlar» ochilsin. AI hali kam gaplashgan bo‘lsa «kam ma’lumot» deyishi to‘g‘ri.
+2. «AI sotuvchi» → «AI mijozlari kimniki»: tanlov «oddiy sotuvchidek» turishi kerak.
+3. «Birinchi yukdan keyin xodimga o‘tadi» ni tanlasangiz, avval «Kim javob beradi» da «AI mijozlari kimga beriladi»
+   ro‘yxatini to‘ldiring: bo‘sh bo‘lsa mijoz AIda qoladi va sizga kuniga bir marta xabar keladi.
+4. Birinchi haftalik xabar keyingi dushanba 09:10 da keladi.
+
+Orqaga qaytish: eski versiya yangi jadvalni ko‘rmaydi, hech narsani o‘chirish shart emas. Tanlov «sotuvchidek» dan boshqa
+bo‘lgan bo‘lsa, eski versiya AI ni yana oddiy sotuvchidek hisoblaydi.
+
+## AI sotuvchi «Huquqlar» va javob tekshiruvchisi (2026-12-23, 0162) — tekshiruv tartibi
+
+Migratsiya **0162**: deploydan keyin son **163**. **tg-listen albatta qayta qurilsin.** Tekshiruvchi **o‘chiq** chiqadi.
+
+1. Zaxira, `git pull`, keyin: `docker compose build migrate && docker compose --profile telegram --profile https up -d --build`
+2. Sanang: `docker compose exec -T postgres psql -U gsr -d gsr -tAc 'select count(*) from drizzle.__drizzle_migrations'` → **163**;
+   `curl -s https://gsrwms.uz/api/version` — bugungi vaqt.
+3. «Suhbatlar → AI sotuvchi → Huquqlar» ochilsin. Hech narsa tanlanmasa, AI avvalgidek ishlaydi.
+4. Shu sahifada «Javob tekshiruvchisi»ni yoqing → «Saqlash».
+5. O‘lchov. Avval necha marta so‘rashini ko‘ring (pul ketmaydi):
+   `docker compose run --rm migrate pnpm exec tsx scripts/agent-guard-exam.ts`
+   Keyin ishga tushiring (3030 ta pullik so‘rov; avval 200 tasini sinab ko‘ring):
+   `docker compose run --rm migrate pnpm exec tsx scripts/agent-guard-exam.ts --yes --max-calls 200`
+   Oxirida davom ettirish buyrug‘i chiqadi (`--run …`), to‘xtagan joyidan ketadi.
+6. Natija: `docker compose run --rm migrate pnpm exec tsx scripts/agent-guard-report.ts` — chiqqanini menga yuboring.
+
+**O‘chirish:** 4-qadamdagi belgini oling. Huquqni qaytarish: o‘sha qatorda «O‘zi»ni tanlang.
+
+## AI sotuvchi fayllarni o‘qiydi (2026-12-23, 0160) — tekshiruv tartibi
+
+Migratsiya **0160**: deploydan keyin son **161**. **tg-listen albatta qayta qurilsin.** O‘qish **o‘chiq** chiqadi.
+
+1. Yuqoridagi 1-4-qadamlar (zaxira, `git pull`, qurish, sanash), keyin:
+   `docker compose --profile telegram --profile https up -d --build`
+2. Sanang: `docker compose exec -T postgres psql -U gsr -d gsr -tAc 'select count(*) from drizzle.__drizzle_migrations'` → **161**.
+3. «Suhbatlar → AI sotuvchi → Sozlamalar → Fayllarni o‘qish»: «Mijoz yuborgan fayllarni AI o‘qisin» ni belgilang → «Saqlash».
+4. Boshqa raqamdan AI raqamiga bitta packing list yuboring. «Faylingizdan shunday o‘qidim…» kelishi kerak; «ha» deb yozing.
+5. Suhbatda fayl ostida «👁 packing list · …» chiqadi. Logda: `docker compose logs --since 10m app | grep agent-read`
+
+**O‘chirish:** 3-qadamdagi belgini olib tashlang — hammasi avvalgidek ishlaydi, hech narsa qaytarilmaydi.
+
 ## AI sotuvchi suhbatni yuritadi (2026-12-23, 0159) — tekshiruv tartibi
 
 Migratsiya: **0159**. Zavod reysining «Lenta»si (0158) hali deploy qilinmagan bo‘lsa, u ham shu safar birga keladi. Ikkala
@@ -406,6 +463,17 @@ docker compose exec -T postgres psql -U gsr -d gsr -c "UPDATE agent_outbox SET s
 ```
 
 0159 ni va uning jurnaldagi qatorini o‘chirmang: u faqat qo‘shadi, eski versiya uni ko‘rmaydi.
+
+## AI raqamining holati va zaxira (2026-12-23, 0161) — tekshiruv tartibi
+
+Migratsiya: **0161**, son **162**; `/api/version` BUGUNGI vaqtni ko‘rsatsin. tg-listen ham qayta qurilsin (buyruq yuqoridagi bilan bir xil).
+
+1. «AI sotuvchi» → «Kim javob beradi»: «AI raqamining telefoni kimda» va «Zaxira telefoni kimda» qatorlarini to‘ldiring.
+   Bo‘sh tursa, xabar rahbar va o‘rinbosarga boradi.
+2. «AI sotuvchi» → «Sozlamalar»: «Raqam holati» va «Zaxira raqam» ko‘rinishi kerak. Raqam soz bo‘lsa, holat tugmalari chiqmaydi.
+3. Zaxira raqam faqat kuzatiladi: AI undan yozmaydi va o‘tkazish tugmasi hali yo‘q.
+
+Orqaga qaytish xavfsiz: eski versiya bu jadvalni o‘qimaydi. 0161 ni va uning jurnaldagi qatorini o‘chirmang.
 
 ## Fayllar darhol yuklanadi (2026-12-22, migratsiyasiz) — tekshiruv tartibi
 
