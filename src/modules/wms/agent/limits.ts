@@ -215,13 +215,22 @@ export function typingMs(chars: number): number {
  * `dayCap` is the EFFECTIVE day cap (`send-caps.ts readSendCaps`: his stored
  * number, else `AGENT_LIMITS.perDay`) — REQUIRED, so no caller can quietly use
  * the constant while the others use his number (spec §5.2: one number everywhere).
+ *
+ * `rampPerDay` is a chosen figure in place of the average, for a number that took over with no history of its own
+ * (`account-ramp.ts`); null = the average. REQUIRED for the same reason.
  */
-export function dailySendCeiling(input: { startedAt: Date | null; ownAverage: number; now: Date; dayCap: number }): number {
-  const { startedAt, ownAverage, now, dayCap } = input;
+export function dailySendCeiling(input: {
+  startedAt: Date | null;
+  ownAverage: number;
+  rampPerDay: number | null;
+  now: Date;
+  dayCap: number;
+}): number {
+  const { startedAt, ownAverage, rampPerDay, now, dayCap } = input;
   if (!startedAt) return 0;
   const days = (now.getTime() - startedAt.getTime()) / 86_400_000;
   if (days >= AGENT_LIMITS.rampDays) return dayCap;
-  const own = Number.isFinite(ownAverage) ? Math.floor(ownAverage) : 0;
+  const own = rampPerDay ?? (Number.isFinite(ownAverage) ? Math.floor(ownAverage) : 0);
   return Math.max(1, Math.min(dayCap, own));
 }
 

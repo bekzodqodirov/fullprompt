@@ -32,6 +32,9 @@ import { AGENT_CONFIG_AUDIT_ID, agentToliq1aReady, agentToliq1aReadyOn, mayGover
 export const AGENT_TOPICS = {
   supervisor: { label: 'topic.supervisor', hint: 'topicHint.supervisor' },
   big_cargo: { label: 'topic.big_cargo', hint: 'topicHint.big_cargo' },
+  // Stage 7 (P3, P4): who holds the phone and the SIM of the AI's number, and of the reserve.
+  seat_phone: { label: 'topic.seat_phone', hint: 'topicHint.seat_phone' },
+  reserve_phone: { label: 'topic.reserve_phone', hint: 'topicHint.reserve_phone' },
 } as const satisfies Record<string, { label: string; hint: string }>;
 
 export type AgentTopic = keyof typeof AGENT_TOPICS;

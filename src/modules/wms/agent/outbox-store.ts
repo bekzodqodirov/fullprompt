@@ -11,6 +11,7 @@ import { fileRefOf, type FileRef } from './turn';
 import { floodEnds } from '../crm/telegram-guard';
 import { anchorMaxAgeMsFor, ownerStartedDraft } from './anchor-clock';
 import { agentEngineReady, agentRunning, readAgentConfig } from './config';
+import { rampFor } from './account-ramp';
 import { AGENT_LIMITS, dailySendCeiling, partReleaseDelayMs, sendJitterMs } from './limits';
 import {
   askedLineSql,
@@ -463,7 +464,8 @@ export async function sendFactsFor(row: AgentOutboxRow, now: Date, ctx: StoreCon
   const chat = await chatFacts(row, now);
   const substantive = await newerSubstantiveInbound(row);
   const offerStands = await offerStandsFor(row.draftId, now);
-  const average = config?.startedAt ? await ownAverage(row.managerUserId, config.startedAt) : 0;
+  const ramp = await rampFor(row.managerUserId, config?.startedAt ?? null);
+  const average = ramp.startedAt && ramp.perDay === null ? await ownAverage(row.managerUserId, ramp.startedAt) : 0;
   // His caps, read at THIS tick like every other fact (spec §5.2) — the listener's copy of the number the ✅ uses.
   const caps = await readSendCaps();
 
@@ -528,7 +530,13 @@ export async function sendFactsFor(row: AgentOutboxRow, now: Date, ctx: StoreCon
     sentToChatToday: Number(chat.chat_today),
     sentLastHour: Number(chat.last_hour),
     sentToday: Number(chat.today),
-    dailyCeiling: dailySendCeiling({ startedAt: config?.startedAt ?? null, ownAverage: average, now, dayCap: caps.dayCap }),
+    dailyCeiling: dailySendCeiling({
+      startedAt: ramp.startedAt,
+      ownAverage: average,
+      rampPerDay: ramp.perDay,
+      now,
+      dayCap: caps.dayCap,
+    }),
     dayCap: caps.dayCap,
     hourCap: caps.hourCap,
     lastChatSendAt: dateOf(chat.last_chat_ms),

@@ -3211,7 +3211,8 @@
     "stageSettingBad": "No such setting.",
     "stageSettingNotOpen": "Only an active, open stage can be chosen.",
     "stageSettingOrder": "«AI named a price» must come after «AI replied first».",
-    "feedReturned": "all taken back"
+    "feedReturned": "all taken back",
+    "pauseClearFrozenConfirm": "The number is FROZEN. Have you seen on the phone that the appeal was accepted and the freeze lifted? If not, do not switch it back on."
   },
   "navShort": {
     "home": "Home",
@@ -7200,7 +7201,11 @@
       "case_contact": "The answer holds an address or a phone — write it to the customer yourself with «The chat is mine».",
       "case_masked": "The answer still holds the «(narx — suhbatda)» mark — write the price itself.",
       "case_answered": "This question is answered already — the AI is writing to the customer.",
-      "case_over": "This question is no longer open."
+      "case_over": "This question is no longer open.",
+      "account_not_paused": "The number has no such trouble now — refresh the page.",
+      "account_bad_date": "Check the day the limitation ends: from today, within a year.",
+      "not_candidate": "This person cannot be the reserve: the number must be connected, marked as a work number, and not be the AI's own.",
+      "bad_ramp": "Enter a whole number from 1 to {max}."
     },
     "sendNow": "Send now",
     "autoStop": "Stop",
@@ -7313,11 +7318,15 @@
     "openLimitHint": "Applies once the AI seat is set (people keep 20). {min} to {max}; raising it widens what a machine may open, so a super admin only.",
     "topic": {
       "supervisor": "Head and deputy",
-      "big_cargo": "Big cargo signal"
+      "big_cargo": "Big cargo signal",
+      "seat_phone": "Who holds the AI number's SIM and phone",
+      "reserve_phone": "Who holds the reserve number's SIM and phone"
     },
     "topicHint": {
       "supervisor": "They get the morning report, the daily check and the «AI is not answering» alarm. The first is the head, the second the deputy.",
-      "big_cargo": "When a customer names a big cargo (more cubic metres than the setting, or «full truck»), they are told — without the customer’s words."
+      "big_cargo": "When a customer names a big cargo (more cubic metres than the setting, or «full truck»), they are told — without the customer’s words.",
+      "seat_phone": "If Telegram limits the number or the session ends, this person is also told what to do.",
+      "reserve_phone": "Who keeps the reserve number's SIM card and phone."
     },
     "kimgaHint": "For each topic pick the staff in order — the first picked comes first. With nobody picked, the message goes to the people named below.",
     "kimgaUnset": "not set — now: {names} ({source})",
@@ -7420,6 +7429,49 @@
     "acts": {
       "askOwner": "Ask the head",
       "honourQuote": "Keep the price already told"
+    },
+    "account": {
+      "title": "The AI number's state",
+      "say": "What did you see on the phone?",
+      "pick": "— choose —",
+      "until": "Limited until",
+      "quietUntil": "Until {day} this number does not write first to new people.",
+      "state": {
+        "ok": "fine",
+        "signed_out": "signed out of Telegram",
+        "limited": "limited",
+        "frozen": "frozen",
+        "banned": "closed"
+      },
+      "step": {
+        "signed_out": "Check that the phone with the SIM is on and connect the number again: Chats → Connect.",
+        "limited": "Write to @SpamBot in Telegram from the phone, see when the limitation ends and enter it here. Then press “Checked — switch back on” and turn the AI on.",
+        "frozen": "Nothing can be sent from this number. Open Telegram on the phone and file an appeal. Do not switch it back on until the freeze is lifted.",
+        "banned": "Telegram has closed the number and it cannot be connected again. Let the sellers write to customers from their own numbers."
+      }
+    },
+    "reserve": {
+      "title": "Reserve number",
+      "hint": "A second number in case something happens to the AI's. For now it is only watched: it does not write to customers or answer them.",
+      "pick": "Who has the reserve number",
+      "nobody": "— nobody —",
+      "noCandidates": "No suitable number yet. First connect a second SIM as a staff member (Chats → Connect) and mark it as a work number.",
+      "ramp": "Most replies a day in the first 14 days",
+      "rampHint": "Telegram may limit a new number that writes a lot at once. From 1 to {max}.",
+      "checked": "📱 Phone is on, SIM is paid",
+      "neverChecked": "The phone and SIM have not been checked yet.",
+      "checkedToday": "The phone and SIM were checked today.",
+      "checkedAgo": "The phone and SIM were checked {days} days ago.",
+      "needTitle": "Moving the AI to the reserve is closed for now:",
+      "need": {
+        "conversations_not_ready": "The system cannot yet tell apart chats held on two numbers. The next stage opens this.",
+        "no_reserve": "No reserve number is chosen.",
+        "signed_out": "The reserve number is signed out of Telegram — connect it again.",
+        "quiet": "The reserve number has been silent for a while.",
+        "paused": "The reserve number is limited by Telegram.",
+        "not_work": "The reserve number is not marked as a work number.",
+        "no_handle": "The reserve number has no @username, or it has not been checked yet."
+      }
     }
   },
   "invoys": {

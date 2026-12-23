@@ -39,7 +39,8 @@ export const NIGHT_SILENT_TYPES: ReadonlySet<string> = new Set([
   // Stage 1a (0151): his 4 a — «cards to colleagues wait for the morning». A big-cargo signal written at 02:00 is
   // read at 08:00 without having woken the colleague he designated; the evening sample's line is sent at 20:10, which
   // is before the quiet hours (22:00-08:00), so this only matters if it is ever sent late. Deliberately NOT here: `AgentLiveness` rings (customers are waiting in working hours — the
-  // one alarm of 1a whose silence costs a customer), and `AgentMorning` is scheduled at 08:40 and never sent at night.
+  // one alarm of 1a whose silence costs a customer), nor is `AgentAccountState` (stage 7: the number itself is limited or
+  // gone, and only the person holding its phone can act), and `AgentMorning` is scheduled at 08:40 and never sent at night.
   'AgentSignal',
   'AgentSample',
   // Stage 1b (0159, STAGE-1B-1C.md §4.2, his 4 a): the AI's question to the supervisor. A customer writing at 03:00 is

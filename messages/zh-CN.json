@@ -3211,7 +3211,8 @@
     "stageSettingBad": "没有这个设置。",
     "stageSettingNotOpen": "只能选择启用的开放阶段。",
     "stageSettingOrder": "「AI 已报价」必须在「AI 首次回复」之后。",
-    "feedReturned": "已全部退回"
+    "feedReturned": "已全部退回",
+    "pauseClearFrozenConfirm": "该号码已被冻结。您是否已在手机上确认申诉（Appeal）通过且冻结已解除？如果还没有，请不要重新启用。"
   },
   "navShort": {
     "home": "首页",
@@ -7200,7 +7201,11 @@
       "case_contact": "答案中有地址或电话——请通过「对话归我」亲自发给客户。",
       "case_masked": "答案中仍有「(narx — suhbatda)」标记——请直接写价格。",
       "case_answered": "该问题已有答案——AI 正在回复客户。",
-      "case_over": "该问题已不再有效。"
+      "case_over": "该问题已不再有效。",
+      "account_not_paused": "该号码目前没有这个问题，请刷新页面。",
+      "account_bad_date": "请检查限制结束日期：从今天起一年以内。",
+      "not_candidate": "此人不能作为备用：号码必须已连接、标记为工作号码，并且不是 AI 自己的号码。",
+      "bad_ramp": "请输入 1 到 {max} 的整数。"
     },
     "sendNow": "立即发送",
     "autoStop": "暂停",
@@ -7313,11 +7318,15 @@
     "openLimitHint": "设置 AI 席位后生效（员工为 20）。{min} 至 {max}；提高上限即扩大权限，因此仅超级管理员可改。",
     "topic": {
       "supervisor": "负责人和副手",
-      "big_cargo": "大货提醒"
+      "big_cargo": "大货提醒",
+      "seat_phone": "AI 号码的 SIM 卡和手机由谁保管",
+      "reserve_phone": "备用号码的 SIM 卡和手机由谁保管"
     },
     "topicHint": {
       "supervisor": "他们会收到早间报告、每日检查和「AI 未回复」提醒。第一位是负责人，第二位是副手。",
-      "big_cargo": "客户提到大货（超过设置的立方数或「整车」）时通知他们 — 不含客户原话。"
+      "big_cargo": "客户提到大货（超过设置的立方数或「整车」）时通知他们 — 不含客户原话。",
+      "seat_phone": "如果 Telegram 限制该号码或会话中断，也会通知此人该怎么做。",
+      "reserve_phone": "备用号码的 SIM 卡和手机在谁那里。"
     },
     "kimgaHint": "为每个主题按顺序选择员工 — 先选的排第一。若未选任何人，消息发给下方列出的人。",
     "kimgaUnset": "未指定 — 当前：{names}（{source}）",
@@ -7420,6 +7429,49 @@
     "acts": {
       "askOwner": "询问负责人",
       "honourQuote": "保留已告知的价格"
+    },
+    "account": {
+      "title": "AI 号码状态",
+      "say": "您在手机上看到了什么？",
+      "pick": "— 请选择 —",
+      "until": "限制到哪一天",
+      "quietUntil": "在 {day} 之前，该号码不会主动给新客户发消息。",
+      "state": {
+        "ok": "正常",
+        "signed_out": "已退出 Telegram",
+        "limited": "受限制",
+        "frozen": "已冻结",
+        "banned": "已关闭"
+      },
+      "step": {
+        "signed_out": "请确认装有 SIM 卡的手机已开机，并通过“聊天 → 连接”重新连接该号码。",
+        "limited": "请在手机上给 Telegram 的 @SpamBot 发消息，查看限制何时结束并填在这里。之后点击“已检查，重新开启”，再打开 AI。",
+        "frozen": "该号码无法发消息。请在手机上打开 Telegram 并通过“Appeal”申诉。冻结解除前请勿重新启用。",
+        "banned": "Telegram 已关闭该号码，无法重新连接。请销售用自己的号码联系客户。"
+      }
+    },
+    "reserve": {
+      "title": "备用号码",
+      "hint": "AI 号码出问题时使用的第二个号码。目前只监控它：不会给客户发消息，也不会回复。",
+      "pick": "备用号码在谁那里",
+      "nobody": "— 无 —",
+      "noCandidates": "目前没有合适的号码。请先以员工身份连接第二张 SIM 卡（聊天 → 连接），并标记为工作号码。",
+      "ramp": "前 14 天每天最多回复数",
+      "rampHint": "新号码突然发送太多消息，Telegram 可能会限制它。1 到 {max}。",
+      "checked": "📱 手机已开机，SIM 已缴费",
+      "neverChecked": "手机和 SIM 卡尚未检查。",
+      "checkedToday": "手机和 SIM 卡今天检查过。",
+      "checkedAgo": "手机和 SIM 卡在 {days} 天前检查过。",
+      "needTitle": "暂时不能把 AI 切换到备用号码：",
+      "need": {
+        "conversations_not_ready": "系统还不能区分两个号码上的聊天，下一阶段才会开放。",
+        "no_reserve": "尚未选择备用号码。",
+        "signed_out": "备用号码已退出 Telegram，请重新连接。",
+        "quiet": "备用号码已有一段时间没有响应。",
+        "paused": "备用号码被 Telegram 限制。",
+        "not_work": "备用号码未标记为工作号码。",
+        "no_handle": "备用号码没有 @username，或尚未验证。"
+      }
     }
   },
   "invoys": {

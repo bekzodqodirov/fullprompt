@@ -393,6 +393,48 @@ export function __pretendAgentSensesBehind(): void {
   sensesReady = false;
 }
 
+let accountsReady = false;
+let accountsBehind = false;
+
+/**
+ * Does 0161 exist — the AI's numbers (docs/ai-toliq/qurish/STAGE-7-9.md §A3)? Cached TRUE only, the idiom of the
+ * probes above, chained after 0159's. Behind: the ramp is the config's own, the restriction alarm says what it said
+ * before, and the two panels are not drawn.
+ */
+export async function agentAccountsReady(): Promise<boolean> {
+  if (accountsBehind) return false;
+  if (accountsReady) return true;
+  if (!(await agentEngineReady())) return false;
+  try {
+    return await agentAccountsReadyOn(db);
+  } catch (err) {
+    logger.warn({ err }, '[agent] 0161 not checked');
+    return false;
+  }
+}
+
+/** The same answer on the CALLER's handle (#714) — `to_regclass` never raises, so it aborts no transaction. */
+export async function agentAccountsReadyOn(handle: Db | Tx): Promise<boolean> {
+  if (accountsBehind) return false;
+  if (accountsReady) return true;
+  if (!(await agentEngineReadyOn(handle))) return false;
+  const rows = await handle.execute<{ ok: boolean }>(sql`SELECT to_regclass('public.agent_accounts') IS NOT NULL AS ok`);
+  accountsReady = [...rows][0]?.ok === true;
+  return accountsReady;
+}
+
+/** Tests: forget the cached answer (and any pretence below). */
+export function __forgetAgentAccountsReady(): void {
+  accountsReady = false;
+  accountsBehind = false;
+}
+
+/** Tests: a server one migration behind 0161. */
+export function __pretendAgentAccountsBehind(): void {
+  accountsBehind = true;
+  accountsReady = false;
+}
+
 /** Why the layer was disarmed — the person's press, the agent's «off», or a step-down (§18.3). */
 export type AutoDisarmReason =
   | 'manual'
