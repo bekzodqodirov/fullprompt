@@ -3,9 +3,10 @@ import { getTranslations } from 'next-intl/server';
 import { AGENT_1A_BOUNDS, AGENT_1B_BOUNDS } from '@/modules/platform/settings/service';
 import { AGENT_TOPICS, type DesignationSource } from '@/modules/wms/agent/designations';
 import type { AgentConfig } from '@/modules/wms/agent/config';
+import { TOPIC_GROUPS, type TopicGroup } from '@/modules/wms/agent/designation-reach';
 import { sampleView } from '@/modules/wms/agent/sample';
 import { kimgaPanel, type KimgaTopic } from '@/modules/wms/agent/signal-page';
-import { AskForm, BigCargoForm, DesignationEditor, EscalateForm, LivenessForm, SampleMarkButtons, WorkTimeForm } from './signal-ui';
+import { AskForm, BigCargoForm, DesignationEditor, EscalateForm, LivenessForm, SampleMarkButtons, TestCardButton, WorkTimeForm } from './signal-ui';
 
 /**
  * Stage 1a's two sections of /suhbatlar/ai (§4.5), server components of their own — the page file is shared by four
@@ -21,7 +22,39 @@ const FALLBACK_SOURCE = {
   alarm: 'kimgaSource.alarm',
 } as const satisfies Record<DesignationSource, string>;
 
+const GROUP_KEYS = {
+  question: { title: 'kimgaGroup.question', hint: 'kimgaGroupHint.question' },
+  handover: { title: 'kimgaGroup.handover', hint: 'kimgaGroupHint.handover' },
+  signal: { title: 'kimgaGroup.signal', hint: 'kimgaGroupHint.signal' },
+} as const satisfies Record<Exclude<TopicGroup, 'pair'>, { title: string; hint: string }>;
+
 type T = Awaited<ReturnType<typeof getTranslations<'agentAi'>>>;
+
+/**
+ * «Hozir: …» — whom a question of this topic is put to THIS minute, and where it ends when he is silent. The routing's
+ * own choice (`askedNow`), so the page cannot promise a person the machine would pass over.
+ */
+function NowLine({ t, topic, panel }: { t: T; topic: KimgaTopic; panel: Awaited<ReturnType<typeof kimgaPanel>> }) {
+  const now = topic.now!;
+  const pair = panel.pairNames.join(', ') || '—';
+  const dead = panel.blocked.includes(topic.topic);
+  const text =
+    now.who === 'pair'
+      ? t('nowPair', { pair })
+      : t(now.who === 'rota' ? 'nowRota' : 'nowPeople', { names: now.names.join(', '), pair, minutes: panel.escalateMinutes });
+  return (
+    <div className="space-y-1">
+      <p className="text-sm [overflow-wrap:anywhere]" data-testid="agent-kimga-now">
+        {text}
+      </p>
+      {(dead || now.skipped) && (
+        <p className="text-sm font-semibold text-warn [overflow-wrap:anywhere]" data-testid="agent-kimga-dead">
+          ⚠ {t(dead ? 'topicDead' : 'topicFull')}
+        </p>
+      )}
+    </div>
+  );
+}
 
 function TopicBlock({ t, topic, panel }: { t: T; topic: KimgaTopic; panel: Awaited<ReturnType<typeof kimgaPanel>> }) {
   const spec = AGENT_TOPICS[topic.topic];
@@ -32,15 +65,33 @@ function TopicBlock({ t, topic, panel }: { t: T; topic: KimgaTopic; panel: Await
       {topic.stored.length > 0 ? (
         <ol className="space-y-1 text-sm" data-testid="agent-kimga-stored">
           {topic.stored.map((p, i) => (
-            <li key={p.id} className="flex flex-wrap items-baseline gap-x-2" data-testid="agent-kimga-person">
+            <li key={p.id} className="flex flex-wrap items-center gap-x-2 gap-y-1" data-testid="agent-kimga-person">
               <span className="text-xs text-ink-500">{t('kimgaRank', { n: i + 1 })}</span>
               <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{p.name}</span>
-              {p.unreachable && <span className="text-xs font-semibold text-warn">📵 {t('ownerDisconnected')}</span>}
-              {p.noPage && (
+              {p.noLogin ? (
+                <span className="text-xs font-semibold text-bad" data-testid="agent-kimga-no-login">
+                  ⛔ {t('kimgaNoLogin')}
+                </span>
+              ) : p.unreachable ? (
+                <span className="text-xs font-semibold text-warn" data-testid="agent-kimga-no-chat">
+                  📵 {t('ownerDisconnected')}
+                </span>
+              ) : (
+                <span className="text-xs text-good" data-testid="agent-kimga-reachable">
+                  ✓ {t('kimgaReachable')}
+                </span>
+              )}
+              {p.open > 0 && (
+                <span className="text-xs text-ink-500" data-testid="agent-kimga-open">
+                  {t('kimgaOpen', { n: p.open })}
+                </span>
+              )}
+              {p.noPage && topic.group === 'pair' && (
                 <span className="text-xs text-ink-500" data-testid="agent-kimga-no-page">
                   {t('kimgaNoPage')}
                 </span>
               )}
+              {panel.editable && !p.noLogin && !p.unreachable && <TestCardButton topic={topic.topic} userId={p.id} />}
             </li>
           ))}
         </ol>
@@ -58,6 +109,7 @@ function TopicBlock({ t, topic, panel }: { t: T; topic: KimgaTopic; panel: Await
           </p>
         )
       )}
+      {topic.now && <NowLine t={t} topic={topic} panel={panel} />}
       {panel.editable ? (
         <DesignationEditor
           topic={topic.topic}
@@ -90,7 +142,12 @@ function TopicBlock({ t, topic, panel }: { t: T; topic: KimgaTopic; panel: Await
           />
           <WorkTimeForm hours={panel.workTime.hours} days={panel.workTime.days} editable={panel.tuneEditable} />
           {/* Stage 3a: whether the topics below are asked at all, and the clocks around it. */}
-          <AskForm {...panel.ask} editable={panel.tuneEditable} />
+          <AskForm
+            {...panel.ask}
+            editable={panel.tuneEditable}
+            blocked={panel.blocked.map((x) => t(AGENT_TOPICS[x].label as 'topic.supervisor'))}
+            empty={panel.topics.filter((x) => x.now && x.stored.length === 0).map((x) => t(AGENT_TOPICS[x.topic].label as 'topic.supervisor'))}
+          />
         </div>
       )}
     </section>
@@ -125,8 +182,21 @@ export async function KimgaSection({
           {t('kimgaHolderReach', { state: panel.holderReachable ? t('kimgaReachOk') : `📵 ${t('ownerDisconnected')}` })}
         </p>
       )}
-      {panel.topics.map((topic) => (
-        <TopicBlock key={topic.topic} t={t} topic={topic} panel={panel} />
+      {TOPIC_GROUPS.map((group) => (
+        <section key={group} className="space-y-3" data-testid={`agent-kimga-group-${group}`}>
+          {/* The pair's own card carries the same words as its group would; the other three are named. */}
+          {group !== 'pair' && (
+            <div className="pt-2">
+              <h2 className="text-base font-bold">{t(GROUP_KEYS[group].title as 'kimgaGroup.question')}</h2>
+              <p className="text-sm text-ink-500">{t(GROUP_KEYS[group].hint as 'kimgaGroupHint.question')}</p>
+            </div>
+          )}
+          {panel.topics
+            .filter((topic) => topic.group === group)
+            .map((topic) => (
+              <TopicBlock key={topic.topic} t={t} topic={topic} panel={panel} />
+            ))}
+        </section>
       ))}
     </div>
   );

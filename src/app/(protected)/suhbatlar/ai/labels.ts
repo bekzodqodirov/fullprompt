@@ -1,3 +1,4 @@
+import type { InboxKind } from '@/modules/wms/agent/inbox';
 import type { AccountState } from '@/modules/wms/agent/account-state';
 import type { AccountsRefusal, SwitchRefusal } from '@/modules/wms/agent/accounts';
 import type { AutoDisarmKind } from '@/modules/wms/agent/auto-card';
@@ -25,12 +26,12 @@ import type { PauseKind } from '@/modules/wms/crm/telegram-guard';
  * bundles under `agentAi`.
  */
 
-export const AGENT_SECTIONS = ['kutilmoqda', 'savollar', 'tekshiruv', 'bilimlar', 'saboqlar', 'kimga', 'sozlamalar'] as const;
+export const AGENT_SECTIONS = ['kutilmoqda', 'quti', 'tekshiruv', 'bilimlar', 'saboqlar', 'kimga', 'sozlamalar'] as const;
 export type AgentSection = (typeof AGENT_SECTIONS)[number];
 
 export const SECTION_KEYS: Record<AgentSection, string> = {
   kutilmoqda: 'section.kutilmoqda',
-  savollar: 'section.savollar',
+  quti: 'section.quti',
   bilimlar: 'section.bilimlar',
   // «📝 Tuzatish» — what he taught the AI (0148, spec SPEC-P1-v2 §3.6).
   saboqlar: 'section.saboqlar',
@@ -41,7 +42,23 @@ export const SECTION_KEYS: Record<AgentSection, string> = {
 };
 
 export function sectionOf(raw: string | undefined): AgentSection {
+  // «Savollar» until stage 3a: its address stands in messages already delivered.
+  if (raw === 'savollar') return 'quti';
   return (AGENT_SECTIONS as readonly string[]).includes(raw ?? '') ? (raw as AgentSection) : 'kutilmoqda';
+}
+
+/** «AI qutisi»'s five kinds — the chips and the headings. */
+export const INBOX_KEYS: Record<InboxKind, string> = {
+  savol: 'quti.kind.savol',
+  ruxsat: 'quti.kind.ruxsat',
+  shikoyat: 'quti.kind.shikoyat',
+  tekshiruv: 'quti.kind.tekshiruv',
+  signal: 'quti.kind.signal',
+};
+
+/** `?tur=` — a kind, or all five for anything else. */
+export function kindOf(raw: string | undefined): InboxKind | null {
+  return raw !== undefined && Object.hasOwn(INBOX_KEYS, raw) ? (raw as InboxKind) : null;
 }
 
 /** «Raqam holati» and «Zaxira raqam» (stage 7): the state, what to do about it, and what still stands before a move. */
@@ -93,6 +110,12 @@ export type AgentErrorCode =
   | 'bad_quote_pdf'
   | 'bad_read_limit'
   | 'bad_read_tier'
+  // «AI qutisi»'s two presses and «Sinov kartasi».
+  | 'complaint_not_allowed'
+  | 'signal_not_yours'
+  | 'topic_unreachable'
+  | 'test_nobody'
+  | 'test_no_chat'
   | 'sample_not_found'
   | 'sample_already'
   | 'sample_forbidden'
@@ -190,6 +213,11 @@ export const ERROR_KEYS: Record<AgentErrorCode, string> = {
   bad_quote_pdf: 'errors.bad_quote_pdf',
   bad_read_limit: 'errors.bad_read_limit',
   bad_read_tier: 'errors.bad_read_tier',
+  complaint_not_allowed: 'errors.complaint_not_allowed',
+  signal_not_yours: 'errors.signal_not_yours',
+  topic_unreachable: 'errors.topic_unreachable',
+  test_nobody: 'errors.test_nobody',
+  test_no_chat: 'errors.test_no_chat',
   sample_not_found: 'errors.sample_not_found',
   sample_already: 'errors.sample_already',
   sample_forbidden: 'errors.sample_forbidden',

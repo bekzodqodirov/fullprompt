@@ -1,8 +1,10 @@
 import { writeAudit, type AuditContext } from '../../platform/audit/service';
 import { db } from '../../platform/db/client';
-import { AGENT_OWNERSHIP_MODES, AGENT_SEAT_PAY, getSetting, SETTINGS_AUDIT_ID, SETTING_VALIDATORS, setSetting, type SettingKey } from '../../platform/settings/service';
+import { AGENT_OWNERSHIP_MODES, AGENT_SEAT_PAY, getSetting, readAgentRouting, SETTINGS_AUDIT_ID, SETTING_VALIDATORS, setSetting, type SettingKey } from '../../platform/settings/service';
 import { mayTuneAuto } from './auto-send';
 import { mayGovernAgent, readAgentConfig } from './config';
+import { designatedPeople, unreachableTopics } from './designation-reach';
+import type { AgentTopic } from './designations';
 
 /**
  * The writers of P4's own-door settings (stage 1a §3.3, §5): the big-cargo line and its words, and the minutes the
@@ -32,6 +34,7 @@ export type SignalSettingRefusal =
   | 'bad_open_cap'
   | 'bad_complaint_remind'
   | 'bad_seller_days'
+  | 'topic_unreachable'
   | 'bad_quote_days'
   | 'bad_quote_keep'
   | 'bad_quote_pdf'
@@ -41,7 +44,11 @@ export type SignalSettingRefusal =
   | 'bad_big_customer';
 
 export class SignalSettingError extends Error {
-  constructor(public readonly code: SignalSettingRefusal) {
+  constructor(
+    public readonly code: SignalSettingRefusal,
+    /** `topic_unreachable`: which topics — the page names them. */
+    public readonly topics: readonly AgentTopic[] = [],
+  ) {
     super(code);
   }
 }
@@ -240,6 +247,12 @@ export async function setAskSettings(actor: Actor, input: AskSettings, ctx: Audi
   if (!SETTING_VALIDATORS.agent_case_open_cap!(openCap)) throw new SignalSettingError('bad_open_cap');
   if (!SETTING_VALIDATORS.agent_complaint_remind_minutes!(complaintRemind)) throw new SignalSettingError('bad_complaint_remind');
   if (!SETTING_VALIDATORS.agent_seller_price_days!(sellerPriceDays)) throw new SignalSettingError('bad_seller_days');
+  // Asked of the PRESS that switches it on, never of a save beside it: a colleague who loses his Telegram next month must
+  // not lock the other boxes of the same form. The page goes on naming his topic in red either way.
+  if (routing === 'topics' && (await readAgentRouting()) !== 'topics') {
+    const blocked = unreachableTopics(await designatedPeople());
+    if (blocked.length > 0) throw new SignalSettingError('topic_unreachable', blocked);
+  }
   await writeChanged(actor, ctx, {
     agent_routing: routing,
     agent_case_open_cap: Number(openCap),

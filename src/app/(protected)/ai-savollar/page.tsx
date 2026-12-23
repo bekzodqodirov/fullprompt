@@ -31,7 +31,7 @@ export default async function AiQuestionsPage() {
   if (await agentInboxReady()) {
     const config = await readAgentConfig();
     if (config?.ownerUserId && mayRunAgent(actor, config) && (await maySpeakForSeat(actor.id, config.ownerUserId))) {
-      redirect('/suhbatlar/ai?bolim=savollar');
+      redirect('/suhbatlar/ai?bolim=quti&tur=savol');
     }
   }
   const [{ open, closed }, t, tt, format] = await Promise.all([

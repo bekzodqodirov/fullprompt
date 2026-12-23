@@ -24,6 +24,7 @@ import {
   MEN_BERGAN,
   TOPSHIRIQ,
   TASK_ANSWERS,
+  aiQutiFromBot,
   holatFor,
   ownerSummaryFromBot,
   ZAMETKALAR,
@@ -1034,6 +1035,15 @@ export function registerStaffBot(bot: Bot): void {
       return;
     }
 
+    // «/aiquti» (stage 3a) in the same slot for the same reasons: a typed command must reach neither a capture nor the
+    // paid model. Off the poller like «📊 Holat» — it names every waiting chat, which is a read per chat.
+    if (ctx.message.text === '/aiquti') {
+      const staff = await staffForChat(chatId);
+      if (!staff) return next();
+      answerAiQuti(chatId);
+      return;
+    }
+
     // «/reyting» (0134): this week's podium and the person's own place, in
     // the same slot as «📊 Holat» for the same reasons — below the cabinet
     // pass-through, above both captures and far above the paid model.
@@ -1421,6 +1431,28 @@ function answerRating(chatId: bigint, userId: string): void {
     } catch (err) {
       logger.warn({ err }, 'rating reply failed');
       await sendText({ chatId, text: 'Reytingni hisoblab bo‘lmadi — keyinroq urinib ko‘ring.' }).catch(() => {});
+    }
+  })();
+}
+
+/** Chats whose «/aiquti» is being read right now: a second tap gets the same answer, not a second read. */
+const aiQutiInFlight = new Set<string>();
+
+function answerAiQuti(chatId: bigint): void {
+  const key = String(chatId);
+  if (aiQutiInFlight.has(key)) return;
+  aiQutiInFlight.add(key);
+  void (async () => {
+    try {
+      const text = await aiQutiFromBot(chatId);
+      if (text === null) return;
+      const sent = await sendStaffMessage(chatId, 'AgentInbox', { text });
+      if (!sent.ok) logger.warn({ description: sent.description }, 'aiquti reply not sent');
+    } catch (err) {
+      logger.warn({ err }, 'aiquti read failed');
+      await sendText({ chatId, text: 'AI qutisini hozir o‘qib bo‘lmadi — birozdan keyin qayta urinib ko‘ring.' }).catch(() => {});
+    } finally {
+      aiQutiInFlight.delete(key);
     }
   })();
 }

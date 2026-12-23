@@ -301,10 +301,10 @@ export function morningLine(f: MorningFacts, withPage: boolean): string {
   // The questions the AI put to a person that still wait (stage 1b P2) — each a card on his phone and a row on the page.
   // …said with where they stand to a reader who has the page (J17: the deputy is never sent to a door that refuses him).
   const asks = f.openQuestions !== null && f.openQuestions > 0;
-  if (asks) lines.push(`Ochiq savollar: ${f.openQuestions}${withPage ? ' — «AI sotuvchi» sahifasi, «Savollar» bo‘limi' : ''}.`);
+  if (asks) lines.push(`Ochiq savollar: ${f.openQuestions}${withPage ? ' — «AI sotuvchi» sahifasi, «AI qutisi» bo‘limi' : ''}.`);
   if (f.openedCodes !== null && f.openedCodes > 0) lines.push(`Ochilgan kodlar: ${f.openedCodes}.`);
   if (f.unmarkedSamples !== null && f.unmarkedSamples > 0) lines.push(`Belgilanmagan tekshiruv: ${f.unmarkedSamples} ta.`);
-  if (withPage) lines.push(agentPageUrl(asks ? 'savollar' : undefined));
+  if (withPage) lines.push(agentPageUrl(asks ? 'quti' : undefined));
   return lines.join('\n');
 }
 

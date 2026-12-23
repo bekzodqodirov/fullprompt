@@ -169,6 +169,7 @@ describe('a purged chat takes every agent copy with it (review leak-9)', () => {
       // (leak-13), so one text serves every recipient and no chat is quoted. `AgentSignal` names a chat's lead and is
       // blanked by the purge instead (J15).
       AgentMorning: 'yesterday’s counts by reason and a link to the page — no customer in it (stage 1a §4.5)',
+      AgentTestCard: '«Sinov kartasi»: a fixed sentence that names nobody (stage 3a §4.6)',
       AgentWeekly: 'last week in counts and a link to the page — no customer in it (stage 9 P2)',
       AgentSample: 'how many replies wait to be marked tonight and a link to the page — no customer in it (stage 1a §4.5)',
       AgentLiveness: 'how many customers wait and since when, and a link to the page — no customer in it (stage 1a §4.5)',

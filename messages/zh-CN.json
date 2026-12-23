@@ -6945,7 +6945,7 @@
     "notReady": "数据库尚未更新（迁移 0138）— 更新后才会出现 AI 销售。",
     "section": {
       "kutilmoqda": "待确认",
-      "savollar": "问题",
+      "quti": "AI 收件箱",
       "bilimlar": "知识",
       "sozlamalar": "设置",
       "saboqlar": "纠正规则",
@@ -7246,7 +7246,12 @@
       "right_fixed": "此权限不可更改。",
       "right_not_allowed": "该操作没有此选项。",
       "bad_ownership": "请选择一个选项。",
-      "bad_big_customer": "请输入整数 — 0 至 {max}（立方米）。"
+      "bad_big_customer": "请输入整数 — 0 至 {max}（立方米）。",
+      "complaint_not_allowed": "只有负责人、副负责人或被指派处理投诉的人可以关闭。",
+      "signal_not_yours": "这条提醒不是发给您的。",
+      "topic_unreachable": "暂时不能切换：{name}——所选的人都收不到消息。请先绑定 Telegram 或换一个人。",
+      "test_nobody": "此人未被指派到该主题，或无法登录系统。",
+      "test_no_chat": "此人的 Telegram 未绑定机器人——卡片发不到。"
     },
     "sendNow": "立即发送",
     "autoStop": "暂停",
@@ -7756,7 +7761,52 @@
       "when": "更改适用于未支付的月份，已支付的月份不变。",
       "readOnly": "只有主管理员可以更改。",
       "open": "AI 的客户归谁 →"
-    }
+    },
+    "quti": {
+      "hint": "AI 等您或同事处理的事情都在这里。",
+      "all": "全部",
+      "empty": "AI 现在没有在等任何人。",
+      "minutes": "已等 {n} 分钟",
+      "hours": "已等 {h} 小时 {m} 分钟",
+      "waitsOn": "等：{names}",
+      "alarm": "提醒",
+      "decide": "查看回复",
+      "samples": "{n} 条回复尚未评价",
+      "mark": "去评价",
+      "more": "还有 {n} 条——处理完上面的就会显示",
+      "close": "投诉已解决",
+      "closeConfirm": "投诉已解决了吗？关闭后 AI 可以在这个对话中继续自动回复。",
+      "ack": "已检查",
+      "kind": {
+        "savol": "问题",
+        "ruxsat": "批准",
+        "shikoyat": "投诉",
+        "tekshiruv": "检查",
+        "signal": "提醒"
+      }
+    },
+    "kimgaGroup": {
+      "question": "客户问题发给谁",
+      "handover": "谁接手客户",
+      "signal": "提醒发给谁"
+    },
+    "kimgaGroupHint": {
+      "question": "AI 不知道答案时，会先问该主题的第一个人。",
+      "handover": "AI 把客户交给人工时，由这里的同事接手。",
+      "signal": "这些消息不需要回复，只是提醒。"
+    },
+    "kimgaNoLogin": "无法登录系统",
+    "kimgaReachable": "能收到消息",
+    "kimgaOpen": "未答问题：{n}",
+    "nowPair": "现在问题发给：{pair}",
+    "nowPeople": "现在：{names} → {minutes} 分钟无回复：{pair}",
+    "nowRota": "现在：{names}——由工作最少的人接 → {minutes} 分钟无回复：{pair}",
+    "topicDead": "所选的人都收不到消息。",
+    "topicFull": "所选的人现在很忙或不在上班时间——问题会发给其他人。",
+    "testCard": "测试卡片",
+    "testCardSent": "✓ 已发给 {name}——请对方查看 Telegram",
+    "askBlocked": "请先解决：{topics}。所选的人收不到消息。",
+    "askEmpty": "尚未选人：{topics}。这些问题会发给负责人和副负责人。"
   },
   "invoys": {
     "title": "同一海关编码的货物",

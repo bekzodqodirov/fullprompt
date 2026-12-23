@@ -25,7 +25,7 @@ import {
 import { agentAccountsReady, agentRunning, mayRunAgent, readAgentConfig, type AgentConfig } from '@/modules/wms/agent/config';
 import { LESSON_LIMITS } from '@/modules/wms/agent/lesson-rules';
 import { webLessons } from '@/modules/wms/agent/lessons';
-import { AGENT_LIMITS, HUMAN_TAKEOVER_HOURS } from '@/modules/wms/agent/limits';
+import { AGENT_LIMITS } from '@/modules/wms/agent/limits';
 import { calcMarkupView, type CalcMarkupView } from '@/modules/wms/agent/calc-price';
 import { readSendCaps, SEND_CAP_BOUNDS } from '@/modules/wms/agent/send-caps';
 import { SITE_TARIFF } from '@/modules/wms/agent/site-estimate';
@@ -33,7 +33,7 @@ import { currentTariffFingerprint, nextTariffPrevouch, tariffUnconfirmed } from 
 import { unseenUses } from '@/modules/wms/agent/uses';
 import { AGENT_KPI_PAGE, AGENT_PAGE, RIGHTS_PAGE } from '@/modules/wms/agent/web-door';
 import { cancellable } from '@/modules/wms/agent/web-thread';
-import { webCases, type WebCase } from '@/modules/wms/agent/web-cases';
+import { webCases } from '@/modules/wms/agent/web-cases';
 import {
   agentRules,
   agentToday,
@@ -41,7 +41,6 @@ import {
   openCalcsFor,
   ownerAccountState,
   ownerCandidates,
-  pageDrawsSend,
   seatPanel,
   tariffMismatchSeen,
   userName,
@@ -50,7 +49,6 @@ import {
   webStats,
   type AutoPanel,
   type AutoSentRow,
-  type WebDraft,
   type WebViewer,
 } from '@/modules/wms/agent/web-page';
 import { PageHeader } from '@/components/ui/page';
@@ -67,8 +65,6 @@ import {
   AutoTalkHoldForm,
   AviaDaysForm,
   AviaRateForm,
-  CaseActions,
-  DraftActions,
   FactEditor,
   FactForm,
   LessonButton,
@@ -81,7 +77,6 @@ import {
   OwnerPicker,
   PersonaForm,
   SeatButtons,
-  RememberButtons,
   RetireButton,
   SendCapsForm,
   SessionConfirm,
@@ -97,11 +92,13 @@ import {
   SCOPE_KEYS,
   SECTION_KEYS,
   categoryKey,
+  kindOf,
   sectionOf,
   sourceKey,
   type AgentSection,
 } from './labels';
 import type { PauseKind } from '@/modules/wms/crm/telegram-guard';
+import { INBOX_KINDS, inboxCounts } from '@/modules/wms/agent/inbox';
 import { livenessStanding } from '@/modules/wms/agent/liveness';
 import { sampleUnmarkedToday } from '@/modules/wms/agent/sample';
 import { KimgaSection, SampleSection } from './signal-sections';
@@ -109,6 +106,8 @@ import { HoldingForm, QuoteRulesForm, ReadSettingsForm, TurnPartsForm } from './
 import { readPanel } from '@/modules/wms/agent/read-store';
 import { readClientAiContact } from '@/modules/wms/agent/seat-contact';
 import { ClientContactToggle } from './client-contact';
+import { DraftCard, Empty, tashkentWhen, type T } from './cards';
+import { InboxSection } from './inbox-section';
 import { AccountStateSection, ReserveSection } from './account-section';
 
 /**
@@ -135,133 +134,9 @@ import { AccountStateSection, ReserveSection } from './account-section';
  */
 export const dynamic = 'force-dynamic';
 
-function tashkentWhen(d: Date): string {
-  return d.toLocaleString('ru-RU', {
-    day: '2-digit',
-    month: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'Asia/Tashkent',
-  });
-}
-
-// Seven tabs since stage 1a (§4.5's «Kunlik tekshiruv» and «Kim javob beradi»): three a row on a phone, four wider.
+// Seven tabs («Savollar» became «AI qutisi» in stage 3a): three a row on a phone, four wider.
 const STRIP = 'grid grid-cols-3 gap-1 rounded-xl bg-surface-sunken p-1 sm:grid-cols-4';
 
-type T = Awaited<ReturnType<typeof getTranslations<'agentAi'>>>;
-
-/**
- * Whose decision a card is, where the reader's is not (stage 1b P3): on the AI number its pair by name — the head
- * alone for what writes to the knowledge (`approve`), both for a reply — or a sentence that nobody is set yet; on a
- * personal account its holder (leak-5).
- */
-function notDeciding(d: WebDraft, t: T, approve: boolean): string {
-  if (d.deciders.onSeat) {
-    const [head] = d.deciders.names;
-    if (head === undefined) return t('noPair', { section: t('section.kimga') });
-    return approve ? t('notApprover', { name: head }) : t('notSpeaker', { names: d.deciders.names.join(', ') });
-  }
-  return t('notHolder', { name: d.holderName });
-}
-
-/**
- * A question the AI put to a person (stage 1b P2, web-cases): the bot's own card text — the same words in both doors —
- * the chat's record beside it, his answer while it waits to be relayed, and the two buttons for whoever may press them.
- */
-function CaseCard({ c, t }: { c: WebCase; t: T }) {
-  return (
-    <article className="card space-y-2" data-testid="agent-case" data-case-id={c.id}>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs text-ink-500">
-        <span className="min-w-0 [overflow-wrap:anywhere]">{t('holderLine', { name: c.holderName, when: tashkentWhen(c.askedAt) })}</span>
-        {c.chatHref && (
-          <Link href={c.chatHref} className="font-semibold text-brand-700 underline" data-testid="agent-case-chat">
-            {t('openChat')}
-          </Link>
-        )}
-      </div>
-      <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed text-ink-900 [overflow-wrap:anywhere]" data-testid="agent-case-text">
-        {c.cardText}
-      </pre>
-      {c.answer && (
-        <p className="text-sm [overflow-wrap:anywhere]" data-testid="agent-case-answer-text">
-          <span className="font-semibold">{t('caseAnswerWaiting', { name: c.answeredBy ?? '—' })}:</span> {c.answer}
-        </p>
-      )}
-      {c.record && (c.record.goal || c.record.nextStep || c.record.claims.length > 0) && (
-        <div className="space-y-1 rounded-lg bg-surface-sunken p-2 text-xs text-ink-700 [overflow-wrap:anywhere]" data-testid="agent-case-record">
-          <p className="font-semibold">{t('caseRecordTitle')}</p>
-          {c.record.goal && (
-            <p>
-              {t('caseRecordGoal')}: {c.record.goal}
-            </p>
-          )}
-          {c.record.claims.length > 0 && (
-            <p>
-              {t('caseRecordClaims')}: {c.record.claims.join('; ')}
-            </p>
-          )}
-          {c.record.nextStep && (
-            <p>
-              {t('caseRecordStep')}: {c.record.nextStep}
-            </p>
-          )}
-        </div>
-      )}
-      {(c.answerable || c.takeable) && <CaseActions caseId={c.id} answerable={c.answerable} takeable={c.takeable} takeHours={HUMAN_TAKEOVER_HOURS} />}
-    </article>
-  );
-}
-
-function DraftCard({ d, t }: { d: WebDraft; t: T }) {
-  return (
-    <article className="card space-y-2" data-testid="agent-draft" data-draft-id={d.id}>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs text-ink-500">
-        <span className="min-w-0 [overflow-wrap:anywhere]">
-          {t('holderLine', { name: d.holderName, when: tashkentWhen(d.createdAt) })}
-        </span>
-        {d.chatHref && (
-          <Link href={d.chatHref} className="font-semibold text-brand-700 underline" data-testid="agent-open-chat">
-            {t('openChat')}
-          </Link>
-        )}
-      </div>
-      <pre
-        className="whitespace-pre-wrap font-sans text-sm leading-relaxed text-ink-900 [overflow-wrap:anywhere]"
-        data-testid="agent-card-text"
-      >
-        {d.cardText}
-      </pre>
-      <DraftActions
-        draftId={d.id}
-        digest={d.digest}
-        body={d.body}
-        holder={d.speaks}
-        refusal={notDeciding(d, t, false)}
-        canEdit={d.canEdit}
-        canSend={pageDrawsSend(d)}
-        waitingInChat={d.waitingInChat}
-        autoWaiting={d.autoWaiting}
-      />
-      {/* «📝 Tuzatish» wherever the words are the machine's — for everybody the page admits; a lesson also rewrites
-          the reply still waiting only where the server would take it (`lessonRewrites`, read for THIS reader — stage
-          1b P3: the AI number's head, never its deputy; spec SPEC-P1-v2 §3.1, §3.4). ONE expression before and
-          after his save: the save marks the reply as being rewritten (`teach` false) and revalidates, and its answer
-          — which older lesson fell out of the prompt — lives in this component's state: unmounted, it was on
-          screen for a fifth of a second. While rewriting, the place stays and only the opener goes. */}
-      {(d.teach || d.lessonRewriting) && (
-        <LessonButton draftId={d.id} teach={d.teach} rewrites={d.lessonRewrites} />
-      )}
-    </article>
-  );
-}
-
-function Empty({ text, testId }: { text: string; testId: string }) {
-  return (
-    <p className="card text-center text-sm text-ink-500" data-testid={testId}>
-      {text}
-    </p>
-  );
-}
 
 function Line({ label, value, tone = '' }: { label: string; value: React.ReactNode; tone?: string }) {
   return (
@@ -272,13 +147,14 @@ function Line({ label, value, tone = '' }: { label: string; value: React.ReactNo
   );
 }
 
-export default async function AgentPage({ searchParams }: { searchParams: Promise<{ bolim?: string }> }) {
+export default async function AgentPage({ searchParams }: { searchParams: Promise<{ bolim?: string; tur?: string }> }) {
   const actor = await getActor();
   if (!actor) redirect('/login');
   const config = await readAgentConfig();
   // Own gate (#198): the configured owner or the super_admin ROLE.
   if (!mayRunAgent(actor, config)) redirect('/');
-  const section = sectionOf((await searchParams).bolim);
+  const query = await searchParams;
+  const section = sectionOf(query.bolim);
   const t = await getTranslations('agentAi');
   const tcrm = await getTranslations('crm');
 
@@ -305,12 +181,16 @@ export default async function AgentPage({ searchParams }: { searchParams: Promis
   }
 
   const running = agentRunning(config);
-  const [drafts, cases, owner, unmarked, liveness, unseen] = await Promise.all([
+  const [drafts, cases, inbox, owner, unmarked, liveness, unseen] = await Promise.all([
     webDrafts(actor),
-    // The AI's questions to a person still waiting (stage 1b P2) — «Savollar», beside the drafts that ask. Null: they
+    // The AI's questions to a person still waiting (stage 1b P2) — «AI qutisi», beside the drafts that ask. Null: they
     // could not be read, which the section says — a list never costs the page its switch and its drafts.
     webCases(actor).catch((err: unknown) => {
       logger.error({ err }, '[agent] savollar not read');
+      return null;
+    }),
+    inboxCounts(actor).catch((err: unknown) => {
+      logger.error({ err }, '[agent] AI qutisi not counted');
       return null;
     }),
     ownerAccountState(config.ownerUserId),
@@ -323,7 +203,7 @@ export default async function AgentPage({ searchParams }: { searchParams: Promis
   ]);
   const counts: Record<AgentSection, number> = {
     kutilmoqda: drafts.pending.length,
-    savollar: drafts.questions.length + drafts.remember.length + (cases?.total ?? 0),
+    quti: (inbox ? INBOX_KINDS.reduce((sum, k) => sum + inbox[k], 0) : 0) + drafts.remember.length,
     tekshiruv: unmarked,
     bilimlar: 0,
     saboqlar: 0,
@@ -423,62 +303,7 @@ export default async function AgentPage({ searchParams }: { searchParams: Promis
         </>
       )}
 
-      {section === 'savollar' && (
-        <>
-          {cases === null && (
-            <p className="card text-sm text-warn" data-testid="agent-cases-failed">
-              {t('casesFailed')}
-            </p>
-          )}
-          {cases !== null && cases.cases.length > 0 && (
-            <section className="space-y-2" data-testid="agent-cases">
-              <h2 className="section-title">{t('casesTitle')}</h2>
-              <p className="text-sm text-ink-500">{t('casesHint')}</p>
-              {cases.cases.map((c) => (
-                <CaseCard key={c.id} c={c} t={t} />
-              ))}
-              {cases.total > cases.cases.length && (
-                <p className="text-sm text-ink-500" data-testid="agent-cases-more">
-                  {t('casesMore', { n: cases.total - cases.cases.length })}
-                </p>
-              )}
-            </section>
-          )}
-          {/* «No questions» is said of both lists together (review OWN-3): over a list of the AI's questions it read as
-              if they were not there. The drafts that ask are the older kind — answered with ✏️, named so. */}
-          {cases !== null && cases.cases.length === 0 && drafts.questions.length === 0 && (
-            <Empty text={t('questionsEmpty')} testId="agent-questions-empty" />
-          )}
-          {drafts.questions.length > 0 && (
-            <section className="space-y-2" data-testid="agent-questions">
-              <h2 className="section-title">{t('questionsTitle')}</h2>
-              <p className="text-sm text-ink-500">{t('questionsHint')}</p>
-              {drafts.questions.map((d) => (
-                <DraftCard key={d.id} d={d} t={t} />
-              ))}
-            </section>
-          )}
-          {drafts.remember.length > 0 && (
-            <section className="space-y-2" data-testid="agent-remember">
-              <h2 className="section-title">{t('rememberTitle')}</h2>
-              <p className="text-sm text-ink-500">{t('rememberHint')}</p>
-              {drafts.remember.map((d) => (
-                <article key={d.id} className="card space-y-2" data-testid="agent-remember-draft">
-                  <pre className="whitespace-pre-wrap font-sans text-sm text-ink-900 [overflow-wrap:anywhere]">
-                    {d.cardText}
-                  </pre>
-                  {d.knows ? (
-                    <RememberButtons draftId={d.id} armToken={d.kbArmToken} />
-                  ) : (
-                    <p className="text-xs text-ink-500">{notDeciding(d, t, true)}</p>
-                  )}
-                  {d.teach && <LessonButton draftId={d.id} teach rewrites={false} />}
-                </article>
-              ))}
-            </section>
-          )}
-        </>
-      )}
+      {section === 'quti' && <InboxSection viewer={actor} kind={kindOf(query.tur)} counts={inbox} cases={cases} drafts={drafts} t={t} />}
 
       {section === 'bilimlar' && <KnowledgeSection t={t} config={config} viewer={actor} />}
 

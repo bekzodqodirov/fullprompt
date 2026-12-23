@@ -6945,7 +6945,7 @@
     "notReady": "Baza hali yangilanmagan (0138 migratsiyasi) — AI sotuvchi yangilanishdan keyin paydo bo‘ladi.",
     "section": {
       "kutilmoqda": "Kutilmoqda",
-      "savollar": "Savollar",
+      "quti": "AI qutisi",
       "bilimlar": "Bilimlar",
       "sozlamalar": "Sozlamalar",
       "saboqlar": "Saboqlar",
@@ -7246,7 +7246,12 @@
       "right_fixed": "Bu huquq o‘zgartirilmaydi.",
       "right_not_allowed": "Bu ish uchun bunday holat yo‘q.",
       "bad_ownership": "Ro‘yxatdan birini tanlang.",
-      "bad_big_customer": "Butun son yozing — 0 dan {max} gacha (kub)."
+      "bad_big_customer": "Butun son yozing — 0 dan {max} gacha (kub).",
+      "complaint_not_allowed": "Shikoyatni faqat rahbar, o‘rinbosar yoki shikoyat berilgan xodim yopadi.",
+      "signal_not_yours": "Bu signal sizga yuborilmagan.",
+      "topic_unreachable": "Hozircha o‘tkazib bo‘lmaydi: {name} — tanlangan xodimlarning birortasiga ham xabar yetib bormaydi. Telegramini ulang yoki boshqa odam qo‘ying.",
+      "test_nobody": "Bu odam mavzuga biriktirilmagan yoki tizimga kira olmaydi.",
+      "test_no_chat": "Bu odamning Telegrami botga ulanmagan — karta bormaydi."
     },
     "sendNow": "Hozir yubor",
     "autoStop": "To‘xtat",
@@ -7756,7 +7761,52 @@
       "when": "O‘zgarish to‘lanmagan oylarga tegishli; to‘langan oylar o‘zgarmaydi.",
       "readOnly": "O‘zgartirishni faqat bosh administrator qila oladi.",
       "open": "AI mijozlari kimniki →"
-    }
+    },
+    "quti": {
+      "hint": "AI sizdan yoki hamkasblardan kutayotgan hamma ish shu yerda.",
+      "all": "Hammasi",
+      "empty": "Hozir AI hech kimdan hech narsa kutmayapti.",
+      "minutes": "{n} daqiqa kutmoqda",
+      "hours": "{h} soat {m} daqiqa kutmoqda",
+      "waitsOn": "kimdan: {names}",
+      "alarm": "Signal",
+      "decide": "Javobni ko‘rish",
+      "samples": "{n} ta javobga hali baho qo‘yilmagan",
+      "mark": "Baho qo‘yish",
+      "more": "Yana {n} ta — yuqoridagilar yopilgach chiqadi",
+      "close": "Shikoyat hal bo‘ldi",
+      "closeConfirm": "Shikoyat hal bo‘ldimi? Yopilgach AI bu chatda yana o‘zi yoza oladi.",
+      "ack": "Tekshirdim",
+      "kind": {
+        "savol": "Savol",
+        "ruxsat": "Ruxsat",
+        "shikoyat": "Shikoyat",
+        "tekshiruv": "Tekshiruv",
+        "signal": "Signal"
+      }
+    },
+    "kimgaGroup": {
+      "question": "Mijoz savollari kimga boradi",
+      "handover": "Mijozni kim qabul qiladi",
+      "signal": "Ogohlantirishlar kimga boradi"
+    },
+    "kimgaGroupHint": {
+      "question": "AI javobni bilmasa, shu mavzudagi birinchi odamdan so‘raydi.",
+      "handover": "AI mijozni odamga topshirganda shu yerdagi xodimlar oladi.",
+      "signal": "Bu xabarlarga javob yozilmaydi — ular faqat ogohlantiradi."
+    },
+    "kimgaNoLogin": "tizimga kira olmaydi",
+    "kimgaReachable": "xabar yetadi",
+    "kimgaOpen": "{n} ta ochiq savoli bor",
+    "nowPair": "Hozir savollar: {pair}",
+    "nowPeople": "Hozir: {names} → {minutes} daqiqada javob bo‘lmasa: {pair}",
+    "nowRota": "Hozir: {names} — ishi eng kami oladi → {minutes} daqiqada javob bo‘lmasa: {pair}",
+    "topicDead": "Tanlangan xodimlarning birortasiga ham xabar yetib bormaydi.",
+    "topicFull": "Tanlangan xodimlar hozir bandlikda yoki ish vaqtida emas — savol boshqalarga boradi.",
+    "testCard": "Sinov kartasi",
+    "testCardSent": "✓ {name}ga yuborildi — Telegramini tekshirsin",
+    "askBlocked": "Avval buni to‘g‘rilang: {topics}. Tanlangan xodimlarga xabar yetib bormaydi.",
+    "askEmpty": "Hech kim tanlanmagan: {topics}. Bu savollar rahbar va o‘rinbosarga boradi."
   },
   "invoys": {
     "title": "Bir xil TNVED kodli tovarlar",

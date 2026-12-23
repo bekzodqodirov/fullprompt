@@ -29,6 +29,7 @@ export const SEAT_KEEPS: ReadonlySet<string> = new Set([
   'AgentForcedOff',
   'AgentTariffNotice',
   'AgentSignal',
+  'AgentTestCard',
   'AgentMorning',
   'AgentWeekly',
   'AgentSample',

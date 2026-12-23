@@ -6945,7 +6945,7 @@
     "notReady": "The database is not updated yet (migration 0138) — the AI seller appears after the update.",
     "section": {
       "kutilmoqda": "Waiting",
-      "savollar": "Questions",
+      "quti": "AI inbox",
       "bilimlar": "Knowledge",
       "sozlamalar": "Settings",
       "saboqlar": "Lessons",
@@ -7246,7 +7246,12 @@
       "right_fixed": "This right cannot be changed.",
       "right_not_allowed": "That choice is not available for this action.",
       "bad_ownership": "Pick one of the choices.",
-      "bad_big_customer": "Type a whole number — 0 to {max} (m³)."
+      "bad_big_customer": "Type a whole number — 0 to {max} (m³).",
+      "complaint_not_allowed": "Only the head, the deputy or the person the complaint went to may close it.",
+      "signal_not_yours": "This alert was not sent to you.",
+      "topic_unreachable": "Cannot switch yet: {name} — no message would reach any of the people chosen. Link their Telegram or choose somebody else.",
+      "test_nobody": "This person is not assigned to the topic or cannot sign in.",
+      "test_no_chat": "This person’s Telegram is not linked to the bot — the card would not arrive."
     },
     "sendNow": "Send now",
     "autoStop": "Stop",
@@ -7756,7 +7761,52 @@
       "when": "A change applies to unpaid months; paid months stay as they are.",
       "readOnly": "Only the main administrator can change this.",
       "open": "Whose are the AI’s clients →"
-    }
+    },
+    "quti": {
+      "hint": "Everything the AI is waiting for, from you or a colleague.",
+      "all": "All",
+      "empty": "The AI is not waiting for anybody right now.",
+      "minutes": "waiting {n} min",
+      "hours": "waiting {h} h {m} min",
+      "waitsOn": "from: {names}",
+      "alarm": "Alert",
+      "decide": "See the reply",
+      "samples": "{n} replies not marked yet",
+      "mark": "Mark them",
+      "more": "{n} more — they appear once the ones above are closed",
+      "close": "Complaint settled",
+      "closeConfirm": "Is the complaint settled? Once closed, the AI may write in this chat by itself again.",
+      "ack": "Checked",
+      "kind": {
+        "savol": "Question",
+        "ruxsat": "Approval",
+        "shikoyat": "Complaint",
+        "tekshiruv": "Review",
+        "signal": "Alert"
+      }
+    },
+    "kimgaGroup": {
+      "question": "Who gets customers’ questions",
+      "handover": "Who takes over a customer",
+      "signal": "Who gets the warnings"
+    },
+    "kimgaGroupHint": {
+      "question": "When the AI does not know the answer, it asks the first person of the topic.",
+      "handover": "When the AI hands a customer to a person, one of these colleagues gets them.",
+      "signal": "Nobody answers these messages — they only warn."
+    },
+    "kimgaNoLogin": "cannot sign in",
+    "kimgaReachable": "messages arrive",
+    "kimgaOpen": "open questions: {n}",
+    "nowPair": "Questions go now to: {pair}",
+    "nowPeople": "Now: {names} → no answer in {minutes} min: {pair}",
+    "nowRota": "Now: {names} — whoever has the least work → no answer in {minutes} min: {pair}",
+    "topicDead": "No message would reach any of the people chosen.",
+    "topicFull": "The people chosen are busy or off work now — the question goes to others.",
+    "testCard": "Test card",
+    "testCardSent": "✓ Sent to {name} — ask them to check Telegram",
+    "askBlocked": "Fix this first: {topics}. Messages do not reach the people chosen.",
+    "askEmpty": "Nobody chosen: {topics}. These questions go to the head and the deputy."
   },
   "invoys": {
     "title": "Goods under one HS code",
