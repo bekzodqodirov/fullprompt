@@ -30,7 +30,7 @@ import { agentAutoReady, agentFullP1Ready, agentFullP2Ready, agentOwnerConnected
 import { AGENT_LIMITS } from './limits';
 import { agentStats, type AgentStats } from './stats';
 import { readSendCaps } from './send-caps';
-import { OUTBOX_WAITING, outboxTurnRowsFor, turnReachedSql, turnStatusSql, type OutboxTurnRow } from './outbox-parts';
+import { OUTBOX_WAITING, outboxTurnRowsFor, promisedHour, turnReachedSql, turnStatusSql, type OutboxTurnRow } from './outbox-parts';
 import { dayRunCounts, sendsToday } from './today';
 import type { ComposedAction } from './types';
 import { redraftable } from './lessons';
@@ -78,7 +78,8 @@ export interface WebDraft {
   /** Where the conversation is read: the thread, or the lead card's chat. */
   chatHref: string | null;
   createdAt: Date;
-  outbox: { id: string; status: string; nextStepAt: Date; readDone: boolean; step: string } | null;
+  /** `promised`: the next step is an hour the reply was held to, not only the next look at it (`promisedHour`). */
+  outbox: { id: string; status: string; nextStepAt: Date; promised: boolean; readDone: boolean; step: string } | null;
   /** The «remember this answer» question is open (spec §7.1.4) — and armed for a general fact. */
   kbAsk: boolean;
   kbArmed: boolean;
@@ -246,7 +247,9 @@ function toWeb(
     cardText: answered ? `${card.text}\n\n✍️ ${answerHead(doerFor(ownerAnswer?.by, cardReader))}: «${priceWordsFor(reader.sight, answered)}»` : card.text,
     chatHref: chatHrefOf(d),
     createdAt: d.createdAt,
-    outbox: o ? { id: o.id, status: o.status, nextStepAt: o.nextStepAt, readDone: o.readDone, step: o.step } : null,
+    outbox: o
+      ? { id: o.id, status: o.status, nextStepAt: o.nextStepAt, promised: promisedHour(o) !== null, readDone: o.readDone, step: o.step }
+      : null,
     // The «remember» question writes to the knowledge, so it is drawn for whoever may (`knows` — the page's buttons
     // press through the bot door's own `mayApproveKnowledge`), and its arm's token travels to nobody else.
     kbAsk:

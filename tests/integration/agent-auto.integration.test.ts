@@ -97,6 +97,7 @@ import { SITE_TARIFF } from '@/modules/wms/agent/site-estimate';
 import { tashkentDay } from '@/modules/platform/time/tashkent';
 import { EXCLUSION_SENTENCE } from '@/modules/wms/agent/policy';
 import { SEED_FACTS } from '@/modules/wms/agent/seed-kb';
+import { inItsHour } from '../fixtures/story-clock';
 
 /**
  * A seam in the press (fix pass A): `sendWindowFor` is asked by the gate's facts AND by `decideDraft` before its
@@ -3034,7 +3035,9 @@ describe('the price that goes by itself — the figure still stands (0148, spec 
       await oneSendToday();
       const second = await drafted({ peer: PEER2 });
       const digest = await cardDigestOf(second.id);
-      expect(await decideDraft(actorOf(ownerId), second.id, 'send', { digest }, { actorId: ownerId })).toEqual({ ok: false, code: 'budget_spent' });
+      // Pressed in the day whose count it is: at 23:00 the same press asks the morning's room, and says so by its own word.
+      const pressed = await inItsHour(T0, () => decideDraft(actorOf(ownerId), second.id, 'send', { digest }, { actorId: ownerId }));
+      expect(pressed).toEqual({ ok: false, code: 'budget_spent' });
       expect(await outboxOf(second.id)).toBeNull();
       await dayCap(null);
       expect(await decideDraft(actorOf(ownerId), second.id, 'send', { digest }, { actorId: ownerId })).toMatchObject({ ok: true });

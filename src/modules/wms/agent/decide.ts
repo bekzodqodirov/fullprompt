@@ -46,7 +46,7 @@ import { zoneForOrigin } from './origin';
 import { ownerPolicyFor, policyFor } from './policy-input';
 import { AFTER_AUTO, keptFileSql } from './outbox-store';
 import { CANCELLED_BY_HOLDER } from './web-thread';
-import { anchorMaxAgeMsFor } from './anchor-clock';
+import { anchorMaxAgeMsFor, caseRelayMarkOf } from './anchor-clock';
 import { asksAnew, releaseAt } from './send-step';
 import { sendWindowFor } from './send-window';
 import { readSendCaps } from './send-caps';
@@ -75,7 +75,7 @@ import { editHidesPrice } from './seat-cards';
 import { cardSightFor, maySpeakForSeat } from './speakers';
 import { closeCasesOfTakenChat, readCase, type ClosedCase } from './cases';
 import { refreshCaseCard } from './case-card';
-import { cancelDraftRows, draftsOf, insertTurnRows, mintRandomId, OUTBOX_WAITING, rowPerPart, turnMessages, turnPartSentSql, turnStatusSql } from './outbox-parts';
+import { cancelDraftRows, draftsOf, insertTurnRows, mintRandomId, OUTBOX_WAITING, rowPerPart, turnMessages, turnPartSentSql, turnStatusSql, withdrawWaitingLoneLines } from './outbox-parts';
 
 /**
  * His decision on a draft (spec §17.7) — ONE function for the bot's buttons
@@ -115,16 +115,26 @@ export type DecideRefusal =
   | 'superseded'
   | 'taken_over'
   | 'budget_spent'
+  /** …and the day without room is not today but the one the reply is held to (a night's morning, a lead's Monday). */
+  | 'budget_spent_then'
   | 'calc_not_queued'
   | 'calc_in_flight'
   | 'identity_changed'
   /**
    * An agent-sourced lead's chat (`sendWindowFor`): the playbook's next open
    * window is more than a day after the customer's message, so the send step
-   * would only cancel the reply as `anchor_too_old` — said at the press, and
+   * would only cancel the reply as `too_old_by_then` — said at the press, and
    * nothing is queued (a ✅ on Saturday evening; Sunday is no window).
    */
   | 'window_closed'
+  /**
+   * …and the same in any other chat, of a reply the NIGHT holds (the third
+   * check of the queue, 3): a question of 08:05 approved at 22:50 drew «✅ 08:30
+   * da ketadi» over a reply the morning was certain to cancel, and the job it
+   * carried was already the VED's. Asked only of a held one: a reply that
+   * leaves now is judged by the send step within seconds, and its card says so.
+   */
+  | 'too_old_by_then'
   /**
    * «O'zi yuborish»'s press (§18.3) found a WARNING on the fresh policy re-run:
    * a person may press past a warning he has read, the machine may not. Nothing
@@ -333,7 +343,7 @@ async function budgetLeft(managerUserId: string, startedAt: Date | null, now: Da
   return ceiling - used;
 }
 
-/** When the customer's question this draft answers was sent — the clock `anchor_too_old` reads at the send. */
+/** When the customer's question this draft answers was sent — the clock every age rule here and at the send reads. */
 async function anchorSentAt(d: typeof agentDrafts.$inferSelect): Promise<Date | null> {
   const [row] = await db
     .select({ sentAt: tgMessages.sentAt })
@@ -1324,15 +1334,19 @@ export async function decideDraft(
     return { ok: false, code: 'identity_changed' };
   }
   // Which quiet hours this chat obeys (the merge review): an agent-sourced
-  // lead's reply waits for the agent's playbook window, and one that would
-  // reach it only after its question is a day old is refused here, before a
-  // calculation is landed for a reply that cannot go.
+  // lead's reply waits for the agent's playbook window, any other the night
+  // caught for the morning — and one that would reach that hour only after its
+  // question is too old is refused here, before a calculation is landed for a
+  // reply that cannot go (the send step asks the same of every hour it names).
   const chatWindow = await sendWindowFor(d);
   const sendAt = releaseAt(now, await lastInboundAt(d), chatWindow);
-  if (chatWindow === 'agent_lead') {
+  if (chatWindow === 'agent_lead' || sendAt.getTime() > now.getTime()) {
     const asked = await anchorSentAt(d);
-    // The draft's own clock (SPEC-P2-v2 K2): a 💵 or a VED answer's reply may answer a line up to a week old.
-    if (asked && sendAt.getTime() - asked.getTime() > anchorMaxAgeMsFor(d)) return { ok: false, code: 'window_closed' };
+    // The draft's own clock (SPEC-P2-v2 K2): a 💵 or a VED answer's reply may answer a line up to a week old, and so may
+    // the answer to a question whose customer was told it will come.
+    if (asked && sendAt.getTime() - asked.getTime() > anchorMaxAgeMsFor(d)) {
+      return { ok: false, code: chatWindow === 'agent_lead' ? 'window_closed' : 'too_old_by_then' };
+    }
   }
   // The draft's figure asked again at THIS press — his ✅ and the machine's alike, before anything is landed or queued:
   // asked at one end only, the door queued a reply the send step was certain to cancel. ONE question, the send step's
@@ -1368,8 +1382,11 @@ export async function decideDraft(
   const asParts = rowPerPart(parts) && (await agentEngineReady());
   // The day's ceiling counts every MESSAGE (plan §4.1), so a turn needs a message left for each of its parts — refused
   // whole at the press, never two of three sent and the third held by a cap the ✅ could have read. The day is the one the
-  // reply LEAVES in (`sendAt`): pressed at 23:00 for the morning, it is the morning's day that must have the room.
-  if ((await budgetLeft(d.managerUserId, config!.startedAt, sendAt)) < turnMessages(parts, asParts)) return { ok: false, code: 'budget_spent' };
+  // reply LEAVES in (`sendAt`): pressed at 23:00 for the morning, it is the morning's day that must have the room — and
+  // the words name that day («bugungi chegara tugadi» was said on evenings when nothing had gone; the third check, 8).
+  if ((await budgetLeft(d.managerUserId, config!.startedAt, sendAt)) < turnMessages(parts, asParts)) {
+    return { ok: false, code: tashkentDay(sendAt) === tashkentDay(now) ? 'budget_spent' : 'budget_spent_then' };
+  }
 
   // WHO the acts run as (stage 1b P3, plan §4.3): the account's HOLDER, whoever pressed. The press is the presser's —
   // the door above, `decided_by`, `queued_by`, the audit row, the vouches — while the job, the follow-up and the files
@@ -1479,6 +1496,11 @@ export async function decideDraft(
       // The night held it (his Q14 ⭐): the approval's age counts from the morning it was promised for (S2).
       releaseAt: sendAt.getTime() > now.getTime() ? sendAt : null,
     };
+    // The answer to a question the customer was to be told about: the sentence «aniqlashtiryapman» still waiting to go
+    // is taken back beside it, or it would leave first (outbox-parts `withdrawWaitingLoneLines`). Not when the answer is
+    // held to a morning: a customer who writes meanwhile is told the sentence at night, and his answer at half past eight.
+    const relayed = queued.releaseAt === null ? caseRelayMarkOf(d) : null;
+    if (relayed) await withdrawWaitingLoneLines(tx, { managerUserId: d.managerUserId, peerId: d.peerId }, relayed.caseId);
     // A turn of parts (stage 1b P1): part 1 goes as every reply went, the parts behind it wait `parked` for it to go.
     if (asParts) await insertTurnRows(tx, queued, parts, mintRandomId);
     else await tx.insert(agentOutbox).values({ ...queued, body, randomId: mintRandomId() });

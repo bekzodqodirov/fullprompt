@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import { and, desc, eq, inArray, like, ne, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
  * The PUMP over whole hours and nights (stage 1b, the review of the fixes, SEND): what the customer really got, in which
@@ -38,25 +38,33 @@ import {
   agentConfig,
   agentConversationRecord,
   agentConversations,
+  agentDesignations,
   agentDrafts,
   agentLessons,
   agentOutbox,
   agentRuns,
   agentSendCaps,
+  agentSignals,
+  attachments,
   clients,
   notifications,
   roles,
+  settings,
+  tgAccountFloods,
   tgAccountGuard,
   tgAccounts,
   tgMessages,
+  tgOutbox,
   userRoles,
   users,
 } from '@/modules/platform/db/schema';
+import { AGENT_SEAT_KEY } from '@/modules/platform/settings/agent-seat';
 import { getSetting, setSetting } from '@/modules/platform/settings/service';
 import { readAutoConfig, setAutoArmed, __restoreAutoConfig, type AutoConfig } from '@/modules/wms/agent/auto-send';
 import { CASE_ANSWER_PROMPT, CASE_ANSWER_TAKEN, agentPress, agentText } from '@/modules/wms/agent/bot-door';
 import { CASE_AGAIN_LINE, CASE_BY_HAND_LINE, CASE_STATUS_LINES } from '@/modules/wms/agent/case-card';
 import { handleCaseAnswer, reopenStaleCaseAnswers, type CaseAnswerDeps } from '@/modules/wms/agent/case-answer-job';
+import { settleCasesAnsweredByHand } from '@/modules/wms/agent/case-by-hand';
 import { settleRelay } from '@/modules/wms/agent/case-relay';
 import { claimCaseReminders } from '@/modules/wms/agent/cases';
 import {
@@ -84,6 +92,7 @@ import { decideDraft } from '@/modules/wms/agent/decide';
 import { expireStaleDrafts, retireOnHumanReply } from '@/modules/wms/agent/jobs';
 import { __restoreSendCaps, readSendCaps } from '@/modules/wms/agent/send-caps';
 import { sendsToday } from '@/modules/wms/agent/today';
+import { inItsHour } from '../fixtures/story-clock';
 
 const SUFFIX = String(Date.now()).slice(-6);
 const PEER = BigInt(`86${SUFFIX}`);
@@ -204,9 +213,11 @@ async function asks(opts: { reply?: string; line?: string; at?: Date; question?:
     { name: 'ask_owner', input: { question: opts.question ?? Q, cited_message_refs: ['#1'] } },
     opts.reply ? compose(opts.reply) : compose('', { reply_needed: false, reply_parts: [] }),
   ];
-  const out = await handleInbound(
-    { managerUserId: ownerId, peerId: String(PEER), anchorTgMessageId: String(anchor), origin: 'live' },
-    { callModel: scripted(steps), now: () => at },
+  const out = await inItsHour(at, () =>
+    handleInbound(
+      { managerUserId: ownerId, peerId: String(PEER), anchorTgMessageId: String(anchor), origin: 'live' },
+      { callModel: scripted(steps), now: () => at },
+    ),
   );
   return { anchor, out };
 }
@@ -253,11 +264,11 @@ async function caseCards(caseId: string) {
 function textOf(payload: unknown): string {
   return String((payload as { text?: unknown } | null)?.text ?? '');
 }
-async function notices(): Promise<string[]> {
+async function notices(userId: string = ownerId): Promise<string[]> {
   const rows = await db
     .select({ text: sql<string>`${notifications.payload}->>'text'` })
     .from(notifications)
-    .where(and(eq(notifications.userId, ownerId), eq(notifications.type, 'AgentNotice')));
+    .where(and(eq(notifications.userId, userId), eq(notifications.type, 'AgentNotice')));
   return rows.map((r) => r.text);
 }
 
@@ -275,7 +286,8 @@ async function answers(caseId: string, text: string): Promise<AgentEventJob> {
 }
 
 async function relays(job: AgentEventJob, reply: string, deps: Partial<CaseAnswerDeps> = {}) {
-  return handleCaseAnswer(job, { callModel: scripted([compose(reply)]), now: () => T1, ...deps });
+  const now = deps.now ?? (() => T1);
+  return inItsHour(now(), () => handleCaseAnswer(job, { callModel: scripted([compose(reply)]), ...deps, now }));
 }
 
 
@@ -289,7 +301,9 @@ async function clearChat() {
   await db.delete(agentDrafts).where(eq(agentDrafts.peerId, PEER));
   await db.delete(agentRuns).where(eq(agentRuns.peerId, PEER));
   await db.delete(agentConversations).where(eq(agentConversations.peerId, PEER));
+  await db.delete(agentSignals).where(and(eq(agentSignals.managerUserId, ownerId), eq(agentSignals.peerId, PEER)));
   await db.delete(agentAutoChats).where(eq(agentAutoChats.managerUserId, ownerId));
+  await db.delete(tgOutbox).where(and(eq(tgOutbox.managerUserId, ownerId), eq(tgOutbox.peerId, PEER)));
   await db.delete(tgMessages).where(eq(tgMessages.peerId, PEER));
   await db.delete(notifications).where(and(eq(notifications.userId, ownerId), like(notifications.type, 'Agent%')));
 }
@@ -425,6 +439,8 @@ async function pump(from: Date, to: Date, log: string[] = []): Promise<Date> {
   };
   while (t <= to.getTime()) {
     const now = new Date(t);
+    // A story told on a clock of its own (`vi.useFakeTimers`): what a card says of the queue is read off `Date`.
+    if (vi.isFakeTimers()) vi.setSystemTime(now);
     const row = await dueAgentRow(ownerId, now);
     if (row) {
       const out = await runAgentStep(row, { tg, store, classify: tgErrorKind, isNudge, now: () => now, random: () => 0 });
@@ -443,11 +459,11 @@ async function pump(from: Date, to: Date, log: string[] = []): Promise<Date> {
 }
 
 /** A person of the account types in the chat by hand (his phone) — the stored OUT line no outbox row sent. */
-async function typesByHand(body: string, at: Date): Promise<void> {
+async function typesByHand(body: string, at: Date, hasMedia = false): Promise<void> {
   msgSeq += 1n;
   await db
     .insert(tgMessages)
-    .values({ clientId, managerUserId: ownerId, peerId: PEER, tgMessageId: msgSeq, direction: 'out', body, sentAt: at });
+    .values({ clientId, managerUserId: ownerId, peerId: PEER, tgMessageId: msgSeq, direction: 'out', body, hasMedia, sentAt: at });
 }
 
 /** A press stamps its rows with the REAL clock: the ones written since the last look are put on the test's own, the rest keep their waits. */
@@ -471,9 +487,11 @@ async function writes(
   seen: ModelRequest[] = [],
 ): Promise<{ outcome: string; draftId?: string; reason?: string }> {
   const anchor = await inbound(line, plus(at, 59 * SEC));
-  const out = await handleInbound(
-    { managerUserId: ownerId, peerId: String(PEER), anchorTgMessageId: String(anchor), origin: 'live' },
-    { callModel: capturing(seen, steps), now: () => at },
+  const out = await inItsHour(at, () =>
+    handleInbound(
+      { managerUserId: ownerId, peerId: String(PEER), anchorTgMessageId: String(anchor), origin: 'live' },
+      { callModel: capturing(seen, steps), now: () => at },
+    ),
   );
   await onClock(at);
   return out as { outcome: string; draftId?: string; reason?: string };
@@ -509,18 +527,32 @@ async function relayAgain(reply: string, at: Date) {
 /** One of the pair, pressing on the draft's card with the digest that card carries. */
 const presser = () => ({ id: ownerId, roles: ['super_admin'], permissions: new Set<string>(['crm.leads.view_all']) });
 
-async function pressesOnDraft(action: Parameters<typeof decideDraft>[2], draftId: string) {
+/** What the ✅ on his card of this reply posts with the press. */
+async function digestOf(draftId: string): Promise<string> {
   const [row] = await db
     .select({ payload: notifications.payload })
     .from(notifications)
     .where(and(eq(notifications.type, 'AgentDraft'), sql`${notifications.payload}->>'draftId' = ${draftId}`));
-  const digest = (row!.payload as { digest: string }).digest;
-  return decideDraft(presser(), draftId, action, { digest }, { actorId: ownerId });
+  return (row!.payload as { digest: string }).digest;
+}
+
+async function pressesOnDraft(action: Parameters<typeof decideDraft>[2], draftId: string) {
+  return decideDraft(presser(), draftId, action, { digest: await digestOf(draftId) }, { actorId: ownerId });
 }
 
 async function approves(draftId: string) {
   const out = await pressesOnDraft('send', draftId);
   expect(out, j(out)).toMatchObject({ ok: true });
+}
+
+/** What a reply's card says became of it: its line in ✅ or ✖ — the hour it names, or why it did not go. */
+async function standsAs(draftId: string): Promise<string> {
+  const [row] = await db
+    .select({ payload: notifications.payload })
+    .from(notifications)
+    .where(and(eq(notifications.type, 'AgentDraft'), sql`${notifications.payload}->>'draftId' = ${draftId}`));
+  const text = textOf(row?.payload);
+  return text.split('\n').find((l) => l.startsWith('✅') || l.startsWith('✖')) ?? `(bunday satr yo‘q) ${text}`;
 }
 
 beforeEach(async () => {
@@ -697,6 +729,41 @@ describe('a person’s answer reaches the customer, or somebody is told (review 
       expect(await cardSays(caseId)).toContain(CASE_BY_HAND_LINE);
     });
 
+    /** What the pair read of an answer nobody will carry after a colleague's own line: his words back, and no button — the card has none left. */
+    async function endedByHand(caseId: string): Promise<void> {
+      expect(await over(caseId)).toEqual({ status: 'closed', jobs: 0, notices: 1 });
+      const [told] = await notices();
+      expect(told).toContain(NO);
+      expect(told).toContain('qo‘lda yozilgan');
+      expect(told).toContain('mijozga o‘zingiz yozing');
+      expect(told).not.toMatch(/Savol yana sizda|Javob yozish|Suhbat meniki/u);
+      expect(await cardSays(caseId)).toContain(CASE_BY_HAND_LINE);
+    }
+
+    it('answered on the card in the minute a colleague wrote by hand: the question ends there, and he is not sent back to a card with nothing to press', async () => {
+      const caseId = await askedAndTold(T0);
+      const job = await answers(caseId, NO);
+      await typesByHand(`1 daqiqa ${TAG}`, plus(T0, 5 * MIN));
+      queued.jobs.length = 0;
+      expect(await relays(job, RELAY, { now: () => plus(T0, 5 * MIN + SEC) })).toMatchObject({ outcome: 'refused', reason: 'human_active' });
+      await endedByHand(caseId);
+      // The minute's own sweeps find nothing left to close and nobody left to tell.
+      await settleCasesAnsweredByHand(null, plus(T0, 6 * MIN));
+      await reopenStaleCaseAnswers(plus(T0, 30 * MIN));
+      await endedByHand(caseId);
+      expect(bodies(), show()).toEqual([SENTENCE]);
+    });
+
+    it('…and the same when the answer’s job died with its process and the quarter of an hour finds it', async () => {
+      const caseId = await askedAndTold(T0);
+      await answers(caseId, NO);
+      await db.update(agentCases).set({ answeredAt: plus(T0, 5 * MIN) }).where(eq(agentCases.id, caseId));
+      await typesByHand(`1 daqiqa ${TAG}`, plus(T0, 5 * MIN));
+      queued.jobs.length = 0;
+      await reopenStaleCaseAnswers(plus(T0, 25 * MIN));
+      await endedByHand(caseId);
+    });
+
     it('his ❌ on the reply’s card: nothing is written again, now or by the sweep', async () => {
       const { caseId, relay } = await onItsCard();
       expect(await pressesOnDraft('reject', relay)).toMatchObject({ ok: true });
@@ -712,6 +779,243 @@ describe('a person’s answer reaches the customer, or somebody is told (review 
       await pump(tashkent(0, 8, 5), tashkent(0, 9, 30));
       expect(bodies(), show()).toEqual([SENTENCE]);
       expect(await over(caseId)).toEqual({ status: 'relayed', jobs: 0, notices: 0 });
+    });
+  });
+
+  describe('a colleague’s one word closed the question (the third check of the queue, 2)', () => {
+    const STILL = `Atir masalasi nima bo‘ldi ${TAG}?`;
+    const ADVICE = 'Bu javob bo‘lmasa, mijozga o‘zingiz yozing.';
+    /** What the pair heard of a customer who writes on after his question was closed by hand. */
+    const told = async () => (await notices()).filter((t) => t.includes('Mijoz yana yozdi'));
+
+    /** The minute's look for a person's own line. */
+    const settles = (at: Date) => settleCasesAnsweredByHand({ managerUserId: ownerId, peerId: PEER }, at);
+
+    /** The customer read «aniqlashtiryapman»; three minutes later a colleague sent one word from his phone. */
+    async function closedBy(word: string, hasMedia = false): Promise<string> {
+      const caseId = await askedAndTold(T0);
+      await typesByHand(word, plus(T0, 3 * MIN), hasMedia);
+      await settles(plus(T0, 3 * MIN + SEC));
+      expect((await caseRow(caseId)).status).toBe('closed');
+      return caseId;
+    }
+
+    /** He writes on while the AI keeps out of the chat after a person's line. */
+    async function writesOnAt(line: string, at: Date): Promise<void> {
+      const out = await writes(line, at, [compose(DRY_ANSWER)]);
+      expect(out, j(out)).toMatchObject({ outcome: 'refused', reason: 'human_active' });
+    }
+
+    it('the closed card prints what was written by hand and what is left to do, and nobody is rung', async () => {
+      const caseId = await closedBy('👍');
+      expect(await cardSays(caseId)).toContain(`${CASE_BY_HAND_LINE}\n│ 👍\n${ADVICE}`);
+      expect(await notices()).toEqual([]);
+    });
+
+    it('…a sticker has no words to print: it is named', async () => {
+      const caseId = await closedBy('', true);
+      expect(await cardSays(caseId)).toContain(`${CASE_BY_HAND_LINE}\n│ [stiker, rasm yoki video]\n${ADVICE}`);
+    });
+
+    /** A reply a colleague typed in the CRM, still on its way: no stored message yet. */
+    const typesInCrm = (body: string, at: Date) =>
+      db.insert(tgOutbox).values({ clientId, managerUserId: ownerId, peerId: PEER, body, queuedBy: colleagueId, queuedAt: at });
+
+    /** The same story from the CRM: his line closes the question before Telegram has it. */
+    async function closedFromCrm(): Promise<string> {
+      const caseId = await askedAndTold(T0);
+      // The question is stamped by the database's clock: put on the story's, or the reply was typed before it.
+      await db.update(agentCases).set({ askedAt: T0 }).where(eq(agentCases.id, caseId));
+      await typesInCrm(`Bir daqiqa ${TAG}`, plus(T0, 3 * MIN));
+      await settles(plus(T0, 3 * MIN + SEC));
+      expect((await caseRow(caseId)).status).toBe('closed');
+      return caseId;
+    }
+
+    it('…and a reply typed in the CRM and still on its way is his word too', async () => {
+      const caseId = await closedFromCrm();
+      expect(await cardSays(caseId)).toContain(`${CASE_BY_HAND_LINE}\n│ Bir daqiqa ${TAG}\n${ADVICE}`);
+    });
+
+    it('a photo is named by its file — the one he sent from the phone, and the one still on its way from the CRM', async () => {
+      const caseId = await askedAndTold(T0);
+      await db.update(agentCases).set({ askedAt: T0 }).where(eq(agentCases.id, caseId));
+      await typesByHand('', plus(T0, 3 * MIN), true);
+      const [stored] = await db
+        .select({ id: tgMessages.id })
+        .from(tgMessages)
+        .where(and(eq(tgMessages.managerUserId, ownerId), eq(tgMessages.peerId, PEER), eq(tgMessages.direction, 'out'), eq(tgMessages.body, '')));
+      const file = (entityType: string, entityId: string) => ({
+        entityType,
+        entityId,
+        kind: 'photo',
+        storageKey: `agent-relay-test/${TAG}/${entityType}`,
+        fileName: 'a.jpg',
+        contentType: 'image/jpeg',
+        sizeBytes: 10,
+        uploadedBy: colleagueId,
+      });
+      const [, leaving] = await db
+        .insert(attachments)
+        .values([file('tg_message', stored!.id), file('tg_outbox', colleagueId)])
+        .returning({ id: attachments.id });
+      try {
+        await db.insert(tgOutbox).values({
+          clientId,
+          managerUserId: ownerId,
+          peerId: PEER,
+          body: `mana ${TAG}`,
+          attachmentId: leaving!.id,
+          queuedBy: colleagueId,
+          queuedAt: plus(T0, 4 * MIN),
+        });
+        await settles(plus(T0, 5 * MIN));
+        expect(await cardSays(caseId)).toContain(`${CASE_BY_HAND_LINE}\n│ [rasm]\n│ [rasm] mana ${TAG}\n${ADVICE}`);
+      } finally {
+        await db.delete(tgOutbox).where(eq(tgOutbox.managerUserId, ownerId));
+        await db.delete(attachments).where(like(attachments.storageKey, `agent-relay-test/${TAG}/%`));
+      }
+    });
+
+    it.each([
+      ['Ok, rahmat!', 0],
+      [STILL, 1],
+    ] as const)('…under which his own question still stands unanswered in the chat: «%s» after it rings %d time(s)', async (line, times) => {
+      await closedFromCrm();
+      await writesOnAt(line, plus(T0, 40 * MIN));
+      expect(await told()).toHaveLength(times);
+      expect(await notices()).toHaveLength(times);
+    });
+
+    it('the customer still asks forty minutes later, the AI keeps out: the pair hear it — once for that question, whatever he writes after', async () => {
+      const caseId = await closedBy('👍');
+      await writesOnAt(STILL, plus(T0, 40 * MIN));
+      expect(await told()).toHaveLength(1);
+      const [said] = await told();
+      expect(said).toContain(Q);
+      expect(said).toContain('│ 👍');
+      expect(said).toContain(ADVICE);
+      expect(said, 'no hour is promised').not.toMatch(/\d{1,2}:\d{2}/u);
+      await writesOnAt(`Javobingiz bormi ${TAG}?`, plus(T0, 50 * MIN));
+      expect(await told()).toHaveLength(1);
+      expect(bodies(), show()).toEqual([SENTENCE]);
+      expect((await caseRow(caseId)).status).toBe('closed');
+    });
+
+    it('he writes on before the minute’s look has closed the question: closed and told in the same minute', async () => {
+      const caseId = await askedAndTold(T0);
+      await typesByHand('👍', plus(T0, 3 * MIN));
+      await writesOnAt(STILL, plus(T0, 3 * MIN + 30 * SEC));
+      expect((await caseRow(caseId)).status).toBe('closed');
+      expect(await told()).toHaveLength(1);
+    });
+
+    it('a second line by hand keeps the AI out for longer, and the customer’s question is still heard of', async () => {
+      await closedBy('👍');
+      await typesByHand(`hozir ${TAG}`, plus(T0, 100 * MIN));
+      await writesOnAt(STILL, plus(T0, 200 * MIN));
+      const [said] = await told();
+      expect(said).toContain(`│ 👍\n│ hozir ${TAG}`);
+    });
+
+    it.each(['Ok, rahmat!', 'Xo‘p aka', 'Rahmat, tushundim', '👍'])('«%s» asks for nothing: nobody is rung', async (ack) => {
+      await closedBy('👍');
+      await writes(ack, plus(T0, 40 * MIN), [compose(DRY_ANSWER)]);
+      expect(await notices()).toEqual([]);
+    });
+
+    it('a customer who was promised nothing is not reported: no holding sentence went', async () => {
+      await setSetting('agent_holding_on', false, ownerId);
+      await asks({ at: T0 });
+      await onClock(T0);
+      await pump(plus(T0, SEC), plus(T0, MIN));
+      expect(bodies(), show()).toEqual([]);
+      await typesByHand('👍', plus(T0, 3 * MIN));
+      await settles(plus(T0, 3 * MIN + SEC));
+      expect((await onlyCase()).status).toBe('closed');
+      await writesOnAt(STILL, plus(T0, 40 * MIN));
+      expect(await notices()).toEqual([]);
+    });
+
+    it('a chat a person took (🙋) is his: nobody is rung about it', async () => {
+      await closedBy('👍');
+      const until = plus(T0, DAY_MS);
+      await db
+        .insert(agentConversations)
+        .values({ managerUserId: ownerId, peerId: PEER, humanUntil: until })
+        .onConflictDoUpdate({ target: [agentConversations.managerUserId, agentConversations.peerId], set: { humanUntil: until } });
+      await writesOnAt(STILL, plus(T0, 40 * MIN));
+      expect(await notices()).toEqual([]);
+    });
+
+    it('he is being answered by hand already when the run looks: nobody is rung', async () => {
+      await closedBy('👍');
+      const anchor = await inbound(STILL, plus(T0, 41 * MIN));
+      await typesInCrm(`Eng kami 50 kg ${TAG}.`, plus(T0, 40 * MIN + 20 * SEC));
+      const out = await handleInbound(
+        { managerUserId: ownerId, peerId: String(PEER), anchorTgMessageId: String(anchor), origin: 'live' },
+        { callModel: scripted([compose(DRY_ANSWER)]), now: () => plus(T0, 41 * MIN) },
+      );
+      expect(out, j(out)).toMatchObject({ outcome: 'refused', reason: 'human_active' });
+      expect(await notices()).toEqual([]);
+    });
+
+    it('a question closed two days ago is not what he writes about', async () => {
+      const caseId = await closedBy('👍');
+      await db.update(agentCases).set({ closedAt: plus(T0, -2 * DAY_MS) }).where(eq(agentCases.id, caseId));
+      await writesOnAt(STILL, plus(T0, 40 * MIN));
+      expect(await notices()).toEqual([]);
+    });
+
+    it('on the AI’s own account both of the pair hear of him: a question that is closed climbs to nobody', async () => {
+      const deputyId = await makeUser(`Yetkazish o‘rinbosari ${SUFFIX}`, 'super_admin', '53');
+      const seatBefore = await db.select().from(settings).where(eq(settings.key, AGENT_SEAT_KEY));
+      const pair = eq(agentDesignations.topic, 'supervisor');
+      const pairBefore = await db.select().from(agentDesignations).where(pair);
+      try {
+        await closedBy('👍');
+        await db
+          .insert(settings)
+          .values({ key: AGENT_SEAT_KEY, value: ownerId })
+          .onConflictDoUpdate({ target: settings.key, set: { value: ownerId } });
+        await db.delete(agentDesignations).where(pair);
+        await db.insert(agentDesignations).values([
+          { topic: 'supervisor', userId: colleagueId, rank: 1 },
+          { topic: 'supervisor', userId: deputyId, rank: 2 },
+        ]);
+        await writesOnAt(STILL, plus(T0, 40 * MIN));
+        for (const id of [colleagueId, deputyId]) expect(await notices(id)).toEqual([expect.stringContaining('Mijoz yana yozdi')]);
+      } finally {
+        await db.delete(agentDesignations).where(pair);
+        if (pairBefore.length > 0) await db.insert(agentDesignations).values(pairBefore);
+        await db.delete(settings).where(eq(settings.key, AGENT_SEAT_KEY));
+        if (seatBefore.length > 0) await db.insert(settings).values(seatBefore);
+        await db.delete(notifications).where(inArray(notifications.userId, [colleagueId, deputyId]));
+        await db.update(users).set({ active: false }).where(eq(users.id, deputyId));
+      }
+    });
+
+    it('nobody could be told — the account’s holder signs in no more: the word is kept for the next line, not spent', async () => {
+      await closedBy('👍');
+      await db.update(users).set({ active: false }).where(eq(users.id, ownerId));
+      try {
+        await writesOnAt(STILL, plus(T0, 40 * MIN));
+        expect(await notices()).toEqual([]);
+      } finally {
+        await db.update(users).set({ active: true }).where(eq(users.id, ownerId));
+      }
+      await writesOnAt(`Javobingiz bormi ${TAG}?`, plus(T0, 50 * MIN));
+      expect(await told()).toHaveLength(1);
+    });
+
+    it('who has just read that his answer could not go after the line by hand is not rung again for the same question', async () => {
+      const caseId = await askedAndTold(T0);
+      const job = await answers(caseId, NO);
+      await typesByHand(`1 daqiqa ${TAG}`, plus(T0, 5 * MIN));
+      await relays(job, RELAY, { now: () => plus(T0, 5 * MIN + SEC) });
+      expect(await notices()).toHaveLength(1);
+      await writesOnAt(STILL, plus(T0, 40 * MIN));
+      expect(await notices()).toHaveLength(1);
     });
   });
 
@@ -1097,15 +1401,255 @@ describe('a wait the card promises is kept (review SEND-8)', () => {
   });
 });
 
+describe('a card says only what the queue can keep (the third check of the queue, 3, 6, 7, 8)', () => {
+  let caps: Awaited<ReturnType<typeof readSendCaps>>;
+  beforeEach(async () => {
+    caps = await readSendCaps();
+    // Nothing goes by itself here: each reply waits on its card for his ✅, at the hour the story gives it.
+    await setAutoArmed(presser(), false, { actorId: ownerId });
+    vi.useFakeTimers({ toFake: ['Date'], now: tashkent(-2, 12) });
+  });
+  afterEach(async () => {
+    vi.useRealTimers();
+    await __restoreSendCaps(caps);
+  });
+  const setCaps = (set: { dayCap?: number; hourCap?: number }) =>
+    db.update(agentSendCaps).set(set).where(eq(agentSendCaps.id, 1));
+
+  /** The customer writes at `asked`, the AI's reply waits on its card, and at `pressed` he presses ✅. */
+  async function approvedAt(line: string, reply: string, asked: Date, pressed: Date) {
+    vi.setSystemTime(asked);
+    const { draftId } = await writes(line, asked, [compose(reply)]);
+    vi.setSystemTime(pressed);
+    const press = await pressesOnDraft('send', draftId!);
+    // The press wrote its rows on the story's own clock: `onClock` has nothing to put right.
+    const rows = await db.select({ id: agentOutbox.id }).from(agentOutbox).where(eq(agentOutbox.draftId, draftId!));
+    for (const r of rows) onTheirClock.add(r.id);
+    return { id: draftId!, press };
+  }
+
+  it('a ✅ at night that could leave only after his line is a day old: refused at the press, with the text to send himself', async () => {
+    vi.setSystemTime(tashkent(-2, 8, 5));
+    const { draftId } = await writes(DRY, tashkent(-2, 8, 5), [compose(DRY_ANSWER)]);
+    vi.setSystemTime(tashkent(-2, 22, 50));
+    const press = await agentPress(ownerId, 's', draftId!, await digestOf(draftId!));
+    // No «✅ 08:30 da ketadi» — the hour would only have cancelled it.
+    expect(press.toast).toBe('⛔ Javob yuborilmadi');
+    expect(press.reply).toBe(
+      'Javob endi ertalab ketardi, unga qadar mijozning xabari juda eskiradi — navbatga qo‘yilmadi. Matnni nusxalab mijozga o‘zingiz yozing.' +
+        `\n\n${DRY_ANSWER}`,
+    );
+    expect(await outboxOf(draftId!)).toEqual([]);
+    expect((await draftOf(draftId!)).status, 'his card still waits: ✏️, ❌ and 🙋 are his').toBe('pending');
+    await pump(tashkent(-2, 22, 50), tashkent(-1, 12));
+    expect(bodies(), show()).toEqual([]);
+  });
+
+  it('…and one whose line is still young in the morning is promised 08:30, and goes then', async () => {
+    const reply = await approvedAt(DRY, DRY_ANSWER, tashkent(-2, 8, 40), tashkent(-2, 22, 50));
+    expect(reply.press).toEqual({ ok: true, status: 'approved', sendAt: tashkent(-1, 8, 30), requestId: null });
+    await pump(tashkent(-2, 22, 50), tashkent(-1, 8, 45));
+    expect(bodies(), show()).toEqual([DRY_ANSWER]);
+    expect(wentOut[0]!.at.getTime()).toBeGreaterThanOrEqual(tashkent(-1, 8, 30).getTime());
+  });
+
+  it('the answer a customer was promised keeps its week: the same ✅ is taken, and it goes in the morning', async () => {
+    const asked = tashkent(-2, 8, 5);
+    vi.setSystemTime(asked);
+    // The question's own hour, as he runs the AI: the line «javobini shu yerga yozaman» goes by itself…
+    await db.update(agentAutoConfig).set({ armedAt: tashkent(-2, 7), armedBy: ownerId, disarmedAt: null, disarmReason: null }).where(eq(agentAutoConfig.id, 1));
+    await asks({ at: asked });
+    await onClock(asked);
+    await pump(asked, plus(asked, MIN));
+    expect(bodies(), 'he was told the answer will come').toEqual([SENTENCE]);
+    // …and the answer, late in the evening, waits for his ✅.
+    vi.setSystemTime(tashkent(-2, 22, 45));
+    await setAutoArmed(presser(), false, { actorId: ownerId });
+    const relay = await answerRelayed((await onlyCase()).id, NO, RELAY, tashkent(-2, 22, 45));
+    vi.setSystemTime(tashkent(-2, 22, 50));
+    expect(await pressesOnDraft('send', relay)).toEqual({ ok: true, status: 'approved', sendAt: tashkent(-1, 8, 30), requestId: null });
+    for (const r of await db.select({ id: agentOutbox.id }).from(agentOutbox).where(eq(agentOutbox.draftId, relay))) onTheirClock.add(r.id);
+    await pump(tashkent(-2, 22, 50), tashkent(-1, 8, 45));
+    expect(bodies(), show()).toEqual([SENTENCE, RELAY]);
+  });
+
+  it('the morning’s day is full: the ✅ at 23:00 is refused in words about the day it would leave in, not about today', async () => {
+    await setCaps({ dayCap: 1 });
+    const held = await replyElsewhere(tashkent(-2, 22, 30), 1);
+    await db.update(agentOutbox).set({ releaseAt: tashkent(-1, 8, 30), nextStepAt: tashkent(-1, 8, 30) }).where(eq(agentOutbox.peerId, BigInt(held)));
+    vi.setSystemTime(tashkent(-2, 19));
+    const { draftId } = await writes(DRY, tashkent(-2, 19), [compose(DRY_ANSWER)]);
+    vi.setSystemTime(tashkent(-2, 23));
+    // Nothing has gone today: «bugungi chegara tugadi» would send him looking for a sender who does not exist.
+    expect((await sendsToday(ownerId, null, tashkent(-2, 23), 1)).used).toBe(0);
+    const press = await agentPress(ownerId, 's', draftId!, await digestOf(draftId!));
+    expect(press.toast).toBe('⛔ Chegara tugadi');
+    expect(press.reply).toBe(
+      'Javob bugun emas, keyinroq ketardi — o‘sha kunning AI yuborish chegarasida unga joy yo‘q. Matnni nusxalab o‘zingiz yuboring.' +
+        `\n\n${DRY_ANSWER}`,
+    );
+    expect(await outboxOf(draftId!)).toEqual([]);
+  });
+
+  it('…and by day a day that is spent is still today’s', async () => {
+    await setCaps({ dayCap: 1 });
+    await replyElsewhere(tashkent(-2, 10), 1, true);
+    vi.setSystemTime(tashkent(-2, 14));
+    const { draftId } = await writes(DRY, tashkent(-2, 14), [compose(DRY_ANSWER)]);
+    const press = await agentPress(ownerId, 's', draftId!, await digestOf(draftId!));
+    expect(press.reply).toBe(`Bugungi AI yuborish chegarasi tugadi — matnni nusxalab o'zingiz yuboring.\n\n${DRY_ANSWER}`);
+  });
+
+  it('held once more, to an hour his line would be too old at: it ends there and then, with the reason — never at that hour', async () => {
+    await setCaps({ dayCap: 2 });
+    const reply = await approvedAt(DRY, DRY_ANSWER, tashkent(-2, 19), tashkent(-2, 22, 40));
+    expect(reply.press).toEqual({ ok: true, status: 'approved', sendAt: tashkent(-1, 8, 30), requestId: null });
+    expect(await standsAs(reply.id)).toMatch(/^✅ Tasdiqlandi · .*08:30 da ketadi\.$/u);
+    // The morning's two places go to others before it.
+    for (const minute of [5, 10]) await replyElsewhere(tashkent(-1, 8, minute), 1, true);
+    await pump(tashkent(-1, 8, 29), tashkent(-1, 8, 35));
+    // Told at 08:30, when he can still write himself — not at the next one, where his card used to promise it.
+    expect(await standsAs(reply.id)).toBe(
+      '✖ Yuborilmadi — ketadigan vaqtigacha mijozning xabari 24 soatdan eski bo‘lib qolardi.',
+    );
+    await pump(tashkent(-1, 8, 35), tashkent(0, 9));
+    expect(bodies(), show()).toEqual([]);
+  });
+
+  it('Telegram says «wait 40 minutes» at 21:45: no hour until the night names one, and that one is kept', async () => {
+    telegramSays = () => {
+      telegramSays = null;
+      return new Error('420: FLOOD_WAIT_2400 (caused by messages.SendMessage)');
+    };
+    try {
+      const reply = await approvedAt(DRY, DRY_ANSWER, tashkent(-1, 19), tashkent(-1, 21, 45));
+      expect(reply.press).toMatchObject({ ok: true, sendAt: tashkent(-1, 21, 45) });
+      await pump(tashkent(-1, 21, 45), tashkent(-1, 21, 50));
+      expect(await standsAs(reply.id)).toBe('✅ Tasdiqlandi · navbatda — yuborish mumkin bo‘lishi bilan ketadi.');
+      await pump(tashkent(-1, 21, 50), tashkent(-1, 22, 40));
+      expect(await standsAs(reply.id)).toMatch(/^✅ Tasdiqlandi · .*08:30 da ketadi\.$/u);
+      expect(bodies(), show()).toEqual([]);
+      await pump(tashkent(-1, 22, 40), tashkent(0, 8, 45));
+      expect(bodies(), show()).toEqual([DRY_ANSWER]);
+      expect(wentOut[0]!.at.getTime()).toBeGreaterThanOrEqual(tashkent(0, 8, 30).getTime());
+    } finally {
+      // The wait is the ACCOUNT's, and its hour is ahead of every clock the other stories stand on.
+      await db.delete(tgAccountFloods).where(eq(tgAccountFloods.accountId, accountId));
+      await db.update(tgAccountGuard).set({ floodUntil: null }).where(eq(tgAccountGuard.accountId, accountId));
+    }
+  });
+
+  it('an hour whose places are spent: the card names none of the minutes the pump looks again at', async () => {
+    await setCaps({ hourCap: 2 });
+    for (const minute of [20, 50]) await replyElsewhere(tashkent(-1, 10, minute), 1, true);
+    const reply = await approvedAt(DRY, DRY_ANSWER, tashkent(-1, 10, 58), tashkent(-1, 11));
+    for (let minute = 1; minute <= 16; minute += 5) {
+      await pump(tashkent(-1, 11, minute - 1), tashkent(-1, 11, minute));
+      expect(await standsAs(reply.id), `11:${minute}`).toBe('✅ Tasdiqlandi · navbatda — yuborish mumkin bo‘lishi bilan ketadi.');
+    }
+    await pump(tashkent(-1, 11, 16), tashkent(-1, 11, 40));
+    expect(bodies(), show()).toEqual([DRY_ANSWER]);
+    expect(wentOut[0]!.at.getTime()).toBeGreaterThanOrEqual(tashkent(-1, 11, 20).getTime());
+  });
+
+  it('a reply held for the morning, and a newer one of the AI’s own that went that night: nobody hears that he answered himself', async () => {
+    const older = await approvedAt(DRY, DRY_ANSWER, tashkent(-1, 19), tashkent(-1, 22, 30));
+    expect(older.press).toMatchObject({ ok: true, sendAt: tashkent(0, 8, 30) });
+    // «??» asks nothing new, so the older reply still stands — and the customer, awake, is answered at once.
+    const fresh = `Kechirasiz ${TAG}, quruq yukni olamiz. Yukingiz necha kub?`;
+    const newer = await approvedAt('??', fresh, tashkent(-1, 23), tashkent(-1, 23, 2));
+    expect(newer.press).toMatchObject({ ok: true, sendAt: tashkent(-1, 23, 2) });
+    await pump(tashkent(-1, 23, 2), tashkent(0, 9));
+    expect(bodies(), show()).toEqual([fresh]);
+    expect(await standsAs(older.id)).toBe('✖ Yuborilmadi — mijozga AI orqali yangiroq javob ketdi.');
+  });
+});
+
+describe('his answer does not wait behind the sentence it makes useless (the third check of the queue, 4)', () => {
+  let caps: Awaited<ReturnType<typeof readSendCaps>>;
+  beforeEach(async () => {
+    caps = await readSendCaps();
+    // As he runs the AI: the sentence goes by itself, and so does what is written from his answer.
+    await db.update(agentAutoConfig).set({ armedAt: tashkent(-2, 7), armedBy: ownerId }).where(eq(agentAutoConfig.id, 1));
+    vi.useFakeTimers({ toFake: ['Date'], now: tashkent(-1, 11) });
+  });
+  afterEach(async () => {
+    vi.useRealTimers();
+    await __restoreSendCaps(caps);
+  });
+
+  /** An hour with two places, both taken a few minutes ago — the next is free at 11:20, the one after it at 11:50. */
+  async function fullHour(dayCap?: number) {
+    await db.update(agentSendCaps).set({ hourCap: 2, ...(dayCap ? { dayCap } : {}) }).where(eq(agentSendCaps.id, 1));
+    for (const minute of [20, 50]) await replyElsewhere(tashkent(-1, 10, minute), 1, true);
+  }
+  /** The customer asks at `at` and the AI asks the person; the sentence stands in the queue, on the story's own clock. */
+  async function asksAt(at: Date, line?: string, question?: string) {
+    vi.setSystemTime(at);
+    await asks({ at, line, question });
+    await onClock(at);
+  }
+
+  it('the hour is full and the answer comes before the sentence left: the freed place is the answer’s', async () => {
+    await fullHour();
+    await asksAt(tashkent(-1, 11));
+    await pump(tashkent(-1, 11), tashkent(-1, 11, 6));
+    expect(bodies(), 'the sentence waits for a place').toEqual([]);
+    vi.setSystemTime(tashkent(-1, 11, 6));
+    await answerRelayed((await onlyCase()).id, NO, RELAY, tashkent(-1, 11, 6));
+    await pump(tashkent(-1, 11, 6), tashkent(-1, 14));
+    // «…aniqlashtiryapman» at 11:21 and the answer at 11:51 is what he used to read.
+    expect(bodies(), show()).toEqual([RELAY]);
+    expect(wentOut[0]!.at.getTime(), show()).toBeLessThan(tashkent(-1, 11, 30).getTime());
+  });
+
+  it.each([
+    ['that nobody has answered', false, 'Mijozga kutish xabari yuborildi.'],
+    ['whose own answer is not written yet', true, 'Javob olindi — AI mijozga javob yozadi.'],
+  ])('…but the sentence stays while it speaks for another question, one %s', async (_name, answered, says) => {
+    // The day has a place for the answer or for the sentence riding it, not both: the sentence keeps a row of its own.
+    await fullHour(3);
+    await asksAt(tashkent(-1, 11));
+    const first = (await onlyCase()).id;
+    await asksAt(tashkent(-1, 11, 2), DRY, 'Quruq yuk olib kelamizmi?');
+    const other = (await chatCases()).find((c) => c.id !== first)!.id;
+    vi.setSystemTime(tashkent(-1, 11, 6));
+    if (answered) await answers(other, 'Ha, olamiz');
+    const relay = await answerRelayed(first, NO, RELAY, tashkent(-1, 11, 6));
+    await db.update(agentSendCaps).set({ dayCap: 100 }).where(eq(agentSendCaps.id, 1));
+    await approves(relay);
+    await pump(tashkent(-1, 11, 6), tashkent(-1, 14));
+    expect([...bodies()].sort(), show()).toEqual([RELAY, SENTENCE].sort());
+    expect([(await caseRow(other)).status, await statusLine(other)]).toEqual([answered ? 'answered' : 'open', expect.stringContaining(says)]);
+  });
+
+  it('…and under an answer held to the morning: a customer who writes at night is told', async () => {
+    await asksAt(tashkent(-2, 21, 50));
+    // The listener was down since; the answer comes past midnight, more than two hours after the customer's line.
+    vi.setSystemTime(tashkent(-1, 0, 10));
+    const relay = await relays(await answers((await onlyCase()).id, NO), RELAY, { now: () => tashkent(-1, 0, 10) });
+    expect(relay, j(relay)).toMatchObject({ outcome: 'draft' });
+    for (const r of await db.select({ id: agentOutbox.id }).from(agentOutbox).where(eq(agentOutbox.managerUserId, ownerId))) onTheirClock.add(r.id);
+    expect(await standsAs((relay as { draftId: string }).draftId)).toMatch(/✅ Tasdiqlandi · .*08:30 da ketadi\./u);
+    await inbound('?', tashkent(-1, 0, 16));
+    await pump(tashkent(-1, 0, 20), tashkent(-1, 0, 30));
+    expect(bodies(), show()).toEqual([SENTENCE]);
+    await pump(tashkent(-1, 0, 30), tashkent(-1, 8, 45));
+    expect(bodies(), show()).toEqual([SENTENCE, RELAY]);
+  });
+});
+
 describe('a customer who answers our first message seconds after the second (review SEND-6)', () => {
   const TWO = [`Assalomu alaykum ${TAG}! Ha, olib kelamiz.`, 'Yukingiz necha kub va necha kg?'];
 
   /** Our reply in `parts`, his typing seen `typing` ms after our last message, his answer `after` ms after it. */
   async function answersAfter(replies: string[], typing: number | null, after: number) {
     const first = await inbound(`Yukim bor, olib kelasizlarmi ${TAG}?`, plus(T0, 59 * SEC));
-    await handleInbound(
-      { managerUserId: ownerId, peerId: String(PEER), anchorTgMessageId: String(first), origin: 'live' },
-      { callModel: scripted([compose('', { reply_parts: replies })]), now: () => T0 },
+    await inItsHour(T0, () =>
+      handleInbound(
+        { managerUserId: ownerId, peerId: String(PEER), anchorTgMessageId: String(first), origin: 'live' },
+        { callModel: scripted([compose('', { reply_parts: replies })]), now: () => T0 },
+      ),
     );
     await onClock(T0);
     await pump(plus(T0, SEC), plus(T0, MIN));
@@ -1121,9 +1665,12 @@ describe('a customer who answers our first message seconds after the second (rev
         });
     }
     const line = await inbound('5 kub, 800 kg kiyim', plus(last, after + MIN));
-    return handleInbound(
-      { managerUserId: ownerId, peerId: String(PEER), anchorTgMessageId: String(line), origin: 'live' },
-      { callModel: scripted([compose(`Rahmat ${TAG}, yozib oldim. Yuk qayerdan ketadi?`)]), now: () => plus(last, after + 25 * SEC) },
+    const read = plus(last, after + 25 * SEC);
+    return inItsHour(read, () =>
+      handleInbound(
+        { managerUserId: ownerId, peerId: String(PEER), anchorTgMessageId: String(line), origin: 'live' },
+        { callModel: scripted([compose(`Rahmat ${TAG}, yozib oldim. Yuk qayerdan ketadi?`)]), now: () => read },
+      ),
     );
   }
 
@@ -1202,7 +1749,7 @@ describe('small counts (review of the fixes, SEND)', () => {
 
   it.each([
     ['the evening’s day is spent: it leaves in the morning, and goes', 1, 0, { ok: true }],
-    ['the morning’s day is spent by replies already held for it: refused at the press', 0, 1, { ok: false, code: 'budget_spent' }],
+    ['the morning’s day is spent by replies already held for it: refused at the press', 0, 1, { ok: false, code: 'budget_spent_then' }],
   ])('a ✅ at 23:00 asks the day the reply leaves in — %s', async (_which, sentThatDay, heldForMorning, answer) => {
     const before = await readSendCaps();
     try {

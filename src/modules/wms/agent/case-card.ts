@@ -18,7 +18,7 @@ import { chatForm, chatIdentity, identityLabel, mediaOf, type ChatMessage } from
 import { HOLDING_REFUSAL_WORDS, liveHolding, type HoldingRefusal } from './holding';
 import { MASKED_PRICE, maskMoney } from './numbers';
 import { OUTBOX_UNSETTLED, partKindSql, partNoSql } from './outbox-parts';
-import { personWroteSql } from './person-wrote';
+import { personLinesSince, personWroteSql, type PersonLine } from './person-wrote';
 import { MEDIA_WORD, clipName } from './prompt';
 import { PURGED_CARD_TEXT, editAgentCopies, type AgentCopy } from './purge';
 import { cardReaders, cardRecipients, seatSpeakers } from './speakers';
@@ -80,6 +80,30 @@ export const CASE_AGAIN_LINE = '🔁 AI yozgan javob mijozga to‘liq yetib borm
 /** Over because a person wrote to the customer himself — nobody pressed 🙋, and the 🙋 line would say somebody had. */
 export const CASE_BY_HAND_LINE = '✍️ Mijozga xodimning o‘zi yozdi — bu savolga AI javob yozmaydi.';
 
+/**
+ * …and under it his own lines, and what is left when they answer nothing. ANY line of a person's closes the question —
+ * «👍» and «hozir» as well as the answer — and only a reader can tell which it was: the machine closes what it asked,
+ * shows him the words it closed over, and says whose turn it is.
+ */
+export const CASE_BY_HAND_ADVICE = 'Bu javob bo‘lmasa, mijozga o‘zingiz yozing.';
+
+/** His newest lines, and how much of each: a card is read in a notification, not a transcript. */
+const HAND_LINES = 3;
+const HAND_CHARS = 200;
+
+/**
+ * What a colleague sent that has no words. `MEDIA_WORD` speaks to the model about the CUSTOMER's («eshitilmagan»); a
+ * sticker is stored with no file at all, and a photo's file may land seconds after its message — so a medium with no
+ * file to name is called what it may be.
+ */
+const HAND_MEDIA: Record<string, string> = {
+  photo: 'rasm',
+  voice: 'ovozli xabar',
+  audio: 'audio',
+  document: 'fayl',
+  other: 'stiker, rasm yoki video',
+};
+
 export function caseToldLine(told: CaseTold): string | null {
   if (told === null) return null;
   if (told.ok) {
@@ -138,17 +162,33 @@ export interface CaseCardInput {
   next: { climbsInMin: number } | 'climbed' | null;
   told: CaseTold;
   quotes: readonly CaseQuote[];
+  /** What a person wrote to the customer by hand, oldest first — printed on a card closed over it (`by_hand`). */
+  hand?: readonly CaseQuote[];
   /** The reader's own link to the chat's thread page — absolute, or null. */
   link: string | null;
 }
 
 /** One quoted line as the model read it (`chatForm`), money masked, on one line — media in the prompt's own words. */
 export function quoteLine(q: CaseQuote): string {
+  return printedLine(q, MEDIA_WORD);
+}
+
+function printedLine(q: CaseQuote, words: Record<string, string>): string {
   const name = q.fileName && q.media === 'document' ? `: ${clipName(q.fileName)}` : '';
-  const media = q.media ? `[${MEDIA_WORD[q.media] ?? 'media'}${name}]` : '';
+  const media = q.media ? `[${words[q.media] ?? 'media'}${name}]` : '';
   const body = maskMoney(chatForm(q.body), MASKED_PRICE).replace(/\s*\n\s*/gu, ' ').trim();
   const text = [media, body].filter((s) => s !== '').join(' ');
   return `│ ${text === '' ? '—' : text}`;
+}
+
+/**
+ * Pure: what a person wrote by hand, as a card or a notice prints it — the newest lines, money masked like the
+ * customer's (the card needs no sight, see the head of this file) and masked BEFORE the cut, or half a price would pass
+ * for a number. A reply on its way from the CRM and its stored copy stand side by side for a moment: one line.
+ */
+export function handLines(hand: readonly CaseQuote[]): string[] {
+  const lines = hand.map((h) => clipText(printedLine(h, HAND_MEDIA), HAND_CHARS)).filter((l, i, all) => l !== all[i - 1]);
+  return lines.length > HAND_LINES ? [`│ ${CUT_MARK}`, ...lines.slice(-HAND_LINES)] : lines;
 }
 
 /** What happens when nobody answers — `CASE_WEEK_MS`' own end said in both (cases `expireUnansweredCases`). */
@@ -168,7 +208,7 @@ export function caseCardText(c: CaseCardInput): string {
   } else if (c.status === 'answered' && c.story === 'again') {
     head.push(CASE_AGAIN_LINE);
   } else if (c.status === 'closed' && c.story === 'by_hand') {
-    head.push(CASE_BY_HAND_LINE);
+    head.push(CASE_BY_HAND_LINE, ...handLines(c.hand ?? []), CASE_BY_HAND_ADVICE);
   } else {
     head.push(CASE_STATUS_LINES[c.status]);
   }
@@ -213,6 +253,8 @@ export interface CaseFacts {
   /** The chat's CURRENT name (`identityLabel`) — a lead won into a code since the question reads as the code. */
   label: string;
   quotes: CaseQuote[];
+  /** What a person wrote to him by hand since — read for a case closed over it (`by_hand`), empty for every other. */
+  hand: CaseQuote[];
   clientId: string | null;
   leadId: string | null;
   leadOwnerId: string | null;
@@ -220,6 +262,54 @@ export interface CaseFacts {
 
 /** The cited lines one case may print — the tool's own cap (acts.ts `CITED_MAX`). */
 const QUOTES_MAX = 20;
+
+interface FileOfLine {
+  contentType: string | null;
+  fileName: string | null;
+}
+
+/** Each stored message's first file — what its medium is named by. */
+async function firstFiles(messageIds: readonly string[]): Promise<Map<string, FileOfLine>> {
+  const first = new Map<string, FileOfLine>();
+  if (messageIds.length === 0) return first;
+  const files = await db
+    .select({ entityId: attachments.entityId, contentType: attachments.contentType, fileName: attachments.fileName })
+    .from(attachments)
+    .where(and(eq(attachments.entityType, 'tg_message'), inArray(attachments.entityId, [...messageIds])))
+    .orderBy(asc(attachments.createdAt));
+  for (const f of files) if (!first.has(f.entityId)) first.set(f.entityId, f);
+  return first;
+}
+
+function quoteOf(body: string, hasMedia: boolean, file: FileOfLine | null): CaseQuote {
+  return {
+    body,
+    media: hasMedia ? (mediaOf(file?.contentType ?? null, file?.fileName ?? null) ?? 'other') : null,
+    fileName: file?.fileName ?? null,
+  };
+}
+
+/** What a person wrote to the customer by hand since he asked — one line more than is printed, so the cut can be said. */
+async function handOf(row: typeof agentCases.$inferSelect): Promise<CaseQuote[]> {
+  const lines = await personLinesSince(
+    { managerUserId: row.managerUserId, peerId: row.peerId, tgMessageId: row.anchorTgMessageId, at: row.askedAt },
+    HAND_LINES + 1,
+    db,
+  );
+  const files = await firstFiles(lines.flatMap((l) => (l.hasMedia && l.messageId ? [l.messageId] : [])));
+  // A CRM reply on its way has no message yet: its file is the queue's own.
+  const leaving = lines.flatMap((l) => (l.attachmentId ? [l.attachmentId] : []));
+  const queued =
+    leaving.length === 0
+      ? []
+      : await db
+          .select({ id: attachments.id, contentType: attachments.contentType, fileName: attachments.fileName })
+          .from(attachments)
+          .where(inArray(attachments.id, leaving));
+  const fileOf = (l: PersonLine): FileOfLine | null =>
+    (l.messageId ? files.get(l.messageId) : queued.find((f) => f.id === l.attachmentId)) ?? null;
+  return lines.map((l) => quoteOf(l.body, l.hasMedia, fileOf(l)));
+}
 
 function citedIdsOf(input: unknown): string[] {
   if (typeof input !== 'object' || input === null) return [];
@@ -288,24 +378,8 @@ export async function readCaseFacts(caseId: string): Promise<CaseFacts | null> {
   let msgs = cited.length > 0 ? await pick(and(inArray(tgMessages.id, cited))) : [];
   if (msgs.length === 0) msgs = await pick(and(eq(tgMessages.tgMessageId, row.anchorTgMessageId)));
 
-  const withMedia = msgs.filter((m) => m.hasMedia).map((m) => m.id);
-  const firstFile = new Map<string, { contentType: string | null; fileName: string | null }>();
-  if (withMedia.length > 0) {
-    const files = await db
-      .select({ entityId: attachments.entityId, contentType: attachments.contentType, fileName: attachments.fileName })
-      .from(attachments)
-      .where(and(eq(attachments.entityType, 'tg_message'), inArray(attachments.entityId, withMedia)))
-      .orderBy(asc(attachments.createdAt));
-    for (const f of files) if (!firstFile.has(f.entityId)) firstFile.set(f.entityId, f);
-  }
-  const quotes: CaseQuote[] = msgs.map((m) => {
-    const file = firstFile.get(m.id) ?? null;
-    return {
-      body: m.body ?? '',
-      media: m.hasMedia ? (mediaOf(file?.contentType ?? null, file?.fileName ?? null) ?? 'other') : null,
-      fileName: file?.fileName ?? null,
-    };
-  });
+  const files = await firstFiles(msgs.filter((m) => m.hasMedia).map((m) => m.id));
+  const quotes = msgs.map((m) => quoteOf(m.body ?? '', m.hasMedia, files.get(m.id) ?? null));
 
   const identity = await chatIdentity(managerUserId, row.peerId);
   const leadOwnerId =
@@ -327,6 +401,7 @@ export async function readCaseFacts(caseId: string): Promise<CaseFacts | null> {
     told: toldFrom({ refusal: row.toldRefusal, draftStatus: read.draftStatus, alone: read.alone === true, rowStatus: read.rowStatus }),
     label: identityLabel(identity),
     quotes,
+    hand: read.byHand ? await handOf(row) : [],
     clientId: identity.clientId,
     leadId: identity.leadId,
     leadOwnerId,
@@ -385,6 +460,7 @@ export async function drawCaseCard(readerId: string, facts: CaseFacts, opts: { d
     next: facts.status === 'open' && !opts.deputy ? await caseNextFor(facts) : null,
     told: facts.told,
     quotes: facts.quotes,
+    hand: facts.hand,
     link,
   });
   return {

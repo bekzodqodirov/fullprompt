@@ -48,6 +48,7 @@ import {
   recoverAgentInFlight,
   sendFactsFor,
 } from '@/modules/wms/agent/outbox-store';
+import { AGENT_LIMITS } from '@/modules/wms/agent/limits';
 import { insertTurnRows, releaseNextPart } from '@/modules/wms/agent/outbox-parts';
 import { agentSendVerdict, verdictOutcome, type AgentOutboxRow, type StepOutcome } from '@/modules/wms/agent/send-step';
 import { agentTelegramNotice, type AlarmAccount } from '@/modules/wms/crm/account-alarm';
@@ -567,7 +568,14 @@ describe('the facts a send is decided from', () => {
       // The ✅ door (and the page) count the same day against the same number.
       expect((await sendsToday(own.userId, started, now, (await readSendCaps()).dayCap)).ceiling).toBe(150);
       // At the step: the 21st send of the hour goes under his 30, the 30th waits; the constant would have held both.
-      const live = { ...speaking(typed, own.userId), lastAccountSendAt: null, lastChatSendAt: null };
+      // (A week's clock: under a day's, a run after midnight finds the full day's morning too far for the line — another
+      // rule's answer, send-step `hold`, and not the caps'.)
+      const live = {
+        ...speaking(typed, own.userId),
+        lastAccountSendAt: null,
+        lastChatSendAt: null,
+        anchorMaxAgeMs: AGENT_LIMITS.calcAnswerMaxAgeMs,
+      };
       expect(agentSendVerdict(row, { ...live, sentLastHour: 20 })).toEqual({ ok: true });
       expect(agentSendVerdict(row, { ...live, sentLastHour: 30 })).toMatchObject({ final: false, reason: 'hour_cap' });
       expect(agentSendVerdict(row, { ...live, sentToday: 100 })).toEqual({ ok: true });
@@ -1156,7 +1164,7 @@ describe('the send path’s review fixes', () => {
 
 
 
-  it('a day cap or a flood wait that holds the reply past the minute says when it goes — never «yuborilmoqda…» all night (cards review)', async () => {
+  it('a day cap that holds the reply past the minute says when it goes, a flood wait that it waits its turn — never «yuborilmoqda…» all night (cards review), and no hour nobody can keep (third check, 6)', async () => {
     for (const [reason, kind] of [
       ['day_cap', 'wait'],
       ['chat_day_cap', 'wait'],
@@ -1186,7 +1194,13 @@ describe('the send path’s review fixes', () => {
         .where(and(eq(notifications.userId, own.userId), eq(notifications.type, 'AgentDraft')));
       const text = String((card!.payload as { text?: unknown }).text);
       const held = (await agentRowById(row.id))!.nextStepAt;
-      expect(text, reason).toContain(`${tashkentStamp(held)} da ketadi`);
+      if (reason === 'day_cap' || reason === 'chat_day_cap') {
+        expect(text, reason).toContain(`${tashkentStamp(held)} da ketadi`);
+      } else {
+        // «22:25 da ketadi» went at 08:30: when Telegram lets go, the night may have come, or the hour be full.
+        expect(text, reason).toContain('✅ Tasdiqlandi · navbatda');
+        expect(text, reason).not.toMatch(/\d\d:\d\d/u);
+      }
       expect(text, reason).not.toContain('yuborilmoqda');
     }
     // A short wait stays «yuborilmoqda…»: the slot's retry is seconds, and no card is touched for it.

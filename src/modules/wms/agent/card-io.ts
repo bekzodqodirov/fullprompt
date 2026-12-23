@@ -20,7 +20,7 @@ import { systemCardLine, systemGlossUz } from './system-reply';
 import type { ComposedAction, DraftPolicyJson } from './types';
 import { cancellable, CANCELLED_BY_HOLDER } from './web-thread';
 import { openCalcCapFor } from '../../platform/settings/calc-cap';
-import { outboxTurnRowFor } from './outbox-parts';
+import { outboxTurnRowFor, promisedHour } from './outbox-parts';
 import { MASKED_PRICE, maskMoney } from './numbers';
 import { digestTells, editHidesPrice, NO_KEY_LINE, priceWordsFor } from './seat-cards';
 import type { PolicyHit } from './policy';
@@ -159,6 +159,9 @@ export const CANCEL_WORDS: Record<string, string> = {
   anchor_edited: 'mijoz xabarini o‘zgartirdi',
   anchor_superseded: 'mijoz yangi savol yozdi',
   human_replied: "o'zingiz javob berdingiz",
+  // A newer reply of the agent's own went after the line this one answers (send-step `ownSent`) — written by the machine
+  // or by a person's ✏️, it left as the AI's: nobody typed in the chat, and nobody is told that he did.
+  agent_replied: 'mijozga AI orqali yangiroq javob ketdi',
   anchor_too_old: "xabar 24 soatdan eski",
   approval_too_old: 'tasdiq 6 soatdan eski',
   never_wrote: 'mijoz bu akkauntga yozmagan',
@@ -499,9 +502,7 @@ function statusLine(d: DraftRow, o: OutboxRow | null, opts: CardRenderOptions, s
       switch (o.status) {
         case 'agent':
         case 'sending':
-          return o.nextStepAt.getTime() > Date.now() + 60_000
-            ? `✅ Tasdiqlandi · ${hhmm(o.nextStepAt)} da ketadi.`
-            : '✅ Tasdiqlandi · yuborilmoqda…';
+          return `✅ Tasdiqlandi · ${waitingWords(o)}`;
         case 'sent':
           return `✅ Yuborildi ${o.sentAt ? hhmm(o.sentAt) : ''}.`;
         case 'failed':
@@ -517,7 +518,6 @@ function statusLine(d: DraftRow, o: OutboxRow | null, opts: CardRenderOptions, s
   return null;
 }
 
-/** Why a reply's row was cancelled or expired, in his words. */
 /** Whose words the AI wrote this reply from — his answer to its question, or a lesson — while the words are still its own. */
 function writtenFromLine(d: DraftRow, opts: CardRenderOptions): string | null {
   const { fromLesson, fromAnswer } = (d.policy ?? {}) as Partial<DraftPolicyJson>;
@@ -547,10 +547,25 @@ function staleWords(d: DraftRow, opts: CardRenderOptions): string | undefined {
   return STALE_WORDS[code as keyof typeof STALE_WORDS];
 }
 
+/**
+ * Where an approved reply that has not gone stands: on its way, promised for an hour, or waiting its turn. The hour is
+ * the promise's own (outbox-parts `promisedHour`), never the next look of a wait that ends when it ends — Telegram's
+ * «wait 40 minutes» at 21:45 read «22:25 da ketadi» and went at 08:30, and a full hour's card named a new time every
+ * five minutes (the third check, 6). Which of the two waits it is the row does not say, so the words are true of both.
+ */
+function waitingWords(o: OutboxRow): string {
+  if (o.nextStepAt.getTime() <= Date.now() + 60_000) return 'yuborilmoqda…';
+  const at = promisedHour(o);
+  return at ? `${hhmm(at)} da ketadi.` : 'navbatda — yuborish mumkin bo‘lishi bilan ketadi.';
+}
+
+/** Why a reply's row was cancelled or expired, in his words. */
 function cancelWords(d: DraftRow, o: OutboxRow, opts: CardRenderOptions): string {
   const why = (o.lastError ?? '').split(':')[0]!.trim();
   // «Too old» in the age THIS draft's clock kept (SPEC-P2-v2 K2): a week for his 💵, never «24 soat» about it.
   if (why === 'anchor_too_old') return `xabar ${anchorAgeWords(anchorMaxAgeMsFor(d))} eski`;
+  // …and one the pump would have held past that age (send-step `hold`): cut at the hold, hours before it would be old.
+  if (why === 'too_old_by_then') return `ketadigan vaqtigacha mijozning xabari ${anchorAgeWords(anchorMaxAgeMsFor(d))} eski bo‘lib qolardi`;
   // What a person did, told by who did it (review OWN-1): the take-back's audit row names him; the rest name nobody.
   const doer = doerFor(why === CANCELLED_BY_HOLDER ? opts.takenBackBy : null, opts.reader);
   const told = CANCEL_WORDS_OF[why];
@@ -576,9 +591,7 @@ function turnLine(d: DraftRow, o: OutboxRow, went: number, of: number, opts: Car
     case 'unknown':
       return `❓ ${count} · ${part}-xabar yuborildimi — noma’lum. Telegramda tekshiring, qayta yuborilmaydi.`;
     default:
-      return o.nextStepAt.getTime() > Date.now() + 60_000
-        ? `✅ Tasdiqlandi · ${count}, qolgani ${hhmm(o.nextStepAt)} da ketadi.`
-        : `✅ Tasdiqlandi · ${count}, qolgani yuborilmoqda…`;
+      return `✅ Tasdiqlandi · ${count}, qolgani ${waitingWords(o)}`;
   }
 }
 

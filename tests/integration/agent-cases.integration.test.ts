@@ -105,6 +105,7 @@ import { cancelAgentReply } from '@/modules/wms/agent/web-thread';
 import { isNudge } from '@/modules/wms/agent/worthy';
 import { stampAgentPump } from '@/modules/wms/crm/account-guard';
 import { tgErrorKind } from '@/modules/wms/crm/telegram-guard';
+import { inItsHour } from '../fixtures/story-clock';
 
 const SUFFIX = String(Date.now()).slice(-6);
 const PEER = BigInt(`87${SUFFIX}`);
@@ -228,9 +229,11 @@ async function asks(opts: { reply?: string; line?: string; at?: Date; question?:
     { name: 'ask_owner', input: { question: opts.question ?? Q, cited_message_refs: ['#1'] } },
     opts.reply ? compose(opts.reply) : compose('', { reply_needed: false, reply_parts: [] }),
   ];
-  const out = await handleInbound(
-    { managerUserId: ownerId, peerId: String(PEER), anchorTgMessageId: String(anchor), origin: 'live' },
-    { callModel: scripted(steps), now: () => at },
+  const out = await inItsHour(at, () =>
+    handleInbound(
+      { managerUserId: ownerId, peerId: String(PEER), anchorTgMessageId: String(anchor), origin: 'live' },
+      { callModel: scripted(steps), now: () => at },
+    ),
   );
   return { anchor, out };
 }
@@ -915,7 +918,7 @@ describe('the sentence is owed once — and never after a person has answered', 
       await db.insert(tgMessages).values({ clientId, managerUserId: ownerId, peerId: PEER, tgMessageId: msgSeq, direction: 'out', body: RELAY, sentAt: plus(at, 2_000) });
       await pump(plus(at, 3_000), plus(at, 60_000));
       const [cut] = await db.select().from(agentOutbox).where(eq(agentOutbox.draftId, asked.holdingDraftId!));
-      expect(cut).toMatchObject({ status: 'cancelled', lastError: 'human_replied' });
+      expect(cut).toMatchObject({ status: 'cancelled', lastError: 'agent_replied' });
 
       wentOut.length = 0;
       const later = plus(at, 3 * MIN);

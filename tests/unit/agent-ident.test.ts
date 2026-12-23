@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { NIGHT_SILENT_TYPES, sendsSilently } from '@/modules/platform/notifications/night';
 import { UNMUTABLE_TYPES } from '@/modules/platform/notifications/mutes';
-import { AgentWaitingBubble } from '@/components/agent-waiting-bubble';
+import { AgentWaitingBubble, agentWaitingText } from '@/components/agent-waiting-bubble';
 import { renderDraftCard, type DraftRow } from '@/modules/wms/agent/card-io';
 import { OPEN_CALC_CAP_PEOPLE } from '@/modules/platform/settings/calc-cap';
 import { ownerQuestionReminderText } from '@/modules/wms/agent/jobs';
@@ -132,6 +132,32 @@ describe('the waiting bubble keeps its label readable at 360 px (K34)', () => {
   it('the page’s cap hint says what it counts — every run, and what 0 does', () => {
     const uz = JSON.parse(readFileSync('messages/uz.json', 'utf8')) as { agentAi: Record<string, string> };
     expect(uz.agentAi.numDraftsHint).toBe('AI kuniga necha marta ishga tushadi (0 — umuman ishlamaydi).');
+  });
+});
+
+describe('the thread names the hour a waiting reply was promised — and no other (the third check, 6)', () => {
+  const LOCALES = ['ru', 'uz', 'en', 'zh-CN'] as const;
+  const crm = (locale: string) =>
+    (JSON.parse(readFileSync(`messages/${locale}.json`, 'utf8')) as { crm: Record<string, string> }).crm;
+  /** The bundle's own words, as next-intl fills them. */
+  const says = (locale: string) => (key: string, values?: Record<string, string>) =>
+    (crm(locale)[key] ?? `MISSING ${key}`).replace('{time}', values?.time ?? '');
+  const now = tk('2026-10-24T21:45');
+
+  it('held to 08:30: the hour; Telegram’s «wait 40 minutes»: no hour in any language; due now: being sent', () => {
+    const held = { nextStepAt: tk('2026-10-25T08:30'), promised: true };
+    const flooded = { nextStepAt: tk('2026-10-24T22:25'), promised: false };
+    const due = { nextStepAt: tk('2026-10-24T21:45'), promised: false };
+    expect(agentWaitingText(held, says('uz'), now)).toBe('🤖 25.10 08:30 da ketadi');
+    expect(agentWaitingText(flooded, says('uz'), now)).toBe('🤖 Navbatda — yuborish mumkin bo‘lishi bilan ketadi');
+    for (const locale of LOCALES) {
+      expect(agentWaitingText(held, says(locale), now), locale).toContain('08:30');
+      const said = agentWaitingText(flooded, says(locale), now);
+      expect(said, locale).not.toMatch(/MISSING|\d/u);
+      // …and it is not «being sent»: nothing leaves for the next forty minutes.
+      expect(said, locale).not.toBe(crm(locale).agentSending);
+      expect(agentWaitingText(due, says(locale), now), locale).toBe(crm(locale).agentSending);
+    }
   });
 });
 

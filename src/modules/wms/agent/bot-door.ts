@@ -173,6 +173,11 @@ export const DECIDE_WORDS: Record<DecideRefusal, string> = {
   superseded: 'Mijoz yana yozdi — yangi qoralama tayyorlanadi.',
   taken_over: 'Mijozga shu akkauntdan allaqachon odam javob bergan.',
   budget_spent: "Bugungi AI yuborish chegarasi tugadi — matnni nusxalab o'zingiz yuboring.",
+  // The two of a reply the night (or a lead's playbook) would hold to another day (the third check of the queue, 3, 8).
+  budget_spent_then:
+    'Javob bugun emas, keyinroq ketardi — o‘sha kunning AI yuborish chegarasida unga joy yo‘q. Matnni nusxalab o‘zingiz yuboring.',
+  too_old_by_then:
+    'Javob endi ertalab ketardi, unga qadar mijozning xabari juda eskiradi — navbatga qo‘yilmadi. Matnni nusxalab mijozga o‘zingiz yozing.',
   calc_not_queued: 'Hisoblatish navbatga tushmadi — javob yuborilmadi (sababi kartada).',
   calc_in_flight: '⏳ Hisoblatish hozir navbatga qo‘yilmoqda — bir daqiqadan keyin kartani qarang.',
   identity_changed: "Chat endi boshqa mijozga bog'langan (yoki hech kimga) — bu javob ketmaydi.",
@@ -232,6 +237,14 @@ export const SUPERSEDED_WORDS: Record<SupersededDetail, string> = {
   edited_no_draft: 'Mijoz xabarini tahrirladi — bu javob ketmaydi. Unga o‘zingiz javob bering.',
   edited_capped: 'Mijoz xabarini tahrirladi — bu javob ketmaydi. Bugungi AI chegarasi tugagan, yangi qoralama bo‘lmaydi — unga o‘zingiz javob bering.',
   answered: 'Mijozning so‘nggi xabariga javob allaqachon tasdiqlangan — bu javob ketmaydi.',
+};
+
+/** A ✅ refused for good, though the text is right: he sends it himself — its toast, and the text comes under the words. */
+const BY_HAND_TOASTS: Partial<Record<DecideRefusal, string>> = {
+  budget_spent: '⛔ Chegara tugadi',
+  budget_spent_then: '⛔ Chegara tugadi',
+  too_old_by_then: '⛔ Javob yuborilmadi',
+  sending_disabled: '⛔ Yuborish o‘chirilgan',
 };
 
 /** A ✅ refusal that RETIRED the draft (or found it gone): the edit armed for it is over. */
@@ -391,10 +404,9 @@ export async function agentPress(staffId: string, op: AgentOp, id: string, diges
     case 's': {
       const r = await decideDraft(actor, id, 'send', { digest: digest ?? null }, ctx);
       if (!r.ok) {
-        // Both refusals leave him to send it himself — so the text comes with the words.
-        if (r.code === 'budget_spent' || r.code === 'sending_disabled') {
+        const toast = BY_HAND_TOASTS[r.code];
+        if (toast !== undefined) {
           const [d] = await db.select({ finalBody: agentDrafts.finalBody, proposedBody: agentDrafts.proposedBody }).from(agentDrafts).where(eq(agentDrafts.id, id));
-          const toast = r.code === 'budget_spent' ? '⛔ Chegara tugadi' : '⛔ Yuborish o‘chirilgan';
           // In the PRESSER's sight (law 4, stage 1b P3): the deputy who is the VED reads «(narx — suhbatda)» where a
           // client price stands — the text to send by hand is then the holder's, as the card he pressed already said.
           const text = d ? priceWordsFor(sight, joinedBody(d)) : '';

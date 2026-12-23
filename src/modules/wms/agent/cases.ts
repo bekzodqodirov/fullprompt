@@ -34,6 +34,7 @@ export type CaseKind = (typeof CASE_KINDS)[number];
  *     and goes once more, or he is told; `relayed` → `closed`, when a person has written there himself (`closeRelayedCase`);
  *   `open` | `answered` → `closed` — 🙋 took the chat (`closeCasesOfTakenChat`): a person speaks now;
  *   `open` → `closed` — a person of ours wrote to the customer himself after he asked (`closeCasesPersonAnswered`);
+ *     `answered` → `closed` — the same, where the answer could not go under that person's line (`closeAnsweredByHand`);
  *   `open` → `expired` — a week and nobody answered (`expireUnansweredCases`); `answered` → `expired` — the customer's
  *     last line outgrew the run's clock before a reply could be written (`expireAnsweredCase`).
  * `relayed` is «a reply was written from it», never «he has read it»: what became of that reply is read off the reply
@@ -188,9 +189,9 @@ export const caseLineWaitingOnSql = sql<string | null>`(
  * The line was written and DIED in the queue — cancelled, too old, refused by Telegram — with no other row of that
  * draft on its way (review SEND-4). Not when a PERSON took it back (`CANCELLED_BY_HOLDER`): he has seen the sentence
  * and said no to it. That is all `last_error` is asked for. «Somebody has answered him meanwhile» is asked of the chat
- * (`casePersonWroteSql`), because the reason the pump writes then, `human_replied`, is also what a row dies of when the
- * AI's own relay of ANOTHER question went out first — and there the sentence is still owed. A turn whose words he
- * replaced with ✏️ has no holding row at all, and is not this.
+ * (`casePersonWroteSql`) and never read off the reason: a line the AI's own relay of ANOTHER question went past dies of
+ * a name of its own (`agent_replied`) and is owed still, and a person can write after a row had died of anything. A turn
+ * whose words he replaced with ✏️ has no holding row at all, and is not this.
  */
 export const caseLineDiedSql = sql<boolean>`(EXISTS (
   SELECT 1 FROM agent_outbox o
@@ -725,6 +726,29 @@ export async function reopenAnsweredCase(caseId: string, answerMessageId: bigint
 }
 
 /**
+ * …and asked before the reopen: a person of ours has written to the customer since he asked, so the question an answer
+ * could not be carried for is SETTLED, not his again. Handed back it stood open until the next pass of
+ * `closeCasesPersonAnswered`, a second later — and the notice sent him to a ✍️ its card no longer had (the third check
+ * of the queue, 5). One statement, pinned like the reopen; false — nobody has written, or the case was decided since.
+ */
+export async function closeAnsweredByHand(caseId: string, answerMessageId: bigint, now: Date): Promise<boolean> {
+  const rows = await db
+    .update(agentCases)
+    .set({ status: 'closed', closedAt: now })
+    .where(
+      and(
+        eq(agentCases.id, caseId),
+        eq(agentCases.status, 'answered'),
+        eq(agentCases.answerMessageId, answerMessageId),
+        eq(agentCases.kind, 'question'),
+        casePersonWroteSql,
+      ),
+    )
+    .returning({ id: agentCases.id });
+  return rows.length > 0;
+}
+
+/**
  * An answered case whose reply can no longer be written — the customer's last line outgrew the run's clock (a day; the
  * week once the case's own holding line went) — ends `expired`, and he is told to write himself. Pinned like the reopen.
  */
@@ -892,4 +916,31 @@ export async function closeCasesPersonAnswered(
     )
     .returning({ id: agentCases.id });
   return rows.map((r) => r.id);
+}
+
+/**
+ * …and the questions of one chat a person's own line closed since `since`, whose asker had READ that we are finding out
+ * (`caseLineToldSql`), oldest first: what the pair hear of when he writes on and the AI keeps out of the chat
+ * (case-by-hand `sayStillAsked`). A question he was promised nothing about is not among them. With the line each was
+ * asked over — only what he writes AFTER it is writing on.
+ */
+export async function casesClosedByHand(
+  chat: { managerUserId: string; peerId: bigint },
+  since: Date,
+): Promise<{ id: string; anchorTgMessageId: bigint }[]> {
+  return db
+    .select({ id: agentCases.id, anchorTgMessageId: agentCases.anchorTgMessageId })
+    .from(agentCases)
+    .where(
+      and(
+        eq(agentCases.managerUserId, chat.managerUserId),
+        eq(agentCases.peerId, chat.peerId),
+        eq(agentCases.kind, 'question'),
+        eq(agentCases.status, 'closed'),
+        gte(agentCases.closedAt, since),
+        casePersonWroteSql,
+        caseLineToldSql,
+      ),
+    )
+    .orderBy(asc(agentCases.askedAt), asc(agentCases.id));
 }

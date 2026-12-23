@@ -1186,6 +1186,7 @@ const NAMED: Pins = {
     why: '${agentOutbox}.manager_user_id, .peer_id, .draft_id, .queued_at: the row the pump is about to take (#128-correct)',
   },
   'wms/agent/outbox-parts.ts::loneHoldingSql': { is: ['COLUMN'], why: '${agentOutbox}.draft_id: the outer row’s own draft — is it a line the code sent alone' },
+  'wms/agent/outbox-parts.ts::speaksForAnotherSql': { is: ['COLUMN'], why: '${agentOutbox}.draft_id: the outer row’s own draft — which other question its line speaks for' },
   'wms/agent/outbox-store.ts::badgesToRestore': { is: ['COLUMN'], why: '${agentOutbox}.manager_user_id inside the account-guard subquery (#128-correct)' },
   'wms/agent/purge.ts::PURGED_TABLES': { is: ['NAME'], why: 'the chat purge’s table list' },
   'wms/agent/web-thread.ts::cancelAgentReply': { is: ['NAME'], why: 'an audit row’s entity type' },
@@ -1227,7 +1228,7 @@ const RAW_READS: Pins = {
   'wms/agent/outbox-store.ts::chatFacts': { is: ['message', 'message', 'message', 'message', 'turn'], why: 'own sends, a person’s press, the caps (each per message); this turn’s own sends' },
   'wms/agent/outbox-store.ts::ownAverage': { is: ['message'], why: 'the pace of each own message' },
   'wms/agent/outbox-store.ts::blocksSince': { is: ['message'], why: 'each refused send' },
-  'wms/agent/person-wrote.ts::personWroteSql': { is: ['message'], why: 'is this stored message one of ours — per message' },
+  'wms/agent/person-wrote.ts::personLines': { is: ['message'], why: 'is this stored message one of ours — per message' },
   'wms/agent/record.ts::standingAviaQuestion': {
     is: ['turn', 'turn'],
     why: 'the draft that carries the flight’s question: any part of the reply a person approved went; the line its waiting parts answer',

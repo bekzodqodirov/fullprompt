@@ -1,10 +1,13 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { STAFF_TEXT_CAP } from '@/modules/platform/notifications/staff-html';
 import { AGENT_WAIT_TTL_MS } from '@/modules/platform/telegram/agent-bot';
 import { buttonsFor } from '@/modules/platform/telegram/staff-bot';
 import { EDIT_PROMPT, OWN_TEXT_PLACED, ownTextPlaced } from '@/modules/wms/agent/bot-door';
 import { agentCardText, BLOCK_REMEDY, cardDrawsSend, hitWords, lateNote, LATE_CARD_MS, POLICY_WORDS } from '@/modules/wms/agent/card';
 import { renderDraftCard, renderDraftCardFull, type DraftRow } from '@/modules/wms/agent/card-io';
+import { stillAskedText, writesOn } from '@/modules/wms/agent/case-by-hand';
+import { caseCardText, type CaseCardInput, type CaseQuote } from '@/modules/wms/agent/case-card';
 import { HUMAN_TAKEOVER_HOURS } from '@/modules/wms/agent/limits';
 import type { PolicyHit } from '@/modules/wms/agent/policy';
 import { pageDrawsSend } from '@/modules/wms/agent/web-page';
@@ -443,5 +446,197 @@ describe('the ✏️ prompt promises what the wait does (C4)', () => {
     expect(EDIT_PROMPT.startsWith('✏️')).toBe(true);
     expect(EDIT_PROMPT).toContain(`${AGENT_WAIT_TTL_MS / 60_000} daqiqa ichida`);
     expect(EDIT_PROMPT).toContain('mijozning chatiga emas');
+  });
+});
+
+describe('what becomes of an approved reply is said as it is (the third check: 3, 6, 7)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const approved = (over: Record<string, unknown> = {}) => row({ status: 'approved', ...over });
+  const outbox = (over: Record<string, unknown>) =>
+    ({ status: 'agent', lastError: null, releaseAt: null, nextStepAt: new Date(), sentAt: null, readDone: true, ...over }) as never;
+  /** The card's own status line — the hour, or its absence, is read there and not in the customer's quoted lines. */
+  const said = (d: DraftRow, o: never) => {
+    const line = renderDraftCard(d, o)
+      .split('\n')
+      .find((l) => /^(✅|✖|⚠️|❓) /u.test(l));
+    expect(line, 're-anchor: the card’s status line').toBeDefined();
+    return line!;
+  };
+  const at = (local: string) => vi.useFakeTimers({ toFake: ['Date'], now: tk(local) });
+
+  it('a hold that ends at a promised hour names it; Telegram’s own wait and a full hour name none (6)', () => {
+    at('2026-10-29T21:45');
+    // The night, a full day: `release_at` IS the hour the reply was promised for.
+    const morning = tk('2026-10-30T08:30');
+    expect(said(approved(), outbox({ releaseAt: morning, nextStepAt: morning }))).toBe('✅ Tasdiqlandi · 30.10 08:30 da ketadi.');
+
+    // «Wait 40 minutes» at 21:45 ends at 22:25 — inside the night, which holds the reply to 08:30: the card named an
+    // hour nobody could keep. A full hour is the same: a place frees when it frees.
+    const flood = said(approved(), outbox({ nextStepAt: tk('2026-10-29T22:25') }));
+    expect(flood).toBe('✅ Tasdiqlandi · navbatda — yuborish mumkin bo‘lishi bilan ketadi.');
+    // A second of it is still «on its way».
+    expect(said(approved(), outbox({ nextStepAt: new Date(tk('2026-10-29T21:45').getTime() + 40_000) }))).toBe('✅ Tasdiqlandi · yuborilmoqda…');
+  });
+
+  it('a promise already kept is not made again: held to 08:30, then waiting its turn at 08:41 (6)', () => {
+    at('2026-10-30T08:41');
+    const line = said(approved(), outbox({ releaseAt: tk('2026-10-30T08:30'), nextStepAt: tk('2026-10-30T08:46') }));
+    expect(line).toContain('navbatda');
+    expect(line).not.toMatch(/\d\d:\d\d/u);
+  });
+
+  it('a reply half gone says how far it got — and, waiting its turn, no hour for the rest (6)', () => {
+    at('2026-10-29T16:10');
+    const part = { partNo: 2, partsOf: 3, partsSent: 1 };
+    expect(said(approved(), outbox({ ...part, nextStepAt: tk('2026-10-29T16:15') }))).toBe(
+      '✅ Tasdiqlandi · 1/3 yuborildi, qolgani navbatda — yuborish mumkin bo‘lishi bilan ketadi.',
+    );
+    const morning = tk('2026-10-30T08:30');
+    expect(said(approved(), outbox({ ...part, releaseAt: morning, nextStepAt: morning }))).toBe('✅ Tasdiqlandi · 1/3 yuborildi, qolgani 30.10 08:30 da ketadi.');
+  });
+
+  it('ended by the AI’s own newer reply: nobody is told «o‘zingiz javob berdingiz» (7)', () => {
+    const line = said(approved(), outbox({ status: 'cancelled', lastError: 'agent_replied' }));
+    expect(line).toBe('✖ Yuborilmadi — mijozga AI orqali yangiroq javob ketdi.');
+    // A person who did answer is still told so.
+    expect(said(approved(), outbox({ status: 'cancelled', lastError: 'human_replied' }))).toBe("✖ Yuborilmadi — o'zingiz javob berdingiz.");
+  });
+
+  it('not held past the customer’s line’s age — in the age this reply’s own clock keeps (3)', () => {
+    const cut = outbox({ status: 'cancelled', lastError: 'too_old_by_then' });
+    expect(said(approved(), cut)).toBe('✖ Yuborilmadi — ketadigan vaqtigacha mijozning xabari 24 soatdan eski bo‘lib qolardi.');
+    const week = approved({ policy: { caseRelay: { caseId: 'c', week: true } } });
+    expect(said(week, cut)).toBe('✖ Yuborilmadi — ketadigan vaqtigacha mijozning xabari 7 kundan eski bo‘lib qolardi.');
+  });
+
+  it('every reason the pump ends a reply with has its sentence — «bekor qilindi» explains nothing', () => {
+    const step = readFileSync('src/modules/wms/agent/send-step.ts', 'utf8');
+    const union = /export type FinalRefusal =([\s\S]*?);\n/u.exec(step)?.[1] ?? '';
+    const reasons = [...union.matchAll(/\| '([a-z_]+)'/gu)].map((m) => m[1]!);
+    expect(reasons, 're-anchor: the union’s members').toEqual(expect.arrayContaining(['agent_off', 'agent_replied', 'too_old_by_then', 'calc_person_offer']));
+    const mute = reasons.filter((reason) => said(approved(), outbox({ status: 'cancelled', lastError: reason })) === '✖ Yuborilmadi — bekor qilindi.');
+    expect(mute).toEqual([]);
+  });
+});
+
+describe('a question closed over a line written by hand (the third check, 2)', () => {
+  const line = (body: string, media: CaseQuote['media'] = null, fileName: string | null = null): CaseQuote => ({ body, media, fileName });
+  const closed = (hand: readonly CaseQuote[], over: Partial<CaseCardInput> = {}) =>
+    caseCardText({
+      label: 'Lid: Bobur',
+      question: 'Atir olamizmi?',
+      status: 'closed',
+      story: 'by_hand',
+      deputy: false,
+      next: null,
+      told: null,
+      quotes: [],
+      hand,
+      link: null,
+      ...over,
+    });
+  const ADVICE = 'Bu javob bo‘lmasa, mijozga o‘zingiz yozing.';
+  /** The lines between who wrote and what is left to do. */
+  const printed = (hand: readonly CaseQuote[]) => {
+    const lines = closed(hand).split('\n');
+    const from = lines.findIndex((l) => l.startsWith('✍️'));
+    const to = lines.indexOf(ADVICE);
+    expect(to, 're-anchor: the advice stands under his words').toBeGreaterThan(from);
+    return lines.slice(from + 1, to);
+  };
+
+  it('the card says who wrote, what he wrote and whose turn it is — then the question it was', () => {
+    expect(closed([line('👍')]).split('\n')).toEqual([
+      '❓ AI so‘rayapti · Lid: Bobur',
+      '✍️ Mijozga xodimning o‘zi yozdi — bu savolga AI javob yozmaydi.',
+      '│ 👍',
+      ADVICE,
+      '',
+      'Atir olamizmi?',
+    ]);
+    // Over because the chat was taken with 🙋: nobody's words are asked for there.
+    expect(closed([line('👍')], { story: null })).not.toContain(ADVICE);
+  });
+
+  it.each([
+    ['photo', '', null, '│ [rasm]'],
+    ['photo', 'mana shu', 'a.jpg', '│ [rasm] mana shu'],
+    ['voice', '', 'voice.ogg', '│ [ovozli xabar]'],
+    ['audio', '', 'a.mp3', '│ [audio]'],
+    ['document', '', 'royxat.xlsx', '│ [fayl: royxat.xlsx]'],
+    ['other', '', null, '│ [stiker, rasm yoki video]'],
+  ] as const)('what has no words is named: %s «%s»', (media, body, file, said) => {
+    expect(printed([line(body, media, file)])).toEqual([said]);
+  });
+
+  it('money is not on the card — nor half of it, where a long line is cut', () => {
+    expect(printed([line('Yo‘l kira 1 200$ bo‘ladi')])).toEqual(['│ Yo‘l kira (narx — suhbatda) bo‘ladi']);
+    for (let pad = 180; pad <= 200; pad++) {
+      const [said] = printed([line(`${'a'.repeat(pad)} 14500$ bo‘ladi`)]);
+      expect(said, String(pad)).not.toMatch(/\d/u);
+      expect([...said!].length, String(pad)).toBeLessThanOrEqual(200);
+    }
+  });
+
+  it('his newest three, and the cut is said; a reply seen on its way and stored is one line', () => {
+    const many = ['bir', 'ikki', 'uch', 'to‘rt'].map((w) => line(w));
+    expect(printed(many)).toEqual(['│ … (qisqartirildi)', '│ ikki', '│ uch', '│ to‘rt']);
+    expect(printed(many.slice(1))).toEqual(['│ ikki', '│ uch', '│ to‘rt']);
+    expect(printed([line('hozir'), line('hozir')])).toEqual(['│ hozir']);
+  });
+
+  it('a talkative day still fits one message, with its link', () => {
+    const long = (n: number) => Array.from({ length: n }, (_, i) => line(`${i} ${'so‘z '.repeat(200)}`));
+    const text = closed(long(4), { quotes: long(20), link: 'https://example.test/suhbatlar/1' });
+    expect(text.length).toBeLessThanOrEqual(STAFF_TEXT_CAP);
+    expect(text).toContain(ADVICE);
+    expect(text.endsWith('🔗 https://example.test/suhbatlar/1')).toBe(true);
+  });
+
+  it.each([
+    'Ok, rahmat', 'Xo‘p', "Xo'p aka", 'Xoʻp, rahmat', 'Bo‘pti, kelishdik', 'Ha', 'Tushundim, rahmat aka', 'Рахмат, хорошо', 'Спасибо, понятно!',
+    'Thank you', '好的，谢谢', 'ممنون، سپاس', 'Assalomu alaykum', 'Салом!', '??', 'Алло', 'Javob bering', '👍', 'ok👍🏻', 'Rahmat 🙏🏼🙏🏼', '❤️', '',
+  ])('«%s» asks for nothing', (body) => {
+    expect(writesOn([{ body, media: null }])).toBe(false);
+  });
+
+  it.each([
+    'Atir masalasi nima bo‘ldi?', 'Xo‘p, qancha turadi?', 'Rahmat, lekin javob qani', 'Olib kelasizlarmi', '50 kg', 'А что с духами?', '那香水呢？', 'Ok 👍🏻 qachon?',
+  ])('«%s» does', (body) => {
+    expect(writesOn([{ body, media: null }])).toBe(true);
+  });
+
+  it('a photo, a voice note or a file asks by itself; a sticker does not; among several lines one is enough', () => {
+    for (const media of ['photo', 'voice', 'audio', 'document']) expect(writesOn([{ body: '', media }]), media).toBe(true);
+    expect(writesOn([{ body: '', media: 'other' }])).toBe(false);
+    expect(writesOn([{ body: 'mana', media: 'other' }]), 'a video with a caption').toBe(true);
+    expect(writesOn([{ body: 'Ok, rahmat', media: null }, { body: 'Qachon keladi?', media: null }])).toBe(true);
+    expect(writesOn([{ body: 'Ok', media: null }, { body: 'rahmat', media: null }])).toBe(false);
+    expect(writesOn([])).toBe(false);
+  });
+
+  it('the pair read who, why the AI is silent, what was asked, what was written — and that it is theirs now', () => {
+    expect(stillAskedText('Lid: Bobur', ['Atir olamizmi?'], [line('👍')]).split('\n')).toEqual([
+      '✍️ Mijoz yana yozdi — Lid: Bobur',
+      'AI javob yozmadi: bu chatga xodim o‘zi yozgan.',
+      'AI so‘ragan savol: «Atir olamizmi?»',
+      'Xodim yozgani:',
+      '│ 👍',
+      `Savol shu bilan yopilgan. ${ADVICE}`,
+    ]);
+  });
+
+  it('…of two questions both are named; his line gone since leaves no empty heading; no money and no nameless title', () => {
+    const text = stillAskedText('', ['Atir olamizmi?', 'Mijoz 1 200$ so‘rayapti, bo‘ladimi?'], []);
+    expect(text.split('\n')).toEqual([
+      '✍️ Mijoz yana yozdi — —',
+      'AI javob yozmadi: bu chatga xodim o‘zi yozgan.',
+      'AI so‘ragan savol: «Atir olamizmi?»',
+      'AI so‘ragan savol: «Mijoz (narx — suhbatda) so‘rayapti, bo‘ladimi?»',
+      `Savollar shu bilan yopilgan. ${ADVICE}`,
+    ]);
   });
 });

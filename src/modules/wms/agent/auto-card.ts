@@ -44,10 +44,12 @@ export const AUTO_PRESS_WORDS: Record<DecideRefusal, string> = {
   superseded: 'mijoz yana yozdi',
   taken_over: 'suhbat 🙋 bilan odamga o‘tgan',
   budget_spent: 'bugungi AI yuborish chegarasi tugagan',
+  budget_spent_then: 'javob ketadigan kunning AI yuborish chegarasida joy yo‘q',
   calc_not_queued: 'hisoblatish navbatga tushmadi',
   calc_in_flight: 'hisoblatish navbatga qo‘yilmoqda',
   identity_changed: 'chat boshqa mijozga o‘tdi',
   window_closed: 'mijoz topuvchi agentning lidi — ish vaqti emas',
+  too_old_by_then: 'javob ertalab ketardi, unga qadar mijozning xabari juda eskiradi',
   auto_warning: 'kartada ogohlantirish bor',
   // The press lost inside its own approval (fix pass A, C2/C5): a stop or a disarm landed first.
   auto_stopped: 'to‘xtatildi',

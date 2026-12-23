@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { and, desc, eq, inArray, like, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dropDrainKicksSince } from './drain-kicks';
+import { inItsHour } from '../fixtures/story-clock';
 import type { CallModel, ModelRequest, ModelResponse } from '@/modules/platform/ai/model';
 import { db } from '@/modules/platform/db/client';
 import {
@@ -215,7 +216,7 @@ async function drafted(opts: { peer?: bigint; steps?: { name: string; input: Rec
   const peer = opts.peer ?? PEER;
   const now = opts.now ?? T0;
   const anchor = await inbound(opts.question ?? QUESTIONS[Number(msgSeq % BigInt(QUESTIONS.length))]!, peer, now);
-  const out = await handleInbound(job(anchor, peer), { callModel: scripted(opts.steps ?? [compose()]), now: () => now });
+  const out = await inItsHour(now, () => handleInbound(job(anchor, peer), { callModel: scripted(opts.steps ?? [compose()]), now: () => now }));
   expect(out, JSON.stringify(out)).toMatchObject({ outcome: 'draft' });
   const [d] = await db.select().from(agentDrafts).where(eq(agentDrafts.id, (out as { draftId: string }).draftId));
   return d!;
@@ -541,6 +542,9 @@ describe('his CRM reply on its way is HIS answer (J11)', () => {
 });
 
 describe('the night bars a class by his setting; the morning judges it again (his 4 a, J31)', () => {
+  /** The minute sweep at `when` — the presses it makes stand in that minute too. */
+  const sweep = (when: Date) => inItsHour(when, () => pressDueAutos(when));
+
   it('at 23:00 ordinary talk goes at once', async () => {
     const d = await drafted({ now: NIGHT });
     expect(await verdictOf(d.id)).toMatchObject({ state: 'pressed' });
@@ -551,7 +555,7 @@ describe('the night bars a class by his setting; the morning judges it again (hi
     expect(await verdictOf(d.id)).toMatchObject({ eligible: true, state: 'waiting' });
     const [card] = await cardsOf(d.id);
     await sent(card!.id, at(7, 58, 30), d.id, false);
-    expect(await pressDueAutos(at(8, 1))).toBe(1);
+    expect(await sweep(at(8, 1))).toBe(1);
     expect(await verdictOf(d.id)).toMatchObject({ state: 'pressed' });
   });
 
@@ -566,7 +570,7 @@ describe('the night bars a class by his setting; the morning judges it again (hi
     await db.update(agentAutoVerdicts).set({ createdAt: NIGHT }).where(eq(agentAutoVerdicts.draftId, d.id));
     // Still the night at 07:59: nothing moves.
     expect(await rejudgeNightHeld(at(7, 59))).toBe(0);
-    expect(await pressDueAutos(at(8, 0))).toBe(0);
+    expect(await sweep(at(8, 0))).toBe(0);
     const v = await verdictOf(d.id);
     expect(v).toMatchObject({ eligible: true, state: 'waiting', reasons: [] });
     expect(v!.dueAt!.getTime()).toBe(at(8, 2).getTime());
@@ -580,9 +584,9 @@ describe('the night bars a class by his setting; the morning judges it again (hi
     expect(await cardsOf(d.id)).toHaveLength(2);
     expect((await verdictOf(d.id))!.dueAt!.getTime()).toBe(at(8, 2).getTime());
     // Not before its own hold on the ringing copy.
-    expect(await pressDueAutos(at(8, 2, 5))).toBe(0);
+    expect(await sweep(at(8, 2, 5))).toBe(0);
     await sent(copies[0]!.id, at(8, 0, 5), d.id, true);
-    expect(await pressDueAutos(at(8, 3, 10))).toBe(1);
+    expect(await sweep(at(8, 3, 10))).toBe(1);
     expect(await outboxOf(d.id)).toMatchObject({ status: 'agent' });
   });
 
@@ -592,7 +596,7 @@ describe('the night bars a class by his setting; the morning judges it again (hi
     const [nightCard] = await cardsOf(d.id);
     await sent(nightCard!.id, new Date(NIGHT.getTime() + 5_000), d.id, false);
     await db.update(agentAutoVerdicts).set({ createdAt: NIGHT }).where(eq(agentAutoVerdicts.draftId, d.id));
-    expect(await pressDueAutos(at(8, 0))).toBe(0);
+    expect(await sweep(at(8, 0))).toBe(0);
     const copies = await cardsOf(d.id);
     expect(copies).toHaveLength(2);
     await sent(copies[0]!.id, at(8, 0, 10), d.id, true);

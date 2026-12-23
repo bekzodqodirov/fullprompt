@@ -292,7 +292,8 @@ async function chatFacts(row: AgentOutboxRow, now: Date): Promise<ChatFactsRow> 
            THEN d.policy -> 'caseRelay' ->> 'caseId' END AS case_relay,
       coalesce((d.policy -> 'caseRelay' -> 'week') = 'true'::jsonb, false) AS case_week,
       -- The very set human_replied forgives, newer than the anchor (SPEC-P2-v2 K1): the live head skips these for an
-      -- owner-started draft only (sendFactsFor), whose anchor is the customer's newest inbound line. EVERY own send, his
+      -- owner-started draft only (sendFactsFor), whose anchor is the customer's newest inbound line; on every other
+      -- draft they end the reply as what they are, a newer reply of the AI's (agent_replied). EVERY own send, his
       -- ✏️ words included (fix pass 3): his 💵 and the hand-back question — the very replies K1 exists for — answer the
       -- customer's line past his own ✏️ «yubordim», the machine's reply to a VED answer goes past an ordinary ✏️
       -- tweak as it went before, and the relay of his answer to an AI question (stage 1b P2) goes past the asking
@@ -480,6 +481,9 @@ export async function sendFactsFor(row: AgentOutboxRow, now: Date, ctx: StoreCon
     ...(ownerStartedDraft(clocked) ? (chat.own_sent ?? []) : []),
     ...(chat.turn_sent ?? []),
   ].map((id) => BigInt(id)));
+  // The same sends on EVERY draft, forgiven or not: whose line the head is looking at (`agent_replied`, never «o'zingiz
+  // javob berdingiz» — the third check, 7).
+  const ownSent: ReadonlySet<bigint> = new Set((chat.own_sent ?? []).map((id) => BigInt(id)));
 
   return {
     now,
@@ -492,6 +496,7 @@ export async function sendFactsFor(row: AgentOutboxRow, now: Date, ctx: StoreCon
     anchorSentAt: dateOf(chat.anchor_sent_ms),
     anchorMaxAgeMs: anchorMaxAgeMsFor(clocked),
     forgivenOut,
+    ownSent,
     anchorDeleted: chat.anchor_deleted,
     anchorEditedSinceDraft: chat.anchor_edited,
     humanReplied: chat.human_replied,
@@ -581,10 +586,13 @@ async function settled(row: AgentOutboxRow): Promise<void> {
 
 const LIVE = ['agent', 'sending'] as const;
 
-/** The waits that end at a named hour, which the card prints as «HH:MM da ketadi» — the approval's age counts from there. */
+/**
+ * The waits that end at a named hour, which the card prints as «HH:MM da ketadi» — the approval's age counts from there.
+ * Writing `release_at` with the step IS the promise (outbox-parts `promisedHour`): every other wait names no hour.
+ */
 const HELD_TO_A_PROMISED_HOUR: ReadonlySet<WaitReason> = new Set(['night', 'agent_window', 'chat_day_cap', 'day_cap']);
 
-/** A hold the card names by its time — card-io's statusLine prints «yuborilmoqda…» for a minute or less ahead. */
+/** A wait the card has other words for — card-io's `waitingWords` prints «yuborilmoqda…» for a minute or less ahead. */
 const heldPastCard = (until: Date, now: Date) => until.getTime() > now.getTime() + 60_000;
 
 /**
@@ -629,9 +637,9 @@ export async function applyAgentOutcome(
           .set({ nextStepAt: outcome.nextStepAt, ...(outcome.reason === 'hour_cap' ? { step: 'verify' as const, typingCount: 0 } : {}) })
           .where(and(eq(agentOutbox.id, row.id), eq(agentOutbox.status, 'agent')))
           .returning({ id: agentOutbox.id });
-        // A flood wait can hold it for hours: the card says when it goes
-        // instead of «yuborilmoqda…» meanwhile. A seconds-long hold (the send
-        // slot's retry) touches no card.
+        // A flood wait can hold it for hours: the card says it waits its turn
+        // instead of «yuborilmoqda…» meanwhile — and no hour, which nobody could
+        // keep. A seconds-long hold (the send slot's retry) touches no card.
         if (moved.length > 0 && heldPastCard(outcome.nextStepAt, now)) await settled(row);
         return quiet;
       }

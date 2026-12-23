@@ -52,7 +52,7 @@ import {
 import { PageHeader } from '@/components/ui/page';
 import { AgentCancelButton } from '@/components/agent-cancel-button';
 import { ClearPauseButton } from '@/components/clear-pause-button';
-import { agentSendAtLabel } from '@/components/agent-waiting-bubble';
+import { agentWaitingText } from '@/components/agent-waiting-bubble';
 import {
   AutoArmButtons,
   AutoBadButton,
@@ -382,11 +382,11 @@ export default async function AgentPage({ searchParams }: { searchParams: Promis
             <section className="space-y-2" data-testid="agent-waiting-list">
               <h2 className="section-title">{t('waitingTitle')}</h2>
               {drafts.waiting.map((d) => {
-                const at = d.outbox ? agentSendAtLabel(d.outbox.nextStepAt) : null;
+                const says = d.outbox ? agentWaitingText(d.outbox, tcrm) : tcrm('agentSending');
                 return (
                   <article key={d.id} className="card space-y-2" data-testid="agent-waiting-draft">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold text-brand-700">
-                      <span>{at ? tcrm('agentWaitingAt', { time: at }) : tcrm('agentSending')}</span>
+                      <span>{says}</span>
                       {d.outbox && d.speaks && cancellable(d.outbox) && (
                         <AgentCancelButton outboxId={d.outbox.id} />
                       )}

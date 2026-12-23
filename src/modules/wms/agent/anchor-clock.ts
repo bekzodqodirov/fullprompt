@@ -3,9 +3,10 @@ import { AGENT_LIMITS } from './limits';
 /**
  * How old the customer's line a reply answers may be (SPEC-P2-v2 K2) — ONE clock, asked at all five places that
  * decide it: the owner-triggered run (`runOwnerTriggered`, by its trigger), the eligibility rule
- * (`eligibleForRun`'s REQUIRED `anchorMaxAgeMs`), his ✅ on an agent-sourced lead's chat (`decideDraft`'s
- * `window_closed`), the send step (`SendFacts.anchorMaxAgeMs`) and the sweep's expiry (`anchorMaxAgeMsSqlText`, the
- * same rule in SQL — a unit test holds the two to one grid).
+ * (`eligibleForRun`'s REQUIRED `anchorMaxAgeMs`), his ✅ at the hour the reply would leave (`decideDraft`: a lead's
+ * playbook window is `window_closed`, any other chat's morning `too_old_by_then`), the send step — of the send, and of
+ * the hour a hold would end at (`SendFacts.anchorMaxAgeMs`) — and the sweep's expiry (`anchorMaxAgeMsSqlText`, the same
+ * rule in SQL — a unit test holds the two to one grid).
  *
  * A reply the OWNER's side started on a VED answer — his 💵 (a price draft carrying its request,
  * `policy.priceRequestId`) or the machine's VED-answer reply (`policy.calcAnswer = {requestId}`, written by a

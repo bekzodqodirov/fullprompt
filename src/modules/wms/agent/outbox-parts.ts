@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { and, eq, getTableColumns, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, eq, getTableColumns, inArray, not, sql, type SQL } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
 import { v7 as uuidv7 } from 'uuid';
 import { db, type Db, type Tx } from '../../platform/db/client';
@@ -110,11 +110,26 @@ export const outboxPartColumns = {
 export type OutboxPartRow = typeof agentOutbox.$inferSelect & { partNo: number; partKind: string };
 
 /**
+ * The hour a waiting reply was PROMISED for: the approval's own hold, or one the pump made (outbox-store
+ * `HELD_TO_A_PROMISED_HOUR`) — each writes `release_at` with the step it waits for. Null when the next step is only when
+ * the row is looked at again: Telegram's «wait N seconds», an hour whose places are full, a morning that has come and the
+ * reply waits its turn. Those end when they end — «22:25 da ketadi» went at 08:30, the night having begun meanwhile (the
+ * third check, 6) — so every screen that names an hour asks this one, and names none when it answers null.
+ */
+export function promisedHour(o: { releaseAt?: Date | null; nextStepAt: Date }): Date | null {
+  return o.releaseAt && o.nextStepAt.getTime() <= o.releaseAt.getTime() ? o.nextStepAt : null;
+}
+
+/**
  * Is this outbox row a holding line the CODE sent alone (holding `queueHoldingLine`: a draft of its own that nobody
  * pressed)? What takes it back is what took its leave to go: «o‘zi yuborish» disarmed (config `disarmAutoInTx`), his
  * switch off (holding `withdrawLoneHoldingLines`). `${agentOutbox}.draft_id`, never the bare column (#128).
  */
 export const loneHoldingSql: SQL = sql`EXISTS (SELECT 1 FROM agent_drafts s WHERE s.id = ${agentOutbox}.draft_id AND s.policy ->> 'system' = 'holding')`;
+
+/** …and does its sentence speak for ANOTHER question than this one, still waiting for its own answer? Asked of a lone line. */
+const speaksForAnotherSql = (caseId: string): SQL => sql`EXISTS (SELECT 1 FROM agent_cases c
+  WHERE c.holding_draft_id = ${agentOutbox}.draft_id AND c.id::text <> ${caseId} AND c.status IN ('open', 'answered'))`;
 
 /**
  * Take back the chat's holding lines that only WAIT (`OUTBOX_WAITING`, written alone) — the write that puts the
@@ -123,10 +138,16 @@ export const loneHoldingSql: SQL = sql`EXISTS (SELECT 1 FROM agent_drafts s WHER
  * tell him anything — the send step cancels it at its first look (`anchor_superseded`, the reason written here) — and
  * until that look it holds a place in the chat's, the hour's and the day's counts. One already in Telegram's hands is
  * not touched: the customer is being told. Returns its drafts.
+ *
+ * `answering`: the case whose ANSWER is being queued (decide.ts, the relay's approval — the third check of the queue,
+ * 4). «…aniqlashtiryapman — javobini shu yerga yozaman» has nothing left to say then, yet in an hour whose places are
+ * full it was the older row: it took the place that came free and the answer left half an hour behind it. A line that
+ * speaks for another question still waiting for its own answer stays — nobody has written that one yet.
  */
 export async function withdrawWaitingLoneLines(
   handle: Db | Tx,
   chat: { managerUserId: string; peerId: bigint },
+  answering: string | null = null,
 ): Promise<string[]> {
   const rows = await handle
     .update(agentOutbox)
@@ -137,6 +158,7 @@ export async function withdrawWaitingLoneLines(
         eq(agentOutbox.peerId, chat.peerId),
         inArray(agentOutbox.status, [...OUTBOX_WAITING]),
         loneHoldingSql,
+        answering === null ? undefined : not(speaksForAnotherSql(answering)),
       ),
     )
     .returning({ draftId: agentOutbox.draftId });

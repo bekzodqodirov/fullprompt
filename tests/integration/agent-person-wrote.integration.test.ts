@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { db, pgClient } from '@/modules/platform/db/client';
 import { agentDrafts, agentOutbox, clients, tgMessageFlags, tgMessages, tgOutbox, users } from '@/modules/platform/db/schema';
-import { personWroteSince } from '@/modules/wms/agent/person-wrote';
+import { personLinesSince, personWroteSince } from '@/modules/wms/agent/person-wrote';
 
 /**
  * «Has a PERSON of ours written in this chat since that line?» (person-wrote.ts) — asked by everything the machine may
@@ -41,7 +41,7 @@ const later = (minutes: number) => new Date(AT.getTime() + minutes * MIN);
 async function line(
   tgMessageId: bigint,
   direction: 'in' | 'out',
-  over: { managerUserId?: string; peerId?: bigint; sentAt?: Date } = {},
+  over: { managerUserId?: string; peerId?: bigint; sentAt?: Date; body?: string; hasMedia?: boolean } = {},
 ): Promise<string> {
   const [row] = await db
     .insert(tgMessages)
@@ -51,7 +51,8 @@ async function line(
       peerId: over.peerId ?? PEER,
       tgMessageId,
       direction,
-      body: 'Yukingiz ertaga chiqadi.',
+      body: over.body ?? 'Yukingiz ertaga chiqadi.',
+      hasMedia: over.hasMedia ?? false,
       sentAt: over.sentAt ?? later(5),
     })
     .returning({ id: tgMessages.id });
@@ -202,5 +203,46 @@ describe('a colleague’s reply still on its way from the CRM', () => {
     expect(await wrote()).toBe(true);
     await db.insert(tgMessageFlags).values({ messageId, deletedAt: later(7) });
     expect(await wrote()).toBe(false);
+  });
+});
+
+describe('WHAT a person wrote — the closed card prints it under the rule that closed the question over it', () => {
+  const read = (limit = 10) => personLinesSince({ managerUserId: ownerId, peerId: PEER, tgMessageId: ASKED, at: AT }, limit, db);
+  const words = async (limit?: number) => (await read(limit)).map((l) => l.body);
+
+  it('his lines, oldest first, a reply on its way after them — nothing of the customer’s, the AI’s, the robot’s, another chat’s', async () => {
+    /** Whatever stands in the chat, «did he write» and «what did he write» say the same. */
+    const agree = async () => expect((await read(1)).length > 0).toBe(await wrote());
+    await line(499n, 'out', { sentAt: later(-5), body: 'oldin yozgani' });
+    await line(501n, 'in', { sentAt: later(1), body: 'mijozniki' });
+    await line(502n, 'out', { sentAt: later(2), body: 'AI yozgani' });
+    await sentByAi(502n);
+    await db.insert(tgMessageFlags).values({ messageId: await line(503n, 'out', { sentAt: later(3), body: 'hozir band man' }), autoSent: true });
+    await db.insert(tgMessageFlags).values({ messageId: await line(504n, 'out', { sentAt: later(4), body: 'o‘chirgani' }), deletedAt: later(5) });
+    await line(505n, 'out', { peerId: PEER + 1n, body: 'boshqa chatda' });
+    await line(505n, 'out', { managerUserId: otherId, body: 'boshqa akkauntda' });
+    await crmReply('failed', later(5));
+    await agree();
+    expect(await read()).toEqual([]);
+
+    const first = await line(506n, 'out', { sentAt: later(6), body: 'hozir' });
+    await agree();
+    const photo = await line(507n, 'out', { sentAt: later(7), body: '', hasMedia: true });
+    await crmReply('queued', later(8));
+    await agree();
+    expect(await read()).toEqual([
+      { messageId: first, attachmentId: null, body: 'hozir', hasMedia: false },
+      { messageId: photo, attachmentId: null, body: '', hasMedia: true },
+      { messageId: null, attachmentId: null, body: 'Ha, olib kelamiz.', hasMedia: false },
+    ]);
+  });
+
+  it('cut to his newest, the last word last; two lines of one second stand as Telegram numbered them', async () => {
+    await line(501n, 'out', { sentAt: later(1), body: 'bir' });
+    await line(503n, 'out', { sentAt: later(2), body: 'uch' });
+    await line(502n, 'out', { sentAt: later(2), body: 'ikki' });
+    await line(504n, 'out', { sentAt: later(3), body: 'to‘rt' });
+    expect(await words()).toEqual(['bir', 'ikki', 'uch', 'to‘rt']);
+    expect(await words(2)).toEqual(['uch', 'to‘rt']);
   });
 });

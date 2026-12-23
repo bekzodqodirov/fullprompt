@@ -786,9 +786,15 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
   const elig = eligibleForRun(eligFacts);
   if (!elig.ok) {
     await runLedgerRow(job, attempt, 'refused', elig.reason);
-    // The one refusal here he is told of (J33): a loop is his to look at — said once, never throwing. A line refused
+    // One of two refusals here he is told of (J33): a loop is his to look at — said once, never throwing. A line refused
     // because he WAS told (the hold) is not said again: the notice already promised the half hour.
     if (elig.reason === 'loop' && !eligFacts.loopVerdict.held) await sayLoop(ctx, eligFacts.loopVerdict, t);
+    // …and a customer writing on under the pause a colleague's line started, when that line closed a question he was
+    // promised an answer to: nobody would know of him (case-by-hand). Under 🙋 the chat is somebody's already.
+    if (elig.reason === 'human_active' && !(await chatTakenByNow(ctx, t))) {
+      const { sayStillAsked } = await import('./case-by-hand');
+      await sayStillAsked(ctx, t);
+    }
     return { outcome: 'refused', reason: elig.reason };
   }
 

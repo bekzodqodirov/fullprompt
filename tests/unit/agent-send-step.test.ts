@@ -52,6 +52,7 @@ const facts: SendFacts = {
   anchorSentAt: new Date(now.getTime() - 10 * 60_000),
   anchorMaxAgeMs: AGENT_LIMITS.anchorMaxAgeMs,
   forgivenOut: new Set<bigint>(),
+  ownSent: new Set<bigint>(),
   anchorDeleted: false,
   anchorEditedSinceDraft: false,
   humanReplied: false,
@@ -413,10 +414,14 @@ describe('agentSendVerdict', () => {
         { ...facts, now: late, anchorSentAt: justNow, lastInboundAt: justNow, sentToday: 80 },
       ),
     ).toEqual({ ok: false, final: false, reason: 'day_cap', until: new Date('2026-10-24T19:00:00Z') });
-    // An agent-sourced lead's chat has its own hours, and the hold is asked of them.
-    expect(agentSendVerdict(row, { ...facts, sendWindow: 'agent_lead', sentToday: 80 })).toMatchObject({
+    // An agent-sourced lead's chat has its own hours, and the hold is asked of them: from this Saturday, Monday 10:00 —
+    // which only a reply on the week's clock can wait for (the describe below).
+    const week = { ...facts, anchorMaxAgeMs: AGENT_LIMITS.calcAnswerMaxAgeMs };
+    expect(agentSendVerdict(row, { ...week, sendWindow: 'agent_lead', sentToday: 80 })).toEqual({
+      ok: false,
+      final: false,
       reason: 'day_cap',
-      until: releaseAt(new Date('2026-10-24T19:00:00Z'), facts.lastInboundAt, 'agent_lead'),
+      until: new Date('2026-10-26T05:00:00Z'),
     });
     expect(nextTashkentMidnight(new Date('2026-10-24T18:59:59Z'))).toEqual(new Date('2026-10-24T19:00:00Z'));
     // At midnight itself the day HAS turned: the next one is a day away.
@@ -426,6 +431,68 @@ describe('agentSendVerdict', () => {
     expect(agentSendVerdict(row, { ...facts, sentToChatToday: 12 })).toMatchObject({
       reason: 'chat_day_cap',
       until: nextTashkentMorning(now),
+    });
+  });
+
+  /*
+   * «✅ 08:30 da ketadi» about a line written at 08:05, pressed at 22:50 — and at 08:30 the reply was cancelled as too old
+   * (the third check, finding 3). The day's clock on his line runs through the night as well, so a hold that would end past
+   * it is a promise nobody can keep: the pump says no at the moment it would have made it.
+   */
+  describe('a hold is a promise only while the customer’s line will still be young enough at its hour', () => {
+    const at2250 = new Date('2026-10-24T17:50:00Z'); // 22:50 Tashkent
+    const askedAt = (iso: string) => ({ anchorSentAt: new Date(iso), lastInboundAt: new Date(iso) });
+    const pressed: AgentOutboxRow = { ...row, queuedAt: new Date(at2250.getTime() - 60_000) };
+    const night = { ...facts, now: at2250 };
+    const never = { ok: false, final: true, reason: 'too_old_by_then' };
+    const morning = new Date('2026-10-25T03:30:00Z'); // 08:30 Tashkent, the next day
+
+    it('the night: 08:05 is refused at 22:50, 08:31 is held to 08:30', () => {
+      expect(agentSendVerdict(pressed, { ...night, ...askedAt('2026-10-24T03:05:00Z') })).toEqual(never);
+      expect(agentSendVerdict(pressed, { ...night, ...askedAt('2026-10-24T03:31:00Z') })).toEqual({
+        ok: false,
+        final: false,
+        reason: 'night',
+        until: morning,
+      });
+    });
+
+    it('a full day, his or the chat’s: asked at 14:50 it waits for 08:30, asked at 08:05 it never could', () => {
+      const early = askedAt('2026-10-24T03:05:00Z');
+      for (const [full, reason] of [
+        [{ sentToday: 80 }, 'day_cap'],
+        [{ sentToChatToday: 12 }, 'chat_day_cap'],
+      ] as const) {
+        expect(agentSendVerdict(row, { ...facts, ...full }), reason).toEqual({ ok: false, final: false, reason, until: morning });
+        expect(agentSendVerdict(row, { ...facts, ...full, ...early }), reason).toEqual(never);
+      }
+    });
+
+    it('an agent-sourced lead on Saturday evening: Monday 10:00 is past the day’s clock', () => {
+      const lead = { ...facts, now: new Date('2026-10-24T12:30:00Z'), sendWindow: 'agent_lead' as const, ...askedAt('2026-10-24T11:50:00Z') };
+      expect(agentSendVerdict(row, lead)).toEqual(never);
+      // On a weekday the same evening is held to 10:00 as before.
+      const thursday = { ...lead, now: new Date('2026-10-22T12:30:00Z'), ...askedAt('2026-10-22T11:50:00Z') };
+      expect(agentSendVerdict({ ...row, queuedAt: new Date('2026-10-22T12:20:00Z') }, thursday)).toEqual({
+        ok: false,
+        final: false,
+        reason: 'agent_window',
+        until: new Date('2026-10-23T05:00:00Z'),
+      });
+    });
+
+    it('a reply on the week’s clock — his 💵, a VED answer, a promised relay — keeps its morning', () => {
+      const week = { ...night, ...askedAt('2026-10-24T03:05:00Z'), anchorMaxAgeMs: AGENT_LIMITS.calcAnswerMaxAgeMs };
+      expect(agentSendVerdict(pressed, week)).toEqual({ ok: false, final: false, reason: 'night', until: morning });
+    });
+
+    it('a flood wait and a full hour promise no hour, so they go on waiting', () => {
+      const early = askedAt('2026-10-23T10:05:00Z'); // 23 h 55 min ago
+      expect(agentSendVerdict(row, { ...facts, ...early, floodUntil: new Date(now.getTime() + 3_600_000) })).toMatchObject({
+        final: false,
+        reason: 'flood_wait',
+      });
+      expect(agentSendVerdict(row, { ...facts, ...early, sentLastHour: 20 })).toMatchObject({ final: false, reason: 'hour_cap' });
     });
   });
 
@@ -446,8 +513,8 @@ describe('agentSendVerdict', () => {
 describe('the live head (ban-3)', () => {
   const head = (msgs: [bigint, boolean, string, boolean?][]) =>
     msgs.map(([id, out, text, media]) => ({ id, out, text, media: media ?? false }));
-  /** Nothing forgiven: an inbound reply's draft (SPEC-P2-v2 K1 — the set is empty for every draft not owner-started). */
-  const NONE: ReadonlySet<bigint> = new Set();
+  /** Nothing of ours since the anchor: nothing forgiven (SPEC-P2-v2 K1), and nothing the agent itself sent. */
+  const NONE = { forgivenOut: new Set<bigint>(), ownSent: new Set<bigint>() };
   const LIMIT = AGENT_LIMITS.headMessages;
 
   it('passes when nothing newer than the anchor, or only a nudge', () => {
@@ -464,6 +531,34 @@ describe('the live head (ban-3)', () => {
       ok: false,
       reason: 'anchor_superseded',
     });
+  });
+
+  /*
+   * A reply of 22:30 waited for the morning; he wrote «??» at 23:00 and the AI's newer reply went at once. At 08:30 the
+   * older one was cancelled with «o'zingiz javob berdingiz» to a person who had written nothing (the third check, 7). It is
+   * cancelled still — the customer has been answered — and the reason says by whom.
+   */
+  it('a newer reply of the AI’s own ends an older one — as the AI’s, never as a person’s', () => {
+    const ours = (...ids: bigint[]) => ({ forgivenOut: new Set<bigint>(), ownSent: new Set(ids) });
+    const byAgent = { ok: false, reason: 'agent_replied' };
+    expect(liveHeadVerdict(head([[52n, true, 'Yukingiz yo‘lda.'], [51n, false, '??'], [50n, false, 'yukim?']]), 50n, isNudge, LIMIT, ours(52n))).toEqual(byAgent);
+    // A person's line beside it, newer or older than the AI's: he answered, and that is what the card says.
+    for (const lines of [
+      [[53n, true, 'keldi'], [52n, true, 'Yukingiz yo‘lda.'], [50n, false, 'yukim?']],
+      [[53n, true, 'Yukingiz yo‘lda.'], [52n, true, 'keldi'], [50n, false, 'yukim?']],
+    ] as [bigint, boolean, string][][]) {
+      const agentLine = lines.find(([, , text]) => text === 'Yukingiz yo‘lda.')![0];
+      expect(liveHeadVerdict(head(lines), 50n, isNudge, LIMIT, ours(agentLine))).toEqual({ ok: false, reason: 'human_replied' });
+    }
+    // A question of his own that the AI's newer reply answered: his question is why the older one is not sent.
+    expect(liveHeadVerdict(head([[52n, true, 'Ha.'], [51n, false, 'narxi qancha?'], [50n, false, 'yukim?']]), 50n, isNudge, LIMIT, ours(52n))).toEqual({
+      ok: false,
+      reason: 'anchor_superseded',
+    });
+    // What the head forgives it still forgives, the agent's or not (this turn's own earlier part).
+    expect(
+      liveHeadVerdict(head([[51n, true, 'Salom!'], [50n, false, 'yukim?']]), 50n, isNudge, LIMIT, { forgivenOut: new Set([51n]), ownSent: new Set([51n]) }),
+    ).toEqual({ ok: true });
   });
 
   it('a photo, a voice note or a file after the question asks anew — its text is empty, not a nudge (S4)', () => {
@@ -622,6 +717,18 @@ describe('runAgentStep', () => {
       reason: 'human_replied',
       markUnread: true,
     });
+  });
+
+  it('cancels when the AI’s own newer reply went meanwhile — and the reason is not «he answered himself» (7)', async () => {
+    const tg = fakeTg({
+      history: async () => [
+        { id: 51n, out: true, text: 'Yukingiz yo‘lda.', media: false },
+        { id: 50n, out: false, text: 'yukim?', media: false },
+      ],
+    });
+    const d = { ...deps(tg), store: { facts: async () => ({ ...facts, ownSent: new Set([51n]) }), claimSend: async () => true } };
+    expect(await runAgentStep(row, d)).toEqual({ kind: 'cancel', reason: 'agent_replied', markUnread: false });
+    expect(tg.calls).not.toContain('send');
   });
 
   it('cancels when the live head no longer holds the question (S6)', async () => {
