@@ -1030,6 +1030,16 @@ function agentButtons(type: string, payload: Record<string, unknown>): BotButton
   if (type === 'AgentCase') {
     const caseId = typeof payload.caseId === 'string' && UUID.test(payload.caseId) ? payload.caseId.toLowerCase() : null;
     if (!caseId || payload.live !== true) return null;
+    // A colleague the question was put to (stage 3a): he answers it or gives it back — the chat is not his to take.
+    if (payload.colleague === true) {
+      return [
+        [
+          { text: '✍️ Javob yozish', callback_data: `ag:i:${caseId}` },
+          { text: '↪️ Meniki emas', callback_data: `aq:nm:${caseId}` },
+        ],
+      ];
+    }
+    if (payload.noAnswer === true) return [[{ text: '🙋 Suhbat meniki', callback_data: `ag:m:${caseId}` }]];
     return [
       [
         { text: '✍️ Javob yozish', callback_data: `ag:i:${caseId}` },

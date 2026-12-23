@@ -66,8 +66,8 @@ describe('the code’s lists are the migration’s CHECKs — one vocabulary, st
 describe('ACTS — every entry is one the screens, the rights table and a tap can carry', () => {
   const entries = Object.entries(registry);
 
-  it('1b registers ask_owner alone (hear_voice is 2b’s, open_code 1c’s)', () => {
-    expect(Object.keys(registry)).toEqual(['ask_owner']);
+  it('1b registered ask_owner; 3a adds relay_answer, the position of carrying a colleague’s answer (hear_voice is 2b’s, open_code 1c’s)', () => {
+    expect(Object.keys(registry)).toEqual(['ask_owner', 'relay_answer']);
   });
 
   it.each(entries)('%s: a key the rights table admits', (key) => {
@@ -85,8 +85,10 @@ describe('ACTS — every entry is one the screens, the rights table and a tap ca
     if (spec.fixed) expect([...spec.positions]).toEqual([spec.default]);
   });
 
-  it.each(entries)('%s: an entry a person can be ASKED for carries an executor — his tap runs it', (_key, spec) => {
-    if (spec.positions.includes('sorab')) expect(spec.executor).toBeDefined();
+  // relay_answer (stage 3a) is asked for through the relay's own DRAFT card: his ✅ there is the tap, so no executor is
+  // registered — `positionOf` is read by the gate, never by the act ledger.
+  it.each(entries)('%s: an entry a person can be ASKED for carries an executor — his tap runs it', (key, spec) => {
+    if (key !== 'relay_answer' && spec.positions.includes('sorab')) expect(spec.executor).toBeDefined();
   });
 
   it.each(entries)('%s: its label is in all four bundles (a runtime key — no literal t() can name it, #163)', (_k, spec) => {

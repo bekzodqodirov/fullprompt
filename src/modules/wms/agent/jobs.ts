@@ -9,11 +9,12 @@ import { quietHour } from '../../platform/telegram/send';
 import { canLogInSql } from '../../platform/users/login';
 import { officialPeerSql } from '../crm/chat-rules';
 import { claimCaseReminders } from './cases';
-import { agentEngineReady, agentRunning, agentTablesReady, readAgentConfig } from './config';
+import { agentEngineReady, agentInboxReady, agentRunning, agentTablesReady, readAgentConfig } from './config';
 import { HAND_MS, handOf, handRanOut } from './hand';
 import { AGENT_LIMITS } from './limits';
 import { anchorMaxAgeMsSqlText } from './anchor-clock';
 import { ANSWER_RUN_STALE_MS } from './owner-answer';
+import { caseRoutedSql } from './routes';
 import { maySpeakForSeat } from './speakers';
 import type { DraftPolicyJson } from './types';
 import {
@@ -318,6 +319,7 @@ export async function remindOwnerQuestions(now: Date): Promise<number> {
        ${climbs ? sql`AND manager_user_id <> ${climbs.seat}::uuid` : sql``}
     RETURNING manager_user_id::text, peer_id::text, (extract(epoch FROM created_at) * 1000)::float8 AS created_ms`);
   const engine = await agentEngineReady();
+  const inbox = engine && (await agentInboxReady());
   const cases = engine ? await claimCaseReminders(new Date(cutoff), climbs?.seat ?? null) : [];
   if (claimed.length === 0 && cases.length === 0) return 0;
   // The pair's card (stage 1b P3, `seat-cards.ts`): a count and no figure, one text for every reader.
@@ -338,7 +340,8 @@ export async function remindOwnerQuestions(now: Date): Promise<number> {
               ${engine
                 ? sql`+ (SELECT count(*) FROM agent_cases
                           WHERE manager_user_id = ${managerUserId}::uuid AND status = 'open' AND carded_at IS NOT NULL
-                            AND asked_at < ${cutoff}::timestamptz)`
+                            AND asked_at < ${cutoff}::timestamptz
+                            ${inbox ? sql`AND ${caseRoutedSql} IS NOT TRUE` : sql``})`
                 : sql``})::int AS n`);
     await notifySeatCard({
       managerUserId,
@@ -564,6 +567,20 @@ export async function agentSweep(
     escalated += await escalateWaitingCases(now);
   } catch (err) {
     logger.error({ err }, '[agent] case escalation failed');
+  }
+  // …and the questions that went to colleagues (stage 3a, case-route-job.ts), by their own two clocks: a card whose
+  // reader's working hour has come, and the climb to the head and the deputy together. Each in its own catch.
+  try {
+    const { deliverDueRoutes } = await import('./case-route-job');
+    await deliverDueRoutes(now);
+  } catch (err) {
+    logger.error({ err }, '[agent] due questions not delivered');
+  }
+  try {
+    const { climbWaitingRoutes } = await import('./case-route-job');
+    escalated += await climbWaitingRoutes(now);
+  } catch (err) {
+    logger.error({ err }, '[agent] waiting questions not climbed');
   }
   const reminded = await remindOwnerQuestions(now);
 

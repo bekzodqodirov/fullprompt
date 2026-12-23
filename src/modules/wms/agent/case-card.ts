@@ -1,27 +1,32 @@
-import { and, asc, eq, inArray, isNull, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, lte, not, sql } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
-import { agentActs, agentCases, agentDrafts, attachments, leads, notifications, tgMessageFlags, tgMessages } from '../../platform/db/schema';
+import { agentActs, agentCases, agentDrafts, attachments, leads, notifications, tgMessageFlags, tgMessages, users } from '../../platform/db/schema';
 import { isUuidShaped } from '../../platform/audit/fields';
 import { logger } from '../../platform/logger';
 import { kickTelegramDrain, queueStaffTelegram } from '../../platform/notifications/staff';
 import { CUT_MARK, STAFF_TEXT_CAP } from '../../platform/notifications/staff-html';
 import { actorGrants } from '../../platform/rbac/authorize';
-import { readAgentEscalateMinutes } from '../../platform/settings/service';
+import { readAgentEscalateMinutes, readAgentWorkTime } from '../../platform/settings/service';
 import { clipText } from '../../platform/telegram/format';
 import { canReadTg, seesAllTg } from '../crm/conversations';
 import { conversationHref } from '../crm/conversation-row';
 import { mayOpenLead } from '../crm/lead-door';
 import { DEPUTY_LINE } from './card-io';
-import { claimCaseCard, claimCaseEscalation, type CaseStatus } from './cases';
-import { agentEngineReady } from './config';
+import { caseTextFor, type CaseRole } from './case-sight';
+import { claimCaseCard, claimCaseEscalation, noteToldRefusal, type CaseKind, type CaseStatus } from './cases';
+import { agentEngineReady, agentInboxReady } from './config';
 import { chatForm, chatIdentity, identityLabel, mediaOf, type ChatMessage } from './context';
+import { topicSpec, type AgentTopic } from './designations';
+import { normalizeDigits } from './digits';
 import { HOLDING_REFUSAL_WORDS, liveHolding, type HoldingRefusal } from './holding';
-import { MASKED_PRICE, maskMoney } from './numbers';
+import { MASKED_PRICE, maskMoney, phonesIn } from './numbers';
 import { OUTBOX_UNSETTLED, partKindSql, partNoSql } from './outbox-parts';
 import { personLinesSince, personWroteSql, type PersonLine } from './person-wrote';
 import { MEDIA_WORD, clipName } from './prompt';
 import { PURGED_CARD_TEXT, editAgentCopies, type AgentCopy } from './purge';
-import { cardReaders, cardRecipients, seatSpeakers } from './speakers';
+import { caseRoutedSql, routeHoldersOf, type RouteHolder } from './routes';
+import { cardReaders, cardRecipients, cardSightFor, seatSpeakers, type CardSight } from './speakers';
+import { workMinutesBetween } from './work-clock';
 
 /**
  * The case card (stage 1b, P2 «Savollar»): the AI asked the person who speaks for this number a question it may not
@@ -141,6 +146,20 @@ export function toldFrom(l: CaseLineNow): CaseTold {
   return l.refusal !== null && Object.hasOwn(HOLDING_REFUSAL_WORDS, l.refusal) ? { ok: false, refusal: l.refusal as HoldingRefusal } : null;
 }
 
+/** A topic in a card's heading — short, as an office says it. */
+export const TOPIC_WORDS: Record<AgentTopic, string> = {
+  customs: 'bojxona',
+  logistics: 'logistika',
+  money: 'to‘lov va pul',
+  warehouse: 'sklad',
+  card_number: 'karta raqami',
+  callback: 'qo‘ng‘iroq',
+  pickup: 'yukni olib ketish',
+  buying: 'xarid',
+  supervisor: 'boshqa savol',
+  big_cargo: 'katta yuk',
+};
+
 export interface CaseQuote {
   body: string;
   media: ChatMessage['media'];
@@ -161,6 +180,8 @@ export interface CaseCardInput {
    */
   next: { climbsInMin: number } | 'climbed' | null;
   told: CaseTold;
+  /** The question goes by ROUTES (3a): what this copy's reader is told of the others, in place of the two lines above. */
+  routed?: string | null;
   quotes: readonly CaseQuote[];
   /** What a person wrote to the customer by hand, oldest first — printed on a card closed over it (`by_hand`). */
   hand?: readonly CaseQuote[];
@@ -174,11 +195,16 @@ export function quoteLine(q: CaseQuote): string {
 }
 
 function printedLine(q: CaseQuote, words: Record<string, string>): string {
+  return `│ ${barLine(q, words, (t) => maskMoney(t, MASKED_PRICE))}`;
+}
+
+/** One line of the chat on one line, its text through `mask`. */
+function barLine(q: CaseQuote, words: Record<string, string>, mask: (text: string) => string): string {
   const name = q.fileName && q.media === 'document' ? `: ${clipName(q.fileName)}` : '';
   const media = q.media ? `[${words[q.media] ?? 'media'}${name}]` : '';
-  const body = maskMoney(chatForm(q.body), MASKED_PRICE).replace(/\s*\n\s*/gu, ' ').trim();
+  const body = mask(chatForm(q.body)).replace(/\s*\n\s*/gu, ' ').trim();
   const text = [media, body].filter((s) => s !== '').join(' ');
-  return `│ ${text === '' ? '—' : text}`;
+  return text === '' ? '—' : text;
 }
 
 /**
@@ -201,7 +227,8 @@ export function caseNextLine(next: CaseCardInput['next']): string {
 export function caseCardText(c: CaseCardInput): string {
   const head: string[] = [`❓ AI so‘rayapti · ${clipText(c.label.trim() === '' ? '—' : c.label, 60)}`];
   if (c.status === 'open') {
-    if (c.deputy) head.push(`ℹ️ ${DEPUTY_LINE}`);
+    if (c.routed) head.push(`ℹ️ ${c.routed}`);
+    else if (c.deputy) head.push(`ℹ️ ${DEPUTY_LINE}`);
     else head.push(`ℹ️ ${caseNextLine(c.next)}`);
     const told = caseToldLine(c.told);
     if (told) head.push(`ℹ️ ${told}`);
@@ -216,9 +243,11 @@ export function caseCardText(c: CaseCardInput): string {
   const fixed = head.join('\n');
   const tail = c.link ? `\n\n🔗 ${c.link}` : '';
 
-  // The customer's lines, newest kept: walk back from the newest until the cap (the draft card's own walk).
-  const room = STAFF_TEXT_CAP - fixed.length - tail.length - 40;
-  const lines = c.quotes.map(quoteLine);
+  return `${fixed}${quotedBlock(c.quotes.map(quoteLine), STAFF_TEXT_CAP - fixed.length - tail.length - 40)}${tail}`;
+}
+
+/** «💬 Mijoz:» and the newest lines that fit in `room` characters. */
+function quotedBlock(lines: readonly string[], room: number): string {
   const kept: string[] = [];
   let used = 0;
   for (let i = lines.length - 1; i >= 0; i--) {
@@ -232,8 +261,65 @@ export function caseCardText(c: CaseCardInput): string {
     kept.unshift(line);
     used += line.length + 1;
   }
-  const quoted = kept.length > 0 ? `\n\n💬 Mijoz:\n${kept.join('\n')}` : '';
-  return `${fixed}${quoted}${tail}`;
+  return kept.length > 0 ? `\n\n💬 Mijoz:\n${kept.join('\n')}` : '';
+}
+
+/** What a colleague outside the pair is told when his part of the question is over (`null`: it still waits on him). */
+export type ColleagueEnd =
+  | { why: 'mine' } | { why: 'released' } | { why: 'moved' }
+  | { why: 'other'; name: string | null }
+  | { why: 'status'; status: Exclude<CaseStatus, 'open'>; byHand: boolean }
+  | null;
+
+export interface ColleagueCardInput {
+  topic: AgentTopic;
+  label: string;
+  question: string;
+  /** The customer's lines as THIS reader may read them (`caseTextFor`), oldest first. */
+  lines: readonly string[];
+  /** The open calculation a customs question is about — an address of the system, or null. */
+  calcUrl: string | null;
+  end: ColleagueEnd;
+  link: string | null;
+}
+
+/** Pure: a question on a colleague's phone (§6.3) — no word of what the customer was told, nor of what others wrote him. */
+export function colleagueCardText(c: ColleagueCardInput): string {
+  const head = [`❓ AI sotuvchi so‘rayapti — ${TOPIC_WORDS[c.topic]}`, clipText(c.label.trim() === '' ? '—' : c.label, 60)];
+  const end = colleagueEndLine(c.end);
+  if (end) head.push(end);
+  head.push('', `Savol: ${c.question.trim()}`);
+  if (c.calcUrl) head.push(`Hisob: ${c.calcUrl}`);
+  const how =
+    c.end !== null
+      ? ''
+      : topicSpec(c.topic).mode === 'verbatim'
+        ? '\n\nJavobni shu xabarga reply qilib yozing: faqat karta raqami va egasining ismi — mijozga yozganingizdek boradi.'
+        : '\n\nJavobni shu xabarga reply qilib yozing. Narx yozmang — narx hisoblash orqali beriladi.';
+  const fixed = head.join('\n');
+  const tail = `${how}${c.link ? `\n\n🔗 ${c.link}` : ''}`;
+  return `${fixed}${quotedBlock(c.lines.map((l) => `│ ${l}`), STAFF_TEXT_CAP - fixed.length - tail.length - 40)}${tail}`;
+}
+
+function colleagueEndLine(end: ColleagueEnd): string | null {
+  if (end === null) return null;
+  if (end.why === 'status') {
+    if (end.status === 'closed') return end.byHand ? '✍️ Mijozga xodimning o‘zi yozdi — javob kerak emas.' : '🙋 Suhbatni xodim o‘z qo‘liga oldi — javob kerak emas.';
+    return end.status === 'expired' ? '⌛ Savol muddati o‘tdi — javob kerak emas.' : 'Savol yopildi — javob kerak emas.';
+  }
+  if (end.why === 'mine') return '✅ Javobingiz qabul qilindi — AI mijozga yozadi.';
+  if (end.why === 'released') return '↪️ Siz bu savolni qaytardingiz.';
+  if (end.why === 'moved') return 'Savol rahbarga o‘tdi — sizdan javob kerak emas.';
+  return `✅ ${end.name ?? 'Hamkasbingiz'} javob berdi.`;
+}
+
+/** Phone-shaped runs of a text, replaced: a colleague answers the question, he is not handed the customer (judged L10). */
+export function maskPhones(text: string): string {
+  const folded = normalizeDigits(text);
+  const hits = phonesIn(folded);
+  let out = folded;
+  for (const h of [...hits].reverse()) out = `${out.slice(0, h.index)}(telefon)${out.slice(h.index + h.raw.length)}`;
+  return hits.length === 0 ? text : out;
 }
 
 /** Everything a copy of the card is drawn from — read on the pool, never inside a transaction. */
@@ -258,6 +344,12 @@ export interface CaseFacts {
   clientId: string | null;
   leadId: string | null;
   leadOwnerId: string | null;
+  kind: CaseKind;
+  topic: AgentTopic;
+  /** Whoever's answer the case holds, by name — a colleague's copy says who settled it. */
+  answeredBy: { userId: string; name: string | null } | null;
+  /** Everybody the question was put to (3a); empty: 1b's case, the pair's alone. */
+  routes: (RouteHolder & { name: string | null })[];
 }
 
 /** The cited lines one case may print — the tool's own cap (acts.ts `CITED_MAX`). */
@@ -387,7 +479,17 @@ export async function readCaseFacts(caseId: string): Promise<CaseFacts | null> {
       ? ((await db.select({ ownerId: leads.ownerId }).from(leads).where(eq(leads.id, identity.leadId)))[0]?.ownerId ?? null)
       : null;
 
+  const holders = (await agentInboxReady()) ? await routeHoldersOf(row.id, db) : [];
+  const named = [...new Set([...holders.map((h) => h.userId), ...(row.answeredBy && holders.length > 0 ? [row.answeredBy] : [])])];
+  const names = new Map(
+    named.length === 0 ? [] : (await db.select({ id: users.id, name: users.fullName }).from(users).where(inArray(users.id, named))).map((u) => [u.id, u.name]),
+  );
+
   return {
+    kind: row.kind as CaseKind,
+    topic: row.topic as AgentTopic,
+    answeredBy: row.answeredBy ? { userId: row.answeredBy, name: names.get(row.answeredBy) ?? null } : null,
+    routes: holders.map((h) => ({ ...h, name: names.get(h.userId) ?? null })),
     caseId: row.id,
     managerUserId,
     peerId: row.peerId,
@@ -449,7 +551,110 @@ export async function caseNextFor(facts: Pick<CaseFacts, 'managerUserId' | 'esca
   return facts.escalatedAt ? 'climbed' : { climbsInMin: await readAgentEscalateMinutes() };
 }
 
-export async function drawCaseCard(readerId: string, facts: CaseFacts, opts: { deputy: boolean }): Promise<CaseCopy> {
+/**
+ * Pure: what one of the pair is told on a question that went to colleagues first — who was asked and what came of it,
+ * and, to one who was called FIRST for the topic himself, what the wait leads to. Null: nothing went by routes.
+ */
+export function routedLineFor(
+  readerId: string,
+  f: Pick<CaseFacts, 'routes' | 'escalatedAt'>,
+  o: { minutes: number; waited: (from: Date) => number; calling?: boolean },
+): string | null {
+  if (f.routes.length === 0) return null;
+  const me = readerId.toLowerCase();
+  const others = f.routes.filter((r) => r.step !== 'climb' && r.userId !== me);
+  const who = (rs: readonly { name: string | null }[]) => rs.map((r) => r.name ?? '—').join(', ');
+  const mine = f.routes.find((r) => r.userId === me);
+  const called = o.calling === true || mine?.step === 'climb';
+  if (!called && mine) {
+    return f.escalatedAt
+      ? 'Rahbar va o‘rinbosarga ham yuborildi. Bir hafta ichida javob bo‘lmasa savol yopiladi.'
+      : `Javob bo‘lmasa, ish vaqtida ${o.minutes} daqiqadan keyin rahbar va o‘rinbosarga ham boradi; bir hafta ichida javob bo‘lmasa savol yopiladi.`;
+  }
+  const waiting = others.filter((r) => r.open && r.notifiedAt !== null);
+  if (waiting.length > 0) {
+    const first = new Date(Math.min(...waiting.map((r) => r.notifiedAt!.getTime())));
+    return `⏰ ${Math.max(1, o.waited(first))} daqiqadan beri javobsiz (${who(waiting)}) — siz ham javob bera olasiz.`;
+  }
+  const back = others.filter((r) => r.released);
+  if (back.length > 0) return `↪️ ${who(back)} «menga tegishli emas» dedi — javob sizdan.`;
+  const never = others.filter((r) => r.notifiedAt === null);
+  if (never.length > 0 && never.length === others.length) return `Belgilangan hodimga xabar yetmadi (${who(never)}) — javob sizdan.`;
+  return 'Bu savol endi sizda — javob sizdan.';
+}
+
+/** Why his part is over, for a colleague's own copy — or null while it waits on him. */
+export function colleagueEndFor(readerId: string, f: Pick<CaseFacts, 'status' | 'story' | 'answeredBy' | 'routes'>): ColleagueEnd {
+  const me = readerId.toLowerCase();
+  const mine = f.routes.find((r) => r.userId === me);
+  if (mine?.released) return { why: 'released' };
+  if (f.status === 'open') return mine?.open ? null : { why: 'moved' };
+  if (f.status === 'answered' || f.status === 'relayed') {
+    return f.answeredBy?.userId === me ? { why: 'mine' } : { why: 'other', name: f.answeredBy?.name ?? null };
+  }
+  return { why: 'status', status: f.status, byHand: f.story === 'by_hand' };
+}
+
+/**
+ * The copy of somebody OUTSIDE the pair: the topic, the customer, the question and the customer's own lines as his sight
+ * reads them today (`caseTextFor`, never what the row held when he was asked — judged L10, L19); no phone but where the
+ * customer is his; no link to the chat he may not open — his own page `/ai-savollar` instead.
+ */
+async function drawColleagueCard(readerId: string, facts: CaseFacts): Promise<CaseCopy> {
+  const me = readerId.toLowerCase();
+  const mine = facts.routes.find((r) => r.userId === me);
+  const role: CaseRole = mine?.step === 'seller' ? 'seller' : 'colleague';
+  const sight = await cardSightFor(readerId);
+  const seen = colleagueText(facts, sight, role);
+  const base = (process.env.APP_URL ?? '').replace(/\/$/u, '');
+  const calc =
+    base !== '' && facts.topic === 'customs' && facts.status === 'open' ? await (await import('./routing')).openCalcOf(facts.managerUserId, facts.peerId) : null;
+  return {
+    text: colleagueCardText({
+      topic: facts.topic,
+      ...seen,
+      calcUrl: calc ? `${base}/hisoblash/${calc.id}` : null,
+      end: colleagueEndFor(readerId, facts),
+      link: base === '' ? null : `${base}/ai-savollar`,
+    }),
+    extra: {
+      caseId: facts.caseId,
+      managerUserId: facts.managerUserId,
+      peerId: String(facts.peerId),
+      // `agentButtons`: «✍️ Javob yozish» and «↪️ Meniki emas», never 🙋 — the chat is the pair's to take (judged P2-4).
+      colleague: true,
+      live: facts.status === 'open' && mine?.open === true,
+    },
+  };
+}
+
+/** The case as one person outside the pair may read it — the card's and his page's one rendering. */
+export function colleagueText(
+  facts: Pick<CaseFacts, 'question' | 'quotes' | 'label' | 'topic'>,
+  sight: CardSight,
+  role: CaseRole,
+): { label: string; question: string; lines: string[] } {
+  const seen = caseTextFor(
+    { question: facts.question, lines: facts.quotes.map((q) => ({ from: 'customer' as const, text: barLine(q, MEDIA_WORD, (t) => t) })) },
+    { sight },
+    role,
+  );
+  const phones = role === 'seller' || topicSpec(facts.topic).proof === 'phone';
+  const hide = (t: string) => (phones ? t : maskPhones(t));
+  return { label: hide(facts.label), question: hide(seen.question), lines: seen.lines.map((l) => hide(l.text)) };
+}
+
+/** `calling`: the copy of somebody the climb is putting on the case this very moment — his place is written with it. */
+export async function drawCaseCard(readerId: string, facts: CaseFacts, opts: { deputy: boolean; calling?: boolean }): Promise<CaseCopy> {
+  if (facts.routes.length > 0 && opts.calling !== true && !(await cardReaders(facts.managerUserId)).includes(readerId.toLowerCase())) {
+    return drawColleagueCard(readerId, facts);
+  }
+  let routed: string | null = null;
+  if (facts.routes.length > 0 && facts.status === 'open') {
+    const [work, minutes] = await Promise.all([readAgentWorkTime(), readAgentEscalateMinutes()]);
+    const until = facts.escalatedAt ?? new Date();
+    routed = routedLineFor(readerId, facts, { minutes, calling: opts.calling, waited: (from) => workMinutesBetween(from, until, work) });
+  }
   const link = await caseLinkFor(readerId, facts);
   const text = caseCardText({
     label: facts.label,
@@ -457,7 +662,8 @@ export async function drawCaseCard(readerId: string, facts: CaseFacts, opts: { d
     status: facts.status,
     story: facts.story,
     deputy: opts.deputy,
-    next: facts.status === 'open' && !opts.deputy ? await caseNextFor(facts) : null,
+    routed,
+    next: facts.status === 'open' && !opts.deputy && routed === null ? await caseNextFor(facts) : null,
     told: facts.told,
     quotes: facts.quotes,
     hand: facts.hand,
@@ -472,6 +678,8 @@ export async function drawCaseCard(readerId: string, facts: CaseFacts, opts: { d
       peerId: String(facts.peerId),
       // The buttons are drawn only while the case waits (`agentButtons`); an answered card keeps its link alone.
       live: facts.status === 'open',
+      // A complaint is no question to type an answer to: its card offers the chat alone.
+      ...(facts.kind === 'question' ? {} : { noAnswer: true }),
     },
   };
 }
@@ -487,6 +695,12 @@ export async function writeCaseCard(caseId: string, opts: { refusal?: HoldingRef
   const read = await readCaseFacts(caseId);
   if (!read || read.status !== 'open' || read.cardedAt !== null) return 0;
   const refusal = opts.refusal ?? null;
+  if (read.routes.length > 0) {
+    // Its people are called by the case's own clock (3a) — now if it is their hour; the reason no line went waits with it.
+    if (refusal) await noteToldRefusal(read.caseId, refusal);
+    const { deliverCaseRoutes } = await import('./case-route-job');
+    return deliverCaseRoutes(read.caseId, opts.now ?? new Date());
+  }
   const facts: CaseFacts = { ...read, told: read.told ?? (refusal ? { ok: false, refusal } : null) };
   const recipients = await cardRecipients(facts.managerUserId);
   const drawn = new Map<string, CaseCopy>();
@@ -521,7 +735,8 @@ export async function writeCaseCard(caseId: string, opts: { refusal?: HoldingRef
 export async function refreshCaseCard(caseId: string): Promise<number> {
   const facts = await readCaseFacts(caseId);
   if (!facts) return 0;
-  const readers = await cardReaders(facts.managerUserId);
+  // …and everybody it was ever put to: a colleague's copy is redrawn as HIS, whatever ended the question (judged P2-1).
+  const readers = [...new Set([...(await cardReaders(facts.managerUserId)), ...facts.routes.map((r) => r.userId)])];
   const rows = await db
     .select({ id: notifications.id, userId: notifications.userId, payload: notifications.payload })
     .from(notifications)
@@ -600,10 +815,13 @@ export const CASE_CARD_LATE_MS = 10 * 60_000;
 
 export async function cardMissingCases(now: Date = new Date()): Promise<number> {
   if (!(await agentEngineReady())) return 0;
+  const inbox = await agentInboxReady();
   const rows = await db
     .select({ id: agentCases.id })
     .from(agentCases)
-    .where(and(eq(agentCases.status, 'open'), isNull(agentCases.cardedAt), lte(agentCases.askedAt, new Date(now.getTime() - CASE_CARD_LATE_MS))))
+    .where(and(eq(agentCases.status, 'open'), isNull(agentCases.cardedAt), lte(agentCases.askedAt, new Date(now.getTime() - CASE_CARD_LATE_MS)),
+        // Routed cases have their own caller, and one whose people sleep has no card yet on purpose (judged P1-1).
+        inbox ? not(caseRoutedSql) : undefined))
     .orderBy(asc(agentCases.askedAt))
     .limit(50);
   let written = 0;

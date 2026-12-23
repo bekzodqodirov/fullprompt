@@ -113,6 +113,11 @@ export type RoutePlan =
   /** No case at all: the tool's answer to the model. */
   | { kind: 'refused'; reason: 'identity'; words: string };
 
+/** Is a NEW question sent to colleagues by its topic? The setting gates creation alone — what was sent lives by its rows. */
+export async function askByTopic(): Promise<boolean> {
+  return (await agentInboxReady()) && (await readAgentRouting()) !== 'pair';
+}
+
 export const IDENTITY_WORDS =
   'mijoz kimligi tasdiqlanmagan — yuk va pul haqida so‘rov yuborilmaydi; kabinet havolasini taklif qil';
 
@@ -278,19 +283,19 @@ async function readyWarehouses(clientIds: readonly string[]): Promise<Set<string
   return new Set(rows.flatMap((r) => (r.id ? [r.id] : [])));
 }
 
-/** Who holds the chat's newest OPEN calculation, if anybody does. */
-async function openCalcAssignee(managerUserId: string, peerId: bigint): Promise<string | null> {
+/** The chat's newest OPEN calculation and who holds it — whose the customs question is, and whose thread keeps it. */
+export async function openCalcOf(managerUserId: string, peerId: bigint): Promise<{ id: string; assigneeId: string | null } | null> {
   // Dynamic: context.ts is the run's weight, and it imports most of the agent.
   const { chatCalcChains } = await import('./context');
   const open = (await chatCalcChains(managerUserId, peerId)).filter((c) => c.status === 'open').flatMap((c) => c.memberIds);
   if (open.length === 0) return null;
   const [row] = await db
-    .select({ id: calcRequests.assigneeId })
+    .select({ id: calcRequests.id, assigneeId: calcRequests.assigneeId })
     .from(calcRequests)
     .where(and(inArray(calcRequests.id, open), isNull(calcRequests.completedAt)))
     .orderBy(desc(calcRequests.requestedAt), desc(calcRequests.id))
     .limit(1);
-  return row?.id ?? null;
+  return row ?? null;
 }
 
 const OFF = { people: [], calcAssignee: null, pair: [], colleague: null, holding: new Map<string, RoutePerson[]>() } as const;
@@ -313,7 +318,7 @@ export async function routeFacts(q: RouteQuestion, now: Date): Promise<RouteFact
   const [speakers, people, assignee, open] = await Promise.all([
     seatSpeakers(q.managerUserId),
     topicPeople(q.topic, readyAt),
-    q.topic === 'customs' ? openCalcAssignee(q.managerUserId, q.peerId) : Promise.resolve(null),
+    q.topic === 'customs' ? openCalcOf(q.managerUserId, q.peerId).then((c) => c?.assigneeId ?? null) : Promise.resolve(null),
     // Whoever was asked FIRST: a case that has climbed is still the topic's person's to answer, and the pair hears of
     // the second question by its own clock.
     db

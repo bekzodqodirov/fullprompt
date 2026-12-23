@@ -7410,7 +7410,8 @@
     "aviaDaysLabel": "Avia muddati (kun, masalan 3-5)",
     "aviaDaysHint": "AI mijozga avia yuk shu muddatda yetib borishini aytadi (va’da emas). 1 dan {max} gacha kun, birinchi son kichikroq.",
     "acts": {
-      "askOwner": "Rahbardan so‘rash"
+      "askOwner": "Rahbardan so‘rash",
+      "relayAnswer": "Hamkasb javobini mijozga yetkazish"
     }
   },
   "invoys": {

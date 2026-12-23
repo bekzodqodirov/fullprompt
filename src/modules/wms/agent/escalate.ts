@@ -7,7 +7,8 @@ import { readAgentEscalateMinutes, readAgentWorkTime } from '../../platform/sett
 import { countingDownSql } from './auto-send';
 import { agentCardDrawer, refreshAgentCard } from './card-io';
 import { climbCaseCard } from './case-card';
-import { agentAutoReady, agentEngineReady } from './config';
+import { agentAutoReady, agentEngineReady, agentInboxReady } from './config';
+import { caseRoutedSql } from './routes';
 import { cardSightFor, mayApprove, seatFacts, seatSpeakers, speakersOf } from './speakers';
 import { isWorkMoment, workMinutesBetween } from './work-clock';
 
@@ -131,6 +132,8 @@ export async function escalateWaitingCases(now: Date = new Date()): Promise<numb
   const climbs = await escalatingSeat();
   if (!climbs) return 0;
   if (!(await agentEngineReady())) return 0;
+  // A case that went to its topic's people climbs by its own routes (case-route-job.ts `climbWaitingRoutes`).
+  const inbox = await agentInboxReady();
   const wt = await readAgentWorkTime();
   if (!isWorkMoment(now, wt)) return 0;
   const minutes = await readAgentEscalateMinutes();
@@ -144,6 +147,7 @@ export async function escalateWaitingCases(now: Date = new Date()): Promise<numb
         isNull(agentCases.escalatedAt),
         // The wall-time half (working minutes never exceed wall minutes); a case with no card has none to climb.
         lte(agentCases.cardedAt, new Date(now.getTime() - minutes * 60_000)),
+        inbox ? not(caseRoutedSql) : undefined,
       ),
     )
     .orderBy(asc(agentCases.cardedAt))

@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { eq, inArray, like, sql } from 'drizzle-orm';
+import { eq, inArray, like } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -57,7 +57,7 @@ import {
 } from '@/modules/wms/agent/config';
 import { INBOX_KINDS, inboxCounts, inboxFor } from '@/modules/wms/agent/inbox';
 import {
-  claimDueRoutes,
+  dueRoutes,
   claimRoute,
   openRouteCounts,
   openRouteOf,
@@ -190,28 +190,22 @@ describe('the one writer of the places (routes.ts)', () => {
   it('two sweeps at once call each person once; an hour that has not come is nobody’s', async () => {
     const c = await caseWith([ids.a, ids.b]);
     const early = await caseWith([ids.c], { notifyAfter: LATER });
-    let release!: () => void;
-    const held = new Promise<void>((r) => (release = r));
-    let claimed!: () => void;
-    const first = new Promise<void>((r) => (claimed = r));
-    const mine = (rows: { caseId: string }[]) => rows.filter((r) => r.caseId === c.id || r.caseId === early.id);
-    // The first sweep holds its claim uncommitted while the second runs: the second waits for nobody and finds nobody.
-    const one = db.transaction(async (tx) => {
-      const rows = mine(await claimDueRoutes(NOW, 50, tx));
-      claimed();
-      await held;
-      return rows;
-    });
-    await first;
-    const two = db.transaction(async (tx) => {
-      // Waiting is the defect: it must read as a refusal here, not as a test that never ends.
-      await tx.execute(sql`SET LOCAL lock_timeout = '1500ms'`);
-      return mine(await claimDueRoutes(NOW, 50, tx));
-    });
-    const second = await two.catch((err: unknown) => err).finally(release);
-    expect((await one).map((r) => r.caseId)).toEqual([c.id, c.id]);
-    expect(second).toEqual([]);
-    expect(mine(await db.transaction((tx) => claimDueRoutes(NOW, 50, tx)))).toEqual([]);
+    // 3a P1: the claim moved from one statement over many rows to `claimRoute` per person, taken under the CASE's lock
+    // (the lock order of routes.ts). Both sweeps read the same due list; each person is still called by one of them.
+    const sweep = async () => {
+      const called: string[] = [];
+      for (const r of await dueRoutes(NOW, 500, db, c.id)) {
+        await db.transaction(async (tx) => {
+          await tx.select({ id: agentCases.id }).from(agentCases).where(eq(agentCases.id, r.caseId)).for('update');
+          if (await claimRoute(r.id, NOW, tx)) called.push(r.userId);
+        });
+      }
+      return called;
+    };
+    const [one, two] = await Promise.all([sweep(), sweep()]);
+    expect([...one, ...two].sort()).toEqual([ids.a, ids.b].sort());
+    expect(await dueRoutes(NOW, 500, db, c.id)).toEqual([]);
+    expect(await dueRoutes(NOW, 500, db, early.id)).toEqual([]);
     expect((await routesOf(early.id))[0]!.notifiedAt).toBeNull();
   });
 
@@ -288,7 +282,7 @@ describe('the one writer of the places (routes.ts)', () => {
     const token = mintAnswerToken();
     expect(await answerCase(c.id, { by: ids.boss, text: 'Ha', token, now: NOW })).not.toBeNull();
     expect(await reopenAnsweredCase(c.id, token, NOW)).toBe('reopened');
-    expect(await db.transaction((tx) => claimDueRoutes(NOW, 5, tx))).toEqual([]);
+    expect(await db.transaction((tx) => dueRoutes(NOW, 5, tx))).toEqual([]);
     __forgetAgentInboxReady();
     expect(await routesOf(c.id)).toEqual([]);
   });

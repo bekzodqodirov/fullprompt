@@ -389,7 +389,7 @@ function burstStartSql(d: Pick<AutoDraftShape, 'managerUserId' | 'peerId' | 'anc
  * answers: the rows `burstHadMedia` reads, their text. The complaint tripwire reads them (stage 1a P3, complaint.ts), at
  * the scheduling and again at the press.
  */
-async function burstTexts(d: Pick<AutoDraftShape, 'managerUserId' | 'peerId' | 'anchorTgMessageId'>): Promise<string[]> {
+export async function burstTexts(d: Pick<AutoDraftShape, 'managerUserId' | 'peerId' | 'anchorTgMessageId'>): Promise<string[]> {
   const rows = await db.execute<{ body: string | null }>(sql`
     SELECT m.body FROM tg_messages m
       LEFT JOIN tg_message_flags f ON f.message_id = m.id

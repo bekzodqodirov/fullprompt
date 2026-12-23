@@ -7410,7 +7410,8 @@
     "aviaDaysLabel": "空运时效（天，例如 3-5）",
     "aviaDaysHint": "AI 向客户说明空运的这个时效（不是承诺）。1 至 {max} 天，前一个数较小。",
     "acts": {
-      "askOwner": "询问负责人"
+      "askOwner": "询问负责人",
+      "relayAnswer": "把同事的答复转告客户"
     }
   },
   "invoys": {

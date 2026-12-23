@@ -26,6 +26,7 @@ import { CLAIM_KINDS } from './record-text';
 import { KASHGAR_REFUSAL } from './prompt';
 import { customerSources, extractNumbers, factSources, type NumberSource } from './numbers';
 import { warehouseSentencesText } from './policy';
+import { IDENTITY_WORDS, ROUTE_LABELS } from './routing';
 import type { AgentContext, MeasureCandidate } from './context';
 import type { KbHit } from './kb';
 
@@ -95,6 +96,8 @@ export interface AskChat {
   runId: string;
   anchorTgMessageId: bigint;
   burstSeenAt: Date | null;
+  /** Questions go to colleagues by their topic (3a, `agent_routing`): the model is asked to name it. Absent = 1b's. */
+  topics?: boolean;
 }
 
 /**
@@ -426,12 +429,22 @@ const COMPOSE_WITH_ASK: ModelToolSpec = (() => {
  * (`aviaDays`, read once per run — stage 1a P7). Every other entry is the list's own object, in its order: with
  * neither, the list a run was offered before 1b, byte for byte.
  */
-export function toolSpecsFor(act: { calcPricing: boolean; aviaDays: AviaDays; ask: boolean }): ModelToolSpec[] {
+export function toolSpecsFor(act: { calcPricing: boolean; aviaDays: AviaDays; ask: boolean; topics?: boolean }): ModelToolSpec[] {
   const avia = aviaToolSpec(act.aviaDays);
   const asks = (name: string) => name === ASK_OWNER_TOOL || name === AVIA_ADDRESS_TOOL;
   return TOOL_SPECS.filter((t) => (act.calcPricing || t.name !== CALC_PRICE_TOOL) && (act.ask || !asks(t.name))).map((t) =>
-    t.name === avia.name ? avia : act.ask && t.name === 'compose_reply' ? COMPOSE_WITH_ASK : t,
+    t.name === avia.name ? avia : act.ask && t.name === 'compose_reply' ? COMPOSE_WITH_ASK : act.topics && t.name === ASK_OWNER_TOOL ? withTopic(t) : t,
   );
+}
+
+/** `ask_owner` with its topic (3a): who the question goes to. The words of what belongs where are the prompt's rule 14. */
+function withTopic(spec: ModelToolSpec): ModelToolSpec {
+  const schema = spec.input_schema as { properties: Record<string, unknown> };
+  return {
+    ...spec,
+    description: `${spec.description} topic — savol kimga tegishli (14-qoida); ishonching bo'lmasa other.`,
+    input_schema: obj({ ...schema.properties, topic: { type: 'string', enum: [...ROUTE_LABELS] } }),
+  };
 }
 
 /** The customer's own figures — every number they wrote, as values a tool input must match. */
@@ -650,11 +663,12 @@ export const ASK_OWNER_ALREADY =
   `Bu savol ${OWNER_WORD}da allaqachon turibdi — qayta so'rama. Mijozga vaqt yoki va'da YOZMA; ` +
   "javobingda boshqa foydali gap bo'lmasa — reply_needed=false.";
 /** …and why it did not go, in words the model rewrites from (acts `ask_owner`'s refusals; anything else is `failed`). */
-export const ASK_OWNER_REFUSED: Readonly<Record<'question_money' | 'question_empty' | 'question_too_long' | 'taken_over' | 'failed', string>> = {
+export const ASK_OWNER_REFUSED: Readonly<Record<'question_money' | 'question_empty' | 'question_too_long' | 'taken_over' | 'identity' | 'failed', string>> = {
   question_money: `Savolda narx, summa yoki pul bo'lmasin — ${OWNER_WORD} suhbatni o'zi ko'radi. Savolni puldan holi qayta yoz.`,
   question_empty: "Savol bo'sh — nima so'rashni aniq yoz.",
   question_too_long: `Savol juda uzun — ${CASE_QUESTION_MAX} belgidan qisqa va aniq yoz.`,
   taken_over: "Bu suhbatni hozirgina odam o'z qo'liga oldi — savol kerak emas, qayta so'rama. reply_needed=false.",
+  identity: IDENTITY_WORDS,
   failed: "Savol yuborilmadi — mijozga va'da berma, bilmagan narsangni o'ylab topma.",
 };
 
@@ -682,7 +696,7 @@ async function askOwner(input: Record<string, unknown>, env: ToolEnv): Promise<T
       burstSeenAt: ask.burstSeenAt,
       runId: ask.runId,
     },
-    { question: String(input.question ?? ''), citedMessageIds },
+    { question: String(input.question ?? ''), citedMessageIds, ...(ask.topics ? { topic: input.topic } : {}) },
   );
   if (out.ok && out.status === 'done' && typeof out.result.caseId === 'string') {
     const created = out.result.created === true;

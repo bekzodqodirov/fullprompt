@@ -72,14 +72,63 @@ export async function openRoutes(caseId: string, routes: readonly NewRoute[], tx
 }
 
 /**
- * The routes whose hour has come, CLAIMED: `notified_at` by compare-and-set, so two sweeps at once call each person
- * once. The claim comes before the card is queued — put both in one transaction, or hand a failed one back with
- * `unclaimRoute`. A route somebody is writing to this second is the next minute's.
+ * Call people a SECOND kind of time: the climb (his «15 daqiqa», the head and the deputy together) and every hand-back to
+ * them. Unlike `openRoutes` a place that was CLOSED is opened again as a `climb` one — somebody who had given the question
+ * back, or whose answer could not be used, is asked now as the head he is; a place still open is left alone, so nobody
+ * who already holds the card is rung for it twice. Returns whom a card is owed to.
  */
-export async function claimDueRoutes(now: Date, limit: number, tx: Tx): Promise<CaseRoute[]> {
-  if (!(await agentInboxReadyOn(tx))) return [];
-  const due = tx
-    .select({ id: agentCaseRoutes.id })
+export async function climbRoutes(caseId: string, userIds: readonly string[], now: Date, tx: Tx): Promise<string[]> {
+  if (userIds.length === 0 || !(await agentInboxReadyOn(tx))) return [];
+  if (!(await lockOpenCase(caseId, tx))) return [];
+  const rows = await tx
+    .insert(agentCaseRoutes)
+    .values([...new Set(userIds)].map((userId) => ({ caseId, userId, step: 'climb', notifyAfter: now, notifiedAt: now })))
+    .onConflictDoUpdate({
+      target: [agentCaseRoutes.caseId, agentCaseRoutes.userId],
+      set: { step: 'climb', notifyAfter: now, notifiedAt: now, closedAt: null, answeredAt: null, releasedAt: null },
+      setWhere: isNotNull(agentCaseRoutes.closedAt),
+    })
+    .returning({ userId: agentCaseRoutes.userId });
+  return rows.map((r) => r.userId);
+}
+
+/** The colleagues' places in these cases close, the pair's own stay: a question handed over to the head (judged P2-2, L3). */
+export async function closeColleagueRoutes(caseIds: readonly string[], now: Date, tx: Tx): Promise<string[]> {
+  if (caseIds.length === 0 || !(await agentInboxReadyOn(tx))) return [];
+  const rows = await tx
+    .update(agentCaseRoutes)
+    .set({ closedAt: now })
+    .where(
+      and(
+        inArray(agentCaseRoutes.caseId, [...caseIds]),
+        inArray(agentCaseRoutes.step, ['first', 'seller']),
+        isNull(agentCaseRoutes.closedAt),
+      ),
+    )
+    .returning({ userId: agentCaseRoutes.userId });
+  return rows.map((r) => r.userId);
+}
+
+/** One person's place closed because he cannot be reached (no linked chat any more): not «gave it back», not answered. */
+export async function closeRoute(routeId: string, now: Date, tx: Tx): Promise<boolean> {
+  if (!(await agentInboxReadyOn(tx))) return false;
+  const rows = await tx
+    .update(agentCaseRoutes)
+    .set({ closedAt: now })
+    .where(and(eq(agentCaseRoutes.id, routeId), isNull(agentCaseRoutes.closedAt)))
+    .returning({ id: agentCaseRoutes.id });
+  return rows.length > 0;
+}
+
+/**
+ * The routes whose hour has come and whose card has not gone, read — never claimed here: the delivery locks the CASE
+ * first and only then claims the place (`claimRoute`), and a claim taken over the list would hold the places before the
+ * cases they stand on, the wrong way round for an answer landing in the same second.
+ */
+export async function dueRoutes(now: Date, limit: number, handle: Db | Tx, caseId?: string): Promise<CaseRoute[]> {
+  if (!(await agentInboxReadyOn(handle))) return [];
+  return handle
+    .select(ROUTE)
     .from(agentCaseRoutes)
     .innerJoin(agentCases, eq(agentCases.id, agentCaseRoutes.caseId))
     .where(
@@ -88,19 +137,58 @@ export async function claimDueRoutes(now: Date, limit: number, tx: Tx): Promise<
         isNull(agentCaseRoutes.closedAt),
         lte(agentCaseRoutes.notifyAfter, now),
         eq(agentCases.status, 'open'),
+        caseId ? eq(agentCaseRoutes.caseId, caseId) : undefined,
       ),
     )
     .orderBy(asc(agentCaseRoutes.notifyAfter), asc(agentCaseRoutes.id))
-    .limit(limit)
-    .for('update', { of: agentCaseRoutes, skipLocked: true });
-  return tx
-    .update(agentCaseRoutes)
-    .set({ notifiedAt: now })
-    .where(inArray(agentCaseRoutes.id, due))
-    .returning(ROUTE);
+    .limit(limit);
 }
 
-/** The same claim for one route whose hour is now (the case just opened, in working time). Null — not ours to call. */
+/**
+ * «This case goes by ROUTES»: any row, closed ones included — the fact, never the setting (judged P1-4). The three
+ * selects of 1b that call the pair by themselves (a card a run left out, the climb to the deputy, the half-hour
+ * reminder) leave such a case to its own clock; asked only where the table is (`agentInboxReady`).
+ */
+export const caseRoutedSql = sql<boolean>`EXISTS (SELECT 1 FROM agent_case_routes cr WHERE cr.case_id = ${agentCases}.id)`;
+
+export interface RouteHolder {
+  userId: string;
+  step: RouteStep;
+  open: boolean;
+  notifiedAt: Date | null;
+  answered: boolean;
+  released: boolean;
+}
+
+/** Everybody who was ever put on the case, in order — whose copies are redrawn, and who may still speak on it. */
+export async function routeHoldersOf(caseId: string, handle: Db | Tx): Promise<RouteHolder[]> {
+  if (!(await agentInboxReadyOn(handle))) return [];
+  const rows = await handle
+    .select({
+      userId: agentCaseRoutes.userId,
+      step: sql<RouteStep>`${agentCaseRoutes.step}`,
+      closedAt: agentCaseRoutes.closedAt,
+      notifiedAt: agentCaseRoutes.notifiedAt,
+      answeredAt: agentCaseRoutes.answeredAt,
+      releasedAt: agentCaseRoutes.releasedAt,
+    })
+    .from(agentCaseRoutes)
+    .where(eq(agentCaseRoutes.caseId, caseId))
+    .orderBy(asc(agentCaseRoutes.createdAt), asc(agentCaseRoutes.id));
+  return rows.map((r) => ({
+    userId: r.userId,
+    step: r.step,
+    open: r.closedAt === null,
+    notifiedAt: r.notifiedAt,
+    answered: r.answeredAt !== null,
+    released: r.releasedAt !== null,
+  }));
+}
+
+/**
+ * The claim of one place before its card is queued: `notified_at` by compare-and-set, so two sweeps at once call each
+ * person once. In the caller's transaction, AFTER the case's own lock. Null — not ours to call.
+ */
 export async function claimRoute(routeId: string, now: Date, tx: Tx): Promise<CaseRoute | null> {
   if (!(await agentInboxReadyOn(tx))) return null;
   const [row] = await tx

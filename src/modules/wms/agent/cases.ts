@@ -1,14 +1,14 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { and, asc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, not, or, sql } from 'drizzle-orm';
 import { db, type Db, type Tx } from '../../platform/db/client';
 import { violatedUnique } from '../../platform/db/errors';
 import { agentCases, agentConversations, agentDrafts } from '../../platform/db/schema';
-import { agentEngineReadyOn } from './config';
+import { agentEngineReadyOn, agentInboxReady } from './config';
 import { isAgentTopic, type AgentTopic } from './designations';
 import { statesMoney } from './lesson-money';
 import { CANCELLED_BY_HOLDER, OUTBOX_TOLD, OUTBOX_UNSETTLED, OUTBOX_WAITING, partKindSql } from './outbox-parts';
 import { personWroteSql } from './person-wrote';
-import { closeRoutes, reopenRoutes } from './routes';
+import { caseRoutedSql, closeRoutes, reopenRoutes } from './routes';
 import { OUTBOX_GOING } from './today';
 
 /**
@@ -83,6 +83,9 @@ export function foldQuestion(question: string): string {
  * deviation from the plan's «run id + folded question» (recorded in its «As built» and in DECISIONS): keyed by the
  * run, a burst answered twice would put the same question in front of him twice.
  */
+/** A chat has ONE complaint open at a time, whatever words it came in (P5 opens by the same key). */
+export const COMPLAINT_DEDUPE_KEY = 'complaint';
+
 export function questionDedupeKey(question: string): string {
   return `q:${createHash('md5').update(foldQuestion(question)).digest('hex')}`;
 }
@@ -321,6 +324,28 @@ export async function claimCaseEscalation(tx: Tx, caseId: string, now: Date): Pr
 }
 
 /**
+ * The same second call for a case that goes by ROUTES (stage 3a, judged P1-1): the head and the deputy together, once.
+ * It asks no card first — a question whose people could not be reached at all climbs before anybody was carded — and
+ * stamps the case's card if nobody had, so no other select reads it as «its run died».
+ */
+export async function claimRoutedEscalation(tx: Tx, caseId: string, now: Date): Promise<boolean> {
+  const rows = await tx
+    .update(agentCases)
+    .set({ escalatedAt: now, cardedAt: sql`coalesce(${agentCases.cardedAt}, ${now.toISOString()}::timestamptz)` })
+    .where(and(eq(agentCases.id, caseId), isNull(agentCases.escalatedAt), eq(agentCases.status, 'open')))
+    .returning({ id: agentCases.id });
+  return rows.length > 0;
+}
+
+/**
+ * Why no holding line was written, kept on a case whose card has not gone yet: by routes the card may be tomorrow
+ * morning's, and it must still say that the customer was told nothing.
+ */
+export async function noteToldRefusal(caseId: string, refusal: string): Promise<void> {
+  await db.update(agentCases).set({ toldRefusal: refusal }).where(and(eq(agentCases.id, caseId), eq(agentCases.status, 'open')));
+}
+
+/**
  * The half-hour reminder's claim over CASES (his 14, beside the drafts' own in jobs `remindOwnerQuestions`): every
  * open, carded case asked before `cutoff` and not yet called again — on every account but the one whose cards climb
  * (`exceptManager`: the seat, which the deputy's copy calls instead). One statement, so two sweeps at once claim each
@@ -333,6 +358,8 @@ export async function claimCaseReminders(
   cutoff: Date,
   exceptManager: string | null,
 ): Promise<{ managerUserId: string; peerId: bigint; askedAt: Date }[]> {
+  // A case that went to its topic's people has its own climb (case-route-job.ts), and this claim is that climb's column.
+  const inbox = await agentInboxReady();
   return db
     .update(agentCases)
     .set({ escalatedAt: sql`now()` })
@@ -349,6 +376,7 @@ export async function claimCaseReminders(
               sql`${agentCases.cardedAt} IS NOT NULL`,
               lt(agentCases.askedAt, cutoff),
               exceptManager === null ? undefined : ne(agentCases.managerUserId, exceptManager),
+              inbox ? not(caseRoutedSql) : undefined,
             ),
           )
           .orderBy(asc(agentCases.id))

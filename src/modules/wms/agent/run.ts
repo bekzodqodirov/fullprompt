@@ -38,6 +38,7 @@ import { burstSeenAt, customerLabel, draftFromRun, writeDraft, writeNotice, type
 import { caseQuestionRefusal } from './cases';
 import { chatOpenCases, holdingFor, liveHolding, queueHoldingLine, type HoldingDecision, type HoldingRefusal, type HoldingWrite, type OpenCaseLine } from './holding';
 import { rememberRecord } from './record';
+import { askByTopic } from './routing';
 import { AVIA_ADDRESS_ORDER, modelRecordOf, type ChatRecord, type ModelRecord } from './record-text';
 import { knownNamesFor } from './chat-names';
 import { answerHoldsFigure, ownerPersonalOf } from './owner-answer';
@@ -417,10 +418,11 @@ export async function runLoop(input: {
         aviaDays: input.aviaDays,
         turnParts: input.turnParts,
         askOwner: input.ask !== null,
+        topics: input.ask?.topics,
       }),
       system: runTail({ day: input.day, canary: input.canary }),
       messages,
-      tools: toolSpecsFor({ calcPricing: input.calcPricing, aviaDays: input.aviaDays, ask: input.ask !== null }),
+      tools: toolSpecsFor({ calcPricing: input.calcPricing, aviaDays: input.aviaDays, ask: input.ask !== null, topics: input.ask?.topics }),
       maxTokens: AGENT_MAX_TOKENS,
     };
     let res: Awaited<ReturnType<CallModel>>;
@@ -843,7 +845,15 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     // engine's tables are. A tayyor matn calls no model and asks nobody; one migration behind, the run is today's.
     const seen = burstSeenAt(ctx);
     const ask: AskChat | null =
-      !system && (await agentEngineReady()) ? { runId, anchorTgMessageId: anchorId, burstSeenAt: seen ? new Date(seen) : null } : null;
+      !system && (await agentEngineReady())
+        ? {
+            runId,
+            anchorTgMessageId: anchorId,
+            burstSeenAt: seen ? new Date(seen) : null,
+            // Questions go to colleagues by topic (3a): the model is asked for it only while that is switched on.
+            ...((await askByTopic()) ? { topics: true } : {}),
+          }
+        : null;
     // A tayyor matn calls no model (stage 1a P3): its reply is the code's, its tokens zero, and every step below is the
     // one any reply takes. The model's run reads the persona's name once, like the lessons — and the flight's days
     // (stage 1a P7), which the head, the avia tool and the memory then all say alike.
