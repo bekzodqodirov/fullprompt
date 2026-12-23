@@ -56,12 +56,16 @@ export interface WarehouseFillRow {
   /** NULL = nobody has entered one. A missing capacity is not a full one. */
   capacityM3: number | null;
   occupiedM3: number;
+  /** The same cartons in kilos. */
+  occupiedKg: number;
   /** null when there is no capacity to be a percentage OF. */
   pct: number | null;
   /** Days the OLDEST carton standing here has been standing here. */
   oldestDays: number | null;
   /** How many of them are past `stale_stock_days` — one number is a dead signal. */
   staleCount: number;
+  /** ISO country, upper case — the owner's home draws China's rows alone. */
+  country: string;
 }
 
 /**
@@ -124,18 +128,21 @@ export async function warehouseFill(
   // copies this replaced, which ran with JIT on the dashboard every render.
   const rows = (await withoutJit((exec) =>
     exec.execute(sql`
-    SELECT w.id, w.code, w.capacity_m3,
+    SELECT w.id, w.code, w.capacity_m3, upper(w.country) AS country,
            coalesce(f.occupied, 0) AS occupied,
+           coalesce(f.kg, 0) AS kg,
            (${today}::date - f.oldest_day) AS oldest_days,
            coalesce(f.stale, 0) AS stale
       FROM warehouses w
       LEFT JOIN LATERAL (
         SELECT count(*) AS cartons,
                sum(l.m3) AS occupied,
+               sum(l.kg) AS kg,
                min(l.landed_day) AS oldest_day,
                count(*) FILTER (WHERE l.landed_day <= ${staleOn}::date) AS stale
           FROM (
             SELECT rl.total_volume_m3 / rl.box_count AS m3,
+                   rl.total_weight_kg / rl.box_count AS kg,
                    ${landedHereDaySql('b')} AS landed_day
               FROM boxes b
               JOIN receipt_lots rl ON rl.id = b.lot_id
@@ -150,7 +157,9 @@ export async function warehouseFill(
     id: string;
     code: string;
     capacity_m3: string | null;
+    country: string;
     occupied: string | number;
+    kg: string | number;
     oldest_days: number | string | null;
     stale: number | string;
   }[];
@@ -162,9 +171,11 @@ export async function warehouseFill(
       code: r.code,
       capacityM3,
       occupiedM3,
+      occupiedKg: Math.round(Number(r.kg)),
       pct: capacityM3 && capacityM3 > 0 ? Math.round((occupiedM3 / capacityM3) * 100) : null,
       oldestDays: r.oldest_days === null ? null : Number(r.oldest_days),
       staleCount: Number(r.stale ?? 0),
+      country: r.country,
     };
   });
 }

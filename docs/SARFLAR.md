@@ -737,3 +737,26 @@ Decisions #1355-#1363.
   count; closing a rasxod xabari onto an existing cost (J8(c)); a desk
   conversion beyond 1 % / 3 days is left to the M4a queue; two unrelated
   payments of the same round amount in one currency still warn.
+
+## 10. The filter on top and the money with counterparties (2026-12-22)
+
+His item 4: «menga harajatlarni umumiy 1 joyda toplangan joyi kerak … nimaga qancha harajat boldi kontrakentlarga
+berilgan pullar ham va kelgan pullar ham va filterlash imkoni», answered «4 hammassi yulduzcha. ha sen taklifingni
+qosh». No new page and no migration: `/accounting/sarflar` was filled in.
+
+- **The filter stands above the figures** and answers with its OWN total, count and «nimaga» split (`spendFiltered`).
+  It reads `registerWhere`, the register's one predicate, so the total and the rows it opens cannot disagree. The
+  company's figures below it never move with the filter (his 4.3).
+- **`kontragent` is a filter** (`SpendFilters.partnerId`): the costs and expenses that firm paid for us.
+- **Money with counterparties is NOT spending** (his 4.2). A truck taken on credit became an expense the day it was
+  written; paying the debt later is the same money a second time. The block says so in words and nothing in it is
+  added to «Jami xarajat».
+- **One row per counterparty** (`accounting/partner-money.ts`): given (`payment`), received (`receipt`), new expense on
+  credit (`charge`), paid by a client straight to the firm (`offset` — it never passed our kassa, so it is its own
+  column and its own total), and the balance as of now, whatever the period. `adjust` moves the balance alone.
+- **Clients are one line** (his 4.1): payments that reached a kassa, refunds beside them, the door to the payments
+  register. A payment made straight to a firm is left out here because it stands in the block above.
+- **Doors**: `companyMoneySight` as before. A staff counterparty and the kassa names follow `maySeeStaffMoney` and
+  `mayPickTill`; a firm's card is a link only for `seesAllMoney`.
+- **XLSX**: two more sheets, «Kontragentlar» and «Kontragent pullari»; the first sheet is unchanged.
+- The page now has a tile on «Buxgalteriya», after the Balans.

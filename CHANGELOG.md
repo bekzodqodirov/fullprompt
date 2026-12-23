@@ -1,5 +1,20 @@
 # CHANGELOG
 
+## 2026-12-23 — Sotuvchi KPI va ulushi: qaysi yukdan, qaysi bitimdan; ulush 50%
+
+So'rovingiz: «hojakbar 100 kub 20 tonna olib kelibti … qaysi yuklar bular … upsale ham qaysi nimada buning ulushu
+korinmayabti … upsale uchun ham biz 50% izini beramiz», tanlovingiz: «Hamma to'lanmaganiga 50%».
+
+**O'z migratsiyasi yo'q**, pastdagi 0155, 0156 va 0157 bilan birga chiqadi: son **158**, `/api/version` bugungi vaqt.
+
+- **Kub bosiladi.** «Sotuvchi ulushi», «Hodimlar», «Sotuvchilar: natija» va sotuvchining profilida kub yoki «📦 Qaysi
+  yuklar» bosilsa, o'sha davrdagi har bir prixod chiqadi: raqami, mijozi, tovari, kubi, kilosi, sanasi, puli
+  to'langan-to'lanmagani. Pastdagi «Jami» KPI'dagi kub bilan bir xil. FTL alohida ro'yxatda. Sotuvchi faqat o'zinikini ko'radi.
+- **Har bir ulush qayerdan kelgani yozilgan:** bitim raqami (bosilsa ochiladi) va ichida qaysi prixodlar.
+- **Sotuvchiga upsalening 50% i yoziladi** (ilgari 100% yozilardi). Har qatorda hisobi turadi: «Upsale $300 × 50% = $150».
+  Hamma to'lanmagan ulushlarga tegishli; to'lab berilganlari o'zgarmaydi. Foiz «Sozlamalar»da: «upsale_seller_pct».
+- Balansdagi «sotuvchilarga qarzimiz» ham shu 50% bo'yicha hisoblanadi, ya'ni kamayadi.
+
 ## 2026-12-22 — Fayllar darhol yuklanadi, nomida mashina yoki mijoz
 
 So'rovingiz: «filelarni alohida oynada ochadgan qilma togridan togri skachat qilib olinsa ham boladi», javobingiz:
@@ -108,6 +123,41 @@ Dasturning o'zida hech narsa o'zgarmadi, migratsiya yo'q — serverni yangilash 
   qolardi va serverda har kecha zaxira oladigan ortiqcha nusxani yoqib qo'yardi. Sizda shunday ikkita nusxa turibdi. Zaxiralar
   buzilmagan, faqat diskda joy ko'proq band bo'lgan.
 - To'g'risi: `docker compose exec -T backup sh -c 'ls -lh /backups | tail -3'`. Qo'llanmaning hamma joyida almashtirildi.
+
+## 2026-12-22 — Xarajatlar bir joyda: kontragent pullari va tepada filtr
+
+So'rovingiz: «menga harajatlarni umumiy 1 joyda toplangan joyi kerak bolyabti nimaga qancha harajat boldi
+kontrakentlarga berilgan pullar ham va kelgan pullar ham va filterlash imkoni bolishi kerak», javobingiz: «4 hammassi
+yulduzcha. ha sen taklifingni qosh».
+
+**Migratsiya yo'q.** Deploydan keyin `/api/version` bugungi vaqtni ko'rsatishi kerak.
+
+Hammasi **Pul → Sarflar** sahifasida («Buxgalteriya»da ham tugmasi bor):
+
+- **Filtr tepada.** Tanlaganingizning jami summasi, nechta yozuv ekani va nimaga ketgani darrov chiqadi. Pastdagi
+  umumiy raqamlar o'zgarmaydi. Filtrga «Kontragent» qo'shildi.
+- **Kontragentlar bilan pul.** Har biri bitta qatorda: berildi, keldi, qarzga olingan yangi xarajat, mijoz to'g'ridan
+  to'g'ri to'lagani va hozir kim kimga qancha qarz. Pastida har bir pul yozuvi.
+- **Bu pullar «Jami xarajat»ga qo'shilmaydi.** Qarzga olingan fura yozilgan kuni xarajat bo'lgan, qarzni to'lash ikkinchi
+  xarajat emas.
+- **Mijozlardan kelgan pul** bitta qatorda, to'lovlar ro'yxatiga ssilka bilan.
+- **Excel**da ikkita yangi varaq: kontragentlar va ularning pul yozuvlari.
+
+## 2026-12-22 — Bosh ekranda faqat Xitoyda turgan, yuklanmagan yuk
+
+So'rovingiz: «glavni ekranda yuk deb umumiy kuba turibti ushatda xtoyda turgan hali yuklanmagan yuklarni kub va kilos
+korinsin toshkentdagilar yokida toshkentga kelayotganlar kerak emas», javobingiz: «3 hammassi yulduzcha. ha sen
+taklifingni qosh».
+
+**Bu bandning o'z migratsiyasi yo'q.** Deploydan keyin `/api/version` bugungi vaqtni ko'rsatishi kerak.
+
+- **Katta raqam**: Xitoy skladlarida turgan, hali mashinaga ortilmagan yukning kubi va kilosi. Planga qo'yilgani ham
+  kiradi, chunki u hali skladda.
+- **«Mashinaga ortilmoqda»** alohida qatorda: mashinaga ortilgan, lekin mashina hali jo'namagan. Bunday yuk bo'lmasa,
+  qator chiqmaydi.
+- **Skladlar ro'yxatida faqat Xitoy skladlari.** Har birida kub, kilo va to'lganligi; bosilsa, o'sha skladning yuk
+  ro'yxati ochiladi. Bu raqam skladda turgan hamma yuk, ortilayotgani ham ichida.
+- Toshkent, Andijon va yo'ldagi yuk bu yerdan olindi. Ular «To'liq dashboard»da turibdi.
 
 ## 2026-12-22 — Zavod reyslari planda
 

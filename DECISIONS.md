@@ -11637,6 +11637,16 @@ of databases, and driven in Docker through a real terminal: interrupted, killed,
 20:59:50 finished at 21:00:10, found 21:00 already past and slept until tomorrow. And a copied dump beside the project was
 inside the Docker build context: `COPY . .` put the company into the migrate image and the build cache (`.dockerignore`).
 
+1928. **The home's «Yuk» is what still has to be shipped from China, and nothing else.** The card's headline was the cubic
+metres of every warehouse, Tashkent and Andijan included. His words (2026-12-22): «xtoyda turgan hali yuklanmagan yuklarni kub
+va kilos korinsin toshkentdagilar yokida toshkentga kelayotganlar kerak emas», then every ⭐. `chinaShelf` splits China's
+shelf by the carton's own status: `waiting` is the figure (a carton RESERVED by a plan is still on the floor, 3.1 a),
+`loading` is a row of its own that is drawn only while a truck is being loaded (3.2 a), and the two together are
+`cargoPipeline().cn`, so /dashboard and the home cannot disagree. A warehouse's line keeps the physical figure, a carton
+being loaded included, because it opens that warehouse's stock list and must equal it; the «Mashinaga ortilmoqda» row is
+the difference. The fill list on the home is China's alone (3.3 a); /dashboard keeps every warehouse and the whole
+journey. China is `warehouses.country`, so a new hub joins by data.
+
 1930. **A machine's word is DERIVED, so it is keyed by what it is derived from.** The owner wants the tarkib's Chinese name
 translated, checked by the AI and confirmed by nobody (his 5.1, 2026-12-22). Nobody confirming it means nobody owns it, so
 `name_zh` is a function of the line's NAME: one call serves every lot of that name, a save that replaces the lines carries
@@ -11732,3 +11742,39 @@ dated in its WAREHOUSE's zone, as its page is. The offer's name has one builder 
 
 1951. **A headless browser's file name is no oracle for Cyrillic.** Chromium under an empty locale saves
 `накладная-7.pdf` as «download»; under C.UTF-8 it is right. The spec reads the header instead.
+
+1952. **The seller's part of an upsale is a percent, and it lives inside the one fragment.** Until now the seller was
+written the WHOLE difference between his price and the sealed floor. The owner, 2026-12-22: «upsale uchun ham biz 50% izini
+beramiz». `payableOffersSql` takes `share` as a REQUIRED argument (`readUpsaleShare`, read on the pool before the pay door's
+transaction, #714), so the screen, the tick, the Balans and the claim cannot name two amounts. The percent is a setting
+(`upsale_seller_pct`, 50) with a start day (`upsale_seller_pct_from`).
+
+1953. **Every unpaid share is half; what was paid stays as paid.** His pick among three («Hamma to'lanmaganiga 50%»), so the
+start day ships EMPTY. Nothing is clawed back: `paid_on_request` still counts what was handed over at 100 %, so a higher
+re-offer of a paid sale owes only what HALF of the new upsale has above it, and is not listed until then. A paid row prints
+`payout_usd` and no percent, because its percent was that day's. Changing the setting later re-prices unpaid shares at once;
+give it a start day if the old ones must keep theirs (offers before that day read 100 %).
+
+1954. **A total a person is paid by opens onto its rows.** «Hojakbar 100 kub» had no list behind it anywhere.
+`/upsale/yuklar` (`stampedReceipts`) groups the figure's own cartons by prixod, so «Jami» there IS the KPI's kub; LTL and FTL
+are two lists, and each LTL prixod says whether its cargo is paid (`paidM3ByReceipt`, the KPI's own walk; out of time = said,
+never «unpaid»). One's own is always open; a colleague's only where a screen already prints his kub (`maySeeSellerCargo`).
+
+1955. **A share names its deal and its prixods** (`upsaleSources`) — the ones the fragment's own cargo LATERAL counts, so
+their m³ add up to the row's. The seller still never reads the floor's column. The suites written before the percent pin 100
+(`tests/fixtures/upsale-share.ts`), because their sums state the whole difference.
+
+1956. **A filter answers with its own total, and the page's figures do not move.** The register's filter stood at the bottom of
+«Pul qayerga ketdi» and answered only with rows, so «how much went on rent in Tashkent» was an addition done by hand. It stands on
+top now and prints its own sum, count and split by kind (`spendFiltered`), read through `registerWhere` — the register's one
+predicate, so the total and the rows it opens cannot disagree. Moving every block with the filter was offered and refused by
+him (4.3): a «Jami xarajat» that changes with a select is a number nobody can quote.
+
+1957. **Money handed to a counterparty is not spending.** The truck taken on credit became an expense the day it was written;
+its payment is the same money leaving a second time as cash. So `partner-money.ts` is a block of its own, says so in words, and
+nothing in it joins «Jami xarajat» (his 4.2). A client who pays the firm directly is a third figure, not «given»: it never
+passed our kassa. The tests' oracles are two surfaces that existed before it — the cash flow's counterparty rows and
+`listPartners`' balances.
+**Clients are one line on the spending page.** Every client payment already has its register; a second list of them would be
+a second place to be wrong (his 4.1). The line leaves out what a client paid straight to a firm, because that money stands in
+the block above it.

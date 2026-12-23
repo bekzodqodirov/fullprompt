@@ -407,6 +407,8 @@ export interface SpendFilters {
   batchId: string | null;
   kind: SpendKind | 'expense' | null;
   payer: SpendPayer | null;
+  /** The counterparty who answered for it (§10) — staff sight only. */
+  partnerId: string | null;
   mine: boolean;
 }
 
@@ -417,7 +419,8 @@ const PAYER_VALUES = new Set<string>(PAYERS);
  * The register's filters out of the URL, every value validated (#514): an
  * id must be uuid-shaped, a kind or payer one of the closed lists — anything
  * else is dropped, never passed on. `?payer=own` is dropped for a reader
- * without staff sight, whose rows carry no such bucket.
+ * without staff sight, whose rows carry no such bucket, and `?kontragent=`
+ * with it: that reader's rows name no counterparty, and a filter by one would.
  */
 export function readSpendFilters(
   params: Record<string, string | undefined>,
@@ -450,6 +453,7 @@ export function readSpendFilters(
     batchId: isUuidShaped(params.partiya) ? params.partiya! : null,
     kind,
     payer,
+    partnerId: opts.seesStaff && isUuidShaped(params.kontragent) ? params.kontragent! : null,
     mine: params.men === '1',
   };
 }
@@ -492,6 +496,73 @@ export interface SpendRow {
 export const REGISTER_PAGE = 100;
 export const REGISTER_XLSX_CAP = 5000;
 
+export interface SpendReader {
+  id: string;
+  seesStaff: boolean;
+  expenseRows: boolean;
+  costs: CostSight;
+}
+
+/** ONE predicate for the rows, their count and the filter's own total (#513). */
+function registerWhere(filters: SpendFilters, reader: SpendReader): SQL {
+  const where: SQL[] = [];
+  if (!reader.expenseRows) where.push(sql`s.book = 'cost'`);
+  if (reader.costs.ownOnly) where.push(sql`(s.book <> 'cost' OR s.author = ${reader.costs.ownOnly}::uuid)`);
+  if (filters.book) where.push(sql`s.book = ${filters.book}`);
+  if (filters.type?.startsWith('t:')) where.push(sql`s.book = 'cost' AND s.type_id = ${filters.type.slice(2)}::uuid`);
+  if (filters.type?.startsWith('c:')) where.push(sql`s.book = 'expense' AND s.type_id = ${filters.type.slice(2)}::uuid`);
+  if (filters.warehouseId) where.push(sql`s.wh_id = ${filters.warehouseId}::uuid`);
+  if (filters.batchId) where.push(sql`s.batch_id = ${filters.batchId}::uuid`);
+  if (filters.kind) where.push(sql`s.kind = ${filters.kind}`);
+  if (filters.payer) where.push(sql`s.payer = ${filters.payer}`);
+  if (filters.partnerId) where.push(sql`s.partner_id = ${filters.partnerId}::uuid`);
+  if (filters.mine) where.push(sql`s.author = ${reader.id}::uuid`);
+  return where.length ? sql`WHERE ${sql.join(where, sql` AND `)}` : sql``;
+}
+
+export interface SpendFiltered {
+  usd: number;
+  count: number;
+  unconverted: number;
+  types: { book: 'cost' | 'expense'; id: string; name: string; usd: number; count: number; unconverted: number }[];
+}
+
+/**
+ * What a filter FOUND (§10, his 4.3): the total of exactly the rows the
+ * register lists under it, and what they went on. The map above keeps the
+ * whole period's figures.
+ */
+export async function spendFiltered(
+  _sight: CompanyMoneySight,
+  period: { from: string; to: string },
+  filters: SpendFilters,
+  reader: SpendReader,
+): Promise<SpendFiltered> {
+  const since = await unplacedCostSince();
+  const rows = spendRowsSql(period.from, period.to, { seesStaff: reader.seesStaff, since });
+  const list = (await db.execute(sql`
+    WITH s AS (${rows})
+    SELECT s.book, s.type_id, s.type_name, coalesce(sum(s.usd), 0) AS usd, count(*)::int AS n,
+           (count(*) FILTER (WHERE s.usd IS NULL))::int AS unconverted
+      FROM s ${registerWhere(filters, reader)}
+     GROUP BY s.book, s.type_id, s.type_name
+     ORDER BY 4 DESC, s.type_name`)) as unknown as Record<string, unknown>[];
+  const types = [...list].map((r) => ({
+    book: r.book as 'cost' | 'expense',
+    id: r.type_id as string,
+    name: r.type_name as string,
+    usd: num(r.usd),
+    count: Number(r.n),
+    unconverted: Number(r.unconverted),
+  }));
+  return {
+    usd: num(types.reduce((sum, row) => sum + row.usd, 0)),
+    count: types.reduce((sum, row) => sum + row.count, 0),
+    unconverted: types.reduce((sum, row) => sum + row.unconverted, 0),
+    types,
+  };
+}
+
 /**
  * The register's rows, newest first, and the uncapped count over the SAME
  * predicate. `expenseRows` REQUIRED (§8.4): individual expense rows — with an
@@ -503,23 +574,12 @@ export async function spendRegister(
   _sight: CompanyMoneySight,
   period: { from: string; to: string },
   filters: SpendFilters,
-  reader: { id: string; seesStaff: boolean; expenseRows: boolean; costs: CostSight },
+  reader: SpendReader,
   page: { limit: number; offset: number },
 ): Promise<{ rows: SpendRow[]; total: number }> {
   const since = await unplacedCostSince();
   const rows = spendRowsSql(period.from, period.to, { seesStaff: reader.seesStaff, since });
-  const where: SQL[] = [];
-  if (!reader.expenseRows) where.push(sql`s.book = 'cost'`);
-  if (reader.costs.ownOnly) where.push(sql`(s.book <> 'cost' OR s.author = ${reader.costs.ownOnly}::uuid)`);
-  if (filters.book) where.push(sql`s.book = ${filters.book}`);
-  if (filters.type?.startsWith('t:')) where.push(sql`s.book = 'cost' AND s.type_id = ${filters.type.slice(2)}::uuid`);
-  if (filters.type?.startsWith('c:')) where.push(sql`s.book = 'expense' AND s.type_id = ${filters.type.slice(2)}::uuid`);
-  if (filters.warehouseId) where.push(sql`s.wh_id = ${filters.warehouseId}::uuid`);
-  if (filters.batchId) where.push(sql`s.batch_id = ${filters.batchId}::uuid`);
-  if (filters.kind) where.push(sql`s.kind = ${filters.kind}`);
-  if (filters.payer) where.push(sql`s.payer = ${filters.payer}`);
-  if (filters.mine) where.push(sql`s.author = ${reader.id}::uuid`);
-  const condition = where.length ? sql`WHERE ${sql.join(where, sql` AND `)}` : sql``;
+  const condition = registerWhere(filters, reader);
   const list = (await db.execute(sql`
     WITH s AS (${rows})
     SELECT s.book, s.id, s.day::text AS day, s.type_name, s.amount, s.currency, s.usd, s.kind, s.payer,

@@ -6,6 +6,7 @@ import { db, pgClient } from '@/modules/platform/db/client';
 import {
   batches,
   clients,
+  clientTransactions,
   costEntries,
   costTypes,
   crates,
@@ -22,8 +23,10 @@ import {
 } from '@/modules/platform/db/schema';
 import { addCostEntry } from '@/modules/wms/costing/service';
 import { addExpense } from '@/modules/wms/accounting/service';
-import { profitAndLoss } from '@/modules/wms/accounting/reports';
-import { readSpendFilters, spendMap, spendRegister, spendTrucks } from '@/modules/wms/accounting/sarflar';
+import { clientMoneyIn, partnerMoney, partnerMoves } from '@/modules/wms/accounting/partner-money';
+import { listPartners } from '@/modules/wms/partners/service';
+import { cashFlow, profitAndLoss } from '@/modules/wms/accounting/reports';
+import { readSpendFilters, spendFiltered, spendMap, spendRegister, spendTrucks } from '@/modules/wms/accounting/sarflar';
 import { uncheckedTwinRows } from '@/modules/wms/accounting/twins';
 import { companyMoneySight } from '@/modules/wms/finance/scope';
 import { ALL_COSTS } from '@/modules/wms/costing/cost-sight';
@@ -52,6 +55,7 @@ let pickupId = '';
 let clientId = '';
 let till = '';
 let firmId = '';
+let staffFirmId = '';
 const madeWarehouses: string[] = [];
 const madeCosts: string[] = [];
 const madeExpenses: string[] = [];
@@ -118,6 +122,31 @@ beforeAll(async () => {
     await db.insert(partners).values({ name: `Sarf firma ${STAMP}`, typeId: firmType!.id, createdBy: actorId }).returning()
   )[0]!.id;
 
+  const [staffType] = await db.select().from(partnerTypes).where(eq(partnerTypes.code, 'staff'));
+  staffFirmId = (
+    await db.insert(partners).values({ name: `Sarf hodim ${STAMP}`, typeId: staffType!.id, createdBy: actorId }).returning()
+  )[0]!.id;
+
+  // Money that MOVED (§10): each way once, a colleague's, a voided one, one
+  // outside the period, and the clients' payments beside them.
+  const base = { currency: 'USD', rateToUsd: '1', createdBy: actorId, txDate: DAY };
+  const [direct] = await db
+    .insert(clientTransactions)
+    .values([
+      { ...base, clientId, type: 'payment', amount: '70', amountUsd: '70', partnerId: firmId },
+      { ...base, clientId, type: 'payment', amount: '500', amountUsd: '500', accountId: till },
+      { ...base, clientId, type: 'refund', amount: '20', amountUsd: '20', accountId: till },
+    ])
+    .returning();
+  await db.insert(partnerTransactions).values([
+    { ...base, partnerId: firmId, type: 'payment', amount: '110', amountUsd: '110', accountId: till, note: `fura ${STAMP}` },
+    { ...base, partnerId: firmId, type: 'receipt', amount: '30', amountUsd: '30', accountId: till },
+    { ...base, partnerId: firmId, type: 'offset', amount: '70', amountUsd: '70', clientTxId: direct!.id },
+    { ...base, partnerId: firmId, type: 'payment', amount: '999', amountUsd: '999', accountId: till, voidedAt: new Date(), voidedBy: actorId },
+    { ...base, partnerId: firmId, type: 'payment', amount: '7', amountUsd: '7', accountId: till, txDate: '1630-04-02' },
+    { ...base, partnerId: staffFirmId, type: 'payment', amount: '13', amountUsd: '13', accountId: till },
+  ]);
+
   // The period's money: one of every kind, place and payer.
   await cost({ amount: 1000 }); // truck, no payer said
   await cost({ amount: 300, accountId: till }); // truck, kassa
@@ -131,10 +160,11 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await db.delete(partnerTransactions).where(eq(partnerTransactions.partnerId, firmId));
+  await db.delete(partnerTransactions).where(inArray(partnerTransactions.partnerId, [firmId, staffFirmId]));
+  await db.delete(clientTransactions).where(eq(clientTransactions.clientId, clientId));
   if (madeCosts.length) await db.delete(costEntries).where(inArray(costEntries.id, madeCosts));
   if (madeExpenses.length) await db.delete(expenses).where(inArray(expenses.id, madeExpenses));
-  await db.delete(partners).where(eq(partners.id, firmId));
+  await db.delete(partners).where(inArray(partners.id, [firmId, staffFirmId]));
   await db.delete(moneyAccounts).where(eq(moneyAccounts.id, till));
   await db.delete(pickups).where(eq(pickups.id, pickupId));
   await db.delete(crates).where(eq(crates.id, crateId));
@@ -224,6 +254,90 @@ describe('the register', () => {
       batchId: null,
       type: null,
     });
+  });
+});
+
+describe('what the filter found (§10, his 4.3)', () => {
+  const reader = { id: '', seesStaff: true, expenseRows: true, costs: ALL_COSTS };
+  const period = { from: FROM, to: TO };
+
+  it('its total and its «nimaga» are the register’s own rows, whatever the page of the list', async () => {
+    const me = { ...reader, id: actorId };
+    for (const params of [{ joy: 'batch' }, { kitob: 'expense' }, { payer: 'kassa' }, { sklad: madeWarehouses[1]! }]) {
+      const filters = readSpendFilters(params, me);
+      const [rows, found] = await Promise.all([
+        spendRegister(sight, period, filters, me, { limit: 100, offset: 0 }),
+        spendFiltered(sight, period, filters, me),
+      ]);
+      expect(rows.total).toBeGreaterThan(0);
+      expect(found.count).toBe(rows.total);
+      expect(found.usd).toBeCloseTo(rows.rows.reduce((sum, r) => sum + Number(r.usd), 0), 2);
+      expect(found.types.reduce((sum, t) => sum + t.usd, 0)).toBeCloseTo(found.usd, 2);
+      expect(found.types.reduce((sum, t) => sum + t.count, 0)).toBe(found.count);
+    }
+  });
+
+  it('a counterparty is a filter for staff sight alone', async () => {
+    const me = { ...reader, id: actorId };
+    const found = await spendFiltered(sight, period, readSpendFilters({ kontragent: firmId }, me), me);
+    expect(found).toMatchObject({ usd: 40, count: 1 });
+    expect(readSpendFilters({ kontragent: firmId }, { ...me, seesStaff: false }).partnerId).toBeNull();
+    expect(readSpendFilters({ kontragent: 'x' }, me).partnerId).toBeNull();
+  });
+});
+
+describe('money with counterparties (§10, his 4.1-4.2)', () => {
+  const period = { from: FROM, to: TO };
+  const all = { seesStaff: true, seesKassa: true, partnerId: null, direction: null };
+
+  it('its cash columns are the cash flow’s, and the balance the register’s', async () => {
+    const [money, flow, book] = await Promise.all([
+      partnerMoney(sight, period, { seesStaff: true }),
+      cashFlow(FROM, TO),
+      listPartners({ includeInactive: true, includeStaff: true }),
+    ]);
+    const line = (label: string) => flow.rows.find((r) => r.label === label)?.amountUsd ?? 0;
+    expect(money.totals.gaveUsd).toBeCloseTo(line('partnerOut'), 2);
+    expect(money.totals.gotUsd).toBeCloseTo(line('partnerIn'), 2);
+    expect(money.totals.gaveUsd).toBe(123);
+    const firm = money.rows.find((r) => r.id === firmId)!;
+    expect(firm).toMatchObject({ gaveUsd: 110, gotUsd: 30, chargedUsd: 40, offsetUsd: 70 });
+    for (const row of money.rows) {
+      expect(row.balanceUsd).toBeCloseTo(Number(book.find((p) => p.id === row.id)!.balanceUsd), 2);
+    }
+    const clientsIn = await clientMoneyIn(sight, period);
+    expect(clientsIn).toEqual({ usd: line('clientPayments'), count: 1, refundsUsd: line('clientRefunds') });
+    expect(clientsIn.usd).toBe(500);
+  });
+
+  it('paying a debt never becomes spending: the map’s total does not know these rows', async () => {
+    const map = await spendMap(sight, FROM, TO, { seesStaff: true });
+    expect(map.direct + map.opex).toBe(1875);
+  });
+
+  it('the movements: every live row of the period, narrowed by who and which way', async () => {
+    const page = { limit: 50, offset: 0 };
+    const moves = await partnerMoves(sight, period, { ...all, partnerId: firmId }, page);
+    expect(moves.total).toBe(3);
+    expect(moves.rows.map((r) => [r.direction, r.usd]).sort()).toEqual([
+      ['berildi', 110],
+      ['keldi', 30],
+      ['togridan', 70],
+    ]);
+    expect(moves.rows.find((r) => r.direction === 'togridan')).toMatchObject({ clientCode: `SF${STAMP}`, accountName: null });
+    expect(moves.rows.find((r) => r.direction === 'berildi')).toMatchObject({ accountName: `Sarf kassa ${STAMP}`, note: `fura ${STAMP}` });
+    const gave = await partnerMoves(sight, period, { ...all, direction: 'berildi' }, { limit: 1, offset: 0 });
+    expect(gave).toMatchObject({ total: 2 });
+    expect(gave.rows).toHaveLength(1);
+  });
+
+  it('without staff sight a colleague is in neither the rows nor the totals, and no kassa is named', async () => {
+    const money = await partnerMoney(sight, period, { seesStaff: false });
+    expect(money.rows.some((r) => r.id === staffFirmId)).toBe(false);
+    expect(money.totals.gaveUsd).toBe(110);
+    const moves = await partnerMoves(sight, period, { ...all, seesStaff: false, seesKassa: false }, { limit: 50, offset: 0 });
+    expect(moves.rows.some((r) => r.partnerId === staffFirmId)).toBe(false);
+    expect(moves.rows.every((r) => r.accountName === null)).toBe(true);
   });
 });
 

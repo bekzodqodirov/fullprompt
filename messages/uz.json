@@ -390,7 +390,7 @@
       "none": "Davr uchun ma’lumot yo‘q.",
       "nobody": "Sotuvchisiz",
       "cargo": "yuk",
-      "upsale": "upsale",
+      "upsale": "upsale ulushi",
       "note": "Yuk foydasi — prixod qabul qilingan kundagi sotuvchiga; upsale yuk narxining ichida, qo‘shilmaydi.",
       "truncated": "upsale to‘liq emas — davrda takliflar juda ko‘p.",
       "inactive": "faol emas"
@@ -774,7 +774,9 @@
       "agent_liveness_minutes": "Ish vaqtida yozgan mijoz shuncha daqiqa javobsiz qolsa, rahbar va o‘rinbosarga bitta ogohlantirish boradi; 0 — o‘chiq, aks holda 3 dan 120 gacha. /suhbatlar/ai da o‘zgartiriladi",
       "agent_avia_days": "Avia yuk necha kunda yetib borishi — «3-5» ko‘rinishida; AI mijozga shu muddatni aytadi (va’da emas). 1 dan 60 gacha kun; /suhbatlar/ai da o‘zgartiriladi",
       "client_ai_contact": "Sotuvchisi yo‘q mijozlarga AI sotuvchining Telegramini ko‘rsatish (botdagi menejer tugmasi, Mini App); sotuvchisi bor mijozga hech qachon ko‘rinmaydi. Faqat super admin /suhbatlar/ai da o‘zgartiradi",
-      "lead_assign_ai": "Saytdan so‘rovlar («Sotib olib berish»dan tashqari) kimga boradi: off — sotuvchilarga, all — AI sotuvchiga (AI qabul qila olmasa — sotuvchilarga). Arizalar taqsimoti sahifasida o‘zgartiriladi"
+      "lead_assign_ai": "Saytdan so‘rovlar («Sotib olib berish»dan tashqari) kimga boradi: off — sotuvchilarga, all — AI sotuvchiga (AI qabul qila olmasa — sotuvchilarga). Arizalar taqsimoti sahifasida o‘zgartiriladi",
+      "upsale_seller_pct": "Sotuvchiga upsalening necha foizi beriladi (1–100). O‘zgartirilsa, to‘lanmagan ulushlar yangi foiz bilan hisoblanadi, to‘langanlariga tegilmaydi.",
+      "upsale_seller_pct_from": "Foiz qaysi kundan boshlanadi (YYYY-MM-DD). Shu kundan oldin berilgan takliflar 100% bilan qoladi. Bo‘sh — hamma to‘lanmagan takliflarga."
     },
     "driverApp": "Haydovchi ilovasi",
     "callsApp": "Qo'ng'iroq ilovasi",
@@ -804,7 +806,9 @@
     "badValueYesNo": "Qiymat noto‘g‘ri — true yoki false yozing. Hech narsa saqlanmadi.",
     "badValueLiveness": "Qiymat noto‘g‘ri — 0 (o‘chiq) yoki 3 dan 120 gacha butun son yozing (daqiqa). Hech narsa saqlanmadi.",
     "badValueAviaDays": "Qiymat noto‘g‘ri — «3-5» ko‘rinishida yozing: 1 dan 60 gacha kun, birinchi son kichikroq. Hech narsa saqlanmadi.",
-    "badValueSiteAi": "Qiymat noto‘g‘ri — off yoki all yozing. Hech narsa saqlanmadi."
+    "badValueSiteAi": "Qiymat noto‘g‘ri — off yoki all yozing. Hech narsa saqlanmadi.",
+    "badValuePercent": "1 dan 100 gacha butun son yozing, masalan 50.",
+    "badValueDay": "Sanani YYYY-MM-DD ko‘rinishida yozing yoki bo‘sh qoldiring."
   },
   "audit": {
     "title": "Audit jurnali",
@@ -1013,7 +1017,9 @@
       "workLine": "Prixodlar: {receipts} · muhrlangan hisoblar: {sealed} · «Tayyor» javoblari: {answered}",
       "advanceHint": "Avans va kompaniyadan qarzingiz — pastdagi «{panel}» blokida.",
       "salaryNotDue": "bu oy hali to‘lanmaydi",
-      "ftlLine": "FTL: {m3} kub · {n} prixod — KPI’ga kirmaydi"
+      "ftlLine": "FTL: {m3} kub · {n} prixod — KPI’ga kirmaydi",
+      "whichCargo": "Qaysi yuklar",
+      "upsaleFrom": "Qaysi bitimlardan"
     },
     "notifMuteNewClient": "Yangi mijozga manzil xabari",
     "notifMuteTaxRefund": "🧾 Tax refund (Xitoydan chiqishdan oldin)"
@@ -2787,7 +2793,8 @@
     "gapFreightHeld": "Tarif bo‘yicha mashina yukiga bo‘linmagan {count, plural, other {# ta yo‘lkira xarajati}} ({usd}) bu hisobotda bor, lekin hech bir mijozning tannarxiga tushmagan.",
     "gapFreightHeldHint": "Xarajat saqlangan, lekin tarif bo‘yicha bo‘linmagan: lot to‘g‘rilansa yoki «Bo‘lish usuli» bilan bo‘linadi va mijozlarning tannarxiga o‘zi tushadi — bekor qilmang. Sababi mashinaning xarajatlar sahifasida yozilgan.",
     "clientFreightHeldNote": "Shundan {usd} ({count, plural, other {# ta xarajat}}) — tarif bo‘yicha bo‘linmagan yo‘lkira: lot to‘g‘rilansa yoki «Bo‘lish usuli» bilan bo‘linadi va mijozlarga o‘zi tushadi; bekor qilmang.",
-    "balUnpricedPickupClosed": "Yopilgan zavod reysining {count} ta xarajati (${usd}) hech bir karobkada emas — prixodi bekor qilingan yoki reys yuksiz yopilgan. Haqiqiy prixodni prixod kartasidan shu reysga biriktiring yoki, yuk kelmagan bo‘lsa, xarajatni bekor qiling; shungacha Sof holatni kamaytirib turadi."
+    "balUnpricedPickupClosed": "Yopilgan zavod reysining {count} ta xarajati (${usd}) hech bir karobkada emas — prixodi bekor qilingan yoki reys yuksiz yopilgan. Haqiqiy prixodni prixod kartasidan shu reysga biriktiring yoki, yuk kelmagan bo‘lsa, xarajatni bekor qiling; shungacha Sof holatni kamaytirib turadi.",
+    "sarflar": "Pul qayerga ketdi"
   },
   "lidChat": {
     "mark": "Lid",
@@ -5034,11 +5041,10 @@
     "clientsShort": "mijoz",
     "partnerDebt": "Kontragentlar",
     "monthMoney": "Oy: hisoblangan / to‘langan (sof)",
-    "cargo": "Yuk",
-    "stock": "Skladlarda",
-    "onRoad": "Yo'lda",
+    "cargo": "Yuk: Xitoyda, yuklanmagan",
+    "chinaBoxes": "Karobkalar",
+    "chinaLoading": "Mashinaga ortilmoqda",
     "todayReceipts": "Bugungi prixodlar",
-    "trucksShort": "fura",
     "sales": "Savdo",
     "otherCurrency": "boshqa valyutada",
     "monthDecided": "Shu oy",
@@ -5116,7 +5122,11 @@
     "fifoNotComputed": "Tekshirishga vaqt yetmadi — sahifani yangilang",
     "notComputedPage": "Ba’zi ishlarda yukning to‘langani vaqtida tekshirilmadi — ular to‘lovga qo‘yilmadi. Sahifani yangilang.",
     "paidRule": "Ulush bitim yukining va bitimga yozilgan narxlarning puli kelgach to‘lanadi. Mijozning puli eng eski qarzidan boshlab yopiladi (KPI qoidasi).",
-    "cargoFtl": "🚛 FTL"
+    "cargoFtl": "🚛 FTL",
+    "shareOf": "Upsale {gross} × {pct}% = {share}",
+    "fromDeal": "Bitim:",
+    "fromCargo": "Qaysi yuk: {n} ta prixod",
+    "shareRule": "Sotuvchiga upsalening belgilangan foizi beriladi (foiz har qatorda yozilgan)."
   },
   "sellerReport": {
     "title": "Sotuvchilar: natija",
@@ -6057,7 +6067,8 @@
     "salaryUnknown": "oylik o‘qilmadi",
     "salaryInactive": "Ishdan ketgan deb belgilangan — yangi oylik kiritilmaydi. Qaytib kelgan bo‘lsa, yuqoridagi «Qayta faollashtirish»ni bosing.",
     "salaryInactiveLogin": "Ishdan ketgan deb belgilangan — yangi oylik kiritilmaydi. Qaytib kelgan bo‘lsa, admin «Boshqaruv → Xodimlar»da uni qayta faollashtiradi.",
-    "ftlLine": "FTL: {m3} kub · {n} prixod — KPI’ga kirmaydi"
+    "ftlLine": "FTL: {m3} kub · {n} prixod — KPI’ga kirmaydi",
+    "whichCargo": "Qaysi yuklar"
   },
   "calcSheet": {
     "group": "Guruh",
@@ -6677,7 +6688,38 @@
       "forbidden": "Buni buxgalter belgilaydi.",
       "notFound": "Yozuv topilmadi — sahifani yangilang.",
       "notATwin": "Bu yozuvlar endi juft emas — sahifani yangilang."
-    }
+    },
+    "pmTitle": "Kontragentlar bilan pul",
+    "pmNote": "Bu pul «Jami xarajat»ga qo'shilmaydi: qarzga olingan xarajat yozilgan kuni sanalgan, qarzni to'lash ikkinchi xarajat emas.",
+    "pmGave": "Berildi",
+    "pmGot": "Keldi",
+    "pmCharged": "Yangi xarajat (qarzga)",
+    "pmDirect": "Mijoz to'g'ridan to'lagan",
+    "pmBalance": "Hozirgi qarz",
+    "pmDebts": "Hozirgi qarzlar",
+    "pmDebtsBoth": "biz ${ours} · bizga ${theirs}",
+    "pmWeOwe": "biz ${amount} qarzmiz",
+    "pmTheyOwe": "bizga ${amount} qarz",
+    "pmEven": "qarz yo'q",
+    "pmMore": "Yana {count} ta kontragent",
+    "pmMoves": "Pul yozuvlari",
+    "pmStaffHidden": "Hodimlar hisobi bu yerda ko'rsatilmaydi va jamiga kirmaydi.",
+    "clientsIn": "Mijozlardan keldi",
+    "clientsInCount": "{count} ta to'lov",
+    "clientsRefunds": "Mijozlarga qaytarildi",
+    "clientsInNote": "Mijoz to'g'ridan-to'g'ri kontragentga to'lagan pul bunga kirmaydi — u yuqorida alohida.",
+    "clientsInLink": "To'lovlar ro'yxati",
+    "fPartner": "Kontragent",
+    "found": "Filtr bo'yicha topildi",
+    "foundCount": "{count} ta yozuv",
+    "foundRows": "Ro'yxatini ko'rish",
+    "foundNote": "Pastdagi umumiy raqamlar butun davrniki, filtrga qarab o'zgarmaydi.",
+    "xSheetPartners": "Kontragentlar",
+    "xSheetMoves": "Kontragent pullari",
+    "xDirection": "Yo'nalish",
+    "xKassa": "Kassa",
+    "xClient": "Mijoz",
+    "xNote": "Izoh"
   },
   "staffGroup": {
     "title": "Jamoa guruhi",
@@ -7445,6 +7487,22 @@
       "lead_closed": "Lid yopilgan.",
       "error": "Xatolik — qayta urinib ko‘ring."
     }
+  },
+  "sellerCargo": {
+    "title": "{name}: olib kelgan yuklari",
+    "period": "Qabul sanasi",
+    "show": "Ko‘rsatish",
+    "hint": "Prixodlar omborda qabul qilingan kuni bo‘yicha. Jami — KPI’dagi kub va kilo bilan bir xil. «To‘langan» — mijoz pulini to‘lagan yuk, KPI shundan beriladi.",
+    "kpi": "KPI hisoblanadigan yuk",
+    "ftl": "🚛 FTL — butun mashina (KPI yozilmaydi)",
+    "total": "Jami: {n} ta prixod · {m3} m³ · {kg} kg",
+    "boxes": "{n} karobka",
+    "paid": "To‘langan",
+    "unpaid": "To‘lanmagan",
+    "paidPart": "Qisman to‘langan: {m3} m³",
+    "unmeasured": "kg yoki kub kiritilmagan",
+    "paidUnknown": "Yuk puli to‘langanini tekshirishga vaqt yetmadi — sahifani yangilang.",
+    "none": "Bu davrda yuk yo‘q"
   },
   "batchLenta": {
     "filterAll": "Hammasi",

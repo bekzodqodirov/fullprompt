@@ -190,6 +190,7 @@ pnpm build && pnpm e2e  # 44 e2e
 | The yo'lkira tariff as dated LISTS — a zone's column from a date, the one writer, the editor, the deletes and the move of a mistyped zone; **Horgos reads Kashgar's column** | `docs/TARIF-ROYXAT.md` — his «2.5 b» of 2026-12-08 (the rest ⭐), BUILT; **§2 is binding** (as judged by four lenses and as built), **§6 = reviewed as built, §7 = the fixes reviewed, §8 = their independent check — all override §2 where they differ**, §4 the deploy; **§9 = Horgos follows Kashgar from 09.12.2026 (his «1 a», 2026-12-09), BUILT, no migration — binding** |
 | A truck's plate beside its name everywhere — Excel, screens, Telegram, the bot's plate lookup, factory trips too | `docs/MASHINA-RAQAMI.md` — his message of 2026-12-10, BUILT with the ⭐ (two questions out); its «As built» section and DECISIONS #1885-#1892 override the design above it |
 | The nightly database dump in the owner's Telegram; restoring from it; the off-site options for photographs | `docs/BACKUP.md` (first section and «Tiklash»), DECISIONS #1918-#1927 — his «2b qogani yulduzcha» of 2026-12-22, BUILT, no migration |
+| «Pul qayerga ketdi» — every cost and expense in one place, the twin alarm, the filter's own total, money with counterparties | `docs/SARFLAR.md` — §8 binding, §9 as built, §10 = the filter and the counterparties (2026-12-22) |
 | **Handing cargo out** — the counter by COUNT and by truck, no debt / price ban, «Qaytarish», the keeper counting his own truck in | `docs/YUK-BERISH.md` — his message and «1 b / 2 b / qolgani yulduzcha» of 2026-12-22, BUILT, no migration; **§7 is binding** (as judged and as built) |
 | The tarkib's Chinese names (translator + AI check, nobody confirms), the tarkib instead of the warehouse's word everywhere, «退税 / Tax refund» as words on the papers, «invoysni mijoz o'zi beradi» | `docs/TARKIB-XITOYCHA.md` — his items 5, 6, 8 and answers of 2026-12-22, BUILT; migration 0155 |
 | **The truck's «Lenta» tab** — its history, its files, notes that message nobody; who sees which money line; sellers see neither the tab nor the truck's files | `docs/PARTIYA-LENTA.md` — his «hammassi yulduzcha» of 2026-12-22, BUILT, migration 0157 (DECISIONS #1937-#1939) |
@@ -4205,6 +4206,23 @@ itself could not finish on a server newer than the dump) and the fixes three tim
 `sh ops/restore.sh <file>` (`--ortga` = back)**: the file goes into a new database beside the live one and the two change NAMES —
 never write a page of paste-in restore lines again (#1926: the first rewrite dropped the live base on a mistyped name). DEPLOY: `/api/version` today, the `backup` container must be recreated
 (`up -d` does it), he checks his name on Boshqaruv → «Zaxira nusxa».
+
+**Round — Sarflar: filtr tepada, kontragent pullari (2026-12-22; DECISIONS #1956-#1957; NO migration of its own; it deploys with 0155-0157, ledger 158; spec
+`docs/SARFLAR.md` §10).** His item 4 («harajatlarni umumiy 1 joyda … kontrakentlarga berilgan pullar ham va kelgan
+pullar ham va filterlash»), answered «4 hammassi yulduzcha». `/accounting/sarflar` filled in, no new page. The filter
+answers with its own total (`spendFiltered` over the register's own `registerWhere`) and never moves the company's
+figures; `kontragent` joined it. `accounting/partner-money.ts` = one row per counterparty (given / received / on credit
+/ client paid the firm directly / balance now), never added to «Jami xarajat»; clients are one line. Two more XLSX
+sheets, a tile on «Buxgalteriya».
+
+**Round — sotuvchi KPI va ulushi (2026-12-22; DECISIONS #1952-#1955; NO migration of its own, ledger 158).** His «qaysi yuklar
+bular … upsale ham qaysi nimada … 50% izini beramiz», then «Hamma to'lanmaganiga 50%». The seller's share is
+`(price − floor) × arrived cargo × upsale_seller_pct` (setting, 50; `upsale_seller_pct_from` ships empty = every unpaid
+offer), applied ONLY inside `payableOffersSql` whose `share` argument is REQUIRED; paid rows read `payout_usd`
+(`shareShownOf`), nothing is clawed back. `/upsale/yuklar?hodim=&dan=&gacha=` = the prixods behind a seller's kub
+(`stampedReceipts`, the figure's own cartons; `paidM3ByReceipt`; door `maySeeSellerCargo`), linked from /upsale, /hodimlar,
+/reports/sotuvchilar and the profile. Each /upsale row names its deal and prixods (`upsaleSources`). Old suites pin 100 %
+through `tests/fixtures/upsale-share.ts`.
 
 **Round — zavod reyslari planda (2026-12-22; DECISIONS #1940-#1947, numbered past the open pull requests; migration 0156
 `plan_factory`, `when` …135 — ledger must reach 157; spec `docs/ZAVOD-PLANDA.md`).** His item 2 of eight, «planga zavotdan

@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import type { MyMonth } from '@/modules/wms/staff/my-month';
 
@@ -89,12 +90,25 @@ export async function MyMonthPanel({ data, showAdvance }: { data: MyMonth; showA
         </p>
       ) : null}
 
+      {data.kpi || data.ftl ? (
+        <Link
+          href={`/upsale/yuklar?dan=${data.month}-01`}
+          className="inline-block py-1 text-sm font-semibold text-brand-700"
+          data-testid="profile-month-cargo"
+        >
+          📦 {t('whichCargo')} →
+        </Link>
+      ) : null}
+
       {data.upsale ? (
         <div className="space-y-1 border-t border-line pt-2 text-sm" data-testid="profile-month-upsale">
           <p className="text-2xs uppercase text-ink-500">{t('upsale')}</p>
           <p>
             <span className="font-mono font-bold tabular-nums">{money(data.upsale.earnedUsd)}</span>{' '}
-            <span className="text-2xs text-ink-500">{t('upsaleOffers', { n: data.upsale.offers })}</span>
+            <span className="text-2xs text-ink-500">{t('upsaleOffers', { n: data.upsale.offers })}</span>{' '}
+            <Link href="/upsale" className="text-xs font-semibold text-brand-700" data-testid="profile-month-upsale-link">
+              {t('upsaleFrom')} →
+            </Link>
           </p>
         </div>
       ) : null}
