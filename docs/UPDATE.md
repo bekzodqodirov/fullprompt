@@ -373,6 +373,24 @@ Bu raundda migratsiya bor: **0136** — deploydan keyin son **137** bo‘ladi
 5. Sinov: CRM’da bitta lidni mavjud mijoz kodiga «Yutildi» qiling — «bu kodda lid
    bor» demasligi va yangi bitim ochishi kerak.
 
+## AI sotuvchi «Huquqlar» va javob tekshiruvchisi (2026-12-23, 0161) — tekshiruv tartibi
+
+Migratsiya **0161**: deploydan keyin son **162**. **tg-listen albatta qayta qurilsin.** Tekshiruvchi **o‘chiq** chiqadi.
+
+1. Zaxira, `git pull`, keyin: `docker compose build migrate && docker compose --profile telegram --profile https up -d --build`
+2. Sanang: `docker compose exec -T postgres psql -U gsr -d gsr -tAc 'select count(*) from drizzle.__drizzle_migrations'` → **162**;
+   `curl -s https://gsrwms.uz/api/version` — bugungi vaqt.
+3. «Suhbatlar → AI sotuvchi → Huquqlar» ochilsin. Hech narsa tanlanmasa, AI avvalgidek ishlaydi.
+4. Shu sahifada «Javob tekshiruvchisi»ni yoqing → «Saqlash».
+5. O‘lchov. Avval necha marta so‘rashini ko‘ring (pul ketmaydi):
+   `docker compose run --rm migrate pnpm exec tsx scripts/agent-guard-exam.ts`
+   Keyin ishga tushiring (3030 ta pullik so‘rov; avval 200 tasini sinab ko‘ring):
+   `docker compose run --rm migrate pnpm exec tsx scripts/agent-guard-exam.ts --yes --max-calls 200`
+   Oxirida davom ettirish buyrug‘i chiqadi (`--run …`), to‘xtagan joyidan ketadi.
+6. Natija: `docker compose run --rm migrate pnpm exec tsx scripts/agent-guard-report.ts` — chiqqanini menga yuboring.
+
+**O‘chirish:** 4-qadamdagi belgini oling. Huquqni qaytarish: o‘sha qatorda «O‘zi»ni tanlang.
+
 ## AI sotuvchi fayllarni o‘qiydi (2026-12-23, 0160) — tekshiruv tartibi
 
 Migratsiya **0160**: deploydan keyin son **161**. **tg-listen albatta qayta qurilsin.** O‘qish **o‘chiq** chiqadi.

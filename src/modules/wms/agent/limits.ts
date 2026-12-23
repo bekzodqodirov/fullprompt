@@ -241,3 +241,17 @@ export function partReleaseDelayMs(random: () => number = Math.random): number {
  * the words that promise it — the card's status line and the press's toast.
  */
 export const HUMAN_TAKEOVER_HOURS = 24;
+
+/**
+ * One model round's output ceiling — what the model may WRITE before the API cuts it off, thinking included. The
+ * call sends no thinking parameter, and the model then thinks adaptively by default: those tokens count inside
+ * `max_tokens`. At 1 500 the ceiling was spent on thinking before `compose_reply` was written — on his server 4 of 10
+ * runs of 2026-11-18 ended `max_tokens` and the customer got nothing. Billing is per token GENERATED, so a ceiling
+ * costs nothing unused; the call stays non-streaming (with the client's own deadline set the SDK asks no
+ * streaming-size question, and 16 000 is under its ten-minute estimate besides). `LOOP_WALL_MS` is a check at the
+ * START of a round, as it always was: one round may still take the seam's 60-second deadline twice (the client's one
+ * retry), so a run can outlive its wall. A per-round budget that cut this was taken back — it also cut the retry that
+ * carries a transient 429/529, and made a second round finishing at 95 s a billed timeout. Every agent model call
+ * passes THIS (a fence reads the sources).
+ */
+export const AGENT_MAX_TOKENS = 16_000;

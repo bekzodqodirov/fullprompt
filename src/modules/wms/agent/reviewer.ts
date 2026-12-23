@@ -1,6 +1,7 @@
 import { approxMicroUsd, type CallModel, type ModelUsage } from '../../platform/ai/model';
 import { logger } from '../../platform/logger';
 import type { ReviewerTier } from '../../platform/settings/service';
+import { AGENT_MAX_TOKENS } from './limits';
 import {
   parseReview,
   REVIEW_MODELS,
@@ -19,9 +20,6 @@ import {
 
 /** The checker's own leash: a reply waits behind it once it decides, so it is much shorter than the writer's. */
 export const REVIEW_TIMEOUT_MS = 15_000;
-/** The model's own thinking counts inside this; the answer itself is a hundred tokens. */
-const REVIEW_MAX_TOKENS = 4_000;
-
 export interface ReviewResult {
   verdict: ReviewVerdict | 'unavailable';
   classes: ReviewClass[];
@@ -57,7 +55,7 @@ export async function askReviewer(
       systemCached: REVIEW_SYSTEM,
       system: 'Check the reply below.',
       tools: [REVIEW_TOOL],
-      maxTokens: REVIEW_MAX_TOKENS,
+      maxTokens: AGENT_MAX_TOKENS,
       messages: [{ role: 'user', content: [{ type: 'text', text: reviewUser(input) }] }],
     });
     const answer = await Promise.race([
