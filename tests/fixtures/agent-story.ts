@@ -566,8 +566,11 @@ export function agentStory(queue: StoryQueue, code: string) {
   }
 
   /** pg-boss's half: the relays and the inbound runs the code queued, when the story gave them a model. */
-  async function jobsRun(): Promise<void> {
-    for (const job of queue.jobs.splice(0)) {
+  async function jobsRun(only?: readonly string[]): Promise<void> {
+    const taken = queue.jobs.splice(0);
+    // What this pass is not for keeps its place: an answer the code put off is the NEXT pass's, with that pass's model.
+    if (only) queue.jobs.push(...taken.filter((j) => !only.includes((j.data as { kind?: string }).kind ?? '')));
+    for (const job of only ? taken.filter((j) => only.includes((j.data as { kind?: string }).kind ?? '')) : taken) {
       const when = plus(at, 3_000);
       if (job.name === JOB_AGENT_EVENT && (job.data as { kind?: string }).kind === 'case_answer' && story.relayModel) {
         clock(when);
@@ -718,7 +721,7 @@ export function agentStory(queue: StoryQueue, code: string) {
     const out = await handleCaseAnswer(job, { callModel: m, now: () => at });
     await restamp(at);
     await phones(at);
-    await jobsRun();
+    await jobsRun(['case_route', 'case_closed']);
     return { press, receipt, job, out };
   }
 
