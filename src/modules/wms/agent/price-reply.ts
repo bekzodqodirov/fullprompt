@@ -1,8 +1,8 @@
 import type { AgentLocale } from './locale';
 
 /**
- * «💵 Narx yozaman» — the sentence his typed price becomes (his 6 b,
- * 2026-10-24: «mijozga faqat narx, bitim kartasiga hech narsa yozilmaydi»).
+ * «💵 Narx yozaman» — the sentence his typed price becomes. The figure goes on
+ * the card too once it REACHED the customer (stage 4 reverses his 6 b).
  *
  * Deterministic and pure: no model sits between his number and the customer,
  * and nothing here reads the deal, the seal or the VED's answer — the ONLY

@@ -47,6 +47,8 @@ export const GATE_SIDE = {
   answer_stale: 'data',
   complaint: 'data',
   right_asks: 'circumstance',
+  // A price from Horgos waits for a person whatever its words are (stage 4 P1).
+  west_price: 'data',
   status_unbacked: 'data',
   language: 'words',
   ready_text_unapproved: 'data',
@@ -91,6 +93,8 @@ export const POLICY_SIDE = {
   gloss_missing: 'data',
   avia_address: 'words',
   avia_maybe: 'data',
+  // A price from Horgos beside another warehouse's address (stage 4 P1): which warehouse it is, is a fact.
+  origin_address: 'data',
   // A figure read off a file and not yet confirmed (stage 2a): where it came from is a fact, not a wording.
   unconfirmed_reading: 'data',
 } as const satisfies Record<PolicyCode, Side>;

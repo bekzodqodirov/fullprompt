@@ -345,7 +345,7 @@ describe('the approval writes one row per part', () => {
         { kind: 'holding', body: 'Bir daqiqa, tekshirib ko‘ryapman.' },
         { kind: 'block', body: 'Ombor manzili: Yiwu.', blockRef: ref },
         { kind: 'prose', body: 'Yana savol bo‘lsa yozing.', blockRef: { factId: 'f2', md5: 'b'.repeat(32) } },
-        { kind: 'file' as string as PartKind, body: 'Fayl' },
+        { kind: 'audio' as string as PartKind, body: 'Fayl' },
       ],
     });
     const rows = await partRows(t.draftId);

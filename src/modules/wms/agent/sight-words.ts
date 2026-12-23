@@ -33,6 +33,7 @@ export const SIGHT_TWINS: ReadonlyArray<readonly [string, string]> = (
     ['ustama o‘zgargan — birinchi VED narxini o‘zingiz tasdiqlang', 'narx hisobi o‘zgargan — birinchi narxni o‘zingiz tasdiqlang'],
     ['VED chegirma bergan — ustamali narx kartaga yozilmaydi', 'hisob sharti bunga yo‘l qo‘ymaydi'],
     ['VED chegirma bergan — bu narxga ustama qo‘shilmaydi', 'hisob sharti bunga yo‘l qo‘ymaydi'],
+    ['narx VED narxidan past — ruxsat kutilmoqda', 'ruxsat kutilmoqda'],
     ['narx VED narxidan past chiqdi', 'hisob sharti bunga yo‘l qo‘ymaydi'],
     ['VED javobi yoki ustama o‘zgardi', 'narx hisobi o‘zgardi'],
     ['🧮 VED narxi + ustama', '🧮 Narx javobi'],

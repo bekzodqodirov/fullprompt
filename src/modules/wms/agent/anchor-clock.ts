@@ -45,8 +45,10 @@ export function isCalcAnswerDraft(d: ClockedDraft): boolean {
  * rewrite replace the VED answer's card, and keep its week (K2) and its forgiven head (K1) — the rewrite is still the
  * reply the VED's answer started. Null on any other draft.
  */
-export function calcAnswerMarkOf(d: ClockedDraft): { requestId: string } | null {
-  return isCalcAnswerDraft(d) ? { requestId: (policyOf(d).calcAnswer as { requestId: string }).requestId } : null;
+export function calcAnswerMarkOf(d: ClockedDraft): { requestId: string; corrects?: string } | null {
+  if (!isCalcAnswerDraft(d)) return null;
+  const mark = policyOf(d).calcAnswer as { requestId: string; corrects?: unknown };
+  return { requestId: mark.requestId, ...(typeof mark.corrects === 'string' ? { corrects: mark.corrects } : {}) };
 }
 
 /**

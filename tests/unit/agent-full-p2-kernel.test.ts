@@ -151,11 +151,17 @@ describe('settings with a door of their own (K5) and their shapes', () => {
     // (`agent-work-clock.test.ts`, `agent-turn-parts.test.ts`, `agent-engine-reserved.test.ts`).
     const TOLIQ_1B_KEYS = ['agent_escalate_minutes', 'agent_work_hours', 'agent_work_days', 'agent_turn_max_parts', 'agent_holding_on'];
     const TOLIQ_3B_KEYS = ['agent_guard_mode', 'agent_reviewer_tier', 'agent_reviewer_strong_tier', 'agent_review_daily_limit'];
+    // DELIBERATE EDIT (stage 4 kernel): the told price's four rules, one box on the AI page.
+    const TOLIQ_4_KEYS = ['agent_quote_card', 'agent_quote_valid_days', 'agent_quote_pdf', 'agent_low_quote_keep_usd'];
+    expect(SETTING_DEFAULTS.agent_quote_card).toBe(true);
+    expect(SETTING_DEFAULTS.agent_quote_valid_days).toBe(7);
+    expect(SETTING_DEFAULTS.agent_quote_pdf).toBe('calc');
+    expect(SETTING_DEFAULTS.agent_low_quote_keep_usd).toBe(50);
     // DELIBERATE EDIT (stage 2a kernel): the eyes' five boxes (`agent-readings.integration.test.ts` reads them).
     const TOLIQ_2A_KEYS = ['agent_read_files', 'agent_read_daily_limit', 'agent_read_heavy_daily_limit', 'agent_read_chat_daily_limit', 'agent_read_first_tier'];
     // DELIBERATE EDIT (stage 9 with 5's P5): whose an AI-won client is, the big customer's size, the seat's pay.
     const TOLIQ_9_KEYS = ['agent_won_ownership', 'agent_big_customer_m3_month', 'agent_seat_pay'];
-    expect(KEYS.sort()).toEqual([...P2_KEYS, ...TOLIQ_1A_KEYS, ...TOLIQ_1B_KEYS, ...TOLIQ_2A_KEYS, ...TOLIQ_3B_KEYS, ...TOLIQ_9_KEYS].sort());
+    expect(KEYS.sort()).toEqual([...P2_KEYS, ...TOLIQ_1A_KEYS, ...TOLIQ_1B_KEYS, ...TOLIQ_2A_KEYS, ...TOLIQ_3B_KEYS, ...TOLIQ_4_KEYS, ...TOLIQ_9_KEYS].sort());
     expect(SETTING_DEFAULTS.agent_won_ownership).toBe('seller');
     expect(SETTING_DEFAULTS.agent_big_customer_m3_month).toBe(0);
     expect(SETTING_DEFAULTS.agent_seat_pay).toBe('pay');

@@ -17,6 +17,7 @@ import {
   staffNotes,
   tasks,
   tgMessages,
+  agentOutbox,
   tgOutbox,
 } from '../../platform/db/schema';
 import { canActOnTask } from '../../platform/tasks/service';
@@ -243,6 +244,19 @@ async function decide(
       if (!has('crm.leads', 'clients.manage') && !seesAllTgChats(actor))
         return { allow: false, rule: 'tg-no-permission', enforce: true };
       return row.managerUserId === actor.id || row.queuedBy === actor.id || seesAllTgChats(actor)
+        ? { allow: true, rule: 'tg-own-outbox' }
+        : { allow: false, rule: 'tg-not-own-account', enforce: true };
+    }
+    // The offer PDF the AI sends (stage 4, P3): the same line as a person's queued file — the account it goes from.
+    case 'agent_outbox': {
+      const row = await db.query.agentOutbox.findFirst({
+        where: eq(agentOutbox.id, attachment.entityId),
+        columns: { managerUserId: true },
+      });
+      if (!row) return { allow: false, rule: 'orphan', enforce: true };
+      if (!has('crm.leads', 'clients.manage') && !seesAllTgChats(actor))
+        return { allow: false, rule: 'tg-no-permission', enforce: true };
+      return row.managerUserId === actor.id || seesAllTgChats(actor)
         ? { allow: true, rule: 'tg-own-outbox' }
         : { allow: false, rule: 'tg-not-own-account', enforce: true };
     }

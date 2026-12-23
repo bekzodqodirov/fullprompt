@@ -158,7 +158,7 @@ function eligibleInput(): AutoGateInput {
       unreadNumeral: false,
     },
     tools: [],
-    money: { unnamed: false, moved: false, tariffUnconfirmed: false, foreignDestination: false, ownerPersonal: false, answerStale: false, ownerFigure: false },
+    money: { unnamed: false, moved: false, tariffUnconfirmed: false, westPrice: false, foreignDestination: false, ownerPersonal: false, answerStale: false, ownerFigure: false },
     burstMedia: false,
     calc: null,
     calcPrice: null,
@@ -590,6 +590,8 @@ export function observe(c: ReaderCase, mode: 'armed' | 'off' = 'armed'): Observe
       return destinationChecked(c);
     case 'origin':
       return readsPlace(origin.namedOrigin(c.input)?.place ?? null, c.context?.place);
+    case 'western_price':
+      return origin.pricedWesternZone(c.input) === null ? 'held' : 'goes';
   }
 }
 

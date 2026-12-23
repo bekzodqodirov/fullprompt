@@ -10,6 +10,8 @@ import {
   agentDrafts,
   agentOffers,
   agentOutbox,
+  agentQuotes,
+  attachments,
   auditLog,
   calcGroups,
   calcOffers,
@@ -36,15 +38,18 @@ import {
   users,
 } from '@/modules/platform/db/schema';
 import { enqueue, getBoss } from '@/modules/platform/jobs/boss';
+import type { Actor } from '@/modules/platform/rbac/authorize';
+import { decideAttachmentRead } from '@/modules/wms/attachments/access';
 import { AGENT_SEAT_KEY } from '@/modules/platform/settings/agent-seat';
 import { handleAfterSent, OFFER_WORDS, queueMissedAfterSent } from '@/modules/wms/agent/after-sent';
 import { CALC_PRICE_REFUSAL_WORDS, calcPriceFor, MARKUP_CONFIRMED_KEY, type CalcPriceMark } from '@/modules/wms/agent/calc-price';
 import { renderDraftCard } from '@/modules/wms/agent/card-io';
 import { __forgetAgentFullP2Ready, __pretendAgentFullP2Behind, __restoreAgentConfig, readAgentConfig, type AgentConfig } from '@/modules/wms/agent/config';
 import { loadContext } from '@/modules/wms/agent/context';
-import { agentRowById, applyAgentOutcome } from '@/modules/wms/agent/outbox-store';
+import { agentRowById, agentStepStore, applyAgentOutcome } from '@/modules/wms/agent/outbox-store';
 import { AFTER_SENT_RETRY_LIMIT, JOB_AGENT_AFTER_SENT } from '@/modules/wms/agent/queues';
 import { offersFor, recordOffer, releaseOffer } from '@/modules/wms/calc/workspace';
+import { quotesForCard } from '@/modules/wms/agent/quotes';
 import { quoteHistoryFor } from '@/modules/wms/calc/history';
 import { payableOffersSql } from '@/modules/wms/calc/upsale';
 import { payUpsale, upsaleRows } from '@/modules/wms/calc/upsale-service';
@@ -119,6 +124,9 @@ const SETTING_KEYS = [
   'agent_calc_markup_value',
   MARKUP_CONFIRMED_KEY,
   'quote_valid_days',
+  'agent_quote_card',
+  'agent_quote_valid_days',
+  'agent_big_cargo_m3',
   'crm_ai_contacted_stage',
   'crm_ai_quoted_stage',
   'upsale_expense_category_id',
@@ -438,6 +446,8 @@ afterAll(async () => {
       .from(calcOffers)
       .where(madeRequests.length ? inArray(calcOffers.requestId, madeRequests) : sql`false`);
     const expenseIds = paid.map((p) => p.expenseId).filter((e): e is string => e !== null);
+    if (madeOutbox.length) await db.delete(attachments).where(and(eq(attachments.entityType, 'agent_outbox'), eq(attachments.uploadedBy, holderId)));
+    if (peers.length) await db.delete(agentQuotes).where(inArray(agentQuotes.peerId, peers));
     if (madeRequests.length) {
       await db.update(calcOffers).set({ payoutExpenseId: null, payoutAt: null, payoutBy: null, payoutUsd: null }).where(inArray(calcOffers.requestId, madeRequests));
       await db.delete(calcOffers).where(inArray(calcOffers.requestId, madeRequests));
@@ -1064,5 +1074,284 @@ describe('the card’s offer is ONE reading — the price’s own and the offer 
     expect(await calcPriceFor({ managerUserId: holderId, peerId: clean.chat.peer })).toMatchObject({ ok: true });
     expect(seen.some((q) => q.includes('calc_offers'))).toBe(true);
     expect(seen.filter((q) => q.includes('agent_offers'))).toEqual([]);
+  });
+});
+
+/** One truck estimate as the run stores it. */
+const truck = (total: number, m3 = 12, kg = 2400) => ({ tool: 'yolkira_estimate', kg, m3, zone: 'cn', day: '2026-12-20', total, rate: total / m3, unit: 'm3' });
+const toldOn = async (peer: bigint) => db.select().from(agentQuotes).where(eq(agentQuotes.peerId, peer)).orderBy(agentQuotes.id);
+/** `body` is what WENT, in the machine's words (`finalBody` stays null: his ✏️ is another case). */
+async function said(chat: Chat, body: string, opts: Parameters<typeof reply>[1] = {}) {
+  const r = await reply(chat, opts);
+  await db.update(agentOutbox).set({ body }).where(eq(agentOutbox.id, r.outboxId));
+  return { ...r, out: await handleAfterSent({ outboxId: r.outboxId }) };
+}
+
+describe('the price the customer was told stands on the card (stage 4, P2 «Daftar»)', () => {
+  it('a truck estimate goes on the lead’s empty quote with its load, in the ledger and in History; a new load replaces the machine’s own', async () => {
+    const leadId = await freshLead();
+    const chat = await chatOn({ leadId });
+    const first = await said(chat, 'Yo‘lkira taxminan 2 760 $ bo‘ladi (12 m³, 2 400 kg).', { memory: { estimates: [truck(2760)] } });
+    expect(first.out).toMatchObject({ outcome: 'done', offer: ['💳 Kartaga yozildi: 2 760 $'] });
+    expect(await leadOf(leadId)).toMatchObject({ quotedAmount: '2760.00', quotedCurrency: 'USD', quotedVolumeM3: '12.000', quotedWeightKg: '2400.000' });
+    const [row] = await toldOn(chat.peer);
+    expect(row).toMatchObject({ kind: 'table', status: 'told', toldUsd: '2760.00', entityId: leadId, cardWritten: true, cardSkip: null, draftId: first.draftId });
+    const [audit] = await db.select().from(auditLog).where(and(eq(auditLog.entityType, 'lead'), eq(auditLog.entityId, leadId)));
+    expect(audit).toMatchObject({ actorId: null, after: { quotedAmount: '2760.00', via: 'ai' } });
+    // A retry whose record was lost writes nothing twice.
+    await db.update(agentDrafts).set({ policy: sql`${agentDrafts.policy} - 'afterSent'` }).where(eq(agentDrafts.id, first.draftId));
+    await handleAfterSent({ outboxId: first.outboxId });
+    expect(await toldOn(chat.peer)).toHaveLength(1);
+    // The customer named another load: the machine corrects its own figure, and the old one is history.
+    const again = await said(chat, 'Unda 3 450 $ bo‘ladi.', { memory: { estimates: [truck(3450, 15, 3000)] } });
+    expect(again.out).toMatchObject({ offer: ['💳 Kartaga yozildi: 3 450 $'] });
+    expect(await leadOf(leadId)).toMatchObject({ quotedAmount: '3450.00', quotedVolumeM3: '15.000' });
+    expect((await toldOn(chat.peer)).map((q) => q.status)).toEqual(['superseded', 'told']);
+  });
+
+  it('a person’s price, a person’s load, a colleague’s lead and a sealed price are left alone — each said, each in the ledger', async () => {
+    const typed = await freshLead();
+    await db.update(leads).set({ quotedAmount: '2500.00', quotedCurrency: 'USD' }).where(eq(leads.id, typed));
+    const sized = await freshLead();
+    await db.update(leads).set({ quotedVolumeM3: '14.000' }).where(eq(leads.id, sized));
+    const foreign = await freshLead(colleagueId);
+    const cases: [string, string][] = [
+      [typed, 'kartadagi narxni odam qo‘ygan'],
+      [sized, 'kartadagi kub yoki kg mijoz aytganidan boshqacha — odam kiritgan'],
+      [foreign, OFFER_WORDS.foreign],
+    ];
+    for (const [leadId, why] of cases) {
+      const before = await leadOf(leadId);
+      const chat = await chatOn({ leadId });
+      const r = await said(chat, 'Yo‘lkira 2 760 $.', { memory: { estimates: [truck(2760)] } });
+      expect(r.out).toMatchObject({ offer: [OFFER_WORDS.notWritten(why)] });
+      expect((await leadOf(leadId)).quotedAmount).toBe(before.quotedAmount);
+      expect(await toldOn(chat.peer)).toEqual([expect.objectContaining({ cardWritten: false, cardSkip: why })]);
+    }
+    const c = await pricedChain();
+    await handleAfterSent({ outboxId: (await reply(c.chat, { memory: calcMemory(c.marks) })).outboxId });
+    const r = await said(c.chat, 'Yo‘lkira 2 760 $.', { memory: { estimates: [truck(2760)] } });
+    expect(r.out).toMatchObject({ offer: [OFFER_WORDS.notWritten('kartadagi narx muhrlangan')] });
+    expect((await leadOf(c.leadId)).quotedAmount).toBe('1359.00');
+    expect((await toldOn(c.chat.peer)).map((q) => [q.kind, q.cardWritten])).toEqual([['calc', true], ['table', false]]);
+  });
+
+  it('a flight’s price, two truck prices, his ✏️ words and an unstated estimate never reach the quote', async () => {
+    const leadId = await freshLead();
+    const chat = await chatOn({ leadId });
+    const avia = { tool: 'avia_estimate', kg: 40, m3: null, zone: null, day: '2026-12-20', total: 680, rate: 17, unit: 'kg' };
+    expect((await said(chat, 'Avia 680 $.', { memory: { estimates: [avia] } })).out).toMatchObject({ offer: [] });
+    expect((await said(chat, '12 kub 2 760 $, 15 kub 3 450 $.', { memory: { estimates: [truck(2760), truck(3450, 15, 3000)] } })).out).toMatchObject({
+      offer: [OFFER_WORDS.notWritten('bir xabarda bir nechta mashina narxi aytilgan')],
+    });
+    expect((await said(chat, 'Hajmi qancha?', { memory: { estimates: [truck(2760)] } })).out).toMatchObject({ offer: [] });
+    const edited = await reply(chat, { memory: { estimates: [truck(2760)] }, finalBody: 'Sizga 2 760 $ qilamiz.' });
+    expect(await handleAfterSent({ outboxId: edited.outboxId })).toMatchObject({ offer: [] });
+    expect((await leadOf(leadId)).quotedAmount).toBeNull();
+    expect((await toldOn(chat.peer)).map((q) => [q.kind, q.cardWritten])).toEqual([['avia', false], ['table', false], ['table', false]]);
+  });
+
+  it('switched off — the ledger still remembers what was told, the card is not touched', async () => {
+    await putSetting('agent_quote_card', false);
+    try {
+      const leadId = await freshLead();
+      const chat = await chatOn({ leadId });
+      expect((await said(chat, 'Yo‘lkira 2 760 $.', { memory: { estimates: [truck(2760)] } })).out).toMatchObject({ offer: [] });
+      expect((await leadOf(leadId)).quotedAmount).toBeNull();
+      expect(await toldOn(chat.peer)).toHaveLength(1);
+    } finally {
+      await putSetting('agent_quote_card', true);
+    }
+  });
+
+  it('a client’s chat: his one open deal takes the price; with two open deals nothing is guessed', async () => {
+    const [cl] = await db.insert(clients).values({ clientCode: `PQ${SUFFIX}`, name: `P4 bitim ${SUFFIX}`, phones: [], salesManagerId: holderId }).returning({ id: clients.id });
+    madeClients.push(cl!.id);
+    const [open] = await db.select().from(dealStages).where(eq(dealStages.kind, 'open')).orderBy(dealStages.sortOrder).limit(1);
+    const deal = async (n: number) => {
+      const [d] = await db.insert(deals).values({ code: `PQ-${n}-${SUFFIX}`, title: 'P4', clientId: cl!.id, stageId: open!.id, ownerId: holderId, createdBy: holderId }).returning();
+      madeDeals.push(d!.id);
+      return d!.id;
+    };
+    const one = await deal(1);
+    const chat = await chatOn({ clientId: cl!.id });
+    expect((await said(chat, 'Yo‘lkira 2 760 $.', { memory: { estimates: [truck(2760)] } })).out).toMatchObject({ offer: ['💳 Kartaga yozildi: 2 760 $'] });
+    const [row] = await db.select().from(deals).where(eq(deals.id, one));
+    expect(row).toMatchObject({ quotedAmount: '2760.00', quotedVolumeM3: '12.000', quotedBy: null });
+    expect(row!.quotedAt).not.toBeNull();
+    await deal(2);
+    const later = await chatOn({ clientId: cl!.id });
+    expect((await said(later, 'Yo‘lkira 3 450 $.', { memory: { estimates: [truck(3450, 15, 3000)] } })).out).toMatchObject({
+      offer: [OFFER_WORDS.notWritten('mijozning ochiq bitimi yo‘q yoki bir nechta')],
+    });
+    expect(await toldOn(later.peer)).toEqual([expect.objectContaining({ entityId: null, cardWritten: false })]);
+  });
+});
+
+/** His 💵 as `priceDraftFromText` stores it. */
+async function ownerPrice(c: { chat: Chat; requestId: string }, amount: number, by = holderId, body?: string) {
+  const r = await reply(c.chat, { kind: 'price', memory: { sources: [{ value: amount, kind: 'money', origin: 'tool' }] } });
+  await db
+    .update(agentDrafts)
+    .set({ policy: sql`${agentDrafts.policy} || ${JSON.stringify({ priceRequestId: c.requestId, pricedBy: by, ownText: { by, at: new Date().toISOString() } })}::jsonb` })
+    .where(eq(agentDrafts.id, r.draftId));
+  await db.update(agentOutbox).set({ body: body ?? `Rastamojka narxi ${amount} $.` }).where(eq(agentOutbox.id, r.outboxId));
+  return { ...r, out: await handleAfterSent({ outboxId: r.outboxId }) };
+}
+
+describe('his 💵 reaches the card (stage 4 reverses 6 b)', () => {
+  it('above the floor: the job’s offer in the machine’s hand, the card’s price, the ledger — and no seat is needed', async () => {
+    const c = await pricedChain();
+    await putSetting(AGENT_SEAT_KEY, null);
+    const r = await ownerPrice(c, 1500);
+    expect(r.out).toMatchObject({ offer: ['💳 Kartaga yozildi: 1 500 $'] });
+    const [offer] = await offersOn(c.requestId);
+    expect(offer).toMatchObject({ clientPriceUsd: '1500.00', belowFloor: false });
+    expect(await marksOn(c.requestId)).toHaveLength(1);
+    expect((await leadOf(c.leadId)).quotedAmount).toBe('1500.00');
+    expect(await toldOn(c.chat.peer)).toEqual([expect.objectContaining({ kind: 'owner', toldUsd: '1500.00', requestId: c.requestId, offerId: offer!.id, cardWritten: true })]);
+  });
+
+  it('below the floor: approved in the name of whoever typed it when he may; waiting for an approver when he may not', async () => {
+    const mine = await pricedChain();
+    expect((await ownerPrice(mine, 1000)).out).toMatchObject({ offer: ['💳 Kartaga yozildi: 1 000 $'] });
+    expect(await offersOn(mine.requestId)).toEqual([expect.objectContaining({ belowFloor: true, approvedBy: holderId, belowFloorReason: 'Rahbar 💵 narxi' })]);
+    const his = await pricedChain();
+    expect((await ownerPrice(his, 1000, sellerId)).out).toMatchObject({ offer: [OFFER_WORDS.notWritten('narx VED narxidan past — ruxsat kutilmoqda')] });
+    expect(await offersOn(his.requestId)).toEqual([expect.objectContaining({ belowFloor: true, approvedAt: null })]);
+    expect((await leadOf(his.leadId)).quotedAmount).toBeNull();
+    // The approver's press puts it on the card, and the card's own list follows.
+    const card = { type: 'lead' as const, id: his.leadId };
+    expect((await quotesForCard(card))[0]).toMatchObject({ cardWritten: false, cardSkip: 'narx VED narxidan past — ruxsat kutilmoqda' });
+    await releaseOffer((await offersOn(his.requestId))[0]!.id, { actorId: holderId });
+    expect((await leadOf(his.leadId)).quotedAmount).toBe('1000.00');
+    expect((await quotesForCard(card))[0]).toMatchObject({ cardWritten: true, cardSkip: null });
+  });
+
+  it('a job answered without a figure: the plain amount on the card; ✏️ to another sum: nothing', async () => {
+    const leadId = await freshLead();
+    const chat = await chatOn({ leadId });
+    const requestId = await request({ type: 'lead', id: leadId }, chat);
+    await db.update(calcRequests).set({ completedAt: new Date() }).where(eq(calcRequests.id, requestId));
+    expect((await ownerPrice({ chat, requestId }, 1500)).out).toMatchObject({ offer: ['💳 Kartaga yozildi: 1 500 $'] });
+    expect(await offersOn(requestId)).toHaveLength(0);
+    expect((await leadOf(leadId)).quotedAmount).toBe('1500.00');
+    const c = await pricedChain();
+    const r = await ownerPrice(c, 1500, holderId, 'Rastamojka narxi 1 700 $.');
+    expect(r.out).toMatchObject({ offer: [OFFER_WORDS.notWritten(OFFER_WORDS.ownText)] });
+    expect(await toldOn(c.chat.peer)).toHaveLength(0);
+    expect((await leadOf(c.leadId)).quotedAmount).toBeNull();
+  });
+});
+
+/** The PDF rows of a chat, oldest first — the part columns are SQL-only (0159). */
+const filesOn = async (peer: bigint) =>
+  [
+    ...(await db.execute<{ id: string; draft: string; status: string; part: number; body: string; ref: { offerId: string; attachmentId: string }; answers: string }>(sql`
+      SELECT id::text, draft_id::text AS draft, status, part_no::int AS part, body, block_ref AS ref, answers_tg_message_id::text AS answers
+        FROM agent_outbox WHERE peer_id = ${String(peer)}::bigint AND part_kind = 'file' ORDER BY queued_at, id`)),
+  ];
+
+describe('the offer’s PDF follows the price (stage 4, P3)', () => {
+  const store = () => agentStepStore({ accountId, caughtUp: () => true });
+
+  it('one PDF behind the reply, in the customer’s language, on the reply’s own anchor; a retry queues no second one', async () => {
+    const c = await pricedChain();
+    const r = await reply(c.chat, { memory: calcMemory(c.marks), language: 'ru' });
+    expect(await handleAfterSent({ outboxId: r.outboxId })).toMatchObject({ outcome: 'done' });
+    const [offer] = await offersOn(c.requestId);
+    const files = await filesOn(c.chat.peer);
+    expect(files).toEqual([
+      expect.objectContaining({ draft: r.draftId, status: 'agent', part: 2, body: 'Коммерческое предложение', answers: String(c.chat.anchor) }),
+    ]);
+    expect(files[0]!.ref.offerId).toBe(offer!.id);
+    const [paper] = await db.select().from(attachments).where(eq(attachments.id, files[0]!.ref.attachmentId));
+    expect(paper).toMatchObject({ entityType: 'agent_outbox', entityId: files[0]!.id, contentType: 'application/pdf' });
+
+    await db.update(agentDrafts).set({ policy: sql`${agentDrafts.policy} - 'afterSent'` }).where(eq(agentDrafts.id, r.draftId));
+    await handleAfterSent({ outboxId: r.outboxId });
+    expect(await filesOn(c.chat.peer)).toHaveLength(1);
+  });
+
+  it('at the send the file is the stored paper; once the offer no longer stands it is not handed out', async () => {
+    const c = await pricedChain();
+    const r = await reply(c.chat, { memory: calcMemory(c.marks) });
+    await handleAfterSent({ outboxId: r.outboxId });
+    const [f] = await filesOn(c.chat.peer);
+    const row = await agentRowById(f!.id);
+    expect(row).toMatchObject({ partNo: 2, file: f!.ref });
+    const file = await store().fileFor(row!.file!);
+    if (typeof file === 'string') throw new Error(file);
+    expect(file.contentType).toBe('application/pdf');
+    expect(Buffer.from(file.bytes).subarray(0, 5).toString()).toBe('%PDF-');
+    // The VED recalculates: the job is superseded, so the figure on the paper is no longer the company's word.
+    await db.insert(calcRequests).values({
+      ...(await db.select().from(calcRequests).where(eq(calcRequests.id, c.requestId)).then(([q]) => ({ ...q!, id: undefined, supersedesRequestId: c.requestId, completedAt: new Date(), answerAmount: '1500.00', answerCurrency: 'USD' }))),
+    }).returning({ id: calcRequests.id }).then(([q]) => madeRequests.unshift(q!.id));
+    expect(await store().fileFor(row!.file!)).toBe('offer_gone');
+  });
+
+  it('the stored paper opens for the account it goes from and a supervisor — not for a colleague', async () => {
+    const c = await pricedChain();
+    await handleAfterSent({ outboxId: (await reply(c.chat, { memory: calcMemory(c.marks) })).outboxId });
+    const [f] = await filesOn(c.chat.peer);
+    const paper = (await db.select().from(attachments).where(eq(attachments.id, f!.ref.attachmentId)))[0]!;
+    const as = (id: string, permissions: string[], roles: string[] = []) => ({ id, permissions: new Set(permissions), roles, warehouseScoped: false, warehouseIds: [] }) as unknown as Actor;
+    expect(await decideAttachmentRead(as(holderId, ['crm.leads']), paper)).toMatchObject({ allow: true });
+    expect(await decideAttachmentRead(as(colleagueId, ['crm.leads']), paper)).toMatchObject({ allow: false, enforce: true });
+    expect(await decideAttachmentRead(as(colleagueId, []), paper)).toMatchObject({ allow: false, enforce: true });
+    expect(await decideAttachmentRead(as(colleagueId, ['crm.leads'], ['super_admin']), paper)).toMatchObject({ allow: true });
+  });
+
+  it('the PDF of the machine’s own offer is not stopped by that offer', async () => {
+    const c = await pricedChain();
+    const r = await reply(c.chat, { memory: calcMemory(c.marks) });
+    await handleAfterSent({ outboxId: r.outboxId });
+    const [f] = await filesOn(c.chat.peer);
+    const facts = await store().facts((await agentRowById(f!.id))!, new Date());
+    expect(facts.offerStands).toBe('stands');
+  });
+
+  it('switched off, or a price that did not reach the card — the words alone', async () => {
+    const before = await rawSetting('agent_quote_pdf');
+    try {
+      await putSetting('agent_quote_pdf', 'off');
+      const c = await pricedChain();
+      await handleAfterSent({ outboxId: (await reply(c.chat, { memory: calcMemory(c.marks) })).outboxId });
+      expect(await offersOn(c.requestId)).toHaveLength(1);
+      expect(await filesOn(c.chat.peer)).toHaveLength(0);
+    } finally {
+      await putSetting('agent_quote_pdf', before);
+    }
+    const his = await pricedChain();
+    await handleAfterSent({ outboxId: (await reply(his.chat, { memory: calcMemory(his.marks), finalBody: 'Rastamojka 1 400 $ bo‘ladi.' })).outboxId });
+    expect(await filesOn(his.chat.peer)).toHaveLength(0);
+  });
+
+  it('the same price told again brings no second paper', async () => {
+    const c = await pricedChain();
+    for (let i = 0; i < 2; i++) await handleAfterSent({ outboxId: (await reply(c.chat, { memory: calcMemory(c.marks) })).outboxId });
+    expect(await filesOn(c.chat.peer)).toHaveLength(1);
+  });
+
+  it('at most two papers a day in one chat, however many prices; a sent PDF only records itself', async () => {
+    const c = await pricedChain();
+    for (const markup of ['10', '20', '30']) {
+      await putSetting('agent_calc_markup_value', markup);
+      await putSetting(MARKUP_CONFIRMED_KEY, `percent:${markup}`);
+      const priced = await calcPriceFor({ managerUserId: holderId, peerId: c.chat.peer });
+      if (!priced.ok) throw new Error(priced.reason);
+      const r = await reply(c.chat, { memory: calcMemory(priced.prices) });
+      await db.update(agentOutbox).set({ body: `Rastamojka narxi ${priced.prices[0]!.total} $ bo‘ladi.` }).where(eq(agentOutbox.id, r.outboxId));
+      expect(await handleAfterSent({ outboxId: r.outboxId })).toMatchObject({ outcome: 'done' });
+      for (const f of await filesOn(c.chat.peer)) {
+        if (f.status === 'sent') continue;
+        await db.update(agentOutbox).set({ status: 'sent', sentAt: new Date(), tgMessageId: next() }).where(eq(agentOutbox.id, f.id));
+        expect(await handleAfterSent({ outboxId: f.id })).toEqual({ outcome: 'done', offer: [], stage: null });
+      }
+    }
+    expect(await offersOn(c.requestId)).toHaveLength(3);
+    expect(await filesOn(c.chat.peer)).toHaveLength(2);
+    expect((await toldOn(c.chat.peer)).filter((q) => q.status === 'told')).toHaveLength(1);
   });
 });

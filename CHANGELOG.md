@@ -21,6 +21,30 @@ So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil»;
 Qilinmadi: Telegram botga ulanmagan mijozga summani AI sotuvchi aytishi (3b bosqichidan keyin); narx mashinada emas,
 mijoz hisobida yoki bitim orqali qo'yilsa, kechikkan xabar bormaydi.
 
+## 2026-12-23 — AI sotuvchi narxni oxirigacha aytadi (4-bosqich)
+
+So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil».
+
+**Migratsiya bor: 0164.** Deploydan keyin hisob **165** bo'lishi kerak. **tg-listen ham qayta qurilsin.**
+
+### Nima o'zgardi
+- **AI mijozga aytgan har bir narx saqlanadi.** Lid va bitim kartasida «AI aytgan narx» bloki: qancha, qachon, qachongacha
+  amal qiladi, kartaga yozildimi. Yozilmagan bo'lsa, sababi yoziladi. VED bu narxni ko'rmaydi.
+- **Mashina narxi kartaga o'zi yoziladi.** Siz 💵 bilan yozgan narx ham endi yoziladi. Bu yozuvlardan sotuvchiga ustama
+  hisoblanmaydi. Muhrlangan yoki boshqa sotuvchining kartasiga AI tegmaydi. Avia narxi faqat blokda turadi.
+- **VED narxidan keyin mijozga PDF ketadi** — sotuvchilar yuboradigan o'sha narx taklifi varag'i.
+- **VED qayta hisoblasa,** AI yangi narxni mijozga aytilgan narx bilan solishtiradi:
+  bir xil bo'lsa jim turadi; arzonlashsa aytadi; 50 $ gacha qimmatlashsa aytilgan narxni saqlaydi va sizga xabar beradi;
+  undan ko'p bo'lsa uzr so'rab yangi narxni tayyorlaydi va ✅ ingizni kutadi.
+- **Xorgosdagi yukka narx aytiladi** — tarifdagi Xorgos ustunidan. Bunday javob doim ✅ ingizni kutadi, muddat aytilmaydi.
+  Qashqarda hozircha yuk qabul qilinmasligi o'zgarmadi.
+
+### Deploydan keyin
+1. Zaxira oling va yangilang (`docs/UPDATE.md`), hisob 165 ekanini tekshiring.
+2. Suhbatlar → AI sotuvchi → Sozlamalar: «Aytilgan narx kartaga yozilsin», amal kuni (7), PDF, saqlanadigan farq (50 $).
+3. Boshqa raqamdan AI raqamiga narx so'rab yozing va kartadagi blokni ko'ring.
+4. Yoqmasa, kartaga yozish va PDF ni o'sha yerdan o'chiring.
+
 ## 2026-12-23 — AI hodim sifatida o'lchanadi, AI mijozi kimniki (9-bosqich, 5-bosqichning bir qismi)
 
 So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil».
