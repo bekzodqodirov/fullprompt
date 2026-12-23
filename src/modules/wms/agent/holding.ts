@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, ne, not, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, not, notInArray, sql } from 'drizzle-orm';
 import { writeAudit } from '../../platform/audit/service';
 import { db, type Db, type Tx } from '../../platform/db/client';
 import { agentCases, agentConversations, agentDrafts, agentOutbox, tgMessages } from '../../platform/db/schema';
@@ -12,7 +12,9 @@ import type { AgentLocale } from './locale';
 import {
   answeredSinceSql,
   CANCELLED_BY_HOLDER,
-  complaintLineSql,
+  handoverLineSql,
+  ownLineSql,
+  type OwnLine,
   draftsOf,
   insertTurnRows,
   loneHoldingSql,
@@ -62,10 +64,17 @@ import type { TurnPart } from './turn';
 
 /**
  * The sentences' keys. 1b writes `question`, 1c `code` (the customer decided; a person opens his code), 3a `complaint`,
- * 2a `reading`.
+ * 2a `reading`, 3a P3 the four of a hand-over.
  */
-export const HOLDING_KEYS = ['question', 'code', 'complaint', 'reading'] as const;
+export const HOLDING_KEYS = ['question', 'code', 'complaint', 'reading', 'callback', 'callback_hour', 'handover', 'seller_calls'] as const;
 export type HoldingKey = (typeof HOLDING_KEYS)[number];
+
+/**
+ * A hand-over's sentences (stage 3a P3/P4). Like the complaint's they are NEWS — somebody has the task already — said once
+ * per hand-over: his switch of «aniqlashtiryapman» and its day's fuse are not theirs, and no other sentence speaks for them.
+ */
+const HANDOVER_KEYS: readonly HoldingKey[] = ['callback', 'callback_hour', 'handover', 'seller_calls'];
+const ownLine = (key: HoldingKey): 'complaint' | 'handover' | null => (key === 'complaint' ? key : HANDOVER_KEYS.includes(key) ? 'handover' : null);
 
 /**
  * The sentence per key and per language, as he approved them (his 12 ⭐ a, §6.3). No time, no figure, no day. Persian
@@ -100,6 +109,32 @@ export const HOLDING_LINES: Readonly<Record<HoldingKey, Readonly<Partial<Record<
     ru: 'Файл получен, смотрю — ответ напишу сюда.',
     en: "I got your file and I'm going through it — I'll write the answer here.",
   },
+  // Stage 3a P3, §4.3: said only once the task IS somebody's (judged P3-1). Who calls and that he will — never when.
+  callback: {
+    uz: 'Raqamingizni menejerimizga berdim — sizga qo‘ng‘iroq qiladi.',
+    uz_cyrl: 'Рақамингизни менежеримизга бердим — сизга қўнғироқ қилади.',
+    ru: 'Передал ваш номер менеджеру — он вам позвонит.',
+    en: "I've given your number to our manager — they will call you.",
+  },
+  callback_hour: {
+    uz: 'Raqamingizni menejerimizga berdim — sizga qo‘ng‘iroq qiladi. Qulay vaqtingizni ham yozib qo‘ydim.',
+    uz_cyrl: 'Рақамингизни менежеримизга бердим — сизга қўнғироқ қилади. Қулай вақтингизни ҳам ёзиб қўйдим.',
+    ru: 'Передал ваш номер менеджеру — он вам позвонит. Удобное для вас время тоже записал.',
+    en: "I've given your number to our manager — they will call you. I've also noted the time that suits you.",
+  },
+  handover: {
+    uz: 'Ma’lumotlaringizni mutaxassisimizga berdim — u siz bilan bog‘lanadi.',
+    uz_cyrl: 'Маълумотларингизни мутахассисимизга бердим — у сиз билан боғланади.',
+    ru: 'Передал ваши данные нашему специалисту — он свяжется с вами.',
+    en: "I've passed your details to our specialist — they will contact you.",
+  },
+  // P4: his own seller takes the talk, and is named — the customer knows him.
+  seller_calls: {
+    uz: 'Menejeringiz {ism} siz bilan o‘zi bog‘lanadi.',
+    uz_cyrl: 'Менежерингиз {ism} сиз билан ўзи боғланади.',
+    ru: 'Ваш менеджер {ism} сам свяжется с вами.',
+    en: 'Your manager {ism} will contact you personally.',
+  },
 };
 
 /** Which sentence the chat's open cases owe: one that waits for a code speaks of the code, any other of the question. */
@@ -108,8 +143,11 @@ export function holdingKeyFor(cases: readonly { kind: string }[]): HoldingKey {
 }
 
 /** The sentence for a key in a chat's language — null where no approved wording exists. */
-export function holdingSentence(key: HoldingKey, locale: AgentLocale): string | null {
-  return HOLDING_LINES[key][locale] ?? null;
+export function holdingSentence(key: HoldingKey, locale: AgentLocale, name: string | null = null): string | null {
+  const line = HOLDING_LINES[key][locale] ?? null;
+  if (line === null || !line.includes('{ism}')) return line;
+  // A nameless «Menejeringiz  siz bilan…» is no sentence: without the name there is none.
+  return name?.trim() ? line.replace('{ism}', name.trim()) : null;
 }
 
 /** Why no holding line went — each said on the case card in his words (`HOLDING_REFUSAL_WORDS`). */
@@ -143,6 +181,8 @@ export const HOLDING_REFUSAL_WORDS: Record<HoldingRefusal, string> = {
 export interface HoldingAsk {
   key: HoldingKey;
   locale: AgentLocale;
+  /** Whom `seller_calls` names. */
+  name?: string | null;
   managerUserId: string;
   peerId: bigint;
   now: Date;
@@ -164,7 +204,7 @@ export async function holdingFor(ask: HoldingAsk): Promise<HoldingDecision> {
   if (!(await agentEngineReady())) return no('server_behind');
   // The page's own reader (ONE reading of the switch, #513): the box he sees ticked is the switch this gate obeys.
   // It is the switch of «aniqlashtiryapman»; a complaint's sentence is another thing, and his answer on it was «darhol».
-  if (ask.key !== 'complaint' && !(await readAgentHoldingOn())) return no('off');
+  if (!ownLine(ask.key) && !(await readAgentHoldingOn())) return no('off');
   const config = await readAgentConfig();
   if (!agentRunning(config) || config!.ownerUserId !== ask.managerUserId) return no('agent_off');
   const auto = await readAutoConfig();
@@ -176,10 +216,10 @@ export async function holdingFor(ask: HoldingAsk): Promise<HoldingDecision> {
     .where(and(eq(agentConversations.managerUserId, ask.managerUserId), eq(agentConversations.peerId, ask.peerId)));
   if (conv?.mutedAt) return no('muted');
   if (conv?.humanUntil && conv.humanUntil.getTime() > ask.now.getTime()) return no('taken_over');
-  const text = holdingSentence(ask.key, ask.locale);
+  const text = holdingSentence(ask.key, ask.locale, ask.name ?? null);
   if (text === null) return no('locale');
-  // …and the fuse counts sentences that repeat: this one is said once per complaint (`subjectStands`).
-  if (ask.key !== 'complaint' && (await holdingLinesToday(ask.managerUserId, ask.peerId, ask.now)) >= AGENT_LIMITS.holdingPerChatPerDay) return no('fuse');
+  // …and the fuse counts sentences that repeat: one that is news is said once (`subjectStands`).
+  if (!ownLine(ask.key) && (await holdingLinesToday(ask.managerUserId, ask.peerId, ask.now)) >= AGENT_LIMITS.holdingPerChatPerDay) return no('fuse');
   // The account's day, counted as the ✅ door counts it (decide `budgetLeft`; review SEND-7). The send step counts it
   // again at the send, but a line queued past the day's last place could only wait there and die of age, while its
   // question's card promised it — and a reply already accepted may need that place for its second message.
@@ -224,6 +264,7 @@ export async function holdingLinesToday(managerUserId: string, peerId: bigint, n
         eq(agentOutbox.managerUserId, managerUserId),
         eq(agentOutbox.peerId, peerId),
         sql`${partKindSql()} = 'holding'`,
+        not(handoverLineSql),
         inArray(agentOutbox.status, [...OUTBOX_GOING]),
         sql`${agentOutbox.queuedAt} >= ${tashkentDayStart(tashkentDay(now)).toISOString()}::timestamptz`,
       ),
@@ -301,7 +342,8 @@ export async function chatOpenCases(managerUserId: string, peerId: bigint): Prom
         eq(agentCases.status, 'open'),
         // A complaint has a sentence of its own (complaint-case.ts) and is owed no «aniqlashtiryapman» (3a P3-5).
         // …while a code he waits for is owed its own sentence (1c), so only the complaint is left out.
-        ne(agentCases.kind, 'complaint'),
+        // A hand-over's sentence is its own too (handover.ts).
+        notInArray(agentCases.kind, ['complaint', 'handover']),
       ),
     )
     .orderBy(desc(agentCases.askedAt), desc(agentCases.id));
@@ -346,7 +388,7 @@ interface HoldingSubject {
  * new draft, or why there is none.
  */
 export async function queueHoldingLine(
-  input: HoldingFor & { key: HoldingKey; locale: AgentLocale },
+  input: HoldingFor & { key: HoldingKey; locale: AgentLocale; name?: string | null },
   run: {
     /**
      * The RUN's own moment, required (review DATA-2): a 🙋 pressed while the run worked outranks what was queued before
@@ -366,6 +408,7 @@ export async function queueHoldingLine(
   const decision = await holdingFor({
     key: input.key,
     locale: input.locale,
+    name: input.name,
     managerUserId: subject.managerUserId,
     peerId: subject.peerId,
     now,
@@ -380,6 +423,8 @@ export async function queueHoldingLine(
       : 'draft' in input
         ? { holdingFor: input.draft.id }
         : { waitFor: String(anchor) };
+  const line = ownLine(input.key);
+  const own: OwnLine | null = line === 'handover' && 'case' in input ? { line, caseId: input.case.id } : line === 'complaint' ? { line } : null;
   return db.transaction(async (tx): Promise<HoldingWrite> => {
     // «O‘zi yuborish» FIRST, as the machine's press takes it (the layer's row FOR SHARE): a disarm committed since the
     // decision wins, one that comes after waits for this write.
@@ -388,7 +433,7 @@ export async function queueHoldingLine(
     if ('case' in input) await lockCases(tx, [input.case.id, ...(input.case.others ?? [])]);
     const still = await subjectStands(input, subject, anchor, tx);
     if (still !== null) return { ok: false, refusal: still };
-    await withdrawWaitingLoneLines(tx, subject, null, input.key === 'complaint');
+    await withdrawWaitingLoneLines(tx, subject, null, own);
     // Asked once more: a row the pump took a moment ago was not there to withdraw — he is being told this second.
     const told = await subjectStands(input, subject, anchor, tx);
     if (told !== null) return { ok: false, refusal: told };
@@ -406,7 +451,7 @@ export async function queueHoldingLine(
         language: input.locale,
         // `other`: the category CHECK's seven labels, and the line claims nothing a label would ask a reading for.
         category: 'other',
-        policy: { system: 'holding', ...(input.key === 'complaint' ? { line: 'complaint' } : {}), parts, ...marker } as never,
+        policy: { system: 'holding', ...(line ? { line } : {}), parts, ...marker } as never,
         status: 'approved',
         decidedBy: subject.managerUserId,
         decidedAt: now,
@@ -459,7 +504,7 @@ export async function withdrawLoneHoldingLines(handle: Db | Tx = db): Promise<st
   const rows = await handle
     .update(agentOutbox)
     .set({ status: 'cancelled', lastError: 'holding_off' })
-    .where(and(inArray(agentOutbox.status, [...OUTBOX_WAITING]), loneHoldingSql, not(complaintLineSql)))
+    .where(and(inArray(agentOutbox.status, [...OUTBOX_WAITING]), loneHoldingSql, not(ownLineSql)))
     .returning({ draftId: agentOutbox.draftId });
   return draftsOf(rows);
 }
@@ -525,8 +570,8 @@ async function subjectStands(
       .for('update');
     if (!c || c.status !== 'open' || c.byHand === true) return 'gone';
     // The complaint's sentence is told by ITS OWN row alone: «aniqlashtiryapman», read a minute earlier or waiting on this
-    // very message, does not say that his words reached the boss.
-    if (input.key === 'complaint') return complaintLineStands(c.holdingDraftId, anchor, handle);
+    // very message, does not say that his words reached the boss. A hand-over's the same.
+    if (ownLine(input.key)) return ownLineStands(c.holdingDraftId, anchor, handle);
     if (c.told === true) return 'held';
     if (c.holdingDraftId && (await draftLive(c.holdingDraftId, handle))) return 'held';
   } else {
@@ -550,6 +595,7 @@ async function subjectStands(
         eq(agentOutbox.managerUserId, chat.managerUserId),
         eq(agentOutbox.peerId, chat.peerId),
         sql`${partKindSql()} = 'holding'`,
+        not(handoverLineSql),
         inArray(agentOutbox.status, [...OUTBOX_GOING]),
         gte(agentOutbox.answersTgMessageId, anchor),
       ),
@@ -558,8 +604,8 @@ async function subjectStands(
   return beside.length > 0 ? 'held' : null;
 }
 
-/** …for a complaint: its one row went, is on its way on this line of his, or a person took it back — else it is owed. */
-async function complaintLineStands(draftId: string | null, anchor: bigint, handle: Db | Tx): Promise<'held' | null> {
+/** …for a sentence that is news: its one row went, is on its way on this line of his, or a person took it back — else it is owed. */
+async function ownLineStands(draftId: string | null, anchor: bigint, handle: Db | Tx): Promise<'held' | null> {
   if (draftId === null) return null;
   const rows = await handle
     .select({ status: agentOutbox.status, answers: agentOutbox.answersTgMessageId, lastError: agentOutbox.lastError })

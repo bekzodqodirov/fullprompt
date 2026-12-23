@@ -116,7 +116,7 @@ export async function myQuestions(viewerId: string): Promise<{ open: MyOpenQuest
       status: r.status as CaseStatus,
       story: null,
       answeredBy: r.answeredBy ? { userId: r.answeredBy, name: r.answeredName } : null,
-      routes: [{ userId: me, name: null, step: r.step as 'first', open: false, answered: false, notifiedAt: null, released: r.releasedAt !== null }],
+      routes: [{ userId: me, name: null, step: r.step as 'first', open: false, answered: false, notifiedAt: null, task: false, released: r.releasedAt !== null }],
     });
     const why = end?.why ?? 'moved';
     const role = r.step === 'seller' ? 'seller' : 'colleague';

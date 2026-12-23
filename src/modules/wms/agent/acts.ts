@@ -1,3 +1,4 @@
+import { handOverExecutor, isHandoverKind } from './handover-ask';
 import { createHash } from 'node:crypto';
 import { and, eq, gte, inArray, sql, type SQL } from 'drizzle-orm';
 import { isUuidShaped } from '../../platform/audit/fields';
@@ -186,6 +187,11 @@ export const ACTS = {
   // Stage 4 P4: a told price the recalculation passed by a few dollars is kept (told-low). Done and reported, or a
   // person's — never `sorab`: the customer is told nothing, so there is nothing for a tap to hold back.
   honour_quote: { labelKey: 'honourQuote', positions: ['ozi', 'nazoratda', 'odam'], default: 'nazoratda', executor: { parse: (raw) => honourQuoteExecutor.parse(raw) } },
+  /**
+   * A request a PERSON must carry out — a call-back, a pickup at the factory, buying on the customer's behalf (3a P3):
+   * a colleague gets a task. Never `sorab`: the task itself is a person's to take or refuse, a tap before it asks twice.
+   */
+  hand_over: { labelKey: 'handOver', positions: ['ozi', 'nazoratda', 'odam'], default: 'ozi', executor: { parse: (raw) => handOverExecutor.parse(raw) } },
 } as const satisfies ActRegistry;
 
 export type ActKey = keyof typeof ACTS;
@@ -470,9 +476,17 @@ export async function settleLostActs(now: Date): Promise<number> {
     .where(and(eq(agentActs.status, 'approved'), sql`coalesce(${agentActs.decidedAt}, ${agentActs.createdAt}) < ${cutoff}::timestamptz`))
     .limit(50);
   for (const a of lost) {
-    const question = (a.input as { args?: { question?: unknown } } | null)?.args?.question;
-    const [opened] =
+    const args = (a.input as { args?: { question?: unknown; kind?: unknown } } | null)?.args;
+    const question = args?.question;
+    // A hand-over's case names its act (handover `handoverKey`); its task is the hand-over sweep's to finish.
+    const keys =
       a.act === 'ask_owner' && typeof question === 'string'
+        ? [questionDedupeKey(question), COMPLAINT_DEDUPE_KEY]
+        : a.act === 'hand_over' && isHandoverKind(args?.kind)
+          ? [`h:${args.kind}:${a.id}`]
+          : null;
+    const [opened] =
+      keys !== null
         ? await db
             .select({ id: agentCases.id })
             .from(agentCases)
@@ -480,7 +494,7 @@ export async function settleLostActs(now: Date): Promise<number> {
               and(
                 eq(agentCases.managerUserId, a.managerUserId),
                 eq(agentCases.peerId, a.peerId),
-                inArray(agentCases.dedupeKey, [questionDedupeKey(question), COMPLAINT_DEDUPE_KEY]),
+                inArray(agentCases.dedupeKey, keys),
                 gte(agentCases.askedAt, a.createdAt),
               ),
             )

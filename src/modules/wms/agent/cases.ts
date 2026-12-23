@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { and, asc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, not, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, not, or, sql } from 'drizzle-orm';
 import { db, type Db, type Tx } from '../../platform/db/client';
 import { violatedUnique } from '../../platform/db/errors';
 import { agentCases, agentConversations, agentDrafts } from '../../platform/db/schema';
@@ -181,6 +181,8 @@ export const caseLineToldSql = sql<boolean>`EXISTS (
    WHERE o.manager_user_id = ${agentCases}.manager_user_id AND o.peer_id = ${agentCases}.peer_id
      AND o.answers_tg_message_id >= ${agentCases}.anchor_tg_message_id
      AND ${partKindSql(sql.raw('o'))} = 'holding'
+     -- «Raqamingizni berdim» (3a P3) is about the call, not about what he asked.
+     AND NOT EXISTS (SELECT 1 FROM agent_drafts s WHERE s.id = o.draft_id AND s.policy ->> 'line' = 'handover')
      AND o.status IN (${sql.join(OUTBOX_TOLD.map((s) => sql`${s}`), sql`, `)}))`;
 
 /** The customer line the case's own holding row still WAITS to answer — text (a bigint), null when none waits. */
@@ -440,7 +442,7 @@ export async function answerCase(
       .where(
         // A complaint is closed, never answered: its decision is the pair's own note (`saveComplaintDecisionInTx`), and
         // an `answered` row is what the relay writes to the customer from.
-        and(eq(agentCases.id, caseId), eq(agentCases.status, 'open'), ne(agentCases.kind, 'complaint')),
+        and(eq(agentCases.id, caseId), eq(agentCases.status, 'open'), notInArray(agentCases.kind, ['complaint', 'handover'])),
       )
       .returning({ managerUserId: agentCases.managerUserId, peerId: agentCases.peerId, question: agentCases.question });
     if (!row) return null;
@@ -1135,6 +1137,21 @@ export async function closeComplaintInTx(tx: Tx, caseId: string, now: Date): Pro
     .returning({ id: agentCases.id });
   if (rows.length === 0) return false;
   await closeRoutes([caseId], now, null, tx);
+  return true;
+}
+
+/**
+ * A hand-over ends with its task, or by the pair's own ✅ where nobody could be given one (stage 3a P3-2). False — it
+ * had ended already. `answeredBy`: whose place counts as the answer; null when the work was called off.
+ */
+export async function closeHandoverInTx(tx: Tx, caseId: string, now: Date, answeredBy: string | null = null): Promise<boolean> {
+  const rows = await tx
+    .update(agentCases)
+    .set({ status: 'closed', closedAt: now })
+    .where(and(eq(agentCases.id, caseId), eq(agentCases.kind, 'handover'), eq(agentCases.status, 'open')))
+    .returning({ id: agentCases.id });
+  if (rows.length === 0) return false;
+  await closeRoutes([caseId], now, answeredBy ? { answeredBy } : null, tx);
   return true;
 }
 

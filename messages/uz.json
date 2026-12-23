@@ -7502,7 +7502,8 @@
       "askOwner": "Rahbardan so‘rash",
       "relayAnswer": "Hamkasb javobini mijozga yetkazish",
       "openCode": "Mijoz kodi va ombor manzilini yuborish",
-      "honourQuote": "Aytilgan narxni saqlash"
+      "honourQuote": "Aytilgan narxni saqlash",
+      "handOver": "Qo‘ng‘iroq, zavoddan olib kelish va sotib olish iltimosini hamkasbga topshirish"
     },
     "relayHint": "Hamkasb yozgan javobda narx yoki muddat bo‘lsa, u bu tanlovdan qat’i nazar ✅ kutadi.",
     "account": {

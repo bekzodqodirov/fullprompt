@@ -784,6 +784,8 @@ export async function drawCaseCard(readerId: string, facts: CaseFacts, opts: { d
       ...(facts.routes.length > 0 ? { kb } : {}),
       // A case that is no question has no answer to type: its card offers the chat alone.
       ...(facts.kind === 'question' || complaint ? {} : { noAnswer: true }),
+      // A hand-over nobody could be given: the pair do it and close it here; one with a task ends at the task.
+      ...(facts.kind === 'handover' && !facts.routes.some((r) => r.task) ? { closable: true } : {}),
       // Its own buttons («✅ Yopildi», no «✍️ Javob yozish») — absent on a question, whose row stays 1b's to the byte.
       ...(complaint ? { complaint: true } : {}),
     },

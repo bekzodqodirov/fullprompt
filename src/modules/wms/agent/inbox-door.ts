@@ -21,9 +21,7 @@ export interface InboxPressOut {
 
 export type InboxHandler = (userId: string, id: string, digest: string | undefined, now: Date) => Promise<InboxPressOut>;
 
-export const NOT_BUILT_WORDS = 'Bu tugma hali tayyor emas';
 
-const notBuilt: InboxHandler = async () => ({ toast: NOT_BUILT_WORDS });
 
 /** «↪️ Meniki emas»: his own open place in the question, and nobody else's — a forwarded card presses nothing. */
 const notMine: InboxHandler = async (userId, caseId, _digest, now) => {
@@ -102,6 +100,11 @@ const holdLongerPress: InboxHandler = async (userId, id, _digest, now) => {
  */
 const closeComplaintPress: InboxHandler = async (userId, id, _digest, now) => {
   const r = await closeComplaint(userId, id, now);
+  // The same «✅ Yopildi» stands on a hand-over nobody could be given (stage 3a P3): no decision is asked for there.
+  if (!r.ok && r.code === 'not_found') {
+    const { closeHandover } = await import('./handover');
+    return HANDOVER_CLOSED[await closeHandover(userId, id, now)];
+  }
   if (!r.ok) return { toast: COMPLAINT_CLOSE_WORDS[r.code], ...(r.code === 'closed' ? { closeButtons: true } : {}) };
   return {
     toast: '✅ Shikoyat yopildi',
@@ -109,10 +112,17 @@ const closeComplaintPress: InboxHandler = async (userId, id, _digest, now) => {
   };
 };
 
+const HANDOVER_CLOSED: Record<'closed' | 'not_found' | 'not_yours' | 'has_task', InboxPressOut> = {
+  closed: { toast: '✅ Yopildi', closeButtons: true },
+  not_found: { toast: 'Allaqachon yopilgan', closeButtons: true },
+  not_yours: { toast: 'Buni faqat rahbar yoki o‘rinbosar yopadi' },
+  has_task: { toast: 'Bu iltimos bo‘yicha topshiriq bor — topshiriqdan yoping' },
+};
+
 /** Who fills which (docs/ai-toliq/qurish/STAGE-3A-KERNEL.md): P2 — nm, ak · P4 — sc · P5 — gb, ex, cx. */
 const HANDLERS: Record<InboxOp, InboxHandler> = {
   nm: notMine,
-  sc: notBuilt,
+  sc: async (userId, id, digest, now) => (await import('./handover')).sellerCalls(userId, id, digest, now),
   gb: giveBackPress,
   ex: holdLongerPress,
   cx: closeComplaintPress,

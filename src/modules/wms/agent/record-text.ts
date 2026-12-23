@@ -1,4 +1,6 @@
+import type { HandoverKind } from './handover-ask';
 import { statesMoney } from './lesson-money';
+import { OWNER_WORD } from './persona';
 
 /**
  * SUHBAT YOZUVI — the conversation's record, its PURE half (stage 1b P2, plan §4.2): what a run's notes become
@@ -158,6 +160,18 @@ export const SALE_STAGE_WORDS: Readonly<Record<SaleStage, string>> = {
   priced: 'narx aytilgan — mijoz qarori kutilmoqda',
 };
 
+const HANDOVER_WORDS: Record<HandoverKind, string> = {
+  callback: "Qo'ng'iroq so'ragan",
+  pickup: "Zavoddan olib kelishni so'ragan",
+  buying: "Sotib olib berishni so'ragan",
+};
+const HANDOVER_STATE_WORDS = {
+  given: "hamkasbga topshirilgan, mijozga aytilgan — qayta so'rama, vaqt va'da qilma",
+  // Nobody holds it as a task yet and the customer was told nothing: the model must not say it either.
+  untasked: `${OWNER_WORD}da turibdi, hali hamkasbga berilmagan — «qo'ng'iroq qilishadi» dema, qayta so'rama`,
+  done: 'hamkasb bajardi',
+} as const;
+
 /** The record as a run and the page read it. */
 export interface ChatRecord {
   goal: string | null;
@@ -185,6 +199,8 @@ export interface ChatRecord {
   returnNote?: string | null;
   /** When the chat's open complaint was put to the pair (stage 3a P5) — absent while none stands. */
   complaintSince?: Date | null;
+  /** What he asked a person for, this week (stage 3a P3) — absent or empty, the block says nothing of it. */
+  handovers?: readonly { kind: HandoverKind; askedAt: Date; state: 'given' | 'untasked' | 'done' }[];
   /** The code a person's tap opened for him in this chat (stage 1c, open-code `openedCodeOf`). Absent = none. */
   code?: OpenedCode | null;
 }
@@ -312,6 +328,7 @@ export function recordBlock(r: ChatRecord, refOfTg: (tgMessageId: string) => str
     ...(r.complaintSince
       ? [`- SHIKOYAT ochiq (${day(r.complaintSince)}): rahbarga yetkazilgan, qarorini u aytadi — va'da, narx va chegirma aytma, muhokama qilma`]
       : []),
+    ...(r.handovers ?? []).map((h) => `- ${HANDOVER_WORDS[h.kind]} (${day(h.askedAt)}): ${HANDOVER_STATE_WORDS[h.state]}`),
     ...(r.returnNote ? [`- RAHBAR ESLATMASI (suhbatni senga qaytargan kishi yozgan): ${oneLine(r.returnNote, 300)}`] : []),
     ...(r.code ? [openedCodeLine(r.code)] : []),
   ].join('\n');

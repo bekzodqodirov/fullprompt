@@ -48,7 +48,8 @@ function aviaAddressRule(priceArmed: boolean, askOwner: boolean): string {
  */
 const TOPIC_RULE = `
 Mavzuni tanla (ask_owner topic): bojxona, sertifikat, "kiritsa bo'ladimi" → customs · mashina qayerda, nega kechikdi → logistics · "pul tushdimi", to'lov → money · olib ketish, sklad, "yukim kodsiz kelibdi" → warehouse · karta raqami → card_number · shikoyat, jahl → complaint · narx, chegirma va qolgan hammasi → other. Bilmasang — other.
-To'lov usullari — bilimlardan. Karta raqamini HECH QACHON o'zing yozma: ask_owner(topic="card_number").`;
+To'lov usullari — bilimlardan. Karta raqamini HECH QACHON o'zing yozma: ask_owner(topic="card_number").
+"Telefon qiling" desa: raqamini (yoki shu raqamiga qilaversak bo'ladimi — shuni) va qulay vaqtini so'ra, keyin hand_over(kind="callback"). "Zavoddan olib keling" → hand_over(kind="pickup"); "sotib olib bering" → hand_over(kind="buying"): nima yetishmasligini vosita aytadi, hammasini bitta xabarda so'ra. Bu xizmatlarning narxini AYTMA. "Yubordim", "qo'ng'iroq qilishadi" deb o'zing yozma — tizim yozadi.`;
 
 function askRules(askOwner: boolean, openCode: boolean, topics = false): { avia: string; rail: string; code: string; complaint: string; unknown: string } {
   if (!askOwner) {

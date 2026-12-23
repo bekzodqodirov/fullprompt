@@ -1,3 +1,4 @@
+import { HANDOVER_KINDS, HANDOVER_PARTS, handoverCheck, isHandoverKind, type HandoverPart, type PartLines } from './handover-ask';
 import { and, eq, inArray } from 'drizzle-orm';
 import { htmlToPlain } from '../../platform/telegram/format';
 import type { ModelToolSpec } from '../../platform/ai/model';
@@ -215,6 +216,11 @@ export interface ToolOutcome {
    */
   case?: { id: string; created: boolean };
   /**
+   * The hand-over this call opened or added to (stage 3a P3). Never `case`: a question's holding line («aniqlashtirib
+   * yozaman») would be said over it, and this one's sentence waits for the task it speaks of (handover `tendHandovers`).
+   */
+  handover?: { caseId: string; created: boolean };
+  /**
    * The model asked for the flight's address (`avia_address`, stage 1b): the run puts the question on the reply's card
    * with the cargo, as the code's own avia rule does (run `withAviaRule`). No case: the address is his own ✏️ words.
    */
@@ -268,6 +274,12 @@ export const AVIA_ADDRESS_TOOL = 'avia_address';
  * message are written after a person's tap, never by the model. Offered only while «Kod ochish» stands on «So'rab».
  */
 export const OPEN_CODE_TOOL = 'open_code';
+/**
+ * «Topshirish» (stage 3a P3, act `hand_over`): the customer wants what only a person can do. The model names the kind
+ * and WHICH of his lines says each part; the code judges whether the request is whole and names what is missing. The
+ * task, who gets it and the sentence the customer reads are the code's.
+ */
+export const HAND_OVER_TOOL = 'hand_over';
 export const CATEGORIES = ['greeting', 'status', 'faq', 'qualification', 'price', 'complaint', 'other'] as const;
 export const NEXT_STEPS = ['qualify', 'quote', 'calc', 'address', 'close', 'wait'] as const;
 export const ACTION_TYPES = ['calc_submit', 'set_followup', 'mute'] as const;
@@ -373,6 +385,27 @@ export const TOOL_SPECS: ModelToolSpec[] = [
       "commit_ref — mijozning qaror qilgan xabari (#n), city_ref — yukini Xitoyning qaysi shahridan yoki omboridan jo'natishini aytgan xabari (#n; bitta xabar bo'lsa — o'sha). Ikkalasi ham mijozning o'z xabari. " +
       "Kod va manzilni mijozga tizim o'zi yozadi — sen ikkalasini ham YOZMA, vaqt va'da qilma.",
     input_schema: obj({ commit_ref: { type: 'string' }, city_ref: { type: 'string' } }),
+  },
+  {
+    name: HAND_OVER_TOOL,
+    description:
+      "Mijozning iltimosini hamkasbga TOPSHIRIQ qilib beradi: callback — «telefon qiling» · pickup — «zavoddan olib keling» · buying — «sotib olib bering». " +
+      "Har bir maydon — mijozning shuni aytgan O'Z xabari (#n; bitta xabarda hammasi bo'lsa — o'sha), aytmagan bo'lsa bo'sh satr. " +
+      "phone_ref — telefon raqami yozilgan xabar; phone_ok_ref — «shu raqamga qiling», «ha, shu raqam» degan xabar; time_ref — qulay vaqti; factory_ref — zavod nomi va manzili; " +
+      "contact_ref — zavoddagi odam va telefoni; goods_ref — tovar; ready_ref — qachon tayyor; amount_ref — nechta; budget_ref — necha pulga. " +
+      "Yetishmaganini vosita aytadi. Mijozga «topshirdim», «qo'ng'iroq qilishadi» deb YOZMA — tizim o'zi yozadi.",
+    input_schema: obj({
+      kind: { type: 'string', enum: [...HANDOVER_KINDS] },
+      phone_ref: { type: 'string' },
+      phone_ok_ref: { type: 'string' },
+      time_ref: { type: 'string' },
+      factory_ref: { type: 'string' },
+      contact_ref: { type: 'string' },
+      goods_ref: { type: 'string' },
+      ready_ref: { type: 'string' },
+      amount_ref: { type: 'string' },
+      budget_ref: { type: 'string' },
+    }),
   },
   {
     name: 'compose_reply',
@@ -485,7 +518,9 @@ export function toolSpecsFor(act: {
   const avia = aviaToolSpec(act.aviaDays);
   const asks = (name: string) => name === ASK_OWNER_TOOL || name === AVIA_ADDRESS_TOOL;
   const offered = (name: string) =>
-    (act.calcPricing || name !== CALC_PRICE_TOOL) && (act.ask || !asks(name)) && ((act.ask && act.openCode) || name !== OPEN_CODE_TOOL);
+    (act.calcPricing || name !== CALC_PRICE_TOOL) && (act.ask || !asks(name)) && ((act.ask && act.openCode) || name !== OPEN_CODE_TOOL) &&
+    // Behind the inbox's own migration nobody could be given the task: not offered at all.
+    ((act.ask && act.topics === true) || name !== HAND_OVER_TOOL);
   return TOOL_SPECS.filter((t) => offered(t.name)).map((t) =>
     t.name === avia.name
       ? avia
@@ -713,6 +748,8 @@ export async function runTool(name: string, input: Record<string, unknown>, env:
       return aviaAddress(env);
     case OPEN_CODE_TOOL:
       return openCodeAsk(input, env);
+    case HAND_OVER_TOOL:
+      return handOver(input, env);
     default:
       return { ok: false, text: `Noma'lum vosita: ${name}`, sources: [] };
   }
@@ -803,6 +840,66 @@ export const OPEN_CODE_REFUSED: Readonly<Record<string, string>> = {
  * The warehouse is the ONE receiving fact its city names; none or two — the customer is asked, never guessed. Where the
  * flight is spoken of, no address goes with the code: his to write, every time (17 c).
  */
+/** What `hand_over` answers once the request went. */
+export const HAND_OVER_DONE =
+  "Topshirildi. Mijozga «topshirdim», «qo'ng'iroq qilishadi», vaqt yoki va'da YOZMA — tasdiq xabarini tizim o'zi yuboradi. " +
+  "Javobingda boshqa foydali gap bo'lmasa — reply_needed=false.";
+/** …the same request already stands with a colleague: what he adds is a line on that task. */
+export const HAND_OVER_ADDED =
+  "Bu iltimos hamkasbda allaqachon turibdi — yangi gapi o'sha topshiriqqa qo'shildi. Mijozga vaqt yoki va'da YOZMA; boshqa foydali gap bo'lmasa — reply_needed=false.";
+export const handOverMissing = (parts: readonly string[]) =>
+  `Hali topshirilmadi — mijozdan bitta xabarda so'ra: ${parts.join('; ')}. Aytgach qayta chaqir. Xizmat narxini AYTMA.`;
+/** Asked instead of the number itself where the card holds one: its digits are never written to the chat. */
+export const HAND_OVER_THIS_NUMBER = "shu yozayotgan raqamiga qo'ng'iroq qilaversak bo'ladimi (yoki boshqa raqam bersin)";
+export const HAND_OVER_REFUSED: Readonly<Record<string, string>> = {
+  kind: 'kind — callback, pickup yoki buying.',
+  taken_over: "Bu suhbatni hozirgina odam o'z qo'liga oldi — topshiriq kerak emas. reply_needed=false.",
+  complaint: `Mijozning shikoyati ${OWNER_WORD}da ochiq turibdi — hozir hech narsa topshirilmaydi, va'da berma.`,
+  not_allowed: `Topshiriq berish yopiq — ${ASK_OWNER_TOOL} bilan so'ra, mijozga va'da berma.`,
+  failed: `Topshiriq ketmadi — buni mijozga aytma, va'da berma; kerak bo'lsa ${ASK_OWNER_TOOL}.`,
+};
+
+async function handOver(input: Record<string, unknown>, env: ToolEnv): Promise<ToolOutcome> {
+  if (!env.ask || env.ask.topics !== true) return { ok: false, text: `Noma'lum vosita: ${HAND_OVER_TOOL}`, sources: [] };
+  const no = (why: string): ToolOutcome => ({ ok: false, text: HAND_OVER_REFUSED[why] ?? HAND_OVER_REFUSED.failed!, sources: [] });
+  const { ctx, ask } = env;
+  if (!isHandoverKind(input.kind)) return no('kind');
+  const kind = input.kind;
+  // His own lines alone: a part «said» by us is nothing the customer asked for.
+  const line = (ref: unknown) => ctx.messages.find((m) => m.ref === String(ref ?? '') && m.direction === 'in') ?? null;
+  const parts: PartLines = {};
+  for (const part of Object.keys(HANDOVER_PARTS) as HandoverPart[]) {
+    const m = line(input[`${part}_ref`]);
+    if (m) parts[part] = { id: m.id, text: saidText(m) };
+  }
+  const { cardPhoneOf } = await import('./handover');
+  const hasCardPhone = (await cardPhoneOf(ctx.identity)) !== null;
+  const check = handoverCheck(kind, parts, { phone: hasCardPhone, phoneConfirmed: line(input.phone_ok_ref) !== null });
+  if (check.missing.length > 0) {
+    const words = check.missing.map((m) => (m === HANDOVER_PARTS.phone && hasCardPhone ? HAND_OVER_THIS_NUMBER : m));
+    return { ok: false, text: handOverMissing(words), sources: [] };
+  }
+  const { performAct } = await import('./acts');
+  const out = await performAct(
+    'hand_over',
+    {
+      managerUserId: ctx.managerUserId,
+      peerId: ctx.peerId,
+      clientId: ctx.identity.clientId,
+      leadId: ctx.identity.leadId,
+      anchorTgMessageId: ask.anchorTgMessageId,
+      burstSeenAt: ask.burstSeenAt,
+      runId: ask.runId,
+    },
+    { kind, lines: check.lines, cardPhone: check.cardPhone },
+  );
+  if (out.ok && out.status === 'done' && typeof out.result.caseId === 'string') {
+    const created = out.result.created === true;
+    return { ok: true, text: created ? HAND_OVER_DONE : HAND_OVER_ADDED, sources: [], handover: { caseId: out.result.caseId, created } };
+  }
+  return no(out.ok ? 'failed' : out.refusal === 'failed' ? (out.error ?? 'failed') : out.refusal);
+}
+
 async function openCodeAsk(input: Record<string, unknown>, env: ToolEnv): Promise<ToolOutcome> {
   if (!env.ask || env.openCode !== true) return { ok: false, text: `Noma'lum vosita: ${OPEN_CODE_TOOL}`, sources: [] };
   const no = (why: string): ToolOutcome => ({ ok: false, text: OPEN_CODE_REFUSED[why] ?? OPEN_CODE_REFUSED.failed!, sources: [] });

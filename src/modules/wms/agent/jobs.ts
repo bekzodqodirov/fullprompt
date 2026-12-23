@@ -660,6 +660,15 @@ export async function agentSweep(
     logger.error({ err }, '[agent] complaints not reminded');
   }
 
+  // 2a'''. The hand-overs a crash or an empty desk left half done — no task, a task nobody told of, a sentence not
+  //        said, a task ended by a door that could not settle its case (stage 3a P3, handover.ts).
+  try {
+    const { repairHandovers } = await import('./handover');
+    await repairHandovers(now);
+  } catch (err) {
+    logger.error({ err }, '[agent] hand-overs not repaired');
+  }
+
   // 2c. «✍️ Savolga javob» (spec SPEC-P1-v2 §2.2), handed back when nothing will come of it: a press he forgot (the
   //     wait ran out with no answer), or an answer whose worker died with it (a deploy, a kill — never drafted,
   //     never said). Without it the question would sit `editing` until the 24-hour expiry and every line the

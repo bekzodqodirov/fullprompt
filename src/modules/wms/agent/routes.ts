@@ -161,6 +161,8 @@ export interface RouteHolder {
   notifiedAt: Date | null;
   answered: boolean;
   released: boolean;
+  /** His place is a hand-over's task: the case ends with it, never on the card. */
+  task: boolean;
 }
 
 /** Everybody who was ever put on the case, in order — whose copies are redrawn, and who may still speak on it. */
@@ -174,6 +176,7 @@ export async function routeHoldersOf(caseId: string, handle: Db | Tx): Promise<R
       notifiedAt: agentCaseRoutes.notifiedAt,
       answeredAt: agentCaseRoutes.answeredAt,
       releasedAt: agentCaseRoutes.releasedAt,
+      taskId: agentCaseRoutes.taskId,
     })
     .from(agentCaseRoutes)
     .where(eq(agentCaseRoutes.caseId, caseId))
@@ -185,6 +188,7 @@ export async function routeHoldersOf(caseId: string, handle: Db | Tx): Promise<R
     notifiedAt: r.notifiedAt,
     answered: r.answeredAt !== null,
     released: r.releasedAt !== null,
+    task: r.taskId !== null,
   }));
 }
 
@@ -232,9 +236,15 @@ export async function setRouteNotification(routeId: string, notificationId: stri
 }
 
 /** The task a hand-over gave this person (P3). */
-export async function setRouteTask(routeId: string, taskId: string, handle: Db | Tx): Promise<void> {
-  if (!(await agentInboxReadyOn(handle))) return;
-  await handle.update(agentCaseRoutes).set({ taskId }).where(eq(agentCaseRoutes.id, routeId));
+export async function setRouteTask(routeId: string, taskId: string, now: Date, handle: Db | Tx): Promise<boolean> {
+  if (!(await agentInboxReadyOn(handle))) return false;
+  // Compare-and-set: two finishers of one hand-over bind ONE task (judged P3-1). The task's own message is his notice.
+  const rows = await handle
+    .update(agentCaseRoutes)
+    .set({ taskId, notifiedAt: sql`coalesce(${agentCaseRoutes.notifiedAt}, ${now.toISOString()}::timestamptz)` })
+    .where(and(eq(agentCaseRoutes.id, routeId), isNull(agentCaseRoutes.taskId), isNull(agentCaseRoutes.closedAt)))
+    .returning({ id: agentCaseRoutes.id });
+  return rows.length > 0;
 }
 
 /**

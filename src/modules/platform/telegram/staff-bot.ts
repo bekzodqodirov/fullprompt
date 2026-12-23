@@ -1086,6 +1086,15 @@ function agentButtons(type: string, payload: Record<string, unknown>): BotButton
         ],
       ];
     }
+    // A hand-over nobody could be given (stage 3a P3): the pair do it themselves and say so.
+    if (payload.closable === true) {
+      return [
+        [
+          { text: '🙋 Suhbat meniki', callback_data: `ag:m:${caseId}` },
+          { text: '✅ Yopildi', callback_data: `aq:cx:${caseId}` },
+        ],
+      ];
+    }
     if (payload.noAnswer === true) return [[{ text: '🙋 Suhbat meniki', callback_data: `ag:m:${caseId}` }]];
     // «Kod ochish» (stage 1c): the press opens the code. A phone that already has a client offers him first, and
     // «baribir yangi» names the list its presser saw — another duplicate since is asked again (`chooseClient`).

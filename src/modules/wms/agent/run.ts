@@ -34,7 +34,7 @@ import { EDIT_ATTEMPT_BASE, JOB_AGENT_INBOUND, nextReadingAttempt, type AgentInb
 import { turnBeganAt } from './outbox-parts';
 import { capReached, dayRunCounts } from './today';
 import { chatColleague, withSellerTerms, type ChatColleague } from './colleague-client';
-import { addsALoadIn, ASK_OWNER_TOOL, AVIA_ADDRESS_TOOL, belowTruckMinimumFacts, OPEN_CODE_TOOL, ourChinaPlaces, runTool, toolSpecsFor, TRUCK_SECTIONS, type AskChat, type ChecklistState, type ToolOutcome } from './tools';
+import { addsALoadIn, ASK_OWNER_TOOL, AVIA_ADDRESS_TOOL, belowTruckMinimumFacts, HAND_OVER_TOOL, OPEN_CODE_TOOL, ourChinaPlaces, runTool, toolSpecsFor, TRUCK_SECTIONS, type AskChat, type ChecklistState, type ToolOutcome } from './tools';
 import { calcPricingFor, statedCalcMarks } from './calc-price';
 import { asksAnew } from './send-step';
 import { chinaMentions, namedOrigins, originMentions } from './origin';
@@ -268,7 +268,7 @@ function parseCompose(input: Record<string, unknown>): ComposeReply {
 
 type ToolUse = Extract<ModelBlock, { type: 'tool_use' }>;
 /** The tools that put a question to a PERSON: nothing of their answer is something the reply waits for. */
-const ASKS_A_PERSON: ReadonlySet<string> = new Set([ASK_OWNER_TOOL, AVIA_ADDRESS_TOOL, OPEN_CODE_TOOL]);
+const ASKS_A_PERSON: ReadonlySet<string> = new Set([ASK_OWNER_TOOL, AVIA_ADDRESS_TOOL, OPEN_CODE_TOOL, HAND_OVER_TOOL]);
 /** What the finished reply is answered when a question put beside it was refused: neither has gone anywhere yet. */
 const REPLY_NOT_TAKEN =
   "Javob hali olinmadi: u bilan birga bergan savoling rad etildi. Savolni to'g'rilab qayta so'ra yoki savolsiz davom et, keyin compose_reply'ni yana chaqir.";
@@ -977,6 +977,7 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
       // Nothing for the customer but the question went: the holding line alone, then the case's card (stage 1b P2).
       // (The turn's parts change neither flag, so this is asked before anything about a line is read.)
       await afterQuestions(ctx, asked, { draftId: null, forced: false }, { now: t, anchor: anchorId, complained });
+      if (!complained) await afterHandover(ctx, { now: t, anchor: anchorId });
       settle = { ...settle, outcome: 'no_reply', error: null };
       return { outcome: 'no_reply' };
     }
@@ -1097,6 +1098,7 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
       { draftId: written.kind === 'written' ? written.draftId : null, forced: c.forcedQuestion !== undefined },
       { now: t, anchor: anchorId, complained },
     );
+    if (!complained) await afterHandover(ctx, { now: t, anchor: anchorId });
     // «I can't open it, write it» goes at once, on a card that makes no sound: the file itself still has to reach a
     // person's eyes — a program or an archive that was not opened, a paper that could not be read, a payment receipt.
     if (written.kind === 'written' && system === 'media') await noticeFiles(ctx, runId);
@@ -2414,6 +2416,22 @@ async function rememberRun(ctx: AgentContext, compose: ComposeReply, runId: stri
     },
     now,
   });
+}
+
+/**
+ * «Hamkasbimiz bog‘lanadi» (stage 3a P3): said only for a hand-over whose TASK stands, after the reply is written —
+ * the sentence keeps a promise the task already carries. Logged, never thrown; the minute sweep says a missed one.
+ */
+async function afterHandover(ctx: AgentContext, at: { now: Date; anchor: bigint }): Promise<void> {
+  try {
+    const { tendHandovers } = await import('./handover');
+    await tendHandovers(
+      { managerUserId: ctx.managerUserId, peerId: ctx.peerId },
+      { ...at, locale: systemLocaleOf(customerLocaleOf(ctx).locale, ctx.customerScript) },
+    );
+  } catch (err) {
+    logger.warn({ err, managerUserId: ctx.managerUserId }, '[agent] a hand-over’s sentence not written — the sweep takes it');
+  }
 }
 
 /**

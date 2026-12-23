@@ -2,7 +2,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, ne, sql, type SQL } 
 import { z } from 'zod';
 import { v7 as uuidv7 } from 'uuid';
 import { db, type Db, type Tx } from '../db/client';
-import { notifications, taskTypes, tasks, users } from '../db/schema';
+import { clients, notifications, taskTypes, tasks, users } from '../db/schema';
 import { writeAudit, type AuditContext } from '../audit/service';
 import { entitySpec } from '../fields/registry';
 import { recordNames, resolveEntity } from '../entities/service';
@@ -22,6 +22,7 @@ import { tashkentMinute } from '../time/tashkent';
 import { retireTaskCopiesSoon } from '../notifications/retire-tasks';
 import { logger } from '../logger';
 import { canLogIn } from '../users/login';
+import { mayOpenClientCard, seesAllClients } from '../clients/card-door';
 import { userPermissions } from '../rbac/authorize';
 
 /**
@@ -160,6 +161,8 @@ export interface TaskMaking {
   sourceMessages?: SourceMessage[] | null;
   /** Which door wrote it, recorded in the audit row — the bot says 'telegram'. */
   via?: 'telegram';
+  /** Written outside working time by the machine: the message is there in the morning and rings nobody now. */
+  silent?: boolean;
 }
 
 /** One of the author's messages, by the chat it sits in. */
@@ -294,6 +297,8 @@ export function taskButtonPayload(
  *    calculator it does not — the VED author of a hand-back — and NO link for
  *    anybody else: `noteLinksFor`'s rule, ONE home, reached by dynamic import
  *    because platform never imports wms statically;
+ *  - a client: the card for whoever the client book admits, and for its own
+ *    seller — nobody else gets a link that sends him home (stage 3a, L12);
  *  - anything else: its card, or «Mening kunim».
  * Null means no 🔗 line at all; a lookup that fails answers null too — a link
  * nobody could check is not sent.
@@ -318,6 +323,13 @@ export async function taskLinkFor(
     } catch (err) {
       logger.warn({ err, recipient: recipient.id }, '[tasks] link for the card not resolved — sent without one');
       return null;
+    }
+  }
+  if (task.entityType === 'client' && task.entityId) {
+    if (!mayOpenClientCard(recipient)) return null;
+    if (!seesAllClients(recipient)) {
+      const [row] = await db.select({ seller: clients.salesManagerId }).from(clients).where(eq(clients.id, task.entityId));
+      if (row?.seller !== recipient.id) return null;
     }
   }
   return taskLink(task.entityType, task.entityId);
@@ -647,11 +659,13 @@ export async function createTask(
   // eight" and "you know now" — which for a warehouse task is the difference
   // between today's truck and the next one. Never to yourself: a task you
   // just typed is not news.
-  if (input.assigneeId !== ctx.actorId) {
+  // …but the AI's task is written in its account's name, and that person did not type it (stage 3a).
+  if (input.assigneeId !== ctx.actorId || making.origin === 'agent') {
     const created = (await byId(row.id))!;
     await notifyAssigned(created, ctx.actorId, {
       headline: '🆕 Yangi vazifa',
       forwards: sources,
+      silent: making.silent,
     });
     return created;
   }
@@ -670,7 +684,7 @@ export async function createTask(
 async function notifyAssigned(
   task: TaskRow,
   fromUserId: string,
-  opts: { headline: string; forwards?: SourceMessage[]; binding?: TaskBinding | null },
+  opts: { headline: string; forwards?: SourceMessage[]; binding?: TaskBinding | null; silent?: boolean },
 ): Promise<void> {
   const label = task.entityType
     ? ((await aboutLabels([task])).get(`${task.entityType}:${task.entityId}`) ?? null)
@@ -689,8 +703,16 @@ async function notifyAssigned(
     extra: {
       ...taskButtonPayload(task, opts.binding ?? null),
       ...(opts.forwards && opts.forwards.length > 0 ? { forwards: opts.forwards } : {}),
+      ...(opts.silent ? { silent: true } : {}),
     },
   }).catch(() => {});
+}
+
+/** The AI added what a customer said to an open task of its own (wms/agent/handover.ts): the assignee gets it afresh. */
+export async function noteAddedToTask(taskId: string, fromUserId: string, opts: { silent?: boolean } = {}): Promise<void> {
+  const task = await byId(taskId);
+  if (!task || task.status !== 'open') return;
+  await notifyAssigned(task, fromUserId, { headline: '➕ Vazifaga qo‘shildi', silent: opts.silent });
 }
 
 export async function byId(id: string): Promise<TaskRow | null> {
@@ -705,6 +727,21 @@ export async function byId(id: string): Promise<TaskRow | null> {
  */
 export interface DoorOpts {
   pressed?: { chatId: number; messageId: number } | null;
+}
+
+/**
+ * A task the AI wrote («hand_over», stage 3a) carries a customer's case: the case ends with it. Fenced like the calc
+ * clock — a person closing their own task is never stopped by a module that throws, and the minute sweep settles what
+ * this could not.
+ */
+async function settleAgentTask(task: { id: string; origin: string | null }, how: 'done' | 'cancelled'): Promise<void> {
+  if (task.origin !== 'agent') return;
+  try {
+    const { settleHandoverTask } = await import('../../wms/agent/handover');
+    await settleHandoverTask(task.id, how);
+  } catch (err) {
+    logger.error({ err, taskId: task.id }, '[agent] hand-over not settled with its task');
+  }
 }
 
 /** Close a task with what actually happened. */
@@ -765,10 +802,12 @@ export async function completeTask(
   } catch (err) {
     logger.error({ err, taskId: id }, '[calc] clock stop on task close failed');
   }
+  await settleAgentTask(before, 'done');
 
   // The person who ASKED finds out it is done — with what was done, because
   // "bajarildi" with no result is a message that starts a phone call.
-  if (before.createdBy && before.createdBy !== ctx.actorId) {
+  // Not the AI's: its account's holder asked for nothing, and the chat's record says it was done (stage 3a, L13).
+  if (before.createdBy && before.createdBy !== ctx.actorId && before.origin !== 'agent') {
     await notifyStaffTelegram({
       userIds: [before.createdBy],
       type: 'TaskDone',
@@ -877,6 +916,7 @@ export async function cancelTask(
   } catch (err) {
     logger.error({ err, taskId: id }, '[calc] release on task cancel failed');
   }
+  await settleAgentTask(before, 'cancelled');
 
   // The assignee is told the work went away (spec §4) — the most common case
   // is the author's own «🗑 Bekor qilish» on a typo seconds after creating it,
