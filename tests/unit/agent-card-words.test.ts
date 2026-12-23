@@ -4,12 +4,14 @@ import { STAFF_TEXT_CAP } from '@/modules/platform/notifications/staff-html';
 import { AGENT_WAIT_TTL_MS } from '@/modules/platform/telegram/agent-bot';
 import { buttonsFor } from '@/modules/platform/telegram/staff-bot';
 import { EDIT_PROMPT, OWN_TEXT_PLACED, ownTextPlaced } from '@/modules/wms/agent/bot-door';
+import { aviaWaitsText } from '@/modules/wms/agent/avia-waits';
 import { agentCardText, BLOCK_REMEDY, cardDrawsSend, hitWords, lateNote, LATE_CARD_MS, POLICY_WORDS } from '@/modules/wms/agent/card';
 import { renderDraftCard, renderDraftCardFull, type DraftRow } from '@/modules/wms/agent/card-io';
 import { stillAskedText, writesOn } from '@/modules/wms/agent/case-by-hand';
 import { caseCardText, type CaseCardInput, type CaseQuote } from '@/modules/wms/agent/case-card';
 import { HUMAN_TAKEOVER_HOURS } from '@/modules/wms/agent/limits';
 import type { PolicyHit } from '@/modules/wms/agent/policy';
+import { AVIA_ADDRESS_ORDER } from '@/modules/wms/agent/record-text';
 import { pageDrawsSend } from '@/modules/wms/agent/web-page';
 
 /**
@@ -638,5 +640,54 @@ describe('a question closed over a line written by hand (the third check, 2)', (
       'AI so‘ragan savol: «Mijoz (narx — suhbatda) so‘rayapti, bo‘ladimi?»',
       `Savollar shu bilan yopilgan. ${ADVICE}`,
     ]);
+  });
+});
+
+/**
+ * The flight's address is his own to give (17 c), and since the third check a later reply does not wait for it: the card
+ * that asked is gone, so the cards that stand after it are the only place he still reads the question (R2/R6).
+ */
+describe('the flight’s address question on a card that is not about it', () => {
+  const question = `Mijozga avia narxi aytilgan (Avia: 12 kg, qayerdan: Ivu). — ${AVIA_ADDRESS_ORDER}`;
+  const waits = (owed: boolean) => row({ policy: { aviaWaits: { question, since: '2026-12-21T05:12:00.000Z', owed } } });
+  const linesOf = (d: DraftRow, sight: 'all' | 'own' | 'none' = 'all') =>
+    renderDraftCardFull(d, null, [], { sight })
+      .text.split('\n')
+      .filter((l) => l.startsWith('📍'));
+
+  it('one line, the question without the order to press ✏️ — that ✏️ belongs to a card that is gone', () => {
+    expect(linesOf(waits(true))).toEqual(['📍 Mijoz avia manzilini hali kutyapti: Mijozga avia narxi aytilgan (Avia: 12 kg, qayerdan: Ivu).']);
+    // Nobody asked for it: the line does not say the customer waits.
+    expect(linesOf(waits(false))).toEqual(['📍 Avia manzili hali berilmagan: Mijozga avia narxi aytilgan (Avia: 12 kg, qayerdan: Ivu).']);
+    expect(linesOf(row({}))).toEqual([]);
+  });
+
+  it('at the reader’s own sight: whoever may not read a price reads none in it (law 4)', () => {
+    const dear = row({ policy: { aviaWaits: { question: `Mijoz 204 $ ni ko‘rdi. — ${AVIA_ADDRESS_ORDER}`, since: '2026-12-21T05:12:00.000Z', owed: true } } });
+    expect(linesOf(dear)[0]).toContain('204 $');
+    expect(linesOf(dear, 'none')).toEqual(['📍 Mijoz avia manzilini hali kutyapti: Mijoz (narx — suhbatda) ni ko‘rdi.']);
+  });
+
+  it('the reminder names the chat and the question, and no figure: it goes to both of them at one sight (law 4)', () => {
+    expect(aviaWaitsText('Lid: Bobur', `Mijoz 204 $ ni ko‘rdi. — ${AVIA_ADDRESS_ORDER}`).split('\n')).toEqual([
+      '📍 Avia manzili hali berilmagan — Lid: Bobur',
+      'So‘ralgan: «Mijoz (narx — suhbatda) ni ko‘rdi.»',
+      'Manzilni mijozga o‘zingiz yozing. Yozganingizdan keyin bu eslatma kelmaydi.',
+    ]);
+    // Masked before the cut: the half of a price that fits reads as a whole one.
+    const long = aviaWaitsText('', `${'a'.repeat(295)} 1200 $ dedi. — ${AVIA_ADDRESS_ORDER}`);
+    expect(long.split('\n')[0]).toBe('📍 Avia manzili hali berilmagan — —');
+    expect(long).not.toMatch(/\d/u);
+  });
+
+  it('the card that asked, once it is closed, says the question stands and whose hand the address waits for', () => {
+    const LEFT = '📍 Avia manzili savoli ochiq qoldi — manzilni mijozga o‘zingiz yozing.';
+    const asked = (over: Record<string, unknown>) => row({ needsOwner: true, ownerQuestion: question, policy: { forcedQuestion: 'avia' }, ...over });
+    expect(linesOf(asked({ status: 'superseded' }))).toEqual([LEFT]);
+    expect(linesOf(asked({ status: 'expired' }))).toEqual([LEFT]);
+    // While it lives it asks by itself, and a person who pressed ❌ or 🙋 on it knows: neither is told again.
+    for (const status of ['pending', 'editing', 'rejected', 'taken_over', 'approved']) expect(linesOf(asked({ status })), status).toEqual([]);
+    // Another question's card leaves nothing open about an address.
+    expect(linesOf(row({ needsOwner: true, ownerQuestion: 'Shanba ishlaysizmi?', status: 'superseded' }))).toEqual([]);
   });
 });

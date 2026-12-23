@@ -228,6 +228,26 @@ export interface DraftPolicyJson {
    * person decides one (drafts `lostWordsOf`). Written by `createDraft` alone.
    */
   lostWords?: { by: string | null; kind: 'words' | 'price'; text: string };
+  /**
+   * The line whose question this reply answers (a Telegram message id), once the reply's anchor has moved past it
+   * (third check, R1 — waiting-reply.ts `moveWaitingReply`: the customer wrote on, and the run that read it found
+   * nothing to answer). An edit or a deletion of THAT line still ends the reply, however far the chat has been read
+   * since (decide `chatMoved`, outbox-store `chatFacts`). Absent = the anchor itself is the question.
+   */
+  asked?: string;
+  /**
+   * This reply's forced question for the flight's address was the CUSTOMER's own (third check, D3; run `withAviaRule`,
+   * `withStandingAvia`): he asked where to send the cargo, and the reply under the question only promises the address. So
+   * a bare ✅ — the words as they stand — does not answer it (record `standingAviaQuestion`). Absent: nobody asked — a
+   * flight merely quoted — and his ✅ on that card is the end of the question.
+   */
+  aviaOwed?: true;
+  /**
+   * The flight's address is still waited for by this customer while this reply goes by itself (third check, D1; run
+   * `withStandingAvia`): the question in its own words, since when (ISO), and whether the customer asked it (`aviaOwed` of
+   * the card that did). It holds nothing back; the card says it (card-io) and the pair are reminded (avia-waits.ts).
+   */
+  aviaWaits?: { question: string; since: string; owed: boolean };
 }
 
 /**
@@ -285,6 +305,8 @@ export const NOTE_CODES = [
   'price_only_customer',
   /** drafts `createDraft` — the card took the place of words or a price a person had placed, and they did not go. */
   'own_words_replaced',
+  /** auto-send `autoPlanFor` — the reply made of his ✍️ answer waits for a ✅: the customer wrote on meanwhile. */
+  'answer_stale',
 ] as const;
 
 export type NoteCode = (typeof NOTE_CODES)[number];

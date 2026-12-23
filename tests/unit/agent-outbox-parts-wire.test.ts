@@ -1050,6 +1050,14 @@ const CANCEL_BY_ROW: Pins = {
   },
 };
 
+/**
+ * The one write that changes a waiting turn in place (third check, R1): a run read the customer's newer line, found
+ * nothing in it to answer, and the approved reply that still waits answers up to it now. Every waiting PROSE part moves
+ * together, in one statement; the turn's holding part stays on the question it was said for, where the send step ends it.
+ * Nothing picks waiting rows by this column, so a turn is still taken whole by every door that stops it.
+ */
+const MOVES_THE_LINE = new Set(['wms/agent/outbox-parts.ts::moveWaitingParts']);
+
 /** The one door that cancels parked parts alone: the ones behind a part that ended unsent. */
 const CANCEL_PARKED_ONLY = new Set(['wms/agent/outbox-parts.ts::cancelLaterParts']);
 
@@ -1077,7 +1085,8 @@ function writeBreaks(f: Facts): string[] {
     }
     for (const s of u.to) if (!STATUSES.values.includes(s)) out.push(`${at(u)}: writes «${s}» (not in the CHECK)`);
     if (u.to.includes('parked')) out.push(`${at(u)}: L1 — parks a row; only insertTurnRows (outbox-parts.ts) makes a parked part, at birth`);
-    for (const s of u.sets) if (TURN_UNIFORM.includes(s)) out.push(`${at(u)}: sets ${s} — every part carries its turn’s own`);
+    const line = MOVES_THE_LINE.has(u.key) && u.sets.join() === 'answersTgMessageId';
+    for (const s of u.sets) if (TURN_UNIFORM.includes(s) && !line) out.push(`${at(u)}: sets ${s} — every part carries its turn’s own`);
     if (typeof u.from === 'string') {
       out.push(u.from === 'any' ? `${at(u)}: moves rows whatever their status — name the statuses it moves from` : `${at(u)}: a status filter this fence cannot read`);
       continue;
@@ -1088,7 +1097,7 @@ function writeBreaks(f: Facts): string[] {
       continue;
     }
     if (!u.to.length) {
-      if (from.includes('parked')) out.push(`${at(u)}: L5 — edits a parked row in place`);
+      if (from.includes('parked') && !(line && subset(from, OUTBOX_WAITING))) out.push(`${at(u)}: L5 — edits a parked row in place`);
       continue;
     }
     const cols = u.columns.filter((c) => c !== 'status');
@@ -1255,6 +1264,7 @@ const DRIZZLE_READS: Pins = {
   'wms/agent/holding.ts::waitingLoneLines': { is: ['message'], why: 'each line of the chat the new one takes back — its place in the day is counted once' },
   'wms/agent/jobs.ts::retireOnHumanReply': { is: ['message'], why: 'is this message one of ours' },
   'wms/agent/outbox-parts.ts::outboxTurnsFor': { is: ['turn'], why: 'the turns of many drafts, every part' },
+  'wms/agent/outbox-parts.ts::waitingPartBodies': { is: ['message'], why: 'what of one reply has not gone — each message of it, in the customer’s order' },
   'wms/agent/outbox-store.ts::agentRowById': { is: ['row'], why: 'the row in hand' },
   'wms/agent/outbox-store.ts::dueAgentRow': { is: ['message', 'message'], why: 'the pump steps one row at a time' },
   'wms/agent/outbox-store.ts::badgesToRestore': { is: ['first'], why: 'a turn shows one badge: its first part’s' },
@@ -1301,6 +1311,7 @@ const UPDATES: Pins = {
   'wms/agent/drafts.ts::withdrawRepliesFor': { is: ['cancelled←agent,parked'], why: 'by chat' },
   'wms/agent/drafts.ts::withdrawMovedReplies': { is: ['cancelled←agent,parked'], why: 'by row id — see CANCEL_BY_ROW' },
   'wms/agent/outbox-parts.ts::cancelDraftRows': { is: ['cancelled←agent,parked'], why: 'by draft' },
+  'wms/agent/outbox-parts.ts::moveWaitingParts': { is: ['—←agent,parked'], why: 'the line the waiting turn answers up to — see MOVES_THE_LINE' },
   'wms/agent/outbox-parts.ts::cancelLaterParts': { is: ['cancelled←parked'], why: 'the parts behind one that ended unsent' },
   'wms/agent/outbox-store.ts::claimAgentSend': { is: ['sending←agent'], why: 'the pump’s claim' },
   'wms/agent/outbox-store.ts::applyAgentOutcome': {

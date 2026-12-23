@@ -630,6 +630,20 @@ export async function takeRelayBack(caseId: string, token: bigint, now: Date): P
 }
 
 /**
+ * The answer still waits its turn behind a card of the chat's (case-answer-job, third check R3): `answered_at` starts
+ * again, so the net under a job that died (`staleAnsweredCases`) does not hand back an answer whose job is only waiting.
+ * False — the case has moved on (🙋, another delivery), and there is nothing left to wait with.
+ */
+export async function keepAnswerWaiting(caseId: string, token: bigint, now: Date): Promise<boolean> {
+  const rows = await db
+    .update(agentCases)
+    .set({ answeredAt: now })
+    .where(and(eq(agentCases.id, caseId), eq(agentCases.status, 'answered'), eq(agentCases.answerMessageId, token)))
+    .returning({ id: agentCases.id });
+  return rows.length > 0;
+}
+
+/**
  * The case's holding line has just gone, and the reply to its answer was already written (a person quicker than the
  * queue): from here the customer reads «javobini shu yerga yozaman», so that reply keeps the week the line promises.
  * Its mark was decided as it was written, with the line still waiting (`caseCustomerTold`), and a card left for the

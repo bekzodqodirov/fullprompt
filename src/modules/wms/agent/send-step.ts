@@ -93,6 +93,11 @@ export interface SendFacts {
    * berdingiz», said to a person who had written nothing (the third check of the queue, 7).
    */
   ownSent: ReadonlySet<bigint>;
+  /**
+   * The customer's line this reply answers, when its anchor has moved past it over lines that asked nothing
+   * (waiting-reply `moveWaitingReply`): the line the head must still hold (S6). Null or absent — the anchor is that line.
+   */
+  question?: bigint | null;
   anchorDeleted: boolean;
   anchorEditedSinceDraft: boolean;
   /** An out row in this chat after the anchor that is not this outbox row (his phone, a CRM reply). */
@@ -421,13 +426,15 @@ export type HeadVerdict =
  * back to the anchor's place — it holds an older line, or it is shorter than
  * asked, i.e. the chat's whole history fit — the anchor's own id must be in
  * it. A full head of newer lines cannot see that far, and has decided above.
+ * A reply moved over lines that asked nothing answers the line BEFORE them
+ * (`ours.question`): that one is looked for, not the «Xo‘p, kutaman» it rests on.
  */
 export function liveHeadVerdict(
   head: readonly HeadMessage[],
   anchorId: bigint,
   isNudge: (text: string) => boolean,
   limit: number,
-  ours: Pick<SendFacts, 'forgivenOut' | 'ownSent'>,
+  ours: Pick<SendFacts, 'forgivenOut' | 'ownSent' | 'question'>,
 ): HeadVerdict {
   let answeredByAgent = false;
   for (const m of head) {
@@ -441,8 +448,9 @@ export function liveHeadVerdict(
     if (asksAnew(m, isNudge)) return { ok: false, reason: 'anchor_superseded' };
   }
   if (answeredByAgent) return { ok: false, reason: 'agent_replied' };
-  const reachesBack = head.length < limit || head.some((m) => m.id < anchorId);
-  if (reachesBack && !head.some((m) => m.id === anchorId)) return { ok: false, reason: 'anchor_gone' };
+  const question = ours.question ?? anchorId;
+  const reachesBack = head.length < limit || head.some((m) => m.id < question);
+  if (reachesBack && !head.some((m) => m.id === question)) return { ok: false, reason: 'anchor_gone' };
   return { ok: true };
 }
 

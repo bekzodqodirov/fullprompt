@@ -17,8 +17,10 @@ import { estimatesStand } from './estimate-check';
 import { handRanOut, placedWords } from './hand';
 import { digestTells, editHidesPrice, notifySeatCard, priceWordsFor } from './seat-cards';
 import { draftsOf, OUTBOX_WAITING, partKindSql, withdrawWaitingLoneLines } from './outbox-parts';
+import { extractNumbers } from './numbers';
 import type { PolicyMemory } from './policy-input';
 import type { PolicyResult } from './policy';
+import { aviaPartOf } from './record-text';
 import { partsOfReply, partsToStore } from './turn';
 import type { LessonSetMark } from './lesson-rules';
 import type { AnswerMark, CardMemory, ComposedAction, DraftPolicyJson, NoteCode, SystemReplyReason } from './types';
@@ -215,6 +217,10 @@ export interface LiveReplyShape {
   needsOwner?: boolean | null;
   offerId?: string | null;
   createdAt?: Date | null;
+  /** The two the address card's rule reads beside them (`addressCard`). */
+  status?: string | null;
+  proposedBody?: string | null;
+  ownerQuestion?: string | null;
 }
 
 /**
@@ -267,8 +273,16 @@ export function calcAnswerOverLive(live: LiveReplyShape, over: CalcChainOver): '
  * offer, his ✍️ answer waiting or written up, a rule's question to him (`forcedQuestion`), the VED's answer written up
  * (`calcAnswer`), another answer of his to an AI question (`caseRelay`). A lesson's rewrite is the machine's words and
  * is taken over: his answer is the newer word. Pure; asked inside the draft's transaction under the chat's lock.
+ *
+ * The card that asks him for the FLIGHT'S ADDRESS is its own case (third check, R3): his answer to another question was
+ * refused behind it twice and thrown away, in every flight chat, while the address waits for hours. With nothing of value
+ * on it the relay takes its place — the question lives on the chat (record `standingAviaQuestion`), marked on the relay
+ * itself; with the flight's price or his own words on it, neither may be lost, and the relay comes after it
+ * (`relayWaitsInChat`).
  */
 export function relayHeldBy(live: LiveReplyShape): boolean {
+  const address = addressCard(live);
+  if (address !== null) return address === 'keep';
   const policy = live.policy !== null && typeof live.policy === 'object' ? (live.policy as Record<string, unknown>) : {};
   if (live.kind !== 'reply' || (live.finalBody ?? null) !== null) return true;
   if (live.needsOwner === true || (live.offerId ?? null) !== null) return true;
@@ -277,6 +291,49 @@ export function relayHeldBy(live: LiveReplyShape): boolean {
 
 /** The marks of his own work `relayHeldBy` waits for — HIS_MARKS without the lesson's (a lesson rewrite is replaced). */
 const RELAY_HELD_MARKS = ['answering', 'ownerAnswer', 'fromAnswer', 'forcedQuestion', 'calcAnswer', 'caseRelay'] as const;
+
+/**
+ * A live card that asks him for the flight's address and nothing else (run `withAviaQuestion`), as the relay meets it:
+ * `bare` — the machine's words with no figure in them, nobody's hand on it: the relay takes its place; `keep` — a price
+ * or any other figure, an offer, his own words, his work in progress: it must reach the customer first. Null — not such
+ * a card (rail's price joined to the address is asked there too, and only he can say it).
+ */
+function addressCard(live: LiveReplyShape): 'bare' | 'keep' | null {
+  const policy = live.policy !== null && typeof live.policy === 'object' ? (live.policy as Record<string, unknown>) : {};
+  const question = (live.ownerQuestion ?? '').trim();
+  if (policy.forcedQuestion !== 'avia' || question === '' || aviaPartOf(question) !== question) return null;
+  const his = RELAY_HELD_MARKS.some((k) => k !== 'forcedQuestion' && policy[k] !== undefined && policy[k] !== null);
+  const untouched = live.kind === 'reply' && live.status === 'pending' && (live.finalBody ?? null) === null && (live.offerId ?? null) === null;
+  return untouched && !his && extractNumbers(live.proposedBody ?? '').length === 0 ? 'bare' : 'keep';
+}
+
+/**
+ * Must his answer to another question come AFTER the card that stands in this chat (`addressCard`, `keep`)? Asked before
+ * the model is paid for a relay that could not be written (case-answer-job), and by the receipt under his answer
+ * (bot-door), which tells him what goes first. On the pool: the draft's own transaction asks `relayHeldBy` under the lock.
+ */
+export async function relayWaitsInChat(chat: { managerUserId: string; peerId: bigint }): Promise<boolean> {
+  const [live] = await db
+    .select({
+      status: agentDrafts.status,
+      kind: agentDrafts.kind,
+      policy: agentDrafts.policy,
+      proposedBody: agentDrafts.proposedBody,
+      finalBody: agentDrafts.finalBody,
+      offerId: agentDrafts.offerId,
+      ownerQuestion: agentDrafts.ownerQuestion,
+    })
+    .from(agentDrafts)
+    .where(
+      and(
+        eq(agentDrafts.managerUserId, chat.managerUserId),
+        eq(agentDrafts.peerId, chat.peerId),
+        inArray(agentDrafts.status, ['pending', 'editing']),
+      ),
+    )
+    .limit(1);
+  return live !== undefined && addressCard(live) === 'keep';
+}
 
 const CATEGORIES = ['greeting', 'status', 'faq', 'qualification', 'price', 'complaint', 'other'];
 
@@ -342,6 +399,7 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
         finalBody: agentDrafts.finalBody,
         actions: agentDrafts.actions,
         needsOwner: agentDrafts.needsOwner,
+        ownerQuestion: agentDrafts.ownerQuestion,
         offerId: agentDrafts.offerId,
         createdAt: agentDrafts.createdAt,
         ownerRemindedAt: agentDrafts.ownerRemindedAt,
@@ -740,6 +798,9 @@ export function draftFromRun(input: RunDraftInput): NewDraft {
       noteCodes: input.noteCodes,
       // Which forcing rule put the question to him (rail's price, the flight's address — §2.2): his ✏️ only.
       ...(compose.forcedQuestion ? { forcedQuestion: compose.forcedQuestion } : {}),
+      // …whether the customer had asked for the address himself, and an address awaited beside a reply about something else.
+      ...(compose.aviaOwed ? { aviaOwed: true as const } : {}),
+      ...(compose.aviaWaits ? { aviaWaits: compose.aviaWaits } : {}),
       ...(input.fromAnswer ? { fromAnswer: input.fromAnswer } : {}),
       ...(input.fromLesson ? { fromLesson: input.fromLesson } : {}),
       ...(input.lessonSet ? { lessons: input.lessonSet } : {}),

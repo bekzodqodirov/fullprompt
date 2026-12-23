@@ -328,6 +328,7 @@ export const TOOL_SPECS: ModelToolSpec[] = [
     name: ASK_OWNER_TOOL,
     description:
       `${OWNER_WORD}dan so'rash: bilmasang yoki qaror seniki bo'lmasa — savolni shu yerga yoz, ${OWNER_WORD} javob beradi va javobni keyin sen mijozga yozasan. ` +
+      "Javobni bilsang bu vositani chaqirma: bitta savolga ham javob yozib, ham so'rama. " +
       `Savol qisqa va aniq bo'lsin: nima kerak va nima uchun. Savolda narx, summa yoki pul yozma — ${OWNER_WORD} suhbatni o'zi ko'radi. ` +
       "cited_message_refs — savolga tegishli mijoz xabarlari (#n). Savol yuborilgach mijozga «so'rab beraman», vaqt yoki va'da YOZMA — kutish xabarini tizim o'zi yuboradi.",
     input_schema: obj({

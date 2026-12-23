@@ -67,7 +67,7 @@ import { extractNumbers } from './numbers';
 import { knownNamesForMask } from './style';
 import { knownNamesFor } from './chat-names';
 import { priceDraftFromText, type PriceDraftResult } from './calc-loop';
-import { withdrawRepliesFor } from './drafts';
+import { relayWaitsInChat, withdrawRepliesFor } from './drafts';
 import { digestTells, editHidesPrice, NO_KEY_LINE, notifySeatCard, priceWordsFor } from './seat-cards';
 import { cardReaders, cardSightOf, mayApproveKnowledge, maySpeakForSeat, type CardSight } from './speakers';
 import { sightWords } from './sight-words';
@@ -207,6 +207,9 @@ export const DECIDE_WORDS: Record<DecideRefusal, string> = {
   held_by_other: HELD_WORDS,
   // …and so does the text refused over a colleague's words (`wordsHeldBy`).
   colleague_words: placedWordsRefusal(null),
+  // The customer's newest line has not been read yet (third check, R1): the reply stands, and the same ✅ is good in a
+  // minute — or the card that is good then is another one.
+  being_read: 'Mijoz hozirgina yozdi — AI o‘qiyapti, bir daqiqadan keyin yana bosing.',
   empty: "Javob bo'sh.",
 };
 
@@ -599,7 +602,7 @@ export const ANSWER_PROMPT =
 
 /** The acknowledgement's first half — said to whoever answered, the deputy included. */
 const ANSWER_TAKEN_LINE =
-  '✅ Javobingiz olindi — AI javob yozmoqda. Javobni o‘zgartirmoqchi bo‘lsangiz, AI yozgan kartadagi ⏸ / ✏️ / ❌ dan foydalaning.';
+  '✅ Javobingiz olindi — AI javob yozmoqda. U o‘zi ketadi yoki kartasida sizdan ✅ so‘raydi — kartani ko‘rib qo‘ying. O‘zgartirmoqchi bo‘lsangiz, o‘sha kartadagi ⏸ / ✏️ / ❌ dan foydalaning.';
 
 /** His answer taken (§2.2) — and what to press if he wants it changed: the card the AI writes, never this message. */
 export const ANSWER_TAKEN =
@@ -627,6 +630,14 @@ export const CASE_ANSWER_PROMPT =
  * draft the answer rode on, and when the answer lands a case has none yet).
  */
 export const CASE_ANSWER_TAKEN = `${ANSWER_TAKEN_LINE}\n\nBilimga saqlash kerak bo‘lsa — «AI sotuvchi» sahifasi, «Savollar» bo‘limi.`;
+
+/**
+ * …and while the chat's card that asks for the flight's address has to go first (drafts `relayWaitsInChat`, third check
+ * R3): it carries the flight's price, or somebody's own words, and his answer comes after it. What to do, not «AI javob
+ * yozmoqda» — nothing is being written until he decides that card.
+ */
+export const CASE_ANSWER_WAITS =
+  '✅ Javobingiz olindi, lekin mijozga hali ketmaydi: shu mijozning avia manzilini so‘ragan kartasi qaroringizni kutyapti. Avval o‘sha kartani hal qiling (✅, ✏️ yoki ❌) — AI javobingizni shundan keyin o‘zi yozadi.';
 
 /** A text that answered a ✍️ whose question is gone (§2.2 `answerStillLive`, a swipe-reply to its prompt). */
 export const ANSWER_NOT_LIVE = 'Savol endi faol emas — javobingiz yozilmadi.';
@@ -907,6 +918,7 @@ export async function agentText(
       if (r.contact) return { text: answerContactWords(r.contact, 'take') };
       return { text: `${caseAnswerWords(r)}${(await answerWasLost(staffId, target.payload.caseId ?? '', r)) ? ` ${CASE_ANSWER_LOST}` : ''}` };
     }
+    if (await relayWaitsInChat(r)) return { text: CASE_ANSWER_WAITS };
     return { text: (await mayApproveKnowledge(staffId, r.managerUserId)) ? CASE_ANSWER_TAKEN : ANSWER_TAKEN_NO_KB };
   }
   if (target.kind === 'agent_lesson') {

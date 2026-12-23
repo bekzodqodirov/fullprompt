@@ -30,7 +30,7 @@ import {
 import { tashkentDay, tashkentDayStart } from '../../platform/time/tashkent';
 import { AGENT_LIMITS } from './limits';
 import { listenerIsCurrent, readGuard } from '../crm/account-guard';
-import { AUTO_DISARM_WORDS, autoTakeBackable } from './auto-card';
+import { ANSWER_STALE_NOTE, AUTO_DISARM_WORDS, autoTakeBackable } from './auto-card';
 import { AUTO_SEND_CATEGORIES, ORDINARY_CATEGORIES, P2_CATEGORIES } from './auto-categories';
 import { estimateUnnamed, numeralUnread } from './auto-money';
 import { estimatesStand } from './estimate-check';
@@ -743,6 +743,13 @@ export async function autoPlanFor(input: { draft: AutoDraftShape; tools: readonl
     const dueAt = new Date(input.now.getTime() + holdSec * 1000);
     await atDue(facts, draft, dueAt);
     const verdict = autoVerdict(facts);
+    const cardNotes = [...facts.calcNotes];
+    const cardNoteCodes = [...facts.calcNoteCodes];
+    // …on a card that draws the ✅ it asks for.
+    if (facts.money.answerStale && !draft.blocked) {
+      cardNotes.push(ANSWER_STALE_NOTE);
+      cardNoteCodes.push('answer_stale');
+    }
     return {
       eligible: verdict.eligible,
       reasons: verdict.reasons,
@@ -751,8 +758,8 @@ export async function autoPlanFor(input: { draft: AutoDraftShape; tools: readonl
       digest: cardDigest(digestBody(draft), Array.isArray(draft.actions) ? draft.actions : []),
       dueAt: verdict.eligible ? dueAt : null,
       holdSec,
-      cardNotes: [...facts.calcNotes],
-      cardNoteCodes: [...facts.calcNoteCodes],
+      cardNotes,
+      cardNoteCodes,
     };
   } catch (err) {
     logger.error({ err, peer: String(input.draft.peerId) }, '[agent] auto plan not computed');
@@ -1043,7 +1050,8 @@ async function deferForCard(
   if (moved.length > 0) await refreshCard(d.id, now);
 }
 
-export type PressOutcome = 'pressed' | 'refused' | 'gone' | 'deferred' | 'stopped';
+/** `reading`: the customer has just written on and nobody has judged it yet — the row waits for the next sweep. */
+export type PressOutcome = 'pressed' | 'refused' | 'gone' | 'deferred' | 'stopped' | 'reading';
 
 /**
  * One claimed row: the row and the draft read afresh, the gate asked afresh,
@@ -1121,6 +1129,13 @@ async function pressOne(row: { draftId: string; digest: string | null }, now: Da
   const code: DecideRefusal = r.code;
   // Lost to a stop inside the approval: the stop already wrote the row (and redrew the card).
   if (code === 'auto_stopped') return 'stopped';
+  // The customer wrote a moment ago and a run is reading it (third check, R1): this reply is neither right nor wrong
+  // yet. The row waits with its own due hour, so the next sweep presses again — by then the run has left the reply
+  // standing or put another in its place; `BEING_READ_MS` after the line the press answers as it always did.
+  if (code === 'being_read') {
+    await db.update(agentAutoVerdicts).set({ state: 'waiting', claimedAt: null }).where(where);
+    return 'reading';
+  }
   await db
     .update(agentAutoVerdicts)
     .set(code === 'not_live' ? { state: 'gone', outcome: code } : { state: 'refused', outcome: (r.detail ? `${code}:${r.detail}` : code).slice(0, 300) })
@@ -1245,7 +1260,7 @@ export async function queueHeldPress(draftId: string, digest: string, dueAt: Dat
  */
 async function pressAndRing(row: { draftId: string; digest: string | null }, now: Date, tools?: readonly ToolCall[]): Promise<PressOutcome> {
   const out = await pressOne(row, now, tools);
-  if (out !== 'pressed' && out !== 'gone') {
+  if (out !== 'pressed' && out !== 'gone' && out !== 'reading') {
     await ringSilentCard(row.draftId).catch((err: unknown) => logger.warn({ err, draftId: row.draftId }, '[agent] silent card not rung'));
   }
   return out;

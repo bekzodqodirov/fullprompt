@@ -7,7 +7,7 @@ import { keyboardOf, STAFF_TEXT_CAP } from '../../platform/notifications/staff-h
 import { editText } from '../../platform/telegram/send';
 import { buttonsFor } from '../../platform/telegram/staff-bot';
 import { clipUnits } from '../../platform/text/clip';
-import { autoCountingDown, autoPayload, withAutoLine } from './auto-card';
+import { ANSWER_STALE_NOTE, autoCountingDown, autoPayload, withAutoLine } from './auto-card';
 import { destinationNote } from './calc-destination';
 import type { AutoCardState } from './auto-send';
 import { agentCardText, BLOCK_REMEDY, cardAsks, cardDrawsSend, cardExtra, cardTeaches, CardTooLong, digestBody, joinedBody, lessonRewritingNow, type CardInput } from './card';
@@ -22,6 +22,7 @@ import { cancellable, CANCELLED_BY_HOLDER } from './web-thread';
 import { openCalcCapFor } from '../../platform/settings/calc-cap';
 import { outboxTurnRowFor, promisedHour } from './outbox-parts';
 import { MASKED_PRICE, maskMoney } from './numbers';
+import { AVIA_ADDRESS_ORDER, aviaAskedWords } from './record-text';
 import { digestTells, editHidesPrice, NO_KEY_LINE, priceWordsFor } from './seat-cards';
 import type { PolicyHit } from './policy';
 import { cardSightFor, mayApprove, seatSpeakers, type CardSight, type Speakers } from './speakers';
@@ -518,6 +519,23 @@ function statusLine(d: DraftRow, o: OutboxRow | null, opts: CardRenderOptions, s
   return null;
 }
 
+/** The card that asked for the flight's address closed with nobody having given it: the reply is over, the question is not. */
+const AVIA_LEFT_OPEN_LINE = 'Avia manzili savoli ochiq qoldi — manzilni mijozga o‘zingiz yozing.';
+
+/**
+ * The flight's address on a card that no longer asks for it (third check, D4), so the question is never only on a card
+ * that is gone: the asking card itself, once a later reply took its place or its day ran out — it has no button left to
+ * answer with — and every later card of the chat while the address is awaited (run `withStandingAvia`'s mark).
+ */
+function aviaStandingLine(d: DraftRow): string | null {
+  const p = (d.policy ?? {}) as Partial<DraftPolicyJson>;
+  if (p.aviaWaits) {
+    return `${p.aviaWaits.owed ? 'Mijoz avia manzilini hali kutyapti' : 'Avia manzili hali berilmagan'}: ${aviaAskedWords(p.aviaWaits.question)}`;
+  }
+  const asked = p.forcedQuestion === 'avia' || (d.ownerQuestion ?? '').includes(AVIA_ADDRESS_ORDER);
+  return asked && (d.status === 'superseded' || d.status === 'expired') ? AVIA_LEFT_OPEN_LINE : null;
+}
+
 /** Whose words the AI wrote this reply from — his answer to its question, or a lesson — while the words are still its own. */
 function writtenFromLine(d: DraftRow, opts: CardRenderOptions): string | null {
   const { fromLesson, fromAnswer } = (d.policy ?? {}) as Partial<DraftPolicyJson>;
@@ -721,6 +739,8 @@ function notesOf(d: DraftRow, opts: CardRenderOptions, sight: CardSight): string
   const p = (d.policy ?? {}) as Partial<DraftPolicyJson>;
   const lost = p.lostWords;
   return (p.notes ?? []).flatMap((n) => {
+    // «✅ bosing» is about a press still to be made: a card that has been decided does not ask for one.
+    if (n === ANSWER_STALE_NOTE) return d.status === 'pending' ? [n] : [];
     if (n !== LOST_WORDS_NOTE || !lost) return [n];
     if (placedWords(d) !== null) return [];
     return [lostWordsLine(doerFor(lost.by, opts.reader), lost.kind, clipped(priceWordsFor(sight, lost.text.replace(/\s+/gu, ' ')), LOST_SHOWN))];
@@ -796,6 +816,7 @@ export function sightedInput(input: CardInput, sight: CardSight): CardInput {
     })),
     actions: input.actions.map((a) => mask(said(a))),
     ownerQuestion: input.ownerQuestion === null ? null : mask(said(input.ownerQuestion)),
+    standing: input.standing ? mask(said(input.standing)) : null,
     lastOut: input.lastOut === null ? null : mask(input.lastOut),
     customerLines: input.customerLines.map(mask),
     ...(typeof input.remedy === 'string' ? { remedy: said(input.remedy) } : {}),
@@ -910,6 +931,7 @@ export function renderDraftCardFull(
     ledger: d.finalBody ? [] : (p.ledger ?? []),
     actions: actionLines(acts),
     ownerQuestion: d.needsOwner ? d.ownerQuestion : null,
+    standing: aviaStandingLine(d),
     lastOut: card.lastOut,
     customerLines: card.customerLines,
     // An editing draft's status line already says where to write.

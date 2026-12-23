@@ -173,8 +173,8 @@ export interface ChatRecord {
    */
   waiting: { question: string; askedAt: Date }[];
   /**
-   * The flight's address, while nobody has given it (record `standingAviaQuestion`) — in the card's words, because
-   * every reply written meanwhile asks a person for it again (run `withStandingAvia`). Absent = no such question.
+   * The flight's address, while nobody has given it (record `standingAviaQuestion`) — in the words of the card that asked
+   * for it: every reply written meanwhile carries them (run `withStandingAvia`). Absent = no such question.
    */
   avia?: StandingAvia | null;
 }
@@ -188,6 +188,13 @@ export interface StandingAvia {
    * Whether it will leave is the pump's question, and the customer's newer words decide it (run `withStandingAvia`).
    */
   queuedFor: bigint | null;
+  /** The customer asked for it himself (`DraftPolicyJson.aviaOwed`) — otherwise a flight quoted to him brought the question. */
+  owed: boolean;
+  /**
+   * The customer's line the question was put to a person ON (the asking draft's anchor): every line up to it has been
+   * asked about already, and only a newer one asks for the address again (run `withAviaRule`).
+   */
+  askedOn: bigint;
 }
 
 /**
@@ -215,6 +222,11 @@ export function aviaPartOf(question: string): string {
 /** The standing avia question as the MODEL reads it: who answers it, never an order to answer it. */
 export function aviaWaitingWords(question: string): string {
   return question.replaceAll(AVIA_ADDRESS_ORDER, 'avia manzilini xodim yozadi');
+}
+
+/** …and as a PERSON reads it where no card stands behind it any more: what was asked, without that card's own order. */
+export function aviaAskedWords(question: string): string {
+  return question.replaceAll(` — ${AVIA_ADDRESS_ORDER}`, '').replaceAll(AVIA_ADDRESS_ORDER, 'avia manzili');
 }
 
 /** The goal a run wrote, as kept: one line under the bound, never money; empty = keep the old one. */

@@ -1,10 +1,11 @@
 import { randomBytes } from 'node:crypto';
-import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, notInArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, notInArray, sql } from 'drizzle-orm';
 import { aiConfigured, realCallModel, STAFF_MODEL, type CallModel, type ModelBlock, type ModelMessage, type ModelUsage } from '../../platform/ai/model';
 import { db } from '../../platform/db/client';
 import { agentConversations, agentRuns, clients, tgChatRules, tgMessageFlags, tgMessages, tgOutbox, users } from '../../platform/db/schema';
 import { enqueue } from '../../platform/jobs/boss';
 import { logger } from '../../platform/logger';
+import { clipUnits } from '../../platform/text/clip';
 import { tashkentDay, tashkentDayStart } from '../../platform/time/tashkent';
 import { aviaDays, readAgentPersonaName, readAgentTurnMaxParts, type AviaDays } from '../../platform/settings/service';
 import { canLogInSql } from '../../platform/users/login';
@@ -40,8 +41,10 @@ import { rememberRecord } from './record';
 import { AVIA_ADDRESS_ORDER, modelRecordOf, type ChatRecord, type ModelRecord } from './record-text';
 import { knownNamesFor } from './chat-names';
 import { answerHoldsFigure, ownerPersonalOf } from './owner-answer';
-import type { AnswerMark, ForcedQuestion, NoteCode, SystemReplyReason } from './types';
+import type { AnswerMark, DraftPolicyJson, ForcedQuestion, NoteCode, SystemReplyReason } from './types';
 import { autoPlanFor, autoShapeOf, calcActArmed, pressNow, priceActArmed, queueHeldPress } from './auto-send';
+import { remindAviaWaits } from './avia-waits';
+import { judgedThroughOf, moveWaitingReply, waitingReplyWords } from './waiting-reply';
 import { namesForeignPlace } from './destination';
 import {
   airMentionIn,
@@ -121,6 +124,10 @@ export interface ComposeReply {
    * through ✏️, so its card offers no «✍️ Savolga javob». Kept on the draft's policy (drafts `draftFromRun`).
    */
   forcedQuestion?: ForcedQuestion;
+  /** The forced question for the flight's address is the customer's own — his ✅ alone will not answer it (`DraftPolicyJson.aviaOwed`). */
+  aviaOwed?: true;
+  /** The flight's address is awaited and THIS reply is not about it (`withStandingAvia`): it goes by the ordinary rules, marked. */
+  aviaWaits?: DraftPolicyJson['aviaWaits'];
   /**
    * The code put the honest line in front of this reply, or wrote it alone (`withBotAnswer` — the customer asked whether
    * we are a bot, his 1 b): kept on the draft's policy as `honestLine`, which the gate reads as a tayyor matn (J27).
@@ -203,33 +210,6 @@ async function runLedgerRow(job: AgentInboundJob, attempt: number, outcome: 'ref
   return rows.length > 0;
 }
 
-/**
- * The anchor of the newest earlier inbound run of this chat that JUDGED its burst — null when none did (system-reply
- * `linesFirstJudged`: the lines after it are the ones this run is the first to judge). Read off the ledger rows the run
- * writes, every one of them after `draftWorthy` and the tayyor matn's choice (`runLedgerRow`'s notice, skip, refusal and
- * cap; `reserve`'s row of a drafting run) — less the three that judged nothing that stands: a stand-down stored at the
- * write (`stood_down` — he was editing the card, the question was gone), eligibility's `not_newest` (a newer line came,
- * whose run judges this one with it), and an `error` (nothing it chose reached anybody; the sweep's retry judges the line
- * again). A run that stood down before judging — `not_newest` at the start, a duplicate, a wait for his typing — wrote
- * no row at all. The line's own earlier attempts count: an edit or a redraft of a line already judged tells nobody twice.
- */
-async function judgedThroughOf(managerUserId: string, peerId: bigint, anchorId: bigint): Promise<bigint | null> {
-  const [row] = await db
-    .select({ anchor: sql<string | null>`max(${agentRuns.anchorTgMessageId})::text` })
-    .from(agentRuns)
-    .where(
-      and(
-        eq(agentRuns.managerUserId, managerUserId),
-        eq(agentRuns.peerId, peerId),
-        eq(agentRuns.trigger, 'inbound'),
-        lte(agentRuns.anchorTgMessageId, anchorId),
-        sql`${agentRuns.outcome} NOT IN ('stood_down', 'error')`,
-        sql`NOT (${agentRuns.outcome} = 'refused' AND ${agentRuns.error} IS NOT DISTINCT FROM 'not_newest')`,
-      ),
-    );
-  return row?.anchor == null ? null : BigInt(row.anchor);
-}
-
 function asText(v: unknown): string {
   return typeof v === 'string' ? v : '';
 }
@@ -293,6 +273,19 @@ const ASKS_A_PERSON: ReadonlySet<string> = new Set([ASK_OWNER_TOOL, AVIA_ADDRESS
 const REPLY_NOT_TAKEN =
   "Javob hali olinmadi: u bilan birga bergan savoling rad etildi. Savolni to'g'rilab qayta so'ra yoki savolsiz davom et, keyin compose_reply'ni yana chaqir.";
 
+/** The card's question when the refused call itself said nothing a person could answer. */
+const REFUSED_QUESTION_UNSAID = 'AI shu javob bilan birga sizdan nimadir so‘ramoqchi edi, savoli yozilmadi — javobni o‘qib, o‘zingiz hal qiling.';
+
+/**
+ * A finished reply whose question was refused, as a person gets it: held, asking what it asked — its own question first.
+ * Null for a reply that says nothing: there is nothing to keep.
+ */
+function heldForQuestion(c: ComposeReply, refused: readonly string[]): ComposeReply | null {
+  if (!c.replyNeeded) return null;
+  const asked = c.ownerQuestion.trim() || refused.filter((q) => q !== '').join(' · ') || REFUSED_QUESTION_UNSAID;
+  return { ...c, needsOwner: true, ownerQuestion: asked };
+}
+
 /** The model loop: tools until `compose_reply`, at most `maxToolRounds`, inside a wall clock. */
 export async function runLoop(input: {
   ctx: AgentContext;
@@ -345,11 +338,17 @@ export async function runLoop(input: {
    * the schema and the head are today's, byte for byte. REQUIRED, so no caller offers a tool it cannot answer.
    */
   ask: AskChat | null;
+  /**
+   * Our reply that has not gone yet (third check, R1, waiting-reply `waitingReplyWords`), read ONCE for the run: the
+   * inbound run is told that silence leaves it standing and a new reply takes its place. Null — nothing waits, or a run
+   * a person started, whose reply is the answer it was given and never «nothing».
+   */
+  waiting: string | null;
 }): Promise<LoopResult> {
   const { ctx } = input;
   const started = input.now().getTime();
   // The record's section beside the head that names it (rule 19): only in the run offered `ask_owner`.
-  const chat = chatBlock(ctx, { calcPricing: input.calcPricing, record: input.ask !== null });
+  const chat = chatBlock(ctx, { calcPricing: input.calcPricing, record: input.ask !== null, waiting: input.waiting });
   const opening = input.instruction ? `${chat}\n\nVAZIFA: ${input.instruction}` : chat;
   // The chat is the same bytes in every round of this run: cached once, read at a tenth of the price after
   // (#1622 — a hundred messages re-billed per tool round is what would have made the wider window expensive).
@@ -389,14 +388,24 @@ export async function runLoop(input: {
     }
     // The estimate flag is the TOOL's own (`ToolOutcome.estimate`: a priced yo'lkira or avia answer), never read
     // off its text: `below_minimum` and every refusal carry false (spec §1.1).
-    tools.push({ name: u.name, ok: out.ok, text: out.text.slice(0, 500), estimate: out.estimate === true });
+    tools.push({ name: u.name, ok: out.ok, text: clipUnits(out.text, 500), estimate: out.estimate === true });
     outcomes.push(out);
     return out;
   };
   const late = () => input.now().getTime() - started > LOOP_WALL_MS;
+  const finished = (compose: ComposeReply): LoopResult => ({ compose, tools, outcomes, usage, aviaDays: input.aviaDays, turnParts: input.turnParts });
+  // A finished reply sent back over the question beside it (below), kept: a model given one more round answered it with
+  // plain text, and the reply was thrown away with the run (third check, R8). Nobody has answered what it asked, so it
+  // never goes by itself — it comes to a person as a card, with the question on it.
+  let spare: ComposeReply | null = null;
+  const orSpare = (why: unknown): LoopResult => {
+    if (spare === null) throw why;
+    logger.warn({ err: why, peer: String(ctx.peerId) }, '[agent] nothing came after a refused question — the reply it stood beside is held');
+    return finished(spare);
+  };
   for (let round = 0; round < AGENT_LIMITS.maxToolRounds; round++) {
-    if (late()) throw new Error('wall_clock');
-    const res = await input.callModel({
+    if (late()) return orSpare(new Error('wall_clock'));
+    const request: Parameters<CallModel>[0] = {
       model: STAFF_MODEL,
       systemCached: stableHead({
         styleGuide: input.config.styleApprovedAt ? input.config.styleGuide : null,
@@ -413,7 +422,13 @@ export async function runLoop(input: {
       messages,
       tools: toolSpecsFor({ calcPricing: input.calcPricing, aviaDays: input.aviaDays, ask: input.ask !== null }),
       maxTokens: AGENT_MAX_TOKENS,
-    });
+    };
+    let res: Awaited<ReturnType<CallModel>>;
+    try {
+      res = await input.callModel(request);
+    } catch (err) {
+      return orSpare(err);
+    }
     if (res.usage) {
       usage.inputTokens += res.usage.inputTokens;
       usage.outputTokens += res.usage.outputTokens;
@@ -438,10 +453,12 @@ export async function runLoop(input: {
         // the figures of the reply. Said in the log, for nothing else would show that it was called.
         const unread = uses.filter((u) => u.name !== 'compose_reply' && !asked.has(u.id)).map((u) => u.name);
         if (unread.length > 0) logger.warn({ tools: unread, peer: String(ctx.peerId) }, '[agent] tools beside the finished reply were not run');
-        return { compose: parseCompose(compose.input), tools, outcomes, usage, aviaDays: input.aviaDays, turnParts: input.turnParts };
+        return finished(parseCompose(compose.input));
       }
+      const questions = uses.flatMap((u) => (asked.get(u.id)?.ok === false ? [String(u.input.question ?? '').trim()] : []));
+      spare = heldForQuestion(parseCompose(compose.input), questions) ?? spare;
     }
-    if (uses.length === 0) throw new Error(res.stopReason === 'max_tokens' ? 'max_tokens' : 'no_compose');
+    if (uses.length === 0) return orSpare(new Error(res.stopReason === 'max_tokens' ? 'max_tokens' : 'no_compose'));
     // Every call of the message gets its result — the API refuses the next request over one left without.
     const results: ModelBlock[] = [];
     for (const u of uses) {
@@ -450,7 +467,7 @@ export async function runLoop(input: {
     }
     messages.push({ role: 'user', content: results });
   }
-  throw new Error('too_many_rounds');
+  return orSpare(new Error('too_many_rounds'));
 }
 
 /**
@@ -849,6 +866,7 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
           aviaDays: await aviaDays(),
           turnParts: await turnPartsAllowed(),
           ask,
+          waiting: await waitingReplyWords(ctx),
         });
     settle = {
       inputTokens: loop.usage.inputTokens,
@@ -874,6 +892,10 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     // reply still read the customer. Only a run offered the record (the one offered `ask_owner`); never a tayyor matn.
     if (ask !== null) await rememberRun(ctx, loop.compose, runId, t);
     if (!composed.replyNeeded && !composed.needsOwner) {
+      // The customer wrote on over a reply that still waits, and nothing in it needs an answer («Xo‘p, kutaman»): that
+      // reply stands, answering up to the line read here (third check, R1). Before this run's own row says «judged» —
+      // a press in between waits for that word.
+      await moveWaitingReply(ctx);
       // Nothing for the customer but the question went: the holding line alone, then the case's card (stage 1b P2).
       // (The turn's parts change neither flag, so this is asked before anything about a line is read.)
       await afterQuestions(ctx, asked, { draftId: null, forced: false }, { now: t, anchor: anchorId });
@@ -992,6 +1014,9 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
       { draftId: written.kind === 'written' ? written.draftId : null, forced: c.forcedQuestion !== undefined },
       { now: t, anchor: anchorId },
     );
+    // This reply took the place of the card that asked for the flight's address: the pair hear that nobody has given it
+    // (third check, D4), at most once a day.
+    if (written.kind === 'written' && c.aviaWaits) await remindAviaWaits(ctx, { question: c.aviaWaits.question, since: new Date(c.aviaWaits.since) }, now());
     // A big load tells the people he chose (stage 1a §4.5, his 3 b) — once the draft is written, «AI javob
     // tayyorladi», and never at the draft's cost: its own catch. Dynamic, like the sweep's steps: the signal's
     // modules are the job's, not every run's import.
@@ -1354,14 +1379,18 @@ export function chatRoadOf(
 export function withAviaRule(
   c: ComposeReply,
   loop: Pick<LoopResult, 'tools' | 'outcomes'>,
-  ctx: Pick<AgentContext, 'burst' | 'messages' | 'measures' | 'lastQuote'>,
+  ctx: Pick<AgentContext, 'burst' | 'messages' | 'measures' | 'lastQuote'> & { record?: Pick<ChatRecord, 'avia'> | null },
   act: { priceArmed: boolean },
 ): ComposeReply {
   // The model's own question for the address (tools `avia_address`, review REG-1): it stands in every chat, as its
   // `needs_owner` always has — a rail question the rule before this one forced keeps its name, and both are asked.
   // The words it asked in go BEFORE the cargo's line, never in its place: they rarely say the kilos and where from.
-  if (loop.outcomes.some((o) => o.aviaAddress)) {
-    const q = withAviaQuestion(c, aviaCargoOf(loop, ctx));
+  const byTool = loop.outcomes.some((o) => o.aviaAddress);
+  // Did the CUSTOMER ask for it (third check, D3)? Then the approved words only promise the address, and his bare ✅ does
+  // not answer the question. A flight merely quoted, or a hand-over the reply's own words name: his ✅ is the end of it.
+  const owed = (q: ComposeReply): ComposeReply => (byTool || asksWhereToSend(ctx.burst) ? { ...q, aviaOwed: true } : q);
+  if (byTool) {
+    const q = owed(withAviaQuestion(c, aviaCargoOf(loop, ctx)));
     const words = [...new Set(loop.outcomes.flatMap((o) => (o.aviaAsked ? [o.aviaAsked] : [])))];
     return words.length > 0 ? { ...q, ownerQuestion: [...words, q.ownerQuestion].join(' · ') } : q;
   }
@@ -1371,18 +1400,27 @@ export function withAviaRule(
   const quoted = loop.outcomes.find((o) => o.air)?.air;
   // His price act armed (spec SPEC-P1-v2 §1.2): the flight's PRICE may go by itself — a quote alone asks him
   // nothing. Off, every quoted flight asks him with its cargo, as it always has.
-  if (quoted && !act.priceArmed) return withAviaQuestion(c, quoted);
+  if (quoted && !act.priceArmed) return owed(withAviaQuestion(c, quoted));
   const road = chatRoadOf(ctx, loop);
+  // …once a person HAS been asked, not again for the same line (third check, D1): «manzilni bering» stays in the burst
+  // until an answer of ours goes, and held every reply written meanwhile — «yakshanba ishlaysizlarmi?» waited for a ✅
+  // because of the line above it. What holds a reply then is a NEW line asking for the address — or the reply itself,
+  // when it speaks of an address, of a place of ours or of a hand-over (`talksDelivery`, the act armed or not).
+  const standing = ctx.record?.avia ?? null;
+  const directs = (): boolean => readingsOfReply(c).some((r) => talksDelivery(r));
+  const putAlready = standing !== null && !asksWhereToSend(ctx.burst.filter((m) => m.tgMessageId > standing.askedOn));
   // The customer's own words asking where to send it — kept as it was (the burst, never the model's question).
-  if (c.replyNeeded && road === 'air' && asksWhereToSend(ctx.burst)) return withAviaQuestion(c, aviaCargoOf(loop, ctx));
+  if (c.replyNeeded && road === 'air' && asksWhereToSend(ctx.burst) && (!putAlready || directs())) {
+    return owed(withAviaQuestion(c, aviaCargoOf(loop, ctx)));
+  }
   // …and, armed only, a REPLY in a flight's chat that names a place of ours, an address or a hand-over asked of
   // the customer (`talksDelivery`, the reply's own lists): «Ivu omborimizga yuboring» anchors on none of our
   // phones, Han pieces or house numbers (`statesChinaAddress`), and would send a flight's cargo to a truck's
   // warehouse. The address is his, always (§18.5). In every reading of a turn (stage 1b P1): «Yukni olib» and
   // «keling.» as two messages are one hand-over the customer reads, and the paragraph reading alone ends a sentence
   // between them.
-  if (act.priceArmed && c.replyNeeded && (road === 'air' || road === 'both') && readingsOfReply(c).some((r) => talksDelivery(r))) {
-    return withAviaQuestion(c, aviaCargoOf(loop, ctx));
+  if (act.priceArmed && c.replyNeeded && (road === 'air' || road === 'both') && directs()) {
+    return owed(withAviaQuestion(c, aviaCargoOf(loop, ctx)));
   }
   // A question the model raised itself is never cleared here — its own `needs_owner` stands.
   return c;
@@ -1390,32 +1428,46 @@ export function withAviaRule(
 
 /**
  * The flight's address, still waiting for a person (record `standingAviaQuestion`; review ENG-1): the draft that asked
- * for it ends with the customer's next line, so the question is put on the draft that takes its place, in its own words.
- * Without it «Xo‘p, rahmat» was the end of it: the card that asked was gone, the reply that replaced it asked nobody,
- * and a customer who had read «javobini shu yerga yozaman» never got an address.
+ * for it ends with the customer's next line, and the question must not end with it — a customer who has read «javobini
+ * shu yerga yozaman» never got an address. It used to be put on every reply that took the card's place, and each of them
+ * waited for a ✅: one message in thirty-seven hours (third check, R6). So a reply that is not about the address goes by
+ * the ordinary rules and carries a MARK (`aviaWaits`): its card says the address is awaited, the pair are reminded
+ * (avia-waits.ts), and the question stands on the record until a person has written.
  *
- * Asked last, over whatever this run composed — a tayyor matn and the honest line too: they too take the card's place.
- * What it leaves as it is:
- * - a run that writes NO draft: nothing takes the old card's place, and the question stands on it;
- * - this run's own question for the address, which names the cargo as it is now — with the words the model first asked in
- *   before it, when this run brought none: they may ask more than the address, and nobody has answered them;
- * - the person's own reply to it, still waiting to leave and not left behind by the customer's words since.
+ * Held for a person as before: this run's OWN question for the address, which names the cargo as it is now — with the
+ * words the model first asked in before it, when this run brought none: they may ask more than the address, and nobody has
+ * answered them. The customer asked for it then or now, so a bare ✅ does not answer it either.
+ *
+ * Left as it is: a run that writes NO draft (nothing takes the old card's place, and the question stands on it), and one
+ * written while the person's own reply to it still waits to leave, not left behind by the customer's words since. Asked
+ * last, over whatever this run composed — a tayyor matn and the honest line too: they too take the card's place.
+ *
+ * `carries`: the reply carries a person's answer to another question, or the VED's price, to the customer waiting for it
+ * — marked like any reply, and never held for this question.
  */
 export function withStandingAvia(
   c: ComposeReply,
   ctx: Pick<AgentContext, 'history'> & { record?: Pick<ChatRecord, 'avia'> | null },
+  opts: { carries?: boolean } = {},
 ): ComposeReply {
   const standing = ctx.record?.avia;
   if (!standing || (!c.replyNeeded && !c.needsOwner)) return c;
   if (standing.queuedFor !== null && !asksSinceIn(ctx)(standing.queuedFor)) return c;
   const asked = c.ownerQuestion.trim();
-  const forcedQuestion = c.forcedQuestion ?? 'avia';
   if (asksAviaAddress(asked)) {
+    if (opts.carries) return c;
     const inWords = (q: string) => q.split(' · ').filter((p) => !p.includes(AVIA_ADDRESS_ORDER) && asksAviaAddress(p));
-    const words = inWords(asked).length > 0 ? [] : inWords(standing.question);
-    return { ...c, needsOwner: true, ownerQuestion: [...words, asked].join(' · '), forcedQuestion };
+    const own = inWords(asked);
+    const owed = standing.owed || own.length > 0;
+    return {
+      ...c,
+      needsOwner: true,
+      ownerQuestion: [...(own.length > 0 ? [] : inWords(standing.question)), asked].join(' · '),
+      forcedQuestion: c.forcedQuestion ?? 'avia',
+      ...(owed ? { aviaOwed: true as const } : {}),
+    };
   }
-  return { ...c, needsOwner: true, ownerQuestion: asked ? `${asked} · ${standing.question}` : standing.question, forcedQuestion };
+  return { ...c, aviaWaits: { question: standing.question, since: standing.askedAt.toISOString(), owed: standing.owed } };
 }
 
 /**
@@ -1865,6 +1917,19 @@ export function talksDelivery(replyText: string): boolean {
     const sentenceInfo = INFO_NOUN.test(sentence) && !CARGO_NOUN.test(sentence.replace(CARGO_OF_INFO, ' '));
     return sentence.split(SUB_CLAUSE).some((clause) => handsOver(clause, sentenceInfo));
   });
+}
+
+/**
+ * The MODEL's own hand-over beside a person's answer (third check, R3): a sentence that directs the cargo to a Chinese
+ * place — or to China itself — which neither his answer nor the question he was asked names. His answer to another
+ * question is not held by the flight's rule; «Yukni Ivu omborimizga topshiring» put beside it is, as in every flight chat:
+ * it states no phone, no Han street and no house number, so the guard after the policy does not see it. A place has to be
+ * named: «rekvizitlaringizni yuboring», «omborimiz yakshanba ham ishlaydi» are what an answer says.
+ */
+export function addsHandOver(c: Pick<ComposeReply, 'replyText' | 'parts'>, hisWords: string): boolean {
+  const named = (t: string): string[] => [...originMentions(t).map((m) => m.place), ...(chinaMentions(t).length > 0 ? ['China'] : [])];
+  const his = new Set(named(hisWords));
+  return readingsOfReply(c).some((r) => sentencesOf(r).some(({ said }) => talksDelivery(said) && named(said).some((place) => !his.has(place))));
 }
 
 /**
@@ -2468,9 +2533,9 @@ export function validateActions(
         noteCodes.push('followup_bad');
         continue;
       }
-      actions.push({ type: 'set_followup', date: day, note: a.note.slice(0, 300) });
+      actions.push({ type: 'set_followup', date: day, note: clipUnits(a.note, 300) });
     } else if (a.type === 'mute') {
-      actions.push({ type: 'mute', reason: a.note.slice(0, 300) || 'AI taklifi' });
+      actions.push({ type: 'mute', reason: clipUnits(a.note, 300) || 'AI taklifi' });
     }
   }
   return { actions, notes, noteCodes };
@@ -2548,6 +2613,8 @@ export interface OwnerAnswerInput {
   text: string;
   /** Who answered — carried onto the redraft (`policy.fromAnswer.by`): its card says «sizning» to him alone. */
   by?: string | null;
+  /** The question he answered, in its own words: whether it is one a rule keeps for his ✏️ (`keptForHim`). */
+  question: string | null;
 }
 
 /** The holder's card line of the run's last answered `calc_price` call (SPEC-P2-v2 §2.2) — null when it made none. */
@@ -2585,6 +2652,9 @@ export function settleCalcPrices(memory: PolicyMemory, c: Pick<ComposeReply, 're
 /** The card's line on a redraft his answer could not make a reply of (a forcing rule asked him again). */
 export const ANSWER_STILL_HIS =
   '✍️ Javob olindi, lekin bu savolni AI o‘zi yozmaydi (temir yo‘l narxi yoki avia manzili) — «✏️ O‘zgartirish» bilan mijozga yozing.';
+
+/** The question he answered is itself one a rule keeps for his own ✏️ words: the flight's address, or rail's price. */
+const keptForHim = (question: string | null): boolean => question !== null && (asksAviaAddress(question) || mentionsRail([question]));
 
 /**
  * A run the OWNER's side starts — a VED hand-back's question for the customer
@@ -2651,6 +2721,8 @@ export async function runOwnerTriggered(
       text: string;
       /** Who answered (`agent_cases.answered_by`) — as `OwnerAnswerInput.by`. */
       by?: string | null;
+      /** …and what he was asked — as `OwnerAnswerInput.question`. */
+      question: string | null;
     } | null;
   },
   deps: RunDeps = {},
@@ -2755,6 +2827,7 @@ export async function runOwnerTriggered(
       // An owner-started run asks nobody (stage 1b P2): it carries an answer, a lesson or a VED price of a person's —
       // its tools, its schema and its head are today's.
       ask: null,
+      waiting: null,
     });
     settle = {
       inputTokens: loop.usage.inputTokens,
@@ -2767,17 +2840,21 @@ export async function runOwnerTriggered(
     // The step this run named goes on the chat's record (stage 1b P2) — its goal and claims are the inbound runs'.
     await rememberRun(ctx, loop.compose, runId, t);
     // «Botmisiz?» answered by code on this path too (his 1 b) — before the empty-reply test and the policy — and the
-    // turn put together the same way (stage 1b P1). The flight's address, still not given, stays on a lesson's rewrite
-    // and a hand-back's card as on an inbound reply — never on a reply that CARRIES a person's answer or the VED's price
-    // (or a rewrite of one): it is what the customer is waiting for, and the question lives on in the chat for the next.
+    // turn put together the same way (stage 1b P1). The flight's address, still not given, is marked on every reply as on
+    // an inbound one, and holds none that CARRIES a person's answer or the VED's price (or a rewrite of one): it is what
+    // the customer is waiting for, and the question lives on in the chat.
     const carries = Boolean(input.answer || input.caseAnswer || input.caseRelay || input.calcAnswer);
-    const drafted = withTurn(
-      withStandingAvia(
-        withBotAnswer(withAviaRule(withRailRule(loop.compose, ctx), loop, ctx, act), ctx),
-        carries ? { history: ctx.history, record: null } : ctx,
-      ),
-      loop.turnParts,
-    );
+    // …and neither does the avia rule hold HIS answer to another question (third check, R3): it reads the whole chat — a
+    // flight's, where the customer has asked for the address — and turned an answer about payment into a question for
+    // the address that he had not been asked. The guard after the policy still stops a reply that states one, and the
+    // rule itself a reply in which the model sends the cargo to a warehouse of its own naming (`addsHandOver`).
+    const railed = withRailRule(loop.compose, ctx);
+    const answeredQuestion = input.answer?.question ?? input.caseAnswer?.question ?? null;
+    const hisAnswer = Boolean(input.answer || input.caseAnswer || input.caseRelay);
+    const hisWords = [answeredQuestion, input.answer?.text, input.caseAnswer?.text].filter(Boolean).join('\n');
+    const asHeSaid = hisAnswer && !keptForHim(answeredQuestion) && !addsHandOver(railed, hisWords);
+    const ruled = asHeSaid ? railed : withAviaRule(railed, loop, ctx, act);
+    const drafted = withTurn(withStandingAvia(withBotAnswer(ruled, ctx), ctx, { carries }), loop.turnParts);
     if (!drafted.replyNeeded && !drafted.needsOwner) {
       settle = { ...settle, outcome: 'no_reply', error: null };
       return { outcome: 'no_reply' };
@@ -2802,8 +2879,9 @@ export async function runOwnerTriggered(
       noteCodes.push('rail');
     }
     // A forcing rule turned his answer's redraft back into a question (§2.2): said on the card, never a loop. The same
-    // for his answer to the AI's question (stage 1b P2): the rail's price and the flight's address stay his ✏️.
-    if ((answer || caseAnswer) && c.forcedQuestion) {
+    // for his answer to the AI's question (stage 1b P2): the rail's price and the flight's address stay his ✏️. Only of
+    // the question he ANSWERED (third check, R3): a rule that held the reply for another one has its own words on the card.
+    if ((answer || caseAnswer) && c.forcedQuestion && keptForHim(answeredQuestion)) {
       notes.push(ANSWER_STILL_HIS);
       noteCodes.push('answer_still_his');
     }
@@ -2896,6 +2974,7 @@ export async function runOwnerTriggered(
       loop.tools,
       now,
     );
+    if (written.kind === 'written' && c.aviaWaits) await remindAviaWaits(ctx, { question: c.aviaWaits.question, since: new Date(c.aviaWaits.since) }, now());
     const stood = written.kind === 'written' ? null : written.kind;
     // A VED answer's price held behind another live reply gives its source key back (fix pass 5): the price is re-queued
     // until that reply is decided, under the same key — still one draft per standing anchor. The bill stays on the row.

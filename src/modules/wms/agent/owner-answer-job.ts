@@ -139,6 +139,7 @@ export async function handleOwnerAnswer(job: AgentOwnerAnswerJob, deps: OwnerAns
       messageId: job.messageId,
       text: answer.text,
       by: answer.by ?? null,
+      question: q.ownerQuestion,
     },
   };
   const out: RunResult = await runOwnerTriggered(input, deps).catch((err: unknown): RunResult => {

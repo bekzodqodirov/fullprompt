@@ -257,6 +257,8 @@ describe('the wiring — offered beside ask_owner, read by the model alone', () 
     // DELIBERATE EDIT (review ENG-1): the run reads one thing more — the flight's address still waiting for a person
     // (`ctx.record?.avia`), which is a question a RULE put on a card, never a word the customer said. The claims stay
     // where they were: the run hands the record to its writer and opens none of it.
+    // DELIBERATE EDIT (third check, D1): the avia rule reads the same question once more — which line of the customer's it
+    // has been put to a person on, so that line does not hold every later reply.
     for (const file of ['policy.ts', 'numbers.ts', 'digits.ts', 'tools.ts', 'policy-input.ts', 'auto-gate.ts', 'auto-money.ts']) {
       const src = readFileSync(`src/modules/wms/agent/${file}`, 'utf8');
       expect(src, file).not.toMatch(/\bctx\.record\b|\.record\?\.|from '\.\/record'/u);
@@ -266,6 +268,6 @@ describe('the wiring — offered beside ask_owner, read by the model alone', () 
     const memory = run.slice(start, run.indexOf('\n}\n', start));
     expect(memory.length, 're-anchor: memoryFor').toBeGreaterThan(500);
     expect(memory).not.toMatch(/\.record\b/u);
-    expect(run.match(/\bctx\.record\b(?:\?\.\w+)?/gu)?.sort()).toEqual(['ctx.record', 'ctx.record', 'ctx.record?.avia']);
+    expect(run.match(/\bctx\.record\b(?:\?\.\w+)?/gu)?.sort()).toEqual(['ctx.record', 'ctx.record', 'ctx.record?.avia', 'ctx.record?.avia']);
   });
 });

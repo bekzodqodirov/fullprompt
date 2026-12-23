@@ -7097,6 +7097,7 @@
       "price_hidden": "The price in this reply is hidden from you — you cannot change the text, only ✅ or ❌. «(narx — suhbatda)» cannot go into a text.",
       "held_by_other": "A colleague has this reply open (✏️ or ✍️) — wait until they finish. If it is urgent: «🙋 I take this chat».",
       "colleague_words": "The card already holds text written by {name} — yours was not saved. Read that text first. If yours should go instead: close the box, press «✏️ Edit text» again and save once more — what you wrote stays in the box.",
+      "being_read": "The customer has just written — the AI is reading it. Press again in a minute.",
       "ai_price_sent": "The AI's price has already reached the customer — send yours? Type it once more.",
       "bad_open_limit": "Invalid limit — a whole number 1 to 200.",
       "designation_unknown_topic": "No such topic — reload the page.",

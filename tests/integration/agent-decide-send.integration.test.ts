@@ -309,9 +309,10 @@ describe('what the chat did since the draft (S4)', () => {
     expect(await decideDraft(actor(), stickered, 'send', {}, ctx())).toMatchObject({ ok: true, status: 'approved' });
 
     await clearChat();
-    const asked = await inbound();
+    const asked = await inbound({ sentAt: new Date(Date.now() - 8 * 60_000) });
     const draftId = await pendingDraft(asked.tgId);
-    const photo = await inbound({ body: null, hasMedia: true, sentAt: new Date(Date.now() - 30_000) });
+    // Six minutes ago: past the wait for a run that reads it (third check, R1).
+    const photo = await inbound({ body: null, hasMedia: true, sentAt: new Date(Date.now() - 6 * 60_000) });
     const [file] = await db
       .insert(attachments)
       .values({
@@ -326,6 +327,11 @@ describe('what the chat did since the draft (S4)', () => {
       })
       .returning({ id: attachments.id });
     madeFiles.push(file!.id);
+    // A photo sent this minute is still being read: the ✅ decides nothing, and nothing on the reply changes.
+    const sentAt = async (ms: number) => void (await db.update(tgMessages).set({ sentAt: new Date(Date.now() - ms) }).where(eq(tgMessages.id, photo.rowId)));
+    await sentAt(30_000);
+    expect(await decideDraft(actor(), draftId, 'send', {}, ctx())).toEqual({ ok: false, code: 'being_read' });
+    await sentAt(6 * 60_000);
     expect(await decideDraft(actor(), draftId, 'send', {}, ctx())).toMatchObject({ ok: false, code: 'superseded' });
     expect(await outboxOf(draftId)).toBeNull();
   });

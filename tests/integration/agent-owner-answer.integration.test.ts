@@ -238,12 +238,12 @@ async function shownAt(draftId: string, at: Date) {
 }
 
 /** The AI's question to him: the customer asked, the model did not know and asked HIM (`needs_owner`). */
-async function question(ask = `Salom, suyuq atir ham olib kelasizlarmi ${TAG}?`) {
+async function question(ask = `Salom, suyuq atir ham olib kelasizlarmi ${TAG}?`, toHim = 'Suyuqlik olamizmi?') {
   const anchor = await inbound(ask);
   const out = await handleInbound(
     { managerUserId: ownerId, peerId: String(PEER), anchorTgMessageId: String(anchor), origin: 'live' },
     {
-      callModel: scripted([compose('Aniqlab aytaman.', { needs_owner: true, owner_question: 'Suyuqlik olamizmi?', category: 'other' })]),
+      callModel: scripted([compose('Aniqlab aytaman.', { needs_owner: true, owner_question: toHim, category: 'other' })]),
       now: () => T0,
     },
   );
@@ -1228,7 +1228,7 @@ describe('the redraft from his answer (spec §2.2)', () => {
     expect(out).toMatchObject({ outcome: 'draft' });
   });
 
-  it('a redraft a forcing rule turns back into a question (the customer asked for rail meanwhile): ✏️ only, and said — never a loop', async () => {
+  it('a redraft a forcing rule turns back into a question (the customer asked for rail meanwhile): ✏️ only — never a loop', async () => {
     const q = await question();
     await agentPress(ownerId, 'j', q.id, undefined);
     await inbound(`Temir yo'l bilan qancha bo'ladi ${TAG}?`);
@@ -1240,12 +1240,26 @@ describe('the redraft from his answer (spec §2.2)', () => {
     const r = await draftOf((out as { draftId: string }).draftId);
     expect(r.needsOwner).toBe(true);
     expect(r.policy).toMatchObject({ forcedQuestion: 'rail' });
-    expect((r.policy as { notes: string[] }).notes).toContain(ANSWER_STILL_HIS);
+    // His answer was to ANOTHER question, and it is in the reply: the card asks him for rail's price in the rule's own
+    // words, and never that the AI will not write what he answered (third check, R3).
+    expect((r.policy as { notes: string[] }).notes).not.toContain(ANSWER_STILL_HIS);
+    expect(r.proposedBody).toContain('suyuq yuk olmaymiz');
+    expect(r.ownerQuestion).toMatch(/temir yo/iu);
     const [card] = await cardRows(r.id);
     expect((card!.payload as { ask?: unknown }).ask).toBe(false);
     expect((await verdictOf(r.id))!.eligible).toBe(false);
     const press = await agentPress(ownerId, 'j', r.id, undefined);
     expect(press.arm).toBeUndefined();
+  });
+
+  it('…and an answer to the rule’s own question — rail’s price — is told so: the AI does not write it, his ✏️ does', async () => {
+    const q = await question(`Temir yo'l bilan olib kelasizlarmi ${TAG}?`, 'Mijoz poyezdda jo‘natmoqchi, narxi qancha bo‘ladi?');
+    // A card written before the rule left its mark has a ✍️ on it (one from before the deploy that brought the mark).
+    await db.update(agentDrafts).set({ policy: sql`${agentDrafts.policy} - 'forcedQuestion'` }).where(eq(agentDrafts.id, q.id));
+    const out = await redraft(await answered(q.id, 'Ha, olib kelamiz'), `Ha, temir yo'l bilan ham olib kelamiz ${TAG}.`);
+    const r = await draftOf((out as { draftId: string }).draftId);
+    expect(r.policy).toMatchObject({ forcedQuestion: 'rail' });
+    expect((r.policy as { notes: string[] }).notes).toContain(ANSWER_STILL_HIS);
   });
 
   it('a ✅ on the answered card sends the card’s words, never his answer — and the worker then writes nothing', async () => {

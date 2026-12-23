@@ -9,7 +9,7 @@ import { addDays, calendarDaysBetween, tashkentDay, tashkentDayStart } from '../
 import { autoFeedback, mayArmAuto } from './auto-send';
 import { agentToliq1aReady, readAgentConfig, type AgentConfig } from './config';
 import { designated } from './designations';
-import { turnPartSentSql, turnTextSql } from './outbox-parts';
+import { askedLineSql, turnPartSentSql, turnTextSql } from './outbox-parts';
 import { agentPageReaders, agentPageUrl } from './signals';
 import { chatHrefOf, draftsSeenBy, type WebViewer } from './web-page';
 
@@ -267,7 +267,8 @@ export async function sampleView(viewer: WebViewer & { roles: readonly string[] 
         and(
           eq(tgMessages.managerUserId, agentDrafts.managerUserId),
           eq(tgMessages.peerId, agentDrafts.peerId),
-          eq(tgMessages.tgMessageId, agentDrafts.anchorTgMessageId),
+          // The question the reply answered — not the «Xo‘p, kutaman» its anchor moved onto since.
+          sql`${tgMessages.tgMessageId} = coalesce(${askedLineSql(agentDrafts)}, ${agentDrafts.anchorTgMessageId})`,
         ),
       );
   const [today, older, olderCount] = await Promise.all([

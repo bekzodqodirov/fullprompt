@@ -611,7 +611,9 @@ describe('the flight’s address (his 17 c, review REG-1)', () => {
     expect(await outboxOf(d.id)).toEqual([]);
 
     // He thanks us before anybody pressed (the review of the fixes, ENG 1): the new reply takes the old one's place, and
-    // the question with it — the old draft was the only thing that remembered he still waits for the address.
+    // the old draft was the only thing that remembered he still waits for the address. The question used to be put on
+    // this reply, and on every one after it, and each of them waited for a ✅ (third check, R6): it is marked now, and
+    // goes by the ordinary rules.
     const seen: ModelRequest[] = [];
     const at = new Date(T0.getTime() + 180_000);
     const next = await inbound('Xo‘p, rahmat', new Date(at.getTime() + 59_000));
@@ -621,10 +623,10 @@ describe('the flight’s address (his 17 c, review REG-1)', () => {
     );
     if (again.outcome !== 'draft') throw new Error(j(again));
     const d2 = await draftOf(again.draftId);
-    expect(d2).toMatchObject({ status: 'pending', needsOwner: true, ownerQuestion: d.ownerQuestion, proposedBody: `Arzimaydi! ${TAG}` });
-    expect((d2.policy as { forcedQuestion?: string }).forcedQuestion).toBe('avia');
+    expect(d2).toMatchObject({ needsOwner: false, ownerQuestion: null, proposedBody: `Arzimaydi! ${TAG}` });
+    expect(d2.policy).not.toHaveProperty('forcedQuestion');
+    expect(d2.policy).toMatchObject({ aviaWaits: { question: d.ownerQuestion, owed: true } });
     expect((await draftOf(d.id)).status).toBe('superseded');
-    expect(await outboxOf(d2.id)).toEqual([]);
     // The model is told a person writes it — in words that ask nothing of the model.
     const prompt = JSON.stringify(seen[0]);
     expect(prompt).toContain('«Avia: 30 kg, qayerdan: Guangzhou — avia manzilini xodim yozadi.»');
@@ -1117,6 +1119,18 @@ describe('the sentence is owed once — and never after a person has answered', 
       return d;
     }
     const forced = (d: typeof agentDrafts.$inferSelect) => (d.policy as { forcedQuestion?: string }).forcedQuestion ?? null;
+    /** A reply about something else while the address is awaited (third check, D1): nobody is asked on it, and it is marked. */
+    const marked = (d: typeof agentDrafts.$inferSelect, question = STILL) => {
+      expect(d).toMatchObject({ needsOwner: false, ownerQuestion: null });
+      expect(forced(d)).toBeNull();
+      expect(d.policy).toMatchObject({ aviaWaits: { question, owed: true } });
+    };
+    /** …and nothing waits any more: the reply carries no mark either. */
+    const settled = (d: typeof agentDrafts.$inferSelect) => {
+      expect(d).toMatchObject({ needsOwner: false, ownerQuestion: null });
+      expect(forced(d)).toBeNull();
+      expect(d.policy).not.toHaveProperty('aviaWaits');
+    };
     /** A voice note of the customer's, as the listener stores it: the message and its file. */
     async function voiceNote(at: Date): Promise<bigint> {
       msgSeq += 1n;
@@ -1151,29 +1165,28 @@ describe('the sentence is owed once — and never after a person has answered', 
       expect(bodies(), show()).toContain(ADDRESS);
       const at = plus(T0, 5 * MIN);
       const next = await drafted((await writes(WHEN, at, [compose(PAPERS)])).out);
-      expect(next).toMatchObject({ needsOwner: false, ownerQuestion: null });
-      expect(forced(next)).toBeNull();
+      settled(next);
       await pump(plus(at, 1_000), plus(at, 3 * MIN));
       expect(bodies().at(-1), show()).toBe(PAPERS);
     });
 
-    it('…and one whose answer died in the queue is asked again: the customer has no address yet', async () => {
+    it('…and one whose answer died in the queue still stands: the customer has no address yet, and asking again is asked again', async () => {
       const d = await flies(T0);
       await decideDraft(his, d.id, 'edit', {}, { actorId: ownerId });
       await submitOwnText(his, d.id, ADDRESS, { actorId: ownerId });
       await decideDraft(his, d.id, 'send', {}, { actorId: ownerId });
       await db.update(agentOutbox).set({ status: 'cancelled', lastError: 'anchor_superseded' }).where(eq(agentOutbox.draftId, d.id));
-      const next = await drafted((await writes(WHEN, plus(T0, 5 * MIN), [compose(PAPERS)])).out);
-      expect(next).toMatchObject({ status: 'pending', needsOwner: true, ownerQuestion: STILL });
+      marked(await drafted((await writes(WHEN, plus(T0, 5 * MIN), [compose(PAPERS)])).out));
+      const asks2 = await drafted((await writes('Manzilni bering', plus(T0, 9 * MIN), [compose(TAKEN)])).out);
+      expect(asks2).toMatchObject({ status: 'pending', needsOwner: true, ownerQuestion: STILL });
+      expect(forced(asks2)).toBe('avia');
     });
 
     it('a person wrote it by hand in the chat: nobody is asked again', async () => {
       await flies(YESTERDAY);
       await typesByHand(ADDRESS, plus(YESTERDAY, 20 * MIN));
       await retireOnHumanReply(ownerId, PEER, msgSeq);
-      const next = await drafted((await writes(WHEN, T0, [compose(PAPERS)])).out);
-      expect(next).toMatchObject({ needsOwner: false, ownerQuestion: null });
-      expect(forced(next)).toBeNull();
+      settled(await drafted((await writes(WHEN, T0, [compose(PAPERS)])).out));
     });
 
     it('🙋 took the chat: the question went with it', async () => {
@@ -1181,29 +1194,25 @@ describe('the sentence is owed once — and never after a person has answered', 
       await decideDraft(his, d.id, 'human', {}, { actorId: ownerId });
       // The hours the chat was theirs have run out.
       await db.update(agentConversations).set({ humanUntil: plus(T0, -MIN) }).where(eq(agentConversations.peerId, PEER));
-      const next = await drafted((await writes(WHEN, T0, [compose(PAPERS)])).out);
-      expect(next).toMatchObject({ needsOwner: false, ownerQuestion: null });
+      settled(await drafted((await writes(WHEN, T0, [compose(PAPERS)])).out));
     });
 
-    it('❌ on the reply is no answer to the customer: the next one asks for the address still', async () => {
+    it('❌ on the reply is no answer to the customer: the address is awaited still, and the next reply says so on its card', async () => {
       const d = await flies(T0);
       await decideDraft(his, d.id, 'reject', {}, { actorId: ownerId });
-      const next = await drafted((await writes(WHEN, plus(T0, 5 * MIN), [compose(PAPERS)])).out);
-      expect(next).toMatchObject({ status: 'pending', needsOwner: true, ownerQuestion: STILL });
-      expect(forced(next)).toBe('avia');
+      marked(await drafted((await writes(WHEN, plus(T0, 5 * MIN), [compose(PAPERS)])).out));
     });
 
-    it('his own ✏️ answer still in the queue when the customer writes on: the next card asks again — unless he only nudged', async () => {
+    it('his own ✏️ answer still in the queue when the customer writes on: the address is awaited again — unless he only nudged', async () => {
       const d = await flies(T0);
       await decideDraft(his, d.id, 'edit', {}, { actorId: ownerId });
       await submitOwnText(his, d.id, ADDRESS, { actorId: ownerId });
       await decideDraft(his, d.id, 'send', {}, { actorId: ownerId });
       // Before it leaves he nudges: the answer still goes, so nobody is asked for it twice.
       const nudged = await drafted((await writes('??', plus(T0, MIN), [compose(PAPERS)])).out);
-      expect(nudged).toMatchObject({ needsOwner: false, ownerQuestion: null });
+      settled(nudged);
       // Then something of his own: the pump ends the waiting answer, and he would be left with no address at all.
-      const next = await drafted((await writes(WHEN, plus(T0, 2 * MIN), [compose(PAPERS)])).out);
-      expect(next).toMatchObject({ status: 'pending', needsOwner: true, ownerQuestion: STILL });
+      marked(await drafted((await writes(WHEN, plus(T0, 2 * MIN), [compose(PAPERS)])).out));
       await pump(plus(T0, 2 * MIN), plus(T0, 5 * MIN));
       expect(bodies(), show()).not.toContain(ADDRESS);
       expect((await outboxOf(d.id)).map((r) => r.status)).toEqual(['cancelled']);
@@ -1224,7 +1233,7 @@ describe('the sentence is owed once — and never after a person has answered', 
       await onClock(told);
       await pump(plus(told, 1_000), plus(told, 3 * MIN));
       expect(bodies().at(-1), show()).toBe(RELAY);
-      // A voice note: the code writes «send it as text» — with the question on its card, for that line took the card's place.
+      // A voice note: the code writes «send it as text», which takes the card's place — and gives nobody an address.
       const at = plus(told, 5 * MIN);
       const voice = await voiceNote(at);
       const heard = await drafted(
@@ -1233,18 +1242,15 @@ describe('the sentence is owed once — and never after a person has answered', 
           { callModel: scripted([]), now: () => at },
         ),
       );
-      expect(heard.policy).toMatchObject({ system: 'voice', forcedQuestion: 'avia' });
-      expect(heard).toMatchObject({ status: 'pending', needsOwner: true, ownerQuestion: STILL });
-      // A person lets it go as it stands: «write it as text» gives nobody an address.
-      await decideDraft(his, heard.id, 'send', {}, { actorId: ownerId });
-      await onClock(plus(at, MIN));
-      await pump(plus(at, MIN), plus(at, 4 * MIN));
+      expect(heard.policy).toMatchObject({ system: 'voice' });
+      marked(heard);
+      await onClock(at);
+      await pump(plus(at, 1_000), plus(at, 4 * MIN));
       expect(bodies().at(-1), show()).toBe(heard.proposedBody);
-      const after = await drafted((await writes(WHEN, plus(at, 6 * MIN), [compose(PAPERS)])).out);
-      expect(after).toMatchObject({ status: 'pending', needsOwner: true, ownerQuestion: STILL });
+      marked(await drafted((await writes(WHEN, plus(at, 6 * MIN), [compose(PAPERS)])).out));
     });
 
-    it('the VED sends a job back, and the AI’s question to the customer takes the card’s place: the address is asked on it', async () => {
+    it('the VED sends a job back, and the AI’s question to the customer takes the card’s place: it goes, and the address is awaited still', async () => {
       await flies(T0);
       const VOLUME = `Yukingiz necha kub, ayting ${TAG}.`;
       const back = await handleHandBack(
@@ -1252,8 +1258,8 @@ describe('the sentence is owed once — and never after a person has answered', 
         { callModel: scripted([compose(VOLUME)]), now: () => plus(T0, 5 * MIN) },
       );
       const d = await drafted(back);
-      expect(d).toMatchObject({ status: 'pending', proposedBody: VOLUME, needsOwner: true, ownerQuestion: STILL });
-      expect(forced(d)).toBe('avia');
+      expect(d.proposedBody).toBe(VOLUME);
+      marked(d);
     });
 
     it('five lines about one address: the customer is told once that somebody is finding out', async () => {
@@ -1286,15 +1292,16 @@ describe('the sentence is owed once — and never after a person has answered', 
         expect(await chatCases()).toEqual([]);
         await pump(plus(T0, 1_000), plus(T0, 3 * MIN));
         expect(bodies(), show()).toEqual([SENTENCE]);
-        // The customer writes on and the model does not ask again: the card that takes its place asks the same, once.
-        const next = await drafted((await writes(WHEN, plus(T0, 5 * MIN), [compose(PAPERS)])).out);
-        expect(next).toMatchObject({ status: 'pending', needsOwner: true, ownerQuestion: `${WORDS} · ${STILL}` });
+        // The customer writes on about something else and the model does not ask again: the reply goes, and carries the
+        // question whole — the model's words with it, for they may ask more than the address.
+        marked(await drafted((await writes(WHEN, plus(T0, 5 * MIN), [compose(PAPERS)])).out), `${WORDS} · ${STILL}`);
+        await pump(plus(T0, 5 * MIN + 1_000), plus(T0, 8 * MIN));
         // …and when it does ask again, in either way, there is still one question on one card.
         const again = await drafted((await writes('Manzilni kutyapman', plus(T0, 9 * MIN), [ask(WORDS), { name: 'avia_address', input: {} }, compose(TAKEN)])).out);
         expect(again).toMatchObject({ status: 'pending', needsOwner: true, ownerQuestion: `${WORDS} · ${STILL}` });
         expect(await chatCases()).toEqual([]);
         await pump(plus(T0, 9 * MIN), plus(T0, 12 * MIN));
-        expect(bodies(), show()).toEqual([SENTENCE]);
+        expect(bodies(), show()).toEqual([SENTENCE, PAPERS]);
       });
 
       it.each([

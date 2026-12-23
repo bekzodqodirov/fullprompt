@@ -590,6 +590,28 @@ describe('the live head (ban-3)', () => {
       ok: true,
     });
   });
+
+  /*
+   * A reply whose anchor moved over «Xo‘p, kutaman» still answers the line BEFORE it (third check, R1): that line is the
+   * one the head must hold. Asked of the anchor, a «kutaman» the customer took back would throw away the price he waits
+   * for, and a question he deleted would be answered.
+   */
+  it('a reply moved over a line that asked nothing looks for the question it answers, not for that line', () => {
+    const moved = { ...NONE, question: 50n };
+    expect(liveHeadVerdict(head([[51n, false, 'Xo‘p, kutaman'], [50n, false, 'narxi?']]), 51n, isNudge, LIMIT, moved)).toEqual({ ok: true });
+    // «kutaman» deleted, the question stands: the reply goes.
+    expect(liveHeadVerdict(head([[50n, false, 'narxi?'], [49n, true, 'salom']]), 51n, isNudge, LIMIT, moved)).toEqual({ ok: true });
+    // The question deleted, «kutaman» stands: nobody asks it any more.
+    expect(liveHeadVerdict(head([[51n, false, 'Xo‘p, kutaman'], [49n, true, 'salom']]), 51n, isNudge, LIMIT, moved)).toEqual({
+      ok: false,
+      reason: 'anchor_gone',
+    });
+    // What came AFTER the line it rests on still decides as it always did.
+    expect(liveHeadVerdict(head([[52n, false, 'narxi qancha?'], [51n, false, 'Xo‘p, kutaman'], [50n, false, 'narxi?']]), 51n, isNudge, LIMIT, moved)).toEqual({
+      ok: false,
+      reason: 'anchor_superseded',
+    });
+  });
 });
 
 describe('the night (his Q14 ⭐)', () => {

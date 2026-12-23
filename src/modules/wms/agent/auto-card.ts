@@ -69,8 +69,17 @@ export const AUTO_PRESS_WORDS: Record<DecideRefusal, string> = {
   held_by_other: 'karta hamkasbda ochiq',
   // …and a text placed over a colleague's words: only a person's ✏️ or swipe-reply meets it.
   colleague_words: 'kartada hamkasb yozgan matn turibdi',
+  // The machine's press meets it and waits (auto-send `pressOne`): no refused row carries it, and no card says it.
+  being_read: 'mijoz hozirgina yozdi — AI o‘qiyapti',
   empty: 'javob bo‘sh',
 };
+
+/**
+ * The card of a reply made of his ✍️ answer, when the customer wrote on between the question and the answer: the gate
+ * holds it (auto-gate `answer_stale` — his answer may be about what was asked before), and the card of a refused PLAN
+ * draws no reason at all, so he had answered and nobody told him that one more press was wanted (third check, R4).
+ */
+export const ANSWER_STALE_NOTE = 'Mijoz bu orada yana yozdi — ✅ bosing.';
 
 /**
  * A gate code a stored row may carry — today's, one stage 1a retired (its row was written before the deploy), or one a

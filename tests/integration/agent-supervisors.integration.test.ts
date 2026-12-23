@@ -128,6 +128,7 @@ import {
   agentOwnTextAction,
   type AgentActionResult,
 } from '@/modules/wms/agent/web-actions';
+import { ERROR_KEYS } from '@/app/(protected)/suhbatlar/ai/labels';
 import * as webCasesModule from '@/modules/wms/agent/web-cases';
 import { webCases } from '@/modules/wms/agent/web-cases';
 import { AGENT_PAGE } from '@/modules/wms/agent/web-door';
@@ -1792,12 +1793,13 @@ describe('the page: a refusal that ends the card is read on the card (third chec
   };
   const decide = (who: string, id: string, decision: 'send' | 'reject' | 'human', digest: string | null = null) =>
     press(who, id, () => agentDecideAction(id, decision, digest));
-  const writesAgain = async (draft: string) => {
+  /** He writes on — six minutes ago unless said: past the wait for the run that reads the line (third check, R1). */
+  const writesAgain = async (draft: string, agoMs = 6 * 60_000) => {
     const d = await draftRow(draft);
     anchorSeq += 1n;
     await db
       .insert(tgMessages)
-      .values({ clientId: client.seat, managerUserId: ids.seat, peerId: d.peerId, tgMessageId: anchorSeq, direction: 'in', body: 'Alo, necha kunda keladi?', sentAt: new Date() });
+      .values({ clientId: client.seat, managerUserId: ids.seat, peerId: d.peerId, tgMessageId: anchorSeq, direction: 'in', body: 'Alo, necha kunda keladi?', sentAt: new Date(Date.now() - agoMs) });
   };
   /** «❓» — the AI's question about a chat, carded and open. */
   const caseOn = async (): Promise<string> => {
@@ -1827,6 +1829,16 @@ describe('the page: a refusal that ends the card is read on the card (third chec
     expect(out.res.error).toMatch(/^superseded/u);
     expect(out).toMatchObject({ paths: [], now: null });
     expect(await outboxOf(draft)).toEqual([]);
+  });
+
+  it('…and while the AI is still reading that line: the page says so in its own words, and the card stays as it was', async () => {
+    const draft = await draftOn(ids.seat, client.seat);
+    const digest = await digestOf(draft);
+    await writesAgain(draft, 20_000);
+    const out = await decide(ids.boss, draft, 'send', digest);
+    expect(out.res).toEqual({ ok: false, error: 'being_read' });
+    expect(ERROR_KEYS.being_read).toBe('errors.being_read');
+    expect((await draftRow(draft)).status).toBe('pending');
   });
 
   it.each(['send', 'reject', 'human'] as const)('%s on a card a colleague has already closed: the refusal is read on it', async (decision) => {

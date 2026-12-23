@@ -45,25 +45,46 @@ export function holdingLineSql(msg: PgTable | SQL): SQL<boolean> {
 }
 
 /**
- * «We have ANSWERED in this chat since that line» — an answer of ours (last-out `isAnswerOut`, in SQL) newer than
- * `afterTg`: a holding line is not one, nor is the account's Business robot, a line deleted since, the relay of a
- * person's answer to ANOTHER question (`policy.caseRelay`), or the code's own line («ovozli xabarni…», `policy.system`)
- * — each leaves this question where it stood. Asked by the question a rule keeps for a person (rail's price, the
- * flight's address), which lives on drafts and not in a case: has its customer had an answer (holding `forcedLineTold`,
- * record `standingAviaQuestion`)? By Telegram's ids, never by time.
+ * How long a question a RULE keeps for a person (rail's price, the flight's address) goes on standing with no answer:
+ * past it the record asks nobody about it (record `standingAviaQuestion`), and the sentence «javobini shu yerga yozaman»
+ * said for it no longer speaks for a new one (holding `forcedLineTold`). One number, or the two would disagree.
+ */
+export const RULE_QUESTION_DAYS = 7;
+
+/**
+ * «A PERSON of ours has written in this chat since that line» — what alone answers a question a RULE keeps for a person
+ * (third check, D2): a line typed by hand, on the phone or in the CRM, and a person's own words sent through a card
+ * (`final_body`). No reply in the AI's words is one, whoever pressed its ✅ and whatever it said — another question's
+ * relay, the code's own line, a holding line, a talk reply that went by itself: the rules keep the address and rail's
+ * price out of every one of them, so each leaves the question where it stood. Nor is the account's Business robot, or a
+ * line deleted since. Asked by the question's two readers (holding `forcedLineTold`, record `standingAviaQuestion`). By
+ * Telegram's ids, never by time.
  */
 export function answeredSinceSql(chat: { manager: SQL; peer: SQL; afterTg: SQL }): SQL<boolean> {
   return sql<boolean>`EXISTS (SELECT 1 FROM tg_messages an
      WHERE an.manager_user_id = ${chat.manager} AND an.peer_id = ${chat.peer}
        AND an.direction = 'out' AND an.tg_message_id > ${chat.afterTg}
-       AND NOT ${holdingLineSql(sql.raw('an'))}
        AND NOT EXISTS (
          SELECT 1 FROM tg_message_flags af
           WHERE af.message_id = an.id AND (af.deleted_at IS NOT NULL OR af.auto_sent))
        AND NOT EXISTS (
          SELECT 1 FROM agent_outbox ao
           WHERE ao.manager_user_id = an.manager_user_id AND ao.peer_id = an.peer_id AND ao.tg_message_id = an.tg_message_id
-            AND EXISTS (SELECT 1 FROM agent_drafts ad WHERE ad.id = ao.draft_id AND (ad.policy ? 'caseRelay' OR ad.policy ? 'system'))))`;
+            AND NOT EXISTS (SELECT 1 FROM agent_drafts ad WHERE ad.id = ao.draft_id AND ad.final_body IS NOT NULL)))`;
+}
+
+/**
+ * The line whose question a reply answers, once its anchor has MOVED past it over lines that asked nothing (third check,
+ * R1 — waiting-reply `moveWaitingReply`, `DraftPolicyJson.asked`); null while the anchor itself is the question. What
+ * asks «is the question still as it was?» asks it of this line. The two spellings are one rule: digits, or nothing.
+ */
+export function askedLineOf(policy: unknown): bigint | null {
+  const asked = (policy as { asked?: unknown } | null | undefined)?.asked;
+  return typeof asked === 'string' && /^\d+$/.test(asked) ? BigInt(asked) : null;
+}
+/** …in SQL, on the drizzle table or a raw alias of `agent_drafts`. */
+export function askedLineSql(row: PgTable | SQL): SQL<string | null> {
+  return sql<string | null>`(CASE WHEN ${row}.policy ->> 'asked' ~ '^[0-9]+$' THEN (${row}.policy ->> 'asked')::bigint END)`;
 }
 
 /** A stored kind as the code's closed list — anything else (the reserved `file`/`first`, nobody's yet) reads as prose. */
@@ -130,6 +151,28 @@ export const loneHoldingSql: SQL = sql`EXISTS (SELECT 1 FROM agent_drafts s WHER
 /** …and does its sentence speak for ANOTHER question than this one, still waiting for its own answer? Asked of a lone line. */
 const speaksForAnotherSql = (caseId: string): SQL => sql`EXISTS (SELECT 1 FROM agent_cases c
   WHERE c.holding_draft_id = ${agentOutbox}.draft_id AND c.id::text <> ${caseId} AND c.status IN ('open', 'answered'))`;
+
+/** The turn's messages that have not left — its head still queued, the parts parked behind it — less a holding part. */
+const waitingProse = (draftId: string) =>
+  and(eq(agentOutbox.draftId, draftId), inArray(agentOutbox.status, [...OUTBOX_WAITING]), sql`${partKindSql()} <> 'holding'`);
+
+/** …in the customer's order: what of an approved reply he has not had yet (waiting-reply `waitingReplyWords`). */
+export async function waitingPartBodies(draftId: string): Promise<string[]> {
+  const rows = await db.select({ body: agentOutbox.body }).from(agentOutbox).where(waitingProse(draftId)).orderBy(partNoSql(), agentOutbox.id);
+  return rows.map((r) => r.body);
+}
+
+/**
+ * An approved reply that still waits answers up to `line` now — the customer's newest line, READ by a run that found
+ * nothing in it to answer (third check, R1 — waiting-reply `moveWaitingReply`, inside its transaction, under the draft's
+ * lock). The head and the parts parked behind it together, so the turn stays whole. Its holding part does not move:
+ * «javobini shu yerga yozaman» was said about the line before, and the send step ends it there. How many moved; 0 — every
+ * message has left.
+ */
+export async function moveWaitingParts(tx: Tx, draftId: string, line: bigint): Promise<number> {
+  const rows = await tx.update(agentOutbox).set({ answersTgMessageId: line }).where(waitingProse(draftId)).returning({ id: agentOutbox.id });
+  return rows.length;
+}
 
 /**
  * Take back the chat's holding lines that only WAIT (`OUTBOX_WAITING`, written alone) — the write that puts the

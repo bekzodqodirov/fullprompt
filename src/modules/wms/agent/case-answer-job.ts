@@ -15,6 +15,7 @@ import {
   closeRelayedCase,
   expireAnsweredCase,
   expireUnansweredCases,
+  keepAnswerWaiting,
   lostRelays,
   readCase,
   readRelay,
@@ -27,6 +28,7 @@ import {
 } from './cases';
 import { agentEngineReady } from './config';
 import { chatIdentity, identityLabel } from './context';
+import { relayWaitsInChat } from './drafts';
 import { AGENT_LIMITS } from './limits';
 import { MASKED_PRICE, maskMoney } from './numbers';
 import { ANSWER_RUN_STALE_MS, ownerAnswerInstruction } from './owner-answer';
@@ -53,6 +55,9 @@ import type { CardSight } from './speakers';
  * - a refusal that passes by itself (a tg-listen rebuild), or a reply of the chat's own still waiting for him (or one he
  *   is editing) → tried ONCE more after `HAND_BACK_RETRY_S`, the hand-back's precedent; the run gave its source key
  *   back for exactly that (run.ts `giveBack`);
+ * - the card in front of it asks for the flight's address and carries its price, or his own words (drafts
+ *   `relayWaitsInChat`) → the answer comes after that card, however long he takes over it: looked at again every couple of
+ *   minutes with no model paid, inside the week an answer lives;
  * - anything else → the case is his again (`reopenAnsweredCase`: ✍️ and 🙋 back on its card), or, when the AI asked
  *   the same question again meanwhile, it is `cancelled` and the open one carries it — unless a person of ours has
  *   written to the customer since he asked: then the question ends there (`closeAnsweredByHand`), as an open one does.
@@ -186,6 +191,9 @@ async function giveBackAndTell(t: Omit<CaseTell, 'close'>, token: bigint, now: D
   return true;
 }
 
+/** How soon a waiting answer looks again whether the card in front of it has been decided. */
+const BEHIND_CARD_S = 120;
+
 export async function handleCaseAnswer(job: AgentEventJob, deps: CaseAnswerDeps = {}): Promise<RunResult | null> {
   if (job.kind !== 'case_answer' || !isUuidShaped(job.caseId)) return null;
   const c = await readCase(job.caseId.toLowerCase());
@@ -204,6 +212,16 @@ export async function handleCaseAnswer(job: AgentEventJob, deps: CaseAnswerDeps 
   }
   const answer = c.answer;
   const token = c.answerMessageId;
+  const requeue =
+    deps.requeue ??
+    (async (data: AgentEventJob, startAfterS: number) =>
+      (await import('../../platform/jobs/boss')).enqueue(JOB_AGENT_EVENT, data, { startAfter: startAfterS, retryLimit: 0 }));
+  const at = (deps.now ?? (() => new Date()))();
+  if (at.getTime() - c.askedAt.getTime() < AGENT_LIMITS.calcAnswerMaxAgeMs && (await relayWaitsInChat(c)) && (await keepAnswerWaiting(c.id, token, at))) {
+    // Not queued — the net gives the case back in a quarter of an hour, said: never an answer that waits on nothing.
+    await requeue(job, BEHIND_CARD_S).catch((err: unknown) => logger.error({ err, caseId: c.id }, '[agent] waiting case answer not queued again'));
+    return { outcome: 'stood_down', reason: 'other_live' };
+  }
   // Read BEFORE the run: a reopen clears who answered, and the notice must still reach him.
   const answeredBy = c.answeredBy;
   const escalated = c.escalatedAt !== null;
@@ -228,6 +246,7 @@ export async function handleCaseAnswer(job: AgentEventJob, deps: CaseAnswerDeps 
         burstSeenAt: c.burstSeenAt,
         text: answer,
         by: answeredBy,
+        question: c.question,
       },
     },
     deps,
@@ -248,12 +267,7 @@ export async function handleCaseAnswer(job: AgentEventJob, deps: CaseAnswerDeps 
       return out;
     }
     if (worthOneRetry(out) && (job.attempt ?? 0) < 1) {
-      const next: AgentEventJob = { ...job, attempt: (job.attempt ?? 0) + 1 };
-      const send =
-        deps.requeue ??
-        (async (data: AgentEventJob, startAfterS: number) =>
-          (await import('../../platform/jobs/boss')).enqueue(JOB_AGENT_EVENT, data, { startAfter: startAfterS, retryLimit: 0 }));
-      await send(next, HAND_BACK_RETRY_S);
+      await requeue({ ...job, attempt: (job.attempt ?? 0) + 1 }, HAND_BACK_RETRY_S);
       return out;
     }
     const why = caseNoDraftWhy(out, maxAgeMs) ?? 'AI hozir yozolmadi';

@@ -443,15 +443,22 @@ export async function retireOnHumanReply(managerUserId: string, peerId: bigint, 
  * next minute. Its cards are redrawn. Exported for the clock's tests.
  */
 export async function expireStaleDrafts(now: Date = new Date()): Promise<{ id: string }[]> {
-  const expired = await db.execute<{ id: string }>(sql`
+  const expired = await db.execute<{ id: string; manager: string; peer: string; asked: string | null }>(sql`
     UPDATE agent_drafts d SET status = 'expired', updated_at = now()
       FROM tg_messages m
      WHERE d.status IN ('pending', 'editing')
        AND m.manager_user_id = d.manager_user_id AND m.peer_id = d.peer_id AND m.tg_message_id = d.anchor_tg_message_id
        AND m.sent_at < ${now.toISOString()}::timestamptz - ${sql.raw(anchorMaxAgeMsSqlText('d'))} * interval '1 millisecond'
-    RETURNING d.id`);
+    RETURNING d.id, d.manager_user_id::text AS manager, d.peer_id::text AS peer, d.policy ->> 'forcedQuestion' AS asked`);
   for (const r of expired) await refreshCardOf(r.id);
-  return [...expired];
+  // A card that asked him for the flight's address ran out with nobody having given it (third check, D4): the customer
+  // has gone quiet, so no later reply will say it — the pair hear of it here. Dynamic like the sweep's other steps.
+  const flights = expired.filter((r) => r.asked !== null);
+  if (flights.length > 0) {
+    const { remindExpiredAvia } = await import('./avia-waits');
+    await remindExpiredAvia(flights.map((r) => ({ managerUserId: r.manager, peerId: BigInt(r.peer) })), now);
+  }
+  return expired.map((r) => ({ id: r.id }));
 }
 
 export async function agentSweep(

@@ -67,6 +67,7 @@ import {
 } from './hand';
 import { answerTextRefusal, type AnswerContact } from './owner-answer';
 import { isNudge } from './worthy';
+import { lineBeingRead } from './waiting-reply';
 import type { PolicyHit } from './policy';
 import type { ComposedAction, DraftPolicyJson } from './types';
 import { cardTextOf, joinParts, partsOf } from './turn';
@@ -75,7 +76,7 @@ import { editHidesPrice } from './seat-cards';
 import { cardSightFor, maySpeakForSeat } from './speakers';
 import { closeCasesOfTakenChat, readCase, type ClosedCase } from './cases';
 import { refreshCaseCard } from './case-card';
-import { cancelDraftRows, draftsOf, insertTurnRows, mintRandomId, OUTBOX_WAITING, rowPerPart, turnMessages, turnPartSentSql, turnStatusSql, withdrawWaitingLoneLines } from './outbox-parts';
+import { askedLineOf, cancelDraftRows, draftsOf, insertTurnRows, mintRandomId, OUTBOX_WAITING, rowPerPart, turnMessages, turnPartSentSql, turnStatusSql, withdrawWaitingLoneLines } from './outbox-parts';
 
 /**
  * His decision on a draft (spec §17.7) — ONE function for the bot's buttons
@@ -198,6 +199,12 @@ export type DecideRefusal =
    * over them; `wordsBy` names whose they are.
    */
   | 'colleague_words'
+  /**
+   * The customer wrote on a moment ago and the AI is still reading it (third check, R1 — waiting-reply.ts): nothing is
+   * decided yet, by a person's ✅ or by the machine's own press, and nothing on the reply changes. Within a minute or
+   * two the run either leaves the reply standing (the next ✅ sends it) or writes another in its place.
+   */
+  | 'being_read'
   | 'empty';
 
 export type DecideResult =
@@ -291,12 +298,20 @@ async function anchorEditedNow(d: typeof agentDrafts.$inferSelect): Promise<bool
  * a photo from a sticker here.
  */
 async function chatMoved(d: typeof agentDrafts.$inferSelect): Promise<'superseded' | 'taken_over' | 'anchor_edited' | null> {
-  const [anchor] = await db
-    .select({ sentAt: tgMessages.sentAt, editedAt: tgMessages.editedAt })
+  // The anchor, and the line whose question the reply answers when the anchor has moved past it (`moveWaitingReply`):
+  // «5 kub» corrected to «8 kub» after his «Xo‘p, kutaman» is a changed question like any other.
+  const lines = await db
+    .select({ tgMessageId: tgMessages.tgMessageId, editedAt: tgMessages.editedAt })
     .from(tgMessages)
-    .where(and(eq(tgMessages.managerUserId, d.managerUserId), eq(tgMessages.peerId, d.peerId), eq(tgMessages.tgMessageId, d.anchorTgMessageId)));
-  if (!anchor) return 'superseded';
-  if (editedSince(d, anchor.editedAt)) return 'anchor_edited';
+    .where(
+      and(
+        eq(tgMessages.managerUserId, d.managerUserId),
+        eq(tgMessages.peerId, d.peerId),
+        inArray(tgMessages.tgMessageId, [d.anchorTgMessageId, askedLineOf(d.policy) ?? d.anchorTgMessageId]),
+      ),
+    );
+  if (!lines.some((l) => l.tgMessageId === d.anchorTgMessageId)) return 'superseded';
+  if (lines.some((l) => editedSince(d, l.editedAt))) return 'anchor_edited';
   const newer = await db
     .select({
       id: tgMessages.id,
@@ -322,6 +337,19 @@ async function chatMoved(d: typeof agentDrafts.$inferSelect): Promise<'supersede
   if (live.some((m) => m.direction === 'out' && !oursSet.has(String(m.tgMessageId)))) return 'taken_over';
   if (live.some((m) => m.direction === 'in' && asksAnew({ text: m.body ?? '', media: m.kept }, isNudge))) return 'superseded';
   return null;
+}
+
+/**
+ * Is what stands in this reply's way only a line the AI is still READING (third check, R1)? The customer wrote on, and
+ * the run of that line will either leave this reply standing (`moveWaitingReply`) or write another in its place: until
+ * then a press decides nothing — it neither sends a reply that may be out of date nor throws away one that is not.
+ * False where nobody is reading (the AI off, a line past `BEING_READ_MS`) and where something else ended the reply (a
+ * person's own line, an edited question): those presses answer as they always did.
+ */
+async function newerLineBeingRead(d: typeof agentDrafts.$inferSelect, now: Date): Promise<boolean> {
+  const config = await readAgentConfig();
+  if (!agentRunning(config) || config.ownerUserId !== d.managerUserId) return false;
+  return (await lineBeingRead(d, now)) && (await chatMoved(d)) === 'superseded';
 }
 
 /**
@@ -1099,6 +1127,11 @@ export async function decideDraft(
   if (!opts.auto && decision === 'edit' && editHidesPrice(await cardSightFor(actor.id), actor.id, read)) {
     return { ok: false, code: 'price_hidden' };
   }
+  // The customer's newest line is still being read: his ✅ is asked for again in a minute — before anything moves, so the
+  // countdown of a reply that may still go by itself is not stopped by a press that decided nothing.
+  if (!opts.auto && decision === 'send' && read.status === 'pending' && (await newerLineBeingRead(read, new Date()))) {
+    return { ok: false, code: 'being_read' };
+  }
   // His own press on the card is his decision: the machine's waiting press stands down before anything else
   // (a row already being pressed is the draft's compare-and-set's to decide). A stop that found nothing to stop
   // may have lost to the machine's own ✅ committing between the read above and the stop (fix pass C,
@@ -1284,12 +1317,22 @@ export async function decideDraft(
   }
 
   const moved = await chatMoved(d);
+  // A line that landed since the first look, or the machine's own press over one: nobody has read it yet, so nothing is
+  // retired — the machine's press waits for the next sweep (auto-send `pressOne`), a person's for a minute.
+  if (moved === 'superseded' && (await lineBeingRead(d, now))) return { ok: false, code: 'being_read' };
   if (moved) {
     const status = moved === 'taken_over' ? 'taken_over' : 'superseded';
     const [retired] = await db
       .update(agentDrafts)
       .set({ status, updatedAt: new Date() })
-      .where(and(eq(agentDrafts.id, draftId), eq(agentDrafts.status, d.status)))
+      .where(
+        and(
+          eq(agentDrafts.id, draftId),
+          eq(agentDrafts.status, d.status),
+          // …and still tied to the line judged here: a silent run that moved it meanwhile found nothing newer to answer.
+          ...(moved === 'taken_over' ? [] : [eq(agentDrafts.anchorTgMessageId, d.anchorTgMessageId)]),
+        ),
+      )
       .returning({ id: agentDrafts.id });
     if (moved === 'taken_over') {
       await refreshDraftCard(draftId);
@@ -1300,8 +1343,13 @@ export async function decideDraft(
     // card and must not answer «o‘zingiz javob bering» beside the winner's redraft. The approval's own
     // lost compare-and-set below, verbatim: still live is a changed card (his words landed), else gone.
     if (!retired) {
-      const [after] = await db.select({ status: agentDrafts.status }).from(agentDrafts).where(eq(agentDrafts.id, draftId));
-      return { ok: false, code: after?.status === 'pending' || after?.status === 'editing' ? 'stale_card' : 'not_live' };
+      const [after] = await db
+        .select({ status: agentDrafts.status, anchor: agentDrafts.anchorTgMessageId })
+        .from(agentDrafts)
+        .where(eq(agentDrafts.id, draftId));
+      if (after?.status !== 'pending' && after?.status !== 'editing') return { ok: false, code: 'not_live' };
+      // The run read the line between the two: the reply stands on it now, and the next press is asked of that.
+      return { ok: false, code: after.anchor === d.anchorTgMessageId ? 'stale_card' : 'being_read' };
     }
     // «Yangi qoralama tayyorlanadi» only where one is coming (`redraftNewest`); otherwise the press AND
     // the card tell him to answer — and an edit is said as an edit (card-io STALE_WORDS).
@@ -1456,6 +1504,8 @@ export async function decideDraft(
         actions: agentDrafts.actions,
         // Where the parts live (card `digestBody`): a writer that re-split the turn since the read changed the card.
         policy: agentDrafts.policy,
+        // The line it answers up to: a silent run may have moved it since the read (`moveWaitingReply`).
+        anchor: agentDrafts.anchorTgMessageId,
       })
       .from(agentDrafts)
       .where(eq(agentDrafts.id, draftId))
@@ -1489,7 +1539,7 @@ export async function decideDraft(
       peerId: d.peerId,
       clientId: d.clientId,
       leadId: d.clientId ? null : d.leadId,
-      answersTgMessageId: d.anchorTgMessageId,
+      answersTgMessageId: held.anchor,
       queuedBy: actor.id,
       queuedAt: now,
       nextStepAt: sendAt,

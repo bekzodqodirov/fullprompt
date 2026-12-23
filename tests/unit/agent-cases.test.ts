@@ -5,6 +5,8 @@ import {
   foldQuestion,
   questionDedupeKey,
 } from '@/modules/wms/agent/cases';
+import { relayHeldBy, type LiveReplyShape } from '@/modules/wms/agent/drafts';
+import { AVIA_ADDRESS_ORDER } from '@/modules/wms/agent/record-text';
 
 /**
  * The pure half of a CASE (stage 1b §4.2, `agent/cases.ts`): which question may go to a person, and when two runs
@@ -60,5 +62,52 @@ describe('the case key — one open case per question per chat', () => {
     const key = questionDedupeKey('x'.repeat(CASE_QUESTION_MAX));
     expect(key).toMatch(/^q:[0-9a-f]{32}$/u);
     expect(key.length).toBeLessThanOrEqual(200);
+  });
+});
+
+/**
+ * Whose place a relayed answer may take (`relayHeldBy`): the card that only asks for the flight's address was the one
+ * thing standing in a flight's chat, and it turned back every answer of his to another question — twice, and the answer
+ * was dropped (third check, R3).
+ */
+describe('a relayed answer and the live card that asks for the flight’s address', () => {
+  const ASKS = `Avia: 30 kg, qayerdan: Shenzhen — ${AVIA_ADDRESS_ORDER}`;
+  const card = (over: Partial<LiveReplyShape> & { policy?: Record<string, unknown> } = {}): LiveReplyShape => ({
+    kind: 'reply',
+    status: 'pending',
+    policy: { forcedQuestion: 'avia', aviaOwed: true },
+    proposedBody: 'Rahmat, ma’lumotlarni oldik.',
+    finalBody: null,
+    needsOwner: true,
+    ownerQuestion: ASKS,
+    offerId: null,
+    ...over,
+  });
+
+  it('nothing on it but that question: the answer takes its place, and the question lives on elsewhere', () => {
+    expect(relayHeldBy(card())).toBe(false);
+  });
+
+  it('a figure, an offer, his own words, his hand on it: that card is decided first', () => {
+    for (const [why, over] of Object.entries({
+      'the flight’s price': { proposedBody: 'Toshkentgacha avia 30 kg — taxminan $510.' },
+      'the days it takes': { proposedBody: 'Avia 3-5 kun.' },
+      'his 💵': { offerId: '0f1e2d3c-4b5a-4968-8776-655443322110' },
+      'a price card': { kind: 'price' },
+      'his ✏️ words': { finalBody: 'Manzil: Guangzhou, Baiyun, 88-uy' },
+      'his ✏️ in hand': { status: 'editing' },
+      'the VED’s answer on it': { policy: { forcedQuestion: 'avia', calcAnswer: { requestId: 'r' } } },
+      'another answer of his on it': { policy: { forcedQuestion: 'avia', caseRelay: { caseId: 'c', week: false } } },
+    } satisfies Record<string, Partial<LiveReplyShape>>)) {
+      expect(relayHeldBy(card(over)), why).toBe(true);
+    }
+  });
+
+  it('another question joined to it is his to answer on that very card; every other held reply is as it was', () => {
+    expect(relayHeldBy(card({ ownerQuestion: `Temir yo‘l narxini siz ayting. · ${ASKS}` }))).toBe(true);
+    expect(relayHeldBy(card({ policy: { forcedQuestion: 'rail' }, ownerQuestion: 'Temir yo‘l narxini siz ayting.' }))).toBe(true);
+    expect(relayHeldBy(card({ policy: {}, ownerQuestion: 'Shanba ishlaysizmi?' }))).toBe(true);
+    // An ordinary reply that asks nobody anything gives way, as before.
+    expect(relayHeldBy(card({ policy: {}, needsOwner: false, ownerQuestion: null }))).toBe(false);
   });
 });

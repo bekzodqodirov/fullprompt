@@ -171,6 +171,11 @@ export interface CardInput {
   /** Human lines for what ✅ will also do. */
   actions: readonly string[];
   ownerQuestion: string | null;
+  /**
+   * A question of this chat's that THIS reply is not about and no card asks any more (third check, D4 — the flight's
+   * address, `DraftPolicyJson.aviaWaits`): the line that keeps it in front of whoever opens the card.
+   */
+  standing?: string | null;
   lastOut: string | null;
   /** The customer's recent lines, oldest first — the ONLY clippable part. */
   customerLines: readonly string[];
@@ -196,6 +201,7 @@ export function agentCardText(c: CardInput): string {
   }
   for (const w of c.warnings) fixed.push(`⚠️ ${hitWords(w)}`);
   if (c.ownerQuestion) fixed.push(`❓ Sizdan savol: ${c.ownerQuestion}`);
+  if (c.standing) fixed.push(`📍 ${c.standing}`);
   for (const a of c.actions) fixed.push(`➕ ${a}`);
   fixed.push('', '✉️ Javob:', c.reply.trim() === '' ? '—' : c.reply.trim());
   if (c.gloss && c.gloss.trim() !== '') fixed.push('', `🇺🇿 Tarjima: ${c.gloss.trim()}`);

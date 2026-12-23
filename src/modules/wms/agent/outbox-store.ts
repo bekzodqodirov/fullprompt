@@ -11,6 +11,7 @@ import { anchorMaxAgeMsFor, ownerStartedDraft } from './anchor-clock';
 import { agentEngineReady, agentRunning, readAgentConfig } from './config';
 import { AGENT_LIMITS, dailySendCeiling, partReleaseDelayMs, sendJitterMs } from './limits';
 import {
+  askedLineSql,
   cancelLaterParts,
   draftsOf,
   olderReplyWaitsSql,
@@ -155,6 +156,8 @@ export function keptFileSql(messageId: SQL): SQL<boolean> {
 type ChatFactsRow = {
   anchor_sent_ms: number | null;
   anchor_deleted: boolean;
+  /** The line the reply answers when its anchor moved past it (`DraftPolicyJson.asked`), if it is still stored. */
+  question_id: string | null;
   anchor_edited: boolean;
   human_replied: boolean;
   /** The row's draft — its kind and its marks, for the anchor clock and the live head's forgiveness (K1, K2). */
@@ -266,8 +269,12 @@ async function chatFacts(row: AgentOutboxRow, now: Date): Promise<ChatFactsRow> 
   const rows = await db.execute<ChatFactsRow>(sql`
     SELECT
       ${msOf(sql`a.sent_at`)} AS anchor_sent_ms,
-      (f.deleted_at IS NOT NULL) AS anchor_deleted,
-      (a.edited_at IS NOT NULL AND (d.anchor_edited_at IS NULL OR a.edited_at > d.anchor_edited_at)) AS anchor_edited,
+      -- A reply whose anchor moved over lines that asked nothing (waiting-reply moveWaitingReply) still answers the line
+      -- before them: THAT question withdrawn or changed ends it, and a «Xo'p, kutaman» taken back ends nothing.
+      CASE WHEN aq.id IS NULL THEN f.deleted_at IS NOT NULL ELSE aqf.deleted_at IS NOT NULL END AS anchor_deleted,
+      (greatest(a.edited_at, aq.edited_at) IS NOT NULL
+        AND (d.anchor_edited_at IS NULL OR greatest(a.edited_at, aq.edited_at) > d.anchor_edited_at)) AS anchor_edited,
+      aq.tg_message_id::text AS question_id,
       (EXISTS (
         SELECT 1 FROM tg_messages o
          WHERE o.manager_user_id = ${m} AND o.peer_id = ${p}
@@ -349,6 +356,10 @@ async function chatFacts(row: AgentOutboxRow, now: Date): Promise<ChatFactsRow> 
       ON a.manager_user_id = ${m} AND a.peer_id = ${p} AND a.tg_message_id = ${anchor}
     LEFT JOIN tg_message_flags f ON f.message_id = a.id
     LEFT JOIN agent_drafts d ON d.id = ${row.draftId}::uuid
+    LEFT JOIN tg_messages aq
+      ON aq.manager_user_id = ${m} AND aq.peer_id = ${p}
+     AND aq.tg_message_id = ${askedLineSql(sql.raw('d'))}
+    LEFT JOIN tg_message_flags aqf ON aqf.message_id = aq.id
     CROSS JOIN LATERAL (
       -- The chat's two count TURNS and leave this row's own turn out; the hour, the day and the account's gap
       -- count every message (stage 1b P1).
@@ -497,6 +508,7 @@ export async function sendFactsFor(row: AgentOutboxRow, now: Date, ctx: StoreCon
     anchorMaxAgeMs: anchorMaxAgeMsFor(clocked),
     forgivenOut,
     ownSent,
+    question: chat.question_id === null ? null : BigInt(chat.question_id),
     anchorDeleted: chat.anchor_deleted,
     anchorEditedSinceDraft: chat.anchor_edited,
     humanReplied: chat.human_replied,

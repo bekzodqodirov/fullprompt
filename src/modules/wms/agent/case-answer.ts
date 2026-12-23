@@ -74,7 +74,8 @@ export async function storeCaseAnswer(
   ctx: AuditContext,
   now: Date = new Date(),
 ): Promise<
-  { ok: true; managerUserId: string } | { ok: false; code: CaseAnswerRefusal; contact?: AnswerContact; status?: CaseStatus }
+  | { ok: true; managerUserId: string; peerId: bigint }
+  | { ok: false; code: CaseAnswerRefusal; contact?: AnswerContact; status?: CaseStatus }
 > {
   const body = text.trim();
   if (!body) return { ok: false, code: 'empty' };
@@ -114,5 +115,5 @@ export async function storeCaseAnswer(
   const job: AgentEventJob = { kind: 'case_answer', managerUserId: row.managerUserId, peerId: String(row.peerId), caseId: id, token: String(token) };
   // retryLimit 0: a re-delivered model call is a second bill; the run's source key keeps one answer one draft.
   await enqueue(JOB_AGENT_EVENT, job, { retryLimit: 0 }).catch((err: unknown) => logger.error({ err, caseId: id }, '[agent] case answer not queued'));
-  return { ok: true, managerUserId: row.managerUserId };
+  return { ok: true, managerUserId: row.managerUserId, peerId: row.peerId };
 }

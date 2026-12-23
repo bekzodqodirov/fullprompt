@@ -7097,6 +7097,7 @@
       "price_hidden": "Bu javobdagi narx sizga ko‘rinmaydi — matnni o‘zgartira olmaysiz, faqat ✅ yoki ❌. «(narx — suhbatda)» matnga qo‘shilmaydi.",
       "held_by_other": "Bu javobni hozir hamkasbingiz ochgan (✏️ yoki ✍️) — u tugatguncha kuting. Shoshilinch bo‘lsa: «🙋 Suhbat meniki».",
       "colleague_words": "Kartada {name} yozgan matn turibdi — sizning matningiz yozilmadi. Avval o‘sha matnni o‘qing. O‘rniga sizniki ketsin desangiz: oynani yoping, «✏️ O‘zgartirish»ni qayta bosing va yana saqlang — yozganingiz oynada turadi.",
+      "being_read": "Mijoz hozirgina yozdi — AI o‘qiyapti, bir daqiqadan keyin yana bosing.",
       "ai_price_sent": "Mijozga AI narxi ketgan — sizning narxingiz yuborilsinmi? Yana bir marta yozing.",
       "bad_open_limit": "Chegara noto‘g‘ri — 1 dan 200 gacha butun son yozing.",
       "designation_unknown_topic": "Bunday mavzu yo‘q — sahifani yangilang.",

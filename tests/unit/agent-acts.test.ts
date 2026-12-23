@@ -9,6 +9,9 @@ import {
   type ActRegistry,
 } from '../../src/modules/wms/agent/acts';
 import { CASE_KINDS, CASE_STATUSES } from '../../src/modules/wms/agent/cases';
+import { stableHead } from '../../src/modules/wms/agent/prompt';
+import { toolSpecsFor } from '../../src/modules/wms/agent/tools';
+import { AVIA_DAYS_DEFAULT } from '../../src/modules/platform/settings/service';
 
 // Stage 1b's kernel (docs/ai-toliq/qurish/STAGE-1B-1C.md §4 K): the act registry, the ONE executor and the rights
 // writer. What can be checked without a database is checked here — the registry's shape, the stored lists against
@@ -207,6 +210,26 @@ function writersOf(table: string, verbs: readonly string[]): string[] {
   const shape = new RegExp(`\\.(?:${verbs.join('|')})\\(\\s*${table}\\b`, 'u');
   return src.filter((f) => shape.test(f.text)).map((f) => f.path).sort();
 }
+
+describe('ask_owner — answer OR ask, never both about one question (third check, R5)', () => {
+  // A model that answered AND asked sent the customer the answer, then «aniqlab, shu yerga yozaman» about what it had
+  // just answered, and his answer to the asked half was a third message saying the first again. Which question a reply
+  // answers is a judgement no code here makes — so the model is told, in the rule and in the tool, in the run that may ask.
+  const head = (askOwner: boolean) =>
+    stableHead({ askOwner, styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 });
+
+  it('the rule says so, and names the one case both are right — another question, asked first', () => {
+    expect(head(true)).toContain('Javobni bilsang — so\'rama, javob ber: bitta savolga ham javob yozib, ham ask_owner chaqirma');
+    expect(head(true)).toContain('ikkalasi kerak bo\'lsa (biri boshqa savol) — avval ask_owner, keyin compose_reply');
+    // The run that may not ask is told of no tool it does not have.
+    expect(head(false)).not.toContain('ask_owner');
+  });
+
+  it('the tool says so where the model chooses it', () => {
+    const spec = toolSpecsFor({ calcPricing: false, aviaDays: AVIA_DAYS_DEFAULT, ask: true }).find((t) => t.name === 'ask_owner');
+    expect(spec?.description).toContain('Javobni bilsang bu vositani chaqirma: bitta savolga ham javob yozib, ham so\'rama.');
+  });
+});
 
 describe('one writer per table (K) — a second writer is a rule restated, the pattern #513 names', () => {
   it('agent_acts and agent_action_rights are written by acts.ts alone', () => {

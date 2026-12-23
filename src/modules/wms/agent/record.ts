@@ -4,7 +4,7 @@ import { agentCases, agentConversationRecord, receipts } from '../../platform/db
 import { logger } from '../../platform/logger';
 import { RELAY_UNREAD } from './cases';
 import { agentEngineReady } from './config';
-import { answeredSinceSql, OUTBOX_TOLD, OUTBOX_WAITING } from './outbox-parts';
+import { answeredSinceSql, OUTBOX_TOLD, OUTBOX_WAITING, RULE_QUESTION_DAYS } from './outbox-parts';
 import {
   aviaPartOf,
   aviaWaitingWords,
@@ -61,29 +61,33 @@ export interface RecordFacts {
  * finding it out. So it is read as a fact of the CHAT: the newest draft of the week that carries the question (its own
  * mark — alone, or joined to rail's), while its customer has had no answer.
  *
- * What answers it: a line of ours newer than the one it stood on (`answeredSinceSql`: a person's by hand, a reply that
- * went), or that very draft approved and gone, by the person who read the question on its card. What does not:
- * - ❌ — it says the REPLY was wrong. He has no address still, and the question goes on the next card, where ✅, ✏️ and
- *   🙋 are each one press away;
- * - an approved reply whose rows all died in the queue, and one still WAITING there (`queuedFor`), which is his answer
- *   only if his newer words let it leave;
- * - the code's own line (`system`: «ovozli xabarni…»), which carried the question on its card and not a word of it in
- *   its text.
+ * What answers it is a PERSON (third check, D2): a line of ours written by hand since the one it stood on, or a person's
+ * own words sent from any card (`answeredSinceSql`). No reply in the AI's words does — the rules keep the address out of
+ * every one, whoever pressed its ✅. And that very draft approved and gone, where nobody but the code had asked for the
+ * address (a flight merely quoted): he read the question on its card, and his ✅ is the end of it. Where the CUSTOMER
+ * asked (`aviaOwed`, D3), the reply under it only promises the address: a bare ✅ sends the promise and the question
+ * stands; his own words over it are the answer. What does not answer it either:
+ * - ❌ — it says the REPLY was wrong. He has no address still;
+ * - an approved reply whose rows all died in the queue, and one still WAITING there (`queuedFor`), which is the end of the
+ *   question only if the customer's newer words let it leave.
  * 🙋 took the chat, and the question went with it.
  *
  * Every status is named in the read: with the date it is the index a chat's newest draft is found by.
  */
 export async function standingAviaQuestion(managerUserId: string, peerId: bigint): Promise<StandingAvia | null> {
-  const [d] = await db.execute<{ question: string | null; asked_at: string; queued_for: string | null }>(sql`
+  // His ✅ on the asking card ends the question when the words under it are his own, or when nobody had asked (D3).
+  const settles = sql`(NOT d.policy ? 'system' AND (d.final_body IS NOT NULL OR NOT d.policy ? 'aviaOwed'))`;
+  const [d] = await db.execute<{ question: string | null; asked_at: string; queued_for: string | null; owed: boolean; anchor: string }>(sql`
     SELECT d.owner_question AS question, coalesce((d.policy ->> 'waitingSince')::timestamptz, d.created_at) AS asked_at,
            (SELECT max(coalesce(w.answers_tg_message_id, d.anchor_tg_message_id))::text FROM agent_outbox w
              WHERE w.draft_id = d.id AND w.status IN (${sql.join(OUTBOX_WAITING.map((s) => sql`${s}`), sql`, `)})
-               AND NOT d.policy ? 'system') AS queued_for
+               AND ${settles}) AS queued_for,
+           (d.policy ? 'aviaOwed') AS owed, d.anchor_tg_message_id::text AS anchor
       FROM agent_drafts d
      WHERE d.id = (
          SELECT dr.id FROM agent_drafts dr
           WHERE dr.status IN ('pending', 'editing', 'approved', 'rejected', 'superseded', 'expired', 'taken_over')
-            AND dr.created_at >= now() - interval '7 days'
+            AND dr.created_at >= now() - make_interval(days => ${RULE_QUESTION_DAYS}::int)
             AND dr.manager_user_id = ${managerUserId}::uuid AND dr.peer_id = ${peerId.toString()}::bigint
             AND (dr.policy ->> 'forcedQuestion' = 'avia'
                  OR (dr.policy ->> 'forcedQuestion' = 'rail' AND dr.owner_question ILIKE '%avia%' AND dr.owner_question ILIKE '%manzil%'))
@@ -92,7 +96,7 @@ export async function standingAviaQuestion(managerUserId: string, peerId: bigint
        AND NOT EXISTS (
          SELECT 1 FROM agent_drafts t
           WHERE t.manager_user_id = d.manager_user_id AND t.peer_id = d.peer_id AND t.status = 'taken_over' AND t.created_at > d.created_at)
-       AND NOT (d.status = 'approved' AND NOT d.policy ? 'system' AND EXISTS (
+       AND NOT (d.status = 'approved' AND ${settles} AND EXISTS (
          SELECT 1 FROM agent_outbox o WHERE o.draft_id = d.id AND o.status IN (${sql.join(OUTBOX_TOLD.map((s) => sql`${s}`), sql`, `)})))
        AND NOT ${answeredSinceSql({
          manager: sql`d.manager_user_id`,
@@ -100,7 +104,13 @@ export async function standingAviaQuestion(managerUserId: string, peerId: bigint
          afterTg: sql`coalesce(d.anchor_tg_message_id, 0)`,
        })}`);
   if (!d?.question) return null;
-  return { question: aviaPartOf(d.question), askedAt: new Date(d.asked_at), queuedFor: d.queued_for === null ? null : BigInt(d.queued_for) };
+  return {
+    question: aviaPartOf(d.question),
+    askedAt: new Date(d.asked_at),
+    queuedFor: d.queued_for === null ? null : BigInt(d.queued_for),
+    owed: d.owed,
+    askedOn: BigInt(d.anchor),
+  };
 }
 
 /**
