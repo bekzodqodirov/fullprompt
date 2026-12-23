@@ -316,3 +316,33 @@ it('what each card offers', () => {
   expect(said('ask', false)).not.toContain('aq:');
 });
 
+
+it('a crowd of old take-overs never stands in front of the chat whose customer waits', async () => {
+  await takenAt1002('topics');
+  // Sixty chats taken earlier that went quiet, and sixty asked about and then taken AGAIN: neither can be asked or
+  // resumed, and either used to fill all fifty places of its step on every minute.
+  const at = (h: number) => new Date(T('10:02').getTime() - h * HOUR);
+  const row = (n: number, taken: Date, asked: Date | null) => ({
+    managerUserId: s.ids.seat,
+    peerId: s.peer + BigInt(1000 + n),
+    takenBy: s.ids.boss,
+    takenAt: taken,
+    until: new Date(taken.getTime() + 24 * HOUR),
+    askedAt: asked,
+  });
+  for (let n = 0; n < 60; n += 1) {
+    await db.insert(agentTakeovers).values(row(n, at(30), null));
+    await db.insert(agentTakeovers).values(row(100 + n, at(60), at(35)));
+    await db.insert(agentTakeovers).values(row(100 + n, at(34), null));
+  }
+  await s.says(T('09:50', 1), `Yakshanba ham ochiqmisiz ${s.tag}?`);
+  await s.passes(T('10:04', 1));
+  const mine = async () => (await ledger()).find((r) => r.peerId === s.peer)!;
+  const asked = await mine();
+  expect(asked.askedAt).not.toBeNull();
+  // Written last in the table, or an unordered LIMIT answers with it by luck and proves nothing.
+  await db.delete(agentTakeovers).where(eq(agentTakeovers.id, asked.id));
+  await db.insert(agentTakeovers).values(asked);
+  await s.passes(T('10:20', 1), { dense: 20 });
+  expect((await mine()).returnedAt).not.toBeNull();
+}, 240_000);
