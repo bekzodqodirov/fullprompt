@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import {
   agentBigCargoAction,
@@ -12,6 +12,7 @@ import {
   agentReadSettingsAction,
   agentLivenessAction,
   agentSampleMarkAction,
+  agentTestCardAction,
   agentTurnPartsAction,
   agentWorkTimeAction,
 } from '@/modules/wms/agent/signal-actions';
@@ -41,11 +42,14 @@ export function DesignationEditor({
   stored,
   candidates,
   max,
+  marks,
 }: {
   topic: string;
   stored: Person[];
   candidates: Person[];
   max: number;
+  /** Drawn on a SAVED person's row: reachability and the test card. A person just added has none until «Saqlash». */
+  marks: Record<string, ReactNode>;
 }) {
   const t = useTranslations('agentAi');
   const { pending, error, note, run } = useAction({ max });
@@ -57,11 +61,13 @@ export function DesignationEditor({
   return (
     <div className="space-y-2" data-testid={`agent-kimga-editor-${topic}`}>
       {list.length > 0 && (
-        <ol className="space-y-1">
+        <ol className="space-y-2" data-testid="agent-kimga-stored">
           {list.map((p, i) => (
             <li key={p.id} className="flex flex-wrap items-center gap-2 text-sm" data-testid="agent-kimga-draft-row">
               <span className="text-xs text-ink-500">{t('kimgaRank', { n: i + 1 })}</span>
-              <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{p.name}</span>
+              <span className="min-w-0 font-semibold [overflow-wrap:anywhere]" data-testid={marks[p.id] ? 'agent-kimga-person' : undefined}>
+                {p.name}
+              </span>
               <span className="ml-auto flex gap-1">
                 {i > 0 && (
                   <button type="button" className="btn-secondary min-h-9 px-2" disabled={pending} onClick={() => move(i)} aria-label={t('kimgaUp')}>
@@ -79,6 +85,11 @@ export function DesignationEditor({
                   ✕
                 </button>
               </span>
+              {marks[p.id] && (
+                <span className="flex basis-full flex-wrap items-center gap-x-2 gap-y-1">
+                  {marks[p.id]}
+                </span>
+              )}
             </li>
           ))}
         </ol>
@@ -128,6 +139,35 @@ export function DesignationEditor({
       )}
       <Feedback error={error} note={note} />
     </div>
+  );
+}
+
+/** «Sinov kartasi»: proves the road to one chosen person before a customer depends on it. */
+export function TestCardButton({ topic, userId }: { topic: string; userId: string }) {
+  const t = useTranslations('agentAi');
+  const { pending, error, run } = useAction();
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  return (
+    <span className="inline-flex max-w-full flex-wrap items-center gap-x-2">
+      <button
+        type="button"
+        className="btn-secondary btn-sm"
+        disabled={pending}
+        onClick={() => {
+          setSentTo(null);
+          run(() => agentTestCardAction(topic, userId), (res) => setSentTo(res.name ?? '—'));
+        }}
+        data-testid="agent-kimga-test"
+      >
+        🔔 {t('testCard')}
+      </button>
+      {sentTo !== null && (
+        <span className="text-xs font-semibold text-good [overflow-wrap:anywhere]" data-testid="agent-kimga-test-sent">
+          {t('testCardSent', { name: sentTo })}
+        </span>
+      )}
+      <Feedback error={error} note={null} />
+    </span>
   );
 }
 
@@ -262,6 +302,8 @@ export function AskForm({
   takeoverAsk,
   sellerPriceDays,
   editable,
+  blocked,
+  empty,
 }: {
   routing: 'pair' | 'topics';
   openCap: number;
@@ -269,6 +311,10 @@ export function AskForm({
   takeoverAsk: boolean;
   sellerPriceDays: number;
   editable: boolean;
+  /** Topics whose chosen people cannot be reached, by name — «topics» is refused while one stands. */
+  blocked: string[];
+  /** Topics nobody is chosen for, by name — their questions go to the pair. */
+  empty: string[];
 }) {
   const t = useTranslations('agentAi');
   const { pending, error, run } = useAction();
@@ -323,6 +369,17 @@ export function AskForm({
         </select>
         <p className="text-xs text-ink-500">{t('askRoutingHint')}</p>
       </div>
+      {/* Said BEFORE the press: the service refuses the first sentence and lets the second one through. */}
+      {values.routing === 'topics' && blocked.length > 0 && (
+        <p className="text-sm font-semibold text-bad [overflow-wrap:anywhere]" data-testid="agent-ask-blocked">
+          ⛔ {t('askBlocked', { topics: blocked.join(', ') })}
+        </p>
+      )}
+      {values.routing === 'topics' && empty.length > 0 && (
+        <p className="text-sm text-warn [overflow-wrap:anywhere]" data-testid="agent-ask-empty">
+          ⚠ {t('askEmpty', { topics: empty.join(', ') })}
+        </p>
+      )}
       {number('openCap', t('askOpenCapLabel'))}
       {number('complaintRemind', t('askComplaintLabel'))}
       {number('sellerPriceDays', t('askSellerDaysLabel'))}

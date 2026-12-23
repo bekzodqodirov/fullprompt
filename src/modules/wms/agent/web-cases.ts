@@ -43,6 +43,8 @@ export interface WebCaseRecord {
 
 export interface WebCase {
   id: string;
+  /** The stored kind — «AI qutisi» files it by this. */
+  kind: string;
   holderName: string;
   status: CaseStatus;
   askedAt: Date;
@@ -56,6 +58,8 @@ export interface WebCase {
   answerable: boolean;
   /** The reader may take the chat («🙋»): a speaker of its account, the case still waiting. */
   takeable: boolean;
+  /** «✅ Shikoyat yopildi»: an open complaint, by a speaker of its account. */
+  closable: boolean;
   record: WebCaseRecord | null;
 }
 
@@ -110,6 +114,7 @@ export async function webCases(viewer: WebViewer): Promise<{ cases: WebCase[]; t
     const rec = recordOf.get(`${facts.managerUserId}:${c.peerId}`);
     return {
       id: c.id,
+      kind: c.kind,
       holderName: holder,
       status: facts.status,
       askedAt: c.askedAt,
@@ -132,6 +137,7 @@ export async function webCases(viewer: WebViewer): Promise<{ cases: WebCase[]; t
       chatHref: chatHrefOf({ clientId: facts.clientId, leadId: facts.leadId }),
       answerable: may && facts.status === 'open' && c.kind === 'question',
       takeable: may && (facts.status === 'open' || facts.status === 'answered'),
+      closable: may && c.kind === 'complaint' && facts.status === 'open',
       record: rec
         ? {
             goal: rec.goal,

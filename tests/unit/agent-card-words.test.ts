@@ -442,7 +442,8 @@ describe('the page draws ✅ by the bot’s rule (C7, C10 a)', () => {
   });
 
   it('the page asks it', () => {
-    expect(readFileSync('src/app/(protected)/suhbatlar/ai/page.tsx', 'utf8')).toContain('canSend={pageDrawsSend(d)}');
+    // The cards moved to a file of their own when «AI qutisi» began drawing them too (stage 3a P6).
+    expect(readFileSync('src/app/(protected)/suhbatlar/ai/cards.tsx', 'utf8')).toContain('canSend={pageDrawsSend(d)}');
   });
 });
 

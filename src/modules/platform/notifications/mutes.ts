@@ -359,6 +359,8 @@ export const UNMUTABLE_TYPES = [
   // (or the alarm audience while he named nobody) — a person he chose who muted it is the silent failure that table
   // exists to end, so the way to stop one is to take the person off the list, never a /profile tick.
   'AgentSignal',
+  // Stage 3a: «Sinov kartasi» — the proof that a chosen person can be reached; muted, it would prove the opposite.
+  'AgentTestCard',
   'AgentMorning',
   'AgentSample',
   'AgentLiveness',

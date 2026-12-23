@@ -284,6 +284,7 @@ export function escapesIntake(text: string): boolean {
     t === '/zametka' ||
     t === HOLAT ||
     t === '/holat' ||
+    t === '/aiquti' ||
     t === TOPSHIRIQ ||
     t === '/topshiriq' ||
     t === MEN_BERGAN ||
@@ -1697,6 +1698,22 @@ export async function holatFor(chatId: bigint): Promise<boolean> {
   if (!actor) return false;
   const { readsOwnerSummary } = await import('../../wms/reports/owner-summary-door');
   return readsOwnerSummary(actor);
+}
+
+/** Is «/aiquti» offered in this chat's menu? wms decides (`hasAgentInbox`); a failed question offers nothing. */
+export async function aiQutiFor(chatId: bigint): Promise<boolean> {
+  const actor = await botActorFor(chatId);
+  if (!actor) return false;
+  const { hasAgentInbox } = await import('../../wms/agent/bot-inbox');
+  return hasAgentInbox(actor);
+}
+
+/** «/aiquti»: what the AI waits for from this person, in his own sight. Null for a chat that is nobody's of ours. */
+export async function aiQutiFromBot(chatId: bigint): Promise<string | null> {
+  const actor = await botActorFor(chatId);
+  if (!actor) return null;
+  const { agentInboxForBot } = await import('../../wms/agent/bot-inbox');
+  return agentInboxForBot(actor);
 }
 
 /**

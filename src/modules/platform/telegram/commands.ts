@@ -1,7 +1,7 @@
 import { logger } from '../logger';
 import { CLIENT_LOCALES, clientLabels, type ClientLocale } from './client-labels';
 import { botCall } from './send';
-import { holatFor } from './staff-bot';
+import { aiQutiFor, holatFor } from './staff-bot';
 
 /**
  * What the bot says about itself — its command menus and its profile.
@@ -31,6 +31,8 @@ export function offerStaffCommands(ctx: { api: CommandsApi }, chatId: number): v
     // door as the «📊 Holat» button (`holatFor`); a failed question offers
     // the ordinary menu rather than none.
     const holat = await holatFor(BigInt(chatId)).catch(() => false);
+    // Stage 3a: whoever the AI asks things of. The command itself answers any member of staff (an empty list is true).
+    const aiQuti = await aiQutiFor(BigInt(chatId)).catch(() => false);
     await ctx.api.setMyCommands(
       [
         { command: 'hodim', description: 'Hodim rejimi' },
@@ -50,6 +52,7 @@ export function offerStaffCommands(ctx: { api: CommandsApi }, chatId: number): v
         { command: 'ai', description: 'AI rastamojka' },
         // 0134: this week's podium and the person's own place.
         { command: 'reyting', description: 'Haftalik reyting' },
+        ...(aiQuti ? [{ command: 'aiquti', description: 'AI mendan nima kutyapti' }] : []),
         ...(holat ? [{ command: 'holat', description: 'Kompaniya holati (kechki xulosa)' }] : []),
       ],
       { scope: { type: 'chat', chat_id: chatId } },

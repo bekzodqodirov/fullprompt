@@ -123,9 +123,10 @@ async function draftsWhere(s: Scope, now: Date): Promise<SQL | undefined> {
   );
 }
 
-const samplesWhere = (s: Scope, day: string) =>
+/** The NEWEST sample drawn by then — the page's own day (`sampleView`): on Saturday Friday's replies still wait there. */
+const samplesWhere = (s: Scope, today: string) =>
   and(
-    eq(agentSamples.day, day),
+    eq(agentSamples.day, sql`(SELECT max(ns.day) FROM agent_samples ns WHERE ns.day <= ${today}::date)`),
     SAMPLE_UNMARKED,
     s.accounts === null ? undefined : inArray(agentSamples.managerUserId, s.accounts),
   );
@@ -216,15 +217,14 @@ export async function inboxFor(
     }
   }
   if (want('tekshiruv') && sampled) {
-    const day = tashkentDay(now);
     const rows = await db
-      .select({ id: agentSamples.draftId, managerUserId: agentSamples.managerUserId, peerId: agentSamples.peerId })
+      .select({ id: agentSamples.draftId, managerUserId: agentSamples.managerUserId, peerId: agentSamples.peerId, day: agentSamples.day })
       .from(agentSamples)
-      .where(samplesWhere(s, day))
+      .where(samplesWhere(s, tashkentDay(now)))
       .orderBy(asc(agentSamples.pos))
       .limit(INBOX_CAP);
-    const drawn = new Date(tashkentDayStart(day).getTime() + SAMPLE_DRAW_MINUTES * 60_000);
-    for (const r of rows) {
+    for (const { day, ...r } of rows) {
+      const drawn = new Date(tashkentDayStart(day).getTime() + SAMPLE_DRAW_MINUTES * 60_000);
       raw.push({ ...r, src: { source: 'sample' }, topic: null, since: drawn, question: null, waitsOn: speakersFor(r.managerUserId, true) });
     }
   }

@@ -39,6 +39,7 @@ const DIRECT_SITES: Readonly<Record<string, { n: number; who: string }>> = {
   'complaint-case.ts': { n: 1, who: 'stage 3a P5: a complaint rung again — `cardRecipients({ escalated: true })`, each copy in its own reader’s sight, on the claim’s transaction' },
   'account-state.ts': { n: 1, who: 'the number’s own trouble: `designated(seat_phone)` and the pair (+ `reserve_phone` once it is closed)' },
   'big-customer.ts': { n: 1, who: 'the colleague the big customer was just handed to: his own message, on the hand-over’s transaction' },
+  'test-card.ts': { n: 1, who: 'stage 3a P6 «Sinov kartasi»: the one stored person the owner pressed it for; it names no customer' },
   'weekly.ts': { n: 1, who: 'the Monday measurement: its designated readers, each in his own money sight' },
   'signals.ts': { n: 1, who: 'a signal (big cargo …): its topic’s designated people' },
 };
