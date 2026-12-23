@@ -42,6 +42,8 @@ type Chat = { managerUserId: string; peerId: bigint };
 
 /** «📞 O‘zim bog‘lanaman» turns the seller's question into a hand-over; its key stays the question's own. */
 const ACT_KEY = /^h:[a-z]+:([0-9a-f-]{36})$/u;
+/** `performAct` stores the arguments beside the chat they were asked in (`{ args, chat }`). */
+const argsOfRow = (input: unknown): HandoverArgs | null => readHandoverArgs((input as { args?: unknown } | null | undefined)?.args);
 const isSellerCase = (c: Pick<Case, 'dedupeKey'>) => !ACT_KEY.test(c.dedupeKey);
 export const handoverKey = (kind: HandoverKind, actId: string) => `h:${kind}:${actId}`;
 
@@ -257,7 +259,7 @@ async function taskWords(c: Case): Promise<{ title: string; note: string }> {
     .from(agentActs)
     .where(and(eq(agentActs.act, 'hand_over'), own ? or(eq(agentActs.id, own), eq(agentActs.caseId, c.id)) : eq(agentActs.caseId, c.id)))
     .orderBy(asc(agentActs.createdAt), asc(agentActs.id));
-  const args = acts.map((a) => readHandoverArgs(a.input)).filter((a): a is HandoverArgs => a !== null);
+  const args = acts.map((a) => argsOfRow(a.input)).filter((a): a is HandoverArgs => a !== null);
   const lines = args.length > 0 ? await citedLines(c, args) : await questionLine(c);
   const cardPhone = args.some((a) => a.cardPhone) ? await cardPhoneOf(identity) : null;
   return { title: handoverTitle(kind, identityLabel(identity)), note: handoverNote({ lines, cardPhone }) };
@@ -313,7 +315,7 @@ async function addToTask(c: Case, actId: string, now: Date): Promise<void> {
   const route = (await openRoutesOf(c.id, db)).find((r) => r.taskId !== null);
   if (!route) return;
   const [act] = await db.select({ input: agentActs.input }).from(agentActs).where(eq(agentActs.id, actId));
-  const args = act ? readHandoverArgs(act.input) : null;
+  const args = act ? argsOfRow(act.input) : null;
   if (!args) return;
   const added = handoverNote({ lines: await citedLines(c, [args]), cardPhone: null })
     .split('\n')
@@ -367,7 +369,7 @@ async function askedHour(c: Case): Promise<boolean> {
   const own = ACT_KEY.exec(c.dedupeKey)?.[1];
   if (!own) return false;
   const [act] = await db.select({ input: agentActs.input }).from(agentActs).where(eq(agentActs.id, own));
-  return readHandoverArgs(act?.input)?.lines.time !== undefined;
+  return argsOfRow(act?.input)?.lines.time !== undefined;
 }
 
 /** The chat's language and the customer's newest line — what a sentence written outside a run stands on. */
