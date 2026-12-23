@@ -7186,7 +7186,9 @@
       "case_contact": "The answer holds an address or a phone — write it to the customer yourself with «The chat is mine».",
       "case_masked": "The answer still holds the «(narx — suhbatda)» mark — write the price itself.",
       "case_answered": "This question is answered already — the AI is writing to the customer.",
-      "case_over": "This question is no longer open."
+      "case_over": "This question is no longer open.",
+      "bad_ownership": "Pick one of the choices.",
+      "bad_big_customer": "Type a whole number — 0 to {max} (m³)."
     },
     "sendNow": "Send now",
     "autoStop": "Stop",
@@ -7384,6 +7386,37 @@
     "aviaDaysHint": "The AI tells customers an air shipment takes this long (not a promise). 1 to {max} days, the first number the smaller.",
     "acts": {
       "askOwner": "Ask the head"
+    },
+    "egalik": {
+      "title": "Whose are the AI’s clients",
+      "subtitle": "KPI, the rating and handing a client to a colleague",
+      "seat": "The AI’s seat: {name}",
+      "noSeat": "The AI’s seat is not chosen yet — the choices below work once it is.",
+      "owed": "Unpaid KPI (closed months): ${usd}",
+      "people": "Choose who receives them",
+      "modeLabel": "A client the AI brought",
+      "mode": {
+        "seller": "The AI counts as an ordinary seller",
+        "company": "The company’s",
+        "handover": "Goes to a colleague after the first cargo"
+      },
+      "modeHint": {
+        "seller": "Its cargo is in the seat’s KPI, rating and congratulations.",
+        "company": "In nobody’s KPI or rating; nobody is paid for it.",
+        "handover": "The first receipt stays the company’s; the client goes to a chosen colleague in turn, and later cargo is in that colleague’s KPI."
+      },
+      "rotaEmpty": "No colleague is chosen to receive clients — for now none will be handed over.",
+      "payLabel": "The AI seat’s KPI",
+      "pay": {
+        "pay": "Paid like any other seller’s",
+        "shown": "Counted and shown, but not paid"
+      },
+      "m3Label": "Big client — from this many m³ a month",
+      "m3Hint": "When a client of the AI’s reaches this in a month, or ships a full truck, you are asked whether to pass them to a colleague. 0 — never asked, at most {max}.",
+      "receiverEmpty": "Nobody is chosen to receive big clients — the question comes, but without the pass button.",
+      "when": "A change applies to unpaid months; paid months stay as they are.",
+      "readOnly": "Only the main administrator can change this.",
+      "open": "Whose are the AI’s clients →"
     }
   },
   "invoys": {

@@ -477,6 +477,11 @@ export default async function AgentPage({ searchParams }: { searchParams: Promis
           owner={owner}
         />
       )}
+      {section === 'sozlamalar' && (
+        <Link href="/suhbatlar/ai/egalik" className="btn-secondary" data-testid="agent-egalik-door">
+          {t('egalik.open')}
+        </Link>
+      )}
     </div>
   );
 }

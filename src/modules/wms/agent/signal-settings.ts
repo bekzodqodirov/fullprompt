@@ -1,6 +1,6 @@
 import { writeAudit, type AuditContext } from '../../platform/audit/service';
 import { db } from '../../platform/db/client';
-import { getSetting, SETTINGS_AUDIT_ID, SETTING_VALIDATORS, setSetting, type SettingKey } from '../../platform/settings/service';
+import { AGENT_OWNERSHIP_MODES, AGENT_SEAT_PAY, getSetting, SETTINGS_AUDIT_ID, SETTING_VALIDATORS, setSetting, type SettingKey } from '../../platform/settings/service';
 import { mayTuneAuto } from './auto-send';
 import { mayGovernAgent, readAgentConfig } from './config';
 
@@ -27,7 +27,9 @@ export type SignalSettingRefusal =
   | 'bad_escalate'
   | 'bad_work_hours'
   | 'bad_work_days'
-  | 'bad_turn_parts';
+  | 'bad_turn_parts'
+  | 'bad_ownership'
+  | 'bad_big_customer';
 
 export class SignalSettingError extends Error {
   constructor(public readonly code: SignalSettingRefusal) {
@@ -74,8 +76,8 @@ export async function setLivenessMinutes(actor: Actor, raw: string, ctx: AuditCo
   return Number(value);
 }
 
-/** Stage 1b's tuning keys — the only keys `writeChanged` writes. */
-type TuneKey = Extract<SettingKey, 'agent_escalate_minutes' | 'agent_work_hours' | 'agent_work_days' | 'agent_turn_max_parts' | 'agent_holding_on'>;
+/** The keys `writeChanged` writes, and no other: stage 1b's tuning, and whose the AI's clients are (stage 5 P5). */
+type TuneKey = Extract<SettingKey, 'agent_escalate_minutes' | 'agent_work_hours' | 'agent_work_days' | 'agent_turn_max_parts' | 'agent_holding_on' | 'agent_won_ownership' | 'agent_big_customer_m3_month' | 'agent_seat_pay'>;
 
 /** The layer's tuning door — its holder or a super_admin (`mayTuneAuto`, the 1a holds' own). */
 async function assertMayTune(actor: Actor): Promise<void> {
@@ -157,4 +159,27 @@ export async function setHoldingOn(actor: Actor, on: boolean, ctx: AuditContext)
     for (const draftId of await withdrawLoneHoldingLines()) await refreshCasesHeldBy(draftId);
   }
   return on === true;
+}
+
+/**
+ * «AI mijozlari kimniki» (`/suhbatlar/ai/egalik`): whose a client the AI won is, from how many cubic metres a month a
+ * client is asked about, and whether the seat's KPI is payable. One save, one audit row holding only what moved. The
+ * door is the seat's own (`mayGovernAgent`): these three decide what people are paid and ranked against.
+ */
+export async function setAgentOwnership(
+  actor: Actor,
+  input: { ownership: string; bigCustomerM3: string; pay: string },
+  ctx: AuditContext,
+): Promise<boolean> {
+  if (!mayGovernAgent(actor)) throw new SignalSettingError('forbidden');
+  const m3 = input.bigCustomerM3.trim();
+  const ownership = AGENT_OWNERSHIP_MODES.find((mode) => mode === input.ownership);
+  const pay = AGENT_SEAT_PAY.find((mode) => mode === input.pay);
+  if (!ownership || !pay) throw new SignalSettingError('bad_ownership');
+  if (!SETTING_VALIDATORS.agent_big_customer_m3_month!(m3)) throw new SignalSettingError('bad_big_customer');
+  return writeChanged(actor, ctx, {
+    agent_won_ownership: ownership,
+    agent_big_customer_m3_month: Number(m3),
+    agent_seat_pay: pay,
+  });
 }

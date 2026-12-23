@@ -7186,7 +7186,9 @@
       "case_contact": "Javobda manzil yoki telefon bor — uni mijozga «Suhbat meniki» bilan o‘zingiz yozing.",
       "case_masked": "Javobda «(narx — suhbatda)» belgisi qoldi — narxning o‘zini yozing.",
       "case_answered": "Bu savolga javob allaqachon olingan — AI mijozga yozmoqda.",
-      "case_over": "Bu savol endi faol emas."
+      "case_over": "Bu savol endi faol emas.",
+      "bad_ownership": "Ro‘yxatdan birini tanlang.",
+      "bad_big_customer": "Butun son yozing — 0 dan {max} gacha (kub)."
     },
     "sendNow": "Hozir yubor",
     "autoStop": "To‘xtat",
@@ -7384,6 +7386,37 @@
     "aviaDaysHint": "AI mijozga avia yuk shu muddatda yetib borishini aytadi (va’da emas). 1 dan {max} gacha kun, birinchi son kichikroq.",
     "acts": {
       "askOwner": "Rahbardan so‘rash"
+    },
+    "egalik": {
+      "title": "AI mijozlari kimniki",
+      "subtitle": "KPI, reyting va mijozni xodimga topshirish",
+      "seat": "AI o‘rni: {name}",
+      "noSeat": "AI o‘rni hali tanlanmagan — quyidagilar u tanlangandan keyin ishlaydi.",
+      "owed": "To‘lanmagan KPI (yopilgan oylar): ${usd}",
+      "people": "Kimlarga topshiriladi — tanlash",
+      "modeLabel": "AI olib kelgan mijoz",
+      "mode": {
+        "seller": "AI oddiy sotuvchidek hisoblanadi",
+        "company": "Kompaniyaniki",
+        "handover": "Birinchi yukdan keyin xodimga o‘tadi"
+      },
+      "modeHint": {
+        "seller": "Yuki AI o‘rnining KPI siga, reytingiga va tabriklariga kiradi.",
+        "company": "Hech kimning KPI siga va reytingiga kirmaydi, xodimlarga to‘lov yo‘q.",
+        "handover": "Birinchi prixod kompaniyaniki bo‘lib qoladi, mijoz navbat bilan tanlangan xodimga beriladi; keyingi yuklari shu xodimning KPI siga yoziladi."
+      },
+      "rotaEmpty": "Topshiriladigan xodimlar tanlanmagan — hozircha mijoz hech kimga o‘tmaydi.",
+      "payLabel": "AI o‘rnining KPI si",
+      "pay": {
+        "pay": "Boshqa sotuvchilardek to‘lanadi",
+        "shown": "Hisoblanadi va ko‘rinadi, lekin to‘lanmaydi"
+      },
+      "m3Label": "Katta mijoz — oyiga shuncha kubdan",
+      "m3Hint": "AI mijozining shu oydagi yuki shunga yetsa yoki butun fura bersa, uni xodimga o‘tkazamizmi deb sizdan so‘raladi. 0 — so‘ralmaydi, ko‘pi {max}.",
+      "receiverEmpty": "Katta mijozni oladigan xodim tanlanmagan — savol keladi, lekin o‘tkazish tugmasi bo‘lmaydi.",
+      "when": "O‘zgarish to‘lanmagan oylarga tegishli; to‘langan oylar o‘zgarmaydi.",
+      "readOnly": "O‘zgartirishni faqat bosh administrator qila oladi.",
+      "open": "AI mijozlari kimniki →"
     }
   },
   "invoys": {

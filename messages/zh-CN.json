@@ -7186,7 +7186,9 @@
       "case_contact": "答案中有地址或电话——请通过「对话归我」亲自发给客户。",
       "case_masked": "答案中仍有「(narx — suhbatda)」标记——请直接写价格。",
       "case_answered": "该问题已有答案——AI 正在回复客户。",
-      "case_over": "该问题已不再有效。"
+      "case_over": "该问题已不再有效。",
+      "bad_ownership": "请选择一个选项。",
+      "bad_big_customer": "请输入整数 — 0 至 {max}（立方米）。"
     },
     "sendNow": "立即发送",
     "autoStop": "暂停",
@@ -7384,6 +7386,37 @@
     "aviaDaysHint": "AI 向客户说明空运的这个时效（不是承诺）。1 至 {max} 天，前一个数较小。",
     "acts": {
       "askOwner": "询问负责人"
+    },
+    "egalik": {
+      "title": "AI 的客户归谁",
+      "subtitle": "KPI、排名以及把客户交给员工",
+      "seat": "AI 的账号：{name}",
+      "noSeat": "尚未选择 AI 的账号，选择后以下设置才会生效。",
+      "owed": "未支付的 KPI（已结月份）：${usd}",
+      "people": "选择接收客户的员工",
+      "modeLabel": "AI 带来的客户",
+      "mode": {
+        "seller": "AI 按普通销售计算",
+        "company": "归公司所有",
+        "handover": "首批货到后交给员工"
+      },
+      "modeHint": {
+        "seller": "其货物计入 AI 账号的 KPI、排名和祝贺。",
+        "company": "不计入任何人的 KPI 和排名，也不支付提成。",
+        "handover": "首次收货归公司，客户按顺序交给选定员工，之后的货物计入该员工的 KPI。"
+      },
+      "rotaEmpty": "尚未选择接收员工，目前不会移交客户。",
+      "payLabel": "AI 账号的 KPI",
+      "pay": {
+        "pay": "与其他销售一样支付",
+        "shown": "计算并显示，但不支付"
+      },
+      "m3Label": "大客户：每月达到多少立方米",
+      "m3Hint": "当 AI 的客户当月货量达到该数或包整车时，会问您是否交给员工。0 表示不询问，最多 {max}。",
+      "receiverEmpty": "尚未选择接收大客户的员工，会收到提问，但没有移交按钮。",
+      "when": "更改适用于未支付的月份，已支付的月份不变。",
+      "readOnly": "只有主管理员可以更改。",
+      "open": "AI 的客户归谁 →"
     }
   },
   "invoys": {
