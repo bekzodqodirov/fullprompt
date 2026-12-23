@@ -173,7 +173,8 @@ describe('the customs question', () => {
     await s.answersCase(c.id, 'Sertifikat kerak, boji 300 dollar bo‘ladi', who(people.till), T('10:05'), says(`Sertifikat kerak ${s.tag}.`));
     const t = await threadOf(calcId);
     expect(t.rows).toHaveLength(2);
-    expect(t.text).not.toMatch(/300/);
+    // The people's names end in the run's clock digits, and those may spell the sum too.
+    expect(t.text.replaceAll(/\d{6}/gu, '')).not.toMatch(/300/);
     expect(t.text).toContain('Sertifikat kerak');
   }, 120_000);
 
