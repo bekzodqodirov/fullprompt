@@ -780,6 +780,9 @@
       "agent_work_days": "Working days as «1-6»: 1 — Monday … 7 — Sunday. A card of a day off goes to the head at once and to the deputy on the next working day; the AI answers customers every day. Changed on /suhbatlar/ai",
       "agent_turn_max_parts": "At most how many messages the AI sends in one reply (the AI’s text, a ready text and the waiting message count together). 1 to 3; 1 — always one message. Changed on /suhbatlar/ai",
       "agent_holding_on": "Waiting message: whether the customer is sent «I’m checking this for you — I’ll write the answer here.» when the AI asks a colleague (only on a work number with «Sends by itself» on; no time is promised). Changed on /suhbatlar/ai",
+      "agent_won_ownership": "Whose client the AI’s client is: seller — the AI counts like any seller; company — the company’s (no KPI, no rating, no payout); handover — the company’s, and after the first receipt the client passes to the chosen colleague. Changed on /suhbatlar/ai/egalik",
+      "agent_big_customer_m3_month": "Big customer: when an AI client’s cargo this month reaches this many cubic metres, you are asked whether to pass them to a colleague; 0 — never asked by volume. 0 to 10000. Changed on /suhbatlar/ai/egalik",
+      "agent_seat_pay": "The AI seat’s KPI: pay — paid like any seller’s; shown — counted and shown, never paid. Changed on /suhbatlar/ai/egalik",
       "upsale_seller_pct": "Percent of the upsale the seller gets (1–100). Changing it recomputes unpaid shares; paid ones are untouched.",
       "upsale_seller_pct_from": "Day the percent starts (YYYY-MM-DD). Offers made before it keep 100%. Empty = every unpaid offer."
     },
@@ -6026,7 +6029,8 @@
       "already_login": "this person already has a login",
       "no_login_row": "this person has no login — an admin first uses «Give a login» under «Administration → Employees»",
       "inactive_person": "the person is inactive — «Reactivate» first",
-      "super_admin_locked": "only a super admin can grant or remove the super admin role"
+      "super_admin_locked": "only a super admin can grant or remove the super admin role",
+      "not_payable": "this is the AI’s seat — its KPI is not paid"
     },
     "table": {
       "title": "KPI table",
@@ -6080,7 +6084,10 @@
     "salaryInactive": "Marked as left — no new salary can be set. If they are back, press «Reactivate» above.",
     "salaryInactiveLogin": "Marked as left — no new salary can be set. If they are back, an admin reactivates them under «Administration → Employees».",
     "ftlLine": "FTL: {m3} m³ · {n} receipts — not in the KPI",
-    "whichCargo": "Which cargo"
+    "whichCargo": "Which cargo",
+    "seat": "🤖 AI seat",
+    "seatShown": "KPI counted: {amount} — the AI’s seat, not paid",
+    "seatCompany": "Cargo the AI brought is the company’s: no KPI, outside the rating"
   },
   "calcSheet": {
     "group": "Group",
@@ -6820,7 +6827,8 @@
     "goalProgress": "🎯 Team goal: {done} / {goal} m³",
     "footnote": "A receipt may be entered back-dated, so the figures can move slightly.",
     "ftlTitle": "FTL — full truck (no points)",
-    "emptyLtl": "Nobody has brought groupage (LTL) cargo yet."
+    "emptyLtl": "Nobody has brought groupage (LTL) cargo yet.",
+    "seat": "🤖 AI (company) — {kub} m³ · {kg} kg · {n} receipts, outside the rating"
   },
   "ftl": {
     "label": "Load type",

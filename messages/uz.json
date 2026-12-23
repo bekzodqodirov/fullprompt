@@ -780,6 +780,9 @@
       "agent_work_days": "Ish kunlari, «1-6» ko‘rinishida: 1 — dushanba … 7 — yakshanba. Dam olish kuni kelgan karta rahbarga darhol boradi, o‘rinbosarga esa keyingi ish kunida; AI mijozlarga har kuni javob beradi. /suhbatlar/ai da o‘zgartiriladi",
       "agent_turn_max_parts": "AI bitta javobda ko‘pi bilan nechta xabar yuboradi (AI matni, tayyor matn va kutish xabari birga sanaladi). 1 dan 3 gacha; 1 — har doim bitta xabar. /suhbatlar/ai da o‘zgartiriladi",
       "agent_holding_on": "Kutish xabari: AI xodimdan so‘raganda mijozga «Savolingizni aniqlashtiryapman — javobini shu yerga yozaman.» o‘zi borsinmi (faqat «O‘zi yuborish» yoqilgan ish raqamida; vaqt va’da qilinmaydi). /suhbatlar/ai da o‘zgartiriladi",
+      "agent_won_ownership": "AI olib kelgan mijoz kimniki: seller — AI oddiy sotuvchidek hisoblanadi; company — kompaniyaniki (KPI, reyting va to‘lovga kirmaydi); handover — kompaniyaniki, birinchi prixoddan keyin mijoz tanlangan xodimga o‘tadi. /suhbatlar/ai/egalik da o‘zgartiriladi",
+      "agent_big_customer_m3_month": "Katta mijoz: AI mijozining shu oydagi yuki shuncha kub yoki ko‘p bo‘lsa, xodimga o‘tkazilsinmi deb so‘raladi; 0 — hajm bo‘yicha so‘ralmaydi. 0 dan 10000 gacha. /suhbatlar/ai/egalik da o‘zgartiriladi",
+      "agent_seat_pay": "AI o‘rnining KPI si: pay — boshqa sotuvchilardek to‘lanadi; shown — hisoblanadi va ko‘rinadi, lekin to‘lanmaydi. /suhbatlar/ai/egalik da o‘zgartiriladi",
       "upsale_seller_pct": "Sotuvchiga upsalening necha foizi beriladi (1–100). O‘zgartirilsa, to‘lanmagan ulushlar yangi foiz bilan hisoblanadi, to‘langanlariga tegilmaydi.",
       "upsale_seller_pct_from": "Foiz qaysi kundan boshlanadi (YYYY-MM-DD). Shu kundan oldin berilgan takliflar 100% bilan qoladi. Bo‘sh — hamma to‘lanmagan takliflarga."
     },
@@ -6026,7 +6029,8 @@
       "already_login": "bu hodim allaqachon tizimga kiradi",
       "no_login_row": "bu hodim tizimga kirmaydi — avval admin «Boshqaruv → Xodimlar»da «Tizimga kirish ochish»ni bosadi",
       "inactive_person": "hodim faol emas — avval «Qayta faollashtirish»",
-      "super_admin_locked": "super admin rolini faqat super admin bera oladi yoki olib tashlay oladi"
+      "super_admin_locked": "super admin rolini faqat super admin bera oladi yoki olib tashlay oladi",
+      "not_payable": "bu AI o‘rni — uning KPI si to‘lanmaydi"
     },
     "table": {
       "title": "KPI jadvali",
@@ -6080,7 +6084,10 @@
     "salaryInactive": "Ishdan ketgan deb belgilangan — yangi oylik kiritilmaydi. Qaytib kelgan bo‘lsa, yuqoridagi «Qayta faollashtirish»ni bosing.",
     "salaryInactiveLogin": "Ishdan ketgan deb belgilangan — yangi oylik kiritilmaydi. Qaytib kelgan bo‘lsa, admin «Boshqaruv → Xodimlar»da uni qayta faollashtiradi.",
     "ftlLine": "FTL: {m3} kub · {n} prixod — KPI’ga kirmaydi",
-    "whichCargo": "Qaysi yuklar"
+    "whichCargo": "Qaysi yuklar",
+    "seat": "🤖 AI o‘rni",
+    "seatShown": "KPI hisoblandi: {amount} — AI o‘rni, to‘lanmaydi",
+    "seatCompany": "AI olib kelgan yuk — kompaniyaniki: KPI yozilmaydi, reytingga kirmaydi"
   },
   "calcSheet": {
     "group": "Guruh",
@@ -6820,7 +6827,8 @@
     "goalProgress": "🎯 Jamoa maqsadi: {done} / {goal} kub",
     "footnote": "Prixod orqa sana bilan kiritilishi mumkin, shuning uchun raqamlar biroz o‘zgarishi mumkin.",
     "ftlTitle": "FTL — butun mashina (ochkosiz)",
-    "emptyLtl": "Hali hech kim sborniy (LTL) yuk olib kelmadi."
+    "emptyLtl": "Hali hech kim sborniy (LTL) yuk olib kelmadi.",
+    "seat": "🤖 AI (kompaniya) — {kub} kub · {kg} kg · {n} prixod, reytingga kirmaydi"
   },
   "ftl": {
     "label": "Yuk turi",

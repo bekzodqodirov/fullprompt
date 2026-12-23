@@ -21,8 +21,9 @@ import {
   type RatingWindow,
   type Standing,
 } from './rating-math';
-import { championHtml, kub, ratingHtml, type FtlLine, type RatingView } from './rating-text';
+import { championHtml, kub, ratingHtml, type FtlLine, type RatingView, type SeatLine } from './rating-text';
 import { KPI_LOAD } from '../ftl/sql';
+import { seatLeftOut } from './seat-mode';
 
 /**
  * The staff group's Saturday rating and the month's champion (0134, the
@@ -60,8 +61,9 @@ async function heroesFor(ids: string[]): Promise<Map<string, Hero>> {
  */
 async function standingsFor(w: { from: Date; to: Date }): Promise<Standing[]> {
   const cargo = await stampedCargo(db, { from: w.from, to: w.to }, { kind: 'all' }, KPI_LOAD);
+  const leftOut = await seatLeftOut();
   return rankStandings(
-    cargo.map((c) => ({
+    cargo.filter((c) => c.sellerId !== leftOut).map((c) => ({
       userId: c.sellerId,
       name: c.sellerName ?? '—',
       m3: c.m3,
@@ -77,10 +79,22 @@ async function standingsFor(w: { from: Date; to: Date }): Promise<Standing[]> {
  */
 async function ftlFor(w: { from: Date; to: Date }): Promise<FtlLine[]> {
   const cargo = await stampedCargo(db, { from: w.from, to: w.to }, { kind: 'all' }, 'ftl');
+  const leftOut = await seatLeftOut();
   return cargo
-    .filter((c) => c.m3 > 0 || c.kg > 0)
+    .filter((c) => c.sellerId !== leftOut && (c.m3 > 0 || c.kg > 0))
     .map((c) => ({ userId: c.sellerId, name: c.sellerName ?? '—', m3: c.m3, kg: c.kg, receipts: c.receipts }))
     .sort((a, b) => b.m3 - a.m3 || b.kg - a.kg || a.name.localeCompare(b.name));
+}
+
+/**
+ * What the AI brought for the COMPANY (his 31 c): its cargo of any mode, named on a line of its own — out of the
+ * ranking, the medals and «Jamoa», the way FTL is. Null while the seat is an ordinary seller, or brought nothing.
+ */
+async function companySeatFor(w: { from: Date; to: Date }): Promise<SeatLine | null> {
+  const leftOut = await seatLeftOut();
+  if (!leftOut) return null;
+  const [mine] = await stampedCargo(db, { from: w.from, to: w.to }, { kind: 'own', userId: leftOut }, 'all');
+  return mine && mine.receipts > 0 ? { m3: mine.m3, kg: mine.kg, receipts: mine.receipts } : null;
 }
 
 /** The weeks the group SAW, newest first — what streaks and records are read from. */
@@ -108,10 +122,12 @@ export async function ratingViewFor(w: RatingWindow, opts: { withHistory: boolea
   standings: Standing[];
 }> {
   const before = previousWindow(w);
-  const [standings, previous, ftl, unstamped, sellers, goal] = await Promise.all([
+  const [standings, previous, ftl, seat, leftOut, unstamped, sellers, goal] = await Promise.all([
     standingsFor(w),
     standingsFor(before),
     ftlFor(w),
+    companySeatFor(w),
+    seatLeftOut(),
     // «Sotuvchisi yozilmagan yuk» is about the missing STAMP, whatever the mode.
     unstampedCargo(db, { from: w.from, to: w.to }, 'all'),
     usersWithRoles(['sales_manager']),
@@ -152,8 +168,9 @@ export async function ratingViewFor(w: RatingWindow, opts: { withHistory: boolea
       m3: unstamped.reduce((t, u) => t + u.m3, 0),
       receipts: unstamped.reduce((t, u) => t + u.receipts, 0),
     },
-    idleSellers: sellers.filter((id) => !brought.has(id)).length,
+    idleSellers: sellers.filter((id) => id !== leftOut && !brought.has(id)).length,
     ftl,
+    seat,
   };
   return { view, standings };
 }
@@ -172,7 +189,7 @@ export async function postWeeklyRating(
   const { view, standings } = await ratingViewFor(w, { withHistory: true });
   const html = ratingHtml(view);
   // `ftl` beside `rows`: what the group saw, and `postedWeeks` reads `rows` alone.
-  const stored = { key: w.key, from: w.from.toISOString(), to: w.to.toISOString(), rows: standings, ftl: view.ftl };
+  const stored = { key: w.key, from: w.from.toISOString(), to: w.to.toISOString(), rows: standings, ftl: view.ftl, seat: view.seat };
   const dedupeKey = `rating:${w.key}`;
   if (await queueGroupPost({ kind: 'rating', dedupeKey, html, standings: stored })) return 'queued';
   if (opts.manual && (await requeueSkippedGroupPost(dedupeKey, html, stored))) return 'requeued';
@@ -189,7 +206,7 @@ export async function postMonthChampion(
   opts: { manual?: boolean } = {},
 ): Promise<'queued' | 'already' | 'requeued'> {
   const month = previousMonth(now);
-  const standings = await standingsFor(monthRange(month));
+  const [standings, seat] = await Promise.all([standingsFor(monthRange(month)), companySeatFor(monthRange(month))]);
   const heroes = await heroesFor(standings.filter((s) => s.rank <= 3).map((s) => s.userId));
   const html = championHtml({
     month,
@@ -199,8 +216,9 @@ export async function postMonthChampion(
       kg: sum(standings, (r) => r.kg),
       receipts: sum(standings, (r) => r.receipts),
     },
+    seat,
   });
-  const stored = { key: month, rows: standings };
+  const stored = { key: month, rows: standings, seat };
   const dedupeKey = `champion:${month}`;
   if (await queueGroupPost({ kind: 'champion', dedupeKey, html, standings: stored })) return 'queued';
   if (opts.manual && (await requeueSkippedGroupPost(dedupeKey, html, stored))) return 'requeued';
@@ -211,17 +229,18 @@ export async function postMonthChampion(
 export async function ratingScreen(now: Date = new Date()): Promise<{
   running: RatingView;
   closed: RatingView;
-  month: { month: string; rows: Standing[]; ftl: FtlLine[] };
+  month: { month: string; rows: Standing[]; ftl: FtlLine[]; seat: SeatLine | null };
 }> {
   const month = tashkentMonth(now);
   const monthWindow = { from: monthRange(month).from, to: now };
-  const [running, closed, monthRows, monthFtl] = await Promise.all([
+  const [running, closed, monthRows, monthFtl, monthSeat] = await Promise.all([
     ratingViewFor(runningWindow(now), { withHistory: false }),
     ratingViewFor(ratingWindowEnding(now), { withHistory: false }),
     standingsFor(monthWindow),
     ftlFor(monthWindow),
+    companySeatFor(monthWindow),
   ]);
-  return { running: running.view, closed: closed.view, month: { month, rows: monthRows, ftl: monthFtl } };
+  return { running: running.view, closed: closed.view, month: { month, rows: monthRows, ftl: monthFtl, seat: monthSeat } };
 }
 
 /**

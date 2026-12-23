@@ -13,6 +13,7 @@ import { lineFor } from './kpi-service';
 import { KPI_LOAD } from '../ftl/sql';
 import { kpiVersions, versionFor } from './kpi-table';
 import { paidM3ByMonth } from './kpi-paid';
+import { seatLeftOut } from './seat-mode';
 import { monthRange } from './month';
 import { staffTemplates, type SalaryState } from './salary';
 
@@ -100,7 +101,8 @@ export async function myMonth(actor: {
   if (salaryUsd !== null) salaryUsd = round2(salaryUsd);
 
   let kpi: MyMonth['kpi'] = null;
-  const cargoLine = cargo[0];
+  // The company's own seat carries no KPI (seat-mode.ts): the panel says what /hodimlar says.
+  const cargoLine = (await seatLeftOut()) === userId ? undefined : cargo[0];
   if (cargoLine) {
     // The paid part is the heavy read (every covering price of every client
     // behind the cargo): budgeted, because /profile is the logout door and a

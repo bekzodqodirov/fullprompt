@@ -1,5 +1,5 @@
 import { b, groupDigits, h, i } from '../../platform/telegram/format';
-import { heroHtml, type Hero } from './celebrate-text';
+import { COMPANY_SEAT_NAME, heroHtml, type Hero } from './celebrate-text';
 import type { Standing } from './rating-math';
 
 /**
@@ -51,6 +51,17 @@ export interface FtlLine {
   receipts: number;
 }
 
+/** The company's own seat (his 31 c): what the AI brought, one line, no rank. */
+export interface SeatLine {
+  m3: number;
+  kg: number;
+  receipts: number;
+}
+
+export function seatLine(seat: SeatLine): string {
+  return h(`${COMPANY_SEAT_NAME} — ${kub(seat.m3)} kub · ${kgText(seat.kg)} kg · ${seat.receipts} prixod`);
+}
+
 export interface RatingView {
   from: Date;
   to: Date;
@@ -64,6 +75,8 @@ export interface RatingView {
   idleSellers: number;
   /** The week's FTL per seller — out of the ranking and the team's kub, named apart. */
   ftl: FtlLine[];
+  /** What the AI brought for the company — out of the ranking and the team, named apart; null when it is a seller. */
+  seat: SeatLine | null;
 }
 
 /** How many FTL lines the post names — the rest is a count. */
@@ -120,6 +133,7 @@ export function ratingHtml(v: RatingView): string {
   }
   const ftl = ftlBlock(v.ftl);
   if (ftl.length > 0) lines.push('', ...ftl, '');
+  if (v.seat) lines.push(seatLine(v.seat));
   for (const s of v.streaks) lines.push(`🔥 ${h(`${s.name} — ${s.weeks} hafta ketma-ket 1-o'rinda!`)}`);
   for (const r of v.records) lines.push(`⭐ ${h(`${r.name} — shaxsiy rekord: ${kub(r.m3)} kub!`)}`);
   if (v.unstamped.receipts > 0) {
@@ -144,6 +158,7 @@ export function championHtml(v: {
   month: string;
   rows: (Standing & { hero: Hero })[];
   team: { m3: number; kg: number; receipts: number };
+  seat: SeatLine | null;
 }): string {
   const lines: string[] = [`👑 ${b(h(`Oy chempioni — ${monthName(v.month)}`))}`, ''];
   const podium = v.rows.filter((r) => r.rank <= 3);
@@ -155,6 +170,7 @@ export function championHtml(v: {
   }
   lines.push('');
   lines.push(`${b('Jamoa oyi:')} ${h(`${kub(v.team.m3)} kub · ${kgText(v.team.kg)} kg · ${v.team.receipts} prixod`)}`);
+  if (v.seat) lines.push(seatLine(v.seat));
   if (podium.length > 0) lines.push('Barakalla! 👏');
   return lines.join('\n');
 }
