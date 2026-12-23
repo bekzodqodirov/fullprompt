@@ -27,6 +27,7 @@ import { KASHGAR_REFUSAL } from './prompt';
 import { customerSources, extractNumbers, factSources, type NumberSource } from './numbers';
 import { warehouseSentencesText } from './policy';
 import { IDENTITY_WORDS, ROUTE_LABELS } from './routing';
+import type { ChatColleague } from './colleague-client';
 import { papersIn, type AgentContext, type MeasureCandidate } from './context';
 import { goodsOf } from './read-sheet';
 import { saidText } from './said';
@@ -106,6 +107,8 @@ export interface AskChat {
   burstSeenAt: Date | null;
   /** Questions go to colleagues by their topic (3a, `agent_routing`): the model is asked to name it. Absent = 1b's. */
   topics?: boolean;
+  /** The customer is one of our sellers' (stage 3a P4, colleague-client `chatColleague`) — asked only with `topics`. */
+  colleague?: ChatColleague | null;
 }
 
 /**
@@ -915,7 +918,17 @@ function belowTruckMinimum(): ToolOutcome {
   };
 }
 
+/**
+ * His seller already gave this customer a price (stage 3a P4): the table's figure beside it would be the company naming
+ * two prices in one week. Asked before anything is measured, so no figure enters the run at all.
+ */
+export const SELLER_PRICED = "Bu mijozga menejeri narx bergan — jadval narxini AYTMA; savolni ask_owner bilan yubor.";
+
+const sellerPriced = (env: ToolEnv): ToolOutcome | null => (env.ask?.colleague?.priced ? { ok: false, text: SELLER_PRICED, sources: [] } : null);
+
 async function yolkira(input: Record<string, unknown>, env: ToolEnv): Promise<ToolOutcome> {
+  const his = sellerPriced(env);
+  if (his) return his;
   const { ctx } = env;
   const refuse = (why: string): ToolOutcome => ({
     ok: false,
@@ -1026,6 +1039,8 @@ async function yolkira(input: Record<string, unknown>, env: ToolEnv): Promise<To
  * refuses an avia reply that states a China address (`avia_address`).
  */
 async function avia(input: Record<string, unknown>, env: ToolEnv): Promise<ToolOutcome> {
+  const his = sellerPriced(env);
+  if (his) return his;
   const { ctx } = env;
   const rate = env.aviaUsdPerKg;
   if (rate === null || !(rate > 0)) {

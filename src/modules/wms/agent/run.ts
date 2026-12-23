@@ -33,6 +33,7 @@ import { chatBlock, runTail, stableHead } from './prompt';
 import { EDIT_ATTEMPT_BASE, JOB_AGENT_INBOUND, nextReadingAttempt, type AgentInboundJob, type AgentReadingEvent } from './queues';
 import { turnBeganAt } from './outbox-parts';
 import { capReached, dayRunCounts } from './today';
+import { chatColleague, withSellerTerms, type ChatColleague } from './colleague-client';
 import { addsALoadIn, ASK_OWNER_TOOL, AVIA_ADDRESS_TOOL, belowTruckMinimumFacts, OPEN_CODE_TOOL, ourChinaPlaces, runTool, toolSpecsFor, TRUCK_SECTIONS, type AskChat, type ChecklistState, type ToolOutcome } from './tools';
 import { calcPricingFor, statedCalcMarks } from './calc-price';
 import { asksAnew } from './send-step';
@@ -352,7 +353,7 @@ export async function runLoop(input: {
   const { ctx } = input;
   const started = input.now().getTime();
   // The record's section beside the head that names it (rule 19): only in the run offered `ask_owner`.
-  const chat = chatBlock(ctx, { calcPricing: input.calcPricing, record: input.ask !== null, waiting: input.waiting });
+  const chat = chatBlock(ctx, { calcPricing: input.calcPricing, record: input.ask !== null, waiting: input.waiting, colleague: input.ask?.colleague ?? null });
   const opening = input.instruction ? `${chat}\n\nVAZIFA: ${input.instruction}` : chat;
   // The chat is the same bytes in every round of this run: cached once, read at a tenth of the price after
   // (#1622 — a hundred messages re-billed per tool round is what would have made the wider window expensive).
@@ -909,7 +910,8 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
             anchorTgMessageId: anchorId,
             burstSeenAt: seen ? new Date(seen) : null,
             // Questions go to colleagues by topic (3a): the model is asked for it only while that is switched on.
-            ...((await askByTopic()) ? { topics: true } : {}),
+            // Whose customer he is (P4) belongs to the same switch: without topics nothing would reach that seller.
+            ...((await askByTopic()) ? { topics: true, colleague: await chatColleague(ctx.identity, ctx.managerUserId, now()) } : {}),
           }
         : null;
     // A tayyor matn calls no model (stage 1a P3): its reply is the code's, its tokens zero, and every step below is the
@@ -952,7 +954,9 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     // (stage 1b P1): the parts fitted into the messages rule 3 allowed, the joined text made from them — and (P2) the
     // holding line the chat's open questions owe, as its last part, when it rides the model's words.
     const composed = withStandingAvia(
-      system ? loop.compose : withBotAnswer(withAviaRule(withRailRule(loop.compose, ctx), loop, ctx, act), ctx),
+      system
+        ? loop.compose
+        : withBotAnswer(withAviaRule(withSellerLine(withRailRule(loop.compose, ctx), loop, ctx, ask?.colleague ?? null), loop, ctx, act), ctx),
       ctx,
     );
     // The questions this run put to a person (stage 1b P2, `ask_owner`): the cases it opened, or found open.
@@ -2352,6 +2356,27 @@ export function withBotAnswer(
       ? [{ ...first, body: merged }, ...rest]
       : [{ kind: 'prose', body: line.text }, first, ...rest];
   return { ...c, replyText: joinParts(parts), parts, glossUz, honestLine: true };
+}
+
+/**
+ * A colleague's customer told the table's price hears who speaks of the terms (stage 3a P4) — at the end of the last
+ * message, said by the code so it is said. Only the manager the CARD names may be named (policy `staff_name` holds any
+ * other of ours), so a customer whose deal alone is a colleague's gets the price with no name beside it.
+ */
+export function withSellerLine(
+  c: ComposeReply,
+  loop: Pick<LoopResult, 'tools'>,
+  ctx: Pick<AgentContext, 'identity'>,
+  colleague: ChatColleague | null,
+): ComposeReply {
+  if (!colleague || colleague.name !== ctx.identity.managerName || !c.replyNeeded || !loop.tools.some((t) => t.ok && t.estimate)) return c;
+  const parts = [...partsOfReply(c)];
+  const last = parts.pop();
+  if (!last) return c;
+  const body = withSellerTerms(last.body, c.language, colleague.name);
+  if (body === last.body) return c;
+  const next = [...parts, { ...last, body }];
+  return { ...c, replyText: joinParts(next), ...(c.parts ? { parts: next } : {}) };
 }
 
 /**

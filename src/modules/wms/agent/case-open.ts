@@ -5,6 +5,7 @@ import { logger } from '../../platform/logger';
 import { burstTexts } from './auto-send';
 import type { ActChat } from './acts';
 import { COMPLAINT_DEDUPE_KEY, openCase, questionDedupeKey, type OpenCaseOutcome } from './cases';
+import { colleagueOf } from './colleague-client';
 import { chatIdentity } from './context';
 import type { AgentTopic } from './designations';
 import { closeColleagueRoutes, openRoutes } from './routes';
@@ -87,7 +88,7 @@ async function planFor(chat: ActChat, asked: AskedQuestion, now: Date): Promise<
         burst: [...burst.map((b) => b.body), ...cited.map((c) => c.body)],
         complaint: asked.label === 'complaint',
         identity,
-        colleagueUserId: null,
+        colleagueUserId: await colleagueOf(identity, chat.managerUserId),
       },
       now,
     ),

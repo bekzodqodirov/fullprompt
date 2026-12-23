@@ -1060,6 +1060,16 @@ function agentButtons(type: string, payload: Record<string, unknown>): BotButton
     if (payload.live !== true) return null;
     // A colleague the question was put to (stage 3a): he answers it or gives it back — the chat is not his to take.
     if (payload.colleague === true) {
+      // His own customer: he may also call him — the case becomes his task (stage 3a P4).
+      if (payload.seller === true) {
+        return [
+          [
+            { text: '✍️ Javob yozish', callback_data: `ag:i:${caseId}` },
+            { text: '📞 O‘zim bog‘lanaman', callback_data: `aq:sc:${caseId}` },
+          ],
+          [{ text: '↪️ Meniki emas', callback_data: `aq:nm:${caseId}` }],
+        ];
+      }
       return [
         [
           { text: '✍️ Javob yozish', callback_data: `ag:i:${caseId}` },

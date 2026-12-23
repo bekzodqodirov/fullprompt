@@ -309,6 +309,8 @@ export type ColleagueEnd =
 
 export interface ColleagueCardInput {
   topic: AgentTopic;
+  /** The reader is this customer's own seller (step 'seller', stage 3a P4). */
+  seller?: boolean;
   label: string;
   question: string;
   /** The customer's lines as THIS reader may read them (`caseTextFor`), oldest first. */
@@ -321,7 +323,8 @@ export interface ColleagueCardInput {
 
 /** Pure: a question on a colleague's phone (§6.3) — no word of what the customer was told, nor of what others wrote him. */
 export function colleagueCardText(c: ColleagueCardInput): string {
-  const head = [`❓ AI sotuvchi so‘rayapti — ${TOPIC_WORDS[c.topic]}`, clipText(c.label.trim() === '' ? '—' : c.label, 60)];
+  const label = clipText(c.label.trim() === '' ? '—' : c.label, 60);
+  const head = c.seller ? [`👤 Mijozingiz AI raqamiga yozdi — ${label}`] : [`❓ AI sotuvchi so‘rayapti — ${TOPIC_WORDS[c.topic]}`, label];
   const end = colleagueEndLine(c.end);
   if (end) head.push(end);
   head.push('', `Savol: ${c.question.trim()}`);
@@ -329,6 +332,8 @@ export function colleagueCardText(c: ColleagueCardInput): string {
   const how =
     c.end !== null
       ? ''
+      : c.seller
+        ? '\n\nJavobni shu xabarga reply qilib yozing — AI mijozga yetkazadi. Yoki «📞 O‘zim bog‘lanaman»ni bosing.'
       : topicSpec(c.topic).mode === 'verbatim'
         ? '\n\nJavobni shu xabarga reply qilib yozing: faqat karta raqami va egasining ismi — mijozga yozganingizdek boradi.'
         : '\n\nJavobni shu xabarga reply qilib yozing. Narx yozmang — narx hisoblash orqali beriladi.';
@@ -670,6 +675,7 @@ async function drawColleagueCard(readerId: string, facts: CaseFacts): Promise<Ca
   return {
     text: colleagueCardText({
       topic: facts.topic,
+      seller: role === 'seller',
       ...seen,
       calcUrl: calcHref ? `${base}${calcHref}` : null,
       end: colleagueEndFor(readerId, facts),
@@ -681,6 +687,8 @@ async function drawColleagueCard(readerId: string, facts: CaseFacts): Promise<Ca
       peerId: String(facts.peerId),
       // `agentButtons`: «✍️ Javob yozish» and «↪️ Meniki emas», never 🙋 — the chat is the pair's to take (judged P2-4).
       colleague: true,
+      // His own customer (step 'seller'): he may take the talk itself — «📞 O‘zim bog‘lanaman» (`aq:sc`).
+      ...(role === 'seller' ? { seller: true } : {}),
       live: facts.status === 'open' && mine?.open === true,
     },
   };

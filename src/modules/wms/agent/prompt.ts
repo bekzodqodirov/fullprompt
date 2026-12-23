@@ -348,11 +348,23 @@ function waitingReplyLines(words: string): string[] {
 }
 
 /**
+ * HAMKASB MIJOZI (stage 3a P4): the customer has a seller of his own. Cargo, addresses and the table's price are served
+ * as to anybody; what is that seller's to decide goes to him — the tools refuse the table's price beside his by
+ * themselves, and this line says why, or the model reads the refusal as «ask for the cube again».
+ */
+export function colleagueLines(priced: boolean): string[] {
+  return [
+    "HAMKASB MIJOZI: bu mijozning o'z menejeri bor. Yuk holati, manzil va jadval narxini ayt; pul, chegirma, qarz, yangi hisoblatish — ask_owner (tizim menejeriga yuboradi).",
+    ...(priced ? ['Menejeri narx bergan — jadval narxini AYTMA.'] : []),
+  ];
+}
+
+/**
  * The chat as the model reads it — this chat only. `calcPricing` (SPEC-P2-v2 §2.3): an answered calculation's line says
  * the price comes from `calc_price`; absent or false, the line is today's, byte for byte. `waiting`: the words of our
  * reply that still waits, only while one does.
  */
-export function chatBlock(ctx: AgentContext, opts: { calcPricing?: boolean; record?: boolean; waiting?: string | null } = {}): string {
+export function chatBlock(ctx: AgentContext, opts: { calcPricing?: boolean; record?: boolean; waiting?: string | null; colleague?: { priced: boolean } | null } = {}): string {
   const id = ctx.identity;
   const who = id.clientId
     ? `Mijoz: ${id.codes.map((c) => c.clientCode).join(', ')}${id.customerName ? ` · ${id.customerName}` : ''}${
@@ -388,6 +400,7 @@ export function chatBlock(ctx: AgentContext, opts: { calcPricing?: boolean; reco
       : [];
   return [
     who,
+    ...(opts.colleague ? colleagueLines(opts.colleague.priced) : []),
     `Suhbat tili (avval): ${ctx.storedLocale ?? "noma'lum"}`,
     `Ochiq hisoblatishlar: ${calcs}`,
     `O'lchovlar (yolkira_estimate uchun havolalar): ${measures}`,
