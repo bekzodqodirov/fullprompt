@@ -375,7 +375,7 @@ Bu raundda migratsiya bor: **0136** — deploydan keyin son **137** bo‘ladi
 
 ## Fayllar darhol yuklanadi (2026-12-22, migratsiyasiz) — tekshiruv tartibi
 
-O‘zining migratsiyasi YO‘Q; pastdagi 0155 va 0156 bilan birga chiqadi, son **157** bo‘ladi. Kod yangilanishi: `curl -s https://gsrwms.uz/api/version` BUGUNGI vaqtni
+O‘zining migratsiyasi YO‘Q; pastdagi 0155, 0156 va «Lenta»ning 0157 migratsiyasi bilan birga chiqadi, son **158** bo‘ladi. Kod yangilanishi: `curl -s https://gsrwms.uz/api/version` BUGUNGI vaqtni
 ko‘rsatishi kerak. **tg-listen ham qayta qurilsin**
 (`docker compose --profile https --profile telegram up -d --build`).
 

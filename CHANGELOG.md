@@ -5,7 +5,7 @@
 So'rovingiz: «filelarni alohida oynada ochadgan qilma togridan togri skachat qilib olinsa ham boladi», javobingiz:
 «qolgani sen aytgandek bolsin yulduzcha».
 
-**Migratsiya yo'q.** Deploydan keyin `/api/version` bugungi vaqtni ko'rsatishi kerak. **tg-listen ham qayta qurilsin.**
+**O'zining migratsiyasi yo'q** (son — pastdagi 158). Deploydan keyin `/api/version` bugungi vaqtni ko'rsatishi kerak. **tg-listen ham qayta qurilsin.**
 
 - **Yangi oyna ochilmaydi.** PDF, Excel, akt, narx taklifi, etiketka va yuklangan har qanday fayl bosilsa, darhol
   yuklab olinadi, siz turgan sahifa joyida qoladi. Telefonda ham, kompyuterda ham.
@@ -15,6 +15,25 @@ So'rovingiz: «filelarni alohida oynada ochadgan qilma togridan togri skachat qi
   `GS777 stikerlar ….pdf`, `GSR-taklif-GS777-B-00123.pdf`. Mashina raqami yozilmagan bo'lsa, faqat partiya nomi turadi.
 - **O'zgarmagani**: etiketkani chop etish oynasidagi «Brauzerda ochish» tugmasi (chop etish uchun kerak) va mijozlar
   ilovasidagi rasm.
+
+## 2026-12-22 — Partiyada «Lenta»: tarix, fayllar va notelar bitta joyda
+
+So'rovingiz: «partiyada ichidagilar bojxona mashina degan joylar bor, shular qatoriga lenta qoshishimiz kerak … history …
+filelarni saqlashimiz uchun … note», javobingiz: «hammassi yulduzcha. ha sen taklifingni qosh».
+
+**Migratsiya bor: 0157.** Deploydan keyin son **158** bo'lishi va `/api/version` bugungi vaqtni ko'rsatishi kerak.
+
+- **Yangi «Lenta» bo'limi** — «Mashina» yonida.
+- **Note yozish.** Hech kimga xabar bormaydi, eslab qolish uchun. Javob kerak bo'lsa, «Ichidagilar»dagi «Savol-javob»
+  avvalgidek xabar yuboradi. Muhimini 📌 bilan tepaga qadab qo'yasiz. Yozgan odam va admin o'chiradi, kim o'chirgani
+  tarixda qoladi.
+- **Fayllar.** Partiyaning o'z fayllari, ostida mashinadagi prixodlarning fayllari — qayta yuklash kerak emas.
+  Mijozning o'z invoysi ham shu yerda chiqadi.
+- **Tarix.** Ochildi, yuklandi, jo'nadi, nomi, raqami yoki yo'nalishi o'zgardi, tushirildi, yopildi — kim va qachon. Eski
+  partiyalarda ham ko'rinadi. Xarajat va narx qatorlari faqat o'sha pulni hozir ham ko'radigan odamga chiqadi.
+- **Kim ko'radi:** ofis va shu mashinaning ikki skladi. Sotuvchi bo'limni ham, partiya fayllarini ham ko'rmaydi.
+
+Keyinroq: zavod reyslariga ham shunday «Lenta».
 
 ## 2026-12-22 — Tarkib xitoycha ham, «tax refund» so'z bilan, mijozning o'z invoysi
 

@@ -91,6 +91,13 @@ test('the invoice uploaded on the prixod is among the truck’s files, and the w
   expect(served.status()).toBe(200);
   await expect(page.getByTestId('batch-client-invoice-missing')).toHaveCount(0);
   await fitsTheScreen(page);
+
+  // …and in «Lenta», where the truck's papers are kept together (docs/PARTIYA-LENTA.md).
+  await page.goto(`/batches/${minted.truckId}/lenta`);
+  await expect(
+    page.getByTestId('lenta-files').getByTestId('truck-client-invoice').getByRole('link', { name: `client-invoice-${run.marker}.pdf` }),
+  ).toBeVisible();
+  await fitsTheScreen(page);
 });
 
 test('a tarkib’s own two names stand where the warehouse’s word was', async ({ page }) => {

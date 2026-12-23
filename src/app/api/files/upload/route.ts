@@ -1,8 +1,9 @@
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { requireActor, AuthError } from '@/modules/platform/rbac/authorize';
+import { mayOpenBatchCard, mayWriteBatchLenta } from '@/modules/wms/batches/card-door';
 import { db } from '@/modules/platform/db/client';
-import { broadcasts, pickupStops, receipts, staffNotes } from '@/modules/platform/db/schema';
+import { batches, broadcasts, pickupStops, receipts, staffNotes } from '@/modules/platform/db/schema';
 import { mayReadReceipt } from '@/modules/wms/receipts/read-door';
 import { mayAddClientInvoice } from '@/modules/wms/receipts/client-invoice';
 import { CLIENT_INVOICE_TYPE } from '@/modules/wms/receipts/client-invoice-words';
@@ -127,6 +128,20 @@ export async function POST(request: Request) {
       const mine =
         note.userId === null ? canShareNotes(actor.permissions) : note.userId === actor.id;
       if (!mine) return Response.json({ error: 'forbidden' }, { status: 403 });
+    }
+  }
+
+  // A truck's files stand in its «Lenta» (docs/PARTIYA-LENTA.md): the card's
+  // own warehouse fence, then whoever writes there — or fills the truck's own
+  // «Mashina» data, who could attach from «Bojxona» before the tab existed.
+  if (meta.data.entityType === 'batch') {
+    const batch = await db.query.batches.findFirst({
+      where: eq(batches.id, meta.data.entityId),
+      columns: { originWarehouseId: true, destWarehouseId: true },
+    });
+    const may = mayWriteBatchLenta(actor) || actor.permissions.has('batches.vehicle_info');
+    if (!batch || !may || !mayOpenBatchCard(actor, batch)) {
+      return Response.json({ error: 'forbidden' }, { status: 403 });
     }
   }
 
