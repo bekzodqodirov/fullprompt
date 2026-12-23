@@ -22,10 +22,10 @@ import {
   loadPickup,
   ownerLinesOf,
   mayReadPickup,
-  mayReadPickups,
   PICKUP_WRITE,
   pickupCandidates,
 } from '@/modules/wms/pickups/service';
+import { seesTripMoney as mayReadTripMoney } from '@/modules/wms/pickups/lenta';
 import { pickupEstimate } from '@/modules/wms/pickups/eta';
 import {
   AddStopForm,
@@ -46,6 +46,7 @@ import { costSightFor, tillView } from '@/modules/wms/costing/cost-sight';
 import { mayPickTill } from '@/modules/wms/accounting/till-door';
 import { costEntriesFor } from '@/modules/wms/costing/service';
 import { TruckName } from '@/components/truck-name';
+import { TripTabs } from './trip-tabs';
 
 export const dynamic = 'force-dynamic';
 
@@ -86,7 +87,7 @@ export default async function PickupCardPage({ params }: { params: Promise<{ id:
   // The truck's money is read by whoever reads the trip list or the company's
   // reports — never by a receiver admitted through the destination clause
   // alone, who is refused every batch's Xarajatlar tab too (money-9).
-  const seesTripMoney = mayReadPickups(actor.permissions) || actor.permissions.has('reports.all_warehouses');
+  const seesTripMoney = mayReadTripMoney(actor.permissions);
 
   // The one reader every cost card lists from (Q19 D1): a VED who holds
   // `costs.enter_batch` reads the entries he typed and the TYPES of the rest.
@@ -139,6 +140,7 @@ export default async function PickupCardPage({ params }: { params: Promise<{ id:
         subtitle={`${t(`status.${pickup.status}`)} · → ${dest.code}`}
         back={{ href: '/zavod', label: t('title') }}
       />
+      <TripTabs pickupId={pickup.id} destWarehouseId={pickup.destWarehouseId} active="reys" />
       <div className="card space-y-1 text-sm" data-testid="pickup-facts">
         <p>
           <span className="text-ink-500">{t('destination')}:</span> {dest.code} — {dest.name}

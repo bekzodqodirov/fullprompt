@@ -39,7 +39,11 @@ import {
   saveFactory,
   saveStopLines,
   setFactoryPoint,
+  updatePickupHeader,
 } from '@/modules/wms/pickups/service';
+import { tripHistory, tripPapers } from '@/modules/wms/pickups/lenta';
+import { addNote, deleteNote, notesFor, type NoteActor } from '@/modules/wms/lenta/notes';
+import { decideAttachmentRead } from '@/modules/wms/attachments/access';
 import { pickedUpMessageFor, pickedUpText } from '@/modules/wms/pickups/notice';
 
 /**
@@ -169,6 +173,7 @@ afterAll(async () => {
     await db.delete(receipts).where(inArray(receipts.id, receiptIds));
   }
   if (madePickups.length) {
+    await db.delete(attachments).where(inArray(attachments.entityId, madePickups));
     const entries = await db.select({ id: costEntries.id }).from(costEntries).where(inArray(costEntries.pickupId, madePickups));
     if (entries.length) {
       await db.delete(costAllocations).where(inArray(costAllocations.costEntryId, entries.map((e) => e.id)));
@@ -381,5 +386,81 @@ describe('zavod reysi', () => {
     expect(first.legPoints![0]).toEqual([Number(f.lon), Number(f.lat)]);
     expect(first.legPoints!.at(-1)).toEqual([119.65, 29.08]);
     expect(Number(first.legHours)).toBeGreaterThan(0);
+  });
+});
+
+/** «Lenta» on the trip card (docs/PARTIYA-LENTA.md): the truck's rules at the trip's one warehouse. */
+describe('the trip’s «Lenta»', () => {
+  const who = (permissions: string[], over: Partial<NoteActor> = {}): NoteActor => ({
+    id: actorId, fullName: 'Lenta', roles: [], permissions: new Set(permissions), warehouseScoped: false, warehouseIds: [], ...over,
+  });
+  const logist = () => who(['plans.manage', 'costs.enter_batch']);
+  const keeper = (warehouseId: string, extra: string[] = []) =>
+    who(['receipts.create', ...extra], { warehouseScoped: true, warehouseIds: [warehouseId] });
+  const seller = () => who(['batches.view', 'crm.leads', 'clients.view_own']);
+
+  it('is written by the office and the warehouse the cargo comes to; another warehouse and a seller get none of it', async () => {
+    const { id } = await tripWithTwoFactories();
+    const owner = { kind: 'pickup' as const, id };
+    const note = (actor: NoteActor) => addNote(actor, { id: uuidv4(), owner, body: `yozuv ${S}` });
+    expect(await note(logist())).toEqual({ ok: true });
+    expect(await note(keeper(whId))).toEqual({ ok: true });
+    expect(await note(keeper(otherWhId))).toEqual({ ok: false, error: 'not_found' });
+    // The trip list's door is company-wide; the «Lenta» is this destination's.
+    expect(await note(keeper(otherWhId, ['costs.enter_batch']))).toEqual({ ok: false, error: 'not_found' });
+    expect(await note(seller())).toEqual({ ok: false, error: 'not_found' });
+    expect(await note(who(['finance.reports']))).toEqual({ ok: false, error: 'forbidden' });
+    const notes = (await notesFor(owner))!;
+    expect(notes).toHaveLength(2);
+    expect(await notesFor({ kind: 'batch', id })).toEqual([]);
+
+    expect(await deleteNote(who(['plans.manage'], { roles: ['admin'] }), notes[0]!.id)).toEqual({ ok: true });
+    const lines = await tripHistory((await loadPickup(id))!, logist());
+    expect(lines[0]).toMatchObject({ key: 'noteDeleted' });
+    expect(JSON.stringify(lines)).not.toContain(`yozuv ${S}`);
+
+    const [file] = await db
+      .insert(attachments)
+      .values({ entityType: 'pickup', entityId: id, kind: 'file', fileName: 'shartnoma.pdf', contentType: 'application/pdf', sizeBytes: 1, storageKey: `trip/${id}`, uploadedBy: actorId })
+      .returning();
+    const reads = async (actor: NoteActor) => (await decideAttachmentRead({ ...actor, id: uuidv4(), permissions: new Set(actor.permissions) }, file!)).allow;
+    expect(await reads(keeper(whId))).toBe(true);
+    expect(await reads(keeper(otherWhId))).toBe(false);
+    expect(await reads(seller())).toBe(false);
+  });
+
+  it('tells the whole road from the records behind it, and the bill only to who reads the trip’s money', async () => {
+    const { id } = await tripWithTwoFactories();
+    const [stop1] = (await loadPickup(id))!.stops;
+    await updatePickupHeader(id, { destWarehouseId: whId, vehiclePlate: `B${S}`, driverName: '', driverPhone: '', plannedOn: '', note: '' }, ctx());
+    await collectStop(stop1!.id, {}, ctx());
+    const through = await receive({ clientId: clientA, m3: 1, stopId: stop1!.id });
+    const loose = await receive({ clientId: clientB, m3: 1 });
+    await linkReceiptToStop(loose, stop1!.id, ctx());
+    await addCostEntry(
+      { scope: 'pickup', pickupId: id, costTypeId, amount: 321.5, currency: 'USD', costDate: '2026-12-01', allocationBasis: 'volume' },
+      ctx(),
+    );
+    const trip = async () => (await loadPickup(id))!;
+    const keys = async (actor: NoteActor) => (await tripHistory(await trip(), actor)).map((l) => l.key).reverse();
+    expect((await keys(logist())).sort()).toEqual(
+      ['tripOpened', 'plateChanged', 'collected', 'received', 'arrived', 'receiptLinked', 'cost'].sort(),
+    );
+    expect(await keys(keeper(whId))).not.toContain('cost');
+    const ved = await tripHistory(await trip(), who(['ved.docs', 'costs.enter_batch', 'finance.manage'], { id: uuidv4() }));
+    expect(ved.find((l) => l.key === 'costHidden')).toBeDefined();
+    expect(JSON.stringify(ved)).not.toContain('321.5');
+
+    await linkReceiptToStop(loose, null, ctx());
+    const after = await tripHistory(await trip(), logist());
+    expect(after[0]).toMatchObject({ key: 'receiptDetached' });
+    expect(after.some((l) => l.key === 'receiptLinked')).toBe(false);
+
+    // The papers of the prixod that came, and not of the one that left.
+    await db.insert(attachments).values(
+      [through, loose].map((entityId) => ({ entityType: 'receipt', entityId, kind: 'file', fileName: 'x.pdf', contentType: 'application/pdf', sizeBytes: 1, storageKey: `trip/${entityId}`, uploadedBy: actorId })),
+    );
+    expect((await tripPapers(await trip(), logist())).map((r) => r.id)).toEqual([through]);
+    await db.delete(attachments).where(inArray(attachments.entityId, [through, loose]));
   });
 });

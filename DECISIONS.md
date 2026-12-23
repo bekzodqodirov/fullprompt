@@ -11794,3 +11794,20 @@ dated in its WAREHOUSE's zone, as its page is. The offer's name has one builder 
 
 1961. **A headless browser's file name is no oracle for Cyrillic.** Chromium under an empty locale saves
 `накладная-7.pdf` as «download»; under C.UTF-8 it is right. The spec reads the header instead.
+
+## «Lenta» on a factory trip (2026-12-23)
+
+1962. **One table, one writer, one screen for the truck's «Lenta» and the trip's.** `batch_notes` gained `pickup_id` with an
+exactly-one-owner check instead of a twin table: the rules (who deletes, what a deletion leaves, one note per press) are the
+owner's and must not be able to drift. What differs — the doors, the history's sources, the words — is handed in.
+
+1963. **The trip's «Lenta» asks the destination as well as the trip card's door.** `mayReadPickup` admits every holder of
+`costs.enter_batch` company-wide; the owner's answer was «ofis va shu mashinaning skladlari», so a scoped person is judged by
+the warehouse too.
+
+1964. **A history of money asks the money card's SIGHT, not only its door.** `mayOpenBatchCosts` lets the VED in, and the card
+then shows him his own amounts and the types of the rest (`costSightFor`). The truck's «Lenta» asked the door alone and printed
+every amount until this round. `costLines` takes the sight as a required argument; a colleague's bill reads «Xarajat yozildi: <turi>».
+
+1965. **A writer that replaces a whole row records what stood before.** The trip's header saved only its new values, so no reader
+could say what moved. Rows from before say that it was saved and nothing more.

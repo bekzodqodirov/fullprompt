@@ -5429,7 +5429,9 @@
     "linesNotCame": "{n} line(s) did not come",
     "detachClosedConfirm": "The trip is closed. Detach the receipt? It can be re-attached only from the receipt card within 30 days.",
     "receivedShort": "received",
-    "closeConfirmCandidates": "Close the trip? It will not reopen. These receipts stay unlinked: {numbers} — their cargo will read «received here»."
+    "closeConfirmCandidates": "Close the trip? It will not reopen. These receipts stay unlinked: {numbers} — their cargo will read «received here».",
+    "tabTrip": "Trip",
+    "tabLenta": "Timeline"
   },
   "unpriced": {
     "title": "Arrived cargo with no price",
@@ -7580,8 +7582,33 @@
       "costVoided": "Cost voided: {type} — {amount}",
       "price": "Price set: {client} — {amount}",
       "priceVoided": "Price voided: {client} — {amount}",
+      "costHidden": "Cost entered: {type}",
+      "costHiddenVoided": "Cost voided: {type}",
+      "tripOpened": "Trip opened: → {to}",
+      "tripCancelled": "Trip cancelled",
+      "tripClosed": "Trip closed",
+      "tripClosedSelf": "All cargo received, the trip closed by itself",
+      "stopAdded": "Factory added: {factory}",
+      "stopRemoved": "Factory removed: {factory}",
+      "stopLines": "Cargo list saved: {factory} — {n} lines",
+      "collected": "Collected: {factory}",
+      "headerSaved": "Trip details saved",
+      "plannedOn": "Planned date: {date}",
+      "plannedOnOff": "Planned date removed",
+      "tripNote": "Trip comment written",
+      "tripNoteOff": "Trip comment removed",
+      "noCost": "Marked «no cost»",
+      "noCostOff": "«No cost» mark removed",
+      "received": "Received: {owner} · {number}",
+      "receiptLinked": "Receipt tied to the trip: {owner} · {number}",
+      "receiptDetached": "Receipt untied from the trip: {number}",
+      "receiptVoided": "Receipt voided: {owner} · {number}",
       "other": "Changed: {what}"
-    }
+    },
+    "tripNoteHint": "Nobody is notified: this is for remembering.",
+    "tripFiles": "Trip files",
+    "tripStopFiles": "Files from the factories",
+    "tripReceiptFiles": "Files of this trip’s receipts"
   },
   "planFactory": {
     "title": "Coming from factories ({n})",

@@ -13,7 +13,9 @@ export const LENTA_KEYS = [
   'missingFound', 'missingAtOrigin', 'missingLost', 'position', 'checkpoint', 'checkpointOff', 'renamed', 'numberReleased',
   'rerouted', 'sentToAgent', 'sentToAgentOff', 'customsFirm', 'customsByClient', 'customsNone', 'customsCleared',
   'customsClearedOff', 'profitOn', 'profitOff', 'noteDeleted', 'fileAdded', 'fileDeleted', 'cost', 'costVoided', 'price',
-  'priceVoided', 'other',
+  'priceVoided', 'costHidden', 'costHiddenVoided', 'tripOpened', 'tripCancelled', 'tripClosed', 'tripClosedSelf', 'stopAdded',
+  'stopRemoved', 'stopLines', 'collected', 'headerSaved', 'plannedOn', 'plannedOnOff', 'tripNote', 'tripNoteOff', 'noCost',
+  'noCostOff', 'received', 'receiptLinked', 'receiptDetached', 'receiptVoided', 'other',
 ] as const;
 export type LentaKey = (typeof LENTA_KEYS)[number];
 
@@ -46,15 +48,28 @@ export interface LentaAuditRow {
 }
 
 type Obj = Record<string, unknown>;
-type Draft = Pick<LentaLine, 'icon' | 'key' | 'params'> & Partial<Pick<LentaLine, 'note' | 'refs' | 'field' | 'results'>>;
+export type LentaDraft = Pick<LentaLine, 'icon' | 'key' | 'params'> & Partial<Pick<LentaLine, 'note' | 'refs' | 'field' | 'results'>>;
 
-const obj = (value: unknown): Obj => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Obj) : {});
-const str = (value: unknown): string => (typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '');
-const num = (value: unknown): number => (Number.isFinite(Number(value)) ? Number(value) : 0);
+export const obj = (value: unknown): Obj => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Obj) : {});
+export const str = (value: unknown): string => (typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '');
+export const num = (value: unknown): number => (Number.isFinite(Number(value)) ? Number(value) : 0);
 const list = (value: unknown): string[] => (Array.isArray(value) ? value.map(str).filter(Boolean) : []);
 
+/** The plate, when it moved. */
+export function plateDraft(before: Obj, after: Obj): LentaDraft[] {
+  const [from, to] = [str(before.vehiclePlate), str(after.vehiclePlate)];
+  if (from === to) return [];
+  if (!to) return [{ icon: '🚛', key: 'plateCleared', params: { from } }];
+  return [from ? { icon: '🚛', key: 'plateChanged', params: { from, to } } : { icon: '🚛', key: 'plate', params: { to } }];
+}
+
+export function driverDraft(after: Obj): LentaDraft {
+  const who = [str(after.driverName), str(after.driverPhone)].filter(Boolean).join(' · ');
+  return { icon: '👤', key: who ? 'driver' : 'driverCleared', params: { who } };
+}
+
 /** What one audit row says, in the order a person would tell it. */
-function draftsOf(row: LentaAuditRow): Draft[] {
+function draftsOf(row: LentaAuditRow): LentaDraft[] {
   const before = obj(row.before);
   const after = obj(row.after);
   const reason = str(after.reason) || undefined;
@@ -108,7 +123,7 @@ function draftsOf(row: LentaAuditRow): Draft[] {
     return [{ icon: '🗑', key: 'noteDeleted', params: { author: str(obj(after.noteDeleted).author) } }];
   }
 
-  const out: Draft[] = [];
+  const out: LentaDraft[] = [];
   const said = new Set<string>(['reason', 'status', 'finishLoading', 'via']);
   const has = (key: string) => key in after && !said.has(key);
 
@@ -121,21 +136,11 @@ function draftsOf(row: LentaAuditRow): Draft[] {
   }
   if (has('vehiclePlate')) {
     said.add('vehiclePlate');
-    const [from, to] = [str(before.vehiclePlate), str(after.vehiclePlate)];
-    if (from !== to) {
-      out.push(
-        !to
-          ? { icon: '🚛', key: 'plateCleared', params: { from } }
-          : from
-            ? { icon: '🚛', key: 'plateChanged', params: { from, to } }
-            : { icon: '🚛', key: 'plate', params: { to } },
-      );
-    }
+    out.push(...plateDraft(before, after));
   }
   if (has('driverName') || has('driverPhone')) {
     said.add('driverName').add('driverPhone');
-    const who = [str(after.driverName), str(after.driverPhone)].filter(Boolean).join(' · ');
-    out.push({ icon: '👤', key: who ? 'driver' : 'driverCleared', params: { who } });
+    out.push(driverDraft(after));
   }
   for (const key of ['destWarehouseId', 'destBeforeDeparture']) {
     if (!has(key)) continue;
@@ -190,13 +195,13 @@ const RUNS: Partial<Record<LentaKey, 'lots' | 'n'>> = { countLoad: 'lots', count
 const RUN_GAP_MS = 10 * 60_000;
 
 /** The whole trail, NEWEST FIRST, runs folded. `rows` may come in any order. */
-export function linesOfAudit(rows: LentaAuditRow[]): LentaLine[] {
+export function linesOfAudit(rows: LentaAuditRow[], drafts: (row: LentaAuditRow) => LentaDraft[] = draftsOf): LentaLine[] {
   const oldestFirst = [...rows].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || Number(a.id) - Number(b.id));
   const out: LentaLine[] = [];
   // The lots of the run being folded: a lot counted twice keeps its LATEST number.
   let lots = new Map<string, string>();
   for (const row of oldestFirst) {
-    draftsOf(row).forEach((draft, index) => {
+    drafts(row).forEach((draft, index) => {
       const last = out.at(-1);
       const run = RUNS[draft.key];
       const label = String(draft.params.lots ?? '').split(' — ')[0]!;

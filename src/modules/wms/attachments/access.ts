@@ -29,6 +29,7 @@ import { calcCardExists, isCalcCardClient } from '../calc/card-door';
 import { mayOpenBatchLenta, mayOpenBatchVed } from '../batches/card-door';
 import { seesAllMoney } from '../finance/scope';
 import { mayReadPickup } from '../pickups/service';
+import { mayOpenPickupLenta } from '../pickups/lenta-door';
 import { isStaffPartner, maySeeStaffMoney } from '../partners/staff';
 
 /**
@@ -358,6 +359,14 @@ async function decide(
       return note.userId === actor.id
         ? { allow: true, rule: 'staff-note-own' }
         : { allow: false, rule: 'staff-note-not-yours' };
+    }
+    // A trip's own papers, listed in its «Lenta» alone (0158): that tab's door.
+    case 'pickup': {
+      const [row] = await db.select({ dest: pickups.destWarehouseId }).from(pickups).where(eq(pickups.id, attachment.entityId));
+      if (!row) return { allow: false, rule: 'orphan' };
+      return mayOpenPickupLenta(actor, row.dest)
+        ? { allow: true, rule: 'pickup-lenta' }
+        : { allow: false, rule: 'pickup-lenta-no-door' };
     }
     // The stamp at a factory (0100) — the driver's photo of the signed
     // loading paper. It asks the TRIP's own door: whoever may open the

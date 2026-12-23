@@ -5429,7 +5429,9 @@
     "linesNotCame": "{n} 行未到",
     "detachClosedConfirm": "车次已关闭。确定解除关联？只能在30天内从入库单卡片重新关联。",
     "receivedShort": "已收",
-    "closeConfirmCandidates": "关闭此提货？关闭后不能重新打开。以下入库单将保持未关联：{numbers} ——其货物将显示为「本仓库收货」。"
+    "closeConfirmCandidates": "关闭此提货？关闭后不能重新打开。以下入库单将保持未关联：{numbers} ——其货物将显示为「本仓库收货」。",
+    "tabTrip": "提货",
+    "tabLenta": "动态"
   },
   "unpriced": {
     "title": "已到达未定价货物",
@@ -7580,8 +7582,33 @@
       "costVoided": "费用作废：{type} — {amount}",
       "price": "定价：{client} — {amount}",
       "priceVoided": "价格作废：{client} — {amount}",
+      "costHidden": "已登记费用：{type}",
+      "costHiddenVoided": "费用作废：{type}",
+      "tripOpened": "创建提货：→ {to}",
+      "tripCancelled": "提货已取消",
+      "tripClosed": "提货已关闭",
+      "tripClosedSelf": "货物已全部入库，提货自动关闭",
+      "stopAdded": "添加工厂：{factory}",
+      "stopRemoved": "移除工厂：{factory}",
+      "stopLines": "登记货物清单：{factory} — {n} 行",
+      "collected": "已提货：{factory}",
+      "headerSaved": "提货信息已保存",
+      "plannedOn": "计划日期：{date}",
+      "plannedOnOff": "计划日期已移除",
+      "tripNote": "填写提货备注",
+      "tripNoteOff": "提货备注已移除",
+      "noCost": "标记为“无费用”",
+      "noCostOff": "取消“无费用”标记",
+      "received": "已入库：{owner} · {number}",
+      "receiptLinked": "入库单关联提货：{owner} · {number}",
+      "receiptDetached": "入库单取消关联：{number}",
+      "receiptVoided": "入库单作废：{owner} · {number}",
       "other": "更改：{what}"
-    }
+    },
+    "tripNoteHint": "不会通知任何人，仅供日后查看。",
+    "tripFiles": "提货文件",
+    "tripStopFiles": "工厂文件",
+    "tripReceiptFiles": "本次提货的入库单文件"
   },
   "planFactory": {
     "title": "工厂来货（{n}）",

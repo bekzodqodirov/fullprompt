@@ -5429,7 +5429,9 @@
     "linesNotCame": "{n} ta qator kelmadi",
     "detachClosedConfirm": "Reys yopilgan. Prixodni ajratasizmi? Qayta biriktirish faqat prixod kartasidan, 30 kun ichida mumkin.",
     "receivedShort": "qabul",
-    "closeConfirmCandidates": "Reysni yopasizmi? U qayta ochilmaydi. Biriktirilmagan prixodlar qoladi: {numbers} — ularning yuki «skladda qabul qilingan» bo‘lib qoladi."
+    "closeConfirmCandidates": "Reysni yopasizmi? U qayta ochilmaydi. Biriktirilmagan prixodlar qoladi: {numbers} — ularning yuki «skladda qabul qilingan» bo‘lib qoladi.",
+    "tabTrip": "Reys",
+    "tabLenta": "Lenta"
   },
   "unpriced": {
     "title": "Yetib kelgan, narx yozilmagan yuk",
@@ -7580,8 +7582,33 @@
       "costVoided": "Xarajat bekor qilindi: {type} — {amount}",
       "price": "Narx qo‘yildi: {client} — {amount}",
       "priceVoided": "Narx bekor qilindi: {client} — {amount}",
+      "costHidden": "Xarajat yozildi: {type}",
+      "costHiddenVoided": "Xarajat bekor qilindi: {type}",
+      "tripOpened": "Reys ochildi: → {to}",
+      "tripCancelled": "Reys bekor qilindi",
+      "tripClosed": "Reys yopildi",
+      "tripClosedSelf": "Hamma yuk qabul qilindi, reys o‘zi yopildi",
+      "stopAdded": "Zavod qo‘shildi: {factory}",
+      "stopRemoved": "Zavod olib tashlandi: {factory}",
+      "stopLines": "Yuk ro‘yxati yozildi: {factory} — {n} qator",
+      "collected": "Yuk olindi: {factory}",
+      "headerSaved": "Reys ma’lumotlari saqlandi",
+      "plannedOn": "Reja sanasi: {date}",
+      "plannedOnOff": "Reja sanasi olib tashlandi",
+      "tripNote": "Reys izohi yozildi",
+      "tripNoteOff": "Reys izohi olib tashlandi",
+      "noCost": "«Xarajat yo‘q» deb belgilandi",
+      "noCostOff": "«Xarajat yo‘q» belgisi olindi",
+      "received": "Prixod qilindi: {owner} · {number}",
+      "receiptLinked": "Prixod reysga biriktirildi: {owner} · {number}",
+      "receiptDetached": "Prixod reysdan ajratildi: {number}",
+      "receiptVoided": "Prixod bekor qilindi: {owner} · {number}",
       "other": "O‘zgardi: {what}"
-    }
+    },
+    "tripNoteHint": "Hech kimga xabar bormaydi, keyin eslab olish uchun.",
+    "tripFiles": "Reys fayllari",
+    "tripStopFiles": "Zavodlardagi fayllar",
+    "tripReceiptFiles": "Shu reysda kelgan prixodlar fayllari"
   },
   "planFactory": {
     "title": "Zavoddan keladigan yuk ({n})",
