@@ -1961,6 +1961,9 @@ const CALC_CLAIM_ORDINARY: readonly Row[] = [
   ['cc117', 'Ваш запрос будет отправлен на расчёт, как только пришлёте вес.', P_CC, r('ru')],
   ['cc118', 'Чтобы запрос был отправлен на расчёт, напишите вес груза.', P_CC, r('ru')],
   ['cc119', 'Your request will be sent for calculation once we have the weight.', P_CC, r('en')],
+  // …and the offer's paper (stage 4 P3): a PDF of the price told is no calculation sent.
+  ['cc120', 'Narx taklifini PDF qilib yuboraman.', 'stage4:P3', r('uz')],
+  ['cc121', 'Коммерческое предложение отправляю в PDF.', 'stage4:P3', r('ru')],
 ];
 
 // ── phone: the ✍️ door's phone refusal ──────────────────────────────────────
