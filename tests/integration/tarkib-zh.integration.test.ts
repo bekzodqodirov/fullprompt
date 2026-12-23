@@ -21,6 +21,7 @@ import { decideAttachmentRead } from '@/modules/wms/attachments/access';
 import { DOC } from '@/modules/wms/documents/labels';
 import { buildManifestXlsx } from '@/modules/wms/documents/manifest-xlsx';
 import { buildInvoiceXlsx, buildPackingXlsx, invoiceSourceRows } from '@/modules/wms/documents/ved-xlsx';
+import { papersAboard } from '@/modules/wms/batches/lenta-files';
 import { clientInvoicesOnTruck, isClientInvoice, mayAddClientInvoice, setClientInvoice } from '@/modules/wms/receipts/client-invoice';
 import { compositionsFor, freezeCompositionsInTx, paperCompositionsFor, saveComposition } from '@/modules/wms/receipts/lot-composition';
 import { lotNamesShownFor, lotRuShownSql, lotZhLabelSql, lotZhShownSql } from '@/modules/wms/receipts/lot-name';
@@ -230,6 +231,9 @@ describe('«invoysni mijozning o‘zi beradi» (item 8)', () => {
     const loader = (ids: string[]) => ({ id: randomUUID(), permissions: new Set<string>(), warehouseScoped: true, warehouseIds: ids });
     expect((await decideAttachmentRead(loader([cn]), file!)).allow).toBe(true);
     expect((await decideAttachmentRead(loader([randomUUID()]), file!)).allow).toBe(false);
+    // «Lenta» lists it for whoever may open the prixod, and never names it to anybody else.
+    expect((await papersAboard(truckId, loader([cn]) as never)).clientInvoices.map((row) => row.files.map((f) => f.fileName))).toEqual([['inv.pdf']]);
+    expect((await papersAboard(truckId, loader([randomUUID()]) as never)).clientInvoices).toEqual([]);
 
     expect(await setClientInvoice(receipt.B!, true, { actor: ved })).toEqual({ changed: false, on: true });
     expect(await setClientInvoice(receipt.B!, false, { actor: ved })).toEqual({ changed: true, on: false });

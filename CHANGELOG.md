@@ -5,7 +5,7 @@
 So'rovingiz: «hojakbar 100 kub 20 tonna olib kelibti … qaysi yuklar bular … upsale ham qaysi nimada buning ulushu
 korinmayabti … upsale uchun ham biz 50% izini beramiz», tanlovingiz: «Hamma to'lanmaganiga 50%».
 
-**O'z migratsiyasi yo'q**, pastdagi 0155 va 0156 bilan birga chiqadi: son **157**, `/api/version` bugungi vaqt.
+**O'z migratsiyasi yo'q**, pastdagi 0155, 0156 va 0157 bilan birga chiqadi: son **158**, `/api/version` bugungi vaqt.
 
 - **Kub bosiladi.** «Sotuvchi ulushi», «Hodimlar», «Sotuvchilar: natija» va sotuvchining profilida kub yoki «📦 Qaysi
   yuklar» bosilsa, o'sha davrdagi har bir prixod chiqadi: raqami, mijozi, tovari, kubi, kilosi, sanasi, puli
@@ -14,6 +14,25 @@ korinmayabti … upsale uchun ham biz 50% izini beramiz», tanlovingiz: «Hamma 
 - **Sotuvchiga upsalening 50% i yoziladi** (ilgari 100% yozilardi). Har qatorda hisobi turadi: «Upsale $300 × 50% = $150».
   Hamma to'lanmagan ulushlarga tegishli; to'lab berilganlari o'zgarmaydi. Foiz «Sozlamalar»da: «upsale_seller_pct».
 - Balansdagi «sotuvchilarga qarzimiz» ham shu 50% bo'yicha hisoblanadi, ya'ni kamayadi.
+
+## 2026-12-22 — Partiyada «Lenta»: tarix, fayllar va notelar bitta joyda
+
+So'rovingiz: «partiyada ichidagilar bojxona mashina degan joylar bor, shular qatoriga lenta qoshishimiz kerak … history …
+filelarni saqlashimiz uchun … note», javobingiz: «hammassi yulduzcha. ha sen taklifingni qosh».
+
+**Migratsiya bor: 0157.** Deploydan keyin son **158** bo'lishi va `/api/version` bugungi vaqtni ko'rsatishi kerak.
+
+- **Yangi «Lenta» bo'limi** — «Mashina» yonida.
+- **Note yozish.** Hech kimga xabar bormaydi, eslab qolish uchun. Javob kerak bo'lsa, «Ichidagilar»dagi «Savol-javob»
+  avvalgidek xabar yuboradi. Muhimini 📌 bilan tepaga qadab qo'yasiz. Yozgan odam va admin o'chiradi, kim o'chirgani
+  tarixda qoladi.
+- **Fayllar.** Partiyaning o'z fayllari, ostida mashinadagi prixodlarning fayllari — qayta yuklash kerak emas.
+  Mijozning o'z invoysi ham shu yerda chiqadi.
+- **Tarix.** Ochildi, yuklandi, jo'nadi, nomi, raqami yoki yo'nalishi o'zgardi, tushirildi, yopildi — kim va qachon. Eski
+  partiyalarda ham ko'rinadi. Xarajat va narx qatorlari faqat o'sha pulni hozir ham ko'radigan odamga chiqadi.
+- **Kim ko'radi:** ofis va shu mashinaning ikki skladi. Sotuvchi bo'limni ham, partiya fayllarini ham ko'rmaydi.
+
+Keyinroq: zavod reyslariga ham shunday «Lenta».
 
 ## 2026-12-22 — Tarkib xitoycha ham, «tax refund» so'z bilan, mijozning o'z invoysi
 

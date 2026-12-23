@@ -7,6 +7,7 @@ import {
   batchTabHref,
   batchTabsFor,
   mayOpenBatchCosts,
+  mayOpenBatchLenta,
   mayOpenBatchPricing,
   mayOpenBatchVed,
   type BatchTab,
@@ -54,14 +55,15 @@ describe('the tabs each seeded role is offered', () => {
     super_admin: ALL,
     admin: ALL,
     // Plans the truck and enters its bills; never the client's price.
-    logist: ['tarkib', 'yuklash', 'xarajat', 'bojxona', 'mashina'],
+    logist: ['tarkib', 'yuklash', 'xarajat', 'bojxona', 'mashina', 'lenta'],
     // Prices trucks (#108) — through the price-only view (Q19).
     ved_manager: ALL,
-    warehouse_manager: SHELF,
-    warehouse_operator: SHELF,
+    // «Lenta» is the office's and the truck's two warehouses' (his 1.1 a) — never a seller's.
+    warehouse_manager: [...SHELF, 'lenta'],
+    warehouse_operator: [...SHELF, 'lenta'],
     sales_manager: SHELF,
-    accountant: ['tarkib', 'yuklash', 'xarajat', 'narx', 'mashina'],
-    viewer: ['tarkib', 'yuklash', 'xarajat', 'mashina'],
+    accountant: ['tarkib', 'yuklash', 'xarajat', 'narx', 'mashina', 'lenta'],
+    viewer: ['tarkib', 'yuklash', 'xarajat', 'mashina', 'lenta'],
   };
 
   it('matches the design’s table, role by role', () => {
@@ -84,6 +86,7 @@ describe('the tabs each seeded role is offered', () => {
         const tabs = batchTabsFor(who, internal);
         expect(tabs.includes('xarajat'), `${role} xarajat`).toBe(mayOpenBatchCosts(who.permissions));
         expect(tabs.includes('bojxona'), `${role} bojxona`).toBe(mayOpenBatchVed(who.permissions));
+        expect(tabs.includes('lenta'), `${role} lenta`).toBe(mayOpenBatchLenta(who));
         // The pricing page redirects exactly when its sight is 'none'.
         expect(tabs.includes('narx'), `${role} narx ${internal}`).toBe(
           pricingSight(who.permissions, internal) !== 'none',
@@ -139,6 +142,7 @@ describe('each tab page asks its own tab’s door', () => {
         narx: ["!actor.permissions.has('finance.manage')"],
         bojxona: ['!mayOpenBatchVed(actor.permissions)'],
         mashina: [],
+        lenta: ['!mayOpenBatchLenta(actor)'],
       };
       expect(redirects, tab).toEqual(allowed[tab]);
     }
