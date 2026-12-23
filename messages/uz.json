@@ -6087,6 +6087,7 @@
     "whichCargo": "Qaysi yuklar",
     "seat": "🤖 AI o‘rni",
     "seatShown": "KPI hisoblandi: {amount} — AI o‘rni, to‘lanmaydi",
+    "seatShownOpen": "KPI hisoblanadi va ko‘rinadi, to‘lanmaydi — AI o‘rni",
     "seatCompany": "AI olib kelgan yuk — kompaniyaniki: KPI yozilmaydi, reytingga kirmaydi"
   },
   "calcSheet": {

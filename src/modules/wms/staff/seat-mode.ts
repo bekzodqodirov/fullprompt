@@ -25,7 +25,7 @@ import {
  * READERS, never writers: a stamp is a fact of the day the cargo came (his 2a of 2026-09-29), so changing the choice
  * never rewrites one — it changes what the unpaid months read as from that moment, and a month already paid stays
  * paid (`kpi_payouts` is never touched). Every caller that PAYS or RANKS from `stampedCargo` asks this file; the list
- * is counted by `tests/unit/seat-mode-wire.test.ts`.
+ * is counted by `tests/unit/seat-mode.test.ts`.
  *
  * Read on the handle it is given (#714: the KPI readers run inside a budgeted transaction).
  */

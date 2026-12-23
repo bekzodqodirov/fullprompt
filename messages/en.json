@@ -6087,6 +6087,7 @@
     "whichCargo": "Which cargo",
     "seat": "🤖 AI seat",
     "seatShown": "KPI counted: {amount} — the AI’s seat, not paid",
+    "seatShownOpen": "KPI is counted and shown, not paid — the AI’s seat",
     "seatCompany": "Cargo the AI brought is the company’s: no KPI, outside the rating"
   },
   "calcSheet": {

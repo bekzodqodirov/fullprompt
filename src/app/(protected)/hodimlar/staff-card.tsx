@@ -292,9 +292,10 @@ export async function StaffCard({
             <p className="text-sm text-ink-600" data-testid="staff-kpi-seat">
               {t('seatCompany')}
             </p>
-          ) : seat === 'shown' && payable ? (
+          ) : seat === 'shown' ? (
+            // No closed month with cargo yet: the figures above still need the sentence, only without a sum.
             <p className="text-sm text-ink-600" data-testid="staff-kpi-seat">
-              {t('seatShown', { amount: money(payable.payableUsd) })}
+              {payable ? t('seatShown', { amount: money(payable.payableUsd) }) : t('seatShownOpen')}
             </p>
           ) : payable ? (
             <>

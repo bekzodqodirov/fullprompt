@@ -6087,6 +6087,7 @@
     "whichCargo": "哪些货物",
     "seat": "🤖 AI 岗位",
     "seatShown": "KPI 已计算：{amount} — AI 岗位，不发放",
+    "seatShownOpen": "KPI 只计算和显示，不发放（AI 席位）",
     "seatCompany": "AI 带来的货归公司：不计 KPI，不进排名"
   },
   "calcSheet": {
