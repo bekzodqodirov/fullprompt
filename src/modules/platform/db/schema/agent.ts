@@ -13,6 +13,7 @@ import {
   smallint,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
@@ -939,5 +940,108 @@ export const agentActionRights = pgTable(
     check('agent_action_rights_action_check', sql`${t.action} ~ '^[a-z][a-z0-9_]{1,59}$'`),
     check('agent_action_rights_position_check', sql`${t.position} IN ('ozi', 'nazoratda', 'sorab', 'odam')`),
     check('agent_action_rights_limits_check', sql`jsonb_typeof(${t.limits}) = 'object'`),
+  ],
+);
+
+/**
+ * One call of the SEPARATE checker (0160, stage 3b): a reply read beside the old rules (`shadow`), a case of the exam
+ * (`exam`), and — RESERVED, nothing writes it yet — a reply it decides about (`live`). An exam row names its case and
+ * no chat; every other row its draft and its chat, and goes with them. `version` is what the row is evidence OF: the
+ * md5 of the checker's prompt, its answer's shape and the model tiers (`agent/reviewer-prompt.ts`).
+ */
+export const agentReviews = pgTable(
+  'agent_reviews',
+  {
+    id: uuid('id')
+      .primaryKey()
+      .$defaultFn(() => uuidv7()),
+    kind: text('kind').notNull(),
+    draftId: uuid('draft_id').references(() => agentDrafts.id, { onDelete: 'cascade' }),
+    examCase: text('exam_case'),
+    examRun: text('exam_run'),
+    managerUserId: uuid('manager_user_id'),
+    peerId: bigint('peer_id', { mode: 'bigint' }),
+    digest: text('digest').notNull(),
+    tier: text('tier').notNull(),
+    version: text('version').notNull(),
+    verdict: text('verdict').notNull(),
+    classes: text('classes').array().notNull().default([]),
+    note: text('note'),
+    latencyMs: integer('latency_ms'),
+    inputTokens: integer('input_tokens').notNull().default(0),
+    outputTokens: integer('output_tokens').notNull().default(0),
+    cacheReadTokens: integer('cache_read_tokens').notNull().default(0),
+    cacheWriteTokens: integer('cache_write_tokens').notNull().default(0),
+    costUsd: numeric('cost_usd', { precision: 10, scale: 6 }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('agent_reviews_draft_idx').on(t.draftId).where(sql`${t.draftId} IS NOT NULL`),
+    index('agent_reviews_created_idx').on(t.createdAt),
+    index('agent_reviews_exam_idx').on(t.examRun).where(sql`${t.examRun} IS NOT NULL`),
+  ],
+);
+
+/**
+ * The old rules and the new checker side by side on one reply (0160): what each would have done, where they disagree,
+ * and a person's word on who was right. It DECIDES nothing — it is the measurement the owner chooses by.
+ */
+export const agentGuardShadow = pgTable(
+  'agent_guard_shadow',
+  {
+    draftId: uuid('draft_id')
+      .primaryKey()
+      .references(() => agentDrafts.id, { onDelete: 'cascade' }),
+    managerUserId: uuid('manager_user_id').notNull(),
+    peerId: bigint('peer_id', { mode: 'bigint' }).notNull(),
+    old: jsonb('old').notNull(),
+    neu: jsonb('neu').notNull(),
+    disagree: text('disagree').notNull(),
+    tierMax: text('tier_max').notNull(),
+    readBy: uuid('read_by').references(() => users.id),
+    readAt: timestamp('read_at', { withTimezone: true }),
+    readMark: text('read_mark'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('agent_guard_shadow_open_idx')
+      .on(t.createdAt)
+      .where(sql`${t.disagree} <> 'none' AND ${t.readAt} IS NULL`),
+  ],
+);
+
+/**
+ * One right the machine USED by itself (0160): written with the send it belongs to, so «Nazoratda» has a list to
+ * check and a mistake has a row to stand on. One per (draft, part, action). `actId` is RESERVED for rights that are
+ * acts and no reply (1c, 3a).
+ */
+export const agentActionUses = pgTable(
+  'agent_action_uses',
+  {
+    id: uuid('id')
+      .primaryKey()
+      .$defaultFn(() => uuidv7()),
+    action: text('action').notNull(),
+    draftId: uuid('draft_id').references(() => agentDrafts.id, { onDelete: 'cascade' }),
+    partNo: smallint('part_no').notNull().default(1),
+    actId: uuid('act_id').references(() => agentActs.id, { onDelete: 'cascade' }),
+    managerUserId: uuid('manager_user_id').notNull(),
+    peerId: bigint('peer_id', { mode: 'bigint' }).notNull(),
+    position: text('position').notNull(),
+    releasedBy: text('released_by').notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }).notNull().defaultNow(),
+    day: date('day', { mode: 'string' }).notNull(),
+    seenBy: uuid('seen_by').references(() => users.id),
+    seenAt: timestamp('seen_at', { withTimezone: true }),
+    mistakeAt: timestamp('mistake_at', { withTimezone: true }),
+    mistakeSource: text('mistake_source'),
+    mistakeBy: uuid('mistake_by').references(() => users.id),
+    mistakeNote: text('mistake_note'),
+  },
+  (t) => [
+    unique('agent_action_uses_draft_key').on(t.draftId, t.partNo, t.action),
+    index('agent_action_uses_day_idx').on(t.action, t.day),
+    index('agent_action_uses_mistake_idx').on(t.action, t.mistakeAt).where(sql`${t.mistakeAt} IS NOT NULL`),
+    index('agent_action_uses_unseen_idx').on(t.usedAt).where(sql`${t.position} = 'nazoratda' AND ${t.seenAt} IS NULL`),
   ],
 );

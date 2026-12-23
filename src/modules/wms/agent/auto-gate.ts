@@ -1,4 +1,5 @@
 import type { AgentNightPrices } from '../../platform/settings/service';
+import { asksFirst, type RightUse } from './right-list';
 import { destinationUnsaid, isEstimateTool } from './auto-money';
 import { claimsCalcSent } from './calc-claim';
 import { currencyBesideQuantity } from './digits';
@@ -86,6 +87,8 @@ export const AUTO_REFUSALS = [
   // The customer complains or asks for a person — the model's label, or the burst's own words (stage 1a, his «shikoyat
   // har doim sizga qoladi»): it takes the slot of the ticked label it replaces.
   'complaint',
+  // His own choice on «Huquqlar» (stage 3b, rights.ts): the reply performs an action he set to «So‘rab».
+  'right_asks',
   'status_unbacked',
   'language',
   // A Persian or Chinese tayyor matn he has not approved (stage 1a, J27) — the language's own refusal, beside it.
@@ -181,6 +184,7 @@ export const AUTO_REFUSAL_WORDS: Record<AutoRefusal, string> = {
   status_unbacked: 'yuk holati tekshirilmagan',
   language: 'mijoz tili aniq emas yoki javob boshqa tilda',
   // J27: a Persian or Chinese tayyor matn goes by itself only once he approved it.
+  right_asks: '«Huquqlar»da bu ishni «So‘rab» qilgansiz',
   ready_text_unapproved: 'fors/xitoy tayyor matni hali tasdiqlanmagan',
   media: 'mijoz rasm, ovozli xabar yoki fayl yuborgan',
   too_long: 'javob juda uzun',
@@ -474,6 +478,11 @@ export interface AutoGateInput {
    */
   nightPrices: AgentNightPrices;
   /**
+   * What the reply performs, each at the position he gave it (stage 3b, rights.ts `rightUsesOf`; read fresh at the
+   * scheduling and at the press). REQUIRED: a caller that forgot it would press what he said to ask about.
+   */
+  rights: readonly RightUse[];
+  /**
    * Auto presses this Tashkent day — at the scheduling, with the replies still
    * counting down (waiting or being pressed): each of those is a press the cap
    * already owes (fix pass A, C8).
@@ -619,6 +628,9 @@ export function autoVerdict(input: AutoGateInput): AutoVerdict {
   // complains or asks for a person in its own words (`complaint`, P3's reader), whatever the reply does.
   const label = draft.category ?? '';
   if (label === 'complaint' || input.complaint) hit.add('complaint');
+  // His «So'rab» on an action the reply performs (stage 3b). It only ever ADDS a refusal: «O'zi» here opens nothing
+  // the rules around it hold — a price still needs its tick, an address still its own checks.
+  if (input.rights.some((u) => asksFirst(u.position))) hit.add('right_asks');
   // The label must agree with the facts: «where is my cargo» answered without reading the cargo is a guess —
   // asked of the model's OWN label, so a status claim riding an admitted quote is still asked for its reading.
   if (label === 'status' && !input.tools.some((t) => t.name === STATUS_TOOL && t.ok)) hit.add('status_unbacked');
