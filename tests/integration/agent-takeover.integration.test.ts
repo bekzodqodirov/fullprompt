@@ -268,6 +268,13 @@ describe('what stage 1b did, still done', () => {
     expect(next.out).toMatchObject({ outcome: 'draft' });
     await s.passes(T('10:35', 1));
     expect(texts().at(-1)).toBe(`Ombor Toshkentda ${s.tag}.`);
+
+    // The routing switched on the same day: the AI has been answering here since, so nobody is asked whether it may.
+    await s.putSetting('agent_routing', 'topics');
+    await s.says(T('11:00', 1), `Rahmat, yana bitta savolim bor ${s.tag}`);
+    await s.passes(T('11:20', 1), { dense: 20 });
+    expect(await cards(s.ids.boss)).toHaveLength(0);
+    expect((await ledger())[0]!.askedAt).toBeNull();
   }, 240_000);
 
   it('the ask is his own switch too', async () => {

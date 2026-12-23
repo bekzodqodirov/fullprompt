@@ -15,10 +15,11 @@ vi.mock('@/modules/platform/jobs/boss', async (original) => ({
   }),
 }));
 
-import { and, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { db } from '@/modules/platform/db/client';
-import { agentConversations, agentTakeovers, notifications, users } from '@/modules/platform/db/schema';
+import { agentConversations, agentDrafts, agentTakeovers, notifications, users } from '@/modules/platform/db/schema';
 import { buttonsFor } from '@/modules/platform/telegram/staff-bot';
+import { autoFactsFor } from '@/modules/wms/agent/auto-send';
 import { agentCardFor, agentPress, agentText } from '@/modules/wms/agent/bot-door';
 import { inboxPress } from '@/modules/wms/agent/inbox-door';
 import { agentStory, ask, compose, silent, storyAt, storyDay } from '../fixtures/agent-story';
@@ -102,6 +103,18 @@ describe('told, carded, called', () => {
     expect(await cards(s.ids.boss, c!.id)).toHaveLength(2);
   }, 240_000);
 
+  it('an interval made shorter at night still waits for the morning', async () => {
+    const { c } = await complains('topics', T('18:30'));
+    await s.putSetting('agent_complaint_remind_minutes', 60);
+    await s.passes(T('20:00'), { dense: 1, coarse: 10 });
+    // Half an hour of work has gone since the card: due by the new setting, and nobody is called at eight.
+    await s.putSetting('agent_complaint_remind_minutes', 10);
+    await s.passes(T('08:50', 1), { dense: 20, coarse: 30 });
+    expect(await cards(s.ids.boss, c!.id)).toHaveLength(1);
+    await s.passes(T('09:05', 1), { dense: 15 });
+    expect(await cards(s.ids.boss, c!.id)).toHaveLength(2);
+  }, 240_000);
+
   it('0 minutes = never called again; the card stands', async () => {
     const { c } = await complains();
     await s.putSetting('agent_complaint_remind_minutes', 0);
@@ -147,6 +160,29 @@ describe('while it stands', () => {
     expect((await cards(s.ids.boss, c!.id)).filter((x) => x.text.includes('Hali yopilmagan'))).toHaveLength(0);
     expect(await complaints()).toHaveLength(1);
   }, 300_000);
+
+  it('closed with no word of ours after his: his next ordinary line is answered, and the old words open nothing', async () => {
+    const { c } = await complains();
+    await s.passes(T('10:05'));
+    await s.does(T('10:06'), () => inboxPress(s.ids.boss, 'cx', c!.id));
+    // «Rahbarga yetkazdim» answers nothing, so his complaining line still stands in what this reply answers.
+    const next = await s.customer(T('10:10'), `Ombor qayerda ${s.tag}?`, says('Ombor Toshkentda'));
+    expect(next.out).toMatchObject({ outcome: 'draft' });
+    await s.passes(T('10:15'));
+    expect(texts()).toEqual([SORRY, `Ombor Toshkentda ${s.tag}.`]);
+    expect((await complaints()).map((x) => x.status)).toEqual(['closed']);
+  }, 180_000);
+
+  it('the reply to the complaining line itself waits for a person, also when the model called it an ordinary question', async () => {
+    await s.begin(T('10:00'), { routing: 'topics' });
+    const r = await s.customer(T('10:00'), `Yukim ikki haftadan beri yo‘q, shikoyat qilmoqchiman ${s.tag}!`, says('Hammasi joyida'));
+    expect(r.out).toMatchObject({ outcome: 'draft' });
+    await s.passes(T('10:20'));
+    expect(texts()).toEqual([SORRY]);
+    // Judged again now that he HAS the sentence — a press, a redraft: it answered him, it did not settle anything.
+    const [d] = await db.select().from(agentDrafts).where(eq(agentDrafts.peerId, s.peer)).orderBy(desc(agentDrafts.createdAt)).limit(1);
+    expect(await s.does(T('10:21'), () => autoFactsFor(d!, { at: T('10:21'), now: T('10:21') }))).toMatchObject({ complaint: true });
+  }, 180_000);
 
   it('a question the model asks about it is the complaint, never a colleague’s', async () => {
     await s.begin(T('10:00'), { routing: 'topics' });
