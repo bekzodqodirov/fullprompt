@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne, or, sql } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
 import { agentCases, agentConversationRecord, receipts } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
@@ -133,7 +133,8 @@ export async function loadRecord(managerUserId: string, peerId: bigint, facts: R
         eq(agentCases.managerUserId, managerUserId),
         eq(agentCases.peerId, peerId),
         // A complaint is no question of the AI's: it has its own line of the record (stage 3a P5, P3-5).
-        eq(agentCases.kind, 'question'),
+        // An act waiting for its ✅ (1c) stays among them: he waits for it, and the model must not ask it twice.
+        ne(agentCases.kind, 'complaint'),
         // …and one whose answer is written and has not reached him (review SEND-2): «relayed» is about the reply, and the
         // customer still waits — asked again, the pair would get a second card about what one of them has answered.
         or(inArray(agentCases.status, ['open', 'answered']), RELAY_UNREAD),
@@ -144,6 +145,8 @@ export async function loadRecord(managerUserId: string, peerId: bigint, facts: R
   const avia = await standingAviaQuestion(managerUserId, peerId);
   if (avia) waiting.push({ question: aviaWaitingWords(avia.question), askedAt: avia.askedAt });
   waiting.sort((a, b) => a.askedAt.getTime() - b.askedAt.getTime());
+  const { openedCodeOf } = await import('./open-code');
+  const code = facts.client ? await openedCodeOf(managerUserId, peerId) : null;
   const cargo = facts.client ? await clientsHaveCargo(facts.cargoClientIds) : false;
   return {
     goal: row?.goal ?? null,
@@ -156,6 +159,7 @@ export async function loadRecord(managerUserId: string, peerId: bigint, facts: R
     avia,
     returnNote: await returnNoteOf({ managerUserId, peerId }),
     complaintSince: complaint?.askedAt ?? null,
+    code,
   };
 }
 

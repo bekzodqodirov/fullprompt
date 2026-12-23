@@ -219,8 +219,8 @@ describe('the avia tool’s words, his price act off and on (spec §1.2)', () =>
 });
 
 describe('the head (spec §1.2, §1.8): rule 9 changes only with his price act; rule 8 asks the load and «Toshkentgacha»', () => {
-  const off = stableHead({ askOwner: false, styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 });
-  const on = stableHead({ askOwner: false, styleGuide: null, facts: [], priceArmed: true, calcPricing: false, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 });
+  const off = stableHead({ askOwner: false, openCode: false, styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 });
+  const on = stableHead({ askOwner: false, openCode: false, styleGuide: null, facts: [], priceArmed: true, calcPricing: false, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 });
   const rule = (head: string, n: number) => head.split('\n').find((l) => l.startsWith(`${n}. `))!;
 
   it('off, rule 9’s address sentence is today’s, word for word', () => {
@@ -239,13 +239,13 @@ describe('the head (spec §1.2, §1.8): rule 9 changes only with his price act; 
 
   it('where the run asks people by `ask_owner`, the model still raises the flight’s address in the same two situations (his 17 c, review REG-1)', () => {
     const asking = (priceArmed: boolean) =>
-      rule(stableHead({ askOwner: true, styleGuide: null, facts: [], priceArmed, calcPricing: false, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 }), 9);
+      rule(stableHead({ askOwner: true, openCode: false, styleGuide: null, facts: [], priceArmed, calcPricing: false, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 }), 9);
     const tool = "— keyin avia_address vositasini chaqir: manzil savolini tizim";
     expect(asking(false)).toContain(`Avia narxini aytsang yoki mijoz avia bilan jo'natmoqchi bo'lsa: tovar nomi, og'irligi (kg) va qayerdan jo'natilishini bil ${tool}`);
     expect(asking(true)).toContain(`Mijoz avia manzilini yoki qayerga yuborishni so'rasa: tovar nomi, og'irligi (kg) va qayerdan jo'natilishini bil ${tool}`);
     // Its schema has no `needs_owner`: a rule that named it would ask nobody.
     for (const armed of [false, true]) expect(asking(armed)).not.toMatch(/needs_owner|owner_question/u);
-    const offered = (ask: boolean) => toolSpecsFor({ calcPricing: false, aviaDays: AVIA_DAYS_DEFAULT, ask }).map((t) => t.name);
+    const offered = (ask: boolean) => toolSpecsFor({ calcPricing: false, aviaDays: AVIA_DAYS_DEFAULT, ask, openCode: false }).map((t) => t.name);
     expect(offered(true)).toEqual(expect.arrayContaining([ASK_OWNER_TOOL, AVIA_ADDRESS_TOOL]));
     expect(offered(false)).not.toContain(AVIA_ADDRESS_TOOL);
   });

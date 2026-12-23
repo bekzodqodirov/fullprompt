@@ -33,7 +33,7 @@ import { chatBlock, runTail, stableHead } from './prompt';
 import { EDIT_ATTEMPT_BASE, JOB_AGENT_INBOUND, nextReadingAttempt, type AgentInboundJob, type AgentReadingEvent } from './queues';
 import { turnBeganAt } from './outbox-parts';
 import { capReached, dayRunCounts } from './today';
-import { addsALoadIn, ASK_OWNER_TOOL, AVIA_ADDRESS_TOOL, belowTruckMinimumFacts, ourChinaPlaces, runTool, toolSpecsFor, TRUCK_SECTIONS, type AskChat, type ChecklistState, type ToolOutcome } from './tools';
+import { addsALoadIn, ASK_OWNER_TOOL, AVIA_ADDRESS_TOOL, belowTruckMinimumFacts, OPEN_CODE_TOOL, ourChinaPlaces, runTool, toolSpecsFor, TRUCK_SECTIONS, type AskChat, type ChecklistState, type ToolOutcome } from './tools';
 import { calcPricingFor, statedCalcMarks } from './calc-price';
 import { asksAnew } from './send-step';
 import { chinaMentions, namedOrigins, originMentions } from './origin';
@@ -43,7 +43,8 @@ import { linesAfterOurSends, linesFirstJudged, systemLocaleOf, systemReasonOf, s
 import { burstSeenAt, customerLabel, draftFromRun, writeDraft, writeNotice, type CalcChainOver, type ComposedAction, type WriteDraftResult } from './drafts';
 import { caseQuestionRefusal } from './cases';
 import { chatReturnedAt, takeoverAwaitsAnswer } from './takeover';
-import { chatOpenCases, holdingFor, liveHolding, queueHoldingLine, type HoldingDecision, type HoldingRefusal, type HoldingWrite, type OpenCaseLine } from './holding';
+import { positionOf } from './acts';
+import { chatOpenCases, holdingFor, holdingKeyFor, liveHolding, queueHoldingLine, type HoldingDecision, type HoldingRefusal, type HoldingWrite, type OpenCaseLine } from './holding';
 import { rememberRecord } from './record';
 import { askByTopic } from './routing';
 import { AVIA_ADDRESS_ORDER, modelRecordOf, type ChatRecord, type ModelRecord } from './record-text';
@@ -266,7 +267,7 @@ function parseCompose(input: Record<string, unknown>): ComposeReply {
 
 type ToolUse = Extract<ModelBlock, { type: 'tool_use' }>;
 /** The tools that put a question to a PERSON: nothing of their answer is something the reply waits for. */
-const ASKS_A_PERSON: ReadonlySet<string> = new Set([ASK_OWNER_TOOL, AVIA_ADDRESS_TOOL]);
+const ASKS_A_PERSON: ReadonlySet<string> = new Set([ASK_OWNER_TOOL, AVIA_ADDRESS_TOOL, OPEN_CODE_TOOL]);
 /** What the finished reply is answered when a question put beside it was refused: neither has gone anywhere yet. */
 const REPLY_NOT_TAKEN =
   "Javob hali olinmadi: u bilan birga bergan savoling rad etildi. Savolni to'g'rilab qayta so'ra yoki savolsiz davom et, keyin compose_reply'ni yana chaqir.";
@@ -337,6 +338,11 @@ export async function runLoop(input: {
    */
   ask: AskChat | null;
   /**
+   * The model may put «kod ochilsin» to a person (stage 1c P6, tool `open_code`): the run may ask one (`ask`) and «Kod
+   * ochish» stands on «So'rab» in the rights table. False — «Faqat odam», as it ships: no tool, and rule 12 is 1b's.
+   */
+  openCode: boolean;
+  /**
    * Our reply that has not gone yet (third check, R1, waiting-reply `waitingReplyWords`), read ONCE for the run: the
    * inbound run is told that silence leaves it standing and a new reply takes its place. Null — nothing waits, or a run
    * a person started, whose reply is the answer it was given and never «nothing».
@@ -372,6 +378,9 @@ export async function runLoop(input: {
     calcRequestId: input.calcRequestId,
     aviaDays: input.aviaDays,
     ask: input.ask,
+    openCode: input.openCode,
+    flightSpoken: () => aviaSpokenOf(ctx, chatRoadOf(ctx, { tools, outcomes })),
+    chatLocale: () => systemLocaleOf(customerLocaleOf(ctx).locale, ctx.customerScript),
   };
   /** One tool, run once: its line goes on the run's row, and its outcome vouches for the reply (`memoryFor`). */
   const call = async (u: ToolUse): Promise<ToolOutcome> => {
@@ -416,6 +425,7 @@ export async function runLoop(input: {
         turnParts: input.turnParts,
         askOwner: input.ask !== null,
         topics: input.ask?.topics,
+        openCode: input.openCode,
         eyes: (ctx.readings ?? []).length > 0,
       }),
       system: runTail({ day: input.day, canary: input.canary }),
@@ -424,6 +434,7 @@ export async function runLoop(input: {
         calcPricing: input.calcPricing,
         aviaDays: input.aviaDays,
         ask: input.ask !== null,
+        openCode: input.openCode,
         readings: (ctx.readings ?? []).length > 0,
         topics: input.ask?.topics,
       }),
@@ -923,6 +934,7 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
           aviaDays: await aviaDays(),
           turnParts: await turnPartsAllowed(),
           ask,
+          openCode: ask !== null && (await positionOf('open_code')) !== 'odam',
           waiting: await waitingReplyWords(ctx),
         });
     settle = {
@@ -2417,7 +2429,7 @@ async function afterQuestions(
     for (let i = 0; i < owed.length; i++) {
       const head = owed[i]!;
       const others = owed.slice(i + 1).map((l) => l.id);
-      const w = await lineAlone({ case: { id: head.id, others, ...(held ? { draftId: held } : {}) }, key: 'question', locale }, at, ctx);
+      const w = await lineAlone({ case: { id: head.id, others, ...(held ? { draftId: held } : {}) }, key: holdingKeyFor(owed.slice(i)), locale }, at, ctx);
       if (w !== 'failed' && !w.ok && w.refusal === 'gone') continue;
       written = w !== 'failed' && w.ok;
       refused = refusalOfWrite(w);
@@ -2591,13 +2603,14 @@ async function holdingOwed(
 ): Promise<{ caseIds: string[]; ride: boolean; decision: HoldingDecision } | null> {
   if (!(await agentEngineReady())) return null;
   const askedIds = new Set(asked.map((a) => a.id));
-  const caseIds = (await chatOpenCases(ctx.managerUserId, ctx.peerId)).filter((l) => ridesNext(l, askedIds)).map((l) => l.id);
+  const riding = (await chatOpenCases(ctx.managerUserId, ctx.peerId)).filter((l) => ridesNext(l, askedIds));
+  const caseIds = riding.map((l) => l.id);
   if (caseIds.length === 0) return null;
   const prose = proseOf(partsOfReply(c)).filter((p) => p.body.trim() !== '');
   const ride = c.replyNeeded && !c.needsOwner && prose.length > 0;
   const locale = ride ? c.language : systemLocaleOf(customerLocaleOf(ctx).locale, ctx.customerScript);
   const beside = ride ? Math.min(prose.length, Math.max(0, turnParts - 1)) : 0;
-  const decision = await holdingFor({ key: 'question', locale, managerUserId: ctx.managerUserId, peerId: ctx.peerId, now, beside });
+  const decision = await holdingFor({ key: holdingKeyFor(riding), locale, managerUserId: ctx.managerUserId, peerId: ctx.peerId, now, beside });
   return { caseIds, ride, decision };
 }
 
@@ -3066,6 +3079,7 @@ export async function runOwnerTriggered(
       // An owner-started run asks nobody (stage 1b P2): it carries an answer, a lesson or a VED price of a person's —
       // its tools, its schema and its head are today's.
       ask: null,
+      openCode: false,
       waiting: null,
     });
     settle = {

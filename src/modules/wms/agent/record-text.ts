@@ -185,6 +185,30 @@ export interface ChatRecord {
   returnNote?: string | null;
   /** When the chat's open complaint was put to the pair (stage 3a P5) — absent while none stands. */
   complaintSince?: Date | null;
+  /** The code a person's tap opened for him in this chat (stage 1c, open-code `openedCodeOf`). Absent = none. */
+  code?: OpenedCode | null;
+}
+
+/** «Kod ochildi»: which code, when, and where the message with it is. */
+export interface OpenedCode {
+  code: string;
+  openedAt: Date;
+  /** `going` — still being sent; `lost` — it did not reach him (the people were told). */
+  message: 'sent' | 'going' | 'lost';
+  /** The code went without a warehouse address: the flight's is a person's to write (17 c). */
+  noAddress: boolean;
+}
+
+/** Pure. */
+export function openedCodeLine(c: OpenedCode): string {
+  const what = c.noAddress ? 'kod' : 'kod va manzil';
+  const where =
+    c.message === 'sent'
+      ? `${what} mijozga yuborildi — qaytadan yuborma`
+      : c.message === 'going'
+        ? `${what} hozir yuborilmoqda`
+        : `${what} mijozga YETMADI — hodimga xabar berilgan`;
+  return `- Kod ochildi: ${c.code} (${day(c.openedAt)}); ${where}`;
 }
 
 /** A question about the flight's address that waits for a person — the chat's, whichever draft it stands on now. */
@@ -289,5 +313,6 @@ export function recordBlock(r: ChatRecord, refOfTg: (tgMessageId: string) => str
       ? [`- SHIKOYAT ochiq (${day(r.complaintSince)}): rahbarga yetkazilgan, qarorini u aytadi — va'da, narx va chegirma aytma, muhokama qilma`]
       : []),
     ...(r.returnNote ? [`- RAHBAR ESLATMASI (suhbatni senga qaytargan kishi yozgan): ${oneLine(r.returnNote, 300)}`] : []),
+    ...(r.code ? [openedCodeLine(r.code)] : []),
   ].join('\n');
 }

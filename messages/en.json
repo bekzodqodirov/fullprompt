@@ -7500,6 +7500,7 @@
     "acts": {
       "askOwner": "Ask the head",
       "relayAnswer": "Pass a colleague’s answer to the customer",
+      "openCode": "Open the client code and send the warehouse address",
       "honourQuote": "Keep the price already told"
     },
     "relayHint": "A colleague’s answer with a price or a term waits for ✅ whichever is chosen.",

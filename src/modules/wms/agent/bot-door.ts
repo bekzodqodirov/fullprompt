@@ -44,7 +44,8 @@ import {
 import type { DraftHand } from './hand';
 import { ANSWER_CONTACT_WORDS, CASE_CONTACT_WORDS, answerContactWords, answerHoldsFigure } from './owner-answer';
 import { answeredByColleague, routeHoldersOf } from './routes';
-import { positionOf } from './acts';
+import { pressOpenCode, pressResend } from './act-card';
+import { PLAIN_CHOICE, positionOf } from './acts';
 import { caseAnswerable, caseTypedRefusal, storeCaseAnswer, type CaseAnswerRefusal, type CaseRefused } from './case-answer';
 import { CASE_STATUS_LINES } from './case-card';
 import { goesVerbatim } from './colleague';
@@ -566,18 +567,20 @@ export async function agentPress(staffId: string, op: AgentOp, id: string, diges
       return { toast: taken.toast.slice(0, 190), ...(taken.reply ? { reply: taken.reply } : {}), dropCaseOf: id.toLowerCase() };
     }
     case 'o':
-    case 'q':
     case 'w':
-    case 'd':
-      // Stage 1b's kernel took the last six letters so no later stage takes one twice: `i` and `m` are the case card's
-      // (above), these four arrive with stage 1c's act card. Until it ships no card draws them, and a press carrying
-      // one is a hand-made callback — refused in words.
-      return { toast: NOT_DRAWN_TOAST };
+    case 'q': {
+      // The act card (stage 1c, `act-card.ts`): ✅ opens the code — over a phone that already has a client only with the
+      // tail of the list the card showed —, 🔗 attaches the lead to the one named, ✖ refuses.
+      const choice = op === 'w' ? ({ mode: 'attach', tail: digest ?? null } as const) : digest ? ({ mode: 'confirm', tail: digest } as const) : PLAIN_CHOICE;
+      const r = await pressOpenCode(actor, id, op === 'q' ? 'refuse' : 'approve', choice, ctx);
+      return { ...r, toast: r.toast.slice(0, 190) };
+    }
+    case 'd': {
+      const { gone, ...r } = await pressResend(actor, id, ctx);
+      return { ...r, toast: r.toast.slice(0, 190), ...(gone ? { closeButtons: true } : {}) };
+    }
   }
 }
-
-/** A letter the grammar knows and no card draws yet (stage 1b's kernel). */
-export const NOT_DRAWN_TOAST = '⛔ Bu tugma hozircha ishlamaydi';
 
 /** «✖ Bekor» under a lesson's echo. */
 export const LESSON_DROPPED_TOAST = '✖ Saboq saqlanmadi';

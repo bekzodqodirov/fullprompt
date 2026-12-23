@@ -7500,6 +7500,7 @@
     "acts": {
       "askOwner": "Rahbardan so‘rash",
       "relayAnswer": "Hamkasb javobini mijozga yetkazish",
+      "openCode": "Mijoz kodi va ombor manzilini yuborish",
       "honourQuote": "Aytilgan narxni saqlash"
     },
     "relayHint": "Hamkasb yozgan javobda narx yoki muddat bo‘lsa, u bu tanlovdan qat’i nazar ✅ kutadi.",

@@ -515,7 +515,7 @@ describe('the wires', () => {
   it('winLead sends it only on the press that MINTED, right after the client lands on the lead, before the deal transaction (judge R7)', () => {
     const win = bodyOf(crm, 'export async function winLead(');
     const write = win.indexOf('.set({ clientId, updatedAt: new Date() })');
-    const guarded = win.indexOf('if (minted) {');
+    const guarded = win.indexOf("if (minted && input.addressCard !== 'skip') {");
     const call = win.indexOf('addressCard = await sendNewClientCard(clientId!, ctx.actorId);');
     expect(write).toBeGreaterThan(-1);
     expect(call).toBeGreaterThan(guarded);

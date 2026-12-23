@@ -636,4 +636,4 @@ the AI seller's line of the 20:00 message.
 - The nightly check, the automatic step-down, the stop buttons: his §11 answers 5 and 6; relay parts lean on 3a.
 - `live` and steps iii-vi (the word rules leave one class at a time): the exam on the server, 14 days and 200 real replies,
   and his mark per class.
-- `hear_voice` (2b) and `open_code` (1c) get their row on the page when those stages land. (`relay_answer` has its row: 3a landed.)
+- `hear_voice` (2b) gets its row on the page when that stage lands. (`relay_answer` and `open_code` have theirs: 3a and 1c landed.)

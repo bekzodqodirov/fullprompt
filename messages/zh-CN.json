@@ -7500,6 +7500,7 @@
     "acts": {
       "askOwner": "询问负责人",
       "relayAnswer": "把同事的答复转告客户",
+      "openCode": "开通客户编号并发送仓库地址",
       "honourQuote": "保留已告知的价格"
     },
     "relayHint": "同事答复里若有价格或期限，无论如何都会等待 ✅。",

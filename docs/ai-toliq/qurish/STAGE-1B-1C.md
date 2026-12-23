@@ -507,6 +507,21 @@ must be linked to the staff bot; a rollback cancels the `parked` rows BEFORE the
 **Left for 1c**, besides its own packages: «Huquqlar»; the bot's link in the code message (his answer to 15); the
 hidden-number customer's code with «📵» (16a).
 
+## 1c as built (2026-12-23)
+
+Overrides §4.6 and §4.7 where they differ. DECISIONS #2015-#2022. No migration.
+
+- **P6 «Kod»**: `open-code.ts` (the act, its precheck, the win, the closing turn, the lost-code alarm), `closing.ts` (the three
+  blocks, `warehouseFactFor`), `act-card.ts` (the card, its words, the presses). `cases.ts` / `acts.ts` stay the one writers
+  of their tables. The tool is `open_code` in `tools.ts`, offered only on `ask && openCode`.
+- **Off at birth**: position «Faqat odam». The rights page is 3b's; 1c added the act, its label and its place in
+  `rights.ts` `REGISTRY`, without which the page drew the row and refused to save it.
+- **P7 «Pochta»**: `platform/notifications/seat-mail.ts` `readdress`, called by `staff.ts`, `service.ts` and both morning digests.
+- **PR #156's three seams**: (a) the AI quotes the knowledge facts, never the ticked notes; (b) `addressCard: 'skip'`, so no
+  staff card is written for a code the AI opened; (c) `agentSpeaksForCalc` is keyed on the request, not on the owner, so a win
+  changes nothing about who hears «Hisob tayyor» — and a ping written to the seat goes to the pair.
+- **Not built**: any move of the client's ownership (stage 9), several seats in `readdress` (stage 7, `SEVERAL_SEATS_READY`).
+
 ## His answers (2026-11-21, to `COVERAGE.md` §E «1b va 1c dan oldin», questions 11-17 — sent after 1a's deploy)
 
 Verbatim: «Savollarga javob: 14 c / Qolgani sening taklifing» — every ⭐ except 14, with the ⚠ of question 13 (more

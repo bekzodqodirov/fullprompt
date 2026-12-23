@@ -248,7 +248,7 @@ describe('rail is his question', () => {
   });
 
   it('the prompt says it too — the AI never quotes rail', () => {
-    expect(stableHead({ askOwner: false, styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 })).toContain(RAIL_OWNER_QUESTION);
+    expect(stableHead({ askOwner: false, openCode: false, styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 })).toContain(RAIL_OWNER_QUESTION);
   });
 });
 
@@ -271,7 +271,7 @@ describe('the certificate is the company’s (his 9)', () => {
     expect(actions).toHaveLength(1);
     // Nothing reads it since his «9» — and a stored «certificate: null» would only say the AI asked.
     expect(actions[0]).not.toHaveProperty('certificate');
-    expect(stableHead({ askOwner: false, styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 })).toMatch(/sertifikatini HECH QACHON so'rama/u);
+    expect(stableHead({ askOwner: false, openCode: false, styleGuide: null, facts: [], priceArmed: false, calcPricing: false, lessons: [], persona: '', aviaDays: AVIA_DAYS_DEFAULT, turnParts: 3 })).toMatch(/sertifikatini HECH QACHON so'rama/u);
   });
 });
 

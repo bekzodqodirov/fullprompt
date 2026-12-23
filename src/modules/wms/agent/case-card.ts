@@ -1,3 +1,5 @@
+import { openCodeCardText, openCodeExtra } from './act-card';
+import { openCodeFactsOf, type OpenCodeFacts } from './open-code';
 import { and, asc, eq, gte, inArray, isNull, lte, not, sql } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
 import { agentActs, agentCases, agentDrafts, attachments, leads, notifications, tgMessageFlags, tgMessages, users } from '../../platform/db/schema';
@@ -391,6 +393,8 @@ export interface CaseFacts {
   relayedDraftId: string | null;
   /** Everybody the question was put to (3a); empty: 1b's case, the pair's alone. */
   routes: (RouteHolder & { name: string | null })[];
+  /** The act this card is pressed for (kind `act`, stage 1c) — null on a question. */
+  act: OpenCodeFacts | null;
 }
 
 /** The cited lines one case may print — the tool's own cap (acts.ts `CITED_MAX`). */
@@ -555,6 +559,7 @@ export async function readCaseFacts(caseId: string): Promise<CaseFacts | null> {
     clientId: identity.clientId,
     leadId: identity.leadId,
     leadOwnerId,
+    act: row.kind === 'act' ? await openCodeFactsOf(row.id) : null,
   };
 }
 
@@ -729,6 +734,13 @@ export async function drawCaseCard(readerId: string, facts: CaseFacts, opts: { d
     routed = routedLineFor(readerId, facts, { minutes, calling: opts.calling, waited: (from) => workMinutesBetween(from, until, work) });
   }
   const link = await caseLinkFor(readerId, facts);
+  if (facts.act) {
+    const open = facts.status === 'open' && facts.act.status === 'asked';
+    return {
+      text: openCodeCardText({ act: facts.act, note: !open ? null : opts.deputy ? DEPUTY_LINE : caseNextLine(await caseNextFor(facts)), link }),
+      extra: { ...openCodeExtra(facts.act), caseId: facts.caseId, managerUserId: facts.managerUserId, peerId: String(facts.peerId), live: open },
+    };
+  }
   const said = facts.answer !== null && colleaguesAnswer(facts, (await seatSpeakers(facts.managerUserId)));
   const answered = said
     ? `${facts.answeredBy?.name ?? 'Hamkasb'}: ${clipText(lastFourOfCards(caseTextFor({ question: facts.answer!, lines: [] }, { sight: await cardSightFor(readerId) }, 'pair').question), 600)}`

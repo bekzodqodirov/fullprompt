@@ -464,7 +464,10 @@ export async function expireWeekOldCases(now: Date): Promise<number> {
       await notifySeatCard({
         managerUserId: c.managerUserId,
         type: 'AgentNotice',
-        text: `⌛ AI savoliga bir hafta javob bo‘lmadi — ${label}\nSavol: «${maskMoney(c.question.trim(), MASKED_PRICE)}»\nMijozga javob ketmadi — o‘zingiz yozing.`,
+        text:
+          c.kind === 'act'
+            ? `⌛ AI kod ochishni so‘ragan edi, bir hafta javob bo‘lmadi — ${label}\nKod ochilmadi — kerak bo‘lsa o‘zingiz oching va mijozga yozing.`
+            : `⌛ AI savoliga bir hafta javob bo‘lmadi — ${label}\nSavol: «${maskMoney(c.question.trim(), MASKED_PRICE)}»\nMijozga javob ketmadi — o‘zingiz yozing.`,
         extra: { peerId: String(c.peerId) },
         escalated: c.escalatedAt !== null,
       });

@@ -1,4 +1,4 @@
-import { and, eq, inArray, like, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, like, sql } from 'drizzle-orm';
 import { vi } from 'vitest';
 import type { CallModel, ModelRequest, ModelResponse } from '@/modules/platform/ai/model';
 import { db } from '@/modules/platform/db/client';
@@ -21,6 +21,9 @@ import {
   agentTakeovers,
   attachments,
   clients,
+  deals,
+  leads,
+  leadStages,
   notifications,
   roles,
   settings,
@@ -135,10 +138,12 @@ export function agentStory(queue: StoryQueue, code: string) {
     .split('')
     .map((d) => 'abcdefghij'[Number(d)])
     .join('');
-  const ids = { seat: '', boss: '', deputy: '', account: '', client: '' };
+  const ids = { seat: '', boss: '', deputy: '', account: '', client: '', lead: '' };
   /** People of the company outside the pair (stage 3a): their phones, their clocks and their clean-up are the story's too. */
   const colleagues: string[] = [];
   const staff = () => [ids.seat, ids.boss, ids.deputy, ...colleagues];
+  /** Every lead a story opened (`begin`'s `lead`), put away in `teardown` with what was won off it. */
+  const leadIds: string[] = [];
   let agentWas: AgentConfig | null = null;
   let autoWas: AutoConfig | null = null;
   let capsWere: SendCaps | null = null;
@@ -345,15 +350,17 @@ export function agentStory(queue: StoryQueue, code: string) {
   /**
    * The chat as if nobody had ever written: the story opens at `start`, the AI armed for talk and prices. `tariff`:
    * «✅ Tarif to‘g‘ri» stands (a price counts its two minutes down and goes), or false — every price waits for a ✅.
-   * `prices`: false — the act «Narx» itself is off.
+   * `prices`: false — the act «Narx» itself is off. `lead`: the chat is a LEAD's (a new open one of the seat's), not the
+   * story client's; `phone` null — Telegram hides his number.
    */
-  async function begin(start: Date, opts: { tariff?: boolean; prices?: boolean; routing?: 'pair' | 'topics' } = {}): Promise<void> {
+  async function begin(start: Date, opts: { tariff?: boolean; prices?: boolean; routing?: 'pair' | 'topics'; lead?: { name: string; phone: string | null } } = {}): Promise<void> {
     vi.useRealTimers();
     await clearChat();
     // Stage 3a's switch: every story written before it plays under the shipped default, which is stage 1b's.
     await putSetting('agent_routing', opts.routing ?? 'pair');
     await putSetting('agent_takeover_ask', null);
     await putSetting('agent_complaint_remind_minutes', null);
+    ids.lead = opts.lead ? await makeLead(opts.lead) : '';
     queue.jobs.length = 0;
     story.sent.length = 0;
     story.rings.length = 0;
@@ -397,6 +404,21 @@ export function agentStory(queue: StoryQueue, code: string) {
     vi.useFakeTimers({ toFake: ['Date'], now: start });
     at = start;
   }
+  async function makeLead(l: { name: string; phone: string | null }): Promise<string> {
+    const [stage] = await db.select({ id: leadStages.id }).from(leadStages).where(eq(leadStages.kind, 'open')).orderBy(asc(leadStages.sortOrder)).limit(1);
+    const [row] = await db
+      .insert(leads)
+      .values({ name: `${l.name} ${suffix}`, phone: l.phone, stageId: stage!.id, ownerId: ids.seat, createdBy: ids.seat })
+      .returning({ id: leads.id });
+    leadIds.push(row!.id);
+    return row!.id;
+  }
+  /** Whose the chat's next line is: the story client's, or the lead's — and, once won, the client's it became. */
+  async function whose(): Promise<{ clientId: string | null; leadId: string | null }> {
+    if (!ids.lead) return { clientId: ids.client, leadId: null };
+    const [lead] = await db.select({ clientId: leads.clientId }).from(leads).where(eq(leads.id, ids.lead));
+    return lead?.clientId ? { clientId: lead.clientId, leadId: null } : { clientId: null, leadId: ids.lead };
+  }
   function end(): void {
     vi.useRealTimers();
   }
@@ -425,6 +447,12 @@ export function agentStory(queue: StoryQueue, code: string) {
     await clearChat();
     await db.delete(tgAccountGuard).where(eq(tgAccountGuard.accountId, ids.account));
     await db.delete(tgAccounts).where(eq(tgAccounts.id, ids.account));
+    if (leadIds.length) {
+      const won = (await db.select({ id: leads.clientId }).from(leads).where(inArray(leads.id, leadIds))).flatMap((l) => (l.id ? [l.id] : []));
+      if (won.length) await db.delete(deals).where(inArray(deals.clientId, won));
+      await db.delete(leads).where(inArray(leads.id, leadIds));
+      if (won.length) await db.update(clients).set({ active: false, phones: [] }).where(inArray(clients.id, won));
+    }
     await db.delete(clients).where(eq(clients.id, ids.client));
     await db.delete(agentDesignations);
     if (designationsWere.length) await db.insert(agentDesignations).values(designationsWere);
@@ -630,7 +658,7 @@ export function agentStory(queue: StoryQueue, code: string) {
     const [row] = await db
       .insert(tgMessages)
       .values({
-        clientId: ids.client,
+        ...(await whose()),
         managerUserId: ids.seat,
         peerId: peer,
         tgMessageId: anchor,
@@ -747,7 +775,7 @@ export function agentStory(queue: StoryQueue, code: string) {
     clock(when);
     msgSeq += 1n;
     await db.insert(tgMessages).values({
-      clientId: ids.client,
+      ...(await whose()),
       managerUserId: ids.seat,
       peerId: peer,
       tgMessageId: msgSeq,

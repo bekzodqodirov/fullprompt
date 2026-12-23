@@ -97,7 +97,10 @@ A new sentence for a colleague may name neither «VED narxi» nor «ustama» (`a
 - **A complaint beside an unread file does not wait for the file**: `sayReading` tends the complaint first, and says no
   «ko'rib chiqyapman» beside a complaint that stands.
 - Figures read from a file stay unconfirmed whoever answers: a colleague's answer proves only what it says itself.
-- **Still assumed**: 1c (the seat's own mail readdressed, «open_code») is not in main; a message addressed to the seat
-  goes through 3a's own routes until it lands.
+- **1c landed (the second pull of main)**: the seat's own mail is readdressed by `platform/notifications/seat-mail.ts`
+  (nothing of 3a stands in for it), and `open_code` has its row on «Huquqlar» beside `relay_answer`. An act case is
+  never routed by topic: it is the pair's, climbs by 1b's clock, and is taken back when the chat is taken over. It is
+  owed its own waiting sentence (`code`) — never beside a standing complaint — and stays in the record's waiting list;
+  the readers that leave a complaint out therefore say `<> 'complaint'`, not `= 'question'`.
 - **A complaint hands the open questions to the head, it does not close them.** P1 handed them over, P5 closed them, and
   the P5 merge left both (the played routing test went red). One rule now: `handOpenQuestionsToPair`, at both openers.

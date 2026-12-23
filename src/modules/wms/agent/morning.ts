@@ -146,6 +146,8 @@ export interface MorningFacts {
    * line leaves «Javobsiz» out.
    */
   unanswered: number | null;
+  /** Codes a person's tap opened yesterday (stage 1c); null one migration behind 0159. */
+  openedCodes: number | null;
   /** Evening samples older than 48 h with no mark; null one migration behind 0151. */
   unmarkedSamples: number | null;
   /**
@@ -179,16 +181,19 @@ export async function morningFacts(day: string, holderId: string, now: Date, wai
   const autoReady = await agentAutoReady();
   // One row per DRAFT: the reply's turn read as one status (`MorningDraftRow.outbox`), never a join on its rows.
   const outbox = sql`CASE WHEN ${turnReachedSql(sql.raw('d.id'))} THEN 'sent' ELSE ${turnStatusSql(sql.raw('d.id'))} END`;
+  // A holding line and the message that carries a new code are no answers (stages 1b, 1c): the first says one is coming,
+  // the second is «Ochilgan kodlar»'s.
+  const ANSWERS = sql.raw("coalesce(d.policy ->> 'system', '') NOT IN ('holding', 'closing')");
   const drafts = autoReady
     ? await db.execute<{ eligible: boolean | null; reasons: string[] | null; state: string | null; outcome: string | null; verdict: boolean; outbox: string | null }>(sql`
         SELECT v.eligible, v.reasons, v.state, v.outcome, (v.draft_id IS NOT NULL) AS verdict, ${outbox} AS outbox
           FROM agent_drafts d
           LEFT JOIN agent_auto_verdicts v ON v.draft_id = d.id
-         WHERE d.manager_user_id = ${holderId}::uuid AND d.kind = 'reply' AND d.created_at >= ${from}::timestamptz AND d.created_at < ${to}::timestamptz`)
+         WHERE d.manager_user_id = ${holderId}::uuid AND d.kind = 'reply' AND ${ANSWERS} AND d.created_at >= ${from}::timestamptz AND d.created_at < ${to}::timestamptz`)
     : await db.execute<{ eligible: boolean | null; reasons: string[] | null; state: string | null; outcome: string | null; verdict: boolean; outbox: string | null }>(sql`
         SELECT NULL::boolean AS eligible, NULL::text[] AS reasons, NULL::text AS state, NULL::text AS outcome, false AS verdict, ${outbox} AS outbox
           FROM agent_drafts d
-         WHERE d.manager_user_id = ${holderId}::uuid AND d.kind = 'reply' AND d.created_at >= ${from}::timestamptz AND d.created_at < ${to}::timestamptz`);
+         WHERE d.manager_user_id = ${holderId}::uuid AND d.kind = 'reply' AND ${ANSWERS} AND d.created_at >= ${from}::timestamptz AND d.created_at < ${to}::timestamptz`);
   const waited = new Map<string, number>();
   let went = 0;
   for (const r of drafts) {
@@ -233,11 +238,18 @@ export async function morningFacts(day: string, holderId: string, now: Date, wai
     unmarkedSamples = Number(row?.n ?? 0);
   }
   let openQuestions: number | null = null;
+  let openedCodes: number | null = null;
   if (await agentEngineReady()) {
     const [row] = await db.execute<{ n: number }>(sql`
       SELECT count(*)::int AS n FROM agent_cases
        WHERE manager_user_id = ${holderId}::uuid AND status IN ('open', 'answered')`);
     openQuestions = Number(row?.n ?? 0);
+    const [codes] = await db.execute<{ n: number }>(sql`
+      SELECT count(*)::int AS n FROM agent_acts
+       WHERE manager_user_id = ${holderId}::uuid AND act = 'open_code' AND status = 'done'
+         AND done_at >= ${from}::timestamptz
+         AND done_at < ${to}::timestamptz`);
+    openedCodes = Number(codes?.n ?? 0);
   }
   return {
     day,
@@ -249,6 +261,7 @@ export async function morningFacts(day: string, holderId: string, now: Date, wai
     unanswered: unanswered ? unanswered.length : null,
     unmarkedSamples,
     openQuestions,
+    openedCodes,
   };
 }
 
@@ -258,7 +271,7 @@ export async function morningFacts(day: string, holderId: string, now: Date, wai
  * the AI's while it does not run.
  */
 export function morningEmpty(f: MorningFacts): boolean {
-  if (f.drafts > 0 || f.notDrafted.length > 0 || f.caps.length > 0) return false;
+  if (f.drafts > 0 || f.notDrafted.length > 0 || f.caps.length > 0 || (f.openedCodes ?? 0) > 0) return false;
   if (f.unanswered === null) return true;
   return f.unanswered === 0 && (f.unmarkedSamples ?? 0) === 0 && (f.openQuestions ?? 0) === 0;
 }
@@ -289,6 +302,7 @@ export function morningLine(f: MorningFacts, withPage: boolean): string {
   // …said with where they stand to a reader who has the page (J17: the deputy is never sent to a door that refuses him).
   const asks = f.openQuestions !== null && f.openQuestions > 0;
   if (asks) lines.push(`Ochiq savollar: ${f.openQuestions}${withPage ? ' — «AI sotuvchi» sahifasi, «Savollar» bo‘limi' : ''}.`);
+  if (f.openedCodes !== null && f.openedCodes > 0) lines.push(`Ochilgan kodlar: ${f.openedCodes}.`);
   if (f.unmarkedSamples !== null && f.unmarkedSamples > 0) lines.push(`Belgilanmagan tekshiruv: ${f.unmarkedSamples} ta.`);
   if (withPage) lines.push(agentPageUrl(asks ? 'savollar' : undefined));
   return lines.join('\n');

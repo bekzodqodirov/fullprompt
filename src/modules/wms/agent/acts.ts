@@ -1,12 +1,13 @@
 import { createHash } from 'node:crypto';
-import { and, eq, gte, inArray, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, sql, type SQL } from 'drizzle-orm';
 import { isUuidShaped } from '../../platform/audit/fields';
 import { writeAudit, type AuditContext } from '../../platform/audit/service';
 import { db, type Db, type Tx } from '../../platform/db/client';
 import { agentActionRights, agentActs, agentCases, agentConversations } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
-import { caseQuestionRefusal, COMPLAINT_DEDUPE_KEY, foldQuestion, questionDedupeKey, type OpenCaseRefusal } from './cases';
+import { caseQuestionRefusal, closeActCase, COMPLAINT_DEDUPE_KEY, foldQuestion, questionDedupeKey, type OpenCaseRefusal } from './cases';
 import { AGENT_CONFIG_AUDIT_ID, agentEngineReady, agentEngineReadyOn, mayGovernAgent } from './config';
+import { landedOpenCode, openCode } from './open-code';
 import { ROUTE_LABELS } from './routing';
 import { maySpeakForSeat } from './speakers';
 import { honourQuoteExecutor } from './told-low';
@@ -72,8 +73,24 @@ export interface ParsedAct {
    * Does it. Called OUTSIDE any transaction and owns its own (1c's `winLead` must never be wrapped, #714); must be
    * idempotent on the act — a key of its own (`openCase`'s dedupe key, `winLead`'s token from the act id).
    */
-  execute(chat: ActChat, actId: string): Promise<ActRun>;
+  execute(chat: ActChat, actId: string, choice: ActChoice): Promise<ActRun>;
+  /**
+   * What the CARD must settle before the act may run — asked at the tap, before anything moves. A refusal here leaves
+   * the act `asked`: the press was not a decision yet (1c: the phone already has a client, and the card must say so).
+   */
+  choose?(chat: ActChat, choice: ActChoice, handle: Db | Tx): Promise<ActCheck>;
 }
+
+/**
+ * Which button approved it: the plain ✅, «baribir» over the duplicates the card listed (`tail` names that list), or
+ * «biriktirish» to one of them (`tail` is the end of that client's id).
+ */
+export interface ActChoice {
+  mode: 'plain' | 'confirm' | 'attach';
+  tail: string | null;
+}
+
+export const PLAIN_CHOICE: ActChoice = { mode: 'plain', tail: null };
 
 export interface ActExecutor {
   parse(raw: unknown): { ok: true; act: ParsedAct } | { ok: false; refusal: string };
@@ -154,7 +171,9 @@ const askOwner: ActExecutor = {
 
 /**
  * THE registry. 1b's one entry; 1c adds `open_code`, 2b `hear_voice` (no executor), 3a `relay_answer`. A stored key
- * is never renamed (`agent_acts.act` and `agent_action_rights.action` hold it).
+ * is never renamed (`agent_acts.act` and `agent_action_rights.action` hold it). An executor of ANOTHER module is reached
+ * at the call, never read here: open-code.ts → cases.ts → … → this file is a circle, and whoever loads it from that side
+ * met `openCode` before it existed (`tests/unit/agent-acts-load.test.ts`).
  */
 export const ACTS = {
   ask_owner: { labelKey: 'askOwner', positions: ['ozi'], default: 'ozi', fixed: true, executor: askOwner },
@@ -163,9 +182,10 @@ export const ACTS = {
    * draft, and in `sorab` the tap that runs it is that draft card's ✅ — a second card beside it would ask one thing twice.
    */
   relay_answer: { labelKey: 'relayAnswer', positions: ['nazoratda', 'sorab'], default: 'nazoratda' },
+  open_code: { labelKey: 'openCode', positions: ['sorab', 'odam'], default: 'odam', executor: { parse: (raw) => openCode.parse(raw) } },
   // Stage 4 P4: a told price the recalculation passed by a few dollars is kept (told-low). Done and reported, or a
   // person's — never `sorab`: the customer is told nothing, so there is nothing for a tap to hold back.
-  honour_quote: { labelKey: 'honourQuote', positions: ['ozi', 'nazoratda', 'odam'], default: 'nazoratda', executor: honourQuoteExecutor },
+  honour_quote: { labelKey: 'honourQuote', positions: ['ozi', 'nazoratda', 'odam'], default: 'nazoratda', executor: { parse: (raw) => honourQuoteExecutor.parse(raw) } },
 } as const satisfies ActRegistry;
 
 export type ActKey = keyof typeof ACTS;
@@ -266,7 +286,8 @@ export type DecideActRefusal = 'server_behind' | 'act_gone' | 'forbidden' | 'not
 export type DecideActOutcome =
   | { ok: true; status: 'refused' }
   | { ok: true; status: 'done'; result: Record<string, unknown> }
-  | { ok: false; refusal: 'cancelled' | 'failed'; error: string }
+  /** `choose`: the act still stands `asked` — the presser must first pick between what the card now shows. */
+  | { ok: false; refusal: 'cancelled' | 'failed' | 'choose'; error: string }
   /** `status`: what the act is now, when it is no longer `asked` — said in words by the card. */
   | { ok: false; refusal: DecideActRefusal; status?: ActStatus };
 
@@ -284,6 +305,7 @@ export async function decideAct(
   verdict: 'approve' | 'refuse',
   ctx: AuditContext,
   registry: ActRegistry = ACTS,
+  choice: ActChoice = PLAIN_CHOICE,
 ): Promise<DecideActOutcome> {
   if (!(await agentEngineReady())) return { ok: false, refusal: 'server_behind' };
   if (!isUuidShaped(actId)) return { ok: false, refusal: 'act_gone' };
@@ -306,8 +328,10 @@ export async function decideAct(
     const moved = await moveAsked(actor.id, row, 'cancelled', error, ctx);
     return moved ? { ok: false, refusal: 'cancelled', error } : { ok: false, refusal: 'act_gone' };
   }
+  const chosen = (await parsed.act.choose?.(chat, choice, db)) ?? ({ ok: true } as const);
+  if (!chosen.ok) return { ok: false, refusal: 'choose', error: chosen.refusal };
   if (!(await moveAsked(actor.id, row, 'approved', null, ctx))) return { ok: false, refusal: 'act_gone' };
-  const settled = await settle(row.id, parsed.act, chat);
+  const settled = await settle(row.id, parsed.act, chat, choice);
   if (settled.ok && settled.status === 'done') return { ok: true, status: 'done', result: settled.result };
   return { ok: false, refusal: 'failed', error: (!settled.ok && settled.error) || 'failed' };
 }
@@ -405,10 +429,10 @@ function outcomeOf(row: ActRow): ActOutcome {
  * the executor's refusal code or the exception's first words. Both settles are compare-and-set on `approved`, so a
  * row something else settled meanwhile is never written over.
  */
-async function settle(actId: string, act: ParsedAct, chat: ActChat): Promise<ActOutcome> {
+async function settle(actId: string, act: ParsedAct, chat: ActChat, choice: ActChoice = PLAIN_CHOICE): Promise<ActOutcome> {
   let ran: ActRun;
   try {
-    ran = await act.execute(chat, actId);
+    ran = await act.execute(chat, actId, choice);
   } catch (err) {
     logger.error({ err, actId }, '[agent] act failed');
     ran = { ok: false, refusal: `threw: ${String((err as Error)?.message ?? err).slice(0, 200)}` };
@@ -462,6 +486,16 @@ export async function settleLostActs(now: Date): Promise<number> {
             )
             .limit(1)
         : [];
+    // A code is the one act whose loss is visible to the customer: its deal says whether it opened. Found done with no
+    // message written, it is the lost-code alarm's (`alarmLostCodes`) in this same sweep.
+    const won = a.act === 'open_code' ? await landedOpenCode(a) : null;
+    if (won) {
+      await db
+        .update(agentActs)
+        .set({ status: 'done', result: { ...won }, doneAt: now })
+        .where(and(eq(agentActs.id, a.id), eq(agentActs.status, 'approved')));
+      continue;
+    }
     await db
       .update(agentActs)
       .set(opened ? { status: 'done', caseId: opened.id, result: { caseId: opened.id }, doneAt: now } : { status: 'failed', error: 'lost' })
@@ -469,6 +503,26 @@ export async function settleLostActs(now: Date): Promise<number> {
   }
   if (lost.length > 0) logger.warn({ n: lost.length }, '[agent] acts settled by the sweep — their process died with them');
   return lost.length;
+}
+
+/** An act still `asked` whose card is gone — nobody can press it any more, and left standing it answers «already asked». */
+export async function cancelAskedActs(handle: Db | Tx, which: { caseIds: readonly string[] } | { actId: string }, error: string): Promise<void> {
+  if ('caseIds' in which && which.caseIds.length === 0) return;
+  await handle
+    .update(agentActs)
+    .set({ status: 'cancelled', error })
+    .where(and('actId' in which ? eq(agentActs.id, which.actId) : inArray(agentActs.caseId, [...which.caseIds]), eq(agentActs.status, 'asked')));
+}
+
+/** The card an `asked` act is pressed on. */
+export async function setActCase(actId: string, caseId: string): Promise<void> {
+  await db.update(agentActs).set({ caseId }).where(eq(agentActs.id, actId));
+}
+
+/** What an act already done left behind, rewritten while `standing` still holds. False = somebody moved it first. */
+export async function rewriteActResult(handle: Db | Tx, actId: string, result: Record<string, unknown>, standing: readonly SQL[] = []): Promise<boolean> {
+  const moved = await handle.update(agentActs).set({ result }).where(and(eq(agentActs.id, actId), ...standing)).returning({ id: agentActs.id });
+  return moved.length > 0;
 }
 
 /** A person's move of an `asked` act, compare-and-set, audited in the same transaction. False = it was gone. */
@@ -480,12 +534,18 @@ async function moveAsked(
   ctx: AuditContext,
 ): Promise<boolean> {
   return db.transaction(async (tx) => {
+    // Its case first (a 🙋 and the week's end lock the case, then cancel its act): the card is answered by this press.
+    const [asked] = row.caseId
+      ? await tx.select({ status: agentCases.status }).from(agentCases).where(eq(agentCases.id, row.caseId)).for('update')
+      : [];
+    if (asked && asked.status !== 'open') return false;
     const moved = await tx
       .update(agentActs)
       .set({ status: to, decidedBy: actorId, decidedAt: sql`now()`, ...(error ? { error } : {}) })
       .where(and(eq(agentActs.id, row.id), eq(agentActs.status, 'asked')))
       .returning({ id: agentActs.id });
     if (moved.length === 0) return false;
+    if (row.caseId) await closeActCase(tx, row.caseId);
     await writeAudit(tx, ctx, {
       entityType: 'agent_act',
       entityId: row.id,

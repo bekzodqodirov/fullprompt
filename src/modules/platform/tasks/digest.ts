@@ -4,8 +4,10 @@ import { db } from '../db/client';
 import { notifications, users } from '../db/schema';
 import { logger } from '../logger';
 import { isTelegramMuted } from '../notifications/mutes';
+import { readdress, SEAT_DIGEST_HEAD } from '../notifications/seat-mail';
 import { aboutLabels, bindingsOf, myDay, overdueByAssignee, telegramDue } from './service';
 import { canLogInSql } from '../users/login';
+import { agentSeatUserId } from '../settings/agent-seat';
 
 export const JOB_TASKS_MORNING = 'tasks.morning';
 
@@ -25,18 +27,22 @@ async function deliver(
   text: string,
   tasks: MyDayMessage['tasks'] = [],
 ): Promise<void> {
-  const user = await db.query.users.findFirst({ where: eq(users.id, userId) });
-  const muted = isTelegramMuted(user?.mutedNotificationTypes, 'TasksDue');
-  await db.insert(notifications).values({
-    userId,
-    channel: 'telegram',
-    type: 'TasksDue',
-    // The tasks the «✅» buttons close ride beside the text (round C); the
-    // drain builds the rows from them at send time (`buttonsFor`).
-    payload: tasks.length > 0 ? { text, tasks } : { text },
-    status: muted ? 'muted' : 'pending',
-    error: muted ? 'muted by user' : null,
-  });
+  // The AI seat's own day is read by its pair (1c), under a heading: it lands beside their own.
+  for (const readerId of await readdress(db, [userId], 'TasksDue')) {
+    const body = readerId === userId ? text : `${SEAT_DIGEST_HEAD}\n\n${text}`;
+    const user = await db.query.users.findFirst({ where: eq(users.id, readerId) });
+    const muted = isTelegramMuted(user?.mutedNotificationTypes, 'TasksDue');
+    await db.insert(notifications).values({
+      userId: readerId,
+      channel: 'telegram',
+      type: 'TasksDue',
+      // The tasks the «✅» buttons close ride beside the text (round C); the
+      // drain builds the rows from them at send time (`buttonsFor`).
+      payload: tasks.length > 0 ? { text: body, tasks } : { text: body },
+      status: muted ? 'muted' : 'pending',
+      error: muted ? 'muted by user' : null,
+    });
+  }
 }
 
 export function taskLine(
@@ -186,6 +192,9 @@ export async function sendTaskDigest(now = new Date()): Promise<number> {
     .where(canLogInSql())) {
     candidates.add(row.id);
   }
+  // The AI seat may be a user who never signs in; its day still has readers once its pair is designated.
+  const seat = await agentSeatUserId();
+  if (seat && !(await readdress(db, [seat], 'TasksDue')).includes(seat)) candidates.add(seat);
 
   let sent = 0;
   for (const userId of candidates) {

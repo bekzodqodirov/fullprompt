@@ -26,20 +26,24 @@ export async function storedRights(handle: Db | Tx = db): Promise<Map<RightKey, 
 /** Entries of the act registry the page draws beside the rights (1c, 2b and 3a add theirs there). */
 export const drawnActs = (): string[] => Object.entries(ACTS as ActRegistry).filter(([, a]) => !a.fixed).map(([k]) => k);
 
-/** Everything the page's select may store: the rights, and the acts it draws beside them under their own keys. */
-const REGISTRY: ActRegistry = {
+/**
+ * Everything the page's select may store: the rights, and the acts it draws beside them under their own keys. Built at
+ * the CALL: `acts.ts` can be half loaded when this module runs, and a registry spread then has no act in it.
+ */
+const registry = (): ActRegistry => ({
   ...Object.fromEntries(drawnActs().map((k) => [k, (ACTS as ActRegistry)[k]!])),
   ...Object.fromEntries(RIGHT_KEYS.map((k) => [k, { labelKey: k, positions: RIGHTS[k].positions, default: RIGHTS[k].default }])),
-};
+});
 
 /** His stored choice on each drawn act (acts.ts `positionOf` acts on the same row) — absent: nobody chose. */
 export async function storedActs(handle: Db | Tx = db): Promise<Map<string, ActPosition>> {
   if (!(await agentEngineReadyOn(handle))) return new Map();
+  const known = registry();
   const rows = await handle
     .select({ action: agentActionRights.action, position: agentActionRights.position })
     .from(agentActionRights)
     .where(inArray(agentActionRights.action, drawnActs()));
-  return new Map(rows.flatMap((r) => (isActPosition(r.position) && REGISTRY[r.action]?.positions.includes(r.position) ? [[r.action, r.position] as const] : [])));
+  return new Map(rows.flatMap((r) => (isActPosition(r.position) && known[r.action]?.positions.includes(r.position) ? [[r.action, r.position] as const] : [])));
 }
 
 /**
@@ -65,11 +69,11 @@ export async function setRight(
     const stored = await storedRights();
     for (const sibling of siblingsOf(key as RightKey)) {
       if (stored.has(sibling)) continue;
-      await setActionRight(actor, sibling, 'sorab', ctx, REGISTRY);
+      await setActionRight(actor, sibling, 'sorab', ctx, registry());
       held.push(sibling);
     }
   }
-  const saved = await setActionRight(actor, key, position, ctx, REGISTRY);
+  const saved = await setActionRight(actor, key, position, ctx, registry());
   if (opens !== null) await box.openTick(opens);
   return { position: saved, opened: opens, heldSiblings: held };
 }

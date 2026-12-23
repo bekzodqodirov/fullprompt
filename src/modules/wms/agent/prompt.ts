@@ -50,7 +50,7 @@ const TOPIC_RULE = `
 Mavzuni tanla (ask_owner topic): bojxona, sertifikat, "kiritsa bo'ladimi" → customs · mashina qayerda, nega kechikdi → logistics · "pul tushdimi", to'lov → money · olib ketish, sklad, "yukim kodsiz kelibdi" → warehouse · karta raqami → card_number · shikoyat, jahl → complaint · narx, chegirma va qolgan hammasi → other. Bilmasang — other.
 To'lov usullari — bilimlardan. Karta raqamini HECH QACHON o'zing yozma: ask_owner(topic="card_number").`;
 
-function askRules(askOwner: boolean, topics = false): { avia: string; rail: string; code: string; complaint: string; unknown: string } {
+function askRules(askOwner: boolean, openCode: boolean, topics = false): { avia: string; rail: string; code: string; complaint: string; unknown: string } {
   if (!askOwner) {
     return {
       avia: "Avia narxi belgilanmagan bo'lsa — narx aytma, needs_owner.",
@@ -63,7 +63,9 @@ function askRules(askOwner: boolean, topics = false): { avia: string; rail: stri
   return {
     avia: "Avia narxi belgilanmagan bo'lsa — narx aytma, ask_owner bilan so'ra.",
     rail: `narxni ${OWNER_WORD} aytadi — savolni tizim o'zi beradi (ask_owner kerak emas)`,
-    code: `kod so'ralsa ask_owner bilan "kod ochib bering" deb so'ra`,
+    code: openCode
+      ? "mijoz yukini jo'natishga aniq qaror qilsa yoki kod so'rasa va kodi yo'q bo'lsa — open_code. Kod ochilganini sen aytmaysan: kod va manzil xabarini tizim yuboradi"
+      : `kod so'ralsa ask_owner bilan "kod ochib bering" deb so'ra`,
     // With topics (3a) an angry customer is spoken to by the head alone (his 21 a): the machine neither promises nor
     // apologises, and its label takes the chat's other questions off the colleagues' hands too.
     complaint: topics
@@ -205,12 +207,14 @@ export function stableHead(input: {
    * `turnParts` precedent: the head says the tools the run is offered, never one it is not.
    */
   askOwner: boolean;
+  /** The run offers `open_code` (stage 1c P6, run `openCode`): rule 12 names it. False: rule 12 is 1b's, byte for byte. */
+  openCode: boolean;
   /** Questions go to colleagues by topic (3a `agent_routing`): the model names it. Absent = 1b's head, byte for byte. */
   topics?: boolean;
   /** The chat holds a file the AI read, or tried to (stage 2a): rule 18 is `EYES_RULE`. Absent or false: `MEDIA_RULE`. */
   eyes?: boolean;
 }): string {
-  const ask = askRules(input.askOwner, input.topics);
+  const ask = askRules(input.askOwner, input.openCode, input.topics);
   // The goal line (§6.1): one next step a reply, in the order a sale moves — sharpening ⟨1a⟩'s own sentence, not a second.
   const goal = input.askOwner ? "har javobda bitta keyingi qadam: yuk ma'lumoti → narx → qaror" : 'har javob keyingi qadamni aytsin';
   const facts = input.facts.length

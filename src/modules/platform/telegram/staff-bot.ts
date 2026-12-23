@@ -1048,6 +1048,10 @@ function agentButtons(type: string, payload: Record<string, unknown>): BotButton
       : [[{ text: '🤖 AI davom etsin', callback_data: `aq:gb:${id}` }]];
   }
   if (type === 'AgentCase') {
+    // «Kod ochildi, xabar yetmadi» (stage 1c, `agent/open-code.ts alarmLostCodes`): one press sends what is missing.
+    if (typeof payload.resendActId === 'string' && UUID.test(payload.resendActId)) {
+      return [[{ text: '🔁 Qayta yuborish', callback_data: `ag:d:${payload.resendActId.toLowerCase()}` }]];
+    }
     const caseId = typeof payload.caseId === 'string' && UUID.test(payload.caseId) ? payload.caseId.toLowerCase() : null;
     if (!caseId) return null;
     // A colleague's answer carried to the customer (stage 3a): whoever approves knowledge may keep it — the draft
@@ -1073,6 +1077,25 @@ function agentButtons(type: string, payload: Record<string, unknown>): BotButton
       ];
     }
     if (payload.noAnswer === true) return [[{ text: '🙋 Suhbat meniki', callback_data: `ag:m:${caseId}` }]];
+    // «Kod ochish» (stage 1c): the press opens the code. A phone that already has a client offers him first, and
+    // «baribir yangi» names the list its presser saw — another duplicate since is asked again (`chooseClient`).
+    if (payload.act !== undefined && payload.act !== null) {
+      const act = payload.act as { id?: unknown; dups?: unknown; dupTail?: unknown };
+      if (typeof act.id !== 'string' || !UUID.test(act.id)) return null;
+      const actId = act.id.toLowerCase();
+      const tail8 = (t: unknown): t is string => typeof t === 'string' && /^[0-9a-f]{8}$/.test(t);
+      const dups = (Array.isArray(act.dups) ? (act.dups as { tail?: unknown; code?: unknown }[]) : []).filter((d) => tail8(d.tail));
+      const last = [
+        { text: '✖ Yo‘q', callback_data: `ag:q:${actId}` },
+        { text: '🙋 Suhbat meniki', callback_data: `ag:m:${caseId}` },
+      ];
+      if (!tail8(act.dupTail)) return [[{ text: '✅ Kod ochish', callback_data: `ag:o:${actId}` }], last];
+      return [
+        ...dups.map((d) => [{ text: `🔗 ${String(d.code)} ga biriktirish`, callback_data: `ag:w:${actId}:${String(d.tail)}` }]),
+        [{ text: '🆕 Baribir yangi kod', callback_data: `ag:o:${actId}:${act.dupTail}` }],
+        last,
+      ];
+    }
     return [
       [
         { text: '✍️ Javob yozish', callback_data: `ag:i:${caseId}` },
