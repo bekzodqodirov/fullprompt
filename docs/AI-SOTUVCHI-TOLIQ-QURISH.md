@@ -78,7 +78,7 @@ one family of word rules only after its own evidence is in and he has seen it.
 | — | 2026-12-31 | `qurish/STAGE-4-6.md` (part 4) | a date | the website truck table ends; the price moves to the tariff page's column — rehearse before the date wherever the road stands |
 | 2 | Ko'radi va eshitadi | `qurish/STAGE-2.md` | M-L + M | photos, invoices, PDF, Excel read once and read back; voice only if the trial passes |
 | 3a | Hamkasblardan so'raydi | `qurish/STAGE-3A.md` | M-L | topics routed to the right person with a clock; one inbox; call-backs; hand-overs |
-| 3b | Yangi qo'riqchi | `qurish/STAGE-3B.md` | L | **first part BUILT 2026-12-23 (0161)**; the rights page; the measurement shown to him; word rules leave only after it |
+| 3b | Yangi qo'riqchi | `qurish/STAGE-3B.md` | L | **first part BUILT 2026-12-23 (0162)**; the rights page; the measurement shown to him; word rules leave only after it |
 | 4 | Narxni oxirigacha aytadi | `qurish/STAGE-4-6.md` | M-L | Horgos by the Kashgar column; the price on the card; the PDF from the seat |
 | 5 | Savdoni o'zi yopadi | `qurish/STAGE-4-6.md` | L | the code alone (≤ 10 a day, shown to him for two weeks); the ownership setting |
 | 6 | Savdolashadi, pulni eslatadi | `qurish/STAGE-4-6.md` | M-L | discount out of the markup; the balance when asked; the amount once through the bot |

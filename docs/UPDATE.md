@@ -373,12 +373,12 @@ Bu raundda migratsiya bor: **0136** — deploydan keyin son **137** bo‘ladi
 5. Sinov: CRM’da bitta lidni mavjud mijoz kodiga «Yutildi» qiling — «bu kodda lid
    bor» demasligi va yangi bitim ochishi kerak.
 
-## AI sotuvchi «Huquqlar» va javob tekshiruvchisi (2026-12-23, 0161) — tekshiruv tartibi
+## AI sotuvchi «Huquqlar» va javob tekshiruvchisi (2026-12-23, 0162) — tekshiruv tartibi
 
-Migratsiya **0161**: deploydan keyin son **162**. **tg-listen albatta qayta qurilsin.** Tekshiruvchi **o‘chiq** chiqadi.
+Migratsiya **0162**: deploydan keyin son **163**. **tg-listen albatta qayta qurilsin.** Tekshiruvchi **o‘chiq** chiqadi.
 
 1. Zaxira, `git pull`, keyin: `docker compose build migrate && docker compose --profile telegram --profile https up -d --build`
-2. Sanang: `docker compose exec -T postgres psql -U gsr -d gsr -tAc 'select count(*) from drizzle.__drizzle_migrations'` → **162**;
+2. Sanang: `docker compose exec -T postgres psql -U gsr -d gsr -tAc 'select count(*) from drizzle.__drizzle_migrations'` → **163**;
    `curl -s https://gsrwms.uz/api/version` — bugungi vaqt.
 3. «Suhbatlar → AI sotuvchi → Huquqlar» ochilsin. Hech narsa tanlanmasa, AI avvalgidek ishlaydi.
 4. Shu sahifada «Javob tekshiruvchisi»ni yoqing → «Saqlash».

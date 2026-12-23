@@ -1039,7 +1039,7 @@ export const agentReadbacks = pgTable(
 );
 
 /**
- * One call of the SEPARATE checker (0161, stage 3b): a reply read beside the old rules (`shadow`), a case of the exam
+ * One call of the SEPARATE checker (0162, stage 3b): a reply read beside the old rules (`shadow`), a case of the exam
  * (`exam`), and — RESERVED, nothing writes it yet — a reply it decides about (`live`). An exam row names its case and
  * no chat; every other row its draft and its chat, and goes with them. `version` is what the row is evidence OF: the
  * md5 of the checker's prompt, its answer's shape and the model tiers (`agent/reviewer-prompt.ts`).
@@ -1078,7 +1078,7 @@ export const agentReviews = pgTable(
 );
 
 /**
- * The old rules and the new checker side by side on one reply (0161): what each would have done, where they disagree,
+ * The old rules and the new checker side by side on one reply (0162): what each would have done, where they disagree,
  * and a person's word on who was right. It DECIDES nothing — it is the measurement the owner chooses by.
  */
 export const agentGuardShadow = pgTable(
@@ -1106,7 +1106,7 @@ export const agentGuardShadow = pgTable(
 );
 
 /**
- * One right the machine USED by itself (0161): written with the send it belongs to, so «Nazoratda» has a list to
+ * One right the machine USED by itself (0162): written with the send it belongs to, so «Nazoratda» has a list to
  * check and a mistake has a row to stand on. One per (draft, part, action). `actId` is RESERVED for rights that are
  * acts and no reply (1c, 3a).
  */

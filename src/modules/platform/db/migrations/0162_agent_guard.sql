@@ -1,4 +1,4 @@
--- 0161 — the rights page and the shadow checker (AI sotuvchi, stage 3b's first half, docs/ai-toliq/qurish/STAGE-3B.md).
+-- 0162 — the rights page and the shadow checker (AI sotuvchi, stage 3b's first half, docs/ai-toliq/qurish/STAGE-3B.md).
 -- Three NEW tables and nothing else: no old table gains a column, no constraint is re-made, no row is written — so the
 -- deploy itself changes nothing, and a server one migration behind reads the module exactly as before
 -- (`agentGuardReady()`, agent/config.ts).

@@ -361,7 +361,7 @@ const guardSql = () => sql`
      AND to_regclass('public.agent_action_uses') IS NOT NULL AS ok`;
 
 /**
- * Does 0161 exist — stage 3b's tables (docs/ai-toliq/qurish/STAGE-3B.md §3.2)? Cached TRUE only, chained after
+ * Does 0162 exist — stage 3b's tables (docs/ai-toliq/qurish/STAGE-3B.md §3.2)? Cached TRUE only, chained after
  * 0159's. Behind: a right the owner stored still holds a reply back (that table is 0159's), but no use is written, the
  * checker reads nothing whatever its setting says, and the page says the server is waiting for its migration.
  */
@@ -372,7 +372,7 @@ export async function agentGuardReady(): Promise<boolean> {
   try {
     return await agentGuardReadyOn(db);
   } catch (err) {
-    logger.warn({ err }, '[agent] 0161 not checked');
+    logger.warn({ err }, '[agent] 0162 not checked');
     return false;
   }
 }
@@ -393,7 +393,7 @@ export function __forgetAgentGuardReady(): void {
   guardBehind = false;
 }
 
-/** Tests: a server one migration behind 0161 — the probe answers «no» until forgotten. */
+/** Tests: a server one migration behind 0162 — the probe answers «no» until forgotten. */
 export function __pretendAgentGuardBehind(): void {
   guardBehind = true;
   guardReady = false;

@@ -10,7 +10,7 @@ import { agentGuardReady, agentSensesReady } from '../agent/config';
  *
  * THREE ledgers hold model usage and they know three different things, so
  * the reader is honest about each instead of printing one smaller number as
- * if it were the bill (the reply checker's calls, 0161, count inside the
+ * if it were the bill (the reply checker's calls, 0162, count inside the
  * salesman's own ledger):
  *
  *  · `ai_calc_passes` — the AI VED's calls, «Oldingi narx»'s 🤖, the Bojxona
@@ -172,7 +172,7 @@ async function calcPart(from: Date, to: Date): Promise<AiSpendPart> {
 }
 
 /**
- * The AI sotuvchi's separate checker (`agent_reviews`, 0161) — part of the AI sotuvchi's own bill, its exam included.
+ * The AI sotuvchi's separate checker (`agent_reviews`, 0162) — part of the AI sotuvchi's own bill, its exam included.
  * Dollars are frozen on the row; one whose usage was never told (it timed out) is counted and unpriced.
  */
 async function reviewGroups(from: Date, to: Date): Promise<SpendGroup[]> {

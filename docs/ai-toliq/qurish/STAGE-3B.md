@@ -618,7 +618,7 @@ page. If the builder adds a button to the step-down alarm («Qaytarish»), it is
 `ag:` alphabet is spent — and ⟨3a⟩'s derived fence must read the file that draws it. The whole map:
 `ag:<letter>` — spent: twenty letters at HEAD, the last six (`d i m o q w`) ⟨1b⟩'s; no later stage may take a letter · `ar:` — stage 2 · `aq:<two letters>:<uuid>[:<8hex>]` — minted by ⟨3a⟩, ops `nm gb ex sc cx ak` (3a), `kt kw kr ky kn` (5), `da db dn dw` (6), `fd` (8) · `ai:` — stage 7, CABINET side · `nb:` — stage 8, CABINET side · ⟨3b⟩, 4 and 9 mint none.
 
-## As built — the first part (2026-12-23, migration 0161, DECISIONS #1992-#1996)
+## As built — the first part (2026-12-23, migration 0162, DECISIONS #1997-#2001)
 
 **Built** (step i-ii of the road, beside the old guard): the rights registry and «Huquqlar» (`right-list.ts`, `rights.ts`,
 `rights-actions.ts`, `/suhbatlar/ai/huquqlar`), the gate's `right_asks`, the ledger of uses (`uses.ts`,

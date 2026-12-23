@@ -62,7 +62,7 @@ export const PURGED_TABLES = [
   // Stage 2a (0160): what was read off the customer's papers, and their answer to it.
   'agent_readings',
   'agent_readbacks',
-  // Stage 3b (0161): the checker's note is about the customer's reply, and a used right names the chat it was used in.
+  // Stage 3b (0162): the checker's note is about the customer's reply, and a used right names the chat it was used in.
   'agent_reviews',
   'agent_guard_shadow',
   'agent_action_uses',

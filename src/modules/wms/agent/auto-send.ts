@@ -1564,7 +1564,7 @@ export async function settleAutoPressInTx(tx: Tx, draftId: string, at: Date, don
     .returning({ id: agentAutoVerdicts.draftId });
   if (rows.length === 0) return false;
   // «Nazoratda — har biri ro'yxatingizga tushadi» is a promise, so the row is written in the approval itself: a reply
-  // that went is on the list, and one that did not is not. An empty list writes nothing (0161 not there yet).
+  // that went is on the list, and one that did not is not. An empty list writes nothing (0162 not there yet).
   if (done && done.uses.length > 0) {
     await tx
       .insert(agentActionUses)
