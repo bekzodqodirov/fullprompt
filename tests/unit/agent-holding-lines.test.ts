@@ -136,8 +136,8 @@ const SENTENCES = HOLDING_KEYS.flatMap((key) =>
 
 describe('the map — what a key says in which language (his 12 ⭐ a)', () => {
   it('1b writes the question’s sentence in the four languages he reads or approved, as §6.3 words them', () => {
-    // DELIBERATE EDIT (stages 3a P5, 1c and 2a): a complaint's line and a file's — each has its own test below.
-    expect([...HOLDING_KEYS]).toEqual(['question', 'code', 'complaint', 'reading']);
+    // DELIBERATE EDIT (stages 3a P5, 1c and 2a): a complaint's line, a file's and a hand-over's (3a P3) — each has its own test below.
+    expect([...HOLDING_KEYS]).toEqual(['question', 'code', 'complaint', 'reading', 'callback', 'callback_hour', 'handover', 'seller_calls']);
     expect(HOLDING_LINES.code).toEqual({
       uz: 'Buyurtmangizni rasmiylashtiryapman — kod va manzilni shu yerga yuboraman.',
       uz_cyrl: 'Буюртмангизни расмийлаштиряпман — код ва манзилни шу ерга юбораман.',
@@ -244,8 +244,8 @@ describe('holding.ts is the ONE writer of a holding line', () => {
   it('the alone draft is born approved by the system, its row a `holding` part, its audit `via: system`', () => {
     const src = read('src/modules/wms/agent/holding.ts');
     // DELIBERATE EDIT (stage 3a P5): a complaint's line is marked as one — it answers no question, so it is not counted
-    // as a question's «aniqlashtiryapman». A question's row is written exactly as before.
-    expect(src).toMatch(/policy: \{ system: 'holding', \.\.\.\(input\.key === 'complaint' \? \{ line: 'complaint' \} : \{\}\), parts, \.\.\.marker \} as never,\s+status: 'approved',/u);
+    // as a question's «aniqlashtiryapman». A hand-over's too (3a P3). A question's row is written exactly as before.
+    expect(src).toMatch(/policy: \{ system: 'holding', \.\.\.\(line \? \{ line \} : \{\}\), parts, \.\.\.marker \} as never,\s+status: 'approved',/u);
     expect(src).toMatch(/const parts: TurnPart\[\] = \[\{ kind: 'holding', body: decision\.text \}\];/u);
     expect(src).toMatch(/after: \{ status: 'approved', via: 'system', system: 'holding', \.\.\.marker \}/u);
     // «O‘zi yuborish» asked again INSIDE the write, as the machine's press asks it.

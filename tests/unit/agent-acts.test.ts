@@ -67,9 +67,10 @@ describe('ACTS — every entry is one the screens, the rights table and a tap ca
   const entries = Object.entries(registry);
 
   // DELIBERATE EDIT (the stages meet): `open_code` is stage 1c's, `honour_quote` stage 4's (the told price kept over a
-  // small rise), `relay_answer` stage 3a's (the position of carrying a colleague's answer).
-  it('ask_owner (1b), relay_answer (3a), open_code (1c) and honour_quote (stage 4); hear_voice is 2b’s', () => {
-    expect(Object.keys(registry)).toEqual(['ask_owner', 'relay_answer', 'open_code', 'honour_quote']);
+  // small rise), `relay_answer` stage 3a's (the position of carrying a colleague's answer), and
+  // `hand_over` its P3 (a request only a person can carry out).
+  it('ask_owner (1b), relay_answer and hand_over (3a), open_code (1c) and honour_quote (stage 4); hear_voice is 2b’s', () => {
+    expect(Object.keys(registry)).toEqual(['ask_owner', 'relay_answer', 'open_code', 'honour_quote', 'hand_over']);
   });
 
   it.each(entries)('%s: a key the rights table admits', (key) => {

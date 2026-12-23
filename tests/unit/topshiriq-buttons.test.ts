@@ -360,7 +360,7 @@ describe('«📤 Men bergan» (his 5a)', () => {
 
 describe('the calc task’s one link, and who hears a press (telegram-mechanics-8/20)', () => {
   const REQ = '11111111-2222-4333-8444-555555555555';
-  it('a bound calc task links a VED to the JOB’s own screen; a task about nothing to «Mening kunim», about a client to its card', async () => {
+  it('a bound calc task links a VED to the JOB’s own screen; a task about nothing to «Mening kunim», about a client to its card, for whoever may open it', async () => {
     const saved = process.env.APP_URL;
     process.env.APP_URL = 'https://gsrwms.uz';
     const ved = { id: UUID, permissions: new Set(['ved.docs']) };
@@ -373,7 +373,11 @@ describe('the calc task’s one link, and who hears a press (telegram-mechanics-
       expect(await taskLinkFor({ origin: 'hand', boundId: null, entityType: null, entityId: null }, ved)).toBe(
         'https://gsrwms.uz/bugun',
       );
-      expect(await taskLinkFor({ origin: 'hand', boundId: null, entityType: 'client', entityId: UUID }, ved)).toBe(
+      expect(await taskLinkFor({ origin: 'hand', boundId: null, entityType: 'client', entityId: UUID }, ved)).toBeNull();
+      // DELIBERATE EDIT (stage 3a P3, L12): the AI gives tasks about a customer to people the client card refuses — no
+      // link rather than a dead one. Whoever may open the card still gets it.
+      const office = { id: UUID, permissions: new Set(['clients.manage']) };
+      expect(await taskLinkFor({ origin: 'hand', boundId: null, entityType: 'client', entityId: UUID }, office)).toBe(
         `https://gsrwms.uz/admin/clients/${UUID}`,
       );
     } finally {

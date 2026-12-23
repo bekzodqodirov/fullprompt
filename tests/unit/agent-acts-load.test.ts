@@ -24,6 +24,6 @@ describe('the act registry, whichever module is loaded first', () => {
     expect(ACTS.open_code.executor.parse({})).toEqual({ ok: false, refusal: 'bad_input' });
     expect(ACTS.honour_quote.executor.parse({})).toMatchObject({ ok: false });
     const { drawnActs } = await import('@/modules/wms/agent/rights');
-    expect(drawnActs()).toEqual(['relay_answer', 'open_code', 'honour_quote']);
+    expect(drawnActs()).toEqual(['relay_answer', 'open_code', 'honour_quote', 'hand_over']);
   }, 60_000);
 });

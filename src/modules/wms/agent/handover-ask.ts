@@ -24,7 +24,7 @@ export const HANDOVER_PARTS = {
   goods: 'qanday tovar',
   ready: 'yuk qachon tayyor bo‘lishi',
   amount: 'nechta (miqdori)',
-  budget: 'necha pulga (byudjeti)',
+  budget: 'necha pulga (mo‘ljallagan puli)',
 } as const;
 export type HandoverPart = keyof typeof HANDOVER_PARTS;
 const PARTS = Object.keys(HANDOVER_PARTS) as HandoverPart[];
@@ -139,7 +139,7 @@ export function handoverNote(input: { lines: readonly { part: HandoverPart | nul
   }
   return [
     clipText(said.slice(0, NOTE_LINES).join('\n'), NOTE_CHARS),
-    budget ? `💵 Byudjet (mijoz aytgan): «${clipText(budget, 200)}»` : '',
+    budget ? `💵 Mo‘ljallagan puli (mijoz aytgan): «${clipText(budget, 200)}»` : '',
     phones.length > 0 ? `☎️ ${phones.join(', ')}` : '',
     input.cardPhone ? `☎️ Mijozning kartadagi raqami: ${phoneTail(input.cardPhone)}` : '',
     FROM_CHAT,

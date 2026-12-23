@@ -1155,6 +1155,14 @@ export async function closeHandoverInTx(tx: Tx, caseId: string, now: Date, answe
   return true;
 }
 
+/** «📞 O‘zim bog‘lanaman»: the seller's question becomes the work he took. Under the caller's lock and its own checks. */
+export async function questionToHandoverInTx(tx: Tx, caseId: string): Promise<void> {
+  await tx
+    .update(agentCases)
+    .set({ kind: 'handover', topic: 'callback' })
+    .where(and(eq(agentCases.id, caseId), eq(agentCases.kind, 'question'), eq(agentCases.status, 'open')));
+}
+
 /**
  * What was decided, in one line of the pair's own — kept on the CLOSED complaint (his ⭐: «qaror bir qatorda»), read by
  * people on the card and never sent to the customer. Once: a decision written is not overwritten by a later line.

@@ -391,13 +391,13 @@ export const TOOL_SPECS: ModelToolSpec[] = [
     description:
       "Mijozning iltimosini hamkasbga TOPSHIRIQ qilib beradi: callback — «telefon qiling» · pickup — «zavoddan olib keling» · buying — «sotib olib bering». " +
       "Har bir maydon — mijozning shuni aytgan O'Z xabari (#n; bitta xabarda hammasi bo'lsa — o'sha), aytmagan bo'lsa bo'sh satr. " +
-      "phone_ref — telefon raqami yozilgan xabar; phone_ok_ref — «shu raqamga qiling», «ha, shu raqam» degan xabar; time_ref — qulay vaqti; factory_ref — zavod nomi va manzili; " +
+      "number_ref — telefon raqami yozilgan xabar; number_ok_ref — «shu raqamga qiling», «ha, shu raqam» degan xabar; time_ref — qulay vaqti; factory_ref — zavod nomi va manzili; " +
       "contact_ref — zavoddagi odam va telefoni; goods_ref — tovar; ready_ref — qachon tayyor; amount_ref — nechta; budget_ref — necha pulga. " +
       "Yetishmaganini vosita aytadi. Mijozga «topshirdim», «qo'ng'iroq qilishadi» deb YOZMA — tizim o'zi yozadi.",
     input_schema: obj({
       kind: { type: 'string', enum: [...HANDOVER_KINDS] },
-      phone_ref: { type: 'string' },
-      phone_ok_ref: { type: 'string' },
+      number_ref: { type: 'string' },
+      number_ok_ref: { type: 'string' },
       time_ref: { type: 'string' },
       factory_ref: { type: 'string' },
       contact_ref: { type: 'string' },
@@ -869,12 +869,12 @@ async function handOver(input: Record<string, unknown>, env: ToolEnv): Promise<T
   const line = (ref: unknown) => ctx.messages.find((m) => m.ref === String(ref ?? '') && m.direction === 'in') ?? null;
   const parts: PartLines = {};
   for (const part of Object.keys(HANDOVER_PARTS) as HandoverPart[]) {
-    const m = line(input[`${part}_ref`]);
+    const m = line(input[part === 'phone' ? 'number_ref' : `${part}_ref`]);
     if (m) parts[part] = { id: m.id, text: saidText(m) };
   }
   const { cardPhoneOf } = await import('./handover');
   const hasCardPhone = (await cardPhoneOf(ctx.identity)) !== null;
-  const check = handoverCheck(kind, parts, { phone: hasCardPhone, phoneConfirmed: line(input.phone_ok_ref) !== null });
+  const check = handoverCheck(kind, parts, { phone: hasCardPhone, phoneConfirmed: line(input.number_ok_ref) !== null });
   if (check.missing.length > 0) {
     const words = check.missing.map((m) => (m === HANDOVER_PARTS.phone && hasCardPhone ? HAND_OVER_THIS_NUMBER : m));
     return { ok: false, text: handOverMissing(words), sources: [] };

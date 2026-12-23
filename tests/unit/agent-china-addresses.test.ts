@@ -1192,8 +1192,10 @@ describe('written down for the model', () => {
     // turn's last part, after the same three rules. The guard reads the turn its policy judged; a turn the guard forced
     // only once the line was in is put together again WITHOUT it (`bare`) and judged again — so whichever turn goes on
     // to the card was judged as itself, and the guard asked of it with its own judgment.
+    // DELIBERATE EDIT (stage 3a P4): a colleague's customer also hears that his own seller says the price — a line of the
+    // code's, put in before the avia rule, so every later rule and the guard judge the text that goes.
     const inbound =
-      /const composed = withStandingAvia\(\s*system \? loop\.compose : withBotAnswer\(withAviaRule\(withRailRule\(loop\.compose, ctx\), loop, ctx, act\), ctx\),\s*ctx,\s*\);[\s\S]*?const drafted = withTurn\(composed, turnRoom, [^;]*\);[\s\S]*?const judged = await policyFor\(\{[^}]*parts: partsOfReply\(drafted\),[^}]*\}\);[\s\S]*?const guarded = withAviaGuard\(drafted, judged, loop, ctx\);[\s\S]*?const bare = forcedLate \? withTurn\(composed, turnRoom, null\) : null;\s*const policy = bare\s*\?\s*await policyFor\(\{[^}]*parts: partsOfReply\(bare\),[^}]*\}\)\s*:\s*judged;\s*const c = bare \? withAviaGuard\(bare, policy, loop, ctx\) : guarded;[\s\S]*?const \{ actions, notes \} = validateActions\(c,/gu;
+      /const composed = withStandingAvia\(\s*system\s*\? loop\.compose\s*: withBotAnswer\(withAviaRule\(withSellerLine\(withRailRule\(loop\.compose, ctx\), loop, ctx, ask\?\.colleague \?\? null\), loop, ctx, act\), ctx\),\s*ctx,\s*\);[\s\S]*?const drafted = withTurn\(composed, turnRoom, [^;]*\);[\s\S]*?const judged = await policyFor\(\{[^}]*parts: partsOfReply\(drafted\),[^}]*\}\);[\s\S]*?const guarded = withAviaGuard\(drafted, judged, loop, ctx\);[\s\S]*?const bare = forcedLate \? withTurn\(composed, turnRoom, null\) : null;\s*const policy = bare\s*\?\s*await policyFor\(\{[^}]*parts: partsOfReply\(bare\),[^}]*\}\)\s*:\s*judged;\s*const c = bare \? withAviaGuard\(bare, policy, loop, ctx\) : guarded;[\s\S]*?const \{ actions, notes \} = validateActions\(c,/gu;
     expect(src.match(inbound)?.length).toBe(1);
   });
 

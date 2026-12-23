@@ -1210,6 +1210,9 @@ const NAMED: Pins = {
   'wms/agent/outbox-parts.ts::loneHoldingSql': { is: ['COLUMN'], why: '${agentOutbox}.draft_id: the outer row’s own draft — is it a line the code sent alone' },
   'wms/agent/outbox-parts.ts::speaksForAnotherSql': { is: ['COLUMN'], why: '${agentOutbox}.draft_id: the outer row’s own draft — which other question its line speaks for' },
   'wms/agent/outbox-parts.ts::complaintLineSql': { is: ['COLUMN'], why: '${agentOutbox}.draft_id: the outer row’s own draft — is its line a complaint’s, not a question’s (stage 3a P5)' },
+  'wms/agent/outbox-parts.ts::ownLineSql': { is: ['COLUMN'], why: 'the outer row’s own draft — is its line one of the two that answer no question: a complaint’s or a hand-over’s (stage 3a)' },
+  'wms/agent/outbox-parts.ts::olderCopySql': { is: ['COLUMN'], why: 'the outer row’s own draft — such a line written before its marker had a name' },
+  'wms/agent/outbox-parts.ts::handoverLineSql': { is: ['COLUMN'], why: 'the outer row’s own draft — is its line a hand-over’s (stage 3a P3)' },
   'wms/agent/outbox-store.ts::badgesToRestore': { is: ['COLUMN'], why: '${agentOutbox}.manager_user_id inside the account-guard subquery (#128-correct)' },
   'wms/agent/offer-file.ts::queueOfferFile': { is: ['NAME'], why: 'the attachment type of the PDF' },
   'wms/attachments/access.ts::decide': { is: ['NAME'], why: 'the attachment type of the PDF' },
@@ -1279,7 +1282,7 @@ const RAW_READS: Pins = {
 };
 
 const DRIZZLE_READS: Pins = {
-  'wms/agent/holding.ts::complaintLineStands': { is: ['turn'], why: 'the draft a complaint points at: did its line go, is it on its way, or did a person take it back (stage 3a P5)' },
+  'wms/agent/holding.ts::ownLineStands': { is: ['turn'], why: 'the draft a complaint or a hand-over points at: did its line go, is it on its way, or did a person take it back (stage 3a P5)' },
   'wms/agent/after-sent.ts::handleAfterSent': { is: ['row', 'turn'], why: 'the sent row; the turn’s parts' },
   'wms/agent/decide.ts::chatMoved': { is: ['message'], why: 'any waiting row of the chat' },
   'wms/agent/drafts.ts::withdrawMovedReplies': { is: ['message'], why: 'every waiting row of the moved chats' },

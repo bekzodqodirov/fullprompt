@@ -6,7 +6,7 @@ import { logger } from '../../platform/logger';
 import { readAgentCaseOpenCap, readAgentWorkTime } from '../../platform/settings/service';
 import type { ActChat, ActCheck, ActRun } from './acts';
 import { refreshCaseCard, writeCaseCard } from './case-card';
-import { closeHandoverInTx, lockCases, noteToldRefusal, openCase, openComplaintOf, readCase } from './cases';
+import { closeHandoverInTx, questionToHandoverInTx, lockCases, noteToldRefusal, openCase, openComplaintOf, readCase } from './cases';
 import { agentInboxReady, agentInboxReadyOn } from './config';
 import type { AgentLocale } from './locale';
 import { chatIdentity, identityLabel } from './context';
@@ -435,7 +435,7 @@ export async function sellerCalls(userIdRaw: string, caseId: string, _digest: st
     const c = await readCase(caseId, tx);
     const mine = await openRouteOf(caseId, userId, tx);
     if (!c || c.status !== 'open' || c.kind !== 'question' || mine?.step !== 'seller') return false;
-    await tx.update(agentCases).set({ kind: 'handover', topic: 'callback' }).where(eq(agentCases.id, caseId));
+    await questionToHandoverInTx(tx, caseId);
     for (const r of await openRoutesOf(caseId, tx)) if (r.id !== mine.id) await closeRoute(r.id, now, tx);
     await writeAudit(tx, { actorId: userId }, { entityType: 'agent_case', entityId: caseId, action: 'update', before: { kind: 'question', topic: c.topic }, after: { kind: 'handover', topic: 'callback', via: 'seller_calls' } });
     return true;

@@ -326,10 +326,10 @@ export function recordBlock(r: ChatRecord, refOfTg: (tgMessageId: string) => str
     `- Oldingi keyingi qadam: ${r.nextStep ? (NEXT_STEP_WORDS[r.nextStep] ?? r.nextStep) : '—'}`,
     // Only when there is one: a chat nobody gave back and nobody complained in reads word for word as it did in 1b.
     ...(r.complaintSince
-      ? [`- SHIKOYAT ochiq (${day(r.complaintSince)}): rahbarga yetkazilgan, qarorini u aytadi — va'da, narx va chegirma aytma, muhokama qilma`]
+      ? [`- SHIKOYAT ochiq (${day(r.complaintSince)}): ${OWNER_WORD}ga yetkazilgan, qarorini u aytadi — va'da, narx va chegirma aytma, muhokama qilma`]
       : []),
     ...(r.handovers ?? []).map((h) => `- ${HANDOVER_WORDS[h.kind]} (${day(h.askedAt)}): ${HANDOVER_STATE_WORDS[h.state]}`),
-    ...(r.returnNote ? [`- RAHBAR ESLATMASI (suhbatni senga qaytargan kishi yozgan): ${oneLine(r.returnNote, 300)}`] : []),
+    ...(r.returnNote ? [`- ${OWNER_WORD.toUpperCase()} ESLATMASI (suhbatni senga qaytargan kishi yozgan): ${oneLine(r.returnNote, 300)}`] : []),
     ...(r.code ? [openedCodeLine(r.code)] : []),
   ].join('\n');
 }
