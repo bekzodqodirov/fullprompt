@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { logger } from '@/modules/platform/logger';
-import { INBOX_KINDS, inboxFor, type InboxCounts, type InboxKind, type InboxRow } from '@/modules/wms/agent/inbox';
+import { INBOX_KINDS, inboxFor, inboxTotals, type InboxCounts, type InboxKind, type InboxRow } from '@/modules/wms/agent/inbox';
 import type { WebCase } from '@/modules/wms/agent/web-cases';
 import type { WebDraft, WebViewer } from '@/modules/wms/agent/web-page';
 import { AGENT_PAGE } from '@/modules/wms/agent/web-door';
@@ -76,7 +76,7 @@ export async function InboxSection({
         return null;
       })
     : null;
-  const total = counts ? INBOX_KINDS.reduce((sum, k) => sum + counts[k], 0) : 0;
+  const totals = inboxTotals(counts, drafts.remember.length);
   const drawn = new Set(cases?.cases.map((c) => c.id));
   const asking = new Set(drafts.questions.map((d) => d.id));
   const groups = INBOX_KINDS.filter((k) => kind === null || k === kind).map((k) => ({
@@ -108,8 +108,8 @@ export async function InboxSection({
       <p className="text-sm text-ink-500">{t('quti.hint')}</p>
       {counts && (
         <div className="flex flex-wrap gap-2" data-testid="agent-inbox-chips">
-          {chip(null, t('quti.all'), total)}
-          {INBOX_KINDS.map((k) => chip(k, t(INBOX_KEYS[k] as 'quti.kind.savol'), counts[k]))}
+          {chip(null, t('quti.all'), totals.all)}
+          {INBOX_KINDS.map((k) => chip(k, t(INBOX_KEYS[k] as 'quti.kind.savol'), totals.by[k]))}
         </div>
       )}
       {(cases === null || rows === null) && (

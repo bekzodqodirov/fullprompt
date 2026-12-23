@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, inArray, isNull, not, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNotNull, isNull, not, or, sql, type SQL } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
 import { agentCaseRoutes, agentCases, agentDrafts, agentSamples, agentSignalAcks, agentSignals } from '../../platform/db/schema';
 import { signalStanding } from '../../platform/diagnostics/signals';
@@ -104,9 +104,10 @@ async function scopeOf(viewer: WebViewer): Promise<Scope> {
   return { accounts: [...new Set([viewer.id, ...seat])], facts, sight };
 }
 
+/** Told means asked: before his card is sent the answer door refuses him, so the question is not in his box either. */
 const mineSql = (userId: string) => sql`EXISTS (
   SELECT 1 FROM agent_case_routes mr
-   WHERE mr.case_id = ${agentCases}.id AND mr.user_id = ${userId}::uuid AND mr.closed_at IS NULL)`;
+   WHERE mr.case_id = ${agentCases}.id AND mr.user_id = ${userId}::uuid AND mr.closed_at IS NULL AND mr.notified_at IS NOT NULL)`;
 
 /** Open cases this viewer reads. `routes` false: 0165 has not landed — 1b's cases, and nobody has a place. */
 function casesWhere(viewer: WebViewer, s: Scope, routes: boolean): SQL | undefined {
@@ -324,6 +325,15 @@ async function labelsOf(raw: readonly Raw[]): Promise<Map<string, { label: strin
 const NOTHING: InboxCounts = { savol: 0, ruxsat: 0, shikoyat: 0, tekshiruv: 0, signal: 0, mine: 0 };
 const N = sql<number>`count(*)`.mapWith(Number);
 
+/**
+ * What the tab's badge, «Hammasi» and the chips say — one arithmetic: the «eslab qolaymi?» cards are drawn among the
+ * questions, so a badge that alone counted them read one more than the list under it.
+ */
+export function inboxTotals(counts: InboxCounts | null, remember: number): { all: number; by: Record<InboxKind, number> } {
+  const by = Object.fromEntries(INBOX_KINDS.map((k) => [k, (counts?.[k] ?? 0) + (k === 'savol' ? remember : 0)])) as Record<InboxKind, number>;
+  return { all: INBOX_KINDS.reduce((sum, k) => sum + by[k], 0), by };
+}
+
 /** The true numbers beside a capped list — the same predicates, never the lists' lengths. */
 export async function inboxCounts(viewer: WebViewer, now: Date = new Date()): Promise<InboxCounts> {
   if (!(await agentEngineReady())) return { ...NOTHING };
@@ -341,7 +351,7 @@ export async function inboxCounts(viewer: WebViewer, now: Date = new Date()): Pr
           .select({ n: N })
           .from(agentCaseRoutes)
           .innerJoin(agentCases, eq(agentCases.id, agentCaseRoutes.caseId))
-          .where(and(eq(agentCaseRoutes.userId, viewer.id), isNull(agentCaseRoutes.closedAt), eq(agentCases.status, 'open')))
+          .where(and(eq(agentCaseRoutes.userId, viewer.id), isNull(agentCaseRoutes.closedAt), isNotNull(agentCaseRoutes.notifiedAt), eq(agentCases.status, 'open')))
       : none,
     routed ? liveness(s) : Promise.resolve(null),
   ]);

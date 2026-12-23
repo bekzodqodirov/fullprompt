@@ -98,7 +98,7 @@ import {
   type AgentSection,
 } from './labels';
 import type { PauseKind } from '@/modules/wms/crm/telegram-guard';
-import { INBOX_KINDS, inboxCounts } from '@/modules/wms/agent/inbox';
+import { inboxCounts, inboxTotals } from '@/modules/wms/agent/inbox';
 import { livenessStanding } from '@/modules/wms/agent/liveness';
 import { sampleUnmarkedToday } from '@/modules/wms/agent/sample';
 import { KimgaSection, SampleSection } from './signal-sections';
@@ -203,7 +203,7 @@ export default async function AgentPage({ searchParams }: { searchParams: Promis
   ]);
   const counts: Record<AgentSection, number> = {
     kutilmoqda: drafts.pending.length,
-    quti: (inbox ? INBOX_KINDS.reduce((sum, k) => sum + inbox[k], 0) : 0) + drafts.remember.length,
+    quti: inboxTotals(inbox, drafts.remember.length).all,
     tekshiruv: unmarked,
     bilimlar: 0,
     saboqlar: 0,

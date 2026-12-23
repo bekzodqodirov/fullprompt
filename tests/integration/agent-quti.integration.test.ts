@@ -42,7 +42,7 @@ import {
 } from '@/modules/wms/agent/config';
 import { designatedPeople } from '@/modules/wms/agent/designation-reach';
 import { morningCases } from '@/modules/wms/agent/morning-cases';
-import { inboxFor } from '@/modules/wms/agent/inbox';
+import { inboxCounts, inboxFor } from '@/modules/wms/agent/inbox';
 import { sampleView } from '@/modules/wms/agent/sample';
 import { kimgaPanel } from '@/modules/wms/agent/signal-page';
 import { setAskSettings } from '@/modules/wms/agent/signal-settings';
@@ -200,12 +200,25 @@ describe('«Kim javob beradi» — who can really be asked', () => {
 
 describe('/aiquti', () => {
   it('a colleague reads his own question with the figure hidden, and is sent to his own page', async () => {
-    await storedCase({ question: 'Rastamojka 1 200 $ chiqadimi?' }, [{}]);
+    // Called: before his card is sent he is not asked yet (the test below).
+    await storedCase({ question: 'Rastamojka 1 200 $ chiqadimi?' }, [{ notifiedAt: new Date('2026-12-15T06:00:00Z') }]);
     const text = await agentInboxForBot(await viewerOf(ids.clerk), NOW);
     expect(text).toContain('Rastamojka (summa) chiqadimi?');
     expect(text).not.toContain('1 200');
     expect(text).not.toContain('/suhbatlar/ai');
     expect(await agentInboxForBot(await viewerOf(ids.quiet), NOW)).toBe(BOT_INBOX_EMPTY);
+  });
+
+  it('a question that has not rung on his phone yet is not in his box: its answer would be refused as closed', async () => {
+    const id = await storedCase({ question: 'Fura chegaradan qachon o‘tadi?' }, [{}]);
+    const him = await viewerOf(ids.clerk);
+    expect(await agentInboxForBot(him, NOW)).toBe(BOT_INBOX_EMPTY);
+    expect(await inboxCounts(him, NOW)).toMatchObject({ savol: 0, mine: 0 });
+    expect(await hasAgentInbox(him)).toBe(false);
+    await db.update(agentCaseRoutes).set({ notifiedAt: NOW }).where(eq(agentCaseRoutes.caseId, id));
+    expect(await agentInboxForBot(him, NOW)).toContain('chegaradan');
+    expect(await inboxCounts(him, NOW)).toMatchObject({ savol: 1, mine: 1 });
+    expect(await hasAgentInbox(him)).toBe(true);
   });
 
   it('the command is offered to whoever the AI asks, and to nobody else', async () => {
