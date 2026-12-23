@@ -61,7 +61,7 @@ function talk(): AutoGateInput {
       unreadNumeral: false,
     },
     tools: [],
-    money: { unnamed: false, moved: false, tariffUnconfirmed: false, foreignDestination: false, ownerPersonal: false, answerStale: false, ownerFigure: false },
+    money: { unnamed: false, moved: false, tariffUnconfirmed: false, westPrice: false, foreignDestination: false, ownerPersonal: false, answerStale: false, ownerFigure: false },
     burstMedia: false,
     calc: null,
     calcPrice: null,

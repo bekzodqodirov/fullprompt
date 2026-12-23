@@ -71,6 +71,7 @@ export const AUTO_REFUSALS = [
   'estimate_unnamed',
   'estimate_moved',
   'tariff_unconfirmed',
+  'west_price',
   'foreign_destination',
   'destination_unsaid',
   // A VED answer's price (SPEC-P2-v2 §2.3, §2.5) — asked of a calc-price line only.
@@ -166,6 +167,7 @@ export const AUTO_REFUSAL_WORDS: Record<AutoRefusal, string> = {
   estimate_unnamed: 'narx qaysi yuk uchunligi (kub, kg) aytilmagan',
   estimate_moved: 'narx jadvali o‘zgargan — narx qayta tekshirilmagan',
   tariff_unconfirmed: 'Xitoy tarifi o‘zgargan — birinchi narxni o‘zingiz tasdiqlang',
+  west_price: 'narx Xorgosdan hisoblangan — uni siz tasdiqlaysiz',
   foreign_destination: 'mijoz Toshkentdan boshqa shaharni aytgan',
   destination_unsaid: 'javobda «Toshkentgacha» deyilmagan',
   markup_unconfirmed: 'ustama o‘zgargan — birinchi VED narxini o‘zingiz tasdiqlang',
@@ -404,6 +406,8 @@ export interface AutoGateInput {
     moved: boolean;
     /** The China column was written after his last ✅ on it (§1.6). */
     tariffUnconfirmed: boolean;
+    /** A truck priced from Horgos (stage 4 P1) — a person's press until the right for a western price says otherwise. */
+    westPrice: boolean;
     /** The customer named a city or region other than Tashkent (§1.8). */
     foreignDestination: boolean;
     /** His ✍️ answer behind this redraft names another customer, or this chat's code to a chat not proven (§2.2). */
@@ -592,6 +596,7 @@ export function autoVerdict(input: AutoGateInput): AutoVerdict {
   if (quote && input.money.unnamed) hit.add('estimate_unnamed');
   if (quote && input.money.moved) hit.add('estimate_moved');
   if (quote && input.money.tariffUnconfirmed) hit.add('tariff_unconfirmed');
+  if (quote && input.money.westPrice) hit.add('west_price');
   if (quote && input.money.foreignDestination) hit.add('foreign_destination');
   // The table is China → Tashkent (§1.8): a reply with an estimate says so, in addition to the city check — in the very
   // message that carries the price when the turn is several (stage 1b §6.2, `destinationUnsaid`).

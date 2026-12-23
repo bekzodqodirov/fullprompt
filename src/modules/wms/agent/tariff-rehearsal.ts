@@ -1,5 +1,5 @@
 import type { FreightBand } from '../calc/pricing';
-import { truckEstimate, type TruckResult } from './estimate';
+import { TRUCK_ZONE, truckEstimate, type TruckResult } from './estimate';
 import { SITE_TARIFF, type SiteTariff } from './site-estimate';
 
 /**
@@ -71,7 +71,7 @@ function answer(
   t: SiteTariff,
 ): RehearsalAnswer {
   if (belowMinimum(load)) return { kind: 'below_minimum' };
-  return { kind: 'priced', result: truckEstimate({ kg: load.kg, m3: load.m3, day, bands }, t) };
+  return { kind: 'priced', result: truckEstimate({ kg: load.kg, m3: load.m3, day, bands, zone: TRUCK_ZONE }, t) };
 }
 
 function okOf(a: RehearsalAnswer) {
@@ -103,8 +103,8 @@ export function rehearse(input: {
         Math.abs(fa.total - fb.total) < 0.005 &&
         Math.abs(fa.rate - fb.rate) < 0.005 &&
         fa.unit === fb.unit &&
-        fa.days[0] === fb.days[0] &&
-        fa.days[1] === fb.days[1];
+        fa.days?.[0] === fb.days?.[0] &&
+        fa.days?.[1] === fb.days?.[1];
       verdict = same ? 'same' : 'moved';
     } else if (fa) verdict = 'lost';
     else if (fb) verdict = 'gained';
@@ -129,5 +129,5 @@ export function answerWords(a: RehearsalAnswer): string {
   const f = r.figure;
   const unit = f.unit === 'kg' ? 'kg' : 'kub';
   const from = f.source === 'site' ? 'sayt' : 'jadval';
-  return `$${f.total.toFixed(2)} ($${f.rate}/${unit}, ${f.days[0]}–${f.days[1]} kun, ${from})`;
+  return `$${f.total.toFixed(2)} ($${f.rate}/${unit}, ${f.days ? `${f.days[0]}–${f.days[1]} kun, ` : ''}${from})`;
 }

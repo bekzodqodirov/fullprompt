@@ -36,7 +36,8 @@ export interface TruckFigure {
   total: number;
   rate: number;
   unit: 'm3' | 'kg';
-  days: readonly [number, number];
+  /** null = nobody has said how long this road takes (a western start) — no day count is told. */
+  days: readonly [number, number] | null;
   /** Whole kg/m³ the band was read at; null when it could not be told. */
   densityKgM3: number | null;
   source: TruckSource;
@@ -66,14 +67,15 @@ export function siteStillValid(day: string, t: SiteTariff = SITE_TARIFF): boolea
  * refusal words and the re-price's verdict are both read off the reason.
  */
 export function truckEstimate(
-  input: { kg: number; m3: number; day: string; bands: readonly FreightBand[] },
+  input: { kg: number; m3: number; day: string; bands: readonly FreightBand[]; zone: string },
   t: SiteTariff = SITE_TARIFF,
 ): TruckResult {
-  const { kg, m3, day } = input;
+  const { kg, m3, day, zone } = input;
   const g = YOLKIRA_GUARDS;
   if (!(kg > 0) || !(m3 > 0) || m3 > g.maxM3 || kg > g.maxKg || kg / m3 < g.minDensity) return { ok: false, reason: 'size' };
-  const list = freightFor([...input.bands], { zone: TRUCK_ZONE, weightKg: kg, volumeM3: m3 });
-  if (siteStillValid(day, t)) {
+  const list = freightFor([...input.bands], { zone, weightKg: kg, volumeM3: m3 });
+  // The website prices the China column alone: a western start is his table on every day (stage 4 P1).
+  if (zone === TRUCK_ZONE && siteStillValid(day, t)) {
     const site = siteEstimate({ mode: 'truck', kg, m3, day }, t);
     if (!site.ok) return { ok: false, reason: 'site_refused', detail: site.reason };
     const e = site.estimate;
@@ -102,7 +104,8 @@ export function truckEstimate(
       total: list.listUsd,
       rate: list.band.priceUsd,
       unit: list.band.perKg ? 'kg' : 'm3',
-      days: [AGENT_LIMITS.truckDays[0], AGENT_LIMITS.truckDays[1]],
+      // The company's days are China's road; a western start is shorter and nobody has said by how much.
+      days: zone === TRUCK_ZONE ? [AGENT_LIMITS.truckDays[0], AGENT_LIMITS.truckDays[1]] : null,
       densityKgM3: list.bandDensity,
       source: 'tariff',
     },
@@ -121,6 +124,16 @@ export function aviaEstimate(input: { kg: number; rate: number | null }): AviaRe
   if (!Number.isFinite(kg)) return { ok: false, reason: 'not_a_number' };
   if (!(kg >= AGENT_LIMITS.avia.minKg)) return { ok: false, reason: 'below_minimum' };
   return { ok: true, total: Math.round(kg * rate * 100) / 100, rate };
+}
+
+/** Any of these stored figures priced on the China column — what a ✅ vouches for, and what the tariff watch guards. */
+export function pricedOnChina(estimates: readonly Partial<StoredEstimate>[]): boolean {
+  return estimates.some((e) => e?.tool === 'yolkira_estimate' && (e.zone ?? TRUCK_ZONE) === TRUCK_ZONE);
+}
+
+/** Any of these stored figures is a truck priced from a WESTERN start (stage 4 P1). */
+export function pricedFromWest(estimates: readonly Partial<StoredEstimate>[]): boolean {
+  return estimates.some((e) => e?.tool === 'yolkira_estimate' && (e.zone ?? TRUCK_ZONE) !== TRUCK_ZONE);
 }
 
 /** Two figures are one when they differ by less than half a cent (spec §1.3). */
@@ -145,7 +158,8 @@ export function reprice(
     return again.ok && same(again.total, stored.total) && same(again.rate, stored.rate) ? 'stands' : 'estimate_moved';
   }
   if (stored.m3 === null) return 'estimate_moved';
-  const again = truckEstimate({ kg: stored.kg, m3: stored.m3, day: now.day, bands: now.bands }, t);
+  // On the column it was priced on; a row from before zones were read is the China column's.
+  const again = truckEstimate({ kg: stored.kg, m3: stored.m3, day: now.day, bands: now.bands, zone: stored.zone ?? TRUCK_ZONE }, t);
   if (!again.ok) return 'estimate_moved';
   const f = again.figure;
   return same(f.total, stored.total) && same(f.rate, stored.rate) && f.unit === stored.unit ? 'stands' : 'estimate_moved';

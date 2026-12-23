@@ -35,6 +35,7 @@ import { ANSWER_STALE_NOTE, AUTO_DISARM_WORDS, autoTakeBackable } from './auto-c
 import { AUTO_SEND_CATEGORIES, ORDINARY_CATEGORIES, P2_CATEGORIES } from './auto-categories';
 import { estimateUnnamed, numeralUnread } from './auto-money';
 import { estimatesStand } from './estimate-check';
+import { pricedFromWest, pricedOnChina } from './estimate';
 import { tariffUnconfirmed } from './tariff-watch';
 import {
   CALC_FACTS_UNREAD,
@@ -518,7 +519,8 @@ export async function autoFactsFor(
       // send step asks: a tariff edit or a new avia rate during the hold never lets the old figure out by itself.
       moved: quoted ? (await estimatesStand(estimates, opts.now)) === 'estimate_moved' : false,
       // The China column written since his last ✅ on it (§1.6) — asked of a TRUCK figure only: the flight is his rate.
-      tariffUnconfirmed: quoted && estimates.some((e) => e?.tool === 'yolkira_estimate') ? await tariffUnconfirmed(opts.now) : false,
+      tariffUnconfirmed: quoted && pricedOnChina(estimates) ? await tariffUnconfirmed(opts.now) : false,
+      westPrice: quoted && pricedFromWest(estimates),
       // The customer named another city or region (§1.8), read by the run over the whole window. A memory that does
       // not say (none such carries estimates) reads as named.
       foreignDestination: quoted ? memory?.foreignDestination !== false : false,

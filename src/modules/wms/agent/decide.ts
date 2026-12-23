@@ -42,6 +42,7 @@ import { ASSUMED_DESTINATION_NOTE, saidDestinationNote } from './calc-destinatio
 import { bindMoved, chatCalcChains, chatIdentity } from './context';
 import { stopsMachine } from './auto-gate';
 import { approvedLocale } from './locale';
+import { pricedOnChina } from './estimate';
 import { zoneForOrigin } from './origin';
 import { ownerPolicyFor, policyFor } from './policy-input';
 import { AFTER_AUTO, keptFileSql } from './outbox-store';
@@ -1069,7 +1070,7 @@ async function afterMachinePress(
  * must stay unconfirmed. null: nothing to vouch for.
  */
 async function tariffVouchOf(d: Pick<typeof agentDrafts.$inferSelect, 'runId'>, estimates: unknown): Promise<Date | null> {
-  if (!Array.isArray(estimates) || !estimates.some((e) => (e as { tool?: unknown })?.tool === 'yolkira_estimate')) return null;
+  if (!Array.isArray(estimates) || !pricedOnChina(estimates)) return null;
   if (!d.runId || !(await agentFullP1Ready())) return null;
   const [run] = await db.select({ createdAt: agentRuns.createdAt }).from(agentRuns).where(eq(agentRuns.id, d.runId));
   return run?.createdAt ?? null;
