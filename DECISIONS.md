@@ -11968,3 +11968,36 @@ holds nothing — the pump ends it unsent, so the write says it again on the new
 packing list after the deploy is the proof. Persian and Chinese chats get no block until their words are approved. A
 workbook that lies about its unpacked size in the zip directory is bounded by the unzip library alone. Voice (2b) waits for
 the trial on 25 real notes (critic-stt.md §4).
+1997. **Stage 4 of the full AI seller: a price the AI tells has a memory (migration 0161 `agent_quotes`).** Until now a
+figure told to a customer lived only in the message. `agent_quotes` holds one row per price per reply — kind `truck` /
+`avia` / `calc` / `owner` (his 💵), the sum told, its anchor, until when it holds (`agent_quote_valid_days`, 7), and what
+became of it on the card (`written`, or `skip` in words). It is written by the after-sent job, AFTER Telegram accepted the
+message: a price nobody received is never «told». `agentQuotesReady()` guards every read and write.
+1998. **The card is written through `recordOffer`, never around it.** The truck table's price and his 💵 go onto the card
+with the machine's mark, so no upsale is ever paid on them. 6 b («his 💵 is written nowhere») is REVERSED by his 29 b. A
+figure of his below the VED's floor is approved in HIS name when he may approve; otherwise the offer waits, the card stays
+untouched, and the ledger says «kutmoqda» until it is released — then it reads «yozildi» (`quotesForCard` asks
+`calc_offers.approved_at`; a stored word would have stayed wrong for ever). A card a seal locked, a colleague's card and a
+won card are left alone, each with its reason. An avia price is ledger-only: the card's price is a truck's.
+1999. **The PDF follows only a price that stands on the card.** `agent_quote_pdf` = `off` | `calc` (default `calc`): the
+VED's price alone has an official sheet, the one sellers already print (`offerSheetFile`). It is the turn's `file` part,
+queued by the after-sent job, one per reply, captioned by the code in the chat's language; readers of a reply's words ask
+`wordsOnly` / `wordsOnlySql`, or a PDF would count as a message that told a price.
+2000. **A recalculated price is compared with the TOLD one, not with the previous calculation.** Same sum: nothing is said.
+Lower: told as any price. Higher by up to `agent_low_quote_keep_usd` (50 $): the told price is kept on the new
+calculation, the customer hears nothing, the pair of supervisors gets «⚖️ Narx farqi». Higher than that: ONE apologising
+reply with the new sum, always a person's ✅. A kept price is what the customer hears when he asks again (`keptPriceOf`).
+A truck-table figure is never compared: it was said to be an estimate.
+2001. **Cargo standing in Horgos is priced from the Horgos column — and waits for a person.** The column already follows
+Kashgar's by his «1 a» of 2026-12-09, so the plan's `tariff_zone_follows`, page select and confirm table are NOT built.
+`zone` is a REQUIRED argument of the estimate; a stored estimate is re-priced on its OWN zone; no days are said (his word is
+owed), and beside such a price the Yiwu and Guangzhou addresses are refused (`origin_address`) — the cargo is not there. The
+gate answers `west_price` for every one until stage 3b's right `tell_west_price` exists. Kashgar itself stays refused (his
+«HOZIRCHA qashqarda yuk qabul qilmaymiz»), Urumchi stays the VED's.
+2002. **A won lead's told prices follow its jobs** (`rekeyLeadQuotesTx`, the same split by sale), or the card that lives on
+would lose what the customer was promised (#789's shape, a third table).
+2003. **Who reads the ledger on a card: `cardSightFor`.** The VED reads no told price (law 4); a seller reads the client's
+price and never the floor. Fenced by `agent-quote-sight.test.ts`.
+2004. **Stated, not built (stage 4).** No real Telegram or model ran here: the first price told after the deploy is the
+proof of the card, the first VED price of the PDF. No days from Horgos. No «taxminiy» sheet for a truck-table price. A
+tariff watch per zone and the right `tell_west_price` come with stage 3b.
