@@ -30,11 +30,14 @@ import { sendReplyAction } from '@/modules/wms/crm/reply-actions';
  */
 export function TelegramReplyBox({
   clientId,
+  account,
   labels,
   templates = [],
   compact = false,
 }: {
   clientId: string;
+  /** Whose number this box writes from: posted as drawn, proved again by the action (`replyDoorOn`). */
+  account: string;
   /** Canned replies, already filled for THIS client on the server. */
   templates?: ReplyTemplate[];
   labels: {
@@ -42,6 +45,8 @@ export function TelegramReplyBox({
     send: string;
     sending: string;
     attach: string;
+    /** «From the AI's number» — null when the words leave from the writer's own account. */
+    from: string | null;
     errors: Record<string, string>;
     templates: string;
   };
@@ -137,6 +142,12 @@ export function TelegramReplyBox({
       data-testid="reply-box"
     >
       <input type="hidden" name="clientId" value={clientId} />
+      <input type="hidden" name="account" value={account} />
+      {labels.from && (
+        <p className="text-xs text-ink-500" data-testid="reply-from-seat">
+          🤖 {labels.from}
+        </p>
+      )}
       {photo && <input type="hidden" name="attachmentId" value={photo.id} />}
       {replyTo && <input type="hidden" name="replyToTgMessageId" value={replyTo.id} />}
       {/* What is being answered, above the box — the same strip Telegram

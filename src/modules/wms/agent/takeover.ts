@@ -43,6 +43,9 @@ export const TAKEOVER_ASK_HORIZON_MS = 7 * 24 * 60 * 60_000;
 /** The return note's stored length (`agent_takeovers_note_check`). */
 export const RETURN_NOTE_MAX = 300;
 
+/** How long that note is read by the runs: it is about the conversation it was written in, not about next month's. */
+export const RETURN_NOTE_DAYS = 7;
+
 export type TakeoverRow = typeof agentTakeovers.$inferSelect;
 
 export interface ChatKey {
@@ -142,7 +145,8 @@ export async function chatReturnedAt(chat: ChatKey): Promise<Date | null> {
 export async function returnNoteOf(chat: ChatKey): Promise<string | null> {
   if (!(await agentInboxReady())) return null;
   const row = await newestTakeover(chat, db);
-  return row?.returnedAt ? row.returnNote : null;
+  if (!row?.returnedAt || Date.now() - row.returnedAt.getTime() > RETURN_NOTE_DAYS * 24 * 60 * 60_000) return null;
+  return row.returnNote;
 }
 
 // ── the customer's last line, answered ──────────────────────────────────────────
@@ -489,7 +493,7 @@ export async function resumeUnanswered(now: Date): Promise<number> {
       });
       if (out === 'lost') continue;
       if (out === 'withdrawn') {
-        await redrawTakeoverCards(row.id, '🙋 Suhbatda o‘zingiz yozdingiz — u odamda qoldi.', 'ask');
+        await redrawTakeoverCards(row.id, '🙋 Suhbatda odam yozdi — u odamda qoldi.', 'ask');
         continue;
       }
       await redrawTakeoverCards(row.id, `🤖 ${TAKEOVER_ASK_WAIT_MIN} daqiqa javob bo‘lmadi — AI suhbatni davom ettirdi.`);

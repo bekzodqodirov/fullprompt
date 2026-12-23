@@ -17,6 +17,7 @@ import {
   agentRuns,
   agentSendCaps,
   agentSignals,
+  agentTakeovers,
   attachments,
   clients,
   notifications,
@@ -35,6 +36,7 @@ import { agentPress, agentText } from '@/modules/wms/agent/bot-door';
 import { handleCaseAnswer } from '@/modules/wms/agent/case-answer-job';
 import {
   __forgetAgentEngineReady,
+  __forgetAgentInboxReady,
   __forgetAgentToliq1aReady,
   __restoreAgentConfig,
   readAgentConfig,
@@ -142,6 +144,9 @@ export function agentStory(queue: StoryQueue, code: string) {
     'agent_work_days',
     'agent_night_prices',
     'agent_turn_max_parts',
+    'agent_routing',
+    'agent_takeover_ask',
+    'agent_complaint_remind_minutes',
   ];
   const envWas = { escalate: process.env.AGENT_ESCALATE, key: process.env.ANTHROPIC_API_KEY };
   let msgSeq = 9000n;
@@ -187,6 +192,7 @@ export function agentStory(queue: StoryQueue, code: string) {
     rewrites,
     answersCase,
     byHand,
+    does,
     draft,
     verdict,
     live,
@@ -233,6 +239,7 @@ export function agentStory(queue: StoryQueue, code: string) {
     designationsWere = await db.select().from(agentDesignations);
     for (const k of KEYS) settingsWere.set(k, await rawSetting(k));
     __forgetAgentEngineReady();
+    __forgetAgentInboxReady();
     __forgetAgentToliq1aReady();
     ids.seat = await makeUser('AI raqami', '51');
     ids.boss = await makeUser('Rahbar', '52');
@@ -276,9 +283,13 @@ export function agentStory(queue: StoryQueue, code: string) {
    * «✅ Tarif to‘g‘ri» stands (a price counts its two minutes down and goes), or false — every price waits for a ✅.
    * `prices`: false — the act «Narx» itself is off.
    */
-  async function begin(start: Date, opts: { tariff?: boolean; prices?: boolean } = {}): Promise<void> {
+  async function begin(start: Date, opts: { tariff?: boolean; prices?: boolean; routing?: 'pair' | 'topics' } = {}): Promise<void> {
     vi.useRealTimers();
     await clearChat();
+    // Stage 3a's switch: every story written before it plays under the shipped default, which is stage 1b's.
+    await putSetting('agent_routing', opts.routing ?? 'pair');
+    await putSetting('agent_takeover_ask', null);
+    await putSetting('agent_complaint_remind_minutes', null);
     queue.jobs.length = 0;
     story.sent.length = 0;
     story.rings.length = 0;
@@ -330,6 +341,7 @@ export function agentStory(queue: StoryQueue, code: string) {
     const mine = [ids.seat, ids.boss, ids.deputy];
     await db.delete(agentConversationRecord).where(eq(agentConversationRecord.managerUserId, ids.seat));
     await db.delete(agentActs).where(eq(agentActs.managerUserId, ids.seat));
+    await db.delete(agentTakeovers).where(eq(agentTakeovers.managerUserId, ids.seat));
     await db.delete(agentCases).where(eq(agentCases.managerUserId, ids.seat));
     await db.delete(agentOutbox).where(eq(agentOutbox.peerId, peer));
     await db.delete(agentDrafts).where(eq(agentDrafts.peerId, peer));
@@ -661,6 +673,17 @@ export function agentStory(queue: StoryQueue, code: string) {
     await retireOnHumanReply(ids.seat, peer, msgSeq);
     await restamp(when);
     await phones(when);
+  }
+
+  /** Anything else done at `when` — a press of a button this file has no name for — between two steps of the story. */
+  async function does<T>(when: Date, what: () => Promise<T>): Promise<T> {
+    if (when.getTime() > at.getTime()) await passes(when);
+    at = when;
+    clock(when);
+    const out = await what();
+    await restamp(when);
+    await phones(when);
+    return out;
   }
 
   async function draft(id: string) {

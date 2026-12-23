@@ -136,12 +136,22 @@ const SENTENCES = HOLDING_KEYS.flatMap((key) =>
 
 describe('the map — what a key says in which language (his 12 ⭐ a)', () => {
   it('1b writes the question’s sentence in the four languages he reads or approved, as §6.3 words them', () => {
-    expect([...HOLDING_KEYS]).toEqual(['question']);
+    // DELIBERATE EDIT (stage 3a P5): the second key, a complaint's — its own test is below.
+    expect([...HOLDING_KEYS]).toEqual(['question', 'complaint']);
     expect(HOLDING_LINES.question).toEqual({
       uz: 'Savolingizni aniqlashtiryapman — javobini shu yerga yozaman.',
       uz_cyrl: 'Саволингизни аниқлаштиряпман — жавобини шу ерга ёзаман.',
       ru: 'Уточняю ваш вопрос — ответ напишу сюда.',
       en: "I'm checking this for you — I'll write the answer here.",
+    });
+  });
+
+  it('3a adds the complaint’s, in the same four — «rahbarga yetkazdim» and nothing promised (L18)', () => {
+    expect(HOLDING_LINES.complaint).toEqual({
+      uz: 'Noqulaylik uchun uzr so‘raymiz. Murojaatingizni rahbarimizga yetkazdim.',
+      uz_cyrl: 'Ноқулайлик учун узр сўраймиз. Мурожаатингизни раҳбаримизга етказдим.',
+      ru: 'Приносим извинения за неудобство. Передал ваше обращение руководителю.',
+      en: "We apologise for the inconvenience. I've passed your message on to our manager.",
     });
   });
 
@@ -227,7 +237,9 @@ describe('holding.ts is the ONE writer of a holding line', () => {
 
   it('the alone draft is born approved by the system, its row a `holding` part, its audit `via: system`', () => {
     const src = read('src/modules/wms/agent/holding.ts');
-    expect(src).toMatch(/policy: \{ system: 'holding', parts, \.\.\.marker \} as never,\s+status: 'approved',/u);
+    // DELIBERATE EDIT (stage 3a P5): a complaint's line is marked as one — it answers no question, so it is not counted
+    // as a question's «aniqlashtiryapman». A question's row is written exactly as before.
+    expect(src).toMatch(/policy: \{ system: 'holding', \.\.\.\(input\.key === 'complaint' \? \{ line: 'complaint' \} : \{\}\), parts, \.\.\.marker \} as never,\s+status: 'approved',/u);
     expect(src).toMatch(/const parts: TurnPart\[\] = \[\{ kind: 'holding', body: decision\.text \}\];/u);
     expect(src).toMatch(/after: \{ status: 'approved', via: 'system', system: 'holding', \.\.\.marker \}/u);
     // «O‘zi yuborish» asked again INSIDE the write, as the machine's press asks it.

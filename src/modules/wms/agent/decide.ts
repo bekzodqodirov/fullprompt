@@ -7,6 +7,7 @@ import { db, type Tx } from '../../platform/db/client';
 import {
   agentAutoVerdicts,
   agentCalcLinks,
+  agentCases,
   agentConversations,
   agentDrafts,
   agentOutbox,
@@ -1186,7 +1187,7 @@ export async function decideDraft(
     const status = decision === 'reject' ? 'rejected' : decision === 'human' ? 'taken_over' : 'editing';
     const autoReady = decision === 'human' && (await agentAutoReady());
     const pressedAt = new Date();
-    const changed = await db.transaction(async (tx): Promise<{ held: string[]; own: number; others: WithdrawnReplies['others']; closedCases: ClosedCase[] } | null> => {
+    const changed = await db.transaction(async (tx): Promise<{ held: string[]; own: number; others: WithdrawnReplies['others']; closedCases: ClosedCase[]; takeoverId: string | null } | null> => {
       const [row] = await tx
         .update(agentDrafts)
         .set({
@@ -1240,7 +1241,7 @@ export async function decideDraft(
     for (const held of changed.held) await refreshDraftCard(held);
     // …and each question the take closed, that the AI will not answer it (case-card `CASE_STATUS_LINES.closed`).
     await refreshCaseCards(changed.closedCases);
-  await tellTaker(changed.takeoverId);
+    await tellTaker(changed.takeoverId);
     // ❌: a line that stood down for his ✏️ on this draft (or whose card this draft superseded) is asked
     // again — the customer's EDITED line itself when he edited it after the draft (`editedSince`,
     // chatMoved's own test), else a newer message; `redraftNewest('edited')` moves on to a newer message
@@ -1869,6 +1870,15 @@ export async function takeCaseChat(actor: DeciderActor, caseId: string, ctx: Aud
   try {
     changed = await db.transaction(async (tx) => {
       const out = await takeChatInTx(tx, { managerUserId: c.managerUserId, peerId: c.peerId }, actor.id, autoReady, ctx, caseId);
+      if (c.kind === 'complaint') {
+        // A complaint is not closed by the take (P5-1): the chat is his, the complaint waits for «✅ Yopildi». The press
+        // still belongs to an OPEN case, judged after the take's own locks — and it leaves the row the closed cases
+        // leave, which is what the send step dates a machine reply approved before it by.
+        const [still] = await tx.select({ status: agentCases.status }).from(agentCases).where(eq(agentCases.id, c.id)).for('update');
+        if (still?.status !== 'open') throw new CaseTakeLost();
+        await writeAudit(tx, ctx, { entityType: 'agent_case', entityId: c.id, action: 'update', after: { takenOver: true, status: 'open' } });
+        return out;
+      }
       if (!out.closedCases.some((x) => x.id === c.id)) throw new CaseTakeLost();
       return out;
     });
@@ -1879,8 +1889,9 @@ export async function takeCaseChat(actor: DeciderActor, caseId: string, ctx: Aud
   }
   for (const id of new Set([...changed.held, ...changed.retired])) await refreshDraftCard(id);
   await refreshCaseCards(changed.closedCases);
+  if (c.kind === 'complaint') await refreshCaseCard(c.id);
   await tellTaker(changed.takeoverId);
-  return { ok: true, status: 'closed', withdrawn: { total: changed.held.length, own: changed.own, others: changed.others } };
+  return { ok: true, status: c.kind === 'complaint' ? 'open' : 'closed', withdrawn: { total: changed.held.length, own: changed.own, others: changed.others } };
 }
 
 // ── «✍️ Savolga javob» (spec SPEC-P1-v2 §2.2) ───────────────────────────────────

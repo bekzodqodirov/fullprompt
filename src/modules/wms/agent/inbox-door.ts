@@ -1,4 +1,5 @@
 import type { InboxOp } from '../../platform/telegram/staff-bot';
+import { closeComplaint, COMPLAINT_CLOSE_WORDS } from './complaint-case';
 import { giveBack, holdLonger, personName, RETURN_NOTE_MAX, type LastLineAnswer, type ReturnRefusal } from './takeover';
 
 /**
@@ -77,13 +78,27 @@ const holdLongerPress: InboxHandler = async (userId, id, _digest, now) => {
   return { toast: '🙋 Suhbat yana 24 soat sizda — AI yozmaydi', closeButtons: true };
 };
 
+/**
+ * «✅ Yopildi» on a complaint. The decision is asked for in words and no wait is armed: it is optional, and a wait would
+ * file his next text here — a client's code, a question — as the decision of a complaint already closed. A reply to the
+ * card says it (bot-door `agentCardFor`), now or tomorrow.
+ */
+const closeComplaintPress: InboxHandler = async (userId, id, _digest, now) => {
+  const r = await closeComplaint(userId, id, now);
+  if (!r.ok) return { toast: COMPLAINT_CLOSE_WORDS[r.code], ...(r.code === 'closed' ? { closeButtons: true } : {}) };
+  return {
+    toast: '✅ Shikoyat yopildi',
+    reply: '✅ Shikoyat yopildi. Qaror nima bo‘lganini saqlamoqchi bo‘lsangiz, shikoyat kartasiga javob qilib bir qator yozing — mijozga bormaydi.',
+  };
+};
+
 /** Who fills which (docs/ai-toliq/qurish/STAGE-3A-KERNEL.md): P2 — nm, ak · P4 — sc · P5 — gb, ex, cx. */
 const HANDLERS: Record<InboxOp, InboxHandler> = {
   nm: notBuilt,
   sc: notBuilt,
   gb: giveBackPress,
   ex: holdLongerPress,
-  cx: notBuilt,
+  cx: closeComplaintPress,
   ak: notBuilt,
 };
 

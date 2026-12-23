@@ -933,6 +933,10 @@ export async function agentText(
     const { giveBackWithNote } = await import('./inbox-door');
     return { text: await giveBackWithNote(staffId, target.payload.takeoverId, text) };
   }
+  if (target.kind === 'agent_case' && target.payload.purpose === 'close') {
+    const { decideComplaint } = await import('./complaint-case');
+    return { text: await decideComplaint(staffId, target.payload.caseId ?? '', text) };
+  }
   if (target.kind === 'agent_case') {
     // His answer to a question the AI asked with `ask_owner` (stage 1b P2): stored on the CASE, its relay queued.
     const r = await storeCaseAnswer(actor, target.payload.caseId ?? '', text, messageId ?? null, ctx);
@@ -1078,6 +1082,10 @@ export async function agentCardFor(
   // reads (§4.5) — his own words about what was agreed while it was his.
   if (row.type === 'AgentCase' && typeof p.takeoverId === 'string') {
     return { kind: 'agent_case', payload: { takeoverId: p.takeoverId } };
+  }
+  // …and one to a complaint's card is the DECISION, never an answer for the customer (stage 3a P5).
+  if (row.type === 'AgentCase' && typeof p.caseId === 'string' && p.complaint === true) {
+    return { kind: 'agent_case', payload: { caseId: p.caseId, purpose: 'close' } };
   }
   if (row.type === 'AgentCase' && typeof p.caseId === 'string') {
     return { kind: 'agent_case', payload: { caseId: p.caseId } };

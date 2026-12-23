@@ -839,6 +839,12 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
   const started = Date.now();
   let settle: RunSettle = { outcome: 'error', error: 'unknown' };
   try {
+    // A complaint is told and carded BEFORE the model thinks (stage 3a P5): «rahbarga yetkazdim» in seconds, whatever the
+    // model then writes. Dynamic, like the signals: the modules are the case's, not every run's import.
+    const { tendComplaint } = await import('./complaint-case');
+    const complaining = { managerUserId: ctx.managerUserId, peerId: ctx.peerId, clientId: ctx.identity.clientId, leadId: ctx.identity.leadId, burst: ctx.burst };
+    const complaintRun = { runId, now: t, anchor: anchorId, locale: systemLocaleOf(customerLocaleOf(ctx).locale, ctx.customerScript) };
+    await tendComplaint(complaining, { ...complaintRun, labelled: false });
     const facts = await generalFacts();
     // His lessons, read once beside the facts (§3.3): the head is the same bytes in every round of this run.
     const taught = await promptLessons();
@@ -902,6 +908,9 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     // What this run noted about the chat (SUHBAT YOZUVI, rule 19) — before the reply's own fate: a run that writes no
     // reply still read the customer. Only a run offered the record (the one offered `ask_owner`); never a tayyor matn.
     if (ask !== null) await rememberRun(ctx, loop.compose, runId, t);
+    // The model's own label raises one too, and `ask_owner` may have opened it meanwhile; while it stands this run
+    // promises no «aniqlashtiryapman» (P5-7).
+    const complained = await tendComplaint(complaining, { ...complaintRun, labelled: ask !== null && loop.compose.category === 'complaint' });
     if (!composed.replyNeeded && !composed.needsOwner) {
       // The customer wrote on over a reply that still waits, and nothing in it needs an answer («Xo‘p, kutaman»): that
       // reply stands, answering up to the line read here (third check, R1). Before this run's own row says «judged» —
@@ -909,11 +918,11 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
       await moveWaitingReply(ctx);
       // Nothing for the customer but the question went: the holding line alone, then the case's card (stage 1b P2).
       // (The turn's parts change neither flag, so this is asked before anything about a line is read.)
-      await afterQuestions(ctx, asked, { draftId: null, forced: false }, { now: t, anchor: anchorId });
+      await afterQuestions(ctx, asked, { draftId: null, forced: false }, { now: t, anchor: anchorId, complained });
       settle = { ...settle, outcome: 'no_reply', error: null };
       return { outcome: 'no_reply' };
     }
-    const holding = await holdingOwed(ctx, composed, asked, t, loop.turnParts);
+    const holding = complained ? null : await holdingOwed(ctx, composed, asked, t, loop.turnParts);
     const rides = holding !== null && holding.ride && holding.decision.ok;
     const drafted = withTurn(composed, loop.turnParts, rides && holding.decision.ok ? holding.decision.text : null);
 
@@ -1023,7 +1032,7 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
       ctx,
       asked,
       { draftId: written.kind === 'written' ? written.draftId : null, forced: c.forcedQuestion !== undefined },
-      { now: t, anchor: anchorId },
+      { now: t, anchor: anchorId, complained },
     );
     // This reply took the place of the card that asked for the flight's address: the pair hear that nobody has given it
     // (third check, D4), at most once a day.
@@ -1162,6 +1171,8 @@ export function memoryFor(ctx: AgentContext, loop: Omit<LoopResult, 'turnParts'>
   sources.push(...COMPANY_RULE_SOURCES, ...aviaDaySources(loop.aviaDays));
   // His answer's figures — but never money in a rail chat (his price, his ✏️; rail is a forced question anyway).
   if (ownerAnswer !== null) sources.push(...ownerAnswerSources(ownerAnswer).filter((s) => !rail || s.kind !== 'money'));
+  // …and so are the figures of the note the chat came back with (stage 3a P5): the owner's words, on the owner's terms.
+  if (ctx.record?.returnNote) sources.push(...ownerAnswerSources(ctx.record.returnNote).filter((s) => !rail || s.kind !== 'money'));
   const urls = [...facts.flatMap((f) => f.urls), ...loop.outcomes.flatMap((o) => o.allowedUrls ?? [])];
   const { mapUrls, allowedUrls } = splitUrls(urls);
   return {
@@ -2270,16 +2281,17 @@ async function afterQuestions(
   asked: readonly { id: string; created: boolean }[],
   draft: { draftId: string | null; forced: boolean },
   // The run's own moment and the line it answers — the holding line is written on both (holding `queueHoldingLine`).
-  at: { now: Date; anchor: bigint },
+  // `complained`: his complaint stands with the pair, and «aniqlashtiryapman» is not said over it (stage 3a P5).
+  at: { now: Date; anchor: bigint; complained: boolean },
 ): Promise<void> {
   try {
     if (!(await agentEngineReady())) return;
     const askedIds = new Set(asked.map((a) => a.id));
     const open = await chatOpenCases(ctx.managerUserId, ctx.peerId);
     const run = { anchor: at.anchor, asksSince: asksSinceIn(ctx) };
-    const owed = open.filter((l) => owedAlone(l, askedIds, run));
+    const owed = at.complained ? [] : open.filter((l) => owedAlone(l, askedIds, run));
     const locale = systemLocaleOf(customerLocaleOf(ctx).locale, ctx.customerScript);
-    const held = draft.forced ? draft.draftId : null;
+    const held = draft.forced && !at.complained ? draft.draftId : null;
     let refused: HoldingRefusal | 'failed' | null = null;
     let written = false;
     const covered = new Set<string>();

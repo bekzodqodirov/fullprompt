@@ -469,6 +469,11 @@ export interface AutoGateInput {
    */
   complaint: boolean;
   /**
+   * The chat's complaint stands open (stage 3a P5, cases `openComplaintOf`): until the pair close it a price, a promise
+   * or a calculation is theirs to send — only talk goes by itself. False under `agent_routing = 'pair'`, which opens none.
+   */
+  complaintOpen: boolean;
+  /**
    * Which prices may go by themselves at night (`agent_night_prices`, his 4 a): read on the pool before the gate is
    * asked — the night bars a class by it (`nightBars`).
    */
@@ -623,6 +628,7 @@ export function autoVerdict(input: AutoGateInput): AutoVerdict {
   // asked of the model's OWN label, so a status claim riding an admitted quote is still asked for its reading.
   if (label === 'status' && !input.tools.some((t) => t.name === STATUS_TOOL && t.ok)) hit.add('status_unbacked');
   const cls = autoClassOf(input);
+  if (input.complaintOpen && cls !== 'talk') hit.add('complaint');
   // Today's language rule for every MODEL reply (J19), byte for byte, whatever its class. The ONE relaxation J19 rules
   // (a guess that names no language admits Uzbek) was measured against the reader corpus before a line of it was
   // written: eleven of its dangerous rows would go — a Russian customer writing in Latin letters («Skolko budet za 3

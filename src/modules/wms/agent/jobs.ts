@@ -577,6 +577,14 @@ export async function agentSweep(
     logger.error({ err }, '[agent] take-overs not asked');
   }
 
+  // 2a''. The complaints nobody closed ring again, by working time (stage 3a P5, complaint-case.ts).
+  try {
+    const { remindComplaints } = await import('./complaint-case');
+    await remindComplaints(now);
+  } catch (err) {
+    logger.error({ err }, '[agent] complaints not reminded');
+  }
+
   // 2c. «✍️ Savolga javob» (spec SPEC-P1-v2 §2.2), handed back when nothing will come of it: a press he forgot (the
   //     wait ran out with no answer), or an answer whose worker died with it (a deploy, a kill — never drafted,
   //     never said). Without it the question would sit `editing` until the 24-hour expiry and every line the

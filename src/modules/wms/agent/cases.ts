@@ -345,6 +345,8 @@ export async function claimCaseReminders(
           .where(
             and(
               eq(agentCases.status, 'open'),
+              // A complaint calls by its own clock (`claimComplaintReminder`, stage 3a P5).
+              ne(agentCases.kind, 'complaint'),
               isNull(agentCases.escalatedAt),
               sql`${agentCases.cardedAt} IS NOT NULL`,
               lt(agentCases.askedAt, cutoff),
@@ -406,7 +408,11 @@ export async function answerCase(
     const [row] = await tx
       .update(agentCases)
       .set({ status: 'answered', answeredAt: answer.now, answeredBy: answer.by, answer: text, answerMessageId: answer.token })
-      .where(and(eq(agentCases.id, caseId), eq(agentCases.status, 'open')))
+      .where(
+        // A complaint is closed, never answered: its decision is the pair's own note (`saveComplaintDecisionInTx`), and
+        // an `answered` row is what the relay writes to the customer from.
+        and(eq(agentCases.id, caseId), eq(agentCases.status, 'open'), ne(agentCases.kind, 'complaint')),
+      )
       .returning({ managerUserId: agentCases.managerUserId, peerId: agentCases.peerId, question: agentCases.question });
     if (!row) return null;
     await closeRoutes([caseId], answer.now, { answeredBy: answer.by }, tx);
@@ -791,7 +797,8 @@ export async function expireAnsweredCase(caseId: string, answerMessageId: bigint
 /**
  * The week (§4.2, «up to a week»): an OPEN case asked before `cutoff` ends `expired` — nobody answered, so the reply it
  * waited for never comes, and the sweep tells the supervisor to write himself. Counted from the asking, whatever the
- * customer said since: a week is the case's own life. One statement — two sweeps at once expire each case once; it
+ * customer said since: a week is the case's own life. A QUESTION alone (stage 3a, P5-1): a complaint waits for the pair however
+ * long it takes, and the other kinds end by their own doors. One statement — two sweeps at once expire each case once; it
  * returns what it expired, for the card and the notice.
  */
 export async function expireUnansweredCases(
@@ -809,7 +816,7 @@ export async function expireUnansweredCases(
           tx
             .select({ id: agentCases.id })
             .from(agentCases)
-            .where(and(eq(agentCases.status, 'open'), lt(agentCases.askedAt, cutoff)))
+            .where(and(eq(agentCases.status, 'open'), eq(agentCases.kind, 'question'), lt(agentCases.askedAt, cutoff)))
             .orderBy(asc(agentCases.id))
             .for('update', { skipLocked: true }),
         ),
@@ -883,6 +890,9 @@ export type ClosedCase = { id: string; was: 'open' | 'answered' | 'relayed' };
  * (`reopenAnsweredCase`) slip through open in a chat a person had taken (review DATA-4). The audit wants the status it
  * was closed FROM, which is the one read. The probe asks the caller's handle (a missing table would abort its transaction) — one migration
  * behind there is no case to close.
+ *
+ * What the take ends is what the AI asked FOR ITSELF — its questions, and 1c's `act`s (stage 3a, P5-1). A complaint is
+ * not answered by somebody taking the chat: it stands, and calls the pair, until they press «✅ Yopildi».
  */
 export async function closeCasesOfTakenChat(
   tx: Tx,
@@ -897,6 +907,7 @@ export async function closeCasesOfTakenChat(
       and(
         eq(agentCases.managerUserId, chat.managerUserId),
         eq(agentCases.peerId, chat.peerId),
+        inArray(agentCases.kind, ['question', 'act']),
         or(inArray(agentCases.status, ['open', 'answered']), RELAY_LOST),
       ),
     )
@@ -979,4 +990,147 @@ export async function casesClosedByHand(
       ),
     )
     .orderBy(asc(agentCases.askedAt), asc(agentCases.id));
+}
+
+/* ——— Complaints (stage 3a P5; complaint-case.ts decides, this file writes) ——— */
+
+/** One open complaint per chat: every complaining line of his lands on the same case until the pair close it (P5-7). */
+export const COMPLAINT_KEY = 'complaint';
+
+/** The line of his the complaint's own sentence answered, once he has it — text (a bigint), null while it has not gone. */
+const complaintToldUpToSql = sql<string | null>`(
+  SELECT max(o.answers_tg_message_id)::text FROM agent_outbox o
+   WHERE o.draft_id = ${agentCases}.holding_draft_id
+     AND o.status IN (${sql.join(OUTBOX_TOLD.map((s) => sql`${s}`), sql`, `)}))`;
+
+/**
+ * The chat's complaint standing open — null one migration behind the engine. Asked by the gate, the record, the
+ * holding lines and `ask_owner`: while it stands the AI promises nothing and quotes nothing by itself.
+ */
+export async function openComplaintOf(
+  chat: { managerUserId: string; peerId: bigint },
+  handle: Db | Tx = db,
+): Promise<{ id: string; askedAt: Date; anchor: bigint; toldUpTo: bigint | null } | null> {
+  if (!(await agentEngineReadyOn(handle))) return null;
+  const [row] = await handle
+    .select({ id: agentCases.id, askedAt: agentCases.askedAt, anchor: agentCases.anchorTgMessageId, told: complaintToldUpToSql })
+    .from(agentCases)
+    .where(
+      and(
+        eq(agentCases.managerUserId, chat.managerUserId),
+        eq(agentCases.peerId, chat.peerId),
+        eq(agentCases.dedupeKey, COMPLAINT_KEY),
+        eq(agentCases.kind, 'complaint'),
+        eq(agentCases.status, 'open'),
+      ),
+    )
+    .limit(1);
+  return row ? { id: row.id, askedAt: row.askedAt, anchor: row.anchor, toldUpTo: row.told === null ? null : BigInt(row.told) } : null;
+}
+
+/**
+ * When the pair last closed a complaint of this chat — null: never. What he wrote before it is settled: with «o‘zi
+ * yuborish» off no line of ours stands between, so his burst still holds the words, and without this his next «rahmat»
+ * would open the same complaint again.
+ */
+export async function lastComplaintClosedAt(chat: { managerUserId: string; peerId: bigint }): Promise<Date | null> {
+  if (!(await agentEngineReadyOn(db))) return null;
+  const [row] = await db
+    .select({ closedAt: agentCases.closedAt })
+    .from(agentCases)
+    .where(
+      and(
+        eq(agentCases.managerUserId, chat.managerUserId),
+        eq(agentCases.peerId, chat.peerId),
+        eq(agentCases.kind, 'complaint'),
+        isNotNull(agentCases.closedAt),
+      ),
+    )
+    .orderBy(sql`${agentCases.closedAt} DESC`)
+    .limit(1);
+  return row?.closedAt ?? null;
+}
+
+/**
+ * The chat's questions still waiting for somebody, closed because the customer complained (L3): a colleague asked
+ * about his cargo is asked no more — the pair speak now, and an answer relayed beside «rahbarga yetkazdim» would be two
+ * voices. An `answered` one is left to its relay: that person's words are already on their way. In the caller's
+ * transaction, locked in `lockCases`' order. Returns what it closed, for their cards.
+ */
+export async function closeOpenQuestionsInTx(tx: Tx, chat: { managerUserId: string; peerId: bigint }, now: Date): Promise<string[]> {
+  const waiting = await tx
+    .select({ id: agentCases.id })
+    .from(agentCases)
+    .where(
+      and(
+        eq(agentCases.managerUserId, chat.managerUserId),
+        eq(agentCases.peerId, chat.peerId),
+        eq(agentCases.kind, 'question'),
+        eq(agentCases.status, 'open'),
+      ),
+    )
+    .orderBy(asc(agentCases.id))
+    .for('update');
+  const ids = waiting.map((c) => c.id);
+  if (ids.length === 0) return ids;
+  await tx.update(agentCases).set({ status: 'closed', closedAt: now }).where(inArray(agentCases.id, ids));
+  await closeRoutes(ids, now, null, tx);
+  return ids;
+}
+
+/** «✅ Yopildi»: the complaint ends — once; a second press, or one racing it, finds nothing open. The door asked who. */
+export async function closeComplaintInTx(tx: Tx, caseId: string, now: Date): Promise<boolean> {
+  const rows = await tx
+    .update(agentCases)
+    .set({ status: 'closed', closedAt: now })
+    .where(and(eq(agentCases.id, caseId), eq(agentCases.kind, 'complaint'), eq(agentCases.status, 'open')))
+    .returning({ id: agentCases.id });
+  if (rows.length === 0) return false;
+  await closeRoutes([caseId], now, null, tx);
+  return true;
+}
+
+/**
+ * What was decided, in one line of the pair's own — kept on the CLOSED complaint (his ⭐: «qaror bir qatorda»), read by
+ * people on the card and never sent to the customer. Once: a decision written is not overwritten by a later line.
+ */
+export async function saveComplaintDecisionInTx(tx: Tx, caseId: string, by: string, text: string, now: Date): Promise<boolean> {
+  const rows = await tx
+    .update(agentCases)
+    .set({ answer: text.slice(0, CASE_ANSWER_MAX), answeredBy: by, answeredAt: now })
+    .where(and(eq(agentCases.id, caseId), eq(agentCases.kind, 'complaint'), eq(agentCases.status, 'closed'), isNull(agentCases.answer)))
+    .returning({ id: agentCases.id });
+  return rows.length > 0;
+}
+
+/** The complaints standing open with a card in somebody's hands, and when each last called. */
+export async function standingComplaints(): Promise<{ id: string; calledAt: Date }[]> {
+  const rows = await db
+    .select({ id: agentCases.id, cardedAt: agentCases.cardedAt, escalatedAt: agentCases.escalatedAt })
+    .from(agentCases)
+    .where(and(eq(agentCases.kind, 'complaint'), eq(agentCases.status, 'open'), isNotNull(agentCases.cardedAt)))
+    .orderBy(asc(agentCases.cardedAt));
+  return rows.map((r) => ({ id: r.id, calledAt: r.escalatedAt ?? r.cardedAt! }));
+}
+
+/**
+ * One more call about a standing complaint, claimed on the call it follows (compare-and-set) — two sweeps at once ring
+ * once. `escalated_at` is that clock: on a question it says the deputy was brought in, and a complaint goes to the whole
+ * pair at once and never climbs, so on this kind the column has no other meaning.
+ */
+export async function claimComplaintReminder(tx: Tx, caseId: string, calledAt: Date, now: Date): Promise<boolean> {
+  const rows = await tx
+    .update(agentCases)
+    .set({ escalatedAt: now })
+    .where(
+      and(
+        eq(agentCases.id, caseId),
+        eq(agentCases.kind, 'complaint'),
+        eq(agentCases.status, 'open'),
+        // To the millisecond: what a Date carries of the microseconds the column keeps.
+        sql`date_trunc('milliseconds', coalesce(${agentCases.escalatedAt}, ${agentCases.cardedAt})) = ${calledAt.toISOString()}::timestamptz`,
+      ),
+    )
+    .returning({ id: agentCases.id });
+  return rows.length > 0;
 }

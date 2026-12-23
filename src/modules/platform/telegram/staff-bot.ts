@@ -1044,6 +1044,15 @@ function agentButtons(type: string, payload: Record<string, unknown>): BotButton
   if (type === 'AgentCase') {
     const caseId = typeof payload.caseId === 'string' && UUID.test(payload.caseId) ? payload.caseId.toLowerCase() : null;
     if (!caseId || payload.live !== true) return null;
+    // A complaint is closed, not answered (stage 3a P5): the pair settle it with the customer themselves.
+    if (payload.complaint === true) {
+      return [
+        [
+          { text: '🙋 Suhbat meniki', callback_data: `ag:m:${caseId}` },
+          { text: '✅ Yopildi', callback_data: `aq:cx:${caseId}` },
+        ],
+      ];
+    }
     return [
       [
         { text: '✍️ Javob yozish', callback_data: `ag:i:${caseId}` },

@@ -2976,6 +2976,8 @@
     "replyAccountPaused": "Telegram 已限制此账号 — 发送已停止。请在 Telegram 应用中检查账号，然后在「对话」中点击「已检查，重新开启」。",
     "replyFloodWait": "Telegram 要求等待 — 在 {when} 之前无法从此账号发送消息。",
     "replyFloodWaitUnknown": "Telegram 要求等待 — 目前无法从此账号发送消息。刷新页面即可看到截止时间。",
+    "replyFromSeat": "消息将从 AI 号码发出，客户会从该号码收到。",
+    "replySeatPhone": "该会话在 AI 号码上。无法从这里给线索发消息，请用 AI 号码所在的手机发送。",
     "replyNotYours": "该会话在其他经理的账号中 — 只有本人可以回复。",
     "replyTooLong": "消息过长。",
     "replyAttach": "附加照片",

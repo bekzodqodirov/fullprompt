@@ -2976,6 +2976,8 @@
     "replyAccountPaused": "Telegram bu akkauntni chekladi — xabar yuborish to‘xtatilgan. Telegram ilovasida akkauntni tekshiring, so‘ng «Suhbatlar»da «Tekshirdim, qayta yoqish» tugmasini bosing.",
     "replyFloodWait": "Telegram kutishni buyurdi — {when} gacha bu akkauntdan xabar yuborib bo‘lmaydi.",
     "replyFloodWaitUnknown": "Telegram kutishni buyurdi — hozircha bu akkauntdan xabar yuborib bo‘lmaydi. Sahifani yangilang: qachongacha ekani ko‘rinadi.",
+    "replyFromSeat": "AI raqamidan yoziladi — mijoz xabarni o‘sha raqamdan oladi.",
+    "replySeatPhone": "Bu AI raqamidagi suhbat. Lidga shu yerdan yozib bo‘lmaydi — AI raqami ulangan telefondan yozing.",
     "replyNotYours": "Bu yozishma boshqa menejerning akkauntida — faqat o‘zi javob bera oladi.",
     "replyTooLong": "Xabar juda uzun.",
     "replyAttach": "Rasm biriktirish",

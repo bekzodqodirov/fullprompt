@@ -1196,6 +1196,7 @@ const NAMED: Pins = {
   },
   'wms/agent/outbox-parts.ts::loneHoldingSql': { is: ['COLUMN'], why: '${agentOutbox}.draft_id: the outer row’s own draft — is it a line the code sent alone' },
   'wms/agent/outbox-parts.ts::speaksForAnotherSql': { is: ['COLUMN'], why: '${agentOutbox}.draft_id: the outer row’s own draft — which other question its line speaks for' },
+  'wms/agent/outbox-parts.ts::complaintLineSql': { is: ['COLUMN'], why: '${agentOutbox}.draft_id: the outer row’s own draft — is its line a complaint’s, not a question’s (stage 3a P5)' },
   'wms/agent/outbox-store.ts::badgesToRestore': { is: ['COLUMN'], why: '${agentOutbox}.manager_user_id inside the account-guard subquery (#128-correct)' },
   'wms/agent/purge.ts::PURGED_TABLES': { is: ['NAME'], why: 'the chat purge’s table list' },
   'wms/agent/web-thread.ts::cancelAgentReply': { is: ['NAME'], why: 'an audit row’s entity type' },
@@ -1204,6 +1205,8 @@ const NAMED: Pins = {
 };
 
 const RAW_READS: Pins = {
+  'wms/agent/cases.ts::complaintToldUpToSql': { is: ['turn'], why: 'which line of his the complaint’s own sentence answered — its draft is that one part (stage 3a P5)' },
+  'wms/agent/takeover.ts::overdueSql': { is: ['message'], why: 'has any message of ours gone since the take-over ended — the chat went back by itself then' },
   'wms/agent/after-sent.ts::queueMissedAfterSent': { is: ['last', 'message', 'turn'], why: 'per sent part; the turn’s last send (DISTINCT ON … sent_at DESC); no part of it still unsettled' },
   'wms/agent/calc-loop.ts::aiPricesOnChain': { is: ['last', 'turn', 'turn'], why: 'any part waiting; the newest sent message; the turn’s newest send' },
   'wms/agent/card-io.ts::humanReplyAt': { is: ['message'], why: 'is this stored message one of ours — per message' },
@@ -1255,6 +1258,7 @@ const RAW_READS: Pins = {
 };
 
 const DRIZZLE_READS: Pins = {
+  'wms/agent/holding.ts::complaintLineStands': { is: ['turn'], why: 'the draft a complaint points at: did its line go, is it on its way, or did a person take it back (stage 3a P5)' },
   'wms/agent/after-sent.ts::handleAfterSent': { is: ['row', 'turn'], why: 'the sent row; the turn’s parts' },
   'wms/agent/decide.ts::chatMoved': { is: ['message'], why: 'any waiting row of the chat' },
   'wms/agent/drafts.ts::withdrawMovedReplies': { is: ['message'], why: 'every waiting row of the moved chats' },

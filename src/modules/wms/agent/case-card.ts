@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
 import { agentActs, agentCases, agentDrafts, attachments, leads, notifications, tgMessageFlags, tgMessages } from '../../platform/db/schema';
 import { isUuidShaped } from '../../platform/audit/fields';
@@ -148,6 +148,8 @@ export interface CaseQuote {
 }
 
 export interface CaseCardInput {
+  /** A complaint reads as one (stage 3a P5) — its head, what its buttons do, and how it ended. Absent: a question. */
+  complaint?: { decision: string | null };
   label: string;
   question: string;
   status: CaseStatus;
@@ -198,9 +200,30 @@ export function caseNextLine(next: CaseCardInput['next']): string {
   return `Javob bo‘lmasa, ish vaqtida ${next.climbsInMin} daqiqadan keyin o‘rinbosarga ham boradi; bir hafta ichida javob bo‘lmasa savol yopiladi.`;
 }
 
+/** What an open complaint asks of the pair. The reminder's minutes are not named: they are his setting, and may be 0. */
+export const COMPLAINT_OPEN_LINE = 'Mijoz bilan o‘zingiz gaplashing. Hal bo‘lgach «✅ Yopildi» bosing — shungacha AI narx aytmaydi va va’da bermaydi.';
+export const COMPLAINT_CLOSED_LINE = '✅ Shikoyat yopildi.';
+
+/** What the complaining customer was told — `caseToldLine`, about the other sentence. */
+export function complaintToldLine(told: CaseTold): string | null {
+  if (told === null) return null;
+  if (told.ok) return told.sent ? 'Mijozga «rahbarga yetkazdim» deb yozildi.' : 'Mijozga «rahbarga yetkazdim» degan xabar yuboriladi.';
+  const words = told.refusal === 'failed' || told.refusal === 'died' ? OTHER_REFUSAL_WORDS[told.refusal] : HOLDING_REFUSAL_WORDS[told.refusal];
+  return `Mijozga hech narsa yozilmadi — ${words}.`;
+}
+
 export function caseCardText(c: CaseCardInput): string {
-  const head: string[] = [`❓ AI so‘rayapti · ${clipText(c.label.trim() === '' ? '—' : c.label, 60)}`];
-  if (c.status === 'open') {
+  const head: string[] = [`${c.complaint ? '⚠️ Shikoyat' : '❓ AI so‘rayapti'} · ${clipText(c.label.trim() === '' ? '—' : c.label, 60)}`];
+  if (c.complaint) {
+    if (c.status === 'open') {
+      head.push(`ℹ️ ${COMPLAINT_OPEN_LINE}`);
+      const told = complaintToldLine(c.told);
+      if (told) head.push(`ℹ️ ${told}`);
+    } else {
+      head.push(COMPLAINT_CLOSED_LINE);
+      if (c.complaint.decision) head.push(`📝 Qaror: ${clipText(maskMoney(c.complaint.decision, MASKED_PRICE).replace(/\s*\n\s*/gu, ' '), 500)}`);
+    }
+  } else if (c.status === 'open') {
     if (c.deputy) head.push(`ℹ️ ${DEPUTY_LINE}`);
     else head.push(`ℹ️ ${caseNextLine(c.next)}`);
     const told = caseToldLine(c.told);
@@ -242,6 +265,10 @@ export interface CaseFacts {
   managerUserId: string;
   peerId: bigint;
   status: CaseStatus;
+  /** What the case is (kernel `agent_cases.kind`); a complaint is drawn, called and closed by its own rules. */
+  kind: string;
+  /** The complaint's decision, once written — null for every other kind (a question's answer is not printed). */
+  decision: string | null;
   /** `CaseCardInput.story`. */
   story: 'again' | 'by_hand' | null;
   question: string;
@@ -376,6 +403,10 @@ export async function readCaseFacts(caseId: string): Promise<CaseFacts | null> {
       )
       .orderBy(asc(tgMessages.sentAt), asc(tgMessages.tgMessageId));
   let msgs = cited.length > 0 ? await pick(and(inArray(tgMessages.id, cited))) : [];
+  // A complaint cites nothing: it is his complaining line and what he wrote with it, up to the moment it was raised.
+  if (row.kind === 'complaint') {
+    msgs = (await pick(and(gte(tgMessages.tgMessageId, row.anchorTgMessageId), lte(tgMessages.sentAt, row.askedAt)))).slice(0, QUOTES_MAX);
+  }
   if (msgs.length === 0) msgs = await pick(and(eq(tgMessages.tgMessageId, row.anchorTgMessageId)));
 
   const files = await firstFiles(msgs.filter((m) => m.hasMedia).map((m) => m.id));
@@ -392,6 +423,8 @@ export async function readCaseFacts(caseId: string): Promise<CaseFacts | null> {
     managerUserId,
     peerId: row.peerId,
     status: row.status as CaseStatus,
+    kind: row.kind,
+    decision: row.kind === 'complaint' ? row.answer : null,
     // An answered case that still points at a reply lost that reply (cases `takeRelayBack`).
     story: row.status === 'answered' && row.relayedDraftId !== null ? 'again' : read.byHand ? 'by_hand' : null,
     question: row.question,
@@ -454,13 +487,15 @@ export async function caseNextFor(facts: Pick<CaseFacts, 'managerUserId' | 'esca
 
 export async function drawCaseCard(readerId: string, facts: CaseFacts, opts: { deputy: boolean }): Promise<CaseCopy> {
   const link = await caseLinkFor(readerId, facts);
+  const complaint = facts.kind === 'complaint';
   const text = caseCardText({
+    ...(complaint ? { complaint: { decision: facts.decision } } : {}),
     label: facts.label,
     question: facts.question,
     status: facts.status,
     story: facts.story,
     deputy: opts.deputy,
-    next: facts.status === 'open' && !opts.deputy ? await caseNextFor(facts) : null,
+    next: facts.status === 'open' && !opts.deputy && !complaint ? await caseNextFor(facts) : null,
     told: facts.told,
     quotes: facts.quotes,
     hand: facts.hand,
@@ -475,6 +510,8 @@ export async function drawCaseCard(readerId: string, facts: CaseFacts, opts: { d
       peerId: String(facts.peerId),
       // The buttons are drawn only while the case waits (`agentButtons`); an answered card keeps its link alone.
       live: facts.status === 'open',
+      // Its own buttons («✅ Yopildi», no «✍️ Javob yozish») — absent on a question, whose row stays 1b's to the byte.
+      ...(complaint ? { complaint: true } : {}),
     },
   };
 }
@@ -491,14 +528,16 @@ export async function writeCaseCard(caseId: string, opts: { refusal?: HoldingRef
   if (!read || read.status !== 'open' || read.cardedAt !== null) return 0;
   const refusal = opts.refusal ?? null;
   const facts: CaseFacts = { ...read, told: read.told ?? (refusal ? { ok: false, refusal } : null) };
-  const recipients = await cardRecipients(facts.managerUserId);
+  // A complaint goes to the whole pair at once (his 26 ⭐): there is no «first him, then the deputy» about it.
+  const whole = { escalated: facts.kind === 'complaint' };
+  const recipients = await cardRecipients(facts.managerUserId, whole);
   const drawn = new Map<string, CaseCopy>();
   for (const userId of recipients) drawn.set(userId.toLowerCase(), await drawCaseCard(userId, facts, { deputy: false }));
   const now = opts.now ?? new Date();
   const queued = await db.transaction(async (tx) => {
     if (!(await claimCaseCard(tx, facts.caseId, now, refusal))) return null;
     let n = 0;
-    for (const userId of await cardRecipients(facts.managerUserId, {}, tx)) {
+    for (const userId of await cardRecipients(facts.managerUserId, whole, tx)) {
       const copy = drawn.get(userId.toLowerCase());
       if (!copy) {
         logger.warn({ caseId: facts.caseId, userId }, '[agent] case card: a recipient appeared mid-write — gets the next card');
@@ -536,7 +575,8 @@ export async function refreshCaseCard(caseId: string): Promise<number> {
       ),
     );
   if (rows.length === 0) return 0;
-  const deputy = facts.escalatedAt ? (await seatSpeakers(facts.managerUserId)).deputy : null;
+  // On a complaint `escalated_at` is the clock of its last call (cases `claimComplaintReminder`), not a climb.
+  const deputy = facts.escalatedAt && facts.kind !== 'complaint' ? (await seatSpeakers(facts.managerUserId)).deputy : null;
   const copies: AgentCopy[] = [];
   for (const r of rows) {
     const payload = (r.payload ?? {}) as Record<string, unknown>;
