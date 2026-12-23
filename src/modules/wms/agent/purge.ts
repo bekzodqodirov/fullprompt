@@ -13,6 +13,7 @@ import {
   agentRuns,
   agentSamples,
   agentSignals,
+  agentTakeovers,
   kbFacts,
   notifications,
   tgChatRules,
@@ -25,7 +26,7 @@ import { keyboardOf } from '../../platform/notifications/staff-html';
 import { h } from '../../platform/telegram/format';
 import { editText } from '../../platform/telegram/send';
 import { buttonsFor } from '../../platform/telegram/staff-bot';
-import { agentAutoReady, agentEngineReady, agentTablesReady, agentToliq1aReady } from './config';
+import { agentAutoReady, agentEngineReady, agentInboxReady, agentTablesReady, agentToliq1aReady } from './config';
 
 /**
  * Every agent row of one chat, removed (review leak-9) — called by
@@ -54,6 +55,9 @@ export const PURGED_TABLES = [
   'agent_cases',
   'agent_acts',
   'agent_conversation_record',
+  // Stage 3a (0160): who took this chat from the machine and gave it back, with his note. (Who was ASKED about it,
+  // `agent_case_routes`, goes with its case by cascade.)
+  'agent_takeovers',
 ] as const;
 
 /** What a purged chat's card says instead of what it quoted. */
@@ -179,6 +183,8 @@ export async function purgeAgentChat(managerUserId: string, peerId: bigint): Pro
   const toliqReady = await agentToliq1aReady();
   // 0159's three chat-keyed tables, the same way and for the same reason.
   const engineReady = await agentEngineReady();
+  // Stage 3a's one chat-keyed table.
+  const inboxReady = await agentInboxReady();
   const out = await db.transaction(async (tx) => {
     const drafts = await tx
       .select({ id: agentDrafts.id })
@@ -251,6 +257,7 @@ export async function purgeAgentChat(managerUserId: string, peerId: bigint): Pro
       await tx.delete(agentSignals).where(and(eq(agentSignals.managerUserId, managerUserId), eq(agentSignals.peerId, peerId)));
       await tx.delete(agentSamples).where(and(eq(agentSamples.managerUserId, managerUserId), eq(agentSamples.peerId, peerId)));
     }
+    if (inboxReady) await tx.delete(agentTakeovers).where(and(eq(agentTakeovers.managerUserId, managerUserId), eq(agentTakeovers.peerId, peerId)));
     if (engineReady) {
       // The acts first (they point at a case), then the cases, before the drafts and runs they point at go: every one
       // of those references is SET NULL, so the order only spares the database the work.
