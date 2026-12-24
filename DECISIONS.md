@@ -12180,3 +12180,26 @@ answers makes the answer wait for one ✅. A month name with no number is not re
 deactivated later stays with them. Writing to a lead with no code from the CRM waits (his 8 a). `cancelReplyAction` and
 `dismissFailedAction` do not check the queued row against the card's client (older than this stage). Nothing here has
 met the real Telegram or the real model.
+
+## 2026-12-24 — The AI moves to its reserve number; the version of a reply (stage 7 P4's owed half, stage 9 P4)
+
+2041. **The AI is a SET of numbers, current first** (`seatUserIds`). A number is in it from the moment `retired_at` is written,
+never by its role, and the retiring is written first: a move that dies after its first step must not orphan the customers.
+Ownership rows and KPI stamps are never rewritten; readers ask the set.
+2042. **The machine's hands are the set only when the holder is an AI number** (`machineHands`). A seller whose own account the
+AI answered from is not retired by a move: his customers stay his.
+2043. **What speaks stays on the current number alone**: the send step, the contact the customer is shown, the calculation cap,
+the arming rights. What counts, routes mail or excludes from a ranking reads the set.
+2044. **The chat's notes are carried, the person is not.** Telegram's ids are global, so language, mute and record follow by peer
+id, never over what the new number already knows. Identity is proven again: a wrong bind would follow him. «🚫 Shaxsiy» on
+the old chat also deletes the carried copy, unless he has written to the new number himself.
+2045. **No message leaves with the move.** Old customers are told by a person, through a broadcast to «Faqat AI raqamiga yozganlar»:
+those who wrote IN to any AI number. With no AI number that audience is nobody, never everybody.
+2046. **A version is what is the same for every customer.** The customer's own facts are out of the digest, or every chat would
+be a version. The rights are sorted first: the database gives them in no order.
+2047. **A version is read before it is inserted**, because a conflicting insert still spends a serial number.
+2048. **A new figure has three states**: absent (an old stored week, or a server one migration behind), null (could not be read,
+said with ⚠) and a number. The weekly message says the unread ones aloud.
+2049. **Stated, not built.** A reserve that belonged to a person before counts that person's older cargo as the machine's from
+the AI's first word on: name an empty account. A version set that returns keeps its old number, so its period starts at its
+FIRST day. No rollback button. No real Telegram account has made this move yet.
