@@ -52,6 +52,7 @@ import {
   type Deviation,
 } from './deviation';
 import { tashkentDay } from '@/modules/platform/time/tashkent';
+import { standsFor } from '../../platform/notifications/seat-mail';
 import { mayRefileReceipt, type RefileFacts } from './door';
 import { ownDealOf } from '../finance/truck-deal';
 import { isUuidShaped } from '@/modules/platform/audit/fields';
@@ -635,7 +636,7 @@ export async function refileRefusal(
     // An unknown deal is the link's own refusal too; asked as «no owner».
     targetOwner = { ownerId: deal?.ownerId ?? null };
   }
-  return mayRefileReceipt(actor.permissions, actor.id, facts, targetOwner) ? null : 'not_your_cargo';
+  return mayRefileReceipt(actor.permissions, await standsFor(actor.id), facts, targetOwner) ? null : 'not_your_cargo';
 }
 
 /**

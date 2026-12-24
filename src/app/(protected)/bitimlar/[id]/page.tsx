@@ -28,6 +28,7 @@ import {
   listStages,
   unlinkedReceipts,
 } from '@/modules/wms/deals/service';
+import { standsFor } from '@/modules/platform/notifications/seat-mail';
 import { mayEditDealTerms, mayRefileReceipt } from '@/modules/wms/deals/door';
 import { batchTabHref, mayOpenBatchCard, mayOpenBatchCosts } from '@/modules/wms/batches/card-door';
 import { salesManagerOptions } from '@/modules/platform/rbac/queries';
@@ -124,11 +125,12 @@ export default async function DealPage({
   // deal was offered every one of them and every press was refused (the
   // as-built review, SEL-2/EE-3). The stamp is the door's fact, never the
   // picker's: dropped before the rows reach the client component.
+  const refileAs = await standsFor(actor.id);
   const attachable = unlinked
     .filter((r) =>
       mayRefileReceipt(
         actor.permissions,
-        actor.id,
+        refileAs,
         {
           clientManagerId: row.clientSalesManagerId,
           stampedSellerId: r.stampedSellerId,

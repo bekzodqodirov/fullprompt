@@ -5,7 +5,7 @@ import { db } from '@/modules/platform/db/client';
 import { mayOpenClientCard } from '@/modules/platform/clients/card-door';
 import { clients, currencies, deals } from '@/modules/platform/db/schema';
 import { getActor } from '@/modules/platform/rbac/authorize';
-import { mayGrantDebt, mayReadLedgers, ownsLedger } from '@/modules/wms/finance/scope';
+import { mayReadLedgers, ownsLedger } from '@/modules/wms/finance/scope';
 import { clientLedger, clientNativeBalances, truckDealHeads } from '@/modules/wms/finance/service';
 import { dealCandidateRows } from '@/modules/wms/batches/lots';
 import { dealCandidatesOf } from '@/modules/wms/finance/truck-deal';
@@ -31,6 +31,7 @@ import { tashkentDay } from '@/modules/platform/time/tashkent';
 import { mayPickTill } from '@/modules/wms/accounting/till-door';
 import { mayVoidLedgerRow } from '@/modules/wms/finance/void-rule';
 import { lostCargoChargesOn, lostCargoForClient } from '@/modules/wms/finance/compensation';
+import { mayPromise } from '@/modules/wms/debt/promises';
 import { PromisePanel } from './promise-panel';
 import { TruckName } from '@/components/truck-name';
 
@@ -245,7 +246,7 @@ export default async function ClientLedgerPage({
           whoever may let this client's cargo go on debt. */}
       <PromisePanel
         clientId={clientId}
-        canPromise={mayGrantDebt(actor, client)}
+        canPromise={await mayPromise(actor, client)}
         balanceUsd={balance}
         today={tashkentDay()}
       />

@@ -34,13 +34,13 @@ describe('every door asks the one predicate, with the person', () => {
     expect(action).toMatch(/ctx,\s*actor,\s*\),/);
   });
 
-  it('the promise doors hold no permission check — the service asks mayGrantDebt with the actor', () => {
+  it('the promise doors hold no permission check — the service asks mayPromise with the actor', () => {
     const actions = read('src/app/(protected)/finance/[clientId]/actions.ts');
     expect(actions).not.toContain('authorize(');
     expect(actions).toMatch(/recordPromise\([\s\S]*?\{ actorId: actor\.id, \.\.\.meta \},\s*actor,\s*\)/);
     expect(actions).toContain('await cancelPromise(input.promiseId, { actorId: actor.id, ...meta }, actor);');
     const page = read('src/app/(protected)/finance/[clientId]/page.tsx');
-    expect(page).toContain('canPromise={mayGrantDebt(actor, client)}');
+    expect(page).toContain('canPromise={await mayPromise(actor, client)}');
   });
 
   it('the register is the company-money readers’ and links an act only where the act opens', () => {
