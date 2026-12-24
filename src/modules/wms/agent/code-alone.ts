@@ -11,6 +11,7 @@ import { codeQuestion, phoneIsTheirs, saysYes } from './code-proof';
 import { agentClosingReady } from './config';
 import type { AgentContext } from './context';
 import type { OpenCodeArgs } from './open-code';
+import { blockRefSql } from './outbox-parts';
 import { queueSeatCard } from './seat-cards';
 import type { TurnPart } from './turn';
 
@@ -148,7 +149,7 @@ export async function answerToQuestion(ctx: AgentContext, mayAct: () => Promise<
       and(
         eq(agentOutbox.managerUserId, ctx.managerUserId),
         eq(agentOutbox.status, 'sent'),
-        sql`to_jsonb(${agentOutbox}) -> 'block_ref' ->> 'ask' = ${act.id}`,
+        sql`${blockRefSql()} ->> 'ask' = ${act.id}`,
       ),
     )
     .limit(1);

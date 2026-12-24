@@ -853,7 +853,6 @@
     "badValueCodePerDay": "数值无效 — 请输入 1 到 50 的整数。未保存任何内容。",
     "badValueCodeWatch": "数值无效 — 请输入 1 到 90 的整数。未保存任何内容。",
     "badValueCodeIdle": "数值无效 — 请输入 0 到 365 的整数。未保存任何内容。",
-    "badValueDay": "数值无效 — 日期格式应为 YYYY-MM-DD。未保存任何内容。",
     "badValueReadTier": "数值不正确 — 请输入 fast 或 heavy。未保存任何内容。",
     "badValueReadLimit": "数值不正确 — 请输入整数。未保存任何内容。",
     "badValuePercent": "请输入 1 到 100 的整数，例如 50。",

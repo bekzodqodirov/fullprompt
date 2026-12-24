@@ -32,7 +32,7 @@ export function partKindSql(row: PgTable | SQL = agentOutbox): SQL<string> {
 }
 
 /** What a block part carries (0159 `block_ref`; `turn.ts` reads it) — null when the column is not there. */
-function blockRefSql(row: PgTable | SQL = agentOutbox): SQL<unknown> {
+export function blockRefSql(row: PgTable | SQL = agentOutbox): SQL<unknown> {
   return sql<unknown>`to_jsonb(${row}) -> 'block_ref'`;
 }
 

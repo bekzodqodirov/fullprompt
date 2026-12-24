@@ -853,7 +853,6 @@
     "badValueCodePerDay": "Invalid value — a whole number 1 to 50. Nothing was saved.",
     "badValueCodeWatch": "Invalid value — a whole number 1 to 90. Nothing was saved.",
     "badValueCodeIdle": "Invalid value — a whole number 0 to 365. Nothing was saved.",
-    "badValueDay": "Invalid value — a date as YYYY-MM-DD. Nothing was saved.",
     "badValueReadTier": "Wrong value — type fast or heavy. Nothing was saved.",
     "badValueReadLimit": "Wrong value — type a whole number. Nothing was saved.",
     "badValuePercent": "Enter a whole number from 1 to 100, e.g. 50.",

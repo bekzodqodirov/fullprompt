@@ -20,6 +20,7 @@ import {
 } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
 import { escapeHtml } from '../../platform/telegram/format';
+import { clientInFactoryPlanSql } from '../planning/factory';
 import { codeOpenById, openDealsOf, type CodeOpenRow } from './code-opens';
 import { closingLocaleOf, type ClosingLocale } from './closing';
 import { writeSystemTurn, type OpenCodeArgs } from './open-code';
@@ -62,7 +63,7 @@ export const codeInUseSql = (client: SQL, lead: SQL): SQL<boolean> => sql<boolea
       OR EXISTS (SELECT 1 FROM cost_entries WHERE client_id = ${client} AND voided_at IS NULL)
       OR EXISTS (SELECT 1 FROM pickup_lines l JOIN pickup_stops s ON s.id = l.stop_id JOIN pickups p ON p.id = s.pickup_id
                   WHERE l.client_id = ${client} AND p.status <> 'cancelled')
-      OR EXISTS (SELECT 1 FROM plan_factory_loads WHERE client_id = ${client})
+      OR ${clientInFactoryPlanSql(client)}
       OR EXISTS (SELECT 1 FROM client_telegram_links WHERE client_id = ${client} AND status = 'linked')
       OR EXISTS (SELECT 1 FROM partners WHERE client_id = ${client} AND active)
       OR EXISTS (SELECT 1 FROM payment_promises WHERE client_id = ${client})

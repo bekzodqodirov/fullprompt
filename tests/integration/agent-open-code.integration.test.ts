@@ -431,6 +431,19 @@ describe('«✖ Bekor qilish» — a code opened by mistake (stage 5 P2)', () =>
 
 describe('a code that opened: the cargo it promises, and the one that never comes (stage 5 P3, P6)', () => {
   const awaited = async (clientId: string) => db.select().from(expectedArrivals).where(eq(expectedArrivals.clientId, clientId));
+  // One database for every file, and another file leaves an active «… Yiwu» behind: two warehouses of a place are nobody's.
+  let others: string[] = [];
+  beforeAll(async () => {
+    const rows = await db
+      .update(warehousesTable)
+      .set({ active: false })
+      .where(and(eq(warehousesTable.active, true), eq(warehousesTable.country, 'CN'), sql`${warehousesTable.name} ~* 'yiwu|ivu|义乌' AND ${warehousesTable.code} <> 'YW'`))
+      .returning({ id: warehousesTable.id });
+    others = rows.map((r) => r.id);
+  });
+  afterAll(async () => {
+    if (others.length > 0) await db.update(warehousesTable).set({ active: true }).where(inArray(warehousesTable.id, others));
+  });
 
   it('the warehouse he named waits for his cargo with his own figures, and a cancel takes the promise back', async () => {
     const { act } = await decides({ line: `Bo‘ldi, 12 kub 2400 kg yukimni Yiwudan sizlar orqali jo‘nataman ${s.tag}` });

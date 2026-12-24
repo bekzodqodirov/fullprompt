@@ -853,7 +853,6 @@
     "badValueCodePerDay": "Qiymat noto‘g‘ri — 1 dan 50 gacha butun son yozing. Hech narsa saqlanmadi.",
     "badValueCodeWatch": "Qiymat noto‘g‘ri — 1 dan 90 gacha butun son yozing. Hech narsa saqlanmadi.",
     "badValueCodeIdle": "Qiymat noto‘g‘ri — 0 dan 365 gacha butun son yozing. Hech narsa saqlanmadi.",
-    "badValueDay": "Qiymat noto‘g‘ri — sana YYYY-MM-DD ko‘rinishida bo‘lsin. Hech narsa saqlanmadi.",
     "badValueReadTier": "Qiymat noto‘g‘ri — fast yoki heavy yozing. Hech narsa saqlanmadi.",
     "badValueReadLimit": "Qiymat noto‘g‘ri — butun son yozing. Hech narsa saqlanmadi.",
     "badValuePercent": "1 dan 100 gacha butun son yozing, masalan 50.",
