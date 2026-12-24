@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-12-24 — AI o'qigan faylini mijozga yozadi (tuzatish)
+
+**Migratsiya yo'q.** `/api/version` bugungi vaqtni ko'rsatsin, **tg-listen ham qayta qurilsin** (xabarni o'sha yuboradi).
+
+- AI mijozning rasmi yoki faylidan o'qiganini «to'g'rimi?» deb yozishi kerak edi. Bu xabar yo'lda bekor bo'lardi va mijozga
+  yetmasdi. Endi ketadi.
+- AI aytgan narxdan keyin boradigan narx taklifi PDF'i ham xuddi shu sababdan bekor bo'lardi. U ham tuzatildi.
+- Ombor manzili o'zgargan bo'lsa, eski manzil avvalgidek yuborilmaydi.
+
 ## 2026-12-23 — AI sotuvchi bilmagan savolini kerakli xodimdan so'raydi (3a)
 
 So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil»; 8 ta savolga javobingiz: «Sen aytgandek
