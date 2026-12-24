@@ -24,7 +24,7 @@ So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil»;
 **Tuzatildi**: AI mijozning rasmi yoki faylidan o'qiganini «to'g'rimi?» deb yozishi kerak edi, lekin bu xabar yo'lda bekor
 bo'lardi va mijozga yetmasdi.
 
-Sozlamalar: «Suhbatlar → AI sotuvchi» da «Mijozga kod ochish».
+Sozlamalar: «Suhbatlar → AI sotuvchi → Sozlamalar» da «Mijozga kod ochish».
 
 ## 2026-12-23 — AI sotuvchi bilmagan savolini kerakli xodimdan so'raydi (3a)
 

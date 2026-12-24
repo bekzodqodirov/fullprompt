@@ -382,7 +382,7 @@ Migratsiya **0166**. **tg-listen albatta qayta qurilsin.**
 2. Bazadagi son repodagi migratsiyalar soniga teng bo‘lsin:
    `ls src/modules/platform/db/migrations/*.sql | wc -l` va
    `docker compose exec -T postgres psql -U gsr -d gsr -tAc 'select count(*) from drizzle.__drizzle_migrations'`.
-3. «Suhbatlar → AI sotuvchi» da «Mijozga kod ochish» ni ko‘rib chiqing (yuksiz kun, «Kutilayotgan yuk»).
+3. «Suhbatlar → AI sotuvchi → Sozlamalar» da «Mijozga kod ochish» ni ko‘rib chiqing (yuksiz kun, «Kutilayotgan yuk»).
 4. Boshqa raqamdan AI raqamiga yuk yuborishingizni yozing va kodni kartadagi tugma bilan oching. Shu kartada
    «✖ Bekor qilish va mijozga aytish» ni bosing: raqamga «undan foydalanmang» degan xabar kelsin, mijoz kartasi o‘chsin.
 

@@ -75,7 +75,7 @@ async function fitsThePhone(page: Page) {
 
 test('the day’s limit and the two waits are saved', async ({ page }) => {
   await login(page);
-  await page.goto('/suhbatlar/ai');
+  await page.goto('/suhbatlar/ai?bolim=sozlamalar');
   const form = page.getByTestId('agent-code-rules');
   await form.scrollIntoViewIfNeeded();
   await expect(form.getByTestId('agent-code-per-day')).toHaveValue('10');
