@@ -3,12 +3,15 @@ import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { PageHeader } from '@/components/ui/page';
 import { getActor } from '@/modules/platform/rbac/authorize';
-import { REVIEW_DAILY_MAX, reviewerSettings } from '@/modules/platform/settings/service';
+import { REVIEW_DAILY_MAX, readyTextSettings, reviewerSettings } from '@/modules/platform/settings/service';
 import { ACTS, type ActPosition, type ActRegistry } from '@/modules/wms/agent/acts';
 import { refusalWordOf } from '@/modules/wms/agent/auto-gate';
 import { readAutoConfig } from '@/modules/wms/agent/auto-send';
 import { POLICY_WORDS } from '@/modules/wms/agent/card';
-import { agentGuardReady, mayGovernAgent, mayRunAgent, readAgentConfig } from '@/modules/wms/agent/config';
+import { agentGuardReady, agentReadyTextsReady, mayGovernAgent, mayRunAgent, readAgentConfig } from '@/modules/wms/agent/config';
+import { openChecks } from '@/modules/wms/agent/fact-check';
+import { TEMPLATE_KINDS } from '@/modules/wms/agent/blocks';
+import { readyTextRows } from '@/modules/wms/agent/ready-texts';
 import {
   inForce,
   LOCKED_RIGHTS,
@@ -19,12 +22,23 @@ import {
   type LockedRight,
   type OpenRight,
 } from '@/modules/wms/agent/right-list';
-import { drawnActs, rightAuthors, storedActs, storedRights } from '@/modules/wms/agent/rights';
+import { drawnActs, openSteps, rightAuthors, storedActs, storedRights } from '@/modules/wms/agent/rights';
 import { shadowView } from '@/modules/wms/agent/shadow';
+import { maySpeakForSeat } from '@/modules/wms/agent/speakers';
 import { usesView } from '@/modules/wms/agent/uses';
 import { AGENT_PAGE } from '@/modules/wms/agent/web-door';
 import { isListed, rightLabelKey } from './words';
-import { GuardForm, RightSelect, ShadowMarkButtons, UseMarkButtons } from './rights-ui';
+import {
+  CheckSeenButton,
+  GuardForm,
+  ReadyTextsSwitch,
+  RestoreButton,
+  RightSelect,
+  ShadowMarkButtons,
+  StopMoneyButton,
+  TextApproval,
+  UseMarkButtons,
+} from './rights-ui';
 
 /**
  * «Huquqlar» — what the AI does itself, what it does under his eye, what it asks first (stage 3b). One page: the
@@ -101,7 +115,7 @@ export default async function AgentRightsPage() {
     );
   }
 
-  const [stored, acts, authors, auto, uses, shadow, guard] = await Promise.all([
+  const [stored, acts, authors, auto, uses, shadow, guard, texts, steps, checks, textsReady] = await Promise.all([
     storedRights(),
     storedActs(),
     rightAuthors(),
@@ -109,12 +123,19 @@ export default async function AgentRightsPage() {
     usesView(actor),
     shadowView(actor),
     reviewerSettings(),
+    readyTextSettings(),
+    openSteps(),
+    openChecks(actor),
+    agentReadyTextsReady(),
   ]);
+  const textRows = textsReady ? await readyTextRows() : [];
   const categories = auto?.categories ?? [];
   const governs = mayGovernAgent(actor);
+  const stops = governs || (config.ownerUserId !== null && (await maySpeakForSeat(actor.id, config.ownerUserId)));
 
   const row = (key: string, position: ActPosition, extra: { positions?: readonly ActPosition[]; why?: string }) => {
     const author = authors.get(key);
+    const step = steps.get(key);
     return (
       <li key={key} className="space-y-2 border-t border-line pt-3 first:border-t-0 first:pt-0" data-testid="agent-right" data-right={key}>
         <div className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -128,6 +149,14 @@ export default async function AgentRightsPage() {
         {governs && extra.positions && (
           <RightSelect action={key} label={nameOf(key, t)} position={position} positions={extra.positions} />
         )}
+        {step && (
+          <div className="space-y-2" data-testid="agent-right-stepped">
+            <p className="text-sm font-semibold text-warn">
+              ⬇️ {t(step.reason === 'single_mistake' ? 'stepWhyOne' : 'stepWhy', { n: step.mistakes, at: when(step.at) })}
+            </p>
+            {governs && <RestoreButton action={key} />}
+          </div>
+        )}
         {(extra.why || author) && (
           <p className="text-xs text-ink-500">
             {[extra.why, author && t('huquqBy', { name: author.name, at: when(author.at) })].filter(Boolean).join(' · ')}
@@ -140,6 +169,14 @@ export default async function AgentRightsPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       {header}
+
+      <section className="card space-y-2" data-testid="agent-stop">
+        <h2 className="section-title">{t('stopTitle')}</h2>
+        <p className={texts.stopMoney ? 'text-sm font-semibold text-bad' : 'text-sm text-ink-500'} data-testid="agent-stop-state">
+          {texts.stopMoney ? t('stopNarxBanner') : t('stopHint')}
+        </p>
+        {stops && <StopMoneyButton stopped={texts.stopMoney} />}
+      </section>
 
       <section className="space-y-3" data-testid="agent-rights">
         <h2 className="section-title">{t('huquqListTitle')}</h2>
@@ -199,7 +236,7 @@ export default async function AgentRightsPage() {
               <RowHead at={u.usedAt} chatHref={u.chatHref} t={t} />
               <p className="text-xs font-semibold text-ink-700">{u.actions.map((a) => nameOf(a, t)).join(' · ')}</p>
               <Pair customer={u.customer} reply={u.reply} t={t} />
-              {u.mayMark && <UseMarkButtons draftId={u.draftId} />}
+              {u.mayMark && <UseMarkButtons draftId={u.draftId} acts={u.actions.map((a) => ({ key: a, name: nameOf(a, t) }))} />}
             </article>
           ))
         )}
@@ -207,6 +244,73 @@ export default async function AgentRightsPage() {
           <p className="text-sm text-ink-500">{t('huquqMore', { shown: uses.rows.length, total: uses.total })}</p>
         )}
       </section>
+
+      {textsReady && (
+        <section className="space-y-2" data-testid="agent-checks">
+          <h2 className="section-title">{t('tungiTitle', { n: checks.total })}</h2>
+          <p className="text-sm text-ink-500">{texts.on ? t('tungiHint') : t('tungiOff')}</p>
+          {checks.lastDay && checks.total === 0 && (
+            <p className="card text-sm text-good" data-testid="agent-checks-clean">
+              {t('tungiClean', { day: checks.lastDay })}
+            </p>
+          )}
+          {checks.rows.map((c) => (
+            <article key={c.id} className="card space-y-2" data-testid="agent-check">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-xs text-ink-500">
+                <span>{c.day}</span>
+                {c.chatHref && (
+                  <Link href={c.chatHref} className="font-semibold text-brand-700 underline">
+                    {t('openChat')}
+                  </Link>
+                )}
+              </div>
+              <p className="text-sm font-semibold">{t(`tungiCheck.${c.checkName}` as 'tungiCheck.numeral_maps')}</p>
+              {c.action && <p className="text-xs text-ink-500">{nameOf(c.action, t)}</p>}
+              <CheckSeenButton id={c.id} />
+            </article>
+          ))}
+        </section>
+      )}
+
+      {textsReady && (
+        <section className="space-y-2" data-testid="agent-texts">
+          <h2 className="section-title">{t('matnTitle')}</h2>
+          <div className="card space-y-3">
+            <p className="text-sm text-ink-500">{t('matnHint')}</p>
+            <p className="text-sm font-semibold" data-testid="agent-texts-state">
+              {texts.on ? t('matnIsOn') : t('matnIsOff')}
+            </p>
+            {governs && <ReadyTextsSwitch on={texts.on} />}
+          </div>
+          {TEMPLATE_KINDS.map((kind) => {
+            const rows = textRows.filter((r) => r.kind === kind);
+            return (
+              <details key={kind} className="card" data-testid="agent-text-kind" data-kind={kind}>
+                <summary className="cursor-pointer text-sm font-semibold">
+                  {t(`matnKind.${kind}`)} · {t('matnCount', { done: rows.filter((r) => r.approved).length, all: rows.length })}
+                </summary>
+                <ul className="mt-3 space-y-3">
+                  {rows.map((r) => (
+                    <li key={r.locale} className="space-y-2 border-t border-line pt-3" data-testid="agent-text" data-locale={r.locale}>
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
+                        <b>{t(`matnTil.${r.locale}`)}</b>
+                        <span className={r.approved ? 'text-good' : 'text-warn'}>
+                          {r.approved ? t('matnApproved', { at: when(r.approved.at) }) : r.changed ? t('matnChanged') : t('matnNotApproved')}
+                        </span>
+                      </div>
+                      <p dir="auto" className="whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">
+                        {r.body}
+                      </p>
+                      {r.back && <p className="whitespace-pre-wrap text-xs text-ink-500 [overflow-wrap:anywhere]">{t('matnBack', { text: r.back })}</p>}
+                      {governs && <TextApproval kind={kind} locale={r.locale} seen={r.md5} approved={r.approved !== null} />}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            );
+          })}
+        </section>
+      )}
 
       <section className="space-y-2" data-testid="agent-guard">
         <h2 className="section-title">{t('olchovTitle')}</h2>

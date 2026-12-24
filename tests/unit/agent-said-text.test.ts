@@ -28,7 +28,8 @@ const BARE: Record<string, [number, string]> = {
   'drafts.ts': [4, 'the reply being stored'],
   'policy-input.ts': [4, 'our own sends and the reply'],
   'prompt.ts': [3, 'the chat as the model reads it: the confirmed line is printed beside the body'],
-  'run.ts': [27, 'language, tone, the road he chose in words, «botmisiz?», our own lines — and, for a colleague’s customer, what we already told him (3a P4)'],
+  // 30: stage 3b reads the reply's own parts twice, for the manifest of its ready texts, and our own road question once.
+  'run.ts': [30, 'language, tone, the road he chose in words, «botmisiz?», our own lines — and, for a colleague’s customer, what we already told him (3a P4)'],
   'tools.ts': [3, '«yana yuk bor», and a figure he labelled brutto himself'],
   'waiting-reply.ts': [2, 'does the line ask anew — tone'],
 };

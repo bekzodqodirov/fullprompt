@@ -64,7 +64,7 @@ const OWNER_SITES: Record<string, number> = {
   'prompt.ts': 11,
   // …`avia_address` names him three times (review REG-1).
   // …and `open_code` twice since stage 1c: whom it asks, and who has just said no.
-  'tools.ts': 19,
+  'tools.ts': 20,
   'owner-answer.ts': 2,
   'lessons.ts': 3,
   'lesson-rules.ts': 1,
@@ -99,7 +99,7 @@ describe('the persona: its name is the setting\'s, through the head\'s argument 
 describe('the person above the AI: ONE exported word at every site the model reads', () => {
   it('every site interpolates `OWNER_WORD` — counted with TypeScript\'s parser, comments never counted', () => {
     for (const [file, n] of Object.entries(OWNER_SITES)) expect(uses(code(`${AGENT}/${file}`), 'OWNER_WORD'), file).toBe(n);
-    expect(Object.values(OWNER_SITES).reduce((a, b) => a + b, 0)).toBe(40);
+    expect(Object.values(OWNER_SITES).reduce((a, b) => a + b, 0)).toBe(41);
   });
 
   it('…and none of those files spells the word itself: an inlined site would leave the count and still read the same', () => {

@@ -12180,3 +12180,30 @@ answers makes the answer wait for one ✅. A month name with no number is not re
 deactivated later stays with them. Writing to a lead with no code from the CRM waits (his 8 a). `cancelReplyAction` and
 `dismissFailedAction` do not check the queued row against the card's client (older than this stage). Nothing here has
 met the real Telegram or the real model.
+
+### AI seller, stage 3b second part: ready texts, permits, nightly check, step-down (2026-12-24)
+
+2100. **A ready text goes in before any rule reads the reply** (`ready-turn.ts`). The tool computes it, the model only names it
+(`{{B1}}`), and the old guard judges the finished words. The new layer can add a stop and can lift none, so turning it on
+cannot make anything go that did not go before. Off is byte for byte the old reply.
+2101. **An approval is of the WORDS, by md5 per language.** A deploy that changes one word takes the approval back by itself.
+He reads the Uzbek meaning under the Persian and Chinese ones, because he approves only what he can read.
+2102. **An approval withdrawn during the countdown stops the machine's press** (`textsWithdrawn` in `decide.ts`), and so does a
+fact edited since. A person's ✅ is not stopped: he has the text in front of him.
+2103. **The road is the customer's own typed choice** (`road.ts`), one row per chat. «авто» alone is an answer only after we
+asked; a question naming both roads chooses neither; it is forgotten after `agent_road_ttl_days`.
+2104. **Our own sentence «this address is not for air cargo» is not the flight being spoken of.** `avia_maybe` read it as such
+and held every ready address. It is cut out for that one check, by its exact words, never by a pattern.
+2105. **A ready text promises nothing a person must keep.** The planned «we will send the avia address separately» made a
+question for him out of every flight quote.
+2106. **The nightly check uses no model.** It compares what was SENT with what was stored. A fact edited after it was said is
+news, never a mistake of the reply.
+2107. **Two mistakes in seven days move an act to «So‘rab», one is enough for the China address and the cargo's place.** Only
+his button gives it back, and the count starts clean then. A mistake is charged to an act only when the reply did one act.
+2108. **«Stop prices» stops prices and leaves talk** (`agent_stop_money`), asked again at the press and at the send step, so a
+countdown already running stops too.
+2109. **A red-proof harness must read the exit code.** Vitest prints failures to stderr; one reading stdout called thirteen
+good tests worthless. And a killed test file leaves its settings behind: `agent_stop_money` left on in a working database
+turned 42 unrelated tests red. Judge a suite on a fresh database.
+2110. **Stated, not built**: the list at the end of `docs/ai-toliq/qurish/STAGE-3B.md`. Nothing here has met the real Telegram
+or the real model.

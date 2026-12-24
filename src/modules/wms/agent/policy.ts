@@ -1,3 +1,4 @@
+import { withoutAirWarning } from './blocks';
 import { codeCandidates } from '../calc/channel-post';
 import {
   ASKING_DURATION,
@@ -42,7 +43,7 @@ import { mentionsRail } from './worthy';
  * Every check reads the DIGIT-NORMALISED text (leak-7).
  */
 
-export type PolicyRule = 'G1' | 'G2' | 'G4' | 'G5' | 'G6' | 'G10' | 'G11';
+export type PolicyRule = 'G1' | 'G2' | 'G4' | 'G5' | 'G6' | 'G10' | 'G11' | 'G12';
 
 export type PolicyCode =
   | 'number_unverifiable'
@@ -71,7 +72,12 @@ export type PolicyCode =
   | 'gloss_missing'
   | 'avia_address'
   | 'origin_address'
-  | 'avia_maybe';
+  | 'avia_maybe'
+  // The ready texts (stage 3b, G12, ready-turn.ts) — written only while «Tayyor matnlar» is on, never by the checks below.
+  | 'text_unapproved'
+  | 'prose_fact'
+  | 'permit_missing'
+  | 'block_layout';
 
 export interface PolicyHit {
   rule: PolicyRule;
@@ -1304,7 +1310,7 @@ function sentencesOf(text: string): string[] {
  * yetib kelishi kerak?» asks the customer when he needs it, and was read as our promise to deliver.
  */
 const SENTENCE_TAIL = new RegExp(`(?:${SENTENCE_END.source})$`, 'u');
-function askedSentencesOf(text: string): { text: string; asked: boolean }[] {
+export function askedSentencesOf(text: string): { text: string; asked: boolean }[] {
   return statementsOf(text, SENTENCE_END)
     .map((st) => {
       const tail = SENTENCE_TAIL.exec(st)?.[0] ?? '';
@@ -2223,7 +2229,7 @@ function saysWarehouseCondition(text: string, language: AgentLocale): boolean {
 }
 
 /** The system's own minted shapes (crate, box, receipt, pickup, deal) — never in a customer reply. */
-const SYSTEM_SHAPE_RES: readonly RegExp[] = [
+export const SYSTEM_SHAPE_RES: readonly RegExp[] = [
   /\bCR-[A-Za-z0-9]*\d{2}-\d{5,}/u,
   /\b[A-Za-z][A-Za-z0-9]*\d{2}-\d{6,}/u,
   /\b[A-Za-z0-9]+\s?-\s?IN\s?-\s?\d{6}\s?-\s?\d+/u,
@@ -2894,7 +2900,7 @@ export function checkAgentReply(input: PolicyInput): PolicyResult {
   if (input.aviaOnly === true && statesChinaAddress(text, anchors)) blocks.push({ rule: 'G6', code: 'avia_address' });
   // The words did not decide the flight is the chat's road, yet it was spoken of — in the chat, or in this
   // very reply (#1539, #1540: «30 kg mashinaga kam, avia bilan yuborishingiz mumkin. Guanchjou ombori: …»).
-  else if ((input.aviaMentioned === true || airMentionIn(text)) && statesChinaAddress(text, anchors)) {
+  else if ((input.aviaMentioned === true || airMentionIn(withoutAirWarning(text))) && statesChinaAddress(text, anchors)) {
     warnings.push({ rule: 'G6', code: 'avia_maybe' });
   }
   if (input.otherOriginAddress && statesChinaAddress(text, input.otherOriginAddress)) blocks.push({ rule: 'G6', code: 'origin_address' });

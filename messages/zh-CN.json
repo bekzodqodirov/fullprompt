@@ -801,6 +801,9 @@
       "agent_reviewer_tier": "普通回复由哪个模型检查：fast — 快且便宜，heavy — 更强。在“权限”页面修改。",
       "agent_reviewer_strong_tier": "含价格的回复由哪个模型检查：fast 或 heavy。在“权限”页面修改。",
       "agent_review_daily_limit": "检查器每天最多阅读多少条回复。0 — 不阅读。在“权限”页面修改。",
+      "agent_ready_texts": "AI 用现成文本说明价格和地址（由系统而非模型撰写）。在“权限”页面开启。",
+      "agent_stop_money": "与价格、编号和地址有关的内容已全部暂停：AI 只有在 ✅ 之后才会说。按钮在“权限”页面。",
+      "agent_road_ttl_days": "客户自己说的“陆运”或“空运”有效多少天，之后 AI 会再次询问。在“权限”页面。",
       "agent_won_ownership": "AI 带来的客户归谁：seller — AI 视同普通销售；company — 归公司（不计 KPI、排名和发放）；handover — 归公司，首次收货后转给指定员工。在 /suhbatlar/ai/egalik 修改",
       "agent_big_customer_m3_month": "大客户：AI 客户当月货量达到该立方数或发整车时，会询问是否转给员工；0 — 从不询问。范围 0 至 10000。在 /suhbatlar/ai/egalik 修改",
       "agent_seat_pay": "AI 岗位的 KPI：pay — 与其他销售一样发放；shown — 计算并显示，但不发放。在 /suhbatlar/ai/egalik 修改"
@@ -7247,7 +7250,8 @@
       "signal_not_yours": "这条提醒不是发给您的。",
       "topic_unreachable": "暂时不能切换：{name}——所选的人都收不到消息。请先绑定 Telegram 或换一个人。",
       "test_nobody": "此人未被指派到该主题，或无法登录系统。",
-      "test_no_chat": "此人的 Telegram 未绑定机器人——卡片发不到。"
+      "test_no_chat": "此人的 Telegram 未绑定机器人——卡片发不到。",
+      "text_changed": "文本已更改。请刷新页面，重新阅读后再批准。"
     },
     "sendNow": "立即发送",
     "autoStop": "暂停",
@@ -7815,7 +7819,56 @@
     "testCard": "测试卡片",
     "testCardSent": "✓ 已发给 {name}——请对方查看 Telegram",
     "askBlocked": "请先解决：{topics}。所选的人收不到消息。",
-    "askEmpty": "尚未选人：{topics}。这些问题会发给负责人和副负责人。"
+    "askEmpty": "尚未选人：{topics}。这些问题会发给负责人和副负责人。",
+    "useMistakeOf": "错误：{name}",
+    "stopTitle": "停止",
+    "stopHint": "按下后 AI 不再自行发送价格：每个价格都等您的 ✅。聊天和其他回复照常。",
+    "stopNarxBanner": "⛔ 价格已停止：AI 的每个价格都要先问您。",
+    "stopNarxOn": "⛔ 停止价格",
+    "stopNarxOff": "重新启用价格",
+    "stopNarxOffConfirm": "AI 将重新自行发送价格。确定启用吗？",
+    "stepWhy": "{at}：因 {n} 次错误改为先询问。",
+    "stepWhyOne": "{at}：因出错改为先询问。",
+    "stepRestore": "恢复",
+    "tungiTitle": "夜间检查发现：{n}",
+    "tungiHint": "每天早上系统把昨天发送的价格、地址和状态与保存的内容核对，不使用 AI。",
+    "tungiOff": "现成文本已关闭，因此核对也不运行。",
+    "tungiClean": "{day} 的回复未发现错误。",
+    "tungiSeen": "已查看",
+    "matnTitle": "现成文本",
+    "matnHint": "启用后，价格和地址不由 AI 自己写，而是由系统插入您批准的文本。未批准语言的回复会作为卡片发给您。原有规则保持不变。",
+    "matnIsOn": "当前已启用",
+    "matnIsOff": "当前已关闭：AI 照旧书写",
+    "matnOn": "启用现成文本",
+    "matnOff": "关闭",
+    "matnCount": "已批准：{done} / {all}",
+    "matnApproved": "已批准，{at}",
+    "matnNotApproved": "未批准",
+    "matnChanged": "文本已更改，请重新批准",
+    "matnApprove": "批准",
+    "matnWithdraw": "撤回批准",
+    "matnBack": "乌兹别克语含义：{text}",
+    "tungiCheck": {
+      "rendered_is_sent": "发送的消息与现成文本不符",
+      "numeral_maps": "所报价格与计算价格不符",
+      "value_vs_source": "文本与来源不符",
+      "client_is_chat": "说出了其他客户的信息",
+      "road_matches": "给空运客户发了卡车地址"
+    },
+    "matnKind": {
+      "price_truck": "卡车价格",
+      "price_avia": "空运价格",
+      "address_cn": "中国仓库地址",
+      "road_question": "“卡车还是空运？”"
+    },
+    "matnTil": {
+      "uz": "乌兹别克语（拉丁）",
+      "uz_cyrl": "乌兹别克语（西里尔）",
+      "ru": "俄语",
+      "en": "英语",
+      "fa": "波斯语",
+      "zh": "中文"
+    }
   },
   "invoys": {
     "title": "同一海关编码的货物",

@@ -1,10 +1,11 @@
-import { eq, inArray } from 'drizzle-orm';
+import { desc, eq, inArray, isNull } from 'drizzle-orm';
 import type { AuditContext } from '../../platform/audit/service';
 import { db, type Db, type Tx } from '../../platform/db/client';
-import { agentActionRights, users } from '../../platform/db/schema';
-import { ACTS, isActPosition, setActionRight, type ActPosition, type ActRegistry } from './acts';
+import { agentActionRights, agentActionSteps, users } from '../../platform/db/schema';
+import { ACTS, isActPosition, restoreRight, setActionRight, stepDownRight, type ActPosition, type ActRegistry, type StepDownReason, type StepEvidence } from './acts';
 import type { AutoCategory } from './auto-categories';
-import { agentEngineReadyOn } from './config';
+import { agentEngineReadyOn, agentReadyTextsReady } from './config';
+import { readyTextSettings } from '../../platform/settings/service';
 import { asksFirst, isRightKey, RIGHT_KEYS, RIGHTS, siblingsOf, type OpenRight, type RightKey } from './right-list';
 
 /** His stored choices — a row whose position the list no longer offers reads as no choice. On the caller's handle. */
@@ -21,6 +22,19 @@ export async function storedRights(handle: Db | Tx = db): Promise<Map<RightKey, 
     }
   }
   return out;
+}
+
+/** The rights that state a price — what «Narxlarni to'xtatish» turns to «So'rab». */
+export const MONEY_RIGHTS: readonly RightKey[] = RIGHT_KEYS.filter((k) => RIGHTS[k].group === 'money');
+
+/**
+ * His choices with the money stop laid over them — what the machine's gate obeys. The page draws `storedRights` itself:
+ * the stop is a switch above the list and never rewrites what he chose under it.
+ */
+export async function rightsInForceNow(): Promise<Map<RightKey, ActPosition>> {
+  const [stored, { stopMoney }] = await Promise.all([storedRights(), readyTextSettings()]);
+  if (stopMoney) for (const k of MONEY_RIGHTS) stored.set(k, 'sorab');
+  return stored;
 }
 
 /** Entries of the act registry the page draws beside the rights (1c, 2b and 3a add theirs there). */
@@ -86,4 +100,28 @@ export async function rightAuthors(): Promise<Map<string, { name: string; at: Da
     .from(agentActionRights)
     .innerJoin(users, eq(users.id, agentActionRights.updatedBy));
   return new Map(rows.map((r) => [r.action, { name: r.name, at: r.at }]));
+}
+
+/** The machine's own step-down (step-down.ts judges it), over the same list the page's select stores. */
+export const stepRightDown = (input: { key: string; authorId: string; reason: StepDownReason; evidence: StepEvidence[] }): Promise<boolean> =>
+  stepDownRight(input, registry());
+
+/** «Qaytarish». */
+export const restoreStepped = (actor: { id: string; roles: readonly string[] }, key: string, ctx: AuditContext): Promise<boolean> =>
+  restoreRight(actor, key, ctx, registry());
+
+export interface OpenStep {
+  action: string;
+  reason: string;
+  mistakes: number;
+  at: Date;
+}
+
+/** What the machine took back and nobody has answered yet — the red lines of the page. */
+export async function openSteps(): Promise<Map<string, OpenStep>> {
+  if (!(await agentReadyTextsReady())) return new Map();
+  const rows = await db.select().from(agentActionSteps).where(isNull(agentActionSteps.restoredAt)).orderBy(desc(agentActionSteps.at));
+  return new Map(
+    rows.map((r) => [r.action, { action: r.action, reason: r.reason, mistakes: Array.isArray(r.evidence) ? r.evidence.length : 0, at: r.at }]),
+  );
 }

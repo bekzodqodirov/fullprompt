@@ -1185,6 +1185,9 @@ function namedBreaks(f: Facts): string[] {
 // ─── The pins ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 const IDS: Pins = {
+  'wms/agent/fact-check.ts::runFactCheck': { is: ['arg0:innerJoin', 'arg0:innerJoin'], why: 'the nightly check compares MESSAGES that went (status sent) with the manifest row of the same part, and with the quote of the same row' },
+  'wms/agent/fact-check.ts::openChecks': { is: ['arg0:innerJoin', 'arg0:innerJoin'], why: 'whose chat a wrong message went to — by the message’s own id' },
+  'wms/agent/fact-check.ts::markCheckSeen': { is: ['arg0:innerJoin'], why: 'the same, for one check' },
   'platform/db/schema/agent.ts::agentOutbox': { is: ['declaration'], why: 'the table itself' },
   'wms/agent/card-io.ts::OutboxRow': { is: ['qualified'], why: 'a type ($inferSelect): reads nothing' },
   'wms/agent/outbox-parts.ts::partNoSql': { is: ['PARAM'], why: 'the default table of the part-number expression' },

@@ -373,6 +373,20 @@ Bu raundda migratsiya bor: **0136** — deploydan keyin son **137** bo‘ladi
 5. Sinov: CRM’da bitta lidni mavjud mijoz kodiga «Yutildi» qiling — «bu kodda lid
    bor» demasligi va yangi bitim ochishi kerak.
 
+## AI sotuvchi tayyor matnlari va to‘xtatish tugmasi (2026-12-24, 0166) — tekshiruv tartibi
+
+Migratsiya **0166**. **tg-listen albatta qayta qurilsin.** Tayyor matnlar **o‘chiq** chiqadi.
+
+1. Zaxira, `git pull`, keyin: `docker compose build migrate && docker compose --profile telegram --profile https up -d --build`
+2. Sanang: `docker compose exec -T postgres psql -U gsr -d gsr -tAc 'select count(*) from drizzle.__drizzle_migrations'` va
+   `ls src/modules/platform/db/migrations/*.sql | wc -l` — ikkala son teng; `curl -s https://gsrwms.uz/api/version` — bugungi vaqt.
+3. «Suhbatlar → AI sotuvchi → Huquqlar» → «Tayyor matnlar»: har tilni o‘qib «Tasdiqlash»ni bosing. Forscha va xitoycha
+   matn ostida o‘zbekcha ma’nosi bor.
+4. «Tayyor matnlarni yoqish». O‘zingizning boshqa raqamingizdan narx va manzil so‘rab ko‘ring.
+5. «⛔ Narxlarni to‘xtatish»ni bosib, narx so‘rang: karta sizga kelishi va o‘zi ketmasligi kerak. Keyin qayta yoqing.
+
+**O‘chirish:** «Tayyor matnlar» → «O‘chirish»: AI avvalgidek yozadi.
+
 ## AI sotuvchi hamkasblardan so‘raydi (2026-12-23, 0165) — tekshiruv tartibi
 
 Migratsiya **0165**. **tg-listen albatta qayta qurilsin.** Bot ham yangilanadi (`aq:` tugmalari, `/aiquti`).

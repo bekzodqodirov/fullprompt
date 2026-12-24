@@ -30,6 +30,7 @@ import {
   JOB_AGENT_HAND_BACK,
   JOB_AGENT_HUMAN_REPLY,
   JOB_AGENT_INBOUND,
+  JOB_AGENT_FACT_CHECK,
   JOB_AGENT_MORNING,
   JOB_AGENT_OWNER_ANSWER,
   JOB_AGENT_PRESS,
@@ -273,6 +274,18 @@ export async function registerAgentWorkers(boss: PgBoss): Promise<void> {
       await sendMorningLine();
     } catch (err) {
       logger.error({ err }, '[agent] morning line failed');
+    }
+  });
+  // Stage 3b, second part: the nightly check. The later asks are for a server that was down at the first one; a message
+  // already compared is not compared again.
+  await boss.createQueue(JOB_AGENT_FACT_CHECK);
+  await boss.schedule(JOB_AGENT_FACT_CHECK, '20 3-6 * * *');
+  await boss.work(JOB_AGENT_FACT_CHECK, async () => {
+    try {
+      const { runFactCheck } = await import('./fact-check');
+      await runFactCheck();
+    } catch (err) {
+      logger.error({ err }, '[agent] nightly check failed');
     }
   });
   await boss.createQueue(JOB_AGENT_SAMPLE);

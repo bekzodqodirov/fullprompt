@@ -7,6 +7,7 @@ import {
   agentAutoVerdicts,
   agentCalcLinks,
   agentCases,
+  agentChatRoads,
   agentConversationRecord,
   agentQuotes,
   agentConversations,
@@ -20,6 +21,7 @@ import {
   agentSamples,
   agentSignals,
   agentTakeovers,
+  agentTurnBlocks,
   kbFacts,
   notifications,
   tgChatRules,
@@ -38,6 +40,7 @@ import {
   agentGuardReady,
   agentInboxReady,
   agentQuotesReady,
+  agentReadyTextsReady,
   agentSensesReady,
   agentTablesReady,
   agentToliq1aReady,
@@ -82,6 +85,10 @@ export const PURGED_TABLES = [
   'agent_reviews',
   'agent_guard_shadow',
   'agent_action_uses',
+  // Stage 3b, the second part (0166): which ready texts the replies carried (the rendered words are the reply's own), and
+  // the road the customer chose. The nightly check's rows go with their message by cascade.
+  'agent_turn_blocks',
+  'agent_chat_roads',
 ] as const;
 
 /** What a purged chat's card says instead of what it quoted. */
@@ -212,6 +219,7 @@ export async function purgeAgentChat(managerUserId: string, peerId: bigint): Pro
   const quotesReady = await agentQuotesReady();
   const sensesReady = await agentSensesReady();
   const guardReady = await agentGuardReady();
+  const readyTextsReady = await agentReadyTextsReady();
   const out = await db.transaction(async (tx) => {
     const drafts = await tx
       .select({ id: agentDrafts.id })
@@ -287,6 +295,11 @@ export async function purgeAgentChat(managerUserId: string, peerId: bigint): Pro
       await tx.delete(agentSamples).where(and(eq(agentSamples.managerUserId, managerUserId), eq(agentSamples.peerId, peerId)));
     }
     if (inboxReady) await tx.delete(agentTakeovers).where(and(eq(agentTakeovers.managerUserId, managerUserId), eq(agentTakeovers.peerId, peerId)));
+    if (readyTextsReady) {
+      // The nightly checks go with the messages and the texts they read (both cascade).
+      await tx.delete(agentTurnBlocks).where(and(eq(agentTurnBlocks.managerUserId, managerUserId), eq(agentTurnBlocks.peerId, peerId)));
+      await tx.delete(agentChatRoads).where(and(eq(agentChatRoads.managerUserId, managerUserId), eq(agentChatRoads.peerId, peerId)));
+    }
     if (guardReady) {
       await tx.delete(agentReviews).where(and(eq(agentReviews.managerUserId, managerUserId), eq(agentReviews.peerId, peerId)));
       await tx.delete(agentGuardShadow).where(and(eq(agentGuardShadow.managerUserId, managerUserId), eq(agentGuardShadow.peerId, peerId)));

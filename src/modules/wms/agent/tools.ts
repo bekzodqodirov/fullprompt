@@ -26,7 +26,10 @@ import { OWNER_WORD } from './persona';
 import { CLAIM_KINDS } from './record-text';
 import { KASHGAR_REFUSAL } from './prompt';
 import { customerSources, extractNumbers, factSources, type NumberSource } from './numbers';
-import { warehouseSentencesText } from './policy';
+import { isReceivingAddressFact, warehouseSentencesText } from './policy';
+import { addressBlock, cabinetBlock, factQuoteBlock, priceAviaBlock, priceTruckBlock, roadQuestionBlock } from './block-texts';
+import type { NewToolBlock } from './blocks';
+import type { RoadState } from './road';
 import { IDENTITY_WORDS, ROUTE_LABELS } from './routing';
 import type { ChatColleague } from './colleague-client';
 import { papersIn, type AgentContext, type MeasureCandidate } from './context';
@@ -99,6 +102,13 @@ export interface ToolEnv {
   flightSpoken?: () => boolean;
   /** The language the code writes this chat in (system-reply `systemLocaleOf`) — the closing's own (closing `closingLocaleOf`). */
   chatLocale?: () => AgentLocale;
+  /**
+   * Ready texts are on (`agent_ready_texts`, stage 3b): each tool also hands the sentence its fact is said in, and the
+   * receiving address is asked of its own tool. Off or absent, every tool answers as before, byte for byte.
+   */
+  readyTexts?: boolean;
+  /** Which road the customer confirmed (road `readRoad`) — asked only by `receiving_address`. */
+  road?: () => Promise<RoadState>;
 }
 
 /** What `ask_owner` opens its case in — the run's own facts, never the model's (acts `ActChat`). */
@@ -227,6 +237,8 @@ export interface ToolOutcome {
   aviaAddress?: true;
   /** …and the words it asked in, when it asked through `ask_owner` (run `flightQuestionOf`): they stand before the cargo. */
   aviaAsked?: string;
+  /** The code's own sentences for the fact this call returned (stage 3b): the run names them and the model places them. */
+  blocks?: NewToolBlock[];
 }
 
 const obj = (properties: Record<string, unknown>, required: string[] = Object.keys(properties)) => ({
@@ -274,6 +286,8 @@ export const AVIA_ADDRESS_TOOL = 'avia_address';
  * message are written after a person's tap, never by the model. Offered only while «Kod ochish» stands on «So'rab».
  */
 export const OPEN_CODE_TOOL = 'open_code';
+/** The China warehouse's address as a ready text (stage 3b) — offered only while ready texts are on. */
+export const RECEIVING_ADDRESS_TOOL = 'receiving_address';
 /**
  * «Topshirish» (stage 3a P3, act `hand_over`): the customer wants what only a person can do. The model names the kind
  * and WHICH of his lines says each part; the code judges whether the request is whole and names what is missing. The
@@ -385,6 +399,13 @@ export const TOOL_SPECS: ModelToolSpec[] = [
       "commit_ref — mijozning qaror qilgan xabari (#n), city_ref — yukini Xitoyning qaysi shahridan yoki omboridan jo'natishini aytgan xabari (#n; bitta xabar bo'lsa — o'sha). Ikkalasi ham mijozning o'z xabari. " +
       "Kod va manzilni mijozga tizim o'zi yozadi — sen ikkalasini ham YOZMA, vaqt va'da qilma.",
     input_schema: obj({ commit_ref: { type: 'string' }, city_ref: { type: 'string' } }),
+  },
+  {
+    name: RECEIVING_ADDRESS_TOOL,
+    description:
+      "Mijoz yukini Xitoydagi QAYSI omborimizga yuborishini (manzilni) so'raganda. city_ref — yukini qaysi shahardan jo'natishini aytgan o'z xabari (#n). " +
+      "Mijoz avto yoki avia ekanini hali aytmagan bo'lsa, shu savolning tayyor matnini qaytaradi.",
+    input_schema: obj({ city_ref: { type: 'string' } }),
   },
   {
     name: HAND_OVER_TOOL,
@@ -514,13 +535,16 @@ export function toolSpecsFor(act: {
   openCode: boolean;
   /** The chat holds a file the AI read (stage 2a): the checklist may take its confirmed rows. Off, the list is as before. */
   readings?: boolean;
+  /** Ready texts are on (stage 3b): the address has its own tool. */
+  readyTexts?: boolean;
 }): ModelToolSpec[] {
   const avia = aviaToolSpec(act.aviaDays);
   const asks = (name: string) => name === ASK_OWNER_TOOL || name === AVIA_ADDRESS_TOOL;
   const offered = (name: string) =>
     (act.calcPricing || name !== CALC_PRICE_TOOL) && (act.ask || !asks(name)) && ((act.ask && act.openCode) || name !== OPEN_CODE_TOOL) &&
     // Behind the inbox's own migration nobody could be given the task: not offered at all.
-    ((act.ask && act.topics === true) || name !== HAND_OVER_TOOL);
+    ((act.ask && act.topics === true) || name !== HAND_OVER_TOOL) &&
+    (act.readyTexts === true || name !== RECEIVING_ADDRESS_TOOL);
   return TOOL_SPECS.filter((t) => offered(t.name)).map((t) =>
     t.name === avia.name
       ? avia
@@ -681,20 +705,37 @@ export async function runTool(name: string, input: Record<string, unknown>, env:
         return { ok: false, text: `Bu chatning raqami mijoz kartasida yo'q — yuk va balansni ${OWNER_WORD}ning o'zi aytadi.`, sources: [] };
       }
       if (name === 'cargo_status') {
-        const parts: string[] = [];
-        for (const c of id.codes) {
-          const lots = await cargoOverview(c.id);
-          parts.push(cargoMessages({ clientCode: c.clientCode, name: '' }, lots, 'uz').map(htmlToPlain).join('\n'));
-        }
-        const text = parts.join('\n\n');
-        return { ok: true, text, sources: sourcesOf(text, 'yuk holati', false) };
+        const cargo: { clientCode: string; lots: Awaited<ReturnType<typeof cargoOverview>> }[] = [];
+        for (const c of id.codes) cargo.push({ clientCode: c.clientCode, lots: await cargoOverview(c.id) });
+        const say = (l: 'uz' | 'ru' | 'en') =>
+          cargo.map((c) => cargoMessages({ clientCode: c.clientCode, name: '' }, c.lots, l).map(htmlToPlain).join('\n')).join('\n\n');
+        const text = say('uz');
+        return {
+          ok: true,
+          text,
+          sources: sourcesOf(text, 'yuk holati', false),
+          ...(env.readyTexts
+            ? { blocks: [cabinetBlock('cargo_status', name, id.codes.map((c) => c.id), { uz: text, ru: say('ru'), en: say('en') })] }
+            : {}),
+        };
       }
       const entries = await Promise.all(id.codes.map(async (c) => ({ clientCode: c.clientCode, debt: await debtSummary(c.id) })));
-      const text = balanceMessages(entries, 'uz').map(htmlToPlain).join('\n');
-      return { ok: true, text, sources: sourcesOf(text, 'mijozning balansi', true) };
+      const say = (l: 'uz' | 'ru' | 'en') => balanceMessages(entries, l).map(htmlToPlain).join('\n');
+      const text = say('uz');
+      return {
+        ok: true,
+        text,
+        sources: sourcesOf(text, 'mijozning balansi', true),
+        ...(env.readyTexts ? { blocks: [cabinetBlock('balance', name, id.codes.map((c) => c.id), { uz: text, ru: say('ru'), en: say('en') })] } : {}),
+      };
     }
     case 'kb_search': {
-      const hits = await env.kb(String(input.query ?? ''));
+      const found = await env.kb(String(input.query ?? ''));
+      // The receiving address is `receiving_address`'s to give: read here, it would be typed without the road asked.
+      const hits = env.readyTexts ? found.filter((h) => !isReceivingAddressFact(h.answer)) : found;
+      if (hits.length === 0 && found.length > 0) {
+        return { ok: true, text: `Ombor manzili bilimdan aytilmaydi — ${RECEIVING_ADDRESS_TOOL} vositasini chaqir.`, sources: [] };
+      }
       if (hits.length === 0) {
         return {
           ok: true,
@@ -712,6 +753,7 @@ export async function runTool(name: string, input: Record<string, unknown>, env:
         allowedUrls: hits.flatMap((h) => h.urls),
         usedFactIds: hits.map((h) => h.id),
         factTexts: hits.map((h) => h.answer),
+        ...(env.readyTexts ? { blocks: hits.filter((h) => statesFact(h)).map((h) => factQuoteBlock({ id: h.id, answer: h.own ?? h.answer })) } : {}),
       };
     }
     case 'cargo_volume': {
@@ -750,6 +792,8 @@ export async function runTool(name: string, input: Record<string, unknown>, env:
       return openCodeAsk(input, env);
     case HAND_OVER_TOOL:
       return handOver(input, env);
+    case RECEIVING_ADDRESS_TOOL:
+      return receivingAddress(input, env);
     default:
       return { ok: false, text: `Noma'lum vosita: ${name}`, sources: [] };
   }
@@ -934,6 +978,49 @@ async function openCodeAsk(input: Record<string, unknown>, env: ToolEnv): Promis
   return { ok: true, text: OPEN_CODE_ASKED, sources: [], case: { id: out.caseId, created: out.created } };
 }
 
+/** Refusals of `receiving_address`, in words the model rewrites from. */
+export const RECEIVING_ADDRESS_REFUSED = {
+  air: `Bu yuk avia bilan — manzilni AYTMA: uni mijozga ${OWNER_WORD}ning o'zi beradi.`,
+  city: "Qaysi ombor ekani aniq emas — mijozdan yukini Xitoyning qaysi shahridan jo'natishini so'ra, keyin qayta chaqir.",
+  ask: "Mijoz avto yoki avia ekanini hali aytmagan — manzil hali berilmadi, uni YOZMA. Avval shu savolni ber.",
+} as const;
+
+/**
+ * `receiving_address` (stage 3b): the address goes out only once the customer said which road his cargo takes — an avia
+ * box sent to the truck's warehouse is the mistake this tool exists for. The road is a stored fact (road.ts), the
+ * warehouse is the ONE fact his city names (as in `open_code`), and the text is the fact's, copied.
+ */
+async function receivingAddress(input: Record<string, unknown>, env: ToolEnv): Promise<ToolOutcome> {
+  if (env.readyTexts !== true || !env.road) return { ok: false, text: `Noma'lum vosita: ${RECEIVING_ADDRESS_TOOL}`, sources: [] };
+  const road = await env.road();
+  // The flight outranks: his to give (17 c). A chat where it was spoken of and nobody has asked is the flight's too —
+  // but not once we asked: our own «avto yoki avia?» names the flight, and the row answers from there on (a customer's
+  // later word about it unsettles the row, road.ts).
+  if (road.road === 'air' || (road.status === 'unknown' && env.flightSpoken?.() === true)) {
+    return { ok: false, text: RECEIVING_ADDRESS_REFUSED.air, sources: [], ...(env.ask ? { aviaAddress: true as const } : {}) };
+  }
+  const line = env.ctx.messages.find((m) => m.ref === String(input.city_ref ?? '') && m.direction === 'in') ?? null;
+  const [{ warehouseFactFor }, { receivingAddressFacts, toKbHit }] = await Promise.all([import('./closing'), import('./kb')]);
+  const facts = await receivingAddressFacts();
+  const found = warehouseFactFor(line ? saidText(line) : null, facts);
+  if (!found.ok) return { ok: false, text: found.why === 'kashgar' ? KASHGAR_REFUSAL : RECEIVING_ADDRESS_REFUSED.city, sources: [] };
+  if (road.status !== 'confirmed') return { ok: true, text: RECEIVING_ADDRESS_REFUSED.ask, sources: [], blocks: [roadQuestionBlock()] };
+  const hit = toKbHit(found.fact);
+  return {
+    ok: true,
+    text: `Qabul manzili: ${found.fact.answer}`,
+    sources: factSources(found.fact.answer, 'qabul manzili'),
+    allowedPhones: hit.phones,
+    allowedUrls: hit.urls,
+    usedFactIds: [found.fact.id],
+    factTexts: [found.fact.answer],
+    blocks: [addressBlock(found.fact)],
+  };
+}
+
+/** A fact whose words must be copied: it holds a figure, a phone or a link. Plain advice stays the model's to say. */
+const statesFact = (h: Pick<KbHit, 'answer' | 'phones' | 'urls'>): boolean => h.phones.length > 0 || h.urls.length > 0 || /\p{Nd}/u.test(h.answer);
+
 /**
  * `calc_price` (§2.3): the client price of this chat's answered VED jobs, computed by CODE (calc-price, law 4) — never
  * offered to a run that does not quote them, and refused there if the model names it anyway. The text carries the
@@ -1084,6 +1171,16 @@ async function yolkira(input: Record<string, unknown>, env: ToolEnv): Promise<To
     estimate: true,
     ...(fromOurWarehouse ? { fromOurWarehouse: true } : {}),
     priced: { tool: 'yolkira_estimate', kg, m3, zone, day: env.day, total: e.total, rate: e.rate, unit: e.unit },
+    ...(env.readyTexts
+      ? {
+          blocks: [
+            priceTruckBlock({
+              kg, m3, total: e.total, rate: e.rate, unit: e.unit === 'kg' ? 'kg' : 'm3',
+              days: e.days ? [e.days[0]!, e.days[1]!] : null, fromOurWarehouse: Boolean(fromOurWarehouse), west: west !== null, day: env.day, zone,
+            }),
+          ],
+        }
+      : {}),
     // Each source names this tool (spec §1.1): the auto layer asks which tool vouched for a money line.
     sources: [
       // Dollars, and which is the load's price and which the price of one unit (K16, K21).
@@ -1196,6 +1293,7 @@ async function avia(input: Record<string, unknown>, env: ToolEnv): Promise<ToolO
           (asked ?? `needs_owner=true, ${ask}`)),
     estimate: true,
     air: { kg, origin },
+    ...(env.readyTexts ? { blocks: [priceAviaBlock({ kg, total, rate, days: [daysMin, daysMax], day: env.day })] } : {}),
     priced: { tool: 'avia_estimate', kg, m3: null, zone: null, day: env.day, total, rate: priced.rate, unit: 'kg' },
     // Each source names this tool (spec §1.1), as the truck's do.
     sources: [

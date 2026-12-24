@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
 import { agentActionUses, agentDrafts, tgMessages } from '../../platform/db/schema';
 import { clipText } from '../../platform/telegram/format';
@@ -103,22 +103,24 @@ export type UseMarkRefusal = 'not_ready' | 'not_found' | 'already' | 'forbidden'
 /**
  * «Ko'rdim» or «Xato» on one reply. The door is the daily sample's (`mayArmAuto`, asked of the reply's own holder), and
  * «Xato» is the card's own 👎 first, for the same reason: a mistake said here and not there would leave the AI
- * answering that chat. Both presses compare-and-set on «nobody has looked yet», so the second of two people is told.
+ * answering that chat. With `action` the mistake is said of that one act: the reply's others are only seen, and the
+ * act is judged for its step-down (3b §4.5). Both presses compare-and-set on «nobody has looked yet», so the second of two people is told.
  */
 export async function markUse(
   actor: { id: string; roles: readonly string[] },
-  input: { draftId: string; mark: 'seen' | 'mistake' },
+  input: { draftId: string; mark: 'seen' | 'mistake'; action?: string },
   now: Date = new Date(),
 ): Promise<{ ok: true; disarmed: boolean } | { ok: false; code: UseMarkRefusal }> {
   if (!(await agentGuardReady())) return { ok: false, code: 'not_ready' };
   const rows = await db
-    .select({ managerUserId: agentActionUses.managerUserId, seenAt: agentActionUses.seenAt })
+    .select({ managerUserId: agentActionUses.managerUserId, seenAt: agentActionUses.seenAt, action: agentActionUses.action })
     .from(agentActionUses)
     .where(and(eq(agentActionUses.draftId, input.draftId), eq(agentActionUses.position, 'nazoratda')));
   const [first] = rows;
   if (!first) return { ok: false, code: 'not_found' };
   if (!(await mayArmAuto(actor, first.managerUserId))) return { ok: false, code: 'forbidden' };
   if (rows.every((r) => r.seenAt !== null)) return { ok: false, code: 'already' };
+  if (input.action !== undefined && !rows.some((r) => r.action === input.action)) return { ok: false, code: 'not_found' };
   let disarmed = false;
   if (input.mark === 'mistake') {
     const fb = await autoFeedback(actor, input.draftId, now);
@@ -127,6 +129,7 @@ export async function markUse(
     }
     disarmed = fb.ok && fb.disarmed;
   }
+  const ofAct = input.mark === 'mistake' && input.action !== undefined ? eq(agentActionUses.action, input.action) : undefined;
   const marked = await db
     .update(agentActionUses)
     .set({
@@ -134,7 +137,16 @@ export async function markUse(
       seenAt: now,
       ...(input.mark === 'mistake' ? { mistakeAt: now, mistakeSource: 'list', mistakeBy: actor.id } : {}),
     })
-    .where(and(eq(agentActionUses.draftId, input.draftId), USE_UNSEEN))
+    .where(and(eq(agentActionUses.draftId, input.draftId), USE_UNSEEN, ofAct))
     .returning({ id: agentActionUses.id });
-  return marked.length > 0 ? { ok: true, disarmed } : { ok: false, code: 'already' };
+  if (marked.length === 0) return { ok: false, code: 'already' };
+  if (input.mark === 'mistake' && input.action !== undefined) {
+    await db
+      .update(agentActionUses)
+      .set({ seenBy: actor.id, seenAt: now })
+      .where(and(eq(agentActionUses.draftId, input.draftId), USE_UNSEEN, ne(agentActionUses.action, input.action)));
+    const { noteMistake } = await import('./step-down');
+    await noteMistake({ draftId: input.draftId, source: 'list', by: actor.id, person: true, action: input.action }, now);
+  }
+  return { ok: true, disarmed };
 }

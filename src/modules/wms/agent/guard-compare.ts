@@ -74,6 +74,10 @@ export const GATE_SIDE = {
 } as const satisfies Record<AutoRefusal, Side>;
 
 export const POLICY_SIDE = {
+  text_unapproved: 'data',
+  prose_fact: 'data',
+  permit_missing: 'data',
+  block_layout: 'data',
   number_unverifiable: 'words',
   number_unsourced: 'words',
   promise: 'words',

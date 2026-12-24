@@ -637,3 +637,31 @@ the AI seller's line of the 20:00 message.
 - `live` and steps iii-vi (the word rules leave one class at a time): the exam on the server, 14 days and 200 real replies,
   and his mark per class.
 - `hear_voice` (2b) gets its row on the page when that stage lands. (`relay_answer` and `open_code` have theirs: 3a and 1c landed.)
+
+## As built — the second part (2026-12-24, migration 0166, DECISIONS #2100-#2110)
+
+**Built**, all of it off until he turns it on: ready texts and their approvals (`blocks.ts`, `block-texts.ts`,
+`ready-texts.ts`, `render-turn.ts`, `ready-turn.ts`, `turn-blocks.ts`), the road question and the chat's road (`road.ts`),
+permits and the check of the model's own words (`permits.ts`, `prose-check.ts`), the nightly check (`fact-check.ts`),
+the step-down and its return (`step-down.ts`), «⛔ Narxlarni to‘xtatish» (`guard-settings.ts` `setStopMoney`), all on
+«Huquqlar». Settings: `agent_ready_texts` (off), `agent_stop_money` (off), `agent_road_ttl_days` (14).
+
+**How it differs from the plan above.**
+- The switch is `agent_ready_texts`, not the guard's mode. Off = every reply is byte for byte the first part's.
+- The text is put in BEFORE any rule reads the reply, and the old guard judges the whole as it always did. This layer only
+  adds warnings (`text_unapproved`, `prose_fact`, `permit_missing`, `block_layout`): a reply waits for a person, nothing
+  is let through that the old guard would hold. The one exception to «untouched»: the last sentence of our own China
+  address («avia emas») is not read as the flight being spoken of (`withoutAirWarning`, one check).
+- Only four kinds need his approval: truck price, flight price, China address, «avto yoki avia?». A fact of «Bilimlar»
+  goes as he approved it there; any language he did not approve is a card.
+- The step-down counts from 👎 marks, the evening sample, the nightly check and the list of «Nazoratda» uses, and only
+  while the ready texts are on; before that today's 👎 rule is the whole rule. The price stop works with them off too.
+
+**§11 answers built as the suggestion (he has not answered)**: 1 asked once per new cargo request; 3 the address starts
+«Nazoratda»; 4 a card; 5 «So‘rab», returned by his button. 2, 7 and 8 belong to `live`. 6: `mute_chat` still ASKS him until
+he answers.
+
+**Not built.** The translation job by the strong model (six languages are written in code); a `correction` text; ready text
+for the VED's price (stage 4's stays); the permit for a follow-up day; the road on the chat's record; a 👎 on a reply that
+did several acts is charged to none by itself (he picks one on the list); the flight price does not promise the avia
+address, because a promise is a question to a person and would hold every flight quote.

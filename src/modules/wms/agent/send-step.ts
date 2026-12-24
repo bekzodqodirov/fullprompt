@@ -143,6 +143,8 @@ export interface SendFacts {
   offerStands: 'stands' | 'offer_gone' | 'estimate_moved' | 'calc_price_moved' | 'calc_owner_priced' | 'calc_person_offer' | null;
   /** The message is a warehouse's address (`block_ref`, stage 1c P6) and the fact it quotes was edited, retired or deleted since. */
   factGone: boolean;
+  /** «Narxlarni to‘xtatish» stands and the MACHINE released this price (3b §4.6) — a person's own ✅ is not held by it. */
+  moneyStopped: boolean;
   /**
    * The code's CLOSING turn (`policy.system = 'closing'`, stage 1c P6): what a person's tap decided, not an answer to a
    * question — a newer question of the customer's («tarozi qancha?») does not take his code back.
@@ -193,6 +195,8 @@ export type FinalRefusal =
   | 'offer_gone'
   /** The warehouse address this message quotes was edited or withdrawn after it was queued (stage 1c P6). */
   | 'fact_gone'
+  /** Prices were stopped on «Huquqlar» after the machine had queued this one. */
+  | 'stopped_money'
   /** The PDF row's file is not in storage: nothing to send, and waiting would not bring it (stage 4, P3). */
   | 'file_missing'
   /** A machine estimate priced again today gives another figure, or the re-price refused (spec §1.3). */
@@ -273,6 +277,7 @@ export function agentSendVerdict(
   if (f.ruleExcluded) return fin('excluded');
   if (f.identityChanged) return fin('identity_changed');
   if (f.factGone) return fin('fact_gone');
+  if (f.moneyStopped) return fin('stopped_money');
   if (f.offerStands === 'offer_gone') return fin('offer_gone');
   if (f.offerStands === 'estimate_moved') return fin('estimate_moved');
   if (f.offerStands === 'calc_price_moved') return fin('calc_price_moved');

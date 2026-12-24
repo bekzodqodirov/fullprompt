@@ -1,13 +1,13 @@
 import { handOverExecutor, isHandoverKind } from './handover-ask';
 import { createHash } from 'node:crypto';
-import { and, eq, gte, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import { isUuidShaped } from '../../platform/audit/fields';
 import { writeAudit, type AuditContext } from '../../platform/audit/service';
 import { db, type Db, type Tx } from '../../platform/db/client';
-import { agentActionRights, agentActs, agentCases, agentConversations } from '../../platform/db/schema';
+import { agentActionRights, agentActionSteps, agentActs, agentCases, agentConversations } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
 import { caseQuestionRefusal, closeActCase, COMPLAINT_DEDUPE_KEY, foldQuestion, questionDedupeKey, type OpenCaseRefusal } from './cases';
-import { AGENT_CONFIG_AUDIT_ID, agentEngineReady, agentEngineReadyOn, mayGovernAgent } from './config';
+import { AGENT_CONFIG_AUDIT_ID, agentEngineReady, agentEngineReadyOn, agentReadyTextsReady, mayGovernAgent } from './config';
 import { landedOpenCode, openCode } from './open-code';
 import { ROUTE_LABELS } from './routing';
 import { maySpeakForSeat } from './speakers';
@@ -370,8 +370,9 @@ export async function setActionRight(
   if (!isActPosition(position) || !spec.positions.includes(position)) throw new ActionRightError('not_allowed');
   // Read BEFORE the transaction: the probe reaches the pool.
   if (!(await agentEngineReady())) throw new ActionRightError('not_ready');
+  const steps = await agentReadyTextsReady();
   return db.transaction(async (tx) => {
-    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`agent_action_rights:${key}`}))`);
+    await lockRight(tx, key);
     const [before] = await tx
       .select({ position: agentActionRights.position })
       .from(agentActionRights)
@@ -384,6 +385,8 @@ export async function setActionRight(
         target: agentActionRights.action,
         set: { position, updatedBy: actor.id, updatedAt: sql`now()` },
       });
+    // His own choice answers a step-down: from here the row is what he said, and mistakes are counted anew.
+    if (steps) await closeStep(tx, key, actor.id);
     await writeAudit(tx, ctx, {
       entityType: 'agent_action_rights',
       entityId: AGENT_CONFIG_AUDIT_ID,
@@ -392,6 +395,110 @@ export async function setActionRight(
       after: { action: key, position },
     });
     return position;
+  });
+}
+
+async function lockRight(tx: Tx, key: string): Promise<void> {
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`agent_action_rights:${key}`}))`);
+}
+
+const openStepOf = (key: string) => and(eq(agentActionSteps.action, key), isNull(agentActionSteps.restoredAt));
+
+async function closeStep(tx: Tx, key: string, by: string): Promise<void> {
+  await tx.update(agentActionSteps).set({ restoredBy: by, restoredAt: sql`clock_timestamp()` }).where(openStepOf(key));
+}
+
+export type StepDownReason = 'mistakes' | 'single_mistake';
+
+export interface StepEvidence {
+  draftId: string;
+  source: string;
+  at: string;
+}
+
+/**
+ * The machine takes a right back from ITSELF (stage 3b §4.6): the action moves to «So‘rab», and what it stood on is
+ * kept for the restore button. Never upwards, and nothing where the action already waits for a person or its list has
+ * no «So‘rab». `authorId` fills the row's author when nobody had chosen (the column asks for a person); who really
+ * moved it is the audit row's null actor and the step itself. False: there was nothing to take back.
+ */
+export async function stepDownRight(
+  input: { key: string; authorId: string; reason: StepDownReason; evidence: StepEvidence[] },
+  registry: ActRegistry,
+): Promise<boolean> {
+  const { key } = input;
+  const spec = registry[key];
+  if (!spec || spec.fixed || !spec.positions.includes('sorab')) return false;
+  if (!(await agentReadyTextsReady())) return false;
+  return db.transaction(async (tx) => {
+    await lockRight(tx, key);
+    const [row] = await tx
+      .select({ position: agentActionRights.position, updatedBy: agentActionRights.updatedBy })
+      .from(agentActionRights)
+      .where(eq(agentActionRights.action, key));
+    const stored = row && isActPosition(row.position) && spec.positions.includes(row.position) ? row.position : null;
+    const from = stored ?? spec.default;
+    if (from === 'sorab' || from === 'odam') return false;
+    await tx
+      .insert(agentActionRights)
+      .values({ action: key, position: 'sorab', updatedBy: row?.updatedBy ?? input.authorId })
+      .onConflictDoUpdate({ target: agentActionRights.action, set: { position: 'sorab', updatedAt: sql`now()` } });
+    await closeStep(tx, key, input.authorId);
+    await tx.insert(agentActionSteps).values({
+      action: key,
+      fromPosition: from,
+      hadChoice: stored !== null,
+      toPosition: 'sorab',
+      reason: input.reason,
+      evidence: input.evidence,
+    });
+    await writeAudit(tx, { actorId: null }, {
+      entityType: 'agent_action_rights',
+      entityId: AGENT_CONFIG_AUDIT_ID,
+      action: 'update',
+      before: { action: key, position: stored },
+      after: { action: key, position: 'sorab', by: 'machine', stepReason: input.reason },
+    });
+    return true;
+  });
+}
+
+/**
+ * «Qaytarish» — his answer to a step-down: the action stands exactly where it stood, a row he never wrote included
+ * (it is removed, so a later default still reaches it). False: nothing was stepped down, or a colleague answered first.
+ */
+export async function restoreRight(
+  actor: { id: string; roles: readonly string[] },
+  key: string,
+  ctx: AuditContext,
+  registry: ActRegistry,
+): Promise<boolean> {
+  if (!mayGovernAgent(actor)) throw new ActionRightError('forbidden');
+  const spec = registry[key];
+  if (!spec) throw new ActionRightError('unknown_act');
+  if (!(await agentReadyTextsReady())) throw new ActionRightError('not_ready');
+  return db.transaction(async (tx) => {
+    await lockRight(tx, key);
+    const [step] = await tx.select().from(agentActionSteps).where(openStepOf(key));
+    if (!step) return false;
+    const back = isActPosition(step.fromPosition) && spec.positions.includes(step.fromPosition) ? step.fromPosition : null;
+    if (step.hadChoice && back !== null) {
+      await tx
+        .update(agentActionRights)
+        .set({ position: back, updatedBy: actor.id, updatedAt: sql`now()` })
+        .where(eq(agentActionRights.action, key));
+    } else {
+      await tx.delete(agentActionRights).where(eq(agentActionRights.action, key));
+    }
+    await closeStep(tx, key, actor.id);
+    await writeAudit(tx, ctx, {
+      entityType: 'agent_action_rights',
+      entityId: AGENT_CONFIG_AUDIT_ID,
+      action: 'update',
+      before: { action: key, position: 'sorab' },
+      after: { action: key, position: step.hadChoice ? back : null, by: 'restore' },
+    });
+    return true;
   });
 }
 

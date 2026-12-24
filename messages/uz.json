@@ -801,6 +801,9 @@
       "agent_reviewer_tier": "Oddiy javobni qaysi model tekshiradi: fast — tez va arzon, heavy — kuchli. «Huquqlar» sahifasida o‘zgartiriladi.",
       "agent_reviewer_strong_tier": "Narx aytilgan javobni qaysi model tekshiradi: fast yoki heavy. «Huquqlar» sahifasida o‘zgartiriladi.",
       "agent_review_daily_limit": "Tekshiruvchi bir kunda ko‘pi bilan nechta javobni o‘qiydi. 0 — hech birini. «Huquqlar» sahifasida o‘zgartiriladi.",
+      "agent_ready_texts": "AI narx va manzilni tayyor matn bilan aytadi (matnni tizim yozadi, model emas). «Huquqlar» sahifasida yoqiladi.",
+      "agent_stop_money": "Narx, kod va manzilga oid hamma narsa to‘xtatilgan: AI ularni faqat ✅ dan keyin aytadi. «Huquqlar» sahifasidagi tugma.",
+      "agent_road_ttl_days": "Mijoz aytgan «avto» yoki «avia» necha kun amal qiladi; keyin AI yana so‘raydi. «Huquqlar» sahifasida.",
       "agent_won_ownership": "AI olib kelgan mijoz kimniki: seller — AI oddiy sotuvchidek hisoblanadi; company — kompaniyaniki (KPI, reyting va to‘lovga kirmaydi); handover — kompaniyaniki, birinchi prixoddan keyin mijoz tanlangan xodimga o‘tadi. /suhbatlar/ai/egalik da o‘zgartiriladi",
       "agent_big_customer_m3_month": "Katta mijoz: AI mijozining shu oydagi yuki shuncha kub yoki ko‘p bo‘lsa, yoki butun fura bersa, xodimga o‘tkazilsinmi deb so‘raladi; 0 — hech qachon so‘ralmaydi. 0 dan 10000 gacha. /suhbatlar/ai/egalik da o‘zgartiriladi",
       "agent_seat_pay": "AI o‘rnining KPI si: pay — boshqa sotuvchilardek to‘lanadi; shown — hisoblanadi va ko‘rinadi, lekin to‘lanmaydi. /suhbatlar/ai/egalik da o‘zgartiriladi"
@@ -7247,7 +7250,8 @@
       "signal_not_yours": "Bu signal sizga yuborilmagan.",
       "topic_unreachable": "Hozircha o‘tkazib bo‘lmaydi: {name} — tanlangan xodimlarning birortasiga ham xabar yetib bormaydi. Telegramini ulang yoki boshqa odam qo‘ying.",
       "test_nobody": "Bu odam mavzuga biriktirilmagan yoki tizimga kira olmaydi.",
-      "test_no_chat": "Bu odamning Telegrami botga ulanmagan — karta bormaydi."
+      "test_no_chat": "Bu odamning Telegrami botga ulanmagan — karta bormaydi.",
+      "text_changed": "Matn o‘zgargan. Sahifani yangilab, qayta o‘qib tasdiqlang."
     },
     "sendNow": "Hozir yubor",
     "autoStop": "To‘xtat",
@@ -7815,7 +7819,56 @@
     "testCard": "Sinov kartasi",
     "testCardSent": "✓ {name}ga yuborildi — Telegramini tekshirsin",
     "askBlocked": "Avval buni to‘g‘rilang: {topics}. Tanlangan xodimlarga xabar yetib bormaydi.",
-    "askEmpty": "Hech kim tanlanmagan: {topics}. Bu savollar rahbar va o‘rinbosarga boradi."
+    "askEmpty": "Hech kim tanlanmagan: {topics}. Bu savollar rahbar va o‘rinbosarga boradi.",
+    "useMistakeOf": "Xato: {name}",
+    "stopTitle": "To‘xtatish",
+    "stopHint": "Bu tugma bosilsa, AI narxni o‘zi yubormaydi: har bir narx sizning ✅ ingizni kutadi. Suhbat va boshqa javoblar davom etadi.",
+    "stopNarxBanner": "⛔ Narxlar to‘xtatilgan: AI har bir narxni sizdan so‘raydi.",
+    "stopNarxOn": "⛔ Narxlarni to‘xtatish",
+    "stopNarxOff": "Narxlarni qayta yoqish",
+    "stopNarxOffConfirm": "AI narxlarni yana o‘zi yubora boshlaydi. Yoqilsinmi?",
+    "stepWhy": "{at}: {n} ta xato sababli «So‘rab» holatiga tushirildi.",
+    "stepWhyOne": "{at}: xato sababli «So‘rab» holatiga tushirildi.",
+    "stepRestore": "Qaytarish",
+    "tungiTitle": "Tungi tekshiruvda topilgan: {n}",
+    "tungiHint": "Har tong tizim kechagi narx, manzil va holatlarni o‘zida saqlangan matn bilan solishtiradi. Bunda AI ishlatilmaydi.",
+    "tungiOff": "Tayyor matnlar o‘chiq, shuning uchun solishtirish ham ishlamaydi.",
+    "tungiClean": "{day} kungi javoblarda xato topilmadi.",
+    "tungiSeen": "Ko‘rdim",
+    "matnTitle": "Tayyor matnlar",
+    "matnHint": "Yoqilsa, narx va manzilni AI o‘zi yozmaydi: tizim siz tasdiqlagan matnni qo‘yadi. Tasdiqlanmagan tildagi javob sizga karta bo‘lib keladi. Eski qoidalar o‘z joyida qoladi.",
+    "matnIsOn": "Hozir yoqilgan",
+    "matnIsOff": "Hozir o‘chiq: AI avvalgidek yozadi",
+    "matnOn": "Tayyor matnlarni yoqish",
+    "matnOff": "O‘chirish",
+    "matnCount": "tasdiqlangan: {done} / {all}",
+    "matnApproved": "Tasdiqlangan, {at}",
+    "matnNotApproved": "Tasdiqlanmagan",
+    "matnChanged": "Matn o‘zgargan, qayta tasdiqlang",
+    "matnApprove": "Tasdiqlash",
+    "matnWithdraw": "Tasdiqni olib tashlash",
+    "matnBack": "O‘zbekcha ma’nosi: {text}",
+    "tungiCheck": {
+      "rendered_is_sent": "Ketgan xabar tayyor matnga mos emas",
+      "numeral_maps": "Aytilgan narx hisoblangan narxga mos emas",
+      "value_vs_source": "Matn manbaga mos emas",
+      "client_is_chat": "Boshqa mijozning ma’lumoti aytilgan",
+      "road_matches": "Avia so‘ragan mijozga mashina manzili berilgan"
+    },
+    "matnKind": {
+      "price_truck": "Mashina narxi",
+      "price_avia": "Avia narxi",
+      "address_cn": "Xitoydagi sklad manzili",
+      "road_question": "«Avto yoki avia?» savoli"
+    },
+    "matnTil": {
+      "uz": "O‘zbekcha (lotin)",
+      "uz_cyrl": "O‘zbekcha (kirill)",
+      "ru": "Ruscha",
+      "en": "Inglizcha",
+      "fa": "Forscha",
+      "zh": "Xitoycha"
+    }
   },
   "invoys": {
     "title": "Bir xil TNVED kodli tovarlar",

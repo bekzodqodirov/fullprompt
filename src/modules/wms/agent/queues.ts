@@ -60,6 +60,8 @@ export interface AgentReadJob {
 
 /** Stage 1a §4.5: the morning line at 08:40 Tashkent (yesterday, by reason) to the «rahbar va o‘rinbosar» pair. */
 export const JOB_AGENT_MORNING = 'agent.morning';
+/** Stage 3b: yesterday's prices, addresses and statuses against what is stored — 08:20 Tashkent, before the morning line. */
+export const JOB_AGENT_FACT_CHECK = 'agent.fact-check';
 /** …and the evening sample at 20:10 Tashkent (his 9 a): ten of the machine's replies to mark. */
 export const JOB_AGENT_SAMPLE = 'agent.sample';
 /** Stage 5 P5: «Katta mijoz» — whether an AI client grew big enough to ask about, at 09:20 Tashkent. */

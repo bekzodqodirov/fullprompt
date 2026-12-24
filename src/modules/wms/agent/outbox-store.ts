@@ -1,7 +1,7 @@
 import { and, eq, inArray, not, sql, type SQL } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
-import { agentOutbox, calcOffers } from '../../platform/db/schema';
-import { getSetting } from '../../platform/settings/service';
+import { agentActionUses, agentOutbox, calcOffers } from '../../platform/db/schema';
+import { getSetting, readyTextSettings } from '../../platform/settings/service';
 import { tashkentDay, tashkentDayStart } from '../../platform/time/tashkent';
 import { accountFlooded, accountRestricted, agentBlocked, type AlarmAccount } from '../crm/account-alarm';
 import { readGuard } from '../crm/account-guard';
@@ -10,7 +10,7 @@ import { offerStandsSql, releasedOfferWhere } from '../calc/workspace';
 import { fileRefOf, type FileRef } from './turn';
 import { floodEnds } from '../crm/telegram-guard';
 import { anchorMaxAgeMsFor, ownerStartedDraft } from './anchor-clock';
-import { agentEngineReady, agentRunning, readAgentConfig } from './config';
+import { agentEngineReady, agentGuardReady, agentRunning, readAgentConfig } from './config';
 import { rampFor } from './account-ramp';
 import { AGENT_LIMITS, dailySendCeiling, partReleaseDelayMs, sendJitterMs } from './limits';
 import {
@@ -472,6 +472,21 @@ function later(a: Date | null, b: Date | null): Date | null {
   return a.getTime() >= b.getTime() ? a : b;
 }
 
+/**
+ * «Narxlarni to‘xtatish» reaches what the machine has already queued (3b §4.6): only a price IT released. The ledger is
+ * written inside the approval, so it stands before the first tick; a draft a person pressed has no machine row there.
+ */
+async function moneyStoppedFor(draftId: string | null): Promise<boolean> {
+  if (draftId === null || !(await readyTextSettings()).stopMoney || !(await agentGuardReady())) return false;
+  const { MONEY_RIGHTS } = await import('./rights');
+  const [use] = await db
+    .select({ id: agentActionUses.id })
+    .from(agentActionUses)
+    .where(and(eq(agentActionUses.draftId, draftId), eq(agentActionUses.releasedBy, 'machine'), inArray(agentActionUses.action, [...MONEY_RIGHTS])))
+    .limit(1);
+  return use !== undefined;
+}
+
 /** Every fact the verdict decides from, read now. Exported for the integration tests. */
 export async function sendFactsFor(row: AgentOutboxRow, now: Date, ctx: StoreContext): Promise<SendFacts> {
   const config = await readAgentConfig();
@@ -546,6 +561,7 @@ export async function sendFactsFor(row: AgentOutboxRow, now: Date, ctx: StoreCon
     ruleExcluded: chat.excluded,
     identityChanged,
     factGone: chat.fact_gone === true,
+    moneyStopped: await moneyStoppedFor(row.draftId),
     closing,
     offerStands,
     sentToChatToday: Number(chat.chat_today),

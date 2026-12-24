@@ -1,5 +1,28 @@
 # CHANGELOG
 
+## 2026-12-24 — AI narx va manzilni siz tasdiqlagan matn bilan aytadi (3b, 2-qism)
+
+So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil».
+
+**Migratsiya 0166.** Deploydan keyin bazadagi son `ls src/modules/platform/db/migrations/*.sql | wc -l` bilan teng bo'lsin,
+`/api/version` bugungi vaqtni ko'rsatsin, **tg-listen ham qayta qurilsin**.
+
+Hammasi «Suhbatlar → AI sotuvchi → Huquqlar» sahifasida. **Tayyor matnlar o'chiq chiqadi**, AI avvalgidek yozadi.
+
+- **Tayyor matnlar.** Mashina narxi, avia narxi, Xitoydagi manzil va «avto yoki avia?» savoli 6 tilda yozilgan. Siz o'qib
+  tasdiqlaysiz, keyin yoqasiz. Shundan keyin raqam va manzilni AI emas, tizim qo'yadi. Tasdiqlanmagan tildagi javob sizga
+  karta bo'lib keladi.
+- **«Avto yoki avia?»** Mijoz manzil so'rasa va qaysi yo'l bilan yuborishini aytmagan bo'lsa, AI avval shuni so'raydi.
+- **Asossiz gap.** «Yukingiz keldi», «pulingiz tushdi» deb AI o'zidan yozsa, javob sizni kutadi.
+- **⛔ Narxlarni to'xtatish.** Bitta tugma: AI hech bir narxni o'zi yubormaydi, oddiy suhbat davom etadi. Tayyor
+  matnlar o'chiq bo'lsa ham ishlaydi.
+- **Tungi tekshiruv.** Har tong kechagi narx, manzil va holatlar saqlangan matn bilan solishtiriladi. Tayyor matnlar yoqilgan
+  bo'lsa ishlaydi.
+- **O'zi pastga tushadi.** 7 kunda 2 ta xato bo'lsa, o'sha ish «So'rab» holatiga o'tadi. Manzil va yuk holatida 1 ta xato
+  yetadi. Sizga xabar keladi, «Qaytarish» tugmasi bilan qaytarasiz. Bu ham tayyor matnlar yoqilganda ishlaydi.
+
+Eski qoidalarning hammasi joyida. Ularni olib tashlash serverdagi imtihon, 14 kun va 200 ta javobdan keyin.
+
 ## 2026-12-23 — AI sotuvchi bilmagan savolini kerakli xodimdan so'raydi (3a)
 
 So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil»; 8 ta savolga javobingiz: «Sen aytgandek
