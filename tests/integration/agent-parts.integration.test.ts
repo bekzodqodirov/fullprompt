@@ -709,6 +709,22 @@ describe('the facts a part’s send is decided from', () => {
   });
 });
 
+describe('a block and the fact it quotes', () => {
+  it('only a part that QUOTES a fact can lose one: a read-back and the code’s question are sent', async () => {
+    const { userId, account } = await makeManager('ref');
+    const goneFor = async (ref: Record<string, unknown> | null) => {
+      const turn = await rawTurn({ manager: userId, parts: [{ status: 'agent', kind: 'block' }] });
+      await db.execute(sql`UPDATE agent_outbox SET block_ref = ${ref ? JSON.stringify(ref) : null}::jsonb WHERE id = ${turn.ids[0]!}::uuid`);
+      return (await sendFactsFor(await rowOf(turn.ids[0]!), new Date(), ctx(account.id))).factGone;
+    };
+    expect(await goneFor({ readback: randomUUID() })).toBe(false);
+    expect(await goneFor({ ask: randomUUID() })).toBe(false);
+    expect(await goneFor(null)).toBe(false);
+    // The control: a quoted fact that is not in the book is gone.
+    expect(await goneFor({ factId: randomUUID(), md5: 'x' })).toBe(true);
+  });
+});
+
 describe('a turn read as one reply — SQL and TypeScript agree', () => {
   const STATUSES: readonly OutboxStatus[] = ['agent', 'sending', 'sent', 'failed', 'cancelled', 'unknown', 'expired', 'parked'];
 

@@ -23,7 +23,7 @@ vi.mock('@/modules/platform/telegram/bot', async (original) => ({
 }));
 
 import { db } from '@/modules/platform/db/client';
-import { agentActionRights, agentActs, agentCodeOpens, clients, clientTransactions, deals, dealStages, kbFacts, leads, leadStages, notifications, users, expectedArrivals, receipts, warehouses as warehousesTable } from '@/modules/platform/db/schema';
+import { agentActionRights, agentActs, agentCodeOpens, clients, clientTransactions, deals, dealStages, kbFacts, leads, leadStages, notifications, users, expectedArrivals, receipts, tgMessages, warehouses as warehousesTable } from '@/modules/platform/db/schema';
 import { buttonsFor } from '@/modules/platform/telegram/staff-bot';
 import { ACT_LOST_MS, settleLostActs } from '@/modules/wms/agent/acts';
 import { agentPress } from '@/modules/wms/agent/bot-door';
@@ -376,6 +376,9 @@ describe('«✖ Bekor qilish» — a code opened by mistake (stage 5 P2)', () =>
     const who = await chatIdentity(s.ids.seat, s.peer);
     expect(who).toMatchObject({ clientId: null, codes: [], cargoAllowed: false });
     expect((await kt('kw', row.id)).toast).toContain('allaqachon');
+    // A line stored late still names the dead card (a listener holding yesterday's rule in memory): it serves nobody.
+    await db.update(tgMessages).set({ clientId: client.id }).where(and(eq(tgMessages.managerUserId, s.ids.seat), eq(tgMessages.peerId, s.peer)));
+    expect(await chatIdentity(s.ids.seat, s.peer)).toMatchObject({ clientId: null, codes: [], cargoAllowed: false });
   }, 240_000);
 
   it('after it left: one line says not to use it, and two presses at once write it once', async () => {
@@ -495,6 +498,40 @@ describe('a code that opened: the cargo it promises, and the one that never come
     expect(await mine()).toMatchObject({ cancelReason: 'idle', cancelTold: false });
     await s.passes(plus(s.now, 5 * MIN), { dense: 5 });
     expect(s.sent.length).toBe(had);
+  }, 240_000);
+
+  it('a prixod confirmed while the cancel is on its way wins: the code stays', async () => {
+    const { act } = await decides();
+    await taps(`ag:o:${act!.id}`);
+    const row = await opened();
+    const [yw] = await db.select({ id: warehousesTable.id }).from(warehousesTable).where(eq(warehousesTable.code, 'YW'));
+    let receiptId = '';
+    let press: ReturnType<typeof kt> | undefined;
+    try {
+      await db.transaction(async (tx) => {
+        await tx.execute(sql`SELECT 1 FROM clients WHERE id = ${row.clientId}::uuid FOR SHARE`);
+        press = kt('kt', row.id);
+        await vi.waitFor(
+          async () => {
+            const [w] = await db.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM pg_stat_activity
+              WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%FROM clients%FOR UPDATE%'`);
+            expect(w!.n).toBeGreaterThan(0);
+          },
+          { timeout: 20_000, interval: 50 },
+        );
+        const [receipt] = await tx
+          .insert(receipts)
+          .values({ clientId: row.clientId, warehouseId: yw!.id, status: 'confirmed', receivedAt: new Date(), receivedBy: s.ids.boss, createdBy: s.ids.boss } as never)
+          .returning({ id: receipts.id });
+        receiptId = receipt!.id;
+      });
+      expect((await press!).toast).toContain('yuk yoki to‘lov');
+      expect((await opened()).cancelledAt).toBeNull();
+      expect((await clientOf())!.active).toBe(true);
+    } finally {
+      await press?.catch(() => undefined);
+      if (receiptId) await db.delete(receipts).where(eq(receipts.id, receiptId));
+    }
   }, 240_000);
 
   it('a prixod on the code: neither cancelled nor offered', async () => {
