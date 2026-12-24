@@ -931,8 +931,8 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     // one any reply takes. The model's run reads the persona's name once, like the lessons — and the flight's days
     // (stage 1a P7), which the head, the avia tool and the memory then all say alike.
     const knows = system ? null : await knownNow({ config, facts, lessons: taught.lessons, priceArmed: act.priceArmed });
-    const loop = system || !knows
-      ? systemLoop(ctx, system!)
+    const loop = system
+      ? systemLoop(ctx, system)
       : await runLoop({
           ctx,
           config,
@@ -946,9 +946,9 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
           calcPricing,
           calcRequestId: null,
           lessons: taught.lessons,
-          persona: knows.persona,
-          aviaDays: knows.aviaDays,
-          turnParts: knows.turnParts,
+          persona: knows!.persona,
+          aviaDays: knows!.aviaDays,
+          turnParts: knows!.turnParts,
           ask,
           openCode: ask !== null && (await positionOf('open_code')) !== 'odam',
           waiting: await waitingReplyWords(ctx),
