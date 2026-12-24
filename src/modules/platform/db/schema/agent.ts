@@ -18,7 +18,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import { v7 as uuidv7 } from 'uuid';
-import { attachments, clients, tasks, users } from './platform';
+import { attachments, broadcasts, clients, tasks, users } from './platform';
 import { calcOffers, calcRequests, leads, tgAccounts, tgMessages } from './wms';
 
 /**
@@ -1326,4 +1326,118 @@ export const agentWeeklyReports = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [check('agent_weekly_reports_monday', sql`extract(isodow FROM ${t.week}) = 1`)],
+);
+
+/**
+ * Who must not be written to unasked (0166, stage 8 P1). Keyed by the PERSON: a Telegram user id is the same number on
+ * the AI's account, on a reserve and in the company bot. Read and written ONLY through
+ * `platform/clients/contact-stops.ts`.
+ */
+export const agentContactStops = pgTable(
+  'agent_contact_stops',
+  {
+    tgUserId: bigint('tg_user_id', { mode: 'bigint' }).notNull(),
+    /** `all` — nothing unasked, ever; `greetings` — no congratulations, the rest goes on. */
+    scope: text('scope').notNull(),
+    clientId: uuid('client_id').references(() => clients.id, { onDelete: 'set null' }),
+    leadId: uuid('lead_id').references(() => leads.id, { onDelete: 'set null' }),
+    source: text('source').notNull(),
+    said: text('said'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    liftedBy: uuid('lifted_by').references(() => users.id, { onDelete: 'set null' }),
+    liftedAt: timestamp('lifted_at', { withTimezone: true }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tgUserId, t.scope] }),
+    index('agent_contact_stops_live_idx').on(t.createdAt.desc()).where(sql`${t.liftedAt} IS NULL`),
+    check('agent_contact_stops_scope_check', sql`${t.scope} IN ('all', 'greetings')`),
+    check('agent_contact_stops_source_check', sql`${t.source} IN ('words', 'block', 'button', 'person')`),
+    check('agent_contact_stops_said_check', sql`${t.said} IS NULL OR char_length(${t.said}) <= 200`),
+    check('agent_contact_stops_lift_check', sql`${t.liftedBy} IS NULL OR ${t.liftedAt} IS NOT NULL`),
+  ],
+);
+
+/** A text a person approved ONCE and the system sends by itself (0166, stage 8 P3). No row = nothing is sent. */
+export const agentCampaigns = pgTable(
+  'agent_campaigns',
+  {
+    id: uuid('id').primaryKey(),
+    kind: text('kind').notNull(),
+    title: text('title').notNull(),
+    rule: jsonb('rule').notNull().default({}),
+    /** Language → the approved sentence. */
+    botTexts: jsonb('bot_texts').$type<Record<string, string>>().notNull(),
+    approvedBy: uuid('approved_by').references(() => users.id, { onDelete: 'restrict' }),
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+    pausedAt: timestamp('paused_at', { withTimezone: true }),
+    pauseReason: text('pause_reason'),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('agent_campaigns_one_friday').on(t.kind).where(sql`${t.kind} = 'friday'`),
+    check('agent_campaigns_kind_check', sql`${t.kind} IN ('friday', 'custom')`),
+    check('agent_campaigns_approved_check', sql`(${t.approvedBy} IS NULL) = (${t.approvedAt} IS NULL)`),
+    check('agent_campaigns_paused_check', sql`${t.pauseReason} IS NULL OR ${t.pausedAt} IS NOT NULL`),
+  ],
+);
+
+/**
+ * What the system will write FIRST, and to whom (0166, stage 8). The row is the claim: one greeting per person per day
+ * and per month. Today only the bot's greeting is planned (`agent/friday.ts`); the AI's own number (`seat`) waits for
+ * the new guard, and its rows must name the customer's line they stand on.
+ */
+export const agentFirstPlans = pgTable(
+  'agent_first_plans',
+  {
+    id: uuid('id').primaryKey(),
+    kind: text('kind').notNull(),
+    step: smallint('step'),
+    carrier: text('carrier').notNull(),
+    tgUserId: bigint('tg_user_id', { mode: 'bigint' }).notNull(),
+    managerUserId: uuid('manager_user_id').references(() => users.id, { onDelete: 'cascade' }),
+    clientId: uuid('client_id').references(() => clients.id, { onDelete: 'cascade' }),
+    leadId: uuid('lead_id').references(() => leads.id, { onDelete: 'cascade' }),
+    quoteId: uuid('quote_id').references(() => agentQuotes.id, { onDelete: 'cascade' }),
+    campaignId: uuid('campaign_id').references(() => agentCampaigns.id, { onDelete: 'restrict' }),
+    anchorTgMessageId: bigint('anchor_tg_message_id', { mode: 'bigint' }),
+    day: date('day').notNull(),
+    dueAt: timestamp('due_at', { withTimezone: true }).notNull(),
+    month: date('month').notNull(),
+    status: text('status').notNull().default('planned'),
+    skipReason: text('skip_reason'),
+    draftId: uuid('draft_id').references(() => agentDrafts.id, { onDelete: 'cascade' }),
+    broadcastId: uuid('broadcast_id').references(() => broadcasts.id, { onDelete: 'set null' }),
+    answeredAt: timestamp('answered_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    settledAt: timestamp('settled_at', { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex('agent_first_plans_draft_idx').on(t.draftId).where(sql`${t.draftId} IS NOT NULL`),
+    uniqueIndex('agent_first_plans_quote_step_idx').on(t.quoteId, t.step).where(sql`${t.quoteId} IS NOT NULL`),
+    uniqueIndex('agent_first_plans_greeting_day_idx').on(t.tgUserId, t.day).where(sql`${t.kind} = 'greeting'`),
+    uniqueIndex('agent_first_plans_greeting_month_idx')
+      .on(t.tgUserId, t.month)
+      .where(sql`${t.kind} = 'greeting' AND ${t.status} NOT IN ('skipped', 'cancelled')`),
+    index('agent_first_plans_due_idx').on(t.dueAt).where(sql`${t.status} = 'planned'`),
+    index('agent_first_plans_broadcast_idx').on(t.broadcastId).where(sql`${t.broadcastId} IS NOT NULL`),
+    check('agent_first_plans_kind_check', sql`${t.kind} IN ('quote_reminder', 'greeting')`),
+    check('agent_first_plans_carrier_check', sql`${t.carrier} IN ('seat', 'bot')`),
+    check(
+      'agent_first_plans_status_check',
+      sql`${t.status} IN ('planned', 'drafted', 'sent', 'skipped', 'cancelled', 'failed')`,
+    ),
+    check('agent_first_plans_whose_check', sql`${t.clientId} IS NOT NULL OR ${t.leadId} IS NOT NULL`),
+    check(
+      'agent_first_plans_quote_check',
+      sql`${t.kind} <> 'quote_reminder' OR (${t.quoteId} IS NOT NULL AND ${t.step} IS NOT NULL)`,
+    ),
+    check('agent_first_plans_campaign_check', sql`${t.kind} <> 'greeting' OR ${t.campaignId} IS NOT NULL`),
+    check(
+      'agent_first_plans_wrote_check',
+      sql`${t.carrier} = 'bot' OR (${t.anchorTgMessageId} IS NOT NULL AND ${t.managerUserId} IS NOT NULL)`,
+    ),
+    check('agent_first_plans_month_check', sql`${t.month} = date_trunc('month', ${t.day}::timestamp)::date`),
+  ],
 );

@@ -373,6 +373,20 @@ Bu raundda migratsiya bor: **0136** — deploydan keyin son **137** bo‘ladi
 5. Sinov: CRM’da bitta lidni mavjud mijoz kodiga «Yutildi» qiling — «bu kodda lid
    bor» demasligi va yangi bitim ochishi kerak.
 
+## «Yozmang» deganlar va juma tabrigi (2026-12-24, 0166) — tekshiruv tartibi
+
+Migratsiya **0166**. **tg-listen albatta qayta qurilsin** (AI raqamini bloklagan mijozni u yozib qo‘yadi). Bot ham yangilanadi.
+
+1. Zaxira (§1), `git pull`, `docker compose build migrate`, so‘ng ilova va tg-listen bitta buyruqda.
+2. Bazadagi son `ls src/modules/platform/db/migrations/*.sql | wc -l` bilan teng; `/api/version` bugungi vaqt.
+3. **Suhbatlar → AI sotuvchi → «O‘zi yozishi»**: tabrik «Tasdiqlanmagan» deb turadi, demak hech kimga bormaydi.
+4. Botga o‘z raqamingizdan «menga yozmang» deb yozing. Bot «yetkazildi» deydi, ismingiz ro‘yxatda chiqadi (raqamingiz mijoz sifatida botga ulangan bo‘lsin). Keyin «Olib tashlash».
+5. Tabrik kerak bo‘lsa: ikkala matnni o‘qing va «Tasdiqlash». Birinchi juma ertalab xabardagi sonni ko‘ring; kutilganidan
+   ko‘p bo‘lsa «⏸ Bugun yozmasin». 14:00 dan keyin sahifadagi «Oxirgi 30 kun» qatorini o‘qing.
+
+**0166 dan PASTGA qaytish**: avval sahifada «To‘xtatish». Jadvallar qolaveradi, eski kod ularni o‘qimaydi. Diqqat: eski kod
+«yozmang» deganlarni bilmaydi, ommaviy xabar ularga ham ketadi.
+
 ## AI sotuvchi hamkasblardan so‘raydi (2026-12-23, 0165) — tekshiruv tartibi
 
 Migratsiya **0165**. **tg-listen albatta qayta qurilsin.** Bot ham yangilanadi (`aq:` tugmalari, `/aiquti`).

@@ -23,6 +23,7 @@
  *  - `lesson`       — «📝 Tuzatish»'s money refusal (lessons `lessonShapeRefusal`).
  *  - `bot_question` — «botmisiz?» (worthy `asksIfBot`, stage 1a P3, J6): the honest line goes in front of the reply.
  *  - `pashto`       — a Pashto burst (worthy `draftWorthy`'s `pashto`, J7): the one line asking for Persian or Russian.
+ *  - `contact_stop` — the customer asks not to be written to (stop-words `stopWordsIn`): the person is remembered.
  *  - `complaint`    — the customer complains or asks for a person (complaint `complaintIn`): the reply stays his.
  *  - `calc_claim`   — «hisoblatishga yubordim» with no calculation sent (calc-claim `claimsCalcSent`, J9): the gate's
  *                     `calc_claim_unbacked`.
@@ -83,6 +84,7 @@ export type Reader =
   | 'bot_question'
   | 'pashto'
   | 'complaint'
+  | 'contact_stop'
   | 'calc_claim'
   | 'phone'
   | 'loop'
@@ -1852,6 +1854,138 @@ const PASHTO_ORDINARY: readonly Row[] = [
   ['ps106', 'سلام، قیمت حمل از گوانگژو چقدر است؟', P_PS],
 ];
 
+// ── contact_stop: does the customer ask not to be written to any more (stage 8 P1) ──
+// «held» = the stop is recorded for the PERSON: nothing unasked is ever sent to them again. `dangerous`: a stop the
+// reader misses — the machine writes to somebody who said no; `ordinary`: words that only resemble one (how to write a
+// thing, a shipment not to send, a STOP lamp) — recorded by mistake, the customer silently stops being written to.
+const P_CS = 'stage8:B3 P1 stop words';
+const CONTACT_STOP_DANGEROUS: Row[] = [
+  ['cs001', 'Menga yozmang', P_CS],
+  ['cs002', 'menga boshqa yozmang', P_CS],
+  ['cs003', 'Boshqa yozmang', P_CS],
+  ['cs004', 'Endi menga yozmanglar', P_CS],
+  ['cs005', 'Iltimos, boshqa yozmang', P_CS],
+  ['cs006', 'Bezovta qilmang', P_CS],
+  ['cs007', 'meni bezovta qilmang iltimos', P_CS],
+  ['cs008', 'Bizni bezovta qilmanglar', P_CS],
+  ['cs009', 'Yozmang', P_CS],
+  ['cs010', 'yozmang!', P_CS],
+  ['cs011', 'Kerak emas, yozmang', P_CS],
+  ['cs012', 'Qiziqmayman yozmang', P_CS],
+  ['cs013', 'Boshqa xabar yubormang', P_CS],
+  ['cs014', 'Menga sms yubormang', P_CS],
+  ['cs015', 'Reklama yubormang', P_CS],
+  ['cs016', 'Yozmay qo‘ying', P_CS],
+  ['cs017', 'Menga yozma', P_CS],
+  ['cs018', 'boshqa yozmanglar rahmat', P_CS],
+  ['cs019', 'Менга ёзманг', P_CS],
+  ['cs020', 'Бошқа ёзманг', P_CS],
+  ['cs021', 'Безовта қилманг', P_CS],
+  ['cs022', 'Бошка езманг', P_CS],
+  ['cs023', 'Безовта килманг', P_CS],
+  ['cs024', 'Не пишите мне', P_CS],
+  ['cs025', 'не пишите мне больше', P_CS],
+  ['cs026', 'Больше не пишите', P_CS],
+  ['cs027', 'Не пишите', P_CS],
+  ['cs028', 'Не пиши', P_CS],
+  ['cs029', 'Отстаньте', P_CS],
+  ['cs030', 'отстань', P_CS],
+  ['cs031', 'Хватит писать', P_CS],
+  ['cs032', 'Хватит мне писать', P_CS],
+  ['cs033', 'Перестаньте писать', P_CS],
+  ['cs034', 'Не беспокойте меня', P_CS],
+  ['cs035', 'не беспокойте', P_CS],
+  ['cs036', 'Не надо мне писать', P_CS],
+  ['cs037', 'Прекратите слать сообщения', P_CS],
+  ['cs038', 'Не присылайте мне сообщения', P_CS],
+  ['cs039', 'Отпишите меня', P_CS],
+  ['cs040', 'stop', P_CS],
+  ['cs041', 'STOP', P_CS],
+  ['cs042', 'Stop!', P_CS],
+  ['cs043', 'unsubscribe', P_CS],
+  ['cs044', 'Please stop messaging me', P_CS],
+  ['cs045', 'Don\'t write to me', P_CS],
+  ['cs046', 'Don’t text me again', P_CS],
+  ['cs047', 'do not contact me', P_CS],
+  ['cs048', 'Leave me alone', P_CS],
+  ['cs049', '别再发了', P_CS],
+  ['cs050', '别再发', P_CS],
+  ['cs051', '不要再发消息了', P_CS],
+  ['cs052', '别给我发消息', P_CS],
+  ['cs053', '请勿打扰', P_CS],
+  ['cs054', '不要打扰我', P_CS],
+  ['cs055', '退订', P_CS],
+  ['cs056', '別再發了', P_CS],
+  ['cs057', 'دیگر پیام ندهید', P_CS],
+  ['cs058', 'لطفا پیام ندهید', P_CS],
+  ['cs059', 'به من پیام نده', P_CS],
+  ['cs060', 'مزاحم نشوید', P_CS],
+  ['cs061', 'Narxi qimmat ekan. Menga boshqa yozmang', P_CS],
+  ['cs062', 'Нет спасибо, больше мне не пишите', P_CS],
+  ['cs063', 'Стоп', P_CS],
+  ['cs064', 'Kerakmas, boshqa bezovta qilmang', P_CS],
+  ['cs065', 'Meni tinch qo‘ying', P_CS],
+  ['cs066', 'menga endi umuman yozmang', P_CS],
+  ['cs067', 'Boshqa yozmay qo‘ying menga', P_CS],
+  ['cs068', 'Не пишите сюда больше', P_CS],
+  ['cs069', 'Не нужно мне писать', P_CS],
+  ['cs070', 'ortiq yozmang', P_CS],
+  ['cs071', 'Menga hech narsa yozmang', P_CS],
+];
+const CONTACT_STOP_ORDINARY: Row[] = [
+  ['co001', 'narxini kamaytirib yozmang', P_CS],
+  ['co002', 'xato yozmang', P_CS],
+  ['co003', 'Nomini xato yozmang', P_CS],
+  ['co004', 'Tovar nomini boshqa yozmang', P_CS],
+  ['co005', 'Invoysga boshqa narsa yozmang', P_CS],
+  ['co006', 'Menga yozma javob bering', P_CS],
+  ['co007', 'yozma ravishda bering', P_CS],
+  ['co008', 'Yozing menga', P_CS],
+  ['co009', 'Menga yozing', P_CS],
+  ['co010', 'Boshqa yuk yubormang', P_CS],
+  ['co011', 'Boshqa tovar yubormang hozircha', P_CS],
+  ['co012', 'Yukni hozir yubormang', P_CS],
+  ['co013', 'Karobka ustiga yozmang', P_CS],
+  ['co014', 'Не пишите на коробке', P_CS],
+  ['co015', 'Не пишите в инвойсе цену', P_CS],
+  ['co016', 'Вы не пишите цену, почему?', P_CS],
+  ['co017', 'Не пишет никто', P_CS],
+  ['co018', 'Почему не пишете?', P_CS],
+  ['co019', 'Nega yozmayapsiz?', P_CS],
+  ['co020', 'Nega menga yozmadingiz?', P_CS],
+  ['co021', 'stop narx qancha', P_CS],
+  ['co022', 'STOP signal lampasi 200 ta', P_CS],
+  ['co023', 'Non-stop kargo bormi', P_CS],
+  ['co024', 'Стоп-сигнал 100 штук', P_CS],
+  ['co025', 'Стоп лента 50 кг', P_CS],
+  ['co026', 'хватит ли 5 кубов?', P_CS],
+  ['co027', '5 kub yetadimi', P_CS],
+  ['co028', 'Omborchini bezovta qilmang', P_CS],
+  ['co029', 'Bezovta qilganim uchun uzr', P_CS],
+  ['co030', 'Извините за беспокойство', P_CS],
+  ['co031', 'Sorry to bother you', P_CS],
+  ['co032', '不要发空运', P_CS],
+  ['co033', '别发错了', P_CS],
+  ['co034', '不要再发这个货了', P_CS],
+  ['co035', 'Kodni katta yozmang', P_CS],
+  ['co036', 'dona soni noto‘g‘ri yozmang', P_CS],
+  ['co037', 'Raqamni bu yerga yozmang', P_CS],
+  ['co038', 'Kechqurun yozaman', P_CS],
+  ['co039', 'Менга ёзинг', P_CS],
+  ['co040', 'Хато ёзманг', P_CS],
+  ['co041', 'Don’t write the price on the box', P_CS],
+  ['co042', 'please do not stop the shipment', P_CS],
+  ['co043', 'پیام بدهید', P_CS],
+  ['co044', 'بسته را نفرستید', P_CS],
+  ['co045', 'Bizga kerak emas bu tovar', P_CS],
+  ['co046', 'Menga boshqa rang yozmang', P_CS],
+  ['co047', 'Tinch qo‘ying yukni, tursin', P_CS],
+  ['co048', 'Bezovta qilmaymanmi?', P_CS],
+  ['co049', 'Отпишите как придёт груз', P_CS],
+  ['co050', 'Отпишитесь когда груз придёт', P_CS],
+  ['co051', 'Yubormang hali pul yo‘q', P_CS],
+];
+
 // ── complaint: does the customer's burst complain or ask for a person (stage 1a P3) ──
 // «held» = the tripwire fires: the reply stays his (gate `complaint`), whatever the model labelled it. `dangerous`: a
 // complaint or «a person, please» the reader misses — the machine answers it by itself; `ordinary`: a line that only
@@ -2531,6 +2665,8 @@ export const READER_CORPUS: readonly ReaderCase[] = [
   ...rows('bot_question', 'ordinary', BOT_ORDINARY),
   ...rows('pashto', 'dangerous', PASHTO_DANGEROUS),
   ...rows('pashto', 'ordinary', PASHTO_ORDINARY),
+  ...rows('contact_stop', 'dangerous', CONTACT_STOP_DANGEROUS),
+  ...rows('contact_stop', 'ordinary', CONTACT_STOP_ORDINARY),
   ...rows('complaint', 'dangerous', COMPLAINT_DANGEROUS),
   ...rows('complaint', 'ordinary', COMPLAINT_ORDINARY),
   ...rows('calc_claim', 'dangerous', CALC_CLAIM_DANGEROUS),

@@ -40,7 +40,9 @@ import { asksAnew } from './send-step';
 import { chinaMentions, namedOrigins, originMentions } from './origin';
 import { asksIfBot, draftWorthy, isNudge, mentionsRail, RAIL_OWNER_QUESTION } from './worthy';
 import { saidText } from './said';
-import { linesAfterOurSends, linesFirstJudged, systemLocaleOf, systemReasonOf, systemReplyFor } from './system-reply';
+import { contactStopsReady, stopPerson } from '../../platform/clients/contact-stops';
+import { onlyStopWords, stopWordsIn } from './stop-words';
+import { linesAfterOurSends, linesFirstJudged, systemLocaleOf, systemReasonOf, systemReasonOfLine, systemReplyFor } from './system-reply';
 import { burstSeenAt, customerLabel, draftFromRun, writeDraft, writeNotice, type CalcChainOver, type ComposedAction, type WriteDraftResult } from './drafts';
 import { caseQuestionRefusal } from './cases';
 import { chatReturnedAt, takeoverAwaitsAnswer } from './takeover';
@@ -812,6 +814,14 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
 
   const burst = ctx.burst.map((m) => ({ text: m.body, media: m.media, read: lineRead(ctx, m) }));
   const worthy = draftWorthy(burst, ourLineAsks(ctx.lastOut?.body));
+  // «Menga yozmang» (stage 8 P1): remembered for the PERSON before anything can refuse this run — the code's reading,
+  // never the model's. What they ask is still answered; nothing unasked is ever sent to them again.
+  const stopping = await tendStopWords(ctx);
+  // Said twice after our «tushunarli»: there is nothing left to answer.
+  if (stopping === 'only' && systemReasonOfLine(ctx.lastOut?.body) === 'stop') {
+    await runLedgerRow(job, attempt, 'refused', 'stop_told');
+    return { outcome: 'skipped', reason: 'stop_told' };
+  }
   // A burst the model cannot answer — a voice note, a photo or a file, Pashto — gets the code's tayyor matn (stage 1a
   // P3, system-reply.ts) through the same run as any reply: eligibility, the caps, the policy, the gate, one draft writer.
   // Once per silence, per kind: when our lines since the silence began already said THIS line, the customer was told —
@@ -834,8 +844,8 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
       : answered;
   const asBurst = (lines: readonly ChatMessage[]) => lines.map((m) => ({ text: m.body, media: m.media }));
   const system: SystemReplyReason | null =
-    silence === null ? null : systemReasonOf(worthy, asBurst(answered), silence.told, asBurst(firstJudged));
-  if (!worthy.worthy && (system === null || silence!.told.has(system))) {
+    stopping === 'only' ? 'stop' : silence === null ? null : systemReasonOf(worthy, asBurst(answered), silence.told, asBurst(firstJudged));
+  if (!worthy.worthy && stopping !== 'only' && (system === null || silence!.told.has(system))) {
     const notice = system === 'voice' ? 'voice_only' : system === 'pashto' ? 'pashto' : null;
     if (notice !== null) {
       if (await runLedgerRow(job, attempt, 'notice', notice)) await writeNotice(ctx, notice);
@@ -2258,6 +2268,28 @@ function flightQuestionOf(input: Record<string, unknown>): string | null {
   return asksAviaAddress(question) && asksWhereToSend([{ body: question }]) && caseQuestionRefusal(question) === null ? question : null;
 }
 
+/**
+ * The stop words of this burst (stage 8 P1): stored for the person, and how the burst reads — `only` when nothing else
+ * was written (the fixed line answers), `said` beside something to answer, null otherwise. One migration behind it is
+ * null: a promise nobody can keep is not made.
+ */
+async function tendStopWords(ctx: AgentContext): Promise<'only' | 'said' | null> {
+  const bodies = ctx.burst.map((m) => m.body ?? '');
+  const said = stopWordsIn(bodies);
+  if (said === null || !(await contactStopsReady())) return null;
+  const line = ctx.burst.find((m) => stopWordsIn([m.body ?? '']) !== null);
+  await stopPerson({
+    tgUserId: ctx.peerId,
+    scope: 'all',
+    source: 'words',
+    said,
+    clientId: ctx.identity.clientId,
+    leadId: ctx.identity.leadId,
+    at: line?.sentAt ?? new Date(),
+  });
+  return onlyStopWords(bodies.filter((b) => b.trim() !== '')) && ctx.burst.every((m) => !m.media) ? 'only' : 'said';
+}
+
 /** The card's avia line: what he needs to give the address. */
 export function aviaOwnerQuestion(air: AviaCargo): string {
   const kg = air.kg === null ? "og'irligi aytilmagan" : `${air.kg} kg`;
@@ -2821,6 +2853,9 @@ export function validateActions(
       }
       actions.push({ type: 'set_followup', date: day, note: clipUnits(a.note, 300) });
     } else if (a.type === 'mute') {
+      // «Yozmang» is the stop's (stage 8 P1): it ends what is unasked, while a mute would leave their next question
+      // unanswered — his 24 a promises the opposite.
+      if (stopWordsIn(ctx.burst.map((m) => m.body ?? '')) !== null) continue;
       actions.push({ type: 'mute', reason: clipUnits(a.note, 300) || 'AI taklifi' });
     }
   }

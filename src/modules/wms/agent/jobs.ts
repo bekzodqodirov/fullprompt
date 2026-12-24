@@ -37,6 +37,7 @@ import {
   JOB_AGENT_REVIEW,
   JOB_AGENT_SAMPLE,
   JOB_AGENT_SWEEP,
+  JOB_AGENT_FRIDAY,
   JOB_AGENT_WEEKLY,
   REDRAFT_ATTEMPT_BASE,
   type AgentAfterSentJob,
@@ -295,6 +296,17 @@ export async function registerAgentWorkers(boss: PgBoss): Promise<void> {
       await sendWeeklyReport();
     } catch (err) {
       logger.error({ err }, '[agent] weekly report failed');
+    }
+  });
+  // Stage 8 P3: 08:00-17:50 Tashkent on Fridays; the tick itself knows what is due (friday-rules.ts).
+  await boss.createQueue(JOB_AGENT_FRIDAY);
+  await boss.schedule(JOB_AGENT_FRIDAY, '*/10 3-12 * * 5');
+  await boss.work(JOB_AGENT_FRIDAY, async () => {
+    try {
+      const { runFriday } = await import('./friday');
+      await runFriday();
+    } catch (err) {
+      logger.error({ err }, '[agent] Friday greeting failed');
     }
   });
   // Stage 5 P5: 09:20 Tashkent = 04:20 UTC.

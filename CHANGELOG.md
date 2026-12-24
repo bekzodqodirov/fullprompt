@@ -1,5 +1,25 @@
 # CHANGELOG
 
+## 2026-12-24 — «Yozmang» degan mijozga yozilmaydi, juma tabrigi botdan (8-bosqich, birinchi qismi)
+
+So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil».
+
+**Migratsiya 0166.** Deploydan keyin bazadagi son `ls src/modules/platform/db/migrations/*.sql | wc -l` bilan teng bo'lsin,
+`/api/version` bugungi vaqtni ko'rsatsin, **tg-listen ham qayta qurilsin**.
+
+- **«Yozmang» degan mijoz eslab qolinadi.** AI raqamiga yoki botga «menga yozmang», «reklama yubormang» desa yoki AI
+  raqamini bloklasa, unga boshqa hech narsa o'zimiz boshlab yozmaymiz: tabrik ham, ommaviy xabar ham. O'zi savol yozsa
+  javob oladi, yuki haqidagi xabarlar ham boraveradi.
+- **Juma tabrigi botdan boradi**: juma kuni soat 14:00 dan keyin, har bir mijozga oyiga bir marta, o'zbekcha yoki ruscha.
+  Tagida «🔕 Tabrik kerak emas» tugmasi bor.
+- **Matnni siz tasdiqlaysiz.** Tasdiqlanmaguncha hech kimga hech narsa bormaydi. Matn o'zgarsa, qayta tasdiqlanadi. Raqam va
+  havola yozib bo'lmaydi.
+- **Juma ertalabki xabarda** nechta mijozga borishi yoziladi va «⏸ Bugun yozmasin» tugmasi turadi.
+- **Tabrikdan keyin bir necha mijoz botni bloklasa**, tabrik o'zi to'xtaydi va sizga xabar keladi.
+- **Yangi sahifa**: Suhbatlar → AI sotuvchi → «O'zi yozishi». Tabrik matni va «yozmang» deganlar ro'yxati shu yerda.
+
+**Hali qurilmadi**: AI o'z raqamidan narxni eslatishi va tabriklashi. Ular yangi qo'riqchining ikkinchi qismini kutadi.
+
 ## 2026-12-23 — AI sotuvchi bilmagan savolini kerakli xodimdan so'raydi (3a)
 
 So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil»; 8 ta savolga javobingiz: «Sen aytgandek

@@ -959,7 +959,7 @@ export function renderDraftCardFull(
 /** A tayyor matn's card line (system-reply `systemCardLine`) — «ketdi» once its outbox row is sent. */
 function systemLines(p: Partial<DraftPolicyJson>, o: OutboxRow | null): string[] {
   const reason = p.system;
-  if (reason !== 'voice' && reason !== 'media' && reason !== 'pashto') return [];
+  if (reason !== 'voice' && reason !== 'media' && reason !== 'pashto' && reason !== 'stop') return [];
   return [systemCardLine(reason, o?.status === 'sent', systemGlossUz(reason))];
 }
 

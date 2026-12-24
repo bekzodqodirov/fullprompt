@@ -310,8 +310,10 @@ turadi), tinglovchi uni oladi va yuboradi. Yuborilgach oddiy xabarga aylanadi.
 
 ## Nima qilinmadi — ataylab
 
-- **Ommaviy tarqatma** — yo'q va bo'lmaydi. Bir xil matnni ko'p odamga yuborish
-  akkauntni bloklatadigan uchinchi sabab.
-- **Avtomatik javob** — hech qanday robot mijozga o'zi yozmaydi.
+- **Ommaviy tarqatma shaxsiy akkauntdan** — yo'q va bo'lmaydi. Bir xil matnni ko'p odamga yuborish akkauntni
+  bloklatadigan uchinchi sabab. Ommaviy xabar va juma tabrigi faqat **bot**dan boradi, tasdiqlangan matn bilan, va
+  «yozmang» degan mijozga bormaydi (DECISIONS #2041-#2046).
+- **Avtomatik javob** — bu bo'lim yozilganda yo'q edi. Hozir faqat AI sotuvchi raqamida bor va siz yoqqan huquqlar
+  doirasida ishlaydi (`docs/AI-SOTUVCHI.md`). Sotuvchilarning o'z akkauntidan hech qanday robot yozmaydi.
 - **Albom** — bitta xabarga bitta fayl. Har bir fayl shaxsiy akkauntda
   alohida limit o'rni.

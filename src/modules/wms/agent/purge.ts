@@ -4,6 +4,8 @@ import {
   agentActionUses,
   agentActs,
   agentAutoChats,
+  agentContactStops,
+  agentFirstPlans,
   agentAutoVerdicts,
   agentCalcLinks,
   agentCases,
@@ -35,6 +37,7 @@ import { buttonsFor } from '../../platform/telegram/staff-bot';
 import {
   agentAutoReady,
   agentEngineReady,
+  agentFirstReady,
   agentGuardReady,
   agentInboxReady,
   agentQuotesReady,
@@ -82,6 +85,9 @@ export const PURGED_TABLES = [
   'agent_reviews',
   'agent_guard_shadow',
   'agent_action_uses',
+  // Stage 8 (0166): what the machine meant to write first. `agent_contact_stops` is NOT here on purpose: «yozmang» must
+  // outlive the chat, or the machine writes to them again — only their quoted words are blanked below.
+  'agent_first_plans',
 ] as const;
 
 /** What a purged chat's card says instead of what it quoted. */
@@ -212,6 +218,7 @@ export async function purgeAgentChat(managerUserId: string, peerId: bigint): Pro
   const quotesReady = await agentQuotesReady();
   const sensesReady = await agentSensesReady();
   const guardReady = await agentGuardReady();
+  const firstReady = await agentFirstReady();
   const out = await db.transaction(async (tx) => {
     const drafts = await tx
       .select({ id: agentDrafts.id })
@@ -307,6 +314,10 @@ export async function purgeAgentChat(managerUserId: string, peerId: bigint): Pro
     if (sensesReady) {
       await tx.delete(agentReadbacks).where(and(eq(agentReadbacks.managerUserId, managerUserId), eq(agentReadbacks.peerId, peerId)));
       await tx.delete(agentReadings).where(and(eq(agentReadings.managerUserId, managerUserId), eq(agentReadings.peerId, peerId)));
+    }
+    if (firstReady) {
+      await tx.delete(agentFirstPlans).where(and(eq(agentFirstPlans.managerUserId, managerUserId), eq(agentFirstPlans.tgUserId, peerId)));
+      await tx.update(agentContactStops).set({ said: null }).where(eq(agentContactStops.tgUserId, peerId));
     }
     if (ids.length > 0) await tx.delete(agentDrafts).where(inArray(agentDrafts.id, ids));
     await tx.delete(agentRuns).where(and(eq(agentRuns.managerUserId, managerUserId), eq(agentRuns.peerId, peerId)));

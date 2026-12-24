@@ -86,6 +86,7 @@ function facts(over: Partial<MorningFacts> = {}): MorningFacts {
     openQuestions: 0,
     openedCodes: 0,
     cases: null,
+    greetings: null,
     ...over,
   };
 }

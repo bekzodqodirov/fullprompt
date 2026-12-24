@@ -1,9 +1,10 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { db } from '../db/client';
+import { db, type Tx } from '../db/client';
 import { attachments, broadcastRecipients, broadcasts } from '../db/schema';
 import { writeAudit, type AuditContext } from '../audit/service';
 import { withoutLabelCount } from '../text/label-count';
+import { contactStopsReady, stoppedSql } from '../clients/contact-stops';
 import { sellerlessChatSql } from '../clients/sellerless';
 
 /**
@@ -48,6 +49,8 @@ export const audienceSchema = z.object({
    * J13). Optional, so an audience stored before it reads as «not asked».
    */
   noManager: z.boolean().optional(),
+  /** «Juma tabrigi» (stage 8 P3): the list was made by the greeting's planner, and the message carries «🔕». */
+  greeting: z.boolean().optional(),
 });
 export type Audience = z.infer<typeof audienceSchema>;
 
@@ -64,7 +67,16 @@ export interface AudienceChat {
  * client with several linked chats reaches each; a chat with several clients
  * is kept once, under its oldest code (round 67b's tie-break).
  */
-export async function audienceChats(audience: Audience): Promise<AudienceChat[]> {
+export function audienceChats(audience: Audience): Promise<AudienceChat[]> {
+  return chatsOf(audience, 'reached');
+}
+
+/** How many chats of this audience are left out because the person asked not to be written to. */
+export async function audienceStopped(audience: Audience): Promise<number> {
+  return (await chatsOf(audience, 'stopped')).length;
+}
+
+async function chatsOf(audience: Audience, only: 'reached' | 'stopped'): Promise<AudienceChat[]> {
   const lower = (list: string[]) => list.map((v) => v.toLocaleLowerCase('ru'));
   const where = [
     sql`ctl.status = 'linked'`,
@@ -109,6 +121,11 @@ export async function audienceChats(audience: Audience): Promise<AudienceChat[]>
                          OR ${tarkibLineMatchSql(sql`l`, goods)}))
     )`);
   }
+  // Whoever said «yozmang» or blocked us is written to by nobody unasked (stage 8 P1); 🔕 is about the greetings alone.
+  if (await contactStopsReady()) {
+    const stopped = stoppedSql(sql`ctl.telegram_chat_id`, 'any');
+    where.push(only === 'stopped' ? stopped : sql`NOT ${stopped}`);
+  } else if (only === 'stopped') return [];
   const rows = await db.execute<{ chat_id: string; client_id: string; client_code: string; name: string }>(sql`
     SELECT DISTINCT ON (ctl.telegram_chat_id)
            ctl.telegram_chat_id::text AS chat_id, c.id AS client_id, c.client_code, c.name
@@ -154,27 +171,37 @@ export async function createBroadcast(
   const existing = await db.query.broadcasts.findFirst({ where: eq(broadcasts.id, input.id) });
   if (existing) throw new BroadcastError('exists');
 
-  await db.transaction(async (tx) => {
-    await tx.insert(broadcasts).values({
-      id: input.id,
-      body,
-      audience: input.audience,
-      createdBy: ctx.actorId!,
-      total: chats.length,
-    });
-    for (let i = 0; i < chats.length; i += 500) {
-      await tx.insert(broadcastRecipients).values(
-        chats.slice(i, i + 500).map((c) => ({ broadcastId: input.id, chatId: c.chatId, clientId: c.clientId })),
-      );
-    }
-    await writeAudit(tx, ctx, {
-      entityType: 'broadcast',
-      entityId: input.id,
-      action: 'create',
-      after: { recipients: chats.length, files: files.length, audience: input.audience },
-    });
-  });
+  await db.transaction((tx) =>
+    insertBroadcastInTx(tx, { id: input.id, body, audience: input.audience, recipients: chats, files: files.length }, ctx),
+  );
   return { id: input.id, total: chats.length };
+}
+
+/** The one writer of a broadcast and its frozen list: the screen's (above) and the greeting's (`agent/friday.ts`). */
+export async function insertBroadcastInTx(
+  tx: Tx,
+  input: { id: string; body: string; audience: Audience; recipients: readonly { chatId: bigint; clientId: string }[]; files: number },
+  ctx: AuditContext,
+): Promise<void> {
+  const { recipients } = input;
+  await tx.insert(broadcasts).values({
+    id: input.id,
+    body: input.body,
+    audience: input.audience,
+    createdBy: ctx.actorId!,
+    total: recipients.length,
+  });
+  for (let i = 0; i < recipients.length; i += 500) {
+    await tx.insert(broadcastRecipients).values(
+      recipients.slice(i, i + 500).map((c) => ({ broadcastId: input.id, chatId: c.chatId, clientId: c.clientId })),
+    );
+  }
+  await writeAudit(tx, ctx, {
+    entityType: 'broadcast',
+    entityId: input.id,
+    action: 'create',
+    after: { recipients: recipients.length, files: input.files, audience: input.audience },
+  });
 }
 
 /** The newest broadcasts with their running counts, for the screen. */
@@ -185,6 +212,9 @@ export async function recentBroadcasts(limit = 20) {
     .orderBy(sql`${broadcasts.createdAt} DESC`)
     .limit(limit);
 }
+
+/** `broadcast_recipients.error` of a chat that asked not to be written to. */
+export const STOPPED = 'stopped';
 
 /**
  * Claim the next few chats of a broadcast — the drain's own shape (0082): one

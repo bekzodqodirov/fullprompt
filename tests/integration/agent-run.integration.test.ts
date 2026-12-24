@@ -215,6 +215,49 @@ afterAll(async () => {
   await db.update(users).set({ active: false }).where(inArray(users.id, [ownerId, otherId]));
 });
 
+describe('«yozmang» (stage 8 P1)', () => {
+  const stopOf = async () =>
+    (await db.execute<{ scope: string; source: string; said: string; client_id: string; lifted: boolean }>(
+      sql`SELECT scope, source, said, client_id, lifted_at IS NOT NULL AS lifted FROM agent_contact_stops WHERE tg_user_id = ${PEER}::bigint`,
+    ))[0];
+  const clearStop = () => db.execute(sql`DELETE FROM agent_contact_stops WHERE tg_user_id = ${PEER}::bigint`);
+  beforeEach(clearStop);
+  afterAll(clearStop);
+  const silent = scripted([compose('Bu matn yozilmasligi kerak.')]);
+
+  it('alone → remembered, and the code’s own line answers with no model call; again → nothing more to say', async () => {
+    const first = await handleInbound(job(await inbound('Menga boshqa yozmang')), { callModel: silent });
+    expect(first).toMatchObject({ outcome: 'draft' });
+    expect(silent.requests).toHaveLength(0);
+    expect(await stopOf()).toMatchObject({ scope: 'all', source: 'words', client_id: clientId, lifted: false });
+    const draft = await liveDraft();
+    const line = 'Tushunarli, bezovta qilmayman. Savolingiz bo‘lsa, o‘zingiz yozing — javob beraman.';
+    expect(draft?.proposedBody).toBe(line);
+
+    await clearChat();
+    await inbound('Menga boshqa yozmang', 90_000);
+    await outbound(line);
+    const again = await handleInbound(job(await inbound('yozmang', 5_000)), { callModel: silent });
+    expect(again).toMatchObject({ outcome: 'skipped', reason: 'stop_told' });
+    expect(silent.requests).toHaveLength(0);
+  });
+
+  it('beside a question → remembered, and the question is still answered by the model', async () => {
+    const model = scripted([compose('Assalomu alaykum! Ha, mebel ham olib kelamiz.')]);
+    const anchor = await inbound('Menga reklama yozmang. Mebel ham olib kelasizmi?');
+    const out = await handleInbound(job(anchor), { callModel: model });
+    expect(out).toMatchObject({ outcome: 'draft' });
+    expect(model.requests.length).toBeGreaterThan(0);
+    expect(await stopOf()).toMatchObject({ scope: 'all', source: 'words' });
+  });
+
+  it('an ordinary line remembers nothing', async () => {
+    const model = scripted([compose('Assalomu alaykum! Qanday yuk?')]);
+    await handleInbound(job(await inbound('Assalomu alaykum, yozib yuboring manzilni')), { callModel: model });
+    expect(await stopOf()).toBeUndefined();
+  });
+});
+
 describe('a run drafts a reply and posts its card', () => {
   it('a yo’lkira question → the website figure → a draft with a ✅ that carries the digest', async () => {
     const anchor = await inbound("Assalomu alaykum, Yiwudan Toshkentga 5 kub 1000 kg yuk bor, yo'lkira qancha bo'ladi?");
