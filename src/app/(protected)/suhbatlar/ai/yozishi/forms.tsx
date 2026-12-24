@@ -18,7 +18,7 @@ export function GreetingForm(props: { texts: FridayTexts; running: boolean; mayA
     <label className="block">
       <span className="label">{t(`yozishi.text.${lang}`)}</span>
       <textarea
-        className="input h-28 text-base"
+        className="input h-28 py-2 text-base"
         value={value}
         onChange={(e) => set(e.target.value)}
         disabled={!props.mayApprove || pending}
