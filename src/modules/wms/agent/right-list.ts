@@ -124,7 +124,8 @@ export const LOCKED_RIGHTS = {
   tell_rail_price: { position: 'odam', group: 'money', lock: 'fixed' },
   /** A truck priced from Horgos: the gate's `west_price` keeps every one for a person's press. */
   tell_west_price: { position: 'sorab', group: 'money', lock: 'later' },
-  tell_card_number: { position: 'odam', group: 'money', lock: 'later' },
+  /** Never the AI's own words: a colleague types it and stage 3a carries it letter for letter (`relay_answer`). */
+  tell_card_number: { position: 'odam', group: 'money', lock: 'fixed' },
   give_discount: { position: 'odam', group: 'money', lock: 'later' },
   first_message: { position: 'odam', group: 'acts', lock: 'later' },
 } as const satisfies Record<string, LockedRight>;
@@ -137,7 +138,8 @@ export function rightsOf(facts: RightFacts): RightKey[] {
 }
 
 export interface RightUse {
-  action: RightKey;
+  /** `relay_answer` is an entry of the act registry (acts.ts), not of `RIGHTS`: a reply that carries a colleague's answer uses it. */
+  action: RightKey | 'relay_answer';
   position: ActPosition;
 }
 

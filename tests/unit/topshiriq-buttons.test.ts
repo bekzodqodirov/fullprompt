@@ -190,6 +190,10 @@ describe('the assignee’s buttons, by where the task came from (spec §2, mecha
     expect(flat(buttonsFor('TaskAssigned', p({ origin: 'automation' })))).toEqual(['✅ Bajarildi', '⏰ Muddatni surish']);
   });
 
+  it('a task the AI handed over (stage 3a): 👀 ✅ ⏰, and no 💬 — its author is the AI’s own account', () => {
+    expect(flat(buttonsFor('TaskAssigned', p({ origin: 'agent' })))).toEqual(['👀 Qabul qildim', '✅ Bajarildi', '⏰ Muddatni surish']);
+  });
+
   it('a reminder and an answer carry the same buttons as the assignment', () => {
     for (const type of ['TaskReminder', 'TaskAnswer']) {
       expect(buttonsFor(type, p({ origin: 'hand' }))).toEqual(buttonsFor('TaskAssigned', p({ origin: 'hand' })));
@@ -305,6 +309,8 @@ describe('the assignment’s note (spec §4)', () => {
       expect(assignedNoteLine('sabab', origin), origin).toBe('');
     }
     expect(assignedNoteLine('   ', 'hand')).toBe('');
+    // The AI's own task is the exception (stage 3a): its note is the job itself.
+    expect(assignedNoteLine('+998901234567, zavoddan olib kelish', 'agent')).toBe('\n📝 +998901234567, zavoddan olib kelish');
   });
 
   it('cuts on a word and never through an emoji', () => {
@@ -354,7 +360,7 @@ describe('«📤 Men bergan» (his 5a)', () => {
 
 describe('the calc task’s one link, and who hears a press (telegram-mechanics-8/20)', () => {
   const REQ = '11111111-2222-4333-8444-555555555555';
-  it('a bound calc task links a VED to the JOB’s own screen; a task about nothing to «Mening kunim», about a client to its card', async () => {
+  it('a bound calc task links a VED to the JOB’s own screen; a task about nothing to «Mening kunim», about a client to its card, for whoever may open it', async () => {
     const saved = process.env.APP_URL;
     process.env.APP_URL = 'https://gsrwms.uz';
     const ved = { id: UUID, permissions: new Set(['ved.docs']) };
@@ -367,7 +373,11 @@ describe('the calc task’s one link, and who hears a press (telegram-mechanics-
       expect(await taskLinkFor({ origin: 'hand', boundId: null, entityType: null, entityId: null }, ved)).toBe(
         'https://gsrwms.uz/bugun',
       );
-      expect(await taskLinkFor({ origin: 'hand', boundId: null, entityType: 'client', entityId: UUID }, ved)).toBe(
+      expect(await taskLinkFor({ origin: 'hand', boundId: null, entityType: 'client', entityId: UUID }, ved)).toBeNull();
+      // DELIBERATE EDIT (stage 3a P3, L12): the AI gives tasks about a customer to people the client card refuses — no
+      // link rather than a dead one. Whoever may open the card still gets it.
+      const office = { id: UUID, permissions: new Set(['clients.manage']) };
+      expect(await taskLinkFor({ origin: 'hand', boundId: null, entityType: 'client', entityId: UUID }, office)).toBe(
         `https://gsrwms.uz/admin/clients/${UUID}`,
       );
     } finally {
@@ -378,6 +388,7 @@ describe('the calc task’s one link, and who hears a press (telegram-mechanics-
 
   it('a rule’s author hears no press — they never gave this task', () => {
     expect(authorHearsPresses('automation')).toBe(false);
+    expect(authorHearsPresses('agent')).toBe(false);
     for (const origin of ['hand', null, 'calc', 'calc_return', 'promise']) {
       expect(authorHearsPresses(origin), String(origin)).toBe(true);
     }

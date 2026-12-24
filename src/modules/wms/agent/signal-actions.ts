@@ -1,16 +1,21 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { getTranslations } from 'next-intl/server';
 import { isUuidShaped } from '@/modules/platform/audit/fields';
 import { requestMeta } from '@/modules/platform/auth/session';
 import { isServerBehind } from '@/modules/platform/db/errors';
 import { logger } from '@/modules/platform/logger';
 import { getActor, type Actor } from '@/modules/platform/rbac/authorize';
 import { mayRunAgent, readAgentConfig } from './config';
-import { DesignationError, setDesignations } from './designations';
+import { AGENT_TOPICS, DesignationError, setDesignations } from './designations';
+import { closeComplaint } from './complaint-case';
+import { ackSignal } from './signal-ack';
 import { markSample } from './sample';
+import { sendTestCard, TestCardError } from './test-card';
 import {
   SignalSettingError,
+  setAskSettings,
   setAgentOwnership,
   setBigCargoSettings,
   setEscalateMinutes,
@@ -159,6 +164,51 @@ export async function agentHoldingAction(on: boolean): Promise<AgentActionResult
   return tuned(({ actor, ctx }) => setHoldingOn(actor, on === true, ctx));
 }
 
+/** «Savollar kimga boradi» (stage 3a) — the mode, the cap and the clocks in one save. */
+export async function agentAskSettingsAction(values: {
+  routing: string;
+  openCap: string;
+  complaintRemind: string;
+  takeoverAsk: boolean;
+  sellerPriceDays: string;
+}): Promise<AgentActionResult> {
+  const text = (v: unknown) => (typeof v === 'string' ? v : '');
+  return run(async ({ actor, ctx }) => {
+    try {
+      await setAskSettings(
+      actor,
+      {
+        routing: text(values?.routing),
+        openCap: text(values?.openCap),
+        complaintRemind: text(values?.complaintRemind),
+        takeoverAsk: values?.takeoverAsk === true,
+        sellerPriceDays: text(values?.sellerPriceDays),
+      },
+      ctx,
+      );
+    } catch (err) {
+      if (!(err instanceof SignalSettingError)) throw err;
+      if (err.topics.length === 0) return { ok: false, error: err.code };
+      // The refusal names the topics, so he knows which people to look at without counting the blocks below.
+      const t = await getTranslations('agentAi');
+      return { ok: false, error: err.code, name: err.topics.map((x) => t(AGENT_TOPICS[x].label as 'topic.supervisor')).join(', ') };
+    }
+  });
+}
+
+/** «Sinov kartasi» — one harmless card to one chosen person (`test-card.ts` asks who may send it and to whom). */
+export async function agentTestCardAction(topic: string, userId: string): Promise<AgentActionResult> {
+  return run(async ({ actor, ctx }) => {
+    try {
+      const sent = await sendTestCard(actor, typeof topic === 'string' ? topic : '', typeof userId === 'string' ? userId : '', ctx);
+      return { ok: true, name: sent.name };
+    } catch (err) {
+      if (err instanceof TestCardError) return { ok: false, error: err.code };
+      throw err;
+    }
+  });
+}
+
 /** The file-reading switch and its daily limits (stage 2a) — every field's type is the browser's word, so each is checked. */
 export async function agentReadSettingsAction(input: { on: boolean; day: string; heavy: string; chat: string; tier: string }): Promise<AgentActionResult> {
   const text = (raw: unknown) => (typeof raw === 'string' ? raw : '');
@@ -169,6 +219,26 @@ export async function agentReadSettingsAction(input: { on: boolean; day: string;
       ctx,
     ),
   );
+}
+
+/** «✅ Shikoyat yopildi» on the page — the bot's `cx` (complaint-case). */
+export async function agentComplaintCloseAction(caseId: string): Promise<AgentActionResult> {
+  if (typeof caseId !== 'string' || !isUuidShaped(caseId)) return { ok: false, error: 'not_found' };
+  return run(async ({ actor }) => {
+    const r = await closeComplaint(actor.id, caseId, new Date());
+    if (r.ok) return;
+    return { ok: false, error: r.code === 'closed' ? 'case_over' : r.code === 'not_allowed' ? 'complaint_not_allowed' : r.code };
+  });
+}
+
+/** «✅ Tekshirdim» on the page — the bot's `ak`: a person the signal was sent to, and nobody else. */
+export async function agentSignalAckAction(signalId: string): Promise<AgentActionResult> {
+  if (typeof signalId !== 'string' || !isUuidShaped(signalId)) return { ok: false, error: 'not_found' };
+  return run(async ({ actor }) => {
+    const r = await ackSignal(actor.id, signalId);
+    if (r === 'not_yours') return { ok: false, error: 'signal_not_yours' };
+    if (r === 'not_ready') return { ok: false, error: 'not_ready' };
+  });
 }
 
 /** 👍 / 👎 on a sampled reply — 👎 is the card's own 👎 too (the service). */

@@ -1071,7 +1071,8 @@ export const tasks = pgTable(
     /**
      * Where the task came from (0124): 'hand' (the web form, the staff bot),
      * 'calc' (a calculation job), 'calc_return' (the VED's hand-back),
-     * 'promise' (a payment promise's call), 'automation' (a rule). NULL = made
+     * 'promise' (a payment promise's call), 'automation' (a rule), 'agent' (the
+     * AI seller asked a person for a call-back or a pickup, 3a). NULL = made
      * before 0124 and read as given by hand. Never taken from a form post — a
      * forged 'calc' would strip a hand task of its buttons.
      */

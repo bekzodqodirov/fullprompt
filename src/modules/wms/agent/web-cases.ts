@@ -7,6 +7,7 @@ import { openCodeCardText } from './act-card';
 import { caseCardText, caseNextFor, readCaseFacts, type CaseCardInput } from './case-card';
 import { personNames } from './card-reader';
 import type { CaseStatus } from './cases';
+import { lastFourOfCards } from './colleague';
 import { agentEngineReady } from './config';
 import { MASKED_PRICE, maskMoney } from './numbers';
 import { CLAIM_KIND_WORDS, NEXT_STEP_WORDS, storedClaims } from './record-text';
@@ -42,6 +43,8 @@ export interface WebCaseRecord {
 
 export interface WebCase {
   id: string;
+  /** The stored kind — «AI qutisi» files it by this. */
+  kind: string;
   holderName: string;
   status: CaseStatus;
   askedAt: Date;
@@ -55,6 +58,8 @@ export interface WebCase {
   answerable: boolean;
   /** The reader may take the chat («🙋»): a speaker of its account, the case still waiting. */
   takeable: boolean;
+  /** «✅ Shikoyat yopildi»: an open complaint, by a speaker of its account. */
+  closable: boolean;
   record: WebCaseRecord | null;
 }
 
@@ -109,6 +114,7 @@ export async function webCases(viewer: WebViewer): Promise<{ cases: WebCase[]; t
     const rec = recordOf.get(`${facts.managerUserId}:${c.peerId}`);
     return {
       id: c.id,
+      kind: c.kind,
       holderName: holder,
       status: facts.status,
       askedAt: c.askedAt,
@@ -126,11 +132,12 @@ export async function webCases(viewer: WebViewer): Promise<{ cases: WebCase[]; t
             quotes: facts.quotes,
             link: null,
           }),
-      answer: c.status === 'answered' && c.answer ? (sight === 'none' ? maskMoney(c.answer, MASKED_PRICE) : c.answer) : null,
+      answer: c.status === 'answered' && c.answer ? lastFourOfCards(sight === 'none' ? maskMoney(c.answer, MASKED_PRICE) : c.answer) : null,
       answeredBy: c.answeredBy ? (names.get(c.answeredBy.toLowerCase()) ?? null) : null,
       chatHref: chatHrefOf({ clientId: facts.clientId, leadId: facts.leadId }),
       answerable: may && facts.status === 'open' && c.kind === 'question',
       takeable: may && (facts.status === 'open' || facts.status === 'answered'),
+      closable: may && c.kind === 'complaint' && facts.status === 'open',
       record: rec
         ? {
             goal: rec.goal,

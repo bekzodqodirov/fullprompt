@@ -9,12 +9,13 @@ import { quietHour } from '../../platform/telegram/send';
 import { canLogInSql } from '../../platform/users/login';
 import { officialPeerSql } from '../crm/chat-rules';
 import { claimCaseReminders } from './cases';
-import { agentEngineReady, agentRunning, agentSensesReady, agentTablesReady, readAgentConfig } from './config';
+import { agentEngineReady, agentInboxReady, agentRunning, agentSensesReady, agentTablesReady, readAgentConfig } from './config';
 import { HAND_MS, handOf, handRanOut } from './hand';
 import { AGENT_LIMITS } from './limits';
 import { READ_LIMITS } from './read-limits';
 import { anchorMaxAgeMsSqlText } from './anchor-clock';
 import { ANSWER_RUN_STALE_MS } from './owner-answer';
+import { caseRoutedSql } from './routes';
 import { maySpeakForSeat } from './speakers';
 import type { DraftPolicyJson } from './types';
 import {
@@ -192,19 +193,28 @@ export async function registerAgentWorkers(boss: PgBoss): Promise<void> {
   await boss.createQueue(JOB_AGENT_EVENT);
   await boss.work<AgentEventJob>(JOB_AGENT_EVENT, async (jobs) => {
     const { handleCaseAnswer } = await import('./case-answer-job');
+    const { handleCaseClosed, handleCaseRoute } = await import('./case-route-job');
     const { handleReadingWake } = await import('./run');
     for (const job of jobs) {
       try {
-        if (job.data.kind === 'reading') {
-          const out = await handleReadingWake(job.data);
-          logger.info({ peer: job.data.peerId, anchor: job.data.anchorTgMessageId, ...out }, '[agent] reading wake');
+        const data = job.data;
+        if (data.kind === 'reading') {
+          const out = await handleReadingWake(data);
+          logger.info({ peer: data.peerId, anchor: data.anchorTgMessageId, ...out }, '[agent] reading wake');
           continue;
         }
-        if (job.data.kind !== 'case_answer') continue;
-        const out = await handleCaseAnswer(job.data);
-        logger.info({ peer: job.data.peerId, caseId: job.data.caseId, ...(out ?? { outcome: 'none' }) }, '[agent] case answer');
+        // A kind this build does not know (a job queued by a newer one, before a rollback) is left, not guessed at.
+        const out =
+          data.kind === 'case_answer'
+            ? await handleCaseAnswer(data)
+            : data.kind === 'case_route'
+              ? await handleCaseRoute(data)
+              : data.kind === 'case_closed'
+                ? await handleCaseClosed(data)
+                : null;
+        logger.info({ kind: data.kind, peer: data.peerId, caseId: data.caseId, ...(out ?? { outcome: 'none' }) }, '[agent] case event');
       } catch (err) {
-        logger.error({ err }, '[agent] case answer job failed');
+        logger.error({ err, kind: job.data.kind }, '[agent] case event job failed');
       }
     }
   });
@@ -367,6 +377,7 @@ export async function remindOwnerQuestions(now: Date): Promise<number> {
        ${climbs ? sql`AND manager_user_id <> ${climbs.seat}::uuid` : sql``}
     RETURNING manager_user_id::text, peer_id::text, (extract(epoch FROM created_at) * 1000)::float8 AS created_ms`);
   const engine = await agentEngineReady();
+  const inbox = engine && (await agentInboxReady());
   const cases = engine ? await claimCaseReminders(new Date(cutoff), climbs?.seat ?? null) : [];
   if (claimed.length === 0 && cases.length === 0) return 0;
   // The pair's card (stage 1b P3, `seat-cards.ts`): a count and no figure, one text for every reader.
@@ -387,7 +398,8 @@ export async function remindOwnerQuestions(now: Date): Promise<number> {
               ${engine
                 ? sql`+ (SELECT count(*) FROM agent_cases
                           WHERE manager_user_id = ${managerUserId}::uuid AND status = 'open' AND carded_at IS NOT NULL
-                            AND asked_at < ${cutoff}::timestamptz)`
+                            AND asked_at < ${cutoff}::timestamptz
+                            ${inbox ? sql`AND ${caseRoutedSql} IS NOT TRUE` : sql``})`
                 : sql``})::int AS n`);
     await notifySeatCard({
       managerUserId,
@@ -614,7 +626,48 @@ export async function agentSweep(
   } catch (err) {
     logger.error({ err }, '[agent] case escalation failed');
   }
+  // …and the questions that went to colleagues (stage 3a, case-route-job.ts), by their own two clocks: a card whose
+  // reader's working hour has come, and the climb to the head and the deputy together. Each in its own catch.
+  try {
+    const { deliverDueRoutes } = await import('./case-route-job');
+    await deliverDueRoutes(now);
+  } catch (err) {
+    logger.error({ err }, '[agent] due questions not delivered');
+  }
+  try {
+    const { climbWaitingRoutes } = await import('./case-route-job');
+    escalated += await climbWaitingRoutes(now);
+  } catch (err) {
+    logger.error({ err }, '[agent] waiting questions not climbed');
+  }
   const reminded = await remindOwnerQuestions(now);
+
+  // 2a'. The chats people took with 🙋 (stage 3a, takeover.ts): a question ten working minutes old lets the AI go on —
+  //      before a new one is asked, and before 3b counts who waits. Each in its own catch.
+  try {
+    const { askTakeovers, resumeUnanswered } = await import('./takeover');
+    await resumeUnanswered(now);
+    await askTakeovers(now);
+  } catch (err) {
+    logger.error({ err }, '[agent] take-overs not asked');
+  }
+
+  // 2a''. The complaints nobody closed ring again, by working time (stage 3a P5, complaint-case.ts).
+  try {
+    const { remindComplaints } = await import('./complaint-case');
+    await remindComplaints(now);
+  } catch (err) {
+    logger.error({ err }, '[agent] complaints not reminded');
+  }
+
+  // 2a'''. The hand-overs a crash or an empty desk left half done — no task, a task nobody told of, a sentence not
+  //        said, a task ended by a door that could not settle its case (stage 3a P3, handover.ts).
+  try {
+    const { repairHandovers } = await import('./handover');
+    await repairHandovers(now);
+  } catch (err) {
+    logger.error({ err }, '[agent] hand-overs not repaired');
+  }
 
   // 2c. «✍️ Savolga javob» (spec SPEC-P1-v2 §2.2), handed back when nothing will come of it: a press he forgot (the
   //     wait ran out with no answer), or an answer whose worker died with it (a deploy, a kill — never drafted,

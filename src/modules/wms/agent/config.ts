@@ -316,6 +316,53 @@ export function __pretendAgentEngineBehind(): void {
   engineReady = false;
 }
 
+let inboxReady = false;
+let inboxBehind = false;
+
+const inboxSql = () => sql`
+  SELECT to_regclass('public.agent_case_routes') IS NOT NULL
+     AND to_regclass('public.agent_takeovers') IS NOT NULL
+     AND to_regclass('public.agent_signal_acks') IS NOT NULL AS ok`;
+
+/**
+ * Does stage 3a's migration (`agent_inbox`) exist — the routes, the take-over ledger, the signals' «checked»
+ * (docs/ai-toliq/qurish/STAGE-3A.md §3.1)? Cached TRUE only, chained after 0159's. Behind: every question goes to the
+ * «rahbar va o'rinbosar» pair as in 1b, `hand_over` is not offered, a take-over writes no ledger row.
+ */
+export async function agentInboxReady(): Promise<boolean> {
+  if (inboxBehind) return false;
+  if (inboxReady) return true;
+  if (!(await agentEngineReady())) return false;
+  try {
+    return await agentInboxReadyOn(db);
+  } catch (err) {
+    logger.warn({ err }, '[agent] agent_inbox not checked');
+    return false;
+  }
+}
+
+/** The same answer on the CALLER's handle — inside a transaction a pooled probe is #714's freeze. */
+export async function agentInboxReadyOn(handle: Db | Tx): Promise<boolean> {
+  if (inboxBehind) return false;
+  if (inboxReady) return true;
+  if (!(await agentEngineReadyOn(handle))) return false;
+  const rows = await handle.execute<{ ok: boolean }>(inboxSql());
+  inboxReady = [...rows][0]?.ok === true;
+  return inboxReady;
+}
+
+/** Tests: forget the cached answer (and any pretence below). */
+export function __forgetAgentInboxReady(): void {
+  inboxReady = false;
+  inboxBehind = false;
+}
+
+/** Tests: a server one migration behind — the probe answers «no» until forgotten. */
+export function __pretendAgentInboxBehind(): void {
+  inboxBehind = true;
+  inboxReady = false;
+}
+
 let quotesReady = false;
 let quotesBehind = false;
 

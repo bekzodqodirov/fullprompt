@@ -47,6 +47,11 @@ export const GATE_SIDE = {
   answer_stale: 'data',
   complaint: 'data',
   right_asks: 'circumstance',
+  // A colleague's answer (stage 3a): his own choice to see it first says nothing about the words; whose cargo it is
+  // about and what it carries for the pair are facts.
+  colleague_relay: 'circumstance',
+  colleague_unproven: 'data',
+  colleague_for_pair: 'data',
   // A price from Horgos waits for a person whatever its words are (stage 4 P1).
   west_price: 'data',
   status_unbacked: 'data',

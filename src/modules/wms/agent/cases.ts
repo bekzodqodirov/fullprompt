@@ -1,13 +1,15 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { and, asc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, not, or, sql } from 'drizzle-orm';
 import { db, type Db, type Tx } from '../../platform/db/client';
 import { violatedUnique } from '../../platform/db/errors';
 import { agentCases, agentConversations, agentDrafts } from '../../platform/db/schema';
-import { agentEngineReadyOn } from './config';
+import { agentEngineReadyOn, agentInboxReady } from './config';
 import { isAgentTopic, type AgentTopic } from './designations';
 import { statesMoney } from './lesson-money';
 import { CANCELLED_BY_HOLDER, OUTBOX_TOLD, OUTBOX_UNSETTLED, OUTBOX_WAITING, partKindSql } from './outbox-parts';
 import { personWroteSql } from './person-wrote';
+import { answeredByColleague, caseRoutedSql, climbRoutes, closeRoutes, openRoutesOf, reopenRoutes, routeHoldersOf } from './routes';
+import { seatSpeakers } from './speakers';
 import { OUTBOX_GOING } from './today';
 
 /**
@@ -16,12 +18,12 @@ import { OUTBOX_GOING } from './today';
  * later stage opens its cases through this file (3a's complaint and hand-over, stage 2's second «noto‘g‘ri»), so the
  * rules of a case — one open per key per chat, no money in the question, the engine's probe first — are stated once.
  *
- * The kinds the code may WRITE: 1b writes `question`, 1c's act ledger `act`. The database admits two more —
- * `complaint` and `handover`, RESERVED for 3a — and they are absent here on purpose: `openCase` refuses them, and
- * `tests/unit/agent-engine-reserved.test.ts` holds this list against 0159's CHECK (the difference must be exactly the
- * reserved pair), so the stage that takes one moves it here and off the test's list in the same change.
+ * The kinds the code may WRITE: 1b writes `question`, 1c's act ledger `act`, and stage 3a took the two 0159 had
+ * reserved for it — `complaint` (P5) and `handover` (P3). `tests/unit/agent-engine-reserved.test.ts` holds this list
+ * against the database's CHECK. Only a `question` is answered by words that go to the customer (`storeCaseAnswer`) and
+ * settled by a person's own line (`closeCasesPersonAnswered`): the other three end by their own doors.
  */
-export const CASE_KINDS = ['question', 'act'] as const;
+export const CASE_KINDS = ['question', 'act', 'complaint', 'handover'] as const;
 export type CaseKind = (typeof CASE_KINDS)[number];
 
 /**
@@ -82,6 +84,9 @@ export function foldQuestion(question: string): string {
  * deviation from the plan's «run id + folded question» (recorded in its «As built» and in DECISIONS): keyed by the
  * run, a burst answered twice would put the same question in front of him twice.
  */
+/** A chat has ONE complaint open at a time, whatever words it came in (P5 opens by the same key). */
+export const COMPLAINT_DEDUPE_KEY = 'complaint';
+
 export function questionDedupeKey(question: string): string {
   return `q:${createHash('md5').update(foldQuestion(question)).digest('hex')}`;
 }
@@ -176,6 +181,8 @@ export const caseLineToldSql = sql<boolean>`EXISTS (
    WHERE o.manager_user_id = ${agentCases}.manager_user_id AND o.peer_id = ${agentCases}.peer_id
      AND o.answers_tg_message_id >= ${agentCases}.anchor_tg_message_id
      AND ${partKindSql(sql.raw('o'))} = 'holding'
+     -- «Raqamingizni berdim» (3a P3) is about the call, not about what he asked.
+     AND NOT EXISTS (SELECT 1 FROM agent_drafts s WHERE s.id = o.draft_id AND s.policy ->> 'line' = 'handover')
      AND o.status IN (${sql.join(OUTBOX_TOLD.map((s) => sql`${s}`), sql`, `)}))`;
 
 /** The customer line the case's own holding row still WAITS to answer — text (a bigint), null when none waits. */
@@ -320,6 +327,28 @@ export async function claimCaseEscalation(tx: Tx, caseId: string, now: Date): Pr
 }
 
 /**
+ * The same second call for a case that goes by ROUTES (stage 3a, judged P1-1): the head and the deputy together, once.
+ * It asks no card first — a question whose people could not be reached at all climbs before anybody was carded — and
+ * stamps the case's card if nobody had, so no other select reads it as «its run died».
+ */
+export async function claimRoutedEscalation(tx: Tx, caseId: string, now: Date): Promise<boolean> {
+  const rows = await tx
+    .update(agentCases)
+    .set({ escalatedAt: now, cardedAt: sql`coalesce(${agentCases.cardedAt}, ${now.toISOString()}::timestamptz)` })
+    .where(and(eq(agentCases.id, caseId), isNull(agentCases.escalatedAt), eq(agentCases.status, 'open')))
+    .returning({ id: agentCases.id });
+  return rows.length > 0;
+}
+
+/**
+ * Why no holding line was written, kept on a case whose card has not gone yet: by routes the card may be tomorrow
+ * morning's, and it must still say that the customer was told nothing.
+ */
+export async function noteToldRefusal(caseId: string, refusal: string): Promise<void> {
+  await db.update(agentCases).set({ toldRefusal: refusal }).where(and(eq(agentCases.id, caseId), eq(agentCases.status, 'open')));
+}
+
+/**
  * The half-hour reminder's claim over CASES (his 14, beside the drafts' own in jobs `remindOwnerQuestions`): every
  * open, carded case asked before `cutoff` and not yet called again — on every account but the one whose cards climb
  * (`exceptManager`: the seat, which the deputy's copy calls instead). One statement, so two sweeps at once claim each
@@ -332,6 +361,8 @@ export async function claimCaseReminders(
   cutoff: Date,
   exceptManager: string | null,
 ): Promise<{ managerUserId: string; peerId: bigint; askedAt: Date }[]> {
+  // A case that went to its topic's people has its own climb (case-route-job.ts), and this claim is that climb's column.
+  const inbox = await agentInboxReady();
   return db
     .update(agentCases)
     .set({ escalatedAt: sql`now()` })
@@ -344,10 +375,13 @@ export async function claimCaseReminders(
           .where(
             and(
               eq(agentCases.status, 'open'),
+              // A complaint calls by its own clock (`claimComplaintReminder`, stage 3a P5).
+              ne(agentCases.kind, 'complaint'),
               isNull(agentCases.escalatedAt),
               sql`${agentCases.cardedAt} IS NOT NULL`,
               lt(agentCases.askedAt, cutoff),
               exceptManager === null ? undefined : ne(agentCases.managerUserId, exceptManager),
+              inbox ? not(caseRoutedSql) : undefined,
             ),
           )
           .orderBy(asc(agentCases.id))
@@ -390,6 +424,9 @@ export async function readCase(caseId: string, handle: Db | Tx = db): Promise<ty
  * Null when the case is no longer open (the other of the pair answered a moment earlier, 🙋 closed it, the week ran
  * out) — or when the text cannot be stored; the caller refuses those in words first (`storeCaseAnswer`). No
  * `carded_at` is asked: an answer is an answer wherever he typed it.
+ *
+ * The places other people held in the case close with it (0165, `closeRoutes`) — in this transaction, or the inbox would
+ * go on asking three people a question the fourth has answered.
  */
 export async function answerCase(
   caseId: string,
@@ -398,12 +435,20 @@ export async function answerCase(
 ): Promise<{ managerUserId: string; peerId: bigint; question: string } | null> {
   const text = answer.text.trim();
   if (text.length === 0 || [...text].length > CASE_ANSWER_MAX) return null;
-  const [row] = await handle
-    .update(agentCases)
-    .set({ status: 'answered', answeredAt: answer.now, answeredBy: answer.by, answer: text, answerMessageId: answer.token })
-    .where(and(eq(agentCases.id, caseId), eq(agentCases.status, 'open')))
-    .returning({ managerUserId: agentCases.managerUserId, peerId: agentCases.peerId, question: agentCases.question });
-  return row ?? null;
+  return handle.transaction(async (tx) => {
+    const [row] = await tx
+      .update(agentCases)
+      .set({ status: 'answered', answeredAt: answer.now, answeredBy: answer.by, answer: text, answerMessageId: answer.token })
+      .where(
+        // A complaint is closed, never answered: its decision is the pair's own note (`saveComplaintDecisionInTx`), and
+        // an `answered` row is what the relay writes to the customer from.
+        and(eq(agentCases.id, caseId), eq(agentCases.status, 'open'), notInArray(agentCases.kind, ['complaint', 'handover'])),
+      )
+      .returning({ managerUserId: agentCases.managerUserId, peerId: agentCases.peerId, question: agentCases.question });
+    if (!row) return null;
+    await closeRoutes([caseId], answer.now, { answeredBy: answer.by }, tx);
+    return row;
+  });
 }
 
 /**
@@ -708,7 +753,8 @@ export async function closeRelayedCase(caseId: string, token: bigint, now: Date)
   return rows.length > 0;
 }
 
-export type ReopenOutcome = 'reopened' | 'superseded' | 'gone';
+/** `handed`: a colleague's answer that could not go — the question is the PAIR's now, whoever it was put to first. */
+export type ReopenOutcome = 'reopened' | 'handed' | 'superseded' | 'gone';
 
 /**
  * An answer no reply could be written from goes back to him: `answered` → `open`, the answer cleared (an open case
@@ -717,17 +763,35 @@ export type ReopenOutcome = 'reopened' | 'superseded' | 'gone';
  * open case per question in a chat, so a run that asked the same while this one was answered has already opened the
  * next case: the reopen then breaks `agent_cases_open_unique`, and this case ends `cancelled` — the open one carries
  * the question (`superseded`). Pool only: that 23505 must not abort a caller's transaction.
+ *
+ * By routes (stage 3a, judged P2-2) an open case without an open place is one nobody is asked — the sweep's climb skips a
+ * case that climbed already. So a COLLEAGUE's answer does not go back to him, who cannot see why it failed: his place
+ * stays closed and the head and the deputy hold the question from here (`handed`, with the climb claimed). A pair's own
+ * answer opens the places it closed, and the pair's where none of them opened.
  */
 export async function reopenAnsweredCase(caseId: string, answerMessageId: bigint, now: Date): Promise<ReopenOutcome> {
   const pinned = () =>
     and(eq(agentCases.id, caseId), eq(agentCases.status, 'answered'), eq(agentCases.answerMessageId, answerMessageId));
+  // Read on the pool BEFORE the transaction; the pin says that the answer judged here is the one taken back.
+  const back = await handBackOf(caseId);
   try {
-    const rows = await db
-      .update(agentCases)
-      .set({ status: 'open', answeredAt: null, answeredBy: null, answer: null, answerMessageId: null, relayedDraftId: null })
-      .where(pinned())
-      .returning({ id: agentCases.id });
-    return rows.length > 0 ? 'reopened' : 'gone';
+    return await db.transaction(async (tx) => {
+      const rows = await tx
+        .update(agentCases)
+        .set({ status: 'open', answeredAt: null, answeredBy: null, answer: null, answerMessageId: null, relayedDraftId: null })
+        .where(pinned())
+        .returning({ id: agentCases.id });
+      if (rows.length === 0) return 'gone';
+      // The people the answer sent away are asked again (0165). A superseded case keeps them closed: the newer one has its own.
+      if (back === null) return 'reopened';
+      if (!back.colleague) {
+        await reopenRoutes(caseId, tx);
+        if ((await openRoutesOf(caseId, tx)).length > 0) return 'reopened';
+      }
+      await climbRoutes(caseId, back.pair, now, tx, { called: false });
+      await claimRoutedEscalation(tx, caseId, now);
+      return back.colleague ? 'handed' : 'reopened';
+    });
   } catch (err) {
     if (violatedUnique(err) !== 'agent_cases_open_unique') throw err;
     const rows = await db
@@ -737,6 +801,20 @@ export async function reopenAnsweredCase(caseId: string, answerMessageId: bigint
       .returning({ id: agentCases.id });
     return rows.length > 0 ? 'superseded' : 'gone';
   }
+}
+
+/** Who takes the question back — null for a case that never went by routes (1b's, whose pair holds its card already). */
+async function handBackOf(caseId: string): Promise<{ colleague: boolean; pair: string[] } | null> {
+  const holders = await routeHoldersOf(caseId, db);
+  if (holders.length === 0) return null;
+  const [row] = await db.select({ by: agentCases.answeredBy, managerUserId: agentCases.managerUserId }).from(agentCases).where(eq(agentCases.id, caseId));
+  if (!row) return null;
+  const s = await seatSpeakers(row.managerUserId);
+  const named = [s.supervisor, s.deputy].filter((x): x is string => x !== null);
+  return {
+    colleague: await answeredByColleague(caseId, row.by, [s.account, s.supervisor, s.deputy], db),
+    pair: named.length > 0 ? named : [s.account],
+  };
 }
 
 /**
@@ -778,39 +856,43 @@ export async function expireAnsweredCase(caseId: string, answerMessageId: bigint
 /**
  * The week (§4.2, «up to a week»): an OPEN case asked before `cutoff` ends `expired` — nobody answered, so the reply it
  * waited for never comes, and the sweep tells the supervisor to write himself. Counted from the asking, whatever the
- * customer said since: a week is the case's own life. One statement — two sweeps at once expire each case once; it
+ * customer said since: a week is the case's own life. A QUESTION alone (stage 3a, P5-1): a complaint waits for the pair however
+ * long it takes, and the other kinds end by their own doors. One statement — two sweeps at once expire each case once; it
  * returns what it expired, for the card and the notice.
  */
 export async function expireUnansweredCases(
   cutoff: Date,
   now: Date,
 ): Promise<{ id: string; kind: string; managerUserId: string; peerId: bigint; question: string; escalatedAt: Date | null }[]> {
-  const expired = await db
-    .update(agentCases)
-    .set({ status: 'expired', closedAt: now })
-    // Locked in `lockCases`' order; one somebody is writing to this second is next minute's.
-    .where(
-      inArray(
-        agentCases.id,
-        db
-          .select({ id: agentCases.id })
-          .from(agentCases)
-          .where(and(eq(agentCases.status, 'open'), lt(agentCases.askedAt, cutoff)))
-          .orderBy(asc(agentCases.id))
-          .for('update', { skipLocked: true }),
-      ),
-    )
-    .returning({
-      id: agentCases.id,
-      kind: agentCases.kind,
-      managerUserId: agentCases.managerUserId,
-      peerId: agentCases.peerId,
-      question: agentCases.question,
-      // The notice goes where the card went: a case that climbed is the deputy's to hear about too.
-      escalatedAt: agentCases.escalatedAt,
-    });
-  await cancelActsOfCases(db, expired.map((c) => c.id), 'expired');
-  return expired;
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .update(agentCases)
+      .set({ status: 'expired', closedAt: now })
+      // Locked in `lockCases`' order; one somebody is writing to this second is next minute's.
+      .where(
+        inArray(
+          agentCases.id,
+          tx
+            .select({ id: agentCases.id })
+            .from(agentCases)
+            .where(and(eq(agentCases.status, 'open'), inArray(agentCases.kind, ['question', 'act']), lt(agentCases.askedAt, cutoff)))
+            .orderBy(asc(agentCases.id))
+            .for('update', { skipLocked: true }),
+        ),
+      )
+      .returning({
+        id: agentCases.id,
+        kind: agentCases.kind,
+        managerUserId: agentCases.managerUserId,
+        peerId: agentCases.peerId,
+        question: agentCases.question,
+        // The notice goes where the card went: a case that climbed is the deputy's to hear about too.
+        escalatedAt: agentCases.escalatedAt,
+      });
+    await closeRoutes(rows.map((r) => r.id), now, null, tx);
+    await cancelActsOfCases(tx, rows.map((r) => r.id), 'expired');
+    return rows;
+  });
 }
 
 /**
@@ -884,6 +966,9 @@ export type ClosedCase = { id: string; was: 'open' | 'answered' | 'relayed' };
  * (`reopenAnsweredCase`) slip through open in a chat a person had taken (review DATA-4). The audit wants the status it
  * was closed FROM, which is the one read. The probe asks the caller's handle (a missing table would abort its transaction) — one migration
  * behind there is no case to close.
+ *
+ * What the take ends is what the AI asked FOR ITSELF — its questions, and 1c's `act`s (stage 3a, P5-1). A complaint is
+ * not answered by somebody taking the chat: it stands, and calls the pair, until they press «✅ Yopildi».
  */
 export async function closeCasesOfTakenChat(
   tx: Tx,
@@ -898,6 +983,7 @@ export async function closeCasesOfTakenChat(
       and(
         eq(agentCases.managerUserId, chat.managerUserId),
         eq(agentCases.peerId, chat.peerId),
+        inArray(agentCases.kind, ['question', 'act']),
         or(inArray(agentCases.status, ['open', 'answered']), RELAY_LOST),
       ),
     )
@@ -908,6 +994,7 @@ export async function closeCasesOfTakenChat(
     .update(agentCases)
     .set({ status: 'closed', closedAt: now })
     .where(inArray(agentCases.id, waiting.map((c) => c.id)));
+  await closeRoutes(waiting.map((c) => c.id), now, null, tx);
   await cancelActsOfCases(tx, waiting.map((c) => c.id), 'taken_over');
   return waiting.map((c) => ({ id: c.id, was: c.was as ClosedCase['was'] }));
 }
@@ -926,29 +1013,33 @@ export async function closeCasesPersonAnswered(
   chat: { managerUserId: string; peerId: bigint } | null,
   now: Date,
 ): Promise<string[]> {
-  const rows = await db
-    .update(agentCases)
-    .set({ status: 'closed', closedAt: now })
-    .where(
-      inArray(
-        agentCases.id,
-        db
-          .select({ id: agentCases.id })
-          .from(agentCases)
-          .where(
-            and(
-              eq(agentCases.status, 'open'),
-              eq(agentCases.kind, 'question'),
-              chat === null ? undefined : and(eq(agentCases.managerUserId, chat.managerUserId), eq(agentCases.peerId, chat.peerId)),
-              casePersonWroteSql,
-            ),
-          )
-          .orderBy(asc(agentCases.id))
-          .for('update', { skipLocked: true }),
-      ),
-    )
-    .returning({ id: agentCases.id });
-  return rows.map((r) => r.id);
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .update(agentCases)
+      .set({ status: 'closed', closedAt: now })
+      .where(
+        inArray(
+          agentCases.id,
+          tx
+            .select({ id: agentCases.id })
+            .from(agentCases)
+            .where(
+              and(
+                eq(agentCases.status, 'open'),
+                eq(agentCases.kind, 'question'),
+                chat === null ? undefined : and(eq(agentCases.managerUserId, chat.managerUserId), eq(agentCases.peerId, chat.peerId)),
+                casePersonWroteSql,
+              ),
+            )
+            .orderBy(asc(agentCases.id))
+            .for('update', { skipLocked: true }),
+        ),
+      )
+      .returning({ id: agentCases.id });
+    const ids = rows.map((r) => r.id);
+    await closeRoutes(ids, now, null, tx);
+    return ids;
+  });
 }
 
 /**
@@ -976,4 +1067,143 @@ export async function casesClosedByHand(
       ),
     )
     .orderBy(asc(agentCases.askedAt), asc(agentCases.id));
+}
+
+/* ——— Complaints (stage 3a P5; complaint-case.ts decides, this file writes) ——— */
+
+/** One open complaint per chat: every complaining line of his lands on the same case until the pair close it (P5-7). */
+export const COMPLAINT_KEY = 'complaint';
+
+/** The line of his the complaint's own sentence answered, once he has it — text (a bigint), null while it has not gone. */
+const complaintToldUpToSql = sql<string | null>`(
+  SELECT max(o.answers_tg_message_id)::text FROM agent_outbox o
+   WHERE o.draft_id = ${agentCases}.holding_draft_id
+     AND o.status IN (${sql.join(OUTBOX_TOLD.map((s) => sql`${s}`), sql`, `)}))`;
+
+/**
+ * The chat's complaint standing open — null one migration behind the engine. Asked by the gate, the record, the
+ * holding lines and `ask_owner`: while it stands the AI promises nothing and quotes nothing by itself.
+ */
+export async function openComplaintOf(
+  chat: { managerUserId: string; peerId: bigint },
+  handle: Db | Tx = db,
+): Promise<{ id: string; askedAt: Date; anchor: bigint; toldUpTo: bigint | null } | null> {
+  if (!(await agentEngineReadyOn(handle))) return null;
+  const [row] = await handle
+    .select({ id: agentCases.id, askedAt: agentCases.askedAt, anchor: agentCases.anchorTgMessageId, told: complaintToldUpToSql })
+    .from(agentCases)
+    .where(
+      and(
+        eq(agentCases.managerUserId, chat.managerUserId),
+        eq(agentCases.peerId, chat.peerId),
+        eq(agentCases.dedupeKey, COMPLAINT_KEY),
+        eq(agentCases.kind, 'complaint'),
+        eq(agentCases.status, 'open'),
+      ),
+    )
+    .limit(1);
+  return row ? { id: row.id, askedAt: row.askedAt, anchor: row.anchor, toldUpTo: row.told === null ? null : BigInt(row.told) } : null;
+}
+
+/**
+ * When the pair last closed a complaint of this chat — null: never. What he wrote before it is settled: with «o‘zi
+ * yuborish» off no line of ours stands between, so his burst still holds the words, and without this his next «rahmat»
+ * would open the same complaint again.
+ */
+export async function lastComplaintClosedAt(chat: { managerUserId: string; peerId: bigint }): Promise<Date | null> {
+  if (!(await agentEngineReadyOn(db))) return null;
+  const [row] = await db
+    .select({ closedAt: agentCases.closedAt })
+    .from(agentCases)
+    .where(
+      and(
+        eq(agentCases.managerUserId, chat.managerUserId),
+        eq(agentCases.peerId, chat.peerId),
+        eq(agentCases.kind, 'complaint'),
+        isNotNull(agentCases.closedAt),
+      ),
+    )
+    .orderBy(sql`${agentCases.closedAt} DESC`)
+    .limit(1);
+  return row?.closedAt ?? null;
+}
+
+/** «✅ Yopildi»: the complaint ends — once; a second press, or one racing it, finds nothing open. The door asked who. */
+export async function closeComplaintInTx(tx: Tx, caseId: string, now: Date): Promise<boolean> {
+  const rows = await tx
+    .update(agentCases)
+    .set({ status: 'closed', closedAt: now })
+    .where(and(eq(agentCases.id, caseId), eq(agentCases.kind, 'complaint'), eq(agentCases.status, 'open')))
+    .returning({ id: agentCases.id });
+  if (rows.length === 0) return false;
+  await closeRoutes([caseId], now, null, tx);
+  return true;
+}
+
+/**
+ * A hand-over ends with its task, or by the pair's own ✅ where nobody could be given one (stage 3a P3-2). False — it
+ * had ended already. `answeredBy`: whose place counts as the answer; null when the work was called off.
+ */
+export async function closeHandoverInTx(tx: Tx, caseId: string, now: Date, answeredBy: string | null = null): Promise<boolean> {
+  const rows = await tx
+    .update(agentCases)
+    .set({ status: 'closed', closedAt: now })
+    .where(and(eq(agentCases.id, caseId), eq(agentCases.kind, 'handover'), eq(agentCases.status, 'open')))
+    .returning({ id: agentCases.id });
+  if (rows.length === 0) return false;
+  await closeRoutes([caseId], now, answeredBy ? { answeredBy } : null, tx);
+  return true;
+}
+
+/** «📞 O‘zim bog‘lanaman»: the seller's question becomes the work he took. Under the caller's lock and its own checks. */
+export async function questionToHandoverInTx(tx: Tx, caseId: string): Promise<void> {
+  await tx
+    .update(agentCases)
+    .set({ kind: 'handover', topic: 'callback' })
+    .where(and(eq(agentCases.id, caseId), eq(agentCases.kind, 'question'), eq(agentCases.status, 'open')));
+}
+
+/**
+ * What was decided, in one line of the pair's own — kept on the CLOSED complaint (his ⭐: «qaror bir qatorda»), read by
+ * people on the card and never sent to the customer. Once: a decision written is not overwritten by a later line.
+ */
+export async function saveComplaintDecisionInTx(tx: Tx, caseId: string, by: string, text: string, now: Date): Promise<boolean> {
+  const rows = await tx
+    .update(agentCases)
+    .set({ answer: text.slice(0, CASE_ANSWER_MAX), answeredBy: by, answeredAt: now })
+    .where(and(eq(agentCases.id, caseId), eq(agentCases.kind, 'complaint'), eq(agentCases.status, 'closed'), isNull(agentCases.answer)))
+    .returning({ id: agentCases.id });
+  return rows.length > 0;
+}
+
+/** The complaints standing open with a card in somebody's hands, and when each last called. */
+export async function standingComplaints(): Promise<{ id: string; calledAt: Date }[]> {
+  const rows = await db
+    .select({ id: agentCases.id, cardedAt: agentCases.cardedAt, escalatedAt: agentCases.escalatedAt })
+    .from(agentCases)
+    .where(and(eq(agentCases.kind, 'complaint'), eq(agentCases.status, 'open'), isNotNull(agentCases.cardedAt)))
+    .orderBy(asc(agentCases.cardedAt));
+  return rows.map((r) => ({ id: r.id, calledAt: r.escalatedAt ?? r.cardedAt! }));
+}
+
+/**
+ * One more call about a standing complaint, claimed on the call it follows (compare-and-set) — two sweeps at once ring
+ * once. `escalated_at` is that clock: on a question it says the deputy was brought in, and a complaint goes to the whole
+ * pair at once and never climbs, so on this kind the column has no other meaning.
+ */
+export async function claimComplaintReminder(tx: Tx, caseId: string, calledAt: Date, now: Date): Promise<boolean> {
+  const rows = await tx
+    .update(agentCases)
+    .set({ escalatedAt: now })
+    .where(
+      and(
+        eq(agentCases.id, caseId),
+        eq(agentCases.kind, 'complaint'),
+        eq(agentCases.status, 'open'),
+        // To the millisecond: what a Date carries of the microseconds the column keeps.
+        sql`date_trunc('milliseconds', coalesce(${agentCases.escalatedAt}, ${agentCases.cardedAt})) = ${calledAt.toISOString()}::timestamptz`,
+      ),
+    )
+    .returning({ id: agentCases.id });
+  return rows.length > 0;
 }

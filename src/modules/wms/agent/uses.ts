@@ -3,6 +3,7 @@ import { db } from '../../platform/db/client';
 import { agentActionUses, agentDrafts, tgMessages } from '../../platform/db/schema';
 import { clipText } from '../../platform/telegram/format';
 import { autoFeedback, mayArmAuto } from './auto-send';
+import { lastFourOfCards } from './colleague';
 import { agentGuardReady } from './config';
 import { askedLineSql, turnTextSql } from './outbox-parts';
 import { chatHrefOf, draftsSeenBy, type WebViewer } from './web-page';
@@ -88,7 +89,7 @@ export async function usesView(
         actions: [...g.actions].sort(),
         usedAt: g.usedAt,
         customer: clipText((r.customer ?? '').trim() || '—', 500),
-        reply: (r.reply ?? r.d.finalBody ?? r.d.proposedBody ?? '').trim(),
+        reply: lastFourOfCards(r.reply ?? r.d.finalBody ?? r.d.proposedBody ?? '').trim(),
         mayMark: may.get(r.d.managerUserId) === true,
         chatHref: chatHrefOf(r.d),
       },

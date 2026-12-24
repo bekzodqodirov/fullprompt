@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { and, eq, getTableColumns, inArray, not, sql, type SQL } from 'drizzle-orm';
+import { and, eq, getTableColumns, inArray, not, or, sql, type SQL } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
 import { v7 as uuidv7 } from 'uuid';
 import { db, type Db, type Tx } from '../../platform/db/client';
@@ -168,6 +168,28 @@ export function promisedHour(o: { releaseAt?: Date | null; nextStepAt: Date }): 
  */
 export const loneHoldingSql: SQL = sql`EXISTS (SELECT 1 FROM agent_drafts s WHERE s.id = ${agentOutbox}.draft_id AND s.policy ->> 'system' = 'holding')`;
 
+/**
+ * …and is it the COMPLAINT sentence (stage 3a P5)? «Rahbarga yetkazdim» is news, not a promise to answer here: nothing
+ * written later speaks for it, so the doors that take a waiting «aniqlashtiryapman» back leave it on its way.
+ */
+const complaintLineSql: SQL = sql`EXISTS (SELECT 1 FROM agent_drafts s WHERE s.id = ${agentOutbox}.draft_id AND s.policy ->> 'line' = 'complaint')`;
+
+/**
+ * …or any sentence that is NEWS (the complaint's, and a hand-over's «raqamingizni berdim», stage 3a P3): each is said once,
+ * about one thing that has happened, and no later sentence says it instead.
+ */
+export const ownLineSql: SQL = sql`EXISTS (SELECT 1 FROM agent_drafts s WHERE s.id = ${agentOutbox}.draft_id AND s.policy ->> 'line' IN ('complaint', 'handover'))`;
+
+/** …a hand-over's alone: it answers no question, so no question of the chat is «told» by it, and it spends no fuse. */
+export const handoverLineSql: SQL = sql`EXISTS (SELECT 1 FROM agent_drafts s WHERE s.id = ${agentOutbox}.draft_id AND s.policy ->> 'line' = 'handover')`;
+
+/** Whose sentence a write is moving onto a newer line: it alone takes ITS older copy back. */
+export type OwnLine = { line: 'complaint' } | { line: 'handover'; caseId: string };
+const olderCopySql = (own: OwnLine): SQL =>
+  own.line === 'complaint'
+    ? complaintLineSql
+    : sql`EXISTS (SELECT 1 FROM agent_drafts s WHERE s.id = ${agentOutbox}.draft_id AND s.policy ->> 'line' = 'handover' AND s.policy ->> 'caseId' = ${own.caseId})`;
+
 /** …and does its sentence speak for ANOTHER question than this one, still waiting for its own answer? Asked of a lone line. */
 const speaksForAnotherSql = (caseId: string): SQL => sql`EXISTS (SELECT 1 FROM agent_cases c
   WHERE c.holding_draft_id = ${agentOutbox}.draft_id AND c.id::text <> ${caseId} AND c.status IN ('open', 'answered'))`;
@@ -206,11 +228,15 @@ export async function moveWaitingParts(tx: Tx, draftId: string, line: bigint): P
  * 4). «…aniqlashtiryapman — javobini shu yerga yozaman» has nothing left to say then, yet in an hour whose places are
  * full it was the older row: it took the place that came free and the answer left half an hour behind it. A line that
  * speaks for another question still waiting for its own answer stays — nobody has written that one yet.
+ *
+ * `own`: a complaint's or a hand-over's own sentence moving onto a newer line of his (stage 3a) — the one write that takes
+ * an older copy of ITSELF back; every other caller leaves it (`ownLineSql`).
  */
 export async function withdrawWaitingLoneLines(
   handle: Db | Tx,
   chat: { managerUserId: string; peerId: bigint },
   answering: string | null = null,
+  own: OwnLine | null = null,
 ): Promise<string[]> {
   const rows = await handle
     .update(agentOutbox)
@@ -222,6 +248,7 @@ export async function withdrawWaitingLoneLines(
         inArray(agentOutbox.status, [...OUTBOX_WAITING]),
         loneHoldingSql,
         answering === null ? undefined : not(speaksForAnotherSql(answering)),
+        own ? or(not(ownLineSql), olderCopySql(own)) : not(ownLineSql),
       ),
     )
     .returning({ draftId: agentOutbox.draftId });

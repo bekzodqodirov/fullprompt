@@ -1,9 +1,10 @@
-import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, notInArray, or, sql } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
 import { agentCases, agentConversationRecord, receipts } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
-import { RELAY_UNREAD } from './cases';
+import { openComplaintOf, RELAY_UNREAD } from './cases';
 import { agentEngineReady } from './config';
+import { returnNoteOf } from './takeover';
 import { answeredSinceSql, OUTBOX_TOLD, OUTBOX_WAITING, RULE_QUESTION_DAYS } from './outbox-parts';
 import {
   aviaPartOf,
@@ -131,16 +132,21 @@ export async function loadRecord(managerUserId: string, peerId: bigint, facts: R
       and(
         eq(agentCases.managerUserId, managerUserId),
         eq(agentCases.peerId, peerId),
+        // A complaint is no question of the AI's: it has its own line of the record (stage 3a P5, P3-5).
+        // An act waiting for its ✅ (1c) stays among them: he waits for it, and the model must not ask it twice.
+        // A hand-over is a request, not a question: its own line too, or «qayta so'rama» would stand over his address.
+        notInArray(agentCases.kind, ['complaint', 'handover']),
         // …and one whose answer is written and has not reached him (review SEND-2): «relayed» is about the reply, and the
         // customer still waits — asked again, the pair would get a second card about what one of them has answered.
         or(inArray(agentCases.status, ['open', 'answered']), RELAY_UNREAD),
       ),
     )
     .orderBy(asc(agentCases.askedAt), asc(agentCases.id));
+  const complaint = await openComplaintOf({ managerUserId, peerId }, db);
   const avia = await standingAviaQuestion(managerUserId, peerId);
   if (avia) waiting.push({ question: aviaWaitingWords(avia.question), askedAt: avia.askedAt });
   waiting.sort((a, b) => a.askedAt.getTime() - b.askedAt.getTime());
-  const { openedCodeOf } = await import('./open-code');
+  const [{ openedCodeOf }, { recordHandovers }] = await Promise.all([import('./open-code'), import('./handover')]);
   const code = facts.client ? await openedCodeOf(managerUserId, peerId) : null;
   const cargo = facts.client ? await clientsHaveCargo(facts.cargoClientIds) : false;
   return {
@@ -152,6 +158,9 @@ export async function loadRecord(managerUserId: string, peerId: bigint, facts: R
     stage: saleStageOf({ client: facts.client, cargo, calcOpen: facts.calcOpen, priced: facts.priced }),
     waiting,
     avia,
+    returnNote: await returnNoteOf({ managerUserId, peerId }),
+    complaintSince: complaint?.askedAt ?? null,
+    handovers: await recordHandovers({ managerUserId, peerId }, new Date()),
     code,
   };
 }

@@ -13,6 +13,8 @@ import {
   threadManagers,
   threadManagersForLead,
 } from '@/modules/wms/crm/conversations';
+import { agentSeatUserId } from '@/modules/platform/settings/agent-seat';
+import { maySpeakForSeat } from '@/modules/wms/agent/speakers';
 import { LEAD_THREAD_ANCHOR } from '@/modules/wms/crm/conversation-row';
 import { chatPulseForClient, chatPulseForLead } from '@/modules/wms/crm/pulse';
 import { ChatPulse } from './chat-pulse';
@@ -161,6 +163,13 @@ export async function TelegramThread({
     // the way back (the fold) vanishes with the click that emptied it.
     if (rows.length === 0 && !chosen) return null;
     const pulse = await chatPulseForLead(actor, leadId);
+    // A lead's chat has no composer at all (the outbox is keyed to the client book). On the AI's number that is a
+    // dead end for the pair — nobody carries that phone about — so the card says where the words are typed.
+    const seatId = readOnly ? null : await agentSeatUserId();
+    const seatChat =
+      seatId !== null &&
+      managers.some((m) => m.id.toLowerCase() === seatId) &&
+      (await maySpeakForSeat(actor.id, seatId));
     const newestIn = rows.find((row) => row.direction === 'in')?.id ?? null;
     const [agentSent, agentWaiting, readings] = await Promise.all([
       agentSentIds(rows),
@@ -208,6 +217,11 @@ export async function TelegramThread({
             />
           ))}
         </div>
+        {seatChat && (
+          <p className="text-center text-xs text-ink-500" data-testid="reply-seat-phone">
+            🤖 {t('replySeatPhone')}
+          </p>
+        )}
         {/* The third calc door (owner, 2026-08-25) — OUTSIDE the scroll box,
             or the bar scrolls away with the history. */}
         {!readOnly && leadTakesJobs && <ThreadCalc entity={{ kind: 'lead', id: leadId }} />}

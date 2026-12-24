@@ -150,6 +150,8 @@ describe('settings with a door of their own (K5) and their shapes', () => {
     // and days, the messages a reply may carry, the holding line. Their shapes are pinned where they are read
     // (`agent-work-clock.test.ts`, `agent-turn-parts.test.ts`, `agent-engine-reserved.test.ts`).
     const TOLIQ_1B_KEYS = ['agent_escalate_minutes', 'agent_work_hours', 'agent_work_days', 'agent_turn_max_parts', 'agent_holding_on'];
+    // DELIBERATE EDIT (stage 3a kernel, STAGE-3A.md §3.2): who the AI asks, how many one colleague holds, three clocks.
+    const TOLIQ_3A_KEYS = ['agent_routing', 'agent_case_open_cap', 'agent_complaint_remind_minutes', 'agent_takeover_ask', 'agent_seller_price_days'];
     const TOLIQ_3B_KEYS = ['agent_guard_mode', 'agent_reviewer_tier', 'agent_reviewer_strong_tier', 'agent_review_daily_limit'];
     // DELIBERATE EDIT (stage 4 kernel): the told price's four rules, one box on the AI page.
     const TOLIQ_4_KEYS = ['agent_quote_card', 'agent_quote_valid_days', 'agent_quote_pdf', 'agent_low_quote_keep_usd'];
@@ -161,13 +163,19 @@ describe('settings with a door of their own (K5) and their shapes', () => {
     const TOLIQ_2A_KEYS = ['agent_read_files', 'agent_read_daily_limit', 'agent_read_heavy_daily_limit', 'agent_read_chat_daily_limit', 'agent_read_first_tier'];
     // DELIBERATE EDIT (stage 9 with 5's P5): whose an AI-won client is, the big customer's size, the seat's pay.
     const TOLIQ_9_KEYS = ['agent_won_ownership', 'agent_big_customer_m3_month', 'agent_seat_pay'];
-    expect(KEYS.sort()).toEqual([...P2_KEYS, ...TOLIQ_1A_KEYS, ...TOLIQ_1B_KEYS, ...TOLIQ_2A_KEYS, ...TOLIQ_3B_KEYS, ...TOLIQ_4_KEYS, ...TOLIQ_9_KEYS].sort());
+    expect(KEYS.sort()).toEqual([...P2_KEYS, ...TOLIQ_1A_KEYS, ...TOLIQ_1B_KEYS, ...TOLIQ_2A_KEYS, ...TOLIQ_3A_KEYS, ...TOLIQ_3B_KEYS, ...TOLIQ_4_KEYS, ...TOLIQ_9_KEYS].sort());
     expect(SETTING_DEFAULTS.agent_won_ownership).toBe('seller');
     expect(SETTING_DEFAULTS.agent_big_customer_m3_month).toBe(0);
     expect(SETTING_DEFAULTS.agent_seat_pay).toBe('pay');
     expect(SETTING_DEFAULTS.agent_read_files).toBe(false);
     // Ships watching nothing: the old rules decide and no reply is read twice until somebody turns it on.
     expect(SETTING_DEFAULTS.agent_guard_mode).toBe('old');
+    // `pair` ships: the deploy changes nobody's inbox until he fills the screen and flips it.
+    expect(SETTING_DEFAULTS.agent_routing).toBe('pair');
+    expect(SETTING_DEFAULTS.agent_case_open_cap).toBe(5);
+    expect(SETTING_DEFAULTS.agent_complaint_remind_minutes).toBe(30);
+    expect(SETTING_DEFAULTS.agent_takeover_ask).toBe(true);
+    expect(SETTING_DEFAULTS.agent_seller_price_days).toBe(30);
     expect(SETTING_DEFAULTS.agent_escalate_minutes).toBe(15);
     expect(SETTING_DEFAULTS.agent_work_hours).toBe('09:00-19:00');
     expect(SETTING_DEFAULTS.agent_work_days).toBe('1-6');
@@ -450,8 +458,10 @@ describe('the live head forgives our own send for an OWNER-started reply only (K
     const store = strip(readFileSync('src/modules/wms/agent/outbox-store.ts', 'utf8'));
     // K1's set under `ownerStartedDraft` only; on every draft (stage 1b P1) the turn's own earlier parts — part 2 sees
     // part 1 newer than the anchor — and the holding lines, which answered nothing.
-    expect(store).toMatch(/const forgivenOut: ReadonlySet<bigint> = new Set\(\[\s*\.\.\.\(ownerStartedDraft\(clocked\) \|\| closing \? \(chat\.own_sent \?\? \[\]\) : \[\]\),\s*\.\.\.\(chat\.turn_sent \?\? \[\]\),\s*\]\.map\(\(id\) => BigInt\(id\)\)\);/u);
+    expect(store).toMatch(/const forgivenOut: ReadonlySet<bigint> = new Set\(\[\s*\.\.\.\(ownerStartedDraft\(clocked\) \|\| closing \|\| chat\.news === true \? \(chat\.own_sent \?\? \[\]\) : \[\]\),\s*\.\.\.\(chat\.turn_sent \?\? \[\]\),\s*\]\.map\(\(id\) => BigInt\(id\)\)\);/u);
     // `closing` (stage 1c P6): the message a person's tap wrote — it answers no line, so our newer send never ends it.
+    // `news` (stage 3a): the complaint's and the hand-over's sentence, which no reply of ours says instead — those two only.
+    expect(store).toMatch(/coalesce\(d\.policy ->> 'line' IN \('complaint', 'handover'\), false\) AS news/u);
     // Named once more, and only to say WHOSE a line is: `ownSent` forgives nothing (`liveHeadVerdict` ends the reply).
     expect(store).toMatch(/const ownSent: ReadonlySet<bigint> = new Set\(\(chat\.own_sent \?\? \[\]\)\.map\(\(id\) => BigInt\(id\)\)\);/u);
     expect(store.match(/chat\.own_sent/gu)).toHaveLength(2);

@@ -61,11 +61,13 @@ export const ANSWER_CONTACT_WORDS = 'Manzil yoki telefonni ✏️ bilan yozing �
  * it goes as typed; a CASE has no draft to edit, so the way out is the case card's other button — «🙋 Suhbat meniki»,
  * and he writes to the customer himself. Same refusal, same reader; only the door it points at differs.
  */
-export type ContactDoor = 'edit' | 'take';
+export type ContactDoor = 'edit' | 'take' | 'colleague';
 
 const CONTACT_HEAD: Record<ContactDoor, string> = {
   edit: 'Manzil yoki telefonni ✏️ bilan yozing — AI uni qayta yozmaydi.',
   take: 'Manzil yoki telefonni AI qayta yozmaydi — «🙋 Suhbat meniki»ni bosib mijozga o‘zingiz yozing.',
+  // Stage 3a: a colleague's card has no 🙋 — the chat is not his to take.
+  colleague: 'Manzil, telefon yoki havolani AI mijozga yozmaydi.',
 };
 
 /** `ANSWER_CONTACT_WORDS` for a case (door «take»). */

@@ -36,7 +36,7 @@ const TAKEN_PEER = `87${runId}`;
 const TAKEN_QUESTION = `Mijoz bilan o‘zingiz gaplashasizmi (sinov ${tag})?`;
 
 interface Bundle {
-  agentAi: { casesTitle: string; caseAnswerTaken: string; caseTaken: string };
+  agentAi: { caseAnswerTaken: string; caseTaken: string; quti: { kind: { savol: string } } };
 }
 // Russian is what the demo people read (their stored locale; ru is also the default).
 const ru = JSON.parse(readFileSync('messages/ru.json', 'utf8')) as Bundle;
@@ -110,7 +110,8 @@ test.beforeAll(async () => {
 test('the account’s holder answers the AI’s question on «Savollar» — the bot’s own door, said in words', async ({ page }) => {
   await login(page, SELLER);
   await page.goto('/suhbatlar/ai?bolim=savollar');
-  await expect(page.getByTestId('agent-cases')).toContainText(ru.agentAi.casesTitle);
+  // Stage 3a P6: «Savollar» became the first kind of «AI qutisi»; the old address still opens it.
+  await expect(page.getByTestId('agent-inbox-savol')).toContainText(ru.agentAi.quti.kind.savol);
   const card = page.locator(`[data-testid="agent-case"][data-case-id="${caseId}"]`);
   await expect(card.getByTestId('agent-case-text')).toContainText(QUESTION);
   await expect(card.getByTestId('agent-case-text')).toContainText('GS777');
@@ -168,7 +169,7 @@ test('🙋 on a question: the press says how long the AI stays silent, and the q
 
   // Opened again: the page still stands (the list, or its empty word), and this question is not on it.
   await page.reload();
-  await expect(page.getByTestId('agent-cases').or(page.getByTestId('agent-questions-empty')).first()).toBeVisible();
+  await expect(page.getByTestId('agent-inbox')).toBeVisible();
   await expect(card).toHaveCount(0);
   await fitsThePhone(page);
 });

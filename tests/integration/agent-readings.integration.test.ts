@@ -7,7 +7,7 @@ import { dropDrainKicksSince } from './drain-kicks';
 import type { CallModel, ModelRequest, ModelResponse } from '@/modules/platform/ai/model';
 import { db } from '@/modules/platform/db/client';
 import {
-  agentConfig, agentConversations, agentDrafts, agentOutbox, agentReadbacks, agentReadings, agentRuns, attachments, clients, notifications, roles, settings,
+  agentCases, agentConfig, agentConversations, agentDrafts, agentOutbox, agentReadbacks, agentReadings, agentRuns, attachments, clients, notifications, roles, settings,
   tgAccountGuard, tgAccounts, tgMessageFlags, tgMessages, userRoles, users,
 } from '@/modules/platform/db/schema';
 import { getStorage } from '@/modules/platform/files/storage';
@@ -42,7 +42,7 @@ import type { AgentReadingEvent } from '@/modules/wms/agent/queues';
 
 const SUFFIX = String(Date.now()).slice(-6);
 const PEER = BigInt(`79${SUFFIX}`);
-const KEYS = ['agent_read_files', 'agent_read_daily_limit', 'agent_read_heavy_daily_limit', 'agent_read_chat_daily_limit', 'agent_read_first_tier'] as const;
+const KEYS = ['agent_read_files', 'agent_read_daily_limit', 'agent_read_heavy_daily_limit', 'agent_read_chat_daily_limit', 'agent_read_first_tier', 'agent_routing'] as const;
 let ownerId = '';
 let accountId = '';
 let clientId = '';
@@ -147,6 +147,7 @@ async function runsOf() {
 
 async function clearChat() {
   await db.delete(agentOutbox).where(eq(agentOutbox.peerId, PEER));
+  await db.delete(agentCases).where(eq(agentCases.peerId, PEER));
   await db.delete(agentDrafts).where(eq(agentDrafts.peerId, PEER));
   await db.delete(agentRuns).where(eq(agentRuns.peerId, PEER));
   await db.delete(agentConversations).where(eq(agentConversations.peerId, PEER));
@@ -466,6 +467,19 @@ describe('a slow reading', () => {
     expect(d.wakes).toEqual([{ kind: 'reading', managerUserId: ownerId, peerId: String(PEER), anchorTgMessageId: String(anchor) }]);
     expect(await handleReadingWake(d.wakes[0]!, deps(model({ reply: 'Rahmat.' })))).toMatchObject({ outcome: 'draft' });
     expect((await runsOf()).map((r) => r.attempt).sort((a, b) => a - b)).toEqual([0, 30]);
+  });
+
+  // The merge of stages 2a and 3a: cargo that came broken is written WITH its photo, and the photo's reading held the
+  // whole run — the complaint was told to nobody until the paper was read, and «ko‘rib chiqyapman» went in its place.
+  it('a complaint beside an unread file is carded without waiting for the file', async () => {
+    await setSetting('agent_routing', 'topics', ownerId);
+    const anchor = await inbound('Yukim singan holda keldi, shikoyat qilmoqchiman!', PDF);
+    await handleInbound(job(anchor), deps(model()));
+    expect(await handleInbound(job(anchor), deps(model(), later(40)))).toMatchObject({ outcome: 'skipped', reason: 'reading_wait' });
+    const open = await db.select({ kind: agentCases.kind, status: agentCases.status, runId: agentCases.runId }).from(agentCases).where(eq(agentCases.peerId, PEER));
+    expect(open).toEqual([{ kind: 'complaint', status: 'open', runId: null }]);
+    const lines = await db.select({ body: agentDrafts.proposedBody }).from(agentDrafts).where(eq(agentDrafts.peerId, PEER));
+    expect(lines.filter((l) => /ko‘rib chiq/iu.test(l.body ?? ''))).toEqual([]);
   });
 
   it('a second file still being read keeps the wake back; a newer line of the customer takes its place', async () => {

@@ -999,6 +999,90 @@ export const agentActionRights = pgTable(
 );
 
 /**
+ * Who was ASKED about a case (0165, stage 3a — docs/ai-toliq/qurish/STAGE-3A.md §3.1): one row per person shown the
+ * card. The delivery ledger (`notifyAfter` = a colleague's card waits for working time, his 4 a), the cap of open
+ * questions a person may hold (`closedAt IS NULL`), and the colleague's own list. Written ONLY by `agent/routes.ts`.
+ */
+export const agentCaseRoutes = pgTable(
+  'agent_case_routes',
+  {
+    id: uuid('id')
+      .primaryKey()
+      .$defaultFn(() => uuidv7()),
+    caseId: uuid('case_id')
+      .notNull()
+      .references(() => agentCases.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    step: text('step').notNull(),
+    notifyAfter: timestamp('notify_after', { withTimezone: true }).notNull(),
+    notifiedAt: timestamp('notified_at', { withTimezone: true }),
+    notificationId: uuid('notification_id'),
+    answeredAt: timestamp('answered_at', { withTimezone: true }),
+    releasedAt: timestamp('released_at', { withTimezone: true }),
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+    taskId: uuid('task_id'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('agent_case_routes_step_check', sql`${t.step} IN ('first', 'climb', 'seller')`),
+    check(
+      'agent_case_routes_end_check',
+      sql`(${t.answeredAt} IS NULL AND ${t.releasedAt} IS NULL) OR ${t.closedAt} IS NOT NULL`,
+    ),
+    check('agent_case_routes_one_end_check', sql`${t.answeredAt} IS NULL OR ${t.releasedAt} IS NULL`),
+    uniqueIndex('agent_case_routes_person_unique').on(t.caseId, t.userId),
+    index('agent_case_routes_open_idx').on(t.userId).where(sql`${t.closedAt} IS NULL`),
+    index('agent_case_routes_due_idx').on(t.notifyAfter).where(sql`${t.notifiedAt} IS NULL AND ${t.closedAt} IS NULL`),
+  ],
+);
+
+/**
+ * Who took a chat from the machine and who gave it back (0165). `agent_conversations.human_until` stays the one fence
+ * the run asks; this says WHOSE silence it is, and is purged with the chat. Written ONLY by `agent/takeover.ts`.
+ */
+export const agentTakeovers = pgTable(
+  'agent_takeovers',
+  {
+    id: uuid('id')
+      .primaryKey()
+      .$defaultFn(() => uuidv7()),
+    managerUserId: uuid('manager_user_id')
+      .notNull()
+      .references(() => users.id),
+    peerId: bigint('peer_id', { mode: 'bigint' }).notNull(),
+    caseId: uuid('case_id').references(() => agentCases.id, { onDelete: 'set null' }),
+    takenBy: uuid('taken_by')
+      .notNull()
+      .references(() => users.id),
+    takenAt: timestamp('taken_at', { withTimezone: true }).notNull(),
+    until: timestamp('until', { withTimezone: true }).notNull(),
+    askedAt: timestamp('asked_at', { withTimezone: true }),
+    returnedBy: uuid('returned_by').references(() => users.id),
+    returnedAt: timestamp('returned_at', { withTimezone: true }),
+    returnNote: text('return_note'),
+  },
+  (t) => [
+    check('agent_takeovers_returned_check', sql`(${t.returnedAt} IS NULL) = (${t.returnedBy} IS NULL)`),
+    check('agent_takeovers_note_check', sql`${t.returnNote} IS NULL OR length(${t.returnNote}) <= 300`),
+    index('agent_takeovers_chat_idx').on(t.managerUserId, t.peerId, t.takenAt.desc()),
+    index('agent_takeovers_open_idx').on(t.until).where(sql`${t.returnedAt} IS NULL`),
+  ],
+);
+
+/** «✅ Tekshirdim» on a signal (0165): it leaves the inbox for everybody. */
+export const agentSignalAcks = pgTable('agent_signal_acks', {
+  signalId: uuid('signal_id')
+    .primaryKey()
+    .references(() => agentSignals.id, { onDelete: 'cascade' }),
+  ackedBy: uuid('acked_by')
+    .notNull()
+    .references(() => users.id),
+  ackedAt: timestamp('acked_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
  * What the AI READ off a customer's file — one row per ATTACHMENT (0160, stage 2a): the memo («read once») and the
  * ledger of its cost, never `agent_runs` (those tokens and counts are the replies' day). `result` holds typed fields
  * alone (agent/read-file.ts `ReadingResult`) and `body` the words a run is shown; the file's raw text is stored

@@ -15,6 +15,7 @@ import {
   ACCOUNT_STATE_KEYS,
   ACCOUNT_STEP_KEYS,
   ERROR_KEYS,
+  INBOX_KEYS,
   RESERVE_NEED_KEYS,
   NIGHT_PRICE_KEYS,
   PAUSE_KIND_KEYS,
@@ -58,6 +59,8 @@ const MAPS: Record<string, Record<string, string>> = {
   ACCOUNT_STATE_KEYS,
   ACCOUNT_STEP_KEYS,
   RESERVE_NEED_KEYS,
+  // Stage 3a: «AI qutisi»'s five kinds.
+  INBOX_KEYS,
 };
 
 describe('the AI sotuvchi page’s runtime labels', () => {
@@ -97,6 +100,11 @@ describe('the AI sotuvchi page’s runtime labels', () => {
       bad_work_hours: true,
       bad_work_days: true,
       bad_turn_parts: true,
+      bad_routing: true,
+      bad_open_cap: true,
+      bad_complaint_remind: true,
+      bad_seller_days: true,
+      topic_unreachable: true,
       bad_quote_days: true,
       bad_quote_keep: true,
       bad_quote_pdf: true,

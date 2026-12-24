@@ -99,7 +99,7 @@ import { agentSweep, retireOnHumanReply } from '@/modules/wms/agent/jobs';
 import { rememberRecord } from '@/modules/wms/agent/record';
 import { NEXT_STEP_WORDS, SALE_STAGE_WORDS, storedClaims } from '@/modules/wms/agent/record-text';
 import { WEB_CASES_CAP, webCases } from '@/modules/wms/agent/web-cases';
-import { JOB_AGENT_EVENT, type AgentEventJob } from '@/modules/wms/agent/queues';
+import { JOB_AGENT_EVENT, type AgentCaseAnswerJob } from '@/modules/wms/agent/queues';
 import { handleInbound } from '@/modules/wms/agent/run';
 import { runAgentStep, type AgentTelegram, type HeadMessage } from '@/modules/wms/agent/send-step';
 import { cancelAgentReply } from '@/modules/wms/agent/web-thread';
@@ -302,7 +302,7 @@ async function inboundAgedBy(ms: number) {
 }
 
 /** His press of the card's ✍️ and his words: the bot's own two doors, then the job the answer queued. */
-async function answers(caseId: string, text: string, receipt: string = CASE_ANSWER_TAKEN): Promise<AgentEventJob> {
+async function answers(caseId: string, text: string, receipt: string = CASE_ANSWER_TAKEN): Promise<AgentCaseAnswerJob> {
   const press = await agentPress(ownerId, 'i', caseId, undefined);
   expect(press, j(press)).toMatchObject({ toast: '✍️', reply: CASE_ANSWER_PROMPT, arm: { kind: 'agent_case', payload: { caseId } } });
   botMsgSeq += 1;
@@ -311,10 +311,10 @@ async function answers(caseId: string, text: string, receipt: string = CASE_ANSW
   expect(reply?.text).toBe(receipt);
   const job = queued.jobs.find((x) => x.name === JOB_AGENT_EVENT);
   expect(job, 'his answer is queued for the relay').toBeDefined();
-  return job!.data as AgentEventJob;
+  return job!.data as AgentCaseAnswerJob;
 }
 
-async function relays(job: AgentEventJob, reply: string, deps: Partial<CaseAnswerDeps> = {}) {
+async function relays(job: AgentCaseAnswerJob, reply: string, deps: Partial<CaseAnswerDeps> = {}) {
   return handleCaseAnswer(job, { callModel: scripted([compose(reply)]), now: () => T1, ...deps });
 }
 
@@ -1729,9 +1729,9 @@ describe('his answer — the relay', () => {
     await editing(a);
     const job = await answers(kase.id, NO, CASE_ANSWER_WAITS_CARD);
 
-    const requeued: AgentEventJob[] = [];
+    const requeued: AgentCaseAnswerJob[] = [];
     const deps: Partial<CaseAnswerDeps> = {
-      requeue: async (data: AgentEventJob) => {
+      requeue: async (data: AgentCaseAnswerJob) => {
         requeued.push(data);
       },
     };
@@ -1755,10 +1755,10 @@ describe('his answer — the relay', () => {
     const kase = await onlyCase();
     const job = await answers(kase.id, NO);
 
-    const requeued: AgentEventJob[] = [];
+    const requeued: AgentCaseAnswerJob[] = [];
     const writes = scripted([compose(RELAY)]);
     const deps: Partial<CaseAnswerDeps> = {
-      requeue: async (data: AgentEventJob) => {
+      requeue: async (data: AgentCaseAnswerJob) => {
         requeued.push(data);
       },
       // Nothing stood in front when the job began; he pressed ✏️ while the model was at it.

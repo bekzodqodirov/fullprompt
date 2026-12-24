@@ -12136,3 +12136,47 @@ price is voided and re-written within minutes; the amount is read at send time, 
 2026. **Stated, not built.** Only the truck-price doors open the late message: a price on the client's ledger, on a deal or
 moved onto the truck does not. Cargo that rides a second truck inside Uzbekistan can be told the amount per truck. The
 AI's number saying it to a customer with no linked bot (`ready_amount_seat`) waits for stage 3b.
+
+## AI sotuvchi stage 3a — it asks the colleagues (2026-12-23, migration 0165)
+
+The plan is `docs/ai-toliq/qurish/STAGE-3A.md`; the review before code (`STAGE-3A-JUDGED.md`, 51 findings) and what the
+kernel hands out (`STAGE-3A-KERNEL.md`) override it. His answer to its eight questions: «Sen aytgandek bolsin», every ⭐.
+
+2027. **It ships behind `agent_routing` = `pair`**, which is stage 1b's behaviour: every question goes to «rahbar va
+o‘rinbosar». `topics` sends each question to the people of its topic. The switch refuses while a topic has chosen people and
+none of them can be reached, and only warns about an empty topic, whose questions go to the pair. Going back to `pair` stops
+new openings only; the questions already standing are answered and closed as usual.
+2028. **Code decides whose question it is, in one order** (`routing.ts` `routePlan`): a complaint, then money, then the
+customer of a colleague, and only then the topic the model named. Questions about a customer's own money or cargo need the
+chat's identity proven first.
+2029. **A colleague's figure always waits for ✅; a figure-free answer goes by itself** (his 1 a). A money figure is refused
+at the colleague's own door, in words: a price comes from a calculation. A card number is the one answer passed on letter by
+letter, never through the model, and always behind the pair's ✅.
+2030. **The words on a card depend on who reads it** (`case-sight.ts` `caseTextFor`): one text for the card, the inbox, the
+bot's list, the evening sample. A colleague never reads our prices, the VED never a client price (law 4), and the
+customer's quoted words are one line, so they cannot forge a line of the card.
+2031. **A second, different answer is news for the pair, not for the customer.** The first answer may already be on its way;
+both texts reach the pair and the colleague is told so.
+2032. **A sentence that is news goes beside our own sends** (`outbox-store.ts`). «Raqamingizni menejerimizga berdim» was
+cancelled as «already replied» whenever the same run also wrote a reply: the task stood and the customer never heard of it.
+Every hand-over test used a silent model, so none saw it.
+2033. **A complaint is a case that stays open until a person closes it.** The machine goes on with ordinary talk beside it, but
+a customer pressing for the promised answer («qachon javob?») is still complaining, and gets no chat from the AI.
+2034. **After 🙋 the AI asks before it comes back** (his 5 a): once, at 24 hours, only when a customer's line is owed, and it
+returns after ten minutes without an answer.
+2035. **A hand-over is a task** (origin `agent`) made by one act, `hand_over`: a call-back, a factory pickup, buying. Finishing
+or cancelling the task settles the case from any door. A second request adds to the open task. The customer's phone is
+shown in full to nobody who may not see it, and no hour is ever promised.
+2036. **A seller's own price outranks the table for his customer** for `agent_seller_price_days` (30). His «📞 O‘zim
+bog‘lanaman» turns the question into a hand-over task of his.
+2037. **A case shows in a person's list only once his card has rung** (`notified_at`). Before that the answer would have been
+refused as not his. The tab badge and the chips are one count (`inboxTotals`).
+2038. **Sweeps filter in SQL before their LIMIT.** Fifty old quiet take-overs would have hidden the chat where a customer
+waits, for ever.
+2039. **The pair may write from the AI's number in the CRM under `pair` too** (`crm/reply-door.ts`): who speaks for the seat is
+1b's `maySpeakForSeat`, not a routing question.
+2040. **Stated, not built.** The same question in other words opens a second case. A «Rahmat» written before the colleague
+answers makes the answer wait for one ✅. A month name with no number is not read as a figure. A task whose holder is
+deactivated later stays with them. Writing to a lead with no code from the CRM waits (his 8 a). `cancelReplyAction` and
+`dismissFailedAction` do not check the queued row against the card's client (older than this stage). Nothing here has
+met the real Telegram or the real model.

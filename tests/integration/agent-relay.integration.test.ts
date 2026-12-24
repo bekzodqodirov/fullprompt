@@ -78,7 +78,7 @@ import {
 import { holdingSentence } from '@/modules/wms/agent/holding';
 import { setHoldingOn } from '@/modules/wms/agent/signal-settings';
 import { partKindSql } from '@/modules/wms/agent/outbox-parts';
-import { JOB_AGENT_EVENT, JOB_AGENT_OWNER_ANSWER, type AgentEventJob, type AgentOwnerAnswerJob } from '@/modules/wms/agent/queues';
+import { JOB_AGENT_EVENT, JOB_AGENT_OWNER_ANSWER, type AgentCaseAnswerJob, type AgentOwnerAnswerJob } from '@/modules/wms/agent/queues';
 import { handleInbound } from '@/modules/wms/agent/run';
 import { stampAgentPump } from '@/modules/wms/crm/account-guard';
 import { handleLessonRedraft } from '@/modules/wms/agent/lesson-job';
@@ -273,7 +273,7 @@ async function notices(userId: string = ownerId): Promise<string[]> {
 }
 
 /** His press of the card's ✍️ and his words: the bot's own two doors, then the job the answer queued. */
-async function answers(caseId: string, text: string): Promise<AgentEventJob> {
+async function answers(caseId: string, text: string): Promise<AgentCaseAnswerJob> {
   const press = await agentPress(ownerId, 'i', caseId, undefined);
   expect(press, j(press)).toMatchObject({ toast: '✍️', reply: CASE_ANSWER_PROMPT, arm: { kind: 'agent_case', payload: { caseId } } });
   botMsgSeq += 1;
@@ -282,10 +282,10 @@ async function answers(caseId: string, text: string): Promise<AgentEventJob> {
   expect(reply?.text).toBe(CASE_ANSWER_TAKEN);
   const job = queued.jobs.find((x) => x.name === JOB_AGENT_EVENT);
   expect(job, 'his answer is queued for the relay').toBeDefined();
-  return job!.data as AgentEventJob;
+  return job!.data as AgentCaseAnswerJob;
 }
 
-async function relays(job: AgentEventJob, reply: string, deps: Partial<CaseAnswerDeps> = {}) {
+async function relays(job: AgentCaseAnswerJob, reply: string, deps: Partial<CaseAnswerDeps> = {}) {
   const now = deps.now ?? (() => T1);
   return inItsHour(now(), () => handleCaseAnswer(job, { callModel: scripted([compose(reply)]), ...deps, now }));
 }
@@ -523,7 +523,7 @@ async function relayAgain(reply: string, at: Date) {
   const jobs = relayJobs();
   expect(jobs, 'the answer is queued again').toHaveLength(1);
   queued.jobs.length = 0;
-  const out = await relays(jobs[0]!.data as AgentEventJob, reply, { now: () => at });
+  const out = await relays(jobs[0]!.data as AgentCaseAnswerJob, reply, { now: () => at });
   await onClock(at);
   return out;
 }
@@ -1052,7 +1052,7 @@ describe('a person’s answer reaches the customer, or somebody is told (review 
       const [job] = relayJobs();
       queued.jobs.length = 0;
       const seen: ModelRequest[] = [];
-      const out = await handleCaseAnswer(job!.data as AgentEventJob, { callModel: capturing(seen, [compose(HALVES[1]!)]), now: () => at });
+      const out = await handleCaseAnswer(job!.data as AgentCaseAnswerJob, { callModel: capturing(seen, [compose(HALVES[1]!)]), now: () => at });
       expect(out, j(out)).toMatchObject({ outcome: 'draft' });
       expect(JSON.stringify(seen)).toContain('Shu javobdan bir qismi mijozga yuborilgan');
       const [card] = await draftsOfCase(caseId);
@@ -1067,7 +1067,7 @@ describe('a person’s answer reaches the customer, or somebody is told (review 
       const { caseId, at } = await cutInTwo();
       const [job] = relayJobs();
       queued.jobs.length = 0;
-      const out = await handleCaseAnswer(job!.data as AgentEventJob, {
+      const out = await handleCaseAnswer(job!.data as AgentCaseAnswerJob, {
         callModel: scripted([compose('', { reply_needed: false, reply_parts: [] })]),
         now: () => at,
       });
@@ -1083,7 +1083,7 @@ describe('a person’s answer reaches the customer, or somebody is told (review 
       await pump(tashkent(0, 8, 10), tashkent(0, 8, 40));
       const [job] = relayJobs();
       queued.jobs.length = 0;
-      const out = await handleCaseAnswer(job!.data as AgentEventJob, {
+      const out = await handleCaseAnswer(job!.data as AgentCaseAnswerJob, {
         callModel: scripted([compose('', { reply_needed: false, reply_parts: [] })]),
         now: () => tashkent(0, 8, 45),
       });
@@ -1160,7 +1160,7 @@ describe('a person’s answer reaches the customer, or somebody is told (review 
       await reopenStaleCaseAnswers(plus(T0, 25 * H));
       const [job] = relayJobs();
       queued.jobs.length = 0;
-      const out = await handleCaseAnswer(job!.data as AgentEventJob, { callModel: scripted([compose(FIGURE)]), now: () => plus(T0, 25 * H + 3 * MIN) });
+      const out = await handleCaseAnswer(job!.data as AgentCaseAnswerJob, { callModel: scripted([compose(FIGURE)]), now: () => plus(T0, 25 * H + 3 * MIN) });
       expect(out).toMatchObject({ outcome: 'skipped', reason: 'no_fresh_inbound' });
       expect(await over(caseId)).toEqual({ status: 'expired', jobs: 0, notices: 1 });
       expect(await cardSays(caseId)).toContain(CASE_STATUS_LINES.expired);

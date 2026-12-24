@@ -2,6 +2,7 @@ import type { AgentNightPrices } from '../../platform/settings/service';
 import { asksFirst, type RightUse } from './right-list';
 import { destinationUnsaid, isEstimateTool } from './auto-money';
 import { claimsCalcSent } from './calc-claim';
+import { COLLEAGUE_HOLDS, type ColleagueHold } from './colleague';
 import { currencyBesideQuantity } from './digits';
 import type { CalcPriceGateFacts } from './calc-price';
 import type { PolicyCode } from './policy';
@@ -85,6 +86,8 @@ export const AUTO_REFUSALS = [
   'owner_figure',
   'owner_personal',
   'answer_stale',
+  // A colleague's answer (stage 3a P2, judged L4; auto-send `colleagueHoldsOf`).
+  ...COLLEAGUE_HOLDS,
   // The customer complains or asks for a person — the model's label, or the burst's own words (stage 1a, his «shikoyat
   // har doim sizga qoladi»): it takes the slot of the ticked label it replaces.
   'complaint',
@@ -181,6 +184,9 @@ export const AUTO_REFUSAL_WORDS: Record<AutoRefusal, string> = {
   owner_figure: 'javobda odam bergan raqam bor — ko‘rib yuboring',
   owner_personal: 'savolga berilgan javobda boshqa mijoz ma’lumoti bor — ko‘rib yuboring',
   answer_stale: 'AI savolidan keyin mijoz yana yozdi',
+  colleague_relay: 'hodim bergan javob — «Huquqlar»da «So‘rab» turibdi, sizning ✅ kerak',
+  colleague_unproven: 'javob mijozning yuki yoki puli haqida, lekin bu chat kimniki ekani isbotlanmagan',
+  colleague_for_pair: 'hodimning javobida avia, ombor manzili yoki boshqa shahar bor — o‘qib yuboring',
   // J33: the one sentence for it on the card, the page and the morning line.
   complaint: 'mijoz shikoyat yoki menejer so‘radi — sizga qoldi',
   status_unbacked: 'yuk holati tekshirilmagan',
@@ -424,6 +430,8 @@ export interface AutoGateInput {
      * carries is attributed to them, and the reply made of his figure went by itself.
      */
     ownerFigure: boolean;
+    /** What holds a COLLEAGUE's answer for the pair's ✅ (stage 3a P2, judged L4) — empty for every other reply. */
+    colleague: readonly ColleagueHold[];
   };
   /** The customer's burst carried a photo, a voice note or a file. */
   burstMedia: boolean;
@@ -478,6 +486,11 @@ export interface AutoGateInput {
    * refuses `complaint` on this OR the model's own label `complaint`.
    */
   complaint: boolean;
+  /**
+   * The chat's complaint stands open (stage 3a P5, cases `openComplaintOf`): until the pair close it a price, a promise
+   * or a calculation is theirs to send — only talk goes by itself. False under `agent_routing = 'pair'`, which opens none.
+   */
+  complaintOpen: boolean;
   /**
    * Which prices may go by themselves at night (`agent_night_prices`, his 4 a): read on the pool before the gate is
    * asked — the night bars a class by it (`nightBars`).
@@ -629,6 +642,7 @@ export function autoVerdict(input: AutoGateInput): AutoVerdict {
   if (draft.ledger.some((l) => l.origin === 'owner') || input.money.ownerFigure) hit.add('owner_figure');
   if (input.money.ownerPersonal) hit.add('owner_personal');
   if (input.money.answerStale) hit.add('answer_stale');
+  for (const hold of input.money.colleague) hit.add(hold);
   // The label is free (stage 1a §4.2): what a reply DOES decides — its money by the clause above and his ticks, a
   // calculation by its act and his tick — so the four ordinary kinds are no longer read. One label still decides: a
   // complaint stays his (the arming words promise it: «shikoyat har doim sizga qoladi»), and so does a burst that
@@ -637,11 +651,14 @@ export function autoVerdict(input: AutoGateInput): AutoVerdict {
   if (label === 'complaint' || input.complaint) hit.add('complaint');
   // His «So'rab» on an action the reply performs (stage 3b). It only ever ADDS a refusal: «O'zi» here opens nothing
   // the rules around it hold — a price still needs its tick, an address still its own checks.
-  if (input.rights.some((u) => asksFirst(u.position))) hit.add('right_asks');
+  // A colleague's answer on «So'rab» already says so in its own words (`colleague_relay`): one choice, one line on the card.
+  const said = input.money.colleague.includes('colleague_relay');
+  if (input.rights.some((u) => asksFirst(u.position) && !(said && u.action === 'relay_answer'))) hit.add('right_asks');
   // The label must agree with the facts: «where is my cargo» answered without reading the cargo is a guess —
   // asked of the model's OWN label, so a status claim riding an admitted quote is still asked for its reading.
   if (label === 'status' && !input.tools.some((t) => t.name === STATUS_TOOL && t.ok)) hit.add('status_unbacked');
   const cls = autoClassOf(input);
+  if (input.complaintOpen && cls !== 'talk') hit.add('complaint');
   // Today's language rule for every MODEL reply (J19), byte for byte, whatever its class. The ONE relaxation J19 rules
   // (a guess that names no language admits Uzbek) was measured against the reader corpus before a line of it was
   // written: eleven of its dangerous rows would go — a Russian customer writing in Latin letters («Skolko budet za 3

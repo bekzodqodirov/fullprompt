@@ -27,6 +27,7 @@ import { agentActionRights, agentActs, clients, deals, kbFacts, leads, leadStage
 import { buttonsFor } from '@/modules/platform/telegram/staff-bot';
 import { ACT_LOST_MS, settleLostActs } from '@/modules/wms/agent/acts';
 import { agentPress } from '@/modules/wms/agent/bot-door';
+import { HOLDING_LINES } from '@/modules/wms/agent/holding';
 import { receivingAddressFacts } from '@/modules/wms/agent/kb';
 import { setRight } from '@/modules/wms/agent/rights';
 import { OPEN_CODE_REFUSED } from '@/modules/wms/agent/tools';
@@ -139,6 +140,8 @@ describe('«✅ Kod ochish»', () => {
     // Nothing of it before the tap.
     await s.passes(T('10:05'));
     expect(texts().join('\n')).not.toMatch(/kodingiz:|义乌/);
+    // …but he is told his code is being seen to: the case is no question, and is owed its own sentence all the same.
+    expect(texts().join('\n')).toContain(HOLDING_LINES.code.uz);
 
     const r = await taps(before.data[0]!);
     const client = await clientOf();

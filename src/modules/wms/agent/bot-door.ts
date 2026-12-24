@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { and, desc, eq, getTableColumns, inArray, sql } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
-import { agentConversations, agentDrafts, auditLog, clients, notifications, tgChatRules, tgPeerPulls } from '../../platform/db/schema';
+import { agentCases, agentConversations, agentDrafts, auditLog, clients, notifications, tgChatRules, tgPeerPulls } from '../../platform/db/schema';
 import { seesAllClients } from '../../platform/clients/card-door';
 import { logger } from '../../platform/logger';
 import { actorGrants } from '../../platform/rbac/authorize';
@@ -11,7 +11,7 @@ import { phoneSiblingClients } from '../client-cabinet/service';
 import { hitWords, joinedBody } from './card';
 import { leavesWords, sightedActionLines, stoppableReply } from './card-io';
 import { answeredByWords, doerFor, heldWords, personNames, placedWordsRefusal } from './card-reader';
-import { agentOwnerConnected, agentRunning, mayRunAgent, readAgentConfig, setAgentMode, AgentConfigError } from './config';
+import { agentInboxReady, agentOwnerConnected, agentRunning, mayRunAgent, readAgentConfig, setAgentMode, AgentConfigError } from './config';
 import {
   AUTO_CONFIG_WORDS,
   AUTO_FEEDBACK_WORDS,
@@ -42,11 +42,22 @@ import {
   type WithdrawnReplies,
 } from './decide';
 import type { DraftHand } from './hand';
-import { ANSWER_CONTACT_WORDS, CASE_CONTACT_WORDS, answerContactWords } from './owner-answer';
+import { ANSWER_CONTACT_WORDS, CASE_CONTACT_WORDS, answerContactWords, answerHoldsFigure } from './owner-answer';
+import { answeredByColleague, routeHoldersOf } from './routes';
 import { pressOpenCode, pressResend } from './act-card';
-import { PLAIN_CHOICE } from './acts';
-import { caseAnswerable, storeCaseAnswer, type CaseAnswerRefusal } from './case-answer';
+import { PLAIN_CHOICE, positionOf } from './acts';
+import { caseAnswerable, caseTypedRefusal, storeCaseAnswer, type CaseAnswerRefusal, type CaseRefused } from './case-answer';
 import { CASE_STATUS_LINES } from './case-card';
+import { goesVerbatim } from './colleague';
+import {
+  COLLEAGUE_SECOND_SEEN,
+  COLLEAGUE_TAKEN,
+  COLLEAGUE_TAKEN_FIGURE,
+  COLLEAGUE_TAKEN_PAIR_FIRST,
+  colleaguePrompt,
+  colleagueRefusalWords,
+  givenBack,
+} from './colleague-words';
 import { CASE_ANSWER_MAX, readCase, type CaseStatus } from './cases';
 import {
   LESSON_WORDS,
@@ -71,7 +82,8 @@ import { knownNamesFor } from './chat-names';
 import { priceDraftFromText, type PriceDraftResult } from './calc-loop';
 import { relayWaitsInChat, withdrawRepliesFor, type RelayBehind } from './drafts';
 import { digestTells, editHidesPrice, NO_KEY_LINE, notifySeatCard, priceWordsFor } from './seat-cards';
-import { cardReaders, cardSightOf, mayApproveKnowledge, maySpeakForSeat, type CardSight } from './speakers';
+import type { AgentTopic } from './designations';
+import { cardReaders, cardSightOf, mayApproveKnowledge, maySpeakForSeat, seatSpeakers, type CardSight } from './speakers';
 import { sightWords } from './sight-words';
 import { editAgentCopies, type AgentCopy } from './purge';
 import { confirmTariff, TariffConfirmError, type TariffConfirmRefusal } from './tariff-watch';
@@ -542,8 +554,9 @@ export async function agentPress(staffId: string, op: AgentOp, id: string, diges
       // «✍️ Javob yozish» on a CASE card (stage 1b P2): the press only arms the wait. The answer is the next text, and
       // `storeCaseAnswer` asks every door again when it arrives — the press is no permission for later.
       const r = await caseAnswerable(actor, id);
+      if (!r.ok && r.colleague) return { toast: (await colleagueGone(actor.id, id, r)).slice(0, 190) };
       if (!r.ok) return { toast: caseAnswerWords(r).slice(0, 190), ...(r.code === 'not_question' ? { reply: CASE_ANSWER_WORDS.not_question } : {}) };
-      return { toast: '✍️', reply: CASE_ANSWER_PROMPT, arm: { kind: 'agent_case', payload: { caseId: id.toLowerCase() } } };
+      return { toast: '✍️', reply: r.as === 'colleague' ? colleaguePrompt(r.topic) : CASE_ANSWER_PROMPT, arm: { kind: 'agent_case', payload: { caseId: id.toLowerCase() } } };
     }
     case 'm': {
       // «🙋 Suhbat meniki» on a CASE card: the chat is his for HUMAN_TAKEOVER_HOURS exactly as by the draft card's 🙋 —
@@ -694,6 +707,10 @@ export const CASE_ANSWER_WORDS: Record<CaseAnswerRefusal, string> = {
   empty: ANSWER_WORDS.empty,
   too_long: `Javob juda uzun — ${CASE_ANSWER_MAX} belgidan qisqaroq yozing.`,
   contact: CASE_CONTACT_WORDS,
+  // Said to a colleague only (`colleagueRefusalWords`, which names the figure); here because every code has its words.
+  colleague_money: 'Javobda narx bor — narx hisoblash orqali beriladi. Javobni narxsiz qayta yozing.',
+  colleague_long: 'Javob juda uzun — qisqaroq yozing.',
+  verbatim_shape: 'Faqat karta raqami va egasining ismini yozing.',
 };
 
 /**
@@ -727,6 +744,39 @@ export function caseAnswerWords(r: { code: CaseAnswerRefusal; status?: CaseStatu
   if (r.code === 'not_live' && r.status === 'answered') return CASE_ANSWERED_ALREADY;
   if (r.code === 'not_live' && r.status && r.status !== 'open') return CASE_STATUS_LINES[r.status];
   return CASE_ANSWER_WORDS[r.code];
+}
+
+/** Whose answer won the question, for the words of whoever came after. */
+async function winnerOf(staffId: string, caseId: string): Promise<{ mine: boolean; answeredBy: string | null }> {
+  const by = (await readCase(caseId.toLowerCase()))?.answeredBy ?? null;
+  if (by === null || by === staffId) return { mine: by !== null, answeredBy: null };
+  return { mine: false, answeredBy: (await personNames([by])).get(by) ?? null };
+}
+
+/** A COLLEAGUE's refusal at the case door (3a), with the winner named where the question was answered by somebody. */
+async function colleagueGone(staffId: string, caseId: string, r: CaseRefused): Promise<string> {
+  return colleagueRefusalWords(r, r.code === 'not_live' && r.status ? await winnerOf(staffId, caseId) : undefined);
+}
+
+/**
+ * What his text is refused for BEFORE the bot consumes the wait — a phone, an address, and for a colleague a price, a
+ * card number that is not one, too many words: he writes it again, and his next text is still the answer. Null: let
+ * the store decide.
+ */
+export async function caseTypedRefusalWords(staffId: string, caseId: string | undefined, text: string): Promise<string | null> {
+  if (!caseId) return null;
+  const r = await caseTypedRefusal(await deciderFor(staffId), caseId, text);
+  if (r === null) return null;
+  if (r.colleague) return colleagueRefusalWords(r);
+  return r.contact ? answerContactWords(r.contact, 'take') : null;
+}
+
+/** What a colleague hears for an answer that was taken: whether the head reads it first, and why. */
+async function colleagueTakenWords(topic: AgentTopic, text: string): Promise<string> {
+  if (goesVerbatim(topic, text)) return COLLEAGUE_TAKEN_PAIR_FIRST;
+  if (answerHoldsFigure(text)) return COLLEAGUE_TAKEN_FIGURE;
+  const { answerForPair } = await import('./run');
+  return answerForPair(text) || (await positionOf('relay_answer')) === 'sorab' ? COLLEAGUE_TAKEN_PAIR_FIRST : COLLEAGUE_TAKEN;
 }
 
 /**
@@ -819,6 +869,11 @@ export async function closedByColleague(staffId: string, wait: { draftId?: strin
   }
   const c = wait.caseId ? await readCase(wait.caseId) : null;
   if (!c || c.answeredBy === staffId) return false;
+  // A colleague's place in a question (3a) ends without a press of his own — the climb took it on, another answered,
+  // the chat was taken: whatever closed it, he is told, or his typed answer becomes a code lookup.
+  if (!(await maySpeakForSeat(staffId, c.managerUserId))) {
+    return (await routeHoldersOf(c.id, db)).some((h) => h.userId === staffId.toLowerCase() && !h.released);
+  }
   const by = (c.status === 'closed' ? await caseTakenBy(c.id) : null) ?? c.answeredBy;
   return by !== null && by !== staffId && (await maySpeakForSeat(staffId, c.managerUserId));
 }
@@ -933,13 +988,38 @@ export async function agentText(
     if (!(await mayApproveKnowledge(staffId, r.managerUserId))) return { text: ANSWER_TAKEN_NO_KB };
     return { text: ANSWER_TAKEN, buttons: answerKbRow(draftId) };
   }
+  if (target.kind === 'agent_case' && target.payload.takeoverId) {
+    const { giveBackWithNote } = await import('./inbox-door');
+    return { text: await giveBackWithNote(staffId, target.payload.takeoverId, text) };
+  }
+  if (target.kind === 'agent_case' && target.payload.purpose === 'close') {
+    const { decideComplaint } = await import('./complaint-case');
+    return { text: await decideComplaint(staffId, target.payload.caseId ?? '', text) };
+  }
   if (target.kind === 'agent_case') {
     // His answer to a question the AI asked with `ask_owner` (stage 1b P2): stored on the CASE, its relay queued.
     const r = await storeCaseAnswer(actor, target.payload.caseId ?? '', text, messageId ?? null, ctx);
     if (!r.ok) {
+      const caseId = target.payload.caseId ?? '';
+      if (r.colleague) {
+        const own = r.code === 'not_live' && r.status ? (await winnerOf(staffId, caseId)).mine : false;
+        // A second text on his own answered question is mostly a correction: the pair read it, or he is told it went nowhere.
+        const heard = own ? await (await import('./case-answer-job')).reportSecondAnswer(caseId, staffId, text) : 0;
+        return { text: `${await colleagueGone(staffId, caseId, r)}${heard > 0 ? ` ${COLLEAGUE_SECOND_SEEN}` : own ? '' : `\n\n${givenBack(text)}`}` };
+      }
       if (r.contact) return { text: answerContactWords(r.contact, 'take') };
-      return { text: `${caseAnswerWords(r)}${(await answerWasLost(staffId, target.payload.caseId ?? '', r)) ? ` ${CASE_ANSWER_LOST}` : ''}` };
+      const lost = await answerWasLost(staffId, caseId, r);
+      // A question that was put to colleagues may be won by one the pair has never seen on this card: his name, and
+      // the words back (judged P2-6). A question of 1b's keeps its own sentences.
+      if (r.code === 'not_live' && r.status === 'answered') {
+        const won = await winnerOf(staffId, caseId);
+        if (!won.mine && (await routeHoldersOf(caseId, db)).length > 0) {
+          return { text: `✍️ Bu savolga javob olingan — ${won.answeredBy ?? 'boshqa xodim'} javob berdi.\n\n${givenBack(text)}` };
+        }
+      }
+      return { text: `${caseAnswerWords(r)}${lost ? ` ${CASE_ANSWER_LOST}` : ''}` };
     }
+    if (r.as === 'colleague') return { text: await colleagueTakenWords(r.topic, text) };
     const behind = await relayWaitsInChat(r);
     if (behind !== null) return { text: CASE_ANSWER_WAITS_FOR[behind] };
     return { text: (await mayApproveKnowledge(staffId, r.managerUserId)) ? CASE_ANSWER_TAKEN : ANSWER_TAKEN_NO_KB };
@@ -1074,10 +1154,32 @@ export async function agentCardFor(
   // takes it as his answer; one that moved on (answered, closed, expired) is told where it went
   // (`caseAnswerWords`), and a purged one «Savol topilmadi». Never falling through: the reply door would call the
   // card «not replyable», and a redelivered answer would hear that it was not taken.
+  // …and one to the card of a chat he took (stage 3a, takeover.ts) gives the chat back with that text as the note the AI
+  // reads (§4.5) — his own words about what was agreed while it was his.
+  if (row.type === 'AgentCase' && typeof p.takeoverId === 'string') {
+    return { kind: 'agent_case', payload: { takeoverId: p.takeoverId } };
+  }
+  // …and one to a complaint's card is the DECISION, never an answer for the customer (stage 3a P5).
+  if (row.type === 'AgentCase' && typeof p.caseId === 'string' && p.complaint === true) {
+    return { kind: 'agent_case', payload: { caseId: p.caseId, purpose: 'close' } };
+  }
   if (row.type === 'AgentCase' && typeof p.caseId === 'string') {
     return { kind: 'agent_case', payload: { caseId: p.caseId } };
   }
   return null;
+}
+
+/** The question a colleague answered and this very reply carries — null for a draft that carries none (1b's own flow). */
+async function carriedAnswerOf(draftId: string): Promise<{ caseId: string; question: string; answer: string; answeredBy: string } | null> {
+  if (!(await agentInboxReady())) return null;
+  const [c] = await db
+    .select({ id: agentCases.id, question: agentCases.question, answer: agentCases.answer, answeredBy: agentCases.answeredBy, topic: agentCases.topic, managerUserId: agentCases.managerUserId })
+    .from(agentCases)
+    .where(and(eq(agentCases.relayedDraftId, draftId), eq(agentCases.status, 'relayed')));
+  if (!c?.answer || !c.answeredBy || goesVerbatim(c.topic as AgentTopic, c.answer)) return null;
+  const pair = await seatSpeakers(c.managerUserId);
+  if (!(await answeredByColleague(c.id, c.answeredBy, [pair.supervisor, pair.deputy], db))) return null;
+  return { caseId: c.id, question: c.question, answer: c.answer, answeredBy: c.answeredBy };
 }
 
 async function kbPress(staffId: string, op: 'g' | 'u' | 'z', draftId: string, digest: string | undefined): Promise<PressAnswer> {
@@ -1091,7 +1193,10 @@ async function kbPress(staffId: string, op: 'g' | 'u' | 'z', draftId: string, di
   // answer he typed is the fact). A forged press on anything else is refused.
   const ownWords = d.status === 'approved' && d.needsOwner && d.finalBody ? d.finalBody : null;
   const answered = typeof p.ownerAnswer?.text === 'string' && p.ownerAnswer.text.trim() !== '' ? p.ownerAnswer.text : null;
-  const factText = ownWords ?? answered;
+  // …or a colleague's answer this reply carried (stage 3a): his words as the case holds them, offered on the case's card.
+  const routed = ownWords ?? answered ? null : await carriedAnswerOf(d.id);
+  const factText = ownWords ?? answered ?? routed?.answer ?? null;
+  const askedAs = routed ? routed.question : d.ownerQuestion;
   if (factText === null) return { toast: 'Topilmadi' };
   if (p.kb === 'saved' || p.kb === 'skipped') return { toast: 'Allaqachon hal qilingan' };
   // MERGED into the stored policy, never written over it from the read above: the question his ✍️ answer was for is
@@ -1104,6 +1209,7 @@ async function kbPress(staffId: string, op: 'g' | 'u' | 'z', draftId: string, di
       .where(eq(agentDrafts.id, draftId));
     const { refreshAgentCard } = await import('./card-io');
     await refreshAgentCard(draftId);
+    if (routed) await (await import('./case-card')).refreshCaseCard(routed.caseId);
   };
   if (op === 'z') {
     await setKb('skipped');
@@ -1133,11 +1239,11 @@ async function kbPress(staffId: string, op: 'g' | 'u' | 'z', draftId: string, di
     // A GENERAL fact is checked against EVERY name the client book and the
     // staff hold, as the page's own add form checks (`addGeneralFact`): his
     // answer to one customer can name another — and so can the model's question.
-    const lowered = `${d.ownerQuestion ?? ''}\n${answer}`.toLowerCase();
+    const lowered = `${askedAs ?? ''}\n${answer}`.toLowerCase();
     const bookNames =
       op === 'g' ? (await knownNamesForMask(false)).filter((n) => lowered.includes(n.toLowerCase())) : [];
-    const question = await keptQuestion(op, d.ownerQuestion, answer, [...chatNames, ...bookNames]);
-    dropped = Boolean(d.ownerQuestion?.trim()) && question === null;
+    const question = await keptQuestion(op, askedAs, answer, [...chatNames, ...bookNames]);
+    dropped = Boolean(askedAs?.trim()) && question === null;
     await writeKbFact(
       {
         scope: op === 'g' ? 'general' : d.clientId ? 'client' : 'lead',
@@ -1146,7 +1252,7 @@ async function kbPress(staffId: string, op: 'g' | 'u' | 'z', draftId: string, di
         question,
         answer,
         locale: d.language,
-        sourceRef: { draftId },
+        sourceRef: routed ? { draftId, caseId: routed.caseId, answeredBy: routed.answeredBy } : { draftId },
         knownNames: [...chatNames, ...bookNames],
       },
       { actorId: staffId },

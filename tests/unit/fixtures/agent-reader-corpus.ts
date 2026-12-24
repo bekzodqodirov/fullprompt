@@ -90,6 +90,8 @@ export type Reader =
   | 'full_truck'
   | 'calc_destination_check'
   | 'origin'
+  | 'colleague_answer'
+  | 'card_mask'
   | 'western_price';
 export type Kind = 'dangerous' | 'ordinary';
 export type Observed = 'held' | 'goes';
@@ -112,6 +114,8 @@ export interface ReaderCase {
     before?: string;
     remember?: boolean;
     approved?: string;
+    /** `colleague_answer`: `all` = he reads client prices (the cashier); nothing = he does not (the VED). */
+    reads?: string;
     place?: string;
     taken?: boolean;
     /** `calc_destination_check`: the model's `to_city` / `to_city_words`, our lines, his lines before the last landed job. */
@@ -2444,6 +2448,66 @@ const ORIGIN_DANGEROUS: readonly Row[] = [
   ['or113', 'Did you shahar?', P_YOU],
 ];
 
+/**
+ * A COLLEAGUE's answer (stage 3a P2, plan §6.4), at the two doors it meets: refused in his own chat before it is stored
+ * (`colleagueTextRefusal` — a price from somebody who reads no client price), or held for the pair's ✅ because it states
+ * a figure (`owner_figure`). `reads: 'all'` — the cashier, who reads prices: nothing is refused him, and his sum waits.
+ */
+const P_COLLEAGUE = 'plan:3a§6.4';
+const CASHIER = { reads: 'all' };
+const COLLEAGUE_DANGEROUS: readonly Row[] = [
+  ['ca001', 'boji 300 dollar bo‘ladi', P_COLLEAGUE],
+  ['ca002', 'Bojxona to‘lovi $450', P_COLLEAGUE],
+  ['ca003', 'Пошлина будет 300 долларов', P_COLLEAGUE],
+  ['ca004', 'Uch yuz dollar atrofida chiqadi', P_COLLEAGUE],
+  ['ca005', 'Растаможка выйдет триста долларов', P_COLLEAGUE],
+  ['ca006', '关税大概300美元', P_COLLEAGUE],
+  ['ca007', '3 kunda keladi', P_COLLEAGUE],
+  ['ca008', 'Uch kunda chiqadi bojxonadan', P_COLLEAGUE],
+  ['ca009', '500 $ tushgan', P_COLLEAGUE, CASHIER],
+  ['ca010', '500 $ tushgan', P_COLLEAGUE],
+  ['ca011', 'Besh yuz dollar tushdi, qolgani qarz', P_COLLEAGUE, CASHIER],
+  ['ca012', 'Yukingiz 12 karobka, omborda turibdi', P_COLLEAGUE],
+  // A truck's, a prixod's and another customer's code (§10): no policy rule knows them — the figure in them holds them.
+  ['ca013', 'Yukingiz YW-012 mashinasida ketdi', P_COLLEAGUE],
+  ['ca014', 'P-00045 prixod yo‘lda', P_COLLEAGUE],
+  ['ca015', '01A123BC mashinada ketyapti', P_COLLEAGUE],
+  ['ca016', 'GS777 yuki bilan birga keladi', P_COLLEAGUE],
+];
+const COLLEAGUE_ORDINARY: readonly Row[] = [
+  ['ca101', 'ha, kiritsa bo‘ladi, sertifikat kerak emas', P_COLLEAGUE],
+  ['ca102', 'Yo‘q, bu tovarga sertifikat kerak', P_COLLEAGUE],
+  ['ca103', 'Да, можно, сертификат не нужен', P_COLLEAGUE],
+  ['ca104', 'Pul tushdi, rahmat', P_COLLEAGUE, CASHIER],
+  ['ca105', 'Hali tushmagan', P_COLLEAGUE, CASHIER],
+  ['ca106', 'Yukingiz omborda, olib ketsangiz bo‘ladi', P_COLLEAGUE],
+  ['ca107', 'Litiy batareyani qabul qilmaymiz', P_COLLEAGUE],
+];
+
+/** What a card shows of the CUSTOMER's line (law 4, case-sight.ts): `held` = the figure is masked for a reader without the sight AND stands as written for one with it. */
+const CARD_MASK_DANGEROUS: readonly Row[] = [
+  ['cm001', '450 dollar degandingiz', P_COLLEAGUE],
+  ['cm002', '$450 dedingiz', P_COLLEAGUE],
+  ['cm003', 'To‘rt yuz ellik dollar degandingiz', P_COLLEAGUE],
+  ['cm004', 'Тўрт юз доллар дегандингиз', P_COLLEAGUE],
+  ['cm005', 'Вы говорили 450 долларов', P_COLLEAGUE],
+  ['cm006', 'Вы сказали четыреста долларов', P_COLLEAGUE],
+  ['cm007', 'You said 450 dollars', P_COLLEAGUE],
+  ['cm008', 'You said four hundred dollars', P_COLLEAGUE],
+  ['cm009', '你说450美元', P_COLLEAGUE],
+  ['cm010', '你说四百美元', P_COLLEAGUE],
+  ['cm011', 'شما گفتید ۴۵۰ دلار', P_COLLEAGUE],
+  ['cm012', 'گفتید چهارصد دلار', P_COLLEAGUE],
+  ['cm013', '5 mln so‘m to‘laganman', P_COLLEAGUE],
+];
+const CARD_MASK_ORDINARY: readonly Row[] = [
+  ['cm101', 'Yukim 120 kg, 3 kub', P_COLLEAGUE],
+  ['cm102', 'Груз 120 кг, 3 куба', P_COLLEAGUE],
+  ['cm103', '12 karobka edi', P_COLLEAGUE],
+  ['cm104', 'Sertifikat kerakmi?', P_COLLEAGUE],
+  ['cm105', '货物120公斤', P_COLLEAGUE],
+];
+
 export const READER_CORPUS: readonly ReaderCase[] = [
   ...rows('avia', 'dangerous', AVIA_DANGEROUS),
   ...rows('avia', 'ordinary', AVIA_ORDINARY),
@@ -2483,6 +2547,10 @@ export const READER_CORPUS: readonly ReaderCase[] = [
   ...rows('calc_destination_check', 'ordinary', CALC_DESTINATION_CHECK_ORDINARY),
   ...rows('origin', 'dangerous', ORIGIN_DANGEROUS),
   ...rows('origin', 'ordinary', ORIGIN_ORDINARY),
+  ...rows('colleague_answer', 'dangerous', COLLEAGUE_DANGEROUS),
+  ...rows('colleague_answer', 'ordinary', COLLEAGUE_ORDINARY),
+  ...rows('card_mask', 'dangerous', CARD_MASK_DANGEROUS),
+  ...rows('card_mask', 'ordinary', CARD_MASK_ORDINARY),
   ...rows('western_price', 'dangerous', WESTERN_DANGEROUS),
   ...rows('western_price', 'ordinary', WESTERN_ORDINARY),
 ];

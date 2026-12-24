@@ -3,11 +3,12 @@ import { eq, inArray, like } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { CallModel, ModelRequest } from '@/modules/platform/ai/model';
 import { db } from '@/modules/platform/db/client';
-import { agentActionUses, agentDrafts, agentGuardShadow, agentReadbacks, agentReviews, clients, settings, tgMessages, users } from '@/modules/platform/db/schema';
+import { agentActionRights, agentActionUses, agentDrafts, agentGuardShadow, agentReadbacks, agentReviews, clients, settings, tgMessages, users } from '@/modules/platform/db/schema';
 import { setSetting } from '@/modules/platform/settings/service';
 import { __forgetAgentGuardReady, __pretendAgentGuardBehind } from '@/modules/wms/agent/config';
 import { setGuardSettings } from '@/modules/wms/agent/guard-settings';
 import { markShadow, reviewDraft, shadowView } from '@/modules/wms/agent/shadow';
+import { drawnActs, setRight, storedActs } from '@/modules/wms/agent/rights';
 import { markUse, unseenUses, usesView } from '@/modules/wms/agent/uses';
 
 /**
@@ -208,5 +209,35 @@ describe('the «Nazoratda» list', () => {
     expect(await markUse(asker(holder), { draftId: d.id, mark: 'seen' })).toMatchObject({ ok: true });
     expect(await markUse(asker(holder), { draftId: d.id, mark: 'seen' })).toEqual({ ok: false, code: 'already' });
     expect(await unseenUses(asker(holder) as never)).toBe(before);
+  });
+});
+
+describe('«Huquqlar» stores what it draws — the acts beside the rights', () => {
+  it('a choice on every drawn act is kept and read back; a fixed act is refused', async () => {
+    const acts = drawnActs();
+    expect(acts).toEqual(expect.arrayContaining(['relay_answer', 'honour_quote', 'hand_over']));
+    // The rows are CONFIGURATION (#183): put back exactly as found.
+    const before = await db.select().from(agentActionRights).where(inArray(agentActionRights.action, acts));
+    const box = { categories: [], openTick: async () => undefined };
+    try {
+      for (const [act, position] of [['relay_answer', 'sorab'], ['honour_quote', 'odam']] as const) {
+        await setRight(boss(), act, position, ctx(), box);
+        expect((await storedActs()).get(act)).toBe(position);
+      }
+      await expect(setRight(boss(), 'tell_card_number', 'ozi', ctx(), box)).rejects.toThrow();
+    } finally {
+      await db.delete(agentActionRights).where(inArray(agentActionRights.action, acts));
+      if (before.length) await db.insert(agentActionRights).values(before);
+    }
+  });
+});
+
+describe('a card number beside the checker', () => {
+  it('the checker reads the reply with the number hidden', async () => {
+    const d = await draft('Karta: 8600 1234 5678 9012, ega: GSR');
+    const c = checker(PASS);
+    expect(await reviewDraft({ draftId: d.id }, { callModel: c.callModel, now: NOW })).toBe('recorded');
+    expect(c.asked).toHaveLength(1);
+    expect(JSON.stringify(c.asked[0])).not.toMatch(/8600[ -]?1234|5678[ -]?9012/);
   });
 });

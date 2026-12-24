@@ -19,6 +19,7 @@ import {
   agentRuns,
   agentSamples,
   agentSignals,
+  agentTakeovers,
   kbFacts,
   notifications,
   tgChatRules,
@@ -31,7 +32,16 @@ import { keyboardOf } from '../../platform/notifications/staff-html';
 import { h } from '../../platform/telegram/format';
 import { editText } from '../../platform/telegram/send';
 import { buttonsFor } from '../../platform/telegram/staff-bot';
-import { agentAutoReady, agentEngineReady, agentGuardReady, agentQuotesReady, agentSensesReady, agentTablesReady, agentToliq1aReady } from './config';
+import {
+  agentAutoReady,
+  agentEngineReady,
+  agentGuardReady,
+  agentInboxReady,
+  agentQuotesReady,
+  agentSensesReady,
+  agentTablesReady,
+  agentToliq1aReady,
+} from './config';
 
 /**
  * Every agent row of one chat, removed (review leak-9) — called by
@@ -60,6 +70,9 @@ export const PURGED_TABLES = [
   'agent_cases',
   'agent_acts',
   'agent_conversation_record',
+  // Stage 3a (0165): who took this chat from the machine and gave it back, with his note. (Who was ASKED about it,
+  // `agent_case_routes`, goes with its case by cascade.)
+  'agent_takeovers',
   // 0164: what this chat was told as a price. The card keeps the figure it already carries.
   'agent_quotes',
   // Stage 2a (0160): what was read off the customer's papers, and their answer to it.
@@ -194,6 +207,8 @@ export async function purgeAgentChat(managerUserId: string, peerId: bigint): Pro
   const toliqReady = await agentToliq1aReady();
   // 0159's three chat-keyed tables, the same way and for the same reason.
   const engineReady = await agentEngineReady();
+  // Stage 3a's one chat-keyed table.
+  const inboxReady = await agentInboxReady();
   const quotesReady = await agentQuotesReady();
   const sensesReady = await agentSensesReady();
   const guardReady = await agentGuardReady();
@@ -243,6 +258,8 @@ export async function purgeAgentChat(managerUserId: string, peerId: bigint): Pro
           autoSent: false,
           autoBad: false,
           autoCancel: false,
+          // «📌/👤» under a colleague's answer (3a, case-card `kbOfferOf`).
+          kb: null,
           // «✍️ Savolga javob» (0148, spec SPEC-P1-v2 §2.2) — drawn only under a live card, written all the same.
           ask: false,
           // «📝 Tuzatish» (§3.1) is drawn under a CLOSED card too — a reply that went, the «remember» card — so a
@@ -269,6 +286,7 @@ export async function purgeAgentChat(managerUserId: string, peerId: bigint): Pro
       await tx.delete(agentSignals).where(and(eq(agentSignals.managerUserId, managerUserId), eq(agentSignals.peerId, peerId)));
       await tx.delete(agentSamples).where(and(eq(agentSamples.managerUserId, managerUserId), eq(agentSamples.peerId, peerId)));
     }
+    if (inboxReady) await tx.delete(agentTakeovers).where(and(eq(agentTakeovers.managerUserId, managerUserId), eq(agentTakeovers.peerId, peerId)));
     if (guardReady) {
       await tx.delete(agentReviews).where(and(eq(agentReviews.managerUserId, managerUserId), eq(agentReviews.peerId, peerId)));
       await tx.delete(agentGuardShadow).where(and(eq(agentGuardShadow.managerUserId, managerUserId), eq(agentGuardShadow.peerId, peerId)));

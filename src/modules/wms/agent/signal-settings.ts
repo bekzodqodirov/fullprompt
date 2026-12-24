@@ -1,8 +1,10 @@
 import { writeAudit, type AuditContext } from '../../platform/audit/service';
 import { db } from '../../platform/db/client';
-import { AGENT_OWNERSHIP_MODES, AGENT_SEAT_PAY, getSetting, SETTINGS_AUDIT_ID, SETTING_VALIDATORS, setSetting, type SettingKey } from '../../platform/settings/service';
+import { AGENT_OWNERSHIP_MODES, AGENT_SEAT_PAY, getSetting, readAgentRouting, SETTINGS_AUDIT_ID, SETTING_VALIDATORS, setSetting, type SettingKey } from '../../platform/settings/service';
 import { mayTuneAuto } from './auto-send';
 import { mayGovernAgent, readAgentConfig } from './config';
+import { designatedPeople, unreachableTopics } from './designation-reach';
+import type { AgentTopic } from './designations';
 
 /**
  * The writers of P4's own-door settings (stage 1a §3.3, §5): the big-cargo line and its words, and the minutes the
@@ -28,6 +30,11 @@ export type SignalSettingRefusal =
   | 'bad_work_hours'
   | 'bad_work_days'
   | 'bad_turn_parts'
+  | 'bad_routing'
+  | 'bad_open_cap'
+  | 'bad_complaint_remind'
+  | 'bad_seller_days'
+  | 'topic_unreachable'
   | 'bad_quote_days'
   | 'bad_quote_keep'
   | 'bad_quote_pdf'
@@ -37,7 +44,11 @@ export type SignalSettingRefusal =
   | 'bad_big_customer';
 
 export class SignalSettingError extends Error {
-  constructor(public readonly code: SignalSettingRefusal) {
+  constructor(
+    public readonly code: SignalSettingRefusal,
+    /** `topic_unreachable`: which topics — the page names them. */
+    public readonly topics: readonly AgentTopic[] = [],
+  ) {
     super(code);
   }
 }
@@ -81,7 +92,7 @@ export async function setLivenessMinutes(actor: Actor, raw: string, ctx: AuditCo
   return Number(value);
 }
 
-/** Stage 1b's and stage 4's tuning keys, stage 2a's reading keys, and whose the AI's clients are (stage 5 P5) — the only keys `writeChanged` writes. */
+/** Stage 1b's, 3a's and 4's tuning keys, stage 2a's reading keys, and whose the AI's clients are (stage 5 P5) — the only keys `writeChanged` writes. */
 type TuneKey = Extract<
   SettingKey,
   | 'agent_escalate_minutes'
@@ -101,6 +112,11 @@ type TuneKey = Extract<
   | 'agent_won_ownership'
   | 'agent_big_customer_m3_month'
   | 'agent_seat_pay'
+  | 'agent_routing'
+  | 'agent_case_open_cap'
+  | 'agent_complaint_remind_minutes'
+  | 'agent_takeover_ask'
+  | 'agent_seller_price_days'
 >;
 
 /** The layer's tuning door — its holder or a super_admin (`mayTuneAuto`, the 1a holds' own). */
@@ -206,6 +222,44 @@ export async function setHoldingOn(actor: Actor, on: boolean, ctx: AuditContext)
     for (const draftId of await withdrawLoneHoldingLines()) await refreshCasesHeldBy(draftId);
   }
   return on === true;
+}
+
+/**
+ * «Savollar kimga boradi» (stage 3a §3.2) — the mode, the cap and the three clocks, ONE save: they are one decision
+ * («ask the colleagues, and like this»), and a mode flipped without its cap would run the shipped cap in silence.
+ * Every half is judged before anything is written.
+ */
+export interface AskSettings {
+  routing: string;
+  openCap: string;
+  complaintRemind: string;
+  takeoverAsk: boolean;
+  sellerPriceDays: string;
+}
+
+export async function setAskSettings(actor: Actor, input: AskSettings, ctx: AuditContext): Promise<void> {
+  await assertMayTune(actor);
+  const routing = input.routing.trim();
+  const openCap = input.openCap.trim();
+  const complaintRemind = input.complaintRemind.trim();
+  const sellerPriceDays = input.sellerPriceDays.trim();
+  if (!SETTING_VALIDATORS.agent_routing!(routing)) throw new SignalSettingError('bad_routing');
+  if (!SETTING_VALIDATORS.agent_case_open_cap!(openCap)) throw new SignalSettingError('bad_open_cap');
+  if (!SETTING_VALIDATORS.agent_complaint_remind_minutes!(complaintRemind)) throw new SignalSettingError('bad_complaint_remind');
+  if (!SETTING_VALIDATORS.agent_seller_price_days!(sellerPriceDays)) throw new SignalSettingError('bad_seller_days');
+  // Asked of the PRESS that switches it on, never of a save beside it: a colleague who loses his Telegram next month must
+  // not lock the other boxes of the same form. The page goes on naming his topic in red either way.
+  if (routing === 'topics' && (await readAgentRouting()) !== 'topics') {
+    const blocked = unreachableTopics(await designatedPeople());
+    if (blocked.length > 0) throw new SignalSettingError('topic_unreachable', blocked);
+  }
+  await writeChanged(actor, ctx, {
+    agent_routing: routing,
+    agent_case_open_cap: Number(openCap),
+    agent_complaint_remind_minutes: Number(complaintRemind),
+    agent_takeover_ask: input.takeoverAsk === true,
+    agent_seller_price_days: Number(sellerPriceDays),
+  });
 }
 
 /**

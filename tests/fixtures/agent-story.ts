@@ -7,6 +7,7 @@ import {
   agentAutoChats,
   agentAutoConfig,
   agentAutoVerdicts,
+  agentCaseRoutes,
   agentCases,
   agentConfig,
   agentConversationRecord,
@@ -17,6 +18,7 @@ import {
   agentRuns,
   agentSendCaps,
   agentSignals,
+  agentTakeovers,
   attachments,
   clients,
   deals,
@@ -25,8 +27,10 @@ import {
   notifications,
   roles,
   settings,
+  telegramLinks,
   tgAccountGuard,
   tgAccounts,
+  tgChatRules,
   tgMessageFlags,
   tgMessages,
   userRoles,
@@ -36,8 +40,10 @@ import { AGENT_SEAT_KEY } from '@/modules/platform/settings/agent-seat';
 import { readAutoConfig, __restoreAutoConfig, type AutoConfig } from '@/modules/wms/agent/auto-send';
 import { agentPress, agentText } from '@/modules/wms/agent/bot-door';
 import { handleCaseAnswer } from '@/modules/wms/agent/case-answer-job';
+import { handleCaseClosed, handleCaseRoute } from '@/modules/wms/agent/case-route-job';
 import {
   __forgetAgentEngineReady,
+  __forgetAgentInboxReady,
   __forgetAgentToliq1aReady,
   __restoreAgentConfig,
   readAgentConfig,
@@ -46,7 +52,7 @@ import {
 import { decideDraft, submitOwnText } from '@/modules/wms/agent/decide';
 import { agentSweep, retireOnHumanReply } from '@/modules/wms/agent/jobs';
 import { agentStepStore, applyAgentOutcome, dueAgentRow } from '@/modules/wms/agent/outbox-store';
-import { JOB_AGENT_EVENT, JOB_AGENT_INBOUND, type AgentEventJob, type AgentInboundJob } from '@/modules/wms/agent/queues';
+import { JOB_AGENT_EVENT, JOB_AGENT_INBOUND, type AgentCaseAnswerJob, type AgentCaseClosedJob, type AgentCaseRouteJob, type AgentInboundJob } from '@/modules/wms/agent/queues';
 import { handleInbound } from '@/modules/wms/agent/run';
 import { __restoreSendCaps, readSendCaps, type SendCaps } from '@/modules/wms/agent/send-caps';
 import { runAgentStep, type AgentTelegram, type HeadMessage } from '@/modules/wms/agent/send-step';
@@ -116,7 +122,10 @@ export function compose(parts: string | string[], extra: Record<string, unknown>
 }
 /** The model's «nothing to say to this one». */
 export const silent = (): Step => compose([], { reply_needed: false });
-export const ask = (question: string, ref = '#1'): Step => ({ name: 'ask_owner', input: { question, cited_message_refs: [ref] } });
+export const ask = (question: string, ref = '#1', topic?: string): Step => ({
+  name: 'ask_owner',
+  input: { question, cited_message_refs: [ref], ...(topic ? { topic } : {}) },
+});
 
 type Actor = { id: string; roles: string[]; permissions: Set<string> };
 type Json = Record<string, unknown>;
@@ -130,6 +139,9 @@ export function agentStory(queue: StoryQueue, code: string) {
     .map((d) => 'abcdefghij'[Number(d)])
     .join('');
   const ids = { seat: '', boss: '', deputy: '', account: '', client: '', lead: '' };
+  /** People of the company outside the pair (stage 3a): their phones, their clocks and their clean-up are the story's too. */
+  const colleagues: string[] = [];
+  const staff = () => [ids.seat, ids.boss, ids.deputy, ...colleagues];
   /** Every lead a story opened (`begin`'s `lead`), put away in `teardown` with what was won off it. */
   const leadIds: string[] = [];
   let agentWas: AgentConfig | null = null;
@@ -147,6 +159,10 @@ export function agentStory(queue: StoryQueue, code: string) {
     'agent_work_days',
     'agent_night_prices',
     'agent_turn_max_parts',
+    'agent_routing',
+    'agent_case_open_cap',
+    'agent_takeover_ask',
+    'agent_complaint_remind_minutes',
   ];
   const envWas = { escalate: process.env.AGENT_ESCALATE, key: process.env.ANTHROPIC_API_KEY };
   let msgSeq = 9000n;
@@ -158,6 +174,8 @@ export function agentStory(queue: StoryQueue, code: string) {
     ids,
     peer,
     tag,
+    /** The chat proves who the customer is (`presents`) — what `cargoAllowed` asks. */
+    proven: true,
     /** Everything Telegram took for this chat. */
     sent: [] as { at: Date; body: string }[],
     /** Every notification row that reached a phone; `silent` rings nothing. */
@@ -192,6 +210,7 @@ export function agentStory(queue: StoryQueue, code: string) {
     rewrites,
     answersCase,
     byHand,
+    does,
     draft,
     verdict,
     live,
@@ -201,6 +220,11 @@ export function agentStory(queue: StoryQueue, code: string) {
     cardOf,
     noticesOf,
     putSetting,
+    colleague,
+    designate,
+    presents,
+    routes,
+    casePhone,
     restamp,
     request: () => JSON.stringify(story.seen.at(-1)?.messages ?? [], (_k, v: unknown) => (typeof v === 'bigint' ? String(v) : v)),
   };
@@ -221,12 +245,12 @@ export function agentStory(queue: StoryQueue, code: string) {
     else await db.insert(settings).values({ key, value }).onConflictDoUpdate({ target: settings.key, set: { value } });
   }
 
-  async function makeUser(name: string, tail: string): Promise<string> {
+  async function makeUser(name: string, tail: string, role = 'super_admin'): Promise<string> {
     const [u] = await db
       .insert(users)
       .values({ phone: `+99891${suffix}${tail}`, fullName: `${name} ${code} ${suffix}`, passwordHash: 'x' })
       .returning({ id: users.id });
-    const r = await db.query.roles.findFirst({ where: eq(roles.code, 'super_admin') });
+    const r = await db.query.roles.findFirst({ where: eq(roles.code, role) });
     await db.insert(userRoles).values({ userId: u!.id, roleId: r!.id });
     return u!.id;
   }
@@ -238,6 +262,7 @@ export function agentStory(queue: StoryQueue, code: string) {
     designationsWere = await db.select().from(agentDesignations);
     for (const k of KEYS) settingsWere.set(k, await rawSetting(k));
     __forgetAgentEngineReady();
+    __forgetAgentInboxReady();
     __forgetAgentToliq1aReady();
     ids.seat = await makeUser('AI raqami', '51');
     ids.boss = await makeUser('Rahbar', '52');
@@ -268,6 +293,8 @@ export function agentStory(queue: StoryQueue, code: string) {
     await putSetting('agent_talk_hold_sec', 0);
     await putSetting('agent_holding_on', true);
     await putSetting(AGENT_SEAT_KEY, ids.seat);
+    await putSetting('agent_routing', null);
+    await putSetting('agent_case_open_cap', null);
     await putSetting('agent_escalate_minutes', 15);
     await putSetting('agent_work_hours', '09:00-19:00');
     await putSetting('agent_work_days', '1-6');
@@ -276,15 +303,63 @@ export function agentStory(queue: StoryQueue, code: string) {
     __forgetAgentToliq1aReady();
   }
 
+  /** Somebody of the company with this role; `linked: false` — no staff chat, a card to him reaches nobody. */
+  async function colleague(name: string, role: string, opts: { linked?: boolean } = {}): Promise<string> {
+    const n = 60 + colleagues.length;
+    const id = await makeUser(name, String(n), role);
+    colleagues.push(id);
+    if (opts.linked ?? true)
+      await db.insert(telegramLinks).values({ userId: id, telegramChatId: BigInt(`78${suffix}${n}`), status: 'linked' });
+    return id;
+  }
+  /** Who a topic belongs to from now on, in rank order; two in one rank are given as an array. */
+  async function designate(topic: string, people: readonly (string | readonly string[])[]): Promise<void> {
+    await db.delete(agentDesignations).where(eq(agentDesignations.topic, topic));
+    const rows = people.flatMap((p, i) => (typeof p === 'string' ? [p] : p).map((userId) => ({ topic, userId, rank: i + 1 })));
+    if (rows.length) await db.insert(agentDesignations).values(rows);
+  }
+  /**
+   * Whose chat it is, as `chatIdentity` reads it. A chat nobody wrote a rule for is the client's by his number (the
+   * listener stored its lines so) — PROVEN, the story's default. `false`: a person joined it to the client by hand and
+   * Telegram shows another number — the client is known, and nothing proves it is he who writes.
+   */
+  async function presents(proven: boolean): Promise<void> {
+    await db.delete(tgChatRules).where(and(eq(tgChatRules.managerUserId, ids.seat), eq(tgChatRules.peerId, peer)));
+    if (!proven)
+      await db
+        .insert(tgChatRules)
+        .values({ managerUserId: ids.seat, peerId: peer, decision: 'include', clientId: ids.client, peerPhone: `+99893${suffix}77` });
+    story.proven = proven;
+  }
+  function routes(caseId: string) {
+    return db.select().from(agentCaseRoutes).where(eq(agentCaseRoutes.caseId, caseId)).orderBy(agentCaseRoutes.createdAt, agentCaseRoutes.id);
+  }
+  /** A question's card on this person's phone now — null: he was never called. */
+  async function casePhone(caseId: string, userId: string): Promise<{ text: string; payload: Json; status: string; error: string | null } | null> {
+    const [n] = await db
+      .select({ payload: notifications.payload, status: notifications.status, error: notifications.error })
+      .from(notifications)
+      .where(and(eq(notifications.userId, userId), eq(notifications.type, 'AgentCase'), sql`${notifications.payload}->>'caseId' = ${caseId}`))
+      .orderBy(sql`${notifications.createdAt} DESC`)
+      .limit(1);
+    if (!n) return null;
+    const payload = (n.payload ?? {}) as Json;
+    return { text: String(payload.text ?? ''), payload, status: n.status, error: n.error };
+  }
+
   /**
    * The chat as if nobody had ever written: the story opens at `start`, the AI armed for talk and prices. `tariff`:
    * «✅ Tarif to‘g‘ri» stands (a price counts its two minutes down and goes), or false — every price waits for a ✅.
    * `prices`: false — the act «Narx» itself is off. `lead`: the chat is a LEAD's (a new open one of the seat's), not the
    * story client's; `phone` null — Telegram hides his number.
    */
-  async function begin(start: Date, opts: { tariff?: boolean; prices?: boolean; lead?: { name: string; phone: string | null } } = {}): Promise<void> {
+  async function begin(start: Date, opts: { tariff?: boolean; prices?: boolean; routing?: 'pair' | 'topics'; lead?: { name: string; phone: string | null } } = {}): Promise<void> {
     vi.useRealTimers();
     await clearChat();
+    // Stage 3a's switch: every story written before it plays under the shipped default, which is stage 1b's.
+    await putSetting('agent_routing', opts.routing ?? 'pair');
+    await putSetting('agent_takeover_ask', null);
+    await putSetting('agent_complaint_remind_minutes', null);
     ids.lead = opts.lead ? await makeLead(opts.lead) : '';
     queue.jobs.length = 0;
     story.sent.length = 0;
@@ -349,9 +424,10 @@ export function agentStory(queue: StoryQueue, code: string) {
   }
 
   async function clearChat(): Promise<void> {
-    const mine = [ids.seat, ids.boss, ids.deputy];
+    const mine = staff();
     await db.delete(agentConversationRecord).where(eq(agentConversationRecord.managerUserId, ids.seat));
     await db.delete(agentActs).where(eq(agentActs.managerUserId, ids.seat));
+    await db.delete(agentTakeovers).where(eq(agentTakeovers.managerUserId, ids.seat));
     await db.delete(agentCases).where(eq(agentCases.managerUserId, ids.seat));
     await db.delete(agentOutbox).where(eq(agentOutbox.peerId, peer));
     await db.delete(agentDrafts).where(eq(agentDrafts.peerId, peer));
@@ -360,6 +436,8 @@ export function agentStory(queue: StoryQueue, code: string) {
     await db.delete(agentAutoChats).where(eq(agentAutoChats.managerUserId, ids.seat));
     await db.delete(agentSignals).where(eq(agentSignals.managerUserId, ids.seat));
     await db.delete(attachments).where(like(attachments.storageKey, `agent-story/${suffix}/%`));
+    await db.delete(tgChatRules).where(eq(tgChatRules.peerId, peer));
+    story.proven = true;
     await db.delete(tgMessages).where(eq(tgMessages.peerId, peer));
     await db.delete(notifications).where(inArray(notifications.userId, mine));
   }
@@ -385,7 +463,8 @@ export function agentStory(queue: StoryQueue, code: string) {
     await db
       .update(users)
       .set({ active: false })
-      .where(inArray(users.id, [ids.seat, ids.boss, ids.deputy]));
+      .where(inArray(users.id, staff()));
+    await db.delete(telegramLinks).where(inArray(telegramLinks.userId, staff()));
     if (envWas.escalate === undefined) delete process.env.AGENT_ESCALATE;
     else process.env.AGENT_ESCALATE = envWas.escalate;
     if (envWas.key === undefined) delete process.env.ANTHROPIC_API_KEY;
@@ -445,8 +524,12 @@ export function agentStory(queue: StoryQueue, code: string) {
         sql`UPDATE agent_auto_verdicts v SET ${sql.raw(col)} = ${to}::timestamptz WHERE v.${sql.raw(col)} > ${cut}::timestamptz AND EXISTS (SELECT 1 FROM agent_drafts d WHERE d.id = v.draft_id AND d.manager_user_id = ${ids.seat}::uuid)`,
       );
     await db.execute(
-      sql`UPDATE notifications SET created_at = ${to}::timestamptz WHERE created_at > ${cut}::timestamptz AND user_id IN (${ids.seat}::uuid, ${ids.boss}::uuid, ${ids.deputy}::uuid)`,
+      sql`UPDATE notifications SET created_at = ${to}::timestamptz WHERE created_at > ${cut}::timestamptz AND user_id IN (${sql.join(staff().map((id) => sql`${id}::uuid`), sql`, `)})`,
     );
+    for (const col of ['created_at', 'notified_at', 'answered_at', 'released_at', 'closed_at'])
+      await db.execute(
+        sql`UPDATE agent_case_routes r SET ${sql.raw(col)} = ${to}::timestamptz WHERE r.${sql.raw(col)} > ${cut}::timestamptz AND EXISTS (SELECT 1 FROM agent_cases c WHERE c.id = r.case_id AND c.manager_user_id = ${ids.seat}::uuid)`,
+      );
   }
 
   /** The staff drain: every waiting card reaches its reader's phone (the drain's own stamps), ringing unless `silent`. */
@@ -454,7 +537,7 @@ export function agentStory(queue: StoryQueue, code: string) {
     const rows = await db
       .select()
       .from(notifications)
-      .where(inArray(notifications.userId, [ids.seat, ids.boss, ids.deputy]))
+      .where(inArray(notifications.userId, staff()))
       .orderBy(notifications.createdAt, notifications.id);
     for (const r of rows) {
       const p = (r.payload ?? {}) as { text?: string; draftId?: string; silent?: boolean; shown?: { draftId?: string }; tg?: unknown };
@@ -526,15 +609,24 @@ export function agentStory(queue: StoryQueue, code: string) {
   }
 
   /** pg-boss's half: the relays and the inbound runs the code queued, when the story gave them a model. */
-  async function jobsRun(): Promise<void> {
-    for (const job of queue.jobs.splice(0)) {
+  async function jobsRun(only?: readonly string[]): Promise<void> {
+    const taken = queue.jobs.splice(0);
+    // What this pass is not for keeps its place: an answer the code put off is the NEXT pass's, with that pass's model.
+    if (only) queue.jobs.push(...taken.filter((j) => !only.includes((j.data as { kind?: string }).kind ?? '')));
+    for (const job of only ? taken.filter((j) => only.includes((j.data as { kind?: string }).kind ?? '')) : taken) {
       const when = plus(at, 3_000);
       if (job.name === JOB_AGENT_EVENT && (job.data as { kind?: string }).kind === 'case_answer' && story.relayModel) {
         clock(when);
-        await handleCaseAnswer(job.data as AgentEventJob, { callModel: story.relayModel, now: () => when });
+        await handleCaseAnswer(job.data as AgentCaseAnswerJob, { callModel: story.relayModel, now: () => when });
       } else if (job.name === JOB_AGENT_INBOUND && story.inboundModel) {
         clock(when);
         await handleInbound(job.data as AgentInboundJob, { callModel: story.inboundModel, now: () => when });
+      } else if (job.name === JOB_AGENT_EVENT && (job.data as { kind?: string }).kind === 'case_route') {
+        clock(when);
+        await handleCaseRoute(job.data as AgentCaseRouteJob, when);
+      } else if (job.name === JOB_AGENT_EVENT && (job.data as { kind?: string }).kind === 'case_closed') {
+        clock(when);
+        await handleCaseClosed(job.data as AgentCaseClosedJob);
       } else continue;
       await restamp(when);
       await phones(when);
@@ -664,14 +756,15 @@ export function agentStory(queue: StoryQueue, code: string) {
     queue.jobs.length = 0;
     const receipt = await agentText(by.id, { kind: 'agent_case', payload: { caseId } }, text, botSeq);
     await restamp(when);
-    const job = queue.jobs.find((x) => x.name === JOB_AGENT_EVENT)?.data as AgentEventJob | undefined;
+    const job = queue.jobs.find((x) => x.name === JOB_AGENT_EVENT)?.data as AgentCaseAnswerJob | undefined;
     if (!job || !m) return { press, receipt, job: job ?? null, out: null };
-    queue.jobs.length = 0;
+    queue.jobs.splice(queue.jobs.findIndex((x) => x.data === job), 1);
     at = plus(when, 5_000);
     clock(at);
     const out = await handleCaseAnswer(job, { callModel: m, now: () => at });
     await restamp(at);
     await phones(at);
+    await jobsRun(['case_route', 'case_closed']);
     return { press, receipt, job, out };
   }
 
@@ -693,6 +786,17 @@ export function agentStory(queue: StoryQueue, code: string) {
     await retireOnHumanReply(ids.seat, peer, msgSeq);
     await restamp(when);
     await phones(when);
+  }
+
+  /** Anything else done at `when` — a press of a button this file has no name for — between two steps of the story. */
+  async function does<T>(when: Date, what: () => Promise<T>): Promise<T> {
+    if (when.getTime() > at.getTime()) await passes(when);
+    at = when;
+    clock(when);
+    const out = await what();
+    await restamp(when);
+    await phones(when);
+    return out;
   }
 
   async function draft(id: string) {

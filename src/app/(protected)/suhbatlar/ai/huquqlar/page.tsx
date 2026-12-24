@@ -19,7 +19,7 @@ import {
   type LockedRight,
   type OpenRight,
 } from '@/modules/wms/agent/right-list';
-import { drawnActs, rightAuthors, storedRights } from '@/modules/wms/agent/rights';
+import { drawnActs, rightAuthors, storedActs, storedRights } from '@/modules/wms/agent/rights';
 import { shadowView } from '@/modules/wms/agent/shadow';
 import { usesView } from '@/modules/wms/agent/uses';
 import { AGENT_PAGE } from '@/modules/wms/agent/web-door';
@@ -101,8 +101,9 @@ export default async function AgentRightsPage() {
     );
   }
 
-  const [stored, authors, auto, uses, shadow, guard] = await Promise.all([
+  const [stored, acts, authors, auto, uses, shadow, guard] = await Promise.all([
     storedRights(),
+    storedActs(),
     rightAuthors(),
     readAutoConfig(),
     usesView(actor),
@@ -173,8 +174,10 @@ export default async function AgentRightsPage() {
                 {group === 'acts' &&
                   drawnActs().map((k) => {
                     const spec = (ACTS as ActRegistry)[k]!;
-                    const own = (stored as ReadonlyMap<string, ActPosition>).get(k);
-                    return row(k, own ?? spec.default, { positions: spec.positions, why: own ? undefined : t('huquqDerived') });
+                    const own = acts.get(k);
+                    // A colleague's figure waits for a ✅ whichever place is chosen (3a) — said where the choice is made.
+                    const why = [k === 'relay_answer' ? t('relayHint') : null, own ? null : t('huquqDerived')].filter(Boolean).join(' · ');
+                    return row(k, own ?? spec.default, { positions: spec.positions, why: why || undefined });
                   })}
                 {locked.map(([k, r]) => row(k, r.position, { why: t(`huquqLock.${r.lock}`) }))}
               </ul>

@@ -1,3 +1,4 @@
+import type { InboxKind } from '@/modules/wms/agent/inbox';
 import type { AccountState } from '@/modules/wms/agent/account-state';
 import type { AccountsRefusal, SwitchRefusal } from '@/modules/wms/agent/accounts';
 import type { AutoDisarmKind } from '@/modules/wms/agent/auto-card';
@@ -25,12 +26,12 @@ import type { PauseKind } from '@/modules/wms/crm/telegram-guard';
  * bundles under `agentAi`.
  */
 
-export const AGENT_SECTIONS = ['kutilmoqda', 'savollar', 'tekshiruv', 'bilimlar', 'saboqlar', 'kimga', 'sozlamalar'] as const;
+export const AGENT_SECTIONS = ['kutilmoqda', 'quti', 'tekshiruv', 'bilimlar', 'saboqlar', 'kimga', 'sozlamalar'] as const;
 export type AgentSection = (typeof AGENT_SECTIONS)[number];
 
 export const SECTION_KEYS: Record<AgentSection, string> = {
   kutilmoqda: 'section.kutilmoqda',
-  savollar: 'section.savollar',
+  quti: 'section.quti',
   bilimlar: 'section.bilimlar',
   // «📝 Tuzatish» — what he taught the AI (0148, spec SPEC-P1-v2 §3.6).
   saboqlar: 'section.saboqlar',
@@ -41,7 +42,23 @@ export const SECTION_KEYS: Record<AgentSection, string> = {
 };
 
 export function sectionOf(raw: string | undefined): AgentSection {
+  // «Savollar» until stage 3a: its address stands in messages already delivered.
+  if (raw === 'savollar') return 'quti';
   return (AGENT_SECTIONS as readonly string[]).includes(raw ?? '') ? (raw as AgentSection) : 'kutilmoqda';
+}
+
+/** «AI qutisi»'s five kinds — the chips and the headings. */
+export const INBOX_KEYS: Record<InboxKind, string> = {
+  savol: 'quti.kind.savol',
+  ruxsat: 'quti.kind.ruxsat',
+  shikoyat: 'quti.kind.shikoyat',
+  tekshiruv: 'quti.kind.tekshiruv',
+  signal: 'quti.kind.signal',
+};
+
+/** `?tur=` — a kind, or all five for anything else. */
+export function kindOf(raw: string | undefined): InboxKind | null {
+  return raw !== undefined && Object.hasOwn(INBOX_KEYS, raw) ? (raw as InboxKind) : null;
 }
 
 /** «Raqam holati» and «Zaxira raqam» (stage 7): the state, what to do about it, and what still stands before a move. */
@@ -83,11 +100,22 @@ export type AgentErrorCode =
   | 'bad_work_hours'
   | 'bad_work_days'
   | 'bad_turn_parts'
+  // Stage 3a's (signal-settings.ts setAskSettings).
+  | 'bad_routing'
+  | 'bad_open_cap'
+  | 'bad_complaint_remind'
+  | 'bad_seller_days'
   | 'bad_quote_days'
   | 'bad_quote_keep'
   | 'bad_quote_pdf'
   | 'bad_read_limit'
   | 'bad_read_tier'
+  // «AI qutisi»'s two presses and «Sinov kartasi».
+  | 'complaint_not_allowed'
+  | 'signal_not_yours'
+  | 'topic_unreachable'
+  | 'test_nobody'
+  | 'test_no_chat'
   | 'sample_not_found'
   | 'sample_already'
   | 'sample_forbidden'
@@ -176,11 +204,20 @@ export const ERROR_KEYS: Record<AgentErrorCode, string> = {
   bad_work_hours: 'errors.bad_work_hours',
   bad_work_days: 'errors.bad_work_days',
   bad_turn_parts: 'errors.bad_turn_parts',
+  bad_routing: 'errors.bad_routing',
+  bad_open_cap: 'errors.bad_open_cap',
+  bad_complaint_remind: 'errors.bad_complaint_remind',
+  bad_seller_days: 'errors.bad_seller_days',
   bad_quote_days: 'errors.bad_quote_days',
   bad_quote_keep: 'errors.bad_quote_keep',
   bad_quote_pdf: 'errors.bad_quote_pdf',
   bad_read_limit: 'errors.bad_read_limit',
   bad_read_tier: 'errors.bad_read_tier',
+  complaint_not_allowed: 'errors.complaint_not_allowed',
+  signal_not_yours: 'errors.signal_not_yours',
+  topic_unreachable: 'errors.topic_unreachable',
+  test_nobody: 'errors.test_nobody',
+  test_no_chat: 'errors.test_no_chat',
   sample_not_found: 'errors.sample_not_found',
   sample_already: 'errors.sample_already',
   sample_forbidden: 'errors.sample_forbidden',
@@ -312,6 +349,9 @@ export const ERROR_KEYS: Record<AgentErrorCode, string> = {
   case_too_long: 'errors.case_too_long',
   case_contact: 'errors.case_contact',
   case_masked: 'errors.case_masked',
+  case_colleague_money: 'errors.case_colleague_money',
+  case_colleague_long: 'errors.case_colleague_long',
+  case_verbatim_shape: 'errors.case_verbatim_shape',
   case_answered: 'errors.case_answered',
   case_over: 'errors.case_over',
   unknown: 'errors.unknown',

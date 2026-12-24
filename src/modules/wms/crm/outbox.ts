@@ -394,7 +394,10 @@ export async function cancelQueued(id: string, ctx: AuditContext): Promise<void>
  * «is this particular text allowed», and `canQueue` refuses an empty body.
  */
 export async function canReplyNow(clientId: string, actorId: string): Promise<boolean> {
-  const account = await replyAccountFor(clientId, actorId);
+  // The composer's own door (stage 3a P5): a ↩ is drawn exactly where a box is. Imported here because that module
+  // stands on this one, and the listener that loads this file never asks it.
+  const { replyDoorFor } = await import('./reply-door');
+  const account = await replyDoorFor(clientId, actorId);
   if (!account) return false;
   const verdict = await replyVerdict({
     clientId,

@@ -1,5 +1,7 @@
 import { isUuidShaped } from '../../platform/audit/fields';
+import { db } from '../../platform/db/client';
 import { logger } from '../../platform/logger';
+import { clipText } from '../../platform/telegram/format';
 import { quietHour } from '../../platform/telegram/send';
 import { ownerRunMaxAgeMs } from './anchor-clock';
 import { HAND_BACK_RETRY_S } from './calc-loop';
@@ -7,6 +9,7 @@ import { sendFailWords } from './card-io';
 import { doerFor, personNames } from './card-reader';
 import { questionTold } from './case-by-hand';
 import { refreshCaseCard } from './case-card';
+import { deliverCaseRoutes } from './case-route-job';
 import { settleRelay } from './case-relay';
 import {
   answerWasHeard,
@@ -26,6 +29,8 @@ import {
   type RelayState,
   type ReopenOutcome,
 } from './cases';
+import { lastFourOfCards, colleagueAnswerInstruction, goesVerbatim } from './colleague';
+import { COLLEAGUE_ANSWER_ENDED, COLLEAGUE_ANSWER_FAILED } from './colleague-words';
 import { agentEngineReady } from './config';
 import { chatIdentity, identityLabel } from './context';
 import { relayWaitsInChat } from './drafts';
@@ -33,10 +38,12 @@ import { AGENT_LIMITS } from './limits';
 import { MASKED_PRICE, maskMoney } from './numbers';
 import { ANSWER_RUN_STALE_MS, ownerAnswerInstruction } from './owner-answer';
 import { answerNoDraftWhy } from './owner-answer-job';
-import { JOB_AGENT_EVENT, type AgentEventJob } from './queues';
+import { JOB_AGENT_EVENT, type AgentCaseAnswerJob } from './queues';
+import { answeredByColleague } from './routes';
+import { speaksOfTheirs, topicOfLabel } from './routing';
 import { passesByItself, runOwnerTriggered, type RunDeps, type RunResult } from './run';
 import { notifySeatCard, priceWordsFor, type SeatReader } from './seat-cards';
-import type { CardSight } from './speakers';
+import { seatSpeakers, type CardSight } from './speakers';
 
 /**
  * The worker's side of `JOB_AGENT_EVENT {case_answer}` (stage 1b P2, docs/ai-toliq/qurish/STAGE-1B-1C.md §4.2): the
@@ -67,7 +74,7 @@ import type { CardSight } from './speakers';
 
 export interface CaseAnswerDeps extends RunDeps {
   /** Tests: the retry's sender (pg-boss's `enqueue` otherwise). */
-  requeue?: (job: AgentEventJob, startAfterS: number) => Promise<void>;
+  requeue?: (job: AgentCaseAnswerJob, startAfterS: number) => Promise<void>;
 }
 
 /**
@@ -80,6 +87,9 @@ export const CASE_CHAT_BUSY_WORDS = 'bu chat bo‘yicha boshqa karta qaror kutya
 /** The job died with its process (a deploy mid-run) and the sweep's net found the answer still waiting. */
 export const CASE_STALE_WORDS = 'AI javob yozolmadi (ish to‘xtab qoldi)';
 
+/** A colleague's answer about the customer's own cargo or money, in a chat nobody has proved (judged L4). */
+export const CASE_UNPROVEN_WORDS = 'javob mijozning yuki yoki puli haqida, bu chat kimniki ekani esa isbotlanmagan';
+
 /** What the run is told beside the answer when the customer has read some of the reply it made before. */
 const HEARD_IN_PART_NOTE =
   "Shu javobdan bir qismi mijozga yuborilgan — u suhbatda turibdi; mijoz yozib qolgani uchun davomi ketmagan. Faqat aytilmay qolganini yoz, aytilganini takrorlama; hammasi aytilgan bo'lsa, reply_needed=false.";
@@ -87,6 +97,7 @@ const HEARD_IN_PART_NOTE =
 /** Where the case stands after a reopen, said as the notice's last line (`reopenAnsweredCase`'s outcomes). */
 export const CASE_REOPEN_LINES: Record<Exclude<ReopenOutcome, 'gone'>, string> = {
   reopened: 'Savol yana sizda: kartadagi «✍️ Javob yozish» bilan qayta javob bering yoki «🙋 Suhbat meniki» bilan o‘zingiz yozing.',
+  handed: 'Savol endi rahbar va o‘rinbosarda: kartadagi «✍️ Javob yozish» bilan javob bering yoki «🙋 Suhbat meniki» bilan o‘zingiz yozing.',
   superseded: 'Savol yangi kartada turibdi — javobni o‘sha yerda yozing yoki «🙋 Suhbat meniki» bilan o‘zingiz yozing.',
 };
 
@@ -143,13 +154,36 @@ interface CaseTell {
   escalated: boolean;
   /** Whoever answered — the deputy may answer a card that climbed, and is told what became of it either way. */
   answeredBy: string | null;
+  /**
+   * A colleague gave the answer (stage 3a P2, judged P2-2, L9): the pair hears the whole of it — the question is theirs
+   * now —, and he hears one line, with neither the customer's name nor the reason.
+   */
+  colleague: boolean;
+}
+
+/** Did somebody outside the pair answer — by the case's own route row, never by the setting (routes `answeredByColleague`). */
+async function byColleague(caseId: string, managerUserId: string, answeredBy: string | null): Promise<boolean> {
+  if (answeredBy === null) return false;
+  const pair = await seatSpeakers(managerUserId);
+  return answeredByColleague(caseId, answeredBy, [pair.account, pair.supervisor, pair.deputy].filter((x): x is string => x !== null), db);
+}
+
+async function tellColleague(t: CaseTell, words: string): Promise<void> {
+  if (!t.colleague || t.answeredBy === null) return;
+  try {
+    const { queueStaffTelegram } = await import('../../platform/notifications/staff');
+    await queueStaffTelegram(db, { userIds: [t.answeredBy], type: 'AgentNotice', text: words, extra: { peerId: String(t.peerId) } });
+  } catch (err) {
+    logger.warn({ err, caseId: t.caseId }, '[agent] colleague not told');
+  }
 }
 
 /**
  * The card first (its buttons follow the case's new status), then the notice. Each in its own catch: neither may
  * stop the other, and the job never throws over a word. Returns how many were queued the notice.
  */
-async function tellCase(t: CaseTell): Promise<number> {
+async function tellCase(t: CaseTell, colleagueWords: string = COLLEAGUE_ANSWER_ENDED): Promise<number> {
+  await tellColleague(t, colleagueWords);
   await refreshCaseCard(t.caseId).catch((err: unknown) => logger.warn({ err, caseId: t.caseId }, '[agent] case card not redrawn'));
   try {
     const label = await chatLabel(t.managerUserId, t.peerId);
@@ -159,7 +193,7 @@ async function tellCase(t: CaseTell): Promise<number> {
       const by = doerFor(t.answeredBy, { ...reader, names });
       const whose = by === 'you' ? 'javobingizni' : by.name ? `${by.name} bergan javobni` : 'berilgan javobni';
       const head = by === 'you' ? 'Javobingiz' : 'Berilgan javob';
-      return `✍️ AI ${whose} mijozga yetkazmadi — ${label}\nSabab: ${t.why}.\n${head}: «${priceWordsFor(sight, t.answer)}»\n${t.close}`;
+      return `✍️ AI ${whose} mijozga yetkazmadi — ${label}\nSabab: ${t.why}.\n${head}: «${lastFourOfCards(priceWordsFor(sight, t.answer))}»\n${t.close}`;
     };
     return await notifySeatCard({
       managerUserId: t.managerUserId,
@@ -167,8 +201,8 @@ async function tellCase(t: CaseTell): Promise<number> {
       text,
       // The chat the purge finds a notice by (purge `chatCardsWhere`) — this one quotes his answer about it.
       extra: { peerId: String(t.peerId) },
-      escalated: t.escalated,
-      ...(t.answeredBy ? { alsoTo: t.answeredBy } : {}),
+      escalated: t.escalated || t.colleague,
+      ...(t.answeredBy && !t.colleague ? { alsoTo: t.answeredBy } : {}),
     });
   } catch (err) {
     logger.warn({ err, caseId: t.caseId }, '[agent] case notice not queued');
@@ -188,14 +222,54 @@ async function giveBackAndTell(t: Omit<CaseTell, 'close'>, token: bigint, now: D
   }
   const outcome = await reopenAnsweredCase(t.caseId, token, now);
   if (outcome === 'gone') return false;
-  await tellCase({ ...t, close: CASE_REOPEN_LINES[outcome] });
+  // The pair's cards of it go first: the notice speaks of a button on one of them. One not queued now is the sweep's.
+  if (outcome === 'handed') await deliverCaseRoutes(t.caseId, now).catch((err: unknown) => logger.warn({ err, caseId: t.caseId }, '[agent] handed case not delivered'));
+  await tellCase({ ...t, close: CASE_REOPEN_LINES[outcome] }, COLLEAGUE_ANSWER_FAILED);
   return true;
+}
+
+/**
+ * A colleague writes AGAIN on a question his own answer already ended — «adashibman, tushmagan ekan». The first answer
+ * is with the customer or on its way, so nothing here may write a second one by itself; the pair read both and set it
+ * right. Returns how many of them were queued the notice: 0, and he must not be told that anybody will see it.
+ */
+export async function reportSecondAnswer(caseId: string, by: string, text: string): Promise<number> {
+  try {
+    const c = await readCase(caseId.toLowerCase());
+    if (!c || c.answeredBy !== by || c.answer === null || c.answer.trim() === text.trim() || text.trim() === '') return 0;
+    const answer = c.answer;
+    const label = await chatLabel(c.managerUserId, c.peerId);
+    const name = (await personNames([by])).get(by) ?? 'Hamkasb';
+    const shown = (sight: CardSight, t: string) => clipText(lastFourOfCards(priceWordsFor(sight, t)).replace(/\s*\n\s*/gu, ' '), 700);
+    return await notifySeatCard({
+      managerUserId: c.managerUserId,
+      type: 'AgentNotice',
+      text: (sight: CardSight) =>
+        `⚠️ ${name} javobidan keyin yana yozdi — ${label}\nBirinchi javobi: «${shown(sight, answer)}»\nKeyin yozgani: «${shown(sight, text)}»\nBu ikkinchi matn mijozga ketmadi. Birinchi javob xato bo‘lsa: kutayotgan karta bo‘lsa yubormang, mijozga o‘zingiz yozing.`,
+      extra: { peerId: String(c.peerId) },
+      escalated: true,
+    });
+  } catch (err) {
+    logger.warn({ err, caseId }, '[agent] second answer not reported');
+    return 0;
+  }
+}
+
+/** Is the chat proved to be this customer's right now? A read that failed proves nothing. */
+async function chatProven(managerUserId: string, peerId: bigint): Promise<boolean> {
+  return chatIdentity(managerUserId, peerId).then(
+    (i) => i.cargoAllowed,
+    (err: unknown) => {
+      logger.warn({ err, peer: String(peerId) }, '[agent] chat identity not read');
+      return false;
+    },
+  );
 }
 
 /** How soon a waiting answer looks again whether the reply in front of it has gone or been decided. */
 const BEHIND_CARD_S = 120;
 
-export async function handleCaseAnswer(job: AgentEventJob, deps: CaseAnswerDeps = {}): Promise<RunResult | null> {
+export async function handleCaseAnswer(job: AgentCaseAnswerJob, deps: CaseAnswerDeps = {}): Promise<RunResult | null> {
   if (job.kind !== 'case_answer' || !isUuidShaped(job.caseId)) return null;
   const c = await readCase(job.caseId.toLowerCase());
   // A job for an answer since replaced, reopened or relayed (whose own path speaks), a case purged with its chat, or a
@@ -215,7 +289,7 @@ export async function handleCaseAnswer(job: AgentEventJob, deps: CaseAnswerDeps 
   const token = c.answerMessageId;
   const requeue =
     deps.requeue ??
-    (async (data: AgentEventJob, startAfterS: number) =>
+    (async (data: AgentCaseAnswerJob, startAfterS: number) =>
       (await import('../../platform/jobs/boss')).enqueue(JOB_AGENT_EVENT, data, { startAfter: startAfterS, retryLimit: 0 }));
   const at = (deps.now ?? (() => new Date()))();
   const alive = at.getTime() - c.askedAt.getTime() < AGENT_LIMITS.calcAnswerMaxAgeMs;
@@ -227,6 +301,18 @@ export async function handleCaseAnswer(job: AgentEventJob, deps: CaseAnswerDeps 
   // Read BEFORE the run: a reopen clears who answered, and the notice must still reach him.
   const answeredBy = c.answeredBy;
   const escalated = c.escalatedAt !== null;
+  const topic = topicOfLabel(c.topic);
+  const colleague = await byColleague(c.id, c.managerUserId, answeredBy);
+  // Asked again NOW (judged L4): the chat may have lost its proof since the question was put, and «pulingiz tushdi» said
+  // to a stranger is a customer's money told. The head reads it, and writes himself if he knows who this is.
+  if (colleague && !goesVerbatim(topic, answer) && speaksOfTheirs(topic, c.question, answer) && !(await chatProven(c.managerUserId, c.peerId))) {
+    await giveBackAndTell(
+      { caseId: c.id, managerUserId: c.managerUserId, peerId: c.peerId, answer, escalated, answeredBy, colleague, why: CASE_UNPROVEN_WORDS },
+      token,
+      at,
+    ).catch((err: unknown) => logger.error({ err, caseId: c.id }, '[agent] unproven case answer not given back'));
+    return { outcome: 'skipped', reason: 'unproven' };
+  }
   // The clock the relay keeps (decision 48): the week only when the customer was TOLD we are asking — the case's own
   // holding line was SENT (`caseCustomerTold`); without it a week-old silence is no reply to write.
   const week = await caseCustomerTold(c.id);
@@ -239,7 +325,7 @@ export async function handleCaseAnswer(job: AgentEventJob, deps: CaseAnswerDeps 
       managerUserId: c.managerUserId,
       peerId: c.peerId,
       sourceKey: `case:${c.id}:${job.token}`,
-      instruction: `${ownerAnswerInstruction(answer, c.question)}${heardInPart ? ` ${HEARD_IN_PART_NOTE}` : ''}`,
+      instruction: `${colleague ? colleagueAnswerInstruction(answer, c.question) : ownerAnswerInstruction(answer, c.question)}${heardInPart ? ` ${HEARD_IN_PART_NOTE}` : ''}`,
       caseRelay: { caseId: c.id, week },
       caseAnswer: {
         caseId: c.id,
@@ -249,6 +335,8 @@ export async function handleCaseAnswer(job: AgentEventJob, deps: CaseAnswerDeps 
         text: answer,
         by: answeredBy,
         question: c.question,
+        topic,
+        colleague,
       },
     },
     deps,
@@ -261,7 +349,7 @@ export async function handleCaseAnswer(job: AgentEventJob, deps: CaseAnswerDeps 
   // with its process is the sweep's (`reopenStaleCaseAnswers`). A case decided since — 🙋, the sweep's reopen — is
   // that decision's to speak about.
   if (out.outcome === 'stood_down' && (out.reason === 'duplicate' || out.reason === 'question_gone')) return out;
-  const tell = { caseId: c.id, managerUserId: c.managerUserId, peerId: c.peerId, answer, escalated, answeredBy };
+  const tell = { caseId: c.id, managerUserId: c.managerUserId, peerId: c.peerId, answer, escalated, answeredBy, colleague };
   try {
     // The rest needed no saying: the messages that went were the answer, and nobody is told that it did not arrive.
     if (heardInPart && out.outcome === 'no_reply') {
@@ -308,6 +396,7 @@ export async function reopenStaleCaseAnswers(now: Date): Promise<number> {
         why: CASE_STALE_WORDS,
         escalated: s.escalatedAt !== null,
         answeredBy: s.answeredBy,
+        colleague: await byColleague(s.id, s.managerUserId, s.answeredBy),
       };
       if (await giveBackAndTell(tell, s.answerMessageId, now)) settled += 1;
     } catch (err) {
@@ -341,6 +430,7 @@ async function settleLostRelays(now: Date): Promise<void> {
         why: lostWords(r),
         escalated: r.escalatedAt !== null,
         answeredBy: r.answeredBy,
+        colleague: await byColleague(caseId, r.managerUserId, r.answeredBy),
       };
       if (r.handSinceLine) {
         // Asked again, the question would only take one more answer the AI cannot carry: the words are his to send.

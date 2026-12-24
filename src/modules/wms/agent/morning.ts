@@ -10,6 +10,7 @@ import { agentAutoReady, agentEngineReady, agentRunning, agentToliq1aReady, read
 import { designated } from './designations';
 import type { Ineligible } from './eligibility';
 import { agentOnSince, unansweredLines } from './liveness';
+import { casesHappened, morningCaseLines, morningCases, type MorningCases } from './morning-cases';
 import { turnReachedSql, turnStatusSql } from './outbox-parts';
 import { SAMPLE_UNMARKED } from './sample';
 import { agentPageReaders, agentPageUrl } from './signals';
@@ -155,6 +156,8 @@ export interface MorningFacts {
    * the plan's «Ochiq savollar: N»; null one migration behind 0159.
    */
   openQuestions: number | null;
+  /** The AI and the staff (stage 3a): what colleagues were asked and answered; null one migration behind 0165. */
+  cases: MorningCases | null;
 }
 
 function counted(map: Map<string, number>): Counted[] {
@@ -262,6 +265,7 @@ export async function morningFacts(day: string, holderId: string, now: Date, wai
     unmarkedSamples,
     openQuestions,
     openedCodes,
+    cases: await morningCases(holderId, { from: new Date(from), to: new Date(to) }, now),
   };
 }
 
@@ -271,7 +275,7 @@ export async function morningFacts(day: string, holderId: string, now: Date, wai
  * the AI's while it does not run.
  */
 export function morningEmpty(f: MorningFacts): boolean {
-  if (f.drafts > 0 || f.notDrafted.length > 0 || f.caps.length > 0 || (f.openedCodes ?? 0) > 0) return false;
+  if (f.drafts > 0 || f.notDrafted.length > 0 || f.caps.length > 0 || (f.openedCodes ?? 0) > 0 || casesHappened(f.cases)) return false;
   if (f.unanswered === null) return true;
   return f.unanswered === 0 && (f.unmarkedSamples ?? 0) === 0 && (f.openQuestions ?? 0) === 0;
 }
@@ -301,10 +305,11 @@ export function morningLine(f: MorningFacts, withPage: boolean): string {
   // The questions the AI put to a person that still wait (stage 1b P2) — each a card on his phone and a row on the page.
   // …said with where they stand to a reader who has the page (J17: the deputy is never sent to a door that refuses him).
   const asks = f.openQuestions !== null && f.openQuestions > 0;
-  if (asks) lines.push(`Ochiq savollar: ${f.openQuestions}${withPage ? ' — «AI sotuvchi» sahifasi, «Savollar» bo‘limi' : ''}.`);
+  if (asks) lines.push(`Ochiq savollar: ${f.openQuestions}${withPage ? ' — «AI sotuvchi» sahifasi, «AI qutisi» bo‘limi' : ''}.`);
+  lines.push(...morningCaseLines(f.cases));
   if (f.openedCodes !== null && f.openedCodes > 0) lines.push(`Ochilgan kodlar: ${f.openedCodes}.`);
   if (f.unmarkedSamples !== null && f.unmarkedSamples > 0) lines.push(`Belgilanmagan tekshiruv: ${f.unmarkedSamples} ta.`);
-  if (withPage) lines.push(agentPageUrl(asks ? 'savollar' : undefined));
+  if (withPage) lines.push(agentPageUrl(asks ? 'quti' : undefined));
   return lines.join('\n');
 }
 

@@ -1,5 +1,37 @@
 # CHANGELOG
 
+## 2026-12-23 — AI sotuvchi bilmagan savolini kerakli xodimdan so'raydi (3a)
+
+So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil»; 8 ta savolga javobingiz: «Sen aytgandek
+bolsin».
+
+**Migratsiya 0165.** Deploydan keyin bazadagi son `ls src/modules/platform/db/migrations/*.sql | wc -l` bilan teng bo'lsin,
+`/api/version` bugungi vaqtni ko'rsatsin, **tg-listen ham qayta qurilsin**.
+
+**Hozir o'chiq**: savollar bugungidek sizga va o'rinbosarga boradi. Yoqish: «Suhbatlar → AI sotuvchi → Kim javob beradi» da
+mavzularga xodim tanlang, «Sinov kartasi» ni yuborib ko'ring, keyin «AI savollari kimga boradi» ni «Mavzuning o'z
+xodimlariga» qiling.
+
+- **Savol o'z egasiga boradi.** Bojxona — VED xodimiga, «mashina qayerda» — logistga, «pul tushdimi» — buxgalterga, olib
+  ketish — sklad mudiriga. Xodim Telegramda javob yozadi, AI uni mijozga o'z tilida yetkazadi. Narx, chegirma va shikoyat
+  doim sizga keladi.
+- **15 ish daqiqasida javob bo'lmasa**, savol sizga va o'rinbosarga ham chiqadi. Bir xodimda ko'pi bilan 5 ta ochiq savol.
+- **Javobda raqam yoki muddat bo'lsa**, mijozga ketishidan oldin ✅ ingizni kutadi. Xodim narx yoza olmaydi.
+- **Boshqa sotuvchining mijozi** yozsa, pul va yangi bitim savoli o'sha sotuvchiga boradi. Sotuvchi kartaga yozgan narx
+  30 kun jadvaldan ustun turadi.
+- **Qo'ng'iroq, zavoddan olib kelish, sotib olib berish**: AI kerakli ma'lumotni so'rab oladi va tanlangan xodimga vazifa
+  ochadi. Mijozga «menejerimizga berdim» deydi, soat va'da qilmaydi.
+- **Shikoyat** sizga boradi va siz yopmaguningizcha ochiq turadi, har 30 ish daqiqasida eslatiladi (0 qilsangiz
+  eslatmaydi).
+- **🙋 bilan olgan suhbatingiz**: 24 soatdan keyin AI «davom ettiraymi?» deb so'raydi, 10 daqiqa javob bo'lmasa davom
+  etadi.
+- **«AI qutisi»**: AI kutayotgan hamma narsa bitta ro'yxatda (savol, ruxsat, shikoyat, tekshiruv, signal). Xodimlarning
+  savollari «Bugun» sahifasida va botda `/aiquti` buyrug'ida ham chiqadi.
+
+Bugundan o'zgaradigani: AI raqamidagi suhbatlarga siz va o'rinbosar CRMdan yoza olasiz.
+
+Qilinmadi: kodi yo'q mijozga CRMdan yozish (8 a); «martda keladi» kabi raqamsiz oy nomi muddat deb o'qilmaydi.
+
 ## 2026-12-23 — Yuk tayyor bo'lganda mijozga to'lov summasi aytiladi
 
 So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil»; javobingiz 25 b (2026-11-20).

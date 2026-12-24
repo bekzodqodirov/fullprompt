@@ -17,6 +17,7 @@ import { sheetLine } from './read-sheet';
 import { chatReadbacks } from './read-store';
 import { askReviewer, type ReviewResult } from './reviewer';
 import { REVIEWER_VERSION, type ReviewInput } from './reviewer-prompt';
+import { hideCardNumbers, lastFourOfCards } from './colleague';
 import { saidText } from './said';
 import { isReadback, joinParts, partsOf, partTexts } from './turn';
 import { chatHrefOf, draftsSeenBy, type WebViewer } from './web-page';
@@ -88,10 +89,12 @@ export async function reviewDraft(
   // The «O‘qiganim» block is the customer's own paper said back by the CODE (stage 2a): its figures are no claim of ours
   // and stand in no ledger, so the checker reads the rest of the turn, as the policy does.
   const parts = partsOf(written).filter((p) => !isReadback(p));
-  const reply = joinParts(parts).trim();
-  const policy = (d.policy ?? {}) as { blocks?: PolicyHit[]; warnings?: PolicyHit[]; ledger?: LedgerEntry[]; system?: unknown };
+  // A card number is a person's, and no model is shown one (stage 3a): what the checker reads is that it went.
+  const reply = hideCardNumbers(joinParts(parts)).trim();
+  const policy = (d.policy ?? {}) as { verbatim?: unknown; blocks?: PolicyHit[]; warnings?: PolicyHit[]; ledger?: LedgerEntry[]; system?: unknown };
   // A tayyor matn is the company's own fixed sentence: nothing in it can be wrong today that was right yesterday.
-  if (!reply || policy.system) return 'no_review_needed';
+  // …nor in a card number carried as a colleague typed it: no model wrote a word of it.
+  if (!reply || policy.system || policy.verbatim === true) return 'no_review_needed';
   const [done] = await db.select({ id: agentGuardShadow.draftId }).from(agentGuardShadow).where(eq(agentGuardShadow.draftId, d.id));
   if (done) return 'already';
 
@@ -112,7 +115,7 @@ export async function reviewDraft(
     parts: partTexts(parts).length,
     customer: await customerSaid(d),
     language: d.language,
-    manifest: ledger.map((e) => ({ raw: e.raw, kind: e.kind, origin: e.origin ?? null, tool: e.tool ?? null })),
+    manifest: ledger.map((e) => ({ raw: hideCardNumbers(e.raw), kind: e.kind, origin: e.origin ?? null, tool: e.tool ?? null })),
     acts: actions.flatMap((a) => (typeof a?.type === 'string' ? [a.type] : [])),
   };
   const tier = tierFor(ledger, settings);
@@ -236,7 +239,7 @@ export async function shadowView(
         at: r.s.createdAt,
         disagree: r.s.disagree as ShadowRow['disagree'],
         customer: clipText((await customerSaid(r.d)) || '—', 500),
-        reply: joinedBody({ ...r.d, finalBody: null }).trim(),
+        reply: lastFourOfCards(joinedBody({ ...r.d, finalBody: null })).trim(),
         oldCodes: old.words ?? [],
         classes: neu.classes ?? [],
         note: neu.note ?? '',

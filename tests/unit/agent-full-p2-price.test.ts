@@ -14,7 +14,7 @@ import { calcCardLineOf, memoryFor, settleCalcPrices, type ComposeReply } from '
 import { joinParts, type TurnPart } from '@/modules/wms/agent/turn';
 import {
   ASK_OWNER_TOOL,
-  AVIA_ADDRESS_TOOL, OPEN_CODE_TOOL,
+  AVIA_ADDRESS_TOOL, HAND_OVER_TOOL, OPEN_CODE_TOOL,
   CALC_PRICE_TOOL,
   TOOL_SPECS,
   toolSpecsFor,
@@ -196,7 +196,7 @@ function eligible(): AutoGateInput {
       unreadNumeral: false,
     },
     tools: [{ name: CALC_PRICE_TOOL, ok: true, estimate: false }],
-    money: { unnamed: false, moved: false, tariffUnconfirmed: false, westPrice: false, foreignDestination: false, ownerPersonal: false, answerStale: false, ownerFigure: false },
+    money: { unnamed: false, moved: false, tariffUnconfirmed: false, westPrice: false, foreignDestination: false, ownerPersonal: false, answerStale: false, ownerFigure: false, colleague: [] },
     burstMedia: false,
     calc: null,
     calcPrice: { unconfirmed: false, moved: false, foreign: false, media: false, ownerPriced: false, personOffer: false },
@@ -206,6 +206,7 @@ function eligible(): AutoGateInput {
     now: new Date('2026-11-12T07:00:00Z'),
     loop: false,
     complaint: false,
+    complaintOpen: false,
     nightPrices: 'table',
     rights: [],
     pressedToday: 0,
@@ -270,7 +271,7 @@ describe('the money clause’s second branch — a VED answer’s price (§2.3)'
 
   it('the truck-only facts are never asked of a calc line — no «Toshkentgacha», no table, no destination', () => {
     const i = ticked(eligible(), 'calc_price');
-    i.money = { unnamed: true, moved: true, tariffUnconfirmed: true, westPrice: false, foreignDestination: true, ownerPersonal: false, answerStale: false, ownerFigure: false };
+    i.money = { unnamed: true, moved: true, tariffUnconfirmed: true, westPrice: false, foreignDestination: true, ownerPersonal: false, answerStale: false, ownerFigure: false, colleague: [] };
     expect(autoVerdict(i)).toEqual({ eligible: true, reasons: [] });
   });
 
@@ -484,8 +485,9 @@ describe('the prompt and the tools with the VED price off — byte for byte (§2
     // DELIBERATE EDIT (stage 1b P2): the list holds `ask_owner` too, offered only to a run that may ask a person — this
     // test's runs may not (`ask: false`), so today's list is the closed list less both — and less `avia_address`, the
     // flight's own question, offered beside it (review REG-1).
+    // … and less `hand_over` (stage 3a P3), offered only where questions go by topic;
     // … and less `open_code` (stage 1c P6), offered only where the act stands above «Faqat odam».
-    const today = TOOL_SPECS.filter((t) => t.name !== ASK_OWNER_TOOL && t.name !== AVIA_ADDRESS_TOOL && t.name !== OPEN_CODE_TOOL);
+    const today = TOOL_SPECS.filter((t) => t.name !== ASK_OWNER_TOOL && t.name !== AVIA_ADDRESS_TOOL && t.name !== OPEN_CODE_TOOL && t.name !== HAND_OVER_TOOL);
     const off = toolSpecsFor({ calcPricing: false, aviaDays: AVIA_DAYS_DEFAULT, ask: false, openCode: false });
     expect(off.map((t) => t.name)).not.toContain(CALC_PRICE_TOOL);
     expect(off).toEqual(today.filter((t) => t.name !== CALC_PRICE_TOOL));

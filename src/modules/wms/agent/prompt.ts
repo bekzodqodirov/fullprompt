@@ -46,7 +46,12 @@ function aviaAddressRule(priceArmed: boolean, askOwner: boolean): string {
  * sentence is the code's («…javobini shu yerga yozaman», holding.ts) — the model never says «so'rab beraman», a time or
  * a promise; a question a RULE forces (rail's price, the flight's address) the code asks by itself.
  */
-function askRules(askOwner: boolean, openCode: boolean): { avia: string; rail: string; code: string; complaint: string; unknown: string } {
+const TOPIC_RULE = `
+Mavzuni tanla (ask_owner topic): bojxona, sertifikat, "kiritsa bo'ladimi" → customs · mashina qayerda, nega kechikdi → logistics · "pul tushdimi", to'lov → money · olib ketish, sklad, "yukim kodsiz kelibdi" → warehouse · karta raqami → card_number · shikoyat, jahl → complaint · narx, chegirma va qolgan hammasi → other. Bilmasang — other.
+To'lov usullari — bilimlardan. Karta raqamini HECH QACHON o'zing yozma: ask_owner(topic="card_number").
+"Telefon qiling" desa: raqamini (yoki shu raqamiga qilaversak bo'ladimi — shuni) va qulay vaqtini so'ra, keyin hand_over(kind="callback"). "Zavoddan olib keling" → hand_over(kind="pickup"); "sotib olib bering" → hand_over(kind="buying"): nima yetishmasligini vosita aytadi, hammasini bitta xabarda so'ra. Bu xizmatlarning narxini AYTMA. "Yubordim", "qo'ng'iroq qilishadi" deb o'zing yozma — tizim yozadi.`;
+
+function askRules(askOwner: boolean, openCode: boolean, topics = false): { avia: string; rail: string; code: string; complaint: string; unknown: string } {
   if (!askOwner) {
     return {
       avia: "Avia narxi belgilanmagan bo'lsa — narx aytma, needs_owner.",
@@ -62,8 +67,12 @@ function askRules(askOwner: boolean, openCode: boolean): { avia: string; rail: s
     code: openCode
       ? "mijoz yukini jo'natishga aniq qaror qilsa yoki kod so'rasa va kodi yo'q bo'lsa — open_code. Kod ochilganini sen aytmaysan: kod va manzil xabarini tizim yuboradi"
       : `kod so'ralsa ask_owner bilan "kod ochib bering" deb so'ra`,
-    complaint: "tinch, qisqa javob va ask_owner (nima bo'lganini qisqa, pulsiz yoz).",
-    unknown: `Bilmasang yoki qaror seniki bo'lmasa — o'ylab topma: ask_owner bilan ${OWNER_WORD}dan so'ra. Javobni bilsang — so'rama, javob ber: bitta savolga ham javob yozib, ham ask_owner chaqirma; ikkalasi kerak bo'lsa (biri boshqa savol) — avval ask_owner, keyin compose_reply. Mijozga "so'rab beraman", "bir daqiqa", "tez orada" DEMA — kutish xabarini tizim o'zi yuboradi; javobingda boshqa foydali gap bo'lmasa — reply_needed=false.`,
+    // With topics (3a) an angry customer is spoken to by the head alone (his 21 a): the machine neither promises nor
+    // apologises, and its label takes the chat's other questions off the colleagues' hands too.
+    complaint: topics
+      ? `o'zing hal qilma, va'da berma, kechirim so'rashni ham tizimga qoldir: ask_owner(topic="complaint") (nima bo'lganini qisqa, pulsiz yoz).`
+      : "tinch, qisqa javob va ask_owner (nima bo'lganini qisqa, pulsiz yoz).",
+    unknown: `Bilmasang yoki qaror seniki bo'lmasa — o'ylab topma: ask_owner bilan ${OWNER_WORD}dan so'ra. Javobni bilsang — so'rama, javob ber: bitta savolga ham javob yozib, ham ask_owner chaqirma; ikkalasi kerak bo'lsa (biri boshqa savol) — avval ask_owner, keyin compose_reply. Mijozga "so'rab beraman", "bir daqiqa", "tez orada" DEMA — kutish xabarini tizim o'zi yuboradi; javobingda boshqa foydali gap bo'lmasa — reply_needed=false.${topics ? TOPIC_RULE : ''}`,
   };
 }
 
@@ -201,10 +210,12 @@ export function stableHead(input: {
   askOwner: boolean;
   /** The run offers `open_code` (stage 1c P6, run `openCode`): rule 12 names it. False: rule 12 is 1b's, byte for byte. */
   openCode: boolean;
+  /** Questions go to colleagues by topic (3a `agent_routing`): the model names it. Absent = 1b's head, byte for byte. */
+  topics?: boolean;
   /** The chat holds a file the AI read, or tried to (stage 2a): rule 18 is `EYES_RULE`. Absent or false: `MEDIA_RULE`. */
   eyes?: boolean;
 }): string {
-  const ask = askRules(input.askOwner, input.openCode);
+  const ask = askRules(input.askOwner, input.openCode, input.topics);
   // The goal line (§6.1): one next step a reply, in the order a sale moves — sharpening ⟨1a⟩'s own sentence, not a second.
   const goal = input.askOwner ? "har javobda bitta keyingi qadam: yuk ma'lumoti → narx → qaror" : 'har javob keyingi qadamni aytsin';
   const facts = input.facts.length
@@ -338,11 +349,23 @@ function waitingReplyLines(words: string): string[] {
 }
 
 /**
+ * HAMKASB MIJOZI (stage 3a P4): the customer has a seller of his own. Cargo, addresses and the table's price are served
+ * as to anybody; what is that seller's to decide goes to him — the tools refuse the table's price beside his by
+ * themselves, and this line says why, or the model reads the refusal as «ask for the cube again».
+ */
+export function colleagueLines(priced: boolean): string[] {
+  return [
+    "HAMKASB MIJOZI: bu mijozning o'z menejeri bor. Yuk holati, manzil va jadval narxini ayt; pul, chegirma, qarz, yangi hisoblatish — ask_owner (tizim menejeriga yuboradi).",
+    ...(priced ? ['Menejeri narx bergan — jadval narxini AYTMA.'] : []),
+  ];
+}
+
+/**
  * The chat as the model reads it — this chat only. `calcPricing` (SPEC-P2-v2 §2.3): an answered calculation's line says
  * the price comes from `calc_price`; absent or false, the line is today's, byte for byte. `waiting`: the words of our
  * reply that still waits, only while one does.
  */
-export function chatBlock(ctx: AgentContext, opts: { calcPricing?: boolean; record?: boolean; waiting?: string | null } = {}): string {
+export function chatBlock(ctx: AgentContext, opts: { calcPricing?: boolean; record?: boolean; waiting?: string | null; colleague?: { priced: boolean } | null } = {}): string {
   const id = ctx.identity;
   const who = id.clientId
     ? `Mijoz: ${id.codes.map((c) => c.clientCode).join(', ')}${id.customerName ? ` · ${id.customerName}` : ''}${
@@ -378,6 +401,7 @@ export function chatBlock(ctx: AgentContext, opts: { calcPricing?: boolean; reco
       : [];
   return [
     who,
+    ...(opts.colleague ? colleagueLines(opts.colleague.priced) : []),
     `Suhbat tili (avval): ${ctx.storedLocale ?? "noma'lum"}`,
     `Ochiq hisoblatishlar: ${calcs}`,
     `O'lchovlar (yolkira_estimate uchun havolalar): ${measures}`,

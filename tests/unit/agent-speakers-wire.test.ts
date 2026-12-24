@@ -23,6 +23,9 @@ const DIRECT_SITES: Readonly<Record<string, { n: number; who: string }>> = {
   'seat-cards.ts': { n: 1, who: 'THE helper: one copy per `cardRecipients` reader (+ `alsoTo`), each in its own sight' },
   'drafts.ts': { n: 1, who: 'a draft card: `cardRecipients` read on createDraft’s own transaction (#714)' },
   'case-card.ts': { n: 2, who: 'a question card: `cardRecipients` on the claim’s transaction; the deputy’s copy when it climbs' },
+  // Stage 3a P1: the people of a TOPIC are no readers of the account's cards — each gets his own copy, by name.
+  'case-route-job.ts': { n: 2, who: 'a question put to its topic’s people, one by one (their open places); the climb to the pair, whoever of the two is named' },
+  'case-answer-job.ts': { n: 1, who: 'one line to the COLLEAGUE whose answer did not reach the customer — no reader of the account’s cards; the pair hears it through the helper' },
   'escalate.ts': { n: 1, who: 'a draft card’s climb: the deputy’s own copy, after `seatSpeakers` names him under the lock' },
   'auto-send.ts': {
     n: 3,
@@ -32,8 +35,11 @@ const DIRECT_SITES: Readonly<Record<string, { n: number; who: string }>> = {
   'morning.ts': { n: 1, who: 'the 08:40 line: its designated readers' },
   'sample.ts': { n: 1, who: 'the 20:10 sample: its designated readers' },
   'off-reminder.ts': { n: 1, who: 'the forced-off reminder: the designated pair' },
+  'takeover.ts': { n: 2, who: 'stage 3a P5: the one who took the chat with 🙋, alone — his hand-back card, and «AI davom ettirsinmi?» (one text, or none, per person)' },
+  'complaint-case.ts': { n: 1, who: 'stage 3a P5: a complaint rung again — `cardRecipients({ escalated: true })`, each copy in its own reader’s sight, on the claim’s transaction' },
   'account-state.ts': { n: 1, who: 'the number’s own trouble: `designated(seat_phone)` and the pair (+ `reserve_phone` once it is closed)' },
   'big-customer.ts': { n: 1, who: 'the colleague the big customer was just handed to: his own message, on the hand-over’s transaction' },
+  'test-card.ts': { n: 1, who: 'stage 3a P6 «Sinov kartasi»: the one stored person the owner pressed it for; it names no customer' },
   'weekly.ts': { n: 1, who: 'the Monday measurement: its designated readers, each in his own money sight' },
   'signals.ts': { n: 1, who: 'a signal (big cargo …): its topic’s designated people' },
 };

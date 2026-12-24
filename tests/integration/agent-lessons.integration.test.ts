@@ -1049,7 +1049,8 @@ describe('the page (spec §3.6) and the edges', () => {
     // account and not the AI number's head — so the page computes it per reader and draws it as it comes.
     const theirs = (await webDrafts({ ...viewer, id: colleagueId })).pending.find((w) => w.id === d.id);
     expect(theirs).toMatchObject({ teach: true, lessonRewrites: false, knows: false, managerUserId: ownerId });
-    const page = readFileSync('src/app/(protected)/suhbatlar/ai/page.tsx', 'utf8');
+    // Stage 3a P6 moved the waiting reply's card out of the page into `cards.tsx` («Quti» draws it among questions).
+    const page = readFileSync('src/app/(protected)/suhbatlar/ai/cards.tsx', 'utf8');
     expect(page).toContain('rewrites={d.lessonRewrites}');
     expect(page).not.toContain('d.managerUserId === viewerId');
     const saved = await lessonFromPage(actorOf(ownerId), { draftId: d.id, text: LESSON }, ctxOf(ownerId));
@@ -1093,7 +1094,8 @@ describe('the page (spec §3.6) and the edges', () => {
     expect(marked).toMatchObject({ teach: false, lessonRewriting: true });
     // ONE expression mounts the component before and after the save (the same element at the same place keeps its
     // state — the note), and inside it only the OPENER and the box hang on `teach`: the answer is always drawn.
-    const page = readFileSync('src/app/(protected)/suhbatlar/ai/page.tsx', 'utf8');
+    // Stage 3a P6 moved the waiting reply's card out of the page into `cards.tsx` («Quti» draws it among questions).
+    const page = readFileSync('src/app/(protected)/suhbatlar/ai/cards.tsx', 'utf8');
     // The waiting reply's own card (the lists of sent replies are never rewritten — nothing unmounts theirs).
     const card = page.slice(page.indexOf('function DraftCard('), page.indexOf('function Empty('));
     expect(card).toMatch(/\{\(d\.teach \|\| d\.lessonRewriting\) && \(\s*<LessonButton draftId=\{d\.id\} teach=\{d\.teach\} rewrites=\{d\.lessonRewrites\} \/>\s*\)\}/u);

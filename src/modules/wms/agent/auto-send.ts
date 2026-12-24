@@ -54,7 +54,9 @@ import {
 import type { CalcSubmitAction } from './calc-submit';
 import type { CalcPriceGateFacts } from './calc-price';
 import { cardDigest, digestBody, joinedBody } from './card';
-import { complaintIn } from './complaint';
+import { lastComplaintClosedAt, openComplaintOf } from './cases';
+import { complaintIn, pressesComplaint } from './complaint';
+import { isNudge } from './worthy';
 import { chatMessages, toldInSilenceOf } from './context';
 import {
   agentAutoReady,
@@ -68,6 +70,9 @@ import {
   readAgentConfig,
   type AutoDisarmReason,
 } from './config';
+import { positionOf } from './acts';
+import type { ColleagueHold } from './colleague';
+import { chatIdentity } from './context';
 import type { DecideRefusal } from './decide';
 import type { NewDraft } from './drafts';
 import { gateLoopFor, loopTextOf } from './loop';
@@ -76,6 +81,7 @@ import { readSendCaps } from './send-caps';
 import { isTashkentNight } from './send-step';
 import { sendWindowFor } from './send-window';
 import { cardRecipients, maySpeakForSeat } from './speakers';
+import { topicOfLabel } from './routing';
 import { sendsToday } from './today';
 import { warehouseAddressTexts } from './kb';
 import { addressAnchorsOf, statesChinaAddress } from './policy';
@@ -84,7 +90,7 @@ import { storedRights } from './rights';
 import { GS_REMINDER } from './seed-kb';
 import { isReadback, partsOf, partTexts, readingsOf } from './turn';
 import { CATEGORIES } from './tools';
-import { SYSTEM_REPLY_REASONS, type AnswerMark, type DraftPolicyJson, type NoteCode, type SystemReplyReason } from './types';
+import { SYSTEM_REPLY_REASONS, type AnswerMark, type ColleagueMark, type DraftPolicyJson, type NoteCode, type SystemReplyReason } from './types';
 import { answerStale } from './owner-answer';
 
 /**
@@ -400,16 +406,34 @@ function burstStartSql(d: Pick<AutoDraftShape, 'managerUserId' | 'peerId' | 'anc
  * answers: the rows `burstHadMedia` reads, their text. The complaint tripwire reads them (stage 1a P3, complaint.ts), at
  * the scheduling and again at the press.
  */
-async function burstTexts(d: Pick<AutoDraftShape, 'managerUserId' | 'peerId' | 'anchorTgMessageId'>): Promise<string[]> {
-  const rows = await db.execute<{ body: string | null }>(sql`
-    SELECT m.body FROM tg_messages m
+export async function burstTexts(d: Pick<AutoDraftShape, 'managerUserId' | 'peerId' | 'anchorTgMessageId'>): Promise<{ id: bigint; at: number; body: string }[]> {
+  const rows = await db.execute<{ id: string; at: string; body: string | null }>(sql`
+    SELECT m.tg_message_id::text AS id, extract(epoch FROM m.sent_at)::text AS at, m.body FROM tg_messages m
       LEFT JOIN tg_message_flags f ON f.message_id = m.id
      WHERE m.manager_user_id = ${d.managerUserId}::uuid AND m.peer_id = ${String(d.peerId)}::bigint
        AND m.direction = 'in' AND f.deleted_at IS NULL
        AND m.tg_message_id <= ${String(d.anchorTgMessageId)}::bigint
        AND m.tg_message_id > ${burstStartSql(d)}
      ORDER BY m.tg_message_id`);
-  return rows.map((r) => r.body ?? '');
+  return rows.map((r) => ({ id: BigInt(r.id), at: Number(r.at) * 1000, body: r.body ?? '' }));
+}
+
+/**
+ * Does he complain in what this reply answers? The words themselves (stage 1a P3) — less the complaints that are no
+ * longer this reply's (stage 3a P5, P5-8 «a complaint must not trap an ordinary answer»):
+ *   · what he wrote before the pair last closed his complaint: they settled it;
+ *   · what «rahbarga yetkazdim» already answered, once he has written about something else after it.
+ * No reply of ours ends his burst while a complaint stands, so without the two every later «ombor qayerda?» would wait
+ * for a person — for ever, once closed with no word to him. The reply to the complaining line ITSELF is never let go
+ * here: nothing newer stands behind it, and «??», «tezroq», «rahbar qani» are no other subject (`pressesComplaint`). With no complaint case in the chat (always so under `pair`) it is 1a's reading.
+ */
+async function complainsNow(d: AutoDraftShape, open: { toldUpTo: bigint | null } | null): Promise<boolean> {
+  const lines = await burstTexts(d);
+  if (!complaintIn(lines.map((l) => l.body))) return false;
+  const closedAt = await lastComplaintClosedAt(d);
+  const told = open?.toldUpTo ?? null;
+  const past = told !== null && lines.some((l) => l.id > told && !isNudge(l.body) && !pressesComplaint(l.body)) ? told : null;
+  return complaintIn(lines.filter((l) => (closedAt === null || l.at > closedAt.getTime()) && (past === null || l.id > past)).map((l) => l.body));
 }
 
 /**
@@ -442,6 +466,7 @@ export async function autoFactsFor(
     .select({ id: tgAccounts.id, work: tgAccounts.workAccount })
     .from(tgAccounts)
     .where(eq(tgAccounts.managerUserId, d.managerUserId));
+  const openComplaint = await openComplaintOf(d);
   const queued = opts.scheduling ? await autoQueued(d.managerUserId, d.peerId) : { turns: 0, messages: 0 };
   // The ✅'s own refusals that are already facts at the scheduling (decide `decideDraft`): a card must never count
   // down to them. At the press the ✅ asks them itself.
@@ -537,6 +562,7 @@ export async function autoFactsFor(
       answerStale: fromAnswer ? await answerStaleOf(d, fromAnswer) : false,
       // …and a figure in his answer, whoever the ledger says vouched for it in the reply (his Q2 a ⭐).
       ownerFigure: fromAnswer?.figures === true,
+      colleague: fromAnswer?.colleague ? await colleagueHoldsOf(d, fromAnswer.colleague) : [],
     },
     burstMedia: await burstHadMedia(d),
     calc: calcRead?.facts ?? null,
@@ -559,20 +585,26 @@ export async function autoFactsFor(
     // The ONE fact read at `opts.at`: a caller that learns the due time only from these facts reads it again there.
     loop: await autoLoopFact(d, opts.at),
     // The customer complains or asks for a person in his own words (P3, complaint.ts) — the stored burst, read now.
-    complaint: complaintIn(await burstTexts(d)),
+    complaint: await complainsNow(d, openComplaint),
+    // …or his complaint stands with the pair, whatever he writes about now (stage 3a P5).
+    complaintOpen: openComplaint !== null,
     // What the reply performs, at his positions (stage 3b, rights.ts) — read NOW, so a row he changed while a reply
     // counted down holds it.
-    rights: rightUsesOf(
-      {
-        actionTypes: actions.map((a) => (typeof a?.type === 'string' ? a.type : '?')),
-        tools,
-        ledger: ledgerLinesOf(policy.ledger),
-        systemAck: systemAckOf(policy),
-        honestLine: honestLineOf(policy),
-        chinaAddress: await statesOurChinaAddress(readings),
-      },
-      await storedRights(),
-    ),
+    rights: [
+      ...rightUsesOf(
+        {
+          actionTypes: actions.map((a) => (typeof a?.type === 'string' ? a.type : '?')),
+          tools,
+          ledger: ledgerLinesOf(policy.ledger),
+          systemAck: systemAckOf(policy),
+          honestLine: honestLineOf(policy),
+          chinaAddress: await statesOurChinaAddress(readings),
+        },
+        await storedRights(),
+      ),
+      // …and carrying a colleague's answer (stage 3a): what went «Nazoratda» is on that list like everything else.
+      ...(fromAnswer?.colleague ? [{ action: 'relay_answer' as const, position: await positionOf('relay_answer') }] : []),
+    ],
     // His night setting, on the pool like every fact here — never inside the transaction that records the verdict.
     nightPrices: await readAgentNightPrices(),
     pressedToday: (await autoPressedToday(d.managerUserId, opts.now)) + queued.turns,
@@ -638,7 +670,36 @@ function answerMarkOf(raw: unknown): AnswerMark | null {
     questionDraftedAt: typeof m.questionDraftedAt === 'string' ? m.questionDraftedAt : null,
     personal,
     figures: m.figures !== false,
+    ...(m.colleague === undefined ? {} : { colleague: colleagueMarkOf(m.colleague) }),
   };
+}
+
+/** A colleague's mark that cannot be read is one the pair has to look at (fails closed). */
+function colleagueMarkOf(raw: unknown): ColleagueMark {
+  const m = (typeof raw === 'object' && raw !== null ? raw : {}) as Partial<ColleagueMark>;
+  return { topic: topicOfLabel(m.topic), theirs: m.theirs !== false, forPair: m.forPair !== false };
+}
+
+/**
+ * What keeps a colleague's answer from going by itself (stage 3a P2, judged L4), read at the scheduling AND at the press:
+ * the owner's «So‘rab» on the act, an answer about the customer's own cargo or money in a chat nobody has proved — the
+ * proof may be gone since the question was put —, and what only the pair says. Unreadable identity is unproven.
+ */
+async function colleagueHoldsOf(d: Pick<AutoDraftShape, 'managerUserId' | 'peerId'>, mark: ColleagueMark): Promise<ColleagueHold[]> {
+  const holds: ColleagueHold[] = [];
+  if ((await positionOf('relay_answer')) === 'sorab') holds.push('colleague_relay');
+  if (mark.theirs && !(await provenNow(d))) holds.push('colleague_unproven');
+  if (mark.forPair) holds.push('colleague_for_pair');
+  return holds;
+}
+
+async function provenNow(d: Pick<AutoDraftShape, 'managerUserId' | 'peerId'>): Promise<boolean> {
+  try {
+    return (await chatIdentity(d.managerUserId, d.peerId)).cargoAllowed;
+  } catch (err) {
+    logger.warn({ err }, '[agent] auto: the chat’s identity not read');
+    return false;
+  }
 }
 
 /** `answerStale` for a redraft — one that cannot be read is stale (fails closed): the redraft waits for his eye. */

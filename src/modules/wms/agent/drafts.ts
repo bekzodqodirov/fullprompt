@@ -836,6 +836,8 @@ export interface RunDraftInput {
   readback?: { sheet: ReadSheet; md5: string } | null;
   /** The case his answer to the AI's question relays, and whether its holding line went (stage 1b P2) — `policy.caseRelay`. */
   caseRelay?: CaseRelayMark | null;
+  /** A card number carried as typed (stage 3a P2) — `policy.verbatim`. */
+  verbatim?: boolean;
   /** The customer's line a person was asked about, on the redraft or relay of his answer: the card shows the chat from it on. */
   cardSince?: bigint | null;
 }
@@ -898,6 +900,7 @@ export function draftFromRun(input: RunDraftInput): NewDraft {
       ...(input.lessonSet ? { lessons: input.lessonSet } : {}),
       ...(input.calcAnswer ? { calcAnswer: input.calcAnswer } : {}),
       ...(input.caseRelay ? { caseRelay: input.caseRelay } : {}),
+      ...(input.verbatim ? { verbatim: true as const } : {}),
       // A tayyor matn the code wrote (stage 1a P3): the whole reply, or the honest line in front of the model's.
       ...(input.system ? { system: input.system } : {}),
       ...(compose.honestLine ? { honestLine: true as const } : {}),

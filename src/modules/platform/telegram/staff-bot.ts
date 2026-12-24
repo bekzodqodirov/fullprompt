@@ -284,6 +284,7 @@ export function escapesIntake(text: string): boolean {
     t === '/zametka' ||
     t === HOLAT ||
     t === '/holat' ||
+    t === '/aiquti' ||
     t === TOPSHIRIQ ||
     t === '/topshiriq' ||
     t === MEN_BERGAN ||
@@ -410,6 +411,8 @@ export type BotCallback =
    * `ag:` collides with nothing: `a:` is anchored to `[01]:`.
    */
   | { kind: 'agent'; op: AgentOp; id: string; digest?: string }
+  /** «AI qutisi»'s buttons — `aq:` (0165, stage 3a). */
+  | { kind: 'agent_inbox'; op: InboxOp; id: string; digest?: string }
   /**
    * «📎 Fayl qo‘shish» under a prixod's message — `pf:<receipt>` — and the
    * collection's own «✅ Bo‘ldi» and «↩️ Bekor qilish», `pf:ok:<receipt>` /
@@ -438,6 +441,18 @@ export const AGENT_OPS = [
   'i', 'm', 'o', 'q', 'w', 'd',
 ] as const;
 export type AgentOp = (typeof AGENT_OPS)[number];
+
+/**
+ * «AI qutisi»'s own grammar, `aq:<two letters>:<uuid>[:<8 hex>]` (stage 3a K6) — `ag:`'s alphabet is spent, so this is
+ * the home of every later STAFF-side button of the AI. A closed list: an op of a stage not built yet is answered by
+ * nobody here, and a button that draws one is red in `agent-inbox-callbacks.test.ts`.
+ *   nm — «Menga tegishli emas» (a case) · sc — «📞 O'zim bog'lanaman», the customer's own seller (a case) ·
+ *   cx — close a complaint (a case) · gb — «🤖 AI davom etsin» · ex — «🙋 Yana 24 soat» (a take-over) ·
+ *   ak — «👍 Tekshirdim» (a signal).
+ * Taken by later stages, never to be reused: `kt kw kr ky kn` (5), `da db dn dw` (6), `fd` (8).
+ */
+export const INBOX_OPS = ['nm', 'gb', 'ex', 'sc', 'cx', 'ak'] as const;
+export type InboxOp = (typeof INBOX_OPS)[number];
 
 /**
  * What a REPEAT of each press does (Q5 a, judge T14) — a Record over the
@@ -497,6 +512,9 @@ export const PRESS_REPEAT: Record<BotCallback['kind'], 'cas' | 'keyed' | 'prompt
   // and queues no second rewrite — and «✖ Bekor» (v) deletes an unconfirmed
   // lesson once.
   agent: 'cas',
+  // «AI qutisi»: every op settles one row by a compare-and-set (a place given back, a take-over ended, a complaint
+  // closed, a signal ticked) — a second press finds it settled and says so.
+  agent_inbox: 'cas',
   // Opening a prixod's file collection only ASKS (a second press re-sends the
   // prompt and keeps what it took); «✅ Bo‘ldi» and «↩️ Bekor qilish» end it
   // once — a second press finds nothing of that prixod's open and says so.
@@ -833,6 +851,10 @@ export function parseCallback(data: string): BotCallback | null {
       ...(agent[3] ? { digest: agent[3] } : {}),
     };
   }
+  const inbox = /^aq:([a-z]{2}):([0-9a-f-]{36})(?::([0-9a-f]{8}))?$/.exec(data);
+  if (inbox && (INBOX_OPS as readonly string[]).includes(inbox[1]!)) {
+    return { kind: 'agent_inbox', op: inbox[1] as InboxOp, id: inbox[2]!, ...(inbox[3] ? { digest: inbox[3] } : {}) };
+  }
   // A prixod's file collection (0146). Lowercase hex only — the row is drawn
   // lowercased (`buttonsFor`), so nothing drawn is refused here (#939).
   const files = /^pf:(?:(ok|no):)?([0-9a-f-]{36})$/.exec(data);
@@ -968,14 +990,7 @@ function agentButtons(type: string, payload: Record<string, unknown>): BotButton
     // «📝 Tuzatish»: he tells the AI where it was wrong (0148). Its own row on every card that carries it.
     const teach: BotButton[][] = payload.teach === true ? [[{ text: '📝 Tuzatish', callback_data: `ag:l:${id}` }]] : [];
     if (payload.kbAsk === true) {
-      return [
-        [
-          { text: '📌 Umumiy qoida', callback_data: `ag:g:${id}` },
-          { text: '👤 Faqat shu mijoz', callback_data: `ag:u:${id}` },
-        ],
-        [{ text: '✖ Saqlamaslik', callback_data: `ag:z:${id}` }],
-        ...teach,
-      ];
+      return [...keepAnswerRow(id), ...teach];
     }
     if (payload.live !== true) {
       // A reply he approved himself, as the machine wrote it: nothing left to press but the lesson.
@@ -1019,13 +1034,69 @@ function agentButtons(type: string, payload: Record<string, unknown>): BotButton
   // The AI's question to a person (stage 1b P2, `agent/case-card.ts`): «✍️ Javob yozish» arms the one-text wait his
   // answer arrives in, «🙋 Suhbat meniki» takes the chat — both only while the case waits (payload `live`); an
   // answered, closed or expired card keeps its link alone. The case's id lowercased: the parser's only shape.
+  if (type === 'AgentCase' && payload.takeoverId !== undefined) {
+    // A chat somebody took with 🙋 (stage 3a, `agent/takeover.ts`): the card that stays gives it back; the question at
+    // the end of the 24 hours has two answers. The id is the LEDGER ROW's, never the chat's.
+    const id = typeof payload.takeoverId === 'string' && UUID.test(payload.takeoverId) ? payload.takeoverId.toLowerCase() : null;
+    if (!id || payload.live !== true) return null;
+    return payload.takeoverStage === 'ask'
+      ? [
+          [
+            { text: '🤖 Ha, davom etsin', callback_data: `aq:gb:${id}` },
+            { text: '🙋 Yana 24 soat', callback_data: `aq:ex:${id}` },
+          ],
+        ]
+      : [[{ text: '🤖 AI davom etsin', callback_data: `aq:gb:${id}` }]];
+  }
   if (type === 'AgentCase') {
     // «Kod ochildi, xabar yetmadi» (stage 1c, `agent/open-code.ts alarmLostCodes`): one press sends what is missing.
     if (typeof payload.resendActId === 'string' && UUID.test(payload.resendActId)) {
       return [[{ text: '🔁 Qayta yuborish', callback_data: `ag:d:${payload.resendActId.toLowerCase()}` }]];
     }
     const caseId = typeof payload.caseId === 'string' && UUID.test(payload.caseId) ? payload.caseId.toLowerCase() : null;
-    if (!caseId || payload.live !== true) return null;
+    if (!caseId) return null;
+    // A colleague's answer carried to the customer (stage 3a): whoever approves knowledge may keep it — the draft
+    // card's own three presses, by the reply that carried it.
+    if (payload.live !== true && typeof payload.kb === 'string' && UUID.test(payload.kb)) return keepAnswerRow(payload.kb.toLowerCase());
+    if (payload.live !== true) return null;
+    // A colleague the question was put to (stage 3a): he answers it or gives it back — the chat is not his to take.
+    if (payload.colleague === true) {
+      // His own customer: he may also call him — the case becomes his task (stage 3a P4).
+      if (payload.seller === true) {
+        return [
+          [
+            { text: '✍️ Javob yozish', callback_data: `ag:i:${caseId}` },
+            { text: '📞 O‘zim bog‘lanaman', callback_data: `aq:sc:${caseId}` },
+          ],
+          [{ text: '↪️ Meniki emas', callback_data: `aq:nm:${caseId}` }],
+        ];
+      }
+      return [
+        [
+          { text: '✍️ Javob yozish', callback_data: `ag:i:${caseId}` },
+          { text: '↪️ Meniki emas', callback_data: `aq:nm:${caseId}` },
+        ],
+      ];
+    }
+    // A complaint is closed, not answered (stage 3a P5): the pair settle it with the customer themselves.
+    if (payload.complaint === true) {
+      return [
+        [
+          { text: '🙋 Suhbat meniki', callback_data: `ag:m:${caseId}` },
+          { text: '✅ Yopildi', callback_data: `aq:cx:${caseId}` },
+        ],
+      ];
+    }
+    // A hand-over nobody could be given (stage 3a P3): the pair do it themselves and say so.
+    if (payload.closable === true) {
+      return [
+        [
+          { text: '🙋 Suhbat meniki', callback_data: `ag:m:${caseId}` },
+          { text: '✅ Yopildi', callback_data: `aq:cx:${caseId}` },
+        ],
+      ];
+    }
+    if (payload.noAnswer === true) return [[{ text: '🙋 Suhbat meniki', callback_data: `ag:m:${caseId}` }]];
     // «Kod ochish» (stage 1c): the press opens the code. A phone that already has a client offers him first, and
     // «baribir yangi» names the list its presser saw — another duplicate since is asked again (`chooseClient`).
     if (payload.act !== undefined && payload.act !== null) {
@@ -1051,6 +1122,11 @@ function agentButtons(type: string, payload: Record<string, unknown>): BotButton
         { text: '🙋 Suhbat meniki', callback_data: `ag:m:${caseId}` },
       ],
     ];
+  }
+  // A signal's one press (stage 3a): it leaves the inbox of everybody it was sent to.
+  if (type === 'AgentSignal') {
+    const signalId = typeof payload.signalId === 'string' && UUID.test(payload.signalId) ? payload.signalId.toLowerCase() : null;
+    return signalId && payload.ackable === true ? [[{ text: '✅ Tekshirdim', callback_data: `aq:ak:${signalId}` }]] : null;
   }
   // The website table's 14-day notice (0148, spec §1.6): «✅ Tarif to'g'ri» vouches for the column it was sent with.
   if (type === 'AgentTariffNotice') {
@@ -1106,6 +1182,9 @@ export type BotButton = CallbackButton | UrlButton;
  *   promise         [👀] [✅] / [💬] — no ⏰: the date IS the client's promise
  *   automation      [✅] [⏰] — the author wrote a rule, not this task: no 👀,
  *                   no 💬 to somebody who knows nothing about it
+ *   agent           [👀] [✅] / [⏰] — the AI handed the customer over (stage
+ *                   3a): the pair wants to know it was taken, and a 💬 would
+ *                   go to the AI's own account, where nobody reads it
  *
  * 👀 is gone once accepted, ⏰ on a repeating task (it would move the
  * series). Every press is re-checked on the server: a payload queued before
@@ -1120,7 +1199,7 @@ export function assigneeButtons(taskId: string, payload: Record<string, unknown>
   }
   const accept = payload.accepted !== true && origin !== 'automation';
   const wait = payload.repeats !== true && origin !== 'promise' && origin !== 'calc_return';
-  const ask = origin !== 'automation';
+  const ask = origin !== 'automation' && origin !== 'agent';
   const first: BotButton[] = [
     ...(accept ? [{ text: '👀 Qabul qildim', callback_data: `tk:${taskId}` }] : []),
     { text: '✅ Bajarildi', callback_data: `t:${taskId}` },
@@ -1619,6 +1698,22 @@ export async function holatFor(chatId: bigint): Promise<boolean> {
   if (!actor) return false;
   const { readsOwnerSummary } = await import('../../wms/reports/owner-summary-door');
   return readsOwnerSummary(actor);
+}
+
+/** Is «/aiquti» offered in this chat's menu? wms decides (`hasAgentInbox`); a failed question offers nothing. */
+export async function aiQutiFor(chatId: bigint): Promise<boolean> {
+  const actor = await botActorFor(chatId);
+  if (!actor) return false;
+  const { hasAgentInbox } = await import('../../wms/agent/bot-inbox');
+  return hasAgentInbox(actor);
+}
+
+/** «/aiquti»: what the AI waits for from this person, in his own sight. Null for a chat that is nobody's of ours. */
+export async function aiQutiFromBot(chatId: bigint): Promise<string | null> {
+  const actor = await botActorFor(chatId);
+  if (!actor) return null;
+  const { agentInboxForBot } = await import('../../wms/agent/bot-inbox');
+  return agentInboxForBot(actor);
 }
 
 /**
@@ -2409,6 +2504,17 @@ export function givenListText(list: { rows: GivenTask[]; total: number }, now: D
     `📤 Siz bergan ochiq vazifalar (${list.total})\n\n${lines.join('\n')}${more}\n\n` +
       '🔴 kechikkan · 👀 qabul qilingan · ⏳ hali ko‘rilmagan',
   );
+}
+
+/** «📌/👤/✖»: what becomes of an answer that reached a customer — the draft's own presses, wherever they are drawn. */
+function keepAnswerRow(draftId: string): BotButton[][] {
+  return [
+    [
+      { text: '📌 Umumiy qoida', callback_data: `ag:g:${draftId}` },
+      { text: '👤 Faqat shu mijoz', callback_data: `ag:u:${draftId}` },
+    ],
+    [{ text: '✖ Saqlamaslik', callback_data: `ag:z:${draftId}` }],
+  ];
 }
 
 /** How much of a title one «📤 Men bergan» line carries. */

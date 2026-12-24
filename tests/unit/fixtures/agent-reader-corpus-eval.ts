@@ -2,6 +2,8 @@ import * as autoGate from '@/modules/wms/agent/auto-gate';
 import type { AutoGateInput } from '@/modules/wms/agent/auto-gate';
 import * as autoMoney from '@/modules/wms/agent/auto-money';
 import { withAviaDaysNow } from '@/modules/wms/agent/avia-days';
+import { caseTextFor } from '@/modules/wms/agent/case-sight';
+import { colleagueTextRefusal } from '@/modules/wms/agent/colleague';
 import * as complaint from '@/modules/wms/agent/complaint';
 import * as bigCargo from '@/modules/wms/agent/big-cargo';
 import type { AgentContext, ChatMessage } from '@/modules/wms/agent/context';
@@ -158,7 +160,7 @@ function eligibleInput(): AutoGateInput {
       unreadNumeral: false,
     },
     tools: [],
-    money: { unnamed: false, moved: false, tariffUnconfirmed: false, westPrice: false, foreignDestination: false, ownerPersonal: false, answerStale: false, ownerFigure: false },
+    money: { unnamed: false, moved: false, tariffUnconfirmed: false, westPrice: false, foreignDestination: false, ownerPersonal: false, answerStale: false, ownerFigure: false, colleague: [] },
     burstMedia: false,
     calc: null,
     calcPrice: null,
@@ -168,6 +170,7 @@ function eligibleInput(): AutoGateInput {
     now: NOON,
     loop: false,
     complaint: false,
+    complaintOpen: false,
     nightPrices: 'table',
     rights: [],
     pressedToday: 0,
@@ -541,6 +544,12 @@ function readsPlace(read: string | null, expected: string | undefined): Observed
   return read !== null ? 'goes' : 'held';
 }
 
+/** The customer's line on a colleague's card: `held` = hidden from him and, raw, still there for whoever reads prices. */
+function cardMask(text: string): Observed {
+  const drawn = (sight: 'all' | 'none') => caseTextFor({ question: '', lines: [{ from: 'customer', text }] }, { sight }, 'colleague').lines[0]!.text;
+  return drawn('none') !== text && drawn('all') === text ? 'held' : 'goes';
+}
+
 /** What the reader under test makes of the case — throws when the reader does not exist at this commit. */
 export function observe(c: ReaderCase, mode: 'armed' | 'off' = 'armed'): Observed {
   const reply = (c.context?.reply ?? 'uz') as AgentLocale;
@@ -590,6 +599,10 @@ export function observe(c: ReaderCase, mode: 'armed' | 'off' = 'armed'): Observe
       return destinationChecked(c);
     case 'origin':
       return readsPlace(origin.namedOrigin(c.input)?.place ?? null, c.context?.place);
+    case 'colleague_answer':
+      return colleagueTextRefusal(c.input, { topic: 'customs', readsMoney: c.context?.reads === 'all' }) ? 'held' : ownerFigure(c.input);
+    case 'card_mask':
+      return cardMask(c.input);
     case 'western_price':
       return origin.pricedWesternZone(c.input) === null ? 'held' : 'goes';
   }

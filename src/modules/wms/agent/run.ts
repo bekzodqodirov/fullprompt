@@ -28,12 +28,13 @@ import { AGENT_LIMITS, AGENT_MAX_TOKENS } from './limits';
 import { loopFactsFor, loopNoticeOnce, loopVerdict, type LoopVerdict } from './loop';
 import { lastOutAny } from './last-out';
 import { detectLocale, dominantScript, greetingLean, uzbekEndingLean, type AgentLocale } from './locale';
-import { askedLocation, customerNumberSources, policyFor, splitUrls, type PolicyMemory } from './policy-input';
+import { askedLocation, customerNumberSources, ownerPolicyFor, policyFor, splitUrls, type PolicyMemory } from './policy-input';
 import { chatBlock, runTail, stableHead } from './prompt';
 import { EDIT_ATTEMPT_BASE, JOB_AGENT_INBOUND, nextReadingAttempt, type AgentInboundJob, type AgentReadingEvent } from './queues';
 import { turnBeganAt } from './outbox-parts';
 import { capReached, dayRunCounts } from './today';
-import { addsALoadIn, ASK_OWNER_TOOL, AVIA_ADDRESS_TOOL, belowTruckMinimumFacts, OPEN_CODE_TOOL, ourChinaPlaces, runTool, toolSpecsFor, TRUCK_SECTIONS, type AskChat, type ChecklistState, type ToolOutcome } from './tools';
+import { chatColleague, withSellerTerms, type ChatColleague } from './colleague-client';
+import { addsALoadIn, ASK_OWNER_TOOL, AVIA_ADDRESS_TOOL, belowTruckMinimumFacts, HAND_OVER_TOOL, OPEN_CODE_TOOL, ourChinaPlaces, runTool, toolSpecsFor, TRUCK_SECTIONS, type AskChat, type ChecklistState, type ToolOutcome } from './tools';
 import { calcPricingFor, statedCalcMarks } from './calc-price';
 import { asksAnew } from './send-step';
 import { chinaMentions, namedOrigins, originMentions } from './origin';
@@ -42,9 +43,11 @@ import { saidText } from './said';
 import { linesAfterOurSends, linesFirstJudged, systemLocaleOf, systemReasonOf, systemReplyFor } from './system-reply';
 import { burstSeenAt, customerLabel, draftFromRun, writeDraft, writeNotice, type CalcChainOver, type ComposedAction, type WriteDraftResult } from './drafts';
 import { caseQuestionRefusal } from './cases';
+import { chatReturnedAt, takeoverAwaitsAnswer } from './takeover';
 import { positionOf } from './acts';
 import { chatOpenCases, holdingFor, holdingKeyFor, liveHolding, queueHoldingLine, type HoldingDecision, type HoldingRefusal, type HoldingWrite, type OpenCaseLine } from './holding';
 import { rememberRecord } from './record';
+import { askByTopic } from './routing';
 import { AVIA_ADDRESS_ORDER, modelRecordOf, type ChatRecord, type ModelRecord } from './record-text';
 import { knownNamesFor } from './chat-names';
 import { queueReview } from './shadow';
@@ -53,7 +56,10 @@ import type { AnswerMark, DraftPolicyJson, ForcedQuestion, NoteCode, SystemReply
 import { autoPlanFor, autoShapeOf, calcActArmed, pressNow, priceActArmed, queueHeldPress } from './auto-send';
 import { remindAviaWaits } from './avia-waits';
 import { judgedThroughOf, moveWaitingReply, waitingReplyWords } from './waiting-reply';
+import { CARD_LEAD, FLIGHT_WORD, goesVerbatim } from './colleague';
+import type { AgentTopic } from './designations';
 import { namesForeignPlace } from './destination';
+import { speaksOfTheirs } from './routing';
 import {
   airMentionIn,
   extractNumbers,
@@ -69,7 +75,7 @@ import {
   type NumberSource,
   type TravelMode,
 } from './numbers';
-import { AI_HONEST_LINE, CUSTOMS_OFFER_SENTENCE, hanOnly, nameWordsOf, type PolicyResult } from './policy';
+import { AI_HONEST_LINE, CUSTOMS_OFFER_SENTENCE, hanOnly, isReceivingAddressFact, nameWordsOf, type PolicyResult } from './policy';
 import { AGENT_LOCALES } from './locale';
 import { composeTurn, isReadback, joinParts, partTexts, partsOfReply, proseOf, readingsOf, type TurnPart } from './turn';
 
@@ -262,7 +268,7 @@ function parseCompose(input: Record<string, unknown>): ComposeReply {
 
 type ToolUse = Extract<ModelBlock, { type: 'tool_use' }>;
 /** The tools that put a question to a PERSON: nothing of their answer is something the reply waits for. */
-const ASKS_A_PERSON: ReadonlySet<string> = new Set([ASK_OWNER_TOOL, AVIA_ADDRESS_TOOL, OPEN_CODE_TOOL]);
+const ASKS_A_PERSON: ReadonlySet<string> = new Set([ASK_OWNER_TOOL, AVIA_ADDRESS_TOOL, OPEN_CODE_TOOL, HAND_OVER_TOOL]);
 /** What the finished reply is answered when a question put beside it was refused: neither has gone anywhere yet. */
 const REPLY_NOT_TAKEN =
   "Javob hali olinmadi: u bilan birga bergan savoling rad etildi. Savolni to'g'rilab qayta so'ra yoki savolsiz davom et, keyin compose_reply'ni yana chaqir.";
@@ -347,7 +353,7 @@ export async function runLoop(input: {
   const { ctx } = input;
   const started = input.now().getTime();
   // The record's section beside the head that names it (rule 19): only in the run offered `ask_owner`.
-  const chat = chatBlock(ctx, { calcPricing: input.calcPricing, record: input.ask !== null, waiting: input.waiting });
+  const chat = chatBlock(ctx, { calcPricing: input.calcPricing, record: input.ask !== null, waiting: input.waiting, colleague: input.ask?.colleague ?? null });
   const opening = input.instruction ? `${chat}\n\nVAZIFA: ${input.instruction}` : chat;
   // The chat is the same bytes in every round of this run: cached once, read at a tenth of the price after
   // (#1622 — a hundred messages re-billed per tool round is what would have made the wider window expensive).
@@ -419,6 +425,7 @@ export async function runLoop(input: {
         aviaDays: input.aviaDays,
         turnParts: input.turnParts,
         askOwner: input.ask !== null,
+        topics: input.ask?.topics,
         openCode: input.openCode,
         eyes: (ctx.readings ?? []).length > 0,
       }),
@@ -430,6 +437,7 @@ export async function runLoop(input: {
         ask: input.ask !== null,
         openCode: input.openCode,
         readings: (ctx.readings ?? []).length > 0,
+        topics: input.ask?.topics,
       }),
       maxTokens: AGENT_MAX_TOKENS,
     };
@@ -506,7 +514,11 @@ async function eligibilityFacts(
   // account's robot is not a person»): reached over the whole pause now, it would stand the AI down exactly while he
   // is away (#1627).
   const pauseMs = config.humanPauseMin * 60_000;
-  const humanSince = new Date(now.getTime() - pauseMs);
+  const chat = { managerUserId: ctx.managerUserId, peerId: ctx.peerId };
+  // …and only since the chat was given back to the AI, when it was (stage 3a, takeover.ts): «keling, shunday qilamiz»
+  // and then «🤖 AI davom etsin» — his own last words must not keep out the AI he has just let in.
+  const returnedAt = await chatReturnedAt(chat);
+  const humanSince = new Date(Math.max(now.getTime() - pauseMs, returnedAt?.getTime() ?? 0));
   const [lastHuman] = await db
     .select({ sentAt: tgMessages.sentAt })
     .from(tgMessages)
@@ -532,7 +544,9 @@ async function eligibilityFacts(
   const humanActive =
     (conv?.humanUntil && conv.humanUntil.getTime() > now.getTime()) ||
     (lastHuman && now.getTime() - lastHuman.sentAt.getTime() < pauseMs) ||
-    queued !== undefined;
+    queued !== undefined ||
+    // The 24 hours are over and he has not said yet whether the AI may go on (stage 3a §4.5, `topics` only): still his.
+    (await takeoverAwaitsAnswer(chat, now));
 
   // A colleague's phone in the client book (leak-1).
   const phones: string[] = [];
@@ -845,7 +859,11 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     if (elig.reason === 'loop' && !eligFacts.loopVerdict.held) await sayLoop(ctx, eligFacts.loopVerdict, t);
     // …and a customer writing on under the pause a colleague's line started, when that line closed a question he was
     // promised an answer to: nobody would know of him (case-by-hand). Under 🙋 the chat is somebody's already.
-    if (elig.reason === 'human_active' && !(await chatTakenByNow(ctx, t))) {
+    if (
+      elig.reason === 'human_active' &&
+      !(await chatTakenByNow(ctx, t)) &&
+      !(await takeoverAwaitsAnswer({ managerUserId: ctx.managerUserId, peerId: ctx.peerId }, t))
+    ) {
       const { sayStillAsked } = await import('./case-by-hand');
       await sayStillAsked(ctx, t);
     }
@@ -865,6 +883,12 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
   const started = Date.now();
   let settle: RunSettle = { outcome: 'error', error: 'unknown' };
   try {
+    // A complaint is told and carded BEFORE the model thinks (stage 3a P5): «rahbarga yetkazdim» in seconds, whatever the
+    // model then writes. Dynamic, like the signals: the modules are the case's, not every run's import.
+    const { tendComplaint } = await import('./complaint-case');
+    const complaining = { managerUserId: ctx.managerUserId, peerId: ctx.peerId, clientId: ctx.identity.clientId, leadId: ctx.identity.leadId, burst: ctx.burst };
+    const complaintRun = { runId, now: t, anchor: anchorId, locale: systemLocaleOf(customerLocaleOf(ctx).locale, ctx.customerScript) };
+    await tendComplaint(complaining, { ...complaintRun, labelled: false });
     const facts = await generalFacts();
     // His lessons, read once beside the facts (§3.3): the head is the same bytes in every round of this run.
     const taught = await promptLessons();
@@ -880,7 +904,16 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     // engine's tables are. A tayyor matn calls no model and asks nobody; one migration behind, the run is today's.
     const seen = burstSeenAt(ctx);
     const ask: AskChat | null =
-      !system && (await agentEngineReady()) ? { runId, anchorTgMessageId: anchorId, burstSeenAt: seen ? new Date(seen) : null } : null;
+      !system && (await agentEngineReady())
+        ? {
+            runId,
+            anchorTgMessageId: anchorId,
+            burstSeenAt: seen ? new Date(seen) : null,
+            // Questions go to colleagues by topic (3a): the model is asked for it only while that is switched on.
+            // Whose customer he is (P4) belongs to the same switch: without topics nothing would reach that seller.
+            ...((await askByTopic()) ? { topics: true, colleague: await chatColleague(ctx.identity, ctx.managerUserId, now()) } : {}),
+          }
+        : null;
     // A tayyor matn calls no model (stage 1a P3): its reply is the code's, its tokens zero, and every step below is the
     // one any reply takes. The model's run reads the persona's name once, like the lessons — and the flight's days
     // (stage 1a P7), which the head, the avia tool and the memory then all say alike.
@@ -921,7 +954,9 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     // (stage 1b P1): the parts fitted into the messages rule 3 allowed, the joined text made from them — and (P2) the
     // holding line the chat's open questions owe, as its last part, when it rides the model's words.
     const composed = withStandingAvia(
-      system ? loop.compose : withBotAnswer(withAviaRule(withRailRule(loop.compose, ctx), loop, ctx, act), ctx),
+      system
+        ? loop.compose
+        : withBotAnswer(withAviaRule(withSellerLine(withRailRule(loop.compose, ctx), loop, ctx, ask?.colleague ?? null), loop, ctx, act), ctx),
       ctx,
     );
     // The questions this run put to a person (stage 1b P2, `ask_owner`): the cases it opened, or found open.
@@ -929,6 +964,9 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     // What this run noted about the chat (SUHBAT YOZUVI, rule 19) — before the reply's own fate: a run that writes no
     // reply still read the customer. Only a run offered the record (the one offered `ask_owner`); never a tayyor matn.
     if (ask !== null) await rememberRun(ctx, loop.compose, runId, t);
+    // The model's own label raises one too, and `ask_owner` may have opened it meanwhile; while it stands this run
+    // promises no «aniqlashtiryapman» (P5-7).
+    const complained = await tendComplaint(complaining, { ...complaintRun, labelled: ask !== null && loop.compose.category === 'complaint' });
     const readback = system || composed.needsOwner ? null : readbackFor(ctx, composed.language);
     if (!composed.replyNeeded && !composed.needsOwner && readback) composed.replyNeeded = true;
     if (!composed.replyNeeded && !composed.needsOwner) {
@@ -938,12 +976,13 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
       await moveWaitingReply(ctx);
       // Nothing for the customer but the question went: the holding line alone, then the case's card (stage 1b P2).
       // (The turn's parts change neither flag, so this is asked before anything about a line is read.)
-      await afterQuestions(ctx, asked, { draftId: null, forced: false }, { now: t, anchor: anchorId });
+      await afterQuestions(ctx, asked, { draftId: null, forced: false }, { now: t, anchor: anchorId, complained });
+      if (!complained) await afterHandover(ctx, { now: t, anchor: anchorId });
       settle = { ...settle, outcome: 'no_reply', error: null };
       return { outcome: 'no_reply' };
     }
     const turnRoom = await turnRoomFor(loop);
-    const holding = await holdingOwed(ctx, composed, asked, t, turnRoom);
+    const holding = complained ? null : await holdingOwed(ctx, composed, asked, t, turnRoom);
     const rides = holding !== null && holding.ride && holding.decision.ok;
     // What was read off the customer's file, said back until they type «ha» (stage 2a) — the code's block, never the
     // model's words. Not on a tayyor matn, nor on a reply his ✏️ will replace whole.
@@ -1057,8 +1096,9 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
       ctx,
       asked,
       { draftId: written.kind === 'written' ? written.draftId : null, forced: c.forcedQuestion !== undefined },
-      { now: t, anchor: anchorId },
+      { now: t, anchor: anchorId, complained },
     );
+    if (!complained) await afterHandover(ctx, { now: t, anchor: anchorId });
     // «I can't open it, write it» goes at once, on a card that makes no sound: the file itself still has to reach a
     // person's eyes — a program or an archive that was not opened, a paper that could not be read, a payment receipt.
     if (written.kind === 'written' && system === 'media') await noticeFiles(ctx, runId);
@@ -1202,6 +1242,8 @@ export function memoryFor(ctx: AgentContext, loop: Omit<LoopResult, 'turnParts'>
   sources.push(...unconfirmedSources(ctx));
   // His answer's figures — but never money in a rail chat (his price, his ✏️; rail is a forced question anyway).
   if (ownerAnswer !== null) sources.push(...ownerAnswerSources(ownerAnswer).filter((s) => !rail || s.kind !== 'money'));
+  // …and so are the figures of the note the chat came back with (stage 3a P5): the owner's words, on the owner's terms.
+  if (ctx.record?.returnNote) sources.push(...ownerAnswerSources(ctx.record.returnNote).filter((s) => !rail || s.kind !== 'money'));
   const urls = [...facts.flatMap((f) => f.urls), ...loop.outcomes.flatMap((o) => o.allowedUrls ?? [])];
   const { mapUrls, allowedUrls } = splitUrls(urls);
   return {
@@ -2022,6 +2064,16 @@ export function addsHandOver(c: Pick<ComposeReply, 'replyText' | 'parts'>, hisWo
 }
 
 /**
+ * Must the pair read this colleague's answer before the customer does (stage 3a P2, judged L4)? What only the owner says,
+ * and what no figure gives away: the flight and where its cargo is handed over (his 17 c), one of our receiving
+ * addresses or any call to bring the cargo, a city other than Tashkent (his 19 c). Read off the ANSWER — the reply made
+ * of it is the model's wording, and may have softened the very word.
+ */
+export function answerForPair(text: string): boolean {
+  return FLIGHT_WORD.test(text) || isReceivingAddressFact(text) || addsHandOver({ replyText: text }, '') || namesForeignPlace([text]);
+}
+
+/**
  * After the policy (review R2): a draft the avia guard holds always carries
  * the question — the guard and the card's question are one rule, or a blocked
  * draft sits in «pending» and he is never asked for the address.
@@ -2230,6 +2282,44 @@ function systemLoop(ctx: AgentContext, reason: SystemReplyReason): LoopResult {
 }
 
 /**
+ * A card number as the person typed it (stage 3a P2, his 21; judged L8): two messages made by the code — what it is, and
+ * the number alone, so the customer copies one message. No model is called: a digit it changed would be somebody else's
+ * card. One message where the setting allows one.
+ */
+function verbatimLoop(ctx: AgentContext, text: string, maxParts: number): LoopResult {
+  const number = text.trim();
+  const turn: TurnPart[] =
+    maxParts >= 2
+      ? [
+          { kind: 'prose', body: CARD_LEAD },
+          { kind: 'prose', body: number },
+        ]
+      : [{ kind: 'prose', body: `${CARD_LEAD} ${number}` }];
+  return {
+    compose: {
+      replyNeeded: true,
+      replyText: joinParts(turn),
+      parts: turn,
+      language: systemLocaleOf(customerLocaleOf(ctx).locale, ctx.customerScript),
+      glossUz: '',
+      category: 'other',
+      confidence: null,
+      needsOwner: false,
+      ownerQuestion: '',
+      nextStep: 'wait',
+      actions: [],
+      usedFactIds: [],
+      citedMessageRefs: [],
+    },
+    tools: [],
+    outcomes: [],
+    usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
+    aviaDays: null,
+    turnParts: turn.length,
+  };
+}
+
+/**
  * «Botmisiz?» answered by CODE (his 1 b ⚠, stage 1a §4.4): when the customer's burst asks whether we are a bot
  * (worthy `asksIfBot`), the honest line goes in FRONT of the reply, in the reply's language — said whatever the model
  * wrote, so it is said (rule 17 tells the model the line is added; `ai_denial` still reads the whole text). Once: a
@@ -2271,6 +2361,27 @@ export function withBotAnswer(
 }
 
 /**
+ * A colleague's customer told the table's price hears who speaks of the terms (stage 3a P4) — at the end of the last
+ * message, said by the code so it is said. Only the manager the CARD names may be named (policy `staff_name` holds any
+ * other of ours), so a customer whose deal alone is a colleague's gets the price with no name beside it.
+ */
+export function withSellerLine(
+  c: ComposeReply,
+  loop: Pick<LoopResult, 'tools'>,
+  ctx: Pick<AgentContext, 'identity'>,
+  colleague: ChatColleague | null,
+): ComposeReply {
+  if (!colleague || colleague.name !== ctx.identity.managerName || !c.replyNeeded || !loop.tools.some((t) => t.ok && t.estimate)) return c;
+  const parts = [...partsOfReply(c)];
+  const last = parts.pop();
+  if (!last) return c;
+  const body = withSellerTerms(last.body, c.language, colleague.name);
+  if (body === last.body) return c;
+  const next = [...parts, { ...last, body }];
+  return { ...c, replyText: joinParts(next), ...(c.parts ? { parts: next } : {}) };
+}
+
+/**
  * The reply put together as a TURN (stage 1b P1, turn `composeTurn`): the model's prose parts fitted into the messages
  * rule 3 allowed (`agent_turn_max_parts`) — more parts than that are folded into the last one, never dropped — and the
  * joined text made from them, so `replyText` and the parts say one thing for every step after. Runs on both run paths
@@ -2308,6 +2419,22 @@ async function rememberRun(ctx: AgentContext, compose: ComposeReply, runId: stri
 }
 
 /**
+ * «Hamkasbimiz bog‘lanadi» (stage 3a P3): said only for a hand-over whose TASK stands, after the reply is written —
+ * the sentence keeps a promise the task already carries. Logged, never thrown; the minute sweep says a missed one.
+ */
+async function afterHandover(ctx: AgentContext, at: { now: Date; anchor: bigint }): Promise<void> {
+  try {
+    const { tendHandovers } = await import('./handover');
+    await tendHandovers(
+      { managerUserId: ctx.managerUserId, peerId: ctx.peerId },
+      { ...at, locale: systemLocaleOf(customerLocaleOf(ctx).locale, ctx.customerScript) },
+    );
+  } catch (err) {
+    logger.warn({ err, managerUserId: ctx.managerUserId }, '[agent] a hand-over’s sentence not written — the sweep takes it');
+  }
+}
+
+/**
  * After a run's draft (or its «no reply»), what the chat's questions to a person still owe (stage 1b P2), read FRESH —
  * the write may have carried a line, pressed it, or found his ✏️ in the way:
  *
@@ -2328,16 +2455,17 @@ async function afterQuestions(
   asked: readonly { id: string; created: boolean }[],
   draft: { draftId: string | null; forced: boolean },
   // The run's own moment and the line it answers — the holding line is written on both (holding `queueHoldingLine`).
-  at: { now: Date; anchor: bigint },
+  // `complained`: his complaint stands with the pair, and «aniqlashtiryapman» is not said over it (stage 3a P5).
+  at: { now: Date; anchor: bigint; complained: boolean },
 ): Promise<void> {
   try {
     if (!(await agentEngineReady())) return;
     const askedIds = new Set(asked.map((a) => a.id));
     const open = await chatOpenCases(ctx.managerUserId, ctx.peerId);
     const run = { anchor: at.anchor, asksSince: asksSinceIn(ctx) };
-    const owed = open.filter((l) => owedAlone(l, askedIds, run));
+    const owed = at.complained ? [] : open.filter((l) => owedAlone(l, askedIds, run));
     const locale = systemLocaleOf(customerLocaleOf(ctx).locale, ctx.customerScript);
-    const held = draft.forced ? draft.draftId : null;
+    const held = draft.forced && !at.complained ? draft.draftId : null;
     let refused: HoldingRefusal | 'failed' | null = null;
     let written = false;
     const covered = new Set<string>();
@@ -2380,7 +2508,14 @@ async function sayReading(job: AgentInboundJob, attempt: number, ctx: AgentConte
       clientId: ctx.identity.clientId,
       leadId: ctx.identity.leadId,
     };
-    await lineAlone({ wait, key: 'reading', locale }, { now, anchor: ctx.anchor!.tgMessageId }, ctx);
+    // Cargo that came broken is written with its photo: «rahbarga yetkazdim» does not wait for the photo to be read (3a P5),
+    // and it says all there is to say — no «ko‘rib chiqyapman» after it.
+    const { tendComplaint } = await import('./complaint-case');
+    const anchor = ctx.anchor!.tgMessageId;
+    if (await tendComplaint({ ...wait, burst: ctx.burst }, { runId: null, now, anchor, locale, labelled: false })) {
+      return { outcome: 'skipped', reason: 'reading_wait' };
+    }
+    await lineAlone({ wait, key: 'reading', locale }, { now, anchor }, ctx);
   }
   return { outcome: 'skipped', reason: 'reading_wait' };
 }
@@ -2877,6 +3012,10 @@ export async function runOwnerTriggered(
       by?: string | null;
       /** …and what he was asked — as `OwnerAnswerInput.question`. */
       question: string | null;
+      /** The case's topic (stage 3a) — a card number under `card_number` travels as typed. Absent = 1b's case. */
+      topic?: AgentTopic | null;
+      /** Asked by its route, not one of the pair (routes `answeredByColleague`): the reply carries `ColleagueMark`. */
+      colleague?: boolean;
     } | null;
   },
   deps: RunDeps = {},
@@ -2886,7 +3025,8 @@ export async function runOwnerTriggered(
   const config = await readAgentConfig();
   if (!agentRunning(config) || config.ownerUserId !== input.managerUserId) return { outcome: 'skipped', reason: 'agent_off' };
   const callModel = deps.callModel ?? (aiConfigured() ? realCallModel : null);
-  if (!callModel) return { outcome: 'skipped', reason: 'ai_not_configured' };
+  const verbatim = Boolean(input.caseAnswer?.topic && goesVerbatim(input.caseAnswer.topic, input.caseAnswer.text));
+  if (!callModel && !verbatim) return { outcome: 'skipped', reason: 'ai_not_configured' };
   const ctx = await loadContext(input.managerUserId, input.peerId, null);
   const t = now();
   // ONE clock (SPEC-P2-v2 K2): a VED answer's run may answer a line up to a week old, every other run 24 hours —
@@ -2943,7 +3083,8 @@ export async function runOwnerTriggered(
         trigger: input.trigger,
         anchorTgMessageId: ctx.anchor!.tgMessageId,
         sourceKey: input.sourceKey,
-        model: STAFF_MODEL,
+        // No model is called for a card number: the row says so, and bills nothing.
+        model: verbatim ? null : STAFF_MODEL,
       })
       .onConflictDoNothing()
       .returning({ id: agentRuns.id });
@@ -2961,7 +3102,7 @@ export async function runOwnerTriggered(
     const canary = `gsr-${randomBytes(4).toString('hex')}`;
     const act = { priceArmed: await priceActArmed() };
     const persona = await readAgentPersonaName();
-    const loop = await runLoop({
+    const loop = verbatim || !callModel ? verbatimLoop(ctx, input.caseAnswer!.text, await turnPartsAllowed()) : await runLoop({
       ctx,
       config,
       facts,
@@ -3009,7 +3150,10 @@ export async function runOwnerTriggered(
     const hisWords = [answeredQuestion, input.answer?.text, input.caseAnswer?.text].filter(Boolean).join('\n');
     const asHeSaid = hisAnswer && !keptForHim(answeredQuestion) && !addsHandOver(railed, hisWords);
     const ruled = asHeSaid ? railed : withAviaRule(railed, loop, ctx, act);
-    const drafted = withTurn(withStandingAvia(withBotAnswer(ruled, ctx), ctx, { carries }), await turnRoomFor(loop));
+    // A card number is no reply of the machine's: no rule rewrites it, adds a line to it or puts a question beside it.
+    const drafted = verbatim
+      ? loop.compose
+      : withTurn(withStandingAvia(withBotAnswer(ruled, ctx), ctx, { carries }), await turnRoomFor(loop));
     if (!drafted.replyNeeded && !drafted.needsOwner) {
       settle = { ...settle, outcome: 'no_reply', error: null };
       return { outcome: 'no_reply' };
@@ -3019,16 +3163,18 @@ export async function runOwnerTriggered(
     // his words, and every figure in it must stand on them.
     const caseAnswer = input.caseAnswer ?? null;
     const memory = memoryFor(ctx, loop, facts, canary, answer?.text ?? caseAnswer?.text ?? null);
-    const policy = await policyFor({ managerUserId: ctx.managerUserId, peerId: ctx.peerId, parts: partsOfReply(drafted), memory, strip: stripFor(ctx) });
+    const policy = verbatim
+      ? await ownerPolicyFor(joinParts(partsOfReply(drafted)), memory.ownCodes ?? [], { managerUserId: ctx.managerUserId, peerId: ctx.peerId, strip: stripFor(ctx) })
+      : await policyFor({ managerUserId: ctx.managerUserId, peerId: ctx.peerId, parts: partsOfReply(drafted), memory, strip: stripFor(ctx) });
     const noteCodes: NoteCode[] = [];
-    const c = withAviaGuard(drafted, policy, loop, ctx);
+    const c = verbatim ? drafted : withAviaGuard(drafted, policy, loop, ctx);
     const { actions, notes } = validateActions(c, ctx, loop.outcomes, t, noteCodes);
     const many = settleCalcPrices(memory, c);
     if (many) {
       notes.push(many);
       noteCodes.push('calc_price_many');
     }
-    const rail = railNote(ctx, c);
+    const rail = verbatim ? null : railNote(ctx, c);
     if (rail) {
       notes.push(rail);
       noteCodes.push('rail');
@@ -3090,6 +3236,15 @@ export async function runOwnerTriggered(
             // as it was then, and the burst as it was then. A change of either after it is a wording he never answered.
             questionAnchorEditedAt: caseAnswer.burstSeenAt?.toISOString() ?? null,
             questionDraftedAt: caseAnswer.burstSeenAt?.toISOString() ?? null,
+            ...(caseAnswer.colleague
+              ? {
+                  colleague: {
+                    topic: caseAnswer.topic ?? 'supervisor',
+                    theirs: speaksOfTheirs(caseAnswer.topic ?? 'supervisor', caseAnswer.question ?? '', caseAnswer.text),
+                    forPair: answerForPair(caseAnswer.text),
+                  },
+                }
+              : {}),
           })
         : null;
     const lesson = input.lesson ?? null;
@@ -3109,6 +3264,7 @@ export async function runOwnerTriggered(
       calcAnswer,
       calcCardLine: calcCardLineOf(loop.outcomes),
       caseRelay: input.caseRelay ?? null,
+      verbatim,
       cardSince: answer?.questionAnchor ?? caseAnswer?.questionAnchor ?? null,
     };
     // His answer's redraft carries a plan (§2.2), and the VED answer's price (SPEC-P2-v2 §2.3), and his answer to the
@@ -3116,7 +3272,8 @@ export async function runOwnerTriggered(
     // rewrite carries none (§3.4), and neither does a hand-back's question.
     // A lesson's rewrite never carries one, even of a VED answer's card (fix pass 4): he has just judged it wrong.
     const autoPlan =
-      !lesson && (answer || calcAnswer || caseAnswer) ? await autoPlanFor({ draft: autoShapeOf(draftFromRun(draftInput)), tools: loop.tools, now: now() }) : null;
+      // …and never a card number's (judged L8): the pair's ✅, every time.
+      !lesson && !verbatim && (answer || calcAnswer || caseAnswer) ? await autoPlanFor({ draft: autoShapeOf(draftFromRun(draftInput)), tools: loop.tools, now: now() }) : null;
     if (autoPlan?.cardNotes?.length) {
       notes.push(...autoPlan.cardNotes);
       noteCodes.push(...(autoPlan.cardNoteCodes ?? []));

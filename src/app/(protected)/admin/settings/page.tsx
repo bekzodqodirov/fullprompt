@@ -41,6 +41,10 @@ const BAD_VALUE_TEXT: Partial<
     | 'badValueWorkHours'
     | 'badValueWorkDays'
     | 'badValueTurnParts'
+    | 'badValueRouting'
+    | 'badValueOpenCap'
+    | 'badValueComplaintRemind'
+    | 'badValueSellerDays'
     | 'badValueQuoteDays'
     | 'badValueQuotePdf'
     | 'badValueQuoteKeep'
@@ -83,6 +87,12 @@ const BAD_VALUE_TEXT: Partial<
   agent_work_days: 'badValueWorkDays',
   agent_turn_max_parts: 'badValueTurnParts',
   agent_holding_on: 'badValueYesNo',
+  // Stage 3a's (STAGE-3A.md §3.2).
+  agent_routing: 'badValueRouting',
+  agent_case_open_cap: 'badValueOpenCap',
+  agent_complaint_remind_minutes: 'badValueComplaintRemind',
+  agent_takeover_ask: 'badValueYesNo',
+  agent_seller_price_days: 'badValueSellerDays',
   // Stage 4's own-door keys.
   agent_quote_card: 'badValueYesNo',
   agent_quote_valid_days: 'badValueQuoteDays',

@@ -73,3 +73,17 @@ export function complains(text: string): boolean {
 export function complaintIn(texts: readonly (string | null)[]): boolean {
   return texts.some((t) => t !== null && complains(t));
 }
+
+/**
+ * A line that only presses for the answer he was promised — «tezroq», «nima bo‘ldi?», «rahbar qani», «алло», «когда
+ * ответите» (stage 3a). Read ONLY behind a complaint already told «rahbarga yetkazdim» (auto-send `complainsNow`): such a
+ * line is still about the complaint, so the machine's own word for it waits for a person. Wide on purpose — a question
+ * about something else that happens to hold one of these costs the pair one press.
+ */
+const PRESSES =
+  /(?<![\p{L}])(?:al+o|ал+о|tez(?:roq|da)?|тез(?:роқ|рок)|qani|қани|кани|kut(?:ib|yap|moq|ay)|кут(?:иб|яп|моқ|ай)|nima\s+(?:bo['‘’ʻʼ]?l|gap)|нима\s+(?:бў|бу|гап)|javob|жавоб|rahbar|раҳбар|рахбар|hal\s|ҳал\s|хал\s|боғлан|bog['‘’ʻʼ]?lan|жду|жд[её]м|ответ|быстрее|побыстрее|скорее|ну\s+(?:что|и)|что\s+(?:там|с|по)|руковод|директор|решит|answer|reply|waiting|hurry|any\s+news|manager)|快|回复|处理|经理|老板|پاسخ|جواب|منتظر|مدیر/iu;
+
+/** Pure: is this line of his about the complaint he already made, rather than about something else? */
+export function pressesComplaint(text: string): boolean {
+  return PRESSES.test(text);
+}

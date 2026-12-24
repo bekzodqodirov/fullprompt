@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, lte, not, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, lte, ne, not, sql } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
 import { agentCases, agentDrafts } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
@@ -7,7 +7,8 @@ import { readAgentEscalateMinutes, readAgentWorkTime } from '../../platform/sett
 import { countingDownSql } from './auto-send';
 import { agentCardDrawer, refreshAgentCard } from './card-io';
 import { climbCaseCard } from './case-card';
-import { agentAutoReady, agentEngineReady } from './config';
+import { agentAutoReady, agentEngineReady, agentInboxReady } from './config';
+import { caseRoutedSql } from './routes';
 import { cardSightFor, mayApprove, seatFacts, seatSpeakers, speakersOf } from './speakers';
 import { isWorkMoment, workMinutesBetween } from './work-clock';
 
@@ -36,7 +37,7 @@ import { isWorkMoment, workMinutesBetween } from './work-clock';
  * SINCE WHEN: the minutes are the CUSTOMER's (review ENG-2). Every line he adds is a new draft, and counted from each
  * draft's own writing they began again with it: he wrote at 10:00, 10:12 and 10:24, each time in front of a person who
  * did not answer, and the deputy heard of him at 10:40. So a card that waited for a person hands the start of the wait
- * to the one that takes its place (`policy.waitingSince`, drafts.ts), and `waitStart` below reads it. A card a person
+ * to the one that takes its place (`policy.waitingSince`, drafts.ts), and `draftWaitStart` below reads it. A card a person
  * decided, a reply that went, and a card written because a person acted (his 💵, his ✍️ answer, his answer relayed)
  * begin a new one.
  *
@@ -75,7 +76,7 @@ export async function escalatingSeat(): Promise<{ seat: string; deputy: string }
 }
 
 /** Since when the card's customer has waited for a person: the first card nobody answered, or this one's own writing. */
-const waitStart = sql<Date>`coalesce((${agentDrafts.policy} ->> 'waitingSince')::timestamptz, ${agentDrafts.createdAt})`.mapWith(
+export const draftWaitStart = sql<Date>`coalesce((${agentDrafts.policy} ->> 'waitingSince')::timestamptz, ${agentDrafts.createdAt})`.mapWith(
   agentDrafts.createdAt,
 );
 
@@ -92,7 +93,7 @@ export async function escalateWaitingDrafts(now: Date = new Date()): Promise<num
   // «O'zi yuborish»'s table one migration behind (0145) holds no countdown to step over.
   const autoReady = await agentAutoReady();
   const candidates = await db
-    .select({ id: agentDrafts.id, since: waitStart })
+    .select({ id: agentDrafts.id, since: draftWaitStart })
     .from(agentDrafts)
     .where(
       and(
@@ -101,11 +102,11 @@ export async function escalateWaitingDrafts(now: Date = new Date()): Promise<num
         isNull(agentDrafts.ownerRemindedAt),
         // Working minutes are never more than wall minutes: a wait shorter than the setting in wall time cannot have
         // reached it in working time — the cheap half; the working half is asked below.
-        sql`${waitStart} <= ${new Date(now.getTime() - minutes * 60_000).toISOString()}::timestamptz`,
+        sql`${draftWaitStart} <= ${new Date(now.getTime() - minutes * 60_000).toISOString()}::timestamptz`,
         autoReady ? not(countingDownSql(sql`${agentDrafts}.id`, now)) : undefined,
       ),
     )
-    .orderBy(asc(waitStart))
+    .orderBy(asc(draftWaitStart))
     .limit(ESCALATE_PER_SWEEP);
   let escalated = 0;
   for (const c of candidates) {
@@ -131,6 +132,8 @@ export async function escalateWaitingCases(now: Date = new Date()): Promise<numb
   const climbs = await escalatingSeat();
   if (!climbs) return 0;
   if (!(await agentEngineReady())) return 0;
+  // A case that went to its topic's people climbs by its own routes (case-route-job.ts `climbWaitingRoutes`).
+  const inbox = await agentInboxReady();
   const wt = await readAgentWorkTime();
   if (!isWorkMoment(now, wt)) return 0;
   const minutes = await readAgentEscalateMinutes();
@@ -141,9 +144,12 @@ export async function escalateWaitingCases(now: Date = new Date()): Promise<numb
       and(
         eq(agentCases.managerUserId, climbs.seat),
         eq(agentCases.status, 'open'),
+        // A complaint has been the whole pair's from its first card, and calls by its own clock (stage 3a P5).
+        ne(agentCases.kind, 'complaint'),
         isNull(agentCases.escalatedAt),
         // The wall-time half (working minutes never exceed wall minutes); a case with no card has none to climb.
         lte(agentCases.cardedAt, new Date(now.getTime() - minutes * 60_000)),
+        inbox ? not(caseRoutedSql) : undefined,
       ),
     )
     .orderBy(asc(agentCases.cardedAt))

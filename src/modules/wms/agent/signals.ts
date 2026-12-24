@@ -3,7 +3,7 @@ import { agentSignals } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
 import { kickTelegramDrain, queueStaffTelegram } from '../../platform/notifications/staff';
 import { actorGrants } from '../../platform/rbac/authorize';
-import { agentToliq1aReady, mayRunAgent, type AgentConfig } from './config';
+import { agentInboxReady, agentToliq1aReady, mayRunAgent, type AgentConfig } from './config';
 import { designated, type AgentTopic } from './designations';
 import { AGENT_PAGE } from './web-door';
 
@@ -78,6 +78,8 @@ export async function sendSignal(
   const recipients = await designated(input.audience ?? input.topic);
   const copies: { userId: string; text: string }[] = [];
   for (const userId of recipients) copies.push({ userId, text: await textFor(userId) });
+  // «✅ Tekshirdim» is drawn only where its press can be written (0165).
+  const ackable = await agentInboxReady();
   const out = await db.transaction(async (tx) => {
     const claim = await tx
       .insert(agentSignals)
@@ -104,6 +106,7 @@ export async function sendSignal(
           managerUserId: input.managerUserId,
           peerId: String(input.peerId),
           signalId: claim[0]!.id,
+          ...(ackable ? { ackable: true } : {}),
         },
       });
     }

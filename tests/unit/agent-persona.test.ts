@@ -64,11 +64,13 @@ const OWNER_SITES: Record<string, number> = {
   'prompt.ts': 11,
   // …`avia_address` names him three times (review REG-1).
   // …and `open_code` twice since stage 1c: whom it asks, and who has just said no.
-  'tools.ts': 18,
+  'tools.ts': 19,
   'owner-answer.ts': 2,
   'lessons.ts': 3,
   'lesson-rules.ts': 1,
   'policy.ts': 1,
+  // stage 3a: the complaint's line, the note of whoever gave the chat back, and a hand-over nobody has been given yet.
+  'record-text.ts': 3,
 };
 
 describe('the persona: its name is the setting\'s, through the head\'s argument and nowhere else', () => {
@@ -97,7 +99,7 @@ describe('the persona: its name is the setting\'s, through the head\'s argument 
 describe('the person above the AI: ONE exported word at every site the model reads', () => {
   it('every site interpolates `OWNER_WORD` — counted with TypeScript\'s parser, comments never counted', () => {
     for (const [file, n] of Object.entries(OWNER_SITES)) expect(uses(code(`${AGENT}/${file}`), 'OWNER_WORD'), file).toBe(n);
-    expect(Object.values(OWNER_SITES).reduce((a, b) => a + b, 0)).toBe(36);
+    expect(Object.values(OWNER_SITES).reduce((a, b) => a + b, 0)).toBe(40);
   });
 
   it('…and none of those files spells the word itself: an inlined site would leave the count and still read the same', () => {
@@ -194,7 +196,7 @@ describe('«botmisiz?» answered by the code (his 1 b): `withBotAnswer`', () => 
     // DELIBERATE EDIT (third check, R3): on a person's own answer to another question the avia rule is not asked — its
     // draft is `ruled`, the road rules' output either way, and the honest line goes on in front of it all the same.
     const drafts = {
-      'export async function handleInbound': 'withAviaRule(withRailRule(loop.compose, ctx), loop, ctx, act)',
+      'export async function handleInbound': 'withAviaRule(withSellerLine(withRailRule(loop.compose, ctx), loop, ctx, ask?.colleague ?? null), loop, ctx, act)',
       'export async function runOwnerTriggered': 'ruled',
     };
     expect(src).toMatch(/const railed = withRailRule\(loop\.compose, ctx\);[\s\S]*?const ruled = [^;]* \? railed : withAviaRule\(railed, loop, ctx, act\);/u);
@@ -206,7 +208,7 @@ describe('«botmisiz?» answered by the code (his 1 b): `withBotAnswer`', () => 
       // DELIBERATE EDIT (stage 1b P2): the empty-reply test reads the draft the honest line made, whatever its name —
       // `composed` on a customer's message (the holding line is put in after that test, so a run that says nothing
       // reads no line), `drafted` on his hand-back. Found by the binding, not by a spelling.
-      const bound = new RegExp(String.raw`const (\w+) = [^;]*withBotAnswer\(${ruled.replace(/[().]/gu, String.raw`\$&`)}, ctx\)`, 'u').exec(body);
+      const bound = new RegExp(String.raw`const (\w+) = [^;]*withBotAnswer\(${ruled.replace(/[().?]/gu, String.raw`\$&`)}, ctx\)`, 'u').exec(body);
       expect(bound?.index, fn).toBeLessThanOrEqual(at);
       const name = bound?.[1] ?? '∅';
       const empty = body.indexOf(`if (!${name}.replyNeeded && !${name}.needsOwner)`);

@@ -359,6 +359,23 @@ export const SETTING_DEFAULTS = {
    */
   agent_holding_on: true,
   /**
+   * The full AI seller's stage 3a «Hamkasblardan so'raydi» (docs/ai-toliq/qurish/STAGE-3A.md §3.2) — own-door keys
+   * like 1b's.
+   *
+   * Who the AI asks: `pair` = the head and the deputy, exactly as 1b left it (ships so — a server where nobody has
+   * filled «Kim javob beradi» must not send customs questions to strangers); `topics` = the topic's own people. He
+   * flips it after filling the screen, and flipping it back is the rollback.
+   */
+  agent_routing: 'pair' as 'pair' | 'topics',
+  /** The most open questions of the AI one colleague holds at once; over it he is skipped. 1-20. */
+  agent_case_open_cap: 5,
+  /** An open complaint is shown to the pair again this often, in working time. 0 = never, else 5-240 minutes. */
+  agent_complaint_remind_minutes: 30,
+  /** When 🙋's 24 hours end, ask whoever took the chat once before the AI speaks in it again. */
+  agent_takeover_ask: true,
+  /** For how many days a seller's own price on the card outranks the table for his customer. 1-365. */
+  agent_seller_price_days: 30,
+  /**
    * Stage 4 (STAGE-4-6.md §4): what happens to a price once the AI has TOLD it (his 29 b, 22, 24). `card`: a truck price
    * from the table is written on the lead or deal by the machine — a person's figure and a sealed one never move.
    * `valid_days`: how long a table or flight price is said to hold (the list's own last day comes first). `pdf`: whose
@@ -561,6 +578,13 @@ export const SETTING_VALIDATORS: Partial<Record<SettingKey, (raw: string) => boo
   agent_work_days: (raw) => workDaysRange(raw) !== null,
   agent_turn_max_parts: (raw) => wholeIn(raw, 1, AGENT_1B_BOUNDS.turnPartsMax),
   agent_holding_on: yesNoValid,
+  // Stage 3a (STAGE-3A.md §3.2).
+  agent_routing: (raw) => (AGENT_ROUTING_MODES as readonly string[]).includes(raw),
+  agent_case_open_cap: (raw) => wholeIn(raw, AGENT_3A_BOUNDS.openCapMin, AGENT_3A_BOUNDS.openCapMax),
+  agent_complaint_remind_minutes: (raw) =>
+    raw === '0' || wholeIn(raw, AGENT_3A_BOUNDS.complaintRemindMin, AGENT_3A_BOUNDS.complaintRemindMax),
+  agent_takeover_ask: yesNoValid,
+  agent_seller_price_days: (raw) => wholeIn(raw, AGENT_3A_BOUNDS.sellerPriceDaysMin, AGENT_3A_BOUNDS.sellerPriceDaysMax),
   // Stage 4 (STAGE-4-6.md §4.6): the same ceremony.
   agent_quote_card: yesNoValid,
   agent_quote_valid_days: (raw) => wholeIn(raw, 1, AGENT_4_BOUNDS.validDaysMax),
@@ -612,6 +636,12 @@ export const OWN_DOOR_KEYS = {
   agent_work_days: 'agentAi',
   agent_turn_max_parts: 'agentAi',
   agent_holding_on: 'agentAi',
+  // Stage 3a (§3.2): who is asked, how many at once, and the three clocks around it.
+  agent_routing: 'agentAi',
+  agent_case_open_cap: 'agentAi',
+  agent_complaint_remind_minutes: 'agentAi',
+  agent_takeover_ask: 'agentAi',
+  agent_seller_price_days: 'agentAi',
   // Stage 4: the AI page's «Aytilgan narx» box.
   agent_quote_card: 'agentAi',
   agent_quote_valid_days: 'agentAi',
@@ -803,6 +833,19 @@ export const AGENT_1B_BOUNDS = {
   turnPartsMax: 3,
 } as const;
 
+/** Stage 3a's bounds (STAGE-3A.md §3.2), one home like the two above. The reminder's 0 (never) is its validator's. */
+export const AGENT_3A_BOUNDS = {
+  openCapMin: 1,
+  openCapMax: 20,
+  complaintRemindMin: 5,
+  complaintRemindMax: 240,
+  sellerPriceDaysMin: 1,
+  sellerPriceDaysMax: 365,
+} as const;
+
+export const AGENT_ROUTING_MODES = ['pair', 'topics'] as const;
+export type AgentRouting = (typeof AGENT_ROUTING_MODES)[number];
+
 /** Stage 4's bounds and choices (STAGE-4-6.md §4.6), ONE home like 1b's. */
 export const AGENT_4_BOUNDS = { validDaysMax: 60, keepUsdMax: 1000 } as const;
 export const AGENT_QUOTE_PDF_MODES = ['off', 'calc'] as const;
@@ -894,6 +937,40 @@ export async function readAgentTurnMaxParts(): Promise<number> {
 export async function readAgentHoldingOn(): Promise<boolean> {
   const raw = await getSetting('agent_holding_on');
   return SETTING_VALIDATORS.agent_holding_on!(String(raw)) ? String(raw) === 'true' : SETTING_DEFAULTS.agent_holding_on;
+}
+
+/**
+ * Who the AI's questions go to (`agent_routing`). A value that is neither mode reads as `pair`, the shipped one: a
+ * mistyped setting must never send a customer's question to people nobody chose. On the pool, like its siblings below
+ * — read before a transaction opens (#714).
+ */
+export async function readAgentRouting(): Promise<AgentRouting> {
+  const raw = String(await getSetting('agent_routing'));
+  return SETTING_VALIDATORS.agent_routing!(raw) ? (raw as AgentRouting) : SETTING_DEFAULTS.agent_routing;
+}
+
+/** Open questions one colleague may hold at once. The default when the stored value is not its shape. */
+export async function readAgentCaseOpenCap(): Promise<number> {
+  const raw = await getSetting('agent_case_open_cap');
+  return SETTING_VALIDATORS.agent_case_open_cap!(String(raw)) ? Number(raw) : SETTING_DEFAULTS.agent_case_open_cap;
+}
+
+/** Working minutes between two showings of an open complaint; 0 = never. The default when the stored value is not its shape. */
+export async function readAgentComplaintRemindMinutes(): Promise<number> {
+  const raw = await getSetting('agent_complaint_remind_minutes');
+  return SETTING_VALIDATORS.agent_complaint_remind_minutes!(String(raw)) ? Number(raw) : SETTING_DEFAULTS.agent_complaint_remind_minutes;
+}
+
+/** Days a seller's own price on the card outranks the table. The default when the stored value is not its shape. */
+export async function readAgentSellerPriceDays(): Promise<number> {
+  const raw = await getSetting('agent_seller_price_days');
+  return SETTING_VALIDATORS.agent_seller_price_days!(String(raw)) ? Number(raw) : SETTING_DEFAULTS.agent_seller_price_days;
+}
+
+/** Whether the taker is asked when 🙋's 24 hours end; the default when the stored value is not true / false. */
+export async function readAgentTakeoverAsk(): Promise<boolean> {
+  const raw = String(await getSetting('agent_takeover_ask'));
+  return SETTING_VALIDATORS.agent_takeover_ask!(raw) ? raw === 'true' : SETTING_DEFAULTS.agent_takeover_ask;
 }
 
 export type AgentQuoteRules = { card: boolean; validDays: number; pdf: AgentQuotePdfMode; keepUsd: number };

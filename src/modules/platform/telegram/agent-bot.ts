@@ -237,6 +237,34 @@ export async function handleAgentPress(
   }
 }
 
+/**
+ * One `aq:` press (stage 3a K6): the wms door decides it and answers in words. No text wait is armed from here — ✍️ on
+ * a case is `ag:i`, above — so nothing competes with a live collector.
+ */
+export async function handleInboxPress(
+  ctx: Context,
+  chatId: bigint,
+  parsed: Extract<BotCallback, { kind: 'agent_inbox' }>,
+): Promise<void> {
+  const staff = await staffForChat(chatId);
+  if (!staff) {
+    await answerPress(ctx, 'Ulanmagan');
+    return;
+  }
+  try {
+    const { inboxPress } = await import('../../wms/agent/inbox-door');
+    const out = await inboxPress(staff.id, parsed.op, parsed.id, parsed.digest);
+    await answerPress(ctx, out.toast);
+    if (out.closeButtons) {
+      await ctx.editMessageReplyMarkup({ reply_markup: { inline_keyboard: [] } }).catch((err: unknown) => logger.warn({ err }, '[agent] buttons not closed'));
+    }
+    if (out.reply) await ctx.reply(out.reply);
+  } catch (err) {
+    logger.error({ err, op: parsed.op }, '[agent] inbox press failed');
+    await answerPress(ctx, 'Xatolik — qayta urinib ko‘ring');
+  }
+}
+
 /** What a wait may be waiting ABOUT — a draft, a job, a stranger's rule or a question; each kind names one of them. */
 const CARD_IDS = ['draftId', 'requestId', 'ruleId', 'caseId'] as const;
 
@@ -290,7 +318,7 @@ export async function agentTextSlot(ctx: Context, chatId: bigint, msg: AgentSlot
   if (!plain && msg.replyToMessageId === null) return false;
   const staff = await staffForChat(chatId);
   if (!staff) return false;
-  const { agentCardFor, agentText, answerStillLive, caseStillLive, closedByColleague, editStillLive } = await import('../../wms/agent/bot-door');
+  const { agentCardFor, agentText, answerStillLive, caseStillLive, caseTypedRefusalWords, closedByColleague, editStillLive } = await import('../../wms/agent/bot-door');
   let target: { kind: AgentWait; payload: Record<string, string> } | null = null;
   if (msg.replyToMessageId !== null) {
     // A reply's target is the message it names — the agent prompt's too, newer task wait or not. A swipe-reply to
@@ -351,17 +379,17 @@ export async function agentTextSlot(ctx: Context, chatId: bigint, msg: AgentSlot
   // down the ladder (a swipe-reply to its card, or any text once a colleague's answer was taken first — F13 — is told
   // where it went), and an address or a phone is refused in words with the wait kept — the card's other button,
   // «🙋 Suhbat meniki», is how those reach the customer.
-  if (target.kind === 'agent_case') {
+  // A take-over card's note (stage 3a, `takeoverId`) is no answer to a customer: its own door judges it.
+  if (target.kind === 'agent_case' && !target.payload.takeoverId && target.payload.purpose !== 'close') {
     const live = await caseStillLive(staff.id, target.payload.caseId);
     if (!live && msg.replyToMessageId === null && !(await closedByColleague(staff.id, target.payload))) {
       dropWait(chatId, 'agent_case');
       return false;
     }
-    const { answerTextRefusal, answerContactWords } = await import('../../wms/agent/owner-answer');
-    const contact = live ? answerTextRefusal(msg.text) : null;
-    if (contact !== null) {
+    const refused = live ? await caseTypedRefusalWords(staff.id, target.payload.caseId, msg.text) : null;
+    if (refused !== null) {
       await markOnce(await messageKey(ctx, 'wait'));
-      await ctx.reply(answerContactWords(contact, 'take'));
+      await ctx.reply(refused);
       return true;
     }
   }

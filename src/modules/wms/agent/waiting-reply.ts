@@ -3,6 +3,7 @@ import { db, type Db, type Tx } from '../../platform/db/client';
 import { agentDrafts, agentRuns, tgMessageFlags, tgMessages } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
 import { clipUnits } from '../../platform/text/clip';
+import { hideCardNumbers } from './colleague';
 import type { AgentContext } from './context';
 import { cardMemory } from './drafts';
 import { askedLineOf, moveWaitingParts, waitingPartBodies } from './outbox-parts';
@@ -163,14 +164,15 @@ async function waitingReplyFor(ctx: AgentContext, handle: Db | Tx, lock: boolean
  * lets them go, a new reply stands in their place. Null when nothing waits, when what waits would not go past this run's
  * line anyway, and while a person is changing the words by hand (his to finish — the run stands down for him). Null for a
  * card a person started, too: the figure he typed is nobody's until he ✅-es it, and a model that had read it could say it.
+ * A colleague's bank card waiting for the pair's ✅ is hidden as in the chat itself (context.ts): no model reads the number.
  */
 export async function waitingReplyWords(ctx: AgentContext): Promise<string | null> {
   const waiting = await waitingReplyFor(ctx, db, false);
   if (!waiting) return null;
   const { draft, live } = waiting;
   if (live && (draft.kind !== 'reply' || draft.status !== 'pending')) return null;
-  if (live) return clipUnits((draft.finalBody ?? draft.proposedBody ?? '').trim(), 900) || null;
-  return clipUnits((await waitingPartBodies(draft.id)).map((b) => b.trim()).join('\n'), 900) || null;
+  if (live) return clipUnits(hideCardNumbers(draft.finalBody ?? draft.proposedBody ?? '').trim(), 900) || null;
+  return clipUnits(hideCardNumbers((await waitingPartBodies(draft.id)).map((b) => b.trim()).join('\n')), 900) || null;
 }
 
 /**

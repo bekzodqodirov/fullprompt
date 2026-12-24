@@ -66,9 +66,11 @@ describe('the code’s lists are the migration’s CHECKs — one vocabulary, st
 describe('ACTS — every entry is one the screens, the rights table and a tap can carry', () => {
   const entries = Object.entries(registry);
 
-  // `open_code` is stage 1c's, `honour_quote` stage 4's (the told price kept over a small rise).
-  it('ask_owner (1b), open_code (1c) and honour_quote (stage 4); hear_voice is 2b’s', () => {
-    expect(Object.keys(registry)).toEqual(['ask_owner', 'open_code', 'honour_quote']);
+  // DELIBERATE EDIT (the stages meet): `open_code` is stage 1c's, `honour_quote` stage 4's (the told price kept over a
+  // small rise), `relay_answer` stage 3a's (the position of carrying a colleague's answer), and
+  // `hand_over` its P3 (a request only a person can carry out).
+  it('ask_owner (1b), relay_answer and hand_over (3a), open_code (1c) and honour_quote (stage 4); hear_voice is 2b’s', () => {
+    expect(Object.keys(registry)).toEqual(['ask_owner', 'relay_answer', 'open_code', 'honour_quote', 'hand_over']);
   });
 
   it.each(entries)('%s: a key the rights table admits', (key) => {
@@ -91,8 +93,10 @@ describe('ACTS — every entry is one the screens, the rights table and a tap ca
     if (spec.fixed) expect([...spec.positions]).toEqual([spec.default]);
   });
 
-  it.each(entries)('%s: an entry a person can be ASKED for carries an executor — his tap runs it', (_key, spec) => {
-    if (spec.positions.includes('sorab')) expect(spec.executor).toBeDefined();
+  // relay_answer (stage 3a) is asked for through the relay's own DRAFT card: his ✅ there is the tap, so no executor is
+  // registered — `positionOf` is read by the gate, never by the act ledger.
+  it.each(entries)('%s: an entry a person can be ASKED for carries an executor — his tap runs it', (key, spec) => {
+    if (key !== 'relay_answer' && spec.positions.includes('sorab')) expect(spec.executor).toBeDefined();
   });
 
   it.each(entries)('%s: its label is in all four bundles (a runtime key — no literal t() can name it, #163)', (_k, spec) => {

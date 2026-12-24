@@ -10,9 +10,9 @@ import {
 import {
   conversationManagers,
   pendingFor,
-  replyAccountFor,
   sendContextFor,
 } from '@/modules/wms/crm/outbox';
+import { replyDoorFor } from '@/modules/wms/crm/reply-door';
 import { canQueue } from '@/modules/wms/crm/telegram-send';
 import { templatesFor } from '@/modules/wms/crm/templates';
 import { readingLinesFor } from '@/modules/wms/agent/reading-lines';
@@ -46,10 +46,10 @@ export async function GET(request: Request) {
   const viewer = tgViewerFor(actor);
   const clientId = (await threadClientFor(asked, viewer)) ?? asked;
 
-  const [client, messages, account, managers, pending] = await Promise.all([
+  const [client, messages, door, managers, pending] = await Promise.all([
     conversationClient(clientId),
     conversationFor(clientId, viewer, 80),
-    replyAccountFor(clientId, actor.id),
+    replyDoorFor(clientId, actor.id),
     conversationManagers(clientId),
     // Replies that have not left yet. The dock showed none, so pressing send
     // made the words disappear — nothing in the thread, nothing waiting, and
@@ -58,6 +58,8 @@ export async function GET(request: Request) {
     pendingFor(clientId, viewer),
   ]);
   if (!client) return NextResponse.json({ error: 'not_found' }, { status: 404 });
+  // The card composer's own rule: the AI's number only under its own conversation, never blind.
+  const account = door?.seat && !viewer.all ? null : door;
   // The AI sotuvchi's marks, the page's own two statements (0138).
   const [agentSent, agentWaiting, readings] = await Promise.all([
     agentSentIds(messages),
@@ -99,6 +101,9 @@ export async function GET(request: Request) {
     client: { id: client.id, code: client.clientCode, name: client.name },
     templates,
     canReply: reason === null,
+    // The number the drawer's box writes from: posted back as it was drawn, never chosen again at the press (L17).
+    account: account?.managerUserId ?? null,
+    fromSeat: account?.seat === true,
     reason,
     floodUntil,
     managers,

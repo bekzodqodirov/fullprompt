@@ -52,7 +52,7 @@ import { PRESS_SLACK_S, pressDueAutos, pressNow, readAutoConfig, __restoreAutoCo
 import { agentPress, agentText } from '@/modules/wms/agent/bot-door';
 import { handleCaseAnswer } from '@/modules/wms/agent/case-answer-job';
 import { __forgetAgentEngineReady, __restoreAgentConfig, readAgentConfig, type AgentConfig } from '@/modules/wms/agent/config';
-import { JOB_AGENT_EVENT, JOB_AGENT_PRESS, type AgentEventJob, type AgentPressJob } from '@/modules/wms/agent/queues';
+import { JOB_AGENT_EVENT, JOB_AGENT_PRESS, type AgentCaseAnswerJob, type AgentPressJob } from '@/modules/wms/agent/queues';
 import { handleInbound } from '@/modules/wms/agent/run';
 import { stampAgentPump } from '@/modules/wms/crm/account-guard';
 
@@ -277,7 +277,7 @@ describe('the press at once (a hold of 0)', () => {
     botMsgSeq += 1;
     queued.jobs.length = 0;
     await agentText(ownerId, { kind: 'agent_case', payload: { caseId: kase!.id } }, 'Yo‘q, suyuqlik olmaymiz', botMsgSeq);
-    const job = queued.jobs.find((x) => x.name === JOB_AGENT_EVENT)!.data as AgentEventJob;
+    const job = queued.jobs.find((x) => x.name === JOB_AGENT_EVENT)!.data as AgentCaseAnswerJob;
     const out = await handleCaseAnswer(job, { callModel: scripted([compose(`Afsuski, suyuq yuk olmaymiz ${TAG}.`)]), now: () => new Date(T0.getTime() + 30_000) });
     expect(out, j(out)).toMatchObject({ outcome: 'draft' });
     const id = (out as { draftId: string }).draftId;

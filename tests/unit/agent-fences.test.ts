@@ -45,7 +45,8 @@ describe('the agent reads nothing wider than its own chat (review leak-11)', () 
       // ask_owner: the model's question to a person, a case beside the reply (stage 1b P2) — offered only to a run that may ask;
       // avia_address beside it: the flight's address, asked on the reply's own card (his 17 c, review REG-1).
       // open_code: the code and the address asked of a person, the code itself never the model's (stage 1c P6).
-      ['ask_owner', 'avia_address', 'avia_estimate', 'calc_checklist', 'calc_price', 'cargo_status', 'cargo_volume', 'compose_reply', 'kb_search', 'open_code', 'own_balance', 'yolkira_estimate'].sort(),
+      // hand_over: a request only a person can carry out becomes his task; the model names LINES, never a number (3a P3).
+      ['ask_owner', 'avia_address', 'avia_estimate', 'calc_checklist', 'calc_price', 'cargo_status', 'cargo_volume', 'compose_reply', 'hand_over', 'kb_search', 'open_code', 'own_balance', 'yolkira_estimate'].sort(),
     );
     // compose_reply is the strict terminal one; nothing takes a client id or a code.
     expect(TOOL_SPECS.find((t) => t.name === 'compose_reply')!.strict).toBe(true);
@@ -169,6 +170,7 @@ describe('a purged chat takes every agent copy with it (review leak-9)', () => {
       // (leak-13), so one text serves every recipient and no chat is quoted. `AgentSignal` names a chat's lead and is
       // blanked by the purge instead (J15).
       AgentMorning: 'yesterday’s counts by reason and a link to the page — no customer in it (stage 1a §4.5)',
+      AgentTestCard: '«Sinov kartasi»: a fixed sentence that names nobody (stage 3a §4.6)',
       AgentWeekly: 'last week in counts and a link to the page — no customer in it (stage 9 P2)',
       AgentSample: 'how many replies wait to be marked tonight and a link to the page — no customer in it (stage 1a §4.5)',
       AgentLiveness: 'how many customers wait and since when, and a link to the page — no customer in it (stage 1a §4.5)',
@@ -531,11 +533,12 @@ describe('a card his own words go out on counts the same text (final review K3)'
     return out;
   }
 
-  it('the two doors that WRITE a card name the chat; only the ✅ press, which asks the blocks alone, passes null', () => {
+  it('the three doors that WRITE a card name the chat; only the ✅ press, which asks the blocks alone, passes null', () => {
     const calls = ownerPolicyCalls();
     const byFn = new Map(calls.map((c) => [c.fn, c]));
-    // The 💵 draft from his typed figure, and his ✏️ text.
-    for (const door of ['priceDraftFromText', 'submitOwnText']) {
+    // The 💵 draft from his typed figure, his ✏️ text, and (stage 3a P2) a card number typed by a colleague — words no
+    // model wrote, on a card for the pair's ✅.
+    for (const door of ['priceDraftFromText', 'submitOwnText', 'runOwnerTriggered']) {
       const call = byFn.get(door);
       expect(call, door).toBeDefined();
       expect(call!.args, door).toMatch(/peerId/);
@@ -543,7 +546,7 @@ describe('a card his own words go out on counts the same text (final review K3)'
     }
     const nulls = calls.filter((c) => /,\s*null\s*$/.test(c.args.trim()));
     expect(nulls.map((c) => c.fn)).toEqual(['decideDraft']);
-    expect(calls.length).toBe(3);
+    expect(calls.length).toBe(4);
   });
 });
 

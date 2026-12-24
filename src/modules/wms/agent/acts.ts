@@ -1,3 +1,4 @@
+import { handOverExecutor, isHandoverKind } from './handover-ask';
 import { createHash } from 'node:crypto';
 import { and, eq, gte, inArray, sql, type SQL } from 'drizzle-orm';
 import { isUuidShaped } from '../../platform/audit/fields';
@@ -5,9 +6,10 @@ import { writeAudit, type AuditContext } from '../../platform/audit/service';
 import { db, type Db, type Tx } from '../../platform/db/client';
 import { agentActionRights, agentActs, agentCases, agentConversations } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
-import { caseQuestionRefusal, closeActCase, foldQuestion, openCase, questionDedupeKey, type OpenCaseRefusal } from './cases';
+import { caseQuestionRefusal, closeActCase, COMPLAINT_DEDUPE_KEY, foldQuestion, questionDedupeKey, type OpenCaseRefusal } from './cases';
 import { AGENT_CONFIG_AUDIT_ID, agentEngineReady, agentEngineReadyOn, mayGovernAgent } from './config';
 import { landedOpenCode, openCode } from './open-code';
+import { ROUTE_LABELS } from './routing';
 import { maySpeakForSeat } from './speakers';
 import { honourQuoteExecutor } from './told-low';
 
@@ -26,7 +28,7 @@ import { honourQuoteExecutor } from './told-low';
  * An entry is {label key, the positions its row ALLOWS, the default} plus an OPTIONAL executor half — 2b's
  * `hear_voice` is a right with nothing to execute (no card, no tap: the ears read its position), and it is still an
  * entry so the «Huquqlar» list draws it. What `tests/unit/agent-acts.test.ts` demands: an entry that allows `sorab`
- * carries an executor (a person's tap runs it), every entry's label is in all four bundles, a fixed entry allows its
+ * carries an executor (a person's tap runs it) — `relay_answer` alone is exempt, its tap is the relay draft's own ✅ —, every entry's label is in all four bundles, a fixed entry allows its
  * default alone, and every key `performAct` is called with in `src/` is an entry here.
  */
 
@@ -113,7 +115,8 @@ export type ActRegistry = Readonly<Record<string, ActSpec>>;
 const CITED_MAX = 20;
 
 /** `taken_over`: a person took the chat with 🙋 — what it lacks is his to know now, and he is asked nothing about it. */
-export type AskOwnerRefusal = Exclude<OpenCaseRefusal, 'server_behind'> | 'taken_over';
+/** `identity`: the question asks about this customer's own cargo or money and the chat has not proved whose it is (3a). */
+export type AskOwnerRefusal = Exclude<OpenCaseRefusal, 'server_behind'> | 'taken_over' | 'identity';
 
 /**
  * `ask_owner` — the model's question to a person (§4 P2), a TOOL inside the run whose result the reply may rely on.
@@ -123,14 +126,16 @@ export type AskOwnerRefusal = Exclude<OpenCaseRefusal, 'server_behind'> | 'taken
  */
 const askOwner: ActExecutor = {
   parse(raw) {
-    const r = (raw ?? {}) as { question?: unknown; citedMessageIds?: unknown };
+    const r = (raw ?? {}) as { question?: unknown; citedMessageIds?: unknown; topic?: unknown };
     const question = typeof r.question === 'string' ? r.question.trim() : '';
     const refusal = caseQuestionRefusal(question);
     if (refusal) return { ok: false, refusal };
     const cited = Array.isArray(r.citedMessageIds)
       ? [...new Set(r.citedMessageIds.filter(isUuidShaped).map((id) => id.toLowerCase()))].slice(0, CITED_MAX)
       : [];
-    const args = { question, citedMessageIds: cited };
+    // The topic (3a) is in the arguments only when it was said: with the routing off the row is 1b's, field for field.
+    const label = ROUTE_LABELS.find((l) => l === r.topic);
+    const args = { question, citedMessageIds: cited, ...(label ? { topic: label } : {}) };
     return {
       ok: true,
       act: {
@@ -149,19 +154,14 @@ const askOwner: ActExecutor = {
           return taken ? { ok: false, refusal: 'taken_over' } : { ok: true };
         },
         async execute(chat) {
-          const opened = await openCase({
-            managerUserId: chat.managerUserId,
-            peerId: chat.peerId,
-            clientId: chat.clientId,
-            leadId: chat.leadId,
-            kind: 'question',
-            topic: 'supervisor',
-            question,
-            anchorTgMessageId: chat.anchorTgMessageId,
-            burstSeenAt: chat.burstSeenAt,
-            runId: chat.runId,
-            dedupeKey: questionDedupeKey(question),
-          });
+          // A complaining chat asks no colleague (stage 3a P5-7): the model hears the complaint is with the pair.
+          // Dynamic, like every step whose modules are not this one's to load.
+          const { complaintForQuestion } = await import('./complaint-case');
+          const complaint = await complaintForQuestion(chat, { question, citedMessageIds: cited });
+          if (complaint) return { ok: true, result: { ...complaint }, caseId: complaint.caseId };
+          // Whom it goes to is judged there (stage 3a P1); with the routing off it is 1b's case, to the pair.
+          const { openAskedCase } = await import('./case-open');
+          const opened = await openAskedCase(chat, { question, label: label ?? 'other', citedMessageIds: cited });
           if (!opened.ok) return { ok: false, refusal: opened.refusal };
           return { ok: true, result: { caseId: opened.caseId, created: opened.created }, caseId: opened.caseId };
         },
@@ -178,10 +178,20 @@ const askOwner: ActExecutor = {
  */
 export const ACTS = {
   ask_owner: { labelKey: 'askOwner', positions: ['ozi'], default: 'ozi', fixed: true, executor: askOwner },
+  /**
+   * A colleague's answer carried to the customer (3a P2, his 3a). No executor: the answer is carried by the relay's own
+   * draft, and in `sorab` the tap that runs it is that draft card's ✅ — a second card beside it would ask one thing twice.
+   */
+  relay_answer: { labelKey: 'relayAnswer', positions: ['nazoratda', 'sorab'], default: 'nazoratda' },
   open_code: { labelKey: 'openCode', positions: ['sorab', 'odam'], default: 'odam', executor: { parse: (raw) => openCode.parse(raw) } },
   // Stage 4 P4: a told price the recalculation passed by a few dollars is kept (told-low). Done and reported, or a
   // person's — never `sorab`: the customer is told nothing, so there is nothing for a tap to hold back.
   honour_quote: { labelKey: 'honourQuote', positions: ['ozi', 'nazoratda', 'odam'], default: 'nazoratda', executor: { parse: (raw) => honourQuoteExecutor.parse(raw) } },
+  /**
+   * A request a PERSON must carry out — a call-back, a pickup at the factory, buying on the customer's behalf (3a P3):
+   * a colleague gets a task. Never `sorab`: the task itself is a person's to take or refuse, a tap before it asks twice.
+   */
+  hand_over: { labelKey: 'handOver', positions: ['ozi', 'nazoratda', 'odam'], default: 'ozi', executor: { parse: (raw) => handOverExecutor.parse(raw) } },
 } as const satisfies ActRegistry;
 
 export type ActKey = keyof typeof ACTS;
@@ -466,9 +476,17 @@ export async function settleLostActs(now: Date): Promise<number> {
     .where(and(eq(agentActs.status, 'approved'), sql`coalesce(${agentActs.decidedAt}, ${agentActs.createdAt}) < ${cutoff}::timestamptz`))
     .limit(50);
   for (const a of lost) {
-    const question = (a.input as { args?: { question?: unknown } } | null)?.args?.question;
-    const [opened] =
+    const args = (a.input as { args?: { question?: unknown; kind?: unknown } } | null)?.args;
+    const question = args?.question;
+    // A hand-over's case names its act (handover `handoverKey`); its task is the hand-over sweep's to finish.
+    const keys =
       a.act === 'ask_owner' && typeof question === 'string'
+        ? [questionDedupeKey(question), COMPLAINT_DEDUPE_KEY]
+        : a.act === 'hand_over' && isHandoverKind(args?.kind)
+          ? [`h:${args.kind}:${a.id}`]
+          : null;
+    const [opened] =
+      keys !== null
         ? await db
             .select({ id: agentCases.id })
             .from(agentCases)
@@ -476,7 +494,7 @@ export async function settleLostActs(now: Date): Promise<number> {
               and(
                 eq(agentCases.managerUserId, a.managerUserId),
                 eq(agentCases.peerId, a.peerId),
-                eq(agentCases.dedupeKey, questionDedupeKey(question)),
+                inArray(agentCases.dedupeKey, keys),
                 gte(agentCases.askedAt, a.createdAt),
               ),
             )
