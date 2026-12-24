@@ -222,18 +222,34 @@ describe('the reserve', () => {
     expect(await readReserve()).toBeNull();
   });
 
-  it('cannot be moved to today, and nothing is touched by the try', async () => {
+  it('a missing condition refuses the move, and nothing is touched by the try', async () => {
+    await expect(switchToReserve(boss, ctx())).rejects.toMatchObject({ code: 'no_reserve' });
     await setReserve(boss, reserve, ctx());
-    await expect(switchToReserve(boss, ctx())).rejects.toMatchObject({ code: 'conversations_not_ready' });
+    await expect(switchToReserve({ id: main, roles: [] }, ctx())).rejects.toMatchObject({ code: 'forbidden' });
+    const mine = eq(tgAccounts.managerUserId, reserve);
+    for (const [broken, code] of [
+      [{ workAccount: false }, 'reserve_not_work'],
+      [{ tgUsername: null }, 'reserve_no_handle'],
+      [{ lastSeenAt: new Date(Date.now() - 86_400_000) }, 'reserve_quiet'],
+      [{ status: 'signed_out' as const }, 'reserve_signed_out'],
+    ] as const) {
+      const [was] = await db.select().from(tgAccounts).where(mine);
+      await db.update(tgAccounts).set(broken).where(mine);
+      try {
+        await expect(switchToReserve(boss, ctx())).rejects.toMatchObject({ code });
+      } finally {
+        await db.update(tgAccounts).set({ workAccount: was!.workAccount, tgUsername: was!.tgUsername, lastSeenAt: was!.lastSeenAt, status: was!.status }).where(mine);
+      }
+    }
     expect((await rowOf(reserve))!.ramp_started_at).toBeNull();
     expect((await db.select().from(agentConfig))[0]!.ownerUserId).toBe(main);
   });
 
-  it('once open: the AI stands off, the seat follows, and the new number starts slowly', async () => {
+  it('the AI stands off, the seat follows, and the new number starts slowly', async () => {
     await db.insert(settings).values({ key: AGENT_SEAT_KEY, value: main });
     await db.update(agentConfig).set({ mode: 'shadow', sessionExclusiveAt: new Date(), sessionExclusiveBy: main }).where(eq(agentConfig.id, 1));
     await setReserve(boss, reserve, ctx());
-    await switchToReserve(boss, ctx(), true);
+    await switchToReserve(boss, ctx());
     const [config] = await db.select().from(agentConfig).where(eq(agentConfig.id, 1));
     expect(config).toMatchObject({ mode: 'off', ownerUserId: reserve, sessionExclusiveAt: null });
     expect(await agentSeatUserId()).toBe(reserve);

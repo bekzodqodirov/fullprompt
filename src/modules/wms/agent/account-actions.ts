@@ -66,7 +66,7 @@ export async function agentReserveCheckedAction(): Promise<AgentActionResult> {
   return run(({ actor, ctx }) => markReserveChecked(actor, ctx));
 }
 
-/** Refused until the AI knows there can be two numbers (`SEVERAL_SEATS_READY`); the page draws no working button. */
+/** The move itself; the page draws its button only when nothing in `switchRefusals` stands in the way. */
 export async function agentReserveSwitchAction(): Promise<AgentActionResult> {
   return run(async ({ actor, ctx }) => {
     const change = await switchToReserve(actor, ctx);

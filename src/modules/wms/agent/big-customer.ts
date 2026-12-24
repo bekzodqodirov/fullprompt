@@ -3,7 +3,7 @@ import { db } from '../../platform/db/client';
 import { agentSignals, users } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
 import { kickTelegramDrain, queueStaffTelegram } from '../../platform/notifications/staff';
-import { agentSeatUserId } from '../../platform/settings/agent-seat';
+import { seatUserIds } from '../../platform/settings/agent-seat';
 import { AGENT_BIG_CUSTOMER_M3_MAX, getSetting } from '../../platform/settings/service';
 import { botActorFor } from '../../platform/telegram/staff-bot';
 import { tashkentMonth } from '../../platform/time/tashkent';
@@ -52,6 +52,8 @@ async function minM3(): Promise<number> {
 }
 
 interface SeatClient {
+  /** The AI number the client card names — the hand-over compares against it, so it must be that one. */
+  seatId: string;
   clientId: string;
   code: string;
   m3: number;
@@ -59,7 +61,7 @@ interface SeatClient {
 }
 
 /** The seat's own clients with cargo or an FTL deal this month — the seller as the client card has him NOW. */
-async function seatClientsOf(seatId: string, month: string): Promise<SeatClient[]> {
+async function seatClientsOf(seatIds: readonly string[], month: string): Promise<SeatClient[]> {
   const range = monthRange(month);
   const ftl = await ftlReady();
   const rows = (await db.execute(sql`
@@ -77,27 +79,33 @@ async function seatClientsOf(seatId: string, month: string): Promise<SeatClient[
           : sql`SELECT NULL::uuid AS client_id WHERE false`
       }
     )
-    SELECT cl.id, cl.client_code AS code, coalesce(cargo.m3, 0)::float8 AS m3,
+    SELECT cl.id, cl.sales_manager_id AS seat_id, cl.client_code AS code, coalesce(cargo.m3, 0)::float8 AS m3,
            (coalesce(cargo.ftl, false) OR jobs.client_id IS NOT NULL) AS ftl
       FROM clients cl
       LEFT JOIN cargo ON cargo.client_id = cl.id
       LEFT JOIN jobs ON jobs.client_id = cl.id
-     WHERE cl.sales_manager_id = ${seatId}::uuid
+     WHERE cl.sales_manager_id IN (${sql.join(seatIds.map((id) => sql`${id}::uuid`), sql`, `)})
        AND (cargo.client_id IS NOT NULL OR jobs.client_id IS NOT NULL)
-     ORDER BY 3 DESC, cl.client_code`)) as unknown as { id: string; code: string; m3: number; ftl: boolean }[];
-  return [...rows].map((row) => ({ clientId: row.id, code: row.code, m3: Number(row.m3), ftl: row.ftl === true }));
+     ORDER BY 4 DESC, cl.client_code`)) as unknown as {
+    id: string;
+    seat_id: string;
+    code: string;
+    m3: number;
+    ftl: boolean;
+  }[];
+  return [...rows].map((row) => ({ clientId: row.id, seatId: row.seat_id, code: row.code, m3: Number(row.m3), ftl: row.ftl === true }));
 }
 
 /** The daily sweep. Answers how many clients were asked about. */
 export async function sweepBigCustomers(now: Date = new Date()): Promise<number> {
   const min = await minM3();
   if (min === 0) return 0;
-  const seatId = await agentSeatUserId();
-  if (seatId === null) return 0;
+  const seatIds = await seatUserIds();
+  if (seatIds.length === 0) return 0;
   const month = tashkentMonth(now);
-  const big = (await seatClientsOf(seatId, month)).filter((row) => isBigCustomer(row, min));
+  const big = (await seatClientsOf(seatIds, month)).filter((row) => isBigCustomer(row, min));
   if (big.length === 0) return 0;
-  const to = (await designatedRows('big_customer', db)).find((row) => row.userId !== seatId)?.userId ?? null;
+  const to = (await designatedRows('big_customer', db)).find((row) => !seatIds.includes(row.userId))?.userId ?? null;
   const [person] = to ? await db.select({ name: users.fullName }).from(users).where(eq(users.id, to)) : [];
   let asked = 0;
   for (const row of big) {
@@ -106,7 +114,7 @@ export async function sweepBigCustomers(now: Date = new Date()): Promise<number>
       {
         topic: 'big_customer',
         audience: 'supervisor',
-        managerUserId: seatId,
+        managerUserId: row.seatId,
         peerId: 0n,
         leadId: null,
         clientId: row.clientId,

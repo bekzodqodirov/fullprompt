@@ -5544,7 +5544,8 @@
     "pickAll": "全选",
     "pickNone": "取消选择",
     "listCapped": "还有 {n} 位客户未显示——也已选中",
-    "noManager": "没有销售的客户"
+    "noManager": "没有销售的客户",
+    "wroteToAi": "仅限给 AI 号码写过消息的客户"
   },
   "ws": {
     "frequent": "常用",
@@ -7551,16 +7552,18 @@
       "neverChecked": "手机和 SIM 卡尚未检查。",
       "checkedToday": "手机和 SIM 卡今天检查过。",
       "checkedAgo": "手机和 SIM 卡在 {days} 天前检查过。",
-      "needTitle": "暂时不能把 AI 切换到备用号码：",
+      "needTitle": "把 AI 切换到备用号码还需要：",
       "need": {
-        "conversations_not_ready": "系统还不能区分两个号码上的聊天，下一阶段才会开放。",
         "no_reserve": "尚未选择备用号码。",
         "signed_out": "备用号码已退出 Telegram，请重新连接。",
         "quiet": "备用号码已有一段时间没有响应。",
         "paused": "备用号码被 Telegram 限制。",
         "not_work": "备用号码未标记为工作号码。",
         "no_handle": "备用号码没有 @username，或尚未验证。"
-      }
+      },
+      "switch": "把 AI 切换到备用号码",
+      "switchHint": "切换后 AI 处于关闭状态：请在上方确认新号码，然后开启 AI。",
+      "switchConfirm": "要切换到备用号码吗？旧聊天不会转移。新号码不会主动给任何人发消息：客户会从机器人、网站和销售那里得知。前 14 天每天最多 {perDay} 条回复。切换后 AI 是关闭的，需要您自己开启。"
     },
     "huquqTitle": "权限",
     "huquqSubtitle": "AI 自己做什么、什么要先问您",

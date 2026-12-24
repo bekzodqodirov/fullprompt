@@ -5544,7 +5544,8 @@
     "pickAll": "Hammasini belgilash",
     "pickNone": "Belgilarni olib tashlash",
     "listCapped": "Ro‘yxatda yana {n} ta mijoz bor — ular ham belgilangan",
-    "noManager": "Sotuvchisi yo‘q mijozlar"
+    "noManager": "Sotuvchisi yo‘q mijozlar",
+    "wroteToAi": "Faqat AI raqamiga yozganlar"
   },
   "ws": {
     "frequent": "Tez-tez",
@@ -7551,16 +7552,18 @@
       "neverChecked": "Telefon va SIM hali tekshirilmagan.",
       "checkedToday": "Telefon va SIM bugun tekshirilgan.",
       "checkedAgo": "Telefon va SIM {days} kun oldin tekshirilgan.",
-      "needTitle": "AI’ni zaxira raqamga o‘tkazish hozircha yopiq:",
+      "needTitle": "AI’ni zaxira raqamga o‘tkazish uchun kerak:",
       "need": {
-        "conversations_not_ready": "Tizim hali ikki raqamdagi suhbatlarni ajrata olmaydi. Bu keyingi bosqichda ochiladi.",
         "no_reserve": "Zaxira raqam tanlanmagan.",
         "signed_out": "Zaxira raqam Telegram’dan chiqib ketgan — qayta ulang.",
         "quiet": "Zaxira raqamdan anchadan beri aloqa yo‘q.",
         "paused": "Zaxira raqam Telegram tomonidan cheklangan.",
         "not_work": "Zaxira raqamda «Ish raqami» belgilanmagan.",
         "no_handle": "Zaxira raqamda @username yo‘q yoki hali tekshirilmagan."
-      }
+      },
+      "switch": "AI’ni zaxira raqamga o‘tkazish",
+      "switchHint": "O‘tkazilgandan keyin AI o‘chiq turadi: yuqorida yangi raqamni tasdiqlab, AI’ni yoqasiz.",
+      "switchConfirm": "Zaxira raqamga o‘tasizmi? Eski suhbatlar ko‘chmaydi. Yangi raqam hech kimga birinchi bo‘lib yozmaydi: mijozlar uni bot, sayt va sotuvchilardan biladi. Dastlabki 14 kun kuniga ko‘pi bilan {perDay} ta javob ketadi. O‘tgandan keyin AI o‘chiq turadi, uni o‘zingiz yoqasiz."
     },
     "huquqTitle": "Huquqlar",
     "huquqSubtitle": "AI nimani o‘zi qiladi, nimani sizdan so‘raydi",

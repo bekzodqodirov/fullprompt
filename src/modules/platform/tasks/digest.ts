@@ -7,7 +7,7 @@ import { isTelegramMuted } from '../notifications/mutes';
 import { readdress, SEAT_DIGEST_HEAD } from '../notifications/seat-mail';
 import { aboutLabels, bindingsOf, myDay, overdueByAssignee, telegramDue } from './service';
 import { canLogInSql } from '../users/login';
-import { agentSeatUserId } from '../settings/agent-seat';
+import { seatUserIds } from '../settings/agent-seat';
 
 export const JOB_TASKS_MORNING = 'tasks.morning';
 
@@ -193,8 +193,9 @@ export async function sendTaskDigest(now = new Date()): Promise<number> {
     candidates.add(row.id);
   }
   // The AI seat may be a user who never signs in; its day still has readers once its pair is designated.
-  const seat = await agentSeatUserId();
-  if (seat && !(await readdress(db, [seat], 'TasksDue')).includes(seat)) candidates.add(seat);
+  for (const seat of await seatUserIds()) {
+    if (!(await readdress(db, [seat], 'TasksDue')).includes(seat)) candidates.add(seat);
+  }
 
   let sent = 0;
   for (const userId of candidates) {

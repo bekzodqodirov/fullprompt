@@ -92,7 +92,13 @@ export function BroadcastComposer({
       const target: Audience =
         off.size === 0
           ? audience
-          : { sectors: [], cargoKinds: [], locales: [], codes: picked, ...(audience.noManager ? { noManager: true } : {}) };
+          : {
+              sectors: [],
+              cargoKinds: [],
+              locales: [],
+              codes: picked, ...(audience.noManager ? { noManager: true } : {}),
+              ...(audience.wroteToAi ? { wroteToAi: true } : {}),
+            };
       const res = await sendBroadcastAction({ id, body, audience: target });
       if (res.ok) {
         setResult(t('queued', { n: res.total ?? count }));
