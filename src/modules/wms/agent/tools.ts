@@ -917,7 +917,7 @@ async function openCodeAsk(input: Record<string, unknown>, env: ToolEnv): Promis
     if (!found.ok) return no(found.why === 'kashgar' ? 'kashgar' : 'city');
     factId = found.fact.id;
   }
-  const { askToOpenCode } = await import('./open-code');
+  const [{ askToOpenCode }, { saidMeasuresOf }] = await Promise.all([import('./open-code'), import('./code-arrival')]);
   const out = await askToOpenCode(
     {
       managerUserId: ctx.managerUserId,
@@ -928,7 +928,7 @@ async function openCodeAsk(input: Record<string, unknown>, env: ToolEnv): Promis
       burstSeenAt: ask.burstSeenAt,
       runId: ask.runId,
     },
-    { commitMessageId: commit.id, factId, air, locale: env.chatLocale?.() ?? 'uz' },
+    { commitMessageId: commit.id, factId, air, locale: env.chatLocale?.() ?? 'uz', measures: saidMeasuresOf(ctx.measures) },
   );
   if (!out.ok) return no(out.refusal);
   return { ok: true, text: OPEN_CODE_ASKED, sources: [], case: { id: out.caseId, created: out.created } };

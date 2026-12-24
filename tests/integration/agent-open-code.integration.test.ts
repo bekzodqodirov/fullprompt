@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
 import 'dotenv/config';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -23,7 +23,7 @@ vi.mock('@/modules/platform/telegram/bot', async (original) => ({
 }));
 
 import { db } from '@/modules/platform/db/client';
-import { agentActionRights, agentActs, agentCodeOpens, clients, clientTransactions, deals, dealStages, kbFacts, leads, leadStages, notifications, users } from '@/modules/platform/db/schema';
+import { agentActionRights, agentActs, agentCodeOpens, clients, clientTransactions, deals, dealStages, kbFacts, leads, leadStages, notifications, users, expectedArrivals, receipts, warehouses as warehousesTable } from '@/modules/platform/db/schema';
 import { buttonsFor } from '@/modules/platform/telegram/staff-bot';
 import { ACT_LOST_MS, settleLostActs } from '@/modules/wms/agent/acts';
 import { agentPress } from '@/modules/wms/agent/bot-door';
@@ -31,6 +31,7 @@ import { cancelLine } from '@/modules/wms/agent/code-cancel';
 import { chatIdentity } from '@/modules/wms/agent/context';
 import { HOLDING_LINES } from '@/modules/wms/agent/holding';
 import { inboxPress } from '@/modules/wms/agent/inbox-door';
+import { sweepIdleCodes } from '@/modules/wms/agent/code-idle';
 import { receivingAddressFacts } from '@/modules/wms/agent/kb';
 import { openedCodeOf } from '@/modules/wms/agent/open-code';
 import { setRight } from '@/modules/wms/agent/rights';
@@ -422,5 +423,97 @@ describe('«✖ Bekor qilish» — a code opened by mistake (stage 5 P2)', () =>
     const client = (await clientOf())!;
     await db.update(clients).set({ active: false }).where(eq(clients.id, client.id));
     expect((await chatIdentity(s.ids.seat, s.peer)).clientId).toBe(client.id);
+  }, 240_000);
+});
+
+describe('a code that opened: the cargo it promises, and the one that never comes (stage 5 P3, P6)', () => {
+  const awaited = async (clientId: string) => db.select().from(expectedArrivals).where(eq(expectedArrivals.clientId, clientId));
+
+  it('the warehouse he named waits for his cargo with his own figures, and a cancel takes the promise back', async () => {
+    const { act } = await decides({ line: `Bo‘ldi, 12 kub 2400 kg yukimni Yiwudan sizlar orqali jo‘nataman ${s.tag}` });
+    await taps(`ag:o:${act!.id}`);
+    const client = (await clientOf())!;
+    const rows = await awaited(client.id);
+    expect(rows).toHaveLength(1);
+    const [yiwu] = await db.select({ code: warehousesTable.code }).from(warehousesTable).where(eq(warehousesTable.id, rows[0]!.warehouseId));
+    expect(yiwu!.code).toBe('YW');
+    expect({ kg: Number(rows[0]!.weightKg), m3: Number(rows[0]!.volumeM3), note: rows[0]!.note, by: rows[0]!.createdBy, status: rows[0]!.status }).toEqual({
+      kg: 2400,
+      m3: 12,
+      note: 'AI: mijoz aytgani',
+      by: s.ids.seat,
+      status: 'waiting',
+    });
+    const row = await opened();
+    expect(row.expectedArrivalId).toBe(rows[0]!.id);
+    expect((await card()).text).toContain('Kutilayotgan yuk');
+    expect((await kt('kw', row.id)).toast).toContain('↩️');
+    expect((await awaited(client.id))[0]!.status).toBe('cancelled');
+  }, 240_000);
+
+  it('the flight promises no warehouse anything', async () => {
+    const { act } = await decides({ line: `Bo‘ldi, avia orqali 40 kg yuk jo‘nataman ${s.tag}` });
+    expect(act).toBeTruthy();
+    await taps(`ag:o:${act!.id}`);
+    expect(await awaited((await clientOf())!.id)).toHaveLength(0);
+  }, 240_000);
+
+  it('60 days without cargo: asked once, «Tursin» keeps it, «Yopish» closes it and writes the customer nothing', async () => {
+    const { act } = await decides();
+    await taps(`ag:o:${act!.id}`);
+    await s.passes(plus(s.now, 6 * MIN), { dense: 8 });
+    const row = await opened();
+    const day = (n: number) => new Date(row.openedAt.getTime() + n * 86_400_000);
+    const mine = async () => (await db.select().from(agentCodeOpens).where(eq(agentCodeOpens.id, row.id)))[0]!;
+    await sweepIdleCodes(day(59));
+    expect((await mine()).idleAskedAt).toBeNull();
+
+    // Business on the code: never offered, whatever its age.
+    const [charge] = await db
+      .insert(clientTransactions)
+      .values({ clientId: row.clientId, type: 'charge', amount: '10', currency: 'USD', rateToUsd: '1', amountUsd: '10', txDate: '1688-03-02', createdBy: s.ids.boss })
+      .returning({ id: clientTransactions.id });
+    await sweepIdleCodes(day(61));
+    expect((await mine()).idleAskedAt).toBeNull();
+    await db.delete(clientTransactions).where(eq(clientTransactions.id, charge!.id));
+
+    await sweepIdleCodes(day(61));
+    expect((await mine()).idleAskedAt).not.toBeNull();
+    const c = await card();
+    expect(c.text).toContain(`🕸 ${row.clientCode}`);
+    expect(c.text).toContain('61 kundan beri');
+    expect(c.data).toEqual([`aq:ky:${row.id}`, `aq:kn:${row.id}`]);
+    const cards = async () => (await db.select({ id: notifications.id }).from(notifications).where(and(eq(notifications.userId, s.ids.boss), sql`${notifications.payload}->>'text' LIKE ${`%🕸 ${row.clientCode}%`}`))).length;
+    const before = await cards();
+    await sweepIdleCodes(day(62));
+    expect(await cards()).toBe(before);
+
+    const had = s.sent.length;
+    expect((await kt('kn', row.id)).toast).toContain('turadi');
+    expect((await mine()).cancelledAt).toBeNull();
+    expect((await kt('ky', row.id)).toast).toContain('yopildi');
+    expect(await mine()).toMatchObject({ cancelReason: 'idle', cancelTold: false });
+    await s.passes(plus(s.now, 5 * MIN), { dense: 5 });
+    expect(s.sent.length).toBe(had);
+  }, 240_000);
+
+  it('a prixod on the code: neither cancelled nor offered', async () => {
+    const { act } = await decides();
+    await taps(`ag:o:${act!.id}`);
+    const row = await opened();
+    const [yw] = await db.select({ id: warehousesTable.id }).from(warehousesTable).where(eq(warehousesTable.code, 'YW'));
+    const [receipt] = await db
+      .insert(receipts)
+      .values({ clientId: row.clientId, warehouseId: yw!.id, status: 'confirmed', receivedAt: new Date(), receivedBy: s.ids.boss, createdBy: s.ids.boss } as never)
+      .returning({ id: receipts.id });
+    try {
+      expect((await kt('kt', row.id)).toast).toContain('yuk yoki to‘lov');
+      await sweepIdleCodes(new Date(row.openedAt.getTime() + 90 * 86_400_000));
+      expect((await opened()).idleAskedAt).toBeNull();
+      await db.update(receipts).set({ status: 'voided' }).where(eq(receipts.id, receipt!.id));
+      expect((await kt('kw', row.id)).toast).toContain('↩️');
+    } finally {
+      await db.delete(receipts).where(eq(receipts.id, receipt!.id));
+    }
   }, 240_000);
 });

@@ -76,6 +76,7 @@ export function openCodeCardText(c: OpenCodeCardInput): string {
     if (act.factGone) lines.push('⚠️ Ombor manzili bilimlar sahifasidan o‘chirilgan');
     lines.push('', 'Mijozga ketadi:', act.blocks.join('\n—\n'));
   }
+  if (act.open?.awaited && !act.open.cancelled) lines.push('📦 «Kutilayotgan yuk»ga yozildi — logist ko‘radi');
   if (act.open && !act.open.cancelled) {
     lines.push('', 'Kod xato bo‘lsa, yuk yoki to‘lov kelguncha bekor qilish mumkin. Raqam baribir qayta ishlatilmaydi.');
   }

@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { writeAudit, type AuditContext } from '../../platform/audit/service';
 import { retireMachineClientTx } from '../../platform/clients/service';
 import { db, type Db, type Tx } from '../../platform/db/client';
@@ -52,22 +52,26 @@ const TELL: Record<ClosingLocale, (code: string) => string> = {
 
 export const cancelLine = (code: string, locale: AgentLocale | null): string => TELL[closingLocaleOf(locale)](code);
 
-/** Any trace of real business on the code. A voided prixod and a voided charge are none: nothing of them stands. */
-export async function codeInUse(handle: Db | Tx, row: Pick<CodeOpenRow, 'clientId' | 'leadId'>): Promise<boolean> {
-  const id = row.clientId;
-  const [hit] = await handle.execute<{ used: boolean }>(sql`
-    SELECT (
-      EXISTS (SELECT 1 FROM receipts WHERE client_id = ${id}::uuid AND status <> 'voided')
-      OR EXISTS (SELECT 1 FROM client_transactions WHERE client_id = ${id}::uuid AND voided_at IS NULL)
-      OR EXISTS (SELECT 1 FROM cost_entries WHERE client_id = ${id}::uuid AND voided_at IS NULL)
+/**
+ * Any trace of real business on a code, as one predicate over `(client, lead)`: the cancel refuses it and the idle
+ * sweep never offers it. A voided prixod and a voided charge are none: nothing of them stands.
+ */
+export const codeInUseSql = (client: SQL, lead: SQL): SQL<boolean> => sql<boolean>`(
+      EXISTS (SELECT 1 FROM receipts WHERE client_id = ${client} AND status <> 'voided')
+      OR EXISTS (SELECT 1 FROM client_transactions WHERE client_id = ${client} AND voided_at IS NULL)
+      OR EXISTS (SELECT 1 FROM cost_entries WHERE client_id = ${client} AND voided_at IS NULL)
       OR EXISTS (SELECT 1 FROM pickup_lines l JOIN pickup_stops s ON s.id = l.stop_id JOIN pickups p ON p.id = s.pickup_id
-                  WHERE l.client_id = ${id}::uuid AND p.status <> 'cancelled')
-      OR EXISTS (SELECT 1 FROM plan_factory_loads WHERE client_id = ${id}::uuid)
-      OR EXISTS (SELECT 1 FROM client_telegram_links WHERE client_id = ${id}::uuid AND status = 'linked')
-      OR EXISTS (SELECT 1 FROM partners WHERE client_id = ${id}::uuid AND active)
-      OR EXISTS (SELECT 1 FROM payment_promises WHERE client_id = ${id}::uuid)
-      OR EXISTS (SELECT 1 FROM leads WHERE client_id = ${id}::uuid AND id IS DISTINCT FROM ${row.leadId}::uuid)
-    ) AS used`);
+                  WHERE l.client_id = ${client} AND p.status <> 'cancelled')
+      OR EXISTS (SELECT 1 FROM plan_factory_loads WHERE client_id = ${client})
+      OR EXISTS (SELECT 1 FROM client_telegram_links WHERE client_id = ${client} AND status = 'linked')
+      OR EXISTS (SELECT 1 FROM partners WHERE client_id = ${client} AND active)
+      OR EXISTS (SELECT 1 FROM payment_promises WHERE client_id = ${client})
+      OR EXISTS (SELECT 1 FROM leads WHERE client_id = ${client} AND id IS DISTINCT FROM ${lead}))`;
+
+async function codeInUse(handle: Db | Tx, row: Pick<CodeOpenRow, 'clientId' | 'leadId'>): Promise<boolean> {
+  const [hit] = await handle.execute<{ used: boolean }>(
+    sql`SELECT ${codeInUseSql(sql`${row.clientId}::uuid`, sql`${row.leadId}::uuid`)} AS used`,
+  );
   return Boolean(hit?.used);
 }
 

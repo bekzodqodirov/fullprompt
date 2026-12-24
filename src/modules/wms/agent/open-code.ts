@@ -8,6 +8,7 @@ import type { ActChat, ActCheck, ActChoice, ActExecutor, ActRun } from './acts';
 import { openCase } from './cases';
 import { codeOpenOfAct } from './code-opens';
 import { closingLocaleOf, closingParts, duplicatesTail, idTail, type AddressFact } from './closing';
+import { expectCargoOf, storedMeasures, type SaidMeasures } from './code-arrival';
 import { lastInboundAt } from './holding';
 import { receivingAddressFacts } from './kb';
 import type { AgentLocale } from './locale';
@@ -39,6 +40,8 @@ export interface OpenCodeArgs {
   /** The flight: the address is a person's to write (17 c). */
   air: boolean;
   locale: AgentLocale;
+  /** What he said his cargo measures, for the arrival the warehouse waits for (stage 5 P3). */
+  measures: SaidMeasures;
 }
 
 /** What an act of this key ends with (`agent_acts.result`). */
@@ -61,7 +64,7 @@ export const openCode: ActExecutor = {
     // One or the other: a truck with no warehouse is a question to the customer, never an act.
     if ((factId === null) !== air) return { ok: false, refusal: 'bad_input' };
     if (!(AGENT_LOCALES as readonly unknown[]).includes(r.locale)) return { ok: false, refusal: 'bad_input' };
-    const args: OpenCodeArgs = { commitMessageId: r.commitMessageId.toLowerCase(), factId, air, locale: r.locale as AgentLocale };
+    const args: OpenCodeArgs = { commitMessageId: r.commitMessageId.toLowerCase(), factId, air, locale: r.locale as AgentLocale, measures: storedMeasures(r.measures) };
     return {
       ok: true,
       act: {
@@ -167,7 +170,8 @@ async function open(chat: ActChat, actId: string, args: OpenCodeArgs, choice: Ac
     throw err;
   }
   const { recordOpen } = await import('./code-opens');
-  await recordOpen(chat, actId, won, { openedBy: 'tap' });
+  const openId = await recordOpen(chat, actId, won, { openedBy: 'tap' });
+  await expectCargoOf(openId, won, chat, args);
   const { draftId, refusal } = await sendClosing(chat, actId, args, won, new Date());
   const result: OpenCodeResult = {
     clientId: won.clientId,
@@ -404,7 +408,7 @@ export interface OpenCodeFacts {
   duplicates: DuplicateClient[];
   result: OpenCodeResult | null;
   /** The register's row of the code it opened (stage 5) — null when none stands behind it (attached, or before 0166). */
-  open: { id: string; cancelled: boolean } | null;
+  open: { id: string; cancelled: boolean; awaited: boolean } | null;
 }
 
 export async function openCodeFactsOf(caseId: string): Promise<OpenCodeFacts | null> {
@@ -437,7 +441,7 @@ export async function openCodeFactsOf(caseId: string): Promise<OpenCodeFacts | n
     blocks: closingParts({ code: '…', locale: closingLocaleOf(args.locale), fact, botUrl: null }).map((p) => p.body),
     duplicates: asked ? await duplicatesOf(leadId) : [],
     result: row.status === 'done' ? resultOf(row.result) : null,
-    open: opened ? { id: opened.id, cancelled: opened.cancelledAt !== null } : null,
+    open: opened ? { id: opened.id, cancelled: opened.cancelledAt !== null, awaited: opened.expectedArrivalId !== null } : null,
   };
 }
 
