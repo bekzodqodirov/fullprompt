@@ -29,7 +29,7 @@ const BARE: Record<string, [number, string]> = {
   'policy-input.ts': [4, 'our own sends and the reply'],
   'prompt.ts': [3, 'the chat as the model reads it: the confirmed line is printed beside the body'],
   'run.ts': [27, 'language, tone, the road he chose in words, «botmisiz?», our own lines — and, for a colleague’s customer, what we already told him (3a P4)'],
-  'tools.ts': [3, '«yana yuk bor», and a figure he labelled brutto himself'],
+  'tools.ts': [4, '«yana yuk bor», a figure he labelled brutto himself, and does he ask to pay less — his own words, never a file’s'],
   'waiting-reply.ts': [2, 'does the line ask anew — tone'],
 };
 

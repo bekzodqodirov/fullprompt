@@ -93,6 +93,7 @@ describe('the AI sotuvchi page’s runtime labels', () => {
     const refusals: Record<SignalSettingRefusal, true> = {
       forbidden: true,
       bad_big_cargo: true,
+    bad_discount_buttons: true,
       bad_liveness: true,
       bad_escalate: true,
       bad_ownership: true,

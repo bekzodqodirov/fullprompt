@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { HANDOVER_KINDS, HANDOVER_PARTS, handoverCheck, isHandoverKind, type HandoverPart, type PartLines } from './handover-ask';
 import { and, eq, inArray } from 'drizzle-orm';
 import { htmlToPlain } from '../../platform/telegram/format';
@@ -95,6 +96,8 @@ export interface ToolEnv {
   ask?: AskChat | null;
   /** The run offers `open_code` (stage 1c P6) — never true without `ask`. */
   openCode?: boolean;
+  /** The run offers the three money requests (stage 6) — never true without `ask`. */
+  money?: boolean;
   /** The chat is a flight's, or the flight was spoken of in it (run `aviaSpokenOf`): the closing then carries no address (17 c). */
   flightSpoken?: () => boolean;
   /** The language the code writes this chat in (system-reply `systemLocaleOf`) — the closing's own (closing `closingLocaleOf`). */
@@ -175,12 +178,19 @@ export interface ToolOutcome {
   /** What the model reads back. */
   text: string;
   sources: NumberSource[];
+  /** Whole-answer fingerprint, for a tool whose answer must still be true when the reply goes (`own_balance`). */
+  digest?: string;
   /** Phones and links a used kb fact carries — allowed in the reply (G6). */
   allowedPhones?: string[];
   allowedUrls?: string[];
   usedFactIds?: string[];
   /** A yo'lkira figure is now in the sources (G11 applies). */
   estimate?: boolean;
+  /**
+   * The machine itself gave the one concession (stage 6 P1): the right «Chegirma» judges the run by it. Never
+   * `estimate` — the figure is a VED price, and a yo'lkira's hedge and exclusion are not asked of it.
+   */
+  conceded?: boolean;
   /** That figure is our China warehouses' price (his third set «3»): the reply says the condition and the factory leg. */
   fromOurWarehouse?: boolean;
   /**
@@ -280,6 +290,11 @@ export const OPEN_CODE_TOOL = 'open_code';
  * task, who gets it and the sentence the customer reads are the code's.
  */
 export const HAND_OVER_TOOL = 'hand_over';
+/** Stage 6: a discount, a payment the customer says he made, goods on credit — asked for, never decided by the model. */
+export const CONCEDE_TOOL = 'concede';
+export const PAYMENT_CLAIM_TOOL = 'payment_claim';
+export const DEBT_REQUEST_TOOL = 'debt_request';
+export const MONEY_ASK_TOOLS: readonly string[] = [CONCEDE_TOOL, PAYMENT_CLAIM_TOOL, DEBT_REQUEST_TOOL];
 export const CATEGORIES = ['greeting', 'status', 'faq', 'qualification', 'price', 'complaint', 'other'] as const;
 export const NEXT_STEPS = ['qualify', 'quote', 'calc', 'address', 'close', 'wait'] as const;
 export const ACTION_TYPES = ['calc_submit', 'set_followup', 'mute'] as const;
@@ -408,6 +423,31 @@ export const TOOL_SPECS: ModelToolSpec[] = [
     }),
   },
   {
+    name: CONCEDE_TOOL,
+    description:
+      `Mijoz aytilgan narxdan CHEGIRMA so'raganda (arzonroq, skidka, qimmat dedi). Foiz yoki summa YOZMA — yangi narxni tizim yoki ${OWNER_WORD} aytadi. ` +
+      "Natija kelmaguncha arzonlashtirishni va'da qilma.",
+    input_schema: obj({ ask_ref: { type: 'string', description: 'Mijozning chegirma so‘ragan xabari, #n' } }, ['ask_ref']),
+  },
+  {
+    name: PAYMENT_CLAIM_TOOL,
+    description:
+      "Mijoz pul to'laganini aytganda yoki chek yuborganda: gapi buxgalterga boradi. Summa YOZMA. " +
+      "Pul tushganini hech qachon o'zing tasdiqlama.",
+    input_schema: obj(
+      {
+        claim_ref: { type: 'string', description: 'Mijozning «to‘ladim» degan xabari yoki chekning o‘zi, #n' },
+        photo_ref: { type: 'string', description: 'Chek alohida xabarda bo‘lsa — uning #n raqami' },
+      },
+      ['claim_ref'],
+    ),
+  },
+  {
+    name: DEBT_REQUEST_TOOL,
+    description: "Mijoz yukni qarzga (keyin to'lashga) so'raganda: so'rov pulga mas'ul odamga boradi. Rozilik, muddat yoki summa va'da qilma.",
+    input_schema: obj({ ask_ref: { type: 'string', description: 'Mijozning qarzga so‘ragan xabari, #n' } }, ['ask_ref']),
+  },
+  {
     name: 'compose_reply',
     description:
       "YAKUNIY javob — har run shu bilan tugaydi. reply_needed=false bo'lsa hech narsa yozilmaydi. Har bir son vositalardan yoki mijozning \"Suhbat\" qismidagi xabaridan bo'lsin. actions — faqat tasdiqlanganda bajariladi. " +
@@ -512,6 +552,8 @@ export function toolSpecsFor(act: {
   topics?: boolean;
   /** «Kod ochish» stands on «So'rab» (stage 1c P6) — read with `ask`: the act's card needs somebody to press it. */
   openCode: boolean;
+  /** The three money requests of stage 6 — read with `ask`: each of them is a question somebody has to answer. */
+  money?: boolean;
   /** The chat holds a file the AI read (stage 2a): the checklist may take its confirmed rows. Off, the list is as before. */
   readings?: boolean;
 }): ModelToolSpec[] {
@@ -520,7 +562,8 @@ export function toolSpecsFor(act: {
   const offered = (name: string) =>
     (act.calcPricing || name !== CALC_PRICE_TOOL) && (act.ask || !asks(name)) && ((act.ask && act.openCode) || name !== OPEN_CODE_TOOL) &&
     // Behind the inbox's own migration nobody could be given the task: not offered at all.
-    ((act.ask && act.topics === true) || name !== HAND_OVER_TOOL);
+    ((act.ask && act.topics === true) || name !== HAND_OVER_TOOL) &&
+    ((act.ask && act.money === true) || !MONEY_ASK_TOOLS.includes(name));
   return TOOL_SPECS.filter((t) => offered(t.name)).map((t) =>
     t.name === avia.name
       ? avia
@@ -572,6 +615,18 @@ function sourcesOf(text: string, label: string, money: boolean): NumberSource[] 
     return { value: f.value, kind: 'money', label, origin: 'tool', currency: f.currency, role: 'balance' };
   });
 }
+
+/** How much of a tool's answer the run stores beside the call — what `own_balance` is compared with at the press. */
+export const TOOL_TEXT_STORED = 500;
+
+/** The customer's balance as the tool says it — his codes and no others. The gate asks it AGAIN before it goes alone. */
+export async function ownBalanceText(codes: readonly { id: string; clientCode: string }[]): Promise<string> {
+  const entries = await Promise.all(codes.map(async (c) => ({ clientCode: c.clientCode, debt: await debtSummary(c.id) })));
+  return balanceMessages(entries, 'uz').map(htmlToPlain).join('\n');
+}
+
+/** The balance as one short word: the stored tool text is clipped, and a debt that moved past the cut would look unmoved. */
+export const balanceDigest = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 16);
 
 /**
  * The newest figure of a kind the customer stated (K21) — the checklist's
@@ -689,9 +744,9 @@ export async function runTool(name: string, input: Record<string, unknown>, env:
         const text = parts.join('\n\n');
         return { ok: true, text, sources: sourcesOf(text, 'yuk holati', false) };
       }
-      const entries = await Promise.all(id.codes.map(async (c) => ({ clientCode: c.clientCode, debt: await debtSummary(c.id) })));
-      const text = balanceMessages(entries, 'uz').map(htmlToPlain).join('\n');
-      return { ok: true, text, sources: sourcesOf(text, 'mijozning balansi', true) };
+      const text = await ownBalanceText(id.codes);
+      // Stamped with the tool (stage 6 P2): the gate must tell his own balance from every other figure.
+      return { ok: true, text, digest: balanceDigest(text), sources: sourcesOf(text, 'mijozning balansi', true).map((s) => ({ ...s, tool: 'own_balance' })) };
     }
     case 'kb_search': {
       const hits = await env.kb(String(input.query ?? ''));
@@ -750,6 +805,12 @@ export async function runTool(name: string, input: Record<string, unknown>, env:
       return openCodeAsk(input, env);
     case HAND_OVER_TOOL:
       return handOver(input, env);
+    case CONCEDE_TOOL:
+      return concede(input, env);
+    case PAYMENT_CLAIM_TOOL:
+      return paymentClaim(input, env);
+    case DEBT_REQUEST_TOOL:
+      return debtRequest(input, env);
     default:
       return { ok: false, text: `Noma'lum vosita: ${name}`, sources: [] };
   }
@@ -797,7 +858,7 @@ async function askOwner(input: Record<string, unknown>, env: ToolEnv): Promise<T
       burstSeenAt: ask.burstSeenAt,
       runId: ask.runId,
     },
-    { question: String(input.question ?? ''), citedMessageIds, ...(ask.topics ? { topic: input.topic } : {}) },
+    { question: String(input.question ?? ''), citedMessageIds, ...(ask.topics ? { topic: ROUTE_LABELS.find((l) => l === input.topic) } : {}) },
   );
   if (out.ok && out.status === 'done' && typeof out.result.caseId === 'string') {
     const created = out.result.created === true;
@@ -808,6 +869,75 @@ async function askOwner(input: Record<string, unknown>, env: ToolEnv): Promise<T
   const refusal = out.ok ? 'failed' : out.refusal === 'failed' ? (out.error ?? 'failed') : out.refusal;
   const words = ASK_OWNER_REFUSED[refusal as keyof typeof ASK_OWNER_REFUSED] ?? ASK_OWNER_REFUSED.failed;
   return { ok: false, text: words, sources: [] };
+}
+
+/** What the three money requests answer the model — no figure of ours but the price the customer may be told. */
+export const CONCEDE_WORDS = {
+  given: "Chegirma berildi. Yangi narxni pastdagidek ayt. Boshqa chegirma va'da qilma.",
+  asked: `So'rov ${OWNER_WORD}ga yuborildi. Narxni o'zgartirma, "arzon qilamiz" dema — so'rab, javobini yozishingni ayt.`,
+  no_quote: "Bu chatda hali aytilgan narx yo'q: avval narx aytilishi kerak. Chegirma va'da qilma.",
+  decided: "Bu yuk uchun narx o'zgarmaydi: aytilgan narx kuchda. Buni xushmuomala ayt, chegirma va'da qilma.",
+  held: "Bu suhbat hozir odam qarorini kutyapti — narx va chegirma haqida yozma.",
+  ref: "Mijozning so'ragan xabarini #n raqami bilan ko'rsat — mijoz so'ramagan bo'lsa bu vositani ishlatma.",
+} as const;
+export const PAYMENT_CLAIM_WORDS = {
+  asked: "Buxgalterga yuborildi. Mijozga ayt: xabaringizni buxgalterga yubordim — tekshirib, javobini shu yerga yozaman. \"Qabul qilindi\" yoki \"tushdi\" DEMA.",
+  matched: 'Bu chekni buxgalter allaqachon tekshirgan: to‘lov topilgan. Shuni ayt, summa yozma.',
+  rejected: "Bu chekni buxgalter tekshirgan, to'lov topilmagan. Mijozdan boshqa chek yoki to'lov sanasini so'ra.",
+} as const;
+export const DEBT_REQUEST_WORDS = "So'rov mas'ul odamga yuborildi. Mijozga ayt: so'radim, javobini shu yerga yozaman. Rozilik, muddat yoki summa va'da qilma.";
+
+/** The customer's own line a money request stands on: a request nobody made is not one the model may invent. */
+function customerLine(env: ToolEnv, ref: unknown) {
+  return env.ctx.messages.find((m) => m.ref === String(ref ?? '').trim() && m.direction === 'in') ?? null;
+}
+const notOffered = (tool: string): ToolOutcome => ({ ok: false, text: `Noma'lum vosita: ${tool}`, sources: [] });
+const askRefused = (refusal: string): ToolOutcome => ({
+  ok: false,
+  text: ASK_OWNER_REFUSED[refusal as keyof typeof ASK_OWNER_REFUSED] ?? ASK_OWNER_REFUSED.failed,
+  sources: [],
+});
+
+async function concede(input: Record<string, unknown>, env: ToolEnv): Promise<ToolOutcome> {
+  if (!env.ask || env.money !== true) return notOffered(CONCEDE_TOOL);
+  const line = customerLine(env, input.ask_ref);
+  if (!line) return { ok: false, text: CONCEDE_WORDS.ref, sources: [] };
+  const { requestConcession } = await import('./concession');
+  const { asksDiscount } = await import('./asks-discount');
+  const out = await requestConcession(env.ctx, env.ask, line.id, asksDiscount(line.body));
+  switch (out.kind) {
+    case 'given': {
+      const p = await calcPrice({ ...env, calcPricing: true, calcRequestId: out.requestId });
+      return p.ok ? { ...p, conceded: true, text: `${CONCEDE_WORDS.given}\n${p.text}` } : p;
+    }
+    case 'asked':
+      return { ok: true, text: CONCEDE_WORDS.asked, sources: [], case: { id: out.caseId, created: out.created } };
+    case 'failed':
+      return askRefused(out.refusal);
+    default:
+      return { ok: false, text: CONCEDE_WORDS[out.kind], sources: [] };
+  }
+}
+
+async function paymentClaim(input: Record<string, unknown>, env: ToolEnv): Promise<ToolOutcome> {
+  if (!env.ask || env.money !== true) return notOffered(PAYMENT_CLAIM_TOOL);
+  const line = customerLine(env, input.claim_ref);
+  if (!line) return { ok: false, text: CONCEDE_WORDS.ref, sources: [] };
+  const { claimPayment } = await import('../finance/payment-claims');
+  const out = await claimPayment(env.ctx, env.ask, line, input.photo_ref ? customerLine(env, input.photo_ref) : null);
+  if (out.kind === 'asked') return { ok: true, text: PAYMENT_CLAIM_WORDS.asked, sources: [], case: { id: out.caseId, created: out.created } };
+  if (out.kind === 'decided') return { ok: true, text: PAYMENT_CLAIM_WORDS[out.status], sources: [] };
+  return out.kind === 'held' ? { ok: false, text: CONCEDE_WORDS.held, sources: [] } : askRefused(out.refusal);
+}
+
+async function debtRequest(input: Record<string, unknown>, env: ToolEnv): Promise<ToolOutcome> {
+  if (!env.ask || env.money !== true) return notOffered(DEBT_REQUEST_TOOL);
+  const line = customerLine(env, input.ask_ref);
+  if (!line) return { ok: false, text: CONCEDE_WORDS.ref, sources: [] };
+  const { requestDebt } = await import('./debt-request');
+  const out = await requestDebt(env.ctx, env.ask, line.id);
+  if (out.kind === 'asked') return { ok: true, text: DEBT_REQUEST_WORDS, sources: [], case: { id: out.caseId, created: out.created } };
+  return out.kind === 'held' ? { ok: false, text: CONCEDE_WORDS.held, sources: [] } : askRefused(out.refusal);
 }
 
 /** What `avia_address` answers the model: the question rides the reply's card — nothing of it is the customer's yet. */

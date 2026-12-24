@@ -1283,6 +1283,7 @@ const RAW_READS: Pins = {
 
 const DRIZZLE_READS: Pins = {
   'wms/agent/holding.ts::ownLineStands': { is: ['turn'], why: 'the draft a complaint or a hand-over points at: did its line go, is it on its way, or did a person take it back (stage 3a P5)' },
+  'wms/agent/concession.ts::pressedStillStands': { is: ['turn'], why: 'a pressed percent: can any part of its reply still reach the customer (stage 6)' },
   'wms/agent/after-sent.ts::handleAfterSent': { is: ['row', 'turn'], why: 'the sent row; the turn’s parts' },
   'wms/agent/decide.ts::chatMoved': { is: ['message'], why: 'any waiting row of the chat' },
   'wms/agent/drafts.ts::withdrawMovedReplies': { is: ['message'], why: 'every waiting row of the moved chats' },
@@ -1307,7 +1308,7 @@ const DRIZZLE_READS: Pins = {
 
 const HELPER_CALLS: Pins = {
   'wms/agent/calc-loop.ts::aiPricesOnChain': { is: ['turnPartSentSql', 'turnStatusSql'], why: 'a chain’s price reached the customer' },
-  'wms/agent/calc-loop.ts::priceDraftFromText': { is: ['cancelDraftRows'], why: 'retires a price turn whole' },
+  'wms/agent/calc-loop.ts::composeOwnerPriceDraft': { is: ['cancelDraftRows'], why: 'retires a price turn whole' },
   'wms/agent/calc-price.ts::submitReplyOf': { is: ['turnStatusSql'], why: 'the submit reply’s state' },
   'wms/agent/decide.ts::redraftNewest': { is: ['turnPartSentSql', 'turnStatusSql'], why: 'a reply part of which went is not redrafted' },
   'wms/agent/decide.ts::afterMachinePress': { is: ['cancelDraftRows'], why: 'after the head is taken back' },

@@ -580,7 +580,7 @@ export function QuoteRulesForm({
   validDaysMax,
   keepUsdMax,
 }: {
-  current: { card: boolean; validDays: number; pdf: 'off' | 'calc'; keepUsd: number };
+  current: { card: boolean; validDays: number; pdf: 'off' | 'calc'; keepUsd: number; discountButtons: string };
   editable: boolean;
   validDaysMax: number;
   keepUsdMax: number;
@@ -591,8 +591,9 @@ export function QuoteRulesForm({
   const [days, setDays] = useState(String(current.validDays));
   const [pdf, setPdf] = useState(current.pdf === 'calc');
   const [keep, setKeep] = useState(String(current.keepUsd));
+  const [cuts, setCuts] = useState(current.discountButtons);
   const same =
-    card === current.card && days === String(current.validDays) && pdf === (current.pdf === 'calc') && keep === String(current.keepUsd);
+    card === current.card && days === String(current.validDays) && pdf === (current.pdf === 'calc') && keep === String(current.keepUsd) && cuts === current.discountButtons;
   const off = !editable || pending;
   return (
     <div className="space-y-2" data-testid="agent-quote-rules">
@@ -613,13 +614,17 @@ export function QuoteRulesForm({
         {t('quoteKeepLabel')}
         <input className="input" inputMode="numeric" value={keep} disabled={off} onChange={(e) => setKeep(e.target.value)} data-testid="agent-quote-keep" />
       </label>
+      <label className="block text-sm">
+        {t('discountButtonsLabel')}
+        <input className="input" inputMode="decimal" value={cuts} disabled={off} onChange={(e) => setCuts(e.target.value)} data-testid="agent-discount-buttons" />
+      </label>
       <p className="text-xs text-ink-500">{t('quoteRulesHint')}</p>
       {editable && (
         <button
           type="button"
           className="btn-secondary"
           disabled={pending || same}
-          onClick={() => run(() => agentQuoteRulesAction({ card, validDays: days, pdf: pdf ? 'calc' : 'off', keepUsd: keep }))}
+          onClick={() => run(() => agentQuoteRulesAction({ card, validDays: days, pdf: pdf ? 'calc' : 'off', keepUsd: keep, discountButtons: cuts }))}
           data-testid="agent-quote-save"
         >
           {t('save')}

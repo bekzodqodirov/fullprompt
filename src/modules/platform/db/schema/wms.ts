@@ -1765,6 +1765,50 @@ export const expenseRequests = pgTable(
 );
 
 /**
+ * «Mijoz to'ladim dedi» (0166): a customer's CLAIM that money was sent — never money. A finance.manage holder ties it
+ * to a payment already in the ledger, or answers that it was not found. Survives the purge of the chat it came from.
+ * ONE home: `wms/finance/payment-claims.ts`.
+ */
+export const paymentClaims = pgTable(
+  'payment_claims',
+  {
+    id: id(),
+    clientId: uuid('client_id')
+      .notNull()
+      .references(() => clients.id),
+    managerUserId: uuid('manager_user_id')
+      .notNull()
+      .references(() => users.id),
+    peerId: bigint('peer_id', { mode: 'bigint' }).notNull(),
+    tgMessageId: bigint('tg_message_id', { mode: 'bigint' }).notNull(),
+    attachmentId: uuid('attachment_id').references(() => attachments.id, { onDelete: 'set null' }),
+    imageHash: text('image_hash'),
+    /** The customer's own words, cut at 500. */
+    saidText: text('said_text').notNull(),
+    /** The figure as they typed it, never parsed into money. */
+    saidAmount: text('said_amount'),
+    /** What the machine read off the picture — drawn «tekshirilmagan», a source of nothing. */
+    readText: text('read_text'),
+    caseId: uuid('case_id'),
+    status: text('status').$type<'open' | 'matched' | 'rejected'>().notNull().default('open'),
+    decidedBy: uuid('decided_by').references(() => users.id),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    transactionId: uuid('transaction_id').references(() => clientTransactions.id),
+    rejectReason: text('reject_reason'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check('payment_claims_status_check', sql`${t.status} IN ('open', 'matched', 'rejected')`),
+    check('payment_claims_reject_check', sql`(${t.status} = 'rejected') = (${t.rejectReason} IS NOT NULL)`),
+    check('payment_claims_match_check', sql`(${t.status} = 'matched') = (${t.transactionId} IS NOT NULL)`),
+    uniqueIndex('payment_claims_tx_idx').on(t.transactionId).where(sql`${t.transactionId} IS NOT NULL`),
+    uniqueIndex('payment_claims_image_idx').on(t.clientId, t.imageHash).where(sql`${t.imageHash} IS NOT NULL`),
+    uniqueIndex('payment_claims_line_idx').on(t.managerUserId, t.peerId, t.tgMessageId),
+    index('payment_claims_status_idx').on(t.status, t.createdAt),
+  ],
+);
+
+/**
  * Rent, salaries and the like. A PROMISE WITH A DAY, never a posting (owner's
  * Q6, 0106): every month from `dueFrom` appears on the due list, and only a
  * kassa holder's «To'landi» (or «Bog'lash» onto a payment already typed)

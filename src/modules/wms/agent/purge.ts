@@ -75,6 +75,8 @@ export const PURGED_TABLES = [
   'agent_takeovers',
   // 0164: what this chat was told as a price. The card keeps the figure it already carries.
   'agent_quotes',
+  // 0166: a discount asked for or given in it.
+  'agent_concessions',
   // Stage 2a (0160): what was read off the customer's papers, and their answer to it.
   'agent_readings',
   'agent_readbacks',

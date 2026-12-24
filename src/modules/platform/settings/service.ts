@@ -386,6 +386,8 @@ export const SETTING_DEFAULTS = {
   agent_quote_valid_days: 7,
   agent_quote_pdf: 'calc',
   agent_low_quote_keep_usd: 50,
+  /** Stage 6: the percents drawn on a discount request's card, one or two, «3,5». */
+  agent_discount_buttons: '3,5',
   /**
    * The full AI seller's stage 2a «Ko'radi» (docs/ai-toliq/qurish/STAGE-2.md §3) — own-door keys of /suhbatlar/ai, as
    * 1b's. Whether the AI reads the photos, PDFs and spreadsheets a customer sends. Ships OFF: he ticks it. Programs,
@@ -590,6 +592,7 @@ export const SETTING_VALIDATORS: Partial<Record<SettingKey, (raw: string) => boo
   agent_quote_valid_days: (raw) => wholeIn(raw, 1, AGENT_4_BOUNDS.validDaysMax),
   agent_quote_pdf: (raw) => (AGENT_QUOTE_PDF_MODES as readonly string[]).includes(raw),
   agent_low_quote_keep_usd: (raw) => wholeIn(raw, 0, AGENT_4_BOUNDS.keepUsdMax),
+  agent_discount_buttons: (raw) => discountButtonsOf(raw) !== null,
   // Stage 2a (STAGE-2.md §3).
   agent_read_files: yesNoValid,
   agent_read_daily_limit: (raw) => wholeIn(raw, 0, 1000),
@@ -647,6 +650,7 @@ export const OWN_DOOR_KEYS = {
   agent_quote_valid_days: 'agentAi',
   agent_quote_pdf: 'agentAi',
   agent_low_quote_keep_usd: 'agentAi',
+  agent_discount_buttons: 'agentAi',
   // Stage 2a: the «O‘qilganlar» card's boxes.
   agent_read_files: 'agentAi',
   agent_read_daily_limit: 'agentAi',
@@ -973,15 +977,16 @@ export async function readAgentTakeoverAsk(): Promise<boolean> {
   return SETTING_VALIDATORS.agent_takeover_ask!(raw) ? raw === 'true' : SETTING_DEFAULTS.agent_takeover_ask;
 }
 
-export type AgentQuoteRules = { card: boolean; validDays: number; pdf: AgentQuotePdfMode; keepUsd: number };
+export type AgentQuoteRules = { card: boolean; validDays: number; pdf: AgentQuotePdfMode; keepUsd: number; discountButtons: string };
 
 /** The four rules of a told price (stage 4), each the default when its stored value is not its shape. On the pool. */
 export async function readAgentQuoteRules(): Promise<AgentQuoteRules> {
-  const [card, days, pdf, keep] = await Promise.all([
+  const [card, days, pdf, keep, cuts] = await Promise.all([
     getSetting('agent_quote_card'),
     getSetting('agent_quote_valid_days'),
     getSetting('agent_quote_pdf'),
     getSetting('agent_low_quote_keep_usd'),
+    readAgentDiscountButtons(),
   ]);
   const ok = (key: SettingKey, value: unknown) => SETTING_VALIDATORS[key]!(String(value));
   return {
@@ -989,7 +994,21 @@ export async function readAgentQuoteRules(): Promise<AgentQuoteRules> {
     validDays: ok('agent_quote_valid_days', days) ? Number(days) : SETTING_DEFAULTS.agent_quote_valid_days,
     pdf: (ok('agent_quote_pdf', pdf) ? String(pdf) : SETTING_DEFAULTS.agent_quote_pdf) as AgentQuotePdfMode,
     keepUsd: ok('agent_low_quote_keep_usd', keep) ? Number(keep) : SETTING_DEFAULTS.agent_low_quote_keep_usd,
+    discountButtons: cuts.join(','),
   };
+}
+
+/** «3,5» → [3, 5]: one or two different whole percents, 1 to 50, smaller first. Anything else is not a value. */
+export function discountButtonsOf(raw: string): number[] | null {
+  if (!/^\s*\d{1,2}\s*(?:,\s*\d{1,2}\s*)?$/.test(raw)) return null;
+  const list = raw.split(',').map(Number);
+  if (list.some((n) => n < 1 || n > 50) || new Set(list).size !== list.length) return null;
+  return list.sort((a, b) => a - b);
+}
+
+/** The percents on a discount card; the default when the stored value is not its shape. On the pool. */
+export async function readAgentDiscountButtons(): Promise<number[]> {
+  return discountButtonsOf(String(await getSetting('agent_discount_buttons'))) ?? discountButtonsOf(SETTING_DEFAULTS.agent_discount_buttons)!;
 }
 
 export async function getSetting<K extends SettingKey>(key: K): Promise<SettingValue<K>> {

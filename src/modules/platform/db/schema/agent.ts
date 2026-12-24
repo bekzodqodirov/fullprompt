@@ -976,6 +976,55 @@ export const agentQuotes = pgTable(
 );
 
 /**
+ * A discount a customer asked for and what became of it (0166, stage 6) — ONE live answer per card, or per chat where
+ * no single card stands. ONE home: `agent/concession.ts`. The room it came out of is never stored (law 4: the room is
+ * the floor's shadow).
+ */
+export const agentConcessions = pgTable(
+  'agent_concessions',
+  {
+    id: uuid('id')
+      .primaryKey()
+      .$defaultFn(() => uuidv7()),
+    managerUserId: uuid('manager_user_id')
+      .notNull()
+      .references(() => users.id),
+    peerId: bigint('peer_id', { mode: 'bigint' }).notNull(),
+    quoteId: uuid('quote_id')
+      .notNull()
+      .references(() => agentQuotes.id, { onDelete: 'cascade' }),
+    entityType: text('entity_type').$type<'lead' | 'deal'>(),
+    entityId: uuid('entity_id'),
+    /** `markup` — alone, out of his own markup; `card` — a person's press. */
+    via: text('via').$type<'markup' | 'card'>().notNull(),
+    status: text('status').$type<'asked' | 'given' | 'refused' | 'expired'>().notNull(),
+    /** The percents the card was drawn with («3,5»): a button means what it said the day it was drawn. */
+    offeredPcts: text('offered_pcts'),
+    givenPct: numeric('given_pct', { precision: 5, scale: 2 }),
+    givenUsd: numeric('given_usd', { precision: 14, scale: 2 }),
+    newTotalUsd: numeric('new_total_usd', { precision: 14, scale: 2 }),
+    caseId: uuid('case_id'),
+    /** The reply that said the new price. */
+    draftId: uuid('draft_id'),
+    decidedBy: uuid('decided_by').references(() => users.id),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('agent_concessions_via_check', sql`${t.via} IN ('markup', 'card')`),
+    check('agent_concessions_status_check', sql`${t.status} IN ('asked', 'given', 'refused', 'expired')`),
+    uniqueIndex('agent_concessions_card_idx')
+      .on(t.entityType, t.entityId)
+      .where(sql`${t.entityId} IS NOT NULL AND ${t.status} IN ('asked', 'given', 'refused')`),
+    uniqueIndex('agent_concessions_chat_idx')
+      .on(t.managerUserId, t.peerId)
+      .where(sql`${t.entityId} IS NULL AND ${t.status} IN ('asked', 'given', 'refused')`),
+    index('agent_concessions_peer_idx').on(t.managerUserId, t.peerId, t.createdAt),
+    index('agent_concessions_case_idx').on(t.caseId).where(sql`${t.caseId} IS NOT NULL`),
+  ],
+);
+
+/**
  * THE rights table of every stage (0159): what one act — or, from 3b, one right that is no act — may do alone, in four
  * positions (`ozi` O'zi · `nazoratda` Nazoratda · `sorab` So'rab · `odam` Faqat odam). Ships EMPTY: a missing row reads
  * `odam`, today's behaviour. A stored key is never renamed. ONE writer (`agent/acts.ts` `setActionRight`), audited.

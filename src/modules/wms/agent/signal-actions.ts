@@ -148,12 +148,12 @@ export async function agentTurnPartsAction(raw: string): Promise<AgentActionResu
 }
 
 /** «Aytilgan narx» — the card, the days, the sheet and the kept difference in one save (stage 4). */
-export async function agentQuoteRulesAction(values: { card: boolean; validDays: string; pdf: string; keepUsd: string }): Promise<AgentActionResult> {
+export async function agentQuoteRulesAction(values: { card: boolean; validDays: string; pdf: string; keepUsd: string; discountButtons: string }): Promise<AgentActionResult> {
   const text = (value: unknown) => (typeof value === 'string' ? value : '');
   return tuned(({ actor, ctx }) =>
     setQuoteRules(
       actor,
-      { card: values?.card === true, validDays: text(values?.validDays), pdf: text(values?.pdf), keepUsd: text(values?.keepUsd) },
+      { card: values?.card === true, validDays: text(values?.validDays), pdf: text(values?.pdf), keepUsd: text(values?.keepUsd), discountButtons: text(values?.discountButtons) },
       ctx,
     ),
   );

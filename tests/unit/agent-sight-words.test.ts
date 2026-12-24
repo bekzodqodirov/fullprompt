@@ -130,6 +130,16 @@ const ALLOWED_USES: Record<string, { count: number; into: 'result' | 'sink'; why
     into: 'sink',
     why: '`recordMark` stores it as `afterSent.offer`, drawn only as a card note; the job\'s outcome goes to the log alone',
   },
+  'src/modules/wms/agent/quote-card.ts › tableConcessionStep › QUOTE_SKIP_WORDS': {
+    count: 1,
+    into: 'sink',
+    why: 'the same skip column of the told price\'s ledger row, for a discount off the tariff table',
+  },
+  'src/modules/wms/agent/tools.ts › concede › calcPrice': {
+    count: 1,
+    into: 'sink',
+    why: 'the conceded price is said by the one tool that prices a VED answer — the model\'s tool result, as `calc_price`\'s own',
+  },
   'src/modules/wms/agent/quote-card.ts › estimateQuotes › QUOTE_SKIP_WORDS': {
     count: 2,
     into: 'sink',

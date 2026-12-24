@@ -583,6 +583,7 @@ export async function voidPartnerTx(id: string, reason: string, ctx: AuditContex
         .update(clientTransactions)
         .set({ voidedAt: new Date(), voidedBy: ctx.actorId, voidReason: reason })
         .where(and(eq(clientTransactions.id, row.clientTxId), isNull(clientTransactions.voidedAt)));
+      await (await import('../finance/payment-claims')).reopenClaimsTx(tx, row.clientTxId, ctx);
     }
     // A charge DERIVED from a cost or an expense is the pair rule's other
     // direction. Voiding the debt says «this firm does not answer for this

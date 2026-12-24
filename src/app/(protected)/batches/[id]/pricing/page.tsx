@@ -62,6 +62,8 @@ import { MoveChargeForm } from '@/app/(protected)/finance/move-charge-form';
 import { ClientPricing } from './client-pricing';
 import type { PricingTableRow } from './pricing-table';
 import { upsaleScopeFor } from '@/modules/wms/calc/upsale-scope';
+import { concessionLines } from '@/modules/wms/agent/concession-lines';
+import { ConcessionLines } from '@/components/concession-line';
 import { bothFiguresForDeals } from '@/modules/wms/calc/upsale-service';
 import {
   dealSharesOf,
@@ -331,6 +333,8 @@ export default async function BatchPricingPage({ params }: { params: Promise<{ i
       },
     ]),
   );
+  // The AI's own discount moved the deal's price, so the figure this page expects moved with it: say so.
+  const aiDiscounts = dealPriceSight ? await concessionLines(groupDealIds) : new Map<string, never[]>();
   const discountedDeals = new Set(dealQuotes.filter((row) => Number(row.discount ?? 0) > 0).map((row) => row.id));
   // The two icons on every lot (0119). «📈 Oldingi narx» for every reader of
   // this page — past truck prices only, no tannarx, one shape for both sights;
@@ -1305,6 +1309,9 @@ export default async function BatchPricingPage({ params }: { params: Promise<{ i
               <p className="text-xs text-ink-500" data-testid="pricing-to-deal">
                 → {t('priceAlsoToDeal', { code: group.dealCode })}
               </p>
+            )}
+            {[...new Set(group.lots.map((lot) => ownDealOf(lot, group.clientId)))].map((dealId) =>
+              dealId ? <ConcessionLines key={dealId} lines={aiDiscounts.get(dealId)} sum /> : null,
             )}
             {(() => {
               if (!dealPriceSight) return null;

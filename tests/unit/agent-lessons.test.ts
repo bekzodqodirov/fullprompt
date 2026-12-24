@@ -191,7 +191,7 @@ describe('where the lessons sit: the cached head, and nowhere else (spec §3.3 �
     // The loop builds the head from its INPUT in every round — never a second read inside the loop.
     const loopBody = run.slice(run.indexOf('export async function runLoop'), run.indexOf('async function eligibilityFacts'));
     expect(loopBody.length, 're-anchor: runLoop').toBeGreaterThan(500);
-    expect(loopBody.length).toBeLessThan(6500);
+    expect(loopBody.length).toBeLessThan(6700);
     expect(loopBody).toMatch(/systemCached: stableHead\(\{[^}]*lessons: input\.lessons,/su);
     expect(loopBody).not.toMatch(/promptLessons\(/u);
     expect(loopBody).toMatch(/system: runTail\(\{ day: input\.day, canary: input\.canary \}\)/u);

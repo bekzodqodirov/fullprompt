@@ -93,6 +93,17 @@ const NAMED = {
     group: 'acts',
     performs: (f) => f.actionTypes.includes('calc_submit'),
   },
+  /**
+   * Stage 6. Both ship «So‘rab» = as before: the customer's balance waits for a press, a discount is a card with
+   * buttons. Opened, the balance goes only as `balanceMayGoAlone` lets it, and a discount only out of the markup.
+   */
+  tell_balance: { positions: CHOICES, default: 'sorab', group: 'money', performs: (f) => ranTool(f, 'own_balance') },
+  give_discount: {
+    positions: CHOICES,
+    default: 'sorab',
+    group: 'money',
+    performs: (f) => f.tools.some((t) => t.name === 'concede' && t.ok && t.estimate),
+  },
 } as const satisfies Record<string, OpenRight>;
 
 /** The rights he may change today. `talk` is the reply that performs none of the others. */
@@ -118,7 +129,6 @@ export const LOCKED_RIGHTS = {
   big_cargo_signal: { position: 'ozi', group: 'acts', lock: 'fixed' },
   complaint_reply: { position: 'sorab', group: 'person', lock: 'later' },
   relay_person_figure: { position: 'sorab', group: 'person', lock: 'fixed' },
-  tell_balance: { position: 'sorab', group: 'money', lock: 'later' },
   tell_avia_address: { position: 'odam', group: 'facts', lock: 'fixed' },
   tell_other_city_price: { position: 'odam', group: 'money', lock: 'fixed' },
   tell_rail_price: { position: 'odam', group: 'money', lock: 'fixed' },
@@ -126,7 +136,6 @@ export const LOCKED_RIGHTS = {
   tell_west_price: { position: 'sorab', group: 'money', lock: 'later' },
   /** Never the AI's own words: a colleague types it and stage 3a carries it letter for letter (`relay_answer`). */
   tell_card_number: { position: 'odam', group: 'money', lock: 'fixed' },
-  give_discount: { position: 'odam', group: 'money', lock: 'later' },
   first_message: { position: 'odam', group: 'acts', lock: 'later' },
 } as const satisfies Record<string, LockedRight>;
 

@@ -449,9 +449,10 @@ export type AgentOp = (typeof AGENT_OPS)[number];
  *   nm — «Menga tegishli emas» (a case) · sc — «📞 O'zim bog'lanaman», the customer's own seller (a case) ·
  *   cx — close a complaint (a case) · gb — «🤖 AI davom etsin» · ex — «🙋 Yana 24 soat» (a take-over) ·
  *   ak — «👍 Tekshirdim» (a signal).
- * Taken by later stages, never to be reused: `kt kw kr ky kn` (5), `da db dn dw` (6), `fd` (8).
+ * `da` / `db` / `dn`: a discount asked for (stage 6) — the first percent, the second, «Yo'q»; the id is the case's.
+ * Taken by later stages, never to be reused: `kt kw kr ky kn` (5), `dw` (6), `fd` (8).
  */
-export const INBOX_OPS = ['nm', 'gb', 'ex', 'sc', 'cx', 'ak'] as const;
+export const INBOX_OPS = ['nm', 'gb', 'ex', 'sc', 'cx', 'ak', 'da', 'db', 'dn'] as const;
 export type InboxOp = (typeof INBOX_OPS)[number];
 
 /**
@@ -1116,7 +1117,20 @@ function agentButtons(type: string, payload: Record<string, unknown>): BotButton
         last,
       ];
     }
+    // Stage 6: a discount asked for — `da` / `db` the first and the second percent of the case, `dn` «Yo'q».
+    const raw = (payload.discount as { pcts?: unknown } | null | undefined)?.pcts;
+    const pcts = Array.isArray(raw) ? raw.filter((p): p is number => typeof p === 'number').slice(0, 2) : [];
+    const discount =
+      pcts.length === 0
+        ? []
+        : [
+            [
+              ...pcts.map((p, i) => ({ text: `${p} %`, callback_data: `aq:${i === 0 ? 'da' : 'db'}:${caseId}` })),
+              { text: '✖ Yo‘q', callback_data: `aq:dn:${caseId}` },
+            ],
+          ];
     return [
+      ...discount,
       [
         { text: '✍️ Javob yozish', callback_data: `ag:i:${caseId}` },
         { text: '🙋 Suhbat meniki', callback_data: `ag:m:${caseId}` },

@@ -31,10 +31,12 @@ import { nextWorkMoment } from './work-clock';
  * a complaint worded another way, and the label of the REPLY is known only after the question has already gone).
  */
 export const ROUTE_LABELS = ['customs', 'logistics', 'money', 'warehouse', 'card_number', 'complaint', 'other'] as const;
-export type RouteLabel = (typeof ROUTE_LABELS)[number];
+/** Never offered to the model as a label: only its own tool (`payment_claim`, `debt_request`) opens a case under one. */
+export const TOOL_LABELS = ['payment_claims', 'debt_request'] as const;
+export type RouteLabel = (typeof ROUTE_LABELS)[number] | (typeof TOOL_LABELS)[number];
 
 export function topicOfLabel(raw: unknown): AgentTopic {
-  return ROUTE_LABELS.includes(raw as RouteLabel) && raw !== 'other' && raw !== 'complaint'
+  return ([...ROUTE_LABELS, ...TOOL_LABELS] as unknown[]).includes(raw) && raw !== 'other' && raw !== 'complaint'
     ? (raw as Exclude<RouteLabel, 'other' | 'complaint'>)
     : 'supervisor';
 }
@@ -89,6 +91,8 @@ const PAYMENT_NAMED =
  * they are ever asked (the plan's §4.1 reads the two alike; its own §7 asks the cashiers).
  */
 export function asksPrice(topic: AgentTopic, question: string): boolean {
+  // A cheque and a request for credit name a sum by nature, and neither asks what anything costs.
+  if (topic === 'payment_claims' || topic === 'debt_request') return false;
   if (topic !== 'money' && topic !== 'card_number') return namesMoney(question);
   return PRICE_ASKED.test(question) || (namesMoney(question) && !PAYMENT_NAMED.test(question));
 }
@@ -221,8 +225,9 @@ export function routePlan(f: RouteFacts): RoutePlan {
   }
   // 3. A price question is the head's: it never lands on a colleague by a label.
   const topic: AgentTopic = asksPrice(f.topic, f.question) ? 'supervisor' : f.topic;
-  // 4. A colleague's own customer, and what would go to the head or the cashier: his seller first.
-  if (f.colleague && (topic === 'supervisor' || topic === 'money')) {
+  // 4. A colleague's own customer, and what would go to the head or the cashier: his seller first — his 8 b, a request
+  //    to pay later among them. A payment CLAIM is not: only the ledger answers it, so it is the accountant's.
+  if (f.colleague && (topic === 'supervisor' || topic === 'money' || topic === 'debt_request')) {
     if (f.pair.includes(f.colleague.userId)) return toPair('supervisor');
     const holds = (f.holding.get(topic) ?? []).some((p) => p.userId === f.colleague!.userId);
     if (!f.colleague.reachable || (!holds && f.colleague.openRoutes >= f.cap)) return toPair(topic, true);
@@ -307,6 +312,7 @@ export async function peopleOf(
 export async function topicPeople(topic: AgentTopic, readyAt?: ReadonlySet<string>): Promise<RoutePerson[]> {
   const own = await designatedRows(topic, db);
   if (own.length > 0) return peopleOf(own, readyAt);
+  if (topic === 'payment_claims') return peopleOf(await designatedRows('money', db), readyAt);
   const told = await designation(topic);
   // The pair's and the alarm's answers are «nobody is designated» here: the plan sends those to the pair itself.
   return told.source === 'rota' ? peopleOf(told.userIds.map((userId) => ({ userId, rank: 1 }))) : [];

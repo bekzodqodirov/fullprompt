@@ -71,6 +71,9 @@ export const AGENT_TOPICS = {
   callback: { label: 'topic.callback', hint: 'topicHint.callback', route: 'one', mode: 'handover', proof: 'phone' },
   pickup: { label: 'topic.pickup', hint: 'topicHint.pickup', route: 'one', mode: 'handover', proof: 'phone' },
   buying: { label: 'topic.buying', hint: 'topicHint.buying', route: 'one', mode: 'handover', proof: 'phone' },
+  // Stage 6: a cheque or «I have paid» (nobody picked: whoever answers for money), and «let me take it on credit».
+  payment_claims: { label: 'topic.payment_claims', hint: 'topicHint.payment_claims', route: 'all', mode: 'rewrite', proof: 'cargo' },
+  debt_request: { label: 'topic.debt_request', hint: 'topicHint.debt_request', route: 'all', mode: 'rewrite', proof: 'cargo' },
   // Stage 7 (P3, P4): who holds the phone and the SIM of the AI's number, and of the reserve. They are TOLD things.
   seat_phone: { label: 'topic.seat_phone', hint: 'topicHint.seat_phone', route: 'signal', mode: null, proof: 'none' },
   reserve_phone: { label: 'topic.reserve_phone', hint: 'topicHint.reserve_phone', route: 'signal', mode: null, proof: 'none' },
@@ -126,7 +129,7 @@ export async function designatedRows(topic: AgentTopic, handle: Db | Tx): Promis
 }
 
 /** Where `designated()` found its people — the screen says it beside the names (J18). */
-export type DesignationSource = 'own' | 'rota' | 'supervisor' | 'alarm';
+export type DesignationSource = 'own' | 'rota' | 'money' | 'supervisor' | 'alarm';
 
 export interface Designation {
   userIds: string[];
@@ -150,6 +153,10 @@ export async function designation(topic: AgentTopic): Promise<Designation> {
         const { vedRotaPool } = await import('../calc/service');
         const pool = await whoCanLogIn(await vedRotaPool(), null);
         if (pool.length > 0) return { userIds: pool, source: 'rota' };
+      }
+      if (topic === 'payment_claims') {
+        const money = await designatedRows('money', db);
+        if (money.length > 0) return { userIds: money.map((r) => r.userId), source: 'money' };
       }
       if (topic !== 'supervisor') {
         const pair = await designatedRows('supervisor', db);

@@ -307,8 +307,29 @@ function cardIsTheChats(row: Pick<AnchorRow, 'entity_type' | 'entity_id'>, chain
  */
 async function keptPriceOf(chat: { managerUserId: string; peerId: bigint }, requestId: string, now: Date): Promise<number | null> {
   const { quoteExpired, standingCustomerQuote } = await import('./quotes');
+  const conceded = await concededPriceOf(chat, requestId);
+  if (conceded !== null) return conceded;
   const quote = await standingCustomerQuote(chat, [requestId]);
   return quote && quote.kind === 'calc' && quote.status === 'honoured' && !quoteExpired(quote, now) ? quote.toldUsd : null;
+}
+
+/**
+ * The price a concession out of the markup left on this calculation (stage 6 P1), or null. The lowered figure is the
+ * customer's from the moment the row stands — the reply that says it, its re-price at the send step and every later
+ * question read it here. A person's concession is his 💵, which outranks this chain before a figure is looked up.
+ */
+async function concededPriceOf(chat: { managerUserId: string; peerId: bigint }, requestId: string): Promise<number | null> {
+  const { agentMoneyReady } = await import('./config');
+  if (!(await agentMoneyReady())) return null;
+  const rows = (await db.execute(sql`
+    SELECT c.new_total_usd::text AS total
+      FROM agent_concessions c JOIN agent_quotes q ON q.id = c.quote_id
+     WHERE c.manager_user_id = ${chat.managerUserId}::uuid AND c.peer_id = ${chat.peerId}
+       AND c.status = 'given' AND c.via = 'markup' AND q.request_id = ${requestId}::uuid
+     ORDER BY c.decided_at DESC NULLS LAST LIMIT 1
+  `)) as unknown as { total: string }[];
+  const row = [...rows][0];
+  return row ? Number(row.total) : null;
 }
 
 /** One chain priced, or its refusal. */
@@ -420,6 +441,17 @@ export async function newestReleasedOfferOn(anchor: { versionId: string } | { re
  */
 async function personOfferOn(anchor: { versionId: string } | { requestId: string }): Promise<boolean> {
   return (await newestReleasedOfferOn(anchor))?.ai === false;
+}
+
+/** A person's own price stands on this calculation — on its current seal, or on its «Готово» answer. */
+export async function personPriceOnRequest(requestId: string): Promise<boolean> {
+  const rows = (await db.execute(sql`
+    SELECT v.id::text AS id FROM calc_requests r
+      JOIN calc_versions v ON v.request_id = r.id AND v.version_no = r.current_version_no
+     WHERE r.id = ${requestId}::uuid
+  `)) as unknown as { id: string }[];
+  const versionId = [...rows][0]?.id;
+  return personOfferOn(versionId ? { versionId } : { requestId });
 }
 
 /** Did the chain's submitting reply say the job was priced from our China warehouses (the link draft's own action)? */
@@ -545,6 +577,27 @@ export async function calcPriceFor(input: { managerUserId: string; peerId: bigin
   }
   if (prices.length === 0) return { ok: false, reason: firstRefusal ?? 'not_standing' };
   return { ok: true, prices, cardLine: lines.join('\n'), fromOurWarehouse: ours, destinationTaken: taken, goods };
+}
+
+/**
+ * What a concession is computed from (stage 6 P1): the standing price of ONE calculation with the VED's own figure
+ * under it. Server arithmetic only — `baseCents` never reaches a tool's words, a card or a log. It is `calcPriceFor`'s
+ * own chain, so a discounted seal, a person's offer or his 💵 refuses here in the same words.
+ */
+export async function concessionBaseFor(input: {
+  managerUserId: string;
+  peerId: bigint;
+  requestId: string;
+  now?: Date;
+}): Promise<{ ok: true; mark: CalcPriceMark; baseCents: bigint; rule: MarkupRule } | { ok: false; reason: CalcPriceRefusal }> {
+  const rule = await readMarkupRule();
+  if (rule === null) return { ok: false, reason: 'markup_unreadable' };
+  const chain = (await chatCalcChains(input.managerUserId, input.peerId)).find((c) => c.memberIds.includes(input.requestId));
+  if (!chain) return { ok: false, reason: 'not_linked' };
+  const identity = await chatIdentity(input.managerUserId, input.peerId);
+  const validDays = Number((await getSetting('quote_valid_days')) ?? 30) || 30;
+  const priced = await priceChain(input, chain, rule, identity, input.now ?? new Date(), validDays);
+  return priced.ok ? { ok: true, mark: priced.mark, baseCents: priced.baseCents, rule } : priced;
 }
 
 /**
@@ -766,4 +819,17 @@ export async function calcMarkupView(): Promise<CalcMarkupView> {
          AND p.request_id IN (SELECT request_id FROM agent_calc_links)`),
     aiVedLimit: Number.isFinite(limit) && limit > 0 ? limit : null,
   };
+}
+
+/** The VED's own figure of the calculation the price was told on, in dollars; null = the price has none (the tariff table). */
+export async function vedFloorOf(requestId: string | null): Promise<number | null> {
+  if (!requestId) return null;
+  const rows = (await db.execute(sql`
+    SELECT coalesce(v.total_usd, CASE WHEN r.answer_currency = 'USD' THEN r.answer_amount END)::text AS floor
+      FROM calc_requests r
+      LEFT JOIN calc_versions v ON v.request_id = r.id AND v.version_no = r.current_version_no
+     WHERE r.id = ${requestId}::uuid
+  `)) as unknown as { floor: string | null }[];
+  const floor = [...rows][0]?.floor ?? null;
+  return floor === null ? null : Number(floor);
 }

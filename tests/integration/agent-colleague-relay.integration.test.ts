@@ -110,6 +110,17 @@ describe('«pulim tushdimi?» — the money question', () => {
     expect(heard().join('\n')).not.toMatch(/300/);
   }, 120_000);
 
+  it('the cashier says it has NOT come and the reply says it has: the customer does not hear it by itself', async () => {
+    await begin('10:00');
+    await s.customer(T('10:00'), `Pulim tushdimi ${s.tag}?`, asks('Mijozning to‘lovi tushdimi?', 'money'));
+    await s.passes(T('10:02'));
+    const c = await only();
+    await s.answersCase(c.id, 'Yo‘q, hali tushmagan', who(till1), T('10:04'), says(`Ha, to‘lovingiz tushdi ${s.tag}.`));
+    await s.passes(T('10:30'));
+    expect(heard().join('\n')).not.toContain('to‘lovingiz tushdi');
+    expect((await s.verdict((await s.live())!.id))?.reasons).toContain('payment_unbacked');
+  }, 120_000);
+
   it('nobody answers for fifteen working minutes: the head AND the deputy get it, once, and a cashier may still answer', async () => {
     await begin('10:00');
     await s.customer(T('10:00'), `Pulim tushdimi ${s.tag}?`, asks('Mijozning to‘lovi tushdimi?', 'money'));

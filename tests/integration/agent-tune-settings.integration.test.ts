@@ -41,7 +41,7 @@ import { kimgaPanel } from '@/modules/wms/agent/signal-page';
 
 const SUFFIX = String(Date.now()).slice(-6);
 const KEYS = ['agent_escalate_minutes', 'agent_work_hours', 'agent_work_days', 'agent_turn_max_parts', 'agent_holding_on',
-  'agent_quote_card', 'agent_quote_valid_days', 'agent_quote_pdf', 'agent_low_quote_keep_usd'] as const;
+  'agent_quote_card', 'agent_quote_valid_days', 'agent_quote_pdf', 'agent_low_quote_keep_usd', 'agent_discount_buttons'] as const;
 
 const ids = { holder: '', boss: '', plain: '' };
 let superRoleId = '';
