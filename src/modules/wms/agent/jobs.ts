@@ -922,6 +922,8 @@ export async function agentSweep(
   try {
     const { settleLostActs } = await import('./acts');
     await settleLostActs(now);
+    const { showMachineOpens } = await import('./code-alone');
+    await showMachineOpens(now);
   } catch (err) {
     logger.error({ err }, '[agent] acts net failed');
   }

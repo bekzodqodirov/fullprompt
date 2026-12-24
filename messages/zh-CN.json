@@ -7592,6 +7592,7 @@
     "huquqTickOff": "因为“自动发送”中未勾选，目前会先询问您",
     "huquqBy": "{name}，{at}",
     "huquqSave": "保存",
+    "huquqLater": "{holat}（稍后开放）",
     "huquqMore": "共 {total} 条，显示最近 {shown} 条",
     "huquqOpened": "已保存，并已在“自动发送”中同时开启。",
     "huquqOpenedHeld": "已保存，并已在“自动发送”中开启；同一勾选项下的另一操作仍保持“先询问”。",

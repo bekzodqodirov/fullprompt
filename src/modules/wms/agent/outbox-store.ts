@@ -307,6 +307,7 @@ async function chatFacts(row: AgentOutboxRow, now: Date): Promise<ChatFactsRow> 
       coalesce(d.policy ->> 'system' = 'closing', false) AS closing,
       coalesce(d.policy ->> 'line' IN ('complaint', 'handover'), false) AS news,
       -- block_ref is SQL-only (0159): read through the row's own json, so one migration behind it is simply absent.
+      -- Only a part that QUOTES a fact can lose one: a read-back and the code's question carry other references.
       coalesce((
         SELECT NOT EXISTS (
           SELECT 1 FROM kb_facts k
@@ -314,7 +315,7 @@ async function chatFacts(row: AgentOutboxRow, now: Date): Promise<ChatFactsRow> 
              AND k.retired_at IS NULL AND (k.approved_at IS NOT NULL OR k.source IN ('seed', 'site'))
              AND md5(k.answer) = to_jsonb(me) -> 'block_ref' ->> 'md5')
           FROM agent_outbox me
-         WHERE me.id = ${row.id}::uuid AND jsonb_typeof(to_jsonb(me) -> 'block_ref') = 'object'), false) AS fact_gone,
+         WHERE me.id = ${row.id}::uuid AND jsonb_typeof(to_jsonb(me) -> 'block_ref' -> 'factId') = 'string'), false) AS fact_gone,
       CASE WHEN jsonb_typeof(d.policy -> 'caseRelay' -> 'caseId') = 'string'
            THEN d.policy -> 'caseRelay' ->> 'caseId' END AS case_relay,
       coalesce((d.policy -> 'caseRelay' -> 'week') = 'true'::jsonb, false) AS case_week,

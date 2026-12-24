@@ -7592,6 +7592,7 @@
     "huquqTickOff": "Asks now because it is not ticked under “Sends by itself”",
     "huquqBy": "{name}, {at}",
     "huquqSave": "Save",
+    "huquqLater": "{holat} — opens later",
     "huquqMore": "Showing the latest {shown} of {total}",
     "huquqOpened": "Saved. It was also switched on under “Sends by itself”.",
     "huquqOpenedHeld": "Saved. It was also switched on under “Sends by itself”; the other action under the same tick was kept on “Asks first”.",

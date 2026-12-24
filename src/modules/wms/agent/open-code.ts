@@ -27,8 +27,8 @@ import { joinParts, type TurnPart } from './turn';
 /**
  * «Kod ochish» (stage 1c, P6): the customer says he is shipping, the AI ASKS — the act stands `asked`, its case card
  * goes to the seat's speakers — and a person's one tap opens the client's code (`winLead`, the door every won lead goes
- * through) and sends the customer the code, how to mark the boxes, the warehouse's address and the bot's link. The
- * machine never opens a code by itself (positions `sorab` and `odam` alone), and no word of the code or the address is
+ * through) and sends the customer the code, how to mark the boxes, the warehouse's address and the bot's link. Under
+ * `nazoratda` (code-alone.ts, stage 5 P1; not selectable yet) the customer's own «Ha» stands for the tap. No word of the code or the address is
  * ever the model's: it names two of the customer's own lines, and `closing.ts` writes the rest from the knowledge base.
  */
 
@@ -169,8 +169,8 @@ async function open(chat: ActChat, actId: string, args: OpenCodeArgs, choice: Ac
     if (err instanceof CrmError) return { ok: false, refusal: err.code };
     throw err;
   }
-  const { recordOpen } = await import('./code-opens');
-  const openId = await recordOpen(chat, actId, won, { openedBy: 'tap' });
+  const { openedHow, recordOpen } = await import('./code-opens');
+  const openId = await recordOpen(chat, actId, won, await openedHow(actId));
   await expectCargoOf(openId, won, chat, args);
   const { draftId, refusal } = await sendClosing(chat, actId, args, won, new Date());
   const result: OpenCodeResult = {
@@ -316,7 +316,10 @@ export async function writeSystemTurn(
 
 export type AskOpenCode =
   | { ok: true; caseId: string; created: boolean }
+  /** The customer himself is asked (`nazoratda`, code-alone.ts): the turn carries the code's own question. */
+  | { ok: true; ask: { actId: string } }
   | { ok: false; refusal: string };
+type CaseOpened = Exclude<AskOpenCode, { ask: unknown }>;
 
 /**
  * The model's `open_code`, its two lines already resolved: the act, then the case whose card carries the button. One
@@ -324,7 +327,7 @@ export type AskOpenCode =
  */
 export async function askToOpenCode(chat: ActChat, args: OpenCodeArgs): Promise<AskOpenCode> {
   const [waiting] = await db
-    .select({ id: agentActs.id, caseId: agentActs.caseId })
+    .select({ id: agentActs.id, caseId: agentActs.caseId, input: agentActs.input })
     .from(agentActs)
     .where(
       and(
@@ -336,7 +339,9 @@ export async function askToOpenCode(chat: ActChat, args: OpenCodeArgs): Promise<
     )
     .limit(1);
   if (waiting?.caseId) return { ok: true, caseId: waiting.caseId, created: false };
-  if (waiting) return caseOfAct(chat, waiting.id);
+  const { askCustomer, confirmOf } = await import('./code-alone');
+  // One that waits for the customer's «Ha» is asked of him again below, on what this run read.
+  if (waiting && !confirmOf(waiting.input)) return caseOfAct(chat, waiting.id);
   // «✖ Yo'q» stands for a day: the customer's next «ha, yuboraman» is not a second card for the same answer.
   const [refused] = await db
     .select({ id: agentActs.id })
@@ -352,14 +357,18 @@ export async function askToOpenCode(chat: ActChat, args: OpenCodeArgs): Promise<
     )
     .limit(1);
   if (refused) return { ok: false, refusal: 'refused' };
-  const { performAct } = await import('./acts');
+  const alone = await askCustomer(chat, args);
+  if (alone) return { ok: true, ask: alone };
+  const { cancelAskedActs, performAct } = await import('./acts');
+  // A question that never reached him must not answer for the card.
+  if (waiting) await cancelAskedActs(db, { actId: waiting.id }, 'asked_again');
   const act = await performAct('open_code', chat, args);
   if (!act.ok) return { ok: false, refusal: act.error ?? act.refusal };
   return caseOfAct(chat, act.actId);
 }
 
 /** The act's case, opened under the act's own key — a run that died between the two finds it on the next call. */
-async function caseOfAct(chat: ActChat, actId: string): Promise<AskOpenCode> {
+export async function caseOfAct(chat: ActChat, actId: string): Promise<CaseOpened> {
   const [lead] = chat.leadId ? await db.select({ name: leads.name }).from(leads).where(eq(leads.id, chat.leadId)) : [];
   const opened = await openCase({
     managerUserId: chat.managerUserId,

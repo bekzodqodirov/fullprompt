@@ -11,6 +11,7 @@ import { AutoConfigError, readAutoConfig, setAutoCategories } from './auto-send'
 import { mayRunAgent, readAgentConfig } from './config';
 import { GuardSettingError, setGuardSettings } from './guard-settings';
 import { setRight } from './rights';
+import { restartCodeWatch } from './signal-settings';
 import { markShadow, SHADOW_MARKS } from './shadow';
 import { markUse } from './uses';
 import type { AgentActionResult } from './web-actions';
@@ -75,6 +76,8 @@ export async function agentRightAction(key: string, position: string): Promise<A
         await setAutoCategories(actor, [...categories, tick], ctx);
       },
     });
+    // The watched weeks count from the day codes start opening by themselves (stage 5 P1).
+    if (key === 'open_code' && position === 'nazoratda') await restartCodeWatch(actor, ctx);
     if (out.opened) return { ok: true, message: out.heldSiblings.length > 0 ? 'right_opened_held' : 'right_opened' };
     return { ok: true };
   });

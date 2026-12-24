@@ -27,6 +27,12 @@ async function proofFor(chat: Pick<ActChat, 'managerUserId' | 'peerId'>, clientI
   return proof === 'phone' || proof === 'cabinet' ? proof : 'none';
 }
 
+/** Whose hand opened it: the customer's own «Ha» on the act (stage 5 P1) — or a person's tap. */
+export async function openedHow(actId: string): Promise<{ openedBy: 'machine' | 'tap'; yesTgMessageId: bigint | null }> {
+  const [row] = await db.select({ yes: sql<string | null>`${agentActs.input} #>> '{confirm,yes}'` }).from(agentActs).where(eq(agentActs.id, actId));
+  return row?.yes ? { openedBy: 'machine', yesTgMessageId: BigInt(row.yes) } : { openedBy: 'tap', yesTgMessageId: null };
+}
+
 /**
  * Written right after the win, on its own statement: the code is open whatever happens here, so a failure is logged and
  * never undoes it. `ON CONFLICT DO NOTHING` — a second execution of the act, or the lost-act sweep, finds the first row.
@@ -70,7 +76,7 @@ export async function recordLostOpen(act: Pick<ActRow, 'id' | 'managerUserId' | 
   if (!client || client.createdAt.getTime() < act.createdAt.getTime()) return;
   const lead = (act.input as { chat?: { leadId?: unknown } }).chat?.leadId;
   const chat = { managerUserId: act.managerUserId, peerId: act.peerId, leadId: typeof lead === 'string' ? lead : null };
-  await recordOpen(chat, act.id, { ...won, minted: true }, { openedBy: 'tap' });
+  await recordOpen(chat, act.id, { ...won, minted: true }, await openedHow(act.id));
 }
 
 export async function codeOpenById(id: string): Promise<CodeOpenRow | null> {

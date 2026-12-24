@@ -7592,6 +7592,7 @@
     "huquqTickOff": "«O‘zi yuborish» ro‘yxatida belgilanmagani uchun hozir sizdan so‘raydi",
     "huquqBy": "{name}, {at}",
     "huquqSave": "Saqlash",
+    "huquqLater": "{holat} — keyinroq ochiladi",
     "huquqMore": "{total} tadan oxirgi {shown} tasi ko‘rsatilgan",
     "huquqOpened": "Saqlandi. Bu ish «O‘zi yuborish» ro‘yxatida ham yoqildi.",
     "huquqOpenedHeld": "Saqlandi. Bu ish «O‘zi yuborish» ro‘yxatida ham yoqildi; o‘sha belgiga qaraydigan boshqa ish «So‘rab» holatida qoldirildi.",
