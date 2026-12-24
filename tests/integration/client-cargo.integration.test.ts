@@ -100,7 +100,10 @@ beforeAll(async () => {
   }
   whFrom = await ensureWarehouse(WH_FROM, 'CN');
   whTo = await ensureWarehouse(WH_TO, 'UZ');
-  actorId = (await db.select().from(users).limit(1))[0]!.id;
+  // The seeded super_admin BY PHONE, never «the first row of users»: this client is left
+  // in the book with this person as its seller, and an unordered read can hand back
+  // another file's leftover person with no role — whom the client form cannot offer.
+  actorId = (await db.select().from(users).where(eq(users.phone, '+998900000001')).limit(1))[0]!.id;
   costTypeId = (await db.select().from(costTypes).limit(1))[0]!.id;
 
   const suffix = String(Date.now()).slice(-6);
