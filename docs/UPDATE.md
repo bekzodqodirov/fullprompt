@@ -373,6 +373,21 @@ Bu raundda migratsiya bor: **0136** — deploydan keyin son **137** bo‘ladi
 5. Sinov: CRM’da bitta lidni mavjud mijoz kodiga «Yutildi» qiling — «bu kodda lid
    bor» demasligi va yangi bitim ochishi kerak.
 
+## AI sotuvchi savdoni yopadi (2026-12-24, 0166) — tekshiruv tartibi
+
+Migratsiya **0166**. **tg-listen albatta qayta qurilsin.**
+
+1. Yuqoridagi 1-4-qadamlar (zaxira, `git pull`, qurish, sanash), keyin:
+   `docker compose --profile telegram --profile https up -d --build`
+2. Bazadagi son repodagi migratsiyalar soniga teng bo‘lsin:
+   `ls src/modules/platform/db/migrations/*.sql | wc -l` va
+   `docker compose exec -T postgres psql -U gsr -d gsr -tAc 'select count(*) from drizzle.__drizzle_migrations'`.
+3. «Suhbatlar → AI sotuvchi» da «Mijozga kod ochish» ni ko‘rib chiqing (yuksiz kun, «Kutilayotgan yuk»).
+4. Boshqa raqamdan AI raqamiga yuk yuborishingizni yozing va kodni kartadagi tugma bilan oching. Shu kartada
+   «✖ Bekor qilish va mijozga aytish» ni bosing: raqamga «undan foydalanmang» degan xabar kelsin, mijoz kartasi o‘chsin.
+
+**O‘chirish:** «Yuksiz kunlar» ni 0 qiling, «Kutilayotgan yuk» belgisini oling. Kod ochish «Huquqlar» da qoladi.
+
 ## AI sotuvchi hamkasblardan so‘raydi (2026-12-23, 0165) — tekshiruv tartibi
 
 Migratsiya **0165**. **tg-listen albatta qayta qurilsin.** Bot ham yangilanadi (`aq:` tugmalari, `/aiquti`).

@@ -193,7 +193,7 @@ New topics (code registry, no migration, four i18n strings each): `big_customer`
 
 > **P5 as built (2026-12-23, with stage 9; DECISIONS #2002-#2003).** `staff/seat-mode.ts`, `staff/handover.ts`,
 > `agent/big-customer.ts`, page `/suhbatlar/ai/egalik`. The names are `seatCounting` / `seatLeftOut` / `kpiPayableTo` /
-> `seatExcludedSql`. `agent_won_ownership` is minted here, not by 1c. The rest of stage 5 is open.
+> `seatExcludedSql`. `agent_won_ownership` is minted here, not by 1c. The rest of stage 5: §5.12.
 
 | Package | Where (as read / ⟨planned⟩) | Change |
 |---|---|---|
@@ -249,6 +249,22 @@ Ledger + 1. tg-listen: rebuilt only if P1 touched what it executes (the question
 9. **Ikki haftalik «har kod shu daqiqada» qachondan sanalsin?** a) ⭐ siz «Nazoratda»ni yoqgan kundan · b) birinchi koddan.
 
 ---
+
+## 5.12 P1-P4 and P6 as built (2026-12-24; DECISIONS #2050-#2062) — overrides the part above where they differ
+
+Files: `code-proof.ts` (pure), `code-alone.ts` (the question, the «Ha», the shown card), `code-opens.ts` (the register's one
+writer), `code-press.ts` (`aq:kt kw kr ky kn`), `code-cancel.ts`, `code-arrival.ts`, `code-idle.ts`; `standsFor` in
+`platform/notifications/seat-mail.ts` (the plan's `actsForSeat`).
+
+- **`nazoratda` is shown and refused** (`ActSpec.later`). To open it: move it to `positions` in `ACTS.open_code`, change
+  `codeRulesHint` and `huquqLater`'s row in the four bundles. The page's action stamps `agent_code_watch_from` by itself.
+- **The day's limit is the setting `agent_code_per_day`**, not `limits.perDay`. Stopping is «So‘rab», never 0.
+- **After the watched weeks the card still comes, without a sound** — the plan's «evening list» only.
+- **The customer's «Ha» does not go through `JOB_AGENT_EVENT`**: `handleInbound` runs the act itself, before any model.
+- **No step-down on a cancelled code**: 3b's `step-down.ts` does not exist yet. The mistake is already written on the use's row.
+- **The chat does NOT stay filed under the retired client** (against §5.10): lines, calls, rule and identity go back to the lead.
+- **When stage 7's reserve number is merged**, `seatOf` (code-cancel), `sweepIdleCodes` and `standsFor` must take the seat the
+  row names, one of `seatUserIds()`, and not the current one alone.
 
 # PART 6 — «Savdolashadi, pulni eslatadi»
 
