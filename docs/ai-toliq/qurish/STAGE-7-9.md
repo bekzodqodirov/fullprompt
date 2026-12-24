@@ -231,7 +231,10 @@ Ledger = the journal's length (read it). **Rebuild tg-listen**: `outbox-store.ts
 - `agent_first_plans` already carries `kind` and `carrier`: P2 writes its own kinds there and needs no new table. The month index is per person, whatever the carrier.
 - The greeting goes through the broadcast (`insertBroadcastInTx`, `audience.greeting`), one per language, id derived from campaign + day + language.
 - «⏸ Bugun yozmasin» is `aq:fd`, on the 08:40 line to «rahbar»; the page is `/suhbatlar/ai/yozishi`.
-- Pause on blocks counts only people greeted before (#2045). Holiday campaigns (Navro'z, hayit) are not a second kind: `/admin/xabarlar`, by hand.
+- Pause on blocks counts only people greeted before (#2045). Holiday campaigns (Navro'z, hayit) are not a second kind: `/admin/xabarlar`, by hand,
+  with «Bu bayram tabrigi» ticked (`audience.greeting`: skips 🔕, carries the button).
+- His answers, 2026-12-24 «hammasi yulduz»: «yozmang» still leaves replies and his own cargo's messages; a seller's client is
+  greeted too; uz and ru only; every linked client, monthly; holidays from the bot only, each approved by itself.
 - OWED to P2 / the seat half: `agent_stop_first` through `initiativeAllowed()`, `agent_first_per_day`, `agent_first_window`, the pump's re-check for a seat greeting.
 
 ## B5. Doors and sight

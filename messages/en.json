@@ -5523,6 +5523,8 @@
     "uploading": "uploading…",
     "uploadFailed": "Not uploaded: {name}",
     "stickerNote": "A sticker cannot be sent from the system — Telegram does that only inside itself. Text, photos, video and files go.",
+    "greeting": "This is a holiday greeting (Navruz, Eid)",
+    "greetingHint": "Skips people who switched greetings off; the message carries a “🔕” button to stop them.",
     "send": "Send — {n} chats",
     "confirm": "Send the message to {n} chats? A sent message cannot be taken back.",
     "queued": "Queued: {n} chats. Progress below.",

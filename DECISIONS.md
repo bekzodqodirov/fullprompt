@@ -12206,4 +12206,16 @@ every blocker, which would have stopped the first run on old blocks).
 2046. **Limits, stated.** On the AI's number «yozmang» is read by the AI's own run, so while the AI is off it is not read;
 in the bot it is always read. A customer who chose English gets no greeting (two approved texts, uz and ru). A person's
 message from the CRM and `/admin/xabarlar`: a broadcast skips whoever said «yozmang»; a colleague's own hand-typed reply is
-never barred. Nothing here has met the real Telegram.
+never barred. Nothing here has met the real Telegram. **Navro'z and hayit** (his «hammasi yulduz», 2026-12-24: from the
+bot only, each approved by itself) are the office's own letters on `/admin/xabarlar` with «Bu bayram tabrigi» ticked: the
+press is the approval, whoever pressed 🔕 is left out, and the letter carries 🔕 (`audience.greeting`, the planner's flag).
+
+2061. **Only a block that QUOTES a knowledge-base fact can lose one: the read-back of a customer's file and the offer's
+PDF never left.** (Numbered past the open stage PRs, which hold #2041-#2060.) The send step's `fact_gone` asked «does this
+row's `block_ref` name a live fact» of every row that carries a reference. It was written for the warehouse address
+(1c, `{factId, md5}`); the «O‘qiganim» read-back (2a, `{readback}`) and the offer's PDF (stage 4, `{offerId,
+attachmentId}`) keep other references in the same column, so both were cancelled as «ombor manzili o‘zgardi» and the
+customer got neither. The question is asked of a reference that holds a `factId` now. An address whose fact was edited,
+retired or deleted is still stopped. Pinned in `agent-parts.integration.test.ts` through the outbox's own writers
+(`insertTurnRows`, `insertFileRow`), both red without the fix. Every older test wrote the row and none asked the send
+step's facts about it: a new kind of reference needs a test that reaches `sendFactsFor`.

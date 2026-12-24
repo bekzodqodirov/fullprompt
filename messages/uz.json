@@ -5523,6 +5523,8 @@
     "uploading": "yuklanmoqda…",
     "uploadFailed": "Yuklanmadi: {name}",
     "stickerNote": "Stiker tizimdan yuborilmaydi — Telegram buni faqat o‘z ichida qiladi. Matn, rasm, video va fayl boradi.",
+    "greeting": "Bu bayram tabrigi (Navro‘z, hayit)",
+    "greetingHint": "Tabriklarni o‘chirganlarga bormaydi, xabar tagida «🔕 Tabrik kerak emas» tugmasi bo‘ladi.",
     "send": "Yuborish — {n} ta chat",
     "confirm": "{n} ta chatga xabar yuborilsinmi? Yuborilgan xabarni qaytarib bo‘lmaydi.",
     "queued": "Navbatga qo‘yildi: {n} ta chat. Pastda jarayon ko‘rinadi.",

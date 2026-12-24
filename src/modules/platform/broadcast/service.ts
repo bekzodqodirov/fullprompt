@@ -49,7 +49,10 @@ export const audienceSchema = z.object({
    * J13). Optional, so an audience stored before it reads as «not asked».
    */
   noManager: z.boolean().optional(),
-  /** «Juma tabrigi» (stage 8 P3): the list was made by the greeting's planner, and the message carries «🔕». */
+  /**
+   * A greeting (stage 8 P3): Friday's, whose list its planner made, or a holiday's, ticked by the office on this
+   * screen. Whoever pressed «🔕» is left out, and the message carries the button.
+   */
   greeting: z.boolean().optional(),
 });
 export type Audience = z.infer<typeof audienceSchema>;
@@ -123,7 +126,7 @@ async function chatsOf(audience: Audience, only: 'reached' | 'stopped'): Promise
   }
   // Whoever said «yozmang» or blocked us is written to by nobody unasked (stage 8 P1); 🔕 is about the greetings alone.
   if (await contactStopsReady()) {
-    const stopped = stoppedSql(sql`ctl.telegram_chat_id`, 'any');
+    const stopped = stoppedSql(sql`ctl.telegram_chat_id`, audience.greeting ? 'greeting' : 'any');
     where.push(only === 'stopped' ? stopped : sql`NOT ${stopped}`);
   } else if (only === 'stopped') return [];
   const rows = await db.execute<{ chat_id: string; client_id: string; client_code: string; name: string }>(sql`

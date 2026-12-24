@@ -38,6 +38,7 @@ export function BroadcastComposer({
     });
   const [id, setId] = useState(() => crypto.randomUUID());
   const [body, setBody] = useState('');
+  const [greeting, setGreeting] = useState(false);
   const [files, setFiles] = useState<{ id: string; name: string }[]>([]);
   const [busy, setBusy] = useState(0);
   const [pending, setPending] = useState(false);
@@ -89,14 +90,17 @@ export function BroadcastComposer({
     try {
       // Narrowed to the ticked codes, the «no seller» fence stays (J13): a code linked to two chats reaches both, and
       // the one a seller answers must not be told the AI's number because the other was drawn.
-      const target: Audience =
+      const narrowed: Audience =
         off.size === 0
           ? audience
           : { sectors: [], cargoKinds: [], locales: [], codes: picked, ...(audience.noManager ? { noManager: true } : {}) };
+      // The language the list was drawn by is the language of the button under a greeting.
+      const target: Audience = greeting ? { ...narrowed, locales: audience.locales, greeting: true } : narrowed;
       const res = await sendBroadcastAction({ id, body, audience: target });
       if (res.ok) {
         setResult(t('queued', { n: res.total ?? count }));
         setBody('');
+        setGreeting(false);
         setFiles([]);
         setId(crypto.randomUUID());
         setOff(new Set());
@@ -175,6 +179,19 @@ export function BroadcastComposer({
         ))}
       </div>
       <p className="text-2xs text-ink-500">{t('stickerNote')}</p>
+      <label className="flex cursor-pointer items-start gap-2 py-1 text-sm">
+        <input
+          type="checkbox"
+          className="mt-1"
+          checked={greeting}
+          onChange={(event) => setGreeting(event.target.checked)}
+          data-testid="broadcast-greeting"
+        />
+        <span>
+          {t('greeting')}
+          <span className="block text-2xs text-ink-500">{t('greetingHint')}</span>
+        </span>
+      </label>
       <button
         type="button"
         className="btn-primary w-full"

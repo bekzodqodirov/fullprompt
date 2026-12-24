@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { randomUUID } from 'node:crypto';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { GrammyError, type Api } from 'grammy';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -31,7 +32,8 @@ import {
 } from '@/modules/platform/db/schema';
 import { enqueue } from '@/modules/platform/jobs/boss';
 import { runBroadcast } from '@/modules/platform/broadcast/send';
-import { audienceChats, audienceStopped } from '@/modules/platform/broadcast/service';
+import { audienceChats, audienceStopped, createBroadcast } from '@/modules/platform/broadcast/service';
+import { clientLabels } from '@/modules/platform/telegram/client-labels';
 import { greetingsStopped, liftStop, liveStops, stopPerson } from '@/modules/platform/clients/contact-stops';
 import { __forgetAgentFirstReady, __pretendAgentFirstBehind, __restoreAgentConfig, readAgentConfig } from '@/modules/wms/agent/config';
 import {
@@ -185,6 +187,29 @@ describe('whom we may not write to', () => {
     await stopPerson({ tgUserId: chat(2), scope: 'greetings', source: 'button', at: new Date() });
     expect((await audienceChats(audience)).map((c) => c.chatId)).toEqual([chat(2)]);
     expect(await audienceStopped(audience)).toBe(1);
+  });
+
+  it('a holiday greeting from the office’s screen leaves out 🔕 too, and says how to stop in each one’s language', async () => {
+    const codes = [1, 2, 3].map((n) => `FR${S}${n}`);
+    const audience = { sectors: [], cargoKinds: [], locales: [], codes, greeting: true };
+    await stopPerson({ tgUserId: chat(1), scope: 'greetings', source: 'button', at: new Date() });
+    const { id, total } = await createBroadcast({ id: randomUUID(), body: 'Navro‘z muborak!', audience }, { actorId: ownerId });
+    const told = new Map<string, unknown>();
+    const api = {
+      sendMessage: async (to: number, _text: string, other?: { reply_markup?: unknown }) => told.set(String(to), other?.reply_markup),
+    } as unknown as Api;
+    try {
+      expect(total).toBe(2);
+      await runBroadcast(id, api);
+      const button = (text: string) => ({ inline_keyboard: [[{ text, callback_data: 'nb:g' }]] });
+      expect([...told.keys()].sort()).toEqual([String(chat(2)), String(chat(3))].sort());
+      expect(told.get(String(chat(2)))).toEqual(button(clientLabels('ru').btnGreetingsOff));
+      expect(told.get(String(chat(3)))).toEqual(button(clientLabels('uz').btnGreetingsOff));
+      expect(clientLabels('ru').btnGreetingsOff).not.toBe(clientLabels('uz').btnGreetingsOff);
+    } finally {
+      await db.delete(broadcastRecipients).where(eq(broadcastRecipients.broadcastId, id));
+      await db.delete(broadcasts).where(eq(broadcasts.id, id));
+    }
   });
 });
 
