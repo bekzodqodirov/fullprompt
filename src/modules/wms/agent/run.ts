@@ -60,6 +60,7 @@ import { CARD_LEAD, FLIGHT_WORD, goesVerbatim } from './colleague';
 import type { AgentTopic } from './designations';
 import { namesForeignPlace } from './destination';
 import { speaksOfTheirs } from './routing';
+import { versionFor } from './versions';
 import {
   airMentionIn,
   extractNumbers,
@@ -711,6 +712,18 @@ async function turnPartsAllowed(): Promise<number> {
 }
 
 /**
+ * The company-wide settings a model's run speaks by, read ONCE, and the number of everything it knows (stage 9 P4,
+ * `versionFor`) — taken here, before the model is called, so the draft names what the model was handed and not what
+ * somebody saved while it was thinking.
+ */
+async function knownNow(taught: { config: AgentConfig; facts: KbHit[]; lessons: PromptLesson[]; priceArmed: boolean }) {
+  const voice = { persona: await readAgentPersonaName(), aviaDays: await aviaDays(), turnParts: await turnPartsAllowed() };
+  const { config, ...read } = taught;
+  const version = await versionFor({ ...voice, ...read, styleGuide: config.styleApprovedAt ? config.styleGuide : null });
+  return { ...voice, version };
+}
+
+/**
  * The messages the reply itself may take: one fewer when a VED price was read in this run and its PDF follows the reply
  * (stage 4, P3), so the customer still gets no more messages than the setting says. A setting of 1 stays 1 — the price
  * has to be said — and the paper comes after it.
@@ -917,8 +930,9 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     // A tayyor matn calls no model (stage 1a P3): its reply is the code's, its tokens zero, and every step below is the
     // one any reply takes. The model's run reads the persona's name once, like the lessons — and the flight's days
     // (stage 1a P7), which the head, the avia tool and the memory then all say alike.
-    const loop = system
-      ? systemLoop(ctx, system)
+    const knows = system ? null : await knownNow({ config, facts, lessons: taught.lessons, priceArmed: act.priceArmed });
+    const loop = system || !knows
+      ? systemLoop(ctx, system!)
       : await runLoop({
           ctx,
           config,
@@ -932,9 +946,9 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
           calcPricing,
           calcRequestId: null,
           lessons: taught.lessons,
-          persona: await readAgentPersonaName(),
-          aviaDays: await aviaDays(),
-          turnParts: await turnPartsAllowed(),
+          persona: knows.persona,
+          aviaDays: knows.aviaDays,
+          turnParts: knows.turnParts,
           ask,
           openCode: ask !== null && (await positionOf('open_code')) !== 'odam',
           waiting: await waitingReplyWords(ctx),
@@ -1051,6 +1065,7 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
       notes,
       noteCodes,
       lessonSet,
+      version: knows?.version ?? null,
       calcCardLine: calcCardLineOf(loop.outcomes),
       system,
       // The cases whose holding line rides this turn — pointed at the draft inside its own transaction (stage 1b P2).
@@ -3101,8 +3116,8 @@ export async function runOwnerTriggered(
     const taught = await promptLessons();
     const canary = `gsr-${randomBytes(4).toString('hex')}`;
     const act = { priceArmed: await priceActArmed() };
-    const persona = await readAgentPersonaName();
-    const loop = verbatim || !callModel ? verbatimLoop(ctx, input.caseAnswer!.text, await turnPartsAllowed()) : await runLoop({
+    const knows = await knownNow({ config, facts, lessons: taught.lessons, priceArmed: act.priceArmed });
+    const loop = verbatim || !callModel ? verbatimLoop(ctx, input.caseAnswer!.text, knows.turnParts) : await runLoop({
       ctx,
       config,
       facts,
@@ -3116,9 +3131,9 @@ export async function runOwnerTriggered(
       calcPricing: await calcPricingFor(ctx),
       calcRequestId: input.calcAnswer?.requestId ?? null,
       lessons: taught.lessons,
-      persona,
-      aviaDays: await aviaDays(),
-      turnParts: await turnPartsAllowed(),
+      persona: knows.persona,
+      aviaDays: knows.aviaDays,
+      turnParts: knows.turnParts,
       // An owner-started run asks nobody (stage 1b P2): it carries an answer, a lesson or a VED price of a person's —
       // its tools, its schema and its head are today's.
       ask: null,
@@ -3261,6 +3276,7 @@ export async function runOwnerTriggered(
       fromAnswer,
       fromLesson: lesson,
       lessonSet: taught.mark,
+      version: verbatim ? null : knows.version,
       calcAnswer,
       calcCardLine: calcCardLineOf(loop.outcomes),
       caseRelay: input.caseRelay ?? null,

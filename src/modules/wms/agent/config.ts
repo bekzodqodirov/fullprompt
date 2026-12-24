@@ -561,6 +561,38 @@ export function __pretendAgentMeasureBehind(): void {
   measureReady = false;
 }
 
+let versionsReady = false;
+let versionsBehind = false;
+
+/**
+ * Does 0166 exist — what the AI knew when it wrote (stage 9 P4)? Cached TRUE only, like the probes above. Behind: no
+ * draft is stamped, the page offers no version, and nothing else changes.
+ */
+export async function agentVersionsReady(): Promise<boolean> {
+  if (versionsBehind) return false;
+  if (versionsReady) return true;
+  try {
+    const rows = await db.execute<{ ok: boolean }>(sql`SELECT to_regclass('public.agent_versions') IS NOT NULL AS ok`);
+    versionsReady = [...rows][0]?.ok === true;
+    return versionsReady;
+  } catch (err) {
+    logger.warn({ err }, '[agent] 0166 not checked');
+    return false;
+  }
+}
+
+/** Tests: forget the cached answer (and any pretence below). */
+export function __forgetAgentVersionsReady(): void {
+  versionsReady = false;
+  versionsBehind = false;
+}
+
+/** Tests: a server one migration behind 0166. */
+export function __pretendAgentVersionsBehind(): void {
+  versionsBehind = true;
+  versionsReady = false;
+}
+
 /** Why the layer was disarmed — the person's press, the agent's «off», or a step-down (§18.3). */
 export type AutoDisarmReason =
   | 'manual'

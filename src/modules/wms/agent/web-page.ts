@@ -32,6 +32,7 @@ import { agentStats, type AgentStats } from './stats';
 import { readSendCaps } from './send-caps';
 import { OUTBOX_WAITING, outboxTurnRowsFor, promisedHour, turnReachedSql, turnStatusSql, wordsOnlySql, type OutboxTurnRow } from './outbox-parts';
 import { dayRunCounts, sendsToday } from './today';
+import { versionOfPolicy } from './versions';
 import type { ComposedAction } from './types';
 import { redraftable } from './lessons';
 import { digestTells, editHidesPrice, priceWordsFor } from './seat-cards';
@@ -60,6 +61,8 @@ export interface WebDraft {
   id: string;
   managerUserId: string;
   holderName: string;
+  /** What the AI knew when it wrote it (stage 9 P4, versions.ts) — null when no model did, or before 0166. */
+  version: number | null;
   status: string;
   kind: string;
   needsOwner: boolean;
@@ -233,6 +236,7 @@ function toWeb(
     id: d.id,
     managerUserId: d.managerUserId,
     holderName,
+    version: versionOfPolicy(d.policy),
     status: d.status,
     kind: d.kind,
     needsOwner: d.needsOwner,
@@ -760,6 +764,8 @@ export interface AutoSentRow {
   sentAt: Date | null;
   /** He said «👎 Xato edi» on it. */
   bad: boolean;
+  /** What the AI knew when it wrote it (versions.ts). */
+  version: number | null;
   /** Where the conversation is read. */
   chatHref: string | null;
 }
@@ -888,6 +894,7 @@ export async function autoPanel(viewer: WebViewer, ownerUserId: string | null, n
           delivery,
           sentAt: delivery === 'sent' ? (t?.lastSentAt ?? null) : null,
           bad: v.feedback === 'bad',
+          version: versionOfPolicy(d.policy),
           chatHref: chatHrefOf(d),
         },
       ];
