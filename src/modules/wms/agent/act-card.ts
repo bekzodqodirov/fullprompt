@@ -52,6 +52,7 @@ function headOf(a: OpenCodeFacts): string {
     case 'approved':
       return `⏳ Kod ochilyapti · ${who}`;
     case 'done':
+      if (a.open?.cancelled) return `↩️ Kod bekor qilindi: ${a.result?.clientCode ?? '—'} · ${who}`;
       return a.result?.minted === false
         ? `✅ ${a.result.clientCode} ga biriktirildi · ${who}`
         : `✅ Kod ochildi: ${a.result?.clientCode ?? '—'} · ${who}`;
@@ -75,6 +76,9 @@ export function openCodeCardText(c: OpenCodeCardInput): string {
     if (act.factGone) lines.push('⚠️ Ombor manzili bilimlar sahifasidan o‘chirilgan');
     lines.push('', 'Mijozga ketadi:', act.blocks.join('\n—\n'));
   }
+  if (act.open && !act.open.cancelled) {
+    lines.push('', 'Kod xato bo‘lsa, yuk yoki to‘lov kelguncha bekor qilish mumkin. Raqam baribir qayta ishlatilmaydi.');
+  }
   const tail = c.link ? `\n\n🔗 ${c.link}` : '';
   return clipText(lines.join('\n'), STAFF_TEXT_CAP - tail.length) + tail;
 }
@@ -85,6 +89,8 @@ const DUP_BUTTONS = 5;
 /** What the staff bot draws the buttons from (`staff-bot.ts`, type `AgentCase` with an `act`). */
 export function openCodeExtra(act: OpenCodeFacts): Record<string, unknown> {
   return {
+    // A code already open is taken back from its own card (stage 5): the row of the register, never the act.
+    codeOpen: act.open && !act.open.cancelled ? { id: act.open.id, kind: 'tap' } : null,
     act: {
       id: act.actId,
       dups: act.duplicates.slice(0, DUP_BUTTONS).map((d) => ({ tail: idTail(d.id), code: d.code })),
@@ -133,6 +139,13 @@ export async function pressOpenCode(
   const r = await decideAct(actor, actId, verdict, ctx, ACTS, choice);
   if (r.ok || r.refusal !== 'forbidden') await redrawActCard(actId);
   return wordsOf(r);
+}
+
+/** The same card, reached from the register's row — a cancel is pressed on that. */
+export async function redrawActCardOf(openId: string): Promise<void> {
+  const { codeOpenById } = await import('./code-opens');
+  const row = await codeOpenById(openId);
+  if (row?.actId) await redrawActCard(row.actId);
 }
 
 async function redrawActCard(actId: string): Promise<void> {

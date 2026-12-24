@@ -23,12 +23,16 @@ vi.mock('@/modules/platform/telegram/bot', async (original) => ({
 }));
 
 import { db } from '@/modules/platform/db/client';
-import { agentActionRights, agentActs, clients, deals, kbFacts, leads, leadStages, notifications, users } from '@/modules/platform/db/schema';
+import { agentActionRights, agentActs, agentCodeOpens, clients, clientTransactions, deals, dealStages, kbFacts, leads, leadStages, notifications, users } from '@/modules/platform/db/schema';
 import { buttonsFor } from '@/modules/platform/telegram/staff-bot';
 import { ACT_LOST_MS, settleLostActs } from '@/modules/wms/agent/acts';
 import { agentPress } from '@/modules/wms/agent/bot-door';
+import { cancelLine } from '@/modules/wms/agent/code-cancel';
+import { chatIdentity } from '@/modules/wms/agent/context';
 import { HOLDING_LINES } from '@/modules/wms/agent/holding';
+import { inboxPress } from '@/modules/wms/agent/inbox-door';
 import { receivingAddressFacts } from '@/modules/wms/agent/kb';
+import { openedCodeOf } from '@/modules/wms/agent/open-code';
 import { setRight } from '@/modules/wms/agent/rights';
 import { OPEN_CODE_REFUSED } from '@/modules/wms/agent/tools';
 import { agentStory, compose, plus, storyAt, storyDay } from '../fixtures/agent-story';
@@ -159,7 +163,8 @@ describe('«✅ Kod ochish»', () => {
     expect(turn[2]).toContain('t.me/gsr_story_bot');
     const after = await card();
     expect(after.text).toContain(`✅ Kod ochildi: ${client!.clientCode}`);
-    expect(after.data).toEqual([]);
+    // A code already open is taken back from its own card (stage 5), and nothing opens it again.
+    expect(after.data.map((d) => d.slice(0, 6))).toEqual(['aq:kt:', 'aq:kw:']);
 
     // The card on an old phone screen, pressed again: nothing opens and nothing is written twice.
     await taps(before.data[0]!, s.ids.deputy);
@@ -326,4 +331,96 @@ describe('what never goes', () => {
       await choose('sorab');
     }
   }, 120_000);
+});
+
+/** The register's row, and the press on its buttons as the bot makes it. */
+const opened = async () => (await db.select().from(agentCodeOpens).where(eq(agentCodeOpens.clientId, (await clientOf())!.id)))[0]!;
+const kt = async (op: 'kt' | 'kw' | 'kr' | 'ky' | 'kn', id: string, by = s.ids.boss) => {
+  const at = plus(s.now, 30 * SEC);
+  await s.passes(at);
+  const out = await inboxPress(by, op, id, undefined, at);
+  await s.restamp(at);
+  return out;
+};
+const dealKind = async (clientId: string) =>
+  (await db.select({ kind: dealStages.kind, reason: deals.lostReason }).from(deals).innerJoin(dealStages, eq(dealStages.id, deals.stageId)).where(eq(deals.clientId, clientId)))[0]!;
+
+describe('«✖ Bekor qilish» — a code opened by mistake (stage 5 P2)', () => {
+  it('before it left: the customer never reads the code; the card, the deal and the chat are taken back', async () => {
+    const { act } = await decides();
+    await s.passes(T('10:05'));
+    await taps(`ag:o:${act!.id}`);
+    const client = (await clientOf())!;
+    const row = await opened();
+    expect(row).toMatchObject({ openedBy: 'tap', clientCode: client.clientCode, leadId: s.ids.lead });
+    // Only his own people: the button on a forwarded card is no key.
+    const [stranger] = await db.insert(users).values({ phone: freshPhone(), fullName: 'Begona Xodim', passwordHash: 'x' }).returning({ id: users.id });
+    expect((await inboxPress(stranger!.id, 'kt', row.id, undefined, s.now)).toast).toContain('⛔');
+    await db.update(users).set({ active: false }).where(eq(users.id, stranger!.id));
+
+    const had = s.sent.length;
+    const r = await inboxPress(s.ids.boss, 'kt', row.id, undefined, s.now);
+    await s.restamp(s.now);
+    expect(r.toast).toBe(`↩️ ${client.clientCode} bekor qilindi`);
+    await s.passes(plus(s.now, 8 * MIN), { dense: 10 });
+    expect(texts().slice(had).join('\n')).not.toContain(client.clientCode);
+
+    const [after] = await db.select().from(clients).where(eq(clients.id, client.id));
+    expect(after).toMatchObject({ active: false, clientCode: client.clientCode });
+    expect(await leadKind()).toBe('lost');
+    const deal = await dealKind(client.id);
+    expect(deal.kind).toBe('lost');
+    expect(deal.reason).toBeTruthy();
+    // The chat is a stranger's again: no code, no cargo, no card of his.
+    const who = await chatIdentity(s.ids.seat, s.peer);
+    expect(who).toMatchObject({ clientId: null, codes: [], cargoAllowed: false });
+    expect((await kt('kw', row.id)).toast).toContain('allaqachon');
+  }, 240_000);
+
+  it('after it left: one line says not to use it, and two presses at once write it once', async () => {
+    const { act } = await decides();
+    await s.passes(T('10:05'));
+    await taps(`ag:o:${act!.id}`);
+    await s.passes(plus(s.now, 6 * MIN), { dense: 8 });
+    const client = (await clientOf())!;
+    expect(texts().join('\n')).toContain(client.clientCode);
+    const row = await opened();
+    const had = s.sent.length;
+    const both = await Promise.all([inboxPress(s.ids.boss, 'kt', row.id, undefined, s.now), inboxPress(s.ids.deputy, 'kt', row.id, undefined, s.now)]);
+    expect(both.filter((b) => b.toast.startsWith('↩️'))).toHaveLength(1);
+    await s.restamp(s.now);
+    await s.passes(plus(s.now, 6 * MIN), { dense: 8 });
+    expect(texts().slice(had)).toEqual([cancelLine(client.clientCode, 'uz')]);
+    // The record tells the next run that the code he may repeat is dead.
+    expect(await openedCodeOf(s.ids.seat, s.peer)).toMatchObject({ code: client.clientCode, message: 'cancelled' });
+    // …and nothing resends it.
+    expect((await taps(`ag:d:${act!.id}`)).toast).not.toContain('✅');
+  }, 240_000);
+
+  it('a code with business on it is not cancelled', async () => {
+    const { act } = await decides();
+    await taps(`ag:o:${act!.id}`);
+    const client = (await clientOf())!;
+    const row = await opened();
+    const [charge] = await db
+      .insert(clientTransactions)
+      .values({ clientId: client.id, type: 'charge', amount: '10', currency: 'USD', rateToUsd: '1', amountUsd: '10', txDate: '1688-03-01', createdBy: s.ids.boss })
+      .returning({ id: clientTransactions.id });
+    try {
+      expect((await kt('kt', row.id)).toast).toContain('to‘lov');
+      expect((await opened()).cancelledAt).toBeNull();
+      expect(await leadKind()).toBe('won');
+      expect((await clientOf())!.active).toBe(true);
+    } finally {
+      await db.delete(clientTransactions).where(eq(clientTransactions.id, charge!.id));
+    }
+  }, 240_000);
+
+  it('a person’s own switched-off client is no business of this rule', async () => {
+    const { act } = await decides();
+    await taps(`ag:o:${act!.id}`);
+    const client = (await clientOf())!;
+    await db.update(clients).set({ active: false }).where(eq(clients.id, client.id));
+    expect((await chatIdentity(s.ids.seat, s.peer)).clientId).toBe(client.id);
+  }, 240_000);
 });

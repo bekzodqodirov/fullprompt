@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
 import {
+  agentCodeOpens,
   agentConversations,
   agentDrafts,
   attachments,
@@ -27,7 +28,7 @@ import { loadRecord } from './record';
 import type { ChatRecord } from './record-text';
 import { sheetLine, type SheetPaper } from './read-sheet';
 import { chatReadbacks, readingsOf, type KeptFile, type ReadbackView, type ReadingView } from './read-store';
-import { agentSensesReady } from './config';
+import { agentClosingReady, agentSensesReady } from './config';
 import { toldInSilence, type UncopiedSend } from './system-reply';
 import type { SystemReplyReason } from './types';
 
@@ -347,6 +348,15 @@ export function identityLabel(identity: Pick<ChatIdentity, 'clientId' | 'codes' 
   return `Lid: ${identity.customerName ?? '—'}`;
 }
 
+async function codeTakenBack(clientId: string): Promise<boolean> {
+  if (!(await agentClosingReady())) return false;
+  const [row] = await db
+    .select({ id: agentCodeOpens.id })
+    .from(agentCodeOpens)
+    .where(and(eq(agentCodeOpens.clientId, clientId), isNotNull(agentCodeOpens.cancelledAt)));
+  return row !== undefined;
+}
+
 export async function chatIdentity(managerUserId: string, peerId: bigint): Promise<ChatIdentity & { ruleDecision: string | null }> {
   const [newest] = await db
     .select({ clientId: tgMessages.clientId, leadId: tgMessages.leadId })
@@ -365,6 +375,9 @@ export async function chatIdentity(managerUserId: string, peerId: bigint): Promi
     .where(and(eq(agentConversations.managerUserId, managerUserId), eq(agentConversations.peerId, peerId)));
 
   let clientId = newest?.clientId ?? null;
+  // A card made by a mistake and taken back (stage 5) names nobody, whatever row still points at it: the chat is a
+  // stranger's again, and a person's own switched-off client is not this rule's.
+  if (clientId && (await codeTakenBack(clientId))) clientId = null;
   // The lead the chat's rows came through: the newest row's for a lead chat;
   // beside a client, the newest row that names ANY lead — our own reply is
   // filed under the client alone, so «the newest row» would forget the lead
@@ -398,7 +411,7 @@ export async function chatIdentity(managerUserId: string, peerId: bigint): Promi
   // sibling of the stored client (fit-12), or the lead that client was won
   // from (K25).
   if (rule?.decision === 'include') {
-    if (rule.clientId && !codes.some((c) => c.id === rule.clientId)) {
+    if (rule.clientId && !codes.some((c) => c.id === rule.clientId) && !(await codeTakenBack(rule.clientId))) {
       clientId = rule.clientId;
       codes = await phoneSiblingClients(clientId);
       leadId = lead && lead.clientId === clientId ? lead.id : null;

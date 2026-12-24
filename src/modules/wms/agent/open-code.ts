@@ -6,6 +6,7 @@ import { agentActs, agentConversations, agentDrafts, agentOutbox, clients, kbFac
 import { logger } from '../../platform/logger';
 import type { ActChat, ActCheck, ActChoice, ActExecutor, ActRun } from './acts';
 import { openCase } from './cases';
+import { codeOpenOfAct } from './code-opens';
 import { closingLocaleOf, closingParts, duplicatesTail, idTail, type AddressFact } from './closing';
 import { lastInboundAt } from './holding';
 import { receivingAddressFacts } from './kb';
@@ -402,6 +403,8 @@ export interface OpenCodeFacts {
   blocks: string[];
   duplicates: DuplicateClient[];
   result: OpenCodeResult | null;
+  /** The register's row of the code it opened (stage 5) — null when none stands behind it (attached, or before 0166). */
+  open: { id: string; cancelled: boolean } | null;
 }
 
 export async function openCodeFactsOf(caseId: string): Promise<OpenCodeFacts | null> {
@@ -420,6 +423,7 @@ export async function openCodeFactsOf(caseId: string): Promise<OpenCodeFacts | n
   const [line] = await db.select({ body: tgMessages.body }).from(tgMessages).where(eq(tgMessages.id, args.commitMessageId));
   const asked = row.status === 'asked';
   const fact = args.factId === null ? null : await liveFact(args.factId);
+  const opened = row.status === 'done' ? await codeOpenOfAct(row.id) : null;
   return {
     actId: row.id,
     status: row.status,
@@ -433,6 +437,7 @@ export async function openCodeFactsOf(caseId: string): Promise<OpenCodeFacts | n
     blocks: closingParts({ code: '…', locale: closingLocaleOf(args.locale), fact, botUrl: null }).map((p) => p.body),
     duplicates: asked ? await duplicatesOf(leadId) : [],
     result: row.status === 'done' ? resultOf(row.result) : null,
+    open: opened ? { id: opened.id, cancelled: opened.cancelledAt !== null } : null,
   };
 }
 
@@ -482,7 +487,8 @@ export async function openedCodeOf(managerUserId: string, peerId: bigint): Promi
     .limit(1);
   const result = row ? resultOf(row.result) : null;
   if (!row || !result) return null;
-  const { state } = await closingState(row.id, result);
+  const cancelled = (await codeOpenOfAct(row.id))?.cancelledAt ?? null;
+  const state = cancelled ? 'cancelled' : (await closingState(row.id, result)).state;
   const args = argsOfAct((row.input as { args?: unknown }).args);
   return { code: result.clientCode, openedAt: row.doneAt ?? row.createdAt, message: state, noAddress: args?.factId == null };
 }
@@ -504,6 +510,8 @@ export async function resendClosing(
   const args = argsOfAct((row?.input as { args?: unknown } | undefined)?.args);
   if (!row || !result || !args) return { ok: false, refusal: 'act_gone' };
   if (!(await maySpeakForSeat(actor.id, row.managerUserId))) return { ok: false, refusal: 'forbidden' };
+  // A code taken back since the alarm: its messages must never reach him.
+  if ((await codeOpenOfAct(actId))?.cancelledAt) return { ok: false, refusal: 'act_gone' };
   const { state, sent } = await closingState(actId, result);
   if (state !== 'lost') return { ok: false, refusal: state === 'going' ? 'still_going' : 'already_sent' };
   // Two presses at once: the one that moves the pointer off the lost turn writes the new one.
@@ -564,6 +572,7 @@ export async function alarmLostCodes(now: Date): Promise<number> {
     if (result.alarmed === turn) continue;
     const lost = (await closingState(row.id, result)).state === 'lost';
     if (!lost && result.messageRefusal !== 'fact_gone') continue;
+    if ((await codeOpenOfAct(row.id))?.cancelledAt) continue;
     const why = result.draftId ? ((await outboxTurnRowFor(result.draftId))?.lastError ?? null) : null;
     const sent = await db.transaction(async (tx) => {
       const claimed = await rewriteActResult(tx, row.id, { ...result, alarmed: turn }, [

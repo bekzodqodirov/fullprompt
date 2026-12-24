@@ -34,8 +34,8 @@ import type { AgentLocale } from './locale';
  * the VED's calculation stays. What it takes back is the card, the deals, the promise of cargo — and the chat, whose
  * next message is a stranger's again.
  *
- * `cancelled_at` is written LAST and every step before it is safe to run twice, so a press that died half-way is
- * finished by the next one.
+ * `cancelled_at` is written after every step that takes something back, each of them safe to run twice — a press that
+ * died half-way is finished by the next one. Only the customer's line comes after it, so two presses write it once.
  */
 export type CancelReason = 'wrong' | 'idle';
 export type CancelRefusal = 'not_ready' | 'gone' | 'forbidden' | 'already' | 'in_use' | 'no_stage' | 'failed';
@@ -76,8 +76,10 @@ interface Chat {
   peerId: bigint;
 }
 
+type OpenChat = Chat & { args: Partial<OpenCodeArgs> };
+
 /** The chat the code was opened in: its act's, or — the chat purged and the act with it — nobody's any more. */
-async function chatOfOpen(row: CodeOpenRow): Promise<(Chat & { args: Partial<OpenCodeArgs> }) | null> {
+async function chatOfOpen(row: CodeOpenRow): Promise<OpenChat | null> {
   if (!row.actId) return null;
   const [act] = await db
     .select({ managerUserId: agentActs.managerUserId, peerId: agentActs.peerId, input: agentActs.input })
@@ -99,7 +101,7 @@ async function seatOf(row: CodeOpenRow, chat: Chat | null): Promise<string | nul
 export async function openForPress(
   actorId: string,
   openId: string,
-): Promise<{ row: CodeOpenRow; chat: (Chat & { args: Partial<OpenCodeArgs> }) | null; seat: string } | { refusal: 'gone' | 'forbidden' }> {
+): Promise<{ row: CodeOpenRow; chat: OpenChat | null; seat: string } | { refusal: 'gone' | 'forbidden' }> {
   const row = await codeOpenById(openId);
   if (!row) return { refusal: 'gone' };
   const chat = await chatOfOpen(row);
@@ -216,6 +218,26 @@ async function cancelArrival(row: CodeOpenRow, ctx: AuditContext): Promise<void>
   await cancelExpectedArrival(row.expectedArrivalId, 'Kod bekor qilindi', { warehouseScoped: false, warehouseIds: [] }, ctx);
 }
 
+async function tellCustomer(row: CodeOpenRow, chat: OpenChat, now: Date): Promise<boolean> {
+  try {
+    const locale = (chat.args.locale ?? null) as AgentLocale | null;
+    const draftId = await writeSystemTurn(
+      chat,
+      { clientId: null, leadId: row.leadId },
+      locale ?? 'uz',
+      [{ kind: 'block', body: cancelLine(row.clientCode, locale) }],
+      { cancelOf: row.id },
+      now,
+    );
+    if (draftId === null) return false;
+    await db.update(agentCodeOpens).set({ cancelTold: true }).where(eq(agentCodeOpens.id, row.id));
+    return true;
+  } catch (err) {
+    logger.error({ err, openId: row.id }, '[agent] a code was cancelled, the customer was not told');
+    return false;
+  }
+}
+
 export async function cancelOpenedCode(
   actor: { id: string },
   openId: string,
@@ -252,28 +274,15 @@ export async function cancelOpenedCode(
     }
     await correctGroupPost(row);
 
-    let told = false;
-    if (how.tell && reached && chat) {
-      const [before] = await db.select({ id: agentDrafts.id }).from(agentDrafts).where(sql`${agentDrafts.policy} ->> 'cancelOf' = ${row.id}`).limit(1);
-      const locale = (chat.args.locale ?? null) as AgentLocale | null;
-      told =
-        Boolean(before) ||
-        (await writeSystemTurn(
-          chat,
-          { clientId: null, leadId: row.leadId },
-          locale ?? 'uz',
-          [{ kind: 'block', body: cancelLine(row.clientCode, locale) }],
-          { cancelOf: row.id },
-          now,
-        )) !== null;
-    }
-
+    // The stamp first, the customer's line second: of two presses at once only the one that closed the row writes to him.
+    // A line that could not be written is said on the card, never retried behind a finished cancel.
     const [closed] = await db
       .update(agentCodeOpens)
-      .set({ cancelledAt: now, cancelledBy: actor.id, cancelReason: how.reason, cancelTold: told })
+      .set({ cancelledAt: now, cancelledBy: actor.id, cancelReason: how.reason, cancelTold: false })
       .where(and(eq(agentCodeOpens.id, row.id), isNull(agentCodeOpens.cancelledAt)))
       .returning({ id: agentCodeOpens.id });
     if (!closed) return { ok: false, refusal: 'already' };
+    const told = how.tell && reached && chat !== null && (await tellCustomer(row, chat, now));
     if (how.reason === 'wrong' && row.actId) {
       await db
         .update(agentActionUses)

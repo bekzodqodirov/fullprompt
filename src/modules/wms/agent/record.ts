@@ -147,7 +147,9 @@ export async function loadRecord(managerUserId: string, peerId: bigint, facts: R
   if (avia) waiting.push({ question: aviaWaitingWords(avia.question), askedAt: avia.askedAt });
   waiting.sort((a, b) => a.askedAt.getTime() - b.askedAt.getTime());
   const [{ openedCodeOf }, { recordHandovers }] = await Promise.all([import('./open-code'), import('./handover')]);
-  const code = facts.client ? await openedCodeOf(managerUserId, peerId) : null;
+  // A code that was taken back left the chat with no client — and the older lines still name it, so the record says so.
+  const opened = await openedCodeOf(managerUserId, peerId);
+  const code = facts.client || opened?.message === 'cancelled' ? opened : null;
   const cargo = facts.client ? await clientsHaveCargo(facts.cargoClientIds) : false;
   return {
     goal: row?.goal ?? null,
