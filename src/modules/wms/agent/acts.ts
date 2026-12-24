@@ -504,6 +504,8 @@ export async function settleLostActs(now: Date): Promise<number> {
     // message written, it is the lost-code alarm's (`alarmLostCodes`) in this same sweep.
     const won = a.act === 'open_code' ? await landedOpenCode(a) : null;
     if (won) {
+      const { recordLostOpen } = await import('./code-opens');
+      await recordLostOpen(a, won);
       await db
         .update(agentActs)
         .set({ status: 'done', result: { ...won }, doneAt: now })

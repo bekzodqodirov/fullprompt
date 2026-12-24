@@ -165,6 +165,8 @@ async function open(chat: ActChat, actId: string, args: OpenCodeArgs, choice: Ac
     if (err instanceof CrmError) return { ok: false, refusal: err.code };
     throw err;
   }
+  const { recordOpen } = await import('./code-opens');
+  await recordOpen(chat, actId, won, { openedBy: 'tap' });
   const { draftId, refusal } = await sendClosing(chat, actId, args, won, new Date());
   const result: OpenCodeResult = {
     clientId: won.clientId,
@@ -237,12 +239,20 @@ async function sendClosing(
   }
 }
 
-async function writeClosing(
+const writeClosing = (chat: Pick<ActChat, 'managerUserId' | 'peerId'>, actId: string, locale: AgentLocale, clientId: string, parts: TurnPart[], now: Date) =>
+  writeSystemTurn(chat, { clientId, leadId: null }, locale, parts, { actId }, now);
+
+/**
+ * A turn the CODE wrote and no model saw, approved as it is born: the code with its address (`actId`), and the one line
+ * that takes a wrong code back (`cancelOf`, code-cancel.ts — under its own key, because every reader of «did the code
+ * reach the customer» finds its drafts by `actId`).
+ */
+export async function writeSystemTurn(
   chat: Pick<ActChat, 'managerUserId' | 'peerId'>,
-  actId: string,
+  who: { clientId: string | null; leadId: string | null },
   locale: AgentLocale,
-  clientId: string,
   parts: TurnPart[],
+  mark: { actId: string } | { cancelOf: string },
   now: Date,
 ): Promise<string | null> {
   const [newest] = await db
@@ -252,7 +262,7 @@ async function writeClosing(
     .orderBy(desc(tgMessages.tgMessageId))
     .limit(1);
   if (!newest) return null;
-  const subject = { managerUserId: chat.managerUserId, peerId: chat.peerId, clientId, leadId: null };
+  const subject = { managerUserId: chat.managerUserId, peerId: chat.peerId, ...who };
   const sendAt = releaseAt(now, await lastInboundAt(subject), await sendWindowFor(subject));
   return db.transaction(async (tx) => {
     // «Kod va manzilni shu yerga yuboraman» still waiting beside the code itself would arrive after it.
@@ -267,7 +277,7 @@ async function writeClosing(
         proposedBody: joinParts(parts),
         language: locale,
         category: 'other',
-        policy: { system: 'closing', parts, actId } as never,
+        policy: { system: 'closing', parts, ...mark } as never,
         status: 'approved',
         decidedBy: chat.managerUserId,
         decidedAt: now,
@@ -293,7 +303,7 @@ async function writeClosing(
       entityId: draftId,
       action: 'status_change',
       before: null,
-      after: { status: 'approved', via: 'ai_act', system: 'closing', actId },
+      after: { status: 'approved', via: 'ai_act', system: 'closing', ...mark },
     });
     return draftId;
   });

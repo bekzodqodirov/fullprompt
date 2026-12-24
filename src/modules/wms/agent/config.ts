@@ -363,6 +363,49 @@ export function __pretendAgentInboxBehind(): void {
   inboxReady = false;
 }
 
+let closingReady = false;
+let closingBehind = false;
+
+const closingSql = () => sql`SELECT to_regclass('public.agent_code_opens') IS NOT NULL AS ok`;
+
+/**
+ * Does stage 5's migration (`agent_closing`) exist — the codes the AI's number opened (STAGE-4-6.md §5.2)? Cached TRUE
+ * only, chained after 0159's. Behind: `nazoratda` on `open_code` reads as `sorab`, no «✖» is drawn, no quiet code asked.
+ */
+export async function agentClosingReady(): Promise<boolean> {
+  if (closingBehind) return false;
+  if (closingReady) return true;
+  if (!(await agentEngineReady())) return false;
+  try {
+    return await agentClosingReadyOn(db);
+  } catch (err) {
+    logger.warn({ err }, '[agent] agent_closing not checked');
+    return false;
+  }
+}
+
+/** The same answer on the CALLER's handle — inside a transaction a pooled probe is #714's freeze. */
+export async function agentClosingReadyOn(handle: Db | Tx): Promise<boolean> {
+  if (closingBehind) return false;
+  if (closingReady) return true;
+  if (!(await agentEngineReadyOn(handle))) return false;
+  const rows = await handle.execute<{ ok: boolean }>(closingSql());
+  closingReady = [...rows][0]?.ok === true;
+  return closingReady;
+}
+
+/** Tests: forget the cached answer (and any pretence below). */
+export function __forgetAgentClosingReady(): void {
+  closingReady = false;
+  closingBehind = false;
+}
+
+/** Tests: a server one migration behind — the probe answers «no» until forgotten. */
+export function __pretendAgentClosingBehind(): void {
+  closingBehind = true;
+  closingReady = false;
+}
+
 let quotesReady = false;
 let quotesBehind = false;
 
