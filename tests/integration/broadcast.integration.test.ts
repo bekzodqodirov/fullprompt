@@ -12,11 +12,14 @@ import {
   notifications,
   receiptLots,
   receipts,
+  settings,
+  tgMessages,
   users,
 } from '@/modules/platform/db/schema';
 import { audienceChats, createBroadcast, BroadcastError } from '@/modules/platform/broadcast/service';
 import { runBroadcast } from '@/modules/platform/broadcast/send';
 import { alertBirthdays, birthdaysOn } from '@/modules/platform/broadcast/birthdays';
+import { AGENT_SEAT_KEY } from '@/modules/platform/settings/agent-seat';
 import { addDays, tashkentDay } from '@/modules/platform/time/tashkent';
 
 /**
@@ -80,6 +83,44 @@ describe('who a broadcast reaches', () => {
     expect((await audienceChats({ ...base, cargoKinds: [`KROSSOVKA${S}`] })).map((c) => c.chatId)).toEqual([chat(2)]);
     const ru = await audienceChats({ ...base, codes: [`BA${S}`, `BB${S}`], locales: ['ru'] });
     expect(ru.map((c) => c.chatId)).toEqual([chat(1)]);
+  });
+
+  it('«AI bilan yozishgan»: only those who wrote to an AI number, the one it left included, never to a colleague', async () => {
+    const [kept] = await db.select().from(settings).where(eq(settings.key, AGENT_SEAT_KEY));
+    const people: string[] = [];
+    for (const n of [1, 2, 3]) {
+      const [u] = await db
+        .insert(users)
+        .values({ phone: `+99892${S}${n}`, fullName: `${TAG} raqam ${n}`, passwordHash: 'x' })
+        .returning({ id: users.id });
+      people.push(u!.id);
+    }
+    const [seat, retired, colleague] = people as [string, string, string];
+    const wrote = (who: string, clientId: string, direction: 'in' | 'out', n: number) =>
+      db.insert(tgMessages).values({ managerUserId: who, clientId, peerId: chat(n), tgMessageId: BigInt(n), direction, body: 'x', sentAt: new Date() });
+    const ask = async () =>
+      (await audienceChats({ ...base, codes: ['BA', 'BB', 'BC'].map((c) => `${c}${S}`), wroteToAi: true })).map((c) => c.chatId).sort();
+    try {
+      await db.insert(settings).values({ key: AGENT_SEAT_KEY, value: seat }).onConflictDoUpdate({ target: settings.key, set: { value: seat } });
+      await db.execute(sql`INSERT INTO agent_accounts (manager_user_id, role, retired_at) VALUES (${retired}::uuid, 'retired', now())`);
+      expect(await ask()).toEqual([]);
+      await wrote(seat, made[0]!, 'in', 1);
+      await wrote(retired, made[1]!, 'in', 2);
+      await wrote(colleague, made[2]!, 'in', 3);
+      expect(await ask()).toEqual([chat(1), chat(2)]);
+      // Written to by the AI and silent: he never wrote to it.
+      await db.update(tgMessages).set({ direction: 'out' }).where(eq(tgMessages.managerUserId, retired));
+      expect(await ask()).toEqual([chat(1)]);
+      await db.delete(settings).where(eq(settings.key, AGENT_SEAT_KEY));
+      await db.execute(sql`DELETE FROM agent_accounts WHERE manager_user_id = ${retired}::uuid`);
+      expect(await ask(), 'no AI number is nobody, never everybody').toEqual([]);
+    } finally {
+      await db.execute(sql`DELETE FROM agent_accounts WHERE manager_user_id = ${retired}::uuid`);
+      await db.delete(tgMessages).where(inArray(tgMessages.managerUserId, people));
+      await db.delete(settings).where(eq(settings.key, AGENT_SEAT_KEY));
+      if (kept) await db.insert(settings).values(kept);
+      await db.update(users).set({ active: false }).where(inArray(users.id, people));
+    }
   });
 
   it('a search finds by the GOODS a client brought, and by name or trade (2026-09-26, item 4)', async () => {

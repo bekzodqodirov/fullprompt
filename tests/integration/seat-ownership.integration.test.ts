@@ -409,3 +409,27 @@ describe('the settings door', () => {
   });
 });
 
+describe('after the AI moved to another number', () => {
+  it('the old number’s month reads as the machine’s still: not ranked, not payable, its clients handed on', async () => {
+    const fresh = await person('AI yangi raqam');
+    await db.execute(sql`INSERT INTO agent_accounts (manager_user_id, role, retired_at) VALUES (${seat}::uuid, 'retired', now())`);
+    try {
+      await set('agent_seat_user_id', fresh);
+      expect(await payRefusal(), 'under «seller» nothing changes').toBe('amount_moved');
+      await set('agent_won_ownership', 'company');
+      const { standings, view } = await october();
+      expect(standings.map((s) => s.userId)).not.toContain(seat);
+      expect(JSON.stringify(view)).toContain('"m3":10');
+      expect(await payRefusal()).toBe('not_payable');
+      await set('agent_won_ownership', 'handover');
+      await topic('handover_seller', [ali]);
+      const c = await clientOf(seat);
+      const r = await prixod(c, seat, 1, new Date());
+      await arrives(r);
+      expect(await sellerOf(c)).toBe(ali);
+      expect(await stampOf(r)).toBe(seat);
+    } finally {
+      await db.execute(sql`DELETE FROM agent_accounts WHERE manager_user_id = ${seat}::uuid`);
+    }
+  });
+});

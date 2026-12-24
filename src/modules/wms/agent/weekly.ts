@@ -96,6 +96,7 @@ function workLines(kpi: AgentKpi, before: AgentKpi | null): string[] {
     if (tasks > 0) lines.push(`🤝 Hamkasblarga ish berdi: ${tasks}, bajarildi ${handed.byTopic.reduce((sum, row) => sum + row.done, 0)}`);
     if (handed.complaints > 0) lines.push(`❗ Shikoyat: ${handed.complaints}`);
   }
+  if (uses === null) lines.push(`⚠ Xato deb belgilangan ishlari: ${UNREAD}`);
   const mistakes = (uses ?? []).reduce((sum, row) => sum + row.mistakes, 0);
   if (mistakes > 0) lines.push(`⚠ Xato deb belgilangan ishlari: ${mistakes}`);
   return lines;

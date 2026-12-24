@@ -24,7 +24,8 @@ import {
 } from '@/modules/platform/db/schema';
 import { getSetting, setSetting } from '@/modules/platform/settings/service';
 import { buttonsFor, parseCallback } from '@/modules/platform/telegram/staff-bot';
-import { readAgentConfig, __restoreAgentConfig, type AgentConfig } from '@/modules/wms/agent/config';
+import { __forgetVersion, versionOfPolicy } from '@/modules/wms/agent/versions';
+import { __forgetAgentVersionsReady, __pretendAgentVersionsBehind, readAgentConfig, __restoreAgentConfig, type AgentConfig } from '@/modules/wms/agent/config';
 import { decideDraft, submitOwnText } from '@/modules/wms/agent/decide';
 import { agentSweep, retireOnHumanReply } from '@/modules/wms/agent/jobs';
 import { AI_HONEST_LINE } from '@/modules/wms/agent/policy';
@@ -245,6 +246,31 @@ describe('a run drafts a reply and posts its card', () => {
     expect(parsed).toMatchObject({ kind: 'agent', op: 's', id: d!.id });
     // Every button the card draws is one the parser takes (#939).
     for (const b of rows.flat()) if ('callback_data' in b) expect(parseCallback(b.callback_data)).not.toBeNull();
+  });
+
+  it('the draft says which version wrote it: the same one until a rule moves, and none one migration behind', async () => {
+    const versionOf = async (text: string) => {
+      const out = await handleInbound(job(await inbound(text)), { callModel: scripted([compose('Assalomu alaykum! Qanday yuk?')]) });
+      expect(out).toMatchObject({ outcome: 'draft' });
+      return versionOfPolicy((await liveDraft())!.policy);
+    };
+    try {
+      const first = await versionOf('Assalomu alaykum');
+      expect(first).toBeGreaterThan(0);
+      __forgetVersion(); // another process: the number is the table's, not this one's memory
+      expect(await versionOf('Salom, yaxshimisiz')).toBe(first);
+      await db.update(agentConfig).set({ styleGuide: `Qisqa yoz ${Date.now()}`, styleApprovedAt: new Date() });
+      const second = await versionOf('Salom, bormisiz');
+      expect(second).toBeGreaterThan(first!);
+      const [row] = [...(await db.execute<{ parts: Record<string, string> }>(sql`SELECT parts FROM agent_versions WHERE id = ${second}`))];
+      expect(Object.keys(row!.parts).sort()).toEqual(['facts', 'lessons', 'models', 'rights', 'rules']);
+      __pretendAgentVersionsBehind();
+      __forgetVersion();
+      expect(await versionOf('Salom yana')).toBeNull();
+    } finally {
+      __forgetAgentVersionsReady();
+      __forgetVersion();
+    }
   });
 
   it('stands down when the anchor is no longer the newest inbound (the debounce)', async () => {
