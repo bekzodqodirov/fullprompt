@@ -41,6 +41,7 @@ import {
 } from '@/modules/wms/agent/outbox-store';
 import {
   cancelDraftRows,
+  insertFileRow,
   insertTurnRows,
   outboxPartColumns,
   outboxTurnRowFor,
@@ -709,19 +710,35 @@ describe('the facts a part’s send is decided from', () => {
   });
 });
 
-describe('a block and the fact it quotes', () => {
-  it('only a part that QUOTES a fact can lose one: a read-back and the code’s question are sent', async () => {
+describe('a message that carries a reference, and the fact it quotes', () => {
+  it('only a block that QUOTES a fact can lose one: the read-back of a customer’s file goes', async () => {
     const { userId, account } = await makeManager('ref');
-    const goneFor = async (ref: Record<string, unknown> | null) => {
-      const turn = await rawTurn({ manager: userId, parts: [{ status: 'agent', kind: 'block' }] });
-      await db.execute(sql`UPDATE agent_outbox SET block_ref = ${ref ? JSON.stringify(ref) : null}::jsonb WHERE id = ${turn.ids[0]!}::uuid`);
-      return (await sendFactsFor(await rowOf(turn.ids[0]!), new Date(), ctx(account.id))).factGone;
+    const goneFor = async (part: TurnPart) => {
+      const t = await turn({ manager: userId, parts: [part] });
+      return (await sendFactsFor(await rowOf(t.ids[0]!), new Date(), ctx(account.id))).factGone;
     };
-    expect(await goneFor({ readback: randomUUID() })).toBe(false);
-    expect(await goneFor({ ask: randomUUID() })).toBe(false);
-    expect(await goneFor(null)).toBe(false);
-    // The control: a quoted fact that is not in the book is gone.
-    expect(await goneFor({ factId: randomUUID(), md5: 'x' })).toBe(true);
+    expect(await goneFor({ kind: 'block', body: 'O‘qiganim: 12 karobka', blockRef: { readback: 'a'.repeat(32) } })).toBe(false);
+    // The code's own question before it opens a code alone (stage 5 P1).
+    expect(await goneFor({ kind: 'block', body: 'Kod ochaymi?', blockRef: { ask: randomUUID() } })).toBe(false);
+    expect(await goneFor({ kind: 'prose', body: 'Xo‘p' })).toBe(false);
+    // The control: a warehouse address whose fact is not in the book is still stopped.
+    expect(await goneFor({ kind: 'block', body: 'Manzil', blockRef: { factId: randomUUID(), md5: 'x' } })).toBe(true);
+  });
+
+  it('the offer’s PDF, queued behind the reply that told its price, goes too', async () => {
+    const { userId, account } = await makeManager('pdf');
+    const t = await rawTurn({ manager: userId, parts: [{ status: 'sent', tg: next() }] });
+    const file = await db.transaction((tx) =>
+      insertFileRow(
+        tx,
+        { id: randomUUID(), draftId: t.draftId, ref: { offerId: randomUUID(), attachmentId: randomUUID() }, caption: 'Narx taklifi', now: new Date(), delayMs: 0 },
+        next,
+      ),
+    );
+    if (!('id' in file)) throw new Error(`no file row: ${file.skipped}`);
+    const row = await rowOf(file.id);
+    expect(row.file).not.toBeNull();
+    expect((await sendFactsFor(row, new Date(), ctx(account.id))).factGone).toBe(false);
   });
 });
 

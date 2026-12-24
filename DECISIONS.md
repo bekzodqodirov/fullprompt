@@ -12216,9 +12216,18 @@ that ask «is this HIS client» and no permission. Rows only: an empty «Rahbar 
 warehouse of the address that was sent; none or two means no arrival.
 2060. **A code with no cargo is ASKED about, once, ten a day at most, and never closed by itself.** The offer and the cancel ask
 one sentence, so no card is drawn whose button would be refused.
-2061. **Found on main: what the AI read from a file never reached the customer.** `outbox-store.ts` cancelled every block with
-no knowledge-base fact as `fact_gone`, and 2a's read-back block names a reading, not a fact. Only a block that names a fact
-is held to it now.
 2062. **Stated, not built.** One wrong code does not yet lower the right by itself: it waits for 3b's step-down. A hidden number
 is a person's tap. The «Ha» of a customer who already belongs to a colleague is that colleague's. Nothing here has met the
 real Telegram or the real model.
+
+## 2026-12-24 — The send step and a reference that is not a fact
+
+2061. **Only a block that QUOTES a knowledge-base fact can lose one: the read-back of a customer's file and the offer's
+PDF never left.** (Numbered past the open stage PRs, which hold #2041-#2060.) The send step's `fact_gone` asked «does this
+row's `block_ref` name a live fact» of every row that carries a reference. It was written for the warehouse address
+(1c, `{factId, md5}`); the «O‘qiganim» read-back (2a, `{readback}`) and the offer's PDF (stage 4, `{offerId,
+attachmentId}`) keep other references in the same column, so both were cancelled as «ombor manzili o‘zgardi» and the
+customer got neither. The question is asked of a reference that holds a `factId` now. An address whose fact was edited,
+retired or deleted is still stopped. Pinned in `agent-parts.integration.test.ts` through the outbox's own writers
+(`insertTurnRows`, `insertFileRow`), both red without the fix. Every older test wrote the row and none asked the send
+step's facts about it: a new kind of reference needs a test that reaches `sendFactsFor`.
