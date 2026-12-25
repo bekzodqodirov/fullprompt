@@ -143,6 +143,7 @@ const SAID_TO_HIM: Readonly<Record<string, { n: number; why: string }>> = {
   'colleague-words.ts': { n: 8, why: 'every sentence of the file is said to the one colleague who has just typed or pressed, or whose own answer it is (`COLLEAGUE_ANSWER_*` go to `answeredBy` alone)' },
   'owner-answer.ts': { n: 3, why: 'the refusal of the words he has just typed, in his own chat' },
   'jobs.ts': { n: 1, why: 'the half-hour reminder asks whoever reads it to answer — an instruction, no deed' },
+  'system-reply.ts': { n: 2, why: 'said to the CUSTOMER: «savolingiz bo‘lsa, o‘zingiz yozing» after «menga yozmang» (stage 8 P1) — the line and its Uzbek reading on the card' },
   'holding.ts': { n: 1, why: 'said to the CUSTOMER about the customer’s question' },
   // Beside the statements that read it (moved from web-thread.ts, which still exports it).
   'outbox-parts.ts': { n: 1, why: 'a stored marker, never shown (card-io `CANCEL_WORDS` says it in words)' },

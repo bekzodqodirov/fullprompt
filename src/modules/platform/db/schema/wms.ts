@@ -1765,7 +1765,7 @@ export const expenseRequests = pgTable(
 );
 
 /**
- * «Mijoz to'ladim dedi» (0166): a customer's CLAIM that money was sent — never money. A finance.manage holder ties it
+ * «Mijoz to'ladim dedi» (0170): a customer's CLAIM that money was sent — never money. A finance.manage holder ties it
  * to a payment already in the ledger, or answers that it was not found. Survives the purge of the chat it came from.
  * ONE home: `wms/finance/payment-claims.ts`.
  */

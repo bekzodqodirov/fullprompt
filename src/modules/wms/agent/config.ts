@@ -363,6 +363,49 @@ export function __pretendAgentInboxBehind(): void {
   inboxReady = false;
 }
 
+let closingReady = false;
+let closingBehind = false;
+
+const closingSql = () => sql`SELECT to_regclass('public.agent_code_opens') IS NOT NULL AS ok`;
+
+/**
+ * Does stage 5's migration (`agent_closing`) exist — the codes the AI's number opened (STAGE-4-6.md §5.2)? Cached TRUE
+ * only, chained after 0159's. Behind: `nazoratda` on `open_code` reads as `sorab`, no «✖» is drawn, no quiet code asked.
+ */
+export async function agentClosingReady(): Promise<boolean> {
+  if (closingBehind) return false;
+  if (closingReady) return true;
+  if (!(await agentEngineReady())) return false;
+  try {
+    return await agentClosingReadyOn(db);
+  } catch (err) {
+    logger.warn({ err }, '[agent] agent_closing not checked');
+    return false;
+  }
+}
+
+/** The same answer on the CALLER's handle — inside a transaction a pooled probe is #714's freeze. */
+export async function agentClosingReadyOn(handle: Db | Tx): Promise<boolean> {
+  if (closingBehind) return false;
+  if (closingReady) return true;
+  if (!(await agentEngineReadyOn(handle))) return false;
+  const rows = await handle.execute<{ ok: boolean }>(closingSql());
+  closingReady = [...rows][0]?.ok === true;
+  return closingReady;
+}
+
+/** Tests: forget the cached answer (and any pretence below). */
+export function __forgetAgentClosingReady(): void {
+  closingReady = false;
+  closingBehind = false;
+}
+
+/** Tests: a server one migration behind — the probe answers «no» until forgotten. */
+export function __pretendAgentClosingBehind(): void {
+  closingBehind = true;
+  closingReady = false;
+}
+
 let moneyReady = false;
 let moneyBehind = false;
 
@@ -605,6 +648,74 @@ export function __forgetAgentMeasureReady(): void {
 export function __pretendAgentMeasureBehind(): void {
   measureBehind = true;
   measureReady = false;
+}
+
+let versionsReady = false;
+let versionsBehind = false;
+
+/**
+ * Does 0166 exist — what the AI knew when it wrote (stage 9 P4)? Cached TRUE only, like the probes above. Behind: no
+ * draft is stamped, the page offers no version, and nothing else changes.
+ */
+export async function agentVersionsReady(): Promise<boolean> {
+  if (versionsBehind) return false;
+  if (versionsReady) return true;
+  try {
+    const rows = await db.execute<{ ok: boolean }>(sql`SELECT to_regclass('public.agent_versions') IS NOT NULL AS ok`);
+    versionsReady = [...rows][0]?.ok === true;
+    return versionsReady;
+  } catch (err) {
+    logger.warn({ err }, '[agent] 0166 not checked');
+    return false;
+  }
+}
+
+/** Tests: forget the cached answer (and any pretence below). */
+export function __forgetAgentVersionsReady(): void {
+  versionsReady = false;
+  versionsBehind = false;
+}
+
+/** Tests: a server one migration behind 0166. */
+export function __pretendAgentVersionsBehind(): void {
+  versionsBehind = true;
+  versionsReady = false;
+}
+
+let firstReady = false;
+let firstBehind = false;
+
+/**
+ * Does 0168 exist — the campaigns and the write-first plans (stage 8)? Cached TRUE only. The stops of the same
+ * migration have their own probe in the platform (`contactStopsReady`), because the broadcast asks it too.
+ */
+export async function agentFirstReady(): Promise<boolean> {
+  if (firstBehind) return false;
+  if (firstReady) return true;
+  try {
+    const rows = await db.execute<{ ok: boolean }>(
+      sql`SELECT to_regclass('public.agent_first_plans') IS NOT NULL
+             AND to_regclass('public.agent_campaigns') IS NOT NULL
+             AND to_regclass('public.agent_contact_stops') IS NOT NULL AS ok`,
+    );
+    firstReady = [...rows][0]?.ok === true;
+    return firstReady;
+  } catch (err) {
+    logger.warn({ err }, '[agent] 0168 not checked');
+    return false;
+  }
+}
+
+/** Tests: forget the cached answer (and any pretence below). */
+export function __forgetAgentFirstReady(): void {
+  firstReady = false;
+  firstBehind = false;
+}
+
+/** Tests: a server one migration behind 0168. */
+export function __pretendAgentFirstBehind(): void {
+  firstBehind = true;
+  firstReady = false;
 }
 
 /** Why the layer was disarmed — the person's press, the agent's «off», or a step-down (§18.3). */

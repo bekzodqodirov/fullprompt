@@ -19,7 +19,7 @@ import { askReviewer, type ReviewResult } from './reviewer';
 import { REVIEWER_VERSION, type ReviewInput } from './reviewer-prompt';
 import { hideCardNumbers, lastFourOfCards } from './colleague';
 import { saidText } from './said';
-import { isReadback, joinParts, partsOf, partTexts } from './turn';
+import { joinParts, partsOf, partTexts, standsOutside } from './turn';
 import { chatHrefOf, draftsSeenBy, type WebViewer } from './web-page';
 
 /**
@@ -88,7 +88,7 @@ export async function reviewDraft(
   const written = { ...d, finalBody: null };
   // The «O‘qiganim» block is the customer's own paper said back by the CODE (stage 2a): its figures are no claim of ours
   // and stand in no ledger, so the checker reads the rest of the turn, as the policy does.
-  const parts = partsOf(written).filter((p) => !isReadback(p));
+  const parts = partsOf(written).filter((p) => !standsOutside(p));
   // A card number is a person's, and no model is shown one (stage 3a): what the checker reads is that it went.
   const reply = hideCardNumbers(joinParts(parts)).trim();
   const policy = (d.policy ?? {}) as { verbatim?: unknown; blocks?: PolicyHit[]; warnings?: PolicyHit[]; ledger?: LedgerEntry[]; system?: unknown };

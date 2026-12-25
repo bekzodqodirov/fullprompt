@@ -258,7 +258,7 @@ export async function kpiPayableAll(exec: Exec, today: string): Promise<Map<stri
   // The company's own seat takes no KPI (his 31 c): its cargo is not a payable, whatever the stamp says.
   const leftOut = await seatLeftOut(exec);
   for (const sellerId of new Set([...cargoBySeller.keys(), ...payouts.keys()])) {
-    if (sellerId === leftOut) continue;
+    if (leftOut.includes(sellerId)) continue;
     const byMonth = cargoBySeller.get(sellerId) ?? new Map();
     const paidByMonth = paid.get(sellerId) ?? new Map<string, number>();
     const lines = months.map((month) =>
@@ -277,13 +277,14 @@ export async function kpiPayableAll(exec: Exec, today: string): Promise<Map<stri
  * own empty answers cannot tell a seller from a warehouse hand.
  */
 export async function kpiSellerIds(exec: Exec): Promise<Set<string>> {
+  const leftOut = await seatLeftOut(exec);
   const rows = (await exec.execute(sql`
     SELECT DISTINCT r.sales_manager_id AS id
       FROM receipts r
      WHERE r.status = 'confirmed' AND r.sales_manager_id IS NOT NULL
-       AND ${seatExcludedSql(sql`r.sales_manager_id`)}
+       AND ${seatExcludedSql(sql`r.sales_manager_id`, leftOut)}
     UNION
-    SELECT kp.seller_id FROM kpi_payouts kp WHERE ${seatExcludedSql(sql`kp.seller_id`)}`)) as unknown as { id: string }[];
+    SELECT kp.seller_id FROM kpi_payouts kp WHERE ${seatExcludedSql(sql`kp.seller_id`, leftOut)}`)) as unknown as { id: string }[];
   return new Set([...rows].map((row) => row.id));
 }
 

@@ -914,6 +914,9 @@ export async function factoryAwaitedByTruck(
   return out;
 }
 
+/** Has a plan ever promised this client's factory cargo? 0156 stands wherever a later migration's probe already said yes. */
+export const clientInFactoryPlanSql = (client: SQL): SQL => sql`EXISTS (SELECT 1 FROM plan_factory_loads WHERE client_id = ${client})`;
+
 /**
  * Cartons a truck's loading ended without, as a value beside `batches` — the
  * trucks' register counts them short, as it counts the road's (`roadMissedSql`).

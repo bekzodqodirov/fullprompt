@@ -116,7 +116,7 @@ describe('a purged chat takes every agent copy with it (review leak-9)', () => {
     tg_chat_rules: 'the exclude decision IS the rule',
     tg_chat_reads: 'a read pointer, no text',
     tg_peer_index: 'a phone hash, no text',
-    payment_claims: 'the accountant’s record of money a customer says he sent — a finance fact, like the ledger row it is matched to (0166)',
+    payment_claims: 'the accountant’s record of money a customer says he sent — a finance fact, like the ledger row it is matched to (0170)',
   };
 
   it('every table with manager_user_id + peer_id is named by the purge or by a reason', () => {

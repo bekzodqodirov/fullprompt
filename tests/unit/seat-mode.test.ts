@@ -8,19 +8,32 @@ import { kpiPayableTo, seatLeftOutOf, type SeatCounting } from '@/modules/wms/st
 
 /** «AI mijozlari kimniki» (stage 5 P5): the pure rules, and the list of readers that must ask them. */
 const SEAT = 'aaaaaaaa-0000-4000-8000-000000000001';
+const OLD = 'aaaaaaaa-0000-4000-8000-000000000003';
 const OTHER = 'aaaaaaaa-0000-4000-8000-000000000002';
 const counting = (ownership: SeatCounting['ownership'], pay: SeatCounting['pay'] = 'pay', seatId: string | null = SEAT) => ({
   seatId,
+  seatIds: seatId === null ? [] : [seatId],
   ownership,
   pay,
+});
+/** After a move: the number the AI speaks from now, and the one it left. */
+const moved = (ownership: SeatCounting['ownership'], pay: SeatCounting['pay'] = 'pay') => ({
+  ...counting(ownership, pay),
+  seatIds: [SEAT, OLD],
 });
 
 describe('who is ranked and who is paid', () => {
   it('leaves the seat out under company and handover only', () => {
-    expect(seatLeftOutOf(counting('seller'))).toBeNull();
-    expect(seatLeftOutOf(counting('company'))).toBe(SEAT);
-    expect(seatLeftOutOf(counting('handover'))).toBe(SEAT);
-    expect(seatLeftOutOf(counting('company', 'pay', null))).toBeNull();
+    expect(seatLeftOutOf(counting('seller'))).toEqual([]);
+    expect(seatLeftOutOf(counting('company'))).toEqual([SEAT]);
+    expect(seatLeftOutOf(counting('handover'))).toEqual([SEAT]);
+    expect(seatLeftOutOf(counting('company', 'pay', null))).toEqual([]);
+  });
+  it('a number the AI left is still the AI: neither ranked nor paid under company', () => {
+    expect(seatLeftOutOf(moved('company'))).toEqual([SEAT, OLD]);
+    expect(kpiPayableTo(moved('company'), OLD)).toBe(false);
+    expect(kpiPayableTo(moved('seller', 'shown'), OLD.toUpperCase())).toBe(false);
+    expect(kpiPayableTo(moved('seller'), OLD)).toBe(true);
   });
   it('pays the seat only as an ordinary seller, and never touches anybody else', () => {
     expect(kpiPayableTo(counting('seller'), SEAT)).toBe(true);

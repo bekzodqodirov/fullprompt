@@ -21,6 +21,7 @@ const BARE: Record<string, [number, string]> = {
   'big-cargo.ts': [1, '«full truck» in his own words — the cubes themselves come from the measures'],
   'calc-destination.ts': [2, 'the city he TYPED; a paper’s destination is `papersGoTo`'],
   'case-by-hand.ts': [1, '«ok, rahmat» or a real message — tone'],
+  'code-alone.ts': [3, 'the plain «Ha» he TYPED under the code’s own question, and that line quoted on the card'],
   'complaint-case.ts': [5, 'does he complain — tone; a paper’s confirmed figures complain of nothing (stage 3a P5)'],
   // 12, not 11 (the merge of 3a and 2a): our own line is read twice — the card number in it is hidden from the model.
   'context.ts': [12, 'the window’s size, the language of the chat, stored rows and our own sends'],
@@ -28,7 +29,7 @@ const BARE: Record<string, [number, string]> = {
   'drafts.ts': [4, 'the reply being stored'],
   'policy-input.ts': [4, 'our own sends and the reply'],
   'prompt.ts': [3, 'the chat as the model reads it: the confirmed line is printed beside the body'],
-  'run.ts': [27, 'language, tone, the road he chose in words, «botmisiz?», our own lines — and, for a colleague’s customer, what we already told him (3a P4)'],
+  'run.ts': [31, 'language, tone, the road he chose in words, «botmisiz?», «yozmang» (stage 8 P1), our own lines — and, for a colleague’s customer, what we already told him (3a P4)'],
   'tools.ts': [4, '«yana yuk bor», a figure he labelled brutto himself, and does he ask to pay less — his own words, never a file’s'],
   'waiting-reply.ts': [2, 'does the line ask anew — tone'],
 };

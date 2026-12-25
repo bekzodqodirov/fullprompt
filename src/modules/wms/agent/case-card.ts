@@ -884,7 +884,7 @@ export async function refreshCaseCard(caseId: string): Promise<number> {
     const { text, extra } = await drawCaseCard(r.userId, facts, {
       deputy: deputy !== null && r.userId.toLowerCase() === deputy.toLowerCase(),
     });
-    if (payload.text === text && payload.live === extra.live && (payload.kb ?? null) === (extra.kb ?? null)) continue;
+    if (payload.text === text && payload.live === extra.live && (payload.kb ?? null) === (extra.kb ?? null) && Boolean(payload.codeOpen) === Boolean(extra.codeOpen)) continue;
     const [updated] = await db
       .update(notifications)
       .set({ payload: sql`${notifications.payload} || ${JSON.stringify({ ...extra, text })}::jsonb` })

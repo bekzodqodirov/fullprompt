@@ -193,7 +193,7 @@ New topics (code registry, no migration, four i18n strings each): `big_customer`
 
 > **P5 as built (2026-12-23, with stage 9; DECISIONS #2002-#2003).** `staff/seat-mode.ts`, `staff/handover.ts`,
 > `agent/big-customer.ts`, page `/suhbatlar/ai/egalik`. The names are `seatCounting` / `seatLeftOut` / `kpiPayableTo` /
-> `seatExcludedSql`. `agent_won_ownership` is minted here, not by 1c. The rest of stage 5 is open.
+> `seatExcludedSql`. `agent_won_ownership` is minted here, not by 1c. The rest of stage 5: §5.12.
 
 | Package | Where (as read / ⟨planned⟩) | Change |
 |---|---|---|
@@ -250,16 +250,33 @@ Ledger + 1. tg-listen: rebuilt only if P1 touched what it executes (the question
 
 ---
 
+## 5.12 P1-P4 and P6 as built (2026-12-24; DECISIONS #2050-#2062) — overrides the part above where they differ
+
+Files: `code-proof.ts` (pure), `code-alone.ts` (the question, the «Ha», the shown card), `code-opens.ts` (the register's one
+writer), `code-press.ts` (`aq:kt kw kr ky kn`), `code-cancel.ts`, `code-arrival.ts`, `code-idle.ts`; `standsFor` in
+`platform/notifications/seat-mail.ts` (the plan's `actsForSeat`).
+
+- **`nazoratda` is shown and refused** (`ActSpec.later`). To open it: move it to `positions` in `ACTS.open_code`, change
+  `codeRulesHint` and `huquqLater`'s row in the four bundles. The page's action stamps `agent_code_watch_from` by itself.
+- **The day's limit is the setting `agent_code_per_day`**, not `limits.perDay`. Stopping is «So‘rab», never 0.
+- **After the watched weeks the card still comes, without a sound** — the plan's «evening list» only.
+- **The customer's «Ha» does not go through `JOB_AGENT_EVENT`**: `handleInbound` runs the act itself, before any model.
+- **No step-down on a cancelled code**: 3b's `step-down.ts` does not exist yet. The mistake is already written on the use's row.
+- **The chat does NOT stay filed under the retired client** (against §5.10): lines, calls, rule and identity go back to the lead.
+- **After a move to the reserve number** a code of the old number is the current number's pair's to cancel or close
+  (`seatInCharge`), the customer is not written to from the old number (the card says so), and `standsFor` lends every number
+  the AI has had.
+
 # PART 6 — «Savdolashadi, pulni eslatadi»
 
-> **P1, P2, P4, P5 as built (2026-12-24; migration 0166 `agent_money`; DECISIONS #2041-#2049).** This block overrides §6.3-§6.9.
+> **P1, P2, P4, P5 as built (2026-12-24; migration 0170 `agent_money`; DECISIONS #2078-#2086).** This block overrides §6.3-§6.9.
 > - **Files.** `agent/concession.ts` (the ask, one row per deal), `concession-press.ts` (the card's buttons),
 >   `money-asks.ts`, `money-card.ts`, `money-words.ts` (held sentences),
 >   `concession-lines.ts` (the deal and pricing pages), `finance/payment-claims.ts` (the accountant's queue, on /finance/reestr).
 > - **Three requests, one door:** `concede`, `payment_claim`, `debt_request` each open a case through `performAct('ask_owner', …)`,
 >   recognised by the question constant, so `agent_routing = 'pair'` works too. `own_balance` is a read tool.
 > - **Rights:** `tell_balance` ships on «So'rab»; `give_discount` is LOCKED there (his «chegirma bermasin AI men beraman», 2026-12-25). The model sees the four
->   tools only while 0166 is there; without them the head and the tool list are byte for byte the old ones.
+>   tools only while 0170 is there; without them the head and the tool list are byte for byte the old ones.
 > - **The machine gives nothing alone**, not even out of the markup: every «concede» is a card and a person presses. §6.3's
 >   concession out of the markup is NOT built and must not come back.
 > - **Gate:** `balance` facts (asked, proven, colleague, current) absent = refuse; `final_price` and `payment_unbacked` hold (the second is lifted by a matched claim, or by a cashier's plain yes to a `money` case that opened no claim, #2046).

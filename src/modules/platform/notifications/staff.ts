@@ -169,8 +169,7 @@ export async function reachOf(userIds: string[], type: string): Promise<Map<stri
     out.set(row.id, !row.live || !row.linked ? 'no_chat' : isTelegramMuted(row.muted, type) ? 'muted' : 'ok');
   }
   for (const id of ids) if (!out.has(id)) out.set(id, 'no_chat');
-  const seat = asked.find((id) => !ids.includes(id));
-  if (seat) {
+  for (const seat of new Set(asked.filter((id) => !ids.includes(id)))) {
     const pair = await readdress(db, [seat], type);
     out.set(seat, REACH_ORDER.find((reach) => pair.some((id) => out.get(id) === reach)) ?? 'no_chat');
   }

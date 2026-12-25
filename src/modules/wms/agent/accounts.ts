@@ -25,20 +25,11 @@ import {
  * itself: a machine that changes its own number after a ban would burn the second number the way it burned the first.
  */
 
-/**
- * Does the rest of the AI know there can be two numbers? Not yet: a conversation belongs to the account it was held
- * on, and the code that hands a customer over and the one that asks «may the machine touch this chat» read ONE seat.
- * Moved today, the AI would answer an old customer from a number he does not know as if nothing had happened. Stage
- * 1c brings both; whoever merges them turns this on, with a test that walks an old chat and a new one.
- */
-export const SEVERAL_SEATS_READY = false;
-
 /** 0161's own CHECK. */
 export const RAMP_PER_DAY_MAX = 80;
 export const RAMP_PER_DAY_DEFAULT = 20;
 
 export type SwitchRefusal =
-  | 'conversations_not_ready'
   | 'no_reserve'
   | 'reserve_signed_out'
   | 'reserve_quiet'
@@ -56,10 +47,9 @@ export interface ReserveHealth {
 }
 
 /** Pure: everything that stands between the reserve and a move, all at once — a person mends them in one go. */
-export function switchRefusals(reserve: ReserveHealth | null, severalSeats: boolean): SwitchRefusal[] {
+export function switchRefusals(reserve: ReserveHealth | null): SwitchRefusal[] {
+  if (!reserve) return ['no_reserve'];
   const out: SwitchRefusal[] = [];
-  if (!severalSeats) out.push('conversations_not_ready');
-  if (!reserve) return [...out, 'no_reserve'];
   if (reserve.bridge === 'signed_out') out.push('reserve_signed_out');
   else if (reserve.bridge === 'quiet') out.push('reserve_quiet');
   if (reserve.paused) out.push('reserve_paused');
@@ -198,11 +188,12 @@ export async function setReserve(actor: Governor, userId: string | null, ctx: Au
         sql`UPDATE agent_accounts SET role = 'main', updated_at = now() WHERE manager_user_id = ${before}::uuid`,
       );
     }
+    // `retired_at` is never cleared: a number the AI spoke from once goes on owning what it won.
     if (userId !== null) {
       await tx.execute(sql`
         INSERT INTO agent_accounts (manager_user_id, role) VALUES (${userId}::uuid, 'reserve')
         ON CONFLICT (manager_user_id) DO UPDATE
-          SET role = 'reserve', ramp_started_at = NULL, retired_at = NULL, phone_checked_at = NULL, updated_at = now()`);
+          SET role = 'reserve', ramp_started_at = NULL, phone_checked_at = NULL, updated_at = now()`);
     }
     await audit(tx, ctx, { reserveUserId: before }, { reserveUserId: userId });
   });
@@ -244,32 +235,41 @@ export async function markReserveChecked(actor: Governor, ctx: AuditContext): Pr
  * them: the waiting replies are cancelled, «o'zi yuborish» is disarmed, and the AI stays OFF until the new number's
  * session is confirmed and somebody switches it on.
  *
- * Closed while `SEVERAL_SEATS_READY` is false; the argument exists for the tests that prove the body before the day
- * it opens. The ramp's start is written first and the roles last: a move that dies between leaves a number that is
- * slower than it could be, never one that starts at full speed.
+ * What the old number WON stays the machine's: its row carries `retired_at`, and everything that asks «is this the
+ * AI's» reads the whole set (`seatUserIds`). Nothing is rewritten — not an owner, not a prixod's stamp. A number that
+ * was never named the AI's seat is somebody's own account the AI answered from; that person keeps it, and so do his
+ * customers, so it is not retired.
+ *
+ * What must not be lost is written first and the roles last: a move that dies between leaves a number that is slower
+ * than it could be and an old one that still owns its customers — never a number that starts at full speed, never a
+ * customer nobody owns. (`retired_at` on the seat that is still in use changes nothing: the set holds it once.)
  */
-export async function switchToReserve(
-  actor: Governor,
-  ctx: AuditContext,
-  severalSeats: boolean = SEVERAL_SEATS_READY,
-): Promise<ModeChange> {
+export async function switchToReserve(actor: Governor, ctx: AuditContext): Promise<ModeChange> {
   await door(actor);
   const reserve = await readReserve();
-  const refusal = switchRefusals(reserve, severalSeats)[0];
+  const refusal = switchRefusals(reserve)[0];
   if (refusal || !reserve) throw new AccountsError(refusal ?? 'no_reserve');
   const old = (await readAgentConfig())?.ownerUserId ?? null;
   const hadSeat = old !== null && (await agentSeatUserId(db)) === old;
-  await db.execute(sql`
-    UPDATE agent_accounts SET ramp_started_at = now(), updated_at = now()
-     WHERE manager_user_id = ${reserve.userId}::uuid AND role = 'reserve'`);
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`
+      UPDATE agent_accounts SET ramp_started_at = now(), updated_at = now()
+       WHERE manager_user_id = ${reserve.userId}::uuid AND role = 'reserve'`);
+    if (old === null || !hadSeat) return;
+    await tx.execute(sql`
+      INSERT INTO agent_accounts (manager_user_id, role, retired_at) VALUES (${old}::uuid, 'main', now())
+      ON CONFLICT (manager_user_id) DO UPDATE
+        SET retired_at = coalesce(agent_accounts.retired_at, now()), updated_at = now()`);
+    await carryNotes(tx, old, reserve.userId);
+  });
   const change = await setAgentMode(actor, 'off', ctx);
   await setAgentOwner(actor, reserve.userId, ctx);
   if (hadSeat) await setAgentSeat(actor, reserve.userId, ctx);
   await db.transaction(async (tx) => {
-    if (old !== null) {
-      await tx.execute(sql`
-        INSERT INTO agent_accounts (manager_user_id, role, retired_at) VALUES (${old}::uuid, 'retired', now())
-        ON CONFLICT (manager_user_id) DO UPDATE SET role = 'retired', retired_at = now(), updated_at = now()`);
+    if (old !== null && hadSeat) {
+      await tx.execute(
+        sql`UPDATE agent_accounts SET role = 'retired', updated_at = now() WHERE manager_user_id = ${old}::uuid`,
+      );
     }
     await tx.execute(
       sql`UPDATE agent_accounts SET role = 'main', updated_at = now() WHERE manager_user_id = ${reserve.userId}::uuid`,
@@ -277,4 +277,29 @@ export async function switchToReserve(
     await audit(tx, ctx, { reserveUserId: reserve.userId }, { reserveUserId: null });
   });
   return change;
+}
+
+/**
+ * What the machine knew about each customer goes with it: his language, «do not write to him», and the note of what
+ * he wanted and what was promised next. The chats themselves do not move — a person is the same number in Telegram
+ * whoever he writes to, so the note finds him when he writes to the new one. Who he IS is not carried: the new chat
+ * proves that by itself, or a wrong bind would follow him.
+ */
+async function carryNotes(tx: Tx, from: string, to: string): Promise<void> {
+  await tx.execute(sql`
+    INSERT INTO agent_conversations AS mine (manager_user_id, peer_id, locale, muted_at, mute_reason)
+    SELECT ${to}::uuid, c.peer_id, c.locale, c.muted_at, c.mute_reason
+      FROM agent_conversations c
+     WHERE c.manager_user_id = ${from}::uuid AND (c.locale IS NOT NULL OR c.muted_at IS NOT NULL)
+    ON CONFLICT (manager_user_id, peer_id) DO UPDATE
+      SET locale = coalesce(mine.locale, excluded.locale),
+          mute_reason = CASE WHEN mine.muted_at IS NULL THEN excluded.mute_reason ELSE mine.mute_reason END,
+          muted_at = coalesce(mine.muted_at, excluded.muted_at),
+          updated_at = now()`);
+  await tx.execute(sql`
+    INSERT INTO agent_conversation_record (manager_user_id, peer_id, goal, claims, next_step, next_step_at)
+    SELECT ${to}::uuid, r.peer_id, r.goal, r.claims, r.next_step, r.next_step_at
+      FROM agent_conversation_record r
+     WHERE r.manager_user_id = ${from}::uuid
+    ON CONFLICT (manager_user_id, peer_id) DO NOTHING`);
 }

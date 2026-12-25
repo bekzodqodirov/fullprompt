@@ -220,6 +220,8 @@ export interface ToolOutcome {
    * (`created: false`). The run reads it for the holding line and the case's card.
    */
   case?: { id: string; created: boolean };
+  /** `open_code` asks the CUSTOMER (stage 5 P1): the turn's last part is the code's question, on this act. */
+  asksCode?: { actId: string };
   /**
    * The hand-over this call opened or added to (stage 3a P3). Never `case`: a question's holding line («aniqlashtirib
    * yozaman») would be said over it, and this one's sentence waits for the task it speaks of (handover `tendHandovers`).
@@ -943,6 +945,10 @@ function aviaAddress(env: ToolEnv): ToolOutcome {
 export const OPEN_CODE_ASKED =
   "So'rov yuborildi. Kod hali OCHILMAGAN: kod ham, manzil ham yozma, «ochildi» dema, vaqt va'da qilma — ikkalasini tizim o'zi yuboradi.";
 
+/** …and when the customer himself is asked: the question is the code's, and so is reading his «Ha». */
+export const OPEN_CODE_QUESTION =
+  "Tizim mijozdan kod ochishga rozilik so'raydi — savol javobingga o'zi qo'shiladi. Kod hali OCHILMAGAN: o'zing so'rama, kod va manzil yozma, «ochildi» dema.";
+
 /** Why no request went, for the model — what it may still do for the customer. */
 export const OPEN_CODE_REFUSED: Readonly<Record<string, string>> = {
   commit: "commit_ref mijozning «Suhbat» qismidagi o'z xabari bo'lsin (#n) — aynan qaror qilgani.",
@@ -1036,7 +1042,7 @@ async function openCodeAsk(input: Record<string, unknown>, env: ToolEnv): Promis
     if (!found.ok) return no(found.why === 'kashgar' ? 'kashgar' : 'city');
     factId = found.fact.id;
   }
-  const { askToOpenCode } = await import('./open-code');
+  const [{ askToOpenCode }, { saidMeasuresOf }] = await Promise.all([import('./open-code'), import('./code-arrival')]);
   const out = await askToOpenCode(
     {
       managerUserId: ctx.managerUserId,
@@ -1047,9 +1053,10 @@ async function openCodeAsk(input: Record<string, unknown>, env: ToolEnv): Promis
       burstSeenAt: ask.burstSeenAt,
       runId: ask.runId,
     },
-    { commitMessageId: commit.id, factId, air, locale: env.chatLocale?.() ?? 'uz' },
+    { commitMessageId: commit.id, factId, air, locale: env.chatLocale?.() ?? 'uz', measures: saidMeasuresOf(ctx.measures) },
   );
   if (!out.ok) return no(out.refusal);
+  if ('ask' in out) return { ok: true, text: OPEN_CODE_QUESTION, sources: [], asksCode: out.ask };
   return { ok: true, text: OPEN_CODE_ASKED, sources: [], case: { id: out.caseId, created: out.created } };
 }
 

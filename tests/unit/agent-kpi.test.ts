@@ -14,7 +14,7 @@ import {
   type ChatDay,
   type FunnelLead,
 } from '@/modules/wms/agent/kpi';
-import { kpiPeriod } from '@/modules/wms/agent/kpi-period';
+import { kpiPeriod, versionPeriod } from '@/modules/wms/agent/kpi-period';
 import { weeklyEmpty, weeklyText } from '@/modules/wms/agent/weekly';
 
 /** Stage 9 P1/P2: every figure is a literal here — nothing is worked out by the code it is held against. */
@@ -151,6 +151,28 @@ describe('the Monday message', () => {
     expect(text).toContain('💬 Suhbat: o‘qib bo‘lmadi');
   });
 
+  it('says what it told, read and handed on — and a week stored before those figures existed has no such lines', () => {
+    const work = {
+      told: { n: 9, byKind: [{ kind: 'table' as const, n: 9 }], corrected: 2 },
+      files: { n: 6, read: 5, unread: 1, wrong: 0, readbacks: { n: 3, confirmed: 2, corrected: 1 } },
+      handed: { codes: { asked: 4, opened: 3 }, byTopic: [{ topic: 'supervisor' as const, n: 2, done: 1 }, { topic: 'calls' as const, n: 3, done: 3 }], complaints: 1 },
+      uses: [{ action: 'talk' as const, n: 40, byPerson: 3, mistakes: 2 }],
+    } as unknown as Partial<AgentKpi>;
+    const lines = weeklyText('2026-11-09', facts(work), facts({ told: { n: 7, byKind: [], corrected: 0 } }), null).split('\n');
+    expect(lines).toContain('🏷 Narx aytdi: 9 (7), keyin tuzatildi 2');
+    expect(lines).toContain('📎 Fayl keldi: 6, o‘qidi 5');
+    expect(lines).toContain('🔑 Mijoz kodi so‘radi: 4, ochildi 3');
+    expect(lines).toContain('🤝 Hamkasblarga ish berdi: 5, bajarildi 4');
+    expect(lines).toContain('❗ Shikoyat: 1');
+    expect(lines).toContain('⚠ Xato deb belgilangan ishlari: 2');
+    expect(weeklyText('2026-11-09', facts(), null, null)).not.toMatch(/🏷|📎|🔑|🤝|❗/u);
+  });
+
+  it('a figure that could not be read is said, never left out', () => {
+    const text = weeklyText('2026-11-09', facts({ told: null, files: null, handed: null, uses: null }), null, null);
+    expect(text.match(/: o‘qib bo‘lmadi/gu)).toHaveLength(4);
+  });
+
   it('a silent week, or one before its first word, is not worth a message; an unread one is not silent', () => {
     const quiet = facts({ conversations: conversationsOf([]), funnel: funnelOf([]), results: { ...facts().results!, ltl: { receipts: 0, kg: 0, m3: 0 } } });
     expect(weeklyEmpty(quiet)).toBe(true);
@@ -158,5 +180,21 @@ describe('the Monday message', () => {
     expect(weeklyEmpty(facts({ since: '2026-11-20', conversations: null }))).toBe(true);
     expect(weeklyEmpty(facts({ conversations: null }))).toBe(false);
     expect(weeklyEmpty(facts())).toBe(false);
+  });
+});
+
+describe('«v14 dan beri»', () => {
+  const versions = [
+    { id: 14, firstSeenAt: new Date('2026-12-20T20:30:00Z') }, // 01:30 on the 21st in Tashkent
+    { id: 13, firstSeenAt: new Date('2026-12-01T08:00:00Z') },
+  ];
+  const now = new Date('2026-12-24T03:00:00Z');
+
+  it('from the Tashkent day it first wrote, to today', () => {
+    expect(versionPeriod('14', versions, now)).toEqual({ version: versions[0], dan: '2026-12-21', gacha: '2026-12-24' });
+  });
+
+  it('a number that is none of them is no period', () => {
+    for (const raw of [undefined, '', '12', '014', "14' OR 1=1", 'v14']) expect(versionPeriod(raw, versions, now)).toBeNull();
   });
 });

@@ -6,6 +6,7 @@ import { clients, dealStages, deals, leadStages, leads, type agentDrafts } from 
 import { logger } from '../../platform/logger';
 import { userPermissions } from '../../platform/rbac/authorize';
 import { getSetting, readAgentQuoteRules } from '../../platform/settings/service';
+import { machineHands } from '../../platform/settings/agent-seat';
 import { chainLinksOf } from '../calc/chain';
 import { CalcError } from '../calc/service';
 import { mayApproveBelowFloor } from '../calc/upsale-scope';
@@ -100,6 +101,7 @@ export async function writeMachineQuote(
     ? await db.select({ id: leadStages.id, kind: leadStages.kind }).from(leadStages)
     : await db.select({ id: dealStages.id, kind: dealStages.kind }).from(dealStages);
   const seller = card.type === 'deal' ? await dealSeller(card.id) : null;
+  const hands = await machineHands(opts.holderId);
   const out = await db.transaction(async (tx): Promise<CardVerdict> => {
     const table = card.type === 'lead' ? leads : deals;
     const [row] = await tx
@@ -120,8 +122,8 @@ export async function writeMachineQuote(
       {
         mayTouch:
           card.type === 'lead'
-            ? machineMayTouch({ kind: 'lead', ownerId: row.ownerId }, opts.holderId)
-            : machineMayTouch({ kind: 'deal', ownerId: row.ownerId, clientSellerId: seller }, opts.holderId),
+            ? machineMayTouch({ kind: 'lead', ownerId: row.ownerId }, hands)
+            : machineMayTouch({ kind: 'deal', ownerId: row.ownerId, clientSellerId: seller }, hands),
         open: stages.find((s) => s.id === row.stageId)?.kind === 'open',
         amount: numOf(row.amount),
         currency: row.currency,
@@ -163,7 +165,8 @@ export async function chatCard(o: Pick<OutboxRow, 'leadId' | 'clientId' | 'manag
     .innerJoin(dealStages, eq(dealStages.id, deals.stageId))
     .innerJoin(clients, eq(clients.id, deals.clientId))
     .where(and(eq(deals.clientId, o.clientId), eq(dealStages.kind, 'open')));
-  const mine = rows.filter((r) => machineMayTouch({ kind: 'deal', ownerId: r.ownerId, clientSellerId: r.seller }, o.managerUserId));
+  const hands = await machineHands(o.managerUserId);
+  const mine = rows.filter((r) => machineMayTouch({ kind: 'deal', ownerId: r.ownerId, clientSellerId: r.seller }, hands));
   return mine.length === 1 ? { type: 'deal', id: mine[0]!.id } : null;
 }
 
@@ -301,7 +304,7 @@ export async function ownerPriceStep(o: OutboxRow, d: DraftRow): Promise<string[
     req.card.type === 'lead'
       ? { kind: 'lead', ownerId: req.owner }
       : { kind: 'deal', ownerId: req.owner, clientSellerId: await dealSeller(req.card.id) },
-    o.managerUserId,
+    await machineHands(o.managerUserId),
   );
   if (!mayTouch) return settle(offerSkipped(OFFER_WORDS.foreign));
   const before = await offerOfDraft(d.id, requestId);

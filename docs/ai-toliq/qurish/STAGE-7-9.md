@@ -100,6 +100,14 @@ channel columns are P1 / P2's own migration. Names: `accountStateOf`, `setAccoun
 the confirm «Zaxira raqamga o'tasizmi? Eski suhbatlar ko'chmaydi. Yangi raqam hech kimga birinchi yozmaydi — mijozlar uni
 bot, sayt va sotuvchilardan biladi. Birinchi 14 kun kuniga ko'pi bilan {N} ta javob.»
 
+**The move as built (2026-12-24, migration 0166, DECISIONS #2041-#2045)** — overrides the paragraph above where it says there
+is no button. `SEVERAL_SEATS_READY` is gone. `switchToReserve`: retire the old number and carry the chats' notes → AI off →
+owner → seat → roles. A move that dies half-way is finished by pressing again. The set of AI numbers is `seatUserIds()`
+(`platform/settings/agent-seat.ts`, current first, `retired_at` decides). Who may the machine act for: `machineHands`.
+Carried: language, mute, the chat's record. NOT carried: who the customer is, his history, drafts, open questions, the
+«O'zi yuborish» per-chat rests. The message to old customers is the ordinary broadcast with the «Faqat AI raqamiga yozganlar» box;
+nothing is sent by the move itself.
+
 ### A4.4 P4 «Zaxira» — the reserve number (owns `agent/accounts.ts`, the page panel, `limits.ts dailySendCeiling`'s caller)
 - **A real SIM, never a virtual number** (Telegram's spam page: some virtual / VOIP numbers «trigger an overly harsh response»), registered on the official app on a phone HE keeps. **What the system stores:** the reserve's `tg_accounts` row — phone, the encrypted session, status, verified @username, `last_seen_at` — exactly as for any connected account, plus one `agent_accounts` row (`role 'reserve'`, `phone_checked_at`). Nothing else: no SIM data, no 2FA password, no login code.
 - **Why it is a second user:** `tg_accounts.manager_user_id` is UNIQUE and so is `tg_phone` (`schema/wms.ts:2574`, `:2582`); `/suhbatlar/ulash` connects only the signed-in person's own account; `tg_messages` is unique on (manager, peer, message id) (`:2520`), and two accounts' id spaces under one user would collide. So the reserve is connected under its own `users` row, chosen as the reserve on the page (super_admin; a connected «Ish raqami» account that is not the holder).
@@ -226,6 +234,17 @@ Ledger = the journal's length (read it). **Rebuild tg-listen**: `outbox-store.ts
 ### B4.4 P4 «Reja» — the plan in the morning line, the switch, the page
 ⟨1a⟩ `morning.ts` gains: «📅 Bugungi reja: 4 ta eslatma, 6 ta juma tabrigi — AI raqamidan; 212 ta tabrik — botdan. Navbatda: 23 kishi.» with ONE button «⏸ Bugun o'zi yozmasin» (the pair, `maySpeakForSeat`; a STAFF-bot callback, and ⟨1a⟩'s morning line carries links only — so it is an op of ⟨3a⟩'s grammar, `aq:fd:<uuid>`, `fd` free against 3a's six and stages 5-6's nine, the uuid being any of today's `planned` rows as the day's handle — the service re-derives the Tashkent day itself; ⟨3a⟩'s `agent-inbox-callbacks.test.ts` must read `morning.ts`) → today's `planned` rows become `skipped: day_off`; nothing is carried over. Page section «O'zi yozish»: the switch, today's plan (per recipient through ⟨1b⟩ `cardSightFor` — a VED-sight reader sees no amount), the stops list with «olib tashlash», the last 30 days as counts (sent · answered · stopped · blocked). Sent write-first messages enter ⟨1a⟩'s sample FIRST (they are the riskiest act).
 
+**P1 and the bot half of P3 as built (2026-12-24, migration 0168, DECISIONS #2064-#2069)** — overrides §B1-§B8 where they differ:
+- `platform/clients/contact-stops.ts` is the one home of «may we write to this person first» (`stopPerson`, `isStopped(id, kind)`, `stoppedSql`); every new first message asks it when it plans AND before it sends. P2 and the seat's greetings must.
+- `agent_first_plans` already carries `kind` and `carrier`: P2 writes its own kinds there and needs no new table. The month index is per person, whatever the carrier.
+- The greeting goes through the broadcast (`insertBroadcastInTx`, `audience.greeting`), one per language, id derived from campaign + day + language.
+- «⏸ Bugun yozmasin» is `aq:fd`, on the 08:40 line to «rahbar»; the page is `/suhbatlar/ai/yozishi`.
+- Pause on blocks counts only people greeted before (#2068). Holiday campaigns (Navro'z, hayit) are not a second kind: `/admin/xabarlar`, by hand,
+  with «Bu bayram tabrigi» ticked (`audience.greeting`: skips 🔕, carries the button).
+- His answers, 2026-12-24 «hammasi yulduz»: «yozmang» still leaves replies and his own cargo's messages; a seller's client is
+  greeted too; uz and ru only; every linked client, monthly; holidays from the bot only, each approved by itself.
+- OWED to P2 / the seat half: `agent_stop_first` through `initiativeAllowed()`, `agent_first_per_day`, `agent_first_window`, the pump's re-check for a seat greeting.
+
 ## B5. Doors and sight
 | Thing | Who | Predicate |
 |---|---|---|
@@ -283,7 +302,7 @@ Ledger = the journal's length. **tg-listen MUST be rebuilt** (the first-row verd
 
 > **As built (2026-12-23, P1-P3; DECISIONS #2004-#2006, migration 0163 `agent_measure`).** Built before stages 3a-8, so only
 > what exists is drawn: `agent/kpi.ts` (pure rules + one read per block), `agent/kpi-period.ts`, `agent/weekly.ts`, the page
-> `/suhbatlar/ai/korsatkichlar`. `agent_versions` and P4 are NOT built. A stage whose figure belongs here adds a nullable block
+> `/suhbatlar/ai/korsatkichlar`. `agent_versions` and P4 came on 2026-12-24 (below). A stage whose figure belongs here adds a nullable block
 > to `AgentKpi` — the stored week is that same object, so an old week simply lacks the key. `agent_seat_pay` lives in
 > `staff/seat-mode.ts` (`kpiPayableTo`), ships `pay`; §C11 Q1's ⭐ waits for his explicit word.
 
@@ -343,6 +362,11 @@ What is true at HEAD: a prixod is stamped to the client's seller on its receipt 
 **«Pay» for a machine** — `agent_seat_pay`: `pay` = today (the button stands; pressing it writes an expense in the seat's name — money leaving a till to nobody) · `shown` = the line reads «KPI hisoblandi: $… — AI o'rni, to'lanmaydi», the button is not drawn AND `payKpi` refuses in the SERVICE with ⟨5⟩'s code **`not_payable`** — the one refusal `seatOutOfPay()` already raises under `company` / `handover`; this stage adds no second code (a button off a screen whose action still answers is hidden, not removed, #531). The KPI months of the seat are then never «paid», so the LTL/FTL freeze (`staff/kpi-lock.ts`) never locks its cargo — stated. Nothing is flipped by migration: the setting ships as `pay` and moves on his word.
 
 ### C4.4 P4 «Versiya» — what is left of the lab
+> **As built (2026-12-24, migration 0166, DECISIONS #2046-#2048):** `agent/versions.ts`. A version is the company-wide set only
+> (prompt rules, lessons, facts, rights, models), read BEFORE the model is called and stamped on the draft. `?v=14` on the page
+> starts the period on that version's day. An old set that comes back keeps its old number. Four blocks came with it:
+> `agent/kpi-figures.ts` (told prices, files read, work handed over, uses under «Nazoratda»).
+
 ⟨1b⟩ shipped the dry replay (`agent_replays`, `scripts/agent-replay.ts`, the «Sinov» tab); ⟨3b⟩ the exam and the shadow. Left here: the version stamp of §C3 — the page splits a period «v14 dan beri» and the journal shows which version wrote a reply. A change of lessons, knowledge or rights is undone on its own screen; a prompt or tier change is a deploy. No rollback button.
 
 ## C5. Doors and sight

@@ -8,6 +8,7 @@ import type { PriceRefusal } from '@/modules/wms/agent/calc-loop';
 import type { CaseAnswerRefusal } from '@/modules/wms/agent/case-answer';
 import type { AgentConfigRefusal } from '@/modules/wms/agent/config';
 import type { DecideRefusal } from '@/modules/wms/agent/decide';
+import type { FridayRefusal } from '@/modules/wms/agent/friday';
 import type { KbRefusal } from '@/modules/wms/agent/kb';
 import type { LessonRefusal } from '@/modules/wms/agent/lessons';
 import type { CancelRefusal } from '@/modules/wms/agent/web-thread';
@@ -76,7 +77,6 @@ export const ACCOUNT_STEP_KEYS: Record<Exclude<AccountState, 'ok'>, string> = {
   banned: 'account.step.banned',
 };
 export const RESERVE_NEED_KEYS: Record<SwitchRefusal, string> = {
-  conversations_not_ready: 'reserve.need.conversations_not_ready',
   no_reserve: 'reserve.need.no_reserve',
   reserve_signed_out: 'reserve.need.signed_out',
   reserve_quiet: 'reserve.need.quiet',
@@ -107,6 +107,9 @@ export type AgentErrorCode =
   | 'bad_seller_days'
   | 'bad_quote_days'
   | 'bad_quote_keep'
+  | 'bad_code_per_day'
+  | 'bad_code_watch'
+  | 'bad_code_idle'
   | 'bad_discount_buttons'
   | 'bad_quote_pdf'
   | 'bad_read_limit'
@@ -175,6 +178,8 @@ export type AgentErrorCode =
   // «Raqam holati» and «Zaxira raqam» (stage 7, account-actions.ts).
   | 'account_not_paused'
   | 'account_bad_date'
+  // «O‘zi yozishi» (stage 8, first-actions.ts).
+  | Exclude<FridayRefusal, 'forbidden' | 'not_ready'>
   | Exclude<AccountsRefusal, 'forbidden' | 'not_ready'>
   | 'unknown';
 
@@ -182,10 +187,14 @@ export const ERROR_KEYS: Record<AgentErrorCode, string> = {
   // stage 7 (account-actions.ts)
   account_not_paused: 'errors.account_not_paused',
   account_bad_date: 'errors.account_bad_date',
+  greeting_empty: 'errors.greeting_empty',
+  greeting_long: 'errors.greeting_long',
+  greeting_figure: 'errors.greeting_figure',
+  greeting_link: 'errors.greeting_link',
+  greeting_none: 'errors.greeting_none',
   not_candidate: 'errors.not_candidate',
   bad_ramp: 'errors.bad_ramp',
   // What stands before a move is one list of sentences, on the panel and in a refusal alike.
-  conversations_not_ready: 'reserve.need.conversations_not_ready',
   no_reserve: 'reserve.need.no_reserve',
   reserve_signed_out: 'reserve.need.signed_out',
   reserve_quiet: 'reserve.need.quiet',
@@ -211,6 +220,9 @@ export const ERROR_KEYS: Record<AgentErrorCode, string> = {
   bad_seller_days: 'errors.bad_seller_days',
   bad_quote_days: 'errors.bad_quote_days',
   bad_quote_keep: 'errors.bad_quote_keep',
+  bad_code_per_day: 'errors.bad_code_per_day',
+  bad_code_watch: 'errors.bad_code_watch',
+  bad_code_idle: 'errors.bad_code_idle',
   bad_discount_buttons: 'errors.bad_discount_buttons',
   bad_quote_pdf: 'errors.bad_quote_pdf',
   bad_read_limit: 'errors.bad_read_limit',

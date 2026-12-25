@@ -24,7 +24,8 @@ import {
 } from '@/modules/platform/db/schema';
 import { getSetting, setSetting } from '@/modules/platform/settings/service';
 import { buttonsFor, parseCallback } from '@/modules/platform/telegram/staff-bot';
-import { readAgentConfig, __restoreAgentConfig, type AgentConfig } from '@/modules/wms/agent/config';
+import { __forgetVersion, versionOfPolicy } from '@/modules/wms/agent/versions';
+import { __forgetAgentVersionsReady, __pretendAgentVersionsBehind, readAgentConfig, __restoreAgentConfig, type AgentConfig } from '@/modules/wms/agent/config';
 import { decideDraft, submitOwnText } from '@/modules/wms/agent/decide';
 import { agentSweep, retireOnHumanReply } from '@/modules/wms/agent/jobs';
 import { AI_HONEST_LINE } from '@/modules/wms/agent/policy';
@@ -215,6 +216,49 @@ afterAll(async () => {
   await db.update(users).set({ active: false }).where(inArray(users.id, [ownerId, otherId]));
 });
 
+describe('«yozmang» (stage 8 P1)', () => {
+  const stopOf = async () =>
+    (await db.execute<{ scope: string; source: string; said: string; client_id: string; lifted: boolean }>(
+      sql`SELECT scope, source, said, client_id, lifted_at IS NOT NULL AS lifted FROM agent_contact_stops WHERE tg_user_id = ${PEER}::bigint`,
+    ))[0];
+  const clearStop = () => db.execute(sql`DELETE FROM agent_contact_stops WHERE tg_user_id = ${PEER}::bigint`);
+  beforeEach(clearStop);
+  afterAll(clearStop);
+  const silent = scripted([compose('Bu matn yozilmasligi kerak.')]);
+
+  it('alone → remembered, and the code’s own line answers with no model call; again → nothing more to say', async () => {
+    const first = await handleInbound(job(await inbound('Menga boshqa yozmang')), { callModel: silent });
+    expect(first).toMatchObject({ outcome: 'draft' });
+    expect(silent.requests).toHaveLength(0);
+    expect(await stopOf()).toMatchObject({ scope: 'all', source: 'words', client_id: clientId, lifted: false });
+    const draft = await liveDraft();
+    const line = 'Tushunarli, bezovta qilmayman. Savolingiz bo‘lsa, o‘zingiz yozing — javob beraman.';
+    expect(draft?.proposedBody).toBe(line);
+
+    await clearChat();
+    await inbound('Menga boshqa yozmang', 90_000);
+    await outbound(line);
+    const again = await handleInbound(job(await inbound('yozmang', 5_000)), { callModel: silent });
+    expect(again).toMatchObject({ outcome: 'skipped', reason: 'stop_told' });
+    expect(silent.requests).toHaveLength(0);
+  });
+
+  it('beside a question → remembered, and the question is still answered by the model', async () => {
+    const model = scripted([compose('Assalomu alaykum! Ha, mebel ham olib kelamiz.')]);
+    const anchor = await inbound('Menga reklama yozmang. Mebel ham olib kelasizmi?');
+    const out = await handleInbound(job(anchor), { callModel: model });
+    expect(out).toMatchObject({ outcome: 'draft' });
+    expect(model.requests.length).toBeGreaterThan(0);
+    expect(await stopOf()).toMatchObject({ scope: 'all', source: 'words' });
+  });
+
+  it('an ordinary line remembers nothing', async () => {
+    const model = scripted([compose('Assalomu alaykum! Qanday yuk?')]);
+    await handleInbound(job(await inbound('Assalomu alaykum, yozib yuboring manzilni')), { callModel: model });
+    expect(await stopOf()).toBeUndefined();
+  });
+});
+
 describe('a run drafts a reply and posts its card', () => {
   it('a yo’lkira question → the website figure → a draft with a ✅ that carries the digest', async () => {
     const anchor = await inbound("Assalomu alaykum, Yiwudan Toshkentga 5 kub 1000 kg yuk bor, yo'lkira qancha bo'ladi?");
@@ -245,6 +289,31 @@ describe('a run drafts a reply and posts its card', () => {
     expect(parsed).toMatchObject({ kind: 'agent', op: 's', id: d!.id });
     // Every button the card draws is one the parser takes (#939).
     for (const b of rows.flat()) if ('callback_data' in b) expect(parseCallback(b.callback_data)).not.toBeNull();
+  });
+
+  it('the draft says which version wrote it: the same one until a rule moves, and none one migration behind', async () => {
+    const versionOf = async (text: string) => {
+      const out = await handleInbound(job(await inbound(text)), { callModel: scripted([compose('Assalomu alaykum! Qanday yuk?')]) });
+      expect(out).toMatchObject({ outcome: 'draft' });
+      return versionOfPolicy((await liveDraft())!.policy);
+    };
+    try {
+      const first = await versionOf('Assalomu alaykum');
+      expect(first).toBeGreaterThan(0);
+      __forgetVersion(); // another process: the number is the table's, not this one's memory
+      expect(await versionOf('Salom, yaxshimisiz')).toBe(first);
+      await db.update(agentConfig).set({ styleGuide: `Qisqa yoz ${Date.now()}`, styleApprovedAt: new Date() });
+      const second = await versionOf('Salom, bormisiz');
+      expect(second).toBeGreaterThan(first!);
+      const [row] = [...(await db.execute<{ parts: Record<string, string> }>(sql`SELECT parts FROM agent_versions WHERE id = ${second}`))];
+      expect(Object.keys(row!.parts).sort()).toEqual(['facts', 'lessons', 'models', 'rights', 'rules']);
+      __pretendAgentVersionsBehind();
+      __forgetVersion();
+      expect(await versionOf('Salom yana')).toBeNull();
+    } finally {
+      __forgetAgentVersionsReady();
+      __forgetVersion();
+    }
   });
 
   it('stands down when the anchor is no longer the newest inbound (the debounce)', async () => {

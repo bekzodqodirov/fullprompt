@@ -4,7 +4,7 @@ import { getFormatter, getTranslations } from 'next-intl/server';
 import { getActor } from '@/modules/platform/rbac/authorize';
 import { salesManagerOptions } from '@/modules/platform/rbac/queries';
 import { clientTagOptions } from '@/modules/platform/clients/service';
-import { audienceChats, mayBroadcast, recentBroadcasts, type Audience } from '@/modules/platform/broadcast/service';
+import { audienceChats, audienceStopped, mayBroadcast, recentBroadcasts, type Audience } from '@/modules/platform/broadcast/service';
 import { audienceFromUrl } from '@/modules/platform/broadcast/audience-url';
 import { ageOn, birthdaysOn } from '@/modules/platform/broadcast/birthdays';
 import { tashkentDay } from '@/modules/platform/time/tashkent';
@@ -40,8 +40,9 @@ export default async function BroadcastPage({
   const audience: Audience = audienceFromUrl(params);
 
   const today = tashkentDay();
-  const [chats, tags, managers, recent, birthdays] = await Promise.all([
+  const [chats, stopped, tags, managers, recent, birthdays] = await Promise.all([
     audienceChats(audience),
+    audienceStopped(audience),
     clientTagOptions(),
     salesManagerOptions(),
     recentBroadcasts(),
@@ -52,7 +53,8 @@ export default async function BroadcastPage({
     audience.sectors.length + audience.cargoKinds.length + audience.locales.length + audience.codes.length > 0 ||
     Boolean(audience.managerId) ||
     Boolean(audience.query) ||
-    audience.noManager === true;
+    audience.noManager === true ||
+    audience.wroteToAi === true;
 
   return (
     <div className="mx-auto max-w-3xl space-y-3">
@@ -169,6 +171,16 @@ export default async function BroadcastPage({
           />
           {t('noManager')}
         </label>
+        <label className="chip chip-neutral cursor-pointer gap-1 text-sm">
+          <input
+            type="checkbox"
+            name="aiga"
+            value="1"
+            defaultChecked={audience.wroteToAi === true}
+            data-testid="broadcast-wrote-ai"
+          />
+          {t('wroteToAi')}
+        </label>
         <div className="flex flex-wrap items-center gap-2">
           <button type="submit" className="btn-secondary">
             {t('apply')}
@@ -182,6 +194,11 @@ export default async function BroadcastPage({
         <p className="text-sm font-semibold" data-testid="broadcast-count">
           {filtered ? t('countFiltered', { n: chats.length }) : t('countAll', { n: chats.length })}
         </p>
+        {stopped > 0 && (
+          <p className="text-xs text-ink-500" data-testid="broadcast-stopped">
+            {t('stopped', { n: stopped })}
+          </p>
+        )}
       </form>
 
       {/* Who is found is who gets it — each one a tick the office can take

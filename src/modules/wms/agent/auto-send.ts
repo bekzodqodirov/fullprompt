@@ -92,7 +92,7 @@ import { addressAnchorsOf, statesChinaAddress } from './policy';
 import { rightUsesOf, type RightUse } from './right-list';
 import { storedRights } from './rights';
 import { GS_REMINDER } from './seed-kb';
-import { isReadback, partsOf, partTexts, readingsOf } from './turn';
+import { partsOf, partTexts, readingsOf, standsOutside } from './turn';
 import { balanceDigest, CATEGORIES, ownBalanceText } from './tools';
 import { asksBalance } from './asks-balance';
 import { answerSaysArrived, paymentConfirmedIn } from './money-words';
@@ -536,7 +536,7 @@ export async function autoFactsFor(
       // messages it goes as, for the facts asked per money part (`destinationUnsaid`, stage 1b §6.2).
       body: joinedBody(d),
       parts: partTexts(partsOf(d)),
-      readbackChars: partsOf(d).filter(isReadback).reduce((n, p) => n + p.body.length, 0),
+      readbackChars: partsOf(d).filter(standsOutside).reduce((n, p) => n + p.body.length, 0),
       confidence: confidenceOf(d.confidence),
       ledger: ledgerLinesOf(policy.ledger),
       hasEstimate: memory?.hasEstimate === true,

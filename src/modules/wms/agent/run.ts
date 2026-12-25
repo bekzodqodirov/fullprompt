@@ -40,7 +40,9 @@ import { asksAnew } from './send-step';
 import { chinaMentions, namedOrigins, originMentions } from './origin';
 import { asksIfBot, draftWorthy, isNudge, mentionsRail, RAIL_OWNER_QUESTION } from './worthy';
 import { saidText } from './said';
-import { linesAfterOurSends, linesFirstJudged, systemLocaleOf, systemReasonOf, systemReplyFor } from './system-reply';
+import { contactStopsReady, stopPerson } from '../../platform/clients/contact-stops';
+import { onlyStopWords, stopWordsIn } from './stop-words';
+import { linesAfterOurSends, linesFirstJudged, systemLocaleOf, systemReasonOf, systemReasonOfLine, systemReplyFor } from './system-reply';
 import { burstSeenAt, customerLabel, draftFromRun, writeDraft, writeNotice, type CalcChainOver, type ComposedAction, type WriteDraftResult } from './drafts';
 import { caseQuestionRefusal } from './cases';
 import { chatReturnedAt, takeoverAwaitsAnswer } from './takeover';
@@ -60,6 +62,7 @@ import { CARD_LEAD, FLIGHT_WORD, goesVerbatim } from './colleague';
 import type { AgentTopic } from './designations';
 import { namesForeignPlace } from './destination';
 import { speaksOfTheirs } from './routing';
+import { versionFor } from './versions';
 import {
   airMentionIn,
   extractNumbers,
@@ -716,6 +719,18 @@ async function turnPartsAllowed(): Promise<number> {
 }
 
 /**
+ * The company-wide settings a model's run speaks by, read ONCE, and the number of everything it knows (stage 9 P4,
+ * `versionFor`) — taken here, before the model is called, so the draft names what the model was handed and not what
+ * somebody saved while it was thinking.
+ */
+async function knownNow(taught: { config: AgentConfig; facts: KbHit[]; lessons: PromptLesson[]; priceArmed: boolean }) {
+  const voice = { persona: await readAgentPersonaName(), aviaDays: await aviaDays(), turnParts: await turnPartsAllowed() };
+  const { config, ...read } = taught;
+  const version = await versionFor({ ...voice, ...read, styleGuide: config.styleApprovedAt ? config.styleGuide : null });
+  return { ...voice, version };
+}
+
+/**
  * The messages the reply itself may take: one fewer when a VED price was read in this run and its PDF follows the reply
  * (stage 4, P3), so the customer still gets no more messages than the setting says. A setting of 1 stays 1 — the price
  * has to be said — and the paper comes after it.
@@ -815,8 +830,30 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     return await sayReading(job, attempt, ctx, config, t);
   }
 
+  // His «Ha» under the code's own question (stage 5 P1) is read by the code, before any model: it opens his code, or
+  // goes to a person. Anything else he wrote is an ordinary line, answered below.
+  const { answerToQuestion } = await import('./code-alone');
+  const seen = ctx;
+  const answer = await answerToQuestion(seen, async () => eligibleForRun(await eligibilityFacts(seen, config, t, 'anchor')).ok, t);
+  if (answer.kind !== 'none') {
+    if (answer.kind === 'card') {
+      await afterQuestions(ctx, [{ id: answer.caseId, created: answer.created }], { draftId: null, forced: false }, { now: t, anchor: anchorId, complained: false });
+    }
+    const reason = answer.kind === 'opened' ? 'code_opened' : 'code_asked';
+    await runLedgerRow(job, attempt, 'notice', reason);
+    return { outcome: 'notice', reason };
+  }
+
   const burst = ctx.burst.map((m) => ({ text: m.body, media: m.media, read: lineRead(ctx, m) }));
   const worthy = draftWorthy(burst, ourLineAsks(ctx.lastOut?.body));
+  // «Menga yozmang» (stage 8 P1): remembered for the PERSON before anything can refuse this run — the code's reading,
+  // never the model's. What they ask is still answered; nothing unasked is ever sent to them again.
+  const stopping = await tendStopWords(ctx);
+  // Said twice after our «tushunarli»: there is nothing left to answer.
+  if (stopping === 'only' && systemReasonOfLine(ctx.lastOut?.body) === 'stop') {
+    await runLedgerRow(job, attempt, 'refused', 'stop_told');
+    return { outcome: 'skipped', reason: 'stop_told' };
+  }
   // A burst the model cannot answer — a voice note, a photo or a file, Pashto — gets the code's tayyor matn (stage 1a
   // P3, system-reply.ts) through the same run as any reply: eligibility, the caps, the policy, the gate, one draft writer.
   // Once per silence, per kind: when our lines since the silence began already said THIS line, the customer was told —
@@ -839,8 +876,8 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
       : answered;
   const asBurst = (lines: readonly ChatMessage[]) => lines.map((m) => ({ text: m.body, media: m.media }));
   const system: SystemReplyReason | null =
-    silence === null ? null : systemReasonOf(worthy, asBurst(answered), silence.told, asBurst(firstJudged));
-  if (!worthy.worthy && (system === null || silence!.told.has(system))) {
+    stopping === 'only' ? 'stop' : silence === null ? null : systemReasonOf(worthy, asBurst(answered), silence.told, asBurst(firstJudged));
+  if (!worthy.worthy && stopping !== 'only' && (system === null || silence!.told.has(system))) {
     const notice = system === 'voice' ? 'voice_only' : system === 'pashto' ? 'pashto' : null;
     if (notice !== null) {
       if (await runLedgerRow(job, attempt, 'notice', notice)) await writeNotice(ctx, notice);
@@ -922,6 +959,7 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     // A tayyor matn calls no model (stage 1a P3): its reply is the code's, its tokens zero, and every step below is the
     // one any reply takes. The model's run reads the persona's name once, like the lessons — and the flight's days
     // (stage 1a P7), which the head, the avia tool and the memory then all say alike.
+    const knows = system ? null : await knownNow({ config, facts, lessons: taught.lessons, priceArmed: act.priceArmed });
     const loop = system
       ? systemLoop(ctx, system)
       : await runLoop({
@@ -937,9 +975,9 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
           calcPricing,
           calcRequestId: null,
           lessons: taught.lessons,
-          persona: await readAgentPersonaName(),
-          aviaDays: await aviaDays(),
-          turnParts: await turnPartsAllowed(),
+          persona: knows!.persona,
+          aviaDays: knows!.aviaDays,
+          turnParts: knows!.turnParts,
           ask,
           openCode: ask !== null && (await positionOf('open_code')) !== 'odam',
           money: ask !== null && (await agentMoneyReady()),
@@ -974,6 +1012,20 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     // promises no «aniqlashtiryapman» (P5-7).
     const complained = await tendComplaint(complaining, { ...complaintRun, labelled: ask !== null && loop.compose.category === 'complaint' });
     const readback = system || composed.needsOwner ? null : readbackFor(ctx, composed.language);
+    // «Kod ochaymi?» goes as the turn's last part. A reply a person must finish, or one that says a paper back first,
+    // cannot carry it — his «ha» would answer the wrong thing — and the code is asked of a person instead.
+    const asksCode = loop.outcomes.findLast((o) => o.asksCode)?.asksCode ?? null;
+    const { cardInstead, questionPart } = await import('./code-alone');
+    const personOpens = async () => {
+      const instead = asksCode ? await cardInstead(asksCode.actId) : null;
+      if (instead) asked.push(instead);
+    };
+    const question =
+      asksCode && !composed.needsOwner && !readback
+        ? questionPart(asksCode.actId, systemLocaleOf(customerLocaleOf(ctx).locale, ctx.customerScript))
+        : null;
+    if (asksCode && !question) await personOpens();
+    if (question) composed.replyNeeded = true;
     if (!composed.replyNeeded && !composed.needsOwner && readback) composed.replyNeeded = true;
     if (!composed.replyNeeded && !composed.needsOwner) {
       // The customer wrote on over a reply that still waits, and nothing in it needs an answer («Xo‘p, kutaman»): that
@@ -992,7 +1044,7 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     const rides = holding !== null && holding.ride && holding.decision.ok;
     // What was read off the customer's file, said back until they type «ha» (stage 2a) — the code's block, never the
     // model's words. Not on a tayyor matn, nor on a reply his ✏️ will replace whole.
-    const drafted = withTurn(composed, turnRoom, rides && holding.decision.ok ? holding.decision.text : null, readback?.part ?? null);
+    const drafted = withTurn(composed, turnRoom, rides && holding.decision.ok ? holding.decision.text : null, readback?.part ?? question);
 
     const memory = memoryFor(ctx, loop, facts, canary);
     // Every message of the turn as its own, and the whole as one (`checkTurn`, stage 1b P1).
@@ -1011,7 +1063,8 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     // A turn the guard forced only NOW carries a line it may not (stage 1b P2): his ✏️ replaces the whole turn and would
     // drop it. So the turn is put together again without the line and judged again — what is judged is what is written —
     // and the line goes alone after the write (`afterQuestions`: the case is still owed).
-    const forcedLate = rides && guarded.needsOwner;
+    const forcedLate = (rides || question !== null) && guarded.needsOwner;
+    if (forcedLate && question) await personOpens();
     // The read-back goes with it: his ✏️ would replace the block too, and a block nobody sent confirms nothing.
     const bare = forcedLate ? withTurn(composed, turnRoom, null) : null;
     const policy = bare
@@ -1057,6 +1110,7 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
       notes,
       noteCodes,
       lessonSet,
+      version: knows?.version ?? null,
       calcCardLine: calcCardLineOf(loop.outcomes),
       system,
       // The cases whose holding line rides this turn — pointed at the draft inside its own transaction (stage 1b P2).
@@ -2264,6 +2318,28 @@ function flightQuestionOf(input: Record<string, unknown>): string | null {
   return asksAviaAddress(question) && asksWhereToSend([{ body: question }]) && caseQuestionRefusal(question) === null ? question : null;
 }
 
+/**
+ * The stop words of this burst (stage 8 P1): stored for the person, and how the burst reads — `only` when nothing else
+ * was written (the fixed line answers), `said` beside something to answer, null otherwise. One migration behind it is
+ * null: a promise nobody can keep is not made.
+ */
+async function tendStopWords(ctx: AgentContext): Promise<'only' | 'said' | null> {
+  const bodies = ctx.burst.map((m) => m.body ?? '');
+  const said = stopWordsIn(bodies);
+  if (said === null || !(await contactStopsReady())) return null;
+  const line = ctx.burst.find((m) => stopWordsIn([m.body ?? '']) !== null);
+  await stopPerson({
+    tgUserId: ctx.peerId,
+    scope: 'all',
+    source: 'words',
+    said,
+    clientId: ctx.identity.clientId,
+    leadId: ctx.identity.leadId,
+    at: line?.sentAt ?? new Date(),
+  });
+  return onlyStopWords(bodies.filter((b) => b.trim() !== '')) && ctx.burst.every((m) => !m.media) ? 'only' : 'said';
+}
+
 /** The card's avia line: what he needs to give the address. */
 export function aviaOwnerQuestion(air: AviaCargo): string {
   const kg = air.kg === null ? "og'irligi aytilmagan" : `${air.kg} kg`;
@@ -2827,6 +2903,9 @@ export function validateActions(
       }
       actions.push({ type: 'set_followup', date: day, note: clipUnits(a.note, 300) });
     } else if (a.type === 'mute') {
+      // «Yozmang» is the stop's (stage 8 P1): it ends what is unasked, while a mute would leave their next question
+      // unanswered — his 24 a promises the opposite.
+      if (stopWordsIn(ctx.burst.map((m) => m.body ?? '')) !== null) continue;
       actions.push({ type: 'mute', reason: clipUnits(a.note, 300) || 'AI taklifi' });
     }
   }
@@ -3107,8 +3186,8 @@ export async function runOwnerTriggered(
     const taught = await promptLessons();
     const canary = `gsr-${randomBytes(4).toString('hex')}`;
     const act = { priceArmed: await priceActArmed() };
-    const persona = await readAgentPersonaName();
-    const loop = verbatim || !callModel ? verbatimLoop(ctx, input.caseAnswer!.text, await turnPartsAllowed()) : await runLoop({
+    const knows = await knownNow({ config, facts, lessons: taught.lessons, priceArmed: act.priceArmed });
+    const loop = verbatim || !callModel ? verbatimLoop(ctx, input.caseAnswer!.text, knows.turnParts) : await runLoop({
       ctx,
       config,
       facts,
@@ -3122,9 +3201,9 @@ export async function runOwnerTriggered(
       calcPricing: await calcPricingFor(ctx),
       calcRequestId: input.calcAnswer?.requestId ?? null,
       lessons: taught.lessons,
-      persona,
-      aviaDays: await aviaDays(),
-      turnParts: await turnPartsAllowed(),
+      persona: knows.persona,
+      aviaDays: knows.aviaDays,
+      turnParts: knows.turnParts,
       // An owner-started run asks nobody (stage 1b P2): it carries an answer, a lesson or a VED price of a person's —
       // its tools, its schema and its head are today's.
       ask: null,
@@ -3267,6 +3346,7 @@ export async function runOwnerTriggered(
       fromAnswer,
       fromLesson: lesson,
       lessonSet: taught.mark,
+      version: verbatim ? null : knows.version,
       calcAnswer,
       calcCardLine: calcCardLineOf(loop.outcomes),
       caseRelay: input.caseRelay ?? null,

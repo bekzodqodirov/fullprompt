@@ -41,6 +41,7 @@ const DIRECT_SITES: Readonly<Record<string, { n: number; who: string }>> = {
   'big-customer.ts': { n: 1, who: 'the colleague the big customer was just handed to: his own message, on the hand-over’s transaction' },
   'test-card.ts': { n: 1, who: 'stage 3a P6 «Sinov kartasi»: the one stored person the owner pressed it for; it names no customer' },
   'weekly.ts': { n: 1, who: 'the Monday measurement: its designated readers, each in his own money sight' },
+  'friday.ts': { n: 1, who: 'stage 8 P3: the greeting stopped by blocks — `designated(supervisor)`; it names no customer' },
   'signals.ts': { n: 1, who: 'a signal (big cargo …): its topic’s designated people' },
 };
 

@@ -389,6 +389,17 @@ export const SETTING_DEFAULTS = {
   /** Stage 6: the percents drawn on a discount request's card, one or two, «3,5». */
   agent_discount_buttons: '3,5',
   /**
+   * Stage 5 (STAGE-4-6.md §5.2, his 16 b): how many codes the AI may open by itself in a Tashkent day (a cancelled one
+   * counts); how many days each one is shown the same minute, counted from `agent_code_watch_from` (a Tashkent day the
+   * right's own switch stamps, never typed); after how many days without cargo a code is asked about (0 = never);
+   * whether an expected arrival is written with the code.
+   */
+  agent_code_per_day: 10,
+  agent_code_watch_days: 14,
+  agent_code_watch_from: '',
+  agent_code_idle_days: 60,
+  agent_expected_arrival: true,
+  /**
    * The full AI seller's stage 2a «Ko'radi» (docs/ai-toliq/qurish/STAGE-2.md §3) — own-door keys of /suhbatlar/ai, as
    * 1b's. Whether the AI reads the photos, PDFs and spreadsheets a customer sends. Ships OFF: he ticks it. Programs,
    * archives and macro workbooks are never opened, whatever this says (platform/files/unsafe.ts).
@@ -592,6 +603,12 @@ export const SETTING_VALIDATORS: Partial<Record<SettingKey, (raw: string) => boo
   agent_quote_valid_days: (raw) => wholeIn(raw, 1, AGENT_4_BOUNDS.validDaysMax),
   agent_quote_pdf: (raw) => (AGENT_QUOTE_PDF_MODES as readonly string[]).includes(raw),
   agent_low_quote_keep_usd: (raw) => wholeIn(raw, 0, AGENT_4_BOUNDS.keepUsdMax),
+  // Stage 5 (STAGE-4-6.md §5.2).
+  agent_code_per_day: (raw) => wholeIn(raw, 1, AGENT_5_BOUNDS.perDayMax),
+  agent_code_watch_days: (raw) => wholeIn(raw, 1, AGENT_5_BOUNDS.watchDaysMax),
+  agent_code_watch_from: (raw) => raw === '' || /^\d{4}-\d{2}-\d{2}$/.test(raw),
+  agent_code_idle_days: (raw) => wholeIn(raw, 0, AGENT_5_BOUNDS.idleDaysMax),
+  agent_expected_arrival: yesNoValid,
   agent_discount_buttons: (raw) => discountButtonsOf(raw) !== null,
   // Stage 2a (STAGE-2.md §3).
   agent_read_files: yesNoValid,
@@ -650,6 +667,12 @@ export const OWN_DOOR_KEYS = {
   agent_quote_valid_days: 'agentAi',
   agent_quote_pdf: 'agentAi',
   agent_low_quote_keep_usd: 'agentAi',
+  // Stage 5: the «Kod ochish» box.
+  agent_code_per_day: 'agentAi',
+  agent_code_watch_days: 'agentAi',
+  agent_code_watch_from: 'agentAi',
+  agent_code_idle_days: 'agentAi',
+  agent_expected_arrival: 'agentAi',
   agent_discount_buttons: 'agentAi',
   // Stage 2a: the «O‘qilganlar» card's boxes.
   agent_read_files: 'agentAi',
@@ -852,6 +875,8 @@ export type AgentRouting = (typeof AGENT_ROUTING_MODES)[number];
 
 /** Stage 4's bounds and choices (STAGE-4-6.md §4.6), ONE home like 1b's. */
 export const AGENT_4_BOUNDS = { validDaysMax: 60, keepUsdMax: 1000 } as const;
+/** Stage 5's bounds (STAGE-4-6.md §5.2). */
+export const AGENT_5_BOUNDS = { perDayMax: 50, watchDaysMax: 90, idleDaysMax: 365 } as const;
 export const AGENT_QUOTE_PDF_MODES = ['off', 'calc'] as const;
 export type AgentQuotePdfMode = (typeof AGENT_QUOTE_PDF_MODES)[number];
 
@@ -995,6 +1020,27 @@ export async function readAgentQuoteRules(): Promise<AgentQuoteRules> {
     pdf: (ok('agent_quote_pdf', pdf) ? String(pdf) : SETTING_DEFAULTS.agent_quote_pdf) as AgentQuotePdfMode,
     keepUsd: ok('agent_low_quote_keep_usd', keep) ? Number(keep) : SETTING_DEFAULTS.agent_low_quote_keep_usd,
     discountButtons: cuts.join(','),
+  };
+}
+
+export type AgentCodeRules = { perDay: number; watchDays: number; watchFrom: string | null; idleDays: number; expectedArrival: boolean };
+
+/** Stage 5's rules of an opened code, each the default when its stored value is not its shape. On the pool. */
+export async function readAgentCodeRules(): Promise<AgentCodeRules> {
+  const [perDay, watchDays, watchFrom, idleDays, arrival] = await Promise.all([
+    getSetting('agent_code_per_day'),
+    getSetting('agent_code_watch_days'),
+    getSetting('agent_code_watch_from'),
+    getSetting('agent_code_idle_days'),
+    getSetting('agent_expected_arrival'),
+  ]);
+  const ok = (key: SettingKey, value: unknown) => SETTING_VALIDATORS[key]!(String(value));
+  return {
+    perDay: ok('agent_code_per_day', perDay) ? Number(perDay) : SETTING_DEFAULTS.agent_code_per_day,
+    watchDays: ok('agent_code_watch_days', watchDays) ? Number(watchDays) : SETTING_DEFAULTS.agent_code_watch_days,
+    watchFrom: ok('agent_code_watch_from', watchFrom) && watchFrom !== '' ? String(watchFrom) : null,
+    idleDays: ok('agent_code_idle_days', idleDays) ? Number(idleDays) : SETTING_DEFAULTS.agent_code_idle_days,
+    expectedArrival: ok('agent_expected_arrival', arrival) ? String(arrival) === 'true' : SETTING_DEFAULTS.agent_expected_arrival,
   };
 }
 

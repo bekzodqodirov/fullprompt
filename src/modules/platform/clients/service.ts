@@ -1,9 +1,9 @@
 import { calendarDay } from '../time/tashkent';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { db } from '../db/client';
+import { db, type Tx } from '../db/client';
 import { isUniqueViolation } from '../db/errors';
-import { clients } from '../db/schema';
+import { agentCodeOpens, clients } from '../db/schema';
 import { writeAudit, type AuditContext } from '../audit/service';
 import { getSetting } from '../settings/service';
 import { nextClientCode } from './code';
@@ -201,4 +201,33 @@ export function splitTags(raw: string): string[] {
     out.push(tag);
   }
   return out;
+}
+
+/**
+ * Closing a code the AI's number opened by mistake (stage 5 «Xato kod», `wms/agent/code-cancel.ts`) — inside ITS
+ * transaction. Narrow on purpose: only a client the machine's register knows (`agent_code_opens`), never a way to
+ * switch any customer off. The number itself is burned: codes are never reused.
+ *
+ * The phones LEAVE the card for its note: an inactive client is still a row of the phone book the listener matches by
+ * (`clientBook`), so the same person's next message would go on being filed under a card nobody opens.
+ */
+export async function retireMachineClientTx(tx: Tx, clientId: string, why: string, ctx: AuditContext): Promise<boolean> {
+  const [row] = await tx
+    .select({ code: clients.clientCode, active: clients.active, phones: clients.phones, notes: clients.notes })
+    .from(clients)
+    .innerJoin(agentCodeOpens, eq(agentCodeOpens.clientId, clients.id))
+    .where(eq(clients.id, clientId))
+    .for('update', { of: clients });
+  if (!row || !row.active) return false;
+  const phones = (row.phones as string[] | null) ?? [];
+  const notes = [row.notes?.trim() || null, phones.length > 0 ? `${why} 📞 ${phones.join(', ')}` : why].filter(Boolean).join('\n');
+  await tx.update(clients).set({ active: false, phones: [], notes, updatedAt: new Date() }).where(eq(clients.id, clientId));
+  await writeAudit(tx, ctx, {
+    entityType: 'client',
+    entityId: clientId,
+    action: 'update',
+    before: { active: true, phones, notes: row.notes },
+    after: { active: false, phones: [], notes },
+  });
+  return true;
 }

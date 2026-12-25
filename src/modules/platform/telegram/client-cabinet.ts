@@ -3,6 +3,7 @@ import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
 import { db } from '../db/client';
 import { clients, clientTelegramLinks, telegramLinks, users } from '../db/schema';
 import { PHOTO_READ_MS, ReadTimeout, readWithin } from '../files/read-within';
+import { greetingsStopped, stopPerson } from '../clients/contact-stops';
 import { getStorage } from '../files/storage';
 import { logger } from '../logger';
 import { cardLink } from '../notifications/links';
@@ -1184,6 +1185,26 @@ export function registerClientCabinet(bot: Bot): void {
     dispatch('manager', chatId, () => sendManagers(chatId, linked, chatLocale(linked)));
   });
 
+  /** `nb:g` — «🔕» under the Friday greeting: greetings stop, everything about their own cargo goes on. */
+  bot.callbackQuery('nb:g', async (ctx) => {
+    const chatId = ctx.chat?.id ?? ctx.callbackQuery.from.id;
+    const person = BigInt(chatId);
+    let words = clientLabels(null).greetingsOffLater;
+    let done = false;
+    try {
+      const linked = await clientsForChat(person);
+      const t = clientLabels(chatLocale(linked));
+      await stopPerson({ tgUserId: person, scope: 'greetings', source: 'button', clientId: linked[0]?.id ?? null, at: new Date() });
+      // A second press writes nothing new and still means «stopped»: ask what stands, not what this press wrote.
+      done = await greetingsStopped(person);
+      words = done ? t.greetingsOff : t.greetingsOffLater;
+    } catch (err) {
+      logger.error({ err, chatId }, 'greeting stop failed');
+    }
+    await answerPress(ctx, words);
+    if (done) dispatch('greetings-off', chatId, async () => void (await ctx.editMessageReplyMarkup()));
+  });
+
   /**
    * `yt:` — the client's own ✅ / ❌ under a push (0144,
    * docs/TARKIB-TAKLIFLAR.md §4.4).
@@ -1312,6 +1333,21 @@ export function registerClientCabinet(bot: Bot): void {
       now: new Date(ctx.message.date * 1000),
     });
     if (!outcome) return next();
+    // «Menga yozmang» typed to the bot counts as much as said to the AI's number (stage 8 P1, his 24 a).
+    if (outcome.to !== 'duplicate') {
+      dispatch('stop-words', chatId, async () => {
+        const { stopWordsIn } = await import('../../wms/agent/stop-words');
+        if (!stopWordsIn([text])) return;
+        await stopPerson({
+          tgUserId: BigInt(chatId),
+          scope: 'all',
+          source: 'words',
+          said: text,
+          clientId: (await clientsForChat(BigInt(chatId)))[0]?.id ?? null,
+          at: new Date(ctx.message.date * 1000),
+        });
+      });
+    }
     // The ACK stays on the processing clock: one «✅ yetkazildi» for a
     // replayed burst is right, fifteen in one second would not be.
     if (outcome.to !== 'duplicate' && ackDue(chatId, outcome, null, Date.now())) {

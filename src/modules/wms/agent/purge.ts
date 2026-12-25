@@ -1,9 +1,12 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
+import { seatUserIds } from '../../platform/settings/agent-seat';
 import {
   agentActionUses,
   agentActs,
   agentAutoChats,
+  agentContactStops,
+  agentFirstPlans,
   agentAutoVerdicts,
   agentCalcLinks,
   agentCases,
@@ -35,6 +38,7 @@ import { buttonsFor } from '../../platform/telegram/staff-bot';
 import {
   agentAutoReady,
   agentEngineReady,
+  agentFirstReady,
   agentGuardReady,
   agentInboxReady,
   agentQuotesReady,
@@ -75,7 +79,7 @@ export const PURGED_TABLES = [
   'agent_takeovers',
   // 0164: what this chat was told as a price. The card keeps the figure it already carries.
   'agent_quotes',
-  // 0166: a discount asked for or given in it.
+  // 0170: a discount asked for or given in it.
   'agent_concessions',
   // Stage 2a (0160): what was read off the customer's papers, and their answer to it.
   'agent_readings',
@@ -84,6 +88,9 @@ export const PURGED_TABLES = [
   'agent_reviews',
   'agent_guard_shadow',
   'agent_action_uses',
+  // Stage 8 (0168): what the machine meant to write first. `agent_contact_stops` is NOT here on purpose: «yozmang» must
+  // outlive the chat, or the machine writes to them again — only their quoted words are blanked below.
+  'agent_first_plans',
 ] as const;
 
 /** What a purged chat's card says instead of what it quoted. */
@@ -209,11 +216,14 @@ export async function purgeAgentChat(managerUserId: string, peerId: bigint): Pro
   const toliqReady = await agentToliq1aReady();
   // 0159's three chat-keyed tables, the same way and for the same reason.
   const engineReady = await agentEngineReady();
+  const seats = engineReady ? await seatUserIds() : [];
+  const otherSeats = seats.includes(managerUserId) ? seats.filter((id) => id !== managerUserId) : [];
   // Stage 3a's one chat-keyed table.
   const inboxReady = await agentInboxReady();
   const quotesReady = await agentQuotesReady();
   const sensesReady = await agentSensesReady();
   const guardReady = await agentGuardReady();
+  const firstReady = await agentFirstReady();
   const out = await db.transaction(async (tx) => {
     const drafts = await tx
       .select({ id: agentDrafts.id })
@@ -303,12 +313,25 @@ export async function purgeAgentChat(managerUserId: string, peerId: bigint): Pro
         .delete(agentConversationRecord)
         .where(and(eq(agentConversationRecord.managerUserId, managerUserId), eq(agentConversationRecord.peerId, peerId)));
     }
+    if (otherSeats.length > 0) {
+      // A move to the reserve number carried this chat's note along (`carryNotes`, agent/accounts.ts). The copy goes
+      // too, unless the customer has since written to that number: then it is that chat's own.
+      const copyOf = sql`manager_user_id IN (${sql.join(otherSeats.map((id) => sql`${id}::uuid`), sql`, `)}) AND peer_id = ${String(peerId)}::bigint`;
+      const silent = (table: string) =>
+        sql`NOT EXISTS (SELECT 1 FROM tg_messages m WHERE m.manager_user_id = ${sql.identifier(table)}.manager_user_id AND m.peer_id = ${String(peerId)}::bigint)`;
+      await tx.execute(sql`DELETE FROM agent_conversation_record WHERE ${copyOf} AND (rev = 0 OR ${silent('agent_conversation_record')})`);
+      await tx.execute(sql`DELETE FROM agent_conversations WHERE ${copyOf} AND ${silent('agent_conversations')}`);
+    }
     if (quotesReady) {
       await tx.delete(agentQuotes).where(and(eq(agentQuotes.managerUserId, managerUserId), eq(agentQuotes.peerId, peerId)));
     }
     if (sensesReady) {
       await tx.delete(agentReadbacks).where(and(eq(agentReadbacks.managerUserId, managerUserId), eq(agentReadbacks.peerId, peerId)));
       await tx.delete(agentReadings).where(and(eq(agentReadings.managerUserId, managerUserId), eq(agentReadings.peerId, peerId)));
+    }
+    if (firstReady) {
+      await tx.delete(agentFirstPlans).where(and(eq(agentFirstPlans.managerUserId, managerUserId), eq(agentFirstPlans.tgUserId, peerId)));
+      await tx.update(agentContactStops).set({ said: null }).where(eq(agentContactStops.tgUserId, peerId));
     }
     if (ids.length > 0) await tx.delete(agentDrafts).where(inArray(agentDrafts.id, ids));
     await tx.delete(agentRuns).where(and(eq(agentRuns.managerUserId, managerUserId), eq(agentRuns.peerId, peerId)));

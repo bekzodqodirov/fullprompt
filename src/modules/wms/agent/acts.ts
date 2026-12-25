@@ -102,6 +102,10 @@ export interface ActSpec {
   labelKey: string;
   /** The positions the row ALLOWS — the select offers these and `setActionRight` refuses any other. */
   positions: readonly ActPosition[];
+  /** Positions the page SHOWS and nobody may pick yet: what they do is built and waits for its day. */
+  later?: readonly ActPosition[];
+  /** Done alone only on the CUSTOMER's own word: the machine's call always leaves the act `asked` (code-alone.ts). */
+  customerSays?: true;
   /** What a missing (or stale) row reads. */
   default: ActPosition;
   /** The position is the code's, never a row's (and the list does not draw it). */
@@ -110,6 +114,16 @@ export interface ActSpec {
 }
 
 export type ActRegistry = Readonly<Record<string, ActSpec>>;
+
+/** Tests alone open what the page only shows, to prove it before anybody may pick it. */
+let laterOpen = false;
+export function __openLaterPositions(on: boolean): void {
+  laterOpen = on;
+}
+
+function allows(spec: ActSpec, position: ActPosition): boolean {
+  return spec.positions.includes(position) || (laterOpen && spec.later?.includes(position) === true);
+}
 
 /** The cap of message ids an act carries in its arguments (a citation list, never a transcript). */
 const CITED_MAX = 20;
@@ -183,7 +197,8 @@ export const ACTS = {
    * draft, and in `sorab` the tap that runs it is that draft card's ✅ — a second card beside it would ask one thing twice.
    */
   relay_answer: { labelKey: 'relayAnswer', positions: ['nazoratda', 'sorab'], default: 'nazoratda' },
-  open_code: { labelKey: 'openCode', positions: ['sorab', 'odam'], default: 'odam', executor: { parse: (raw) => openCode.parse(raw) } },
+  // «Nazoratda» is built (stage 5 P1) and opens once real codes have gone out through «So‘rab»: move it to `positions`.
+  open_code: { labelKey: 'openCode', positions: ['sorab', 'odam'], later: ['nazoratda'], customerSays: true, default: 'odam', executor: { parse: (raw) => openCode.parse(raw) } },
   // Stage 4 P4: a told price the recalculation passed by a few dollars is kept (told-low). Done and reported, or a
   // person's — never `sorab`: the customer is told nothing, so there is nothing for a tap to hold back.
   honour_quote: { labelKey: 'honourQuote', positions: ['ozi', 'nazoratda', 'odam'], default: 'nazoratda', executor: { parse: (raw) => honourQuoteExecutor.parse(raw) } },
@@ -233,7 +248,7 @@ export async function positionOf(key: string, handle: Db | Tx = db, registry: Ac
     .where(eq(agentActionRights.action, key))
     .limit(1);
   const stored = row?.position;
-  return stored !== undefined && isActPosition(stored) && spec.positions.includes(stored) ? stored : spec.default;
+  return stored !== undefined && isActPosition(stored) && allows(spec, stored) ? stored : spec.default;
 }
 
 /**
@@ -263,7 +278,7 @@ export async function performAct(
   if (stored) return outcomeOf(stored);
   const check = await act.precheck(chat, db);
   if (!check.ok) return refused(check.refusal);
-  const status: ActStatus = position === 'sorab' ? 'asked' : 'approved';
+  const status: ActStatus = position === 'sorab' || spec.customerSays ? 'asked' : 'approved';
   const [row] = await db
     .insert(agentActs)
     .values({
@@ -367,7 +382,7 @@ export async function setActionRight(
   const spec = registry[key];
   if (!spec) throw new ActionRightError('unknown_act');
   if (spec.fixed) throw new ActionRightError('fixed');
-  if (!isActPosition(position) || !spec.positions.includes(position)) throw new ActionRightError('not_allowed');
+  if (!isActPosition(position) || !allows(spec, position)) throw new ActionRightError('not_allowed');
   // Read BEFORE the transaction: the probe reaches the pool.
   if (!(await agentEngineReady())) throw new ActionRightError('not_ready');
   return db.transaction(async (tx) => {
@@ -458,6 +473,64 @@ async function settle(actId: string, act: ParsedAct, chat: ActChat, choice: ActC
   return { ok: false, refusal: 'failed', actId, error: ran.refusal };
 }
 
+/** The question went to the customer himself: the act waits for his word, and `confirm` is how it is known again. */
+export async function awaitCustomer(actId: string): Promise<void> {
+  await db
+    .update(agentActs)
+    .set({ input: sql`${agentActs.input} || '{"confirm":{}}'::jsonb` })
+    .where(and(eq(agentActs.id, actId), eq(agentActs.status, 'asked')));
+}
+
+/**
+ * The customer's own word on an act that waited for it (stage 5 P1). `mayTake` is the caller's own
+ * question (the position, the day's limit), asked in ONE transaction with the act's move from `asked` to `approved`; a
+ * refusal = the act stays as it stood. The
+ * arguments and the precheck are asked again first, exactly as on a person's tap, and the act runs outside it.
+ */
+export async function runAskedAct(
+  actId: string,
+  mayTake: (tx: Tx) => Promise<string | null>,
+  said: { yes: string; day: string; at: Date },
+  registry: ActRegistry = ACTS,
+): Promise<ActOutcome> {
+  const [row] = await db.select().from(agentActs).where(eq(agentActs.id, actId)).limit(1);
+  if (!row || row.status !== 'asked') return refused('act_gone');
+  const parsed = registry[row.act]?.executor?.parse(argsOf(row));
+  if (!parsed) return refused('no_executor');
+  if (!parsed.ok) return refused(parsed.refusal);
+  const chat = chatOfRow(row);
+  const check = await parsed.act.precheck(chat, db);
+  if (!check.ok) return refused(check.refusal);
+  const chosen = (await parsed.act.choose?.(chat, PLAIN_CHOICE, db)) ?? ({ ok: true } as const);
+  if (!chosen.ok) return refused(chosen.refusal);
+  const why = await db.transaction(async (tx) => {
+    const no = await mayTake(tx);
+    if (no !== null) return no;
+    const moved = await tx
+      .update(agentActs)
+      .set({
+        status: 'approved',
+        // The pair of columns goes together: the seat is who acts here, and `confirm` is what says a machine did.
+        decidedBy: row.managerUserId,
+        decidedAt: said.at,
+        input: sql`${agentActs.input} || ${JSON.stringify({ confirm: { yes: said.yes, day: said.day } })}::jsonb`,
+      })
+      .where(and(eq(agentActs.id, row.id), eq(agentActs.status, 'asked')))
+      .returning({ id: agentActs.id });
+    if (moved.length === 0) return 'act_gone';
+    await writeAudit(tx, { actorId: null }, {
+      entityType: 'agent_act',
+      entityId: row.id,
+      action: 'status_change',
+      before: { act: row.act, status: 'asked' },
+      after: { act: row.act, status: 'approved', via: 'customer_yes' },
+    });
+    return null;
+  });
+  if (why !== null) return refused(why);
+  return settle(row.id, parsed.act, chat);
+}
+
 /** An act's own work is seconds, and the run that asked for it minutes: one still «being done» after this is lost. */
 export const ACT_LOST_MS = 15 * 60_000;
 
@@ -504,6 +577,8 @@ export async function settleLostActs(now: Date): Promise<number> {
     // message written, it is the lost-code alarm's (`alarmLostCodes`) in this same sweep.
     const won = a.act === 'open_code' ? await landedOpenCode(a) : null;
     if (won) {
+      const { recordLostOpen } = await import('./code-opens');
+      await recordLostOpen(a, won);
       await db
         .update(agentActs)
         .set({ status: 'done', result: { ...won }, doneAt: now })
@@ -591,7 +666,7 @@ function argsOf(row: ActRow): Record<string, unknown> {
 }
 
 /** The act's chat, read back from its row — the columns for the account and the peer, the stored half for the rest. */
-function chatOfRow(row: ActRow): ActChat {
+export function chatOfRow(row: ActRow): ActChat {
   const c = objectOf(objectOf(row.input).chat);
   const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
   const anchor = str(c.anchorTgMessageId);

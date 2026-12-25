@@ -49,6 +49,9 @@ const BAD_VALUE_TEXT: Partial<
     | 'badValueQuoteDays'
     | 'badValueQuotePdf'
     | 'badValueQuoteKeep'
+    | 'badValueCodePerDay'
+    | 'badValueCodeWatch'
+    | 'badValueCodeIdle'
     | 'badValueReadLimit'
     | 'badValueReadTier'
     | 'badValuePercent'
@@ -99,6 +102,12 @@ const BAD_VALUE_TEXT: Partial<
   agent_quote_valid_days: 'badValueQuoteDays',
   agent_quote_pdf: 'badValueQuotePdf',
   agent_low_quote_keep_usd: 'badValueQuoteKeep',
+  // Stage 5's own-door keys.
+  agent_code_per_day: 'badValueCodePerDay',
+  agent_code_watch_days: 'badValueCodeWatch',
+  agent_code_watch_from: 'badValueDay',
+  agent_code_idle_days: 'badValueCodeIdle',
+  agent_expected_arrival: 'badValueYesNo',
   agent_discount_buttons: 'badValueDiscountButtons',
   agent_read_files: 'badValueYesNo',
   agent_read_daily_limit: 'badValueReadLimit',
