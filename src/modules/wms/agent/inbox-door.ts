@@ -127,6 +127,12 @@ const HANDLERS: Record<InboxOp, InboxHandler> = {
   ex: holdLongerPress,
   cx: closeComplaintPress,
   ak: ack,
+  // A code the AI's number opened (stage 5): code-press.ts.
+  kt: async (...a) => (await import('./code-press')).cancelAndTell(...a),
+  kw: async (...a) => (await import('./code-press')).cancelSilently(...a),
+  kr: async (...a) => (await import('./code-press')).rightCode(...a),
+  ky: async (...a) => (await import('./code-press')).closeIdle(...a),
+  kn: async (...a) => (await import('./code-press')).keepIdle(...a),
 };
 
 export async function inboxPress(userId: string, op: InboxOp, id: string, digest?: string, now: Date = new Date()): Promise<InboxPressOut> {

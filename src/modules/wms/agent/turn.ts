@@ -61,11 +61,26 @@ export interface ReadbackRef {
   readback: string;
 }
 
-export type BlockRef = FactRef | ReadbackRef;
+/** …or the code's own «kod ochaymi?» (stage 5 P1, code-proof.ts), known by the act that waits for the customer's «Ha». */
+export interface AskRef {
+  ask: string;
+}
+
+export type BlockRef = FactRef | ReadbackRef | AskRef;
 
 /** Is this part the read-back of a customer's paper? */
 export function isReadback(part: Pick<TurnPart, 'kind' | 'blockRef'>): boolean {
   return part.kind === 'block' && part.blockRef !== undefined && 'readback' in part.blockRef;
+}
+
+/** The act whose question this part is, or null. */
+export function askOf(part: Pick<TurnPart, 'kind' | 'blockRef'>): string | null {
+  return part.kind === 'block' && part.blockRef !== undefined && 'ask' in part.blockRef ? part.blockRef.ask : null;
+}
+
+/** A block that quotes no fact of ours and is no word of the model's: it stands outside the turn's readings. */
+export function standsOutside(part: Pick<TurnPart, 'kind' | 'blockRef'>): boolean {
+  return isReadback(part) || askOf(part) !== null;
 }
 
 export interface TurnPart {
@@ -212,6 +227,7 @@ function isBlockRef(v: unknown): v is BlockRef {
   if (v === null || typeof v !== 'object') return false;
   const r = v as Record<string, unknown>;
   if (typeof r.readback === 'string') return /^[0-9a-f]{32}$/.test(r.readback);
+  if (typeof r.ask === 'string') return /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(r.ask);
   return typeof r.factId === 'string' && r.factId !== '' && typeof r.md5 === 'string' && /^[0-9a-f]{32}$/.test(r.md5);
 }
 
@@ -232,7 +248,10 @@ export function storedParts(raw: unknown): TurnPart[] | null {
     if (!kind || kind === 'file' || typeof p.body !== 'string' || p.body.trim() === '') return null;
     if (kind === 'block') {
       if (!isBlockRef(p.blockRef)) return null;
-      out.push({ kind, body: p.body, blockRef: 'readback' in p.blockRef ? { readback: p.blockRef.readback } : { factId: p.blockRef.factId, md5: p.blockRef.md5 } });
+      const ref = p.blockRef;
+      const blockRef: BlockRef =
+        'readback' in ref ? { readback: ref.readback } : 'ask' in ref ? { ask: ref.ask } : { factId: ref.factId, md5: ref.md5 };
+      out.push({ kind, body: p.body, blockRef });
     } else {
       out.push({ kind, body: p.body });
     }

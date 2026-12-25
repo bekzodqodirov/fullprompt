@@ -823,6 +823,20 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     return await sayReading(job, attempt, ctx, config, t);
   }
 
+  // His «Ha» under the code's own question (stage 5 P1) is read by the code, before any model: it opens his code, or
+  // goes to a person. Anything else he wrote is an ordinary line, answered below.
+  const { answerToQuestion } = await import('./code-alone');
+  const seen = ctx;
+  const answer = await answerToQuestion(seen, async () => eligibleForRun(await eligibilityFacts(seen, config, t, 'anchor')).ok, t);
+  if (answer.kind !== 'none') {
+    if (answer.kind === 'card') {
+      await afterQuestions(ctx, [{ id: answer.caseId, created: answer.created }], { draftId: null, forced: false }, { now: t, anchor: anchorId, complained: false });
+    }
+    const reason = answer.kind === 'opened' ? 'code_opened' : 'code_asked';
+    await runLedgerRow(job, attempt, 'notice', reason);
+    return { outcome: 'notice', reason };
+  }
+
   const burst = ctx.burst.map((m) => ({ text: m.body, media: m.media, read: lineRead(ctx, m) }));
   const worthy = draftWorthy(burst, ourLineAsks(ctx.lastOut?.body));
   // A burst the model cannot answer — a voice note, a photo or a file, Pashto — gets the code's tayyor matn (stage 1a
@@ -982,6 +996,20 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     // promises no «aniqlashtiryapman» (P5-7).
     const complained = await tendComplaint(complaining, { ...complaintRun, labelled: ask !== null && loop.compose.category === 'complaint' });
     const readback = system || composed.needsOwner ? null : readbackFor(ctx, composed.language);
+    // «Kod ochaymi?» goes as the turn's last part. A reply a person must finish, or one that says a paper back first,
+    // cannot carry it — his «ha» would answer the wrong thing — and the code is asked of a person instead.
+    const asksCode = loop.outcomes.findLast((o) => o.asksCode)?.asksCode ?? null;
+    const { cardInstead, questionPart } = await import('./code-alone');
+    const personOpens = async () => {
+      const instead = asksCode ? await cardInstead(asksCode.actId) : null;
+      if (instead) asked.push(instead);
+    };
+    const question =
+      asksCode && !composed.needsOwner && !readback
+        ? questionPart(asksCode.actId, systemLocaleOf(customerLocaleOf(ctx).locale, ctx.customerScript))
+        : null;
+    if (asksCode && !question) await personOpens();
+    if (question) composed.replyNeeded = true;
     if (!composed.replyNeeded && !composed.needsOwner && readback) composed.replyNeeded = true;
     if (!composed.replyNeeded && !composed.needsOwner) {
       // The customer wrote on over a reply that still waits, and nothing in it needs an answer («Xo‘p, kutaman»): that
@@ -1000,7 +1028,7 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     const rides = holding !== null && holding.ride && holding.decision.ok;
     // What was read off the customer's file, said back until they type «ha» (stage 2a) — the code's block, never the
     // model's words. Not on a tayyor matn, nor on a reply his ✏️ will replace whole.
-    const drafted = withTurn(composed, turnRoom, rides && holding.decision.ok ? holding.decision.text : null, readback?.part ?? null);
+    const drafted = withTurn(composed, turnRoom, rides && holding.decision.ok ? holding.decision.text : null, readback?.part ?? question);
 
     const memory = memoryFor(ctx, loop, facts, canary);
     // Every message of the turn as its own, and the whole as one (`checkTurn`, stage 1b P1).
@@ -1019,7 +1047,8 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     // A turn the guard forced only NOW carries a line it may not (stage 1b P2): his ✏️ replaces the whole turn and would
     // drop it. So the turn is put together again without the line and judged again — what is judged is what is written —
     // and the line goes alone after the write (`afterQuestions`: the case is still owed).
-    const forcedLate = rides && guarded.needsOwner;
+    const forcedLate = (rides || question !== null) && guarded.needsOwner;
+    if (forcedLate && question) await personOpens();
     // The read-back goes with it: his ✏️ would replace the block too, and a block nobody sent confirms nothing.
     const bare = forcedLate ? withTurn(composed, turnRoom, null) : null;
     const policy = bare

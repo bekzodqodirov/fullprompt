@@ -213,7 +213,7 @@ export interface LogistFlowCounts {
   bitimsiz: number | null;
   /** 0153 landed (§J1) — without it the row is not drawn at all. */
   bitimsizOn: boolean;
-  /** Tax refunds waiting for a person (0167) — what the morning message counts. Null = 0167 not landed or a failed read. */
+  /** Tax refunds waiting for a person (0168) — what the morning message counts. Null = 0168 not landed or a failed read. */
   taxRefund: number | null;
 }
 

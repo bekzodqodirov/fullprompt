@@ -143,7 +143,8 @@ export interface RefileFacts {
 
 export function mayRefileReceipt(
   permissions: { has(code: string): boolean },
-  actorId: string,
+  /** The presser — or everybody they stand for (`standsFor`: the AI seat's pair moves the AI's clients' cargo). */
+  actorIds: string | readonly string[],
   facts: RefileFacts,
   target?: { ownerId: string | null } | null,
 ): boolean {
@@ -151,8 +152,9 @@ export function mayRefileReceipt(
     return true;
   }
   if (!permissions.has('crm.leads')) return false;
-  if (isHisPrixod(actorId, facts)) return true;
-  return facts.standingDealId === null && target != null && target.ownerId === actorId;
+  const ids = typeof actorIds === 'string' ? [actorIds] : actorIds;
+  if (ids.some((id) => isHisPrixod(id, facts))) return true;
+  return facts.standingDealId === null && target != null && target.ownerId !== null && ids.includes(target.ownerId);
 }
 
 /**

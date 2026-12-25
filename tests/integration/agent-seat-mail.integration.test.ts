@@ -17,17 +17,20 @@ import { db } from '@/modules/platform/db/client';
 import { agentDesignations, clients, notifications, settings, tasks, telegramLinks, users } from '@/modules/platform/db/schema';
 import { emitEvent } from '@/modules/platform/events/service';
 import { processPendingEvents } from '@/modules/platform/notifications/service';
-import { readdress, SEAT_DIGEST_HEAD } from '@/modules/platform/notifications/seat-mail';
+import { readdress, SEAT_DIGEST_HEAD, standsFor } from '@/modules/platform/notifications/seat-mail';
 import { notifyStaffTelegram, queueStaffTelegram, reachOf } from '@/modules/platform/notifications/staff';
 import { AGENT_SEAT_KEY } from '@/modules/platform/settings/agent-seat';
 import { sendTaskDigest } from '@/modules/platform/tasks/digest';
+import { ROLE_MATRIX } from '@/modules/platform/rbac/catalog';
+import { mayPromise } from '@/modules/wms/debt/promises';
+import { refileRefusal } from '@/modules/wms/deals/service';
 
 const run = randomUUID().slice(0, 8);
 let seat = '';
 let first = '';
 let second = '';
 let other = '';
-let kept: { seat: unknown; designations: (typeof agentDesignations.$inferSelect)[] };
+let kept: { seat: unknown; holder: string | null | undefined; designations: (typeof agentDesignations.$inferSelect)[] };
 
 async function person(name: string): Promise<string> {
   const phone = `+9989${Math.floor(Math.random() * 1e8).toString().padStart(8, '0')}`;
@@ -45,6 +48,13 @@ async function pair(ids: string[]) {
   }
 }
 
+/** Who the AI's account belongs to: `agent_config.owner_user_id`, the shared singleton — put back in afterAll. */
+async function holds(userId: string | null) {
+  await db.execute(sql`
+    INSERT INTO agent_config (id, owner_user_id) VALUES (1, ${userId}::uuid)
+    ON CONFLICT (id) DO UPDATE SET owner_user_id = EXCLUDED.owner_user_id`);
+}
+
 const rowsOf = (type: string, channel = 'telegram') =>
   db
     .select({ userId: notifications.userId, payload: notifications.payload, status: notifications.status })
@@ -56,7 +66,9 @@ const who = async (type: string, channel?: string) => (await rowsOf(type, channe
 
 beforeAll(async () => {
   const stored = await db.execute(sql`SELECT value FROM settings WHERE key = ${AGENT_SEAT_KEY}`);
+  const config = await db.execute(sql`SELECT owner_user_id::text AS h FROM agent_config WHERE id = 1`);
   kept = {
+    holder: ([...config][0] as { h: string | null } | undefined)?.h,
     seat: ([...stored][0] as { value: unknown } | undefined)?.value,
     designations: await db.select().from(agentDesignations).where(eq(agentDesignations.topic, 'supervisor')),
   };
@@ -71,6 +83,7 @@ beforeEach(async () => {
 });
 
 afterAll(async () => {
+  if (kept) await holds(kept.holder ?? null);
   await db.delete(settings).where(eq(settings.key, AGENT_SEAT_KEY));
   if (kept?.seat !== undefined) {
     await db.execute(sql`INSERT INTO settings (key, value) VALUES (${AGENT_SEAT_KEY}, ${JSON.stringify(kept.seat)}::jsonb)`);
@@ -173,5 +186,110 @@ describe('the AI seat’s post goes to its pair', () => {
     );
     const late = new Promise<never>((_, no) => setTimeout(() => no(new Error('frozen')), 10_000));
     expect(await Promise.race([done, late])).toEqual(Array(12).fill(2));
+  });
+});
+
+/**
+ * Stage 5 P4: the message arrives with a button, so the button must open for whoever got the message. ROWS only — with
+ * nobody written down the seat's mail stays the seat's and no door widens to a fallback.
+ */
+describe('the pair stands for the AI seat at the doors its post opens', () => {
+  beforeEach(async () => {
+    await holds(seat);
+  });
+
+  const sellerCan = new Set<string>(ROLE_MATRIX.sales_manager);
+  const promiseCan = new Set<string>([...ROLE_MATRIX.sales_manager, 'finance.debt_override']);
+  const actorOf = (id: string, permissions: Set<string>) =>
+    ({ id, permissions, roles: ['sales_manager'], roleGrants: {}, warehouseScoped: false, warehouseIds: [] }) as unknown as Parameters<
+      typeof mayPromise
+    >[0];
+
+  it('each of the two while the seat holds the account, and nobody else', async () => {
+    expect(await standsFor(first)).toEqual([first, seat]);
+    expect(await standsFor(second)).toEqual([second, seat]);
+    expect(await standsFor(other)).toEqual([other]);
+    await pair([first, second, other]);
+    expect(await standsFor(other)).toEqual([other]);
+    expect(await standsFor(seat)).toEqual([seat]);
+  });
+
+  it('after a move to the reserve, both numbers: what the old one won is still theirs to work', async () => {
+    const fresh = await person('Yangi raqam');
+    await db.execute(sql`INSERT INTO agent_accounts (manager_user_id, role, retired_at) VALUES (${seat}::uuid, 'retired', now())`);
+    await db.execute(sql`UPDATE settings SET value = to_jsonb(${fresh}::text) WHERE key = ${AGENT_SEAT_KEY}`);
+    await holds(fresh);
+    try {
+      expect(await standsFor(first)).toEqual([first, fresh, seat]);
+      expect(await standsFor(other)).toEqual([other]);
+    } finally {
+      await db.execute(sql`DELETE FROM agent_accounts WHERE manager_user_id = ${seat}::uuid`);
+      await db.execute(sql`UPDATE settings SET value = to_jsonb(${seat}::text) WHERE key = ${AGENT_SEAT_KEY}`);
+      await holds(seat);
+      await db.update(users).set({ active: false }).where(eq(users.id, fresh));
+    }
+  });
+
+  it('nobody once a person holds the account, and nobody while the rows are empty', async () => {
+    await holds(other);
+    expect(await standsFor(first)).toEqual([first]);
+    await holds(seat);
+    await pair([]);
+    // The fallback («rahbar») is told things; it opens no door.
+    for (const id of [first, second, other]) expect(await standsFor(id)).toEqual([id]);
+    const admins = await db.execute(sql`
+      SELECT u.id::text AS id FROM users u JOIN user_roles ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id
+       WHERE r.code = 'super_admin' AND u.active LIMIT 1`);
+    const admin = ([...admins][0] as { id: string }).id;
+    expect(await standsFor(admin)).toEqual([admin]);
+  });
+
+  it('«🔗 Bitim biriktirish» and the promise open for the pair on a client the seat owns, for a colleague neither', async () => {
+    const [client] = await db
+      .insert(clients)
+      .values({ clientCode: `SD${run.slice(0, 6)}`.toUpperCase(), name: `Eshik ${run}`, salesManagerId: seat })
+      .returning({ id: clients.id });
+    const [receipt] = [
+      ...(await db.execute(sql`
+        INSERT INTO receipts (id, number, warehouse_id, client_id, sales_manager_id, status, confirmed_at, confirmed_by, created_by)
+        SELECT gen_random_uuid(), ${`SD-${run}`}, w.id, ${client!.id}::uuid, ${seat}::uuid, 'confirmed', now(), ${other}::uuid, ${other}::uuid
+          FROM warehouses w WHERE w.active ORDER BY w.code LIMIT 1
+        RETURNING id::text AS id`)),
+    ] as { id: string }[];
+    try {
+      const refusal = (id: string) => refileRefusal({ id, permissions: sellerCan }, receipt!.id);
+      expect(await refusal(first)).toBeNull();
+      expect(await refusal(second)).toBeNull();
+      expect(await refusal(other)).toBe('not_your_cargo');
+      const his = { salesManagerId: seat };
+      expect(await mayPromise(actorOf(second, promiseCan), his)).toBe(true);
+      expect(await mayPromise(actorOf(other, promiseCan), his)).toBe(false);
+      // It lends an identity, never a grant.
+      const noDebt = new Set([...promiseCan].filter((code) => code !== 'finance.debt_override'));
+      expect(await mayPromise(actorOf(second, noDebt), his)).toBe(false);
+
+      await holds(other);
+      expect(await refusal(second)).toBe('not_your_cargo');
+      expect(await mayPromise(actorOf(second, promiseCan), his)).toBe(false);
+    } finally {
+      await db.execute(sql`DELETE FROM receipts WHERE id = ${receipt!.id}::uuid`);
+      await db.delete(clients).where(eq(clients.id, client!.id));
+    }
+  });
+
+  /** The messages whose buttons this stage opens: whatever the seat is written to, both ranks read. */
+  it.each([
+    'ReceiptConfirmed',
+    'UnquotedCargo',
+    'UnlinkedCargo',
+    'DealDeviation',
+    'ArrivalDiff',
+    'ClientLotDisputed',
+    'ClientLotConfirmed',
+    'CargoWaiting',
+    'CargoNoCalc',
+    'TaskAssigned',
+  ])('%s of a seat-owned client reaches both', async (type) => {
+    expect(await readdress(db, [seat], type)).toEqual([first, second]);
   });
 });

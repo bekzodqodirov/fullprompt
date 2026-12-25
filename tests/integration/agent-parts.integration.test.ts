@@ -718,6 +718,8 @@ describe('a message that carries a reference, and the fact it quotes', () => {
       return (await sendFactsFor(await rowOf(t.ids[0]!), new Date(), ctx(account.id))).factGone;
     };
     expect(await goneFor({ kind: 'block', body: 'O‘qiganim: 12 karobka', blockRef: { readback: 'a'.repeat(32) } })).toBe(false);
+    // The code's own question before it opens a code alone (stage 5 P1).
+    expect(await goneFor({ kind: 'block', body: 'Kod ochaymi?', blockRef: { ask: randomUUID() } })).toBe(false);
     expect(await goneFor({ kind: 'prose', body: 'Xo‘p' })).toBe(false);
     // The control: a warehouse address whose fact is not in the book is still stopped.
     expect(await goneFor({ kind: 'block', body: 'Manzil', blockRef: { factId: randomUUID(), md5: 'x' } })).toBe(true);

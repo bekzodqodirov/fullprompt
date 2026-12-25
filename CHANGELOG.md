@@ -17,6 +17,29 @@ eslab qola olmayabman».
 
 Eslatma: oldin belgi qo'yilgan yuklar 🔴 dan boshlanadi. Deploydan keyin yo'lga chiqadigan mashinalardagilarni birinchi belgilang.
 
+## 2026-12-24 — AI sotuvchi savdoni yopadi: xato kodni bekor qilish, kutilayotgan yuk, yuksiz kodlar
+
+So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil»; javobingiz 16 b (2026-11-20).
+
+**Migratsiya 0167.** Deploydan keyin bazadagi son `ls src/modules/platform/db/migrations/*.sql | wc -l` bilan teng bo'lsin,
+`/api/version` bugungi vaqtni ko'rsatsin, **tg-listen ham qayta qurilsin**.
+
+**Darhol ishlaydi**
+- **Xato ochilgan kodni bekor qilish.** Kod ochilgan kartada ikki tugma: «✖ Bekor qilish va mijozga aytish» va «✖ Bekor
+  qilish (o'zim yozaman)». Mijoz kartasi o'chadi, bitim «yo'qotildi»ga o'tadi, bu raqam qayta ishlatilmaydi. Kodga yuk yoki
+  to'lov yozilgan bo'lsa, bekor qilinmaydi.
+- **Kutilayotgan yuk.** Kod ochilganda manzildagi skladga «kutilayotgan yuk» yoziladi: kg va kub mijoz aytgani, narx yo'q.
+- **60 kun yuk kelmagan kod** haqida bir marta so'raladi: «Yopish» yoki «Tursin». O'zi yopmaydi.
+- **O'rinbosarning tugmalari ishlaydi.** AI mijozining «Prixod keldi» xabari o'rinbosarga borar, lekin «Bitim biriktirish»
+  unga ruxsat bermasdi. Endi beradi.
+
+**Qurildi, hozircha yopiq**
+- **AI kodni o'zi ochishi.** AI «Sizga GS kod ochaymi?» deb so'raydi, mijoz «Ha» desa kod o'zi ochiladi (bir kunda ko'pi
+  bilan 10 ta). «Huquqlar» da «Nazoratda — keyinroq ochiladi» bo'lib turadi. Avval bir nechta haqiqiy kod «So'rab» orqali
+  ketishi kerak, keyin ochiladi. Raqami yashirin yoki bazada bor mijozda baribir sizdan so'raydi.
+
+Sozlamalar: «Suhbatlar → AI sotuvchi → Sozlamalar» da «Mijozga kod ochish».
+
 ## 2026-12-24 — AI o'qigan faylini mijozga yozadi (tuzatish)
 
 **Migratsiya yo'q.** `/api/version` bugungi vaqtni ko'rsatsin, **tg-listen ham qayta qurilsin** (xabarni o'sha yuboradi).

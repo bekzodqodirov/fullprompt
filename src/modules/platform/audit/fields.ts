@@ -152,7 +152,7 @@ export const AUDIT_FIELD_LABELS: Record<string, string> = {
   // so the line reads «— → 🧾», never «false → true» (formatAuditValue has no
   // words for a boolean).
   taxRefund: 'taxRefund',
-  // How far it has gone (0167): the stage, the factory's group, the agent, why it will not happen — and why a truck
+  // How far it has gone (0168): the stage, the factory's group, the agent, why it will not happen — and why a truck
   // left without it.
   taxRefundStage: 'taxRefundStage',
   taxRefundFactory: 'taxRefundFactory',

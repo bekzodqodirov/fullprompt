@@ -113,7 +113,7 @@ export default async function AgentRightsPage() {
   const categories = auto?.categories ?? [];
   const governs = mayGovernAgent(actor);
 
-  const row = (key: string, position: ActPosition, extra: { positions?: readonly ActPosition[]; why?: string }) => {
+  const row = (key: string, position: ActPosition, extra: { positions?: readonly ActPosition[]; later?: readonly ActPosition[]; why?: string }) => {
     const author = authors.get(key);
     return (
       <li key={key} className="space-y-2 border-t border-line pt-3 first:border-t-0 first:pt-0" data-testid="agent-right" data-right={key}>
@@ -126,7 +126,7 @@ export default async function AgentRightsPage() {
           )}
         </div>
         {governs && extra.positions && (
-          <RightSelect action={key} label={nameOf(key, t)} position={position} positions={extra.positions} />
+          <RightSelect action={key} label={nameOf(key, t)} position={position} positions={extra.positions} later={extra.later} />
         )}
         {(extra.why || author) && (
           <p className="text-xs text-ink-500">
@@ -177,7 +177,7 @@ export default async function AgentRightsPage() {
                     const own = acts.get(k);
                     // A colleague's figure waits for a ✅ whichever place is chosen (3a) — said where the choice is made.
                     const why = [k === 'relay_answer' ? t('relayHint') : null, own ? null : t('huquqDerived')].filter(Boolean).join(' · ');
-                    return row(k, own ?? spec.default, { positions: spec.positions, why: why || undefined });
+                    return row(k, own ?? spec.default, { positions: spec.positions, later: spec.later, why: why || undefined });
                   })}
                 {locked.map(([k, r]) => row(k, r.position, { why: t(`huquqLock.${r.lock}`) }))}
               </ul>
