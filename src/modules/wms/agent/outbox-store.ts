@@ -825,6 +825,9 @@ export async function applyAgentOutcome(
             // (§18.3 step-down). Loaded on demand — the pump runs in the listener — and never throws.
             const { autoStepDownOnBlock } = await import('./auto-send');
             await autoStepDownOnBlock(row.managerUserId, row.peerId, now);
+            // …and a block is a «yozmang» with no words (stage 8 P1). Never throws.
+            const { stopPerson } = await import('../../platform/clients/contact-stops');
+            await stopPerson({ tgUserId: row.peerId, scope: 'all', source: 'block', at: now });
           }
           break;
         default:

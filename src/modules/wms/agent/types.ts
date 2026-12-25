@@ -322,8 +322,8 @@ export const NOTE_CODES = [
 
 export type NoteCode = (typeof NOTE_CODES)[number];
 
-/** The bursts a tayyor matn answers (stage 1a P3): a voice note, a kept photo or file, Pashto. */
-export const SYSTEM_REPLY_REASONS = ['voice', 'media', 'pashto'] as const;
+/** The bursts a tayyor matn answers (stage 1a P3): a voice note, a kept photo or file, Pashto — and «menga yozmang» (stage 8 P1). */
+export const SYSTEM_REPLY_REASONS = ['voice', 'media', 'pashto', 'stop'] as const;
 
 export type SystemReplyReason = (typeof SYSTEM_REPLY_REASONS)[number];
 

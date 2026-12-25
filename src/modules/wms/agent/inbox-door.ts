@@ -133,6 +133,13 @@ const HANDLERS: Record<InboxOp, InboxHandler> = {
   kr: async (...a) => (await import('./code-press')).rightCode(...a),
   ky: async (...a) => (await import('./code-press')).closeIdle(...a),
   kn: async (...a) => (await import('./code-press')).keepIdle(...a),
+  // Stage 8: the day's greetings are held back; nothing of the chats themselves changes.
+  fd: async (userId, id, _digest, now) => {
+    const r = await (await import('./friday')).takeDayOff(userId, id, now);
+    if (r.ok) return { toast: `⏸ Bugun yozilmaydi (${r.n} mijoz)`, closeButtons: true };
+    if (r.code === 'forbidden') return { toast: 'Buni faqat rahbar yoki o‘rinbosar to‘xtatadi' };
+    return { toast: 'Bugungi ro‘yxat allaqachon yuborilgan yoki to‘xtatilgan', closeButtons: true };
+  },
 };
 
 export async function inboxPress(userId: string, op: InboxOp, id: string, digest?: string, now: Date = new Date()): Promise<InboxPressOut> {

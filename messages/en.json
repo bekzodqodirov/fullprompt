@@ -997,7 +997,8 @@
       "driverName": "Driver",
       "driverPhone": "Driver's phone",
       "issueReturned": "Cargo taken back",
-      "clientInvoice": "Client’s own invoice"
+      "clientInvoice": "Client’s own invoice",
+      "contactStop": "Asked not to be written to"
     },
     "aiSeller": "AI seller"
   },
@@ -5530,6 +5531,8 @@
     "uploading": "uploading…",
     "uploadFailed": "Not uploaded: {name}",
     "stickerNote": "A sticker cannot be sent from the system — Telegram does that only inside itself. Text, photos, video and files go.",
+    "greeting": "This is a holiday greeting (Navruz, Eid)",
+    "greetingHint": "Skips people who switched greetings off; the message carries a “🔕” button to stop them.",
     "send": "Send — {n} chats",
     "confirm": "Send the message to {n} chats? A sent message cannot be taken back.",
     "queued": "Queued: {n} chats. Progress below.",
@@ -5553,6 +5556,7 @@
     "pickNone": "Clear selection",
     "listCapped": "{n} more clients not shown — they are selected too",
     "noManager": "Customers with no seller",
+    "stopped": "{n} customers asked not to be written to; it will not go to them.",
     "wroteToAi": "Only those who wrote to the AI's number"
   },
   "ws": {
@@ -7259,7 +7263,12 @@
       "signal_not_yours": "This alert was not sent to you.",
       "topic_unreachable": "Cannot switch yet: {name} — no message would reach any of the people chosen. Link their Telegram or choose somebody else.",
       "test_nobody": "This person is not assigned to the topic or cannot sign in.",
-      "test_no_chat": "This person’s Telegram is not linked to the bot — the card would not arrive."
+      "test_no_chat": "This person’s Telegram is not linked to the bot — the card would not arrive.",
+      "greeting_empty": "Write both texts.",
+      "greeting_long": "The text may not be longer than {max} characters.",
+      "greeting_figure": "A greeting holds no figures.",
+      "greeting_link": "A greeting holds no links.",
+      "greeting_none": "The greeting has not been approved yet."
     },
     "sendNow": "Send now",
     "autoStop": "Stop",
@@ -7873,7 +7882,42 @@
     "testCard": "Test card",
     "testCardSent": "✓ Sent to {name} — ask them to check Telegram",
     "askBlocked": "Fix this first: {topics}. Messages do not reach the people chosen.",
-    "askEmpty": "Nobody chosen: {topics}. These questions go to the head and the deputy."
+    "askEmpty": "Nobody chosen: {topics}. These questions go to the head and the deputy.",
+    "yozishi": {
+      "open": "Writes first: Friday greeting and «do not write»",
+      "title": "Writes first",
+      "subtitle": "The Friday greeting and customers nobody writes to",
+      "fridayTitle": "Friday greeting (from the bot)",
+      "on": "✅ On. Next greeting day: {day}, 14:00",
+      "off": "Not approved, sent to nobody",
+      "paused": "⏸ Stopped, sent to nobody",
+      "pausedBlocks": "⏸ Several customers blocked the bot after a greeting, so it was stopped. Check the text and approve it again.",
+      "approvedBy": "Approved by {name}, {day}",
+      "hint": "Every customer linked to the bot gets it once a month, on a Friday after 14:00, in their language. Under it is «🔕 No greetings». The text holds no figures and no links.",
+      "text": {
+        "uz": "Uzbek text",
+        "ru": "Russian text"
+      },
+      "approve": "Approve",
+      "pause": "Stop",
+      "readOnly": "The text is approved by the AI account’s owner or the supervisor chosen on «Who answers».",
+      "counts": "Last 30 days: sent {sent}, pressed 🔕 {muted}, blocked the bot {blocked}, not delivered {failed}",
+      "otherLanguage": "{n} customers chose English; the greeting does not go to them.",
+      "stopsTitle": "Asked not to be written to ({n})",
+      "stopsHint": "Neither the AI nor the bot writes to them first. Their own questions are answered, and messages about their cargo still go.",
+      "stranger": "Customer without a code",
+      "scopeAll": "nothing is written",
+      "scopeGreetings": "no greetings only",
+      "source": {
+        "words": "wrote it",
+        "block": "blocked the AI’s number",
+        "button": "pressed 🔕",
+        "person": "marked by staff"
+      },
+      "lift": "Remove",
+      "liftSure": "Really remove?",
+      "more": "{n} more"
+    }
   },
   "invoys": {
     "title": "Goods under one HS code",

@@ -32,6 +32,8 @@ const G_VOICE = 'Ovozli xabarni hozir eshita olmayapman — iltimos, yozib yubor
 const G_MEDIA = 'Faylni oldim, lekin hozircha ocha olmayapman — kerakli ma’lumotni matn bilan yozib yuboring.';
 const G_PASHTO = 'Iltimos, fors yoki rus tilida yozing.';
 
+const G_STOP = 'Tushunarli, bezovta qilmayman. Savolingiz bo‘lsa, o‘zingiz yozing — javob beraman.';
+
 const lines = (gloss: string, texts: readonly [string, string, string]): readonly SystemLine[] =>
   texts.map((text) => ({ text, glossUz: gloss }));
 
@@ -40,6 +42,8 @@ export const SYSTEM_LINES: {
   media: Record<AgentLocale, readonly SystemLine[]>;
   /** One language, Persian, with a SHORT Russian half — the customer reads one of the two. */
   pashto: readonly SystemLine[];
+  /** «Menga yozmang», and nothing else (stage 8 P1): one wording per language, the promise the stop then keeps. */
+  stop: Record<AgentLocale, readonly SystemLine[]>;
 } = {
   voice: {
     uz: lines('', [
@@ -107,6 +111,14 @@ export const SYSTEM_LINES: {
     'لطفاً پیام را به زبان فارسی یا روسی بنویسید. Напишите по-русски.',
     'خواهش می‌کنم به فارسی یا روسی بنویسید. Можно по-русски.',
   ]),
+  stop: {
+    uz: [{ text: 'Tushunarli, bezovta qilmayman. Savolingiz bo‘lsa, o‘zingiz yozing — javob beraman.', glossUz: '' }],
+    uz_cyrl: [{ text: 'Тушунарли, безовта қилмайман. Саволингиз бўлса, ўзингиз ёзинг — жавоб бераман.', glossUz: '' }],
+    ru: [{ text: 'Понял вас, больше не побеспокою. Если появится вопрос — напишите сами, я отвечу.', glossUz: '' }],
+    en: [{ text: 'Understood, I won’t bother you again. If you have a question, just write and I will answer.', glossUz: G_STOP }],
+    fa: [{ text: 'متوجه شدم، دیگر مزاحم نمی‌شوم. اگر سؤالی داشتید خودتان بنویسید، پاسخ می‌دهم.', glossUz: G_STOP }],
+    zh: [{ text: '好的，不再打扰您。如有问题，请随时给我留言，我会回复。', glossUz: G_STOP }],
+  },
 };
 
 /** The card's own line for a tayyor matn (J33) — drawn from `policy.system` when the card is rendered, never a stored note. */
@@ -114,6 +126,7 @@ const CARD_HEAD: Record<SystemReplyReason, string> = {
   voice: '🎤 Mijoz ovozli xabar yubordi',
   media: '📎 Mijoz rasm yoki fayl yubordi',
   pashto: '🌐 Mijoz pushtu tilida yozdi',
+  stop: '🚫 Mijoz «yozmang» dedi',
 };
 
 /**
@@ -126,7 +139,7 @@ export function systemCardLine(reason: SystemReplyReason, went: boolean, glossUz
 
 /** The Uzbek reading of a tayyor matn, whichever wording and language went. */
 export function systemGlossUz(reason: SystemReplyReason): string {
-  return reason === 'voice' ? G_VOICE : reason === 'media' ? G_MEDIA : G_PASHTO;
+  return reason === 'stop' ? G_STOP : reason === 'voice' ? G_VOICE : reason === 'media' ? G_MEDIA : G_PASHTO;
 }
 
 const NOTHING_TOLD: ReadonlySet<SystemReplyReason> = new Set();
@@ -244,6 +257,7 @@ const fold = (t: string) => normalizeDigits(t).toLowerCase().replace(/\s+/gu, ' 
 const LINE_REASON = new Map<string, SystemReplyReason>([
   ...Object.values(SYSTEM_LINES.voice).flat().map((l) => [fold(l.text), 'voice'] as const),
   ...Object.values(SYSTEM_LINES.media).flat().map((l) => [fold(l.text), 'media'] as const),
+  ...Object.values(SYSTEM_LINES.stop).flat().map((l) => [fold(l.text), 'stop'] as const),
   ...SYSTEM_LINES.pashto.map((l) => [fold(l.text), 'pashto'] as const),
 ]);
 

@@ -12257,3 +12257,32 @@ customer got neither. The question is asked of a reference that holds a `factId`
 retired or deleted is still stopped. Pinned in `agent-parts.integration.test.ts` through the outbox's own writers
 (`insertTurnRows`, `insertFileRow`), both red without the fix. Every older test wrote the row and none asked the send
 step's facts about it: a new kind of reference needs a test that reaches `sendFactsFor`.
+
+## To'liq AI sotuvchi, stage 8 first part: the stops and the bot's Friday greeting (2026-12-24)
+
+2064. **Built now: P1 and the bot half of P3** (`docs/ai-toliq/qurish/STAGE-7-9.md` §B, «P1 and the bot half of P3 as
+built»; migration 0168 `agent_first`). Quote reminders (P2) and greetings from the AI's own number wait for stage 3b's
+second part, and with them `agent_stop_first`, `initiativeAllowed()`, `agent_first_per_day` and `agent_first_window`:
+nothing here writes first from the AI number, so a switch for it would have switched nothing.
+2065. **A stop belongs to the PERSON** (`agent_contact_stops`, keyed on the Telegram user), not to a client code: one
+person holds several codes and a stranger holds none. Scope `all` (he wrote «yozmang», or blocked the AI's number) or
+`greetings` (the 🔕 button, or blocked the bot). ONE home, `platform/clients/contact-stops.ts`; asked when the list is
+made, when it is handed to the broadcast, and once more before each send. It bars only what WE begin: a reply to his own
+question and the messages about his own cargo still go.
+2066. **The stop reader is a closed list in code** (`agent/stop-words.ts`), never the model's opinion: a stop missed is a
+person written to after saying no, and one invented silences a customer with nobody told. «Yozmang» is also how a thing must
+NOT be written («xato yozmang», «не пишите на коробке»), so the bare verb counts only as the whole message and the longer
+phrases only with filler between their words. A person lifts a stop on the page, on a second press.
+2067. **The greeting is an approved row and nothing else.** No model, no figure, no link; both languages are approved
+together, editing asks for approval again, and `friday-rules.ts`'s default texts are only what the box offers. Friday:
+the list at 08:30, sending 14:00-17:30, one greeting per person per calendar month — two unique indexes are the claim, so
+a second planner or a restarted server repeats nobody. Past the window nothing is sent late.
+2068. **It pauses itself when it does harm**: several people who had already been greeted once and have since blocked the
+bot stop the campaign and tell «rahbar». Somebody who blocked the bot before any greeting is not counted (the plan counted
+every blocker, which would have stopped the first run on old blocks).
+2069. **Limits, stated.** On the AI's number «yozmang» is read by the AI's own run, so while the AI is off it is not read;
+in the bot it is always read. A customer who chose English gets no greeting (two approved texts, uz and ru). A person's
+message from the CRM and `/admin/xabarlar`: a broadcast skips whoever said «yozmang»; a colleague's own hand-typed reply is
+never barred. Nothing here has met the real Telegram. **Navro'z and hayit** (his «hammasi yulduz», 2026-12-24: from the
+bot only, each approved by itself) are the office's own letters on `/admin/xabarlar` with «Bu bayram tabrigi» ticked: the
+press is the approval, whoever pressed 🔕 is left out, and the letter carries 🔕 (`audience.greeting`, the planner's flag).
