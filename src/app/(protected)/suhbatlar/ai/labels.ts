@@ -8,6 +8,7 @@ import type { PriceRefusal } from '@/modules/wms/agent/calc-loop';
 import type { CaseAnswerRefusal } from '@/modules/wms/agent/case-answer';
 import type { AgentConfigRefusal } from '@/modules/wms/agent/config';
 import type { DecideRefusal } from '@/modules/wms/agent/decide';
+import type { FridayRefusal } from '@/modules/wms/agent/friday';
 import type { KbRefusal } from '@/modules/wms/agent/kb';
 import type { LessonRefusal } from '@/modules/wms/agent/lessons';
 import type { CancelRefusal } from '@/modules/wms/agent/web-thread';
@@ -176,6 +177,8 @@ export type AgentErrorCode =
   // «Raqam holati» and «Zaxira raqam» (stage 7, account-actions.ts).
   | 'account_not_paused'
   | 'account_bad_date'
+  // «O‘zi yozishi» (stage 8, first-actions.ts).
+  | Exclude<FridayRefusal, 'forbidden' | 'not_ready'>
   | Exclude<AccountsRefusal, 'forbidden' | 'not_ready'>
   | 'unknown';
 
@@ -183,6 +186,11 @@ export const ERROR_KEYS: Record<AgentErrorCode, string> = {
   // stage 7 (account-actions.ts)
   account_not_paused: 'errors.account_not_paused',
   account_bad_date: 'errors.account_bad_date',
+  greeting_empty: 'errors.greeting_empty',
+  greeting_long: 'errors.greeting_long',
+  greeting_figure: 'errors.greeting_figure',
+  greeting_link: 'errors.greeting_link',
+  greeting_none: 'errors.greeting_none',
   not_candidate: 'errors.not_candidate',
   bad_ramp: 'errors.bad_ramp',
   // What stands before a move is one list of sentences, on the panel and in a refusal alike.

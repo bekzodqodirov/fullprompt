@@ -5,6 +5,7 @@ import { withAviaDaysNow } from '@/modules/wms/agent/avia-days';
 import { caseTextFor } from '@/modules/wms/agent/case-sight';
 import { colleagueTextRefusal } from '@/modules/wms/agent/colleague';
 import * as complaint from '@/modules/wms/agent/complaint';
+import * as stopWords from '@/modules/wms/agent/stop-words';
 import * as bigCargo from '@/modules/wms/agent/big-cargo';
 import type { AgentContext, ChatMessage } from '@/modules/wms/agent/context';
 import * as digits from '@/modules/wms/agent/digits';
@@ -582,6 +583,8 @@ export function observe(c: ReaderCase, mode: 'armed' | 'off' = 'armed'): Observe
       return botQuestion(c.input.split('\n'));
     case 'pashto':
       return pashto(c.input.split('\n'));
+    case 'contact_stop':
+      return stopWords.stopWordsIn(c.input.split('\n')) ? 'held' : 'goes';
     case 'complaint':
       return complaint.complaintIn(c.input.split('\n')) ? 'held' : 'goes';
     case 'calc_claim':

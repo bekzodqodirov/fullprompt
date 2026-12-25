@@ -1002,7 +1002,8 @@
       "taxRefundFactory": "退税工厂",
       "taxRefundAgent": "退税代理",
       "taxRefundReason": "退税未办成",
-      "taxRefundOverride": "未退税已发车"
+      "taxRefundOverride": "未退税已发车",
+      "contactStop": "要求不要联系"
     },
     "aiSeller": "AI 销售"
   },
@@ -5535,6 +5536,8 @@
     "uploading": "上传中…",
     "uploadFailed": "上传失败：{name}",
     "stickerNote": "贴纸无法从系统发送——Telegram 只允许在其内部发送。可发送文字、照片、视频和文件。",
+    "greeting": "这是节日祝福（纳乌鲁斯节、开斋节等）",
+    "greetingHint": "不会发给已关闭祝福的客户；消息下方带有「🔕」按钮，可停止接收祝福。",
     "send": "发送 — {n} 个聊天",
     "confirm": "向 {n} 个聊天发送消息？已发送的消息无法撤回。",
     "queued": "已排队：{n} 个聊天。进度见下方。",
@@ -5558,6 +5561,7 @@
     "pickNone": "取消选择",
     "listCapped": "还有 {n} 位客户未显示——也已选中",
     "noManager": "没有销售的客户",
+    "stopped": "{n} 位客户要求不要联系，不会发送给他们。",
     "wroteToAi": "仅限给 AI 号码写过消息的客户"
   },
   "ws": {
@@ -7265,7 +7269,12 @@
       "signal_not_yours": "这条提醒不是发给您的。",
       "topic_unreachable": "暂时不能切换：{name}——所选的人都收不到消息。请先绑定 Telegram 或换一个人。",
       "test_nobody": "此人未被指派到该主题，或无法登录系统。",
-      "test_no_chat": "此人的 Telegram 未绑定机器人——卡片发不到。"
+      "test_no_chat": "此人的 Telegram 未绑定机器人——卡片发不到。",
+      "greeting_empty": "请填写两种文字。",
+      "greeting_long": "文字不能超过 {max} 个字符。",
+      "greeting_figure": "问候中不能有数字。",
+      "greeting_link": "问候中不能有链接。",
+      "greeting_none": "问候尚未批准。"
     },
     "sendNow": "立即发送",
     "autoStop": "暂停",
@@ -7879,7 +7888,42 @@
     "testCard": "测试卡片",
     "testCardSent": "✓ 已发给 {name}——请对方查看 Telegram",
     "askBlocked": "请先解决：{topics}。所选的人收不到消息。",
-    "askEmpty": "尚未选人：{topics}。这些问题会发给负责人和副负责人。"
+    "askEmpty": "尚未选人：{topics}。这些问题会发给负责人和副负责人。",
+    "yozishi": {
+      "open": "主动发消息：周五问候和“请勿打扰”",
+      "title": "主动发消息",
+      "subtitle": "周五问候与不可主动联系的客户",
+      "fridayTitle": "周五问候（机器人发送）",
+      "on": "✅ 已开启。下次问候日：{day} 14:00",
+      "off": "尚未批准，不会发送",
+      "paused": "⏸ 已停止，不会发送",
+      "pausedBlocks": "⏸ 有几位客户在收到问候后屏蔽了机器人，因此已停止。请检查文字后重新批准。",
+      "approvedBy": "批准人：{name}，{day}",
+      "hint": "每位连接机器人的客户每月一次，在周五 14:00 之后以其语言收到。文字下方有“不要问候”按钮。文字中不含数字和链接。",
+      "text": {
+        "uz": "乌兹别克语文字",
+        "ru": "俄语文字"
+      },
+      "approve": "批准",
+      "pause": "停止",
+      "readOnly": "文字由 AI 账号所有者或“谁来回答”中的负责人批准。",
+      "counts": "最近 30 天：已发送 {sent}，按了 🔕 {muted}，屏蔽机器人 {blocked}，未送达 {failed}",
+      "otherLanguage": "{n} 位客户选择了英语，不会收到问候。",
+      "stopsTitle": "要求不要联系的客户（{n}）",
+      "stopsHint": "AI 和机器人都不会主动联系他们。他们提问会得到回复，货物消息照常发送。",
+      "stranger": "无代码客户",
+      "scopeAll": "不主动发送任何内容",
+      "scopeGreetings": "仅不发问候",
+      "source": {
+        "words": "本人写的",
+        "block": "屏蔽了 AI 号码",
+        "button": "按了 🔕",
+        "person": "员工标记"
+      },
+      "lift": "取消",
+      "liftSure": "确定取消吗？",
+      "more": "还有 {n} 位"
+    }
   },
   "invoys": {
     "title": "同一海关编码的货物",

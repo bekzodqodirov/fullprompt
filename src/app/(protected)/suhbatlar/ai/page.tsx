@@ -326,9 +326,14 @@ export default async function AgentPage({ searchParams }: { searchParams: Promis
         />
       )}
       {section === 'sozlamalar' && (
-        <Link href="/suhbatlar/ai/egalik" className="btn-secondary" data-testid="agent-egalik-door">
-          {t('egalik.open')}
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/suhbatlar/ai/egalik" className="btn-secondary" data-testid="agent-egalik-door">
+            {t('egalik.open')}
+          </Link>
+          <Link href="/suhbatlar/ai/yozishi" className="btn-secondary" data-testid="agent-yozishi-door">
+            {t('yozishi.open')}
+          </Link>
+        </div>
       )}
     </div>
   );

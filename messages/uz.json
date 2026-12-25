@@ -1002,7 +1002,8 @@
       "taxRefundFactory": "Tax refund zavodi",
       "taxRefundAgent": "Tax refund agenti",
       "taxRefundReason": "Tax refund bo‘lmadi",
-      "taxRefundOverride": "Tax refundsiz jo‘natildi"
+      "taxRefundOverride": "Tax refundsiz jo‘natildi",
+      "contactStop": "Yozmang degan"
     },
     "aiSeller": "AI sotuvchi"
   },
@@ -5535,6 +5536,8 @@
     "uploading": "yuklanmoqda…",
     "uploadFailed": "Yuklanmadi: {name}",
     "stickerNote": "Stiker tizimdan yuborilmaydi — Telegram buni faqat o‘z ichida qiladi. Matn, rasm, video va fayl boradi.",
+    "greeting": "Bu bayram tabrigi (Navro‘z, hayit)",
+    "greetingHint": "Tabriklarni o‘chirganlarga bormaydi, xabar tagida «🔕 Tabrik kerak emas» tugmasi bo‘ladi.",
     "send": "Yuborish — {n} ta chat",
     "confirm": "{n} ta chatga xabar yuborilsinmi? Yuborilgan xabarni qaytarib bo‘lmaydi.",
     "queued": "Navbatga qo‘yildi: {n} ta chat. Pastda jarayon ko‘rinadi.",
@@ -5558,6 +5561,7 @@
     "pickNone": "Belgilarni olib tashlash",
     "listCapped": "Ro‘yxatda yana {n} ta mijoz bor — ular ham belgilangan",
     "noManager": "Sotuvchisi yo‘q mijozlar",
+    "stopped": "{n} ta mijoz «yozmang» degan, ularga bormaydi.",
     "wroteToAi": "Faqat AI raqamiga yozganlar"
   },
   "ws": {
@@ -7265,7 +7269,12 @@
       "signal_not_yours": "Bu signal sizga yuborilmagan.",
       "topic_unreachable": "Hozircha o‘tkazib bo‘lmaydi: {name} — tanlangan xodimlarning birortasiga ham xabar yetib bormaydi. Telegramini ulang yoki boshqa odam qo‘ying.",
       "test_nobody": "Bu odam mavzuga biriktirilmagan yoki tizimga kira olmaydi.",
-      "test_no_chat": "Bu odamning Telegrami botga ulanmagan — karta bormaydi."
+      "test_no_chat": "Bu odamning Telegrami botga ulanmagan — karta bormaydi.",
+      "greeting_empty": "Ikkala matnni ham yozing.",
+      "greeting_long": "Matn {max} belgidan oshmasin.",
+      "greeting_figure": "Tabrikda raqam bo‘lmaydi.",
+      "greeting_link": "Tabrikda havola bo‘lmaydi.",
+      "greeting_none": "Tabrik hali tasdiqlanmagan."
     },
     "sendNow": "Hozir yubor",
     "autoStop": "To‘xtat",
@@ -7879,7 +7888,42 @@
     "testCard": "Sinov kartasi",
     "testCardSent": "✓ {name}ga yuborildi — Telegramini tekshirsin",
     "askBlocked": "Avval buni to‘g‘rilang: {topics}. Tanlangan xodimlarga xabar yetib bormaydi.",
-    "askEmpty": "Hech kim tanlanmagan: {topics}. Bu savollar rahbar va o‘rinbosarga boradi."
+    "askEmpty": "Hech kim tanlanmagan: {topics}. Bu savollar rahbar va o‘rinbosarga boradi.",
+    "yozishi": {
+      "open": "O‘zi yozishi: juma tabrigi va «yozmang» deganlar",
+      "title": "O‘zi yozishi",
+      "subtitle": "Juma tabrigi va yozib bo‘lmaydigan mijozlar",
+      "fridayTitle": "Juma tabrigi (botdan)",
+      "on": "✅ Yoqilgan. Keyingi tabrik kuni: {day}, soat 14:00",
+      "off": "Tasdiqlanmagan, hech kimga yuborilmaydi",
+      "paused": "⏸ To‘xtatilgan, hech kimga yuborilmaydi",
+      "pausedBlocks": "⏸ Bir necha mijoz tabrikdan keyin botni blokladi, shuning uchun to‘xtatildi. Matnni ko‘rib, qayta tasdiqlang.",
+      "approvedBy": "Tasdiqlagan: {name}, {day}",
+      "hint": "Botga ulangan har bir mijozga oyiga bir marta, juma kuni soat 14:00 dan keyin, o‘z tilida boradi. Tagida «🔕 Tabrik kerak emas» tugmasi bor. Matnda raqam va havola bo‘lmaydi.",
+      "text": {
+        "uz": "O‘zbekcha matn",
+        "ru": "Ruscha matn"
+      },
+      "approve": "Tasdiqlash",
+      "pause": "To‘xtatish",
+      "readOnly": "Matnni AI akkaunti egasi yoki «Kim javob beradi»dagi rahbar tasdiqlaydi.",
+      "counts": "Oxirgi 30 kun: yuborildi {sent}, 🔕 bosgan {muted}, botni bloklagan {blocked}, yetib bormagan {failed}",
+      "otherLanguage": "{n} ta mijoz inglizcha tanlagan, ularga tabrik bormaydi.",
+      "stopsTitle": "«Yozmang» deganlar ({n})",
+      "stopsHint": "Bularga AI ham, bot ham o‘zi birinchi bo‘lib yozmaydi. O‘zi savol yozsa javob oladi, yuki haqidagi xabarlar ham boradi.",
+      "stranger": "Kodsiz mijoz",
+      "scopeAll": "hech narsa yozilmaydi",
+      "scopeGreetings": "faqat tabrik bormaydi",
+      "source": {
+        "words": "o‘zi yozgan",
+        "block": "AI raqamini bloklagan",
+        "button": "🔕 tugmasini bosgan",
+        "person": "xodim belgilagan"
+      },
+      "lift": "Olib tashlash",
+      "liftSure": "Rostdan ham olib tashlansinmi?",
+      "more": "yana {n} ta"
+    }
   },
   "invoys": {
     "title": "Bir xil TNVED kodli tovarlar",

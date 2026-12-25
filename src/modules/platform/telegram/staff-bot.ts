@@ -450,10 +450,11 @@ export type AgentOp = (typeof AGENT_OPS)[number];
  *   cx — close a complaint (a case) · gb — «🤖 AI davom etsin» · ex — «🙋 Yana 24 soat» (a take-over) ·
  *   ak — «👍 Tekshirdim» (a signal) ·
  *   kt — cancel a code and tell the customer · kw — cancel it, he writes himself · kr — «👍 To'g'ri» ·
- *   ky — close an idle code · kn — keep it (all five: a row of `agent_code_opens`, stage 5).
- * Taken by later stages, never to be reused: `da db dn dw` (6), `fd` (8).
+ *   ky — close an idle code · kn — keep it (all five: a row of `agent_code_opens`, stage 5) ·
+ *   fd — «⏸ Bugun o‘zi yozmasin» (stage 8, any row of the day's list).
+ * Taken by later stages, never to be reused: `da db dn dw` (6).
  */
-export const INBOX_OPS = ['nm', 'gb', 'ex', 'sc', 'cx', 'ak', 'kt', 'kw', 'kr', 'ky', 'kn'] as const;
+export const INBOX_OPS = ['nm', 'gb', 'ex', 'sc', 'cx', 'ak', 'kt', 'kw', 'kr', 'ky', 'kn', 'fd'] as const;
 export type InboxOp = (typeof INBOX_OPS)[number];
 
 /**
@@ -1147,6 +1148,11 @@ function agentButtons(type: string, payload: Record<string, unknown>): BotButton
   if (type === 'AgentSignal') {
     const signalId = typeof payload.signalId === 'string' && UUID.test(payload.signalId) ? payload.signalId.toLowerCase() : null;
     return signalId && payload.ackable === true ? [[{ text: '✅ Tekshirdim', callback_data: `aq:ak:${signalId}` }]] : null;
+  }
+  // The morning line of a day the bot greets on (stage 8): one press holds the whole day's list back.
+  if (type === 'AgentMorning') {
+    const planId = typeof payload.firstPlanId === 'string' && UUID.test(payload.firstPlanId) ? payload.firstPlanId.toLowerCase() : null;
+    return planId ? [[{ text: '⏸ Bugun o‘zi yozmasin', callback_data: `aq:fd:${planId}` }]] : null;
   }
   // The website table's 14-day notice (0148, spec §1.6): «✅ Tarif to'g'ri» vouches for the column it was sent with.
   if (type === 'AgentTariffNotice') {

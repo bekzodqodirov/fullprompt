@@ -636,6 +636,42 @@ export function __pretendAgentVersionsBehind(): void {
   versionsReady = false;
 }
 
+let firstReady = false;
+let firstBehind = false;
+
+/**
+ * Does 0168 exist — the campaigns and the write-first plans (stage 8)? Cached TRUE only. The stops of the same
+ * migration have their own probe in the platform (`contactStopsReady`), because the broadcast asks it too.
+ */
+export async function agentFirstReady(): Promise<boolean> {
+  if (firstBehind) return false;
+  if (firstReady) return true;
+  try {
+    const rows = await db.execute<{ ok: boolean }>(
+      sql`SELECT to_regclass('public.agent_first_plans') IS NOT NULL
+             AND to_regclass('public.agent_campaigns') IS NOT NULL
+             AND to_regclass('public.agent_contact_stops') IS NOT NULL AS ok`,
+    );
+    firstReady = [...rows][0]?.ok === true;
+    return firstReady;
+  } catch (err) {
+    logger.warn({ err }, '[agent] 0168 not checked');
+    return false;
+  }
+}
+
+/** Tests: forget the cached answer (and any pretence below). */
+export function __forgetAgentFirstReady(): void {
+  firstReady = false;
+  firstBehind = false;
+}
+
+/** Tests: a server one migration behind 0168. */
+export function __pretendAgentFirstBehind(): void {
+  firstBehind = true;
+  firstReady = false;
+}
+
 /** Why the layer was disarmed — the person's press, the agent's «off», or a step-down (§18.3). */
 export type AutoDisarmReason =
   | 'manual'

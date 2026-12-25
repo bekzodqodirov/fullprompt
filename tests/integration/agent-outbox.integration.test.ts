@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { and, eq, gte, inArray } from 'drizzle-orm';
+import { and, eq, gte, inArray, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 /**
@@ -990,12 +990,18 @@ describe('what each outcome writes', () => {
         .where(and(eq(agentConversations.managerUserId, own.userId), eq(agentConversations.peerId, first.peer)));
       expect(conv?.mutedAt).not.toBeNull();
       expect(conv?.muteReason).toBe('USER_IS_BLOCKED');
+      // …and it is a «yozmang» with no words (stage 8 P1): the bot does not greet them either.
+      const [stop] = await db.execute<{ scope: string; source: string }>(
+        sql`SELECT scope, source FROM agent_contact_stops WHERE tg_user_id = ${first.peer}::bigint AND lifted_at IS NULL`,
+      );
+      expect(stop).toEqual({ scope: 'all', source: 'block' });
       expect((await readAgentConfig())?.mode, 'one block is not two').toBe('shadow');
 
       const second = await approved({ manager: own.userId, step: 'send' });
       await claimAgentSend(second.row.id);
       await applyAgentOutcome(second.row, { kind: 'failed', reason: 'USER_IS_BLOCKED', error: blocked, markUnread: true }, own.account);
       expect((await readAgentConfig())?.mode).toBe('off');
+      await db.execute(sql`DELETE FROM agent_contact_stops WHERE tg_user_id IN (${first.peer}::bigint, ${second.peer}::bigint)`);
     } finally {
       await agentOff();
     }

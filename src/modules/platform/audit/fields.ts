@@ -159,6 +159,7 @@ export const AUDIT_FIELD_LABELS: Record<string, string> = {
   taxRefundAgent: 'taxRefundAgent',
   taxRefundReason: 'taxRefundReason',
   taxRefundOverride: 'taxRefundOverride',
+  contactStop: 'contactStop',
   clientInvoice: 'clientInvoice',
   // «🧮 Hisoblatishga yuborish» (0153): the prixod's own line — the deal's
   // code and the section it was sent to the VED with.
