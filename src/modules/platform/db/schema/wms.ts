@@ -4630,6 +4630,37 @@ export const receiptTaxRefund = pgTable('receipt_tax_refund', {
   setAt: timestamp('set_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** The outside agents who do the refunds (0169). No login; hidden, never deleted. */
+export const taxRefundAgents = pgTable('tax_refund_agents', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  active: boolean('active').notNull().default(true),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * How far one tax-refund prixod's refund has gone (0169): the factory whose
+ * WeChat group it is agreed in, the agent, the stage. No row = no group yet.
+ * A side table (#1381) behind `taxRefundTracksReady()`; one writer,
+ * wms/receipts/tax-refund-track.ts.
+ */
+export const taxRefundTracks = pgTable('tax_refund_tracks', {
+  receiptId: uuid('receipt_id')
+    .primaryKey()
+    .references(() => receipts.id, { onDelete: 'cascade' }),
+  factoryId: uuid('factory_id')
+    .notNull()
+    .references(() => factories.id),
+  agentId: uuid('agent_id').references(() => taxRefundAgents.id),
+  stage: text('stage').notNull(),
+  reason: text('reason'),
+  stageBy: uuid('stage_by').references(() => users.id, { onDelete: 'set null' }),
+  stageAt: timestamp('stage_at', { withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 /**
  * «Invoysni mijozning o'zi beradi» (0155, the owner's item 8 of 2026-12-22): a
  * row = this prixod's client clears it himself, on his own invoice, so its

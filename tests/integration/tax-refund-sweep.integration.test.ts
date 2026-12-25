@@ -479,7 +479,7 @@ describe('the recipients are read BEFORE the claim (#599, §J6)', () => {
     expect(loading.claimed).toEqual([{ batchId: truck.T11!, receiptId: receipt.rO! }]);
     office.fail = true;
     try {
-      await departBatch(truck.T11!, { actorId: person.logist });
+      await departBatch(truck.T11!, { actorId: person.logist }, { taxRefundReason: 'test: not the gate’s subject (0169)' });
     } finally {
       office.fail = false;
     }
@@ -507,7 +507,7 @@ describe('the recipients are read BEFORE the claim (#599, §J6)', () => {
 
 describe('«Jo‘natish» (§J6, his 4a)', () => {
   it('the departure tells the office ONCE, names the truck’s tax-refund prixods, and the road half of the sweep never repeats it', async () => {
-    await departBatch(truck.T5!, { actorId: person.logist });
+    await departBatch(truck.T5!, { actorId: person.logist }, { taxRefundReason: 'test: not the gate’s subject (0169)' });
     const rows = await told('T5', 'departed');
     const logist = rows.filter((row) => row.userId === person.logist);
     expect(logist).toHaveLength(1);

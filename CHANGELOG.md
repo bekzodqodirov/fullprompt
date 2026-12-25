@@ -23,6 +23,23 @@ Sizdan (yulduzchali variant bilan qurildi): **kartadagi foizlar** a) ⭐ 3 % va 
 
 Qilinmadi: qarzni eslatib turish (25 b), bosqichma-bosqich chegirma, botga ulanmagan mijozga to'lov summasini AI aytishi.
 
+## 2026-12-25 — Tax refund nazorati: qaysi yukka qaytdi, qaysinga yo'q
+
+So'rovingiz: «qoshdikmi bilolmay qolyabman, tax refundsz otib ketyabti yuklar, qaysi yukga qaytarildi qaysinga qaytarilmadi
+eslab qola olmayabman».
+
+**Migratsiya 0169.** Deploydan keyin bazadagi son `ls src/modules/platform/db/migrations/*.sql | wc -l` bilan teng bo'lsin,
+`/api/version` bugungi vaqtni ko'rsatsin.
+
+- **«Tax refund» sahifasi** (Yo'l va partiyalar → Tax refund). Belgi qo'yilgan hamma yuk va bosqichi: 🔴 guruh yo'q →
+  🟡 agent guruhda → 🔵 hujjat tayyor → 🟢 pul zavodga qaytdi, yoki ⚫ bo'lmadi (sababi bilan). Prixod kartasida ham bor.
+- **Guruh nomi tayyor**: «GSR · zavod nomi · 退税». Nusxalab WeChatga qo'yasiz. Yuk qatorini ham nusxalab guruhga yozasiz.
+- **Mashina to'xtaydi.** Xitoy ichida chegaraga ketayotganda agent guruhda bo'lishi kerak, Xitoydan chiqayotganda hujjat tayyor
+  bo'lishi kerak. Bo'lmasa «Jo'natish» o'tmaydi. Faqat admin va logist sababini yozib o'tkaza oladi, sabab mashina tarixida qoladi.
+- **Har kuni 09:10 da Telegramga**: qaysi yukka guruh ochilmagan, qaysi biri necha kundan beri turibdi.
+
+Eslatma: oldin belgi qo'yilgan yuklar 🔴 dan boshlanadi. Deploydan keyin yo'lga chiqadigan mashinalardagilarni birinchi belgilang.
+
 ## 2026-12-24 — «Yozmang» degan mijozga yozilmaydi, juma tabrigi botdan (8-bosqich, birinchi qismi)
 
 So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil».

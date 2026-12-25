@@ -84,6 +84,7 @@ export const WORKER_REGISTRATIONS: [string, (boss: PgBoss) => Promise<void>][] =
   // A truck held past its typed border queue (docs/XORGOS-NAVBAT.md §3).
   ['late-queues', async (b) => (await import('../../wms/tracking/silent-jobs')).registerLateQueueWorker(b)],
   // «🧾 Tax refund» — the China-leaving truck's reminder (0153, docs/TAX-REFUND-BITIMSIZ.md §J6).
+  ['tax-refund-morning', async (b) => (await import('../../wms/receipts/tax-refund-track-alerts')).registerTaxRefundMorningWorker(b)],
   ['tax-refund', async (b) => (await import('../../wms/receipts/tax-refund-jobs')).registerTaxRefundSweepWorker(b)],
   // The Chinese name of every tarkib line (0155, docs/TARKIB-XITOYCHA.md §1).
   ['tarkib-zh', async (b) => (await import('../../wms/receipts/tarkib-zh-jobs')).registerTarkibZhWorker(b)],
