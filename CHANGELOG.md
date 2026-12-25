@@ -12,7 +12,7 @@ eslab qola olmayabman».
   🟡 agent guruhda → 🔵 hujjat tayyor → 🟢 pul zavodga qaytdi, yoki ⚫ bo'lmadi (sababi bilan). Prixod kartasida ham bor.
 - **Guruh nomi tayyor**: «GSR · zavod nomi · 退税». Nusxalab WeChatga qo'yasiz. Yuk qatorini ham nusxalab guruhga yozasiz.
 - **Mashina to'xtaydi.** Xitoy ichida chegaraga ketayotganda agent guruhda bo'lishi kerak, Xitoydan chiqayotganda hujjat tayyor
-  bo'lishi kerak. Bo'lmasa «Jo'natish» o'tmaydi. Faqat siz va logist sababini yozib o'tkaza oladi, sabab mashina tarixida qoladi.
+  bo'lishi kerak. Bo'lmasa «Jo'natish» o'tmaydi. Faqat admin va logist sababini yozib o'tkaza oladi, sabab mashina tarixida qoladi.
 - **Har kuni 09:10 da Telegramga**: qaysi yukka guruh ochilmagan, qaysi biri necha kundan beri turibdi.
 
 Eslatma: oldin belgi qo'yilgan yuklar 🔴 dan boshlanadi. Deploydan keyin yo'lga chiqadigan mashinalardagilarni birinchi belgilang.
