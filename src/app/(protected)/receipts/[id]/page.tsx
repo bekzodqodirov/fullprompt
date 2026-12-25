@@ -637,7 +637,7 @@ export default async function ReceiptDetailPage({
     mayMarkTaxRefund(actor, { ...refileFacts, status: receipt.status, voided: receipt.voidedAt !== null });
   const taxRefunded = trOn && (await taxRefundReceiptsAmong([id])).has(id);
   const tr = await getTranslations('taxRefund');
-  // How far its refund has gone (0167): the office moves it, the prixod's own
+  // How far its refund has gone (0168): the office moves it, the prixod's own
   // seller reads it — the people the tick itself is drawn for.
   const ttk = await getTranslations('taxRefundTrack');
   const canMoveTrack = mayMoveTrack(actor);

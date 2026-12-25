@@ -1,6 +1,6 @@
 # Tax refund nazorati — how far each refund has gone
 
-Asked 2026-12-25, answered the same day, BUILT (migration 0167, DECISIONS #2071-#2077). Sits on
+Asked 2026-12-25, answered the same day, BUILT (migration 0168, DECISIONS #2071-#2077). Sits on
 `docs/TAX-REFUND-BITIMSIZ.md` (the yes/no mark) and REVERSES two of its answers: 4a («Jo'natish» only reminds) and 8a (the
 papers are not tracked).
 
@@ -22,7 +22,7 @@ papers are not tracked).
 - Stages: no row 🔴 → `group` 🟠 → `agent` 🟡 → `papers` 🔵 → `refunded` 🟢; `failed` ⚫ needs a reason. One writer,
   `receipts/tax-refund-track.ts`, compare-and-set on the stage the presser saw.
 - The gate is `trackGateFor`, over the cartons LOADED, inside `departBatch`'s transaction; the probe is asked on the pool before
-  it. 🟢 and ⚫ hold no truck. A server without 0167 departs as before.
+  it. 🟢 and ⚫ hold no truck. A server without 0168 departs as before.
 - A truck straight from Yiwu to Tashkent leaves China, so it needs the papers.
 - Who may pass is decided in the action; a reason posted by anybody else is dropped.
 - The morning message (09:10, `TaxRefundPending`, mute group «Tax refund»): no group while the cargo is still in China; group 1 day,

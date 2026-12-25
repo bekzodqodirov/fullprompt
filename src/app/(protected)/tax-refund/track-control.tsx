@@ -17,7 +17,7 @@ import { moveTrackAction, placeInGroupAction, setAgentActiveAction, type TrackAc
 
 /**
  * One prixod's refund: where it is, and the presses that move it — the same
- * control on the list and on the prixod card (0167). The factory's group is
+ * control on the list and on the prixod card (0168). The factory's group is
  * NAMED here for copying into WeChat; nothing reads WeChat back.
  */
 export interface TrackOptions {
@@ -35,7 +35,8 @@ const TONE: Record<TrackFace, string> = {
   none: 'text-bad',
   group: 'text-warn',
   agent: 'text-warn',
-  papers: 'text-brand-700',
+  // Never the brand colour: it is red, and this is good news.
+  papers: 'text-ink-900',
   refunded: 'text-good',
   failed: 'text-ink-500',
 };
