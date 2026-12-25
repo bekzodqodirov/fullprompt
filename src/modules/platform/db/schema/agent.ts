@@ -1329,7 +1329,7 @@ export const agentWeeklyReports = pgTable(
 );
 
 /**
- * Who must not be written to unasked (0166, stage 8 P1). Keyed by the PERSON: a Telegram user id is the same number on
+ * Who must not be written to unasked (0168, stage 8 P1). Keyed by the PERSON: a Telegram user id is the same number on
  * the AI's account, on a reserve and in the company bot. Read and written ONLY through
  * `platform/clients/contact-stops.ts`.
  */
@@ -1357,7 +1357,7 @@ export const agentContactStops = pgTable(
   ],
 );
 
-/** A text a person approved ONCE and the system sends by itself (0166, stage 8 P3). No row = nothing is sent. */
+/** A text a person approved ONCE and the system sends by itself (0168, stage 8 P3). No row = nothing is sent. */
 export const agentCampaigns = pgTable(
   'agent_campaigns',
   {
@@ -1384,7 +1384,7 @@ export const agentCampaigns = pgTable(
 );
 
 /**
- * What the system will write FIRST, and to whom (0166, stage 8). The row is the claim: one greeting per person per day
+ * What the system will write FIRST, and to whom (0168, stage 8). The row is the claim: one greeting per person per day
  * and per month. Today only the bot's greeting is planned (`agent/friday.ts`); the AI's own number (`seat`) waits for
  * the new guard, and its rows must name the customer's line they stand on.
  */

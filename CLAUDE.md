@@ -4337,8 +4337,8 @@ imports into the agent's run stay late (`agent-import-circle.test.ts`). TRAP: a 
 what the run's own reply does to the sentence beside it. DEPLOY: tg-listen rebuilt; he fills «Kim javob beradi», sends the test
 cards, then flips the switch.
 
-**Round — To'liq AI sotuvchi, stage 8 first part: the stops and the bot's Friday greeting (2026-12-24; DECISIONS #2041-#2046;
-migration 0166 `agent_first`, `when` …145 — ledger must reach 167; «as built» in `docs/ai-toliq/qurish/STAGE-7-9.md` §B4).**
+**Round — To'liq AI sotuvchi, stage 8 first part: the stops and the bot's Friday greeting (2026-12-24; DECISIONS #2064-#2069;
+migration 0168 `agent_first`, `when` …145 — ledger must reach 167; «as built» in `docs/ai-toliq/qurish/STAGE-7-9.md` §B4).**
 `platform/clients/contact-stops.ts` is the ONE home of «may we write to this person first»: anything new that begins a
 conversation asks it when it plans and again before it sends. The stop reader (`agent/stop-words.ts`) is a closed
 list; any change to it runs the reader corpus. The greeting is an approved row, bot only, no model, no figure, no link; ships
@@ -4554,7 +4554,7 @@ recreated, build 2026-12-22 17:52 UTC), so EVERYTHING through #1916 is LIVE. A s
 compose exec -T backup …`, NEVER `run` (#1917: the entrypoint is a loop, `run` hangs and leaves a second nightly backup).
 **Then he CONFIRMED 158** (2026-12-23, build 09:05 UTC), so everything through #1961 is LIVE. The trip «Lenta» (0158)
 and stage 1b of the AI seller (0159) must read **160** together, and `/api/version` today; with stage 2a (0160) **161**. Stage 7 P3 + P4 (0161) reads **162**. Stage 3b's first part (0162) reads **163**. With the
-AI's measurement (0163) **164**. Stage 4 (0164) reads **165**. Stage 3a (0165) reads **166**. Stage 8 first part (0166) reads **167**.
+AI's measurement (0163) **164**. Stage 4 (0164) reads **165**. Stage 3a (0165) reads **166**. Stage 8 first part (0168) reads **167**.
 Never carry this number over from a previous session: read it
 (`ls src/modules/platform/db/migrations/*.sql | wc -l`) before writing the
 owner a step list, because the count is the only check that separates «the

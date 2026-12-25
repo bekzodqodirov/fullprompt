@@ -15,7 +15,7 @@ import { logger } from '../logger';
  * What is NOT asked here, on purpose: answering what the customer wrote, and the messages about their own cargo
  * («yukingiz keldi»). A stop is about writing first.
  *
- * Every reader probes first (`contactStopsReady`): one migration behind 0166 nobody is stopped and nothing breaks.
+ * Every reader probes first (`contactStopsReady`): one migration behind 0168 nobody is stopped and nothing breaks.
  */
 export type StopScope = 'all' | 'greetings';
 /** `words` — they wrote it; `block` — they blocked us; `button` — 🔕; `person` — one of ours typed it in. */
@@ -24,7 +24,7 @@ export type StopSource = 'words' | 'block' | 'button' | 'person';
 let ready = false;
 let behind = false;
 
-/** Does 0166 exist? Cached TRUE only: a migration that lands under a running process is seen at the next ask. */
+/** Does 0168 exist? Cached TRUE only: a migration that lands under a running process is seen at the next ask. */
 export async function contactStopsReady(): Promise<boolean> {
   if (behind) return false;
   if (ready) return true;
@@ -46,7 +46,7 @@ export function __forgetContactStopsReady(): void {
   behind = false;
 }
 
-/** Tests: a server one migration behind 0166. */
+/** Tests: a server one migration behind 0168. */
 export function __pretendContactStopsBehind(): void {
   behind = true;
   ready = false;
@@ -164,7 +164,7 @@ export interface LiveStop {
   leadName: string | null;
 }
 
-/** The stops that stand, newest first, with the count of all of them; null when 0166 is not there. */
+/** The stops that stand, newest first, with the count of all of them; null when 0168 is not there. */
 export async function liveStops(limit = 50): Promise<{ rows: LiveStop[]; total: number } | null> {
   if (!(await contactStopsReady())) return null;
   // A person stopped in the bot or by a chat with no code is still named when their phone is linked to one.

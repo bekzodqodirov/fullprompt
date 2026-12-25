@@ -226,12 +226,12 @@ Ledger = the journal's length (read it). **Rebuild tg-listen**: `outbox-store.ts
 ### B4.4 P4 «Reja» — the plan in the morning line, the switch, the page
 ⟨1a⟩ `morning.ts` gains: «📅 Bugungi reja: 4 ta eslatma, 6 ta juma tabrigi — AI raqamidan; 212 ta tabrik — botdan. Navbatda: 23 kishi.» with ONE button «⏸ Bugun o'zi yozmasin» (the pair, `maySpeakForSeat`; a STAFF-bot callback, and ⟨1a⟩'s morning line carries links only — so it is an op of ⟨3a⟩'s grammar, `aq:fd:<uuid>`, `fd` free against 3a's six and stages 5-6's nine, the uuid being any of today's `planned` rows as the day's handle — the service re-derives the Tashkent day itself; ⟨3a⟩'s `agent-inbox-callbacks.test.ts` must read `morning.ts`) → today's `planned` rows become `skipped: day_off`; nothing is carried over. Page section «O'zi yozish»: the switch, today's plan (per recipient through ⟨1b⟩ `cardSightFor` — a VED-sight reader sees no amount), the stops list with «olib tashlash», the last 30 days as counts (sent · answered · stopped · blocked). Sent write-first messages enter ⟨1a⟩'s sample FIRST (they are the riskiest act).
 
-**P1 and the bot half of P3 as built (2026-12-24, migration 0166, DECISIONS #2041-#2046)** — overrides §B1-§B8 where they differ:
+**P1 and the bot half of P3 as built (2026-12-24, migration 0168, DECISIONS #2064-#2069)** — overrides §B1-§B8 where they differ:
 - `platform/clients/contact-stops.ts` is the one home of «may we write to this person first» (`stopPerson`, `isStopped(id, kind)`, `stoppedSql`); every new first message asks it when it plans AND before it sends. P2 and the seat's greetings must.
 - `agent_first_plans` already carries `kind` and `carrier`: P2 writes its own kinds there and needs no new table. The month index is per person, whatever the carrier.
 - The greeting goes through the broadcast (`insertBroadcastInTx`, `audience.greeting`), one per language, id derived from campaign + day + language.
 - «⏸ Bugun yozmasin» is `aq:fd`, on the 08:40 line to «rahbar»; the page is `/suhbatlar/ai/yozishi`.
-- Pause on blocks counts only people greeted before (#2045). Holiday campaigns (Navro'z, hayit) are not a second kind: `/admin/xabarlar`, by hand,
+- Pause on blocks counts only people greeted before (#2068). Holiday campaigns (Navro'z, hayit) are not a second kind: `/admin/xabarlar`, by hand,
   with «Bu bayram tabrigi» ticked (`audience.greeting`: skips 🔕, carries the button).
 - His answers, 2026-12-24 «hammasi yulduz»: «yozmang» still leaves replies and his own cargo's messages; a seller's client is
   greeted too; uz and ru only; every linked client, monthly; holidays from the bot only, each approved by itself.

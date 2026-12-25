@@ -85,7 +85,7 @@ export const PURGED_TABLES = [
   'agent_reviews',
   'agent_guard_shadow',
   'agent_action_uses',
-  // Stage 8 (0166): what the machine meant to write first. `agent_contact_stops` is NOT here on purpose: «yozmang» must
+  // Stage 8 (0168): what the machine meant to write first. `agent_contact_stops` is NOT here on purpose: «yozmang» must
   // outlive the chat, or the machine writes to them again — only their quoted words are blanked below.
   'agent_first_plans',
 ] as const;

@@ -312,7 +312,7 @@ turadi), tinglovchi uni oladi va yuboradi. Yuborilgach oddiy xabarga aylanadi.
 
 - **Ommaviy tarqatma shaxsiy akkauntdan** — yo'q va bo'lmaydi. Bir xil matnni ko'p odamga yuborish akkauntni
   bloklatadigan uchinchi sabab. Ommaviy xabar va juma tabrigi faqat **bot**dan boradi, tasdiqlangan matn bilan, va
-  «yozmang» degan mijozga bormaydi (DECISIONS #2041-#2046).
+  «yozmang» degan mijozga bormaydi (DECISIONS #2064-#2069).
 - **Avtomatik javob** — bu bo'lim yozilganda yo'q edi. Hozir faqat AI sotuvchi raqamida bor va siz yoqqan huquqlar
   doirasida ishlaydi (`docs/AI-SOTUVCHI.md`). Sotuvchilarning o'z akkauntidan hech qanday robot yozmaydi.
 - **Albom** — bitta xabarga bitta fayl. Har bir fayl shaxsiy akkauntda

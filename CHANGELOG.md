@@ -4,7 +4,7 @@
 
 So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil».
 
-**Migratsiya 0166.** Deploydan keyin bazadagi son `ls src/modules/platform/db/migrations/*.sql | wc -l` bilan teng bo'lsin,
+**Migratsiya 0168.** Deploydan keyin bazadagi son `ls src/modules/platform/db/migrations/*.sql | wc -l` bilan teng bo'lsin,
 `/api/version` bugungi vaqtni ko'rsatsin, **tg-listen ham qayta qurilsin**.
 
 - **«Yozmang» degan mijoz eslab qolinadi.** AI raqamiga yoki botga «menga yozmang», «reklama yubormang» desa yoki AI

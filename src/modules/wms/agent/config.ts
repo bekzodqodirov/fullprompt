@@ -565,7 +565,7 @@ let firstReady = false;
 let firstBehind = false;
 
 /**
- * Does 0166 exist — the campaigns and the write-first plans (stage 8)? Cached TRUE only. The stops of the same
+ * Does 0168 exist — the campaigns and the write-first plans (stage 8)? Cached TRUE only. The stops of the same
  * migration have their own probe in the platform (`contactStopsReady`), because the broadcast asks it too.
  */
 export async function agentFirstReady(): Promise<boolean> {
@@ -580,7 +580,7 @@ export async function agentFirstReady(): Promise<boolean> {
     firstReady = [...rows][0]?.ok === true;
     return firstReady;
   } catch (err) {
-    logger.warn({ err }, '[agent] 0166 not checked');
+    logger.warn({ err }, '[agent] 0168 not checked');
     return false;
   }
 }
@@ -591,7 +591,7 @@ export function __forgetAgentFirstReady(): void {
   firstBehind = false;
 }
 
-/** Tests: a server one migration behind 0166. */
+/** Tests: a server one migration behind 0168. */
 export function __pretendAgentFirstBehind(): void {
   firstBehind = true;
   firstReady = false;
