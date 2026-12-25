@@ -9,7 +9,10 @@ import { listAccounts } from '@/modules/wms/accounting/service';
 import { placePaymentAction } from '../actions';
 import { moneyOwnerFilter } from '@/modules/wms/finance/scope';
 import { FinanceClientSearch } from '../client-search';
-import { calendarDay, tashkentDay, tashkentMonthStart } from '@/modules/platform/time/tashkent';
+import { mayDecideClaims } from '@/modules/wms/finance/claims-door';
+import { openClaims } from '@/modules/wms/finance/payment-claims';
+import { ClaimsPanel } from './claims-panel';
+import { calendarDay, tashkentDay, tashkentMinute, tashkentMonthStart } from '@/modules/platform/time/tashkent';
 import { moneyHidden } from '@/modules/platform/rbac/money-sight';
 import { mayPickTill } from '@/modules/wms/accounting/till-door';
 
@@ -51,9 +54,10 @@ export default async function PaymentsRegisterPage({
   // Every payment still in no till, whatever its date (audit A2) — the home
   // counter and the Balans line both open this view.
   const unplaced = params.joylanmagan === '1';
-  const [{ rows, totalUsd, count, truncated }, accounts] = await Promise.all([
+  const [{ rows, totalUsd, count, truncated }, accounts, claims] = await Promise.all([
     paymentsRegister(from, to, moneyOwnerFilter(actor), { unplaced }),
     canPlace ? listAccounts() : Promise.resolve([]),
+    openClaims(moneyOwnerFilter(actor)),
   ]);
 
   return (
@@ -76,6 +80,14 @@ export default async function PaymentsRegisterPage({
           <p className="text-sm font-semibold">➕ {t('registerAddHint')}</p>
           <FinanceClientSearch />
         </div>
+      )}
+
+      {claims && (
+        <ClaimsPanel
+          rows={claims.rows.map((r) => ({ ...r, at: tashkentMinute(r.createdAt) }))}
+          total={claims.total}
+          mayDecide={mayDecideClaims(actor)}
+        />
       )}
 
       <div className="flex flex-wrap gap-1 text-sm">

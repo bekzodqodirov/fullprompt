@@ -46,8 +46,9 @@ describe('the agent reads nothing wider than its own chat (review leak-11)', () 
       // avia_address beside it: the flight's address, asked on the reply's own card (his 17 c, review REG-1).
       // open_code: the code and the address asked of a person, the code itself never the model's (stage 1c P6).
       // receiving_address: our warehouse in China, only once the customer said the road (stage 3b) — offered with ready texts on.
+      // concede, payment_claim, debt_request: the customer's own words about money, each a person's answer (stage 6).
       // hand_over: a request only a person can carry out becomes his task; the model names LINES, never a number (3a P3).
-      ['ask_owner', 'avia_address', 'avia_estimate', 'calc_checklist', 'calc_price', 'cargo_status', 'cargo_volume', 'compose_reply', 'hand_over', 'kb_search', 'open_code', 'own_balance', 'receiving_address', 'yolkira_estimate'].sort(),
+      ['ask_owner', 'avia_address', 'avia_estimate', 'calc_checklist', 'calc_price', 'cargo_status', 'cargo_volume', 'compose_reply', 'concede', 'debt_request', 'hand_over', 'kb_search', 'open_code', 'own_balance', 'payment_claim', 'receiving_address', 'yolkira_estimate'].sort(),
     );
     // compose_reply is the strict terminal one; nothing takes a client id or a code.
     expect(TOOL_SPECS.find((t) => t.name === 'compose_reply')!.strict).toBe(true);
@@ -116,6 +117,7 @@ describe('a purged chat takes every agent copy with it (review leak-9)', () => {
     tg_chat_rules: 'the exclude decision IS the rule',
     tg_chat_reads: 'a read pointer, no text',
     tg_peer_index: 'a phone hash, no text',
+    payment_claims: 'the accountant’s record of money a customer says he sent — a finance fact, like the ledger row it is matched to (0170)',
   };
 
   it('every table with manager_user_id + peer_id is named by the purge or by a reason', () => {
@@ -539,7 +541,7 @@ describe('a card his own words go out on counts the same text (final review K3)'
     const byFn = new Map(calls.map((c) => [c.fn, c]));
     // The 💵 draft from his typed figure, his ✏️ text, and (stage 3a P2) a card number typed by a colleague — words no
     // model wrote, on a card for the pair's ✅.
-    for (const door of ['priceDraftFromText', 'submitOwnText', 'runOwnerTriggered']) {
+    for (const door of ['composeOwnerPriceDraft', 'submitOwnText', 'runOwnerTriggered']) {
       const call = byFn.get(door);
       expect(call, door).toBeDefined();
       expect(call!.args, door).toMatch(/peerId/);

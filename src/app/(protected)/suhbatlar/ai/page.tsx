@@ -13,6 +13,9 @@ import {
   aviaDays,
   readAgentHoldingOn,
   readAgentQuoteRules,
+  readAgentCodeRules,
+  AGENT_5_BOUNDS,
+  type AgentCodeRules,
   AGENT_4_BOUNDS,
   type AgentQuoteRules,
   readAgentNightPrices,
@@ -102,7 +105,7 @@ import { inboxCounts, inboxTotals } from '@/modules/wms/agent/inbox';
 import { livenessStanding } from '@/modules/wms/agent/liveness';
 import { sampleUnmarkedToday } from '@/modules/wms/agent/sample';
 import { KimgaSection, SampleSection } from './signal-sections';
-import { HoldingForm, QuoteRulesForm, ReadSettingsForm, TurnPartsForm } from './signal-ui';
+import { CodeRulesForm, HoldingForm, QuoteRulesForm, ReadSettingsForm, TurnPartsForm } from './signal-ui';
 import { readPanel } from '@/modules/wms/agent/read-store';
 import { readClientAiContact } from '@/modules/wms/agent/seat-contact';
 import { ClientContactToggle } from './client-contact';
@@ -323,9 +326,14 @@ export default async function AgentPage({ searchParams }: { searchParams: Promis
         />
       )}
       {section === 'sozlamalar' && (
-        <Link href="/suhbatlar/ai/egalik" className="btn-secondary" data-testid="agent-egalik-door">
-          {t('egalik.open')}
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/suhbatlar/ai/egalik" className="btn-secondary" data-testid="agent-egalik-door">
+            {t('egalik.open')}
+          </Link>
+          <Link href="/suhbatlar/ai/yozishi" className="btn-secondary" data-testid="agent-yozishi-door">
+            {t('yozishi.open')}
+          </Link>
+        </div>
       )}
     </div>
   );
@@ -548,7 +556,7 @@ async function SettingsSection({
   owner: Awaited<ReturnType<typeof ownerAccountState>>;
 }) {
   const superAdmin = actor.roles.includes('super_admin');
-  const [today, calcs, mismatch, stats, ownerName, candidates, auto, caps, seat, talkHoldSec, nightPrices, turnParts, holdingOn, quoteRules] = await Promise.all([
+  const [today, calcs, mismatch, stats, ownerName, candidates, auto, caps, seat, talkHoldSec, nightPrices, turnParts, holdingOn, quoteRules, codeRules] = await Promise.all([
     agentToday(config),
     openCalcsFor(config.ownerUserId),
     tariffMismatchSeen(),
@@ -569,6 +577,7 @@ async function SettingsSection({
     readAgentHoldingOn(),
     // Stage 4: what becomes of a told price.
     readAgentQuoteRules(),
+    readAgentCodeRules(),
   ]);
   // «AI raqamini ko'rsatish» (stage 1a «Hajm», his 7 b): a settings row, read for the one role that may tick it.
   const clientContact = superAdmin ? await readClientAiContact() : false;
@@ -646,6 +655,7 @@ async function SettingsSection({
           turnParts={turnParts}
           holdingOn={holdingOn}
           quoteRules={quoteRules}
+          codeRules={codeRules}
         />
       )}
 
@@ -903,6 +913,7 @@ function AutoSection({
   turnParts,
   holdingOn,
   quoteRules,
+  codeRules,
 }: {
   t: T;
   auto: AutoPanel;
@@ -928,6 +939,8 @@ function AutoSection({
   holdingOn: boolean;
   /** «Aytilgan narx» (stage 4). */
   quoteRules: AgentQuoteRules;
+  /** «Mijozga kod ochish» (stage 5). */
+  codeRules: AgentCodeRules;
 }) {
   const c = auto.config;
   const off = autoDisarmKey(c.disarmReason);
@@ -1019,6 +1032,7 @@ function AutoSection({
           validDaysMax={AGENT_4_BOUNDS.validDaysMax}
           keepUsdMax={AGENT_4_BOUNDS.keepUsdMax}
         />
+        <CodeRulesForm current={codeRules} watchFrom={codeRules.watchFrom} editable={mayTune} bounds={AGENT_5_BOUNDS} />
       </div>
       {auto.fullReady && (
         <div className="border-t border-line pt-2">
@@ -1045,7 +1059,10 @@ function AutoSection({
               <li key={row.draftId} className="space-y-1 rounded-lg bg-surface-sunken p-2" data-testid="agent-auto-sent-row">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs text-ink-500">
                   <span className="min-w-0 font-semibold text-ink-700 [overflow-wrap:anywhere]">{row.customerLabel}</span>
-                  <span>{tashkentWhen(row.pressedAt)}</span>
+                  <span>
+                    {tashkentWhen(row.pressedAt)}
+                    {row.version !== null && <span data-testid="agent-version"> · v{row.version}</span>}
+                  </span>
                 </div>
                 <p className="whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{row.text}</p>
                 <div className="flex flex-wrap items-center gap-2 text-xs">

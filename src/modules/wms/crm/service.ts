@@ -34,6 +34,7 @@ import { isAgentSource } from './agent-source';
 import { machineStageVerdict } from './forward-stage';
 import { machineMayTouch } from '../agent/machine-owner';
 import { getSetting } from '../../platform/settings/service';
+import { machineHands } from '../../platform/settings/agent-seat';
 import type { AddressCardOutcome } from '../client-card/address-card';
 
 /**
@@ -1021,6 +1022,7 @@ export async function moveLeadByMachine(
   const stages = await db
     .select({ id: leadStages.id, sortOrder: leadStages.sortOrder, kind: leadStages.kind, active: leadStages.active })
     .from(leadStages);
+  const hands = await machineHands(opts.holderId);
   const out = await db.transaction(async (tx) => {
     const [lead] = await tx
       .select({ id: leads.id, name: leads.name, ownerId: leads.ownerId, stageId: leads.stageId, nextActionAt: leads.nextActionAt })
@@ -1032,7 +1034,7 @@ export async function moveLeadByMachine(
       stages,
       currentStageId: lead.stageId,
       wantedId: String(wanted),
-      mayTouch: machineMayTouch({ kind: 'lead', ownerId: lead.ownerId }, opts.holderId),
+      mayTouch: machineMayTouch({ kind: 'lead', ownerId: lead.ownerId }, hands),
     });
     if (!verdict.move) return { result: { moved: false, reason: verdict.reason } as MachineMoveResult, lead: null };
     const stage = stages.find((row) => row.id === verdict.stageId)!;
@@ -1243,15 +1245,16 @@ export async function winLead(
   if (!client) throw new CrmError('client_not_found');
   // `createDeal`'s own chain, resolved once for every deal of the win.
   const ownerId = lead.ownerId ?? ctx.actorId ?? client.salesManagerId ?? null;
-  const [{ agentQuotesReady }, { rekeyLeadQuotesTx }] = await Promise.all([
+  const [{ agentMoneyReady, agentQuotesReady }, { rekeyLeadConcessionsTx, rekeyLeadQuotesTx }] = await Promise.all([
     import('../agent/config'),
     import('../agent/quotes'),
   ]);
-  const [jobs, writer, ftlOn, quotesOn] = await Promise.all([
+  const [jobs, writer, ftlOn, quotesOn, moneyOn] = await Promise.all([
     split.leadJobsFor(db, id),
     quoteWriterFor('lead', id),
     ftlReady(),
     agentQuotesReady(),
+    agentMoneyReady(),
   ]);
   const plan = split.planWinSplit(jobs, writerWroteCard(writer, lead.quotedAmount) ? writer.requestId : null);
   const digest = split.jobsDigest(jobs);
@@ -1341,6 +1344,7 @@ export async function winLead(
     ];
     await rekeyLeadCalcJobsTx(tx, id, routes);
     // The prices the AI told on this lead follow the same split (0164).
+    if (moneyOn) await rekeyLeadConcessionsTx(tx, id, routes, mainDealId);
     if (quotesOn) await rekeyLeadQuotesTx(tx, id, routes, mainDealId);
     const moved = await writeLeadStageTx(
       tx,

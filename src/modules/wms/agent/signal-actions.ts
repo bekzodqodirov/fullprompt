@@ -21,6 +21,8 @@ import {
   setEscalateMinutes,
   setHoldingOn,
   setQuoteRules,
+  setCodeRules,
+  restartCodeWatch,
   setReadSettings,
   setLivenessMinutes,
   setTurnMaxParts,
@@ -148,12 +150,12 @@ export async function agentTurnPartsAction(raw: string): Promise<AgentActionResu
 }
 
 /** «Aytilgan narx» — the card, the days, the sheet and the kept difference in one save (stage 4). */
-export async function agentQuoteRulesAction(values: { card: boolean; validDays: string; pdf: string; keepUsd: string }): Promise<AgentActionResult> {
+export async function agentQuoteRulesAction(values: { card: boolean; validDays: string; pdf: string; keepUsd: string; discountButtons: string }): Promise<AgentActionResult> {
   const text = (value: unknown) => (typeof value === 'string' ? value : '');
   return tuned(({ actor, ctx }) =>
     setQuoteRules(
       actor,
-      { card: values?.card === true, validDays: text(values?.validDays), pdf: text(values?.pdf), keepUsd: text(values?.keepUsd) },
+      { card: values?.card === true, validDays: text(values?.validDays), pdf: text(values?.pdf), keepUsd: text(values?.keepUsd), discountButtons: text(values?.discountButtons) },
       ctx,
     ),
   );
@@ -266,4 +268,31 @@ export async function agentOwnershipAction(values: { ownership: string; bigCusto
     }
     revalidatePath(`${AGENT_PAGE}/egalik`);
   });
+}
+
+/** «Mijozga kod ochish» — the day's limit, the watch, the quiet code and the expected arrival in one save (stage 5). */
+export async function agentCodeRulesAction(values: {
+  perDay: string;
+  watchDays: string;
+  idleDays: string;
+  expectedArrival: boolean;
+}): Promise<AgentActionResult> {
+  const text = (value: unknown) => (typeof value === 'string' ? value : '');
+  return tuned(({ actor, ctx }) =>
+    setCodeRules(
+      actor,
+      {
+        perDay: text(values?.perDay),
+        watchDays: text(values?.watchDays),
+        idleDays: text(values?.idleDays),
+        expectedArrival: values?.expectedArrival === true,
+      },
+      ctx,
+    ),
+  );
+}
+
+/** «Kuzatuvni bugundan qayta boshlash» (stage 5). */
+export async function agentCodeWatchAction(): Promise<AgentActionResult> {
+  return tuned(({ actor, ctx }) => restartCodeWatch(actor, ctx));
 }

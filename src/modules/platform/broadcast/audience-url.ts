@@ -18,6 +18,8 @@ const list = (value: string | string[] | undefined) =>
 export function audienceFromUrl(params: Params): Audience {
   // Only the tick's own value means yes — anything else is «not asked».
   const noManager = params.sotuvchisiz === '1' ? true : undefined;
+  // Fences the same way: «only those who know the AI's number» must not widen to every customer over a typo.
+  const wroteToAi = params.aiga === '1' ? true : undefined;
   const parsed = audienceSchema.safeParse({
     sectors: list(params.soha),
     cargoKinds: list(params.yuk),
@@ -26,7 +28,15 @@ export function audienceFromUrl(params: Params): Audience {
     codes: splitTags(typeof params.kod === 'string' ? params.kod : ''),
     query: typeof params.q === 'string' && params.q.trim() ? params.q.trim().slice(0, 100) : undefined,
     noManager,
+    wroteToAi,
   });
   if (parsed.success) return parsed.data;
-  return { sectors: [], cargoKinds: [], locales: [], codes: [], ...(noManager ? { noManager } : {}) };
+  return {
+    sectors: [],
+    cargoKinds: [],
+    locales: [],
+    codes: [],
+    ...(noManager ? { noManager } : {}),
+    ...(wroteToAi ? { wroteToAi } : {}),
+  };
 }

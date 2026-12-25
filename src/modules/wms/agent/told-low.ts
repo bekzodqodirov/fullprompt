@@ -4,6 +4,7 @@ import { db } from '../../platform/db/client';
 import { agentDrafts } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
 import { readAgentQuoteRules } from '../../platform/settings/service';
+import { machineHands } from '../../platform/settings/agent-seat';
 import { CalcError } from '../calc/service';
 import { recordOffer } from '../calc/workspace';
 import type { ActExecutor, ActOutcome } from './acts';
@@ -64,7 +65,7 @@ export async function carryToldPrice(managerUserId: string, quote: QuoteRow, anc
     req.card.type === 'lead'
       ? { kind: 'lead', ownerId: req.owner }
       : { kind: 'deal', ownerId: req.owner, clientSellerId: await dealSeller(req.card.id) },
-    managerUserId,
+    await machineHands(managerUserId),
   );
   if (!mayTouch) return OFFER_WORDS.foreign;
   if (await offerOfDraft(quote.draftId, anchor.requestId)) return null;

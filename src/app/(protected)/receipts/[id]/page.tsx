@@ -47,6 +47,7 @@ import { calcControlScopeFor } from '@/modules/wms/calc/control-scope';
 import { MoveReceipt } from './move-receipt';
 import { ReturnToSender } from './return-to-sender';
 import { canWriteDeal, openDealsForClient, withCargo } from '@/modules/wms/deals/service';
+import { standsFor } from '@/modules/platform/notifications/seat-mail';
 import { mayEditDealTerms, mayHisoblatish, mayRefileReceipt } from '@/modules/wms/deals/door';
 import { calcStateOptions } from '@/modules/wms/receipts/calc-state';
 import { bitimsizCargo, wantsHisob } from '@/modules/wms/receipts/bitimsiz';
@@ -101,6 +102,12 @@ import { TaxRefundChip } from '@/components/tax-refund-chip';
 import { TruckName } from '@/components/truck-name';
 import { truckName } from '@/modules/platform/text/truck-name';
 import { TaxRefundBlock } from './tax-refund-block';
+import { TrackControl, TrackOptionsProvider, type TrackOptions } from '../../tax-refund/track-control';
+import { listTaxRefundAgents } from '@/modules/wms/receipts/tax-refund-track';
+import { mayMoveTrack } from '@/modules/wms/receipts/tax-refund-track-door';
+import { taxRefundTracks, trackFactories, tripFactoriesFor } from '@/modules/wms/receipts/tax-refund-track-read';
+import { trackCargoLine } from '@/modules/wms/receipts/tax-refund-track-rules';
+import { taxRefundTracksReady } from '@/modules/wms/receipts/taxrefund-ready';
 import { ClientInvoiceBlock } from './client-invoice-block';
 import { isClientInvoice } from '@/modules/wms/receipts/client-invoice';
 import { clientInvoiceReady } from '@/modules/wms/receipts/client-invoice-ready';
@@ -427,7 +434,9 @@ export default async function ReceiptDetailPage({
     standingDealOwnerId: ownDeal?.ownerId ?? null,
   };
   const mayWriteHere = canWriteDeal(actor.permissions) && Boolean(receipt.clientId);
-  const mayRefile = mayWriteHere && mayRefileReceipt(actor.permissions, actor.id, refileFacts);
+  // The AI seat's pair moves the AI's clients' cargo (stage 5 P4) — asked only where a deal may be written at all.
+  const refileAs = mayWriteHere ? await standsFor(actor.id) : [actor.id];
+  const mayRefile = mayWriteHere && mayRefileReceipt(actor.permissions, refileAs, refileFacts);
   const openDeals = mayWriteHere ? await openDealsForClient(receipt.clientId!) : [];
   // One move is a seller's on a prixod that is NOT his: a loose one onto a
   // deal HE owns (Uch band Q3 b — the rule's last clause, until now reachable
@@ -445,7 +454,7 @@ export default async function ReceiptDetailPage({
     : null;
   const dealOptions = dealOwners
     ? openDeals.filter((d) =>
-        mayRefileReceipt(actor.permissions, actor.id, refileFacts, { ownerId: dealOwners.get(d.id) ?? null }),
+        mayRefileReceipt(actor.permissions, refileAs, refileFacts, { ownerId: dealOwners.get(d.id) ?? null }),
       )
     : openDeals;
   const canLinkDeal = mayWriteHere && (mayRefile || dealOptions.length > 0);
@@ -631,6 +640,19 @@ export default async function ReceiptDetailPage({
     mayMarkTaxRefund(actor, { ...refileFacts, status: receipt.status, voided: receipt.voidedAt !== null });
   const taxRefunded = trOn && (await taxRefundReceiptsAmong([id])).has(id);
   const tr = await getTranslations('taxRefund');
+  // How far its refund has gone (0169): the office moves it, the prixod's own
+  // seller reads it — the people the tick itself is drawn for.
+  const ttk = await getTranslations('taxRefundTrack');
+  const canMoveTrack = mayMoveTrack(actor);
+  const track =
+    taxRefunded && (showTaxRefundRow || canMoveTrack) && (await taxRefundTracksReady())
+      ? ((await taxRefundTracks({ asOf: new Date(), receiptIds: [id] }))[0] ?? null)
+      : null;
+  const trackOptions: TrackOptions =
+    track && canMoveTrack
+      ? { factories: await trackFactories(), agents: await listTaxRefundAgents() }
+      : { factories: [], agents: [] };
+  const trackGuess = track && canMoveTrack ? ((await tripFactoriesFor([id])).get(id) ?? null) : null;
   // The cell's two sentences: the trucks whose papers already went to the
   // agent (said before AND after the press), and the China-leaving trucks an
   // untick names in its confirmation.
@@ -1020,6 +1042,28 @@ export default async function ReceiptDetailPage({
                   papers={trPapers}
                   leaving={trLeaving}
                 />
+              )}
+              {track && (
+                <section className="space-y-1.5" data-testid="receipt-tax-refund-track">
+                  <p className="section-title">{ttk('cell')}</p>
+                  <TrackOptionsProvider options={trackOptions}>
+                    <TrackControl
+                      key={`${track.face}:${track.factoryId}:${track.agentId}`}
+                      receiptId={id}
+                      face={track.face}
+                      days={track.days}
+                      factoryId={track.factoryId}
+                      factoryName={track.factoryName}
+                      agentId={track.agentId}
+                      agentName={track.agentName}
+                      reason={track.reason}
+                      stageBy={track.stageBy}
+                      guessFactoryId={trackGuess}
+                      cargoLine={trackCargoLine(track)}
+                      canMove={canMoveTrack}
+                    />
+                  </TrackOptionsProvider>
+                </section>
               )}
             </div>
           )}

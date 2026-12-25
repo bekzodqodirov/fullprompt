@@ -638,13 +638,18 @@ the AI seller's line of the 20:00 message.
   and his mark per class.
 - `hear_voice` (2b) gets its row on the page when that stage lands. (`relay_answer` and `open_code` have theirs: 3a and 1c landed.)
 
-## As built — the second part (2026-12-24, migration 0166, DECISIONS #2100-#2110)
+## As built — the second part (2026-12-24, migration 0171, DECISIONS #2087-#2097)
 
 **Built**, all of it off until he turns it on: ready texts and their approvals (`blocks.ts`, `block-texts.ts`,
 `ready-texts.ts`, `render-turn.ts`, `ready-turn.ts`, `turn-blocks.ts`), the road question and the chat's road (`road.ts`),
 permits and the check of the model's own words (`permits.ts`, `prose-check.ts`), the nightly check (`fact-check.ts`),
 the step-down and its return (`step-down.ts`), «⛔ Narxlarni to‘xtatish» (`guard-settings.ts` `setStopMoney`), all on
 «Huquqlar». Settings: `agent_ready_texts` (off), `agent_stop_money` (off), `agent_road_ttl_days` (14).
+
+**Beside the stages merged before it**: the switch is a part of the reply's version (`versions.ts`, `rules`); the balance
+goes out as a ready text of the cabinet's own words, judged by stage 6's gate as before; and with the ready texts on, «to'lovingiz
+tushdi» waits for a person even where the accountant matched the payment — the permit has no evidence of its own and
+only adds stops.
 
 **How it differs from the plan above.**
 - The switch is `agent_ready_texts`, not the guard's mode. Off = every reply is byte for byte the first part's.

@@ -28,6 +28,8 @@ import { isBusyError } from '@/modules/platform/db/errors';
 import { countryKey } from '@/modules/wms/batches/country-key';
 import { taxRefundOnTruck } from '@/modules/wms/receipts/tax-refund-sweep';
 import { taxRefundCodesText } from '@/modules/wms/receipts/tax-refund-words';
+import { mayOverrideTrackGate } from '@/modules/wms/receipts/tax-refund-track-door';
+import { TRACK_REASON_MIN } from '@/modules/wms/receipts/tax-refund-track-rules';
 import { z } from 'zod';
 
 export async function submitPlanAction(
@@ -212,8 +214,15 @@ async function taxRefundAskedAgain(
 
 export async function departBatchAction(
   batchId: string,
-  opts: { taxRefundSeen?: number } = {},
-): Promise<{ ok: boolean; boxCount?: number; error?: string; taxRefund?: { count: number; line: string } }> {
+  opts: { taxRefundSeen?: number; taxRefundReason?: string } = {},
+): Promise<{
+  ok: boolean;
+  boxCount?: number;
+  error?: string;
+  taxRefund?: { count: number; line: string };
+  /** `tax_refund_not_ready` (0169): the prixods that hold the truck, what they lack, and whether THIS person may pass. */
+  held?: { lots: string[]; need: 'agent' | 'papers'; canPass: boolean };
+}> {
   const batch = await db.query.batches.findFirst({ where: eq(batches.id, batchId) });
   if (!batch) return { ok: false, error: 'batch_not_found' };
   // Owner's rule: the origin-warehouse loader may send the truck off too
@@ -229,15 +238,27 @@ export async function departBatchAction(
   const seen = Number.isInteger(opts.taxRefundSeen) && opts.taxRefundSeen! >= 0 ? opts.taxRefundSeen! : 0;
   const askAgain = await taxRefundAskedAgain(batch, seen);
   if (askAgain) return { ok: false, error: 'tax_refund_moved', taxRefund: askAgain };
+  // His 6a: only a permitted person sends it on, with a typed reason. A reason
+  // posted by anybody else is no reason — the service then refuses as before.
+  const canPass = mayOverrideTrackGate(actor);
+  const reason = typeof opts.taxRefundReason === 'string' ? opts.taxRefundReason.trim().slice(0, 300) : '';
+  const taxRefundReason = canPass && reason.length >= TRACK_REASON_MIN ? reason : undefined;
   const meta = await requestMeta();
   try {
-    const result = await departBatch(batchId, { actorId: actor.id, ...meta });
+    const result = await departBatch(batchId, { actorId: actor.id, ...meta }, { taxRefundReason });
     await enqueue(JOB_PROCESS_EVENTS, {});
     // The departed load is the ground truth for batch-cost shares (spec 6.9).
     await enqueue(JOB_RECOMPUTE_COSTS, { batchId });
     revalidatePath(`/batches/${batchId}`);
     return { ok: true, boxCount: result.boxCount };
   } catch (err) {
+    if (err instanceof ScanError && err.code === 'tax_refund_not_ready') {
+      return {
+        ok: false,
+        error: err.code,
+        held: { lots: err.detail?.lots ?? [], need: err.detail?.need ?? 'papers', canPass },
+      };
+    }
     if (err instanceof ScanError) return { ok: false, error: err.code };
     throw err;
   }

@@ -75,9 +75,14 @@ export function caseRelayMarkOf(d: ClockedDraft): CaseRelayMark | null {
   return { caseId: mark.caseId, week: mark.week === true };
 }
 
-/** His 💵: a price draft that names the request his figure answers (calc-loop `priceDraftFromText`). */
+/**
+ * His 💵: a price draft that names the request his figure answers (calc-loop `priceDraftFromText`), or the percent he
+ * pressed on a discount card (stage 6 P1) — a tariff-table price has no request, and the customer waits for it as long.
+ */
 export function isPriceRequestDraft(d: ClockedDraft): boolean {
-  return d.kind === 'price' && typeof policyOf(d).priceRequestId === 'string';
+  if (d.kind !== 'price') return false;
+  const p = policyOf(d) as { priceRequestId?: unknown; concession?: { id?: unknown } | null };
+  return typeof p.priceRequestId === 'string' || typeof p.concession?.id === 'string';
 }
 
 /** The anchor's maximum age for this stored draft, in ms. */
@@ -144,7 +149,8 @@ export function ownerStartedDraft(d: ClockedDraft): boolean {
 export function anchorMaxAgeMsSqlText(alias: 'd'): string {
   return (
     `(CASE WHEN jsonb_typeof(${alias}.policy -> 'calcAnswer' -> 'requestId') = 'string'` +
-    ` OR (${alias}.kind = 'price' AND jsonb_typeof(${alias}.policy -> 'priceRequestId') = 'string')` +
+    ` OR (${alias}.kind = 'price' AND (jsonb_typeof(${alias}.policy -> 'priceRequestId') = 'string'` +
+    ` OR jsonb_typeof(${alias}.policy -> 'concession' -> 'id') = 'string'))` +
     ` OR (jsonb_typeof(${alias}.policy -> 'caseRelay' -> 'caseId') = 'string'` +
     ` AND (${alias}.policy -> 'caseRelay' -> 'week') = 'true'::jsonb)` +
     ` THEN ${AGENT_LIMITS.calcAnswerMaxAgeMs} ELSE ${AGENT_LIMITS.anchorMaxAgeMs} END)`

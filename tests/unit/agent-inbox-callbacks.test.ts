@@ -22,7 +22,7 @@ describe('the aq: grammar', () => {
       expect(Buffer.byteLength(`aq:${op}:${ID}:a1b2c3d4`)).toBeLessThanOrEqual(64);
     }
     // Later stages' ops are reserved and not parsed; a name every object has is no op.
-    for (const bad of ['kt', 'kn', 'da', 'fd', 'zz', 'n', 'nmm']) expect(parseCallback(`aq:${bad}:${ID}`), bad).toBeNull();
+    for (const bad of ['dw', 'dc', 'zz', 'n', 'nmm']) expect(parseCallback(`aq:${bad}:${ID}`), bad).toBeNull();
     for (const bad of [`aq:nm`, `aq:nm:${ID}:zzzz`, `aq:nm:${ID}:`, `aq:NM:${ID}`]) expect(parseCallback(bad), bad).toBeNull();
     expect(parseCallback(`ag:i:${ID}`)).toMatchObject({ kind: 'agent' });
   });

@@ -373,9 +373,9 @@ Bu raundda migratsiya bor: **0136** — deploydan keyin son **137** bo‘ladi
 5. Sinov: CRM’da bitta lidni mavjud mijoz kodiga «Yutildi» qiling — «bu kodda lid
    bor» demasligi va yangi bitim ochishi kerak.
 
-## AI sotuvchi tayyor matnlari va to‘xtatish tugmasi (2026-12-24, 0166) — tekshiruv tartibi
+## AI sotuvchi tayyor matnlari va to‘xtatish tugmasi (2026-12-24, 0171) — tekshiruv tartibi
 
-Migratsiya **0166**. **tg-listen albatta qayta qurilsin.** Tayyor matnlar **o‘chiq** chiqadi.
+Migratsiya **0171**. **tg-listen albatta qayta qurilsin.** Tayyor matnlar **o‘chiq** chiqadi.
 
 1. Zaxira, `git pull`, keyin: `docker compose build migrate && docker compose --profile telegram --profile https up -d --build`
 2. Sanang: `docker compose exec -T postgres psql -U gsr -d gsr -tAc 'select count(*) from drizzle.__drizzle_migrations'` va
@@ -386,6 +386,70 @@ Migratsiya **0166**. **tg-listen albatta qayta qurilsin.** Tayyor matnlar **o‘
 5. «⛔ Narxlarni to‘xtatish»ni bosib, narx so‘rang: karta sizga kelishi va o‘zi ketmasligi kerak. Keyin qayta yoqing.
 
 **O‘chirish:** «Tayyor matnlar» → «O‘chirish»: AI avvalgidek yozadi.
+
+## AI sotuvchi chegirma, qarz va «to‘ladim» (2026-12-24, 0170) — tekshiruv tartibi
+
+Migratsiya **0170**. **tg-listen albatta qayta qurilsin.** Bot ham yangilanadi (foiz tugmalari).
+
+1. Yuqoridagi 1-4-qadamlar (zaxira, `git pull`, qurish, sanash), keyin:
+   `docker compose --profile telegram --profile https up -d --build`
+2. Bazadagi son repodagi migratsiyalar soniga teng bo‘lsin:
+   `ls src/modules/platform/db/migrations/*.sql | wc -l` va
+   `docker compose exec -T postgres psql -U gsr -d gsr -tAc 'select count(*) from drizzle.__drizzle_migrations'`.
+3. «Suhbatlar → AI sotuvchi → Kim javob beradi» → «To‘lov cheklari»: buxgalterni tanlang. Bo‘sh qolsa, «Pul tushdimi»
+   mavzusidagilarga boradi.
+4. Boshqa raqamdan AI raqamiga narx so‘rang, keyin «chegirma bormi?» deb yozing. Sizga foiz tugmali karta kelishi kerak.
+5. Xohlasangiz «Huquqlar» da «Mijozga qarzini aytish» ni «Nazoratda» qiling. Chegirmani AI
+   o‘zi bera olmaydi, u doim sizdan so‘raydi.
+
+**O‘chirish:** «Mijozga qarzini aytish» ni «So‘rab» ga qaytaring. Eski versiyaga qaytish mumkin: ikki yangi jadval joyida qolaveradi.
+
+## «Yozmang» deganlar va juma tabrigi (2026-12-24, 0168) — tekshiruv tartibi
+
+Migratsiya **0168**. **tg-listen albatta qayta qurilsin** (AI raqamini bloklagan mijozni u yozib qo‘yadi). Bot ham yangilanadi.
+
+1. Zaxira (§1), `git pull`, `docker compose build migrate`, so‘ng ilova va tg-listen bitta buyruqda.
+2. Bazadagi son `ls src/modules/platform/db/migrations/*.sql | wc -l` bilan teng; `/api/version` bugungi vaqt.
+3. **Suhbatlar → AI sotuvchi → «O‘zi yozishi»**: tabrik «Tasdiqlanmagan» deb turadi, demak hech kimga bormaydi.
+4. Botga o‘z raqamingizdan «menga yozmang» deb yozing. Bot «yetkazildi» deydi, ismingiz ro‘yxatda chiqadi (raqamingiz mijoz sifatida botga ulangan bo‘lsin). Keyin «Olib tashlash».
+5. Tabrik kerak bo‘lsa: ikkala matnni o‘qing va «Tasdiqlash». Birinchi juma ertalab xabardagi sonni ko‘ring; kutilganidan
+   ko‘p bo‘lsa «⏸ Bugun yozmasin». 14:00 dan keyin sahifadagi «Oxirgi 30 kun» qatorini o‘qing.
+
+**0168 dan PASTGA qaytish**: avval sahifada «To‘xtatish». Jadvallar qolaveradi, eski kod ularni o‘qimaydi. Diqqat: eski kod
+«yozmang» deganlarni bilmaydi, ommaviy xabar ularga ham ketadi.
+
+## AI sotuvchi savdoni yopadi (2026-12-24, 0167) — tekshiruv tartibi
+
+Migratsiya **0167**. **tg-listen albatta qayta qurilsin.**
+
+1. Yuqoridagi 1-4-qadamlar (zaxira, `git pull`, qurish, sanash), keyin:
+   `docker compose --profile telegram --profile https up -d --build`
+2. Bazadagi son repodagi migratsiyalar soniga teng bo‘lsin:
+   `ls src/modules/platform/db/migrations/*.sql | wc -l` va
+   `docker compose exec -T postgres psql -U gsr -d gsr -tAc 'select count(*) from drizzle.__drizzle_migrations'`.
+3. «Suhbatlar → AI sotuvchi → Sozlamalar» da «Mijozga kod ochish» ni ko‘rib chiqing (yuksiz kun, «Kutilayotgan yuk»).
+4. Boshqa raqamdan AI raqamiga yuk yuborishingizni yozing va kodni kartadagi tugma bilan oching. Shu kartada
+   «✖ Bekor qilish va mijozga aytish» ni bosing: raqamga «undan foydalanmang» degan xabar kelsin, mijoz kartasi o‘chsin.
+
+**O‘chirish:** «Yuksiz kunlar» ni 0 qiling, «Kutilayotgan yuk» belgisini oling. Kod ochish «Huquqlar» da qoladi.
+
+## AI zaxira raqamga o‘tadi (2026-12-24, 0166) — tekshiruv tartibi
+
+Migratsiya **0166**. **tg-listen albatta qayta qurilsin.**
+
+1. Yuqoridagi 1-4-qadamlar (zaxira, `git pull`, qurish, sanash), keyin:
+   `docker compose --profile telegram --profile https up -d --build`
+2. Bazadagi son repodagi migratsiyalar soniga teng bo‘lsin:
+   `ls src/modules/platform/db/migrations/*.sql | wc -l` va
+   `docker compose exec -T postgres psql -U gsr -d gsr -tAc 'select count(*) from drizzle.__drizzle_migrations'`.
+3. «Suhbatlar → AI sotuvchi → AI ko‘rsatkichlari»: birinchi AI javobidan keyin «AI qachon o‘zgargan» qatori chiqadi.
+4. Zaxira SIM hali yo‘q bo‘lsa, boshqa ish yo‘q. Bor bo‘lsa: uni alohida foydalanuvchi ostida ulang va «Zaxira raqam» da
+   tanlang. **Tugmani sinash uchun bosmang**: u AI ni chindan ham ko‘chiradi.
+
+**Raqam bloklanganda:** «AI’ni zaxira raqamga o‘tkazish» → yangi raqamni tasdiqlang → AI ni yoqing → «Xabarlar» → «Faqat AI
+raqamiga yozganlar» ga yangi raqamni yozib yuboring.
+
+**Eski versiyaga qaytish:** ko‘chishdan keyin qaytilsa, eski versiya eski raqam yutgan mijozlarni AI’niki deb bilmaydi.
 
 ## AI sotuvchi hamkasblardan so‘raydi (2026-12-23, 0165) — tekshiruv tartibi
 

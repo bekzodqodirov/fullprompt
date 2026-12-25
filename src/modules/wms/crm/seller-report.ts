@@ -231,8 +231,10 @@ export async function sellerPerformanceAll(period: {
     }
     // Under «kompaniyaniki» / «topshiriladi» the seat's cargo is nobody's result (his 31 c): the money stays where it
     // was stamped, or the totals would lose it, and the row says whose it is.
-    const company = byManager.get((await seatLeftOut()) ?? null);
-    if (company?.managerId) company.managerName = COMPANY_SEAT_NAME;
+    for (const seatId of await seatLeftOut()) {
+      const company = byManager.get(seatId);
+      if (company) company.managerName = COMPANY_SEAT_NAME;
+    }
   }
 
   const rows = [...byManager.values()]

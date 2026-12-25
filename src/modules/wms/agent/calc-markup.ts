@@ -71,6 +71,13 @@ export function markupPrice(input: { baseCents: bigint; rule: MarkupRule }): { m
   return { markedCents: marked, clientDollars: ceilDiv(marked, 100n) };
 }
 
+/** A person's percent off the TOLD price, the new price in whole dollars rounded DOWN; null when nothing is left to say. */
+export function priceLessPercent(toldDollars: bigint, percent: number): bigint | null {
+  if (!Number.isInteger(percent) || percent < 1 || percent > 50 || toldDollars <= 0n) return null;
+  const next = (toldDollars * BigInt(100 - percent)) / 100n;
+  return next >= 1n && next < toldDollars ? next : null;
+}
+
 /** Cents as the card prints them: «1 234,56». */
 export function centsWords(cents: bigint): string {
   const whole = cents / 100n;

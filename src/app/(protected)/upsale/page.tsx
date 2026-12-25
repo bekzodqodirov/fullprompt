@@ -110,7 +110,7 @@ export default async function UpsalePage({
     ]);
     // The company's own seat is nobody's KPI (seat-mode.ts, his 31 c).
     const leftOut = await seatLeftOut();
-    const keep = (row: { sellerId: string }) => row.sellerId !== leftOut && (scope === 'own' || !params.hodim || row.sellerId === params.hodim);
+    const keep = (row: { sellerId: string }) => !leftOut.includes(row.sellerId) && (scope === 'own' || !params.hodim || row.sellerId === params.hodim);
     cargo = ltlCargo.filter(keep);
     ftlBySeller = new Map(ftlCargo.filter(keep).map((row) => [row.sellerId, row]));
     // A seller who brought only FTL still gets his row (0 LTL, his FTL beside it).

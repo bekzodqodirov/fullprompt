@@ -168,6 +168,7 @@ type ChatFactsRow = {
   draft_kind: string | null;
   calc_answer_request: string | null;
   price_request: string | null;
+  concession: string | null;
   /** `policy.system = 'closing'` (stage 1c P6), and whether the fact this very message quotes still stands as quoted. */
   closing: boolean | null;
   /** …and a sentence that is NEWS (`policy.line`: the complaint's, a hand-over's — outbox-parts `ownLineSql`). */
@@ -304,9 +305,12 @@ async function chatFacts(row: AgentOutboxRow, now: Date): Promise<ChatFactsRow> 
       CASE WHEN jsonb_typeof(d.policy -> 'calcAnswer' -> 'requestId') = 'string'
            THEN d.policy -> 'calcAnswer' ->> 'requestId' END AS calc_answer_request,
       CASE WHEN jsonb_typeof(d.policy -> 'priceRequestId') = 'string' THEN d.policy ->> 'priceRequestId' END AS price_request,
+      CASE WHEN jsonb_typeof(d.policy -> 'concession' -> 'id') = 'string' THEN d.policy -> 'concession' ->> 'id' END AS concession,
       coalesce(d.policy ->> 'system' = 'closing', false) AS closing,
       coalesce(d.policy ->> 'line' IN ('complaint', 'handover'), false) AS news,
       -- block_ref is SQL-only (0159): read through the row's own json, so one migration behind it is simply absent.
+      -- Only a part that QUOTES a fact can lose one: a read-back (2a), an offer's PDF (stage 4) and the code's own question
+      -- (stage 5) carry other references.
       coalesce((
         SELECT NOT EXISTS (
           SELECT 1 FROM kb_facts k
@@ -314,7 +318,7 @@ async function chatFacts(row: AgentOutboxRow, now: Date): Promise<ChatFactsRow> 
              AND k.retired_at IS NULL AND (k.approved_at IS NOT NULL OR k.source IN ('seed', 'site'))
              AND md5(k.answer) = to_jsonb(me) -> 'block_ref' ->> 'md5')
           FROM agent_outbox me
-         WHERE me.id = ${row.id}::uuid AND jsonb_typeof(to_jsonb(me) -> 'block_ref') = 'object'), false) AS fact_gone,
+         WHERE me.id = ${row.id}::uuid AND jsonb_typeof(to_jsonb(me) -> 'block_ref' -> 'factId') = 'string'), false) AS fact_gone,
       CASE WHEN jsonb_typeof(d.policy -> 'caseRelay' -> 'caseId') = 'string'
            THEN d.policy -> 'caseRelay' ->> 'caseId' END AS case_relay,
       coalesce((d.policy -> 'caseRelay' -> 'week') = 'true'::jsonb, false) AS case_week,
@@ -519,6 +523,7 @@ export async function sendFactsFor(row: AgentOutboxRow, now: Date, ctx: StoreCon
     policy: {
       ...(chat.calc_answer_request !== null ? { calcAnswer: { requestId: chat.calc_answer_request } } : {}),
       ...(chat.price_request !== null ? { priceRequestId: chat.price_request } : {}),
+      ...(chat.concession !== null ? { concession: { id: chat.concession } } : {}),
       ...(chat.case_relay !== null ? { caseRelay: { caseId: chat.case_relay, week: chat.case_week === true } } : {}),
     },
   };
@@ -839,6 +844,9 @@ export async function applyAgentOutcome(
             // (§18.3 step-down). Loaded on demand — the pump runs in the listener — and never throws.
             const { autoStepDownOnBlock } = await import('./auto-send');
             await autoStepDownOnBlock(row.managerUserId, row.peerId, now);
+            // …and a block is a «yozmang» with no words (stage 8 P1). Never throws.
+            const { stopPerson } = await import('../../platform/clients/contact-stops');
+            await stopPerson({ tgUserId: row.peerId, scope: 'all', source: 'block', at: now });
           }
           break;
         default:

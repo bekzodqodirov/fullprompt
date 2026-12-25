@@ -152,6 +152,14 @@ export const AUDIT_FIELD_LABELS: Record<string, string> = {
   // so the line reads «— → 🧾», never «false → true» (formatAuditValue has no
   // words for a boolean).
   taxRefund: 'taxRefund',
+  // How far it has gone (0169): the stage, the factory's group, the agent, why it will not happen — and why a truck
+  // left without it.
+  taxRefundStage: 'taxRefundStage',
+  taxRefundFactory: 'taxRefundFactory',
+  taxRefundAgent: 'taxRefundAgent',
+  taxRefundReason: 'taxRefundReason',
+  taxRefundOverride: 'taxRefundOverride',
+  contactStop: 'contactStop',
   clientInvoice: 'clientInvoice',
   // «🧮 Hisoblatishga yuborish» (0153): the prixod's own line — the deal's
   // code and the section it was sent to the VED with.

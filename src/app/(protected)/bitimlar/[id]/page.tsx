@@ -4,6 +4,9 @@ import { getTranslations } from 'next-intl/server';
 import { getActor } from '@/modules/platform/rbac/authorize';
 import { quoteWriterFor, writerWroteCard } from '@/modules/wms/crm/service';
 import { calcWorkspaceHref } from '@/modules/wms/calc/card-door';
+import { upsaleScopeFor } from '@/modules/wms/calc/upsale-scope';
+import { concessionLines } from '@/modules/wms/agent/concession-lines';
+import { ConcessionLines } from '@/components/concession-line';
 import { mayGrantDebt, mayOpenClientLedger } from '@/modules/wms/finance/scope';
 import { mayOpenClientCard } from '@/modules/platform/clients/card-door';
 import { PageHeader, Section } from '@/components/ui/page';
@@ -28,6 +31,7 @@ import {
   listStages,
   unlinkedReceipts,
 } from '@/modules/wms/deals/service';
+import { standsFor } from '@/modules/platform/notifications/seat-mail';
 import { mayEditDealTerms, mayRefileReceipt } from '@/modules/wms/deals/door';
 import { batchTabHref, mayOpenBatchCard, mayOpenBatchCosts } from '@/modules/wms/batches/card-door';
 import { salesManagerOptions } from '@/modules/platform/rbac/queries';
@@ -124,11 +128,12 @@ export default async function DealPage({
   // deal was offered every one of them and every press was refused (the
   // as-built review, SEL-2/EE-3). The stamp is the door's fact, never the
   // picker's: dropped before the rows reach the client component.
+  const refileAs = await standsFor(actor.id);
   const attachable = unlinked
     .filter((r) =>
       mayRefileReceipt(
         actor.permissions,
-        actor.id,
+        refileAs,
         {
           clientManagerId: row.clientSalesManagerId,
           stampedSellerId: r.stampedSellerId,
@@ -141,6 +146,8 @@ export default async function DealPage({
     .map((r) => ({ id: r.id, number: r.number, receivedAt: r.receivedAt, goods: r.goods, volumeM3: r.volumeM3, weightKg: r.weightKg }));
   const quotedAmount = row.deal.quotedAmount === null ? null : Number(row.deal.quotedAmount);
   const discount = Number(row.deal.discountAmount);
+  // Law 4: what a customer was let off is a client price, never the VED's to read.
+  const aiDiscounts = upsaleScopeFor(actor) === 'none' ? [] : ((await concessionLines([id])).get(id) ?? []);
   const deferred = Boolean(row.deal.deferredAt) && !row.deal.deferralEndedAt;
   // Profit is tannarx territory: same gate as the accounting reports.
   const profit = actor.permissions.has('finance.reports') ? await dealProfit(id) : null;
@@ -335,6 +342,7 @@ export default async function DealPage({
             )}
           </p>
         )}
+        <ConcessionLines lines={aiDiscounts} sum={upsaleScopeFor(actor) === 'all'} />
 
         {deferred && (
           <p className="rounded-xl border border-warn/30 bg-warn/10 p-2 text-sm font-semibold text-warn">

@@ -34,12 +34,12 @@ describe('whose customer it is', () => {
     ['our client, his deal', { ...none, client: { sellerId: me }, deals: [{ ownerId: 'ali', clientSellerId: me }] }, 'ali'],
     ['his lead', { ...none, lead: { ownerId: 'ali' } }, 'ali'],
     ['an unowned lead', { ...none, lead: { ownerId: null } }, null],
-  ])('%s', (_n, cards, who) => expect(colleagueOfCards(cards, me)).toBe(who));
+  ])('%s', (_n, cards, who) => expect(colleagueOfCards(cards, [me])).toBe(who));
 
   it('a colleague is named exactly where the machine may not touch a card', () => {
     for (const sellerId of [null, me, 'ali', 'vali']) {
-      expect(colleagueOfCards({ ...none, client: { sellerId } }, me) !== null).toBe(!machineMayTouch({ kind: 'client', sellerId }, me));
-      expect(colleagueOfCards({ ...none, lead: { ownerId: sellerId } }, me) !== null).toBe(!machineMayTouch({ kind: 'lead', ownerId: sellerId }, me));
+      expect(colleagueOfCards({ ...none, client: { sellerId } }, [me]) !== null).toBe(!machineMayTouch({ kind: 'client', sellerId }, [me]));
+      expect(colleagueOfCards({ ...none, lead: { ownerId: sellerId } }, [me]) !== null).toBe(!machineMayTouch({ kind: 'lead', ownerId: sellerId }, [me]));
     }
   });
 });

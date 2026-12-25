@@ -93,6 +93,7 @@ describe('the AI sotuvchi page’s runtime labels', () => {
     const refusals: Record<SignalSettingRefusal, true> = {
       forbidden: true,
       bad_big_cargo: true,
+    bad_discount_buttons: true,
       bad_liveness: true,
       bad_escalate: true,
       bad_ownership: true,
@@ -107,6 +108,9 @@ describe('the AI sotuvchi page’s runtime labels', () => {
       topic_unreachable: true,
       bad_quote_days: true,
       bad_quote_keep: true,
+      bad_code_per_day: true,
+      bad_code_watch: true,
+      bad_code_idle: true,
       bad_quote_pdf: true,
       bad_read_limit: true,
       bad_read_tier: true,

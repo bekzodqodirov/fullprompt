@@ -69,6 +69,7 @@ const NO_DRAFT_EXTRA: Readonly<Record<string, string>> = {
   bot_question: '«botmisiz?» savoli',
   closing: 'xayrlashuv yoki rahmat',
   empty: 'bo‘sh xabar',
+  stop_told: '«yozmang» dedi',
 };
 
 /** A no-draft run's reason in words: the loop in its one word (J33), eligibility's own words, the burst's. */
@@ -147,6 +148,8 @@ export interface MorningFacts {
    * line leaves «Javobsiz» out.
    */
   unanswered: number | null;
+  /** Today's Friday greeting still ahead: how many customers, and a row for «⏸». Null on every other day. */
+  greetings: { n: number; id: string } | null;
   /** Codes a person's tap opened yesterday (stage 1c); null one migration behind 0159. */
   openedCodes: number | null;
   /** Evening samples older than 48 h with no mark; null one migration behind 0151. */
@@ -254,6 +257,7 @@ export async function morningFacts(day: string, holderId: string, now: Date, wai
          AND done_at < ${to}::timestamptz`);
     openedCodes = Number(codes?.n ?? 0);
   }
+  const { greetingsPlannedOn } = await import('./friday');
   return {
     day,
     drafts: drafts.length,
@@ -266,6 +270,7 @@ export async function morningFacts(day: string, holderId: string, now: Date, wai
     openQuestions,
     openedCodes,
     cases: await morningCases(holderId, { from: new Date(from), to: new Date(to) }, now),
+    greetings: await greetingsPlannedOn(tashkentDay(now)),
   };
 }
 
@@ -275,6 +280,7 @@ export async function morningFacts(day: string, holderId: string, now: Date, wai
  * the AI's while it does not run.
  */
 export function morningEmpty(f: MorningFacts): boolean {
+  if ((f.greetings?.n ?? 0) > 0) return false;
   if (f.drafts > 0 || f.notDrafted.length > 0 || f.caps.length > 0 || (f.openedCodes ?? 0) > 0 || casesHappened(f.cases)) return false;
   if (f.unanswered === null) return true;
   return f.unanswered === 0 && (f.unmarkedSamples ?? 0) === 0 && (f.openQuestions ?? 0) === 0;
@@ -309,6 +315,7 @@ export function morningLine(f: MorningFacts, withPage: boolean): string {
   lines.push(...morningCaseLines(f.cases));
   if (f.openedCodes !== null && f.openedCodes > 0) lines.push(`Ochilgan kodlar: ${f.openedCodes}.`);
   if (f.unmarkedSamples !== null && f.unmarkedSamples > 0) lines.push(`Belgilanmagan tekshiruv: ${f.unmarkedSamples} ta.`);
+  if (f.greetings) lines.push(`📅 Bugun 14:00 da botdan juma tabrigi: ${f.greetings.n} mijozga.`);
   if (withPage) lines.push(agentPageUrl(asks ? 'quti' : undefined));
   return lines.join('\n');
 }
@@ -331,7 +338,7 @@ export async function sendMorningLine(now: Date = new Date()): Promise<number> {
     // In the reader's own words (law 4, his answer 17; review LEAK-1): a reply held because the VED's answer or the
     // markup moved is counted for the deputy too, as «the price's calculation moved» — never as the VED's figure.
     const text = sightWords(morningLine(facts, readers.has(userId)), await cardSightFor(userId));
-    await notifyStaffTelegram({ userIds: [userId], type: 'AgentMorning', text });
+    await notifyStaffTelegram({ userIds: [userId], type: 'AgentMorning', text, ...(facts.greetings ? { extra: { firstPlanId: facts.greetings.id } } : {}) });
   }
   logger.info({ day: facts.day, drafts: facts.drafts, went: facts.went, recipients: recipients.length }, '[agent] morning line');
   return recipients.length;

@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, isNotNull, isNull, lt, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lt, sql, type SQL } from 'drizzle-orm';
 import {
   dealWonOtherCurrencySql,
   dealWonUsdSql,
@@ -343,8 +343,14 @@ export async function firstContactBySeller(
   { from, to }: Period,
   f: AnalyticsFilters = {},
   now: Date = new Date(),
+  /** Several people who are one hand (the AI's numbers): their arrivals are one row, under the FIRST id. */
+  oneHand: readonly string[] = [],
 ): Promise<Map<string | null, FirstContactStat>> {
   const at = now.toISOString();
+  const whose =
+    oneHand.length > 1
+      ? sql<string | null>`CASE WHEN ${inArray(leadIntakes.assignedUserId, [...oneHand])} THEN ${oneHand[0]}::uuid ELSE ${leadIntakes.assignedUserId} END`
+      : sql<string | null>`${leadIntakes.assignedUserId}`;
   // The seller filter names the person the arrival was HANDED to, for the
   // reason above; every other filter is the lead's, through the shared conds.
   const seller =
@@ -365,7 +371,7 @@ export async function firstContactBySeller(
   const inMedian = sql`${leadIntakes.contactedAt} IS NOT NULL AND ${leadIntakes.contactedAt} <= ${leadIntakes.contactClockAt} + make_interval(days => ${CONTACT_LOOKBACK_DAYS})`;
   const rows = await db
     .select({
-      assignedUserId: leadIntakes.assignedUserId,
+      assignedUserId: whose,
       median: sql<string | null>`percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM greatest(interval '0', ${leadIntakes.contactedAt} - ${leadIntakes.contactClockAt})) / 60) FILTER (WHERE ${inMedian})`,
       measured: sql<number>`count(*) FILTER (WHERE ${inMedian})`,
       lateHour: sql<number>`count(*) FILTER (WHERE ${waited} > interval '1 hour')`,
@@ -384,7 +390,8 @@ export async function firstContactBySeller(
         ...leadFilterConds({ ...f, owner: undefined }),
       ),
     )
-    .groupBy(leadIntakes.assignedUserId);
+    // By position: the same expression written twice binds two sets of parameters, and postgres calls them different.
+    .groupBy(sql`1`);
   return new Map(
     rows.map((row) => [
       row.assignedUserId,

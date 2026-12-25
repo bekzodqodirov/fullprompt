@@ -28,6 +28,19 @@ const DICT = {
   btnHistory: { uz: '🗄 Tarix', ru: '🗄 История', en: '🗄 History' },
   btnLanguage: { uz: '🌐 Til', ru: '🌐 Язык', en: '🌐 Language' },
 
+  // --- «🔕» under the Friday greeting (stage 8 P3) ---
+  btnGreetingsOff: { uz: '🔕 Tabrik kerak emas', ru: '🔕 Не присылать поздравления', en: '🔕 No greetings' },
+  greetingsOff: {
+    uz: 'Tushunarli. Tabrik xabarlari endi kelmaydi. Yukingiz haqidagi xabarlar kelaveradi.',
+    ru: 'Понятно. Поздравления больше не придут. Сообщения о вашем грузе останутся.',
+    en: 'Understood. No more greetings. Messages about your cargo will keep coming.',
+  },
+  greetingsOffLater: {
+    uz: 'Hozir saqlab bo‘lmadi. Birozdan keyin yana bosing.',
+    ru: 'Сейчас не удалось сохранить. Нажмите ещё раз чуть позже.',
+    en: 'Could not save it now. Please press again a little later.',
+  },
+
   /*
    * --- the journey, in the owner's own words (round 98) ---
    *

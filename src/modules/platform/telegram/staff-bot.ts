@@ -448,10 +448,14 @@ export type AgentOp = (typeof AGENT_OPS)[number];
  * nobody here, and a button that draws one is red in `agent-inbox-callbacks.test.ts`.
  *   nm — «Menga tegishli emas» (a case) · sc — «📞 O'zim bog'lanaman», the customer's own seller (a case) ·
  *   cx — close a complaint (a case) · gb — «🤖 AI davom etsin» · ex — «🙋 Yana 24 soat» (a take-over) ·
- *   ak — «👍 Tekshirdim» (a signal).
- * Taken by later stages, never to be reused: `kt kw kr ky kn` (5), `da db dn dw` (6), `fd` (8).
+ *   ak — «👍 Tekshirdim» (a signal) ·
+ *   kt — cancel a code and tell the customer · kw — cancel it, he writes himself · kr — «👍 To'g'ri» ·
+ *   ky — close an idle code · kn — keep it (all five: a row of `agent_code_opens`, stage 5) ·
+ *   fd — «⏸ Bugun o‘zi yozmasin» (stage 8, any row of the day's list) ·
+ *   da / db / dn — a discount asked for: the first percent, the second, «Yo'q» (stage 6; the id is the case's).
+ * Taken by a later stage, never to be reused: `dw` (6).
  */
-export const INBOX_OPS = ['nm', 'gb', 'ex', 'sc', 'cx', 'ak'] as const;
+export const INBOX_OPS = ['nm', 'gb', 'ex', 'sc', 'cx', 'ak', 'kt', 'kw', 'kr', 'ky', 'kn', 'fd', 'da', 'db', 'dn'] as const;
 export type InboxOp = (typeof INBOX_OPS)[number];
 
 /**
@@ -1053,6 +1057,24 @@ function agentButtons(type: string, payload: Record<string, unknown>): BotButton
     if (typeof payload.resendActId === 'string' && UUID.test(payload.resendActId)) {
       return [[{ text: '🔁 Qayta yuborish', callback_data: `ag:d:${payload.resendActId.toLowerCase()}` }]];
     }
+    // A code the AI's number opened (stage 5): taken back, called right, or — standing without cargo — closed or kept.
+    const opened = payload.codeOpen as { id?: unknown; kind?: unknown } | null | undefined;
+    if (opened && typeof opened.id === 'string' && UUID.test(opened.id)) {
+      const id = opened.id.toLowerCase();
+      if (opened.kind === 'idle') {
+        return [
+          [
+            { text: 'Yopish', callback_data: `aq:ky:${id}` },
+            { text: 'Tursin', callback_data: `aq:kn:${id}` },
+          ],
+        ];
+      }
+      return [
+        [{ text: '✖ Bekor qilish va mijozga aytish', callback_data: `aq:kt:${id}` }],
+        [{ text: '✖ Bekor qilish (o‘zim yozaman)', callback_data: `aq:kw:${id}` }],
+        ...(opened.kind === 'opened' ? [[{ text: '👍 To‘g‘ri', callback_data: `aq:kr:${id}` }]] : []),
+      ];
+    }
     const caseId = typeof payload.caseId === 'string' && UUID.test(payload.caseId) ? payload.caseId.toLowerCase() : null;
     if (!caseId) return null;
     // A colleague's answer carried to the customer (stage 3a): whoever approves knowledge may keep it — the draft
@@ -1116,7 +1138,20 @@ function agentButtons(type: string, payload: Record<string, unknown>): BotButton
         last,
       ];
     }
+    // Stage 6: a discount asked for — `da` / `db` the first and the second percent of the case, `dn` «Yo'q».
+    const raw = (payload.discount as { pcts?: unknown } | null | undefined)?.pcts;
+    const pcts = Array.isArray(raw) ? raw.filter((p): p is number => typeof p === 'number').slice(0, 2) : [];
+    const discount =
+      pcts.length === 0
+        ? []
+        : [
+            [
+              ...pcts.map((p, i) => ({ text: `${p} %`, callback_data: `aq:${i === 0 ? 'da' : 'db'}:${caseId}` })),
+              { text: '✖ Yo‘q', callback_data: `aq:dn:${caseId}` },
+            ],
+          ];
     return [
+      ...discount,
       [
         { text: '✍️ Javob yozish', callback_data: `ag:i:${caseId}` },
         { text: '🙋 Suhbat meniki', callback_data: `ag:m:${caseId}` },
@@ -1127,6 +1162,11 @@ function agentButtons(type: string, payload: Record<string, unknown>): BotButton
   if (type === 'AgentSignal') {
     const signalId = typeof payload.signalId === 'string' && UUID.test(payload.signalId) ? payload.signalId.toLowerCase() : null;
     return signalId && payload.ackable === true ? [[{ text: '✅ Tekshirdim', callback_data: `aq:ak:${signalId}` }]] : null;
+  }
+  // The morning line of a day the bot greets on (stage 8): one press holds the whole day's list back.
+  if (type === 'AgentMorning') {
+    const planId = typeof payload.firstPlanId === 'string' && UUID.test(payload.firstPlanId) ? payload.firstPlanId.toLowerCase() : null;
+    return planId ? [[{ text: '⏸ Bugun o‘zi yozmasin', callback_data: `aq:fd:${planId}` }]] : null;
   }
   // The website table's 14-day notice (0148, spec §1.6): «✅ Tarif to'g'ri» vouches for the column it was sent with.
   if (type === 'AgentTariffNotice') {

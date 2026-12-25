@@ -4,6 +4,7 @@ import { db } from '../../platform/db/client';
 import { agentCalcLinks, agentDrafts, calcRequests } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
 import { fixedDollars, getSetting, percentHundredths } from '../../platform/settings/service';
+import { machineHands } from '../../platform/settings/agent-seat';
 import { upsaleEligible } from '../calc/upsale';
 import { answerFloorStandsSql } from '../calc/version-set';
 import { ASSUMED_DESTINATION } from './calc-destination';
@@ -422,6 +423,17 @@ async function personOfferOn(anchor: { versionId: string } | { requestId: string
   return (await newestReleasedOfferOn(anchor))?.ai === false;
 }
 
+/** A person's own price stands on this calculation — on its current seal, or on its «Готово» answer. */
+export async function personPriceOnRequest(requestId: string): Promise<boolean> {
+  const rows = (await db.execute(sql`
+    SELECT v.id::text AS id FROM calc_requests r
+      JOIN calc_versions v ON v.request_id = r.id AND v.version_no = r.current_version_no
+     WHERE r.id = ${requestId}::uuid
+  `)) as unknown as { id: string }[];
+  const versionId = [...rows][0]?.id;
+  return personOfferOn(versionId ? { versionId } : { requestId });
+}
+
 /** Did the chain's submitting reply say the job was priced from our China warehouses (the link draft's own action)? */
 async function chainFromOurWarehouse(chain: CalcChain): Promise<boolean> {
   if (chain.memberIds.length === 0) return false;
@@ -673,12 +685,13 @@ export async function calcPriceGateFacts(raw: unknown, chat: { managerUserId: st
        WHERE r.id IN (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})
     `)) as unknown as { id: string; entity_type: string; lead_owner: string | null; deal_owner: string | null; seller: string | null }[];
     const rows = [...cards];
+    const hands = await machineHands(chat.managerUserId);
     const foreign =
       rows.length !== ids.length ||
       rows.some((r) =>
         r.entity_type === 'lead'
-          ? !machineMayTouch({ kind: 'lead', ownerId: r.lead_owner }, chat.managerUserId)
-          : !machineMayTouch({ kind: 'deal', ownerId: r.deal_owner, clientSellerId: r.seller }, chat.managerUserId),
+          ? !machineMayTouch({ kind: 'lead', ownerId: r.lead_owner }, hands)
+          : !machineMayTouch({ kind: 'deal', ownerId: r.deal_owner, clientSellerId: r.seller }, hands),
       );
     // The job's landing: each priced chain's newest link (a hand-back loop's resubmission is a landing too) — a file
     // the customer sent after it never reached the VED. The earliest of them, so every such line counts (fails closed).
@@ -766,4 +779,17 @@ export async function calcMarkupView(): Promise<CalcMarkupView> {
          AND p.request_id IN (SELECT request_id FROM agent_calc_links)`),
     aiVedLimit: Number.isFinite(limit) && limit > 0 ? limit : null,
   };
+}
+
+/** The VED's own figure of the calculation the price was told on, in dollars; null = the price has none (the tariff table). */
+export async function vedFloorOf(requestId: string | null): Promise<number | null> {
+  if (!requestId) return null;
+  const rows = (await db.execute(sql`
+    SELECT coalesce(v.total_usd, CASE WHEN r.answer_currency = 'USD' THEN r.answer_amount END)::text AS floor
+      FROM calc_requests r
+      LEFT JOIN calc_versions v ON v.request_id = r.id AND v.version_no = r.current_version_no
+     WHERE r.id = ${requestId}::uuid
+  `)) as unknown as { floor: string | null }[];
+  const floor = [...rows][0]?.floor ?? null;
+  return floor === null ? null : Number(floor);
 }

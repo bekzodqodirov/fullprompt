@@ -9,6 +9,8 @@ import {
   agentEscalateAction,
   agentHoldingAction,
   agentQuoteRulesAction,
+  agentCodeRulesAction,
+  agentCodeWatchAction,
   agentReadSettingsAction,
   agentLivenessAction,
   agentSampleMarkAction,
@@ -580,7 +582,7 @@ export function QuoteRulesForm({
   validDaysMax,
   keepUsdMax,
 }: {
-  current: { card: boolean; validDays: number; pdf: 'off' | 'calc'; keepUsd: number };
+  current: { card: boolean; validDays: number; pdf: 'off' | 'calc'; keepUsd: number; discountButtons: string };
   editable: boolean;
   validDaysMax: number;
   keepUsdMax: number;
@@ -591,8 +593,9 @@ export function QuoteRulesForm({
   const [days, setDays] = useState(String(current.validDays));
   const [pdf, setPdf] = useState(current.pdf === 'calc');
   const [keep, setKeep] = useState(String(current.keepUsd));
+  const [cuts, setCuts] = useState(current.discountButtons);
   const same =
-    card === current.card && days === String(current.validDays) && pdf === (current.pdf === 'calc') && keep === String(current.keepUsd);
+    card === current.card && days === String(current.validDays) && pdf === (current.pdf === 'calc') && keep === String(current.keepUsd) && cuts === current.discountButtons;
   const off = !editable || pending;
   return (
     <div className="space-y-2" data-testid="agent-quote-rules">
@@ -613,17 +616,91 @@ export function QuoteRulesForm({
         {t('quoteKeepLabel')}
         <input className="input" inputMode="numeric" value={keep} disabled={off} onChange={(e) => setKeep(e.target.value)} data-testid="agent-quote-keep" />
       </label>
+      <label className="block text-sm">
+        {t('discountButtonsLabel')}
+        <input className="input" inputMode="decimal" value={cuts} disabled={off} onChange={(e) => setCuts(e.target.value)} data-testid="agent-discount-buttons" />
+      </label>
       <p className="text-xs text-ink-500">{t('quoteRulesHint')}</p>
       {editable && (
         <button
           type="button"
           className="btn-secondary"
           disabled={pending || same}
-          onClick={() => run(() => agentQuoteRulesAction({ card, validDays: days, pdf: pdf ? 'calc' : 'off', keepUsd: keep }))}
+          onClick={() => run(() => agentQuoteRulesAction({ card, validDays: days, pdf: pdf ? 'calc' : 'off', keepUsd: keep, discountButtons: cuts }))}
           data-testid="agent-quote-save"
         >
           {t('save')}
         </button>
+      )}
+      <Feedback error={error} note={null} />
+    </div>
+  );
+}
+
+/** «Mijozga kod ochish» (stage 5): one save for the four rules; the watch restarts by its own button. */
+export function CodeRulesForm({
+  current,
+  watchFrom,
+  editable,
+  bounds,
+}: {
+  current: { perDay: number; watchDays: number; idleDays: number; expectedArrival: boolean };
+  watchFrom: string | null;
+  editable: boolean;
+  bounds: { perDayMax: number; watchDaysMax: number; idleDaysMax: number };
+}) {
+  const t = useTranslations('agentAi');
+  const { pending, error, run } = useAction({ ...bounds });
+  const [perDay, setPerDay] = useState(String(current.perDay));
+  const [watch, setWatch] = useState(String(current.watchDays));
+  const [idle, setIdle] = useState(String(current.idleDays));
+  const [arrival, setArrival] = useState(current.expectedArrival);
+  const same =
+    perDay === String(current.perDay) &&
+    watch === String(current.watchDays) &&
+    idle === String(current.idleDays) &&
+    arrival === current.expectedArrival;
+  const off = !editable || pending;
+  return (
+    <div className="space-y-2" data-testid="agent-code-rules">
+      <p className="label">{t('codeRulesTitle')}</p>
+      <label className="block text-sm">
+        {t('codePerDayLabel')}
+        <input className="input" inputMode="numeric" value={perDay} disabled={off} onChange={(e) => setPerDay(e.target.value)} data-testid="agent-code-per-day" />
+      </label>
+      <label className="block text-sm">
+        {t('codeWatchDaysLabel')}
+        <input className="input" inputMode="numeric" value={watch} disabled={off} onChange={(e) => setWatch(e.target.value)} data-testid="agent-code-watch" />
+      </label>
+      <label className="block text-sm">
+        {t('codeIdleLabel')}
+        <input className="input" inputMode="numeric" value={idle} disabled={off} onChange={(e) => setIdle(e.target.value)} data-testid="agent-code-idle" />
+      </label>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={arrival} disabled={off} onChange={(e) => setArrival(e.target.checked)} data-testid="agent-code-arrival" />
+        {t('codeArrivalLabel')}
+      </label>
+      <p className="text-xs text-ink-500">
+        {t('codeRulesHint')}
+        {watchFrom ? ` ${t('codeWatchFrom', { day: watchFrom })}` : ''}
+      </p>
+      {editable && (
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={pending || same}
+            onClick={() => run(() => agentCodeRulesAction({ perDay, watchDays: watch, idleDays: idle, expectedArrival: arrival }))}
+            data-testid="agent-code-save"
+          >
+            {t('save')}
+          </button>
+          {watchFrom && (
+            <button type="button" className="btn-secondary" disabled={pending} onClick={() => run(() => agentCodeWatchAction())} data-testid="agent-code-watch-restart">
+              {t('codeWatchRestart')}
+            </button>
+          )}
+        </div>
       )}
       <Feedback error={error} note={null} />
     </div>

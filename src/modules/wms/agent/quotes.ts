@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray, isNotNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { db, type Db } from '../../platform/db/client';
-import { agentQuotes, calcOffers } from '../../platform/db/schema';
+import { agentConcessions, agentQuotes, calcOffers } from '../../platform/db/schema';
 import { agentQuotesReady } from './config';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -190,6 +190,8 @@ export type QuoteRow = {
   validUntil: Date;
   cardWritten: boolean;
   cardSkip: string | null;
+  /** The lead or deal the price belongs to; null when no card is known. */
+  card: QuoteCard | null;
 };
 
 const num = (value: string | null): number | null => (value === null ? null : Number(value));
@@ -220,6 +222,7 @@ async function rowsWhere(handle: Handle, where: SQL, limit: number): Promise<Quo
     validUntil: r.validUntil,
     cardWritten: r.cardWritten,
     cardSkip: r.cardSkip,
+    card: r.entityType !== null && r.entityId !== null ? { type: r.entityType, id: r.entityId } : null,
   }));
 }
 
@@ -274,6 +277,28 @@ export async function standingCustomerQuote(
   return row ?? null;
 }
 
+/**
+ * The price this chat stands on now, whoever gave it: what a customer who asks for less is asking about. A flight
+ * price is left out — it is per kilogram and his alone (K32) — and so is one past its day.
+ */
+export async function standingQuoteFor(
+  chat: { managerUserId: string; peerId: bigint },
+  now: Date = new Date(),
+): Promise<QuoteRow | null> {
+  if (!(await agentQuotesReady())) return null;
+  const [row] = await rowsWhere(
+    db,
+    and(
+      eq(agentQuotes.managerUserId, chat.managerUserId),
+      eq(agentQuotes.peerId, chat.peerId),
+      inArray(agentQuotes.kind, ['calc', 'owner', 'table']),
+      or(eq(agentQuotes.status, 'told'), eq(agentQuotes.status, 'honoured'))!,
+    )!,
+    1,
+  );
+  return row && !quoteExpired(row, now) ? row : null;
+}
+
 export async function quoteById(id: string): Promise<QuoteRow | null> {
   if (!(await agentQuotesReady())) return null;
   return (await rowsWhere(db, eq(agentQuotes.id, id), 1))[0] ?? null;
@@ -322,4 +347,33 @@ export async function rekeyLeadQuotesTx(
       .where(and(onLead, inArray(agentQuotes.requestId, route.requestIds)));
   }
   await tx.update(agentQuotes).set({ entityType: 'deal', entityId: mainDealId }).where(onLead);
+}
+
+/**
+ * A won lead's concessions follow the price they lowered (stage 6 P1): «once per deal» would otherwise begin again
+ * the moment the lead is won. Inside the same transaction, BEFORE the quotes move; the caller read the probe on the pool.
+ */
+export async function rekeyLeadConcessionsTx(
+  tx: Tx,
+  leadId: string,
+  routes: { dealId: string; requestIds: string[] }[],
+  mainDealId: string,
+): Promise<void> {
+  const onLead = and(eq(agentConcessions.entityType, 'lead'), eq(agentConcessions.entityId, leadId))!;
+  for (const route of routes) {
+    if (route.requestIds.length === 0) continue;
+    await tx
+      .update(agentConcessions)
+      .set({ entityType: 'deal', entityId: route.dealId })
+      .where(
+        and(
+          onLead,
+          inArray(
+            agentConcessions.quoteId,
+            tx.select({ id: agentQuotes.id }).from(agentQuotes).where(inArray(agentQuotes.requestId, route.requestIds)),
+          ),
+        ),
+      );
+  }
+  await tx.update(agentConcessions).set({ entityType: 'deal', entityId: mainDealId }).where(onLead);
 }

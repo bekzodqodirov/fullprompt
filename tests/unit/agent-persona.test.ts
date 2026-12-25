@@ -61,10 +61,13 @@ const AGENT = 'src/modules/wms/agent';
  * `needs_owner` twins (two) — every one a sentence the model reads about the person a question goes to.
  */
 const OWNER_SITES: Record<string, number> = {
-  'prompt.ts': 11,
+  // …and the money rules twice (stage 6): the heading, and who gives a discount.
+  'prompt.ts': 13,
   // …`avia_address` names him three times (review REG-1).
   // …and `open_code` twice since stage 1c: whom it asks, and who has just said no.
-  'tools.ts': 20,
+  // …and «chegirma» twice (stage 6): who gives it, and who was asked.
+  // …and the ready address beside a flight (stage 3b): whose sentence it is.
+  'tools.ts': 22,
   'owner-answer.ts': 2,
   'lessons.ts': 3,
   'lesson-rules.ts': 1,
@@ -99,7 +102,7 @@ describe('the persona: its name is the setting\'s, through the head\'s argument 
 describe('the person above the AI: ONE exported word at every site the model reads', () => {
   it('every site interpolates `OWNER_WORD` — counted with TypeScript\'s parser, comments never counted', () => {
     for (const [file, n] of Object.entries(OWNER_SITES)) expect(uses(code(`${AGENT}/${file}`), 'OWNER_WORD'), file).toBe(n);
-    expect(Object.values(OWNER_SITES).reduce((a, b) => a + b, 0)).toBe(41);
+    expect(Object.values(OWNER_SITES).reduce((a, b) => a + b, 0)).toBe(45);
   });
 
   it('…and none of those files spells the word itself: an inlined site would leave the count and still read the same', () => {
@@ -215,8 +218,12 @@ describe('«botmisiz?» answered by the code (his 1 b): `withBotAnswer`', () => 
       expect(empty, `${fn}: the empty-reply test of «${name}»`).toBeGreaterThan(at);
       expect(at, fn).toBeLessThan(body.indexOf('await policyFor('));
       // …and the persona's name is read once for that run and handed to the loop.
-      expect(body, fn).toMatch(/readAgentPersonaName\(\)/u);
+      // DELIBERATE EDIT (stage 9 P4): through `knownNow`, which numbers what the run knows from the same read.
+      expect(body.match(/await knownNow\(/gu), fn).toHaveLength(1);
+      expect(body, fn).toMatch(/persona: knows!?\.persona/u);
     }
+    const known = src.slice(src.indexOf('async function knownNow'));
+    expect(known.slice(0, known.indexOf('\n}\n'))).toMatch(/persona: await readAgentPersonaName\(\)/u);
   });
 });
 

@@ -4,7 +4,10 @@ import * as autoMoney from '@/modules/wms/agent/auto-money';
 import { withAviaDaysNow } from '@/modules/wms/agent/avia-days';
 import { caseTextFor } from '@/modules/wms/agent/case-sight';
 import { colleagueTextRefusal } from '@/modules/wms/agent/colleague';
+import * as asksBalance from '@/modules/wms/agent/asks-balance';
+import * as moneyWords from '@/modules/wms/agent/money-words';
 import * as complaint from '@/modules/wms/agent/complaint';
+import * as stopWords from '@/modules/wms/agent/stop-words';
 import * as bigCargo from '@/modules/wms/agent/big-cargo';
 import type { AgentContext, ChatMessage } from '@/modules/wms/agent/context';
 import * as digits from '@/modules/wms/agent/digits';
@@ -582,6 +585,12 @@ export function observe(c: ReaderCase, mode: 'armed' | 'off' = 'armed'): Observe
       return botQuestion(c.input.split('\n'));
     case 'pashto':
       return pashto(c.input.split('\n'));
+    case 'contact_stop':
+      return stopWords.stopWordsIn(c.input.split('\n')) ? 'held' : 'goes';
+    case 'asks_balance':
+      return asksBalance.asksBalance(c.input.split('\n'), ['GS777']) ? 'goes' : 'held';
+    case 'money_words':
+      return moneyWords.finalPriceIn(c.input) || moneyWords.paymentConfirmedIn(c.input) ? 'held' : 'goes';
     case 'complaint':
       return complaint.complaintIn(c.input.split('\n')) ? 'held' : 'goes';
     case 'calc_claim':

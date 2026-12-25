@@ -43,6 +43,7 @@ export const RIGHT_WORDS: Record<RightKey, string> = {
   tell_avia_price: 'Avia narxini aytish',
   tell_calc_price: 'VED hisoblagan narxni aytish',
   submit_calc: 'Hisoblatishga yuborish',
+  tell_balance: 'Mijozga qarzini aytish',
   media_line: 'Rasm, fayl va ovozga «oldim» deb javob berish',
   say_ai: '«Botmisiz?» degan savolga rostini aytish',
 };

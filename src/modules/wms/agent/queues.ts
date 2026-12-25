@@ -68,6 +68,8 @@ export const JOB_AGENT_SAMPLE = 'agent.sample';
 export const JOB_AGENT_BIG_CUSTOMER = 'agent.big_customer';
 /** Stage 9 P2: last week's report, Monday 09:10 Tashkent, asked again at 10:10 and 11:10 — sent once. */
 export const JOB_AGENT_WEEKLY = 'agent.weekly';
+/** Stage 8 P3: Friday's greeting through the bot — planned 08:30, sent 14:00-17:30 Tashkent. Every ten minutes. */
+export const JOB_AGENT_FRIDAY = 'agent.friday';
 
 /** A customer's message landed on the agent owner's account. */
 export interface AgentInboundJob {

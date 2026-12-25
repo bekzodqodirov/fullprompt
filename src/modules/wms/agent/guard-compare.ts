@@ -25,6 +25,8 @@ export const GATE_SIDE = {
   needs_owner: 'data',
   actions: 'data',
   calc_claim_unbacked: 'data',
+  final_price: 'words',
+  payment_unbacked: 'data',
   calc_identity: 'data',
   calc_foreign: 'data',
   calc_refused: 'data',

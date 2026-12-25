@@ -1,4 +1,4 @@
--- 0166 — ready texts, the chat's confirmed road, the nightly check and the step-down (AI sotuvchi, the second part of
+-- 0171 — ready texts, the chat's confirmed road, the nightly check and the step-down (AI sotuvchi, the second part of
 -- stage 3b, docs/ai-toliq/qurish/STAGE-3B.md). Five NEW tables and nothing else: no old table gains a column, no
 -- constraint is re-made, no row is written — the deploy itself changes nothing, and a server one migration behind reads
 -- the module exactly as before (`agentReadyTextsReady()`, agent/config.ts).

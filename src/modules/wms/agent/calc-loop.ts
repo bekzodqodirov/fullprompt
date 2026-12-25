@@ -20,7 +20,7 @@ import { calcAnswerOverLive, calcAnswerSourceKey, createDraft, requestRecalculat
 import { AGENT_LOCALES, detectLocale, type AgentLocale } from './locale';
 import { WAREHOUSE_SENTENCES } from './policy';
 import { ownerPolicyFor } from './policy-input';
-import { priceReplyText } from './price-reply';
+import { concessionReplyText, priceReplyText } from './price-reply';
 import { editAgentCopies } from './purge';
 import { JOB_AGENT_CALC_ANSWER, JOB_AGENT_HAND_BACK, type AgentCalcAnswerJob, type AgentHandBackJob } from './queues';
 import { handRanOut, heldByOther, type DraftHand } from './hand';
@@ -931,7 +931,7 @@ function askedRecently(at: string | null): boolean {
  * went out under, and the client total each quoted (the AI's figure or his, never the floor). Newest send first.
  * Before parts this was a JOIN on `draft_id`, which on a turn of three answered three times.
  */
-async function aiPricesOnChain(
+export async function aiPricesOnChain(
   managerUserId: string,
   peerId: bigint,
   requestId: string,
@@ -1070,6 +1070,37 @@ export async function priceDraftFromText(staffId: string, requestId: string, tex
       .where(eq(agentDrafts.id, went.draftId));
     return { ok: false, code: 'ai_price_sent', total: went.total, by: went.by };
   }
+  return composeOwnerPriceDraft({
+    managerUserId: link.managerUserId,
+    peerId: link.peerId,
+    staffId,
+    amount,
+    section: req.section,
+    requestId,
+    linkDraftId: link.draftId,
+    aiPrices: ai,
+  });
+}
+
+/**
+ * The writing half of 💵 — the one sentence with a person's figure, as a `price` draft of this chat. Two doors reach it:
+ * a typed figure (`priceDraftFromText`) and a percent tapped on a «💸 chegirma» card (stage 6, `concession-press.ts`), and
+ * both are the same act: a person decided a price, the code wrote the sentence.
+ */
+export async function composeOwnerPriceDraft(link: {
+  managerUserId: string;
+  peerId: bigint;
+  staffId: string;
+  amount: number;
+  section: string | null;
+  /** The calculation the figure answers; null = a price off the tariff table, which has no request. */
+  requestId: string | null;
+  linkDraftId: string | null;
+  aiPrices: Awaited<ReturnType<typeof aiPricesOnChain>>;
+  /** The percent he tapped — kept on the draft, and settled on its row once the price reached the customer. */
+  concession?: { id: string; quoteId: string };
+}): Promise<PriceDraftResult> {
+  const { staffId, amount, section, requestId, aiPrices: ai } = link;
   // A reply somebody opened and left is not being typed once its half hour is over: `createDraft` takes its place.
   const editing = await editingReplyOf(link.managerUserId, link.peerId);
   if (editing && !handRanOut(editing, new Date())) return editingOpen(editing, staffId);
@@ -1121,13 +1152,14 @@ export async function priceDraftFromText(staffId: string, requestId: string, tex
   // both of its sentences to the customer with his figure too — the job's
   // own landing said so (calc_submit.fromOurWarehouse on the draft that sent
   // it); the sentences carry no digit, so the one-figure rule holds.
-  const [sent] = link.draftId
-    ? await db.select({ actions: agentDrafts.actions }).from(agentDrafts).where(eq(agentDrafts.id, link.draftId))
+  const [sent] = link.linkDraftId
+    ? await db.select({ actions: agentDrafts.actions }).from(agentDrafts).where(eq(agentDrafts.id, link.linkDraftId))
     : [];
+  const sentence = link.concession ? concessionReplyText(locale, amount) : priceReplyText(locale, section, amount);
   const fromOurs = calcFromOurWarehouse(sent?.actions);
   const body = fromOurs
-    ? `${priceReplyText(locale, req.section, amount)} ${WAREHOUSE_SENTENCES[locale].condition} ${WAREHOUSE_SENTENCES[locale].factory}`
-    : priceReplyText(locale, req.section, amount);
+    ? `${sentence} ${WAREHOUSE_SENTENCES[locale].condition} ${WAREHOUSE_SENTENCES[locale].factory}`
+    : sentence;
   // The 💵 sentence is one template for every customer: the same-text count
   // (G10, review K3) rides on the card as a warning — a block at three peers
   // would stop ordinary daily quoting.
@@ -1141,7 +1173,7 @@ export async function priceDraftFromText(staffId: string, requestId: string, tex
   // recalculation of its chain retires the draft (`retirePricesOf`), and the
   // send step asks the same of it before an approved one goes
   // (`draftOfferStands`).
-  const stored: DraftPolicyJson & { priceRequestId: string; pricedBy: string } = {
+  const stored: DraftPolicyJson & { priceRequestId?: string; pricedBy: string; concession?: { id: string; quoteId: string } } = {
     blocks: policy.blocks,
     warnings: policy.warnings,
     ledger: [],
@@ -1163,7 +1195,8 @@ export async function priceDraftFromText(staffId: string, requestId: string, tex
     notes: ['Narx mijozga yetgach kartaga ham yoziladi.'],
     noteCodes: ['price_only_customer'],
     ownText: { by: staffId, at: new Date().toISOString() },
-    priceRequestId: requestId,
+    ...(requestId ? { priceRequestId: requestId } : {}),
+    ...(link.concession ? { concession: link.concession } : {}),
     // Who gave the FIGURE: `ownText.by` becomes whoever last edited the words, and the below-floor right is asked of him.
     pricedBy: staffId,
   };

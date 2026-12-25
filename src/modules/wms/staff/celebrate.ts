@@ -23,7 +23,7 @@ import { seatLeftOut } from './seat-mode';
 /** The person, and their Telegram user when they have a linked staff chat (the mention). */
 async function heroOf(userId: string): Promise<Hero | null> {
   // The company's own seat (his 31 c): the AI's name, no mention — `withMedia` below reads the same object.
-  if ((await seatLeftOut()) === userId) return SEAT_HERO;
+  if ((await seatLeftOut()).includes(userId)) return SEAT_HERO;
   const rows = await db.execute<{ full_name: string; tg: string | null }>(sql`
     SELECT u.full_name,
            CASE WHEN l.status = 'linked' THEN l.telegram_chat_id::text END AS tg

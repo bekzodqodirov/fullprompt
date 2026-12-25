@@ -1,11 +1,15 @@
 import { Api, GrammyError, InputFile } from 'grammy';
+import type { InlineKeyboardMarkup } from 'grammy/types';
 import { and, asc, eq } from 'drizzle-orm';
 import { db } from '../db/client';
 import { attachments, broadcasts } from '../db/schema';
+import { isStopped } from '../clients/contact-stops';
 import { getStorage } from '../files/storage';
 import { logger } from '../logger';
 import { MAX_TELEGRAM_PHOTO_BYTES } from '../telegram/limits';
-import { BROADCAST_ENTITY_TYPE, claimRecipients, finishIfDone, settleRecipient } from './service';
+import { chatLocaleFor } from '../telegram/cabinet-locale';
+import { clientLabels } from '../telegram/client-labels';
+import { BROADCAST_ENTITY_TYPE, claimRecipients, finishIfDone, settleRecipient, STOPPED } from './service';
 
 /**
  * The broadcast's sender — the job's body. Twenty chats a claim, one pause
@@ -20,6 +24,9 @@ import { BROADCAST_ENTITY_TYPE, claimRecipients, finishIfDone, settleRecipient }
  * Telegram file_id and every later chat is sent that id — the same bytes
  * are not pushed from Germany to Telegram three hundred times.
  */
+/** Answered in `telegram/client-cabinet.ts`. */
+export const GREETINGS_OFF = 'nb:g';
+
 const BATCH = 20;
 const PAUSE_MS = 1_200;
 const TIMEOUT_MS = 60_000;
@@ -61,12 +68,33 @@ export async function runBroadcast(broadcastId: string, api = defaultApi()): Pro
     fileId: null,
   }));
 
+  // A greeting says how to stop greetings (stage 8 P3, his 26 a); the office's own letter carries no such button.
+  const audience = (row.audience ?? {}) as { greeting?: boolean; locales?: string[] };
+  // A list drawn for one language has its button in it; a list of everybody, each in the chat's own (Uzbek unchosen).
+  const oneLocale = audience.locales?.length === 1 ? audience.locales[0] : null;
+  const keyboardFor = async (chat: bigint): Promise<InlineKeyboardMarkup | undefined> =>
+    audience.greeting
+      ? {
+          inline_keyboard: [
+            [
+              {
+                text: clientLabels(oneLocale ?? (await chatLocaleFor(chat)) ?? 'uz').btnGreetingsOff,
+                callback_data: GREETINGS_OFF,
+              },
+            ],
+          ],
+        }
+      : undefined;
+
   let sent = 0;
   for (;;) {
     const chats = await claimRecipients(broadcastId, BATCH);
     if (chats.length === 0) break;
     for (const chat of chats) {
-      const outcome = await sendOne(api, chat, row.body, parts);
+      // The list was drawn earlier — a person who has said «yozmang» or pressed 🔕 since is not written to.
+      const outcome = (await isStopped(chat, audience.greeting ? 'greeting' : 'any'))
+        ? { ok: false as const, error: STOPPED }
+        : await sendOne(api, chat, row.body, parts, await keyboardFor(chat));
       await settleRecipient(broadcastId, chat, outcome);
       if (outcome.ok) sent += 1;
     }
@@ -81,6 +109,7 @@ async function sendOne(
   chatId: bigint,
   body: string,
   parts: Part[],
+  keyboard?: InlineKeyboardMarkup,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const chat = Number(chatId);
   const step = async (run: () => Promise<unknown>) => {
@@ -94,13 +123,15 @@ async function sendOne(
     }
   };
   try {
-    if (body) await step(() => api.sendMessage(chat, body, undefined, AbortSignal.timeout(TIMEOUT_MS)));
-    for (const part of parts) {
+    if (body) await step(() => api.sendMessage(chat, body, keyboard ? { reply_markup: keyboard } : undefined, AbortSignal.timeout(TIMEOUT_MS)));
+    for (const [i, part] of parts.entries()) {
+      // A greeting that is only a picture carries the button on the picture.
+      const extra = keyboard && !body && i === 0 ? { reply_markup: keyboard } : undefined;
       const media = part.fileId ?? new InputFile(() => getStorage().getStream(part.storageKey), part.fileName);
       const message = (await step(() =>
         part.asPhoto
-          ? api.sendPhoto(chat, media, undefined, AbortSignal.timeout(TIMEOUT_MS))
-          : api.sendDocument(chat, media, undefined, AbortSignal.timeout(TIMEOUT_MS)),
+          ? api.sendPhoto(chat, media, extra, AbortSignal.timeout(TIMEOUT_MS))
+          : api.sendDocument(chat, media, extra, AbortSignal.timeout(TIMEOUT_MS)),
       )) as { photo?: { file_id: string }[]; document?: { file_id: string } };
       part.fileId ??= part.asPhoto ? (message.photo?.at(-1)?.file_id ?? null) : (message.document?.file_id ?? null);
     }

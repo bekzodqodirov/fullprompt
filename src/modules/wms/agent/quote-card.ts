@@ -6,6 +6,7 @@ import { clients, dealStages, deals, leadStages, leads, type agentDrafts } from 
 import { logger } from '../../platform/logger';
 import { userPermissions } from '../../platform/rbac/authorize';
 import { getSetting, readAgentQuoteRules } from '../../platform/settings/service';
+import { machineHands } from '../../platform/settings/agent-seat';
 import { chainLinksOf } from '../calc/chain';
 import { CalcError } from '../calc/service';
 import { mayApproveBelowFloor } from '../calc/upsale-scope';
@@ -19,7 +20,7 @@ import type { StoredEstimate } from './auto-money';
 import { machineMayTouch } from './machine-owner';
 import { OFFER_REFUSAL_WORDS, OFFER_WORDS, offerLocaleOf, offerSkipped, offerWritten, type OfferLine } from './offer-words';
 import type { OutboxPartRow } from './outbox-parts';
-import { estimateValidUntil, honourQuote, lastWrittenOnCard, markQuote, recordToldQuote, sameTold, settleQuoteCard, standingCustomerQuote, type QuoteCard, type QuoteKind } from './quotes';
+import { quoteById, estimateValidUntil, honourQuote, lastWrittenOnCard, markQuote, recordToldQuote, sameTold, settleQuoteCard, standingCustomerQuote, type QuoteCard, type QuoteKind } from './quotes';
 import { SITE_TARIFF } from './site-estimate';
 
 /**
@@ -100,6 +101,7 @@ export async function writeMachineQuote(
     ? await db.select({ id: leadStages.id, kind: leadStages.kind }).from(leadStages)
     : await db.select({ id: dealStages.id, kind: dealStages.kind }).from(dealStages);
   const seller = card.type === 'deal' ? await dealSeller(card.id) : null;
+  const hands = await machineHands(opts.holderId);
   const out = await db.transaction(async (tx): Promise<CardVerdict> => {
     const table = card.type === 'lead' ? leads : deals;
     const [row] = await tx
@@ -120,8 +122,8 @@ export async function writeMachineQuote(
       {
         mayTouch:
           card.type === 'lead'
-            ? machineMayTouch({ kind: 'lead', ownerId: row.ownerId }, opts.holderId)
-            : machineMayTouch({ kind: 'deal', ownerId: row.ownerId, clientSellerId: seller }, opts.holderId),
+            ? machineMayTouch({ kind: 'lead', ownerId: row.ownerId }, hands)
+            : machineMayTouch({ kind: 'deal', ownerId: row.ownerId, clientSellerId: seller }, hands),
         open: stages.find((s) => s.id === row.stageId)?.kind === 'open',
         amount: numOf(row.amount),
         currency: row.currency,
@@ -163,7 +165,8 @@ export async function chatCard(o: Pick<OutboxRow, 'leadId' | 'clientId' | 'manag
     .innerJoin(dealStages, eq(dealStages.id, deals.stageId))
     .innerJoin(clients, eq(clients.id, deals.clientId))
     .where(and(eq(deals.clientId, o.clientId), eq(dealStages.kind, 'open')));
-  const mine = rows.filter((r) => machineMayTouch({ kind: 'deal', ownerId: r.ownerId, clientSellerId: r.seller }, o.managerUserId));
+  const hands = await machineHands(o.managerUserId);
+  const mine = rows.filter((r) => machineMayTouch({ kind: 'deal', ownerId: r.ownerId, clientSellerId: r.seller }, hands));
   return mine.length === 1 ? { type: 'deal', id: mine[0]!.id } : null;
 }
 
@@ -234,6 +237,36 @@ export async function noteCalcQuote(o: OutboxRow, d: DraftRow, m: CalcPriceMark,
 }
 
 /**
+ * A lowered TABLE price (stage 6 P1), once it went: no calculation stands behind it, so it takes the place of the
+ * told price it lowered — same goods, same day it holds until — and the card's plain amount follows.
+ */
+async function tableConcessionStep(o: OutboxRow, d: DraftRow, amount: number): Promise<string[]> {
+  const lowered = (d.policy as { concession?: { quoteId?: unknown } } | null)?.concession?.quoteId;
+  if (typeof lowered !== 'string') return [];
+  if (statedCalcMarks(o.body, [{ total: amount }]).length === 0) return [OFFER_WORDS.notWritten(OFFER_WORDS.ownText)];
+  const from = await quoteById(lowered);
+  if (!from) return [];
+  const row = await note(o, d, {
+    kind: 'table',
+    card: from.card,
+    requestId: null,
+    offerId: null,
+    toldUsd: amount,
+    unit: from.unit,
+    kg: from.kg,
+    m3: from.m3,
+    validUntil: from.validUntil,
+  });
+  if (row === null || row.settled) return [];
+  const rules = await readAgentQuoteRules();
+  if (from.card === null || !rules.card) {
+    await settleQuoteCard(row.id, { skip: QUOTE_SKIP_WORDS[from.card === null ? 'noCard' : 'off'] });
+    return [];
+  }
+  return [(await writeMachineQuote(from.card, { quoteId: row.id, toldUsd: amount, m3: from.m3, kg: from.kg }, { holderId: o.managerUserId })).line];
+}
+
+/**
  * His 💵: the figure he typed for this customer, once it went. Written as the job's offer in the machine's hand (no
  * commission is ever paid on it), allowed below the floor when HE may allow it, waiting for an approver when he may not;
  * a job answered without a figure has nothing to offer against, and its card takes the plain amount.
@@ -244,6 +277,7 @@ export async function ownerPriceStep(o: OutboxRow, d: DraftRow): Promise<string[
   const amount = policy.memory?.sources?.[0]?.value;
   const requestId = policy.priceRequestId;
   const by = policy.pricedBy ?? policy.ownText?.by;
+  if (typeof requestId !== 'string' && typeof amount === 'number') return tableConcessionStep(o, d, amount);
   if (typeof requestId !== 'string' || typeof amount !== 'number' || typeof by !== 'string') return [];
   // ✏️ may have changed the sum: the ledger holds only what the customer read.
   if (statedCalcMarks(o.body, [{ total: amount }]).length === 0) return [OFFER_WORDS.notWritten(OFFER_WORDS.ownText)];
@@ -270,7 +304,7 @@ export async function ownerPriceStep(o: OutboxRow, d: DraftRow): Promise<string[
     req.card.type === 'lead'
       ? { kind: 'lead', ownerId: req.owner }
       : { kind: 'deal', ownerId: req.owner, clientSellerId: await dealSeller(req.card.id) },
-    o.managerUserId,
+    await machineHands(o.managerUserId),
   );
   if (!mayTouch) return settle(offerSkipped(OFFER_WORDS.foreign));
   const before = await offerOfDraft(d.id, requestId);

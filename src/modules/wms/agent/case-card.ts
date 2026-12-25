@@ -8,6 +8,7 @@ import { logger } from '../../platform/logger';
 import { kickTelegramDrain, queueStaffTelegram } from '../../platform/notifications/staff';
 import { CUT_MARK, STAFF_TEXT_CAP } from '../../platform/notifications/staff-html';
 import { actorGrants } from '../../platform/rbac/authorize';
+import { MONEY_QUESTIONS } from './money-asks';
 import { readAgentEscalateMinutes, readAgentWorkTime } from '../../platform/settings/service';
 import { clipText } from '../../platform/telegram/format';
 import { calcWorkspaceHref } from '../calc/card-door';
@@ -158,6 +159,8 @@ export const TOPIC_WORDS: Record<AgentTopic, string> = {
   money: 'to‘lov va pul',
   warehouse: 'sklad',
   card_number: 'karta raqami',
+  payment_claims: 'to‘lov cheki',
+  debt_request: 'qarzga so‘rov',
   callback: 'qo‘ng‘iroq',
   pickup: 'yukni olib ketish',
   buying: 'xarid',
@@ -177,6 +180,8 @@ export interface CaseQuote {
 }
 
 export interface CaseCardInput {
+  /** A money question's own lines (stage 6), already by what this reader may see. Absent: none. */
+  money?: readonly string[];
   /** A complaint reads as one (stage 3a P5) — its head, what its buttons do, and how it ended. Absent: a question. */
   complaint?: { decision: string | null };
   label: string;
@@ -275,6 +280,7 @@ export function caseCardText(c: CaseCardInput): string {
     head.push(CASE_STATUS_LINES[c.status]);
   }
   head.push('', maskMoney(c.question.trim(), MASKED_PRICE));
+  if (c.money?.length) head.push(...c.money);
   if (c.answered) head.push(`✍️ ${c.answered}`);
   const fixed = head.join('\n');
   const tail = c.link ? `\n\n🔗 ${c.link}` : '';
@@ -308,6 +314,8 @@ export type ColleagueEnd =
   | null;
 
 export interface ColleagueCardInput {
+  /** `CaseCardInput.money`, by this colleague's sight. */
+  money?: readonly string[];
   topic: AgentTopic;
   /** The reader is this customer's own seller (step 'seller', stage 3a P4). */
   seller?: boolean;
@@ -328,6 +336,7 @@ export function colleagueCardText(c: ColleagueCardInput): string {
   const end = colleagueEndLine(c.end);
   if (end) head.push(end);
   head.push('', `Savol: ${c.question.trim()}`);
+  if (c.money?.length) head.push(...c.money);
   if (c.calcUrl) head.push(`Hisob: ${c.calcUrl}`);
   const how =
     c.end !== null
@@ -656,6 +665,9 @@ export function colleagueEndFor(readerId: string, f: Pick<CaseFacts, 'status' | 
   return { why: 'status', status: f.status, byHand: f.story === 'by_hand' };
 }
 
+/** Only the code's own three questions carry money lines — an ordinary question reads nothing more than it did. */
+const asksMoney = (f: Pick<CaseFacts, 'kind' | 'question'>) => f.kind === 'question' && MONEY_QUESTIONS.includes(f.question);
+
 /**
  * The copy of somebody OUTSIDE the pair: the topic, the customer, the question and the customer's own lines as his sight
  * reads them today (`caseTextFor`, never what the row held when he was asked — judged L10, L19); no phone but where the
@@ -670,12 +682,14 @@ async function drawColleagueCard(readerId: string, facts: CaseFacts): Promise<Ca
   const base = (process.env.APP_URL ?? '').replace(/\/$/u, '');
   const calc =
     base !== '' && facts.topic === 'customs' && facts.status === 'open' ? await (await import('./routing')).openCalcOf(facts.managerUserId, facts.peerId) : null;
+  const money = asksMoney(facts) ? await (await import('./money-card')).moneyCardFor(readerId, facts, sight, 'colleague') : null;
   // Whoever is picked for customs need not hold `ved.docs`: he gets no link to a page that would send him home.
   const calcHref = calc ? calcWorkspaceHref(await actorGrants(readerId), calc.id) : null;
   return {
     text: colleagueCardText({
       topic: facts.topic,
       seller: role === 'seller',
+      ...(money ? { money: money.lines } : {}),
       ...seen,
       calcUrl: calcHref ? `${base}${calcHref}` : null,
       end: colleagueEndFor(readerId, facts),
@@ -756,7 +770,9 @@ export async function drawCaseCard(readerId: string, facts: CaseFacts, opts: { d
     : null;
   const kb = said ? await kbOfferOf(readerId, facts) : null;
   const complaint = facts.kind === 'complaint';
+  const money = asksMoney(facts) ? await (await import('./money-card')).moneyCardFor(readerId, facts, await cardSightFor(readerId), 'pair') : null;
   const text = caseCardText({
+    ...(money ? { money: money.lines } : {}),
     ...(complaint ? { complaint: { decision: facts.decision } } : {}),
     answered,
     label: facts.label,
@@ -789,6 +805,7 @@ export async function drawCaseCard(readerId: string, facts: CaseFacts, opts: { d
       ...(facts.kind === 'handover' && !facts.routes.some((r) => r.task) ? { closable: true } : {}),
       // Its own buttons («✅ Yopildi», no «✍️ Javob yozish») — absent on a question, whose row stays 1b's to the byte.
       ...(complaint ? { complaint: true } : {}),
+      ...(money?.discount ? { discount: money.discount } : {}),
     },
   };
 }
@@ -867,7 +884,7 @@ export async function refreshCaseCard(caseId: string): Promise<number> {
     const { text, extra } = await drawCaseCard(r.userId, facts, {
       deputy: deputy !== null && r.userId.toLowerCase() === deputy.toLowerCase(),
     });
-    if (payload.text === text && payload.live === extra.live && (payload.kb ?? null) === (extra.kb ?? null)) continue;
+    if (payload.text === text && payload.live === extra.live && (payload.kb ?? null) === (extra.kb ?? null) && Boolean(payload.codeOpen) === Boolean(extra.codeOpen)) continue;
     const [updated] = await db
       .update(notifications)
       .set({ payload: sql`${notifications.payload} || ${JSON.stringify({ ...extra, text })}::jsonb` })

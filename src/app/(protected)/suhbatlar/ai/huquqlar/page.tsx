@@ -133,7 +133,7 @@ export default async function AgentRightsPage() {
   const governs = mayGovernAgent(actor);
   const stops = governs || (config.ownerUserId !== null && (await maySpeakForSeat(actor.id, config.ownerUserId)));
 
-  const row = (key: string, position: ActPosition, extra: { positions?: readonly ActPosition[]; why?: string }) => {
+  const row = (key: string, position: ActPosition, extra: { positions?: readonly ActPosition[]; later?: readonly ActPosition[]; why?: string }) => {
     const author = authors.get(key);
     const step = steps.get(key);
     return (
@@ -147,7 +147,7 @@ export default async function AgentRightsPage() {
           )}
         </div>
         {governs && extra.positions && (
-          <RightSelect action={key} label={nameOf(key, t)} position={position} positions={extra.positions} />
+          <RightSelect action={key} label={nameOf(key, t)} position={position} positions={extra.positions} later={extra.later} />
         )}
         {step && (
           <div className="space-y-2" data-testid="agent-right-stepped">
@@ -214,7 +214,7 @@ export default async function AgentRightsPage() {
                     const own = acts.get(k);
                     // A colleague's figure waits for a ✅ whichever place is chosen (3a) — said where the choice is made.
                     const why = [k === 'relay_answer' ? t('relayHint') : null, own ? null : t('huquqDerived')].filter(Boolean).join(' · ');
-                    return row(k, own ?? spec.default, { positions: spec.positions, why: why || undefined });
+                    return row(k, own ?? spec.default, { positions: spec.positions, later: spec.later, why: why || undefined });
                   })}
                 {locked.map(([k, r]) => row(k, r.position, { why: t(`huquqLock.${r.lock}`) }))}
               </ul>

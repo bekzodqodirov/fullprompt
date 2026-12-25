@@ -4,7 +4,7 @@
 
 So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil».
 
-**Migratsiya 0166.** Deploydan keyin bazadagi son `ls src/modules/platform/db/migrations/*.sql | wc -l` bilan teng bo'lsin,
+**Migratsiya 0171.** Deploydan keyin bazadagi son `ls src/modules/platform/db/migrations/*.sql | wc -l` bilan teng bo'lsin,
 `/api/version` bugungi vaqtni ko'rsatsin, **tg-listen ham qayta qurilsin**.
 
 Hammasi «Suhbatlar → AI sotuvchi → Huquqlar» sahifasida. **Tayyor matnlar o'chiq chiqadi**, AI avvalgidek yozadi.
@@ -22,6 +22,127 @@ Hammasi «Suhbatlar → AI sotuvchi → Huquqlar» sahifasida. **Tayyor matnlar 
   yetadi. Sizga xabar keladi, «Qaytarish» tugmasi bilan qaytarasiz. Bu ham tayyor matnlar yoqilganda ishlaydi.
 
 Eski qoidalarning hammasi joyida. Ularni olib tashlash serverdagi imtihon, 14 kun va 200 ta javobdan keyin.
+
+## 2026-12-24 — AI sotuvchi chegirma, qarz va «to'ladim» bilan ishlaydi (6)
+
+So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil»; javoblaringiz 21 a, 23 c, 25 b (2026-11-20).
+
+**Migratsiya 0170.** Deploydan keyin bazadagi son `ls src/modules/platform/db/migrations/*.sql | wc -l` bilan teng bo'lsin,
+`/api/version` bugungi vaqtni ko'rsatsin, **tg-listen ham qayta qurilsin**.
+
+- **Mijoz chegirma so'rasa**, sizga karta keladi: [3 %] [5 %] [Yo'q] [O'zim yozaman]. Tugmani bossangiz, AI yangi narxni
+  mijozga o'zi yozadi va narx bitimga ham tushadi. Bitimga bir marta.
+- **AI o'zi hech qachon chegirma bermaydi** (2026-12-25 dagi javobingiz: «chegirma bermasin AI men beraman»). U faqat sizdan
+  so'raydi; ustama qo'yilgan bo'lsa ham narxni siz tushirasiz.
+- **Mijoz qarzini so'rasa**, AI aytadi: faqat raqami tasdiqlangan mijozga va faqat o'z kodi haqida. O'zidan eslatmaydi.
+  Hozir har bir shunday javob ✅ ingizni kutadi; «Huquqlar» da «Nazoratda» qilsangiz, o'zi yuboradi.
+- **Mijoz «to'ladim» desa yoki chek yuborsa**, buxgalterga boradi: Moliya → Reestr tepasida «To'lov cheklari (AI)». Buxgalter
+  kiritilgan to'lovni tanlaydi yoki «Topilmadi» deb sababini yozadi, javobini AI mijozga yetkazadi. AI o'zi pul kiritmaydi.
+- **«Qarzga bering» desa**, savol tanlangan odamga mijozning pul sahifasi bilan boradi. AI va'da bermaydi.
+- **AI yozmaydi**: «oxirgi narx», «faqat siz uchun», va buxgalter to'lovni topmagan (yoki kassir «ha, tushgan» demagan) bo'lsa «to'lovingiz tushdi».
+- Bitim kartasi va «Narx» sahifasida «🤖 AI orqali berilgan chegirma» qatori chiqadi: hisob nega pastroq ekani ko'rinsin.
+
+Sizdan (yulduzchali variant bilan qurildi): **kartadagi foizlar** a) ⭐ 3 % va 5 % · b) boshqa sonlar (yozing).
+
+Qilinmadi: qarzni eslatib turish (25 b), bosqichma-bosqich chegirma, botga ulanmagan mijozga to'lov summasini AI aytishi.
+
+## 2026-12-25 — Tax refund nazorati: qaysi yukka qaytdi, qaysinga yo'q
+
+So'rovingiz: «qoshdikmi bilolmay qolyabman, tax refundsz otib ketyabti yuklar, qaysi yukga qaytarildi qaysinga qaytarilmadi
+eslab qola olmayabman».
+
+**Migratsiya 0169.** Deploydan keyin bazadagi son `ls src/modules/platform/db/migrations/*.sql | wc -l` bilan teng bo'lsin,
+`/api/version` bugungi vaqtni ko'rsatsin.
+
+- **«Tax refund» sahifasi** (Yo'l va partiyalar → Tax refund). Belgi qo'yilgan hamma yuk va bosqichi: 🔴 guruh yo'q →
+  🟡 agent guruhda → 🔵 hujjat tayyor → 🟢 pul zavodga qaytdi, yoki ⚫ bo'lmadi (sababi bilan). Prixod kartasida ham bor.
+- **Guruh nomi tayyor**: «GSR · zavod nomi · 退税». Nusxalab WeChatga qo'yasiz. Yuk qatorini ham nusxalab guruhga yozasiz.
+- **Mashina to'xtaydi.** Xitoy ichida chegaraga ketayotganda agent guruhda bo'lishi kerak, Xitoydan chiqayotganda hujjat tayyor
+  bo'lishi kerak. Bo'lmasa «Jo'natish» o'tmaydi. Faqat admin va logist sababini yozib o'tkaza oladi, sabab mashina tarixida qoladi.
+- **Har kuni 09:10 da Telegramga**: qaysi yukka guruh ochilmagan, qaysi biri necha kundan beri turibdi.
+
+Eslatma: oldin belgi qo'yilgan yuklar 🔴 dan boshlanadi. Deploydan keyin yo'lga chiqadigan mashinalardagilarni birinchi belgilang.
+
+## 2026-12-24 — «Yozmang» degan mijozga yozilmaydi, juma tabrigi botdan (8-bosqich, birinchi qismi)
+
+So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil».
+
+**Migratsiya 0168.** Deploydan keyin bazadagi son `ls src/modules/platform/db/migrations/*.sql | wc -l` bilan teng bo'lsin,
+`/api/version` bugungi vaqtni ko'rsatsin, **tg-listen ham qayta qurilsin**.
+
+- **«Yozmang» degan mijoz eslab qolinadi.** AI raqamiga yoki botga «menga yozmang», «reklama yubormang» desa yoki AI
+  raqamini bloklasa, unga boshqa hech narsa o'zimiz boshlab yozmaymiz: tabrik ham, ommaviy xabar ham. O'zi savol yozsa
+  javob oladi, yuki haqidagi xabarlar ham boraveradi.
+- **Juma tabrigi botdan boradi**: juma kuni soat 14:00 dan keyin, har bir mijozga oyiga bir marta, o'zbekcha yoki ruscha.
+  Tagida «🔕 Tabrik kerak emas» tugmasi bor.
+- **Matnni siz tasdiqlaysiz.** Tasdiqlanmaguncha hech kimga hech narsa bormaydi. Matn o'zgarsa, qayta tasdiqlanadi. Raqam va
+  havola yozib bo'lmaydi.
+- **Juma ertalabki xabarda** nechta mijozga borishi yoziladi va «⏸ Bugun yozmasin» tugmasi turadi.
+- **Tabrikdan keyin bir necha mijoz botni bloklasa**, tabrik o'zi to'xtaydi va sizga xabar keladi.
+- **Yangi sahifa**: Suhbatlar → AI sotuvchi → «O'zi yozishi». Tabrik matni va «yozmang» deganlar ro'yxati shu yerda.
+
+**Hali qurilmadi**: AI o'z raqamidan narxni eslatishi va tabriklashi. Ular yangi qo'riqchining ikkinchi qismini kutadi.
+
+Javobingiz «hammasi yulduz» (24-dekabr): beshala savol ham qurilganidek qoladi.
+
+- **Navro'z va hayit tabrigi** Boshqaruv → Xabarlar sahifasidan, har birini o'zingiz yozib yuborasiz. «Bu bayram tabrigi»
+  belgisini qo'ysangiz, tabriklarni o'chirgan mijozlarga bormaydi va xabar tagida «🔕 Tabrik kerak emas» tugmasi bo'ladi.
+
+## 2026-12-24 — AI sotuvchi savdoni yopadi: xato kodni bekor qilish, kutilayotgan yuk, yuksiz kodlar
+
+So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil»; javobingiz 16 b (2026-11-20).
+
+**Migratsiya 0167.** Deploydan keyin bazadagi son `ls src/modules/platform/db/migrations/*.sql | wc -l` bilan teng bo'lsin,
+`/api/version` bugungi vaqtni ko'rsatsin, **tg-listen ham qayta qurilsin**.
+
+**Darhol ishlaydi**
+- **Xato ochilgan kodni bekor qilish.** Kod ochilgan kartada ikki tugma: «✖ Bekor qilish va mijozga aytish» va «✖ Bekor
+  qilish (o'zim yozaman)». Mijoz kartasi o'chadi, bitim «yo'qotildi»ga o'tadi, bu raqam qayta ishlatilmaydi. Kodga yuk yoki
+  to'lov yozilgan bo'lsa, bekor qilinmaydi.
+- **Kutilayotgan yuk.** Kod ochilganda manzildagi skladga «kutilayotgan yuk» yoziladi: kg va kub mijoz aytgani, narx yo'q.
+- **60 kun yuk kelmagan kod** haqida bir marta so'raladi: «Yopish» yoki «Tursin». O'zi yopmaydi.
+- **O'rinbosarning tugmalari ishlaydi.** AI mijozining «Prixod keldi» xabari o'rinbosarga borar, lekin «Bitim biriktirish»
+  unga ruxsat bermasdi. Endi beradi.
+
+**Qurildi, hozircha yopiq**
+- **AI kodni o'zi ochishi.** AI «Sizga GS kod ochaymi?» deb so'raydi, mijoz «Ha» desa kod o'zi ochiladi (bir kunda ko'pi
+  bilan 10 ta). «Huquqlar» da «Nazoratda — keyinroq ochiladi» bo'lib turadi. Avval bir nechta haqiqiy kod «So'rab» orqali
+  ketishi kerak, keyin ochiladi. Raqami yashirin yoki bazada bor mijozda baribir sizdan so'raydi.
+
+Sozlamalar: «Suhbatlar → AI sotuvchi → Sozlamalar» da «Mijozga kod ochish».
+
+## 2026-12-24 — AI o'qigan faylini mijozga yozadi (tuzatish)
+
+**Migratsiya yo'q.** `/api/version` bugungi vaqtni ko'rsatsin, **tg-listen ham qayta qurilsin** (xabarni o'sha yuboradi).
+
+- AI mijozning rasmi yoki faylidan o'qiganini «to'g'rimi?» deb yozishi kerak edi. Bu xabar yo'lda bekor bo'lardi va mijozga
+  yetmasdi. Endi ketadi.
+- AI aytgan narxdan keyin boradigan narx taklifi PDF'i ham xuddi shu sababdan bekor bo'lardi. U ham tuzatildi.
+- Ombor manzili o'zgargan bo'lsa, eski manzil avvalgidek yuborilmaydi.
+
+## 2026-12-24 — AI zaxira raqamga o'ta oladi; AI javobining versiyasi
+
+So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil».
+
+**Migratsiya 0166.** Deploydan keyin bazadagi son `ls src/modules/platform/db/migrations/*.sql | wc -l` bilan teng bo'lsin,
+`/api/version` bugungi vaqtni ko'rsatsin, **tg-listen ham qayta qurilsin**. O'zi hech narsani o'zgartirmaydi: tugmani siz
+bosasiz.
+
+- **«AI'ni zaxira raqamga o'tkazish» tugmasi** (Suhbatlar → AI sotuvchi → Sozlamalar → Zaxira raqam). Telegram AI raqamini bloklasa,
+  AI ikkinchi raqamda ishlay boshlaydi. Bosgandan keyin AI o'chiq turadi: yangi raqamni tasdiqlab, o'zingiz yoqasiz.
+- **Eski mijozlar yo'qolmaydi.** Eski raqam yutgan lid, bitim va mijozlar AI qo'lida qoladi. KPI va hisobotda ikkala raqam
+  bitta «AI» bo'lib sanaladi.
+- **Ko'chadi**: mijozning tili, «jim» belgisi va suhbat bo'yicha AI yozuvlari. **Ko'chmaydi**: eski yozishma. Yangi raqam
+  hech kimga birinchi yozmaydi.
+- **Eski mijozlarga xabar**: «Xabarlar» sahifasida «Faqat AI raqamiga yozganlar» belgisi qo'shildi. Yangi raqamni bot orqali
+  aytasiz.
+- **Versiya**: AI qoidasi, saboqlari, bilimi yoki huquqi o'zgarsa, yangi raqam oladi (v14). Javob yonida versiyasi turadi,
+  «AI ko'rsatkichlari» da «AI qachon o'zgargan → v14 dan beri» ni bosib, o'zgarish foyda berganini ko'rasiz.
+- **Yangi ko'rsatkichlar**: aytilgan narxlar, o'qilgan fayllar, xodimlarga berilgan ishlar va «Nazoratda» ishlagan amallar.
+  Dushanba xabarida ham chiqadi.
+
+Eslatma: zaxiraga bo'sh hisob tanlang. Oldin sotuvchi ishlatgan hisob bo'lsa, uning eski yuklari ham AI'niki bo'lib
+sanaladi.
 
 ## 2026-12-23 — AI sotuvchi bilmagan savolini kerakli xodimdan so'raydi (3a)
 

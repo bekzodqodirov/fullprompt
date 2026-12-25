@@ -1286,6 +1286,7 @@ const RAW_READS: Pins = {
 
 const DRIZZLE_READS: Pins = {
   'wms/agent/holding.ts::ownLineStands': { is: ['turn'], why: 'the draft a complaint or a hand-over points at: did its line go, is it on its way, or did a person take it back (stage 3a P5)' },
+  'wms/agent/concession.ts::pressedStillStands': { is: ['turn'], why: 'a pressed percent: can any part of its reply still reach the customer (stage 6)' },
   'wms/agent/after-sent.ts::handleAfterSent': { is: ['row', 'turn'], why: 'the sent row; the turn’s parts' },
   'wms/agent/decide.ts::chatMoved': { is: ['message'], why: 'any waiting row of the chat' },
   'wms/agent/drafts.ts::withdrawMovedReplies': { is: ['message'], why: 'every waiting row of the moved chats' },
@@ -1297,6 +1298,8 @@ const DRIZZLE_READS: Pins = {
   'wms/agent/outbox-parts.ts::insertFileRow': { is: ['turn'], why: 'every row of the reply, locked in order: the PDF stands behind the last' },
   'wms/agent/outbox-parts.ts::outboxTurnsFor': { is: ['turn'], why: 'the turns of many drafts, every part' },
   'wms/agent/outbox-parts.ts::waitingPartBodies': { is: ['message'], why: 'what of one reply has not gone — each message of it, in the customer’s order' },
+  'wms/agent/code-alone.ts::answerToQuestion': { is: ['message'], why: 'the one message that asked the customer about his code: did it go, and when' },
+  'wms/agent/code-cancel.ts::stopClosing': { is: ['turn'], why: 'any message of the code’s turns that reached him, or may have' },
   'wms/agent/open-code.ts::closingState': { is: ['message'], why: 'which blocks of the message reached the customer — a resend writes only the rest' },
   'wms/agent/outbox-store.ts::agentRowById': { is: ['row'], why: 'the row in hand' },
   'wms/agent/outbox-store.ts::dueAgentRow': { is: ['message', 'message'], why: 'the pump steps one row at a time' },
@@ -1310,13 +1313,14 @@ const DRIZZLE_READS: Pins = {
 
 const HELPER_CALLS: Pins = {
   'wms/agent/calc-loop.ts::aiPricesOnChain': { is: ['turnPartSentSql', 'turnStatusSql'], why: 'a chain’s price reached the customer' },
-  'wms/agent/calc-loop.ts::priceDraftFromText': { is: ['cancelDraftRows'], why: 'retires a price turn whole' },
+  'wms/agent/calc-loop.ts::composeOwnerPriceDraft': { is: ['cancelDraftRows'], why: 'retires a price turn whole' },
   'wms/agent/calc-price.ts::submitReplyOf': { is: ['turnStatusSql'], why: 'the submit reply’s state' },
   'wms/agent/decide.ts::redraftNewest': { is: ['turnPartSentSql', 'turnStatusSql'], why: 'a reply part of which went is not redrafted' },
   'wms/agent/decide.ts::afterMachinePress': { is: ['cancelDraftRows'], why: 'after the head is taken back' },
   'wms/agent/decide.ts::decideDraft': { is: ['insertTurnRows'], why: 'the approval writes one row per part' },
   'wms/agent/holding.ts::queueHoldingLine': { is: ['insertTurnRows'], why: 'a holding line alone is a turn of one part, written through the one row writer' },
-  'wms/agent/open-code.ts::writeClosing': { is: ['insertTurnRows'], why: 'the message a tap wrote (code, address, bot) is one turn of blocks through the one row writer' },
+  'wms/agent/open-code.ts::writeSystemTurn': { is: ['insertTurnRows'], why: 'the message the code wrote (code, address, bot — or the line that takes a code back) is one turn of blocks through the one row writer' },
+  'wms/agent/code-cancel.ts::stopClosing': { is: ['cancelDraftRows'], why: 'a code taken back: what of its message has not gone never goes' },
   'wms/agent/jobs.ts::agentSweep': { is: ['partsNet'], why: 'the sweep’s net for a part left parked' },
   'wms/agent/morning.ts::morningFacts': { is: ['turnReachedSql', 'turnStatusSql'], why: 'what reached the customer overnight' },
   'wms/agent/outbox-parts.ts::turnReachedSql': { is: ['turnPartSentSql', 'turnStatusSql'], why: 'its own definition' },

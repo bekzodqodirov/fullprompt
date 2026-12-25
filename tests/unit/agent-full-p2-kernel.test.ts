@@ -154,7 +154,10 @@ describe('settings with a door of their own (K5) and their shapes', () => {
     const TOLIQ_3A_KEYS = ['agent_routing', 'agent_case_open_cap', 'agent_complaint_remind_minutes', 'agent_takeover_ask', 'agent_seller_price_days'];
     const TOLIQ_3B_KEYS = ['agent_guard_mode', 'agent_reviewer_tier', 'agent_reviewer_strong_tier', 'agent_review_daily_limit', 'agent_ready_texts', 'agent_stop_money', 'agent_road_ttl_days'];
     // DELIBERATE EDIT (stage 4 kernel): the told price's four rules, one box on the AI page.
+    const TOLIQ_6_KEYS = ['agent_discount_buttons'];
     const TOLIQ_4_KEYS = ['agent_quote_card', 'agent_quote_valid_days', 'agent_quote_pdf', 'agent_low_quote_keep_usd'];
+    // DELIBERATE EDIT (stage 5 kernel): the opened code's rules, one box on the AI page.
+    const TOLIQ_5_KEYS = ['agent_code_per_day', 'agent_code_watch_days', 'agent_code_watch_from', 'agent_code_idle_days', 'agent_expected_arrival'];
     expect(SETTING_DEFAULTS.agent_quote_card).toBe(true);
     expect(SETTING_DEFAULTS.agent_quote_valid_days).toBe(7);
     expect(SETTING_DEFAULTS.agent_quote_pdf).toBe('calc');
@@ -163,7 +166,7 @@ describe('settings with a door of their own (K5) and their shapes', () => {
     const TOLIQ_2A_KEYS = ['agent_read_files', 'agent_read_daily_limit', 'agent_read_heavy_daily_limit', 'agent_read_chat_daily_limit', 'agent_read_first_tier'];
     // DELIBERATE EDIT (stage 9 with 5's P5): whose an AI-won client is, the big customer's size, the seat's pay.
     const TOLIQ_9_KEYS = ['agent_won_ownership', 'agent_big_customer_m3_month', 'agent_seat_pay'];
-    expect(KEYS.sort()).toEqual([...P2_KEYS, ...TOLIQ_1A_KEYS, ...TOLIQ_1B_KEYS, ...TOLIQ_2A_KEYS, ...TOLIQ_3A_KEYS, ...TOLIQ_3B_KEYS, ...TOLIQ_4_KEYS, ...TOLIQ_9_KEYS].sort());
+    expect(KEYS.sort()).toEqual([...P2_KEYS, ...TOLIQ_1A_KEYS, ...TOLIQ_1B_KEYS, ...TOLIQ_2A_KEYS, ...TOLIQ_3A_KEYS, ...TOLIQ_3B_KEYS, ...TOLIQ_4_KEYS, ...TOLIQ_5_KEYS, ...TOLIQ_6_KEYS, ...TOLIQ_9_KEYS].sort());
     expect(SETTING_DEFAULTS.agent_won_ownership).toBe('seller');
     expect(SETTING_DEFAULTS.agent_big_customer_m3_month).toBe(0);
     expect(SETTING_DEFAULTS.agent_seat_pay).toBe('pay');
@@ -293,6 +296,7 @@ describe('ONE anchor clock (K2)', () => {
     ['a malformed VED mark', draft('reply', { calcAnswer: 'r1' }), DAY],
     ['a VED mark with no request', draft('reply', { calcAnswer: {} }), DAY],
     ['a reply naming a price request but not of kind price', draft('reply', { priceRequestId: 'r1' }), DAY],
+    ['a percent he pressed on a tariff price, with no request', draft('price', { concession: { id: 'c1' } }), 7 * DAY],
     ['a policy that is not an object', draft('reply', null), DAY],
     // Stage 1b P2: the relay of his answer to the AI's question keeps the week only when the customer was told so.
     ['the relay of an answer whose holding line went', draft('reply', { caseRelay: { caseId: 'c1', week: true } }), 7 * DAY],
@@ -338,7 +342,7 @@ describe('ONE anchor clock (K2)', () => {
     const text = anchorMaxAgeMsSqlText('d');
     expect(text).toContain(`THEN ${7 * DAY} ELSE ${DAY} END`);
     expect(text).toContain(`jsonb_typeof(d.policy -> 'calcAnswer' -> 'requestId') = 'string'`);
-    expect(text).toContain(`d.kind = 'price' AND jsonb_typeof(d.policy -> 'priceRequestId') = 'string'`);
+    expect(text).toContain(`d.kind = 'price' AND (jsonb_typeof(d.policy -> 'priceRequestId') = 'string'`);
     // The relay's week: a case named AND the week stored as the JSON boolean — a string «true» is no week (the grid).
     expect(text).toContain(`jsonb_typeof(d.policy -> 'caseRelay' -> 'caseId') = 'string'`);
     expect(text).toContain(`(d.policy -> 'caseRelay' -> 'week') = 'true'::jsonb`);
@@ -489,7 +493,14 @@ describe('«may the machine touch this card» — one predicate (K3)', () => {
     [{ kind: 'client' as const, sellerId: ME }, true],
     [{ kind: 'client' as const, sellerId: 'colleague' }, false],
   ])('%o → %s', (card, may) => {
-    expect(machineMayTouch(card, ME)).toBe(may);
+    expect(machineMayTouch(card, [ME])).toBe(may);
+  });
+
+  it('after a move the old number’s cards are still the machine’s, a colleague’s never', () => {
+    const hands = [ME, 'old-number'];
+    expect(machineMayTouch({ kind: 'lead', ownerId: 'old-number' }, hands)).toBe(true);
+    expect(machineMayTouch({ kind: 'deal', ownerId: ME, clientSellerId: 'old-number' }, hands)).toBe(true);
+    expect(machineMayTouch({ kind: 'client', sellerId: 'colleague' }, hands)).toBe(false);
   });
 });
 
