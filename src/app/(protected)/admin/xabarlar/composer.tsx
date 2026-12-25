@@ -97,8 +97,7 @@ export function BroadcastComposer({
               sectors: [],
               cargoKinds: [],
               locales: [],
-              codes: picked,
-              ...(audience.noManager ? { noManager: true } : {}),
+              codes: picked, ...(audience.noManager ? { noManager: true } : {}),
               ...(audience.wroteToAi ? { wroteToAi: true } : {}),
             };
       // The language the list was drawn by is the language of the button under a greeting.
