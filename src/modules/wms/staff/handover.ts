@@ -1,4 +1,4 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { writeAudit, type AuditContext } from '../../platform/audit/service';
 import { db, type Tx } from '../../platform/db/client';
 import { agentSignals, clients, receipts } from '../../platform/db/schema';
@@ -70,8 +70,8 @@ export function nextInRota(places: readonly RotaPlace[]): string | null {
 }
 
 /** The rota's ledger is the hand-overs themselves (`agent_signals`, topic `handover_seller`, `facts.to`). */
-async function rotaIn(tx: Tx, seatId: string): Promise<RotaPlace[]> {
-  const rows = (await designatedRows('handover_seller', tx)).filter((row) => row.userId !== seatId);
+async function rotaIn(tx: Tx, seatIds: readonly string[]): Promise<RotaPlace[]> {
+  const rows = (await designatedRows('handover_seller', tx)).filter((row) => !seatIds.includes(row.userId));
   if (rows.length === 0) return [];
   const done = (await tx.execute(sql`
     SELECT facts->>'to' AS to_id, count(*)::int AS n, extract(epoch FROM max(created_at))::float8 * 1000 AS last
@@ -108,21 +108,23 @@ export async function handOverOnReceipt(event: { payload: Record<string, unknown
   const receiptId = typeof event.payload.receiptId === 'string' ? event.payload.receiptId : null;
   if (!receiptId) return 'off';
   const counting = await seatCounting();
-  const seatId = counting.seatId;
-  if (counting.ownership !== 'handover' || seatId === null) return 'off';
+  if (counting.ownership !== 'handover' || counting.seatIds.length === 0) return 'off';
   if (!(await agentToliq1aReady())) return 'off';
   // The client as the prixod carries him NOW: an event is processed minutes later, and a corrected client is his.
   const [row] = await db
-    .select({ clientId: clients.id })
+    .select({ clientId: clients.id, seatId: clients.salesManagerId })
     .from(receipts)
     .innerJoin(clients, eq(clients.id, receipts.clientId))
-    .where(and(eq(receipts.id, receiptId), eq(receipts.status, 'confirmed'), eq(clients.salesManagerId, seatId)));
-  if (!row) return 'not_seats';
+    .where(and(eq(receipts.id, receiptId), eq(receipts.status, 'confirmed'), inArray(clients.salesManagerId, [...counting.seatIds])));
+  if (!row?.seatId) return 'not_seats';
+  // The number that won him, which after a move is not the one the AI speaks from: the hand-over is a
+  // compare-and-set on the card, so it must name the row the card names.
+  const seatId = row.seatId;
 
   const outcome = await db.transaction(async (tx): Promise<HandoverOutcome> => {
     // One hand-over at a time, or two prixods in one minute both go to the same «fewest».
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('agent_handover'))`);
-    const to = nextInRota(await rotaIn(tx, seatId));
+    const to = nextInRota(await rotaIn(tx, counting.seatIds));
     if (to === null) return 'nobody';
     const claim = await tx
       .insert(agentSignals)

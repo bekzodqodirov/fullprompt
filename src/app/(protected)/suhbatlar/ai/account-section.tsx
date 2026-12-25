@@ -5,11 +5,10 @@ import {
   RAMP_PER_DAY_MAX,
   readReserve,
   reserveCandidates,
-  SEVERAL_SEATS_READY,
   switchRefusals,
 } from '@/modules/wms/agent/accounts';
 import { ACCOUNT_STATE_KEYS, ACCOUNT_STEP_KEYS, RESERVE_NEED_KEYS } from './labels';
-import { AccountStateForm, ReserveCheckedButton, ReserveForm, ReserveRampForm } from './account-ui';
+import { AccountStateForm, ReserveCheckedButton, ReserveForm, ReserveRampForm, ReserveSwitchButton } from './account-ui';
 
 type T = Awaited<ReturnType<typeof getTranslations<'agentAi'>>>;
 
@@ -50,7 +49,7 @@ export async function AccountStateSection({
 export async function ReserveSection({ t, ready, now }: { t: T; ready: boolean; now: Date }) {
   if (!ready) return null;
   const [reserve, candidates] = await Promise.all([readReserve(now), reserveCandidates()]);
-  const refusals = switchRefusals(reserve, SEVERAL_SEATS_READY);
+  const refusals = switchRefusals(reserve);
   const options = candidates.map((c) => ({ id: c.id, label: `${c.name} · ${c.phone}` }));
   // A reserve that is no longer a candidate (signed out, box unticked) stays in its own list, or a save would drop it.
   if (reserve && !options.some((o) => o.id === reserve.userId)) {
@@ -83,14 +82,18 @@ export async function ReserveSection({ t, ready, now }: { t: T; ready: boolean; 
           <ReserveRampForm key={reserve.rampPerDay} perDay={reserve.rampPerDay} max={RAMP_PER_DAY_MAX} />
         </>
       )}
-      <div className="space-y-1" data-testid="agent-reserve-needs">
-        <p className="text-sm font-semibold">{t('reserve.needTitle')}</p>
-        <ul className="list-disc space-y-1 pl-5 text-sm text-ink-700">
-          {refusals.map((r) => (
-            <li key={r}>{t(RESERVE_NEED_KEYS[r] as 'reserve.need.no_reserve')}</li>
-          ))}
-        </ul>
-      </div>
+      {reserve && refusals.length === 0 ? (
+        <ReserveSwitchButton perDay={reserve.rampPerDay} />
+      ) : (
+        <div className="space-y-1" data-testid="agent-reserve-needs">
+          <p className="text-sm font-semibold">{t('reserve.needTitle')}</p>
+          <ul className="list-disc space-y-1 pl-5 text-sm text-ink-700">
+            {refusals.map((r) => (
+              <li key={r}>{t(RESERVE_NEED_KEYS[r] as 'reserve.need.no_reserve')}</li>
+            ))}
+          </ul>
+        </div>
+      )}
     </section>
   );
 }

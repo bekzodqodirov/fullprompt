@@ -250,9 +250,9 @@ async function StaffList({
   // The AI's seat (his 31 c): what its cargo means for the pay is ONE rule, seat-mode.ts.
   const counting = await safe(seatCounting(), null, 'seat');
   const seatOf = (id: string) =>
-    !counting || counting.seatId !== id
+    !counting || !counting.seatIds.includes(id)
       ? null
-      : seatLeftOutOf(counting)
+      : seatLeftOutOf(counting).length > 0
         ? ('company' as const)
         : kpiPayableTo(counting, id)
           ? ('paid' as const)

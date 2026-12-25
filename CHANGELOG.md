@@ -9,6 +9,30 @@
 - AI aytgan narxdan keyin boradigan narx taklifi PDF'i ham xuddi shu sababdan bekor bo'lardi. U ham tuzatildi.
 - Ombor manzili o'zgargan bo'lsa, eski manzil avvalgidek yuborilmaydi.
 
+## 2026-12-24 — AI zaxira raqamga o'ta oladi; AI javobining versiyasi
+
+So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil».
+
+**Migratsiya 0166.** Deploydan keyin bazadagi son `ls src/modules/platform/db/migrations/*.sql | wc -l` bilan teng bo'lsin,
+`/api/version` bugungi vaqtni ko'rsatsin, **tg-listen ham qayta qurilsin**. O'zi hech narsani o'zgartirmaydi: tugmani siz
+bosasiz.
+
+- **«AI'ni zaxira raqamga o'tkazish» tugmasi** (Suhbatlar → AI sotuvchi → Sozlamalar → Zaxira raqam). Telegram AI raqamini bloklasa,
+  AI ikkinchi raqamda ishlay boshlaydi. Bosgandan keyin AI o'chiq turadi: yangi raqamni tasdiqlab, o'zingiz yoqasiz.
+- **Eski mijozlar yo'qolmaydi.** Eski raqam yutgan lid, bitim va mijozlar AI qo'lida qoladi. KPI va hisobotda ikkala raqam
+  bitta «AI» bo'lib sanaladi.
+- **Ko'chadi**: mijozning tili, «jim» belgisi va suhbat bo'yicha AI yozuvlari. **Ko'chmaydi**: eski yozishma. Yangi raqam
+  hech kimga birinchi yozmaydi.
+- **Eski mijozlarga xabar**: «Xabarlar» sahifasida «Faqat AI raqamiga yozganlar» belgisi qo'shildi. Yangi raqamni bot orqali
+  aytasiz.
+- **Versiya**: AI qoidasi, saboqlari, bilimi yoki huquqi o'zgarsa, yangi raqam oladi (v14). Javob yonida versiyasi turadi,
+  «AI ko'rsatkichlari» da «AI qachon o'zgargan → v14 dan beri» ni bosib, o'zgarish foyda berganini ko'rasiz.
+- **Yangi ko'rsatkichlar**: aytilgan narxlar, o'qilgan fayllar, xodimlarga berilgan ishlar va «Nazoratda» ishlagan amallar.
+  Dushanba xabarida ham chiqadi.
+
+Eslatma: zaxiraga bo'sh hisob tanlang. Oldin sotuvchi ishlatgan hisob bo'lsa, uning eski yuklari ham AI'niki bo'lib
+sanaladi.
+
 ## 2026-12-23 — AI sotuvchi bilmagan savolini kerakli xodimdan so'raydi (3a)
 
 So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil»; 8 ta savolga javobingiz: «Sen aytgandek

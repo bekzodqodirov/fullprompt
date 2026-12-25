@@ -102,7 +102,7 @@ export async function myMonth(actor: {
 
   let kpi: MyMonth['kpi'] = null;
   // The company's own seat carries no KPI (seat-mode.ts): the panel says what /hodimlar says.
-  const cargoLine = (await seatLeftOut()) === userId ? undefined : cargo[0];
+  const cargoLine = (await seatLeftOut()).includes(userId) ? undefined : cargo[0];
   if (cargoLine) {
     // The paid part is the heavy read (every covering price of every client
     // behind the cargo): budgeted, because /profile is the logout door and a

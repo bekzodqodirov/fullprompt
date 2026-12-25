@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { randomUUID } from 'node:crypto';
 import { and, eq, gte, inArray, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -10,7 +11,7 @@ vi.mock('@/modules/platform/jobs/boss', async (original) => ({
 
 import { db, pgClient } from '@/modules/platform/db/client';
 import { agentConfig, notifications, settings, tgAccounts, users } from '@/modules/platform/db/schema';
-import { AGENT_SEAT_KEY, agentSeatUserId } from '@/modules/platform/settings/agent-seat';
+import { AGENT_SEAT_KEY, agentSeatUserId, machineHands, seatUserIds } from '@/modules/platform/settings/agent-seat';
 import { accountPanel, setAccountState } from '@/modules/wms/agent/account-state';
 import {
   markReserveChecked,
@@ -21,6 +22,8 @@ import {
   switchToReserve,
 } from '@/modules/wms/agent/accounts';
 import { __forgetAgentAccountsReady, __pretendAgentAccountsBehind } from '@/modules/wms/agent/config';
+import { machineMayTouch } from '@/modules/wms/agent/machine-owner';
+import { purgeAgentChat } from '@/modules/wms/agent/purge';
 import { sendsToday } from '@/modules/wms/agent/today';
 import { accountRestricted, announceSessionDeadToOthers } from '@/modules/wms/crm/account-alarm';
 import { clearAccountPause } from '@/modules/wms/crm/account-guard';
@@ -84,8 +87,36 @@ const messagesTo = (ids: string[], type: 'AgentAccountState' | 'TgAccountPaused'
     .from(notifications)
     .where(and(inArray(notifications.userId, ids), eq(notifications.type, type), gte(notifications.createdAt, new Date(STAMP))));
 
+const seatIs = (id: string) =>
+  db.insert(settings).values({ key: AGENT_SEAT_KEY, value: id }).onConflictDoUpdate({ target: settings.key, set: { value: id } });
+
+const moved = async () => {
+  await seatIs(main);
+  await setReserve(boss, reserve, ctx());
+  await switchToReserve(boss, ctx());
+};
+
+const notesOf = async (who: string, peer: bigint) => ({
+  chat: [
+    ...(await db.execute<Row>(
+      sql`SELECT locale, muted_at IS NOT NULL AS muted, mute_reason FROM agent_conversations WHERE manager_user_id = ${who}::uuid AND peer_id = ${String(peer)}::bigint`,
+    )),
+  ][0],
+  record: [
+    ...(await db.execute<Row>(
+      sql`SELECT goal, next_step FROM agent_conversation_record WHERE manager_user_id = ${who}::uuid AND peer_id = ${String(peer)}::bigint`,
+    )),
+  ][0],
+});
+
 const rowOf = async (id: string) =>
   [...(await db.execute<Row>(sql`SELECT * FROM agent_accounts WHERE manager_user_id = ${id}::uuid`))][0];
+
+const dropChats = async () => {
+  for (const table of ['agent_conversation_record', 'agent_conversations', 'tg_messages']) {
+    for (const id of [main, reserve]) await db.execute(sql`DELETE FROM ${sql.identifier(table)} WHERE manager_user_id = ${id}::uuid`);
+  }
+};
 
 beforeAll(async () => {
   [keptConfig] = (await db.select().from(agentConfig).where(eq(agentConfig.id, 1))) as [typeof agentConfig.$inferSelect];
@@ -102,6 +133,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await db.execute(sql`DELETE FROM agent_accounts`);
+  await dropChats();
   await db.execute(sql`DELETE FROM agent_designations`);
   await db.execute(sql`INSERT INTO agent_designations (topic, user_id, created_by) VALUES ('seat_phone', ${holder}::uuid, ${boss.id}::uuid), ('supervisor', ${boss.id}::uuid, ${boss.id}::uuid)`);
   await db.execute(sql`DELETE FROM tg_account_guard WHERE account_id = ${mainAccount}::uuid`);
@@ -113,6 +145,7 @@ beforeEach(async () => {
 
 afterAll(async () => {
   try {
+    await dropChats();
     await db.execute(sql`DELETE FROM agent_accounts`);
     await db.execute(sql`DELETE FROM agent_designations`);
     for (const [table, rows] of [['agent_accounts', keptAccounts], ['agent_designations', keptPeople]] as const) {
@@ -222,18 +255,34 @@ describe('the reserve', () => {
     expect(await readReserve()).toBeNull();
   });
 
-  it('cannot be moved to today, and nothing is touched by the try', async () => {
+  it('a missing condition refuses the move, and nothing is touched by the try', async () => {
+    await expect(switchToReserve(boss, ctx())).rejects.toMatchObject({ code: 'no_reserve' });
     await setReserve(boss, reserve, ctx());
-    await expect(switchToReserve(boss, ctx())).rejects.toMatchObject({ code: 'conversations_not_ready' });
+    await expect(switchToReserve({ id: main, roles: [] }, ctx())).rejects.toMatchObject({ code: 'forbidden' });
+    const mine = eq(tgAccounts.managerUserId, reserve);
+    for (const [broken, code] of [
+      [{ workAccount: false }, 'reserve_not_work'],
+      [{ tgUsername: null }, 'reserve_no_handle'],
+      [{ lastSeenAt: new Date(Date.now() - 86_400_000) }, 'reserve_quiet'],
+      [{ status: 'signed_out' as const }, 'reserve_signed_out'],
+    ] as const) {
+      const [was] = await db.select().from(tgAccounts).where(mine);
+      await db.update(tgAccounts).set(broken).where(mine);
+      try {
+        await expect(switchToReserve(boss, ctx())).rejects.toMatchObject({ code });
+      } finally {
+        await db.update(tgAccounts).set({ workAccount: was!.workAccount, tgUsername: was!.tgUsername, lastSeenAt: was!.lastSeenAt, status: was!.status }).where(mine);
+      }
+    }
     expect((await rowOf(reserve))!.ramp_started_at).toBeNull();
     expect((await db.select().from(agentConfig))[0]!.ownerUserId).toBe(main);
   });
 
-  it('once open: the AI stands off, the seat follows, and the new number starts slowly', async () => {
+  it('the AI stands off, the seat follows, and the new number starts slowly', async () => {
     await db.insert(settings).values({ key: AGENT_SEAT_KEY, value: main });
     await db.update(agentConfig).set({ mode: 'shadow', sessionExclusiveAt: new Date(), sessionExclusiveBy: main }).where(eq(agentConfig.id, 1));
     await setReserve(boss, reserve, ctx());
-    await switchToReserve(boss, ctx(), true);
+    await switchToReserve(boss, ctx());
     const [config] = await db.select().from(agentConfig).where(eq(agentConfig.id, 1));
     expect(config).toMatchObject({ mode: 'off', ownerUserId: reserve, sessionExclusiveAt: null });
     expect(await agentSeatUserId()).toBe(reserve);
@@ -252,5 +301,95 @@ describe('the reserve', () => {
     expect(await readReserve()).toBeNull();
     await setReserve(boss, null, ctx());
     expect((await rowOf(reserve))!.ramp_started_at, 'clearing the reserve keeps the ramp').not.toBeNull();
+  });
+});
+
+/**
+ * After the move the old number is still the AI's in every question «whose is this»: its customers were won by the
+ * machine, and a new SIM is not a new employee.
+ */
+describe('what the old number won', () => {
+  const PEER = 771_000_000_000n + BigInt(STAMP % 1_000_000_000);
+  const note = async (who: string, peer: bigint, over: { locale?: string; muted?: string; goal?: string }) => {
+    await db.execute(sql`
+      INSERT INTO agent_conversations (manager_user_id, peer_id, locale, muted_at, mute_reason)
+      VALUES (${who}::uuid, ${String(peer)}::bigint, ${over.locale ?? null}, ${over.muted ? new Date().toISOString() : null}::timestamptz, ${over.muted ?? null})`);
+    if (over.goal) {
+      await db.execute(sql`
+        INSERT INTO agent_conversation_record (manager_user_id, peer_id, goal, next_step)
+        VALUES (${who}::uuid, ${String(peer)}::bigint, ${over.goal}, 'ertaga yozadi')`);
+    }
+  };
+
+  it('stays the machine’s: its leads, deals and clients are in the new number’s hands, a colleague’s are not', async () => {
+    await moved();
+    expect(await seatUserIds()).toEqual([reserve, main]);
+    const hands = await machineHands(reserve);
+    expect([...hands].sort()).toEqual([main, reserve].sort());
+    expect(machineMayTouch({ kind: 'lead', ownerId: main }, hands)).toBe(true);
+    expect(machineMayTouch({ kind: 'deal', ownerId: main, clientSellerId: reserve }, hands)).toBe(true);
+    expect(machineMayTouch({ kind: 'client', sellerId: holder }, hands)).toBe(false);
+    // An AI that answers from a person's own account has that person's hands and nobody else's.
+    expect(await machineHands(holder)).toEqual([holder]);
+  });
+
+  it('a second move keeps the first number too, and going back to a number names it once', async () => {
+    await moved();
+    await setReserve(boss, main, ctx());
+    expect((await rowOf(main))!.retired_at, 'waiting as the reserve, its customers are still the machine’s').not.toBeNull();
+    expect([...(await seatUserIds())].sort()).toEqual([main, reserve].sort());
+    await switchToReserve(boss, ctx());
+    expect(await seatUserIds()).toEqual([main, reserve]);
+    expect((await rowOf(main))!.role).toBe('main');
+  });
+
+  it('a seller’s own account the AI answered from is not retired: he keeps his customers', async () => {
+    await note(main, PEER, { locale: 'ru', goal: 'stul' });
+    await setReserve(boss, reserve, ctx());
+    await switchToReserve(boss, ctx());
+    expect((await db.select().from(agentConfig))[0]!.ownerUserId).toBe(reserve);
+    expect(await rowOf(main)).toBeUndefined();
+    expect(await seatUserIds()).not.toContain(main);
+    expect(await notesOf(reserve, PEER)).toEqual({ chat: undefined, record: undefined });
+  });
+
+  it('a move that died after its first step: the old number still owns its customers', async () => {
+    await seatIs(main);
+    await db.execute(sql`INSERT INTO agent_accounts (manager_user_id, role, retired_at) VALUES (${main}::uuid, 'main', now())`);
+    expect(await seatUserIds()).toEqual([main]);
+    await seatIs(reserve);
+    expect(await seatUserIds()).toEqual([reserve, main]);
+  });
+
+  it('the notes go with it, and never over what the new number already knows', async () => {
+    await note(main, PEER, { locale: 'ru', goal: 'stul, 5 kub' });
+    await note(main, PEER + 1n, { muted: 'mijoz so‘radi' });
+    await note(main, PEER + 2n, { locale: 'ru', goal: 'eski' });
+    await note(reserve, PEER + 2n, { locale: 'en', goal: 'yangi' });
+    await moved();
+    expect(await notesOf(reserve, PEER)).toEqual({
+      chat: { locale: 'ru', muted: false, mute_reason: null },
+      record: { goal: 'stul, 5 kub', next_step: 'ertaga yozadi' },
+    });
+    expect((await notesOf(reserve, PEER + 1n)).chat).toEqual({ locale: null, muted: true, mute_reason: 'mijoz so‘radi' });
+    expect(await notesOf(reserve, PEER + 2n)).toEqual({
+      chat: { locale: 'en', muted: false, mute_reason: null },
+      record: { goal: 'yangi', next_step: 'ertaga yozadi' },
+    });
+    expect((await notesOf(main, PEER)).record, 'the old number keeps its own').toBeDefined();
+  });
+
+  it('«🚫 Shaxsiy» on the old chat takes the carried copy too — unless he has written to the new number since', async () => {
+    await note(main, PEER, { locale: 'ru', goal: 'stul' });
+    await note(main, PEER + 1n, { locale: 'ru', goal: 'stol' });
+    await moved();
+    await db.execute(sql`
+      INSERT INTO tg_messages (id, manager_user_id, peer_id, tg_message_id, direction, body, sent_at, lead_id, client_id)
+      SELECT ${randomUUID()}::uuid, ${reserve}::uuid, ${String(PEER + 1n)}::bigint, 1, 'in', 'salom', now(), NULL, id FROM clients LIMIT 1`);
+    await db.execute(sql`UPDATE agent_conversation_record SET rev = 1 WHERE manager_user_id = ${reserve}::uuid AND peer_id = ${String(PEER + 1n)}::bigint`);
+    await purgeAgentChat(main, PEER);
+    await purgeAgentChat(main, PEER + 1n);
+    expect(await notesOf(reserve, PEER)).toEqual({ chat: undefined, record: undefined });
+    expect((await notesOf(reserve, PEER + 1n)).record).toMatchObject({ goal: 'stol' });
   });
 });

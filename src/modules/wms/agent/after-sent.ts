@@ -3,7 +3,7 @@ import { v5 as uuidv5 } from 'uuid';
 import { db } from '../../platform/db/client';
 import { agentDrafts, agentOutbox } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
-import { seatAndHolder } from '../../platform/settings/agent-seat';
+import { machineHands, seatAndHolder } from '../../platform/settings/agent-seat';
 import { moveLeadByMachine, type MachineMoveResult } from '../crm/service';
 import { CalcError } from '../calc/service';
 import { recordOffer } from '../calc/workspace';
@@ -238,10 +238,11 @@ async function offerOne(o: OutboxRow, d: DraftRow, m: CalcPriceMark): Promise<Of
   if (!same) return offerSkipped(OFFER_WORDS.moved);
   const card = await requestCard(m.requestId);
   if (!card) return offerSkipped(OFFER_REFUSAL_WORDS.not_found!);
+  const hands = await machineHands(o.managerUserId);
   const mayTouch =
     card.entityType === 'lead'
-      ? machineMayTouch({ kind: 'lead', ownerId: card.leadOwner }, o.managerUserId)
-      : machineMayTouch({ kind: 'deal', ownerId: card.dealOwner, clientSellerId: card.seller }, o.managerUserId);
+      ? machineMayTouch({ kind: 'lead', ownerId: card.leadOwner }, hands)
+      : machineMayTouch({ kind: 'deal', ownerId: card.dealOwner, clientSellerId: card.seller }, hands);
   if (!mayTouch) return offerSkipped(OFFER_WORDS.foreign);
   let offerId: string;
   try {

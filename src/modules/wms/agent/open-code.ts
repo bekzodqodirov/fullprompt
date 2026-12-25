@@ -4,6 +4,7 @@ import { writeAudit, type AuditContext } from '../../platform/audit/service';
 import { db, type Db, type Tx } from '../../platform/db/client';
 import { agentActs, agentConversations, agentDrafts, agentOutbox, clients, kbFacts, leadStages, leads, tgMessages } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
+import { machineHands } from '../../platform/settings/agent-seat';
 import type { ActChat, ActCheck, ActChoice, ActExecutor, ActRun } from './acts';
 import { openCase } from './cases';
 import { closingLocaleOf, closingParts, duplicatesTail, idTail, type AddressFact } from './closing';
@@ -99,7 +100,7 @@ async function mayOpen(chat: ActChat, args: OpenCodeArgs, handle: Db | Tx): Prom
   if (!lead) return { ok: false, refusal: 'no_lead' };
   if (lead.clientId) return { ok: false, refusal: 'has_client' };
   if (lead.kind !== 'open') return { ok: false, refusal: 'lead_closed' };
-  if (!machineMayTouch({ kind: 'lead', ownerId: lead.ownerId }, chat.managerUserId)) return { ok: false, refusal: 'not_ours' };
+  if (!machineMayTouch({ kind: 'lead', ownerId: lead.ownerId }, await machineHands(chat.managerUserId, handle))) return { ok: false, refusal: 'not_ours' };
   const { aboutClientsOf } = await import('../crm/lead-about');
   if ((await aboutClientsOf([chat.leadId])).has(chat.leadId)) return { ok: false, refusal: 'lead_about_client' };
   if (args.factId !== null && !(await liveFact(args.factId, handle))) return { ok: false, refusal: 'fact_gone' };

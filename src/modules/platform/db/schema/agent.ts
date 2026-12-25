@@ -10,6 +10,7 @@ import {
   numeric,
   pgTable,
   primaryKey,
+  serial,
   smallint,
   text,
   timestamp,
@@ -1326,4 +1327,20 @@ export const agentWeeklyReports = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [check('agent_weekly_reports_monday', sql`extract(isodow FROM ${t.week}) = 1`)],
+);
+
+/**
+ * What the AI knew when it wrote (0166, stage 9 P4): one row per distinct set of what shapes a reply. `parts` is a
+ * digest per part (agent/versions.ts `VERSION_PARTS`); the only writer is `versionFor`, and a draft names the row in
+ * its `policy.version`.
+ */
+export const agentVersions = pgTable(
+  'agent_versions',
+  {
+    id: serial('id').primaryKey(),
+    digest: text('digest').notNull(),
+    parts: jsonb('parts').notNull(),
+    firstSeenAt: timestamp('first_seen_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique('agent_versions_digest_unique').on(t.digest)],
 );

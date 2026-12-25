@@ -4276,9 +4276,7 @@ real notes.
 migration 0161 `agent_accounts`, `when` …140 — ledger must reach 162; plan `docs/ai-toliq/qurish/STAGE-7-9.md` §A, «P3, P4 as
 built»).** One table, no row inserted (no row = today's behaviour). `agent/account-state.ts` = the state (a pause or a dead
 session, refined by a person's word that stands only for the pause it was given in), its steps, who is told;
-`agent/accounts.ts` = the reserve, WATCHED only; `agent/account-ramp.ts` = a number's own fourteen days. **The move is
-CLOSED: `SEVERAL_SEATS_READY = false`** — stage 1c left it closed; whoever carries the chats over flips it once `readdress` / `machineMayTouch` know several seats, with a
-test over an old chat and a new one; no caller in `src` may pass the argument that opens it. P1 / P2 (the bot channel) wait
+`agent/accounts.ts` = the reserve, WATCHED only; `agent/account-ramp.ts` = a number's own fourteen days. The move itself opened on 2026-12-24 (#2041-#2045). P1 / P2 (the bot channel) wait
 for 3b.
 
 **Round — To'liq AI sotuvchi, stage 3b «Huquqlar» + the checker, FIRST PART (2026-12-23; DECISIONS #1997-#2001; migration
@@ -4337,7 +4335,15 @@ imports into the agent's run stay late (`agent-import-circle.test.ts`). TRAP: a 
 what the run's own reply does to the sentence beside it. DEPLOY: tg-listen rebuilt; he fills «Kim javob beradi», sends the test
 cards, then flips the switch.
 
-**Latest migration: 0165** (`agent_inbox`, `when` …144; ledger must reach **166**). Before
+**Round — To'liq AI sotuvchi: the move to the reserve number + stage 9 P4 (2026-12-24; DECISIONS #2041-#2049; migration 0166
+`agent_versions`, `when` …145 — ledger must reach 167).** The AI is a SET of numbers: `seatUserIds()`
+(`platform/settings/agent-seat.ts`, current first, `retired_at` decides). A new reader of «is this the AI's» asks the set
+(`machineHands`, `seatCounting().seatIds`); only what SPEAKS stays on the current number. `switchToReserve` retires first,
+carries language / mute / record, never the identity, and leaves the AI off. A new company-wide input of the prompt joins
+`VERSION_PARTS` (`agent/versions.ts`) or a change in it is invisible on the page. DEPLOY: tg-listen rebuilt.
+
+**Latest migration: 0166** (`agent_versions`, `when` …145; ledger must reach **167**). Before
+it: 0165 (`agent_inbox`, `when` …144). Before
 it: 0164 (`agent_quotes`, `when` …143). Before
 it: 0163 (`agent_measure`, `when` …142). Before
 it: 0162 (`agent_guard`, `when` …141). Before
@@ -4507,7 +4513,7 @@ subscribed, app published, permanent token (`expires_at: 0`) in the server
 are `docs/ADS.md` §3 and DECISIONS #659.
 
 **Deploy note, still true for the next one:** migrations must reach the journal
-length — **166** since 0165 (165 since 0164, 164 since 0163, 163 since 0162, 162 since 0161, 161 since 0160, 160 since 0159, 159 since 0158, 158 since 0157, 157 since 0156, 156 since 0155, 155 since 0154, 154 since 0153, 153 since 0152, 152 since 0151, 151 since 0150, 150 since 0149, 149 since 0148, 148 since 0147, 147 since 0146, 146 since 0145, 145 since 0144, 144 since 0143, 143 since 0142, 142 since 0141, 141 since 0140, 140 since 0139, 139 since 0138, 138 since 0137, 137 since 0136, 136 since 0135, 135 since 0134, 134 since 0133, 133 since 0132, 132 since 0131, 131 since 0130, 130 since 0129, 129 since 0128, 128 since 0127, 127 since 0126, 126 since 0125, 125 since 0124, 124 since 0123, 123 since 0122, 122 since 0121, 121 since 0120, 117 since 0116). His server CONFIRMED **113** («deploy qildim
+length — **167** since 0166 (166 since 0165, 165 since 0164, 164 since 0163, 163 since 0162, 162 since 0161, 161 since 0160, 160 since 0159, 159 since 0158, 158 since 0157, 157 since 0156, 156 since 0155, 155 since 0154, 154 since 0153, 153 since 0152, 152 since 0151, 151 since 0150, 150 since 0149, 149 since 0148, 148 since 0147, 147 since 0146, 146 since 0145, 145 since 0144, 144 since 0143, 143 since 0142, 142 since 0141, 141 since 0140, 140 since 0139, 139 since 0138, 138 since 0137, 137 since 0136, 136 since 0135, 135 since 0134, 134 since 0133, 133 since 0132, 132 since 0131, 131 since 0130, 130 since 0129, 129 since 0128, 128 since 0127, 127 since 0126, 126 since 0125, 125 since 0124, 124 since 0123, 123 since 0122, 122 since 0121, 121 since 0120, 117 since 0116). His server CONFIRMED **113** («deploy qildim
 113 chiqdi», 2026-09-28, after PR #98 — the truck card and «Pul»), then took
 0113-0119 on 2026-09-29 («Ishladi yahwi hammasi» — working, count not quoted),
 and PRs #103-#105 on 2026-09-30 («deploy qildim ishladi»; `/api/version` read
@@ -4545,7 +4551,7 @@ recreated, build 2026-12-22 17:52 UTC), so EVERYTHING through #1916 is LIVE. A s
 compose exec -T backup …`, NEVER `run` (#1917: the entrypoint is a loop, `run` hangs and leaves a second nightly backup).
 **Then he CONFIRMED 158** (2026-12-23, build 09:05 UTC), so everything through #1961 is LIVE. The trip «Lenta» (0158)
 and stage 1b of the AI seller (0159) must read **160** together, and `/api/version` today; with stage 2a (0160) **161**. Stage 7 P3 + P4 (0161) reads **162**. Stage 3b's first part (0162) reads **163**. With the
-AI's measurement (0163) **164**. Stage 4 (0164) reads **165**. Stage 3a (0165) reads **166**.
+AI's measurement (0163) **164**. Stage 4 (0164) reads **165**. Stage 3a (0165) reads **166**. The move to the reserve number (0166) reads **167**.
 Never carry this number over from a previous session: read it
 (`ls src/modules/platform/db/migrations/*.sql | wc -l`) before writing the
 owner a step list, because the count is the only check that separates «the

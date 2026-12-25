@@ -34,6 +34,7 @@ import { isAgentSource } from './agent-source';
 import { machineStageVerdict } from './forward-stage';
 import { machineMayTouch } from '../agent/machine-owner';
 import { getSetting } from '../../platform/settings/service';
+import { machineHands } from '../../platform/settings/agent-seat';
 import type { AddressCardOutcome } from '../client-card/address-card';
 
 /**
@@ -1021,6 +1022,7 @@ export async function moveLeadByMachine(
   const stages = await db
     .select({ id: leadStages.id, sortOrder: leadStages.sortOrder, kind: leadStages.kind, active: leadStages.active })
     .from(leadStages);
+  const hands = await machineHands(opts.holderId);
   const out = await db.transaction(async (tx) => {
     const [lead] = await tx
       .select({ id: leads.id, name: leads.name, ownerId: leads.ownerId, stageId: leads.stageId, nextActionAt: leads.nextActionAt })
@@ -1032,7 +1034,7 @@ export async function moveLeadByMachine(
       stages,
       currentStageId: lead.stageId,
       wantedId: String(wanted),
-      mayTouch: machineMayTouch({ kind: 'lead', ownerId: lead.ownerId }, opts.holderId),
+      mayTouch: machineMayTouch({ kind: 'lead', ownerId: lead.ownerId }, hands),
     });
     if (!verdict.move) return { result: { moved: false, reason: verdict.reason } as MachineMoveResult, lead: null };
     const stage = stages.find((row) => row.id === verdict.stageId)!;

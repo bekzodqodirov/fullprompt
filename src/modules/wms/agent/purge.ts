@@ -1,5 +1,6 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
+import { seatUserIds } from '../../platform/settings/agent-seat';
 import {
   agentActionUses,
   agentActs,
@@ -207,6 +208,8 @@ export async function purgeAgentChat(managerUserId: string, peerId: bigint): Pro
   const toliqReady = await agentToliq1aReady();
   // 0159's three chat-keyed tables, the same way and for the same reason.
   const engineReady = await agentEngineReady();
+  const seats = engineReady ? await seatUserIds() : [];
+  const otherSeats = seats.includes(managerUserId) ? seats.filter((id) => id !== managerUserId) : [];
   // Stage 3a's one chat-keyed table.
   const inboxReady = await agentInboxReady();
   const quotesReady = await agentQuotesReady();
@@ -300,6 +303,15 @@ export async function purgeAgentChat(managerUserId: string, peerId: bigint): Pro
       await tx
         .delete(agentConversationRecord)
         .where(and(eq(agentConversationRecord.managerUserId, managerUserId), eq(agentConversationRecord.peerId, peerId)));
+    }
+    if (otherSeats.length > 0) {
+      // A move to the reserve number carried this chat's note along (`carryNotes`, agent/accounts.ts). The copy goes
+      // too, unless the customer has since written to that number: then it is that chat's own.
+      const copyOf = sql`manager_user_id IN (${sql.join(otherSeats.map((id) => sql`${id}::uuid`), sql`, `)}) AND peer_id = ${String(peerId)}::bigint`;
+      const silent = (table: string) =>
+        sql`NOT EXISTS (SELECT 1 FROM tg_messages m WHERE m.manager_user_id = ${sql.identifier(table)}.manager_user_id AND m.peer_id = ${String(peerId)}::bigint)`;
+      await tx.execute(sql`DELETE FROM agent_conversation_record WHERE ${copyOf} AND (rev = 0 OR ${silent('agent_conversation_record')})`);
+      await tx.execute(sql`DELETE FROM agent_conversations WHERE ${copyOf} AND ${silent('agent_conversations')}`);
     }
     if (quotesReady) {
       await tx.delete(agentQuotes).where(and(eq(agentQuotes.managerUserId, managerUserId), eq(agentQuotes.peerId, peerId)));

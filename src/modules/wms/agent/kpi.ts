@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
 import { withoutJit } from '../../platform/db/no-jit';
 import { logger } from '../../platform/logger';
-import { agentSeatUserId } from '../../platform/settings/agent-seat';
+import { agentSeatUserId, machineHands, seatUserIds } from '../../platform/settings/agent-seat';
 import { addDays, tashkentDay, tashkentDayStart } from '../../platform/time/tashkent';
 import { firstContactBySeller } from '../crm/analytics';
 import { compareQuote, worthAlerting } from '../deals/deviation';
@@ -10,7 +10,8 @@ import { paidCargo } from '../finance/paid-cartons';
 import type { CompanyMoneySight } from '../finance/scope';
 import { aiSpend } from '../reports/ai-spend';
 import { stampedCargo, type StampedCargo } from '../staff/cargo';
-import { agentAutoReady, agentEngineReady, agentToliq1aReady, readAgentConfig } from './config';
+import { agentAutoReady, agentEngineReady, agentQuotesReady, agentToliq1aReady, readAgentConfig } from './config';
+import { actionUses, among, at, filesRead, handedWork, toldPrices, type ActionUse, type FilesRead, type HandedWork, type Span, type ToldPrices } from './kpi-figures';
 
 /**
  * The AI as an employee (stage 9 P1): what it did, what came of it, what was wrong and what it cost — over one period.
@@ -19,6 +20,7 @@ import { agentAutoReady, agentEngineReady, agentToliq1aReady, readAgentConfig } 
  * (`config.ownerUserId`, the `manager_user_id` of every chat, draft and case); the CARGO and the leads are the SEAT's
  * (`agent_seat_user_id`), because that is whose name a prixod is stamped with. A figure about cargo is read by the
  * reader a seller's own row is read by (`stampedCargo`), so the AI and a person can never be counted by two rules.
+ * After a move to the reserve number both are SETS: every number the AI has worked on is one employee here.
  *
  * Every share and every median says how many it was made of, and is not a number at all under `MIN_N`: a week of nine
  * replies has no percent. A block that could not be read is `null` — said on the page, never a zero.
@@ -241,22 +243,23 @@ export interface AgentKpi {
   results: Results | null;
   beside: BesidePeople | null;
   quality: Quality | null;
+  /**
+   * What the later stages gave it (kpi-figures.ts). A key is absent where this server does not keep it yet — and in
+   * every weekly report stored before the figure existed.
+   */
+  told?: ToldPrices | null;
+  files?: FilesRead | null;
+  handed?: HandedWork | null;
+  uses?: ActionUse[] | null;
   /** The KEY is absent without the company's money sight — not a null, not a masked figure. */
   cost?: Cost | null;
 }
 
-interface Span {
-  from: Date;
-  to: Date;
-}
-
-const at = (moment: Date) => sql`${moment.toISOString()}::timestamptz`;
-
 /** The first day the machine's queue put anything into a customer's chat. */
-async function firstSpokeOn(holderId: string): Promise<string | null> {
+async function firstSpokeOn(holders: readonly string[]): Promise<string | null> {
   const [row] = await db.execute<{ ms: number | null }>(sql`
     SELECT (extract(epoch FROM min(sent_at)) * 1000)::float8 AS ms
-      FROM agent_outbox WHERE manager_user_id = ${holderId}::uuid AND status = 'sent'`);
+      FROM agent_outbox WHERE manager_user_id IN ${among(holders)} AND status = 'sent'`);
   return row?.ms == null ? null : tashkentDay(new Date(Number(row.ms)));
 }
 
@@ -266,18 +269,18 @@ async function firstSpokeOn(holderId: string): Promise<string | null> {
  * because the customer first wrote in the morning. Telegram's own message numbers order the chat: its clock is in whole
  * seconds, so by time the echo of a reply can stand before the reply itself.
  */
-async function chatDays(holderId: string, span: Span): Promise<ChatDay[]> {
+async function chatDays(holders: readonly string[], span: Span): Promise<ChatDay[]> {
   const [autoReady, engineReady] = await Promise.all([agentAutoReady(), agentEngineReady()]);
   const machine = autoReady
     ? sql`bool_and(EXISTS (SELECT 1 FROM agent_auto_verdicts v WHERE v.draft_id = o.draft_id AND v.state = 'pressed'))`
     : sql`false`;
   const asked = engineReady
     ? sql`OR EXISTS (SELECT 1 FROM agent_cases c
-             WHERE c.manager_user_id = ${holderId}::uuid AND c.peer_id = d.peer_id AND c.asked_at >= d.since AND c.asked_at < d.until)`
+             WHERE c.manager_user_id = d.manager_user_id AND c.peer_id = d.peer_id AND c.asked_at >= d.since AND c.asked_at < d.until)`
     : sql``;
   const rows = await db.execute<{ inbound: number; sent: number; person: boolean; machine: boolean; wait_sec: number | null }>(sql`
     WITH d AS (
-      SELECT o.peer_id,
+      SELECT o.manager_user_id, o.peer_id,
              (o.sent_at AT TIME ZONE 'Asia/Tashkent')::date::timestamp AT TIME ZONE 'Asia/Tashkent' AS since,
              ((o.sent_at AT TIME ZONE 'Asia/Tashkent')::date + 1)::timestamp AT TIME ZONE 'Asia/Tashkent' AS until,
              count(*)::int AS sent,
@@ -285,22 +288,22 @@ async function chatDays(holderId: string, span: Span): Promise<ChatDay[]> {
              min(o.sent_at) AS first_at,
              min(o.tg_message_id) AS first_tg
         FROM agent_outbox o
-       WHERE o.manager_user_id = ${holderId}::uuid AND o.status = 'sent'
+       WHERE o.manager_user_id IN ${among(holders)} AND o.status = 'sent'
          AND o.sent_at >= ${at(span.from)} AND o.sent_at < ${at(span.to)}
-       GROUP BY 1, 2, 3
+       GROUP BY 1, 2, 3, 4
     )
     SELECT d.sent, d.machine, said.inbound,
            (said.person ${asked}) AS person,
            (SELECT extract(epoch FROM greatest(interval '0', d.first_at - min(q.sent_at)))::float8
               FROM tg_messages q
-             WHERE q.manager_user_id = ${holderId}::uuid AND q.peer_id = d.peer_id AND q.direction = 'in'
+             WHERE q.manager_user_id = d.manager_user_id AND q.peer_id = d.peer_id AND q.direction = 'in'
                AND q.tg_message_id < d.first_tg
                AND q.tg_message_id > greatest(
                  coalesce((SELECT max(p.tg_message_id) FROM tg_messages p
-                            WHERE p.manager_user_id = ${holderId}::uuid AND p.peer_id = d.peer_id AND p.direction = 'out'
+                            WHERE p.manager_user_id = d.manager_user_id AND p.peer_id = d.peer_id AND p.direction = 'out'
                               AND p.tg_message_id < d.first_tg), 0),
                  coalesce((SELECT max(p.tg_message_id) FROM agent_outbox p
-                            WHERE p.manager_user_id = ${holderId}::uuid AND p.peer_id = d.peer_id
+                            WHERE p.manager_user_id = d.manager_user_id AND p.peer_id = d.peer_id
                               AND p.tg_message_id < d.first_tg), 0))) AS wait_sec
       FROM d
       CROSS JOIN LATERAL (
@@ -313,7 +316,7 @@ async function chatDays(holderId: string, span: Span): Promise<ChatDay[]> {
                  AND NOT EXISTS (SELECT 1 FROM tg_message_flags pf
                                   WHERE pf.message_id = m.id AND (pf.deleted_at IS NOT NULL OR pf.auto_sent))), false) AS person
           FROM tg_messages m
-         WHERE m.manager_user_id = ${holderId}::uuid AND m.peer_id = d.peer_id
+         WHERE m.manager_user_id = d.manager_user_id AND m.peer_id = d.peer_id
            AND m.sent_at >= d.since AND m.sent_at < d.until
       ) said`);
   return [...rows].map((row) => ({
@@ -325,12 +328,12 @@ async function chatDays(holderId: string, span: Span): Promise<ChatDay[]> {
   }));
 }
 
-async function askedPeople(holderId: string, span: Span): Promise<AskedPeople | null> {
+async function askedPeople(holders: readonly string[], span: Span): Promise<AskedPeople | null> {
   if (!(await agentEngineReady())) return null;
   const rows = await db.execute<{ minutes: number | null }>(sql`
     SELECT (extract(epoch FROM answered_at - asked_at) / 60)::float8 AS minutes
       FROM agent_cases
-     WHERE manager_user_id = ${holderId}::uuid AND asked_at >= ${at(span.from)} AND asked_at < ${at(span.to)}`);
+     WHERE manager_user_id IN ${among(holders)} AND asked_at >= ${at(span.from)} AND asked_at < ${at(span.to)}`);
   return askedPeopleOf([...rows].map((row) => (row.minutes === null ? null : Number(row.minutes))));
 }
 
@@ -339,16 +342,20 @@ async function askedPeople(holderId: string, span: Span): Promise<AskedPeople | 
  * that REACHED the customer named; the prixod is the customer's first one after the lead; paid is the paid rule's own
  * answer (`paidCargo`) about every carton of it.
  */
-async function funnel(seatId: string, holderId: string, span: Span): Promise<Funnel[]> {
+async function funnel(seats: readonly string[], holders: readonly string[], span: Span): Promise<Funnel[]> {
+  // The ledger of told prices, where the server has it: a price a person approved in his own words is told too.
+  const ledger = (await agentQuotesReady())
+    ? sql`EXISTS (SELECT 1 FROM agent_quotes q WHERE q.entity_type = 'lead' AND q.entity_id = l.id AND q.manager_user_id IN ${among(holders)})`
+    : sql`false`;
   const rows = [
     ...(await db.execute<{ sized: boolean; quoted: boolean; code: boolean; receipt_id: string | null }>(sql`
       SELECT (l.quoted_volume_m3 IS NOT NULL AND l.quoted_weight_kg IS NOT NULL)
                OR EXISTS (SELECT 1 FROM calc_requests cr
                            WHERE cr.entity_type = 'lead' AND cr.entity_id = l.id
                              AND cr.volume_m3 IS NOT NULL AND cr.weight_kg IS NOT NULL) AS sized,
-             l.quoted_amount IS NOT NULL
+             l.quoted_amount IS NOT NULL OR ${ledger}
                OR EXISTS (SELECT 1 FROM agent_drafts d
-                           WHERE d.lead_id = l.id AND d.manager_user_id = ${holderId}::uuid
+                           WHERE d.lead_id = l.id AND d.manager_user_id IN ${among(holders)}
                              AND jsonb_typeof(d.policy->'memory'->'estimates') = 'array'
                              AND d.policy->'memory'->'estimates' <> '[]'::jsonb
                              AND EXISTS (SELECT 1 FROM agent_outbox o WHERE o.draft_id = d.id AND o.status = 'sent')) AS quoted,
@@ -360,7 +367,7 @@ async function funnel(seatId: string, holderId: string, span: Span): Promise<Fun
            WHERE r.client_id = l.client_id AND r.status = 'confirmed' AND r.received_at >= l.created_at
            ORDER BY r.received_at, r.id LIMIT 1
         ) first ON true
-       WHERE l.owner_id = ${seatId}::uuid AND l.created_at >= ${at(span.from)} AND l.created_at < ${at(span.to)}`)),
+       WHERE l.owner_id IN ${among(seats)} AND l.created_at >= ${at(span.from)} AND l.created_at < ${at(span.to)}`)),
   ];
   const receiptIds = [...new Set(rows.flatMap((row) => (row.receipt_id ? [row.receipt_id] : [])))];
   const paid = new Map<string, boolean>();
@@ -381,31 +388,38 @@ async function funnel(seatId: string, holderId: string, span: Span): Promise<Fun
   );
 }
 
-const figureOf = (row: StampedCargo | undefined): CargoFigure => ({ receipts: row?.receipts ?? 0, kg: row?.kg ?? 0, m3: row?.m3 ?? 0 });
+const figureOf = (row: StampedCargo): CargoFigure => ({ receipts: row.receipts, kg: row.kg, m3: row.m3 });
 
-async function resultsAndPeople(seatId: string, span: Span): Promise<{ results: Results; beside: BesidePeople }> {
+/** Several numbers' cargo as one employee's; the reader's own rounding (kg 2, m³ 3) kept over the sum. */
+export function cargoOf(rows: readonly StampedCargo[], ids: readonly string[]): CargoFigure {
+  const own = rows.filter((row) => row.sellerId !== null && ids.includes(row.sellerId));
+  const sum = (of: (row: StampedCargo) => number, scale: number) => Math.round(own.reduce((total, row) => total + of(row), 0) * scale) / scale;
+  return { receipts: sum((row) => row.receipts, 1), kg: sum((row) => row.kg, 100), m3: sum((row) => row.m3, 1000) };
+}
+
+async function resultsAndPeople(seats: readonly string[], span: Span): Promise<{ results: Results; beside: BesidePeople }> {
   const [ltl, ftl, contacts] = await Promise.all([
     stampedCargo(db, span, { kind: 'all' }, 'ltl'),
-    stampedCargo(db, span, { kind: 'own', userId: seatId }, 'ftl'),
-    firstContactBySeller(span),
+    stampedCargo(db, span, { kind: 'all' }, 'ftl'),
+    firstContactBySeller(span, {}, new Date(), seats),
   ]);
   const contactOf = (one: { medianMinutes: number | null; measured: number } | undefined): Measured =>
     measured(one?.measured ?? 0, () => one!.medianMinutes ?? 0);
-  const own = figureOf(ltl.find((row) => row.sellerId === seatId));
-  const firstContactMinutes = contactOf(contacts.get(seatId));
+  const own = cargoOf(ltl, seats);
+  const firstContactMinutes = contactOf(contacts.get(seats[0]!));
   return {
-    results: { ltl: own, ftl: figureOf(ftl[0]), firstContactMinutes },
+    results: { ltl: own, ftl: cargoOf(ftl, seats), firstContactMinutes },
     beside: besidePeopleOf(
       { cargo: own, contact: firstContactMinutes },
       {
-        cargo: ltl.filter((row) => row.sellerId !== seatId).map(figureOf),
-        contact: [...contacts].flatMap(([id, one]) => (id === null || id === seatId ? [] : [contactOf(one)])),
+        cargo: ltl.filter((row) => row.sellerId === null || !seats.includes(row.sellerId)).map(figureOf),
+        contact: [...contacts].flatMap(([id, one]) => (id === null || seats.includes(id) ? [] : [contactOf(one)])),
       },
     ),
   };
 }
 
-async function quality(holderId: string, seatId: string | null, span: Span, from: string, to: string): Promise<Quality> {
+async function quality(holders: readonly string[], seats: readonly string[], span: Span, from: string, to: string): Promise<Quality> {
   const samples = (await agentToliq1aReady())
     ? await db.execute<{ good: number; bad: number; unmarked: number }>(sql`
         SELECT (count(*) FILTER (WHERE s.mark = 'good'))::int AS good,
@@ -413,13 +427,13 @@ async function quality(holderId: string, seatId: string | null, span: Span, from
                (count(*) FILTER (WHERE s.mark IS NULL AND v.feedback IS DISTINCT FROM 'bad'))::int AS unmarked
           FROM agent_samples s
           LEFT JOIN agent_auto_verdicts v ON v.draft_id = s.draft_id
-         WHERE s.manager_user_id = ${holderId}::uuid AND s.day BETWEEN ${from}::date AND ${to}::date`)
+         WHERE s.manager_user_id IN ${among(holders)} AND s.day BETWEEN ${from}::date AND ${to}::date`)
     : [];
   const [calcs] = await db.execute<{ n: number; returned: number }>(sql`
     SELECT count(*)::int AS n, (count(*) FILTER (WHERE cr.completed_via = 'returned'))::int AS returned
       FROM agent_calc_links l JOIN calc_requests cr ON cr.id = l.request_id
-     WHERE l.manager_user_id = ${holderId}::uuid AND cr.requested_at >= ${at(span.from)} AND cr.requested_at < ${at(span.to)}`);
-  const deviations = seatId ? await deviationsOf(seatId, span) : { compared: 0, bigger: 0 };
+     WHERE l.manager_user_id IN ${among(holders)} AND cr.requested_at >= ${at(span.from)} AND cr.requested_at < ${at(span.to)}`);
+  const deviations = seats.length > 0 ? await deviationsOf(seats, span) : { compared: 0, bigger: 0 };
   const row = [...samples][0];
   return qualityOf({
     good: Number(row?.good ?? 0),
@@ -432,14 +446,14 @@ async function quality(holderId: string, seatId: string | null, span: Span, from
 }
 
 /** The seat's deals whose cargo came in the period, held against their quote by the deal card's own rule. */
-async function deviationsOf(seatId: string, span: Span): Promise<{ compared: number; bigger: number }> {
+async function deviationsOf(seats: readonly string[], span: Span): Promise<{ compared: number; bigger: number }> {
   const { dealRealitiesFor, deviationThreshold } = await import('../deals/service');
   const deals = [
     ...(await db.execute<{ id: string; m3: string | null; kg: string | null }>(sql`
       SELECT d.id::text AS id, d.quoted_volume_m3 AS m3, d.quoted_weight_kg AS kg
         FROM deals d
        WHERE EXISTS (SELECT 1 FROM receipts r
-                      WHERE r.deal_id = d.id AND r.sales_manager_id = ${seatId}::uuid AND r.status = 'confirmed'
+                      WHERE r.deal_id = d.id AND r.sales_manager_id IN ${among(seats)} AND r.status = 'confirmed'
                         AND r.received_at >= ${at(span.from)} AND r.received_at < ${at(span.to)})`)),
   ];
   const [threshold, realities] = await Promise.all([deviationThreshold(), dealRealitiesFor(deals.map((deal) => deal.id))]);
@@ -453,13 +467,13 @@ async function deviationsOf(seatId: string, span: Span): Promise<{ compared: num
   return { compared: judged.length, bigger: judged.filter(Boolean).length };
 }
 
-async function cost(seatId: string | null, span: Span, conversations: number): Promise<Cost | null> {
+async function cost(seats: readonly string[], span: Span, conversations: number): Promise<Cost | null> {
   const [spend, [won]] = await Promise.all([
     aiSpend(span.from, span.to),
-    seatId
+    seats.length > 0
       ? db.execute<{ n: number }>(sql`
           SELECT count(*)::int AS n FROM leads l JOIN lead_stages s ON s.id = l.stage_id
-           WHERE l.owner_id = ${seatId}::uuid AND s.kind = 'won' AND l.closed_at >= ${at(span.from)} AND l.closed_at < ${at(span.to)}`)
+           WHERE l.owner_id IN ${among(seats)} AND s.kind = 'won' AND l.closed_at >= ${at(span.from)} AND l.closed_at < ${at(span.to)}`)
       : Promise.resolve([{ n: 0 }]),
   ]);
   if (spend.unread.includes('agent')) return null;
@@ -479,7 +493,9 @@ async function soft<T>(what: string, read: () => Promise<T>): Promise<T | null> 
 async function readKpi(period: { dan: string; gacha: string }, withMoney: boolean): Promise<AgentKpi> {
   const [config, seatId] = await Promise.all([readAgentConfig(), agentSeatUserId()]);
   const holderId = config?.ownerUserId ?? null;
-  const since = holderId ? await firstSpokeOn(holderId) : null;
+  // An employee who changed numbers is still one: the retired seats' chats, leads and cargo are counted with this one's.
+  const [holders, seats] = await Promise.all([holderId ? machineHands(holderId) : [], seatId ? seatUserIds() : []]);
+  const since = holders.length > 0 ? await firstSpokeOn(holders) : null;
   const empty: AgentKpi = {
     from: period.dan,
     to: period.gacha,
@@ -497,12 +513,16 @@ async function readKpi(period: { dan: string; gacha: string }, withMoney: boolea
   const from = since && since > period.dan ? since : period.dan;
   if (!holderId || !since || from > period.gacha) return empty;
   const span: Span = { from: tashkentDayStart(from), to: tashkentDayStart(addDays(period.gacha, 1)) };
-  const [days, asked, steps, cargo, quals] = await Promise.all([
-    soft('chats', () => chatDays(holderId, span)),
-    soft('cases', () => askedPeople(holderId, span)),
-    seatId ? soft('funnel', () => funnel(seatId, holderId, span)) : null,
-    seatId ? soft('cargo', () => resultsAndPeople(seatId, span)) : null,
-    soft('quality', () => quality(holderId, seatId, span, from, period.gacha)),
+  const [days, asked, steps, cargo, quals, told, files, handed, uses] = await Promise.all([
+    soft('chats', () => chatDays(holders, span)),
+    soft('cases', () => askedPeople(holders, span)),
+    seatId ? soft('funnel', () => funnel(seats, holders, span)) : null,
+    seatId ? soft('cargo', () => resultsAndPeople(seats, span)) : null,
+    soft('quality', () => quality(holders, seats, span, from, period.gacha)),
+    soft('told', () => toldPrices(holders, span)),
+    soft('files', () => filesRead(holders, span)),
+    soft('handed', () => handedWork(holders, span)),
+    soft('uses', () => actionUses(holders, span)),
   ]);
   const conversations = days && conversationsOf(days);
   return {
@@ -515,7 +535,11 @@ async function readKpi(period: { dan: string; gacha: string }, withMoney: boolea
     results: cargo?.results ?? null,
     beside: cargo?.beside ?? null,
     quality: quals,
-    ...(withMoney ? { cost: conversations ? await soft('cost', () => cost(seatId, span, conversations.n)) : null } : {}),
+    told,
+    files,
+    handed,
+    uses,
+    ...(withMoney ? { cost: conversations ? await soft('cost', () => cost(seats, span, conversations.n)) : null } : {}),
   };
 }
 

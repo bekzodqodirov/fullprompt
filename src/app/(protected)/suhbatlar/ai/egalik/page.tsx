@@ -36,9 +36,12 @@ export default async function AgentOwnershipPage() {
   ]);
   const seatName = counting.seatId ? ((await personNames([counting.seatId])).get(counting.seatId) ?? '—') : null;
   let owedUsd: number | null = null;
-  if (counting.seatId && companyMoneySight(actor)) {
+  if (counting.seatIds.length > 0 && companyMoneySight(actor)) {
     try {
-      owedUsd = (await kpiPayable(db, counting.seatId, tashkentDay())).payableUsd;
+      // A number the AI moved away from is still owed what it earned: one sum over all of them.
+      let sum = 0;
+      for (const id of counting.seatIds) sum += (await kpiPayable(db, id, tashkentDay())).payableUsd;
+      owedUsd = sum;
     } catch (err) {
       // The choice must stay reachable on a morning the KPI cannot be read; the line is simply not drawn.
       logger.error({ err }, '[agent] seat payable could not be read');

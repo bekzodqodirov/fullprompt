@@ -373,6 +373,24 @@ Bu raundda migratsiya bor: **0136** — deploydan keyin son **137** bo‘ladi
 5. Sinov: CRM’da bitta lidni mavjud mijoz kodiga «Yutildi» qiling — «bu kodda lid
    bor» demasligi va yangi bitim ochishi kerak.
 
+## AI zaxira raqamga o‘tadi (2026-12-24, 0166) — tekshiruv tartibi
+
+Migratsiya **0166**. **tg-listen albatta qayta qurilsin.**
+
+1. Yuqoridagi 1-4-qadamlar (zaxira, `git pull`, qurish, sanash), keyin:
+   `docker compose --profile telegram --profile https up -d --build`
+2. Bazadagi son repodagi migratsiyalar soniga teng bo‘lsin:
+   `ls src/modules/platform/db/migrations/*.sql | wc -l` va
+   `docker compose exec -T postgres psql -U gsr -d gsr -tAc 'select count(*) from drizzle.__drizzle_migrations'`.
+3. «Suhbatlar → AI sotuvchi → AI ko‘rsatkichlari»: birinchi AI javobidan keyin «AI qachon o‘zgargan» qatori chiqadi.
+4. Zaxira SIM hali yo‘q bo‘lsa, boshqa ish yo‘q. Bor bo‘lsa: uni alohida foydalanuvchi ostida ulang va «Zaxira raqam» da
+   tanlang. **Tugmani sinash uchun bosmang**: u AI ni chindan ham ko‘chiradi.
+
+**Raqam bloklanganda:** «AI’ni zaxira raqamga o‘tkazish» → yangi raqamni tasdiqlang → AI ni yoqing → «Xabarlar» → «Faqat AI
+raqamiga yozganlar» ga yangi raqamni yozib yuboring.
+
+**Eski versiyaga qaytish:** ko‘chishdan keyin qaytilsa, eski versiya eski raqam yutgan mijozlarni AI’niki deb bilmaydi.
+
 ## AI sotuvchi hamkasblardan so‘raydi (2026-12-23, 0165) — tekshiruv tartibi
 
 Migratsiya **0165**. **tg-listen albatta qayta qurilsin.** Bot ham yangilanadi (`aq:` tugmalari, `/aiquti`).

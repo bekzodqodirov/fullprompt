@@ -5544,7 +5544,8 @@
     "pickAll": "全选",
     "pickNone": "取消选择",
     "listCapped": "还有 {n} 位客户未显示——也已选中",
-    "noManager": "没有销售的客户"
+    "noManager": "没有销售的客户",
+    "wroteToAi": "仅限给 AI 号码写过消息的客户"
   },
   "ws": {
     "frequent": "常用",
@@ -7551,16 +7552,18 @@
       "neverChecked": "手机和 SIM 卡尚未检查。",
       "checkedToday": "手机和 SIM 卡今天检查过。",
       "checkedAgo": "手机和 SIM 卡在 {days} 天前检查过。",
-      "needTitle": "暂时不能把 AI 切换到备用号码：",
+      "needTitle": "把 AI 切换到备用号码还需要：",
       "need": {
-        "conversations_not_ready": "系统还不能区分两个号码上的聊天，下一阶段才会开放。",
         "no_reserve": "尚未选择备用号码。",
         "signed_out": "备用号码已退出 Telegram，请重新连接。",
         "quiet": "备用号码已有一段时间没有响应。",
         "paused": "备用号码被 Telegram 限制。",
         "not_work": "备用号码未标记为工作号码。",
         "no_handle": "备用号码没有 @username，或尚未验证。"
-      }
+      },
+      "switch": "把 AI 切换到备用号码",
+      "switchHint": "切换后 AI 处于关闭状态：请在上方确认新号码，然后开启 AI。",
+      "switchConfirm": "要切换到备用号码吗？旧聊天不会转移。新号码不会主动给任何人发消息：客户会从机器人、网站和销售那里得知。前 14 天每天最多 {perDay} 条回复。切换后 AI 是关闭的，需要您自己开启。"
     },
     "huquqTitle": "权限",
     "huquqSubtitle": "AI 自己做什么、什么要先问您",
@@ -7697,7 +7700,42 @@
       "perConversation": "每次对话",
       "won": "赢得的线索",
       "wonOver": "${usd} ÷ {n}",
-      "unpriced": "{n} 次请求价格未知，未计入总额。"
+      "unpriced": "{n} 次请求价格未知，未计入总额。",
+      "none": "此期间没有。",
+      "versions": "AI 何时变更",
+      "versionsHint": "规则、纠正、知识或权限变更时，AI 会得到新编号。点击可查看从那天起的结果。",
+      "versionSince": "自 v{n} 起",
+      "versionChanged": "变更：{what}",
+      "versionPart": {
+        "rules": "基本规则",
+        "lessons": "纠正",
+        "facts": "知识",
+        "rights": "权限",
+        "models": "AI 模型"
+      },
+      "told": "报出的价格",
+      "toldKind": {
+        "table": "卡车价格",
+        "avia": "空运价格",
+        "calc": "报关核算的价格",
+        "owner": "人员给出的价格"
+      },
+      "toldCorrected": "后来更贵并已更正",
+      "files": "客户发来的文件",
+      "filesRead": "已读取",
+      "filesUnread": "无法读取（由人查看）",
+      "filesWrong": "标记为“读错”",
+      "readbacks": "反问“对吗？”",
+      "readbacksOf": "{n} 次：确认 {yes}，更正 {no}",
+      "handed": "交给员工的工作",
+      "codes": "请求开通客户代码",
+      "codesOf": "{n} 次，已开通 {opened}",
+      "handedOf": "{n} 项，已完成 {done}",
+      "complaints": "投诉",
+      "uses": "权限使用情况",
+      "usesHint": "权限页面上处于“受监督”状态的操作。",
+      "usesOf": "{n} 次，其中 {person} 次经人批准",
+      "mistakes": "错误：{n}"
     },
     "olchovLimit": "每天最多检查多少条回复（0–{max}）",
     "solishtirTitle": "旧规则与检查器对比",

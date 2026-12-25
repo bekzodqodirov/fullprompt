@@ -1,10 +1,11 @@
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../db/client';
 import { attachments, broadcastRecipients, broadcasts } from '../db/schema';
 import { writeAudit, type AuditContext } from '../audit/service';
 import { withoutLabelCount } from '../text/label-count';
 import { sellerlessChatSql } from '../clients/sellerless';
+import { seatUserIds } from '../settings/agent-seat';
 
 /**
  * The office's message to its clients, sent through the bot (the owner's
@@ -48,6 +49,11 @@ export const audienceSchema = z.object({
    * J13). Optional, so an audience stored before it reads as «not asked».
    */
   noManager: z.boolean().optional(),
+  /**
+   * «Faqat AI raqamiga yozganlar» (stage 7, the move to a reserve number): the customers who know the AI's number are
+   * the ones who have to hear it changed. Every number the AI has had counts. Optional, like the tick above.
+   */
+  wroteToAi: z.boolean().optional(),
 });
 export type Audience = z.infer<typeof audienceSchema>;
 
@@ -56,6 +62,20 @@ export interface AudienceChat {
   clientId: string;
   clientCode: string;
   clientName: string;
+}
+
+/**
+ * Somebody behind this chat wrote to a number the AI answers from. A person carries one Telegram id everywhere, so the
+ * bot's private chat and his chat with the AI match by it; the card is the second way in, for a customer who talks to
+ * the bot from another phone. Two EXISTS and not one with an OR: each has its own index.
+ */
+function wroteToSeatSql(seats: readonly string[]): SQL {
+  if (seats.length === 0) return sql`false`;
+  const ids = sql.join(seats.map((id) => sql`${id}::uuid`), sql`, `);
+  return sql`(EXISTS (SELECT 1 FROM tg_messages m
+                       WHERE m.manager_user_id IN (${ids}) AND m.peer_id = ctl.telegram_chat_id AND m.direction = 'in')
+           OR EXISTS (SELECT 1 FROM tg_messages m
+                       WHERE m.manager_user_id IN (${ids}) AND m.client_id = c.id AND m.direction = 'in'))`;
 }
 
 /**
@@ -89,6 +109,7 @@ export async function audienceChats(audience: Audience): Promise<AudienceChat[]>
   // Per CHAT, never «this row's code has no seller» (J13): a chat holding a seller's code stays that seller's
   // customer, whichever of its codes the DISTINCT ON below would have kept.
   if (audience.noManager) where.push(sellerlessChatSql(sql`ctl.telegram_chat_id`));
+  if (audience.wroteToAi) where.push(wroteToSeatSql(await seatUserIds()));
   if (audience.query) {
     const needle = (text: string) => `%${text.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
     const like = needle(audience.query);

@@ -63,7 +63,7 @@ async function standingsFor(w: { from: Date; to: Date }): Promise<Standing[]> {
   const cargo = await stampedCargo(db, { from: w.from, to: w.to }, { kind: 'all' }, KPI_LOAD);
   const leftOut = await seatLeftOut();
   return rankStandings(
-    cargo.filter((c) => c.sellerId !== leftOut).map((c) => ({
+    cargo.filter((c) => !leftOut.includes(c.sellerId)).map((c) => ({
       userId: c.sellerId,
       name: c.sellerName ?? '—',
       m3: c.m3,
@@ -81,7 +81,7 @@ async function ftlFor(w: { from: Date; to: Date }): Promise<FtlLine[]> {
   const cargo = await stampedCargo(db, { from: w.from, to: w.to }, { kind: 'all' }, 'ftl');
   const leftOut = await seatLeftOut();
   return cargo
-    .filter((c) => c.sellerId !== leftOut && (c.m3 > 0 || c.kg > 0))
+    .filter((c) => !leftOut.includes(c.sellerId) && (c.m3 > 0 || c.kg > 0))
     .map((c) => ({ userId: c.sellerId, name: c.sellerName ?? '—', m3: c.m3, kg: c.kg, receipts: c.receipts }))
     .sort((a, b) => b.m3 - a.m3 || b.kg - a.kg || a.name.localeCompare(b.name));
 }
@@ -92,9 +92,16 @@ async function ftlFor(w: { from: Date; to: Date }): Promise<FtlLine[]> {
  */
 async function companySeatFor(w: { from: Date; to: Date }): Promise<SeatLine | null> {
   const leftOut = await seatLeftOut();
-  if (!leftOut) return null;
-  const [mine] = await stampedCargo(db, { from: w.from, to: w.to }, { kind: 'own', userId: leftOut }, 'all');
-  return mine && mine.receipts > 0 ? { m3: mine.m3, kg: mine.kg, receipts: mine.receipts } : null;
+  const line: SeatLine = { m3: 0, kg: 0, receipts: 0 };
+  // One line for every number the AI has had: the group is told what the AI brought, not which SIM it spoke from.
+  for (const userId of leftOut) {
+    const [mine] = await stampedCargo(db, { from: w.from, to: w.to }, { kind: 'own', userId }, 'all');
+    if (!mine) continue;
+    line.m3 += mine.m3;
+    line.kg += mine.kg;
+    line.receipts += mine.receipts;
+  }
+  return line.receipts > 0 ? line : null;
 }
 
 /** The weeks the group SAW, newest first — what streaks and records are read from. */
@@ -168,7 +175,7 @@ export async function ratingViewFor(w: RatingWindow, opts: { withHistory: boolea
       m3: unstamped.reduce((t, u) => t + u.m3, 0),
       receipts: unstamped.reduce((t, u) => t + u.receipts, 0),
     },
-    idleSellers: sellers.filter((id) => id !== leftOut && !brought.has(id)).length,
+    idleSellers: sellers.filter((id) => !leftOut.includes(id) && !brought.has(id)).length,
     ftl,
     seat,
   };
