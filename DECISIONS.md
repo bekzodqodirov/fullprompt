@@ -12203,3 +12203,13 @@ said with ⚠) and a number. The weekly message says the unread ones aloud.
 2049. **Stated, not built.** A reserve that belonged to a person before counts that person's older cargo as the machine's from
 the AI's first word on: name an empty account. A version set that returns keeps its old number, so its period starts at its
 FIRST day. No rollback button. No real Telegram account has made this move yet.
+
+2061. **Only a block that QUOTES a knowledge-base fact can lose one: the read-back of a customer's file and the offer's
+PDF never left.** (Numbered past the open stage PRs, which hold #2041-#2060.) The send step's `fact_gone` asked «does this
+row's `block_ref` name a live fact» of every row that carries a reference. It was written for the warehouse address
+(1c, `{factId, md5}`); the «O‘qiganim» read-back (2a, `{readback}`) and the offer's PDF (stage 4, `{offerId,
+attachmentId}`) keep other references in the same column, so both were cancelled as «ombor manzili o‘zgardi» and the
+customer got neither. The question is asked of a reference that holds a `factId` now. An address whose fact was edited,
+retired or deleted is still stopped. Pinned in `agent-parts.integration.test.ts` through the outbox's own writers
+(`insertTurnRows`, `insertFileRow`), both red without the fix. Every older test wrote the row and none asked the send
+step's facts about it: a new kind of reference needs a test that reaches `sendFactsFor`.
