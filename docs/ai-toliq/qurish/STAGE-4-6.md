@@ -269,6 +269,19 @@ writer), `code-press.ts` (`aq:kt kw kr ky kn`), `code-cancel.ts`, `code-arrival.
 
 # PART 6 — «Savdolashadi, pulni eslatadi»
 
+> **P1, P2, P4, P5 as built (2026-12-24; migration 0170 `agent_money`; DECISIONS #2078-#2086).** This block overrides §6.3-§6.9.
+> - **Files.** `agent/concession.ts` (the ask, one row per deal), `concession-press.ts` (the card's buttons),
+>   `money-asks.ts`, `money-card.ts`, `money-words.ts` (held sentences),
+>   `concession-lines.ts` (the deal and pricing pages), `finance/payment-claims.ts` (the accountant's queue, on /finance/reestr).
+> - **Three requests, one door:** `concede`, `payment_claim`, `debt_request` each open a case through `performAct('ask_owner', …)`,
+>   recognised by the question constant, so `agent_routing = 'pair'` works too. `own_balance` is a read tool.
+> - **Rights:** `tell_balance` ships on «So'rab»; `give_discount` is LOCKED there (his «chegirma bermasin AI men beraman», 2026-12-25). The model sees the four
+>   tools only while 0170 is there; without them the head and the tool list are byte for byte the old ones.
+> - **The machine gives nothing alone**, not even out of the markup: every «concede» is a card and a person presses. §6.3's
+>   concession out of the markup is NOT built and must not come back.
+> - **Gate:** `balance` facts (asked, proven, colleague, current) absent = refuse; `final_price` and `payment_unbacked` hold (the second is lifted by a matched claim, or by a cashier's plain yes to a `money` case that opened no claim, #2046).
+> - **Left for 3b part two:** the conceded sentence as a permit, `ready_amount_seat`.
+
 ## 6.0 Header
 | | |
 |---|---|

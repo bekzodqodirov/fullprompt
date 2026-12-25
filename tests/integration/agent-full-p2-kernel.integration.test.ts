@@ -570,6 +570,9 @@ describe('ONE anchor clock at the send step, the sweep, the run and his ✅ (K2)
       { kind: 'reply', policy: { calcAnswer: {} } },
       { kind: 'reply', policy: { priceRequestId: 'r1' } },
       { kind: 'price', policy: { calcAnswer: { requestId: 'r1' } } },
+      { kind: 'price', policy: { concession: { id: 'c1' } } },
+      { kind: 'price', policy: { concession: 'c1' } },
+      { kind: 'reply', policy: { concession: { id: 'c1' } } },
     ];
     const rows = await db.execute<{ i: number; ms: string }>(sql`
       SELECT d.i, ${sql.raw(anchorMaxAgeMsSqlText('d'))}::text AS ms

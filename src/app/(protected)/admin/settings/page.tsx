@@ -24,6 +24,7 @@ const BAD_VALUE_TEXT: Partial<
     SettingKey,
     | 'badValueReasons'
     | 'badValueWhole'
+    | 'badValueDiscountButtons'
     | 'badValueOrigins'
     | 'badValueMarkupKind'
     | 'badValueMarkup'
@@ -107,6 +108,7 @@ const BAD_VALUE_TEXT: Partial<
   agent_code_watch_from: 'badValueDay',
   agent_code_idle_days: 'badValueCodeIdle',
   agent_expected_arrival: 'badValueYesNo',
+  agent_discount_buttons: 'badValueDiscountButtons',
   agent_read_files: 'badValueYesNo',
   agent_read_daily_limit: 'badValueReadLimit',
   agent_read_heavy_daily_limit: 'badValueReadLimit',

@@ -19,6 +19,7 @@ import { AskForm, BigCargoForm, DesignationEditor, EscalateForm, LivenessForm, S
 const FALLBACK_SOURCE = {
   own: 'kimgaSource.supervisor',
   rota: 'kimgaSource.rota',
+  money: 'kimgaSource.money',
   supervisor: 'kimgaSource.supervisor',
   alarm: 'kimgaSource.alarm',
 } as const satisfies Record<DesignationSource, string>;

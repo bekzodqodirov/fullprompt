@@ -9,7 +9,7 @@ import { logger } from '../../platform/logger';
 import { caseQuestionRefusal, closeActCase, COMPLAINT_DEDUPE_KEY, foldQuestion, questionDedupeKey, type OpenCaseRefusal } from './cases';
 import { AGENT_CONFIG_AUDIT_ID, agentEngineReady, agentEngineReadyOn, mayGovernAgent } from './config';
 import { landedOpenCode, openCode } from './open-code';
-import { ROUTE_LABELS } from './routing';
+import { ROUTE_LABELS, TOOL_LABELS } from './routing';
 import { maySpeakForSeat } from './speakers';
 import { honourQuoteExecutor } from './told-low';
 
@@ -148,7 +148,7 @@ const askOwner: ActExecutor = {
       ? [...new Set(r.citedMessageIds.filter(isUuidShaped).map((id) => id.toLowerCase()))].slice(0, CITED_MAX)
       : [];
     // The topic (3a) is in the arguments only when it was said: with the routing off the row is 1b's, field for field.
-    const label = ROUTE_LABELS.find((l) => l === r.topic);
+    const label = [...ROUTE_LABELS, ...TOOL_LABELS].find((l) => l === r.topic);
     const args = { question, citedMessageIds: cited, ...(label ? { topic: label } : {}) };
     return {
       ok: true,

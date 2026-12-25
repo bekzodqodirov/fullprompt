@@ -406,6 +406,52 @@ export function __pretendAgentClosingBehind(): void {
   closingReady = false;
 }
 
+let moneyReady = false;
+let moneyBehind = false;
+
+const moneySql = () => sql`
+  SELECT to_regclass('public.agent_concessions') IS NOT NULL
+     AND to_regclass('public.payment_claims') IS NOT NULL AS ok`;
+
+/**
+ * Does stage 6's migration (`agent_money`) exist — the discount ledger and the payment claims
+ * (docs/ai-toliq/qurish/STAGE-4-6.md §6.4)? Cached TRUE only, chained after stage 3a's. Behind: `concede`,
+ * `payment_claim` and `debt_request` are not offered to the model, no button is drawn, a balance waits for a press.
+ */
+export async function agentMoneyReady(): Promise<boolean> {
+  if (moneyBehind) return false;
+  if (moneyReady) return true;
+  if (!(await agentInboxReady())) return false;
+  try {
+    return await agentMoneyReadyOn(db);
+  } catch (err) {
+    logger.warn({ err }, '[agent] agent_money not checked');
+    return false;
+  }
+}
+
+/** The same answer on the CALLER's handle — inside a transaction a pooled probe is #714's freeze. */
+export async function agentMoneyReadyOn(handle: Db | Tx): Promise<boolean> {
+  if (moneyBehind) return false;
+  if (moneyReady) return true;
+  if (!(await agentInboxReadyOn(handle))) return false;
+  const rows = await handle.execute<{ ok: boolean }>(moneySql());
+  moneyReady = [...rows][0]?.ok === true;
+  return moneyReady;
+}
+
+/** Tests: forget the cached answer (and any pretence below). */
+export function __forgetAgentMoneyReady(): void {
+  moneyReady = false;
+  moneyBehind = false;
+}
+
+/** Tests: a server one migration behind — the probe answers «no» until forgotten. */
+export function __pretendAgentMoneyBehind(): void {
+  moneyBehind = true;
+  moneyReady = false;
+}
+
 let quotesReady = false;
 let quotesBehind = false;
 

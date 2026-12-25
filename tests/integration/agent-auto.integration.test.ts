@@ -455,7 +455,8 @@ describe('the plan — written beside the draft by the inbound run', () => {
     const v = await verdictOf(d.id);
     expect(v).toMatchObject({ eligible: false, state: null, dueAt: null });
     // DELIBERATE EDIT (stage 1a §6.2): the ticked label left the gate — the balance and the language hold it.
-    expect(v!.reasons).toEqual(['money', 'language']);
+    // DELIBERATE EDIT (stage 6 P2): telling a balance has its own right now, and it ships «So‘rab».
+    expect(v!.reasons).toEqual(['money', 'right_asks', 'language']);
   });
 
   it('an owner-triggered draft writes no row — the inbound run plans, and of the owner-triggered ones his ✍️ answer’s redraft alone (spec SPEC-P1-v2 §2.2)', () => {

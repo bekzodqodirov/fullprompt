@@ -28,7 +28,9 @@ import { handoverActRefusal } from '../issue/act-door';
 import { seesAllTg } from '../crm/conversations';
 import { calcCardExists, isCalcCardClient } from '../calc/card-door';
 import { mayOpenBatchLenta, mayOpenBatchVed } from '../batches/card-door';
-import { seesAllMoney } from '../finance/scope';
+import { mayReadClaims } from '../finance/claims-door';
+import { claimClientOf } from '../finance/payment-claims';
+import { ownsLedger, seesAllMoney } from '../finance/scope';
 import { mayReadPickup } from '../pickups/service';
 import { mayOpenPickupLenta } from '../pickups/lenta-door';
 import { isStaffPartner, maySeeStaffMoney } from '../partners/staff';
@@ -272,6 +274,12 @@ async function decide(
         columns: { managerUserId: true },
       });
       if (!row) return { allow: false, rule: 'orphan', enforce: true };
+      // A cheque a customer sent with «to'ladim» (stage 6 P4): the accountant reads it where he settles it, and nothing
+      // else of the chat.
+      if (mayReadClaims(actor)) {
+        const claimed = await claimClientOf(attachment.id);
+        if (claimed && ownsLedger(actor, claimed)) return { allow: true, rule: 'tg-payment-claim' };
+      }
       if (!has('crm.leads', 'clients.manage') && !seesAllTgChats(actor))
         return { allow: false, rule: 'tg-no-permission', enforce: true };
       return row.managerUserId === actor.id || seesAllTgChats(actor)

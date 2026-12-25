@@ -1,7 +1,7 @@
 import { writeAudit, type AuditContext } from '../../platform/audit/service';
 import { db } from '../../platform/db/client';
 import { tashkentDay } from '../../platform/time/tashkent';
-import { AGENT_OWNERSHIP_MODES, AGENT_SEAT_PAY, getSetting, readAgentRouting, SETTINGS_AUDIT_ID, SETTING_VALIDATORS, setSetting, type SettingKey } from '../../platform/settings/service';
+import { AGENT_OWNERSHIP_MODES, AGENT_SEAT_PAY, discountButtonsOf, getSetting, readAgentRouting, SETTINGS_AUDIT_ID, SETTING_VALIDATORS, setSetting, type SettingKey } from '../../platform/settings/service';
 import { mayTuneAuto } from './auto-send';
 import { mayGovernAgent, readAgentConfig } from './config';
 import { designatedPeople, unreachableTopics } from './designation-reach';
@@ -38,6 +38,7 @@ export type SignalSettingRefusal =
   | 'topic_unreachable'
   | 'bad_quote_days'
   | 'bad_quote_keep'
+  | 'bad_discount_buttons'
   | 'bad_quote_pdf'
   | 'bad_code_per_day'
   | 'bad_code_watch'
@@ -113,6 +114,7 @@ type TuneKey = Extract<
   | 'agent_code_watch_from'
   | 'agent_code_idle_days'
   | 'agent_expected_arrival'
+  | 'agent_discount_buttons'
   | 'agent_read_files'
   | 'agent_read_daily_limit'
   | 'agent_read_heavy_daily_limit'
@@ -203,7 +205,7 @@ export async function setTurnMaxParts(actor: Actor, raw: string, ctx: AuditConte
  */
 export async function setQuoteRules(
   actor: Actor,
-  input: { card: boolean; validDays: string; pdf: string; keepUsd: string },
+  input: { card: boolean; validDays: string; pdf: string; keepUsd: string; discountButtons: string },
   ctx: AuditContext,
 ): Promise<void> {
   await assertMayTune(actor);
@@ -211,12 +213,14 @@ export async function setQuoteRules(
   const keep = input.keepUsd.trim();
   if (!SETTING_VALIDATORS.agent_quote_valid_days!(days)) throw new SignalSettingError('bad_quote_days');
   if (!SETTING_VALIDATORS.agent_low_quote_keep_usd!(keep)) throw new SignalSettingError('bad_quote_keep');
+  if (!SETTING_VALIDATORS.agent_discount_buttons!(input.discountButtons)) throw new SignalSettingError('bad_discount_buttons');
   if (!SETTING_VALIDATORS.agent_quote_pdf!(input.pdf)) throw new SignalSettingError('bad_quote_pdf');
   await writeChanged(actor, ctx, {
     agent_quote_card: input.card === true,
     agent_quote_valid_days: Number(days),
     agent_quote_pdf: input.pdf,
     agent_low_quote_keep_usd: Number(keep),
+    agent_discount_buttons: discountButtonsOf(input.discountButtons)!.join(','),
   });
 }
 

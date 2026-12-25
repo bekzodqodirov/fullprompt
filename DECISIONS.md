@@ -12305,3 +12305,37 @@ override.
 A typed factory is written only after that check, so a refused press leaves no factory behind.
 2077. **The morning message nags about «no group» only while cartons stand in China.** Every prixod marked before the deploy starts
 with no row; most have left, and no group can help them.
+
+## 2026-12-24 — The AI seller, stage 6 P1, P2, P4, P5: a discount is asked, a balance is told, «to'ladim» is a claim
+
+His 21 a, 23 c (narrowed by his words of 2026-12-25), 25 b. Migration 0170 `agent_money`.
+
+2078. **The machine never gives a discount; it asks, and a person gives** (his words of 2026-12-25: «chegirma bermasin AI men
+beraman faqat klient chegirma sorasa AI mendan sorasin»; `agent/concession.ts`, 0170 `agent_concessions`). Every request is one
+card: [3 %] [5 %] [Yo'q] [O'zim yozaman]. This NARROWS his 23 c («chegirma faqat ustamadan», built first as «half of his markup
+alone»): that path is deleted, not switched off, so no markup, right or setting can bring it back. `give_discount` is a LOCKED
+right, and `status: 'given'` is written by the press alone (`agent-money-wire.test.ts`).
+2079. **What is ours is never said.** The VED's figure and the markup appear in no tool answer, prompt or customer text, and on a
+screen only for a reader with the whole company's money. A percent under the VED's price needs a presser who may approve one.
+2080. **A promise nobody received is not a promise.** A pressed percent whose message failed, expired or was cancelled lets go
+of the deal, and so does a question answered in his own words. Releasing also clears
+the figures; the table's own CHECK refused the row until a test pressed that path.
+2081. **A percent is taken off the price he is looking at.** If the price moved since the card (a person's newer offer on the
+request, another price told), the press answers «eskirgan» and nothing is written.
+2082. **The balance is said when asked, to a phone-proven chat, about the chat's own code, and only while it is still the same
+figure** (his 25 b). The gate compares the run's digest with the ledger at the press; a colleague's customer goes to a person.
+No reminder exists.
+2083. **«To'ladim» is a claim, never money** (0170 `payment_claims`). The accountant ties it to a payment that is already in the
+ledger, or refuses it with a reason; nothing here posts or voids money. «To'lovingiz tushdi» is held unless the chat's NEWEST
+claim was matched within three days. A cheque's reading is text labelled «tekshirilmagan», and one picture makes one claim.
+A cashier's own word is the other thing a reply may carry (3a): his answer to a `money` case, when it is a plain yes
+(`answerSaysArrived`) and the case opened no claim. «Yo'q», «hali», «yarmi» leave the sentence for a person's ✅.
+2084. **«Qarzga bering» goes to a person and writes no promise.** The machine calls neither `requestIssueApproval` nor
+`recordPromise`.
+2085. **«Oxirgi narx», «faqat siz uchun» are held in every language the AI writes** (`money-words.ts`). The first version also
+held «eng arzon yo'l» and «после отправки»; the ordinary rows of the corpus now cover both.
+2086. **Deviations from the plan and what is stated, not built.** `tell_balance` ships on «So'rab», not «Faqat
+odam»: a waiting answer is a card either way. The conceded sentence is the code's own text until permits exist (3b part two).
+The amount said by the seat to a customer without the bot waits for the same. A second chat of the same deal, a claim
+decided in the second a crash lost the customer's answer, and a purge that restarts «once per deal» are known and left. Two
+percents on a merged deal: the older row stays. Nothing here has met the real Telegram or the real model.

@@ -53,6 +53,7 @@ export function versionPartsOf(input: VersionInput): VersionParts {
     askOwner: true,
     openCode: true,
     topics: true,
+    money: true,
     eyes: true,
   });
   return {

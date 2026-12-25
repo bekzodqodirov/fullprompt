@@ -80,6 +80,25 @@ export function priceAmountText(locale: AgentLocale, amount: number): string {
   return locale === 'en' || locale === 'zh' ? `$${figure}` : `${figure} $`;
 }
 
+/**
+ * The lowered price (stage 6 P1). It names the one total and says that it holds for this cargo; it never says «last
+ * price», never the percent and never what the price was made of.
+ */
+const CONCESSION: Record<AgentLocale, string> = {
+  uz: 'Shu yuk uchun yangi narx: {a}.',
+  uz_cyrl: 'Шу юк учун янги нарх: {a}.',
+  ru: 'Новая стоимость для этого груза: {a}.',
+  en: 'The new price for this shipment: {a}.',
+  fa: 'قیمت جدید برای این بار: {a}.',
+  zh: '这批货的新价格：{a}。',
+};
+
+/** The conceded price, as the customer reads it. */
+export function concessionReplyText(locale: AgentLocale | null, amount: number): string {
+  const l: AgentLocale = locale ?? 'uz';
+  return CONCESSION[l].replace('{a}', priceAmountText(l, amount));
+}
+
 /** His price, as the customer reads it. */
 export function priceReplyText(locale: AgentLocale | null, section: string | null, amount: number): string {
   const l: AgentLocale = locale ?? 'uz';

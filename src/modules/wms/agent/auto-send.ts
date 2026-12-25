@@ -6,11 +6,13 @@ import {
   agentAutoConfig,
   agentActionUses,
   agentAutoVerdicts,
+  agentCases,
   agentConfig,
   agentConversations,
   agentDrafts,
   agentRuns,
   notifications,
+  paymentClaims,
   tgAccounts,
 } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
@@ -49,6 +51,7 @@ import {
   type AutoLedgerLine,
   type AutoRefusal,
   type AutoToolCall,
+  type BalanceFacts,
   type CalcSubmitFacts,
 } from './auto-gate';
 import type { CalcSubmitAction } from './calc-submit';
@@ -62,6 +65,7 @@ import {
   agentAutoReady,
   agentGuardReady,
   agentEngineReady,
+  agentMoneyReady,
   agentFullP1Ready,
   agentFullP2Ready,
   agentRunning,
@@ -89,7 +93,9 @@ import { rightUsesOf, type RightUse } from './right-list';
 import { storedRights } from './rights';
 import { GS_REMINDER } from './seed-kb';
 import { partsOf, partTexts, readingsOf, standsOutside } from './turn';
-import { CATEGORIES } from './tools';
+import { balanceDigest, CATEGORIES, ownBalanceText } from './tools';
+import { asksBalance } from './asks-balance';
+import { answerSaysArrived, paymentConfirmedIn } from './money-words';
 import { SYSTEM_REPLY_REASONS, type AnswerMark, type ColleagueMark, type DraftPolicyJson, type NoteCode, type SystemReplyReason } from './types';
 import { answerStale } from './owner-answer';
 
@@ -224,11 +230,12 @@ type ToolCall = AutoToolCall;
 export function toolCallsOf(raw: unknown): ToolCall[] {
   if (!Array.isArray(raw)) return [];
   return raw
-    .filter((t): t is { name: unknown; ok: unknown; estimate?: unknown } => typeof t === 'object' && t !== null)
+    .filter((t): t is { name: unknown; ok: unknown; estimate?: unknown; digest?: unknown } => typeof t === 'object' && t !== null)
     .map((t) => ({
       name: typeof t.name === 'string' ? t.name : '',
       ok: t.ok === true,
       estimate: typeof t.estimate === 'boolean' ? t.estimate : true,
+      ...(typeof t.digest === 'string' ? { digest: t.digest } : {}),
     }));
 }
 
@@ -605,6 +612,8 @@ export async function autoFactsFor(
       // …and carrying a colleague's answer (stage 3a): what went «Nazoratda» is on that list like everything else.
       ...(fromAnswer?.colleague ? [{ action: 'relay_answer' as const, position: await positionOf('relay_answer') }] : []),
     ],
+    balance: tools.some((t) => t.name === 'own_balance') ? await balanceFactsOf(d, tools, opts.at) : null,
+    paymentFound: paymentConfirmedIn(joinedBody(d)) ? (await paymentFoundIn(d, opts.at)) || (await cashierSaidArrived(fromAnswer)) : false,
     // His night setting, on the pool like every fact here — never inside the transaction that records the verdict.
     nightPrices: await readAgentNightPrices(),
     pressedToday: (await autoPressedToday(d.managerUserId, opts.now)) + queued.turns,
@@ -691,6 +700,57 @@ async function colleagueHoldsOf(d: Pick<AutoDraftShape, 'managerUserId' | 'peerI
   if (mark.theirs && !(await provenNow(d))) holds.push('colleague_unproven');
   if (mark.forPair) holds.push('colleague_for_pair');
   return holds;
+}
+
+/**
+ * The balance's facts (stage 6 P2), read when the reply is judged AND when it is pressed: he asked for it in this burst,
+ * the chat is proven NOW, the customer is nobody else's, and the tool would answer the same words today. The whole
+ * answer is compared and never its figures: a debt of 250 $ paid in full still stands in the answer as a movement of
+ * 250 $. Anything unread refuses — the reply is the pair's to press, as before.
+ */
+async function balanceFactsOf(d: AutoDraftShape, tools: readonly ToolCall[], at: Date): Promise<BalanceFacts | null> {
+  try {
+    const identity = await chatIdentity(d.managerUserId, d.peerId);
+    const { chatColleague } = await import('./colleague-client');
+    const said = tools.filter((t) => t.name === 'own_balance' && t.ok).at(-1)?.digest;
+    const now = identity.cargoAllowed ? balanceDigest(await ownBalanceText(identity.codes)) : null;
+    return {
+      asked: asksBalance((await burstTexts(d)).map((l) => l.body), identity.codes.map((c) => c.clientCode)),
+      proven: identity.clientId !== null && identity.cargoAllowed,
+      colleague: (await chatColleague(identity, d.managerUserId, at)) !== null,
+      current: said !== undefined && now !== null && said === now,
+    };
+  } catch (err) {
+    logger.warn({ err }, '[agent] auto: the balance facts not read');
+    return null;
+  }
+}
+
+/** The chat's NEWEST «to'ladim» is one the accountant matched to a ledger payment within three days: only that one may
+ * be said back. An older match says nothing about the money he asks after now. */
+async function paymentFoundIn(d: AutoDraftShape, at: Date): Promise<boolean> {
+  if (!(await agentMoneyReady())) return false;
+  const [row] = await db
+    .select({ status: paymentClaims.status, decidedAt: paymentClaims.decidedAt })
+    .from(paymentClaims)
+    .where(and(eq(paymentClaims.managerUserId, d.managerUserId), eq(paymentClaims.peerId, d.peerId)))
+    .orderBy(desc(paymentClaims.createdAt))
+    .limit(1);
+  return row?.status === 'matched' && row.decidedAt !== null && at.getTime() - row.decidedAt.getTime() <= 3 * 86_400_000;
+}
+
+/** The reply carries the word of the person the money question went to, and it is a plain yes (stage 3a). A question that
+ * opened a claim is the ledger's to answer: the accountant ties it to a payment, and nobody's sentence stands in for that. */
+async function cashierSaidArrived(mark: AnswerMark | null): Promise<boolean> {
+  if (!mark?.caseId) return false;
+  const [row] = await db
+    .select({ topic: agentCases.topic, answer: agentCases.answer })
+    .from(agentCases)
+    .where(eq(agentCases.id, mark.caseId));
+  if (row?.topic !== 'money' || !row.answer || !answerSaysArrived(row.answer)) return false;
+  if (!(await agentMoneyReady())) return true;
+  const [claim] = await db.select({ id: paymentClaims.id }).from(paymentClaims).where(eq(paymentClaims.caseId, mark.caseId)).limit(1);
+  return !claim;
 }
 
 async function provenNow(d: Pick<AutoDraftShape, 'managerUserId' | 'peerId'>): Promise<boolean> {

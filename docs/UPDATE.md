@@ -373,6 +373,23 @@ Bu raundda migratsiya bor: **0136** — deploydan keyin son **137** bo‘ladi
 5. Sinov: CRM’da bitta lidni mavjud mijoz kodiga «Yutildi» qiling — «bu kodda lid
    bor» demasligi va yangi bitim ochishi kerak.
 
+## AI sotuvchi chegirma, qarz va «to‘ladim» (2026-12-24, 0170) — tekshiruv tartibi
+
+Migratsiya **0170**. **tg-listen albatta qayta qurilsin.** Bot ham yangilanadi (foiz tugmalari).
+
+1. Yuqoridagi 1-4-qadamlar (zaxira, `git pull`, qurish, sanash), keyin:
+   `docker compose --profile telegram --profile https up -d --build`
+2. Bazadagi son repodagi migratsiyalar soniga teng bo‘lsin:
+   `ls src/modules/platform/db/migrations/*.sql | wc -l` va
+   `docker compose exec -T postgres psql -U gsr -d gsr -tAc 'select count(*) from drizzle.__drizzle_migrations'`.
+3. «Suhbatlar → AI sotuvchi → Kim javob beradi» → «To‘lov cheklari»: buxgalterni tanlang. Bo‘sh qolsa, «Pul tushdimi»
+   mavzusidagilarga boradi.
+4. Boshqa raqamdan AI raqamiga narx so‘rang, keyin «chegirma bormi?» deb yozing. Sizga foiz tugmali karta kelishi kerak.
+5. Xohlasangiz «Huquqlar» da «Mijozga qarzini aytish» ni «Nazoratda» qiling. Chegirmani AI
+   o‘zi bera olmaydi, u doim sizdan so‘raydi.
+
+**O‘chirish:** «Mijozga qarzini aytish» ni «So‘rab» ga qaytaring. Eski versiyaga qaytish mumkin: ikki yangi jadval joyida qolaveradi.
+
 ## «Yozmang» deganlar va juma tabrigi (2026-12-24, 0168) — tekshiruv tartibi
 
 Migratsiya **0168**. **tg-listen albatta qayta qurilsin** (AI raqamini bloklagan mijozni u yozib qo‘yadi). Bot ham yangilanadi.

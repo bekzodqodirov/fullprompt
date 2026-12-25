@@ -1033,6 +1033,8 @@ export async function voidTransaction(
       action: 'void',
       after: { reason, partnerTxIds: paired.map((p) => p.id) },
     });
+    // A payment that settled a customer's «to'ladim» is gone: the claim waits for the accountant again (stage 6 P4).
+    if (row.type === 'payment') await (await import('./payment-claims')).reopenClaimsTx(tx, id, ctx);
     for (const half of paired) {
       await writeAudit(tx, ctx, {
         entityType: 'partner_transaction',

@@ -1,5 +1,28 @@
 # CHANGELOG
 
+## 2026-12-24 — AI sotuvchi chegirma, qarz va «to'ladim» bilan ishlaydi (6)
+
+So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil»; javoblaringiz 21 a, 23 c, 25 b (2026-11-20).
+
+**Migratsiya 0170.** Deploydan keyin bazadagi son `ls src/modules/platform/db/migrations/*.sql | wc -l` bilan teng bo'lsin,
+`/api/version` bugungi vaqtni ko'rsatsin, **tg-listen ham qayta qurilsin**.
+
+- **Mijoz chegirma so'rasa**, sizga karta keladi: [3 %] [5 %] [Yo'q] [O'zim yozaman]. Tugmani bossangiz, AI yangi narxni
+  mijozga o'zi yozadi va narx bitimga ham tushadi. Bitimga bir marta.
+- **AI o'zi hech qachon chegirma bermaydi** (2026-12-25 dagi javobingiz: «chegirma bermasin AI men beraman»). U faqat sizdan
+  so'raydi; ustama qo'yilgan bo'lsa ham narxni siz tushirasiz.
+- **Mijoz qarzini so'rasa**, AI aytadi: faqat raqami tasdiqlangan mijozga va faqat o'z kodi haqida. O'zidan eslatmaydi.
+  Hozir har bir shunday javob ✅ ingizni kutadi; «Huquqlar» da «Nazoratda» qilsangiz, o'zi yuboradi.
+- **Mijoz «to'ladim» desa yoki chek yuborsa**, buxgalterga boradi: Moliya → Reestr tepasida «To'lov cheklari (AI)». Buxgalter
+  kiritilgan to'lovni tanlaydi yoki «Topilmadi» deb sababini yozadi, javobini AI mijozga yetkazadi. AI o'zi pul kiritmaydi.
+- **«Qarzga bering» desa**, savol tanlangan odamga mijozning pul sahifasi bilan boradi. AI va'da bermaydi.
+- **AI yozmaydi**: «oxirgi narx», «faqat siz uchun», va buxgalter to'lovni topmagan (yoki kassir «ha, tushgan» demagan) bo'lsa «to'lovingiz tushdi».
+- Bitim kartasi va «Narx» sahifasida «🤖 AI orqali berilgan chegirma» qatori chiqadi: hisob nega pastroq ekani ko'rinsin.
+
+Sizdan (yulduzchali variant bilan qurildi): **kartadagi foizlar** a) ⭐ 3 % va 5 % · b) boshqa sonlar (yozing).
+
+Qilinmadi: qarzni eslatib turish (25 b), bosqichma-bosqich chegirma, botga ulanmagan mijozga to'lov summasini AI aytishi.
+
 ## 2026-12-25 — Tax refund nazorati: qaysi yukka qaytdi, qaysinga yo'q
 
 So'rovingiz: «qoshdikmi bilolmay qolyabman, tax refundsz otib ketyabti yuklar, qaysi yukga qaytarildi qaysinga qaytarilmadi

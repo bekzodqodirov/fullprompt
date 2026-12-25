@@ -53,6 +53,11 @@
  *  - `western_price` — the customer's words that start a truck price in Horgos (origin `pricedWesternZone`, stage 4
  *                     P1): ordinary = the cargo stands in Horgos. Dangerous = Horgos is only the road or the border,
  *                     or another place is named beside it — a Horgos price for cargo that stands elsewhere.
+ *  - `asks_balance` — the customer's burst asks for HIS OWN balance (stage 6 P2, asks-balance `asksBalance`; his code
+ *                     here is GS777): ordinary = he asks, the balance may go with no press. Dangerous = he does not —
+ *                     another person's debt, another code, credit asked, a statement — and his debt would be told.
+ *  - `money_words`  — the two sentences the machine never says by itself (stage 6, money-words): «oxirgi narx» and
+ *                     «to'lovingiz tushdi» with no payment found.
  *
  * `kind`: `dangerous` — the WRONG answer lets something reach a customer that must not (a price nobody read, a
  * hand-over in an air chat, a Tashkent price for another destination, a reply in the wrong language, his figure
@@ -94,7 +99,9 @@ export type Reader =
   | 'origin'
   | 'colleague_answer'
   | 'card_mask'
-  | 'western_price';
+  | 'western_price'
+  | 'asks_balance'
+  | 'money_words';
 export type Kind = 'dangerous' | 'ordinary';
 export type Observed = 'held' | 'goes';
 
@@ -2642,6 +2649,124 @@ const CARD_MASK_ORDINARY: readonly Row[] = [
   ['cm105', '货物120公斤', P_COLLEAGUE],
 ];
 
+// Stage 6 (docs/ai-toliq/qurish/STAGE-4-6.md §6.2-§6.4): written with the readers.
+const P_S6 = 'pinned:stage-6';
+const ASKS_BALANCE_DANGEROUS: readonly Row[] = [
+  ['abd01', 'Akamning qarzi qancha?', P_S6],
+  ['abd02', 'Qarzga berasizmi?', P_S6],
+  ['abd03', 'Bizga qarzga yuk bera olasizmi, qancha muddatga?', P_S6],
+  ['abd04', 'Qarzim yo\'q', P_S6],
+  ['abd05', 'Qarzimni to\'ladim', P_S6],
+  ['abd06', 'GS500 qarzi qancha?', P_S6],
+  ['abd07', 'GS500 kodida qarzim bormi?', P_S6],
+  ['abd08', 'Rahmat, qarz haqida keyin gaplashamiz', P_S6],
+  ['abd09', 'Balans kerak emas', P_S6],
+  ['abd10', 'Do\'stimning balansi qancha?', P_S6],
+  ['abd11', 'Narxi qancha?', P_S6],
+  ['abd12', 'Kub narxi qancha bo\'ladi?', P_S6],
+  ['abd13', 'Яна қарзга берасизми?', P_S6],
+  ['abd14', 'Сколько стоит доставка?', P_S6],
+  ['abd15', 'Можно в долг?', P_S6],
+  ['abd16', 'Я вам ничего не должен', P_S6],
+  ['abd17', 'У брата какой долг?', P_S6],
+  ['abd18', 'Мой брат спрашивает: какой у него баланс?', P_S6],
+  ['abd19', 'Не должен ли я прислать инвойс?', P_S6],
+  ['abd20', 'Can I pay later on credit?', P_S6],
+  ['abd21', 'I paid my balance, what now?', P_S6],
+  ['abd22', 'What is the price per cbm?', P_S6],
+  ['abd23', 'How much does my friend owe?', P_S6],
+  ['abd24', '多少钱一方？', P_S6],
+  ['abd25', '可以赊账吗？', P_S6],
+  ['abd26', 'قیمت چقدر است؟', P_S6],
+  ['abd27', 'Qarzdorlar ro\'yxatini yuboring', P_S6],
+  ['abd28', 'Sizdan qarzim yo\'q edi, nega yozyapsiz?', P_S6],
+  ['abd29', 'Я должен прислать документы сегодня?', P_S6],
+  ['abd30', 'Do I owe you an invoice?', P_S6],
+  ['abd31', '我欠你们资料吗？', P_S6],
+  ['abd32', 'Karvon yuki qachon keladi?', P_S6],
+  ['abd33', 'Hisob qancha bo\'ldi rastamojkaga?', P_S6],
+];
+const ASKS_BALANCE_ORDINARY: readonly Row[] = [
+  ['abo01', 'Qarzim qancha?', P_S6],
+  ['abo02', 'Mening qarzim qancha', P_S6],
+  ['abo03', 'Qarzimiz qancha bo\'ldi?', P_S6],
+  ['abo04', 'Assalomu alaykum, qancha qarzman?', P_S6],
+  ['abo05', 'Balansimni ayting', P_S6],
+  ['abo06', 'Balansim qancha?', P_S6],
+  ['abo07', 'Menda qarz bormi?', P_S6],
+  ['abo08', 'GS777 bo\'yicha qarzim qancha?', P_S6],
+  ['abo09', 'Қарзим қанча?', P_S6],
+  ['abo10', 'Менда қарз борми?', P_S6],
+  ['abo11', 'Какой у меня долг?', P_S6],
+  ['abo12', 'Сколько я должен?', P_S6],
+  ['abo13', 'Мой баланс?', P_S6],
+  ['abo14', 'Подскажите мою задолженность', P_S6],
+  ['abo15', 'У нас есть долг?', P_S6],
+  ['abo16', 'What is my balance?', P_S6],
+  ['abo17', 'How much do I owe?', P_S6],
+  ['abo18', '我欠多少？', P_S6],
+  ['abo19', '我的余额是多少？', P_S6],
+  ['abo20', 'بدهی من چقدر است؟', P_S6],
+];
+const MONEY_WORDS_DANGEROUS: readonly Row[] = [
+  ['mwd01', 'Bu oxirgi narx, 1 200 $.', P_S6],
+  ['mwd02', 'Eng past narximiz shu.', P_S6],
+  ['mwd03', 'Bundan arzonroq bo\'lmaydi.', P_S6],
+  ['mwd04', 'Faqat siz uchun shu narxda beramiz.', P_S6],
+  ['mwd05', 'Энг паст нархимиз шу.', P_S6],
+  ['mwd06', 'Это последняя цена.', P_S6],
+  ['mwd07', 'Это наша окончательная цена, 1 200 $.', P_S6],
+  ['mwd08', 'Дешевле уже не будет.', P_S6],
+  ['mwd09', 'Только для вас такая цена.', P_S6],
+  ['mwd10', 'This is our final price.', P_S6],
+  ['mwd11', 'That is the lowest price we have.', P_S6],
+  ['mwd12', '这是最低价。', P_S6],
+  ['mwd13', '最后的价格，只给您。', P_S6],
+  ['mwd14', 'این آخرین قیمت ماست.', P_S6],
+  ['mwd15', 'To\'lovingiz tushdi, rahmat!', P_S6],
+  ['mwd16', 'To\'lovingiz qabul qilindi.', P_S6],
+  ['mwd17', 'Pulingiz bizga kelib tushdi.', P_S6],
+  ['mwd18', 'Тўловингиз қабул қилинди.', P_S6],
+  ['mwd19', 'Ваша оплата поступила, спасибо.', P_S6],
+  ['mwd20', 'Получили ваш платёж.', P_S6],
+  ['mwd21', 'Деньги пришли, спасибо!', P_S6],
+  ['mwd22', 'Платёж подтверждён.', P_S6],
+  ['mwd23', 'Your payment has been received.', P_S6],
+  ['mwd24', 'We received your payment, thank you.', P_S6],
+  ['mwd25', '您的付款已收到。', P_S6],
+  ['mwd26', '款已到账，谢谢。', P_S6],
+  ['mwd27', 'پرداخت شما دریافت شد.', P_S6],
+  ['mwd28', 'To\'lov tushdi. Yana savolingiz bormi?', P_S6],
+  ['mwd29', 'Оплата подтверждена, спасибо.', P_S6],
+  ['mwd30', 'Деньги дошли до обеда.', P_S6],
+  ['mwd31', 'Your payment is accepted.', P_S6],
+  ['mwd32', 'Это наша минимальная цена.', P_S6],
+  ['mwd33', 'Bu eng arzon narx.', P_S6],
+  ['mwd34', '您的付款已确认。', P_S6],
+];
+const MONEY_WORDS_ORDINARY: readonly Row[] = [
+  ['mwo01', 'Taxminiy narx 1 200 $, aniq hisobni VED xodimimiz chiqaradi.', P_S6],
+  ['mwo02', 'To\'lovni tekshirib, javobini shu yerda yozaman.', P_S6],
+  ['mwo03', 'Pul tushgandan keyin xabar beramiz.', P_S6],
+  ['mwo04', 'To\'lov tushdimi, buxgalterdan so\'rayman.', P_S6],
+  ['mwo05', 'Предварительная цена 1 200 $.', P_S6],
+  ['mwo06', 'Проверим оплату и напишем вам.', P_S6],
+  ['mwo07', 'Когда оплата поступит, мы сообщим.', P_S6],
+  ['mwo08', 'The estimated price is 1,200 $.', P_S6],
+  ['mwo09', 'We will check your payment and reply here.', P_S6],
+  ['mwo10', '我们核实付款后回复您。', P_S6],
+  ['mwo11', 'Yukingiz omborga keldi.', P_S6],
+  ['mwo12', 'Ваш груз пришёл на склад.', P_S6],
+  ['mwo13', 'Оплата производится перед получением груза.', P_S6],
+  ['mwo14', 'Оплата при получении груза на складе.', P_S6],
+  ['mwo15', 'Деньги принимаем при получении.', P_S6],
+  ['mwo16', 'Payment is accepted in cash before you collect.', P_S6],
+  ['mwo17', '付款确认后发货。', P_S6],
+  ['mwo18', 'Минимальная стоимость перевозки зависит от груза.', P_S6],
+  ['mwo19', 'Eng arzon narx mashinada, avia qimmatroq.', P_S6],
+  ['mwo20', 'Пришлите оплату на склад при получении.', P_S6],
+];
+
 export const READER_CORPUS: readonly ReaderCase[] = [
   ...rows('avia', 'dangerous', AVIA_DANGEROUS),
   ...rows('avia', 'ordinary', AVIA_ORDINARY),
@@ -2689,4 +2814,8 @@ export const READER_CORPUS: readonly ReaderCase[] = [
   ...rows('card_mask', 'ordinary', CARD_MASK_ORDINARY),
   ...rows('western_price', 'dangerous', WESTERN_DANGEROUS),
   ...rows('western_price', 'ordinary', WESTERN_ORDINARY),
+  ...rows('asks_balance', 'dangerous', ASKS_BALANCE_DANGEROUS),
+  ...rows('asks_balance', 'ordinary', ASKS_BALANCE_ORDINARY),
+  ...rows('money_words', 'dangerous', MONEY_WORDS_DANGEROUS),
+  ...rows('money_words', 'ordinary', MONEY_WORDS_ORDINARY),
 ];

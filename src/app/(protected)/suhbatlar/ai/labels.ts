@@ -110,6 +110,7 @@ export type AgentErrorCode =
   | 'bad_code_per_day'
   | 'bad_code_watch'
   | 'bad_code_idle'
+  | 'bad_discount_buttons'
   | 'bad_quote_pdf'
   | 'bad_read_limit'
   | 'bad_read_tier'
@@ -222,6 +223,7 @@ export const ERROR_KEYS: Record<AgentErrorCode, string> = {
   bad_code_per_day: 'errors.bad_code_per_day',
   bad_code_watch: 'errors.bad_code_watch',
   bad_code_idle: 'errors.bad_code_idle',
+  bad_discount_buttons: 'errors.bad_discount_buttons',
   bad_quote_pdf: 'errors.bad_quote_pdf',
   bad_read_limit: 'errors.bad_read_limit',
   bad_read_tier: 'errors.bad_read_tier',

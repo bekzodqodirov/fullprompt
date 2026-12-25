@@ -19,6 +19,8 @@ import {
   voidTransaction,
 } from '@/modules/wms/finance/service';
 import { parseTypedMoney } from '@/modules/wms/calc/money-input';
+import { mayDecideClaims } from '@/modules/wms/finance/claims-door';
+import { matchClaim, rejectClaim, type ClaimRefusal } from '@/modules/wms/finance/payment-claims';
 import { mayPickTill } from '@/modules/wms/accounting/till-door';
 import { amountRefusal } from '@/modules/wms/finance/money-bounds';
 import { mayClassifyFx } from '@/modules/wms/finance/fx-door';
@@ -303,6 +305,31 @@ export async function placePaymentAction(formData: FormData): Promise<void> {
   revalidatePath('/finance/reestr');
   revalidatePath('/accounting/balance');
   revalidatePath('/accounting');
+}
+
+export interface ClaimFormState {
+  ok?: 'matched' | 'rejected';
+  /** The answer went to the AI for the customer; false = tell them by hand. */
+  told?: boolean;
+  error?: ClaimRefusal | 'not_allowed' | 'failed';
+}
+
+/** «To'lov cheklari (AI)»: points a claim at an EXISTING payment, or refuses it with a reason. Writes no money. */
+export async function decideClaimAction(_prev: ClaimFormState, formData: FormData): Promise<ClaimFormState> {
+  const actor = await authorize('finance.manage');
+  if (!mayDecideClaims(actor)) return { error: 'not_allowed' };
+  const claimId = String(formData.get('claimId') ?? '');
+  const found = formData.get('verdict') === 'found';
+  try {
+    const out = found
+      ? await matchClaim(claimId, String(formData.get('transactionId') ?? ''), actor.id)
+      : await rejectClaim(claimId, String(formData.get('reason') ?? ''), actor.id);
+    revalidatePath('/finance/reestr');
+    return out.ok ? { ok: found ? 'matched' : 'rejected', told: out.told } : { error: out.code };
+  } catch (err) {
+    console.error('[payment-claim]', err);
+    return { error: 'failed' };
+  }
 }
 
 const fxCloseSchema = z.object({ clientId: z.string().uuid() });

@@ -11,7 +11,7 @@ import { aviaDays, readAgentPersonaName, readAgentQuoteRules, readAgentTurnMaxPa
 import { canLogInSql } from '../../platform/users/login';
 import { pumpIsFresh, readGuard } from '../crm/account-guard';
 import { lateNote } from './card';
-import { agentEngineReady, agentQuotesReady, agentRunning, agentSensesReady, agentTablesReady, readAgentConfig, type AgentConfig } from './config';
+import { agentEngineReady, agentMoneyReady, agentQuotesReady, agentRunning, agentSensesReady, agentTablesReady, readAgentConfig, type AgentConfig } from './config';
 import { chatForm, loadContext, papersIn, silenceOf, type AgentContext, type AviaCargo, type ChatMessage, type QuotedRoad } from './context';
 import { askForReadings, forPerson, lineRead, readbackFor, stillReading } from './eyes';
 import { readingBody } from './read-file';
@@ -34,7 +34,7 @@ import { EDIT_ATTEMPT_BASE, JOB_AGENT_INBOUND, nextReadingAttempt, type AgentInb
 import { turnBeganAt } from './outbox-parts';
 import { capReached, dayRunCounts } from './today';
 import { chatColleague, withSellerTerms, type ChatColleague } from './colleague-client';
-import { addsALoadIn, ASK_OWNER_TOOL, AVIA_ADDRESS_TOOL, belowTruckMinimumFacts, HAND_OVER_TOOL, OPEN_CODE_TOOL, ourChinaPlaces, runTool, toolSpecsFor, TRUCK_SECTIONS, type AskChat, type ChecklistState, type ToolOutcome } from './tools';
+import { addsALoadIn, ASK_OWNER_TOOL, AVIA_ADDRESS_TOOL, belowTruckMinimumFacts, HAND_OVER_TOOL, MONEY_ASK_TOOLS, OPEN_CODE_TOOL, ourChinaPlaces, runTool, TOOL_TEXT_STORED, toolSpecsFor, TRUCK_SECTIONS, type AskChat, type ChecklistState, type ToolOutcome } from './tools';
 import { calcPricingFor, statedCalcMarks } from './calc-price';
 import { asksAnew } from './send-step';
 import { chinaMentions, namedOrigins, originMentions } from './origin';
@@ -160,7 +160,7 @@ export interface ComposeReply {
 
 interface LoopResult {
   compose: ComposeReply;
-  tools: { name: string; ok: boolean; text: string; estimate: boolean }[];
+  tools: { name: string; ok: boolean; text: string; estimate: boolean; digest?: string }[];
   outcomes: ToolOutcome[];
   usage: ModelUsage;
   /**
@@ -271,7 +271,7 @@ function parseCompose(input: Record<string, unknown>): ComposeReply {
 
 type ToolUse = Extract<ModelBlock, { type: 'tool_use' }>;
 /** The tools that put a question to a PERSON: nothing of their answer is something the reply waits for. */
-const ASKS_A_PERSON: ReadonlySet<string> = new Set([ASK_OWNER_TOOL, AVIA_ADDRESS_TOOL, OPEN_CODE_TOOL, HAND_OVER_TOOL]);
+const ASKS_A_PERSON: ReadonlySet<string> = new Set([ASK_OWNER_TOOL, AVIA_ADDRESS_TOOL, OPEN_CODE_TOOL, HAND_OVER_TOOL, ...MONEY_ASK_TOOLS]);
 /** What the finished reply is answered when a question put beside it was refused: neither has gone anywhere yet. */
 const REPLY_NOT_TAKEN =
   "Javob hali olinmadi: u bilan birga bergan savoling rad etildi. Savolni to'g'rilab qayta so'ra yoki savolsiz davom et, keyin compose_reply'ni yana chaqir.";
@@ -346,6 +346,8 @@ export async function runLoop(input: {
    * ochish» stands on «So'rab» in the rights table. False — «Faqat odam», as it ships: no tool, and rule 12 is 1b's.
    */
   openCode: boolean;
+  /** Stage 6: the three money requests. */
+  money?: boolean;
   /**
    * Our reply that has not gone yet (third check, R1, waiting-reply `waitingReplyWords`), read ONCE for the run: the
    * inbound run is told that silence leaves it standing and a new reply takes its place. Null — nothing waits, or a run
@@ -356,7 +358,7 @@ export async function runLoop(input: {
   const { ctx } = input;
   const started = input.now().getTime();
   // The record's section beside the head that names it (rule 19): only in the run offered `ask_owner`.
-  const chat = chatBlock(ctx, { calcPricing: input.calcPricing, record: input.ask !== null, waiting: input.waiting, colleague: input.ask?.colleague ?? null });
+  const chat = chatBlock(ctx, { calcPricing: input.calcPricing, record: input.ask !== null, waiting: input.waiting, colleague: input.ask?.colleague ?? null, money: input.money === true });
   const opening = input.instruction ? `${chat}\n\nVAZIFA: ${input.instruction}` : chat;
   // The chat is the same bytes in every round of this run: cached once, read at a tenth of the price after
   // (#1622 — a hundred messages re-billed per tool round is what would have made the wider window expensive).
@@ -383,6 +385,7 @@ export async function runLoop(input: {
     aviaDays: input.aviaDays,
     ask: input.ask,
     openCode: input.openCode,
+    money: input.money === true,
     flightSpoken: () => aviaSpokenOf(ctx, chatRoadOf(ctx, { tools, outcomes })),
     chatLocale: () => systemLocaleOf(customerLocaleOf(ctx).locale, ctx.customerScript),
   };
@@ -399,7 +402,7 @@ export async function runLoop(input: {
     }
     // The estimate flag is the TOOL's own (`ToolOutcome.estimate`: a priced yo'lkira or avia answer), never read
     // off its text: `below_minimum` and every refusal carry false (spec §1.1).
-    tools.push({ name: u.name, ok: out.ok, text: clipUnits(out.text, 500), estimate: out.estimate === true });
+    tools.push({ name: u.name, ok: out.ok, text: clipUnits(out.text, TOOL_TEXT_STORED), estimate: out.estimate === true, ...(out.digest ? { digest: out.digest } : {}) });
     outcomes.push(out);
     return out;
   };
@@ -430,6 +433,7 @@ export async function runLoop(input: {
         askOwner: input.ask !== null,
         topics: input.ask?.topics,
         openCode: input.openCode,
+        money: input.money === true,
         eyes: (ctx.readings ?? []).length > 0,
       }),
       system: runTail({ day: input.day, canary: input.canary }),
@@ -439,6 +443,7 @@ export async function runLoop(input: {
         aviaDays: input.aviaDays,
         ask: input.ask !== null,
         openCode: input.openCode,
+        money: input.money === true,
         readings: (ctx.readings ?? []).length > 0,
         topics: input.ask?.topics,
       }),
@@ -975,6 +980,7 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
           turnParts: knows!.turnParts,
           ask,
           openCode: ask !== null && (await positionOf('open_code')) !== 'odam',
+          money: ask !== null && (await agentMoneyReady()),
           waiting: await waitingReplyWords(ctx),
         });
     settle = {
@@ -982,7 +988,7 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
       outputTokens: loop.usage.outputTokens,
       cacheReadTokens: loop.usage.cacheReadTokens,
       cacheWriteTokens: loop.usage.cacheWriteTokens,
-      toolCalls: loop.tools.map((x) => ({ name: x.name, ok: x.ok, text: x.text, estimate: x.estimate })),
+      toolCalls: loop.tools.map((x) => ({ name: x.name, ok: x.ok, text: x.text, estimate: x.estimate, ...(x.digest ? { digest: x.digest } : {}) })),
     };
     await settleToolCalls(runId, settle);
     // «Botmisiz?» answered by code before anything judges the reply (his 1 b): the honest line in front of it — or, when
@@ -3209,7 +3215,7 @@ export async function runOwnerTriggered(
       outputTokens: loop.usage.outputTokens,
       cacheReadTokens: loop.usage.cacheReadTokens,
       cacheWriteTokens: loop.usage.cacheWriteTokens,
-      toolCalls: loop.tools.map((x) => ({ name: x.name, ok: x.ok, text: x.text, estimate: x.estimate })),
+      toolCalls: loop.tools.map((x) => ({ name: x.name, ok: x.ok, text: x.text, estimate: x.estimate, ...(x.digest ? { digest: x.digest } : {}) })),
     };
     await settleToolCalls(runId, settle);
     // The step this run named goes on the chat's record (stage 1b P2) — its goal and claims are the inbound runs'.

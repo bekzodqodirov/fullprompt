@@ -8,6 +8,7 @@ import {
   MONEY_TOOLS,
   autoClassOf,
   autoVerdict,
+  balanceMayGoAlone,
   type AutoGateInput,
   type AutoRefusal,
 } from '@/modules/wms/agent/auto-gate';
@@ -163,6 +164,8 @@ const ONE_CHANGE: Record<AutoRefusal, (i: AutoGateInput) => void> = {
   actions: (i) => (i.draft.actionTypes = ['calc_submit']),
   // Rule 11's «hisoblatishga yubordim» with no calculation sent (stage 1a J9) — the reply's own words are the fact.
   calc_claim_unbacked: (i) => (i.draft.body = 'Hisoblatishga yubordim, javob kelishi bilan aytaman.'),
+  final_price: (i) => (i.draft.body = 'Bu oxirgi narx.'),
+  payment_unbacked: (i) => (i.draft.body = 'To‘lovingiz tushdi, rahmat.'),
   calc_identity: (i) => (calcSubmit(i).calc!.unproven = true),
   calc_foreign: (i) => (calcSubmit(i).calc!.foreign = true),
   calc_refused: (i) => (calcSubmit(i).calc!.refused = true),
@@ -246,7 +249,7 @@ describe('the gate', () => {
    * Stage 1a P3's two (J9, J27) each need an input every other row overwrites — the reply's words, and a Persian reply
    * the `language` row turns English — so each is asked on its own by the `%s` row above, and beside the others here.
    */
-  const OWN_INPUT = new Set<AutoRefusal>(['calc_claim_unbacked', 'ready_text_unapproved']);
+  const OWN_INPUT = new Set<AutoRefusal>(['calc_claim_unbacked', 'final_price', 'payment_unbacked', 'ready_text_unapproved']);
 
   it('collects EVERY reason, in the one stable order — never the first alone', () => {
     const input = eligible();
@@ -491,6 +494,16 @@ describe('the money clause by OUTCOME (spec SPEC-P1-v2 §1.1, §1.4)', () => {
       input.tools = [{ name, ok: false, estimate: false }];
       expect(autoVerdict(input).reasons, name).toEqual(['money']);
     }
+  });
+
+  it('a balance goes alone only asked, proven, his own and still true — each one missing keeps it with a person', () => {
+    const all = { asked: true, proven: true, colleague: false, current: true };
+    expect(balanceMayGoAlone(all)).toBe(true);
+    for (const less of [{ asked: false }, { proven: false }, { colleague: true }, { current: false }]) {
+      expect(balanceMayGoAlone({ ...all, ...less }), JSON.stringify(less)).toBe(false);
+    }
+    expect(balanceMayGoAlone(null)).toBe(false);
+    expect(balanceMayGoAlone(undefined)).toBe(false);
   });
 
   it('own_balance is money whatever it answered — the customer’s debt stays his (⭐ MAP Q2)', () => {

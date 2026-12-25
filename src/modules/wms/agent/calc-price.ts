@@ -423,6 +423,17 @@ async function personOfferOn(anchor: { versionId: string } | { requestId: string
   return (await newestReleasedOfferOn(anchor))?.ai === false;
 }
 
+/** A person's own price stands on this calculation — on its current seal, or on its «Готово» answer. */
+export async function personPriceOnRequest(requestId: string): Promise<boolean> {
+  const rows = (await db.execute(sql`
+    SELECT v.id::text AS id FROM calc_requests r
+      JOIN calc_versions v ON v.request_id = r.id AND v.version_no = r.current_version_no
+     WHERE r.id = ${requestId}::uuid
+  `)) as unknown as { id: string }[];
+  const versionId = [...rows][0]?.id;
+  return personOfferOn(versionId ? { versionId } : { requestId });
+}
+
 /** Did the chain's submitting reply say the job was priced from our China warehouses (the link draft's own action)? */
 async function chainFromOurWarehouse(chain: CalcChain): Promise<boolean> {
   if (chain.memberIds.length === 0) return false;
@@ -768,4 +779,17 @@ export async function calcMarkupView(): Promise<CalcMarkupView> {
          AND p.request_id IN (SELECT request_id FROM agent_calc_links)`),
     aiVedLimit: Number.isFinite(limit) && limit > 0 ? limit : null,
   };
+}
+
+/** The VED's own figure of the calculation the price was told on, in dollars; null = the price has none (the tariff table). */
+export async function vedFloorOf(requestId: string | null): Promise<number | null> {
+  if (!requestId) return null;
+  const rows = (await db.execute(sql`
+    SELECT coalesce(v.total_usd, CASE WHEN r.answer_currency = 'USD' THEN r.answer_amount END)::text AS floor
+      FROM calc_requests r
+      LEFT JOIN calc_versions v ON v.request_id = r.id AND v.version_no = r.current_version_no
+     WHERE r.id = ${requestId}::uuid
+  `)) as unknown as { floor: string | null }[];
+  const floor = [...rows][0]?.floor ?? null;
+  return floor === null ? null : Number(floor);
 }

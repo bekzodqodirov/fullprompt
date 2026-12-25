@@ -2,6 +2,7 @@ import type { AgentNightPrices } from '../../platform/settings/service';
 import { asksFirst, type RightUse } from './right-list';
 import { destinationUnsaid, isEstimateTool } from './auto-money';
 import { claimsCalcSent } from './calc-claim';
+import { finalPriceIn, paymentConfirmedIn } from './money-words';
 import { COLLEAGUE_HOLDS, type ColleagueHold } from './colleague';
 import { currencyBesideQuantity } from './digits';
 import type { CalcPriceGateFacts } from './calc-price';
@@ -59,6 +60,9 @@ export const AUTO_REFUSALS = [
   'actions',
   // «Hisoblatishga yubordim» with no calculation sent (stage 1a, J9) — a false claim of an act, beside the acts.
   'calc_claim_unbacked',
+  // «Oxirgi narx», «to'lovingiz tushdi» (stage 6, money-words.ts): the second goes only behind a found payment.
+  'final_price',
+  'payment_unbacked',
   // A calculation the machine lands by itself (SPEC-P2-v2 §1.1) — asked only of a draft judged as `calc`.
   'calc_identity',
   'calc_foreign',
@@ -162,6 +166,8 @@ export const AUTO_REFUSAL_WORDS: Record<AutoRefusal, string> = {
   actions: 'javob bilan birga amal bor (hisoblatish yoki AI o‘chirish)',
   // J9: «hisoblatishga yubordim» said with no calculation sent — a false claim to the customer.
   calc_claim_unbacked: 'javobda «hisoblatishga yubordim» deyilgan, lekin hisoblatish yuborilmagan',
+  final_price: 'javobda «oxirgi narx» yoki «faqat siz uchun» deyilgan',
+  payment_unbacked: 'javobda «to‘lov tushdi» deyilgan, lekin buxgalter topgan to‘lov yo‘q',
   calc_identity: 'chat telefon bilan tasdiqlanmagan — hisoblatishni o‘zingiz yuboring',
   calc_foreign: 'bu boshqa sotuvchining mijozi yoki lidi',
   calc_refused: 'VED navbati bu hisoblatishni olmaydi (lid yopilgan yoki ochiq so‘rovlar to‘la)',
@@ -282,6 +288,8 @@ export interface AutoToolCall {
   ok: boolean;
   /** A priced yo'lkira or avia answer. A call stored before 0148 carries none and reads as one (fails closed). */
   estimate: boolean;
+  /** `own_balance` alone: the fingerprint of its whole answer (the stored text is clipped). Is it still the answer? */
+  digest?: string;
 }
 
 /** A line of the policy ledger as the gate reads it: what kind, and who vouched (`LedgerEntry`, spec §1.1). */
@@ -333,7 +341,28 @@ export const CALC_FACTS_UNREAD: CalcSubmitFacts = { unproven: true, foreign: tru
 /** The one tool whose answer backs a «status» reply: the customer's own cargo, read. */
 export const STATUS_TOOL = 'cargo_status';
 
+/** What must be true before a customer's balance goes with no press (stage 6 P2, his 25 b and 8 b). */
+export interface BalanceFacts {
+  /** A line of the burst this reply answers asks for it (asks-balance.ts). */
+  asked: boolean;
+  /** The chat proved it is the customer's — his phone or the cabinet, never a hand-made bind. */
+  proven: boolean;
+  /** A colleague's customer hears about money from his own seller. */
+  colleague: boolean;
+  /** The figure the reply says is still the figure: read again now — a payment may have been written since. */
+  current: boolean;
+}
+
+/** Pure, and closed on absence. His position is not asked here: «So‘rab» holds the reply by itself (`right_asks`). */
+export function balanceMayGoAlone(f: BalanceFacts | null | undefined): boolean {
+  return f != null && f.asked && f.proven && !f.colleague && f.current;
+}
+
 export interface AutoGateInput {
+  /** Read only when the run asked `own_balance`; absent or null, a balance waits for a person as before stage 6. */
+  balance?: BalanceFacts | null;
+  /** The accountant matched this chat's «to'ladim» to a payment of the ledger lately; absent, the claim is unbacked. */
+  paymentFound?: boolean;
   /** agent_auto_config as read. */
   config: {
     armed: boolean;
@@ -596,6 +625,8 @@ export function autoVerdict(input: AutoGateInput): AutoVerdict {
   // Every reading (stage 1b P1): «Hisoblatishga» and «yubordim» sent as two messages still claim it.
   const readings = readingsOf(draft.parts, draft.body);
   if (!draft.actionTypes.includes('calc_submit') && readings.some((r) => claimsCalcSent(r))) hit.add('calc_claim_unbacked');
+  if (readings.some((r) => finalPriceIn(r))) hit.add('final_price');
+  if (input.paymentFound !== true && readings.some((r) => paymentConfirmedIn(r))) hit.add('payment_unbacked');
   if (calc) {
     const f = input.calc ?? CALC_FACTS_UNREAD;
     if (f.unproven) hit.add('calc_identity');
@@ -737,6 +768,11 @@ function moneyVerdict(input: AutoGateInput): {
   const calls = tools.filter((t) => (MONEY_TOOLS as readonly string[]).includes(t.name));
   const noPrice = (t: AutoToolCall) => isEstimateTool(t.name) && t.ok && !t.estimate;
   const lines = draft.ledger.filter((l) => l.kind === 'money');
+  // His own balance, asked for and proven (stage 6 P2): vouched like an estimate's figure, and no price — «Narx» is not
+  // asked of it. Any other money line beside it is judged as ever.
+  const balance = balanceMayGoAlone(input.balance);
+  const balanceCall = (t: AutoToolCall) => balance && t.name === 'own_balance' && t.ok;
+  const balanceLine = (l: AutoLedgerLine) => balance && l.origin === 'tool' && l.tool === 'own_balance' && l.role === 'balance';
   const calcLine = (l: AutoLedgerLine) => l.origin === 'tool' && l.tool === CALC_PRICE_TOOL_NAME && l.role === 'total';
   const estimateLine = (l: AutoLedgerLine) => l.origin === 'tool' && isEstimateTool(l.tool) && (l.role === 'total' || l.role === 'rate');
   const priced = draft.hasEstimate || calls.some((t) => t.ok && t.estimate);
@@ -744,12 +780,12 @@ function moneyVerdict(input: AutoGateInput): {
   const present = lines.length > 0 || priced || calcPriced || calls.some((t) => !noPrice(t));
   if (!present) return { present, refused: false, priced: false, calcPriced: false, estimateMoney: false, lines: false, unquoted: false, calcUnquoted: false };
   // Everything that is not a VED price: the truck table, the avia rate, a balance, a line nobody vouched for.
-  const estimateMoney = priced || calls.some((t) => !noPrice(t)) || lines.some((l) => !calcLine(l));
+  const estimateMoney = priced || calls.some((t) => !noPrice(t) && !balanceCall(t)) || lines.some((l) => !calcLine(l) && !balanceLine(l));
   const refused =
     (estimateMoney && !config.categories.includes('price')) ||
     (calcPriced && !config.categories.includes('calc_price')) ||
-    !calls.every((t) => isEstimateTool(t.name) && t.ok) ||
-    !lines.every((l) => estimateLine(l) || calcLine(l)) ||
+    !calls.every((t) => (isEstimateTool(t.name) && t.ok) || balanceCall(t)) ||
+    !lines.every((l) => estimateLine(l) || calcLine(l) || balanceLine(l)) ||
     (priced && !draft.estimatesStored) ||
     // A VED price the reply STATES and the draft did not keep (fails closed). One the tool merely offered and the words
     // never said is kept by no draft (run `settleCalcPrices`) — that reply is `money_unread` alone, below.

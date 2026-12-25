@@ -140,6 +140,9 @@ const HANDLERS: Record<InboxOp, InboxHandler> = {
     if (r.code === 'forbidden') return { toast: 'Buni faqat rahbar yoki o‘rinbosar to‘xtatadi' };
     return { toast: 'Bugungi ro‘yxat allaqachon yuborilgan yoki to‘xtatilgan', closeButtons: true };
   },
+  da: async (userId, id, _d, now) => (await import('./concession-press')).givePercent(userId, id, 0, now),
+  db: async (userId, id, _d, now) => (await import('./concession-press')).givePercent(userId, id, 1, now),
+  dn: async (userId, id, _d, now) => (await import('./concession-press')).refuseDiscount(userId, id, now),
 };
 
 export async function inboxPress(userId: string, op: InboxOp, id: string, digest?: string, now: Date = new Date()): Promise<InboxPressOut> {

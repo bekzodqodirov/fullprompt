@@ -168,6 +168,7 @@ type ChatFactsRow = {
   draft_kind: string | null;
   calc_answer_request: string | null;
   price_request: string | null;
+  concession: string | null;
   /** `policy.system = 'closing'` (stage 1c P6), and whether the fact this very message quotes still stands as quoted. */
   closing: boolean | null;
   /** …and a sentence that is NEWS (`policy.line`: the complaint's, a hand-over's — outbox-parts `ownLineSql`). */
@@ -304,6 +305,7 @@ async function chatFacts(row: AgentOutboxRow, now: Date): Promise<ChatFactsRow> 
       CASE WHEN jsonb_typeof(d.policy -> 'calcAnswer' -> 'requestId') = 'string'
            THEN d.policy -> 'calcAnswer' ->> 'requestId' END AS calc_answer_request,
       CASE WHEN jsonb_typeof(d.policy -> 'priceRequestId') = 'string' THEN d.policy ->> 'priceRequestId' END AS price_request,
+      CASE WHEN jsonb_typeof(d.policy -> 'concession' -> 'id') = 'string' THEN d.policy -> 'concession' ->> 'id' END AS concession,
       coalesce(d.policy ->> 'system' = 'closing', false) AS closing,
       coalesce(d.policy ->> 'line' IN ('complaint', 'handover'), false) AS news,
       -- block_ref is SQL-only (0159): read through the row's own json, so one migration behind it is simply absent.
@@ -506,6 +508,7 @@ export async function sendFactsFor(row: AgentOutboxRow, now: Date, ctx: StoreCon
     policy: {
       ...(chat.calc_answer_request !== null ? { calcAnswer: { requestId: chat.calc_answer_request } } : {}),
       ...(chat.price_request !== null ? { priceRequestId: chat.price_request } : {}),
+      ...(chat.concession !== null ? { concession: { id: chat.concession } } : {}),
       ...(chat.case_relay !== null ? { caseRelay: { caseId: chat.case_relay, week: chat.case_week === true } } : {}),
     },
   };

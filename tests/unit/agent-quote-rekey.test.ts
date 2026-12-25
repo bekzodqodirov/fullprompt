@@ -26,7 +26,7 @@ function carriers(): { constName: string; table: string }[] {
 
 describe('winning a lead moves every agent row that names the card', () => {
   it('the schema carries the pair in the ledger of told prices', () => {
-    expect(carriers().map((t) => t.table)).toEqual(['agent_quotes']);
+    expect(carriers().map((t) => t.table)).toEqual(['agent_quotes', 'agent_concessions']);
   });
 
   it('the re-key updates each of them, by its calculation and then the rest', () => {
@@ -39,6 +39,6 @@ describe('winning a lead moves every agent row that names the card', () => {
   });
 
   it('winLead calls it inside its transaction, on the same split as the calculations', () => {
-    expect(CRM).toMatch(/rekeyLeadCalcJobsTx\(tx, id, routes\);\s*if \(quotesOn\) await rekeyLeadQuotesTx\(tx, id, routes, mainDealId\);/);
+    expect(CRM).toMatch(/rekeyLeadCalcJobsTx\(tx, id, routes\);\s*(?:if \(moneyOn\) await rekeyLeadConcessionsTx\(tx, id, routes, mainDealId\);\s*)if \(quotesOn\) await rekeyLeadQuotesTx\(tx, id, routes, mainDealId\);/);
   });
 });
