@@ -1054,7 +1054,10 @@ function AutoSection({
               <li key={row.draftId} className="space-y-1 rounded-lg bg-surface-sunken p-2" data-testid="agent-auto-sent-row">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs text-ink-500">
                   <span className="min-w-0 font-semibold text-ink-700 [overflow-wrap:anywhere]">{row.customerLabel}</span>
-                  <span>{tashkentWhen(row.pressedAt)}</span>
+                  <span>
+                    {tashkentWhen(row.pressedAt)}
+                    {row.version !== null && <span data-testid="agent-version"> · v{row.version}</span>}
+                  </span>
                 </div>
                 <p className="whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{row.text}</p>
                 <div className="flex flex-wrap items-center gap-2 text-xs">

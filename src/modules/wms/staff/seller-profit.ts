@@ -49,7 +49,7 @@ export async function staffProfit(
   sight: CompanyMoneySight,
 ): Promise<{ rows: StaffProfitRow[]; upsaleTruncated: boolean }> {
   void sight;
-  const [report, upsale, companySeat] = await Promise.all([
+  const [report, upsale, companySeats] = await Promise.all([
     sellerPerformanceAll({
       from: tashkentDayStart(period.from),
       to: tashkentDayStart(addDays(period.to, 1)),
@@ -75,7 +75,7 @@ export async function staffProfit(
     const row = bySeller.get(offer.sellerId) ?? {
       sellerId: offer.sellerId,
       // The report above names the company's own seat this way; an upsale-only row has no report row to take it from.
-      sellerName: offer.sellerId === companySeat ? COMPANY_SEAT_NAME : offer.sellerName,
+      sellerName: companySeats.includes(offer.sellerId) ? COMPANY_SEAT_NAME : offer.sellerName,
       sellerActive: null,
       cargoProfitUsd: 0,
       upsaleUsd: 0,

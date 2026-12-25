@@ -19,9 +19,10 @@ import {
   tgMessages,
 } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
+import { seatUserIds } from '../../platform/settings/agent-seat';
 import { escapeHtml } from '../../platform/telegram/format';
 import { clientInFactoryPlanSql } from '../planning/factory';
-import { codeOpenById, openDealsOf, type CodeOpenRow } from './code-opens';
+import { codeOpenById, openDealsOf, seatInCharge, type CodeOpenRow } from './code-opens';
 import { closingLocaleOf, type ClosingLocale } from './closing';
 import { writeSystemTurn, type OpenCodeArgs } from './open-code';
 import { cancelDraftRows } from './outbox-parts';
@@ -95,13 +96,6 @@ async function chatOfOpen(row: CodeOpenRow): Promise<OpenChat | null> {
   return { managerUserId: act.managerUserId, peerId: act.peerId, args };
 }
 
-/** The seat a code belongs to: whoever may speak for it may take the code back. */
-async function seatOf(row: CodeOpenRow, chat: Chat | null): Promise<string | null> {
-  if (chat) return chat.managerUserId;
-  const { agentSeatUserId } = await import('../../platform/settings/agent-seat');
-  return agentSeatUserId();
-}
-
 /** The door of every button that stands on such a row. */
 export async function openForPress(
   actorId: string,
@@ -110,7 +104,7 @@ export async function openForPress(
   const row = await codeOpenById(openId);
   if (!row) return { refusal: 'gone' };
   const chat = await chatOfOpen(row);
-  const seat = await seatOf(row, chat);
+  const seat = await seatInCharge(chat?.managerUserId ?? null);
   if (!seat || !(await maySpeakForSeat(actorId, seat))) return { refusal: 'forbidden' };
   return { row, chat, seat };
 }
@@ -177,7 +171,7 @@ async function retire(row: CodeOpenRow, chat: Chat | null, why: string, ctx: Aud
     const mine = row.leadId ? or(eq(tgChatRules.clientId, row.clientId), eq(tgChatRules.leadId, row.leadId)) : eq(tgChatRules.clientId, row.clientId);
     const rules = await tx
       .delete(tgChatRules)
-      .where(and(eq(tgChatRules.decision, 'include'), mine, ...(chat ? [eq(tgChatRules.managerUserId, chat.managerUserId)] : [])))
+      .where(and(eq(tgChatRules.decision, 'include'), mine, ...(chat ? [inArray(tgChatRules.managerUserId, [...new Set([chat.managerUserId, ...(await seatUserIds(tx))])])] : [])))
       .returning({ id: tgChatRules.id, clientId: tgChatRules.clientId, leadId: tgChatRules.leadId });
     for (const r of rules) {
       await writeAudit(tx, ctx, {
@@ -287,7 +281,8 @@ export async function cancelOpenedCode(
       .where(and(eq(agentCodeOpens.id, row.id), isNull(agentCodeOpens.cancelledAt)))
       .returning({ id: agentCodeOpens.id });
     if (!closed) return { ok: false, refusal: 'already' };
-    const told = how.tell && reached && chat !== null && (await tellCustomer(row, chat, now));
+    // A number the AI has left sends nothing: the card then says the pair must write to him themselves.
+    const told = how.tell && reached && chat !== null && chat.managerUserId === seat && (await tellCustomer(row, chat, now));
     if (how.reason === 'wrong' && row.actId) {
       await db
         .update(agentActionUses)

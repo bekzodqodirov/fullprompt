@@ -1,5 +1,5 @@
 import { db, type Db, type Tx } from '../db/client';
-import { agentSeatUserId, seatAndHolder } from '../settings/agent-seat';
+import { seatAndHolder, seatUserIds } from '../settings/agent-seat';
 
 /**
  * The AI seat's post (docs/ai-toliq/qurish/STAGE-1B-1C.md, 1c P7): once the AI wins a client, the seat is that client's
@@ -55,21 +55,22 @@ export const SEAT_READERS = 2;
  * back when nothing changed, so a caller can tell. With nobody designated the seat keeps its row: a message in the
  * seat's own bell is findable, a dropped one is not.
  *
- * Cheap first — a message that names no seat costs one settings read and no import. Everything runs on the handle it is
+ * Cheap first — a message that names no seat costs two small reads and no import. Everything runs on the handle it is
  * given: half its callers stand inside a transaction (#714). A caller that excludes somebody (the presser) excludes
  * them AGAIN afterwards, because the pair may contain them.
  */
 export async function readdress(handle: Db | Tx, userIds: string[], type: string): Promise<string[]> {
   if (userIds.length === 0 || SEAT_KEEPS.has(type)) return userIds;
-  const seat = await agentSeatUserId(handle);
-  if (!seat || !userIds.includes(seat)) return userIds;
+  // Every number the AI has had: a client won from the old SIM still names that row, and nobody reads it either.
+  const seats = await seatUserIds(handle);
+  if (!userIds.some((id) => seats.includes(id))) return userIds;
   const { designatedRows } = await import('../../wms/agent/designations');
   const pair = (await designatedRows('supervisor', handle))
     .map((row) => row.userId)
-    .filter((id) => id !== seat)
+    .filter((id) => !seats.includes(id))
     .slice(0, SEAT_READERS);
   if (pair.length === 0) return userIds;
-  return [...new Set(userIds.flatMap((id) => (id === seat ? pair : [id])))];
+  return [...new Set(userIds.flatMap((id) => (seats.includes(id) ? pair : [id])))];
 }
 
 /**
@@ -85,10 +86,13 @@ export async function readdress(handle: Db | Tx, userIds: string[], type: string
  */
 export async function standsFor(actorId: string, handle: Db | Tx = db): Promise<string[]> {
   const { seat, holder } = await seatAndHolder(handle);
-  if (!seat || seat !== holder || seat === actorId) return [actorId];
+  if (!seat || seat !== holder) return [actorId];
+  // Every number the AI has had: what the old SIM won keeps that number's name and is the pair's to work all the same.
+  const seats = await seatUserIds(handle);
+  if (seats.includes(actorId)) return [actorId];
   const { designatedRows } = await import('../../wms/agent/designations');
   const pair = (await designatedRows('supervisor', handle)).map((row) => row.userId).slice(0, SEAT_READERS);
-  return pair.includes(actorId) ? [actorId, seat] : [actorId];
+  return pair.includes(actorId) ? [actorId, ...seats] : [actorId];
 }
 
 /** Printed over a digest that is the seat's and not its reader's own — two «Bugun» messages must not look alike. */

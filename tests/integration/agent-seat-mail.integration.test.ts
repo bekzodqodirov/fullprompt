@@ -106,6 +106,21 @@ describe('the AI seat’s post goes to its pair', () => {
     expect(await who('UnloadFinished')).toEqual([second]);
   });
 
+  it('after a move, the post of the number it left still reaches the pair, not a mailbox nobody opens', async () => {
+    const fresh = await person('Yangi raqam');
+    await db.execute(sql`INSERT INTO agent_accounts (manager_user_id, role, retired_at) VALUES (${seat}::uuid, 'retired', now())`);
+    await db.execute(sql`UPDATE settings SET value = to_jsonb(${fresh}::text) WHERE key = ${AGENT_SEAT_KEY}`);
+    try {
+      expect(await readdress(db, [seat], 'LoadFinished')).toEqual([first, second]);
+      expect(await readdress(db, [fresh], 'LoadFinished')).toEqual([first, second]);
+      expect(await readdress(db, [other], 'LoadFinished')).toEqual([other]);
+    } finally {
+      await db.execute(sql`DELETE FROM agent_accounts WHERE manager_user_id = ${seat}::uuid`);
+      await db.execute(sql`UPDATE settings SET value = to_jsonb(${seat}::text) WHERE key = ${AGENT_SEAT_KEY}`);
+      await db.update(users).set({ active: false }).where(eq(users.id, fresh));
+    }
+  });
+
   it('what the agent already says itself stays the seat’s', async () => {
     await notifyStaffTelegram({ userIds: [seat], type: 'CalcDone', text: 'c' });
     expect(await who('CalcDone')).toEqual([seat]);
@@ -197,6 +212,22 @@ describe('the pair stands for the AI seat at the doors its post opens', () => {
     await pair([first, second, other]);
     expect(await standsFor(other)).toEqual([other]);
     expect(await standsFor(seat)).toEqual([seat]);
+  });
+
+  it('after a move to the reserve, both numbers: what the old one won is still theirs to work', async () => {
+    const fresh = await person('Yangi raqam');
+    await db.execute(sql`INSERT INTO agent_accounts (manager_user_id, role, retired_at) VALUES (${seat}::uuid, 'retired', now())`);
+    await db.execute(sql`UPDATE settings SET value = to_jsonb(${fresh}::text) WHERE key = ${AGENT_SEAT_KEY}`);
+    await holds(fresh);
+    try {
+      expect(await standsFor(first)).toEqual([first, fresh, seat]);
+      expect(await standsFor(other)).toEqual([other]);
+    } finally {
+      await db.execute(sql`DELETE FROM agent_accounts WHERE manager_user_id = ${seat}::uuid`);
+      await db.execute(sql`UPDATE settings SET value = to_jsonb(${seat}::text) WHERE key = ${AGENT_SEAT_KEY}`);
+      await holds(seat);
+      await db.update(users).set({ active: false }).where(eq(users.id, fresh));
+    }
   });
 
   it('nobody once a person holds the account, and nobody while the rows are empty', async () => {

@@ -10,7 +10,9 @@ import postgres from 'postgres';
  *  2. the same page opened by the account's holder, a seller: the same figures and no cost block at all;
  *  3. «AI mijozlari kimniki» — the KPI of the seat shown and not paid, then the clients the company's own: each choice
  *     is pressed on its page and read on /hodimlar, on the seat's own card;
- *  4. cleanup, a FINAL TEST (#183): the choices, the seat and agent_config are CONFIGURATION every later spec reads —
+ *  4. «since version N»: one press measures the AI from the day its rules changed, and the figures the later stages
+ *     brought are drawn under it; the broadcast's «wrote to the AI» box keeps its tick after «apply»;
+ *  5. cleanup, a FINAL TEST (#183): the choices, the seat and agent_config are CONFIGURATION every later spec reads —
  *     put back exactly. The same restore runs in afterAll as a net, because a serial run skips the final test once an
  *     earlier one fails.
  *
@@ -63,6 +65,7 @@ let config: Row | null = null;
 let settings: { key: string; value: string }[] = [];
 let sellerId = '';
 let sellerName = '';
+let versionId = 0;
 let restored = false;
 
 test.beforeAll(async () => {
@@ -81,6 +84,11 @@ test.beforeAll(async () => {
     await sql`
       INSERT INTO settings (key, value) VALUES ('agent_seat_user_id', to_jsonb(${sellerId}::text))
       ON CONFLICT (key) DO UPDATE SET value = excluded.value`;
+    const parts = { rules: runId, lessons: 'e', facts: 'e', rights: 'e', models: 'e' };
+    const [version] = await sql<{ id: number }[]>`
+      INSERT INTO agent_versions (digest, parts, first_seen_at)
+      VALUES (${`e2e-${runId}`}, ${sql.json(parts)}, now()) RETURNING id`;
+    versionId = version!.id;
     // One customer line and the reply that reached him.
     await sql`
       INSERT INTO tg_messages (manager_user_id, peer_id, tg_message_id, direction, body, sent_at, client_id)
@@ -123,6 +131,32 @@ test('the account’s holder reads the same figures, and no cost', async ({ page
   await page.goto('/suhbatlar/ai/korsatkichlar');
   await expect(page.getByTestId('kpi-talk')).toBeVisible();
   await expect(page.getByTestId('kpi-cost')).toHaveCount(0);
+  await fits(page);
+});
+
+test('since a version: one press starts the period on its day, and the newer figures are under it', async ({ page }) => {
+  await login(page, OWNER);
+  await page.goto('/suhbatlar/ai/korsatkichlar');
+  const versions = page.getByTestId('kpi-versions');
+  await expect(versions).not.toHaveAttribute('open');
+  await versions.locator('summary').click();
+  await page.getByTestId(`kpi-v-${versionId}`).click();
+  await expect(page).toHaveURL(new RegExp(`v=${versionId}$`));
+  await expect(page.getByTestId(`kpi-v-${versionId}`)).toHaveAttribute('aria-current', 'true');
+  await expect(page.locator('[data-testid^="kpi-davr-"][aria-current]')).toHaveCount(0);
+  for (const block of ['kpi-told', 'kpi-files', 'kpi-handed', 'kpi-uses']) {
+    await expect(page.getByTestId(block)).toBeVisible();
+  }
+  await fits(page);
+});
+
+test('a broadcast to those who wrote to the AI: the box stays ticked and the page fits', async ({ page }) => {
+  await login(page, OWNER);
+  await page.goto('/admin/xabarlar');
+  await page.getByTestId('broadcast-wrote-ai').check();
+  await page.getByTestId('broadcast-audience').locator('button[type="submit"]').click();
+  await expect(page).toHaveURL(/aiga=1/);
+  await expect(page.getByTestId('broadcast-wrote-ai')).toBeChecked();
   await fits(page);
 });
 
@@ -176,6 +210,7 @@ async function restore() {
     await sql`UPDATE agent_config SET owner_user_id = ${(config.owner_user_id as string | null) ?? null} WHERE id = 1`;
     await sql`DELETE FROM settings WHERE key IN ${sql(KEYS)}`;
     for (const { key, value } of settings) await sql`INSERT INTO settings (key, value) VALUES (${key}, ${value}::text::jsonb)`;
+    await sql`DELETE FROM agent_versions WHERE id = ${versionId}`;
     await sql`DELETE FROM agent_outbox WHERE peer_id = ${PEER}::bigint`;
     await sql`DELETE FROM agent_drafts WHERE peer_id = ${PEER}::bigint`;
     await sql`DELETE FROM tg_messages WHERE peer_id = ${PEER}::bigint`;

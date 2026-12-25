@@ -263,8 +263,9 @@ writer), `code-press.ts` (`aq:kt kw kr ky kn`), `code-cancel.ts`, `code-arrival.
 - **The customer's «Ha» does not go through `JOB_AGENT_EVENT`**: `handleInbound` runs the act itself, before any model.
 - **No step-down on a cancelled code**: 3b's `step-down.ts` does not exist yet. The mistake is already written on the use's row.
 - **The chat does NOT stay filed under the retired client** (against §5.10): lines, calls, rule and identity go back to the lead.
-- **When stage 7's reserve number is merged**, `seatOf` (code-cancel), `sweepIdleCodes` and `standsFor` must take the seat the
-  row names, one of `seatUserIds()`, and not the current one alone.
+- **After a move to the reserve number** a code of the old number is the current number's pair's to cancel or close
+  (`seatInCharge`), the customer is not written to from the old number (the card says so), and `standsFor` lends every number
+  the AI has had.
 
 # PART 6 — «Savdolashadi, pulni eslatadi»
 

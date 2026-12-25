@@ -824,6 +824,8 @@ export interface RunDraftInput {
   fromLesson?: { lessonId: string; draftId: string } | null;
   /** The lessons this run read (§3.7, lessons `promptLessons`) — null when it read none. */
   lessonSet?: LessonSetMark | null;
+  /** What the AI knew when it wrote this (stage 9 P4, versions `versionFor`) — null when no model wrote it. */
+  version?: number | null;
   /** The VED answered the job this reply is about (SPEC-P2-v2 §2.3) — kept as `policy.calcAnswer` (K2's clock, K1's head). */
   calcAnswer?: { requestId: string; corrects?: string } | null;
   /** The holder's card line for the VED prices the run's `calc_price` quoted (§2.2) — `policy.card.calcLine`. */
@@ -898,6 +900,7 @@ export function draftFromRun(input: RunDraftInput): NewDraft {
       ...(input.fromAnswer ? { fromAnswer: input.fromAnswer } : {}),
       ...(input.fromLesson ? { fromLesson: input.fromLesson } : {}),
       ...(input.lessonSet ? { lessons: input.lessonSet } : {}),
+      ...(input.version ? { version: input.version } : {}),
       ...(input.calcAnswer ? { calcAnswer: input.calcAnswer } : {}),
       ...(input.caseRelay ? { caseRelay: input.caseRelay } : {}),
       ...(input.verbatim ? { verbatim: true as const } : {}),

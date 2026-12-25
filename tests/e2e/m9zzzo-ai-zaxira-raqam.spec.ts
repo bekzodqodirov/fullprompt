@@ -104,7 +104,7 @@ test('a limited number says what to do, and keeps the day read on the phone', as
   await fitsThePhone(page);
 });
 
-test('the reserve is named and watched, and nothing on the page moves the AI to it', async ({ page }) => {
+test('the reserve is named, watched, and the AI moves to it only after a second «yes»', async ({ page }) => {
   await openPage(page);
   const box = page.getByTestId('agent-reserve');
   await expect(page.getByTestId('agent-reserve-needs')).toContainText(ru.reserve.need.no_reserve!);
@@ -121,14 +121,33 @@ test('the reserve is named and watched, and nothing on the page moves the AI to 
   await page.getByTestId('agent-reserve-checked').click();
   await expect(page.getByTestId('agent-reserve-age')).toHaveText(ru.reserve.checkedToday);
 
-  // A healthy reserve: the one thing left is the AI's own readiness, and there is no press for it.
-  await expect(page.getByTestId('agent-reserve-needs').locator('li')).toHaveText([ru.reserve.need.conversations_not_ready!]);
-  await expect(box.locator('button')).toHaveCount(1);
+  // A healthy reserve: nothing is missing, and the press asks before it does anything.
+  await expect(page.getByTestId('agent-reserve-needs')).toHaveCount(0);
+  let asked = '';
+  page.once('dialog', (d) => {
+    asked = d.message();
+    void d.dismiss();
+  });
+  await page.getByTestId('agent-reserve-switch').click();
+  expect(asked).toContain('25');
+  await expect(page.getByTestId('agent-reserve-pick')).toHaveValue(reserveId);
   await fitsThePhone(page);
   if (process.env.SHOTS) {
     mkdirSync(process.env.SHOTS, { recursive: true });
     await page.getByTestId('agent-account').screenshot({ path: `${process.env.SHOTS}/holat.png` });
     await box.screenshot({ path: `${process.env.SHOTS}/zaxira.png` });
+  }
+
+  page.once('dialog', (d) => void d.accept());
+  await page.getByTestId('agent-reserve-switch').click();
+  await expect(page.getByTestId('agent-reserve-switch')).toHaveCount(0);
+  await expect(page.getByTestId('agent-reserve-pick')).toHaveValue('');
+  const sql = database();
+  try {
+    const [now] = await sql`SELECT owner_user_id, mode FROM agent_config WHERE id = 1`;
+    expect(now).toMatchObject({ owner_user_id: reserveId, mode: 'off' });
+  } finally {
+    await sql.end();
   }
 });
 

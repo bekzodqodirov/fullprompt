@@ -3,13 +3,14 @@ import { isUuidShaped } from '../../platform/audit/fields';
 import { db } from '../../platform/db/client';
 import { agentActs, agentCodeOpens, clients, deals, tgChatRules } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
+import { agentSeatUserId, seatUserIds } from '../../platform/settings/agent-seat';
 import type { ActChat } from './acts';
 import { agentClosingReady } from './config';
 import { chatProof } from './context';
 import type { OpenCodeResult } from './open-code';
 
 /**
- * The register of the client codes the AI's number opened (stage 5, 0166) — the ONE writer of `agent_code_opens`'
+ * The register of the client codes the AI's number opened (stage 5, 0167) — the ONE writer of `agent_code_opens`'
  * births. A row is what «Bekor qilish», the idle sweep and the day's count stand on. Only a MINTED code has one: a
  * client a person ATTACHED existed before the AI and is never the AI's to close.
  */
@@ -77,6 +78,16 @@ export async function recordLostOpen(act: Pick<ActRow, 'id' | 'managerUserId' | 
   const lead = (act.input as { chat?: { leadId?: unknown } }).chat?.leadId;
   const chat = { managerUserId: act.managerUserId, peerId: act.peerId, leadId: typeof lead === 'string' ? lead : null };
   await recordOpen(chat, act.id, { ...won, minted: true }, await openedHow(act.id));
+}
+
+/**
+ * The number that answers for a code today, given the one it was opened on (null — its chat was purged): an AI number
+ * retired by a move to the reserve speaks no more, and what it opened is the current number's pair's to decide.
+ */
+export async function seatInCharge(openedOn: string | null): Promise<string | null> {
+  const [current, seats] = await Promise.all([agentSeatUserId(), seatUserIds()]);
+  if (openedOn === null) return current;
+  return current !== null && seats.includes(openedOn.toLowerCase()) ? current : openedOn;
 }
 
 export async function codeOpenById(id: string): Promise<CodeOpenRow | null> {

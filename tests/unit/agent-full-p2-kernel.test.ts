@@ -487,7 +487,14 @@ describe('«may the machine touch this card» — one predicate (K3)', () => {
     [{ kind: 'client' as const, sellerId: ME }, true],
     [{ kind: 'client' as const, sellerId: 'colleague' }, false],
   ])('%o → %s', (card, may) => {
-    expect(machineMayTouch(card, ME)).toBe(may);
+    expect(machineMayTouch(card, [ME])).toBe(may);
+  });
+
+  it('after a move the old number’s cards are still the machine’s, a colleague’s never', () => {
+    const hands = [ME, 'old-number'];
+    expect(machineMayTouch({ kind: 'lead', ownerId: 'old-number' }, hands)).toBe(true);
+    expect(machineMayTouch({ kind: 'deal', ownerId: ME, clientSellerId: 'old-number' }, hands)).toBe(true);
+    expect(machineMayTouch({ kind: 'client', sellerId: 'colleague' }, hands)).toBe(false);
   });
 });
 

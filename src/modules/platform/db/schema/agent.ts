@@ -10,6 +10,7 @@ import {
   numeric,
   pgTable,
   primaryKey,
+  serial,
   smallint,
   text,
   timestamp,
@@ -1329,7 +1330,23 @@ export const agentWeeklyReports = pgTable(
 );
 
 /**
- * A customer code the AI's number opened (0166, stage 5): what «✖ Bekor qilish» cancels, what the day's limit counts
+ * What the AI knew when it wrote (0166, stage 9 P4): one row per distinct set of what shapes a reply. `parts` is a
+ * digest per part (agent/versions.ts `VERSION_PARTS`); the only writer is `versionFor`, and a draft names the row in
+ * its `policy.version`.
+ */
+export const agentVersions = pgTable(
+  'agent_versions',
+  {
+    id: serial('id').primaryKey(),
+    digest: text('digest').notNull(),
+    parts: jsonb('parts').notNull(),
+    firstSeenAt: timestamp('first_seen_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique('agent_versions_digest_unique').on(t.digest)],
+);
+
+/**
+ * A customer code the AI's number opened (0167, stage 5): what «✖ Bekor qilish» cancels, what the day's limit counts
  * and what the «yuksiz kod» question asks about. One row per client, written by `code-opens.ts` alone; `cancelledAt` is
  * the cancel's LAST write. Not keyed by a chat and not purged with one.
  */

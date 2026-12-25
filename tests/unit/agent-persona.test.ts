@@ -215,8 +215,12 @@ describe('«botmisiz?» answered by the code (his 1 b): `withBotAnswer`', () => 
       expect(empty, `${fn}: the empty-reply test of «${name}»`).toBeGreaterThan(at);
       expect(at, fn).toBeLessThan(body.indexOf('await policyFor('));
       // …and the persona's name is read once for that run and handed to the loop.
-      expect(body, fn).toMatch(/readAgentPersonaName\(\)/u);
+      // DELIBERATE EDIT (stage 9 P4): through `knownNow`, which numbers what the run knows from the same read.
+      expect(body.match(/await knownNow\(/gu), fn).toHaveLength(1);
+      expect(body, fn).toMatch(/persona: knows!?\.persona/u);
     }
+    const known = src.slice(src.indexOf('async function knownNow'));
+    expect(known.slice(0, known.indexOf('\n}\n'))).toMatch(/persona: await readAgentPersonaName\(\)/u);
   });
 });
 

@@ -16,6 +16,7 @@ import {
   users,
   warehouses,
 } from '../../platform/db/schema';
+import { agentSeatUserId, retiredSeatIds } from '../../platform/settings/agent-seat';
 import { getSetting } from '../../platform/settings/service';
 import { canLogInSql } from '../../platform/users/login';
 import { reachableAt } from '../crm/site-assign-rules';
@@ -1123,6 +1124,14 @@ export async function managersFor(
 ): Promise<Map<string, ManagerContact>> {
   const out = new Map<string, ManagerContact>();
   if (clientIds.length === 0) return out;
+  // A client won from a number the AI moved away from is answered by the number it speaks from NOW: the card still
+  // names the old row, and a link to a dead SIM is the one answer this function may never give.
+  const [seat, retired] = await Promise.all([agentSeatUserId(), retiredSeatIds()]);
+  const old = retired.filter((id) => id !== seat);
+  const seller =
+    old.length === 0
+      ? sql`${clients.salesManagerId}`
+      : sql`CASE WHEN ${inArray(clients.salesManagerId, old)} THEN ${seat}::uuid ELSE ${clients.salesManagerId} END`;
   const rows = await db
     .select({
       clientId: clients.id,
@@ -1135,7 +1144,7 @@ export async function managersFor(
       checkedAt: tgAccounts.tgUsernameCheckedAt,
     })
     .from(clients)
-    .innerJoin(users, and(eq(users.id, clients.salesManagerId), canLogInSql()))
+    .innerJoin(users, and(sql`${users.id} = ${seller}`, canLogInSql()))
     // `manager_user_id` is UNIQUE, so this joins at most one account.
     .leftJoin(tgAccounts, eq(tgAccounts.managerUserId, users.id))
     .where(inArray(clients.id, clientIds));

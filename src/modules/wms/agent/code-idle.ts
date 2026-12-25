@@ -7,6 +7,7 @@ import { readAgentCodeRules } from '../../platform/settings/service';
 import { clipText } from '../../platform/telegram/format';
 import { calendarDaysBetween, tashkentDay } from '../../platform/time/tashkent';
 import { codeInUseSql } from './code-cancel';
+import { seatInCharge } from './code-opens';
 import { agentClosingReady } from './config';
 import { queueSeatCard } from './seat-cards';
 
@@ -44,12 +45,10 @@ export async function sweepIdleCodes(now: Date = new Date()): Promise<number> {
     .orderBy(asc(agentCodeOpens.openedAt), asc(agentCodeOpens.id))
     .limit(PER_DAY);
   if (rows.length === 0) return 0;
-  const { agentSeatUserId } = await import('../../platform/settings/agent-seat');
-  const seatNow = await agentSeatUserId();
   let asked = 0;
   let queued = 0;
   for (const r of rows) {
-    const seat = r.seat ?? seatNow;
+    const seat = await seatInCharge(r.seat);
     if (!seat) continue;
     try {
       // The stamp and the card are one commit: a card nobody got would leave the code asked about for ever.
@@ -66,7 +65,7 @@ export async function sweepIdleCodes(now: Date = new Date()): Promise<number> {
             managerUserId: seat,
             type: 'AgentCase',
             text: idleText(r.code, r.name, calendarDaysBetween(tashkentDay(r.openedAt), tashkentDay(now))),
-            extra: { live: false, managerUserId: seat, ...(r.peerId === null ? {} : { peerId: String(r.peerId) }), codeOpen: { id: r.id, kind: 'idle' } },
+            extra: { live: false, managerUserId: r.seat ?? seat, ...(r.peerId === null ? {} : { peerId: String(r.peerId) }), codeOpen: { id: r.id, kind: 'idle' } },
           },
           tx,
         );

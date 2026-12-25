@@ -22,3 +22,16 @@ export function kpiPeriod(raw: string | undefined, now: Date = new Date()): { ke
       return { key, dan: `${lastOfPrevious.slice(0, 7)}-01`, gacha: lastOfPrevious };
   }
 }
+
+/**
+ * Pure: «v14 dan beri» — from the day the version first wrote, to today. The day is whole, so a version born in the
+ * afternoon shares its first day with the one before it. A number that names no version it was handed is null.
+ */
+export function versionPeriod<V extends { id: number; firstSeenAt: Date }>(
+  raw: string | undefined,
+  versions: readonly V[],
+  now: Date = new Date(),
+): { version: V; dan: string; gacha: string } | null {
+  const version = versions.find((one) => String(one.id) === raw);
+  return version ? { version, dan: tashkentDay(version.firstSeenAt), gacha: tashkentDay(now) } : null;
+}
