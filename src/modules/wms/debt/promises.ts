@@ -3,6 +3,7 @@ import { db } from '../../platform/db/client';
 import { clients, paymentPromises, tasks, users } from '../../platform/db/schema';
 import { writeAudit, type AuditContext } from '../../platform/audit/service';
 import { logger } from '../../platform/logger';
+import { standsFor } from '../../platform/notifications/seat-mail';
 import { notifyStaffTelegram } from '../../platform/notifications/staff';
 import { retireTaskCopiesSoon } from '../../platform/notifications/retire-tasks';
 import { usersWithPermission, usersWithRoles } from '../../platform/notifications/service';
@@ -70,6 +71,18 @@ export interface PromiseView {
 }
 
 /**
+ * Who may write down (or take back) a promise on this client's debt: `mayGrantDebt`, asked for everybody the actor
+ * stands for (stage 5 P4) — the reminder of an AI-won client's debt goes to the seat's pair, so the pair may answer it.
+ * The deal's «muddat» deliberately does NOT ask this: letting cargo go unpaid until a date is a grant of the company's
+ * money, and it stays with the client's own seller and the office.
+ */
+export async function mayPromise(actor: MoneyActor, client: { salesManagerId: string | null }): Promise<boolean> {
+  if (mayGrantDebt(actor, client)) return true;
+  if (!actor.permissions.has('finance.debt_override')) return false;
+  return (await standsFor(actor.id)).some((id) => mayGrantDebt({ ...actor, id }, client));
+}
+
+/**
  * Record a promise. The balance is read on the POOL before the transaction
  * (#714), the row and its audit are one transaction, and the call task is
  * made after the commit — a Telegram ping must never be able to roll a
@@ -79,7 +92,7 @@ export interface PromiseView {
 export async function recordPromise(
   input: { clientId: string; amountUsd: number; dueOn: string; note?: string | null },
   ctx: AuditContext,
-  /** REQUIRED (#790): who may promise on this client's debt is `mayGrantDebt`. */
+  /** REQUIRED (#790): who may promise on this client's debt is `mayPromise`. */
   actor: MoneyActor,
   now: Date = new Date(),
 ): Promise<{ id: string }> {
@@ -89,7 +102,7 @@ export async function recordPromise(
     columns: { id: true, clientCode: true, salesManagerId: true },
   });
   if (!client) throw new PromiseError('not_found');
-  if (!mayGrantDebt(actor, client)) throw new PromiseError('not_your_client');
+  if (!(await mayPromise(actor, client))) throw new PromiseError('not_your_client');
 
   // A NaN answers false to every comparison a guard is made of (#777), so the
   // amount is checked for being a real number FIRST.
@@ -251,7 +264,7 @@ export async function cancelPromise(promiseId: string, ctx: AuditContext, actor:
     .where(eq(paymentPromises.id, promiseId))
     .limit(1);
   if (!row) throw new PromiseError('not_found');
-  if (!mayGrantDebt(actor, { salesManagerId: row.salesManagerId })) throw new PromiseError('not_your_client');
+  if (!(await mayPromise(actor, { salesManagerId: row.salesManagerId }))) throw new PromiseError('not_your_client');
   const now = new Date();
   const claimed = await db.transaction(async (tx) => {
     const done = await tx

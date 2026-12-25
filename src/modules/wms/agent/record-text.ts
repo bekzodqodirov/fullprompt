@@ -209,14 +209,15 @@ export interface ChatRecord {
 export interface OpenedCode {
   code: string;
   openedAt: Date;
-  /** `going` — still being sent; `lost` — it did not reach him (the people were told). */
-  message: 'sent' | 'going' | 'lost';
+  /** `going` — still being sent; `lost` — it did not reach him (the people were told); `cancelled` — a person took the code back. */
+  message: 'sent' | 'going' | 'lost' | 'cancelled';
   /** The code went without a warehouse address: the flight's is a person's to write (17 c). */
   noAddress: boolean;
 }
 
 /** Pure. */
 export function openedCodeLine(c: OpenedCode): string {
+  if (c.message === 'cancelled') return `- Kod BEKOR QILINGAN: ${c.code} — bu kodni aytma va ishlatma; mijozda hozir kod yo‘q`;
   const what = c.noAddress ? 'kod' : 'kod va manzil';
   const where =
     c.message === 'sent'

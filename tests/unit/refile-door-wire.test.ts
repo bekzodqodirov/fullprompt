@@ -128,10 +128,10 @@ describe('the two doors that move a prixod ask the rule — and the card draws b
     expect(card).toMatch(
       /const refileFacts = \{\s*clientManagerId: client\?\.salesManagerId \?\? null,\s*stampedSellerId: receipt\.salesManagerId,\s*standingDealId: ownDeal\?\.id \?\? null,\s*standingDealOwnerId: ownDeal\?\.ownerId \?\? null,\s*\};/,
     );
-    expect(card).toMatch(/const mayRefile = mayWriteHere && mayRefileReceipt\(actor\.permissions, actor\.id, refileFacts\);/);
+    expect(card).toMatch(/const mayRefile = mayWriteHere && mayRefileReceipt\(actor\.permissions, refileAs, refileFacts\);/);
     // Drawn where the prixod is his, or where a deal HE owns would take it.
     expect(card).toMatch(/const canLinkDeal = mayWriteHere && \(mayRefile \|\| dealOptions\.length > 0\);/);
-    expect(card).toMatch(/mayRefileReceipt\(actor\.permissions, actor\.id, refileFacts, \{ ownerId: dealOwners\.get\(d\.id\) \?\? null \}\)/);
+    expect(card).toMatch(/mayRefileReceipt\(actor\.permissions, refileAs, refileFacts, \{ ownerId: dealOwners\.get\(d\.id\) \?\? null \}\)/);
     // A restricted cell takes nothing off and opens no deal born with it.
     expect(card).toContain('detachable={mayRefile}');
     expect(card).toContain("!ownDeal && receipt.status === 'confirmed' && mayEditDealTerms(actor.permissions) && mayRefile");

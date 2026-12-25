@@ -307,7 +307,8 @@ async function chatFacts(row: AgentOutboxRow, now: Date): Promise<ChatFactsRow> 
       coalesce(d.policy ->> 'system' = 'closing', false) AS closing,
       coalesce(d.policy ->> 'line' IN ('complaint', 'handover'), false) AS news,
       -- block_ref is SQL-only (0159): read through the row's own json, so one migration behind it is simply absent.
-      -- Only a part that QUOTES a fact can lose one: a read-back (2a) and an offer's PDF (stage 4) carry other references.
+      -- Only a part that QUOTES a fact can lose one: a read-back (2a), an offer's PDF (stage 4) and the code's own question
+      -- (stage 5) carry other references.
       coalesce((
         SELECT NOT EXISTS (
           SELECT 1 FROM kb_facts k

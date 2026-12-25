@@ -1,5 +1,5 @@
-import type { Db, Tx } from '../db/client';
-import { seatUserIds } from '../settings/agent-seat';
+import { db, type Db, type Tx } from '../db/client';
+import { seatAndHolder, seatUserIds } from '../settings/agent-seat';
 
 /**
  * The AI seat's post (docs/ai-toliq/qurish/STAGE-1B-1C.md, 1c P7): once the AI wins a client, the seat is that client's
@@ -71,6 +71,28 @@ export async function readdress(handle: Db | Tx, userIds: string[], type: string
     .slice(0, SEAT_READERS);
   if (pair.length === 0) return userIds;
   return [...new Set(userIds.flatMap((id) => (seats.includes(id) ? pair : [id])))];
+}
+
+/**
+ * The people an actor stands for at a door that asks «is this HIS client» (stage 5 P4): the actor — and the AI seat
+ * beside them while the actor is one of the pair that reads the seat's post. Without it the message arrives with a
+ * button its reader may not press: «Prixod keldi» of an AI-won client goes to the deputy, whose «🔗 Bitim biriktirish»
+ * answered «not your cargo».
+ *
+ * ROWS only (`designatedRows`): standing for somebody is a door, and a door opens for whom a person wrote down, never
+ * for a fallback. Only while the seat HOLDS the AI's account — with a person as the holder the seat is an ordinary
+ * former owner. It lends an identity and no permission: every door still asks the actor's own grants.
+ * The actor always comes first.
+ */
+export async function standsFor(actorId: string, handle: Db | Tx = db): Promise<string[]> {
+  const { seat, holder } = await seatAndHolder(handle);
+  if (!seat || seat !== holder) return [actorId];
+  // Every number the AI has had: what the old SIM won keeps that number's name and is the pair's to work all the same.
+  const seats = await seatUserIds(handle);
+  if (seats.includes(actorId)) return [actorId];
+  const { designatedRows } = await import('../../wms/agent/designations');
+  const pair = (await designatedRows('supervisor', handle)).map((row) => row.userId).slice(0, SEAT_READERS);
+  return pair.includes(actorId) ? [actorId, ...seats] : [actorId];
 }
 
 /** Printed over a digest that is the seat's and not its reader's own — two «Bugun» messages must not look alike. */

@@ -1,5 +1,6 @@
 import { writeAudit, type AuditContext } from '../../platform/audit/service';
 import { db } from '../../platform/db/client';
+import { tashkentDay } from '../../platform/time/tashkent';
 import { AGENT_OWNERSHIP_MODES, AGENT_SEAT_PAY, getSetting, readAgentRouting, SETTINGS_AUDIT_ID, SETTING_VALIDATORS, setSetting, type SettingKey } from '../../platform/settings/service';
 import { mayTuneAuto } from './auto-send';
 import { mayGovernAgent, readAgentConfig } from './config';
@@ -38,6 +39,9 @@ export type SignalSettingRefusal =
   | 'bad_quote_days'
   | 'bad_quote_keep'
   | 'bad_quote_pdf'
+  | 'bad_code_per_day'
+  | 'bad_code_watch'
+  | 'bad_code_idle'
   | 'bad_read_limit'
   | 'bad_read_tier'
   | 'bad_ownership'
@@ -104,6 +108,11 @@ type TuneKey = Extract<
   | 'agent_quote_valid_days'
   | 'agent_quote_pdf'
   | 'agent_low_quote_keep_usd'
+  | 'agent_code_per_day'
+  | 'agent_code_watch_days'
+  | 'agent_code_watch_from'
+  | 'agent_code_idle_days'
+  | 'agent_expected_arrival'
   | 'agent_read_files'
   | 'agent_read_daily_limit'
   | 'agent_read_heavy_daily_limit'
@@ -209,6 +218,31 @@ export async function setQuoteRules(
     agent_quote_pdf: input.pdf,
     agent_low_quote_keep_usd: Number(keep),
   });
+}
+
+/** «Kod ochish» (stage 5): the day's limit, the watched days, the quiet code and the expected arrival — one save. */
+export async function setCodeRules(
+  actor: Actor,
+  input: { perDay: string; watchDays: string; idleDays: string; expectedArrival: boolean },
+  ctx: AuditContext,
+): Promise<void> {
+  await assertMayTune(actor);
+  const [perDay, watchDays, idleDays] = [input.perDay.trim(), input.watchDays.trim(), input.idleDays.trim()];
+  if (!SETTING_VALIDATORS.agent_code_per_day!(perDay)) throw new SignalSettingError('bad_code_per_day');
+  if (!SETTING_VALIDATORS.agent_code_watch_days!(watchDays)) throw new SignalSettingError('bad_code_watch');
+  if (!SETTING_VALIDATORS.agent_code_idle_days!(idleDays)) throw new SignalSettingError('bad_code_idle');
+  await writeChanged(actor, ctx, {
+    agent_code_per_day: Number(perDay),
+    agent_code_watch_days: Number(watchDays),
+    agent_code_idle_days: Number(idleDays),
+    agent_expected_arrival: input.expectedArrival === true,
+  });
+}
+
+/** «Yana kuzataman»: every code is shown the same minute again, counted from today. */
+export async function restartCodeWatch(actor: Actor, ctx: AuditContext, now = new Date()): Promise<void> {
+  await assertMayTune(actor);
+  await writeChanged(actor, ctx, { agent_code_watch_from: tashkentDay(now) });
 }
 
 /** The holding line on or off (`agent_holding_on`; his 2 ⭐ a — §6.3's sentence, no time promised). */

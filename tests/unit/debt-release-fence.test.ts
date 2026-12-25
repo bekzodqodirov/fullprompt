@@ -38,10 +38,15 @@ describe('who may grant a debt is asked about WHEN it is due, never about whethe
     // the ban returning by another name.
     expect(referencing(/\bmayGrantDebt\(|\bdebtGrantScope\(/)).toEqual([
       'src/app/(protected)/bitimlar/[id]/page.tsx',
-      'src/app/(protected)/finance/[clientId]/page.tsx',
       'src/modules/wms/deals/service.ts',
       'src/modules/wms/debt/promises.ts',
       'src/modules/wms/finance/scope.ts',
+    ]);
+    // The promise's own door adds whom the actor stands for (the AI seat's pair, stage 5 P4) — and nobody else asks it:
+    // a second caller would carry the seat's widening onto a decision about cargo or a deal's term.
+    expect(referencing(/\bmayPromise\(/)).toEqual([
+      'src/app/(protected)/finance/[clientId]/page.tsx',
+      'src/modules/wms/debt/promises.ts',
     ]);
   });
 

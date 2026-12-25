@@ -12204,6 +12204,50 @@ said with ⚠) and a number. The weekly message says the unread ones aloud.
 the AI's first word on: name an empty account. A version set that returns keeps its old number, so its period starts at its
 FIRST day. No rollback button. No real Telegram account has made this move yet.
 
+## 2026-12-24 — The AI seller, stage 5 P1-P4 and P6: it opens the code, and a wrong one can be taken back
+
+«AI sotuvchini paralel boshlasa boladgan etaplarini boshlab qil». His 16 b, and the ⭐ of the questions in
+`STAGE-4-6.md` §5.11 (1 a, 2 a, 3 a, 4 a, 5 a, 9 a). Numbered past the open stage 7 and stage 8 pull requests.
+Migration 0167 `agent_closing`.
+
+2050. **Opening a code alone is built and closed.** «Nazoratda» stands on «Huquqlar» as a position nobody can pick (`later` in
+`ACTS`, refused by `setActionRight` too, not by the select alone). It opens by moving one word from `later` to `positions`,
+after real codes have gone out through «So‘rab».
+2051. **What the code opens on is data, never the model's judgement.** The number is the chat's OWN by Telegram's word
+(`phoneIsTheirs`: the tray's number or the listener's fingerprint — one the customer typed proves nothing); no client on that
+number; nothing opened before for this chat or number; a free place in the day; and a plain «Ha» under the code's own
+question, read before any model by a closed list (`saysYes`). Any «no» falls back to 1c's card and never to a refusal.
+2052. **The «Ha» answers the question only when nothing of ours stands between them** and it was written after the question was
+delivered. A colleague's line in between makes «ha» an answer to that line.
+2053. **The day's limit is a setting** (`agent_code_per_day`, 10), not `agent_action_rights.limits`, as the plan had it: the
+form that holds the other three code rules holds it. It counts codes opened by the customer's word, cancelled ones too,
+under one advisory lock.
+2054. **A register of machine-opened codes** (`agent_code_opens`), written for every MINTED code, a person's tap included. A
+client who was attached existed before the AI and has no row, so nothing here can ever close him.
+2055. **A cancel retires, it does not undo.** The number is burned, the group's congratulation is edited, the VED's job stays.
+Refused once anything real stands on the code (`codeInUseSql`, asked again under the client's row lock, which a prixod
+being confirmed shares). Every step is safe to run twice and the stamp comes last, so a press that died is finished by the
+next one.
+2056. **A retired client leaves the chat too**: the lines go back to the lead, the tray rule and the remembered identity are
+dropped, and the phones move from the card to its note. An inactive client is still a row of the phone book the listener
+matches by, so his next message would have been filed under a dead card.
+2057. **The customer is told only when the code may have reached him** — `sent`, `sending` or `unknown`. Unknown counts as
+reached: silence would leave a wrong code on cartons.
+2058. **The pair's buttons work on the AI's customers** (`standsFor`, seat-mail.ts): it lends the seat's identity at the doors
+that ask «is this HIS client» and no permission. Rows only: an empty «Rahbar va o‘rinbosar» lends nothing.
+2059. **The arrival the AI writes holds the customer's own figures and never a price.** Its warehouse is the one active Chinese
+warehouse of the address that was sent; none or two means no arrival.
+2060. **A code with no cargo is ASKED about, once, ten a day at most, and never closed by itself.** The offer and the cancel ask
+one sentence, so no card is drawn whose button would be refused.
+2062. **Stated, not built.** One wrong code does not yet lower the right by itself: it waits for 3b's step-down. A hidden number
+is a person's tap. The «Ha» of a customer who already belongs to a colleague is that colleague's. Nothing here has met the
+real Telegram or the real model.
+2063. **After a move to the reserve number the old number's codes are the new number's pair's** (`seatInCharge`, `standsFor` over
+`seatUserIds()`): a retired number has no pair, so its «✖» would have been refused to everybody. Its customer is not told by
+the machine, because that number sends nothing any more, and the card says to write by hand.
+
+## 2026-12-24 — The send step and a reference that is not a fact
+
 2061. **Only a block that QUOTES a knowledge-base fact can lose one: the read-back of a customer's file and the offer's
 PDF never left.** (Numbered past the open stage PRs, which hold #2041-#2060.) The send step's `fact_gone` asked «does this
 row's `block_ref` name a live fact» of every row that carries a reference. It was written for the warehouse address

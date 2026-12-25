@@ -13,6 +13,9 @@ import {
   aviaDays,
   readAgentHoldingOn,
   readAgentQuoteRules,
+  readAgentCodeRules,
+  AGENT_5_BOUNDS,
+  type AgentCodeRules,
   AGENT_4_BOUNDS,
   type AgentQuoteRules,
   readAgentNightPrices,
@@ -102,7 +105,7 @@ import { inboxCounts, inboxTotals } from '@/modules/wms/agent/inbox';
 import { livenessStanding } from '@/modules/wms/agent/liveness';
 import { sampleUnmarkedToday } from '@/modules/wms/agent/sample';
 import { KimgaSection, SampleSection } from './signal-sections';
-import { HoldingForm, QuoteRulesForm, ReadSettingsForm, TurnPartsForm } from './signal-ui';
+import { CodeRulesForm, HoldingForm, QuoteRulesForm, ReadSettingsForm, TurnPartsForm } from './signal-ui';
 import { readPanel } from '@/modules/wms/agent/read-store';
 import { readClientAiContact } from '@/modules/wms/agent/seat-contact';
 import { ClientContactToggle } from './client-contact';
@@ -548,7 +551,7 @@ async function SettingsSection({
   owner: Awaited<ReturnType<typeof ownerAccountState>>;
 }) {
   const superAdmin = actor.roles.includes('super_admin');
-  const [today, calcs, mismatch, stats, ownerName, candidates, auto, caps, seat, talkHoldSec, nightPrices, turnParts, holdingOn, quoteRules] = await Promise.all([
+  const [today, calcs, mismatch, stats, ownerName, candidates, auto, caps, seat, talkHoldSec, nightPrices, turnParts, holdingOn, quoteRules, codeRules] = await Promise.all([
     agentToday(config),
     openCalcsFor(config.ownerUserId),
     tariffMismatchSeen(),
@@ -569,6 +572,7 @@ async function SettingsSection({
     readAgentHoldingOn(),
     // Stage 4: what becomes of a told price.
     readAgentQuoteRules(),
+    readAgentCodeRules(),
   ]);
   // «AI raqamini ko'rsatish» (stage 1a «Hajm», his 7 b): a settings row, read for the one role that may tick it.
   const clientContact = superAdmin ? await readClientAiContact() : false;
@@ -646,6 +650,7 @@ async function SettingsSection({
           turnParts={turnParts}
           holdingOn={holdingOn}
           quoteRules={quoteRules}
+          codeRules={codeRules}
         />
       )}
 
@@ -903,6 +908,7 @@ function AutoSection({
   turnParts,
   holdingOn,
   quoteRules,
+  codeRules,
 }: {
   t: T;
   auto: AutoPanel;
@@ -928,6 +934,8 @@ function AutoSection({
   holdingOn: boolean;
   /** «Aytilgan narx» (stage 4). */
   quoteRules: AgentQuoteRules;
+  /** «Mijozga kod ochish» (stage 5). */
+  codeRules: AgentCodeRules;
 }) {
   const c = auto.config;
   const off = autoDisarmKey(c.disarmReason);
@@ -1019,6 +1027,7 @@ function AutoSection({
           validDaysMax={AGENT_4_BOUNDS.validDaysMax}
           keepUsdMax={AGENT_4_BOUNDS.keepUsdMax}
         />
+        <CodeRulesForm current={codeRules} watchFrom={codeRules.watchFrom} editable={mayTune} bounds={AGENT_5_BOUNDS} />
       </div>
       {auto.fullReady && (
         <div className="border-t border-line pt-2">

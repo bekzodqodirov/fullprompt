@@ -27,7 +27,7 @@ import {
   type TravelMode,
 } from './numbers';
 import { OWNER_WORD, personaWordsOf } from './persona';
-import { isReadback, joinParts, readingsOf, type TurnPart } from './turn';
+import { isReadback, joinParts, readingsOf, standsOutside, type TurnPart } from './turn';
 import { mentionsRail } from './worthy';
 
 /**
@@ -3011,7 +3011,7 @@ export function checkTurn(input: TurnPolicyInput): PolicyResult {
   // code's. Its figures need no source and are no quote of ours, so it stands outside the turn's readings — a goods name
   // «iPhone 15» asks no source, and the model's own words are judged as if the block were not there. What a paper could
   // SMUGGLE is still asked of it alone (`readbackHits`): a promise, a link, a phone, a code.
-  const own = all.map((p, i) => ({ p, peers: allPeers[i] ?? 0 })).filter(({ p }) => !isReadback(p));
+  const own = all.map((p, i) => ({ p, peers: allPeers[i] ?? 0 })).filter(({ p }) => !standsOutside(p));
   const parts = own.map(({ p }) => p);
   const partFingerprintPeers = own.map(({ peers }) => peers);
   // The messages that would go, as `joinParts` reads them — trimmed, an empty one dropped — each with its own count.
