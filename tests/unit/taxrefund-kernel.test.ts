@@ -154,7 +154,8 @@ describe('the two new messages’ mute homes (§J6, §J8)', () => {
   >;
 
   it('«🧾 Tax refund» is a group of its own, born whole — no OTHER box silences it', () => {
-    expect(MUTE_GROUPS.taxRefund).toEqual(['TaxRefundTruck']);
+    // Its morning list joined in 0168: a newcomer, never a founder.
+    expect(MUTE_GROUPS.taxRefund).toEqual(['TaxRefundTruck', 'TaxRefundPending']);
     expect(FOUNDERS.taxRefund).toEqual(['TaxRefundTruck']);
     for (const g of Object.keys(MUTE_GROUPS) as MuteGroup[]) {
       if (g !== 'taxRefund') expect(MUTE_GROUPS[g] as readonly string[], g).not.toContain('TaxRefundTruck');
@@ -166,7 +167,7 @@ describe('the two new messages’ mute homes (§J6, §J8)', () => {
 
   it('its own box mutes it, «all» still does, it is not unmutable, and it waits for the morning', () => {
     const own = listFromGroups(false, { ...none, taxRefund: true });
-    expect(own).toEqual(['TaxRefundTruck']);
+    expect(own).toEqual(['TaxRefundTruck', 'TaxRefundPending']);
     expect(isTelegramMuted(own, 'TaxRefundTruck')).toBe(true);
     expect(isTelegramMuted(['all'], 'TaxRefundTruck')).toBe(true);
     expect((UNMUTABLE_TYPES as readonly string[]).includes('TaxRefundTruck')).toBe(false);
