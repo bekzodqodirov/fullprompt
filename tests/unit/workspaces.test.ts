@@ -31,6 +31,7 @@ import { isAnalyst } from '@/modules/platform/ai/tools';
 import { mayOpenMyClients } from '@/modules/platform/clients/card-door';
 import { maySeeStaffMoney } from '@/modules/wms/staff/door';
 import { mayRunAgent } from '@/modules/wms/agent/config';
+import { mayMoveTrack } from '@/modules/wms/receipts/tax-refund-track-door';
 import { AGENT_PAGE, agentDoorsFor } from '@/modules/wms/agent/web-door';
 
 /**
@@ -124,6 +125,8 @@ const GATES: Record<string, (a: Actor) => boolean> = {
   '/my-clients/olib-ketilmagan': (a) => mayOpenMyClients(a),
   // my-clients/bitimsiz/page.tsx asks the same door (0153, §J8).
   '/my-clients/bitimsiz': (a) => mayOpenMyClients(a),
+  // tax-refund/page.tsx (0167).
+  '/tax-refund': (a) => mayMoveTrack(a),
   '/crm/dormant': crm,
   '/crm/kelganlar': (a) => crm(a) && has(a, 'crm.manage'),
   '/crm/people': (a) => crm(a) && has(a, 'crm.manage'),

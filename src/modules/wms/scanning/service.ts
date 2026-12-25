@@ -47,6 +47,8 @@ import {
   planFactoryReady,
   type FactoryMissed,
 } from '../planning/factory';
+import { trackGateFor } from '../receipts/tax-refund-track-read';
+import { taxRefundTracksReady } from '../receipts/taxrefund-ready';
 import { takeBackCountedOut } from '../issue/counted-out-swap';
 
 export class ScanError extends Error {
@@ -57,7 +59,7 @@ export class ScanError extends Error {
    */
   constructor(
     public readonly code: string,
-    public readonly detail?: { lots?: string[]; to?: string },
+    public readonly detail?: { lots?: string[]; to?: string; need?: 'agent' | 'papers' },
   ) {
     super(code);
   }
@@ -927,12 +929,19 @@ export async function shortLoadedLine(batchId: string, ids: string[], codes: str
   return [...lines, ...plain.sort().slice(0, 12)].join(', ');
 }
 
-/** Depart (logist/manager): loaded boxes and the batch go in_transit. */
-export async function departBatch(batchId: string, ctx: AuditContext) {
+/**
+ * Depart (logist/manager): loaded boxes and the batch go in_transit.
+ *
+ * `taxRefundReason` = a permitted person sent the truck with tax-refund cargo
+ * that is not agreed (0167, his 6a) — WHO may is the action's to decide; here
+ * it is written on the departure, with the prixods it let through.
+ */
+export async function departBatch(batchId: string, ctx: AuditContext, opts: { taxRefundReason?: string } = {}) {
   if (!ctx.actorId) throw new ScanError('unauthenticated');
   const actorId = ctx.actorId;
   const road = await planRoadReady();
   const factoryOn = await planFactoryReady();
+  const tracksOn = await taxRefundTracksReady();
   return db.transaction(async (tx) => {
     // One loading change at a time per truck (0112): a count press must
     // never read a truck this call is half-way through changing.
@@ -954,6 +963,15 @@ export async function departBatch(batchId: string, ctx: AuditContext) {
     if (memberBoxes.some((b) => b.status === 'planned')) throw new ScanError('finish_loading_first');
     const loaded = memberBoxes.filter((b) => b.status === 'loading');
     if (loaded.length === 0) throw new ScanError('nothing_loaded');
+
+    // «tax refundsz otib ketyabti yuklar» (2026-12-25): a truck to the border
+    // waits for the agent, one leaving China for the papers — this REVERSES
+    // the 2026-12-03 «only reminds». docs/TAX-REFUND-NAZORATI.md.
+    const gate = tracksOn ? await trackGateFor(batchId, tx) : null;
+    const held = (gate?.blocked ?? []).map((r) => (r.owner === r.number ? r.number : `${r.owner} (${r.number})`));
+    if (gate && held.length > 0 && !opts.taxRefundReason) {
+      throw new ScanError('tax_refund_not_ready', { lots: held, need: gate.need });
+    }
 
     await tx
       .update(boxes)
@@ -985,7 +1003,11 @@ export async function departBatch(batchId: string, ctx: AuditContext) {
       entityType: 'batch',
       entityId: batchId,
       action: 'status_change',
-      after: { status: 'in_transit', boxCount: loaded.length },
+      after: {
+        status: 'in_transit',
+        boxCount: loaded.length,
+        ...(held.length > 0 ? { taxRefundOverride: `${opts.taxRefundReason} — ${held.join(', ')}` } : {}),
+      },
     });
     await emitEvent(tx, {
       type: 'BatchDeparted',
@@ -1009,8 +1031,9 @@ export async function departBatch(batchId: string, ctx: AuditContext) {
     await notifyFtlSuspected(batchId);
     // «🧾 Tax refund» (0153, his 4a): a truck leaving a Chinese warehouse with
     // tax-refund prixods aboard asks the logists and the VED, once, whether
-    // the agent has the papers. After the commit, in its own catch — it never
-    // delays or refuses the departure (it logs and answers 0 on any failure).
+    // the agent has the papers. After the commit, in its own catch — the
+    // MESSAGE never delays or refuses the departure (it logs and answers 0 on
+    // any failure) — the refusal is `trackGateFor` above, inside the press.
     try {
       const { notifyTaxRefundDeparted } = await import('../receipts/tax-refund-sweep');
       await notifyTaxRefundDeparted(batchId);

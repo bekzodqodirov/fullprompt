@@ -271,6 +271,7 @@ async function LogistFlow({ flow }: { flow: LogistFlowCounts }) {
   const tlc = await getTranslations('lotCheck');
   const tu = await getTranslations('uncollected');
   const tbz = await getTranslations('bitimsiz');
+  const ttk = await getTranslations('taxRefundTrack');
 
   const wh = flow.warehouse;
   const incoming = wh.trucksIncoming + wh.expectedWaiting;
@@ -398,6 +399,18 @@ async function LogistFlow({ flow }: { flow: LogistFlowCounts }) {
             count={flow.bitimsiz ?? 0}
             warn={(flow.bitimsiz ?? 0) > 0}
             sub={flow.bitimsiz ? tbz('homeSellerless', { n: flow.bitimsiz }) : null}
+          />
+        )}
+        {/* Tax refunds nobody has moved (0167) — what the morning message lists. */}
+        {flow.taxRefund !== null && (
+          <FlowRow
+            href="/tax-refund"
+            icon="wallet"
+            testid="logist-flow-tax-refund"
+            label={ttk('title')}
+            sub={null}
+            count={flow.taxRefund}
+            warn={flow.taxRefund > 0}
           />
         )}
       </div>

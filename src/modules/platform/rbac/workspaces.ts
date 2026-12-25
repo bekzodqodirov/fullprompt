@@ -158,6 +158,8 @@ export const WORKSPACES: WorkspaceSpec[] = [
       { href: '/trucks', key: 'trucks' },
       { href: '/map', key: 'map' },
       { href: '/zavod', key: 'zavod' },
+      // How far each tax refund has gone (0167) — `mayMoveTrack`, the office that makes the papers.
+      { href: '/tax-refund', key: 'taxRefund', need: [['ved.docs', 'plans.manage']], via: ['/batches'] },
       { href: '/arrivals', key: 'arrivals' },
     ],
     settings: [

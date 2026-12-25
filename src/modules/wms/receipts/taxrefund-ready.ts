@@ -66,6 +66,24 @@ export function taxRefundRemembered(): boolean {
   return taxRefund;
 }
 
+let tracks = false;
+
+/**
+ * How far each refund has gone (0167) — its own answer: a server without it
+ * still ticks, reminds and departs exactly as 0153 does. Pooled, so a
+ * departure asks BEFORE it opens its transaction.
+ */
+export async function taxRefundTracksReady(): Promise<boolean> {
+  if (tracks) return true;
+  if (!(await taxRefundReady())) return false;
+  const rows = (await db.execute(sql`
+    SELECT (to_regclass('public.tax_refund_tracks') IS NOT NULL
+        AND to_regclass('public.tax_refund_daily') IS NOT NULL) AS ok
+  `)) as unknown as { ok: boolean }[];
+  tracks = rows[0]?.ok === true;
+  return tracks;
+}
+
 declare const SENT_FROM_ON: unique symbol;
 /**
  * The seal's ticket to name `calc_request_receipts` inside its transaction —

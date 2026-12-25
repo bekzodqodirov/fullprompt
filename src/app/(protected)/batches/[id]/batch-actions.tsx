@@ -1,8 +1,10 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
+import { TRACK_REASON_MIN } from '@/modules/wms/receipts/tax-refund-track-rules';
 import { cancelBatchAction, departBatchAction, finishLoadingAction } from '../../plans/actions';
 
 /**
@@ -59,6 +61,11 @@ export function BatchActions({
   const tcount = useTranslations('countLoad');
   const [qrless, setQrless] = useState<{ lots: string[]; canDrop: boolean } | null>(null);
 
+  // «Jo‘natish» refused over tax-refund cargo that is not agreed (0167, his
+  // 6a): which prixods, what they lack, and — for whoever may — the reason box.
+  const [held, setHeld] = useState<{ lots: string[]; need: 'agent' | 'papers'; canPass: boolean } | null>(null);
+  const [passReason, setPassReason] = useState('');
+
   async function finish(dropQrless = false) {
     if (dropQrless && !window.confirm(tcount('finishDropConfirm'))) return;
     setPending(true);
@@ -86,7 +93,7 @@ export function BatchActions({
     }
   }
 
-  async function depart() {
+  async function depart(taxRefundReason?: string) {
     // Everyone confirms — a truck departure locks the load (owner's rule).
     // On a truck leaving China the confirm also names its «🧾 Tax refund»
     // prixods (his 4a); when the server counts more than this screen showed,
@@ -100,8 +107,9 @@ export function BatchActions({
       if (!window.confirm(`${t('departConfirm')}${sentence}${missing}`)) return;
       setPending(true);
       setError(null);
+      setHeld(null);
       try {
-        const res = await departBatchAction(batchId, { taxRefundSeen: asked?.count ?? 0 });
+        const res = await departBatchAction(batchId, { taxRefundSeen: asked?.count ?? 0, taxRefundReason });
         if (res.ok) {
           router.refresh();
           return;
@@ -111,7 +119,8 @@ export function BatchActions({
           moved = true;
           continue;
         }
-        setError(res.error ?? 'error');
+        if (res.error === 'tax_refund_not_ready' && res.held) setHeld(res.held);
+        else setError(res.error ?? 'error');
         return;
       } finally {
         setPending(false);
@@ -157,7 +166,7 @@ export function BatchActions({
             data-testid="depart-batch"
             className="btn-primary flex-1 whitespace-nowrap px-3 disabled:opacity-50"
             disabled={pending}
-            onClick={depart}
+            onClick={() => void depart()}
           >
             🚀 {t('depart')}
           </button>
@@ -217,6 +226,40 @@ export function BatchActions({
             >
               {tcount('finishDrop')}
             </button>
+          )}
+        </div>
+      )}
+      {held && (
+        <div className="space-y-2 rounded-lg bg-bad/10 p-2 text-sm" data-testid="depart-tax-refund-held" role="alert">
+          <p className="font-semibold text-bad">{held.need === 'agent' ? ttr('heldAgent') : ttr('heldPapers')}</p>
+          <p className="[overflow-wrap:anywhere]">{held.lots.join(', ')}</p>
+          {held.canPass ? (
+            <>
+              <Link href="/tax-refund" className="inline-block font-semibold text-brand-700 underline">
+                {ttr('heldOpen')}
+              </Link>
+              <label className="label" htmlFor="tax-refund-pass-reason">
+                {ttr('passReason')}
+              </label>
+              <input
+                id="tax-refund-pass-reason"
+                className="input"
+                value={passReason}
+                maxLength={300}
+                onChange={(e) => setPassReason(e.target.value)}
+              />
+              <button
+                type="button"
+                data-testid="depart-tax-refund-pass"
+                className="btn-danger w-full disabled:opacity-50"
+                disabled={pending || passReason.trim().length < TRACK_REASON_MIN}
+                onClick={() => void depart(passReason.trim())}
+              >
+                {ttr('pass')}
+              </button>
+            </>
+          ) : (
+            <p className="text-ink-700">{ttr('heldAsk')}</p>
           )}
         </div>
       )}

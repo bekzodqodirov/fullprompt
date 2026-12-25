@@ -276,7 +276,8 @@ export const MUTE_GROUPS = {
   // a logist who silenced them in August already holds, and the reminder
   // would be born muted for exactly him (§J6, TR-R1). Its own /profile box,
   // drawn for everyone; «all» still mutes. Night-silent (night.ts).
-  taxRefund: ['TaxRefundTruck'],
+  // Its morning list (0167) joined later: in the group, never among its FOUNDERS below.
+  taxRefund: ['TaxRefundTruck', 'TaxRefundPending'],
 } as const;
 
 export type MuteGroup = keyof typeof MUTE_GROUPS;
