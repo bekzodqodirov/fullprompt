@@ -32,7 +32,7 @@ function matches(row: TrackRow, needle: string): boolean {
 }
 
 /**
- * «Tax refund» (0168, docs/TAX-REFUND-NAZORATI.md): every marked prixod and how
+ * «Tax refund» (0169, docs/TAX-REFUND-NAZORATI.md): every marked prixod and how
  * far its refund has gone — «qaysi yukga qaytarildi qaysinga qaytarilmadi bila
  * olmayabman». Cargo still in China first, the longest waiting first in it.
  */

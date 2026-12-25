@@ -154,7 +154,7 @@ describe('the two new messages’ mute homes (§J6, §J8)', () => {
   >;
 
   it('«🧾 Tax refund» is a group of its own, born whole — no OTHER box silences it', () => {
-    // Its morning list joined in 0168: a newcomer, never a founder.
+    // Its morning list joined in 0169: a newcomer, never a founder.
     expect(MUTE_GROUPS.taxRefund).toEqual(['TaxRefundTruck', 'TaxRefundPending']);
     expect(FOUNDERS.taxRefund).toEqual(['TaxRefundTruck']);
     for (const g of Object.keys(MUTE_GROUPS) as MuteGroup[]) {

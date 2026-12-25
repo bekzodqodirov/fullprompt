@@ -220,7 +220,7 @@ export async function departBatchAction(
   boxCount?: number;
   error?: string;
   taxRefund?: { count: number; line: string };
-  /** `tax_refund_not_ready` (0168): the prixods that hold the truck, what they lack, and whether THIS person may pass. */
+  /** `tax_refund_not_ready` (0169): the prixods that hold the truck, what they lack, and whether THIS person may pass. */
   held?: { lots: string[]; need: 'agent' | 'papers'; canPass: boolean };
 }> {
   const batch = await db.query.batches.findFirst({ where: eq(batches.id, batchId) });

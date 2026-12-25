@@ -14,7 +14,7 @@ import { TrackError, type TrackRefusal } from '@/modules/wms/receipts/tax-refund
 import { isTrackStage, type TrackFace } from '@/modules/wms/receipts/tax-refund-track-rules';
 
 /**
- * The refund's presses (0168), from the list and from the prixod card alike.
+ * The refund's presses (0169), from the list and from the prixod card alike.
  * Awaited, never form actions; every refusal comes back as a CODE the control
  * turns into words. Who may press is the writer's to decide.
  */

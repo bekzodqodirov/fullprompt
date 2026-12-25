@@ -4586,7 +4586,7 @@ export const receiptTaxRefund = pgTable('receipt_tax_refund', {
   setAt: timestamp('set_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
-/** The outside agents who do the refunds (0168). No login; hidden, never deleted. */
+/** The outside agents who do the refunds (0169). No login; hidden, never deleted. */
 export const taxRefundAgents = pgTable('tax_refund_agents', {
   id: uuid('id').primaryKey().defaultRandom(),
   name: text('name').notNull(),
@@ -4596,7 +4596,7 @@ export const taxRefundAgents = pgTable('tax_refund_agents', {
 });
 
 /**
- * How far one tax-refund prixod's refund has gone (0168): the factory whose
+ * How far one tax-refund prixod's refund has gone (0169): the factory whose
  * WeChat group it is agreed in, the agent, the stage. No row = no group yet.
  * A side table (#1381) behind `taxRefundTracksReady()`; one writer,
  * wms/receipts/tax-refund-track.ts.

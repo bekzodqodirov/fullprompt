@@ -6,7 +6,7 @@ import { taxRefundSql } from './tax-refund-sql';
 import { isTrackStage, trackAllows, trackNeedFor, type TrackFace, type TrackNeed } from './tax-refund-track-rules';
 
 /**
- * Every read of a tax refund's progress (0168). Callers ask
+ * Every read of a tax refund's progress (0169). Callers ask
  * `taxRefundTracksReady()` first, on the pool; nothing here probes.
  */
 

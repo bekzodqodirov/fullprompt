@@ -5,7 +5,7 @@
 So'rovingiz: «qoshdikmi bilolmay qolyabman, tax refundsz otib ketyabti yuklar, qaysi yukga qaytarildi qaysinga qaytarilmadi
 eslab qola olmayabman».
 
-**Migratsiya 0168.** Deploydan keyin bazadagi son `ls src/modules/platform/db/migrations/*.sql | wc -l` bilan teng bo'lsin,
+**Migratsiya 0169.** Deploydan keyin bazadagi son `ls src/modules/platform/db/migrations/*.sql | wc -l` bilan teng bo'lsin,
 `/api/version` bugungi vaqtni ko'rsatsin.
 
 - **«Tax refund» sahifasi** (Yo'l va partiyalar → Tax refund). Belgi qo'yilgan hamma yuk va bosqichi: 🔴 guruh yo'q →

@@ -61,7 +61,7 @@ export function BatchActions({
   const tcount = useTranslations('countLoad');
   const [qrless, setQrless] = useState<{ lots: string[]; canDrop: boolean } | null>(null);
 
-  // «Jo‘natish» refused over tax-refund cargo that is not agreed (0168, his
+  // «Jo‘natish» refused over tax-refund cargo that is not agreed (0169, his
   // 6a): which prixods, what they lack, and — for whoever may — the reason box.
   const [held, setHeld] = useState<{ lots: string[]; need: 'agent' | 'papers'; canPass: boolean } | null>(null);
   const [passReason, setPassReason] = useState('');

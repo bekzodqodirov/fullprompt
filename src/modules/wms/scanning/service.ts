@@ -933,7 +933,7 @@ export async function shortLoadedLine(batchId: string, ids: string[], codes: str
  * Depart (logist/manager): loaded boxes and the batch go in_transit.
  *
  * `taxRefundReason` = a permitted person sent the truck with tax-refund cargo
- * that is not agreed (0168, his 6a) — WHO may is the action's to decide; here
+ * that is not agreed (0169, his 6a) — WHO may is the action's to decide; here
  * it is written on the departure, with the prixods it let through.
  */
 export async function departBatch(batchId: string, ctx: AuditContext, opts: { taxRefundReason?: string } = {}) {

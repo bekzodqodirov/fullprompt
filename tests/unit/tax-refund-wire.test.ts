@@ -33,7 +33,7 @@ describe('the prixod card (§J3)', () => {
     expect(page).toContain('const tiesRight = showLoadRow || showPickupRow || showTaxRefundRow || showClientInvoiceRow;');
   });
 
-  it('the cell closes the RIGHT stack — after «Yuk turi» and «Zavod reysi», with only its own stage (0168) under it', () => {
+  it('the cell closes the RIGHT stack — after «Yuk turi» and «Zavod reysi», with only its own stage (0169) under it', () => {
     const right = page.slice(page.indexOf('{tiesRight && ('));
     const stack = right.slice(0, right.indexOf('</section>'));
     const load = stack.indexOf('<LoadModeBlock');

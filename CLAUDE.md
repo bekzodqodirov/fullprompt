@@ -189,7 +189,7 @@ pnpm build && pnpm e2e  # 44 e2e
 | «🧾 Tax refund» on a prixod (screens, papers, the China-leaving reminder) and «Bitimsiz / hisobsiz yuk» (the one sentence, the list, the morning message, «🧮 Hisoblatishga yuborish») | `docs/TAX-REFUND-BITIMSIZ.md` — his «1 b / 2 b / 5 b / 6 b / Qolganlari sen aytgandek» of 2026-12-03, BUILT; **§J is binding** (as judged), and DECISIONS #1863-#1866 override it where the as-built review changed it (`closed`, clause (iii) withdrawn, the papers-sent window) |
 | The yo'lkira tariff as dated LISTS — a zone's column from a date, the one writer, the editor, the deletes and the move of a mistyped zone; **Horgos reads Kashgar's column** | `docs/TARIF-ROYXAT.md` — his «2.5 b» of 2026-12-08 (the rest ⭐), BUILT; **§2 is binding** (as judged by four lenses and as built), **§6 = reviewed as built, §7 = the fixes reviewed, §8 = their independent check — all override §2 where they differ**, §4 the deploy; **§9 = Horgos follows Kashgar from 09.12.2026 (his «1 a», 2026-12-09), BUILT, no migration — binding** |
 | A truck's plate beside its name everywhere — Excel, screens, Telegram, the bot's plate lookup, factory trips too | `docs/MASHINA-RAQAMI.md` — his message of 2026-12-10, BUILT with the ⭐ (two questions out); its «As built» section and DECISIONS #1885-#1892 override the design above it |
-| **How far each tax refund has gone** — the factory's WeChat group, the agent, the papers, the money; which truck is held at «Jo'natish» and who may pass | `docs/TAX-REFUND-NAZORATI.md` — his answers of 2026-12-25, BUILT, migration 0168; reverses 4a / 8a of `docs/TAX-REFUND-BITIMSIZ.md` |
+| **How far each tax refund has gone** — the factory's WeChat group, the agent, the papers, the money; which truck is held at «Jo'natish» and who may pass | `docs/TAX-REFUND-NAZORATI.md` — his answers of 2026-12-25, BUILT, migration 0169; reverses 4a / 8a of `docs/TAX-REFUND-BITIMSIZ.md` |
 | The nightly database dump in the owner's Telegram; restoring from it; the off-site options for photographs | `docs/BACKUP.md` (first section and «Tiklash»), DECISIONS #1918-#1927 — his «2b qogani yulduzcha» of 2026-12-22, BUILT, no migration |
 | «Pul qayerga ketdi» — every cost and expense in one place, the twin alarm, the filter's own total, money with counterparties | `docs/SARFLAR.md` — §8 binding, §9 as built, §10 = the filter and the counterparties (2026-12-22) |
 | **Handing cargo out** — the counter by COUNT and by truck, no debt / price ban, «Qaytarish», the keeper counting his own truck in | `docs/YUK-BERISH.md` — his message and «1 b / 2 b / qolgani yulduzcha» of 2026-12-22, BUILT, no migration; **§7 is binding** (as judged and as built) |
@@ -4351,13 +4351,13 @@ alone is BUILT AND CLOSED (`ACTS.open_code.later`): move `nazoratda` to `positio
 «So'rab». `standsFor` (seat-mail.ts) lets the pair press the AI's customers' buttons: identity, never a permission. An outbox
 block is held to a knowledge-base fact only when it NAMES one (#2061). DEPLOY: tg-listen rebuilt.
 
-**Round — Tax refund nazorati (2026-12-25; DECISIONS #2071-#2077; migration 0168 `tax_refund_tracks`, `when` …147 — ledger must
-reach 169; spec `docs/TAX-REFUND-NAZORATI.md`).** The refund is agreed in a factory's WeChat group with an outside agent; a person
+**Round — Tax refund nazorati (2026-12-25; DECISIONS #2071-#2077; migration 0169 `tax_refund_tracks`, `when` …148 — ledger must
+reach 170; spec `docs/TAX-REFUND-NAZORATI.md`).** The refund is agreed in a factory's WeChat group with an outside agent; a person
 presses its stage on `/tax-refund` or the prixod card. One writer `receipts/tax-refund-track.ts`; `departBatch` refuses
 `tax_refund_not_ready` (CN → CN needs the agent, out of China the papers) unless an unscoped `plans.manage` holder types a
 reason — reverses 4a / 8a of 2026-12-03. A test that departs a truck with marked cargo passes `{ taxRefundReason }`.
 
-**Latest migration: 0168** (`tax_refund_tracks`, `when` …147; ledger must reach **169**). Before
+**Latest migration: 0169** (`tax_refund_tracks`, `when` …148; ledger must reach **170**). Before
 it: 0167 (`agent_closing`, `when` …146). Before
 it: 0166 (`agent_versions`, `when` …145). Before
 it: 0165 (`agent_inbox`, `when` …144). Before

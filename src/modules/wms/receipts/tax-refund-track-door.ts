@@ -1,7 +1,7 @@
 import { mayOpenBatchVed } from '../batches/card-door';
 import type { TaxRefundActor } from './tax-refund-door';
 
-/** Who moves a tax refund (0168, docs/TAX-REFUND-NAZORATI.md), who sends a truck past it, and every refusal. Pure. */
+/** Who moves a tax refund (0169, docs/TAX-REFUND-NAZORATI.md), who sends a truck past it, and every refusal. Pure. */
 
 export type TrackRefusal =
   | 'not_allowed'

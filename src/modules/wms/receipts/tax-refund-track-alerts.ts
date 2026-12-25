@@ -11,7 +11,7 @@ import { trackIsWaiting } from './tax-refund-track-rules';
 import { taxRefundTracksReady } from './taxrefund-ready';
 
 /**
- * «Tax refund» every morning (0168, his proposal 4): which prixods have no
+ * «Tax refund» every morning (0169, his proposal 4): which prixods have no
  * WeChat group, which have not moved. One message per person per Tashkent day,
  * silent when nothing waits. To whoever plans the trucks — he and the logist
  * open the groups (his 4 a+b).
