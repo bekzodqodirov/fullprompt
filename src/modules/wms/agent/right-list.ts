@@ -93,17 +93,8 @@ const NAMED = {
     group: 'acts',
     performs: (f) => f.actionTypes.includes('calc_submit'),
   },
-  /**
-   * Stage 6. Both ship «So‘rab» = as before: the customer's balance waits for a press, a discount is a card with
-   * buttons. Opened, the balance goes only as `balanceMayGoAlone` lets it, and a discount only out of the markup.
-   */
+  /** Stage 6. Ships «So‘rab»: the customer's balance waits for a press. Opened, it goes only as `balanceMayGoAlone` lets it. */
   tell_balance: { positions: CHOICES, default: 'sorab', group: 'money', performs: (f) => ranTool(f, 'own_balance') },
-  give_discount: {
-    positions: CHOICES,
-    default: 'sorab',
-    group: 'money',
-    performs: (f) => f.tools.some((t) => t.name === 'concede' && t.ok && t.estimate),
-  },
 } as const satisfies Record<string, OpenRight>;
 
 /** The rights he may change today. `talk` is the reply that performs none of the others. */
@@ -128,6 +119,8 @@ export const LOCKED_RIGHTS = {
   holding_line: { position: 'ozi', group: 'words', lock: 'fixed' },
   big_cargo_signal: { position: 'ozi', group: 'acts', lock: 'fixed' },
   complaint_reply: { position: 'sorab', group: 'person', lock: 'later' },
+  /** «Chegirma bermasin AI, men beraman» (2026-12-25): a customer's request is a card, and the percent is a person's. */
+  give_discount: { position: 'sorab', group: 'money', lock: 'fixed' },
   relay_person_figure: { position: 'sorab', group: 'person', lock: 'fixed' },
   tell_avia_address: { position: 'odam', group: 'facts', lock: 'fixed' },
   tell_other_city_price: { position: 'odam', group: 'money', lock: 'fixed' },

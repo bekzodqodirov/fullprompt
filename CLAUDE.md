@@ -4339,10 +4339,10 @@ cards, then flips the switch.
 
 **Round — To'liq AI sotuvchi, stage 6 «Savdolashadi» P1, P2, P4, P5 (2026-12-24; DECISIONS #2041-#2049; migration 0166
 `agent_money`, `when` …145 — ledger must reach 167; the «as built» block at the head of PART 6 in
-`docs/ai-toliq/qurish/STAGE-4-6.md`).** A discount request is a card [3 %] [5 %]; the machine gives alone only half of HIS markup
-on a VED price, once per deal, when the line itself asks (`asks-discount.ts`). ONE home each: `agent/concession.ts` (may this
-deal have one, and what frees it), `concession-press.ts` (the buttons), `finance/payment-claims.ts` («to'ladim» is a claim the
-accountant ties to a payment already in the ledger; nothing posts money). Floor, markup and room never enter a tool answer, a
+`docs/ai-toliq/qurish/STAGE-4-6.md`).** **The machine
+never gives a discount** (his «chegirma bermasin AI men beraman», 2026-12-25): a request is a card [3 %] [5 %] and a person presses. ONE home each: `agent/concession.ts` (the ask, and what
+frees a deal for another), `concession-press.ts` (the buttons), `finance/payment-claims.ts` («to'ladim» is a claim the
+accountant ties to a payment already in the ledger; nothing posts money). The floor and the markup never enter a tool answer, a
 prompt or a reader's card without the company's money. The balance is said only when asked, to a proven chat, unchanged since
 the run. Any change to `money-words.ts` runs the reader corpus. DEPLOY: tg-listen rebuilt.
 

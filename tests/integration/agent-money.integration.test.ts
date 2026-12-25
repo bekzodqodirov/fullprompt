@@ -36,7 +36,6 @@ import {
   agentRuns,
   agentSendCaps,
   calcRequests,
-  calcVersions,
   clients,
   deals,
   leadStages,
@@ -78,7 +77,7 @@ import type { RightKey } from '@/modules/wms/agent/right-list';
  * customer's line makes happen, what reaches a person, and what never leaves the machine. The model is a script; every
  * rule under it is the real one. «To‘ladim» and its cheque live in payment-claims.integration.test.ts.
  */
-const RIGHTS_HERE: RightKey[] = ['give_discount', 'tell_balance'];
+const RIGHTS_HERE: string[] = ['give_discount', 'tell_balance'];
 let rightsBefore: (typeof agentActionRights.$inferSelect)[] = [];
 const SUFFIX = String(Date.now()).slice(-6);
 let seq = BigInt(`86${SUFFIX}`) * 1000n;
@@ -446,7 +445,7 @@ function toolTextOf(seen: ModelRequest[]): string {
   return JSON.stringify(results);
 }
 
-async function right(action: RightKey, position: ActPosition) {
+async function right(action: RightKey | 'give_discount', position: ActPosition) {
   await db
     .insert(agentActionRights)
     .values({ action, position, updatedBy: holderId })
@@ -494,27 +493,17 @@ const CONCEDE = { name: 'concede', input: { ask_ref: '#n' } };
 const ASKED_REPLY = () => compose(`So‘radim, javobini shu yerga yozaman, ${letters(++replySeq)}.`);
 
 describe('the discount (P1)', () => {
-  it('«Nazoratda» and a markup: half of it once, the second ask has had its answer, and no figure of ours is in what the model reads', async () => {
-    await right('give_discount', 'nazoratda');
+  it('his «chegirma bermasin AI»: a $100 markup and a hand-written «O‘zi» row still open a card and nothing else', async () => {
+    await right('give_discount', 'ozi');
     const c = await told();
     const seen: ModelRequest[] = [];
-    const first = await says(c.chat, 'Qimmat ekan, arzonroq qilib bering', [CONCEDE, compose(priceReply('1050'))], seen);
-    expect(first.out, JSON.stringify(first.out)).toMatchObject({ outcome: 'draft' });
-    const [g] = await concessionsOf(c.chat.peer);
-    expect(g).toMatchObject({ via: 'markup', status: 'given', givenUsd: '50.00', newTotalUsd: '1050.00' });
+    await says(c.chat, 'Qimmat ekan, arzonroq qilib bering', [CONCEDE, ASKED_REPLY()], seen);
+    expect((await concessionsOf(c.chat.peer)).map((g) => [g.status, g.givenUsd, g.newTotalUsd])).toEqual([['asked', null, null]]);
+    expect(await casesOf(c.chat.peer)).toHaveLength(1);
+    // Neither a lowered price nor any figure of ours reaches the model, and the told price is the one that stands.
     const read = toolTextOf(seen);
-    expect(read).toContain('1050');
-    // The floor (1000), the markup (100) and what was given up (50) stay ours.
-    for (const ours of [/\b1000\b/, /\b100\b/, /\b50\b/, /ustama/i]) expect(read).not.toMatch(ours);
-    expect((await verdictOf(first.draftId!))!.reasons ?? []).not.toContain('right_asks');
-    await deliver(first.draftId!, new Date(T0.getTime() + 40_000));
-    expect((await quotesOf(c.chat.peer)).filter((q) => q.status === 'told').map((q) => q.toldUsd)).toEqual(['1050.00']);
-
-    const again: ModelRequest[] = [];
-    await says(c.chat, 'Yana ozgina tushiring, chegirma bering', [CONCEDE, compose(priceReply('1050'))], again);
-    expect(toolTextOf(again)).not.toMatch(/102[0-9]/);
-    expect(await concessionsOf(c.chat.peer)).toHaveLength(1);
-    expect(await casesOf(c.chat.peer)).toHaveLength(0);
+    for (const figure of [/\b10[0-9]{2}\b/, /\b100\b/, /\b50\b/, /ustama/i]) expect(read).not.toMatch(figure);
+    expect((await quotesOf(c.chat.peer)).filter((q) => q.status === 'told').map((q) => q.toldUsd)).toEqual(['1100.00']);
   });
 
   it('as it ships («So‘rab»): a card with 3 % and 5 %, one case for two asks; the press writes to the customer and never under the VED’s price', async () => {
@@ -522,7 +511,7 @@ describe('the discount (P1)', () => {
     const { out } = await says(c.chat, 'Chegirma bormi?', [CONCEDE, ASKED_REPLY()]);
     expect(out, JSON.stringify(out)).not.toMatchObject({ outcome: 'failed' });
     const [g] = await concessionsOf(c.chat.peer);
-    expect(g).toMatchObject({ via: 'card', status: 'asked', offeredPcts: '3,5' });
+    expect(g).toMatchObject({ status: 'asked', offeredPcts: '3,5' });
     const [q] = await casesOf(c.chat.peer);
     expect(q).toMatchObject({ kind: 'question', status: 'open' });
     const [card] = await caseCards(q!.id);
@@ -565,20 +554,17 @@ describe('the discount (P1)', () => {
     expect((await givePercent(holderId, caseId, 0, PRESSED())).toast).toMatch(/^✅/);
     const [g] = await concessionsOf(c.chat.peer);
     await db.update(agentOutbox).set({ status: 'cancelled' }).where(eq(agentOutbox.draftId, g!.draftId!));
-    await right('give_discount', 'ozi');
     clock += 90_000;
     await says(c.chat, 'Chegirma qilasizmi?', [CONCEDE, ASKED_REPLY()]);
-    // The markup would have paid for it; a deal a person has decided once stays a person's.
-    expect((await concessionsOf(c.chat.peer)).map((r) => [r.via, r.status])).toEqual([['card', 'expired'], ['card', 'asked']]);
+    expect((await concessionsOf(c.chat.peer)).map((r) => r.status)).toEqual(['expired', 'asked']);
   });
 
-  it('a person answered in his own words: the next ask is a person’s too, though the markup could give now', async () => {
+  it('a person answered in his own words: the next ask is a new card', async () => {
     const c = await told();
     const caseId = await carded(c);
     await db.update(agentCases).set({ status: 'closed', closedAt: T0 }).where(eq(agentCases.id, caseId));
-    await right('give_discount', 'ozi');
     await says(c.chat, 'Baribir chegirma qiling', [CONCEDE, ASKED_REPLY()]);
-    expect((await concessionsOf(c.chat.peer)).map((g) => [g.via, g.status])).toEqual([['card', 'expired'], ['card', 'asked']]);
+    expect((await concessionsOf(c.chat.peer)).map((g) => g.status)).toEqual(['expired', 'asked']);
   });
 
   it('a press that died before its message: the card’s buttons still work', async () => {
@@ -619,13 +605,6 @@ describe('the discount (P1)', () => {
     expect((await givePercent(holderId, caseId, 1, PRESSED())).toast).toContain('1 045 $');
   });
 
-  it('a line that asks for nothing cheaper opens no discount by itself, whatever the model says', async () => {
-    await right('give_discount', 'ozi');
-    const c = await told();
-    await says(c.chat, 'Rahmat, narxni ko‘rdim', [CONCEDE, ASKED_REPLY()]);
-    expect((await concessionsOf(c.chat.peer)).map((g) => g.via)).toEqual(['card']);
-  });
-
   it('the case not closed after a percent: he is told the message waits for his ✅, and the discount stands', async () => {
     const c = await told();
     const caseId = await carded(c);
@@ -640,28 +619,6 @@ describe('the discount (P1)', () => {
     expect(g).toMatchObject({ status: 'given' });
     expect((await givePercent(holderId, caseId, 1, PRESSED())).toast).toMatch(/allaqachon|yopilgan/);
     expect(await concessionsOf(c.chat.peer)).toHaveLength(1);
-  });
-
-  it('«Nazoratda» with no markup: a card, never the VED’s own figure cut', async () => {
-    await right('give_discount', 'ozi');
-    const c = await told();
-    await markup('none', '', 'none');
-    await says(c.chat, 'Chegirma bering', [CONCEDE, ASKED_REPLY()]);
-    expect((await concessionsOf(c.chat.peer)).map((g) => g.via)).toEqual(['card']);
-  });
-
-  it('the VED’s own discount is on the calculation: the machine gives nothing on top', async () => {
-    await right('give_discount', 'ozi');
-    const c = await told();
-    // The same calculation, sealed at the same total with the VED's own discount in it.
-    const [v] = await db
-      .insert(calcVersions)
-      .values({ requestId: c.requestId, versionNo: 1, sealedAt: new Date(), sealedBy: holderId, validUntil: new Date(Date.now() + 10 * 86_400_000), section: 'rastamojka', totalUsd: '1000', customsUsd: '1000', freightUsd: '0', extrasUsd: '0', discountUsd: '10' })
-      .returning({ id: calcVersions.id });
-    expect(v).toBeDefined();
-    await db.update(calcRequests).set({ completedVia: 'sealed', currentVersionNo: 1 }).where(eq(calcRequests.id, c.requestId));
-    await says(c.chat, 'Chegirma bering', [CONCEDE, ASKED_REPLY()]);
-    expect((await concessionsOf(c.chat.peer)).map((g) => g.via)).toEqual(['card']);
   });
 
   it('a line that is not the customer’s, and a chat with no price told: nothing is opened', async () => {

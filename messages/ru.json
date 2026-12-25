@@ -3613,8 +3613,8 @@
     "calcLocked": "Считает ВЭД"
   },
   "deals": {
-    "aiDiscount": "🤖 Скидка от ИИ: −{usd, number} $ · {day}",
-    "aiDiscountPrice": "🤖 ИИ дал скидку, новая цена {usd, number} $ · {day}",
+    "aiDiscount": "🤖 Скидка, переданная через ИИ: −{usd, number} $ · {day}",
+    "aiDiscountPrice": "🤖 Через ИИ передана скидка, новая цена {usd, number} $ · {day}",
     "title": "Сделки",
     "deals": "сделок",
     "newDeal": "Новая сделка",

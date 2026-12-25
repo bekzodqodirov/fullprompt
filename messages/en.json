@@ -3613,8 +3613,8 @@
     "calcLocked": "The VED is calculating"
   },
   "deals": {
-    "aiDiscount": "🤖 AI discount: −{usd, number} $ · {day}",
-    "aiDiscountPrice": "🤖 AI gave a discount, new price {usd, number} $ · {day}",
+    "aiDiscount": "🤖 Discount given through the AI: −{usd, number} $ · {day}",
+    "aiDiscountPrice": "🤖 Discount given through the AI, new price {usd, number} $ · {day}",
     "title": "Deals",
     "deals": "deals",
     "newDeal": "New deal",

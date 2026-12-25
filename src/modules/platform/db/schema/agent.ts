@@ -995,8 +995,6 @@ export const agentConcessions = pgTable(
       .references(() => agentQuotes.id, { onDelete: 'cascade' }),
     entityType: text('entity_type').$type<'lead' | 'deal'>(),
     entityId: uuid('entity_id'),
-    /** `markup` — alone, out of his own markup; `card` — a person's press. */
-    via: text('via').$type<'markup' | 'card'>().notNull(),
     status: text('status').$type<'asked' | 'given' | 'refused' | 'expired'>().notNull(),
     /** The percents the card was drawn with («3,5»): a button means what it said the day it was drawn. */
     offeredPcts: text('offered_pcts'),
@@ -1011,7 +1009,6 @@ export const agentConcessions = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    check('agent_concessions_via_check', sql`${t.via} IN ('markup', 'card')`),
     check('agent_concessions_status_check', sql`${t.status} IN ('asked', 'given', 'refused', 'expired')`),
     uniqueIndex('agent_concessions_card_idx')
       .on(t.entityType, t.entityId)

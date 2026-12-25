@@ -71,24 +71,6 @@ export function markupPrice(input: { baseCents: bigint; rule: MarkupRule }): { m
   return { markedCents: marked, clientDollars: ceilDiv(marked, 100n) };
 }
 
-/**
- * What may be given away (his 23 c): the client price less the VED's own figure rounded UP to a whole dollar — so a
- * price after the whole room is gone still stands at or above the floor. No markup = no room, whatever the rounding.
- * The answer is the floor's shadow: it never leaves the server and never reaches a tool's words, a card or a log.
- */
-export function concessionRoom(input: { baseCents: bigint; rule: MarkupRule }): bigint {
-  if (input.rule.kind === 'none') return 0n;
-  const room = markupPrice(input).clientDollars - ceilDiv(input.baseCents, 100n);
-  return room > 0n ? room : 0n;
-}
-
-/** The part of the room the machine gives by itself, in whole dollars rounded DOWN; null when there is not one dollar. */
-export function concessionOf(room: bigint, sharePct: number): bigint | null {
-  if (!Number.isInteger(sharePct) || sharePct < 1 || sharePct > 100 || room <= 0n) return null;
-  const give = (room * BigInt(sharePct)) / 100n;
-  return give >= 1n ? give : null;
-}
-
 /** A person's percent off the TOLD price, the new price in whole dollars rounded DOWN; null when nothing is left to say. */
 export function priceLessPercent(toldDollars: bigint, percent: number): bigint | null {
   if (!Number.isInteger(percent) || percent < 1 || percent > 50 || toldDollars <= 0n) return null;

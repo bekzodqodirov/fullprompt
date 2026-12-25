@@ -3613,8 +3613,8 @@
     "calcLocked": "报关员计算中"
   },
   "deals": {
-    "aiDiscount": "🤖 AI 折扣：−{usd, number} $ · {day}",
-    "aiDiscountPrice": "🤖 AI 已优惠，新价格 {usd, number} $ · {day}",
+    "aiDiscount": "🤖 经 AI 转达的折扣：−{usd, number} $ · {day}",
+    "aiDiscountPrice": "🤖 已经 AI 转达优惠，新价格 {usd, number} $ · {day}",
     "title": "交易",
     "deals": "笔",
     "newDeal": "新建交易",

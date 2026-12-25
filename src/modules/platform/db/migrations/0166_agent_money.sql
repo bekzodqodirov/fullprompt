@@ -7,8 +7,9 @@
 -- Two new tables and nothing else: no CHECK is re-made and no existing table gains a column, so the old image runs on
 -- this schema and a new image one migration behind asks `agentMoneyReady` (agent/config.ts) and offers none of it.
 --
--- `agent_concessions`: ONE live answer per card (his 23 c — «once per deal»). The room a discount came out of is NEVER
--- stored: it is the floor's shadow (law 4). A price told where no single card stands is keyed by its chat instead.
+-- `agent_concessions`: ONE live answer per card (his 23 c — «once per deal»). The machine gives
+-- none by itself: a person presses the percent and `decided_by` says who. A price told where no single card stands is
+-- keyed by its chat instead.
 --
 -- gsr_ai_reader (0080, allowlist default-deny) is granted NOTHING.
 CREATE TABLE "agent_concessions" (
@@ -18,7 +19,6 @@ CREATE TABLE "agent_concessions" (
   "quote_id" uuid NOT NULL REFERENCES "agent_quotes"("id") ON DELETE CASCADE,
   "entity_type" text,
   "entity_id" uuid,
-  "via" text NOT NULL,
   "status" text NOT NULL,
   "offered_pcts" text,
   "given_pct" numeric(5, 2),
@@ -29,7 +29,6 @@ CREATE TABLE "agent_concessions" (
   "decided_by" uuid REFERENCES "users"("id"),
   "decided_at" timestamp with time zone,
   "created_at" timestamp with time zone DEFAULT now() NOT NULL,
-  CONSTRAINT "agent_concessions_via_check" CHECK ("via" IN ('markup', 'card')),
   CONSTRAINT "agent_concessions_status_check" CHECK ("status" IN ('asked', 'given', 'refused', 'expired')),
   CONSTRAINT "agent_concessions_entity_check" CHECK (
     ("entity_type" IS NULL) = ("entity_id" IS NULL) AND ("entity_type" IS NULL OR "entity_type" IN ('lead', 'deal'))

@@ -186,11 +186,6 @@ export interface ToolOutcome {
   usedFactIds?: string[];
   /** A yo'lkira figure is now in the sources (G11 applies). */
   estimate?: boolean;
-  /**
-   * The machine itself gave the one concession (stage 6 P1): the right «Chegirma» judges the run by it. Never
-   * `estimate` — the figure is a VED price, and a yo'lkira's hedge and exclusion are not asked of it.
-   */
-  conceded?: boolean;
   /** That figure is our China warehouses' price (his third set «3»): the reply says the condition and the factory leg. */
   fromOurWarehouse?: boolean;
   /**
@@ -425,7 +420,7 @@ export const TOOL_SPECS: ModelToolSpec[] = [
   {
     name: CONCEDE_TOOL,
     description:
-      `Mijoz aytilgan narxdan CHEGIRMA so'raganda (arzonroq, skidka, qimmat dedi). Foiz yoki summa YOZMA — yangi narxni tizim yoki ${OWNER_WORD} aytadi. ` +
+      `Mijoz aytilgan narxdan CHEGIRMA so'raganda (arzonroq, skidka, qimmat dedi). Chegirmani faqat ${OWNER_WORD} beradi — bu vosita undan so'raydi. Foiz yoki summa YOZMA. ` +
       "Natija kelmaguncha arzonlashtirishni va'da qilma.",
     input_schema: obj({ ask_ref: { type: 'string', description: 'Mijozning chegirma so‘ragan xabari, #n' } }, ['ask_ref']),
   },
@@ -873,7 +868,6 @@ async function askOwner(input: Record<string, unknown>, env: ToolEnv): Promise<T
 
 /** What the three money requests answer the model — no figure of ours but the price the customer may be told. */
 export const CONCEDE_WORDS = {
-  given: "Chegirma berildi. Yangi narxni pastdagidek ayt. Boshqa chegirma va'da qilma.",
   asked: `So'rov ${OWNER_WORD}ga yuborildi. Narxni o'zgartirma, "arzon qilamiz" dema — so'rab, javobini yozishingni ayt.`,
   no_quote: "Bu chatda hali aytilgan narx yo'q: avval narx aytilishi kerak. Chegirma va'da qilma.",
   decided: "Bu yuk uchun narx o'zgarmaydi: aytilgan narx kuchda. Buni xushmuomala ayt, chegirma va'da qilma.",
@@ -903,13 +897,8 @@ async function concede(input: Record<string, unknown>, env: ToolEnv): Promise<To
   const line = customerLine(env, input.ask_ref);
   if (!line) return { ok: false, text: CONCEDE_WORDS.ref, sources: [] };
   const { requestConcession } = await import('./concession');
-  const { asksDiscount } = await import('./asks-discount');
-  const out = await requestConcession(env.ctx, env.ask, line.id, asksDiscount(line.body));
+  const out = await requestConcession(env.ctx, env.ask, line.id);
   switch (out.kind) {
-    case 'given': {
-      const p = await calcPrice({ ...env, calcPricing: true, calcRequestId: out.requestId });
-      return p.ok ? { ...p, conceded: true, text: `${CONCEDE_WORDS.given}\n${p.text}` } : p;
-    }
     case 'asked':
       return { ok: true, text: CONCEDE_WORDS.asked, sources: [], case: { id: out.caseId, created: out.created } };
     case 'failed':

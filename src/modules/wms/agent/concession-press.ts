@@ -54,7 +54,7 @@ const UNPRESSED = { status: 'asked', givenPct: null, givenUsd: null, newTotalUsd
 /** A percent pressed just before a restart: its case is still open, no message was ever written. The buttons live again. */
 async function letGoOfDeadPress(id: string): Promise<boolean> {
   const [row] = await db.select().from(agentConcessions).where(eq(agentConcessions.id, id));
-  if (!row || row.via !== 'card' || (await pressedStillStands(row))) return false;
+  if (!row || (await pressedStillStands(row))) return false;
   const freed = await db
     .update(agentConcessions)
     .set(UNPRESSED)

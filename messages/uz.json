@@ -3613,8 +3613,8 @@
     "calcLocked": "VED hisoblamoqda"
   },
   "deals": {
-    "aiDiscount": "🤖 AI chegirma: −{usd, number} $ · {day}",
-    "aiDiscountPrice": "🤖 AI chegirma berdi, yangi narx {usd, number} $ · {day}",
+    "aiDiscount": "🤖 AI orqali berilgan chegirma: −{usd, number} $ · {day}",
+    "aiDiscountPrice": "🤖 AI orqali chegirma berildi, yangi narx {usd, number} $ · {day}",
     "title": "Bitimlar",
     "deals": "bitim",
     "newDeal": "Yangi bitim",

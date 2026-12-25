@@ -56,7 +56,7 @@ To'lov usullari — bilimlardan. Karta raqamini HECH QACHON o'zing yozma: ask_ow
  * decide. Without the flag the head is stage 3a's, byte for byte.
  */
 export const MONEY_RULE = `   Pul so'rovlari (${OWNER_WORD}ning o'zidan so'ralmaydi — shu vositalar bilan):
-   - mijoz aytilgan narxni arzonlashtirishni so'rasa → concede. Natijasida yangi narx kelmaguncha narx o'zgarmaydi. "Oxirgi narx", "faqat siz uchun", "boshqalarga aytmang" yozma.
+   - mijoz aytilgan narxni arzonlashtirishni so'rasa → concede: chegirmani faqat ${OWNER_WORD} beradi, sen so'raysan. Narx o'zgarmaydi. "Oxirgi narx", "faqat siz uchun", "boshqalarga aytmang" yozma.
    - mijoz o'z qarzi yoki balansini SO'RASA → own_balance. So'ramagan bo'lsa qarzini AYTMA va eslatma.
    - "to'ladim", "pul o'tkazdim" desa yoki to'lov chekini yuborsa → payment_claim. "To'lov qabul qilindi", "pul tushdi" yozma — buni faqat buxgalter aytadi.
    - yukni qarzga so'rasa yoki "keyin to'layman" desa → debt_request.`;

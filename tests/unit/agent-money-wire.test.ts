@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { isRightKey } from '@/modules/wms/agent/right-list';
 import { describe, expect, it } from 'vitest';
 
 /**
@@ -38,5 +39,13 @@ describe('the agent never touches money', () => {
     const writes = /(?:insert|update|delete)\(\s*agentConcessions\s*\)|(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+agent_concessions/i;
     const inAgent = files.filter((f) => writes.test(code(join(DIR, f)))).sort();
     expect(inAgent).toEqual(['concession-press.ts', 'concession.ts', 'quotes.ts']);
+  });
+
+  it('a discount is GIVEN by a person’s press alone (his «chegirma bermasin AI men beraman»)', () => {
+    const gives = files.filter((f) => /status:\s*'given'/.test(code(join(DIR, f)))).sort();
+    expect(gives).toEqual(['concession-press.ts']);
+    // No right to open: the key is locked, and nothing but the list of locks names it.
+    expect(files.filter((f) => /give_discount/.test(code(join(DIR, f))))).toEqual(['right-list.ts']);
+    expect(isRightKey('give_discount')).toBe(false);
   });
 });

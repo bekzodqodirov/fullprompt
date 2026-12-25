@@ -64,7 +64,7 @@ describe('the position in force', () => {
   it('with no row stored nothing is asked — today’s behaviour, whatever the reply performs', () => {
     const everything: RightFacts = {
       actionTypes: ['calc_submit'],
-      tools: ['kb_search', 'cargo_status', 'calc_price', 'own_balance'].map((name) => ({ name, ok: true })).concat([{ name: 'concede', ok: true, estimate: true } as never]),
+      tools: ['kb_search', 'cargo_status', 'calc_price', 'own_balance'].map((name) => ({ name, ok: true })),
       ledger: [
         { origin: 'tool', tool: 'yolkira_estimate' },
         { origin: 'tool', tool: 'avia_estimate' },
@@ -75,8 +75,9 @@ describe('the position in force', () => {
     };
     const uses = rightUsesOf(everything, new Map());
     expect(uses).toHaveLength(RIGHT_KEYS.length - 1); // all but talk
-    // Stage 6's two were a person's before the list (the gate refused every balance; there was no discount): they ask.
-    expect(uses.filter((u) => asksFirst(u.position)).map((u) => u.action).sort()).toEqual(['give_discount', 'tell_balance']);
+    // A balance was a person's before the list (the gate refused every one): it asks. A discount is no right at all — his
+    // «chegirma bermasin AI» locks it to «So‘rab».
+    expect(uses.filter((u) => asksFirst(u.position)).map((u) => u.action).sort()).toEqual(['tell_balance']);
     expect(rightUsesOf(nothing(), new Map())).toEqual([{ action: 'talk', position: 'ozi' }]);
   });
 

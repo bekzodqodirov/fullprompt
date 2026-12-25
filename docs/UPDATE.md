@@ -385,10 +385,10 @@ Migratsiya **0166**. **tg-listen albatta qayta qurilsin.** Bot ham yangilanadi (
 3. «Suhbatlar → AI sotuvchi → Kim javob beradi» → «To‘lov cheklari»: buxgalterni tanlang. Bo‘sh qolsa, «Pul tushdimi»
    mavzusidagilarga boradi.
 4. Boshqa raqamdan AI raqamiga narx so‘rang, keyin «chegirma bormi?» deb yozing. Sizga foiz tugmali karta kelishi kerak.
-5. Xohlasangiz «Huquqlar» da «Mijozga qarzini aytish» ni «Nazoratda» qiling. AI o‘zi chegirma berishi uchun «Sozlamalar» dagi
-   «VED javobiga ustama» to‘ldirilgan va «Chegirma berish» «Nazoratda» bo‘lishi kerak.
+5. Xohlasangiz «Huquqlar» da «Mijozga qarzini aytish» ni «Nazoratda» qiling. Chegirmani AI
+   o‘zi bera olmaydi, u doim sizdan so‘raydi.
 
-**O‘chirish:** ikkala huquqni «So‘rab» ga qaytaring. Eski versiyaga qaytish mumkin: ikki yangi jadval joyida qolaveradi.
+**O‘chirish:** «Mijozga qarzini aytish» ni «So‘rab» ga qaytaring. Eski versiyaga qaytish mumkin: ikki yangi jadval joyida qolaveradi.
 
 ## AI sotuvchi hamkasblardan so‘raydi (2026-12-23, 0165) — tekshiruv tartibi
 

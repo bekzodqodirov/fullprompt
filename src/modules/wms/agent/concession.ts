@@ -1,25 +1,20 @@
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '@/modules/platform/db/client';
 import { agentConcessions, agentDrafts, agentOutbox } from '@/modules/platform/db/schema';
-import { writeAudit } from '@/modules/platform/audit/service';
 import { discountButtonsOf, readAgentDiscountButtons } from '@/modules/platform/settings/service';
 import { agentMoneyReady } from './config';
-import { concessionOf, concessionRoom } from './calc-markup';
 import { CONCESSION_QUESTION } from './money-asks';
-import { quoteById, standingQuoteFor, type QuoteRow } from './quotes';
+import { standingQuoteFor, type QuoteRow } from './quotes';
 import type { AgentContext } from './context';
 
 /**
- * A customer asks for a discount (stage 6 P1, his 23 c). The machine gives one by itself ONLY out of HIS markup over a
- * calculation the VED answered, once per deal, half of it (`CONCESSION_SHARE_PCT`), and never under the VED's figure —
- * the arithmetic is `calc-markup.ts`. Everything else — a price off the tariff table, a price a person typed, no markup, a
- * colleague's customer — is a question to a person, whose percent buttons are `concession-press.ts`.
+ * A customer asks for a discount (stage 6 P1). EVERY discount is a person's decision — his words of 2026-12-25:
+ * «chegirma bermasin AI men beraman faqat klient chegirma so'rasa AI mendan so'rasin». This file only asks: it opens the
+ * question, and the percent is pressed in `concession-press.ts`, the one place a discount is given. No markup, right or
+ * setting lets the machine lower a price (fenced by `agent-money-wire.test.ts`).
  *
- * What the model is told holds neither the room nor the VED's figure: only the new client price, or that a person was asked.
+ * What the model is told holds no figure at all: that a person was asked, or that the price stands.
  */
-
-/** How much of the room one discount takes (plan §6, question 60 ⭐): half, and there is no second one. */
-export const CONCESSION_SHARE_PCT = 50;
 
 /** The question's words. No figure ever: a case refuses money, and the price is drawn for whoever may see it. */
 export { CONCESSION_QUESTION };
@@ -28,8 +23,6 @@ export type ConcessionRow = typeof agentConcessions.$inferSelect;
 
 export type ConcedeOutcome =
   | { kind: 'no_quote' }
-  /** Out of his markup: the chat's price for this calculation is the new one from now on. */
-  | { kind: 'given'; requestId: string }
   /** A person already decided: the price he gave, or his «Yo‘q». */
   | { kind: 'decided' }
   | { kind: 'asked'; caseId: string; created: boolean }
@@ -79,16 +72,6 @@ export async function pressedStillStands(row: ConcessionRow, now: Date = new Dat
   return sends.length === 0 || sends.some((s) => !UNSENT.has(s.status));
 }
 
-/** Did a person's question about this deal's discount end without a percent? Then the next one is a person's as well. */
-async function askedBefore(q: QuoteRow): Promise<boolean> {
-  const [row] = await db
-    .select({ id: agentConcessions.id })
-    .from(agentConcessions)
-    .where(and(eq(agentConcessions.status, 'expired'), eq(agentConcessions.via, 'card'), sameDeal(q)))
-    .limit(1);
-  return row !== undefined;
-}
-
 /**
  * A row that promised nothing to anybody lets go of the deal: a question that ended with no percent pressed (he answered
  * in his own words, or the case was closed), and a pressed percent whose message never went.
@@ -99,7 +82,7 @@ async function releaseSpent(row: ConcessionRow): Promise<boolean> {
     const { readCase } = await import('./cases');
     const c = row.caseId ? await readCase(row.caseId) : null;
     spent = c?.status !== 'open';
-  } else if (row.status === 'given' && row.via === 'card') {
+  } else if (row.status === 'given') {
     spent = !(await pressedStillStands(row));
   }
   if (!spent) return false;
@@ -120,53 +103,11 @@ const baseRow = (q: QuoteRow) => ({
   entityId: q.card?.id ?? null,
 });
 
-/** Is there anything of his markup to give — and if so, given. Null: this one is a person's. */
-async function giveFromMarkup(q: QuoteRow, now: Date): Promise<ConcedeOutcome | null> {
-  // Only the machine's own quote of a VED answer; a tariff price and a person's figure are never the machine's to lower.
-  if (q.kind !== 'calc' || !q.requestId) return null;
-  const { storedRights } = await import('./rights');
-  const position = (await storedRights()).get('give_discount') ?? 'sorab';
-  if (position !== 'ozi' && position !== 'nazoratda') return null;
-  const { concessionBaseFor } = await import('./calc-price');
-  // Re-priced now, by the same reader every machine price goes through: a discount the VED gave, a person's newer offer, a
-  // recalculation, his own 💵 — each refuses there, and then a person decides.
-  const base = await concessionBaseFor({ managerUserId: q.managerUserId, peerId: q.peerId, requestId: q.requestId, now });
-  if (!base.ok || base.rule.kind === 'none' || base.mark.total !== q.toldUsd) return null;
-  const give = concessionOf(concessionRoom({ baseCents: base.baseCents, rule: base.rule }), CONCESSION_SHARE_PCT);
-  if (give === null) return null;
-  const total = base.mark.total - Number(give);
-  const done = await db.transaction(async (tx) => {
-    const [row] = await tx
-      .insert(agentConcessions)
-      .values({
-        ...baseRow(q),
-        via: 'markup',
-        status: 'given',
-        givenUsd: give.toString(),
-        newTotalUsd: String(total),
-        decidedAt: now,
-      })
-      .onConflictDoNothing()
-      .returning();
-    if (!row) return false;
-    await writeAudit(tx, { actorId: null }, {
-      entityType: 'agent_concession',
-      entityId: row.id,
-      action: 'create',
-      after: { via: 'markup', told: q.toldUsd, given: Number(give), total, requestId: q.requestId },
-    });
-    return true;
-  });
-  return done ? { kind: 'given', requestId: q.requestId } : null;
-}
-
-/** `concede` — the whole decision. */
+/** `concede` — the customer's request, put to a person. */
 export async function requestConcession(
   ctx: AgentContext,
   ask: { anchorTgMessageId: bigint; burstSeenAt: Date | null; runId: string | null },
   citedMessageId: string,
-  /** The cited line itself asks to pay less (`asksDiscount`). Without it a person decides, whatever the markup holds. */
-  asked: boolean,
   now: Date = new Date(),
 ): Promise<ConcedeOutcome> {
   if (!(await agentMoneyReady())) return { kind: 'failed', refusal: 'failed' };
@@ -177,18 +118,7 @@ export async function requestConcession(
   if (!q) return { kind: 'no_quote' };
 
   const standing = await concessionFor(q);
-  if (standing && !(await releaseSpent(standing))) return standingOutcome(standing, q);
-
-  const { colleagueOf } = await import('./colleague-client');
-  const colleague = await colleagueOf(ctx.identity, ctx.managerUserId);
-  // A person was asked about this deal before and gave no percent: his own words («yo‘q») are not the machine's to undo.
-  if (!colleague && asked && !(await askedBefore(q))) {
-    const given = await giveFromMarkup(q, now);
-    if (given) return given;
-    // Two runs at once: the other one's row answers for both.
-    const raced = await concessionFor(q);
-    if (raced) return standingOutcome(raced, q);
-  }
+  if (standing && !(await releaseSpent(standing))) return standingOutcome(standing);
 
   const { performAct } = await import('./acts');
   const out = await performAct(
@@ -213,18 +143,13 @@ export async function requestConcession(
   const pcts = await readAgentDiscountButtons();
   await db
     .insert(agentConcessions)
-    .values({ ...baseRow(q), via: 'card', status: 'asked', offeredPcts: pcts.join(','), caseId })
+    .values({ ...baseRow(q), status: 'asked', offeredPcts: pcts.join(','), caseId })
     .onConflictDoNothing();
   return { kind: 'asked', caseId, created: out.result.created === true };
 }
 
-async function standingOutcome(row: ConcessionRow, q: QuoteRow): Promise<ConcedeOutcome> {
-  if (row.status === 'asked' && row.caseId) return { kind: 'asked', caseId: row.caseId, created: false };
-  if (row.status === 'given' && row.via === 'markup' && q.requestId) {
-    // Still the calculation it was given on: the same answer again. On a newer one the deal has had its discount.
-    if ((await quoteById(row.quoteId))?.requestId === q.requestId) return { kind: 'given', requestId: q.requestId };
-  }
-  return { kind: 'decided' };
+function standingOutcome(row: ConcessionRow): ConcedeOutcome {
+  return row.status === 'asked' && row.caseId ? { kind: 'asked', caseId: row.caseId, created: false } : { kind: 'decided' };
 }
 
 export interface CaseConcession {

@@ -12180,18 +12180,16 @@ answers makes the answer wait for one ✅. A month name with no number is not re
 deactivated later stays with them. Writing to a lead with no code from the CRM waits (his 8 a). `cancelReplyAction` and
 `dismissFailedAction` do not check the queued row against the card's client (older than this stage). Nothing here has
 met the real Telegram or the real model.
-2041. **The machine's discount comes only out of his markup, once per deal, and rounds towards the floor's side it may not
-cross** (his 23 c; `agent/concession.ts`, 0166 `agent_concessions`). Half of the markup, given only on the machine's own quote
-of a VED answer, under «Nazoratda» or higher, when the cited line itself asks to pay less (`asks-discount.ts`: the model's
-word that he asked is not enough). Everything else is one card: [3 %] [5 %] [Yo'q] [O'zim yozaman]. With the markup empty, as
-today, every request is that card.
-2042. **The room is never said.** Floor, markup and what was given appear in no tool answer, prompt or customer text, and on a
-screen only for a reader with the whole company's money. The room is still the floor's shadow: a customer who compares two
-quotes can estimate it, which is why there is one step and no ladder.
+2041. **The machine never gives a discount; it asks, and a person gives** (his words of 2026-12-25: «chegirma bermasin AI men
+beraman faqat klient chegirma sorasa AI mendan sorasin»; `agent/concession.ts`, 0166 `agent_concessions`). Every request is one
+card: [3 %] [5 %] [Yo'q] [O'zim yozaman]. This NARROWS his 23 c («chegirma faqat ustamadan», built first as «half of his markup
+alone»): that path is deleted, not switched off, so no markup, right or setting can bring it back. `give_discount` is a LOCKED
+right, and `status: 'given'` is written by the press alone (`agent-money-wire.test.ts`).
+2042. **What is ours is never said.** The VED's figure and the markup appear in no tool answer, prompt or customer text, and on a
+screen only for a reader with the whole company's money. A percent under the VED's price needs a presser who may approve one.
 2043. **A promise nobody received is not a promise.** A pressed percent whose message failed, expired or was cancelled lets go
-of the deal, and so does a question answered in his own words. After a person was asked once, the machine never gives alone on
-that deal again: «yo'q» in his own words must not be undone by the markup. Releasing also clears the figures; the table's own
-CHECK refused the row until a test pressed that path.
+of the deal, and so does a question answered in his own words. Releasing also clears
+the figures; the table's own CHECK refused the row until a test pressed that path.
 2044. **A percent is taken off the price he is looking at.** If the price moved since the card (a person's newer offer on the
 request, another price told), the press answers «eskirgan» and nothing is written.
 2045. **The balance is said when asked, to a phone-proven chat, about the chat's own code, and only while it is still the same
@@ -12206,8 +12204,8 @@ A cashier's own word is the other thing a reply may carry (3a): his answer to a 
 `recordPromise`.
 2048. **«Oxirgi narx», «faqat siz uchun» are held in every language the AI writes** (`money-words.ts`). The first version also
 held «eng arzon yo'l» and «после отправки»; the ordinary rows of the corpus now cover both.
-2049. **Deviations from the plan and what is stated, not built.** `give_discount` and `tell_balance` ship on «So'rab», not «Faqat
-odam»: with today's empty markup both mean a card. The conceded sentence is the code's own text until permits exist (3b part
-two). The amount said by the seat to a customer without the bot waits for the same. A second chat of the same deal, a claim
+2049. **Deviations from the plan and what is stated, not built.** `tell_balance` ships on «So'rab», not «Faqat
+odam»: a waiting answer is a card either way. The conceded sentence is the code's own text until permits exist (3b part two).
+The amount said by the seat to a customer without the bot waits for the same. A second chat of the same deal, a claim
 decided in the second a crash lost the customer's answer, and a purge that restarts «once per deal» are known and left. Two
 percents on a merged deal: the older row stays. Nothing here has met the real Telegram or the real model.

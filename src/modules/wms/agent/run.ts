@@ -398,8 +398,8 @@ export async function runLoop(input: {
       out = { ok: false, text: input.ask ? "Vosita ishlamadi — buni aytma; kerak bo'lsa ask_owner." : 'Vosita ishlamadi — buni aytma, needs_owner.', sources: [] };
     }
     // The estimate flag is the TOOL's own (`ToolOutcome.estimate`: a priced yo'lkira or avia answer), never read
-    // off its text: `below_minimum` and every refusal carry false (spec §1.1). A concession the machine gave says so here.
-    tools.push({ name: u.name, ok: out.ok, text: clipUnits(out.text, TOOL_TEXT_STORED), estimate: out.estimate === true || out.conceded === true, ...(out.digest ? { digest: out.digest } : {}) });
+    // off its text: `below_minimum` and every refusal carry false (spec §1.1).
+    tools.push({ name: u.name, ok: out.ok, text: clipUnits(out.text, TOOL_TEXT_STORED), estimate: out.estimate === true, ...(out.digest ? { digest: out.digest } : {}) });
     outcomes.push(out);
     return out;
   };
