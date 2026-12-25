@@ -4,6 +4,7 @@ import { db } from '../../platform/db/client';
 import { agentCalcLinks, agentDrafts, calcRequests } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
 import { fixedDollars, getSetting, percentHundredths } from '../../platform/settings/service';
+import { machineHands } from '../../platform/settings/agent-seat';
 import { upsaleEligible } from '../calc/upsale';
 import { answerFloorStandsSql } from '../calc/version-set';
 import { ASSUMED_DESTINATION } from './calc-destination';
@@ -673,12 +674,13 @@ export async function calcPriceGateFacts(raw: unknown, chat: { managerUserId: st
        WHERE r.id IN (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})
     `)) as unknown as { id: string; entity_type: string; lead_owner: string | null; deal_owner: string | null; seller: string | null }[];
     const rows = [...cards];
+    const hands = await machineHands(chat.managerUserId);
     const foreign =
       rows.length !== ids.length ||
       rows.some((r) =>
         r.entity_type === 'lead'
-          ? !machineMayTouch({ kind: 'lead', ownerId: r.lead_owner }, chat.managerUserId)
-          : !machineMayTouch({ kind: 'deal', ownerId: r.deal_owner, clientSellerId: r.seller }, chat.managerUserId),
+          ? !machineMayTouch({ kind: 'lead', ownerId: r.lead_owner }, hands)
+          : !machineMayTouch({ kind: 'deal', ownerId: r.deal_owner, clientSellerId: r.seller }, hands),
       );
     // The job's landing: each priced chain's newest link (a hand-back loop's resubmission is a landing too) — a file
     // the customer sent after it never reached the VED. The earliest of them, so every such line counts (fails closed).

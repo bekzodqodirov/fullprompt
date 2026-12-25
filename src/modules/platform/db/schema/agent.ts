@@ -10,6 +10,7 @@ import {
   numeric,
   pgTable,
   primaryKey,
+  serial,
   smallint,
   text,
   timestamp,
@@ -1326,6 +1327,63 @@ export const agentWeeklyReports = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [check('agent_weekly_reports_monday', sql`extract(isodow FROM ${t.week}) = 1`)],
+);
+
+/**
+ * What the AI knew when it wrote (0166, stage 9 P4): one row per distinct set of what shapes a reply. `parts` is a
+ * digest per part (agent/versions.ts `VERSION_PARTS`); the only writer is `versionFor`, and a draft names the row in
+ * its `policy.version`.
+ */
+export const agentVersions = pgTable(
+  'agent_versions',
+  {
+    id: serial('id').primaryKey(),
+    digest: text('digest').notNull(),
+    parts: jsonb('parts').notNull(),
+    firstSeenAt: timestamp('first_seen_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique('agent_versions_digest_unique').on(t.digest)],
+);
+
+/**
+ * A customer code the AI's number opened (0167, stage 5): what «✖ Bekor qilish» cancels, what the day's limit counts
+ * and what the «yuksiz kod» question asks about. One row per client, written by `code-opens.ts` alone; `cancelledAt` is
+ * the cancel's LAST write. Not keyed by a chat and not purged with one.
+ */
+export const agentCodeOpens = pgTable(
+  'agent_code_opens',
+  {
+    id: uuid('id').primaryKey().$defaultFn(uuidv7),
+    actId: uuid('act_id').references(() => agentActs.id, { onDelete: 'set null' }),
+    clientId: uuid('client_id')
+      .notNull()
+      .references(() => clients.id),
+    clientCode: text('client_code').notNull(),
+    leadId: uuid('lead_id'),
+    dealId: uuid('deal_id'),
+    openedAt: timestamp('opened_at', { withTimezone: true }).notNull().defaultNow(),
+    openedBy: text('opened_by').$type<'machine' | 'tap'>().notNull(),
+    proof: text('proof').$type<'phone' | 'contact' | 'cabinet' | 'none'>().notNull(),
+    yesTgMessageId: bigint('yes_tg_message_id', { mode: 'number' }),
+    shownAt: timestamp('shown_at', { withTimezone: true }),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+    reviewedBy: uuid('reviewed_by').references(() => users.id),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    cancelledBy: uuid('cancelled_by').references(() => users.id),
+    cancelReason: text('cancel_reason'),
+    cancelTold: boolean('cancel_told'),
+    idleAskedAt: timestamp('idle_asked_at', { withTimezone: true }),
+    idleKeptAt: timestamp('idle_kept_at', { withTimezone: true }),
+    expectedArrivalId: uuid('expected_arrival_id'),
+  },
+  (t) => [
+    uniqueIndex('agent_code_opens_client').on(t.clientId),
+    index('agent_code_opens_opened').on(t.openedAt),
+    check('agent_code_opens_opened_by_check', sql`${t.openedBy} IN ('machine', 'tap')`),
+    check('agent_code_opens_proof_check', sql`${t.proof} IN ('phone', 'contact', 'cabinet', 'none')`),
+    check('agent_code_opens_cancelled_check', sql`(${t.cancelledAt} IS NULL) = (${t.cancelledBy} IS NULL)`),
+    check('agent_code_opens_reason_check', sql`${t.cancelledAt} IS NULL OR ${t.cancelReason} IS NOT NULL`),
+  ],
 );
 
 /**

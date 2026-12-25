@@ -127,6 +127,12 @@ const HANDLERS: Record<InboxOp, InboxHandler> = {
   ex: holdLongerPress,
   cx: closeComplaintPress,
   ak: ack,
+  // A code the AI's number opened (stage 5): code-press.ts.
+  kt: async (...a) => (await import('./code-press')).cancelAndTell(...a),
+  kw: async (...a) => (await import('./code-press')).cancelSilently(...a),
+  kr: async (...a) => (await import('./code-press')).rightCode(...a),
+  ky: async (...a) => (await import('./code-press')).closeIdle(...a),
+  kn: async (...a) => (await import('./code-press')).keepIdle(...a),
   // Stage 8: the day's greetings are held back; nothing of the chats themselves changes.
   fd: async (userId, id, _digest, now) => {
     const r = await (await import('./friday')).takeDayOff(userId, id, now);

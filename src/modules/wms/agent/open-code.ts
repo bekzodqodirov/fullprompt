@@ -4,9 +4,12 @@ import { writeAudit, type AuditContext } from '../../platform/audit/service';
 import { db, type Db, type Tx } from '../../platform/db/client';
 import { agentActs, agentConversations, agentDrafts, agentOutbox, clients, kbFacts, leadStages, leads, tgMessages } from '../../platform/db/schema';
 import { logger } from '../../platform/logger';
+import { machineHands } from '../../platform/settings/agent-seat';
 import type { ActChat, ActCheck, ActChoice, ActExecutor, ActRun } from './acts';
 import { openCase } from './cases';
+import { codeOpenOfAct } from './code-opens';
 import { closingLocaleOf, closingParts, duplicatesTail, idTail, type AddressFact } from './closing';
+import { expectCargoOf, storedMeasures, type SaidMeasures } from './code-arrival';
 import { lastInboundAt } from './holding';
 import { receivingAddressFacts } from './kb';
 import type { AgentLocale } from './locale';
@@ -25,8 +28,8 @@ import { joinParts, type TurnPart } from './turn';
 /**
  * «Kod ochish» (stage 1c, P6): the customer says he is shipping, the AI ASKS — the act stands `asked`, its case card
  * goes to the seat's speakers — and a person's one tap opens the client's code (`winLead`, the door every won lead goes
- * through) and sends the customer the code, how to mark the boxes, the warehouse's address and the bot's link. The
- * machine never opens a code by itself (positions `sorab` and `odam` alone), and no word of the code or the address is
+ * through) and sends the customer the code, how to mark the boxes, the warehouse's address and the bot's link. Under
+ * `nazoratda` (code-alone.ts, stage 5 P1; not selectable yet) the customer's own «Ha» stands for the tap. No word of the code or the address is
  * ever the model's: it names two of the customer's own lines, and `closing.ts` writes the rest from the knowledge base.
  */
 
@@ -38,6 +41,8 @@ export interface OpenCodeArgs {
   /** The flight: the address is a person's to write (17 c). */
   air: boolean;
   locale: AgentLocale;
+  /** What he said his cargo measures, for the arrival the warehouse waits for (stage 5 P3). */
+  measures: SaidMeasures;
 }
 
 /** What an act of this key ends with (`agent_acts.result`). */
@@ -60,7 +65,7 @@ export const openCode: ActExecutor = {
     // One or the other: a truck with no warehouse is a question to the customer, never an act.
     if ((factId === null) !== air) return { ok: false, refusal: 'bad_input' };
     if (!(AGENT_LOCALES as readonly unknown[]).includes(r.locale)) return { ok: false, refusal: 'bad_input' };
-    const args: OpenCodeArgs = { commitMessageId: r.commitMessageId.toLowerCase(), factId, air, locale: r.locale as AgentLocale };
+    const args: OpenCodeArgs = { commitMessageId: r.commitMessageId.toLowerCase(), factId, air, locale: r.locale as AgentLocale, measures: storedMeasures(r.measures) };
     return {
       ok: true,
       act: {
@@ -99,7 +104,7 @@ async function mayOpen(chat: ActChat, args: OpenCodeArgs, handle: Db | Tx): Prom
   if (!lead) return { ok: false, refusal: 'no_lead' };
   if (lead.clientId) return { ok: false, refusal: 'has_client' };
   if (lead.kind !== 'open') return { ok: false, refusal: 'lead_closed' };
-  if (!machineMayTouch({ kind: 'lead', ownerId: lead.ownerId }, chat.managerUserId)) return { ok: false, refusal: 'not_ours' };
+  if (!machineMayTouch({ kind: 'lead', ownerId: lead.ownerId }, await machineHands(chat.managerUserId, handle))) return { ok: false, refusal: 'not_ours' };
   const { aboutClientsOf } = await import('../crm/lead-about');
   if ((await aboutClientsOf([chat.leadId])).has(chat.leadId)) return { ok: false, refusal: 'lead_about_client' };
   if (args.factId !== null && !(await liveFact(args.factId, handle))) return { ok: false, refusal: 'fact_gone' };
@@ -165,6 +170,9 @@ async function open(chat: ActChat, actId: string, args: OpenCodeArgs, choice: Ac
     if (err instanceof CrmError) return { ok: false, refusal: err.code };
     throw err;
   }
+  const { openedHow, recordOpen } = await import('./code-opens');
+  const openId = await recordOpen(chat, actId, won, await openedHow(actId));
+  await expectCargoOf(openId, won, chat, args);
   const { draftId, refusal } = await sendClosing(chat, actId, args, won, new Date());
   const result: OpenCodeResult = {
     clientId: won.clientId,
@@ -237,12 +245,20 @@ async function sendClosing(
   }
 }
 
-async function writeClosing(
+const writeClosing = (chat: Pick<ActChat, 'managerUserId' | 'peerId'>, actId: string, locale: AgentLocale, clientId: string, parts: TurnPart[], now: Date) =>
+  writeSystemTurn(chat, { clientId, leadId: null }, locale, parts, { actId }, now);
+
+/**
+ * A turn the CODE wrote and no model saw, approved as it is born: the code with its address (`actId`), and the one line
+ * that takes a wrong code back (`cancelOf`, code-cancel.ts — under its own key, because every reader of «did the code
+ * reach the customer» finds its drafts by `actId`).
+ */
+export async function writeSystemTurn(
   chat: Pick<ActChat, 'managerUserId' | 'peerId'>,
-  actId: string,
+  who: { clientId: string | null; leadId: string | null },
   locale: AgentLocale,
-  clientId: string,
   parts: TurnPart[],
+  mark: { actId: string } | { cancelOf: string },
   now: Date,
 ): Promise<string | null> {
   const [newest] = await db
@@ -252,7 +268,7 @@ async function writeClosing(
     .orderBy(desc(tgMessages.tgMessageId))
     .limit(1);
   if (!newest) return null;
-  const subject = { managerUserId: chat.managerUserId, peerId: chat.peerId, clientId, leadId: null };
+  const subject = { managerUserId: chat.managerUserId, peerId: chat.peerId, ...who };
   const sendAt = releaseAt(now, await lastInboundAt(subject), await sendWindowFor(subject));
   return db.transaction(async (tx) => {
     // «Kod va manzilni shu yerga yuboraman» still waiting beside the code itself would arrive after it.
@@ -267,7 +283,7 @@ async function writeClosing(
         proposedBody: joinParts(parts),
         language: locale,
         category: 'other',
-        policy: { system: 'closing', parts, actId } as never,
+        policy: { system: 'closing', parts, ...mark } as never,
         status: 'approved',
         decidedBy: chat.managerUserId,
         decidedAt: now,
@@ -293,7 +309,7 @@ async function writeClosing(
       entityId: draftId,
       action: 'status_change',
       before: null,
-      after: { status: 'approved', via: 'ai_act', system: 'closing', actId },
+      after: { status: 'approved', via: 'ai_act', system: 'closing', ...mark },
     });
     return draftId;
   });
@@ -301,7 +317,10 @@ async function writeClosing(
 
 export type AskOpenCode =
   | { ok: true; caseId: string; created: boolean }
+  /** The customer himself is asked (`nazoratda`, code-alone.ts): the turn carries the code's own question. */
+  | { ok: true; ask: { actId: string } }
   | { ok: false; refusal: string };
+type CaseOpened = Exclude<AskOpenCode, { ask: unknown }>;
 
 /**
  * The model's `open_code`, its two lines already resolved: the act, then the case whose card carries the button. One
@@ -309,7 +328,7 @@ export type AskOpenCode =
  */
 export async function askToOpenCode(chat: ActChat, args: OpenCodeArgs): Promise<AskOpenCode> {
   const [waiting] = await db
-    .select({ id: agentActs.id, caseId: agentActs.caseId })
+    .select({ id: agentActs.id, caseId: agentActs.caseId, input: agentActs.input })
     .from(agentActs)
     .where(
       and(
@@ -321,7 +340,9 @@ export async function askToOpenCode(chat: ActChat, args: OpenCodeArgs): Promise<
     )
     .limit(1);
   if (waiting?.caseId) return { ok: true, caseId: waiting.caseId, created: false };
-  if (waiting) return caseOfAct(chat, waiting.id);
+  const { askCustomer, confirmOf } = await import('./code-alone');
+  // One that waits for the customer's «Ha» is asked of him again below, on what this run read.
+  if (waiting && !confirmOf(waiting.input)) return caseOfAct(chat, waiting.id);
   // «✖ Yo'q» stands for a day: the customer's next «ha, yuboraman» is not a second card for the same answer.
   const [refused] = await db
     .select({ id: agentActs.id })
@@ -337,14 +358,18 @@ export async function askToOpenCode(chat: ActChat, args: OpenCodeArgs): Promise<
     )
     .limit(1);
   if (refused) return { ok: false, refusal: 'refused' };
-  const { performAct } = await import('./acts');
+  const alone = await askCustomer(chat, args);
+  if (alone) return { ok: true, ask: alone };
+  const { cancelAskedActs, performAct } = await import('./acts');
+  // A question that never reached him must not answer for the card.
+  if (waiting) await cancelAskedActs(db, { actId: waiting.id }, 'asked_again');
   const act = await performAct('open_code', chat, args);
   if (!act.ok) return { ok: false, refusal: act.error ?? act.refusal };
   return caseOfAct(chat, act.actId);
 }
 
 /** The act's case, opened under the act's own key — a run that died between the two finds it on the next call. */
-async function caseOfAct(chat: ActChat, actId: string): Promise<AskOpenCode> {
+export async function caseOfAct(chat: ActChat, actId: string): Promise<CaseOpened> {
   const [lead] = chat.leadId ? await db.select({ name: leads.name }).from(leads).where(eq(leads.id, chat.leadId)) : [];
   const opened = await openCase({
     managerUserId: chat.managerUserId,
@@ -392,6 +417,8 @@ export interface OpenCodeFacts {
   blocks: string[];
   duplicates: DuplicateClient[];
   result: OpenCodeResult | null;
+  /** The register's row of the code it opened (stage 5) — null when none stands behind it (attached, or before 0167). */
+  open: { id: string; cancelled: boolean; awaited: boolean } | null;
 }
 
 export async function openCodeFactsOf(caseId: string): Promise<OpenCodeFacts | null> {
@@ -410,6 +437,7 @@ export async function openCodeFactsOf(caseId: string): Promise<OpenCodeFacts | n
   const [line] = await db.select({ body: tgMessages.body }).from(tgMessages).where(eq(tgMessages.id, args.commitMessageId));
   const asked = row.status === 'asked';
   const fact = args.factId === null ? null : await liveFact(args.factId);
+  const opened = row.status === 'done' ? await codeOpenOfAct(row.id) : null;
   return {
     actId: row.id,
     status: row.status,
@@ -423,6 +451,7 @@ export async function openCodeFactsOf(caseId: string): Promise<OpenCodeFacts | n
     blocks: closingParts({ code: '…', locale: closingLocaleOf(args.locale), fact, botUrl: null }).map((p) => p.body),
     duplicates: asked ? await duplicatesOf(leadId) : [],
     result: row.status === 'done' ? resultOf(row.result) : null,
+    open: opened ? { id: opened.id, cancelled: opened.cancelledAt !== null, awaited: opened.expectedArrivalId !== null } : null,
   };
 }
 
@@ -472,7 +501,8 @@ export async function openedCodeOf(managerUserId: string, peerId: bigint): Promi
     .limit(1);
   const result = row ? resultOf(row.result) : null;
   if (!row || !result) return null;
-  const { state } = await closingState(row.id, result);
+  const cancelled = (await codeOpenOfAct(row.id))?.cancelledAt ?? null;
+  const state = cancelled ? 'cancelled' : (await closingState(row.id, result)).state;
   const args = argsOfAct((row.input as { args?: unknown }).args);
   return { code: result.clientCode, openedAt: row.doneAt ?? row.createdAt, message: state, noAddress: args?.factId == null };
 }
@@ -494,6 +524,8 @@ export async function resendClosing(
   const args = argsOfAct((row?.input as { args?: unknown } | undefined)?.args);
   if (!row || !result || !args) return { ok: false, refusal: 'act_gone' };
   if (!(await maySpeakForSeat(actor.id, row.managerUserId))) return { ok: false, refusal: 'forbidden' };
+  // A code taken back since the alarm: its messages must never reach him.
+  if ((await codeOpenOfAct(actId))?.cancelledAt) return { ok: false, refusal: 'act_gone' };
   const { state, sent } = await closingState(actId, result);
   if (state !== 'lost') return { ok: false, refusal: state === 'going' ? 'still_going' : 'already_sent' };
   // Two presses at once: the one that moves the pointer off the lost turn writes the new one.
@@ -554,6 +586,7 @@ export async function alarmLostCodes(now: Date): Promise<number> {
     if (result.alarmed === turn) continue;
     const lost = (await closingState(row.id, result)).state === 'lost';
     if (!lost && result.messageRefusal !== 'fact_gone') continue;
+    if ((await codeOpenOfAct(row.id))?.cancelledAt) continue;
     const why = result.draftId ? ((await outboxTurnRowFor(result.draftId))?.lastError ?? null) : null;
     const sent = await db.transaction(async (tx) => {
       const claimed = await rewriteActResult(tx, row.id, { ...result, alarmed: turn }, [

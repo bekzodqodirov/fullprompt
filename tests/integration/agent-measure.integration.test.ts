@@ -22,7 +22,8 @@ import {
   users,
 } from '@/modules/platform/db/schema';
 import { actorGrants } from '@/modules/platform/rbac/authorize';
-import { __forgetAgentMeasureReady, __pretendAgentMeasureBehind, __restoreAgentConfig, readAgentConfig, type AgentConfig } from '@/modules/wms/agent/config';
+import { __forgetAgentQuotesReady, __forgetAgentSensesReady, __forgetAgentGuardReady, __pretendAgentGuardBehind, __pretendAgentQuotesBehind, __pretendAgentSensesBehind, __forgetAgentMeasureReady, __pretendAgentMeasureBehind, __restoreAgentConfig, readAgentConfig, type AgentConfig } from '@/modules/wms/agent/config';
+import { stampedCargo } from '@/modules/wms/staff/cargo';
 import { agentKpi, agentKpiForReport } from '@/modules/wms/agent/kpi';
 import { sendWeeklyReport } from '@/modules/wms/agent/weekly';
 import { companyMoneySight } from '@/modules/wms/finance/scope';
@@ -121,6 +122,10 @@ const reportsTo = (userId: string) =>
     .then((rows) => rows.map((row) => (row.payload as { text: string }).text));
 
 async function clean(): Promise<void> {
+  for (const table of ['agent_action_uses', 'agent_acts', 'agent_readbacks', 'agent_readings', 'agent_quotes']) {
+    await db.execute(sql`DELETE FROM ${sql.identifier(table)} WHERE manager_user_id = ${ids.holder}::uuid`);
+  }
+  await db.execute(sql`DELETE FROM agent_accounts WHERE manager_user_id = ${ids.deputy}::uuid`);
   await db.delete(agentCases).where(eq(agentCases.managerUserId, ids.holder));
   await db.delete(agentOutbox).where(eq(agentOutbox.managerUserId, ids.holder));
   await db.delete(agentAutoVerdicts).where(eq(agentAutoVerdicts.managerUserId, ids.holder));
@@ -251,6 +256,81 @@ describe('the period, as the tables say it', () => {
     // Nothing was charged for the cargo, so nobody has paid for it.
     expect(kpi.funnel!.map((row) => row.n)).toEqual([3, 2, 1, 1, 1, 0]);
     expect(kpi.quality).not.toBeNull();
+  });
+
+  it('after a move both numbers are one worker: the page’s cubic metres are the cargo of the two together', async () => {
+    await talk(TUESDAY, 60);
+    await cargo(5, new Date('2026-11-11T07:00:00Z'));
+    const old = await receiveStamped({ clientId: ids.client, actorId: ids.holder, sellerId: ids.deputy, m3: 3, kg: 300, receivedAt: new Date('2026-11-12T07:00:00Z') });
+    madeReceipts.push(old.receiptId);
+    expect((await agentKpiForReport(WEEK)).results!.ltl.m3, 'a colleague’s cargo is not the AI’s').toBe(5);
+    await db.execute(sql`INSERT INTO agent_accounts (manager_user_id, role, retired_at) VALUES (${ids.deputy}::uuid, 'retired', now())`);
+    const { ltl } = (await agentKpiForReport(WEEK)).results!;
+    expect(ltl).toEqual({ receipts: 2, kg: 800, m3: 8 });
+    const window = { from: new Date('2026-11-08T19:00:00Z'), to: new Date('2026-11-15T19:00:00Z') };
+    const stamped = (await stampedCargo(db, window, { kind: 'all' }, 'ltl')).filter((row) => row.sellerId === ids.seat || row.sellerId === ids.deputy);
+    expect(stamped.reduce((sum, row) => sum + row.m3, 0)).toBe(ltl.m3);
+  });
+
+  it('what it told, read, handed on and was caught at — each from its own table, by the week', async () => {
+    const who = await talk(TUESDAY, 60);
+    const [draft] = await db.select({ id: agentDrafts.id }).from(agentDrafts).where(eq(agentDrafts.managerUserId, ids.holder));
+    const late = '2026-11-15T19:30:00Z'; // Monday in Tashkent
+    const quote = (kind: string, usd: number, status: string, at: string) => sql`
+      INSERT INTO agent_quotes (id, manager_user_id, peer_id, kind, told_usd, told_at, valid_until, status)
+      VALUES (gen_random_uuid(), ${ids.holder}::uuid, ${String(who)}::bigint, ${kind}, ${usd}, ${at}::timestamptz, ${at}::timestamptz + interval '7 days', ${status})`;
+    for (const row of [
+      quote('table', 800, 'told', '2026-11-10T08:00:00Z'),
+      quote('table', 900, 'corrected', '2026-11-10T09:00:00Z'),
+      quote('avia', 100, 'told', '2026-11-11T09:00:00Z'),
+      quote('avia', 200, 'told', late),
+    ]) {
+      await db.execute(row);
+    }
+    const readback = (status: string, answer: number | null) => sql`
+      INSERT INTO agent_readbacks (manager_user_id, peer_id, draft_id, sense, attachment_ids, sheet, sheet_md5, status, answer_tg_message_id, created_at)
+      VALUES (${ids.holder}::uuid, ${String(who)}::bigint, ${draft!.id}::uuid, 'read', '{}', '{}'::jsonb, ${status}, ${status}, ${answer}, ${TUESDAY.toISOString()}::timestamptz)`;
+    await db.execute(readback('confirmed', 1));
+    const act = (status: string, key: string) => sql`
+      INSERT INTO agent_acts (manager_user_id, peer_id, act, position, idem_key, status, done_at, created_at)
+      VALUES (${ids.holder}::uuid, ${String(who)}::bigint, 'open_code', 'sorab', ${`olchov:${SUFFIX}:${key}`}, ${status}, ${status === 'done' ? TUESDAY.toISOString() : null}::timestamptz, ${TUESDAY.toISOString()}::timestamptz)`;
+    await db.execute(act('done', 'a'));
+    await db.execute(act('refused', 'b'));
+    const use = (action: string, by: string, mistake: boolean) => sql`
+      INSERT INTO agent_action_uses (id, action, draft_id, manager_user_id, peer_id, position, released_by, used_at, day, mistake_at, mistake_source)
+      VALUES (gen_random_uuid(), ${action}, ${draft!.id}::uuid, ${ids.holder}::uuid, ${String(who)}::bigint, 'ozi', ${by}, ${TUESDAY.toISOString()}::timestamptz, '2026-11-10',
+        ${mistake ? TUESDAY.toISOString() : null}::timestamptz, ${mistake ? 'sample' : null})`;
+    await db.execute(use('talk', 'machine', true));
+    await db.execute(use('tell_price', 'person', false));
+
+    const kpi = await agentKpiForReport(WEEK);
+    expect(kpi.told).toMatchObject({ n: 3, corrected: 1 });
+    expect([...kpi.told!.byKind].sort((a, b) => a.kind.localeCompare(b.kind))).toEqual([
+      { kind: 'avia', n: 1 },
+      { kind: 'table', n: 2 },
+    ]);
+    expect(kpi.files).toEqual({ n: 0, read: 0, unread: 0, wrong: 0, readbacks: { n: 1, confirmed: 1, corrected: 0 } });
+    expect(kpi.handed).toMatchObject({ codes: { asked: 2, opened: 1 }, byTopic: [], complaints: 0 });
+    expect([...kpi.uses!].sort((a, b) => a.action.localeCompare(b.action))).toEqual([
+      { action: 'talk', n: 1, byPerson: 0, mistakes: 1 },
+      { action: 'tell_price', n: 1, byPerson: 1, mistakes: 0 },
+    ]);
+  });
+
+  it('a stage not deployed yet has no figure at all — not a zero', async () => {
+    await talk(TUESDAY, 60);
+    __pretendAgentQuotesBehind();
+    __pretendAgentSensesBehind();
+    __pretendAgentGuardBehind();
+    try {
+      const kpi = await agentKpiForReport(WEEK);
+      expect([kpi.told, kpi.files, kpi.uses]).toEqual([undefined, undefined, undefined]);
+      expect(kpi.conversations).toMatchObject({ n: 1 });
+    } finally {
+      __forgetAgentQuotesReady();
+      __forgetAgentSensesReady();
+      __forgetAgentGuardReady();
+    }
   });
 
   it('the cost does not exist for a reader without the company’s money', async () => {

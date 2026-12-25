@@ -92,6 +92,7 @@ export function DraftCard({ d, t }: { d: WebDraft; t: T }) {
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs text-ink-500">
         <span className="min-w-0 [overflow-wrap:anywhere]">
           {t('holderLine', { name: d.holderName, when: tashkentWhen(d.createdAt) })}
+          {d.version !== null && <span data-testid="agent-version"> · v{d.version}</span>}
         </span>
         {d.chatHref && (
           <Link href={d.chatHref} className="font-semibold text-brand-700 underline" data-testid="agent-open-chat">

@@ -93,7 +93,14 @@ export function BroadcastComposer({
       const narrowed: Audience =
         off.size === 0
           ? audience
-          : { sectors: [], cargoKinds: [], locales: [], codes: picked, ...(audience.noManager ? { noManager: true } : {}) };
+          : {
+              sectors: [],
+              cargoKinds: [],
+              locales: [],
+              codes: picked,
+              ...(audience.noManager ? { noManager: true } : {}),
+              ...(audience.wroteToAi ? { wroteToAi: true } : {}),
+            };
       // The language the list was drawn by is the language of the button under a greeting.
       const target: Audience = greeting ? { ...narrowed, locales: audience.locales, greeting: true } : narrowed;
       const res = await sendBroadcastAction({ id, body, audience: target });

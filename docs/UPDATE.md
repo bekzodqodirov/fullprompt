@@ -387,6 +387,39 @@ Migratsiya **0168**. **tg-listen albatta qayta qurilsin** (AI raqamini bloklagan
 **0168 dan PASTGA qaytish**: avval sahifada «To‘xtatish». Jadvallar qolaveradi, eski kod ularni o‘qimaydi. Diqqat: eski kod
 «yozmang» deganlarni bilmaydi, ommaviy xabar ularga ham ketadi.
 
+## AI sotuvchi savdoni yopadi (2026-12-24, 0167) — tekshiruv tartibi
+
+Migratsiya **0167**. **tg-listen albatta qayta qurilsin.**
+
+1. Yuqoridagi 1-4-qadamlar (zaxira, `git pull`, qurish, sanash), keyin:
+   `docker compose --profile telegram --profile https up -d --build`
+2. Bazadagi son repodagi migratsiyalar soniga teng bo‘lsin:
+   `ls src/modules/platform/db/migrations/*.sql | wc -l` va
+   `docker compose exec -T postgres psql -U gsr -d gsr -tAc 'select count(*) from drizzle.__drizzle_migrations'`.
+3. «Suhbatlar → AI sotuvchi → Sozlamalar» da «Mijozga kod ochish» ni ko‘rib chiqing (yuksiz kun, «Kutilayotgan yuk»).
+4. Boshqa raqamdan AI raqamiga yuk yuborishingizni yozing va kodni kartadagi tugma bilan oching. Shu kartada
+   «✖ Bekor qilish va mijozga aytish» ni bosing: raqamga «undan foydalanmang» degan xabar kelsin, mijoz kartasi o‘chsin.
+
+**O‘chirish:** «Yuksiz kunlar» ni 0 qiling, «Kutilayotgan yuk» belgisini oling. Kod ochish «Huquqlar» da qoladi.
+
+## AI zaxira raqamga o‘tadi (2026-12-24, 0166) — tekshiruv tartibi
+
+Migratsiya **0166**. **tg-listen albatta qayta qurilsin.**
+
+1. Yuqoridagi 1-4-qadamlar (zaxira, `git pull`, qurish, sanash), keyin:
+   `docker compose --profile telegram --profile https up -d --build`
+2. Bazadagi son repodagi migratsiyalar soniga teng bo‘lsin:
+   `ls src/modules/platform/db/migrations/*.sql | wc -l` va
+   `docker compose exec -T postgres psql -U gsr -d gsr -tAc 'select count(*) from drizzle.__drizzle_migrations'`.
+3. «Suhbatlar → AI sotuvchi → AI ko‘rsatkichlari»: birinchi AI javobidan keyin «AI qachon o‘zgargan» qatori chiqadi.
+4. Zaxira SIM hali yo‘q bo‘lsa, boshqa ish yo‘q. Bor bo‘lsa: uni alohida foydalanuvchi ostida ulang va «Zaxira raqam» da
+   tanlang. **Tugmani sinash uchun bosmang**: u AI ni chindan ham ko‘chiradi.
+
+**Raqam bloklanganda:** «AI’ni zaxira raqamga o‘tkazish» → yangi raqamni tasdiqlang → AI ni yoqing → «Xabarlar» → «Faqat AI
+raqamiga yozganlar» ga yangi raqamni yozib yuboring.
+
+**Eski versiyaga qaytish:** ko‘chishdan keyin qaytilsa, eski versiya eski raqam yutgan mijozlarni AI’niki deb bilmaydi.
+
 ## AI sotuvchi hamkasblardan so‘raydi (2026-12-23, 0165) — tekshiruv tartibi
 
 Migratsiya **0165**. **tg-listen albatta qayta qurilsin.** Bot ham yangilanadi (`aq:` tugmalari, `/aiquti`).

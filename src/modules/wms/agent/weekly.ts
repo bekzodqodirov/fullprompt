@@ -81,6 +81,27 @@ function qualityLines(kpi: AgentKpi): string[] {
   return lines;
 }
 
+/** What the later stages gave it: a line only where there is something to say, and none a stored older week lacks. */
+function workLines(kpi: AgentKpi, before: AgentKpi | null): string[] {
+  const { told, files, handed, uses } = kpi;
+  const lines: string[] = [];
+  if (told === null) lines.push(`🏷 Aytilgan narxlar: ${UNREAD}`);
+  else if (told && told.n > 0) lines.push(`🏷 Narx aytdi: ${count(told.n, before?.told?.n)}${told.corrected > 0 ? `, keyin tuzatildi ${told.corrected}` : ''}`);
+  if (files === null) lines.push(`📎 Fayllar: ${UNREAD}`);
+  else if (files && files.n > 0) lines.push(`📎 Fayl keldi: ${count(files.n, before?.files?.n)}, o‘qidi ${files.read}`);
+  if (handed === null) lines.push(`🤝 Hamkasblarga berilgan ishlar: ${UNREAD}`);
+  else if (handed) {
+    if (handed.codes.asked > 0) lines.push(`🔑 Mijoz kodi so‘radi: ${handed.codes.asked}, ochildi ${handed.codes.opened}`);
+    const tasks = handed.byTopic.reduce((sum, row) => sum + row.n, 0);
+    if (tasks > 0) lines.push(`🤝 Hamkasblarga ish berdi: ${tasks}, bajarildi ${handed.byTopic.reduce((sum, row) => sum + row.done, 0)}`);
+    if (handed.complaints > 0) lines.push(`❗ Shikoyat: ${handed.complaints}`);
+  }
+  if (uses === null) lines.push(`⚠ Xato deb belgilangan ishlari: ${UNREAD}`);
+  const mistakes = (uses ?? []).reduce((sum, row) => sum + row.mistakes, 0);
+  if (mistakes > 0) lines.push(`⚠ Xato deb belgilangan ishlari: ${mistakes}`);
+  return lines;
+}
+
 /** The key is absent for a reader without the company's money — then there is no line, not an empty one. */
 function costLines(kpi: AgentKpi, before: AgentKpi | null): string[] {
   if (!('cost' in kpi)) return [];
@@ -101,6 +122,7 @@ export function weeklyText(week: string, kpi: AgentKpi, before: AgentKpi | null,
     '',
     ...talkLines(kpi, before),
     ...seatLines(kpi, before),
+    ...workLines(kpi, before),
     ...qualityLines(kpi),
     ...costLines(kpi, before),
     ...(pageUrl ? ['', pageUrl] : []),

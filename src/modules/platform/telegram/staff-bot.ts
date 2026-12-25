@@ -449,10 +449,12 @@ export type AgentOp = (typeof AGENT_OPS)[number];
  *   nm — «Menga tegishli emas» (a case) · sc — «📞 O'zim bog'lanaman», the customer's own seller (a case) ·
  *   cx — close a complaint (a case) · gb — «🤖 AI davom etsin» · ex — «🙋 Yana 24 soat» (a take-over) ·
  *   ak — «👍 Tekshirdim» (a signal) ·
+ *   kt — cancel a code and tell the customer · kw — cancel it, he writes himself · kr — «👍 To'g'ri» ·
+ *   ky — close an idle code · kn — keep it (all five: a row of `agent_code_opens`, stage 5) ·
  *   fd — «⏸ Bugun o‘zi yozmasin» (stage 8, any row of the day's list).
- * Taken by later stages, never to be reused: `kt kw kr ky kn` (5), `da db dn dw` (6).
+ * Taken by later stages, never to be reused: `da db dn dw` (6).
  */
-export const INBOX_OPS = ['nm', 'gb', 'ex', 'sc', 'cx', 'ak', 'fd'] as const;
+export const INBOX_OPS = ['nm', 'gb', 'ex', 'sc', 'cx', 'ak', 'kt', 'kw', 'kr', 'ky', 'kn', 'fd'] as const;
 export type InboxOp = (typeof INBOX_OPS)[number];
 
 /**
@@ -1053,6 +1055,24 @@ function agentButtons(type: string, payload: Record<string, unknown>): BotButton
     // «Kod ochildi, xabar yetmadi» (stage 1c, `agent/open-code.ts alarmLostCodes`): one press sends what is missing.
     if (typeof payload.resendActId === 'string' && UUID.test(payload.resendActId)) {
       return [[{ text: '🔁 Qayta yuborish', callback_data: `ag:d:${payload.resendActId.toLowerCase()}` }]];
+    }
+    // A code the AI's number opened (stage 5): taken back, called right, or — standing without cargo — closed or kept.
+    const opened = payload.codeOpen as { id?: unknown; kind?: unknown } | null | undefined;
+    if (opened && typeof opened.id === 'string' && UUID.test(opened.id)) {
+      const id = opened.id.toLowerCase();
+      if (opened.kind === 'idle') {
+        return [
+          [
+            { text: 'Yopish', callback_data: `aq:ky:${id}` },
+            { text: 'Tursin', callback_data: `aq:kn:${id}` },
+          ],
+        ];
+      }
+      return [
+        [{ text: '✖ Bekor qilish va mijozga aytish', callback_data: `aq:kt:${id}` }],
+        [{ text: '✖ Bekor qilish (o‘zim yozaman)', callback_data: `aq:kw:${id}` }],
+        ...(opened.kind === 'opened' ? [[{ text: '👍 To‘g‘ri', callback_data: `aq:kr:${id}` }]] : []),
+      ];
     }
     const caseId = typeof payload.caseId === 'string' && UUID.test(payload.caseId) ? payload.caseId.toLowerCase() : null;
     if (!caseId) return null;

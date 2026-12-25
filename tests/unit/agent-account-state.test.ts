@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { rampOf } from '@/modules/wms/agent/account-ramp';
 import { accountStateOf, accountStateText, numberGone, type AccountFacts } from '@/modules/wms/agent/account-state';
-import { SEVERAL_SEATS_READY, switchRefusals, type ReserveHealth } from '@/modules/wms/agent/accounts';
+import { switchRefusals, type ReserveHealth } from '@/modules/wms/agent/accounts';
 import { dailySendCeiling } from '@/modules/wms/agent/limits';
 import { srcFiles } from '../fixtures/source-shape';
 
@@ -80,34 +80,25 @@ describe('the ramp of a number that takes over', () => {
   });
 });
 
-describe('the move to the reserve is closed', () => {
+describe('the move to the reserve', () => {
   const well: ReserveHealth = { bridge: 'live', paused: false, workAccount: true, handle: 'gsr_zaxira' };
 
-  it('until the AI knows there can be two numbers, whatever the reserve’s health', () => {
-    expect(SEVERAL_SEATS_READY).toBe(false);
-    expect(switchRefusals(well, false)).toEqual(['conversations_not_ready']);
-    expect(switchRefusals(well, true)).toEqual([]);
-  });
-
-  it('every fault is named at once', () => {
-    expect(switchRefusals(null, true)).toEqual(['no_reserve']);
-    expect(switchRefusals({ bridge: 'quiet', paused: true, workAccount: false, handle: null }, true)).toEqual([
+  it('is open to a healthy reserve, and every fault is named at once', () => {
+    expect(switchRefusals(well)).toEqual([]);
+    expect(switchRefusals(null)).toEqual(['no_reserve']);
+    expect(switchRefusals({ bridge: 'quiet', paused: true, workAccount: false, handle: null })).toEqual([
       'reserve_quiet',
       'reserve_paused',
       'reserve_not_work',
       'reserve_no_handle',
     ]);
-    expect(switchRefusals({ ...well, bridge: 'signed_out' }, true)).toEqual(['reserve_signed_out']);
+    expect(switchRefusals({ ...well, bridge: 'signed_out' })).toEqual(['reserve_signed_out']);
   });
 
-  it('no caller in src passes the argument that opens it', () => {
-    const calls = srcFiles().flatMap(({ path: file, text }) =>
-      [...text.matchAll(/(?<!function )\bswitchToReserve\(([^)]*)\)/gu)].map((m) => ({
-        file,
-        args: m[1]!.split(',').map((a) => a.trim()),
-      })),
-    );
-    expect(calls.length, 're-anchor: the action').toBeGreaterThan(0);
-    for (const c of calls) expect(c.args, c.file).toEqual(['actor', 'ctx']);
+  it('is one person’s press: nothing in src moves the AI by itself', () => {
+    const files = srcFiles()
+      .filter(({ text }) => /(?<!function )\bswitchToReserve\(/u.test(text))
+      .map((f) => f.path.split('/').at(-1));
+    expect(files).toEqual(['account-actions.ts']);
   });
 });

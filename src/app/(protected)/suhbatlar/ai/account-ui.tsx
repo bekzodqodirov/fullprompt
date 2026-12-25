@@ -7,6 +7,7 @@ import {
   agentReserveAction,
   agentReserveCheckedAction,
   agentReserveRampAction,
+  agentReserveSwitchAction,
 } from '@/modules/wms/agent/account-actions';
 import { Feedback, useAction } from './agent-ui';
 
@@ -165,6 +166,30 @@ export function ReserveCheckedButton() {
         data-testid="agent-reserve-checked"
       >
         {t('reserve.checked')}
+      </button>
+      <Feedback error={error} note={null} />
+    </div>
+  );
+}
+
+/** The move to the reserve number. Asked twice: the chats stay on the old one, and nothing brings them back. */
+export function ReserveSwitchButton({ perDay }: { perDay: number }) {
+  const t = useTranslations('agentAi');
+  const { pending, error, run } = useAction();
+  return (
+    <div className="space-y-1">
+      <p className="text-xs text-ink-500">{t('reserve.switchHint')}</p>
+      <button
+        type="button"
+        className="btn-danger"
+        disabled={pending}
+        data-testid="agent-reserve-switch"
+        onClick={() => {
+          if (!window.confirm(t('reserve.switchConfirm', { perDay }))) return;
+          run(() => agentReserveSwitchAction());
+        }}
+      >
+        {t('reserve.switch')}
       </button>
       <Feedback error={error} note={null} />
     </div>

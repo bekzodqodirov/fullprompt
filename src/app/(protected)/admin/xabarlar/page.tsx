@@ -53,7 +53,8 @@ export default async function BroadcastPage({
     audience.sectors.length + audience.cargoKinds.length + audience.locales.length + audience.codes.length > 0 ||
     Boolean(audience.managerId) ||
     Boolean(audience.query) ||
-    audience.noManager === true;
+    audience.noManager === true ||
+    audience.wroteToAi === true;
 
   return (
     <div className="mx-auto max-w-3xl space-y-3">
@@ -169,6 +170,16 @@ export default async function BroadcastPage({
             data-testid="broadcast-no-manager"
           />
           {t('noManager')}
+        </label>
+        <label className="chip chip-neutral cursor-pointer gap-1 text-sm">
+          <input
+            type="checkbox"
+            name="aiga"
+            value="1"
+            defaultChecked={audience.wroteToAi === true}
+            data-testid="broadcast-wrote-ai"
+          />
+          {t('wroteToAi')}
         </label>
         <div className="flex flex-wrap items-center gap-2">
           <button type="submit" className="btn-secondary">

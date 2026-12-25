@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
 import 'dotenv/config';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -23,12 +23,18 @@ vi.mock('@/modules/platform/telegram/bot', async (original) => ({
 }));
 
 import { db } from '@/modules/platform/db/client';
-import { agentActionRights, agentActs, clients, deals, kbFacts, leads, leadStages, notifications, users } from '@/modules/platform/db/schema';
+import { agentActionRights, agentActs, agentCodeOpens, clients, clientTransactions, deals, dealStages, kbFacts, leads, leadStages, notifications, users, expectedArrivals, receipts, tgChatRules, tgMessages, warehouses as warehousesTable } from '@/modules/platform/db/schema';
 import { buttonsFor } from '@/modules/platform/telegram/staff-bot';
 import { ACT_LOST_MS, settleLostActs } from '@/modules/wms/agent/acts';
 import { agentPress } from '@/modules/wms/agent/bot-door';
+import { cancelLine } from '@/modules/wms/agent/code-cancel';
+import { chatIdentity } from '@/modules/wms/agent/context';
 import { HOLDING_LINES } from '@/modules/wms/agent/holding';
+import { AGENT_SEAT_KEY } from '@/modules/platform/settings/agent-seat';
+import { inboxPress } from '@/modules/wms/agent/inbox-door';
+import { sweepIdleCodes } from '@/modules/wms/agent/code-idle';
 import { receivingAddressFacts } from '@/modules/wms/agent/kb';
+import { openedCodeOf } from '@/modules/wms/agent/open-code';
 import { setRight } from '@/modules/wms/agent/rights';
 import { OPEN_CODE_REFUSED } from '@/modules/wms/agent/tools';
 import { agentStory, compose, plus, storyAt, storyDay } from '../fixtures/agent-story';
@@ -159,7 +165,8 @@ describe('«✅ Kod ochish»', () => {
     expect(turn[2]).toContain('t.me/gsr_story_bot');
     const after = await card();
     expect(after.text).toContain(`✅ Kod ochildi: ${client!.clientCode}`);
-    expect(after.data).toEqual([]);
+    // A code already open is taken back from its own card (stage 5), and nothing opens it again.
+    expect(after.data.map((d) => d.slice(0, 6))).toEqual(['aq:kt:', 'aq:kw:']);
 
     // The card on an old phone screen, pressed again: nothing opens and nothing is written twice.
     await taps(before.data[0]!, s.ids.deputy);
@@ -326,4 +333,277 @@ describe('what never goes', () => {
       await choose('sorab');
     }
   }, 120_000);
+});
+
+/** The register's row, and the press on its buttons as the bot makes it. */
+const opened = async () => (await db.select().from(agentCodeOpens).where(eq(agentCodeOpens.clientId, (await clientOf())!.id)))[0]!;
+const kt = async (op: 'kt' | 'kw' | 'kr' | 'ky' | 'kn', id: string, by = s.ids.boss) => {
+  const at = plus(s.now, 30 * SEC);
+  await s.passes(at);
+  const out = await inboxPress(by, op, id, undefined, at);
+  await s.restamp(at);
+  return out;
+};
+const dealKind = async (clientId: string) =>
+  (await db.select({ kind: dealStages.kind, reason: deals.lostReason }).from(deals).innerJoin(dealStages, eq(dealStages.id, deals.stageId)).where(eq(deals.clientId, clientId)))[0]!;
+
+describe('«✖ Bekor qilish» — a code opened by mistake (stage 5 P2)', () => {
+  it('before it left: the customer never reads the code; the card, the deal and the chat are taken back', async () => {
+    const { act } = await decides();
+    await s.passes(T('10:05'));
+    await taps(`ag:o:${act!.id}`);
+    const client = (await clientOf())!;
+    const row = await opened();
+    expect(row).toMatchObject({ openedBy: 'tap', clientCode: client.clientCode, leadId: s.ids.lead });
+    // Only his own people: the button on a forwarded card is no key.
+    const [stranger] = await db.insert(users).values({ phone: freshPhone(), fullName: 'Begona Xodim', passwordHash: 'x' }).returning({ id: users.id });
+    expect((await inboxPress(stranger!.id, 'kt', row.id, undefined, s.now)).toast).toContain('⛔');
+    await db.update(users).set({ active: false }).where(eq(users.id, stranger!.id));
+
+    const had = s.sent.length;
+    const r = await inboxPress(s.ids.boss, 'kt', row.id, undefined, s.now);
+    await s.restamp(s.now);
+    expect(r.toast).toBe(`↩️ ${client.clientCode} bekor qilindi`);
+    await s.passes(plus(s.now, 8 * MIN), { dense: 10 });
+    expect(texts().slice(had).join('\n')).not.toContain(client.clientCode);
+
+    const [after] = await db.select().from(clients).where(eq(clients.id, client.id));
+    expect(after).toMatchObject({ active: false, clientCode: client.clientCode });
+    expect(await leadKind()).toBe('lost');
+    const deal = await dealKind(client.id);
+    expect(deal.kind).toBe('lost');
+    expect(deal.reason).toBeTruthy();
+    // The chat is a stranger's again: no code, no cargo, no card of his.
+    const who = await chatIdentity(s.ids.seat, s.peer);
+    expect(who).toMatchObject({ clientId: null, codes: [], cargoAllowed: false });
+    expect((await kt('kw', row.id)).toast).toContain('allaqachon');
+    // A line stored late still names the dead card (a listener holding yesterday's rule in memory): it serves nobody.
+    await db.update(tgMessages).set({ clientId: client.id }).where(and(eq(tgMessages.managerUserId, s.ids.seat), eq(tgMessages.peerId, s.peer)));
+    expect(await chatIdentity(s.ids.seat, s.peer)).toMatchObject({ clientId: null, codes: [], cargoAllowed: false });
+  }, 240_000);
+
+  it('after it left: one line says not to use it, and two presses at once write it once', async () => {
+    const { act } = await decides();
+    await s.passes(T('10:05'));
+    await taps(`ag:o:${act!.id}`);
+    await s.passes(plus(s.now, 6 * MIN), { dense: 8 });
+    const client = (await clientOf())!;
+    expect(texts().join('\n')).toContain(client.clientCode);
+    const row = await opened();
+    const had = s.sent.length;
+    const both = await Promise.all([inboxPress(s.ids.boss, 'kt', row.id, undefined, s.now), inboxPress(s.ids.deputy, 'kt', row.id, undefined, s.now)]);
+    expect(both.filter((b) => b.toast.startsWith('↩️'))).toHaveLength(1);
+    await s.restamp(s.now);
+    await s.passes(plus(s.now, 6 * MIN), { dense: 8 });
+    expect(texts().slice(had)).toEqual([cancelLine(client.clientCode, 'uz')]);
+    // The record tells the next run that the code he may repeat is dead.
+    expect(await openedCodeOf(s.ids.seat, s.peer)).toMatchObject({ code: client.clientCode, message: 'cancelled' });
+    // …and nothing resends it.
+    expect((await taps(`ag:d:${act!.id}`)).toast).not.toContain('✅');
+  }, 240_000);
+
+  it('after a move to the reserve number the pair still cancels it, and the number the AI left writes to nobody', async () => {
+    const { act } = await decides();
+    await s.passes(T('10:05'));
+    await taps(`ag:o:${act!.id}`);
+    await s.passes(plus(s.now, 6 * MIN), { dense: 8 });
+    const row = await opened();
+    const had = s.sent.length;
+    const [fresh] = await db
+      .insert(users)
+      .values({ phone: `+99877${String(randomInt(1_000_000, 10_000_000))}`, fullName: `Zaxira raqam ${s.tag}`, passwordHash: 'x' })
+      .returning({ id: users.id });
+    const speaksFrom = async (id: string) => {
+      await db.execute(sql`UPDATE settings SET value = to_jsonb(${id}::text) WHERE key = ${AGENT_SEAT_KEY}`);
+      await db.execute(sql`UPDATE agent_config SET owner_user_id = ${id}::uuid WHERE id = 1`);
+    };
+    await db.execute(sql`INSERT INTO agent_accounts (manager_user_id, role, retired_at) VALUES (${s.ids.seat}::uuid, 'retired', now())`);
+    await db.insert(tgChatRules).values({ managerUserId: fresh!.id, peerId: s.peer, decision: 'include', clientId: row.clientId });
+    await speaksFrom(fresh!.id);
+    try {
+      const out = await inboxPress(s.ids.boss, 'kt', row.id, undefined, s.now);
+      expect(out.toast).toContain('↩️');
+      const [closed] = await db.select().from(agentCodeOpens).where(eq(agentCodeOpens.id, row.id));
+      expect({ by: closed!.cancelledBy, told: closed!.cancelTold }).toEqual({ by: s.ids.boss, told: false });
+      const told = await db
+        .select({ id: notifications.id })
+        .from(notifications)
+        .where(and(eq(notifications.userId, s.ids.boss), sql`${notifications.payload}->>'text' LIKE ${`%${row.clientCode} bekor qilindi%o‘zingiz yozib qo‘ying%`}`));
+      expect(told).toHaveLength(1);
+      // The same person's chat with the new number no longer names the retired client either.
+      expect(await db.select().from(tgChatRules).where(eq(tgChatRules.managerUserId, fresh!.id))).toEqual([]);
+    } finally {
+      await speaksFrom(s.ids.seat);
+      await db.execute(sql`DELETE FROM agent_accounts WHERE manager_user_id = ${s.ids.seat}::uuid`);
+      await db.delete(tgChatRules).where(eq(tgChatRules.managerUserId, fresh!.id));
+      await db.update(users).set({ active: false }).where(eq(users.id, fresh!.id));
+    }
+    expect(texts().slice(had)).toEqual([]);
+  }, 240_000);
+
+  it('a code with business on it is not cancelled', async () => {
+    const { act } = await decides();
+    await taps(`ag:o:${act!.id}`);
+    const client = (await clientOf())!;
+    const row = await opened();
+    const [charge] = await db
+      .insert(clientTransactions)
+      .values({ clientId: client.id, type: 'charge', amount: '10', currency: 'USD', rateToUsd: '1', amountUsd: '10', txDate: '1688-03-01', createdBy: s.ids.boss })
+      .returning({ id: clientTransactions.id });
+    try {
+      expect((await kt('kt', row.id)).toast).toContain('to‘lov');
+      expect((await opened()).cancelledAt).toBeNull();
+      expect(await leadKind()).toBe('won');
+      expect((await clientOf())!.active).toBe(true);
+    } finally {
+      await db.delete(clientTransactions).where(eq(clientTransactions.id, charge!.id));
+    }
+  }, 240_000);
+
+  it('a person’s own switched-off client is no business of this rule', async () => {
+    const { act } = await decides();
+    await taps(`ag:o:${act!.id}`);
+    const client = (await clientOf())!;
+    await db.update(clients).set({ active: false }).where(eq(clients.id, client.id));
+    expect((await chatIdentity(s.ids.seat, s.peer)).clientId).toBe(client.id);
+  }, 240_000);
+});
+
+describe('a code that opened: the cargo it promises, and the one that never comes (stage 5 P3, P6)', () => {
+  const awaited = async (clientId: string) => db.select().from(expectedArrivals).where(eq(expectedArrivals.clientId, clientId));
+  // One database for every file, and another file leaves an active «… Yiwu» behind: two warehouses of a place are nobody's.
+  let others: string[] = [];
+  beforeAll(async () => {
+    const rows = await db
+      .update(warehousesTable)
+      .set({ active: false })
+      .where(and(eq(warehousesTable.active, true), eq(warehousesTable.country, 'CN'), sql`${warehousesTable.name} ~* 'yiwu|ivu|义乌' AND ${warehousesTable.code} <> 'YW'`))
+      .returning({ id: warehousesTable.id });
+    others = rows.map((r) => r.id);
+  });
+  afterAll(async () => {
+    if (others.length > 0) await db.update(warehousesTable).set({ active: true }).where(inArray(warehousesTable.id, others));
+  });
+
+  it('the warehouse he named waits for his cargo with his own figures, and a cancel takes the promise back', async () => {
+    const { act } = await decides({ line: `Bo‘ldi, 12 kub 2400 kg yukimni Yiwudan sizlar orqali jo‘nataman ${s.tag}` });
+    await taps(`ag:o:${act!.id}`);
+    const client = (await clientOf())!;
+    const rows = await awaited(client.id);
+    expect(rows).toHaveLength(1);
+    const [yiwu] = await db.select({ code: warehousesTable.code }).from(warehousesTable).where(eq(warehousesTable.id, rows[0]!.warehouseId));
+    expect(yiwu!.code).toBe('YW');
+    expect({ kg: Number(rows[0]!.weightKg), m3: Number(rows[0]!.volumeM3), note: rows[0]!.note, by: rows[0]!.createdBy, status: rows[0]!.status }).toEqual({
+      kg: 2400,
+      m3: 12,
+      note: 'AI: mijoz aytgani',
+      by: s.ids.seat,
+      status: 'waiting',
+    });
+    const row = await opened();
+    expect(row.expectedArrivalId).toBe(rows[0]!.id);
+    expect((await card()).text).toContain('Kutilayotgan yuk');
+    expect((await kt('kw', row.id)).toast).toContain('↩️');
+    expect((await awaited(client.id))[0]!.status).toBe('cancelled');
+  }, 240_000);
+
+  it('the flight promises no warehouse anything', async () => {
+    const { act } = await decides({ line: `Bo‘ldi, avia orqali 40 kg yuk jo‘nataman ${s.tag}` });
+    expect(act).toBeTruthy();
+    await taps(`ag:o:${act!.id}`);
+    expect(await awaited((await clientOf())!.id)).toHaveLength(0);
+  }, 240_000);
+
+  it('60 days without cargo: asked once, «Tursin» keeps it, «Yopish» closes it and writes the customer nothing', async () => {
+    const { act } = await decides();
+    await taps(`ag:o:${act!.id}`);
+    await s.passes(plus(s.now, 6 * MIN), { dense: 8 });
+    const row = await opened();
+    const day = (n: number) => new Date(row.openedAt.getTime() + n * 86_400_000);
+    const mine = async () => (await db.select().from(agentCodeOpens).where(eq(agentCodeOpens.id, row.id)))[0]!;
+    await sweepIdleCodes(day(59));
+    expect((await mine()).idleAskedAt).toBeNull();
+
+    // Business on the code: never offered, whatever its age.
+    const [charge] = await db
+      .insert(clientTransactions)
+      .values({ clientId: row.clientId, type: 'charge', amount: '10', currency: 'USD', rateToUsd: '1', amountUsd: '10', txDate: '1688-03-02', createdBy: s.ids.boss })
+      .returning({ id: clientTransactions.id });
+    await sweepIdleCodes(day(61));
+    expect((await mine()).idleAskedAt).toBeNull();
+    await db.delete(clientTransactions).where(eq(clientTransactions.id, charge!.id));
+
+    await sweepIdleCodes(day(61));
+    expect((await mine()).idleAskedAt).not.toBeNull();
+    const c = await card();
+    expect(c.text).toContain(`🕸 ${row.clientCode}`);
+    expect(c.text).toContain('61 kundan beri');
+    expect(c.data).toEqual([`aq:ky:${row.id}`, `aq:kn:${row.id}`]);
+    const cards = async () => (await db.select({ id: notifications.id }).from(notifications).where(and(eq(notifications.userId, s.ids.boss), sql`${notifications.payload}->>'text' LIKE ${`%🕸 ${row.clientCode}%`}`))).length;
+    const before = await cards();
+    await sweepIdleCodes(day(62));
+    expect(await cards()).toBe(before);
+
+    const had = s.sent.length;
+    expect((await kt('kn', row.id)).toast).toContain('turadi');
+    expect((await mine()).cancelledAt).toBeNull();
+    expect((await kt('ky', row.id)).toast).toContain('yopildi');
+    expect(await mine()).toMatchObject({ cancelReason: 'idle', cancelTold: false });
+    await s.passes(plus(s.now, 5 * MIN), { dense: 5 });
+    expect(s.sent.length).toBe(had);
+  }, 240_000);
+
+  it('a prixod confirmed while the cancel is on its way wins: the code stays', async () => {
+    const { act } = await decides();
+    await taps(`ag:o:${act!.id}`);
+    const row = await opened();
+    const [yw] = await db.select({ id: warehousesTable.id }).from(warehousesTable).where(eq(warehousesTable.code, 'YW'));
+    let receiptId = '';
+    let press: ReturnType<typeof kt> | undefined;
+    try {
+      await db.transaction(async (tx) => {
+        await tx.execute(sql`SELECT 1 FROM clients WHERE id = ${row.clientId}::uuid FOR SHARE`);
+        press = kt('kt', row.id);
+        await vi.waitFor(
+          async () => {
+            const [w] = await db.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM pg_stat_activity
+              WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%FROM clients%FOR UPDATE%'`);
+            expect(w!.n).toBeGreaterThan(0);
+          },
+          { timeout: 20_000, interval: 50 },
+        );
+        const [receipt] = await tx
+          .insert(receipts)
+          .values({ clientId: row.clientId, warehouseId: yw!.id, status: 'confirmed', receivedAt: new Date(), receivedBy: s.ids.boss, createdBy: s.ids.boss } as never)
+          .returning({ id: receipts.id });
+        receiptId = receipt!.id;
+      });
+      expect((await press!).toast).toContain('yuk yoki to‘lov');
+      expect((await opened()).cancelledAt).toBeNull();
+      expect((await clientOf())!.active).toBe(true);
+    } finally {
+      await press?.catch(() => undefined);
+      if (receiptId) await db.delete(receipts).where(eq(receipts.id, receiptId));
+    }
+  }, 240_000);
+
+  it('a prixod on the code: neither cancelled nor offered', async () => {
+    const { act } = await decides();
+    await taps(`ag:o:${act!.id}`);
+    const row = await opened();
+    const [yw] = await db.select({ id: warehousesTable.id }).from(warehousesTable).where(eq(warehousesTable.code, 'YW'));
+    const [receipt] = await db
+      .insert(receipts)
+      .values({ clientId: row.clientId, warehouseId: yw!.id, status: 'confirmed', receivedAt: new Date(), receivedBy: s.ids.boss, createdBy: s.ids.boss } as never)
+      .returning({ id: receipts.id });
+    try {
+      expect((await kt('kt', row.id)).toast).toContain('yuk yoki to‘lov');
+      await sweepIdleCodes(new Date(row.openedAt.getTime() + 90 * 86_400_000));
+      expect((await opened()).idleAskedAt).toBeNull();
+      await db.update(receipts).set({ status: 'voided' }).where(eq(receipts.id, receipt!.id));
+      expect((await kt('kw', row.id)).toast).toContain('↩️');
+    } finally {
+      await db.delete(receipts).where(eq(receipts.id, receipt!.id));
+    }
+  }, 240_000);
 });

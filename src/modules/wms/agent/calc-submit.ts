@@ -1,6 +1,7 @@
 import { and, eq, gte, inArray } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
 import { calcRequests, clients, deals, leads } from '../../platform/db/schema';
+import { machineHands } from '../../platform/settings/agent-seat';
 import { chatCalcChains, chatIdentity, type CalcChain, type ChatIdentity } from './context';
 import { missingChatFiles, missingFilesNote } from './calc-files';
 import { machineMayTouch } from './machine-owner';
@@ -75,7 +76,7 @@ export function handBackLoopOf(
 
 /**
  * The facts, read now, with the lines the CARD carries for the two a person decides on knowing them (the waited
- * duplicate and the file the VED will not get). `holderId` is the account the reply leaves from — the draft's
+ * duplicate and the file the VED will not get). `managerUserId` is the account the reply leaves from — the draft's
  * `manager_user_id`, which the gate's `agentOn` already ties to the config's holder.
  */
 export async function calcSubmitFacts(input: {
@@ -86,7 +87,7 @@ export async function calcSubmitFacts(input: {
   draftId: string | null;
   now: Date;
 }): Promise<{ facts: CalcSubmitFacts; cardNotes: string[]; cardNoteCodes: NoteCode[] }> {
-  const holderId = input.managerUserId;
+  const hands = await machineHands(input.managerUserId);
   const identity = await chatIdentity(input.managerUserId, input.peerId);
   const unproven = !(identity.cargoAllowed || (identity.clientId === null && identity.leadId !== null));
   const chains = await chatCalcChains(input.managerUserId, input.peerId);
@@ -101,14 +102,14 @@ export async function calcSubmitFacts(input: {
       .from(deals)
       .innerJoin(clients, eq(clients.id, deals.clientId))
       .where(eq(deals.id, loop.card.id));
-    foreign = !d || !machineMayTouch({ kind: 'deal', ownerId: d.ownerId, clientSellerId: d.sellerId }, holderId);
+    foreign = !d || !machineMayTouch({ kind: 'deal', ownerId: d.ownerId, clientSellerId: d.sellerId }, hands);
   } else if (loop?.card.kind === 'lead' || (!loop && identity.clientId === null && identity.leadId !== null)) {
     leadTarget = loop?.card.id ?? identity.leadId;
     const [l] = await db.select({ ownerId: leads.ownerId }).from(leads).where(eq(leads.id, leadTarget!));
-    foreign = !l || !machineMayTouch({ kind: 'lead', ownerId: l.ownerId }, holderId);
+    foreign = !l || !machineMayTouch({ kind: 'lead', ownerId: l.ownerId }, hands);
   } else if (identity.clientId !== null) {
     const [c] = await db.select({ sellerId: clients.salesManagerId }).from(clients).where(eq(clients.id, identity.clientId));
-    foreign = !c || !machineMayTouch({ kind: 'client', sellerId: c.sellerId }, holderId);
+    foreign = !c || !machineMayTouch({ kind: 'client', sellerId: c.sellerId }, hands);
   }
 
   // What the queue would say at the press — certain then, so a fact now (C8's rule).
@@ -116,7 +117,7 @@ export async function calcSubmitFacts(input: {
   const { landingItems } = await import('../calc/intake');
   const refused =
     (leadTarget !== null && !(await leadTakesJobs(leadTarget))) ||
-    (await calcOpenRefusal(holderId, landingItems(input.action.facts).length)) !== null;
+    (await calcOpenRefusal(input.managerUserId, landingItems(input.action.facts).length)) !== null;
 
   // The 14-day rule (MAP Q10 ⭐) — never on the hand-back loop, which answers the very request it would count.
   const since = new Date(input.now.getTime() - CALC_RECENT_MS);

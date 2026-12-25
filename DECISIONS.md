@@ -12181,6 +12181,83 @@ deactivated later stays with them. Writing to a lead with no code from the CRM w
 `dismissFailedAction` do not check the queued row against the card's client (older than this stage). Nothing here has
 met the real Telegram or the real model.
 
+## 2026-12-24 — The AI moves to its reserve number; the version of a reply (stage 7 P4's owed half, stage 9 P4)
+
+2041. **The AI is a SET of numbers, current first** (`seatUserIds`). A number is in it from the moment `retired_at` is written,
+never by its role, and the retiring is written first: a move that dies after its first step must not orphan the customers.
+Ownership rows and KPI stamps are never rewritten; readers ask the set.
+2042. **The machine's hands are the set only when the holder is an AI number** (`machineHands`). A seller whose own account the
+AI answered from is not retired by a move: his customers stay his.
+2043. **What speaks stays on the current number alone**: the send step, the contact the customer is shown, the calculation cap,
+the arming rights. What counts, routes mail or excludes from a ranking reads the set.
+2044. **The chat's notes are carried, the person is not.** Telegram's ids are global, so language, mute and record follow by peer
+id, never over what the new number already knows. Identity is proven again: a wrong bind would follow him. «🚫 Shaxsiy» on
+the old chat also deletes the carried copy, unless he has written to the new number himself.
+2045. **No message leaves with the move.** Old customers are told by a person, through a broadcast to «Faqat AI raqamiga yozganlar»:
+those who wrote IN to any AI number. With no AI number that audience is nobody, never everybody.
+2046. **A version is what is the same for every customer.** The customer's own facts are out of the digest, or every chat would
+be a version. The rights are sorted first: the database gives them in no order.
+2047. **A version is read before it is inserted**, because a conflicting insert still spends a serial number.
+2048. **A new figure has three states**: absent (an old stored week, or a server one migration behind), null (could not be read,
+said with ⚠) and a number. The weekly message says the unread ones aloud.
+2049. **Stated, not built.** A reserve that belonged to a person before counts that person's older cargo as the machine's from
+the AI's first word on: name an empty account. A version set that returns keeps its old number, so its period starts at its
+FIRST day. No rollback button. No real Telegram account has made this move yet.
+
+## 2026-12-24 — The AI seller, stage 5 P1-P4 and P6: it opens the code, and a wrong one can be taken back
+
+«AI sotuvchini paralel boshlasa boladgan etaplarini boshlab qil». His 16 b, and the ⭐ of the questions in
+`STAGE-4-6.md` §5.11 (1 a, 2 a, 3 a, 4 a, 5 a, 9 a). Numbered past the open stage 7 and stage 8 pull requests.
+Migration 0167 `agent_closing`.
+
+2050. **Opening a code alone is built and closed.** «Nazoratda» stands on «Huquqlar» as a position nobody can pick (`later` in
+`ACTS`, refused by `setActionRight` too, not by the select alone). It opens by moving one word from `later` to `positions`,
+after real codes have gone out through «So‘rab».
+2051. **What the code opens on is data, never the model's judgement.** The number is the chat's OWN by Telegram's word
+(`phoneIsTheirs`: the tray's number or the listener's fingerprint — one the customer typed proves nothing); no client on that
+number; nothing opened before for this chat or number; a free place in the day; and a plain «Ha» under the code's own
+question, read before any model by a closed list (`saysYes`). Any «no» falls back to 1c's card and never to a refusal.
+2052. **The «Ha» answers the question only when nothing of ours stands between them** and it was written after the question was
+delivered. A colleague's line in between makes «ha» an answer to that line.
+2053. **The day's limit is a setting** (`agent_code_per_day`, 10), not `agent_action_rights.limits`, as the plan had it: the
+form that holds the other three code rules holds it. It counts codes opened by the customer's word, cancelled ones too,
+under one advisory lock.
+2054. **A register of machine-opened codes** (`agent_code_opens`), written for every MINTED code, a person's tap included. A
+client who was attached existed before the AI and has no row, so nothing here can ever close him.
+2055. **A cancel retires, it does not undo.** The number is burned, the group's congratulation is edited, the VED's job stays.
+Refused once anything real stands on the code (`codeInUseSql`, asked again under the client's row lock, which a prixod
+being confirmed shares). Every step is safe to run twice and the stamp comes last, so a press that died is finished by the
+next one.
+2056. **A retired client leaves the chat too**: the lines go back to the lead, the tray rule and the remembered identity are
+dropped, and the phones move from the card to its note. An inactive client is still a row of the phone book the listener
+matches by, so his next message would have been filed under a dead card.
+2057. **The customer is told only when the code may have reached him** — `sent`, `sending` or `unknown`. Unknown counts as
+reached: silence would leave a wrong code on cartons.
+2058. **The pair's buttons work on the AI's customers** (`standsFor`, seat-mail.ts): it lends the seat's identity at the doors
+that ask «is this HIS client» and no permission. Rows only: an empty «Rahbar va o‘rinbosar» lends nothing.
+2059. **The arrival the AI writes holds the customer's own figures and never a price.** Its warehouse is the one active Chinese
+warehouse of the address that was sent; none or two means no arrival.
+2060. **A code with no cargo is ASKED about, once, ten a day at most, and never closed by itself.** The offer and the cancel ask
+one sentence, so no card is drawn whose button would be refused.
+2062. **Stated, not built.** One wrong code does not yet lower the right by itself: it waits for 3b's step-down. A hidden number
+is a person's tap. The «Ha» of a customer who already belongs to a colleague is that colleague's. Nothing here has met the
+real Telegram or the real model.
+2063. **After a move to the reserve number the old number's codes are the new number's pair's** (`seatInCharge`, `standsFor` over
+`seatUserIds()`): a retired number has no pair, so its «✖» would have been refused to everybody. Its customer is not told by
+the machine, because that number sends nothing any more, and the card says to write by hand.
+
+## 2026-12-24 — The send step and a reference that is not a fact
+
+2061. **Only a block that QUOTES a knowledge-base fact can lose one: the read-back of a customer's file and the offer's
+PDF never left.** (Numbered past the open stage PRs, which hold #2041-#2060.) The send step's `fact_gone` asked «does this
+row's `block_ref` name a live fact» of every row that carries a reference. It was written for the warehouse address
+(1c, `{factId, md5}`); the «O‘qiganim» read-back (2a, `{readback}`) and the offer's PDF (stage 4, `{offerId,
+attachmentId}`) keep other references in the same column, so both were cancelled as «ombor manzili o‘zgardi» and the
+customer got neither. The question is asked of a reference that holds a `factId` now. An address whose fact was edited,
+retired or deleted is still stopped. Pinned in `agent-parts.integration.test.ts` through the outbox's own writers
+(`insertTurnRows`, `insertFileRow`), both red without the fix. Every older test wrote the row and none asked the send
+step's facts about it: a new kind of reference needs a test that reaches `sendFactsFor`.
+
 ## To'liq AI sotuvchi, stage 8 first part: the stops and the bot's Friday greeting (2026-12-24)
 
 2064. **Built now: P1 and the bot half of P3** (`docs/ai-toliq/qurish/STAGE-7-9.md` §B, «P1 and the bot half of P3 as
@@ -12209,13 +12286,3 @@ message from the CRM and `/admin/xabarlar`: a broadcast skips whoever said «yoz
 never barred. Nothing here has met the real Telegram. **Navro'z and hayit** (his «hammasi yulduz», 2026-12-24: from the
 bot only, each approved by itself) are the office's own letters on `/admin/xabarlar` with «Bu bayram tabrigi» ticked: the
 press is the approval, whoever pressed 🔕 is left out, and the letter carries 🔕 (`audience.greeting`, the planner's flag).
-
-2061. **Only a block that QUOTES a knowledge-base fact can lose one: the read-back of a customer's file and the offer's
-PDF never left.** (Numbered past the open stage PRs, which hold #2041-#2060.) The send step's `fact_gone` asked «does this
-row's `block_ref` name a live fact» of every row that carries a reference. It was written for the warehouse address
-(1c, `{factId, md5}`); the «O‘qiganim» read-back (2a, `{readback}`) and the offer's PDF (stage 4, `{offerId,
-attachmentId}`) keep other references in the same column, so both were cancelled as «ombor manzili o‘zgardi» and the
-customer got neither. The question is asked of a reference that holds a `factId` now. An address whose fact was edited,
-retired or deleted is still stopped. Pinned in `agent-parts.integration.test.ts` through the outbox's own writers
-(`insertTurnRows`, `insertFileRow`), both red without the fix. Every older test wrote the row and none asked the send
-step's facts about it: a new kind of reference needs a test that reaches `sendFactsFor`.

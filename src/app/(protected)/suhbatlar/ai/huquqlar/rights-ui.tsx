@@ -25,11 +25,14 @@ export function RightSelect({
   label,
   position,
   positions,
+  later = [],
 }: {
   action: string;
   label: string;
   position: ActPosition;
   positions: readonly ActPosition[];
+  /** Places this act will have and does not yet: drawn, so nobody looks for them, and not selectable. */
+  later?: readonly ActPosition[];
 }) {
   const t = useTranslations('agentAi');
   const { pending, error, note, run } = useAction();
@@ -54,6 +57,11 @@ export function RightSelect({
           {positions.map((p) => (
             <option key={p} value={p}>
               {t(`holat.${p}`)}
+            </option>
+          ))}
+          {later.map((p) => (
+            <option key={`later:${p}`} value={`later:${p}`} disabled>
+              {t('huquqLater', { holat: t(`holat.${p}`) })}
             </option>
           ))}
         </select>

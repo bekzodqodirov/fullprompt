@@ -53,3 +53,53 @@ export async function holderIsSeat(handle: Db | Tx = db): Promise<boolean> {
   const { seat, holder } = await seatAndHolder(handle);
   return seat !== null && seat === holder;
 }
+
+let accountsTable = false;
+
+/** A test on a database that gains or loses 0161 mid-process forgets the remembered «yes» with this. */
+export function __forgetRetiredSeatsReady(): void {
+  accountsTable = false;
+}
+
+/**
+ * The seats the AI spoke from BEFORE a move to a reserve number (0161, `switchToReserve`), oldest first. What such a
+ * seat owned stays its own — the client card, the lead, the stamp on a prixod are records of the day and are never
+ * rewritten — so every reader that asks «is this the AI's» asks about these as well (`seatUserIds` below). Whoever asks «who is SPEAKING» asks the current seat alone.
+ *
+ * Keyed on `retired_at`, never on the role: a burned number that is put back in reserve goes on owning what it won.
+ * `to_regclass` and not a try/catch: a refused statement inside a transaction poisons the transaction.
+ */
+export async function retiredSeatIds(handle: Pick<Db, 'execute'> = db): Promise<string[]> {
+  if (!accountsTable) {
+    const probe = (await handle.execute(
+      sql`SELECT to_regclass('public.agent_accounts') IS NOT NULL AS ok`,
+    )) as unknown as { ok: boolean }[];
+    accountsTable = [...probe][0]?.ok === true;
+    if (!accountsTable) return [];
+  }
+  const rows = (await handle.execute(sql`
+    SELECT manager_user_id::text AS id FROM agent_accounts
+     WHERE retired_at IS NOT NULL ORDER BY retired_at, manager_user_id
+  `)) as unknown as { id: string }[];
+  return [...rows].map((row) => row.id.toLowerCase());
+}
+
+/** Every row the AI has been, the one it speaks from now first. The ONE composition of the set. */
+export const seatSet = (current: string | null, retired: readonly string[]): string[] =>
+  current === null ? [...retired] : [current, ...retired.filter((id) => id !== current)];
+
+/** `seatSet`, read. */
+export async function seatUserIds(handle: Pick<Db, 'execute'> = db): Promise<string[]> {
+  return seatSet(await agentSeatUserId(handle), await retiredSeatIds(handle));
+}
+
+/**
+ * Whose cards the machine may touch when it acts for `holderId` (`machineMayTouch`, wms/agent/machine-owner.ts): for
+ * an AI number, everything any AI number owns — a lead won from the old SIM is still the machine's to move after the
+ * SIM was changed. For a PERSON's own account it stays that person alone: a colleague's cards never become the AI's.
+ */
+export async function machineHands(holderId: string, handle: Pick<Db, 'execute'> = db): Promise<string[]> {
+  const holder = holderId.toLowerCase();
+  const seats = await seatUserIds(handle);
+  return seats.includes(holder) ? seats : [holder];
+}

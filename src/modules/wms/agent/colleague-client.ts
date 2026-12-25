@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
 import { clients, dealStages, deals, leads, users } from '../../platform/db/schema';
 import { readAgentSellerPriceDays } from '../../platform/settings/service';
+import { machineHands } from '../../platform/settings/agent-seat';
 import type { ChatIdentity } from './context';
 import type { AgentLocale } from './locale';
 import { machineMayTouch } from './machine-owner';
@@ -22,18 +23,18 @@ export interface ColleagueCards {
 }
 
 /** The colleague these cards belong to, or null — pure. The client's own seller speaks for him before a deal's owner does. */
-export function colleagueOfCards(cards: ColleagueCards, holderId: string): string | null {
-  const other = (id: string | null) => (id !== null && id !== holderId ? id : null);
+export function colleagueOfCards(cards: ColleagueCards, hands: readonly string[]): string | null {
+  const other = (id: string | null) => (id !== null && !hands.includes(id) ? id : null);
   if (cards.client) {
-    if (!machineMayTouch({ kind: 'client', sellerId: cards.client.sellerId }, holderId)) return other(cards.client.sellerId);
+    if (!machineMayTouch({ kind: 'client', sellerId: cards.client.sellerId }, hands)) return other(cards.client.sellerId);
     for (const d of cards.deals) {
-      if (!machineMayTouch({ kind: 'deal', ownerId: d.ownerId, clientSellerId: d.clientSellerId }, holderId)) {
+      if (!machineMayTouch({ kind: 'deal', ownerId: d.ownerId, clientSellerId: d.clientSellerId }, hands)) {
         return other(d.clientSellerId) ?? other(d.ownerId);
       }
     }
     return null;
   }
-  return cards.lead && !machineMayTouch({ kind: 'lead', ownerId: cards.lead.ownerId }, holderId) ? other(cards.lead.ownerId) : null;
+  return cards.lead && !machineMayTouch({ kind: 'lead', ownerId: cards.lead.ownerId }, hands) ? other(cards.lead.ownerId) : null;
 }
 
 type Who = Pick<ChatIdentity, 'clientId' | 'leadId' | 'codes' | 'cargoAllowed'>;
@@ -58,11 +59,11 @@ export async function colleagueOf(who: Who, holderId: string): Promise<string | 
         .where(and(inArray(deals.clientId, clientIdsOf(who)), eq(dealStages.kind, 'open')))
         .orderBy(desc(deals.createdAt), asc(deals.id)),
     ]);
-    return colleagueOfCards({ client: client ?? { sellerId: null }, deals: open, lead: null }, holderId);
+    return colleagueOfCards({ client: client ?? { sellerId: null }, deals: open, lead: null }, await machineHands(holderId));
   }
   if (!who.leadId) return null;
   const [lead] = await db.select({ ownerId: leads.ownerId }).from(leads).where(eq(leads.id, who.leadId));
-  return colleagueOfCards({ client: null, deals: [], lead: lead ?? null }, holderId);
+  return colleagueOfCards({ client: null, deals: [], lead: lead ?? null }, await machineHands(holderId));
 }
 
 /** One price a card shows, and when it was given. */

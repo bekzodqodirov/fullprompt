@@ -309,7 +309,7 @@ export async function registerAgentWorkers(boss: PgBoss): Promise<void> {
       logger.error({ err }, '[agent] Friday greeting failed');
     }
   });
-  // Stage 5 P5: 09:20 Tashkent = 04:20 UTC.
+  // Stage 5 P5 (big customers) and P6 (codes no cargo came to): 09:20 Tashkent = 04:20 UTC.
   await boss.createQueue(JOB_AGENT_BIG_CUSTOMER);
   await boss.schedule(JOB_AGENT_BIG_CUSTOMER, '20 4 * * *');
   await boss.work(JOB_AGENT_BIG_CUSTOMER, async () => {
@@ -318,6 +318,12 @@ export async function registerAgentWorkers(boss: PgBoss): Promise<void> {
       await sweepBigCustomers();
     } catch (err) {
       logger.error({ err }, '[agent] big-customer sweep failed');
+    }
+    try {
+      const { sweepIdleCodes } = await import('./code-idle');
+      await sweepIdleCodes();
+    } catch (err) {
+      logger.error({ err }, '[agent] idle-code sweep failed');
     }
   });
 }
@@ -928,6 +934,8 @@ export async function agentSweep(
   try {
     const { settleLostActs } = await import('./acts');
     await settleLostActs(now);
+    const { showMachineOpens } = await import('./code-alone');
+    await showMachineOpens(now);
   } catch (err) {
     logger.error({ err }, '[agent] acts net failed');
   }

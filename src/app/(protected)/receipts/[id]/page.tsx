@@ -47,6 +47,7 @@ import { calcControlScopeFor } from '@/modules/wms/calc/control-scope';
 import { MoveReceipt } from './move-receipt';
 import { ReturnToSender } from './return-to-sender';
 import { canWriteDeal, openDealsForClient, withCargo } from '@/modules/wms/deals/service';
+import { standsFor } from '@/modules/platform/notifications/seat-mail';
 import { mayEditDealTerms, mayHisoblatish, mayRefileReceipt } from '@/modules/wms/deals/door';
 import { calcStateOptions } from '@/modules/wms/receipts/calc-state';
 import { bitimsizCargo, wantsHisob } from '@/modules/wms/receipts/bitimsiz';
@@ -427,7 +428,9 @@ export default async function ReceiptDetailPage({
     standingDealOwnerId: ownDeal?.ownerId ?? null,
   };
   const mayWriteHere = canWriteDeal(actor.permissions) && Boolean(receipt.clientId);
-  const mayRefile = mayWriteHere && mayRefileReceipt(actor.permissions, actor.id, refileFacts);
+  // The AI seat's pair moves the AI's clients' cargo (stage 5 P4) — asked only where a deal may be written at all.
+  const refileAs = mayWriteHere ? await standsFor(actor.id) : [actor.id];
+  const mayRefile = mayWriteHere && mayRefileReceipt(actor.permissions, refileAs, refileFacts);
   const openDeals = mayWriteHere ? await openDealsForClient(receipt.clientId!) : [];
   // One move is a seller's on a prixod that is NOT his: a loose one onto a
   // deal HE owns (Uch band Q3 b — the rule's last clause, until now reachable
@@ -445,7 +448,7 @@ export default async function ReceiptDetailPage({
     : null;
   const dealOptions = dealOwners
     ? openDeals.filter((d) =>
-        mayRefileReceipt(actor.permissions, actor.id, refileFacts, { ownerId: dealOwners.get(d.id) ?? null }),
+        mayRefileReceipt(actor.permissions, refileAs, refileFacts, { ownerId: dealOwners.get(d.id) ?? null }),
       )
     : openDeals;
   const canLinkDeal = mayWriteHere && (mayRefile || dealOptions.length > 0);

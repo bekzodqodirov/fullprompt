@@ -307,8 +307,10 @@ describe('ONE reader, nothing else states a flight’s day (fences)', () => {
     // …and the policy, which reads it again at every check (review N2): the press judges by today's pair.
     expect(callers).toEqual(['src/app/(protected)/suhbatlar/ai/page.tsx', 'src/modules/wms/agent/policy-input.ts', 'src/modules/wms/agent/run.ts']);
     const run = strip(readFileSync('src/modules/wms/agent/run.ts', 'utf8'));
-    // Both run paths, once each, beside the persona — never inside the loop's rounds.
-    expect(run.match(/aviaDays: await aviaDays\(\)/gu)).toHaveLength(2);
+    // Both run paths, once each, beside the persona — never inside the loop's rounds. DELIBERATE EDIT (stage 9 P4): the
+    // two read it through `knownNow`, which also numbers what the run knows.
+    expect(run.match(/aviaDays: await aviaDays\(\)/gu)).toHaveLength(1);
+    expect(run.match(/await knownNow\(/gu)).toHaveLength(2);
     const loop = run.slice(run.indexOf('export async function runLoop'), run.indexOf('async function eligibilityFacts'));
     expect(loop).not.toMatch(/await aviaDays\(/u);
   });
