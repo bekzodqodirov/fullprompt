@@ -45,9 +45,10 @@ describe('the agent reads nothing wider than its own chat (review leak-11)', () 
       // ask_owner: the model's question to a person, a case beside the reply (stage 1b P2) — offered only to a run that may ask;
       // avia_address beside it: the flight's address, asked on the reply's own card (his 17 c, review REG-1).
       // open_code: the code and the address asked of a person, the code itself never the model's (stage 1c P6).
+      // receiving_address: our warehouse in China, only once the customer said the road (stage 3b) — offered with ready texts on.
       // concede, payment_claim, debt_request: the customer's own words about money, each a person's answer (stage 6).
       // hand_over: a request only a person can carry out becomes his task; the model names LINES, never a number (3a P3).
-      ['ask_owner', 'avia_address', 'avia_estimate', 'calc_checklist', 'calc_price', 'cargo_status', 'cargo_volume', 'compose_reply', 'concede', 'debt_request', 'hand_over', 'kb_search', 'open_code', 'own_balance', 'payment_claim', 'yolkira_estimate'].sort(),
+      ['ask_owner', 'avia_address', 'avia_estimate', 'calc_checklist', 'calc_price', 'cargo_status', 'cargo_volume', 'compose_reply', 'concede', 'debt_request', 'hand_over', 'kb_search', 'open_code', 'own_balance', 'payment_claim', 'receiving_address', 'yolkira_estimate'].sort(),
     );
     // compose_reply is the strict terminal one; nothing takes a client id or a code.
     expect(TOOL_SPECS.find((t) => t.name === 'compose_reply')!.strict).toBe(true);

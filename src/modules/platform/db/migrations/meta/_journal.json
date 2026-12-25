@@ -1198,6 +1198,13 @@
       "when": 1785190000149,
       "tag": "0170_agent_money",
       "breakpoints": true
+    },
+    {
+      "idx": 171,
+      "version": "7",
+      "when": 1785190000150,
+      "tag": "0171_agent_ready_texts",
+      "breakpoints": true
     }
   ]
 }

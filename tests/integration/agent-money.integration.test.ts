@@ -664,6 +664,22 @@ describe('the balance (P2)', () => {
     expect(await outboxOf(draftId!)).toHaveLength(0);
   });
 
+  it('with the ready texts on it is the cabinet’s own line that goes, and still waits for nobody', async () => {
+    await right('tell_balance', 'nazoratda');
+    await putSetting('agent_ready_texts', true);
+    try {
+      const c = await clientChat(250);
+      const { draftId, out } = await says(c, 'Qarzim qancha?', [{ name: 'own_balance', input: {} }, compose('{{B1}}')]);
+      expect(draftId, JSON.stringify(out)).not.toBeNull();
+      const [d] = await db.select({ text: agentDrafts.proposedBody }).from(agentDrafts).where(eq(agentDrafts.id, draftId!));
+      expect(d!.text).toContain('250');
+      expect(d!.text).not.toContain('{{');
+      expect((await verdictOf(draftId!))!, JSON.stringify((await verdictOf(draftId!))!.reasons)).toMatchObject({ state: 'waiting' });
+    } finally {
+      await putSetting('agent_ready_texts', false);
+    }
+  });
+
   it.each([
     ['as it ships («So‘rab»)', 'sorab', 'Qarzim qancha?', 'own', 'right_asks'],
     ['nobody asked for it', 'ozi', 'Yukim qachon keladi?', 'own', 'money'],

@@ -196,6 +196,9 @@ function spanAt(text: string, index: number, boundary: RegExp): string {
   return text.slice(start, end);
 }
 
+/** One statement of a message: a sentence, or the part of it a «but» or a comma begins. */
+export const CLAUSE = /[,.;:!?\n،؛。，！？；：]+|(?<![\p{L}])(?:lekin|ammo|biroq|но|а|but|however)(?![\p{L}])/iu;
+
 // A comma or a dash between two digits is inside a figure («1,5», «15–25»), not between clauses.
 const FIGURE_CLAUSE = /(?<!\d)[,—–]|[,—–](?!\d)|[;:!?؟。！？\n]+|\.(?=\s|$)|\s-\s/gu;
 const FIGURE_SENTENCE = /[!?؟。！？\n]+|\.(?=\s|$)/gu;
@@ -257,7 +260,7 @@ const FROM_AFTER = new RegExp(
  * own cargo, unless it states the condition or the obligation the minimum is — «Agar yukingiz 1 kub yoki 100 kg
  * dan kam bo'lsa», «Yukingiz kamida 1 kub bo'lishi kerak» — or our taking it in.
  */
-const ARRIVED = new RegExp(
+export const ARRIVED = new RegExp(
   [
     `(?<![\\p{L}])(?:kel(?:di|gan|ibdi)|tush(?:di|gan)|yetkazildi|keltirildi|topshirildi|turibdi|qabul\\s+qilin(?:di|gan))(?![\\p{L}])`,
     '(?<![\\p{L}])(?:кел(?:ди|ган|ибди)|туш(?:ди|ган)|етказилди|келтирилди|топширилди|турибди|қабул\\s+қилин(?:ди|ган))(?![\\p{L}])',
@@ -266,7 +269,7 @@ const ARRIVED = new RegExp(
   ].join('|'),
   'iu',
 );
-const HIS_CARGO =
+export const HIS_CARGO =
   /(?<![\p{L}])(?:yuk(?:lar)?ingiz\p{L}*|юк(?:лар)?ингиз\p{L}*|ваш\p{L}*\s+(?:груз|товар|посылк)\p{L}*|your\s+(?:cargo|goods|shipment|parcel|order|boxes))/iu;
 const MIN_SHAPE =
   /(?<![\p{L}])(?:agar|агар|если|if|kerak|керак|shart|шарт|lozim|лозим|должн\p{L}*|нужно|надо|must|need\p{L}*|should|has\s+to|qabul|қабул|olamiz|оламиз|принима\p{L}*|берём|берем|accept\p{L}*|take)(?![\p{L}])|bo['‘’ʻ`]?l(?:sa|ishi)(?![\p{L}])|бўл(?:са|иши)(?![\p{L}])/iu;
@@ -1460,7 +1463,7 @@ const LISTED_ASKS = new RegExp(
 /** Where cargo stands, or that it moved — said before the count or in its head, a status no list may vouch for. */
 // …and IN a warehouse (sixth check): «По вашему заказу 2 позиции на складе: …», «Omborimizda sizning 2 ta narsangiz
 // bor: …», «2 things in our warehouse: …» — never the warehouses counted: «Xitoyda 3 ta omborimiz bor: …».
-const LISTED_STATUS = new RegExp(
+export const LISTED_STATUS = new RegExp(
   `(?<![\\p{L}])(?:saqlan\\p{L}*|yo${AP}?lga\\s+chiq\\p{L}*|jo${AP}?natil\\p{L}*|turib\\p{L}*|tayyor\\p{L}*|сақлан\\p{L}*|йўлга\\s+чиқ\\p{L}*|жўнатил\\p{L}*|туриб\\p{L}*|тайёр\\p{L}*|готов\\p{L}*|выдач\\p{L}*|отправлен\\p{L}*|хран\\p{L}*|waiting|ready|stored|shipped|dispatched|on\\s+the\\s+way|in\\s+stock|ombor\\p{L}*?da(?:n|gi)?|омбор\\p{L}*?да(?:н|ги)?|(?:на|в)\\s+склад\\p{L}*|склад(?:е|ах)|(?:in|at)\\s+(?:the\\s+|our\\s+|your\\s+)?warehouses?)(?![\\p{L}])`,
   'iu',
 );

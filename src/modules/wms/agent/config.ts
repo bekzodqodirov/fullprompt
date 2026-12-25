@@ -618,6 +618,46 @@ export function __pretendAgentGuardBehind(): void {
   guardReady = false;
 }
 
+let readyTextsReady = false;
+let readyTextsBehind = false;
+
+const readyTextsSql = () => sql`
+  SELECT to_regclass('public.agent_block_texts') IS NOT NULL
+     AND to_regclass('public.agent_turn_blocks') IS NOT NULL
+     AND to_regclass('public.agent_chat_roads') IS NOT NULL
+     AND to_regclass('public.agent_action_steps') IS NOT NULL
+     AND to_regclass('public.agent_fact_checks') IS NOT NULL AS ok`;
+
+/**
+ * Does 0171 exist — ready texts, the chat's road, the nightly check, the step-down? Cached TRUE only, chained after
+ * 0162's. Behind: the switch reads as off, nothing is checked at night and no right moves by itself.
+ */
+export async function agentReadyTextsReady(): Promise<boolean> {
+  if (readyTextsBehind) return false;
+  if (readyTextsReady) return true;
+  if (!(await agentGuardReady())) return false;
+  try {
+    const rows = await db.execute<{ ok: boolean }>(readyTextsSql());
+    readyTextsReady = [...rows][0]?.ok === true;
+    return readyTextsReady;
+  } catch (err) {
+    logger.warn({ err }, '[agent] 0171 not checked');
+    return false;
+  }
+}
+
+/** Tests: forget the cached answer (and any pretence below). */
+export function __forgetAgentReadyTextsReady(): void {
+  readyTextsReady = false;
+  readyTextsBehind = false;
+}
+
+/** Tests: a server one migration behind 0171. */
+export function __pretendAgentReadyTextsBehind(): void {
+  readyTextsBehind = true;
+  readyTextsReady = false;
+}
+
 let measureReady = false;
 let measureBehind = false;
 

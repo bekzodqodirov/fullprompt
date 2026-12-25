@@ -47,6 +47,7 @@ const facts: SendFacts = {
   ownerUserId: 'u1',
   sendingEnabled: true,
   accountPaused: false,
+  moneyStopped: false,
   floodUntil: null,
   caughtUp: true,
   anchorSentAt: new Date(now.getTime() - 10 * 60_000),

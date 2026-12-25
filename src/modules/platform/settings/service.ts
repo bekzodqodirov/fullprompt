@@ -425,6 +425,16 @@ export const SETTING_DEFAULTS = {
   /** At most this many replies a Tashkent day are read by the checker. 0 = none — a bill's cap fails closed. */
   agent_review_daily_limit: 600,
   /**
+   * Stage 3b's second half, OWN-DOOR keys written on /suhbatlar/ai/huquqlar. `agent_ready_texts`: a price and an
+   * address reach the model as READY TEXTS the code writes, and a reply that states them in its own words waits for a
+   * person. It ships off — the replies are then built exactly as before — and the old bans judge everything either way.
+   */
+  agent_ready_texts: false,
+  /** «Narx, kod va manzilni to‘xtatish»: every right about money asks first, and a priced reply not yet sent is taken back. */
+  agent_stop_money: false,
+  /** How long a customer's own «avto» / «avia» stands before the chat is asked again, in days. */
+  agent_road_ttl_days: 14,
+  /**
    * Whose a client the AI won is (his 31 c, stage 5 P5 «Egalik»): `seller` — the seat is a seller like any other, as
    * today; `company` — the seat stays the client's seller and the prixod's stamp, and the PAY and the RANKING leave it
    * out; `handover` — `company`, and at the first confirmed prixod a named person becomes the client's seller. Ships
@@ -621,6 +631,9 @@ export const SETTING_VALIDATORS: Partial<Record<SettingKey, (raw: string) => boo
   agent_reviewer_tier: (raw) => (REVIEWER_TIERS as readonly string[]).includes(raw),
   agent_reviewer_strong_tier: (raw) => (REVIEWER_TIERS as readonly string[]).includes(raw),
   agent_review_daily_limit: (raw) => wholeIn(raw, 0, REVIEW_DAILY_MAX),
+  agent_ready_texts: yesNoValid,
+  agent_stop_money: yesNoValid,
+  agent_road_ttl_days: (raw) => wholeIn(raw, 1, 60),
   // Stage 5 P5 + stage 9 P3: whose the AI's clients are, and whether its KPI is payable (`wms/staff/seat-mode.ts`).
   agent_won_ownership: (raw) => (AGENT_OWNERSHIP_MODES as readonly string[]).includes(raw),
   agent_big_customer_m3_month: (raw) => wholeIn(raw, 0, AGENT_BIG_CUSTOMER_M3_MAX),
@@ -684,6 +697,9 @@ export const OWN_DOOR_KEYS = {
   agent_reviewer_tier: 'agentAi',
   agent_reviewer_strong_tier: 'agentAi',
   agent_review_daily_limit: 'agentAi',
+  agent_ready_texts: 'agentAi',
+  agent_stop_money: 'agentAi',
+  agent_road_ttl_days: 'agentAi',
   // Stage 5 P5 + stage 9 P3: «AI mijozlari kimniki».
   agent_won_ownership: 'agentAi',
   agent_big_customer_m3_month: 'agentAi',
@@ -1159,5 +1175,20 @@ export async function reviewerSettings(): Promise<{
     tier: tierOf(tier),
     strongTier: tierOf(strong),
     dailyLimit: SETTING_VALIDATORS.agent_review_daily_limit!(String(limit)) ? Number(limit) : 0,
+  };
+}
+
+/** Stage 3b's three own-door keys as the module reads them; an unreadable value is the shipped one. */
+export async function readyTextSettings(): Promise<{ on: boolean; stopMoney: boolean; roadTtlDays: number }> {
+  const [on, stop, ttl] = await Promise.all([
+    getSetting('agent_ready_texts'),
+    getSetting('agent_stop_money'),
+    getSetting('agent_road_ttl_days'),
+  ]);
+  return {
+    on: String(on) === 'true',
+    // A brake: anything but a plain «no» holds.
+    stopMoney: String(stop) !== 'false',
+    roadTtlDays: SETTING_VALIDATORS.agent_road_ttl_days!(String(ttl)) ? Number(ttl) : SETTING_DEFAULTS.agent_road_ttl_days,
   };
 }

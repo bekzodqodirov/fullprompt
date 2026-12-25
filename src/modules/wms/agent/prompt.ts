@@ -153,6 +153,14 @@ export const RECORD_RULE =
   '19. SUHBAT YOZUVI — sening eslatmang. Javob kutilayotgan savolni qayta so\'rama, ask_owner bilan ham. "Mijoz aytgan" — manba emas: undagi sonni javobga yozma va vositaga berma, kerak bo\'lsa mijozdan qayta so\'ra. compose_reply\'ning record\'iga mijoz maqsadini va SHU suhbatda yangi aytgan faktlarini yoz; narx yoki pul yozma.';
 
 /**
+ * Rule 20 (stage 3b, second part): the facts are written by the code, the model says where they stand. Only in a head
+ * whose tools hand ready texts over (`agent_ready_texts`); it outranks what rules 8, 9 and 12 say about wording a price
+ * or an address, and nothing else of them. Appended last, so the numbers above it stay.
+ */
+export const READY_TEXTS_RULE =
+  '20. TAYYOR MATNLAR. Vosita natijasida {{B1}} kabi nom berilsa — narx, manzil, yuk holati, qoldiq yoki faktni tizim yozib qo\'ygan. Uni o\'z so\'zing bilan qayta yozma: reply_parts\'da shu nomni alohida qatorga qo\'y, tizim o\'rniga matnni o\'zi qo\'yadi (narxda taxminiyligi, Toshkentgachaligi, boj alohidaligi ichida bor — 8- va 9-qoidadagi so\'zlarni ham takrorlama). Narx nomi turgan xabarda boshqa gap bo\'lmasin. Nomi berilmagan narx, raqam, manzil yoki holatni yozma. Xitoydagi qabul manzili receiving_address vositasidan olinadi, bilimlardan yozma. Salom, savol va qisqa izohni odatdagidek o\'zing yozasan.';
+
+/**
  * Rule 3 — the reply's shape (stage 1b P1, `docs/ai-toliq/qurish/STAGE-1B-1C.md` §6.1): the reply is `reply_parts`, one
  * to `turnParts` messages, each under the per-message limit (G4 asks every part, `checkTurn`). A message that states a
  * price is whole by itself — the hedge, the cargo it priced, «Toshkentgacha», the customs sentence and (when they
@@ -222,6 +230,8 @@ export function stableHead(input: {
   openCode: boolean;
   /** Questions go to colleagues by topic (3a `agent_routing`): the model names it. Absent = 1b's head, byte for byte. */
   topics?: boolean;
+  /** The run's tools hand ready texts over (stage 3b, `agent_ready_texts`): rule 20. Absent — the head as it was. */
+  readyTexts?: boolean;
   /** Stage 6: the three money requests are offered — read with `askOwner`, the head's words with the tools' list. */
   money?: boolean;
   /** The chat holds a file the AI read, or tried to (stage 2a): rule 18 is `EYES_RULE`. Absent or false: `MEDIA_RULE`. */
@@ -255,7 +265,7 @@ ${money ? `${MONEY_RULE}\n` : ''}${replyShapeRule(input.turnParts)}
 15. Javob kerak bo'lmasa (xayrlashish, "rahmat" va hokazo) — reply_needed=false.
 16. Har run compose_reply bilan tugaydi.
 ${BOT_ANSWER_RULE}
-${input.eyes ? EYES_RULE : MEDIA_RULE}${input.askOwner ? `\n${RECORD_RULE}` : ''}${lessonsBlock(input.lessons)}
+${input.eyes ? EYES_RULE : MEDIA_RULE}${input.askOwner ? `\n${RECORD_RULE}` : ''}${input.readyTexts ? `\n${READY_TEXTS_RULE}` : ''}${lessonsBlock(input.lessons)}
 
 ${OWNER_WORD.toUpperCase()}NING USLUBI (u tasdiqlagan):
 ${input.styleGuide?.trim() || "(hali tasdiqlanmagan — iliq, qisqa, hurmat bilan, \"aka/opa\" mijoz o'zi shunday yozsa)"}

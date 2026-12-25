@@ -127,6 +127,7 @@ export type AgentErrorCode =
   | 'right_unknown'
   | 'right_fixed'
   | 'right_not_allowed'
+  | 'text_changed'
   | DecideRefusal
   | AgentConfigRefusal
   | KbRefusal
@@ -239,6 +240,7 @@ export const ERROR_KEYS: Record<AgentErrorCode, string> = {
   right_unknown: 'errors.right_unknown',
   right_fixed: 'errors.right_fixed',
   right_not_allowed: 'errors.right_not_allowed',
+  text_changed: 'errors.text_changed',
   // decideDraft / submitOwnText
   not_found: 'errors.not_found',
   not_account_holder: 'errors.not_account_holder',

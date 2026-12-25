@@ -90,7 +90,7 @@ import { sendsToday } from './today';
 import { warehouseAddressTexts } from './kb';
 import { addressAnchorsOf, statesChinaAddress } from './policy';
 import { rightUsesOf, type RightUse } from './right-list';
-import { storedRights } from './rights';
+import { rightsInForceNow } from './rights';
 import { GS_REMINDER } from './seed-kb';
 import { partsOf, partTexts, readingsOf, standsOutside } from './turn';
 import { balanceDigest, CATEGORIES, ownBalanceText } from './tools';
@@ -607,7 +607,7 @@ export async function autoFactsFor(
           honestLine: honestLineOf(policy),
           chinaAddress: await statesOurChinaAddress(readings),
         },
-        await storedRights(),
+        await rightsInForceNow(),
       ),
       // …and carrying a colleague's answer (stage 3a): what went «Nazoratda» is on that list like everything else.
       ...(fromAnswer?.colleague ? [{ action: 'relay_answer' as const, position: await positionOf('relay_answer') }] : []),
@@ -2061,6 +2061,9 @@ export async function autoFeedback(
       ),
     );
   const disarmed = Number(count?.n ?? 0) >= AUTO_STEP_DOWN.feedbackToDisarm ? await stepDown('feedback', row.managerUserId) : false;
+  // Beside the layer's own rule: the ACT he got wrong goes back to «So'rab» (3b §4.5; does nothing until «tayyor matn»).
+  const { noteMistake } = await import('./step-down');
+  await noteMistake({ draftId, source: 'feedback', by: actor.id, person: true }, now);
   await refreshCard(draftId);
   return { ok: true, disarmed };
 }

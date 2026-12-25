@@ -29,6 +29,8 @@ export interface VersionInput {
   aviaDays: AviaDays;
   turnParts: number;
   priceArmed: boolean;
+  /** Replies are put together from the ready texts (stage 3b): another rule in the head. */
+  readyTexts: boolean;
   lessons: readonly PromptLesson[];
   facts: readonly KbHit[];
   /** Stored positions, by key — an order the database gives must not make a version. */
@@ -55,6 +57,7 @@ export function versionPartsOf(input: VersionInput): VersionParts {
     topics: true,
     money: true,
     eyes: true,
+    readyTexts: input.readyTexts,
   });
   return {
     rules: digestOf(head),

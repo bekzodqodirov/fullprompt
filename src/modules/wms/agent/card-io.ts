@@ -173,6 +173,7 @@ export const CANCEL_WORDS: Record<string, string> = {
   // His 🙋 on another card of the same chat, pressed while this one waited (final review K2, decide.ts).
   taken_over: "suhbatni o'zingizga oldingiz (🙋)",
   fact_gone: 'ombor manzili o‘zgardi — bu manzil yuborilmadi',
+  stopped_money: 'narxlar to‘xtatilgan — bu narx yuborilmadi',
   // The PDF row alone (stage 4, P3): the reply itself had gone.
   file_missing: 'PDF fayl saqlangan joyidan topilmadi',
   // Since his 6 b the one way a figure stops standing is a VED recalculation of its request (drafts `draftOfferStands`).

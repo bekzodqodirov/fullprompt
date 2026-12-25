@@ -9,8 +9,10 @@ import postgres from 'postgres';
  *  1. the owner reads every action with its position, makes one stricter, and the row says so after a fresh load;
  *  2. a reply the AI sent «Nazoratda» waits in the list and leaves it on «Ko'rdim»;
  *  3. the checker is switched on by a tick, the saved line stands, and a disagreement is marked once;
- *  4. a seller who does not run the AI is sent away;
- *  5. cleanup, a FINAL TEST with an afterAll net (#183): the stored position, the four settings and the fixtures'
+ *  4. the prices are stopped and started again; a ready text is approved by the person who read it; what the night
+ *     found is marked seen; a right the machine took down is given back (the second part);
+ *  5. a seller who does not run the AI is sent away;
+ *  6. cleanup, a FINAL TEST with an afterAll net (#183): the stored position, the settings, the approvals and the fixtures'
  *     drafts are CONFIGURATION and rows every later spec reads.
  */
 
@@ -19,7 +21,7 @@ const SELLER = '+998900000009';
 const PASSWORD = 'demo1234';
 const runId = String(Date.now()).slice(-6);
 const PEER = `88${runId}`;
-const SETTING_KEYS = ['agent_guard_mode', 'agent_reviewer_tier', 'agent_reviewer_strong_tier', 'agent_review_daily_limit'];
+const SETTING_KEYS = ['agent_guard_mode', 'agent_reviewer_tier', 'agent_reviewer_strong_tier', 'agent_review_daily_limit', 'agent_stop_money', 'agent_ready_texts'];
 
 interface Bundle {
   agentAi: { huquq: Record<string, string>; holat: Record<string, string>; tekshirSinf: Record<string, string> };
@@ -51,6 +53,8 @@ async function fitsThePhone(page: Page) {
 type Row = Record<string, unknown>;
 let rights: Row[] = [];
 let settingRows: Row[] = [];
+let textRows: Row[] = [];
+let stepId = '';
 const draftIds: string[] = [];
 let ready = false;
 let restored = false;
@@ -62,6 +66,10 @@ async function restore() {
     await sql.begin(async (tx) => {
       await tx`DELETE FROM agent_action_rights`;
       for (const r of rights) await tx`INSERT INTO agent_action_rights ${tx(r)}`;
+      await tx`DELETE FROM agent_block_texts`;
+      for (const r of textRows) await tx`INSERT INTO agent_block_texts ${tx(r)}`;
+      if (stepId) await tx`DELETE FROM agent_action_steps WHERE id = ${stepId}`;
+      await tx`DELETE FROM agent_outbox WHERE draft_id = ANY(${draftIds})`;
       await tx`DELETE FROM settings WHERE key = ANY(${SETTING_KEYS})`;
       for (const s of settingRows) {
         await tx`INSERT INTO settings (key, value, updated_by, updated_at)
@@ -84,7 +92,9 @@ test.beforeAll(async () => {
   try {
     rights = await sql<Row[]>`SELECT action, position, updated_by, updated_at FROM agent_action_rights`;
     settingRows = await sql<Row[]>`SELECT * FROM settings WHERE key = ANY(${SETTING_KEYS})`;
+    textRows = await sql<Row[]>`SELECT * FROM agent_block_texts`;
     ready = true;
+    await sql`DELETE FROM agent_block_texts`;
     await sql`DELETE FROM agent_action_rights`;
     await sql`DELETE FROM settings WHERE key = ANY(${SETTING_KEYS})`;
     const [owner] = await sql<{ id: string }[]>`SELECT id FROM users WHERE phone = ${OWNER}`;
@@ -107,6 +117,17 @@ test.beforeAll(async () => {
               VALUES (${argued}, ${owner!.id}, ${PEER}::bigint, ${sql.json({ word: false, data: false, codes: [] })},
                       ${sql.json({ verdict: 'hold', classes: ['discount'], note: 'promises a lower price' })},
                       'old_go_new_stop', 'fast')`;
+    // What the night found: a price that is not the one written down — and a right the machine took down for it.
+    const sent = await written(3, 'Narxi qancha?', `Taxminan 900 $ (sinov ${runId}).`);
+    const [row] = await sql<{ id: string }[]>`
+      INSERT INTO agent_outbox (draft_id, manager_user_id, peer_id, client_id, answers_tg_message_id, body, random_id, status, queued_by, sent_at)
+      VALUES (${sent}, ${owner!.id}, ${PEER}::bigint, ${client!.id}, 3, ${`Taxminan 900 $ (sinov ${runId}).`}, ${PEER}::bigint, 'sent', ${owner!.id}, now()) RETURNING id`;
+    await sql`INSERT INTO agent_fact_checks (id, day, outbox_id, check_name, action, ok, detail)
+              VALUES (${randomUUID()}, current_date, ${row!.id}, 'value_vs_source', 'tell_avia_price', false, '{}'::jsonb)`;
+    stepId = randomUUID();
+    await sql`INSERT INTO agent_action_steps (id, action, from_position, had_choice, to_position, reason)
+              VALUES (${stepId}, 'tell_avia_price', 'ozi', false, 'sorab', 'mistakes')`;
+    await sql`INSERT INTO agent_action_rights (action, position, updated_by) VALUES ('tell_avia_price', 'sorab', ${owner!.id})`;
   } finally {
     await sql.end();
   }
@@ -159,6 +180,60 @@ test('the checker is switched on, and a disagreement is marked once', async ({ p
 
   await page.reload();
   await expect(guard.getByTestId('agent-guard-mode')).toBeChecked();
+});
+
+test('the prices are stopped by one press and started again', async ({ page }) => {
+  await login(page, OWNER);
+  await page.goto('/suhbatlar/ai/huquqlar');
+  const state = page.getByTestId('agent-stop-state');
+  const going = await state.innerText();
+  await page.getByTestId('agent-stop-money').click();
+  await expect(state).not.toHaveText(going);
+  await page.reload();
+  await expect(state).not.toHaveText(going);
+  await fitsThePhone(page);
+  page.once('dialog', (d) => void d.accept());
+  await page.getByTestId('agent-stop-money').click();
+  await expect(state).toHaveText(going);
+});
+
+test('a ready text is approved after it was read, and the switch stands', async ({ page }) => {
+  await login(page, OWNER);
+  await page.goto('/suhbatlar/ai/huquqlar');
+  const kind = page.locator('[data-testid="agent-text-kind"][data-kind="price_avia"]');
+  await kind.locator('summary').click();
+  const text = kind.locator('[data-testid="agent-text"][data-locale="ru"]');
+  await expect(text).toContainText('Ташкент');
+  await fitsThePhone(page);
+  const before = await text.getByTestId('agent-text-approve').innerText();
+  await text.getByTestId('agent-text-approve').click();
+  await expect(text.getByTestId('agent-text-approve')).not.toHaveText(before);
+
+  const state = page.getByTestId('agent-texts-state');
+  const off = await state.innerText();
+  await page.getByTestId('agent-texts-switch').click();
+  await expect(state).not.toHaveText(off);
+  await page.reload();
+  await expect(state).not.toHaveText(off);
+});
+
+test('what the night found is marked seen; the right the machine took down is given back', async ({ page }) => {
+  await login(page, OWNER);
+  await page.goto('/suhbatlar/ai/huquqlar');
+  // The newest stands first: the fixture's.
+  const found = page.getByTestId('agent-check');
+  await expect(found.first()).toContainText(ru.huquq.tell_avia_price!);
+  const n = await found.count();
+  await fitsThePhone(page);
+  await found.first().getByTestId('agent-check-seen').click();
+  await expect(found).toHaveCount(n - 1);
+
+  const row = page.locator('[data-testid="agent-right"][data-right="tell_avia_price"]');
+  await expect(row.getByTestId('agent-right-stepped')).toBeVisible();
+  await row.getByTestId('agent-right-restore').click();
+  await expect(row.getByTestId('agent-right-stepped')).toHaveCount(0);
+  await page.reload();
+  await expect(row.getByTestId('agent-right-stepped')).toHaveCount(0);
 });
 
 test('a seller who does not run the AI is sent away', async ({ page }) => {

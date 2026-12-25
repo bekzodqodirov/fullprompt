@@ -1,3 +1,5 @@
+import type { PlacedBlock } from './blocks';
+import { insertTurnBlocks } from './turn-blocks';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db, type Tx } from '../../platform/db/client';
 import { agentDrafts, agentOutbox, calcOffers, calcRequests, notifications } from '../../platform/db/schema';
@@ -10,7 +12,7 @@ import { cardAsks, cardDrawsSend, cardExtra, cardTeaches, digestBody, joinedBody
 import { deedsOf, renderDraftCardFull, type DraftRow } from './card-io';
 import { LOST_WORDS_NOTE, personNames, soleReader } from './card-reader';
 import { lockCaseForRelay, lockCases, markCaseRelayed, pointCaseHolding, pointCaseRelay } from './cases';
-import { agentAutoReady, agentRunning, readAgentConfig } from './config';
+import { agentReadyTextsReady, agentAutoReady, agentRunning, readAgentConfig } from './config';
 import { bindMoved, chatIdentity, identityLabel, type AgentContext, type ChatReading } from './context';
 import { cardSightFor, mayApprove, recipientsOf, seatSpeakers, type CardSight } from './speakers';
 import { estimatesStand } from './estimate-check';
@@ -144,6 +146,8 @@ export type DraftKind = (typeof DRAFT_KINDS)[number];
 /** Everything a new draft row carries — the machine's reply, a price, a hand-back question. */
 export interface NewDraft {
   runId: string | null;
+  /** The ready texts this reply carries (stage 3b, turn-blocks.ts) — written beside the row. */
+  blocks?: PlacedBlock[];
   managerUserId: string;
   peerId: bigint;
   clientId: string | null;
@@ -469,6 +473,7 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
   let closeOld = false as boolean;
   // The verdicts' table may be one migration behind; asked on the pool, so before the transaction (#714).
   const autoReady = await agentAutoReady();
+  const blocksReady = n.blocks !== undefined && n.blocks.length > 0 && (await agentReadyTextsReady());
   const out = await db.transaction(async (tx): Promise<WriteDraftResult> => {
     // Since when the customer has waited for a person, when this draft only takes the place of a card nobody answered.
     let waitingSince = null as string | null;
@@ -667,6 +672,7 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
       await withdrawWaitingLoneLines(tx, { managerUserId: n.managerUserId, peerId: n.peerId });
       await pointCaseHolding(tx, n.holdingCaseIds, row.id, { openOnly: true });
     }
+    if (blocksReady && n.blocks) await insertTurnBlocks(tx, row, n.blocks);
     if (n.readback) {
       await insertReadback(tx, { draftId: row.id, managerUserId: n.managerUserId, peerId: n.peerId, sheet: n.readback.sheet, md5: n.readback.md5 });
     }
@@ -809,6 +815,7 @@ export async function createDraft(n: NewDraft): Promise<WriteDraftResult> {
 /** What a run hands the draft writer. */
 export interface RunDraftInput {
   runId: string;
+  blocks?: PlacedBlock[];
   ctx: AgentContext;
   compose: ComposeReply;
   policy: PolicyResult;
@@ -869,6 +876,7 @@ export function draftFromRun(input: RunDraftInput): NewDraft {
   const parts = partsToStore(partsOfReply(compose));
   return {
     runId: input.runId,
+    ...(input.blocks?.length ? { blocks: input.blocks } : {}),
     managerUserId: ctx.managerUserId,
     peerId: ctx.peerId,
     clientId: ctx.identity.clientId,

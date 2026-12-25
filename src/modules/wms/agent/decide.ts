@@ -81,6 +81,7 @@ import { recordTakeoverInTx, tellTaker } from './takeover';
 import { closeCasesOfTakenChat, readCase, type ClosedCase } from './cases';
 import { refreshCaseCard } from './case-card';
 import { askedLineOf, cancelDraftRows, draftsOf, insertTurnRows, mintRandomId, OUTBOX_WAITING, rowPerPart, turnMessages, turnPartSentSql, turnStatusSql, withdrawWaitingLoneLines } from './outbox-parts';
+import { textsWithdrawn } from './ready-texts';
 
 /**
  * His decision on a draft (spec §17.7) — ONE function for the bot's buttons
@@ -1338,6 +1339,8 @@ export async function decideDraft(
   if (stopping.length > 0) {
     return { ok: false, code: 'auto_warning', detail: stopping.map((w) => w.code).join(',') };
   }
+  // The same for a ready text withdrawn, or an address edited, since the reply was written (stage 3b).
+  if (opts.auto && (await textsWithdrawn(draftId))) return { ok: false, code: 'auto_warning', detail: 'text_unapproved' };
 
   const moved = await chatMoved(d);
   // A line that landed since the first look, or the machine's own press over one: nobody has read it yet, so nothing is

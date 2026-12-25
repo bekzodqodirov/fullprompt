@@ -23,6 +23,8 @@ export interface KbHit {
   ref: string;
   answer: string;
   phones: string[];
+  /** The answer alone, as he wrote it — what a ready text says (stage 3b); `answer` carries its question too. */
+  own?: string;
   urls: string[];
 }
 
@@ -67,12 +69,13 @@ export function moneyIn(question: string | null, answer: string): { raw: string;
   return joined ? { raw: joined, why: 'context' } : null;
 }
 
-function hitOf(row: { id: string; answer: string; question: string | null }): KbHit {
+export function toKbHit(row: { id: string; answer: string; question: string | null }): KbHit {
   const text = normalizeDigits(row.answer);
   return {
     id: row.id,
     ref: kbRef(row.id),
     answer: servedText(row.question, row.answer),
+    own: row.answer,
     phones: [...text.matchAll(PHONE_RE)].map((m) => m[0]),
     urls: urlsIn(text),
   };
@@ -88,7 +91,7 @@ export async function generalFacts(limit = 60): Promise<KbHit[]> {
     .where(and(live, eq(kbFacts.scope, 'general')))
     .orderBy(asc(kbFacts.createdAt), asc(kbFacts.id))
     .limit(limit);
-  return rows.map(hitOf);
+  return rows.map(toKbHit);
 }
 
 /**
@@ -161,7 +164,7 @@ export async function kbSearch(scope: KbScope, query: string, limit = 8): Promis
       .set({ usesCount: sql`${kbFacts.usesCount} + 1`, lastUsedAt: new Date() })
       .where(inArray(kbFacts.id, rows.map((r) => r.id)));
   }
-  return rows.map(hitOf);
+  return rows.map(toKbHit);
 }
 
 /**

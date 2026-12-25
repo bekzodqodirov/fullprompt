@@ -1545,3 +1545,137 @@ export const agentFirstPlans = pgTable(
     check('agent_first_plans_month_check', sql`${t.month} = date_trunc('month', ${t.day}::timestamp)::date`),
   ],
 );
+
+/**
+ * One version of a READY TEXT in one language (0171, stage 3b): the code's template or a fact's translation, and who
+ * approved it. The code renders it; a text nobody approved, or whose source changed since, never goes by itself.
+ */
+export const agentBlockTexts = pgTable(
+  'agent_block_texts',
+  {
+    id: uuid('id')
+      .primaryKey()
+      .$defaultFn(() => uuidv7()),
+    kind: text('kind').notNull(),
+    factId: uuid('fact_id').references(() => kbFacts.id, { onDelete: 'cascade' }),
+    locale: text('locale').notNull(),
+    body: text('body').notNull(),
+    bodyMd5: text('body_md5').notNull(),
+    sourceMd5: text('source_md5').notNull(),
+    backUz: text('back_uz'),
+    madeBy: text('made_by').notNull(),
+    inputTokens: integer('input_tokens').notNull().default(0),
+    outputTokens: integer('output_tokens').notNull().default(0),
+    costUsd: numeric('cost_usd', { precision: 10, scale: 6 }),
+    approvedBy: uuid('approved_by').references(() => users.id),
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+    retiredAt: timestamp('retired_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  // NULLS NOT DISTINCT in the database: one live text per (kind, no fact, language) too.
+  (t) => [uniqueIndex('agent_block_texts_live_unique').on(t.kind, t.factId, t.locale).where(sql`${t.retiredAt} IS NULL`)],
+);
+
+/** The manifest (0171): every ready text a stored reply carries, with the values the code filled in. */
+export const agentTurnBlocks = pgTable(
+  'agent_turn_blocks',
+  {
+    id: uuid('id')
+      .primaryKey()
+      .$defaultFn(() => uuidv7()),
+    draftId: uuid('draft_id')
+      .notNull()
+      .references(() => agentDrafts.id, { onDelete: 'cascade' }),
+    partNo: smallint('part_no').notNull(),
+    seq: smallint('seq').notNull(),
+    managerUserId: uuid('manager_user_id').notNull(),
+    peerId: bigint('peer_id', { mode: 'bigint' }).notNull(),
+    clientId: uuid('client_id'),
+    kind: text('kind').notNull(),
+    tool: text('tool').notNull(),
+    locale: text('locale').notNull(),
+    value: jsonb('value').notNull(),
+    rendered: text('rendered').notNull(),
+    renderedMd5: text('rendered_md5').notNull(),
+    textId: uuid('text_id').references(() => agentBlockTexts.id, { onDelete: 'set null' }),
+    sourceTable: text('source_table'),
+    sourceId: text('source_id'),
+    sourceRev: text('source_rev'),
+    road: text('road'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique('agent_turn_blocks_place_unique').on(t.draftId, t.partNo, t.seq),
+    index('agent_turn_blocks_chat_idx').on(t.managerUserId, t.peerId, t.createdAt),
+  ],
+);
+
+/** Truck or flight, in the customer's own typed words (0171) — one row per chat, written only by `agent/road.ts`. */
+export const agentChatRoads = pgTable(
+  'agent_chat_roads',
+  {
+    managerUserId: uuid('manager_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    peerId: bigint('peer_id', { mode: 'bigint' }).notNull(),
+    road: text('road'),
+    status: text('status').notNull().default('unknown'),
+    askedDraftId: uuid('asked_draft_id').references(() => agentDrafts.id, { onDelete: 'set null' }),
+    askedAt: timestamp('asked_at', { withTimezone: true }),
+    confirmedTgMessageId: bigint('confirmed_tg_message_id', { mode: 'bigint' }),
+    confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
+    airSpokenTgMessageId: bigint('air_spoken_tg_message_id', { mode: 'bigint' }),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ name: 'agent_chat_roads_pk', columns: [t.managerUserId, t.peerId] })],
+);
+
+/**
+ * A right the MACHINE moved down (0171): from where, on what evidence, and who gave it back. `hadChoice` false = the
+ * right stood where the list puts it and nobody had chosen, so giving it back removes the stored row.
+ */
+export const agentActionSteps = pgTable(
+  'agent_action_steps',
+  {
+    id: uuid('id')
+      .primaryKey()
+      .$defaultFn(() => uuidv7()),
+    action: text('action').notNull(),
+    fromPosition: text('from_position').notNull(),
+    hadChoice: boolean('had_choice').notNull(),
+    toPosition: text('to_position').notNull(),
+    reason: text('reason').notNull(),
+    evidence: jsonb('evidence').notNull().default([]),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+    restoredBy: uuid('restored_by').references(() => users.id),
+    restoredAt: timestamp('restored_at', { withTimezone: true }),
+  },
+  (t) => [uniqueIndex('agent_action_steps_open_unique').on(t.action).where(sql`${t.restoredAt} IS NULL`)],
+);
+
+/** The nightly comparison of one SENT message with what is stored (0171) — one row per message, text and question. */
+export const agentFactChecks = pgTable(
+  'agent_fact_checks',
+  {
+    id: uuid('id')
+      .primaryKey()
+      .$defaultFn(() => uuidv7()),
+    day: date('day', { mode: 'string' }).notNull(),
+    outboxId: uuid('outbox_id')
+      .notNull()
+      .references(() => agentOutbox.id, { onDelete: 'cascade' }),
+    blockId: uuid('block_id').references(() => agentTurnBlocks.id, { onDelete: 'cascade' }),
+    checkName: text('check_name').notNull(),
+    action: text('action'),
+    ok: boolean('ok').notNull(),
+    detail: jsonb('detail').notNull().default({}),
+    seenBy: uuid('seen_by').references(() => users.id),
+    seenAt: timestamp('seen_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique('agent_fact_checks_once_unique').on(t.outboxId, t.blockId, t.checkName).nullsNotDistinct(),
+    index('agent_fact_checks_day_idx').on(t.day),
+    index('agent_fact_checks_open_idx').on(t.createdAt).where(sql`NOT ${t.ok} AND ${t.seenAt} IS NULL`),
+  ],
+);

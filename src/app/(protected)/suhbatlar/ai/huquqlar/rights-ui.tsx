@@ -3,9 +3,14 @@
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import {
+  agentCheckSeenAction,
   agentGuardSettingsAction,
+  agentReadyTextsAction,
+  agentRestoreRightAction,
   agentRightAction,
   agentShadowMarkAction,
+  agentStopMoneyAction,
+  agentTextApprovalAction,
   agentUseMarkAction,
 } from '@/modules/wms/agent/rights-actions';
 import type { ActPosition } from '@/modules/wms/agent/acts';
@@ -82,7 +87,8 @@ export function RightSelect({
   );
 }
 
-export function UseMarkButtons({ draftId }: { draftId: string }) {
+/** `acts`: what the reply did, named — with several, 👎 asks which one was wrong (the others stay as they are). */
+export function UseMarkButtons({ draftId, acts }: { draftId: string; acts: readonly { key: string; name: string }[] }) {
   const t = useTranslations('agentAi');
   const { pending, error, note, run } = useAction();
   return (
@@ -97,17 +103,20 @@ export function UseMarkButtons({ draftId }: { draftId: string }) {
         >
           👍 {t('useSeen')}
         </button>
-        <button
-          type="button"
-          className="btn-secondary btn-sm"
-          disabled={pending}
-          onClick={() => {
-            if (window.confirm(t('autoBadConfirm'))) run(() => agentUseMarkAction(draftId, 'mistake'));
-          }}
-          data-testid="agent-use-mistake"
-        >
-          👎 {t('useMistake')}
-        </button>
+        {(acts.length > 1 ? acts : [null]).map((act) => (
+          <button
+            key={act?.key ?? 'whole'}
+            type="button"
+            className="btn-secondary btn-sm"
+            disabled={pending}
+            onClick={() => {
+              if (window.confirm(t('autoBadConfirm'))) run(() => agentUseMarkAction(draftId, 'mistake', act?.key));
+            }}
+            data-testid="agent-use-mistake"
+          >
+            👎 {act ? t('useMistakeOf', { name: act.name }) : t('useMistake')}
+          </button>
+        ))}
       </div>
       <Answer error={error} note={note} />
     </div>
@@ -205,4 +214,83 @@ export function GuardForm({ stored, editable, max }: { stored: GuardValues; edit
       <Answer error={error} note={note} />
     </div>
   );
+}
+
+/** One press with its answer under it — the small doors of the second part, one shape. */
+function PressButton({
+  label,
+  confirm,
+  primary,
+  testId,
+  press,
+}: {
+  label: string;
+  confirm?: string;
+  primary?: boolean;
+  testId: string;
+  press: Parameters<ReturnType<typeof useAction>['run']>[0];
+}) {
+  const { pending, error, note, run } = useAction();
+  return (
+    <div className="space-y-2">
+      <button
+        type="button"
+        className={primary ? 'btn-primary btn-sm' : 'btn-secondary btn-sm'}
+        disabled={pending}
+        onClick={() => {
+          if (!confirm || window.confirm(confirm)) run(press);
+        }}
+        data-testid={testId}
+      >
+        {label}
+      </button>
+      <Answer error={error} note={note} />
+    </div>
+  );
+}
+
+export function StopMoneyButton({ stopped }: { stopped: boolean }) {
+  const t = useTranslations('agentAi');
+  return (
+    <PressButton
+      label={stopped ? t('stopNarxOff') : t('stopNarxOn')}
+      confirm={stopped ? t('stopNarxOffConfirm') : undefined}
+      testId="agent-stop-money"
+      press={() => agentStopMoneyAction(!stopped)}
+    />
+  );
+}
+
+export function RestoreButton({ action }: { action: string }) {
+  const t = useTranslations('agentAi');
+  return <PressButton label={t('stepRestore')} testId="agent-right-restore" press={() => agentRestoreRightAction(action)} />;
+}
+
+export function ReadyTextsSwitch({ on }: { on: boolean }) {
+  const t = useTranslations('agentAi');
+  return (
+    <PressButton
+      label={on ? t('matnOff') : t('matnOn')}
+      primary={!on}
+      testId="agent-texts-switch"
+      press={() => agentReadyTextsAction(!on)}
+    />
+  );
+}
+
+export function TextApproval({ kind, locale, seen, approved }: { kind: string; locale: string; seen: string; approved: boolean }) {
+  const t = useTranslations('agentAi');
+  return (
+    <PressButton
+      label={approved ? t('matnWithdraw') : t('matnApprove')}
+      primary={!approved}
+      testId="agent-text-approve"
+      press={() => agentTextApprovalAction(kind, locale, seen, !approved)}
+    />
+  );
+}
+
+export function CheckSeenButton({ id }: { id: string }) {
+  const t = useTranslations('agentAi');
+  return <PressButton label={t('tungiSeen')} testId="agent-check-seen" press={() => agentCheckSeenAction(id)} />;
 }

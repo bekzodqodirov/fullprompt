@@ -8,6 +8,7 @@ const input = (over: Partial<VersionInput> = {}): VersionInput => ({
   aviaDays: { min: 3, max: 5 } as VersionInput['aviaDays'],
   turnParts: 1,
   priceArmed: false,
+  readyTexts: false,
   lessons: [],
   facts: [],
   rights: new Map(),
@@ -24,6 +25,7 @@ describe('what makes a new version', () => {
   it('each thing he edits moves its own part and no other', () => {
     expect(movedBy({ styleGuide: 'Batafsil yoz.' })).toEqual(['rules']);
     expect(movedBy({ persona: 'Nilufar' })).toEqual(['rules']);
+    expect(movedBy({ readyTexts: true })).toEqual(['rules']);
     expect(movedBy({ lessons: [lesson] })).toEqual(['lessons']);
     expect(movedBy({ facts: [fact('Yiwu')] })).toEqual(['facts']);
     expect(movedBy({ rights: new Map([['talk', 'ask']]) })).toEqual(['rights']);
