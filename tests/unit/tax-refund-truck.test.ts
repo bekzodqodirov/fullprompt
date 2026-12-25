@@ -364,7 +364,7 @@ describe('the reminder’s wiring (§J6)', () => {
 
   it('the depart confirm carries the sentence, posts what it showed, and a higher server count asks again — never refuses', () => {
     const buttons = strip(read('src/app/(protected)/batches/[id]/batch-actions.tsx'));
-    expect(buttons).toContain('departBatchAction(batchId, { taxRefundSeen: asked?.count ?? 0 })');
+    expect(buttons).toContain('departBatchAction(batchId, { taxRefundSeen: asked?.count ?? 0, taxRefundReason })');
     expect(buttons).toContain("res.error === 'tax_refund_moved' && res.taxRefund");
     expect(actions).toContain("if (askAgain) return { ok: false, error: 'tax_refund_moved', taxRefund: askAgain };");
     // The re-count can never stand in the departure's way.

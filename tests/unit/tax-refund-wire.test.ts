@@ -33,7 +33,7 @@ describe('the prixod card (§J3)', () => {
     expect(page).toContain('const tiesRight = showLoadRow || showPickupRow || showTaxRefundRow || showClientInvoiceRow;');
   });
 
-  it('the cell is the RIGHT stack’s LAST slot — after «Yuk turi» and «Zavod reysi»', () => {
+  it('the cell closes the RIGHT stack — after «Yuk turi» and «Zavod reysi», with only its own stage (0169) under it', () => {
     const right = page.slice(page.indexOf('{tiesRight && ('));
     const stack = right.slice(0, right.indexOf('</section>'));
     const load = stack.indexOf('<LoadModeBlock');
@@ -42,8 +42,10 @@ describe('the prixod card (§J3)', () => {
     expect(load).toBeGreaterThan(-1);
     expect(pickup).toBeGreaterThan(load);
     expect(cell).toBeGreaterThan(pickup);
-    // Nothing of the stack after it: the block, then the stack's own close.
-    expect(stack.slice(cell)).toMatch(/^<TaxRefundBlock[\s\S]*?\/>\s*\)\}\s*<\/div>\s*\)\}\s*$/);
+    expect(stack.slice(cell)).toMatch(/^<TaxRefundBlock[\s\S]*?\/>\s*\)\}\s*\{track && \(\s*<section [^>]*data-testid="receipt-tax-refund-track">/);
+    // Nothing of the stack after the stage: its control, its provider, then the closes.
+    const whole = right.slice(right.indexOf('{track && ('));
+    expect(whole).toMatch(/<\/TrackOptionsProvider>\s*<\/section>\s*\)\}\s*<\/div>\s*\)\}\s*<\/section>/);
     // …and it is never in the LEFT stack.
     const left = page.slice(page.indexOf('{tiesLeft && ('), page.indexOf('{tiesRight && ('));
     expect(left).not.toContain('TaxRefundBlock');

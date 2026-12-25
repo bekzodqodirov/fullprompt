@@ -12286,3 +12286,22 @@ message from the CRM and `/admin/xabarlar`: a broadcast skips whoever said «yoz
 never barred. Nothing here has met the real Telegram. **Navro'z and hayit** (his «hammasi yulduz», 2026-12-24: from the
 bot only, each approved by itself) are the office's own letters on `/admin/xabarlar` with «Bu bayram tabrigi» ticked: the
 press is the approval, whoever pressed 🔕 is left out, and the letter carries 🔕 (`audience.greeting`, the planner's flag).
+
+## Tax refund nazorati (2026-12-25)
+
+2071. **A tax refund's progress is a row on the PRIXOD, and its WeChat group is the FACTORY's** (docs/TAX-REFUND-NAZORATI.md;
+numbered past the open pull requests). He: «zavotga ochiladi», and «malum partiya uchun malum agent». So the agent stands on the
+prixod and the group's name is derived from the factory; no group table, because nothing about a group is known but its name.
+2072. **«Jo'natish» REFUSES tax-refund cargo that is not agreed** — reverses 4a of 2026-12-03 («only reminds»), on his 6 a. What a truck
+needs is read off its two countries: CN → CN the agent, out of China the papers, so a truck straight from Yiwu to Tashkent
+needs the papers too.
+2073. **Asked inside the departure's own transaction, over the cartons LOADED.** A card's earlier answer cannot be trusted at the
+press, and a planned carton that stays behind holds nothing.
+2074. **Who passes it is whoever plans the trucks** (unscoped `plans.manage`), with a typed reason written beside the prixods it let
+through. The keeper who may press «Jo'natish» may not: he is told to ask the logist. His to change.
+2075. **🟢 and ⚫ hold no truck.** A refund a person closed with a reason is an answer; holding it would teach everybody to press the
+override.
+2076. **A press carries the stage it saw.** Two people work one list; the second is told somebody moved it and sees the new state.
+A typed factory is written only after that check, so a refused press leaves no factory behind.
+2077. **The morning message nags about «no group» only while cartons stand in China.** Every prixod marked before the deploy starts
+with no row; most have left, and no group can help them.

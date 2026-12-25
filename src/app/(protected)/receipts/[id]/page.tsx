@@ -102,6 +102,12 @@ import { TaxRefundChip } from '@/components/tax-refund-chip';
 import { TruckName } from '@/components/truck-name';
 import { truckName } from '@/modules/platform/text/truck-name';
 import { TaxRefundBlock } from './tax-refund-block';
+import { TrackControl, TrackOptionsProvider, type TrackOptions } from '../../tax-refund/track-control';
+import { listTaxRefundAgents } from '@/modules/wms/receipts/tax-refund-track';
+import { mayMoveTrack } from '@/modules/wms/receipts/tax-refund-track-door';
+import { taxRefundTracks, trackFactories, tripFactoriesFor } from '@/modules/wms/receipts/tax-refund-track-read';
+import { trackCargoLine } from '@/modules/wms/receipts/tax-refund-track-rules';
+import { taxRefundTracksReady } from '@/modules/wms/receipts/taxrefund-ready';
 import { ClientInvoiceBlock } from './client-invoice-block';
 import { isClientInvoice } from '@/modules/wms/receipts/client-invoice';
 import { clientInvoiceReady } from '@/modules/wms/receipts/client-invoice-ready';
@@ -634,6 +640,19 @@ export default async function ReceiptDetailPage({
     mayMarkTaxRefund(actor, { ...refileFacts, status: receipt.status, voided: receipt.voidedAt !== null });
   const taxRefunded = trOn && (await taxRefundReceiptsAmong([id])).has(id);
   const tr = await getTranslations('taxRefund');
+  // How far its refund has gone (0169): the office moves it, the prixod's own
+  // seller reads it — the people the tick itself is drawn for.
+  const ttk = await getTranslations('taxRefundTrack');
+  const canMoveTrack = mayMoveTrack(actor);
+  const track =
+    taxRefunded && (showTaxRefundRow || canMoveTrack) && (await taxRefundTracksReady())
+      ? ((await taxRefundTracks({ asOf: new Date(), receiptIds: [id] }))[0] ?? null)
+      : null;
+  const trackOptions: TrackOptions =
+    track && canMoveTrack
+      ? { factories: await trackFactories(), agents: await listTaxRefundAgents() }
+      : { factories: [], agents: [] };
+  const trackGuess = track && canMoveTrack ? ((await tripFactoriesFor([id])).get(id) ?? null) : null;
   // The cell's two sentences: the trucks whose papers already went to the
   // agent (said before AND after the press), and the China-leaving trucks an
   // untick names in its confirmation.
@@ -1023,6 +1042,28 @@ export default async function ReceiptDetailPage({
                   papers={trPapers}
                   leaving={trLeaving}
                 />
+              )}
+              {track && (
+                <section className="space-y-1.5" data-testid="receipt-tax-refund-track">
+                  <p className="section-title">{ttk('cell')}</p>
+                  <TrackOptionsProvider options={trackOptions}>
+                    <TrackControl
+                      key={`${track.face}:${track.factoryId}:${track.agentId}`}
+                      receiptId={id}
+                      face={track.face}
+                      days={track.days}
+                      factoryId={track.factoryId}
+                      factoryName={track.factoryName}
+                      agentId={track.agentId}
+                      agentName={track.agentName}
+                      reason={track.reason}
+                      stageBy={track.stageBy}
+                      guessFactoryId={trackGuess}
+                      cargoLine={trackCargoLine(track)}
+                      canMove={canMoveTrack}
+                    />
+                  </TrackOptionsProvider>
+                </section>
               )}
             </div>
           )}

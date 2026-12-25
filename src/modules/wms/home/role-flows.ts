@@ -213,6 +213,8 @@ export interface LogistFlowCounts {
   bitimsiz: number | null;
   /** 0153 landed (§J1) — without it the row is not drawn at all. */
   bitimsizOn: boolean;
+  /** Tax refunds waiting for a person (0169) — what the morning message counts. Null = 0169 not landed or a failed read. */
+  taxRefund: number | null;
 }
 
 export async function logistFlowCounts(
@@ -229,7 +231,7 @@ export async function logistFlowCounts(
   const { warn } = await waitThresholds();
   const calcOpts = await calcStateOptions();
   const book = opts.uncollected ?? { seesAll: true, ownerId: undefined, warehouseIds: undefined };
-  const [plans, warehouse, costMissing, pickups, uncollected, unchecked, bitimsiz] = await Promise.all([
+  const [plans, warehouse, costMissing, pickups, uncollected, unchecked, bitimsiz, taxRefund] = await Promise.all([
     db
       .select({ n: sql<number>`count(*)` })
       .from(loadPlans)
@@ -278,6 +280,12 @@ export async function logistFlowCounts(
             return null;
           })
       : Promise.resolve(null),
+    import('../receipts/tax-refund-track-alerts')
+      .then((m) => m.taxRefundWaitingCount())
+      .catch((err) => {
+        console.warn('[home] tax refund count failed', err instanceof Error ? err.message : err);
+        return null;
+      }),
   ]);
   return {
     plansPending: Number(plans[0]?.n ?? 0),
@@ -287,6 +295,7 @@ export async function logistFlowCounts(
     uncollected,
     unchecked,
     bitimsiz,
+    taxRefund,
     bitimsizOn: calcOpts.sentFrom,
   };
 }
