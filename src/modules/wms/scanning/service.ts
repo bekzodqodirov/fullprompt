@@ -48,6 +48,7 @@ import {
   type FactoryMissed,
 } from '../planning/factory';
 import { trackGateFor } from '../receipts/tax-refund-track-read';
+import type { DepartAnswersRecord } from '../batches/depart-questions-shape';
 import { taxRefundTracksReady } from '../receipts/taxrefund-ready';
 import { takeBackCountedOut } from '../issue/counted-out-swap';
 
@@ -934,9 +935,15 @@ export async function shortLoadedLine(batchId: string, ids: string[], codes: str
  *
  * `taxRefundReason` = a permitted person sent the truck with tax-refund cargo
  * that is not agreed (0169, his 6a) — WHO may is the action's to decide; here
- * it is written on the departure, with the prixods it let through.
+ * it is written on the departure, with the prixods it let through. `answers`
+ * = what the presser said about the invoices and the refund papers
+ * (`departQuestions`, 2026-12-26), kept beside it for the «Lenta».
  */
-export async function departBatch(batchId: string, ctx: AuditContext, opts: { taxRefundReason?: string } = {}) {
+export async function departBatch(
+  batchId: string,
+  ctx: AuditContext,
+  opts: { taxRefundReason?: string; answers?: DepartAnswersRecord } = {},
+) {
   if (!ctx.actorId) throw new ScanError('unauthenticated');
   const actorId = ctx.actorId;
   const road = await planRoadReady();
@@ -1007,6 +1014,7 @@ export async function departBatch(batchId: string, ctx: AuditContext, opts: { ta
         status: 'in_transit',
         boxCount: loaded.length,
         ...(held.length > 0 ? { taxRefundOverride: `${opts.taxRefundReason} — ${held.join(', ')}` } : {}),
+        ...(opts.answers ? { departAnswers: opts.answers } : {}),
       },
     });
     await emitEvent(tx, {

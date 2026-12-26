@@ -1061,6 +1061,12 @@ async function processEventBatch(): Promise<{ created: number; full: boolean }> 
     // After the celebration: this prixod is still the one the AI brought.
     if (event.type === 'ReceiptConfirmed') {
       try {
+        const { askInvoiceOnReceipt } = await import('../../wms/receipts/client-invoice-ask');
+        await askInvoiceOnReceipt({ payload: event.payload as Record<string, unknown>, actorId: event.actorId });
+      } catch (err) {
+        logger.error({ err, eventId: String(event.id) }, 'client invoice question failed');
+      }
+      try {
         const { handOverOnReceipt } = await import('../../wms/staff/handover');
         await handOverOnReceipt({ payload: event.payload as Record<string, unknown> });
       } catch (err) {

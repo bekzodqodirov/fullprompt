@@ -2,6 +2,8 @@ import { sql } from 'drizzle-orm';
 import type ExcelJS from 'exceljs';
 import { db } from '../../platform/db/client';
 import { isTrackStage, trackGroupName, type TrackFace } from '../receipts/tax-refund-track-rules';
+import { clientInvoiceRefsReady } from '../receipts/client-invoice-ready';
+import { invoiceHomeSql } from '../receipts/client-invoice-sql';
 import { taxRefundTracksReady } from '../receipts/taxrefund-ready';
 import { TAX_REFUND_FILL, wrappedLines } from './composition-cells';
 import { DOC } from './labels';
@@ -43,6 +45,8 @@ export interface RefundFacts {
   factoryName: string | null;
   agentName: string | null;
   face: TrackFace;
+  /** The prixod whose client invoice it is on (0172): itself, or the one it is tied to. */
+  invoice: { id: string; number: string };
 }
 
 interface Prixod {
@@ -130,6 +134,14 @@ export function paperRefundOf(
   };
   const count = (label: string, rows: readonly Prixod[]) =>
     `${label}: ${rows.length} ${DOC.prixods}${rows.length ? ` · ${measures(total(rows))}` : ''}`;
+  // One client's invoice may cover ten prixods: the paper counts both.
+  const invoices = new Map<string, Prixod[]>();
+  for (const row of [...own].sort((a, b) => a.facts.number.localeCompare(b.facts.number))) {
+    invoices.set(row.facts.invoice.id, [...(invoices.get(row.facts.invoice.id) ?? []), row]);
+  }
+  const ownCount = own.length
+    ? `${DOC.clientInvoiceWord}: ${invoices.size} ${DOC.clientInvoices} · ${own.length} ${DOC.prixods} · ${measures(total(own))}`
+    : count(DOC.clientInvoiceWord, own);
 
   return {
     cell,
@@ -137,7 +149,7 @@ export function paperRefundOf(
       const text = cell(receiptId);
       return text ? wrappedLines(text, REFUND_WIDTH) : 1;
     },
-    summary: prixods.length ? [count(DOC.taxRefundWord, refund), count(DOC.clientInvoiceWord, own)] : [],
+    summary: prixods.length ? [count(DOC.taxRefundWord, refund), ownCount] : [],
     addSheet(workbook) {
       if (prixods.length === 0) return;
       const sheet = workbook.addWorksheet(DOC.sheetRefund);
@@ -179,9 +191,12 @@ export function paperRefundOf(
       }
       if (own.length) {
         if (refund.length) sheet.addRow([]);
-        line([count(DOC.clientInvoiceWord, own)], { bold: true, fill: HEADING_FILL });
+        line([ownCount], { bold: true, fill: HEADING_FILL });
         head();
-        table(own);
+        for (const rows of invoices.values()) {
+          line([count(`${DOC.clientInvoiceAt} ${rows[0]!.facts.invoice.number}`, rows)], { bold: true, fill: HEADING_FILL });
+          table(rows);
+        }
       }
     },
   };
@@ -196,13 +211,15 @@ const HEADING_FILL = {
 /** What is known of each marked prixod. On a server without 0169 nobody has a group, and the paper says so. */
 async function refundFacts(receiptIds: readonly string[]): Promise<Map<string, RefundFacts>> {
   if (receiptIds.length === 0) return new Map();
-  const tracks = await taxRefundTracksReady();
+  const [tracks, refs] = [await taxRefundTracksReady(), await clientInvoiceRefsReady()];
   const rows = (await db.execute(sql`
     SELECT r.id::text AS id, r.number, coalesce(c.client_code, r.unclaimed_marking, r.number) AS owner,
            (SELECT count(*)::int FROM receipt_lots l JOIN boxes b ON b.lot_id = l.id
              WHERE l.receipt_id = r.id AND b.status <> 'void') AS all_boxes,
+           home.id::text AS invoice_id, home.number AS invoice_number,
            ${tracks ? sql`tr.stage, f.name AS factory, a.name AS agent` : sql`NULL AS stage, NULL AS factory, NULL AS agent`}
       FROM receipts r
+      JOIN receipts home ON home.id = ${invoiceHomeSql(sql`r.id`, refs)}
       LEFT JOIN clients c ON c.id = r.client_id
       ${
         tracks
@@ -217,6 +234,8 @@ async function refundFacts(receiptIds: readonly string[]): Promise<Map<string, R
     number: string;
     owner: string;
     all_boxes: number;
+    invoice_id: string;
+    invoice_number: string;
     stage: string | null;
     factory: string | null;
     agent: string | null;
@@ -231,6 +250,7 @@ async function refundFacts(receiptIds: readonly string[]): Promise<Map<string, R
         factoryName: row.factory,
         agentName: row.agent,
         face: isTrackStage(row.stage) ? row.stage : 'none',
+        invoice: { id: row.invoice_id, number: row.invoice_number },
       },
     ]),
   );

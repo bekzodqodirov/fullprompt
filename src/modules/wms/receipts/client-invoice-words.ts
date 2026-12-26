@@ -20,3 +20,19 @@ export function clientInvoiceAfterPapersText(input: {
     `🔗 ${input.link}`,
   ].join('\n');
 }
+
+/** New cargo of a client whose invoice already stands on another prixod: a question, never a mark (2026-12-26). */
+export function clientInvoiceAskText(input: {
+  code: string;
+  number: string | null;
+  invoices: { number: string; prixods: number }[];
+  link: string;
+}): string {
+  const head = input.number ? `${input.code} (${input.number})` : input.code;
+  const standing = input.invoices.map((i) => `${i.number} (${i.prixods} ta prixod)`).join(', ');
+  return [
+    `📄 ${head} keldi. Shu mijozning o‘z invoysi bor: ${standing}.`,
+    'Bu yuk ham o‘sha invoysga kiradimi? Kirsa, prixod kartasida ulab qo‘ying.',
+    `🔗 ${input.link}`,
+  ].join('\n');
+}

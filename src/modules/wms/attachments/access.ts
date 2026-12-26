@@ -32,6 +32,7 @@ import { mayReadClaims } from '../finance/claims-door';
 import { claimClientOf } from '../finance/payment-claims';
 import { ownsLedger, seesAllMoney } from '../finance/scope';
 import { mayReadPickup } from '../pickups/service';
+import { prixodsOnInvoice } from '../receipts/client-invoice-refs';
 import { mayOpenPickupLenta } from '../pickups/lenta-door';
 import { isStaffPartner, maySeeStaffMoney } from '../partners/staff';
 
@@ -104,14 +105,18 @@ async function decide(
     // screen — so the only line here is the warehouse scope.
     // The client's own invoice hangs on the PRIXOD too (0155): whoever reads the
     // cargo reads it — both ends of the truck it rides included.
+    // …and one invoice covers several prixods (0172): it is read by whoever
+    // reads any prixod tied to it, wherever the one holding the file stands.
     case 'client_invoice':
     case 'receipt': {
-      const row = await db.query.receipts.findFirst({
-        where: eq(receipts.id, attachment.entityId),
-        columns: { warehouseId: true },
-      });
-      if (!row) return { allow: false, rule: 'orphan' };
-      if (inScope(actor, row.warehouseId)) return { allow: true, rule: 'receipt-in-scope' };
+      const tied = attachment.entityType === 'client_invoice' ? await prixodsOnInvoice(attachment.entityId) : [];
+      const covered = [attachment.entityId, ...tied];
+      const rows = await db
+        .select({ id: receipts.id, warehouseId: receipts.warehouseId })
+        .from(receipts)
+        .where(inArray(receipts.id, covered));
+      if (!rows.some((row) => row.id === attachment.entityId)) return { allow: false, rule: 'orphan' };
+      if (rows.some((row) => inScope(actor, row.warehouseId))) return { allow: true, rule: 'receipt-in-scope' };
       // …or the cargo itself is here now. See `cargoNearActor`.
       const near = await cargoNearActor(
         actor,
@@ -120,7 +125,7 @@ async function decide(
           db
             .select({ id: receiptLots.id })
             .from(receiptLots)
-            .where(eq(receiptLots.receiptId, attachment.entityId)),
+            .where(inArray(receiptLots.receiptId, covered)),
         ),
       );
       return near

@@ -16,3 +16,15 @@ export async function clientInvoiceReady(): Promise<boolean> {
   ready = row?.ready === true;
   return ready;
 }
+
+let refsReady = false;
+
+/** Is 0172's `receipt_client_invoice_refs` there? The same rules; without it every prixod holds its own invoice. */
+export async function clientInvoiceRefsReady(): Promise<boolean> {
+  if (refsReady) return true;
+  const [row] = (await db.execute(sql`
+    SELECT to_regclass('public.receipt_client_invoice_refs') IS NOT NULL AS ready
+  `)) as unknown as { ready: boolean }[];
+  refsReady = row?.ready === true;
+  return refsReady;
+}

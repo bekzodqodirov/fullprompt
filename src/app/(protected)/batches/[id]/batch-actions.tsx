@@ -5,7 +5,9 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { TRACK_REASON_MIN } from '@/modules/wms/receipts/tax-refund-track-rules';
-import { cancelBatchAction, departBatchAction, finishLoadingAction } from '../../plans/actions';
+import type { DepartAnswers, DepartQuestions } from '@/modules/wms/batches/depart-questions-shape';
+import { cancelBatchAction, departBatchAction, departQuestionsAction, finishLoadingAction } from '../../plans/actions';
+import { DepartQuestionsPanel } from './depart-questions-panel';
 
 /**
  * Finish-loading (deviation summary) + depart controls on the batch card, and
@@ -44,7 +46,10 @@ export function BatchActions({
    * leave China.
    */
   taxRefund?: { count: number; line: string | null } | null;
-  /** The prixods whose client gives his own invoice and has not yet (0155) — said in the depart confirm. */
+  /**
+   * What the card says about the clients' own invoices: not uploaded yet (0155), cargo of one that is not on this
+   * truck (0172) — repeated in the plain depart confirm.
+   */
   uninvoiced?: string | null;
 }) {
   const t = useTranslations('batches');
@@ -65,6 +70,10 @@ export function BatchActions({
   // 6a): which prixods, what they lack, and — for whoever may — the reason box.
   const [held, setHeld] = useState<{ lots: string[]; need: 'agent' | 'papers'; canPass: boolean } | null>(null);
   const [passReason, setPassReason] = useState('');
+  // A truck leaving China for abroad: the invoices and the refund papers are asked first (2026-12-26). The answers
+  // are kept for the second press, when the tax-refund hold asks a reason.
+  const [asked, setAsked] = useState<{ questions: DepartQuestions; again: boolean } | null>(null);
+  const [answers, setAnswers] = useState<DepartAnswers | null>(null);
 
   async function finish(dropQrless = false) {
     if (dropQrless && !window.confirm(tcount('finishDropConfirm'))) return;
@@ -88,6 +97,49 @@ export function BatchActions({
       } else {
         setError(res.error ?? 'error');
       }
+    } finally {
+      setPending(false);
+    }
+  }
+
+  /** «Jo‘natish» pressed: the questions when the truck has any, else the plain confirm. */
+  async function startDepart() {
+    setPending(true);
+    setError(null);
+    setHeld(null);
+    setAnswers(null);
+    let questions: DepartQuestions | null = null;
+    try {
+      questions = await departQuestionsAction(batchId);
+    } catch {
+      setError('error');
+      return;
+    } finally {
+      setPending(false);
+    }
+    if (questions) setAsked({ questions, again: false });
+    else await depart();
+  }
+
+  async function departAnswered(given: DepartAnswers, taxRefundReason?: string) {
+    setPending(true);
+    setError(null);
+    setHeld(null);
+    setAnswers(given);
+    try {
+      const res = await departBatchAction(batchId, { taxRefundReason, answers: given });
+      if (res.ok) {
+        setAsked(null);
+        router.refresh();
+      } else if (res.error === 'depart_questions' && res.questions) {
+        setAsked({ questions: res.questions, again: true });
+      } else {
+        setAsked(null);
+        if (res.error === 'tax_refund_not_ready' && res.held) setHeld(res.held);
+        else setError(res.error ?? 'error');
+      }
+    } catch {
+      setError('error');
     } finally {
       setPending(false);
     }
@@ -120,6 +172,7 @@ export function BatchActions({
           continue;
         }
         if (res.error === 'tax_refund_not_ready' && res.held) setHeld(res.held);
+        else if (res.error === 'depart_questions' && res.questions) setAsked({ questions: res.questions, again: true });
         else setError(res.error ?? 'error');
         return;
       } finally {
@@ -165,13 +218,23 @@ export function BatchActions({
             type="button"
             data-testid="depart-batch"
             className="btn-primary flex-1 whitespace-nowrap px-3 disabled:opacity-50"
-            disabled={pending}
-            onClick={() => void depart()}
+            disabled={pending || asked !== null}
+            onClick={() => void startDepart()}
           >
             🚀 {t('depart')}
           </button>
         )}
       </div>
+      {asked && (
+        <DepartQuestionsPanel
+          key={asked.questions.key}
+          questions={asked.questions}
+          again={asked.again}
+          pending={pending}
+          onAnswer={(given) => void departAnswered(given)}
+          onClose={() => setAsked(null)}
+        />
+      )}
       {canCancel &&
         (asking ? (
           <div className="space-y-2 rounded-lg border border-line p-2">
@@ -253,7 +316,7 @@ export function BatchActions({
                 data-testid="depart-tax-refund-pass"
                 className="btn-danger w-full disabled:opacity-50"
                 disabled={pending || passReason.trim().length < TRACK_REASON_MIN}
-                onClick={() => void depart(passReason.trim())}
+                onClick={() => void (answers ? departAnswered(answers, passReason.trim()) : depart(passReason.trim()))}
               >
                 {ttr('pass')}
               </button>

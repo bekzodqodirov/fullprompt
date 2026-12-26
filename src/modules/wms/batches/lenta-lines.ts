@@ -8,7 +8,7 @@ import { visibleChanges } from '../../platform/audit/history';
  * prints it (`other`), never dropped — a new writer shows up plainly instead of silently.
  */
 export const LENTA_KEYS = [
-  'opened', 'arrived', 'plate', 'plateChanged', 'plateCleared', 'driver', 'driverCleared', 'loadRemoved', 'loadingDone', 'departed',
+  'opened', 'departInvoiceYes', 'departInvoiceNo', 'departRefundYes', 'departRefundNo', 'departRefundPassed', 'arrived', 'plate', 'plateChanged', 'plateCleared', 'driver', 'driverCleared', 'loadRemoved', 'loadingDone', 'departed',
   'unloaded', 'closed', 'cancelled', 'countLoad', 'crateLoad', 'countAccept', 'countUndone', 'crateAccept', 'bulkUnload',
   'missingFound', 'missingAtOrigin', 'missingLost', 'position', 'checkpoint', 'checkpointOff', 'renamed', 'numberReleased',
   'rerouted', 'sentToAgent', 'sentToAgentOff', 'customsFirm', 'customsByClient', 'customsNone', 'customsCleared',
@@ -68,6 +68,37 @@ export function driverDraft(after: Obj): LentaDraft {
   return { icon: '👤', key: who ? 'driver' : 'driverCleared', params: { who } };
 }
 
+/** What the presser answered before the truck left (`departQuestions`), one line per invoice, then the refunds. */
+function answerDrafts(after: Obj): LentaDraft[] {
+  const answers = obj(after.departAnswers);
+  const out = (Array.isArray(answers.invoices) ? answers.invoices : []).map((value): LentaDraft => {
+    const invoice = obj(value);
+    const [code, number] = [str(invoice.code), str(invoice.number)];
+    return {
+      icon: '📄',
+      key: invoice.given === true ? 'departInvoiceYes' : 'departInvoiceNo',
+      params: {
+        name: number && number !== code ? `${code} (${number})` : code,
+        prixods: num(invoice.prixods),
+        n: num(invoice.boxes),
+      },
+      // Which of its cargo the truck left without.
+      note: list(invoice.away).length > 0 ? `⚠️ ${list(invoice.away).join('; ')}` : undefined,
+    };
+  });
+  const refund = obj(answers.taxRefund);
+  if (typeof refund.given === 'boolean') {
+    out.push({
+      icon: '🧾',
+      key: refund.given ? 'departRefundYes' : 'departRefundNo',
+      params: { n: num(refund.count), codes: list(refund.codes).join(', ') },
+    });
+  }
+  const passed = str(after.taxRefundOverride);
+  if (passed) out.push({ icon: '⚠️', key: 'departRefundPassed', params: {}, note: passed });
+  return out;
+}
+
 /** What one audit row says, in the order a person would tell it. */
 function draftsOf(row: LentaAuditRow): LentaDraft[] {
   const before = obj(row.before);
@@ -85,7 +116,7 @@ function draftsOf(row: LentaAuditRow): LentaDraft[] {
   if (row.action === 'status_change' && typeof after.status === 'string') {
     switch (after.status) {
       case 'in_transit':
-        return [{ icon: '🚚', key: 'departed', params: { n: num(after.boxCount) } }];
+        return [{ icon: '🚚', key: 'departed', params: { n: num(after.boxCount) } }, ...answerDrafts(after)];
       case 'unloaded':
         return [{ icon: '🏁', key: 'unloaded', params: { missing: Array.isArray(after.missing) ? after.missing.length : num(after.missing) } }];
       case 'closed':

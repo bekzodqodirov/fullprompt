@@ -1,5 +1,22 @@
 # CHANGELOG
 
+## 2026-12-26 — Bitta mijoz invoysiga bir nechta prixod
+
+So'rovingiz: «1 prixodga 1 invoice ulanadi … qolganlari link bilan ulanadi … mashinani jonatish deganda umumiy nechta qaysi
+invoicelarni beryabsanmi deb soraydi … keyin tax refundlarni soraydi va barcha javoblarni yozib qoyadi lentaga».
+
+**Migratsiya 0172.** Deploydan keyin bazadagi son `ls src/modules/platform/db/migrations/*.sql | wc -l` bilan teng bo'lsin,
+`/api/version` bugungi vaqtni ko'rsatsin.
+
+- **Prixod kartasi, «Invoys».** Har bir prixodda ikki yo'l bor: o'z invoysini yuklash yoki shu mijozning boshqa prixodidagi
+  invoysga ulash. Belgi boshqa prixodlarga o'zi o'tmaydi. Bitta telefondagi hamma kodlar bitta mijoz hisoblanadi.
+- **Mashina kartasi.** Invoysdagi yukning bir qismi mashinada bo'lmasa, qaysi prixoddan nechta karobka qayerda qolgani yoziladi.
+- **«Jo'natish» (Xitoydan chet elga).** Avval har bir mijoz invoysi so'raladi, keyin tax refund hujjatlari. «Yo'q» javobi
+  mashinani to'xtatmaydi. Hamma javoblar Lentaga yoziladi. Tax refund tayyor bo'lmasa, avvalgidek to'xtaydi.
+- **Agent Excel va packing listlar.** Tepada nechta invoys va nechta prixod ekani turadi, prixodlar invoys bo'yicha yoziladi.
+- **Yangi yuk kelganda.** Shu mijozning invoysi turgan bo'lsa, sotuvchi va logistga Telegramda «bu ham shu invoysga kiradimi?»
+  degan savol boradi.
+
 ## 2026-12-26 — Agent faylida ptichka o'rniga WeChat guruhi
 
 So'rovingiz: «tax refund columnda ptichka o'rniga gurux nomi va prixod kodlari kub kilolari karobka sonlari … nechtasi ozi

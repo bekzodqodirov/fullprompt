@@ -13,11 +13,12 @@ import { batchLots } from './lots';
 export async function papersAboard(batchId: string, actor: Parameters<typeof receiptsReadableBy>[0]) {
   const [lots, invoices] = await Promise.all([batchLots(batchId), clientInvoicesOnTruck(batchId)]);
   const ownerOf = new Map(lots.map((lot) => [lot.receiptId, lot.marking ?? lot.clientCode ?? '?']));
-  const aboard = [...new Set([...ownerOf.keys(), ...invoices.map((row) => row.receiptId)])];
+  const aboard = [...new Set([...ownerOf.keys(), ...invoices.flatMap((row) => row.prixods.map((p) => p.receiptId))])];
   if (aboard.length === 0) return { receipts: [], clientInvoices: [] };
   const { open, papers } = await papersOf(aboard, ownerOf, actor);
   const readable = new Set(open);
-  return { receipts: papers, clientInvoices: invoices.filter((row) => readable.has(row.receiptId)) };
+  // An invoice names prixods that stayed behind too; their own files are not this truck's.
+  return { receipts: papers.filter((row) => ownerOf.has(row.id)), clientInvoices: invoices.filter((row) => row.prixods.some((p) => readable.has(p.receiptId))) };
 }
 
 /** The files of these prixods, those this reader may open: `open` is every readable one, `papers` the ones with a file. */
