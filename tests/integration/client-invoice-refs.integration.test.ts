@@ -213,7 +213,7 @@ describe('the truck', () => {
     await wb.xlsx.load((await buildPackingXlsx(truckId)) as unknown as ArrayBuffer);
     const text: string[] = [];
     wb.eachSheet((s) => s.eachRow((r) => text.push(String(r.getCell(1).text))));
-    const own = `${DOC.clientInvoiceWord}: 2 ${DOC.clientInvoices}: 3 ${DOC.prixods} · 9 箱 · 90 кг · 0.9 м³`;
+    const own = `${DOC.clientInvoiceWord}: 2 ${DOC.clientInvoices} · 3 ${DOC.prixods} · 9 箱 · 90 кг · 0.9 м³`;
     expect(text.filter((v) => v === own)).toHaveLength(2);
     const at = text.lastIndexOf(own);
     expect(text.slice(at + 2)).toEqual([

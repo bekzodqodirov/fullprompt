@@ -139,10 +139,9 @@ export function paperRefundOf(
   for (const row of [...own].sort((a, b) => a.facts.number.localeCompare(b.facts.number))) {
     invoices.set(row.facts.invoice.id, [...(invoices.get(row.facts.invoice.id) ?? []), row]);
   }
-  const ownCount = count(
-    own.length ? `${DOC.clientInvoiceWord}: ${invoices.size} ${DOC.clientInvoices}` : DOC.clientInvoiceWord,
-    own,
-  );
+  const ownCount = own.length
+    ? `${DOC.clientInvoiceWord}: ${invoices.size} ${DOC.clientInvoices} · ${own.length} ${DOC.prixods} · ${measures(total(own))}`
+    : count(DOC.clientInvoiceWord, own);
 
   return {
     cell,

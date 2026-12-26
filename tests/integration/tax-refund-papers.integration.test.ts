@@ -388,7 +388,7 @@ describe('the counts and the groups’ sheet (2026-12-26)', () => {
     await db.insert(receiptClientInvoice).values({ receiptId: receipt.P!, setBy: actorId });
     try {
       const refund = `${DOC.taxRefundWord}: 3 ${DOC.prixods} · 6 箱 · 60 кг · 2.5 м³`;
-      const own = `${DOC.clientInvoiceWord}: 1 ${DOC.prixods} · 2 箱 · 20 кг · 1 м³`;
+      const own = `${DOC.clientInvoiceWord}: 1 ${DOC.clientInvoices} · 1 ${DOC.prixods} · 2 箱 · 20 кг · 1 м³`;
       for (const buffer of [await buildPackingXlsx(truckId), await buildPackingPhotosXlsx(truckId)]) {
         const sheet = await sheetOf(buffer);
         const headAt = headRow(sheet);
@@ -407,6 +407,7 @@ describe('the counts and the groups’ sheet (2026-12-26)', () => {
           [`TP-${SFX}-T2`, label('T2'), '1', '10', '1'],
           [own],
           head,
+          [`${DOC.clientInvoiceAt} TP-${SFX}-P: 1 ${DOC.prixods} · 2 箱 · 20 кг · 1 м³`],
           [`TP-${SFX}-P`, label('P'), '2', '20', '1'],
         ]);
       }
