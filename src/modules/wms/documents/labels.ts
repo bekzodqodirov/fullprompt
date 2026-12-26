@@ -97,8 +97,9 @@ export const DOC = {
    * prixod's export VAT is claimed back, so its papers must be right. The
    * AGENT reads Chinese first («退税» is his word for it); the customs papers
    * are read at the border, so Russian leads and the Chinese word follows.
-   * The row's cell holds `TAX_REFUND_MARK` (composition-cells.ts); ordinary
-   * rows leave it blank.
+   * On the agent's file and the packing lists the row's cell names the WeChat
+   * group and the prixod (`tax-refund-groups.ts`); on the invoice it holds
+   * `TAX_REFUND_MARK`. Ordinary rows leave it blank.
    */
   taxRefundAgent: '退税 / Tax refund',
   taxRefundCustoms: 'Возврат НДС (退税) / Tax refund',
@@ -109,6 +110,12 @@ export const DOC = {
    * never on the invoice, whose goods name goes to customs as it is.
    */
   taxRefundWord: '退税 / Tax refund',
+  /** In the group's place while nobody has opened one for the prixod. */
+  noRefundGroup: '群未建 / Группы нет / No group',
+  /** Under the group of a prixod whose refund a person closed as «will not happen». */
+  refundFailed: '不退税 / Возврата не будет / No refund',
+  prixod: 'Приход / Receipt',
+  prixods: 'приход(ов) / receipts',
   /** The prixod's client clears it on his own invoice (item 8) — why it is on this truck and not on our invoice. */
   clientInvoiceWord: '客户自带发票 / Инвойс клиента / Client’s own invoice',
   /**
@@ -119,6 +126,7 @@ export const DOC = {
   /** Lot tarkibi, «aralash»: every carton holds the mix — the cartons are on the first line. */
   sameCartons: '(в тех же коробках) / (same cartons)',
   sheetSummary: 'Сводка · Summary',
+  sheetRefund: '退税 · Возврат НДС · Tax refund',
   sheetBoxes: 'Коробки · Boxes',
   total: 'ИТОГО / TOTAL',
   totalAmount: 'Общая сумма $ / Total amount $',

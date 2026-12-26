@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## 2026-12-26 — Agent faylida ptichka o'rniga WeChat guruhi
+
+So'rovingiz: «tax refund columnda ptichka o'rniga gurux nomi va prixod kodlari kub kilolari karobka sonlari … nechtasi ozi
+invoice beradi va nechtasi tax refund qiladi».
+
+Migratsiya yo'q. Deploydan keyin `/api/version` bugungi vaqtni ko'rsatsin.
+
+- **Agent Excel va ikkala packing list.** Tax refund ustunida endi guruh nomi, mijoz kodi va prixod raqami, karobka, kilo va
+  kub turadi. Guruh hali ochilmagan bo'lsa, «群未建 / Группы нет» deb yoziladi.
+- **Jadval tepasida ikki qator:** nechta prixod tax refund qiladi va nechtasi mijozning o'z invoysi bilan ketadi.
+- **Ikkinchi varaq:** hamma prixodlar guruhlar bo'yicha, agentning ismi bilan.
+- Sonlar shu fayldagi yukniki. Prixodning bir qismi ketsa, «2 из 4» deb ko'rinadi.
+- Bojxona invoysida ptichka qoldi: guruh nomi bojxonaga kerak emas.
+
 ## 2026-12-24 — AI narx va manzilni siz tasdiqlagan matn bilan aytadi (3b, 2-qism)
 
 So'rovingiz: «ai sotuvchini paralel boshlasa boladgan etaplarini boshlab qil».

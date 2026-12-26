@@ -28,6 +28,10 @@ papers are not tracked).
 - The morning message (09:10, `TaxRefundPending`, mute group «Tax refund»): no group while the cargo is still in China; group 1 day,
   agent 3 days, papers 10 days without a move. The logist's home row counts the same list.
 
+- The agent's Excel and both packing lists name each prixod's group (`trackGroupName`), count the tax-refund prixods and the ones
+  on their client's own invoice, and list them by group on a second sheet: `documents/tax-refund-groups.ts` (2026-12-26,
+  DECISIONS #2098-#2100). The customs invoice keeps its ✔.
+
 ## Stated, not built
 
 - WeChat is not read: a personal group has no door for a program. A person presses the stage.

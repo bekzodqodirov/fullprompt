@@ -26,12 +26,16 @@ import {
   packingProductCell,
   withGoodsMarks,
   TAX_REFUND_FILL,
-  TAX_REFUND_MARK,
   TRUCK_CELL_JOIN,
   wrappedLines,
 } from './composition-cells';
 import { taxRefundReady } from '../receipts/taxrefund-ready';
 import { papersClientInvoiceSql, papersTaxRefundSql } from './tax-refund-papers';
+import {
+  insertRefundSummary,
+  paperRefund,
+  REFUND_WIDTH,
+} from './tax-refund-groups';
 import { clientInvoiceReady } from '../receipts/client-invoice-ready';
 import { truckName } from '../../platform/text/truck-name';
 import { goodsPairText } from '../../platform/text/goods-pair';
@@ -125,7 +129,7 @@ export async function buildPackingPhotosXlsx(batchId: string): Promise<Buffer | 
     { header: DOC.m3, key: 'm3', width: 10 },
     // «Возврат НДС (退税) / Tax refund» (0153, §J5) BEFORE the arrival: the
     // owner's 2026-08-07 rule keeps the receipt date right before the photos.
-    ...(taxRefundOn ? [{ header: DOC.taxRefundCustoms, key: 'taxRefund', width: 14 }] : []),
+    ...(taxRefundOn ? [{ header: DOC.taxRefundCustoms, key: 'taxRefund', width: REFUND_WIDTH }] : []),
     // BEFORE the date: the owner's 2026-08-07 rule keeps the receipt date
     // immediately before the photos.
     { header: DOC.arrivalBatch, key: 'arrival', width: ARRIVAL_WIDTH },
@@ -159,6 +163,18 @@ export async function buildPackingPhotosXlsx(batchId: string): Promise<Buffer | 
     `PACKING LIST · ${truckName(batch.code, batch.vehiclePlate)} · ${origin?.code} → ${dest?.code} · ${totalBoxes} кор. · ${totalKg.toFixed(1)} кг · ${totalM3.toFixed(2)} м³`,
   ]);
   sheet.getRow(1).font = { bold: true, size: 13 };
+  const refund = await paperRefund(
+    rows.map(({ lot, clientCode, marking, loaded, taxRefund, clientInvoice }) => ({
+      receiptId: lot.receiptId,
+      code: `${clientCode ?? marking ?? '?'}-${lot.letter ?? ''}`,
+      taxRefund,
+      clientInvoice,
+      boxes: Number(loaded),
+      kg: (Number(lot.totalWeightKg) / lot.boxCount) * Number(loaded),
+      m3: (Number(lot.totalVolumeM3) / lot.boxCount) * Number(loaded),
+    })),
+  );
+  const summaryRows = insertRefundSummary(sheet, 2, refund);
 
   // The 800-px copy, fitted into its cell (`sheet-photo.ts` — his «hira
   // korinyabti»); four at a time, as every other photo pipe here.
@@ -179,7 +195,7 @@ export async function buildPackingPhotosXlsx(batchId: string): Promise<Buffer | 
     lotTrucksFor(db, lotIds),
   ]);
 
-  let rowNo = 3;
+  let rowNo = 3 + summaryRows;
   for (const { lot, clientCode, marking, receivedAt, loaded, taxRefund, clientInvoice } of rows) {
     const marks = { taxRefund, clientInvoice };
     const kg = (Number(lot.totalWeightKg) / lot.boxCount) * Number(loaded);
@@ -193,17 +209,22 @@ export async function buildPackingPhotosXlsx(batchId: string): Promise<Buffer | 
     // A photograph tall, taller when the trucks need more than four lines; the
     // row reads from the top, where its photograph hangs and where the wrapped
     // trucks begin.
-    const rowHeight = Math.max(60, 15 * wrappedLines(arrival, ARRIVAL_WIDTH));
+    const rowHeight = Math.max(
+      60,
+      15 * wrappedLines(arrival, ARRIVAL_WIDTH),
+      taxRefundOn ? 15 * refund.cellLines(lot.receiptId) : 0,
+    );
     const fitRow = (row: ExcelJS.Row) => {
       row.height = rowHeight;
       row.eachCell((each) => {
         each.alignment = { ...each.alignment, vertical: 'top' };
       });
       row.getCell('arrival').alignment = { wrapText: true, vertical: 'top' };
+      if (taxRefundOn) row.getCell('taxRefund').alignment = { wrapText: true, vertical: 'top' };
     };
     const photoRow = rowNo;
-    const trCell = taxRefundOn ? { taxRefund: taxRefund ? TAX_REFUND_MARK : '' } : {};
-    // The TR row's green: its ✔ and its code — never the product cell, whose
+    const trCell = taxRefundOn ? { taxRefund: refund.cell(lot.receiptId) } : {};
+    // The TR row's green: its group and its code — never the product cell, whose
     // yellow is the estimate's alone (§J5).
     const markTaxRefund = (atRow: number) => {
       if (!taxRefund) return;
@@ -280,6 +301,8 @@ export async function buildPackingPhotosXlsx(batchId: string): Promise<Buffer | 
       });
     });
   }
+
+  refund.addSheet(workbook);
 
   // STORED, not deflated: JPEG does not shrink under deflate, and exceljs's
   // default ran pure-JS deflate over every photograph on the one Node process
