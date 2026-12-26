@@ -223,7 +223,12 @@ describe('«invoysni mijozning o‘zi beradi» (item 8)', () => {
       `杯子${SFX} (Кружка ${SFX}) · ${DOC.clientInvoiceWord}`,
     ]);
     // Marked, not given yet — what the card warns about.
-    expect(await clientInvoicesOnTruck(truckId)).toEqual([{ receiptId: receipt.B, receiptNumber: `ZH-${SFX}-B`, code: `ZB${SFX}`, files: [] }]);
+    expect(await clientInvoicesOnTruck(truckId)).toEqual([
+      {
+        receiptId: receipt.B, receiptNumber: `ZH-${SFX}-B`, code: `ZB${SFX}`, files: [],
+        prixods: [{ receiptId: receipt.B, number: `ZH-${SFX}-B`, code: `ZB${SFX}`, boxes: 4, away: [] }],
+      },
+    ]);
 
     const [file] = await db.insert(attachments).values({ entityType: 'client_invoice', entityId: receipt.B!, kind: 'file', fileName: 'inv.pdf', contentType: 'application/pdf', sizeBytes: 1, storageKey: `t/${SFX}`, uploadedBy: ved.id } as never).returning();
     expect((await clientInvoicesOnTruck(truckId))[0]!.files).toEqual([{ attachmentId: file!.id, fileName: 'inv.pdf', contentType: 'application/pdf', kind: 'file' }]);

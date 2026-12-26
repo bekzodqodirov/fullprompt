@@ -118,6 +118,9 @@ export const DOC = {
   prixods: 'приход(ов) / receipts',
   /** The prixod's client clears it on his own invoice (item 8) — why it is on this truck and not on our invoice. */
   clientInvoiceWord: '客户自带发票 / Инвойс клиента / Client’s own invoice',
+  /** One such invoice may cover several prixods (2026-12-26): how many there are, and which prixod holds the file. */
+  clientInvoices: '发票 / инвойс(ов) / invoices',
+  clientInvoiceAt: '发票在 / Инвойс при приходе / Invoice with',
   /**
    * Sheet TAB names, not column headers: Excel rejects \ / ? * [ ] : in a
    * worksheet name, so these use a middle dot. (Slipping "Сводка / Summary"

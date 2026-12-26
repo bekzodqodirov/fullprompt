@@ -57,6 +57,7 @@ import { factoryAwaitedByTruck, planFactoryReady } from '@/modules/wms/planning/
 import { awaitedLines } from '@/modules/wms/planning/factory-view';
 import { planRoadReady, roadOwedForTruck } from '@/modules/wms/planning/road';
 import { countryKey } from '@/modules/wms/batches/country-key';
+import { awayLines } from '@/modules/wms/batches/depart-questions';
 import { clientInvoicesOnTruck } from '@/modules/wms/receipts/client-invoice';
 import { taxRefundOnTruck } from '@/modules/wms/receipts/tax-refund-sweep';
 import { taxRefundCodesText } from '@/modules/wms/receipts/tax-refund-words';
@@ -429,14 +430,25 @@ export async function BatchCard({
   // «Invoysni mijozning o'zi beradi» (0155, his 8.2): such a prixod with no
   // invoice uploaded is said here and in the depart confirm — a warning, the
   // truck may go (his answer).
-  const uninvoiced =
+  const ownInvoices =
     (loadingNow || batch.status === 'in_transit') && (vedDoor || canDepart)
-      ? ((await soft('client invoices', () => clientInvoicesOnTruck(id))) ?? []).filter((row) => row.files.length === 0)
+      ? ((await soft('client invoices', () => clientInvoicesOnTruck(id))) ?? [])
       : [];
+  const uninvoiced = ownInvoices.filter((row) => row.files.length === 0);
   const tci = await getTranslations('clientInvoice');
   const uninvoicedLine =
     uninvoiced.length > 0
-      ? tci('truckMissing', { n: uninvoiced.length, codes: taxRefundCodesText([...new Set(uninvoiced.map((row) => row.code))]) })
+      ? tci('truckMissing', {
+          n: uninvoiced.reduce((n, row) => n + row.prixods.filter((p) => p.boxes > 0).length, 0),
+          codes: taxRefundCodesText([...new Set(uninvoiced.map((row) => row.code))]),
+        })
+      : null;
+  // Cargo of an invoice that is not on this truck (0172, the owner, 2026-12-26: «qaysi duri sigmiy tushib qolsa
+  // ogohlantirsin») — said while loading, when it can still be put on.
+  const leftBehind = loadingNow ? ownInvoices.flatMap(awayLines) : [];
+  const awayLine =
+    leftBehind.length > 0
+      ? tci('truckAway', { list: `${leftBehind.slice(0, 8).join('; ')}${leftBehind.length > 8 ? ` +${leftBehind.length - 8}` : ''}` })
       : null;
   // The todo links the Bojxona tab, where the papers are — so it asks that
   // tab's door and nothing else (truck-card.test's rule).
@@ -718,6 +730,14 @@ export async function BatchCard({
             <p>{uninvoicedLine}</p>
           </div>
         )}
+        {awayLine && (
+          <div
+            className="rounded-lg border border-warn/40 bg-warn/10 p-2 text-sm [overflow-wrap:anywhere]"
+            data-testid="batch-client-invoice-away"
+          >
+            <p>{awayLine}</p>
+          </div>
+        )}
         {/* «🧾 Tax refund» (0153, §J6): the house's amber warning — a question
             about the papers, never «refused» — directly above the button that
             sends the truck, which asks the same sentence again (his 4a). */}
@@ -736,7 +756,7 @@ export async function BatchCard({
             canDepart={canDepart}
             canCancel={canCancel}
             taxRefund={canDepart && taxRefund ? { count: taxRefund.count, line: taxRefundLine } : null}
-            uninvoiced={canDepart ? uninvoicedLine : null}
+            uninvoiced={canDepart ? [uninvoicedLine, awayLine].filter(Boolean).join('\n\n') || null : null}
           />
         )}
       </div>

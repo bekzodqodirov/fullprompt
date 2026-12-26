@@ -5,11 +5,12 @@ import { writeAudit } from '../../platform/audit/service';
 import { isUuidShaped } from '../../platform/audit/fields';
 import { logger } from '../../platform/logger';
 import { notifyStaffTelegram } from '../../platform/notifications/staff';
+import { truckName } from '../../platform/text/truck-name';
 import { riderRowsSql } from '../batches/riders';
 import { receiptRefileFacts } from '../deals/service';
 import { CLIENT_INVOICE_TYPE, clientInvoiceAfterPapersText } from './client-invoice-words';
-import { clientInvoiceReady } from './client-invoice-ready';
-import { clientInvoiceSql } from './client-invoice-sql';
+import { clientInvoiceReady, clientInvoiceRefsReady } from './client-invoice-ready';
+import { clientInvoiceSql, invoiceHomeSql } from './client-invoice-sql';
 import { mayMarkTaxRefund, TaxRefundError, type TaxRefundActor, type TaxRefundFacts } from './tax-refund-door';
 import { taxRefundOfficeFor, trucksWithPapersSent } from './tax-refund-recipients';
 
@@ -53,6 +54,7 @@ export async function setClientInvoice(
   if (!(await clientInvoiceReady())) throw new TaxRefundError('server_behind');
   const facts = await factsOf(receiptId);
   if (!mayMarkTaxRefund(ctx.actor, facts)) throw new TaxRefundError('not_allowed');
+  const refs = await clientInvoiceRefsReady();
 
   const changed = await db.transaction(async (tx) => {
     const [row] = (await tx.execute(sql`
@@ -74,6 +76,9 @@ export async function setClientInvoice(
           .where(eq(receiptClientInvoice.receiptId, receiptId))
           .returning({ id: receiptClientInvoice.receiptId });
     if (moved.length === 0) return false;
+    // Its tie to another prixod's invoice goes with the mark, and so do the ties to ITS invoice: those prixods stay
+    // marked, each without a file until somebody ties or uploads one (0172).
+    if (!on && refs) await dropInvoiceTiesTx(tx, receiptId);
     const customs = on ? true : row.customs_by_client === true ? null : row.customs_by_client;
     await tx.execute(sql`
       UPDATE receipts SET customs_by_client = ${customs}::boolean,
@@ -96,6 +101,13 @@ export async function setClientInvoice(
 
   if (changed) await notifyAfterPapers(receiptId, on, ctx.actor.id);
   return { changed, on };
+}
+
+/** Every tie of this prixod, both directions — the untick's, and a client correction's (another person's invoice). */
+export async function dropInvoiceTiesTx(tx: Pick<typeof db, 'execute'>, receiptId: string): Promise<void> {
+  await tx.execute(sql`
+    DELETE FROM receipt_client_invoice_refs WHERE receipt_id = ${receiptId}::uuid OR invoice_receipt_id = ${receiptId}::uuid
+  `);
 }
 
 /** Its papers already went to the agent: our invoice just gained or lost this cargo, so the office is told. */
@@ -143,74 +155,129 @@ export async function isClientInvoice(receiptId: string): Promise<boolean> {
 
 /**
  * May this person add a file to the prixod's client invoice — the upload
- * route's question: the mark's own door, and only while the mark stands (a
- * file nobody's screen would list is a file lost).
+ * route's question: the mark's own door, and only while the mark stands and
+ * the prixod is not on another one's invoice (0172) — a file nobody's screen
+ * would list is a file lost.
  */
 export async function mayAddClientInvoice(actor: TaxRefundActor, receiptId: string): Promise<boolean> {
   try {
-    return mayMarkTaxRefund(actor, await factsOf(receiptId)) && (await isClientInvoice(receiptId));
+    if (!mayMarkTaxRefund(actor, await factsOf(receiptId)) || !(await isClientInvoice(receiptId))) return false;
+    const [row] = (await db.execute(sql`
+      SELECT ${invoiceHomeSql(sql`${receiptId}::uuid`, await clientInvoiceRefsReady())} = ${receiptId}::uuid AS own
+    `)) as unknown as { own: boolean }[];
+    return row?.own === true;
   } catch (err) {
     if (err instanceof TaxRefundError) return false;
     throw err;
   }
 }
 
+/** A prixod on a client's invoice, as one truck sees it. */
+export interface TruckInvoicePrixod {
+  receiptId: string;
+  number: string | null;
+  code: string;
+  /** Its cartons on this truck; 0 = none of it. */
+  boxes: number;
+  /** Its other live cartons, by where they are: a warehouse, another truck, or handed out. */
+  away: { place: InvoicePlace; name: string; boxes: number }[];
+}
+export type InvoicePlace = 'warehouse' | 'truck' | 'issued';
+
 export interface TruckClientInvoice {
+  /** The prixod the invoice stands on (0172) — riding this truck or not. */
   receiptId: string;
   receiptNumber: string | null;
   /** Client code, else the marking, else the prixod's number — the papers' own order. */
   code: string;
   /** Empty = marked, and the client has not given the invoice yet. */
   files: { attachmentId: string; fileName: string; contentType: string; kind: string }[];
+  /** EVERY prixod on it, whether or not it rides here. */
+  prixods: TruckInvoicePrixod[];
 }
 
 /**
- * The prixods riding this truck on their client's own invoice, each with the
- * files the client gave — for the truck's «Fayllar», its Bojxona tab, its
- * card's warning and the depart confirm. The files stay on the PRIXOD: cargo
- * that moves to another truck takes its invoice along by itself. Over the
- * riders, like every other «what is on this truck» of the papers
- * (`taxRefundOnTruckSql`): planned cartons included, and still true after it
- * is unloaded.
+ * The clients' own invoices this truck's cargo is on, each with its files and
+ * every prixod it covers — for the truck's «Fayllar», its Bojxona tab, its
+ * card's warnings and the questions at «Jo‘natish». The files stay on the
+ * PRIXOD: cargo that moves to another truck takes its invoice along by
+ * itself. Over the riders, like every other «what is on this truck» of the
+ * papers (`taxRefundOnTruckSql`): planned cartons included, and still true
+ * after it is unloaded.
  */
 export async function clientInvoicesOnTruck(batchId: string): Promise<TruckClientInvoice[]> {
   if (!isUuidShaped(batchId) || !(await clientInvoiceReady())) return [];
+  const refs = await clientInvoiceRefsReady();
   const rows = (await db.execute(sql`
-    WITH on_truck AS (
-      SELECT DISTINCT l.receipt_id
-        FROM (${riderRowsSql({ batches: sql`${batchId}::uuid` })}) rr
-        JOIN boxes b ON b.id = rr.box_id
-        JOIN receipt_lots l ON l.id = b.lot_id
-       WHERE ${clientInvoiceSql(sql`l.receipt_id`)}
+    WITH riding AS (
+      SELECT DISTINCT rr.box_id FROM (${riderRowsSql({ batches: sql`${batchId}::uuid` })}) rr
+    ), homes AS (
+      SELECT DISTINCT ${invoiceHomeSql(sql`o.receipt_id`, refs)} AS id
+        FROM (SELECT DISTINCT l.receipt_id FROM riding JOIN boxes b ON b.id = riding.box_id
+                JOIN receipt_lots l ON l.id = b.lot_id) o
+       WHERE ${clientInvoiceSql(sql`o.receipt_id`)}
+    ), members AS (
+      SELECT h.id AS home, h.id AS id FROM homes h
+      ${
+        refs
+          ? sql`UNION SELECT h.id, ref.receipt_id FROM homes h
+                  JOIN receipt_client_invoice_refs ref ON ref.invoice_receipt_id = h.id
+                 WHERE ${clientInvoiceSql(sql`ref.receipt_id`)}`
+          : sql``
+      }
     )
-    SELECT r.id::text AS receipt_id, r.number, coalesce(c.client_code, r.unclaimed_marking, r.number, '?') AS code,
-           a.id::text AS attachment_id, a.file_name, a.content_type, a.kind
-      FROM on_truck t
-      JOIN receipts r ON r.id = t.receipt_id
+    SELECT m.home::text AS home, r.id::text AS id, r.number, coalesce(c.client_code, r.unclaimed_marking, r.number, '?') AS code,
+           (riding.box_id IS NOT NULL) AS here,
+           CASE WHEN b.id IS NULL OR riding.box_id IS NOT NULL THEN NULL
+                WHEN b.status = 'issued' THEN 'issued'
+                WHEN b.status = 'in_transit' THEN 'truck' ELSE 'warehouse' END AS place,
+           CASE WHEN riding.box_id IS NOT NULL THEN NULL
+                WHEN b.status = 'in_transit' THEN t.code
+                WHEN b.status <> 'issued' THEN w.code END AS place_name,
+           CASE WHEN riding.box_id IS NULL AND b.status = 'in_transit' THEN t.vehicle_plate END AS plate,
+           count(b.id)::int AS boxes
+      FROM members m
+      JOIN receipts r ON r.id = m.id
       LEFT JOIN clients c ON c.id = r.client_id
-      LEFT JOIN attachments a ON a.entity_type = ${CLIENT_INVOICE_TYPE} AND a.entity_id = r.id
-     ORDER BY 3, r.number, r.id, a.created_at, a.id
+      LEFT JOIN receipt_lots l ON l.receipt_id = r.id
+      LEFT JOIN boxes b ON b.lot_id = l.id AND b.status NOT IN ('void', 'lost')
+      LEFT JOIN riding ON riding.box_id = b.id
+      LEFT JOIN batches t ON t.id = b.current_batch_id
+      LEFT JOIN warehouses w ON w.id = b.current_warehouse_id
+     GROUP BY m.home, r.id, r.number, c.client_code, 5, 6, 7, 8
+     ORDER BY 4, r.number, r.id, 7
   `)) as unknown as {
-    receipt_id: string;
+    home: string;
+    id: string;
     number: string | null;
     code: string;
-    attachment_id: string | null;
-    file_name: string;
-    content_type: string;
-    kind: string;
+    here: boolean;
+    place: InvoicePlace | null;
+    place_name: string | null;
+    plate: string | null;
+    boxes: number;
   }[];
   const out = new Map<string, TruckClientInvoice>();
   for (const row of rows) {
-    const entry = out.get(row.receipt_id) ?? { receiptId: row.receipt_id, receiptNumber: row.number, code: row.code, files: [] };
-    if (row.attachment_id) {
-      entry.files.push({
-        attachmentId: row.attachment_id,
-        fileName: row.file_name,
-        contentType: row.content_type,
-        kind: row.kind,
-      });
+    const invoice = out.get(row.home) ?? { receiptId: row.home, receiptNumber: null, code: row.code, files: [], prixods: [] };
+    out.set(row.home, invoice);
+    if (row.id === row.home) Object.assign(invoice, { receiptNumber: row.number, code: row.code });
+    let prixod = invoice.prixods.find((p) => p.receiptId === row.id);
+    if (!prixod) invoice.prixods.push((prixod = { receiptId: row.id, number: row.number, code: row.code, boxes: 0, away: [] }));
+    if (row.here) prixod.boxes += row.boxes;
+    else if (row.place && row.boxes > 0) {
+      prixod.away.push({ place: row.place, name: row.place_name ? truckName(row.place_name, row.plate) : '', boxes: row.boxes });
     }
-    out.set(row.receipt_id, entry);
   }
-  return [...out.values()];
+  if (out.size === 0) return [];
+  const files = (await db.execute(sql`
+    SELECT entity_id::text AS home, id::text AS "attachmentId", file_name AS "fileName", content_type AS "contentType", kind
+      FROM attachments
+     WHERE entity_type = ${CLIENT_INVOICE_TYPE} AND entity_id IN (${sql.join([...out.keys()].map((id) => sql`${id}::uuid`), sql`, `)})
+     ORDER BY created_at, id
+  `)) as unknown as ({ home: string } & TruckClientInvoice['files'][number])[];
+  for (const { home, ...file } of files) out.get(home)!.files.push(file);
+  return [...out.values()].sort(
+    (a, b) => a.code.localeCompare(b.code) || (a.receiptNumber ?? '').localeCompare(b.receiptNumber ?? ''),
+  );
 }

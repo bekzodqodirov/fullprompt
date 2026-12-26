@@ -24,6 +24,9 @@ import { authorizeOnBatch } from '@/modules/wms/batches/batch-authorize';
 import { BATCH_TABS, batchTabHref } from '@/modules/wms/batches/card-door';
 import { RenameError, renameBatch, type CancelNumber } from '@/modules/wms/batches/rename';
 import { renameDoorFor } from '@/modules/wms/batches/rename-door';
+import { departQuestions } from '@/modules/wms/batches/depart-questions';
+import { answered, type DepartAnswers, type DepartQuestions } from '@/modules/wms/batches/depart-questions-shape';
+import { isUuidShaped } from '@/modules/platform/audit/fields';
 import { isBusyError } from '@/modules/platform/db/errors';
 import { countryKey } from '@/modules/wms/batches/country-key';
 import { taxRefundOnTruck } from '@/modules/wms/receipts/tax-refund-sweep';
@@ -212,14 +215,39 @@ async function taxRefundAskedAgain(
   }
 }
 
+/** Like the re-count above, a failure to read the questions never stands in the departure's way. */
+async function questionsAt(batchId: string): Promise<DepartQuestions | null> {
+  try {
+    return await departQuestions(batchId);
+  } catch (err) {
+    console.error('[depart] the questions could not be read', err);
+    return null;
+  }
+}
+
+/** What the presser must answer before the truck leaves, asked when «Jo‘natish» is pressed; null = the plain confirm. */
+export async function departQuestionsAction(batchId: string): Promise<DepartQuestions | null> {
+  const batch = isUuidShaped(batchId) ? await db.query.batches.findFirst({ where: eq(batches.id, batchId) }) : null;
+  if (!batch) return null;
+  try {
+    await authorize('batches.depart_close', { warehouseId: batch.originWarehouseId });
+  } catch (err) {
+    if (!(err instanceof AuthError)) throw err;
+    await authorize('scan.load', { warehouseId: batch.originWarehouseId });
+  }
+  return questionsAt(batchId);
+}
+
 export async function departBatchAction(
   batchId: string,
-  opts: { taxRefundSeen?: number; taxRefundReason?: string } = {},
+  opts: { taxRefundSeen?: number; taxRefundReason?: string; answers?: DepartAnswers } = {},
 ): Promise<{
   ok: boolean;
   boxCount?: number;
   error?: string;
   taxRefund?: { count: number; line: string };
+  /** `depart_questions` (2026-12-26): what must be answered first — or again, when it changed since it was asked. */
+  questions?: DepartQuestions;
   /** `tax_refund_not_ready` (0169): the prixods that hold the truck, what they lack, and whether THIS person may pass. */
   held?: { lots: string[]; need: 'agent' | 'papers'; canPass: boolean };
 }> {
@@ -235,8 +263,12 @@ export async function departBatchAction(
     actor = await authorize('scan.load', { warehouseId: batch.originWarehouseId });
   }
   // A page from before this round posts nothing: it saw no tax-refund prixod.
+  const questions = await questionsAt(batch.id);
+  const answers = questions ? answered(questions, opts.answers) : null;
+  if (questions && !answers) return { ok: false, error: 'depart_questions', questions };
   const seen = Number.isInteger(opts.taxRefundSeen) && opts.taxRefundSeen! >= 0 ? opts.taxRefundSeen! : 0;
-  const askAgain = await taxRefundAskedAgain(batch, seen);
+  // The questions already named every tax-refund prixod as it is now.
+  const askAgain = answers ? null : await taxRefundAskedAgain(batch, seen);
   if (askAgain) return { ok: false, error: 'tax_refund_moved', taxRefund: askAgain };
   // His 6a: only a permitted person sends it on, with a typed reason. A reason
   // posted by anybody else is no reason — the service then refuses as before.
@@ -245,7 +277,7 @@ export async function departBatchAction(
   const taxRefundReason = canPass && reason.length >= TRACK_REASON_MIN ? reason : undefined;
   const meta = await requestMeta();
   try {
-    const result = await departBatch(batchId, { actorId: actor.id, ...meta }, { taxRefundReason });
+    const result = await departBatch(batchId, { actorId: actor.id, ...meta }, { taxRefundReason, answers: answers ?? undefined });
     await enqueue(JOB_PROCESS_EVENTS, {});
     // The departed load is the ground truth for batch-cost shares (spec 6.9).
     await enqueue(JOB_RECOMPUTE_COSTS, { batchId });

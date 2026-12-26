@@ -4678,6 +4678,26 @@ export const receiptClientInvoice = pgTable('receipt_client_invoice', {
 });
 
 /**
+ * One client's invoice for several prixods (0172, the owner, 2026-12-26): a row = this prixod is on the invoice that
+ * stands on `invoiceReceiptId`. Read only behind `clientInvoiceRefsReady()`, one writer
+ * (wms/receipts/client-invoice-refs.ts), and never followed twice: the prixod named here holds its own.
+ */
+export const receiptClientInvoiceRefs = pgTable(
+  'receipt_client_invoice_refs',
+  {
+    receiptId: uuid('receipt_id')
+      .primaryKey()
+      .references(() => receipts.id, { onDelete: 'cascade' }),
+    invoiceReceiptId: uuid('invoice_receipt_id')
+      .notNull()
+      .references(() => receipts.id, { onDelete: 'cascade' }),
+    setBy: uuid('set_by').references(() => users.id, { onDelete: 'set null' }),
+    setAt: timestamp('set_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('receipt_client_invoice_refs_invoice_idx').on(t.invoiceReceiptId)],
+);
+
+/**
  * What a China-leaving truck has already ANNOUNCED about a tax-refund prixod on
  * it (0153, docs/TAX-REFUND-BITIMSIZ.md §J6): 'loading' = the sweep's heads-up,
  * 'departed' = the one message at «Jo‘natish». Claimed before the message

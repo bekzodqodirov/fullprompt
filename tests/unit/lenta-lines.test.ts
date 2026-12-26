@@ -25,6 +25,26 @@ describe('a truck’s audit row reads as a sentence', () => {
     expect(one(row({ status: 'cancelled', reason: 'xato' }, s))).toMatchObject({ key: 'cancelled', note: 'xato' });
   });
 
+  it('the answers given at «Jo‘natish»: an invoice a line, what stayed behind under it, then the refunds', () => {
+    const invoice = (code: string, given: boolean, away: string[]) => ({ code, number: `YW-${code}`, prixods: 3, boxes: 40, hasFile: true, away, given });
+    const lines = linesOfAudit([
+      row(
+        {
+          status: 'in_transit', boxCount: 80, taxRefundOverride: 'shoshilinch — YW-9',
+          departAnswers: { invoices: [invoice('GS1', true, []), invoice('GS2', false, ['GS2 (YW-7): 4 📦 KA'])], taxRefund: { given: false, count: 2, codes: ['GS1', 'GS9'] } },
+        },
+        { action: 'status_change' },
+      ),
+    ]).reverse();
+    expect(lines.map((l) => [l.key, l.params, l.note])).toEqual([
+      ['departed', { n: 80 }, undefined],
+      ['departInvoiceYes', { name: 'GS1 (YW-GS1)', prixods: 3, n: 40 }, undefined],
+      ['departInvoiceNo', { name: 'GS2 (YW-GS2)', prixods: 3, n: 40 }, '⚠️ GS2 (YW-7): 4 📦 KA'],
+      ['departRefundNo', { n: 2, codes: 'GS1, GS9' }, undefined],
+      ['departRefundPassed', {}, 'shoshilinch — YW-9'],
+    ]);
+  });
+
   it('a plate and a driver typed in one save are two facts; an unmoved plate says nothing', () => {
     const lines = linesOfAudit([
       row({ vehiclePlate: '01B222BB', driverName: 'Olim', driverPhone: '+998901112233' }, { before: { vehiclePlate: '01A111AA' } }),

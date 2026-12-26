@@ -1,13 +1,25 @@
 'use client';
 
 import { useState, useTransition } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { AttachmentsPanel, type AttachmentItem } from '@/components/attachments-panel';
 import { DOCUMENT_PHOTO } from '@/components/photo-grades';
 import { truckName } from '@/modules/platform/text/truck-name';
 import { CLIENT_INVOICE_TYPE } from '@/modules/wms/receipts/client-invoice-words';
-import { setClientInvoiceAction, type ClientInvoiceActionError } from './client-invoice-actions';
+import { linkClientInvoiceAction, setClientInvoiceAction, type ClientInvoiceActionError, type ClientInvoiceActionResult } from './client-invoice-actions';
+
+/** An invoice as the cell names it: the prixod it stands on, and what it covers. */
+export interface InvoiceFace {
+  id: string;
+  number: string;
+  code: string;
+  files: number;
+  prixods: { id: string; name: string }[];
+  /** «10 · 240 📦 · 3 200 kg · 18 m³» */
+  totals: string;
+}
 
 /**
  * «Invoysni mijozning o'zi beradi» on the prixod card (0155, the owner's item 8
@@ -17,6 +29,11 @@ import { setClientInvoiceAction, type ClientInvoiceActionError } from './client-
  * One cell for every reader: whoever the door admits presses and uploads,
  * everybody else sees it only while it is marked (the page decides), so the
  * warehouse can open the paper that travels with the cargo it is loading.
+ *
+ * One invoice may cover several prixods (0172, the owner, 2026-12-26): every
+ * prixod offers BOTH ways — a file of its own, or a tie to the invoice standing
+ * on another prixod of the same client. The page keys the cell on the invoice,
+ * so a tie made here starts it anew.
  */
 export function ClientInvoiceBlock({
   receiptId,
@@ -26,6 +43,8 @@ export function ClientInvoiceBlock({
   ownFileIds,
   canRemoveAll,
   papers,
+  home,
+  offers,
 }: {
   receiptId: string;
   on: boolean;
@@ -36,6 +55,10 @@ export function ClientInvoiceBlock({
   canRemoveAll: boolean;
   /** The trucks whose papers already went to the agent (`trucksWithPapersSent`), the day as dd.mm. */
   papers: { code: string; plate: string | null; day: string }[];
+  /** The invoice it is on; null while unmarked, and on a server without 0172. */
+  home: InvoiceFace | null;
+  /** The same client's invoices on other prixods. */
+  offers: InvoiceFace[];
 }) {
   const t = useTranslations('clientInvoice');
   const router = useRouter();
@@ -49,19 +72,37 @@ export function ClientInvoiceBlock({
     validation: t('errors.validation'),
     forbidden: t('errors.forbidden'),
     busy: t('errors.busy'),
+    has_file: t('errors.has_file'),
+    not_same_client: t('errors.not_same_client'),
+    not_home: t('errors.not_home'),
+    nothing_to_unlink: t('errors.nothing_to_unlink'),
   };
+  const [target, setTarget] = useState('');
+  const tied = home !== null && home.id !== receiptId;
+  const others = home?.prixods.filter((p) => p.id !== receiptId) ?? [];
 
-  const press = () => {
+  const send = (action: () => Promise<ClientInvoiceActionResult>) => {
     setRefusal(null);
     start(async () => {
-      const result = await setClientInvoiceAction(receiptId, !on);
+      const result = await action();
       if (result.ok) router.refresh();
       else setRefusal(result.error);
     });
   };
+  const press = () => {
+    // The others are left without a file by this untick: said before it, not found out later.
+    if (on && !tied && others.length > 0 && !window.confirm(t('untickHome', { n: others.length }))) return;
+    send(() => setClientInvoiceAction(receiptId, !on));
+  };
 
   return (
-    <section className="space-y-1.5 text-sm" data-testid="receipt-client-invoice" data-on={on ? '1' : '0'}>
+    <section
+      id="invoys"
+      className="scroll-mt-20 space-y-1.5 text-sm"
+      data-testid="receipt-client-invoice"
+      data-on={on ? '1' : '0'}
+      data-tied={tied ? '1' : '0'}
+    >
       <p className="section-title">{t('label')}</p>
       <p>
         {on ? (
@@ -86,7 +127,38 @@ export function ClientInvoiceBlock({
           ⚠️ {t('missing')}
         </p>
       )}
-      {on && (
+      {tied && (
+        <p className="[overflow-wrap:anywhere]" data-testid="receipt-client-invoice-home">
+          🔗 {t('tiedTo')}{' '}
+          <Link href={`/receipts/${home.id}#invoys`} className="font-mono font-semibold text-brand-700 underline">
+            {home.number}
+          </Link>
+          {files.map((file) => (
+            <span key={file.id}>
+              {' · '}
+              <a href={`/api/attachments/${file.id}`} download className="text-brand-700 underline">
+                {file.fileName}
+              </a>
+            </span>
+          ))}
+        </p>
+      )}
+      {home && others.length > 0 && (
+        <details className="text-xs" data-testid="receipt-client-invoice-prixods">
+          <summary className="cursor-pointer text-ink-700">{t('covers', { totals: home.totals })}</summary>
+          <p className="mt-1 [overflow-wrap:anywhere]">
+            {others.map((prixod, i) => (
+              <span key={prixod.id}>
+                {i > 0 && ', '}
+                <Link href={`/receipts/${prixod.id}#invoys`} className="text-brand-700 underline">
+                  {prixod.name}
+                </Link>
+              </span>
+            ))}
+          </p>
+        </details>
+      )}
+      {on && !tied && (
         <AttachmentsPanel
           entityType={CLIENT_INVOICE_TYPE}
           entityId={receiptId}
@@ -110,6 +182,49 @@ export function ClientInvoiceBlock({
           >
             {on ? t('untick') : `📄 ${t('tick')}`}
           </button>
+          {tied && (
+            <button
+              type="button"
+              className="btn-secondary btn-sm"
+              disabled={pending}
+              data-testid="receipt-client-invoice-untie"
+              onClick={() => send(() => linkClientInvoiceAction(receiptId, null))}
+            >
+              {t('untie')}
+            </button>
+          )}
+        </div>
+      )}
+      {canMark && offers.length > 0 && (tied || count === 0) && (
+        <div className="space-y-1">
+          <label className="label" htmlFor="client-invoice-target">
+            {t('tieLabel')}
+          </label>
+          <div className="flex gap-2">
+            <select
+              id="client-invoice-target"
+              className="input min-w-0 flex-1"
+              value={target}
+              data-testid="receipt-client-invoice-target"
+              onChange={(e) => setTarget(e.target.value)}
+            >
+              <option value="">{t('tiePick')}</option>
+              {offers.map((offer) => (
+                <option key={offer.id} value={offer.id}>
+                  {`${offer.files > 0 ? '📄' : '⏳'} ${offer.number} · ${offer.code} · ${offer.totals}`}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="btn-secondary btn-sm"
+              disabled={pending || !target}
+              data-testid="receipt-client-invoice-tie"
+              onClick={() => send(() => linkClientInvoiceAction(receiptId, target))}
+            >
+              🔗 {t('tie')}
+            </button>
+          </div>
         </div>
       )}
       {refusal && (

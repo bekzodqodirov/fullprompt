@@ -12379,3 +12379,18 @@ told the whole. What a plan ended without keeps its group in its own row and is 
 for says «群未建 / Группы нет / No group».
 2100. **The counts push the column names down** (two rows, only on a paper that has either kind): a test finds the header by
 its words, never by its row number.
+
+## One client's invoice for several prixods (2026-12-26, migration 0172, docs/MIJOZ-INVOYSI.md)
+
+2101. **The invoice stands on ONE prixod and the others point at it** (his design), in a side table of ties. The mark is never
+spread: his client gives an invoice for some cargo and not for other cargo, so every prixod keeps both ways open.
+2102. **A tie is followed once** (`invoiceHomeSql`), only while its home is live and marked. Tying a prixod others point at takes
+them along, and the home's own tie is deleted in the same press: without that delete two prixods changing places pointed at each
+other (found by the test).
+2103. **The truck's list is per INVOICE**, with every prixod it covers and where the cargo that is not aboard is. The warning
+never refuses a departure.
+2104. **«Jo'natish» to abroad asks the invoices, then the refund papers, each yes or no.** The key of what was shown is posted
+back; changed cargo is asked again. «No» is recorded, not refused: only the tax-refund hold of 0169 stops a truck. Between two
+Chinese warehouses nothing is asked: the papers are handed over at the border.
+2105. **The answers are the departure's audit row**, read by the «Lenta» like every other line; symbols and codes only, because
+four languages read them.

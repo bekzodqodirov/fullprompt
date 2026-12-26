@@ -33,6 +33,8 @@ import { dayIn } from '../../platform/time/tashkent';
 import { stampFor } from '../staff/stamp';
 import { takeKpiSellerLocks } from '../staff/kpi-lock';
 import { dropFtlOnClientChangeTx, ftlReady } from '../ftl/service';
+import { dropInvoiceTiesTx } from './client-invoice';
+import { clientInvoiceRefsReady } from './client-invoice-ready';
 import { factoryLotOf, lendLot, planFactoryReady, takeBackLot, type FactoryChange } from '../planning/factory';
 import { notifyFactoryChanges } from '../planning/factory-notice';
 
@@ -820,6 +822,7 @@ export async function assignReceiptClient(
   // nothing to take back.
   const clientMoves = !!receipt.clientId && receipt.clientId !== clientId;
   const ftlOn = clientMoves ? await ftlReady() : false;
+  const invoiceRefsOn = clientMoves && (await clientInvoiceRefsReady());
   // «Bitimsiz / hisobsiz yuk» (0153, §J8): the probes on the POOL, before the
   // transaction (#714); the state itself is read on the transaction's handle.
   const calcProbe = await calcStateOptions();
@@ -855,6 +858,8 @@ export async function assignReceiptClient(
       throw new EditError('receipt_has_compensation');
     }
     if (ftlOn) await dropFtlOnClientChangeTx(tx, receiptId, { ...ctx, warehouseId: warehouse.id });
+    // Another person's cargo is not on this person's invoice (0172): the ties go, the mark is a person's to judge.
+    if (invoiceRefsOn) await dropInvoiceTiesTx(tx, receiptId);
 
     /**
      * The money follows the cargo.

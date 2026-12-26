@@ -190,6 +190,7 @@ pnpm build && pnpm e2e  # 44 e2e
 | The yo'lkira tariff as dated LISTS — a zone's column from a date, the one writer, the editor, the deletes and the move of a mistyped zone; **Horgos reads Kashgar's column** | `docs/TARIF-ROYXAT.md` — his «2.5 b» of 2026-12-08 (the rest ⭐), BUILT; **§2 is binding** (as judged by four lenses and as built), **§6 = reviewed as built, §7 = the fixes reviewed, §8 = their independent check — all override §2 where they differ**, §4 the deploy; **§9 = Horgos follows Kashgar from 09.12.2026 (his «1 a», 2026-12-09), BUILT, no migration — binding** |
 | A truck's plate beside its name everywhere — Excel, screens, Telegram, the bot's plate lookup, factory trips too | `docs/MASHINA-RAQAMI.md` — his message of 2026-12-10, BUILT with the ⭐ (two questions out); its «As built» section and DECISIONS #1885-#1892 override the design above it |
 | **How far each tax refund has gone** — the factory's WeChat group, the agent, the papers, the money; which truck is held at «Jo'natish» and who may pass | `docs/TAX-REFUND-NAZORATI.md` — his answers of 2026-12-25, BUILT, migration 0169; reverses 4a / 8a of `docs/TAX-REFUND-BITIMSIZ.md` |
+| **One client's invoice for several prixods** — the ties, what stayed off the truck, the questions at «Jo'natish» and their answers in the «Lenta» | `docs/MIJOZ-INVOYSI.md` — his design of 2026-12-26, BUILT, migration 0172 |
 | The nightly database dump in the owner's Telegram; restoring from it; the off-site options for photographs | `docs/BACKUP.md` (first section and «Tiklash»), DECISIONS #1918-#1927 — his «2b qogani yulduzcha» of 2026-12-22, BUILT, no migration |
 | «Pul qayerga ketdi» — every cost and expense in one place, the twin alarm, the filter's own total, money with counterparties | `docs/SARFLAR.md` — §8 binding, §9 as built, §10 = the filter and the counterparties (2026-12-22) |
 | **Handing cargo out** — the counter by COUNT and by truck, no debt / price ban, «Qaytarish», the keeper counting his own truck in | `docs/YUK-BERISH.md` — his message and «1 b / 2 b / qolgani yulduzcha» of 2026-12-22, BUILT, no migration; **§7 is binding** (as judged and as built) |
@@ -4383,7 +4384,13 @@ it may promise nothing a person must keep. The chat's road has ONE writer, `road
 the texts are on) and back up by his button only. `agent_stop_money` stops every price at the gate, the press and the send step. NO word rule left; `live`
 still waits for the exam, 14 days, 200 replies. DEPLOY: tg-listen rebuilt.
 
-**Latest migration: 0171** (`agent_ready_texts`, `when` …150; ledger must reach **172**). Before
+**Round — bitta mijoz invoysi, ko'p prixod (2026-12-26; DECISIONS #2101-#2105; migration 0172 `client_invoice_refs`, `when` …151 —
+ledger must reach 173; spec `docs/MIJOZ-INVOYSI.md`).** One prixod holds the file, others are tied to it; the mark is never spread.
+Ask «whose invoice is this prixod on» through `invoiceHomeSql`, never the mark alone. `departQuestions` is what «Jo'natish» to
+abroad asks; the answers are the departure's audit row and the «Lenta» draws them.
+
+**Latest migration: 0172** (`client_invoice_refs`, `when` …151; ledger must reach **173**). Before
+it: 0171 (`agent_ready_texts`, `when` …150). Before
 it: 0170 (`agent_money`, `when` …149). Before
 it: 0169 (`tax_refund_tracks`, `when` …148). Before
 it: 0168 (`agent_first`, `when` …147). Before
@@ -4559,7 +4566,7 @@ subscribed, app published, permanent token (`expires_at: 0`) in the server
 are `docs/ADS.md` §3 and DECISIONS #659.
 
 **Deploy note, still true for the next one:** migrations must reach the journal
-length — **172** since 0171 (171 since 0170, 170 since 0169, 169 since 0168, 168 since 0167, 167 since 0166, 166 since 0165, 165 since 0164, 164 since 0163, 163 since 0162, 162 since 0161, 161 since 0160, 160 since 0159, 159 since 0158, 158 since 0157, 157 since 0156, 156 since 0155, 155 since 0154, 154 since 0153, 153 since 0152, 152 since 0151, 151 since 0150, 150 since 0149, 149 since 0148, 148 since 0147, 147 since 0146, 146 since 0145, 145 since 0144, 144 since 0143, 143 since 0142, 142 since 0141, 141 since 0140, 140 since 0139, 139 since 0138, 138 since 0137, 137 since 0136, 136 since 0135, 135 since 0134, 134 since 0133, 133 since 0132, 132 since 0131, 131 since 0130, 130 since 0129, 129 since 0128, 128 since 0127, 127 since 0126, 126 since 0125, 125 since 0124, 124 since 0123, 123 since 0122, 122 since 0121, 121 since 0120, 117 since 0116). His server CONFIRMED **113** («deploy qildim
+length — **173** since 0172 (172 since 0171, 171 since 0170, 170 since 0169, 169 since 0168, 168 since 0167, 167 since 0166, 166 since 0165, 165 since 0164, 164 since 0163, 163 since 0162, 162 since 0161, 161 since 0160, 160 since 0159, 159 since 0158, 158 since 0157, 157 since 0156, 156 since 0155, 155 since 0154, 154 since 0153, 153 since 0152, 152 since 0151, 151 since 0150, 150 since 0149, 149 since 0148, 148 since 0147, 147 since 0146, 146 since 0145, 145 since 0144, 144 since 0143, 143 since 0142, 142 since 0141, 141 since 0140, 140 since 0139, 139 since 0138, 138 since 0137, 137 since 0136, 136 since 0135, 135 since 0134, 134 since 0133, 133 since 0132, 132 since 0131, 131 since 0130, 130 since 0129, 129 since 0128, 128 since 0127, 127 since 0126, 126 since 0125, 125 since 0124, 124 since 0123, 123 since 0122, 122 since 0121, 121 since 0120, 117 since 0116). His server CONFIRMED **113** («deploy qildim
 113 chiqdi», 2026-09-28, after PR #98 — the truck card and «Pul»), then took
 0113-0119 on 2026-09-29 («Ishladi yahwi hammasi» — working, count not quoted),
 and PRs #103-#105 on 2026-09-30 («deploy qildim ishladi»; `/api/version` read
@@ -4597,7 +4604,7 @@ recreated, build 2026-12-22 17:52 UTC), so EVERYTHING through #1916 is LIVE. A s
 compose exec -T backup …`, NEVER `run` (#1917: the entrypoint is a loop, `run` hangs and leaves a second nightly backup).
 **Then he CONFIRMED 158** (2026-12-23, build 09:05 UTC), so everything through #1961 is LIVE. The trip «Lenta» (0158)
 and stage 1b of the AI seller (0159) must read **160** together, and `/api/version` today; with stage 2a (0160) **161**. Stage 7 P3 + P4 (0161) reads **162**. Stage 3b's first part (0162) reads **163**. With the
-AI's measurement (0163) **164**. Stage 4 (0164) reads **165**. Stage 3a (0165) reads **166**. The move to the reserve number (0166) reads **167**. Stage 5 (0167) reads **168**. Stage 8 first part (0168) reads **169**. Stage 3b's second part (0171) reads **172**.
+AI's measurement (0163) **164**. Stage 4 (0164) reads **165**. Stage 3a (0165) reads **166**. The move to the reserve number (0166) reads **167**. Stage 5 (0167) reads **168**. Stage 8 first part (0168) reads **169**. Stage 3b's second part (0171) reads **172**. One invoice for several prixods (0172) reads **173**.
 Never carry this number over from a previous session: read it
 (`ls src/modules/platform/db/migrations/*.sql | wc -l`) before writing the
 owner a step list, because the count is the only check that separates «the

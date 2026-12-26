@@ -161,6 +161,9 @@ export const AUDIT_FIELD_LABELS: Record<string, string> = {
   taxRefundOverride: 'taxRefundOverride',
   contactStop: 'contactStop',
   clientInvoice: 'clientInvoice',
+  // The prixod whose client invoice this one is on (0172), and what was answered at «Jo‘natish» about the papers.
+  clientInvoiceOn: 'clientInvoiceOn',
+  departAnswers: 'departAnswers',
   // «🧮 Hisoblatishga yuborish» (0153): the prixod's own line — the deal's
   // code and the section it was sent to the VED with.
   calcSent: 'calcSent',

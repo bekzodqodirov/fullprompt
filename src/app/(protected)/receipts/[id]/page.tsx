@@ -108,8 +108,9 @@ import { mayMoveTrack } from '@/modules/wms/receipts/tax-refund-track-door';
 import { taxRefundTracks, trackFactories, tripFactoriesFor } from '@/modules/wms/receipts/tax-refund-track-read';
 import { trackCargoLine } from '@/modules/wms/receipts/tax-refund-track-rules';
 import { taxRefundTracksReady } from '@/modules/wms/receipts/taxrefund-ready';
-import { ClientInvoiceBlock } from './client-invoice-block';
+import { ClientInvoiceBlock, type InvoiceFace } from './client-invoice-block';
 import { isClientInvoice } from '@/modules/wms/receipts/client-invoice';
+import { clientInvoiceCard, type InvoiceHome } from '@/modules/wms/receipts/client-invoice-refs';
 import { clientInvoiceReady } from '@/modules/wms/receipts/client-invoice-ready';
 import { CLIENT_INVOICE_TYPE } from '@/modules/wms/receipts/client-invoice-words';
 import { goodsPair } from '@/modules/platform/text/goods-pair';
@@ -664,6 +665,24 @@ export default async function ReceiptDetailPage({
     (await clientInvoiceReady()) &&
     mayMarkTaxRefund(actor, { ...refileFacts, status: receipt.status, voided: receipt.voidedAt !== null });
   const showClientInvoiceRow = canMarkClientInvoice || clientInvoiced;
+  const invoiceCard = showClientInvoiceRow ? await clientInvoiceCard(id) : null;
+  const tInvoice = await getTranslations('clientInvoice');
+  const invoiceFace = (invoice: InvoiceHome): InvoiceFace => {
+    const sum = (key: 'boxes' | 'kg' | 'm3') => invoice.prixods.reduce((n, p) => n + p[key], 0);
+    return {
+      id: invoice.id,
+      number: invoice.number ?? invoice.code,
+      code: invoice.code,
+      files: invoice.files,
+      prixods: invoice.prixods.map((p) => ({ id: p.id, name: p.number ?? p.code })),
+      totals: tInvoice('totals', {
+        n: invoice.prixods.length,
+        boxes: sum('boxes'),
+        kg: trimMeasure(sum('kg').toFixed(2)),
+        m3: trimMeasure(sum('m3').toFixed(3)),
+      }),
+    };
+  };
   const clientInvoiceFiles = clientInvoiced
     ? await db
         .select({
@@ -674,7 +693,7 @@ export default async function ReceiptDetailPage({
           uploadedBy: attachments.uploadedBy,
         })
         .from(attachments)
-        .where(and(eq(attachments.entityType, CLIENT_INVOICE_TYPE), eq(attachments.entityId, id)))
+        .where(and(eq(attachments.entityType, CLIENT_INVOICE_TYPE), eq(attachments.entityId, invoiceCard?.home?.id ?? id)))
         .orderBy(asc(attachments.createdAt))
     : [];
   const trPapers = showTaxRefundRow || canMarkClientInvoice
@@ -1026,6 +1045,7 @@ export default async function ReceiptDetailPage({
               )}
               {showClientInvoiceRow && (
                 <ClientInvoiceBlock
+                  key={invoiceCard?.home?.id ?? 'unmarked'}
                   receiptId={id}
                   on={clientInvoiced}
                   canMark={canMarkClientInvoice}
@@ -1033,6 +1053,8 @@ export default async function ReceiptDetailPage({
                   ownFileIds={clientInvoiceFiles.filter((f) => f.uploadedBy === actor.id).map((f) => f.id)}
                   canRemoveAll={actor.permissions.has('receipts.edit')}
                   papers={trPapers}
+                  home={invoiceCard?.home ? invoiceFace(invoiceCard.home) : null}
+                  offers={(invoiceCard?.offers ?? []).map(invoiceFace)}
                 />
               )}
               {showTaxRefundRow && (
