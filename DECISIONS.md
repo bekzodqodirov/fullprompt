@@ -12366,3 +12366,16 @@ good tests worthless. And a killed test file leaves its settings behind: `agent_
 turned 42 unrelated tests red. Judge a suite on a fresh database.
 2097. **Stated, not built**: the list at the end of `docs/ai-toliq/qurish/STAGE-3B.md`. Nothing here has met the real Telegram
 or the real model.
+
+## Tax refund groups on the agent's papers (2026-12-26)
+
+2098. **The tax-refund cell names the WeChat group, not a tick** (his «ptichka o'rniga gurux nomi va prixod kodlari kub
+kilolari karobka sonlari … nechtasi ozi invoice beradi va nechtasi tax refund qiladi»), on the agent's Excel and both packing
+lists: group · owner and prixod number · cartons, kg, m³. The customs invoice keeps its ✔: a factory's chat group is not the
+border's business. One home, `documents/tax-refund-groups.ts`: the cell, the two counts above the table and the second sheet
+(«退税 · Возврат НДС · Tax refund», prixods by group, then the ones on their client's own invoice) are computed from one list.
+2099. **Every quantity there is what THIS paper carries**; a part of a prixod says so («2 из 4 箱»), because the group itself was
+told the whole. What a plan ended without keeps its group in its own row and is counted nowhere. A prixod nobody opened a group
+for says «群未建 / Группы нет / No group».
+2100. **The counts push the column names down** (two rows, only on a paper that has either kind): a test finds the header by
+its words, never by its row number.

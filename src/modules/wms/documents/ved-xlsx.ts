@@ -28,10 +28,12 @@ import {
   TAX_REFUND_FILL,
   TAX_REFUND_MARK,
   withGoodsMarks,
+  wrappedLines,
   type GoodsMarks,
 } from './composition-cells';
 import { taxRefundReady } from '../receipts/taxrefund-ready';
 import { papersClientInvoiceSql, papersTaxRefundSql } from './tax-refund-papers';
+import { paperRefund, REFUND_WIDTH } from './tax-refund-groups';
 import { clientInvoiceReady } from '../receipts/client-invoice-ready';
 import { tashkentDay } from '@/modules/platform/time/tashkent';
 import { truckName } from '../../platform/text/truck-name';
@@ -591,6 +593,19 @@ export async function buildPackingXlsx(batchId: string): Promise<Buffer | null> 
   // column a reader knows by position stays where it was; absent on a server
   // one migration behind (§J1).
   const taxRefundOn = await taxRefundReady();
+  const rows = await batchLines(batchId, taxRefundOn);
+  const refund = await paperRefund(
+    rows.map(({ lot, receiptId, clientCode, marking, taxRefund, clientInvoice }) => ({
+      receiptId,
+      code: `${clientCode ?? marking ?? '?'}-${lot.letter ?? ''}`,
+      taxRefund,
+      clientInvoice,
+      boxes: 1,
+      kg: Number(lot.totalWeightKg) / lot.boxCount,
+      m3: Number(lot.totalVolumeM3) / lot.boxCount,
+    })),
+  );
+  for (const text of refund.summary) sheet.addRow([text]).font = { bold: true };
   // His 8.5: «Кол-во, шт» right BEFORE the carton count, blank when unknown.
   const head = sheet.addRow([
     '№', DOC.code, DOC.product, DOC.packaging, DOC.pieces, DOC.boxes, DOC.weightKg, DOC.m3,
@@ -599,20 +614,30 @@ export async function buildPackingXlsx(batchId: string): Promise<Buffer | null> 
   head.font = { bold: true };
   sheet.columns = [
     { width: 5 }, { width: 14 }, { width: 40 }, { width: 16 }, { width: 10 }, { width: 10 }, { width: 12 }, { width: 10 },
-    ...(taxRefundOn ? [{ width: 14 }] : []),
+    ...(taxRefundOn ? [{ width: REFUND_WIDTH }] : []),
   ];
   const PACKING_TR_COL = 9;
-  // The TR row's green: its ✔ and its code — never the product (§J5).
-  const markTaxRefund = (row: ExcelJS.Row, taxRefund: boolean) => {
-    if (!taxRefundOn || !taxRefund) return;
-    row.getCell(PACKING_TR_COL).value = TAX_REFUND_MARK;
+  // The TR row's green: its group and its code — never the product (§J5).
+  const markTaxRefund = (row: ExcelJS.Row, { receiptId, marks }: Group) => {
+    if (!taxRefundOn || !marks.taxRefund) return;
+    row.getCell(PACKING_TR_COL).value = refund.cell(receiptId);
+    row.eachCell((cell) => {
+      cell.alignment = { wrapText: true, vertical: 'top' };
+    });
+    row.height =
+      15 *
+      Math.max(
+        refund.cellLines(receiptId),
+        wrappedLines(String(row.getCell(3).value ?? ''), 40),
+        wrappedLines(String(row.getCell(4).value ?? ''), 16),
+      );
     row.getCell(PACKING_TR_COL).fill = TAX_REFUND_FILL;
     row.getCell(2).fill = TAX_REFUND_FILL;
   };
 
-  const rows = await batchLines(batchId, taxRefundOn);
   type Group = {
     lotId: string;
+    receiptId: string;
     code: string;
     product: string;
     pack: string;
@@ -623,11 +648,12 @@ export async function buildPackingXlsx(batchId: string): Promise<Buffer | null> 
   };
   const byKey = new Map<string, Group>();
   const lotsById = new Map<string, typeof receiptLots.$inferSelect>();
-  for (const { lot, clientCode, marking, crateCode, taxRefund, clientInvoice } of rows) {
+  for (const { lot, receiptId, clientCode, marking, crateCode, taxRefund, clientInvoice } of rows) {
     lotsById.set(lot.id, lot);
     const key = `${lot.id}:${crateCode ?? ''}`;
     const agg = byKey.get(key) ?? {
       lotId: lot.id,
+      receiptId,
       code: `${clientCode ?? marking ?? '?'}-${lot.letter ?? ''}`,
       product: goodsPairText(lot.productNameZh, lot.productNameRu),
       pack: crateCode ?? 'короб',
@@ -685,7 +711,7 @@ export async function buildPackingXlsx(batchId: string): Promise<Buffer | null> 
           row.getCell(3).note = estimateNote(view, cartons, lot.boxCount);
           row.getCell(3).fill = ESTIMATE_FILL;
         }
-        markTaxRefund(row, agg.marks.taxRefund);
+        markTaxRefund(row, agg);
       });
       continue;
     }
@@ -695,7 +721,7 @@ export async function buildPackingXlsx(batchId: string): Promise<Buffer | null> 
         n, agg.code, withGoodsMarks(agg.product, agg.marks), agg.pack, '', agg.boxCount,
         Math.round(agg.kg * 10) / 10, Math.round(agg.m3 * 1000) / 1000,
       ]),
-      agg.marks.taxRefund,
+      agg,
     );
   }
   const total = sheet.addRow([
@@ -703,5 +729,6 @@ export async function buildPackingXlsx(batchId: string): Promise<Buffer | null> 
     '', DOC.total, '', '', '', totalBoxes, Math.round(totalKg * 10) / 10, Math.round(totalM3 * 1000) / 1000,
   ]);
   total.font = { bold: true };
+  refund.addSheet(workbook);
   return Buffer.from(await workbook.xlsx.writeBuffer());
 }

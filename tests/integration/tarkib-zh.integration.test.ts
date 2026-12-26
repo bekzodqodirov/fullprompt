@@ -219,7 +219,7 @@ describe('«invoysni mijozning o‘zi beradi» (item 8)', () => {
     expect(await customs()).toBe(true);
     const source = (await invoiceSourceRows(truckId))!;
     expect(new Set(source.rows.map((r) => r.lot.lotId))).toEqual(new Set([lot.A, lot.C]));
-    expect((await textOf(await buildPackingXlsx(truckId))).filter((v) => v.includes(DOC.clientInvoiceWord))).toEqual([
+    expect((await textOf(await buildPackingXlsx(truckId))).filter((v) => v.includes(` · ${DOC.clientInvoiceWord}`))).toEqual([
       `杯子${SFX} (Кружка ${SFX}) · ${DOC.clientInvoiceWord}`,
     ]);
     // Marked, not given yet — what the card warns about.

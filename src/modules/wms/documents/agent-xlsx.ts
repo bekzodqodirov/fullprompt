@@ -33,7 +33,6 @@ import {
   packingBoxesCell,
   packingPiecesCell,
   TAX_REFUND_FILL,
-  TAX_REFUND_MARK,
   TRUCK_CELL_JOIN,
   withGoodsMarks,
   wrappedLines,
@@ -43,6 +42,11 @@ import { sumGoods, type FactorySum } from '../planning/factory-view';
 import { planRoadReady, roadOfVersion, roadTrucksByLot } from '../planning/road';
 import { taxRefundReady } from '../receipts/taxrefund-ready';
 import { papersClientInvoiceSql, papersTaxRefundSql } from './tax-refund-papers';
+import {
+  insertRefundSummary,
+  paperRefund,
+  REFUND_WIDTH,
+} from './tax-refund-groups';
 import { clientInvoiceReady } from '../receipts/client-invoice-ready';
 import { truckName } from '../../platform/text/truck-name';
 import { goodsPairText } from '../../platform/text/goods-pair';
@@ -247,7 +251,7 @@ export async function buildAgentXlsx(planId: string, versionNo: number): Promise
     // «退税 / Tax refund» after the arrival and BEFORE the photographs (§J5),
     // so the columns every reader of this file knows by position — code to
     // density, the arrival — stay where they were.
-    ...(taxRefundOn ? [{ header: DOC.taxRefundAgent, key: 'taxRefund', width: 12 }] : []),
+    ...(taxRefundOn ? [{ header: DOC.taxRefundAgent, key: 'taxRefund', width: REFUND_WIDTH }] : []),
   ];
   // The photographs anchor on their own columns, right after the data —
   // DERIVED from the list above, so a column added to it can never leave a
@@ -270,10 +274,27 @@ export async function buildAgentXlsx(planId: string, versionNo: number): Promise
     `План ${origin?.code} → ${dest?.code} · v${versionNo}${ownTruck} · ${version.totalBoxes} кор. · ${version.totalKg} кг · ${version.totalM3} м³`,
   ]);
   sheet.getRow(1).font = { bold: true, size: 13 };
+  // What never came is not on this load: its rows still name their group, but
+  // no count holds its cartons.
+  const refund = await paperRefund(
+    [
+      ...[...hereRows, ...roadRows].map((row) => ({ row, n: 1 })),
+      ...missedRows.map((row) => ({ row, n: 0 })),
+    ].map(({ row: { line, lot, clientCode, marking, taxRefund, clientInvoice }, n }) => ({
+      receiptId: lot.receiptId,
+      code: `${clientCode ?? marking ?? '?'}-${lot.letter ?? ''}`,
+      taxRefund,
+      clientInvoice,
+      boxes: n * line.plannedBoxCount,
+      kg: n * Number(line.plannedKg),
+      m3: n * Number(line.plannedM3),
+    })),
+  );
+  const summaryRows = insertRefundSummary(sheet, 2, refund);
   // A long plan scrolls the column names away, and reaching the third
   // photograph scrolls the CLIENT CODE away — the one cell that says whose
   // goods the picture is of. Both are frozen.
-  sheet.views = [{ state: 'frozen', xSplit: 1, ySplit: 2 }];
+  sheet.views = [{ state: 'frozen', xSplit: 1, ySplit: 2 + summaryRows }];
 
   // The 800-px copy, fitted into its cell (`sheet-photo.ts` — his «hira
   // korinyabti»); four at a time, as every other photo pipe here.
@@ -304,7 +325,7 @@ export async function buildAgentXlsx(planId: string, versionNo: number): Promise
 
   // Every date on this sheet is the warehouse's own day, not the server's.
   const zone = origin?.timezone ?? 'UTC';
-  let rowNo = 3;
+  let rowNo = 3 + summaryRows;
   for (const block of blocks) {
     const kind: BlockKind = block.onRoad ? 'road' : 'notCame' in block ? 'missed' : 'here';
     // By LOT ID, never by adjacency or by label: a label is not unique (the
@@ -357,17 +378,21 @@ export async function buildAgentXlsx(planId: string, versionNo: number): Promise
             ? '—'
             : arrival?.labels.join(TRUCK_CELL_JOIN) || '—',
         arrivedAt: !block.onRoad && !('notCame' in block) && arrival ? docDate(arrival.arrivedAt, zone) : '',
-        ...(taxRefundOn ? { taxRefund: taxRefund ? TAX_REFUND_MARK : '' } : {}),
+        ...(taxRefundOn ? { taxRefund: refund.cell(lot.receiptId) } : {}),
       };
       // Every truck in the cell with its plate (`arrivalLabel`, `roadTrucksByLot`):
       // the cell wraps and the row is as tall as its lines, or a lot that came
       // in two halves shows the first plate and loses the second one under the
       // date beside it.
-      const arrivalLines = wrappedLines(arrivalCells.arrivalBatch, ARRIVAL_WIDTH);
+      const arrivalLines = Math.max(
+        wrappedLines(arrivalCells.arrivalBatch, ARRIVAL_WIDTH),
+        taxRefundOn ? refund.cellLines(lot.receiptId) : 1,
+      );
       const wrapArrival = (row: ExcelJS.Row) => {
         row.getCell('arrivalBatch').alignment = { wrapText: true, vertical: 'top' };
+        if (taxRefundOn) row.getCell('taxRefund').alignment = { wrapText: true, vertical: 'top' };
       };
-      // The TR row's green: its ✔ and its code — never the product cell,
+      // The TR row's green: its group and its code — never the product cell,
       // whose yellow is the estimate's alone (§J5).
       const markTaxRefund = (atRow: number) => {
         if (!taxRefund) return;
@@ -524,6 +549,8 @@ export async function buildAgentXlsx(planId: string, versionNo: number): Promise
     DOC.notCame,
     loads.filter((l) => l.status === 'missed' && l.promised > l.came).map((load) => ({ load, goods: missedGoods(load) })),
   );
+
+  refund.addSheet(workbook);
 
   // STORED, not deflated: JPEG does not shrink under deflate, and exceljs's
   // default ran pure-JS deflate over every photograph on the one Node process
