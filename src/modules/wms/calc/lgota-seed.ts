@@ -8,9 +8,10 @@ import listsJson from './lgota-lists.json';
  *
  * The lists were read by a machine out of web pages, so a seeded row is a
  * CLAIM WITH A LINK and not the law: it enters unchecked, the screens say so,
- * and only a person's press ever moves a duty by it. Lists that depend on WHO
- * imports (a named enterprise, an equipment certificate) have no codes in
- * their act and are not here.
+ * and only a person's press ever moves a duty by it. An act that frees the
+ * import VAT too says so on the list (`vatFree`), and one without an end date
+ * carries `to: null`. Acts that name an enterprise or a purpose instead of
+ * codes are not here.
  *
  * Consumed by scripts/seed.ts and the tests only — the running app reads
  * `calc_lgotas`, where a row the VED corrected is never touched again.
@@ -21,7 +22,9 @@ export interface LgotaSeedList {
   url: string;
   from: string;
   /** The LAST day the act covers («до 1 января 2027» is 2026-12-31). */
-  to: string;
+  to: string | null;
+  /** The act frees the import VAT as well as the duty. */
+  vatFree?: boolean;
   condition?: string;
   rows: { code: string; pct: number; goods?: string; condition?: string; except?: string[] }[];
 }
@@ -37,7 +40,7 @@ export function lgotaSeedRows() {
       codePrefix: row.code,
       exceptPrefixes: row.except ?? [],
       dutyPct: row.pct.toFixed(3),
-      vatFree: false,
+      vatFree: list.vatFree ?? false,
       goods: row.goods ?? null,
       condition: [row.condition, list.condition].filter(Boolean).join('. ') || null,
       act: list.act,

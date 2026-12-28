@@ -17,7 +17,8 @@ qonunchilik bazalarida yegishimiz kerak boladi». Migration 0173, DECISIONS #210
 
 ## What is in the list, and where it was read
 
-A machine read these from web pages, so every row enters «tekshirilmagan» until the VED presses «Tekshirdim» on `/hisoblash/lugatlar`.
+Every row was compared with the table of its source on 2026-12-28 (codes, rates, exceptions, dates). It still enters
+«tekshirilmagan» until the VED presses «Tekshirdim» on `/hisoblash/lugatlar`: the condition is a person's to judge.
 
 | Key | Act | Rows | Last day |
 |---|---|---|---|
@@ -26,13 +27,20 @@ A machine read these from web pages, so every row enters «tekshirilmagan» unti
 | `pp251` | PP-251 of 07.07.2026, trucks and semi-trailers | 5 | 31.12.2027 |
 | `up145` | [UP-145](https://lex.uz/ru/docs/6041645), annex 1, food | 28 | **31.12.2026** |
 | `up41` | [UP-41](https://lex.uz/ru/docs/6412580), food | 43 | **31.12.2026** |
+| `vm352` | [Decree 352](https://lex.uz/docs/5445273) of 04.06.2021, annex 1, as amended 20.07.2026: equipment, free of duty AND VAT | 719 | none |
+
+`vm352`: new equipment only, made no more than 3 years before clearance, proven by the maker's papers; spare parts only under the same
+contract with it. The goods words are the act's own, put into Latin script and cut at 160 characters. Three cells of the act hold
+several codes glued together and are split; the textile air conditioners (row 79-2) ended on 01.01.2026 and are left out,
+and so is 8803, a heading the 2022 tariff no longer has. Older
+equipment goes through a government commission and is not here.
 
 A deploy adds rows whose `seed_key` is missing and changes nothing else, so an edit or a switched-off row stays as the VED left it.
 A new act is a new list in `lgota-lists.json` with its own key, or a row typed on the screen.
 
 ## Not in the list
 
-- Decree 352 of 04.06.2021 ([lex.uz](https://lex.uz/docs/5445273)): equipment not made in Uzbekistan, free of duty AND VAT, 300+ rows.
+- UP-145, clause 1: until 01.01.2027 the doubled duty for countries without most-favoured treatment is not charged on its goods.
 - UP-269: by the purpose of the goods, it names no codes.
 - UP-4 of 12.01.2026 (named importers), the furniture act (lex.uz/docs/6379733), PP-193, PP-252: not read.
 - The extension of `up145` and `up41` to 01.01.2028 was only a draft on 25.12.2026.

@@ -99,15 +99,16 @@ describe('what the press writes', () => {
 
 describe('the published lists', () => {
   const rows = lgotaSeedRows();
-  it('are whole: 244 rows, every seed key once', () => {
+  it('are whole: 963 rows, every seed key once', () => {
     expect(lgotaSeedLists().map((l) => [l.key, l.rows.length])).toEqual([
       ['pp5262', 129],
       ['tmp2026', 39],
       ['pp251', 5],
       ['up145', 28],
       ['up41', 43],
+      ['vm352', 719],
     ]);
-    expect(new Set(rows.map((r) => r.seedKey)).size).toBe(244);
+    expect(new Set(rows.map((r) => r.seedKey)).size).toBe(963);
   });
   it('every row fits the table: digits, exceptions inside the code, a link, real dates', () => {
     for (const r of rows) {
@@ -116,7 +117,7 @@ describe('the published lists', () => {
         expect(x.startsWith(r.codePrefix) && x.length > r.codePrefix.length, r.seedKey).toBe(true);
       }
       expect(r.actUrl).toMatch(/^https:\/\//);
-      expect(r.validFrom < r.validTo).toBe(true);
+      if (r.validTo !== null) expect(r.validFrom < r.validTo, r.seedKey).toBe(true);
     }
   });
   it('every code exists in the customs tariff itself', () => {
@@ -126,6 +127,22 @@ describe('the published lists', () => {
       (r) => !codes.some((c) => c.startsWith(r.codePrefix) || r.codePrefix.startsWith(c)),
     );
     expect(lost.map((r) => r.seedKey)).toEqual([]);
+  });
+  it('decree 352 frees the VAT too, has no end and says its condition — and only that list does', () => {
+    const free = rows.filter((r) => r.vatFree || r.validTo === null);
+    expect(free.length).toBe(719);
+    for (const r of free) {
+      expect(r).toMatchObject({ vatFree: true, validTo: null, dutyPct: '0.000' });
+      expect(r.seedKey.startsWith('vm352:')).toBe(true);
+      expect(r.condition).toContain('3 yildan oshmagan');
+      expect(r.goods?.length).toBeGreaterThan(0);
+    }
+    // The act glues several codes into one cell in three places.
+    const codes = free.map((r) => r.codePrefix);
+    expect(codes).toEqual(expect.arrayContaining(['8702901190', '8702400009', '9018905001']));
+    expect(free.find((r) => r.codePrefix === '8802')?.condition).toContain('aviakompaniya');
+    // Textile air conditioners ended on 01.01.2026; the rabbit-farm row of the same code stands.
+    expect(free.find((r) => r.codePrefix === '8415830000')?.goods).not.toMatch(/to‘qimachilik/i);
   });
   it('aluminium wire is free until the end of 2026 — the case that began this', () => {
     const mine = rows.map((r, i) => row({ ...r, id: String(i), dutyPct: Number(r.dutyPct) }));
