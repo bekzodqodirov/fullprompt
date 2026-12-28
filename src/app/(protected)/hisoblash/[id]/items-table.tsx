@@ -1,5 +1,6 @@
 'use client';
 
+import { LgotaLines } from './lgota-lines';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -2946,6 +2947,7 @@ function BlockFooter({
               {` · ${dayText(group.lgotaLast.sealedAt)}`}
             </button>
           ) : null}
+          <LgotaLines id={id} group={group} busy={busy} locked={dirty || group.confirmedAt !== null} act={act} />
           {group.confirmedAt === null && !dirty ? (
             <button
               type="button"

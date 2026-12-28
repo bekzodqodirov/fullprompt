@@ -1,0 +1,39 @@
+# Lgotalar: a lower duty by TNVED code
+
+Asked by the owner on 2026-12-28: «tenved kodlarda ligota bolsa shuni korsatib berolmayabti», then «bu ozbekistoning
+qonunchilik bazalarida yegishimiz kerak boladi». Migration 0173, DECISIONS #2109-#2114.
+
+## The rule
+
+- `calc_lgotas` is one row per act and code prefix: the lower duty (0 = free), «QQS yo'q», the exceptions, the condition, the act
+  with its link, the first and the last day.
+- The calculation SHOWS a row and never takes it. «Lgotani qo'llash» is a person's press through the ordinary rate door
+  (`setGroupRates`): it clears the ✅, writes the act into the block's note, and is refused on unsaved drafts, an ended act, a row
+  switched off or a block that has another code by now.
+- Zero is the exemption tick, so the additional duty for a missing certificate goes too. A lower percentage replaces the whole law,
+  the «at least $3» half included. VAT moves only when the act says so.
+- The AI never applies one and never prices with one. The bot's estimate stays at the ordinary duty.
+- An act shows «N gacha» in amber in its last 45 days, and «tugagan» for 180 days after its end.
+
+## What is in the list, and where it was read
+
+A machine read these from web pages, so every row enters «tekshirilmagan» until the VED presses «Tekshirdim» on `/hisoblash/lugatlar`.
+
+| Key | Act | Rows | Last day |
+|---|---|---|---|
+| `pp5262` | [PP-5262](https://lex.uz/ru/docs/5686220), as amended by [PP-407](https://lex.uz/ru/docs/8639999) of 27.11.2026 | 129 | 31.12.2029 |
+| `tmp2026` | the temporary lower rates from 17.02.2026 ([spot.uz](https://www.spot.uz/ru/2026/02/17/tariff-materials/)) | 39 | **31.12.2026** |
+| `pp251` | PP-251 of 07.07.2026, trucks and semi-trailers | 5 | 31.12.2027 |
+| `up145` | [UP-145](https://lex.uz/ru/docs/6041645), annex 1, food | 28 | **31.12.2026** |
+| `up41` | [UP-41](https://lex.uz/ru/docs/6412580), food | 43 | **31.12.2026** |
+
+A deploy adds rows whose `seed_key` is missing and changes nothing else, so an edit or a switched-off row stays as the VED left it.
+A new act is a new list in `lgota-lists.json` with its own key, or a row typed on the screen.
+
+## Not in the list
+
+- Decree 352 of 04.06.2021 ([lex.uz](https://lex.uz/docs/5445273)): equipment not made in Uzbekistan, free of duty AND VAT, 300+ rows.
+- UP-269: by the purpose of the goods, it names no codes.
+- UP-4 of 12.01.2026 (named importers), the furniture act (lex.uz/docs/6379733), PP-193, PP-252: not read.
+- The extension of `up145` and `up41` to 01.01.2028 was only a draft on 25.12.2026.
+- A bill of 22.12.2026 would charge 1 % of the customs value to those freed of duty by presidential acts. Not in force when written.

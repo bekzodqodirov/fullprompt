@@ -2,11 +2,14 @@
 
 import { revalidatePath } from 'next/cache';
 import { authorize, AuthError, getActor } from '@/modules/platform/rbac/authorize';
+import { isUuidShaped } from '@/modules/platform/audit/fields';
 import { requestMeta } from '@/modules/platform/auth/session';
 import { isServerBehind } from '@/modules/platform/db/errors';
 import { isBehindOnBasisCheck } from '@/modules/wms/calc/basis';
 import { DUTY_UNITS, type BazaBasis, type DutyMode, type DutyUnit } from '@/modules/wms/calc/pricing';
 import { logger } from '@/modules/platform/logger';
+import { checkLgota, saveLgota, setLgotaActive, type LgotaInput } from '@/modules/wms/calc/lgota';
+import { applyLgota } from '@/modules/wms/calc/lgota-apply';
 import {
   CalcError,
   finishCalcRequest,
@@ -570,6 +573,29 @@ export async function setRatesAction(
  */
 export async function pullRatesAction(id: string, groupId: string): Promise<CalcFormState> {
   return run('ved.docs', (ctx) => pullRatesFromDictionary(groupId, ctx), ws(id));
+}
+
+/** «Qo'llash» — one act's lowered duty onto one block (0173). */
+export async function applyLgotaAction(id: string, groupId: string, lgotaId: string): Promise<CalcFormState> {
+  if (!isUuidShaped(groupId) || !isUuidShaped(lgotaId)) return { error: 'lgota_gone' };
+  return run('ved.docs', (ctx) => applyLgota(groupId, lgotaId, ctx), ws(id));
+}
+
+const DICT = '/hisoblash/lugatlar';
+
+export async function saveLgotaAction(id: string | null, input: LgotaInput): Promise<CalcFormState> {
+  if (id !== null && !isUuidShaped(id)) return { error: 'lgota_gone' };
+  return run('ved.docs', (ctx) => saveLgota(id, input, ctx), DICT);
+}
+
+export async function checkLgotaAction(id: string): Promise<CalcFormState> {
+  if (!isUuidShaped(id)) return { error: 'lgota_gone' };
+  return run('ved.docs', (ctx) => checkLgota(id, ctx), DICT);
+}
+
+export async function setLgotaActiveAction(id: string, active: boolean): Promise<CalcFormState> {
+  if (!isUuidShaped(id)) return { error: 'lgota_gone' };
+  return run('ved.docs', (ctx) => setLgotaActive(id, active, ctx), DICT);
 }
 
 export async function pullBazasAction(

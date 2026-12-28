@@ -12407,3 +12407,17 @@ column header, a cell of its own) is scaled. The word is cleared with the move, 
 stay ASKED: nothing on the paper says how many kilos or square metres one of them is.
 2108. **The quarterly declarations read the same list** (`readUnit`): a price per «тыс шт» is divided by 1000. Such lines were
 skipped, so their codes had no baza. Only a file uploaded after this is read the new way.
+
+## Lgotalar: a lower duty by TNVED code (2026-12-28, `docs/LGOTALAR.md`)
+
+2109. **A lgota is SHOWN, never taken.** Half of these acts have a condition the system cannot judge (a named importer, an expert
+conclusion, a purpose), so the duty moves on a person's press only, through `setGroupRates`, which clears the ✅ like any rate edit.
+2110. **It is its own table and not a lower row in `calc_rates`.** The book is the ordinary law and must still answer the day the act
+ends; an act has an end, exceptions and a condition the book has no place for. A code may stand under several acts at once.
+2111. **Zero is `dutyFree`, a lower percentage is `dutyPct` with `advalor`.** `dutyFree` also kills the additional duty; leaving the
+mode would keep «at least $3 a piece» under a 5 % lgota.
+2112. **The published lists enter unchecked and a deploy never rewrites one** (`seed_key`, ON CONFLICT DO NOTHING). They were read from
+web pages, and the VED's correction must outlive the next deploy.
+2113. **A block typed as a heading is not covered by a subheading's row**: «7605» is not proven to be 7605 11.
+2114. **`applyLgota` lives apart from `lgota.ts`**: the workspace reads the dictionary and the press writes through the workspace, and
+one file for both is an import circle.
