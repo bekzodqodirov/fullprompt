@@ -332,6 +332,13 @@ describe('one row', () => {
     expect(dotted.ok && dotted.row.tnvedCode).toBe('8482109008');
   });
 
+  it('a price per thousand pieces or per tonne is stored per ONE of ours', () => {
+    const thousand = parseRow(row({ unit: 'тыс.шт', pricePerUnit: '12', weightPerUnit: '3,5' }), header);
+    expect(thousand.ok && thousand.row).toMatchObject({ unit: 'dona', pricePerUnitUsd: 0.012, weightPerUnitKg: 0.0035 });
+    const tonne = parseRow(row({ unit: 'т', pricePerUnit: '800', weightPerUnit: '1000' }), header);
+    expect(tonne.ok && tonne.row).toMatchObject({ unit: 'kg', pricePerUnitUsd: 0.8, weightPerUnitKg: 1 });
+  });
+
   it('a zero price is refused and not stored as a baza of nothing', () => {
     // The column's own CHECK would refuse it; refusing here keeps one bad
     // row from taking a whole thousand-row chunk down with it.

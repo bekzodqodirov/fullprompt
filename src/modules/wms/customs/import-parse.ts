@@ -13,7 +13,7 @@
  * is the kernel's code reader (2026-10-09), pure itself — one reading of a
  * TNVED cell for every door, the quarterly file included (#513).
  */
-import { normalizeTnved } from '../calc/units';
+import { normalizeTnved, scaledUnitOf } from '../calc/units';
 
 /**
  * The six units this system can price. The file's own words map onto them.
@@ -40,35 +40,59 @@ const UNIT_WORDS: Record<string, ImportUnit> = {
   кг: 'kg',
   kg: 'kg',
   килограмм: 'kg',
+  килограммов: 'kg',
   шт: 'dona',
   штук: 'dona',
+  штука: 'dona',
   дона: 'dona',
   pcs: 'dona',
   м2: 'm2',
   'м²': 'm2',
   m2: 'm2',
   'кв м': 'm2',
+  'м кв': 'm2',
+  'кв метр': 'm2',
   // «куб.м» normalises to «куб м» (dots and spaces fold to one space).
   м3: 'm3',
   'м³': 'm3',
   m3: 'm3',
   'm³': 'm3',
   'куб м': 'm3',
+  'м куб': 'm3',
+  'куб метр': 'm3',
   кубометр: 'm3',
   пар: 'juft',
   пара: 'juft',
+  пары: 'juft',
   juft: 'juft',
   л: 'litr',
   литр: 'litr',
+  литра: 'litr',
+  литров: 'litr',
   l: 'litr',
 };
 
-export function mapUnit(raw: unknown): ImportUnit | null {
-  const word = String(raw ?? '')
+const unitWord = (raw: unknown): string =>
+  String(raw ?? '')
     .toLowerCase()
     .replace(/[.\s]+/g, ' ')
     .trim();
-  return UNIT_WORDS[word] ?? null;
+
+export function mapUnit(raw: unknown): ImportUnit | null {
+  return UNIT_WORDS[unitWord(raw)] ?? null;
+}
+
+/**
+ * The unit, plus how many of OURS one of the file's holds: «тыс шт» is 1000
+ * pieces, «т» 1000 kg. Those lines used to be skipped, so a code declared
+ * only that way had no baza at all. The line's price and weight are per ITS
+ * unit and are divided by this before anything is stored.
+ */
+export function readUnit(raw: unknown): { unit: ImportUnit; per: number } | null {
+  const unit = mapUnit(raw);
+  if (unit) return { unit, per: 1 };
+  const scaled = scaledUnitOf(unitWord(raw));
+  return scaled ? { unit: scaled.unit, per: scaled.factor } : null;
 }
 
 /** The columns the import needs; everything else in the file is ignored. */
@@ -304,19 +328,21 @@ export function parseRow(
   const name = String(at('name') ?? '').trim();
   if (!name) return { ok: false, reason: 'no_name' };
 
-  const unit = mapUnit(at('unit'));
-  if (!unit) return { ok: false, reason: 'unknown_unit' };
+  const read = readUnit(at('unit'));
+  if (!read) return { ok: false, reason: 'unknown_unit' };
+  const { unit, per } = read;
+  const perOurs = (value: number | null): number | null => (value === null ? null : value / per);
 
   // Every figure is fitted to its own column BEFORE it is judged — the
   // precisions are numeric(14,4), numeric(12,4), numeric(14,3), numeric(14,2)
   // in 0094, and a guard applied to the unrounded number is a guard about a
   // value that never reaches the table.
-  const price = fitNumeric(parseNumber(at('pricePerUnit')), 14, 4);
+  const price = fitNumeric(perOurs(parseNumber(at('pricePerUnit'))), 14, 4);
   // A zero or negative price is not a baza; the column's own CHECK would
   // refuse it, and one bad row must not take the whole chunk down.
   if (price === null || !(price > 0)) return { ok: false, reason: 'bad_price' };
 
-  const weight = fitNumeric(parseNumber(at('weightPerUnit')), 12, 4);
+  const weight = fitNumeric(perOurs(parseNumber(at('weightPerUnit'))), 12, 4);
 
   return {
     ok: true,

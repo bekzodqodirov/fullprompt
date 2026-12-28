@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 2026-12-28 — Bojxona kalkulyatori: tonna, gramm va ming dona
+
+So'rovingiz: «tamojenniy kalkulyator … kg shtukdan boshqa birliklarda hatolar».
+
+Migratsiya yo'q. Deploydan keyin `/api/version` bugungi vaqtni ko'rsatsin.
+
+- **Tonna, gramm, ming dona.** Fayl yoki so'rovda «т», «г», «тыс. шт» yozilgan bo'lsa, tizim o'zi kg yoki donaga aylantiradi.
+  Avval bu raqam hisobdan tushib qolardi.
+- **Excel sarlavhasi.** «Вес, т» yoki «Кол-во, тыс. шт» deb yozilgan ustunda 5 endi 5000 deb o'qiladi. Avval 5 kg yoki 5 dona edi.
+- **Bojxona bazasi (choraklik fayl).** «тыс шт», «т», «пары», «литров», «кв. метр» qatorlari endi o'qiladi, avval tashlab
+  ketilardi. **Buning uchun choraklik faylni qayta yuklash kerak.**
+- **Metr, rulon, upakovka** avvalgidek so'raladi: ulardan kg yoki m² chiqarib bo'lmaydi.
+
 ## 2026-12-26 — Bitta mijoz invoysiga bir nechta prixod
 
 So'rovingiz: «1 prixodga 1 invoice ulanadi … qolganlari link bilan ulanadi … mashinani jonatish deganda umumiy nechta qaysi

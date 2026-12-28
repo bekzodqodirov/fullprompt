@@ -1466,6 +1466,8 @@ export function aiGoodsLine(g: z.infer<typeof goodSchema>): CalcGoodsFact {
         measureQty: null,
       });
       if (routed.moved) {
+        // «50 тыс. шт» is a count — the only move that ends in the pieces.
+        quantity = quantity ?? routed.patch.quantity;
         weightKg = routed.patch.weightKg;
         volumeM3 = routed.patch.volumeM3;
         measureUnit = routed.patch.measureUnit;
