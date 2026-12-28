@@ -253,7 +253,7 @@
   {"code": "6403993100", "pct": 0, "goods": "ichki tag charmi 24 sm dan kichik poyabzal"},
   {"code": "6403999100", "pct": 0, "goods": "ichki tag charmi 24 sm dan kichik poyabzal"}
  ]},
- {"key": "vm352", "act": "VMQ-352, 04.06.2021 (20.07.2026 tahriri)", "url": "https://lex.uz/docs/5445273", "from": "2021-06-04", "to": null, "vatFree": true, "condition": "Faqat yangi uskuna: ishlab chiqarilganiga 3 yildan oshmagan, zavodning texnik pasporti yoki hujjati bilan. Ehtiyot qism faqat shu uskuna bilan bitta shartnomada kelsa", "rows": [
+ {"key": "vm352", "act": "VMQ-352, 04.06.2021 (20.07.2026 tahriri)", "url": "https://lex.uz/docs/5445273", "from": "2021-06-04", "to": "2028-12-31", "vatFree": true, "condition": "Faqat yangi uskuna: ishlab chiqarilganiga 3 yildan oshmagan, zavodning texnik pasporti yoki hujjati bilan. Ehtiyot qism faqat shu uskuna bilan bitta shartnomada kelsa", "rows": [
   {"code": "8401100000", "pct": 0, "goods": "Yadro reaktorlari"},
   {"code": "8401200000", "pct": 0, "goods": "Izotoplarni ajratish uskunalari va qurilmalari"},
   {"code": "8401300000", "pct": 0, "goods": "Issiqlik ajratuvchi elementlar (IAE), nurlantirilmagan"},

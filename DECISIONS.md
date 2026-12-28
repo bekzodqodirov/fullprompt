@@ -12421,6 +12421,7 @@ web pages, and the VED's correction must outlive the next deploy.
 2113. **A block typed as a heading is not covered by a subheading's row**: «7605» is not proven to be 7605 11.
 2114. **`applyLgota` lives apart from `lgota.ts`**: the workspace reads the dictionary and the press writes through the workspace, and
 one file for both is an import circle.
-2115. **Decree 352 is a list like the others, with two facts of its own**: `vatFree` and `to: null` sit on the LIST in
-   `lgota-lists.json`, because the act states them once for all 719 codes. Its Cyrillic goods words are kept (in Latin script),
+2115. **Decree 352 is a list like the others, with a fact of its own**: `vatFree` sits on the LIST in
+   `lgota-lists.json`, because the act states it once for all 719 codes. It has no end date, so it ends on 2028-12-31, when a later
+   decree ends every open-ended customs exemption. Its Cyrillic goods words are kept (in Latin script),
    since several rows free one good of a code and not the whole code.

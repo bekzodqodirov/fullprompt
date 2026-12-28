@@ -117,7 +117,7 @@ describe('the published lists', () => {
         expect(x.startsWith(r.codePrefix) && x.length > r.codePrefix.length, r.seedKey).toBe(true);
       }
       expect(r.actUrl).toMatch(/^https:\/\//);
-      if (r.validTo !== null) expect(r.validFrom < r.validTo, r.seedKey).toBe(true);
+      expect(r.validFrom < r.validTo).toBe(true);
     }
   });
   it('every code exists in the customs tariff itself', () => {
@@ -128,11 +128,11 @@ describe('the published lists', () => {
     );
     expect(lost.map((r) => r.seedKey)).toEqual([]);
   });
-  it('decree 352 frees the VAT too, has no end and says its condition — and only that list does', () => {
-    const free = rows.filter((r) => r.vatFree || r.validTo === null);
+  it('decree 352 frees the VAT too, ends with the open-ended lgotas and says its condition — and only that list does', () => {
+    const free = rows.filter((r) => r.vatFree);
     expect(free.length).toBe(719);
     for (const r of free) {
-      expect(r).toMatchObject({ vatFree: true, validTo: null, dutyPct: '0.000' });
+      expect(r).toMatchObject({ vatFree: true, validTo: '2028-12-31', dutyPct: '0.000' });
       expect(r.seedKey.startsWith('vm352:')).toBe(true);
       expect(r.condition).toContain('3 yildan oshmagan');
       expect(r.goods?.length).toBeGreaterThan(0);

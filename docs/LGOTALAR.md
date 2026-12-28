@@ -27,9 +27,10 @@ Every row was compared with the table of its source on 2026-12-28 (codes, rates,
 | `pp251` | PP-251 of 07.07.2026, trucks and semi-trailers | 5 | 31.12.2027 |
 | `up145` | [UP-145](https://lex.uz/ru/docs/6041645), annex 1, food | 28 | **31.12.2026** |
 | `up41` | [UP-41](https://lex.uz/ru/docs/6412580), food | 43 | **31.12.2026** |
-| `vm352` | [Decree 352](https://lex.uz/docs/5445273) of 04.06.2021, annex 1, as amended 20.07.2026: equipment, free of duty AND VAT | 719 | none |
+| `vm352` | [Decree 352](https://lex.uz/docs/5445273) of 04.06.2021, annex 1, as amended 20.07.2026: equipment, free of duty AND VAT | 719 | 31.12.2028 |
 
-`vm352`: new equipment only, made no more than 3 years before clearance, proven by the maker's papers; spare parts only under the same
+`vm352`: the act has no end of its own, but a decree of September 2026 ends every open-ended customs exemption on 01.01.2029
+([spot.uz](https://www.spot.uz/ru/2026/09/02/customs-preference/)). New equipment only, made no more than 3 years before clearance, proven by the maker's papers; spare parts only under the same
 contract with it. The goods words are the act's own, put into Latin script and cut at 160 characters. Three cells of the act hold
 several codes glued together and are split; the textile air conditioners (row 79-2) ended on 01.01.2026 and are left out,
 and so is 8803, a heading the 2022 tariff no longer has. Older
@@ -43,5 +44,7 @@ A new act is a new list in `lgota-lists.json` with its own key, or a row typed o
 - UP-145, clause 1: until 01.01.2027 the doubled duty for countries without most-favoured treatment is not charged on its goods.
 - UP-269: by the purpose of the goods, it names no codes.
 - UP-4 of 12.01.2026 (named importers), the furniture act (lex.uz/docs/6379733), PP-193, PP-252: not read.
-- The extension of `up145` and `up41` to 01.01.2028 was only a draft on 25.12.2026.
+- The extension of the zero food duties to 01.01.2028 was only a draft on 25.12.2026 ([spot.uz](https://www.spot.uz/ru/2026/12/25/january-27)). It
+  leaves out nine groups: condensed milk and cream, yoghurt, cheese and curd, apples, pears and quince, sugar confectionery, chocolate,
+  pasta, mineral and sparkling water, soft drinks.
 - A bill of 22.12.2026 would charge 1 % of the customs value to those freed of duty by presidential acts. Not in force when written.
