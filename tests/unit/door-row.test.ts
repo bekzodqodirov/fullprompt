@@ -133,6 +133,11 @@ describe('the AI’s reading knows units (P1.5)', () => {
     expect(g({ unit: 'juft', measure_qty: 40 })).toMatchObject({ measureUnit: 'juft', measureQty: 40 });
   });
 
+  it('thousands of pieces the model read are pieces, tonnes are kilos', () => {
+    expect(g({ unit: 'тыс. шт', measure_qty: 50 }).quantity).toBe(50000);
+    expect(g({ unit: 'т', measure_qty: 5 })).toMatchObject({ quantity: null, weightKg: 5000 });
+  });
+
   it('a carton count the model read is noted, never pieces', () => {
     const line = g({ quantity: 600, unit: 'karobka', measure_qty: 20 });
     expect(line.quantity).toBe(600);

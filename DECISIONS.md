@@ -12394,3 +12394,16 @@ back; changed cargo is asked again. «No» is recorded, not refused: only the ta
 Chinese warehouses nothing is asked: the papers are handed over at the border.
 2105. **The answers are the departure's audit row**, read by the «Lenta» like every other line; symbols and codes only, because
 four languages read them.
+
+## Customs calculator: units that are a multiple of ours (2026-12-28)
+
+2106. **A tonne, a gram and a thousand pieces are converted, not «unknown».** The engine was right; the figure was lost before it.
+«Ед. изм.: т» or «тыс. шт» left the row's priced columns with a note only, «Vint 50 тыс. шт 300 кг» lost its 50 000 in silence, and
+a sheet headed «Вес, т» priced 5 tonnes as 5 kg. `scaledUnitOf` (`calc/units.ts`) is the one list, and it is deliberately NOT in
+`WORDS`: the free-text readers ask `unitOf`, and «Kran 5 t» is the crane's name. Only a unit in a field of its own (a unit column, a
+column header, a cell of its own) is scaled. The word is cleared with the move, or the next save would multiply again.
+2107. **A header names the scale of its whole column** (`headerScale`, `goods-import.ts`), except a cell that carries its own letters
+(«7 кг» under «Вес, т»), Latin «GR» (gross as often as grams) and a word after a bare number («на 2026 г»). Metres, rolls and packages
+stay ASKED: nothing on the paper says how many kilos or square metres one of them is.
+2108. **The quarterly declarations read the same list** (`readUnit`): a price per «тыс шт» is divided by 1000. Such lines were
+skipped, so their codes had no baza. Only a file uploaded after this is read the new way.

@@ -1,6 +1,6 @@
 import { clipUnits } from '../../platform/text/clip';
 import { readNumberCell } from '../calc/number-cell';
-import { normalizeTnved, unitOf } from '../calc/units';
+import { normalizeTnved, scaledUnitOf, unitOf } from '../calc/units';
 
 /**
  * The client's "50 goods" spreadsheet (DEALS.md answer 6): parse whatever
@@ -968,6 +968,33 @@ function headerUnitWord(text: string): string | null {
   return last && unitOf(last) !== null ? last : null;
 }
 
+/**
+ * The MULTIPLE of our unit a header names — «Вес, т», «Кол-во, тыс. шт»,
+ * «Weight (g)»'s Russian «г». The rows under it hold bare numbers, so nothing
+ * else on the sheet says that 5 is 5000. Latin «gr» is left out: over a weight
+ * it is as often GROSS as grams. «на 2026 г» is a year, not grams.
+ */
+function headerScale(text: string): { word: string; unit: 'kg' | 'dona'; factor: number } | null {
+  const words = text.toLowerCase().split(/[^\p{L}\d]+/u).filter(Boolean);
+  while (words.length > 1 && UNIT_TAIL.has(words.at(-1)!)) words.pop();
+  if (words.length < 2 || words.at(-1) === 'gr') return null;
+  const pair = words.slice(-2).join(' ');
+  const word = scaledUnitOf(pair) ? pair : words.at(-1)!;
+  if (word !== pair && /^\d+$/.test(words.at(-2)!)) return null;
+  const scaled = scaledUnitOf(word);
+  return scaled && { word, ...scaled };
+}
+
+/** How many kilograms one of a weight column's figures is: 1000 under «Вес, т». */
+const headerKg = (text: string): number => {
+  const scale = headerScale(text);
+  return scale?.unit === 'kg' ? scale.factor : 1;
+};
+
+/** A weight cell in kilograms. «5 кг» under «Вес, т» names its own unit and is left alone. */
+const inKg = (value: number | null, cell: Cell, factor: number): number | null =>
+  value === null || factor === 1 || (typeof cell === 'string' && /\p{L}/u.test(cell)) ? value : Number((value * factor).toFixed(6));
+
 interface Detected {
   headerRow: number;
   /** The first data row: past a second header row directly under the header (§5.12). */
@@ -1589,7 +1616,8 @@ function mapColumns(rows: Cell[][], r: number, header: Cell[], skip: ReadonlySet
     taken.add(chosen.i);
   } else if (chosen) {
     quantity = chosen.i;
-    quantityUnit = chosen.unit === 'dona' || chosen.unit === null ? null : chosen.word;
+    quantityUnit =
+      headerScale(chosen.text)?.word ?? (chosen.unit === 'dona' || chosen.unit === null ? null : chosen.word);
     taken.add(chosen.i);
     // …and a count passed over that names a package in a Latin or Cyrillic
     // word is the packing list's carton column, said as one («ctn»).
@@ -1650,10 +1678,11 @@ function mapColumns(rows: Cell[][], r: number, header: Cell[], skip: ReadonlySet
     const known = kgOf.get(i);
     if (known !== undefined) return known;
     let sum = 0;
+    const factor = headerKg(cellText(header[i]!));
     for (let d = r + 1; d < rows.length; d++) {
       const cell = rows[d]![i] ?? null;
       if (covered?.has(d, i) || (typeof cell === 'string' && cell.length > 64)) continue;
-      const value = parseMeasure(cell, 'kg');
+      const value = inKg(parseMeasure(cell, 'kg'), cell, factor);
       if (value !== null && value > 0) sum += value;
     }
     kgOf.set(i, sum);
@@ -2296,6 +2325,10 @@ export function parseGoods(rows: Cell[][], covered: Covered | null = null, hints
     const headerName = cellText(rows[headerRow]![columns.name] ?? null).toLowerCase();
     const figureCols = [columns.quantity, columns.weight, columns.gross, columns.volume, columns.amount];
     const comma = commaReadings(rows, dataFrom, figureCols, covered, hints.comma ?? null);
+    const kgIn = (col: number | null): number => (col === null ? 1 : headerKg(cellText(rows[headerRow]![col] ?? null)));
+    const weightFactor = kgIn(columns.weight);
+    const grossFactor = kgIn(columns.gross);
+    const countScale = columns.quantity === null ? null : headerScale(cellText(rows[headerRow]![columns.quantity] ?? null));
     const commaOf = (col: number | null): ColumnComma | null => (col === null ? null : (comma.get(col) ?? null));
     // A row STATES something when a mapped figure column has a figure (or a
     // merge's covered figure stands there), or a TNVED code, or a unit
@@ -2378,13 +2411,13 @@ export function parseGoods(rows: Cell[][], covered: Covered | null = null, hints
         // A piece column takes «300 PCS»; a column whose header names
         // another unit («Кол-во, м2») keeps the plain number, as before.
         ['soni', qtyCell, readFigure(qtyCell, columns.quantityUnit ? null : 'dona', commaOf(columns.quantity), pieces)],
-        ['vazn', weightCell, readFigure(weightCell, 'kg', commaOf(columns.weight))],
+        ['vazn', weightCell, inKg(readFigure(weightCell, 'kg', commaOf(columns.weight)), weightCell, weightFactor)],
         ['hajm', volumeCell, readFigure(volumeCell, 'm3', commaOf(columns.volume))],
         ['summa', amountCell, readFigure(amountCell, null, commaOf(columns.amount))],
       ];
       const [quantity, weightKg, rowVolume, amount] = figures.map(([, , value]) => value) as [number | null, number | null, number | null, number | null];
       const grossCell = once(columns.gross);
-      const grossValue = columns.gross === columns.weight ? weightKg : readFigure(grossCell, 'kg', commaOf(columns.gross));
+      const grossValue = columns.gross === columns.weight ? weightKg : inKg(readFigure(grossCell, 'kg', commaOf(columns.gross)), grossCell, grossFactor);
       const values: Record<Kind, number | null> = { quantity, weightKg, volumeM3: rowVolume, amount, gross: columns.gross === columns.weight ? null : grossValue };
       const cells: Record<Kind, Cell> = { quantity: qtyCell, weightKg: weightCell, volumeM3: volumeCell, amount: amountCell, gross: grossCell };
       const description = cellText(at(columns.name));
@@ -2425,7 +2458,8 @@ export function parseGoods(rows: Cell[][], covered: Covered | null = null, hints
         {
           description,
           quantity,
-          unit: (unitText || columns.quantityUnit || '').slice(0, 20) || null,
+          // «шт» in the row under «Кол-во, тыс. шт» does not undo the thousand.
+          unit: ((countScale && countScale.unit === unitOf(unitText) ? countScale.word : unitText) || columns.quantityUnit || '').slice(0, 20) || null,
           weightKg,
           volumeM3: rowVolume,
           amount,

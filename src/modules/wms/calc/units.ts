@@ -73,6 +73,42 @@ export function unitOf(word: string | null | undefined): SellerUnit | null {
 }
 
 /**
+ * Units that are a MULTIPLE of one of ours — an invoice's «Ед. изм.» column
+ * says «т», «тыс. шт» or «г» as readily as «кг» and «шт» (the owner,
+ * 2026-12-28: units other than kg and pieces come out wrong). Unread, «120 т»
+ * left the row without a weight and the VED retyped it.
+ *
+ * Deliberately NOT in `WORDS`: that list is what the free-text readers ask
+ * (`unitOf`), and there «Кран 5 т» and «Domkrat 3 tonna» name the goods, not
+ * an amount. Only a figure whose unit stands in a field of its own reaches
+ * `routeAmount` with one of these.
+ */
+const SCALED: Record<string, { unit: 'kg' | 'dona'; factor: number }> = Object.fromEntries([
+  ...['т', 'тн', 'тонна', 'тонны', 'тонн', 'tonna', 'ton', 'tons', 'tonne', 'tonnes', 'mt', '吨'].map(
+    (w) => [w, { unit: 'kg' as const, factor: 1000 }],
+  ),
+  ...['г', 'гр', 'грамм', 'граммов', 'gr', 'gramm', 'gram', 'grams'].map(
+    (w) => [w, { unit: 'kg' as const, factor: 0.001 }],
+  ),
+  ...[
+    'тысшт', 'тысштук', 'тысячштук', 'тысячашт', 'тысячаштук', '1000шт', '1000штук', '1000dona', '1000дона', '1000ta',
+    'mingdona', 'mingta', 'мингдона', 'мингта', '1000pcs', '千个', '千只',
+  ].map((w) => [w, { unit: 'dona' as const, factor: 1000 }]),
+]);
+
+/** The most a row's own column holds (`ROW_CAP` at the door). */
+const SCALED_CAP = 1e9;
+
+/** «т» → kilograms × 1000; null for a word that is no multiple of ours. */
+export function scaledUnitOf(
+  word: string | null | undefined,
+): { unit: 'kg' | 'dona'; factor: number } | null {
+  if (!word) return null;
+  const key = normalizeWord(word);
+  return Object.hasOwn(SCALED, key) ? SCALED[key]! : null;
+}
+
+/**
  * Where a stated amount belongs. `cartons` and `unknownUnit` are not columns:
  * a carton count is a fact about the packing, not the goods (the line must
  * still say how many pieces), and an unknown word keeps its number out of
@@ -105,8 +141,15 @@ export function routeAmount(value: number, unitWord: string | null | undefined):
       return { measureUnit: unit, measureQty: value };
     case 'karobka':
       return { cartons: value };
-    case null:
+    case null: {
+      const scaled = scaledUnitOf(word);
+      if (scaled) {
+        // 0.001 is not a round binary fraction: «120 г» is 0.12, not 0.12000000000000001.
+        const amount = Number((value * scaled.factor).toFixed(6));
+        if (amount < SCALED_CAP) return scaled.unit === 'kg' ? { weightKg: amount } : { quantity: amount };
+      }
       return { unknownUnit: word.slice(0, 20), value };
+    }
   }
 }
 
@@ -428,6 +471,8 @@ function isCodeCell(cell: string): string | null {
 
 const hasLetters = (s: string) => /\p{L}/u.test(s);
 
+const THOUSAND = /^(?:тыс|тысяч|тысячи|тысяча|ming|минг)\.?$/iu;
+
 export function parseGoodsLine(raw: string): GoodsLine {
   const line: GoodsLine = {
     name: '',
@@ -475,10 +520,15 @@ export function parseGoodsLine(raw: string): GoodsLine {
   // A column holding ONLY a unit word belongs to the number in the column
   // before it — «Kafel plitka, 120, m2», «Krossovka\t40\tпар»: the old
   // «name, quantity, unit» shape every door has accepted.
+  // «Ruda, 5, т» too: in a column of its own «т» is the amount's unit, where
+  // inside a name it is the crane's.
+  const scaledCells = new Set<string>();
   for (let i = kept.length - 1; i > 0; i -= 1) {
     const cell = kept[i]!;
-    if (!/^\s*\d/.test(cell) && unitOf(cell) !== null && /\d\s*$/.test(kept[i - 1]!)) {
+    const scaled = scaledUnitOf(cell) !== null;
+    if (!/^\s*\d/.test(cell) && (scaled || unitOf(cell) !== null) && /\d\s*$/.test(kept[i - 1]!)) {
       kept[i - 1] = `${kept[i - 1]} ${cell}`;
+      if (scaled) scaledCells.add(kept[i - 1]!);
       kept.splice(i, 1);
     }
   }
@@ -526,6 +576,25 @@ export function parseGoodsLine(raw: string): GoodsLine {
           end += next[0].length;
         }
       }
+      // «50 тыс. шт», «50 ming dona» — a thousand is part of the NUMBER, and
+      // only beside a piece word. Read as a stranger's word it left the figure
+      // in the name, in silence, whenever the line also stated its kilos.
+      let times = 1;
+      if (word && THOUSAND.test(word)) {
+        const next = COUNTER_THEN_UNIT.exec(cellText.slice(end));
+        if (next && unitOf(next[1]!) === 'dona') {
+          times = 1000;
+          word = next[1]!;
+          end += next[0].length;
+        }
+      }
+      if (word && scaledCells.has(cellText) && end === cellText.length) {
+        const scaled = scaledUnitOf(word);
+        if (scaled) {
+          times = scaled.factor;
+          word = scaled.unit;
+        }
+      }
       const unit = word ? unitOf(word) : null;
       // «iPhone 15 Pro», «Stul 2 xil» — a number followed by a word that is
       // not a unit belongs to the NAME. Remember it: on a line that states
@@ -555,7 +624,7 @@ export function parseGoodsLine(raw: string): GoodsLine {
         continue;
       }
       taken.add(key);
-      const routed = routeAmount(amount.value, word);
+      const routed = routeAmount(Number((amount.value * times).toFixed(6)), word);
       if ('quantity' in routed) line.quantity = routed.quantity;
       else if ('weightKg' in routed) line.weightKg = routed.weightKg;
       else if ('volumeM3' in routed) line.volumeM3 = routed.volumeM3;
@@ -655,7 +724,7 @@ export type RowUnitResult =
       moved: true;
       patch: RowUnitPatch;
       /** Where the number went — `cartons`/`unknown` went nowhere. */
-      to: 'kg' | 'm3' | MeasureUnit | 'cartons' | 'unknown';
+      to: 'dona' | 'kg' | 'm3' | MeasureUnit | 'cartons' | 'unknown';
       /** «sotuvchi: 120 m2» — appended to the row's note by the caller. */
       note: string;
       /** The target held a DIFFERENT figure already; both are in the note. */
@@ -665,7 +734,10 @@ export type RowUnitResult =
 export function normalizeRowUnit(row: RowUnitInput): RowUnitResult {
   if (row.quantity === null || !row.unit || !row.unit.trim()) return { moved: false };
   const routed = routeAmount(row.quantity, row.unit);
-  if ('quantity' in routed) return { moved: false };
+  // Same column, same number: nothing moves. «50 тыс. шт» stays in the piece
+  // column as 50 000 — `unit` is cleared below like every move, or the next
+  // save would multiply it again.
+  if ('quantity' in routed && routed.quantity === row.quantity) return { moved: false };
   const said = `sotuvchi: ${fmt(row.quantity)} ${row.unit.trim()}`;
   const base: RowUnitPatch = {
     quantity: null,
@@ -675,6 +747,9 @@ export function normalizeRowUnit(row: RowUnitInput): RowUnitResult {
     measureUnit: row.measureUnit,
     measureQty: row.measureQty,
   };
+  if ('quantity' in routed) {
+    return { moved: true, patch: { ...base, quantity: routed.quantity }, to: 'dona', note: said, conflict: false };
+  }
   if ('weightKg' in routed) {
     const conflict = row.weightKg !== null && row.weightKg !== routed.weightKg;
     if (row.weightKg === null) base.weightKg = routed.weightKg;
@@ -726,7 +801,7 @@ const fmt = (n: number) => String(Number(n.toFixed(4)));
 const MEASURE_UNIT_SET: ReadonlySet<string> = new Set<MeasureUnit>(['juft', 'litr', 'm2', 'sm3']);
 
 export type PendingUnit =
-  | { kind: 'move'; to: 'kg' | 'm3' | MeasureUnit; word: string; quantity: number; result: Extract<RowUnitResult, { moved: true }> }
+  | { kind: 'move'; to: 'dona' | 'kg' | 'm3' | MeasureUnit; word: string; quantity: number; result: Extract<RowUnitResult, { moved: true }> }
   | { kind: 'ask'; word: string; quantity: number; result: Extract<RowUnitResult, { moved: true }> };
 
 export function pendingUnitOf(
