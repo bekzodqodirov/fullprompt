@@ -2,12 +2,18 @@ import ratesJson from './pp3818-rates.json';
 
 /**
  * PP-3818's import duty table, parsed from the owner's own lex.uz export
- * («shuni baza qilib ol stavkalarni») — 1,489 rows in the law's four shapes:
- * advalor (BQ × %), MAX («20 %, lekin 3 AQSH dollaridan kam emas», 198 rows)
- * and the vehicle SUM rows (BQ × % + Miqdor × T, 41 rows). A `code` is a
+ * («shuni baza qilib ol stavkalarni») — 1,853 rows in the law's shapes:
+ * advalor (BQ × %), MAX («20 %, lekin 3 AQSH dollaridan kam emas», 289 rows)
+ * and the vehicle SUM rows (BQ × % + Miqdor × T, 120 rows). A `code` is a
  * PREFIX at the law's own grain — 4, 6, 8, 9 or 10 digits — and the lookup
  * takes the LONGEST prefix that matches the typed 10-digit code, so
  * 6403120000's own 5 % beats heading 6403's «20 %, min $3/juft».
+ *
+ * ONE CELL OF THE DECREE MAY NAME SEVERAL CODES («8517110000, 8517130000 …»)
+ * and every one of them is a row here. The first parse kept only the last code
+ * of such a cell, so 364 codes fell through to a shorter heading and were priced
+ * at that heading's rate, or at none (2515 11, 2515 20) — found 2026-12-28 by
+ * comparing the file with the decree code by code.
  *
  * This file is consumed by scripts/seed.ts and the fence test ONLY. The
  * running app reads `calc_rates` — the seed is where the law enters, the
@@ -51,7 +57,7 @@ export function pp3818Records(): Pp3818Record[] {
  */
 export function pp3818Rows() {
   return pp3818Records().map((r) => {
-    // 21 sm³ vehicle rows carry a CONDITION the lex.uz parse truncated
+    // 56 sm³ vehicle rows carry a CONDITION the lex.uz parse truncated
     // («…за куб. см. для» — the +$/cm³ applies only to a class the stored
     // row no longer names). The note is what the screen surfaces as a warn
     // chip and the confirm records (`rate_noted`): a computed figure whose

@@ -139,7 +139,7 @@ test('type the code, save, baza, confirm — then seal (VED 2.0 table)', async (
   await page.getByTestId('calc-save-table').click();
 
   // 100 × $20 = $2 000; duty 10 % = $200; VAT 12 % of $2 200 = $264. The
-  // GROUP cell stays $464 — the VMQ-55 declaration fee (1 BHM ≈ $32.96 at
+  // GROUP cell stays $464 — the VMQ-55 declaration fee (1 BHM ≈ $35.20 at
   // the demo book's 12 500 UZS/USD) is per REQUEST and lands in the total.
   await expect(page.getByTestId('calc-group-customs')).toContainText('464', { timeout: 15_000 });
 
@@ -147,11 +147,11 @@ test('type the code, save, baza, confirm — then seal (VED 2.0 table)', async (
   // stays shut until a person says otherwise.
   await expect(page.getByTestId('calc-do-seal')).toBeDisabled();
   await page.getByTestId('calc-confirm-all').click();
-  await expect(page.getByTestId('calc-total')).toContainText('3796.96', { timeout: 15_000 });
+  await expect(page.getByTestId('calc-total')).toContainText('3799.20', { timeout: 15_000 });
 
   await page.getByTestId('calc-do-seal').click();
   await expect(page.getByTestId('calc-sealed')).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByTestId('calc-sealed-total')).toContainText('3796.96');
+  await expect(page.getByTestId('calc-sealed-total')).toContainText('3799.20');
 });
 
 test('the sealed price is on the card, and the card cannot change it', async ({ page }) => {
@@ -164,9 +164,9 @@ test('the sealed price is on the card, and the card cannot change it', async ({ 
   // Law 2: the price landed on the lead, and the ✏️ form has no box for it.
   //
   // Matched on the digits with any separator between them — the facts rail
-  // formats money for the reader's locale, and `ru` prints «3 796,96 USD» with a
-  // narrow no-break space that a literal '3796' will never find.
-  await expect(page.getByTestId('lead-facts')).toContainText(/3\s*796/, { timeout: 15_000 });
+  // formats money for the reader's locale, and `ru` prints «3 799,20 USD» with a
+  // narrow no-break space that a literal '3799' will never find.
+  await expect(page.getByTestId('lead-facts')).toContainText(/3\s*799/, { timeout: 15_000 });
   // The ✏️ form lives in a fold, so it has to be opened before anything in
   // it can be called visible.
   await page.getByTestId('lead-edit-panel').click();

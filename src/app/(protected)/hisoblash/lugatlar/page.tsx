@@ -159,7 +159,7 @@ export default async function CalcDictionariesPage(props: {
       <Section title={t('dictRates')}>
         <div className="card !p-3" data-testid="dict-rates">
           <RatesForm />
-          {/* The whole PP-3818 book lives underneath (1,489 seeded rows) and
+          {/* The whole PP-3818 book lives underneath (1,853 seeded rows) and
               rendering it all is /stock's DOM crush — so bare, the table
               shows only the VED's own rows, and a typed code searches the
               book both ways: the heading AND its carved-out exceptions. */}

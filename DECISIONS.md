@@ -12425,3 +12425,19 @@ one file for both is an import circle.
    `lgota-lists.json`, because the act states it once for all 719 codes. It has no end date, so it ends on 2028-12-31, when a later
    decree ends every open-ended customs exemption. Its Cyrillic goods words are kept (in Latin script),
    since several rows free one good of a code and not the whole code.
+
+## The customs calculator against the law, every code (2026-12-28)
+
+2116. **A cell of the decree that names several codes is several rows.** The first parse of PP-3818 kept the last code of such a cell,
+so 364 codes were absent and `ratesForCodes` answered them from a shorter heading: a plausible wrong figure with no warning (151 too
+high, 211 too low, 2 with no rate). The 1,489 rows that were there matched the decree exactly.
+2117. **The missing rows carry the seed's own date** (`PP3818_FROM`), so the ordinary deploy seed adds them and touches nothing else.
+A row a person typed is on another date and still wins from that date.
+2118. **The oracle reads the decree's sentence, not our columns** (`tests/unit/pp3818-oracle.test.ts`): it parses `raw` itself and
+counts in whole cents, over every code, three cargoes, certificate, exemption and excise. A test built on `pct` and `mode` would
+agree with a wrong parse. What it cannot see is a code absent from the file; the seed test names the counts and hand-read rows.
+2119. **BHM is a setting, so its new value needs a migration** (0174): the seed never overwrites a stored setting. Only a row still at
+412 000 moves. The next change of the BHM is one figure on /admin/settings, not a release.
+2120. **Excise stays typed.** Its rates are in so'm per litre or kilo, change every April and depend on the good, not only on the code.
+The warning list grew (200520 crisps, 3901 granules); 200520 is a subheading, because the rest of 2005 is vegetables.
+2121. **A lgota for the footnoted jewellery codes, not a lower row**: both footnotes end, and the book must answer the day after.

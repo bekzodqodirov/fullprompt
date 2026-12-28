@@ -217,10 +217,10 @@ test('deleting a row with an unsaved draft releases the gate — never a wedge',
   await expect(page.getByTestId('calc-group-ok')).toBeVisible({ timeout: 15_000 });
 
   // And the seal takes the block's figure + the 1-BHM declaration fee
-  // ($32.96 at the demo book's 12 500): 248 + 32.96 = 280.96.
+  // ($35.20 at the demo book's 12 500): 248 + 35.20 = 283.20.
   await page.getByTestId('calc-do-seal').click();
   await expect(page.getByTestId('calc-sealed')).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByTestId('calc-sealed-total')).toContainText('280.96');
+  await expect(page.getByTestId('calc-sealed-total')).toContainText('283.20');
 });
 
 /**

@@ -1,5 +1,25 @@
 # CHANGELOG
 
+## 2026-12-28 — Bojxona kalkulyatori qonun bilan to'liq solishtirildi
+
+So'rovingiz: «ved kalkulyatori togrimi qonun doirasida hamma tnved kodda togri ishlayabtimi tekshirib chiq».
+
+**Migratsiya 0174.** Deploydan keyin bazadagi son `ls src/modules/platform/db/migrations/*.sql | wc -l` bilan teng bo'lsin,
+`/api/version` bugungi vaqtni ko'rsatsin. Kod stavkalarini deployning o'zi qo'shadi.
+
+- **364 ta kod qo'shildi.** Qonun jadvalida bitta katakda bir nechta kod yozilgan joylar bor. Tizim shulardan faqat oxirgisini
+  olgan, qolganlari umumiyroq kodning stavkasi bilan hisoblangan: 151 tasida boj ortiq, 211 tasida kam chiqqan, 2 tasida stavka
+  umuman yo'q edi. Ko'pi avtomobillar (181), elektronika, chiroq va mebel, konserva, texnika, trikotaj. Oldin kiritilgan 1 489 ta
+  kodning hammasi qonun bilan bir xil ekan.
+- **Bojxona yig'imi.** U BHM bilan o'lchanadi, BHM esa 2026-yil 1-sentabrdan 440 000 so'm. Tizimda 412 000 turgan, yig'im 6,4%
+  kam chiqqan. Siz o'zingiz boshqa son yozgan bo'lsangiz, u o'zgarmaydi.
+- **Zargarlik.** 7106 92 kodiga 0% (2027-yil 1-oktabrgacha), 7113 19 va 7114 19 kodlariga 10% (2027-yil 1-yanvargacha) lgota kiritildi.
+- **Aksiz ogohlantirishi** endi kartoshka chipsi va polietilen granulasida ham chiqadi. Aksizning o'zini VED yozadi.
+- **To'g'ri chiqqan joylar:** boj formulasi, sertifikatsiz qo'shimcha boj, 12% QQS, yig'im pog'onalari. Hisob 1 853 kodning
+  hammasida qonun matnidan alohida qayta hisoblanib, tiyinigacha solishtirildi.
+- **Ochiq turgan hisoblarda** eski stavka qoladi, tizim «lug'at o'zgardi» deb aytadi. VED stavkani qayta tortsin. Muhrlangani
+  o'zgarmaydi.
+
 ## 2026-12-28 — Bojxona kalkulyatorida lgotalar
 
 So'rovingiz: «tenved kodlarda ligota bolsa shuni korsatib berolmayabti … ozbekistoning qonunchilik bazalarida yegishimiz kerak».

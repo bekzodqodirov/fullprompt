@@ -99,7 +99,7 @@ describe('what the press writes', () => {
 
 describe('the published lists', () => {
   const rows = lgotaSeedRows();
-  it('are whole: 963 rows, every seed key once', () => {
+  it('are whole: 966 rows, every seed key once', () => {
     expect(lgotaSeedLists().map((l) => [l.key, l.rows.length])).toEqual([
       ['pp5262', 129],
       ['tmp2026', 39],
@@ -107,8 +107,10 @@ describe('the published lists', () => {
       ['up145', 28],
       ['up41', 43],
       ['vm352', 719],
+      ['pp3818lig', 1],
+      ['pp3818zar', 2],
     ]);
-    expect(new Set(rows.map((r) => r.seedKey)).size).toBe(963);
+    expect(new Set(rows.map((r) => r.seedKey)).size).toBe(966);
   });
   it('every row fits the table: digits, exceptions inside the code, a link, real dates', () => {
     for (const r of rows) {

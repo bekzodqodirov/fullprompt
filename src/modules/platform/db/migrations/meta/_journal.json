@@ -1219,6 +1219,13 @@
       "when": 1785190000152,
       "tag": "0173_calc_lgotas",
       "breakpoints": true
+    },
+    {
+      "idx": 174,
+      "version": "7",
+      "when": 1785190000153,
+      "tag": "0174_bhm_440000",
+      "breakpoints": true
     }
   ]
 }

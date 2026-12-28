@@ -517,14 +517,14 @@ export const SETTING_DEFAULTS = {
    */
   ai_daily_limit: 40,
   /**
-   * Bazaviy hisoblash miqdori, in so'm (2026: 412 000). The customs FEE is a
+   * Bazaviy hisoblash miqdori, in so'm (440 000 since 2026-09-01, UP-115; 412 000 before). The customs FEE is a
    * step scale over the declaration's value measured in BHM, and the law
    * moves this number about once a year — a setting, so the owner types the
    * new figure instead of waiting for a deploy. The engine converts the
    * so'm fee to USD through the day's FX rate and refuses with a sentence
    * when no UZS rate exists, never inventing one.
    */
-  bhm_uzs: 412000,
+  bhm_uzs: 440000,
   /**
    * Which web pages may ask «who should this visitor write to?» (round 113),
    * space-separated exact origins. The website's questionnaire runs in the

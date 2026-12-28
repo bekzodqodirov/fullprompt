@@ -13,10 +13,12 @@
  *
  * Headings, matched as prefixes of the group's code: 2202 sweetened drinks,
  * 2203-2208 beer, wine, spirits, 2402-2404 tobacco and its successors, 2710
- * fuels and oils, 8703 cars, 8711 motorcycles. A heading missing here costs a
+ * fuels and oils, 8703 cars, 8711 motorcycles; since 2026 also 200520 potato
+ * crisps (15 000 so'm/kg from 1 April) and 3901 polyethylene granules (10 %). A heading missing here costs a
  * warning, never a number — the engine charges whatever the group says.
  */
 export const EXCISE_MAY_APPLY: readonly string[] = [
+  '200520',
   '2202',
   '2203',
   '2204',
@@ -28,6 +30,7 @@ export const EXCISE_MAY_APPLY: readonly string[] = [
   '2403',
   '2404',
   '2710',
+  '3901',
   '8703',
   '8711',
 ];
