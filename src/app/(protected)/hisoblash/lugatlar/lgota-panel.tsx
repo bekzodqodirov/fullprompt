@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { tashkentDay } from '@/modules/platform/time/tashkent';
 import type { LgotaInput, LgotaListRow } from '@/modules/wms/calc/lgota';
-import { readNumberCell } from '@/modules/wms/calc/number-cell';
 import { checkLgotaAction, saveLgotaAction, setLgotaActiveAction, type CalcFormState } from '../actions';
 
 const dayLabel = (day: string) => day.split('-').reverse().join('.');
@@ -204,15 +203,17 @@ function LgotaForm({
   const [to, setTo] = useState(row?.validTo ?? '');
 
   const save = () => {
-    const cell = pct.trim() === '' ? null : readNumberCell(pct);
-    if (cell !== null && cell.state !== 'ok') {
+    // A rate keeps the dictionary's plain comma swap (his 3b, 2026-10-07);
+    // `Number('7 %')` is NaN and is refused here, in words.
+    const duty = pct.trim() === '' ? null : Number(pct.replace(',', '.'));
+    if (duty !== null && !Number.isFinite(duty)) {
       onError('bad_number');
       return;
     }
     onSave({
       codePrefix: prefix.replace(/\s/g, ''),
       exceptPrefixes: except.split(/[\s,;]+/).filter(Boolean),
-      dutyPct: cell === null ? null : cell.value,
+      dutyPct: duty,
       vatFree,
       goods,
       condition,
