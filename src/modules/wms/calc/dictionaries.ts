@@ -307,7 +307,7 @@ export async function deeperRatesFor(
 
 /**
  * The screen's list. Unfiltered it shows only PERSON-entered rows: the 0091
- * seed put all 1,489 PP-3818 rows in this table, and a page that renders
+ * seed put all 1,853 PP-3818 rows in this table, and a page that renders
  * them all is /stock's DOM crush (round 68 — ~9,000 cells, seconds of
  * freeze on a phone). A typed code searches the WHOLE book both ways —
  * `6403…` finds the carved-out exceptions under the heading AND the heading

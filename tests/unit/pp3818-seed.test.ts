@@ -17,10 +17,10 @@ describe('the parsed PP-3818 table', () => {
   const byCode = new Map(records.map((r) => [r.code, r]));
 
   it('holds exactly the rows the source held', () => {
-    expect(records).toHaveLength(1489);
+    expect(records).toHaveLength(1853);
     const modes = { advalor: 0, max: 0, plus: 0 };
     for (const r of records) modes[r.mode] += 1;
-    expect(modes).toEqual({ advalor: 1250, max: 198, plus: 41 });
+    expect(modes).toEqual({ advalor: 1444, max: 289, plus: 120 });
   });
 
   it('codes are digit prefixes at the law’s own grains, no duplicates', () => {
@@ -62,8 +62,29 @@ describe('the parsed PP-3818 table', () => {
     });
   });
 
-  it('598 zero-percent rows exist — without a certificate they still pay +5 %', () => {
-    expect(records.filter((r) => r.mode === 'advalor' && r.pct === 0)).toHaveLength(598);
+  it('every code of a cell that names several is a row of its own', () => {
+    // Read off the decree by hand, 2026-12-28. The first parse kept only the
+    // last code of such a cell, and these fell through to a shorter heading.
+    const law: [string, object][] = [
+      ['010511', { mode: 'advalor', pct: 0 }], // heading 0105: 10 %
+      ['851713', { mode: 'advalor', pct: 5 }], // heading 8517: 10 %
+      ['2515110000', { mode: 'advalor', pct: 0 }], // no heading row at all
+      ['340250', { mode: 'max', pct: 20, specific: 0.5, unit: 'kg' }], // 3402: 5 %
+      ['610341', { mode: 'max', pct: 20, specific: 0.7, unit: 'dona' }], // 6103: min $2
+      ['8528722001', { mode: 'max', pct: 20, specific: 30, unit: 'dona' }], // 852872: 10 %, min $15
+      ['8703211011', { mode: 'plus', pct: 15, specific: 0.4, unit: 'sm3' }],
+    ];
+    for (const [code, want] of law) expect(byCode.get(code), code).toMatchObject(want);
+    for (const code of ['010511', '010512', '010513', '010514', '010515']) {
+      expect(byCode.get(code)?.pct, code).toBe(0);
+    }
+    for (const code of ['851711', '851713', '851714', '851718']) {
+      expect(byCode.get(code)?.pct, code).toBe(5);
+    }
+  });
+
+  it('624 zero-percent rows exist — without a certificate they still pay +5 %', () => {
+    expect(records.filter((r) => r.mode === 'advalor' && r.pct === 0)).toHaveLength(624);
   });
 });
 

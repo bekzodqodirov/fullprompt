@@ -28,6 +28,8 @@ Every row was compared with the table of its source on 2026-12-28 (codes, rates,
 | `up145` | [UP-145](https://lex.uz/ru/docs/6041645), annex 1, food | 28 | **31.12.2026** |
 | `up41` | [UP-41](https://lex.uz/ru/docs/6412580), food | 43 | **31.12.2026** |
 | `vm352` | [Decree 352](https://lex.uz/docs/5445273) of 04.06.2021, annex 1, as amended 20.07.2026: equipment, free of duty AND VAT | 719 | 31.12.2028 |
+| `pp3818lig` | [PP-3818](https://lex.uz/ru/docs/3802366), annex 1, note ***: jewellers' alloy | 1 | 01.10.2027 |
+| `pp3818zar` | the same annex, note ****: finished jewellery at 10 % instead of 20 % | 2 | **01.01.2027** |
 
 `vm352`: the act has no end of its own, but a decree of September 2026 ends every open-ended customs exemption on 01.01.2029
 ([spot.uz](https://www.spot.uz/ru/2026/09/02/customs-preference/)). New equipment only, made no more than 3 years before clearance, proven by the maker's papers; spare parts only under the same

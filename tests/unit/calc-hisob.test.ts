@@ -57,7 +57,8 @@ const item = (over: Partial<PricedItem> = {}): PricedItem => ({
 describe('the excise list is a warning list, matched by heading (P2.4)', () => {
   it('names the agreed headings and nothing else', () => {
     expect([...EXCISE_MAY_APPLY]).toEqual([
-      '2202', '2203', '2204', '2205', '2206', '2207', '2208', '2402', '2403', '2404', '2710', '8703', '8711',
+      '200520', '2202', '2203', '2204', '2205', '2206', '2207', '2208', '2402', '2403', '2404', '2710', '3901', '8703',
+      '8711',
     ]);
   });
 

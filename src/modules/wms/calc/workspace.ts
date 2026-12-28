@@ -3264,7 +3264,7 @@ export async function proposeGroups(
     // — and it never stamps the item's own `tnved_code`, so phase 2's «the
     // code on the row is what groups and prices it» machinery and 0094's
     // customs-import baza fill both stay asleep. Pressing ✨ therefore
-    // produced a request nobody could price, over a book of 1,489 seeded
+    // produced a request nobody could price, over a book of 1,853 seeded
     // PP-3818 rates that answers for nearly every code: the VED had to pull
     // each group's rates by hand and retype every code the model had found.
     //

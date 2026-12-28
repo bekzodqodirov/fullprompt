@@ -973,5 +973,12 @@
   {"code": "9406903100", "pct": 0, "goods": "Issiqxona uchun uskuna va jihozlar"},
   {"code": "9405190039", "pct": 0, "goods": "Issiqxonalarda foydalanish uchun natriy gazrazryadli, quvvati 750 Vt va undan yuqori bo‘lgan lampali elektr yoritish uskunasi"},
   {"code": "9406909001", "pct": 0, "goods": "Tibbiyot maqsadlari uchun yig‘ma qurilish konstruktsiyalari"}
+ ]},
+ {"key": "pp3818lig", "act": "PQ-3818, 1-ilova, *** izoh", "url": "https://lex.uz/ru/docs/3802366", "from": "2024-10-01", "to": "2027-10-01", "condition": "Faqat zargarlikda ishlatiladigan ligatura", "rows": [
+  {"code": "7106920000", "pct": 0, "goods": "Zargarlik sanoatida ishlatiladigan ligatura"}
+ ]},
+ {"key": "pp3818zar", "act": "PQ-3818, 1-ilova, **** izoh", "url": "https://lex.uz/ru/docs/3802366", "from": "2024-11-01", "to": "2027-01-01", "condition": "Faqat tayyor zargarlik buyumlari", "rows": [
+  {"code": "7113190000", "pct": 10, "goods": "Tayyor zargarlik buyumlari"},
+  {"code": "7114190000", "pct": 10, "goods": "Tayyor zargarlik buyumlari"}
  ]}
 ]

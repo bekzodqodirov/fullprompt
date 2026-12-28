@@ -300,17 +300,17 @@ describe('the seal', () => {
       ctx(),
     );
     // customs: 100 × $20 = $2 000 value; duty 10 % = $200; VAT 12 % of
-    // $2 200 = $264; VMQ-55 fee — BQ ≤ $10 000 → 1 BHM = 412 000 so'm at the
-    // demo book's 12 500 UZS/USD = $32.96 (VED 2.0: the declaration's fee
-    // lands INSIDE the customs figure) → $496.96. freight: 50 kg/m³ →
+    // $2 200 = $264; VMQ-55 fee — BQ ≤ $10 000 → 1 BHM = 440 000 so'm at the
+    // demo book's 12 500 UZS/USD = $35.20 (VED 2.0: the declaration's fee
+    // lands INSIDE the customs figure) → $499.20. freight: 50 kg/m³ →
     // $110 × 30 m³ = $3 300.
     expect(result.versionNo).toBe(1);
-    expect(result.totalUsd).toBe(3796.96);
+    expect(result.totalUsd).toBe(3799.20);
 
     const [version] = await db.select().from(calcVersions).where(eq(calcVersions.requestId, requestId));
-    expect(Number(version!.customsUsd)).toBe(496.96);
+    expect(Number(version!.customsUsd)).toBe(499.20);
     expect(Number(version!.freightUsd)).toBe(3300);
-    expect(Number(version!.perM3Usd)).toBeCloseTo(126.57, 2);
+    expect(Number(version!.perM3Usd)).toBeCloseTo(126.64, 2);
     // The tariff row that made the price travels WITH it, so editing the
     // tariff tomorrow cannot change what this client was told.
     expect(Number(version!.freightRate)).toBe(110);
@@ -323,7 +323,7 @@ describe('the seal', () => {
     expect(request!.answerAmount).toBeNull();
 
     const deal = await db.query.deals.findFirst({ where: eq(deals.id, dealId) });
-    expect(Number(deal!.quotedAmount)).toBe(3796.96);
+    expect(Number(deal!.quotedAmount)).toBe(3799.20);
     expect(deal!.quotedCurrency).toBe('USD');
   });
 
@@ -348,7 +348,7 @@ describe('the seal', () => {
       { discountUsd: 300, discountReason: 'doimiy mijoz', bandOverrideMin: null, bandOverrideReason: null, sawRev: await sawRev(requestId) },
       ctx(),
     );
-    expect(result.totalUsd).toBe(3496.96);
+    expect(result.totalUsd).toBe(3499.20);
     const [version] = await db.select().from(calcVersions).where(eq(calcVersions.requestId, requestId));
     // The concession is a LINE, not a smaller freight number — phase D reads
     // this column to withdraw the upsale right.
@@ -381,7 +381,7 @@ describe('the seal', () => {
     expect(Number(version!.bandOverrideMin)).toBe(950);
     // The real density stays on the record beside the band it was priced in.
     expect(Number(version!.density)).toBe(50);
-    expect(result.totalUsd).toBe(10_096.96);
+    expect(result.totalUsd).toBe(10_099.20);
   });
 
   it('a rastamojka quote has no freight line at all', async () => {
@@ -394,7 +394,7 @@ describe('the seal', () => {
       { discountUsd: 0, discountReason: null, bandOverrideMin: null, bandOverrideReason: null, sawRev: await sawRev(requestId) },
       ctx(),
     );
-    expect(result.totalUsd).toBe(496.96);
+    expect(result.totalUsd).toBe(499.20);
     const [version] = await db.select().from(calcVersions).where(eq(calcVersions.requestId, requestId));
     expect(Number(version!.freightUsd)).toBe(0);
     expect(version!.freightRate).toBeNull();
@@ -406,7 +406,7 @@ describe('the card reads the version', () => {
     const { requestId } = await readyRequest();
     await sealCalc(requestId, { discountUsd: 0, discountReason: null, bandOverrideMin: null, bandOverrideReason: null, sawRev: await sawRev(requestId) }, ctx());
     const seal = await currentSealFor('deal', dealId);
-    expect(seal!.totalUsd).toBe(3796.96);
+    expect(seal!.totalUsd).toBe(3799.20);
     expect(seal!.expired).toBe(false);
     expect(seal!.validUntil.getTime()).toBeGreaterThan(Date.now());
   });
@@ -416,14 +416,14 @@ describe('the lock is real', () => {
   it('the ✏️ form cannot change a sealed quote, and an ordinary save still works', async () => {
     const { requestId } = await readyRequest();
     await sealCalc(requestId, { discountUsd: 0, discountReason: null, bandOverrideMin: null, bandOverrideReason: null, sawRev: await sawRev(requestId) }, ctx());
-    expect(await quoteLockedFor('deal', dealId)).toBe(3796.96);
+    expect(await quoteLockedFor('deal', dealId)).toBe(3799.20);
 
     const stage = await db.query.dealStages.findFirst({ where: eq(dealStages.kind, 'open') });
     const base = {
       clientId,
       stageId: stage!.id,
       title: 'VED seal fixture',
-      quotedAmount: 3796.96,
+      quotedAmount: 3799.20,
       quotedCurrency: 'USD',
       quotedVolumeM3: 30,
       quotedWeightKg: 1500,
@@ -439,7 +439,7 @@ describe('the lock is real', () => {
     await updateDeal(dealId, { ...base, title: 'VED seal fixture 2' }, ctx());
     const after = await db.query.deals.findFirst({ where: eq(deals.id, dealId) });
     expect(after!.title).toBe('VED seal fixture 2');
-    expect(Number(after!.quotedAmount)).toBe(3796.96);
+    expect(Number(after!.quotedAmount)).toBe(3799.20);
   });
 });
 
@@ -890,7 +890,7 @@ describe('VED 2.0 — the law engine wired through the workspace', () => {
       groups: { dutyMode: string; customs: { addDutyUsd: number } | null }[];
     };
     expect(breakdown.hasCertificate).toBe(true);
-    // BQ $2 000 → tier 1 BHM = 412 000 so'm at the demo book's 12 500 UZS/USD.
+    // BQ $2 000 → tier 1 BHM = 440 000 so'm at the demo book's 12 500 UZS/USD.
     expect(breakdown.fee).toMatchObject({ bhmCoefficient: 1 });
     expect(breakdown.groups[0]).toMatchObject({ dutyMode: 'advalor' });
   });

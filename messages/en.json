@@ -735,7 +735,7 @@
       "crm_calc_stage": "A request for a price from the bot moves the lead to this stage (forward only; «—» means do not move)",
       "deal_calc_stage": "The same for the deal board — a coded client's request lands on a deal",
       "ai_daily_limit": "AI questions per person per day (bot + AI screen together; 0 — off)",
-      "bhm_uzs": "BHM (base calculation unit) in soum — the customs fee scale is measured in it (2026: 412,000)",
+      "bhm_uzs": "BHM (base calculation unit) in soum — the customs fee scale is measured in it (440,000 since 1 September 2026)",
       "calc_review_notified_month": "The month the monthly dictionary-review reminder was last sent (written by the system)",
       "upsale_expense_category_id": "Which expense category a seller’s upsale payout is written into. Do not pick salaries — it collides with the monthly payroll slot.",
       "calc_actual_settle_days": "How many days after arrival the customs figure counts as final",

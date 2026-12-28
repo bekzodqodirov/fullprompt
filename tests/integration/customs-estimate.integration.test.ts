@@ -48,7 +48,7 @@ import { sawRev } from '../fixtures/calc-saw-rev';
  * The declarations are written straight into a READY batch so every median
  * is a number computed by hand below. The PP-3818 seed supplies the law:
  * 3916 → 10 %, 3924 → 20 %, 3926 → 10 %, VAT 12 % on all three; the fee is
- * 1 BHM = 412 000 so‘m ÷ 12 500 = $32.96 (the seed's setting and UZS rate).
+ * 1 BHM = 440 000 so‘m ÷ 12 500 = $35.20 (the seed's setting and UZS rate).
  *
  * CONFIGURATION WARNING (#183): a READY import is read by every later save
  * in this database — the batch is deleted in `afterAll`, and the declaration
@@ -243,10 +243,10 @@ describe('(1)(8) two totals in the chat, the estimate never written, the VED tol
     // A: 100 kg × $4 = 400; duty 10 % = 40; VAT 12 % of 440 = 52.80 → 92.80.
     expect(out.text).toContain('  Aniq: $92.80 (2 tadan 1 qator, yig‘imsiz)');
     // B: 50 kg × $2.40 (the China median) = 120; duty 20 % = 24; VAT 12 % of 144 = 17.28 → 41.28.
-    // Value 520 → 1 BHM = 32.96. 92.80 + 41.28 + 32.96 = 167.04.
-    expect(out.text).toContain('  Taxminiy ≈ $167.04 (yig‘im 1 BHM ≈ $32.96 bilan)');
+    // Value 520 → 1 BHM = 35.20. 92.80 + 41.28 + 35.20 = 169.28.
+    expect(out.text).toContain('  Taxminiy ≈ $169.28 (yig‘im 1 BHM ≈ $35.20 bilan)');
     expect(out.text).toContain('→ ≈ $41.28 (taxminiy, 6 ta deklaratsiyadan)');
-    expect(out.taxminiyUsd).toBe(167.04);
+    expect(out.taxminiyUsd).toBe(169.28);
     // The workspace's EXACT total is still none — the estimate is chat only.
     expect(out.customsUsd).toBeNull();
 
@@ -328,9 +328,9 @@ describe('(5)(6)(7) the road: the tariff at once, the guess said and never store
     });
     await typeBaza(id, `Profil ${SUFFIX} b`, 4);
     const out = await aiPrefill(id, { actorId: null }, { configured: false });
-    // Customs exact: 92.80 + the fee 32.96 = 125.76; the road $1100 on the guess.
+    // Customs exact: 92.80 + the fee 35.20 = 128.00; the road $1100 on the guess.
     expect(out.text).toContain('Xitoy → O‘zbekiston — zona «Yiwu»dan taxmin\n50 kg/m³ · $110/m³ × 10 m³\nYo‘lkira: ≈ $1100.00');
-    expect(out.text).toContain('JAMI taxminiy (rastamojka + yo‘lkira): ≈ $1225.76');
+    expect(out.text).toContain('JAMI taxminiy (rastamojka + yo‘lkira): ≈ $1228.00');
     const [req] = await db.select({ freightZone: calcRequests.freightZone }).from(calcRequests).where(eq(calcRequests.id, id));
     expect(req!.freightZone).toBeNull();
   });
@@ -384,11 +384,11 @@ describe('(7c) a road on a cube the request does NOT hold is never summed as the
     expect(ws!.freight).toMatchObject({ ok: false, reason: 'measure_missing' });
 
     const out = await aiPrefill(id, { actorId: null }, { configured: false });
-    // Customs exact: 92.80 + 1 BHM 32.96 = 125.76; the road 504 ÷ 2.8 = 180 →
+    // Customs exact: 92.80 + 1 BHM 35.20 = 128.00; the road 504 ÷ 2.8 = 180 →
     // $160 × 2.8 = $448, priced on the lines' Σ and labelled so.
-    expect(out.text).toContain('Rastamojka jami: ≈ $125.76');
+    expect(out.text).toContain('Rastamojka jami: ≈ $128.00');
     expect(out.text).toContain('180 kg/m³ · $160/m³ × 2.8 m³ (qatorlardan)\nYo‘lkira: ≈ $448.00');
-    expect(out.text).toContain('JAMI taxminiy (rastamojka + yo‘lkira): ≈ $573.76');
+    expect(out.text).toContain('JAMI taxminiy (rastamojka + yo‘lkira): ≈ $576.00');
     expect(out.text).not.toContain('JAMI (');
     // …and the VED reading the card is told why, under the heading.
     expect(out.lentaText.split('\n')[1]).toContain('yo‘lkira hajmi qatorlardan — so‘rovda umumiy hajm yo‘q');
@@ -640,8 +640,8 @@ describe('(14) the doors: the estimate is the AI door’s answer, and the plain 
   it('«🤖»: the two totals stand — Aniq and the 📊 Taxminiy — and nothing is asked', async () => {
     const id = await open('rastamojka', [{ name: `Idish ai ${SUFFIX}`, tnvedCode: CODE_B, weightKg: 50 }], { intakeDoor: 'ai' });
     const out = await aiPrefill(id, { actorId: null }, { configured: false, replyTo: actorId });
-    // 50 kg × $2.40 = 120; duty 20 % = 24; VAT 12 % of 144 = 17.28 → 41.28; + 1 BHM 32.96 = 74.24.
-    expect(out.text).toContain('  Taxminiy ≈ $74.24 (yig‘im 1 BHM ≈ $32.96 bilan)');
+    // 50 kg × $2.40 = 120; duty 20 % = 24; VAT 12 % of 144 = 17.28 → 41.28; + 1 BHM 35.20 = 76.48.
+    expect(out.text).toContain('  Taxminiy ≈ $76.48 (yig‘im 1 BHM ≈ $35.20 bilan)');
     expect(out.text).not.toContain('❓');
     expect(out.lentaText.split('\n')[1]!.startsWith(VED_ESTIMATE_MARK)).toBe(true);
   });

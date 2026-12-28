@@ -215,7 +215,7 @@ export function basisNotLaw(
  * of 23, and a list that names everything names nothing.
  *
  * «something ELSE»: since 0091 the seed fills the rates dictionary with all
- * 1,489 PP-3818 rows, so `dictionary !== null` is now true of nearly every
+ * 1,853 PP-3818 rows, so `dictionary !== null` is now true of nearly every
  * real code — and a VED who types 10 % where the law says 10 % has typed the
  * LAW, not a deviation. The warning fires only when a typed number actually
  * DIFFERS from the dictionary's, which is what its own sentence always

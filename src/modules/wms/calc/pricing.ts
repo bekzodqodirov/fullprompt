@@ -116,7 +116,7 @@ export function itemMeasure(item: PricedItem, unit: BazaBasis | DutyUnit): numbe
 /**
  * PP-3818's four shapes of a duty (VED 2.0 phase 1). `advalor` is BQ × %;
  * `specific` is Miqdor × T per unit; `max` is the greater of the two («20 %,
- * lekin 3 AQSH dollaridan kam emas» — 198 rows); `plus` is their sum (the
+ * lekin 3 AQSH dollaridan kam emas» — 289 rows); `plus` is their sum (the
  * vehicle rows). A `max` read as its percentage alone silently loses the
  * floor, which on light goods IS the duty — hence a mode and not a flag.
  */
