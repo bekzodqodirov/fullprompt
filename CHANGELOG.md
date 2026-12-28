@@ -1,5 +1,20 @@
 # CHANGELOG
 
+## 2026-12-28 — Bojxona kalkulyatorida lgotalar
+
+So'rovingiz: «tenved kodlarda ligota bolsa shuni korsatib berolmayabti … ozbekistoning qonunchilik bazalarida yegishimiz kerak».
+
+**Migratsiya 0173.** Deploydan keyin bazadagi son `ls src/modules/platform/db/migrations/*.sql | wc -l` bilan teng bo'lsin,
+`/api/version` bugungi vaqtni ko'rsatsin.
+
+- **Hisobda.** Tovar kodida lgota bo'lsa, boj yonida yoziladi: qaysi qaror, necha foiz, qaysi kungacha, qanday shart bilan. VED
+  «Lgotani qo'llash»ni bossa, boj tushadi. O'zi hech qachon tushmaydi, chunki ko'p lgotaning sharti bor.
+- **Lug'atlar → Lgotalar.** 6 ta qarordan 963 qator kiritildi va asl jadvallar bilan solishtirildi. Shartini odam tekshirishi
+  kerak, shuning uchun har biri «tekshirilmagan» bo'lib turadi: VED qarorni ochib ko'rib, «Tekshirdim»ni bosadi. Yangi lgota qo'shish, tuzatish, o'chirish mumkin.
+- **Diqqat: uchta qaror 31.12.2026 da tugaydi** (vaqtincha stavkalar, UP-145 va UP-41). Uzaytirilsa, sanani VED o'zgartiradi.
+- **Uskunalar (352-qaror, 719 kod):** boj ham, QQS ham yo'q, 31.12.2028 gacha. Faqat yangi uskuna, 3 yildan eski bo'lmasin.
+- **Hali kirmagan:** kodi yozilmagan yoki aniq korxonaga berilgan lgotalar. To'liq ro'yxat: `docs/LGOTALAR.md`.
+
 ## 2026-12-28 — Bojxona kalkulyatori: tonna, gramm va ming dona
 
 So'rovingiz: «tamojenniy kalkulyator … kg shtukdan boshqa birliklarda hatolar».

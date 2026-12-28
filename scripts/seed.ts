@@ -120,6 +120,7 @@ async function main() {
   await seedCrm();
   await seedFreightTariff();
   await seedPp3818Rates();
+  await seedLgotas();
   await seedKpiRates();
 
   // --- Single audit marker for the seed run ---
@@ -400,6 +401,22 @@ async function seedPp3818Rates() {
     inserted += res.length;
   }
   console.log(`PP-3818 rates seeded: ${inserted} inserted, ${rows.length - inserted} already present`);
+}
+
+/**
+ * The published lowered duties (0173). `seed_key` is the idempotence: a later
+ * list adds its rows, and a row the VED corrected or switched off stays theirs.
+ */
+async function seedLgotas() {
+  const { calcLgotas } = await import('../src/modules/platform/db/schema');
+  const { lgotaSeedRows } = await import('../src/modules/wms/calc/lgota-seed');
+  const rows = lgotaSeedRows();
+  const res = await db
+    .insert(calcLgotas)
+    .values(rows)
+    .onConflictDoNothing({ target: [calcLgotas.seedKey] })
+    .returning({ id: calcLgotas.id });
+  console.log(`Lgotas seeded: ${res.length} inserted, ${rows.length - res.length} already present`);
 }
 
 /**

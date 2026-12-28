@@ -3342,6 +3342,45 @@ export const calcRates = pgTable(
 );
 
 /**
+ * Lowered import duties (lgotas) by TNVED prefix, each with its act and its
+ * dates (0173). A SUGGESTION source: the calculation shows the rows that cover
+ * a block's code and a person applies one — no reader takes a duty from here
+ * by itself. `checked_*` = somebody at the company compared it with the act.
+ */
+export const calcLgotas = pgTable(
+  'calc_lgotas',
+  {
+    id: id(),
+    seedKey: text('seed_key').unique(),
+    codePrefix: text('code_prefix').notNull(),
+    exceptPrefixes: text('except_prefixes').array().notNull().default(sql`'{}'`),
+    /** NULL = the act says nothing about the duty (it frees the VAT). */
+    dutyPct: numeric('duty_pct', { precision: 6, scale: 3 }),
+    vatFree: boolean('vat_free').notNull().default(false),
+    goods: text('goods'),
+    condition: text('condition'),
+    act: text('act').notNull(),
+    actUrl: text('act_url'),
+    validFrom: date('valid_from').notNull(),
+    /** The last day it covers; NULL = no end. */
+    validTo: date('valid_to'),
+    active: boolean('active').notNull().default(true),
+    checkedBy: uuid('checked_by').references(() => users.id),
+    checkedAt: timestamp('checked_at', { withTimezone: true }),
+    enteredBy: uuid('entered_by').references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check('calc_lgotas_code_check', sql`${t.codePrefix} ~ '^[0-9]{2,10}$'`),
+    check('calc_lgotas_pct_check', sql`${t.dutyPct} IS NULL OR (${t.dutyPct} >= 0 AND ${t.dutyPct} <= 100)`),
+    check('calc_lgotas_says_check', sql`${t.dutyPct} IS NOT NULL OR ${t.vatFree}`),
+    check('calc_lgotas_dates_check', sql`${t.validTo} IS NULL OR ${t.validTo} >= ${t.validFrom}`),
+    check('calc_lgotas_checked_check', sql`(${t.checkedBy} IS NULL) = (${t.checkedAt} IS NULL)`),
+    index('calc_lgotas_code_idx').on(t.codePrefix),
+  ],
+);
+
+/**
  * The owner's own freight table, as LOWER BOUNDS: a row is «this density and
  * up, until the next row».
  *

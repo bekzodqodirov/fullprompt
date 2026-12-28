@@ -45,6 +45,8 @@ import { exciseAnswered, exciseMayApply, exciseUnitsFor } from './excise';
 import { answerFloorStandsSql, currentVersionSql, notSupersededSql } from './version-set';
 import { autoBasisFor, basisConflicts, defaultBasisFor, healPairKept, pairUnitFor, statedPairOf } from './basis';
 import { normalizeRowUnit, pendingUnitOf } from './units';
+import { lgotasForCodes } from './lgota';
+import type { LgotaView } from './lgota-rule';
 import {
   BASIS_FOR_UNIT,
   importRowForCode,
@@ -254,6 +256,9 @@ export interface WorkspaceGroup {
    * claim about WHEN, and the reader decides whether it still applies.
    */
   lgotaLast: { dutyFree: boolean; vatFree: boolean; sealedAt: string } | null;
+  /** The acts that lower this code's duty today (0173) — shown, never applied
+   * by a read. */
+  lgotas: LgotaView[];
   /**
    * What a SHORT code's heading hides (P2.3): the first deeper in-force row
    * under the typed code whose law differs from the one pricing the group
@@ -397,8 +402,8 @@ export { guessZone, guessedZoneFor } from './zone-guess';
  * The last sealed lgota decision per TNVED code (law 7: «the dictionary
  * remembers the last state as the offered default»).
  *
- * No lgota column lives in any dictionary ON PURPOSE — the exemption is
- * per-CALC, so the memory is the sealed record itself: the newest sealed
+ * This is what a PERSON decided, not what an act allows (`calc_lgotas`,
+ * lgota.ts) — the exemption is per-CALC, so the memory is the sealed record itself: the newest sealed
  * request carrying the code, excluding the one being worked on. One grouped
  * query for all codes (#432), and only a LAST decision that carried an
  * exemption comes back — offering «no lgota» as a default would nag every
@@ -486,7 +491,7 @@ export async function loadWorkspace(
 
   const date = onDate();
   const groupCodes = groupRows.map((g) => (g.tnvedCode ?? '').trim()).filter(Boolean);
-  const [bazas, rates, deeper, tariff, zones, confirmers, lgotaLast, bhmSetting, fx, importEnds] =
+  const [bazas, rates, deeper, tariff, zones, confirmers, lgotaLast, lgotas, bhmSetting, fx, importEnds] =
     await Promise.all([
       bazasFor(itemRows.map((i) => i.name), date),
       ratesForCodes(groupCodes, date),
@@ -495,6 +500,7 @@ export async function loadWorkspace(
       tariffZones(date),
       namesOf(groupRows.map((g) => g.confirmedBy).filter((v): v is string => v !== null)),
       lgotaLastByCode(groupCodes, requestId),
+      lgotasForCodes(groupCodes, date),
       getSetting('bhm_uzs'),
       uzsPerUsd(date),
       importRowEnds(
@@ -689,6 +695,7 @@ export async function loadWorkspace(
           }
         : null,
       lgotaLast: (g.tnvedCode && lgotaLast.get(g.tnvedCode.trim())) || null,
+      lgotas: (g.tnvedCode && lgotas.get(g.tnvedCode.trim())) || [],
       codeHeading: hidden
         ? {
             code: hidden.tnvedCode,
