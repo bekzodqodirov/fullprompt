@@ -1,6 +1,7 @@
 'use client';
 
 import { LgotaLines } from './lgota-lines';
+import { DocNeeds } from '@/components/doc-needs';
 import { memo } from 'react';
 import { useTranslations } from 'next-intl';
 import type { Workspace, WorkspaceGroup, WorkspaceItem } from '@/modules/wms/calc/workspace';
@@ -224,6 +225,7 @@ export function PhoneBlocks({
               touch
               act={act}
             />
+            <DocNeeds docs={group.docs} testId="calc-phone-docs" />
             {/* EVERY warning the ✅ records, in words (judge S10): the phone
                 drew basis_not_law alone, so a confirm on a phone recorded
                 warnings its presser was never shown. */}

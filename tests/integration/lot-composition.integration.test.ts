@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { randomUUID } from 'node:crypto';
 import ExcelJS from 'exceljs';
+import { setTruckDoc, truckDocs } from '@/modules/wms/docrules/truck';
 import { readFileSync } from 'node:fs';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import postgres from 'postgres';
@@ -77,6 +78,7 @@ import { db } from '@/modules/platform/db/client';
 import {
   attachments,
   auditLog,
+  batchDocChecks,
   batchSentCompositions,
   batches,
   boxMovements,
@@ -1100,6 +1102,12 @@ function form(fields: Record<string, string>): FormData {
   for (const [key, value] of Object.entries(fields)) data.set(key, value);
   return data;
 }
+/** The papers of the truck's goods answered for (0176): this file is about the freeze, not about them. */
+async function answerPapers(batchKey: string) {
+  for (const item of (await truckDocs(truck[batchKey]!))?.items ?? []) {
+    if (item.open) await setTruckDoc(truck[batchKey]!, item.kind, 'ready', '', { actorId: vedId }, true);
+  }
+}
 async function tick(batchKey: string, fields: Record<string, string>) {
   try {
     await setSentToAgentAction(form({ batchId: truck[batchKey]!, ...fields }));
@@ -1116,6 +1124,10 @@ const sentAt = async (batchKey: string) =>
 describe('lot tarkibi — the freeze (7a)', () => {
   it('12. the tick copies every lot on the truck; later saves reach only the unsent trucks; the un-tick thaws', async () => {
     signInVed();
+    // Papers nobody answered for: refused without a reason, and nothing is stamped.
+    expect(await tick('CROSS', { want: 'sent' })).toContain('hujjat=ochiq');
+    expect(await sentAt('CROSS')).toBeNull();
+    for (const key of Object.keys(truck)) await answerPapers(key);
     expect(await tick('CROSS', { want: 'sent', paperStamp: await paperStampFor(truck.CROSS!) })).toBe('ok');
     expect(await sentAt('CROSS')).not.toBeNull();
     const frozen = await db.select().from(batchSentCompositions).where(eq(batchSentCompositions.batchId, truck.CROSS!));
@@ -1428,6 +1440,7 @@ describe('lot tarkibi — cleanup', () => {
     await db.delete(crates).where(inArray(crates.id, crateIds));
     await db.delete(receiptLots).where(inArray(receiptLots.id, lotIds));
     await db.delete(receipts).where(inArray(receipts.id, Object.values(rc)));
+    await db.delete(batchDocChecks).where(inArray(batchDocChecks.batchId, Object.values(truck)));
     await db.delete(batches).where(inArray(batches.id, Object.values(truck)));
     await db.delete(clients).where(eq(clients.id, clientId));
     await db.update(warehouses).set({ active: false }).where(inArray(warehouses.id, Object.values(wh)));

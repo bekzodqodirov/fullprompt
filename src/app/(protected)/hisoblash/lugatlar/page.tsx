@@ -17,6 +17,8 @@ import { logger } from '@/modules/platform/logger';
 import { PageHeader, Section } from '@/components/ui/page';
 import { listLgotas } from '@/modules/wms/calc/lgota';
 import { LgotaPanel } from './lgota-panel';
+import { listDocRules } from '@/modules/wms/docrules/service';
+import { DocRulePanel } from './doc-rule-panel';
 import { BazaForm, PriceBookForm, RatesForm } from './dict-forms';
 
 /**
@@ -66,9 +68,10 @@ export default async function CalcDictionariesPage(props: {
   let rates: Awaited<ReturnType<typeof listRates>> = [];
   let tariff: TariffZoneView[] = [];
   let prices: Awaited<ReturnType<typeof listPriceBook>> = [];
+  let docRules: Awaited<ReturnType<typeof listDocRules>> = { rows: [], total: 0, all: 0 };
   let lgotas: Awaited<ReturnType<typeof listLgotas>> = { rows: [], total: 0, unchecked: 0 };
   try {
-    [bazas, rates, tariff, prices, lgotas] = await Promise.all([
+    [bazas, rates, tariff, prices, lgotas, docRules] = await Promise.all([
       listBazas(bazaQ),
       listRates(kod),
       // The same lists the admin page draws (D7) — the one in force with its date, the ones written ahead — so
@@ -78,6 +81,7 @@ export default async function CalcDictionariesPage(props: {
       tariffLists(tashkentDay()).then((r) => r.zones.filter((z) => z.known || z.openJobs.length > 0)),
       listPriceBook(),
       listLgotas(kod),
+      listDocRules(kod),
     ]);
   } catch (err) {
     if (!isServerBehind(err)) throw err;
@@ -229,6 +233,10 @@ export default async function CalcDictionariesPage(props: {
 
       <Section title={t('lgota.dictTitle')}>
         <LgotaPanel {...lgotas} kod={kod} />
+      </Section>
+
+      <Section title={(await getTranslations('docRules'))('dictTitle')}>
+        <DocRulePanel {...docRules} kod={kod} />
       </Section>
 
       {/* The price book. It sits between the rates and the tariff on purpose:

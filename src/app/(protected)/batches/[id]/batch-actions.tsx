@@ -228,6 +228,7 @@ export function BatchActions({
       {asked && (
         <DepartQuestionsPanel
           key={asked.questions.key}
+          batchId={batchId}
           questions={asked.questions}
           again={asked.again}
           pending={pending}

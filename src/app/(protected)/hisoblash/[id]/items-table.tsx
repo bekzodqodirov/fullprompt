@@ -1,6 +1,7 @@
 'use client';
 
 import { LgotaLines } from './lgota-lines';
+import { DocNeeds } from '@/components/doc-needs';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -2948,6 +2949,7 @@ function BlockFooter({
             </button>
           ) : null}
           <LgotaLines id={id} group={group} busy={busy} locked={dirty || group.confirmedAt !== null} act={act} />
+          <DocNeeds docs={group.docs} testId="calc-docs" />
           {group.confirmedAt === null && !dirty ? (
             <button
               type="button"

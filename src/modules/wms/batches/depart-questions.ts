@@ -3,6 +3,8 @@ import { sql } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
 import { clientInvoicesOnTruck, type TruckClientInvoice, type TruckInvoicePrixod } from '../receipts/client-invoice';
 import { taxRefundOnTruck } from '../receipts/tax-refund-sweep';
+import { isBanKind } from '../docrules/rule';
+import { truckDocs } from '../docrules/truck';
 import { trackNeedFor } from '../receipts/tax-refund-track-rules';
 import type { DepartQuestions } from './depart-questions-shape';
 
@@ -32,8 +34,17 @@ export async function departQuestions(batchId: string): Promise<DepartQuestions 
      WHERE b.id = ${batchId}::uuid AND b.status IN ('forming', 'loading')
   `)) as unknown as { origin: string | null; dest: string | null }[];
   if (!truck || trackNeedFor(truck.origin, truck.dest) !== 'papers') return null;
-  const [onTruck, refund] = await Promise.all([clientInvoicesOnTruck(batchId), taxRefundOnTruck(batchId)]);
-  if (onTruck.length === 0 && refund.count === 0) return null;
+  const [onTruck, refund, papers] = await Promise.all([
+    clientInvoicesOnTruck(batchId),
+    taxRefundOnTruck(batchId),
+    // The other questions stand without it.
+    truckDocs(batchId).catch((err) => {
+      console.error('[docs] the truck could not be judged', err);
+      return null;
+    }),
+  ]);
+  const openPapers = papers?.items.filter((item) => item.open) ?? [];
+  if (onTruck.length === 0 && refund.count === 0 && openPapers.length === 0) return null;
   const invoices = onTruck.map((invoice) => ({
     id: invoice.receiptId,
     code: invoice.code,
@@ -44,6 +55,10 @@ export async function departQuestions(batchId: string): Promise<DepartQuestions 
     away: awayLines(invoice),
   }));
   const taxRefund = refund.count > 0 ? { count: refund.count, codes: [...refund.codes].sort() } : null;
-  const key = createHash('md5').update(JSON.stringify([invoices, taxRefund])).digest('hex');
-  return { key, invoices, taxRefund };
+  const docs =
+    papers && openPapers.length > 0
+      ? { key: papers.key, items: openPapers.map(({ kind, level, codes }) => ({ kind, level, codes: codes.map((c) => c.code) })), ban: openPapers.some((item) => isBanKind(item.kind)) }
+      : null;
+  const key = createHash('md5').update(JSON.stringify([invoices, taxRefund, docs?.key ?? null])).digest('hex');
+  return { key, invoices, taxRefund, docs };
 }

@@ -29,6 +29,10 @@ import { savedDraft } from '@/modules/wms/documents/invoice-draft-service';
 import { invoiceSourceRows } from '@/modules/wms/documents/ved-xlsx';
 import { TnvedEditor } from './tnved-editor';
 import { InvoiceDownload } from './invoice-download';
+import { mayOverrideTrackGate } from '@/modules/wms/receipts/tax-refund-track-door';
+import { truckDocs } from '@/modules/wms/docrules/truck';
+import { SentWithOpenDocs } from './sent-form';
+import { TruckDocsPanel } from './truck-docs';
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   return batchTabMetadata((await params).id, 'bojxona');
@@ -50,10 +54,10 @@ export default async function BatchTnvedPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ tarkib?: string }>;
+  searchParams: Promise<{ tarkib?: string; hujjat?: string }>;
 }) {
   const { id } = await params;
-  const { tarkib } = await searchParams;
+  const { tarkib, hujjat } = await searchParams;
   const actor = await getActor();
   if (!actor) redirect('/login');
   if (!mayOpenBatchVed(actor.permissions)) redirect('/');
@@ -187,6 +191,13 @@ export default async function BatchTnvedPage({
   const editedMoved =
     edited !== null &&
     draftLines((await invoiceSourceRows(id))?.rows ?? [], edited.lines).some((line) => line.changed || line.gone || !line.saved);
+  // A list that cannot be read costs its panel, never the tab.
+  const docs = await truckDocs(id).catch((err) => {
+    console.error('[docs] the truck could not be judged', err);
+    return null;
+  });
+  const openDocs = (docs?.items ?? []).filter((item) => item.open).map(({ kind, level }) => ({ kind, level }));
+  const tdoc = await getTranslations('docRules');
   const stamp = !batch.sentToAgentAt ? await paperStampFor(batch.id) : '';
   const loaded = batch.departedAt !== null || batch.status === 'loading';
 
@@ -243,10 +254,17 @@ export default async function BatchTnvedPage({
             ⚠ {tk('errors.busy')}
           </p>
         )}
+        {hujjat === 'ochiq' && !batch.sentToAgentAt && openDocs.length > 0 && (
+          <p className="rounded-lg bg-warn/10 p-2 text-sm font-semibold text-warn" data-testid="tnved-docs-open">
+            ⚠ {tdoc('sentRefused')}
+          </p>
+        )}
         {/* A cancelled truck's papers cannot be «sent» any more — the action
             refuses it on the locked row; a tick already standing can still
             be taken off (docs/NARX-VA-RAQAM.md §3.2.3). */}
-        {actor.permissions.has('ved.docs') && (batch.status !== 'cancelled' || batch.sentToAgentAt) && (
+        {actor.permissions.has('ved.docs') && (batch.status !== 'cancelled' || batch.sentToAgentAt) && (!batch.sentToAgentAt && openDocs.length > 0 ? (
+          <SentWithOpenDocs batchId={batch.id} stamp={stamp} label={t('markSentToAgent')} open={openDocs} />
+        ) : (
           <form action={setSentToAgentAction}>
             <input type="hidden" name="batchId" value={batch.id} />
             {/* What the page showed and the compositions it was drawn with —
@@ -263,7 +281,7 @@ export default async function BatchTnvedPage({
                 : `📤 ${t('markSentToAgent')}`}
             </button>
           </form>
-        )}
+        ))}
         {docsByReceipt.length > 0 && (
           <div className="border-t border-line pt-2">
             <Panel
@@ -285,6 +303,8 @@ export default async function BatchTnvedPage({
           </div>
         )}
       </section>
+
+      {docs && <TruckDocsPanel batchId={batch.id} docs={docs} mayAttach={actor.permissions.has('ved.docs') || canVehicle} mayPass={mayOverrideTrackGate(actor)} />}
 
       {/* Rastamojka has a panel of its own, and it is deliberately NOT inside
           the papers. It shipped there, folded inside another fold, and the

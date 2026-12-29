@@ -504,6 +504,9 @@ test('the freeze: the sent truck keeps its papers; un-ticked, it reads the corre
   await page.goto(tnvedPath());
   await expect(page.getByTestId('tnved-tarkib-ai')).toHaveCount(2);
   await page.getByTestId('tnved-sent-toggle').click();
+  // Its goods ask for papers nobody answered for (0176): sent with a reason.
+  await page.getByTestId('sent-docs-reason').fill('sinov');
+  await page.getByTestId('sent-docs-anyway').click();
   await expect(page.getByTestId('tnved-sent-toggle')).toContainText('✅');
   // A ticked truck prints its frozen copy: its lines are read-only, and a
   // code the 🤖 suggested could never be saved — so it is not offered.

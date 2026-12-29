@@ -12475,3 +12475,22 @@ stay where they were.
 2134. **The estimated customs payment stands on the reference's value, not on the invoice's price** (his words): it is what the post
 compares the goods with. It is the VED calculator's engine and rates (`invoice-customs.ts` only translates a row), it needs a ten-digit code, and it is
 never a partial total.
+
+## 2026-12-29 — Papers by TNVED code, both borders (0176)
+
+2135. **One table with a direction, not two bases.** «What must be prepared before the truck leaves» is one question; which border asks is a
+column. `docs/TOVAR-HUJJATLARI.md`.
+2136. **Rules are code intervals.** The acts name 4, 6, 9 and 10 digits and cut codes out of them; a prefix plus exceptions needed a second rule
+kind and an interval says all of it.
+2137. **Chinese rules stand at six digits and are partial.** The seventh digit on is national; a ten-digit Chinese code matched against ours would
+be confidently wrong.
+2138. **`info` kinds are printed and never asked.** CITES on every bag and dual-use on every tap and charger would make each truck's list ten lines
+of «not needed», and a list everybody presses past protects nothing.
+2139. **An answer remembers the codes it was given for.** A tick that outlived the cargo would vouch for goods nobody looked at.
+2140. **Open papers warn and record; only prohibited goods hold the truck**, until an admin or a logist sends it with a reason. The list is read from acts by a machine and is partly our own code matching: a
+hard stop on it would stop good cargo in Yiwu at night. The reason typed instead stands in the «Lenta».
+2141. **Read from the invoice, the edited one first**: a code corrected there is the code customs will see.
+2142. **The seed never rewrites a rule** (0173's sentence). When an act changes, the old row is switched off or ended by a migration and the new one
+is added under its own key.
+2143. **`pnpm typecheck` runs with a 6 GB heap** (was 4, #1467): main alone uses 4.6 GB when it may, and this round's files took it over the edge. It
+died with exit 134 and no «error TS» line, so a run read by grep looked clean: read the exit code.

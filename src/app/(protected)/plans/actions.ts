@@ -5,7 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { getTranslations } from 'next-intl/server';
 import { db } from '@/modules/platform/db/client';
 import { batches, loadPlans, loadPlanVersions, warehouses } from '@/modules/platform/db/schema';
-import { AuthError, authorize } from '@/modules/platform/rbac/authorize';
+import { AuthError, authorize, type Actor } from '@/modules/platform/rbac/authorize';
 import { requestMeta } from '@/modules/platform/auth/session';
 import { diffFields, writeAudit } from '@/modules/platform/audit/service';
 import { enqueue, JOB_PROCESS_EVENTS, JOB_RECOMPUTE_COSTS } from '@/modules/platform/jobs/boss';
@@ -216,9 +216,10 @@ async function taxRefundAskedAgain(
 }
 
 /** Like the re-count above, a failure to read the questions never stands in the departure's way. */
-async function questionsAt(batchId: string): Promise<DepartQuestions | null> {
+async function questionsAt(batchId: string, actor: Actor): Promise<DepartQuestions | null> {
   try {
-    return await departQuestions(batchId);
+    const questions = await departQuestions(batchId);
+    return questions?.docs ? { ...questions, docs: { ...questions.docs, mayPass: mayOverrideTrackGate(actor) } } : questions;
   } catch (err) {
     console.error('[depart] the questions could not be read', err);
     return null;
@@ -229,13 +230,14 @@ async function questionsAt(batchId: string): Promise<DepartQuestions | null> {
 export async function departQuestionsAction(batchId: string): Promise<DepartQuestions | null> {
   const batch = isUuidShaped(batchId) ? await db.query.batches.findFirst({ where: eq(batches.id, batchId) }) : null;
   if (!batch) return null;
+  let actor;
   try {
-    await authorize('batches.depart_close', { warehouseId: batch.originWarehouseId });
+    actor = await authorize('batches.depart_close', { warehouseId: batch.originWarehouseId });
   } catch (err) {
     if (!(err instanceof AuthError)) throw err;
-    await authorize('scan.load', { warehouseId: batch.originWarehouseId });
+    actor = await authorize('scan.load', { warehouseId: batch.originWarehouseId });
   }
-  return questionsAt(batchId);
+  return questionsAt(batchId, actor);
 }
 
 export async function departBatchAction(
@@ -263,8 +265,10 @@ export async function departBatchAction(
     actor = await authorize('scan.load', { warehouseId: batch.originWarehouseId });
   }
   // A page from before this round posts nothing: it saw no tax-refund prixod.
-  const questions = await questionsAt(batch.id);
+  const questions = await questionsAt(batch.id, actor);
   const answers = questions ? answered(questions, opts.answers) : null;
+  // Prohibited goods: the question comes back, and its panel says whom to ask.
+  if (questions?.docs?.ban && !questions.docs.mayPass) return { ok: false, error: 'depart_questions', questions };
   if (questions && !answers) return { ok: false, error: 'depart_questions', questions };
   const seen = Number.isInteger(opts.taxRefundSeen) && opts.taxRefundSeen! >= 0 ? opts.taxRefundSeen! : 0;
   // The questions already named every tax-refund prixod as it is now.

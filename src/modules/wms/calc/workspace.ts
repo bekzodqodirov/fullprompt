@@ -46,6 +46,8 @@ import { autoBasisFor, basisConflicts, defaultBasisFor, healPairKept, pairUnitFo
 import { normalizeRowUnit, pendingUnitOf } from './units';
 import { lgotasForCodes } from './lgota';
 import type { LgotaView } from './lgota-rule';
+import { docsForCodes } from '../docrules/service';
+import { NO_DOCS, type CodeDocs } from '../docrules/rule';
 import {
   BASIS_FOR_UNIT,
   importRowForCode,
@@ -259,6 +261,8 @@ export interface WorkspaceGroup {
   /** The acts that lower this code's duty today (0173) — shown, never applied
    * by a read. */
   lgotas: LgotaView[];
+  /** The papers this code asks for, both borders (0176). */
+  docs: CodeDocs;
   /**
    * What a SHORT code's heading hides (P2.3): the first deeper in-force row
    * under the typed code whose law differs from the one pricing the group
@@ -491,7 +495,7 @@ export async function loadWorkspace(
 
   const date = onDate();
   const groupCodes = groupRows.map((g) => (g.tnvedCode ?? '').trim()).filter(Boolean);
-  const [bazas, rates, deeper, tariff, zones, confirmers, lgotaLast, lgotas, bhmSetting, fx, importEnds] =
+  const [bazas, rates, deeper, tariff, zones, confirmers, lgotaLast, lgotas, docs, bhmSetting, fx, importEnds] =
     await Promise.all([
       bazasFor(itemRows.map((i) => i.name), date),
       ratesForCodes(groupCodes, date),
@@ -501,6 +505,7 @@ export async function loadWorkspace(
       namesOf(groupRows.map((g) => g.confirmedBy).filter((v): v is string => v !== null)),
       lgotaLastByCode(groupCodes, requestId),
       lgotasForCodes(groupCodes, date),
+      docsForCodes(groupCodes),
       getSetting('bhm_uzs'),
       uzsPerUsd(date),
       importRowEnds(
@@ -696,6 +701,7 @@ export async function loadWorkspace(
         : null,
       lgotaLast: (g.tnvedCode && lgotaLast.get(g.tnvedCode.trim())) || null,
       lgotas: (g.tnvedCode && lgotas.get(g.tnvedCode.trim())) || [],
+      docs: (g.tnvedCode && docs.get(g.tnvedCode.replace(/\D/g, ''))) || NO_DOCS,
       codeHeading: hidden
         ? {
             code: hidden.tnvedCode,

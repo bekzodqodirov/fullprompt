@@ -190,6 +190,7 @@ pnpm build && pnpm e2e  # 44 e2e
 | The yo'lkira tariff as dated LISTS — a zone's column from a date, the one writer, the editor, the deletes and the move of a mistyped zone; **Horgos reads Kashgar's column** | `docs/TARIF-ROYXAT.md` — his «2.5 b» of 2026-12-08 (the rest ⭐), BUILT; **§2 is binding** (as judged by four lenses and as built), **§6 = reviewed as built, §7 = the fixes reviewed, §8 = their independent check — all override §2 where they differ**, §4 the deploy; **§9 = Horgos follows Kashgar from 09.12.2026 (his «1 a», 2026-12-09), BUILT, no migration — binding** |
 | A truck's plate beside its name everywhere — Excel, screens, Telegram, the bot's plate lookup, factory trips too | `docs/MASHINA-RAQAMI.md` — his message of 2026-12-10, BUILT with the ⭐ (two questions out); its «As built» section and DECISIONS #1885-#1892 override the design above it |
 | **How far each tax refund has gone** — the factory's WeChat group, the agent, the papers, the money; which truck is held at «Jo'natish» and who may pass | `docs/TAX-REFUND-NAZORATI.md` — his answers of 2026-12-25, BUILT, migration 0169; reverses 4a / 8a of `docs/TAX-REFUND-BITIMSIZ.md` |
+| **Which goods need which paper**, to leave China and to enter Uzbekistan — the base by TNVED code, the truck's list, the question before departure, what the data lacks | `docs/TOVAR-HUJJATLARI.md` — his messages of 2026-12-29, BUILT, migration 0176 |
 | **The truck's invoice edited in the system** — the draft, «Baza» by the typed value, the 90 + 15 day rule, the hidden reference, no price of ours; a tarkib good's own picture | `docs/FURA-INVOYSI.md` — his answers of 2026-12-29, BUILT, migration 0175 |
 | **Lgotalar** — which act lowers a TNVED code's duty, until when, on what condition; how a new act is added | `docs/LGOTALAR.md` — his «tenved kodlarda ligota bolsa» of 2026-12-28, BUILT, migration 0173 |
 | **One client's invoice for several prixods** — the ties, what stayed off the truck, the questions at «Jo'natish» and their answers in the «Lenta» | `docs/MIJOZ-INVOYSI.md` — his design of 2026-12-26, BUILT, migration 0172 |
@@ -3048,7 +3049,7 @@ severity. `otherName` compares a name's letters per script, its NUMBERS as a
 multiset however written («600*600mm» = «600×600 мм»; «iPhone 14» ≠ «iPhone
 15») and a model's TIER words after its number («iPhone 15» ≠ «iPhone 15 Pro»). Lead calls (#1465): a lead is never named by a phone (code or nobody),
 a numbered title over a one-column list is passed over, R3-C1 keeps both lines
-when their figures disagree. `pnpm typecheck` runs tsc with a **4 GB heap** — the
+when their figures disagree. `pnpm typecheck` runs tsc with a **6 GB heap** (2026-12-30; 4 GB ran out) — the
 program needs ~2.6 GB (#1467). `figureRow` (intake-manual.ts) is the ONE home of
 «a word and figures is a packing-list row».
 
@@ -4406,7 +4407,13 @@ own sentence in whole cents; any change to the seed file, the prefix lookup or `
 must reach 176; spec `docs/FURA-INVOYSI.md`).** `/batches/[id]/tnved/invoys`. One writer `documents/invoice-draft-service.ts`; no draft =
 the paper as it was. The system never proposes a price on this paper. The base's files must be uploaded once more (columns F and G).
 
-**Latest migration: 0175** (`batch_invoice_draft`, `when` …154; ledger must reach **176**). Before
+**Round — papers by TNVED code, both borders (2026-12-30; DECISIONS #2135-#2142; migration 0176 `doc_rules`, `when` …155 — ledger must
+reach 177; spec `docs/TOVAR-HUJJATLARI.md`).** `tnved_doc_rules` (direction, code interval, kind, act) is read through `docsForCodes` only;
+`truckDocs` judges a truck by its invoice. Open papers warn and are recorded; prohibited goods hold the truck for an admin or a logist. A new kind goes into `DOC_KINDS` AND the four
+bundles (`docRules.kinds` / `how`). An integration test that departs a CN → UZ truck with a coded good may now meet `departQuestions().docs`.
+
+**Latest migration: 0176** (`doc_rules`, `when` …155; ledger must reach **177**). Before
+it: 0175 (`batch_invoice_draft`, `when` …154). Before
 it: 0174 (`bhm_440000`, `when` …153). Before
 it: 0173 (`calc_lgotas`, `when` …152). Before
 it: 0172 (`client_invoice_refs`, `when` …151). Before
@@ -4586,7 +4593,7 @@ subscribed, app published, permanent token (`expires_at: 0`) in the server
 are `docs/ADS.md` §3 and DECISIONS #659.
 
 **Deploy note, still true for the next one:** migrations must reach the journal
-length — **176** since 0175 (175 since 0174, 174 since 0173, 173 since 0172, 172 since 0171, 171 since 0170, 170 since 0169, 169 since 0168, 168 since 0167, 167 since 0166, 166 since 0165, 165 since 0164, 164 since 0163, 163 since 0162, 162 since 0161, 161 since 0160, 160 since 0159, 159 since 0158, 158 since 0157, 157 since 0156, 156 since 0155, 155 since 0154, 154 since 0153, 153 since 0152, 152 since 0151, 151 since 0150, 150 since 0149, 149 since 0148, 148 since 0147, 147 since 0146, 146 since 0145, 145 since 0144, 144 since 0143, 143 since 0142, 142 since 0141, 141 since 0140, 140 since 0139, 139 since 0138, 138 since 0137, 137 since 0136, 136 since 0135, 135 since 0134, 134 since 0133, 133 since 0132, 132 since 0131, 131 since 0130, 130 since 0129, 129 since 0128, 128 since 0127, 127 since 0126, 126 since 0125, 125 since 0124, 124 since 0123, 123 since 0122, 122 since 0121, 121 since 0120, 117 since 0116). His server CONFIRMED **113** («deploy qildim
+length — **177** since 0176 (176 since 0175, 175 since 0174, 174 since 0173, 173 since 0172, 172 since 0171, 171 since 0170, 170 since 0169, 169 since 0168, 168 since 0167, 167 since 0166, 166 since 0165, 165 since 0164, 164 since 0163, 163 since 0162, 162 since 0161, 161 since 0160, 160 since 0159, 159 since 0158, 158 since 0157, 157 since 0156, 156 since 0155, 155 since 0154, 154 since 0153, 153 since 0152, 152 since 0151, 151 since 0150, 150 since 0149, 149 since 0148, 148 since 0147, 147 since 0146, 146 since 0145, 145 since 0144, 144 since 0143, 143 since 0142, 142 since 0141, 141 since 0140, 140 since 0139, 139 since 0138, 138 since 0137, 137 since 0136, 136 since 0135, 135 since 0134, 134 since 0133, 133 since 0132, 132 since 0131, 131 since 0130, 130 since 0129, 129 since 0128, 128 since 0127, 127 since 0126, 126 since 0125, 125 since 0124, 124 since 0123, 123 since 0122, 122 since 0121, 121 since 0120, 117 since 0116). His server CONFIRMED **113** («deploy qildim
 113 chiqdi», 2026-09-28, after PR #98 — the truck card and «Pul»), then took
 0113-0119 on 2026-09-29 («Ishladi yahwi hammasi» — working, count not quoted),
 and PRs #103-#105 on 2026-09-30 («deploy qildim ishladi»; `/api/version` read
@@ -4624,7 +4631,7 @@ recreated, build 2026-12-22 17:52 UTC), so EVERYTHING through #1916 is LIVE. A s
 compose exec -T backup …`, NEVER `run` (#1917: the entrypoint is a loop, `run` hangs and leaves a second nightly backup).
 **Then he CONFIRMED 158** (2026-12-23, build 09:05 UTC), so everything through #1961 is LIVE. The trip «Lenta» (0158)
 and stage 1b of the AI seller (0159) must read **160** together, and `/api/version` today; with stage 2a (0160) **161**. Stage 7 P3 + P4 (0161) reads **162**. Stage 3b's first part (0162) reads **163**. With the
-AI's measurement (0163) **164**. Stage 4 (0164) reads **165**. Stage 3a (0165) reads **166**. The move to the reserve number (0166) reads **167**. Stage 5 (0167) reads **168**. Stage 8 first part (0168) reads **169**. Stage 3b's second part (0171) reads **172**. One invoice for several prixods (0172) reads **173**. Lgotalar (0173) read **174**. BHM 440 000 (0174) reads **175**. The edited invoice (0175) reads **176**.
+AI's measurement (0163) **164**. Stage 4 (0164) reads **165**. Stage 3a (0165) reads **166**. The move to the reserve number (0166) reads **167**. Stage 5 (0167) reads **168**. Stage 8 first part (0168) reads **169**. Stage 3b's second part (0171) reads **172**. One invoice for several prixods (0172) reads **173**. Lgotalar (0173) read **174**. BHM 440 000 (0174) reads **175**. The edited invoice (0175) reads **176**. Papers by code (0176) read **177**.
 Never carry this number over from a previous session: read it
 (`ls src/modules/platform/db/migrations/*.sql | wc -l`) before writing the
 owner a step list, because the count is the only check that separates «the
