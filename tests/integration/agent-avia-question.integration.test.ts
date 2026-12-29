@@ -101,7 +101,10 @@ describe('while the address is awaited', () => {
 
   it('three days on it is no news: the card still says it, nobody is rung', async () => {
     const asking = await wantsTheAddress();
-    await db.execute(sql`UPDATE agent_drafts SET created_at = created_at - interval '73 hours' WHERE id = ${asking}::uuid`);
+    // Asked three days ago, by the question's own date. The draft's `created_at` stays: told on a Tuesday the story's day
+    // is last Friday, and three days before that is outside the week the question is looked for in (RULE_QUESTION_DAYS).
+    await db.execute(sql`
+      UPDATE agent_drafts SET policy = jsonb_set(policy, '{waitingSince}', to_jsonb(created_at - interval '73 hours')) WHERE id = ${asking}::uuid`);
     const hours = await s.customer(T('10:45'), `Yakshanba ishlaysizlarmi ${s.tag}?`, says('Yakshanbadan tashqari har kuni ishlaymiz'));
     expect((await policyOf(hours.draftId!)).aviaWaits).toBeDefined();
     expect(await reminders()).toHaveLength(0);
