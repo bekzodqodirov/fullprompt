@@ -406,8 +406,8 @@ const Row = memo(function Row({
           />
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8">
-        <Cell label="TNVED" testId="invoice-code" value={f.code} onChange={(code) => set({ code })} />
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-9">
+        <Cell label="TNVED" className="xl:col-span-2" testId="invoice-code" value={f.code} onChange={(code) => set({ code })} />
         <Cell label={t('quantity')} testId="invoice-quantity" value={f.quantity} onChange={(quantity) => set({ quantity })} />
         <label className="min-w-0 text-xs text-ink-500">
           {t('unit')}
@@ -521,10 +521,10 @@ const Row = memo(function Row({
   );
 });
 
-function Cell({ label, testId, value, onChange }: { label: string; testId: string; value: string; onChange: (v: string) => void }) {
+function Cell({ label, testId, value, onChange, className = '' }: { className?: string; label: string; testId: string; value: string; onChange: (v: string) => void }) {
   return (
-    <label className="min-w-0 text-xs text-ink-500">
-      <span className="block truncate">{label}</span>
+    <label className={`min-w-0 text-xs text-ink-500 ${className}`}>
+      <span className="block truncate first-letter:uppercase">{label}</span>
       <input
         className="input px-2 text-base"
         inputMode="decimal"
@@ -623,7 +623,7 @@ function BasePicker({ batchId, fields, onPick }: { batchId: string; fields: Fiel
       )}
       <div className="flex flex-wrap items-center gap-2">
         <input
-          className="input min-w-0 flex-1 text-base"
+          className="input min-w-0 text-base sm:flex-1"
           placeholder={t('searchBase')}
           value={q}
           onChange={(e) => setQ(e.target.value)}

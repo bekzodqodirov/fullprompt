@@ -8533,7 +8533,7 @@
   "furaInvoys": {
     "title": "Edit the invoice",
     "back": "Back to Customs",
-    "onlyPaper": "Changes stay in the invoice only: stock, the client's bill and the cost do not change.",
+    "onlyPaper": "Changes stay in the invoice only: stock, the client's bill and the cost do not change. The price is the real one, the system does not fill it in.",
     "savedBy": "Saved: {name}, {when}",
     "mergeTitle": "Same code, different names: {n}",
     "merge": "Merge into one row",
@@ -8556,7 +8556,7 @@
     "unit": "Unit",
     "places": "Places",
     "partOfPlace": "part of a place",
-    "price": "Real price, $/{unit}",
+    "price": "Price, $/{unit}",
     "inSystem": "In the system",
     "toSystem": "back to the system's figures",
     "gone": "This cargo is not on the truck and will not be printed",

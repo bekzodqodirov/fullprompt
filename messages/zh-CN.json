@@ -8533,7 +8533,7 @@
   "furaInvoys": {
     "title": "编辑发票",
     "back": "返回海关页",
-    "onlyPaper": "修改只保留在发票中：仓库、客户账单和成本不变。",
+    "onlyPaper": "修改只保留在发票中：仓库、客户账单和成本不变。 价格栏填写实际价格，系统不会自动填写。",
     "savedBy": "已保存：{name}，{when}",
     "mergeTitle": "编码相同、名称不同：{n}",
     "merge": "合并为一行",
@@ -8556,7 +8556,7 @@
     "unit": "单位",
     "places": "件数",
     "partOfPlace": "包含在其他件内",
-    "price": "实际价格，$/{unit}",
+    "price": "价格，$/{unit}",
     "inSystem": "系统中",
     "toSystem": "恢复系统数据",
     "gone": "此货物不在车上，不会打印",

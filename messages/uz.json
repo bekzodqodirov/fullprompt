@@ -8533,7 +8533,7 @@
   "furaInvoys": {
     "title": "Invoysni tahrirlash",
     "back": "Bojxona bo‘limiga",
-    "onlyPaper": "Bu yerdagi o‘zgarishlar faqat invoysda qoladi: sklad, mijoz hisobi va tannarx o‘zgarmaydi.",
+    "onlyPaper": "Bu yerdagi o‘zgarishlar faqat invoysda qoladi: sklad, mijoz hisobi va tannarx o‘zgarmaydi. Narx katagiga haqiqiy narx yoziladi, sistema uni to‘ldirmaydi.",
     "savedBy": "Saqlangan: {name}, {when}",
     "mergeTitle": "Bir xil kodli, nomi har xil tovarlar: {n} ta",
     "merge": "Bitta qatorga qo‘shish",
@@ -8556,7 +8556,7 @@
     "unit": "Birlik",
     "places": "Joy",
     "partOfPlace": "joy tarkibida",
-    "price": "Haqiqiy narx, $/{unit}",
+    "price": "Narx, $/{unit}",
     "inSystem": "Tizimda",
     "toSystem": "tizimdagiga qaytarish",
     "gone": "Bu yuk mashinada yo‘q, invoysga chiqmaydi",
