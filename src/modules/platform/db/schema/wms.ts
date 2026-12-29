@@ -4873,3 +4873,57 @@ export const cargoCalcAlerts = pgTable(
     check('cargo_calc_alerts_count_check', sql`${t.count} >= 0`),
   ],
 );
+
+/** Which goods need a paper to leave China or enter Uzbekistan (0176, docs/TOVAR-HUJJATLARI.md). */
+export const tnvedDocRules = pgTable(
+  'tnved_doc_rules',
+  {
+    id: id(),
+    seedKey: text('seed_key').unique(),
+    direction: text('direction').notNull(),
+    kind: text('kind').notNull(),
+    codeFrom: text('code_from').notNull(),
+    codeTo: text('code_to').notNull(),
+    /** Only some goods under the code; `condition` says which. */
+    partial: boolean('partial').notNull().default(false),
+    goods: text('goods'),
+    condition: text('condition'),
+    act: text('act').notNull(),
+    actUrl: text('act_url'),
+    actNote: text('act_note'),
+    codeSource: text('code_source').notNull().default('act'),
+    validFrom: date('valid_from'),
+    validTo: date('valid_to'),
+    active: boolean('active').notNull().default(true),
+    checkedBy: uuid('checked_by').references(() => users.id),
+    checkedAt: timestamp('checked_at', { withTimezone: true }),
+    enteredBy: uuid('entered_by').references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check('tnved_doc_rules_dir_check', sql`${t.direction} IN ('cn_export', 'uz_import')`),
+    check('tnved_doc_rules_code_check', sql`${t.codeFrom} ~ '^[0-9]{10}$' AND ${t.codeTo} ~ '^[0-9]{10}$' AND ${t.codeFrom} <= ${t.codeTo}`),
+    check('tnved_doc_rules_source_check', sql`${t.codeSource} IN ('act', 'old', 'ours')`),
+    check('tnved_doc_rules_dates_check', sql`${t.validFrom} IS NULL OR ${t.validTo} IS NULL OR ${t.validTo} >= ${t.validFrom}`),
+    index('tnved_doc_rules_code_idx').on(t.codeFrom, t.codeTo),
+  ],
+);
+
+/** What a person said about one kind of paper on one truck (0176). */
+export const batchDocChecks = pgTable(
+  'batch_doc_checks',
+  {
+    batchId: uuid('batch_id').notNull().references(() => batches.id),
+    kind: text('kind').notNull(),
+    state: text('state').notNull(),
+    note: text('note'),
+    /** The truck's codes under the kind when it was said: a new one re-opens it. */
+    codes: text('codes').array().notNull().default(sql`'{}'`),
+    checkedBy: uuid('checked_by').notNull().references(() => users.id),
+    checkedAt: timestamp('checked_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.batchId, t.kind] }),
+    check('batch_doc_checks_state_check', sql`${t.state} IN ('ready', 'not_needed')`),
+  ],
+);

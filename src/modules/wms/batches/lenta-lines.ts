@@ -8,7 +8,7 @@ import { visibleChanges } from '../../platform/audit/history';
  * prints it (`other`), never dropped — a new writer shows up plainly instead of silently.
  */
 export const LENTA_KEYS = [
-  'opened', 'departInvoiceYes', 'departInvoiceNo', 'departRefundYes', 'departRefundNo', 'departRefundPassed', 'arrived', 'plate', 'plateChanged', 'plateCleared', 'driver', 'driverCleared', 'loadRemoved', 'loadingDone', 'departed',
+  'opened', 'departInvoiceYes', 'departInvoiceNo', 'departRefundYes', 'departRefundNo', 'departRefundPassed', 'departDocsYes', 'departDocsNo', 'docReady', 'docNotNeeded', 'docOff', 'docsOpenSent', 'arrived', 'plate', 'plateChanged', 'plateCleared', 'driver', 'driverCleared', 'loadRemoved', 'loadingDone', 'departed',
   'unloaded', 'closed', 'cancelled', 'countLoad', 'crateLoad', 'countAccept', 'countUndone', 'crateAccept', 'bulkUnload',
   'missingFound', 'missingAtOrigin', 'missingLost', 'position', 'checkpoint', 'checkpointOff', 'renamed', 'numberReleased',
   'rerouted', 'sentToAgent', 'sentToAgentOff', 'customsFirm', 'customsByClient', 'customsNone', 'customsCleared',
@@ -94,6 +94,15 @@ function answerDrafts(after: Obj): LentaDraft[] {
       params: { n: num(refund.count), codes: list(refund.codes).join(', ') },
     });
   }
+  const papers = obj(answers.docs);
+  if (typeof papers.given === 'boolean') {
+    out.push({
+      icon: '🧾',
+      key: papers.given ? 'departDocsYes' : 'departDocsNo',
+      params: { kinds: list(papers.kinds).join(',') },
+      note: str(papers.note) || undefined,
+    });
+  }
   const passed = str(after.taxRefundOverride);
   if (passed) out.push({ icon: '⚠️', key: 'departRefundPassed', params: {}, note: passed });
   return out;
@@ -154,6 +163,12 @@ function draftsOf(row: LentaAuditRow): LentaDraft[] {
     return [{ icon: '🗑', key: 'noteDeleted', params: { author: str(obj(after.noteDeleted).author) } }];
   }
 
+  if (after.docCheck) {
+    const c = obj(after.docCheck);
+    const key = c.state === 'ready' ? 'docReady' : c.state === 'not_needed' ? 'docNotNeeded' : 'docOff';
+    return [{ icon: '🧾', key, params: { kinds: str(c.kind) }, note: str(c.note) || undefined }];
+  }
+
   const out: LentaDraft[] = [];
   const said = new Set<string>(['reason', 'status', 'finishLoading', 'via']);
   const has = (key: string) => key in after && !said.has(key);
@@ -187,8 +202,12 @@ function draftsOf(row: LentaAuditRow): LentaDraft[] {
     });
   }
   if (has('sentToAgent')) {
-    said.add('sentToAgent').add('frozenLots');
+    said.add('sentToAgent').add('frozenLots').add('docsOpen');
     out.push({ icon: '📤', key: after.sentToAgent ? 'sentToAgent' : 'sentToAgentOff', params: {} });
+    if (after.docsOpen) {
+      const open = obj(after.docsOpen);
+      out.push({ icon: '⚠️', key: 'docsOpenSent', params: { kinds: list(open.kinds).join(',') }, note: str(open.reason) || undefined });
+    }
   }
   if (has('customsPartnerId') || has('customsByClient')) {
     said.add('customsPartnerId').add('customsByClient');

@@ -121,6 +121,7 @@ async function main() {
   await seedFreightTariff();
   await seedPp3818Rates();
   await seedLgotas();
+  await seedDocRules();
   await seedKpiRates();
 
   // --- Single audit marker for the seed run ---
@@ -401,6 +402,23 @@ async function seedPp3818Rates() {
     inserted += res.length;
   }
   console.log(`PP-3818 rates seeded: ${inserted} inserted, ${rows.length - inserted} already present`);
+}
+
+/** Which goods need which paper (0176) — `seedLgotas`' own rule: rows are added, a stored one is never rewritten. */
+async function seedDocRules() {
+  const { tnvedDocRules } = await import('../src/modules/platform/db/schema');
+  const { docRuleSeedRows } = await import('../src/modules/wms/docrules/seed-data');
+  const rows = docRuleSeedRows();
+  let added = 0;
+  for (let i = 0; i < rows.length; i += 500) {
+    const res = await db
+      .insert(tnvedDocRules)
+      .values(rows.slice(i, i + 500))
+      .onConflictDoNothing({ target: [tnvedDocRules.seedKey] })
+      .returning({ id: tnvedDocRules.id });
+    added += res.length;
+  }
+  console.log(`Doc rules seeded: ${added} inserted, ${rows.length - added} already present`);
 }
 
 /**

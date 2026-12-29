@@ -10,6 +10,7 @@ import { DUTY_UNITS, type BazaBasis, type DutyMode, type DutyUnit } from '@/modu
 import { logger } from '@/modules/platform/logger';
 import { checkLgota, saveLgota, setLgotaActive, type LgotaInput } from '@/modules/wms/calc/lgota';
 import { applyLgota } from '@/modules/wms/calc/lgota-apply';
+import { addDocRule, markDocRule, type DocRuleInput } from '@/modules/wms/docrules/service';
 import {
   CalcError,
   finishCalcRequest,
@@ -582,6 +583,16 @@ export async function applyLgotaAction(id: string, groupId: string, lgotaId: str
 }
 
 const DICT = '/hisoblash/lugatlar';
+
+/** The dictionary of papers by code (0176). */
+export async function addDocRuleAction(input: DocRuleInput): Promise<CalcFormState> {
+  return run('ved.docs', (ctx) => addDocRule(input, ctx), DICT);
+}
+
+export async function markDocRuleAction(id: string, change: 'check' | 'on' | 'off'): Promise<CalcFormState> {
+  if (!isUuidShaped(id) || !['check', 'on', 'off'].includes(change)) return { error: 'doc_gone' };
+  return run('ved.docs', (ctx) => markDocRule(id, change, ctx), DICT);
+}
 
 export async function saveLgotaAction(id: string | null, input: LgotaInput): Promise<CalcFormState> {
   if (id !== null && !isUuidShaped(id)) return { error: 'lgota_gone' };

@@ -419,6 +419,25 @@ export async function setSentToAgentAction(formData: FormData): Promise<void> {
   const postedStamp = String(formData.get('paperStamp') ?? '');
   const { writeAudit } = await import('@/modules/platform/audit/service');
   const ctx = { actorId: actor.id, ...meta, warehouseId: batch.originWarehouseId };
+  // «Hujjatlar yuborildi» over papers nobody answered for (docs/TOVAR-HUJJATLARI.md §5): said with a reason or not
+  // at all. Read on the pool, before the transaction; a list that cannot be read never stands in the way.
+  let docsOpen: { kinds: string[]; reason: string } | null = null;
+  if (sending && !batch.sentToAgentAt) {
+    const { truckDocs, NOTE_MIN } = await import('@/modules/wms/docrules/truck');
+    const docs = await truckDocs(batchId).catch((err) => {
+      console.error('[docs] the truck could not be judged', err);
+      return null;
+    });
+    const kinds = (docs?.items ?? []).filter((item) => item.open).map((item) => item.kind);
+    if (kinds.length > 0) {
+      const reason = String(formData.get('docsReason') ?? '').trim().slice(0, 300);
+      if (reason.length < NOTE_MIN) {
+        const { redirect } = await import('next/navigation');
+        redirect(`/batches/${batchId}/tnved?hujjat=ochiq#hujjatlar`);
+      }
+      docsOpen = { kinds, reason };
+    }
+  }
   let answer: 'paper_moved' | 'busy' | null = null;
   try {
     await db.transaction(async (tx) => {
@@ -437,7 +456,7 @@ export async function setSentToAgentAction(formData: FormData): Promise<void> {
           entityType: 'batch',
           entityId: batchId,
           action: 'update',
-          after: { sentToAgent: true, frozenLots: frozen.filter((f) => f.rev !== null).length },
+          after: { sentToAgent: true, frozenLots: frozen.filter((f) => f.rev !== null).length, ...(docsOpen ? { docsOpen } : {}) },
         });
       } else {
         await tx.update(batches).set({ sentToAgentAt: null }).where(eq(batches.id, batchId));
@@ -470,7 +489,7 @@ export async function setSentToAgentAction(formData: FormData): Promise<void> {
           )
           .returning({ id: batches.id });
         if (done.length === 0) return;
-        await writeAudit(tx, ctx, { entityType: 'batch', entityId: batchId, action: 'update', after: { sentToAgent: sending } });
+        await writeAudit(tx, ctx, { entityType: 'batch', entityId: batchId, action: 'update', after: { sentToAgent: sending, ...(docsOpen ? { docsOpen } : {}) } });
       });
     } else {
       throw err;

@@ -6,6 +6,7 @@ import { mayOpenBatchCard, mayOpenBatchLenta, mayWriteBatchLenta } from '@/modul
 import { loadBatchHead } from '@/modules/wms/batches/card-head';
 import { batchHistory } from '@/modules/wms/batches/lenta';
 import { papersAboard } from '@/modules/wms/batches/lenta-files';
+import { isDocKind } from '@/modules/wms/docrules/rule';
 import { roadHolds } from '@/modules/wms/tracking/eta';
 import { pinLabel, type CheckpointKey } from '@/modules/wms/tracking/map-data';
 import { lentaShow, LentaView } from '../../../lenta/lenta-view';
@@ -35,9 +36,10 @@ export default async function BatchLentaPage({
   if (!mayOpenBatchCard(actor, head.batch)) notFound();
   if (!mayOpenBatchLenta(actor)) redirect('/');
 
-  const [t, tb, history, aboard] = await Promise.all([
+  const [t, tb, td, history, aboard] = await Promise.all([
     getTranslations('batchLenta'),
     getTranslations('batches'),
+    getTranslations('docRules'),
     show === 'note' ? [] : batchHistory(head, actor),
     papersAboard(id, actor),
   ]);
@@ -54,6 +56,11 @@ export default async function BatchLentaPage({
         history={history}
         words={{ noteHint: t('noteHint'), files: t('files') }}
         say={(line) => {
+          // Stored as kinds, said in the reader's language.
+          if (typeof line.params.kinds === 'string') {
+            const kinds = line.params.kinds.split(',').map((kind) => (isDocKind(kind) ? td(`kinds.${kind}`) : kind)).join(', ');
+            return t(`lines.${line.key}` as 'lines.docReady', { kinds });
+          }
           if (line.key !== 'checkpoint') return null;
           const pin = String(line.params.pin);
           const known = ['at_border', 'in_kg', 'in_kz', 'in_uz'].includes(pin);

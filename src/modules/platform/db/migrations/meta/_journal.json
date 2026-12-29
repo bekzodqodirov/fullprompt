@@ -1233,6 +1233,13 @@
       "when": 1785190000154,
       "tag": "0175_batch_invoice_draft",
       "breakpoints": true
+    },
+    {
+      "idx": 176,
+      "version": "7",
+      "when": 1785190000155,
+      "tag": "0176_doc_rules",
+      "breakpoints": true
     }
   ]
 }

@@ -2,7 +2,10 @@
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import type { DepartAnswers, DepartQuestions } from '@/modules/wms/batches/depart-questions-shape';
+import Link from 'next/link';
+import { docIcon } from '@/components/doc-needs';
+import { isBanKind } from '@/modules/wms/docrules/rule';
+import { DOCS_NOTE_MIN, type DepartAnswers, type DepartQuestions } from '@/modules/wms/batches/depart-questions-shape';
 
 /**
  * What is asked before a truck leaves China for abroad (docs/MIJOZ-INVOYSI.md §3): first every client's invoice, then
@@ -10,12 +13,14 @@ import type { DepartAnswers, DepartQuestions } from '@/modules/wms/batches/depar
  * go into the truck's «Lenta».
  */
 export function DepartQuestionsPanel({
+  batchId,
   questions,
   again,
   pending,
   onAnswer,
   onClose,
 }: {
+  batchId: string;
   questions: DepartQuestions;
   /** The cargo changed since it was asked. */
   again: boolean;
@@ -25,12 +30,25 @@ export function DepartQuestionsPanel({
 }) {
   const t = useTranslations('departAsk');
   const tc = useTranslations('common');
-  const { invoices, taxRefund } = questions;
-  const [step, setStep] = useState<'invoices' | 'refund'>(invoices.length > 0 ? 'invoices' : 'refund');
+  const td = useTranslations('docRules');
+  const { invoices, taxRefund, docs } = questions;
+  // What can stop the cargo at a border is asked first.
+  const steps = [docs && 'docs', invoices.length > 0 && 'invoices', taxRefund && 'refund'].filter(
+    (s): s is 'docs' | 'invoices' | 'refund' => Boolean(s),
+  );
+  const [at, setAt] = useState(0);
+  const step = steps[at]!;
+  const [papers, setPapers] = useState<boolean | null>(null);
+  const [note, setNote] = useState('');
   const [given, setGiven] = useState<Record<string, boolean>>({});
   const [refund, setRefund] = useState<boolean | null>(null);
-  const done = step === 'invoices' ? invoices.every((i) => given[i.id] !== undefined) : refund !== null;
-  const last = step === 'refund' || !taxRefund;
+  const done =
+    step === 'docs'
+      ? papers === true || (papers === false && note.trim().length >= DOCS_NOTE_MIN)
+      : step === 'invoices'
+        ? invoices.every((i) => given[i.id] !== undefined)
+        : refund !== null;
+  const last = at === steps.length - 1;
 
   const choice = (value: boolean | null | undefined, pick: (yes: boolean) => void, testId: string) => (
     <div className="flex gap-2">
@@ -53,7 +71,40 @@ export function DepartQuestionsPanel({
   return (
     <div className="space-y-3 rounded-lg border border-line bg-surface p-3 text-sm" data-testid="depart-questions" data-step={step}>
       {again && <p className="font-semibold text-warn">⚠️ {t('changed')}</p>}
-      {step === 'invoices' ? (
+      {step === 'docs' && docs ? (
+        <>
+          <p className="font-semibold">🧾 {td('departTitle')}</p>
+          <ul className="space-y-1 [overflow-wrap:anywhere]">
+            {docs.items.map((item) => (
+              <li key={item.kind} data-testid="depart-doc" data-kind={item.kind} className={isBanKind(item.kind) ? 'font-semibold text-bad' : ''}>
+                {docIcon(item.kind, item.level)} {td(`kinds.${item.kind}`)}
+                {item.level === 'maybe' ? ` (${td(isBanKind(item.kind) ? 'maybeBan' : 'maybe')})` : ''}{' '}
+                <span className="font-mono text-xs text-ink-500">
+                  {item.codes.slice(0, 6).join(', ')}
+                  {item.codes.length > 6 ? ` +${item.codes.length - 6}` : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p>
+            <Link className="underline" href={`/batches/${batchId}/tnved#kerakli`}>
+              {td('goAnswer')}
+            </Link>
+          </p>
+          {choice(papers, setPapers, 'depart-docs')}
+          {papers === false && (
+            <input
+              className="input text-base"
+              aria-label={td('departReason')}
+              placeholder={td('departReason')}
+              value={note}
+              maxLength={300}
+              data-testid="depart-docs-note"
+              onChange={(e) => setNote(e.target.value)}
+            />
+          )}
+        </>
+      ) : step === 'invoices' ? (
         <>
           <p className="font-semibold">
             📄 {t('invoicesTitle', { n: invoices.length, prixods: invoices.reduce((n, i) => n + i.prixods, 0) })}
@@ -98,7 +149,7 @@ export function DepartQuestionsPanel({
           disabled={pending || !done}
           data-testid="depart-questions-next"
           onClick={() =>
-            last ? onAnswer({ key: questions.key, invoices: given, taxRefund: refund }) : setStep('refund')
+            last ? onAnswer({ key: questions.key, invoices: given, taxRefund: refund, docs: papers, docsNote: note }) : setAt(at + 1)
           }
         >
           {last ? `🚀 ${t('go')}` : t('next')}
