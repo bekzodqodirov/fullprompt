@@ -15,7 +15,7 @@ import type { RefAnswer } from '@/modules/wms/documents/invoice-refs';
 import { NO_MERGE } from '@/modules/wms/documents/invoice-rows';
 import { DOC } from '@/modules/wms/documents/labels';
 import { buildInvoiceXlsx, invoiceSourceRows } from '@/modules/wms/documents/ved-xlsx';
-import { carryGoodPhotos, goodPhotosFor } from '@/modules/wms/receipts/lot-good-photos';
+import { carryGoodPhotos, goodPhotosFor } from '@/modules/wms/receipts/tarkib-photos';
 import { readInvoiceSheet } from '../fixtures/invoice-sheet';
 
 /** The truck's invoice edited in the system, against a real truck and a real base (docs/FURA-INVOYSI.md). */

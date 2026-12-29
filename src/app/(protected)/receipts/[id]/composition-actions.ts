@@ -14,7 +14,7 @@ import {
   lotTrucksFor,
   saveComposition,
 } from '@/modules/wms/receipts/lot-composition';
-import { setGoodPhoto } from '@/modules/wms/receipts/lot-good-photos';
+import { setGoodPhoto } from '@/modules/wms/receipts/tarkib-photos';
 import { truckName } from '@/modules/platform/text/truck-name';
 
 /**

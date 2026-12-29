@@ -4,7 +4,7 @@ import { writeAudit, type AuditContext } from '../../platform/audit/service';
 import { db } from '../../platform/db/client';
 import { attachments, batches, batchInvoiceLines, batchInvoices, users } from '../../platform/db/schema';
 import { nameKey } from '../receipts/composition-math';
-import { goodPhotosFor } from '../receipts/lot-good-photos';
+import { goodPhotosFor } from '../receipts/tarkib-photos';
 import { invoiceDraftReady } from './invoice-draft-ready';
 import {
   applyEdits,

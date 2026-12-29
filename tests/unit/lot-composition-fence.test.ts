@@ -114,7 +114,7 @@ const ALLOWED = new Set([
   // …and the dialog applies the ticked rows with the same arithmetic.
   'src/app/(protected)/receipts/[id]/tarkib-read-dialog.tsx',
   // A good's own picture (0175, docs/FURA-INVOYSI.md): the tarkib's own door and a good's name key, no table of it…
-  'src/modules/wms/receipts/lot-good-photos.ts',
+  'src/modules/wms/receipts/tarkib-photos.ts',
   // …and the edited invoice, which finds that picture by the same key.
   'src/modules/wms/documents/invoice-draft-service.ts',
 ]);

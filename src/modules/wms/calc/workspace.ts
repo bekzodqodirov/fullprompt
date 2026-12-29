@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import { db } from '@/modules/platform/db/client';
 import {
   agentOffers,
@@ -10,7 +10,6 @@ import {
   calcVersions,
   costTypes,
   deals,
-  fxRates,
   leads,
   receipts,
   tasks,
@@ -108,6 +107,7 @@ import { createTask } from '@/modules/platform/tasks/service';
 import { retireTaskCopiesSoon } from '@/modules/platform/notifications/retire-tasks';
 import { kickPriceChannel } from './channel-queue';
 import { forgetUpsaleLiability } from './liability-memo';
+import { uzsPerUsd } from './uzs-rate';
 import {
   aiRecoded,
   keepRecodeMark,
@@ -840,27 +840,6 @@ export async function loadWorkspace(
 
 const disagrees = (a: number | null, b: number | null) =>
   a !== null && b !== null && b > 0 && Math.abs(a - b) / b > 0.01;
-
-/**
- * UZS per one USD on the day — the fee scale is written in so'm and this
- * screen prices in USD. Deliberately NOT `costing.rateFor`: that one falls
- * back to the earliest row ever recorded (a cost predating the rate book
- * still has to convert into something), and this module's rule is that a
- * missing rate is a refusal, never an invented number.
- */
-export async function uzsPerUsd(date: string): Promise<{ rate: number; effectiveDate: string } | null> {
-  const [hit] = await db
-    .select({ rateToUsd: fxRates.rateToUsd, effectiveDate: fxRates.effectiveDate })
-    .from(fxRates)
-    .where(and(eq(fxRates.currency, 'UZS'), lte(fxRates.effectiveDate, date)))
-    .orderBy(desc(fxRates.effectiveDate))
-    .limit(1);
-  if (!hit) return null;
-  const usdPerUzs = Number(hit.rateToUsd);
-  // The rate's own DAY rides beside it (P2.6): «÷ 12 650 (kurs 09.10.2026)»
-  // is the line that lets the VED see a stale rate before the client does.
-  return usdPerUzs > 0 ? { rate: 1 / usdPerUzs, effectiveDate: String(hit.effectiveDate) } : null;
-}
 
 function blockersFor(w: {
   section: CalcSectionName | null;

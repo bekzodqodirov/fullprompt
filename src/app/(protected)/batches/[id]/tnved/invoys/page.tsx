@@ -8,7 +8,7 @@ import { loadBatchHead } from '@/modules/wms/batches/card-head';
 import { cargoSig, draftLines } from '@/modules/wms/documents/invoice-draft';
 import { lawsForCodes } from '@/modules/wms/documents/invoice-laws';
 import { onDate } from '@/modules/wms/calc/dictionaries';
-import { uzsPerUsd } from '@/modules/wms/calc/workspace';
+import { uzsPerUsd } from '@/modules/wms/calc/uzs-rate';
 import { getSetting } from '@/modules/platform/settings/service';
 import { invoiceDraftReady } from '@/modules/wms/documents/invoice-draft-ready';
 import { linePhotos, savedDraft } from '@/modules/wms/documents/invoice-draft-service';

@@ -37,7 +37,7 @@ import {
 import { isStale, tarkibLabel } from '@/modules/wms/receipts/composition-math';
 import { MarkLostForm, type LostBoxOption } from './mark-lost-form';
 import { DealLink } from './deal-link';
-import { goodPhotosFor } from '@/modules/wms/receipts/lot-good-photos';
+import { goodPhotosFor } from '@/modules/wms/receipts/tarkib-photos';
 import { ownDealOf } from '@/modules/wms/finance/truck-deal';
 import { receiptHasCompensation } from '@/modules/wms/finance/compensation-follow';
 import { mayReadPickup, receiptPickupInfo, stopOptionsForWarehouse } from '@/modules/wms/pickups/service';

@@ -7,7 +7,7 @@ import { batches, broadcasts, pickups, pickupStops, receipts, staffNotes } from 
 import { mayReadReceipt } from '@/modules/wms/receipts/read-door';
 import { mayAddClientInvoice } from '@/modules/wms/receipts/client-invoice';
 import { CLIENT_INVOICE_TYPE } from '@/modules/wms/receipts/client-invoice-words';
-import { LOT_GOOD_TYPE, mayPutGoodPhoto } from '@/modules/wms/receipts/lot-good-photos';
+import { LOT_GOOD_TYPE, mayPutGoodPhoto } from '@/modules/wms/receipts/tarkib-photos';
 import { mayAddReceiptFiles, recordReceiptFile } from '@/modules/wms/receipts/files-door';
 import { BROADCAST_ENTITY_TYPE, mayBroadcast } from '@/modules/platform/broadcast/service';
 import { mayWritePickupLenta } from '@/modules/wms/pickups/lenta-door';

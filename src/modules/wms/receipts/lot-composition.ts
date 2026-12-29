@@ -371,7 +371,7 @@ export async function saveComposition(
   });
   // The Chinese names (0155) — after the commit, never the save's business.
   await carryChineseNames(parsedInput.lotId, replaced?.lines ?? []);
-  const { carryGoodPhotos } = await import('./lot-good-photos');
+  const { carryGoodPhotos } = await import('./tarkib-photos');
   await carryGoodPhotos(parsedInput.lotId, replaced?.lines ?? [], parsed.lines);
   return { rev };
 }
