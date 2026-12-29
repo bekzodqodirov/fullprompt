@@ -50,7 +50,7 @@ export function DepartQuestionsPanel({
         : refund !== null;
   const last = at === steps.length - 1;
 
-  const choice = (value: boolean | null | undefined, pick: (yes: boolean) => void, testId: string) => (
+  const choice = (value: boolean | null | undefined, pick: (yes: boolean) => void, testId: string, yesWord = t('yes')) => (
     <div className="flex gap-2">
       {[true, false].map((yes) => (
         <button
@@ -62,7 +62,7 @@ export function DepartQuestionsPanel({
           className={`${value === yes ? 'btn-primary' : 'btn-secondary'} btn-sm flex-1`}
           onClick={() => pick(yes)}
         >
-          {yes ? t('yes') : t('no')}
+          {yes ? yesWord : t('no')}
         </button>
       ))}
     </div>
@@ -91,7 +91,7 @@ export function DepartQuestionsPanel({
               {td('goAnswer')}
             </Link>
           </p>
-          {choice(papers, setPapers, 'depart-docs')}
+          {choice(papers, setPapers, 'depart-docs', td('departYes'))}
           {papers === false && (
             <input
               className="input text-base"

@@ -8667,6 +8667,7 @@
     "sentAnyway": "Mark as sent anyway",
     "sentRefused": "Answer for the papers first, or write the reason.",
     "departTitle": "These papers have no answer yet. Is everything ready?",
+    "departYes": "Yes, ready",
     "departReason": "If not ready, why is it leaving?",
     "banFile": "A file alone is not enough: confirm with «Permit obtained».",
     "dictTitle": "Required papers by code",
