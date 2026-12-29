@@ -26,6 +26,9 @@ import type { AddressInfo } from 'node:net';
  *  - with none of them, a slow `paceMs` over a long `text` keeps the deltas
  *    COMING past a caller's leash — the case the leash exists for.
  *
+ * A request whose answer schema the API would refuse is refused here too, whatever the script says: a stand-in that
+ * answered it kept every test green while no picture was ever read in production (2026-12-29).
+ *
  * An unscripted request is a 400. `close()` destroys every open connection, so
  * a silent response never holds the suite.
  */
@@ -59,6 +62,15 @@ export interface SseStandIn {
   close(): Promise<void>;
 }
 
+/** The API's own limit on a schema's «or null» / `anyOf` parameters, over a request (structured outputs, Claude ≤ 5.5). */
+export const UNION_LIMIT = 16;
+export function unionsIn(schema: unknown): number {
+  if (Array.isArray(schema)) return schema.reduce((n: number, s) => n + unionsIn(s), 0);
+  if (schema === null || typeof schema !== 'object') return 0;
+  const s = schema as Record<string, unknown>;
+  return (Array.isArray(s.type) || Array.isArray(s.anyOf) ? 1 : 0) + Object.values(s).reduce((n: number, v) => n + unionsIn(v), 0);
+}
+
 const ev = (type: string, data: Record<string, unknown>) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`;
 
 export async function startSseStandIn(): Promise<SseStandIn> {
@@ -79,7 +91,10 @@ export async function startSseStandIn(): Promise<SseStandIn> {
       } catch {
         bodies.push({ messages: [] });
       }
-      const reply = script.shift() ?? { status: 400 };
+      const scripted = script.shift() ?? { status: 400 };
+      const format = (bodies.at(-1)?.output_config as { format?: { schema?: unknown } } | undefined)?.format;
+      const refused = unionsIn(format?.schema) > UNION_LIMIT;
+      const reply: SseReply = refused ? { status: 400 } : scripted;
       const timers: NodeJS.Timeout[] = [];
       res.on('close', () => timers.forEach((t) => clearTimeout(t)));
       const later = (ms: number, fn: () => void) => timers.push(setTimeout(fn, ms));
@@ -90,7 +105,7 @@ export async function startSseStandIn(): Promise<SseStandIn> {
           res.end(
             JSON.stringify({
               type: 'error',
-              error: { type: status === 529 ? 'overloaded_error' : status === 429 ? 'rate_limit_error' : 'invalid_request_error', message: 'stand-in' },
+              error: { type: status === 529 ? 'overloaded_error' : status === 429 ? 'rate_limit_error' : 'invalid_request_error', message: refused ? 'Schema is too complex for compilation.' : 'stand-in' },
             }),
           );
         });

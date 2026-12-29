@@ -12441,3 +12441,11 @@ agree with a wrong parse. What it cannot see is a code absent from the file; the
 2120. **Excise stays typed.** Its rates are in so'm per litre or kilo, change every April and depend on the good, not only on the code.
 The warning list grew (200520 crisps, 3901 granules); 200520 is a subheading, because the rest of 2005 is vegetables.
 2121. **A lgota for the footnoted jewellery codes, not a lower row**: both footnotes end, and the book must answer the day after.
+
+2122. **Every picture and PDF the AI seller was given had been refused by the API since the day it shipped.** Structured output
+allows at most sixteen parameters with a union type (`anyOf`, or a type beside null) in one request; the reading's schema had
+seventeen, so each call answered 400 «Schema is too complex» and the customer's file became «AI bu faylni ocholmadi». Simple
+spreadsheets worked, because they are read with no model. Now only a FIGURE may be null; a missing WORD is «», and totals are
+always an object. The wire tests could not see it: the stand-in accepted any schema. It counts unions now and refuses more than
+sixteen (`tests/fixtures/sse-anthropic.ts`), for every reader that uses it. A stand-in for a service has to carry the limits the
+service refuses by.

@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2026-12-29 — AI sotuvchi mijoz rasmlarini va PDFlarini endi ochadi
+
+Xabaringiz: «ai klientlardan kegan rasimlarni hali ham ocha olmayabtiku».
+
+Migratsiya yo'q: deploydan keyin `/api/version` bugungi vaqtni ko'rsatsin.
+
+- **Sababi koddagi xato edi.** AI xizmatiga yuborilgan so'rov uning chegarasidan bittaga oshib ketgan, shuning uchun har bir rasm
+  va PDF o'qilmasdan rad etilgan. Oddiy Excel boshqa yo'l bilan o'qiladi, unga tegmagan.
+- **Tuzatildi**, sinovlar endi bu chegarani ham tekshiradi.
+- Oldin ochilmagan fayllar qayta o'qilmaydi: mijoz rasmni yangidan yuborishi kerak. «Fayllarni o'qish» belgisi yoqilgan bo'lsin.
+
 ## 2026-12-28 — Bojxona kalkulyatori qonun bilan to'liq solishtirildi
 
 So'rovingiz: «ved kalkulyatori togrimi qonun doirasida hamma tnved kodda togri ishlayabtimi tekshirib chiq».

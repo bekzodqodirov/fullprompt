@@ -4273,7 +4273,8 @@ typed «ha» (`confirm.ts`, `said.ts` `saidText` — any new reader of a custome
 body for language, counted by `agent-said-text.test.ts`). NEVER opened: programs, archives, macro workbooks
 (`platform/files/unsafe.ts`, name AND content). A payment receipt and every unread file are a person's. Ships OFF
 (`agent_read_files`, /suhbatlar/ai → Sozlamalar). tg-listen must be rebuilt. 2b (voice) waits for the speech trial on 25
-real notes.
+real notes. **2026-12-29 (#2122): a structured-output schema may hold at most SIXTEEN union types**
+(anything «or null»); the reading had seventeen and every picture was refused. Only figures are nullable there.
 
 **Round — To'liq AI sotuvchi, stage 7 P3 + P4: the number's state and its reserve (2026-12-23; DECISIONS #1992-#1996;
 migration 0161 `agent_accounts`, `when` …140 — ledger must reach 162; plan `docs/ai-toliq/qurish/STAGE-7-9.md` §A, «P3, P4 as

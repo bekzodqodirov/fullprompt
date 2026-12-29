@@ -28,8 +28,13 @@ export type EyesResult =
   | { ok: true; result: ReadingResult; usage: ModelTokens }
   | { ok: false; code: EyesFailure; usage?: ModelTokens };
 
+/**
+ * A figure that may be missing. The API takes at most SIXTEEN such «or null» types in one schema and answers a seventeenth
+ * with a 400 before the model runs: with seventeen, no picture and no PDF was ever read in production (2026-12-29). So
+ * only figures are nullable — a missing WORD is an empty string — and the test's stand-in refuses what the API refuses.
+ */
 const num = { type: ['number', 'null'] } as const;
-const str = { type: ['string', 'null'] } as const;
+const str = { type: 'string' } as const;
 const obj = (properties: Record<string, unknown>) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
 
 const ANSWER_SCHEMA = obj({
@@ -49,7 +54,7 @@ const ANSWER_SCHEMA = obj({
       unsure: str,
     }),
   },
-  totals: { anyOf: [obj({ cartons: num, gross_kg: num, volume_m3: num }), { type: 'null' }] },
+  totals: obj({ cartons: num, gross_kg: num, volume_m3: num }),
   dims: { type: 'array', items: obj({ count: { type: 'number' }, length_cm: { type: 'number' }, width_cm: { type: 'number' }, height_cm: { type: 'number' } }) },
   from_place: str,
   to_place: str,
@@ -58,29 +63,35 @@ const ANSWER_SCHEMA = obj({
   notes: str,
 });
 
+/** A word the paper may lack: «» is its absence. */
+const word = z
+  .string()
+  .nullable()
+  .transform((s) => (s === null || s.trim() === '' ? null : s));
+
 const answerSchema = z.object({
   paper: z.enum(PAPERS),
   summary: z.string(),
   rows: z.array(
     z.object({
       name: z.string(),
-      name_ru: z.string().nullable(),
+      name_ru: word,
       pieces: z.number().nullable(),
       cartons: z.number().nullable(),
       gross_kg: z.number().nullable(),
       net_kg: z.number().nullable(),
       volume_m3: z.number().nullable(),
-      hs_code: z.string().nullable(),
-      unsure: z.string().nullable(),
+      hs_code: word,
+      unsure: word,
     }),
   ),
   totals: z.object({ cartons: z.number().nullable(), gross_kg: z.number().nullable(), volume_m3: z.number().nullable() }).nullable(),
   dims: z.array(z.object({ count: z.number(), length_cm: z.number(), width_cm: z.number(), height_cm: z.number() })),
-  from_place: z.string().nullable(),
-  to_place: z.string().nullable(),
+  from_place: word,
+  to_place: word,
   invoice_total: z.number().nullable(),
-  currency: z.string().nullable(),
-  notes: z.string().nullable(),
+  currency: word,
+  notes: word,
 });
 
 /** Exported so a test reads the prompt itself — its rules are the feature's promise. */
@@ -95,18 +106,18 @@ export const EYES_SYSTEM = `Ты переписываешь то, что кли�
 - Только переписывай. Ничего не вычисляй, не складывай, не умножай и не дели: число в ответе — это число, напечатанное в документе. Вес или объём ОДНОЙ коробки не умножай на количество коробок: если итога по строке нет — null.
 - Ничего не придумывай. Если цифры нет, она не читается или непонятно, к чему она относится, — null и коротко объясни в unsure этой строки.
 - Одна строка rows — один товар документа, в порядке документа. Итоговые строки, заголовки и реквизиты товарами не являются.
-- name — название как в документе, в одну строку; если строки различаются только моделью, цветом или размером — добавь это к названию. name_ru — краткое русское название, если в документе не русское; иначе null.
+- name — название как в документе, в одну строку; если строки различаются только моделью, цветом или размером — добавь это к названию. name_ru — краткое русское название, если в документе не русское; иначе пустая строка.
 - pieces — количество единиц товара (PCS, QTY, 数量, шт). cartons — количество грузовых мест строки (CTNS, 箱数, 件数, мест). Колонка с НОМЕРАМИ коробок («CTN NO.», «1-50») — не количество.
 - gross_kg — вес брутто всей строки (G.W., 毛重), net_kg — нетто всей строки (N.W., 净重), в килограммах; volume_m3 — объём всей строки (CBM, 体积, м³).
 - Цифра, объединённая на несколько строк, относится ко всей группе: запиши её в первой строке группы, в остальных null и скажи об этом в их unsure.
-- hs_code — только если код напечатан в документе для этой строки.
+- hs_code — только если код напечатан в документе для этой строки; иначе пустая строка.
 - Если один и тот же товар есть и в таблице инвойса, и в упаковочной таблице, — запиши его один раз, цифры возьми из упаковочной.
 - Не больше ${EYES_MAX_ROWS} строк; если товаров больше — первые ${EYES_MAX_ROWS} и скажи об этом в notes.
-- totals — только итог, напечатанный в самом документе. Чего нет — null; итога нет совсем — totals = null.
+- totals — только итог, напечатанный в самом документе. Чего нет — null; итога нет совсем — все три null.
 - dims — размеры коробок, если напечатаны: count — сколько коробок такого размера, длина, ширина, высота в сантиметрах. Нет размеров или их количества — пустой список.
-- from_place, to_place — город отправки и город назначения, как напечатано; адрес продавца или покупателя городом отправки не считай. Нет — null.
-- invoice_total и currency — общая сумма инвойса и валюта, если напечатаны; для чека — null.
-- unsure и notes — по-русски, коротко; сказать нечего — null.
+- from_place, to_place — город отправки и город назначения, как напечатано; адрес продавца или покупателя городом отправки не считай. Нет — пустая строка.
+- invoice_total и currency — общая сумма инвойса и валюта, если напечатаны; нет или это чек — null и пустая строка.
+- unsure и notes — по-русски, коротко; сказать нечего — пустая строка.
 
 Если документ дан текстом таблицы: каждая строка текста — строка листа, ячейки разделены « | », «[имя]» — название листа, «${MERGED_MARK}» — ячейка объединена с ячейкой над ней.`;
 
@@ -147,7 +158,8 @@ export function resultOf(a: z.infer<typeof answerSchema>, cut: boolean): Reading
     hsCode: r.hs_code ? flat(r.hs_code, 40) : null,
     unsure: r.unsure ? flat(r.unsure, 200) : null,
   }));
-  const totals = a.totals ? { cartons: pos(a.totals.cartons), grossKg: pos(a.totals.gross_kg), volumeM3: pos(a.totals.volume_m3) } : null;
+  const printed = a.totals && [a.totals.cartons, a.totals.gross_kg, a.totals.volume_m3].some((n) => pos(n) !== null);
+  const totals = a.totals && printed ? { cartons: pos(a.totals.cartons), grossKg: pos(a.totals.gross_kg), volumeM3: pos(a.totals.volume_m3) } : null;
   const rowsFull = a.rows.length >= EYES_MAX_ROWS;
   return {
     paper: a.paper,
@@ -206,7 +218,8 @@ export async function readPaper(file: PreparedFile, opts: { tier: EyesTier; leas
     return { ok: true, result: resultOf(parsed.data, file.kind === 'sheet' && file.rowsCut), usage };
   } catch (err) {
     const status = err instanceof Anthropic.APIError ? err.status : undefined;
-    logger.warn({ err: err instanceof Error ? err.message : String(err), status, timedOut: deadline.aborted, kind: file.kind }, '[agent-read] the model call failed');
+    // A 400 is about the request WE built as often as about the file: it stands in the log as an error, with its words.
+    logger[status === 400 ? 'error' : 'warn']({ err: err instanceof Error ? err.message : String(err), status, timedOut: deadline.aborted, kind: file.kind }, '[agent-read] the model call failed');
     if (usage) return { ok: false, code: 'ai_failed', usage };
     // Only OUR deadline proves the provider had been working (tarkib-read-ai's rule).
     if (deadline.aborted) return { ok: false, code: 'ai_timeout' };

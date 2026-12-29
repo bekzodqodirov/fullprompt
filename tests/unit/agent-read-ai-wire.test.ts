@@ -64,6 +64,18 @@ describe('the request that leaves the socket', () => {
 });
 
 describe('what the answer says', () => {
+  it('a word the paper lacks comes back as «» and is nothing; three empty totals are no total', async () => {
+    api.script.push({
+      text: answer({
+        paper: 'product_photo', summary: 'Klaviatura', rows: [{ ...ROW, name_ru: '', hs_code: ' ', unsure: '' }],
+        totals: { cartons: null, gross_kg: null, volume_m3: null }, from_place: '', to_place: '', currency: '', notes: '',
+      }),
+    });
+    const out = await read(image);
+    expect(out.ok && out.result).toMatchObject({ paper: 'product_photo', totals: null, fromPlace: null, toPlace: null, currency: null, notes: null, rows: [{ nameRu: null, hsCode: null, unsure: null }] });
+    expect(worthEscalating(out)).toBe(false);
+  });
+
   it('a sum that contradicts the paper’s total, or a row the model doubts, earns the second look — a clean one does not', async () => {
     api.script.push({ text: answer() }, { text: answer({ totals: { cartons: 50, gross_kg: 900, volume_m3: 1.5 } }) }, { text: answer({ rows: [{ ...ROW, unsure: '600 или 800' }] }) });
     expect(worthEscalating(await read())).toBe(false);
