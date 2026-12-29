@@ -41,12 +41,16 @@ import { effectiveCustoms } from '../partners/customs';
 import {
   NO_MERGE,
   invoiceModel,
+  type InvoiceModel,
   labelRuns,
   positionEstimateNote,
   positionPiecesNote,
   type InvoiceMergeAnswer,
   type InvoiceSourceRow,
 } from './invoice-rows';
+import { draftLines, printedLines, type DraftLine } from './invoice-draft';
+import { savedDraft } from './invoice-draft-service';
+import { refText, type InvoiceRef } from './invoice-ref';
 import { goodsPairText } from '../../platform/text/goods-pair';
 
 /**
@@ -407,6 +411,43 @@ export async function invoiceSourceRows(batchId: string): Promise<InvoiceSource 
 /** The invoice's «Tax refund» column, L — after «Сумма» (§J5). */
 const TAX_REFUND_COL = 12;
 
+/** One printed row, whoever wrote it: the system's count or a person's edit. */
+interface PaperRow {
+  name: string;
+  code: string;
+  unit: string;
+  quantity: number;
+  places: number | 'part' | null;
+  netto: number;
+  brutto: number;
+  price: number | null;
+  marks: { text: string; red: boolean }[];
+  estimate: string | null;
+  piecesNote: string | null;
+  taxRefund: boolean;
+  ref: InvoiceRef | null;
+}
+
+const modelPaper = (model: InvoiceModel): PaperRow[] =>
+  model.positions.map((p) => ({
+    name: p.name,
+    code: p.code,
+    unit: p.unit,
+    quantity: p.quantity,
+    places: p.places,
+    netto: p.kgTenths / 10,
+    brutto: p.kgTenths / 10,
+    price: null,
+    marks: labelRuns(p, model.redLabels),
+    estimate: positionEstimateNote(p),
+    piecesNote: positionPiecesNote(p),
+    taxRefund: p.taxRefund,
+    ref: null,
+  }));
+
+const draftPaper = (lines: readonly DraftLine[]): PaperRow[] =>
+  lines.map((line) => ({ ...line, piecesNote: line.system ? positionPiecesNote(line.system) : null }));
+
 /** The red of a sticker that may hold another good — bold too, so it survives a black-and-white print. */
 const RED_MARK = { name: 'Arial', size: 11, bold: true, color: { argb: 'FFC00000' } } as const;
 const PLAIN_MARK = { name: 'Arial', size: 11 } as const;
@@ -430,7 +471,10 @@ export async function buildInvoiceXlsx(batchId: string, answer: InvoiceMergeAnsw
   const source = await invoiceSourceRows(batchId);
   if (!source) return null;
   const { batch } = source;
-  const model = invoiceModel(source.rows, answer);
+  const saved = await savedDraft(batchId);
+  const paper = saved ? draftPaper(printedLines(draftLines(source.rows, saved.lines))) : modelPaper(invoiceModel(source.rows, answer));
+  // The references of an edited invoice (docs/FURA-INVOYSI.md): the LAST two columns — the reference and its «С графа» date — hidden.
+  const refCol = saved ? (source.taxRefundOn ? TAX_REFUND_COL : 11) + 1 : null;
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet('invoice packinglist');
   sheet.columns = [
@@ -439,6 +483,7 @@ export async function buildInvoiceXlsx(batchId: string, answer: InvoiceMergeAnsw
     // L: «Возврат НДС (退税) / Tax refund» (0153, §J5) — APPENDED after
     // «Сумма», so A-K, the `J*F` amount and the four SUMs are untouched.
     ...(source.taxRefundOn ? [{ width: 14 }] : []),
+    ...(refCol !== null ? [{ width: 34 }, { width: 13 }] : []),
   ];
 
   const [sender, seller, consignee, transport, delivery, customsPost] = await Promise.all([
@@ -496,17 +541,17 @@ export async function buildInvoiceXlsx(batchId: string, answer: InvoiceMergeAnsw
     '№', DOC.lotMarks, DOC.productName, DOC.hsCode, DOC.unit, DOC.quantity, DOC.places,
     DOC.netWeight, DOC.grossWeight, DOC.price, DOC.totalAmount,
     ...(source.taxRefundOn ? [DOC.taxRefundCustoms] : []),
+    ...(refCol !== null ? [DOC.customsRef, DOC.customsRefDate] : []),
   ];
   head.font = { bold: true };
   head.alignment = { wrapText: true, vertical: 'middle' };
 
   let n = 0;
   let rowNo = head.number;
-  for (const position of model.positions) {
+  for (const position of paper) {
     n += 1;
     rowNo += 1;
     const row = sheet.getRow(rowNo);
-    const kg = position.kgTenths / 10;
     row.values = [
       n,
       '',
@@ -515,18 +560,18 @@ export async function buildInvoiceXlsx(batchId: string, answer: InvoiceMergeAnsw
       position.unit,
       position.quantity,
       position.places === 'part' ? DOC.partOfPlace : (position.places ?? ''),
-      kg,
-      kg,
-      '',
+      position.netto,
+      position.brutto,
+      position.price ?? '',
       '',
     ];
-    // Price stays for the VED manager; the amount is live.
+    // Price is a person's — typed on the edited invoice, or left empty; the amount is live.
     row.getCell(11).value = { formula: `J${rowNo}*F${rowNo}` };
 
     // Column B: the stickers behind the row. Rich text only where something
     // is red — every run names its own face, because the «all Arial» pass
     // below sets the CELL's font and does not reach runs.
-    const marks = labelRuns(position, model.redLabels);
+    const marks = position.marks;
     const cell = row.getCell(2);
     // A row of several stickers (or a merged position's several names) is
     // several text lines tall: every cell reads from the TOP, so the number,
@@ -547,12 +592,12 @@ export async function buildInvoiceXlsx(batchId: string, answer: InvoiceMergeAnsw
       cell.value = marks.map((m) => m.text).join(', ');
     }
 
-    const estimate = positionEstimateNote(position);
+    const estimate = position.estimate;
     if (estimate) {
       row.getCell(3).note = estimate;
       row.getCell(3).fill = ESTIMATE_FILL;
     }
-    const pieces = positionPiecesNote(position);
+    const pieces = position.piecesNote;
     if (pieces) row.getCell(6).note = pieces;
     // «🧾 Tax refund»: a TR position never holds a plain row (the merge key),
     // so its ✔ is the whole position's; the green is on the ✔ and the
@@ -561,6 +606,10 @@ export async function buildInvoiceXlsx(batchId: string, answer: InvoiceMergeAnsw
       row.getCell(TAX_REFUND_COL).value = TAX_REFUND_MARK;
       row.getCell(TAX_REFUND_COL).fill = TAX_REFUND_FILL;
       cell.fill = TAX_REFUND_FILL;
+    }
+    if (refCol !== null && position.ref) {
+      row.getCell(refCol).value = refText(position.ref);
+      row.getCell(refCol + 1).value = position.ref.declaredAt?.split('-').reverse().join('.') ?? '';
     }
   }
   const total = sheet.getRow(rowNo + 1);
@@ -578,6 +627,7 @@ export async function buildInvoiceXlsx(batchId: string, answer: InvoiceMergeAnsw
       cell.font = { ...(cell.font ?? {}), name: 'Arial' };
     });
   });
+  if (refCol !== null) for (const col of [refCol, refCol + 1]) sheet.getColumn(col).hidden = true;
   return Buffer.from(await workbook.xlsx.writeBuffer());
 }
 

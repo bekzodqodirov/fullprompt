@@ -1226,6 +1226,13 @@
       "when": 1785190000153,
       "tag": "0174_bhm_440000",
       "breakpoints": true
+    },
+    {
+      "idx": 175,
+      "version": "7",
+      "when": 1785190000154,
+      "tag": "0175_batch_invoice_draft",
+      "breakpoints": true
     }
   ]
 }

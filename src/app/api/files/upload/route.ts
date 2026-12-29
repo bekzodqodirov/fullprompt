@@ -7,6 +7,7 @@ import { batches, broadcasts, pickups, pickupStops, receipts, staffNotes } from 
 import { mayReadReceipt } from '@/modules/wms/receipts/read-door';
 import { mayAddClientInvoice } from '@/modules/wms/receipts/client-invoice';
 import { CLIENT_INVOICE_TYPE } from '@/modules/wms/receipts/client-invoice-words';
+import { LOT_GOOD_TYPE, mayPutGoodPhoto } from '@/modules/wms/receipts/tarkib-photos';
 import { mayAddReceiptFiles, recordReceiptFile } from '@/modules/wms/receipts/files-door';
 import { BROADCAST_ENTITY_TYPE, mayBroadcast } from '@/modules/platform/broadcast/service';
 import { mayWritePickupLenta } from '@/modules/wms/pickups/lenta-door';
@@ -47,6 +48,9 @@ import {
 const ATTACHABLE = [
   'receipt',
   'receipt_lot',
+  // 'lot_good': a tarkib good's own picture (0175) — entityId is the LOT.
+  // Per-record below: the tarkib's own door, and only a picture.
+  LOT_GOOD_TYPE,
   // 'client_invoice': the invoice a prixod's client gives himself (0155) —
   // entityId is the PRIXOD. Per-record below: the mark's own door, and only
   // while the mark stands.
@@ -188,6 +192,13 @@ export async function POST(request: Request) {
 
   if (meta.data.entityType === CLIENT_INVOICE_TYPE && !(await mayAddClientInvoice(actor, meta.data.entityId))) {
     return Response.json({ error: 'forbidden' }, { status: 403 });
+  }
+
+  if (meta.data.entityType === LOT_GOOD_TYPE) {
+    if (!file.type.startsWith('image/')) return Response.json({ error: 'validation' }, { status: 400 });
+    if (!(await mayPutGoodPhoto(actor, meta.data.entityId))) {
+      return Response.json({ error: 'forbidden' }, { status: 403 });
+    }
   }
 
   if (meta.data.entityType === 'pickup') {

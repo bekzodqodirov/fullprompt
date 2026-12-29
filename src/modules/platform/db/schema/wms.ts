@@ -4199,6 +4199,9 @@ export const customsImportRows = pgTable(
     declaredAt: date('declared_at'),
     sender: text('sender'),
     originCountry: text('origin_country'),
+    /** «БЮД раками» and «№ Товара» (0175): together, one good of one declaration. */
+    declarationNo: text('declaration_no'),
+    itemNo: text('item_no'),
   },
   (t) => [
     index('customs_import_rows_batch_idx').on(t.batchId),
@@ -4215,6 +4218,76 @@ export const customsImportRows = pgTable(
     // The trigram index is created in SQL (0094): drizzle has no gin_trgm_ops
     // expression, and the suggestion query is the only reader.
   ],
+);
+
+/**
+ * A truck's invoice as a person edited it (0175, docs/FURA-INVOYSI.md). No
+ * row = the paper is what the system counts. Nothing outside the invoice
+ * reads these: the warehouse, the client's bill and the landed cost keep the
+ * real cargo.
+ */
+export const batchInvoices = pgTable('batch_invoices', {
+  batchId: uuid('batch_id')
+    .primaryKey()
+    .references(() => batches.id, { onDelete: 'cascade' }),
+  /** The compare-and-set clock: a save carries the rev it was drawn at. */
+  rev: integer('rev').notNull().default(1),
+  createdBy: uuid('created_by').references(() => users.id),
+  updatedBy: uuid('updated_by').references(() => users.id),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const batchInvoiceLines = pgTable(
+  'batch_invoice_lines',
+  {
+    id: uuid('id').primaryKey(),
+    batchId: uuid('batch_id')
+      .notNull()
+      .references(() => batchInvoices.batchId, { onDelete: 'cascade' }),
+    seq: integer('seq').notNull(),
+    name: text('name').notNull(),
+    code: text('code').notNull().default(''),
+    unit: text('unit').notNull(),
+    quantity: numeric('quantity', { precision: 14, scale: 3 }).notNull(),
+    places: integer('places'),
+    /** «в составе места»: the good rides inside another row's places. */
+    placesPart: boolean('places_part').notNull().default(false),
+    nettoKg: numeric('netto_kg', { precision: 12, scale: 3 }).notNull(),
+    bruttoKg: numeric('brutto_kg', { precision: 12, scale: 3 }).notNull(),
+    /** The REAL price a person typed; NULL = unknown, the cell stays empty. */
+    price: numeric('price', { precision: 14, scale: 4 }),
+    estimate: text('estimate'),
+    taxRefund: boolean('tax_refund').notNull().default(false),
+    marks: jsonb('marks').$type<{ text: string; red: boolean }[]>().notNull(),
+    members: jsonb('members')
+      .$type<{ key: string; label: string; unit: 'шт' | 'кг'; kgTenths: number; pieces: number | null; places: number | 'part' | null }[]>()
+      .notNull(),
+    refDeclaration: text('ref_declaration'),
+    refItem: text('ref_item'),
+    refDeclaredAt: date('ref_declared_at'),
+    refName: text('ref_name'),
+    refUnit: text('ref_unit'),
+    refPriceUsd: numeric('ref_price_usd', { precision: 14, scale: 4 }),
+  },
+  (t) => [index('batch_invoice_lines_batch_idx').on(t.batchId, t.seq)],
+);
+
+/** A tarkib good's own picture (0175), by the good's `nameKey` — the lines themselves are re-inserted at every save. */
+export const lotGoodPhotos = pgTable(
+  'lot_good_photos',
+  {
+    lotId: uuid('lot_id')
+      .notNull()
+      .references(() => receiptLots.id, { onDelete: 'cascade' }),
+    nameKey: text('name_key').notNull(),
+    attachmentId: uuid('attachment_id')
+      .notNull()
+      .references(() => attachments.id, { onDelete: 'cascade' }),
+    setBy: uuid('set_by').references(() => users.id),
+    setAt: timestamp('set_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.lotId, t.nameKey] })],
 );
 
 /**

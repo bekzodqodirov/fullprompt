@@ -12,6 +12,7 @@ import {
   M3_SCALE,
   MAX_LINES,
   MIN_LINES,
+  nameKey,
   parseDraft,
   prefillByCartons,
   remainderOf,
@@ -28,6 +29,7 @@ import { goodsPairText } from '@/modules/platform/text/goods-pair';
 import { DOCUMENT_PHOTO } from '@/components/photo-grades';
 import { TRUCKS_SLOT, WithTruckLabels } from '@/components/truck-labels';
 import { truckName } from '@/modules/platform/text/truck-name';
+import { GoodPhoto } from './good-photo';
 import { uploadAttachmentFile } from '@/components/upload-attachment';
 import { isProposalWarning, type ProposalWarning } from '@/modules/wms/receipts/tarkib-proposal';
 import {
@@ -299,6 +301,7 @@ export function CompositionPanel({
   from,
   canClearOnly = false,
   oneGood = null,
+  goodPhotos = {},
 }: {
   lot: { id: string; label: string; nameZh: string; boxCount: number; kg: string; m3: string };
   receiptId: string;
@@ -317,6 +320,8 @@ export function CompositionPanel({
    */
   canClearOnly?: boolean;
   oneGood?: PanelOneGood | null;
+  /** Each good's own picture, by `nameKey`. */
+  goodPhotos?: Record<string, string>;
 }) {
   const t = useTranslations('tarkib');
   const errorText = useRefusalText();
@@ -360,7 +365,8 @@ export function CompositionPanel({
                   l.tnvedCode,
                 ]
                   .filter(Boolean)
-                  .join(' · ')}
+                  .join(' · ')}{' '}
+                <GoodPhoto lotId={lot.id} name={l.name} photoId={goodPhotos[nameKey(l.name)] ?? null} canWrite={canWrite} />
               </li>
             ))}
           </ul>

@@ -1,5 +1,24 @@
 # CHANGELOG
 
+## 2026-12-29 — Fura invoysini sistemada tahrirlash
+
+So'rovingiz: «men furrani invoiceni skachat qilib olib uni ozgartiraman … shuni qila olishim uchun joy kerak».
+
+Migratsiya bor: 0175.
+
+- **«Bojxona» bo'limida «✏️ Invoysni tahrirlash»**: har tovar bitta qator, rasmi, nomi, TNVED kodi, soni, joyi, netto, brutto va narxi
+  bilan. Qatorlar tarkibdan chiqadi. O'zgarishlar faqat invoysda qoladi.
+- **«Baza»**: tovarning narxini yozganingizdan keyin shu TNVED koddagi GTDlar chiqadi, indeksi (1 birlik og'irligi) biznikiga 25 % atrofida
+  mos kelganlari birinchi, ular ichida qiymati eng yaqini oldinda. Tanlasangiz, ssilka
+  (БЮД raqami va tovar №) va sanasi yoziladi, Excelda oxirgi ikki yashirin ustunda turadi.
+- **Bojxonaga taxminiy to'lov**: har qator va butun invoys uchun, tanlangan ssilka qiymati va VED kalkulyatoridagi stavkalar bo'yicha.
+  Ma'lumoti yetmagan qatorlar raqami bilan aytiladi. Faqat ekranda, Excelga chiqmaydi.
+- **Yaroqlilik**: «С графа» sanasidan 90 kun, invoys kunidan yana 15 kun yo'l. 🟢 yaroqli, 🔴 yaroqsiz.
+- **Narxni sistema o'zi yozmaydi**: bojxonaga haqiqiy narx ketishi kerak.
+- **Mashinadagi yuk o'zgarsa** yozganlaringiz o'chmaydi: qo'shilgan yuk yangi qator bo'ladi, tushib qolgani invoysga chiqmaydi.
+- **Tarkibdagi har tovarga rasm** qo'yish mumkin, majburiy emas.
+- **Deploydan keyin bojxona bazasi faylini bir marta qayta yuklang**: eski yuklangan fayllarda БЮД raqami saqlanmagan.
+
 ## 2026-12-29 — AI sotuvchi mijoz rasmlarini va PDFlarini endi ochadi
 
 Xabaringiz: «ai klientlardan kegan rasimlarni hali ham ocha olmayabtiku».

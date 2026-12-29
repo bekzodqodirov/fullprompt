@@ -106,7 +106,9 @@ export type ImportField =
   | 'customsValue'
   | 'declaredAt'
   | 'sender'
-  | 'originCountry';
+  | 'originCountry'
+  | 'declarationNo'
+  | 'itemNo';
 
 export const REQUIRED_FIELDS: ImportField[] = ['tnvedCode', 'name', 'pricePerUnit', 'unit'];
 
@@ -136,6 +138,11 @@ const HEADER_WORDS: [ImportField, string[]][] = [
   ['declaredAt', ['с графа', 'дата', 'сана', 'дата декларации']],
   ['sender', ['отправитель', 'юборувчи', 'поставщик']],
   ['originCountry', ['страна происхождения', '31 гр страна происхождения', 'келиб чикиш мамлакати']],
+  // Column F and column G of his file: the declaration and the line inside
+  // it. Together they are the reference he writes beside a good on a truck's
+  // invoice (docs/FURA-INVOYSI.md).
+  ['declarationNo', ['бюд раками', 'бюд рақами', 'бюд', 'номер бюд', '№ бюд', 'гтд', 'номер гтд', '№ гтд', 'номер декларации']],
+  ['itemNo', ['№ товара', 'n товара', 'номер товара', '№ товар', 'товар раками', 'товар рақами', 'товар №']],
 ];
 
 export function normalizeHeader(raw: unknown): string {
@@ -185,6 +192,8 @@ export const FIELD_LABELS: Record<ImportField, string> = {
   declaredAt: 'С графа',
   sender: 'Отправитель',
   originCountry: 'Страна происхождения',
+  declarationNo: 'БЮД раками',
+  itemNo: '№ Товара',
 };
 
 /**
@@ -256,6 +265,8 @@ export interface ParsedImportRow {
   declaredAt: string | null;
   sender: string | null;
   originCountry: string | null;
+  declarationNo: string | null;
+  itemNo: string | null;
 }
 
 /** Why a row was not imported — counted, and the commonest one is logged. */
@@ -358,6 +369,8 @@ export function parseRow(
       declaredAt: parseDate(at('declaredAt')),
       sender: (String(at('sender') ?? '').trim() || null)?.slice(0, 300) ?? null,
       originCountry: (String(at('originCountry') ?? '').trim() || null)?.slice(0, 120) ?? null,
+      declarationNo: String(at('declarationNo') ?? '').trim().slice(0, 60) || null,
+      itemNo: String(at('itemNo') ?? '').trim().slice(0, 20) || null,
     },
   };
 }
