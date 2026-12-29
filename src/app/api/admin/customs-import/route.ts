@@ -7,6 +7,7 @@ import { writeAudit } from '@/modules/platform/audit/service';
 import { getStorage } from '@/modules/platform/files/storage';
 import { enqueue } from '@/modules/platform/jobs/boss';
 import { JOB_CUSTOMS_IMPORT } from '@/modules/wms/customs/jobs';
+import { zipComplete } from '@/modules/wms/customs/zip-complete';
 import { logger } from '@/modules/platform/logger';
 
 /**
@@ -45,6 +46,10 @@ export async function POST(request: Request) {
   // that fails an hour later in a log nobody reads.
   if (!isCsv && !bytes.subarray(0, 4).equals(ZIP_MAGIC)) {
     return Response.json({ error: 'not_xlsx' }, { status: 400 });
+  }
+  // A file cut on its way here is refused while the person is still looking.
+  if (!isCsv && !zipComplete(bytes)) {
+    return Response.json({ error: 'incomplete' }, { status: 400 });
   }
 
   const storageKey = `customs-import/${randomUUID()}${isCsv ? '.csv' : '.xlsx'}`;

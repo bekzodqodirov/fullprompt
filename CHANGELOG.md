@@ -20,6 +20,18 @@ Migratsiya bor: 0176.
 
 Bilinadigan kamchiliklari `docs/TOVAR-HUJJATLARI.md` 6-bo'limida.
 
+## 2026-12-29 — Bojxona bazasi «o'qilyapti»da qolib ketmaydi
+
+So'rovingiz: «nega baza oqilyabtidan oshmayabti».
+
+Migratsiya yo'q: deploydan keyin `/api/version` bugungi vaqtni ko'rsatsin.
+
+- **Sababi**: fayl oxirigacha ko'chirilmagan, sistema esa qolganini cheksiz kutgan. Navbatdagi boshqa fayllar ham shu bilan to'xtab turgan.
+- **Endi** bunday fayl yuklashning o'zida «Fayl to'liq emas» deb qaytariladi. O'qish 3 daqiqa jim qolsa, o'zi to'xtab sababini yozadi va
+  navbat davom etadi.
+- **Indeks (1 birlik og'irligi)** haqiqiy faylingizdagi ustun nomi bilan ham saqlanadi. Oldin saqlanmas edi, shuning uchun kg dan boshqa
+  kodlarda GTDlar indeks bo'yicha saralanmasdi. **Deploydan keyin baza faylini yana bir marta yuklang.**
+
 ## 2026-12-29 — Fura invoysini sistemada tahrirlash
 
 So'rovingiz: «men furrani invoiceni skachat qilib olib uni ozgartiraman … shuni qila olishim uchun joy kerak».

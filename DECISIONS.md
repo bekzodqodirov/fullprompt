@@ -12494,3 +12494,15 @@ hard stop on it would stop good cargo in Yiwu at night. The reason typed instead
 is added under its own key.
 2143. **`pnpm typecheck` runs with a 6 GB heap** (was 4, #1467): main alone uses 4.6 GB when it may, and this round's files took it over the edge. It
 died with exit 134 and no «error TS» line, so a run read by grep looked clean: read the exit code.
+
+## 2026-12-29 — The customs base that never finished reading
+
+2144. **A cut xlsx is refused at the upload** (`customs/zip-complete.ts`, 2026-12-29, the owner's «nega baza oqilyabtidan oshmayabti»). A zip's
+list of contents is written last, so a file that lost its end opens with the right four bytes. Measured on the project's copy of his base:
+88 211 456 bytes with no end, and the reader waited for the rest with no error at all.
+2145. **A parse with neither a row nor a byte for `STALL_MS` (3 min) is dead and says so.** The import queue is serial: the hung job kept every later
+upload at «o'qilyapti» until the container restarted. The clock runs only while the READER is awaited, never during our own insert, and bytes
+count because a spooled sheet yields its first row only after the whole file has arrived. unzipper's `FILE_ENDED` is the same answer, not a retry.
+2146. **His real file names the unit's weight «Вес за.ед. из.»**, which no header list knew: 0 of 293 152 rows held an index, so the index rule
+never ran outside the tests. Known now; where the cell is empty it is netto × price ÷ value. Three codes were
+searched on the real rows: the index leads and the nearest value follows, as he asked. A header list is proven on a real file, not on a sample typed from it.

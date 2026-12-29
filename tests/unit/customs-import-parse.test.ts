@@ -426,6 +426,26 @@ describe('the declaration a row came from (docs/FURA-INVOYSI.md)', () => {
     expect(row).toMatchObject({ ok: true, row: { declarationNo: '08004/29.06.2026/0005365', itemNo: '2' } });
   });
 
+  it('knows the weight of one unit by the name his file gives it', () => {
+    const real = HIS_HEADER.map((h) => (readHeader([h]).index.weightPerUnit === 0 ? 'Вес за.ед. из.' : h));
+    expect(real).toContain('Вес за.ед. из.');
+    expect(readHeader(real).index.weightPerUnit).toBe(real.indexOf('Вес за.ед. из.'));
+  });
+
+  it('works the weight of one unit out when the file leaves it empty', () => {
+    const { index } = readHeader(HEADER);
+    const line = {
+      '№': 7, 'С графа': '29.06.2026', 'ТИФ ТН КОДИ': '6403120000', 'Товар номи': 'Обувь',
+      Нетто: 90, 'Ед. из.': 'пар', 'Там.стоим $': 500, 'За.ед. из.$': 5,
+    };
+    // 500 $ at 5 $ a pair is 100 pairs; 90 kg over them is 0.9 kg a pair.
+    expect(parseRow(cells(line), index)).toMatchObject({ ok: true, row: { weightPerUnitKg: 0.9 } });
+    expect(parseRow(cells({ ...line, 'Там.стоим $': null }), index)).toMatchObject({
+      ok: true,
+      row: { weightPerUnitKg: null },
+    });
+  });
+
   it('is not required: a file without them is read as before', () => {
     expect(readHeader(HIS_HEADER).missing).toEqual([]);
   });
