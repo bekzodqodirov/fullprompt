@@ -411,6 +411,8 @@ export async function runCustomsImport(input: {
     declaredAt: r.declaredAt,
     sender: r.sender,
     originCountry: r.originCountry,
+    declarationNo: r.declarationNo,
+    itemNo: r.itemNo,
   });
 
   /**

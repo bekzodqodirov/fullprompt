@@ -407,3 +407,26 @@ describe('a figure is fitted to its column before it is judged', () => {
     expect(parsed.reason).toBe('bad_price');
   });
 });
+
+describe('the declaration a row came from (docs/FURA-INVOYSI.md)', () => {
+  // His base's columns C, F and G as he names them: «С графа», «БЮД раками», «№ Товара».
+  const HEADER = [...HIS_HEADER.slice(0, 2), 'БЮД раками', '№ Товара', ...HIS_HEADER.slice(2)];
+  const cells = (values: Record<string, unknown>) => HEADER.map((name) => values[name] ?? null);
+
+  it('keeps the number and the good’s own line in it', () => {
+    const { index } = readHeader(HEADER);
+    const row = parseRow(
+      cells({
+        '№': 7, 'С графа': '29.06.2026', 'БЮД раками': '08004/29.06.2026/0005365', '№ Товара': 2,
+        'ТИФ ТН КОДИ': '6403120000', 'Товар номи': 'Обувь', Нетто: 100, 'Ед. из.': 'кг', 'Кол-во': 100,
+        'Там.стоим $': 500, 'За.ед. из.$': 5,
+      }),
+      index,
+    );
+    expect(row).toMatchObject({ ok: true, row: { declarationNo: '08004/29.06.2026/0005365', itemNo: '2' } });
+  });
+
+  it('is not required: a file without them is read as before', () => {
+    expect(readHeader(HIS_HEADER).missing).toEqual([]);
+  });
+});

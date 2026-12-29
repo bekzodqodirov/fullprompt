@@ -1,5 +1,6 @@
 import { invoiceModel, type InvoiceGroupsView } from '@/modules/wms/documents/invoice-rows';
 import { guardBatchDocument } from '@/modules/wms/documents/route-guard';
+import { savedDraft } from '@/modules/wms/documents/invoice-draft-service';
 import { invoiceSourceRows } from '@/modules/wms/documents/ved-xlsx';
 
 export const dynamic = 'force-dynamic';
@@ -22,7 +23,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
 
   const source = await invoiceSourceRows(id);
   if (!source) return new Response('Not found', { status: 404 });
-  const model = invoiceModel(source.rows);
+  // An edited invoice is printed as the person saved it: nothing left to ask.
+  const edited = (await savedDraft(id)) !== null;
+  const model = edited ? { ...invoiceModel(source.rows), groups: [], fp: '' } : invoiceModel(source.rows);
   const view: InvoiceGroupsView = {
     fp: model.fp,
     groups: model.groups.map((group) => ({ ...group, customs: source.scopes.get(group.scope) ?? null })),

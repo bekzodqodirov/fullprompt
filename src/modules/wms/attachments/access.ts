@@ -132,6 +132,8 @@ async function decide(
         ? { allow: true, rule: 'cargo-here' }
         : { allow: false, rule: 'out-of-scope' };
     }
+    // A tarkib good's picture (0175) is the lot's cargo, read by whoever reads the lot's photos.
+    case 'lot_good':
     case 'receipt_lot': {
       const [row] = await db
         .select({ warehouseId: receipts.warehouseId })

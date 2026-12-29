@@ -88,6 +88,8 @@ export const DOC = {
   pieces: 'Кол-во, шт / Pieces',
   places: 'кол-во мест / Places',
   price: 'Цена за ед $ / Unit price $',
+  customsRef: 'Ссылка / Reference',
+  customsRefDate: 'С графа / Date',
   product: 'Товар / Product',
   productName: 'Наименование / Description',
   quantity: 'Количество / Quantity',

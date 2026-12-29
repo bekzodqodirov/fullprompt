@@ -214,7 +214,7 @@ function sumPlaces(places: readonly (number | 'part' | null)[]): number | 'part'
 }
 
 /** One position out of source rows that already share a scope and a code (the automatic step keys on the name and the unit too). */
-function fold(source: readonly InvoiceSourceRow[], members: readonly number[], name: string): InvoicePosition {
+export function fold(source: readonly InvoiceSourceRow[], members: readonly number[], name: string): InvoicePosition {
   const rows = members.map((i) => source[i]!);
   const first = rows[0]!;
   const kgTenths = rows.reduce((sum, r) => sum + r.kgTenths, 0);
@@ -389,7 +389,7 @@ export function invoiceModel(
  * label, and the same sticker red in one row and black in the next would be
  * a riddle to the person holding the carton.
  */
-function redLabelsOf(source: readonly InvoiceSourceRow[], positions: readonly InvoicePosition[]): Set<string> {
+export function redLabelsOf(source: readonly InvoiceSourceRow[], positions: readonly Pick<InvoicePosition, 'lots'>[]): Set<string> {
   const printed = new Map<string, number>();
   for (const row of source) printed.set(row.lot.lotId, (printed.get(row.lot.lotId) ?? 0) + 1);
   const standsIn = new Map<string, number>();
@@ -405,7 +405,7 @@ function redLabelsOf(source: readonly InvoiceSourceRow[], positions: readonly In
 }
 
 /** The «Маркировка» cell of a position: its distinct labels in slot order, each flagged red or not. */
-export function labelRuns(position: InvoicePosition, redLabels: ReadonlySet<string>): { text: string; red: boolean }[] {
+export function labelRuns(position: Pick<InvoicePosition, 'lots'>, redLabels: ReadonlySet<string>): { text: string; red: boolean }[] {
   const seen = new Set<string>();
   const out: { text: string; red: boolean }[] = [];
   for (const lot of position.lots) {

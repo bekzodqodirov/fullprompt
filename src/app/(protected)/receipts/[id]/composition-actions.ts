@@ -14,6 +14,7 @@ import {
   lotTrucksFor,
   saveComposition,
 } from '@/modules/wms/receipts/lot-composition';
+import { setGoodPhoto } from '@/modules/wms/receipts/lot-good-photos';
 import { truckName } from '@/modules/platform/text/truck-name';
 
 /**
@@ -114,5 +115,25 @@ export async function clearLotCompositionAction(payload: {
     return { ok: true, rev: 0, frozen: await afterWrite(input.lotId) };
   } catch (err) {
     return refusalOf(err);
+  }
+}
+
+/** A tarkib good's own picture: put on after its upload, or taken off (null). */
+export async function setGoodPhotoAction(payload: {
+  lotId: string;
+  name: string;
+  attachmentId: string | null;
+}): Promise<{ ok: boolean }> {
+  try {
+    const actor = await requireActor();
+    const input = z
+      .object({ lotId: z.string().uuid(), name: z.string().min(1).max(400), attachmentId: z.string().uuid().nullable() })
+      .parse(payload);
+    const result = await setGoodPhoto(input, actor);
+    if (result === 'ok') await afterWrite(input.lotId);
+    return { ok: result === 'ok' };
+  } catch (err) {
+    refusalOf(err);
+    return { ok: false };
   }
 }

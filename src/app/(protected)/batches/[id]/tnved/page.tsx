@@ -24,6 +24,9 @@ import { CustomsFirm } from '../customs-firm';
 import { CustomsPerReceipt } from '../customs-per-receipt';
 import { pressToday } from '@/modules/wms/calc/ai-press';
 import { companyMoneySight } from '@/modules/wms/finance/scope';
+import { draftLines } from '@/modules/wms/documents/invoice-draft';
+import { savedDraft } from '@/modules/wms/documents/invoice-draft-service';
+import { invoiceSourceRows } from '@/modules/wms/documents/ved-xlsx';
 import { TnvedEditor } from './tnved-editor';
 import { InvoiceDownload } from './invoice-download';
 
@@ -179,6 +182,11 @@ export default async function BatchTnvedPage({
   const labelOfReceipt = new Map(products.flatMap((row) => row.lots.map((chip) => [chip.receiptId, chip.label.split('-')[0]] as const)));
   const clientInvoices = await clientInvoicesOnTruck(id);
   const tk = await getTranslations('tarkib');
+  const tf = await getTranslations('furaInvoys');
+  const edited = await savedDraft(id);
+  const editedMoved =
+    edited !== null &&
+    draftLines((await invoiceSourceRows(id))?.rows ?? [], edited.lines).some((line) => line.changed || line.gone || !line.saved);
   const stamp = !batch.sentToAgentAt ? await paperStampFor(batch.id) : '';
   const loaded = batch.departedAt !== null || batch.status === 'loading';
 
@@ -190,6 +198,9 @@ export default async function BatchTnvedPage({
           {/* A button with a question first (his item 6): codes that hold
               several rows are listed and asked before the file is made. */}
           <InvoiceDownload batchId={batch.id} label={`⬇️ ${t('invoice')}`} />
+          <Link href={`/batches/${batch.id}/tnved/invoys`} className="btn-secondary flex-1 whitespace-nowrap px-3" data-testid="invoice-edit">
+            ✏️ {tf('edit')}
+          </Link>
           {/* The photo packing list replaced the draft one in practice
               (owner); the generator stays reachable at /api/batches/[id]/packing. */}
           {loaded && (
@@ -198,6 +209,16 @@ export default async function BatchTnvedPage({
             </a>
           )}
         </div>
+        {edited && (
+          <p className="text-sm text-ink-500" data-testid="invoice-edited">
+            ✏️{' '}
+            {tf('edited', {
+              name: edited.updatedBy ?? '—',
+              when: format.dateTime(edited.updatedAt, { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Tashkent' }),
+            })}
+            {editedMoved && <b className="block text-warn">⚠ {tf('moved')}</b>}
+          </p>
+        )}
         {/* The papers that travel with the truck. Same fence as the card
             itself — a declaration is not more secret than the manifest. */}
         <div className="border-t border-line pt-2">

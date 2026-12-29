@@ -12449,3 +12449,29 @@ spreadsheets worked, because they are read with no model. Now only a FIGURE may 
 always an object. The wire tests could not see it: the stand-in accepted any schema. It counts unions now and refuses more than
 sixteen (`tests/fixtures/sse-anthropic.ts`), for every reader that uses it. A stand-in for a service has to carry the limits the
 service refuses by.
+
+## The truck's invoice, edited in the system (2026-12-29, `docs/FURA-INVOYSI.md`)
+
+2123. **No price is ever proposed on the customs invoice.** The owner asked for the base's price less 20-30 %. The paper goes to
+customs, and a value computed from another firm's declaration is a false one. The cell holds the real price a person types, and an
+unknown one stays empty.
+2124. **A draft is the whole list of rows, not a patch over the computed one.** Patches would have to be re-applied to cargo that moved;
+a list compared with the cargo it was written for can say exactly what moved.
+2125. **New cargo is appended to the PAPER too, not only flagged on the screen**: a driver's invoice that omits loaded cargo is worse than one
+with an unedited row. Cargo that left is not printed.
+2126. **A save carries a signature of the cargo each row was drawn with.** The revision alone sees another person's save, not a carton
+loaded in between.
+2127. **References are copied into the draft**, so an old quarter's file can still be deleted.
+2128. **«Baza» needs the typed value** (his words) and orders by the ratio of values, not their difference: 1 $ and 2 $ are far apart,
+101 $ and 102 $ are not. Outside the kilo codes the INDEX (column N, one unit's weight) goes first,
+within a quarter of ours, the band the baza statistics use; then column J; a line in another unit is compared per kilo and listed after.
+2129. **A declaration that would expire on the road is hidden until asked for**, and counted. A row without a declaration number is
+never offered.
+2130. **The reference and its date are two hidden columns, only on an edited invoice** and always the last, so every reader of the sheet and the amount formula
+stay where they were.
+2131. **A tarkib good's picture hangs on the good's name**: the lines are re-inserted by every save. A good renamed in place carries it.
+2132. **`lot_good` is its own attachment type**: as `receipt_lot` a good's picture could become «the cargo» on /stock and the loading screen.
+2133. **The base's date column is D**, headed «С графа»; the owner's «c grafa» is the header, not the letter. Columns are found by name.
+2134. **The estimated customs payment stands on the reference's value, not on the invoice's price** (his words): it is what the post
+compares the goods with. It is the VED calculator's engine and rates (`invoice-customs.ts` only translates a row), it needs a ten-digit code, and it is
+never a partial total.

@@ -848,7 +848,7 @@ const disagrees = (a: number | null, b: number | null) =>
  * still has to convert into something), and this module's rule is that a
  * missing rate is a refusal, never an invented number.
  */
-async function uzsPerUsd(date: string): Promise<{ rate: number; effectiveDate: string } | null> {
+export async function uzsPerUsd(date: string): Promise<{ rate: number; effectiveDate: string } | null> {
   const [hit] = await db
     .select({ rateToUsd: fxRates.rateToUsd, effectiveDate: fxRates.effectiveDate })
     .from(fxRates)

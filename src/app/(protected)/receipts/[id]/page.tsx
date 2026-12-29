@@ -37,6 +37,7 @@ import {
 import { isStale, tarkibLabel } from '@/modules/wms/receipts/composition-math';
 import { MarkLostForm, type LostBoxOption } from './mark-lost-form';
 import { DealLink } from './deal-link';
+import { goodPhotosFor } from '@/modules/wms/receipts/lot-good-photos';
 import { ownDealOf } from '@/modules/wms/finance/truck-deal';
 import { receiptHasCompensation } from '@/modules/wms/finance/compensation-follow';
 import { mayReadPickup, receiptPickupInfo, stopOptionsForWarehouse } from '@/modules/wms/pickups/service';
@@ -233,6 +234,7 @@ export default async function ReceiptDetailPage({
   // whose papers already went, and who may state one. The page has already
   // passed `mayReadReceipt`; the writer is the Bojxona tab's audience.
   const compositions = await compositionsFor(lotIds);
+  const goodPhotos = await goodPhotosFor(lotIds);
   const lotTrucks = await lotTrucksFor(db, lotIds);
   const mayCompose = mayWriteComposition(actor.permissions);
   // What every list calls a composed lot (docs/TARKIB-TUZATISH.md §3).
@@ -1345,6 +1347,7 @@ export default async function ReceiptDetailPage({
                 canWrite={mayCompose && receipt.status === 'confirmed'}
                 canClearOnly={mayCompose && receipt.status !== 'confirmed'}
                 oneGood={oneGood.get(lot.id) ?? null}
+                goodPhotos={Object.fromEntries(goodPhotos.get(lot.id) ?? [])}
                 documents={paperDocs}
                 frozenTrucks={(lotTrucks.get(lot.id) ?? [])
                   .filter((truck) => truck.frozen)

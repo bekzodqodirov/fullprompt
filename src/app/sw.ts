@@ -75,7 +75,7 @@ const serwist = new Serwist({
           pathname === '/api/receive/pickups' ||
           pathname.startsWith('/api/issue/') ||
           pathname.startsWith('/api/dl/') ||
-          /^\/api\/batches\/[^/]+\/invoice(\/groups)?$/.test(pathname)),
+          /^\/api\/batches\/[^/]+\/invoice(\/(groups|refs|laws))?$/.test(pathname)),
       handler: new NetworkOnly(),
     },
     ...defaultCache,
