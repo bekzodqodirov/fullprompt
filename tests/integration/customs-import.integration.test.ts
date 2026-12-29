@@ -1,8 +1,9 @@
 import 'dotenv/config';
 import { readdirSync, readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
+import { Readable } from 'node:stream';
 import { eq, inArray, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { db, pgClient } from '@/modules/platform/db/client';
 import {
   calcGroups,
@@ -838,6 +839,38 @@ describe('a parse that stopped saying it was alive', () => {
     }
     expect(spooled()).toBe(before);
   });
+
+  it('ENDS on a file cut short, and says so', async () => {
+    // The owner's quarterly base, 2026-12-29: the copy lost its last tenth,
+    // the reader waited for it for ever, and the queue stood behind it.
+    const whole = readFileSync('tests/fixtures/customs-import-sample.xlsx');
+    const id = await mint({ heartbeatAt: null });
+    const key = `customs-import/cut-${id}`;
+    madeKeys.push(key);
+    await getStorage().put(key, whole.subarray(0, Math.floor(whole.length * 0.6)), 'application/zip');
+    await expect(
+      runCustomsImport({ batchId: id, storageKey: key, fileName: 'cut.xlsx', stallMs: 300 }),
+    ).rejects.toMatchObject({ reason: 'unreadable' });
+  }, 15_000);
+
+  it('ENDS when the reader goes quiet and no byte is coming', async () => {
+    // The same cut on a large file raises nothing at all: the reader just
+    // waits. Drawn here as a source that hands over a part and never closes.
+    const part = readFileSync('tests/fixtures/customs-import-sample.xlsx').subarray(0, 4000);
+    const id = await mint({ heartbeatAt: null });
+    const quiet = vi.spyOn(getStorage(), 'getStream').mockImplementation(async () => {
+      const source = new Readable({ read() {} });
+      source.push(part);
+      return source;
+    });
+    try {
+      await expect(
+        runCustomsImport({ batchId: id, storageKey: 'quiet', fileName: 'quiet.xlsx', stallMs: 300 }),
+      ).rejects.toMatchObject({ reason: 'unreadable' });
+    } finally {
+      quiet.mockRestore();
+    }
+  }, 15_000);
 
   it('says it is alive BEFORE it reads a byte', async () => {
     // Opening the stored file is itself something that can hang — 80 MB over

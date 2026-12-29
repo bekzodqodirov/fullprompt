@@ -5361,6 +5361,7 @@
     "deleteConfirm": "Bu importni o'chirasizmi?",
     "errors": {
       "not_xlsx": "Bu xlsx ham, csv ham emas",
+      "incomplete": "Fayl to‘liq emas, oxiri yo‘q. Excelda ochib, qayta saqlab yuklang",
       "too_large": "Fayl juda katta",
       "empty": "Fayl bo'sh",
       "no_file": "Fayl tanlanmadi",

@@ -1,4 +1,4 @@
-import type { Readable } from 'node:stream';
+import { Transform, type Readable } from 'node:stream';
 import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
 import { db, type Db, type Tx } from '../../platform/db/client';
 import { customsImportBatches, customsImportRows } from '../../platform/db/schema';
@@ -99,6 +99,11 @@ export class CustomsImportError extends Error {
   }
 }
 
+const CUT_SHORT = "fayl to'liq emas, oxiri yo'q";
+
+/** No row and no byte for this long: the file will not be read any further. */
+export const STALL_MS = 3 * 60_000;
+
 /** A sheet row as an array of cells — what both readers hand over. */
 type RowCells = unknown[];
 
@@ -110,9 +115,24 @@ type RowCells = unknown[];
  * and impossible here); csv is split by line, because the customs service
  * also exports that and the owner may send either.
  */
-async function* streamRows(storageKey: string, fileName: string): AsyncGenerator<RowCells> {
+async function* streamRows(
+  storageKey: string,
+  fileName: string,
+  stallMs: number,
+): AsyncGenerator<RowCells> {
   const storage = getStorage();
-  const stream = await storage.getStream(storageKey);
+  const source = await storage.getStream(storageKey);
+  // Every byte passes through here, so «is the file still arriving» has an
+  // answer that does not depend on rows: a sheet Excel spooled yields its
+  // first row only once the whole of it has been read.
+  let movedAt = Date.now();
+  let waiting = false;
+  const stream = new Transform({
+    transform(chunk, _enc, done) {
+      movedAt = Date.now();
+      done(null, chunk);
+    },
+  });
 
   /**
    * A source that dies is a HANG, not an error — and that is the whole
@@ -145,10 +165,27 @@ async function* streamRows(storageKey: string, fileName: string): AsyncGenerator
    */
   let sourceError: Error | null = null;
   let wake: () => void = () => {};
-  stream.on('error', (err: unknown) => {
+  source.on('error', (err: unknown) => {
     sourceError = err instanceof Error ? err : new Error(String(err));
     wake();
   });
+  source.pipe(stream);
+
+  /**
+   * The other way a source dies: it ENDS, and the reader goes on waiting.
+   *
+   * A file cut short raises no error anywhere: its bytes run out politely and
+   * exceljs waits for the rest. The job then never returns, and the worker
+   * takes one job at a time, so every later upload stood behind it reading
+   * «o'qilyapti» as well. Neither a row nor a byte for this long is a dead
+   * parse, and it says so.
+   */
+  const watch = setInterval(() => {
+    if (!waiting || sourceError || Date.now() - movedAt < stallMs) return;
+    sourceError = new CustomsImportError('unreadable', CUT_SHORT);
+    wake();
+  }, Math.min(5_000, stallMs));
+  watch.unref();
 
   const inner = /\.csv$/i.test(fileName) ? csvRows(stream) : xlsxRows(stream);
   const it = inner[Symbol.asyncIterator]();
@@ -162,7 +199,19 @@ async function* streamRows(storageKey: string, fileName: string): AsyncGenerator
       // Handled up front: nobody awaits it until the race, and an early
       // rejection would otherwise be an unhandled rejection warning.
       gate.catch(() => {});
-      const step = await Promise.race([it.next(), gate]);
+      // The clock runs only while we wait for the READER: a slow insert of the
+      // last thousand rows is ours, not the file's.
+      movedAt = Date.now();
+      waiting = true;
+      const step = await Promise.race([it.next(), gate]).catch((err: unknown) => {
+        // unzipper's own word for bytes that ran out in the middle. A second
+        // attempt reads the same bytes, so this is an answer and not a retry.
+        if (err instanceof Error && err.message === 'FILE_ENDED') {
+          throw new CustomsImportError('unreadable', CUT_SHORT);
+        }
+        throw err;
+      });
+      waiting = false;
       if (step.done) return;
       yield step.value;
     }
@@ -175,7 +224,9 @@ async function* streamRows(storageKey: string, fileName: string): AsyncGenerator
     // silence one layer down. Tearing the source down is what lets that
     // cleanup finish, and whether it ever does is no longer this parse's
     // business.
+    clearInterval(watch);
     wake = () => {};
+    source.destroy();
     stream.destroy();
     void Promise.resolve(it.return?.(undefined)).catch(() => {});
   }
@@ -360,6 +411,8 @@ export async function runCustomsImport(input: {
   batchId: string;
   storageKey: string;
   fileName: string;
+  /** A test's: how long without a row or a byte is a dead file. */
+  stallMs?: number;
 }): Promise<ImportOutcome> {
   const { batchId, storageKey, fileName } = input;
   // The first beat is BEFORE a byte is read, and it matters most: opening
@@ -457,7 +510,7 @@ export async function runCustomsImport(input: {
     }
   };
 
-  for await (const cells of streamRows(storageKey, fileName)) {
+  for await (const cells of streamRows(storageKey, fileName, input.stallMs ?? STALL_MS)) {
     if (!header) {
       const found = readHeader(cells);
       if (found.missing.length > 0) {

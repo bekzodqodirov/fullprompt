@@ -125,7 +125,7 @@ const HEADER_WORDS: [ImportField, string[]][] = [
   ['name', ['товар номи', 'наименование товара', 'товар', 'наименование', 'tovar nomi']],
   ['pricePerUnit', ['за ед из $', 'за ед изм $', 'цена за единицу', 'за ед из']],
   ['unit', ['ед из', 'ед изм', 'единица измерения', 'улчов бирлиги', 'olchov birligi']],
-  ['weightPerUnit', ['вес за ед', 'вес за единицу', 'вес ед']],
+  ['weightPerUnit', ['вес за ед', 'вес за единицу', 'вес ед', 'вес за ед из', 'вес за ед изм']],
   ['netto', ['нетто', 'вес нетто', 'netto']],
   // DOLLARS only, and that is measured, not assumed: his file carries
   // «Божхона киймати» (30 015.09) beside «Там.стоим $» (4 415.15) for the
@@ -353,7 +353,17 @@ export function parseRow(
   // refuse it, and one bad row must not take the whole chunk down.
   if (price === null || !(price > 0)) return { ok: false, reason: 'bad_price' };
 
-  const weight = fitNumeric(perOurs(parseNumber(at('weightPerUnit'))), 12, 4);
+  const nettoKg = fitNumeric(parseNumber(at('netto')), 14, 3);
+  const customsValueUsd = fitNumeric(parseNumber(at('customsValue')), 14, 2);
+  // The weight of one unit («index»). Where the file leaves it empty it is
+  // still known: value ÷ price is how many units the line holds, and netto ÷
+  // that is what one of them weighs. `price` is already per ONE of OUR units.
+  const stated = parseNumber(at('weightPerUnit'));
+  const derived =
+    stated === null && price !== null && nettoKg !== null && nettoKg > 0 && (customsValueUsd ?? 0) > 0
+      ? (nettoKg * price) / customsValueUsd!
+      : null;
+  const weight = fitNumeric(stated === null ? derived : perOurs(stated), 12, 4);
 
   return {
     ok: true,
@@ -364,8 +374,8 @@ export function parseRow(
       unit,
       pricePerUnitUsd: price,
       weightPerUnitKg: weight !== null && weight > 0 ? weight : null,
-      nettoKg: fitNumeric(parseNumber(at('netto')), 14, 3),
-      customsValueUsd: fitNumeric(parseNumber(at('customsValue')), 14, 2),
+      nettoKg,
+      customsValueUsd,
       declaredAt: parseDate(at('declaredAt')),
       sender: (String(at('sender') ?? '').trim() || null)?.slice(0, 300) ?? null,
       originCountry: (String(at('originCountry') ?? '').trim() || null)?.slice(0, 120) ?? null,

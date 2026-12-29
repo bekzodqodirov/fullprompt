@@ -1,6 +1,6 @@
 # «Invoysni tahrirlash» — the truck's invoice, corrected in the system
 
-Agreed 2026-12-29, BUILT, migration 0175. DECISIONS #2123-#2134.
+Agreed 2026-12-29, BUILT, migration 0175. DECISIONS #2123-#2137.
 
 ## The owner's words
 
@@ -63,3 +63,9 @@ The base's files read before 0175 hold no F and G: **the quarterly file is uploa
 
 He types the value himself, per one unit (answered 2026-12-29). Still open: whether the 90 days count from «С графа» or from the date
 inside the declaration's number (they differ by up to four days in his sample; «С графа» is built).
+
+## The base file as it really is (2026-12-29)
+
+His real quarter: 458 773 lines, about 95 MB, read in about 85 s here. The weight of one unit is headed «Вес за.ед. из.». A quarter is 90 days long
+and a reference lives 90 days, so a quarter's file uploaded after the quarter ends holds hardly any reference that is still valid on the
+invoice day + 15: on 2026-12-29 the July-September file had none.

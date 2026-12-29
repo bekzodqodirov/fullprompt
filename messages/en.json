@@ -5361,6 +5361,7 @@
     "deleteConfirm": "Delete this import?",
     "errors": {
       "not_xlsx": "Not an xlsx or csv",
+      "incomplete": "The file is cut short. Open it in Excel, save it again and upload that",
       "too_large": "File too large",
       "empty": "Empty file",
       "no_file": "No file chosen",

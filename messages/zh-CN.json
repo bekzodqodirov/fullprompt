@@ -5361,6 +5361,7 @@
     "deleteConfirm": "删除此次导入？",
     "errors": {
       "not_xlsx": "不是 xlsx 或 csv",
+      "incomplete": "文件不完整，缺少结尾。请在 Excel 中打开并重新保存后上传",
       "too_large": "文件过大",
       "empty": "文件为空",
       "no_file": "未选择文件",

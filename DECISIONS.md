@@ -12475,3 +12475,12 @@ stay where they were.
 2134. **The estimated customs payment stands on the reference's value, not on the invoice's price** (his words): it is what the post
 compares the goods with. It is the VED calculator's engine and rates (`invoice-customs.ts` only translates a row), it needs a ten-digit code, and it is
 never a partial total.
+2135. **A cut xlsx is refused at the upload** (`customs/zip-complete.ts`, 2026-12-29, the owner's «nega baza oqilyabtidan oshmayabti»). A zip's
+list of contents is written last, so a file that lost its end opens with the right four bytes. Measured on the project's copy of his base:
+88 211 456 bytes with no end, and the reader waited for the rest with no error at all.
+2136. **A parse with neither a row nor a byte for `STALL_MS` (3 min) is dead and says so.** The import queue is serial: the hung job kept every later
+upload at «o'qilyapti» until the container restarted. The clock runs only while the READER is awaited, never during our own insert, and bytes
+count because a spooled sheet yields its first row only after the whole file has arrived. unzipper's `FILE_ENDED` is the same answer, not a retry.
+2137. **His real file names the unit's weight «Вес за.ед. из.»**, which no header list knew: 0 of 293 152 rows held an index, so the index rule
+never ran outside the tests. Known now; where the cell is empty it is netto × price ÷ value. Three codes were
+searched on the real rows: the index leads and the nearest value follows, as he asked. A header list is proven on a real file, not on a sample typed from it.
