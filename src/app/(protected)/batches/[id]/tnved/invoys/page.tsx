@@ -7,6 +7,8 @@ import { mayOpenBatchCard, mayOpenBatchVed } from '@/modules/wms/batches/card-do
 import { loadBatchHead } from '@/modules/wms/batches/card-head';
 import { cargoSig, draftLines } from '@/modules/wms/documents/invoice-draft';
 import { lawsForCodes } from '@/modules/wms/documents/invoice-laws';
+import { docsForCodes } from '@/modules/wms/docrules/service';
+import { truckDirections } from '@/modules/wms/docrules/rule';
 import { onDate } from '@/modules/wms/calc/dictionaries';
 import { uzsPerUsd } from '@/modules/wms/calc/uzs-rate';
 import { getSetting } from '@/modules/platform/settings/service';
@@ -45,11 +47,14 @@ export default async function InvoiceEditPage({
   const lines = draftLines(source.rows, saved?.lines ?? null, parseMergeParam(merge));
   const photos = await linePhotos(lines);
   // The estimate's two inputs beside the rates: the BHM and the day's so'm, the VED calculator's own.
-  const [laws, bhm, fx] = await Promise.all([
+  const docDirs = truckDirections(head.originCountry, head.destCountry);
+  const [laws, docMap, bhm, fx] = await Promise.all([
     lawsForCodes(lines.map((line) => line.code)),
+    docDirs.length > 0 ? docsForCodes(lines.map((line) => line.code)) : new Map(),
     getSetting('bhm_uzs'),
     uzsPerUsd(onDate()),
   ]);
+  const docs = Object.fromEntries(docMap);
   // Rows of one code under different names: offered as one row, before the
   // first save only — afterwards the rows are the person's.
   const model = saved ? null : invoiceModel(source.rows, parseMergeParam(merge));
@@ -137,6 +142,8 @@ export default async function InvoiceEditPage({
                 rev={saved?.rev ?? 0}
                 merge={merge}
                 today={tashkentDay()}
+                docs={docs}
+                docDirs={docDirs}
                 lines={rows}
                 laws={laws}
                 bhmUzs={bhm == null ? null : Number(bhm)}

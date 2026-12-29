@@ -1,5 +1,25 @@
 # CHANGELOG
 
+## 2026-12-30 — Qaysi tovarga qaysi hujjat kerak: Xitoydan chiqish va O'zbekistonga kirish
+
+So'rovingiz: «invoice tayyor deyilganda … shu narsalar talab qilinsa yokida boshqa sabablarga kora oddiy kirib kela olmasa sababi
+korsatilsin», keyin «htoydan chiqishi uchun talab qiladgan hujjatlar bazasini tuzishimiz kerak».
+
+Migratsiya bor: 0176.
+
+- **Baza sistemada**: 5 068 qator, 38 xil hujjat yoki taqiq. O'zbekistonga kirish (IKR, veterinariya, sertifikat va boshqalar) va Xitoydan
+  chiqish (eksport litsenziyasi, xavfli yuk, batareya, taqiqlangan tovar va boshqalar).
+- **VED hisoblayotganda** har kod ostida kerakli hujjatlar chiqadi. Ustiga bossangiz sababi va qarori ko'rinadi.
+- **Invoysni tahrirlashda** kod yozilgan zahoti shu qatorga nima kerakligi chiqadi, tepada umumiy ro'yxat turadi.
+- **«Bojxona» bo'limida «Kerakli hujjatlar»**: har biriga «Tayyor» yoki sababi bilan «Kerak emas» deyiladi. Yangi tovar qo'shilsa, qayta so'raydi.
+- **Hujjat qo'lingizda bo'lsa**, faylini shu joyning o'ziga qo'shasiz va u bajarilgan bo'ladi. Taqiqda faylning o'zi yetmaydi, ruxsat borligini
+  odam tasdiqlaydi.
+- **«Hujjat agentga yuborildi» va «Jo'natish»**: javobsiz hujjat qolgan bo'lsa ro'yxati chiqadi, davom etish uchun sababi yoziladi. Javoblar
+  «Lenta»ga tushadi. Taqiqlangan tovar bo'lsa, mashinani faqat admin yoki logist sababi bilan jo'natadi.
+- **Lug'atlarda** kod bo'yicha qidirish, qator qo'shish va noto'g'risini o'chirish mumkin.
+
+Bilinadigan kamchiliklari `docs/TOVAR-HUJJATLARI.md` 6-bo'limida.
+
 ## 2026-12-29 — Bojxona bazasi «o'qilyapti»da qolib ketmaydi
 
 So'rovingiz: «nega baza oqilyabtidan oshmayabti».

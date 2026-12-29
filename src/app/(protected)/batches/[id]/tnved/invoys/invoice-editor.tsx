@@ -9,6 +9,8 @@ import { INVOICE_UNITS } from '@/modules/wms/documents/invoice-draft';
 import { refStanding, refText, type InvoiceRef } from '@/modules/wms/documents/invoice-ref';
 import { invoiceCustoms, type InvoiceLaw, type RowCustoms } from '@/modules/wms/documents/invoice-customs';
 import type { RefAnswer, RefCandidate } from '@/modules/wms/documents/invoice-refs';
+import { docIcon, DocNeeds } from '@/components/doc-needs';
+import { dirOf, docsByKind, isAsked, isBanKind, type CodeDocs, type DocDirection } from '@/modules/wms/docrules/rule';
 import { clearInvoiceDraftAction, saveInvoiceDraftAction } from './actions';
 
 export interface EditorLine {
@@ -82,6 +84,8 @@ export function InvoiceEditor({
   laws: drawnLaws,
   bhmUzs,
   fxUzsPerUsd,
+  docs: drawnDocs,
+  docDirs,
 }: {
   batchId: string;
   rev: number;
@@ -92,8 +96,12 @@ export function InvoiceEditor({
   laws: Record<string, InvoiceLaw | null>;
   bhmUzs: number | null;
   fxUzsPerUsd: number | null;
+  /** The papers of the codes the page was drawn with, and which borders this truck crosses. */
+  docs: Record<string, CodeDocs>;
+  docDirs: DocDirection[];
 }) {
   const t = useTranslations('furaInvoys');
+  const tdoc = useTranslations('docRules');
   const router = useRouter();
   const [edits, setEdits] = useState<Record<string, Edit>>({});
   const [openBase, setOpenBase] = useState<string | null>(null);
@@ -161,6 +169,31 @@ export function InvoiceEditor({
       .catch(() => {});
     return () => stop.abort();
   }, [batchId, unknown]);
+  const [typedDocs, setTypedDocs] = useState<Record<string, CodeDocs>>({});
+  const docs = useMemo(() => {
+    const all = { ...drawnDocs, ...typedDocs };
+    // Only the borders this truck crosses.
+    return Object.fromEntries(
+      Object.entries(all).map(([code, d]) => [
+        code,
+        { needs: d.needs.filter((need) => docDirs.includes(dirOf(need.kind))), near: docDirs.includes('uz_import') ? d.near : [] },
+      ]),
+    );
+  }, [drawnDocs, typedDocs, docDirs]);
+  const unread = [...new Set(customsRows.map((r) => r.code))].filter((c) => /^\d{10}$/.test(c) && !(c in docs)).join(',');
+  useEffect(() => {
+    if (!unread || docDirs.length === 0) return;
+    const stop = new AbortController();
+    fetch(`/api/batches/${batchId}/invoice/docs?codes=${unread}`, { signal: stop.signal })
+      .then((res) => (res.ok ? (res.json() as Promise<Record<string, CodeDocs>>) : null))
+      .then((found) => found && setTypedDocs((prev) => ({ ...prev, ...found })))
+      .catch(() => {});
+    return () => stop.abort();
+  }, [batchId, unread, docDirs]);
+  const byKind = useMemo(
+    () => docsByKind(customsRows.map((r) => ({ code: r.code, name: r.key })), docs).filter((k) => isAsked(k.level)),
+    [customsRows, docs],
+  );
   const customs = useMemo(
     () => invoiceCustoms(customsRows, laws, { hasCertificate: certificate, bhmUzs, fxUzsPerUsd }),
     [customsRows, laws, certificate, bhmUzs, fxUzsPerUsd],
@@ -247,6 +280,21 @@ export function InvoiceEditor({
         <p className="text-xs text-ink-500">{t('customsNote')}</p>
       </div>
 
+      {byKind.length > 0 && (
+        <div className="card space-y-1 p-3 text-sm" data-testid="invoice-docs">
+          <p className="font-semibold">🧾 {tdoc('title')}</p>
+          <ul className="space-y-1 [overflow-wrap:anywhere]">
+            {byKind.map((k) => (
+              <li key={k.kind} data-testid="invoice-doc-kind" data-kind={k.kind} className={isBanKind(k.kind) ? 'font-semibold text-bad' : ''}>
+                {dirOf(k.kind) === 'cn_export' ? '🇨🇳' : '🇺🇿'} {docIcon(k.kind, k.level)} {tdoc(`kinds.${k.kind}`)}
+                {k.level === 'maybe' ? ` (${tdoc(isBanKind(k.kind) ? 'maybeBan' : 'maybe')})` : ''}: №{' '}
+                {k.codes.flatMap((c) => c.names).map(numberOf).sort((a, b) => a - b).join(', ')}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <ul className="space-y-2">
         {lines.map((line, i) => (
           <Row
@@ -258,6 +306,7 @@ export function InvoiceEditor({
             today={today}
             customs={customs.rows.get(line.key) ?? null}
             law={laws[(edits[line.key]?.code ?? line.code).replace(/\D/g, '')] ?? null}
+            docs={docs[(edits[line.key]?.code ?? line.code).replace(/\D/g, '')] ?? null}
             refused={refusal?.key === line.key ? refusal.error : null}
             baseOpen={openBase === line.key}
             onChange={change}
@@ -316,6 +365,7 @@ const Row = memo(function Row({
   today,
   customs,
   law,
+  docs,
   refused,
   baseOpen,
   onChange,
@@ -328,6 +378,7 @@ const Row = memo(function Row({
   today: string;
   customs: RowCustoms | null;
   law: InvoiceLaw | null;
+  docs: CodeDocs | null;
   refused: string | null;
   baseOpen: boolean;
   onChange: (key: string, patch: Edit) => void;
@@ -504,6 +555,7 @@ const Row = memo(function Row({
           {law?.excise && <span className="block text-xs text-warn">{t('excise')}</span>}
         </p>
       )}
+      <DocNeeds docs={docs} testId="invoice-row-docs" />
       {baseOpen && (
         <BasePicker
           batchId={batchId}
