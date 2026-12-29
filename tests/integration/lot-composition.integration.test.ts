@@ -1105,7 +1105,7 @@ function form(fields: Record<string, string>): FormData {
 /** The papers of the truck's goods answered for (0176): this file is about the freeze, not about them. */
 async function answerPapers(batchKey: string) {
   for (const item of (await truckDocs(truck[batchKey]!))?.items ?? []) {
-    if (item.open) await setTruckDoc(truck[batchKey]!, item.kind, 'ready', '', { actorId: vedId });
+    if (item.open) await setTruckDoc(truck[batchKey]!, item.kind, 'ready', '', { actorId: vedId }, true);
   }
 }
 async function tick(batchKey: string, fields: Record<string, string>) {

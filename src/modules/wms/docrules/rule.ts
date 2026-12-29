@@ -172,6 +172,13 @@ export function docsForCode(rules: readonly DocRule[], raw: string, day: string)
   return { needs, near: DOC_KIND_LIST.filter((kind) => near.has(kind) && !found.has(kind)) };
 }
 
+/**
+ * Prohibited goods leave on an admin's or a logist's word only (`mayOverrideTrackGate`). The VED may say of a code that
+ * holds BOTH prohibited and ordinary goods that these are the ordinary ones: that is their trade, not a permission.
+ */
+export const banNeedsPass = (kind: DocKind, level: DocLevel, state: 'ready' | 'not_needed') =>
+  isBanKind(kind) && !(level === 'maybe' && state === 'not_needed');
+
 /** A level a person must answer before the truck leaves. */
 export const isAsked = (level: DocLevel) => level === 'ban' || level === 'need' || level === 'maybe';
 

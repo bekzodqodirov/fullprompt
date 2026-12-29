@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
 import { clientInvoicesOnTruck, type TruckClientInvoice, type TruckInvoicePrixod } from '../receipts/client-invoice';
 import { taxRefundOnTruck } from '../receipts/tax-refund-sweep';
+import { isBanKind } from '../docrules/rule';
 import { truckDocs } from '../docrules/truck';
 import { trackNeedFor } from '../receipts/tax-refund-track-rules';
 import type { DepartQuestions } from './depart-questions-shape';
@@ -56,7 +57,7 @@ export async function departQuestions(batchId: string): Promise<DepartQuestions 
   const taxRefund = refund.count > 0 ? { count: refund.count, codes: [...refund.codes].sort() } : null;
   const docs =
     papers && openPapers.length > 0
-      ? { key: papers.key, items: openPapers.map(({ kind, level, codes }) => ({ kind, level, codes: codes.map((c) => c.code) })) }
+      ? { key: papers.key, items: openPapers.map(({ kind, level, codes }) => ({ kind, level, codes: codes.map((c) => c.code) })), ban: openPapers.some((item) => isBanKind(item.kind)) }
       : null;
   const key = createHash('md5').update(JSON.stringify([invoices, taxRefund, docs?.key ?? null])).digest('hex');
   return { key, invoices, taxRefund, docs };

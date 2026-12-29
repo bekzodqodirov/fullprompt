@@ -1,9 +1,13 @@
-import json from './doc-rules.json';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 /**
  * The first content of `tnved_doc_rules`, read out of the published acts: lex.uz for Uzbekistan, the Chinese
  * ministries' announcements for export (docs/TOVAR-HUJJATLARI.md names each and what could not be opened). A seeded row
  * is unchecked, and `s: 'ours'` marks a code the act does not give. Consumed by scripts/seed.ts and the tests only.
+ *
+ * READ, never imported: an import makes the compiler infer a type for five thousand rows, and `pnpm typecheck` spends its heap
+ * on it.
  */
 interface SeedFile {
   acts: Record<string, { act: string; url: string; note: string }>;
@@ -11,7 +15,8 @@ interface SeedFile {
 }
 
 export function docRuleSeedRows() {
-  const { acts, rows } = json as SeedFile;
+  const file = join(process.cwd(), 'src/modules/wms/docrules/doc-rules.json');
+  const { acts, rows } = JSON.parse(readFileSync(file, 'utf8')) as SeedFile;
   return rows.map((r) => {
     const act = acts[r.a]!;
     return {

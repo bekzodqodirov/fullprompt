@@ -24,7 +24,7 @@ export interface DepartQuestions {
   invoices: DepartInvoice[];
   taxRefund: { count: number; codes: string[] } | null;
   /** The papers nobody has answered for (docs/TOVAR-HUJJATLARI.md §5). */
-  docs: { key: string; items: { kind: DocKind; level: DocLevel; codes: string[] }[] } | null;
+  docs: { key: string; items: { kind: DocKind; level: DocLevel; codes: string[] }[]; /** Prohibited goods nobody cleared: an admin or a logist sends them, with a reason. */ ban: boolean; mayPass?: boolean } | null;
 }
 
 /** As the browser posts them. */
@@ -55,7 +55,7 @@ export function answered(questions: DepartQuestions, answers: unknown): DepartAn
   if (questions.invoices.some((invoice) => typeof given[invoice.id] !== 'boolean')) return null;
   if (questions.taxRefund && typeof posted.taxRefund !== 'boolean') return null;
   const note = typeof posted.docsNote === 'string' ? posted.docsNote.trim().slice(0, 300) : '';
-  if (questions.docs && (typeof posted.docs !== 'boolean' || (!posted.docs && note.length < DOCS_NOTE_MIN))) return null;
+  if (questions.docs && (typeof posted.docs !== 'boolean' || ((!posted.docs || questions.docs.ban) && note.length < DOCS_NOTE_MIN))) return null;
   return {
     invoices: questions.invoices.map(({ id, ...invoice }) => ({ ...invoice, given: given[id] as boolean })),
     taxRefund: questions.taxRefund ? { ...questions.taxRefund, given: posted.taxRefund as boolean } : null,

@@ -8670,6 +8670,10 @@
     "departYes": "是，已备好",
     "departReason": "未备好为何发车？",
     "banFile": "仅上传文件不够：请点击“已有许可”确认。",
+    "notThat": "不是禁止的商品",
+    "banPass": "禁止商品只能由管理员或物流员放行。",
+    "departBlocked": "车上有禁止商品，只能由管理员或物流员发车，请联系他们。",
+    "departPassReason": "为何放行禁止商品？",
     "dictTitle": "所需文件库",
     "dictHint": "出境中国和进口乌兹别克斯坦各编码所需文件：{n}条，来自官方公告。",
     "typeCode": "请输入编码查询。",
@@ -8772,6 +8776,7 @@
       "WASTE": "普通新品不需要。"
     },
     "errors": {
+      "pass_required": "禁止商品只能由管理员或物流员放行。",
       "failed": "未保存，请重试。",
       "gone": "清单已变，请刷新。",
       "reason_required": "请填写原因。",

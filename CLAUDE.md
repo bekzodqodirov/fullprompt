@@ -3049,7 +3049,7 @@ severity. `otherName` compares a name's letters per script, its NUMBERS as a
 multiset however written («600*600mm» = «600×600 мм»; «iPhone 14» ≠ «iPhone
 15») and a model's TIER words after its number («iPhone 15» ≠ «iPhone 15 Pro»). Lead calls (#1465): a lead is never named by a phone (code or nobody),
 a numbered title over a one-column list is passed over, R3-C1 keeps both lines
-when their figures disagree. `pnpm typecheck` runs tsc with a **4 GB heap** — the
+when their figures disagree. `pnpm typecheck` runs tsc with a **6 GB heap** (2026-12-30; 4 GB ran out) — the
 program needs ~2.6 GB (#1467). `figureRow` (intake-manual.ts) is the ONE home of
 «a word and figures is a packing-list row».
 
@@ -4409,7 +4409,7 @@ the paper as it was. The system never proposes a price on this paper. The base's
 
 **Round — papers by TNVED code, both borders (2026-12-30; DECISIONS #2135-#2142; migration 0176 `doc_rules`, `when` …155 — ledger must
 reach 177; spec `docs/TOVAR-HUJJATLARI.md`).** `tnved_doc_rules` (direction, code interval, kind, act) is read through `docsForCodes` only;
-`truckDocs` judges a truck by its invoice. Open papers warn and are recorded, they hold nothing. A new kind goes into `DOC_KINDS` AND the four
+`truckDocs` judges a truck by its invoice. Open papers warn and are recorded; prohibited goods hold the truck for an admin or a logist. A new kind goes into `DOC_KINDS` AND the four
 bundles (`docRules.kinds` / `how`). An integration test that departs a CN → UZ truck with a coded good may now meet `departQuestions().docs`.
 
 **Latest migration: 0176** (`doc_rules`, `when` …155; ledger must reach **177**). Before

@@ -40,11 +40,13 @@ export function DepartQuestionsPanel({
   const step = steps[at]!;
   const [papers, setPapers] = useState<boolean | null>(null);
   const [note, setNote] = useState('');
+  const blocked = docs?.ban === true && docs.mayPass !== true;
+  const needNote = papers === false || (papers === true && docs?.ban === true);
   const [given, setGiven] = useState<Record<string, boolean>>({});
   const [refund, setRefund] = useState<boolean | null>(null);
   const done =
     step === 'docs'
-      ? papers === true || (papers === false && note.trim().length >= DOCS_NOTE_MIN)
+      ? !blocked && papers !== null && (!needNote || note.trim().length >= DOCS_NOTE_MIN)
       : step === 'invoices'
         ? invoices.every((i) => given[i.id] !== undefined)
         : refund !== null;
@@ -91,12 +93,18 @@ export function DepartQuestionsPanel({
               {td('goAnswer')}
             </Link>
           </p>
-          {choice(papers, setPapers, 'depart-docs', td('departYes'))}
-          {papers === false && (
+          {blocked ? (
+            <p className="font-semibold text-bad" data-testid="depart-docs-blocked">
+              ⛔ {td('departBlocked')}
+            </p>
+          ) : (
+            choice(papers, setPapers, 'depart-docs', td('departYes'))
+          )}
+          {!blocked && needNote && (
             <input
               className="input text-base"
-              aria-label={td('departReason')}
-              placeholder={td('departReason')}
+              aria-label={td(docs.ban ? 'departPassReason' : 'departReason')}
+              placeholder={td(docs.ban ? 'departPassReason' : 'departReason')}
               value={note}
               maxLength={300}
               data-testid="depart-docs-note"

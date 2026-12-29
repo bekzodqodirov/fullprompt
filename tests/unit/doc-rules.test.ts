@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { answered, type DepartQuestions } from '@/modules/wms/batches/depart-questions-shape';
 import { linesOfAudit } from '@/modules/wms/batches/lenta-lines';
-import { DOC_KIND_LIST, dirOf, docsByKind, docsForCode, isDocKind, truckDirections, type DocRule } from '@/modules/wms/docrules/rule';
+import { banNeedsPass, DOC_KIND_LIST, dirOf, docsByKind, docsForCode, isDocKind, truckDirections, type DocRule } from '@/modules/wms/docrules/rule';
 import { docRuleSeedRows } from '@/modules/wms/docrules/seed-data';
 
 const rule = (over: Partial<DocRule>): DocRule => ({
@@ -99,7 +99,7 @@ describe('the words', () => {
 
 describe('the answer at «Jo‘natish»', () => {
   const questions: DepartQuestions = {
-    key: 'k', invoices: [], taxRefund: null, docs: { key: 'd', items: [{ kind: 'IKR', level: 'need', codes: ['0601100000'] }] },
+    key: 'k', invoices: [], taxRefund: null, docs: { key: 'd', items: [{ kind: 'IKR', level: 'need', codes: ['0601100000'] }], ban: false },
   };
   const post = { key: 'k', invoices: {}, taxRefund: null };
   it('is yes, or no with a reason', () => {
@@ -107,6 +107,17 @@ describe('the answer at «Jo‘natish»', () => {
     expect(answered(questions, { ...post, docs: false, docsNote: ' x ' })).toBeNull();
     expect(answered(questions, { ...post, docs: false, docsNote: 'mijoz o‘zi oladi' })?.docs).toEqual({ given: false, kinds: ['IKR'], note: 'mijoz o‘zi oladi' });
     expect(answered(questions, { ...post, docs: true })?.docs).toEqual({ given: true, kinds: ['IKR'], note: null });
+  });
+  it('over prohibited goods even «yes» says why', () => {
+    const ban = { ...questions, docs: { ...questions.docs!, ban: true } };
+    expect(answered(ban, { ...post, docs: true })).toBeNull();
+    expect(answered(ban, { ...post, docs: true, docsNote: 'ruxsati bor' })?.docs?.note).toBe('ruxsati bor');
+  });
+  it('a prohibition needs a pass, except «not these goods» under a mixed code', () => {
+    expect(banNeedsPass('BAN', 'ban', 'not_needed')).toBe(true);
+    expect(banNeedsPass('BAN', 'maybe', 'ready')).toBe(true);
+    expect(banNeedsPass('BAN', 'maybe', 'not_needed')).toBe(false);
+    expect(banNeedsPass('IKR', 'need', 'ready')).toBe(false);
   });
   it('stands in the «Lenta» with its reason, as do the ticks and a send over open papers', () => {
     const row = (id: string, action: string, after: Record<string, unknown>) => ({ id, actorId: 'u', actorName: 'U', action, before: null, after, createdAt: new Date(Number(id)) });

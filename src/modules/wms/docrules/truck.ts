@@ -6,7 +6,7 @@ import { writeAudit, type AuditContext } from '@/modules/platform/audit/service'
 import { draftLines } from '../documents/invoice-draft';
 import { savedDraft } from '../documents/invoice-draft-service';
 import { invoiceSourceRows } from '../documents/ved-xlsx';
-import { docsByKind, isAsked, isBanKind, truckDirections, type DocDirection, type DocKind, type TruckDocKind } from './rule';
+import { banNeedsPass, docsByKind, isAsked, isBanKind, truckDirections, type DocDirection, type DocKind, type TruckDocKind } from './rule';
 import { docRulesReady, docsForCodes } from './service';
 
 /**
@@ -122,12 +122,14 @@ export async function setTruckDoc(
   state: TruckDocCheck['state'] | null,
   note: string,
   ctx: AuditContext & { actorId: string },
-): Promise<'ok' | 'reason_required' | 'gone'> {
+  mayPass: boolean,
+): Promise<'ok' | 'reason_required' | 'gone' | 'pass_required'> {
   const reason = note.trim().slice(0, 300);
   if (state === 'not_needed' && reason.length < NOTE_MIN) return 'reason_required';
   const docs = await truckDocs(batchId);
   const item = docs?.items.find((i) => i.kind === kind);
   if (!item && state !== null) return 'gone';
+  if (item && state !== null && !mayPass && banNeedsPass(kind, item.level, state)) return 'pass_required';
   await db.transaction(async (tx) => {
     const where = and(eq(batchDocChecks.batchId, batchId), eq(batchDocChecks.kind, kind));
     if (state === null) {

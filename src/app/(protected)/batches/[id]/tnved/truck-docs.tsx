@@ -5,14 +5,14 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { AttachmentsPanel } from '@/components/attachments-panel';
 import { docIcon, DocReasons } from '@/components/doc-needs';
-import { dirOf, isAsked, isBanKind } from '@/modules/wms/docrules/rule';
+import { banNeedsPass, dirOf, isAsked, isBanKind } from '@/modules/wms/docrules/rule';
 import type { TruckDocItem, TruckDocs } from '@/modules/wms/docrules/truck';
 import { addTruckDocFileAction, setTruckDocAction } from './doc-actions';
 
 const codelessCap = 5;
 
 /** «Kerakli hujjatlar» — what this truck's goods need before it leaves (docs/TOVAR-HUJJATLARI.md §4). */
-export function TruckDocsPanel({ batchId, docs, mayAttach }: { batchId: string; docs: TruckDocs; mayAttach: boolean }) {
+export function TruckDocsPanel({ batchId, docs, mayAttach, mayPass }: { batchId: string; docs: TruckDocs; mayAttach: boolean; mayPass: boolean }) {
   const t = useTranslations('docRules');
   const asked = docs.items.filter((item) => isAsked(item.level));
   const rest = docs.items.filter((item) => !isAsked(item.level));
@@ -41,7 +41,7 @@ export function TruckDocsPanel({ batchId, docs, mayAttach }: { batchId: string; 
             <h3 className="font-semibold">{t(`dir.${dir}`)}</h3>
             <ul className="space-y-2">
               {items.map((item) => (
-                <DocItem key={item.kind} batchId={batchId} item={item} mayAttach={mayAttach} />
+                <DocItem key={item.kind} batchId={batchId} item={item} mayAttach={mayAttach} mayPass={mayPass} />
               ))}
             </ul>
           </div>
@@ -73,7 +73,7 @@ export function TruckDocsPanel({ batchId, docs, mayAttach }: { batchId: string; 
   );
 }
 
-function DocItem({ batchId, item, mayAttach }: { batchId: string; item: TruckDocItem; mayAttach: boolean }) {
+function DocItem({ batchId, item, mayAttach, mayPass }: { batchId: string; item: TruckDocItem; mayAttach: boolean; mayPass: boolean }) {
   const t = useTranslations('docRules');
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -181,12 +181,17 @@ function DocItem({ batchId, item, mayAttach }: { batchId: string; item: TruckDoc
         </div>
       ) : (
         <div className="flex flex-wrap gap-2">
-          <button type="button" className="btn-secondary btn-sm" disabled={pending} data-testid="truck-doc-ready" onClick={() => press('ready')}>
-            ✓ {t(isBanKind(item.kind) ? 'permitReady' : 'ready')}
-          </button>
-          <button type="button" className="btn-secondary btn-sm" disabled={pending} data-testid="truck-doc-skip" onClick={() => setAsking(true)}>
-            {t('notNeeded')}
-          </button>
+          {(mayPass || !banNeedsPass(item.kind, item.level, 'ready')) && (
+            <button type="button" className="btn-secondary btn-sm" disabled={pending} data-testid="truck-doc-ready" onClick={() => press('ready')}>
+              ✓ {t(isBanKind(item.kind) ? 'permitReady' : 'ready')}
+            </button>
+          )}
+          {(mayPass || !banNeedsPass(item.kind, item.level, 'not_needed')) && (
+            <button type="button" className="btn-secondary btn-sm" disabled={pending} data-testid="truck-doc-skip" onClick={() => setAsking(true)}>
+              {t(isBanKind(item.kind) ? 'notThat' : 'notNeeded')}
+            </button>
+          )}
+          {!mayPass && isBanKind(item.kind) && <p className="w-full text-xs text-warn">{t('banPass')}</p>}
         </div>
       )}
     </li>

@@ -8,6 +8,8 @@ import { expect, test, type Page } from '@playwright/test';
  */
 const marker = `KH${String(Date.now()).slice(-6)}`;
 let truckId = '';
+/** The Yiwu warehouse's own. */
+const LOADER = '+998900000005';
 const database = () => postgres(process.env.DATABASE_URL!, { max: 1, onnotice: () => {} });
 
 test.describe.configure({ mode: 'serial' });
@@ -107,6 +109,23 @@ test('a code typed on the invoice shows its prohibition at once', async ({ page 
   await chip.click();
   await expect(page.getByTestId('doc-need-open').first()).toBeVisible();
   await fits(page);
+});
+
+test('prohibited goods: the loader cannot send the truck, and is told whom to ask', async ({ page }) => {
+  const sql = database();
+  const zh = `杂货${marker}`;
+  try {
+    await sql`INSERT INTO tnved_assignments (id, product_key, product_name_zh, tnved_code) VALUES (gen_random_uuid(), ${zh.toLowerCase()}, ${zh}, '2404120000')`;
+    await login(page, LOADER);
+    await page.goto(`/batches/${truckId}`);
+    await page.getByTestId('depart-batch').click();
+    await expect(page.getByTestId('depart-docs-blocked')).toBeVisible();
+    await expect(page.getByTestId('depart-questions-next')).toBeDisabled();
+    await fits(page);
+  } finally {
+    await sql`DELETE FROM tnved_assignments WHERE product_name_zh = ${zh}`;
+    await sql.end();
+  }
 });
 
 test('«Hujjatlar yuborildi» takes a reason, and «Jo‘natish» asks once more', async ({ page }) => {

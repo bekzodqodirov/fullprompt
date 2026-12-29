@@ -94,11 +94,14 @@ describe('a truck', () => {
   });
   it('«Jo‘natish» asks for the open ones only, and stops asking when all are answered', async () => {
     expect((await departQuestions(abroad))!.docs!.items.map((i) => i.kind)).toEqual(['X_BAN', 'IKR']);
-    expect(await setTruckDoc(abroad, 'IKR', 'ready', '', ctx())).toBe('ok');
+    expect(await setTruckDoc(abroad, 'IKR', 'ready', '', ctx(), true)).toBe('ok');
     expect((await departQuestions(abroad))!.docs!.items.map((i) => i.kind)).toEqual(['X_BAN']);
-    expect(await setTruckDoc(abroad, 'X_BAN', 'not_needed', ' a ', ctx())).toBe('reason_required');
-    expect(await setTruckDoc(abroad, 'X_BAN', 'not_needed', 'boshqa modda', ctx())).toBe('ok');
-    expect(await setTruckDoc(abroad, 'VET', 'ready', '', ctx())).toBe('gone');
+    // Prohibited goods are passed by an admin or a logist; the VED may only say «these are not they».
+    expect(await setTruckDoc(abroad, 'X_BAN', 'ready', '', ctx(), false)).toBe('pass_required');
+    expect((await departQuestions(abroad))!.docs!.ban).toBe(true);
+    expect(await setTruckDoc(abroad, 'X_BAN', 'not_needed', ' a ', ctx(), true)).toBe('reason_required');
+    expect(await setTruckDoc(abroad, 'X_BAN', 'not_needed', 'boshqa modda', ctx(), false)).toBe('ok');
+    expect(await setTruckDoc(abroad, 'VET', 'ready', '', ctx(), true)).toBe('gone');
     expect(await departQuestions(abroad)).toBeNull();
     const trail = await db.select({ after: auditLog.after }).from(auditLog).where(eq(auditLog.entityId, abroad));
     expect(trail.map((r) => (r.after as { docCheck?: unknown }).docCheck)).toEqual(
@@ -110,9 +113,9 @@ describe('a truck', () => {
     await codeFor('B', CODE2);
     const ikr = (await truckDocs(abroad))!.items.find((i) => i.kind === 'IKR')!;
     expect([ikr.open, ikr.check?.stale, ikr.codes.length]).toEqual([true, true, 2]);
-    await setTruckDoc(abroad, 'IKR', 'ready', '', ctx());
+    await setTruckDoc(abroad, 'IKR', 'ready', '', ctx(), true);
     expect((await truckDocs(abroad))!.items.find((i) => i.kind === 'IKR')!.open).toBe(false);
-    await setTruckDoc(abroad, 'IKR', null, '', ctx());
+    await setTruckDoc(abroad, 'IKR', null, '', ctx(), true);
     expect((await truckDocs(abroad))!.items.find((i) => i.kind === 'IKR')!.open).toBe(true);
   });
   it('the paper itself answers its kind while it is there; under a prohibition it only stands', async () => {
@@ -127,10 +130,10 @@ describe('a truck', () => {
     await db.delete(attachments).where(eq(attachments.id, ikr));
     expect([(await item('IKR')).open, (await item('IKR')).check]).toEqual([true, null]);
 
-    await setTruckDoc(abroad, 'X_BAN', null, '', ctx());
+    await setTruckDoc(abroad, 'X_BAN', null, '', ctx(), true);
     await addTruckDocFile(abroad, 'X_BAN', await upload(abroad, 'permit.pdf'), ctx());
     expect([(await item('X_BAN')).open, (await item('X_BAN')).files.length]).toEqual([true, 1]);
-    await setTruckDoc(abroad, 'X_BAN', 'ready', '', ctx());
+    await setTruckDoc(abroad, 'X_BAN', 'ready', '', ctx(), true);
     expect((await item('X_BAN')).open).toBe(false);
   });
 });

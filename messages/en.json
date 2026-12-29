@@ -8670,6 +8670,10 @@
     "departYes": "Yes, ready",
     "departReason": "If not ready, why is it leaving?",
     "banFile": "A file alone is not enough: confirm with «Permit obtained».",
+    "notThat": "Not the prohibited goods",
+    "banPass": "Only an admin or a logist may pass prohibited goods.",
+    "departBlocked": "There are prohibited goods aboard. Only an admin or a logist may send the truck: tell them.",
+    "departPassReason": "Why are prohibited goods being sent?",
     "dictTitle": "Required papers by code",
     "dictHint": "Which code needs which paper to leave China and enter Uzbekistan: {n} rows from official acts.",
     "typeCode": "Type a code to search.",
@@ -8772,6 +8776,7 @@
       "WASTE": "Not needed for ordinary new goods."
     },
     "errors": {
+      "pass_required": "Only an admin or a logist may pass prohibited goods.",
       "failed": "Not saved, press again.",
       "gone": "No longer on the list, refresh the page.",
       "reason_required": "Write the reason.",

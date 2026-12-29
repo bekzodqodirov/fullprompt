@@ -8670,6 +8670,10 @@
     "departYes": "Ha, tayyor",
     "departReason": "Tayyor bo‘lmasa, nega jo‘natilyapti?",
     "banFile": "Fayl o‘zi yetmaydi: ruxsat borligini tasdiqlab, «Ruxsati bor»ni bosing.",
+    "notThat": "Bu taqiqdagi tovar emas",
+    "banPass": "Taqiqlangan tovarga faqat admin yoki logist ruxsat beradi.",
+    "departBlocked": "Mashinada taqiqlangan tovar bor. Uni faqat admin yoki logist jo‘natadi, ularga ayting.",
+    "departPassReason": "Taqiqlangan tovar nega jo‘natilyapti?",
     "dictTitle": "Kerakli hujjatlar bazasi",
     "dictHint": "Xitoydan chiqish va O‘zbekistonga kirish uchun qaysi kodga qaysi hujjat kerak: {n} qator, rasmiy qarorlardan.",
     "typeCode": "Kodni yozib qidiring.",
@@ -8772,6 +8776,7 @@
       "WASTE": "Oddiy yangi tovarga kerak emas."
     },
     "errors": {
+      "pass_required": "Taqiqlangan tovarga faqat admin yoki logist ruxsat beradi.",
       "failed": "Saqlanmadi, qayta bosing.",
       "gone": "Bu hujjat ro‘yxatda yo‘q, sahifani yangilang.",
       "reason_required": "Sababini yozing.",

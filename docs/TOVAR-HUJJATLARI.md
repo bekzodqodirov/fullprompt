@@ -41,8 +41,11 @@ would teach people to press past the list. A prohibition leads the list even whe
 
 ## 5. What it stops
 
-Nothing outright. «Hujjatlar yuborildi» over open kinds needs a typed reason; «Jo'natish» to abroad asks «hammasi
-tayyormi?» and «no» needs a reason. Both go into the «Lenta». Whether a truck should be HELD is a question to him.
+«Hujjatlar yuborildi» over open kinds needs a typed reason; «Jo'natish» to abroad asks «hammasi tayyormi?» and «no» needs a
+reason. Both go into the «Lenta», and neither holds the truck — except for **prohibited goods**: while a ban kind is open the truck leaves
+only on an admin's or a logist's press with a reason (`mayOverrideTrackGate`, the tax refund's door). The same people alone may say
+«ruxsati bor»; the VED may say «bu taqiqdagi tovar emas» where the code holds other goods too (`banNeedsPass`). The hold was the
+project coordinator's choice on 2026-12-30, told to the owner, easy to take back. It stands in `departBatchAction`; a list that cannot be read holds nothing.
 
 The codes are read from the edited invoice where one is saved, else from the computed one. A prixod cleared on its
 client's own invoice is on neither and is not judged. Goods without a code are named as unchecked. A truck between two

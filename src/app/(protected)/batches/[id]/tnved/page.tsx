@@ -29,6 +29,7 @@ import { savedDraft } from '@/modules/wms/documents/invoice-draft-service';
 import { invoiceSourceRows } from '@/modules/wms/documents/ved-xlsx';
 import { TnvedEditor } from './tnved-editor';
 import { InvoiceDownload } from './invoice-download';
+import { mayOverrideTrackGate } from '@/modules/wms/receipts/tax-refund-track-door';
 import { truckDocs } from '@/modules/wms/docrules/truck';
 import { SentWithOpenDocs } from './sent-form';
 import { TruckDocsPanel } from './truck-docs';
@@ -303,7 +304,7 @@ export default async function BatchTnvedPage({
         )}
       </section>
 
-      {docs && <TruckDocsPanel batchId={batch.id} docs={docs} mayAttach={actor.permissions.has('ved.docs') || canVehicle} />}
+      {docs && <TruckDocsPanel batchId={batch.id} docs={docs} mayAttach={actor.permissions.has('ved.docs') || canVehicle} mayPass={mayOverrideTrackGate(actor)} />}
 
       {/* Rastamojka has a panel of its own, and it is deliberately NOT inside
           the papers. It shipped there, folded inside another fold, and the
