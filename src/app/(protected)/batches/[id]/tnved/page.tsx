@@ -303,7 +303,7 @@ export default async function BatchTnvedPage({
         )}
       </section>
 
-      {docs && <TruckDocsPanel batchId={batch.id} docs={docs} />}
+      {docs && <TruckDocsPanel batchId={batch.id} docs={docs} mayAttach={actor.permissions.has('ved.docs') || canVehicle} />}
 
       {/* Rastamojka has a panel of its own, and it is deliberately NOT inside
           the papers. It shipped there, folded inside another fold, and the

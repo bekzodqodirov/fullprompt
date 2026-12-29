@@ -8478,7 +8478,8 @@
       "docReady": "文件已备好：{kinds}",
       "docNotNeeded": "不需要文件：{kinds}",
       "docOff": "文件确认已撤销：{kinds}",
-      "docsOpenSent": "发票已发送，但文件未确认：{kinds}"
+      "docsOpenSent": "发票已发送，但文件未确认：{kinds}",
+      "docFile": "已添加文件：{kinds}"
     },
     "tripNoteHint": "不会通知任何人，仅供日后查看。",
     "tripFiles": "提货文件",
@@ -8667,6 +8668,7 @@
     "sentRefused": "请先确认所需文件或填写原因。",
     "departTitle": "以下文件尚未确认，是否都已备好？",
     "departReason": "未备好为何发车？",
+    "banFile": "仅上传文件不够：请点击“已有许可”确认。",
     "dictTitle": "所需文件库",
     "dictHint": "出境中国和进口乌兹别克斯坦各编码所需文件：{n}条，来自官方公告。",
     "typeCode": "请输入编码查询。",

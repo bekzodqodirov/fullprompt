@@ -14,7 +14,7 @@ let ready = false;
 export async function docRulesReady(): Promise<boolean> {
   if (ready) return true;
   const rows = (await db.execute(
-    sql`SELECT to_regclass('public.tnved_doc_rules') IS NOT NULL AND to_regclass('public.batch_doc_checks') IS NOT NULL AS ok`,
+    sql`SELECT to_regclass('public.tnved_doc_rules') IS NOT NULL AND to_regclass('public.batch_doc_files') IS NOT NULL AS ok`,
   )) as unknown as { ok: boolean }[];
   ready = rows[0]?.ok === true;
   return ready;

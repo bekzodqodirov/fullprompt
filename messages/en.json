@@ -8478,7 +8478,8 @@
       "docReady": "Paper ready: {kinds}",
       "docNotNeeded": "Paper not needed: {kinds}",
       "docOff": "Paper answer taken back: {kinds}",
-      "docsOpenSent": "Invoice sent with papers unanswered: {kinds}"
+      "docsOpenSent": "Invoice sent with papers unanswered: {kinds}",
+      "docFile": "Paper file added: {kinds}"
     },
     "tripNoteHint": "Nobody is notified: this is for remembering.",
     "tripFiles": "Trip files",
@@ -8667,6 +8668,7 @@
     "sentRefused": "Answer for the papers first, or write the reason.",
     "departTitle": "These papers have no answer yet. Is everything ready?",
     "departReason": "If not ready, why is it leaving?",
+    "banFile": "A file alone is not enough: confirm with «Permit obtained».",
     "dictTitle": "Required papers by code",
     "dictHint": "Which code needs which paper to leave China and enter Uzbekistan: {n} rows from official acts.",
     "typeCode": "Type a code to search.",

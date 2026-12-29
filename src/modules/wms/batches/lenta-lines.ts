@@ -8,7 +8,7 @@ import { visibleChanges } from '../../platform/audit/history';
  * prints it (`other`), never dropped — a new writer shows up plainly instead of silently.
  */
 export const LENTA_KEYS = [
-  'opened', 'departInvoiceYes', 'departInvoiceNo', 'departRefundYes', 'departRefundNo', 'departRefundPassed', 'departDocsYes', 'departDocsNo', 'docReady', 'docNotNeeded', 'docOff', 'docsOpenSent', 'arrived', 'plate', 'plateChanged', 'plateCleared', 'driver', 'driverCleared', 'loadRemoved', 'loadingDone', 'departed',
+  'opened', 'departInvoiceYes', 'departInvoiceNo', 'departRefundYes', 'departRefundNo', 'departRefundPassed', 'departDocsYes', 'departDocsNo', 'docReady', 'docNotNeeded', 'docOff', 'docFile', 'docsOpenSent', 'arrived', 'plate', 'plateChanged', 'plateCleared', 'driver', 'driverCleared', 'loadRemoved', 'loadingDone', 'departed',
   'unloaded', 'closed', 'cancelled', 'countLoad', 'crateLoad', 'countAccept', 'countUndone', 'crateAccept', 'bulkUnload',
   'missingFound', 'missingAtOrigin', 'missingLost', 'position', 'checkpoint', 'checkpointOff', 'renamed', 'numberReleased',
   'rerouted', 'sentToAgent', 'sentToAgentOff', 'customsFirm', 'customsByClient', 'customsNone', 'customsCleared',
@@ -163,6 +163,10 @@ function draftsOf(row: LentaAuditRow): LentaDraft[] {
     return [{ icon: '🗑', key: 'noteDeleted', params: { author: str(obj(after.noteDeleted).author) } }];
   }
 
+  if (after.docFile) {
+    const f = obj(after.docFile);
+    return [{ icon: '📎', key: 'docFile', params: { kinds: str(f.kind) }, note: str(f.name) || undefined }];
+  }
   if (after.docCheck) {
     const c = obj(after.docCheck);
     const key = c.state === 'ready' ? 'docReady' : c.state === 'not_needed' ? 'docNotNeeded' : 'docOff';

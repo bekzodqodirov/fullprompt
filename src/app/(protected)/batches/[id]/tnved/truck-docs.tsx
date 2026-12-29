@@ -1,14 +1,18 @@
 'use client';
 
 import { useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
+import { AttachmentsPanel } from '@/components/attachments-panel';
 import { docIcon, DocReasons } from '@/components/doc-needs';
 import { dirOf, isAsked, isBanKind } from '@/modules/wms/docrules/rule';
 import type { TruckDocItem, TruckDocs } from '@/modules/wms/docrules/truck';
-import { setTruckDocAction } from './doc-actions';
+import { addTruckDocFileAction, setTruckDocAction } from './doc-actions';
+
+const codelessCap = 5;
 
 /** «Kerakli hujjatlar» — what this truck's goods need before it leaves (docs/TOVAR-HUJJATLARI.md §4). */
-export function TruckDocsPanel({ batchId, docs, codelessCap = 5 }: { batchId: string; docs: TruckDocs; codelessCap?: number }) {
+export function TruckDocsPanel({ batchId, docs, mayAttach }: { batchId: string; docs: TruckDocs; mayAttach: boolean }) {
   const t = useTranslations('docRules');
   const asked = docs.items.filter((item) => isAsked(item.level));
   const rest = docs.items.filter((item) => !isAsked(item.level));
@@ -37,7 +41,7 @@ export function TruckDocsPanel({ batchId, docs, codelessCap = 5 }: { batchId: st
             <h3 className="font-semibold">{t(`dir.${dir}`)}</h3>
             <ul className="space-y-2">
               {items.map((item) => (
-                <DocItem key={item.kind} batchId={batchId} item={item} />
+                <DocItem key={item.kind} batchId={batchId} item={item} mayAttach={mayAttach} />
               ))}
             </ul>
           </div>
@@ -69,8 +73,9 @@ export function TruckDocsPanel({ batchId, docs, codelessCap = 5 }: { batchId: st
   );
 }
 
-function DocItem({ batchId, item }: { batchId: string; item: TruckDocItem }) {
+function DocItem({ batchId, item, mayAttach }: { batchId: string; item: TruckDocItem; mayAttach: boolean }) {
   const t = useTranslations('docRules');
+  const router = useRouter();
   const [pending, start] = useTransition();
   const [asking, setAsking] = useState(false);
   const [note, setNote] = useState('');
@@ -120,6 +125,24 @@ function DocItem({ batchId, item }: { batchId: string; item: TruckDocItem }) {
           {t(item.check.state === 'ready' ? 'readyBy' : 'notNeededBy', { name: item.check.by ?? '—' })}
           {item.check.note ? `: ${item.check.note}` : ''}
         </p>
+      )}
+      {(mayAttach || item.files.length > 0) && (
+        <div data-testid="truck-doc-files">
+          <AttachmentsPanel
+            entityType="batch"
+            entityId={batchId}
+            initial={item.files}
+            editable={mayAttach}
+            onAdd={(file) =>
+              void addTruckDocFileAction(batchId, item.kind, file.id)
+                .then((res) => setError(res.ok ? null : res.error))
+                .catch(() => setError('failed'))
+            }
+            // The file took its tie with it; an answer it gave goes too.
+            onRemove={() => router.refresh()}
+          />
+          {isBanKind(item.kind) && item.files.length > 0 && !done && <p className="mt-1 text-xs text-warn">{t('banFile')}</p>}
+        </div>
       )}
       {error && (
         <p className="text-xs font-semibold text-bad" role="alert">

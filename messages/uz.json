@@ -8478,7 +8478,8 @@
       "docReady": "Hujjat tayyor: {kinds}",
       "docNotNeeded": "Hujjat kerak emas: {kinds}",
       "docOff": "Hujjat javobi bekor qilindi: {kinds}",
-      "docsOpenSent": "Invoys yuborildi, lekin hujjatlarga javob yo‘q edi: {kinds}"
+      "docsOpenSent": "Invoys yuborildi, lekin hujjatlarga javob yo‘q edi: {kinds}",
+      "docFile": "Hujjat fayli qo‘shildi: {kinds}"
     },
     "tripNoteHint": "Hech kimga xabar bormaydi, keyin eslab olish uchun.",
     "tripFiles": "Reys fayllari",
@@ -8667,6 +8668,7 @@
     "sentRefused": "Avval kerakli hujjatlarga javob bering yoki sababini yozing.",
     "departTitle": "Shu hujjatlarga hali javob yo‘q. Hammasi tayyormi?",
     "departReason": "Tayyor bo‘lmasa, nega jo‘natilyapti?",
+    "banFile": "Fayl o‘zi yetmaydi: ruxsat borligini tasdiqlab, «Ruxsati bor»ni bosing.",
     "dictTitle": "Kerakli hujjatlar bazasi",
     "dictHint": "Xitoydan chiqish va O‘zbekistonga kirish uchun qaysi kodga qaysi hujjat kerak: {n} qator, rasmiy qarorlardan.",
     "typeCode": "Kodni yozib qidiring.",

@@ -3,11 +3,11 @@ import { randomUUID } from 'node:crypto';
 import { eq, inArray, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { db } from '@/modules/platform/db/client';
-import { auditLog, batchDocChecks, batches, boxes, clients, receiptLots, receipts, tnvedAssignments, tnvedDocRules, users, warehouses } from '@/modules/platform/db/schema';
+import { attachments, auditLog, batchDocChecks, batches, boxes, clients, receiptLots, receipts, tnvedAssignments, tnvedDocRules, users, warehouses } from '@/modules/platform/db/schema';
 import { departQuestions } from '@/modules/wms/batches/depart-questions';
 import { addDocRule, docsForCodes, listDocRules, markDocRule } from '@/modules/wms/docrules/service';
 import { productKey } from '@/modules/wms/tnved/service';
-import { setTruckDoc, truckDocs } from '@/modules/wms/docrules/truck';
+import { addTruckDocFile, setTruckDoc, truckDocs } from '@/modules/wms/docrules/truck';
 
 /** Papers by code on a real truck (0176): a private code family, so the seeded base says nothing here. */
 const SFX = randomUUID().replace(/-/g, '').slice(0, 6).toUpperCase();
@@ -49,6 +49,7 @@ beforeAll(async () => {
 }, 60_000);
 
 afterAll(async () => {
+  await db.delete(attachments).where(inArray(attachments.entityId, [abroad, inland]));
   await db.delete(batchDocChecks).where(inArray(batchDocChecks.batchId, [abroad, inland]));
   await db.delete(boxes).where(sql`${boxes.shortCode} LIKE ${`DR${SFX}%`}`);
   await db.delete(receiptLots).where(eq(receiptLots.receiptId, receiptId));
@@ -113,5 +114,23 @@ describe('a truck', () => {
     expect((await truckDocs(abroad))!.items.find((i) => i.kind === 'IKR')!.open).toBe(false);
     await setTruckDoc(abroad, 'IKR', null, '', ctx());
     expect((await truckDocs(abroad))!.items.find((i) => i.kind === 'IKR')!.open).toBe(true);
+  });
+  it('the paper itself answers its kind while it is there; under a prohibition it only stands', async () => {
+    const upload = async (batchId: string, name: string) =>
+      (await db.insert(attachments).values({ entityType: 'batch', entityId: batchId, kind: 'file', fileName: name, contentType: 'application/pdf', sizeBytes: 1, storageKey: `dr/${SFX}${name}`, uploadedBy: me } as never).returning({ id: attachments.id }))[0]!.id;
+    const item = async (kind: string) => (await truckDocs(abroad))!.items.find((i) => i.kind === kind)!;
+    const ikr = await upload(abroad, 'ikr.pdf');
+    expect(await addTruckDocFile(abroad, 'IKR', ikr, ctx())).toBe('ok');
+    expect([(await item('IKR')).open, (await item('IKR')).files.map((f) => f.fileName)]).toEqual([false, ['ikr.pdf']]);
+    // Another truck's file is no paper of this one.
+    expect(await addTruckDocFile(abroad, 'IKR', await upload(inland, 'x.pdf'), ctx())).toBe('gone');
+    await db.delete(attachments).where(eq(attachments.id, ikr));
+    expect([(await item('IKR')).open, (await item('IKR')).check]).toEqual([true, null]);
+
+    await setTruckDoc(abroad, 'X_BAN', null, '', ctx());
+    await addTruckDocFile(abroad, 'X_BAN', await upload(abroad, 'permit.pdf'), ctx());
+    expect([(await item('X_BAN')).open, (await item('X_BAN')).files.length]).toEqual([true, 1]);
+    await setTruckDoc(abroad, 'X_BAN', 'ready', '', ctx());
+    expect((await item('X_BAN')).open).toBe(false);
   });
 });

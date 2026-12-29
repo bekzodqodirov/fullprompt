@@ -44,8 +44,22 @@ CREATE TABLE "batch_doc_checks" (
   "state" text NOT NULL,
   "note" text,
   "codes" text[] NOT NULL DEFAULT '{}',
+  -- Said by attaching the paper itself: with its last file gone, so is the answer.
+  "by_file" boolean NOT NULL DEFAULT false,
   "checked_by" uuid NOT NULL REFERENCES "users"("id"),
   "checked_at" timestamp with time zone NOT NULL DEFAULT now(),
   PRIMARY KEY ("batch_id", "kind"),
   CONSTRAINT "batch_doc_checks_state_check" CHECK ("state" IN ('ready', 'not_needed'))
 );
+--> statement-breakpoint
+-- The paper itself: which of the truck's files answers for which kind.
+CREATE TABLE "batch_doc_files" (
+  "batch_id" uuid NOT NULL REFERENCES "batches"("id"),
+  "kind" text NOT NULL,
+  "attachment_id" uuid NOT NULL REFERENCES "attachments"("id") ON DELETE CASCADE,
+  "added_by" uuid NOT NULL REFERENCES "users"("id"),
+  "added_at" timestamp with time zone NOT NULL DEFAULT now(),
+  PRIMARY KEY ("batch_id", "kind", "attachment_id")
+);
+--> statement-breakpoint
+CREATE INDEX "batch_doc_files_attachment_idx" ON "batch_doc_files" ("attachment_id");

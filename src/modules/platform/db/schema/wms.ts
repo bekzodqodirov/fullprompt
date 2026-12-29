@@ -4919,11 +4919,31 @@ export const batchDocChecks = pgTable(
     note: text('note'),
     /** The truck's codes under the kind when it was said: a new one re-opens it. */
     codes: text('codes').array().notNull().default(sql`'{}'`),
+    /** Said by attaching the paper: with its last file gone, so is the answer. */
+    byFile: boolean('by_file').notNull().default(false),
     checkedBy: uuid('checked_by').notNull().references(() => users.id),
     checkedAt: timestamp('checked_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     primaryKey({ columns: [t.batchId, t.kind] }),
     check('batch_doc_checks_state_check', sql`${t.state} IN ('ready', 'not_needed')`),
+  ],
+);
+
+/** Which of the truck's files answers for which kind of paper (0176). */
+export const batchDocFiles = pgTable(
+  'batch_doc_files',
+  {
+    batchId: uuid('batch_id').notNull().references(() => batches.id),
+    kind: text('kind').notNull(),
+    attachmentId: uuid('attachment_id')
+      .notNull()
+      .references(() => attachments.id, { onDelete: 'cascade' }),
+    addedBy: uuid('added_by').notNull().references(() => users.id),
+    addedAt: timestamp('added_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.batchId, t.kind, t.attachmentId] }),
+    index('batch_doc_files_attachment_idx').on(t.attachmentId),
   ],
 );
