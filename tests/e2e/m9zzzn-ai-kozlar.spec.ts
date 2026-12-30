@@ -23,7 +23,7 @@ const PEER = `87${runId}`;
 const READ = randomUUID();
 const PROGRAM = randomUUID();
 const MESSAGE = randomUUID();
-const KEYS = ['agent_read_files', 'agent_read_daily_limit', 'agent_read_heavy_daily_limit', 'agent_read_chat_daily_limit', 'agent_read_first_tier'];
+const KEYS = ['agent_read_files', 'agent_read_daily_limit', 'agent_read_heavy_daily_limit', 'agent_read_chat_daily_limit', 'agent_read_first_tier', 'agent_hear_voice', 'agent_voice_daily_minutes'];
 
 test.describe.configure({ mode: 'serial' });
 

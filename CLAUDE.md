@@ -4275,8 +4275,9 @@ spreadsheet exactly, with no model), said back by a code-written block, and the 
 typed «ha» (`confirm.ts`, `said.ts` `saidText` — any new reader of a customer's line picks `saidText` for facts or the
 body for language, counted by `agent-said-text.test.ts`). NEVER opened: programs, archives, macro workbooks
 (`platform/files/unsafe.ts`, name AND content). A payment receipt and every unread file are a person's. Ships OFF
-(`agent_read_files`, /suhbatlar/ai → Sozlamalar). tg-listen must be rebuilt. 2b (voice) waits for the speech trial on 25
-real notes. **2026-12-29 (#2122): a structured-output schema may hold at most SIXTEEN union types**
+(`agent_read_files`, /suhbatlar/ai → Sozlamalar). tg-listen must be rebuilt. 2b (voice)
+and video are BUILT (2026-12-30, #2155-#2158, «As built — 2b»): ElevenLabs without a trial at his word, `agent/hear.ts` +
+`agent/video.ts`; a new reader of what was HEARD never treats it as typed. **2026-12-29 (#2122): a structured-output schema may hold at most SIXTEEN union types**
 (anything «or null»); the reading had seventeen and every picture was refused. Only figures are nullable there.
 
 **Round — To'liq AI sotuvchi, stage 7 P3 + P4: the number's state and its reserve (2026-12-23; DECISIONS #1992-#1996;

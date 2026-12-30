@@ -1,5 +1,6 @@
 import { and, asc, eq, gte, inArray, sql, type SQL } from 'drizzle-orm';
 import { approxMicroUsd, type ModelTokens } from '../../platform/ai/model';
+import { STT_MODEL, sttConfigured, sttUsd } from '../../platform/ai/transcribe';
 import { db, type Tx } from '../../platform/db/client';
 import { agentReadbacks, agentReadings, attachments, tgMessages } from '../../platform/db/schema';
 import { unsafeByName } from '../../platform/files/unsafe';
@@ -9,6 +10,7 @@ import { getSetting } from '../../platform/settings/service';
 import { tashkentDay, tashkentDayStart } from '../../platform/time/tashkent';
 import { kindOfAttachment } from '../receipts/tarkib-file';
 import { confirmVerdict } from './confirm';
+import { earsOn } from './hear';
 import { agentSensesReady } from './config';
 import { EYES_MODEL, type EyesTier } from './read-ai';
 import { readingBody, type ReadingResult } from './read-file';
@@ -65,19 +67,23 @@ export async function eyesOn(): Promise<boolean> {
 
 /** The AI page's reading card: the five settings as the form holds them and today's counts; null one migration behind 0160. */
 export async function readPanel(now = new Date()): Promise<{
-  settings: { on: boolean; day: string; heavy: string; chat: string; tier: string };
+  settings: { on: boolean; voice: boolean; minutes: string; day: string; heavy: string; chat: string; tier: string };
+  /** The speech service's key is in the server's `.env`. */
+  voiceKey: boolean;
   counts: ReadCounts;
 } | null> {
   if (!(await agentSensesReady())) return null;
-  const [on, day, heavy, chat, tier, counts] = await Promise.all([
+  const [on, voice, minutes, day, heavy, chat, tier, counts] = await Promise.all([
     getSetting('agent_read_files'),
+    getSetting('agent_hear_voice'),
+    getSetting('agent_voice_daily_minutes'),
     getSetting('agent_read_daily_limit'),
     getSetting('agent_read_heavy_daily_limit'),
     getSetting('agent_read_chat_daily_limit'),
     getSetting('agent_read_first_tier'),
     readCounts(null, now),
   ]);
-  return { settings: { on: on === true, day: String(day), heavy: String(heavy), chat: String(chat), tier: String(tier) }, counts };
+  return { voiceKey: sttConfigured(), settings: { on: on === true, voice: voice === true, minutes: String(minutes), day: String(day), heavy: String(heavy), chat: String(chat), tier: String(tier) }, counts };
 }
 
 export interface KeptFile {
@@ -88,14 +94,19 @@ export interface KeptFile {
   sizeBytes: number;
 }
 
-type RowKind = 'sheet' | 'pdf' | 'image' | 'voice' | 'audio' | 'other';
+type RowKind = 'sheet' | 'pdf' | 'image' | 'video' | 'voice' | 'audio' | 'other';
 
-/** What a kept file is, from its ROW — before a byte is loaded: read it, or say why not. */
-export function planOf(file: Pick<KeptFile, 'fileName' | 'contentType' | 'sizeBytes'>): { kind: RowKind; skip: ReadReason | null } {
+/** What a kept file is, from its ROW — before a byte is loaded: read it, or say why not. `ears`: voice notes are heard (hear.ts `earsOn`). */
+export function planOf(file: Pick<KeptFile, 'fileName' | 'contentType' | 'sizeBytes'>, ears = false): { kind: RowKind; skip: ReadReason | null } {
   const type = (file.contentType.split(';')[0] ?? '').trim().toLowerCase();
   const unsafe = unsafeByName(file.fileName, type);
   if (unsafe) return { kind: 'other', skip: unsafe };
-  if (type.startsWith('audio/')) return { kind: /voice/iu.test(file.fileName) || type.includes('ogg') ? 'voice' : 'audio', skip: 'ears_off' };
+  if (type.startsWith('audio/')) {
+    // An audio FILE — a song, a forwarded call — is no message of his: never sent to anybody.
+    const voice = /voice/iu.test(file.fileName) || type.includes('ogg');
+    return { kind: voice ? 'voice' : 'audio', skip: voice && ears ? null : 'ears_off' };
+  }
+  if (type.startsWith('video/')) return { kind: 'video', skip: file.sizeBytes > READ_LIMITS.videoBytes ? 'too_large' : null };
   const kind = kindOfAttachment(file);
   if (!kind.ok) return { kind: 'other', skip: kind.error === 'read_too_large' ? 'too_large' : 'unsupported' };
   return { kind: kind.kind, skip: null };
@@ -107,10 +118,11 @@ export function planOf(file: Pick<KeptFile, 'fileName' | 'contentType' | 'sizeBy
  */
 export async function ensureReadings(chat: { managerUserId: string; peerId: bigint }, files: readonly KeptFile[]): Promise<void> {
   const have = await readingsOf(files.map((f) => f.attachmentId));
+  const ears = await earsOn();
   let toRead = [...have.values()].filter((r) => r.status !== 'skipped').length;
   for (const f of files) {
     if (have.has(f.attachmentId)) continue;
-    const plan = planOf(f);
+    const plan = planOf(f, ears);
     const skip = plan.skip ?? (toRead >= READ_LIMITS.filesPerBurst ? 'too_many' : null);
     const [row] = await db
       .insert(agentReadings)
@@ -120,7 +132,8 @@ export async function ensureReadings(chat: { managerUserId: string; peerId: bigi
         peerId: chat.peerId,
         tgMessageId: f.tgMessageId,
         sense: plan.kind === 'voice' || plan.kind === 'audio' ? 'heard' : 'read',
-        kind: plan.kind,
+        // A video is read as its stills: 0160's CHECK names no kind of its own for it, and `result.video` says what it was.
+        kind: plan.kind === 'video' ? 'image' : plan.kind,
         status: skip ? 'skipped' : 'queued',
         reason: skip,
         settledAt: skip ? new Date() : null,
@@ -160,7 +173,7 @@ export async function readCounts(chat: { managerUserId: string; peerId: bigint }
            count(*) FILTER (WHERE reader = 'heavy') AS heavy,
            ${chat ? sql`coalesce(sum(1 + (escalated AND reader = 'heavy' AND model IS NOT NULL)::int) FILTER (WHERE manager_user_id = ${chat.managerUserId}::uuid AND peer_id = ${String(chat.peerId)}::bigint), 0)` : sql`0`} AS chat
       FROM agent_readings
-     WHERE claimed_at >= ${since}::timestamptz AND status IN ('reading', 'done', 'failed') AND reader IS DISTINCT FROM 'table'`);
+     WHERE claimed_at >= ${since}::timestamptz AND status IN ('reading', 'done', 'failed') AND reader IS DISTINCT FROM 'table' AND reader IS DISTINCT FROM 'speech'`);
   return { day: Number(row?.day ?? 0), heavy: Number(row?.heavy ?? 0), chat: Number(row?.chat ?? 0) };
 }
 
@@ -188,12 +201,36 @@ export async function claimReading(attachmentId: string, tier: EyesTier, now: Da
   });
 }
 
+/**
+ * Take this sound's seconds out of the day's minutes, or say they are spent — under the readings' own lock, before the
+ * service is called. A video is already claimed by its eyes and keeps their reader.
+ */
+export async function claimHearing(attachmentId: string, seconds: number, now: Date = new Date()): Promise<'ok' | 'limit' | 'gone'> {
+  const minutes = limitOf(await getSetting('agent_voice_daily_minutes'));
+  const since = tashkentDayStart(tashkentDay(now)).toISOString();
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('agent-read'))`);
+    const [used] = await tx.execute<{ sec: string }>(sql`
+      SELECT coalesce(sum(duration_sec), 0) AS sec FROM agent_readings WHERE claimed_at >= ${since}::timestamptz AND attachment_id <> ${attachmentId}::uuid`);
+    const sec = Math.max(1, Math.ceil(seconds));
+    if (Number(used?.sec ?? 0) + sec > minutes * 60) return 'limit';
+    const rows = await tx
+      .update(agentReadings)
+      .set({ status: 'reading', reader: sql`coalesce(${agentReadings.reader}, 'speech')`, claimedAt: sql`coalesce(${agentReadings.claimedAt}, ${now.toISOString()}::timestamptz)`, durationSec: sec })
+      .where(and(eq(agentReadings.attachmentId, attachmentId), inArray(agentReadings.status, ['queued', 'reading'])))
+      .returning({ id: agentReadings.attachmentId });
+    return rows.length > 0 ? 'ok' : 'gone';
+  });
+}
+
 /** What a reading ended as. `usage` is added to the row (an escalation is a second call on it); the dollars are frozen now. */
 export async function settleReading(
   attachmentId: string,
-  end: { status: 'done' | 'failed' | 'skipped'; reason?: ReadReason | null; reader?: 'table' | EyesTier; result?: ReadingResult; usage?: readonly ModelTokens[] },
+  end: { status: 'done' | 'failed' | 'skipped'; reason?: ReadReason | null; reader?: 'table' | 'speech' | EyesTier; result?: ReadingResult; usage?: readonly ModelTokens[]; heardSec?: number },
 ): Promise<bigint | null> {
   const usage = end.usage ?? [];
+  const heard = end.heardSec ?? 0;
+  const speech = heard > 0 ? sttUsd(heard) : 0;
   const micro = usage.length > 0 ? approxMicroUsd(usage) : null;
   const [row] = await db
     .update(agentReadings)
@@ -208,9 +245,12 @@ export async function settleReading(
             inputTokens: sql`${agentReadings.inputTokens} + ${usage.reduce((a, u) => a + u.inputTokens, 0)}`,
             outputTokens: sql`${agentReadings.outputTokens} + ${usage.reduce((a, u) => a + u.outputTokens, 0)}`,
             // A call no price is known for keeps the row unpriced — counted, never summed as $0.
-            costUsd: micro === null ? null : sql`coalesce(${agentReadings.costUsd}, 0) + ${micro / 1_000_000}`,
+            costUsd: micro === null ? null : sql`coalesce(${agentReadings.costUsd}, 0) + ${micro / 1_000_000 + speech}`,
           }
-        : {}),
+        : speech > 0
+          ? { model: STT_MODEL, costUsd: sql`coalesce(${agentReadings.costUsd}, 0) + ${speech}` }
+          : {}),
+      ...(heard > 0 ? { provider: 'elevenlabs', billedSec: Math.ceil(heard) } : {}),
       settledAt: new Date(),
     })
     .where(and(eq(agentReadings.attachmentId, attachmentId), inArray(agentReadings.status, ['queued', 'reading'])))
@@ -237,6 +277,8 @@ export async function reopenReading(attachmentId: string): Promise<boolean> {
         eq(agentReadings.status, 'done'),
         eq(agentReadings.escalated, false),
         sql`${agentReadings.reader} IS DISTINCT FROM 'table'`,
+        // The same sound heard again is the same words.
+        sql`${agentReadings.reader} IS DISTINCT FROM 'speech'`,
         sql`${agentReadings.model} IS DISTINCT FROM ${EYES_MODEL.heavy}`,
       ),
     )
@@ -400,7 +442,7 @@ export async function insertReadback(
     managerUserId: row.managerUserId,
     peerId: row.peerId,
     draftId: row.draftId,
-    sense: 'read',
+    sense: row.sheet.heard ? 'heard' : 'read',
     attachmentIds: row.sheet.attachmentIds,
     sheet: row.sheet,
     sheetMd5: row.md5,
@@ -418,7 +460,7 @@ export async function attachmentRow(attachmentId: string) {
 
 /**
  * «…that nobody read» — ANDed onto a query over the customer's lines with a medium (`m`, `tg_messages`): a line drops out
- * only when it KEPT a file and every file of it was read and is not a payment receipt (`eyes.ts answerable`). A sticker, a
+ * only when it KEPT a file and every file of it was read and is not a payment receipt or a person talking (`eyes.ts answerable`). A sticker, a
  * voice note, a file storage refused, a reading that failed or still runs all stay — fail closed. Nothing one migration
  * behind: every medium counts, as before the eyes.
  */
@@ -429,5 +471,5 @@ export async function unreadOnlySql(): Promise<SQL> {
     AND NOT EXISTS (
       SELECT 1 FROM attachments a LEFT JOIN agent_readings r ON r.attachment_id = a.id
        WHERE a.entity_type = 'tg_message' AND a.entity_id = m.id
-         AND (r.status IS DISTINCT FROM 'done' OR r.result->>'paper' = 'payment_receipt')))`;
+         AND (r.status IS DISTINCT FROM 'done' OR r.result->>'paper' IN ('payment_receipt', 'talking'))))`;
 }

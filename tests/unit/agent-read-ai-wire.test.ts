@@ -63,6 +63,25 @@ describe('the request that leaves the socket', () => {
   });
 });
 
+describe('a video and a voice note', () => {
+  const content = () => (JSON.parse(api.raws.at(-1)!) as { messages: { content: { type: string; text?: string }[] }[] }).messages[0]!.content;
+  it('a video goes as its stills in order, and the answer keeps its length and that it had sound', async () => {
+    api.script.push({ text: answer({ paper: 'product_photo', rows: [], totals: { cartons: null, gross_kg: null, volume_m3: null } }) });
+    const frame = Buffer.from([0xff, 0xd8, 0xff]);
+    const out = await readPaper({ kind: 'video', frames: [frame, frame, frame], seconds: 12, sound: true }, { tier: 'fast', leashMs: 5_000 });
+    expect(content().map((c) => c.type)).toEqual(['text', 'image', 'image', 'image', 'text']);
+    expect(out.ok && out.result.video).toEqual({ seconds: 12, sound: true });
+  });
+
+  it('what was said goes as text, inside its own marks', async () => {
+    api.script.push({ text: answer({ paper: 'speech' }) });
+    const out = await readPaper({ kind: 'speech', text: '5 kub 600 kilo' }, { tier: 'fast', leashMs: 5_000 });
+    expect(content()).toHaveLength(1);
+    expect(content()[0]!.text).toContain('«5 kub 600 kilo»');
+    expect(out.ok && out.result.paper).toBe('speech');
+  });
+});
+
 describe('what the answer says', () => {
   it('a word the paper lacks comes back as «» and is nothing; three empty totals are no total', async () => {
     api.script.push({

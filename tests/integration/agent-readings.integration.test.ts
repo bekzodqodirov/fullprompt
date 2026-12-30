@@ -1,8 +1,9 @@
 import 'dotenv/config';
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import ExcelJS from 'exceljs';
 import { and, eq, inArray, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dropDrainKicksSince } from './drain-kicks';
 import type { CallModel, ModelRequest, ModelResponse } from '@/modules/platform/ai/model';
 import { db } from '@/modules/platform/db/client';
@@ -42,7 +43,7 @@ import type { AgentReadingEvent } from '@/modules/wms/agent/queues';
 
 const SUFFIX = String(Date.now()).slice(-6);
 const PEER = BigInt(`79${SUFFIX}`);
-const KEYS = ['agent_read_files', 'agent_read_daily_limit', 'agent_read_heavy_daily_limit', 'agent_read_chat_daily_limit', 'agent_read_first_tier', 'agent_routing'] as const;
+const KEYS = ['agent_read_files', 'agent_read_daily_limit', 'agent_read_heavy_daily_limit', 'agent_read_chat_daily_limit', 'agent_read_first_tier', 'agent_hear_voice', 'agent_voice_daily_minutes', 'agent_routing'] as const;
 let ownerId = '';
 let accountId = '';
 let clientId = '';
@@ -418,7 +419,7 @@ describe('what is never opened', () => {
     expect((await readings())[0]).toMatchObject({ status: 'failed', reason: 'too_large' });
   });
 
-  it.each([['setup.exe', 'application/octet-stream', 'program'], ['hujjat.zip', 'application/zip', 'archive'], ['list.xlsm', 'application/vnd.ms-excel.sheet.macroenabled.12', 'macro'], ['klip.mp4', 'video/mp4', 'unsupported']])(
+  it.each([['setup.exe', 'application/octet-stream', 'program'], ['hujjat.zip', 'application/zip', 'archive'], ['list.xlsm', 'application/vnd.ms-excel.sheet.macroenabled.12', 'macro']])(
     '%s is refused by its name: no job, no byte loaded',
     async (fileName, contentType, reason) => {
       const anchor = await inbound(null, { fileName, contentType });
@@ -605,7 +606,7 @@ describe('what the staff see, and the switch', () => {
   it('the settings refuse what is not a whole number or a known tier, write nothing then, and are a super admin’s', async () => {
     const admin = { id: ownerId, permissions: new Set<string>(), roles: ['super_admin'], warehouseIds: [] } as unknown as Actor;
     const ctx = { actorId: ownerId } as never;
-    const good = { on: true, day: '40', heavy: '5', chat: '6', tier: 'heavy' };
+    const good = { on: true, voice: true, minutes: '90', day: '40', heavy: '5', chat: '6', tier: 'heavy' };
     await setReadSettings(admin, good, ctx);
     expect(await getSetting('agent_read_daily_limit')).toBe(40);
     expect(await getSetting('agent_read_first_tier')).toBe('heavy');
@@ -613,5 +614,149 @@ describe('what the staff see, and the switch', () => {
     await expect(setReadSettings(admin, { ...good, on: false, tier: 'huge' }, ctx)).rejects.toMatchObject({ code: 'bad_read_tier' });
     expect(await getSetting('agent_read_files')).toBe(true);
     await expect(setReadSettings({ ...admin, id: '00000000-0000-7000-8000-000000000000', roles: ['sales_manager'] } as Actor, good, ctx)).rejects.toThrow();
+  });
+});
+
+describe('a voice note and a video (stage 2b)', () => {
+  const made = (...args: string[]) => execFileSync(process.env.FFMPEG_PATH || 'ffmpeg', ['-hide_banner', '-loglevel', 'error', ...args, 'pipe:1'], { maxBuffer: 50_000_000 });
+  const tone = ['-f', 'lavfi', '-i', 'sine=frequency=440:duration=3'];
+  const picture = ['-f', 'lavfi', '-i', 'testsrc=size=320x240:rate=10:duration=3'];
+  const VOICE = { contentType: 'audio/ogg', fileName: 'voice_7.oga', bytes: Buffer.alloc(0) };
+  const VIDEO = { contentType: 'video/mp4', fileName: 'video_8.mp4', bytes: Buffer.alloc(0) };
+  const SPOKEN: ReadingResult = {
+    ...RESULT, paper: 'speech', summary: '', rows: [{ ...RESULT.rows[0]!, pieces: null, netKg: null, grossKg: 600, volumeM3: 5 }], totals: null, invoiceTotal: null,
+  };
+  const SEEN: ReadingResult = { ...RESULT, paper: 'product_photo', summary: 'Qutilardagi kurtkalar', rows: [], totals: null, fromPlace: null, invoiceTotal: null, video: { seconds: 3, sound: true } };
+
+  beforeAll(() => {
+    VOICE.bytes = made(...tone, '-c:a', 'libopus', '-f', 'ogg');
+    VIDEO.bytes = made(...picture, ...tone, '-shortest', '-movflags', 'frag_keyframe+empty_moov', '-f', 'mp4');
+  });
+  beforeEach(() => vi.stubEnv('ELEVENLABS_API_KEY', 'test-key'));
+  afterAll(() => vi.unstubAllEnvs());
+
+  /** Ears with a script: what the service «wrote down», one per call. */
+  const ears = (d: ReturnType<typeof eyes>, ...texts: (string | { code: 'key' | 'failed' })[]) => {
+    const heard: number[] = [];
+    return Object.assign(d, {
+      heard,
+      transcribe: async (audio: Buffer) => {
+        heard.push(audio.length);
+        const t = texts.shift() ?? '';
+        return typeof t === 'string' ? ({ ok: true, text: t, language: 'uzb' } as const) : ({ ok: false, code: t.code } as const);
+      },
+    });
+  };
+  const arrives = async (file: typeof VOICE, d: ReadDeps, ...rounds: Parameters<typeof model>) => {
+    const anchor = await inbound(null, file);
+    await handleInbound(job(anchor), deps(model()));
+    await readAll(d);
+    const m = model(...rounds);
+    return { m, out: await handleInbound(job(anchor), deps(m)) };
+  };
+
+  it('a spoken load is answered, said back as heard, and prices nothing before a TYPED «ha»', async () => {
+    const d = ears(eyes({ ok: true, result: SPOKEN, usage }), '5 kub 600 kilo kurtka bor, Yiwudan');
+    const { m, out } = await arrives(VOICE, d, { reply: 'Yukingizni hisoblab beraman.' });
+    expect(out).toMatchObject({ outcome: 'draft', blocked: false });
+    expect(d.heard).toEqual([VOICE.bytes.length]);
+    expect(said(m)).toContain('OVOZDAN ESHITILDI');
+    expect(said(m)).toContain("O'lchovlar (yolkira_estimate uchun havolalar): yo'q");
+    const block = partsOf((await liveDraft())!)[1]!;
+    expect(block.body).toContain('Ovozli xabaringizdan shunday tushundim:');
+    expect(block.body).toContain('600 kg · 5 m³');
+    const [r] = await readings();
+    expect(r).toMatchObject({ kind: 'voice', sense: 'heard', status: 'done', reader: 'speech', provider: 'elevenlabs' });
+    // Three seconds and the codec's lead-in, rounded up.
+    expect([3, 4]).toContain(r!.durationSec);
+    expect(r!.billedSec).toBe(r!.durationSec);
+    expect((await readbacks())[0]).toMatchObject({ sense: 'heard', status: 'asked' });
+    // A reading of a voice note is no file reading: the files' own day is untouched.
+    expect(await readCounts({ managerUserId: ownerId, peerId: PEER }, new Date())).toMatchObject({ chat: 0 });
+
+    await sendTurn((out as { draftId: string }).draftId);
+    // «Ha» SPOKEN confirms nothing, and the run is told to ask for it in writing.
+    const again = await arrives(VOICE, ears(eyes(), 'ha'), { reply: 'Iltimos, «ha» deb yozing.' });
+    expect((await readbacks()).map((b) => b.status)).not.toContain('confirmed');
+    expect(said(again.m)).toContain('deb YOZISHI kerak');
+    // The block is shown once more, and it is that one the typed «ha» answers.
+    await sendTurn((again.out as { draftId: string }).draftId);
+    const yes = await inbound('ha');
+    const last = model({ reply: 'Rahmat.' });
+    await handleInbound(job(yes), deps(last));
+    expect(said(last)).toContain('w1 = 600 kg');
+  });
+
+  it('a question with no figure costs no second call, and there is nothing to confirm', async () => {
+    const d = ears(eyes(), 'Assalomu alaykum, Yiwuda omboringiz bormi?');
+    const { m } = await arrives(VOICE, d, { reply: 'Ha, bor.' });
+    expect(d.tiers).toEqual([]);
+    expect(Number((await readings())[0]!.costUsd)).toBeGreaterThan(0);
+    expect(said(m)).toContain('omboringiz bormi');
+    expect(partsOf((await liveDraft())!).map((p) => p.kind)).toEqual(['prose']);
+  });
+
+  it('two notes about one load are one load: figures stand beside each other and are never added', async () => {
+    const one = { ...SPOKEN, rows: [{ ...SPOKEN.rows[0]!, grossKg: null, volumeM3: 5 }] };
+    const two = { ...SPOKEN, rows: [], totals: { cartons: null, grossKg: 600, volumeM3: null }, fromPlace: null };
+    await inbound(null, VOICE);
+    await arrives(VOICE, ears(eyes({ ok: true, result: one, usage }, { ok: true, result: two, usage }), '5 kub kurtka', '600 kilo'), { reply: 'Rahmat.' });
+    const block = partsOf((await liveDraft())!)[1]!;
+    expect(block.body).toContain('600 kg · 5 m³');
+  });
+
+  it('a note nobody could hear gets the «please write» line, and a person is told why', async () => {
+    const { out } = await arrives(VOICE, ears(eyes(), { code: 'key' }));
+    expect(out).toMatchObject({ outcome: 'draft' });
+    expect(isSystemLine(partsOf((await liveDraft())!)[0]!.body)).toBe(true);
+    expect((await readings())[0]).toMatchObject({ status: 'failed', reason: 'ears_key', costUsd: null });
+    expect(JSON.stringify((await notices()).map((n) => n.payload))).toContain('ElevenLabs');
+  });
+
+  it('the day’s minutes, the tick and a missing key each send nothing', async () => {
+    const d = ears(eyes(), 'a', 'b', 'c');
+    await setSetting('agent_voice_daily_minutes', 0, ownerId);
+    await arrives(VOICE, d);
+    expect((await readings())[0]).toMatchObject({ reason: 'limit' });
+    for (const off of [() => setSetting('agent_hear_voice', false, ownerId), async () => void vi.stubEnv('ELEVENLABS_API_KEY', '')]) {
+      await clearChat();
+      await db.delete(settings).where(inArray(settings.key, ['agent_voice_daily_minutes', 'agent_hear_voice']));
+      await off();
+      await arrives(VOICE, d);
+      expect((await readings())[0]).toMatchObject({ status: 'skipped', reason: 'ears_off' });
+    }
+    expect(d.heard).toEqual([]);
+  });
+
+  it('a video of cargo with somebody speaking over it: seen and heard, one message', async () => {
+    const d = ears(eyes({ ok: true, result: structuredClone(SEEN), usage }, { ok: true, result: SPOKEN, usage }), 'Mana shu yuk, 600 kilo, 5 kub');
+    const { m } = await arrives(VIDEO, d, { reply: 'Kurtkalarni ko‘rdim.' });
+    expect(said(m)).toContain('video, 3 soniya');
+    expect(said(m)).toContain('Qutilardagi kurtkalar');
+    expect(said(m)).toContain('Mana shu yuk');
+    expect(partsOf((await liveDraft())!)[1]!.body).toContain('600 kg · 5 m³');
+    expect(await notices()).toEqual([]);
+  });
+
+  it('ears off: the video is still seen, the run knows it heard nothing, and a person is asked to listen', async () => {
+    vi.stubEnv('ELEVENLABS_API_KEY', '');
+    const { m, out } = await arrives(VIDEO, eyes({ ok: true, result: structuredClone(SEEN), usage }), { reply: 'Kurtkalarni ko‘rdim.' });
+    expect(out).toMatchObject({ outcome: 'draft', blocked: false });
+    expect(said(m)).toContain('ovozi ESHITILMAGAN');
+    expect(JSON.stringify((await notices()).map((n) => n.payload))).toContain('ovozini eshitib');
+  });
+
+  it('somebody talking to the camera, unheard, is a voice message: the «please write» line, and a person', async () => {
+    vi.stubEnv('ELEVENLABS_API_KEY', '');
+    const face: ReadingResult = { ...structuredClone(SEEN), paper: 'talking', summary: '' };
+    await arrives(VIDEO, eyes({ ok: true, result: face, usage }));
+    expect(partsOf((await liveDraft())!)[0]!.body).toMatch(/ovozli/iu);
+    expect(await notices()).toHaveLength(1);
+  });
+
+  it('a warehouse’s noise under a video is no missed speech', async () => {
+    await arrives(VIDEO, ears(eyes({ ok: true, result: structuredClone(SEEN), usage }), ''), { reply: 'Kurtkalarni ko‘rdim.' });
+    expect((await readings())[0]!.result).toMatchObject({ video: { sound: false } });
+    expect(await notices()).toEqual([]);
   });
 });

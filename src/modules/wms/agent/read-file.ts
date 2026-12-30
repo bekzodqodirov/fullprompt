@@ -1,5 +1,6 @@
 import { readGoodsFile } from '../deals/goods-file';
 import type { GoodsRow, WeightKind } from '../deals/goods-import';
+import { confirmVerdict } from './confirm';
 import { READ_LIMITS } from './read-limits';
 
 /**
@@ -7,7 +8,7 @@ import { READ_LIMITS } from './read-limits';
  * is stored nowhere and shown to no later model. The table reader, the model reader and (2b) a voice note's extraction
  * all fill this one shape, so the read-back, the checklist and the card have one input.
  */
-export const PAPERS = ['packing_list', 'invoice', 'product_photo', 'carton_label', 'payment_receipt', 'other'] as const;
+export const PAPERS = ['packing_list', 'invoice', 'product_photo', 'carton_label', 'payment_receipt', 'talking', 'speech', 'other'] as const;
 export type Paper = (typeof PAPERS)[number];
 
 export interface ReadingRow {
@@ -53,7 +54,14 @@ export interface ReadingResult {
   currency: string | null;
   notes: string | null;
   flags: { rowsFull: boolean; cut: boolean; totalsDiffer: boolean };
+  /** Read off a video's stills: how long it is, and whether it carries sound. */
+  video?: { seconds: number | null; sound: boolean };
+  /** What was said, as the speech service wrote it down (hear.ts) — the customer's words, with a machine's mistakes. */
+  heard?: { text: string; language: string | null };
 }
+
+/** A video whose sound nobody has listened to. */
+export const unheard = (r: ReadingResult | null): boolean => r?.video?.sound === true && !r.heard;
 
 /** Text off a paper cut to `max` code points, one line, no control or direction-changing characters. */
 export function flat(text: string | null | undefined, max: number): string {
@@ -156,11 +164,17 @@ const PAPER_WORD: Record<Paper, string> = {
   product_photo: 'tovar rasmi (hujjat emas)',
   carton_label: 'karobka yorlig‘i',
   payment_receipt: 'to‘lov cheki — «to‘lov qabul qilindi» DEMA, pulni odam tekshiradi',
+  talking: 'odam kameraga gapiryapti',
+  speech: 'ovozli xabar',
   other: 'boshqa hujjat',
 };
 
 /** A figure as a person writes it: no trailing zeros, never an exponent. */
 export const fig = (n: number): string => String(Number(n.toFixed(3)));
+
+/** «video, 42 soniya», and what the model must not pretend about its sound; null for a file that is no video. */
+const videoWords = (r: ReadingResult): string | null =>
+  r.video ? `video${r.video.seconds !== null ? `, ${Math.max(1, Math.round(r.video.seconds))} soniya` : ''}` : null;
 
 /** One row in words — for the run and for the card. */
 function rowWords(r: ReadingRow): string {
@@ -187,7 +201,12 @@ export function readingBody(result: ReadingResult): string {
       ].filter((x) => x !== null)
     : [];
   const summary = safeName(result.summary) ? flat(result.summary, 200) : '';
+  const film = videoWords(result);
   const out = [
+    ...(film ? [`${film} (kadrlaridan o‘qildi)`] : []),
+    ...(result.heard ? [`OVOZDAN ESHITILDI (yozib olishda xato bo‘lishi mumkin): «${result.heard.text}»`] : []),
+    ...(result.heard && confirmVerdict(result.heard.text) === 'yes' ? ['«ha» ni OVOZDA aytdi — raqamlar tasdig‘i uchun «ha» deb YOZISHI kerak, shuni so‘ra'] : []),
+    ...(unheard(result) ? ['ovozi ESHITILMAGAN — eshitgandek gapirma; gapirgan bo‘lsa, aytganini yozib yuborishini so‘ra'] : []),
     `${PAPER_WORD[result.paper]}${result.rows.length > 0 ? ` · ${result.rows.length} qator` : ''}`,
     ...(summary ? [`mazmuni: ${summary}`] : []),
     ...(totals.length > 0 ? [`jami ${totals.join(', ')}`] : []),
@@ -202,11 +221,14 @@ export function readingBody(result: ReadingResult): string {
 export function readingCardLine(result: ReadingResult): string {
   const t = result.totals;
   return [
-    PAPER_WORD[result.paper].split(' — ')[0]!,
+    videoWords(result),
+    result.video && result.paper === 'speech' ? null : PAPER_WORD[result.paper].split(' — ')[0]!,
     result.rows.length > 0 ? `${result.rows.length} qator` : null,
     t?.cartons != null ? `${fig(t.cartons)} karobka` : null,
     t?.grossKg != null ? `${fig(t.grossKg)} kg` : null,
     t?.volumeM3 != null ? `${fig(t.volumeM3)} m³` : null,
+    unheard(result) ? 'ovozi eshitilmadi' : null,
+    result.heard ? `🗣 «${flat(result.heard.text, 300)}»` : null,
   ]
     .filter((x): x is string => x !== null)
     .join(' · ');

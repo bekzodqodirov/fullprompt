@@ -82,6 +82,7 @@ const ALLOWED: Record<string, { count: number; why: string }> = {
   'read-ai.ts › property › resultOf': { count: 1, why: 'the reading’s own remark about the paper, never a draft’s note' },
   'read-file.ts › signature › ReadingResult': { count: 1, why: 'the reading’s own remark about the paper, never a draft’s note' },
   'read-file.ts › property › readTable': { count: 1, why: 'the reading’s own remark about the paper, never a draft’s note' },
+  'hear.ts › property › EMPTY': { count: 1, why: 'the reading’s own remark about the paper, never a draft’s note' },
   'auto-gate.ts › property › AUTO_REFUSAL_WORDS': { count: 1, why: 'the `notes` refusal’s own word, not a note' },
 };
 

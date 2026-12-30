@@ -41,6 +41,9 @@ WORKDIR /app
 # Not a widening: the port is still unpublished, so only the compose network
 # can reach it (round 81).
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0
+# ffmpeg cuts a customer's video into stills for the AI (agent/video.ts). One static binary out of a pinned image: the
+# same Docker Hub `node` comes from, nothing from a package mirror, and once pulled a deploy does not fetch it again.
+COPY --from=mwader/static-ffmpeg:9.1@sha256:dd09509d8c2152bfa601c8c20e3dd166bde906d37951b9f7e8bbd922267f5ac9 /ffmpeg /usr/local/bin/ffmpeg
 COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static ./.next/static
 COPY --from=build /app/public ./public

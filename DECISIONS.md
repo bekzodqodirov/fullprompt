@@ -12535,16 +12535,28 @@ write a code that does not exist. A pick stays on this invoice (2.1 a) and drops
 2154. **«Маркировка» is hidden on an edited invoice** with what was added, the reference, its date and the base's value: they are the team's (his
 words). The system's own invoice, with no edit, prints as before.
 
+2155. **The AI seller hears, through ElevenLabs, with no trial** (2026-12-30, the owner: «ovozli habarni tekshirish shart emas shunday qoyaver eleven
+    labs yaxshi ishlayabti» — reverses the gate of his 13 a, not its other half: a heard figure still waits for a TYPED «ha»). One door,
+    `platform/ai/transcribe.ts`; the key in `.env` alone. The transcript is shown to the model as the customer's words and is no source of a
+    figure. An audio FILE (a song, a forwarded call) is never sent.
+2156. **A video is read as stills and a sound track** (`agent/video.ts`). The model sees no film, so ffmpeg cuts 3-8 frames for the eyes and an Ogg
+    track for the ears. The demuxer is FORCED from the first bytes and `file` is the one protocol: left to guess, ffmpeg opens a playlist
+    renamed «.mp4» and fetches its addresses. The binary is copied from a digest-pinned image, and CI tests that very binary.
+2157. **Several voice notes are one load** (`read-sheet.ts oneSpeech`): «5 kub» and then «600 kilo» are two facts of one shipment and a repeated
+    figure is a correction, so the newest word stands — the pages of a packing list are added up, speech never is. Any paper outranks speech.
+2158. **A round video note is kept** (`tgMediaPlan`): refused since round 77 as «a face talking», it reached the AI as a medium with no file and
+    was answered by nobody.
+
 ## 2026-12-30 — The customer's live 3D map (`docs/JONLI-XARITA.md`, no migration)
 
-2155. **The cabinet's information did not move.** The owner turned down two redesigned cabinets and kept the live one; 3D stands in two places
+2159. **The cabinet's information did not move.** The owner turned down two redesigned cabinets and kept the live one; 3D stands in two places
 where it answers something, where the cargo is and how big it is. The flat map is untouched and is the fallback of every failure.
-2156. **The close-ups are drawn by our server on demand and kept.** Shipped whole they are about half a gigabyte along 15 000 km; fetched by the
+2160. **The close-ups are drawn by our server on demand and kept.** Shipped whole they are about half a gigabyte along 15 000 km; fetched by the
 phone they would name a foreign host in a customer's browser (#664's lesson). One cell takes 5-12 s once, in one queue, and only on our roads.
-2157. **A small TIFF reader of our own** (`satellite/cog.ts`). The mosaic is one 600 MB file per square degree, read by ranges; sharp cannot, and GDAL
+2161. **A small TIFF reader of our own** (`satellite/cog.ts`). The mosaic is one 600 MB file per square degree, read by ranges; sharp cannot, and GDAL
 in the image for one fixed layout is not worth its size. Any other layout is refused by name.
-2158. **The lorry is snapped to the real road, within limits.** An estimate walks a coarse line, a phone reports beside the carriageway; farther than
+2162. **The lorry is snapped to the real road, within limits.** An estimate walks a coarse line, a phone reports beside the carriageway; farther than
 30 km / 8 km it stays a pin with no close-up and no kilometres. It is shown on the straightest stretch within 420 m: a trailer across a hairpin looked broken.
-2159. **A carton's centimetres are the warehouse's or none.** A lot received by its totals is drawn at the size its volume gives and prints no size.
-2160. **No QR on the drawn label.** The demo's was noise; the real one names one carton, and a picture that nobody's scanner answers is a false one.
-2161. **`globPublicPatterns` names what the service worker precaches**: by default all of `public/`, so every warehouse phone would download the map.
+2163. **A carton's centimetres are the warehouse's or none.** A lot received by its totals is drawn at the size its volume gives and prints no size.
+2164. **No QR on the drawn label.** The demo's was noise; the real one names one carton, and a picture that nobody's scanner answers is a false one.
+2165. **`globPublicPatterns` names what the service worker precaches**: by default all of `public/`, so every warehouse phone would download the map.
