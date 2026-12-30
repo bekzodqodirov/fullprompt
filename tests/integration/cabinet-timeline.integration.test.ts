@@ -187,6 +187,9 @@ describe('the cabinet timeline', () => {
     expect(truck).toMatchObject({ kind: 'truck', name: 'Kashgar → Andijan', boxes: 2 });
     expect(truck.route.length).toBeGreaterThan(1);
     expect(truck.remainingDays).not.toBeNull();
+    // Its real road for the 3D map; received at the hub, so no road before it.
+    // A day out it stands in the Irkeshtam queue, and is drawn parked there.
+    expect(truck.track).toEqual({ past: [], now: ['ka_and'], moving: false });
     // The batch code is the company's throughput and names no client's cargo.
     const batch = await db.query.batches.findFirst({ where: eq(batches.id, batchId) });
     expect(JSON.stringify(places)).not.toContain(batch!.code);

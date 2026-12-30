@@ -12509,3 +12509,17 @@ searched on the real rows: the index leads and the nearest value follows, as he 
 2147. **A declaration's index is worked out when it is READ, not only when it was stored** (`invoice-refs.ts` `unitKgSql`, 2026-12-30, the owner's
 «index ? bolib qolyabti»). A base imported before #2146 holds none, and asking for a third upload of 95 MB for a figure the row already carries
 (netto × price ÷ value) was ours to avoid. Measured on his real quarter with every stored index removed: all 50 offered declarations showed theirs.
+
+## 2026-12-30 — The customer's live 3D map (`docs/JONLI-XARITA.md`, no migration)
+
+2148. **The cabinet's information did not move.** The owner turned down two redesigned cabinets and kept the live one; 3D stands in two places
+where it answers something, where the cargo is and how big it is. The flat map is untouched and is the fallback of every failure.
+2149. **The close-ups are drawn by our server on demand and kept.** Shipped whole they are about half a gigabyte along 15 000 km; fetched by the
+phone they would name a foreign host in a customer's browser (#664's lesson). One cell takes 5-12 s once, in one queue, and only on our roads.
+2150. **A small TIFF reader of our own** (`satellite/cog.ts`). The mosaic is one 600 MB file per square degree, read by ranges; sharp cannot, and GDAL
+in the image for one fixed layout is not worth its size. Any other layout is refused by name.
+2151. **The lorry is snapped to the real road, within limits.** An estimate walks a coarse line, a phone reports beside the carriageway; farther than
+30 km / 8 km it stays a pin with no close-up and no kilometres. It is shown on the straightest stretch within 420 m: a trailer across a hairpin looked broken.
+2152. **A carton's centimetres are the warehouse's or none.** A lot received by its totals is drawn at the size its volume gives and prints no size.
+2153. **No QR on the drawn label.** The demo's was noise; the real one names one carton, and a picture that nobody's scanner answers is a false one.
+2154. **`globPublicPatterns` names what the service worker precaches**: by default all of `public/`, so every warehouse phone would download the map.
