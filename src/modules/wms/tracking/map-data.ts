@@ -251,8 +251,29 @@ export const YARD_POINTS: Partial<Record<string, RoutePoint>> = {
   TAS2: P.TAS,
 };
 
+/**
+ * A warehouse code as the corridor table spells it. The codes are typed by a
+ * person on /admin/warehouses, and one the table does not know («TAS», «TAS3»,
+ * «KAS») gave its trucks no road at all: «Joyi aniq emas» from the minute they
+ * left. A known code is never re-read; an unknown one is read by the city its
+ * first letters spell, and anything else stays unknown.
+ */
+const CITY_CODES: readonly (readonly [RegExp, string])[] = [
+  [/^(TAS|TOS|TSH)/, 'TAS1'],
+  [/^(AND|ANJ)/, 'AND'],
+  [/^(KAS|QAS|KSH)/, 'KA'],
+  [/^(HOR|XOR|KHO|HRG)/, 'HOR'],
+];
+
+export function corridorCode(code: string): string {
+  const c = code.trim().toUpperCase();
+  if (Object.hasOwn(WAREHOUSE_POINTS, c)) return c;
+  return CITY_CODES.find(([re]) => re.test(c))?.[1] ?? c;
+}
+
 /** The destination's yard: where it really stands, else its map dot; null = unmapped. */
-export function yardFor(destCode: string): RoutePoint | null {
+export function yardFor(code: string): RoutePoint | null {
+  const destCode = corridorCode(code);
   return YARD_POINTS[destCode] ?? WAREHOUSE_POINTS[destCode] ?? null;
 }
 
@@ -471,8 +492,8 @@ function cnLeg(origin: string, hub: 'KA' | 'HOR'): RouteLeg | null {
 
 /** Typical corridor schedule per origin→dest pair (owner's numbers). */
 export function routeFor(originCode: string, destCode: string): RouteDef | null {
-  const o = originCode.toUpperCase();
-  const d = destCode.toUpperCase();
+  const o = corridorCode(originCode);
+  const d = corridorCode(destCode);
   const destPoint = WAREHOUSE_POINTS[d];
   if (!destPoint || !WAREHOUSE_POINTS[o]) return null;
 

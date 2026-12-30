@@ -11,7 +11,7 @@ import {
 import { isMovingStage, stageBatchOf, truckStage } from '../client-cabinet/stages';
 import { hoursAsDays, placeDated, placeTruck, queueDayNo, type BorderHours } from './eta';
 import type { BorderPost } from './engine';
-import { WAREHOUSE_POINTS } from './map-data';
+import { corridorCode, WAREHOUSE_POINTS } from './map-data';
 import { placementFix, type LatestPosition } from './devices';
 import { gateDaysOf, stoodSince, stuckAtPhoneGate } from './on-road-state';
 import { daysSince } from '../reports/dashboard-math';
@@ -29,9 +29,9 @@ export interface TruckMarker {
   y: number;
   /**
    * Something honest places the truck (`placeTruck`'s point): false for a
-   * truck past its whole schedule that nothing but its departure places —
-   * the spent walk ends ON the destination warehouse, and a lorry drawn there
-   * reads «arrived». x/y are then meaningless: /map leaves it off the canvas
+   * truck past the whole schedule of a one-leg road (Yiwu → Kashgar) that
+   * nothing but its departure places — the spent walk ends ON the destination
+   * warehouse, and a lorry drawn there reads «arrived». x/y are then meaningless: /map leaves it off the canvas
    * and names it under the map, the cabinet map lists it with no point.
    */
   placed: boolean;
@@ -166,7 +166,7 @@ export async function truckFor(
     const stoodDays = stood ? daysSince(stood, today) : null;
     const gate = place.route
       ? place.route.points[place.route.points.length - 1]!
-      : (WAREHOUSE_POINTS[ends.destCode] ?? null);
+      : (WAREHOUSE_POINTS[corridorCode(ends.destCode)] ?? null);
     const last = place.route?.segments[place.route.segments.length - 1];
     return {
       batchId: batch.id,
