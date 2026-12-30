@@ -1,5 +1,20 @@
 # CHANGELOG
 
+## 2026-12-30 — Invoysda: tovarni boshqasiga qo'shish, netto hisobi, AI'dan TNVED kod
+
+So'rovingiz: «2 ta tovar kg juda kam va bu tovarni men boshqa tovarni ichiga qoshib yubormohchiman … AI qoshishimiz kerak … nettoni mesta
+sonini 1 kg deb belgilab …».
+
+Migratsiya bor: 0177.
+
+- **«Boshqa tovarga qo'shish»**: mestasi va bruttosi tanlangan tovarga o'tadi, GS kodi va harfi o'sha qatorda qizil chiqadi. Kodi bir xil bo'lsa,
+  to'liq qo'shiladi. Kodi boshqa bo'lsa, nomi, kodi, soni va nettosi kichik qator bo'lib qoladi. «Ajratish» bilan qaytadi.
+- **«Nettoni hisoblash»**: netto = brutto − mesta × qadoq (1 kg, o'zgartirsa bo'ladi). Faqat mestasi yozilgan tovardan ayriladi, qo'lda yozilgan
+  nettoga tegilmaydi.
+- **«🤖 Arzonroq kod bormi?»**: AI faqat tovarga haqiqatan mos kodlarni aytadi, sistema har birining to'lovi, farqi va hujjatlarini ko'rsatadi.
+  Kerak bo'lsa avval savol beradi. Kodni o'zingiz tanlaysiz, u faqat shu invoysga yoziladi.
+- **Excelda** yashirin ustunlar: «Маркировка», nima qo'shildi, ssilka, C grafa sanasi va shu ssilkaning bazadagi qiymati.
+
 ## 2026-12-30 — Qashqar va Horgosdan chiqqan mashinalar «Joyi aniq emas» bo'lib qolmaydi
 
 So'rovingiz: «qashqar va horgosdan jonagan mashinalar toshkent yoki andijonga shuni lokatsiyasi aniq emas bolib turib qolyabti».

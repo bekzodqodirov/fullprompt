@@ -1,6 +1,6 @@
 # «Invoysni tahrirlash» — the truck's invoice, corrected in the system
 
-Agreed 2026-12-29, BUILT, migration 0175. DECISIONS #2123-#2134, #2144-#2147.
+Agreed 2026-12-29, BUILT, migrations 0175 and 0177. DECISIONS #2123-#2134, #2144-#2147, #2150-#2154.
 
 ## The owner's words
 
@@ -69,3 +69,16 @@ inside the declaration's number (they differ by up to four days in his sample; �
 His real quarter: 458 773 lines, about 95 MB, read in about 85 s here. The weight of one unit is headed «Вес за.ед. из.». A quarter is 90 days long
 and a reference lives 90 days, so a quarter's file uploaded after the quarter ends holds hardly any reference that is still valid on the
 invoice day + 15: on 2026-12-29 the July-September file had none.
+
+## A good inside another, the packing, the AI's codes (2026-12-30, migration 0177)
+
+His words: two very light goods go inside another good's row, its GS code and lot letter in red, a separate column says what and how much was
+added; netto is brutto less 1 kg a place, only from the good that has the places written; a hand-typed netto is left alone; the AI offers a
+better TNVED code when asked, and asks first when the good is unclear. The GS code, what was added, the reference, its date and the base's value
+are hidden columns.
+
+- `documents/invoice-fold.ts` is the one arithmetic, for the screen and the paper. One step only: a host is never a guest.
+- **A guest of another code keeps a visible row** (name, code, count, netto; places and brutto read «в поз. N»). A change that lets a good leave
+  every visible row makes undeclared cargo: do not build it.
+- `documents/invoice-tare.ts`: a guest's places stand in its host, so their packing comes off the host. Packing heavier than the brutto writes nothing.
+- `tnved/options.ts`: the prompt never mentions rates or cheapness; the presses count in the same daily limit as the 🤖 on «Bojxona».

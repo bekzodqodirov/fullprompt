@@ -79,7 +79,7 @@ const current = async () => {
 const edit = (line: DraftLine, over: Partial<LineEdit> = {}): LineEdit => ({
   key: line.key, sig: cargoSig(line), name: line.name, code: line.code, unit: line.unit, quantity: String(line.quantity),
   places: line.places === null ? '' : String(line.places), netto: String(line.netto), brutto: String(line.brutto),
-  price: line.price === null ? '' : String(line.price), ref: 'keep', stamp: false, drop: false, ...over,
+  price: line.price === null ? '' : String(line.price), ref: 'keep', stamp: false, drop: false, into: line.into, ...over,
 });
 const save = async (over: (line: DraftLine) => Partial<LineEdit>, seenRev?: number) => {
   const { source, saved, lines } = await current();
@@ -177,9 +177,14 @@ describe('the edited invoice', () => {
     expect(sheet.sheet.getRow(keyboard.row).getCell(sheet.cols.price).value || null).toBeNull();
     const head = sheet.sheet.getRow(sheet.headRow).values as unknown[];
     const col = head.indexOf(DOC.customsRef);
-    expect(col).toBe(head.length - 2);
+    expect(col).toBe(head.length - 3);
+    expect(head[col - 1]).toBe(DOC.addedGoods);
+    expect(head[col + 2]).toBe(DOC.customsRefBase);
     expect(head[col + 1]).toBe(DOC.customsRefDate);
-    expect([col, col + 1].map((c) => sheet.sheet.getColumn(c).hidden)).toEqual([true, true]);
+    expect([sheet.cols.marks, col - 1, col, col + 1, col + 2].map((c) => sheet.sheet.getColumn(c).hidden)).toEqual([true, true, true, true, true]);
+    // The base's value of the chosen declaration, beside it.
+    expect(sheet.sheet.getRow(mouse.row).getCell(col + 2).value).toBe(1.3);
+    expect(sheet.sheet.getRow(mouse.row).getCell(col + 2).numFmt).toContain('$/шт');
     expect(sheet.sheet.getRow(mouse.row).getCell(col + 1).value).toBe(addDays(today, -75).split('-').reverse().join('.'));
     expect(sheet.sheet.getRow(mouse.row).getCell(col).value).toBe(`${SFX}/NEAR · № 2`);
     const [lot] = (await db.execute(sql`SELECT total_weight_kg::float8 kg FROM receipt_lots WHERE id = ${id.lot}`)) as unknown as { kg: number }[];
@@ -200,13 +205,30 @@ describe('the edited invoice', () => {
     expect((await savedDraft(id.truck!))!.lines.find((l) => l.name === 'Мышь')!.ref?.declaration).toBe(`${SFX}/NEAR`);
   });
 
+  it('a good put inside another: the host carries its places and brutto, the good keeps its row, and it is undone', async () => {
+    const mouseKey = (await current()).lines.find((l) => l.name === 'Мышь')!.key;
+    expect(await save((l) => (l.name === 'Клавиатура' ? { into: mouseKey, places: '1', netto: '1.5', brutto: '2' } : { places: '3' }))).toEqual({ ok: true });
+    const sheet = await readInvoiceSheet(await buildInvoiceXlsx(id.truck!));
+    expect(sheet.rows.map((r) => [r.product, r.places, r.netto, sheet.sheet.getRow(r.row).getCell(sheet.cols.brutto).value])).toEqual([
+      ['Мышь', 4, 38, 43.5],
+      ['Клавиатура', '(в поз. 1) / (in item 1)', 1.5, '(в поз. 1) / (in item 1)'],
+    ]);
+    expect(sheet.rows[0]!.redMarks).toHaveLength(1);
+    const added = (sheet.sheet.getRow(sheet.headRow).values as unknown[]).indexOf(DOC.addedGoods);
+    expect(String(sheet.sheet.getRow(sheet.rows[0]!.row).getCell(added).value)).toContain('Клавиатура: 100 шт, нетто 1.5 кг, брутто 2 кг, мест 1');
+    // Its own figures were never touched: taken out, it stands as it was typed.
+    expect(await save((l) => (l.name === 'Клавиатура' ? { into: null } : {}))).toEqual({ ok: true });
+    const apart = await readInvoiceSheet(await buildInvoiceXlsx(id.truck!));
+    expect(apart.rows.map((r) => [r.product, r.places, r.netto, r.brutto])).toEqual([['Мышь', 3, 38, 41.5], ['Клавиатура', 1, 1.5, 2]]);
+  });
+
   it('back to the system’s invoice, and the truck’s history keeps both', async () => {
     const { rev } = (await savedDraft(id.truck!))!;
     expect(await clearInvoiceDraft({ batchId: id.truck!, seenRev: rev + 1 }, { actorId: id.user! })).toEqual({ ok: false, error: 'stale' });
     expect(await clearInvoiceDraft({ batchId: id.truck!, seenRev: rev }, { actorId: id.user! })).toEqual({ ok: true });
     expect(await savedDraft(id.truck!)).toBeNull();
     const rows = (await db.execute(sql`SELECT count(*)::int n FROM audit_log WHERE entity_id = ${id.truck} AND after ? 'invoiceDraft'`)) as unknown as { n: number }[];
-    expect(rows[0]!.n).toBe(4);
+    expect(rows[0]!.n).toBe(6);
   });
 });
 

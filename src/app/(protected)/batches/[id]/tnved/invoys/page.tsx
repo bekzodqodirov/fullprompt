@@ -80,6 +80,9 @@ export default async function InvoiceEditPage({
       ? { unit: line.system.unit, quantity: line.system.quantity, places: line.system.places, kg: line.system.kgTenths / 10 }
       : null,
     marks: line.marks,
+    into: line.into,
+    scope: line.scope,
+    taxRefund: line.taxRefund,
     estimate: line.estimate,
     photoId: photos.get(line.key) ?? null,
   }));

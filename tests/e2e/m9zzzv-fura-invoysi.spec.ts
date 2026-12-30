@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { DOC } from '../../src/modules/wms/documents/labels';
 import { readInvoiceSheet } from '../fixtures/invoice-sheet';
 import { cleanup, database, mint, newRun } from './fura-invoysi-fixture';
 
@@ -96,10 +97,9 @@ test('the invoice is corrected, a reference is taken from the base, and the Exce
   const sheet = await readInvoiceSheet(await file.body());
   const printed = sheet.rows.find((r) => r.code === run.code)!;
   expect(printed).toMatchObject({ netto: 40, brutto: 42, quantity: 200 });
-  const last = sheet.sheet.getRow(sheet.headRow).cellCount - 1;
-  expect(sheet.sheet.getColumn(last).hidden).toBe(true);
-  expect(sheet.sheet.getColumn(last + 1).hidden).toBe(true);
-  expect(sheet.sheet.getRow(printed.row).getCell(last).value).toBe(`08004/${run.marker}/0005365 · № 2`);
+  const refAt = (sheet.sheet.getRow(sheet.headRow).values as unknown[]).indexOf(DOC.customsRef);
+  for (const col of [refAt - 1, refAt, refAt + 1, refAt + 2]) expect(sheet.sheet.getColumn(col).hidden).toBe(true);
+  expect(sheet.sheet.getRow(printed.row).getCell(refAt).value).toBe(`08004/${run.marker}/0005365 · № 2`);
 
   if (process.env.SHOTS) {
     await page.screenshot({ path: `${process.env.SHOTS}/invoys-360-saved.png`, fullPage: true });
@@ -109,6 +109,47 @@ test('the invoice is corrected, a reference is taken from the base, and the Exce
   }
   await page.goto(`/batches/${made.truckId}/tnved`);
   await expect(page.getByTestId('invoice-edited')).toBeVisible();
+});
+
+test('the packing comes off by the button, a light good goes inside another, and the AI says when it is not there', async ({ page }) => {
+  await login(page);
+  await page.goto(`/batches/${made.truckId}/tnved/invoys`);
+  const rows = page.getByTestId('invoice-row');
+  const mouse = rows.filter({ has: page.locator(`input[value="${run.code}"]`) });
+  const other = rows.filter({ hasNot: page.locator(`input[value="${run.code}"]`) });
+  await other.getByTestId('invoice-places').fill('2');
+  await mouse.getByTestId('invoice-places').fill('3');
+  const gross = Number(await other.getByTestId('invoice-brutto').inputValue());
+  await page.getByTestId('invoice-tare-apply').click();
+  await expect(other.getByTestId('invoice-netto')).toHaveValue(String(gross - 2));
+  // The mouse's netto (40 of 42) was typed by a person: left alone until asked for by name.
+  await expect(mouse.getByTestId('invoice-netto')).toHaveValue('40');
+  await page.getByTestId('invoice-tare-typed').click();
+  await expect(mouse.getByTestId('invoice-netto')).toHaveValue('39');
+
+  await other.getByTestId('invoice-fold-pick').selectOption({ index: 1 });
+  await expect(other.getByTestId('invoice-fold')).toContainText('№');
+  await expect(mouse.getByTestId('invoice-guests')).toContainText(String(gross + 42));
+  // A host cannot itself be put inside another.
+  await expect(mouse.getByTestId('invoice-fold')).toHaveCount(0);
+  await fits(page);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/invoys-fold-360.png`, fullPage: true });
+
+  // No key on this server: a sentence, and nothing typed is lost.
+  await mouse.getByTestId('invoice-ai').click();
+  await mouse.getByTestId('invoice-ai-ask').click();
+  await expect(mouse.getByTestId('invoice-ai-error')).toBeVisible();
+  await expect(mouse.getByTestId('invoice-netto')).toHaveValue('39');
+  await fits(page);
+
+  await page.getByTestId('invoice-save').click();
+  await expect(page.getByTestId('invoice-xlsx')).toBeVisible();
+  await expect(page.getByTestId('invoice-guests')).toBeVisible();
+  const sheet = await readInvoiceSheet(await (await page.request.get(`/api/batches/${made.truckId}/invoice`)).body());
+  expect(sheet.rows[0]).toMatchObject({ code: run.code, places: 5, netto: 39, brutto: gross + 42 });
+  expect(sheet.rows[1]!.places).toBe('(в поз. 1) / (in item 1)');
+  await page.getByTestId('invoice-unfold').click();
+  await expect(page.getByTestId('invoice-guests')).toHaveCount(0);
 });
 
 test('back to the system’s invoice', async ({ page }) => {

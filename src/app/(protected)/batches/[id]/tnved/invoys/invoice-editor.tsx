@@ -11,7 +11,10 @@ import { invoiceCustoms, type InvoiceLaw, type RowCustoms } from '@/modules/wms/
 import type { RefAnswer, RefCandidate } from '@/modules/wms/documents/invoice-refs';
 import { docIcon, DocNeeds } from '@/components/doc-needs';
 import { dirOf, docsByKind, isAsked, isBanKind, type CodeDocs, type DocDirection } from '@/modules/wms/docrules/rule';
+import { foldRows, type FoldedRow, type FoldLine } from '@/modules/wms/documents/invoice-fold';
+import { nettoByTare } from '@/modules/wms/documents/invoice-tare';
 import { clearInvoiceDraftAction, saveInvoiceDraftAction } from './actions';
+import { CodeOptionsPanel } from './code-options';
 
 export interface EditorLine {
   key: string;
@@ -34,9 +37,13 @@ export interface EditorLine {
   marks: { text: string; red: boolean }[];
   estimate: string | null;
   photoId: string | null;
+  /** The row it travels inside, by key. */
+  into: string | null;
+  scope: string;
+  taxRefund: boolean;
 }
 
-interface Fields {
+export interface Fields {
   name: string;
   code: string;
   unit: string;
@@ -50,7 +57,29 @@ interface Fields {
   ref: InvoiceRef | null;
   stamp: boolean;
   drop: boolean;
+  /** The netto came from the packing button, not from a person's scale. */
+  tared: boolean;
+  into: string | null;
 }
+
+/** A row's figures as the paper's own arithmetic reads them. */
+const foldLine = (line: EditorLine, f: Fields): FoldLine => ({
+  key: line.key,
+  into: f.into,
+  gone: line.gone,
+  marks: line.marks,
+  taxRefund: line.taxRefund,
+  scope: line.scope,
+  name: f.name,
+  code: f.code.replace(/\D/g, ''),
+  unit: f.unit,
+  quantity: n(f.quantity),
+  places: f.places === 'part' ? 'part' : f.places.trim() === '' ? null : n(f.places),
+  netto: n(f.netto),
+  brutto: n(f.brutto),
+  price: f.price.trim() === '' ? null : n(f.price),
+  ref: f.ref,
+});
 
 type Edit = Partial<Fields>;
 const NO_EDIT: Edit = {};
@@ -68,6 +97,8 @@ const fieldsOf = (line: EditorLine, edit: Edit): Fields => ({
   ref: line.ref,
   stamp: false,
   drop: false,
+  tared: false,
+  into: line.into,
   ...edit,
 });
 
@@ -146,6 +177,12 @@ export function InvoiceEditor({
     return { system, netto, brutto, amount, refs, stale, rows };
   }, [lines, edits, today]);
 
+  // What the paper will print once goods are put inside others.
+  const folded = useMemo(() => {
+    const rows = foldRows(lines.map((line) => foldLine(line, fieldsOf(line, edits[line.key] ?? NO_EDIT))));
+    const hostOf = new Map(rows.flatMap((row) => row.guests.map((g) => [g.line.key, { key: row.line.key, merged: g.merged }] as const)));
+    return { rows: new Map(rows.map((row) => [row.line.key, row])), hostOf };
+  }, [lines, edits]);
   const [typedLaws, setTypedLaws] = useState<Record<string, InvoiceLaw | null>>({});
   const [certificate, setCertificate] = useState(true);
   const laws = useMemo(() => ({ ...drawnLaws, ...typedLaws }), [drawnLaws, typedLaws]);
@@ -198,7 +235,62 @@ export function InvoiceEditor({
     () => invoiceCustoms(customsRows, laws, { hasCertificate: certificate, bhmUzs, fxUzsPerUsd }),
     [customsRows, laws, certificate, bhmUzs, fxUzsPerUsd],
   );
-  const numberOf = (key: string) => lines.findIndex((line) => line.key === key) + 1;
+  // «Netto = brutto − mesta × 1 kg»: the packing of one place, and what the last press did.
+  const [perPlace, setPerPlace] = useState('1');
+  const [tared, setTared] = useState<{ done: number; typed: string[]; noPlaces: string[]; tooLight: string[] } | null>(null);
+  // A folded good's places stand in its host's row, so the packing of all of them comes off the host.
+  const tareOf = (kg: number) =>
+    nettoByTare(
+      [...folded.rows.values()].flatMap((row) => [
+        { key: row.line.key, places: row.places, brutto: row.line.brutto },
+        ...row.guests.filter((g) => g.merged).map((g) => ({ key: g.line.key, places: 'part' as const, brutto: g.line.brutto })),
+      ]),
+      kg,
+    );
+  const nettoPatch = (f: Fields, netto: number): Edit => ({
+    netto: String(netto),
+    tared: true,
+    // A row priced by the kilo states one weight twice.
+    ...(f.unit === 'кг' && n(f.quantity) === n(f.netto) ? { quantity: String(netto) } : {}),
+  });
+  const kgPerPlace = parseTypedMoney(perPlace);
+  function applyTare(only: readonly string[] | null) {
+    if (kgPerPlace === null || !(kgPerPlace > 0)) return;
+    const found = tareOf(kgPerPlace);
+    const out = { done: 0, typed: [] as string[], noPlaces: [] as string[], tooLight: [] as string[] };
+    const next = { ...edits };
+    for (const line of lines) {
+      const result = found.get(line.key);
+      if (!result || (only && !only.includes(line.key))) continue;
+      const f = fieldsOf(line, edits[line.key] ?? NO_EDIT);
+      // A netto somebody typed is a weighed one: the button does not write over it (3.1 a).
+      if (!only && !f.tared && n(f.netto) !== n(f.brutto) && n(f.netto) > 0) {
+        if (result.netto !== n(f.netto)) out.typed.push(line.key);
+      } else if (result.problem === 'no_places') out.noPlaces.push(line.key);
+      else if (result.problem === 'too_light') out.tooLight.push(line.key);
+      else {
+        next[line.key] = { ...next[line.key], ...nettoPatch(f, result.netto!) };
+        out.done += 1;
+      }
+    }
+    setRefusal(null);
+    setEdits(next);
+    setTared(out);
+  }
+  const numberOf = useCallback((key: string) => lines.findIndex((line) => line.key === key) + 1, [lines]);
+  const hosts = useMemo(
+    () =>
+      lines.flatMap((line, i) => {
+        const f = fieldsOf(line, edits[line.key] ?? NO_EDIT);
+        return line.gone || f.into !== null ? [] : [{ key: line.key, no: i + 1, name: f.name }];
+      }),
+    [lines, edits],
+  );
+  const hostView = (key: string) => {
+    const at = folded.hostOf.get(key);
+    const host = at && hosts.find((h) => h.key === at.key);
+    return host ? { no: host.no, name: host.name, merged: at.merged } : null;
+  };
 
   async function send(run: () => Promise<{ ok: true } | { ok: false; error: string; key?: string }>) {
     setBusy(true);
@@ -225,7 +317,8 @@ export function InvoiceEditor({
         seenRev: rev,
         merge,
         lines: lines.map((line) => {
-          const { refId, ...f } = fieldsOf(line, edits[line.key] ?? NO_EDIT);
+          // eslint-disable-next-line @typescript-eslint/no-unused-vars
+          const { refId, tared: _, ...f } = fieldsOf(line, edits[line.key] ?? NO_EDIT);
           // The browser names the base's row; its words are read from the file again.
           return { ...f, key: line.key, sig: line.sig, ref: refId };
         }),
@@ -280,6 +373,49 @@ export function InvoiceEditor({
         <p className="text-xs text-ink-500">{t('customsNote')}</p>
       </div>
 
+      <div className="card space-y-2 p-3 text-sm" data-testid="invoice-tare">
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="w-40 text-xs text-ink-500">
+            {t('tareLabel')}
+            <input
+              className="input text-base"
+              inputMode="decimal"
+              autoComplete="off"
+              value={perPlace}
+              data-testid="invoice-tare-kg"
+              onChange={(e) => setPerPlace(e.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={kgPerPlace === null || !(kgPerPlace > 0)}
+            data-testid="invoice-tare-apply"
+            onClick={() => applyTare(null)}
+          >
+            ⚖️ {t('tareApply')}
+          </button>
+        </div>
+        <p className="text-xs text-ink-500">{t('tareHint')}</p>
+        {tared && (
+          <div className="space-y-1" data-testid="invoice-tare-result">
+            <p className="text-good">✅ {t('tareDone', { n: tared.done })}</p>
+            {tared.typed.length > 0 && (
+              <p className="text-ink-700">
+                {t('tareTyped')}: № {tared.typed.map(numberOf).join(', ')}{' '}
+                <button type="button" className="underline" data-testid="invoice-tare-typed" onClick={() => applyTare(tared.typed)}>
+                  {t('tareTypedToo')}
+                </button>
+              </p>
+            )}
+            {tared.noPlaces.length > 0 && <p className="text-warn">⚠ {t('tareNoPlaces')}: № {tared.noPlaces.map(numberOf).join(', ')}</p>}
+            {tared.tooLight.length > 0 && (
+              <p className="font-semibold text-bad">⚠ {t('tareTooLight')}: № {tared.tooLight.map(numberOf).join(', ')}</p>
+            )}
+          </div>
+        )}
+      </div>
+
       {byKind.length > 0 && (
         <div className="card space-y-1 p-3 text-sm" data-testid="invoice-docs">
           <p className="font-semibold">🧾 {tdoc('title')}</p>
@@ -301,6 +437,13 @@ export function InvoiceEditor({
             key={line.key}
             no={i + 1}
             batchId={batchId}
+            merge={merge}
+            certificate={certificate}
+            docDirs={docDirs}
+            folded={folded.rows.get(line.key) ?? null}
+            host={hostView(line.key)}
+            numberOf={numberOf}
+            hosts={hosts}
             line={line}
             edit={edits[line.key] ?? NO_EDIT}
             today={today}
@@ -360,6 +503,13 @@ export function InvoiceEditor({
 const Row = memo(function Row({
   no,
   batchId,
+  merge,
+  certificate,
+  docDirs,
+  folded,
+  host,
+  numberOf,
+  hosts,
   line,
   edit,
   today,
@@ -373,6 +523,16 @@ const Row = memo(function Row({
 }: {
   no: number;
   batchId: string;
+  merge: string | null;
+  certificate: boolean;
+  docDirs: DocDirection[];
+  /** This row as it prints, with what was put inside it. */
+  folded: FoldedRow<FoldLine> | null;
+  /** The row it travels inside. */
+  host: { no: number; name: string; merged: boolean } | null;
+  numberOf: (key: string) => number;
+  /** The rows a good can be put inside. */
+  hosts: { key: string; no: number; name: string }[];
   line: EditorLine;
   edit: Edit;
   today: string;
@@ -387,6 +547,7 @@ const Row = memo(function Row({
   const t = useTranslations('furaInvoys');
   const f = fieldsOf(line, edit);
   const set = (patch: Edit) => onChange(line.key, patch);
+  const [aiOpen, setAiOpen] = useState(false);
   const amount = n(f.price) * n(f.quantity);
   const sys = line.system;
   const off =
@@ -485,7 +646,7 @@ const Row = memo(function Row({
           testId="invoice-netto"
           value={f.netto}
           // A row priced by the kilo states one weight twice.
-          onChange={(netto) => set(f.unit === 'кг' && f.quantity === f.netto ? { netto, quantity: netto } : { netto })}
+          onChange={(netto) => set({ netto, tared: false, ...(f.unit === 'кг' && f.quantity === f.netto ? { quantity: netto } : {}) })}
         />
         <Cell label={`${t('brutto')}, kg`} testId="invoice-brutto" value={f.brutto} onChange={(brutto) => set({ brutto })} />
         <Cell label={t('price', { unit: f.unit })} testId="invoice-price" value={f.price} onChange={(price) => set({ price })} />
@@ -528,12 +689,72 @@ const Row = memo(function Row({
         >
           📥 {t('base')}
         </button>
+        <button
+          type="button"
+          className="btn-secondary btn-sm"
+          aria-expanded={aiOpen}
+          data-testid="invoice-ai"
+          onClick={() => setAiOpen((prev) => !prev)}
+        >
+          🤖 {t('ai.open')}
+        </button>
         {f.ref ? (
           <RefLine value={f.ref} today={today} onClear={() => set({ ref: null, refId: null })} />
         ) : (
           <span className="text-sm text-ink-500">{t('noRef')}</span>
         )}
       </div>
+      {folded && folded.guests.length > 0 && (
+        <div className="space-y-1 rounded-lg bg-surface-sunken p-2 text-sm" data-testid="invoice-guests">
+          <p>
+            📎 {t('fold.has')}:{' '}
+            <b>
+              {t('netto')} {trim(folded.netto, 3)} · {t('brutto').toLowerCase()} {trim(folded.brutto ?? 0, 3)} kg
+              {typeof folded.places === 'number' ? ` · ${t('places').toLowerCase()} ${folded.places}` : ''}
+            </b>
+          </p>
+          <ul className="space-y-1">
+            {folded.guests.map((g) => (
+              <li key={g.line.key} className="break-words text-xs">
+                № {numberOf(g.line.key)} <b className="text-bad">{g.line.marks.map((m) => m.text).join(', ')}</b> {g.line.name}: {trim(g.line.netto, 3)} /{' '}
+                {trim(g.line.brutto, 3)} kg
+                {typeof g.line.places === 'number' ? ` · ${t('places').toLowerCase()} ${g.line.places}` : ''} · {t(g.merged ? 'fold.mergedShort' : 'fold.ownRowShort')}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {!line.gone && (host || (folded && folded.guests.length === 0 && hosts.length > 1)) && (
+        <div className="flex flex-wrap items-center gap-2 text-sm" data-testid="invoice-fold">
+          {host ? (
+            <>
+              <span className="min-w-0 break-words">
+                📎 {t('fold.inside', { no: host.no, name: host.name })}. {t(host.merged ? 'fold.merged' : 'fold.ownRow')}
+              </span>
+              <button type="button" className="btn-secondary btn-sm" data-testid="invoice-unfold" onClick={() => set({ into: null })}>
+                ↩ {t('fold.undo')}
+              </button>
+            </>
+          ) : (
+            <select
+              className="input text-base sm:max-w-sm"
+              aria-label={t('fold.put')}
+              data-testid="invoice-fold-pick"
+              value=""
+              onChange={(e) => e.target.value && set({ into: e.target.value })}
+            >
+              <option value="">📎 {t('fold.put')}…</option>
+              {hosts
+                .filter((h) => h.key !== line.key)
+                .map((h) => (
+                  <option key={h.key} value={h.key}>
+                    № {h.no} · {h.name.slice(0, 60)}
+                  </option>
+                ))}
+            </select>
+          )}
+        </div>
+      )}
       {customs && (
         <p className="text-sm" data-testid="invoice-row-customs">
           🛃{' '}
@@ -556,6 +777,24 @@ const Row = memo(function Row({
         </p>
       )}
       <DocNeeds docs={docs} testId="invoice-row-docs" />
+      {aiOpen && (
+        <CodeOptionsPanel
+          batchId={batchId}
+          merge={merge}
+          lineKey={line.key}
+          fields={f}
+          quantity={n(f.quantity)}
+          netto={n(f.netto)}
+          current={customs}
+          certificate={certificate}
+          docDirs={docDirs}
+          onPick={(code) => {
+            // A reference belongs to its code: another code's declaration says nothing about this one.
+            set({ code, ref: null, refId: null });
+            setAiOpen(false);
+          }}
+        />
+      )}
       {baseOpen && (
         <BasePicker
           batchId={batchId}

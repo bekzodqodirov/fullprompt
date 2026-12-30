@@ -90,6 +90,8 @@ export const DOC = {
   price: 'Цена за ед $ / Unit price $',
   customsRef: 'Ссылка / Reference',
   customsRefDate: 'С графа / Date',
+  customsRefBase: 'База, $ за ед. / Base, $ per unit',
+  addedGoods: 'Что добавлено / Added goods',
   product: 'Товар / Product',
   productName: 'Наименование / Description',
   quantity: 'Количество / Quantity',
@@ -177,3 +179,6 @@ export function docDate(value: Date, timeZone = 'UTC'): string {
   const part = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
   return `${part('day')}.${part('month')}.${part('year')}`;
 }
+
+/** A folded good's places and brutto stand in another row of the same invoice. */
+export const inItem = (no: number) => `(в поз. ${no}) / (in item ${no})`;
