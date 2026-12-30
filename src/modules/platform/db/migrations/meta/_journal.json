@@ -1240,6 +1240,13 @@
       "when": 1785190000155,
       "tag": "0176_doc_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 177,
+      "version": "7",
+      "when": 1785190000156,
+      "tag": "0177_invoice_fold",
+      "breakpoints": true
     }
   ]
 }

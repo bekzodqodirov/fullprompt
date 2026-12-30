@@ -420,7 +420,7 @@ after our next message, a «ha» as a caption, the day's limit, the confirmed li
 Stated, not built: `scripts/agent-read-trial.ts` (a blind trial on real papers); a workbook that LIES about its unpacked
 size in the zip directory is bounded by the unzip library alone.
 
-## As built — 2b «Eshitadi» and video (2026-12-30, no migration; DECISIONS #2150-#2153)
+## As built — 2b «Eshitadi» and video (2026-12-30, no migration; DECISIONS #2155-#2158)
 
 Overrides §4.6 where they differ. **The trial is dropped at his word**, ElevenLabs is the service; the typed «ha» stays.
 
