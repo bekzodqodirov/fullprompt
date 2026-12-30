@@ -12525,7 +12525,7 @@ warehouse is `TASH` (his screenshots, HOR-030 and HOR-031). A code that spells n
 
 2150. **A folded good keeps its own figures and remembers its host** (`invoice-fold.ts`, `into_id`). The sums are made when the paper is drawn, so
 taking it out is forgetting one id and nothing is counted twice.
-2151. **A folded good of another code stays on the paper under its own name, code, count and netto**; only its places and brutto move («в поз. N»).
+2151. (Reversed by #2159.) **A folded good of another code stays on the paper under its own name, code, count and netto**; only its places and brutto move («в поз. N»).
 The owner asked for it to go into the other row with the trace in a hidden column; cargo that no visible row names is undeclared cargo, so
 this part is our choice and was told to him. The same code, unit, price, customs scope and tax-refund answer joins whole.
 2152. **The packing comes off the row that states the places** (his 3.2), and a netto a person typed is left alone until asked for by name (3.1).
@@ -12546,3 +12546,12 @@ words). The system's own invoice, with no edit, prints as before.
     figure is a correction, so the newest word stands — the pages of a packing list are added up, speech never is. Any paper outranks speech.
 2158. **A round video note is kept** (`tgMediaPlan`): refused since round 77 as «a face talking», it reached the AI as a medium with no file and
     was answered by nobody.
+2159. **A folded good has no row; the column beside the red sticker is where the paper names it** (the owner, same day, reverses #2151). Netto,
+brutto, places and value all join the host's row (`extraAmount` in the amount's formula). The column is VISIBLE whenever one of the goods in it
+is another good than the row's own: hidden, the customs paper would carry cargo nobody named. All of one kind = hidden again, the team's.
+Cargo another declarant clears (`scope`) can no longer be a guest at all: it would be declared by the wrong person.
+2160. **The editor is a table whose rows open one at a time** (30 goods were 30 open forms). One DOM for both widths: from `xl` the boxes are
+cells (`xl:contents`), below it a closed row says them in one line. The page's column is 896 px at any monitor, so the grid is cut for that.
+Opening a row closes the last, and the pressed one is put back where it stood (`hold`), or a long detail above drags it off the screen.
+2161. **An edited invoice's header labels stand in the first visible wide column.** They spilled out of the 4-wide A over an empty B; since
+«Маркировка» is hidden on an edited invoice they were cut to four letters. Found by looking at the file.

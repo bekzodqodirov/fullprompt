@@ -4413,8 +4413,8 @@ reach 177; spec `docs/TOVAR-HUJJATLARI.md`).** `tnved_doc_rules` (direction, cod
 `truckDocs` judges a truck by its invoice. Open papers warn and are recorded; prohibited goods hold the truck for an admin or a logist. A new kind goes into `DOC_KINDS` AND the four
 bundles (`docRules.kinds` / `how`). An integration test that departs a CN → UZ truck with a coded good may now meet `departQuestions().docs`.
 
-**Round — the invoice: a good inside another, the packing, the AI's codes (2026-12-30; DECISIONS #2150-#2154; migration 0177 `invoice_fold`,
-`when` …156 — ledger must reach 178; `docs/FURA-INVOYSI.md`, last section).** A folded good of another code never leaves the visible paper.
+**Round — the invoice: a good inside another, the packing, the AI's codes (2026-12-30; DECISIONS #2150-#2154, #2159-#2161; migration 0177 `invoice_fold`,
+`when` …156 — ledger must reach 178; `docs/FURA-INVOYSI.md`, last section).** A folded good of another code never leaves the visible paper: it has no row, but its column is shown.
 
 **Latest migration: 0177** (`invoice_fold`, `when` …156; ledger must reach **178**). Before
 it: 0176 (`doc_rules`, `when` …155). Before

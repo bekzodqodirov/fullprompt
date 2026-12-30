@@ -1,5 +1,20 @@
 # CHANGELOG
 
+## 2026-12-30 — Invoysni tahrirlash: 15–30 ta tovarda ham chalkashmaydi
+
+So'rovingiz: «hamma narsa juda bardak 15-30 tacha tovar pozitsiya bosa odam adashib qoladi», «tanlayotganda kub kilo tnved kodlarini»,
+«uni aloxida row qilib korsatilmasin … shu columnga qosh tovar toliq infosini yozib».
+
+Migratsiya yo'q: deploydan keyin `/api/version` bugungi vaqtni ko'rsatsin.
+
+- **Jadval**: har tovar bitta ixcham qator. Kompyuterda kod, soni, joy, netto, brutto va narx jadvalning o'zida yoziladi, Enter pastdagi
+  qatorga o'tadi. Qolgani (nomi, baza, AI, qo'shish) faqat bosilgan tovarda ochiladi. «Keyingi tovar» tugmasi bor.
+- **Tepada** qidiruv va filtrlar: «Kodi yo'q», «Ssilkasi yo'q», «E'tibor kerak», «Qo'shilganlar». Raqami aytilgan qatorga bosib o'tiladi.
+- **«Boshqa tovarga qo'shish»** ro'yxatida har tovarning kub, brutto, netto, joy va TNVED kodi. Kodi bir xillari birinchi.
+- **Excel**: qo'shilgan tovarning alohida qatori yo'q. To'liq ma'lumoti (nomi, kodi, soni, netto, brutto, joy, summa) GS koddan keyingi
+  ustunda, og'irligi va summasi o'sha qatorga qo'shiladi. TNVED kodi boshqa bo'lsa, bu ustun ko'rinib turadi, bir xil bo'lsa yashirin.
+- Tahrirlangan invoysning tepasidagi «Отправитель», «Продавец» yozuvlari kesilib qolgan edi, tuzatildi.
+
 ## 2026-12-30 — AI sotuvchi videoni ko'radi va ovozli xabarni eshitadi
 
 So'rovingiz: «ai sotuvchi videolarni oqiy olmayabti … yukni yokida ozi gapirib video jonatadi», keyin «ovozli habarni tekshirish shart
