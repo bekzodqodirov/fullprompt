@@ -10,8 +10,8 @@ export const SMS_TEXT_MAX = 500;
 export const firstSmsText = (botUrl: string | null): string =>
   FIRST.replace('{link}', botUrl ?? 'https://t.me/BOT?start=mijoz');
 
-/** A text without the code's place would tell a client nothing. */
-export const smsTextValid = (text: string): boolean => text.includes('{code}') && text.length <= SMS_TEXT_MAX;
+/** A text without the code's place tells a client nothing, and one with BOT left in it sends him to a stranger's bot. */
+export const smsTextValid = (text: string): boolean => text.includes('{code}') && !/t\.me\/BOT\b/u.test(text) && text.length <= SMS_TEXT_MAX;
 /** As the template is compared: its line breaks kept, the spaces nobody sees not. */
 export const smsTidy = (raw: string): string => raw.replace(/\r\n?/gu, '\n').replace(/[^\S\n]+/gu, ' ').replace(/ ?\n ?/gu, '\n').trim();
 export const smsBody = (text: string, code: string): string => text.replaceAll('{code}', code);

@@ -8924,7 +8924,7 @@
       "unknown": "SMS xizmati javob bermadi: SMS ketgan bo‘lishi ham mumkin. Mijozdan so‘rang",
       "waiting": "📱 SMS navbatda: ruxsat etilgan soat boshlanganda o‘zi ketadi"
     },
-    "errorText": "Matnda '{code}' bo‘lishi va u 500 belgidan oshmasligi kerak",
+    "errorText": "Matnda '{code}' bo‘lsin, BOT o‘rniga botingiz nomi yozilsin, 500 belgidan oshmasin",
     "errorNoText": "Yoqish uchun avval matnni yozing",
     "hoursFrom": "SMS vaqti: soat nechadan",
     "hoursTo": "Soat nechagacha",

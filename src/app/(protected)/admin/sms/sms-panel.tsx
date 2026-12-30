@@ -35,7 +35,7 @@ export function SmsForm({ config, first }: { config: SmsConfig; first: string })
       <h2 className="text-lg font-bold">{t('textsTitle')}</h2>
       <p className="text-xs text-ink-500">{t('textsHint')}</p>
       <textarea
-        className="input h-36 font-mono text-sm"
+        className="input h-52 font-mono text-sm"
         aria-label={t('textsTitle')}
         maxLength={SMS_TEXT_MAX}
         value={text}

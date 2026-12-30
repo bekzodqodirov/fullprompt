@@ -23,12 +23,12 @@ async function fits(page: Page) {
   expect(doc).toBeLessThanOrEqual(view!);
 }
 
-test('the page: the texts are saved, and the switch refuses without a key', async ({ page }) => {
+test('the page: the text is saved, and the switch refuses without a key', async ({ page }) => {
   await login(page);
   await page.goto('/admin');
   await page.locator('main a[href="/admin/sms"]').click();
   await expect(page.getByTestId('sms-state')).toContainText('SMSAPI_UZ_KEY');
-  await expect(page.getByTestId('sms-text')).toHaveValue(/GSR LOGISTICS: .*\{code\}.*start=mijoz/);
+  await expect(page.getByTestId('sms-text')).toHaveValue(/GSR LOGISTICS\n.*\{code\}\n.*\n.*start=mijoz/);
   await page.getByTestId('sms-text').fill('Kodingiz tayyor');
   await page.getByTestId('sms-save').click();
   await expect(page.getByTestId('sms-saved')).toContainText('{code}');
@@ -44,14 +44,16 @@ test('the page: the texts are saved, and the switch refuses without a key', asyn
   await expect(page.getByTestId('sms-on')).not.toBeChecked();
 });
 
+let lent: { id: string; phones: string[] } | undefined;
+
 test('the client card: the button asks first, then says why nothing went', async ({ page }) => {
   const sql = database();
-  const [client] = await sql<{ id: string }[]>`
-    SELECT id FROM clients WHERE active AND phones::text ~ '998[0-9]{9}|\\+998' ORDER BY client_code LIMIT 1`;
+  // The demo book holds no phones: one client is lent a number, and the last test takes it back.
+  [lent] = await sql<{ id: string; phones: string[] }[]>`SELECT id, phones FROM clients WHERE active ORDER BY client_code LIMIT 1`;
+  await sql`UPDATE clients SET phones = ${sql.json(['+998 90 000 11 22'])} WHERE id = ${lent!.id}`;
   await sql.end();
-  expect(client).toBeTruthy();
   await login(page);
-  await page.goto(`/admin/clients/${client!.id}`);
+  await page.goto(`/admin/clients/${lent!.id}`);
   const asked: string[] = [];
   page.on('dialog', (d) => {
     asked.push(d.message());
@@ -59,13 +61,14 @@ test('the client card: the button asks first, then says why nothing went', async
   });
   await page.getByTestId('client-sms-send').click();
   await expect(page.getByTestId('client-sms-said')).toBeVisible();
-  expect(asked[0]).toContain('+998');
+  expect(asked[0]).toContain('+998900001122');
   await expect(page.getByTestId('client-sms-row')).toHaveCount(0);
   await fits(page);
 });
 
-test('cleanup: the texts are not left for the next spec', async () => {
+test('cleanup: neither the text nor the number is left for the next spec', async () => {
   const sql = database();
   await sql`DELETE FROM settings WHERE key = 'client_sms'`;
+  if (lent) await sql`UPDATE clients SET phones = ${sql.json(lent.phones)} WHERE id = ${lent.id}`;
   await sql.end();
 });

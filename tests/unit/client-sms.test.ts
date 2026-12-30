@@ -19,6 +19,7 @@ describe('the text, the number, the hour', () => {
     // One letter outside Latin makes the whole SMS a 70-character one.
     expect([smsParts('a'.repeat(160)), smsParts('a'.repeat(161)), smsParts('я'.repeat(70)), smsParts('я'.repeat(71))]).toEqual([1, 2, 1, 2]);
     expect(smsTextValid('Kodingiz tayyor')).toBe(false);
+    expect(smsTextValid(firstSmsText(null))).toBe(false);
   });
 
   it('only a number an Uzbek service reaches, never a guess at a country', () => {
