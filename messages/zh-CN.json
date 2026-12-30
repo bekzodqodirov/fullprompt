@@ -8599,11 +8599,18 @@
       "put": "并入其他货物",
       "inside": "在第 {no} 项「{name}」内",
       "merged": "编码相同：在发票上完全并入该行。",
-      "ownRow": "件数和毛重转入该行，名称、编码、数量和净重保留为单独一行。",
+      "ownRow": "件数、净重、毛重和金额并入该行，不再单独成行：名称、编码、数量、重量和金额写在 Excel 中 GS 代码后面的一列。因编码不同，该列保持可见。",
       "undo": "分开",
       "has": "连同内含货物",
       "mergedShort": "已合并",
-      "ownRowShort": "保留单独一行"
+      "ownRowShort": "编码不同，信息写在 Excel 单独一列",
+      "search": "货物、编码或 GS 代码",
+      "this": "要并入的货物",
+      "same": "编码相同",
+      "other": "编码不同",
+      "noCode": "无编码",
+      "total": "毛重合计 {kg} 公斤",
+      "insideShort": "在 № {no} 内"
     },
     "title": "编辑发票",
     "back": "返回海关页",
@@ -8696,7 +8703,23 @@
       "no_ref": "请从数据库选择参考以计算税费",
       "no_quantity": "计算税费需要数量和净重",
       "unit": "此行按“{unit}”计算：请填写该单位和数量"
-    }
+    },
+    "rows": "{n} 种货物",
+    "filters": {
+      "all": "全部",
+      "attention": "需检查",
+      "noCode": "无编码",
+      "noRef": "无参考",
+      "folded": "已合并"
+    },
+    "findRow": "名称、编码或 GS 代码",
+    "noRows": "没有该货物",
+    "openRow": "打开",
+    "closeRow": "关闭",
+    "next": "下一种货物",
+    "refCol": "参考 / 税费",
+    "m3": "立方",
+    "gapsShort": "{n} 行数据不足"
   },
   "docRules": {
     "title": "所需文件",

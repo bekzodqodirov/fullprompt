@@ -1,6 +1,6 @@
 # «Invoysni tahrirlash» — the truck's invoice, corrected in the system
 
-Agreed 2026-12-29, BUILT, migrations 0175 and 0177. DECISIONS #2123-#2134, #2144-#2147, #2150-#2154.
+Agreed 2026-12-29, BUILT, migrations 0175 and 0177. DECISIONS #2123-#2134, #2144-#2147, #2150-#2154, #2159-#2161.
 
 ## The owner's words
 
@@ -78,7 +78,13 @@ better TNVED code when asked, and asks first when the good is unclear. The GS co
 are hidden columns.
 
 - `documents/invoice-fold.ts` is the one arithmetic, for the screen and the paper. One step only: a host is never a guest.
-- **A guest of another code keeps a visible row** (name, code, count, netto; places and brutto read «в поз. N»). A change that lets a good leave
-  every visible row makes undeclared cargo: do not build it.
+- **A guest has no row** (his second word, 2026-12-30). It is written out whole in «Также в этой позиции», right after «Маркировка»; that column
+  is visible whenever a guest is another good than its row (`merged` false). A change that hides it then, or drops a guest from it, makes
+  undeclared cargo: do not build it. Its weights, places and value are in the row's own figures. Another declarant's cargo is never a guest.
 - `documents/invoice-tare.ts`: a guest's places stand in its host, so their packing comes off the host. Packing heavier than the brutto writes nothing.
 - `tnved/options.ts`: the prompt never mentions rates or cheapness; the presses count in the same daily limit as the 🤖 on «Bojxona».
+
+## The screen (2026-12-30)
+
+Thirty goods is an ordinary truck. A row is one line; one row is open at a time, with at most one tool (base, AI, fold). The filters say which rows still
+lack something, and every «№» named anywhere is a button that opens the row. A new per-row thing goes into the opened row, not onto the closed line.

@@ -8599,11 +8599,18 @@
       "put": "Put inside another good",
       "inside": "Inside № {no} “{name}”",
       "merged": "Same code: it joins that row whole on the invoice.",
-      "ownRow": "Its places and gross weight move to that row; its name, code, count and net weight stay as a row of their own.",
+      "ownRow": "Its places, net and gross weight and value join that row. It has no row of its own: its name, code, count, weights and value are written in the Excel column after the GS code. Its TNVED code differs, so that column stays visible.",
       "undo": "Take out",
       "has": "With what is inside",
       "mergedShort": "joined whole",
-      "ownRowShort": "keeps its own row"
+      "ownRowShort": "another code, written out in its own Excel column",
+      "search": "Good, code or GS code",
+      "this": "The good being added",
+      "same": "same code",
+      "other": "another code",
+      "noCode": "no code",
+      "total": "gross in all {kg} kg",
+      "insideShort": "in № {no}"
     },
     "title": "Edit the invoice",
     "back": "Back to Customs",
@@ -8696,7 +8703,23 @@
       "no_ref": "Choose a reference from the base for the payment",
       "no_quantity": "The payment needs the count and the net weight",
       "unit": "This row is counted in «{unit}»: give it that unit and count"
-    }
+    },
+    "rows": "{n} goods",
+    "filters": {
+      "all": "All",
+      "attention": "To check",
+      "noCode": "No code",
+      "noRef": "No reference",
+      "folded": "Combined"
+    },
+    "findRow": "Name, code or GS code",
+    "noRows": "No such good",
+    "openRow": "Open",
+    "closeRow": "Close",
+    "next": "Next good",
+    "refCol": "Reference / duty",
+    "m3": "m³",
+    "gapsShort": "data missing in {n} rows"
   },
   "docRules": {
     "title": "Required papers",

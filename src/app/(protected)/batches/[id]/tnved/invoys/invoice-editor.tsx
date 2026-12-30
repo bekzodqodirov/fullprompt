@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { LightboxImg } from '@/components/lightbox-img';
@@ -15,6 +15,7 @@ import { foldRows, type FoldedRow, type FoldLine } from '@/modules/wms/documents
 import { nettoByTare } from '@/modules/wms/documents/invoice-tare';
 import { clearInvoiceDraftAction, saveInvoiceDraftAction } from './actions';
 import { CodeOptionsPanel } from './code-options';
+import { FoldPicker, type Host } from './fold-picker';
 
 export interface EditorLine {
   key: string;
@@ -37,6 +38,8 @@ export interface EditorLine {
   marks: { text: string; red: boolean }[];
   estimate: string | null;
   photoId: string | null;
+  /** The cargo's own cubic metres — shown, never printed on this paper. */
+  m3: number | null;
   /** The row it travels inside, by key. */
   into: string | null;
   scope: string;
@@ -104,6 +107,13 @@ const fieldsOf = (line: EditorLine, edit: Edit): Fields => ({
 
 const n = (raw: string) => parseTypedMoney(raw) ?? 0;
 const trim = (value: number, digits: number) => String(Number(value.toFixed(digits)));
+/** One row is open at a time, with at most one of its three tools. */
+type Tool = 'base' | 'ai' | 'fold';
+type Filter = 'all' | 'attention' | 'noCode' | 'noRef' | 'folded';
+const FILTERS: Filter[] = ['all', 'attention', 'noCode', 'noRef', 'folded'];
+/** The columns of a wide screen, shared by the heading and every row. */
+const COLUMNS =
+  'xl:grid xl:grid-cols-[2.5rem_minmax(0,1fr)_6.75rem_4.25rem_4rem_3.25rem_4.25rem_4.25rem_4rem_5.25rem_2rem] xl:items-center xl:gap-x-1.5';
 const day = (iso: string) => iso.split('-').reverse().join('.');
 
 export function InvoiceEditor({
@@ -135,7 +145,10 @@ export function InvoiceEditor({
   const tdoc = useTranslations('docRules');
   const router = useRouter();
   const [edits, setEdits] = useState<Record<string, Edit>>({});
-  const [openBase, setOpenBase] = useState<string | null>(null);
+  const [open, setOpen] = useState<{ key: string; tool: Tool | null } | null>(null);
+  const [panel, setPanel] = useState<'customs' | 'tare' | 'docs' | null>(null);
+  const [filter, setFilter] = useState<Filter>('all');
+  const [search, setSearch] = useState('');
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<{ error: string; key?: string } | null>(null);
   const dirty = Object.keys(edits).length > 0;
@@ -144,7 +157,29 @@ export function InvoiceEditor({
     setRefusal(null);
     setEdits((prev) => ({ ...prev, [key]: { ...prev[key], ...patch } }));
   }, []);
-  const toggleBase = useCallback((key: string) => setOpenBase((prev) => (prev === key ? null : key)), []);
+  // Closing the row above moves the one just pressed: it is put back under the finger.
+  const hold = useRef<{ key: string; top: number } | null>(null);
+  const topOf = (key: string) => document.getElementById(`row-${key}`)?.getBoundingClientRect().top;
+  const show = useCallback((key: string, tool: Tool | null, at: string = key) => {
+    const top = topOf(at);
+    hold.current = top === undefined ? null : { key, top };
+    setOpen({ key, tool });
+  }, []);
+  const close = useCallback(() => setOpen(null), []);
+  useLayoutEffect(() => {
+    const held = hold.current;
+    hold.current = null;
+    const top = held && topOf(held.key);
+    if (held && top != null) window.scrollBy(0, top - held.top);
+  }, [open]);
+  /** To a row named by its number somewhere else on the screen. */
+  const goTo = useCallback((key: string) => {
+    setFilter('all');
+    setSearch('');
+    hold.current = null;
+    setOpen({ key, tool: null });
+    setTimeout(() => document.getElementById(`row-${key}`)?.scrollIntoView({ block: 'center' }), 60);
+  }, []);
 
   useEffect(() => {
     if (!dirty) return;
@@ -243,7 +278,7 @@ export function InvoiceEditor({
     nettoByTare(
       [...folded.rows.values()].flatMap((row) => [
         { key: row.line.key, places: row.places, brutto: row.line.brutto },
-        ...row.guests.filter((g) => g.merged).map((g) => ({ key: g.line.key, places: 'part' as const, brutto: g.line.brutto })),
+        ...row.guests.map((g) => ({ key: g.line.key, places: 'part' as const, brutto: g.line.brutto })),
       ]),
       kg,
     );
@@ -282,14 +317,27 @@ export function InvoiceEditor({
     () =>
       lines.flatMap((line, i) => {
         const f = fieldsOf(line, edits[line.key] ?? NO_EDIT);
-        return line.gone || f.into !== null ? [] : [{ key: line.key, no: i + 1, name: f.name }];
+        if (line.gone || f.into !== null) return [];
+        const host: Host = {
+          key: line.key,
+          no: i + 1,
+          name: f.name,
+          marks: line.marks,
+          scope: line.scope,
+          code: f.code.replace(/\D/g, ''),
+          m3: line.m3,
+          netto: n(f.netto),
+          brutto: n(f.brutto),
+          places: f.places === 'part' || f.places.trim() === '' ? null : n(f.places),
+        };
+        return [host];
       }),
     [lines, edits],
   );
   const hostView = (key: string) => {
     const at = folded.hostOf.get(key);
     const host = at && hosts.find((h) => h.key === at.key);
-    return host ? { no: host.no, name: host.name, merged: at.merged } : null;
+    return host ? { key: host.key, no: host.no, name: host.name, merged: at.merged } : null;
   };
 
   async function send(run: () => Promise<{ ok: true } | { ok: false; error: string; key?: string }>) {
@@ -301,7 +349,7 @@ export function InvoiceEditor({
         setRefusal(result);
         // New cargo or new figures: the rows are read again, what was typed stays.
         if (result.error === 'changed') router.refresh();
-        if (result.key) document.getElementById(`row-${result.key}`)?.scrollIntoView({ block: 'center' });
+        if (result.key) goTo(result.key);
       }
     } catch {
       setRefusal({ error: 'failed' });
@@ -325,143 +373,292 @@ export function InvoiceEditor({
       }),
     );
 
+  const views = useMemo(
+    () =>
+      lines.map((line, i) => {
+        const f = fieldsOf(line, edits[line.key] ?? NO_EDIT);
+        const merged = folded.hostOf.get(line.key)?.merged ?? false;
+        const live = !line.gone && !f.drop;
+        const is: Record<Filter, boolean> = {
+          all: true,
+          attention:
+            refusal?.key === line.key ||
+            line.gone ||
+            line.fresh ||
+            (line.changed && !f.stamp) ||
+            (f.ref !== null && !refStanding(f.ref.declaredAt, today).ok),
+          noCode: live && !/^\d{10}$/.test(f.code.replace(/\D/g, '')),
+          // A good inside a row of its own code is printed by that row, reference and all.
+          noRef: live && !merged && f.ref === null,
+          folded: f.into !== null || (folded.rows.get(line.key)?.guests.length ?? 0) > 0,
+        };
+        const words = [f.name, f.code, String(i + 1), ...line.marks.map((m) => m.text)].join(' ').toLowerCase();
+        return { line, no: i + 1, is, words };
+      }),
+    [lines, edits, folded, refusal, today],
+  );
+  const needle = search.trim().toLowerCase();
+  // The open row stays while it is worked on, even once it no longer answers the filter.
+  const drawn = views.filter((v) => v.line.key === open?.key || (v.is[filter] && (!needle || v.words.includes(needle))));
+  const numbers = (keys: readonly string[]) => (
+    <span className="inline-flex flex-wrap gap-x-1.5">
+      {keys.map((key) => (
+        <button key={key} type="button" className="min-h-7 min-w-6 font-semibold underline" onClick={() => goTo(key)}>
+          {numberOf(key)}
+        </button>
+      ))}
+    </span>
+  );
+  const banned = byKind.some((k) => isBanKind(k.kind));
+
+  /** Enter and the arrows walk a column, as in Excel. */
+  function walk(e: KeyboardEvent<HTMLUListElement>) {
+    const box = e.target;
+    if (!(box instanceof HTMLInputElement) || !box.dataset.column) return;
+    const step = e.key === 'Enter' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+    if (step === 0) return;
+    e.preventDefault();
+    const column = [...e.currentTarget.querySelectorAll<HTMLInputElement>(`input[data-column="${box.dataset.column}"]`)].filter((el) => el.offsetParent !== null);
+    const next = column[column.indexOf(box) + step];
+    next?.focus();
+    next?.select();
+  }
+
   return (
     <div className="space-y-3 pb-24" data-testid="invoice-editor">
-      <div className="card flex flex-wrap gap-x-5 gap-y-1 p-3 text-sm" data-testid="invoice-totals">
-        <span>
-          {t('totalSystem')}: <b>{trim(sum.system, 1)} kg</b>
-        </span>
-        <span>
-          {t('totalInvoice')}: <b>{trim(sum.brutto, 3)} kg</b> ({t('netto')} {trim(sum.netto, 3)})
-        </span>
-        {sum.amount > 0 && (
+      <div className="card space-y-2 p-3 text-sm" data-testid="invoice-totals">
+        <p className="flex flex-wrap gap-x-5 gap-y-1">
+          <b>{t('rows', { n: sum.rows })}</b>
           <span>
-            {t('amount')}: <b>${trim(sum.amount, 2)}</b>
+            {t('totalInvoice')}: <b>{trim(sum.brutto, 3)} kg</b> · {t('netto')} <b>{trim(sum.netto, 3)}</b>
           </span>
-        )}
-        <span>
-          {t('refsSet', { n: sum.refs, total: sum.rows })}
-          {sum.stale > 0 && <b className="text-bad"> · 🔴 {t('refsStale', { n: sum.stale })}</b>}
-        </span>
-      </div>
-
-      <div className="card space-y-1 p-3 text-sm" data-testid="invoice-customs">
-        <p className="font-semibold">🛃 {t('customsTitle')}</p>
-        {customs.totalUsd !== null ? (
-          <p>
-            <b className="text-lg" data-testid="invoice-customs-total">
-              ≈ ${trim(customs.totalUsd, 2)}
-            </b>{' '}
-            <span className="text-ink-500">{t('withFee', { fee: trim(customs.feeUsd ?? 0, 2) })}</span>
-          </p>
-        ) : customs.gaps.length > 0 ? (
-          <p className="text-warn" data-testid="invoice-customs-gaps">
-            {t('customsGaps', { n: customs.gaps.length })}: №{' '}
-            {customs.gaps.slice(0, 20).map(numberOf).join(', ')}
-            {customs.gaps.length > 20 ? '…' : ''}
-            {customs.readyUsd > 0 && (
-              <span className="block text-ink-500">{t('customsReady', { n: customsRows.length - customs.gaps.length, sum: trim(customs.readyUsd, 2) })}</span>
-            )}
-          </p>
-        ) : (
-          <p className="text-warn">{t('customsNoRate')}</p>
-        )}
-        <label className="flex items-center gap-2">
-          <input type="checkbox" className="h-5 w-5" checked={certificate} onChange={(e) => setCertificate(e.target.checked)} />
-          {t('certificate')}
-        </label>
-        <p className="text-xs text-ink-500">{t('customsNote')}</p>
-      </div>
-
-      <div className="card space-y-2 p-3 text-sm" data-testid="invoice-tare">
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="w-40 text-xs text-ink-500">
-            {t('tareLabel')}
-            <input
-              className="input text-base"
-              inputMode="decimal"
-              autoComplete="off"
-              value={perPlace}
-              data-testid="invoice-tare-kg"
-              onChange={(e) => setPerPlace(e.target.value)}
-            />
-          </label>
+          <span className="text-ink-500">
+            {t('totalSystem')}: {trim(sum.system, 1)} kg
+          </span>
+          {sum.amount > 0 && (
+            <span>
+              {t('amount')}: <b>${trim(sum.amount, 2)}</b>
+            </span>
+          )}
+          <span>
+            {t('refsSet', { n: sum.refs, total: sum.rows })}
+            {sum.stale > 0 && <b className="text-bad"> · 🔴 {t('refsStale', { n: sum.stale })}</b>}
+          </span>
+        </p>
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            className="btn-secondary"
-            disabled={kgPerPlace === null || !(kgPerPlace > 0)}
-            data-testid="invoice-tare-apply"
-            onClick={() => applyTare(null)}
+            className="btn-secondary btn-sm"
+            aria-expanded={panel === 'customs'}
+            data-testid="invoice-customs-open"
+            onClick={() => setPanel((p) => (p === 'customs' ? null : 'customs'))}
+          >
+            <span>
+              🛃 {t('customsTitle')}
+              {customs.totalUsd !== null ? (
+                <b data-testid="invoice-customs-total"> ≈ ${trim(customs.totalUsd, 2)}</b>
+              ) : (
+                customs.gaps.length > 0 && <span className="text-warn"> · {t('gapsShort', { n: customs.gaps.length })}</span>
+              )}
+            </span>
+          </button>
+          <button
+            type="button"
+            className="btn-secondary btn-sm"
+            aria-expanded={panel === 'tare'}
+            data-testid="invoice-tare-open"
+            onClick={() => setPanel((p) => (p === 'tare' ? null : 'tare'))}
           >
             ⚖️ {t('tareApply')}
           </button>
+          {byKind.length > 0 && (
+            <button
+              type="button"
+              className={`btn-secondary btn-sm ${banned ? 'text-bad' : ''}`}
+              aria-expanded={panel === 'docs'}
+              data-testid="invoice-docs-open"
+              onClick={() => setPanel((p) => (p === 'docs' ? null : 'docs'))}
+            >
+              {banned ? '⛔' : '🧾'} {tdoc('title')}: {byKind.length}
+            </button>
+          )}
         </div>
-        <p className="text-xs text-ink-500">{t('tareHint')}</p>
-        {tared && (
-          <div className="space-y-1" data-testid="invoice-tare-result">
-            <p className="text-good">✅ {t('tareDone', { n: tared.done })}</p>
-            {tared.typed.length > 0 && (
-              <p className="text-ink-700">
-                {t('tareTyped')}: № {tared.typed.map(numberOf).join(', ')}{' '}
-                <button type="button" className="underline" data-testid="invoice-tare-typed" onClick={() => applyTare(tared.typed)}>
-                  {t('tareTypedToo')}
-                </button>
-              </p>
+
+        {panel === 'customs' && (
+          <div className="space-y-1 border-t border-line pt-2" data-testid="invoice-customs">
+            {customs.totalUsd !== null ? (
+              <p className="text-ink-500">{t('withFee', { fee: trim(customs.feeUsd ?? 0, 2) })}</p>
+            ) : customs.gaps.length > 0 ? (
+              <div className="text-warn" data-testid="invoice-customs-gaps">
+                {t('customsGaps', { n: customs.gaps.length })}: № {numbers(customs.gaps)}
+                {customs.readyUsd > 0 && (
+                  <span className="block text-ink-500">
+                    {t('customsReady', { n: customsRows.length - customs.gaps.length, sum: trim(customs.readyUsd, 2) })}
+                  </span>
+                )}
+              </div>
+            ) : (
+              <p className="text-warn">{t('customsNoRate')}</p>
             )}
-            {tared.noPlaces.length > 0 && <p className="text-warn">⚠ {t('tareNoPlaces')}: № {tared.noPlaces.map(numberOf).join(', ')}</p>}
-            {tared.tooLight.length > 0 && (
-              <p className="font-semibold text-bad">⚠ {t('tareTooLight')}: № {tared.tooLight.map(numberOf).join(', ')}</p>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" className="h-5 w-5" checked={certificate} onChange={(e) => setCertificate(e.target.checked)} />
+              {t('certificate')}
+            </label>
+            <p className="text-xs text-ink-500">{t('customsNote')}</p>
+          </div>
+        )}
+
+        {panel === 'tare' && (
+          <div className="space-y-2 border-t border-line pt-2" data-testid="invoice-tare">
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="w-40 text-xs text-ink-500">
+                {t('tareLabel')}
+                <input
+                  className="input text-base"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  value={perPlace}
+                  data-testid="invoice-tare-kg"
+                  onChange={(e) => setPerPlace(e.target.value)}
+                />
+              </label>
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={kgPerPlace === null || !(kgPerPlace > 0)}
+                data-testid="invoice-tare-apply"
+                onClick={() => applyTare(null)}
+              >
+                {t('tareApply')}
+              </button>
+            </div>
+            <p className="text-xs text-ink-500">{t('tareHint')}</p>
+            {tared && (
+              <div className="space-y-1" data-testid="invoice-tare-result">
+                <p className="text-good">✅ {t('tareDone', { n: tared.done })}</p>
+                {tared.typed.length > 0 && (
+                  <div className="text-ink-700">
+                    {t('tareTyped')}: № {numbers(tared.typed)}{' '}
+                    <button type="button" className="underline" data-testid="invoice-tare-typed" onClick={() => applyTare(tared.typed)}>
+                      {t('tareTypedToo')}
+                    </button>
+                  </div>
+                )}
+                {tared.noPlaces.length > 0 && (
+                  <div className="text-warn">
+                    ⚠ {t('tareNoPlaces')}: № {numbers(tared.noPlaces)}
+                  </div>
+                )}
+                {tared.tooLight.length > 0 && (
+                  <div className="font-semibold text-bad">
+                    ⚠ {t('tareTooLight')}: № {numbers(tared.tooLight)}
+                  </div>
+                )}
+              </div>
             )}
           </div>
         )}
-      </div>
 
-      {byKind.length > 0 && (
-        <div className="card space-y-1 p-3 text-sm" data-testid="invoice-docs">
-          <p className="font-semibold">🧾 {tdoc('title')}</p>
-          <ul className="space-y-1 [overflow-wrap:anywhere]">
+        {panel === 'docs' && byKind.length > 0 && (
+          <ul className="space-y-1 border-t border-line pt-2 [overflow-wrap:anywhere]" data-testid="invoice-docs">
             {byKind.map((k) => (
               <li key={k.kind} data-testid="invoice-doc-kind" data-kind={k.kind} className={isBanKind(k.kind) ? 'font-semibold text-bad' : ''}>
                 {dirOf(k.kind) === 'cn_export' ? '🇨🇳' : '🇺🇿'} {docIcon(k.kind, k.level)} {tdoc(`kinds.${k.kind}`)}
                 {k.level === 'maybe' ? ` (${tdoc(isBanKind(k.kind) ? 'maybeBan' : 'maybe')})` : ''}: №{' '}
-                {k.codes.flatMap((c) => c.names).map(numberOf).sort((a, b) => a - b).join(', ')}
+                {numbers(k.codes.flatMap((c) => c.names).sort((a, b) => numberOf(a) - numberOf(b)))}
               </li>
             ))}
           </ul>
-        </div>
-      )}
+        )}
+      </div>
 
-      <ul className="space-y-2">
-        {lines.map((line, i) => (
-          <Row
-            key={line.key}
-            no={i + 1}
-            batchId={batchId}
-            merge={merge}
-            certificate={certificate}
-            docDirs={docDirs}
-            folded={folded.rows.get(line.key) ?? null}
-            host={hostView(line.key)}
-            numberOf={numberOf}
-            hosts={hosts}
-            line={line}
-            edit={edits[line.key] ?? NO_EDIT}
-            today={today}
-            customs={customs.rows.get(line.key) ?? null}
-            law={laws[(edits[line.key]?.code ?? line.code).replace(/\D/g, '')] ?? null}
-            docs={docs[(edits[line.key]?.code ?? line.code).replace(/\D/g, '')] ?? null}
-            refused={refusal?.key === line.key ? refusal.error : null}
-            baseOpen={openBase === line.key}
-            onChange={change}
-            onBase={toggleBase}
+      {/* Which rows still need a hand: the way through a long invoice. */}
+      <div className="sticky top-14 z-10 -mx-1 space-y-1.5 bg-surface px-1 pt-1.5" data-testid="invoice-find">
+        <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center">
+          <div className="no-scrollbar flex min-w-0 gap-1.5 overflow-x-auto">
+            {FILTERS.map((key) => {
+              const count = views.filter((v) => v.is[key]).length;
+              if (key !== 'all' && count === 0 && filter !== key) return null;
+              const on = filter === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={on}
+                  data-testid={`invoice-filter-${key}`}
+                  className={`min-h-9 shrink-0 whitespace-nowrap rounded-lg border px-2.5 text-sm ${
+                    on ? 'border-ink-900 bg-ink-900 font-semibold text-surface' : 'border-line-strong bg-surface-raised'
+                  } ${!on && key === 'attention' ? 'text-bad' : ''}`}
+                  onClick={() => setFilter(key)}
+                >
+                  {t(`filters.${key}`)} {count}
+                </button>
+              );
+            })}
+          </div>
+          <input
+            type="search"
+            className="input-sm min-w-0 text-base sm:flex-1"
+            placeholder={t('findRow')}
+            aria-label={t('findRow')}
+            value={search}
+            data-testid="invoice-find-text"
+            onChange={(e) => setSearch(e.target.value)}
           />
-        ))}
+        </div>
+        <div className={`hidden border-b border-line-strong px-2 pb-1 text-xs font-semibold text-ink-500 ${COLUMNS}`} aria-hidden>
+          <span>№</span>
+          <span>{t('name')}</span>
+          <span>TNVED</span>
+          <span>{t('quantity')}</span>
+          <span>{t('unit')}</span>
+          <span>{t('places')}</span>
+          <span className="first-letter:uppercase">{t('netto')}</span>
+          <span>{t('brutto')}</span>
+          <span>{t('price', { unit: '1' })}</span>
+          <span className="col-span-2">{t('refCol')}</span>
+        </div>
+      </div>
+
+      {drawn.length === 0 && <p className="card p-4 text-sm text-ink-500">{t('noRows')}</p>}
+      <ul className="space-y-2 [overflow-anchor:none] xl:space-y-1" onKeyDown={walk}>
+        {drawn.map(({ line, no }, i) => {
+          const isOpen = open?.key === line.key;
+          return (
+            <Row
+              key={line.key}
+              no={no}
+              nextKey={isOpen ? (drawn[i + 1]?.line.key ?? null) : null}
+              batchId={batchId}
+              merge={merge}
+              certificate={certificate}
+              docDirs={docDirs}
+              folded={folded.rows.get(line.key) ?? null}
+              host={hostView(line.key)}
+              numberOf={numberOf}
+              hosts={isOpen ? hosts : NO_HOSTS}
+              line={line}
+              edit={edits[line.key] ?? NO_EDIT}
+              today={today}
+              customs={customs.rows.get(line.key) ?? null}
+              law={laws[(edits[line.key]?.code ?? line.code).replace(/\D/g, '')] ?? null}
+              docs={docs[(edits[line.key]?.code ?? line.code).replace(/\D/g, '')] ?? null}
+              refused={refusal?.key === line.key ? refusal.error : null}
+              open={isOpen}
+              tool={isOpen ? open.tool : null}
+              onChange={change}
+              onShow={show}
+              onClose={close}
+              onGoTo={goTo}
+            />
+          );
+        })}
       </ul>
 
       <div className="sticky bottom-20 z-10 space-y-2 rounded-xl border border-line bg-surface-raised p-3 shadow-lg md:bottom-4">
         {refusal && (
           <p className="text-sm font-semibold text-bad" role="alert" data-testid="invoice-refusal">
-            ⚠ {refusal.key ? `№ ${lines.findIndex((l) => l.key === refusal.key) + 1}: ` : ''}
+            ⚠ {refusal.key ? `№ ${numberOf(refusal.key)}: ` : ''}
             {t(`errors.${refusal.error}` as 'errors.failed')}{' '}
             {refusal.error === 'stale' && (
               <button type="button" className="underline" onClick={() => window.location.reload()}>
@@ -500,8 +697,13 @@ export function InvoiceEditor({
   );
 }
 
+const NO_HOSTS: Host[] = [];
+/** A figure's box: a thumb's size on a phone, a table cell on a wide screen. */
+const BOX = 'input px-2 text-base xl:h-9 xl:min-h-0 xl:rounded-lg xl:px-1.5 xl:text-sm';
+
 const Row = memo(function Row({
   no,
+  nextKey,
   batchId,
   merge,
   certificate,
@@ -517,11 +719,16 @@ const Row = memo(function Row({
   law,
   docs,
   refused,
-  baseOpen,
+  open,
+  tool,
   onChange,
-  onBase,
+  onShow,
+  onClose,
+  onGoTo,
 }: {
   no: number;
+  /** The row below as the list is drawn now. */
+  nextKey: string | null;
   batchId: string;
   merge: string | null;
   certificate: boolean;
@@ -529,10 +736,10 @@ const Row = memo(function Row({
   /** This row as it prints, with what was put inside it. */
   folded: FoldedRow<FoldLine> | null;
   /** The row it travels inside. */
-  host: { no: number; name: string; merged: boolean } | null;
+  host: { key: string; no: number; name: string; merged: boolean } | null;
   numberOf: (key: string) => number;
-  /** The rows a good can be put inside. */
-  hosts: { key: string; no: number; name: string }[];
+  /** The rows a good can be put inside; handed to the open row only. */
+  hosts: Host[];
   line: EditorLine;
   edit: Edit;
   today: string;
@@ -540,14 +747,18 @@ const Row = memo(function Row({
   law: InvoiceLaw | null;
   docs: CodeDocs | null;
   refused: string | null;
-  baseOpen: boolean;
+  open: boolean;
+  tool: Tool | null;
   onChange: (key: string, patch: Edit) => void;
-  onBase: (key: string) => void;
+  onShow: (key: string, tool: Tool | null, at?: string) => void;
+  onClose: () => void;
+  onGoTo: (key: string) => void;
 }) {
   const t = useTranslations('furaInvoys');
   const f = fieldsOf(line, edit);
   const set = (patch: Edit) => onChange(line.key, patch);
-  const [aiOpen, setAiOpen] = useState(false);
+  const toggle = () => (open ? onClose() : onShow(line.key, null));
+  const pickTool = (next: Tool) => onShow(line.key, open && tool === next ? null : next);
   const amount = n(f.price) * n(f.quantity);
   const sys = line.system;
   const off =
@@ -566,14 +777,118 @@ const Row = memo(function Row({
     );
   }
 
+  const guests = folded?.guests ?? [];
+  const mayFold = !line.gone && !host && guests.length === 0;
+  const refIcon = f.ref ? (refStanding(f.ref.declaredAt, today).ok ? '🟢' : '🔴') : null;
+  const askedDocs = (docs?.needs ?? []).filter((need) => isAsked(need.level));
+  const docMark = askedDocs.some((need) => isBanKind(need.kind)) ? '⛔' : askedDocs.length > 0 ? '📄' : null;
+  const payment = customs?.ok ? `≈ $${trim(customs.figures.customsUsd, 2)}` : null;
+  const self: Host = {
+    key: line.key,
+    no,
+    name: f.name,
+    marks: line.marks,
+    scope: line.scope,
+    code: f.code.replace(/\D/g, ''),
+    m3: line.m3,
+    netto: n(f.netto),
+    brutto: n(f.brutto),
+    places: f.places === 'part' || f.places.trim() === '' ? null : n(f.places),
+  };
+
   return (
     <li
       id={`row-${line.key}`}
       data-testid="invoice-row"
-      className={`card space-y-2 p-3 ${refused ? 'border-bad' : ''} ${line.gone ? 'opacity-70' : ''}`}
+      data-open={open}
+      className={`card p-3 xl:rounded-lg xl:px-2 xl:py-1.5 ${refused ? 'border-bad' : open ? 'border-ink-500' : ''} ${line.gone ? 'opacity-70' : ''} ${
+        host ? 'bg-surface-sunken' : ''
+      }`}
     >
+      <div className={`grid grid-cols-[2.5rem_minmax(0,1fr)_2.25rem] items-start gap-2 ${COLUMNS}`}>
+        {line.photoId ? (
+          <LightboxImg attachmentId={line.photoId} alt={line.name} testId="invoice-photo" className="h-10 w-10 rounded-lg object-cover" />
+        ) : (
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-surface-sunken text-ink-400">📦</span>
+        )}
+        <button type="button" className="min-w-0 text-left" aria-expanded={open} data-testid="invoice-open" onClick={toggle}>
+          <span className="block truncate text-xs text-ink-500">
+            <b className="text-ink-900">{no}</b> ·{' '}
+            {line.marks.map((m, i) => (
+              <span key={i} className={m.red ? 'font-bold text-bad' : ''}>
+                {i > 0 ? ', ' : ''}
+                {m.text}
+              </span>
+            ))}
+          </span>
+          <span title={f.name} className="line-clamp-2 text-sm font-semibold leading-tight text-ink-900 [overflow-wrap:anywhere]">{f.name}</span>
+          <span className="mt-0.5 block text-xs text-ink-700 [overflow-wrap:anywhere] xl:hidden" data-testid="invoice-row-short">
+            <span className={`font-mono ${self.code ? '' : 'font-semibold text-warn'}`}>{f.code || t('filters.noCode')}</span> · {f.quantity} {f.unit} ·{' '}
+            {f.netto}/{f.brutto} kg
+            {payment ? ` · ${payment}` : ''} {refIcon ?? ''} {docMark ?? ''}
+          </span>
+          {host && <span className="block text-xs font-semibold text-ink-700">📎 {t('fold.insideShort', { no: host.no })}</span>}
+          {guests.length > 0 && (
+            <span className="block text-xs font-semibold text-ink-700">
+              📎 + № {guests.map((g) => numberOf(g.line.key)).join(', ')} · {t('fold.total', { kg: trim(folded!.brutto ?? 0, 3) })}
+            </span>
+          )}
+        </button>
+        <button type="button" className="min-h-9 text-ink-500 xl:hidden" aria-label={t(open ? 'closeRow' : 'openRow')} onClick={toggle}>
+          {open ? '▲' : '▼'}
+        </button>
+        <div className={`col-span-full grid-cols-2 gap-2 sm:grid-cols-4 xl:contents ${open ? 'grid' : 'hidden'}`}>
+          <Cell label="TNVED" testId="invoice-code" value={f.code} onChange={(code) => set({ code })} />
+          <Cell label={t('quantity')} testId="invoice-quantity" value={f.quantity} onChange={(quantity) => set({ quantity })} />
+          <label className="min-w-0 text-xs text-ink-500">
+            <span className="xl:sr-only">{t('unit')}</span>
+            <select className={BOX} value={f.unit} data-testid="invoice-unit" onChange={(e) => set({ unit: e.target.value })}>
+              {units.map((u) => (
+                <option key={u} value={u}>
+                  {u}
+                </option>
+              ))}
+            </select>
+          </label>
+          {f.places === 'part' ? (
+            <p className="min-w-0 text-xs text-ink-500">
+              <span className="xl:sr-only">{t('places')}</span>
+              <button type="button" className="block text-left underline" title={t('partOfPlace')} onClick={() => set({ places: '' })}>
+                <span className="xl:hidden">{t('partOfPlace')} </span>✎
+              </button>
+            </p>
+          ) : (
+            <Cell label={t('places')} testId="invoice-places" value={f.places} onChange={(places) => set({ places })} />
+          )}
+          <Cell
+            label={`${t('netto')}, kg`}
+            testId="invoice-netto"
+            value={f.netto}
+            // A row priced by the kilo states one weight twice.
+            onChange={(netto) => set({ netto, tared: false, ...(f.unit === 'кг' && f.quantity === f.netto ? { quantity: netto } : {}) })}
+          />
+          <Cell label={`${t('brutto')}, kg`} testId="invoice-brutto" value={f.brutto} onChange={(brutto) => set({ brutto })} />
+          <Cell label={t('price', { unit: f.unit })} testId="invoice-price" value={f.price} onChange={(price) => set({ price })} />
+        </div>
+        <button
+          type="button"
+          className="hidden min-h-9 min-w-0 rounded-lg px-1 text-left text-xs hover:bg-surface-sunken xl:block"
+          data-testid="invoice-row-ref"
+          onClick={() => pickTool('base')}
+        >
+          <span className="block truncate">
+            {refIcon ?? <span className="font-semibold text-brand-700 underline">📥 {t('base')}</span>} {docMark ?? ''}
+          </span>
+          {payment && <b className="block truncate">{payment}</b>}
+        </button>
+        <button type="button" className="hidden min-h-9 text-ink-500 xl:block" aria-label={t(open ? 'closeRow' : 'openRow')} onClick={toggle}>
+          {open ? '▲' : '▼'}
+        </button>
+      </div>
+
+      {/* What needs an answer is said on a closed row too. */}
       {line.gone && (
-        <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-bad" data-testid="invoice-row-gone">
+        <p className="mt-1 flex flex-wrap items-center gap-2 text-sm font-semibold text-bad" data-testid="invoice-row-gone">
           🚫 {t('gone')}
           <button type="button" className="btn-secondary btn-sm" onClick={() => set({ drop: true })}>
             {t('drop')}
@@ -581,249 +896,193 @@ const Row = memo(function Row({
         </p>
       )}
       {line.fresh && (
-        <p className="text-sm font-semibold text-warn" data-testid="invoice-row-new">
+        <p className="mt-1 text-sm font-semibold text-warn" data-testid="invoice-row-new">
           🆕 {t('fresh')}
         </p>
       )}
       {line.changed && !f.stamp && (
-        <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-warn" data-testid="invoice-row-changed">
+        <p className="mt-1 flex flex-wrap items-center gap-2 text-sm font-semibold text-warn" data-testid="invoice-row-changed">
           ⚠ {t('cargoChanged')}
           <button type="button" className="btn-secondary btn-sm" onClick={() => set({ stamp: true })}>
             ✓ {t('seen')}
           </button>
         </p>
       )}
-      <div className="flex gap-3">
-        {line.photoId ? (
-          <LightboxImg attachmentId={line.photoId} alt={line.name} testId="invoice-photo" className="h-16 w-16 rounded-lg object-cover" />
-        ) : (
-          <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-surface-sunken text-ink-400">📦</span>
-        )}
-        <div className="min-w-0 flex-1">
-          <p className="break-words text-xs text-ink-500">
-            № {no} ·{' '}
-            {line.marks.map((m, i) => (
-              <span key={i} className={m.red ? 'font-bold text-bad' : ''}>
-                {i > 0 ? ', ' : ''}
-                {m.text}
-              </span>
-            ))}
-          </p>
-          <textarea
-            className="input h-16 py-2 text-base"
-            aria-label={t('name')}
-            data-testid="invoice-name"
-            value={f.name}
-            onChange={(e) => set({ name: e.target.value })}
-          />
-        </div>
-      </div>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-9">
-        <Cell label="TNVED" className="xl:col-span-2" testId="invoice-code" value={f.code} onChange={(code) => set({ code })} />
-        <Cell label={t('quantity')} testId="invoice-quantity" value={f.quantity} onChange={(quantity) => set({ quantity })} />
-        <label className="min-w-0 text-xs text-ink-500">
-          {t('unit')}
-          <select className="input px-2 text-base" value={f.unit} data-testid="invoice-unit" onChange={(e) => set({ unit: e.target.value })}>
-            {units.map((u) => (
-              <option key={u} value={u}>
-                {u}
-              </option>
-            ))}
-          </select>
-        </label>
-        {f.places === 'part' ? (
-          <p className="text-xs text-ink-500">
-            {t('places')}
-            <button type="button" className="mt-1 block text-left text-sm underline" onClick={() => set({ places: '' })}>
-              {t('partOfPlace')} ✎
-            </button>
-          </p>
-        ) : (
-          <Cell label={t('places')} testId="invoice-places" value={f.places} onChange={(places) => set({ places })} />
-        )}
-        <Cell
-          label={`${t('netto')}, kg`}
-          testId="invoice-netto"
-          value={f.netto}
-          // A row priced by the kilo states one weight twice.
-          onChange={(netto) => set({ netto, tared: false, ...(f.unit === 'кг' && f.quantity === f.netto ? { quantity: netto } : {}) })}
-        />
-        <Cell label={`${t('brutto')}, kg`} testId="invoice-brutto" value={f.brutto} onChange={(brutto) => set({ brutto })} />
-        <Cell label={t('price', { unit: f.unit })} testId="invoice-price" value={f.price} onChange={(price) => set({ price })} />
-        <p className="text-xs text-ink-500">
-          {t('amount')}
-          <span className="mt-1 block text-base font-semibold text-ink-900">{amount > 0 ? `$${trim(amount, 2)}` : '—'}</span>
-        </p>
-      </div>
-      {sys && off && (
-        <p className="flex flex-wrap items-center gap-2 text-xs text-ink-500" data-testid="invoice-system">
-          {t('inSystem')}: {sys.quantity} {sys.unit}
-          {sys.unit !== 'кг' && ` · ${sys.kg} kg`}
-          <button
-            type="button"
-            className="underline"
-            onClick={() =>
-              set({
-                unit: sys.unit,
-                quantity: String(sys.quantity),
-                places: sys.places === null ? '' : String(sys.places),
-                netto: String(sys.kg),
-                brutto: String(sys.kg),
-              })
-            }
-          >
-            ↩ {t('toSystem')}
-          </button>
-        </p>
-      )}
-      {line.estimate && <p className="text-xs text-warn">≈ {line.estimate}</p>}
-      {refused && <p className="text-sm font-semibold text-bad">⚠ {t(`errors.${refused}` as 'errors.failed')}</p>}
+      {refused && <p className="mt-1 text-sm font-semibold text-bad">⚠ {t(`errors.${refused}` as 'errors.failed')}</p>}
 
-      <div className="flex flex-wrap items-center gap-2 border-t border-line pt-2">
-        <button
-          type="button"
-          className="btn-secondary btn-sm"
-          aria-expanded={baseOpen}
-          data-testid="invoice-base"
-          onClick={() => onBase(line.key)}
-        >
-          📥 {t('base')}
-        </button>
-        <button
-          type="button"
-          className="btn-secondary btn-sm"
-          aria-expanded={aiOpen}
-          data-testid="invoice-ai"
-          onClick={() => setAiOpen((prev) => !prev)}
-        >
-          🤖 {t('ai.open')}
-        </button>
-        {f.ref ? (
-          <RefLine value={f.ref} today={today} onClear={() => set({ ref: null, refId: null })} />
-        ) : (
-          <span className="text-sm text-ink-500">{t('noRef')}</span>
-        )}
-      </div>
-      {folded && folded.guests.length > 0 && (
-        <div className="space-y-1 rounded-lg bg-surface-sunken p-2 text-sm" data-testid="invoice-guests">
-          <p>
-            📎 {t('fold.has')}:{' '}
-            <b>
-              {t('netto')} {trim(folded.netto, 3)} · {t('brutto').toLowerCase()} {trim(folded.brutto ?? 0, 3)} kg
-              {typeof folded.places === 'number' ? ` · ${t('places').toLowerCase()} ${folded.places}` : ''}
-            </b>
-          </p>
-          <ul className="space-y-1">
-            {folded.guests.map((g) => (
-              <li key={g.line.key} className="break-words text-xs">
-                № {numberOf(g.line.key)} <b className="text-bad">{g.line.marks.map((m) => m.text).join(', ')}</b> {g.line.name}: {trim(g.line.netto, 3)} /{' '}
-                {trim(g.line.brutto, 3)} kg
-                {typeof g.line.places === 'number' ? ` · ${t('places').toLowerCase()} ${g.line.places}` : ''} · {t(g.merged ? 'fold.mergedShort' : 'fold.ownRowShort')}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {!line.gone && (host || (folded && folded.guests.length === 0 && hosts.length > 1)) && (
-        <div className="flex flex-wrap items-center gap-2 text-sm" data-testid="invoice-fold">
-          {host ? (
-            <>
+      {open && (
+        <div className="mt-2 space-y-2 border-t border-line pt-2" data-testid="invoice-row-detail">
+          <label className="block text-xs text-ink-500">
+            {t('name')}
+            <textarea className="input h-16 py-2 text-base" data-testid="invoice-name" value={f.name} onChange={(e) => set({ name: e.target.value })} />
+          </label>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+            <span>
+              <b>{line.m3 === null ? '—' : trim(line.m3, 3)}</b> {t('m3')}
+            </span>
+            {amount > 0 && (
+              <span>
+                {t('amount')}: <b>${trim(amount, 2)}</b>
+              </span>
+            )}
+            {f.ref ? (
+              <RefLine value={f.ref} today={today} onClear={() => set({ ref: null, refId: null })} />
+            ) : (
+              <span className="text-ink-500">{t('noRef')}</span>
+            )}
+          </div>
+          {customs && (
+            <p className="text-sm" data-testid="invoice-row-customs">
+              🛃{' '}
+              {customs.ok ? (
+                <>
+                  <b>≈ ${trim(customs.figures.customsUsd, 2)}</b>{' '}
+                  <span className="text-xs text-ink-500">
+                    {t('customsParts', {
+                      value: trim(customs.figures.valueUsd, 2),
+                      duty: trim(customs.figures.dutyUsd + customs.figures.addDutyUsd, 2),
+                      vat: trim(customs.figures.vatUsd, 2),
+                    })}
+                  </span>
+                </>
+              ) : (
+                <span className="text-ink-500">{t(`gaps.${customs.gap}` as 'gaps.no_ref', { unit: customs.need ?? '' })}</span>
+              )}
+              {law?.lgota && <span className="block text-xs text-ink-500">{t('lgota')}</span>}
+              {law?.excise && <span className="block text-xs text-warn">{t('excise')}</span>}
+            </p>
+          )}
+          <DocNeeds docs={docs} testId="invoice-row-docs" />
+          {sys && off && (
+            <p className="flex flex-wrap items-center gap-2 text-xs text-ink-500" data-testid="invoice-system">
+              {t('inSystem')}: {sys.quantity} {sys.unit}
+              {sys.unit !== 'кг' && ` · ${sys.kg} kg`}
+              <button
+                type="button"
+                className="underline"
+                onClick={() =>
+                  set({
+                    unit: sys.unit,
+                    quantity: String(sys.quantity),
+                    places: sys.places === null ? '' : String(sys.places),
+                    netto: String(sys.kg),
+                    brutto: String(sys.kg),
+                  })
+                }
+              >
+                ↩ {t('toSystem')}
+              </button>
+            </p>
+          )}
+          {line.estimate && <p className="text-xs text-warn">≈ {line.estimate}</p>}
+          {host && (
+            <div className="flex flex-wrap items-center gap-2 text-sm" data-testid="invoice-fold">
               <span className="min-w-0 break-words">
-                📎 {t('fold.inside', { no: host.no, name: host.name })}. {t(host.merged ? 'fold.merged' : 'fold.ownRow')}
+                📎{' '}
+                <button type="button" className="text-left underline" onClick={() => onGoTo(host.key)}>
+                  {t('fold.inside', { no: host.no, name: host.name })}
+                </button>
+                . {t(host.merged ? 'fold.merged' : 'fold.ownRow')}
               </span>
               <button type="button" className="btn-secondary btn-sm" data-testid="invoice-unfold" onClick={() => set({ into: null })}>
                 ↩ {t('fold.undo')}
               </button>
-            </>
-          ) : (
-            <select
-              className="input text-base sm:max-w-sm"
-              aria-label={t('fold.put')}
-              data-testid="invoice-fold-pick"
-              value=""
-              onChange={(e) => e.target.value && set({ into: e.target.value })}
-            >
-              <option value="">📎 {t('fold.put')}…</option>
-              {hosts
-                .filter((h) => h.key !== line.key)
-                .map((h) => (
-                  <option key={h.key} value={h.key}>
-                    № {h.no} · {h.name.slice(0, 60)}
-                  </option>
+            </div>
+          )}
+          {folded && guests.length > 0 && (
+            <div className="space-y-1 rounded-lg bg-surface-sunken p-2 text-sm" data-testid="invoice-guests">
+              <p>
+                📎 {t('fold.has')}:{' '}
+                <b>
+                  {t('netto')} {trim(folded.netto, 3)} · {t('brutto').toLowerCase()} {trim(folded.brutto ?? 0, 3)} kg
+                  {typeof folded.places === 'number' ? ` · ${t('places').toLowerCase()} ${folded.places}` : ''}
+                </b>
+              </p>
+              <ul className="space-y-1">
+                {guests.map((g) => (
+                  <li key={g.line.key} className="break-words text-xs">
+                    <button type="button" className="underline" onClick={() => onGoTo(g.line.key)}>
+                      № {numberOf(g.line.key)}
+                    </button>{' '}
+                    <b className="text-bad">{g.line.marks.map((m) => m.text).join(', ')}</b> {g.line.name}: {trim(g.line.netto, 3)} / {trim(g.line.brutto, 3)} kg
+                    {typeof g.line.places === 'number' ? ` · ${t('places').toLowerCase()} ${g.line.places}` : ''} ·{' '}
+                    {t(g.merged ? 'fold.mergedShort' : 'fold.ownRowShort')}
+                  </li>
                 ))}
-            </select>
+              </ul>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className="btn-secondary btn-sm" aria-expanded={tool === 'base'} data-testid="invoice-base" onClick={() => pickTool('base')}>
+              📥 {t('base')}
+            </button>
+            <button type="button" className="btn-secondary btn-sm" aria-expanded={tool === 'ai'} data-testid="invoice-ai" onClick={() => pickTool('ai')}>
+              🤖 {t('ai.open')}
+            </button>
+            {mayFold && hosts.some((h) => h.key !== line.key && h.scope === line.scope) && (
+              <button type="button" className="btn-secondary btn-sm" aria-expanded={tool === 'fold'} data-testid="invoice-fold-open" onClick={() => pickTool('fold')}>
+                📎 {t('fold.put')}
+              </button>
+            )}
+            {nextKey && (
+              <button
+                type="button"
+                className="btn-secondary btn-sm sm:ml-auto"
+                data-testid="invoice-next"
+                // The next good stands where this one stood.
+                onClick={() => onShow(nextKey, tool === 'base' ? 'base' : null, line.key)}
+              >
+                {t('next')} ↓
+              </button>
+            )}
+          </div>
+          {tool === 'fold' && mayFold && (
+            <FoldPicker self={self} hosts={hosts} onPick={(into) => { set({ into }); onShow(line.key, null); }} />
+          )}
+          {tool === 'ai' && (
+            <CodeOptionsPanel
+              batchId={batchId}
+              merge={merge}
+              lineKey={line.key}
+              fields={f}
+              quantity={n(f.quantity)}
+              netto={n(f.netto)}
+              current={customs}
+              certificate={certificate}
+              docDirs={docDirs}
+              onPick={(code) => {
+                // A reference belongs to its code: another code's declaration says nothing about this one.
+                set({ code, ref: null, refId: null });
+                onShow(line.key, null);
+              }}
+            />
+          )}
+          {tool === 'base' && (
+            <BasePicker
+              batchId={batchId}
+              fields={f}
+              onPick={(row) => {
+                set({
+                  refId: row.id,
+                  ref: { declaration: row.declaration, item: row.item, declaredAt: row.declaredAt, name: row.name, unit: row.unit, priceUsd: row.priceUsd },
+                });
+                onShow(line.key, null);
+              }}
+            />
           )}
         </div>
-      )}
-      {customs && (
-        <p className="text-sm" data-testid="invoice-row-customs">
-          🛃{' '}
-          {customs.ok ? (
-            <>
-              <b>≈ ${trim(customs.figures.customsUsd, 2)}</b>{' '}
-              <span className="text-xs text-ink-500">
-                {t('customsParts', {
-                  value: trim(customs.figures.valueUsd, 2),
-                  duty: trim(customs.figures.dutyUsd + customs.figures.addDutyUsd, 2),
-                  vat: trim(customs.figures.vatUsd, 2),
-                })}
-              </span>
-            </>
-          ) : (
-            <span className="text-ink-500">{t(`gaps.${customs.gap}` as 'gaps.no_ref', { unit: customs.need ?? '' })}</span>
-          )}
-          {law?.lgota && <span className="block text-xs text-ink-500">{t('lgota')}</span>}
-          {law?.excise && <span className="block text-xs text-warn">{t('excise')}</span>}
-        </p>
-      )}
-      <DocNeeds docs={docs} testId="invoice-row-docs" />
-      {aiOpen && (
-        <CodeOptionsPanel
-          batchId={batchId}
-          merge={merge}
-          lineKey={line.key}
-          fields={f}
-          quantity={n(f.quantity)}
-          netto={n(f.netto)}
-          current={customs}
-          certificate={certificate}
-          docDirs={docDirs}
-          onPick={(code) => {
-            // A reference belongs to its code: another code's declaration says nothing about this one.
-            set({ code, ref: null, refId: null });
-            setAiOpen(false);
-          }}
-        />
-      )}
-      {baseOpen && (
-        <BasePicker
-          batchId={batchId}
-          fields={f}
-          onPick={(row) => {
-            set({
-              refId: row.id,
-              ref: { declaration: row.declaration, item: row.item, declaredAt: row.declaredAt, name: row.name, unit: row.unit, priceUsd: row.priceUsd },
-            });
-            onBase(line.key);
-          }}
-        />
       )}
     </li>
   );
 });
 
-function Cell({ label, testId, value, onChange, className = '' }: { className?: string; label: string; testId: string; value: string; onChange: (v: string) => void }) {
+/** On a wide screen the heading names the column; on a phone each box carries its own name. */
+function Cell({ label, testId, value, onChange }: { label: string; testId: string; value: string; onChange: (v: string) => void }) {
   return (
-    <label className={`min-w-0 text-xs text-ink-500 ${className}`}>
-      <span className="block truncate first-letter:uppercase">{label}</span>
-      <input
-        className="input px-2 text-base"
-        inputMode="decimal"
-        autoComplete="off"
-        value={value}
-        data-testid={testId}
-        onChange={(e) => onChange(e.target.value)}
-      />
+    <label className="min-w-0 text-xs text-ink-500">
+      <span className="block truncate first-letter:uppercase xl:sr-only">{label}</span>
+      <input className={BOX} inputMode="decimal" autoComplete="off" value={value} data-testid={testId} data-column={testId} onChange={(e) => onChange(e.target.value)} />
     </label>
   );
 }

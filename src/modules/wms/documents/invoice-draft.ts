@@ -80,6 +80,8 @@ export interface DraftLine extends DraftFigures {
   into: string | null;
   /** The customs scopes of its cargo: rows of two scopes are never one. */
   scope: string;
+  /** The cargo's cubic metres as the truck reads them now; null = not known. */
+  m3: number | null;
 }
 
 /** The units a customs invoice row may state; a row keeps whatever it already says. */
@@ -117,6 +119,11 @@ export function draftLines(
 
   const scopeOf = (live: readonly number[]) => [...new Set(live.map((i) => source[i]!.scope))].sort().join('\u0000');
 
+  const m3Of = (live: readonly number[]) => {
+    const known = live.flatMap((i) => (source[i]!.m3 == null ? [] : [source[i]!.m3!]));
+    return known.length ? Math.round(known.reduce((a, b) => a + b, 0) * 1000) / 1000 : null;
+  };
+
   const lines: DraftLine[] = [];
   const claimed = new Set<number>();
   for (const line of saved ?? []) {
@@ -139,6 +146,7 @@ export function draftLines(
       estimate: system ? positionEstimateNote(system) : line.estimate,
       taxRefund: live.length > 0 ? live.some((i) => source[i]!.taxRefund) : line.taxRefund,
       scope: scopeOf(live),
+      m3: m3Of(live),
     });
   }
 
@@ -172,6 +180,7 @@ export function draftLines(
       taxRefund: position.taxRefund,
       into: null,
       scope: scopeOf(live),
+      m3: m3Of(live),
     });
   }
 

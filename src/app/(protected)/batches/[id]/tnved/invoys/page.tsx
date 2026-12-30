@@ -85,6 +85,7 @@ export default async function InvoiceEditPage({
     taxRefund: line.taxRefund,
     estimate: line.estimate,
     photoId: photos.get(line.key) ?? null,
+    m3: line.m3,
   }));
 
   return (

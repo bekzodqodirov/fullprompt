@@ -1,4 +1,4 @@
-import { DOC, inItem } from './labels';
+import { DOC } from './labels';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import ExcelJS from 'exceljs';
 import { db } from '../../platform/db/client';
@@ -353,6 +353,7 @@ export async function invoiceSourceRows(batchId: string): Promise<InvoiceSource 
   const out: InvoiceSourceRow[] = [];
   for (const [lotId, agg] of lots) {
     const kg = Math.round(agg.kg * 10) / 10;
+    const m3 = (Number(agg.lot.totalVolumeM3) / agg.lot.boxCount) * agg.boxCount;
     const comp = papers.compositions.get(lotId);
     const { key: scope, choice } = scopeOf(agg.first);
     if (scope !== ownKey && !scopes.has(scope)) {
@@ -371,6 +372,7 @@ export async function invoiceSourceRows(batchId: string): Promise<InvoiceSource 
         segments: papers.segments(lotId),
         cartons: agg.boxCount,
         kg,
+        m3,
         places: placeParts.get(lotId) ?? { loose: agg.boxCount, pallets: 0, onPallets: 0 },
       });
       const estimate = view.estimate ? estimateNote(view, agg.boxCount, agg.lot.boxCount) : null;
@@ -384,6 +386,7 @@ export async function invoiceSourceRows(batchId: string): Promise<InvoiceSource 
           pieces: cells.unit === 'шт' ? cells.quantity : null,
           places: line.places,
           kgTenths: Math.round(cells.kg * 10),
+          m3: line.m3 || null,
           estimate,
           scope,
           taxRefund: agg.first.taxRefund,
@@ -402,6 +405,7 @@ export async function invoiceSourceRows(batchId: string): Promise<InvoiceSource 
       pieces: null,
       places: places.get(lotId) ?? agg.boxCount,
       kgTenths: Math.round(kg * 10),
+      m3: m3 || null,
       estimate: null,
       scope,
       taxRefund: agg.first.taxRefund,
@@ -421,14 +425,17 @@ interface PaperRow {
   quantity: number;
   places: number | 'part' | null;
   netto: number;
-  /** null: counted in its host's row (`invoice-fold.ts`). */
-  brutto: number | null;
+  brutto: number;
   price: number | null;
   marks: { text: string; red: boolean }[];
-  /** The printed number of the row it travels inside. */
-  hostNo: number | null;
-  /** What was folded into this row, one line per good. */
+  /** The goods folded into this row, one line each. */
   added: string;
+  /** One of them is another good than the row's own: the paper must show it. */
+  addedOther: boolean;
+  /** Their value, joined to the row's own amount. */
+  extraAmount: number;
+  /** Their references, under the row's own. */
+  guestRefs: InvoiceRef[];
   estimate: string | null;
   piecesNote: string | null;
   taxRefund: boolean;
@@ -450,8 +457,10 @@ const modelPaper = (model: InvoiceModel): PaperRow[] =>
     piecesNote: positionPiecesNote(p),
     taxRefund: p.taxRefund,
     ref: null,
-    hostNo: null,
     added: '',
+    addedOther: false,
+    extraAmount: 0,
+    guestRefs: [],
   }));
 
 const draftPaper = (lines: readonly DraftLine[]): PaperRow[] =>
@@ -462,9 +471,11 @@ const draftPaper = (lines: readonly DraftLine[]): PaperRow[] =>
     price: line.price,
     ref: line.ref,
     taxRefund: line.taxRefund,
-    estimate: line.estimate,
+    estimate: [line, ...guests.map((g) => g.line)].flatMap((l) => l.estimate ?? []).join('\n') || null,
     piecesNote: line.system ? positionPiecesNote(line.system) : null,
     added: guests.map((g) => guestNote(g.line, g.merged)).join('\n'),
+    addedOther: guests.some((g) => !g.merged),
+    guestRefs: guests.flatMap((g) => (g.merged || !g.line.ref ? [] : [g.line.ref])),
   }));
 
 /** The red of a sticker that may hold another good — bold too, so it survives a black-and-white print. */
@@ -492,19 +503,26 @@ export async function buildInvoiceXlsx(batchId: string, answer: InvoiceMergeAnsw
   const { batch } = source;
   const saved = await savedDraft(batchId);
   const paper = saved ? draftPaper(draftLines(source.rows, saved.lines)) : modelPaper(invoiceModel(source.rows, answer));
-  // The team's own columns of an edited invoice (docs/FURA-INVOYSI.md), the LAST four — what was folded in, the
-  // reference, its «С графа» date and the base's value per unit — hidden, and «Маркировка» with them (the owner, 2026-12-30).
-  const addedCol = saved ? (source.taxRefundOn ? TAX_REFUND_COL : 11) + 1 : null;
-  const refCol = addedCol === null ? null : addedCol + 1;
+  // The team's own columns of an edited invoice (docs/FURA-INVOYSI.md), hidden (the owner, 2026-12-30): «Маркировка», and
+  // the LAST three — the reference, its «С графа» date and the base's value per unit.
+  // What was folded in stands right after «Маркировка», and pushes the rest one column on. It is hidden only while every
+  // good in it is the row's own (`invoice-fold.ts`).
+  const added = paper.some((p) => p.added !== '');
+  const addedShown = paper.some((p) => p.addedOther);
+  const d = added ? 1 : 0;
+  const at = (col: number) => (col > 2 ? col + d : col);
+  const L = (col: number) => String.fromCharCode(64 + at(col));
+  const taxRefundCol = at(TAX_REFUND_COL);
+  const refCol = saved ? at(source.taxRefundOn ? TAX_REFUND_COL : 11) + 1 : null;
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet('invoice packinglist');
   sheet.columns = [
-    { width: 4 }, { width: 22 }, { width: 46 }, { width: 13 }, { width: 8 }, { width: 11 },
+    { width: 4 }, { width: 22 }, ...(added ? [{ width: 44 }] : []), { width: 46 }, { width: 13 }, { width: 8 }, { width: 11 },
     { width: 11 }, { width: 13 }, { width: 14 }, { width: 12 }, { width: 15 },
     // L: «Возврат НДС (退税) / Tax refund» (0153, §J5) — APPENDED after
     // «Сумма», so A-K, the `J*F` amount and the four SUMs are untouched.
     ...(source.taxRefundOn ? [{ width: 14 }] : []),
-    ...(refCol !== null ? [{ width: 60 }, { width: 34 }, { width: 13 }, { width: 16 }] : []),
+    ...(refCol !== null ? [{ width: 34 }, { width: 13 }, { width: 16 }] : []),
   ];
 
   const [sender, seller, consignee, transport, delivery, customsPost] = await Promise.all([
@@ -528,41 +546,50 @@ export async function buildInvoiceXlsx(batchId: string, answer: InvoiceMergeAnsw
   // The header's VALUES stand in column C since «Маркировка» took B — and B
   // is left empty beside the labels of column A, which is only 4 wide: with a
   // value beside it «Отправитель/Sender:» was cut to «Отпр»; with none the
-  // label spills over and reads whole.
-  sheet.mergeCells('C1:J1');
-  sheet.getCell('C1').value = 'I N V O I C E  &  PACKING LIST';
-  sheet.getCell('C1').font = { bold: true, size: 14 };
-  sheet.getCell('C1').alignment = { horizontal: 'center' };
+  // label spills over and reads whole. A hidden B leaves no room to spill, so
+  // an edited invoice's labels stand in its first visible wide column.
+  const labels = !saved ? 'A' : added && addedShown ? 'C' : L(3);
+  const values = !saved ? 'C' : String.fromCharCode(labels.charCodeAt(0) + 1);
+  const last = L(10);
+  const title = `${saved ? labels : 'C'}1`;
+  sheet.mergeCells(`${title}:${last}1`);
+  sheet.getCell(title).value = 'I N V O I C E  &  PACKING LIST';
+  sheet.getCell(title).font = { bold: true, size: 14 };
+  sheet.getCell(title).alignment = { horizontal: 'center' };
+  const label = (row: number, text: string) => {
+    sheet.getCell(`${labels}${row}`).value = text;
+  };
+  const block = (row: number, to: number, text: string) => {
+    sheet.mergeCells(`${values}${row}:${last}${to}`);
+    setWrapped(`${values}${row}`, text);
+  };
 
-  sheet.getCell('A3').value = 'Invoice № :';
-  sheet.getCell('C3').value = `${dateCompact}${batch.code.replace('-', '').toLowerCase()}`;
-  sheet.getCell('A4').value = 'Date :';
-  sheet.getCell('C4').value = today;
-  sheet.getCell('A5').value = '№ Контейнер /Container:';
-  sheet.getCell('C5').value = batch.vehiclePlate ?? 'by track';
+  label(3, 'Invoice № :');
+  sheet.getCell(`${values}3`).value = `${dateCompact}${batch.code.replace('-', '').toLowerCase()}`;
+  label(4, 'Date :');
+  sheet.getCell(`${values}4`).value = today;
+  label(5, '№ Контейнер /Container:');
+  sheet.getCell(`${values}5`).value = batch.vehiclePlate ?? 'by track';
 
-  sheet.getCell('A7').value = 'Отправитель/Sender:';
-  sheet.mergeCells('C7:J8');
-  setWrapped('C7', String(sender));
-  sheet.getCell('A10').value = 'Seller/ Продавец:';
-  sheet.mergeCells('C10:J11');
-  setWrapped('C10', String(seller));
-  sheet.getCell('A13').value = 'Получатель/Consignee:';
-  sheet.mergeCells('C13:J15');
-  setWrapped('C13', String(consignee));
+  label(7, 'Отправитель/Sender:');
+  block(7, 8, String(sender));
+  label(10, 'Seller/ Продавец:');
+  block(10, 11, String(seller));
+  label(13, 'Получатель/Consignee:');
+  block(13, 15, String(consignee));
 
-  sheet.getCell('A17').value = 'Способ транспортировки:';
-  sheet.getCell('C17').value = String(transport);
-  sheet.getCell('I17').value = String(customsPost);
-  sheet.getCell('A18').value = 'Условия поставки:';
-  sheet.getCell('C18').value = String(delivery);
+  label(17, 'Способ транспортировки:');
+  sheet.getCell(`${values}17`).value = String(transport);
+  sheet.getCell(`${L(9)}17`).value = String(customsPost);
+  label(18, 'Условия поставки:');
+  sheet.getCell(`${values}18`).value = String(delivery);
 
   const head = sheet.getRow(20);
   head.values = [
-    '№', DOC.lotMarks, DOC.productName, DOC.hsCode, DOC.unit, DOC.quantity, DOC.places,
+    '№', DOC.lotMarks, ...(added ? [DOC.addedGoods] : []), DOC.productName, DOC.hsCode, DOC.unit, DOC.quantity, DOC.places,
     DOC.netWeight, DOC.grossWeight, DOC.price, DOC.totalAmount,
     ...(source.taxRefundOn ? [DOC.taxRefundCustoms] : []),
-    ...(refCol !== null ? [DOC.addedGoods, DOC.customsRef, DOC.customsRefDate, DOC.customsRefBase] : []),
+    ...(refCol !== null ? [DOC.customsRef, DOC.customsRefDate, DOC.customsRefBase] : []),
   ];
   head.font = { bold: true };
   head.alignment = { wrapText: true, vertical: 'middle' };
@@ -576,18 +603,21 @@ export async function buildInvoiceXlsx(batchId: string, answer: InvoiceMergeAnsw
     row.values = [
       n,
       '',
+      ...(added ? [position.added] : []),
       position.name,
       position.code,
       position.unit,
       position.quantity,
-      position.hostNo !== null ? inItem(position.hostNo) : position.places === 'part' ? DOC.partOfPlace : (position.places ?? ''),
+      position.places === 'part' ? DOC.partOfPlace : (position.places ?? ''),
       position.netto,
-      position.brutto ?? inItem(position.hostNo!),
+      position.brutto,
       position.price ?? '',
       '',
     ];
     // Price is a person's — typed on the edited invoice, or left empty; the amount is live.
-    row.getCell(11).value = { formula: `J${rowNo}*F${rowNo}` };
+    row.getCell(at(11)).value = {
+      formula: `${L(10)}${rowNo}*${L(6)}${rowNo}${position.extraAmount > 0 ? `+${position.extraAmount}` : ''}`,
+    };
 
     // Column B: the stickers behind the row. Rich text only where something
     // is red — every run names its own face, because the «all Arial» pass
@@ -601,7 +631,8 @@ export async function buildInvoiceXlsx(batchId: string, answer: InvoiceMergeAnsw
       c.alignment = { ...(c.alignment ?? {}), vertical: 'top' };
     });
     cell.alignment = { wrapText: true, vertical: 'top' };
-    row.getCell(3).alignment = { wrapText: true, vertical: 'top' };
+    row.getCell(at(3)).alignment = { wrapText: true, vertical: 'top' };
+    if (added) row.getCell(3).alignment = { wrapText: true, vertical: 'top' };
     if (marks.some((m) => m.red)) {
       cell.value = {
         richText: marks.flatMap((m, i) => [
@@ -615,31 +646,32 @@ export async function buildInvoiceXlsx(batchId: string, answer: InvoiceMergeAnsw
 
     const estimate = position.estimate;
     if (estimate) {
-      row.getCell(3).note = estimate;
-      row.getCell(3).fill = ESTIMATE_FILL;
+      row.getCell(at(3)).note = estimate;
+      row.getCell(at(3)).fill = ESTIMATE_FILL;
     }
     const pieces = position.piecesNote;
-    if (pieces) row.getCell(6).note = pieces;
+    if (pieces) row.getCell(at(6)).note = pieces;
     // «🧾 Tax refund»: a TR position never holds a plain row (the merge key),
     // so its ✔ is the whole position's; the green is on the ✔ and the
     // stickers — never the name, whose yellow is the estimate's (§J5).
     if (source.taxRefundOn && position.taxRefund) {
-      row.getCell(TAX_REFUND_COL).value = TAX_REFUND_MARK;
-      row.getCell(TAX_REFUND_COL).fill = TAX_REFUND_FILL;
+      row.getCell(taxRefundCol).value = TAX_REFUND_MARK;
+      row.getCell(taxRefundCol).fill = TAX_REFUND_FILL;
       cell.fill = TAX_REFUND_FILL;
     }
-    if (addedCol !== null && position.added) {
-      row.getCell(addedCol).value = position.added;
-      row.getCell(addedCol).alignment = { wrapText: true, vertical: 'top' };
-    }
-    if (refCol !== null && position.ref) {
-      row.getCell(refCol).value = refText(position.ref);
-      row.getCell(refCol + 1).value = position.ref.declaredAt?.split('-').reverse().join('.') ?? '';
-      if (position.ref.priceUsd !== null) {
-        const base = row.getCell(refCol + 2);
-        base.value = position.ref.priceUsd;
-        base.numFmt = `0.00## "$/${UNIT_WORD[position.ref.unit ?? ''] ?? 'ед.'}"`;
+    const refs = refCol === null ? [] : [...(position.ref ? [position.ref] : []), ...position.guestRefs];
+    if (refCol !== null && refs.length > 0) {
+      const lines = (texts: string[]) => texts.join('\n');
+      row.getCell(refCol).value = lines(refs.map(refText));
+      row.getCell(refCol + 1).value = lines(refs.map((ref) => ref.declaredAt?.split('-').reverse().join('.') ?? '—'));
+      const base = row.getCell(refCol + 2);
+      const per = (ref: InvoiceRef) => UNIT_WORD[ref.unit ?? ''] ?? 'ед.';
+      if (refs.length > 1) base.value = lines(refs.map((ref) => (ref.priceUsd === null ? '—' : `${ref.priceUsd} $/${per(ref)}`)));
+      else if (refs[0]!.priceUsd !== null) {
+        base.value = refs[0]!.priceUsd;
+        base.numFmt = `0.00## "$/${per(refs[0]!)}"`;
       }
+      for (const c of [refCol, refCol + 1, refCol + 2]) row.getCell(c).alignment = { wrapText: true, vertical: 'top' };
     }
   }
   const total = sheet.getRow(rowNo + 1);
@@ -647,17 +679,17 @@ export async function buildInvoiceXlsx(batchId: string, answer: InvoiceMergeAnsw
   // No row at all — every prixod aboard is on its client's own invoice: a SUM
   // over the empty range would turn round and take in its own cell.
   const sumOf = (col: string) => (n > 0 ? { formula: `SUM(${col}${head.number + 1}:${col}${rowNo})` } : 0);
-  total.getCell(7).value = sumOf('G');
-  total.getCell(8).value = sumOf('H');
-  total.getCell(9).value = sumOf('I');
-  total.getCell(11).value = sumOf('K');
+  total.getCell(at(7)).value = sumOf(L(7));
+  total.getCell(at(8)).value = sumOf(L(8));
+  total.getCell(at(9)).value = sumOf(L(9));
+  total.getCell(at(11)).value = sumOf(L(11));
 
   sheet.eachRow((row) => {
     row.eachCell((cell) => {
       cell.font = { ...(cell.font ?? {}), name: 'Arial' };
     });
   });
-  if (refCol !== null) for (const col of [2, refCol - 1, refCol, refCol + 1, refCol + 2]) sheet.getColumn(col).hidden = true;
+  if (refCol !== null) for (const col of [2, ...(added && !addedShown ? [3] : []), refCol, refCol + 1, refCol + 2]) sheet.getColumn(col).hidden = true;
   return Buffer.from(await workbook.xlsx.writeBuffer());
 }
 
