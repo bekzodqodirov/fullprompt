@@ -16,7 +16,7 @@ export interface LetterFacts {
 export const SKIP_REASONS = ['own', 'robot', 'bulk', 'no_sender'] as const;
 export type SkipReason = (typeof SKIP_REASONS)[number];
 
-const ROBOT_NAME = /^(?:no[-_.]?reply|do[-_.]?not[-_.]?reply|mailer[-_.]?daemon|postmaster|bounces?|notifications?|alerts?|auto(?:mated|reply)?)(?:[-_.+\d].*)?$/u;
+const ROBOT_NAME = /^(?:no[-_.]?reply|do[-_.]?not[-_.]?reply|mailer[-_.]?daemon|postmaster|bounces?|notifications?|alerts?|auto[-_.]?(?:mated|reply|responder))(?:[-_.+\d].*)?$/u;
 
 /**
  * Why the AI leaves a letter alone, or null for a person's. Two machines answering each other is a loop nobody sees

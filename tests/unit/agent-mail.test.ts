@@ -14,7 +14,9 @@ describe('who is answered', () => {
     expect(why('ali@firma.uz', { 'auto-submitted': 'no' })).toBeNull();
     expect(why('ai@gsr.uz')).toBe('own');
     expect(why('')).toBe('no_sender');
-    for (const a of ['no-reply@x.com', 'noreply@x.com', 'mailer-daemon@x.com', 'postmaster@x.com', 'notifications+1@x.com', 'noreply2@x.com']) expect(why(a), a).toBe('robot');
+    for (const a of ['no-reply@x.com', 'noreply@x.com', 'mailer-daemon@x.com', 'postmaster@x.com', 'notifications+1@x.com', 'noreply2@x.com', 'autoreply@x.com', 'auto-reply@x.com', 'automated@x.com']) expect(why(a), a).toBe('robot');
+    // A car-parts firm is a customer.
+    for (const a of ['auto@x.com', 'auto2024@x.com', 'auto.parts@x.com', 'auto-detal@x.com']) expect(why(a), a).toBeNull();
     // «Norbek», «Alerton» — a name that only begins like a robot's is a person's.
     for (const a of ['norbek@x.com', 'alerton@x.com', 'autoparts@x.com']) expect(why(a), a).toBeNull();
     expect(why('ali@x.com', { 'auto-submitted': 'auto-replied' })).toBe('robot');
