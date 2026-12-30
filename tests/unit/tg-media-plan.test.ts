@@ -104,7 +104,8 @@ describe('what stays a paperclip', () => {
         { className: 'DocumentAttributeVideo', roundMessage: true, duration: 5 },
       ],
     });
-    expect(tgMediaPlan(media, 62).kind).toBeNull();
+    // Kept as a FILE since 2026-12-30 (the AI looks at it and listens to it), never as a voice note.
+    expect(tgMediaPlan(media, 62)).toMatchObject({ kind: 'file' });
   });
 
   it('a link preview and no media at all', () => {

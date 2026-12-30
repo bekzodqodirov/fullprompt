@@ -52,6 +52,12 @@ jobs:
       # a flag inside it was one wrong condition away from putting demo data
       # into the live company. The browser suite signs in as these accounts.
       - run: pnpm db:seed:demo
+      # The ffmpeg production runs (Dockerfile), out of the very image it comes from: the video tests cut real films.
+      - name: ffmpeg from the image the Dockerfile pins
+        run: |
+          image="$(sed -n 's/^COPY --from=\(mwader[^ ]*\) .*/\1/p' Dockerfile)"
+          docker cp "$(docker create "$image")":/ffmpeg "$RUNNER_TEMP/ffmpeg"
+          echo "FFMPEG_PATH=$RUNNER_TEMP/ffmpeg" >> "$GITHUB_ENV"
       - run: pnpm test
       # The image's heap (Dockerfile; DECISIONS #1223, #1543): the bundle has
       # outgrown V8's ~2 GB default, and CI must build what the server builds.

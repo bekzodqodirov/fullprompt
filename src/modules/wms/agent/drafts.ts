@@ -26,7 +26,7 @@ import { extractNumbers } from './numbers';
 import type { PolicyMemory } from './policy-input';
 import type { PolicyResult } from './policy';
 import { clipName } from './prompt';
-import { readingCardLine } from './read-file';
+import { readingCardLine, unheard } from './read-file';
 import { insertReadback } from './read-store';
 import { readReasonWords } from './read-reasons';
 import type { ReadSheet } from './read-sheet';
@@ -996,12 +996,14 @@ export async function writeNotice(ctx: AgentContext, reason: string): Promise<vo
  * to the customer, and the card repeats no figure of it.
  */
 export async function writeFilesNotice(ctx: AgentContext, files: readonly ChatReading[]): Promise<void> {
-  const receipt = files.some((f) => f.status === 'done');
-  const lines = files.map((f) => `📎 ${clipName(f.fileName)} — ${f.status === 'done' ? 'to‘lov cheki, pulni o‘zingiz tekshiring' : readReasonWords(f.reason)}`);
+  const mute = (f: ChatReading) => f.status === 'done' && unheard(f.result) && f.result?.paper !== 'payment_receipt';
+  const receipt = files.some((f) => f.status === 'done' && !mute(f));
+  const head = receipt ? '💳 Mijoz to‘lov cheki yubordi' : files.every(mute) ? '🎬 Mijoz video yubordi, gapini AI eshitmadi' : '📎 Mijoz fayli o‘qilmadi';
+  const lines = files.map((f) => `📎 ${clipName(f.fileName)} — ${mute(f) ? 'videoning ovozini eshitib ko‘ring' : f.status === 'done' ? 'to‘lov cheki, pulni o‘zingiz tekshiring' : readReasonWords(f.reason)}`);
   await notifySeatCard({
     managerUserId: ctx.managerUserId,
     type: 'AgentNotice',
-    text: [`${receipt ? '💳 Mijoz to‘lov cheki yubordi' : '📎 Mijoz fayli o‘qilmadi'} — o‘zingiz qarang.`, customerLabel(ctx), ...lines].join('\n'),
+    text: [`${head} — o‘zingiz qarang.`, customerLabel(ctx), ...lines].join('\n'),
     extra: { peerId: String(ctx.peerId) },
   });
 }

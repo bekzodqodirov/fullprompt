@@ -23,18 +23,39 @@ export interface ReadSheet {
   m3: number | null;
   /** Only a place `origin.ts` knows — the word printed on the paper itself is never shown. */
   from: string | null;
+  /** Heard in voice notes, not read off a paper: the block says so. Absent = read. */
+  heard?: true;
 }
 
 export interface SheetPaper {
   attachmentId: string;
+  /** Several voice notes made one (`oneSpeech`): all of them. */
+  attachmentIds?: string[];
   result: ReadingResult;
 }
 
 const SHIPMENT = new Set(['packing_list', 'invoice', 'other']);
 
-/** The papers that describe the shipment: a packing list speaks before the invoice of the same goods; the same paper sent twice is one. */
-export function shipmentPapers(papers: readonly SheetPaper[]): SheetPaper[] {
+/**
+ * Voice notes are one conversation, not the pages of one list: «5 kub» in one and «600 kilo» in the next describe the
+ * same load, and a figure said again is a correction. So the newest word on each figure stands and nothing is added up.
+ */
+function oneSpeech<T extends SheetPaper>(said: readonly T[]): T[] {
+  if (said.length === 0) return [];
+  const newest = [...said].reverse();
+  const last = newest[0]!;
+  const pick = <V>(of: (r: ReadingResult) => V | null | undefined): V | null => newest.map((n) => of(n.result)).find((v) => v != null) ?? null;
+  const rows = pick((r) => (r.rows.length > 0 ? r.rows : null)) ?? [];
+  const whole = (cell: (r: ReadingRow) => number | null) => (r: ReadingResult) => sumAll(r.rows.map(cell));
+  const total = (key: 'cartons' | 'grossKg' | 'volumeM3', cell: (r: ReadingRow) => number | null) => pick((r) => r.totals?.[key] ?? whole(cell)(r));
+  const totals = { cartons: total('cartons', (r) => r.cartons), grossKg: total('grossKg', kgOf), volumeM3: total('volumeM3', (r) => r.volumeM3) };
+  return [{ ...last, attachmentIds: said.map((n) => n.attachmentId), result: { ...last.result, rows, totals, fromPlace: pick((r) => r.fromPlace) } }];
+}
+
+/** The papers that describe the shipment: a packing list speaks before the invoice of the same goods, any paper before what was only said; the same paper sent twice is one. */
+export function shipmentPapers<T extends SheetPaper>(papers: readonly T[]): T[] {
   const about = papers.filter((p) => SHIPMENT.has(p.result.paper));
+  if (about.length === 0) return oneSpeech(papers.filter((p) => p.result.paper === 'speech'));
   const packing = about.filter((p) => p.result.paper === 'packing_list');
   const seen = new Set<string>();
   return (packing.length > 0 ? packing : about).filter((p) => {
@@ -92,7 +113,7 @@ export function sheetOf(papers: readonly SheetPaper[]): ReadSheet | null {
   const cartons = totalOf(used, (r) => r.totals?.cartons ?? null, (r) => r.cartons);
   const places = [...new Set(used.flatMap((p) => namedOrigins(p.result.fromPlace).map((o) => o.place)))];
   const sheet: ReadSheet = {
-    attachmentIds: used.map((p) => p.attachmentId),
+    attachmentIds: used.flatMap((p) => p.attachmentIds ?? [p.attachmentId]),
     rows: rows.slice(0, READ_LIMITS.sheetRows).map((r) => ({
       name: safeName(r.name) ?? safeName(r.nameRu ?? '') ?? '',
       pieces: r.pieces,
@@ -106,6 +127,7 @@ export function sheetOf(papers: readonly SheetPaper[]): ReadSheet | null {
     nettoKg: netto,
     m3,
     from: places.length === 1 ? places[0]! : null,
+    ...(used[0]!.result.paper === 'speech' ? { heard: true as const } : {}),
   };
   const figures = cartons !== null || kg !== null || netto !== null || m3 !== null || rows.some((r) => r.pieces !== null);
   return figures ? sheet : null;
@@ -113,6 +135,7 @@ export function sheetOf(papers: readonly SheetPaper[]): ReadSheet | null {
 
 interface Words {
   head: string;
+  heard: string;
   goods: string;
   pieces: string;
   cartons: string;
@@ -131,19 +154,19 @@ interface Words {
  */
 const WORDS: Partial<Record<AgentLocale, Words>> = {
   uz: {
-    head: 'Faylingizdan shunday o‘qidim:', goods: 'tovar', pieces: 'dona', cartons: 'karobka', kg: 'kg', m3: 'm³', netto: 'netto', total: 'Jami', from: 'Qayerdan',
+    head: 'Faylingizdan shunday o‘qidim:', heard: 'Ovozli xabaringizdan shunday tushundim:', goods: 'tovar', pieces: 'dona', cartons: 'karobka', kg: 'kg', m3: 'm³', netto: 'netto', total: 'Jami', from: 'Qayerdan',
     more: (n) => `+ yana ${n} qator`, ask: 'To‘g‘rimi? To‘g‘ri bo‘lsa «ha» deb yozing, xato bo‘lsa to‘g‘risini yozib yuboring.',
   },
   uz_cyrl: {
-    head: 'Файлингиздан шундай ўқидим:', goods: 'товар', pieces: 'дона', cartons: 'каробка', kg: 'кг', m3: 'м³', netto: 'нетто', total: 'Жами', from: 'Қаердан',
+    head: 'Файлингиздан шундай ўқидим:', heard: 'Овозли хабарингиздан шундай тушундим:', goods: 'товар', pieces: 'дона', cartons: 'каробка', kg: 'кг', m3: 'м³', netto: 'нетто', total: 'Жами', from: 'Қаердан',
     more: (n) => `+ яна ${n} қатор`, ask: 'Тўғрими? Тўғри бўлса «ҳа» деб ёзинг, хато бўлса тўғрисини ёзиб юборинг.',
   },
   ru: {
-    head: 'Вот что я вижу в вашем файле:', goods: 'товар', pieces: 'шт', cartons: 'коробок', kg: 'кг', m3: 'м³', netto: 'нетто', total: 'Всего', from: 'Откуда',
+    head: 'Вот что я вижу в вашем файле:', heard: 'Вот что я понял из вашего голосового сообщения:', goods: 'товар', pieces: 'шт', cartons: 'коробок', kg: 'кг', m3: 'м³', netto: 'нетто', total: 'Всего', from: 'Откуда',
     more: (n) => `+ ещё строк: ${n}`, ask: 'Верно? Если да — напишите «да», если нет — напишите, что исправить.',
   },
   en: {
-    head: 'Here is what I read in your file:', goods: 'goods', pieces: 'pcs', cartons: 'cartons', kg: 'kg', m3: 'm³', netto: 'net', total: 'Total', from: 'From',
+    head: 'Here is what I read in your file:', heard: 'Here is what I understood from your voice message:', goods: 'goods', pieces: 'pcs', cartons: 'cartons', kg: 'kg', m3: 'm³', netto: 'net', total: 'Total', from: 'From',
     more: (n) => `+ ${n} more rows`, ask: 'Is this right? If yes, type “yes”; if not, write what to correct.',
   },
 };
@@ -165,7 +188,7 @@ export function readbackBlock(sheet: ReadSheet, locale: AgentLocale): string | n
       sheet.m3 !== null ? `${fig(sheet.m3)} ${w.m3}` : null,
     ].filter((x) => x !== null);
     const text = [
-      w.head,
+      sheet.heard ? w.heard : w.head,
       ...shown.map((r) => {
         const figures = [
           r.pieces !== null ? `${fig(r.pieces)} ${r.unit ?? w.pieces}` : null,
@@ -220,6 +243,7 @@ export function storedSheet(raw: unknown): ReadSheet | null {
     nettoKg: n(s.nettoKg),
     m3: n(s.m3),
     from: typeof s.from === 'string' ? s.from : null,
+    ...(s.heard === true ? { heard: true as const } : {}),
   };
 }
 
@@ -230,14 +254,12 @@ export function storedSheet(raw: unknown): ReadSheet | null {
  * is told to check it; a cell the table reader took exactly is the row's own.
  */
 export function goodsOf(papers: readonly (SheetPaper & { exact: boolean })[]): CalcGoodsFact[] {
-  const used = new Set(shipmentPapers(papers).map((p) => p.attachmentId));
-  return papers
-    .filter((p) => used.has(p.attachmentId))
+  return shipmentPapers(papers)
     .flatMap((p) =>
       p.result.rows.map((r): CalcGoodsFact => {
         const netto = r.netKg ?? r.plainKg;
         const note = [
-          'fayldan',
+          p.result.paper === 'speech' ? 'ovozli xabardan' : 'fayldan',
           netto === null && r.grossKg !== null ? `brutto ${fig(r.grossKg)} kg` : null,
           r.cartons !== null ? `${fig(r.cartons)} karobka` : null,
           r.unsure ? `noaniq o‘qilgan: ${r.unsure}` : null,

@@ -12534,3 +12534,15 @@ engine prices its answers, and a person picks. «None» is an answer. A code no 
 write a code that does not exist. A pick stays on this invoice (2.1 a) and drops the reference, which belonged to the old code.
 2154. **«Маркировка» is hidden on an edited invoice** with what was added, the reference, its date and the base's value: they are the team's (his
 words). The system's own invoice, with no edit, prints as before.
+
+2155. **The AI seller hears, through ElevenLabs, with no trial** (2026-12-30, the owner: «ovozli habarni tekshirish shart emas shunday qoyaver eleven
+    labs yaxshi ishlayabti» — reverses the gate of his 13 a, not its other half: a heard figure still waits for a TYPED «ha»). One door,
+    `platform/ai/transcribe.ts`; the key in `.env` alone. The transcript is shown to the model as the customer's words and is no source of a
+    figure. An audio FILE (a song, a forwarded call) is never sent.
+2156. **A video is read as stills and a sound track** (`agent/video.ts`). The model sees no film, so ffmpeg cuts 3-8 frames for the eyes and an Ogg
+    track for the ears. The demuxer is FORCED from the first bytes and `file` is the one protocol: left to guess, ffmpeg opens a playlist
+    renamed «.mp4» and fetches its addresses. The binary is copied from a digest-pinned image, and CI tests that very binary.
+2157. **Several voice notes are one load** (`read-sheet.ts oneSpeech`): «5 kub» and then «600 kilo» are two facts of one shipment and a repeated
+    figure is a correction, so the newest word stands — the pages of a packing list are added up, speech never is. Any paper outranks speech.
+2158. **A round video note is kept** (`tgMediaPlan`): refused since round 77 as «a face talking», it reached the AI as a medium with no file and
+    was answered by nobody.

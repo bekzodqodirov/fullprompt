@@ -1,5 +1,22 @@
 # CHANGELOG
 
+## 2026-12-30 — AI sotuvchi videoni ko'radi va ovozli xabarni eshitadi
+
+So'rovingiz: «ai sotuvchi videolarni oqiy olmayabti … yukni yokida ozi gapirib video jonatadi», keyin «ovozli habarni tekshirish shart
+emas shunday qoyaver eleven labs yaxshi ishlayabti».
+
+Migratsiya yo'q: deploydan keyin `/api/version` bugungi vaqtni ko'rsatsin. **tg-listen ham qayta yig'ilsin.** Serverdagi `.env` da
+`ELEVENLABS_API_KEY` bo'lishi va «Fayllarni o'qish» yoqilgan bo'lishi kerak.
+
+- **Video** (oddiy va dumaloq): AI undan 3-8 ta kadr olib ko'radi, ichidagi gapni eshitadi. 50 MB gacha.
+- **Ovozli xabar**: AI eshitib, savolga yozma xabardagidek javob beradi. 5 daqiqagacha.
+- **Raqamlar**: ovozda aytilgan kub va kg ni AI «shunday tushundim, to'g'rimi?» deb yozadi. Mijoz «ha» deb YOZMAGUNCHA narxga ishlatmaydi,
+  ovozda aytilgan «ha» hisoblanmaydi.
+- **Eshitib bo'lmasa** AI «yozib yuboring» deydi, sababi sizga keladi (masalan, ElevenLabs hisobida pul tugagan).
+- Suhbatda har ovozli xabar ostida AI eshitgan matn ko'rinadi.
+- **Chegara**: kuniga 120 daqiqa ovoz, Suhbatlar → AI sotuvchi → Sozlamalarda o'zgaradi.
+- Mijoz yuborgan qo'shiq yoki boshqa audio fayl eshitilmaydi, u odamga qoladi.
+
 ## 2026-12-30 — Invoysda: tovarni boshqasiga qo'shish, netto hisobi, AI'dan TNVED kod
 
 So'rovingiz: «2 ta tovar kg juda kam va bu tovarni men boshqa tovarni ichiga qoshib yubormohchiman … AI qoshishimiz kerak … nettoni mesta

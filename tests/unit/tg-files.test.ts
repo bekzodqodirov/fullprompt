@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   MAX_TG_FILE_BYTES,
+  MAX_TG_VIDEO_BYTES,
   fwdFromName,
   tgMediaPlan,
   toMessageRow,
@@ -80,9 +81,8 @@ describe('a document is fetched, named and sized', () => {
     expect(tgMediaPlan(doc({ attributes: [] }), 16).fileName).toBe('file_16');
   });
 
-  it('leaves a STICKER and a round video note alone', () => {
-    // A wall of stickers is not a record of anything, and nothing here plays
-    // a round video note. Both are documents, so both need naming.
+  it('leaves a STICKER alone, and keeps a round video note — customers speak and film cargo with it', () => {
+    // A wall of stickers is not a record of anything.
     expect(
       tgMediaPlan(
         doc({
@@ -92,15 +92,12 @@ describe('a document is fetched, named and sized', () => {
         17,
       ).kind,
     ).toBeNull();
-    expect(
-      tgMediaPlan(
-        doc({
-          mimeType: 'video/mp4',
-          attributes: [{ className: 'DocumentAttributeVideo', roundMessage: true }],
-        }),
-        18,
-      ).kind,
-    ).toBeNull();
+    const round = (size: number) =>
+      tgMediaPlan(doc({ mimeType: 'video/mp4', size, attributes: [{ className: 'DocumentAttributeVideo', roundMessage: true }] }), 18);
+    expect(round(4_000_000)).toMatchObject({ kind: 'file', download: true, contentType: 'video/mp4', fileName: 'video_note_18.mp4' });
+    // A video has a cap of its own, above a document's.
+    expect(round(MAX_TG_FILE_BYTES + 1).download).toBe(true);
+    expect(round(MAX_TG_VIDEO_BYTES + 1).download).toBe(false);
   });
 
   it('still takes an ordinary video of the cargo', () => {
