@@ -40,7 +40,14 @@ export async function openLetter(p: PulledLetter): Promise<ReadLetter> {
   if (!p.source) return fallback(true);
   try {
     const { simpleParser } = await import('mailparser');
-    const m = await simpleParser(p.source, { skipImageLinks: true, skipTextToHtml: true, maxHtmlLengthToParse: 2_000_000 });
+    const opts = { skipImageLinks: true, skipTextToHtml: true, maxHtmlLengthToParse: 2_000_000 };
+    const m = await simpleParser(p.source, opts);
+    // The parser makes text of a letter that is ALL HTML, and none of one whose HTML stands beside a file or a logo —
+    // most letters with an invoice. Handed back alone, that HTML is read by the same rules and the same limits.
+    const text =
+      m.text ||
+      (m.html ? (await simpleParser(Buffer.concat([Buffer.from('MIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n'), Buffer.from(m.html)]), opts)).text : '') ||
+      '';
     const sender = m.from?.value[0];
     const headers = new Map<string, string>();
     for (const { key, line } of m.headerLines) headers.set(key, line.slice(line.indexOf(':') + 1).trim());
@@ -53,7 +60,7 @@ export async function openLetter(p: PulledLetter): Promise<ReadLetter> {
       from: (sender?.address ?? p.envelope.from).trim().toLowerCase(),
       name: (sender?.name ?? p.envelope.name).trim(),
       subject: (m.subject ?? '').replace(/\s+/gu, ' ').trim(),
-      text: (m.text ?? '').replace(/\r\n?/gu, '\n').trim(),
+      text: text.replace(/\r\n?/gu, '\n').trim(),
       sentAt: m.date && !Number.isNaN(m.date.getTime()) && m.date.getTime() <= Date.now() + 60_000 ? m.date : new Date(),
       headers,
       // A picture the letter's own text draws (a logo in a signature) is no paper of the customer's.
