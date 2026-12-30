@@ -99,7 +99,7 @@ it('by itself goes only an answer nothing speaks against', () => {
 it('the bot’s buttons are ones the bot reads; a copy that is not whole has none', () => {
   const id = '01A2C89D-de07-742e-b5d0-2407c1f308d3';
   const rows = buttonsFor('AgentMail', { mailDraftId: id, sendable: true })!;
-  expect(rows[0]!.map((b) => parseCallback(b.callback_data!))).toEqual([
+  expect(rows[0]!.map((b) => parseCallback('callback_data' in b ? b.callback_data : ''))).toEqual([
     { kind: 'mail', draftId: id.toLowerCase(), send: true },
     { kind: 'mail', draftId: id.toLowerCase(), send: false },
   ]);
