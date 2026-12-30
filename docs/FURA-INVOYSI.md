@@ -1,6 +1,6 @@
 # «Invoysni tahrirlash» — the truck's invoice, corrected in the system
 
-Agreed 2026-12-29, BUILT, migrations 0175 and 0177. DECISIONS #2123-#2134, #2144-#2154.
+Agreed 2026-12-29, BUILT, migrations 0175 and 0177. DECISIONS #2123-#2134, #2144-#2147, #2150-#2154.
 
 ## The owner's words
 

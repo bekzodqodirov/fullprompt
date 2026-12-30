@@ -1,4 +1,4 @@
-import { WAREHOUSE_POINTS } from './map-data';
+import { corridorCode, WAREHOUSE_POINTS } from './map-data';
 
 /**
  * Where a warehouse is drawn: the coordinates the OWNER typed (round 100,
@@ -15,5 +15,5 @@ export function warehousePoint(w: {
   lon: string | number | null;
 }): { x: number; y: number } | null {
   if (w.lat !== null && w.lon !== null) return { x: Number(w.lon), y: Number(w.lat) };
-  return WAREHOUSE_POINTS[w.code.toUpperCase()] ?? null;
+  return WAREHOUSE_POINTS[corridorCode(w.code)] ?? null;
 }

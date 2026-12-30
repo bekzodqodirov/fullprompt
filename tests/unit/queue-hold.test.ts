@@ -357,11 +357,11 @@ describe('the driver’s phone is the truth (4a)', () => {
 });
 
 describe('the Kashgar road is untouched', () => {
-  it('past its whole schedule with only the departure it is overdue and unplaced, as before', () => {
+  it('past its whole schedule with only the departure it is overdue on its last leg, and in no queue', () => {
     const place = placeTruck({ ...KA_TAS, departedAt: ago(400), checkpoint: null }, {}, NOW);
     expect(place.overdue).toBe(true);
     expect(place.queue).toBeNull();
-    expect(place.zone).toBeNull();
+    expect(place.zone).toBe('uz');
   });
 });
 

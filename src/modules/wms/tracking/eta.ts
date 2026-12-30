@@ -974,16 +974,25 @@ export function placeTruck(input: PlaceInput, waits: BorderHours, now: Date = ne
 
   if (est.overdue) {
     // The walk ran out: no date. The truck is where its newest evidence last
-    // put it — a fix's point, a pin's leg. With nothing but the departure the
-    // place is the road's one place if the road has only one, and the POINT
-    // is nowhere: the spent walk ends on the destination warehouse, and a
-    // lorry drawn there reads «arrived» to the customer (the review).
-    const leg = anchor.kind === 'departure' ? null : base.segments[anchor.segIdx]!;
+    // put it — a fix's point, a pin's leg. With nothing but the departure it
+    // stays on the LAST leg, where the schedule had it until this minute: a
+    // Kashgar → Tashkent truck read «O‘zbekiston hududida» for two days and
+    // then «Joyi aniq emas» for ever, off the map (the owner, 2026-12-30).
+    // The dot is that leg's beginning, a pin's rule — never the destination,
+    // where a lorry reads «arrived» to the customer (the review) — and the %
+    // is unknown. A road of one leg (Yiwu → Kashgar) names its place and no
+    // point: its beginning is the warehouse the truck left.
+    const leg =
+      anchor.kind !== 'departure'
+        ? base.segments[anchor.segIdx]!
+        : base.segments.length > 1
+          ? base.segments[base.segments.length - 1]!
+          : null;
     return {
       zone: leg ? zoneOfLeg(leg.key) : zoneOfRoute(base),
       segKey: leg?.key ?? null,
       progress:
-        anchor.kind === 'fix' ? share(anchor.along!) : leg ? share(cum[leg.span[0]]!) : null,
+        anchor.kind === 'fix' ? share(anchor.along!) : anchor.kind === 'pin' && leg ? share(cum[leg.span[0]]!) : null,
       remainingHours: null,
       overdue: true,
       atGate: false,

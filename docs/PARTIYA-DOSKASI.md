@@ -171,6 +171,10 @@ evidenceAt, fresh, point | null, route }`.
 - The bot and the cabinet map print days only for a dated place (O15 — they
   printed «~a–b kun» for a truck pinned in Uzbekistan).
 
+**Changed 2026-12-30** (his «qashqar va horgosdan jonagan mashinalar … aniq emas bolib turib qolyabti», DECISIONS #2148): a spent
+walk with nothing but the departure stays on the road's LAST leg, dot at that leg's start, no %, no date. Only a one-leg road
+(Yiwu → Kashgar) still has no point. Warehouse codes the table does not know are read by city (`corridorCode`).
+
 ## 3. The board
 
 Header (title, «Yo‘lda» → /transit as today, «Xarita» → /map for its
