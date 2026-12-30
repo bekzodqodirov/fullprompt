@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { chordDeg, cumulativeLengths, type RoutePoint } from '@/modules/wms/tracking/engine';
-import { gateYard, placeDated, placeTruck, scheduleEstimate, type PlacementFix } from '@/modules/wms/tracking/eta';
+import { checkpointsFor, gateYard, placeDated, placeTruck, scheduleEstimate, type PlacementFix } from '@/modules/wms/tracking/eta';
 import { corridorCode, routeFor, WAREHOUSE_POINTS, YARD_POINTS } from '@/modules/wms/tracking/map-data';
 import {
   LEG_ZONE,
@@ -517,6 +517,14 @@ describe('a warehouse code the corridor table does not know is read by its city'
       const place = placeTruck({ ...KA_TAS, originCode: o, destCode: d, departedAt: ago(30), checkpoint: null }, {}, NOW);
       expect(place.zone).not.toBeNull();
     }
+  });
+
+  it('HOR → TASH, his own screenshots: 9 and 16 days out it is late in the Horgos queue, with its road’s pins', () => {
+    for (const days of [9, 16]) {
+      const place = placeTruck({ ...KA_TAS, originCode: 'HOR', destCode: 'TASH', departedAt: ago(days * 24), checkpoint: null }, {}, NOW);
+      expect(place).toMatchObject({ zone: 'border', segKey: 'border_wait', overdue: true, queue: { post: 'khorgos', late: true } });
+    }
+    expect(checkpointsFor('HOR', 'TASH', 'UZ')).toEqual(['at_border', 'in_kz', 'in_uz']);
   });
 
   it('a known code is never re-read and a strange one stays unknown', () => {

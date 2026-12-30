@@ -12518,5 +12518,5 @@ hour the schedule ended (~126 h to Andijan, ~150 h to Tashkent), and kept neithe
 was an hour earlier, so the sentence says «jadval bo'yicha taxmin» beside «muddatdan oshdi». Never the destination's dot, never a % or a date.
 Not done, offered: holding a Kashgar truck at Irkeshtam until a press, as Horgos (#1593) — it would undo his 9a.
 2149. **A warehouse code the corridor table does not know is read by its city** (`corridorCode`, map-data.ts). With the code `HOR` no Horgos truck can
-lose its place (swept over pins, fixes and hours), so a Horgos truck at «Joyi aniq emas» has an unmapped code at one end. Which code it is on his
-server is not known; a code that spells no known city still has no road.
+lose its place (swept over pins, fixes and hours), so a Horgos truck at «Joyi aniq emas» has an unmapped code at one end: his Tashkent
+warehouse is `TASH` (his screenshots, HOR-030 and HOR-031). A code that spells no known city still has no road.
