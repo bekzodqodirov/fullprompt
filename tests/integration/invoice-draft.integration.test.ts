@@ -129,6 +129,19 @@ describe('«Baza»', () => {
     await db.execute(sql`DELETE FROM customs_import_rows WHERE batch_id = ${id.base} AND name_norm = 'индекс'`);
   });
 
+  it('a row read before the index column was known still says its index', async () => {
+    // 500 $ at 50 $ a piece is 10 pieces; 2.1 kg over them is 0.21 kg each.
+    const old = (no: string, value: number | null) => db.execute(sql`INSERT INTO customs_import_rows (batch_id, tnved_code, name, name_norm, unit, price_per_unit_usd, netto_kg, customs_value_usd, declared_at, declaration_no, item_no)
+      VALUES (${id.base}, ${CODE}, 'Мышь', 'индекс', 'dona', 50, 2.1, ${value}, ${today}, ${`${SFX}/${no}`}, '1')`);
+    await old('NOVALUE', null);
+    await old('DERIVED', 500);
+    const answer = (await (await refs({ price: '50' })).json()) as RefAnswer;
+    expect(answer.rows.slice(0, 2).map((r) => [r.declaration.split('/')[1], r.unitKg, r.indexFits])).toEqual([
+      ['DERIVED', 0.21, true], ['NOVALUE', null, false],
+    ]);
+    await db.execute(sql`DELETE FROM customs_import_rows WHERE batch_id = ${id.base} AND name_norm = 'индекс'`);
+  });
+
   it('one that would expire on the road is shown only when asked for, and says so', async () => {
     const answer = (await (await refs({ old: '1' })).json()) as RefAnswer;
     expect(answer.rows[0]).toMatchObject({ declaration: `${SFX}/OLD`, standing: { ok: false } });

@@ -12506,3 +12506,6 @@ count because a spooled sheet yields its first row only after the whole file has
 2146. **His real file names the unit's weight «Вес за.ед. из.»**, which no header list knew: 0 of 293 152 rows held an index, so the index rule
 never ran outside the tests. Known now; where the cell is empty it is netto × price ÷ value. Three codes were
 searched on the real rows: the index leads and the nearest value follows, as he asked. A header list is proven on a real file, not on a sample typed from it.
+2147. **A declaration's index is worked out when it is READ, not only when it was stored** (`invoice-refs.ts` `unitKgSql`, 2026-12-30, the owner's
+«index ? bolib qolyabti»). A base imported before #2146 holds none, and asking for a third upload of 95 MB for a figure the row already carries
+(netto × price ÷ value) was ours to avoid. Measured on his real quarter with every stored index removed: all 50 offered declarations showed theirs.

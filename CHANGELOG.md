@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-12-30 — GTDlarning indeksi «?» emas, raqam bo'lib chiqadi
+
+So'rovingiz: «index ? bolib qolyabti taxrirlashda … gtd indexlari korinmayabti ssilka olishda».
+
+Migratsiya yo'q: deploydan keyin `/api/version` bugungi vaqtni ko'rsatsin.
+
+- **Sababi**: baza indeks ustuni tanilishidan oldin o'qilgan bo'lsa, qatorlarda indeks yo'q edi.
+- **Endi** indeks yo'q bo'lsa, sistema uni o'sha GTDning nettosi, narxi va bojxona qiymatidan o'zi hisoblaydi. Bazani qayta yuklash shart emas.
+
 ## 2026-12-30 — Qaysi tovarga qaysi hujjat kerak: Xitoydan chiqish va O'zbekistonga kirish
 
 So'rovingiz: «invoice tayyor deyilganda … shu narsalar talab qilinsa yokida boshqa sabablarga kora oddiy kirib kela olmasa sababi

@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 import { db } from '../../platform/db/client';
 import { likeNeedle } from '../search/query';
 import { codeMatchSql } from '../customs/import-stats-sql';
@@ -61,6 +61,21 @@ export const REF_ROWS = 50;
  */
 export const INDEX_BAND = 0.25;
 
+/**
+ * What one unit of a declaration's good weighs, for every row and not only
+ * the ones whose own cell was read.
+ *
+ * A base imported before the header «Вес за.ед. из.» was known holds no
+ * index at all, and the owner saw «?» beside every declaration (2026-12-30).
+ * The row still says it: value ÷ price is how many units the line holds, and
+ * netto ÷ that is one unit's weight. Measured on his real quarter the two
+ * agree within 5 % on 292 784 of the 292 957 rows that state it.
+ */
+function unitKgSql(row: SQL): SQL {
+  return sql`coalesce(nullif(${row}.weight_per_unit_kg, 0),
+    nullif(round(${row}.netto_kg * ${row}.price_per_unit_usd / nullif(${row}.customs_value_usd, 0), 4), 0))`;
+}
+
 export async function findRefs(input: RefSearch, today: string): Promise<RefAnswer> {
   const unit = BASE_UNIT[input.unit] ?? 'kg';
   const perKg = input.netto > 0 ? (input.price * input.quantity) / input.netto : null;
@@ -70,10 +85,10 @@ export async function findRefs(input: RefSearch, today: string): Promise<RefAnsw
   const rows = (await db.execute(sql`
     WITH priced AS (
       SELECT r.id::text AS id, r.declaration_no, r.item_no, r.declared_at::text AS declared_at, r.name, r.unit,
-             r.origin_country, r.price_per_unit_usd::float8 AS price, r.weight_per_unit_kg::float8 AS unit_kg,
+             r.origin_country, r.price_per_unit_usd::float8 AS price, ${unitKgSql(sql`r`)}::float8 AS unit_kg,
              ${ours('r')} AS same_unit,
              CASE WHEN ${ours('r')} AND ${unit} <> 'kg' AND ${oursKg}::float8 IS NOT NULL
-                  THEN coalesce(abs(r.weight_per_unit_kg::float8 / ${oursKg}::float8 - 1) <= ${INDEX_BAND}::float8, false) END AS index_fits,
+                  THEN coalesce(abs(${unitKgSql(sql`r`)}::float8 / ${oursKg}::float8 - 1) <= ${INDEX_BAND}::float8, false) END AS index_fits,
              CASE WHEN ${ours('r')} THEN r.price_per_unit_usd::float8
                   WHEN r.unit = 'kg' THEN r.price_per_unit_usd::float8
                   WHEN r.netto_kg > 0 THEN (r.customs_value_usd / r.netto_kg)::float8 END AS value,

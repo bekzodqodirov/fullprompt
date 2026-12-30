@@ -355,10 +355,11 @@ export function parseRow(
 
   const nettoKg = fitNumeric(parseNumber(at('netto')), 14, 3);
   const customsValueUsd = fitNumeric(parseNumber(at('customsValue')), 14, 2);
-  // The weight of one unit («index»). Where the file leaves it empty it is
-  // still known: value ÷ price is how many units the line holds, and netto ÷
+  // The weight of one unit («index»). Where the file leaves it empty or
+  // writes a zero it is still known: value ÷ price is how many units the line holds, and netto ÷
   // that is what one of them weighs. `price` is already per ONE of OUR units.
-  const stated = parseNumber(at('weightPerUnit'));
+  const written = parseNumber(at('weightPerUnit'));
+  const stated = written !== null && written > 0 ? written : null;
   const derived =
     stated === null && price !== null && nettoKg !== null && nettoKg > 0 && (customsValueUsd ?? 0) > 0
       ? (nettoKg * price) / customsValueUsd!
