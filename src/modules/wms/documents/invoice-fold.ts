@@ -7,13 +7,16 @@ import type { DraftFigures } from './invoice-draft';
  *
  * Every row keeps its OWN typed figures and only remembers its host (`into`),
  * so a fold is undone by forgetting it and nothing is ever counted twice.
- * What the paper adds up:
- *   · the host's places and brutto take the guest's;
- *   · a guest that is the same declared good (code, unit, price, customs
- *     scope, tax-refund answer) becomes part of the host's row whole;
- *   · any other guest STAYS on the paper under its own name, code, count and
- *     netto. Dropped, it would be cargo aboard that the customs paper does
- *     not name, and its kilos would be declared under another good's code.
+ * What the paper adds up (his second word of the same day: no row of its own):
+ *   · the host's places, brutto and netto take the guest's;
+ *   · a guest that is the same declared good (code, unit, price, tax-refund
+ *     answer) adds its count too and is simply part of the row;
+ *   · any other guest is written out in the «Также в этой позиции» column —
+ *     name, code, count, weights, places, value — and its value joins the
+ *     row's amount. That column is the ONLY place the paper names it, so it is
+ *     VISIBLE whenever such a guest exists: cargo aboard that the customs
+ *     paper does not name is undeclared cargo.
+ * Cargo another person clears (`scope`) is another declaration and is never a guest.
  */
 export interface FoldLine extends DraftFigures {
   key: string;
@@ -30,28 +33,27 @@ export interface FoldedRow<T extends FoldLine> {
   quantity: number;
   places: number | 'part' | null;
   netto: number;
-  /** null: its brutto is counted in the host's row. */
-  brutto: number | null;
+  brutto: number;
+  /** The value of the guests that are another good, joined to the row's own price × count. */
+  extraAmount: number;
   marks: { text: string; red: boolean }[];
-  /** The rows travelling inside this one, and whether each kept a row of its own. */
+  /** The rows travelling inside this one; `merged` = the same declared good. */
   guests: { line: T; merged: boolean }[];
-  /** The host's place in the printed list, 1-based; null = not a guest. */
-  hostNo: number | null;
 }
 
 /** The row a line travels inside: aboard, and not a guest itself. */
-export function hostOf<T extends Pick<FoldLine, 'key' | 'into' | 'gone'>>(line: T, byKey: ReadonlyMap<string, T>): T | null {
+export function hostOf<T extends Pick<FoldLine, 'key' | 'into' | 'gone' | 'scope'>>(line: T, byKey: ReadonlyMap<string, T>): T | null {
   if (line.into === null || line.into === line.key || line.gone) return null;
   const host = byKey.get(line.into);
-  return host && !host.gone && host.into === null ? host : null;
+  return host && !host.gone && host.into === null && host.scope === line.scope ? host : null;
 }
 
 export const sameDeclaredGood = (a: FoldLine, b: FoldLine): boolean =>
-  a.code !== '' && a.code === b.code && a.unit === b.unit && a.price === b.price && a.scope === b.scope && a.taxRefund === b.taxRefund;
+  a.code !== '' && a.code === b.code && a.unit === b.unit && a.price === b.price && a.taxRefund === b.taxRefund;
 
 const kilos = (n: number) => Number(n.toFixed(3));
 
-/** The printed rows in order: each host, then the guests that keep their own row. */
+/** The printed rows in order: every good that is not inside another. */
 export function foldRows<T extends FoldLine>(lines: readonly T[]): FoldedRow<T>[] {
   const aboard = lines.filter((line) => !line.gone);
   const byKey = new Map(aboard.map((line) => [line.key, line]));
@@ -80,41 +82,29 @@ export function foldRows<T extends FoldLine>(lines: readonly T[]): FoldedRow<T>[
       name: names.join(', '),
       quantity: kilos(merged.reduce((sum, g) => sum + g.quantity, line.quantity)),
       places: stated.length > 0 ? stated.reduce((sum, p) => sum + p, 0) : line.places,
-      netto: kilos(merged.reduce((sum, g) => sum + g.netto, line.netto)),
+      netto: kilos(guests.reduce((sum, g) => sum + g.line.netto, line.netto)),
       brutto: kilos(guests.reduce((sum, g) => sum + g.line.brutto, line.brutto)),
       marks,
       guests,
-      hostNo: null,
+      extraAmount: Number(
+        guests.reduce((sum, g) => (g.merged ? sum : sum + Number(((g.line.price ?? 0) * g.line.quantity).toFixed(2))), 0).toFixed(2),
+      ),
     });
-    const hostNo = out.length;
-    for (const guest of guests) {
-      if (guest.merged) continue;
-      out.push({
-        line: guest.line,
-        name: guest.line.name,
-        quantity: guest.line.quantity,
-        places: 'part',
-        netto: guest.line.netto,
-        brutto: null,
-        marks: guest.line.marks.map((mark) => ({ ...mark, red: true })),
-        guests: [],
-        hostNo,
-      });
-    }
   }
   return out;
 }
 
 const figure = (n: number) => String(Number(n.toFixed(3)));
 
-/** «GS777-B Кабель: 20 шт, нетто 1.2 кг, брутто 1.5 кг, мест 1» — what one guest added, for the hidden column. */
+/** «Кабель, ТН ВЭД 8544429009: 20 шт, нетто 1.2 кг, брутто 1.5 кг, мест 1, стоимость 12.5 $» — one guest, whole. */
 export function guestNote(line: FoldLine, merged: boolean): string {
-  const stickers = line.marks.map((mark) => mark.text).join(', ');
   return [
-    `${stickers ? `${stickers} ` : ''}${line.name}${line.code ? ` (${line.code})` : ''}: ${figure(line.quantity)} ${line.unit}`,
-    ...(line.unit === 'кг' ? [] : [`нетто ${figure(line.netto)} кг`]),
+    `${line.name}${line.code ? `, ТН ВЭД ${line.code}` : ''}: ${figure(line.quantity)} ${line.unit}`,
+    ...(line.unit === 'кг' && line.quantity === line.netto ? [] : [`нетто ${figure(line.netto)} кг`]),
     `брутто ${figure(line.brutto)} кг`,
     ...(typeof line.places === 'number' ? [`мест ${line.places}`] : []),
-    merged ? 'объединено с этой строкой' : 'есть отдельной строкой ниже',
+    ...(line.price !== null ? [`стоимость ${figure(Number((line.price * line.quantity).toFixed(2)))} $`] : []),
+    ...(line.taxRefund ? ['возврат НДС'] : []),
+    ...(merged ? ['тот же товар, учтён в количестве'] : []),
   ].join(', ');
 }

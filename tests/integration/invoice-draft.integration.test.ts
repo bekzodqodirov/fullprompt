@@ -178,10 +178,11 @@ describe('the edited invoice', () => {
     const head = sheet.sheet.getRow(sheet.headRow).values as unknown[];
     const col = head.indexOf(DOC.customsRef);
     expect(col).toBe(head.length - 3);
-    expect(head[col - 1]).toBe(DOC.addedGoods);
+    // Nothing is inside another good: no such column at all.
+    expect(head).not.toContain(DOC.addedGoods);
     expect(head[col + 2]).toBe(DOC.customsRefBase);
     expect(head[col + 1]).toBe(DOC.customsRefDate);
-    expect([sheet.cols.marks, col - 1, col, col + 1, col + 2].map((c) => sheet.sheet.getColumn(c).hidden)).toEqual([true, true, true, true, true]);
+    expect([sheet.cols.marks, col, col + 1, col + 2].map((c) => sheet.sheet.getColumn(c).hidden)).toEqual([true, true, true, true]);
     // The base's value of the chosen declaration, beside it.
     expect(sheet.sheet.getRow(mouse.row).getCell(col + 2).value).toBe(1.3);
     expect(sheet.sheet.getRow(mouse.row).getCell(col + 2).numFmt).toContain('$/шт');
@@ -205,19 +206,31 @@ describe('the edited invoice', () => {
     expect((await savedDraft(id.truck!))!.lines.find((l) => l.name === 'Мышь')!.ref?.declaration).toBe(`${SFX}/NEAR`);
   });
 
-  it('a good put inside another: the host carries its places and brutto, the good keeps its row, and it is undone', async () => {
+  it('a good put inside another: one row, the good written out in a VISIBLE column when its code differs, and it is undone', async () => {
     const mouseKey = (await current()).lines.find((l) => l.name === 'Мышь')!.key;
     expect(await save((l) => (l.name === 'Клавиатура' ? { into: mouseKey, places: '1', netto: '1.5', brutto: '2' } : { places: '3' }))).toEqual({ ok: true });
     const sheet = await readInvoiceSheet(await buildInvoiceXlsx(id.truck!));
     expect(sheet.rows.map((r) => [r.product, r.places, r.netto, sheet.sheet.getRow(r.row).getCell(sheet.cols.brutto).value])).toEqual([
-      ['Мышь', 4, 38, 43.5],
-      ['Клавиатура', '(в поз. 1) / (in item 1)', 1.5, '(в поз. 1) / (in item 1)'],
+      ['Мышь', 4, 39.5, 43.5],
     ]);
     expect(sheet.rows[0]!.redMarks).toHaveLength(1);
     const added = (sheet.sheet.getRow(sheet.headRow).values as unknown[]).indexOf(DOC.addedGoods);
-    expect(String(sheet.sheet.getRow(sheet.rows[0]!.row).getCell(added).value)).toContain('Клавиатура: 100 шт, нетто 1.5 кг, брутто 2 кг, мест 1');
+    expect(String(sheet.sheet.getRow(sheet.rows[0]!.row).getCell(added).value)).toContain('100 шт, нетто 1.5 кг, брутто 2 кг, мест 1');
+    // Right after the red sticker; the paper names this good nowhere else, so it is seen.
+    expect(added).toBe(sheet.cols.marks + 1);
+    expect(sheet.sheet.getColumn(added).hidden).toBeFalsy();
+    expect(sheet.sheet.getColumn(sheet.cols.marks).hidden).toBe(true);
+    // The live formulas moved with the columns.
+    const line = sheet.rows[0]!.row;
+    expect(sheet.rows[0]!.amount).toBe(`${sheet.letters.price}${line}*${sheet.letters.quantity}${line}`);
+    expect(sheet.totals.brutto).toBe(`SUM(${sheet.letters.brutto}${line}:${sheet.letters.brutto}${line})`);
+    // The same good inside its own kind says nothing new: the column is the team's again.
+    expect(await save((l) => (l.name === 'Клавиатура' ? { code: CODE, price: '1.25' } : {}))).toEqual({ ok: true });
+    const same = await readInvoiceSheet(await buildInvoiceXlsx(id.truck!));
+    expect(same.rows).toHaveLength(1);
+    expect(same.sheet.getColumn(added).hidden).toBe(true);
     // Its own figures were never touched: taken out, it stands as it was typed.
-    expect(await save((l) => (l.name === 'Клавиатура' ? { into: null } : {}))).toEqual({ ok: true });
+    expect(await save((l) => (l.name === 'Клавиатура' ? { into: null, code: '', price: '' } : {}))).toEqual({ ok: true });
     const apart = await readInvoiceSheet(await buildInvoiceXlsx(id.truck!));
     expect(apart.rows.map((r) => [r.product, r.places, r.netto, r.brutto])).toEqual([['Мышь', 3, 38, 41.5], ['Клавиатура', 1, 1.5, 2]]);
   });
@@ -228,7 +241,7 @@ describe('the edited invoice', () => {
     expect(await clearInvoiceDraft({ batchId: id.truck!, seenRev: rev }, { actorId: id.user! })).toEqual({ ok: true });
     expect(await savedDraft(id.truck!)).toBeNull();
     const rows = (await db.execute(sql`SELECT count(*)::int n FROM audit_log WHERE entity_id = ${id.truck} AND after ? 'invoiceDraft'`)) as unknown as { n: number }[];
-    expect(rows[0]!.n).toBe(6);
+    expect(rows[0]!.n).toBe(7);
   });
 });
 
