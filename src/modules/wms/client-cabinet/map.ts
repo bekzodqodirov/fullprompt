@@ -8,6 +8,8 @@ import { latestPositions } from '../tracking/devices';
 import { truckFor } from '../tracking/truck';
 import { loadBorderHours } from '../tracking/border-queue';
 import { warehousePoint } from '../tracking/warehouse-point';
+import { roadsBetween, type RoadKey } from '../tracking/road-keys';
+import { boxCmOf } from './service';
 
 /**
  * Where the client's own cargo is, drawn (the owner, 2026-09-26, item 11:
@@ -32,6 +34,8 @@ export interface CabinetMapLot {
   boxes: number;
   kg: number;
   m3: number;
+  /** One carton's size, as on the lot card (`CabinetLot.boxCm`). */
+  boxCm: [number, number, number] | null;
 }
 
 export interface CabinetMapPlace {
@@ -52,6 +56,14 @@ export interface CabinetMapPlace {
   /** A truck's road, so the map can draw the line it is on. */
   route: { x: number; y: number }[];
   remainingDays: [number, number] | null;
+  /**
+   * A truck's roads by name, for the 3D map: `past` is how this client's cargo
+   * reached the truck's starting warehouse, `now` the truck's own trip. Null
+   * for a pair of warehouses whose road nobody has drawn — the 3D map then
+   * shows the point and stops above it. `counted` is false for a truck past
+   * its schedule: how far it has come is unknown, so no kilometres either.
+   */
+  track: { past: RoadKey[]; now: RoadKey[]; moving: boolean; counted: boolean } | null;
   boxes: number;
   kg: number;
   m3: number;
@@ -62,6 +74,7 @@ const STOCK = ['in_stock', 'planned', 'loading', 'ready_for_pickup'];
 
 export async function cabinetMap(clientIds: string[]): Promise<CabinetMapPlace[]> {
   if (clientIds.length === 0) return [];
+  const received = alias(warehouses, 'received');
   const rows = await db
     .select({
       status: boxes.status,
@@ -77,10 +90,16 @@ export async function cabinetMap(clientIds: string[]): Promise<CabinetMapPlace[]
       lotKg: receiptLots.totalWeightKg,
       lotM3: receiptLots.totalVolumeM3,
       lotBoxes: receiptLots.boxCount,
+      dimsMode: receiptLots.dimsMode,
+      boxLengthCm: receiptLots.boxLengthCm,
+      boxWidthCm: receiptLots.boxWidthCm,
+      boxHeightCm: receiptLots.boxHeightCm,
+      receivedAtCode: received.code,
     })
     .from(boxes)
     .innerJoin(receiptLots, eq(boxes.lotId, receiptLots.id))
     .innerJoin(receipts, eq(receiptLots.receiptId, receipts.id))
+    .innerJoin(received, eq(receipts.warehouseId, received.id))
     .where(
       and(
         inArray(receipts.clientId, clientIds),
@@ -98,6 +117,7 @@ export async function cabinetMap(clientIds: string[]): Promise<CabinetMapPlace[]
       receiptLots.totalWeightKg,
       receiptLots.totalVolumeM3,
       receiptLots.boxCount,
+      received.code,
     );
 
   // Each lot's own figures; a place's lot line is `shareOf` over them and the
@@ -105,17 +125,18 @@ export async function cabinetMap(clientIds: string[]): Promise<CabinetMapPlace[]
   // the map under the header says what the header says (round C review,
   // second pass: it rounded kilos to ONE place, 5.7 beside 5.71).
   const lotOf = new Map<string, { kg: number; m3: number; boxes: number }>();
-  const places = new Map<string, Omit<CabinetMapPlace, 'name' | 'point' | 'live' | 'route' | 'remainingDays'> & { ref: string }>();
+  const places = new Map<string, Omit<CabinetMapPlace, 'name' | 'point' | 'live' | 'route' | 'remainingDays' | 'track'> & { ref: string; from: Map<string, number> }>();
   for (const r of rows) {
     const transit = r.status === 'in_transit';
     const ref = transit ? r.batchId : r.warehouseId;
     if (!ref) continue;
     const key = `${transit ? 'truck' : 'warehouse'}:${ref}`;
     const place =
-      places.get(key) ?? { key, kind: transit ? ('truck' as const) : ('warehouse' as const), ref, boxes: 0, kg: 0, m3: 0, lots: [] };
+      places.get(key) ?? { key, kind: transit ? ('truck' as const) : ('warehouse' as const), ref, from: new Map<string, number>(), boxes: 0, kg: 0, m3: 0, lots: [] };
     const n = Number(r.n);
     lotOf.set(r.lotId, { kg: Number(r.lotKg ?? 0), m3: Number(r.lotM3 ?? 0), boxes: Number(r.lotBoxes) });
     place.boxes += n;
+    place.from.set(r.receivedAtCode, (place.from.get(r.receivedAtCode) ?? 0) + n);
     const lot = place.lots.find((l) => l.lotId === r.lotId);
     if (lot) {
       lot.boxes += n;
@@ -128,6 +149,7 @@ export async function cabinetMap(clientIds: string[]): Promise<CabinetMapPlace[]
         boxes: n,
         kg: 0,
         m3: 0,
+        boxCm: boxCmOf(r),
       });
     }
     places.set(key, place);
@@ -196,6 +218,7 @@ export async function cabinetMap(clientIds: string[]): Promise<CabinetMapPlace[]
       live: false,
       route: [],
       remainingDays: null,
+      track: null,
       ...finish(place),
     });
   }
@@ -223,8 +246,31 @@ export async function cabinetMap(clientIds: string[]): Promise<CabinetMapPlace[]
       route: marker?.routePoints ?? [],
       // Only a date the customer's own cabinet would print (`dated`, O15).
       remainingDays: marker?.dated ? marker.remainingDays : null,
+      track: trackOf(place.from, b.originCode, b.destCode, marker),
       ...finish(place),
     });
   }
   return out;
+}
+
+/**
+ * The roads this client's cargo has been on. Cargo received at several
+ * warehouses came by several roads; the line drawn is the bulk's.
+ */
+function trackOf(
+  from: Map<string, number>,
+  originCode: string,
+  destCode: string,
+  marker: { placed: boolean; atGate: boolean; queue: unknown; segKey: string; progress: number | null } | null,
+): CabinetMapPlace['track'] {
+  const now = roadsBetween(originCode, destCode);
+  if (!now) return null;
+  const bulk = [...from].sort((a, b) => b[1] - a[1])[0]?.[0] ?? originCode;
+  return {
+    past: roadsBetween(bulk, originCode) ?? [],
+    now,
+    counted: !!marker && marker.progress !== null,
+    // Standing in a border queue or at the gate, it is drawn parked.
+    moving: !!marker && !marker.atGate && !marker.queue && marker.segKey !== 'border_wait' && marker.segKey !== 'uz_queue',
+  };
 }

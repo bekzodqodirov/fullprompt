@@ -17,6 +17,10 @@ const withSerwist = withSerwistInit({
   // offline banner, their own cached snapshot and an IndexedDB outbox, and
   // every other live screen re-reads on its own beat.
   reloadOnOnline: false,
+  // Everything in public/ EXCEPT the customer's 3D map (public/sat, ~9 MB): the
+  // worker downloads this list to every phone that opens the app, warehouses in
+  // China included, and only the cabinet ever draws it.
+  globPublicPatterns: ['icons/**/*', 'vendor/**/*', '*.*'],
 });
 
 // Native/node-only packages that must never enter a webpack bundle.
@@ -66,6 +70,10 @@ const nextConfig: NextConfig = {
     }
     return config;
   },
+  // Versioned by its folder (`/sat/v1/`), so a phone keeps it for good.
+  headers: async () => [
+    { source: '/sat/:path*', headers: [{ key: 'cache-control', value: 'public, max-age=31536000, immutable' }] },
+  ],
   images: {
     // All images come from our own storage via signed URLs; no external hosts.
     remotePatterns: [],

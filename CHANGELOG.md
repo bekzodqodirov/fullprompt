@@ -1,5 +1,22 @@
 # CHANGELOG
 
+## 2026-12-30 — Mijoz kabinetida jonli 3D xarita va 3D karobkalar
+
+So'rovingiz: «cabinet yoqdi shuni qoshsak boladi», «mashina ikonkasini ozgartiraylik gsr furasi bolib korinsin».
+
+Migratsiya yo'q: deploydan keyin `/api/version` bugungi vaqtni ko'rsatsin.
+
+- **Kabinetning tepasida xarita kartasi**: mijozning o'z yo'li, ustida GSR furasi, «Xaritani ochish» tugmasi.
+- **Jonli xarita**: butun yo'ldan mashinagacha, uning ichigacha va mijozning bitta karobkasigacha yaqinlashadi. Yo'l, tog'lar haqiqiy.
+  Birinchi marta ochganda qanday kattalashtirish ko'rsatiladi.
+- **Hamma yo'nalish**: Yiwu, Guanchjou va Urumchidan Qashqar va Xorgosga, u yerdan Toshkent va Andijonga.
+- **3D karobka**: o'lchami yozilgan yukda «Karobkalarni 3D ko'rish» chiqadi: bitta karobka va hammasi paletda.
+- **Mashina belgisi** kabinetda endi GSR furasi.
+- **Eski telefonlarda** avvalgi oddiy xarita ochiladi. Sozlamalarda `cabinet_map_3d` o'chirilsa, hammada oddiy xarita bo'ladi.
+
+Bilib qo'ying: bir joyning yaqin surati birinchi marta 5-12 soniyada tayyorlanadi, keyin tayyor turadi. Mashina ichidagi joy taxminiy, xaritada shunday
+yozilgan.
+
 ## 2026-12-30 — Invoysni tahrirlash: 15–30 ta tovarda ham chalkashmaydi
 
 So'rovingiz: «hamma narsa juda bardak 15-30 tacha tovar pozitsiya bosa odam adashib qoladi», «tanlayotganda kub kilo tnved kodlarini»,

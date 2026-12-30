@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import { createHmac } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { clientLabels } from '../../src/modules/platform/telegram/client-labels';
@@ -573,4 +574,117 @@ test('the map is a real map: markers to tap, and every place listed under it (it
   // Closing gives the page its scroll back.
   await page.locator('.cab-map-close').click();
   expect(await page.evaluate(() => document.body.style.overflow)).toBe('');
+});
+
+test.describe('the live 3D map', () => {
+  // The worker answers `/api/*` itself, where `page.route` cannot see it.
+  test.use({ serviceWorkers: 'block' });
+
+  /**
+   * The live map (2026-12-30). The server's satellite archive is off in a test
+   * run (`SAT_NETWORK`), so the two close-ups are answered here: flat ground at
+   * 1000 m. What is proven is that the whole zoom works from the road to the
+   * carton, and that a phone that cannot have it is left with the flat map.
+   */
+  async function liveMap(page: import('@playwright/test').Page, closeUps: boolean) {
+    await cabinetWithData(page);
+    const boxCm = [60, 50, 47];
+    const [truck, warehouse] = PAYLOAD.map as [(typeof PAYLOAD.map)[0], (typeof PAYLOAD.map)[0]];
+    const live = {
+      ...PAYLOAD,
+      map3d: true,
+      map: [
+        {
+          ...truck,
+          point: { x: 73.48, y: 40.19 },
+          track: { past: ['yw_ka'], now: ['ka_and'], moving: false, counted: true },
+          lots: truck.lots.map((l) => ({ ...l, boxCm })),
+        },
+        { ...warehouse, track: null, lots: warehouse.lots.map((l) => ({ ...l, boxCm })) },
+      ],
+      clients: PAYLOAD.clients.map((c) => ({ ...c, cargo: c.cargo.map((l) => ({ ...l, boxCm })) })),
+    };
+    await page.route('**/api/cabinet/data', (route) =>
+      route.fulfill({ contentType: 'application/json', body: JSON.stringify(live) }),
+    );
+    const picture = await sharp({ create: { width: 64, height: 64, channels: 3, background: '#8a7a5c' } })
+      .webp()
+      .toBuffer();
+    // (1000 + 200) × 7 = 8400 = 32 × 256 + 208
+    const ground = await sharp({
+      create: { width: 257, height: 257, channels: 3, background: { r: 32, g: 208, b: 0 } },
+    })
+      .png()
+      .toBuffer();
+    await page.route('**/api/cabinet/sat/**', (route) =>
+      !closeUps
+        ? route.fulfill({ status: 503, body: 'Not now' })
+        : route.request().url().includes('part=h')
+          ? route.fulfill({ contentType: 'image/png', body: ground })
+          : route.fulfill({ contentType: 'image/webp', body: picture }),
+    );
+    // Without its guide's delay in the way, and with nothing left to animate.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.reload();
+    await page.getByTestId('cab-map-open').click();
+  }
+
+  test('the live map goes from the road to the carton', async ({ page }) => {
+    test.setTimeout(150_000);
+    await liveMap(page, true);
+    const map = page.getByTestId('cab-live-map');
+    // The first time it explains the gesture, once.
+    await expect(page.getByTestId('cab-map-help')).toBeVisible({ timeout: 60_000 });
+    await page.getByRole('button', { name: clientLabels('ru').mapHelpOk }).click();
+    await expect(page.getByTestId('cab-map-help')).toHaveCount(0);
+    await expect(map).toHaveAttribute('data-ready', 'true', { timeout: 60_000 });
+    const sheet = page.getByTestId('cab-map-sheet');
+    await expect(sheet).toContainText('Kashgar → Andijan');
+    await expect(sheet).toContainText('пройдено');
+    for (const stop of ['truck', 'in', 'box'] as const) {
+      await page.getByTestId(`cab-map-stop-${stop}`).click();
+      await expect(map).toHaveAttribute('data-stage', stop, { timeout: 30_000 });
+    }
+    await expect(sheet).toContainText('60 × 50 × 47 см');
+    await page.getByTestId('cab-map-stop-all').click();
+    await expect(map).toHaveAttribute('data-stage', 'all');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      await page.evaluate(() => document.documentElement.clientWidth),
+    );
+    // Whoever prefers the plain map gets it, and is asked nothing next time.
+    await page.getByTestId('cab-map-more').click();
+    await page.getByRole('button', { name: clientLabels('ru').mapPlain }).click();
+    await expect(page.locator('.leaflet-map-pane')).toHaveCount(1);
+    await page.locator('.cab-map-close').click();
+    await page.getByTestId('cab-map-open').click();
+    await expect(page.locator('.leaflet-map-pane')).toHaveCount(1);
+    await page.getByTestId('cab-map-live').click();
+    await expect(map).toBeVisible();
+  });
+
+  test('a place whose close-up cannot be had is said, and the road still shows', async ({ page }) => {
+    test.setTimeout(120_000);
+    await liveMap(page, false);
+    const map = page.getByTestId('cab-live-map');
+    // The guide opens over the note; the note is still there when it is closed.
+    await page.getByRole('button', { name: clientLabels('ru').mapHelpOk }).click({ timeout: 60_000 });
+    await expect(map.getByRole('status')).toContainText(clientLabels('ru').mapNoNear, { timeout: 60_000 });
+    await expect(page.getByTestId('cab-map-sheet')).toContainText('Kashgar → Andijan');
+    await page.locator('.cab-map-close').click();
+    await expect(page.getByTestId('cab-map-screen')).toHaveCount(0);
+  });
+
+  test('a measured lot is shown as its carton and as a stack', async ({ page }) => {
+    test.setTimeout(90_000);
+    await liveMap(page, false);
+    await page.locator('.cab-map-close').click();
+    await page.getByTestId('cab-box-open').click();
+    const screen = page.getByTestId('cab-box-screen');
+    await expect(screen).toContainText('60 × 50 × 47');
+    await expect(screen.locator('canvas')).toBeVisible({ timeout: 30_000 });
+    await screen.getByRole('button', { name: clientLabels('ru').box3dAll }).click();
+    await expect(screen).toContainText('68.5');
+    await screen.locator('.cab-map-close').click();
+    await expect(screen).toHaveCount(0);
+  });
 });

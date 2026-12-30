@@ -12555,3 +12555,17 @@ cells (`xl:contents`), below it a closed row says them in one line. The page's c
 Opening a row closes the last, and the pressed one is put back where it stood (`hold`), or a long detail above drags it off the screen.
 2161. **An edited invoice's header labels stand in the first visible wide column.** They spilled out of the 4-wide A over an empty B; since
 «Маркировка» is hidden on an edited invoice they were cut to four letters. Found by looking at the file.
+
+## 2026-12-30 — The customer's live 3D map (`docs/JONLI-XARITA.md`, no migration)
+
+2162. **The cabinet's information did not move.** The owner turned down two redesigned cabinets and kept the live one; 3D stands in two places
+where it answers something, where the cargo is and how big it is. The flat map is untouched and is the fallback of every failure.
+2163. **The close-ups are drawn by our server on demand and kept.** Shipped whole they are about half a gigabyte along 15 000 km; fetched by the
+phone they would name a foreign host in a customer's browser (#664's lesson). One cell takes 5-12 s once, in one queue, and only on our roads.
+2164. **A small TIFF reader of our own** (`satellite/cog.ts`). The mosaic is one 600 MB file per square degree, read by ranges; sharp cannot, and GDAL
+in the image for one fixed layout is not worth its size. Any other layout is refused by name.
+2165. **The lorry is snapped to the real road, within limits.** An estimate walks a coarse line, a phone reports beside the carriageway; farther than
+30 km / 8 km it stays a pin with no close-up and no kilometres. It is shown on the straightest stretch within 420 m: a trailer across a hairpin looked broken.
+2166. **A carton's centimetres are the warehouse's or none.** A lot received by its totals is drawn at the size its volume gives and prints no size.
+2167. **No QR on the drawn label.** The demo's was noise; the real one names one carton, and a picture that nobody's scanner answers is a false one.
+2168. **`globPublicPatterns` names what the service worker precaches**: by default all of `public/`, so every warehouse phone would download the map.

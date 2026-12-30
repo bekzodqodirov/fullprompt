@@ -49,6 +49,7 @@ function lot(over: Partial<CabinetLot> & { groups?: CargoGroup[] } = {}): Cabine
     perBoxM3: 0.0875,
     photoCount: 0,
     readyCleared: 0,
+    boxCm: null,
     ...over,
     groups,
   };
