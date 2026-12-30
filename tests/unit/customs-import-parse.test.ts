@@ -440,6 +440,8 @@ describe('the declaration a row came from (docs/FURA-INVOYSI.md)', () => {
     };
     // 500 $ at 5 $ a pair is 100 pairs; 90 kg over them is 0.9 kg a pair.
     expect(parseRow(cells(line), index)).toMatchObject({ ok: true, row: { weightPerUnitKg: 0.9 } });
+    const at = HEADER.map((h) => readHeader([h]).index.weightPerUnit).indexOf(0);
+    expect(parseRow(cells({ ...line, [HEADER[at]!]: 0 }), index)).toMatchObject({ row: { weightPerUnitKg: 0.9 } });
     expect(parseRow(cells({ ...line, 'Там.стоим $': null }), index)).toMatchObject({
       ok: true,
       row: { weightPerUnitKg: null },
