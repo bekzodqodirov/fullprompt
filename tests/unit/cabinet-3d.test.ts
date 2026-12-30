@@ -64,6 +64,9 @@ describe('the drawn roads', () => {
     expect(roadsBetween('YW', 'TAS2')).toEqual(['yw_ka', 'ka_tas']);
     expect(roadsBetween('HOR', 'AND')).toEqual(['hor_and']);
     expect(roadsBetween('TAS', 'YW')).toBeNull();
+    // The owner's own spellings, as the estimate reads them.
+    expect(roadsBetween('HOR', 'TASH')).toEqual(['hor_tas']);
+    expect(roadsBetween('KAS', 'TAS')).toEqual(['ka_tas']);
   });
 
   it('ships every picture the ground asks for', () => {
@@ -81,7 +84,7 @@ describe('where the truck stands on its road', () => {
     const p = roads[key].p[Math.round((roads[key].p.length - 1) * share)]!;
     return { x: p[0], y: p[1] };
   };
-  const track = { past: ['yw_ka' as const], now: ['ka_tas' as const], moving: true };
+  const track = { past: ['yw_ka' as const], now: ['ka_tas' as const], moving: true, counted: true };
 
   it('splits the line at the truck and counts the road behind and ahead', () => {
     const t = trackOf({ track, point: at('ka_tas', 0.5), live: false }, roads)!;
@@ -93,7 +96,12 @@ describe('where the truck stands on its road', () => {
   });
 
   it('picks the leg it is on for a truck booked through', () => {
-    const through = { past: [], now: ['yw_ka' as const, 'ka_tas' as const], moving: true };
+    const through = {
+      past: [],
+      now: ['yw_ka' as const, 'ka_tas' as const],
+      moving: true,
+      counted: true,
+    };
     const t = trackOf({ track: through, point: at('yw_ka', 0.3), live: true }, roads)!;
     expect(t.spot?.road).toBe('yw_ka');
     expect(t.leftKm!).toBeGreaterThan(roads.ka_tas.km);
@@ -108,6 +116,13 @@ describe('where the truck stands on its road', () => {
     expect(
       trackOf({ track, point: { x: p.x + 0.15, y: p.y }, live: false }, roads)!.spot,
     ).not.toBeNull();
+  });
+
+  it('counts no kilometres for a truck past its schedule, and still shows its place', () => {
+    const late = { ...track, counted: false };
+    const t = trackOf({ track: late, point: at('ka_tas', 0.5), live: false }, roads)!;
+    expect(t.spot).not.toBeNull();
+    expect([t.doneKm, t.leftKm]).toEqual([null, null]);
   });
 
   it('draws the road of a truck nobody can place, and says no number', () => {

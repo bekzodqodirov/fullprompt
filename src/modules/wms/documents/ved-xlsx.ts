@@ -1,4 +1,4 @@
-import { DOC } from './labels';
+import { DOC, inItem } from './labels';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import ExcelJS from 'exceljs';
 import { db } from '../../platform/db/client';
@@ -48,8 +48,10 @@ import {
   type InvoiceMergeAnswer,
   type InvoiceSourceRow,
 } from './invoice-rows';
-import { draftLines, printedLines, type DraftLine } from './invoice-draft';
+import { draftLines, type DraftLine } from './invoice-draft';
 import { savedDraft } from './invoice-draft-service';
+import { UNIT_WORD } from './invoice-customs';
+import { foldRows, guestNote } from './invoice-fold';
 import { refText, type InvoiceRef } from './invoice-ref';
 import { goodsPairText } from '../../platform/text/goods-pair';
 
@@ -419,9 +421,14 @@ interface PaperRow {
   quantity: number;
   places: number | 'part' | null;
   netto: number;
-  brutto: number;
+  /** null: counted in its host's row (`invoice-fold.ts`). */
+  brutto: number | null;
   price: number | null;
   marks: { text: string; red: boolean }[];
+  /** The printed number of the row it travels inside. */
+  hostNo: number | null;
+  /** What was folded into this row, one line per good. */
+  added: string;
   estimate: string | null;
   piecesNote: string | null;
   taxRefund: boolean;
@@ -443,10 +450,22 @@ const modelPaper = (model: InvoiceModel): PaperRow[] =>
     piecesNote: positionPiecesNote(p),
     taxRefund: p.taxRefund,
     ref: null,
+    hostNo: null,
+    added: '',
   }));
 
 const draftPaper = (lines: readonly DraftLine[]): PaperRow[] =>
-  lines.map((line) => ({ ...line, piecesNote: line.system ? positionPiecesNote(line.system) : null }));
+  foldRows(lines).map(({ line, guests, ...row }) => ({
+    ...row,
+    code: line.code,
+    unit: line.unit,
+    price: line.price,
+    ref: line.ref,
+    taxRefund: line.taxRefund,
+    estimate: line.estimate,
+    piecesNote: line.system ? positionPiecesNote(line.system) : null,
+    added: guests.map((g) => guestNote(g.line, g.merged)).join('\n'),
+  }));
 
 /** The red of a sticker that may hold another good — bold too, so it survives a black-and-white print. */
 const RED_MARK = { name: 'Arial', size: 11, bold: true, color: { argb: 'FFC00000' } } as const;
@@ -472,9 +491,11 @@ export async function buildInvoiceXlsx(batchId: string, answer: InvoiceMergeAnsw
   if (!source) return null;
   const { batch } = source;
   const saved = await savedDraft(batchId);
-  const paper = saved ? draftPaper(printedLines(draftLines(source.rows, saved.lines))) : modelPaper(invoiceModel(source.rows, answer));
-  // The references of an edited invoice (docs/FURA-INVOYSI.md): the LAST two columns — the reference and its «С графа» date — hidden.
-  const refCol = saved ? (source.taxRefundOn ? TAX_REFUND_COL : 11) + 1 : null;
+  const paper = saved ? draftPaper(draftLines(source.rows, saved.lines)) : modelPaper(invoiceModel(source.rows, answer));
+  // The team's own columns of an edited invoice (docs/FURA-INVOYSI.md), the LAST four — what was folded in, the
+  // reference, its «С графа» date and the base's value per unit — hidden, and «Маркировка» with them (the owner, 2026-12-30).
+  const addedCol = saved ? (source.taxRefundOn ? TAX_REFUND_COL : 11) + 1 : null;
+  const refCol = addedCol === null ? null : addedCol + 1;
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet('invoice packinglist');
   sheet.columns = [
@@ -483,7 +504,7 @@ export async function buildInvoiceXlsx(batchId: string, answer: InvoiceMergeAnsw
     // L: «Возврат НДС (退税) / Tax refund» (0153, §J5) — APPENDED after
     // «Сумма», so A-K, the `J*F` amount and the four SUMs are untouched.
     ...(source.taxRefundOn ? [{ width: 14 }] : []),
-    ...(refCol !== null ? [{ width: 34 }, { width: 13 }] : []),
+    ...(refCol !== null ? [{ width: 60 }, { width: 34 }, { width: 13 }, { width: 16 }] : []),
   ];
 
   const [sender, seller, consignee, transport, delivery, customsPost] = await Promise.all([
@@ -541,7 +562,7 @@ export async function buildInvoiceXlsx(batchId: string, answer: InvoiceMergeAnsw
     '№', DOC.lotMarks, DOC.productName, DOC.hsCode, DOC.unit, DOC.quantity, DOC.places,
     DOC.netWeight, DOC.grossWeight, DOC.price, DOC.totalAmount,
     ...(source.taxRefundOn ? [DOC.taxRefundCustoms] : []),
-    ...(refCol !== null ? [DOC.customsRef, DOC.customsRefDate] : []),
+    ...(refCol !== null ? [DOC.addedGoods, DOC.customsRef, DOC.customsRefDate, DOC.customsRefBase] : []),
   ];
   head.font = { bold: true };
   head.alignment = { wrapText: true, vertical: 'middle' };
@@ -559,9 +580,9 @@ export async function buildInvoiceXlsx(batchId: string, answer: InvoiceMergeAnsw
       position.code,
       position.unit,
       position.quantity,
-      position.places === 'part' ? DOC.partOfPlace : (position.places ?? ''),
+      position.hostNo !== null ? inItem(position.hostNo) : position.places === 'part' ? DOC.partOfPlace : (position.places ?? ''),
       position.netto,
-      position.brutto,
+      position.brutto ?? inItem(position.hostNo!),
       position.price ?? '',
       '',
     ];
@@ -607,9 +628,18 @@ export async function buildInvoiceXlsx(batchId: string, answer: InvoiceMergeAnsw
       row.getCell(TAX_REFUND_COL).fill = TAX_REFUND_FILL;
       cell.fill = TAX_REFUND_FILL;
     }
+    if (addedCol !== null && position.added) {
+      row.getCell(addedCol).value = position.added;
+      row.getCell(addedCol).alignment = { wrapText: true, vertical: 'top' };
+    }
     if (refCol !== null && position.ref) {
       row.getCell(refCol).value = refText(position.ref);
       row.getCell(refCol + 1).value = position.ref.declaredAt?.split('-').reverse().join('.') ?? '';
+      if (position.ref.priceUsd !== null) {
+        const base = row.getCell(refCol + 2);
+        base.value = position.ref.priceUsd;
+        base.numFmt = `0.00## "$/${UNIT_WORD[position.ref.unit ?? ''] ?? 'ед.'}"`;
+      }
     }
   }
   const total = sheet.getRow(rowNo + 1);
@@ -627,7 +657,7 @@ export async function buildInvoiceXlsx(batchId: string, answer: InvoiceMergeAnsw
       cell.font = { ...(cell.font ?? {}), name: 'Arial' };
     });
   });
-  if (refCol !== null) for (const col of [refCol, refCol + 1]) sheet.getColumn(col).hidden = true;
+  if (refCol !== null) for (const col of [2, refCol - 1, refCol, refCol + 1, refCol + 2]) sheet.getColumn(col).hidden = true;
   return Buffer.from(await workbook.xlsx.writeBuffer());
 }
 

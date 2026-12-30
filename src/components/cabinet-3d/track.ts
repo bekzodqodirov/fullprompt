@@ -129,10 +129,14 @@ export function trackOf(
       here,
     ],
     rest: [here, ...line.slice(snap.i + 1), ...track.now.slice(n + 1).flatMap((k) => roads[k].p)],
-    doneKm: near
-      ? Math.round(sum(track.past) + sum(track.now.slice(0, n)) + roads[key].km * share)
-      : null,
-    leftKm: near ? Math.round(roads[key].km * (1 - share) + sum(track.now.slice(n + 1))) : null,
+    doneKm:
+      near && track.counted
+        ? Math.round(sum(track.past) + sum(track.now.slice(0, n)) + roads[key].km * share)
+        : null,
+    leftKm:
+      near && track.counted
+        ? Math.round(roads[key].km * (1 - share) + sum(track.now.slice(n + 1)))
+        : null,
     spot: near ? { road: key, lon: snap.lon, lat: snap.lat } : null,
   };
 }

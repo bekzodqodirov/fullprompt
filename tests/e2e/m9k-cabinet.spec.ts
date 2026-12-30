@@ -597,7 +597,7 @@ test.describe('the live 3D map', () => {
         {
           ...truck,
           point: { x: 73.48, y: 40.19 },
-          track: { past: ['yw_ka'], now: ['ka_and'], moving: false },
+          track: { past: ['yw_ka'], now: ['ka_and'], moving: false, counted: true },
           lots: truck.lots.map((l) => ({ ...l, boxCm })),
         },
         { ...warehouse, track: null, lots: warehouse.lots.map((l) => ({ ...l, boxCm })) },

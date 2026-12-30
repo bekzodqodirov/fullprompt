@@ -327,11 +327,13 @@ describe('the map and the bot read the one placement', () => {
     expect(boardCard).toContain('  if (yard) dates.push(yard);');
   });
 
-  it('a truck nothing honest places is not drawn — its spent walk ends ON the destination warehouse', async () => {
+  it('a truck past its schedule stays on the last leg, never ON the destination; a one-leg road draws nothing', async () => {
     const row = { ...truckRow, departedAt: new Date(Date.now() - 800 * HOUR) };
     const marker = (await truckFor(row, ends('KA', 'TAS1'), {}))!;
-    expect(marker.overdue).toBe(true);
-    expect(marker.placed).toBe(false);
+    expect(marker).toMatchObject({ overdue: true, placed: true, segKey: 'uz', dated: false });
+    expect(marker.x).toBeGreaterThan(72);
+    const china = (await truckFor(row, ends('YW', 'KA'), {}))!;
+    expect(china).toMatchObject({ overdue: true, placed: false });
   });
 });
 
@@ -383,12 +385,11 @@ describe('the customer reads the same truck', () => {
     expect(truck.remainingDays).toBeNull();
   });
 
-  it('a truck nothing honest places is listed on the customer’s map with no point — never on the Tashkent dot', async () => {
+  it('a truck past its schedule is on the customer’s map on the last leg — never on the Tashkent dot', async () => {
     const b = await mintBatch('KA', 'TAS1', { departedAt: new Date(Date.now() - 800 * HOUR) });
     await ride(b.id);
     const truck = (await cabinetMap([clientId])).find((p) => p.kind === 'truck')!;
-    expect(truck).toBeDefined();
-    expect(truck.point).toBeNull();
+    expect(truck.point!.x).toBeGreaterThan(72);
   });
 
   it('a truck due NOW (12 km out, past its slowest pace) shows the customer no date — as the office and the map show none', async () => {

@@ -1,7 +1,9 @@
+import { corridorCode } from './map-data';
+
 /**
  * The roads the 3D map can draw, by name: one file each in
  * `public/sat/v1/road/`, the real carriageway from OpenStreetMap
- * (`docs/JONLI-XARITA.md`). Client-safe — the browser reads the same names.
+ * (`docs/JONLI-XARITA.md`). The browser imports only the TYPE.
  *
  * `ROAD_LEG_POINTS` stays what the estimate walks on; these are only drawn.
  */
@@ -21,8 +23,8 @@ export const ROAD_KEYS = [
 export type RoadKey = (typeof ROAD_KEYS)[number];
 
 const CHINA = ['yw', 'gz', 'uch'];
-/** Both Tashkent warehouses stand on the same road. */
-const place = (code: string) => (/^TAS\d?$/i.test(code) ? 'tas' : code.toLowerCase());
+/** A code as the estimate reads it (`corridorCode`); both Tashkent warehouses stand on the same road. */
+const place = (code: string) => corridorCode(code).toLowerCase().replace(/^tas\d$/, 'tas');
 
 /** The road files between two warehouses, in order; null when nobody has drawn that road. */
 export function roadsBetween(originCode: string, destCode: string): RoadKey[] | null {

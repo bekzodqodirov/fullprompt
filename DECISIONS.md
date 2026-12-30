@@ -12510,16 +12510,41 @@ searched on the real rows: the index leads and the nearest value follows, as he 
 «index ? bolib qolyabti»). A base imported before #2146 holds none, and asking for a third upload of 95 MB for a figure the row already carries
 (netto × price ÷ value) was ours to avoid. Measured on his real quarter with every stored index removed: all 50 offered declarations showed theirs.
 
+## 2026-12-30 — Kashgar and Horgos trucks stuck at «Joyi aniq emas»
+
+2148. **A spent schedule keeps the truck on its last leg.** The owner: «qashqar va horgosdan jonagan mashinalar … lokatsiyasi aniq emas bolib turib
+qolyabti». A Kashgar → Tashkent truck with no pin and no phone read «O'zbekiston hududida» for two days, then lost its place and its dot at the
+hour the schedule ended (~126 h to Andijan, ~150 h to Tashkent), and kept neither until it was unloaded. The last leg is no better proven than it
+was an hour earlier, so the sentence says «jadval bo'yicha taxmin» beside «muddatdan oshdi». Never the destination's dot, never a % or a date.
+Not done, offered: holding a Kashgar truck at Irkeshtam until a press, as Horgos (#1593) — it would undo his 9a.
+2149. **A warehouse code the corridor table does not know is read by its city** (`corridorCode`, map-data.ts). With the code `HOR` no Horgos truck can
+lose its place (swept over pins, fixes and hours), so a Horgos truck at «Joyi aniq emas» has an unmapped code at one end: his Tashkent
+warehouse is `TASH` (his screenshots, HOR-030 and HOR-031). A code that spells no known city still has no road.
+
+## 2026-12-30 — The truck's invoice: a good inside another, the packing, the AI's codes (0177)
+
+2150. **A folded good keeps its own figures and remembers its host** (`invoice-fold.ts`, `into_id`). The sums are made when the paper is drawn, so
+taking it out is forgetting one id and nothing is counted twice.
+2151. **A folded good of another code stays on the paper under its own name, code, count and netto**; only its places and brutto move («в поз. N»).
+The owner asked for it to go into the other row with the trace in a hidden column; cargo that no visible row names is undeclared cargo, so
+this part is our choice and was told to him. The same code, unit, price, customs scope and tax-refund answer joins whole.
+2152. **The packing comes off the row that states the places** (his 3.2), and a netto a person typed is left alone until asked for by name (3.1).
+2153. **The AI is asked which codes truly describe the good and never which is cheap** (`tnved/options.ts`): it is not told the rates, the VED's
+engine prices its answers, and a person picks. «None» is an answer. A code no declaration of the base carries says so: the model can
+write a code that does not exist. A pick stays on this invoice (2.1 a) and drops the reference, which belonged to the old code.
+2154. **«Маркировка» is hidden on an edited invoice** with what was added, the reference, its date and the base's value: they are the team's (his
+words). The system's own invoice, with no edit, prints as before.
+
 ## 2026-12-30 — The customer's live 3D map (`docs/JONLI-XARITA.md`, no migration)
 
-2148. **The cabinet's information did not move.** The owner turned down two redesigned cabinets and kept the live one; 3D stands in two places
+2155. **The cabinet's information did not move.** The owner turned down two redesigned cabinets and kept the live one; 3D stands in two places
 where it answers something, where the cargo is and how big it is. The flat map is untouched and is the fallback of every failure.
-2149. **The close-ups are drawn by our server on demand and kept.** Shipped whole they are about half a gigabyte along 15 000 km; fetched by the
+2156. **The close-ups are drawn by our server on demand and kept.** Shipped whole they are about half a gigabyte along 15 000 km; fetched by the
 phone they would name a foreign host in a customer's browser (#664's lesson). One cell takes 5-12 s once, in one queue, and only on our roads.
-2150. **A small TIFF reader of our own** (`satellite/cog.ts`). The mosaic is one 600 MB file per square degree, read by ranges; sharp cannot, and GDAL
+2157. **A small TIFF reader of our own** (`satellite/cog.ts`). The mosaic is one 600 MB file per square degree, read by ranges; sharp cannot, and GDAL
 in the image for one fixed layout is not worth its size. Any other layout is refused by name.
-2151. **The lorry is snapped to the real road, within limits.** An estimate walks a coarse line, a phone reports beside the carriageway; farther than
+2158. **The lorry is snapped to the real road, within limits.** An estimate walks a coarse line, a phone reports beside the carriageway; farther than
 30 km / 8 km it stays a pin with no close-up and no kilometres. It is shown on the straightest stretch within 420 m: a trailer across a hairpin looked broken.
-2152. **A carton's centimetres are the warehouse's or none.** A lot received by its totals is drawn at the size its volume gives and prints no size.
-2153. **No QR on the drawn label.** The demo's was noise; the real one names one carton, and a picture that nobody's scanner answers is a false one.
-2154. **`globPublicPatterns` names what the service worker precaches**: by default all of `public/`, so every warehouse phone would download the map.
+2159. **A carton's centimetres are the warehouse's or none.** A lot received by its totals is drawn at the size its volume gives and prints no size.
+2160. **No QR on the drawn label.** The demo's was noise; the real one names one carton, and a picture that nobody's scanner answers is a false one.
+2161. **`globPublicPatterns` names what the service worker precaches**: by default all of `public/`, so every warehouse phone would download the map.

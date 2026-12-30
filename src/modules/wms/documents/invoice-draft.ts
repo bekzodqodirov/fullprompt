@@ -57,6 +57,8 @@ export interface SavedLine extends DraftFigures {
   members: DraftMember[];
   estimate: string | null;
   taxRefund: boolean;
+  /** The id of the row it travels inside (0177), or null. */
+  into: string | null;
 }
 
 export interface DraftLine extends DraftFigures {
@@ -74,6 +76,10 @@ export interface DraftLine extends DraftFigures {
   marks: { text: string; red: boolean }[];
   estimate: string | null;
   taxRefund: boolean;
+  /** The key of the row it travels inside (`invoice-fold.ts`), or null. */
+  into: string | null;
+  /** The customs scopes of its cargo: rows of two scopes are never one. */
+  scope: string;
 }
 
 /** The units a customs invoice row may state; a row keeps whatever it already says. */
@@ -109,6 +115,8 @@ export function draftLines(
     places: source[i]!.places,
   });
 
+  const scopeOf = (live: readonly number[]) => [...new Set(live.map((i) => source[i]!.scope))].sort().join('\u0000');
+
   const lines: DraftLine[] = [];
   const claimed = new Set<number>();
   for (const line of saved ?? []) {
@@ -130,6 +138,7 @@ export function draftLines(
           systemMembers.some((m) => !sameMember(m, line.members.find((old) => old.key === m.key)!))),
       estimate: system ? positionEstimateNote(system) : line.estimate,
       taxRefund: live.length > 0 ? live.some((i) => source[i]!.taxRefund) : line.taxRefund,
+      scope: scopeOf(live),
     });
   }
 
@@ -161,6 +170,8 @@ export function draftLines(
       marks: [],
       estimate: positionEstimateNote(position),
       taxRefund: position.taxRefund,
+      into: null,
+      scope: scopeOf(live),
     });
   }
 
@@ -169,9 +180,6 @@ export function draftLines(
   const red = redLabelsOf(source, lines.flatMap((line) => (line.system ? [line.system] : [])));
   return lines.map((line) => (line.system ? { ...line, marks: labelRuns(line.system, red) } : line));
 }
-
-/** What the paper prints: every row whose cargo is aboard. */
-export const printedLines = (lines: readonly DraftLine[]): DraftLine[] => lines.filter((line) => !line.gone);
 
 /** What the truck says about a row's cargo, in one word a save is compared by. */
 export const cargoSig = (line: Pick<DraftLine, 'systemMembers'>): string =>
@@ -196,6 +204,8 @@ export interface LineEdit {
   stamp: boolean;
   /** Take the row away — allowed only when none of its cargo is aboard. */
   drop: boolean;
+  /** The key of the row it travels inside, or null. */
+  into: string | null;
 }
 
 export type EditRefusal =
@@ -205,10 +215,11 @@ export type EditRefusal =
   | 'bad_number'
   | 'net_over_gross'
   | 'not_gone'
-  | 'ref_missing';
+  | 'ref_missing'
+  | 'bad_host';
 
 export type EditResult =
-  | { ok: true; lines: { line: DraftLine; next: DraftFigures; members: DraftMember[] }[] }
+  | { ok: true; lines: { line: DraftLine; next: DraftFigures; members: DraftMember[]; into: string | null }[] }
   | { ok: false; error: EditRefusal; key?: string };
 
 function figure(raw: string, scale: number, max: number): number | null {
@@ -265,8 +276,14 @@ export function applyEdits(
       if (!found) return refuse('ref_missing');
       ref = found;
     }
+    // A host that is no longer on the invoice leaves its guest standing by itself.
+    const host = edit.into === null ? undefined : byKey.get(edit.into);
+    const into = host && !host.drop ? host.key : null;
+    // One step only: a host that travels inside a third row would be counted nowhere.
+    if (into !== null && (into === line.key || host!.into !== null)) return refuse('bad_host');
     out.push({
       line,
+      into,
       next: {
         name,
         code,

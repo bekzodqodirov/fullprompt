@@ -19,7 +19,7 @@ ikonkasini … gsr furasi bolib korinsin», and the go-ahead «cabinet yoqdi shu
    context, a failed download, or the person's own «Oddiy xaritaga o‘tish» (remembered on the phone).
 2. **Nothing private in the picture.** No batch code, no plate, nobody else's client code; others' cargo is drawn without a word.
 3. **Nothing invented is printed.** Centimetres only from `boxCmOf` (uniform lot, all three typed); kilometres only when the truck
-   is near its road (`trackOf`: 8 km for a phone, 30 km for an estimate), with «~» on an estimate; the place inside the trailer is
+   is near its road (`trackOf`: 8 km for a phone, 30 km for an estimate) and is not past its schedule, with «~» on an estimate; the place inside the trailer is
    said to be approximate, because the system does not record it.
 4. **No outside host from the browser.** Pictures come from `/sat/v1/` (static, cached for good — change a file, change the folder)
    and `/api/cabinet/sat/<cell>` (signed). The service worker must not precache `public/sat` (`globPublicPatterns`).

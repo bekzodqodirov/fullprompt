@@ -60,9 +60,10 @@ export interface CabinetMapPlace {
    * A truck's roads by name, for the 3D map: `past` is how this client's cargo
    * reached the truck's starting warehouse, `now` the truck's own trip. Null
    * for a pair of warehouses whose road nobody has drawn — the 3D map then
-   * shows the point and stops above it.
+   * shows the point and stops above it. `counted` is false for a truck past
+   * its schedule: how far it has come is unknown, so no kilometres either.
    */
-  track: { past: RoadKey[]; now: RoadKey[]; moving: boolean } | null;
+  track: { past: RoadKey[]; now: RoadKey[]; moving: boolean; counted: boolean } | null;
   boxes: number;
   kg: number;
   m3: number;
@@ -260,7 +261,7 @@ function trackOf(
   from: Map<string, number>,
   originCode: string,
   destCode: string,
-  marker: { placed: boolean; atGate: boolean; queue: unknown; segKey: string } | null,
+  marker: { placed: boolean; atGate: boolean; queue: unknown; segKey: string; progress: number | null } | null,
 ): CabinetMapPlace['track'] {
   const now = roadsBetween(originCode, destCode);
   if (!now) return null;
@@ -268,6 +269,7 @@ function trackOf(
   return {
     past: roadsBetween(bulk, originCode) ?? [],
     now,
+    counted: !!marker && marker.progress !== null,
     // Standing in a border queue or at the gate, it is drawn parked.
     moving: !!marker && !marker.atGate && !marker.queue && marker.segKey !== 'border_wait' && marker.segKey !== 'uz_queue',
   };

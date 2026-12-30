@@ -17,6 +17,35 @@ Migratsiya yo'q: deploydan keyin `/api/version` bugungi vaqtni ko'rsatsin.
 Bilib qo'ying: bir joyning yaqin surati birinchi marta 5-12 soniyada tayyorlanadi, keyin tayyor turadi. Mashina ichidagi joy taxminiy, xaritada shunday
 yozilgan.
 
+## 2026-12-30 — Invoysda: tovarni boshqasiga qo'shish, netto hisobi, AI'dan TNVED kod
+
+So'rovingiz: «2 ta tovar kg juda kam va bu tovarni men boshqa tovarni ichiga qoshib yubormohchiman … AI qoshishimiz kerak … nettoni mesta
+sonini 1 kg deb belgilab …».
+
+Migratsiya bor: 0177.
+
+- **«Boshqa tovarga qo'shish»**: mestasi va bruttosi tanlangan tovarga o'tadi, GS kodi va harfi o'sha qatorda qizil chiqadi. Kodi bir xil bo'lsa,
+  to'liq qo'shiladi. Kodi boshqa bo'lsa, nomi, kodi, soni va nettosi kichik qator bo'lib qoladi. «Ajratish» bilan qaytadi.
+- **«Nettoni hisoblash»**: netto = brutto − mesta × qadoq (1 kg, o'zgartirsa bo'ladi). Faqat mestasi yozilgan tovardan ayriladi, qo'lda yozilgan
+  nettoga tegilmaydi.
+- **«🤖 Arzonroq kod bormi?»**: AI faqat tovarga haqiqatan mos kodlarni aytadi, sistema har birining to'lovi, farqi va hujjatlarini ko'rsatadi.
+  Kerak bo'lsa avval savol beradi. Kodni o'zingiz tanlaysiz, u faqat shu invoysga yoziladi.
+- **Excelda** yashirin ustunlar: «Маркировка», nima qo'shildi, ssilka, C grafa sanasi va shu ssilkaning bazadagi qiymati.
+
+## 2026-12-30 — Qashqar va Horgosdan chiqqan mashinalar «Joyi aniq emas» bo'lib qolmaydi
+
+So'rovingiz: «qashqar va horgosdan jonagan mashinalar toshkent yoki andijonga shuni lokatsiyasi aniq emas bolib turib qolyabti».
+
+Migratsiya yo'q: deploydan keyin `/api/version` bugungi vaqtni ko'rsatsin.
+
+- **Sababi**: Qashqar–Andijon jadvali taxminan 5 kun, Qashqar–Toshkent 6 kun. Shu muddat o'tib, haydovchi telefoni ham, logist belgisi ham
+  bo'lmasa, sistema mashina joyini «unutib» qo'yardi va xaritadan ham olib tashlardi.
+- **Endi** mashina yo'lning oxirgi bo'lagida qoladi: «O'zbekiston hududida · muddatdan oshdi · jadval bo'yicha taxmin». Doska, dashboard,
+  mashina kartasi, xarita, bot va mijoz kabineti bir xil ko'rsatadi. Sana va foiz yozilmaydi, mashina Toshkentga yetgandek ham chizilmaydi.
+- **Horgosda sabab sklad kodi edi**: Toshkent skladi TASH deb yozilgan, sistema esa faqat TAS1 va TAS2 ni bilardi va yo'lni topolmasdi. Endi
+  shahar kodning boshidan taniladi. HOR-030 va HOR-031 «Horgos navbatida» bo'limiga o'tadi, logist belgi bossa oldinga suriladi.
+- Aniq joy uchun baribir haydovchi ilovasi yoki logist belgisi («Chegarada», «Qirg'izistonda», «O'zbekistonda») kerak.
+
 ## 2026-12-30 — GTDlarning indeksi «?» emas, raqam bo'lib chiqadi
 
 So'rovingiz: «index ? bolib qolyabti taxrirlashda … gtd indexlari korinmayabti ssilka olishda».
