@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Icon, type IconName } from '@/components/ui/icon';
+import { SmsLine } from '@/components/sms-line';
 import { Overlay } from '@/components/ui/overlay';
 import { quickCreateLeadAction, type QuickCreateResult } from '@/app/(protected)/crm/actions';
 import {
@@ -140,6 +141,7 @@ export function QuickCreate({
     name: string;
     dealId: string | null;
     addressCard: QuickClientResult['addressCard'] | null;
+    sms: QuickClientResult['sms'] | null;
   } | null>(null);
   const [copied, setCopied] = useState(false);
   // A door that needs to know WHO first (a payment, a calculation) turns the
@@ -237,6 +239,7 @@ export function QuickCreate({
         name: result.name!,
         dealId: (result as QuickClientResult).dealId ?? null,
         addressCard: (result as QuickClientResult).addressCard ?? null,
+        sms: (result as QuickClientResult).sms ?? null,
       });
       reset();
       router.refresh();
@@ -323,6 +326,7 @@ export function QuickCreate({
                 ⚠ {t('addressFailed')}
               </p>
             )}
+            <SmsLine outcome={madeClient.sms} />
             <div className="flex items-center gap-2">
               <button
                 type="button"

@@ -1247,6 +1247,13 @@
       "when": 1785190000156,
       "tag": "0177_invoice_fold",
       "breakpoints": true
+    },
+    {
+      "idx": 178,
+      "version": "7",
+      "when": 1785190000157,
+      "tag": "0178_client_sms",
+      "breakpoints": true
     }
   ]
 }

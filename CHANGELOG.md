@@ -1,5 +1,27 @@
 # CHANGELOG
 
+## 2026-12-30 — Yangi klient kodi mijozga SMS bo'lib boradi
+
+So'rovingiz: «klient code ochgan paytda sms habar borsin … botga silka va klient kod bilan», javoblaringiz: «2 ha yuborsin /
+4 kartadagi tugma bn yuborilsin», «ozbekcha rushcha bitta shablonda», shartnomasiz va oylik to'lovsiz xizmat.
+
+Migratsiya bor: 0178. **O'chiq holda chiqadi**: yoqmaguningizcha hech kimga o'zi ketmaydi.
+
+- **Yangi kod** ochilganda (hodim, yutilgan lid yoki AI ochsa ham) mijozga bitta SMS ketadi: klient kodi va bot havolasi. Ikki marta ketmaydi.
+- **Vaqti**: 09:00–18:00 (Toshkent). Boshqa paytda ochilgan kodniki navbatda turadi va 09:00 da ketadi. Soatlar shu sahifada o'zgaradi.
+- **Matn** bitta: o'zbekcha va ruscha birga, lotin harflarida (bitta SMS puliga sig'adi). SMS faqat O'zbekiston raqamiga ketadi.
+- **Eski mijozlarga** faqat kartasidagi «SMS yuborish» tugmasi bilan. Bir mijozga 10 daqiqada bir martadan ko'p ketmaydi.
+- **Boshqaruv → Mijozlarga SMS**: matn, yoqish, o'z raqamingizga sinov va oxirgi 30 ta SMS.
+- SMS xizmati aniq javob bermasa, tizim uni qayta yubormaydi va «Noma'lum» deb ko'rsatadi: ikki marta ketib qolmasin.
+- Hisobda pul tugasa yoki xizmat rad etsa, adminlarga Telegramda bir marta xabar keladi. Pul tushsa, kutayotgan SMSlar o'zi ketadi.
+- Sotuvchiga boradigan «yangi mijoz» xabarida endi mijozning Telegram chati havolasi ham bor.
+
+**Yoqish uchun** (smsapi.uz):
+
+1. Matnni smsapi.uz'da shablon qilib tasdiqlating. Boshqaruv → Mijozlarga SMS'da u botingiz nomi bilan tayyor turadi. Shablon turi «xizmat» (service) bo‘lsin, reklama emas: xizmat xabariga qonundagi vaqt cheklovi yo‘q.
+2. Serverdagi `.env` ga `SMSAPI_UZ_KEY` ni yozing va `docker compose up -d app` bosing.
+3. Shu sahifada matnni saqlang, o'z raqamingizga sinov yuboring, keyin «Yangi kodga SMS o'zi ketsin»ni yoqing.
+
 ## 2026-12-30 — Mijoz kabinetida jonli 3D xarita va 3D karobkalar
 
 So'rovingiz: «cabinet yoqdi shuni qoshsak boladi», «mashina ikonkasini ozgartiraylik gsr furasi bolib korinsin».

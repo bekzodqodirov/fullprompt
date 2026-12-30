@@ -36,6 +36,7 @@ import { machineMayTouch } from '../agent/machine-owner';
 import { getSetting } from '../../platform/settings/service';
 import { machineHands } from '../../platform/settings/agent-seat';
 import type { AddressCardOutcome } from '../client-card/address-card';
+import type { SmsOutcome } from '../client-sms/text';
 
 /**
  * The funnel's own board-order table (0075).
@@ -1098,6 +1099,8 @@ export interface WinLeadResult {
    * own lead, or an unowned one: the dialog then says the outcome TO him.
    */
   addressCardSelf?: boolean;
+  /** Whether the new code goes to the client by SMS (0178) — only on the press that MINTED it. */
+  sms?: SmsOutcome;
 }
 
 /** The win's deals, named by its token: the main deal, and one per other sale (by its oldest request). */
@@ -1144,6 +1147,7 @@ export async function winLead(
   let clientCode: string;
   let minted = false;
   let addressCard: AddressCardOutcome | undefined;
+  let sms: SmsOutcome | undefined;
   // The minted code's seller, kept: the dialog says the address card's
   // outcome to him in the second person when he is the one who pressed.
   let sellerId: string | null = null;
@@ -1215,6 +1219,11 @@ export async function winLead(
     if (minted && input.addressCard !== 'skip') {
       const { sendNewClientCard } = await import('../client-card/address-card');
       addressCard = await sendNewClientCard(clientId!, ctx.actorId);
+    }
+    // The client's own SMS (0178), for the card's reason in the card's place — and for the AI's codes too (his 2 a).
+    if (minted) {
+      const { sendNewClientSms } = await import('../client-sms/service');
+      sms = await sendNewClientSms(clientId!, ctx.actorId);
     }
     await writeAudit(db, ctx, {
       entityType: 'lead',
@@ -1380,6 +1389,7 @@ export async function winLead(
     minted,
     otherDeals: others.map((other) => ({ id: other.id, code: codeOf.get(other.id) ?? '' })),
     ...(addressCard ? { addressCard, addressCardSelf: sellerId === ctx.actorId } : {}),
+    ...(sms ? { sms } : {}),
   };
 }
 

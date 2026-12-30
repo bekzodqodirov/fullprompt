@@ -13,6 +13,8 @@ import { autoLinkClientToVerifiedChats } from '@/modules/platform/telegram/clien
 import { activeClientsByPhone } from '@/modules/wms/client-cabinet/service';
 import { stampUnattributedCargo } from '@/modules/wms/staff/stamp';
 import { celebrateNewClient } from '@/modules/wms/staff/celebrate';
+import { sendNewClientSms } from '@/modules/wms/client-sms/service';
+import type { SmsOutcome } from '@/modules/wms/client-sms/text';
 import { sendNewClientCard, type AddressCardOutcome } from '@/modules/wms/client-card/address-card';
 import {
   ClientError,
@@ -124,6 +126,8 @@ export interface QuickClientResult {
    * words it to him («Telegramingiz…», review CUST-8).
    */
   addressCard?: AddressCardOutcome;
+  /** Whether the client gets the code by SMS (0178). */
+  sms?: SmsOutcome;
 }
 
 /**
@@ -240,9 +244,10 @@ export async function quickCreateClientAction(input: {
     // throwing (sendNewClientCard catches its own), INSIDE this try: a throw
     // here would answer «failed» and the next press would mint a second code.
     const addressCard = await sendNewClientCard(row.id, actor.id);
+    const sms = await sendNewClientSms(row.id, actor.id);
     revalidatePath('/admin/clients');
     revalidatePath('/bitimlar', 'layout');
-    return { ok: true, id: row.id, code: row.clientCode, name: row.name, dealId, addressCard };
+    return { ok: true, id: row.id, code: row.clientCode, name: row.name, dealId, sms, addressCard };
   } catch (err) {
     if (err instanceof ClientError) return { ok: false, error: err.code };
     // The deploy-morning rule (#473): an action that touches the database
@@ -303,6 +308,8 @@ export async function createClientAction(
   // address so the card can say where the address card went when it did not
   // go to the seller (the action's own state dies with the redirect).
   const addressCard = await sendNewClientCard(row.id, actor.id);
+  // Its outcome stands on the card he lands on.
+  await sendNewClientSms(row.id, actor.id);
 
   revalidatePath('/admin/clients');
   revalidatePath('/bitimlar', 'layout');

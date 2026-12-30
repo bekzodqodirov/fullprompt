@@ -12569,3 +12569,19 @@ in the image for one fixed layout is not worth its size. Any other layout is ref
 2166. **A carton's centimetres are the warehouse's or none.** A lot received by its totals is drawn at the size its volume gives and prints no size.
 2167. **No QR on the drawn label.** The demo's was noise; the real one names one carton, and a picture that nobody's scanner answers is a false one.
 2168. **`globPublicPatterns` names what the service worker precaches**: by default all of `public/`, so every warehouse phone would download the map.
+
+## 2026-12-30 — The client's SMS with a new code (0178)
+
+2169. **The row is written before the service is asked, and an unclear answer is never asked again by the machine** (`client_sms`, `unknown`).
+Within one attempt it is asked twice under one `idempotency_key`, which the service promises is one SMS and one payment. After a clear refusal the
+name changes, or it would answer with that refusal for ever. How long it remembers a name is not said, so later a person presses again.
+2170. **Queued at the doors that mint a code, never in `createClient`** — the import opens the whole book through that one. `winLead` queues for
+the AI's codes too (his 2 a), where the seller's address card is skipped.
+2171. **The service is one file** (`platform/sms/provider.ts`): the owner changed it three times in an hour. The approved words live in one settings
+row and not in the code, because the service decides them; both languages stand in one text (his word), in Latin letters, so it costs one SMS.
+2172. **The answers are read by status and `error_code`, from the docs behind the login** (read in the owner's browser, 2026-12-30). 403 is the
+template, not the key; `scheduled: true` is taken but held until 09:00; a message is at most 160 characters. No real SMS had been sent yet.
+2173. **Switched off by default, and what waits when it is switched off is dropped.** A number that is not plainly Uzbek is no number here:
+guessing a country would send a client's code to a stranger. The button on the card is his 4: no mass sending exists.
+2174. **Only inside 09:00-18:00 Tashkent, hours he can change.** The law (PQ-265, from 2026-11-01) holds
+adverts to them; a template approved as «service» goes at any hour. So the hours are only our care for the client's night, and his to widen.

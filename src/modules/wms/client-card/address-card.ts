@@ -9,6 +9,8 @@ import { cardLink } from '../../platform/notifications/links';
 import { NEW_CLIENT_CARD } from '../../platform/notifications/note-card';
 import { notifyStaffTelegram, reachOf, type Reach } from '../../platform/notifications/staff';
 import { clientLabels } from '../../platform/telegram/client-labels';
+import { telegramPhoneUrl } from '../../platform/telegram/map-link';
+import { smsPhoneOf } from '../client-sms/text';
 import { GS_REMINDER } from '../agent/seed-kb';
 
 /**
@@ -99,6 +101,8 @@ export function newClientStaffText(input: {
   /** The bot line is not in the forwardable part — no bot name in time, or no token (review CUST-6). */
   noBotLink: boolean;
   alreadyLinked: boolean;
+  /** Telegram's own link to the client's chat — opens it when his privacy lets it. */
+  chatUrl?: string | null;
   cardUrl: string | null;
 }): string {
   const lines = [`🆕 ${input.code} · ${input.name}`, `Pastdagi ${input.messages} ta xabarni belgilab mijozga forward qiling ⬇️`];
@@ -114,6 +118,7 @@ export function newClientStaffText(input: {
   // A sibling code on a number that already has the cabinet (judge SEC-14):
   // the code joined it by itself, so the bot line is not news to this customer.
   if (input.alreadyLinked) lines.push('ℹ️ Mijoz botga allaqachon ulangan');
+  if (input.chatUrl) lines.push(`💬 Mijoz chati: ${input.chatUrl}`);
   if (input.cardUrl) lines.push(input.cardUrl);
   return lines.join('\n');
 }
@@ -186,6 +191,11 @@ async function botUrl(): Promise<string | null> {
   }
 }
 
+const chatUrlOf = (phones: unknown): string | null => {
+  const n = smsPhoneOf(phones);
+  return n ? telegramPhoneUrl(n) : null;
+};
+
 /** The one queue write both doors share — the card built NOW, for this recipient. */
 async function queueCard(client: CardClient, recipientId: string, ignoreMute: boolean): Promise<number> {
   // Through the visibility rule, with the person the card goes to (the fence).
@@ -215,6 +225,7 @@ async function queueCard(client: CardClient, recipientId: string, ignoreMute: bo
     noPhone: !hasLinkablePhone(client.phones),
     noBotLink: link === null,
     alreadyLinked: linked[0]?.linked === true,
+    chatUrl: chatUrlOf(client.phones),
     cardUrl: cardLink('client', client.id),
   });
   // NO `exceptUserId` (judge D5): on the «+» the presser IS the seller, and
