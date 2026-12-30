@@ -1,13 +1,12 @@
-import { randomUUID } from 'node:crypto';
-import { and, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { writeAudit, type AuditContext } from '../../platform/audit/service';
 import { db } from '../../platform/db/client';
 import { clients, clientSms } from '../../platform/db/schema';
 import { clearSignal, raiseSignal } from '../../platform/diagnostics/signals';
 import { logger } from '../../platform/logger';
 import { SETTINGS_AUDIT_ID } from '../../platform/settings/service';
-import { sendSms, smsConfigured, smsFate, type SmsAnswer } from '../../platform/sms/provider';
-import { smsBody, smsHour, smsPhoneOf, smsTextValid, uzbekNumber, type SmsError, type SmsOutcome } from './text';
+import { sendSms, smsConfigured, type SmsAnswer } from '../../platform/sms/provider';
+import { smsBody, smsHour, SMS_HOURS, smsHoursValid, smsPhoneOf, smsTextValid, uzbekNumber, type SmsError, type SmsHours, type SmsOutcome } from './text';
 
 /**
  * The client's SMS with their code (0178, the owner, 2026-12-30). A new code is told about by itself, once, whoever
@@ -33,6 +32,7 @@ export interface SmsConfig {
   on: boolean;
   /** The approved text, `{code}` where the code goes. */
   text: string | null;
+  hours: SmsHours;
 }
 
 const textOf = (raw: unknown): string | null => (typeof raw === 'string' && smsTextValid(raw) ? raw : null);
@@ -40,12 +40,14 @@ const textOf = (raw: unknown): string | null => (typeof raw === 'string' && smsT
 export async function smsConfig(): Promise<SmsConfig> {
   const rows = (await db.execute(sql`SELECT value FROM settings WHERE key = ${KEY}`)) as unknown as { value: unknown }[];
   const v = (rows[0]?.value ?? {}) as Partial<Record<keyof SmsConfig, unknown>>;
-  return { on: v.on === true, text: textOf(v.text) };
+  const hours = v.hours as SmsHours | undefined;
+  return { on: v.on === true, text: textOf(v.text), hours: hours && smsHoursValid(hours) ? { from: hours.from, to: hours.to } : SMS_HOURS };
 }
 
-export type SaveSmsRefusal = 'bad_text' | 'not_configured' | 'no_text';
+export type SaveSmsRefusal = 'bad_text' | 'bad_hours' | 'not_configured' | 'no_text';
 export async function saveSmsConfig(next: SmsConfig, ctx: AuditContext): Promise<SaveSmsRefusal | null> {
   if (next.text !== null && !smsTextValid(next.text)) return 'bad_text';
+  if (!smsHoursValid(next.hours)) return 'bad_hours';
   if (next.on && !smsConfigured()) return 'not_configured';
   if (next.on && next.text === null) return 'no_text';
   const before = await smsConfig();
@@ -70,31 +72,34 @@ export async function sendNewClientSms(
   now: Date = new Date(),
 ): Promise<SmsOutcome> {
   try {
-    if (!(await clientSmsReady()) || !(await smsConfig()).on) return 'off';
+    if (!(await clientSmsReady())) return 'off';
+    const config = await smsConfig();
+    if (!config.on) return 'off';
     const [client] = await db.select({ phones: clients.phones }).from(clients).where(eq(clients.id, clientId));
     if (!client) return 'failed';
     const phone = smsPhoneOf(client.phones);
     if (!phone) return 'no_phone';
-    const notBefore = smsHour(now);
+    const notBefore = smsHour(now, config.hours);
     await db
       .insert(clientSms)
       .values({ clientId, kind: 'auto', phone, notBefore, queuedBy: actorId })
       .onConflictDoNothing();
-    return notBefore > now ? 'morning' : 'queued';
+    return notBefore > now ? 'waiting' : 'queued';
   } catch (err) {
     logger.error({ err, clientId }, '[client-sms] not queued');
     return 'failed';
   }
 }
 
-export type HandOutcome = 'sent' | 'too_soon' | 'forbidden' | 'server_behind' | SmsError;
+export type HandOutcome = 'sent' | 'waiting' | 'too_soon' | 'forbidden' | 'server_behind' | SmsError;
 /** How long a second press waits: two people on one card, or an impatient thumb, must not pay twice. */
 const AGAIN_MS = 10 * 60_000;
 
-/** «SMS yuborish» on the card. One still waiting for the morning IS the one sent; never a second beside it. */
-export async function sendClientSmsByHand(clientId: string, actorId: string): Promise<HandOutcome> {
+/** «SMS yuborish» on the card, inside the hours; outside them it waits like a new code's. One already waiting IS the one. */
+export async function sendClientSmsByHand(clientId: string, actorId: string, now: Date = new Date()): Promise<HandOutcome> {
   if (!(await clientSmsReady())) return 'server_behind';
   if (!smsConfigured()) return 'not_configured';
+  const notBefore = smsHour(now, (await smsConfig()).hours);
   const picked = await db.transaction(async (tx) => {
     const [client] = await tx
       .select({ phones: clients.phones, active: clients.active })
@@ -107,7 +112,7 @@ export async function sendClientSmsByHand(clientId: string, actorId: string): Pr
     const [last] = await tx
       .select()
       .from(clientSms)
-      .where(and(eq(clientSms.clientId, clientId), inArray(clientSms.status, ['pending', 'sending', 'sent', 'delivered', 'unknown'])))
+      .where(and(eq(clientSms.clientId, clientId), inArray(clientSms.status, ['pending', 'sending', 'sent', 'unknown'])))
       .orderBy(desc(clientSms.createdAt))
       .limit(1);
     if (last?.status === 'pending') return { id: last.id };
@@ -115,12 +120,12 @@ export async function sendClientSmsByHand(clientId: string, actorId: string): Pr
     if (last?.status === 'sending' || (asked && Date.now() - asked.getTime() < AGAIN_MS)) return 'too_soon' as const;
     const [row] = await tx
       .insert(clientSms)
-      .values({ clientId, kind: 'hand', phone, queuedBy: actorId })
+      .values({ clientId, kind: 'hand', phone, notBefore, queuedBy: actorId })
       .returning({ id: clientSms.id });
     return { id: row!.id };
   });
   if (typeof picked === 'string') return picked;
-  return deliver(picked.id);
+  return notBefore > now ? 'waiting' : deliver(picked.id);
 }
 
 /** The owner's own proof, before the switch: the real template, to a number he types, with the code GS000. */
@@ -135,19 +140,15 @@ export async function sendTestSms(rawPhone: string, actorId: string): Promise<Ha
 // ---- sending
 
 /** The service, replaceable by a test. */
-const REAL = { send: sendSms, fate: smsFate };
-let service: { send: typeof sendSms; fate: typeof smsFate } = REAL;
-export function __setSmsService(next: Partial<typeof REAL> | null): void {
-  service = { ...REAL, ...next };
+let service: typeof sendSms = sendSms;
+export function __setSmsService(next: typeof sendSms | null): void {
+  service = next ?? sendSms;
 }
 
 export const SMS_SIGNAL = 'sms:stopped';
 /** A fault of the account stops every SMS, not one: a new code's own waits for it this long. */
 const WAIT_FOR_US_MS = 3 * 86_400_000;
 const RETRY_MS = 15 * 60_000;
-/** An unclear answer is asked again soon, and not for ever. */
-const UNSURE_MS = 2 * 60_000;
-const UNSURE_TRIES = 6;
 /** The send has its own leash; a claim this old belongs to a process that died with the request out. */
 const LOST_MS = 5 * 60_000;
 
@@ -166,10 +167,10 @@ async function deliver(id: string): Promise<HandOutcome> {
     await settle({ status: 'failed', error });
     return error;
   };
-  const again = (error: SmsError, ms: number) => settle({ status: 'pending', error, notBefore: new Date(Date.now() + ms) });
+  const again = (error: SmsError) => settle({ status: 'pending', error, notBefore: new Date(Date.now() + RETRY_MS) });
 
   let answer: SmsAnswer | { ok: false; why: 'not_configured'; detail: null } = { ok: false, why: 'not_configured', detail: null };
-  let { phone, body } = row;
+  let phone = row.phone;
   try {
     let code = 'GS000';
     if (row.clientId) {
@@ -180,24 +181,17 @@ async function deliver(id: string): Promise<HandOutcome> {
         .where(eq(clients.id, row.clientId));
       if (!client?.active) return await fail('inactive');
       code = client.code;
-      if (body === null) {
-        const live = smsPhoneOf(client.phones);
-        if (!live) return await fail('no_phone');
-        phone = live;
-      }
+      const live = smsPhoneOf(client.phones);
+      if (!live) return await fail('no_phone');
+      phone = live;
+      if (phone !== row.phone) await settle({ phone });
     }
-    if (smsConfigured()) {
-      if (body === null) {
-        const { text } = await smsConfig();
-        // Fixed before the service hears of it: every later try must repeat these exact words to this very number.
-        body = text === null ? null : smsBody(text, code);
-        if (body !== null) await settle({ phone, body });
-      }
-      if (body !== null) answer = await service.send({ key: row.sendKey, phone, text: body });
-    }
+    const { text } = await smsConfig();
+    if (smsConfigured() && text !== null) answer = await service({ phone, text: smsBody(text, code) });
   } catch (err) {
+    // `sendSms` throws nothing once the request is out, so this one never left.
     logger.error({ err, id }, '[client-sms] not sent');
-    await again('later', RETRY_MS);
+    await again('later');
     return 'later';
   }
   if (answer.ok) {
@@ -206,17 +200,12 @@ async function deliver(id: string): Promise<HandOutcome> {
     return 'sent';
   }
   if (answer.why === 'unsure') {
-    if (row.attempts >= UNSURE_TRIES) await settle({ status: 'unknown', error: 'unknown' });
-    else await again('unsure', UNSURE_MS);
-    return 'unsure';
+    await settle({ status: 'unknown', error: 'unknown' });
+    return 'unknown';
   }
   // Only a new code's own waits: a person who pressed is told, and presses again.
   const waits = row.kind === 'auto' && answer.why !== 'rejected' && Date.now() - row.createdAt.getTime() < WAIT_FOR_US_MS;
-  if (waits) {
-    // Nothing was sent: the next try is a new message, with whatever the card and the text say by then.
-    await settle({ body: null, sendKey: randomUUID() });
-    await again(answer.why, RETRY_MS);
-  }
+  if (waits) await again(answer.why);
   else await fail(answer.why);
   if (row.kind === 'auto' && answer.why !== 'later') await tellAdmins(answer.why, answer.detail);
   return answer.why;
@@ -252,13 +241,16 @@ export async function sweepClientSms(now: Date = new Date()): Promise<number> {
   if (!(await clientSmsReady())) return 0;
   await db
     .update(clientSms)
-    .set({ status: 'pending', error: 'unsure' })
+    .set({ status: 'unknown', error: 'unknown' })
     .where(and(eq(clientSms.status, 'sending'), sql`${clientSms.claimedAt} < now() - ${`${LOST_MS} milliseconds`}::interval`));
   const due = and(eq(clientSms.status, 'pending'), sql`${clientSms.notBefore} <= ${now.toISOString()}::timestamptz`);
+  const { on, hours } = await smsConfig();
   // Switched off with some still waiting: they are not kept for the day it is switched on again.
-  if (!(await smsConfig()).on) {
-    await db.update(clientSms).set({ status: 'failed', error: 'off' }).where(and(due, eq(clientSms.kind, 'auto'), sql`${clientSms.error} IS DISTINCT FROM 'unsure'`));
+  if (!on) {
+    await db.update(clientSms).set({ status: 'failed', error: 'off' }).where(and(due, eq(clientSms.kind, 'auto')));
   }
+  // One put off at the end of the day, or a server that was down: still not outside the hours.
+  if (smsHour(now, hours) > now) return 0;
   const rows = await db.select({ id: clientSms.id }).from(clientSms).where(due).orderBy(clientSms.createdAt).limit(100);
   let sent = 0;
   for (const { id } of rows) {
@@ -267,36 +259,7 @@ export async function sweepClientSms(now: Date = new Date()): Promise<number> {
     // The account itself is refused, or nobody answers: the rest would only meet the same.
     if (outcome === 'key' || outcome === 'balance' || outcome === 'not_configured' || outcome === 'later') break;
   }
-  await checkDelivered();
   return sent;
-}
-
-/** «Did it reach the phone», asked for a day, each ten minutes. */
-async function checkDelivered(): Promise<void> {
-  if (!smsConfigured()) return;
-  const rows = await db
-    .select({ id: clientSms.id, ref: clientSms.providerRef })
-    .from(clientSms)
-    .where(
-      and(
-        eq(clientSms.status, 'sent'),
-        isNotNull(clientSms.providerRef),
-        sql`${clientSms.sentAt} > now() - interval '1 day'`,
-        sql`(${clientSms.checkedAt} IS NULL OR ${clientSms.checkedAt} < now() - interval '10 minutes')`,
-      ),
-    )
-    .orderBy(clientSms.sentAt)
-    .limit(20);
-  for (const { id, ref } of rows) {
-    const fate = await service.fate(ref!);
-    await db
-      .update(clientSms)
-      .set({
-        checkedAt: new Date(),
-        ...(fate === 'delivered' ? { status: 'delivered' as const } : fate === 'failed' ? { status: 'failed' as const, error: 'undelivered' } : {}),
-      })
-      .where(and(eq(clientSms.id, id), eq(clientSms.status, 'sent')));
-  }
 }
 
 // ---- reading

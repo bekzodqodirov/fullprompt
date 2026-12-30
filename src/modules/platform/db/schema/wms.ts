@@ -4956,12 +4956,10 @@ export const clientSms = pgTable(
     /** NULL on a test SMS only. */
     clientId: uuid('client_id').references(() => clients.id, { onDelete: 'cascade' }),
     kind: text('kind').$type<'auto' | 'hand' | 'test'>().notNull(),
-    /** 998XXXXXXXXX; fixed with `body` at the first try. */
+    /** 998XXXXXXXXX. */
     phone: text('phone').notNull(),
-    status: text('status').$type<'pending' | 'sending' | 'sent' | 'delivered' | 'failed' | 'unknown'>().notNull().default('pending'),
+    status: text('status').$type<'pending' | 'sending' | 'sent' | 'failed' | 'unknown'>().notNull().default('pending'),
     error: text('error'),
-    body: text('body'),
-    sendKey: uuid('send_key').notNull().defaultRandom(),
     providerRef: text('provider_ref'),
     attempts: integer('attempts').notNull().default(0),
     notBefore: timestamp('not_before', { withTimezone: true }).notNull().defaultNow(),
@@ -4969,17 +4967,15 @@ export const clientSms = pgTable(
     createdAt: createdAt(),
     claimedAt: timestamp('claimed_at', { withTimezone: true }),
     sentAt: timestamp('sent_at', { withTimezone: true }),
-    checkedAt: timestamp('checked_at', { withTimezone: true }),
   },
   (t) => [
     check('client_sms_kind_check', sql`${t.kind} IN ('auto', 'hand', 'test')`),
     check('client_sms_client_check', sql`(${t.kind} = 'test') = (${t.clientId} IS NULL)`),
-    check('client_sms_status_check', sql`${t.status} IN ('pending', 'sending', 'sent', 'delivered', 'failed', 'unknown')`),
-    check('client_sms_sent_check', sql`${t.status} NOT IN ('sent', 'delivered') OR ${t.sentAt} IS NOT NULL`),
+    check('client_sms_status_check', sql`${t.status} IN ('pending', 'sending', 'sent', 'failed', 'unknown')`),
+    check('client_sms_sent_check', sql`(${t.status} = 'sent') = (${t.sentAt} IS NOT NULL)`),
     uniqueIndex('client_sms_auto_unique').on(t.clientId).where(sql`${t.kind} = 'auto'`),
     index('client_sms_client_idx').on(t.clientId, t.createdAt.desc()),
     index('client_sms_created_idx').on(t.createdAt.desc()),
-    index('client_sms_undelivered_idx').on(t.sentAt).where(sql`${t.status} = 'sent'`),
     index('client_sms_waiting_idx').on(t.notBefore).where(sql`${t.status} IN ('pending', 'sending')`),
   ],
 );

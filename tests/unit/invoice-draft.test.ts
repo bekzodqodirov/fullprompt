@@ -153,11 +153,10 @@ describe('a light good put inside another (the owner, 2026-12-30)', () => {
     return foldRows(result.lines.map(({ line, next, into }) => ({ ...line, ...next, into })));
   };
 
-  it('the host takes the places and the brutto; the same code joins whole, another code keeps its own row', () => {
+  it('the host takes the places and the brutto; the same code joins its count too, another code is written out beside the row', () => {
     const rows = rowsOf(folded());
-    expect(rows.map((r) => [r.name, r.line.code, r.quantity, r.places, r.netto, r.brutto, r.hostNo])).toEqual([
-      ['Станок, Станок малый', '6403120000', 13, 13, 502, 502.8, null],
-      ['Винты', '7318150000', 10, 'part', 0.8, null, 1],
+    expect(rows.map((r) => [r.name, r.line.code, r.quantity, r.places, r.netto, r.brutto])).toEqual([
+      ['Станок, Станок малый', '6403120000', 13, 13, 502.8, 502.8],
     ]);
     // Nothing is lost and nothing is counted twice: 500 + 0.8 + 2 kg, 10 + 1 + 2 places.
     expect(rows.reduce((sum, r) => sum + r.netto, 0)).toBeCloseTo(502.8, 6);
@@ -166,17 +165,24 @@ describe('a light good put inside another (the owner, 2026-12-30)', () => {
       { text: 'GS1-B', red: true },
       { text: 'GS1-C', red: true },
     ]);
-    expect(rows[1]!.marks).toEqual([{ text: 'GS1-B', red: true }]);
     expect(rows[0]!.guests.map((g) => guestNote(g.line, g.merged))).toEqual([
-      'GS1-B Винты (7318150000): 10 шт, нетто 0.8 кг, брутто 0.8 кг, мест 1, есть отдельной строкой ниже',
-      'GS1-C Станок малый (6403120000): 3 шт, нетто 2 кг, брутто 2 кг, мест 2, объединено с этой строкой',
+      'Винты, ТН ВЭД 7318150000: 10 шт, нетто 0.8 кг, брутто 0.8 кг, мест 1',
+      'Станок малый, ТН ВЭД 6403120000: 3 шт, нетто 2 кг, брутто 2 кг, мест 2, тот же товар, учтён в количестве',
     ]);
+    // Another good's value joins the row's amount; the same good's is in the count already.
+    const priced = rowsOf(folded({ Станок: { price: '5' }, 'Станок малый': { price: '5' }, Винты: { price: '1.25' } }))[0]!;
+    expect([priced.quantity, priced.extraAmount]).toEqual([13, 12.5]);
+    expect(guestNote(priced.guests[0]!.line, false)).toContain('стоимость 12.5 $');
   });
 
-  it('one code at two prices, units or customs scopes is two rows: an amount or a declaration would be wrong', () => {
-    const names = (over: Partial<LineEdit>) => rowsOf(folded({ 'Станок малый': over })).map((r) => r.name);
-    expect(names({ price: '5' })).toEqual(['Станок', 'Винты', 'Станок малый']);
-    expect(names({ unit: 'компл' })).toEqual(['Станок', 'Винты', 'Станок малый']);
+  it('one code at two prices or units is written out, never counted together; another declarant’s cargo is never inside', () => {
+    const host = (over: Partial<LineEdit>) => {
+      const rows = rowsOf(folded({ 'Станок малый': over }));
+      expect(rows).toHaveLength(1);
+      return [rows[0]!.name, rows[0]!.quantity, rows[0]!.guests.map((g) => g.merged)];
+    };
+    expect(host({ price: '5' })).toEqual(['Станок', 10, [false, false]]);
+    expect(host({ unit: 'компл' })).toEqual(['Станок', 10, [false, false]]);
     const scoped = draftLines([row('A', 'Станок'), row('C', 'Станок', { scope: 'client:GS2' })], null);
     expect(foldRows([scoped[0]!, { ...scoped[1]!, into: scoped[0]!.key }])).toHaveLength(2);
   });
@@ -189,7 +195,7 @@ describe('a light good put inside another (the owner, 2026-12-30)', () => {
     expect(go([null, a!, b!])).toMatchObject({ ok: false, error: 'bad_host', key: c });
     expect(go([null, 'nobody', null])).toMatchObject({ ok: true });
     const rows = foldRows([{ ...lines[0]!, gone: true }, { ...lines[1]!, into: a! }]);
-    expect(rows.map((r) => [r.name, r.brutto, r.hostNo])).toEqual([['Винты', 0.8, null]]);
+    expect(rows.map((r) => [r.name, r.brutto])).toEqual([['Винты', 0.8]]);
   });
 });
 

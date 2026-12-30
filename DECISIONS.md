@@ -12525,7 +12525,7 @@ warehouse is `TASH` (his screenshots, HOR-030 and HOR-031). A code that spells n
 
 2150. **A folded good keeps its own figures and remembers its host** (`invoice-fold.ts`, `into_id`). The sums are made when the paper is drawn, so
 taking it out is forgetting one id and nothing is counted twice.
-2151. **A folded good of another code stays on the paper under its own name, code, count and netto**; only its places and brutto move («в поз. N»).
+2151. (Reversed by #2159.) **A folded good of another code stays on the paper under its own name, code, count and netto**; only its places and brutto move («в поз. N»).
 The owner asked for it to go into the other row with the trace in a hidden column; cargo that no visible row names is undeclared cargo, so
 this part is our choice and was told to him. The same code, unit, price, customs scope and tax-refund answer joins whole.
 2152. **The packing comes off the row that states the places** (his 3.2), and a netto a person typed is left alone until asked for by name (3.1).
@@ -12546,17 +12546,41 @@ words). The system's own invoice, with no edit, prints as before.
     figure is a correction, so the newest word stands — the pages of a packing list are added up, speech never is. Any paper outranks speech.
 2158. **A round video note is kept** (`tgMediaPlan`): refused since round 77 as «a face talking», it reached the AI as a medium with no file and
     was answered by nobody.
+2159. **A folded good has no row; the column beside the red sticker is where the paper names it** (the owner, same day, reverses #2151). Netto,
+brutto, places and value all join the host's row (`extraAmount` in the amount's formula). The column is VISIBLE whenever one of the goods in it
+is another good than the row's own: hidden, the customs paper would carry cargo nobody named. All of one kind = hidden again, the team's.
+Cargo another declarant clears (`scope`) can no longer be a guest at all: it would be declared by the wrong person.
+2160. **The editor is a table whose rows open one at a time** (30 goods were 30 open forms). One DOM for both widths: from `xl` the boxes are
+cells (`xl:contents`), below it a closed row says them in one line. The page's column is 896 px at any monitor, so the grid is cut for that.
+Opening a row closes the last, and the pressed one is put back where it stood (`hold`), or a long detail above drags it off the screen.
+2161. **An edited invoice's header labels stand in the first visible wide column.** They spilled out of the 4-wide A over an empty B; since
+«Маркировка» is hidden on an edited invoice they were cut to four letters. Found by looking at the file.
+
+## 2026-12-30 — The customer's live 3D map (`docs/JONLI-XARITA.md`, no migration)
+
+2162. **The cabinet's information did not move.** The owner turned down two redesigned cabinets and kept the live one; 3D stands in two places
+where it answers something, where the cargo is and how big it is. The flat map is untouched and is the fallback of every failure.
+2163. **The close-ups are drawn by our server on demand and kept.** Shipped whole they are about half a gigabyte along 15 000 km; fetched by the
+phone they would name a foreign host in a customer's browser (#664's lesson). One cell takes 5-12 s once, in one queue, and only on our roads.
+2164. **A small TIFF reader of our own** (`satellite/cog.ts`). The mosaic is one 600 MB file per square degree, read by ranges; sharp cannot, and GDAL
+in the image for one fixed layout is not worth its size. Any other layout is refused by name.
+2165. **The lorry is snapped to the real road, within limits.** An estimate walks a coarse line, a phone reports beside the carriageway; farther than
+30 km / 8 km it stays a pin with no close-up and no kilometres. It is shown on the straightest stretch within 420 m: a trailer across a hairpin looked broken.
+2166. **A carton's centimetres are the warehouse's or none.** A lot received by its totals is drawn at the size its volume gives and prints no size.
+2167. **No QR on the drawn label.** The demo's was noise; the real one names one carton, and a picture that nobody's scanner answers is a false one.
+2168. **`globPublicPatterns` names what the service worker precaches**: by default all of `public/`, so every warehouse phone would download the map.
 
 ## 2026-12-30 — The client's SMS with a new code (0178)
 
-2159. **The row is written before the service is asked, and it carries the key the service knows the message by** (`client_sms.send_key`). Asked
-again after a lost answer under the same key, phone and words, DevSMS sends and charges nothing twice; so phone and `body` are fixed at the first
-try. A clear refusal sent nothing: both are opened again under a NEW key, or the service might replay its own refusal after the top-up.
-2160. **Queued at the doors that mint a code, never in `createClient`** — the import opens the whole book through that one. `winLead` queues for
+2169. **The row is written before the service is asked, and an unclear answer is never asked again by the machine** (`client_sms`, `unknown`).
+smsapi.uz knows no key a message could be repeated under, so a second try after a timeout is a second paid SMS. A person presses again.
+2170. **Queued at the doors that mint a code, never in `createClient`** — the import opens the whole book through that one. `winLead` queues for
 the AI's codes too (his 2 a), where the seller's address card is skipped.
-2161. **DevSMS, not smsgram** (his word: no contract, no monthly fee; smsgram took no payment from him). `platform/sms/provider.ts` is the whole of
-it: another service is that file rewritten. The approved words live in one settings row, not in the code, because the service decides them.
-2162. **Switched off by default, and what waits when it is switched off is dropped.** A number that is not plainly Uzbek is no number here:
+2171. **The service is one file** (`platform/sms/provider.ts`): the owner changed it three times in an hour. The approved words live in one settings
+row and not in the code, because the service decides them; both languages stand in one text (his word), in Latin letters, so it costs one SMS.
+2172. **A yes is taken only when it plainly says yes.** smsapi.uz shows its request publicly and its answers only behind a login. What is neither
+yes nor no is `unknown` and its text goes to the log (`[sms] not taken`), which settles the reading after the first real SMS.
+2173. **Switched off by default, and what waits when it is switched off is dropped.** A number that is not plainly Uzbek is no number here:
 guessing a country would send a client's code to a stranger. The button on the card is his 4: no mass sending exists.
-2163. **What the service's v1 documentation does not say**: its codes for no money and for a refused text. They are read off the sentence and the
-`charged` field, tested against a stand-in only. The first real refusal in the log (`[sms] not taken`) settles them.
+2174. **Only inside 09:00-18:00 Tashkent, hours he can change.** smsapi.uz warns that the law may hold messages to those hours; whether that covers
+a service message and weekends is not known, so the button on the card waits too and only the owner's own test does not.

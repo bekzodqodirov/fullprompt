@@ -2,8 +2,8 @@ import { createServer, type Server } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTranslator } from 'next-intl';
-import { sendSms, smsBalance, smsFate } from '@/modules/platform/sms/provider';
-import { firstSmsText, SMS_ERRORS, smsBody, smsHour, smsParts, smsPhoneOf, smsTextValid, uzbekNumber } from '@/modules/wms/client-sms/text';
+import { sendSms } from '@/modules/platform/sms/provider';
+import { firstSmsText, SMS_ERRORS, SMS_HOURS, smsBody, smsHour, smsHoursValid, smsParts, smsPhoneOf, smsTextValid, smsTidy, uzbekNumber } from '@/modules/wms/client-sms/text';
 
 /** The SMS with a new client's code (0178): the words, the numbers, the hour, and what each answer of the service means. */
 describe('the text, the number, the hour', () => {
@@ -13,7 +13,8 @@ describe('the text, the number, the hour', () => {
     const body = smsBody(text, 'GS1234');
     expect(body).toContain('GS1234');
     expect(body).toContain('t.me/gsr_logistics_uz_bot?start=mijoz');
-    expect(body).not.toMatch(/[{}]|https/);
+    expect(body).not.toMatch(/[{}]/);
+    expect(body.split('\n')).toHaveLength(4);
     expect(smsParts(body)).toBe(1);
     // One letter outside Latin makes the whole SMS a 70-character one.
     expect([smsParts('a'.repeat(160)), smsParts('a'.repeat(161)), smsParts('я'.repeat(70)), smsParts('я'.repeat(71))]).toEqual([1, 2, 1, 2]);
@@ -27,13 +28,19 @@ describe('the text, the number, the hour', () => {
     expect(smsPhoneOf('901757800')).toBeNull();
   });
 
-  it('a night’s code waits for 08:00 Tashkent', () => {
-    const at = (iso: string) => smsHour(new Date(iso)).toISOString();
-    expect(at('2026-12-30T02:59:00Z')).toBe('2026-12-30T03:00:00.000Z'); // 07:59
-    expect(at('2026-12-30T03:00:00Z')).toBe('2026-12-30T03:00:00.000Z'); // 08:00
-    expect(at('2026-12-30T16:59:00Z')).toBe('2026-12-30T16:59:00.000Z'); // 21:59
-    expect(at('2026-12-30T17:00:00Z')).toBe('2026-12-31T03:00:00.000Z'); // 22:00
-    expect(at('2026-12-30T20:00:00Z')).toBe('2026-12-31T03:00:00.000Z'); // 01:00 on the 31st
+  it('the line breaks he typed stay, whatever the browser sends them as', () => {
+    expect(smsTidy(' GSR \r\n Kod:  {code} \r\n')).toBe('GSR\nKod: {code}');
+  });
+
+  it('outside 09:00-18:00 Tashkent it waits for the next nine o’clock', () => {
+    const at = (iso: string, hours = SMS_HOURS) => smsHour(new Date(iso), hours).toISOString();
+    expect(at('2026-12-30T03:59:00Z')).toBe('2026-12-30T04:00:00.000Z'); // 08:59
+    expect(at('2026-12-30T04:00:00Z')).toBe('2026-12-30T04:00:00.000Z'); // 09:00
+    expect(at('2026-12-30T12:59:00Z')).toBe('2026-12-30T12:59:00.000Z'); // 17:59
+    expect(at('2026-12-30T13:00:00Z')).toBe('2026-12-31T04:00:00.000Z'); // 18:00
+    expect(at('2026-12-30T20:00:00Z')).toBe('2026-12-31T04:00:00.000Z'); // 01:00 on the 31st
+    expect(at('2026-12-30T20:00:00Z', { from: 0, to: 24 })).toBe('2026-12-30T20:00:00.000Z');
+    expect([{ from: 9, to: 9 }, { from: -1, to: 5 }, { from: 9, to: 25 }, { from: NaN, to: 9 }].some(smsHoursValid)).toBe(false);
   });
 });
 
@@ -42,7 +49,7 @@ describe('what the service answers', () => {
   let url = '';
   let reply: { status: number; body: unknown; hang?: boolean };
   let got: { path: string; headers: Record<string, unknown>; body: string }[] = [];
-  const saved = process.env.DEVSMS_API_KEY;
+  const saved = process.env.SMSAPI_UZ_KEY;
   beforeAll(async () => {
     server = createServer((req, res) => {
       let body = '';
@@ -63,61 +70,49 @@ describe('what the service answers', () => {
   });
   beforeEach(() => {
     got = [];
-    process.env.DEVSMS_API_KEY = 'itest-key';
+    process.env.SMSAPI_UZ_KEY = 'itest-key';
   });
   afterEach(() => {
-    if (saved === undefined) delete process.env.DEVSMS_API_KEY;
-    else process.env.DEVSMS_API_KEY = saved;
+    if (saved === undefined) delete process.env.SMSAPI_UZ_KEY;
+    else process.env.SMSAPI_UZ_KEY = saved;
   });
-  const KEY = '3b241101-e2bb-4255-8caf-4136c566a962';
   const send = (status: number, body: unknown) => {
     reply = { status, body };
-    return sendSms({ key: KEY, phone: '998901757800', text: 'kod GS777' }, { url });
+    return sendSms({ phone: '998901757800', text: 'kod GS777 & t.me/x?start=mijoz' }, { url });
   };
 
-  it('taken: the documented shape, under our own key', async () => {
-    expect(await send(200, { success: true, data: { id: 123, status: 'sent' } })).toEqual({ ok: true, ref: '123' });
-    expect(got[0]!.path).toBe('POST /sms');
-    expect(got[0]!.headers).toMatchObject({ authorization: 'Bearer itest-key', 'idempotency-key': KEY });
-    expect(JSON.parse(got[0]!.body)).toEqual({ phone: '998901757800', message: 'kod GS777' });
+  it('the request its page shows: form fields, the text whole', async () => {
+    expect(await send(200, { success: true, sms_id: 123 })).toEqual({ ok: true, ref: '123' });
+    expect(got[0]!.path).toBe('POST /send.php');
+    expect(got[0]!.headers['content-type']).toContain('application/x-www-form-urlencoded');
+    expect(Object.fromEntries(new URLSearchParams(got[0]!.body))).toEqual({ api_key: 'itest-key', phone: '998901757800', message: 'kod GS777 & t.me/x?start=mijoz' });
   });
 
   it.each([
-    ['a lost outcome is asked again, never sent anew', 502, { success: false, error_code: 'provider_outcome_unknown' }, 'unsure'],
-    ['charged with no clear answer', 400, { success: false, error: 'Natija noma’lum', charged: true, sms_id: 5 }, 'unsure'],
-    ['the first try still running', 409, { success: false, error_code: 'idempotency_request_in_progress' }, 'unsure'],
-    ['a page instead of an answer', 500, '<html>', 'unsure'],
+    ['a plain yes in another shape', 200, { status: 'success', data: { id: 'a1' } }, 'ok'],
+    ['neither yes nor no is never «sent»', 200, { result: 'x' }, 'unsure'],
+    ['a page instead of an answer', 200, '<html>login</html>', 'unsure'],
+    ['a yes beside an error is no yes', 200, { success: true, error: 'xato' }, 'rejected'],
+    ['the service broke', 500, { success: false }, 'unsure'],
     ['too many a minute', 429, { success: false }, 'later'],
-    ['a wrong key', 401, { success: false, error: 'token' }, 'key'],
-    ['a blocked account', 403, { success: false, error_code: 'forbidden' }, 'key'],
-    ['a text no template matches', 403, { success: false, error: 'Moderatsiya', charged: false, reject_streak: 1 }, 'rejected'],
-    ['no money, by its sentence', 400, { success: false, error: 'Mablag‘ yetarli emas' }, 'balance'],
-    ['no money, by its code', 422, { success: false, error_code: 'insufficient_balance' }, 'balance'],
+    ['a wrong key', 401, {}, 'key'],
+    ['a wrong key said with a 200', 200, { status: 'error', message: 'API kalit noto‘g‘ri' }, 'key'],
+    ['a text no template matches', 403, { success: false, message: 'Shablon tasdiqlanmagan' }, 'rejected'],
+    ['no money', 200, { success: false, message: 'Balansda mablag‘ yetarli emas' }, 'balance'],
     ['a bad number', 400, { success: false, error: 'phone' }, 'rejected'],
-    ['taken and blocked at once', 200, { success: true, data: { id: 1, status: 'blocked' } }, 'rejected'],
-  ])('%s', async (_, status, body, why) => {
-    expect(await send(status, body)).toMatchObject({ ok: false, why });
+  ])('%s', async (_, status, body, want) => {
+    const answer = await send(status, body);
+    expect(answer.ok ? 'ok' : answer.why).toBe(want);
   });
 
-  it('its sentence never carries the number on to a screen', async () => {
-    expect(await send(400, { success: false, error: 'Raqam 998901757800 xato' })).toMatchObject({ detail: 'Raqam … xato' });
+  it('neither the number nor the key it repeats goes on to a screen', async () => {
+    expect(await send(400, { success: false, error: 'Raqam 998901757800 xato, itest-key' })).toMatchObject({ detail: 'Raqam … xato, …' });
   });
 
   it('silence is «unsure»; a closed door sent nothing', async () => {
     reply = { status: 200, body: {}, hang: true };
-    expect(await sendSms({ key: KEY, phone: '998901757800', text: 'x' }, { url, leashMs: 200 })).toMatchObject({ why: 'unsure' });
-    expect(await sendSms({ key: KEY, phone: '998901757800', text: 'x' }, { url: 'http://127.0.0.1:59871' })).toMatchObject({ why: 'later' });
-  });
-
-  it('the fate and the balance', async () => {
-    for (const [status, fate] of [['delivered', 'delivered'], ['failed', 'failed'], ['blocked', 'failed'], ['sent', null], ['pending', null]] as const) {
-      reply = { status: 200, body: { success: true, data: { status } } };
-      expect(await smsFate('12', { url })).toBe(fate);
-    }
-    reply = { status: 200, body: { success: true, data: { balance: '5000.00' } } };
-    expect(await smsBalance({ url })).toBe(5000);
-    reply = { status: 200, body: { success: true, data: {} } };
-    expect(await smsBalance({ url })).toBeNull();
+    expect(await sendSms({ phone: '998901757800', text: 'x' }, { url, leashMs: 200 })).toMatchObject({ why: 'unsure' });
+    expect(await sendSms({ phone: '998901757800', text: 'x' }, { url: 'http://127.0.0.1:59871' })).toMatchObject({ why: 'later' });
   });
 });
 
@@ -135,7 +130,7 @@ describe('the doors and the words', () => {
   it.each(['uz', 'ru', 'en', 'zh-CN'])('%s: every status and reason has words, and {code} is printed as it stands', (locale) => {
     const messages = JSON.parse(read(`messages/${locale}.json`));
     const g = messages.clientSms;
-    for (const e of [...SMS_ERRORS, 'sent', 'too_soon', 'forbidden', 'server_behind']) expect(g.answer[e], e).toBeTruthy();
+    for (const e of [...SMS_ERRORS, 'sent', 'waiting', 'too_soon', 'forbidden', 'server_behind']) expect(g.answer[e], e).toBeTruthy();
     const checked = read('src/modules/platform/db/migrations/0178_client_sms.sql').match(/"status" IN \(('pending', 'sending', 'sent'[^)]*)\)/)![1]!;
     for (const s of checked.replaceAll("'", '').split(', ')) expect(g.status[s], s).toBeTruthy();
     const t = createTranslator({ locale, messages, namespace: 'clientSms' });

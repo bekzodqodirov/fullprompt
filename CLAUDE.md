@@ -196,6 +196,7 @@ pnpm build && pnpm e2e  # 44 e2e
 | **One client's invoice for several prixods** — the ties, what stayed off the truck, the questions at «Jo'natish» and their answers in the «Lenta» | `docs/MIJOZ-INVOYSI.md` — his design of 2026-12-26, BUILT, migration 0172 |
 | The nightly database dump in the owner's Telegram; restoring from it; the off-site options for photographs | `docs/BACKUP.md` (first section and «Tiklash»), DECISIONS #1918-#1927 — his «2b qogani yulduzcha» of 2026-12-22, BUILT, no migration |
 | «Pul qayerga ketdi» — every cost and expense in one place, the twin alarm, the filter's own total, money with counterparties | `docs/SARFLAR.md` — §8 binding, §9 as built, §10 = the filter and the counterparties (2026-12-22) |
+| **The customer's live 3D map** and 3D cartons in the Telegram cabinet, the close-up pictures the server draws, our lorry as the icon | `docs/JONLI-XARITA.md` — his «cabinet yoqdi shuni qoshsak boladi» of 2026-12-30, BUILT, no migration |
 | **Handing cargo out** — the counter by COUNT and by truck, no debt / price ban, «Qaytarish», the keeper counting his own truck in | `docs/YUK-BERISH.md` — his message and «1 b / 2 b / qolgani yulduzcha» of 2026-12-22, BUILT, no migration; **§7 is binding** (as judged and as built) |
 | The tarkib's Chinese names (translator + AI check, nobody confirms), the tarkib instead of the warehouse's word everywhere, «退税 / Tax refund» as words on the papers, «invoysni mijoz o'zi beradi» | `docs/TARKIB-XITOYCHA.md` — his items 5, 6, 8 and answers of 2026-12-22, BUILT; migration 0155 |
 | **The truck's «Lenta» tab** — its history, its files, notes that message nobody; who sees which money line; sellers see neither the tab nor the truck's files; the same tab on a factory trip | `docs/PARTIYA-LENTA.md` — his «hammassi yulduzcha» of 2026-12-22, BUILT, migrations 0157 and 0158 (DECISIONS #1937-#1939, #1962-#1965) |
@@ -4413,11 +4414,11 @@ reach 177; spec `docs/TOVAR-HUJJATLARI.md`).** `tnved_doc_rules` (direction, cod
 `truckDocs` judges a truck by its invoice. Open papers warn and are recorded; prohibited goods hold the truck for an admin or a logist. A new kind goes into `DOC_KINDS` AND the four
 bundles (`docRules.kinds` / `how`). An integration test that departs a CN → UZ truck with a coded good may now meet `departQuestions().docs`.
 
-**Round — the invoice: a good inside another, the packing, the AI's codes (2026-12-30; DECISIONS #2150-#2154; migration 0177 `invoice_fold`,
-`when` …156 — ledger must reach 178; `docs/FURA-INVOYSI.md`, last section).** A folded good of another code never leaves the visible paper.
+**Round — the invoice: a good inside another, the packing, the AI's codes (2026-12-30; DECISIONS #2150-#2154, #2159-#2161; migration 0177 `invoice_fold`,
+`when` …156 — ledger must reach 178; `docs/FURA-INVOYSI.md`, last section).** A folded good of another code never leaves the visible paper: it has no row, but its column is shown.
 
-**Round — the client's SMS with a new code (2026-12-30; DECISIONS #2159-#2163; migration 0178 `client_sms`, `when` …157 — ledger
-must reach 179).** `wms/client-sms/service.ts` is the one writer, `platform/sms/provider.ts` the one door to DevSMS (`DEVSMS_API_KEY`).
+**Round — the client's SMS with a new code (2026-12-30; DECISIONS #2169-#2173; migration 0178 `client_sms`, `when` …157 — ledger
+must reach 179).** `wms/client-sms/service.ts` is the one writer, `platform/sms/provider.ts` the one door to smsapi.uz (`SMSAPI_UZ_KEY`).
 Ships OFF; page `/admin/sms`. A new door that mints a code calls `sendNewClientSms`; the import never does. DEPLOY: tg-listen rebuilt too.
 
 **Latest migration: 0178** (`client_sms`, `when` …157; ledger must reach **179**). Before

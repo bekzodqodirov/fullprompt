@@ -8,18 +8,51 @@ So'rovingiz: «klient code ochgan paytda sms habar borsin … botga silka va kli
 Migratsiya bor: 0178. **O'chiq holda chiqadi**: yoqmaguningizcha hech kimga o'zi ketmaydi.
 
 - **Yangi kod** ochilganda (hodim, yutilgan lid yoki AI ochsa ham) mijozga bitta SMS ketadi: klient kodi va bot havolasi. Ikki marta ketmaydi.
-- **Kechasi** (22:00–08:00) ochilgan kodniki ertalab 08:00 da ketadi.
+- **Vaqti**: 09:00–18:00 (Toshkent). Boshqa paytda ochilgan kodniki navbatda turadi va 09:00 da ketadi. Soatlar shu sahifada o'zgaradi.
 - **Matn** bitta: o'zbekcha va ruscha birga, lotin harflarida (bitta SMS puliga sig'adi). SMS faqat O'zbekiston raqamiga ketadi.
 - **Eski mijozlarga** faqat kartasidagi «SMS yuborish» tugmasi bilan. Bir mijozga 10 daqiqada bir martadan ko'p ketmaydi.
-- **Boshqaruv → Mijozlarga SMS**: matn, yoqish, o'z raqamingizga sinov, hisobdagi qoldiq va oxirgi 30 ta SMS (yetib bordimi yoki yo'q).
+- **Boshqaruv → Mijozlarga SMS**: matn, yoqish, o'z raqamingizga sinov va oxirgi 30 ta SMS.
+- SMS xizmati aniq javob bermasa, tizim uni qayta yubormaydi va «Noma'lum» deb ko'rsatadi: ikki marta ketib qolmasin.
 - Hisobda pul tugasa yoki xizmat rad etsa, adminlarga Telegramda bir marta xabar keladi. Pul tushsa, kutayotgan SMSlar o'zi ketadi.
 - Sotuvchiga boradigan «yangi mijoz» xabarida endi mijozning Telegram chati havolasi ham bor.
 
-**Yoqish uchun** (DevSMS, devsms.uz):
+**Yoqish uchun** (smsapi.uz):
 
-1. Matnni DevSMSda shablon qilib tasdiqlating. Boshqaruv → Mijozlarga SMS'da u botingiz nomi bilan tayyor turadi.
-2. Serverdagi `.env` ga `DEVSMS_API_KEY` ni yozing va `docker compose up -d app` bosing.
+1. Matnni smsapi.uz'da shablon qilib tasdiqlating. Boshqaruv → Mijozlarga SMS'da u botingiz nomi bilan tayyor turadi.
+2. Serverdagi `.env` ga `SMSAPI_UZ_KEY` ni yozing va `docker compose up -d app` bosing.
 3. Shu sahifada matnni saqlang, o'z raqamingizga sinov yuboring, keyin «Yangi kodga SMS o'zi ketsin»ni yoqing.
+
+## 2026-12-30 — Mijoz kabinetida jonli 3D xarita va 3D karobkalar
+
+So'rovingiz: «cabinet yoqdi shuni qoshsak boladi», «mashina ikonkasini ozgartiraylik gsr furasi bolib korinsin».
+
+Migratsiya yo'q: deploydan keyin `/api/version` bugungi vaqtni ko'rsatsin.
+
+- **Kabinetning tepasida xarita kartasi**: mijozning o'z yo'li, ustida GSR furasi, «Xaritani ochish» tugmasi.
+- **Jonli xarita**: butun yo'ldan mashinagacha, uning ichigacha va mijozning bitta karobkasigacha yaqinlashadi. Yo'l, tog'lar haqiqiy.
+  Birinchi marta ochganda qanday kattalashtirish ko'rsatiladi.
+- **Hamma yo'nalish**: Yiwu, Guanchjou va Urumchidan Qashqar va Xorgosga, u yerdan Toshkent va Andijonga.
+- **3D karobka**: o'lchami yozilgan yukda «Karobkalarni 3D ko'rish» chiqadi: bitta karobka va hammasi paletda.
+- **Mashina belgisi** kabinetda endi GSR furasi.
+- **Eski telefonlarda** avvalgi oddiy xarita ochiladi. Sozlamalarda `cabinet_map_3d` o'chirilsa, hammada oddiy xarita bo'ladi.
+
+Bilib qo'ying: bir joyning yaqin surati birinchi marta 5-12 soniyada tayyorlanadi, keyin tayyor turadi. Mashina ichidagi joy taxminiy, xaritada shunday
+yozilgan.
+
+## 2026-12-30 — Invoysni tahrirlash: 15–30 ta tovarda ham chalkashmaydi
+
+So'rovingiz: «hamma narsa juda bardak 15-30 tacha tovar pozitsiya bosa odam adashib qoladi», «tanlayotganda kub kilo tnved kodlarini»,
+«uni aloxida row qilib korsatilmasin … shu columnga qosh tovar toliq infosini yozib».
+
+Migratsiya yo'q: deploydan keyin `/api/version` bugungi vaqtni ko'rsatsin.
+
+- **Jadval**: har tovar bitta ixcham qator. Kompyuterda kod, soni, joy, netto, brutto va narx jadvalning o'zida yoziladi, Enter pastdagi
+  qatorga o'tadi. Qolgani (nomi, baza, AI, qo'shish) faqat bosilgan tovarda ochiladi. «Keyingi tovar» tugmasi bor.
+- **Tepada** qidiruv va filtrlar: «Kodi yo'q», «Ssilkasi yo'q», «E'tibor kerak», «Qo'shilganlar». Raqami aytilgan qatorga bosib o'tiladi.
+- **«Boshqa tovarga qo'shish»** ro'yxatida har tovarning kub, brutto, netto, joy va TNVED kodi. Kodi bir xillari birinchi.
+- **Excel**: qo'shilgan tovarning alohida qatori yo'q. To'liq ma'lumoti (nomi, kodi, soni, netto, brutto, joy, summa) GS koddan keyingi
+  ustunda, og'irligi va summasi o'sha qatorga qo'shiladi. TNVED kodi boshqa bo'lsa, bu ustun ko'rinib turadi, bir xil bo'lsa yashirin.
+- Tahrirlangan invoysning tepasidagi «Отправитель», «Продавец» yozuvlari kesilib qolgan edi, tuzatildi.
 
 ## 2026-12-30 — AI sotuvchi videoni ko'radi va ovozli xabarni eshitadi
 

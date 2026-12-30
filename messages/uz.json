@@ -757,6 +757,7 @@
       "price_history_ai_daily_limit": "«Oldingi narx» 🤖 tugmasi kuniga necha marta AI so'rashi mumkin (hisoblash limitidan alohida)",
       "tnved_ai_daily_limit": "Bojxona bo‘limidagi 🤖 tugmasi kuniga necha marta AI so‘rashi mumkin — butun kompaniya bo‘yicha (0 — o‘chirilgan)",
       "tarkib_ai_daily_limit": "«🤖 Fayldan to‘ldirish» kuniga necha marta AI ga hujjat o‘qitishi mumkin — butun kompaniya bo‘yicha; PDF, rasm va Excel — har bir o‘qish bitta sanaladi (0 — o‘chirilgan)",
+      "cabinet_map_3d": "Mijoz kabinetidagi jonli 3D xarita va 3D karobkalar chiqsinmi (o‘chirilsa, mijozlar avvalgi oddiy xaritani ko‘radi)",
       "client_confirm_on_receipt": "Mijozga boradigan «yukingiz qabul qilindi» xabarida ✅ / ❌ tugmalari chiqsinmi (o‘chirilsa, xabar avvalgidek boradi; kartadagi «Mijozdan so‘rash» ishlayveradi)",
       "client_reask_on_reweigh": "Yuk qayta tortilganda (og‘irlik, hajm yoki quti soni o‘zgarganda) mijozga yuborilgan savol eskirgan bo‘lsa — mijozga yangi savol o‘zi borsinmi (oxirgi tuzatishdan 10 daqiqa keyin; o‘chirilsa, kartadagi «Mijozdan so‘rash» ishlayveradi)",
       "client_ready_amount": "Yuk tayyor bo‘lganda mijozga to‘lov summasi ham aytilsinmi — «Yukingiz yetib keldi» xabarida, narx keyinroq yozilsa alohida bitta xabar bilan (har mashina uchun bir marta, eslatma yo‘q; narxi yozilmagan yuk haqida summa aytilmaydi)",
@@ -8598,11 +8599,18 @@
       "put": "Boshqa tovarga qo‘shish",
       "inside": "№ {no} «{name}» ichida",
       "merged": "Kodi bir xil: invoysda o‘sha qatorga to‘liq qo‘shiladi.",
-      "ownRow": "Mestasi va bruttosi o‘sha qatorga o‘tadi, nomi, kodi, soni va nettosi kichik qator bo‘lib qoladi.",
+      "ownRow": "Mestasi, nettosi, bruttosi va summasi o‘sha qatorga qo‘shiladi. Alohida qatori bo‘lmaydi: nomi, kodi, soni, og‘irligi va narxi Excelda GS koddan keyingi ustunda yoziladi. TNVED kodi boshqa bo‘lgani uchun bu ustun ko‘rinib turadi.",
       "undo": "Ajratish",
       "has": "Ichidagilar bilan",
       "mergedShort": "to‘liq qo‘shildi",
-      "ownRowShort": "alohida qatori qoladi"
+      "ownRowShort": "kodi boshqa, ma’lumoti Excelda alohida ustunda",
+      "search": "Tovar, kod yoki GS kodi",
+      "this": "Qo‘shiladigan tovar",
+      "same": "kodi bir xil",
+      "other": "kodi boshqa",
+      "noCode": "kodi yo‘q",
+      "total": "jami brutto {kg} kg",
+      "insideShort": "№ {no} ichida"
     },
     "title": "Invoysni tahrirlash",
     "back": "Bojxona bo‘limiga",
@@ -8695,7 +8703,23 @@
       "no_ref": "To‘lov uchun bazadan ssilka tanlang",
       "no_quantity": "To‘lov uchun soni va netto kerak",
       "unit": "Bu qator «{unit}» bo‘yicha hisoblanadi: birligi va sonini shunday yozing"
-    }
+    },
+    "rows": "{n} ta tovar",
+    "filters": {
+      "all": "Hammasi",
+      "attention": "E’tibor kerak",
+      "noCode": "Kodi yo‘q",
+      "noRef": "Ssilkasi yo‘q",
+      "folded": "Qo‘shilganlar"
+    },
+    "findRow": "Nomi, kodi yoki GS kodi",
+    "noRows": "Bunday tovar yo‘q",
+    "openRow": "Ochish",
+    "closeRow": "Yopish",
+    "next": "Keyingi tovar",
+    "refCol": "Ssilka / to‘lov",
+    "m3": "kub",
+    "gapsShort": "{n} ta qatorda ma’lumot yetmaydi"
   },
   "docRules": {
     "title": "Kerakli hujjatlar",
@@ -8850,10 +8874,9 @@
   },
   "clientSms": {
     "title": "Mijozlarga SMS",
-    "intro": "Yangi klient kodi ochilganda mijozga kodi va bot havolasi SMS bo‘lib boradi: hodim ochsa ham, AI ochsa ham, bir marta. Kechasi (22:00–08:00) ochilgan kodniki ertalab soat 8 da ketadi. Eski mijozlarga faqat kartasidagi tugma bilan yuboriladi.",
+    "intro": "Yangi klient kodi ochilganda mijozga kodi va bot havolasi SMS bo‘lib boradi: hodim ochsa ham, AI ochsa ham, bir marta. Eski mijozlarga faqat kartasidagi tugma bilan yuboriladi.",
     "keyOk": "SMS xizmati kaliti serverda bor",
-    "keyMissing": "SMS xizmati kaliti serverda yo‘q: .env faylida DEVSMS_API_KEY bo‘sh",
-    "balance": "SMS hisobidagi qoldiq: {sum, number} so‘m",
+    "keyMissing": "SMS xizmati kaliti serverda yo‘q: .env faylida SMSAPI_UZ_KEY bo‘sh",
     "isOn": "SMS yoqilgan",
     "isOff": "SMS o‘chiq: hozir hech kimga o‘zi ketmaydi",
     "textsTitle": "SMS matni",
@@ -8876,7 +8899,6 @@
     "send": "SMS yuborish",
     "confirm": "{phone} raqamiga SMS yuborilsinmi? SMS pullik.",
     "madeQueued": "Mijozga kod SMS bo‘lib bir daqiqada ketadi",
-    "madeMorning": "Mijozga kod SMS bo‘lib ertalab soat 8 da ketadi",
     "madeNoPhone": "SMS ketmaydi: kartada O‘zbekiston raqami yo‘q",
     "madeFailed": "SMS navbatga tushmadi: mijoz kartasidan yuboring",
     "status": {
@@ -8884,8 +8906,7 @@
       "sending": "Yuborilmoqda",
       "sent": "Yuborildi",
       "failed": "Ketmadi",
-      "unknown": "Noma’lum",
-      "delivered": "Yetib bordi"
+      "unknown": "Noma’lum"
     },
     "answer": {
       "sent": "✅ Yuborildi",
@@ -8901,10 +8922,13 @@
       "no_phone": "O‘zbekiston telefon raqami yo‘q",
       "off": "SMS o‘chirilgan",
       "unknown": "SMS xizmati javob bermadi: SMS ketgan bo‘lishi ham mumkin. Mijozdan so‘rang",
-      "unsure": "SMS xizmatidan aniq javob kelmadi. Tizim o‘zi qayta so‘raydi, ikkinchi SMS ketmaydi",
-      "undelivered": "Mijoz telefoniga yetib bormadi"
+      "waiting": "📱 SMS navbatda: ruxsat etilgan soat boshlanganda o‘zi ketadi"
     },
     "errorText": "Matnda '{code}' bo‘lishi va u 500 belgidan oshmasligi kerak",
-    "errorNoText": "Yoqish uchun avval matnni yozing"
+    "errorNoText": "Yoqish uchun avval matnni yozing",
+    "hoursFrom": "SMS vaqti: soat nechadan",
+    "hoursTo": "Soat nechagacha",
+    "hoursHint": "Toshkent vaqti bilan. Boshqa paytda ochilgan kodning SMSi navbatda turadi va shu vaqt boshlanganda ketadi.",
+    "errorHours": "Soatlarni 0 dan 24 gacha butun son qilib yozing, birinchisi kichik bo‘lsin"
   }
 }

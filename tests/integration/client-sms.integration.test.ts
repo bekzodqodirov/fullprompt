@@ -15,6 +15,8 @@ import { __setSmsService, saveSmsConfig, sendClientSmsByHand, sendNewClientSms, 
 
 /** The client's SMS against a database: one per new code, never two for one, and what a refusal leaves behind. */
 const RUN = String(Date.now()).slice(-6);
+const ALWAYS = { from: 0, to: 24 };
+const OFFICE = { from: 9, to: 18 };
 const DAY = new Date('2026-12-30T07:00:00Z');
 const NIGHT = new Date('2026-12-30T18:00:00Z');
 let actorId = '';
@@ -22,10 +24,9 @@ let n = 0;
 const made: string[] = [];
 const madeLeads: string[] = [];
 let stored: unknown;
-const savedKey = process.env.DEVSMS_API_KEY;
-const sent: { key: string; phone: string; text: string }[] = [];
+const savedKey = process.env.SMSAPI_UZ_KEY;
+const sent: { phone: string; text: string }[] = [];
 let answers: SmsAnswer[] = [];
-let fate: 'delivered' | 'failed' | null = null;
 const ctx = () => ({ actorId, ip: null, userAgent: 'client-sms' });
 
 const mint = async (phones: string[] = [`90${RUN}${++n % 10}`]) => {
@@ -40,27 +41,23 @@ beforeAll(async () => {
   const [u] = await db.insert(users).values({ phone: `+99893${RUN}7`, fullName: `SMS itest ${RUN}`, passwordHash: 'x' }).returning();
   actorId = u!.id;
   [stored] = [...(await db.execute(sql`SELECT value FROM settings WHERE key = 'client_sms'`))];
-  // Rows another file's mints left waiting are not this file's to send.
-  await db.update(clientSms).set({ status: 'failed', error: 'off' }).where(eq(clientSms.status, 'pending'));
 });
 beforeEach(async () => {
-  process.env.DEVSMS_API_KEY = 'itest';
+  process.env.SMSAPI_UZ_KEY = 'itest';
   sent.length = 0;
   answers = [];
-  fate = null;
-  __setSmsService({
-    send: async (sms) => {
-      sent.push(sms);
-      return answers.shift() ?? { ok: true, ref: `r${sent.length}` };
-    },
-    fate: async () => fate,
+  __setSmsService(async (sms) => {
+    sent.push(sms);
+    return answers.shift() ?? { ok: true, ref: `r${sent.length}` };
   });
-  expect(await saveSmsConfig({ on: true, text: 'Kod {code}. t.me/x' }, ctx())).toBeNull();
+  // Rows another test or file left waiting are not this one's to send.
+  await db.update(clientSms).set({ status: 'failed', error: 'off' }).where(eq(clientSms.status, 'pending'));
+  expect(await saveSmsConfig({ on: true, text: 'Kod {code}. t.me/x', hours: ALWAYS }, ctx())).toBeNull();
 });
 afterEach(() => __setSmsService(null));
 afterAll(async () => {
-  if (savedKey === undefined) delete process.env.DEVSMS_API_KEY;
-  else process.env.DEVSMS_API_KEY = savedKey;
+  if (savedKey === undefined) delete process.env.SMSAPI_UZ_KEY;
+  else process.env.SMSAPI_UZ_KEY = savedKey;
   await db.execute(sql`DELETE FROM settings WHERE key = 'client_sms'`);
   if (stored) await db.execute(sql`INSERT INTO settings (key, value) VALUES ('client_sms', ${JSON.stringify((stored as { value: unknown }).value)}::text::jsonb)`);
   await clearSignal(SMS_SIGNAL);
@@ -89,7 +86,7 @@ describe('a new code', () => {
     madeLeads.push(id);
     const won = await winLead(id, { addressCard: 'skip' }, ctx());
     made.push(won.clientId);
-    expect(['queued', 'morning']).toContain(won.sms);
+    expect(['queued']).toContain(won.sms);
     expect(await rowsOf(won.clientId)).toMatchObject([{ kind: 'auto' }]);
     const { id: id2 } = await createLead({ name: `SMS lead2 ${RUN}`, phone: `+99891${RUN}2` }, ctx());
     madeLeads.push(id2);
@@ -107,12 +104,13 @@ describe('a new code', () => {
   });
 
   it('at night it waits for the morning; a code cancelled by then is never told, a corrected number is the one used', async () => {
+    await saveSmsConfig({ ...(await smsConfig()), hours: OFFICE }, ctx());
     const [a, b] = [await mint(), await mint()];
-    for (const c of [a, b]) expect(await sendNewClientSms(c.id, actorId, NIGHT)).toBe('morning');
-    expect(await sweepClientSms(new Date('2026-12-31T02:59:00Z'))).toBe(0);
+    for (const c of [a, b]) expect(await sendNewClientSms(c.id, actorId, NIGHT)).toBe('waiting');
+    expect(await sweepClientSms(new Date('2026-12-31T03:59:00Z'))).toBe(0);
     await db.update(clients).set({ active: false }).where(eq(clients.id, a.id));
     await db.update(clients).set({ phones: ['+998 94 000 00 01'] }).where(eq(clients.id, b.id));
-    expect(await sweepClientSms(new Date('2026-12-31T03:00:00Z'))).toBe(1);
+    expect(await sweepClientSms(new Date('2026-12-31T04:00:00Z'))).toBe(1);
     expect(sent.map((s) => s.phone)).toEqual(['998940000001']);
     expect(await rowsOf(a.id)).toMatchObject([{ status: 'failed', error: 'inactive' }]);
   });
@@ -126,30 +124,17 @@ describe('what a refusal leaves', () => {
     return c;
   };
 
-  it('an unclear answer is asked again under the SAME key, number and words — whatever the card says by then', async () => {
+  it('an unclear answer is never asked again by the machine: it may have gone out', async () => {
     const c = await queued();
     answers = [{ ok: false, why: 'unsure', detail: null }];
     await sweepClientSms();
-    await db.update(clients).set({ phones: ['+998 94 000 00 02'] }).where(eq(clients.id, c.id));
-    await saveSmsConfig({ on: true, text: 'Boshqa {code}' }, ctx());
     await due(c.id);
-    expect(await sweepClientSms()).toBe(1);
-    expect(sent).toHaveLength(2);
-    expect(sent[1]).toEqual(sent[0]);
-  });
-
-  it('never a clear answer: it stops, and says it does not know', async () => {
-    const c = await queued();
-    answers = Array.from({ length: 9 }, () => ({ ok: false, why: 'unsure', detail: null }) as const);
-    for (let i = 0; i < 9; i++) {
-      await due(c.id);
-      await sweepClientSms();
-    }
-    expect(sent).toHaveLength(6);
+    expect(await sweepClientSms()).toBe(0);
+    expect(sent).toHaveLength(1);
     expect(await rowsOf(c.id)).toMatchObject([{ status: 'unknown' }]);
   });
 
-  it('no money: the rest are not tried, the admins hear it ONCE, and after the top-up all go under new keys', async () => {
+  it('no money: the rest are not tried, the admins hear it ONCE, and after the top-up all go', async () => {
     await clearSignal(SMS_SIGNAL);
     const told = async () => (await db.select().from(notifications).where(eq(notifications.type, 'SmsStopped'))).length;
     const before = await told();
@@ -163,15 +148,14 @@ describe('what a refusal leaves', () => {
     expect(await told()).toBe(once);
     for (const c of [a, b]) await due(c.id);
     expect(await sweepClientSms()).toBe(2);
-    expect(new Set(sent.map((s) => s.key)).size).toBe(4);
+    expect(sent).toHaveLength(4);
   });
 
-  it('a process that died with the request out: asked again under the same key', async () => {
+  it('a process that died with the request out: said, never sent again by itself', async () => {
     const c = await queued();
-    const [row] = await rowsOf(c.id);
-    await db.execute(sql`UPDATE client_sms SET status = 'sending', body = 'Kod X', claimed_at = now() - interval '10 minutes' WHERE id = ${row!.id}::uuid`);
-    expect(await sweepClientSms()).toBe(1);
-    expect(sent).toEqual([{ key: row!.sendKey, phone: row!.phone, text: 'Kod X' }]);
+    await db.execute(sql`UPDATE client_sms SET status = 'sending', claimed_at = now() - interval '10 minutes' WHERE client_id = ${c.id}::uuid`);
+    expect(await sweepClientSms()).toBe(0);
+    expect(await rowsOf(c.id)).toMatchObject([{ status: 'unknown' }]);
   });
 
   it('switched off with one waiting: it is dropped, not kept for the day it is switched on', async () => {
@@ -192,38 +176,34 @@ describe('by hand', () => {
     expect(sent).toHaveLength(1);
   });
 
-  it('one waiting for the morning is the one sent; a refusal may be pressed again at once', async () => {
+  it('outside the hours it waits, and one already waiting is the one; a refusal may be pressed again at once', async () => {
+    await saveSmsConfig({ ...(await smsConfig()), hours: OFFICE }, ctx());
     const c = await mint();
     await sendNewClientSms(c.id, actorId, NIGHT);
-    await db.update(clientSms).set({ notBefore: new Date(Date.now() + 3_600_000) }).where(eq(clientSms.clientId, c.id));
-    expect(await sendClientSmsByHand(c.id, actorId)).toBe('sent');
+    expect(await sendClientSmsByHand(c.id, actorId, NIGHT)).toBe('waiting');
+    expect(await sweepClientSms(NIGHT)).toBe(0);
+    expect(sent).toHaveLength(0);
+    expect(await sendClientSmsByHand(c.id, actorId, DAY)).toBe('sent');
     expect(await rowsOf(c.id)).toHaveLength(1);
+    // One due since the afternoon does not go out in the evening.
+    const late = await mint();
+    await sendNewClientSms(late.id, actorId, DAY);
+    expect(await sweepClientSms(NIGHT)).toBe(0);
     const d = await mint();
     answers = [{ ok: false, why: 'rejected', detail: null }];
-    expect(await sendClientSmsByHand(d.id, actorId)).toBe('rejected');
-    expect(await sendClientSmsByHand(d.id, actorId)).toBe('sent');
-  });
-
-  it('the phone it never reached is said, and the one it did', async () => {
-    const [a, b] = [await mint(), await mint()];
-    await sendClientSmsByHand(a.id, actorId);
-    fate = 'delivered';
-    await sweepClientSms();
-    expect((await rowsOf(a.id))[0]!.status).toBe('delivered');
-    fate = 'failed';
-    await sendClientSmsByHand(b.id, actorId);
-    await sweepClientSms();
-    expect(await rowsOf(b.id)).toMatchObject([{ status: 'failed', error: 'undelivered' }]);
+    expect(await sendClientSmsByHand(d.id, actorId, DAY)).toBe('rejected');
+    expect(await sendClientSmsByHand(d.id, actorId, DAY)).toBe('sent');
   });
 
   it('the test SMS, and a switch that needs a key and a text', async () => {
     expect(await sendTestSms('90 123 45 67', actorId)).toBe('sent');
     expect(sent[0]).toMatchObject({ phone: '998901234567', text: 'Kod GS000. t.me/x' });
     expect(await sendTestSms('123', actorId)).toBe('no_phone');
-    expect(await saveSmsConfig({ on: true, text: null }, ctx())).toBe('no_text');
-    expect(await saveSmsConfig({ on: true, text: 'kodsiz' }, ctx())).toBe('bad_text');
-    delete process.env.DEVSMS_API_KEY;
-    expect(await saveSmsConfig({ on: true, text: 'Kod {code}' }, ctx())).toBe('not_configured');
+    expect(await saveSmsConfig({ on: true, text: null, hours: ALWAYS }, ctx())).toBe('no_text');
+    expect(await saveSmsConfig({ on: false, text: null, hours: { from: 18, to: 9 } }, ctx())).toBe('bad_hours');
+    expect(await saveSmsConfig({ on: true, text: 'kodsiz', hours: ALWAYS }, ctx())).toBe('bad_text');
+    delete process.env.SMSAPI_UZ_KEY;
+    expect(await saveSmsConfig({ on: true, text: 'Kod {code}', hours: ALWAYS }, ctx())).toBe('not_configured');
     expect(await sendClientSmsByHand((await mint()).id, actorId)).toBe('not_configured');
   });
 });

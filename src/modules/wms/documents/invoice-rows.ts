@@ -66,6 +66,8 @@ export interface InvoiceSourceRow {
   /** `'part'` = the line's goods ride inside another line's places. */
   places: number | 'part' | null;
   kgTenths: number;
+  /** Its cubic metres on this truck: for the editor's screen, never on the paper. */
+  m3?: number | null;
   /** The estimate note of the row's lot on this paper, or null when exact. */
   estimate: string | null;
   /**

@@ -22,7 +22,10 @@ import {
   type Milestone,
 } from '@/modules/wms/client-cabinet/stages';
 import type { CabinetContact, CabinetPayload } from '@/modules/wms/client-cabinet/miniapp';
+import { CabinetBoxView } from './cabinet-box-view';
+import { canDraw3d, CabinetLiveMap, FuraIcon } from './cabinet-live-map';
 import { CabinetMap } from './cabinet-map';
+import { CabinetMapCard } from './cabinet-map-card';
 
 /**
  * What the customer sees (owner: "kubi kilosi soni rasimi hammasini to'liq
@@ -195,7 +198,7 @@ function telHref(raw: string): string {
 }
 
 type ClientView = CabinetPayload['clients'][number];
-type CabinetLotView = ClientView['cargo'][number];
+export type CabinetLotView = ClientView['cargo'][number];
 
 /** The step the bulk of a lot stands at — the service sorts groups biggest first. */
 function mainStep(lot: CabinetLotView): number {
@@ -208,6 +211,8 @@ export function CabinetApp() {
   const [tab, setTab] = useState<Tab>('cargo');
   const [zoom, setZoom] = useState<string | null>(null);
   const [mapOpen, setMapOpen] = useState(false);
+  /** The lot whose carton is on the screen in 3D. */
+  const [box, setBox] = useState<{ lotId: string; code: string } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [langBusy, setLangBusy] = useState(false);
   const scrolledTo = useRef<string | null>(null);
@@ -259,7 +264,7 @@ export function CabinetApp() {
    * are held for as long as the map screen is up, and given back on close.
    */
   useEffect(() => {
-    if (!mapOpen) return;
+    if (!mapOpen && !box) return;
     const app = webApp();
     app?.disableVerticalSwipes?.();
     const prev = document.body.style.overflow;
@@ -268,7 +273,7 @@ export function CabinetApp() {
       app?.enableVerticalSwipes?.();
       document.body.style.overflow = prev;
     };
-  }, [mapOpen]);
+  }, [mapOpen, box]);
 
   /**
    * An open photograph is closed by Telegram's OWN back button.
@@ -280,19 +285,19 @@ export function CabinetApp() {
   useEffect(() => {
     const back = webApp()?.BackButton;
     if (!back) return;
-    if (!zoom && !mapOpen) {
+    if (!zoom && !mapOpen && !box) {
       back.hide?.();
       return;
     }
     // One back press closes the innermost thing: a photo over the map first.
-    const close = () => (zoom ? setZoom(null) : setMapOpen(false));
+    const close = () => (zoom ? setZoom(null) : box ? setBox(null) : setMapOpen(false));
     back.onClick?.(close);
     back.show?.();
     return () => {
       back.offClick?.(close);
       back.hide?.();
     };
-  }, [zoom, mapOpen]);
+  }, [zoom, mapOpen, box]);
 
   /**
    * Opened from a push about one lot: that lot, in the middle of the screen,
@@ -405,6 +410,7 @@ export function CabinetApp() {
   // is said only when NO code owes anything.
   const owed = data.clients.reduce((s, c) => s + (c.balanceUsd > 0.009 ? c.balanceUsd : 0), 0);
   const credit = data.clients.reduce((s, c) => s + (c.balanceUsd < -0.009 ? -c.balanceUsd : 0), 0);
+  const boxLot = box ? data.clients.flatMap((c) => c.cargo).find((l) => l.lotId === box.lotId) : undefined;
   const chip =
     owed > 0.009
       ? { owing: true, text: `${t.chipOwe} ${usd(owed)}` }
@@ -455,28 +461,14 @@ export function CabinetApp() {
           <b>{groupDigits(data.totals.weightKg)}</b> {t.kg} · <b>{groupDigits(data.totals.volumeM3)}</b> {t.m3}
         </div>
 
-        {/* Where everything is — and the map, which is the same question
-            drawn, at the end of the same line. */}
-        {(summary.length > 0 || data.map.length > 0) && (
+        {/* Where everything is, in one line; the map has its own card below. */}
+        {summary.length > 0 && (
           <div className="cab-status" data-testid="cab-status">
             {summary.map((s) => (
               <span key={s.step} data-step={s.step}>
                 {t[s.label]} <b>{groupDigits(counts[s.step])}</b>
               </span>
             ))}
-            {data.map.length > 0 && (
-              <button
-                type="button"
-                className="cab-map-open"
-                data-testid="cab-map-open"
-                onClick={() => {
-                  tap('open');
-                  setMapOpen(true);
-                }}
-              >
-                {t.mapOpen}
-              </button>
-            )}
           </div>
         )}
 
@@ -504,6 +496,16 @@ export function CabinetApp() {
       </header>
 
       <div className="cab-body" key={tab}>
+        {tab === 'cargo' && data.map.length > 0 && (
+          <CabinetMapCard
+            places={data.map}
+            t={t}
+            onOpen={() => {
+              tap('open');
+              setMapOpen(true);
+            }}
+          />
+        )}
         {data.clients.map((client) => (
           <section key={client.id}>
             {/* Only worth a heading when the person holds more than one code —
@@ -542,6 +544,7 @@ export function CabinetApp() {
                         initData={blob}
                         focused={lot.lotId === focus}
                         onZoom={setZoom}
+                        onBox={data.map3d && lot.boxCm ? () => setBox({ lotId: lot.lotId, code: client.clientCode }) : null}
                       />
                     ))
                 )}
@@ -587,15 +590,19 @@ export function CabinetApp() {
               ✕
             </button>
           </div>
-          <CabinetMap
-            places={data.map}
-            basemap={data.basemap}
-            dark={webApp()?.colorScheme === 'dark'}
-            t={t}
-            locale={locale}
-            goodsName={(lot) => lot.productNameRu?.trim() || lot.productNameZh}
-          />
+          <MapScreen data={data} t={t} locale={locale} initData={blob} />
         </div>
+      )}
+
+      {boxLot?.boxCm && box && (
+        <CabinetBoxView
+          lot={{ ...boxLot, boxCm: boxLot.boxCm }}
+          code={box.code}
+          t={t}
+          locale={locale}
+          initData={blob}
+          onClose={() => setBox(null)}
+        />
       )}
 
       {zoom && (
@@ -608,6 +615,76 @@ export function CabinetApp() {
         >
           {/* eslint-disable-next-line @next/next/no-img-element -- a blob URL, not a file the optimiser can reach */}
           <img src={zoom} alt="" />
+        </button>
+      )}
+    </>
+  );
+}
+
+const PLAIN_MAP = 'gsr-map-plain';
+
+/**
+ * The live 3D map, or the flat one: when the setting is off, when the phone
+ * cannot draw it, when it broke while drawing, or when the person asked —
+ * and then this phone remembers.
+ */
+function MapScreen({
+  data,
+  t,
+  locale,
+  initData,
+}: {
+  data: CabinetPayload;
+  t: ClientLabels;
+  locale: string | null;
+  initData: string;
+}) {
+  const [able] = useState(() => !!data.map3d && canDraw3d());
+  const [plain, setPlain] = useState(() => {
+    try {
+      return localStorage.getItem(PLAIN_MAP) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [broke, setBroke] = useState(false);
+  const goodsName = (lot: { productNameRu: string | null; productNameZh: string }) =>
+    lot.productNameRu?.trim() || lot.productNameZh;
+  const choosePlain = (on: boolean) => {
+    setPlain(on);
+    try {
+      if (on) localStorage.setItem(PLAIN_MAP, '1');
+      else localStorage.removeItem(PLAIN_MAP);
+    } catch {
+      // Only this opening remembers it then.
+    }
+  };
+  if (able && !plain && !broke) {
+    return (
+      <CabinetLiveMap
+        places={data.map}
+        codes={new Map(data.clients.flatMap((c) => c.cargo.map((l) => [l.lotId, c.clientCode] as const)))}
+        t={t}
+        locale={locale}
+        goodsName={goodsName}
+        initData={initData}
+        onPlain={(asked) => (asked ? choosePlain(true) : setBroke(true))}
+      />
+    );
+  }
+  return (
+    <>
+      <CabinetMap
+        places={data.map}
+        basemap={data.basemap}
+        dark={webApp()?.colorScheme === 'dark'}
+        t={t}
+        locale={locale}
+        goodsName={goodsName}
+      />
+      {able && !broke && (
+        <button type="button" className="cab3-plain" data-testid="cab-map-live" onClick={() => choosePlain(false)}>
+          {t.mapLiveMap}
         </button>
       )}
     </>
@@ -649,6 +726,7 @@ function Lot({
   initData,
   focused,
   onZoom,
+  onBox,
 }: {
   lot: CabinetLotView;
   t: ClientLabels;
@@ -656,6 +734,8 @@ function Lot({
   initData: string;
   focused: boolean;
   onZoom: (url: string) => void;
+  /** Null when nobody measured the carton — then there is nothing true to draw. */
+  onBox: (() => void) | null;
 }) {
   // Sorted biggest-first by the service, so the headline and the road are
   // drawn for the bulk of the cargo and any remainder is named under it.
@@ -698,7 +778,9 @@ function Lot({
           {road.progress !== null && (
             <div className="cab-road-bar">
               <i style={{ width: `${Math.round(road.progress * 100)}%` }} />
-              <u style={{ left: `${Math.round(road.progress * 100)}%` }}>🚛</u>
+              <u style={{ left: `${Math.round(road.progress * 100)}%` }}>
+                <FuraIcon width={40} />
+              </u>
             </div>
           )}
           {/* The place is INSIDE the estimate (CX-9): a date on the Kashgar
@@ -760,6 +842,12 @@ function Lot({
 
       {lot.photoCount > 0 && (
         <Photos lotId={lot.lotId} count={lot.photoCount} initData={initData} onZoom={onZoom} />
+      )}
+
+      {onBox && (
+        <button type="button" className="cab-act cab3-open" data-testid="cab-box-open" onClick={onBox}>
+          {t.box3dOpen}
+        </button>
       )}
     </article>
   );

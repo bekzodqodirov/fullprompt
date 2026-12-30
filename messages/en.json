@@ -757,6 +757,7 @@
       "price_history_ai_daily_limit": "How many times a day the 🤖 button in «Previous price» may ask the AI (separate from the calculation limit)",
       "tnved_ai_daily_limit": "How many times a day the 🤖 button on the Customs tab may ask the AI — the whole company together (0 — switched off)",
       "tarkib_ai_daily_limit": "How many times a day «🤖 Fill from file» may have the AI read a document — for the whole company; a PDF, a photo and a spreadsheet each count as one reading (0 — off)",
+      "cabinet_map_3d": "Whether the client cabinet shows the live 3D map and 3D boxes (off: clients see the plain map as before)",
       "client_confirm_on_receipt": "Whether the customer's «your cargo was received» message carries the ✅ / ❌ buttons (off: the message goes out as before; «Ask the client» on the card still works)",
       "client_reask_on_reweigh": "When cargo is re-weighed (its weight, volume or box count changes) and the question the client holds is out of date — send the client a new question by itself (10 minutes after the last correction; off: «Ask the client» on the card still works)",
       "client_ready_amount": "When cargo is ready, also tell the client what they owe — in the «Your cargo has arrived» message, or in one message of its own when the price was entered later (once per truck, no reminders; nothing is said while the cargo has no price)",
@@ -8598,11 +8599,18 @@
       "put": "Put inside another good",
       "inside": "Inside № {no} “{name}”",
       "merged": "Same code: it joins that row whole on the invoice.",
-      "ownRow": "Its places and gross weight move to that row; its name, code, count and net weight stay as a row of their own.",
+      "ownRow": "Its places, net and gross weight and value join that row. It has no row of its own: its name, code, count, weights and value are written in the Excel column after the GS code. Its TNVED code differs, so that column stays visible.",
       "undo": "Take out",
       "has": "With what is inside",
       "mergedShort": "joined whole",
-      "ownRowShort": "keeps its own row"
+      "ownRowShort": "another code, written out in its own Excel column",
+      "search": "Good, code or GS code",
+      "this": "The good being added",
+      "same": "same code",
+      "other": "another code",
+      "noCode": "no code",
+      "total": "gross in all {kg} kg",
+      "insideShort": "in № {no}"
     },
     "title": "Edit the invoice",
     "back": "Back to Customs",
@@ -8695,7 +8703,23 @@
       "no_ref": "Choose a reference from the base for the payment",
       "no_quantity": "The payment needs the count and the net weight",
       "unit": "This row is counted in «{unit}»: give it that unit and count"
-    }
+    },
+    "rows": "{n} goods",
+    "filters": {
+      "all": "All",
+      "attention": "To check",
+      "noCode": "No code",
+      "noRef": "No reference",
+      "folded": "Combined"
+    },
+    "findRow": "Name, code or GS code",
+    "noRows": "No such good",
+    "openRow": "Open",
+    "closeRow": "Close",
+    "next": "Next good",
+    "refCol": "Reference / duty",
+    "m3": "m³",
+    "gapsShort": "data missing in {n} rows"
   },
   "docRules": {
     "title": "Required papers",
@@ -8850,10 +8874,9 @@
   },
   "clientSms": {
     "title": "SMS to clients",
-    "intro": "When a new client code is opened the client gets an SMS with the code and the bot link: whoever opened it, staff or the AI, once. For a code opened at night (22:00–08:00) it goes at 8 in the morning. Old clients get one only by the button on their card.",
+    "intro": "When a new client code is opened the client gets an SMS with the code and the bot link: whoever opened it, staff or the AI, once. Old clients get one only by the button on their card.",
     "keyOk": "The SMS service key is on the server",
-    "keyMissing": "No SMS service key on the server: DEVSMS_API_KEY in .env is empty",
-    "balance": "Left on the SMS account: {sum, number} so‘m",
+    "keyMissing": "No SMS service key on the server: SMSAPI_UZ_KEY in .env is empty",
     "isOn": "SMS is on",
     "isOff": "SMS is off: nothing goes out by itself",
     "textsTitle": "SMS text",
@@ -8876,7 +8899,6 @@
     "send": "Send SMS",
     "confirm": "Send an SMS to {phone}? Each SMS is paid.",
     "madeQueued": "The code goes to the client by SMS within a minute",
-    "madeMorning": "The code goes to the client by SMS at 8 in the morning",
     "madeNoPhone": "No SMS: the card has no Uzbek number",
     "madeFailed": "The SMS was not queued: send it from the client card",
     "status": {
@@ -8884,8 +8906,7 @@
       "sending": "Sending",
       "sent": "Sent",
       "failed": "Not sent",
-      "unknown": "Unknown",
-      "delivered": "Delivered"
+      "unknown": "Unknown"
     },
     "answer": {
       "sent": "✅ Sent",
@@ -8901,10 +8922,13 @@
       "no_phone": "No Uzbek phone number",
       "off": "SMS is off",
       "unknown": "The SMS service did not answer: the SMS may have gone out. Ask the client",
-      "unsure": "The SMS service gave no clear answer. The system asks again by itself; no second SMS goes out",
-      "undelivered": "It did not reach the client’s phone"
+      "waiting": "📱 The SMS is queued: it goes by itself when the allowed hours begin"
     },
     "errorText": "The text must hold '{code}' and be at most 500 characters",
-    "errorNoText": "Type the text before switching on"
+    "errorNoText": "Type the text before switching on",
+    "hoursFrom": "SMS hours: from",
+    "hoursTo": "Until",
+    "hoursHint": "Tashkent time. An SMS for a code opened outside these hours waits and goes when they begin.",
+    "errorHours": "Hours are whole numbers from 0 to 24, the first smaller"
   }
 }

@@ -4,7 +4,7 @@ import { getFormatter, getTranslations } from 'next-intl/server';
 import { PageHeader } from '@/components/ui/page';
 import { SMS_STATUS_CHIP } from '@/components/client-sms';
 import { getActor } from '@/modules/platform/rbac/authorize';
-import { smsBalance, smsConfigured } from '@/modules/platform/sms/provider';
+import { smsConfigured } from '@/modules/platform/sms/provider';
 import { mijozBotLink } from '@/modules/platform/telegram/bot';
 import { clientSmsReady, recentSms, smsConfig } from '@/modules/wms/client-sms/service';
 import { firstSmsText, smsErrorOf } from '@/modules/wms/client-sms/text';
@@ -26,10 +26,9 @@ export default async function ClientSmsPage() {
       </div>
     );
   }
-  const [config, rows, balance, link, format] = await Promise.all([
+  const [config, rows, link, format] = await Promise.all([
     smsConfig(),
     recentSms(),
-    smsBalance(),
     mijozBotLink().catch(() => null),
     getFormatter(),
   ]);
@@ -40,7 +39,6 @@ export default async function ClientSmsPage() {
       <p className="text-sm text-ink-600">{t('intro')}</p>
       <section className="card space-y-1 text-sm" data-testid="sms-state">
         <p className={key ? 'text-good' : 'text-bad'}>{key ? `✅ ${t('keyOk')}` : `⚠ ${t('keyMissing')}`}</p>
-        {balance !== null && <p>{t('balance', { sum: balance })}</p>}
         <p className={config.on ? 'font-semibold text-good' : 'text-ink-600'}>{config.on ? `✅ ${t('isOn')}` : t('isOff')}</p>
       </section>
 

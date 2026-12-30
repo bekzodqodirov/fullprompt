@@ -188,7 +188,8 @@
   cursor: pointer;
   transition: background 0.16s ease, color 0.16s ease;
 }
-.cab-tab[aria-selected='true'] {
+.cab-tab[aria-selected='true'],
+.cab-tab[aria-pressed='true'] {
   background: var(--bg);
   color: var(--fg);
   box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
@@ -377,11 +378,10 @@
 }
 .cab-road-bar u {
   position: absolute;
-  top: -15px;
-  font-size: 13px;
-  line-height: 1;
+  top: -13px;
+  line-height: 0;
   text-decoration: none;
-  transform: translateX(-55%) scaleX(-1); /* the truck drives left→right */
+  transform: translateX(-60%); /* our lorry, driving left→right */
 }
 
 /* Always «taxminan», always a range, and always with the place in it — a bare
@@ -763,19 +763,6 @@
    where takes the rest, so a thumb never covers the answer. */
 /* At the end of the status line since round C: the map answers the same
    question the chips do, and the title row now carries what is owed. */
-.cab-map-open {
-  margin-left: auto;
-  border: 0;
-  border-radius: 999px;
-  padding: 4px 10px;
-  font: inherit;
-  font-size: 0.72rem;
-  font-weight: 700;
-  background: var(--accent);
-  color: var(--on-accent);
-  cursor: pointer;
-  white-space: nowrap;
-}
 .cab-map-screen {
   position: fixed;
   inset: 0;
@@ -947,4 +934,368 @@
   flex: none;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------------------
+ * The live 3D map and the 3D cartons (2026-12-30, docs/JONLI-XARITA.md).
+ * ------------------------------------------------------------------------- */
+.cab-mapcard {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 196px;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #0c2437;
+  color: #fff;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 140ms ease-out;
+}
+.cab-mapcard:active {
+  transform: scale(0.985);
+}
+.cab-mapcard svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.cab-mapcard path {
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.cab-mapcard path.done {
+  stroke: #e3141c;
+  stroke-width: 9;
+  paint-order: stroke;
+}
+.cab-mapcard path.rest {
+  stroke: #fff;
+  stroke-width: 7;
+  stroke-dasharray: 16 14;
+}
+.cab-mapcard circle {
+  fill: #1d4ed8;
+  stroke: #fff;
+  stroke-width: 5;
+}
+.cab-mapcard circle.pulse {
+  fill: #e3141c;
+  stroke: none;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: cab-pulse 1.8s cubic-bezier(0.2, 0.6, 0.35, 1) infinite;
+}
+@keyframes cab-pulse {
+  from {
+    transform: scale(0.35);
+    opacity: 0.75;
+  }
+  to {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+}
+.cab-mapcard::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(rgb(12 36 55 / 0) 55%, rgb(12 36 55 / 0.94) 88%);
+}
+.cab-mapcard-foot {
+  position: absolute;
+  z-index: 1;
+  left: 14px;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 10px;
+}
+.cab-mapcard-foot b {
+  display: block;
+  font-size: 1.15rem;
+  line-height: 1.2;
+}
+.cab-mapcard-foot small {
+  font-size: 0.86rem;
+}
+.cab-mapcard-foot i {
+  flex: none;
+  font-style: normal;
+  font-weight: 700;
+  font-size: 0.92rem;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #d8141c;
+}
+
+.cab3-host {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: #0c2437;
+}
+.cab3-boxes {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: #b9b6b0;
+}
+.cab3-host canvas:focus-visible,
+.cab3-boxes canvas:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
+.cab3-pin {
+  position: relative;
+  display: inline-block;
+  line-height: 0;
+  border-radius: 10px;
+}
+.cab3-pin img {
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.55));
+}
+.cab3-pin.on svg {
+  border-radius: 8px;
+  box-shadow: 0 0 0 3px #fff, 0 0 0 6px #111827;
+}
+.cab3-n {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  padding: 0 5px;
+  border: 1.5px solid #fff;
+  border-radius: 10px;
+  background: #111827;
+  color: #fff;
+  font: 700 12px/16px system-ui, sans-serif;
+}
+.cab3-zoom {
+  position: absolute;
+  z-index: 4;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  gap: 6px;
+}
+.cab3-zoom button {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--bg);
+  color: inherit;
+  font: 600 22px/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+.cab3-hint {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  bottom: 30px;
+  transform: translateX(-50%);
+  display: grid;
+  width: max-content;
+  max-width: 88%;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: rgb(17 17 17 / 0.8);
+  color: #fff;
+  font-size: 0.9rem;
+  text-align: center;
+  pointer-events: none;
+}
+.cab3-hint small {
+  font-size: 0.82rem;
+  opacity: 0.88;
+}
+.cab3-source {
+  position: absolute;
+  z-index: 4;
+  left: 8px;
+  right: 8px;
+  bottom: 5px;
+  color: rgb(255 255 255 / 0.85);
+  font-size: 10px;
+  text-decoration: none;
+  text-shadow: 0 0 3px #000;
+}
+.cab3-help {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+  pointer-events: none; /* a pinch goes to the map underneath, and closes this */
+  animation: cab3-in 200ms ease-out;
+}
+@keyframes cab3-in {
+  from {
+    opacity: 0;
+  }
+}
+.cab3-help > div {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  width: min(320px, calc(100% - 32px));
+  text-align: center;
+}
+.cab3-help b {
+  font-size: 1.2rem;
+  line-height: 1.25;
+}
+.cab3-help span {
+  font-size: 0.95rem;
+  line-height: 1.4;
+}
+.cab3-help p {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  margin: 10px 0 0;
+}
+.cab3-help button {
+  flex: 1;
+  min-height: 48px;
+  border: 0;
+  border-radius: 12px;
+  background: #fff;
+  color: #111;
+  font: 600 1rem/1 system-ui, sans-serif;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.cab3-help button.main {
+  background: #d8141c;
+  color: #fff;
+}
+.cab3-help svg {
+  width: 170px;
+  height: 130px;
+  fill: #fff;
+  stroke: #fff;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.cab3-help path,
+.cab3-help rect {
+  fill: none;
+}
+.cab3-help .finger-a {
+  animation: cab3-a 1.9s ease-in-out infinite;
+}
+.cab3-help .finger-b {
+  animation: cab3-b 1.9s ease-in-out infinite;
+}
+.cab3-help .wheel {
+  animation: cab3-w 1.2s ease-in-out infinite;
+}
+@keyframes cab3-a {
+  0%,
+  12%,
+  100% {
+    transform: none;
+  }
+  65%,
+  85% {
+    transform: translate(-24px, 22px);
+  }
+}
+@keyframes cab3-b {
+  0%,
+  12%,
+  100% {
+    transform: none;
+  }
+  65%,
+  85% {
+    transform: translate(24px, -22px);
+  }
+}
+@keyframes cab3-w {
+  50% {
+    transform: translateY(10px);
+  }
+}
+.cab3-panel {
+  max-height: 52vh;
+  overflow-y: auto;
+  padding: 10px 16px calc(12px + env(safe-area-inset-bottom));
+  background: var(--bg);
+}
+.cab3-panel .cab-tabs {
+  margin-top: 0;
+}
+.cab3-panel .cab-tab {
+  min-height: 44px;
+}
+.cab3-sum {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 54px;
+  padding: 10px 0 2px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cab3-sum span {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cab3-sum small {
+  font-size: 0.92rem;
+  opacity: 0.75;
+}
+.cab3-sum i {
+  font-style: normal;
+  opacity: 0.6;
+}
+.cab3-plain {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 0.9rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.cab3-open {
+  width: 100%;
+  margin-top: 10px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cab-mapcard {
+    transition: none;
+  }
+  .cab-mapcard circle.pulse,
+  .cab3-help,
+  .cab3-help .finger-a,
+  .cab3-help .finger-b,
+  .cab3-help .wheel {
+    animation: none;
+  }
 }

@@ -247,7 +247,7 @@ export async function quickCreateClientAction(input: {
     const sms = await sendNewClientSms(row.id, actor.id);
     revalidatePath('/admin/clients');
     revalidatePath('/bitimlar', 'layout');
-    return { ok: true, id: row.id, code: row.clientCode, name: row.name, dealId, addressCard, sms };
+    return { ok: true, id: row.id, code: row.clientCode, name: row.name, dealId, sms, addressCard };
   } catch (err) {
     if (err instanceof ClientError) return { ok: false, error: err.code };
     // The deploy-morning rule (#473): an action that touches the database

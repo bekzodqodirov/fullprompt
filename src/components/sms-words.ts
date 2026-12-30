@@ -4,6 +4,7 @@ import type { HandOutcome } from '@/modules/wms/client-sms/service';
 export function smsWords(t: (key: `answer.${HandOutcome}`) => string): Record<HandOutcome, string> {
   return {
     sent: t('answer.sent'),
+    waiting: t('answer.waiting'),
     too_soon: t('answer.too_soon'),
     forbidden: t('answer.forbidden'),
     server_behind: t('answer.server_behind'),
@@ -15,8 +16,6 @@ export function smsWords(t: (key: `answer.${HandOutcome}`) => string): Record<Ha
     inactive: t('answer.inactive'),
     no_phone: t('answer.no_phone'),
     off: t('answer.off'),
-    unsure: t('answer.unsure'),
-    undelivered: t('answer.undelivered'),
     unknown: t('answer.unknown'),
   };
 }

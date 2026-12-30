@@ -16,7 +16,7 @@ export function ClientSmsButton({ clientId, phone }: { clientId: string; phone: 
     setSaid(null);
     const { outcome } = await sendClientSmsAction(clientId).catch(() => ({ outcome: 'unknown' as const }));
     setBusy(false);
-    setSaid({ ok: outcome === 'sent', text: smsWords(t)[outcome] });
+    setSaid({ ok: outcome === 'sent' || outcome === 'waiting', text: smsWords(t)[outcome] });
   }
   return (
     <>

@@ -1,5 +1,6 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { cabinetMap, type CabinetMapPlace } from './map';
+import { getSetting } from '@/modules/platform/settings/service';
 import { basemapAvailable } from '../tracking/basemap';
 import { db } from '@/modules/platform/db/client';
 import { boxes, receiptLots, receipts, warehouses } from '@/modules/platform/db/schema';
@@ -135,6 +136,11 @@ export interface CabinetPayload {
    * map still zooms and pans, over a plain background with city names.
    */
   basemap: boolean;
+  /**
+   * The live 3D map and the 3D cartons (setting `cabinet_map_3d`). Optional
+   * like the round-C fields: without it the screen keeps the flat map.
+   */
+  map3d?: boolean;
 }
 
 /**
@@ -214,6 +220,7 @@ export async function cabinetPayload(auth: CabinetAuth & { ok: true }): Promise<
     totals,
     map,
     basemap: basemapAvailable(),
+    map3d: await getSetting('cabinet_map_3d'),
   };
 }
 

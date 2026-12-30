@@ -27,7 +27,7 @@ test('the page: the texts are saved, and the switch refuses without a key', asyn
   await login(page);
   await page.goto('/admin');
   await page.locator('main a[href="/admin/sms"]').click();
-  await expect(page.getByTestId('sms-state')).toContainText('DEVSMS_API_KEY');
+  await expect(page.getByTestId('sms-state')).toContainText('SMSAPI_UZ_KEY');
   await expect(page.getByTestId('sms-text')).toHaveValue(/GSR LOGISTICS: .*\{code\}.*start=mijoz/);
   await page.getByTestId('sms-text').fill('Kodingiz tayyor');
   await page.getByTestId('sms-save').click();

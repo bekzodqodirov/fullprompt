@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { smsWords } from '@/components/sms-words';
 import type { SmsConfig } from '@/modules/wms/client-sms/service';
-import { SMS_TEXT_MAX, smsBody, smsParts } from '@/modules/wms/client-sms/text';
+import { SMS_TEXT_MAX, smsBody, smsParts, smsTidy } from '@/modules/wms/client-sms/text';
 import { saveSmsAction, testSmsAction } from './actions';
 
 /** The approved text and the switch. A refusal keeps what was typed (#377). */
@@ -12,10 +12,13 @@ export function SmsForm({ config, first }: { config: SmsConfig; first: string })
   const t = useTranslations('clientSms');
   const [on, setOn] = useState(config.on);
   const [text, setText] = useState(config.text ?? first);
+  const [from, setFrom] = useState(String(config.hours.from));
+  const [to, setTo] = useState(String(config.hours.to));
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
   const errors: Record<string, string> = {
     bad_text: t('errorText'),
+    bad_hours: t('errorHours'),
     not_configured: t('answer.not_configured'),
     no_text: t('errorNoText'),
     failed: t('errorFailed'),
@@ -23,7 +26,7 @@ export function SmsForm({ config, first }: { config: SmsConfig; first: string })
   async function save() {
     setBusy(true);
     setSaid(null);
-    const { error } = await saveSmsAction({ on, text }).catch(() => ({ error: 'failed' as const }));
+    const { error } = await saveSmsAction({ on, text, from, to }).catch(() => ({ error: 'failed' as const }));
     setBusy(false);
     setSaid(error ? { ok: false, text: errors[error]! } : { ok: true, text: t('saved') });
   }
@@ -32,14 +35,25 @@ export function SmsForm({ config, first }: { config: SmsConfig; first: string })
       <h2 className="text-lg font-bold">{t('textsTitle')}</h2>
       <p className="text-xs text-ink-500">{t('textsHint')}</p>
       <textarea
-        className="input h-28 font-mono text-sm"
+        className="input h-36 font-mono text-sm"
         aria-label={t('textsTitle')}
         maxLength={SMS_TEXT_MAX}
         value={text}
         onChange={(e) => setText(e.target.value)}
         data-testid="sms-text"
       />
-      {text.trim() && <p className="text-xs text-ink-500">{t('parts', { count: smsParts(smsBody(text.trim(), 'GS1234')) })}</p>}
+      {text.trim() && <p className="text-xs text-ink-500">{t('parts', { count: smsParts(smsBody(smsTidy(text), 'GS1234')) })}</p>}
+      <div className="grid grid-cols-2 gap-3">
+        <label className="text-sm font-semibold">
+          {t('hoursFrom')}
+          <input className="input mt-1" inputMode="numeric" value={from} onChange={(e) => setFrom(e.target.value)} data-testid="sms-from" />
+        </label>
+        <label className="text-sm font-semibold">
+          {t('hoursTo')}
+          <input className="input mt-1" inputMode="numeric" value={to} onChange={(e) => setTo(e.target.value)} data-testid="sms-to" />
+        </label>
+      </div>
+      <p className="text-xs text-ink-500">{t('hoursHint')}</p>
       <label className="flex items-center gap-2 font-semibold">
         <input type="checkbox" checked={on} onChange={(e) => setOn(e.target.checked)} data-testid="sms-on" />
         {t('switch')}

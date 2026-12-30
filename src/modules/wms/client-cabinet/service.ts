@@ -300,6 +300,13 @@ export interface CabinetLot {
    */
   readyCleared: number;
   /**
+   * One carton's length, width and height in cm — null when the lot was
+   * received by its totals or holds cartons of several sizes. The 3D view
+   * draws and prints a carton only from this: a size worked out of the volume
+   * would be a number nobody measured.
+   */
+  boxCm: [number, number, number] | null;
+  /**
    * Where the boxes physically are, by NAME — «Kashgar», not «KA».
    *
    * It used to print the warehouse CODE, which is staff jargon on the one
@@ -547,6 +554,17 @@ async function landedTrucks(
   return rows.map((r) => ({ ...r, n: Number(r.n) }));
 }
 
+/** A lot's one carton size, or null when it has none of its own (`CabinetLot.boxCm`). */
+export function boxCmOf(lot: {
+  dimsMode: string;
+  boxLengthCm: number | null;
+  boxWidthCm: number | null;
+  boxHeightCm: number | null;
+}): [number, number, number] | null {
+  const { boxLengthCm: l, boxWidthCm: w, boxHeightCm: h } = lot;
+  return lot.dimsMode === 'uniform' && l && w && h ? [l, w, h] : null;
+}
+
 /** The client's active (not yet issued) cargo, one entry per lot. */
 export async function cargoOverview(clientId: string): Promise<CabinetLot[]> {
   const rows = await db
@@ -590,6 +608,10 @@ export async function cargoOverview(clientId: string): Promise<CabinetLot[]> {
       lotKg: receiptLots.totalWeightKg,
       lotM3: receiptLots.totalVolumeM3,
       lotBoxes: receiptLots.boxCount,
+      dimsMode: receiptLots.dimsMode,
+      boxLengthCm: receiptLots.boxLengthCm,
+      boxWidthCm: receiptLots.boxWidthCm,
+      boxHeightCm: receiptLots.boxHeightCm,
     })
     .from(boxes)
     .innerJoin(receiptLots, eq(boxes.lotId, receiptLots.id))
@@ -641,6 +663,7 @@ export async function cargoOverview(clientId: string): Promise<CabinetLot[]> {
         perBoxM3: Number(r.perBoxM3 ?? 0),
         photoCount: 0,
         readyCleared: 0,
+        boxCm: boxCmOf(r),
       };
       byLot.set(r.lotId, lot);
       stageCounts.set(r.lotId, new Map());

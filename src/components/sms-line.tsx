@@ -9,7 +9,7 @@ export function SmsLine({ outcome }: { outcome: SmsOutcome | null | undefined })
   if (!outcome || outcome === 'off') return null;
   const words: Record<Exclude<SmsOutcome, 'off'>, string> = {
     queued: `📱 ${t('madeQueued')}`,
-    morning: `📱 ${t('madeMorning')}`,
+    waiting: t('answer.waiting'),
     no_phone: `⚠ ${t('madeNoPhone')}`,
     failed: `⚠ ${t('madeFailed')}`,
   };

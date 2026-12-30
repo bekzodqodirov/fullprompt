@@ -7,7 +7,6 @@ export const SMS_STATUS_CHIP: Record<string, string> = {
   pending: 'chip chip-neutral',
   sending: 'chip chip-neutral',
   sent: 'chip chip-good',
-  delivered: 'chip chip-good',
   failed: 'chip chip-bad',
   unknown: 'chip chip-warn',
 };

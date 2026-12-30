@@ -349,7 +349,6 @@ const DICT = {
   // --- P-B extra (only P-B adds keys here) ---
 
   // --- the map (item 11, 2026-09-26) ---
-  mapOpen: { uz: '🗺 Xaritada', ru: '🗺 На карте', en: '🗺 On the map' },
   mapTitle: { uz: 'Yukim qayerda', ru: 'Где мой груз', en: 'Where my cargo is' },
   mapTruck: { uz: 'Mashinada', ru: 'В машине', en: 'On a truck' },
   mapWarehouse: { uz: 'Skladda', ru: 'На складе', en: 'At a warehouse' },
@@ -370,6 +369,75 @@ const DICT = {
     uz: 'Xaritada ko‘rsatadigan yuk yo‘q.',
     ru: 'На карте показывать нечего.',
     en: 'Nothing to show on the map.',
+  },
+  // --- the live 3D map and the 3D cartons (2026-12-30) ---
+  mapCardTitle: { uz: 'Yukim qayerda?', ru: 'Где мой груз?', en: 'Where is my cargo?' },
+  mapCardMoving: { uz: 'Mashina hozir yo‘lda', ru: 'Машина сейчас в пути', en: 'The truck is on the road' },
+  mapCardStored: { uz: 'Yukingiz skladda', ru: 'Ваш груз на складе', en: 'Your cargo is at the warehouse' },
+  mapCardOpen: { uz: 'Xaritani ochish', ru: 'Открыть карту', en: 'Open the map' },
+  mapStopAll: { uz: 'Butun yo‘l', ru: 'Весь путь', en: 'Whole road' },
+  mapStopTruck: { uz: 'Mashina', ru: 'Машина', en: 'Truck' },
+  mapStopIn: { uz: 'Ichi', ru: 'Внутри', en: 'Inside' },
+  mapStopBox: { uz: 'Karobka', ru: 'Коробка', en: 'Box' },
+  mapLoading: { uz: 'Xarita ochilmoqda', ru: 'Карта открывается', en: 'Opening the map' },
+  mapLoadingNear: { uz: 'Mashina atrofi yuklanmoqda', ru: 'Загружается место вокруг машины', en: 'Loading the place around the truck' },
+  mapNoNear: {
+    uz: 'Bu joyning yaqin surati hozircha ochilmadi',
+    ru: 'Крупный план этого места пока не открылся',
+    en: 'The close-up of this place is not available yet',
+  },
+  mapZoomIn: { uz: 'Yaqinlashtirish', ru: 'Приблизить', en: 'Zoom in' },
+  mapZoomOut: { uz: 'Uzoqlashtirish', ru: 'Отдалить', en: 'Zoom out' },
+  mapHelp: { uz: 'Qanday kattalashtiriladi', ru: 'Как приближать', en: 'How to zoom' },
+  mapHelpTouch: {
+    uz: 'Ikki barmog‘ingizni ekranda oching',
+    ru: 'Разведите два пальца на экране',
+    en: 'Spread two fingers on the screen',
+  },
+  mapHelpWheel: { uz: 'G‘ildirakcha bilan yaqinlashtiring', ru: 'Приближайте колёсиком мыши', en: 'Zoom in with the mouse wheel' },
+  mapHelpText: {
+    uz: 'Avval mashina, keyin uning ichi, oxirida karobkangiz ko‘rinadi. «+» tugmasi ham yaqinlashtiradi.',
+    ru: 'Сначала покажется машина, потом её кузов и ваша коробка. Кнопка «+» тоже приближает.',
+    en: 'First you see the truck, then its inside, then your box. The «+» button zooms in too.',
+  },
+  mapHelpShow: { uz: 'Ko‘rsatib ber', ru: 'Покажите', en: 'Show me' },
+  mapHelpOk: { uz: 'Tushundim', ru: 'Понятно', en: 'Got it' },
+  mapNextIn: {
+    uz: 'Yana yaqinlashtiring: mashina ichi ochiladi',
+    ru: 'Приблизьте ещё: откроется кузов',
+    en: 'Zoom in more: the truck opens',
+  },
+  mapNextBox: {
+    uz: 'Yana yaqinlashtiring: karobka ko‘rinadi',
+    ru: 'Приблизьте ещё: покажется коробка',
+    en: 'Zoom in more: you will see a box',
+  },
+  mapPlaceApprox: {
+    uz: 'Mashina ichidagi joyi taxminiy ko‘rsatilgan',
+    ru: 'Место внутри машины показано примерно',
+    en: 'The place inside the truck is approximate',
+  },
+  mapMine: { uz: 'Sizning yukingiz: {n}', ru: 'Ваш груз: {n}', en: 'Your cargo: {n}' },
+  mapDone: { uz: '{n} km yurdi', ru: 'пройдено {n} км', en: '{n} km done' },
+  mapLeft: { uz: '{n} km qoldi', ru: 'осталось {n} км', en: '{n} km left' },
+  mapPlain: { uz: 'Oddiy xaritaga o‘tish', ru: 'Перейти на обычную карту', en: 'Switch to the plain map' },
+  mapLiveMap: { uz: 'Jonli 3D xaritaga o‘tish', ru: 'Перейти на живую 3D-карту', en: 'Switch to the live 3D map' },
+  mapSource: {
+    uz: 'Surat: ESA WorldCover, Copernicus Sentinel · Yo‘l: OpenStreetMap',
+    ru: 'Снимки: ESA WorldCover, Copernicus Sentinel · Дороги: OpenStreetMap',
+    en: 'Imagery: ESA WorldCover, Copernicus Sentinel · Roads: OpenStreetMap',
+  },
+  mapNorth: { uz: 'Sh', ru: 'С', en: 'N' },
+  unitCm: { uz: 'sm', ru: 'см', en: 'cm' },
+  unitM: { uz: 'm', ru: 'м', en: 'm' },
+  box3dOpen: { uz: 'Karobkalarni 3D ko‘rish', ru: 'Посмотреть коробки в 3D', en: 'See the boxes in 3D' },
+  box3dOne: { uz: 'Bitta karobka', ru: 'Одна коробка', en: 'One box' },
+  box3dAll: { uz: 'Hammasi', ru: 'Все', en: 'All' },
+  box3dTurn: { uz: 'Barmoq bilan surib aylantiring', ru: 'Проведите пальцем, чтобы повернуть', en: 'Drag to turn it' },
+  box3dPallet: {
+    uz: 'Paletda taxminan shuncha joy egallaydi',
+    ru: 'На паллете займёт примерно столько места',
+    en: 'On pallets it takes about this much room',
   },
 
   // --- the three screens ---

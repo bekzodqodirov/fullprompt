@@ -99,11 +99,22 @@ test('a code typed on the invoice shows its prohibition at once', async ({ page 
   await login(page);
   await page.goto(`/batches/${truckId}/tnved/invoys`);
   const row = page.getByTestId('invoice-row').filter({ has: page.locator('input[value="4407110000"]') });
+  // A closed row says that a paper is asked; which one is a tap away.
+  await expect(row.getByTestId('invoice-row-short')).toContainText('📄');
+  await row.getByTestId('invoice-open').click();
   await expect(row.locator('[data-testid="doc-need"][data-kind="IKR"]')).toBeVisible();
+  const papers = page.getByTestId('invoice-docs-open');
+  await papers.click();
   await expect(page.getByTestId('invoice-docs').locator('[data-kind="IKR"]')).toBeVisible();
-  const code = page.getByTestId('invoice-code').nth(2);
-  await code.fill('2404120000');
-  await expect(page.getByTestId('invoice-docs').locator('[data-kind="BAN"]')).toBeVisible({ timeout: 15_000 });
+  await papers.click();
+  const typed = page.getByTestId('invoice-row').nth(2);
+  await typed.getByTestId('invoice-open').click();
+  await typed.getByTestId('invoice-code').fill('2404120000');
+  // The prohibition stands on the row and on the summary with nothing opened for it.
+  await expect(papers).toContainText('⛔', { timeout: 15_000 });
+  await expect(typed.getByTestId('invoice-row-short')).toContainText('⛔');
+  await papers.click();
+  await expect(page.getByTestId('invoice-docs').locator('[data-kind="BAN"]')).toBeVisible();
   await fits(page);
   const chip = page.locator('[data-testid="doc-need"][data-kind="BAN"]').first();
   await chip.click();

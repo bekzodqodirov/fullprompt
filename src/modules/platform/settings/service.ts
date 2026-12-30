@@ -142,6 +142,11 @@ export const SETTING_DEFAULTS = {
    */
   client_confirm_on_receipt: true,
   /**
+   * The customer cabinet's live 3D map and 3D cartons (the owner, 2026-12-30: «cabinet yoqdi shuni qoshsak
+   * boladi»). Off puts every phone back on the flat map without a deploy.
+   */
+  cabinet_map_3d: true,
+  /**
    * Ask the client AGAIN, by itself, when a re-weigh makes the question they
    * hold describe cargo that no longer exists (the owner's «1 b» of
    * 2026-11-12, docs/PRIXOD-JAVOBLAR.md §1 — `wms/receipts/client-reask.ts`).

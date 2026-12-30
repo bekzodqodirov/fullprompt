@@ -4,14 +4,16 @@
  */
 
 /** Both languages in one text (his word), Russian in Latin letters: a single Cyrillic one makes it a 70-character SMS. */
-const FIRST = 'GSR LOGISTICS: yuk kodingiz / kod gruza: {code}. Yukni kuzatish / otslejivanie gruza: {link}';
+const FIRST = 'GSR LOGISTICS\nYuk kodi / Kod gruza: {code}\nYukni kuzatish / Otsledit gruz:\n{link}';
 export const SMS_TEXT_MAX = 500;
 
 export const firstSmsText = (botUrl: string | null): string =>
-  FIRST.replace('{link}', (botUrl ?? 't.me/BOT?start=mijoz').replace(/^https:\/\//u, ''));
+  FIRST.replace('{link}', botUrl ?? 'https://t.me/BOT?start=mijoz');
 
 /** A text without the code's place would tell a client nothing. */
 export const smsTextValid = (text: string): boolean => text.includes('{code}') && text.length <= SMS_TEXT_MAX;
+/** As the template is compared: its line breaks kept, the spaces nobody sees not. */
+export const smsTidy = (raw: string): string => raw.replace(/\r\n?/gu, '\n').replace(/[^\S\n]+/gu, ' ').replace(/ ?\n ?/gu, '\n').trim();
 export const smsBody = (text: string, code: string): string => text.replaceAll('{code}', code);
 
 /** How many SMS this text costs. */
@@ -41,20 +43,29 @@ export function smsPhoneOf(phones: unknown): string | null {
 }
 
 const HOUR = 3_600_000;
-/** A code opened at night is told about at 08:00 Tashkent. */
-export function smsHour(now: Date): Date {
+/** Tashkent hours an SMS may go in: `from` <= hour < `to`. The service says the law may hold them to 09:00-18:00. */
+export interface SmsHours {
+  from: number;
+  to: number;
+}
+export const SMS_HOURS: SmsHours = { from: 9, to: 18 };
+export const smsHoursValid = (h: SmsHours): boolean =>
+  Number.isInteger(h.from) && Number.isInteger(h.to) && h.from >= 0 && h.from < h.to && h.to <= 24;
+
+/** `now` when an SMS may go now, else the next moment it may. */
+export function smsHour(now: Date, { from, to }: SmsHours): Date {
   const local = new Date(now.getTime() + 5 * HOUR);
   const hour = local.getUTCHours();
-  if (hour >= 8 && hour < 22) return now;
-  const day = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + (hour >= 22 ? 1 : 0));
-  return new Date(day + 3 * HOUR);
+  if (hour >= from && hour < to) return now;
+  const day = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + (hour >= to ? 1 : 0));
+  return new Date(day + (from - 5) * HOUR);
 }
 
 /** Where a new code's SMS went, said on the screen that opened it. `off` is said nowhere. */
-export type SmsOutcome = 'queued' | 'morning' | 'off' | 'no_phone' | 'failed';
+export type SmsOutcome = 'queued' | 'waiting' | 'off' | 'no_phone' | 'failed';
 
 /** Why an SMS did not go, as the screens name it. */
-export const SMS_ERRORS = ['not_configured', 'key', 'balance', 'rejected', 'later', 'unsure', 'undelivered', 'inactive', 'no_phone', 'off', 'unknown'] as const;
+export const SMS_ERRORS = ['not_configured', 'key', 'balance', 'rejected', 'later', 'inactive', 'no_phone', 'off', 'unknown'] as const;
 export type SmsError = (typeof SMS_ERRORS)[number];
 export const smsErrorOf = (raw: string | null): SmsError =>
   (SMS_ERRORS as readonly string[]).includes(raw ?? '') ? (raw as SmsError) : 'unknown';
