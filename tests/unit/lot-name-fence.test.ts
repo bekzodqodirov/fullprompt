@@ -140,6 +140,7 @@ const NAMES: Record<string, Kind> = {
   'src/app/api/crates/boxes/route.ts': 'shown',
   'src/app/api/reports/stock/route.ts': 'shown',
   'src/components/cabinet-app.tsx': 'shown',
+  'src/components/cabinet-box-view.tsx': 'shown',
   'src/components/client-cargo-history.tsx': 'shown',
   'src/modules/wms/client-cabinet/bot-text.ts': 'shown',
   'src/modules/wms/client-cabinet/map.ts': 'shown',
