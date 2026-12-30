@@ -65,6 +65,8 @@ export const HUB_DOORS: HubDoor[] = [
   { href: '/admin/narx-kanali', label: 'priceChannel.title', icon: 'chat', allow: ['admin.settings.manage'] },
   // The staff group (0134): where the bot praises people and posts the Saturday rating.
   { href: '/admin/jamoa-guruhi', label: 'staffGroup.title', icon: 'chat', allow: ['admin.settings.manage'] },
+  // The SMS a client gets with their new code (0178): the switch, the templates, a test, what went out.
+  { href: '/admin/sms', label: 'clientSms.title', icon: 'phone', allow: ['admin.settings.manage'] },
   { href: '/admin/audit', label: 'nav.audit', icon: 'clipboard', allow: ['admin.audit.browse'] },
   // The voided-cargo registry + the owner's cleanup tool. An audit surface,
   // so the audit door: only admin/super_admin hold it, and the tile never

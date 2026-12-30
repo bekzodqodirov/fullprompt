@@ -16,6 +16,7 @@ import { getActor } from '@/modules/platform/rbac/authorize';
 import { salesManagerOptions } from '@/modules/platform/rbac/queries';
 import { toggleClientActiveAction, updateClientAction } from '../actions';
 import { createClientCabinetCodeAction, revokeClientCabinetLinkAction } from '../cabinet-actions';
+import { ClientSms } from '@/components/client-sms';
 import { AddressCardButton } from '../address-card-button';
 import { addressFlashOf } from '../address-flash';
 import { ClientForm } from '../client-form';
@@ -203,6 +204,8 @@ export default async function ClientDetailPage({
       {client.active && (
         <AddressCardButton clientId={client.id} flash={addressFlash} self={client.salesManagerId === actor.id} />
       )}
+
+      {client.active && <ClientSms clientId={client.id} phones={client.phones} />}
 
       {/* Phase 2.2: Telegram cabinet — staff mints a one-time deep link and
           sends it to the client; the client sees cargo/photos/debt in the bot.

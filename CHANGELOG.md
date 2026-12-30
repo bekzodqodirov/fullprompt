@@ -1,5 +1,26 @@
 # CHANGELOG
 
+## 2026-12-30 — Yangi klient kodi mijozga SMS bo'lib boradi
+
+So'rovingiz: «klient code ochgan paytda sms habar borsin … botga silka va klient kod bilan», javoblaringiz: «2 ha yuborsin /
+4 kartadagi tugma bn yuborilsin», «ozbekcha rushcha bitta shablonda», shartnomasiz va oylik to'lovsiz xizmat.
+
+Migratsiya bor: 0178. **O'chiq holda chiqadi**: yoqmaguningizcha hech kimga o'zi ketmaydi.
+
+- **Yangi kod** ochilganda (hodim, yutilgan lid yoki AI ochsa ham) mijozga bitta SMS ketadi: klient kodi va bot havolasi. Ikki marta ketmaydi.
+- **Kechasi** (22:00–08:00) ochilgan kodniki ertalab 08:00 da ketadi.
+- **Matn** bitta: o'zbekcha va ruscha birga, lotin harflarida (bitta SMS puliga sig'adi). SMS faqat O'zbekiston raqamiga ketadi.
+- **Eski mijozlarga** faqat kartasidagi «SMS yuborish» tugmasi bilan. Bir mijozga 10 daqiqada bir martadan ko'p ketmaydi.
+- **Boshqaruv → Mijozlarga SMS**: matn, yoqish, o'z raqamingizga sinov, hisobdagi qoldiq va oxirgi 30 ta SMS (yetib bordimi yoki yo'q).
+- Hisobda pul tugasa yoki xizmat rad etsa, adminlarga Telegramda bir marta xabar keladi. Pul tushsa, kutayotgan SMSlar o'zi ketadi.
+- Sotuvchiga boradigan «yangi mijoz» xabarida endi mijozning Telegram chati havolasi ham bor.
+
+**Yoqish uchun** (DevSMS, devsms.uz):
+
+1. Matnni DevSMSda shablon qilib tasdiqlating. Boshqaruv → Mijozlarga SMS'da u botingiz nomi bilan tayyor turadi.
+2. Serverdagi `.env` ga `DEVSMS_API_KEY` ni yozing va `docker compose up -d app` bosing.
+3. Shu sahifada matnni saqlang, o'z raqamingizga sinov yuboring, keyin «Yangi kodga SMS o'zi ketsin»ni yoqing.
+
 ## 2026-12-30 — AI sotuvchi videoni ko'radi va ovozli xabarni eshitadi
 
 So'rovingiz: «ai sotuvchi videolarni oqiy olmayabti … yukni yokida ozi gapirib video jonatadi», keyin «ovozli habarni tekshirish shart

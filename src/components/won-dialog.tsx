@@ -4,6 +4,7 @@ import { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
+import { SmsLine } from '@/components/sms-line';
 import { Overlay } from './ui/overlay';
 import { addressWordOf, type AddressWord } from '@/app/(protected)/admin/clients/address-flash';
 import {
@@ -282,6 +283,7 @@ export function WonDialog({
               {addressWord === 'addressPresser' ? '📨' : '⚠'} {addressWords[addressWord]}
             </p>
           )}
+          <SmsLine outcome={result.sms} />
           {/* The lead's other calculations each opened a deal of their own
               (his Q5 a): named here, so nobody hunts for them on the board. */}
           {result.otherDeals.length > 0 && (

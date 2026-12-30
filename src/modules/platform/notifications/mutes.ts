@@ -194,6 +194,8 @@ export const MUTE_GROUPS = {
     // or the count is wrong, and the lot stands ❓ until somebody corrects it.
     // An alarm beside `ClientBotMessage`. A newcomer: never in FOUNDERS.
     'ClientLotDisputed',
+    // The clients' SMS stopped: no money at the service, a dead key, an unapproved template (0178). A newcomer.
+    'SmsStopped',
   ],
   operations: [
     // A client's birthday (0109): a reminder to congratulate, not an alarm.

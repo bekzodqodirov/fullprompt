@@ -12546,3 +12546,17 @@ words). The system's own invoice, with no edit, prints as before.
     figure is a correction, so the newest word stands — the pages of a packing list are added up, speech never is. Any paper outranks speech.
 2158. **A round video note is kept** (`tgMediaPlan`): refused since round 77 as «a face talking», it reached the AI as a medium with no file and
     was answered by nobody.
+
+## 2026-12-30 — The client's SMS with a new code (0178)
+
+2159. **The row is written before the service is asked, and it carries the key the service knows the message by** (`client_sms.send_key`). Asked
+again after a lost answer under the same key, phone and words, DevSMS sends and charges nothing twice; so phone and `body` are fixed at the first
+try. A clear refusal sent nothing: both are opened again under a NEW key, or the service might replay its own refusal after the top-up.
+2160. **Queued at the doors that mint a code, never in `createClient`** — the import opens the whole book through that one. `winLead` queues for
+the AI's codes too (his 2 a), where the seller's address card is skipped.
+2161. **DevSMS, not smsgram** (his word: no contract, no monthly fee; smsgram took no payment from him). `platform/sms/provider.ts` is the whole of
+it: another service is that file rewritten. The approved words live in one settings row, not in the code, because the service decides them.
+2162. **Switched off by default, and what waits when it is switched off is dropped.** A number that is not plainly Uzbek is no number here:
+guessing a country would send a client's code to a stranger. The button on the card is his 4: no mass sending exists.
+2163. **What the service's v1 documentation does not say**: its codes for no money and for a refused text. They are read off the sentence and the
+`charged` field, tested against a stand-in only. The first real refusal in the log (`[sms] not taken`) settles them.

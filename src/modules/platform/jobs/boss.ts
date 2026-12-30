@@ -142,6 +142,8 @@ export const WORKER_REGISTRATIONS: [string, (boss: PgBoss) => Promise<void>][] =
   ['staff-rating', async (b) => (await import('../../wms/staff/rating')).registerStaffRatingWorkers(b)],
   // The AI sotuvchi (0138): a customer's message drafted, his own reply
   // retiring the draft, and the one-minute sweep.
+  // The SMS with a new client's code (0178).
+  ['client-sms', async (b) => (await import('../../wms/client-sms/jobs')).registerClientSmsWorker(b)],
   ['agent', async (b) => (await import('../../wms/agent/jobs')).registerAgentWorkers(b)],
 ];
 
