@@ -709,6 +709,8 @@ export function CodeRulesForm({
 
 export interface ReadSettingsView {
   on: boolean;
+  voice: boolean;
+  minutes: string;
   day: string;
   heavy: string;
   chat: string;
@@ -725,6 +727,7 @@ export function ReadSettingsForm({ current, editable }: { current: ReadSettingsV
     { key: 'day', label: t('readDayLabel') },
     { key: 'heavy', label: t('readHeavyLabel') },
     { key: 'chat', label: t('readChatLabel') },
+    { key: 'minutes', label: t('readMinutesLabel') },
   ] as const;
   return (
     <div className="space-y-2" data-testid="agent-read-form">
@@ -737,6 +740,16 @@ export function ReadSettingsForm({ current, editable }: { current: ReadSettingsV
           data-testid="agent-read-on"
         />
         {t('readOnLabel')}
+      </label>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={value.voice}
+          disabled={!editable || pending}
+          onChange={(event) => setValue({ ...value, voice: event.target.checked })}
+          data-testid="agent-read-voice"
+        />
+        {t('readVoiceLabel')}
       </label>
       {limits.map(({ key, label }) => (
         <div key={key} className="space-y-1">

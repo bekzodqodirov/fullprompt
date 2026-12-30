@@ -212,12 +212,12 @@ export async function agentTestCardAction(topic: string, userId: string): Promis
 }
 
 /** The file-reading switch and its daily limits (stage 2a) — every field's type is the browser's word, so each is checked. */
-export async function agentReadSettingsAction(input: { on: boolean; day: string; heavy: string; chat: string; tier: string }): Promise<AgentActionResult> {
+export async function agentReadSettingsAction(input: { on: boolean; voice: boolean; minutes: string; day: string; heavy: string; chat: string; tier: string }): Promise<AgentActionResult> {
   const text = (raw: unknown) => (typeof raw === 'string' ? raw : '');
   return tuned(({ actor, ctx }) =>
     setReadSettings(
       actor,
-      { on: input?.on === true, day: text(input?.day), heavy: text(input?.heavy), chat: text(input?.chat), tier: text(input?.tier) },
+      { on: input?.on === true, voice: input?.voice === true, minutes: text(input?.minutes), day: text(input?.day), heavy: text(input?.heavy), chat: text(input?.chat), tier: text(input?.tier) },
       ctx,
     ),
   );

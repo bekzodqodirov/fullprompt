@@ -807,6 +807,11 @@ async function SettingsSection({
             label={t('readToday')}
             value={<span data-testid="agent-read-today">{t('readTodayValue', { day: reading.counts.day, heavy: reading.counts.heavy })}</span>}
           />
+          {!reading.voiceKey && (
+            <p className="text-xs font-semibold text-warn" data-testid="agent-read-no-key">
+              ⚠ {t('readVoiceNoKey')}
+            </p>
+          )}
           <ReadSettingsForm current={reading.settings} editable={holder || superAdmin} />
         </section>
       )}

@@ -493,6 +493,12 @@ export const MAX_TG_AUDIO_BYTES = 20 * 1024 * 1024;
  */
 export const MAX_TG_FILE_BYTES = 20 * 1024 * 1024;
 
+/**
+ * A video is the customer's cargo filmed on the floor, and the AI reads it (agent/video.ts): fifty megabytes is a few
+ * minutes as Telegram sends one, under the files service's own sixty.
+ */
+export const MAX_TG_VIDEO_BYTES = 50 * 1024 * 1024;
+
 export type TgMediaKind = 'photo' | 'voice' | 'audio' | 'file';
 
 export interface TgMediaPlan {
@@ -577,19 +583,19 @@ const EXT_FOR_AUDIO: Record<string, string> = {
  * ham bizga fillar jonatishadi»): an invoice, a packing list, a spreadsheet or
  * a clip of the pallet is the conversation, and «📎» in its place is the same
  * hole the voice notes left. What still stays a paperclip is deliberate —
- * stickers (a wall of them is not a record), round video notes (nothing here
- * plays one), and anything past the cap or of a type storage would refuse,
+ * stickers (a wall of them is not a record), and anything past the cap or of a type storage would refuse,
  * which is asked of STORAGE rather than restated here. A link preview is
  * fetched neither, and is no medium at all (`carriesMedia`).
  */
 export function tgMediaPlan(
   media: unknown,
   msgId: number,
-  limits: { photo?: number; audio?: number; file?: number } = {},
+  limits: { photo?: number; audio?: number; file?: number; video?: number } = {},
 ): TgMediaPlan {
   const photoCap = limits.photo ?? MAX_TG_PHOTO_BYTES;
   const audioCap = limits.audio ?? MAX_TG_AUDIO_BYTES;
   const fileCap = limits.file ?? MAX_TG_FILE_BYTES;
+  const videoCap = limits.video ?? MAX_TG_VIDEO_BYTES;
   const m = media as
     | {
         className?: string;
@@ -663,16 +669,16 @@ export function tgMediaPlan(
     }
   }
 
-  // A ROUND video note stays a paperclip: it is a face talking, it has no
-  // filename, and no screen here plays one.
-  if (videoAttr?.roundMessage) return NONE;
-
   // Everything else a client can send — invoice, packing list, spreadsheet,
   // archive, a clip of the pallet (owner: «klientlar ham bizga fillar
   // jonatishadi»). The size is read from the message BEFORE any I/O and an
   // unknown size refuses, exactly as the photo branch has always done.
   if (bytes <= 0) return NONE;
-  const fileName = givenName || `file_${msgId}`;
+  // A ROUND video note is kept since 2026-12-30: customers speak into one or
+  // film the cargo with it, and left out it reached nobody at all — the AI
+  // saw a medium with no file and said nothing.
+  const fileName =
+    givenName || (videoAttr?.roundMessage ? `video_note_${msgId}.mp4` : declared === 'video/mp4' ? `video_${msgId}.mp4` : `file_${msgId}`);
   // resolveContentType, so a document Telegram labels octet-stream is judged
   // by its extension the way an operator's own upload is — and isStorableType
   // is the STORAGE's answer, not a second list beside it: a mime the files
@@ -681,7 +687,7 @@ export function tgMediaPlan(
   if (!isStorableType(contentType)) return NONE;
   return {
     kind: 'file',
-    download: bytes <= fileCap,
+    download: bytes <= (contentType.startsWith('video/') ? videoCap : fileCap),
     approxBytes: bytes,
     contentType,
     fileName,

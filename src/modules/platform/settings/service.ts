@@ -414,6 +414,13 @@ export const SETTING_DEFAULTS = {
   /** Which reader sees a photo or a PDF first: `fast`, or `heavy` when the paper trial says the fast one misreads. */
   agent_read_first_tier: 'fast' as 'fast' | 'heavy',
   /**
+   * Stage 2b: voice notes, and what is said in a video, are heard too (hear.ts) — with `agent_read_files` on and
+   * `ELEVENLABS_API_KEY` in the server's `.env`; without the key this says nothing. Ships ON at his word (2026-12-30).
+   */
+  agent_hear_voice: true,
+  /** Minutes of speech a Tashkent day. 0 or unreadable = none. */
+  agent_voice_daily_minutes: 120,
+  /**
    * The separate reply checker (stage 3b, docs/ai-toliq/qurish/STAGE-3B.md §3.3), an OWN-DOOR written on
    * /suhbatlar/ai/huquqlar by `mayGovernAgent`. `old` = the code's bans alone; `shadow` = the bans still decide and
    * the checker's verdict is only written down beside theirs. It ships `old`: nothing is asked and nothing is billed.
@@ -626,6 +633,8 @@ export const SETTING_VALIDATORS: Partial<Record<SettingKey, (raw: string) => boo
   agent_read_heavy_daily_limit: (raw) => wholeIn(raw, 0, 1000),
   agent_read_chat_daily_limit: (raw) => wholeIn(raw, 0, 100),
   agent_read_first_tier: (raw) => raw === 'fast' || raw === 'heavy',
+  agent_hear_voice: yesNoValid,
+  agent_voice_daily_minutes: (raw) => wholeIn(raw, 0, 1000),
   // Stage 3b: the checker's own four.
   agent_guard_mode: (raw) => (GUARD_MODES as readonly string[]).includes(raw),
   agent_reviewer_tier: (raw) => (REVIEWER_TIERS as readonly string[]).includes(raw),
@@ -693,6 +702,8 @@ export const OWN_DOOR_KEYS = {
   agent_read_heavy_daily_limit: 'agentAi',
   agent_read_chat_daily_limit: 'agentAi',
   agent_read_first_tier: 'agentAi',
+  agent_hear_voice: 'agentAi',
+  agent_voice_daily_minutes: 'agentAi',
   agent_guard_mode: 'agentAi',
   agent_reviewer_tier: 'agentAi',
   agent_reviewer_strong_tier: 'agentAi',

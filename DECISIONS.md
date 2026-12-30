@@ -12520,3 +12520,15 @@ Not done, offered: holding a Kashgar truck at Irkeshtam until a press, as Horgos
 2149. **A warehouse code the corridor table does not know is read by its city** (`corridorCode`, map-data.ts). With the code `HOR` no Horgos truck can
 lose its place (swept over pins, fixes and hours), so a Horgos truck at «Joyi aniq emas» has an unmapped code at one end: his Tashkent
 warehouse is `TASH` (his screenshots, HOR-030 and HOR-031). A code that spells no known city still has no road.
+
+2150. **The AI seller hears, through ElevenLabs, with no trial** (2026-12-30, the owner: «ovozli habarni tekshirish shart emas shunday qoyaver eleven
+    labs yaxshi ishlayabti» — reverses the gate of his 13 a, not its other half: a heard figure still waits for a TYPED «ha»). One door,
+    `platform/ai/transcribe.ts`; the key in `.env` alone. The transcript is shown to the model as the customer's words and is no source of a
+    figure. An audio FILE (a song, a forwarded call) is never sent.
+2151. **A video is read as stills and a sound track** (`agent/video.ts`). The model sees no film, so ffmpeg cuts 3-8 frames for the eyes and an Ogg
+    track for the ears. The demuxer is FORCED from the first bytes and `file` is the one protocol: left to guess, ffmpeg opens a playlist
+    renamed «.mp4» and fetches its addresses. The binary is copied from a digest-pinned image, and CI tests that very binary.
+2152. **Several voice notes are one load** (`read-sheet.ts oneSpeech`): «5 kub» and then «600 kilo» are two facts of one shipment and a repeated
+    figure is a correction, so the newest word stands — the pages of a packing list are added up, speech never is. Any paper outranks speech.
+2153. **A round video note is kept** (`tgMediaPlan`): refused since round 77 as «a face talking», it reached the AI as a medium with no file and
+    was answered by nobody.

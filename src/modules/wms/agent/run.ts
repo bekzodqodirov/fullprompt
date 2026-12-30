@@ -13,7 +13,7 @@ import { pumpIsFresh, readGuard } from '../crm/account-guard';
 import { lateNote } from './card';
 import { agentEngineReady, agentMoneyReady, agentQuotesReady, agentRunning, agentSensesReady, agentTablesReady, readAgentConfig, type AgentConfig } from './config';
 import { chatForm, loadContext, papersIn, silenceOf, type AgentContext, type AviaCargo, type ChatMessage, type QuotedRoad } from './context';
-import { askForReadings, forPerson, lineRead, readbackFor, stillReading } from './eyes';
+import { askForReadings, forPerson, lineRead, mediumOf, readbackFor, stillReading, unheardVideos } from './eyes';
 import { readingBody } from './read-file';
 import { READ_LIMITS } from './read-limits';
 import { READBACK_ASKS } from './read-sheet';
@@ -888,7 +888,7 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     return { outcome: 'notice', reason };
   }
 
-  const burst = ctx.burst.map((m) => ({ text: m.body, media: m.media, read: lineRead(ctx, m) }));
+  const burst = ctx.burst.map((m) => ({ text: m.body, media: mediumOf(ctx, m), read: lineRead(ctx, m) }));
   const worthy = draftWorthy(burst, ourLineAsks(ctx.lastOut?.body));
   // «Menga yozmang» (stage 8 P1): remembered for the PERSON before anything can refuse this run — the code's reading,
   // never the model's. What they ask is still answered; nothing unasked is ever sent to them again.
@@ -918,7 +918,7 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     !worthy.worthy && (worthy.reason === 'voice_only' || worthy.reason === 'media_only')
       ? linesFirstJudged(answered, await judgedThroughOf(ctx.managerUserId, ctx.peerId, anchorId))
       : answered;
-  const asBurst = (lines: readonly ChatMessage[]) => lines.map((m) => ({ text: m.body, media: m.media }));
+  const asBurst = (lines: readonly ChatMessage[]) => lines.map((m) => ({ text: m.body, media: mediumOf(ctx, m) }));
   const system: SystemReplyReason | null =
     stopping === 'only' ? 'stop' : silence === null ? null : systemReasonOf(worthy, asBurst(answered), silence.told, asBurst(firstJudged));
   if (!worthy.worthy && stopping !== 'only' && (system === null || silence!.told.has(system))) {
@@ -1210,7 +1210,10 @@ export async function handleInbound(job: AgentInboundJob, deps: RunDeps = {}): P
     if (!complained) await afterHandover(ctx, { now: t, anchor: anchorId });
     // «I can't open it, write it» goes at once, on a card that makes no sound: the file itself still has to reach a
     // person's eyes — a program or an archive that was not opened, a paper that could not be read, a payment receipt.
-    if (written.kind === 'written' && system === 'media') await noticeFiles(ctx, runId);
+    if (written.kind === 'written' && system === 'media') await noticeFiles(ctx, runId, forPerson(ctx));
+    else if (written.kind === 'written' && system === 'voice') await noticeFiles(ctx, runId, forPerson(ctx).filter((r) => r.reason !== 'ears_off'));
+    // A video read by its pictures still has a sound track nobody heard, whatever was answered (his 2026-12-30).
+    else if (written.kind === 'written') await noticeFiles(ctx, runId, unheardVideos(ctx));
     // This reply took the place of the card that asked for the flight's address: the pair hear that nobody has given it
     // (third check, D4), at most once a day.
     if (written.kind === 'written' && c.aviaWaits) await remindAviaWaits(ctx, { question: c.aviaWaits.question, since: new Date(c.aviaWaits.since) }, now());
@@ -1292,9 +1295,12 @@ function windowLocale(ctx: Pick<AgentContext, 'messages' | 'burst'>): AgentLocal
  * «Здравствуйте» over unmarked words let an Uzbek reply go to a Russian customer, and it was no mark of Russian either.
  */
 export function customerLocaleOf(
-  ctx: Pick<AgentContext, 'burst' | 'anchor' | 'messages' | 'storedLocale'>,
+  ctx: Pick<AgentContext, 'burst' | 'anchor' | 'messages' | 'storedLocale' | 'readings'>,
 ): { locale: AgentLocale | null; confident: boolean; leans?: true } {
   const said = ctx.burst.length > 0 ? ctx.burst.map((m) => m.body).join('\n') : (ctx.anchor?.body ?? '');
+  // Nothing typed, something said: the language the speech service heard — never «confident», so no price goes on it alone.
+  const spoken = said.trim() === '' && ctx.storedLocale === null ? spokenLocale(ctx) : null;
+  if (spoken !== null) return { locale: spoken, confident: false };
   const previous = ctx.storedLocale ?? windowLocale(ctx);
   const guess = detectLocale(said, previous);
   const leans =
@@ -1304,13 +1310,20 @@ export function customerLocaleOf(
   return { locale: guess.locale, confident: guess.confident, ...(leans ? { leans: true as const } : {}) };
 }
 
+/** The language of the burst's newest voice note, by the speech service's own code. */
+function spokenLocale(ctx: Pick<AgentContext, 'burst' | 'readings'>): AgentLocale | null {
+  const refs = new Set(ctx.burst.map((m) => m.ref));
+  const code = (ctx.readings ?? []).filter((r) => refs.has(r.messageRef) && r.result?.heard).at(-1)?.result?.heard?.language ?? '';
+  return ({ uz: 'uz', uzb: 'uz', ru: 'ru', rus: 'ru', en: 'en', eng: 'en' } as const)[code] ?? null;
+}
+
 /**
  * The language the chat REMEMBERS after this turn (fix pass 7, the check #1): what this turn's own reading decided —
  * a confident guess, or one that leans on what the customer said (his greeting, his Uzbek endings, the language he
  * said before) — never the model's reply language, never an unconfident fallback (fix pass 6, the hunt #3). The last
  * line alone remembered nothing of «Здравствуйте» / «Груз из Гуанчжоу, 5 куб», and every later «800 кг» was held.
  */
-export function localeToRemember(ctx: Pick<AgentContext, 'burst' | 'anchor' | 'messages' | 'storedLocale'>): AgentLocale | null {
+export function localeToRemember(ctx: Pick<AgentContext, 'burst' | 'anchor' | 'messages' | 'storedLocale' | 'readings'>): AgentLocale | null {
   const g = customerLocaleOf(ctx);
   return g.locale !== null && (g.confident || g.leans === true) ? g.locale : ctx.storedLocale;
 }
@@ -2657,8 +2670,7 @@ async function sayReading(job: AgentInboundJob, attempt: number, ctx: AgentConte
  * The files this burst left for a person (stage 2a) — said once per anchor, naming why each was not read. Never at the
  * reply's cost.
  */
-async function noticeFiles(ctx: AgentContext, runId: string): Promise<void> {
-  const files = forPerson(ctx);
+async function noticeFiles(ctx: AgentContext, runId: string, files: ReturnType<typeof forPerson>): Promise<void> {
   if (files.length === 0) return;
   try {
     const { writeFilesNotice } = await import('./drafts');
