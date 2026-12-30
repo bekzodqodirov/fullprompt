@@ -795,7 +795,7 @@ async function markLandedUnsent(draftId: string): Promise<void> {
  * China warehouses IS the China column (his third set «3»). One home for the
  * landing and its re-ask.
  */
-function freightZoneOf(action: Extract<ComposedAction, { type: 'calc_submit' }>): string | null {
+export function freightZoneOf(action: Extract<ComposedAction, { type: 'calc_submit' }>): string | null {
   if (action.section !== 'podklyuch') return null;
   return action.fromOurWarehouse === true ? 'cn' : zoneForOrigin(action.facts.fromCity ?? null);
 }

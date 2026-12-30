@@ -1,5 +1,25 @@
 # CHANGELOG
 
+## 2026-12-30 — AI sotuvchi emaildagi zaproslarga ham javob beradi
+
+So'rovingiz: «ai agentni emailga ulashimiz kerak boladi zaproslarga usha yerda javob bersin».
+
+Migratsiya bor: 0179. **O'chiq holda chiqadi**: yoqmaguningizcha hech qanday xat o'qilmaydi va ketmaydi.
+
+- **Xat keladi**: tizim pochtani har daqiqada o'qiydi. Zapros uchun lid ochiladi (manbasi «Email»), AI mijoz tilida javob xatini tayyorlaydi.
+- **Siz tasdiqlaysiz**: Telegramga xat va AI javobi keladi, ostida «✅ Yuborish» va «❌ Kerak emas». Javob o'sha yozishmaning o'ziga ketadi.
+- **Suhbatlar → 📧 Pochta** sahifasi: hamma yozishma, matnni o'zgartirish, o'zingiz yozish va «AIga ko'rsatma» («narxi 2500 $» deb yozasiz, AI
+  xat qilib yozadi).
+- **Fayllar**: PDF, Excel, rasm o'qiladi (AI sahifasidagi «Fayllarni o'qish» yoqilgan bo'lsa). exe, arxiv va makrosli Excel hech qachon olinmaydi.
+  Fayldagi raqamlarni siz «to'g'ri» deb bosgandan keyin AI ular bo'yicha narx aytadi.
+- **Hisoblatish** kerak bo'lsa, siz yuborganingizda ish VEDga ham tushadi. VED tugatsa, sizga xabar keladi.
+- **Qoidalar Telegramdagidek**: narx faqat tarifdan yoki sizning ko'rsatmangizdan, chegirma yo'q, avia manzilini siz berasiz. Emaildan mijoz kodi, yuk
+  holati va balans aytilmaydi: manzil kimligini isbotlamaydi.
+- **Reklama, avtomatik xatlar va tarqatmalar**ga javob berilmaydi, ular «O'tkazib yuborilgan»da turadi.
+- **«Javob o'zi ketsin»** belgisi ham bor, o'chiq. Yoqilsa ham AI savoli yoki ogohlantirishi bor javob sizni kutadi.
+
+**Yoqish uchun**: `docs/AI-POCHTA.md`.
+
 ## 2026-12-30 — Yangi klient kodi mijozga SMS bo'lib boradi
 
 So'rovingiz: «klient code ochgan paytda sms habar borsin … botga silka va klient kod bilan», javoblaringiz: «2 ha yuborsin /

@@ -12585,3 +12585,26 @@ template, not the key; `scheduled: true` is taken but held until 09:00; a messag
 guessing a country would send a client's code to a stranger. The button on the card is his 4: no mass sending exists.
 2174. **Only inside 09:00-18:00 Tashkent, hours he can change.** The law (PQ-265, from 2026-11-01) holds
 adverts to them; a template approved as «service» goes at any hour. So the hours are only our care for the client's night, and his to widen.
+
+## 2026-12-30 — The AI's mailbox (0179)
+
+2175. **A letter's conversation is read by the SAME run as a chat, through a context built by hand** (`agent-mail/context.ts`): the tools, the price
+rules and the policy are one. What is its own is the length of an answer, the task line, and a store of its own: nothing is written into the
+Telegram agent's drafts and outbox, whose every clock and lock is about a Telegram peer.
+2176. **An address proves nobody.** `From` is typed by whoever sends, so a letter serves no code, no cargo and no balance, and a letter naming one
+of ours in `References` joins that conversation only from the same address: otherwise a stranger would be answered with what a customer was told.
+2177. **The answer goes to `From`, never to `Reply-To`**, which is a second address nobody has seen on the card.
+2178. **«The line broke» is judged by WHERE, not by nodemailer's word.** It calls a socket that died after the letter `CONN` as well, so the server is
+signed in to once first (`verify`): what fails there never left; what fails after it without an answer is `unknown`, and nobody sends it again unasked.
+2179. **Only letters that come after the box was first seen are read.** The cursor is `UIDVALIDITY` + the last uid; a rebuilt box or another address in
+`.env` starts again from its end. The box is opened read-only: a letter stays unread for the person who also looks there.
+2180. **mailparser makes no text of HTML that stands beside a file or a logo** (only of a letter that is all HTML), so most letters with an invoice would
+have read as empty. Their HTML is handed back alone. Found by a test's own fixture.
+2181. **Any robot's sign is believed** (`skipReason`): two machines answering each other is a loop nobody sees until the box is blocked. Beside it, at most
+150 answers a day and 10 to one address, and the letter over the limit is said, not dropped.
+2182. **A file's figures are used once a PERSON vouches for them** on the page. In a chat it is the customer's typed «ha» (his 13 a); a letter costs a day
+per question, and somebody already reads every answer here.
+2183. **«O'zi ketsin» goes only beside no block, no warning, no note, no question** (`mayGoAlone`), and ships off. His answer on it is awaited.
+2184. **The VED's price is not put into a letter by the machine.** The person who answers mail is told the calculation is ready and types the figure as an
+instruction, which is then a source for that one letter (`memoryFor`'s owner answer).
+

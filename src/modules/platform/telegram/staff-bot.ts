@@ -346,6 +346,7 @@ export type BotCallback =
   | { kind: 'lead_contacted'; leadId: string }
   /** Stage 5 P5: «Katta mijoz» — pass the AI's client on, or leave him. */
   | { kind: 'big_customer'; signalId: string; pass: boolean }
+  | { kind: 'mail'; draftId: string; send: boolean }
   /**
    * ✅/❌ on a calc↔prixod guess (0119). `requestTag` is the LAST 8 hex of
    * the request the message named (`linkAskTag`), so a press can never land
@@ -485,6 +486,8 @@ export const PRESS_REPEAT: Record<BotCallback['kind'], 'cas' | 'keyed' | 'prompt
   note: 'read',
   lead_contacted: 'cas',
   big_customer: 'cas',
+  // The draft leaves `pending` once, whichever press or page moved it (agent-mail decide).
+  mail: 'cas',
   calc_link: 'cas',
   task_accept: 'cas',
   task_wait: 'prompt',
@@ -828,6 +831,9 @@ export function parseCallback(data: string): BotCallback | null {
   // Stage 5 P5: `bc:` collides with nothing — no other prefix here ends in «bc».
   const bigCustomer = /^bc:([yn]):([0-9a-f-]{36})$/.exec(data);
   if (bigCustomer) return { kind: 'big_customer', signalId: bigCustomer[2]!, pass: bigCustomer[1] === 'y' };
+  // A letter's answer (0179): `ml:` is nobody else's.
+  const mail = /^ml:([yn]):([0-9a-f-]{36})$/.exec(data);
+  if (mail) return { kind: 'mail', draftId: mail[2]!, send: mail[1] === 'y' };
   // 0119: the VED's answer about one guess. `cl:` collides with nothing —
   // `c:` is anchored to one word, and `lc:` starts with its own letter.
   const calcLink = /^cl:([01]):([0-9a-f-]{36}):([0-9a-f]{8})$/.exec(data);
@@ -926,6 +932,13 @@ export function buttonsFor(type: string, payload: Record<string, unknown>): BotB
   // the tasks it listed — so the push and the pull stay one thing.
   if (type === 'TasksDue' && Array.isArray(payload.tasks)) {
     return dayButtons(payload.tasks as DayTask[]);
+  }
+  // A letter's answer: sent or refused from here, changed on the page. A copy too long to read whole has no ✅.
+  if (type === 'AgentMail' && typeof payload.mailDraftId === 'string' && UUID.test(payload.mailDraftId)) {
+    const id = payload.mailDraftId.toLowerCase();
+    return payload.sendable === true
+      ? [[{ text: '✅ Yuborish', callback_data: `ml:y:${id}` }, { text: '❌ Kerak emas', callback_data: `ml:n:${id}` }]]
+      : null;
   }
   // 0119: one row per prixod the VED is asked about, ✅ with its number, ❌
   // beside it. Only rows the parser will accept are drawn — an unparsed
@@ -1653,6 +1666,15 @@ export async function closeBigCustomerMessage(
     replyMarkup: keyboardOf(left),
   });
   if (!res.ok) logger.warn({ description: res.description }, 'big-customer message not updated');
+}
+
+/** Settle one copy of a letter's card: its words stay, the answer goes under them, and the two buttons go. */
+export async function closeMailMessage(chatId: bigint, origin: { messageId: number; text: string; markup: unknown }, draftId: string, line: string, settled: boolean): Promise<void> {
+  const left = settled
+    ? withoutCallback({ inline_keyboard: withoutCallback(origin.markup, `ml:y:${draftId}`) }, `ml:n:${draftId}`)
+    : ((origin.markup as { inline_keyboard?: ReturnType<typeof withoutCallback> } | undefined)?.inline_keyboard ?? []);
+  const res = await editText({ chatId, messageId: origin.messageId, html: appendLine(staffTextHtml(origin.text, 'AgentMail'), line), replyMarkup: keyboardOf(left) });
+  if (!res.ok) logger.warn({ description: res.description }, 'mail message not updated');
 }
 
 /**

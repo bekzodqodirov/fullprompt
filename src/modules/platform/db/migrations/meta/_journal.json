@@ -1254,6 +1254,13 @@
       "when": 1785190000157,
       "tag": "0178_client_sms",
       "breakpoints": true
+    },
+    {
+      "idx": 179,
+      "version": "7",
+      "when": 1785190000158,
+      "tag": "0179_agent_mail",
+      "breakpoints": true
     }
   ]
 }

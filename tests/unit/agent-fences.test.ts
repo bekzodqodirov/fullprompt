@@ -164,6 +164,7 @@ describe('a purged chat takes every agent copy with it (review leak-9)', () => {
   it('every agent card type is blanked by the purge, or is about no chat (review I5)', () => {
     /** Types that name an account or a day, never one customer's chat. */
     const NO_CHAT: Record<string, string> = {
+      AgentMail: 'a letter in the AI’s mailbox (0179) — no Telegram chat to purge',
       AgentCapReached: "the day's cap — no customer in it",
       AgentForcedOff: 'the account switched itself off — no customer in it',
       TgAccountPaused: 'the account was limited — no customer in it',
@@ -536,7 +537,7 @@ describe('a card his own words go out on counts the same text (final review K3)'
     return out;
   }
 
-  it('the three doors that WRITE a card name the chat; only the ✅ press, which asks the blocks alone, passes null', () => {
+  it('the three doors that WRITE a card name the chat; only the ✅ press and the letter’s, which ask the blocks alone, pass null', () => {
     const calls = ownerPolicyCalls();
     const byFn = new Map(calls.map((c) => [c.fn, c]));
     // The 💵 draft from his typed figure, his ✏️ text, and (stage 3a P2) a card number typed by a colleague — words no
@@ -548,8 +549,8 @@ describe('a card his own words go out on counts the same text (final review K3)'
       expect(call!.args, door).toMatch(/strip/);
     }
     const nulls = calls.filter((c) => /,\s*null\s*$/.test(c.args.trim()));
-    expect(nulls.map((c) => c.fn)).toEqual(['decideDraft']);
-    expect(calls.length).toBe(4);
+    expect(nulls.map((c) => c.fn)).toEqual(['decideDraft', 'pressSend']);
+    expect(calls.length).toBe(5);
   });
 });
 

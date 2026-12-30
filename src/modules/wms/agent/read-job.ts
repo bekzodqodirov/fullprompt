@@ -56,7 +56,7 @@ async function readOne(attachmentId: string, secondLook: boolean, deps: ReadDeps
   const skip = (reason: ReadReason): End => ({ status: 'skipped', reason, usage: [] });
   if (!(await eyesOn())) return skip('eyes_off');
   const row = await attachmentRow(attachmentId);
-  if (!row || row.entityType !== 'tg_message') return skip('storage');
+  if (!row || (row.entityType !== 'tg_message' && row.entityType !== 'mail_message')) return skip('storage');
   const ears = await earsOn();
   const plan = planOf(row, ears);
   if (plan.skip) return skip(plan.skip);

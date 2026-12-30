@@ -47,6 +47,8 @@ export const NIGHT_SILENT_TYPES: ReadonlySet<string> = new Set([
   // answered, the holding line tells him the answer will come here, and the question waits for the morning without
   // waking anybody — and no clock runs at night (the climb to the deputy counts working minutes only).
   'AgentCase',
+  // A letter written from another time zone (0179) is answered in the morning like the AI's other cards.
+  'AgentMail',
   // «🧾 Tax refund» (0153, §J6): the sweep runs round the clock — a truck
   // loaded and gone before 08:00 must still be told — but a Kashgar scan at
   // 07:00 China time is 04:00 in Tashkent; the message waits there without

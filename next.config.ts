@@ -39,6 +39,10 @@ const NODE_ONLY_PACKAGES = [
   // MTProto client for the CRM chat import — a large node-only package that
   // must never be reachable from a browser bundle.
   'telegram',
+  // The AI's mailbox (platform/mail): sockets and parsers, never a browser's.
+  'imapflow',
+  'mailparser',
+  'nodemailer',
   // Loads a wasm binary (harfbuzz) — webpack must not try to parse it.
   'subset-font',
   'harfbuzzjs',

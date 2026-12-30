@@ -144,6 +144,8 @@ export const WORKER_REGISTRATIONS: [string, (boss: PgBoss) => Promise<void>][] =
   // retiring the draft, and the one-minute sweep.
   // The SMS with a new client's code (0178).
   ['client-sms', async (b) => (await import('../../wms/client-sms/jobs')).registerClientSmsWorker(b)],
+  // The AI's mailbox (0179): the letters, and their answers.
+  ['agent-mail', async (b) => (await import('../../wms/agent-mail/jobs')).registerMailWorkers(b)],
   ['agent', async (b) => (await import('../../wms/agent/jobs')).registerAgentWorkers(b)],
 ];
 

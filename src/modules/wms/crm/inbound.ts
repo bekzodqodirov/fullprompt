@@ -58,6 +58,8 @@ export const INBOUND_SOURCE_KEYS = [
    * docs/AGENT-FEED.md.
    */
   'agent',
+  /** A letter in the AI's mailbox (0179, wms/agent-mail). */
+  'email',
   'other',
 ] as const;
 export type InboundSourceKey = (typeof INBOUND_SOURCE_KEYS)[number];
@@ -126,7 +128,7 @@ export interface InboundArrival {
    * `site` (round 113) is a website visitor who wrote to a manager's Telegram
    * carrying the tag the website was handed — its external id is that tag.
    */
-  channel: 'form' | 'meta' | 'telegram' | 'webhook' | 'site';
+  channel: 'form' | 'meta' | 'telegram' | 'webhook' | 'site' | 'email';
   /** Validated against the allowlist; anything else becomes 'other'. */
   sourceKey?: string | null;
   /** Meta's leadgen id — the idempotency key. Absent for a form post. */

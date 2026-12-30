@@ -36,6 +36,7 @@ export const SEAT_KEEPS: ReadonlySet<string> = new Set([
   'AgentLiveness',
   'AgentAccountState',
   'AgentCase',
+  'AgentMail',
   'CalcDone',
   'CalcReturned',
   'CalcSealed',
