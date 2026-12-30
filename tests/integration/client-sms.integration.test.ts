@@ -25,7 +25,7 @@ const made: string[] = [];
 const madeLeads: string[] = [];
 let stored: unknown;
 const savedKey = process.env.SMSAPI_UZ_KEY;
-const sent: { phone: string; text: string }[] = [];
+const sent: { phone: string; text: string; id: string }[] = [];
 let answers: SmsAnswer[] = [];
 const ctx = () => ({ actorId, ip: null, userAgent: 'client-sms' });
 
@@ -48,7 +48,7 @@ beforeEach(async () => {
   answers = [];
   __setSmsService(async (sms) => {
     sent.push(sms);
-    return answers.shift() ?? { ok: true, ref: `r${sent.length}` };
+    return answers.shift() ?? { ok: true, ref: `r${sent.length}`, scheduled: false };
   });
   // Rows another test or file left waiting are not this one's to send.
   await db.update(clientSms).set({ status: 'failed', error: 'off' }).where(eq(clientSms.status, 'pending'));
@@ -124,14 +124,32 @@ describe('what a refusal leaves', () => {
     return c;
   };
 
-  it('an unclear answer is never asked again by the machine: it may have gone out', async () => {
+  it('an unclear answer is asked once more under the SAME name, and then never by the machine', async () => {
     const c = await queued();
-    answers = [{ ok: false, why: 'unsure', detail: null }];
+    const unsure: SmsAnswer = { ok: false, why: 'unsure', detail: null };
+    answers = [unsure, unsure];
     await sweepClientSms();
     await due(c.id);
     expect(await sweepClientSms()).toBe(0);
-    expect(sent).toHaveLength(1);
+    expect(sent).toHaveLength(2);
+    expect(sent[0]!.id).toBe(sent[1]!.id);
     expect(await rowsOf(c.id)).toMatchObject([{ status: 'unknown' }]);
+    const d = await queued();
+    answers = [unsure];
+    expect(await sweepClientSms()).toBe(1);
+    expect(await rowsOf(d.id)).toMatchObject([{ status: 'sent' }]);
+  });
+
+  it('after a clear refusal the next try has a new name; one the service holds is told as waiting', async () => {
+    const c = await queued();
+    answers = [{ ok: false, why: 'later', detail: null }];
+    await sweepClientSms();
+    await due(c.id);
+    expect(await sweepClientSms()).toBe(1);
+    expect(sent[0]!.id).not.toBe(sent[1]!.id);
+    expect(sent[1]!.id).toMatch(/^[\w.:-]{1,64}$/);
+    answers = [{ ok: true, ref: '1', scheduled: true }];
+    expect(await sendTestSms('90 123 45 67', actorId)).toBe('waiting');
   });
 
   it('no money: the rest are not tried, the admins hear it ONCE, and after the top-up all go', async () => {

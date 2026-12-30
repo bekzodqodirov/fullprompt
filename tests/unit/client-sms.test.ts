@@ -19,6 +19,7 @@ describe('the text, the number, the hour', () => {
     // One letter outside Latin makes the whole SMS a 70-character one.
     expect([smsParts('a'.repeat(160)), smsParts('a'.repeat(161)), smsParts('я'.repeat(70)), smsParts('я'.repeat(71))]).toEqual([1, 2, 1, 2]);
     expect(smsTextValid('Kodingiz tayyor')).toBe(false);
+    expect([smsTextValid(`${'a'.repeat(153)}{code}`), smsTextValid(`${'a'.repeat(154)}{code}`)]).toEqual([true, false]);
     expect(smsTextValid(firstSmsText(null))).toBe(false);
   });
 
@@ -79,41 +80,43 @@ describe('what the service answers', () => {
   });
   const send = (status: number, body: unknown) => {
     reply = { status, body };
-    return sendSms({ phone: '998901757800', text: 'kod GS777 & t.me/x?start=mijoz' }, { url });
+    return sendSms({ phone: '998901757800', text: 'kod GS777 & t.me/x?start=mijoz', id: 'row.1' }, { url });
   };
 
-  it('the request its page shows: form fields, the text whole', async () => {
-    expect(await send(200, { success: true, sms_id: 123 })).toEqual({ ok: true, ref: '123' });
+  it('the request its docs show: form fields, the text whole', async () => {
+    expect(await send(200, { success: true, message: 'SMS yuborildi.', queue_id: 12345, scheduled: false, balance: 15000 })).toEqual({ ok: true, ref: '12345', scheduled: false });
+    expect(await send(200, { success: true, queue_id: 1, scheduled: true, send_after: '2026-12-31 09:00:00' })).toMatchObject({ ok: true, scheduled: true });
     expect(got[0]!.path).toBe('POST /send.php');
     expect(got[0]!.headers['content-type']).toContain('application/x-www-form-urlencoded');
-    expect(Object.fromEntries(new URLSearchParams(got[0]!.body))).toEqual({ api_key: 'itest-key', phone: '998901757800', message: 'kod GS777 & t.me/x?start=mijoz' });
+    expect(Object.fromEntries(new URLSearchParams(got[0]!.body))).toEqual({ api_key: 'itest-key', phone: '998901757800', message: 'kod GS777 & t.me/x?start=mijoz', idempotency_key: 'row.1' });
   });
 
   it.each([
-    ['a plain yes in another shape', 200, { status: 'success', data: { id: 'a1' } }, 'ok'],
     ['neither yes nor no is never «sent»', 200, { result: 'x' }, 'unsure'],
     ['a page instead of an answer', 200, '<html>login</html>', 'unsure'],
-    ['a yes beside an error is no yes', 200, { success: true, error: 'xato' }, 'rejected'],
-    ['the service broke', 500, { success: false }, 'unsure'],
-    ['too many a minute', 429, { success: false }, 'later'],
-    ['a wrong key', 401, {}, 'key'],
-    ['a wrong key said with a 200', 200, { status: 'error', message: 'API kalit noto‘g‘ri' }, 'key'],
-    ['a text no template matches', 403, { success: false, message: 'Shablon tasdiqlanmagan' }, 'rejected'],
-    ['no money', 200, { success: false, message: 'Balansda mablag‘ yetarli emas' }, 'balance'],
-    ['a bad number', 400, { success: false, error: 'phone' }, 'rejected'],
+    ['a gateway’s page', 503, '<html>503</html>', 'unsure'],
+    ['the service broke', 500, { success: false, message: 'x' }, 'unsure'],
+    ['the service says it is down', 503, { success: false, message: 'x' }, 'later'],
+    ['too many a minute', 429, {}, 'later'],
+    ['a wrong key', 401, { success: false, error_code: 'INVALID_API_KEY' }, 'key'],
+    ['no template matches: the text, not the key', 403, { success: false, message: 'Shablon tasdiqlanmagan' }, 'rejected'],
+    ['outside the hours', 403, { success: false, category: 'ad', window_start: '09:00', window_end: '18:00' }, 'later'],
+    ['no money', 402, { success: false, message: 'Balans yetarli emas' }, 'balance'],
+    ['a bad number', 400, { success: false, error_code: 'INVALID_PHONE' }, 'rejected'],
+    ['the operator turned it back', 400, { success: false, error_code: 'SMS_FAILED' }, 'later'],
   ])('%s', async (_, status, body, want) => {
     const answer = await send(status, body);
     expect(answer.ok ? 'ok' : answer.why).toBe(want);
   });
 
   it('neither the number nor the key it repeats goes on to a screen', async () => {
-    expect(await send(400, { success: false, error: 'Raqam 998901757800 xato, itest-key' })).toMatchObject({ detail: 'Raqam … xato, …' });
+    expect(await send(400, { success: false, message: 'Raqam 998901757800 xato, itest-key' })).toMatchObject({ detail: 'Raqam … xato, …' });
   });
 
   it('silence is «unsure»; a closed door sent nothing', async () => {
     reply = { status: 200, body: {}, hang: true };
-    expect(await sendSms({ phone: '998901757800', text: 'x' }, { url, leashMs: 200 })).toMatchObject({ why: 'unsure' });
-    expect(await sendSms({ phone: '998901757800', text: 'x' }, { url: 'http://127.0.0.1:59871' })).toMatchObject({ why: 'later' });
+    expect(await sendSms({ phone: '998901757800', text: 'x', id: 'row.1' }, { url, leashMs: 200 })).toMatchObject({ why: 'unsure' });
+    expect(await sendSms({ phone: '998901757800', text: 'x', id: 'row.1' }, { url: 'http://127.0.0.1:59871' })).toMatchObject({ why: 'later' });
   });
 });
 

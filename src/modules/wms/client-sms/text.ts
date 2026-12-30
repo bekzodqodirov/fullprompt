@@ -5,13 +5,14 @@
 
 /** Both languages in one text (his word), Russian in Latin letters: a single Cyrillic one makes it a 70-character SMS. */
 const FIRST = 'GSR LOGISTICS\nYuk kodi / Kod gruza: {code}\nYukni kuzatish / Otsledit gruz:\n{link}';
-export const SMS_TEXT_MAX = 500;
+/** The service takes no longer message. */
+export const SMS_TEXT_MAX = 160;
 
 export const firstSmsText = (botUrl: string | null): string =>
   FIRST.replace('{link}', botUrl ?? 'https://t.me/BOT?start=mijoz');
 
 /** A text without the code's place tells a client nothing, and one with BOT left in it sends him to a stranger's bot. */
-export const smsTextValid = (text: string): boolean => text.includes('{code}') && !/t\.me\/BOT\b/u.test(text) && text.length <= SMS_TEXT_MAX;
+export const smsTextValid = (text: string): boolean => text.includes('{code}') && !/t\.me\/BOT\b/u.test(text) && smsBody(text, 'GS12345').length <= SMS_TEXT_MAX;
 /** As the template is compared: its line breaks kept, the spaces nobody sees not. */
 export const smsTidy = (raw: string): string => raw.replace(/\r\n?/gu, '\n').replace(/[^\S\n]+/gu, ' ').replace(/ ?\n ?/gu, '\n').trim();
 export const smsBody = (text: string, code: string): string => text.replaceAll('{code}', code);
@@ -43,7 +44,7 @@ export function smsPhoneOf(phones: unknown): string | null {
 }
 
 const HOUR = 3_600_000;
-/** Tashkent hours an SMS may go in: `from` <= hour < `to`. The service says the law may hold them to 09:00-18:00. */
+/** Tashkent hours an SMS may go in: `from` <= hour < `to`. The law holds adverts to 09:00-18:00 (PQ-265); a service message is free, the hours are ours. */
 export interface SmsHours {
   from: number;
   to: number;

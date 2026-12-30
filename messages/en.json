@@ -8924,7 +8924,7 @@
       "unknown": "The SMS service did not answer: the SMS may have gone out. Ask the client",
       "waiting": "📱 The SMS is queued: it goes by itself when the allowed hours begin"
     },
-    "errorText": "The text must hold '{code}', your bot’s name instead of BOT, and at most 500 characters",
+    "errorText": "The text must hold '{code}', your bot’s name instead of BOT, and at most 160 characters",
     "errorNoText": "Type the text before switching on",
     "hoursFrom": "SMS hours: from",
     "hoursTo": "Until",

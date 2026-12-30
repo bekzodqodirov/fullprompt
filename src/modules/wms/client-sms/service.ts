@@ -187,7 +187,13 @@ async function deliver(id: string): Promise<HandOutcome> {
       if (phone !== row.phone) await settle({ phone });
     }
     const { text } = await smsConfig();
-    if (smsConfigured() && text !== null) answer = await service({ phone, text: smsBody(text, code) });
+    if (smsConfigured() && text !== null) {
+      // One name per attempt: after a clear refusal a new one, or the service would answer with that refusal for ever.
+      const sms = { phone, text: smsBody(text, code), id: `${row.id}.${row.attempts}` };
+      answer = await service(sms);
+      // Under the same name a message that did go out is only confirmed: no second SMS, no second payment.
+      if (!answer.ok && answer.why === 'unsure') answer = await service(sms);
+    }
   } catch (err) {
     // `sendSms` throws nothing once the request is out, so this one never left.
     logger.error({ err, id }, '[client-sms] not sent');
@@ -197,7 +203,7 @@ async function deliver(id: string): Promise<HandOutcome> {
   if (answer.ok) {
     await settle({ status: 'sent', sentAt: new Date(), error: null, providerRef: answer.ref });
     await clearSignal(SMS_SIGNAL);
-    return 'sent';
+    return answer.scheduled ? 'waiting' : 'sent';
   }
   if (answer.why === 'unsure') {
     await settle({ status: 'unknown', error: 'unknown' });

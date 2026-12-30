@@ -18,7 +18,7 @@ Migratsiya bor: 0178. **O'chiq holda chiqadi**: yoqmaguningizcha hech kimga o'zi
 
 **Yoqish uchun** (smsapi.uz):
 
-1. Matnni smsapi.uz'da shablon qilib tasdiqlating. Boshqaruv → Mijozlarga SMS'da u botingiz nomi bilan tayyor turadi.
+1. Matnni smsapi.uz'da shablon qilib tasdiqlating. Boshqaruv → Mijozlarga SMS'da u botingiz nomi bilan tayyor turadi. Shablon turi «xizmat» (service) bo‘lsin, reklama emas: xizmat xabariga qonundagi vaqt cheklovi yo‘q.
 2. Serverdagi `.env` ga `SMSAPI_UZ_KEY` ni yozing va `docker compose up -d app` bosing.
 3. Shu sahifada matnni saqlang, o'z raqamingizga sinov yuboring, keyin «Yangi kodga SMS o'zi ketsin»ni yoqing.
 
