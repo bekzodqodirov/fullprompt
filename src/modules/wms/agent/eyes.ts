@@ -1,6 +1,7 @@
 import type { AgentContext, ChatMessage, ChatReading } from './context';
 import { papersIn } from './context';
 import type { AgentLocale } from './locale';
+import { unheard } from './read-file';
 import { READ_LIMITS } from './read-limits';
 import { readbackBlock, sheetMd5, sheetOf, type ReadSheet } from './read-sheet';
 import { ensureReadings, eyesOn } from './read-store';
@@ -34,8 +35,23 @@ export function stillReading(ctx: AgentContext, now: Date): { ids: string[]; wai
   return { ids: open.map((r) => r.attachmentId), waited: open.length > 0 && now.getTime() - oldest >= READ_LIMITS.waitCapMs };
 }
 
-/** Did the AI read this file as something it may answer about? A payment receipt is a person's, whatever was read of it. */
-export const answerable = (r: ChatReading): boolean => r.status === 'done' && r.result !== null && r.result.paper !== 'payment_receipt';
+/**
+ * Did the AI read this file as something it may answer about? A payment receipt is a person's, whatever was read of it —
+ * and a video of somebody talking that stayed `talking` was not heard (hear.ts makes it `speech`).
+ */
+export const answerable = (r: ChatReading): boolean =>
+  r.status === 'done' && r.result !== null && r.result.paper !== 'payment_receipt' && r.result.paper !== 'talking';
+
+/** A line's medium as the reply must treat it: a video of somebody talking is a voice message with a face. */
+export function mediumOf(ctx: Pick<AgentContext, 'readings'>, m: Pick<ChatMessage, 'ref' | 'media'>): ChatMessage['media'] {
+  const talks = m.media === 'video' && (ctx.readings ?? []).some((r) => r.messageRef === m.ref && r.result?.paper === 'talking');
+  return talks ? 'voice' : m.media;
+}
+
+/** The burst's videos whose sound was not heard: read by their pictures, and what was said is still a person's. */
+export function unheardVideos(ctx: AgentContext): ChatReading[] {
+  return inBurst(ctx).filter((r) => r.status === 'done' && unheard(r.result));
+}
 
 /** Is this line's every file read (`BurstMessage.read`)? */
 export function lineRead(ctx: Pick<AgentContext, 'readings'>, m: Pick<ChatMessage, 'ref' | 'files'>): boolean {

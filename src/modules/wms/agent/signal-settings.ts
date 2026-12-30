@@ -120,6 +120,8 @@ type TuneKey = Extract<
   | 'agent_read_heavy_daily_limit'
   | 'agent_read_chat_daily_limit'
   | 'agent_read_first_tier'
+  | 'agent_hear_voice'
+  | 'agent_voice_daily_minutes'
   | 'agent_won_ownership'
   | 'agent_big_customer_m3_month'
   | 'agent_seat_pay'
@@ -306,23 +308,27 @@ export async function setAskSettings(actor: Actor, input: AskSettings, ctx: Audi
  */
 export async function setReadSettings(
   actor: Actor,
-  input: { on: boolean; day: string; heavy: string; chat: string; tier: string },
+  input: { on: boolean; voice: boolean; minutes: string; day: string; heavy: string; chat: string; tier: string },
   ctx: AuditContext,
 ): Promise<void> {
   await assertMayTune(actor);
   const day = input.day.trim();
   const heavy = input.heavy.trim();
   const chat = input.chat.trim();
+  const minutes = input.minutes.trim();
   if (
     !SETTING_VALIDATORS.agent_read_daily_limit!(day) ||
     !SETTING_VALIDATORS.agent_read_heavy_daily_limit!(heavy) ||
-    !SETTING_VALIDATORS.agent_read_chat_daily_limit!(chat)
+    !SETTING_VALIDATORS.agent_read_chat_daily_limit!(chat) ||
+    !SETTING_VALIDATORS.agent_voice_daily_minutes!(minutes)
   ) {
     throw new SignalSettingError('bad_read_limit');
   }
   if (!SETTING_VALIDATORS.agent_read_first_tier!(input.tier)) throw new SignalSettingError('bad_read_tier');
   await writeChanged(actor, ctx, {
     agent_read_files: input.on === true,
+    agent_hear_voice: input.voice === true,
+    agent_voice_daily_minutes: Number(minutes),
     agent_read_daily_limit: Number(day),
     agent_read_heavy_daily_limit: Number(heavy),
     agent_read_chat_daily_limit: Number(chat),

@@ -419,3 +419,19 @@ after our next message, a «ha» as a caption, the day's limit, the confirmed li
 
 Stated, not built: `scripts/agent-read-trial.ts` (a blind trial on real papers); a workbook that LIES about its unpacked
 size in the zip directory is bounded by the unzip library alone.
+
+## As built — 2b «Eshitadi» and video (2026-12-30, no migration; DECISIONS #2155-#2158)
+
+Overrides §4.6 where they differ. **The trial is dropped at his word**, ElevenLabs is the service; the typed «ha» stays.
+
+- `platform/ai/transcribe.ts` (the service), `agent/hear.ts` (what was heard as a reading), `agent/video.ts` (ffmpeg: stills, sound, length).
+- On = `agent_read_files` AND `agent_hear_voice` (ships on) AND `ELEVENLABS_API_KEY`. No `hear_voice` right: one tick beside the files' one.
+  `agent_voice_daily_minutes` 120, a note at most 5 minutes; both count from `agent_readings.duration_sec`, under the readings' lock.
+- A new paper `speech`; `talking` is a video of somebody speaking that was NOT heard, and is treated as a voice note.
+- The transcript stands in the reading's body and in the staff's line; the figures come from a second, small call, made only when a numeral was
+  said. The word readers (language, complaint, stop words) still read typed text alone.
+- A video is stored in `agent_readings.kind` as `image`: 0160's CHECK names no kind for it.
+
+Stated, not built: the live metric of wrong read-backs and its step-down; a spoken complaint reaches a person only through the model's label;
+a video over 50 MB stays in Telegram and the AI says nothing about it.
+

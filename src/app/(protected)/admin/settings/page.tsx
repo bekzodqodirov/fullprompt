@@ -114,6 +114,8 @@ const BAD_VALUE_TEXT: Partial<
   agent_read_heavy_daily_limit: 'badValueReadLimit',
   agent_read_chat_daily_limit: 'badValueReadLimit',
   agent_read_first_tier: 'badValueReadTier',
+  agent_hear_voice: 'badValueYesNo',
+  agent_voice_daily_minutes: 'badValueReadLimit',
   agent_guard_mode: 'badValueOwnPage',
   agent_reviewer_tier: 'badValueOwnPage',
   agent_reviewer_strong_tier: 'badValueOwnPage',
