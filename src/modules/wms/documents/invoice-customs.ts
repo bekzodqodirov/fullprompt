@@ -52,7 +52,8 @@ export type RowCustoms =
 /** The base's unit words → the engine's basis. */
 const BASIS: Record<string, BazaBasis> = { dona: 'unit', kg: 'kg', juft: 'juft', m2: 'm2', m3: 'm3', litr: 'litr' };
 const PAIR: Record<string, MeasureUnit> = { пара: 'juft', м2: 'm2', л: 'litr' };
-const UNIT_WORD: Record<string, string> = { unit: 'шт', dona: 'шт', '1000_dona': 'шт', juft: 'пара', litr: 'л', m2: 'м2', m3: 'м3', kg: 'кг', sm3: 'см3' };
+/** The base's and the law's unit words, as the invoice writes them. */
+export const UNIT_WORD: Record<string, string> = { unit: 'шт', dona: 'шт', '1000_dona': 'шт', juft: 'пара', litr: 'л', m2: 'м2', m3: 'м3', kg: 'кг', sm3: 'см3' };
 
 function itemOf(row: CustomsRow, basis: BazaBasis): PricedItem {
   const pair = PAIR[row.unit] ?? null;

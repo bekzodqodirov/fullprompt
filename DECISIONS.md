@@ -12509,3 +12509,17 @@ searched on the real rows: the index leads and the nearest value follows, as he 
 2147. **A declaration's index is worked out when it is READ, not only when it was stored** (`invoice-refs.ts` `unitKgSql`, 2026-12-30, the owner's
 «index ? bolib qolyabti»). A base imported before #2146 holds none, and asking for a third upload of 95 MB for a figure the row already carries
 (netto × price ÷ value) was ours to avoid. Measured on his real quarter with every stored index removed: all 50 offered declarations showed theirs.
+
+## 2026-12-30 — The truck's invoice: a good inside another, the packing, the AI's codes (0177)
+
+2148. **A folded good keeps its own figures and remembers its host** (`invoice-fold.ts`, `into_id`). The sums are made when the paper is drawn, so
+taking it out is forgetting one id and nothing is counted twice.
+2149. **A folded good of another code stays on the paper under its own name, code, count and netto**; only its places and brutto move («в поз. N»).
+The owner asked for it to go into the other row with the trace in a hidden column; cargo that no visible row names is undeclared cargo, so
+this part is our choice and was told to him. The same code, unit, price, customs scope and tax-refund answer joins whole.
+2150. **The packing comes off the row that states the places** (his 3.2), and a netto a person typed is left alone until asked for by name (3.1).
+2151. **The AI is asked which codes truly describe the good and never which is cheap** (`tnved/options.ts`): it is not told the rates, the VED's
+engine prices its answers, and a person picks. «None» is an answer. A code no declaration of the base carries says so: the model can
+write a code that does not exist. A pick stays on this invoice (2.1 a) and drops the reference, which belonged to the old code.
+2152. **«Маркировка» is hidden on an edited invoice** with what was added, the reference, its date and the base's value: they are the team's (his
+words). The system's own invoice, with no edit, prints as before.

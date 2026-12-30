@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { asc, eq, inArray, sql } from 'drizzle-orm';
+import { asc, eq, getTableColumns, inArray, sql } from 'drizzle-orm';
 import { writeAudit, type AuditContext } from '../../platform/audit/service';
 import { db } from '../../platform/db/client';
 import { attachments, batches, batchInvoiceLines, batchInvoices, users } from '../../platform/db/schema';
@@ -43,7 +43,11 @@ export async function savedDraft(batchId: string): Promise<SavedDraft | null> {
     .where(eq(batchInvoices.batchId, batchId));
   if (!head) return null;
   const rows = await db
-    .select()
+    .select({
+      ...getTableColumns(batchInvoiceLines),
+      // 0177's column, SQL-only: read this way a server one migration behind still prints its drafts.
+      into: sql<string | null>`to_jsonb(${batchInvoiceLines})->>'into_id'`,
+    })
     .from(batchInvoiceLines)
     .where(eq(batchInvoiceLines.batchId, batchId))
     .orderBy(asc(batchInvoiceLines.seq));
@@ -73,6 +77,7 @@ export async function savedDraft(batchId: string): Promise<SavedDraft | null> {
       members: r.members,
       estimate: r.estimate,
       taxRefund: r.taxRefund,
+      into: r.into,
     })),
   };
 }
@@ -114,8 +119,9 @@ export type SaveResult = { ok: true } | { ok: false; error: SaveRefusal; key?: s
 const AUDIT_ROWS = 20;
 
 /** «Kurtka: 42.5 kg → 40 kg · …» — what a save changed, for the truck's History. */
-function auditOf(rows: { line: DraftLine; next: DraftFigures }[], dropped: number) {
-  const face = (f: DraftFigures) =>
+function auditOf(rows: { line: DraftLine; next: DraftFigures; into: string | null }[], dropped: number) {
+  const nameOf = new Map(rows.map((r) => [r.line.key, r.next.name]));
+  const face = (f: DraftFigures, into: string | null) =>
     [
       f.name,
       f.code,
@@ -123,10 +129,11 @@ function auditOf(rows: { line: DraftLine; next: DraftFigures }[], dropped: numbe
       `${f.netto}/${f.brutto} kg`,
       f.price === null ? null : `$${f.price}`,
       f.ref ? refText(f.ref) : null,
+      into && nameOf.has(into) ? `→ ${nameOf.get(into)}` : null,
     ]
       .filter(Boolean)
       .join(' · ');
-  const moved = rows.map((r) => ({ was: face(r.line), is: face(r.next) })).filter((r) => r.was !== r.is);
+  const moved = rows.map((r) => ({ was: face(r.line, r.line.into), is: face(r.next, r.into) })).filter((r) => r.was !== r.is);
   const more = moved.length > AUDIT_ROWS ? [`+${moved.length - AUDIT_ROWS}`] : [];
   return {
     before: [...moved.slice(0, AUDIT_ROWS).map((r) => r.was), ...(dropped > 0 ? [`−${dropped}`] : [])].join('\n') || null,
@@ -148,6 +155,9 @@ export async function saveInvoiceDraft(
   const refs = await refsById(input.lines.flatMap((l) => (l.ref !== null && l.ref !== 'keep' ? [l.ref] : [])));
   const read = applyEdits(lines, input.lines, refs);
   if (!read.ok) return read;
+
+  const idOf = new Map(read.lines.map(({ line }) => [line.key, line.saved ? line.key : randomUUID()]));
+  const folded = read.lines.filter((l) => l.into !== null);
 
   return db.transaction(async (tx): Promise<SaveResult> => {
     const [batch] = await tx
@@ -173,7 +183,7 @@ export async function saveInvoiceDraft(
     if (read.lines.length > 0) {
       await tx.insert(batchInvoiceLines).values(
         read.lines.map(({ line, next, members }, i) => ({
-          id: line.saved ? line.key : randomUUID(),
+          id: idOf.get(line.key)!,
           batchId: input.batchId,
           seq: i + 1,
           name: next.name,
@@ -197,6 +207,13 @@ export async function saveInvoiceDraft(
           refPriceUsd: next.ref?.priceUsd == null ? null : String(next.ref.priceUsd),
         })),
       );
+    }
+    if (folded.length > 0) {
+      await tx.execute(sql`
+        UPDATE batch_invoice_lines l SET into_id = v.host
+          FROM (VALUES ${sql.join(folded.map((l) => sql`(${idOf.get(l.line.key)!}::uuid, ${idOf.get(l.into!)!}::uuid)`), sql`, `)}) AS v(id, host)
+         WHERE l.id = v.id
+      `);
     }
     const change = auditOf(read.lines, lines.length - read.lines.length);
     await writeAudit(tx, { ...ctx, warehouseId: batch.warehouseId }, {

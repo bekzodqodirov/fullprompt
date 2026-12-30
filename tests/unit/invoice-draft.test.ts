@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { applyEdits, cargoSig, draftLines, printedLines, type DraftLine, type LineEdit, type SavedLine } from '@/modules/wms/documents/invoice-draft';
+import { applyEdits, cargoSig, draftLines, type DraftLine, type LineEdit, type SavedLine } from '@/modules/wms/documents/invoice-draft';
+import { foldRows, guestNote } from '@/modules/wms/documents/invoice-fold';
+import { nettoByTare } from '@/modules/wms/documents/invoice-tare';
 import { oldestUsableDate, refStanding, refText, type InvoiceRef } from '@/modules/wms/documents/invoice-ref';
 import type { InvoiceSourceRow } from '@/modules/wms/documents/invoice-rows';
 
@@ -35,6 +37,7 @@ const editOf = (line: DraftLine, over: Partial<LineEdit> = {}): LineEdit => ({
   ref: 'keep',
   stamp: false,
   drop: false,
+  into: line.into,
   ...over,
 });
 
@@ -43,7 +46,7 @@ function save(lines: DraftLine[], edits: LineEdit[], refs = new Map<string, Invo
   const result = applyEdits(lines, edits, refs);
   if (!result.ok) throw new Error(result.error);
   return result.lines.map(({ line, next, members }, i) => ({
-    ...next, id: `id-${i}`, members, marks: line.marks, estimate: line.estimate, taxRefund: line.taxRefund,
+    ...next, id: `id-${i}`, members, marks: line.marks, estimate: line.estimate, taxRefund: line.taxRefund, into: null,
   }));
 }
 
@@ -85,7 +88,7 @@ describe('the paper never forgets cargo and never declares cargo that is not abo
       ['Чай', true, true],
       ['Кофе', false, false],
     ]);
-    expect(printedLines(after).map((l) => l.name)).toEqual(['Обувь', 'Кофе']);
+    expect(foldRows(after).map((r) => r.name)).toEqual(['Обувь', 'Кофе']);
   });
 
   it('a re-weighed lot is flagged and the typed figures stay until «Ko‘rdim»', () => {
@@ -126,5 +129,84 @@ describe('refusals name the row', () => {
   it('no price is no price, never a zero', () => {
     const read = one({ price: '' });
     expect(read.ok && read.lines[0]!.next.price).toBeNull();
+  });
+});
+
+describe('a light good put inside another (the owner, 2026-12-30)', () => {
+  const three = () =>
+    draftLines(
+      [
+        row('A', 'Станок', { kgTenths: 5000, places: 10 }),
+        row('B', 'Винты', { code: '7318150000', kgTenths: 8, places: 1 }),
+        row('C', 'Станок малый', { kgTenths: 20, places: 2, pieces: 3 }),
+      ],
+      null,
+    );
+  const folded = (over: Record<string, Partial<LineEdit>> = {}) => {
+    const lines = three();
+    const host = lines[0]!.key;
+    const edits = lines.map((l) => editOf(l, { ...(l === lines[0] ? {} : { into: host }), ...over[l.name] }));
+    return applyEdits(lines, edits, new Map());
+  };
+  const rowsOf = (result: ReturnType<typeof folded>) => {
+    if (!result.ok) throw new Error(result.error);
+    return foldRows(result.lines.map(({ line, next, into }) => ({ ...line, ...next, into })));
+  };
+
+  it('the host takes the places and the brutto; the same code joins whole, another code keeps its own row', () => {
+    const rows = rowsOf(folded());
+    expect(rows.map((r) => [r.name, r.line.code, r.quantity, r.places, r.netto, r.brutto, r.hostNo])).toEqual([
+      ['Станок, Станок малый', '6403120000', 13, 13, 502, 502.8, null],
+      ['Винты', '7318150000', 10, 'part', 0.8, null, 1],
+    ]);
+    // Nothing is lost and nothing is counted twice: 500 + 0.8 + 2 kg, 10 + 1 + 2 places.
+    expect(rows.reduce((sum, r) => sum + r.netto, 0)).toBeCloseTo(502.8, 6);
+    expect(rows[0]!.marks).toEqual([
+      { text: 'GS1-A', red: false },
+      { text: 'GS1-B', red: true },
+      { text: 'GS1-C', red: true },
+    ]);
+    expect(rows[1]!.marks).toEqual([{ text: 'GS1-B', red: true }]);
+    expect(rows[0]!.guests.map((g) => guestNote(g.line, g.merged))).toEqual([
+      'GS1-B Винты (7318150000): 10 шт, нетто 0.8 кг, брутто 0.8 кг, мест 1, есть отдельной строкой ниже',
+      'GS1-C Станок малый (6403120000): 3 шт, нетто 2 кг, брутто 2 кг, мест 2, объединено с этой строкой',
+    ]);
+  });
+
+  it('one code at two prices, units or customs scopes is two rows: an amount or a declaration would be wrong', () => {
+    const names = (over: Partial<LineEdit>) => rowsOf(folded({ 'Станок малый': over })).map((r) => r.name);
+    expect(names({ price: '5' })).toEqual(['Станок', 'Винты', 'Станок малый']);
+    expect(names({ unit: 'компл' })).toEqual(['Станок', 'Винты', 'Станок малый']);
+    const scoped = draftLines([row('A', 'Станок'), row('C', 'Станок', { scope: 'client:GS2' })], null);
+    expect(foldRows([scoped[0]!, { ...scoped[1]!, into: scoped[0]!.key }])).toHaveLength(2);
+  });
+
+  it('never inside itself or inside a good that is itself inside another; a host off the truck lets go', () => {
+    const lines = three();
+    const [a, b, c] = lines.map((l) => l.key);
+    const go = (into: (string | null)[]) => applyEdits(lines, lines.map((l, i) => editOf(l, { into: into[i]! })), new Map());
+    expect(go([a!, null, null])).toMatchObject({ ok: false, error: 'bad_host' });
+    expect(go([null, a!, b!])).toMatchObject({ ok: false, error: 'bad_host', key: c });
+    expect(go([null, 'nobody', null])).toMatchObject({ ok: true });
+    const rows = foldRows([{ ...lines[0]!, gone: true }, { ...lines[1]!, into: a! }]);
+    expect(rows.map((r) => [r.name, r.brutto, r.hostNo])).toEqual([['Винты', 0.8, null]]);
+  });
+});
+
+describe('netto = brutto − places × packing', () => {
+  it('comes off the row that states the places; what cannot be said is named, never written', () => {
+    const got = nettoByTare(
+      [
+        { key: 'a', places: 8, brutto: 120 },
+        { key: 'inside', places: 'part', brutto: 3 },
+        { key: 'none', places: null, brutto: 5 },
+        { key: 'light', places: 2, brutto: 2 },
+      ],
+      1,
+    );
+    expect(Object.fromEntries([...got].map(([k, r]) => [k, r.netto ?? r.problem]))).toEqual({
+      a: 112, inside: 3, none: 'no_places', light: 'too_light',
+    });
+    expect(nettoByTare([{ key: 'a', places: 3, brutto: 10 }], 0.35).get('a')).toEqual({ netto: 8.95, problem: null });
   });
 });
