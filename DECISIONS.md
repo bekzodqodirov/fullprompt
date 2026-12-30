@@ -12512,14 +12512,14 @@ searched on the real rows: the index leads and the nearest value follows, as he 
 
 ## 2026-12-30 — The truck's invoice: a good inside another, the packing, the AI's codes (0177)
 
-2148. **A folded good keeps its own figures and remembers its host** (`invoice-fold.ts`, `into_id`). The sums are made when the paper is drawn, so
+2150. **A folded good keeps its own figures and remembers its host** (`invoice-fold.ts`, `into_id`). The sums are made when the paper is drawn, so
 taking it out is forgetting one id and nothing is counted twice.
-2149. **A folded good of another code stays on the paper under its own name, code, count and netto**; only its places and brutto move («в поз. N»).
+2151. **A folded good of another code stays on the paper under its own name, code, count and netto**; only its places and brutto move («в поз. N»).
 The owner asked for it to go into the other row with the trace in a hidden column; cargo that no visible row names is undeclared cargo, so
 this part is our choice and was told to him. The same code, unit, price, customs scope and tax-refund answer joins whole.
-2150. **The packing comes off the row that states the places** (his 3.2), and a netto a person typed is left alone until asked for by name (3.1).
-2151. **The AI is asked which codes truly describe the good and never which is cheap** (`tnved/options.ts`): it is not told the rates, the VED's
+2152. **The packing comes off the row that states the places** (his 3.2), and a netto a person typed is left alone until asked for by name (3.1).
+2153. **The AI is asked which codes truly describe the good and never which is cheap** (`tnved/options.ts`): it is not told the rates, the VED's
 engine prices its answers, and a person picks. «None» is an answer. A code no declaration of the base carries says so: the model can
 write a code that does not exist. A pick stays on this invoice (2.1 a) and drops the reference, which belonged to the old code.
-2152. **«Маркировка» is hidden on an edited invoice** with what was added, the reference, its date and the base's value: they are the team's (his
+2154. **«Маркировка» is hidden on an edited invoice** with what was added, the reference, its date and the base's value: they are the team's (his
 words). The system's own invoice, with no edit, prints as before.
