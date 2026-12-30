@@ -666,6 +666,8 @@ test.describe('the live 3D map', () => {
     test.setTimeout(120_000);
     await liveMap(page, false);
     const map = page.getByTestId('cab-live-map');
+    // The guide opens over the note; the note is still there when it is closed.
+    await page.getByRole('button', { name: clientLabels('ru').mapHelpOk }).click({ timeout: 60_000 });
     await expect(map.getByRole('status')).toContainText(clientLabels('ru').mapNoNear, { timeout: 60_000 });
     await expect(page.getByTestId('cab-map-sheet')).toContainText('Kashgar → Andijan');
     await page.locator('.cab-map-close').click();

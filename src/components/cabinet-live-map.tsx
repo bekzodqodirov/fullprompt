@@ -121,6 +121,9 @@ export function CabinetLiveMap({
     window.clearTimeout(tour.current);
     tour.current = 0;
   };
+  // «No close-up here» stays until the map is touched: on a timer it ran out
+  // unread behind the first-time guide.
+  const noteRead = () => setNote((n) => (n === 'far' ? null : n));
   const closeHelp = () => {
     setHelp(false);
     remember(HELP_SEEN, '1');
@@ -194,8 +197,12 @@ export function CabinetLiveMap({
           zoomed: () => {
             closeHelp();
             stopTour();
+            noteRead();
           },
-          touch: stopTour,
+          touch: () => {
+            stopTour();
+            noteRead();
+          },
           broke: () => live.current.onPlain(false),
         },
       });
@@ -222,13 +229,6 @@ export function CabinetLiveMap({
   useEffect(() => {
     for (const p of places) scene.current?.html(p.key, pinHtml(p, p.key === picked));
   }, [picked, places]);
-
-  // A place that could not be shown says so and gets out of the way.
-  useEffect(() => {
-    if (note !== 'far') return;
-    const id = window.setTimeout(() => setNote(null), 5000);
-    return () => window.clearTimeout(id);
-  }, [note]);
 
   function choose(key: string) {
     setPicked(key);
