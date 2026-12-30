@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { chordDeg, cumulativeLengths, type RoutePoint } from '@/modules/wms/tracking/engine';
-import { gateYard, placeDated, placeTruck, scheduleEstimate, type PlacementFix } from '@/modules/wms/tracking/eta';
-import { routeFor, WAREHOUSE_POINTS, YARD_POINTS } from '@/modules/wms/tracking/map-data';
+import { checkpointsFor, gateYard, placeDated, placeTruck, scheduleEstimate, type PlacementFix } from '@/modules/wms/tracking/eta';
+import { corridorCode, routeFor, WAREHOUSE_POINTS, YARD_POINTS } from '@/modules/wms/tracking/map-data';
 import {
   LEG_ZONE,
   zoneOfGenericRoad,
@@ -239,15 +239,14 @@ describe('the newest evidence wins', () => {
 });
 
 describe('overdue: where the newest evidence last put it', () => {
-  it('nothing but the departure: the road\'s one place, or «Joyi aniq emas» — and no %', () => {
+  it('nothing but the departure: the road\'s one place, or its last leg — and no %', () => {
     const china = placeTruck({ originCode: 'YW', destCode: 'KA', originCountry: 'CN', destCountry: 'CN', departedAt: ago(400), checkpoint: null }, {}, NOW);
     expect(china.overdue).toBe(true);
     expect(china.zone).toBe('cn');
     expect(china.progress).toBeNull();
     expect(china.remainingHours).toBeNull();
     const across = placeTruck({ ...KA_TAS, departedAt: ago(400), checkpoint: null }, {}, NOW);
-    expect(across.zone).toBeNull();
-    expect(across.segKey).toBeNull();
+    expect(across).toMatchObject({ zone: 'uz', segKey: 'uz', progress: null, remainingHours: null });
   });
 
   it('a pin: its leg, at the start of it', () => {
@@ -483,13 +482,55 @@ describe('a truck ahead of its schedule is not overdue — and a late one is', (
   });
 });
 
-describe('overdue with nothing but the departure is drawn nowhere', () => {
-  it('a spent walk ends on the destination warehouse — no point, so no lorry «arrived» on it', () => {
-    const across = placeTruck({ ...KA_TAS, departedAt: ago(800), checkpoint: null }, {}, NOW);
-    expect(across.overdue).toBe(true);
-    expect(across.point).toBeNull();
+describe('overdue with nothing but the departure stays on the road’s last leg', () => {
+  it('is in Uzbekistan by the schedule, at the leg’s start — never unknown, never ON the destination', () => {
+    // The owner, 2026-12-30: Kashgar trucks to Tashkent and Andijan stood at «Joyi aniq emas».
+    for (const originCode of ['KA', 'YW', 'GZ']) {
+      for (const destCode of ['TAS1', 'TAS2', 'AND']) {
+        const road = routeFor(originCode, destCode)!;
+        const uz = road.segments.find((s) => s.key === 'uz')!;
+        const place = placeTruck({ ...KA_TAS, originCode, destCode, departedAt: ago(800), checkpoint: null }, {}, NOW);
+        expect(place).toMatchObject({
+          zone: 'uz', segKey: 'uz', overdue: true, remainingHours: null, progress: null, source: 'schedule', atGate: false,
+        });
+        expect(place.point).toEqual(road.points[uz.span[0]]);
+        expect(place.point).not.toEqual(road.points[road.points.length - 1]);
+      }
+    }
+  });
+
+  it('a one-leg road inside China keeps its place and draws no point', () => {
     const china = placeTruck({ originCode: 'YW', destCode: 'KA', originCountry: 'CN', destCountry: 'CN', departedAt: ago(800), checkpoint: null }, {}, NOW);
-    expect(china.point).toBeNull();
+    expect(china).toMatchObject({ zone: 'cn', overdue: true, point: null });
+  });
+});
+
+describe('a warehouse code the corridor table does not know is read by its city', () => {
+  it('Kashgar and Horgos trucks find their road under another spelling', () => {
+    for (const [o, d, like] of [
+      ['KAS', 'TAS', ['KA', 'TAS1']],
+      ['HORGOS', 'TAS3', ['HOR', 'TAS1']],
+      ['XOR', 'ANJ', ['HOR', 'AND']],
+      [' hor ', 'tas2', ['HOR', 'TAS2']],
+    ] as const) {
+      expect(routeFor(o, d)).toEqual(routeFor(like[0], like[1]));
+      const place = placeTruck({ ...KA_TAS, originCode: o, destCode: d, departedAt: ago(30), checkpoint: null }, {}, NOW);
+      expect(place.zone).not.toBeNull();
+    }
+  });
+
+  it('HOR → TASH, his own screenshots: 9 and 16 days out it is late in the Horgos queue, with its road’s pins', () => {
+    for (const days of [9, 16]) {
+      const place = placeTruck({ ...KA_TAS, originCode: 'HOR', destCode: 'TASH', departedAt: ago(days * 24), checkpoint: null }, {}, NOW);
+      expect(place).toMatchObject({ zone: 'border', segKey: 'border_wait', overdue: true, queue: { post: 'khorgos', late: true } });
+    }
+    expect(checkpointsFor('HOR', 'TASH', 'UZ')).toEqual(['at_border', 'in_kz', 'in_uz']);
+  });
+
+  it('a known code is never re-read and a strange one stays unknown', () => {
+    for (const code of ['YW', 'GZ', 'UCH', 'KA', 'HOR', 'AND', 'TAS1', 'TAS2']) expect(corridorCode(code)).toBe(code);
+    expect(corridorCode('SAM')).toBe('SAM');
+    expect(routeFor('KA', 'SAM')).toBeNull();
   });
 });
 

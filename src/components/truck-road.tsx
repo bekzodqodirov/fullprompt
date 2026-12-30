@@ -184,6 +184,8 @@ export async function truckRoadWords({ counts = true }: { counts?: boolean } = {
             {tm('overdue')}
           </span>,
         );
+        // Placed by the departure alone: the word above is the schedule's.
+        if (row.source === 'schedule') parts.push(BASIS.schedule());
       } else if (row.eta) {
         parts.push(
           `${t('truckEta', { from: etaDay(row.eta.fromIso), to: etaDay(row.eta.toIso) })} (${BASIS[

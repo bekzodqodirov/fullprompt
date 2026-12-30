@@ -164,10 +164,9 @@ export default async function MapPage({
 
   const trucks: MapTruck[] = [];
   // A truck on the road that nothing honest places is NAMED under the map
-  // rather than drawn wrong or dropped: past its whole schedule with no pin
-  // and no fix (drawn, it would sit on its destination warehouse and read
-  // «arrived» — `TruckMarker.placed`), or on a road nobody modelled with no
-  // phone (`truckFor` null). Either way «no trucks on the road» would be false.
+  // rather than drawn wrong or dropped: past the whole schedule of a one-leg
+  // road (Yiwu → Kashgar) with no pin and no fix (`TruckMarker.placed`), or
+  // on a road nobody modelled with no phone (`truckFor` null). Either way «no trucks on the road» would be false.
   // Named with the plate beside the code (the owner, 2026-12-10): a truck
   // the map cannot place is looked for by the plate the driver is reached by.
   // The lorry LABELS on the canvas stay the bare code (design R5).

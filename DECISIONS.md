@@ -12509,3 +12509,14 @@ searched on the real rows: the index leads and the nearest value follows, as he 
 2147. **A declaration's index is worked out when it is READ, not only when it was stored** (`invoice-refs.ts` `unitKgSql`, 2026-12-30, the owner's
 «index ? bolib qolyabti»). A base imported before #2146 holds none, and asking for a third upload of 95 MB for a figure the row already carries
 (netto × price ÷ value) was ours to avoid. Measured on his real quarter with every stored index removed: all 50 offered declarations showed theirs.
+
+## 2026-12-30 — Kashgar and Horgos trucks stuck at «Joyi aniq emas»
+
+2148. **A spent schedule keeps the truck on its last leg.** The owner: «qashqar va horgosdan jonagan mashinalar … lokatsiyasi aniq emas bolib turib
+qolyabti». A Kashgar → Tashkent truck with no pin and no phone read «O'zbekiston hududida» for two days, then lost its place and its dot at the
+hour the schedule ended (~126 h to Andijan, ~150 h to Tashkent), and kept neither until it was unloaded. The last leg is no better proven than it
+was an hour earlier, so the sentence says «jadval bo'yicha taxmin» beside «muddatdan oshdi». Never the destination's dot, never a % or a date.
+Not done, offered: holding a Kashgar truck at Irkeshtam until a press, as Horgos (#1593) — it would undo his 9a.
+2149. **A warehouse code the corridor table does not know is read by its city** (`corridorCode`, map-data.ts). With the code `HOR` no Horgos truck can
+lose its place (swept over pins, fixes and hours), so a Horgos truck at «Joyi aniq emas» has an unmapped code at one end: his Tashkent
+warehouse is `TASH` (his screenshots, HOR-030 and HOR-031). A code that spells no known city still has no road.

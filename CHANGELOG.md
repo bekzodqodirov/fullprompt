@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## 2026-12-30 — Qashqar va Horgosdan chiqqan mashinalar «Joyi aniq emas» bo'lib qolmaydi
+
+So'rovingiz: «qashqar va horgosdan jonagan mashinalar toshkent yoki andijonga shuni lokatsiyasi aniq emas bolib turib qolyabti».
+
+Migratsiya yo'q: deploydan keyin `/api/version` bugungi vaqtni ko'rsatsin.
+
+- **Sababi**: Qashqar–Andijon jadvali taxminan 5 kun, Qashqar–Toshkent 6 kun. Shu muddat o'tib, haydovchi telefoni ham, logist belgisi ham
+  bo'lmasa, sistema mashina joyini «unutib» qo'yardi va xaritadan ham olib tashlardi.
+- **Endi** mashina yo'lning oxirgi bo'lagida qoladi: «O'zbekiston hududida · muddatdan oshdi · jadval bo'yicha taxmin». Doska, dashboard,
+  mashina kartasi, xarita, bot va mijoz kabineti bir xil ko'rsatadi. Sana va foiz yozilmaydi, mashina Toshkentga yetgandek ham chizilmaydi.
+- **Horgosda sabab sklad kodi edi**: Toshkent skladi TASH deb yozilgan, sistema esa faqat TAS1 va TAS2 ni bilardi va yo'lni topolmasdi. Endi
+  shahar kodning boshidan taniladi. HOR-030 va HOR-031 «Horgos navbatida» bo'limiga o'tadi, logist belgi bossa oldinga suriladi.
+- Aniq joy uchun baribir haydovchi ilovasi yoki logist belgisi («Chegarada», «Qirg'izistonda», «O'zbekistonda») kerak.
+
 ## 2026-12-30 — GTDlarning indeksi «?» emas, raqam bo'lib chiqadi
 
 So'rovingiz: «index ? bolib qolyabti taxrirlashda … gtd indexlari korinmayabti ssilka olishda».
