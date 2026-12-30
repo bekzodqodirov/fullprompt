@@ -4,6 +4,7 @@ import { getTranslations } from 'next-intl/server';
 import { getActor } from '@/modules/platform/rbac/authorize';
 import { canReadTg, listConversations, tgViewerFor } from '@/modules/wms/crm/conversations';
 import { pendingCount } from '@/modules/wms/crm/chat-rules';
+import { MAIL_PAGE, mayReadMail } from '@/modules/wms/agent-mail/config';
 import { mayDecideChats } from '@/modules/wms/crm/telegram-accounts';
 import { PageHeader } from '@/components/ui/page';
 import { TelegramBridgeStatus } from '@/components/telegram-bridge-status';
@@ -50,6 +51,8 @@ export default async function ConversationsPage({
   }
   const t = await getTranslations('crm');
   const tl = await getTranslations('lidChat');
+  const tm = await getTranslations('agentMail');
+  const mail = await mayReadMail(actor);
   const { q } = await searchParams;
   // Own account only — except the owner's supervision view: as super_admin
   // he reads the whole company's threads, each row naming its manager
@@ -72,6 +75,11 @@ export default async function ConversationsPage({
         title={`✈️ ${t('conversations')}`}
         actions={
           <>
+            {mail && (
+              <Link href={MAIL_PAGE} className="btn-secondary" data-testid="mail-link">
+                📧 {tm('title')}
+              </Link>
+            )}
             {/* The sentences typed twenty times a day. Same gate as this
                 screen — whoever may answer a client may keep their own. */}
             <Link

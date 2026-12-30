@@ -292,6 +292,8 @@ async function seedCrm() {
     // lead forms do not offer it either. Just above «Boshqa», and not at 90,
     // which the first seed gave «O‘zi keldi».
     { key: 'agent', name: 'Agent (qidiruv)', sortOrder: 190 },
+    // A letter in the AI's mailbox (0179).
+    { key: 'email', name: 'Email', sortOrder: 85 },
     { key: 'other', name: 'Boshqa', sortOrder: 200 },
   ];
   for (const want of KEYED) {

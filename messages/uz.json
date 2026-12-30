@@ -8930,5 +8930,110 @@
     "hoursTo": "Soat nechagacha",
     "hoursHint": "Toshkent vaqti bilan. Boshqa paytda ochilgan kodning SMSi navbatda turadi va shu vaqt boshlanganda ketadi.",
     "errorHours": "Soatlarni 0 dan 24 gacha butun son qilib yozing, birinchisi kichik bo‘lsin"
+  },
+  "agentMail": {
+    "title": "Pochta",
+    "intro": "Zapros xatlariga AI javob yozadi, siz tekshirib yuborasiz. Javob o‘sha yozishmaning o‘ziga boradi.",
+    "serverBehind": "Server hali yangilanmagan (0179 migratsiyasi yo‘q)",
+    "address": "Pochta: {address}",
+    "noAddress": "Pochta ulanmagan: serverdagi .env faylida MAIL_USER va MAIL_PASSWORD bo‘sh",
+    "checked": "Oxirgi marta o‘qilgan: {at}",
+    "notChecked": "Hali o‘qilmagan. Yoqilgandan keyin kelgan xatlar o‘qiladi, eskilari emas.",
+    "fault": {
+      "login": "Pochta login yoki parolni qabul qilmayapti. Oddiy parol emas, «ilova paroli» kerak.",
+      "connect": "Pochta serveriga ulanib bo‘lmayapti",
+      "broken": "Pochtani o‘qishda xatolik bo‘ldi, tizim o‘zi qayta urinadi"
+    },
+    "settings": "Sozlamalar",
+    "on": "Pochtani o‘qib, javob tayyorlasin",
+    "auto": "Javob o‘zi ketsin (tasdiqsiz)",
+    "autoHint": "Belgilanmasa har bir javob sizning ✅ingizni kutadi. Belgilansa ham AI shubhalangan, sizdan savol so‘ragan yoki ogohlantirishi bor javob baribir sizni kutadi.",
+    "signature": "Imzo (har bir xat oxirida turadi, birinchi qatori — yuboruvchi nomi)",
+    "save": "Saqlash",
+    "saved": "✅ Saqlandi",
+    "saveError": {
+      "not_configured": "Yoqib bo‘lmadi: pochta manzili va paroli serverda yo‘q",
+      "no_ai": "Yoqib bo‘lmadi: AI kaliti serverda yo‘q",
+      "no_owner": "Yoqib bo‘lmadi: AI sotuvchi sahifasida AI egasi tanlanmagan",
+      "bad_signature": "Imzo juda uzun",
+      "failed": "Saqlab bo‘lmadi, qayta urinib ko‘ring"
+    },
+    "tab": {
+      "kutyapti": "Javob kutyapti",
+      "hammasi": "Hammasi",
+      "otkazilgan": "O‘tkazib yuborilgan"
+    },
+    "empty": "Bu yerda xat yo‘q",
+    "skippedWhy": {
+      "own": "o‘z manzilimizdan",
+      "robot": "avtomatik xat",
+      "bulk": "ommaviy tarqatma",
+      "no_sender": "yuboruvchi manzili yo‘q"
+    },
+    "state": {
+      "writing": "AI yozyapti",
+      "pending": "Tasdiq kutyapti",
+      "sending": "Yuborilmoqda",
+      "sent": "Javob berildi",
+      "unknown": "Ketgani noma’lum",
+      "failed": "AI yoza olmadi",
+      "no_reply": "Javob shart emas",
+      "rejected": "Yopilgan",
+      "superseded": "Almashtirilgan",
+      "new": "Yangi"
+    },
+    "noSubject": "(mavzusiz)",
+    "noText": "(matnsiz xat)",
+    "us": "Biz",
+    "refusedFiles": "Olinmagan fayllar (xavfli yoki katta): {names}",
+    "lead": "Lid",
+    "calc": "Hisoblatish",
+    "answer": "Javob",
+    "answerHint": "Matnni o‘zgartirsangiz, sizning matningiz ketadi. Imzo va mijozning xati o‘zi qo‘shiladi.",
+    "gloss": "O‘zbekchasi",
+    "question": "AI sizdan so‘rayapti",
+    "calcGoes": "Yuborsangiz, hisoblatish VEDga ham ketadi",
+    "send": "✅ Yuborish",
+    "reject": "❌ Javob kerak emas",
+    "instruction": "AIga ko‘rsatma",
+    "instructionHint": "Masalan: narxi 2500 $, 18 kunda yetkazamiz. AI mijoz tilida xat qilib yozadi.",
+    "redraft": "Qayta yozdirish",
+    "filesOk": "Fayldagi raqamlar to‘g‘ri, shu bilan yoz",
+    "busy": "AI yozyapti, sahifa o‘zi yangilanadi",
+    "redraftSaid": {
+      "queued": "AI yozishni boshladi",
+      "busy": "Hozir boshqa javob yozilmoqda yoki yuborilmoqda",
+      "too_long": "Ko‘rsatma juda uzun",
+      "forbidden": "Ruxsat yo‘q",
+      "gone": "Xat topilmadi",
+      "failed": "Bo‘lmadi, qayta urinib ko‘ring"
+    },
+    "why": {
+      "ai_failed": "AI javob yoza olmadi. Qayta yozdiring yoki o‘zingiz yozing.",
+      "ai_off": "AI ulanmagan",
+      "daily_cap": "Bugungi xatlar chegarasi tugadi",
+      "sender_cap": "Bu manzildan bugun juda ko‘p xat keldi",
+      "unread_letter": "Xat ochilmadi (juda katta yoki buzilgan). Uni pochtaning o‘zida oching.",
+      "stalled": "AI javobni yozib tugatmadi. Qayta yozdiring."
+    },
+    "press": {
+      "sent": "✅ Xat yuborildi",
+      "unsure": "Xat ketgan-ketmagani noma’lum. Pochtaning «Yuborilganlar» bo‘limini tekshiring.",
+      "forbidden": "Ruxsat yo‘q",
+      "gone": "Bu javob allaqachon hal qilingan",
+      "moved": "Mijoz yana yozdi, yangi javob tayyorlanadi",
+      "empty": "Javob matnini yozing",
+      "too_long": "Matn juda uzun",
+      "blocked": "Yuborilmadi",
+      "price_moved": "Yuborilmadi: tarif o‘zgardi. Qayta yozdiring.",
+      "money_stopped": "Yuborilmadi: AI narx aytishi to‘xtatilgan («Huquqlar»)",
+      "not_configured": "Yuborilmadi: pochta ulanmagan",
+      "calc_refused": "Yuborilmadi: hisoblatish VEDga tushmadi, qayta urinib ko‘ring",
+      "later": "Yuborilmadi: pochta serveri javob bermadi, birozdan keyin qayta bosing",
+      "login": "Yuborilmadi: pochta login yoki parolni qabul qilmadi",
+      "refused": "Yuborilmadi: pochta serveri xatni qabul qilmadi (manzil noto‘g‘ri bo‘lishi mumkin)",
+      "busy": "Hozir boshqa javob yozilmoqda yoki yuborilmoqda",
+      "failed": "Bo‘lmadi, qayta urinib ko‘ring"
+    }
   }
 }

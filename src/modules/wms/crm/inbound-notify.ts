@@ -183,14 +183,15 @@ async function startContactClock(intakeId: string, now: Date, remind: boolean): 
  * will answer, and a push about their own open chat is noise. A `client` is
  * somebody we know — their seller hears, with no clock (their enquiry is not
  * a lead anybody is measured on). A `joined` arrival inside a live
- * conversation is news for the seller and not a deadline.
+ * conversation is news for the seller and not a deadline. An `email` is answered in the mailbox itself, whose letters
+ * no contact evidence sees — a reminder there would nag about work already done.
  */
 export async function announceArrival(a: LandedArrival, now: Date = new Date()): Promise<void> {
   if (a.channel === 'site') return;
 
   if (a.outcome !== 'client' && a.leadId) {
     const live = a.outcome === 'joined' && (await contactedRecently(a.leadId, a.ownerId, now));
-    if (!live) await startContactClock(a.intakeId, now, !isReminderExempt(a.sourceKey));
+    if (!live) await startContactClock(a.intakeId, now, a.channel !== 'email' && !isReminderExempt(a.sourceKey));
   }
 
   const recipients = await recipientsFor(a.ownerId, a.outcome === 'client' ? 'no_manager' : 'unowned');

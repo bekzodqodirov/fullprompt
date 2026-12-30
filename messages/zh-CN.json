@@ -8930,5 +8930,110 @@
     "hoursTo": "到（点）",
     "hoursHint": "塔什干时间。其他时间开通的代码，其短信会排队，到该时间开始时发送。",
     "errorHours": "小时须为 0 到 24 的整数，且前者小于后者"
+  },
+  "agentMail": {
+    "title": "邮箱",
+    "intro": "AI 起草询价邮件的回复，您检查后发送。回复会进入同一封邮件往来。",
+    "serverBehind": "服务器尚未更新（缺少 0179 迁移）",
+    "address": "邮箱：{address}",
+    "noAddress": "邮箱未连接：服务器 .env 中 MAIL_USER 和 MAIL_PASSWORD 为空",
+    "checked": "上次读取：{at}",
+    "notChecked": "尚未读取。只读取开启之后收到的邮件，不读旧邮件。",
+    "fault": {
+      "login": "邮箱拒绝了登录名或密码。需要“应用专用密码”，不是普通密码。",
+      "connect": "无法连接邮件服务器",
+      "broken": "读取邮箱出错，系统会自动重试"
+    },
+    "settings": "设置",
+    "on": "读取邮箱并起草回复",
+    "auto": "无需批准直接发送",
+    "autoHint": "不勾选时，每个回复都等您 ✅。勾选后，AI 有疑问或有警告的回复仍会等您。",
+    "signature": "签名（每封邮件末尾，第一行为发件人名称）",
+    "save": "保存",
+    "saved": "✅ 已保存",
+    "saveError": {
+      "not_configured": "无法开启：服务器上没有邮箱地址和密码",
+      "no_ai": "无法开启：服务器上没有 AI 密钥",
+      "no_owner": "无法开启：AI 销售页面未选择 AI 负责人",
+      "bad_signature": "签名太长",
+      "failed": "未保存，请重试"
+    },
+    "tab": {
+      "kutyapti": "待回复",
+      "hammasi": "全部",
+      "otkazilgan": "已跳过"
+    },
+    "empty": "这里没有邮件",
+    "skippedWhy": {
+      "own": "来自我们自己的地址",
+      "robot": "自动邮件",
+      "bulk": "群发邮件",
+      "no_sender": "没有发件人地址"
+    },
+    "state": {
+      "writing": "AI 正在写",
+      "pending": "等待批准",
+      "sending": "发送中",
+      "sent": "已回复",
+      "unknown": "不确定是否发出",
+      "failed": "AI 未能写出",
+      "no_reply": "无需回复",
+      "rejected": "已关闭",
+      "superseded": "已替换",
+      "new": "新邮件"
+    },
+    "noSubject": "（无主题）",
+    "noText": "（无正文）",
+    "us": "我们",
+    "refusedFiles": "未接收的文件（不安全或过大）：{names}",
+    "lead": "线索",
+    "calc": "核算",
+    "answer": "回复",
+    "answerHint": "如果您修改了文字，将发送您的版本。签名和客户来信会自动附上。",
+    "gloss": "乌兹别克语译文",
+    "question": "AI 向您提问",
+    "calcGoes": "发送时核算也会提交给外贸部",
+    "send": "✅ 发送",
+    "reject": "❌ 无需回复",
+    "instruction": "给 AI 的指示",
+    "instructionHint": "例如：价格 2500 美元，18 天送达。AI 会用客户的语言写成邮件。",
+    "redraft": "重写",
+    "filesOk": "文件中的数字正确，按此撰写",
+    "busy": "AI 正在写，页面会自动刷新",
+    "redraftSaid": {
+      "queued": "AI 已开始写",
+      "busy": "另一封回复正在撰写或发送",
+      "too_long": "指示太长",
+      "forbidden": "没有权限",
+      "gone": "未找到邮件",
+      "failed": "操作失败，请重试"
+    },
+    "why": {
+      "ai_failed": "AI 未能写出回复。请重试或自己写。",
+      "ai_off": "AI 未连接",
+      "daily_cap": "今日邮件额度已用完",
+      "sender_cap": "该地址今天来信过多",
+      "unread_letter": "无法打开邮件（过大或已损坏）。请在邮箱中打开。",
+      "stalled": "AI 未写完。请重试。"
+    },
+    "press": {
+      "sent": "✅ 邮件已发送",
+      "unsure": "不确定邮件是否发出。请查看邮箱的“已发送”。",
+      "forbidden": "没有权限",
+      "gone": "该回复已处理",
+      "moved": "客户又来信，正在准备新回复",
+      "empty": "请先填写回复内容",
+      "too_long": "文字太长",
+      "blocked": "未发送",
+      "price_moved": "未发送：运价已变。请重写。",
+      "money_stopped": "未发送：AI 目前不得报价（权限页面）",
+      "not_configured": "未发送：邮箱未连接",
+      "calc_refused": "未发送：核算未能提交，请重试",
+      "later": "未发送：邮件服务器无响应，请稍后再试",
+      "login": "未发送：邮箱拒绝了登录名或密码",
+      "refused": "未发送：服务器拒收（地址可能有误）",
+      "busy": "另一封回复正在撰写或发送",
+      "failed": "操作失败，请重试"
+    }
   }
 }

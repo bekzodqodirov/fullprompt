@@ -375,6 +375,8 @@ export const UNMUTABLE_TYPES = [
   'AgentAccountState',
   // Stage 9 P2 (0163): the Monday report on the AI — only the people HE designated, once a week.
   'AgentWeekly',
+  // A price request that came by e-mail (0179) waits for this person's ✅: muted, a customer nobody answers.
+  'AgentMail',
 ] as const;
 
 export type UnmutableType = (typeof UNMUTABLE_TYPES)[number];

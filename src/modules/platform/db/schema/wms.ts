@@ -2211,7 +2211,7 @@ export const leadIntakes = pgTable(
       .where(sql`${t.contactClockAt} IS NOT NULL`),
     check(
       'lead_intakes_channel_check',
-      sql`${t.channel} IN ('form', 'meta', 'telegram', 'webhook', 'site')`,
+      sql`${t.channel} IN ('form', 'meta', 'telegram', 'webhook', 'site', 'email')`,
     ),
     check(
       'lead_intakes_outcome_check',

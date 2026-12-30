@@ -293,6 +293,11 @@ async function decide(
         ? { allow: true, rule: 'tg-own-thread' }
         : { allow: false, rule: 'tg-not-own-account', enforce: true };
     }
+    // A letter's file (0179): whoever answers the AI's mail.
+    case 'mail_message': {
+      const { mayReadMail } = await import('../agent-mail/config');
+      return (await mayReadMail({ id: actor.id, roles: actor.roles ?? [] })) ? { allow: true, rule: 'mail' } : { allow: false, rule: 'mail-no-permission', enforce: true };
+    }
     // entity_id is a file-GROUP uuid stored in custom_field_values.value_ref
     // (#180); the record it hangs on decides who may read it. A group with no
     // value row yet is a pre-save upload — only its uploader has any claim.

@@ -30,6 +30,7 @@ import {
   ZAMETKALAR,
   assistantFromBot,
   closeBigCustomerMessage,
+  closeMailMessage,
   closeLeadMessage,
   closeTaskMessage,
   completeTaskFromBot,
@@ -565,6 +566,21 @@ export function registerStaffBot(bot: Bot): void {
           line,
         ).catch((err: unknown) => logger.warn({ err }, 'big-customer press not settled'));
       }
+      return;
+    }
+
+    // A letter's ✅ / ❌ (0179). Off the poller: the mail server may take a minute to answer. BEFORE the approval guard (#939).
+    if (parsed.kind === 'mail') {
+      await answerPress(ctx, parsed.send ? 'Yuborilmoqda…' : 'Yopilmoqda…');
+      const pressed = ctx.callbackQuery.message;
+      void (async () => {
+        const { mailPress } = await import('../../wms/agent-mail/bot');
+        const { line, settled } = await mailPress(chatId, parsed.draftId, parsed.send);
+        if (pressed && 'text' in pressed && pressed.text) {
+          const markup = 'reply_markup' in pressed ? pressed.reply_markup : undefined;
+          await closeMailMessage(chatId, { messageId: pressed.message_id, text: pressed.text, markup }, parsed.draftId, line, settled);
+        }
+      })().catch((err: unknown) => logger.warn({ err }, 'mail press not settled'));
       return;
     }
 

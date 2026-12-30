@@ -8930,5 +8930,110 @@
     "hoursTo": "Until",
     "hoursHint": "Tashkent time. An SMS for a code opened outside these hours waits and goes when they begin.",
     "errorHours": "Hours are whole numbers from 0 to 24, the first smaller"
+  },
+  "agentMail": {
+    "title": "Email",
+    "intro": "The AI drafts answers to price requests, you check and send them. The answer goes into the same thread.",
+    "serverBehind": "The server is not updated yet (migration 0179 is missing)",
+    "address": "Mailbox: {address}",
+    "noAddress": "Not connected: MAIL_USER and MAIL_PASSWORD are empty in the server .env",
+    "checked": "Last read: {at}",
+    "notChecked": "Not read yet. Only letters that arrive after switching on are read, not old ones.",
+    "fault": {
+      "login": "The mailbox refuses the login or password. It needs an app password, not the usual one.",
+      "connect": "The mail server cannot be reached",
+      "broken": "Reading the mailbox failed, the system will try again"
+    },
+    "settings": "Settings",
+    "on": "Read the mailbox and draft answers",
+    "auto": "Send answers without approval",
+    "autoHint": "Unticked, every answer waits for your ✅. Ticked, answers with a question for you or a warning still wait.",
+    "signature": "Signature (ends every letter, its first line is the sender name)",
+    "save": "Save",
+    "saved": "✅ Saved",
+    "saveError": {
+      "not_configured": "Cannot switch on: no mailbox address and password on the server",
+      "no_ai": "Cannot switch on: no AI key on the server",
+      "no_owner": "Cannot switch on: no AI owner is chosen on the AI seller page",
+      "bad_signature": "The signature is too long",
+      "failed": "Not saved, try again"
+    },
+    "tab": {
+      "kutyapti": "Waiting",
+      "hammasi": "All",
+      "otkazilgan": "Skipped"
+    },
+    "empty": "No letters here",
+    "skippedWhy": {
+      "own": "from our own address",
+      "robot": "automatic letter",
+      "bulk": "mass mailing",
+      "no_sender": "no sender address"
+    },
+    "state": {
+      "writing": "AI is writing",
+      "pending": "Waiting for approval",
+      "sending": "Sending",
+      "sent": "Answered",
+      "unknown": "Unknown if it went",
+      "failed": "AI could not write",
+      "no_reply": "No answer needed",
+      "rejected": "Closed",
+      "superseded": "Replaced",
+      "new": "New"
+    },
+    "noSubject": "(no subject)",
+    "noText": "(no text)",
+    "us": "Us",
+    "refusedFiles": "Files not taken (unsafe or too large): {names}",
+    "lead": "Lead",
+    "calc": "Calculation",
+    "answer": "Answer",
+    "answerHint": "If you change the text, yours is sent. The signature and the client’s letter are added automatically.",
+    "gloss": "Uzbek translation",
+    "question": "The AI asks you",
+    "calcGoes": "Sending also puts the calculation to the VED",
+    "send": "✅ Send",
+    "reject": "❌ No answer needed",
+    "instruction": "Tell the AI",
+    "instructionHint": "For example: the price is $2500, delivery in 18 days. The AI writes the letter in the client’s language.",
+    "redraft": "Rewrite",
+    "filesOk": "The file’s figures are right, use them",
+    "busy": "The AI is writing, the page refreshes by itself",
+    "redraftSaid": {
+      "queued": "The AI started writing",
+      "busy": "Another answer is being written or sent",
+      "too_long": "The instruction is too long",
+      "forbidden": "Not allowed",
+      "gone": "The letter was not found",
+      "failed": "That did not work, try again"
+    },
+    "why": {
+      "ai_failed": "The AI could not write an answer. Ask again or write it yourself.",
+      "ai_off": "The AI is not connected",
+      "daily_cap": "Today’s letter limit is used up",
+      "sender_cap": "Too many letters from this address today",
+      "unread_letter": "The letter could not be opened (too large or damaged). Open it in the mailbox.",
+      "stalled": "The AI did not finish. Ask again."
+    },
+    "press": {
+      "sent": "✅ Letter sent",
+      "unsure": "It is unknown whether the letter went. Check the Sent folder of the mailbox.",
+      "forbidden": "Not allowed",
+      "gone": "This answer is already settled",
+      "moved": "The client wrote again, a new answer is being prepared",
+      "empty": "Write the answer first",
+      "too_long": "The text is too long",
+      "blocked": "Not sent",
+      "price_moved": "Not sent: the tariff changed. Ask for a rewrite.",
+      "money_stopped": "Not sent: the AI may not state prices now (Rights page)",
+      "not_configured": "Not sent: the mailbox is not connected",
+      "calc_refused": "Not sent: the calculation did not reach the VED, try again",
+      "later": "Not sent: the mail server did not answer, press again later",
+      "login": "Not sent: the mailbox refused the login or password",
+      "refused": "Not sent: the server refused the letter (the address may be wrong)",
+      "busy": "Another answer is being written or sent",
+      "failed": "That did not work, try again"
+    }
   }
 }

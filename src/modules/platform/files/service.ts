@@ -299,6 +299,8 @@ export const DELETE_RULES = {
   lot_good: 'own_screen',
   // The offer's PDF the AI sends (0164): what a customer was given is a record, never a person's to take off.
   agent_outbox: 'own_screen',
+  // What a customer sent by e-mail (0179) is a record.
+  mail_message: 'own_screen',
 } as const satisfies Record<string, 'task_author' | 'own_screen' | 'shared'>;
 
 /**

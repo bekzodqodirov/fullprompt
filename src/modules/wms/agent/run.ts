@@ -766,7 +766,7 @@ async function turnPartsAllowed(): Promise<number> {
  * `versionFor`) — taken here, before the model is called, so the draft names what the model was handed and not what
  * somebody saved while it was thinking.
  */
-async function knownNow(taught: { config: AgentConfig; facts: KbHit[]; lessons: PromptLesson[]; priceArmed: boolean }) {
+export async function knownNow(taught: { config: AgentConfig; facts: KbHit[]; lessons: PromptLesson[]; priceArmed: boolean }) {
   const voice = { persona: await readAgentPersonaName(), aviaDays: await aviaDays(), turnParts: await turnPartsAllowed() };
   const ready = await readyTextsFor();
   const { config, ...read } = taught;
