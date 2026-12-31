@@ -897,18 +897,10 @@ function ReadyHero({
   let cleared = 0;
   let pending = 0;
   for (const lot of client.cargo) {
-    const n = lot.groups.filter((g) => g.stage === 'ready').reduce((s, g) => s + g.n, 0);
-    if (n === 0) continue;
-    // The server's per-box answer (`readyCleared`, the push's own rule). The
-    // journey is asked only of a payload from a server that predates it.
-    const ok =
-      typeof lot.readyCleared === 'number'
-        ? Math.min(n, lot.readyCleared)
-        : lot.journey.some((s) => s.key === 'customs')
-          ? n
-          : 0;
-    cleared += ok;
-    pending += n - ok;
+    // The server's own split, by the push's rule: what waits on a declaration
+    // stands on the «in Uzbekistan» rung and is only counted here.
+    cleared += lot.groups.filter((g) => g.stage === 'ready').reduce((s, g) => s + g.n, 0);
+    pending += lot.readyPending ?? 0;
   }
   if (cleared === 0 && pending === 0) return null;
   const count = (n: number) => `${groupDigits(n)} ${boxWord(n, locale)}`;

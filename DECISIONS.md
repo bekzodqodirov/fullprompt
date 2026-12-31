@@ -12608,3 +12608,11 @@ per question, and somebody already reads every answer here.
 2184. **The VED's price is not put into a letter by the machine.** The person who answers mail is told the calculation is ready and types the figure as an
 instruction, which is then a source for that one letter (`memoryFor`'s owner answer).
 
+
+## 2027-01-01 — four small faults from the UI/UX review
+
+2185. **A box on our Uzbek shelf whose truck is not cleared stands on `in_uz`, not `ready`** (`CabinetLot.readyPending`; the split is made once, in `cargoOverview`,
+so the Mini App, the bot's list and the header chips follow). The arrival push draws the same step (judge STATE-1's «one rule on both surfaces» kept, the
+other way round). The app said «Tayyor 257» above «rasmiylashtiruvdan so'ng olib ketasiz». The staff's screens still say `ready_for_pickup`.
+2186. **No route is chosen in advance** for a quick truck or a new plan: the first two warehouses of the list are a route nobody drives (AND → GZ). A person's
+only warehouse still is. A spec that opens the plan editor picks both ends; `createQuickBatch(page)` picks one itself.

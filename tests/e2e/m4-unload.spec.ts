@@ -18,6 +18,7 @@ test('unload lifecycle: scan in at destination, finish, close', async ({ page })
   // Plan 1 box → approve → batch
   await page.goto('/plans/new');
   await page.getByTestId('plan-origin').selectOption({ label: 'YW' });
+  await page.getByTestId('plan-dest').selectOption({ label: 'GZ' });
   const firstRow = page.locator('#plan-stock-table tbody tr').first();
   await expect(firstRow).toBeVisible({ timeout: 10_000 });
   await firstRow.locator('input').fill('1');

@@ -1341,6 +1341,7 @@
     "newTitle": "New plan",
     "resubmitTitle": "Plan revision",
     "origin": "From",
+    "pickOrigin": "First choose where the cargo leaves from.",
     "dest": "To",
     "truck": "Truck",
     "code": "Code",

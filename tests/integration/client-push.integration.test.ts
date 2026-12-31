@@ -777,7 +777,7 @@ describe('C2 «yetib keldi» — the whole road', () => {
     const text = htmlToPlain(bodyOf(arrival));
     expect(text).toContain('PA Bojxona');
     expect(text).not.toContain('PAUZC');
-    expect(text).toContain(`🟩🟩🟩🟩⬜ ${t.msReady}`);
+    expect(text).toContain(`🟩🟩🟩⬜⬜ ${t.msUz}`);
     // Came from China and nobody pressed «rastamojka tugadi»: the honest caveat.
     expect(text).toContain(t.readyNote);
     expect(text).toContain(t.photoTakenOnReceipt);
@@ -792,6 +792,11 @@ describe('C2 «yetib keldi» — the whole road', () => {
     // The Mini App says what the push said (MA-1): nothing cleared here.
     const [lot] = (await cargoOverview(client.id)).filter((l) => l.lotId === r.lotId);
     expect(lot!.readyCleared).toBe(0);
+    // …and stands on the «in Uzbekistan» rung, with no «ready» anywhere: not in the groups, not in the history.
+    expect(lot!.readyPending).toBeGreaterThan(0);
+    expect(lot!.groups.map((g) => g.stage)).not.toContain('ready');
+    expect(lot!.groups.find((g) => g.stage === 'in_uz')!.n).toBeGreaterThanOrEqual(lot!.readyPending);
+    expect(lot!.journey.map((s) => s.key)).not.toContain('ready');
     const keyboard = markupOf(arrival);
     expect(keyboard.inline_keyboard[0]![0]!.web_app!.url).toBe(`${APP}/cabinet?lot=${r.lotId}`);
     const [after] = await noticesOf(client.id, NOTICE_ARRIVED);
@@ -964,6 +969,8 @@ describe('the app says what the push said, after the truck is unloaded (MA-1)', 
     const [lot] = (await cargoOverview(client.id)).filter((l) => l.lotId === r.lotId);
     expect(lot!.groups.map((g) => g.stage)).toEqual(['ready']);
     expect(lot!.readyCleared).toBe(2);
+    expect(lot!.readyPending).toBe(0);
+    expect(lot!.journey.map((s) => s.key)).toContain('ready');
     expect(lot!.journey.map((s) => s.key)).toContain('customs');
 
     const [notice] = await noticesOf(client.id, NOTICE_ARRIVED);

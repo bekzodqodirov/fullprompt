@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2027-01-01 — To'rtta kichik xato tuzatildi (UI/UX ko'rigidan)
+
+Migratsiya yo'q.
+
+- **Plan sahifasi**: «O'zgartirishni so'radi» endi oq tugma, qizil faqat «Agent tasdiqladi». Telefonda tovar nomi, soni va kg / m³ ustma-ust tushmaydi.
+- **Yangi mashina va yangi plan**: yo'nalish o'zi tanlanmaydi, «Qayerdan» va «Qayerga»ni odam tanlaydi. Skladi bitta bo'lgan hodimda «Qayerdan» tayyor turadi.
+- **Sotuvchining «Mening mijozlarim»i**: oxirgi qabul sanasi «01/01/2027» ko'rinishida, Toshkent vaqti bilan. Summalar «$40 240», kartadan chiqmaydi.
+- **Mijoz kabineti, bot va «Yukingiz yetib keldi» xabari**: rastamojka tugamaguncha «Olib ketishga tayyor» deyilmaydi, «O'zbekistonga kirdi, rasmiylashtirilmoqda» deb
+  turadi. **Muhim**: «Tayyor» faqat mashina kartasida «Rastamojka tugadi» bosilgandan keyin chiqadi.
+
 ## 2026-12-30 — AI sotuvchi emaildagi zaproslarga ham javob beradi
 
 So'rovingiz: «ai agentni emailga ulashimiz kerak boladi zaproslarga usha yerda javob bersin».
