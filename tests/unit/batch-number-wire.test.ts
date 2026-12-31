@@ -345,6 +345,15 @@ describe('the quick batch asks first', () => {
     expect(form).toContain('name="destId"');
     expect(read('src/app/(protected)/batches/page.tsx')).toContain('<QuickBatchForm');
   });
+
+  it('no route is chosen in advance, there or in the plan editor (#2186)', () => {
+    const form = read('src/app/(protected)/batches/quick-batch-form.tsx');
+    expect(form).toContain("const [destId, setDestId] = useState('');");
+    expect(form).toContain("useState(origins.length === 1 ? origins[0]!.id : '')");
+    const editor = read('src/app/(protected)/plans/new/plan-editor.tsx');
+    expect(editor).toContain("useState(resubmit?.destWarehouseId ?? '')");
+    expect(editor).toContain("(warehouses.length === 1 ? warehouses[0]!.id : '')");
+  });
 });
 
 describe('every answer has its words in all four bundles', () => {

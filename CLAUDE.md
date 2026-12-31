@@ -4427,7 +4427,7 @@ Ships OFF; page `/admin/sms`. A new door that mints a code calls `sendNewClientS
 `docs/AI-POCHTA.md`).** `platform/mail/transport.ts` = IMAP + SMTP, `wms/agent-mail/**` = the letters, page `/suhbatlar/pochta`. The run is the chat's
 own (`agent/run.ts`) over a context built by hand; `pressSend` is the one way a letter leaves. Ships OFF.
 
-**Round — prixod savollari, part 1 of whose turn a prixod is (2027-01-01; DECISIONS #2185-#2190; migration 0180 `prixod_questions`,
+**Round — prixod savollari, part 1 of whose turn a prixod is (2027-01-01; DECISIONS #2187-#2193; migration 0180 `prixod_questions`,
 `when` …159 — ledger must reach 181; `docs/PRIXOD-TARTIBI.md`).** A reader of «is it tax refund / who clears customs» that must tell «no» from
 «not asked» asks `questionRows`; the turn has one home, `question-rules.ts`. A new shipped role joins every per-role test table.
 

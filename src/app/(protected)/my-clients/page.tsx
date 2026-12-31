@@ -1,10 +1,11 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { getTranslations } from 'next-intl/server';
+import { getFormatter, getTranslations } from 'next-intl/server';
 import { getActor } from '@/modules/platform/rbac/authorize';
 import { mayOpenMyClients, seesAllClients } from '@/modules/platform/clients/card-door';
 import { managedClients } from '@/modules/wms/finance/client-cargo';
 import { EmptyState, PageHeader, Stat } from '@/components/ui/page';
+import { groupDigits, usd } from '@/modules/platform/telegram/format';
 import { tashkentDay } from '@/modules/platform/time/tashkent';
 
 /**
@@ -27,6 +28,7 @@ export default async function MyClientsPage({
   if (!mayOpenMyClients(actor)) redirect('/');
   const t = await getTranslations('cargo');
   const tf = await getTranslations('finance');
+  const format = await getFormatter();
   const params = await searchParams;
 
   const seesAll = seesAllClients(actor);
@@ -57,7 +59,7 @@ export default async function MyClientsPage({
       <PageHeader icon="users" title={all ? t('allClients') : t('myClients')} />
       <p className="text-sm text-ink-500">{t('myClientsHint')}</p>
 
-      <div className="grid grid-cols-3 gap-2.5">
+      <div className="grid grid-cols-[1fr_1fr_1.5fr] gap-2.5 sm:grid-cols-3">
         <Stat label={t('withCargo')} value={withCargo.length} tone="brand" />
         <Stat
           label={t('withDebt')}
@@ -66,7 +68,11 @@ export default async function MyClientsPage({
         />
         <Stat
           label={tf('totalDebt')}
-          value={`$${Math.round(withDebt.reduce((a, r) => a + r.balanceUsd, 0))}`}
+          value={
+            <span className="block whitespace-nowrap text-lg leading-8 sm:text-2xl">
+              ${groupDigits(Math.round(withDebt.reduce((a, r) => a + r.balanceUsd, 0)))}
+            </span>
+          }
           tone={withDebt.length ? 'bad' : 'good'}
         />
       </div>
@@ -106,7 +112,7 @@ export default async function MyClientsPage({
                     row.balanceUsd > 0.009 ? 'text-bad' : row.balanceUsd < -0.009 ? 'text-good' : 'text-ink-400'
                   }`}
                 >
-                  ${row.balanceUsd.toFixed(2)}
+                  {usd(row.balanceUsd)}
                 </span>
               </div>
               <div className="mt-0.5 flex flex-wrap items-baseline gap-2 text-xs text-ink-500">
@@ -119,7 +125,7 @@ export default async function MyClientsPage({
                 )}
                 {row.lastReceiptAt && (
                   <span>
-                    {t('lastReceipt')} {row.lastReceiptAt}
+                    {t('lastReceipt')} {format.dateTime(new Date(row.lastReceiptAt), { day: '2-digit', month: '2-digit', year: 'numeric' })}
                   </span>
                 )}
                 {row.nextActionAt && (

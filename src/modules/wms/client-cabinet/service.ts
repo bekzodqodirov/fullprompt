@@ -300,6 +300,11 @@ export interface CabinetLot {
    */
   readyCleared: number;
   /**
+   * Of this lot's boxes on our Uzbek shelf, how many still wait on their truck's declaration. They stand on the
+   * `in_uz` rung («rasmiylashtirilmoqda»), never on «ready»: a customer told «tayyor» drives for them.
+   */
+  readyPending: number;
+  /**
    * One carton's length, width and height in cm — null when the lot was
    * received by its totals or holds cartons of several sizes. The 3D view
    * draws and prints a carton only from this: a size worked out of the volume
@@ -663,6 +668,7 @@ export async function cargoOverview(clientId: string): Promise<CabinetLot[]> {
         perBoxM3: Number(r.perBoxM3 ?? 0),
         photoCount: 0,
         readyCleared: 0,
+        readyPending: 0,
         boxCm: boxCmOf(r),
       };
       byLot.set(r.lotId, lot);
@@ -731,12 +737,27 @@ export async function cargoOverview(clientId: string): Promise<CabinetLot[]> {
     lotTruck,
   );
   for (const lot of lots) {
+    const counts = stageCounts.get(lot.lotId);
+    const shelf = counts?.get('ready');
+    if (counts && shelf) {
+      lot.readyCleared = Math.min(lot.readyCleared, shelf.n);
+      lot.readyPending = shelf.n - lot.readyCleared;
+      if (lot.readyPending > 0) {
+        const inUz = counts.get('in_uz');
+        counts.set('in_uz', { n: (inUz?.n ?? 0) + lot.readyPending, transit: null, arriveBy: inUz?.arriveBy ?? '9999' });
+        if (lot.readyCleared > 0) counts.set('ready', { ...shelf, n: lot.readyCleared });
+        else counts.delete('ready');
+      }
+    }
     // Biggest group first: the ladder is drawn for the bulk of the cargo and
     // the rest is named under it, so the order IS the screen.
     lot.groups = [...(stageCounts.get(lot.lotId) ?? new Map())]
       .map(([stage, v]) => ({ stage, n: v.n, transit: v.transit }))
       .sort((a, b) => b.n - a.n || stageIndex(a.stage) - stageIndex(b.stage));
-    lot.journey = journeys.get(lot.lotId) ?? [];
+    // «Olib ketishga tayyor» with its date is history only once some of it may be taken.
+    lot.journey = (journeys.get(lot.lotId) ?? []).filter(
+      (step) => step.key !== 'ready' || lot.readyPending === 0 || lot.readyCleared > 0,
+    );
   }
   if (lots.length) {
     const withPhotos = await db

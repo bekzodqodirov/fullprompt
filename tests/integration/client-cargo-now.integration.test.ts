@@ -331,14 +331,19 @@ describe('where the cargo is now, section by section', () => {
 
   it('buckets like the Mini App: the same five steps, except the carton the office knows is lost', async () => {
     const view = await loadYuklarView(OWNER, clientA, { days: 90, today: today() });
-    const cabinet = milestoneCounts((await cargoOverview(clientA)).flatMap((lot) => lot.groups));
+    const lots = await cargoOverview(clientA);
+    const cabinet = milestoneCounts(lots.flatMap((lot) => lot.groups));
+    // Off the truck but its declaration not cleared: on the shelf for the office, still «in Uzbekistan» for the customer
+    // (#2185).
+    const pending = lots.reduce((n, lot) => n + lot.readyPending, 0);
+    expect(pending).toBeGreaterThan(0);
     const missing = view.now.missing.reduce((acc, m) => acc + m.n, 0);
     expect(cabinet.china).toBe(view.now.sections.china.total.boxes);
     expect(cabinet.transit).toBe(view.now.sections.transit.total.boxes);
-    expect(cabinet.ready).toBe(view.now.sections.ready.total.boxes);
+    expect(cabinet.ready + pending).toBe(view.now.sections.ready.total.boxes);
     // The customer's screen still shows the declared-missing carton as «in
     // Uzbekistan» (its truck is unloaded); the office's does not.
-    expect(cabinet.uz).toBe(view.now.sections.uz.total.boxes + missing);
+    expect(cabinet.uz).toBe(view.now.sections.uz.total.boxes + missing + pending);
   });
 
   it('keeps the phone sibling a chip — its cartons are counted there and never in this Σ', async () => {

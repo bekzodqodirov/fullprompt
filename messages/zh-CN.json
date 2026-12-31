@@ -1349,6 +1349,7 @@
     "newTitle": "新计划",
     "resubmitTitle": "修改计划",
     "origin": "起点",
+    "pickOrigin": "请先选择起点仓库。",
     "dest": "终点",
     "truck": "货车",
     "code": "编码",
