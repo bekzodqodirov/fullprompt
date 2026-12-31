@@ -6555,7 +6555,8 @@
     "clientYesBasicNote": "name and box count only (weight and volume were not asked)",
     "clientStaleMeasures": "The weight or the volume changed after the client confirmed ({day}) — ask again",
     "clientYesOldMeasures": "The client had confirmed ({day}) — the weight or the volume changed afterwards",
-    "askHintFull": "The client receives every lot of this receipt (with its contents, weight and volume) and the «✅ Correct / ❌ Something is wrong» buttons. They confirm the name, the box count, the weight and the volume."
+    "askHintFull": "The client receives every lot of this receipt (with its contents, weight and volume) and the «✅ Correct / ❌ Something is wrong» buttons. They confirm the name, the box count, the weight and the volume.",
+    "tarkibNoCode": "The composition is written, but a TNVED code is missing"
   },
   "threads": {
     "dockTab": "Internal",
@@ -8832,7 +8833,8 @@
       "PORT": "Explosives permit",
       "QUROL": "Weapons and ammunition permit",
       "ROHS": "RoHS technical regulation",
-      "WASTE": "If waste or hazardous: ecology"
+      "WASTE": "If waste or hazardous: ecology",
+      "X_BRAND": "Known brand: trademark authorisation (商标授权)"
     },
     "how": {
       "X_BAN": "No document clears these goods. Tell the client in advance.",
@@ -8872,7 +8874,8 @@
       "PORT": "Issued by the industrial safety committee.",
       "QUROL": "Do not load without the permit.",
       "ROHS": "Not in force yet, expected from about February 2027.",
-      "WASTE": "Not needed for ordinary new goods."
+      "WASTE": "Not needed for ordinary new goods.",
+      "X_BRAND": "Ask the factory for the brand owner’s letter. Without it Chinese customs seizes the cargo."
     },
     "errors": {
       "pass_required": "Only an admin or a logist may pass prohibited goods.",
@@ -8880,7 +8883,23 @@
       "gone": "No longer on the list, refresh the page.",
       "reason_required": "Write the reason.",
       "forbidden": "You have no access to this.",
-      "server_behind": "The server is updating, try again shortly."
+      "server_behind": "The server is updating, try again shortly.",
+      "holder_required": "Choose who is getting it."
+    },
+    "prixodCodeless": "The composition or a TNVED code is missing. The papers appear here once the code is written.",
+    "prixodOpen": "{n} papers are not ready. Until they are, the prixod is not ready.",
+    "clientSaid": "The client said there are such goods.",
+    "onPrixods": "Answered on the prixods themselves",
+    "getting": "Being obtained",
+    "holderLabel": "Who is getting it",
+    "dueLabel": "When it will be ready",
+    "waiting": "Being obtained by: {who}",
+    "waitingDue": "Being obtained by: {who}, by {day}",
+    "holder": {
+      "us": "us",
+      "client": "the client",
+      "factory": "the factory",
+      "agent": "the agent"
     }
   },
   "clientSms": {
@@ -9055,13 +9074,13 @@
     "empty": "No receipts here",
     "emptyMine": "Nothing is waiting for you",
     "unclaimed": "Unclaimed",
-    "missing": "Missing",
     "tabs": {
       "mine": "Mine",
       "ask": "Waiting for answers",
       "ved": "With VED",
       "late": "Late",
-      "done": "Done"
+      "done": "Ready",
+      "logist": "With the logist"
     },
     "short": {
       "goods": "goods list",
@@ -9069,16 +9088,17 @@
       "tax": "tax refund answer",
       "special": "battery/liquid/brand answer",
       "tarkib": "composition",
-      "code": "TNVED code"
+      "code": "TNVED code",
+      "fix": "sent back by VED",
+      "papers": "{n} papers",
+      "invoice": "client’s invoice",
+      "refund": "tax refund papers"
     },
-    "turn": "Turn",
-    "turnDone": "Answered; composition and TNVED code are written",
-    "whoSeller": "{name} (seller) asks the client",
-    "whoClerk": "the info clerk asks the client",
-    "whoVed": "{name} (VED) writes the composition and code",
-    "whoVedInstead": "{name} (VED) writes the composition and code, {away} is away",
-    "whoVedNobody": "VED, but nobody is tied to this client",
-    "inTime": "in time",
+    "whoSeller": "{name} (seller)",
+    "whoClerk": "info clerk",
+    "whoVed": "{name} (VED)",
+    "whoVedInstead": "{name} (VED, {away} is away)",
+    "whoVedNobody": "no VED tied",
     "late": "{n} days late",
     "unasked": "not asked",
     "goods": "What is inside?",
@@ -9135,6 +9155,9 @@
       "all": "All",
       "search": "Client code or name",
       "prixods": "{n} receipts in 90 days"
-    }
+    },
+    "ready": "Ready",
+    "notReady": "Not ready",
+    "whoLogist": "Logist"
   }
 }

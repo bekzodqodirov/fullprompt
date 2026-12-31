@@ -6,11 +6,12 @@ import { EmptyState, PageHeader } from '@/components/ui/page';
 import { trimMeasure } from '@/modules/wms/receipts/card-totals';
 import { isMine, mayOpenQuestions, questionRows, visibleRows, type QuestionRow } from '@/modules/wms/receipts/questions';
 import { questionsReady } from '@/modules/wms/receipts/questions-ready';
-import { missing, turnFace } from './words';
+import { turnFaces } from './words';
 
 const SHOWN = 200;
-const TABS = ['meniki', 'savol', 'ved', 'kechikkan', 'tugagan'] as const;
+const TABS = ['meniki', 'savol', 'ved', 'logist', 'kechikkan', 'tugagan'] as const;
 type Tab = (typeof TABS)[number];
+const TONE = { good: 'text-good', warn: 'text-warn', bad: 'text-bad' };
 
 /**
  * «Prixod savollari» (0180, docs/PRIXOD-TARTIBI.md): every prixod still in
@@ -43,8 +44,9 @@ export default async function QuestionsPage({ searchParams }: { searchParams: Pr
   const clerk = actor.roles.includes('info_clerk');
   const inTab: Record<Tab, (row: QuestionRow) => boolean> = {
     meniki: (row) => isMine(row, actor, clerk),
-    savol: (row) => row.turn === 'ask',
-    ved: (row) => row.turn === 'ved',
+    savol: (row) => row.owed.some((one) => one.owner === 'ask'),
+    ved: (row) => row.owed.some((one) => one.owner === 'ved'),
+    logist: (row) => row.owed.some((one) => one.owner === 'logist'),
     kechikkan: (row) => row.late > 0,
     tugagan: (row) => row.turn === 'done',
   };
@@ -52,6 +54,7 @@ export default async function QuestionsPage({ searchParams }: { searchParams: Pr
     meniki: t('tabs.mine'),
     savol: t('tabs.ask'),
     ved: t('tabs.ved'),
+    logist: t('tabs.logist'),
     kechikkan: t('tabs.late'),
     tugagan: t('tabs.done'),
   };
@@ -87,9 +90,7 @@ export default async function QuestionsPage({ searchParams }: { searchParams: Pr
         <EmptyState icon="clipboard" title={t(tab === 'meniki' ? 'emptyMine' : 'empty')} />
       ) : (
         <div className="space-y-2">
-          {rows.map((row) => {
-            const face = turnFace(row, t);
-            return (
+          {rows.map((row) => (
               <Link
                 key={row.receiptId}
                 href={`/receipts/${row.receiptId}#savollar`}
@@ -103,18 +104,14 @@ export default async function QuestionsPage({ searchParams }: { searchParams: Pr
                 <p className="text-xs text-ink-500">
                   {row.number} · {row.warehouse} · {row.boxes} 📦 · {trimMeasure(row.kg.toFixed(2))} kg · {trimMeasure(row.m3.toFixed(3))} m³
                 </p>
-                {missing(row, t).length > 0 && (
-                  <p className="font-semibold [overflow-wrap:anywhere]">
-                    {t('missing')}: {missing(row, t).join(' · ')}
-                  </p>
-                )}
                 {row.returned && <p className="text-bad [overflow-wrap:anywhere]">↩️ {row.returned.reason}</p>}
-                <p className={`font-semibold [overflow-wrap:anywhere] ${face.tone === 'bad' ? 'text-bad' : face.tone === 'good' ? 'text-good' : 'text-warn'}`}>
-                  {face.text}
-                </p>
+                {turnFaces(row, t).map((face) => (
+                  <p key={face.text} className={`font-semibold [overflow-wrap:anywhere] ${TONE[face.tone]}`}>
+                    {face.text}
+                  </p>
+                ))}
               </Link>
-            );
-          })}
+          ))}
         </div>
       )}
     </div>

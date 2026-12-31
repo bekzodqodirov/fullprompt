@@ -44,7 +44,8 @@ export async function departQuestions(batchId: string): Promise<DepartQuestions 
     }),
   ]);
   const openPapers = papers?.items.filter((item) => item.open) ?? [];
-  if (onTruck.length === 0 && refund.count === 0 && openPapers.length === 0) return null;
+  const codeless = papers?.codeless ?? [];
+  if (onTruck.length === 0 && refund.count === 0 && openPapers.length === 0 && codeless.length === 0) return null;
   const invoices = onTruck.map((invoice) => ({
     id: invoice.receiptId,
     code: invoice.code,
@@ -56,8 +57,8 @@ export async function departQuestions(batchId: string): Promise<DepartQuestions 
   }));
   const taxRefund = refund.count > 0 ? { count: refund.count, codes: [...refund.codes].sort() } : null;
   const docs =
-    papers && openPapers.length > 0
-      ? { key: papers.key, items: openPapers.map(({ kind, level, codes }) => ({ kind, level, codes: codes.map((c) => c.code) })), ban: openPapers.some((item) => isBanKind(item.kind)) }
+    papers && (openPapers.length > 0 || codeless.length > 0)
+      ? { key: papers.key, items: openPapers.map(({ kind, level, codes }) => ({ kind, level, codes: codes.map((c) => c.code) })), ban: openPapers.some((item) => isBanKind(item.kind)), ...(codeless.length > 0 ? { codeless } : {}) }
       : null;
   const key = createHash('md5').update(JSON.stringify([invoices, taxRefund, docs?.key ?? null])).digest('hex');
   return { key, invoices, taxRefund, docs };

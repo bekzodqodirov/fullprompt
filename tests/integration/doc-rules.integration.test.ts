@@ -102,7 +102,9 @@ describe('a truck', () => {
     expect(await setTruckDoc(abroad, 'X_BAN', 'not_needed', ' a ', ctx(), true)).toBe('reason_required');
     expect(await setTruckDoc(abroad, 'X_BAN', 'not_needed', 'boshqa modda', ctx(), false)).toBe('ok');
     expect(await setTruckDoc(abroad, 'VET', 'ready', '', ctx(), true)).toBe('gone');
-    expect(await departQuestions(abroad)).toBeNull();
+    // The good with no code is still named (0181): nobody could say what it needs.
+    const left = (await departQuestions(abroad))!.docs!;
+    expect([left.items, left.codeless?.length, left.ban]).toEqual([[], 1, false]);
     const trail = await db.select({ after: auditLog.after }).from(auditLog).where(eq(auditLog.entityId, abroad));
     expect(trail.map((r) => (r.after as { docCheck?: unknown }).docCheck)).toEqual(
       expect.arrayContaining([{ kind: 'IKR', state: 'ready' }, { kind: 'X_BAN', state: 'not_needed', note: 'boshqa modda' }]),

@@ -31,7 +31,7 @@ export function QuestionsPanel({
   receiptId,
   answers,
   unasked,
-  turn,
+  turns,
   returned,
   mayAnswer,
   mayReturn,
@@ -42,7 +42,8 @@ export function QuestionsPanel({
   receiptId: string;
   answers: Answers;
   unasked: Question[];
-  turn: TurnFace;
+  /** One line per person who owes something; one green line when nobody does. */
+  turns: TurnFace[];
   returned: string | null;
   mayAnswer: boolean;
   /** The VED may send it back — drawn only while the turn is past the questions. */
@@ -125,8 +126,12 @@ export function QuestionsPanel({
       data-testid="receipt-questions"
       data-unasked={unasked.length}
     >
-      <div className={`rounded-lg px-3 py-2 font-semibold [overflow-wrap:anywhere] ${TONE[turn.tone]}`} data-testid="receipt-turn">
-        {turn.text}
+      <div className="space-y-1.5" data-testid="receipt-turn">
+        {turns.map((turn) => (
+          <p key={turn.text} className={`rounded-lg px-3 py-2 font-semibold [overflow-wrap:anywhere] ${TONE[turn.tone]}`}>
+            {turn.text}
+          </p>
+        ))}
       </div>
       {returned && (
         <div className="space-y-2" data-testid="receipt-returned">

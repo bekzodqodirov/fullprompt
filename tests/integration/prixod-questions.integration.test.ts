@@ -4,10 +4,14 @@ import { eq, inArray, like, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { db } from '@/modules/platform/db/client';
 import {
-  auditLog, boxes, clients, clientVeds, lotCompositionLines, lotCompositions, notifications, receiptLots, receiptQuestions,
+  auditLog, batches, boxes, clients, clientVeds, lotCompositionLines, lotCompositions, notifications, receiptDocChecks, receiptLots, receiptQuestions,
   receipts, roles, staffAway, userRoles, users, warehouses,
 } from '@/modules/platform/db/schema';
 import { ROLE_MATRIX } from '@/modules/platform/rbac/catalog';
+import { truckDocs } from '@/modules/wms/docrules/truck';
+import { setReceiptDoc } from '@/modules/wms/docrules/receipt';
+import { dirOf, type DocKind } from '@/modules/wms/docrules/rule';
+import type { SpecialKind } from '@/modules/wms/receipts/question-rules';
 import { isClientInvoice, setClientInvoice } from '@/modules/wms/receipts/client-invoice';
 import { setAway, setClientVed, shareClients, tieOnReceipt, vedTeam } from '@/modules/wms/receipts/client-ved';
 import { answerQuestions, isMine, maySendBack, questionRows, sendBack, visibleRows } from '@/modules/wms/receipts/questions';
@@ -20,7 +24,7 @@ import { setTaxRefund, taxRefundReceiptsAmong } from '@/modules/wms/receipts/tax
  */
 const SFX = randomUUID().replace(/-/g, '').slice(0, 6).toUpperCase();
 const DAY = 86_400_000;
-let [cn, uz] = ['', ''];
+let [cn, uz, truckId] = ['', '', ''];
 const user: Record<string, string> = {};
 const client: Record<string, string> = {};
 const receipt: Record<string, string> = {};
@@ -79,6 +83,7 @@ beforeAll(async () => {
   for (const [key, manager] of [['own', 'seller'], ['boss', 'boss'], ['spare', 'seller']] as const) {
     client[key] = (await db.insert(clients).values({ clientCode: `PQ${key.toUpperCase().slice(0, 1)}${SFX}`, name: `Pq ${key} ${SFX}`, salesManagerId: user[manager]! }).returning({ id: clients.id }))[0]!.id;
   }
+  truckId = (await db.insert(batches).values({ code: `PQ-${SFX}`, originWarehouseId: cn, destWarehouseId: uz, status: 'loading', createdBy: user.ved! } as never).returning({ id: batches.id }))[0]!.id;
   await mint('own', client.own!, cn);
   await mint('boss', client.boss!, cn);
   await mint('none', null, cn);
@@ -89,6 +94,7 @@ beforeEach(async () => {
   const ids = Object.values(receipt);
   await db.delete(receiptQuestions).where(inArray(receiptQuestions.receiptId, ids));
   await db.delete(lotCompositions).where(inArray(lotCompositions.lotId, Object.values(lot)));
+  await db.delete(receiptDocChecks).where(inArray(receiptDocChecks.receiptId, ids));
   await db.delete(clientVeds);
   await db.delete(staffAway).where(inArray(staffAway.userId, Object.values(user)));
   await setTaxRefund(receipt.own!, false, ved());
@@ -104,6 +110,7 @@ afterAll(async () => {
   await db.delete(boxes).where(inArray(boxes.lotId, lots));
   await db.delete(receiptLots).where(inArray(receiptLots.id, lots));
   await db.delete(receipts).where(inArray(receipts.id, Object.values(receipt)));
+  await db.delete(batches).where(eq(batches.id, truckId));
   await db.delete(clients).where(inArray(clients.id, Object.values(client)));
   await db.update(warehouses).set({ active: false }).where(inArray(warehouses.id, [cn, uz]));
   await db.update(users).set({ active: false }).where(inArray(users.id, Object.values(user)));
@@ -185,6 +192,90 @@ describe('the VED sends it back', () => {
     const said = (await db.select().from(auditLog).where(eq(auditLog.entityId, receipt.own!)).orderBy(auditLog.createdAt)).slice(-2);
     expect(said[0]!.after).toEqual({ askGoods: 'Yuk', askCustoms: 'pod klyuch', askTax: '✖', askSpecial: '🔋' });
     expect(said[1]!.after).toEqual({ askReturned: 'soni yo‘q' });
+  });
+});
+
+describe('the papers both borders ask (0181)', () => {
+  const answered = (special: SpecialKind[] = []) =>
+    answerQuestions(receipt.own!, { goods: 'Yuk', customs: 'ours', tax: 'no', special }, seller());
+  const paper = async (kind: DocKind) => (await row('own'))!.papers.find((item) => item.kind === kind);
+  const say = async (kind: DocKind, answer: Parameters<typeof setReceiptDoc>[2], pass = false) =>
+    setReceiptDoc(receipt.own!, kind, answer, await paper(kind), { actorId: user.ved! }, pass);
+
+  it('are known the moment a code stands, hold the prixod, and let it go when each is answered', async () => {
+    await answered();
+    await tarkib('own', '0601101000');
+    const got = (await row('own'))!;
+    expect(got.owed).toEqual([{ owner: 'ved', step: 'papers' }]);
+    const kinds = got.papers.filter((item) => item.open).map((item) => item.kind);
+    expect(kinds).toContain('IKR');
+    expect(kinds).toContain('X_QUAR');
+    for (const kind of kinds) expect(await say(kind, { state: 'ready' })).toBe('ok');
+    expect(await row('own')).toMatchObject({ turn: 'done', owed: [] });
+    // Another good under another code asks again.
+    await tarkib('own', '0602101000');
+    expect((await paper('IKR'))!).toMatchObject({ open: true, check: { stale: true } });
+  });
+
+  it('«olinyapti» names who and when, still holds it, and is late only past its own date', async () => {
+    await answered();
+    await tarkib('own', '0601101000');
+    const day = (n: number) => new Date(Date.now() + n * DAY).toISOString().slice(0, 10);
+    expect(await say('IKR', { state: 'waiting' })).toBe('holder_required');
+    for (const item of (await row('own'))!.papers.filter((i) => i.open)) await say(item.kind, { state: 'waiting', holder: 'factory', due: day(5) });
+    expect(await row('own')).toMatchObject({ turn: 'ved', late: 0 });
+    expect((await row('own', new Date(Date.now() + 4 * DAY)))!.late).toBe(0);
+    expect((await row('own', new Date(Date.now() + 8 * DAY)))!.late).toBeGreaterThanOrEqual(2);
+  });
+
+  it('what the client SAID asks before any code does, and a brand has a paper no code names', async () => {
+    await answered(['battery', 'brand']);
+    const got = (await row('own'))!;
+    expect(got.papers.map((item) => [item.kind, item.said, item.open])).toEqual([['X_BATT', true, true], ['X_BRAND', true, true]]);
+    // The tarkib is still the first thing owed.
+    expect(got.owed.map((one) => one.step)).toEqual(['tarkib', 'papers']);
+    expect(await say('X_BRAND', { state: 'not_needed' })).toBe('reason_required');
+    expect(await say('X_BRAND', { state: 'not_needed', note: 'brend yozuvi yo‘q' })).toBe('ok');
+    expect((await paper('X_BRAND'))!.open).toBe(false);
+  });
+
+  it('the truck asks nothing the prixod aboard has answered, and asks again when a second prixod has not', async () => {
+    const mine = async () => (await truckDocs(truckId))!.items.find((item) => item.kind === 'IKR')!;
+    await answered();
+    await tarkib('own', '0601101000');
+    await db.update(boxes).set({ status: 'loading', currentBatchId: truckId }).where(eq(boxes.lotId, lot.own!));
+    try {
+      expect((await mine()).open).toBe(true);
+      await say('IKR', { state: 'waiting', holder: 'client' });
+      expect((await mine()).open).toBe(true);
+      await say('IKR', { state: 'ready' });
+      expect(await mine()).toMatchObject({ open: false, check: { state: 'ready', onPrixods: true } });
+      await tarkib('boss', '0601101000');
+      await db.update(boxes).set({ status: 'loading', currentBatchId: truckId }).where(eq(boxes.lotId, lot.boss!));
+      expect((await mine()).open).toBe(true);
+    } finally {
+      await db.update(boxes).set({ status: 'in_stock', currentBatchId: null }).where(inArray(boxes.lotId, [lot.own!, lot.boss!]));
+    }
+  });
+
+  it('cargo its client clears is asked nothing about entering Uzbekistan, but waits for his invoice', async () => {
+    await answered();
+    await tarkib('own', '0601101000');
+    await answerQuestions(receipt.own!, { customs: 'client' }, seller());
+    const got = (await row('own'))!;
+    expect(got.papers.every((item) => dirOf(item.kind) === 'cn_export')).toBe(true);
+    expect(got.owed).toContainEqual({ owner: 'ask', step: 'invoice' });
+  });
+
+  it('a tax refund waits for its papers, on the logist', async () => {
+    await answered();
+    await tarkib('own', '6404110000');
+    for (const item of (await row('own'))!.papers.filter((i) => i.open)) await say(item.kind, { state: 'ready' });
+    await answerQuestions(receipt.own!, { tax: 'yes' }, seller());
+    const got = (await row('own'))!;
+    expect(got).toMatchObject({ turn: 'logist', refund: 'none', owed: [{ owner: 'logist', step: 'refund' }] });
+    expect(isMine(got, actor('ved2', ['plans.manage']), false)).toBe(true);
+    expect(isMine(got, actor('ved', ['ved.docs', 'plans.manage']), false)).toBe(false);
   });
 });
 

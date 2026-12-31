@@ -88,6 +88,12 @@ export function DepartQuestionsPanel({
               </li>
             ))}
           </ul>
+          {docs.codeless && docs.codeless.length > 0 && (
+            <p className="font-semibold text-warn [overflow-wrap:anywhere]" data-testid="depart-docs-codeless">
+              ⚠️ {td('codeless', { n: docs.codeless.length })}: {docs.codeless.slice(0, 10).join(', ')}
+              {docs.codeless.length > 10 ? ` +${docs.codeless.length - 10}` : ''}
+            </p>
+          )}
           <p>
             <Link className="underline" href={`/batches/${batchId}/tnved#kerakli`}>
               {td('goAnswer')}

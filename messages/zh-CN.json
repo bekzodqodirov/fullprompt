@@ -6555,7 +6555,8 @@
     "clientYesBasicNote": "仅品名和箱数（未询问重量和体积）",
     "clientStaleMeasures": "客户确认（{day}）之后重量或体积发生了变化——请重新询问",
     "clientYesOldMeasures": "客户曾确认（{day}）——之后重量或体积已变化",
-    "askHintFull": "将向客户发送此入库单的所有批次（含明细、重量和体积）以及「✅ 正确 / ❌ 有误」按钮。客户确认品名、箱数、重量和体积。"
+    "askHintFull": "将向客户发送此入库单的所有批次（含明细、重量和体积）以及「✅ 正确 / ❌ 有误」按钮。客户确认品名、箱数、重量和体积。",
+    "tarkibNoCode": "已有成分，但缺少海关编码"
   },
   "threads": {
     "dockTab": "内部",
@@ -8832,7 +8833,8 @@
       "PORT": "爆炸物许可",
       "QUROL": "武器弹药许可",
       "ROHS": "RoHS技术法规",
-      "WASTE": "若为废物或危险品：环保要求"
+      "WASTE": "若为废物或危险品：环保要求",
+      "X_BRAND": "知名品牌：商标授权书"
     },
     "how": {
       "X_BAN": "任何文件都不能放行，请提前告知客户。",
@@ -8872,7 +8874,8 @@
       "PORT": "由工业安全委员会签发。",
       "QUROL": "无许可请勿装车。",
       "ROHS": "尚未生效，预计2027年2月起要求。",
-      "WASTE": "普通新品不需要。"
+      "WASTE": "普通新品不需要。",
+      "X_BRAND": "向工厂索取品牌方授权书。没有授权书，中国海关会扣货。"
     },
     "errors": {
       "pass_required": "禁止商品只能由管理员或物流员放行。",
@@ -8880,7 +8883,23 @@
       "gone": "清单已变，请刷新。",
       "reason_required": "请填写原因。",
       "forbidden": "无权限。",
-      "server_behind": "服务器更新中，请稍后重试。"
+      "server_behind": "服务器更新中，请稍后重试。",
+      "holder_required": "请选择办理方。"
+    },
+    "prixodCodeless": "成分或海关编码不完整。填写编码后，此处会显示所需文件。",
+    "prixodOpen": "{n} 份文件未就绪。未齐全前，该票货不算就绪。",
+    "clientSaid": "客户表示有此类货物。",
+    "onPrixods": "已在到货单中答复",
+    "getting": "办理中",
+    "holderLabel": "谁在办理",
+    "dueLabel": "预计完成日期",
+    "waiting": "办理方：{who}",
+    "waitingDue": "办理方：{who}，截止 {day}",
+    "holder": {
+      "us": "我们",
+      "client": "客户",
+      "factory": "工厂",
+      "agent": "代理"
     }
   },
   "clientSms": {
@@ -9055,13 +9074,13 @@
     "empty": "此处没有到货单",
     "emptyMine": "您没有待处理事项",
     "unclaimed": "无主货",
-    "missing": "缺少",
     "tabs": {
       "mine": "我的",
       "ask": "待询问",
       "ved": "在报关员处",
       "late": "已逾期",
-      "done": "已完成"
+      "done": "已就绪",
+      "logist": "在物流处"
     },
     "short": {
       "goods": "货物清单",
@@ -9069,16 +9088,17 @@
       "tax": "是否退税",
       "special": "电池/液体/品牌",
       "tarkib": "成分明细",
-      "code": "海关编码"
+      "code": "海关编码",
+      "fix": "报关退回",
+      "papers": "{n} 份文件",
+      "invoice": "客户发票",
+      "refund": "退税文件"
     },
-    "turn": "轮到",
-    "turnDone": "已答复，成分和海关编码已填写",
-    "whoSeller": "{name}（销售）询问客户",
-    "whoClerk": "信息员询问客户",
-    "whoVed": "{name}（报关）填写成分和编码",
-    "whoVedInstead": "{name}（报关）填写成分和编码，{away} 不在岗",
-    "whoVedNobody": "报关员，但该客户尚未指定人员",
-    "inTime": "未逾期",
+    "whoSeller": "{name}（销售）",
+    "whoClerk": "信息员",
+    "whoVed": "{name}（报关）",
+    "whoVedInstead": "{name}（报关，{away} 不在岗）",
+    "whoVedNobody": "未指定报关员",
     "late": "逾期 {n} 天",
     "unasked": "未询问",
     "goods": "里面是什么？",
@@ -9135,6 +9155,9 @@
       "all": "全部",
       "search": "客户代码或姓名",
       "prixods": "90 天 {n} 票"
-    }
+    },
+    "ready": "已就绪",
+    "notReady": "未就绪",
+    "whoLogist": "物流"
   }
 }

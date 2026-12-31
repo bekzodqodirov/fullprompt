@@ -6555,7 +6555,8 @@
     "clientYesBasicNote": "faqat nomi va quti soni (og'irlik va hajm so'ralmagan)",
     "clientStaleMeasures": "Mijoz tasdiqlaganidan ({day}) keyin og'irlik yoki hajm o'zgardi — qayta so'rang",
     "clientYesOldMeasures": "Avval mijozning o'zi tasdiqlagan ({day}) — keyin og'irlik yoki hajm o'zgargan",
-    "askHintFull": "Mijozga shu prixoddagi barcha lotlar (tarkibi, og'irligi va hajmi bilan) va «✅ To'g'ri / ❌ Xato bor» tugmalari yuboriladi. Mijoz tovar nomi, quti soni, og'irligi va hajmini tasdiqlaydi."
+    "askHintFull": "Mijozga shu prixoddagi barcha lotlar (tarkibi, og'irligi va hajmi bilan) va «✅ To'g'ri / ❌ Xato bor» tugmalari yuboriladi. Mijoz tovar nomi, quti soni, og'irligi va hajmini tasdiqlaydi.",
+    "tarkibNoCode": "Tarkib yozilgan, lekin TNVED kodi yo‘q"
   },
   "threads": {
     "dockTab": "Ichki",
@@ -8832,7 +8833,8 @@
       "PORT": "Portlovchi modda ruxsatnomasi",
       "QUROL": "Qurol va o‘q-dori ruxsatnomasi",
       "ROHS": "RoHS texnik reglamenti",
-      "WASTE": "Chiqindi yoki xavfli mahsulot bo‘lsa: ekologiya"
+      "WASTE": "Chiqindi yoki xavfli mahsulot bo‘lsa: ekologiya",
+      "X_BRAND": "Mashhur brend: huquq hujjati (商标授权)"
     },
     "how": {
       "X_BAN": "Bu tovar hech qanday hujjat bilan chiqmaydi. Mijozga oldindan ayting.",
@@ -8872,7 +8874,8 @@
       "PORT": "Sanoat xavfsizligi qo‘mitasi beradi.",
       "QUROL": "Ruxsatsiz mashinaga ortmang.",
       "ROHS": "Hali kuchga kirmagan, taxminan 2027-yil fevraldan talab qilinadi.",
-      "WASTE": "Oddiy yangi tovarga kerak emas."
+      "WASTE": "Oddiy yangi tovarga kerak emas.",
+      "X_BRAND": "Zavoddan brend egasining ruxsat xatini so‘rang. Usiz Xitoy bojxonasi yukni olib qo‘yadi."
     },
     "errors": {
       "pass_required": "Taqiqlangan tovarga faqat admin yoki logist ruxsat beradi.",
@@ -8880,7 +8883,23 @@
       "gone": "Bu hujjat ro‘yxatda yo‘q, sahifani yangilang.",
       "reason_required": "Sababini yozing.",
       "forbidden": "Bunga ruxsatingiz yo‘q.",
-      "server_behind": "Server yangilanmoqda, birozdan keyin qayta bosing."
+      "server_behind": "Server yangilanmoqda, birozdan keyin qayta bosing.",
+      "holder_required": "Kim olayotganini tanlang."
+    },
+    "prixodCodeless": "Tarkib yoki TNVED kodi to‘liq emas. Kod yozilgach, kerakli hujjatlar shu yerda chiqadi.",
+    "prixodOpen": "{n} ta hujjat tayyor emas. Shular bo‘lmaguncha prixod tayyor emas.",
+    "clientSaid": "Mijoz shunday tovar borligini aytgan.",
+    "onPrixods": "Prixodlarning o‘zida javob berilgan",
+    "getting": "Olinyapti",
+    "holderLabel": "Kim olyapti",
+    "dueLabel": "Qachon tayyor bo‘ladi",
+    "waiting": "Olyapti: {who}",
+    "waitingDue": "Olyapti: {who}, {day} gacha",
+    "holder": {
+      "us": "biz",
+      "client": "mijoz",
+      "factory": "zavod",
+      "agent": "agent"
     }
   },
   "clientSms": {
@@ -9055,13 +9074,13 @@
     "empty": "Bu bo‘limda prixod yo‘q",
     "emptyMine": "Sizda bajarilmagan ish yo‘q",
     "unclaimed": "Egasiz yuk",
-    "missing": "Yetishmaydi",
     "tabs": {
       "mine": "Meniki",
       "ask": "Savol kutmoqda",
       "ved": "VEDda",
       "late": "Kechikkan",
-      "done": "Tugagan"
+      "done": "Tayyor",
+      "logist": "Logistda"
     },
     "short": {
       "goods": "tovar ro‘yxati",
@@ -9069,16 +9088,17 @@
       "tax": "tax refund javobi",
       "special": "batareya/suyuqlik/brend javobi",
       "tarkib": "tarkib",
-      "code": "TNVED kodi"
+      "code": "TNVED kodi",
+      "fix": "VED qaytardi",
+      "papers": "{n} ta hujjat",
+      "invoice": "mijozning invoysi",
+      "refund": "tax refund hujjati"
     },
-    "turn": "Navbat",
-    "turnDone": "Savollarga javob bor, tarkib va TNVED kodi yozilgan",
-    "whoSeller": "{name} (sotuvchi) mijozdan so‘raydi",
-    "whoClerk": "malumotchi mijozdan so‘raydi",
-    "whoVed": "{name} (VED) tarkib va kod yozadi",
-    "whoVedInstead": "{name} (VED) tarkib va kod yozadi, {away} ishda yo‘q",
-    "whoVedNobody": "VED, lekin bu mijozga VED biriktirilmagan",
-    "inTime": "muddatida",
+    "whoSeller": "{name} (sotuvchi)",
+    "whoClerk": "malumotchi",
+    "whoVed": "{name} (VED)",
+    "whoVedInstead": "{name} (VED, {away} ishda yo‘q)",
+    "whoVedNobody": "VED biriktirilmagan",
     "late": "{n} kun kechikdi",
     "unasked": "so‘ralmagan",
     "goods": "Ichida nima bor?",
@@ -9135,6 +9155,9 @@
       "all": "Hammasi",
       "search": "Mijoz kodi yoki ismi",
       "prixods": "90 kunda {n} prixod"
-    }
+    },
+    "ready": "Tayyor",
+    "notReady": "Tayyor emas",
+    "whoLogist": "Logist"
   }
 }

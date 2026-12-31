@@ -8,19 +8,25 @@ import { cardLink } from '../../platform/notifications/links';
 import { usersWithPermission, usersWithRoles } from '../../platform/notifications/service';
 import { notifyStaffTelegram } from '../../platform/notifications/staff';
 import { seatUserIds } from '../../platform/settings/agent-seat';
+import { calendarDaysBetween, tashkentDay } from '../../platform/time/tashkent';
 import { canLogInSql } from '../../platform/users/login';
 import { receiptRefileFacts } from '../deals/service';
+import { receiptPapers, type ReceiptDocItem } from '../docrules/receipt';
+import type { DocKind } from '../docrules/rule';
 import { setClientInvoice } from './client-invoice';
-import { clientInvoiceReady } from './client-invoice-ready';
+import { clientInvoiceReady, clientInvoiceRefsReady } from './client-invoice-ready';
+import { invoiceHomeSql } from './client-invoice-sql';
+import { CLIENT_INVOICE_TYPE } from './client-invoice-words';
 import { vedsToday } from './client-ved';
 import { lotGoodsShownSql } from './lot-name';
 import {
   askerOf,
   daysLate,
   SPECIAL_KINDS,
-  turnOf,
+  owedOn,
   unasked,
   vedToday,
+  type Owed,
   type Answers,
   type Question,
   type SpecialKind,
@@ -29,7 +35,8 @@ import {
 import { questionsReady } from './questions-ready';
 import { setTaxRefund } from './tax-refund';
 import { mayMarkTaxRefund, TaxRefundError, type TaxRefundActor, type TaxRefundFacts, type TaxRefundRefusal } from './tax-refund-door';
-import { taxRefundReady } from './taxrefund-ready';
+import { isTrackStage, trackAllows } from './tax-refund-track-rules';
+import { taxRefundReady, taxRefundTracksReady } from './taxrefund-ready';
 
 /**
  * The four questions of a prixod (0180, docs/PRIXOD-TARTIBI.md): who answers,
@@ -164,7 +171,7 @@ export async function sendBack(receiptId: string, reason: string, ctx: QuestionC
   if (why.length < 3) throw new QuestionError('reason');
   const [row] = await questionRows({ receiptIds: [receiptId], now: new Date() });
   if (!row) throw new QuestionError('not_found');
-  if (row.turn === 'ask') throw new QuestionError('not_yet');
+  if (row.returned || row.unasked.length > 0) throw new QuestionError('not_yet');
   await db.transaction(async (tx) => {
     await tx.insert(receiptQuestions).values({ receiptId, updatedBy: ctx.actor.id }).onConflictDoNothing();
     const moved = await tx
@@ -262,6 +269,11 @@ export interface QuestionRow {
   noTarkib: number;
   noCode: number;
   lots: number;
+  /** The papers its codes and the client's words ask for, the worst first. */
+  papers: ReceiptDocItem[];
+  /** The tax refund's stage, `none` before there is a group; null when it is no refund. */
+  refund: string | null;
+  owed: Owed[];
   turn: Turn;
   /** The seller who asks; null = the malumotchi. */
   askerId: string | null;
@@ -274,6 +286,17 @@ export interface QuestionRow {
   late: number;
 }
 
+interface RawRow {
+      has_invoice: boolean; refund: string | null;
+      receipt_id: string; number: string | null; client_id: string | null; client_code: string | null;
+      unclaimed_marking: string | null; client_name: string | null; warehouse: string; received_at: string;
+      by_client: boolean; tax_yes: boolean; goods: string | null; customs_ours: boolean; tax_no: boolean;
+      special: SpecialKind[] | null; completed_at: string | null; returned_at: string | null; return_reason: string | null;
+      returned_by: string | null; lots: number; boxes: number; kg: number; m3: number; goods_name: string;
+      no_tarkib: number; no_code: number; manager_id: string | null; manager_name: string | null; manager_sells: boolean;
+      tied_to: string | null;
+}
+
 /**
  * The prixods still in China — on a shelf there, or on a truck between two
  * Chinese warehouses — with whose turn each is; or exactly `receiptIds`,
@@ -284,6 +307,8 @@ export async function questionRows(input: { receiptIds?: readonly string[]; now:
   const ids = input.receiptIds?.filter((id) => isUuidShaped(id));
   if (ids && ids.length === 0) return [];
   const seats = await seatUserIds();
+  const tracks = await taxRefundTracksReady();
+  const refs = await clientInvoiceRefsReady();
   const { team, away } = await vedsToday();
   const here = ids
     ? sql`SELECT r.id AS receipt_id FROM receipts r WHERE r.id IN (${uuidList(ids)})`
@@ -315,6 +340,9 @@ export async function questionRows(input: { receiptIds?: readonly string[]; now:
     SELECT r.id::text AS receipt_id, r.number, r.client_id::text AS client_id, c.client_code, r.unclaimed_marking,
            c.name AS client_name, w.code AS warehouse, r.received_at::text AS received_at,
            r.customs_by_client IS TRUE OR i.receipt_id IS NOT NULL AS by_client,
+           EXISTS (SELECT 1 FROM attachments f WHERE f.entity_type = ${CLIENT_INVOICE_TYPE}
+                      AND f.entity_id = ${invoiceHomeSql(sql`r.id`, refs)}) AS has_invoice,
+           ${tracks ? sql`(SELECT k.stage FROM tax_refund_tracks k WHERE k.receipt_id = r.id)` : sql`NULL::text`} AS refund,
            tr.receipt_id IS NOT NULL AS tax_yes,
            q.goods, coalesce(q.customs_ours, false) AS customs_ours, coalesce(q.tax_no, false) AS tax_no, q.special,
            q.completed_at::text AS completed_at, q.returned_at::text AS returned_at, q.return_reason, rb.full_name AS returned_by,
@@ -337,7 +365,7 @@ export async function questionRows(input: { receiptIds?: readonly string[]; now:
       LEFT JOIN receipt_client_invoice i ON i.receipt_id = r.id
      WHERE r.status = 'confirmed' AND r.voided_at IS NULL
      ORDER BY r.received_at, r.number
-  `)) as unknown as Record<string, never>[];
+  `)) as unknown as RawRow[];
   const [first] = (await exec.execute(sql`
     SELECT (value #>> '{}')::timestamptz::text AS at FROM settings WHERE key = 'prixod_questions_since'
   `)) as unknown as { at: string }[];
@@ -349,24 +377,43 @@ export async function questionRows(input: { receiptIds?: readonly string[]; now:
       `)) as unknown as { id: string; name: string }[]
     ).map((row) => [row.id, row.name]),
   );
-  return [...rows].map((raw) => {
-    const row = raw as unknown as {
-      receipt_id: string; number: string | null; client_id: string | null; client_code: string | null;
-      unclaimed_marking: string | null; client_name: string | null; warehouse: string; received_at: string;
-      by_client: boolean; tax_yes: boolean; goods: string | null; customs_ours: boolean; tax_no: boolean;
-      special: SpecialKind[] | null; completed_at: string | null; returned_at: string | null; return_reason: string | null;
-      returned_by: string | null; lots: number; boxes: number; kg: number; m3: number; goods_name: string;
-      no_tarkib: number; no_code: number; manager_id: string | null; manager_name: string | null; manager_sells: boolean;
-      tied_to: string | null;
-    };
+  const goodsRows = (await exec.execute(sql`
+    SELECT l.receipt_id::text AS receipt_id, g.tnved_code AS code, g.name
+      FROM receipt_lots l JOIN lot_composition_lines g ON g.lot_id = l.id
+     WHERE g.tnved_code IS NOT NULL AND l.receipt_id IN (${
+       rows.length > 0 ? uuidList([...rows].map((r) => r.receipt_id)) : sql`NULL`
+     })
+  `)) as unknown as { receipt_id: string; code: string; name: string }[];
+  const papers = await receiptPapers(
+    [...rows].map((r) => ({
+      id: r.receipt_id,
+      lines: [...goodsRows].filter((g) => g.receipt_id === r.receipt_id).map(({ code, name }) => ({ code, name })),
+      special: r.special,
+      clientClears: r.by_client,
+    })),
+  );
+  const today = tashkentDay(input.now);
+  return [...rows].map((row) => {
     const answers: Answers = {
       goods: row.goods,
       customs: row.by_client ? 'client' : row.customs_ours ? 'ours' : null,
       tax: row.tax_yes ? 'yes' : row.tax_no ? 'no' : null,
       special: row.special,
     };
-    const facts = { answers, returned: row.returned_at !== null, lots: row.lots, noTarkib: row.no_tarkib, noCode: row.no_code };
-    const turn = turnOf(facts);
+    const mine = papers.get(row.receipt_id) ?? [];
+    const open = mine.filter((item) => item.open);
+    const facts = {
+      answers,
+      returned: row.returned_at !== null,
+      lots: row.lots,
+      noTarkib: row.no_tarkib,
+      noCode: row.no_code,
+      openPapers: open.length,
+      noInvoice: answers.customs === 'client' && !row.has_invoice,
+      refundWaits: tracks && row.tax_yes && !trackAllows(isTrackStage(row.refund) ? row.refund : 'none', 'papers'),
+    };
+    const owed = owedOn(facts);
+    const turn: Turn = owed[0]?.owner ?? 'done';
     const askerId = askerOf({
       managerId: row.manager_id,
       managerSells: row.manager_sells && !seats.includes((row.manager_id ?? '').toLowerCase()),
@@ -400,9 +447,26 @@ export async function questionRows(input: { receiptIds?: readonly string[]; now:
       vedId,
       vedName: vedId ? (names.get(vedId) ?? null) : null,
       insteadOf: vedId !== row.tied_to && row.tied_to ? (names.get(row.tied_to) ?? null) : null,
-      late: turn === 'done' ? 0 : daysLate(since, input.now),
+      papers: mine,
+      refund: row.tax_yes ? (row.refund ?? 'none') : null,
+      owed,
+      // The logist's stages have no agreed day; a paper somebody is fetching is late once its own date has passed.
+      late: turn === 'done' || turn === 'logist' ? 0 : onlyPapers(owed) ? paperLate(open, daysLate(since, input.now), today) : daysLate(since, input.now),
     };
   });
+}
+
+const onlyPapers = (owed: Owed[]) => owed[0]?.step === 'papers';
+
+/** Papers nobody has taken up are late like any work; one being fetched is late by its own date, or not at all. */
+function paperLate(open: ReceiptDocItem[], days: number, today: string): number {
+  return Math.max(
+    ...open.map((item) =>
+      item.check?.state === 'waiting' && !item.check.stale
+        ? item.check.due ? Math.max(0, calendarDaysBetween(item.check.due, today)) : 0
+        : days,
+    ),
+  );
 }
 
 /** Who may open the list: everybody a prixod's turn can fall on, and the logist who waits for them. */
@@ -420,12 +484,27 @@ export function visibleRows(rows: QuestionRow[], actor: TaxRefundActor): Questio
 }
 
 /**
- * «Meniki»: the seller's unanswered prixods; the VED's tarkibs; for the
+ * «Meniki»: the seller's unanswered prixods; the VED's tarkibs and papers; the logist's refunds; for the
  * malumotchi every prixod with no seller to ask, and a seller's once he is
  * late (the owner's «hop» to «1 kunda javob ololmasa, malumotchiga o'tadi»).
  */
 export function isMine(row: QuestionRow, actor: TaxRefundActor, clerk: boolean): boolean {
-  if (row.turn === 'ved') return row.vedId === actor.id;
-  if (row.turn !== 'ask') return false;
-  return row.askerId === actor.id || (clerk && (row.askerId === null || row.late > 0));
+  const owes = (owner: Owed['owner']) => row.owed.some((one) => one.owner === owner);
+  if (owes('ved') && row.vedId === actor.id) return true;
+  if (owes('ask') && (row.askerId === actor.id || (clerk && (row.askerId === null || (row.turn === 'ask' && row.late > 0))))) return true;
+  // The refund is the logist's: whoever plans the trucks and does not hold the VED's work.
+  return owes('logist') && actor.permissions.has('plans.manage') && !actor.permissions.has('ved.docs');
+}
+
+/** One paper answered or tied on the prixod's own list: the office's door, over the goods as the SERVER reads them. */
+export async function paperDoor(receiptId: string, kind: DocKind, ctx: QuestionCtx): Promise<ReceiptDocItem | undefined> {
+  const facts = await factsOf(receiptId);
+  if (facts.status !== 'confirmed' || facts.voided || !mayAnswerPapers(ctx.actor)) throw new QuestionError('not_allowed');
+  const [row] = await questionRows({ receiptIds: [receiptId], now: new Date() });
+  return row?.papers.find((item) => item.kind === kind);
+}
+
+/** The VED fetches the papers; the logist sends the cargo and may say they are here (the truck's list has the same two). */
+export function mayAnswerPapers(actor: TaxRefundActor): boolean {
+  return !actor.warehouseScoped && (actor.permissions.has('ved.docs') || actor.permissions.has('plans.manage'));
 }

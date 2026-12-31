@@ -115,9 +115,12 @@ import { clientInvoiceCard, type InvoiceHome } from '@/modules/wms/receipts/clie
 import { clientInvoiceReady } from '@/modules/wms/receipts/client-invoice-ready';
 import { CLIENT_INVOICE_TYPE } from '@/modules/wms/receipts/client-invoice-words';
 import { goodsPair } from '@/modules/platform/text/goods-pair';
-import { questionRows, maySendBack } from '@/modules/wms/receipts/questions';
+import { mayAnswerPapers, maySendBack, questionRows } from '@/modules/wms/receipts/questions';
+import { mayOverrideTrackGate } from '@/modules/wms/receipts/tax-refund-track-door';
+import { receiptPapersReady } from '@/modules/wms/docrules/receipt';
+import { PapersPanel } from './papers-panel';
 import { QuestionsPanel } from './questions-panel';
-import { turnFace } from '../../savollar/words';
+import { turnFaces } from '../../savollar/words';
 
 export default async function ReceiptDetailPage({
   params,
@@ -717,6 +720,7 @@ export default async function ReceiptDetailPage({
   // file). null = a server one migration behind, or a prixod the door does not open for this reader: the ties are
   // then exactly yesterday's.
   const question = showTaxRefundRow ? ((await questionRows({ receiptIds: [id], now: new Date() }))[0] ?? null) : null;
+  const papersOn = question !== null && (await receiptPapersReady());
   const tsv = await getTranslations('savollar');
   const askPhones =
     question && client
@@ -933,15 +937,27 @@ export default async function ReceiptDetailPage({
           receiptId={id}
           answers={question.answers}
           unasked={question.unasked}
-          turn={turnFace(question, tsv)}
+          turns={turnFaces(question, tsv)}
           returned={question.returned ? [question.returned.by, question.returned.reason].filter(Boolean).join(': ') : null}
           mayAnswer
-          mayReturn={maySendBack(actor) && question.turn !== 'ask'}
+          mayReturn={maySendBack(actor) && question.unasked.length === 0 && question.returned === null}
           phones={askPhones}
           taxLeaving={taxRefunded ? trLeaving : []}
           tiedInvoices={
             invoiceCard?.home && invoiceCard.home.id === id ? invoiceCard.home.prixods.filter((p) => p.id !== id).length : 0
           }
+        />
+      )}
+
+      {/* 1c. The papers both borders ask of it (0181) — for whoever sees the questions. */}
+      {question && papersOn && (question.papers.length > 0 || question.unasked.length === 0) && (
+        <PapersPanel
+          receiptId={id}
+          items={question.papers}
+          codeless={question.noTarkib > 0 || question.noCode > 0}
+          mayAnswer={mayAnswerPapers(actor)}
+          mayPass={mayOverrideTrackGate(actor)}
+          ownFileIds={ownFileIds}
         />
       )}
 
@@ -1306,6 +1322,7 @@ export default async function ReceiptDetailPage({
                       state: view.state,
                       askable: view.askable,
                       byDocument: view.byDocument,
+                      noCode: compositions.get(lot.id)?.lines.some((line) => !line.tnvedCode) ?? false,
                       documentStale: view.documentStale,
                       person: view.person
                         ? {

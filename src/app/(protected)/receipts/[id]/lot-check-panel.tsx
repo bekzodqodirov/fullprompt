@@ -36,6 +36,8 @@ export interface LotCheckFace {
   state: 'checked' | 'unclaimed' | 'stale' | 'none';
   askable: boolean;
   byDocument: boolean;
+  /** Its tarkib has a good with no TNVED code (0181): written, and not yet enough to call it checked in green. */
+  noCode?: boolean;
   documentStale: boolean;
   person: {
     by: string | null;
@@ -220,6 +222,10 @@ export function LotCheckPanel({
       vetoed ? (
         <p key="doc-held" className="text-xs text-ink-500" data-testid="lot-check-face-document-held">
           {t('documentHeld')}
+        </p>
+      ) : face.noCode ? (
+        <p key="doc" className="font-semibold text-warn" data-testid="lot-check-face-document-codeless">
+          ⚠️ {t('tarkibNoCode')}
         </p>
       ) : (
         <p key="doc" className="font-semibold text-good" data-testid="lot-check-face-document">

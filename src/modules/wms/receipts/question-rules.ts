@@ -5,8 +5,9 @@ import { calendarDaysBetween, tashkentDay } from '../../platform/time/tashkent';
  * home: the card, the list and the tests ask the same functions.
  *
  *   the four questions → the client's seller, or the malumotchi;
- *   the tarkib and its TNVED codes → the client's VED;
- *   nothing left → «done» (papers and the tax-refund stages join later).
+ *   the tarkib, its TNVED codes and the papers both borders ask → his VED;
+ *   the tax refund → the logist;
+ *   nothing left → «done»: the prixod is «Tayyor».
  */
 
 /** Goods that need a paper before anybody knows their TNVED code. */
@@ -33,9 +34,22 @@ export interface WorkFacts {
   noTarkib: number;
   /** Lots whose tarkib has a line without a TNVED code. */
   noCode: number;
+  /** Papers asked and not finished (docrules/receipt.ts). */
+  openPapers: number;
+  /** The client clears it himself and his invoice is not on it. */
+  noInvoice: boolean;
+  /** It is a tax refund whose papers are not ready for the border (`trackAllows`). */
+  refundWaits: boolean;
 }
 
-export type Turn = 'ask' | 'ved' | 'done';
+/** Who owes it. */
+export type Owner = 'ask' | 'ved' | 'logist';
+export type Turn = Owner | 'done';
+export type Step = Question | 'fix' | 'tarkib' | 'code' | 'papers' | 'invoice' | 'refund';
+export interface Owed {
+  owner: Owner;
+  step: Step;
+}
 
 export function unasked(facts: Pick<WorkFacts, 'answers' | 'lots' | 'noTarkib'>): Question[] {
   const { goods, customs, tax, special } = facts.answers;
@@ -47,9 +61,28 @@ export function unasked(facts: Pick<WorkFacts, 'answers' | 'lots' | 'noTarkib'>)
   return out;
 }
 
+/**
+ * Everything still owed on a prixod before it is «Tayyor», in the order it is
+ * done. The VED's work waits for the answers; the refund and the client's
+ * invoice wait for nobody, so more than one person can owe at once.
+ */
+export function owedOn(facts: WorkFacts): Owed[] {
+  const questions = unasked(facts).map((step): Owed => ({ owner: 'ask', step }));
+  if (facts.returned) questions.unshift({ owner: 'ask', step: 'fix' });
+  const out = [...questions];
+  if (questions.length === 0) {
+    if (facts.noTarkib > 0) out.push({ owner: 'ved', step: 'tarkib' });
+    if (facts.noCode > 0) out.push({ owner: 'ved', step: 'code' });
+    if (facts.openPapers > 0) out.push({ owner: 'ved', step: 'papers' });
+  }
+  if (facts.noInvoice) out.push({ owner: 'ask', step: 'invoice' });
+  if (facts.refundWaits) out.push({ owner: 'logist', step: 'refund' });
+  return out;
+}
+
+/** Whose name the prixod stands under: the first who owes. The VED before a missing invoice, which has its own line. */
 export function turnOf(facts: WorkFacts): Turn {
-  if (facts.returned || unasked(facts).length > 0) return 'ask';
-  return facts.noTarkib > 0 || facts.noCode > 0 ? 'ved' : 'done';
+  return owedOn(facts)[0]?.owner ?? 'done';
 }
 
 /**

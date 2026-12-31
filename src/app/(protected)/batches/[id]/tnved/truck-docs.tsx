@@ -122,10 +122,15 @@ function DocItem({ batchId, item, mayAttach, mayPass }: { batchId: string; item:
       {item.check && (
         <p className={`text-xs ${item.check.stale ? 'font-semibold text-warn' : 'text-good'}`} data-testid="truck-doc-check">
           {item.check.stale ? `⚠ ${t('stale')} ` : ''}
-          {t(item.check.state === 'ready' ? 'readyBy' : 'notNeededBy', { name: item.check.by ?? '—' })}
+          {item.check.onPrixods ? t('onPrixods') : t(item.check.state === 'ready' ? 'readyBy' : 'notNeededBy', { name: item.check.by ?? '—' })}
           {item.check.note ? `: ${item.check.note}` : ''}
         </p>
       )}
+      {item.prixodFiles.map((file) => (
+        <a key={file.id} href={`/api/attachments/${file.id}`} download className="block text-xs text-brand-700 underline">
+          📎 {file.fileName}
+        </a>
+      ))}
       {(mayAttach || item.files.length > 0) && (
         <div data-testid="truck-doc-files">
           <AttachmentsPanel
@@ -149,7 +154,7 @@ function DocItem({ batchId, item, mayAttach, mayPass }: { batchId: string; item:
           ⚠ {t(`errors.${error}` as 'errors.failed')}
         </p>
       )}
-      {done ? (
+      {item.check?.onPrixods ? null : done ? (
         <button type="button" className="text-xs underline" disabled={pending} data-testid="truck-doc-undo" onClick={() => press(null)}>
           ↩ {t('undo')}
         </button>
