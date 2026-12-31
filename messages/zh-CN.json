@@ -9074,7 +9074,7 @@
     "turn": "轮到",
     "turnDone": "已答复，成分和海关编码已填写",
     "whoSeller": "{name}（销售）询问客户",
-    "whoClerk": "信息员询问客户",
+    "whoClerk": "{name}（信息员）询问客户",
     "whoVed": "{name}（报关）填写成分和编码",
     "whoVedInstead": "{name}（报关）填写成分和编码，{away} 不在岗",
     "whoVedNobody": "报关员，但该客户尚未指定人员",
@@ -9135,6 +9135,9 @@
       "all": "全部",
       "search": "客户代码或姓名",
       "prixods": "90 天 {n} 票"
-    }
+    },
+    "whoClerkNobody": "信息员（尚未指定）",
+    "noClerk": "尚未指定信息员：目前有 {n} 票货由您询问。",
+    "noClerkDoor": "给员工分配角色"
   }
 }

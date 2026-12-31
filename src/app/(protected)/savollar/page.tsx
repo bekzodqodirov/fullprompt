@@ -4,7 +4,7 @@ import { getTranslations } from 'next-intl/server';
 import { getActor } from '@/modules/platform/rbac/authorize';
 import { EmptyState, PageHeader } from '@/components/ui/page';
 import { trimMeasure } from '@/modules/wms/receipts/card-totals';
-import { isMine, mayOpenQuestions, questionRows, visibleRows, type QuestionRow } from '@/modules/wms/receipts/questions';
+import { isClerk, isMine, mayOpenQuestions, questionRows, visibleRows, type QuestionRow } from '@/modules/wms/receipts/questions';
 import { questionsReady } from '@/modules/wms/receipts/questions-ready';
 import { missing, turnFace } from './words';
 
@@ -33,14 +33,21 @@ export default async function QuestionsPage({ searchParams }: { searchParams: Pr
   const params = await searchParams;
   const q = (typeof params.q === 'string' ? params.q : '').trim().slice(0, 80);
   const needle = q.toLowerCase();
-  const all = visibleRows(await questionRows({ now: new Date() }), actor).filter(
+  const everything = await questionRows({ now: new Date() });
+  const clerks = everything[0]?.clerks ?? [];
+  const clerk = isClerk(actor, clerks);
+  // Said only to whoever can cure it, and only while there is something for that person to do.
+  const nobody =
+    clerks.length === 0 && actor.permissions.has('admin.users.manage')
+      ? everything.filter((row) => row.askerId === null && row.turn === 'ask').length
+      : 0;
+  const all = visibleRows(everything, actor).filter(
     (row) =>
       !needle ||
       [row.code, row.number, row.clientName, row.goodsName, row.askerName, row.vedName].some((value) =>
         (value ?? '').toLowerCase().includes(needle),
       ),
   );
-  const clerk = actor.roles.includes('info_clerk');
   const inTab: Record<Tab, (row: QuestionRow) => boolean> = {
     meniki: (row) => isMine(row, actor, clerk),
     savol: (row) => row.turn === 'ask',
@@ -66,6 +73,14 @@ export default async function QuestionsPage({ searchParams }: { searchParams: Pr
     <div className="mx-auto max-w-lg space-y-4 md:max-w-4xl">
       <PageHeader icon="clipboard" title={t('title')} />
       <p className="text-sm text-ink-500">{t('hint')}</p>
+      {nobody > 0 && (
+        <p className="rounded-lg bg-warn/10 p-3 text-sm font-semibold text-warn" data-testid="questions-no-clerk">
+          ⚠️ {t('noClerk', { n: nobody })}{' '}
+          <Link href="/admin/users" className="underline">
+            {t('noClerkDoor')}
+          </Link>
+        </p>
+      )}
       <div className="flex flex-wrap gap-2" data-testid="questions-tabs">
         {TABS.map((key) => (
           <Link key={key} href={href(key)} data-testid={`questions-tab-${key}`} className={key === tab ? 'chip-brand' : 'chip-neutral'}>

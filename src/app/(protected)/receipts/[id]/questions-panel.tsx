@@ -6,21 +6,11 @@ import { useTranslations } from 'next-intl';
 import { SPECIAL_KINDS, type Answers, type Question, type SpecialKind } from '@/modules/wms/receipts/question-rules';
 import { answerQuestionsAction, sendBackAction, type QuestionActionError } from './question-actions';
 
-/** The turn as the page prints it: the sentence is the server's (names, the day), the colour is here. */
-export interface TurnFace {
-  text: string;
-  tone: 'good' | 'warn' | 'bad';
-}
-
-const TONE: Record<TurnFace['tone'], string> = {
-  good: 'bg-good/10 text-good',
-  warn: 'bg-warn/10 text-warn',
-  bad: 'bg-bad/10 text-bad',
-};
-
 /**
  * «Mijozdan so'raladi» — the prixod's four questions on its card (0180,
- * docs/PRIXOD-TARTIBI.md), with whose turn it is on top.
+ * docs/PRIXOD-TARTIBI.md). Whose turn it is stands above the cargo (`turn-lines.tsx`);
+ * on a phone the questions themselves come after it — the card's own order,
+ * summary → cargo → the rest (docs/PRIXOD-KARTA.md §7).
  *
  * Every answer has three states, and «so'ralmagan» is said in words: until
  * now an unasked tax refund read as «yo'q», which is how cargo left without
@@ -31,7 +21,6 @@ export function QuestionsPanel({
   receiptId,
   answers,
   unasked,
-  turn,
   returned,
   mayAnswer,
   mayReturn,
@@ -42,7 +31,6 @@ export function QuestionsPanel({
   receiptId: string;
   answers: Answers;
   unasked: Question[];
-  turn: TurnFace;
   returned: string | null;
   mayAnswer: boolean;
   /** The VED may send it back — drawn only while the turn is past the questions. */
@@ -121,13 +109,10 @@ export function QuestionsPanel({
   return (
     <section
       id="savollar"
-      className="card scroll-mt-20 space-y-3 !p-3 text-sm"
+      className="card scroll-mt-20 space-y-3 !p-3 text-sm max-md:order-1"
       data-testid="receipt-questions"
       data-unasked={unasked.length}
     >
-      <div className={`rounded-lg px-3 py-2 font-semibold [overflow-wrap:anywhere] ${TONE[turn.tone]}`} data-testid="receipt-turn">
-        {turn.text}
-      </div>
       {returned && (
         <div className="space-y-2" data-testid="receipt-returned">
           <p className="font-semibold text-bad [overflow-wrap:anywhere]">↩️ {returned}</p>

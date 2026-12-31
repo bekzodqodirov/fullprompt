@@ -9074,7 +9074,7 @@
     "turn": "Turn",
     "turnDone": "Answered; composition and TNVED code are written",
     "whoSeller": "{name} (seller) asks the client",
-    "whoClerk": "the info clerk asks the client",
+    "whoClerk": "{name} (info clerk) asks the client",
     "whoVed": "{name} (VED) writes the composition and code",
     "whoVedInstead": "{name} (VED) writes the composition and code, {away} is away",
     "whoVedNobody": "VED, but nobody is tied to this client",
@@ -9135,6 +9135,9 @@
       "all": "All",
       "search": "Client code or name",
       "prixods": "{n} receipts in 90 days"
-    }
+    },
+    "whoClerkNobody": "info clerk (nobody yet)",
+    "noClerk": "No info clerk yet: {n} receipts are yours to ask for now.",
+    "noClerkDoor": "Give somebody the role"
   }
 }

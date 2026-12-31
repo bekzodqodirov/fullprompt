@@ -5,7 +5,7 @@ import { writeAudit } from '../../platform/audit/service';
 import { isUuidShaped } from '../../platform/audit/fields';
 import { logger } from '../../platform/logger';
 import { cardLink } from '../../platform/notifications/links';
-import { usersWithPermission, usersWithRoles } from '../../platform/notifications/service';
+import { usersWithRoles } from '../../platform/notifications/service';
 import { notifyStaffTelegram } from '../../platform/notifications/staff';
 import { seatUserIds } from '../../platform/settings/agent-seat';
 import { canLogInSql } from '../../platform/users/login';
@@ -222,7 +222,7 @@ async function stampComplete(tx: Tx, receiptId: string, by: string): Promise<voi
 async function askersFor(sellerId: string | null): Promise<string[]> {
   if (sellerId) return [sellerId];
   const clerks = await usersWithRoles(['info_clerk']);
-  return clerks.length > 0 ? clerks : usersWithPermission('receipts.ask');
+  return clerks.length > 0 ? clerks : usersWithRoles(['super_admin', 'admin']);
 }
 
 async function tell(receiptId: string, userIds: string[], exceptUserId: string, words: (name: string) => string[]): Promise<void> {
@@ -266,6 +266,8 @@ export interface QuestionRow {
   /** The seller who asks; null = the malumotchi. */
   askerId: string | null;
   askerName: string | null;
+  /** Who holds the malumotchi role — alone or beside another job; nobody = the admins' own list (`isClerk`). */
+  clerks: string[];
   /** The VED who works it today, and whom the client is tied to when that is somebody else. */
   vedId: string | null;
   vedName: string | null;
@@ -341,6 +343,7 @@ export async function questionRows(input: { receiptIds?: readonly string[]; now:
   const [first] = (await exec.execute(sql`
     SELECT (value #>> '{}')::timestamptz::text AS at FROM settings WHERE key = 'prixod_questions_since'
   `)) as unknown as { at: string }[];
+  const clerks = await clerkNames();
   const start = first ? new Date(first.at).getTime() : 0;
   const names = new Map(
     (
@@ -397,12 +400,32 @@ export async function questionRows(input: { receiptIds?: readonly string[]; now:
       turn,
       askerId,
       askerName: askerId ? row.manager_name : null,
+      clerks,
       vedId,
       vedName: vedId ? (names.get(vedId) ?? null) : null,
       insteadOf: vedId !== row.tied_to && row.tied_to ? (names.get(row.tied_to) ?? null) : null,
       late: turn === 'done' ? 0 : daysLate(since, input.now),
     };
   });
+}
+
+/** The people holding the malumotchi role today. */
+async function clerkNames(): Promise<string[]> {
+  const ids = await usersWithRoles(['info_clerk']);
+  if (ids.length === 0) return [];
+  const rows = (await db.execute(sql`
+    SELECT full_name AS name FROM users WHERE id IN (${uuidList(ids)}) ORDER BY full_name
+  `)) as unknown as { name: string }[];
+  return [...rows].map((row) => row.name);
+}
+
+/**
+ * Is the malumotchi's work this reader's? The role alone or added to any other
+ * job — and, while nobody holds it, the admins': work no person has is the
+ * work that gets lost (the owner decides later who takes it, 2027-01-01).
+ */
+export function isClerk(actor: { roles: readonly string[] }, clerks: readonly string[]): boolean {
+  return actor.roles.includes('info_clerk') || (clerks.length === 0 && ['super_admin', 'admin'].some((role) => actor.roles.includes(role)));
 }
 
 /** Who may open the list: everybody a prixod's turn can fall on, and the logist who waits for them. */

@@ -9074,7 +9074,7 @@
     "turn": "Navbat",
     "turnDone": "Savollarga javob bor, tarkib va TNVED kodi yozilgan",
     "whoSeller": "{name} (sotuvchi) mijozdan so‘raydi",
-    "whoClerk": "malumotchi mijozdan so‘raydi",
+    "whoClerk": "{name} (malumotchi) mijozdan so‘raydi",
     "whoVed": "{name} (VED) tarkib va kod yozadi",
     "whoVedInstead": "{name} (VED) tarkib va kod yozadi, {away} ishda yo‘q",
     "whoVedNobody": "VED, lekin bu mijozga VED biriktirilmagan",
@@ -9135,6 +9135,9 @@
       "all": "Hammasi",
       "search": "Mijoz kodi yoki ismi",
       "prixods": "90 kunda {n} prixod"
-    }
+    },
+    "whoClerkNobody": "malumotchi (hali tayinlanmagan)",
+    "noClerk": "Malumotchi tayinlanmagan: {n} ta prixodni hozircha siz so‘raysiz.",
+    "noClerkDoor": "Hodimga rol berish"
   }
 }

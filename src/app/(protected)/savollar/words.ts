@@ -1,6 +1,6 @@
 import type { getTranslations } from 'next-intl/server';
 import type { QuestionRow } from '@/modules/wms/receipts/questions';
-import type { TurnFace } from '../receipts/[id]/questions-panel';
+import type { TurnFace } from '../receipts/[id]/turn-lines';
 
 type T = Awaited<ReturnType<typeof getTranslations<'savollar'>>>;
 
@@ -11,7 +11,9 @@ export function turnFace(row: QuestionRow, t: T): TurnFace {
     row.turn === 'ask'
       ? row.askerId
         ? t('whoSeller', { name: row.askerName ?? '' })
-        : t('whoClerk')
+        : row.clerks.length > 0
+          ? t('whoClerk', { name: row.clerks.join(', ') })
+          : t('whoClerkNobody')
       : row.vedName
         ? row.insteadOf
           ? t('whoVedInstead', { name: row.vedName, away: row.insteadOf })
