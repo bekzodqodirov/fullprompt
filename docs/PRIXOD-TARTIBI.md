@@ -6,7 +6,8 @@ with the live figures, is the document https://claude.ai/artifact/KBwbJdNsKsPD61
 
 ## His answers
 
-- A client with no seller is asked by a separate role, the **malumotchi**, held by one of today's staff. The clients standing
+- A client with no seller is asked by a separate role, the **malumotchi**, held by a new person or beside another
+  job (his word, 2027-01-01). The clients standing
   on super admin accounts (116) count as such.
 - The seller has one day, then the VED one day («hop»).
 - Unready cargo is let through by him and the admin alone, with a reason. The logist loses that right on tax refunds too.
@@ -19,7 +20,7 @@ with the live figures, is the document https://claude.ai/artifact/KBwbJdNsKsPD61
 ## The parts, one pull request each
 
 1. **Questions and owners** — built, below.
-2. **Papers and «Tayyor»**: both lists (leaving China, entering Uzbekistan) on the PRIXOD from the moment a code stands, each
+2. **Papers and «Tayyor»** — built, at the end: both lists (leaving China, entering Uzbekistan) on the PRIXOD from the moment a code stands, each
    paper with who gets it and whether it is ready; an early hint off `special` and the goods' words before a code exists; the
    readiness sign; no green «tarkib bo'yicha tekshirilgan» without a code; «Jo'natish» names the goods without one; the plan
    on a phone.
@@ -46,3 +47,14 @@ with the live figures, is the document https://claude.ai/artifact/KBwbJdNsKsPD61
 - **Doors**: `receipts.ask` (role `info_clerk`) joins the tax-refund door and the file workers, and nothing else. The logist and
   the VED may still answer: closing that is part 6. `/savollar` = whose turn, `/savollar/ved` = `admin.users.manage`.
 - **Deploy**: give the malumotchi role on /admin/users; tick the three VEDs on «Mijozlar va VED» and share the clients out.
+
+## Part 2 as built (0181)
+
+- **The papers of a prixod** (`docrules/receipt.ts`): from the codes of its tarkib, and from `special` before any code stands. Both
+  borders are asked; a client who clears himself is asked nothing about entering Uzbekistan. An answer (ready / waiting: from
+  whom, by when / not needed: why) holds for the codes it saw; a new code re-opens it. The truck reads these answers.
+- **«Tayyor»** = `owedOn` is empty: the four questions, a tarkib, a code on every line, the papers, the client's invoice when he
+  clears himself, the tax refund's papers. Owners: whoever asks, the VED, the logist.
+- **The plan** (`planning/readiness.ts`): each row says what its prixod owes, the button says how many chosen ones are unready.
+  Nothing is refused. On a phone a row is a card.
+- **«Jo'natish»** names the goods with no code. The lot's green sign is amber «kodi yo'q» until every line has one.

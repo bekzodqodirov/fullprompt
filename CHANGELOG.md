@@ -1,5 +1,21 @@
 # CHANGELOG
 
+## 2027-01-01 — Prixodning hujjatlari va «Tayyor» belgisi (2-bo'lak)
+
+So'rovingiz: «ozbekistonga kirishiga tosqinlik qiladgan sertifikatlar … htoydan chiqishiga qarshilik qiladgan shular prixodni tayyor
+bolishidan oldin bilaylik». Migratsiya bor: 0181. Bu bo'lak ham **yukni to'xtatmaydi**: nima yetishmasligini oldindan aytadi.
+
+- **Prixod kartasida ikki ro'yxat**: Xitoydan chiqishga va O'zbekistonga kirishga qaysi hujjat kerak. VED TNVED kodini yozishi bilan chiqadi, yuk hali
+  Xitoy skladida turganda. Mijoz «batareya bor» yoki «brend» degan bo'lsa, kod yozilmasdan ham chiqadi.
+- **Har hujjatga javob**: «Tayyor» (faylini biriktirsa bo'ladi), «Kutilyapti» (kimdan va qaysi kunga) yoki «Kerak emas» (sababi bilan). Keyin
+  kod o'zgarsa, savol qayta ochiladi.
+- **«✅ Tayyor» / «❌ Tayyor emas»**: prixod faqat to'rtta savolga javob, tarkib, kod, hujjatlar, mijoz invoysi va tax refund hujjati bor bo'lsa tayyor.
+  Kim nima qarzdorligi yoniga yozilgan.
+- **Plan**: har qatorda nima yetishmasligi, tugma ustida tanlangan tayyor bo'lmagan prixodlar soni. Telefonda plan endi kartochkalar bilan: son yoziladigan
+  joy ekranda turadi.
+- **«Jo'natish»**: TNVED kodi yo'q tovarlar nomi bilan aytiladi. Oldin kodsiz yuk indamay ketardi.
+- Tarkib yozilgan, lekin kodi yo'q yukda yashil belgi o'rniga «Tarkib yozilgan, TNVED kodi yo'q» turadi.
+
 ## 2027-01-01 — Prixod savollari: kimning navbati, nima yetishmaydi (1-bo'lak)
 
 So'rovingiz: «prixodda malumot toldirishda logist va ved aralashib qolyabti … tayyor emas yuklar tax refundsz ketb qolyabti»,

@@ -12630,3 +12630,13 @@ permits, so no answer has two homes.
 never given the job.
 2193. **The malumotchi is a role beside any other job, and nobody's work is the admins' work** (`isClerk`): the owner chooses the person later. The grant is
 asked before the warehouse rule, or a keeper given the role could answer nothing.
+2194. **The papers are asked of the PRIXOD, one step before the truck** (0181 `receipt_doc_checks`, `docrules/receipt.ts`): 0176 asked when the cargo was
+already loaded. The truck reads these answers (`answeredAboard`) and asks only about what nobody answered here.
+2195. **What the client SAID asks for a paper before any code does** (`SPECIAL_DOCS`), and settles a rule that only guessed («maybe» → «need»).
+2196. **An answer is given for the codes it saw**: a code added later under the same kind re-opens it (`stale`). A paper being fetched is late by its own
+date, never by the VED's day.
+2197. **«Tayyor» is DERIVED** (`owedOn`), never stored: every step has one owner (ask / ved / logist), and the card, the list and the plan print the same
+steps. No new column can disagree with the work.
+2198. **A good without a TNVED code is named at «Jo'natish»** (`codeless`): the rules are found by code, so an uncoded good had asked nothing at all.
+2199. **The plan warns and does not stop** (`planning/readiness.ts`, fail-soft): stopping is part 6, switched on by the owner after two weeks. On a phone a
+row of the plan is a card; its units are CSS, so no test and no copy reads them.
