@@ -25,6 +25,9 @@ export const PERMISSION_CODES = [
   'receipts.edit',
   'receipts.void',
   'receipts.unclaimed.resolve',
+  // To ANSWER a prixod's four questions for a client nobody else asks (the owner, 2027-01-01: «sotuvchisi yoq mijoz
+  // uchun alohida malumotchi role ochaylik»). It opens the questions and nothing else: no money, plan or tarkib.
+  'receipts.ask',
   // Crates (M2+)
   'crates.manage',
   // Load plans (M3+)
@@ -84,6 +87,7 @@ export const ROLE_CODES = [
   'warehouse_manager',
   'warehouse_operator',
   'sales_manager',
+  'info_clerk',
   'accountant',
   'viewer',
 ] as const;
@@ -98,6 +102,7 @@ export const ROLE_NAMES: Record<RoleCode, string> = {
   warehouse_manager: 'Warehouse manager',
   warehouse_operator: 'Warehouse operator',
   sales_manager: 'Sales manager',
+  info_clerk: 'Malumotchi',
   accountant: 'Accountant',
   viewer: 'Viewer',
 };
@@ -201,6 +206,7 @@ export const ROLE_MATRIX: Record<RoleCode, PermissionCode[]> = {
     // every client's cargo on them (1a), no money anywhere on those screens.
     'batches.view',
   ],
+  info_clerk: ['receipts.ask'],
   accountant: [
     'finance.expenses',
     'finance.reports',

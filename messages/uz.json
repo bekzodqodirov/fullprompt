@@ -675,7 +675,8 @@
       "warehouse_operator": "Skladchi",
       "sales_manager": "Sotuv menejeri",
       "accountant": "Buxgalter",
-      "viewer": "Kuzatuvchi"
+      "viewer": "Kuzatuvchi",
+      "info_clerk": "Malumotchi"
     },
     "superAdminLocked": "Super-admin rolini faqat super-adminning o'zi berishi yoki olishi mumkin",
     "noLogin": "tizimga kirmaydi",
@@ -1014,7 +1015,14 @@
       "taxRefundReason": "Tax refund bo‘lmadi",
       "taxRefundOverride": "Tax refundsiz jo‘natildi",
       "contactStop": "Yozmang degan",
-      "invoiceDraft": "Tahrirlangan invoys"
+      "invoiceDraft": "Tahrirlangan invoys",
+      "askGoods": "Ichida nima bor",
+      "askCustoms": "Rastamojka",
+      "askTax": "Tax refund javobi",
+      "askSpecial": "Ruxsat talab qiladigan tovar",
+      "askReturned": "VED qaytardi",
+      "clientVed": "Mijozning VEDi",
+      "away": "Ishda yo‘q"
     },
     "aiSeller": "AI sotuvchi"
   },
@@ -3315,7 +3323,8 @@
     "myDay": "Kunim",
     "deals": "Bitimlar",
     "conversations": "Suhbatlar",
-    "calc": "Hisoblash"
+    "calc": "Hisoblash",
+    "savollar": "Savollar"
   },
   "cargo": {
     "title": "Yuk",
@@ -5764,7 +5773,9 @@
       "spendMap": "Sarflar",
       "aiSotuvchi": "AI sotuvchi",
       "bitimsiz": "Bitimsiz",
-      "taxRefund": "Tax refund"
+      "taxRefund": "Tax refund",
+      "savollar": "Prixod savollari",
+      "clientVeds": "Mijozlar va VED"
     },
     "more": "Yana"
   },
@@ -9036,5 +9047,98 @@
       "busy": "Hozir boshqa javob yozilmoqda yoki yuborilmoqda",
       "failed": "Bo‘lmadi, qayta urinib ko‘ring"
     }
+  },
+  "savollar": {
+    "title": "Prixod savollari",
+    "hint": "Xitoyda turgan har prixod: hozir kimning navbati va nima yetishmaydi.",
+    "search": "Kod, prixod, tovar yoki hodim",
+    "capped": "{total} tadan {shown} tasi ko‘rsatildi",
+    "empty": "Bu bo‘limda prixod yo‘q",
+    "emptyMine": "Sizda bajarilmagan ish yo‘q",
+    "unclaimed": "Egasiz yuk",
+    "missing": "Yetishmaydi",
+    "tabs": {
+      "mine": "Meniki",
+      "ask": "Savol kutmoqda",
+      "ved": "VEDda",
+      "late": "Kechikkan",
+      "done": "Tugagan"
+    },
+    "short": {
+      "goods": "tovar ro‘yxati",
+      "customs": "rastamojka",
+      "tax": "tax refund javobi",
+      "special": "batareya/suyuqlik/brend javobi",
+      "tarkib": "tarkib",
+      "code": "TNVED kodi"
+    },
+    "turn": "Navbat",
+    "turnDone": "Savollarga javob bor, tarkib va TNVED kodi yozilgan",
+    "whoSeller": "{name} (sotuvchi) mijozdan so‘raydi",
+    "whoClerk": "{name} (malumotchi) mijozdan so‘raydi",
+    "whoVed": "{name} (VED) tarkib va kod yozadi",
+    "whoVedInstead": "{name} (VED) tarkib va kod yozadi, {away} ishda yo‘q",
+    "whoVedNobody": "VED, lekin bu mijozga VED biriktirilmagan",
+    "inTime": "muddatida",
+    "late": "{n} kun kechikdi",
+    "unasked": "so‘ralmagan",
+    "goods": "Ichida nima bor?",
+    "goodsHint": "Har tovar va soni. Packing list bo‘lsa, faylini pastga qo‘ying va «faylda» deb yozing",
+    "customs": "Rastamojkani kim qiladi?",
+    "customsOurs": "Biz (pod klyuch)",
+    "customsClient": "Mijoz o‘zi",
+    "invoiceDoor": "Mijozning invoysini qo‘shish",
+    "tax": "Tax refund bormi?",
+    "yes": "Ha",
+    "no": "Yo‘q",
+    "specialTitle": "Ruxsat talab qiladigan tovar bormi?",
+    "special": {
+      "battery": "Batareya",
+      "liquid": "Suyuqlik",
+      "powder": "Kukun",
+      "brand": "Mashhur brend"
+    },
+    "specialNone": "Yo‘q, oddiy tovar",
+    "save": "Saqlash",
+    "fixed": "Tuzatdim",
+    "return": "Ma’lumot yetmaydi, qaytarish",
+    "returnHint": "Nima yetishmaydi? Masalan: 2-tovarning soni yo‘q",
+    "returnSend": "Qaytarish",
+    "taxConfirm": "Bu yuk jo‘nayotgan mashinada: {trucks}. Tax refundsiz ketadi. Davom etasizmi?",
+    "untieConfirm": "Bu invoysga yana {n} ta prixod bog‘langan, ular invoyssiz qoladi. Davom etasizmi?",
+    "errors": {
+      "not_allowed": "Bu prixod sizniki emas",
+      "not_found": "Topilmadi",
+      "server_behind": "Server yangilanmoqda, birozdan keyin urinib ko‘ring",
+      "too_short": "Tovar nomini yozing",
+      "reason": "Sababini yozing",
+      "not_yet": "Savollarga hali javob yozilmagan, qaytarish shart emas",
+      "validation": "Ma’lumot noto‘g‘ri",
+      "forbidden": "Ruxsat yo‘q",
+      "busy": "Hozir band, yana bir marta bosing",
+      "not_a_ved": "Bu hodimda VED roli yo‘q",
+      "nobody": "Kamida bitta VEDni belgilang"
+    },
+    "ved": {
+      "title": "Mijozlar va VED",
+      "teamHint": "Har mijoz bitta VEDga biriktiriladi. Mijozlarni oladigan VEDlarni belgilang.",
+      "load": "{clients} mijoz, 90 kunda {prixods} prixod",
+      "away": "Ishda yo‘q",
+      "back": "Ishga qaytdi",
+      "isAway": "ishda yo‘q, ishini boshqalar oladi",
+      "share": "Biriktirilmagan {n} mijozni bo‘lish",
+      "again": "Hammasini qayta bo‘lish",
+      "againConfirm": "Hamma mijoz belgilangan VEDlarga qaytadan bo‘linadi, qo‘lda qilingan biriktirishlar ham o‘zgaradi. Davom etasizmi?",
+      "shared": "✅ {n} mijoz bo‘lindi",
+      "saved": "✅ Saqlandi",
+      "pick": "VED tanlash",
+      "none": "Biriktirilmagan",
+      "all": "Hammasi",
+      "search": "Mijoz kodi yoki ismi",
+      "prixods": "90 kunda {n} prixod"
+    },
+    "whoClerkNobody": "malumotchi (hali tayinlanmagan)",
+    "noClerk": "Malumotchi tayinlanmagan: {n} ta prixodni hozircha siz so‘raysiz.",
+    "noClerkDoor": "Hodimga rol berish"
   }
 }

@@ -152,6 +152,15 @@ export const AUDIT_FIELD_LABELS: Record<string, string> = {
   // so the line reads «— → 🧾», never «false → true» (formatAuditValue has no
   // words for a boolean).
   taxRefund: 'taxRefund',
+  // «Prixod savollari» (0180): the answers the two tables beside do not hold, the VED's «ma'lumot yetmadi», the client's
+  // VED and «ishda yo'q».
+  askGoods: 'askGoods',
+  askCustoms: 'askCustoms',
+  askTax: 'askTax',
+  askSpecial: 'askSpecial',
+  askReturned: 'askReturned',
+  clientVed: 'clientVed',
+  away: 'away',
   // How far it has gone (0169): the stage, the factory's group, the agent, why it will not happen — and why a truck
   // left without it.
   taxRefundStage: 'taxRefundStage',
@@ -285,6 +294,7 @@ export const AUDIT_FIELD_REFS: Record<string, AuditRefKind> = {
   partnerId: 'partner',
   receivedByUserId: 'user',
   cargoStampedTo: 'user',
+  clientVed: 'user',
   // Who took a calculation off the queue — a person, so named.
   calcTakenBy: 'user',
   // The account the AI seller spoke from when it moved a lead (§3.3).

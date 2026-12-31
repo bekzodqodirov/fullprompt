@@ -147,7 +147,7 @@ describe('3. the cargo door over EVERY seeded role (E7 b)', () => {
 
   it('every seeded role is covered above', () => {
     expect(Object.keys(ROLE_MATRIX).sort()).toEqual(
-      ['accountant', 'admin', 'logist', 'sales_manager', 'super_admin', 'ved_manager', 'viewer', 'warehouse_manager', 'warehouse_operator'],
+      ['accountant', 'admin', 'info_clerk', 'logist', 'sales_manager', 'super_admin', 'ved_manager', 'viewer', 'warehouse_manager', 'warehouse_operator'],
     );
   });
 
@@ -342,6 +342,7 @@ describe('10. the dock tab is the door’s own people', () => {
       ved_manager: true,
       warehouse_manager: true,
       warehouse_operator: true,
+      info_clerk: false,
       sales_manager: true,
       accountant: false,
       viewer: false,

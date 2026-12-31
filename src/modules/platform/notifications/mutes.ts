@@ -81,6 +81,9 @@ export const MUTE_GROUPS = {
     // (docs/VED-TARIX.md §6) — the seller's own job, re-opened. A newcomer:
     // never in FOUNDERS.
     'CalcRecalc',
+    // «VEDga ma'lumot yetmadi» and «javob yozildi» (0180, docs/PRIXOD-TARTIBI.md): the two sides of a prixod's
+    // questions handing the turn to each other. A newcomer: never in FOUNDERS.
+    'ReceiptQuestions',
   ],
   // "Something is wrong, act now." The three price-control messages belong
   // here rather than in `operations`: cargo that arrived is routine, cargo

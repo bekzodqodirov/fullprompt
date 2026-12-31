@@ -39,6 +39,7 @@ const EXPECTED: Record<RoleCode, CalcControlScope> = {
   logist: 'none',
   warehouse_manager: 'none',
   warehouse_operator: 'none',
+  info_clerk: 'none',
   viewer: 'none',
 };
 
@@ -88,6 +89,7 @@ const REGISTRY: Record<RoleCode, boolean> = {
   logist: false,
   warehouse_manager: false,
   warehouse_operator: false,
+  info_clerk: false,
   viewer: false,
 };
 
@@ -131,6 +133,7 @@ const READ: Record<RoleCode, 'all' | 'none'> = {
   logist: 'none',
   warehouse_manager: 'none',
   warehouse_operator: 'none',
+  info_clerk: 'none',
   viewer: 'none',
 };
 
@@ -173,6 +176,7 @@ const NOTE: Record<RoleCode, boolean> = {
   logist: false,
   warehouse_manager: false,
   warehouse_operator: false,
+  info_clerk: false,
   viewer: false,
 };
 
@@ -207,6 +211,7 @@ describe('the seller price as a sight of its own (16a)', () => {
     logist: { mayOffer: true, seesOfferPrices: false },
     warehouse_manager: { mayOffer: false, seesOfferPrices: false },
     warehouse_operator: { mayOffer: false, seesOfferPrices: false },
+    info_clerk: { mayOffer: false, seesOfferPrices: false },
     viewer: { mayOffer: false, seesOfferPrices: false },
   };
 

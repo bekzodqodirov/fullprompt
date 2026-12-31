@@ -87,6 +87,8 @@ describe('who adds a file to a prixod — the list he was told, over the seeded 
       ved_manager: true,
       warehouse_manager: true,
       warehouse_operator: true,
+      // The malumotchi (0180) puts the client's papers on the prixod it asks about.
+      info_clerk: true,
       sales_manager: true,
       accountant: false,
       viewer: false,

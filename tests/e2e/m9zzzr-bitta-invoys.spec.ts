@@ -61,7 +61,7 @@ test('one prixod holds the invoice, the other is tied to it', async ({ page }) =
   await login(page);
   await page.goto(`/receipts/${minted.receiptId}`);
   const cell = page.getByTestId('receipt-client-invoice');
-  await page.getByTestId('receipt-client-invoice-toggle').click();
+  await page.getByTestId('question-customs-client').click();
   await expect(cell).toHaveAttribute('data-on', '1');
   await cell.locator('input[type="file"]').setInputFiles({
     name: `inv-${run.marker}.pdf`, mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF'),
@@ -71,7 +71,7 @@ test('one prixod holds the invoice, the other is tied to it', async ({ page }) =
   await page.goto(`/receipts/${second}`);
   // The mark is not spread to it by itself, and both ways are open.
   await expect(cell).toHaveAttribute('data-on', '0');
-  await expect(page.getByTestId('receipt-client-invoice-toggle')).toBeVisible();
+  await expect(page.getByTestId('question-customs-client')).toBeVisible();
   await page.getByTestId('receipt-client-invoice-target').selectOption(minted.receiptId);
   await fitsTheScreen(page);
   await page.getByTestId('receipt-client-invoice-tie').click();

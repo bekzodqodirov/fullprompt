@@ -34,6 +34,7 @@ describe('F7 — the classifier’s audience over the SEEDED roles', () => {
     sales_manager: false,
     warehouse_manager: false,
     warehouse_operator: false,
+    info_clerk: false,
     viewer: false,
   };
   for (const role of Object.keys(EXPECTED) as RoleCode[]) {

@@ -27,6 +27,7 @@ describe('the seeded roles', () => {
     ved_manager: { read: false, pay: false, upsale: false, table: false },
     warehouse_manager: { read: false, pay: false, upsale: false, table: false },
     warehouse_operator: { read: false, pay: false, upsale: false, table: false },
+    info_clerk: { read: false, pay: false, upsale: false, table: false },
     sales_manager: { read: false, pay: false, upsale: false, table: false },
     accountant: { read: true, pay: true, upsale: true, table: false },
     viewer: { read: false, pay: false, upsale: false, table: false },

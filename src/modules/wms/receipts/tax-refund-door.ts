@@ -13,7 +13,8 @@ import { isHisPrixod, type RefileFacts } from '../deals/door';
  *   seller, the stamped seller, or the owner of the client's own deal it stands
  *   on) — the refile door's «his», without its office clause, which would let
  *   every `crm.leads.view_all` holder in.
- * - NEVER a warehouse-scoped person, whatever he holds — his 2b is about the
+ * - THE MALUMOTCHI = `receipts.ask` (0180, docs/PRIXOD-TARTIBI.md).
+ * - NEVER a warehouse-scoped person, whatever else he holds — his 2b is about the
  *   warehouse exactly. Stated: a warehouse-scoped logist hears the reminder
  *   (`logistsForTruck`) and cannot tick.
  * - A confirmed, non-voided prixod only.
@@ -33,8 +34,11 @@ export interface TaxRefundFacts extends RefileFacts {
 }
 
 export function mayMarkTaxRefund(actor: TaxRefundActor, facts: TaxRefundFacts): boolean {
-  if (actor.warehouseScoped) return false;
   if (facts.status !== 'confirmed' || facts.voided) return false;
+  // The malumotchi (0180) asks for the clients no seller asks, and for a seller who is late. Before the warehouse rule:
+  // the role may be given to somebody who already has another job, a keeper's included (the owner, 2027-01-01).
+  if (actor.permissions.has('receipts.ask')) return true;
+  if (actor.warehouseScoped) return false;
   if (mayOpenBatchVed(actor.permissions)) return true;
   return actor.permissions.has('crm.leads') && isHisPrixod(actor.id, facts);
 }

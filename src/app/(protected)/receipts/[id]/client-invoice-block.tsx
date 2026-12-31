@@ -45,6 +45,7 @@ export function ClientInvoiceBlock({
   papers,
   home,
   offers,
+  answered = false,
 }: {
   receiptId: string;
   on: boolean;
@@ -59,6 +60,8 @@ export function ClientInvoiceBlock({
   home: InvoiceFace | null;
   /** The same client's invoices on other prixods. */
   offers: InvoiceFace[];
+  /** The mark is pressed in «Mijozdan so'raladi» above (0180): this cell keeps the file and the ties. */
+  answered?: boolean;
 }) {
   const t = useTranslations('clientInvoice');
   const router = useRouter();
@@ -171,17 +174,19 @@ export function ClientInvoiceBlock({
           onRemove={() => setCount((n) => Math.max(0, n - 1))}
         />
       )}
-      {canMark && (
+      {canMark && (!answered || tied) && (
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            className="btn-secondary btn-sm"
-            disabled={pending}
-            data-testid="receipt-client-invoice-toggle"
-            onClick={press}
-          >
-            {on ? t('untick') : `📄 ${t('tick')}`}
-          </button>
+          {!answered && (
+            <button
+              type="button"
+              className="btn-secondary btn-sm"
+              disabled={pending}
+              data-testid="receipt-client-invoice-toggle"
+              onClick={press}
+            >
+              {on ? t('untick') : `📄 ${t('tick')}`}
+            </button>
+          )}
           {tied && (
             <button
               type="button"

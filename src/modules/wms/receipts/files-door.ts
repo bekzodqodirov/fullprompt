@@ -44,7 +44,8 @@ export function mayAttachReceiptFile(receipt: { status: string; voidedAt: Date |
 /**
  * …and WHO, of the people who may open the prixod, adds files to it: the
  * people who work prixods — the warehouse (`receipts.edit`), the logist
- * (`plans.manage`), the VED (`ved.docs`) and the sellers (`crm.leads`);
+ * (`plans.manage`), the VED (`ved.docs`), the sellers (`crm.leads`) and the
+ * malumotchi (`receipts.ask`, 0180);
  * admins hold all four. That is the list the bot's «📎 Fayl qo'shish» was
  * described to him with («sotuvchi, logist, VED, admin; skladchi»), which he
  * then asked for on the card (4b). The card's READ door is wider — every
@@ -52,7 +53,7 @@ export function mayAttachReceiptFile(receipt: { status: string; voidedAt: Date |
  * adding the papers a customs document cites was never asked (the owner
  * lens, O7). Asked by the bot's door, the card's tile and the upload route.
  */
-export const RECEIPT_FILE_WORKERS = ['receipts.edit', 'plans.manage', 'ved.docs', 'crm.leads'] as const;
+export const RECEIPT_FILE_WORKERS = ['receipts.edit', 'plans.manage', 'ved.docs', 'crm.leads', 'receipts.ask'] as const;
 
 export function mayAddReceiptFiles(actor: { permissions: ReadonlySet<string> }): boolean {
   return RECEIPT_FILE_WORKERS.some((code) => actor.permissions.has(code));

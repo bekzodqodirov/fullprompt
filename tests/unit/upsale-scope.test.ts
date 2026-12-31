@@ -36,6 +36,7 @@ const EXPECTED: Record<RoleCode, UpsaleScope> = {
   // Nobody else is in this conversation at all.
   warehouse_manager: 'none',
   warehouse_operator: 'none',
+  info_clerk: 'none',
   // Read-only: `reports.all_warehouses` and nothing else.
   viewer: 'none',
 };
@@ -120,6 +121,7 @@ describe('his F1 a (2026-10-07): a seller sees only the client prices HE gave', 
     ved_manager: 'neither',
     warehouse_manager: 'neither',
     warehouse_operator: 'neither',
+    info_clerk: 'neither',
     viewer: 'neither',
   };
   it('answers for every seeded role', () => {

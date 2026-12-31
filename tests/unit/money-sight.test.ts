@@ -37,6 +37,7 @@ const EXPECTED: Record<RoleCode, Record<MoneySight, boolean>> = {
   ved_manager: { results: true, kassa: true },
   warehouse_manager: { results: false, kassa: false },
   warehouse_operator: { results: false, kassa: false },
+  info_clerk: { results: false, kassa: false },
   sales_manager: { results: false, kassa: false },
   accountant: { results: false, kassa: false },
   viewer: { results: false, kassa: false },
@@ -139,6 +140,7 @@ const SURFACES: Record<RoleCode, Surface> = {
   sales_manager: { company: false, ai: false, pricing: 'none', pricingInternal: 'none', ownCosts: false, tillName: true },
   warehouse_manager: { company: false, ai: false, pricing: 'none', pricingInternal: 'none', ownCosts: false, tillName: false },
   warehouse_operator: { company: false, ai: false, pricing: 'none', pricingInternal: 'none', ownCosts: false, tillName: false },
+  info_clerk: { company: false, ai: false, pricing: 'none', pricingInternal: 'none', ownCosts: false, tillName: false },
   viewer: { company: false, ai: false, pricing: 'none', pricingInternal: 'none', ownCosts: false, tillName: false },
 };
 

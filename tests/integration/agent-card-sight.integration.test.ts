@@ -45,6 +45,7 @@ const LAW: Record<RoleCode, CardSight> = {
   ved_manager: 'none',
   warehouse_manager: 'none',
   warehouse_operator: 'none',
+  info_clerk: 'none',
   viewer: 'none',
 };
 

@@ -169,6 +169,7 @@ const SEES: Record<RoleCode, 'both' | 'own' | 'neither'> = {
   ved_manager: 'neither',
   warehouse_manager: 'neither',
   warehouse_operator: 'neither',
+  info_clerk: 'neither',
   viewer: 'neither',
 };
 

@@ -54,13 +54,15 @@ test('mint: its own client, managed by the demo seller, and one prixod on Yiwu�
 test('the prixod’s own seller ticks it on the card — the cell says so, and the History', async ({ page }) => {
   await login(page, SELLER);
   await page.goto(`/receipts/${receiptId}`);
+  // Nobody has asked yet, and the card says exactly that — not «yo'q» (0180).
+  await expect(page.getByTestId('question-unasked-tax')).toBeVisible();
   const cell = page.getByTestId('receipt-tax-refund');
-  await expect(cell).toBeVisible();
-  await expect(cell).toHaveAttribute('data-on', '0');
+  await expect(cell).toHaveCount(0);
   // No truck carries it, so no papers to warn about.
   await expect(page.getByTestId('receipt-tax-refund-papers')).toHaveCount(0);
-  await page.getByTestId('receipt-tax-refund-toggle').click();
+  await page.getByTestId('question-tax-yes').click();
   await expect(cell).toHaveAttribute('data-on', '1');
+  await expect(page.getByTestId('question-unasked-tax')).toHaveCount(0);
   await expect(page.getByTestId('receipt-tax-refund-chip')).toBeVisible();
   // The cell IS the chip for its holder: never a second one in the header.
   await expect(page.getByTestId('receipt-tr-chip')).toHaveCount(0);
@@ -110,8 +112,9 @@ test('cleanup: the owner unticks on the card, then the prixod and its client are
   page.on('dialog', (dialog) => void dialog.accept());
   const cell = page.getByTestId('receipt-tax-refund');
   await expect(cell).toHaveAttribute('data-on', '1');
-  await page.getByTestId('receipt-tax-refund-toggle').click();
-  await expect(cell).toHaveAttribute('data-on', '0');
+  await page.getByTestId('question-tax-no').click();
+  await expect(cell).toHaveCount(0);
+  await expect(page.getByTestId('question-tax-no')).toHaveAttribute('aria-pressed', 'true');
   expect(await taxRefundOf(receiptId)).toBe(false);
   expect(await cleanTaxRefund(RUN)).toBe(0);
 });
