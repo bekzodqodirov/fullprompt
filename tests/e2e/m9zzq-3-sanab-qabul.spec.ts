@@ -99,7 +99,7 @@ test('the logist sends the lot YW → AND and the truck leaves with all four', a
   await expect(page.getByTestId('load-counter')).toHaveText(/0\/4/, { timeout: 10_000 });
   for (let n = 1; n <= 4; n += 1) {
     await page.getByRole('button', { name: /🏷/ }).click();
-    await page.locator('button:has(span.font-mono)').filter({ hasText: /YW26-/ }).first().click();
+    await page.locator('button:has(span.font-mono)').filter({ hasText: /YW\d{2}-/ }).first().click();
     await expect(page.getByTestId('load-counter')).toHaveText(new RegExp(`${n}/4`));
   }
   await expect(page.getByTestId('sync-banner')).not.toContainText('🔄', { timeout: 15_000 });
