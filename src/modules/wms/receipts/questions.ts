@@ -338,6 +338,10 @@ export async function questionRows(input: { receiptIds?: readonly string[]; now:
      WHERE r.status = 'confirmed' AND r.voided_at IS NULL
      ORDER BY r.received_at, r.number
   `)) as unknown as Record<string, never>[];
+  const [first] = (await exec.execute(sql`
+    SELECT (value #>> '{}')::timestamptz::text AS at FROM settings WHERE key = 'prixod_questions_since'
+  `)) as unknown as { at: string }[];
+  const start = first ? new Date(first.at).getTime() : 0;
   const names = new Map(
     (
       (await exec.execute(sql`
@@ -369,10 +373,9 @@ export async function questionRows(input: { receiptIds?: readonly string[]; now:
     });
     const vedId = row.client_id ? vedToday(row.tied_to, row.client_id, team, away) : null;
     const received = new Date(row.received_at);
-    const since =
-      turn === 'ask'
-        ? row.returned_at ? new Date(row.returned_at) : received
-        : row.completed_at ? new Date(row.completed_at) : received;
+    // The turn began at the return, at the last answer or at the cargo's arrival — and never before this work existed.
+    const began = turn === 'ask' ? row.returned_at : row.completed_at;
+    const since = began ? new Date(began) : new Date(Math.max(received.getTime(), start));
     return {
       receiptId: row.receipt_id,
       number: row.number,

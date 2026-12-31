@@ -116,6 +116,13 @@ describe('whose turn', () => {
     expect(got.answers).toEqual({ goods: null, customs: null, tax: null, special: null });
     expect(got.unasked).toEqual(['goods', 'customs', 'tax', 'special']);
     expect(await row('landed')).toBeUndefined();
+    // Cargo that came before this work existed is not late on anybody (0180's `prixod_questions_since`).
+    await db.update(receipts).set({ receivedAt: new Date(Date.now() - 40 * DAY) }).where(eq(receipts.id, receipt.own!));
+    const [{ days }] = (await db.execute(sql`
+      SELECT extract(day FROM now() - (value #>> '{}')::timestamptz)::int AS days FROM settings WHERE key = 'prixod_questions_since'
+    `)) as unknown as [{ days: number }];
+    expect((await row('own'))!.late).toBeLessThanOrEqual(days);
+    await db.update(receipts).set({ receivedAt: new Date() }).where(eq(receipts.id, receipt.own!));
     // The card still reads it, wherever it stands.
     expect((await questionRows({ receiptIds: [receipt.landed!], now: new Date() }))[0]?.receiptId).toBe(receipt.landed);
   });

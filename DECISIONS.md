@@ -12608,3 +12608,15 @@ per question, and somebody already reads every answer here.
 2184. **The VED's price is not put into a letter by the machine.** The person who answers mail is told the calculation is ready and types the figure as an
 instruction, which is then a source for that one letter (`memoryFor`'s owner answer).
 
+## 2027-01-01 — Whose turn a prixod is, part 1 (0180, `docs/PRIXOD-TARTIBI.md`)
+
+2185. **«Nobody asked» is a state of its own.** An unticked tax refund read as «yo'q», and 54 of the 59 prixods in China on 2027-01-01 could not be
+told apart. The «yes» answers stay in the tables every paper already reads; `receipt_questions` holds only «no», «pod klyuch», the goods and the
+permits, so no answer has two homes.
+2186. **The turn is derived and never stored** (`turnOf`): a tarkib written, a code typed or a lot corrected anywhere moves it by itself.
+2187. **A client on a super admin's account is the malumotchi's to ask** (`askerOf`): his word; those accounts hold clients and sell to none.
+2188. **A client who has sent nothing weighs nothing**: sharing by prixods alone put every idle client on one VED (found by the round's own test:
+19 clients to one). The idle are shared by number.
+2189. **Nobody is chosen before the first sharing.** Five accounts hold the VED role and three people work it; the machine cannot know which.
+2190. **Older cargo's day begins at the deploy** (`prixod_questions_since`), or the list would open with every prixod weeks late on people who were
+never given the job.

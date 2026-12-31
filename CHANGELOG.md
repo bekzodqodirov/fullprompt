@@ -1,5 +1,22 @@
 # CHANGELOG
 
+## 2027-01-01 — Prixod savollari: kimning navbati, nima yetishmaydi (1-bo'lak)
+
+So'rovingiz: «prixodda malumot toldirishda logist va ved aralashib qolyabti … tayyor emas yuklar tax refundsz ketb qolyabti»,
+javobingiz: «Ha boshla». Migratsiya bor: 0180. Bu bo'lak **hech qanday yukni to'xtatmaydi**, faqat ko'rsatadi.
+
+- **Prixod kartasida 4 savol**: ichida nima bor, rastamojkani kim qiladi, tax refund bormi, ruxsat talab qiladigan tovar (batareya, suyuqlik,
+  kukun, brend) bormi. Javob bo'lmasa, «so'ralmagan» deb turadi. Oldin so'ralmagan tax refund ham «yo'q» bo'lib ko'rinardi.
+- **Navbat**: karta tepasida hozir kimning ishi ekani va necha kun kechikkani yozilgan. Avval sotuvchi (1 kun), keyin VED (1 kun).
+- **Malumotchi** roli: sotuvchisi yo'q va super admin akkauntidagi mijozlardan so'raydi, kechikkan sotuvchilarniki ham unga chiqadi. Pul, plan
+  va tarkibni ko'rmaydi.
+- **«Ma'lumot yetmaydi, qaytarish»**: VED sababini yozadi, so'ragan odamga Telegramda xabar boradi.
+- **Prixod savollari** sahifasi (Sklad bo'limida): Meniki, Savol kutmoqda, VEDda, Kechikkan, Tugagan.
+- **Mijozlar va VED** (o'sha sahifadagi ⚙): har mijoz bitta VEDga biriktiriladi, «Ishda yo'q» bosilsa ishini boshqalar oladi.
+
+**Yangilangandan keyin siz qiladigan ish**: malumotchiga rol bering (Boshqaruv → Xodimlar), keyin «Mijozlar va VED»da 3 ta VEDni belgilab,
+«Bo'lish»ni bosing.
+
 ## 2026-12-30 — AI sotuvchi emaildagi zaproslarga ham javob beradi
 
 So'rovingiz: «ai agentni emailga ulashimiz kerak boladi zaproslarga usha yerda javob bersin».

@@ -47,6 +47,11 @@ CREATE TABLE "staff_away" (
   "set_at" timestamptz NOT NULL DEFAULT now()
 );
 --> statement-breakpoint
+-- Nobody was asked before today: cargo that came earlier starts its day at this deploy, or every prixod in the
+-- warehouses would open «40 kun kechikdi» on people who were never given the job.
+INSERT INTO "settings" ("key", "value") VALUES ('prixod_questions_since', to_jsonb(now()::text))
+ON CONFLICT ("key") DO NOTHING;
+--> statement-breakpoint
 -- The new permission (0150's reason: the seed skips a role an admin edited, #170, and a code super_admin does not hold
 -- can be granted by nobody, #179). The role «malumotchi» itself is the seed's.
 INSERT INTO "permissions" ("id", "code") VALUES (gen_random_uuid(), 'receipts.ask')

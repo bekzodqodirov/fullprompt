@@ -21,11 +21,11 @@ export function turnFace(row: QuestionRow, t: T): TurnFace {
   return { text: `${t('turn')}: ${who} · ${due}`, tone: row.late > 0 ? 'bad' : 'warn' };
 }
 
-/** What is missing, in the order it is done. */
+/** What the person whose turn it is still owes — never the next one's work: «tarkib» on a seller's row is not his. */
 export function missing(row: QuestionRow, t: T): string[] {
   const label = { goods: t('short.goods'), customs: t('short.customs'), tax: t('short.tax'), special: t('short.special') };
+  if (row.turn === 'ask') return row.unasked.map((key) => label[key]);
   return [
-    ...row.unasked.map((key) => label[key]),
     ...(row.noTarkib > 0 ? [t('short.tarkib')] : []),
     ...(row.noCode > 0 ? [t('short.code')] : []),
   ];
