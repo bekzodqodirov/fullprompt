@@ -1413,7 +1413,9 @@
     "roadAwaited": "{n} kutilmoqda",
     "roadCame": "{n} keldi",
     "roadMissed": "{n} kelmadi",
-    "truckNow": "Mashina hozir: {dest} — reja {planned} uchun tasdiqlangan"
+    "truckNow": "Mashina hozir: {dest} — reja {planned} uchun tasdiqlangan",
+    "notReadyCount": "{n} ta prixod tayyor emas",
+    "notReadyPicked": "Tanlangan {n} ta prixod «Tayyor» emas. Yuborsa bo‘ladi, lekin yetishmaganini ayting."
   },
   "costing": {
     "fxTitle": "Valyuta kurslari",

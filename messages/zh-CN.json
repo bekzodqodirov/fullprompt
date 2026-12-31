@@ -1413,7 +1413,9 @@
     "roadAwaited": "待到 {n}",
     "roadCame": "已到 {n}",
     "roadMissed": "未到 {n}",
-    "truckNow": "车辆现在开往 {dest} — 计划是按 {planned} 审批的"
+    "truckNow": "车辆现在开往 {dest} — 计划是按 {planned} 审批的",
+    "notReadyCount": "{n} 个收货单未就绪",
+    "notReadyPicked": "已选 {n} 个收货单未就绪。可以提交，但请尽快补齐缺少的资料。"
   },
   "costing": {
     "fxTitle": "汇率",

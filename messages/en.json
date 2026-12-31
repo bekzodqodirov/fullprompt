@@ -1413,7 +1413,9 @@
     "roadAwaited": "{n} awaited",
     "roadCame": "{n} came",
     "roadMissed": "{n} did not come",
-    "truckNow": "The truck now goes to {dest} — the plan was approved for {planned}"
+    "truckNow": "The truck now goes to {dest} — the plan was approved for {planned}",
+    "notReadyCount": "{n} receipts not ready",
+    "notReadyPicked": "{n} chosen receipts are not ready. You can send the plan, but what is missing has to be closed."
   },
   "costing": {
     "fxTitle": "Exchange rates",
