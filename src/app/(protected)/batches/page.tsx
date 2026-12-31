@@ -186,7 +186,6 @@ export default async function BatchesPage({ searchParams }: { searchParams: Prom
         <QuickBatchForm
           origins={originWhs.map(({ id, code, name }) => ({ id, code, name }))}
           dests={activeWhs.map(({ id, code, name }) => ({ id, code, name }))}
-          defaultDestId={activeWhs.find((wh) => wh.id !== originWhs[0]?.id)?.id}
         />
       )}
 

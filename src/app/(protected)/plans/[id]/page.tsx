@@ -155,7 +155,13 @@ export default async function PlanDetailPage({ params }: { params: Promise<{ id:
           {lines.map(({ line, lot, shownNameRu, shownNameZh, clientCode, marking, crateCode, taxRefund }) => {
             const id = codeIdentity(marking, clientCode);
             return (
-            <div key={line.id} className="flex items-baseline gap-2 border-b border-line py-1.5 text-sm last:border-0">
+            // On a phone the figures take their own line: in one row the goods' name was squeezed to nothing and drew
+            // under the count, and the cubes left the card.
+            <div
+              key={line.id}
+              data-testid="plan-line"
+              className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 border-b border-line py-1.5 text-sm last:border-0 sm:flex-nowrap"
+            >
               <span className="font-mono font-extrabold text-brand-700">
                 {id.main}-{lot.letter}
                 {id.sub && (
@@ -184,8 +190,8 @@ export default async function PlanDetailPage({ params }: { params: Promise<{ id:
                   🧰 {crateCode}
                 </span>
               )}
-              <LotGoodsName className="min-w-0 flex-1" zh={shownNameZh} ru={shownNameRu} />
-              <span className="font-semibold">
+              <LotGoodsName className="min-w-24 flex-1" zh={shownNameZh} ru={shownNameRu} />
+              <span className="font-semibold max-sm:order-1 max-sm:ml-auto">
                 {line.plannedBoxCount}/{lot.boxCount} 📦
                 {roadByLine.has(line.id) && (
                   <span className="block text-right text-2xs font-semibold text-brand-700" data-testid="plan-road-part">
@@ -202,7 +208,7 @@ export default async function PlanDetailPage({ params }: { params: Promise<{ id:
                   </span>
                 )}
               </span>
-              <span className="whitespace-nowrap text-ink-500">
+              <span className="whitespace-nowrap text-ink-500 max-sm:order-1">
                 {line.plannedKg} kg · {line.plannedM3} m³
               </span>
             </div>

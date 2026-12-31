@@ -17,9 +17,11 @@ import { expect, type Page } from '@playwright/test';
  *
  * `origin`/`dest` are the warehouse CODES the selects show (their option
  * text); leave `origin` out for the single-warehouse form, whose origin is
- * fixed, and both out to take the form's defaults. Returns the card's URL.
+ * fixed, and both out when any route will do (the form chooses none by itself).
+ * Returns the card's URL.
  */
 export async function createQuickBatch(page: Page, opts: { origin?: string; dest?: string } = {}): Promise<string> {
+  if (!opts.origin && !opts.dest) opts = { origin: 'AND', dest: 'GZ' };
   await page.goto('/batches');
   const confirm = page.getByTestId('quick-batch-confirm');
   await expect(async () => {

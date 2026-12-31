@@ -77,8 +77,12 @@ describe('arrivalText', () => {
     // the cabinet calls those «Olib ketishga tayyor». The push used to say
     // «after clearance» about the same cartons.
     const t = clientLabels('uz');
-    const text = plain(arrivalText(SUMMARY, 'GS777', 'uz'));
+    const text = plain(arrivalText(SUMMARY, 'GS777', 'uz', { cleared: true }));
     expect(text).toContain(`🟩🟩🟩🟩⬜ ${t.msReady}`);
+    // Still in paperwork: one step back, and the word «tayyor» nowhere.
+    const waiting = plain(arrivalText(SUMMARY, 'GS777', 'uz', { cleared: false }));
+    expect(waiting).toContain(`🟩🟩🟩⬜⬜ ${t.msUz}`);
+    expect(waiting).not.toMatch(/tayyor/i);
   });
 
   it('says customs are behind it only when they are', () => {

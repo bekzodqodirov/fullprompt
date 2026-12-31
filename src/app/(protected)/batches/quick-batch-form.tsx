@@ -27,20 +27,22 @@ export interface QuickWarehouse {
  * select takes the question back, so the confirm always names what will be
  * sent. The option text stays the warehouse CODE (the specs select by label);
  * the question names the warehouses.
+ *
+ * Nothing is chosen in advance (2027-01-01): the first two warehouses of the
+ * list used to stand in the selects, a route nobody drives («AND → GZ»), one
+ * press away from the question.
  */
 export function QuickBatchForm({
   origins,
   dests,
-  defaultDestId,
 }: {
   /** Where this person may start an unplanned truck — one warehouse is shown, not chosen. */
   origins: QuickWarehouse[];
   dests: QuickWarehouse[];
-  defaultDestId: string | undefined;
 }) {
   const t = useTranslations('batches');
-  const [originId, setOriginId] = useState(origins[0]?.id ?? '');
-  const [destId, setDestId] = useState(defaultDestId ?? '');
+  const [originId, setOriginId] = useState(origins.length === 1 ? origins[0]!.id : '');
+  const [destId, setDestId] = useState('');
   const [asking, setAsking] = useState(false);
   const origin = origins.find((wh) => wh.id === originId) ?? null;
   const dest = dests.find((wh) => wh.id === destId) ?? null;
@@ -64,13 +66,16 @@ export function QuickBatchForm({
           <select
             name="originId"
             aria-label={t('quickOrigin')}
-            className="input !w-24 font-mono font-bold"
+            className="input !w-32 font-mono font-bold"
             value={originId}
             onChange={(e) => {
               setOriginId(e.target.value);
               setAsking(false);
             }}
           >
+            <option value="" disabled>
+              {t('quickOrigin')}
+            </option>
             {origins.map((wh) => (
               <option key={wh.id} value={wh.id}>
                 {wh.code}
@@ -82,13 +87,16 @@ export function QuickBatchForm({
         <select
           name="destId"
           aria-label={t('quickDest')}
-          className="input !w-24 font-mono font-bold"
+          className="input !w-32 font-mono font-bold"
           value={destId}
           onChange={(e) => {
             setDestId(e.target.value);
             setAsking(false);
           }}
         >
+          <option value="" disabled>
+            {t('quickDest')}
+          </option>
           {dests.map((wh) => (
             <option key={wh.id} value={wh.id}>
               {wh.code}

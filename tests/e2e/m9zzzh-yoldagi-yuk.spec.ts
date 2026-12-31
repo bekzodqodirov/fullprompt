@@ -37,6 +37,7 @@ async function openEditorAtKashgar(page: Page, query = '') {
   const origin = page.getByTestId('plan-origin');
   const ka = await origin.locator('option', { hasText: /^KA$/ }).getAttribute('value');
   await origin.selectOption(ka!);
+  await page.getByTestId('plan-dest').selectOption({ label: 'AND' });
 }
 
 test.beforeAll(async () => {
